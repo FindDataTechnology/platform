@@ -1,0 +1,89 @@
+# Handoff · 个人代理（代表人决策与作答）· 2026-11-09
+
+> 给下一个会话：这份文件只写**现状 + 下一步 + 陷阱**。设计理由在各 change 的
+> design.md 里，不要在这里重述。
+
+## 一句话现状
+
+「个人超级代理」拆成三层，前两层已归档可用，第三层（对外）本仓代码齐了但**卡在真机验收**。
+
+| # | change | 状态 | 交付 |
+|---|---|---|---|
+| 1 | `add-personal-mandate` | ✅ 已归档 | 授权：域 × 模式 × 动作/知情范围，服务端强制 |
+| 2 | `widen-deputy-to-personal-domains` | ✅ 已归档 | 判断：事项接入 + 判例四级 + 审计官 |
+| 3 | `add-principal-disclosure-gate` | **27/29，未归档** | 出站：披露闸 + 台账 + 回执 + 撤回 |
+
+主仓 spec：新增 `agent-personal-mandate`(10)、`agent-personal-deputy`(7)；修改 `action-gate`、`agent-fleet-decision-delegate`、`agent-fleet-core`、`principal-facade`、`agent-fleet-decision-lane`、`auth`。
+
+## 分支与提交
+
+分支 `release/cell-session-persona`。本次 8 个提交，最后一个 `3cd2fc341`。
+**未 push。**
+
+工作树里这些**不是**本次工作的，勿带：
+`docs/queue-backlog-runbook.md`、`server/fleet-reports.js`、`analysis-satellite-sharing-fix.md`、`graphify-out/`、`scripts/test-report-flood-round-exempt.mjs`。
+
+## 代码坐标（按需查阅，别全读）
+
+```
+lib/personal-mandate.js       三维求解器（零依赖叶子）：模式/额度/两个 scope/放量闸
+lib/personal-domain-map.js    事件源→域映射（默认全关）
+lib/precedent-grade.js        判例四级 + 一致率 + 升档闸
+lib/precedent-candidate.js    更正→候选规则（永不直接生效）
+lib/auditor-tool-face.js      审计官白名单 + 三态
+lib/outbound-message.js       对外唯一门（判定不发送）+ 双形态渲染 + 旁路记录
+server/routes/actions.js      裁决端点 mandate-verdict / 台账 / 回执 / 撤回
+server/bots.js                replyRaw 与 sendTo 都过 gateAndSend
+agent-runner/manager.js       turn() 出口闸（仅 mandateDomain 车道）
+agent-runner/a2a.js           对外车道禁用流式（-32013）
+server/routes/fleets-db.js    决策四列 + 判例候选表 + 域映射 + 越界计数
+```
+
+## 下一步只有一件：真机验收
+
+照 `docs/disclosure-gate-verification.md` 跑 6.5 / 6.6。**重点是反证步骤**
+（去掉 `mandateDomain` 应恢复正常）——「拦住了」和「链路坏了」在日志里一样。
+
+跑通后：`openspec archive add-principal-disclosure-gate --yes`。
+
+## 三件仍悬着（需人决定，不要替人决定）
+
+1. **判例缩水**：升级后存量 `decision_items` 全部记为 `deputy-ruled`（不可引用）。
+   可用判例会明显变少。这是有意的保守方向，但**必须写进发布说明**，否则像退化。
+2. **`deserializeDecision` 的 `recommendation` 缺陷**：读的是 `row.resolution` 而不是
+   `row.recommendation`（列写了不读回）。全链路已绕过它，未修。修它会让 UI 开始显示
+   以前看不见的推荐，属用户可感知变化。
+3. **`add-personal-mandate` 的 read_scope** 只落在读类动作的授权闸上；记忆读面是独立
+   MCP 服务，跨服务接线未做。
+
+## 六个坑（本次都踩过，别再踩）
+
+1. **两套库**：`decision_items` 归 `fleets-db.js` 建；`action_audit` 归 `db.js` 的
+   migration。写错库的表现分别是「库直接 disabled」与「端点 500、分区不渲染」。
+2. **`ops` 域永远存在**（承载 legacy 委托默认值），所以「domains 非空」不等于
+   「配置过」。判「是否真的授权」要看 mode ≥ draft。
+3. **类别禁令藏在归一化里**：只改 `routeForItem` 没用，`normalizeRoutes` 已把
+   `hr/spend/config-change` 硬写成 owner。
+4. **cell 是替换语义、fleet 是合并语义**：把烘焙了默认值的合并视图写回存储，会让
+   缺省键被 DEFAULT 复活。
+5. **流式与披露闸不兼容**：delta 边生成边发，出口闸来不及。对外车道已禁用流式。
+6. **「没值」≠「没发生」**：三次踩同一形态（摘要只收裁决 / disclose_level 只记越界 /
+   越界计数必须有域）。改这类判定时先问「这个字段为空代表什么」。
+
+## 验证命令
+
+```bash
+cd paas
+node --test lib/*.test.js                      # 108
+node --test scripts/test-personal-*.mjs scripts/test-outbound-*.mjs \
+            scripts/test-fleet-delegation.mjs scripts/test-bots.mjs \
+            scripts/test-auth-trust-boundary.mjs agent-runner/test/*.mjs   # ~150
+npx playwright test e2e/settings-mandate.spec.js e2e/settings-mandate-intake.spec.js \
+  e2e/settings-disclosure-levels.spec.js --project=fast    # 5（需先 web:build:e2e）
+```
+
+## 探索底稿
+
+`docs/personal-agent-mandate-explore.md` —— 最初的命题拆解、幕僚团拓扑、两条流水线的
+排期理由。**注意**：其中「新造 Mandate 对象」的初稿结论已被推翻（正确底座是 `action-gate`），
+文内 §四.3 已更正。
