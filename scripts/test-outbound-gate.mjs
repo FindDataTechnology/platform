@@ -196,3 +196,51 @@ test("6.3 a clean reply passes and yields a complete ledger row", () => {
     ["audience", "contentDigest", "discloseLevel", "domain", "mode", "principal", "reversibleUntil"].sort(),
   );
 });
+
+// ── 1.5 裁决端点：自带 bearer，未配置即拒，异常失败关闭 ─────────────────────
+
+test("1.5 verdict: 503 unconfigured, 401 wrong bearer, and a real verdict when configured", async () => {
+  const app = express();
+  app.use(express.json());
+  registerActionsRoutes({ app, broadcast: () => {} });
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((r) => server.once("listening", r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const post = (body, token) =>
+    fetch(`${base}/api/actions/mandate-verdict`, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
+      body: JSON.stringify(body),
+    }).then(async (r) => ({ status: r.status, body: await r.json().catch(() => ({})) }));
+
+  try {
+    delete process.env.MANDATE_VERDICT_TOKEN;
+    const unconfigured = await post({ domain: "external-comms", text: "hi" }, "x");
+    assert.equal(unconfigured.status, 503, "未配置的部署必须拒绝，不是放行");
+
+    process.env.MANDATE_VERDICT_TOKEN = "verdict-token-123";
+    const wrong = await post({ domain: "external-comms", text: "hi" }, "nope");
+    assert.equal(wrong.status, 401);
+
+    const { createFleetDatabase, setFleetDatabase } = await import("../server/routes/fleets-db.js");
+    const fleetDb = createFleetDatabase({});
+    setFleetDatabase(fleetDb);
+    fleetDb.setCellMandatePolicy({
+      version: 2,
+      domains: { "external-comms": { mode: "act-notify", discloseScope: ["public", "internal"] } },
+    });
+
+    const blocked = await post({ domain: "external-comms", text: "这单报 42 万" }, "verdict-token-123");
+    assert.equal(blocked.status, 200);
+    assert.equal(blocked.body.ok, false);
+    assert.equal(blocked.body.decision, "draft");
+    assert.ok(blocked.body.violations.some((v) => v.level === "finance"), "越界项要回给 runner，主人才知道改什么");
+
+    const allowed = await post({ domain: "external-comms", text: "合同已寄出", channelRevocable: true }, "verdict-token-123");
+    assert.equal(allowed.body.ok, true);
+    assert.match(allowed.body.contentDigest, /^[0-9a-f]{64}$/);
+  } finally {
+    await new Promise((r) => server.close(r));
+    delete process.env.MANDATE_VERDICT_TOKEN;
+  }
+});

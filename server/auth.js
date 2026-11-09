@@ -68,6 +68,13 @@ export const AUTH_EXEMPT_PREFIXES = [
   // convention as /api/ops/: the route carries its own authentication, so the
   // session gate must not intercept it first. Inert (401) with no token.
   "/api/trial-exec",
+  // Mandate verdict channel (add-principal-disclosure-gate 1.5): the runner asks
+  // the cell "may this outbound text be sent", over a deployment-injected bearer
+  // compared in constant time in the route. Deliberately NOT an internal bridge:
+  // the runner is not loopback to the cell, and loosening `isInternalChild` to
+  // cover it would create the weakest door in that table. Inert (503) with no
+  // token configured — an unconfigured deployment refuses, never allows.
+  "/api/actions/mandate-verdict",
 ];
 
 export function normalizeAuthPath(value, fallback) {

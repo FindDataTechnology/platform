@@ -26,6 +26,8 @@ import { preflightAction } from "../../lib/action-preflight.js";
 import { executeRegisteredAction, ExecutorError } from "../../lib/action-executor.js";
 import { DECISION } from "../../lib/personal-mandate.js";
 import { getFleetDatabase } from "./fleets-db.js";
+import { secretMatches } from "../auth.js";
+import { gateOutboundMessage } from "../../lib/outbound-message.js";
 
 /**
  * Mandate context for a proposal (add-personal-mandate 3.1/3.4).
@@ -600,6 +602,65 @@ function httpStatusFor(ex) {
 
 // Register routes
 /**
+ * 裁决端点 (add-principal-disclosure-gate 1.5)：runner 在把对外文本交出去之前，
+ * 问 cell「这段能不能发」。
+ *
+ * 为什么是「问 cell」而不是在 runner 侧缓存策略：缓存的过期窗口就是越权窗口，
+ * 而越权窗口无法被测试覆盖。
+ *
+ * 鉴权：部署注入的 bearer，常数时间比较，未配置即 503——**未配置的部署拒绝，
+ * 不是放行**。这与 AUTH_EXEMPT_PREFIXES 里其他自带凭据的路径同款。
+ *
+ * 失败关闭：任何异常都返回 verdict=block，绝不返回「放行」。
+ */
+export async function mandateVerdict(req, res) {
+  const expected = String(process.env.MANDATE_VERDICT_TOKEN ?? "");
+  if (!expected) return res.status(503).json({ error: "mandate verdict channel not configured" });
+  const provided = String(req.headers.authorization ?? "").replace(/^Bearer\s+/i, "");
+  if (!provided || !secretMatches(provided, expected)) {
+    return res.status(401).json({ error: "unauthorized" });
+  }
+
+  try {
+    const domain = typeof req.body?.domain === "string" ? req.body.domain : null;
+    const text = typeof req.body?.text === "string" ? req.body.text : "";
+    const declaredSources = Array.isArray(req.body?.declaredSources) ? req.body.declaredSources : [];
+    if (!domain || !text.trim()) {
+      return res.status(400).json({ error: "domain and text are required" });
+    }
+    const db = getFleetDatabase?.();
+    const policy = db?.getCellMandatePolicy?.() ?? null;
+    if (!policy) {
+      // 没有策略 = 没有授权。不回「放行」。
+      return res.json({ ok: false, decision: "draft", reason: "no_policy", violations: [] });
+    }
+    const gate = gateOutboundMessage({
+      policy,
+      domain,
+      text,
+      principal: { kind: "agent", email: req.body?.principal ?? null },
+      declaredSources,
+      channelRevocable: req.body?.channelRevocable === true,
+      levelSamples: req.body?.levelSamples ?? null,
+    });
+    return res.json({
+      ok: gate.ok === true,
+      decision: gate.decision,
+      reason: gate.reason ?? null,
+      level: gate.levelGate?.level ?? null,
+      // 越界项原样回给 runner：主人要能看懂「哪一条不能说」，否则只会看到
+      // 一句笼统的「被拦」，无从改写。
+      violations: gate.disclosure?.violations ?? [],
+      contentDigest: gate.ledger?.contentDigest ?? null,
+    });
+  } catch (err) {
+    console.error("[actions] mandate verdict error:", err.message);
+    // 失败关闭：出错时宁可拦住，也不让一段未经裁决的话发出去。
+    return res.json({ ok: false, decision: "draft", reason: "verdict_error", violations: [] });
+  }
+}
+
+/**
  * Mandate ledger read (5.3). Rows are the audit table's mandate columns, so what
  * this returns is exactly what ran — not a projection that can drift.
  */
@@ -766,6 +827,15 @@ export function registerActionsRoutes(ctx) {
       await mandateLedger(req, res);
     } catch (err) {
       console.error("[actions/ledger] error:", err.message);
+      res.status(500).json({ error: "internal error" });
+    }
+  });
+
+  app.post("/api/actions/mandate-verdict", async (req, res) => {
+    try {
+      await mandateVerdict(req, res);
+    } catch (err) {
+      console.error("[actions/verdict] error:", err.message);
       res.status(500).json({ error: "internal error" });
     }
   });
