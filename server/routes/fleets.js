@@ -25,6 +25,8 @@ import { validateOrchestration, expandedEdges, dispatchAllowed, constraintsOf, C
 import { validateFleetDraft, applyFleetDraft } from "../fleet-architect.js";
 import { splitToolTarget } from "../tool-turn.js";
 import { resolveServerEndpoint, resolveStdioServerConfig } from "../../lib/action-executor.js";
+import { classifyProvenance, consistency, isCitableGrade } from "../../lib/precedent-grade.js";
+import { auditorAllowedFor, validateAuditorToolFace, AUDITOR_VERDICTS, isVerdict } from "../../lib/auditor-tool-face.js";
 import { fleetModelChoiceError, resolveModelChain, validateConfigDims, effortUnionFrom } from "../fleet-model.js";
 import { fetchWithTimeout } from "../../lib/fetch-with-timeout.js";
 import {
@@ -183,6 +185,8 @@ function invalidTargetMessage(kind, id) {
       ? `tool server '${splitToolTarget(id).server}' is not routable (no registry entry, no stdio config)`
       : `tool target '${id}' must be 'server::tool'`;
   }
+  // 审计官是受约束的 persona：解析链与 persona 相同，差别在工具面。
+  if (kind === "auditor") return `auditor persona '${id}' is not in the catalog chat roster`;
   if (kind === "bot") return `bot '${id}' has no instance in this cell's bots store`;
   return `market agent '${id}' is not an online a2a entry`;
 }
@@ -2082,12 +2086,19 @@ export function createFleetRoutes(app, ctx = null) {
       const queue = items.map((item) => {
         const m = memberOf(item.memberId);
         const recent = m ? db.listReports(m.id, { limit: 1 }) : [];
-        // 判例：主人过往对同一岗位/同类别的裁决（resolved_by=owner）。
+        // 判例：主人过往对同一岗位/同类别的裁决（resolved_by=owner），且来源
+        // 等级必须是可引用的两级（owner-authored / owner-approved）。
+        // deputy-ruled 一律不进判例集：代理起草的稿被原样发出后字面上就是
+        // 主人的口径，不加分级回喂会形成自我强化。
         const precedents = db
-          .listDecisions({ fleetId: fleet.id, memberId: item.memberId })
-          .filter((d) => d.resolvedBy === "owner" && d.state === "delivered")
-          .slice(0, 3)
-          .map((d) => ({ id: d.id, question: d.question, resolution: d.resolution, resolvedAt: d.resolvedAt }));
+          .listCitablePrecedents({ fleetId: fleet.id, memberId: item.memberId, limit: 3 })
+          .map((d) => ({
+            id: d.id,
+            question: d.question,
+            resolution: d.resolution,
+            resolvedAt: d.resolvedAt,
+            grade: d.precedentGrade,
+          }));
         return {
           id: item.id,
           question: item.question,
@@ -2179,6 +2190,8 @@ export function createFleetRoutes(app, ctx = null) {
         resolvedBy: "deputy",
         resolvedByModel: rulingModel ? String(rulingModel).slice(0, 120) : null,
         rulingEvidence: typeof evidence === "string" ? evidence.slice(0, 2000) : null,
+        // 判级由产生路径决定，不看代理自报：代理自裁永远进不了判例集。
+        precedentGrade: classifyProvenance({ resolvedBy: "deputy" }),
       });
       if (!updated) return res.status(409).json({ error: "first resolution wins — another decision just landed" });
       // 记忆镜像 (design D7 写侧)：代理裁决即时进主人记忆 reference 层——
@@ -2305,6 +2318,43 @@ export function createFleetRoutes(app, ctx = null) {
 
   // 主人收回委托：route=deputy 的 open 条目转回 owner（design：主人可随时
   // 收回；deputy 队列随之移除）。
+  // 审计官结论 (widen-deputy-to-personal-domains 3.4)。三态里只有 block 改变
+  // 终局：条目不执行、转路由主人并保持 open。dissent 是「有异议但放行」——
+  // 动作照原模式走，异议留痕。agree 什么都不改。
+  //
+  // 归属校验与 deputy 同款：调用方必须是被归因为本舰队审计官的那个岗位。
+  router.post("/:id/decisions/:itemId/auditor", (req, res) => {
+    try {
+      const owned = requireOwnedFleet(req, res);
+      if (!owned) return;
+      const db = getFleetDatabase();
+      const { itemId } = req.params;
+      const verdict = req.body?.verdict;
+      if (!isVerdict(verdict)) {
+        return res.status(400).json({ error: `verdict must be one of ${Object.values(AUDITOR_VERDICTS).join("|")}` });
+      }
+      const item = db.getDecision(itemId);
+      if (!item || item.fleetId !== owned.fleet.id) return res.status(404).json({ error: "Decision not found" });
+      if (item.state !== "open") return res.status(409).json({ error: `already ${item.state}` });
+      const note = typeof req.body?.note === "string" ? req.body.note.slice(0, 2000) : null;
+      if (verdict === AUDITOR_VERDICTS.DISSENT && !note) {
+        return res.status(400).json({ error: "a dissent must carry its reason" });
+      }
+
+      const patch = { auditorVerdict: verdict, auditorNote: note };
+      if (verdict === AUDITOR_VERDICTS.BLOCK) {
+        // 阻断即改变终局：回主人队列，保持 open。
+        patch.route = "owner";
+      }
+      const updated = db.transitionDecision(itemId, "open", patch);
+      if (!updated) return res.status(409).json({ error: "first resolution wins" });
+      res.json({ ok: true, item: updated });
+    } catch (err) {
+      console.error("[fleets] auditor verdict error:", err.message);
+      res.status(500).json({ error: err.message || "internal error" });
+    }
+  });
+
   router.post("/:id/decisions/:itemId/recall", (req, res) => {
     try {
       const owned = requireOwnedFleet(req, res);
@@ -2764,11 +2814,22 @@ export function createFleetRoutes(app, ctx = null) {
       resolution.resolution.by = owned.user.email;
       resolution.resolution.at = now;
 
+      // 判例等级：按产生路径判定。`sourceKind`/`amended` 由调用方声明，
+      // 但等级由本函数算——不采信任何「我这是主人原话」的自报；两者缺失
+      // 一律落 deputy-ruled（保守方向与迁移回填一致）。
+      // 已知局限（option A）：只记录「参数改没改」，分辨不出 typo 修正与重写，
+      // 所以改过的稿一律按不可引用处理。
+      const precedentGrade = classifyProvenance({
+        resolvedBy: "owner",
+        sourceKind: req.body?.sourceKind === "agent-draft" ? "agent-draft" : req.body?.sourceKind === "owner-direct" ? "owner-direct" : null,
+        amended: req.body?.amended === true ? true : req.body?.amended === false ? false : undefined,
+      });
       const updated = db.transitionDecision(itemId, "open", {
         state: op === "reject" ? "rejected" : "approved",
         resolution: resolution.resolution,
         resolvedAt: now,
         resolvedBy: "owner",
+        precedentGrade,
       });
       if (!updated) {
         return res.status(409).json({ error: "first resolution wins — another decision just landed" });
@@ -3228,6 +3289,17 @@ export function createFleetRoutes(app, ctx = null) {
       }
       if (packId !== undefined && packId !== null && (typeof packId !== "string" || !packId.trim() || packId.length > 64)) {
         return res.status(400).json({ error: "packId must be a non-empty string (≤64 chars) or null" });
+      }
+
+      // 审计官准入 (widen-deputy-to-personal-domains 3.2)：没有委托状就没有
+      // 可审的东西；工具面按白名单在保存时拒绝，而不是调用时过滤——保存时
+      // 拒绝是响亮的，调用时过滤是沉默的。
+      if (targetKind === "auditor") {
+        if (!auditorAllowedFor(db.getFleetMandatePolicy(fleet.id))) {
+          return res.status(400).json({ error: "auditor requires a configured mandate — configure one domain first" });
+        }
+        const face = validateAuditorToolFace(req.body?.toolFace);
+        if (!face.ok) return res.status(400).json({ error: face.error, rejected: face.rejected });
       }
 
       const parentId = req.body?.parentId ?? null;

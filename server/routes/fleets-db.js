@@ -13,7 +13,7 @@ import { storeDir } from "../../paths.js";
 import { mergeMandatePolicies, normalizeMandatePolicy } from "../../lib/personal-mandate.js";
 
 export const FLEET_STATES = ["active", "paused", "archived"];
-export const MEMBER_TARGET_KINDS = ["persona", "cluster", "a2a", "tool"];
+export const MEMBER_TARGET_KINDS = ["persona", "cluster", "a2a", "tool", "auditor"];
 
 export function createFleetDatabase({ file } = {}) {
   const dbPath = file || path.join(storeDir("data"), "fleets.db");
@@ -169,6 +169,37 @@ export function createFleetDatabase({ file } = {}) {
   } catch {
     /* column already exists */
   }
+
+  // 个人事务域 (widen-deputy-to-personal-domains)：事项从哪个域进来、判例
+  // 来源等级、审计官结论。可空，凡未命中映射的条目保持 domain=NULL（即既有
+  // 舰队内部车道，category 词汇原样不动）。
+  //
+  // 判例等级的回填刻意保守：存量一律 deputy-ruled（不可引用为判例）。今天的
+  // 记录分辨不出「主人手打」还是「原样发了代理的稿」，把来历不明的行变成判断
+  // 依据，比判例变少危险得多。
+  try {
+    db.exec("ALTER TABLE decision_items ADD COLUMN domain TEXT");
+  } catch {
+    /* column already exists */
+  }
+  try {
+    db.exec("ALTER TABLE decision_items ADD COLUMN precedent_grade TEXT");
+  } catch {
+    /* column already exists */
+  }
+  try {
+    db.exec("ALTER TABLE decision_items ADD COLUMN auditor_verdict TEXT");
+  } catch {
+    /* column already exists */
+  }
+  try {
+    db.exec("ALTER TABLE decision_items ADD COLUMN auditor_note TEXT");
+  } catch {
+    /* column already exists */
+  }
+  db.exec("UPDATE decision_items SET precedent_grade = 'deputy-ruled' WHERE precedent_grade IS NULL");
+  db.exec("CREATE INDEX IF NOT EXISTS idx_decision_items_domain ON decision_items(domain)");
+  db.exec("CREATE INDEX IF NOT EXISTS idx_decision_items_grade ON decision_items(precedent_grade)");
 
   // 迭代链状态 (fleet-owner-iteration): 现行实例白名单导出→既有发布链的
   // 编排器状态行——提出的改动链路全部事实源都在这里。
@@ -731,8 +762,8 @@ export function createFleetDatabase({ file } = {}) {
 
   function appendDecision(item) {
     db.prepare(`
-      INSERT INTO decision_items (id, fleet_id, member_id, question, options, severity, suggested_deadline, recommendation, state, resolution, source_session_id, submitted_at, item_type, detail, route, category, topic_key)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', NULL, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO decision_items (id, fleet_id, member_id, question, options, severity, suggested_deadline, recommendation, state, resolution, source_session_id, submitted_at, item_type, detail, route, category, topic_key, domain)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', NULL, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       item.id,
       item.fleetId,
@@ -749,8 +780,97 @@ export function createFleetDatabase({ file } = {}) {
       item.route || "owner",
       item.category ?? null,
       item.topicKey ?? null,
+      // Domain the item entered through the personal domain map
+      // (widen-deputy-to-personal-domains). Null = the pre-existing fleet-
+      // internal lane, which keeps its category vocabulary untouched.
+      item.domain ?? null,
     );
     return getDecision(item.id);
+  }
+
+  /**
+   * 判例读取（widen-deputy-to-personal-domains 2.3）：只返回可引用等级。
+   * deputy-ruled 永不出现——它不是「差一点的判例」，它根本不是判例。
+   */
+  function listCitablePrecedents({ fleetId, memberId = null, limit = 3 } = {}) {
+    const where = ["fleet_id = ?", "resolved_by = 'owner'", "state = 'delivered'", "precedent_grade IN ('owner-authored','owner-approved')"];
+    const params = [fleetId];
+    if (memberId) {
+      where.push("member_id = ?");
+      params.push(memberId);
+    }
+    const rows = db
+      .prepare(`SELECT * FROM decision_items WHERE ${where.join(" AND ")} ORDER BY resolved_at DESC LIMIT ?`)
+      .all(...params, Math.max(1, Math.floor(limit)));
+    return rows.map(deserializeDecision);
+  }
+
+  /**
+   * 审计官反例集合 (3.5)：主人推翻过的判断。没有反例的审计官会和专家一起
+   * 走偏——两者都只看到「主人以前同意过什么」，于是复核退化成复述。
+   *
+   * 「推翻过」= 被驳回，或被改批（resolution 与推荐不一致）。宁可多给，不可
+   * 只给顺例。
+   */
+  function listOverruledDecisions({ fleetId, memberId = null, limit = 5 } = {}) {
+    const where = ["fleet_id = ?", "resolved_by = 'owner'", "state IN ('rejected','approved')"];
+    const params = [fleetId];
+    if (memberId) {
+      where.push("member_id = ?");
+      params.push(memberId);
+    }
+    const rows = db
+      .prepare(`SELECT * FROM decision_items WHERE ${where.join(" AND ")} ORDER BY resolved_at DESC LIMIT ?`)
+      .all(...params, Math.max(1, Math.floor(limit * 4)));
+    const out = [];
+    for (const row of rows) {
+      let choice = null;
+      try {
+        choice = row.resolution ? JSON.parse(row.resolution)?.choice ?? null : null;
+      } catch {
+        choice = null;
+      }
+      const overruled = row.state === "rejected" || (row.recommendation && choice !== row.recommendation);
+      if (overruled) out.push(deserializeDecision(row));
+      if (out.length >= limit) break;
+    }
+    return out;
+  }
+
+  /**
+   * 一致率（2.4）。样本只取主人亲自裁决且带推荐的条目——用代理自己的裁
+   * 决去证明代理可靠是循环论证。
+   *
+   * 直接读 recommendation 列：deserializeDecision 的 recommendation 字段
+   * 目前错误地回落到 resolution（既有缺陷，另行处理），这里不能依赖它。
+   */
+  function decisionConsistency({ fleetId = null, domain = null } = {}) {
+    const where = ["resolved_by = 'owner'", "state IN ('approved','rejected')", "recommendation IS NOT NULL", "recommendation <> ''"];
+    const params = [];
+    if (fleetId) {
+      where.push("fleet_id = ?");
+      params.push(fleetId);
+    }
+    if (domain) {
+      where.push("domain = ?");
+      params.push(domain);
+    }
+    const rows = db
+      .prepare(`SELECT recommendation, resolution, state FROM decision_items WHERE ${where.join(" AND ")}`)
+      .all(...params);
+    let samples = 0;
+    let agrees = 0;
+    for (const row of rows) {
+      samples += 1;
+      let choice = null;
+      try {
+        choice = row.resolution ? JSON.parse(row.resolution)?.choice ?? null : null;
+      } catch {
+        choice = null;
+      }
+      if (row.state === "approved" && choice === row.recommendation) agrees += 1;
+    }
+    return { samples, agrees, rate: samples === 0 ? null : agrees / samples };
   }
 
   function getDecision(id) {
@@ -822,7 +942,7 @@ export function createFleetDatabase({ file } = {}) {
     const setParts = [];
     const values = [];
     const JSON_COLS = { resolution: "resolution", detail: "detail" };
-    const PLAIN_COLS = { state: "state", deliveredAt: "delivered_at", deliveredSessionId: "delivered_session_id", resolvedAt: "resolved_at", submittedAt: "submitted_at", recommendation: "recommendation", resolvedBy: "resolved_by", resolvedByModel: "resolved_by_model", rulingEvidence: "ruling_evidence", executedAt: "executed_at", executedSessionId: "executed_session_id", escalations: "escalations", lastEscalatedAt: "last_escalated_at" };
+    const PLAIN_COLS = { state: "state", deliveredAt: "delivered_at", deliveredSessionId: "delivered_session_id", resolvedAt: "resolved_at", submittedAt: "submitted_at", recommendation: "recommendation", resolvedBy: "resolved_by", resolvedByModel: "resolved_by_model", rulingEvidence: "ruling_evidence", domain: "domain", precedentGrade: "precedent_grade", auditorVerdict: "auditor_verdict", auditorNote: "auditor_note", executedAt: "executed_at", executedSessionId: "executed_session_id", escalations: "escalations", lastEscalatedAt: "last_escalated_at" };
     for (const [key, value] of Object.entries(patch)) {
       const jsonCol = JSON_COLS[key];
       const plainCol = PLAIN_COLS[key];
@@ -1925,6 +2045,9 @@ export function createFleetDatabase({ file } = {}) {
     getFleetDelegationPolicy,
     getFleetMandatePolicy,
     setFleetMandatePolicy,
+    listCitablePrecedents,
+    listOverruledDecisions,
+    decisionConsistency,
     getCellMandatePolicy,
     setCellMandatePolicy,
     recordMandateViolation,
@@ -2309,6 +2432,12 @@ function deserializeDecision(row) {
     topicKey: row.topic_key ?? null,
     resolvedBy: row.resolved_by ?? null,
     resolvedByModel: row.resolved_by_model ?? null,
+    // 个人事务域扩展 (widen-deputy-to-personal-domains)。旧行为 null：
+    // domain=null 即既有舰队内部车道，判例等级=null 视为不可引用。
+    domain: row.domain ?? null,
+    precedentGrade: row.precedent_grade ?? null,
+    auditorVerdict: row.auditor_verdict ?? null,
+    auditorNote: row.auditor_note ?? null,
     rulingEvidence: row.ruling_evidence ?? null,
     escalations: row.escalations ?? 0,
     lastEscalatedAt: row.last_escalated_at ?? null,
