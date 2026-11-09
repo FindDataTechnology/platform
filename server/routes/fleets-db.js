@@ -14,6 +14,7 @@ import * as dbModule from "../../db.js";
 import { mergeMandatePolicies, normalizeMandatePolicy } from "../../lib/personal-mandate.js";
 import { domainFor, normalizeDomainMap } from "../../lib/personal-domain-map.js";
 import { normalizeRuleText, ruleKey } from "../../lib/precedent-candidate.js";
+import { classifyLegacyDecision } from "../../lib/precedent-grade.js";
 
 export const FLEET_STATES = ["active", "paused", "archived"];
 export const MEMBER_TARGET_KINDS = ["persona", "cluster", "a2a", "tool", "auditor"];
@@ -220,7 +221,36 @@ export function createFleetDatabase({ file } = {}) {
   } catch {
     /* column already exists */
   }
-  db.exec("UPDATE decision_items SET precedent_grade = 'deputy-ruled' WHERE precedent_grade IS NULL");
+  // 存量回填（2026-11-10 修订）：此前是一刀切 'deputy-ruled'，把主人自己的裁决
+  // 也废掉了。拍板车道里主人的裁决本身就是他的判断——那条车道没有「代理起草、
+  // 原件发出」的情形。改为按行内可证事实细分；分不清的仍然保守。
+  // 只填 NULL，绝不覆盖已有等级（幂等，且不回头改已判定的行）。
+  try {
+    const ungraded = db
+      .prepare("SELECT id, resolved_by, recommendation, resolution FROM decision_items WHERE precedent_grade IS NULL")
+      .all();
+    if (ungraded.length) {
+      const upd = db.prepare("UPDATE decision_items SET precedent_grade = ? WHERE id = ? AND precedent_grade IS NULL");
+      const tx = db.transaction((rows) => {
+        for (const row of rows) {
+          let resolution = null;
+          try {
+            resolution = row.resolution ? JSON.parse(row.resolution) : null;
+          } catch {
+            resolution = null;
+          }
+          upd.run(
+            classifyLegacyDecision({ resolvedBy: row.resolved_by, recommendation: row.recommendation, resolution }),
+            row.id,
+          );
+        }
+      });
+      tx(ungraded);
+    }
+  } catch (err) {
+    // 回填失败不能拦住开库：列已在，等级留空 = 不可引用（保守侧）。
+    console.warn(`[fleets-db] precedent backfill skipped: ${err.message}`);
+  }
   db.exec("CREATE INDEX IF NOT EXISTS idx_decision_items_domain ON decision_items(domain)");
   db.exec("CREATE INDEX IF NOT EXISTS idx_decision_items_grade ON decision_items(precedent_grade)");
 
