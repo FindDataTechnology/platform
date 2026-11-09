@@ -51,7 +51,34 @@ kubectl --context cheap-ts -n fd-prod exec <platform-pod> -c platform -- \
       console.log(r.fleet_id, r.id, r.title, r.target_kind);'
 ```
 
-### 3.2 配置（一次 PUT）
+### 3.2 必须先修的那个前提（2026-11-10 实测）
+
+**启用 deputy 不等于开关一拨就灵。** 实测 `1da519d4c1c0bf89` 的 100 条拍板里：
+
+```
+categories: [{"c":null,"n":98},{"c":"routine-ops","n":2}]
+```
+
+**98 条的 `category` 是 NULL。** 而 `routeForItem` 拿不到类别就落 `routes.default`
+→ `owner`。也就是说即使 `enabled: true`，这 98 条**一条都不会被 deputy 接走**，
+会继续堆到过期。
+
+根因刚查清并已修：`category` 在服务端校验里认、在 DB 里存、路由依赖它，
+但 **MCP 的 `escalate` 工具从来不发送这个字段**。同一个形态当天出现了两次
+（另一个是 `source`）。
+
+所以真实顺序是：
+
+| 步 | 动作 | 判据 |
+| --- | --- | --- |
+| 1 | 岗位 prompt 加一句：escalate 时带 `category`（`routine-ops` / `infra-ticket` / …） | —— |
+| 2 | 观察 1–2 天，看新条目的 `category` 非空比例 | **≥ 90%** 才继续 |
+| 3 | 再开 `enabled: true` | 此时 deputy 才真的看得见队列 |
+| 4 | 存量 94 条 expired **不动** | 终态重放没有意义 |
+
+**这一节是方案里最重要的一节。** 原以为「一次 PUT 就消化队列」是错的。
+
+### 3.3 配置（一次 PUT）
 
 ```bash
 curl -s -X PUT http://<cell>/api/fleets/delegation-policy \
@@ -72,7 +99,7 @@ curl -s -X PUT http://<cell>/api/fleets/delegation-policy \
 - 三类硬闸不受这个配置影响：`config-change` / `人事` / `花费` **永远**路由 owner
   （`normalizeRoutes` 里写死，写进策略也会被归一化覆盖）。
 
-### 3.3 它会做什么、不会做什么
+### 3.4 它会做什么、不会做什么
 
 | 会 | 不会 |
 | --- | --- |
@@ -81,7 +108,7 @@ curl -s -X PUT http://<cell>/api/fleets/delegation-policy \
 | 每天给你一份裁决摘要（进记忆 reference 层） | 超过当天 5 条 |
 | 判不了时转回你，并附它的分析 | 改你的策略或动别的岗位 |
 
-### 3.4 一键收回
+### 3.5 一键收回
 
 ```bash
 curl -s -X PUT http://<cell>/api/fleets/delegation-policy \
@@ -92,7 +119,7 @@ curl -s -X PUT http://<cell>/api/fleets/delegation-policy \
 `enabled:false` 后新条目全部路由 owner，**已裁决的不追溯**（这是设计里的明确取舍：
 追溯改写会让「谁在什么时候决定的」变成一笔糊涂账）。
 
-### 3.5 观察指标（第一周每天看一次）
+### 3.6 观察指标（第一周每天看一次）
 
 ```bash
 # 1) 队列是否在消化：expired 增速应显著下降，open 应在下降
@@ -176,6 +203,21 @@ curl -X PUT http://<cell>/api/fleets/delegation-policy -d '{"scope":"cell",
 
 结论：先 A 一周，把判例和一致率喂起来；再开 B 的 `draft`；`act-notify` 要等层级
 样本达标（服务端会拦，不需要你记）。
+
+## 六之二、目标已经选定（实测）
+
+| 项 | 值 |
+| --- | --- |
+| cell | `1da519d4c1c0bf89` |
+| 舰队 | `fleet_1792719144128_qap1vx`「公司式集群」 |
+| 拍板 | 100 条，其中 **94 条已过期** |
+| 岗位 | CEO（`0 * * * *`）/ 开源部 / 投资部 / 助理部 / 电商部 / 内容部 + **常务岗（`*/20 * * * *`）** |
+
+**这个舰队已经有一个常务岗，每 20 分钟巡逻一次**——它跑了一百次，一次都没裁过，
+因为委托策略是 `enabled: false`，而且队列里的条目没有 `category`。
+
+选它的理由：队列最长、岗位最全（有现成的常务岗，不用新建岗）、且是内部运营
+（不涉及对外发声，错了的代价可逆）。
 
 ## 七、验收：这两条命令能自己说话
 

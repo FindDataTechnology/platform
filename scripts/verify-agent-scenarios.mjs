@@ -273,6 +273,29 @@ await scenario("S11 端到端：escalate 带 source → 事项真的落进域", 
   return "载荷合法 → 解析到 ops；拼错被拒";
 });
 
+// ── S12 路由依据：category 决定给谁（此前工具不发它 → 98% 落 owner）─────
+await scenario("S12 路由依据：category 决定给谁，缺省落 owner", async () => {
+  const { validateEscalatePayload } = await import("../server/fleet-decisions.js");
+  const { routeForItem } = await import("../server/routes/fleets-db.js");
+  const shaped = validateEscalatePayload({
+    question: "这条要不要批准", options: [{ value: "a", label: "A" }, { value: "b", label: "B" }],
+    category: "routine-ops",
+  });
+  eq(shaped.ok, true, "带 category 合法");
+  eq(shaped.item.category, "routine-ops", "category 必须原样保留");
+
+  const policy = db.getFleetDelegationPolicy(FLEET);
+  eq(routeForItem({ category: shaped.item.category, severity: "normal" }, { ...policy, enabled: true }), "deputy", "routine-ops 应路由 deputy");
+  eq(routeForItem({ category: null, severity: "normal" }, { ...policy, enabled: true }), "owner", "无类别落 owner（实测生产 98% 是这种）");
+  eq(routeForItem({ category: "spend", severity: "low" }, { ...policy, enabled: true }), "owner", "花费永远 owner");
+
+  const bad = validateEscalatePayload({
+    question: "类别拼错", options: [{ value: "a", label: "A" }, { value: "b", label: "B" }], category: "routine-op",
+  });
+  eq(bad.ok, true, "未知类别不拒（category 自由文本，路由侧兜底）");
+  return "有类别→deputy，无类别→owner，花费→owner";
+});
+
 srv.close();
 const failed = results.filter((r) => r.startsWith("FAIL")).length;
 console.log(`\n${results.length - failed}/${results.length} 场景通过`);

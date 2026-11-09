@@ -121,6 +121,13 @@ const TOOLS = [
           },
         },
         severity: { type: "string", enum: ["low", "normal", "high"], description: "How urgently the owner should decide." },
+        category: {
+          type: "string",
+          enum: ["routine-ops", "infra-ticket", "config-change", "hr", "spend"],
+          description:
+            "Optional kind of decision. It decides the routing: routine-ops may go to the deputy, infra-ticket is tracked by it, " +
+            "and config-change / hr / spend always go to the owner no matter what. Omit it and the item defaults to the owner queue.",
+        },
         suggestedDeadline: { type: "string", description: "Human-readable suggestion only (e.g. '48 小时内'). Never triggers expiry." },
         recommendation: { type: "string", description: "The option value you recommend, if any." },
       },
@@ -230,12 +237,19 @@ export async function toolReport({ metrics, resources, blockers, summary }) {
   return textOut(lines.join("\n"));
 }
 
-async function toolEscalate({ question, options, severity, suggestedDeadline, recommendation, source }) {
+async function toolEscalate({ question, options, severity, suggestedDeadline, recommendation, source, category }) {
   const res = await fetchWithTimeout(`${bridgeOrigin()}/api/fleets/escalate`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    // source 必须透传：它是「这条事项属于哪个个人事务域」的唯一依据。
-    body: JSON.stringify({ question, options, severity, suggestedDeadline, recommendation, ...(source ? { source } : {}) }),
+    // source 与 category 都必须透传：
+    //   source   → 决定这条事项进哪个个人事务域；
+    //   category → 决定它路由给谁（不给就落 default=owner，deputy 永远看不到）。
+    // 两个字段都曾经只存在于服务端校验里而没人产出，导致对应能力整条空转。
+    body: JSON.stringify({
+      question, options, severity, suggestedDeadline, recommendation,
+      ...(source ? { source } : {}),
+      ...(category ? { category } : {}),
+    }),
   }, { timeoutMs: BRIDGE_TIMEOUT_MS(10_000) });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) return errOut(data.error || `escalate failed (${res.status})`);
