@@ -17,4 +17,7 @@
 ## 3. 收口
 
 - [x] 3.1 全链：`node --test scripts/test-zhiyu-widget.mjs` + `openspec validate polish-zhiyu-embed-csp-and-site-seats --strict`
-- [x] 3.2 提交推送（隔离 clone 配方）+ 上产（随下一片镜像或独立滚版）
+- [x] 3.2 提交推送（隔离 clone 配方）+ 上产：
+  - CSP 半：随镜像 `sha-f7138fd`（基线 436d270d4）上产，公网复核 `frame-ancestors 'self' https://zhiyu.finddatatech.cloud https://platform.finddatatech.cloud`——**无任何 http:// 源** ✓
+  - 站点半：官网是静态文件（`/srv/zhiyu-site/` on 雷池机 103.236.89.212），不随镜像。2026-11-10 05:25 备份 `index.html.bak-2026-11-10` 后覆盖上传，公网复核 `四个服务智能体席位` 在线、`两张服务智能体席位`/`本轮只放一张席位开口` 零命中 ✓
+  - 顺带发现（**先于本单存在**）：`docs/zhiyu-site-design.md` 的「内部词零外露：壹座…已 grep 验证 0 命中」与实际不符——同一段文案改前改后都含「壹座产品介绍」团队名与「壹座专家」席位名（`grep -c 壹座` = 1 行）。席位对外名与"内部词"规则的冲突需产品侧定夺，本单不擅自改名（删掉真实席位名反而更不诚实）
