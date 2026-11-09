@@ -278,6 +278,21 @@
 
 **留痕立刻破案（2026-11-09，产线实证）**：`salvageSkipped={"isFleet":true,"interrupted":false,"pressure":true,"reported":true}` —— 那条 12 次压缩后超时的回合**已经交过报数**，所以收尾车道按设计拒绝补第二次（否则写重复报数）。此前两次「原因已点名却没收尾」的怀疑，答案大概率一直是这个——**实现没有 bug，判据是对的**。这条也验证了留痕字段的价值：一个字段省掉了一整轮从外部猜。
 
+**P0′-1 第七批：结算层的第三种「假成功」——桩回合（2026-11-10，镜像 sha-f7138fd）**：
+24h 对账：248 条有 usage 的回合里 **67 条（27%）输出恰好 128 tokens，且全部 `status=ok`**，其中 62 条 `model=null`；抽样 `trace.db` 有**整轮零事件**的（没有 assistant/message、没有 tool/result），台账却记成功。
+既有空壳护栏（`hollowOk = ok && outcome.hollow === true && !usage && !hasAttribution`）要求 **usage 完全缺席**，而这些回合偏偏有 usage（128 个 token），于是从不动作——**同一个洞的第四个变体**（前三：读不到当不存在 / 接线被重构删掉 / 声明值冒充实际值）。
+- **判据**：四项**同时**成立才判桩——输出 ≤ `STUB_OUTPUT_TOKENS(128)` ∧ 无文本 ∧ 无工具调用 ∧ 无报数。128 不是猜的，是生产行聚集的那个常量。
+- **结算**：`interrupted`（可重跑、不推进在场、不进失败率），`detail` 带 `stubTurn` + `stubEvidence`（四项实测值）；**窗口塞满只写 `windowFull` 观测，不参与结论**。
+- **误伤面**：只调一次 `report_status` 的短回合有工具调用+报数，不匹配；`test-agent-config-dims` 两条预算用例的 fixture 原本正好是桩形状，已补 `text`（它们测预算算术，不该顺带断言「无产出=成功」）。
+- **反证**：关掉判据 → 桩漏判红；弱化成「只看输出」→ 3 条合法短回合被误伤红。
+- 归档：`openspec/changes/archive/2026-11-10-fix-stub-turn-success/`；**5.2/5.3 的上产观测仍未做**（部署后流量太低，见下）。
+
+**同一夜的另一半：额度打满时整轮跳过，而隔壁 20M 闲置（2026-11-10，镜像 sha-806de87）**：
+`cell 1da519d4` 的 `deepseek-v4.1-flash` 日额度 **8,070,816 / 8,000,000 = 101%**，而岗位声明的模型链只有这一跳 → 后备为空 → 整轮 `skipped`（一小时内 3 条）。同 cell 的 `deepseek-flash` 日额度 **0 / 20,000,000**，完全闲置。**不是没额度，是没去找。**
+`4105186d8`（8/8 测试）在「声明链全超预算」时从 roster 追加一个仍有额度的模型（追加在链尾，不改偏好）。上产实证：20:07 那条回合的 `model` 变成 **`deepseek-flash`**，不再 skipped。
+**留下的教训**：兜底池用的是 `ctx.dshModels`（运行时 profile 的模型表），而那张表可能被 **per-cell override** 改窄——所以「兜底能捞到谁」取决于 override 里有什么，不是代码里写了什么。
+
+
 **P0′-1 第六批：worker 车道的早停接线被同仓重构整段删掉（2026-11-10，镜像 sha-ffc8186）**：
 `fix-worker-early-stop` 曾把 `collectTurn(..., { earlyStop })` 接进 worker 车道（`server/worker-slots.js`）。随后 `1c003d38b`（orphan sweep 改写 dispatch 段）重写同一文件的调用点，把整个**可选参数对象连注释一起**删掉了——编译通过、类型无涉、19 条既有用例全绿，**没有任何信号**。于是池开着时（产线 `TASK_WORKER_MAX=3`）风暴早停静默失效，而串行链道照停：这正是「同一缺陷两个车道两种行为」的隐蔽形态。
 - **线上取证**：`sha-0b19a2e` 容器内 `grep -c "earlyStop: Boolean(fleetTagOf(task))" /app/server/worker-slots.js` = **0**（同时 `spill-policy`=4、阈值 4 都在，排除「镜像不对」）。
