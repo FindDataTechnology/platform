@@ -97,8 +97,8 @@ scp site-zhiyu/<file> root@103.236.89.212:/srv/zhiyu-site/<file>
 - `style.css` / `script.js` 是 `public, max-age=604800`（7 天）。**改这两个文件必须同时改 `index.html` 里的版本串**
   （`style.css?v=YYYYMMDD`），否则老访客一周内仍跑旧样式，等于没发。
 
-验收仍按 §八；其中 `grep -c '壹座'` 当前为 1（文案含「壹座产品介绍」团队名与「壹座专家」席位名），
-与「内部词零外露」相抵——**这是待产品定夺的偏差**（席位对外名 vs 内部词规则），不要为了过门而删真实席位名。
+验收仍按 §八。`壹座` 是官方对外产品名（见 §八 订正），文案里出现「壹座产品介绍」「壹座专家」是**正确**的，
+不要为过门而删真实席位名。
 
 ## 七、补给包（推荐形态）
 
@@ -122,7 +122,8 @@ tar -czf zhiyu-deploy-20261030.tar.gz \
 
 ```bash
 curl -s https://zhiyu.finddatatech.cloud/ > /tmp/z.html
-grep -c '壹座' /tmp/z.html            # 必须 0
+# 注意：'壹座' 是官方对外产品名（PRODUCT.md:47 五线词表：寻数·壹座 / 识律 / 柏讯 / 谦面 / 萬星），
+# 不在内部词之列——站点需要写「壹座产品介绍」团队与「壹座专家」真实席位名，故不设零命中门（2026-11-10 订正）
 grep -c '合成' /tmp/z.html            # 必须 ≥1（合成标注未丢）
 grep -cE 'yizuo\.local|10\.43\.|NodePort|31899|sub2api|spider-heal' /tmp/z.html  # 必须 0
 grep -c '让智能体团队' /tmp/z.html     # 必须 1（首屏文案在位）
