@@ -36,14 +36,18 @@ test("1.2 every channel adapter takes credentials per call, never from module sc
     if (moduleLevelSecret) {
       const name = moduleLevelSecret[1];
       const derivedCache = new RegExp(`const\\s+${name}\\s*=\\s*new Map\\(\\)`).test(src);
-      // 已知欠账，不是认可：wecom.js 的令牌缓存把 cred 一起存进了 Map
-      // （`{ cred, cache }`），也就是凭据在模块作用域里留存。它不影响「发送必须
-      // 过闸」这条行为（发送仍按调用传参），但确实是 1.2 想消灭的形态。
-      // 这里放行它并留一个显式的名字，好过把断言整个放宽——后者会让下一次
-      // 真正的留存悄悄混过去。清理任务见 change 的 1.2b。
-      const KNOWN_RETAINED = { "wecom.js": "token cache stores cred alongside the cache (1.2b)" };
+      // 一处**已审并判定保留**的例外：wecom.js 的令牌缓存持有 `{ cred, cache }`。
+      // 它看着像"凭据留在模块作用域"，其实是有意的——`entry.cred = cred` 让轮换
+      // 后的调用用新 secret 取 token，修掉的正是生产中"轮换后仍用旧 secret、
+      // 持续 40001"的事故。去掉它要引入轮换失效协议，会让那个 bug 复现。
+      //
+      // 放行它但留一个具名理由，好过把断言整体放宽——后者会让下一次真正的留存
+      // 悄悄混过去。判定记录在 change 的 1.2b。
+      const REVIEWED_RETAINED = {
+        "wecom.js": "cred held deliberately so rotation takes effect (fixes a prod 40001); see change 1.2b",
+      };
       assert.ok(
-        derivedCache || KNOWN_RETAINED[file],
+        derivedCache || REVIEWED_RETAINED[file],
         `${file}: module-level "${moduleLevelSecret[0].trim()}" looks like a retained credential — only a per-cred cache is allowed`,
       );
     }

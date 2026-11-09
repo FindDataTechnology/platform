@@ -2,7 +2,7 @@
 
 - [x] 1.1 `lib/action-registry.js` 新增对外发言动作条目（`risk: write`、`outbound: true`、`contentArgs` 指向正文字段），并纳入 outbound 加载期校验 —— 单测断言条目存在、缺 `contentArgs` 时加载失败
 - [x] 1.2 对外发送的凭据只按调用注入：各渠道 `sendText(cred, …)` 按参接收；闸模块自身零 I/O —— `scripts/test-outbound-no-bypass.mjs` 静态断言
-- [ ] 1.2b `server/bots/wecom.js` 的令牌缓存把 `cred` 一并存在模块作用域（`{cred, cache}`）；发送路径本身不受影响，但它正是本需求想消灭的形态，单独清理
+- [x] 1.2b `server/bots/wecom.js` 的令牌缓存持有 `cred` —— **已审，判定保留**：`entry.cred = cred` 是有意为之，注释记载它修掉了凭据轮换后仍用旧 secret 取 token 的生产事故（持续 40001）。去掉它需引入「轮换即失效」协议，会让已修的 bug 复现；且它与发送闸无关（发送仍按调用传参）。若将来要改，必须同时补轮换失效的验收。
 - [x] 1.3 旁路尝试可记录（`noteBypassAttempt`，永不抛）；并**关闭了一条真实旁路**：`sendTo()` 原本直接调 adapter，不经闸
 - [x] 1.3b 旁路记录进同一本越界计数并在摘要可见（「旁路尝试 × N」）—— 记录无域时按「—」归桶：要求必须有域会让最该被看见的一条被静默丢掉
 - [x] 1.4 IM 回复走受闸路径 —— `server/bots.js` 的 `replyRaw` 经 `gateAndSend`，bot 用例全绿
