@@ -99,6 +99,13 @@ const TOOLS = [
       type: "object",
       properties: {
         question: { type: "string", description: "The decision being asked (≤500 chars). Write it so the owner can decide without more context." },
+        source: {
+          type: "string",
+          enum: ["cross-line-blocker", "supplier-thread", "people-schedule"],
+          description:
+            "Optional matter source. Set it when this escalation came from one of those channels: 跨线阻塞与依赖 / 供应商与合作方口径 / 人事与排期冲突. " +
+            "It decides which personal domain the item enters (the owner maps sources to domains); omit it for ordinary fleet-internal items.",
+        },
         options: {
           type: "array",
           minItems: 2,
@@ -223,11 +230,12 @@ export async function toolReport({ metrics, resources, blockers, summary }) {
   return textOut(lines.join("\n"));
 }
 
-async function toolEscalate({ question, options, severity, suggestedDeadline, recommendation }) {
+async function toolEscalate({ question, options, severity, suggestedDeadline, recommendation, source }) {
   const res = await fetchWithTimeout(`${bridgeOrigin()}/api/fleets/escalate`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ question, options, severity, suggestedDeadline, recommendation }),
+    // source 必须透传：它是「这条事项属于哪个个人事务域」的唯一依据。
+    body: JSON.stringify({ question, options, severity, suggestedDeadline, recommendation, ...(source ? { source } : {}) }),
   }, { timeoutMs: BRIDGE_TIMEOUT_MS(10_000) });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) return errOut(data.error || `escalate failed (${res.status})`);

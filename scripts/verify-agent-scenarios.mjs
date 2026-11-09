@@ -247,6 +247,32 @@ await scenario("S10 就绪检查：坏配置 blocked、好配置 ready，坞面�
   return "端点/坞面/日报三面一致";
 });
 
+// ── S11 端到端：来源经真实 escalate 落域（此前这条链是空的）──────────────
+await scenario("S11 端到端：escalate 带 source → 事项真的落进域", async () => {
+  // 此前 validateEscalatePayload 不认 source，payload.item.source 恒 undefined，
+  // domainFor(map, null) 恒 null —— 映射配了也永远不会有一个事项落进去。
+  const { validateEscalatePayload } = await import("../server/fleet-decisions.js");
+  const shaped = validateEscalatePayload({
+    question: "A 仓等 B 仓接口，卡两天了", options: [{ value: "wait", label: "继续等" }, { value: "escalate", label: "升级" }],
+    source: "cross-line-blocker",
+  });
+  eq(shaped.ok, true, "带 source 的载荷应当合法");
+  eq(shaped.item.source, "cross-line-blocker", "source 必须原样保留");
+
+  const bad = validateEscalatePayload({
+    question: "拼错的来源", options: [{ value: "a", label: "A" }, { value: "b", label: "B" }], source: "cross-line-blokcer",
+  });
+  eq(bad.ok, false, "拼错的来源必须被拒（拼错等于永不触发）");
+
+  // 落域：用与路由相同的解析
+  const { domainFor } = await import("../lib/personal-domain-map.js");
+  await setMap([{ source: "cross-line-blocker", enabled: true }]);
+  const map = (await call("GET", "/api/fleets/delegation-policy")).body.domainMap;
+  eq(domainFor(map, shaped.item.source), "ops", "开启的来源应解析到 ops");
+  eq(domainFor(map, "supplier-thread"), null, "未开启的来源不落域");
+  return "载荷合法 → 解析到 ops；拼错被拒";
+});
+
 srv.close();
 const failed = results.filter((r) => r.startsWith("FAIL")).length;
 console.log(`\n${results.length - failed}/${results.length} 场景通过`);
