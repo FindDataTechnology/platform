@@ -81,7 +81,26 @@ zhiyu.finddatatech.cloud {
 > 令牌是公开可见的（它在 HTML 里），这与 widget 令牌的设计一致：防猜测靠长度，授权靠域名白名单，
 > 吊销靠平台侧一键 休克。**不要把任何其他凭据写进这三个文件。**
 
-## 六、补给包（推荐形态）
+## 六、日常改版发布口径（2026-11-10 补记）
+
+站点是**静态文件直接铺在雷池机** `/srv/zhiyu-site/`（Caddy `file_server`），**不随 platform 镜像**。
+改了 `site-zhiyu/` 下任何文件，出片/滚版都不会带上它——必须单独发布：
+
+```bash
+ssh root@103.236.89.212 'cp /srv/zhiyu-site/<file> /srv/zhiyu-site/<file>.bak-$(date +%F)'
+scp site-zhiyu/<file> root@103.236.89.212:/srv/zhiyu-site/<file>
+```
+
+两条缓存纪律（踩过）：
+
+- `index.html` 是 `no-cache`，改完立刻生效；
+- `style.css` / `script.js` 是 `public, max-age=604800`（7 天）。**改这两个文件必须同时改 `index.html` 里的版本串**
+  （`style.css?v=YYYYMMDD`），否则老访客一周内仍跑旧样式，等于没发。
+
+验收仍按 §八；其中 `grep -c '壹座'` 当前为 1（文案含「壹座产品介绍」团队名与「壹座专家」席位名），
+与「内部词零外露」相抵——**这是待产品定夺的偏差**（席位对外名 vs 内部词规则），不要为了过门而删真实席位名。
+
+## 七、补给包（推荐形态）
 
 按 10-29 教训：**raw.githubusercontent.com 在雷池机与 cheap1 会被 SSL 重置**——
 补给单一律走 `codeload.github.com` 整包 tar.gz，或随文档附带的 tar 包，不要给 raw 链接。
@@ -95,7 +114,7 @@ tar -czf zhiyu-deploy-20261030.tar.gz \
 
 解包到 `/srv/zhiyu-site/` 后 `caddy reload`，再在雷池控制台刷新站点配置。
 
-## 七、验收（三层，与永忆同标准）
+## 八、验收（三层，与永忆同标准）
 
 1. **源站**（雷池机本地）：`curl -sI http://127.0.0.1:8080/index.html -H 'Host: zhiyu.finddatatech.cloud'` → 200。
 2. **公网**：`curl -s https://zhiyu.finddatatech.cloud/ | head -30` → 可见 `<title>智语 · Zhiyu`。
@@ -113,12 +132,12 @@ grep -c '让智能体团队' /tmp/z.html     # 必须 1（首屏文案在位）
    移动端章节顺排、席标可读、首屏 H1 与两个按钮在位。
 5. **互链**：从 `yongyi.finddatatech.cloud` 能点到智语，反之亦然。
 
-## 八、回滚
+## 九、回滚
 
 旧版留档 `*.bak-pre-<日期>`；回滚=还原三个文件 + `caddy reload`。
 DNS 若需摘除，仅需删 A 记录（TTL 600s，10 分钟内生效）。
 
-## 九、不要做
+## 十、不要做
 
 - 不要把 `docs/zhiyu-site-design.md`、`PRODUCT.md`、`.impeccable/` 下的任何文件上传到静态目录
   （它们含内部词清单与设计过程记录）。
