@@ -1068,7 +1068,21 @@ const zhiyu = registerZhiyuRoutes(app, {
       }
     },
   });
-  const bridgeTimer = setInterval(() => void bridge.tick(), bridgeTickMs);
+  // Self-scheduling loop (fix-zhiyu-room-lifecycle-and-bridge-watermark D3):
+  // the tick awaits a cell sample (up to 15s), so a fixed 60s interval could
+  // stack two rounds on the same stale baseline. Scheduling the next round
+  // only after the previous one settles makes overlap structurally impossible
+  // — tick() also keeps its own single-flight guard for manual invocations.
+  let bridgeStopped = false;
+  const bridgeLoop = async () => {
+    if (bridgeStopped) return;
+    try {
+      await bridge.tick();
+    } finally {
+      if (!bridgeStopped) setTimeout(bridgeLoop, bridgeTickMs).unref?.();
+    }
+  };
+  const bridgeTimer = setTimeout(bridgeLoop, bridgeTickMs);
   bridgeTimer.unref?.();
 }
 

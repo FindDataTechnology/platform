@@ -112,48 +112,72 @@ export function ZhiyuEmbedPage() {
     };
   }, [token, ttyKey]);
 
-  // SSE stream + overlay (answering bubble and live deltas).
+  // SSE stream + overlay (answering bubble and live deltas). The visitor's
+  // first screen is the TAIL window too: a busy reception room opens on the
+  // recent conversation instead of replaying every row since creation.
   useEffect(() => {
     if (!tty) return;
-    const es = new EventSource(withTty(`/api/zhiyu/widget/${encodeURIComponent(token)}/events`));
-    es.onmessage = (ev) => {
+    let cancelled = false;
+    let es: EventSource | null = null;
+    void (async () => {
+      let lastSeq = 0;
       try {
-        const row = JSON.parse(ev.data) as EmbedRow;
-        if (row.kind === "system" && row.meta?.event === "room_ended") setEnded(true);
-        setRows((prev) => (prev.some((r) => r.seq === row.seq) ? prev : [...prev, row]));
-        if (row.kind === "agent" && row.senderMemberId) {
-          const sid = row.senderMemberId;
-          setOverlays((prev) => {
-            if (!prev[sid]) return prev;
-            const next = { ...prev };
-            delete next[sid];
-            return next;
-          });
+        const r = await fetch(withTty(`/api/zhiyu/widget/${encodeURIComponent(token)}/messages?tail=200`));
+        if (r.ok) {
+          const d = (await r.json()) as { messages?: EmbedRow[] };
+          if (cancelled) return;
+          const msgs = d.messages ?? [];
+          if (msgs.length) {
+            setRows(msgs);
+            const last = msgs[msgs.length - 1];
+            if (last) lastSeq = last.seq;
+          }
         }
-      } catch { /* malformed frame */ }
+      } catch { /* best-effort: the stream still delivers the tail */ }
+      if (cancelled) return;
+      es = new EventSource(withTty(`/api/zhiyu/widget/${encodeURIComponent(token)}/events${lastSeq ? `?after=${lastSeq}` : ""}`));
+      es.onmessage = (ev) => {
+        try {
+          const row = JSON.parse(ev.data) as EmbedRow;
+          if (row.kind === "system" && row.meta?.event === "room_ended") setEnded(true);
+          setRows((prev) => (prev.some((r) => r.seq === row.seq) ? prev : [...prev, row]));
+          if (row.kind === "agent" && row.senderMemberId) {
+            const sid = row.senderMemberId;
+            setOverlays((prev) => {
+              if (!prev[sid]) return prev;
+              const next = { ...prev };
+              delete next[sid];
+              return next;
+            });
+          }
+        } catch { /* malformed frame */ }
+      };
+      es.addEventListener("overlay", (ev) => {
+        try {
+          const o = JSON.parse((ev as MessageEvent).data) as { type: string; memberId: string; display?: string; delta?: string };
+          if (o.type === "agent_start") {
+            setOverlays((prev) => ({ ...prev, [o.memberId]: { display: o.display ?? "", text: "" } }));
+          } else if (o.type === "agent_delta") {
+            setOverlays((prev) => {
+              const cur = prev[o.memberId];
+              if (!cur) return prev;
+              return { ...prev, [o.memberId]: { ...cur, text: cur.text + (o.delta ?? "") } };
+            });
+          } else if (o.type === "agent_done") {
+            setOverlays((prev) => {
+              if (!prev[o.memberId]) return prev;
+              const next = { ...prev };
+              delete next[o.memberId];
+              return next;
+            });
+          }
+        } catch { /* malformed overlay */ }
+      });
+    })();
+    return () => {
+      cancelled = true;
+      es?.close();
     };
-    es.addEventListener("overlay", (ev) => {
-      try {
-        const o = JSON.parse((ev as MessageEvent).data) as { type: string; memberId: string; display?: string; delta?: string };
-        if (o.type === "agent_start") {
-          setOverlays((prev) => ({ ...prev, [o.memberId]: { display: o.display ?? "", text: "" } }));
-        } else if (o.type === "agent_delta") {
-          setOverlays((prev) => {
-            const cur = prev[o.memberId];
-            if (!cur) return prev;
-            return { ...prev, [o.memberId]: { ...cur, text: cur.text + (o.delta ?? "") } };
-          });
-        } else if (o.type === "agent_done") {
-          setOverlays((prev) => {
-            if (!prev[o.memberId]) return prev;
-            const next = { ...prev };
-            delete next[o.memberId];
-            return next;
-          });
-        }
-      } catch { /* malformed overlay */ }
-    });
-    return () => es.close();
   }, [tty, token, withTty]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: rows is an intentional re-scroll trigger, not a value the effect body reads
