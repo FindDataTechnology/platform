@@ -895,3 +895,44 @@ test("7.2 back-link: blueprintId rides BOTH cockpit and bare detail", async () =
     server.close();
   }
 });
+
+// ── auditor 可作为模板目标（2026-11-10）─────────────────────────────────────
+//
+// 审计官是第五种岗位承载。模板不能表达它，就没法「一键起一支带审计的幕僚团」，
+// 每个想用审计官的人都得手工建岗——而那正是最容易漏的一岗。
+
+test("template: a member may target an auditor (round-trips through export)", async () => {
+  const { parseFleetTemplate, exportFleetToTemplate, TEMPLATE_TARGET_KINDS } = await import("../server/fleet-template.js");
+  assert.ok(TEMPLATE_TARGET_KINDS.includes("auditor"), "auditor 必须在模板目标类型里");
+
+  const fleet = {
+    name: "个人幕僚团",
+    params: [
+      { name: "chiefPersona", type: "string" },
+      { name: "chiefCron", type: "string" },
+      { name: "auditorPersona", type: "string" },
+      { name: "auditorCron", type: "string" },
+    ],
+    members: [
+      { ref: "chief", title: "幕僚长", parentRef: null,
+        target: { kind: "existing-persona", id: "${chiefPersona}" },
+        cadence: { cron: "${chiefCron}", tz: "Asia/Shanghai", promptTemplate: "分诊" } },
+      { ref: "auditor", title: "审计官", parentRef: "chief",
+        target: { kind: "auditor", id: "${auditorPersona}" },
+        cadence: { cron: "${auditorCron}", tz: "Asia/Shanghai", promptTemplate: "复核" } },
+    ],
+  };
+  const parsed = parseFleetTemplate({ fleet });
+  assert.equal(parsed.ok, true, JSON.stringify(parsed.errors ?? parsed.error));
+  assert.deepEqual(parsed.template.members.map((m) => m.target.kind), ["existing-persona", "auditor"]);
+
+  // 导出必须能把 auditor 原样写回模板，否则「导出为模板」会把它降级成普通 persona
+  const exported = exportFleetToTemplate(
+    { name: "个人幕僚团" },
+    [
+      { id: "m_chief", title: "幕僚长", parentId: null, targetKind: "persona", targetId: "p1", kpiSlots: [], cadence: null },
+      { id: "m_aud", title: "审计官", parentId: "m_chief", targetKind: "auditor", targetId: "p2", kpiSlots: [], cadence: null },
+    ],
+  );
+  assert.equal(exported.fleet.members[1].target.kind, "auditor", "导出不得把审计官降级");
+});
