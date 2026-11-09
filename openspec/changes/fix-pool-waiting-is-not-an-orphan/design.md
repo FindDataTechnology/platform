@@ -2,65 +2,67 @@
 
 ## Context
 
-现象与根因见 proposal.md。本文件只记两个实现选择：**让谁看见谁**，以及为什么不做成"改判据"。
+现象、根因与实验证据见 proposal.md。本文件只记两件事：为什么是"抽谓词"而不是"再内联一行"，以及 `claims` 的生命周期边界。
 
-现状（`/tmp` 远端 tip 读码）：
+现状（远端 tip `1c003d38b` 读码）：
 
 | 事实 | 位置 |
 |---|---|
-| 池认领后把 id 放进自己的 `waiting`，并对引擎返回 true | `server/worker-slots.js` dispatcher（`waiting.push(task.id)` → `return true`） |
-| 引擎的孤儿判定只看 `pendingExecutions` + `inFlightExecutionId` | `task-engine.js` `queueHealth()` |
-| 周期清扫用同一份集合判定，并对"掉链"重派 | `task-engine.js` `sweepStaleQueuedFires()` |
-| `waiting.push` 前无去重 | 同上 dispatcher |
+| 池维护 `claimed` Set，暴露 `dispatcher.claims(id)` | `server/worker-slots.js:515` |
+| 周期清扫已接：`if (slotDispatcherFn?.claims?.(t.id)) continue;` | `task-engine.js:1135` |
+| 就绪面孤儿计数**未接**，只认 `pendingExecutions` + `inFlightExecutionId` | `task-engine.js:1904-1911` |
+| `degraded = stalled \|\| overBudget > 0 \|\| orphaned > 0` | 同文件 `queueHealth` |
+
+实验（同 tip，非推断）：cap=1 + 两 persona 构造 → `h1.orphaned=0, h2.orphaned=1, h2.degraded=true`。
 
 ## Goals / Non-Goals
 
 **Goals**
 
-- 让"被池持有、等待槽位"成为一种引擎可识别的合法状态。
-- 消除重复认领导致的副本累积与潜在重复执行。
+- 让就绪面与清扫对"什么算在链上"给出同一个答案。
+- 消除"改了一处、漏了另一处"的结构性诱因。
 
 **Non-Goals**
 
-- 不改池的排序策略、额外槽归属、cap 语义（这些属于 `fix-operator-ignition-priority`）。
+- 不改池的认领/排序/容量语义（`1c003d38b` 已完成该部分）。
 - 不改真孤儿的自愈行为。
 
 ## Decisions
 
-### D1. 由池向引擎暴露"我持有哪些"，而不是让引擎去猜
+### D1. 抽 `isOnChain(t)`，两处都调它
 
-两种做法：
+本次事故的形状值得单独记：**同一个事实有两个读点（1135 行与 1904 行），改动只落在其中一个**。这不是疏忽，是结构——两处各自内联一份 `pendingExecutions` 判定，没有任何机制约束它们一致。
 
-| 方案 | 做法 | 问题 |
-|---|---|---|
-| A（选中） | 池提供一个只读快照（当前等待中的 id 集合），引擎的孤儿判定与清扫都查它 | 新增一个注入点，但语义清晰 |
-| B | 池认领后仍把 id 放进 `pendingExecutions`，只是在池里标记"待槽" | 会污染串行链的长度语义（fairness/oldestQueuedMs 都按它算） |
-| C | 引擎不再报 orphaned（把判据放宽） | 真孤儿也失明——把今天刚修好的自愈一起废掉 |
+所以修法不是"在 1904 行也加一行 `claims`"，而是抽一个谓词，两个调用点都改成调它。理由与今天在 `oldestQueuedMs` / `queuedExempt` 上的结论同源：**同一事实只能有一个权威判定**。
 
-选 A：**判据不变，只是把第三种合法状态补进去**。C 看似最省事，但它会把"真的坏了"和"正常等待"重新混成一件事——正是今天在 `oldestQueuedMs` 上刚犯过的错（一个 null 承担两种相反含义）。
+**替代方案**：在 `queueHealth` 里内联 `slotDispatcherFn?.claims?.(t.id)`。否决——那会让第三次（未来新增远程执行器持有）继续漏，而且这次事故就是这么发生的。
 
-### D2. 认领幂等放在池里，不放在清扫里
+### D2. `claims` 只覆盖"已认领未开始"，这是正确的边界
 
-清扫可以（也应该）跳过已被持有的任务，但**幂等必须由池自己保证**：清扫之外还有别的重派来源（入队时的 heal、引擎的 drain 回退）。只在清扫处加判断，等于把不变式寄托在调用方身上。
+`claimed` 在 `runTaskOn` 启动时被清除（`1c003d38b` 实现）。所以：
 
-实现上就是 `waiting.includes(id)` 再 push；成本是 O(n)，n 是池等待长度（实测个位数到十几），可忽略。
+- 认领后、启动前 → `claims` 为真 → 算在链上 ✅
+- 启动后 → 由 `inFlightExecutionId` 或 `state=running` 覆盖 ✅
+- 跑完后 → `state` 已变，不再是 `queued` ✅
 
-### D3. 不新增对外字段
+三段首尾相接，没有空档。**不需要额外的状态字段**，也不需要把 `waiting` 整个搬进引擎——那条路会污染 `fairness`/`oldestQueuedMs` 的语义（它们按 `pendingExecutions` 计）。
 
-`queuedExempt` 那次是为"同一个字段承担两种含义"而加字段；这次不同：池等待本来就应该算进 `queued`，只是不该算进 `orphaned`。所以**修的是判据，不是加字段**——加字段反而会让读者以为出现了一种新状态。
+### D3. 谓词保持"未知即不在链上"的保守方向
+
+`claims` 是可选注入（`slotDispatcherFn?.claims?.(...)`）。注入缺失时返回 undefined → 判为不在链上 → 真孤儿照旧自愈。方向正确：**宁可多救一次，不可静默停住**。
 
 ## Risks / Trade-offs
 
-- **[风险] 池的等待快照与引擎判定之间存在时序差**（池刚认领、快照还没更新）→ 缓解：引擎侧已有 orphan 去抖（连续两次判定才计 orphaned），一拍延迟不会误报；且池的注入函数是同步返回当前数组的副本。
-- **[风险] 池被停用/崩溃后，其等待项永久不被判孤儿 → 队列静默停住** → 缓解：注入函数必须返回 null/空表示"池不可用"，此时判定退回既有两态（真孤儿照旧自愈）；并在测试里钉住"池不可用时行为与变更前一致"。
-- **[风险] 幂等检查只在单进程内有效**（池是进程内状态）→ 可接受：池本身就是单进程对象，跨进程不存在。
+- **[风险] 池崩溃后 `claimed` 残留，导致真孤儿被误判为"正常等待"而永远不重派** → 缓解：`claimed` 的条目在 `runTaskOn` 启动时清除，池整体失活时引擎侧 `slotDispatcherFn` 一并失效（`setSlotDispatcher(null)`），谓词自然退回两态。实施时需确认池的关闭路径确实调用了 `setSlotDispatcher(null)`，并把这条写进测试。
+- **[风险] snake_case `claims` 与 `dispatcher` 结构耦合** → 可接受：两者同属一个对象，且已有 `runOnPrimary` 的同类契约。
+- **[风险] 就绪面从"恒红"变为"如实"，可能暴露此前被掩盖的真孤儿** → 这是期望行为；若上线后 `orphaned` 仍频繁为真，说明池外确有真孤儿，应据此另开单排查，而不是把判据再放宽一次。
 
 ## Migration Plan
 
-- 无数据迁移、无配置变更、无需停机。
-- 回滚：注入点置空即退回既有行为（与变更前逐字节一致）。
-- 上线后观察：`/readyz` 的 `degradedCells` 应随真实故障变化，而不再在池有等待时恒真。
+- 无配置变更、无停机、无数据迁移。
+- 回滚：谓词改回内联两态即复原（一行）。
+- 上线后观察：池有等待时 `/readyz` 的 `degradedCells` 应不再恒真；同一批 id 的重复日志应已消失（`1c003d38b` 生效后）。
 
 ## Open Questions
 
-（无。实现选择已定；剩余是测试与出片。）
+（无。实现路径已定；剩余是测试与出片。）
