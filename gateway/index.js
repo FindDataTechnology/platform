@@ -124,11 +124,18 @@ const procMemorySampler = createProcMemorySampler({
   ttlMs: Number(process.env.CELL_MEMORY_SAMPLE_TTL_MS || 2000),
 });
 
+// Live proxied WebSockets per cell, owned HERE because the gateway is what
+// accepts them. The idle reaper reads it through `isActive` below: a chat sits
+// on its socket without issuing any HTTP request, so counting traffic alone
+// reaped cells mid-turn (and, with a short window, mid-boot).
+const liveSockets = new Map();
+
 const registry = createCellRegistry({
   dataRoot: DATA_ROOT,
   secret: SECRET,
   startTimeoutMs: START_TIMEOUT_MS,
   idleReapSecs: IDLE_REAP_SECS,
+  isActive: (cellId) => (liveSockets.get(cellId) ?? 0) > 0,
   // Residency memory gate (harden-platform-memory-carrier): refuse new
   // residency below the floor; metrics failure fails open inside the spawner.
   procMemory: procMemorySampler,
@@ -1379,6 +1386,21 @@ server.on("upgrade", async (req, socket, head) => {
       layoutHeader: layoutStore.headerValue(),
     }),
   });
+  // Book the socket against the cell BEFORE any await can lose it, and release
+  // it exactly once. `close` and `error` can both fire; the `done` latch keeps
+  // the count from going negative and skewing the reaper's liveness view.
+  const cellId = cell.userId;
+  liveSockets.set(cellId, (liveSockets.get(cellId) ?? 0) + 1);
+  let done = false;
+  const release = () => {
+    if (done) return;
+    done = true;
+    const next = (liveSockets.get(cellId) ?? 1) - 1;
+    if (next > 0) liveSockets.set(cellId, next);
+    else liveSockets.delete(cellId);
+  };
+  socket.once("close", release);
+  socket.once("error", release);
 });
 
 // Test seam (harden-cell-execution-reliability 3.2): GATEWAY_ASSEMBLY_ONLY=1

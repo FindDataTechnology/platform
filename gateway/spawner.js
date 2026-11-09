@@ -70,6 +70,12 @@ export function createCellRegistry(config) {
     secret,
     startTimeoutMs,
     idleReapSecs,
+    // Liveness the reaper cannot see in `lastTraffic`: an attached WebSocket
+    // produces NO HTTP `ensure()` calls for the life of the socket, so a chat
+    // sitting on its connection looked idle and the cell was SIGTERMed mid-turn.
+    // A predicate `(cellId) => boolean` from the caller (the gateway owns the
+    // socket table); null keeps the module byte-for-byte legacy.
+    isActive = null,
     serverEntry,
     env: baseEnv,
     // Demo-cell bounds (openspec: mp-demo-mode). Demo cells are bounded in
@@ -462,6 +468,13 @@ export function createCellRegistry(config) {
         throw err;
       }
       cell.state = "running";
+      // The idle clock starts when the cell STARTS SERVING, not when it was
+      // forked: a cold boot takes ~8-12s (startTimeoutMs), and aging the cell by
+      // its own boot meant that with a short reap window the reaper SIGTERMed it
+      // before the dsh runtime was ready — so no session was ever created and no
+      // connect-time sync could be sent. The demand that spawned the cell is, by
+      // definition, its first traffic.
+      cell.lastTraffic = Date.now();
       reg(userId, { type: "up", now: Date.now() });
       // Rehabilitation (add-cell-crash-ledger): a crash count that never resets
       // would keep reporting a defect the deploy already fixed. Once the cell
@@ -674,7 +687,23 @@ export function createCellRegistry(config) {
       return Promise.resolve(existing);
     }
     const pending = inflight.get(userId);
-    if (pending) return pending;
+    if (pending) {
+      // A request that collapses onto an in-flight spawn is STILL traffic — it
+      // is the demand that will use the cell once it is up. Returning without
+      // refreshing the idle clock let a cold cell be aged by its own boot, and
+      // with a short reap window it was stopped mid-boot: every queued waiter
+      // then retried into a fresh spawn, which is a cold-start loop (observed as
+      // a single test run taking 986s). Resolved asynchronously so this branch
+      // stays a plain return; the refresh lands when the spawn materializes.
+      Promise.resolve(pending).then(
+        () => {
+          const settled = cells.get(userId);
+          if (settled?.state === "running") settled.lastTraffic = Date.now();
+        },
+        () => {},
+      );
+      return pending;
+    }
     // Demo pool bound (openspec: mp-demo-mode): a full pool is an expected,
     // friendly condition, so the error carries a machine-readable code and a
     // user-facing message rather than a raw spawn failure.
@@ -833,6 +862,11 @@ export function createCellRegistry(config) {
         continue;
       }
       if (idleReapSecs <= 0 || cell.lastTraffic > accountCutoff) continue;
+      // An attached WebSocket is live traffic the reaper cannot otherwise see:
+      // it produces no HTTP ensure() calls, so a chat sitting on its socket
+      // reads as idle. Without this, a turn longer than the window was killed
+      // mid-stream even after the boot-clock fix above.
+      if (isActive?.(cell.userId)) continue;
       // Residency policy governs reaping (3.4 transition bridge):
       //   always      never reaped (the explicit-resident tier)
       //   on_demand   reaped on quiet — NO scheduled-work exemption: the duty
