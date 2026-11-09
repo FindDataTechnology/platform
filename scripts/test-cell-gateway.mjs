@@ -13,6 +13,7 @@
 
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import { createServer } from "node:http";
 import { createServer as netServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -211,9 +212,25 @@ test("gateway: auth, routing, sticky WebSocket, restart resume, idle reap", asyn
     // The identity boundary moved from "redirect every page" to "never reach a
     // cell": the SPA is a static shell, and every cell-backed call still
     // requires a session.
+    //
+    // The shell is `web/dist/index.html`, which the UNIT lane never builds
+    // (ci.yml sets PLATFORM_SKIP_WEB_BUILD=1 and runs the web build only AFTER
+    // this lane), so asserting 200 here made this file permanently red on unit:
+    // express.static has nothing to serve and sendFile fails (verified 3/3
+    // locally with dist absent). The invariant that matters holds in both
+    // worlds, so assert that one, and take the shell-specific checks only where
+    // the artifact exists (image, e2e lane).
     const anonymousPage = await gw.call("/", { headers: { accept: "text/html" } });
-    assert.equal(anonymousPage.status, 200, "anonymous browsers get the SPA shell (which shows the login page)");
-    assert.ok(anonymousPage.text.includes("<!doctype html"), "the shell is the SPA's index.html");
+    if (existsSync(path.join(REPO, "web", "dist", "index.html"))) {
+      assert.equal(anonymousPage.status, 200, "anonymous browsers get the SPA shell (which shows the login page)");
+      assert.ok(anonymousPage.text.includes("<!doctype html"), "the shell is the SPA's index.html");
+    } else {
+      assert.notEqual(
+        anonymousPage.status,
+        302,
+        "anonymous / must not be hijacked into the hosted Logto redirect when no build is present",
+      );
+    }
 
     // Anonymous config/identity reads are public deployment-level facts — the
     // login page needs them before it has any identity.
