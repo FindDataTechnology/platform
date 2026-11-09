@@ -58,6 +58,34 @@ server/routes/fleets-db.js    决策四列 + 判例候选表 + 域映射 + 越�
 从不读回。实测：未决恒 `null`（UI 的「推荐」那行从来没显示过）、已决把 resolution 的
 JSON 当推荐值。**一致率算的正是这个字段**，所以修之前它结构性失真。已修 + 回归测试。
 
+## 审计官（第五种岗位承载）的六条规矩
+
+审计官不是「又一个 persona」。这六条都是踩出来的，逐条改坏了都会**静默降级**：
+
+1. **persona 承载**：解析、归因、模型声明、车道标记一律问 `isPersonaBackedTargetKind(kind)`
+   （`server/routes/fleets-db.js`），不要写 `=== "persona"`。
+2. **不进工作图**：handoff/dispatch/fanout 的两端、event 目标、fanout 裁判一律不收，
+   `code=auditor_orchestratable`（`server/fleet-orchestration.js`）。理由：它复核判断，
+   编导边搬活；进了边就在审自己参与的活。
+3. **可以有自己的模型**：它必须能与专家用不同模型，否则同向走偏。create / restaff /
+   架构师草案三条写面都已放行。
+4. **需要委托状**：未配置任何「授予了东西」（mode ≥ draft）的域时，不允许建审计官。
+5. **归因必须通**：它的主要产出是「阻断并上报」，归因链不认它等于它说不了话。
+6. **不进流式**：对外车道本就不提供 `message/stream`（见披露闸）。
+
+**棘轮**：`scripts/test-kind-dispatch-ratchet.mjs` 扫描全部 `=== "persona"` 分流点。
+新增一处必须二选一——用 `isPersonaBackedTargetKind`，或写 `persona-only: <理由>`。
+两者都不做测试即红。这不是风格洁癖：这个类型漏了六轮，每一轮都没有报错。
+
+## 就绪检查（五个面，一个判定）
+
+`lib/personal-agent-readiness.js` 是唯一真源，五个消费面：`GET /api/fleets/personal-agent/readiness`
+（明细）、坞面行 `personalAgent`（摘要）、设置→事项接入（显示 + 修法）、日报摘要
+（「配置体检: 还不能用」）、`scripts/personal-agent-doctor.mjs`（CLI，退出码 0/1）。
+
+两类结论刻意分开：`blocked`（这状态下它不会做任何有价值的事，或做了不安全）与
+`warn`（能跑但你大概不是这个意思，例如判例为零＝盲判）。每条都带 `fix`。
+
 ## 三件仍悬着（需人决定，不要替人决定）
 
 1. **判例缩水**：升级后存量 `decision_items` 全部记为 `deputy-ruled`（不可引用）。
@@ -70,7 +98,7 @@ JSON 当推荐值。**一致率算的正是这个字段**，所以修之前它�
    是从行类型推的、不是敏感度。后果：代理对某命名空间持 `r` 就能读该空间全部页面。
    处置与真正打通的条件写在 `docs/upgrade-personal-agent-2026-11-09.md` §四之二。
 
-## 六个坑（本次都踩过，别再踩）
+## 八个坑（本次都踩过，别再踩）
 
 1. **两套库**：`decision_items` 归 `fleets-db.js` 建；`action_audit` 归 `db.js` 的
    migration。写错库的表现分别是「库直接 disabled」与「端点 500、分区不渲染」。
@@ -84,6 +112,12 @@ JSON 当推荐值。**一致率算的正是这个字段**，所以修之前它�
 6. **「没值」≠「没发生」**：三次踩同一形态（摘要只收裁决 / disclose_level 只记越界 /
    越界计数必须有域）。改这类判定时先问「这个字段为空代表什么」。
 
+7. **加一个新类型要数「消费者」，不是数「校验」**：审计官那次，校验层（枚举/编导映射）
+   第一时间就会红，而导出、实例化落地、解析、模型、归因、编导边六处全是**静默做成
+   了别的东西**。校验全绿 ≠ 语义落地正确。
+8. **兜底分支比漏判更危险**：`resolveTarget` 曾把任何未知类型当 a2a 解析，于是「下一个
+   新类型」注定重演。兜底必须收窄（只归它认识的那一种），未知就判 dead。
+
 ## 验证命令
 
 ```bash
@@ -92,6 +126,7 @@ node --test lib/*.test.js                      # 108
 node --test scripts/test-personal-*.mjs scripts/test-outbound-*.mjs \
             scripts/test-fleet-delegation.mjs scripts/test-bots.mjs \
             scripts/test-auth-trust-boundary.mjs agent-runner/test/*.mjs   # ~150
+node --test scripts/test-kind-dispatch-ratchet.mjs   # 岗位类型分流棘轮（改 kind 相关必跑）
 npx playwright test e2e/settings-mandate.spec.js e2e/settings-mandate-intake.spec.js \
   e2e/settings-disclosure-levels.spec.js --project=fast    # 5（需先 web:build:e2e）
 ```
