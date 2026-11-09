@@ -177,6 +177,57 @@ owner 裁决。之前担心「缩水」，实测是不存在的。
 8. **兜底分支比漏判更危险**：`resolveTarget` 曾把任何未知类型当 a2a 解析，于是「下一个
    新类型」注定重演。兜底必须收窄（只归它认识的那一种），未知就判 dead。
 
+## 部署拓扑实测（2026-11-10 03:xx，只读）
+
+上一版说「生产基线查不清」，现在查清了，三条结论都有判据：
+
+| 问题 | 结论 | 判据 |
+| --- | --- | --- |
+| 生产镜像是哪个提交 | `ccr.ccs.tencentyun.com/law-bench/platform:sha-2040330` = 提交 `204033005` | 该 sha 是 `gitee/release/cell-session-persona` 的**当前 tip**，逐字相等 |
+| 生产是否落后 release 线 | **不落后**，生产就钉在 release tip 上 | `git merge-base --is-ancestor 204033005 gitee/...` 为真，且 tip 就是它 |
+| `BUILD-INFO.json` 为什么是 `unknown` | **设计如此**，不是漏配 | 见下 |
+
+`BUILD-INFO.json` 的三个 `unknown` 来自 `Dockerfile`：
+
+```dockerfile
+# 真出处只有一种：从 scripts/make-public-snapshot.mjs 写出的公开快照树构建。
+# 从别处（私有仓、功能分支）构建根本没有这个文件，而运行阶段的 COPY 是显式
+# allowlist，缺文件会直接失败。所以构建器保证它存在：有出处写真的，没出处写
+# 诚实的 "unknown" —— 绝不编一个 sha。
+RUN [ -f BUILD-INFO.json ] || printf '%s\n' \
+      '{"baseRef":"unknown","baseCommit":"unknown","builtAt":null}' > BUILD-INFO.json
+```
+
+也就是说：**这次生产镜像不是从公开快照线出的**，所以镜像里永远查不到基线——
+想追基线只能看 registry tag 与 git，别指望镜像自证。
+
+### 本地分支与 release 线的关系（别按提交信息认领）
+
+```
+merge-base 90dfdb38d
+本地独有 81 条 / gitee 独有 108 条
+```
+
+两个坑：
+
+1. **同题不同 sha**。多个「我的」提交在 gitee 上有同题同样的另一份
+   （`be6c0318b`↔`66a41172d`、`a70ee53b5`↔`009416bda`、`71d1fda70`↔`febe5ce27`、
+   `9236bf9fd`↔`b0acd9e0c`）。所以**按提交信息认领会重复计数**，只能按内容判。
+2. **内容判据才是准的**。实测 gitee tip 上有 `lib/personal-mandate.js` 但**没有**
+   `agentMayHandle`；`lib/auditor-tool-face.js`、`lib/personal-agent-readiness.js`
+   整个不存在。结论：gitee 只吃了第一批（委托状 v1），**第二批（个人事务域/判例/审计官）
+   与第三批（披露闸）从未上过 release 线**。
+
+本地 81 条里还混着别的会话的未推工作（`feat(supply): 谦面交互收口`、看板页签、
+池亲和等），所以「把我的提交挑出来单推」不可行——会连带发布别人的东西。
+
+**当前处置**：整条本地线推到 gitee 的备分支
+`backup/cell-session-persona-local-2026-11-10`（tip `bda3fa3db`，与本机 HEAD 逐字一致）。
+不碰 release 线、不触发镜像（`image-publish.yml` 只认 `main`）。
+
+要真正上产，得在隔离 worktree 里把本地线并到 release tip 上——这会一并发布别人的
+约 50 条提交，**需要那些人点头，不是我能替他们定的**。
+
 ## 验证命令
 
 ```bash
