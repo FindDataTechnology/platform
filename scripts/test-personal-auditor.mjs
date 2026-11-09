@@ -506,3 +506,24 @@ console.log("BOUNDARIES OK");
     await new Promise((r) => srv.close(r));
   }
 }
+
+// ── 岗位提示里必须出现 category 指引（2026-11-10）──────────────────────────
+//
+// 生产实测：某舰队 100 条拍板里 98 条 category 为 null，而路由靠它决定给谁。
+// 根因没有任何地方告诉岗位这个词存在——所以这行必须出现在**每条**自我块里，
+// 无论岗位有没有往轮记录、有没有声明槽位。
+
+{
+  const { renderSelfBlock } = await import("../server/fleet-context.js");
+  const hint = /escalate 请带 category/;
+  assert.ok(hint.test(renderSelfBlock({ kpiSlots: [] }, [])), "无往轮无槽位时也要有");
+  assert.ok(hint.test(renderSelfBlock({ kpiSlots: [{ key: "a", label: "A" }] }, [])), "有槽位时也要有");
+  const round = { reports: [{ submittedAt: Date.now(), summary: "x", metrics: {}, status: "ok" }] };
+  assert.ok(hint.test(renderSelfBlock({ kpiSlots: [] }, [round])), "有往轮时也要有");
+  // 五个类别都得点名，否则岗位只知道其中几个
+  const body = renderSelfBlock({ kpiSlots: [] }, []);
+  for (const c of ["routine-ops", "infra-ticket", "config-change", "hr", "spend"]) {
+    assert.ok(body.includes(c), `提示里必须点名 ${c}`);
+  }
+  console.log("ESCALATE-CATEGORY-HINT OK");
+}
