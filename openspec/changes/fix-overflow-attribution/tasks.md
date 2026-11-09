@@ -28,8 +28,16 @@
 
 ## 5. 上线与观测
 
-- [ ] 5.1 快照 → GHA → relay → digest → GitOps → ArgoCD → 舱内确认 detail 带新字段
+- [x] 5.1 已上产（2026-11-09 18:41Z，镜像 `sha-06866f0`，源 `89c5b0cce`，digest
+  `sha256:63ba9fe0`，hkccr 与 ccr 实测同 digest）— ArgoCD 自动滚；舱内实测
+  `lastInputTokens`(11 处) / `FLEET_OVERFLOW_PREEMPT`(2) / `partialTurns`(2) 均在；
+  `test-fleet-context-pressure` 20/20、`test-worker-pool` 22/22 绿。
+  **但「detail 真的出现在生产行上」还没等到样本**：部署后 11 分钟内该 cell 只有 3 个
+  回合（1 ok / 1 upstream 502 / 1 budget_exhausted skipped），零 overflow。
 - [ ] 5.2 观测一窗：溢出回合按 `lastInputTokens / contextWindow` 分档（≥90% / 90–50% / <50%），确认"低 token 溢出"确实存在并点名模型
+  - 阻塞点：溢出发生率约 2.3/h（28 次/12h），且平台每 10–20 分钟被并发会话重建一次；
+    需要一段不滚片的窗口才能收满样本。**判据**：出现 ≥1 条带 `lastInputTokens` 的
+    生产行即证明字段真的落库（当前只证明了代码在镜像里）。
 - [ ] 5.3 用 5.2 结果决定是否开 `FLEET_OVERFLOW_PREEMPT`，并量误停率（接近上限但本来能完成的回合数）
 - [x] 5.4 读面口径（实现时偏离原任务，理由在下面）— 原任务写「排除 usagePartial 的行」，
   但那些 token **真扣了钱**，排除会**低估**花费。改为：**计入花费，并单独报出
