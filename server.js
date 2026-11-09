@@ -1338,6 +1338,25 @@ ctx.takeFleetAttribution = (memberId) => {
   return fact;
 };
 
+// Report-rejection bridge (fix-fleet-report-delivery 1.1): when the flood gate
+// refuses a report, all the caller ever saw was a 429 in a tool result — the
+// turn row said nothing, so the ledger read "this post produced no report"
+// while the truth was "the server refused it". Live 2026-11-09 that mixed-up
+// reading cost a full forensic detour (the post's honest three-slot payload was
+// rejected whole and the empty row looked like a model failure). Same one-shot
+// discipline as the attribution fact above: stash at refusal, land on the turn
+// row when it ends.
+const fleetReportRejections = new Map();
+ctx.recordReportRejection = (memberId, fact) => {
+  if (!memberId || !fact) return;
+  fleetReportRejections.set(memberId, fact);
+};
+ctx.takeReportRejection = (memberId) => {
+  const fact = fleetReportRejections.get(memberId) ?? null;
+  fleetReportRejections.delete(memberId);
+  return fact;
+};
+
 // Run ledger (agent-fleet-runs): the execution instance behind the cockpit's
 // live canvas and replay timeline. begin/end/settle are called from the
 // cron-runner seam; dispatch (routes/fleets.js) and the handoff trigger below
@@ -1477,12 +1496,20 @@ ctx.recordFleetTurnEvent = (job, outcome, meta) => {
     // a turn that filed no report leaves the detail byte-for-byte unchanged.
     const memberId = job?.sourceTag?.memberId ?? job?.origin?.fleet?.memberId ?? null;
     const attributionFact = memberId ? ctx.takeFleetAttribution?.(memberId) ?? null : null;
-    const shapedOutcome = attributionFact
+    // Report rejection rides the same row (fix-fleet-report-delivery 1.1): a
+    // refused report is a fact ABOUT this turn, and the ledger must carry it —
+    // otherwise "no report landed" and "the server dropped it" look identical.
+    const reportRejection = memberId ? ctx.takeReportRejection?.(memberId) ?? null : null;
+    const detailFacts = {
+      ...(attributionFact ? { attribution: attributionFact } : {}),
+      ...(reportRejection ? { reportRejected: reportRejection } : {}),
+    };
+    const shapedOutcome = Object.keys(detailFacts).length
       ? {
           ...outcome,
           detail: {
             ...(outcome?.detail && typeof outcome.detail === "object" ? outcome.detail : {}),
-            attribution: attributionFact,
+            ...detailFacts,
           },
         }
       : outcome;
