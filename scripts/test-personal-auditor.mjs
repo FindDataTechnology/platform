@@ -397,3 +397,19 @@ console.log("BOUNDARIES OK");
   assert.equal(has({ edges: [{ kind: "handoff", from: "lead", to: "worker" }] }), false, "普通 handoff 不受影响");
   console.log("AUDITOR-NOT-ORCHESTRATABLE OK");
 }
+
+// ── 兜底分支只归 a2a：未知类型必须判 dead，不能悄悄当 a2a ───────────────────
+
+{
+  const { resolveFleetTarget } = await import("../server/routes/fleets.js");
+  // 未知类型：坏得响（alive=false），而不是按 a2a 解析出一个假活
+  const unknown = resolveFleetTarget({ targetKind: "hologram", targetId: "x1" });
+  assert.equal(unknown.alive, false, "未知岗位类型必须判 dead");
+  assert.equal(unknown.label, "x1", "仍应回显 targetId，便于定位");
+  // 审计官走 persona 解析链（已在别处钉住 alive 语义），这里只确认它不再落到 a2a 兜底
+  const aud = resolveFleetTarget({ targetKind: "auditor", targetId: "preset-not-in-roster" });
+  // persona 族的解析结果本来就不带 servingPath（消费者在边界上 `?? null` 归一），
+  // 所以这里断言语义而不是形状：不许有服务路径。
+  assert.ok(!aud.servingPath, "审计官不应产出 a2a 服务路径");
+  console.log("RESOLVER-FALLTHROUGH OK");
+}

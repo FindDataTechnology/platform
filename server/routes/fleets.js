@@ -146,6 +146,12 @@ function resolveTarget(member, view = null) {
     const bot = dbModule.getBot(member.targetId);
     return { alive: !!bot, label: bot?.name ?? (member.targetId || null), clusterName: null };
   }
+  // 兜底分支只归 a2a（2026-11-10）。此前任何**未知**类型都会掉进这里当 a2a 解析，
+  // 于是「加第六种类型」会重演审计官那串静默降级：岗位看着在、判活却按错的路走。
+  // 现在未知类型直接判 dead——坏得很响，而不是悄悄按 a2a 处理。
+  if (member.targetKind !== "a2a") {
+    return { alive: false, label: member.targetId || null, clusterName: null, servingPath: null };
+  }
   const entry = view ? view.agentEntry(member.targetId) : catalog.getAgentEntry(member.targetId);
   const alive = !!entry && entry.mode === "a2a";
   return {
