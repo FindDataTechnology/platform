@@ -29,6 +29,7 @@ import { atomicWriteTextSync, normalizeBaseUrl } from "./lib/persistence.js";
 import { effectiveMcpTools } from "./lib/pack-manifest.js";
 import { deriveFullModeToolScope, customPresetToolScope, capByOperatorFace } from "./lib/full-mode-tool-scope.js";
 import { OPERATOR_TOOL_FACES } from "./lib/operator-tool-face.js";
+import { describeInjectionSurface } from "./lib/injection-surface.js";
 import { deriveScopedToken, scopeIdForEmail } from "./lib/scoped-relay-token.js";
 import { probeHttpServers } from "./mcp-preflight.js";
 import { cellMemoryMount, cellMemoryConfig, MEMORY_DISCIPLINE } from "@finddatatechnology/yongyi-client";
@@ -1463,6 +1464,29 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
   console.log(
     `[dsh-profile] wrote ${entries.length} MCP server(s): ${entries.map((e) => e.config.serverName).join(", ")} → ${patchPath}`,
   );
+  // Injection-surface accounting (trim-mcp-injection-per-post 1.1): the server
+  // count above IS every turn's schema bill, because one patch serves all
+  // personas. Log the two comparable facts so growth is visible before it
+  // costs a diagnosis — and read the skill roots from the patch actually on
+  // disk (never a re-derivation) so the number matches what dsh will load.
+  try {
+    let skillRoots = 0;
+    const skillsPatchPath = join(dirname(patchPath), "skills.patch.yml");
+    if (existsSync(skillsPatchPath)) {
+      const doc = yaml.load(readFileSync(skillsPatchPath, "utf8"));
+      const dirs = doc?.[0]?.config?.customSkillDirs;
+      skillRoots = Array.isArray(dirs) ? dirs.length : 0;
+    }
+    console.log(
+      `[dsh-profile] injection surface: ${describeInjectionSurface({
+        serverNames: entries.map((e) => e.config.serverName),
+        skillRoots,
+      })}`,
+    );
+  } catch (e) {
+    // Observation only — a missing/garbled skills patch must never fail the
+    // MCP patch write it was measuring.
+  }
   return patchPath;
 }
 
