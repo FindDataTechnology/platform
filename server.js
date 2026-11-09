@@ -1485,11 +1485,23 @@ ctx.fleetTurnLedger = createFleetTurnLedger({
   // The fleetContext memory section: the member ladder (add-member-knowledge-
   // profile) — own ∪ shared ∪ legacy f/ under one budget, gated by the
   // member's knowledge scope; null = section absent (degrade open).
+  // Merge lever (optimize-yongyi-read-surfaces 6.3): when on, the SDK asks the
+  // memory service for own+shared in ONE request instead of two — one root
+  // read, one vector decode, one budget. Off by default and inert on an older
+  // client: `mergeOwnShared` is simply ignored by a client that predates it, so
+  // flipping this env var can never change behavior until the newer client is
+  // installed. Keeping the lever off is also the rollback: the three-segment
+  // path stays the default and stays tested.
+  const mergeOwnShared = String(process.env.FD_MEMORY_DIGEST_MERGE_OWN_SHARED ?? "") === "1";
   ctx.fleetMemoryDigest = async (fleetId, memberTitle, memberId = null, scope = "own+shared") => {
     const m = await memoryFor();
     if (!m) return null;
     if (scope === "off") return null;
-    const out = await m.readDigest(fleetId, memberId ?? memberTitle ?? "", memberTitle ?? "", { budget: 1200, scope });
+    const out = await m.readDigest(fleetId, memberId ?? memberTitle ?? "", memberTitle ?? "", {
+      budget: 1200,
+      scope,
+      ...(mergeOwnShared ? { mergeOwnShared: true } : {}),
+    });
     return typeof out?.block === "string" && out.block.trim() ? out.block : null;
   };
 }
