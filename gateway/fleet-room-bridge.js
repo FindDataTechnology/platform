@@ -83,6 +83,14 @@ export function registerFleetRoomBridge(app, {
   // The bridge itself never does HTTP; the wired seam lives in gateway/index.js.
   servingDeployments = null,
   cockpitBase = "",
+  // Health transitions are debounced (debounce-zhiyu-fleet-health-events): a
+  // member that flips missing↔ok every few minutes used to append two rows per
+  // flip (production: 193 rows in three days, 65% of flips < 10 min). A
+  // transition now flows only after it has held for this window; flaps inside
+  // it are counted and noted on the next real line.
+  healthSettleMs = Number(process.env.ZHIYU_HEALTH_SETTLE_MS) || 10 * 60 * 1000,
+  // Injectable clock so tests can advance the settle window without sleeping.
+  nowMs = () => Date.now(),
 }) {
   // ── subscription management (owner- or authorized-member-gated) ──────────
 
@@ -303,8 +311,8 @@ export function registerFleetRoomBridge(app, {
             }
           : {
               kind: "system",
-              content: `「${sub.fleetName}」健康状态${item.to === "abnormal" ? `异常（${item.abnormal} 岗）` : "恢复"}${drops}`,
-              meta: { fleetId: sub.fleetId, bridge: "health", to: item.to, deepLink: `${cockpitBase}/fleets/${sub.fleetId}` },
+              content: `「${sub.fleetName}」健康状态${item.to === "abnormal" ? `异常（${item.abnormal} 岗）` : "恢复"}${item.flaps ? `（其间抖动 ${item.flaps} 次已合并）` : ""}${drops}`,
+              meta: { fleetId: sub.fleetId, bridge: "health", to: item.to, ...(item.flaps ? { flaps: item.flaps } : {}), deepLink: `${cockpitBase}/fleets/${sub.fleetId}` },
             };
 
   async function tick() {
@@ -345,32 +353,83 @@ export function registerFleetRoomBridge(app, {
                   reportAt: cand.report?.at ?? 0,
                   decisionsCount: cand.decisions.count,
                   abnormalCount: cand.abnormal,
+                  healthPending: null,
+                  healthFlaps: 0,
                 },
               };
             }
+            const committed = wm.abnormalCount ?? 0;
             const items = [];
             if (cand.report && cand.report.at > (wm.reportAt ?? 0)) items.push({ kind: "report", ...cand.report });
             if (cand.decisions.count > (wm.decisionsCount ?? 0)) items.push({ kind: "decision", ...cand.decisions });
-            if (cand.abnormal !== (wm.abnormalCount ?? 0)) {
-              items.push({ kind: "health", to: cand.abnormal > (wm.abnormalCount ?? 0) ? "abnormal" : "recovered", abnormal: cand.abnormal });
+
+            // Health is debounced (spec: 健康状态迁移以持续态为准). The watermark
+            // keeps the COMMITTED state; a deviation is only observed until it
+            // holds for healthSettleMs. Flipping back inside the window is a
+            // flap: nothing flows, the flap is counted and reported later.
+            let healthPending = wm.healthPending ?? null;
+            let healthFlaps = wm.healthFlaps ?? 0;
+            let committedHealth = committed;
+            let healthTo = null;
+            if (cand.abnormal !== committed) {
+              const now = nowMs();
+              if (healthPending && healthPending.value === cand.abnormal) {
+                if (now - (healthPending.since ?? now) >= healthSettleMs) {
+                  healthTo = cand.abnormal > committed ? "abnormal" : "recovered";
+                  committedHealth = cand.abnormal;
+                  healthPending = null;
+                } else {
+                  healthPending = { value: cand.abnormal, since: healthPending.since ?? now };
+                }
+              } else {
+                // New deviation, or the previous observation flipped again
+                // (which is itself a suppressed transition).
+                if (healthPending) healthFlaps += 1;
+                healthPending = { value: cand.abnormal, since: now };
+              }
+            } else if (healthPending) {
+              // Back to the committed state inside the window: a flap.
+              healthFlaps += 1;
+              healthPending = null;
             }
+            if (healthTo) {
+              items.push({
+                kind: "health",
+                to: healthTo,
+                abnormal: cand.abnormal,
+                flaps: healthFlaps,
+              });
+              healthFlaps = 0;
+            }
+
             const advanced = {
               reportAt: Math.max(wm.reportAt ?? 0, cand.report?.at ?? 0),
               decisionsCount: cand.decisions.count,
-              abnormalCount: cand.abnormal,
+              abnormalCount: committedHealth,
+              healthPending,
+              healthFlaps,
             };
-            if (items.length === 0) return { rows: [], next: advanced };
-            // Ended room (or a dangling room row): advance, never render.
-            if (!flowing) return { rows: [], next: advanced };
+            // Ended room (or a dangling room row): advance, never render — and
+            // drop any observation in progress so reactivation starts from the
+            // current state instead of replaying the dark period (spec: 重开清空).
+            // This normalization must happen BEFORE the empty-items return:
+            // an ended room has to commit the current state even on a tick that
+            // would otherwise render nothing, or the pending observation would
+            // survive the dark period and fire on reactivation.
+            const next = flowing
+              ? advanced
+              : { ...advanced, abnormalCount: cand.abnormal, healthPending: null, healthFlaps: 0 };
+            if (items.length === 0) return { rows: [], next };
+            if (!flowing) return { rows: [], next };
             // Circuit open: drop and COUNT, but advance the watermark — the
             // spec says dropped events are never replayed, only reported.
             if (circuitOpen) {
               droppedWhileOpen += items.length;
-              return { rows: [], next: advanced };
+              return { rows: [], next };
             }
             const drops = droppedWhileOpen > 0 ? `（此前熔断期丢弃 ${droppedWhileOpen} 条）` : "";
             const rows = rateLimited(sub, items).map((item) => renderItem(sub, item, drops));
-            return { rows, next: advanced };
+            return { rows, next };
           });
           if (res.ok && res.written > 0 && droppedWhileOpen >= DROPS_NOTE_MIN) droppedWhileOpen = 0;
         }
