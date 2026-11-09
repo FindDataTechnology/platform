@@ -1399,7 +1399,11 @@
         "candidateReject": "驳回",
         "candidateRejectPrompt": "驳回理由（会留给审计官，避免同一条反复提上来）",
         "candidateRejectRequired": "驳回必须写理由",
-        "rejections": "已驳回的候选"
+        "rejections": "已驳回的候选",
+        "levelSamples": "各披露层级的对外样本",
+        "levelSamplesHint": "自动对外发送按层放量：某个层级的样本不够，就不允许自动说出该层级的话。",
+        "levelMissing": "样本不足",
+        "levelReady": "可放量"
       }
     }
   },

@@ -19,11 +19,13 @@ type Mapping = { source: string; domain: string; enabled: boolean };
 type Stats = { samples: number; agrees: number; rate: number | null };
 
 const SOURCES = ["cross-line-blocker", "supplier-thread", "people-schedule"] as const;
+const LEVELS = ["public", "internal", "confidential", "hr", "finance"] as const;
 
 export function MandateIntakeSection() {
   const { t } = useTranslation();
   const [map, setMap] = useState<Mapping[] | null>(null);
   const [consistency, setConsistency] = useState<Record<string, Stats>>({});
+  const [levelSamples, setLevelSamples] = useState<Record<string, number>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -34,6 +36,7 @@ export function MandateIntakeSection() {
       if (!policyRes.ok) throw new Error(policyBody.error ?? `read ${policyRes.status}`);
       setMap(Array.isArray(policyBody.domainMap) ? policyBody.domainMap : []);
       setConsistency(policyBody.consistency ?? {});
+      setLevelSamples(policyBody.levelSamples ?? {});
       setError(null);
     } catch (e) {
       setError(String((e as Error).message ?? e));
@@ -113,6 +116,25 @@ export function MandateIntakeSection() {
           );
         })}
       </ul>
+
+      <section className="flex flex-col gap-2">
+        <h3 className="text-sm font-semibold">{t("settings.mandate.intake.levelSamples")}</h3>
+        <p className="text-xs text-muted-foreground">{t("settings.mandate.intake.levelSamplesHint")}</p>
+        <ul className="flex flex-col gap-1 text-sm">
+          {LEVELS.map((level) => {
+            const n = levelSamples[level] ?? 0;
+            const ready = n >= 20;
+            return (
+              <li key={level} className="flex items-baseline justify-between gap-2" data-testid={`mandate-level-${level}`}>
+                <span>{t(`settings.mandate.level.${level}`)}</span>
+                <span className={ready ? "text-xs text-muted-foreground" : "text-xs text-warning"} data-testid={`mandate-level-state-${level}`}>
+                  {n} · {ready ? t("settings.mandate.intake.levelReady") : t("settings.mandate.intake.levelMissing")}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
 
       <section className="flex flex-col gap-2">
         <h3 className="text-sm font-semibold">{t("settings.mandate.intake.consistency")}</h3>

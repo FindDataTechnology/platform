@@ -1399,7 +1399,11 @@
         "candidateReject": "却下",
         "candidateRejectPrompt": "却下理由（監査役が読み、同じ提案の繰り返しを防ぎます）",
         "candidateRejectRequired": "却下には理由が必要です",
-        "rejections": "却下された候補"
+        "rejections": "却下された候補",
+        "levelSamples": "開示レベル別のサンプル数",
+        "levelSamplesHint": "自動送信はレベル単位で判定します：サンプルが足りないレベルは自動では話せません。",
+        "levelMissing": "サンプル不足",
+        "levelReady": "解放可"
       }
     }
   },

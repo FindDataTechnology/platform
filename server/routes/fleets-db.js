@@ -10,6 +10,7 @@ import Database from "better-sqlite3";
 import path from "node:path";
 import fs from "node:fs";
 import { storeDir } from "../../paths.js";
+import * as dbModule from "../../db.js";
 import { mergeMandatePolicies, normalizeMandatePolicy } from "../../lib/personal-mandate.js";
 import { domainFor, normalizeDomainMap } from "../../lib/personal-domain-map.js";
 import { normalizeRuleText, ruleKey } from "../../lib/precedent-candidate.js";
@@ -920,6 +921,38 @@ export function createFleetDatabase({ file } = {}) {
       if (overruled) out.push(deserializeDecision(row));
       if (out.length >= limit) break;
     }
+    return out;
+  }
+
+  /**
+   * 对外发言按披露层级的样本量 (add-principal-disclosure-gate 5.1/6.4)。
+   *
+   * 放量闸按层级判，所以界面必须能看到每个层级各自攒了多少——只有一个域的
+   * 总一致率，主人无法知道「缺的是哪一层」，而这正是拒绝时唯一有用的信息。
+   *
+   * 只数真正发出去的（audience 非空）：被拦下的不算样本，否则「挡住很多次」
+   * 会被算成「经验很多」。
+   */
+  function outboundLevelSamples() {
+    // action_audit 在主库（db.js 的 migration v34/v116/v117），不在 fleets.db。
+    // 早先写成 this.db 会 500：票据表根本不在这个库里。
+    let mainDb = null;
+    try {
+      mainDb = dbModule.getDb?.() ?? null;
+    } catch {
+      mainDb = null;
+    }
+    if (!mainDb) return {};
+    const rows = mainDb
+      .prepare(`
+        SELECT disclose_level AS level, COUNT(*) AS n
+        FROM action_audit
+        WHERE audience IS NOT NULL AND disclose_level IS NOT NULL
+        GROUP BY disclose_level
+      `)
+      .all();
+    const out = {};
+    for (const row of rows) out[row.level] = Number(row.n) || 0;
     return out;
   }
 
@@ -2151,6 +2184,7 @@ export function createFleetDatabase({ file } = {}) {
     setFleetMandatePolicy,
     listCitablePrecedents,
     listOverruledDecisions,
+    outboundLevelSamples,
     listPrecedentCandidates,
     getPrecedentCandidate,
     proposePrecedentCandidate,

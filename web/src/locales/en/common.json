@@ -1412,7 +1412,11 @@
         "candidateReject": "Reject",
         "candidateRejectPrompt": "Reason for rejection (kept for the auditor so the same rule is not re-proposed)",
         "candidateRejectRequired": "A rejection needs a reason",
-        "rejections": "Rejected candidates"
+        "rejections": "Rejected candidates",
+        "levelSamples": "Outbound samples per disclosure level",
+        "levelSamplesHint": "Auto-send is gated per level: a level without enough samples cannot be spoken automatically.",
+        "levelMissing": "Not enough samples",
+        "levelReady": "Ready"
       }
     }
   },

@@ -1399,7 +1399,11 @@
         "candidateReject": "Rejeter",
         "candidateRejectPrompt": "Motif du rejet (conservé pour l'auditeur, évite les re-propositions)",
         "candidateRejectRequired": "Un rejet exige un motif",
-        "rejections": "Candidates rejetées"
+        "rejections": "Candidates rejetées",
+        "levelSamples": "Échantillons par niveau de divulgation",
+        "levelSamplesHint": "L'envoi automatique est autorisé par niveau : un niveau sans échantillons suffisants ne peut pas être dit automatiquement.",
+        "levelMissing": "Échantillons insuffisants",
+        "levelReady": "Prêt"
       }
     }
   },

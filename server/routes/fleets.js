@@ -2502,6 +2502,8 @@ export function createFleetRoutes(app, ctx = null) {
         mandate,
         domainMap: db.getPersonalDomainMap(),
         consistency: consistencyByDomain,
+        // 层级样本（5.1/6.4）：放量按层级判，界面必须能说清「缺哪一层」。
+        levelSamples: db.outboundLevelSamples(),
       });
     } catch (err) {
       console.error("[fleets] delegation policy read error:", err.message);

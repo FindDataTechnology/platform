@@ -1399,7 +1399,11 @@
         "candidateReject": "Rechazar",
         "candidateRejectPrompt": "Motivo del rechazo (se guarda para el auditor y evita reenvíos)",
         "candidateRejectRequired": "El rechazo necesita un motivo",
-        "rejections": "Candidatas rechazadas"
+        "rejections": "Candidatas rechazadas",
+        "levelSamples": "Muestras por nivel de divulgación",
+        "levelSamplesHint": "El envío automático se habilita por nivel: un nivel sin muestras suficientes no puede decirse automáticamente.",
+        "levelMissing": "Muestras insuficientes",
+        "levelReady": "Listo"
       }
     }
   },
