@@ -253,7 +253,7 @@ a{color:var(--cyan)}
 .seat-name.ember{color:var(--ember)}
 .syn-note{margin:15px 0 0;text-align:center;font-size:12px;color:var(--ink-faint)}
 .demo-cta{margin-top:24px}
-.room-shell iframe{width:100%;min-height:420px;border:1px solid var(--hair-strong);border-radius:8px;background:var(--surface)}
+.room-shell iframe{width:100%;min-height:520px;border:1px solid var(--hair-strong);border-radius:8px;background:var(--surface)}
 
 /* ---------- footer ---------- */
 .footer{
@@ -311,6 +311,9 @@ a{color:var(--cyan)}
   .topnav{gap:12px}
   .brand-tag{display:none}
   .snippet{font-size:12px}
+  /* 演示区是本站的中心证据：窄屏上给它更高，至少能同时看到欢迎行、一次回答与输入区 */
+  .room-shell iframe{min-height:min(72vh,600px)}
+  .syn-dialog li{grid-template-columns:1fr;gap:2px}
 }
 
 /* ---------- 减弱动效：全静置 ---------- */
