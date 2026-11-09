@@ -2001,7 +2001,16 @@ export function attachCronRunner(ctx, { runPersona = null, runA2a = null, runToo
     }
 
     try {
-      ctx.recordFleetTurnEvent?.(job, out, {
+      // Stub-turn guard input (fix-stub-turn-success): settlement needs to know
+      // not just how many tokens were spent but whether ANYTHING came out —
+      // text, a tool call, a report (all three already ride `out` from the
+      // collector), plus the two numbers the window check reads.
+      const settled = {
+        ...(out ?? {}),
+        contextWindow: Number.isFinite(out?.contextWindow) ? out.contextWindow : null,
+        inputTokens: Number.isFinite(out?.lastInputTokens) ? out.lastInputTokens : null,
+      };
+      ctx.recordFleetTurnEvent?.(job, settled, {
         startedAt,
         endedAt: Date.now(),
         // The post's context budget (add-agent-config-dims): judged at
