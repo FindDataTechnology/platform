@@ -363,3 +363,37 @@ console.log("BOUNDARIES OK");
   assert.equal(hits.memberId, "m_aud");
   console.log("AUDITOR-ATTRIBUTION OK");
 }
+
+// ── 审计官不进工作图（2026-11-10 定则）────────────────────────────────────
+
+{
+  const { validateOrchestration } = await import("../server/fleet-orchestration.js");
+  const members = [
+    { id: "lead", parentId: null, targetKind: "persona" },
+    { id: "worker", parentId: "lead", targetKind: "persona" },
+    { id: "aud", parentId: "lead", targetKind: "auditor" },
+  ];
+  const has = (orch) => {
+    const r = validateOrchestration({ members, orchestration: orch });
+    return (r.errors ?? []).some((e) => e.code === "auditor_not_orchestratable");
+  };
+
+  assert.equal(has({ edges: [{ kind: "handoff", from: "worker", to: "aud" }] }), true, "审计官不能作为 handoff 下游");
+  assert.equal(has({ edges: [{ kind: "handoff", from: "aud", to: "worker" }] }), true, "审计官不能作为 handoff 上游");
+  assert.equal(has({ edges: [{ kind: "dispatch", from: "aud", to: "worker" }] }), true, "审计官不能派活");
+  assert.equal(has({ edges: [{ kind: "event", from: "bot:b1", to: "aud" }] }), true, "审计官不能被事件边唤醒");
+  assert.equal(
+    has({ edges: [{ kind: "fanout", from: "lead", targets: ["worker", "aud"], aggregate: { kind: "all" } }] }),
+    true,
+    "审计官不能作为 fanout 目标",
+  );
+  assert.equal(
+    has({ edges: [{ kind: "fanout", from: "lead", targets: ["worker", "lead"], aggregate: { kind: "judge", judge: "aud" } }] }),
+    true,
+    "审计官不能当 fanout 裁判",
+  );
+
+  // 正常编排不受影响
+  assert.equal(has({ edges: [{ kind: "handoff", from: "lead", to: "worker" }] }), false, "普通 handoff 不受影响");
+  console.log("AUDITOR-NOT-ORCHESTRATABLE OK");
+}
