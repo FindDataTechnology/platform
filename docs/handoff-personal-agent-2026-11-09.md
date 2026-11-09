@@ -98,6 +98,28 @@ JSON 当推荐值。**一致率算的正是这个字段**，所以修之前它�
    是从行类型推的、不是敏感度。后果：代理对某命名空间持 `r` 就能读该空间全部页面。
    处置与真正打通的条件写在 `docs/upgrade-personal-agent-2026-11-09.md` §四之二。
 
+## 既有红：`test-connector-credentials` 3 条（已定性，不是本次引入）
+
+`scripts/test-connector-credentials.mjs` 在基线提交 `db94bca18` 上同样是
+**23 pass / 3 fail**，失败项相同：
+
+- `2.3 registry and connector inject independently in one patch write`
+- `2.5b a 401 on a connector binding row marks only that binding`
+- `3.2 the connector injects as the built-in binding row, not a global row`
+
+判定方法：`git worktree add /tmp/base db94bca18 --detach` + 软链 node_modules，
+在基线树上跑同一条。**别把它当成本次改动的回归。**
+
+## 场景验收（十个，跑真实路由与真实 DB）
+
+`node scripts/verify-agent-scenarios.mjs` —— 一次启动，按主人会怎么用的顺序走：
+授权收放 / 事项接入 / 判例准入 / 审计官准入 / 审计官不进工作图 / 披露闸 /
+台账回执 / 撤回 / 放量闸 / 就绪三面。**10/10**。
+
+写它时踩到一个语义混淆，值得记：`ops` 域**永远存在**（承载 legacy 委托默认值，
+默认 `advise`），另外三域才是「未配置即不存在」。断言必须分开，
+否则「你把它收回了」和「你从没配过」在界面上分不出来。
+
 ## 八个坑（本次都踩过，别再踩）
 
 1. **两套库**：`decision_items` 归 `fleets-db.js` 建；`action_audit` 归 `db.js` 的
