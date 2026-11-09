@@ -298,6 +298,27 @@ SHALL NOT 通过「为每回合重写部署级 patch」实现——后者需要�
 - **WHEN** 部署设置 FLEET_EARLY_STOP=0
 - **THEN** 提前停止不生效，舰队回合行为与引入本条款前一致
 
+#### Scenario: 溢出失败带着撞墙现场
+
+- **WHEN** 某舰队回合因 `context overflow` 失败
+- **THEN** 该回合 `detail` SHALL 含 `lastInputTokens`（本回合见过的最大输入 token）、`contextWindow`（运行时实际解析到的窗口；未解析到 SHALL 为 `null`）、`steps` 与 `toolResults`
+- **AND** SHALL NOT 用模型目录里的声明窗口冒充实际窗口
+
+#### Scenario: 失败行不丢已观测到的用量
+
+- **WHEN** 回合在抛错前已收到过至少一次 usage 快照
+- **THEN** 该回合行 SHALL 带该快照（`usage` 非空），而不是全 `null`
+
+#### Scenario: 接近窗口上限时提前收口（开关开启）
+
+- **WHEN** 部署开启提前收口，且某回合内某一步的 `input + cacheRead` 达到解析窗口的 95%
+- **THEN** 该回合 SHALL 以 `context_overflow` 收口并走同一条收尾补数车道，SHALL NOT 继续等到上游报错或回合预算耗尽
+
+#### Scenario: 提前收口默认关闭
+
+- **WHEN** 部署未开启该开关
+- **THEN** 回合行为与本条款引入前逐字节一致（仅多记录 detail 证据）
+
 ### Requirement: Catch-up window misses are alerted, not only recorded
 
 The cron runner SHALL complement the existing tolerance-window catch-up (2× period, 6h floor, `PLATFORM_CRON_CATCHUP` kill switch) with an explicit alert when beats fall outside the window and are skipped. The alert SHALL name the job and the missed-beat count and ride the same alerting channel used by other platform components (metering explicit-alerting precedent). The existing record-only behavior for in-window catch-up is unchanged.
