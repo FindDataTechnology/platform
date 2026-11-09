@@ -11,6 +11,8 @@ import path from "node:path";
 import fs from "node:fs";
 import { storeDir } from "../../paths.js";
 import { mergeMandatePolicies, normalizeMandatePolicy } from "../../lib/personal-mandate.js";
+import { domainFor, normalizeDomainMap } from "../../lib/personal-domain-map.js";
+import { normalizeRuleText, ruleKey } from "../../lib/precedent-candidate.js";
 
 export const FLEET_STATES = ["active", "paused", "archived"];
 export const MEMBER_TARGET_KINDS = ["persona", "cluster", "a2a", "tool", "auditor"];
@@ -88,6 +90,26 @@ export function createFleetDatabase({ file } = {}) {
     delivered_at INTEGER,
     delivered_session_id TEXT
   )`);
+  // 判例候选 (widen-deputy-to-personal-domains 4.x)：主人推翻代理时蒸馏出的
+  // 候选规则。永不直接生效——只有主人批准后才可被引用为判例。
+  // `rule_key` 是归一化文本的稳定哈希：同一条规则不重复呈审，被拒过的那条
+  // 再提上来时能被立刻认出来。
+  db.exec(`CREATE TABLE IF NOT EXISTS precedent_candidates (
+    id TEXT PRIMARY KEY,
+    fleet_id TEXT NOT NULL,
+    domain TEXT,
+    rule_text TEXT NOT NULL,
+    rule_key TEXT NOT NULL,
+    source_decision_id TEXT,
+    status TEXT NOT NULL DEFAULT 'candidate',
+    proposed_at TEXT NOT NULL,
+    decided_at TEXT,
+    decided_by TEXT,
+    reject_reason TEXT
+  )`);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_precedent_candidates_fleet ON precedent_candidates(fleet_id, status)`);
+  db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_precedent_candidates_key ON precedent_candidates(fleet_id, rule_key)`);
+
   db.exec(`CREATE INDEX IF NOT EXISTS idx_decision_items_fleet_state ON decision_items(fleet_id, state)`);
   db.exec(`CREATE INDEX IF NOT EXISTS idx_decision_items_member ON decision_items(member_id, state)`);
 
@@ -788,6 +810,70 @@ export function createFleetDatabase({ file } = {}) {
     return getDecision(item.id);
   }
 
+  // ── precedent candidates (widen-deputy-to-personal-domains 4.x) ──────────
+  //
+  // 三条硬纪律：候选永不直接生效、只有主人能批准/驳回、被拒的候选要能被认出来
+  // 并且理由可读（否则同一候选会被反复提上来，白烧人一次审阅）。
+
+  function listPrecedentCandidates({ fleetId, status = null } = {}) {
+    const rows = status
+      ? db.prepare(`SELECT * FROM precedent_candidates WHERE fleet_id = ? AND status = ? ORDER BY proposed_at DESC`).all(fleetId, status)
+      : db.prepare(`SELECT * FROM precedent_candidates WHERE fleet_id = ? ORDER BY proposed_at DESC`).all(fleetId);
+    return rows.map(deserializePrecedentCandidate);
+  }
+
+  function getPrecedentCandidate(id) {
+    const row = db.prepare(`SELECT * FROM precedent_candidates WHERE id = ?`).get(id);
+    return row ? deserializePrecedentCandidate(row) : null;
+  }
+
+  /**
+   * 提议一条候选规则。同 key 已存在时不新建，而是把既有那条（含状态与拒绝
+   * 理由）原样返回——调用方据此告诉代理「这条已经提过了」。
+   */
+  function proposePrecedentCandidate({ fleetId, domain = null, ruleText, sourceDecisionId = null, now = Date.now() }) {
+    const key = ruleKey(ruleText);
+    if (!key) return { ok: false, error: "rule text is required" };
+    const existing = db
+      .prepare(`SELECT * FROM precedent_candidates WHERE fleet_id = ? AND rule_key = ?`)
+      .get(fleetId, key);
+    if (existing) {
+      return { ok: false, code: "duplicate", existing: deserializePrecedentCandidate(existing) };
+    }
+    const id = `pcn_${now}_${Math.random().toString(36).slice(2, 8)}`;
+    db.prepare(`
+      INSERT INTO precedent_candidates (id, fleet_id, domain, rule_text, rule_key, source_decision_id, status, proposed_at)
+      VALUES (?, ?, ?, ?, ?, ?, 'candidate', ?)
+    `).run(id, fleetId, domain, normalizeRuleText(ruleText), key, sourceDecisionId, new Date(now).toISOString());
+    return { ok: true, candidate: getPrecedentCandidate(id) };
+  }
+
+  function decidePrecedentCandidate(id, { approve, by, reason = null, now = Date.now() }) {
+    const row = db.prepare(`SELECT * FROM precedent_candidates WHERE id = ?`).get(id);
+    if (!row) return { ok: false, error: "not found" };
+    if (row.status !== "candidate") return { ok: false, error: `candidate is '${row.status}'` };
+    const status = approve ? "approved" : "rejected";
+    db.prepare(`UPDATE precedent_candidates SET status = ?, decided_at = ?, decided_by = ?, reject_reason = ? WHERE id = ?`)
+      .run(status, new Date(now).toISOString(), by ?? "owner", approve ? null : reason, id);
+    return { ok: true, candidate: getPrecedentCandidate(id) };
+  }
+
+  /** 可引用的候选规则——只有被批准的。 */
+  function listApprovedPrecedentRules({ fleetId, domain = null, limit = 10 } = {}) {
+    const rows = domain
+      ? db.prepare(`SELECT * FROM precedent_candidates WHERE fleet_id = ? AND status = 'approved' AND (domain = ? OR domain IS NULL) ORDER BY decided_at DESC LIMIT ?`).all(fleetId, domain, limit)
+      : db.prepare(`SELECT * FROM precedent_candidates WHERE fleet_id = ? AND status = 'approved' ORDER BY decided_at DESC LIMIT ?`).all(fleetId, limit);
+    return rows.map(deserializePrecedentCandidate);
+  }
+
+  /** 被拒候选与理由——审计官要读得到，否则同一候选会被反复提议。 */
+  function listPrecedentRejections({ fleetId, limit = 10 } = {}) {
+    const rows = db
+      .prepare(`SELECT * FROM precedent_candidates WHERE fleet_id = ? AND status = 'rejected' ORDER BY decided_at DESC LIMIT ?`)
+      .all(fleetId, limit);
+    return rows.map(deserializePrecedentCandidate);
+  }
+
   /**
    * 判例读取（widen-deputy-to-personal-domains 2.3）：只返回可引用等级。
    * deputy-ruled 永不出现——它不是「差一点的判例」，它根本不是判例。
@@ -1196,6 +1282,21 @@ export function createFleetDatabase({ file } = {}) {
     if (blob === null) return null;
     setCellSetting("delegationPolicy", blob);
     return blob;
+  }
+
+  // ── personal domain map (widen-deputy-to-personal-domains 1.2) ───────────
+  // 事项从哪个事件源进哪个域。存 cell 设置（数据不是代码）：改它不需要发版，
+  // 且默认全关——升级不动任何行为。
+  function getPersonalDomainMap() {
+    const normalized = normalizeDomainMap(getCellSetting("personalDomainMap"));
+    return normalized.ok ? normalized.map : normalizeDomainMap(null).map;
+  }
+
+  function setPersonalDomainMap(raw) {
+    const normalized = normalizeDomainMap(raw);
+    if (!normalized.ok) return null;
+    setCellSetting("personalDomainMap", normalized.map);
+    return normalized.map;
   }
 
   // ── mandate violations (add-personal-mandate 4.4) ────────────────────────
@@ -2047,11 +2148,19 @@ export function createFleetDatabase({ file } = {}) {
     setFleetMandatePolicy,
     listCitablePrecedents,
     listOverruledDecisions,
+    listPrecedentCandidates,
+    getPrecedentCandidate,
+    proposePrecedentCandidate,
+    decidePrecedentCandidate,
+    listApprovedPrecedentRules,
+    listPrecedentRejections,
     decisionConsistency,
     getCellMandatePolicy,
     setCellMandatePolicy,
     recordMandateViolation,
     getMandateViolations,
+    getPersonalDomainMap,
+    setPersonalDomainMap,
     routeForItem,
     close,
   };
@@ -2401,6 +2510,23 @@ function deserializeRun(row) {
     usage: usageOf(row),
     stoppedAt: row.stopped_at ?? null,
     stopReason: row.stop_reason ?? null,
+  };
+}
+
+function deserializePrecedentCandidate(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    fleetId: row.fleet_id,
+    domain: row.domain ?? null,
+    ruleText: row.rule_text,
+    ruleKey: row.rule_key,
+    sourceDecisionId: row.source_decision_id ?? null,
+    status: row.status,
+    proposedAt: row.proposed_at,
+    decidedAt: row.decided_at ?? null,
+    decidedBy: row.decided_by ?? null,
+    rejectReason: row.reject_reason ?? null,
   };
 }
 

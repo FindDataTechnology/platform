@@ -979,7 +979,8 @@
       "plugins": "Plugins",
       "delegation": "Decision delegation",
       "pairing": "Pairing & binding",
-      "mandate": "Mandate"
+      "mandate": "Mandate",
+      "mandateIntake": "Matter intake"
     },
     "groups": {
       "basics": "Basics",
@@ -1390,7 +1391,29 @@
       "revokeClosed": "Revoke window closed",
       "violations": "Blocked today",
       "violationsNone": "Nothing was blocked today.",
-      "noDowngrade": "Publishing and destructive actions may only be advised or drafted."
+      "noDowngrade": "Publishing and destructive actions may only be advised or drafted.",
+      "intake": {
+        "title": "Matter intake",
+        "hint": "Decide which matters enter which domain. Everything is off by default — nothing is handed to the agent until you switch it on. This only decides whether a matter comes in; how far the agent may act is still the mandate above.",
+        "source": {
+          "cross-line-blocker": "Cross-line blockers",
+          "supplier-thread": "Supplier / partner wording",
+          "people-schedule": "People & scheduling"
+        },
+        "targetDomain": "Enters domain",
+        "enable": "Intake",
+        "consistency": "Behavioural consistency",
+        "consistencyValue": "{{rate}} ({{samples}} comparable samples)",
+        "consistencyNone": "No comparable samples yet",
+        "cannotPromote": "Not enough evidence: too few samples or the match rate is below the threshold, so it cannot move to act-then-report yet.",
+        "candidates": "Pending precedent rules",
+        "candidatesEmpty": "No candidate rules awaiting review.",
+        "candidateApprove": "Adopt",
+        "candidateReject": "Reject",
+        "candidateRejectPrompt": "Reason for rejection (kept for the auditor so the same rule is not re-proposed)",
+        "candidateRejectRequired": "A rejection needs a reason",
+        "rejections": "Rejected candidates"
+      }
     }
   },
   "preview": {

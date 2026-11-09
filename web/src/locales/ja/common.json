@@ -966,7 +966,8 @@
       "plugins": "プラグイン",
       "delegation": "決裁の委任",
       "pairing": "ペアリングと連携",
-      "mandate": "委任状"
+      "mandate": "委任状",
+      "mandateIntake": "案件の取り込み"
     },
     "groups": {
       "basics": "基本",
@@ -1377,7 +1378,29 @@
       "revokeClosed": "取り消し可能時間を過ぎています",
       "violations": "本日ブロック",
       "violationsNone": "本日ブロックされた操作はありません。",
-      "noDowngrade": "公開・破壊的な操作は助言か下書きのみです。"
+      "noDowngrade": "公開・破壊的な操作は助言か下書きのみです。",
+      "intake": {
+        "title": "案件の取り込み",
+        "hint": "どの案件をどの領域に入れるかを決めます。既定はすべてオフで、有効にするまでエージェントには渡りません。ここが決めるのは入口だけで、どこまで自律できるかは上の委任状が決めます。",
+        "source": {
+          "cross-line-blocker": "ライン間の阻害",
+          "supplier-thread": "取引先への回答文面",
+          "people-schedule": "人事と日程"
+        },
+        "targetDomain": "入る領域",
+        "enable": "取り込み",
+        "consistency": "行動の一致率",
+        "consistencyValue": "{{rate}}（比較可能なサンプル {{samples}} 件）",
+        "consistencyNone": "比較可能なサンプルがまだありません",
+        "cannotPromote": "根拠が不足しています：サンプル不足か一致率が閾値未満のため、「実行して報告」には上げられません。",
+        "candidates": "審査待ちの判例候補",
+        "candidatesEmpty": "審査待ちの候補ルールはありません。",
+        "candidateApprove": "採用",
+        "candidateReject": "却下",
+        "candidateRejectPrompt": "却下理由（監査役が読み、同じ提案の繰り返しを防ぎます）",
+        "candidateRejectRequired": "却下には理由が必要です",
+        "rejections": "却下された候補"
+      }
     }
   },
   "bindings": {

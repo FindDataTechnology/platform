@@ -104,6 +104,7 @@ export const SETTINGS_SURFACES: RegistryEntry[] = [
   // 委托状 (add-personal-mandate 6.1): the authority matrix. Registered in both
   // lists from the start — the `delegation` bug above is why this test exists.
   { container: "settings", slug: "mandate", i18nKey: "settings.sections.mandate", testId: "settings-section-mandate" },
+  { container: "settings", slug: "mandate-intake", i18nKey: "settings.sections.mandateIntake", testId: "settings-section-mandate-intake" },
   { container: "settings", slug: "branding", i18nKey: "settings.sections.branding", testId: "settings-section-branding", predicates: { adminOnly: true } },
   // 运行状态 (restructure-yizuo-ia): `diagnostics` folded in as a tab — the
   // per-turn trace is part of "what is happening right now", not a sibling

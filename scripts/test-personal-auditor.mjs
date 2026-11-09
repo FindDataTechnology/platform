@@ -54,3 +54,149 @@ assert.equal(stats.samples, 1);
 assert.equal(stats.agrees, 0);
 
 console.log("AUDITOR SMOKE OK");
+
+// ── 1.2 / 1.4 事项接入：默认全关；开启后落域 ─────────────────────────────────
+
+const { domainFor, normalizeDomainMap } = await import("../lib/personal-domain-map.js");
+
+assert.deepEqual(
+  f.getPersonalDomainMap().map((e) => e.enabled),
+  [false, false, false],
+  "默认全关：升级不动任何行为",
+);
+assert.equal(domainFor(f.getPersonalDomainMap(), "cross-line-blocker"), null);
+
+const saved = f.setPersonalDomainMap([{ source: "cross-line-blocker", enabled: true }]);
+assert.ok(saved);
+assert.equal(domainFor(saved, "cross-line-blocker"), "ops");
+assert.equal(domainFor(saved, "supplier-thread"), null, "未开启的源不落域");
+
+// 未知域名的映射一律拒绝，不落半截配置
+assert.equal(f.setPersonalDomainMap([{ source: "supplier-thread", domain: "ext-comms" }]), null);
+assert.equal(domainFor(f.getPersonalDomainMap(), "supplier-thread"), null);
+
+// 落域后条目带 domain；未命中保持 null（既有车道不变）
+f.appendDecision({
+  id: "dom_hit", fleetId: "f1", memberId: "m1", question: "跨线阻塞：A 仓等 B 仓的接口",
+  options: [{ value: "a" }], route: "deputy", category: "routine-ops", domain: "ops",
+});
+f.appendDecision({
+  id: "dom_miss", fleetId: "f1", memberId: "m1", question: "普通拍板",
+  options: [{ value: "a" }], route: "owner", category: "routine-ops",
+});
+assert.equal(f.getDecision("dom_hit").domain, "ops");
+assert.equal(f.getDecision("dom_miss").domain, null);
+
+console.log("DOMAIN MAP OK");
+
+// ── 4.x 判例候选：永不直接生效、去重、拒绝理由可读 ──────────────────────────
+
+const p1 = f.proposePrecedentCandidate({ fleetId: "f1", domain: "advancement", ruleText: "同类交期请求最多延 1 天，且需书面确认" });
+assert.equal(p1.ok, true);
+assert.equal(p1.candidate.status, "candidate");
+// 候选绝不进入可引用集
+assert.deepEqual(f.listApprovedPrecedentRules({ fleetId: "f1" }), []);
+
+// 重复提议不新建，把既有那条交回去
+const p2 = f.proposePrecedentCandidate({ fleetId: "f1", domain: "advancement", ruleText: "  同类交期请求最多延 1 天，且需书面确认 " });
+assert.equal(p2.ok, false);
+assert.equal(p2.code, "duplicate");
+assert.equal(p2.existing.id, p1.candidate.id);
+
+// 拒绝必须带理由，且理由要能被审计官读到
+f.decidePrecedentCandidate(p1.candidate.id, { approve: false, by: "o@t", reason: "交期视客户等级而定" });
+assert.equal(f.getPrecedentCandidate(p1.candidate.id).status, "rejected");
+const rejections = f.listPrecedentRejections({ fleetId: "f1" });
+assert.equal(rejections.length, 1);
+assert.match(rejections[0].rejectReason, /客户等级/);
+assert.deepEqual(f.listApprovedPrecedentRules({ fleetId: "f1" }), [], "被拒的候选仍不可引用");
+
+// 批准后才可引用；且不能再被重复决策
+const p3 = f.proposePrecedentCandidate({ fleetId: "f1", domain: "ops", ruleText: "跨线阻塞超过两天必须升级到主人" });
+f.decidePrecedentCandidate(p3.candidate.id, { approve: true, by: "o@t" });
+const approved = f.listApprovedPrecedentRules({ fleetId: "f1" });
+assert.equal(approved.length, 1);
+assert.match(approved[0].ruleText, /跨线阻塞/);
+const again = f.decidePrecedentCandidate(p3.candidate.id, { approve: false, by: "o@t", reason: "x" });
+assert.equal(again.ok, false);
+
+console.log("PRECEDENT CANDIDATES OK");
+
+// ── 5.1 类别禁令只属于 ops 域；个人域按委托状是否授予决定 ───────────────────
+
+const { routeForItem, normalizeDelegationPolicy } = await import("../server/routes/fleets-db.js");
+const { agentMayHandle } = await import("../lib/personal-mandate.js");
+const pol = normalizeDelegationPolicy({ enabled: true }, null);
+
+// ops 域：三类高风险永远主人（既有语义不动，归一化后 routes 里就是 owner）
+for (const cat of ["config-change", "hr", "spend"]) {
+  assert.equal(routeForItem({ category: cat, severity: "low" }, pol), "owner", `${cat} 在 ops 车道必须锁 owner`);
+}
+
+// 个人域：路由不查类别表，而看委托状是否真给了权限
+const adviseOnly = { version: 2, domains: { advancement: { mode: "advise" } } };
+const drafts = { version: 2, domains: { advancement: { mode: "draft" } } };
+assert.equal(agentMayHandle(adviseOnly, "advancement"), false, "advise 不是授权");
+assert.equal(agentMayHandle(drafts, "advancement"), true);
+assert.equal(agentMayHandle(drafts, "external-comms"), false, "未配置的域不因别处授权而获得权限");
+
+// ── 5.3 放量闸：样本不足或一致率不够，服务端拒绝升 act-notify ────────────────
+
+const { canPromoteToAuto } = await import("../lib/precedent-grade.js");
+assert.equal(canPromoteToAuto({ samples: 0, rate: null }).ok, false);
+assert.equal(canPromoteToAuto({ samples: 5, rate: 1 }).reason, "insufficient_samples");
+assert.equal(canPromoteToAuto({ samples: 50, rate: 0.5 }).reason, "rate_below_threshold");
+assert.equal(canPromoteToAuto({ samples: 50, rate: 0.85 }).ok, true);
+
+console.log("BOUNDARIES OK");
+
+// ── 6.4 端到端：开映射 → 落域 → 主人改写 → 候选出现且未生效 ─────────────────
+
+{
+  const { routeForItem, normalizeDelegationPolicy } = await import("../server/routes/fleets-db.js");
+  const { classifyProvenance } = await import("../lib/precedent-grade.js");
+  const fleetId = "f_e2e";
+  try {
+    f.createFleet({ id: fleetId, name: "E2E", ownerEmail: "o@t" });
+  } catch {
+    /* already created by a previous run in the same process */
+  }
+  f.setPersonalDomainMap([{ source: "cross-line-blocker", enabled: true }]);
+  const domain = domainFor(f.getPersonalDomainMap(), "cross-line-blocker");
+  assert.equal(domain, "ops");
+
+  f.setCellMandatePolicy({ version: 2, domains: { ops: { mode: "draft", enabled: true } } });
+  const policy = f.getFleetMandatePolicy(fleetId);
+  assert.equal(policy.domains.ops.mode, "draft");
+  assert.equal(agentMayHandle(policy, domain), true);
+
+  f.appendDecision({
+    id: "e2e_d1", fleetId, memberId: "m1", question: "A 仓等 B 仓接口，卡了两天",
+    options: [{ value: "wait" }, { value: "escalate" }], recommendation: "wait",
+    route: "deputy", category: "routine-ops", domain,
+  });
+  assert.equal(f.getDecision("e2e_d1").domain, "ops");
+
+  f.transitionDecision("e2e_d1", "open", {
+    state: "rejected", resolvedAt: Date.now(), resolvedBy: "owner",
+    resolution: { choice: null, detail: "两天就升级" },
+    precedentGrade: classifyProvenance({ resolvedBy: "owner", sourceKind: "agent-draft", amended: true }),
+  });
+  assert.equal(f.getDecision("e2e_d1").precedentGrade, "deputy-ruled", "改过的稿不可作判例");
+
+  const cand = f.proposePrecedentCandidate({
+    fleetId, domain: "ops", ruleText: "跨线阻塞超过两天直接升级到主人，不要等对方",
+    sourceDecisionId: "e2e_d1",
+  });
+  assert.equal(cand.ok, true);
+  assert.deepEqual(f.listApprovedPrecedentRules({ fleetId }), [], "候选未生效");
+  assert.deepEqual(f.listCitablePrecedents({ fleetId }), [], "也不进判例集");
+
+  const stats = f.decisionConsistency({ fleetId, domain: "ops" });
+  assert.equal(stats.agrees, 0);
+  assert.equal(canPromoteToAuto(stats).ok, false, "样本不足不得升 act-notify");
+
+  // ops 域的类别禁令不动
+  assert.equal(routeForItem({ category: "spend", severity: "low" }, normalizeDelegationPolicy(null, null)), "owner");
+  console.log("LANE A E2E OK");
+}

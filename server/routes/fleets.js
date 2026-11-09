@@ -27,6 +27,9 @@ import { splitToolTarget } from "../tool-turn.js";
 import { resolveServerEndpoint, resolveStdioServerConfig } from "../../lib/action-executor.js";
 import { classifyProvenance, consistency, isCitableGrade } from "../../lib/precedent-grade.js";
 import { auditorAllowedFor, validateAuditorToolFace, AUDITOR_VERDICTS, isVerdict } from "../../lib/auditor-tool-face.js";
+import { domainFor } from "../../lib/personal-domain-map.js";
+import { validateRule } from "../../lib/precedent-candidate.js";
+import { agentMayHandle } from "../../lib/personal-mandate.js";
 import { fleetModelChoiceError, resolveModelChain, validateConfigDims, effortUnionFrom } from "../fleet-model.js";
 import { fetchWithTimeout } from "../../lib/fetch-with-timeout.js";
 import {
@@ -1967,10 +1970,24 @@ export function createFleetRoutes(app, ctx = null) {
       // 委托路由 (design D2/D3)：escalate 时按当次生效策略同步打 route——
       // 规则先行（确定性、可解释），deputy 不参与路由。
       const delegationPolicy = db.getFleetDelegationPolicy(fleet.id);
-      const route = routeForItem(
-        { category: payload.item.category, itemType: payload.item.itemType, severity: payload.item.severity },
-        delegationPolicy,
-      );
+      // domain 先算，因为它决定路由口径（widen-deputy-to-personal-domains 5.1）：
+      //   · 未落域或 ops 域 → 既有类别路由（含三类硬锁 owner）
+      //   · 个人事务域 → 按委托状是否真的授予了东西决定，不查 ops 的类别表。
+      //     「不可委托」在个人域用额度表达，不按类别——spend 恰恰是最常被委托的。
+      const domain = domainFor(db.getPersonalDomainMap(), payload.item.source ?? null);
+      const route =
+        domain && domain !== "ops"
+          ? agentMayHandle(db.getFleetMandatePolicy(fleet.id), domain)
+            ? "deputy"
+            : "owner"
+          : routeForItem(
+              { category: payload.item.category, itemType: payload.item.itemType, severity: payload.item.severity },
+              delegationPolicy,
+            );
+
+      // 个人事务域 (widen-deputy-to-personal-domains 1.4)：来源命中映射则落域，
+      // 否则 domain=null——即既有舰队内部车道，category 词汇原样不动。
+      // 映射只决定「进哪个域」，能自主到哪一步仍由委托状决定。
 
       const item = db.appendDecision({
         id: `d_${now}_${Math.random().toString(36).slice(2, 8)}`,
@@ -1986,6 +2003,7 @@ export function createFleetRoutes(app, ctx = null) {
         route,
         category: payload.item.category,
         topicKey: payload.item.topicKey,
+        domain,
       });
       db.recordEscalation({
         id: `e_${now}_${Math.random().toString(36).slice(2, 8)}`,
@@ -2318,6 +2336,86 @@ export function createFleetRoutes(app, ctx = null) {
 
   // 主人收回委托：route=deputy 的 open 条目转回 owner（design：主人可随时
   // 收回；deputy 队列随之移除）。
+  // 判例候选 (widen-deputy-to-personal-domains 4.x)。候选**永不直接生效**：
+  // 提议只落候选，只有主人能批准。被拒的候选连同理由保留下来，审计官上下文
+  // 会读到它——否则同一条候选会被反复提上来，白烧人一次审阅。
+  router.get("/:id/precedent-candidates", (req, res) => {
+    try {
+      const owned = requireOwnedFleet(req, res);
+      if (!owned) return;
+      const db = getFleetDatabase();
+      const status = typeof req.query.status === "string" ? req.query.status : null;
+      res.json({
+        candidates: db.listPrecedentCandidates({ fleetId: owned.fleet.id, status }),
+        approved: db.listApprovedPrecedentRules({ fleetId: owned.fleet.id }),
+        rejections: db.listPrecedentRejections({ fleetId: owned.fleet.id }),
+      });
+    } catch (err) {
+      console.error("[fleets] precedent candidates read error:", err.message);
+      res.status(500).json({ error: err.message || "internal error" });
+    }
+  });
+
+  router.post("/:id/precedent-candidates", (req, res) => {
+    try {
+      const owned = requireOwnedFleet(req, res);
+      if (!owned) return;
+      const db = getFleetDatabase();
+      const checked = validateRule(req.body?.ruleText);
+      if (!checked.ok) return res.status(400).json({ error: checked.error });
+      const domain = typeof req.body?.domain === "string" ? req.body.domain : null;
+      const result = db.proposePrecedentCandidate({
+        fleetId: owned.fleet.id,
+        domain,
+        ruleText: checked.rule,
+        sourceDecisionId: typeof req.body?.sourceDecisionId === "string" ? req.body.sourceDecisionId : null,
+      });
+      if (!result.ok) {
+        // 重复不是错误——把既有那条（含拒绝理由）交回去，代理才知道别再提。
+        return res.status(result.code === "duplicate" ? 200 : 400).json({
+          ok: false,
+          code: result.code ?? "invalid",
+          existing: result.existing ?? null,
+          error: result.error ?? "this rule was already proposed",
+        });
+      }
+      res.json({ ok: true, candidate: result.candidate });
+    } catch (err) {
+      console.error("[fleets] precedent propose error:", err.message);
+      res.status(500).json({ error: err.message || "internal error" });
+    }
+  });
+
+  router.post("/:id/precedent-candidates/:candidateId/:op", (req, res) => {
+    try {
+      const owned = requireOwnedFleet(req, res);
+      if (!owned) return;
+      const { candidateId, op } = req.params;
+      if (op !== "approve" && op !== "reject") {
+        return res.status(400).json({ error: "op must be approve or reject" });
+      }
+      const db = getFleetDatabase();
+      const existing = db.getPrecedentCandidate(candidateId);
+      if (!existing || existing.fleetId !== owned.fleet.id) {
+        return res.status(404).json({ error: "candidate not found" });
+      }
+      const reason = typeof req.body?.reason === "string" ? req.body.reason.slice(0, 1000) : null;
+      if (op === "reject" && !reason) {
+        return res.status(400).json({ error: "a rejection must carry its reason" });
+      }
+      const result = db.decidePrecedentCandidate(candidateId, {
+        approve: op === "approve",
+        by: owned.user?.email ?? "owner",
+        reason,
+      });
+      if (!result.ok) return res.status(409).json({ error: result.error });
+      res.json({ ok: true, candidate: result.candidate });
+    } catch (err) {
+      console.error("[fleets] precedent decide error:", err.message);
+      res.status(500).json({ error: err.message || "internal error" });
+    }
+  });
+
   // 审计官结论 (widen-deputy-to-personal-domains 3.4)。三态里只有 block 改变
   // 终局：条目不执行、转路由主人并保持 open。dissent 是「有异议但放行」——
   // 动作照原模式走，异议留痕。agree 什么都不改。
@@ -2389,7 +2487,22 @@ export function createFleetRoutes(app, ctx = null) {
       // fields above are unchanged; `mandate` adds the per-domain dimensions.
       // Unconfigured domains resolve to `advise` with zero quota.
       const mandate = fleetId ? db.getFleetMandatePolicy(fleetId) : db.getCellMandatePolicy();
-      res.json({ cellDefault: cellDefault ?? null, override, effective, mandate });
+      // 放量所需的证据面（6.2）：每域的一致率与样本量。没有这个数字，主人
+      // 只能凭感觉决定要不要升到「先做后报」。
+      const consistencyByDomain = {};
+      for (const d of Object.keys(mandate.domains ?? {})) {
+        consistencyByDomain[d] = fleetId
+          ? db.decisionConsistency({ fleetId, domain: d })
+          : db.decisionConsistency({ domain: d });
+      }
+      res.json({
+        cellDefault: cellDefault ?? null,
+        override,
+        effective,
+        mandate,
+        domainMap: db.getPersonalDomainMap(),
+        consistency: consistencyByDomain,
+      });
     } catch (err) {
       console.error("[fleets] delegation policy read error:", err.message);
       res.status(500).json({ error: err.message || "internal error" });
@@ -2405,6 +2518,15 @@ export function createFleetRoutes(app, ctx = null) {
       // 归一化即硬闸：routes 里的 config-change/hr/spend 会被强制归一为 owner
       // （normalizeRoutes），无需在此逐项拒绝。
       const scope = body.scope === "fleet" && body.fleetId ? "fleet" : "cell";
+      if (body.domainMap !== undefined) {
+        // 事项接入开关（widen-deputy-to-personal-domains 6.1）。未知名/未知域由
+        // 归一化整条拒绝——半截配置看起来像「开了但没生效」。
+        const written = db.setPersonalDomainMap(body.domainMap);
+        if (written === null) {
+          return res.status(400).json({ error: "invalid domain map: unknown source or domain" });
+        }
+        return res.json({ ok: true, scope, domainMap: written });
+      }
       if (body.mandate !== undefined) {
         // Mandate write path (add-personal-mandate): the value is the RAW
         // declaration. Unknown domain names are rejected here rather than

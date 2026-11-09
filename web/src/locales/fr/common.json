@@ -966,7 +966,8 @@
       "plugins": "Extensions",
       "delegation": "Délégation des décisions",
       "pairing": "Appairage",
-      "mandate": "Mandat"
+      "mandate": "Mandat",
+      "mandateIntake": "Entrée des sujets"
     },
     "groups": {
       "basics": "Général",
@@ -1377,7 +1378,29 @@
       "revokeClosed": "Fenêtre de révocation fermée",
       "violations": "Bloqué aujourd'hui",
       "violationsNone": "Rien n'a été bloqué aujourd'hui.",
-      "noDowngrade": "Les actions de publication et destructrices ne peuvent être que conseillées ou rédigées."
+      "noDowngrade": "Les actions de publication et destructrices ne peuvent être que conseillées ou rédigées.",
+      "intake": {
+        "title": "Entrée des sujets",
+        "hint": "Décidez quels sujets entrent dans quel domaine. Tout est désactivé par défaut : rien n'est confié à l'agent avant activation. Cela ne décide que de l'entrée ; jusqu'où l'agent peut agir reste fixé par le mandat ci-dessus.",
+        "source": {
+          "cross-line-blocker": "Blocages inter-lignes",
+          "supplier-thread": "Formulation fournisseurs",
+          "people-schedule": "Personnes et planning"
+        },
+        "targetDomain": "Entre dans le domaine",
+        "enable": "Entrée",
+        "consistency": "Cohérence de comportement",
+        "consistencyValue": "{{rate}} ({{samples}} échantillons comparables)",
+        "consistencyNone": "Aucun échantillon comparable pour l'instant",
+        "cannotPromote": "Preuves insuffisantes : trop peu d'échantillons ou taux sous le seuil, impossible de passer à « agir puis signaler ».",
+        "candidates": "Règles de précédent en attente",
+        "candidatesEmpty": "Aucune règle candidate en attente.",
+        "candidateApprove": "Adopter",
+        "candidateReject": "Rejeter",
+        "candidateRejectPrompt": "Motif du rejet (conservé pour l'auditeur, évite les re-propositions)",
+        "candidateRejectRequired": "Un rejet exige un motif",
+        "rejections": "Candidates rejetées"
+      }
     }
   },
   "bindings": {

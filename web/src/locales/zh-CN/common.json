@@ -966,7 +966,8 @@
       "plugins": "插件",
       "delegation": "拍板委托",
       "pairing": "配对与绑定",
-      "mandate": "委托状"
+      "mandate": "委托状",
+      "mandateIntake": "事项接入"
     },
     "groups": {
       "basics": "常规",
@@ -1377,7 +1378,29 @@
       "revokeClosed": "撤销窗口已关闭",
       "violations": "今日被拦下",
       "violationsNone": "今日没有被拦下的尝试。",
-      "noDowngrade": "该动作为对外发布或破坏性，只能建议或起草。"
+      "noDowngrade": "该动作为对外发布或破坏性，只能建议或起草。",
+      "intake": {
+        "title": "事项接入",
+        "hint": "决定哪类事项进入哪个域。默认全关——不开启就不会有任何个人事务被代理接手。开关只决定「进不进得来」，能自主到哪一步仍由上面的委托状决定。",
+        "source": {
+          "cross-line-blocker": "跨线阻塞与依赖",
+          "supplier-thread": "供应商/合作方口径",
+          "people-schedule": "人事与排期冲突"
+        },
+        "targetDomain": "进入的域",
+        "enable": "接入",
+        "consistency": "行为一致性",
+        "consistencyValue": "{{rate}}（{{samples}} 个可比样本）",
+        "consistencyNone": "暂无可比样本",
+        "cannotPromote": "不足以下结论：样本不够或吻合率未达阈值，暂不能升到「先做后报」。",
+        "candidates": "待审判例",
+        "candidatesEmpty": "没有待审的候选规则。",
+        "candidateApprove": "采纳",
+        "candidateReject": "驳回",
+        "candidateRejectPrompt": "驳回理由（会留给审计官，避免同一条反复提上来）",
+        "candidateRejectRequired": "驳回必须写理由",
+        "rejections": "已驳回的候选"
+      }
     }
   },
   "bindings": {

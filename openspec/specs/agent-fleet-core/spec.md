@@ -10,6 +10,8 @@
 
 系统 SHALL 以持久化对象保存舰队(Fleet:名称、所有者、状态 active|paused|archived、创建时间、舰队级默认模型 defaultModel——可空模型声明)与岗位(Member:舰队内稳定标识、岗位名、父岗位引用组成组织树、KPI 槽位声明、节奏规格、在岗者引用 targetRef、模型声明 model 与 fallbackModel——均可空)。模型声明 SHALL 不参与岗位身份:改模型、清模型 SHALL 保持岗位标识、组织位置、KPI 槽位声明与会话史不变。targetRef SHALL 支持 persona、cluster、a2a、tool 四种目标并可在岗位生命周期内原子替换(换防);替换后岗位标识、组织位置、KPI 槽位声明 SHALL 保持不变。tool 目标(targetId 形如 `server::tool`,指向注册 MCP 服上的一个工具)SHALL 持有 JSON 参数节奏(promptTemplate 为合法 JSON 对象串,执行时作为工具参数原样传入);tool 岗的模型声明 SHALL 以结构化错误拒绝(无 LLM 回合,无处归位)。组织树 SHALL 允许多个顶层岗位(森林),并 SHALL 拒绝成环。
 
+targetRef SHALL 另支持第五种目标 `auditor`(审计官)：只允许出现在已配置委托状的舰队中，其承载 SHALL 是受约束的 persona——工具面只含读（判例、决策历史、记忆）与结构化结论提交，MUST NOT 含写动作或对外发送工具；为 `auditor` 岗位保存含写或发送工具的工具面声明 SHALL 被服务端拒绝。未配置任何委托状的舰队新增 `auditor` 岗位 SHALL 被拒绝并提示需先配置委托状。`auditor` 目标 SHALL 遵守与 persona 相同的唯一在岗规则。
+
 唯一在岗规则:一个 persona 或 cluster SHALL 同时只在一个岗位在岗——对已在岗对象的岗位引用(建岗或换防)SHALL 以结构化错误拒绝并指明现有岗位;a2a 与 tool 目标 SHALL 允许多岗(远程执行与无状态调用无归属歧义)。岗位引用 SHALL 不限制目标的日常使用(角色照常对话)。
 
 换防语义:换防 SHALL 默认延续岗位的专属会话史;换防请求可显式选择清史重开(清会话对话史,报数史与槽位连续性不受影响)。**清史重开 SHALL 以「岗位下一回合在全新子进程对话上执行」为验收口径——其效果 MUST NOT 依赖运行时的会话删除能力：即使运行时不支持会话删除 RPC（静默失败被吞），清史后的下一回合也 MUST NOT 回放清史前的对话状态（生产 2026-10-25 实证：清史仅清了宿主镜像、子进程 2.36MB 会话原样续上）。镜像会话清空重建；报数史与 KPI 槽位连续性不受影响。**
@@ -57,6 +59,21 @@
 
 - **WHEN** 岗位「电商部」的模型声明从 glm-4.7 改为 deepseek-v4.1-flash
 - **THEN** 岗位标识、父岗位、KPI 槽位声明与目标不变;该岗下一回合以新声明执行
+
+#### Scenario: 新增审计官岗位
+
+- **WHEN** 主人在已配置委托状的舰队中新增一个 `targetRef.targetKind=auditor` 的岗位
+- **THEN** 岗位创建成功，其工具面只含读与结论提交
+
+#### Scenario: 审计官岗位拒绝写工具
+
+- **WHEN** 有人尝试为 `auditor` 岗位保存一个包含写工具或对外发送工具的工具面
+- **THEN** 服务端拒绝该保存并说明审计官不得持有写权限
+
+#### Scenario: 未配置委托状的舰队不能设审计官
+
+- **WHEN** 一个未配置任何委托状的舰队尝试新增 `auditor` 岗位
+- **THEN** 创建被拒绝，并提示需先配置委托状
 
 ### Requirement: 节奏规格物化为任务引擎任务并幂等对账
 

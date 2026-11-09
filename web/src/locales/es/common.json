@@ -966,7 +966,8 @@
       "plugins": "Complementos",
       "delegation": "Delegación de decisiones",
       "pairing": "Emparejamiento",
-      "mandate": "Mandato"
+      "mandate": "Mandato",
+      "mandateIntake": "Entrada de asuntos"
     },
     "groups": {
       "basics": "Básico",
@@ -1377,7 +1378,29 @@
       "revokeClosed": "Ventana de revocación cerrada",
       "violations": "Bloqueado hoy",
       "violationsNone": "Hoy no se bloqueó nada.",
-      "noDowngrade": "Las acciones de publicación y destructivas solo se pueden aconsejar o redactar."
+      "noDowngrade": "Las acciones de publicación y destructivas solo se pueden aconsejar o redactar.",
+      "intake": {
+        "title": "Entrada de asuntos",
+        "hint": "Decide qué asuntos entran en qué dominio. Todo está desactivado por defecto: nada pasa al agente hasta que lo actives. Esto solo decide si el asunto entra; hasta dónde puede actuar lo fija el mandato de arriba.",
+        "source": {
+          "cross-line-blocker": "Bloqueos entre líneas",
+          "supplier-thread": "Redacción con proveedores",
+          "people-schedule": "Personas y agenda"
+        },
+        "targetDomain": "Entra en el dominio",
+        "enable": "Entrada",
+        "consistency": "Consistencia de comportamiento",
+        "consistencyValue": "{{rate}} ({{samples}} muestras comparables)",
+        "consistencyNone": "Aún no hay muestras comparables",
+        "cannotPromote": "Sin evidencia suficiente: pocas muestras o tasa por debajo del umbral, no puede pasar a actuar y avisar.",
+        "candidates": "Reglas de precedente pendientes",
+        "candidatesEmpty": "No hay reglas candidatas pendientes.",
+        "candidateApprove": "Adoptar",
+        "candidateReject": "Rechazar",
+        "candidateRejectPrompt": "Motivo del rechazo (se guarda para el auditor y evita reenvíos)",
+        "candidateRejectRequired": "El rechazo necesita un motivo",
+        "rejections": "Candidatas rechazadas"
+      }
     }
   },
   "bindings": {
