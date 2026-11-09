@@ -252,10 +252,68 @@ test("guest join: greeting names callable seats once; apex wildcard matches", as
   const greet = msgs.find((m) => m.meta?.event === "guest_greeting");
   assert.ok(greet, "greeting row landed on first mint");
   assert.ok(greet.content.includes("@接待分身"));
+  // polish-zhiyu-reception-welcome-line: EVERY active seat is named, so a
+  // visitor can point at the fourth one too (a hard slice(0,3) used to hide it).
+  const activeSeats = zhiyu.store
+    .membersOf(room.id)
+    .filter((m) => (m.kind === "agent" || m.kind === "facade") && m.state === "active")
+    .map((m) => m.display || m.ref);
+  for (const seat of activeSeats) {
+    assert.ok(greet.content.includes(`@${seat}`), `greeting names every seat: ${seat}`);
+  }
+  assert.equal(greet.meta.seats, activeSeats.length, "meta carries the seat count");
   // Reused seat does NOT re-greet.
   await a.post(`/zhiyu/widget/${token}/visit?tty=${encodeURIComponent(v.json.tty)}`, undefined, { referer: "https://shop.example.com/" });
   assert.equal(zhiyu.store.messagesAfter(room.id, 0, {}).filter((m) => m.meta?.event === "guest_greeting").length, 1);
   close();
+});
+
+test("proactive greeting: 长房按尾部判定——早期访客的历史不再让新访客被静默", async () => {
+  // memoryBlock stub: the wired default hits fd-memory for signed-in askers and
+  // would make this timer-driven test wait on a network seam.
+  const { cli, zhiyu, calls, close } = await boot({ moduleOpts: { proactiveDelayMs: 0, memoryBlock: async () => "" } });
+  const { roomId, token } = await seed(cli, zhiyu);
+  const a = cli("a@x");
+  assert.equal((await a.patch(`/api/zhiyu/rooms/${roomId}`, { proactiveGreeting: true })).status, 200);
+
+  // History that reproduces the old bug's shape: an EARLY guest_joined, then
+  // lots of traffic — enough rows that the join event falls outside the tail
+  // window and inside a seq-0 page. Reading from seq 0 therefore concludes
+  // "someone already spoke since the last join" and stays silent forever.
+  zhiyu.store.messageAppend({ roomId, kind: "system", content: "", meta: { event: "guest_joined" } });
+  for (let i = 0; i < 1_100; i += 1) {
+    zhiyu.store.messageAppend({ roomId, kind: "system", content: `hist ${i}` });
+  }
+  zhiyu.store.messageAppend({ roomId, kind: "human", content: "早先有人说过话" });
+
+  // A brand-new visitor arrives and says nothing. The duty seat must speak.
+  const isDirective = (c) => c.text.includes("一位访客刚进来");
+  try {
+    const v = await a.post(`/zhiyu/widget/${token}/visit`, undefined, { referer: "https://shop.example.com/" });
+    assert.equal(v.status, 200);
+    const greeted = await waitFor(() => calls.find(isDirective));
+    assert.equal(greeted.ref, "pk:agent", "尾部窗口判为无人说话 → 值班席开口");
+  } finally {
+    close();
+  }
+});
+
+test("proactive greeting: 访客自己先说话则不打扰", async () => {
+  const { cli, zhiyu, calls, close } = await boot({ moduleOpts: { proactiveDelayMs: 400, memoryBlock: async () => "" } });
+  const { roomId, token } = await seed(cli, zhiyu);
+  const a = cli("a@x");
+  assert.equal((await a.patch(`/api/zhiyu/rooms/${roomId}`, { proactiveGreeting: true })).status, 200);
+  try {
+    const v = await a.post(`/zhiyu/widget/${token}/visit`, undefined, { referer: "https://shop.example.com/" });
+    assert.equal(v.status, 200);
+    // The visitor speaks before the deliberate beat expires.
+    const said = await a.post(`/api/zhiyu/widget/${token}/messages?tty=${encodeURIComponent(v.json.tty)}`, { content: "你好，我想了解一下空间怎么开" }, { referer: "https://shop.example.com/" });
+    assert.equal(said.status, 200);
+    await new Promise((r) => setTimeout(r, 900));
+    assert.equal(calls.filter((c) => c.text.includes("一位访客刚进来")).length, 0, "已有访客发言 → 主动招呼放弃");
+  } finally {
+    close();
+  }
 });
 
 test("6.1 share-link lane: issue → guest entry → independent revoke", async () => {
