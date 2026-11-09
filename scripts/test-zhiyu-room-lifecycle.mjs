@@ -37,12 +37,13 @@ const fleetShape = (id, over = {}) => ({
   ...over,
 });
 
-function bridgeFor(store, sampleRef) {
+function bridgeFor(store, sampleRef, over = {}) {
   return registerFleetRoomBridge(express(), {
     store,
     resolveUser: () => ({ email: "o@x", groups: [] }),
     rejectUnauthenticated: (_q, r) => r.status(401).json({}),
     sampleFleets: async () => sampleRef.current,
+    ...over,
   });
 }
 
@@ -165,6 +166,112 @@ test("bridge: two owners' subscriptions never clobber each other's baseline", as
   assert.equal(bb.length, 1, "owner B's new report flows in the same tick");
   assert.match(a[0].content, /甲二/);
   assert.match(bb[0].content, /乙二/);
+});
+
+test("health: 抖动被合并（不逐条流入），稳定满窗口后一行带抖动计数", async () => {
+  const store = createZhiyuStore({ file: path.join(tmpRoot("health-flap"), "z.db") });
+  const room = store.roomCreate({ title: "抖动房", ownerEmail: "o@x" });
+  store.fleetSubAdd({ roomId: room.id, fleetId: "f1", fleetName: "客服班组", ownerEmail: "o@x" });
+
+  let clock = 1_000_000;
+  const sample = { current: overview([fleetShape("f1")]) };
+  const b = bridgeFor(store, sample, { healthSettleMs: 10 * 60 * 1000, nowMs: () => clock });
+  await b.tick(); // baseline: abnormal 0
+
+  // Flip abnormal → recovery → abnormal → recovery, each within minutes.
+  const flip = async (abnormal, stepMs = 60_000) => {
+    sample.current = overview([
+      fleetShape("f1", { counts: { onDuty: 1, paused: 0, missing: abnormal, vacant: 0, passive: 0, failing: 0, total: 1 } }),
+    ]);
+    clock += stepMs;
+    await b.tick();
+  };
+  await flip(1);
+  await flip(0);
+  await flip(1);
+  await flip(0);
+  assert.equal(bridgeRows(store, room.id, "health").length, 0, "窗口内的乒乓一条都不流入");
+
+  // Now hold abnormal long enough to settle.
+  await flip(1, 60_000);
+  clock += 10 * 60 * 1000; // the same state has now held for the whole window
+  await b.tick();
+  const rows = bridgeRows(store, room.id, "health");
+  assert.equal(rows.length, 1, "持续态满窗口才落一行");
+  assert.match(rows[0].content, /异常/, "direction is abnormal");
+  assert.match(rows[0].content, /抖动 \d+ 次已合并/, "the suppressed flaps are reported honestly");
+  assert.equal(rows[0].meta.flaps >= 1, true, "flap count rides meta");
+
+  await b.tick();
+  assert.equal(bridgeRows(store, room.id, "health").length, 1, "no repeat once committed");
+});
+
+test("health: 稳定态不再重复落行；恢复同样要等窗口", async () => {
+  const store = createZhiyuStore({ file: path.join(tmpRoot("health-stable"), "z.db") });
+  const room = store.roomCreate({ title: "稳态房", ownerEmail: "o@x" });
+  store.fleetSubAdd({ roomId: room.id, fleetId: "f1", fleetName: "客服班组", ownerEmail: "o@x" });
+
+  let clock = 2_000_000;
+  const sample = { current: overview([fleetShape("f1")]) };
+  const b = bridgeFor(store, sample, { healthSettleMs: 10 * 60 * 1000, nowMs: () => clock });
+  await b.tick();
+
+  sample.current = overview([
+    fleetShape("f1", { counts: { onDuty: 1, paused: 0, missing: 1, vacant: 0, passive: 0, failing: 0, total: 1 } }),
+  ]);
+  clock += 60_000;
+  await b.tick(); // observed, not yet settled
+  assert.equal(bridgeRows(store, room.id, "health").length, 0, "第一轮只观察");
+  clock += 10 * 60 * 1000;
+  await b.tick(); // settled
+  assert.equal(bridgeRows(store, room.id, "health").length, 1);
+
+  // Recovery also has to hold the window.
+  sample.current = overview([fleetShape("f1")]);
+  clock += 60_000;
+  await b.tick();
+  assert.equal(bridgeRows(store, room.id, "health").length, 1, "恢复也要等窗口");
+  clock += 10 * 60 * 1000;
+  await b.tick();
+  const rows = bridgeRows(store, room.id, "health");
+  assert.equal(rows.length, 2);
+  assert.match(rows[1].content, /恢复/);
+  assert.doesNotMatch(rows[1].content, /抖动/, "无抖动时不出现尾注");
+});
+
+test("health: 结束房重开清空观察中的迁移，不补发断流期状态", async () => {
+  const store = createZhiyuStore({ file: path.join(tmpRoot("health-reopen"), "z.db") });
+  const room = store.roomCreate({ title: "重开房", ownerEmail: "o@x" });
+  store.fleetSubAdd({ roomId: room.id, fleetId: "f1", fleetName: "客服班组", ownerEmail: "o@x" });
+
+  let clock = 3_000_000;
+  const sample = { current: overview([fleetShape("f1")]) };
+  const b = bridgeFor(store, sample, { healthSettleMs: 10 * 60 * 1000, nowMs: () => clock });
+  await b.tick();
+
+  // A deviation starts, then the room ends before it settles.
+  sample.current = overview([
+    fleetShape("f1", { counts: { onDuty: 1, paused: 0, missing: 1, vacant: 0, passive: 0, failing: 0, total: 1 } }),
+  ]);
+  clock += 60_000;
+  await b.tick();
+  store.roomSetStatus(room.id, "ended");
+  clock += 60_000;
+  await b.tick();
+  store.roomSetStatus(room.id, "active");
+  clock += 10 * 60 * 1000;
+  await b.tick();
+  assert.equal(bridgeRows(store, room.id, "health").length, 0, "断流期的迁移不补发，重开以当时状态为基线");
+
+  // A genuinely new transition after reopen still flows (after its window).
+  sample.current = overview([fleetShape("f1")]);
+  clock += 60_000;
+  await b.tick();
+  clock += 10 * 60 * 1000;
+  await b.tick();
+  const rows = bridgeRows(store, room.id, "health");
+  assert.equal(rows.length, 1, "重开后的新迁移照常流入");
+  assert.match(rows[0].content, /恢复/);
 });
 
 test("paging: tail window, backward adjacency, private visibility unchanged", () => {
