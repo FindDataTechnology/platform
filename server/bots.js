@@ -799,10 +799,38 @@ async function runTurn({ bot, adapter }, sessionId, chatKey, text) {
 }
 
 // Proactive outbound send (admin-gated at the route).
+//
+// 走同一道披露闸 (add-principal-disclosure-gate 1.2/1.3)。这条路一开始是直接
+// 调 adapter 的——那本身就是一条旁路，而且是最容易被忽略的一条：它不是「代理
+// 在说话」，而是「有人用代理的嘴说话」，所以更需要留痕。
+//
+// 无委托状（owner 主动外发）→ fallback → 照发（行为不变），但不入代理发言台账：
+// 混进去会把「主人自己发的」算成「代理判断正确」，污染放量样本。
 export async function sendTo(botId, chatKey, text) {
   const entry = state.bots.get(botId);
   if (!entry) throw new Error("Bot not found or not running");
-  await entry.adapter.sendText(entry.bot.credentials, chatKey, text);
+  const bot = entry.bot;
+  const mandate = typeof bot.mandate === "object" && bot.mandate ? bot.mandate : null;
+  const gate = gateOutboundMessage({
+    policy: mandate?.policy ?? null,
+    domain: mandate?.domain ?? null,
+    text: String(text ?? ""),
+    to: chatKey,
+    channel: bot?.channel ?? bot?.type ?? "bot",
+    principal: mandate ? { kind: "agent", email: bot.ownerEmail ?? null } : { kind: "owner", email: bot.ownerEmail ?? null },
+    declaredSources: mandate?.declaredSources ?? [],
+    channelRevocable: bot?.revocable === true,
+  });
+  if (!gate.ok && gate.decision !== "fallback") {
+    const err = new Error(`outbound withheld by disclosure gate: ${gate.reason}`);
+    err.code = "disclosure_gate";
+    err.violations = gate.disclosure?.violations ?? [];
+    throw err;
+  }
+  await entry.adapter.sendText(bot.credentials, chatKey, text);
+  if (gate.ok && gate.ledger) {
+    try { recordOutboundLedger?.(gate.ledger); } catch { /* 台账失败不阻断已发出的消息 */ }
+  }
 }
 
 // ── Relay: machine callers on a trusted network ──────────────────────────────
