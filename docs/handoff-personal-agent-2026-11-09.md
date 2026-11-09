@@ -46,6 +46,12 @@ server/routes/fleets-db.js    决策四列 + 判例候选表 + 域映射 + 越�
 
 跑通后：`openspec archive add-principal-disclosure-gate --yes`。
 
+## 交付面（星妍教程）
+
+已发布：`/zh/research/academy/yizuo-mandate-disclosure/` 与
+`/research/academy/yizuo-mandate-disclosure/`（**不是** `/academy/<slug>`，也没有
+短前缀；结尾斜杠必需）。真浏览器复核：中英各 6 图全部加载。
+
 ## 三件仍悬着（需人决定，不要替人决定）
 
 1. **判例缩水**：升级后存量 `decision_items` 全部记为 `deputy-ruled`（不可引用）。
