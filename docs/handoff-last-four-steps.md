@@ -128,3 +128,17 @@ curl -sI https://github.com/FindDataTechnology/platform/blob/main/docs/ecosystem
 - 能确认到的干净环境证据：`Lint (Biome)` ✅、`Typecheck (web)` ✅、`dsh adapter boundary (ADR-0023)` ✅（这些步骤先结束）。
 
 **结论**：把该仓的 CI 当"必须绿"的门禁会白等；要干净环境验证，用 **T1 公开仓免费线**出片后看真实构建，或本地 `npm run test:unit` 分批跑。
+
+---
+
+## 镜像侧已实证（2026-11-10，补）
+
+`image` workflow 支持 `workflow_dispatch` 且 `concurrency.group: image-${{ github.ref }}`，所以可以**在分支上派发一次构建而不碰 main、不推镜像、不部署**：
+
+```bash
+gh workflow run image --repo scs001/platform-image-verify --ref supply-only
+```
+
+实测 run `42691993497` → **`completed success`**，步骤是 `Build image (load, no push)`。这条证明的是「按当前 Dockerfile 清单真能 build 出镜像」，比 `test-facet-image-files.mjs` 的"清单=导入闭包"又硬一层——那个只比清单，这个真跑 build。
+
+**这一条覆盖了 ① 的 Dockerfile 缺口（`facet/machine-paths.js` 未进 COPY 会 import 失败）。** 出片前不必再单独验 Dockerfile。
