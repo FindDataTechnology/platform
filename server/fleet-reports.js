@@ -9,7 +9,7 @@
 // Storage lives in fleets-db; the HTTP/tool faces live in routes/fleets.js
 // and server/fleet-mcp.js.
 
-import { resolveModelChain, resolveAgentEffort } from "./fleet-model.js";
+import { resolveModelChain, resolveAgentEffort, pickBudgetFallback } from "./fleet-model.js";
 import { isPersonaBackedTargetKind } from "./routes/fleets-db.js";
 
 const SUMMARY_MAX = 4000;
@@ -255,6 +255,29 @@ export function fleetModelFor(db, presetId, { rosterPresetId = (id) => id, roste
         if (verdict && verdict.allowed === false) budgetBlocked.push({ model: hop.model, blocked: verdict.blocked ?? [] });
       }
       if (!budgetBlocked.length) budgetBlocked = null;
+      // Every declared hop over budget ⇒ append a model that still HAS room
+      // instead of failing the round (2026-11-10 live: the optimizer post died
+      // `budget_exhausted` on every fire while `deepseek-flash` sat at zero
+      // usage on the same runner). The declared chain is a preference order,
+      // not a whitelist — running somewhere beats not running at all.
+      if (budgetBlocked && plan.candidates.length > 0 && budgetBlocked.length === plan.candidates.length) {
+        const rescue = pickBudgetFallback({
+          candidates: plan.candidates,
+          blocked: budgetBlocked,
+          roster,
+          probe: budgetProbe,
+        });
+        if (rescue) {
+          // Push at the END: a declared hop that later regains budget still
+          // wins, so this never reorders preferences — it only adds a floor.
+          plan.candidates = [...plan.candidates, { model: rescue, source: "budget-fallback" }];
+          if (!plan.effective) plan.effective = rescue;
+          plan.notices = [
+            ...(plan.notices ?? []),
+            `every declared model is over budget — falling back to '${rescue}' (has room)`,
+          ];
+        }
+      }
     } catch {
       budgetBlocked = null;
     }

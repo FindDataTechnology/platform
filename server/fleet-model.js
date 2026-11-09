@@ -172,3 +172,49 @@ export function effortUnionFrom(models) {
   }
   return set;
 }
+
+// Budget overflow fallback (add-model-surface-budget-gate follow-up).
+//
+// The chain above is built from DECLARATIONS (member → fallback → fleet → cell)
+// and never looks at remaining budget. So when every declared hop is over its
+// daily/monthly limit the round dies with `budget_exhausted` — even if the
+// runner has a model sitting at zero usage.
+//
+// Live 2026-11-10, the owner cell:
+//   deepseek-v4.1-flash  daily  8,070,816 / 8,000,000   (exhausted)
+//   glm-5.3-flash        daily    109,713 / 8,000,000   (1.4%)
+//   deepseek-flash       daily          0 / 20,000,000  (untouched, not in any chain)
+// Every optimizer round failed as `budget_exhausted` while an unused model was
+// available to the same runner. That is the defect this function exists to
+// remove: "no budget on the declared chain" should degrade to "use a model
+// that has budget", not to "do not run".
+//
+// Rules:
+//   - only consulted when EVERY declared candidate is blocked (the caller
+//     decides that; this function just answers "what else has room?");
+//   - a model with no verdict is NOT eligible — unknown is not empty, and
+//     guessing would move a turn onto a model nobody vetted;
+//   - excluded models (already tried and failed) never come back;
+//   - the winner is the first eligible in roster order, so the choice is
+//     stable across rounds rather than flickering.
+export function pickBudgetFallback({ candidates = [], blocked = [], roster = null, probe = null } = {}) {
+  if (typeof probe !== "function") return null;
+  const tried = new Set((blocked ?? []).map((b) => b?.model).filter(Boolean));
+  for (const c of candidates ?? []) {
+    const model = typeof c === "string" ? c : c?.model;
+    if (model) tried.add(model);
+  }
+  const pool = Array.isArray(roster) ? roster : [];
+  for (const model of pool) {
+    if (typeof model !== "string" || !model) continue;
+    if (tried.has(model)) continue;
+    let verdict = null;
+    try {
+      verdict = probe(model);
+    } catch {
+      continue; // a probe failure cannot make a model eligible
+    }
+    if (verdict && verdict.allowed === true) return model;
+  }
+  return null;
+}
