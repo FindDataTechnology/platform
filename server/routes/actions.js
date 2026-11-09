@@ -607,20 +607,27 @@ export async function mandateLedger(req, res) {
   const db = getDb();
   if (!db) return res.status(503).json({ error: "database unavailable" });
   const domain = typeof req.query.domain === "string" ? req.query.domain : null;
+  const audience = typeof req.query.audience === "string" ? req.query.audience : null;
+  const principal = typeof req.query.principal === "string" ? req.query.principal : null;
+  const discloseLevel = typeof req.query.discloseLevel === "string" ? req.query.discloseLevel : null;
   const reversibleOnly = req.query.reversible === "1" || req.query.reversible === "true";
   const limit = Math.min(Number(req.query.limit) > 0 ? Math.floor(Number(req.query.limit)) : 100, 500);
   try {
-    const where = ["mandate_domain IS NOT NULL"];
+    const where = ["(mandate_domain IS NOT NULL OR audience IS NOT NULL)"];
     const params = [];
     if (domain) { where.push("mandate_domain = ?"); params.push(domain); }
+    if (audience) { where.push("audience = ?"); params.push(audience); }
+    if (principal) { where.push("principal = ?"); params.push(principal); }
+    if (discloseLevel) { where.push("disclose_level = ?"); params.push(discloseLevel); }
     if (reversibleOnly) { where.push("reversible_until IS NOT NULL AND revoked_at IS NULL AND reversible_until > ?"); params.push(Date.now()); }
     const rows = db.prepare(`
       SELECT proposal_id, action_id, mandate_domain, mandate_mode, disclose_level,
-             reversible_until, revoked_at, content_digest, created_at, error_text
+             reversible_until, revoked_at, content_digest, created_at, error_text,
+             principal, audience
       FROM action_audit WHERE ${where.join(" AND ")}
       ORDER BY created_at DESC LIMIT ?
     `).all(...params, limit);
-    res.json({ rows, domain, reversibleOnly });
+    res.json({ rows, domain, audience, principal, discloseLevel, reversibleOnly });
   } catch (err) {
     console.error("[actions] mandate ledger error:", err.message);
     res.status(500).json({ error: "internal error" });
@@ -632,17 +639,73 @@ export async function mandateLedger(req, res) {
  * marks the record and emits the signal, and never claims the upstream was
  * undone when it was not. Past the window it refuses instead of pretending.
  */
+/**
+ * 溯源回执 (add-principal-disclosure-gate 4.3)：按台账 id 查「这句话是谁授权
+ * 代理说的」。回执按需提供，不随消息附带——逐条声明会毁掉对外代理存在的意义。
+ *
+ * 只返回可公开的事实（授权人、代理、时间、层级、引用），不返回 digest 之外的
+ * 任何内容，也不返回原文：平台侧本来就没有原文。
+ */
+export async function outboundReceipt(req, res) {
+  const db = getDb();
+  if (!db) return res.status(503).json({ error: "database unavailable" });
+  try {
+    const row = db.prepare(`
+      SELECT proposal_id, action_id, principal, audience, mandate_domain, mandate_mode,
+             disclose_level, mandate_ref, content_digest, reversible_until, revoked_at, created_at
+      FROM action_audit WHERE proposal_id = ?
+    `).get(req.params.id);
+    if (!row) return res.status(404).json({ error: "receipt not found" });
+    let mandate = null;
+    try {
+      mandate = row.mandate_ref ? JSON.parse(row.mandate_ref) : null;
+    } catch {
+      mandate = null;
+    }
+    res.json({
+      receiptId: row.proposal_id,
+      actionId: row.action_id,
+      // 代表谁说的
+      principal: row.principal ?? null,
+      // 对谁说的（渠道:对象）
+      audience: row.audience ?? null,
+      domain: row.mandate_domain ?? null,
+      mode: row.mandate_mode ?? null,
+      discloseLevel: row.disclose_level ?? null,
+      precedentRefs: Array.isArray(mandate?.precedentRefs) ? mandate.precedentRefs : [],
+      // 授权依据取权威列（mandate_domain），不依赖 JSON blob 解析成功——
+      // 回执说「谁授权的」这件事，不该因为一段 JSON 坏掉就变成 null。
+      authorizedBy: row.mandate_domain ? "owner-mandate" : null,
+      contentDigest: row.content_digest ?? null,
+      issuedAt: row.created_at,
+      revokedAt: row.revoked_at ?? null,
+      reversibleUntil: row.reversible_until ?? null,
+    });
+  } catch (err) {
+    console.error("[actions] receipt error:", err.message);
+    res.status(500).json({ error: "internal error" });
+  }
+}
+
 export async function revokeMandateAction(req, res) {
   const db = getDb();
   if (!db) return res.status(503).json({ error: "database unavailable" });
   try {
     const row = db.prepare(`
-      SELECT proposal_id, action_id, mandate_domain, reversible_until, revoked_at
+      SELECT proposal_id, action_id, mandate_domain, reversible_until, revoked_at, audience
       FROM action_audit WHERE proposal_id = ?
     `).get(req.params.id);
     if (!row) return res.status(404).json({ error: "action not found" });
     if (row.revoked_at) return res.status(409).json({ error: "already revoked", revokedAt: row.revoked_at });
-    if (!row.reversible_until) return res.status(409).json({ error: "this action is not reversible" });
+    // 无反向能力的渠道：撤回窗口本身就是 null，这里说清「为什么不可撤回」，
+    // 而不是丢一句笼统的 not reversible。渠道从 audience 前缀可读出来。
+    if (!row.reversible_until) {
+      const channel = typeof row.audience === "string" ? row.audience.split(":")[0] : null;
+      return res.status(409).json({
+        error: channel ? `channel '${channel}' cannot recall a sent message` : "this action is not reversible",
+        channel,
+      });
+    }
     if (row.reversible_until <= Date.now()) {
       return res.status(409).json({ error: "revoke window closed — the action is now irreversible" });
     }
@@ -703,6 +766,15 @@ export function registerActionsRoutes(ctx) {
       await mandateLedger(req, res);
     } catch (err) {
       console.error("[actions/ledger] error:", err.message);
+      res.status(500).json({ error: "internal error" });
+    }
+  });
+
+  app.get("/api/actions/:id/receipt", async (req, res) => {
+    try {
+      await outboundReceipt(req, res);
+    } catch (err) {
+      console.error("[actions/receipt] error:", err.message);
       res.status(500).json({ error: "internal error" });
     }
   });

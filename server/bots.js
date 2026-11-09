@@ -16,6 +16,7 @@ import crypto from "node:crypto";
 import { adapterForBot, validateCredentials } from "./bots/adapter.js";
 import { isGenericBotType, packBotMeta, PACK_BOT_CREDENTIAL_KEY } from "../lib/generic-bot-types.js";
 import { observeTurnTap } from "./observe-tap.js";
+import { gateOutboundMessage } from "../lib/outbound-message.js";
 
 // Trust-boundary guards (design D3). These bound an untrusted external caller's
 // reach into an agent, so they live here — before prompt() — not in the adapters.
@@ -664,8 +665,43 @@ async function runTurn({ bot, adapter }, sessionId, chatKey, text) {
     }
     return replyRaw(clean);
   };
+  // 对外发言闸 (add-principal-disclosure-gate)。出站只有这一个门：披露判定读
+  // 将要发出的原文，不是摘要；台账只存 digest（在平台再存一份「代理以你名义
+  // 说过的话」等于凭空造出第二个敏感面）。
+  //
+  // 未持有委托状（bot 由主人自己驱动、无域配置）→ fallback，行为与改造前一致。
+  // 这是刻意的：先让闸可观测，再让闸可拒绝。
+  const gateAndSend = async (body) => {
+    const mandate = typeof bot.mandate === "object" && bot.mandate ? bot.mandate : null;
+    const gate = gateOutboundMessage({
+      policy: mandate?.policy ?? null,
+      domain: mandate?.domain ?? null,
+      text: String(body ?? ""),
+      to: chatKey,
+      channel: bot?.channel ?? bot?.type ?? "bot",
+      principal: mandate ? { kind: "agent", email: bot.ownerEmail ?? null } : { kind: "owner", email: bot.ownerEmail ?? null },
+      declaredSources: mandate?.declaredSources ?? [],
+    });
+    if (!gate.ok && gate.decision !== "fallback") {
+      console.warn(`[bots] "${bot.name}" reply withheld by disclosure gate (${gate.reason})`);
+      return;
+    }
+    await adapter.sendText(bot.credentials, chatKey, body);
+    // 台账写入 (3.2)：只存 digest，不存原文。写失败不阻断发送——发送已经
+    // 发生了，把失败留给日志而不是回滚一条已发出的消息。
+    if (gate.ok && gate.ledger) {
+      try {
+        recordOutboundLedger?.(gate.ledger);
+      } catch (e) {
+        console.warn(`[bots] outbound ledger write failed: ${e.message}`);
+      }
+    } else if (gate.decision === "fallback") {
+      // 无委托状的出站（bot 由主人自己驱动）：记可观测事实但不算代理发言。
+      // 这里不写台账——它不是「代理以你名义说的话」，混进去会污染放量样本。
+    }
+  };
   const replyRaw = async (body) => {
-    try { await adapter.sendText(bot.credentials, chatKey, body); }
+    try { await gateAndSend(body); }
     catch (e) { console.warn(`[bots] "${bot.name}" send failed: ${e.message}`); return; }
     // A SUCCESSFUL send is otherwise silent — "did the reply land" was
     // indistinguishable from "the turn never ran" (fd-prod 2026-10-29: the

@@ -1205,6 +1205,26 @@ const MIGRATIONS = [
       db.exec(`CREATE INDEX IF NOT EXISTS idx_action_audit_reversible ON action_audit(reversible_until)`);
     },
   },
+  {
+    version: 117,
+    // add-principal-disclosure-gate: who a spoken message represented, and to
+    // whom it was said. The rest of the accountability columns already exist on
+    // this table (v116) — a second ledger would drift out of sync, and the whole
+    // value of an audit trail is that it agrees with itself.
+    //   principal — the identity the agent spoke for (owner / principal stamp)
+    //   audience  — recipient identifier + channel
+    // Both nullable: non-spoken actions have no audience, and old rows predate
+    // the concept.
+    apply: (db) => {
+      const cols = new Set(db.prepare("PRAGMA table_info(action_audit)").all().map((c) => c.name));
+      const add = (name, type) => {
+        if (!cols.has(name)) db.exec(`ALTER TABLE action_audit ADD COLUMN ${name} ${type}`);
+      };
+      add("principal", "TEXT");
+      add("audience", "TEXT");
+      db.exec(`CREATE INDEX IF NOT EXISTS idx_action_audit_audience ON action_audit(audience)`);
+    },
+  },
 ];
 
 function nowIso() {

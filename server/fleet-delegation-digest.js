@@ -45,7 +45,14 @@ export function renderDeputyDigest({ db, fleet, since = 0, now = Date.now() }) {
     .filter((d) => d.route === "deputy" && d.state === "open")
     .sort((a, b) => (a.submittedAt ?? 0) - (b.submittedAt ?? 0));
   const executed = ruled.filter((d) => d.executedAt);
-  if (!ruled.length && !tracking.length) return null;
+  // 被闸挡下的尝试（add-personal-mandate 4.4 / add-principal-disclosure-gate 2.4）
+  // 先算：一个域整天被拦，看起来和「今天它很安静」一模一样。所以「只有被拦记录」
+  // 的窗口也算有话可说——沉默的失败必须有一个数字替它说话。
+  const violations = typeof db.getMandateViolations === "function" ? db.getMandateViolations() : {};
+  const blocked = Object.entries(violations ?? {}).flatMap(([domain, kinds]) =>
+    Object.entries(kinds ?? {}).map(([kind, count]) => ({ domain, kind, count: Number(count) || 0 })),
+  ).filter((v) => v.count > 0);
+  if (!ruled.length && !tracking.length && !blocked.length) return null;
 
   const optLabel = (d) => {
     const v = d.resolution?.choice;
@@ -73,6 +80,14 @@ export function renderDeputyDigest({ db, fleet, since = 0, now = Date.now() }) {
     if (tracking.length > 10) line.push(`…（另有 ${tracking.length - 10} 条）`);
   } else {
     line.push("跟踪中的问题单: 无");
+  }
+  if (blocked.length) {
+    line.push("");
+    line.push("今日被闸挡下:");
+    for (const v of blocked) {
+      const label = v.kind === "disclose" ? "披露越界" : v.kind === "read" ? "读取越界" : v.kind === "quota" ? "额度耗尽" : v.kind;
+      line.push(`· ${v.domain ?? "(未落域)"} ${label} × ${v.count}`);
+    }
   }
   return line.join("\n");
 }
