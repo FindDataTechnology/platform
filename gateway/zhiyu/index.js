@@ -906,17 +906,23 @@ export function registerZhiyuRoutes(app, {
   const retentionSweep = () => {
     if (!retentionOn) return;
     try {
-      const out = store.pruneRoomSystemRows({ olderThanMs: retentionDays * 24 * 60 * 60 * 1000 });
+      // Due-based, not boot-based: the marker lives in the room DB, so a pod
+      // that lives 20 minutes still contributes a tick once the interval has
+      // elapsed. (A "one hour after boot" timer never fires in production —
+      // pods roll every 20–35 minutes and the timer restarts with them.)
+      const out = store.retentionTick({ olderThanMs: retentionDays * 24 * 60 * 60 * 1000 });
+      if (!out.ran) return;
       if (out.matched > 0) console.log(`[zhiyu] retention sweep matched=${out.matched} deleted=${out.deleted} (older than ${retentionDays}d)`);
+      else console.log(`[zhiyu] retention sweep matched=0 deleted=0 (older than ${retentionDays}d)`);
     } catch (err) {
       console.error("[zhiyu] retention sweep failed:", err.message);
     }
   };
-  // Daily is enough for a 30-day horizon; the first run is delayed one hour so
-  // a rollout does not sweep in the same minute it starts serving.
-  const retentionTimer = startTimers && retentionOn ? setInterval(retentionSweep, 24 * 60 * 60 * 1000) : null;
+  // Every 10 minutes we ASK whether it is due; the sweep itself runs at most
+  // once per 20h. Cheap (one row read when not due) and rollout-proof.
+  const retentionTimer = startTimers && retentionOn ? setInterval(retentionSweep, 10 * 60 * 1000) : null;
   retentionTimer?.unref?.();
-  if (startTimers && retentionOn) setTimeout(retentionSweep, 60 * 60 * 1000).unref?.();
+  if (startTimers && retentionOn) setTimeout(retentionSweep, 30 * 1000).unref?.();
   // One-shot proactive greeter timers live here so close() can cancel them
   // without dangling across a module reload.
   const proactiveTimers = new Set();

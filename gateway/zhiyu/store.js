@@ -174,6 +174,16 @@ export function createZhiyuStore({ file }) {
   // rows older than N days". The primary key already covers (room_id, seq);
   // this one keeps the age filter off a full scan.
   db.exec(`CREATE INDEX IF NOT EXISTS idx_zy_room_messages_kind_created ON zy_room_messages (kind, created_at)`);
+  // Small key/value scratch space for "when did the last housekeeping run"
+  // markers. It exists so periodic jobs survive pod restarts: production pods
+  // here live 20–35 minutes, so any "run N minutes after boot" schedule may
+  // never fire (2026-11-10: the retention sweep's 1-hour boot delay would have
+  // been reset by every rollout and never run at all).
+  db.exec(`CREATE TABLE IF NOT EXISTS zy_meta (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+  )`);
 
   const now = () => Date.now();
 
@@ -775,6 +785,33 @@ export function createZhiyuStore({ file }) {
         if (n < batch) break;
       }
       return { matched, deleted, dryRun: false };
+    },
+    // Housekeeping marker (see zy_meta above). Used by the retention sweep so
+    // "last run" survives pod restarts instead of being anchored to boot time.
+    metaGet(key) {
+      const row = db.prepare(`SELECT value FROM zy_meta WHERE key = ?`).get(key);
+      return row ? row.value : null;
+    },
+    metaSet(key, value) {
+      db.prepare(
+        `INSERT INTO zy_meta (key, value, updated_at) VALUES (?, ?, ?)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+      ).run(key, String(value), now());
+      return String(value);
+    },
+    // One retention tick: run only when the last run is older than
+    // `minIntervalMs` (or never ran). Persisting the marker — rather than
+    // scheduling "N minutes after boot" — is what makes the sweep survive the
+    // frequent rollouts; a pod that lives 25 minutes still contributes its tick.
+    retentionTick({ olderThanMs, minIntervalMs = 20 * 60 * 60 * 1000, key = "retention_last_run" } = {}) {
+      const last = Number(this.metaGet(key) ?? 0) || 0;
+      const nowTs = now();
+      if (last && nowTs - last < minIntervalMs) {
+        return { ran: false, sinceLastMs: nowTs - last };
+      }
+      const out = this.pruneRoomSystemRows({ olderThanMs });
+      this.metaSet(key, String(nowTs));
+      return { ran: true, ...out };
     },
     _messagePublic(m) {
       return {

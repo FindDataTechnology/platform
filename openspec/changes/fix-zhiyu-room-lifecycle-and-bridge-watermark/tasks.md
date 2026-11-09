@@ -34,7 +34,8 @@
 ## 5. 保留期 sweep
 
 - [x] 5.1 日频 sweep 接入（与既有 idle sweep 同形态，`unref`），阈值 `ZHIYU_RETENTION_DAYS`（默认 30），`ZHIYU_RETENTION_SWEEP=0` 关闭；验证：单测"关闭时不删""开启时只删过期非对话行""日志报出 matched/deleted"
-- [ ] 5.2 发布后真机核对一次 sweep 计数（ended 房 system/event 过期行）；验证：pod 日志一行 `[zhiyu] retention sweep matched=… deleted=…`【BLOCKED 2026-11-10：上产已完成（sha-806de87，04:05 滚版），首次 sweep 在启动后 1 小时 ≈ 05:05，未到时点】
+- [x] 5.3 保留期改成**到期制**（2026-11-10 补做）：原实现是「pod 启动后 1 小时首跑 + 每 24h」——而生产 platform pod 当天存活 20~35 分钟（04:06 / 04:26 / 05:00 / 06:0x 连续换版），启动延时被每次滚版重置，**sweep 永远不会跑**。改为：`zy_meta` 表存 `retention_last_run`，`store.retentionTick` 按「距上次 ≥20h」判定，网关每 10 分钟问一次是否到期（不到期只读一行），启动 30s 后先问一次。标记落库 → 存活 25 分钟的 pod 也能贡献 tick。验证：新增单测（首次到期跑、间隔内不跑、**换 store 实例读同一库仍不跑**、手工置 1 后跑）
+- [ ] 5.2 发布后真机核对一次 sweep 计数（ended 房 system/event 过期行）；验证：pod 日志一行 `[zhiyu] retention sweep matched=… deleted=…`【BLOCKED 2026-11-10：上产已完成；但首跑「启动后 1 小时」的设计在 20~35 分钟滚版节奏下永不触发，见 5.3——修复随下一片上产后重验】
 
 ## 6. 存量收口与验证
 
