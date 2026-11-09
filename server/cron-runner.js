@@ -451,7 +451,7 @@ export function timeoutError(toolBlocks, startedAtMs, now = Date.now(), { compac
 // `detail: null`. Both mean "this round could not fit its own work".
 export const OVERFLOW_RE = /context overflow|context_length_exceeded|maximum context/i;
 
-export function contextPressureDetail(error, { compactions = 0, reported = false, hasOutput = false } = {}) {
+export function contextPressureDetail(error, { compactions = 0, reported = false, hasOutput = false, priorCacheRead = null, contextWindow = null } = {}) {
   const overflow = OVERFLOW_RE.test(String(error ?? ""));
   const pressured = overflow || compactions >= CONTEXT_PRESSURE_COMPACTIONS;
   if (!pressured) return null;
@@ -462,6 +462,35 @@ export function contextPressureDetail(error, { compactions = 0, reported = false
     reported: reported === true,
     hasOutput: hasOutput === true,
     ...(overflow ? { overflow: true } : {}),
+    ...attributionFor({ priorCacheRead, contextWindow }),
+  };
+}
+
+// WHY this round ran out of room (rotate-cron-session-on-context-pressure 4.1).
+//
+// Two very different diseases produced the same symptom on 2026-11-09/10:
+//   • HISTORY ACCUMULATION — the session had been reused for months and its
+//     cacheRead climbed 84,480 → 119,168 → 157,824 against a 128,000 window;
+//   • ONE HUGE ROUND — a large tool reply or prompt in a single turn.
+// The cures are opposites (rotate the session vs. do less per round), so the
+// detail has to say which one this was. The判据 is the PREVIOUS round's
+// cacheRead, not this round's: once a round has failed its own number is
+// polluted by the failure path.
+//
+// Reported only when both inputs are known; a guess is worse than silence.
+export function attributionFor({ priorCacheRead = null, contextWindow = null } = {}) {
+  // `Number(null)` is 0, which would read as "an empty session" and silently
+  // claim single_round_too_large. Absent must stay absent.
+  if (priorCacheRead === null || priorCacheRead === undefined) return {};
+  if (contextWindow === null || contextWindow === undefined) return {};
+  const prior = Number(priorCacheRead);
+  const window = Number(contextWindow);
+  if (!Number.isFinite(prior) || prior < 0) return {};
+  if (!Number.isFinite(window) || window <= 0) return {};
+  const ratio = prior / window;
+  return {
+    cause: ratio >= 0.7 ? "history_accumulation" : "single_round_too_large",
+    priorCacheRatio: Math.round(ratio * 100) / 100,
   };
 }
 
@@ -494,14 +523,23 @@ export async function attributeFailureAndSalvage(ctx, {
   childSessionId = null,
   mirrorSessionId = null,
   isFleet = false,
+  priorCacheRead = null,
+  contextWindow = null,
 } = {}) {
-  let detail = contextPressureDetail(error, { compactions, reported, hasOutput: Boolean(text) });
+  const detail = contextPressureDetail(error, {
+    compactions,
+    reported,
+    hasOutput: Boolean(text),
+    priorCacheRead,
+    contextWindow,
+  });
   if (!detail) return null;
-  if (shouldSalvageReport(detail, { isFleet })) {
+  let out = detail;
+  if (shouldSalvageReport(out, { isFleet })) {
     const salvage = await runWrapUpReport(ctx, { childSessionId, mirrorSessionId });
-    detail = { ...detail, wrapUp: { ok: Boolean(salvage?.text), chars: (salvage?.text ?? "").length } };
+    out = { ...out, wrapUp: { ok: Boolean(salvage?.text), chars: (salvage?.text ?? "").length } };
   }
-  return detail;
+  return out;
 }
 
 export async function runWrapUpReport(ctx, { childSessionId, mirrorSessionId, timeoutMs = WRAPUP_TIMEOUT_MS } = {}) {
