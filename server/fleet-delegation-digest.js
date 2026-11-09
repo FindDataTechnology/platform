@@ -85,7 +85,8 @@ export function renderDeputyDigest({ db, fleet, since = 0, now = Date.now() }) {
     line.push("");
     line.push("今日被闸挡下:");
     for (const v of blocked) {
-      const label = v.kind === "disclose" ? "披露越界" : v.kind === "read" ? "读取越界" : v.kind === "quota" ? "额度耗尽" : v.kind;
+      const labels = { disclose: "披露越界", read: "读取越界", quota: "额度耗尽", bypass: "旁路尝试" };
+      const label = labels[v.kind] ?? v.kind;
       line.push(`· ${v.domain ?? "(未落域)"} ${label} × ${v.count}`);
     }
   }

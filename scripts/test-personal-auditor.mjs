@@ -200,3 +200,35 @@ console.log("BOUNDARIES OK");
   assert.equal(routeForItem({ category: "spend", severity: "low" }, normalizeDelegationPolicy(null, null)), "owner");
   console.log("LANE A E2E OK");
 }
+
+
+// ── 2.4 被拦记录进摘要（沉默的失败必须有个数字） ─────────────────────────────
+
+{
+  const { renderDeputyDigest } = await import("../server/fleet-delegation-digest.js");
+  const fleetId = "f_digest";
+  try { f.createFleet({ id: fleetId, name: "摘要", ownerEmail: "o@t" }); } catch { /* exists */ }
+  f.recordMandateViolation("external-comms", "disclose");
+  f.recordMandateViolation("external-comms", "disclose");
+  f.recordMandateViolation("ops", "quota");
+  const body = renderDeputyDigest({ db: f, fleet: { id: fleetId, name: "摘要" }, since: Date.now() - 3600_000, now: Date.now() });
+  assert.ok(body, "只有被拦记录的窗口也应有摘要——否则沉默看起来像健康");
+  assert.match(body, /今日被闸挡下/);
+  assert.match(body, /披露越界 × 2/);
+  assert.match(body, /额度耗尽 × 1/);
+  console.log("BLOCKED-IN-DIGEST OK");
+}
+
+// ── 1.3b 旁路尝试进同一本越界计数，并被摘要看见 ─────────────────────────────
+
+{
+  const { renderDeputyDigest } = await import("../server/fleet-delegation-digest.js");
+  const fleetId = "f_bypass";
+  try { f.createFleet({ id: fleetId, name: "旁路", ownerEmail: "o@t" }); } catch { /* exists */ }
+  f.recordMandateViolation(null, "bypass");
+  f.recordMandateViolation(null, "bypass");
+  const body = renderDeputyDigest({ db: f, fleet: { id: fleetId, name: "旁路" }, since: Date.now() - 3600_000, now: Date.now() });
+  assert.ok(body, "只有旁路记录的窗口也要有摘要");
+  assert.match(body, /旁路尝试 × 2/, "旁路必须出现在摘要里——只有写入没有消费的告警等于没有告警");
+  console.log("BYPASS-IN-DIGEST OK");
+}

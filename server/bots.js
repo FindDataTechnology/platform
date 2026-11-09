@@ -16,7 +16,7 @@ import crypto from "node:crypto";
 import { adapterForBot, validateCredentials } from "./bots/adapter.js";
 import { isGenericBotType, packBotMeta, PACK_BOT_CREDENTIAL_KEY } from "../lib/generic-bot-types.js";
 import { observeTurnTap } from "./observe-tap.js";
-import { gateOutboundMessage } from "../lib/outbound-message.js";
+import { gateOutboundMessage, noteBypassAttempt } from "../lib/outbound-message.js";
 
 // Trust-boundary guards (design D3). These bound an untrusted external caller's
 // reach into an agent, so they live here — before prompt() — not in the adapters.
@@ -796,6 +796,32 @@ async function runTurn({ bot, adapter }, sessionId, chatKey, text) {
   }
   // Assistant final text only — never tool output or raw events (design D3.4).
   if (result.text) await reply(result.text);
+}
+
+/**
+ * 旁路尝试落盘 (add-principal-disclosure-gate 1.3b)。
+ *
+ * 一个只有写入入口、没有消费方的告警等于没有告警——所以这条记录直接进同一本
+ * 越界计数（`mandateViolations`），摘要里会出现「旁路尝试 × N」。
+ *
+ * 记录永不抛：检测失败不能让本来正常的路径崩掉。
+ */
+export function noteOutboundBypass(source, detail = null) {
+  return noteBypassAttempt({
+    source,
+    detail,
+    onRecord: (entry) => {
+      try {
+        // 惰性导入：bots 模块在 fleet DB 未启用时也必须能加载。
+        import("./routes/fleets-db.js")
+          .then((m) => m.getFleetDatabase?.()?.recordMandateViolation?.(null, "bypass"))
+          .catch(() => {});
+      } catch {
+        /* 记录失败不阻断 */
+      }
+      return entry;
+    },
+  });
 }
 
 // Proactive outbound send (admin-gated at the route).

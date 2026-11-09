@@ -1310,12 +1310,15 @@ export function createFleetDatabase({ file } = {}) {
   }
 
   function recordMandateViolation(domain, kind, day = new Date().toISOString().slice(0, 10)) {
-    if (!domain || !kind) return null;
+    // 域可以为空：旁路尝试根本不属于任何域（它连门都没进）。要求必须有域会让
+    // 这类记录被静默丢掉——而那正是最该被看见的一条。
+    if (!kind) return null;
+    const key = domain || "—";
     const all = mandateViolations();
     const forDay = all[day] && typeof all[day] === "object" ? all[day] : {};
-    const forDomain = forDay[domain] && typeof forDay[domain] === "object" ? forDay[domain] : {};
+    const forDomain = forDay[key] && typeof forDay[key] === "object" ? forDay[key] : {};
     forDomain[kind] = (Number(forDomain[kind]) || 0) + 1;
-    forDay[domain] = forDomain;
+    forDay[key] = forDomain;
     // Keep a week: enough to see a trend, small enough to stay readable.
     const merged = { ...all, [day]: forDay };
     const pruned = {};

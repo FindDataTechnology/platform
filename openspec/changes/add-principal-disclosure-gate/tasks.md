@@ -4,7 +4,7 @@
 - [x] 1.2 对外发送的凭据只按调用注入：各渠道 `sendText(cred, …)` 按参接收；闸模块自身零 I/O —— `scripts/test-outbound-no-bypass.mjs` 静态断言
 - [ ] 1.2b `server/bots/wecom.js` 的令牌缓存把 `cred` 一并存在模块作用域（`{cred, cache}`）；发送路径本身不受影响，但它正是本需求想消灭的形态，单独清理
 - [x] 1.3 旁路尝试可记录（`noteBypassAttempt`，永不抛）；并**关闭了一条真实旁路**：`sendTo()` 原本直接调 adapter，不经闸
-- [ ] 1.3b 旁路记录接到网关告警面（当前只有记录入口，无消费方）
+- [x] 1.3b 旁路记录进同一本越界计数并在摘要可见（「旁路尝试 × N」）—— 记录无域时按「—」归桶：要求必须有域会让最该被看见的一条被静默丢掉
 - [x] 1.4 IM 回复走受闸路径 —— `server/bots.js` 的 `replyRaw` 经 `gateAndSend`，bot 用例全绿
 - [x] 1.5 cell 侧「取裁决」端点：`POST /api/actions/mandate-verdict`，自带 bearer（常数时间）、未配置 503、异常失败关闭 —— 接口测试覆盖未配置/错令牌/越界/放行四例
 - [x] 1.6 runner 侧在 `manager.js` 的 `turn()` 出口取裁决，仅对外车道（声明 mandateDomain）生效；未注入客户端即拒绝发出 —— 单测覆盖装配与失败关闭默认值（真回合出口需真实 child 握手，行为由 6.5 端到端覆盖）
