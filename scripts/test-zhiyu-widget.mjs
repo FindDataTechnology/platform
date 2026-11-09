@@ -121,6 +121,10 @@ test("2.1/2.2 meta+embed CSP gate by host allowlist", async () => {
   assert.ok(csp.includes("frame-ancestors"));
   assert.ok(csp.includes("https://shop.example.com"));
   assert.ok(csp.includes("https://*.partner.com"));
+  // O1 (polish-zhiyu-embed-csp-and-site-seats): https-only frame-ancestors —
+  // an allowlisted host must NOT mint its http:// sibling source.
+  assert.ok(!csp.includes("http://shop.example.com"), "no plaintext sibling source");
+  assert.ok(!csp.includes("http://*.partner.com"), "no plaintext wildcard source");
 
   const loader = await a.get(`/zhiyu/widget.js`);
   assert.equal(loader.status, 200);

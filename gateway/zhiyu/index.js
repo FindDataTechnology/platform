@@ -1104,7 +1104,12 @@ export function registerZhiyuRoutes(app, {
     if (!row) return res.status(404).json({ error: "not found" });
     const room = store.roomGet(row.roomId);
     if (!room || !webDist) return res.status(404).json({ error: "not found" });
-    const allow = ["'self'", ...row.allowlist.flatMap((h) => (h.startsWith("*.") ? [`https://${h}`, `https://*.${h.slice(2)}`] : [`https://${h}`, `http://${h}`]))];
+    // frame-ancestors is https-only (polish-zhiyu-embed-csp-and-site-seats O1):
+    // the embed shell is the visitor entrance, and its parent page must be
+    // loaded over https — an http site gets the same treatment as a
+    // non-allowlisted one (the browser refuses to render). No http:// sibling
+    // source is minted for allowlisted hosts anymore.
+    const allow = ["'self'", ...row.allowlist.flatMap((h) => (h.startsWith("*.") ? [`https://${h}`, `https://*.${h.slice(2)}`] : [`https://${h}`]))];
     res.setHeader("Content-Security-Policy", `frame-ancestors ${allow.join(" ")}`);
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     try {
