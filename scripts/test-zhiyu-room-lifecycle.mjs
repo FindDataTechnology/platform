@@ -337,6 +337,35 @@ test("retention: only ended rooms' system/event rows age out; dialogue and activ
   assert.equal(again.deleted, 0, "the sweep is idempotent");
 });
 
+test("retention: 到期制而非启动延时——pod 活不满一小时也能落到 tick", () => {
+  const file = path.join(tmpRoot("ret-tick"), "z.db"); // one path: the "restart" must hit the same DB
+  const store = createZhiyuStore({ file });
+  const old = Date.now() - 40 * 24 * 60 * 60 * 1000;
+  const ended = store.roomCreate({ title: "已结束", ownerEmail: "o@x" });
+  store.roomSetStatus(ended.id, "ended");
+  store.messageAppend({ roomId: ended.id, kind: "system", content: "old sys", createdAt: old });
+  const olderThanMs = 30 * 24 * 60 * 60 * 1000;
+
+  // First tick ever: due (no marker) → runs and records the marker.
+  const first = store.retentionTick({ olderThanMs });
+  assert.equal(first.ran, true, "首次必然到期");
+  assert.equal(first.deleted, 1);
+
+  // Immediately again: not due — a pod restart inside the interval must not
+  // sweep twice (the marker lives in the DB, not in the process).
+  const second = store.retentionTick({ olderThanMs });
+  assert.equal(second.ran, false, "间隔内不再跑");
+  assert.ok(store.metaGet("retention_last_run"), "marker 已落库，可跨进程续用");
+
+  // A fresh store over the same file still sees the marker (simulated restart).
+  const reopened = createZhiyuStore({ file });
+  assert.equal(reopened.retentionTick({ olderThanMs }).ran, false, "重启后仍按到期判，不因启动就扫");
+
+  // Force it overdue again → runs.
+  reopened.metaSet("retention_last_run", "1");
+  assert.equal(reopened.retentionTick({ olderThanMs }).ran, true, "过期后再次执行");
+});
+
 test("route: after/before/tail are mutually exclusive; limit is validated and clamped; tail is the newest window", async () => {
   const expressApp = (await import("express")).default;
   const app = expressApp();
