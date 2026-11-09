@@ -76,13 +76,16 @@ test("context budget: over budget fails as context_budget with both numbers", ()
 });
 
 test("context budget: within budget keeps the turn ok", () => {
-  const shaped = shapeTurnOutcome({ ok: true, usage: { input: 100, output: 50 } }, { contextBudget: 8000 });
+  // Fixture carries text on purpose (fix-stub-turn-success): `{usage:{output:50}}`
+  // with no text/tool/report is the STUB shape now — that assertion belongs to
+  // test-stub-turn, not here. This test is about budget arithmetic only.
+  const shaped = shapeTurnOutcome({ ok: true, usage: { input: 100, output: 50 }, text: "结论" }, { contextBudget: 8000 });
   assert.equal(shaped.status, "ok");
   assert.equal(shaped.errorKind, null);
 });
 
 test("context budget: undeclared means no verdict", () => {
-  const shaped = shapeTurnOutcome({ ok: true, usage: { input: 999999, output: 1 } }, {});
+  const shaped = shapeTurnOutcome({ ok: true, usage: { input: 999999, output: 1 }, text: "结论" }, {});
   assert.equal(shaped.status, "ok");
 });
 

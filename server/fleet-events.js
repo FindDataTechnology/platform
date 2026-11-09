@@ -130,6 +130,21 @@ export function normalizeUsage(u) {
   };
 }
 
+// Stub turn: the runtime answered, but the answer is a stub (fix-stub-turn-success).
+// 128 is not a guess — it is the constant the production rows cluster on: 67 of
+// 248 rounds in 24h reported EXACTLY 128 output tokens. Four facts must hold
+// together, so a legitimately short round (one report_status call, no prose)
+// never matches: it has a tool call and a report.
+export const STUB_OUTPUT_TOKENS = 128;
+
+export function isStubTurn({ outputTokens = null, hasText = false, toolCalls = 0, reported = false } = {}) {
+  if (!Number.isFinite(outputTokens) || outputTokens > STUB_OUTPUT_TOKENS) return false;
+  if (hasText) return false;
+  if (Number(toolCalls) > 0) return false;
+  if (reported) return false;
+  return true;
+}
+
 // The outcome → event-field shaping (status/errorKind/error/model/usage),
 // pure, shared with the ledger.
 export function shapeTurnOutcome(outcome, { model = null, contextBudget = null, hasAttribution = false } = {}) {
@@ -161,29 +176,60 @@ export function shapeTurnOutcome(outcome, { model = null, contextBudget = null, 
   // verdict, status stays ok — add-agent-config-dims), so the hollow check
   // only fires when the execution seam EXPLICITLY says the round never ran.
   const hollowOk = ok && outcome?.hollow === true && !usage && !hasAttribution;
+  // Stub-turn guard (fix-stub-turn-success). Live 2026-11-09: **67 of 248 rounds
+  // in 24h reported exactly 128 output tokens and every one settled `ok`** — 62
+  // with `model=null`, several whose trace holds no events at all. The hollow
+  // check above cannot see them: it requires usage to be ABSENT, and these
+  // rounds carry usage (128 tokens of it).
+  //
+  // The four facts together — tiny output, no text, no tool call, no report —
+  // are the shape of "the runtime answered with a stub and nothing happened".
+  // Any ONE failing keeps the old behaviour byte-for-byte: a short round that
+  // called report_status has a tool call and a report, so it stays ok.
+  const stubFacts = {
+    outputTokens: usage?.output ?? null,
+    hasText: Boolean(String(outcome?.text ?? "").trim()),
+    toolCalls: Array.isArray(outcome?.toolBlocks) ? outcome.toolBlocks.length : 0,
+    reported: outcome?.reported === true,
+  };
+  const stub = ok && !hollowOk && isStubTurn(stubFacts);
+  // Observation only (design D4): a window filled to 95% is a fact about the
+  // round, never a verdict — the four facts above decide.
+  const windowFull =
+    Number.isFinite(outcome?.contextWindow) && outcome.contextWindow > 0
+    && Number.isFinite(outcome?.inputTokens) && outcome.inputTokens >= outcome.contextWindow * 0.95;
+  const shapedDetail = stub || windowFull
+    ? {
+        ...(detail ?? {}),
+        ...(stub ? { stubTurn: true, stubEvidence: stubFacts } : {}),
+        ...(windowFull ? { windowFull: true, outputTokens: stubFacts.outputTokens } : {}),
+      }
+    : detail;
   return {
     status: skipped
       ? "skipped"
       : overBudget
         ? "failed"
-        : hollowOk
+        : hollowOk || stub
           ? "interrupted"
           : ok
             ? "ok"
             : interrupted
               ? "interrupted"
               : "failed",
-    errorKind: skipped ? null : overBudget ? "context_budget" : ok ? null : classifyErrorKind(outcome?.error),
+    errorKind: skipped ? null : overBudget ? "context_budget" : ok && !stub ? null : classifyErrorKind(outcome?.error),
     error: overBudget
       ? `context budget exceeded: spent ${spent} tokens, budget ${contextBudget}`
       : hollowOk
         ? "turn produced no usage and no attribution — treated as interrupted (the platform restarted mid-turn)"
-        : ok
-          ? null
-          : String(outcome?.error ?? "execution failed").slice(0, 500),
+        : stub
+          ? `turn produced a ${stubFacts.outputTokens ?? 0}-token stub and nothing else — treated as interrupted (no text, no tool call, no report)`
+          : ok
+            ? null
+            : String(outcome?.error ?? "execution failed").slice(0, 500),
     model: model ?? outcome?.usage?.model ?? null,
     usage,
-    detail,
+    detail: shapedDetail,
   };
 }
 
