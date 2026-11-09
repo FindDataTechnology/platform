@@ -52,6 +52,12 @@ server/routes/fleets-db.js    决策四列 + 判例候选表 + 域映射 + 越�
 `/research/academy/yizuo-mandate-disclosure/`（**不是** `/academy/<slug>`，也没有
 短前缀；结尾斜杠必需）。真浏览器复核：中英各 6 图全部加载。
 
+## 已顺带修掉的既有缺陷
+
+`deserializeDecision` 的 `recommendation` 读的是 `row.resolution`——推荐值写进列却
+从不读回。实测：未决恒 `null`（UI 的「推荐」那行从来没显示过）、已决把 resolution 的
+JSON 当推荐值。**一致率算的正是这个字段**，所以修之前它结构性失真。已修 + 回归测试。
+
 ## 三件仍悬着（需人决定，不要替人决定）
 
 1. **判例缩水**：升级后存量 `decision_items` 全部记为 `deputy-ruled`（不可引用）。
@@ -59,8 +65,10 @@ server/routes/fleets-db.js    决策四列 + 判例候选表 + 域映射 + 越�
 2. **`deserializeDecision` 的 `recommendation` 缺陷**：读的是 `row.resolution` 而不是
    `row.recommendation`（列写了不读回）。全链路已绕过它，未修。修它会让 UI 开始显示
    以前看不见的推荐，属用户可感知变化。
-3. **`add-personal-mandate` 的 read_scope** 只落在读类动作的授权闸上；记忆读面是独立
-   MCP 服务，跨服务接线未做。
+3. **`read_scope` 管不到记忆服务** —— 已查清：不是漏接线，是两边判的不是同一件事。
+   委托状判「敏感层级」，`fd-memory` 判「命名空间 r/rw 授权」，页面上的 layer(L0/L1/L2)
+   是从行类型推的、不是敏感度。后果：代理对某命名空间持 `r` 就能读该空间全部页面。
+   处置与真正打通的条件写在 `docs/upgrade-personal-agent-2026-11-09.md` §四之二。
 
 ## 六个坑（本次都踩过，别再踩）
 
