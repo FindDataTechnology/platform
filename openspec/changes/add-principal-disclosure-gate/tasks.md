@@ -40,5 +40,5 @@
 - [x] 6.2 端到端：IM 回复 → 台账行 → 回执 → 窗口内撤回 —— `scripts/test-outbound-gate.mjs` 覆盖台账/回执/撤回三条终局
 - [x] 6.3 端到端：对外回复含金额且 `disclose_scope` 不含财务 → 回落 draft 且越界项可读 —— `scripts/test-outbound-gate.mjs` 覆盖（越界项点名 finance/via=pattern）
 - [ ] 6.4 浏览器冒烟：设置面展示各披露层级的样本量与「缺哪个层级不能开自动发送」 —— Playwright 断言
-- [ ] 6.5 端到端（门面链）：门面应答 → 台账行 → 回执；含金额的应答被拦且不发半句 —— 真机走一遍
-- [ ] 6.6 失败关闭演练：cell 不可达时 runner 不发出任何对外文本 —— 演练记录留档
+- [ ] 6.5 端到端（门面链）：门面应答 → 台账行 → 回执；含金额的应答被拦且不发半句 —— 步骤见 `docs/disclosure-gate-verification.md`（需真实 runner，本机无容器）
+- [ ] 6.6 失败关闭演练：cell 不可达时 runner 不发出任何对外文本 —— 步骤见 `docs/disclosure-gate-verification.md` §6.6（含反证：去掉 mandateDomain 应正常应答）
