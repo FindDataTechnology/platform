@@ -2576,7 +2576,11 @@ function deserializeDecision(row) {
     options: JSON.parse(row.options || "[]"),
     severity: row.severity || "normal",
     suggestedDeadline: row.suggested_deadline ?? null,
-    recommendation: row.resolution ?? null,
+    // 2026-11-09 实测确认并修正：此前读的是 `row.resolution`——推荐值写进了
+    // recommendation 列却从不读回，于是每条未决事项的「推荐」在 UI 上永远是
+    // null（那行代码一直存在但永远拿不到值），已决事项则把 resolution 的 JSON
+    // 串当成推荐值打印出来。字段名与列名一致，没有别的解释空间。
+    recommendation: row.recommendation ?? null,
     state: row.state || "open",
     resolution: row.resolution ? JSON.parse(row.resolution) : null,
     sourceSessionId: row.source_session_id ?? null,

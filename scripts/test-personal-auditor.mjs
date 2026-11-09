@@ -232,3 +232,26 @@ console.log("BOUNDARIES OK");
   assert.match(body, /旁路尝试 × 2/, "旁路必须出现在摘要里——只有写入没有消费的告警等于没有告警");
   console.log("BYPASS-IN-DIGEST OK");
 }
+
+// ── 缺陷回归：recommendation 必须读自己的列，不是 resolution ─────────────────
+
+{
+  const fleetId = "f_rec";
+  try { f.createFleet({ id: fleetId, name: "推荐", ownerEmail: "o@t" }); } catch { /* exists */ }
+  f.appendDecision({
+    id: "rec_1", fleetId, memberId: "m1", question: "选哪个",
+    options: [{ value: "a" }, { value: "b" }], recommendation: "a", route: "owner",
+  });
+  assert.equal(f.getDecision("rec_1").recommendation, "a", "未决事项必须带回推荐值（此前恒为 null）");
+  f.transitionDecision("rec_1", "open", {
+    state: "approved", resolvedAt: Date.now(), resolvedBy: "owner", resolution: { choice: "b" },
+  });
+  const done = f.getDecision("rec_1");
+  assert.equal(done.recommendation, "a", "已决之后推荐值仍是推荐值，不能变成 resolution 的 JSON");
+  assert.equal(done.resolution.choice, "b", "裁决结果仍在 resolution 里");
+  // 一致率正是靠这个字段，缺陷会让它把什么都算成不一致
+  const stats = f.decisionConsistency({ fleetId });
+  assert.equal(stats.samples, 1);
+  assert.equal(stats.agrees, 0, "推荐 a 却批了 b = 不一致");
+  console.log("RECOMMENDATION-COLUMN OK");
+}
