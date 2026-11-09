@@ -1148,18 +1148,24 @@ export function registerZhiyuRoutes(app, {
       const member = store.memberAdd({ roomId: row.roomId, kind: "guest", ref, display: `访客 · ${(cookieHost(req) ?? "guest").split(":")[0]}`, historyGrant: "join_from", invitedBy: "widget" });
       emit(row.roomId, "system", "", { event: "guest_joined", member: { id: member.id, display: member.display } });
       // AI-free greeting (polish batch): first contact names the callable seats
-      // — the visitor learns `@` exists without burning a model turn.
-      const agents = store
+      // — the visitor learns `@` exists without burning a model turn. Every
+      // active seat is named (polish-zhiyu-reception-welcome-line): a hard cap
+      // of 3 left the fourth agent callable-but-unadvertised, so pointing at it
+      // never happened. Only a very large roster is abbreviated, and then the
+      // line says so.
+      const activeSeats = store
         .membersOf(row.roomId)
         .filter((m) => (m.kind === "agent" || m.kind === "facade") && m.state === "active")
-        .map((m) => m.display || m.ref)
-        .slice(0, 3);
+        .map((m) => m.display || m.ref);
+      const GREETING_SEAT_CAP = 6;
+      const agents = activeSeats.slice(0, GREETING_SEAT_CAP);
       if (agents.length) {
+        const more = activeSeats.length > GREETING_SEAT_CAP ? ` 等 ${activeSeats.length} 席` : "";
         store.messageAppend({
           roomId: row.roomId,
           kind: "system",
-          content: `欢迎——我是值班席位。你可以直接说事，或点名：${agents.map((n) => `@${n}`).join(" ")}。`,
-          meta: { event: "guest_greeting", agents },
+          content: `欢迎——我是值班席位。你可以直接说事，或点名：${agents.map((n) => `@${n}`).join(" ")}${more}。`,
+          meta: { event: "guest_greeting", agents, seats: activeSeats.length },
         });
       }
       // Proactive greeting (opt-in per room): if nobody has spoken after a
@@ -1171,7 +1177,11 @@ export function registerZhiyuRoutes(app, {
           try {
             const fresh = store.roomGet(row.roomId);
             if (!fresh || fresh.status !== "active") return;
-            const laterRows = store.messagesAfter(row.roomId, 0, { viewerMemberId: null, limit: 1000 });
+            // The "has anyone spoken since this visitor joined?" test must read
+            // the TAIL, not seq 0: a room with more than one window of history
+            // would find the join event inside the first page and conclude that
+            // guests have already been answered (polish-zhiyu-reception-welcome-line).
+            const laterRows = store.messagesTail(row.roomId, 200, { viewerMemberId: null });
             const guestSeq = laterRows.findLast?.((m) => m.meta?.event === "guest_joined")?.seq ?? null;
             const since = guestSeq == null ? [] : laterRows.filter((m) => m.seq > guestSeq && (m.kind === "human" || m.kind === "agent"));
             if (since.length) return;
