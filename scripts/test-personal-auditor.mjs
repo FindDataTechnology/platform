@@ -287,3 +287,30 @@ console.log("BOUNDARIES OK");
     await new Promise((r) => srv.close(r));
   }
 }
+
+// ── 配置体检进摘要（2026-11-10）────────────────────────────────────────────
+
+{
+  const { renderDeputyDigest } = await import("../server/fleet-delegation-digest.js");
+  const fleetId = "f_ready_digest";
+  try { f.createFleet({ id: fleetId, name: "体检", ownerEmail: "o@t" }); } catch { /* exists */ }
+
+  // 配好：不该出现「还不能用」
+  f.setCellMandatePolicy({ version: 2, domains: { ops: { mode: "draft" } } });
+  f.setPersonalDomainMap([{ source: "cross-line-blocker", enabled: true }]);
+  const okBody = renderDeputyDigest({ db: f, fleet: { id: fleetId, name: "体检" }, since: Date.now() - 3600_000, now: Date.now() });
+  assert.equal(/还不能用/.test(okBody ?? ""), false, "配好了就不该在摘要里报不可用");
+
+  // 配坏（收回授权 + 关来源）：必须在摘要里说出来
+  f.setCellMandatePolicy({ version: 2, domains: { ops: { mode: "advise" } } });
+  f.setPersonalDomainMap([]);
+  // 注：空窗口仍不写空页（既有合同）。所以这里先制造一条本期事件（被拦记录），
+  // 让摘要成立，再断言体检随附——体检是常驻状态，不该单独触发一期。
+  f.recordMandateViolation("ops", "quota");
+  const badBody = renderDeputyDigest({ db: f, fleet: { id: fleetId, name: "体检" }, since: Date.now() - 3600_000, now: Date.now() });
+  assert.ok(badBody, "本期有内容时摘要必须成立");
+  assert.match(badBody, /配置体检: 还不能用/);
+  assert.match(badBody, /至少一个域被授予了权限/);
+  assert.match(badBody, /→|——/, "要带修法，不能只报问题");
+  console.log("READINESS-IN-DIGEST OK");
+}
