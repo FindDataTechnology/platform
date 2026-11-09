@@ -1100,7 +1100,10 @@ export function createFleetDatabase({ file } = {}) {
     const setParts = [];
     const values = [];
     const JSON_COLS = { resolution: "resolution", detail: "detail" };
-    const PLAIN_COLS = { state: "state", deliveredAt: "delivered_at", deliveredSessionId: "delivered_session_id", resolvedAt: "resolved_at", submittedAt: "submitted_at", recommendation: "recommendation", resolvedBy: "resolved_by", resolvedByModel: "resolved_by_model", rulingEvidence: "ruling_evidence", domain: "domain", precedentGrade: "precedent_grade", auditorVerdict: "auditor_verdict", auditorNote: "auditor_note", executedAt: "executed_at", executedSessionId: "executed_session_id", escalations: "escalations", lastEscalatedAt: "last_escalated_at" };
+    // `route` 必须在白名单里（2026-11-10）：审计官「阻断并上报」要把条目转回主人，
+// 走的是 transitionDecision 的 patch。它不属于白名单时那一行会被**静默丢弃**——
+// 裁决记下了、route 还是 deputy，条目继续按原路由走，且没有任何报错。
+const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at", deliveredSessionId: "delivered_session_id", resolvedAt: "resolved_at", submittedAt: "submitted_at", recommendation: "recommendation", resolvedBy: "resolved_by", resolvedByModel: "resolved_by_model", rulingEvidence: "ruling_evidence", domain: "domain", precedentGrade: "precedent_grade", auditorVerdict: "auditor_verdict", auditorNote: "auditor_note", executedAt: "executed_at", executedSessionId: "executed_session_id", escalations: "escalations", lastEscalatedAt: "last_escalated_at" };
     for (const [key, value] of Object.entries(patch)) {
       const jsonCol = JSON_COLS[key];
       const plainCol = PLAIN_COLS[key];

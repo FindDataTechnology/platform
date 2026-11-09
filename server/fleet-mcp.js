@@ -173,6 +173,22 @@ const TOOLS = [
       required: ["itemId", "analysis"],
     },
   },
+  {
+    name: "auditor_submit_verdict",
+    description:
+      "审计官专用：对一条待决事项给出复核结论。verdict=agree（同意）/ dissent（有异议但放行，必须给 note）/ " +
+      "block（阻断并上报，条目转回主人并保持 open）。服务端会校验调用方确实是本舰队的审计官岗位；" +
+      "审计官只能复核、不能裁决——批准/驳回仍是常务岗或主人的事。",
+    inputSchema: {
+      type: "object",
+      properties: {
+        itemId: { type: "string", description: "Decision item id to review." },
+        verdict: { type: "string", enum: ["agree", "dissent", "block"] },
+        note: { type: "string", description: "Required for dissent (your objection). Optional for block/agree." },
+      },
+      required: ["itemId", "verdict"],
+    },
+  },
 ];
 
 function textOut(text) {
@@ -321,6 +337,27 @@ async function toolDecisionEscalateToOwner({ itemId, analysis }) {
   );
 }
 
+async function toolAuditorSubmitVerdict({ itemId, verdict, note }) {
+  const { ok, status, data } = await bridgePost("/api/fleets/auditor/verdict", { itemId, verdict, note });
+  if (!ok) {
+    const msg = data.error || `auditor_submit_verdict failed (${status})`;
+    // 「不是本舰队审计官」要让模型停下来，而不是换个措辞重试——同 deputy 的提示词纪律。
+    if (status === 403) {
+      return errOut(
+        `auditor_submit_verdict refused: ${msg}. ` +
+          `Only the fleet's auditor post may submit verdicts. If you are not that post, do not retry — report this in your status instead.`,
+      );
+    }
+    return errOut(msg);
+  }
+  const item = data.item ?? {};
+  return textOut(
+    `Verdict recorded on ${item.id ?? itemId}: ${verdict}` +
+      (verdict === "block" ? " — the item went back to the owner and stays open." : " — the item keeps its current route.") +
+      ` Record why in memory so the owner can audit the review itself.`,
+  );
+}
+
 async function toolDispatch({ to, brief }) {
   const res = await fetchWithTimeout(`${bridgeOrigin()}/api/fleets/dispatch`, {
     method: "POST",
@@ -346,6 +383,7 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
       case "decision_queue": return await toolDecisionQueue();
       case "decision_resolve": return await toolDecisionResolve(args);
       case "decision_escalate_to_owner": return await toolDecisionEscalateToOwner(args);
+      case "auditor_submit_verdict": return await toolAuditorSubmitVerdict(args);
       default: return errOut(`unknown tool: ${name}`);
     }
   } catch (err) {

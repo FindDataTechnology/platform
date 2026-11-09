@@ -147,6 +147,9 @@ const FLEET_BRIDGE_PATHS = new Set([
   "/api/fleets/deputy/queue",
   "/api/fleets/deputy/resolve",
   "/api/fleets/deputy/escalate-to-owner",
+  // 审计官从自己回合提交结论（2026-11-10）。与 deputy 三件同款：归属在服务端
+  // 按当次回合的 preset 解析，auditorGuard 再校验那个岗位确实是 auditor。
+  "/api/fleets/auditor/verdict",
 ]);
 
 // Every bridge the gate opens, in one table: the identity each stamps, how it

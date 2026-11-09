@@ -413,3 +413,96 @@ console.log("BOUNDARIES OK");
   assert.ok(!aud.servingPath, "审计官不应产出 a2a 服务路径");
   console.log("RESOLVER-FALLTHROUGH OK");
 }
+
+// ── 审计官真能提交结论（2026-11-10）────────────────────────────────────────
+//
+// 此前只有「主人代发」的 owner 路由，审计官自己的回合**没有任何途径**提交三态
+// 结论：岗位建得出来、归因也通，但工具面里 auditor_submit_verdict 只写在允许
+// 清单里，fleet-mcp 根本没有这个工具。门在、锁在、走廊没修。
+
+{
+  const express = (await import("express")).default;
+  const { createFleetRoutes } = await import("../server/routes/fleets.js");
+  const fleetId = "f_aud_bridge";
+  try { f.createFleet({ id: fleetId, name: "审计桥", ownerEmail: "o@t" }); } catch { /* exists */ }
+  f.setCellMandatePolicy({ version: 2, domains: { ops: { mode: "draft" } } });
+  let audId;
+  try {
+    audId = f.createMember({
+      id: "m_aud_bridge", fleetId, title: "审计官", targetKind: "auditor", targetId: "preset-aud",
+      cadence: { cron: "0 * * * *", tz: "Asia/Shanghai", enabled: true },
+    }).id;
+  } catch { audId = "m_aud_bridge"; }
+  f.appendDecision({
+    id: "aud_d1", fleetId, memberId: "m_worker", question: "要不要延期",
+    options: [{ value: "yes" }, { value: "no" }], route: "deputy", category: "routine-ops", domain: "ops",
+  });
+
+  const app = express();
+  app.use(express.json());
+  // currentPreset 指向审计官岗位的 preset —— 与 deputy 用例同款归因路径
+  createFleetRoutes(app, { authEnabled: false, cellUserEmail: "o@t", currentPreset: "preset-aud" });
+  const srv = app.listen(0, "127.0.0.1");
+  await new Promise((r) => srv.once("listening", r));
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  const post = (body) =>
+    fetch(`${base}/api/fleets/auditor/verdict`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+    }).then(async (r) => ({ status: r.status, body: await r.json().catch(() => ({})) }));
+
+  try {
+    // 异议必须带理由
+    const noReason = await post({ itemId: "aud_d1", verdict: "dissent" });
+    assert.equal(noReason.status, 400, "dissent 必须带理由");
+
+    // 合法异议：留痕但不阻断
+    const dissent = await post({ itemId: "aud_d1", verdict: "dissent", note: "上次同类是拒绝的" });
+    assert.equal(dissent.status, 200, JSON.stringify(dissent.body));
+    const afterDissent = f.getDecision("aud_d1");
+    assert.equal(afterDissent.auditorVerdict, "dissent");
+    assert.equal(afterDissent.state, "open", "异议不阻断");
+
+    // 阻断：转回主人并保持 open
+    const block = await post({ itemId: "aud_d1", verdict: "block", note: "与主人过往判例冲突" });
+    assert.equal(block.status, 200, JSON.stringify(block.body));
+    const afterBlock = f.getDecision("aud_d1");
+    assert.equal(afterBlock.auditorVerdict, "block");
+    assert.equal(afterBlock.route, "owner", "阻断必须转回主人");
+    assert.equal(afterBlock.state, "open", "阻断不终局");
+    console.log("AUDITOR-BRIDGE OK");
+  } finally {
+    await new Promise((r) => srv.close(r));
+  }
+}
+
+// ── 主人手动记录结论的那条路也要能改路由（同一个静默丢弃）───────────────
+
+{
+  const express = (await import("express")).default;
+  const { createFleetRoutes } = await import("../server/routes/fleets.js");
+  const fleetId = "f_aud_owner";
+  try { f.createFleet({ id: fleetId, name: "审计主人", ownerEmail: "o@t" }); } catch { /* exists */ }
+  f.appendDecision({
+    id: "aud_o1", fleetId, memberId: "m1", question: "要不要涨价",
+    options: [{ value: "yes" }], route: "deputy", category: "routine-ops", domain: "ops",
+  });
+  const app = express();
+  app.use(express.json());
+  createFleetRoutes(app, { authEnabled: false, cellUserEmail: "o@t", currentPreset: null });
+  const srv = app.listen(0, "127.0.0.1");
+  await new Promise((r) => srv.once("listening", r));
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  try {
+    const r = await fetch(`${base}/api/fleets/${fleetId}/decisions/aud_o1/auditor`, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ verdict: "block", note: "与判例冲突" }),
+    }).then(async (x) => ({ status: x.status, body: await x.json().catch(() => ({})) }));
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    const item = f.getDecision("aud_o1");
+    assert.equal(item.auditorVerdict, "block");
+    assert.equal(item.route, "owner", "主人记录的阻断同样必须转回主人（同一条 patch 白名单）");
+    console.log("AUDITOR-OWNER-ROUTE OK");
+  } finally {
+    await new Promise((r) => srv.close(r));
+  }
+}

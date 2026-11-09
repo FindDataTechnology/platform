@@ -2105,6 +2105,68 @@ export function createFleetRoutes(app, ctx = null) {
     return { fleet, deputy, policy };
   }
 
+  // 审计官归属闸（2026-11-10）：与 deputyGuard 同形。调用方必须被归因为某个岗位，
+  // 且那个岗位的承载类型是 auditor —— 审计官的结论由它自己的回合提交，不是主人代发。
+  function auditorGuard({ db, attribution }) {
+    if (attribution.kind === "none" || attribution.kind === "ambiguous") {
+      return { error: attribution.error || "auditor identity could not be attributed", status: 409 };
+    }
+    const auditor = db.getMember(attribution.memberId);
+    if (!auditor) return { error: "the attributed post no longer exists", status: 409 };
+    if (auditor.targetKind !== "auditor") {
+      return { error: "this post is not an auditor post", status: 403 };
+    }
+    const fleet = db.getFleet(auditor.fleetId);
+    if (!fleet) return { error: "the auditor's fleet no longer exists", status: 409 };
+    return { fleet, auditor };
+  }
+
+  // 审计官提交结论（桥面，供 auditor_submit_verdict 工具调用）。
+  // 与上面 owner 直调的 /:id/decisions/:itemId/auditor 并存：那条是主人在控制台
+  // 手动记录结论，这条是审计官从自己回合里提交。
+  router.post("/auditor/verdict", (req, res) => {
+    try {
+      const db = getFleetDatabase();
+      const personaMembers = [];
+      for (const f of db.listFleets()) {
+        if (f.state === "archived") continue;
+        for (const m of db.listMembers(f.id)) {
+          if (isPersonaBackedTargetKind(m.targetKind)) personaMembers.push(m);
+        }
+      }
+      const attribution = resolveAttribution({
+        currentPreset: ctx?.currentPreset ?? null,
+        runningTasks: cron.listJobs(),
+        openTurns: openTurns(),
+        personaMembers,
+        rosterPresetId,
+      });
+      const guard = auditorGuard({ db, attribution });
+      if (guard.error) return res.status(guard.status).json({ error: guard.error });
+      const { fleet } = guard;
+
+      const { itemId, verdict, note } = req.body ?? {};
+      if (!isVerdict(verdict)) {
+        return res.status(400).json({ error: `verdict must be one of ${Object.values(AUDITOR_VERDICTS).join("|")}` });
+      }
+      const item = db.getDecision(itemId);
+      if (!item || item.fleetId !== fleet.id) return res.status(404).json({ error: "Decision not found" });
+      if (item.state !== "open") return res.status(409).json({ error: `already ${item.state}` });
+      const reason = typeof note === "string" ? note.slice(0, 2000) : null;
+      if (verdict === AUDITOR_VERDICTS.DISSENT && !reason) {
+        return res.status(400).json({ error: "a dissent must carry its reason" });
+      }
+      const patch = { auditorVerdict: verdict, auditorNote: reason };
+      if (verdict === AUDITOR_VERDICTS.BLOCK) patch.route = "owner";
+      const updated = db.transitionDecision(itemId, "open", patch);
+      if (!updated) return res.status(409).json({ error: "first resolution wins" });
+      res.json({ ok: true, item: updated });
+    } catch (err) {
+      console.error("[fleets] auditor verdict (bridge) error:", err.message);
+      res.status(500).json({ error: err.message || "internal error" });
+    }
+  });
+
   // 策略里的「裁决所用模型」落到常务岗这个岗位的 model 字段上——策略是声明，
   // 岗位 model 才是回合实际解析链的第一跳（fleetModelFor → resolveModelChain）。
   // 不这样做 policy.model 就是一只没接线的旋钮：存了、看得见、不影响任何行为。
