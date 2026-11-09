@@ -99,6 +99,14 @@ export async function addDocument({ type, name, buffer, content, url }) {
     search.indexDocumentChunks(id, docName, sourceText);
     db.updateDocumentStatus(id, "ready");
     emitStatus({ id, name: docName }, "ready");
+    // Semantic rung is a post-ready enhancement: it never gates the ingest, and
+    // a lane failure only costs this document its vector (it stays missing, so
+    // the next pass retries it). Deliberately not awaited.
+    if (search.semanticRungStatus().enabled) {
+      void search.scheduleEmbed(id).catch((err) => {
+        console.error(`[documents] embed scheduling failed for ${id}:`, err?.message || err);
+      });
+    }
     return { id, name: docName, status: "ready" };
   } catch (err) {
     const msg = err.message || "Ingest failed";

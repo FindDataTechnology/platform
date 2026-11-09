@@ -581,7 +581,32 @@
       "emptyFiltered": "No hay colecciones en este filtro."
     },
     "startConversation": "Iniciar conversación…",
-    "stuckWarning": "Tarda demasiado — la ingesta pudo detenerse"
+    "stuckWarning": "Tarda demasiado — la ingesta pudo detenerse",
+    "retrieval": {
+      "title": "Recuperación",
+      "usage": "{{calls}} llamadas de embedding · {{chars}} caracteres",
+      "alwaysOn": "Siempre activa",
+      "lexical": {
+        "name": "Búsqueda por palabras clave",
+        "note": "Coincide con el texto literal. El chino se ordena por términos de tres caracteres, así que una reformulación no encuentra nada."
+      },
+      "semantic": {
+        "name": "Búsqueda semántica",
+        "note": "Coincide por significado: preguntar por «tasa de crecimiento de ingresos» también encuentra pasajes que dicen «los ingresos operativos crecieron interanualmente»."
+      },
+      "modelLine": "Modelo de embedding {{model}} · {{dim}} dims",
+      "unavailable": "La búsqueda semántica no está disponible ahora",
+      "ackLabel": "Entiendo y acepto: el texto de los fragmentos de esta biblioteca se enviará al canal de embedding indicado",
+      "enable": "Activar búsqueda semántica",
+      "working": "Procesando…",
+      "footprint": "Vectores ~{{mb}}MB de un límite de {{cap}}MB ({{chunks}} fragmentos)",
+      "ackAt": "Salida de datos aceptada el {{at}}",
+      "noAck": "Sin confirmación registrada",
+      "loadFailed": "No se pudo leer la configuración de recuperación.",
+      "retry": "Reintentar",
+      "actionFailed": "No se pudo completar. Inténtalo de nuevo.",
+      "backfillDone": "{{done}} documento(s) vectorizados; quedan {{left}}."
+    }
   },
   "embedded": {
     "iframeTitle": "servicio integrado",

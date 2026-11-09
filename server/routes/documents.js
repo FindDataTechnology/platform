@@ -6,6 +6,9 @@
 // as a consistency mechanism.
 
 import { removeUploadDir, saveUploadFile } from "./files.js";
+// The semantic-rung settings live in the search module, not in documents.js:
+// they gate retrieval and embedding, not ingestion.
+import * as librarySearch from "../../documents-search.js";
 
 export function registerDocumentRoutes(ctx) {
   const { app, db, documents, collections, upload } = ctx;
@@ -149,5 +152,40 @@ export function registerDocumentRoutes(ctx) {
   app.delete("/api/collections/:id/documents/:documentId", async (req, res) => {
     await collections.removeDocument(req.params.id, req.params.documentId);
     res.json({ ok: true });
+  });
+
+  // ── Semantic rung settings (add-library-semantic-rung 4.1/4.2) ────────────
+  //
+  // The rung sends chunk text to an external embedding lane, so it is OFF until
+  // the owner says so after seeing the disclosure. GET reports the full state
+  // (including WHY it cannot be enabled); PUT requires `acknowledged: true`
+  // alongside `enabled: true` — consent that was not asked for is not consent.
+
+  app.get("/api/library/semantic-rung", (_req, res) => {
+    res.json({
+      state: librarySearch.semanticOptInState(),
+      usage: librarySearch.embedUsage(),
+      footprint: librarySearch.estimateVectorFootprint(),
+    });
+  });
+
+  app.put("/api/library/semantic-rung", async (req, res) => {
+    const { enabled, acknowledged } = req.body ?? {};
+    if (typeof enabled !== "boolean") {
+      return res.status(400).json({ error: "enabled (boolean) is required" });
+    }
+    const out = librarySearch.setSemanticOptIn(enabled, { acknowledged: acknowledged === true });
+    if (!out.ok) return res.status(409).json({ error: out.reason, disclosure: out.disclosure });
+    // Turning it on starts draining the backlog; a bounded pass keeps the request
+    // fast and the rest is picked up by the next pass.
+    let backfill = null;
+    if (out.state?.enabled) {
+      try {
+        backfill = await librarySearch.backfillVectors();
+      } catch (err) {
+        backfill = { status: "failed", error: err.message };
+      }
+    }
+    res.json({ ok: true, state: out.state, backfill, usage: librarySearch.embedUsage() });
   });
 }

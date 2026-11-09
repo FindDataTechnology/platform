@@ -581,7 +581,32 @@
       "emptyFiltered": "Aucune collection dans ce filtre."
     },
     "startConversation": "Démarrer la conversation…",
-    "stuckWarning": "Trop longtemps — l’ingestion s’est peut-être bloquée"
+    "stuckWarning": "Trop longtemps — l’ingestion s’est peut-être bloquée",
+    "retrieval": {
+      "title": "Recherche",
+      "usage": "{{calls}} appels d'embedding · {{chars}} caractères",
+      "alwaysOn": "Toujours active",
+      "lexical": {
+        "name": "Recherche par mots-clés",
+        "note": "Correspond au texte littéral. Le chinois est indexé par groupes de trois caractères : une reformulation ne trouve rien."
+      },
+      "semantic": {
+        "name": "Recherche sémantique",
+        "note": "Correspond au sens : chercher « taux de croissance du chiffre d'affaires » trouve aussi les passages qui disent « le chiffre d'affaires a progressé sur un an »."
+      },
+      "modelLine": "Modèle d'embedding {{model}} · {{dim}} dims",
+      "unavailable": "La recherche sémantique est indisponible",
+      "ackLabel": "Je comprends et j'accepte : le texte des fragments de cette bibliothèque sera envoyé au canal d'embedding ci-dessus",
+      "enable": "Activer la recherche sémantique",
+      "working": "En cours…",
+      "footprint": "Vecteurs ~{{mb}}Mo sur un plafond de {{cap}}Mo ({{chunks}} fragments)",
+      "ackAt": "Sortie des données acceptée le {{at}}",
+      "noAck": "Aucune confirmation enregistrée",
+      "loadFailed": "Impossible de lire les réglages de recherche.",
+      "retry": "Réessayer",
+      "actionFailed": "L'opération a échoué. Réessayez.",
+      "backfillDone": "{{done}} document(s) vectorisé(s) ; {{left}} restant(s)."
+    }
   },
   "embedded": {
     "iframeTitle": "service intégré",

@@ -581,7 +581,32 @@
       "emptyFiltered": "この絞り込みにコレクションはありません。"
     },
     "startConversation": "会話を開始…",
-    "stuckWarning": "処理に時間がかかっています — 中断した可能性"
+    "stuckWarning": "処理に時間がかかっています — 中断した可能性",
+    "retrieval": {
+      "title": "検索方式",
+      "usage": "埋め込み {{calls}} 回 · {{chars}} 文字",
+      "alwaysOn": "常時有効",
+      "lexical": {
+        "name": "キーワード検索",
+        "note": "文字列の一致で探します。中国語は 3 文字単位の索引で順位付けするため、言い換えると見つかりません。"
+      },
+      "semantic": {
+        "name": "セマンティック検索",
+        "note": "意味で探します。「増収率」と聞いても「営業収入が前年同期比で増加」と書かれた箇所に当たります。"
+      },
+      "modelLine": "埋め込みモデル {{model}} · {{dim}} 次元",
+      "unavailable": "セマンティック検索は現在利用できません",
+      "ackLabel": "理解しました：このライブラリの分割テキストは上記の埋め込み経路に送信されます",
+      "enable": "セマンティック検索を有効にする",
+      "working": "処理中…",
+      "footprint": "ベクトル想定 {{mb}}MB / 上限 {{cap}}MB（{{chunks}} 分割）",
+      "ackAt": "{{at}} に外部送信を確認済み",
+      "noAck": "確認日時の記録なし",
+      "loadFailed": "検索設定を読み込めませんでした。",
+      "retry": "再試行",
+      "actionFailed": "操作に失敗しました。もう一度お試しください。",
+      "backfillDone": "{{done}} 件をベクトル化しました。残り {{left}} 件。"
+    }
   },
   "embedded": {
     "iframeTitle": "埋め込みサービス",

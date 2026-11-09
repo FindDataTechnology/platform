@@ -581,7 +581,32 @@
       "emptyFiltered": "No collections in this filter."
     },
     "startConversation": "Start conversation…",
-    "stuckWarning": "Taking too long — ingest may have stalled"
+    "stuckWarning": "Taking too long — ingest may have stalled",
+    "retrieval": {
+      "title": "Retrieval",
+      "usage": "{{calls}} embedding calls · {{chars}} chars",
+      "alwaysOn": "Always on",
+      "lexical": {
+        "name": "Keyword search",
+        "note": "Matches literal text. Chinese is ranked on three-character index terms, so a rephrasing misses."
+      },
+      "semantic": {
+        "name": "Semantic search",
+        "note": "Matches meaning: asking for \"revenue growth rate\" also finds passages that say \"operating revenue up year on year\"."
+      },
+      "modelLine": "Embedding model {{model}} · {{dim}} dims",
+      "unavailable": "Semantic search is currently unavailable",
+      "ackLabel": "I understand and agree: this library's chunk text will be sent to the embedding lane above",
+      "enable": "Turn on semantic search",
+      "working": "Working…",
+      "footprint": "Vectors ~{{mb}}MB of a {{cap}}MB cap ({{chunks}} chunks)",
+      "ackAt": "Egress disclosed and acknowledged on {{at}}",
+      "noAck": "No acknowledgement recorded",
+      "loadFailed": "Could not read the retrieval settings.",
+      "retry": "Retry",
+      "actionFailed": "That did not go through. Try again.",
+      "backfillDone": "Embedded {{done}} document(s); {{left}} left."
+    }
   },
   "embedded": {
     "iframeTitle": "embedded service",

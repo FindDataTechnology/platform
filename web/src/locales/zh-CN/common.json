@@ -581,7 +581,32 @@
       "emptyFiltered": "该筛选下暂无集合。"
     },
     "startConversation": "开启对话…",
-    "stuckWarning": "处理时间过长，可能已中断"
+    "stuckWarning": "处理时间过长，可能已中断",
+    "retrieval": {
+      "title": "检索方式",
+      "usage": "已用 {{calls}} 次嵌入 · {{chars}} 字符",
+      "alwaysOn": "始终开启",
+      "lexical": {
+        "name": "关键词检索",
+        "note": "按字面匹配。中文按三字索引排序，换一种说法就找不到。"
+      },
+      "semantic": {
+        "name": "语义检索",
+        "note": "按意思匹配：问「收入增速」也能找到写「营业收入同比增长」的段落。"
+      },
+      "modelLine": "向量模型 {{model}} · {{dim}} 维",
+      "unavailable": "语义检索当前不可用",
+      "ackLabel": "我了解并同意：本资料库的文档切块文本将被发送到上述嵌入通道",
+      "enable": "开启语义检索",
+      "working": "处理中…",
+      "footprint": "向量预计占用 {{mb}}MB / 上限 {{cap}}MB（{{chunks}} 个切块）",
+      "ackAt": "已于 {{at}} 确认出网披露",
+      "noAck": "未记录确认时间",
+      "loadFailed": "读不到检索设置。",
+      "retry": "重试",
+      "actionFailed": "操作失败，请重试。",
+      "backfillDone": "已为 {{done}} 篇文档生成向量，剩余 {{left}} 篇。"
+    }
   },
   "embedded": {
     "iframeTitle": "嵌入式服务",
