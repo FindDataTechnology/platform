@@ -69,6 +69,16 @@ gitee 上那份就是委托状 v1（重放成 `511c89d3b`），本地是 v2/v3 �
 108 条，这个能力从没到过本地（该 spec 的引入提交 `27dc05faf` 只在 gitee）。
 **这一处必须两边都留**，整取本地会静默丢掉隐私导出能力。
 
+具体合法是确定的，不是「手工看情况」：本地对 `db.js` 的增量**纯追加**——只有
+`MIGRATIONS` 数组末尾两个迁移对象（v116 委托状列、v117 principal/audience）
+和数组后面那一行 `SCHEMA_HEAD` 导出。所以：
+
+```
+取 gitee 版 db.js  →  在 MIGRATIONS 末尾补 v116/v117  →  数组后补 SCHEMA_HEAD 导出
+```
+
+不改任何既有迁移、不动 `PERSONAL_TABLE_ALLOW` 那一块，两边互不覆盖。
+
 ### 3.4 语言包与 `.env.example`：取并集
 
 gitee 独有的键来自别的功能（`deepGuide`、`officialAdoptedBadge`）以及被改写的
