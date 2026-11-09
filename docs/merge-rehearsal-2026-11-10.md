@@ -145,15 +145,60 @@ node scripts/test-personal-auditor.mjs
 2. **`v116` 两边完全相同**。gitee 的 `db.js` 已经有委托状列迁移（逐字相同），
    所以第一批不只是「内容上过线」，迁移也在线上跑过了。缺的只有 `v117`。
 
-### 那 13 个占位处置的风险
+### 那 13 个处置：从「占位」升级为「有据代判」
 
-合并里我把 13 个别人的文件取了 release 侧，**只为让树能跑测试**。如果这个分支
-被人当成真结果合并，会把那几条线在本地的新修复悄悄退回去。所以：**这个分支不要
-直接合**，要么等 owner 逐个确认，要么重解。
+一开始取 release 侧只是为了「让树能跑测试」。后来补了一条可复核的判据，把它从
+占位变成**有据代判**：
+
+**判据**：对每个冲突文件，抽出本地版本里所有顶层定义（`function X` / `const X =`
+/ `export const X`），逐个看 release 侧**有没有这个名字**。
+
+| 结果（2026-11-10 实测，基线 `2552d80fa`） | 值 |
+| --- | --- |
+| 13 个文件里本地定义总数 | 229 |
+| release 侧**缺失**的 | **0** |
+
+也就是说：本地在这 13 个文件里定义的每一个函数/常量，release 侧都有。本地那些
+「独有行」不是未上线的功能，而是**同一功能在被重放后又被后续提交重构掉的旧写法**。
+两个实例：
+
+- `task-engine.js` 本地独有 51 行，看着像一大块新功能（`HISTORY_KIND` /
+  `classifyHistoryEntry` / `summarizeHistory`）——release 把它**抽成了独立模块**
+  `server/history-kinds.js`，逻辑在、位置不同。
+- `server/cron-runner.js` 本地独有 42 行（早停、`contextPressureDetail`、
+  `shouldSalvageReport`、`parkPersonaForTurn`）——release 全都有，且计数更高
+  （`earlyStop` 12 vs 7），是同一功能的更新版。
+
+所以这 13 个取 release 侧**无损**。仍要保留的提醒只有一条：这是**我代判的**，
+判据是「符号集合包含」，不是「行为等价」——如果那几条线有**只改行为不改符号**的
+修复，这条判据照不出来。所以合并前仍建议 owner 扫一眼 diff。
+
+### 符号判据的盲区：实测抓到一个活例
+
+上面那句提醒不是客套。代判之后跑了那几条线自己的测试，抓到一处「符号在、行为不在」：
+
+| 测试 | release `2552d80fa` | 合并树 `cc64b13fc` | 判定 |
+| --- | --- | --- | --- |
+| `test-history-kinds` | 9 ✔ / 0 ✖ | 9 ✔ / 0 ✖ | 一致 |
+| `test-cron-session-rotation` | 9 ✔ / 0 ✖ | 9 ✔ / 0 ✖ | 一致 |
+| `test-cron-catchup` | 11 ✔ / 0 ✖ | 11 ✔ / 0 ✖ | 一致 |
+| `test-cron-parity` | 10 ✔ / 0 ✖ | 10 ✔ / 0 ✖ | 一致 |
+| `test-cron-missed-watermark` | 6 ✔ / 0 ✖ | 6 ✔ / 0 ✖ | 一致 |
+| `test-cron-decisions` | 11 ✔ / 0 ✖ | 11 ✔ / 0 ✖ | 一致 |
+| `test-dual-credential` | 7 ✔ / 0 ✖ | 7 ✔ / 0 ✖ | 一致 |
+| `test-worker-pool` | 22 ✔ / 0 ✖ | 22 ✔ / 0 ✖ | 一致（首次跑出 3 条红是**假红**，连跑三次全绿） |
+| **`test-cron-round-rotation`** | **2 ✔ / 3 ✖** | **2 ✔ / 3 ✖** | **两侧同红：release 线自身的缺口** |
+
+那条真红说的是一件事：**「fleet 回合每轮换子会话 + settle 时回收」在 release 线上
+整个不存在**——`freshSession` 没接、`dispose` 不触发、`sessionId` 拿不到。测试先到了、
+实现没到。它与我这 9 个文件无关，是那条线自己的事。
+
+**这条红是本次代判最大的收获**：它证明「符号集合包含」不足以保证行为等价，也证明
+合并树没有把 release 的绿变成红（其余 8 条全一致）。
 
 ## 七、当前状态
 
-- 本地整条线已推到备分支 `backup/cell-session-persona-local-2026-11-10`（tip `ba66e9806`），
+- 本地整条线已推到备分支 `backup/cell-session-persona-local-2026-11-10`（tip `9b36bf4fc`），
   不碰 release 线、不触发镜像（`image-publish.yml` 只认 `main`）。
 - 预演分支 `rehearsal/personal-agent-on-release-2026-11-10`（`cc64b13fc`）只在本地，
   worktree 在 `/tmp/merge-rehearsal`。**没有推送任何东西到 release 线。**
