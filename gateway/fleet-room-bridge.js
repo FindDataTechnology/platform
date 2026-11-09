@@ -5,13 +5,22 @@
 // transition), each carrying a cockpit deep link. PULL-based: on each tick the
 // bridge samples the OWNER'S OWN cell (/api/fleets/overview over the same
 // forged-identity channel the projection lane uses — no new uplink fields,
-// no push channel into cells), diffs against its per-subscription cursor, and
-// appends the rows. Rate control merges dense windows into one
-// count+sample line; circuit-open drops count silently toward the next line's
-// "N dropped" note (spec: 熔断期丢弃不补发、恢复后标注丢失量).
+// no push channel into cells), and appends only what the subscription's
+// PERSISTED watermark has not seen yet. Rate control merges dense windows into
+// one count+sample line; circuit-open drops count silently toward the next
+// line's "N dropped" note (spec: 熔断期丢弃不补发、恢复后标注丢失量).
 //
-// This module is a pure diff+append worker; storage rides the zhiyu store's
-// subscription table (zy_fleet_subs) and messageAppend. Summon (一键召唤:
+// Why the watermark lives in the store and not here (fix-zhiyu-room-lifecycle-
+// and-bridge-watermark): the previous cursor was a private property written on
+// the freshly-sampled overview objects. Every tick replaces those objects, so
+// any path that lost the baseline re-emitted the same report — production
+// accumulated 1018 copies of four reports in one room, one every couple of
+// minutes, long after the room had ended. A durable per-subscription cursor
+// makes "an event flows in at most once" independent of process lifetime,
+// sample identity and tick overlap.
+//
+// This module is a pure sample+consume worker; storage rides the zhiyu store's
+// subscription table (zy_fleet_subs) and fleetSubConsume. Summon (一键召唤:
 // batch-invite the fleet's serving members + subscribe) is a route here too —
 // it lists serving members from the same overview sample and creates the
 // invites through the store's inviteCreate, so the handshake/policy machinery
@@ -37,44 +46,27 @@ function systemRow(store, roomId, content, meta) {
   });
 }
 
-function diffOverview(prev, next) {
-  const out = { reports: [], decisions: [], health: [] };
-  if (!next) return out;
-  const prevBy = new Map((prev?.fleets ?? []).map((f) => [f.id, f]));
-  for (const f of next.fleets ?? []) {
-    const before = prevBy.get(f.id);
-    // Decisions: count grew → the notification carries the NEWEST top item
-    // (the overview's top list is severity-ordered; the growth's face is its
-    // head). First sight baselines silently — no retroactive dump.
-    const dCount = f.openDecisions?.count ?? 0;
-    const dPrev = before?.openDecisions?.count ?? 0;
-    if (before && dCount > dPrev) {
-      const top = f.openDecisions?.top?.[0] ?? null;
-      out.decisions.push({ fleetId: f.id, fleetName: f.name, question: top?.question ?? "", severity: top?.severity ?? "normal", memberTitle: top?.memberTitle ?? null });
-    }
-    // Health: per-member status transitions (missing/vacant/failing entering
-    // or leaving the abnormal set — the cockpit's own semantics, re-read).
-    const abnormalNow = (f.counts?.missing ?? 0) + (f.counts?.vacant ?? 0) + (f.counts?.failing ?? 0);
-    const abnormalPrev = (before?.counts?.missing ?? 0) + (before?.counts?.vacant ?? 0) + (before?.counts?.failing ?? 0);
-    if (abnormalNow !== abnormalPrev) {
-      out.health.push({ fleetId: f.id, fleetName: f.name, to: abnormalNow > abnormalPrev ? "abnormal" : "recovered", abnormal: abnormalNow });
-    }
-    // Reports: latest stream entry newer than the previous sample's newest.
-    // First sight of a fleet (no `before`) BASELINES silently — the room
-    // joins the story from now, no history dump (spec: 订阅基线).
-    const stream = f.stream ?? [];
-    const newest = stream[0];
-    if (!before) {
-      f._bridgeLastReportAt = newest?.at ?? 0;
-    } else {
-      const prevAt = before?._bridgeLastReportAt ?? 0;
-      if (newest?.at && newest.at > prevAt) {
-        out.reports.push({ fleetId: f.id, fleetName: f.name, memberTitle: newest.title, at: newest.at, summary: newest.summarySnip ?? "", metrics: newest.metrics ?? {} });
-        f._bridgeLastReportAt = newest.at;
-      }
-    }
-  }
-  return out;
+// One fleet's CURRENT fact state, read verbatim off the overview sample. No
+// comparison happens here: "is this new?" is answered by the subscription's
+// persisted watermark inside fleetSubConsume, so a baseline can never be lost
+// with a sample object. Multiple facts are candidates every tick; the consume
+// callback decides which of them are still unknown to the room.
+function candidateFor(f) {
+  const newest = (f.stream ?? [])[0];
+  const dCount = f.openDecisions?.count ?? 0;
+  const top = f.openDecisions?.top?.[0] ?? null;
+  return {
+    fleetId: f.id,
+    fleetName: f.name,
+    report: newest?.at ? { at: newest.at, memberTitle: newest.title, summary: newest.summarySnip ?? "", metrics: newest.metrics ?? {} } : null,
+    decisions: {
+      count: dCount,
+      question: top?.question ?? "",
+      severity: top?.severity ?? "normal",
+      memberTitle: top?.memberTitle ?? null,
+    },
+    abnormal: (f.counts?.missing ?? 0) + (f.counts?.vacant ?? 0) + (f.counts?.failing ?? 0),
+  };
 }
 
 export function registerFleetRoomBridge(app, {
@@ -254,21 +246,77 @@ export function registerFleetRoomBridge(app, {
     res.json({ plan, results });
   });
 
-  // ── the pull tick: diff → rate-merge → append event rows ─────────────────
-  let lastSample = null;
+  // ── the pull tick: sample → consume (watermark) → rate-merge → append ────
+  let running = false; // single-flight (D3): a slow sample must not stack ticks
   let circuitOpen = false;
   let droppedWhileOpen = 0;
   const perWindow = new Map(); // subKey -> count in this window
   let windowStarted = 0;
 
+  // Rate control only shapes the DISPLAY density of genuinely-new items; it
+  // never decides novelty (the watermark does). Losing a counter therefore
+  // costs at most one extra merged line, never a re-emitted report.
+  function rateLimited(sub, items) {
+    if (items.length === 0) return [];
+    const key = `${sub.roomId}|${sub.fleetId}`;
+    if (Date.now() - windowStarted > RATE_WINDOW_MS) {
+      windowStarted = Date.now();
+      perWindow.clear();
+    }
+    let count = perWindow.get(key) ?? 0;
+    const out = [];
+    for (const item of items) {
+      count += 1;
+      if (count > MAX_PER_WINDOW) {
+        if (!perWindow.get(`${key}|merged`)) {
+          perWindow.set(`${key}|merged`, true);
+          const last = item;
+          const sample = last.kind === "report" ? last.summary || "(无摘要)" : last.question || last.to;
+          out.push({
+            kind: "system",
+            content: `「${sub.fleetName}」动态密集（近 1 小时 ${count} 条）——已合并呈现；最新：${sample}`,
+            meta: { fleetId: sub.fleetId, bridge: "merged", count },
+          });
+        }
+        continue;
+      }
+      out.push(item);
+    }
+    perWindow.set(key, count);
+    return out;
+  }
+
+  const renderItem = (sub, item, drops) =>
+    item.kind === "system"
+      ? { kind: "system", content: item.content, meta: item.meta }
+      : item.kind === "report"
+        ? {
+            kind: "system",
+            content: `「${sub.fleetName}」${item.memberTitle} 报数：${item.summary || "(无摘要)"}${drops}`,
+            meta: { fleetId: sub.fleetId, bridge: "report", at: item.at, deepLink: `${cockpitBase}/fleets/${sub.fleetId}` },
+          }
+        : item.kind === "decision"
+          ? {
+              kind: "system",
+              content: `「${sub.fleetName}」等你拍板：${item.question}${item.memberTitle ? `（${item.memberTitle}）` : ""}｜严重度 ${item.severity}${drops}`,
+              meta: { fleetId: sub.fleetId, bridge: "decision", severity: item.severity, deepLink: `${cockpitBase}/fleets/${sub.fleetId}` },
+            }
+          : {
+              kind: "system",
+              content: `「${sub.fleetName}」健康状态${item.to === "abnormal" ? `异常（${item.abnormal} 岗）` : "恢复"}${drops}`,
+              meta: { fleetId: sub.fleetId, bridge: "health", to: item.to, deepLink: `${cockpitBase}/fleets/${sub.fleetId}` },
+            };
+
   async function tick() {
+    if (running) return; // D3: the previous round is still sampling — skip, don't stack
+    running = true;
     try {
       const subs = store.fleetSubsAll();
-      if (subs.length === 0) {
-        lastSample = null;
-        return;
-      }
+      if (subs.length === 0) return;
       // One sample per OWNER (subscriptions are owner-scoped by construction).
+      // NOTE: ended rooms are sampled too — their watermark must keep moving,
+      // otherwise the first tick after reactivation would flush everything
+      // that happened while the room was dark (spec: 断流期事件不补发).
       const byOwner = new Map();
       for (const sub of subs) {
         if (!byOwner.has(sub.ownerEmail)) byOwner.set(sub.ownerEmail, []);
@@ -278,53 +326,54 @@ export function registerFleetRoomBridge(app, {
       for (const [ownerEmail] of byOwner) {
         samples.set(ownerEmail, await sampleFleets(ownerEmail));
       }
-      // Diff per owner, then append only for subscriptions of that owner.
       for (const [ownerEmail, ownerSubs] of byOwner) {
         const next = samples.get(ownerEmail);
-        const diff = diffOverview(lastSample, next);
+        const byFleet = new Map((next?.fleets ?? []).map((f) => [f.id, f]));
         for (const sub of ownerSubs) {
-          const items = [
-            ...diff.reports.filter((r) => r.fleetId === sub.fleetId).map((r) => ({ kind: "report", ...r })),
-            ...diff.decisions.filter((r) => r.fleetId === sub.fleetId).map((r) => ({ kind: "decision", ...r })),
-            ...diff.health.filter((r) => r.fleetId === sub.fleetId).map((r) => ({ kind: "health", ...r })),
-          ];
-          if (items.length === 0) continue;
-          if (circuitOpen) {
-            droppedWhileOpen += items.length;
-            continue;
-          }
-          // Dense-window merge (防洪同款): beyond MAX_PER_WINDOW in the
-          // window, collapse into one count+sample line.
-          const key = `${sub.roomId}|${sub.fleetId}`;
-          if (Date.now() - windowStarted > RATE_WINDOW_MS) {
-            windowStarted = Date.now();
-            perWindow.clear();
-          }
-          const count = (perWindow.get(key) ?? 0) + items.length;
-          if (count > MAX_PER_WINDOW) {
-            const merged = perWindow.get(`${key}|merged`);
-            if (!merged) {
-              perWindow.set(`${key}|merged`, true);
-              systemRow(store, sub.roomId, `「${sub.fleetName}」动态密集（近 1 小时 ${count} 条）——已合并呈现；最新：${items[items.length - 1].kind === "report" ? items[items.length - 1].summary || "(无摘要)" : items[items.length - 1].question || items[items.length - 1].to}`, { fleetId: sub.fleetId, bridge: "merged", count });
+          const fleet = byFleet.get(sub.fleetId);
+          if (!fleet) continue;
+          // D4: an ended room is a real gate — the subscription row stays, it
+          // just stops FLOWING while its watermark keeps advancing.
+          const flowing = sub.roomStatus === "active";
+          const cand = candidateFor(fleet);
+          const res = store.fleetSubConsume(sub.roomId, sub.fleetId, (wm) => {
+            if (wm === null) {
+              // First sight: baseline silently (spec: 订阅基线, no history dump)
+              return {
+                rows: [],
+                next: {
+                  reportAt: cand.report?.at ?? 0,
+                  decisionsCount: cand.decisions.count,
+                  abnormalCount: cand.abnormal,
+                },
+              };
             }
-            perWindow.set(key, count);
-            continue;
-          }
-          perWindow.set(key, count);
-          for (const item of items) {
+            const items = [];
+            if (cand.report && cand.report.at > (wm.reportAt ?? 0)) items.push({ kind: "report", ...cand.report });
+            if (cand.decisions.count > (wm.decisionsCount ?? 0)) items.push({ kind: "decision", ...cand.decisions });
+            if (cand.abnormal !== (wm.abnormalCount ?? 0)) {
+              items.push({ kind: "health", to: cand.abnormal > (wm.abnormalCount ?? 0) ? "abnormal" : "recovered", abnormal: cand.abnormal });
+            }
+            const advanced = {
+              reportAt: Math.max(wm.reportAt ?? 0, cand.report?.at ?? 0),
+              decisionsCount: cand.decisions.count,
+              abnormalCount: cand.abnormal,
+            };
+            if (items.length === 0) return { rows: [], next: advanced };
+            // Ended room (or a dangling room row): advance, never render.
+            if (!flowing) return { rows: [], next: advanced };
+            // Circuit open: drop and COUNT, but advance the watermark — the
+            // spec says dropped events are never replayed, only reported.
+            if (circuitOpen) {
+              droppedWhileOpen += items.length;
+              return { rows: [], next: advanced };
+            }
             const drops = droppedWhileOpen > 0 ? `（此前熔断期丢弃 ${droppedWhileOpen} 条）` : "";
-            if (droppedWhileOpen >= DROPS_NOTE_MIN) droppedWhileOpen = 0;
-            if (item.kind === "report") {
-              systemRow(store, sub.roomId, `「${sub.fleetName}」${item.memberTitle} 报数：${item.summary || "(无摘要)"}${drops}`, { fleetId: sub.fleetId, bridge: "report", at: item.at, deepLink: `${cockpitBase}/fleets/${sub.fleetId}` });
-            } else if (item.kind === "decision") {
-              systemRow(store, sub.roomId, `「${sub.fleetName}」等你拍板：${item.question}${item.memberTitle ? `（${item.memberTitle}）` : ""}｜严重度 ${item.severity}${drops}`, { fleetId: sub.fleetId, bridge: "decision", severity: item.severity, deepLink: `${cockpitBase}/fleets/${sub.fleetId}` });
-            } else {
-              systemRow(store, sub.roomId, `「${sub.fleetName}」健康状态${item.to === "abnormal" ? `异常（${item.abnormal} 岗）` : "恢复"}${drops}`, { fleetId: sub.fleetId, bridge: "health", to: item.to, deepLink: `${cockpitBase}/fleets/${sub.fleetId}` });
-            }
-          }
+            const rows = rateLimited(sub, items).map((item) => renderItem(sub, item, drops));
+            return { rows, next: advanced };
+          });
+          if (res.ok && res.written > 0 && droppedWhileOpen >= DROPS_NOTE_MIN) droppedWhileOpen = 0;
         }
-        // Baseline for the next diff.
-        lastSample = next;
       }
     } catch {
       // The bridge failing must only mute the bridge — rooms and fleets run on
@@ -333,9 +382,11 @@ export function registerFleetRoomBridge(app, {
       droppedWhileOpen += 1;
       if (droppedWhileOpen >= 3) circuitOpen = true;
       return;
+    } finally {
+      running = false;
     }
     circuitOpen = false;
   }
 
-  return { tick, diffOverview };
+  return { tick, candidateFor };
 }

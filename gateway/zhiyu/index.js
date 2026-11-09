@@ -804,11 +804,34 @@ export function registerZhiyuRoutes(app, {
     res.json({ message: row });
   });
 
+  // Message history (spec: 消息流与发送者归因 — bidirectional windows).
+  //   (bare)        = after=0, kept for existing callers/scripts
+  //   ?after=N      = rows with seq > N (live cursor / reconnect)
+  //   ?tail=N       = the last N visible rows, ascending (first screen)
+  //   ?before=N     = rows with seq < N, ascending (load earlier)
+  // `limit` is explicit, capped at MESSAGE_PAGE_MAX. Windows are mutually
+  // exclusive; mixing them is a caller bug, so it answers 400 instead of
+  // silently picking one.
+  const MESSAGE_PAGE_DEFAULT = 200;
+  const MESSAGE_PAGE_MAX = 500;
   app.get("/api/zhiyu/rooms/:id/messages", (req, res) => {
     const auth = authorize(req, res, req.params.id);
     if (!auth) return;
-    const after = Number(req.query.after ?? 0) || 0;
-    const messages = store.messagesAfter(auth.room.id, after, { viewerMemberId: auth.myUser?.id ?? null, limit: 1000 });
+    const has = (k) => req.query[k] !== undefined && req.query[k] !== "";
+    if ((has("after") && has("before")) || (has("after") && has("tail")) || (has("before") && has("tail"))) {
+      return res.status(400).json({ error: "after, before and tail are mutually exclusive" });
+    }
+    const rawLimit = has("limit") ? Number(req.query.limit) : MESSAGE_PAGE_DEFAULT;
+    if (!Number.isFinite(rawLimit) || rawLimit <= 0) {
+      return res.status(400).json({ error: "limit must be a positive number" });
+    }
+    const limit = Math.min(Math.floor(rawLimit), MESSAGE_PAGE_MAX);
+    const viewerMemberId = auth.myUser?.id ?? null;
+    const messages = has("tail")
+      ? store.messagesTail(auth.room.id, Math.min(Math.floor(Number(req.query.tail)) || limit, MESSAGE_PAGE_MAX), { viewerMemberId, limit })
+      : has("before")
+        ? store.messagesBefore(auth.room.id, Number(req.query.before) || 0, { viewerMemberId, limit })
+        : store.messagesAfter(auth.room.id, Number(req.query.after ?? 0) || 0, { viewerMemberId, limit });
     res.json({ messages });
   });
 
@@ -873,6 +896,27 @@ export function registerZhiyuRoutes(app, {
   };
   const sweepTimer = startTimers ? setInterval(sweep, sweepMs) : null;
   sweepTimer?.unref?.();
+
+  // ── Retention sweep (spec: 空间历史的有界保留) ────────────────────────────
+  // Ended rooms' system/event rows age out; dialogue and private rows never do
+  // (they need an explicit delete, not a timeout). Off via
+  // ZHIYU_RETENTION_SWEEP=0; the day threshold is ZHIYU_RETENTION_DAYS (30).
+  const retentionDays = clampInt(env.ZHIYU_RETENTION_DAYS, 30, 0, 3650);
+  const retentionOn = String(env.ZHIYU_RETENTION_SWEEP ?? "1") !== "0" && retentionDays > 0;
+  const retentionSweep = () => {
+    if (!retentionOn) return;
+    try {
+      const out = store.pruneRoomSystemRows({ olderThanMs: retentionDays * 24 * 60 * 60 * 1000 });
+      if (out.matched > 0) console.log(`[zhiyu] retention sweep matched=${out.matched} deleted=${out.deleted} (older than ${retentionDays}d)`);
+    } catch (err) {
+      console.error("[zhiyu] retention sweep failed:", err.message);
+    }
+  };
+  // Daily is enough for a 30-day horizon; the first run is delayed one hour so
+  // a rollout does not sweep in the same minute it starts serving.
+  const retentionTimer = startTimers && retentionOn ? setInterval(retentionSweep, 24 * 60 * 60 * 1000) : null;
+  retentionTimer?.unref?.();
+  if (startTimers && retentionOn) setTimeout(retentionSweep, 60 * 60 * 1000).unref?.();
   // One-shot proactive greeter timers live here so close() can cancel them
   // without dangling across a module reload.
   const proactiveTimers = new Set();
@@ -1171,11 +1215,24 @@ export function registerZhiyuRoutes(app, {
     if (!ctx) return;
     const seat = guestSeat(req, ctx.row);
     if (!seat) return res.status(401).json({ error: "guest pass required" });
-    const after = Number(req.query.after ?? 0) || 0;
+    const has = (k) => req.query[k] !== undefined && req.query[k] !== "";
+    if ((has("after") && has("before")) || (has("after") && has("tail")) || (has("before") && has("tail"))) {
+      return res.status(400).json({ error: "after, before and tail are mutually exclusive" });
+    }
+    const rawLimit = has("limit") ? Number(req.query.limit) : 200;
+    if (!Number.isFinite(rawLimit) || rawLimit <= 0) return res.status(400).json({ error: "limit must be a positive number" });
+    const limit = Math.min(Math.floor(rawLimit), 500);
+    const viewerMemberId = seat.member.id;
     const enrich = widgetSenderOf(ctx.row.roomId);
-    const messages = store
-      .messagesAfter(ctx.row.roomId, after, { viewerMemberId: seat.member.id, limit: 1000 })
-      .filter((m) => m.visibility === "shared" || m.visibility === `private:${seat.member.id}`)
+    // Same window contract as the in-room route: bare = after 0 (compat),
+    // ?tail=N = first-screen window, ?before=N = load earlier.
+    const raw = has("tail")
+      ? store.messagesTail(ctx.row.roomId, Math.min(Math.floor(Number(req.query.tail)) || limit, 500), { viewerMemberId, limit })
+      : has("before")
+        ? store.messagesBefore(ctx.row.roomId, Number(req.query.before) || 0, { viewerMemberId, limit })
+        : store.messagesAfter(ctx.row.roomId, Number(req.query.after ?? 0) || 0, { viewerMemberId, limit });
+    const messages = raw
+      .filter((m) => m.visibility === "shared" || m.visibility === `private:${viewerMemberId}`)
       .map(enrich);
     res.json({ messages });
   });

@@ -105,6 +105,13 @@ export function ZhiyuRoomPage() {
   const [members, setMembers] = useState<MemberRow[]>([]);
   const [myMemberId, setMyMemberId] = useState<string | null>(null);
   const [rows, setRows] = useState<StreamRow[]>([]);
+  // Paging state (spec: 消息流与发送者归因 — the first screen is the TAIL window;
+  // earlier history is fetched on demand). olderCursor is the smallest seq we
+  // hold; hasOlder says whether one more `before` window exists.
+  const [olderCursor, setOlderCursor] = useState<number | null>(null);
+  const [hasOlder, setHasOlder] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const skipScrollRef = useRef(false);
   const [overlays, setOverlays] = useState<Record<string, Overlay>>({});
   const [privateOpen, setPrivateOpen] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
@@ -234,56 +241,117 @@ export function ZhiyuRoomPage() {
     }
   };
 
-  // SSE pump + overlay events.
+  // First screen + live pump. The first screen is the TAIL window: opening a
+  // room used to replay the whole history from seq 0 (a 1000+ row room stalled
+  // and re-rendered everything). Now we fetch the last page over REST, render
+  // it immediately, and open the stream from that seq; earlier history only
+  // arrives when the member asks for it (`loadEarlier`).
   useEffect(() => {
     if (!roomId) return;
-    const es = new EventSource(`/api/zhiyu/rooms/${roomId}/events`);
-    es.onopen = () => setStreamOpen(true);
-    es.onmessage = (ev) => {
+    let cancelled = false;
+    let es: EventSource | null = null;
+    setRows([]);
+    setOlderCursor(null);
+    setHasOlder(false);
+    void (async () => {
+      let lastSeq = 0;
       try {
-        const row = JSON.parse(ev.data) as StreamRow;
-        setRows((prev) => (prev.some((r) => r.seq === row.seq) ? prev : [...prev, row]));
-        if (row.kind === "agent") {
-          setOverlays((prev) => {
-            if (!row.senderMemberId || !prev[row.senderMemberId]) return prev;
-            const next = { ...prev };
-            delete next[row.senderMemberId];
-            return next;
-          });
+        const d = await jcall<{ messages: StreamRow[] }>("GET", `/api/zhiyu/rooms/${roomId}/messages?tail=200`);
+        if (cancelled) return;
+        const msgs = d.messages ?? [];
+        if (msgs.length) {
+          setRows(msgs);
+          const first = msgs[0];
+          const last = msgs[msgs.length - 1];
+          if (last) lastSeq = last.seq;
+          if (first) setOlderCursor(first.seq);
+          setHasOlder(msgs.length >= 200);
         }
-        if (row.kind === "system" && row.meta && ["member_joined", "member_left", "member_removed", "take_over", "hand_back", "room_ended"].includes(String(row.meta.event))) {
-          void load();
-        }
-      } catch { /* malformed frame */ }
-    };
-    es.addEventListener("overlay", (ev) => {
-      try {
-        const o = JSON.parse((ev as MessageEvent).data) as { type: string; memberId: string; display?: string; delta?: string; outcome?: string };
-        if (o.type === "agent_start") {
-          setOverlays((prev) => ({ ...prev, [o.memberId]: { memberId: o.memberId, display: o.display ?? "", text: "", startedAt: Date.now() } }));
-        } else if (o.type === "agent_delta") {
-          setOverlays((prev) => {
-            const cur = prev[o.memberId];
-            if (!cur) return prev;
-            return { ...prev, [o.memberId]: { ...cur, text: cur.text + (o.delta ?? "") } };
-          });
-        } else if (o.type === "agent_done") {
-          setOverlays((prev) => {
-            const next = { ...prev };
-            delete next[o.memberId];
-            return next;
-          });
-        }
-      } catch { /* malformed overlay */ }
-    });
+      } catch {
+        // Tail prefetch is best-effort: the SSE pump still delivers the tail,
+        // it just costs a full replay than a windowed first paint.
+      }
+      if (cancelled) return;
+      es = new EventSource(`/api/zhiyu/rooms/${roomId}/events${lastSeq ? `?after=${lastSeq}` : ""}`);
+      es.onopen = () => setStreamOpen(true);
+      es.onmessage = (ev) => {
+        try {
+          const row = JSON.parse(ev.data) as StreamRow;
+          setRows((prev) => (prev.some((r) => r.seq === row.seq) ? prev : [...prev, row]));
+          if (row.kind === "agent") {
+            setOverlays((prev) => {
+              if (!row.senderMemberId || !prev[row.senderMemberId]) return prev;
+              const next = { ...prev };
+              delete next[row.senderMemberId];
+              return next;
+            });
+          }
+          if (row.kind === "system" && row.meta && ["member_joined", "member_left", "member_removed", "take_over", "hand_back", "room_ended"].includes(String(row.meta.event))) {
+            void load();
+          }
+        } catch { /* malformed frame */ }
+      };
+      es.addEventListener("overlay", (ev) => {
+        try {
+          const o = JSON.parse((ev as MessageEvent).data) as { type: string; memberId: string; display?: string; delta?: string; outcome?: string };
+          if (o.type === "agent_start") {
+            setOverlays((prev) => ({ ...prev, [o.memberId]: { memberId: o.memberId, display: o.display ?? "", text: "", startedAt: Date.now() } }));
+          } else if (o.type === "agent_delta") {
+            setOverlays((prev) => {
+              const cur = prev[o.memberId];
+              if (!cur) return prev;
+              return { ...prev, [o.memberId]: { ...cur, text: cur.text + (o.delta ?? "") } };
+            });
+          } else if (o.type === "agent_done") {
+            setOverlays((prev) => {
+              const next = { ...prev };
+              delete next[o.memberId];
+              return next;
+            });
+          }
+        } catch { /* malformed overlay */ }
+      });
+    })();
     return () => {
-      es.close();
+      cancelled = true;
+      es?.close();
       setStreamOpen(false);
     };
   }, [roomId, load]);
 
+  // Load one earlier window and PREPEND it. The prepend must not yank the
+  // reader to the bottom, so the follow-the-stream scroll is skipped once.
+  const loadEarlier = useCallback(async () => {
+    if (!olderCursor || loadingOlder) return;
+    setLoadingOlder(true);
+    skipScrollRef.current = true;
+    try {
+      const d = await jcall<{ messages: StreamRow[] }>("GET", `/api/zhiyu/rooms/${roomId}/messages?before=${olderCursor}&limit=200`);
+      const msgs = d.messages ?? [];
+      const first = msgs[0];
+      if (!first) {
+        setHasOlder(false);
+        return;
+      }
+      setRows((prev) => {
+        const seen = new Set(prev.map((r) => r.seq));
+        return [...msgs.filter((m) => !seen.has(m.seq)), ...prev];
+      });
+      setOlderCursor(first.seq);
+      setHasOlder(msgs.length >= 200);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setLoadingOlder(false);
+    }
+  }, [olderCursor, loadingOlder, roomId]);
+
   // biome-ignore lint/correctness/useExhaustiveDependencies: rows/overlays are intentional re-scroll triggers, not values the effect body reads
   useEffect(() => {
+    if (skipScrollRef.current) {
+      skipScrollRef.current = false; // a prepend keeps the reader where they were
+      return;
+    }
     bottomRef.current?.scrollIntoView({ block: "end" });
   }, [rows, overlays]);
 
@@ -490,6 +558,19 @@ export function ZhiyuRoomPage() {
         {error && <div className="mx-4 mt-2 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</div>}
 
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3" data-testid="zhiyu-stream">
+          {hasOlder && (
+            <div className="mb-2 flex justify-center">
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => void loadEarlier()}
+                disabled={loadingOlder}
+                data-testid="zhiyu-load-earlier"
+              >
+                {loadingOlder ? t("zhiyu.room.loadingEarlier") : t("zhiyu.room.loadEarlier")}
+              </Button>
+            </div>
+          )}
           {!streamOpen && visibleRows.length === 0 && (
             <div className="flex flex-col gap-2 py-4" data-testid="zhiyu-stream-loading">
               <Skeleton className="h-10 w-3/5" />
