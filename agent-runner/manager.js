@@ -931,7 +931,25 @@ export class ChildManager {
   // ONE queueing discipline for every turn source: messages (A2A), self-turns
   // (rhythm), and digests (day rollover) all acquire through here, and every
   // completed/failed turn lands one jsonl meter line (the ③ settlement input).
-  async turn(entry, sessionId, text, { kind = "message", onDelta, onAsk, delegationDepth = 0, visitorScope = null } = {}) {
+  async turn(
+    entry,
+    sessionId,
+    text,
+    {
+      kind = "message",
+      onDelta,
+      onAsk,
+      delegationDepth = 0,
+      visitorScope = null,
+      // Outbound disclosure gate inputs (add-principal-disclosure-gate 1.6).
+      // Declared on the agent ENTRY in every current deployment, so these
+      // default to "absent" and the gate resolves from `entry` below; a caller
+      // that ever needs to override the lane does it per turn here.
+      mandateDomain = null,
+      declaredSources = [],
+      channelRevocable = false,
+    } = {},
+  ) {
     const key = agentKeyFor(entry);
     if (this.pausedKeys.has(key)) {
       throw Object.assign(new Error("agent paused"), { code: -32010 });
@@ -1002,13 +1020,18 @@ export class ChildManager {
         // 失败关闭：取不到裁决（超时/异常/未配置）就不发，而不是放行。因此这里
         // 抛出而不是返回空文本——空文本会被上游当成「模型没说话」，而实际上是我
         // 们拦下了它，两者不能混为一谈。
-        const gateDomain = options?.mandateDomain ?? entry?.mandateDomain ?? null;
+        // The lane is declared on the agent entry in every current deployment;
+        // the per-turn override exists for callers that route one entry down
+        // both lanes. Reading `options` here (a name this method never took)
+        // threw ReferenceError on EVERY completed turn — caught by
+        // test-agent-serving-billing-park, which drives real turns.
+        const gateDomain = mandateDomain ?? entry?.mandateDomain ?? null;
         if (gateDomain && typeof out?.text === "string" && out.text.trim()) {
           const verdict = await this.#mandateVerdict({
             domain: gateDomain,
             text: out.text,
-            declaredSources: options?.declaredSources ?? [],
-            channelRevocable: options?.channelRevocable === true,
+            declaredSources,
+            channelRevocable: channelRevocable === true,
           });
           if (!verdict?.ok) {
             throw Object.assign(
