@@ -115,6 +115,7 @@ import { attachWebSocket } from "./server/ws.js";
 import { matrixGate } from "./lib/dsh-matrix-verify.js";
 import { registerActionsRoutes } from "./server/routes/actions.js";
 import { startActionExpiryJob } from "./lib/action-expiry.js";
+import { recordRejection, prune, summarizeRejections } from "./lib/report-rejection-log.js";
 import { registerBoardRoutes } from "./server/routes/boards.js";
 // ERP 纵向 REST 服务面同源代理（add-erp-supply-chain-gateway-proxy）：
 // 客户端 X-ERP-* 一律剥离、服务端按会话注入、无会话 401（fail-closed）。
@@ -403,6 +404,10 @@ createPersonaEvolutionRoutes(app, ctx);
 // market is pack cluster metadata (catalog.js), model binding is the deploy
 // form's modelOverrides (gateway/packs.js).
 createMonitoringRoutes(app);
+// The rejection counter lives on ctx (it is written by the report lane); the
+// monitoring route reads it through app.locals so the route module needs no
+// import cycle back into server.js.
+app.locals.reportRejectionStats = () => ctx.reportRejectionStats();
 // Admin dashboard (agent-cluster-platform Phase 8)
 createAdminRoutes(app);
 // 谦面市场设备凭据 (facet-market-credentials, C1.1-B) — same family again:
@@ -1347,14 +1352,31 @@ ctx.takeFleetAttribution = (memberId) => {
 // discipline as the attribution fact above: stash at refusal, land on the turn
 // row when it ends.
 const fleetReportRejections = new Map();
+// Rolling window for the operator face (3.1/3.2): the stash above is one-shot
+// per turn and vanishes when the turn row is written, so it cannot answer "is
+// this post being refused repeatedly?" — that needs a window.
+const fleetReportRejectionLog = [];
 ctx.recordReportRejection = (memberId, fact) => {
   if (!memberId || !fact) return;
   fleetReportRejections.set(memberId, fact);
+  try {
+    recordRejection(fleetReportRejectionLog, { memberId, at: Date.now() });
+  } catch { /* the count must never fail the refusal path */ }
 };
 ctx.takeReportRejection = (memberId) => {
   const fact = fleetReportRejections.get(memberId) ?? null;
   fleetReportRejections.delete(memberId);
   return fact;
+};
+// Read-side: prune on read as well as on write, so a post that stopped being
+// refused ages out without a sweeper.
+ctx.reportRejectionStats = ({ windowMs, now = Date.now() } = {}) => {
+  try {
+    prune(fleetReportRejectionLog, windowMs ? { now, windowMs } : { now });
+    return summarizeRejections(fleetReportRejectionLog, windowMs ? { now, windowMs } : { now });
+  } catch {
+    return { total: 0, byMember: {} };
+  }
 };
 
 // Run ledger (agent-fleet-runs): the execution instance behind the cockpit's
