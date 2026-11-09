@@ -69,15 +69,17 @@ gitee 上那份就是委托状 v1（重放成 `511c89d3b`），本地是 v2/v3 �
 108 条，这个能力从没到过本地（该 spec 的引入提交 `27dc05faf` 只在 gitee）。
 **这一处必须两边都留**，整取本地会静默丢掉隐私导出能力。
 
-具体合法是确定的，不是「手工看情况」：本地对 `db.js` 的增量**纯追加**——只有
-`MIGRATIONS` 数组末尾两个迁移对象（v116 委托状列、v117 principal/audience）
-和数组后面那一行 `SCHEMA_HEAD` 导出。所以：
+具体合法是确定的，但**方向与我一开始写的相反**（实跑后更正）。本地对 `db.js`
+的增量是 `version: 117` + `SCHEMA_HEAD`（v116 与 gitee **逐字相同**，两边都有）。
+所以正确做法是 **取本地版，再把 gitee 的隐私读面追加进去**：
 
 ```
-取 gitee 版 db.js  →  在 MIGRATIONS 末尾补 v116/v117  →  数组后补 SCHEMA_HEAD 导出
+取本地 db.js  →  末尾追加 gitee 的 PERSONAL_TABLE_ALLOW / listPersonalRows /
+                 erasePersonalRows（51 行，属 add-personal-data-export）
 ```
 
-不改任何既有迁移、不动 `PERSONAL_TABLE_ALLOW` 那一块，两边互不覆盖。
+反过来（取 gitee 再补本地）会试失败：本地的 v117 块上下文与 gitee 的数组末尾
+对不上，`git apply` 直接 rejected。实测合法后 `SCHEMA_HEAD=117`，三个导出齐备。
 
 ### 3.4 语言包与 `.env.example`：取并集
 
@@ -117,8 +119,41 @@ node scripts/test-personal-auditor.mjs
 第 4 步是关键：这三条跑绿只证明**我的那半边**在合并后的树上成立；13 个别人的文件
 没解完之前，整棵树不该出片。
 
-## 六、当前状态
+## 六、实跑结果（2026-11-10 已执行）
 
-- 本地整条线已推到备分支 `backup/cell-session-persona-local-2026-11-10`（tip `18c8516b0`），
+预演已经真跑了一遍，不是纸上推演。
+
+| 项 | 结果 |
+| --- | --- |
+| 基线 | `gitee/release/cell-session-persona` = **`2552d80fa`** |
+| 合入 | 本地 `4040a2077` |
+| 冲突 | 28（比预估多 `server/fleet-reports.js`，因基线在预演期间又前进 5 条） |
+| 合并提交 | `cc64b13fc`，分支 `rehearsal/personal-agent-on-release-2026-11-10`（**本地，未推**） |
+| `verify-agent-scenarios` | **12/12** |
+| `verify-personal-agent-loop` | **10/10** |
+| `test-personal-auditor` | **8 项全过** |
+
+三条验收在合并后的树上全绿，说明**我的代码对着 release 已改过的周边仍然成立**
+（`replayCallerCredential`、`partialTurns` 归因等都在树上）。这是本次预演唯一
+硬证据，也是「可以合并」的依据——但它只覆盖我那 9 个文件。
+
+### 顺带查实的两件事
+
+1. **release 线一直在动**。预演开始时 tip 是 `204033005`（= 生产镜像），做到一半
+   变成 `2552d80fa`——另一个会话推了 5 条。所以「生产等于 release tip」是有时效
+   的说法，判基线必须现查，不能引用旧结论。
+2. **`v116` 两边完全相同**。gitee 的 `db.js` 已经有委托状列迁移（逐字相同），
+   所以第一批不只是「内容上过线」，迁移也在线上跑过了。缺的只有 `v117`。
+
+### 那 13 个占位处置的风险
+
+合并里我把 13 个别人的文件取了 release 侧，**只为让树能跑测试**。如果这个分支
+被人当成真结果合并，会把那几条线在本地的新修复悄悄退回去。所以：**这个分支不要
+直接合**，要么等 owner 逐个确认，要么重解。
+
+## 七、当前状态
+
+- 本地整条线已推到备分支 `backup/cell-session-persona-local-2026-11-10`（tip `ba66e9806`），
   不碰 release 线、不触发镜像（`image-publish.yml` 只认 `main`）。
-- 本文只做预演，**没有**建 worktree、**没有**解任何冲突、**没有**推送 release 线。
+- 预演分支 `rehearsal/personal-agent-on-release-2026-11-10`（`cc64b13fc`）只在本地，
+  worktree 在 `/tmp/merge-rehearsal`。**没有推送任何东西到 release 线。**
