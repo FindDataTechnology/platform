@@ -321,6 +321,19 @@
 
 **P0′-2 处置**：`fix-fleet-budget-visibility`——`ERROR_KINDS` 增 `budget` 且**排在 `model_upstream` 之前**（原分类被 `model` 字样吞掉，441 条失败的读面因此与上游抖动混同）；`fleets-db.budgetPressure` 按舰队聚合 24h 内额度失败（岗位数/次数/最早时刻，无则 null）；驾驶舱健康区渲染醒目提示，无该状态不渲染。e2e 顺带抓到一个真缺陷：文案占位符写 `{{windowHours}}`、代码传 `hours`，**占位符当字面量显示给了用户**——五语种已统一并由 e2e 断言真实数字。
 
+**P0′-2 的第二层：额度打满会把人送到一条 96% 失败的链路（2026-11-09 夜，已降序上产 `sha-5c0d6f8`）**：
+昨晚 `deepseek-v4.1-flash` 的 token 额度到 **101%**（`model_budget.used/limit_tokens`），于是回合按 roster 顺序往下一跳——而下一跳正是 `glm-5.3-flash`。24h 按模型对账：
+
+| 模型 | ok | failed | 失败率 |
+|---|---|---|---|
+| `deepseek-v4.1-flash` | 147 | 92 | 38% |
+| `glm-5.3-flash` | **2** | **55** | **96%** |
+| `cohere/north-mini-code:free` | 0 | 1 | 100% |
+
+`dsh-profile.js` 的注释写着「Order is policy」——glm 排第三，即 deepseek 之后的第一顺位后备。于是「主模型超额」这个上游事实，被放大成「整站大半回合失败」。处置：把 glm 降到队尾（保留席位，显式 per-post 绑定仍解析），并用用例钉住顺序（`first=deepseek`、`glmIndex=len-1`）；反证：移回第三位 → 红。
+**限定**：glm 的 96% 有选择偏差（它多在 deepseek 已经不行时才被选中）。但即使如此，把流量优先导给它也是净损失；且它自身那 3 次 overflow 发生在 139k–147k 输入（声明窗口 128k），说明它也不是"窗口更宽"的替代品。
+**没解决的那半**：额度本身。`model_budget` 到 101% 之后回合只能 `skipped`——这一层仍是产品决策（加预算 / 加池 / 降频），代码侧只保证「不再往坏链路送」。
+
 **今晚滚动的验证结论（正面）**：`turn_contract_refused=0`（新加的 turn 契约门在产零误伤）；四个 cell 的滚动后小时段与滚动前同量级，无新塌方。
 
 ### P1 — 重复花钱 / 串味 / 不可见
