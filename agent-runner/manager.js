@@ -213,6 +213,21 @@ export class ChildManager {
   }
 
   // ── Billing-failure parking (add-billing-failure-parking) ──────────────────
+
+  // Shape test (classify-out-of-band-billing-rejection 1.1): does this error
+  // look like a billing-gate rejection raised OUTSIDE the streamed failure
+  // frame? The frame path already carries -32003; this catches the model
+  // client's own APIError ("403 status code (no body)" etc.) which surfaces
+  // before any frame, and which the classifier's -32003 gate could never see.
+  // Pure: no I/O, no clock.
+  static isBillingRejectionShape(e) {  // (also exported at module scope for tests)
+    if (!e || typeof e !== "object") return false;
+    const status = Number(e.status ?? e.statusCode ?? e.response?.status);
+    if (status === 401 || status === 403) return true;
+    return /^40[13]\b.*status code/i.test(String(e.message ?? ""));
+  }
+
+
   // Public seams: the scheduler/rollover skip checks (3.1) and health read
   // through these; the park itself is written only by the classifier below.
   isParked(key) {
@@ -991,12 +1006,24 @@ export class ChildManager {
           durationMs: this.now() - startedAt,
           budgetKill: budgetKilled || undefined,
         });
+        // error_kind (classify-out-of-band-billing-rejection 3.x): the FORM
+        // the runner can name at emit time. A confirmed billing rejection is
+        // NOT here — that verdict belongs to the probe, which is
+        // fire-and-forget and lands on the billing_parked event afterwards.
+        // Absent rather than null when no form applies (same discipline as
+        // session/tokens).
+        const errorKind = budgetKilled ? "timeout"
+          : e?.code === -32002 ? "child_exit"
+          : e?.code === -32003 ? "llm_failed"
+          : this.constructor.isBillingRejectionShape(e) ? "billing_unconfirmed"
+          : undefined;
         this.#fleetEmit("turn_ended", entry, {
           turn_kind: kind,
           session: sessionId,
           duration_ms: this.now() - startedAt,
           outcome: "error",
           budget_killed: budgetKilled || undefined,
+          ...(errorKind ? { error_kind: errorKind } : {}),
         });
         this.#memoryObserve(entry, sessionId, kind, "error", null, this.now() - startedAt);
         if (budgetKilled) {
@@ -1009,7 +1036,7 @@ export class ChildManager {
         // the role's pinned key; a billing-gate rejection parks the role.
         // Fire-and-forget with the per-key guards below — it never blocks
         // the error path the caller already holds.
-        if (this.config.billingParkEnabled !== false && e?.code === -32003) {
+        if (this.config.billingParkEnabled !== false && (e?.code === -32003 || this.constructor.isBillingRejectionShape(e))) {
           void this.#classifyBillingFailure(key);
         }
         throw e;
@@ -1811,3 +1838,7 @@ export class ChildManager {
     for (const key of [...this.#listeners.keys()]) this.#stopListener(key);
   }
 }
+
+// Module-scope alias so tests (and other modules) can import the pure predicate
+// without constructing a ChildManager.
+export const isBillingRejectionShape = ChildManager.isBillingRejectionShape;
