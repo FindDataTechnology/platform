@@ -31,6 +31,9 @@ let dbReady = false;
 // `schema_migrations` itself is bootstrapped by the runner (chicken-and-egg),
 // so it does not appear as a numbered migration.
 
+// 迁移链的 head 由数组本身决定（2026-11-10）。测试曾把 head 写成字面量 115，
+// 于是每加一条迁移就有六条断言假红——那是「测的是历史快照，不是当前契约」。
+// 导出这个常量后，断言可以写「跑到 head」而不必跟着数字改。
 const MIGRATIONS = [
   {
     version: 1,
@@ -1232,6 +1235,10 @@ function nowIso() {
 }
 
 export { nowIso };
+
+// 迁移链 head（最后一条迁移的版本号）。测试断言「跑到 head」时用它，
+// 不要写字面量——新增迁移不该让一批断言假红。
+export const SCHEMA_HEAD = MIGRATIONS[MIGRATIONS.length - 1].version;
 
 function bootstrapMigrationsTable() {
   db.exec(`CREATE TABLE IF NOT EXISTS schema_migrations (

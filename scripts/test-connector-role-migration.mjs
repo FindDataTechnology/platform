@@ -30,6 +30,7 @@ test.after(() => {
 });
 
 const db = await import("../db.js");
+const { SCHEMA_HEAD } = await import("../db.js");
 await db.initDb();
 
 const EMAIL = "migration@example.com";
@@ -45,7 +46,7 @@ function columns(table) {
 }
 
 test("6.2 v115 is additive: existing ledger rows, tokens and states are untouched", async () => {
-  assert.equal(schemaVersion(), 115);
+  assert.equal(schemaVersion(), SCHEMA_HEAD);
   assert.ok(columns("connector_binding_ledger").includes("role"));
   assert.ok(columns("connector_role_mappings").includes("provider"));
 
@@ -73,14 +74,16 @@ test("6.2 v115 is additive: existing ledger rows, tokens and states are untouche
   const handle = db.getDb();
   handle.exec("DROP TABLE connector_role_mappings");
   handle.exec("ALTER TABLE connector_binding_ledger DROP COLUMN role");
-  handle.prepare("DELETE FROM schema_migrations WHERE version = 115").run();
+  // 回滚到 v115 之前 = 删掉 >=115 的全部记录。只删 115 那一行不够：
+  // 链上还有 116/117 时 MAX(version) 仍是 117，断言会以「117 !== 114」假红。
+  handle.prepare("DELETE FROM schema_migrations WHERE version >= 115").run();
   assert.equal(schemaVersion(), 114);
   assert.ok(!columns("connector_binding_ledger").includes("role"));
 
   // The upgrade.
   await db.initDb();
 
-  assert.equal(schemaVersion(), 115, "v115 applies once");
+  assert.equal(schemaVersion(), SCHEMA_HEAD, "v115 applies once");
   assert.ok(columns("connector_binding_ledger").includes("role"), "the role column is back");
   assert.equal(
     db.getDb().prepare("SELECT count(*) AS c FROM connector_role_mappings").get().c,
@@ -105,6 +108,6 @@ test("6.2 v115 is additive: existing ledger rows, tokens and states are untouche
 test("6.2 re-running the migration is a no-op (an upgrade may be retried)", async () => {
   const before = db.getConnectorBindingLedgerRow(EMAIL, PACK, "kingdee-cloud");
   await db.initDb();
-  assert.equal(schemaVersion(), 115);
+  assert.equal(schemaVersion(), SCHEMA_HEAD);
   assert.deepEqual(db.getConnectorBindingLedgerRow(EMAIL, PACK, "kingdee-cloud"), before);
 });
