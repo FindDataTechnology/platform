@@ -382,3 +382,16 @@ test("updateProvider keeps the discovery map across a roster edit", async () => 
   const after = llm.listUserProviders().find((p) => p.id === created.id);
   assert.equal(after.discovery["flagged-model"].status, "upstream_down");
 });
+
+// Roster order is policy: dshModels[0] is the default and the list order is the
+// fallback order. 2026-11-09 (24h): glm-5.3-flash ran 2 ok / 55 failed (96%)
+// while deepseek-v4.1-flash ran 147/92 (38%) — and glm sat third, so it was the
+// first fallback, receiving traffic exactly when the deepseek budget ran dry.
+test("roster: glm-5.3-flash 降到队尾（96% 失败的链路不该是首选后备）", async () => {
+  const prof = await import("../dsh-profile.js");
+  const ids = prof.volcesModelIds();
+  const gi = ids.indexOf("glm-5.3-flash");
+  const di = ids.indexOf("deepseek-v4.1-flash");
+  assert.ok(gi > 0 && di === 0, "deepseek 仍是首选（dshModels[0] 是默认）");
+  assert.equal(gi, ids.length - 1, "glm 保留席位但在队尾：显式绑定仍能解析，兜底不再先给它");
+});

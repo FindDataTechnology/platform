@@ -61,7 +61,6 @@ const MCP_CONFIG_PATH = resolve(process.env.MCP_CONFIG_PATH || "mcp.json");
 const VOLCES_MODELS = [
   { id: "deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash", contextWindow: 128000, maxTokens: 32768 },
   { id: "deepseek-v4-pro", name: "DeepSeek V4 Pro", contextWindow: 128000, maxTokens: 32768 },
-  { id: "glm-5.3-flash", name: "GLM 5.3 Flash", contextWindow: 128000, maxTokens: 32768 },
   { id: "cohere/north-mini-code:free", name: "Cohere North Mini Code (free)", contextWindow: 128000, maxTokens: 8192 },
   { id: "dots-studio/dots-3-note-preview:free", name: "Dots 3 Note Preview (free)", contextWindow: 128000, maxTokens: 8192 },
   { id: "liquid/lfm-2.5-2.6b:free", name: "Liquid LFM 2.5 2.6B (free)", contextWindow: 128000, maxTokens: 8192 },
@@ -72,6 +71,13 @@ const VOLCES_MODELS = [
   { id: "poolside/laguna-s-2.1:free", name: "Poolside Laguna S 2.1 (free)", contextWindow: 128000, maxTokens: 8192 },
   { id: "google/gemma-4-26b-a4b-it:free", name: "Gemma 4 26B A4B (free)", contextWindow: 128000, maxTokens: 8192 },
   { id: "poolside/laguna-xs-2.1:free", name: "Poolside Laguna XS 2.1 (free)", contextWindow: 128000, maxTokens: 8192 },
+  // glm-5.3-flash is DEMOTED to the tail (2026-11-09 measurement, 24h): **2 ok / 55 failed
+  // (96%)** while deepseek-v4.1-flash ran 147/92 (38%). It used to sit third, i.e. it was the
+  // first fallback — and when the deepseek budget ran out (seen at 101% tonight) traffic
+  // landed exactly there. Selection bias is real (it is picked in bad moments), but routing
+  // to a lane that fails 96% of the time helps nobody; it keeps its seat at the end so an
+  // explicit per-post binding still resolves.
+  { id: "glm-5.3-flash", name: "GLM 5.3 Flash", contextWindow: 128000, maxTokens: 32768 },
 ];
 
 // Thinking levels a model may be asked for. dsh-llm resolves an explicit effort
