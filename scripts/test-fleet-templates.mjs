@@ -492,6 +492,9 @@ const SEED_ORCHESTRATION_NARRATIVE = {
   "content-factory-fleet.seed.json": { trigger: 1, handoff: 2, dispatch: 1 }, // weekly pipeline
   "intel-brief-fleet.seed.json": { trigger: 1, handoff: 1 }, // patrol→handoff→digest chain
   "invest-morning-fleet.seed.json": { trigger: 1, handoff: 1 }, // cascade morning meeting
+  // add-investment-trading-fleet: 盘前研究→组合→开盘执行（handoff 串起），
+  // 收盘复盘独立窗口（trigger），执行受阻时派单给被动风控岗（dispatch）。
+  "invest-trading-fleet.seed.json": { trigger: 4, handoff: 2, dispatch: 1 },
   "service-desk-fleet.seed.json": { trigger: 1, event: 1 }, // inbound bot wake
   "product-intro-fleet.seed.json": { dispatch: 5 }, // receptionist star: guide→5 line experts (add-product-intro-team)
 };
