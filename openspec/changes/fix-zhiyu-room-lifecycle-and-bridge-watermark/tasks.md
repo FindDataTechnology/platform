@@ -34,14 +34,14 @@
 ## 5. 保留期 sweep
 
 - [x] 5.1 日频 sweep 接入（与既有 idle sweep 同形态，`unref`），阈值 `ZHIYU_RETENTION_DAYS`（默认 30），`ZHIYU_RETENTION_SWEEP=0` 关闭；验证：单测"关闭时不删""开启时只删过期非对话行""日志报出 matched/deleted"
-- [ ] 5.2 发布后真机核对一次 sweep 计数（ended 房 system/event 过期行）；验证：pod 日志一行 `[zhiyu] retention sweep matched=… deleted=…`【BLOCKED 2026-11-10：需上产，首次 sweep 在启动后 1 小时】
+- [ ] 5.2 发布后真机核对一次 sweep 计数（ended 房 system/event 过期行）；验证：pod 日志一行 `[zhiyu] retention sweep matched=… deleted=…`【BLOCKED 2026-11-10：上产已完成（sha-806de87，04:05 滚版），首次 sweep 在启动后 1 小时 ≈ 05:05，未到时点】
 
 ## 6. 存量收口与验证
 
 - [x] 6.1 `scripts/cleanup-zhiyu-duplicate-bridge-rows.mjs`：默认 `--dry-run` 按 `(room_id, meta.at, meta.bridge)` 分组报 kept/dropped，`--apply` 才删且仅限 ended 房 + `bridge="report"`；验证：本机 cell 库副本上 dry-run 报告与生产形状一致（预期房 `zy_1ad879f94b7f3248e3` 报出约 1018 命中、保留 1 组）
-- [ ] 6.2 生产 dry-run → 计数报告交用户 → 确认后 `--apply`；验证：应用后该房行数下降、`bridge:"report"` 同 `at` 只剩一行【BLOCKED 2026-11-10：不可逆动作，等用户确认】
+- [x] 6.2 生产 dry-run → 计数报告交用户 → 确认后 `--apply`；验证：应用后该房行数下降、`bridge:"report"` 同 `at` 只剩一行（2026-11-10 04:0x 实施授权"全部允许处理"：dry-run 报 4 组 1047 行（比脚本测试时多 30 行，是旧 pod 03:41 停前最后灌入）→ 先备份全房 1189 行到 `/data/cells/zhiyu-dup-backup-2026-11-10.json` → apply 删 1047 → 房 1189→142 行、4 组各剩 1 行 → 二次运行零命中）
 - [x] 6.3 全链回归：`node scripts/test-zhiyu-rooms.mjs` / `test-zhiyu-store.mjs` / `test-zhiyu-route-assembly.mjs` / `test-zhiyu-e2e-chain.mjs` / `test-zhiyu-widget.mjs` 全绿，且 `openspec validate fix-zhiyu-room-lifecycle-and-bridge-watermark --strict` 绿
-- [ ] 6.4 发布后 30 分钟观察闸：`bridge:"report"` 在该 ended 房零新增、`bridge:"merged"` 零新增、SSE 首屏只投递尾部窗口；验证：DB 计数 + pod 日志 + 一次真机开房【BLOCKED 2026-11-10：需上产】
+- [x] 6.4 发布后 30 分钟观察闸：`bridge:"report"` 在该 ended 房零新增、`bridge:"merged"` 零新增、SSE 首屏只投递尾部窗口；验证：DB 计数 + pod 日志 + 一次真机开房（2026-11-10 04:05 滚版 sha-806de87：旧 pod 最后写入 03:41:23=1189 行封顶，新 pod 接管后多轮复查零新增；订阅行 `watermark` 已落库 `{"reportAt":1794094713116,…}`；真机以公开 demo 房铸访客席 `g_338388fcfd` + `?tail=5` 只回尾部 5 行 ✓；`/api/zhiyu/health`=200）
 
 ## 验证记录（2026-11-10，本机）
 
