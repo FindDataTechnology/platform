@@ -936,3 +936,47 @@ test("template: a member may target an auditor (round-trips through export)", as
   );
   assert.equal(exported.fleet.members[1].target.kind, "auditor", "导出不得把审计官降级");
 });
+
+// ── 审计官模板落地后必须**仍然是** auditor（2026-11-10）──────────────────────
+//
+// 上一版只在「解析/导出」两层支持 auditor。实例化器没有对应分支，targetKind
+// 会回落到 "persona"——岗位还在、名字还在，「会唱反调」这件事没了，且零报错。
+// 这条测试盯的是落地面，不是形状面。
+
+test("template: provisioning an auditor member yields targetKind=auditor, not persona", async () => {
+  const { provisionFleetFromTemplate } = await import("../server/fleet-provisioner.js");
+  const created = [];
+  const out = await provisionFleetFromTemplate({
+    packId: "pack_x",
+    version: "1.0.0",
+    ownerEmail: "owner@test",
+    manifest: {
+      fleet: {
+        name: "个人幕僚团",
+        members: [
+          { ref: "chief", title: "幕僚长", parentRef: null,
+            target: { kind: "existing-persona", id: "preset-chief" }, cadence: null },
+          { ref: "aud", title: "审计官", parentRef: "chief",
+            target: { kind: "auditor", id: "preset-aud" }, cadence: null },
+        ],
+      },
+    },
+    deps: {
+      catalogAgentIds: () => new Set(["preset-chief", "preset-aud"]),
+      resolveExisting: () => true,
+      reconcile: async () => {},
+      db: {
+        createFleet: (f) => ({ id: f.id ?? "f_new", ...f }),
+        createMember: (m) => { created.push(m); return m; },
+        getFleet: () => null,
+        findPostByTarget: () => null,
+        findFleetByTemplate: () => null,
+      },
+    },
+  });
+  assert.equal(out.ok, true, JSON.stringify(out.error ?? out));
+  const aud = created.find((m) => m.title === "审计官");
+  assert.ok(aud, "审计官岗位应被创建");
+  assert.equal(aud.targetKind, "auditor", "落地后必须仍是 auditor（回落 persona 等于静默丢掉职责）");
+  assert.equal(aud.targetId, "preset-aud");
+});

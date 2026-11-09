@@ -79,6 +79,14 @@ export async function provisionFleetFromTemplate({
       if (!deps.catalogAgentIds().has(m.target.presetId)) {
         degraded = true;
       }
+    } else if (m.target.kind === "auditor") {
+      // 审计官（2026-11-10）：模板能声明它，落地就必须真是它。缺了这一支，
+      // targetKind 会回落到 "persona"——模板里的审计官被静默建成普通 persona，
+      // 岗位还在、名字还在，但「会唱反调」这件事没了，且没有任何报错。
+      // 解析链与 persona 相同（它就是受约束的 persona），差别在工具面与准入。
+      targetKind = "auditor";
+      targetId = m.target.id;
+      degraded = !deps.resolveExisting({ kind: "persona", id: m.target.id });
     } else if (m.target.kind === "existing-persona") {
       targetKind = "persona";
       targetId = m.target.id;
