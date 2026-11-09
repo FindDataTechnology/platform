@@ -136,7 +136,7 @@ export class ChildManager {
   #probeInFlight = new Set(); // `${baseUrl}|${keyValue}` → a probe is running (per-key guard)
   #probeLastAt = new Map(); // `${baseUrl}|${keyValue}` → ts of the last probe (60 s floor)
 
-  constructor({ config, registryClient, clientFactory, log = console, now = () => Date.now(), notifyFetchImpl, probeFetchImpl, events = null, harnessRegistry = null }) {
+  constructor({ config, registryClient, clientFactory, log = console, now = () => Date.now(), notifyFetchImpl, probeFetchImpl, events = null, harnessRegistry = null, mandateVerdictClient = null }) {
     // Fleet memory (add-fleet-memory-v1 D6): null unless enabled+configured —
     // every memory touch below is inert by construction when this is null.
     this.memory = config.memoryEnabled && config.memoryUrl && config.memoryToken
@@ -146,6 +146,9 @@ export class ChildManager {
     this.config = config;
     this.registryClient = registryClient;
     this.clientFactory = clientFactory;
+    // 对外披露裁决客户端（add-principal-disclosure-gate 1.6）。为 null 时对外
+    // 车道一律拒绝发出（失败关闭）；内部车道不查它。
+    this.mandateVerdictClient = mandateVerdictClient;
     // Harness registry (add-harness-adapter D5): descriptor-declared harness →
     // adapter. Built from the runner's ACP allowlist; dsh is always present.
     this.harnessRegistry = harnessRegistry ?? createHarnessRegistry({
@@ -977,6 +980,28 @@ export class ChildManager {
           ...(() => { const t = tokensOf(out?.usage); return t == null ? {} : { tokens: t }; })(),
         });
         this.#memoryObserve(entry, sessionId, kind, "ok", tokensOf(out?.usage), this.now() - startedAt);
+        // 对外披露闸 (add-principal-disclosure-gate 1.6)。只在**对外车道**上生效：
+        // 调用方声明了 mandateDomain 才算「这句话要说给外部听」。舰队/自迭代回合
+        // 没有这一项，行为与改造前逐字节一致。
+        //
+        // 失败关闭：取不到裁决（超时/异常/未配置）就不发，而不是放行。因此这里
+        // 抛出而不是返回空文本——空文本会被上游当成「模型没说话」，而实际上是我
+        // 们拦下了它，两者不能混为一谈。
+        const gateDomain = options?.mandateDomain ?? entry?.mandateDomain ?? null;
+        if (gateDomain && typeof out?.text === "string" && out.text.trim()) {
+          const verdict = await this.#mandateVerdict({
+            domain: gateDomain,
+            text: out.text,
+            declaredSources: options?.declaredSources ?? [],
+            channelRevocable: options?.channelRevocable === true,
+          });
+          if (!verdict?.ok) {
+            throw Object.assign(
+              new Error(`outbound withheld by disclosure gate: ${verdict?.reason ?? "no verdict"}`),
+              { code: -32013, violations: verdict?.violations ?? [] },
+            );
+          }
+        }
         return out;
       } catch (e) {
         // Budget kill (add-serving-budgets D3): the child's timeout marker
@@ -1099,6 +1124,25 @@ export class ChildManager {
         }
       } catch { /* capture is never load-bearing for a turn */ }
     };
+  }
+
+  /**
+   * 向 cell 取一次披露裁决（design D8）。runner 侧**不缓存**策略副本：缓存的
+   * 过期窗口就是越权窗口，而越权窗口无法被测试覆盖。
+   *
+   * 未注入客户端时返回 `{ok:false, reason:"no_verdict_client"}`——失败关闭。
+   * 对外车道的部署必须注入；未注入等于「不敢发」，这是安全的默认值。
+   */
+  async #mandateVerdict({ domain, text, declaredSources, channelRevocable }) {
+    const client = this.mandateVerdictClient;
+    if (typeof client !== "function") return { ok: false, reason: "no_verdict_client" };
+    try {
+      const verdict = await client({ domain, text, declaredSources, channelRevocable });
+      if (!verdict || typeof verdict !== "object") return { ok: false, reason: "bad_verdict" };
+      return verdict;
+    } catch (e) {
+      return { ok: false, reason: `verdict_error: ${e?.message || e}` };
+    }
   }
 
   #memoryObserve(entry, sessionId, kind, outcome, tokens, durationMs) {
