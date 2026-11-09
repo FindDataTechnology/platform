@@ -13,7 +13,7 @@
 
 import { chromium } from "playwright";
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -31,15 +31,6 @@ const note = (s, ok, extra = "") => {
   steps.push(`${ok ? "PASS" : "FAIL"} ${s}${extra ? " — " + extra : ""}`);
   console.log(steps.at(-1));
 };
-
-function dotenv(key) {
-  try {
-    const m = readFileSync(path.join(ROOT, ".env"), "utf8").match(new RegExp(`^${key}=(.*)$`, "m"));
-    return m ? m[1].trim() : null;
-  } catch {
-    return null;
-  }
-}
 
 const env = {
   ...process.env,

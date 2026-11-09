@@ -12,7 +12,7 @@ import fs from "node:fs";
 import { storeDir } from "../../paths.js";
 import * as dbModule from "../../db.js";
 import { mergeMandatePolicies, normalizeMandatePolicy } from "../../lib/personal-mandate.js";
-import { domainFor, normalizeDomainMap } from "../../lib/personal-domain-map.js";
+import { normalizeDomainMap } from "../../lib/personal-domain-map.js";
 import { normalizeRuleText, ruleKey } from "../../lib/precedent-candidate.js";
 import { classifyLegacyDecision } from "../../lib/precedent-grade.js";
 

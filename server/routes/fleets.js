@@ -26,7 +26,7 @@ import { validateOrchestration, expandedEdges, dispatchAllowed, constraintsOf, C
 import { validateFleetDraft, applyFleetDraft } from "../fleet-architect.js";
 import { splitToolTarget } from "../tool-turn.js";
 import { resolveServerEndpoint, resolveStdioServerConfig } from "../../lib/action-executor.js";
-import { classifyProvenance, consistency, isCitableGrade } from "../../lib/precedent-grade.js";
+import { classifyProvenance } from "../../lib/precedent-grade.js";
 import { auditorAllowedFor, validateAuditorToolFace, AUDITOR_VERDICTS, isVerdict } from "../../lib/auditor-tool-face.js";
 import { domainFor } from "../../lib/personal-domain-map.js";
 import { validateRule } from "../../lib/precedent-candidate.js";

@@ -57,7 +57,7 @@ console.log("AUDITOR SMOKE OK");
 
 // ── 1.2 / 1.4 事项接入：默认全关；开启后落域 ─────────────────────────────────
 
-const { domainFor, normalizeDomainMap } = await import("../lib/personal-domain-map.js");
+const { domainFor } = await import("../lib/personal-domain-map.js");
 
 assert.deepEqual(
   f.getPersonalDomainMap().map((e) => e.enabled),
@@ -426,13 +426,12 @@ console.log("BOUNDARIES OK");
   const fleetId = "f_aud_bridge";
   try { f.createFleet({ id: fleetId, name: "审计桥", ownerEmail: "o@t" }); } catch { /* exists */ }
   f.setCellMandatePolicy({ version: 2, domains: { ops: { mode: "draft" } } });
-  let audId;
   try {
-    audId = f.createMember({
+    f.createMember({
       id: "m_aud_bridge", fleetId, title: "审计官", targetKind: "auditor", targetId: "preset-aud",
       cadence: { cron: "0 * * * *", tz: "Asia/Shanghai", enabled: true },
-    }).id;
-  } catch { audId = "m_aud_bridge"; }
+    });
+  } catch { /* exists */ }
   f.appendDecision({
     id: "aud_d1", fleetId, memberId: "m_worker", question: "要不要延期",
     options: [{ value: "yes" }, { value: "no" }], route: "deputy", category: "routine-ops", domain: "ops",

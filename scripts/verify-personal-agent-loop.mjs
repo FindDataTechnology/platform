@@ -29,7 +29,7 @@ fs.mkdirSync(process.env.DSH_HOME, { recursive: true });
 const { initDb } = await import("../db.js");
 const { createFleetDatabase, setFleetDatabase } = await import("../server/routes/fleets-db.js");
 const { domainFor } = await import("../lib/personal-domain-map.js");
-const { agentMayHandle, resolveMandate } = await import("../lib/personal-mandate.js");
+const { agentMayHandle } = await import("../lib/personal-mandate.js");
 const { classifyProvenance, canPromoteToAuto } = await import("../lib/precedent-grade.js");
 const { gateOutboundMessage } = await import("../lib/outbound-message.js");
 
