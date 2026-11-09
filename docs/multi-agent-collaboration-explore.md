@@ -332,6 +332,15 @@
 
 `dsh-profile.js` 的注释写着「Order is policy」——glm 排第三，即 deepseek 之后的第一顺位后备。于是「主模型超额」这个上游事实，被放大成「整站大半回合失败」。处置：把 glm 降到队尾（保留席位，显式 per-post 绑定仍解析），并用用例钉住顺序（`first=deepseek`、`glmIndex=len-1`）；反证：移回第三位 → 红。
 **限定**：glm 的 96% 有选择偏差（它多在 deepseek 已经不行时才被选中）。但即使如此，把流量优先导给它也是净损失；且它自身那 3 次 overflow 发生在 139k–147k 输入（声明窗口 128k），说明它也不是"窗口更宽"的替代品。
+
+**改代码不够：每个 cell 还有一份 operator override（2026-11-09 夜，同一件事的第二层）**：
+`dsh-profile.js:136` 的解析顺序是 **`override > env > baked VOLCES_MODELS`**。我改的是 baked 默认值，而 cell `1da519d4` 的 `data/llm-providers.json` 里存着 **2026-10-31 写下的 override**（16 个模型，glm 在第 4 位），把烘焙列表整片盖住——**所以第一次「已上产生效」的说法是错的**，代码对了、线上仍按 override 跑。
+处置：走 admin API 改 override，而不是手改 JSON ——
+`PUT /api/llm/providers/volces {models:[…]}`（`normalizeModelsInput` 只认对象数组，只给 id 会丢 name/contextWindow/maxTokens），
+请求必须带 `x-forwarded-groups: platform`（`ADMIN_GROUPS=platform`），否则 `403 Admin group required`；
+改完 GET 复核 `glmIndex=15/16`。回滚 = `POST /api/llm/providers/volces/clear-override`（恢复烘焙值）。
+**留下的判据**：以后凡是改 roster/路由，必须同时问「这个 cell 有没有 override」——`grep volcesOverride /data/cells/*/data/llm-providers.json`，否则改了等于没改。
+
 **没解决的那半**：额度本身。`model_budget` 到 101% 之后回合只能 `skipped`——这一层仍是产品决策（加预算 / 加池 / 降频），代码侧只保证「不再往坏链路送」。
 
 **今晚滚动的验证结论（正面）**：`turn_contract_refused=0`（新加的 turn 契约门在产零误伤）；四个 cell 的滚动后小时段与滚动前同量级，无新塌方。
