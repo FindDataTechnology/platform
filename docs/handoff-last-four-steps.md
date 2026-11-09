@@ -116,3 +116,15 @@ curl -sI https://github.com/FindDataTechnology/platform/blob/main/docs/ecosystem
 **实测结论：`fixme` 是对的，基线那侧过期。** 把两条临时启用后跑，`getByTestId('custom-presets-page')` 找不到——因为 `CustomPresetsPage.tsx` 虽然还在，**已无任何路由挂载它**（门口被 IA 改动撤了）。测试逻辑没坏，坏的是入口；`fixme` 注释也写着"门口一落地就翻回来"。合并时保留 `fixme` 即可。
 
 > 与 `settings/PluginsSection.tsx` 的区别值得记住：那个我**删了**（被更强的 `PluginCatalogView` 取代，留着会被误接）；`CustomPresetsPage` **不能删**（它的测试在等门口回来，删了等于抹掉一个待办）。孤儿页面 vs 孤儿组件，处置相反。
+
+---
+
+## 关于在 `scs001/platform-image-verify` 上跑 CI 的实测（2026-11-10）
+
+想用「推到 mirror 仓 + 派发 CI」做一次干净环境验证时踩到的：
+
+- 该仓最近六次 `CI` run **全部是 `cancelled`**，时长 12.7 / 15.2 / 15.2 / 30.0 分钟——因为它设计成「QUEUED, not cancelling」而本工作区多会话各自切快照，后推的会把前一个顶掉。**`cancelled` 在这里不是失败信号。**
+- 手动 `gh workflow run CI --ref <branch>` 可以跑起来，但会**长时间停在 `Unit tests`**（我这次 53 分钟未结束，而 workflow 注释写的是 ~26 分钟）；`gh run view --json updatedAt` 对 in-progress **不刷新**，别拿它判断进度。
+- 能确认到的干净环境证据：`Lint (Biome)` ✅、`Typecheck (web)` ✅、`dsh adapter boundary (ADR-0023)` ✅（这些步骤先结束）。
+
+**结论**：把该仓的 CI 当"必须绿"的门禁会白等；要干净环境验证，用 **T1 公开仓免费线**出片后看真实构建，或本地 `npm run test:unit` 分批跑。
