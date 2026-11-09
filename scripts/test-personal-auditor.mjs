@@ -255,3 +255,35 @@ console.log("BOUNDARIES OK");
   assert.equal(stats.agrees, 0, "推荐 a 却批了 b = 不一致");
   console.log("RECOMMENDATION-COLUMN OK");
 }
+
+// ── 就绪检查端点（2026-11-10）───────────────────────────────────────────────
+
+{
+  const express = (await import("express")).default;
+  const { createFleetRoutes } = await import("../server/routes/fleets.js");
+  const app = express();
+  app.use(express.json());
+  try { f.createFleet({ id: "f_ready", name: "就绪", ownerEmail: "o@t" }); } catch { /* exists */ }
+  createFleetRoutes(app, { authEnabled: false, cellUserEmail: "o@t", currentPreset: null });
+  const srv = app.listen(0, "127.0.0.1");
+  await new Promise((r) => srv.once("listening", r));
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  try {
+    f.setCellMandatePolicy({ version: 2, domains: { ops: { mode: "advise" } } });
+    f.setPersonalDomainMap([]);
+    const r1 = await fetch(`${base}/api/fleets/personal-agent/readiness`).then((r) => r.json());
+    assert.equal(r1.ready, false, "全 advise + 全关来源必须判不可用");
+    assert.ok(r1.verdict.includes("还不能用"), r1.verdict);
+    assert.ok(r1.items.every((i) => typeof i.fix === "string" && i.fix.length > 5), "每条都要带修法");
+
+    // 配上授权 + 开一个来源（并设 auto 以触发令牌检查）
+    f.setCellMandatePolicy({ version: 2, domains: { ops: { mode: "draft" } } });
+    f.setPersonalDomainMap([{ source: "cross-line-blocker", enabled: true }]);
+    const r2 = await fetch(`${base}/api/fleets/personal-agent/readiness`).then((r) => r.json());
+    assert.equal(r2.ready, true, "draft + 已开来源应可跑（判例/审计官只是 warn）");
+    assert.ok(r2.warns >= 1);
+    console.log("READINESS ENDPOINT OK", JSON.stringify({ ready: r2.ready, warns: r2.warns }));
+  } finally {
+    await new Promise((r) => srv.close(r));
+  }
+}

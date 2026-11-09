@@ -136,6 +136,20 @@ export MANDATE_VERDICT_TOKEN="$(openssl rand -hex 24)"
 **要真正打通**，需要在 `fd-memory` 给页面加一个敏感度维度（与现有 layer 正交），
 并在读面按它过滤。那是独立 change（跨仓），不随本次升级。
 
+## 四之三、就绪检查（新增，只读）
+
+```bash
+node scripts/personal-agent-doctor.mjs [--db <fleets.db>] [--fleet <id>]   # 退出码 0=可用 1=有阻塞
+GET /api/fleets/personal-agent/readiness                                    # 同一份结论
+```
+
+七处开关分散在三处，配错的表现都是「代理很安静」——和「没配好」一模一样。它把
+「安静」拆成一条结论 + 每条的修法，并区分两类：`blocked`（这状态下它不会做任何有
+价值的事，或做了不安全）与 `warn`（能跑，但你大概不是这个意思，例如判例为零 = 盲判）。
+
+**已知边界**：这块文案是服务端中文，英文界面里会显中文——与本仓既有做法一致
+（裁决摘要、拍板文本同为服务端中文），未做半套翻译。
+
 ## 五、顺带修掉的一个既有缺陷
 
 `deserializeDecision` 的 `recommendation` 读的是 `row.resolution`——推荐值写进列却从不读回。实测两态：未决事项恒为 `null`（UI 的「推荐」那行从来没显示过），已决事项把 `resolution` 的 JSON 当推荐值打印。

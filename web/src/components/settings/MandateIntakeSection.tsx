@@ -18,6 +18,9 @@ import { useTranslation } from "react-i18next";
 type Mapping = { source: string; domain: string; enabled: boolean };
 type Stats = { samples: number; agrees: number; rate: number | null };
 
+type ReadinessItem = { id: string; severity: "blocked" | "warn"; ok: boolean; title: string; detail: string; fix: string };
+type Readiness = { ready: boolean; blocked: number; warns: number; verdict: string; items: ReadinessItem[] };
+
 const SOURCES = ["cross-line-blocker", "supplier-thread", "people-schedule"] as const;
 const LEVELS = ["public", "internal", "confidential", "hr", "finance"] as const;
 
@@ -26,6 +29,7 @@ export function MandateIntakeSection() {
   const [map, setMap] = useState<Mapping[] | null>(null);
   const [consistency, setConsistency] = useState<Record<string, Stats>>({});
   const [levelSamples, setLevelSamples] = useState<Record<string, number>>({});
+  const [readiness, setReadiness] = useState<Readiness | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -37,6 +41,8 @@ export function MandateIntakeSection() {
       setMap(Array.isArray(policyBody.domainMap) ? policyBody.domainMap : []);
       setConsistency(policyBody.consistency ?? {});
       setLevelSamples(policyBody.levelSamples ?? {});
+      const rRes = await fetch("/api/fleets/personal-agent/readiness");
+      if (rRes.ok) setReadiness(await rRes.json().catch(() => null));
       setError(null);
     } catch (e) {
       setError(String((e as Error).message ?? e));
@@ -81,6 +87,29 @@ export function MandateIntakeSection() {
   return (
     <div className="flex flex-col gap-6" data-testid="mandate-intake-section">
       <p className="text-sm text-muted-foreground">{t("settings.mandate.intake.hint")}</p>
+
+      {/* 就绪结论：七个开关分散在三处，配错的表现是「代理很安静」——和「没配好」
+          一模一样。这里先给一句结论，再给每条修法。 */}
+      {readiness ? (
+        <div
+          data-testid="mandate-readiness"
+          data-ready={readiness.ready ? "1" : "0"}
+          className={
+            readiness.ready
+              ? "rounded-lg border border-border bg-muted px-3 py-2 text-sm"
+              : "rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm"
+          }
+        >
+          <div className="font-medium">{readiness.verdict}</div>
+          <ul className="mt-1 flex flex-col gap-1 text-xs text-muted-foreground">
+            {readiness.items.filter((i) => !i.ok).slice(0, 4).map((i) => (
+              <li key={i.id} data-testid={`mandate-readiness-${i.id}`}>
+                {i.severity === "blocked" ? "✗" : "!"} {i.title} — {i.fix}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       {error ? <p className="text-sm text-destructive" data-testid="mandate-intake-write-error">{error}</p> : null}
 
       <ul className="flex flex-col divide-y divide-border rounded-lg border border-border">

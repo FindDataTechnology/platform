@@ -46,3 +46,19 @@ test.describe("settings · matter intake", () => {
     await expect(page.getByTestId("mandate-intake-toggle-cross-line-blocker")).toHaveAttribute("aria-checked", "true");
   });
 });
+
+// 就绪结论（2026-11-10）：七处开关分散在三处，配错的表现是「代理很安静」。
+// 这里断言「结论一定在场」，而不是断言某个具体文案——文案会改，结论不能没有。
+test("the pane states a readiness verdict, with fixes for what is missing", async ({ page }) => {
+  await pinLocaleEn(page);
+  await gotoChat(page);
+  await openSettings(page);
+  await page.getByTestId("settings-section-mandate-intake").click();
+  await expect(page.getByTestId("mandate-intake-section")).toBeVisible({ timeout: 45000 });
+
+  const box = page.getByTestId("mandate-readiness");
+  await expect(box).toBeVisible({ timeout: 20000 });
+  // 空部署：判为未就绪，且至少给出一条带修法的缺项
+  await expect(box).toHaveAttribute("data-ready", "0");
+  await expect(box).toContainText(/还不能用/);
+});

@@ -30,6 +30,7 @@ import { auditorAllowedFor, validateAuditorToolFace, AUDITOR_VERDICTS, isVerdict
 import { domainFor } from "../../lib/personal-domain-map.js";
 import { validateRule } from "../../lib/precedent-candidate.js";
 import { agentMayHandle } from "../../lib/personal-mandate.js";
+import { assessPersonalAgent } from "../../lib/personal-agent-readiness.js";
 import { fleetModelChoiceError, resolveModelChain, validateConfigDims, effortUnionFrom } from "../fleet-model.js";
 import { fetchWithTimeout } from "../../lib/fetch-with-timeout.js";
 import {
@@ -2346,6 +2347,47 @@ export function createFleetRoutes(app, ctx = null) {
 
   // 主人收回委托：route=deputy 的 open 条目转回 owner（design：主人可随时
   // 收回；deputy 队列随之移除）。
+  // 就绪检查（2026-11-10）：七个开关分散在三处，配错的表现是「代理很安静」——
+  // 和「没配好」一模一样。这个端点把「安静」拆成一句可读结论 + 每条修法。
+  // 只读，不改任何状态。
+  router.get("/personal-agent/readiness", (req, res) => {
+    try {
+      const user = resolveUser(req);
+      if (!user) return res.status(401).json({ error: "Authentication required" });
+      const db = getFleetDatabase();
+      const fleetId = req.query.fleetId ? String(req.query.fleetId) : null;
+      const mandate = fleetId ? db.getFleetMandatePolicy(fleetId) : db.getCellMandatePolicy();
+
+      const fleets = fleetId ? [{ id: fleetId }] : db.listFleets().filter((f) => f.state !== "archived");
+      const hasAuditor = fleets.some((f) =>
+        (db.listMembers?.(f.id) ?? []).some((m) => m.targetKind === "auditor"),
+      );
+
+      const consistency = {};
+      for (const d of Object.keys(mandate?.domains ?? {})) {
+        consistency[d] = fleetId ? db.decisionConsistency({ fleetId, domain: d }) : db.decisionConsistency({ domain: d });
+      }
+      const precedents = fleets.reduce(
+        (n, f) => n + (db.listCitablePrecedents?.({ fleetId: f.id, limit: 500 }) ?? []).length,
+        0,
+      );
+
+      const result = assessPersonalAgent({
+        mandate,
+        domainMap: db.getPersonalDomainMap(),
+        hasAuditor,
+        verdictTokenConfigured: Boolean(String(process.env.MANDATE_VERDICT_TOKEN ?? "").trim()),
+        citablePrecedents: precedents,
+        levelSamples: db.outboundLevelSamples(),
+        consistency,
+      });
+      res.json(result);
+    } catch (err) {
+      console.error("[fleets] personal agent readiness error:", err.message);
+      res.status(500).json({ error: err.message || "internal error" });
+    }
+  });
+
   // 判例候选 (widen-deputy-to-personal-domains 4.x)。候选**永不直接生效**：
   // 提议只落候选，只有主人能批准。被拒的候选连同理由保留下来，审计官上下文
   // 会读到它——否则同一条候选会被反复提上来，白烧人一次审阅。
