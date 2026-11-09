@@ -273,7 +273,9 @@ function meteringOf(request, job, outcome) {
 // order is pinned against resolveTaskCarrier by test.
 export function derivedLaneCarrier({ member = null, fleet = null, targetKind = null } = {}) {
   if (targetKind === "a2a") return "remote";
-  if (targetKind !== "persona") return null;
+  // 审计官与 persona 同族：它在本机跑，就该有本机车道标记。原来写死 !== "persona"
+  // 会让审计官回合的 carrier 恒为 null——「无车道」和「本机」是两件事。
+  if (!isPersonaBackedTargetKind(targetKind)) return null;
   const val = (v) => (["cell", "worker", "runner"].includes(v) ? v : null);
   const rc =
     val(member?.carrier) ??

@@ -262,10 +262,12 @@ export async function igniteFleetEdges({ db, engine, job, out, ledgerTurn = null
         // handles (library id + workspace path), so the successor reuses them
         // instead of regenerating. Persona only, and absent when the upstream
         // produced none.
+        // persona-only: 编导边的目标；审计官不进工作图（orchestration 已显式拒绝）
         (target.targetKind === "persona" && artifactSection ? `\n\n${artifactSection}` : "") +
         // add-fleet-edge-context D1: the fleet view rides along, rendered at the
         // engine's one injection seam. Persona only — an a2a target is another
         // service, and a tool target's prompt IS its JSON arguments.
+        // persona-only: 同上——边上下文只注入给边目标
         (target.targetKind === "persona" ? "\n\n{{fleetEdgeContext}}" : ""),
       ...(target.targetKind === "a2a" ? { agent: target.targetId } : { persona: rosterPresetId(target.targetId) }),
       sessionTitle: `接棒 · ${target.title}`,
@@ -295,6 +297,7 @@ export async function igniteFleetEdges({ db, engine, job, out, ledgerTurn = null
   for (const e of fanouts) {
     const agg = e.aggregate ?? { kind: "all" };
     const judge = agg.kind === "judge" ? db.getMember(agg.judge) : null;
+    // persona-only: fanout 裁判；审计官不得当裁判（它只出异议，不出结论）
     if (agg.kind === "judge" && (!judge || judge.fleetId !== fleetId || judge.targetKind !== "persona")) continue;
     const summary = out?.ok === true
       ? String(out.text ?? "").slice(0, 2000) || "(upstream produced no text)"
@@ -332,8 +335,10 @@ export async function igniteFleetEdges({ db, engine, job, out, ledgerTurn = null
           `【舰队并行扇出】上游岗位「${db.getMember(memberId)?.title ?? memberId}」回合结束,你与同波同伴并行接令(轮次 1/${rounds})。\n` +
           `上游结果:\n${summary}` +
           // add-fleet-artifact-handoff: same handles, same reason as handoff.
+          // persona-only: 编导边的目标；审计官不进工作图
           (target.targetKind === "persona" && artifactSection ? `\n\n${artifactSection}` : "") +
           // add-fleet-edge-context D1: same seam, same reason as handoff.
+          // persona-only: 同上
           (target.targetKind === "persona" ? "\n\n{{fleetEdgeContext}}" : ""),
         ...(target.targetKind === "a2a" ? { agent: target.targetId } : { persona: rosterPresetId(target.targetId) }),
         sessionTitle: `扇出 · ${target.title}`,

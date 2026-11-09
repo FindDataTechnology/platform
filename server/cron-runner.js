@@ -1314,6 +1314,7 @@ export function buildClusterDigest({ clusterName, results, policy }) {
       lines.push(`- ${r.name}：${r.status === "skipped" ? `跳过——${r.reason}` : `失败——${r.error || "未知错误"}`}`);
     }
   }
+  // persona-only: 措辞覆盖「本地串行」；审计官同属本地串行，提示语不必逐类型列举
   if (policy?.allowParallel && results.some((r) => r.kind === "persona" && r.status === "ok")) {
     lines.push("", "（并行策略下本地 persona 成员仍按序执行——共享运行时一次只能承载一个 persona；仅远端 a2a 成员真正并行。）");
   }
@@ -1604,6 +1605,8 @@ export function attachCronRunner(ctx, { runPersona = null, runA2a = null, runToo
     // round leaves no run instance, no handoffs, no settle behind it. The
     // inner gate in runPersonaTurn stays as the race fallback (bridge flapping
     // between this pre-gate and the turn itself records failed, honestly).
+    // persona-only: job.targetType 取自目标 spec（reconcile 的 desiredTargetType），
+    // 审计官岗位的 job 也是 persona——它在本机跑，同样要等运行时就绪。
     if (job.targetType === "persona" && job.sourceTag?.fleetId) {
       let ready;
       try {

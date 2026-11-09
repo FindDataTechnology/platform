@@ -290,6 +290,7 @@ export function createLiveTrialDeps() {
           db,
           catalogAgentIds: () => new Set(catalog.getChatAgentEntries().map((e) => e.id)),
           resolveExisting: ({ kind, id }) => {
+            // persona-only: 蓝图目标类型不含 auditor
             if (kind === "persona") return !!catalog.getChatAgentEntries().some((e) => e.id === id);
             if (kind === "a2a") {
               const entry = catalog.getAgentEntry(id);

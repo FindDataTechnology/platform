@@ -214,6 +214,7 @@ export function validateOrchestration({ members = [], orchestration = null } = {
         errors.push({ error: `${at}.from must be an external source name like 'bot:<botId>'`, entry: at });
       }
       const target = members.find((m) => m.id === e.to);
+      // persona-only: 事件边目标；auditor 已在上面被显式拒绝（code=auditor_not_orchestratable）
       if (target && target.targetKind !== "persona" && target.targetKind !== "a2a") {
         errors.push({ error: `${at}.to must be a persona/a2a post — cluster has no manual lane and tool posts take per-hop args`, entry: at });
       }
@@ -274,7 +275,7 @@ export function validateOrchestration({ members = [], orchestration = null } = {
               code: "auditor_not_orchestratable",
               entry: at,
             });
-          } else if (judgeMember?.targetKind !== "persona") {
+          } else if (judgeMember?.targetKind !== "persona") { // persona-only: auditor 已在上面的分支被拒
             errors.push({ error: `${at}.aggregate.judge must be a persona post (the judge turn runs locally)`, entry: at });
           }
         }

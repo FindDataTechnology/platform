@@ -118,7 +118,7 @@ function resolveTarget(member, view = null) {
   // 审计官是受约束的 persona：解析链与 persona 相同。少了这一支，它会落到下面的
   // a2a 兜底并要求 entry.mode==="a2a"——一个健康的审计官（目标是一个对话 preset）
   // 会被判 alive=false，在坞面上永远显示「待补岗」。
-  if (member.targetKind === "persona" || member.targetKind === "auditor") {
+  if (isPersonaBackedTargetKind(member.targetKind)) {
     const entries = view ? view.chatAgentEntries : catalog.getChatAgentEntries();
     const entry = entries.find((e) => e.id === member.targetId) || null;
     // Empty targetId = provisioner conflict sentinel — no label, the vacant
@@ -192,7 +192,7 @@ function invalidTargetMessage(kind, id) {
   if (!MEMBER_TARGET_KINDS.includes(kind)) {
     return `targetKind must be one of ${MEMBER_TARGET_KINDS.join(", ")}`;
   }
-  if (kind === "persona") return `persona '${id}' is not in the catalog chat roster`;
+  if (kind === "persona") return `persona '${id}' is not in the catalog chat roster`; // persona-only: 专用文案，auditor 有自己的
   if (kind === "cluster") return `cluster '${id}' does not exist`;
   if (kind === "tool") {
     return splitToolTarget(id)
@@ -556,7 +556,7 @@ export function createFleetRoutes(app, ctx = null) {
     }
     // 审计官能声明自己的模型：设计上它必须可与专家用不同模型，否则两者同向走偏，
     // 复核退化成复述（反例注入只解决「看什么」，解决不了「同一个脑子」）。
-    if (targetKind !== "persona" && targetKind !== "auditor" && (model != null || fallbackModel != null)) {
+    if (!isPersonaBackedTargetKind(targetKind) && (model != null || fallbackModel != null)) {
       return "only persona posts declare a model — a2a posts take theirs from the service deployment config, cluster posts from their member posts, tool posts run no LLM at all";
     }
     if (fallbackModel != null && model == null) {
@@ -1184,6 +1184,7 @@ export function createFleetRoutes(app, ctx = null) {
           // add-fleet-edge-context D1: the fleet view rides the assignment. The
           // template lives here, its rendering at the engine's one injection
           // seam — the brief leads, the background follows.
+          // persona-only: 边目标才注入舰队视图；审计官不进工作图
           (target.targetKind === "persona" ? "\n\n{{fleetEdgeContext}}" : "");
       }
       // Guard 5: rate caps — per member per turn-proxy window, per fleet per hour.
@@ -1845,7 +1846,7 @@ export function createFleetRoutes(app, ctx = null) {
           db,
           catalogAgentIds: () => new Set(catalog.getChatAgentEntries().map((e) => e.id)),
           resolveExisting: ({ kind, id }) => {
-            if (kind === "persona") return !!catalog.getChatAgentEntries().some((e) => e.id === id);
+            if (kind === "persona") return !!catalog.getChatAgentEntries().some((e) => e.id === id); // persona-only: 蓝图目标类型不含 auditor
             if (kind === "a2a") {
               const entry = catalog.getAgentEntry(id);
               return !!entry && entry.mode === "a2a";
@@ -2773,6 +2774,7 @@ export function createFleetRoutes(app, ctx = null) {
       if (!member || member.fleetId !== owned.fleet.id) {
         return res.status(404).json({ error: "Member not found in this fleet" });
       }
+      // persona-only: 常务岗必须是 persona；审计官是另一个岗位，不得兼任
       if (member.targetKind !== "persona") {
         return res.status(400).json({ error: "the deputy must be a persona post" });
       }
@@ -2962,6 +2964,7 @@ export function createFleetRoutes(app, ctx = null) {
           }
           return res.status(409).json({ error: r?.error ?? "could not start the turn" });
         }
+        // persona-only: 拍板送达的手动回合；审计官落到下面那条 409（无手动车道），响的失败
         if (member && member.targetKind === "persona") {
           const manual = engine.createManualTask({
             // add-fleet-edge-context's rule, applied to the delivery lane: a
@@ -3678,7 +3681,7 @@ export function createFleetRoutes(app, ctx = null) {
       // restaffing to an a2a/cluster target with a model declared would leave
       // a dead declaration on a post whose model is owned elsewhere — refuse.
       // 审计官与 persona 同权：换防到 auditor 不该要求先清模型（它可以有自己的模型）。
-      if (targetKind !== "persona" && targetKind !== "auditor" && (member.model || member.fallbackModel)) {
+      if (!isPersonaBackedTargetKind(targetKind) && (member.model || member.fallbackModel)) {
         return res.status(400).json({ error: "this post declares a model — clear it before restaffing to a non-persona target" });
       }
 

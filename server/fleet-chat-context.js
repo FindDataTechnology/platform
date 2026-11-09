@@ -32,6 +32,7 @@ import { isPersonaBackedTargetKind } from "./routes/fleets-db.js";
 // id`, and since the live member row stores no `ref`, the raw id leaked into a
 // front-desk answer ("岗位引用 m_1793334491977_..."). Titles only from here.
 function memberLine(member, { dispatchable }) {
+  // persona-only: 提示词里的身份标签；审计官显示为 "auditor" 更准确（故意不合并）
   const target = member.targetKind === "persona" ? `persona ${member.targetId}` : member.targetKind;
   const arrow = dispatchable ? "→可派发给它" : "";
   return `- ${member.title}（${target}）${arrow}`;
