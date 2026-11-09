@@ -314,3 +314,32 @@ console.log("BOUNDARIES OK");
   assert.match(badBody, /→|——/, "要带修法，不能只报问题");
   console.log("READINESS-IN-DIGEST OK");
 }
+
+// ── 坞面行带就绪摘要（2026-11-10）─────────────────────────────────────────
+
+{
+  const express = (await import("express")).default;
+  const { createFleetRoutes } = await import("../server/routes/fleets.js");
+  const fleetId = "f_board_ready";
+  try { f.createFleet({ id: fleetId, name: "坞面", ownerEmail: "o@t" }); } catch { /* exists */ }
+  f.setCellMandatePolicy({ version: 2, domains: { ops: { mode: "advise" } } });
+  f.setPersonalDomainMap([]);
+
+  const app = express();
+  app.use(express.json());
+  createFleetRoutes(app, { authEnabled: false, cellUserEmail: "o@t", currentPreset: null });
+  const srv = app.listen(0, "127.0.0.1");
+  await new Promise((r) => srv.once("listening", r));
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  try {
+    const board = await fetch(`${base}/api/fleets/owner/board`).then((r) => r.json());
+    const row = (board.fleets ?? []).find((x) => x.id === fleetId);
+    assert.ok(row, "坞面应含该舰队");
+    assert.equal(row.personalAgent?.ready, false, "未配置时坞面行必须说不可用");
+    assert.ok(row.personalAgent.blocked >= 1);
+    assert.match(row.personalAgent.verdict, /还不能用/);
+    console.log("BOARD-READINESS OK");
+  } finally {
+    await new Promise((r) => srv.close(r));
+  }
+}

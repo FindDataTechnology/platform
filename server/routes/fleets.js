@@ -1435,6 +1435,26 @@ export function createFleetRoutes(app, ctx = null) {
           decisionPolicy: policy,
           lastActivityAt: lastActivity || null,
           spend: db.spendProjection(fleet.id),
+          // 个人代理就绪（2026-11-10）：主人每天真会看的是这一屏，配置坏了却只在
+          // 设置里能发现，等于不会发现。这里只放两个数（是否可用 + 阻塞项数），
+          // 明细仍在 readiness 端点与设置面，避免坞面行变重。
+          personalAgent: (() => {
+            try {
+              const r = assessPersonalAgent({
+                mandate: db.getFleetMandatePolicy(fleet.id),
+                domainMap: db.getPersonalDomainMap(),
+                hasAuditor: members.some((m) => m.targetKind === "auditor"),
+                verdictTokenConfigured: Boolean(String(process.env.MANDATE_VERDICT_TOKEN ?? "").trim()),
+                citablePrecedents: (db.listCitablePrecedents({ fleetId: fleet.id, limit: 500 }) ?? []).length,
+                levelSamples: db.outboundLevelSamples(),
+                consistency: {},
+              });
+              return { ready: r.ready, blocked: r.blocked, verdict: r.verdict };
+            } catch {
+              // 就绪判定失败不影响坞面：这一行是附加信息，缺失不冒充健康。
+              return { ready: null, blocked: null, verdict: "readiness unavailable" };
+            }
+          })(),
         };
       });
       res.json({ v: 1, sampledAt: Date.now(), fleets });
