@@ -435,7 +435,8 @@
       "mineSection": "Mis expertos",
       "otherSection": "Otros asistentes",
       "composeLocked": "Esta sesión ya comenzó y su modo está fijado; abre un chat nuevo para cambiar."
-    }
+    },
+    "loadingEarlier": "Cargando…"
   },
   "turn": {
     "assistantName": "{{assistant}}",
@@ -580,7 +581,32 @@
       "emptyFiltered": "No hay colecciones en este filtro."
     },
     "startConversation": "Iniciar conversación…",
-    "stuckWarning": "Tarda demasiado — la ingesta pudo detenerse"
+    "stuckWarning": "Tarda demasiado — la ingesta pudo detenerse",
+    "retrieval": {
+      "title": "Recuperación",
+      "usage": "{{calls}} llamadas de embedding · {{chars}} caracteres",
+      "alwaysOn": "Siempre activa",
+      "lexical": {
+        "name": "Búsqueda por palabras clave",
+        "note": "Coincide con el texto literal. El chino se ordena por términos de tres caracteres, así que una reformulación no encuentra nada."
+      },
+      "semantic": {
+        "name": "Búsqueda semántica",
+        "note": "Coincide por significado: preguntar por «tasa de crecimiento de ingresos» también encuentra pasajes que dicen «los ingresos operativos crecieron interanualmente»."
+      },
+      "modelLine": "Modelo de embedding {{model}} · {{dim}} dims",
+      "unavailable": "La búsqueda semántica no está disponible ahora",
+      "ackLabel": "Entiendo y acepto: el texto de los fragmentos de esta biblioteca se enviará al canal de embedding indicado",
+      "enable": "Activar búsqueda semántica",
+      "working": "Procesando…",
+      "footprint": "Vectores ~{{mb}}MB de un límite de {{cap}}MB ({{chunks}} fragmentos)",
+      "ackAt": "Salida de datos aceptada el {{at}}",
+      "noAck": "Sin confirmación registrada",
+      "loadFailed": "No se pudo leer la configuración de recuperación.",
+      "retry": "Reintentar",
+      "actionFailed": "No se pudo completar. Inténtalo de nuevo.",
+      "backfillDone": "{{done}} documento(s) vectorizados; quedan {{left}}."
+    }
   },
   "embedded": {
     "iframeTitle": "servicio integrado",
@@ -966,7 +992,8 @@
       "plugins": "Complementos",
       "delegation": "Delegación de decisiones",
       "pairing": "Emparejamiento",
-      "mandate": "Mandato"
+      "mandate": "Mandato",
+      "mandateIntake": "Entrada de asuntos"
     },
     "groups": {
       "basics": "Básico",
@@ -1377,7 +1404,33 @@
       "revokeClosed": "Ventana de revocación cerrada",
       "violations": "Bloqueado hoy",
       "violationsNone": "Hoy no se bloqueó nada.",
-      "noDowngrade": "Las acciones de publicación y destructivas solo se pueden aconsejar o redactar."
+      "noDowngrade": "Las acciones de publicación y destructivas solo se pueden aconsejar o redactar.",
+      "intake": {
+        "title": "Entrada de asuntos",
+        "hint": "Decide qué asuntos entran en qué dominio. Todo está desactivado por defecto: nada pasa al agente hasta que lo actives. Esto solo decide si el asunto entra; hasta dónde puede actuar lo fija el mandato de arriba.",
+        "source": {
+          "cross-line-blocker": "Bloqueos entre líneas",
+          "supplier-thread": "Redacción con proveedores",
+          "people-schedule": "Personas y agenda"
+        },
+        "targetDomain": "Entra en el dominio",
+        "enable": "Entrada",
+        "consistency": "Consistencia de comportamiento",
+        "consistencyValue": "{{rate}} ({{samples}} muestras comparables)",
+        "consistencyNone": "Aún no hay muestras comparables",
+        "cannotPromote": "Sin evidencia suficiente: pocas muestras o tasa por debajo del umbral, no puede pasar a actuar y avisar.",
+        "candidates": "Reglas de precedente pendientes",
+        "candidatesEmpty": "No hay reglas candidatas pendientes.",
+        "candidateApprove": "Adoptar",
+        "candidateReject": "Rechazar",
+        "candidateRejectPrompt": "Motivo del rechazo (se guarda para el auditor y evita reenvíos)",
+        "candidateRejectRequired": "El rechazo necesita un motivo",
+        "rejections": "Candidatas rechazadas",
+        "levelSamples": "Muestras por nivel de divulgación",
+        "levelSamplesHint": "El envío automático se habilita por nivel: un nivel sin muestras suficientes no puede decirse automáticamente.",
+        "levelMissing": "Muestras insuficientes",
+        "levelReady": "Listo"
+      }
     }
   },
   "bindings": {
@@ -1756,7 +1809,8 @@
       "client": {
         "skillDir": "Las habilidades se escriben en",
         "mcpFile": "Archivo de configuración MCP nativo:",
-        "deepGuide": "Guía detallada de este cliente (repositorio público)"
+        "deepGuide": "Guía detallada de este cliente (repositorio público)",
+        "selfHost": "Facet autoalojado: añada --base apuntando a su propia instancia"
       }
     },
     "clients": {
@@ -1908,7 +1962,11 @@
       "assistantHint": "Guía del mercado: el copiloto (abajo a la derecha) responde con 谦面助手 enfocado. El agente asistente no está instalado en esta celda — instálalo para enfocar la guía.",
       "official": "Oficial",
       "officialBadge": "Oficial",
-      "officialAdoptedBadge": "Selección oficial · Revisado"
+      "officialAdoptedBadge": "Selección oficial · Revisado",
+      "installedBadge": "Instalado v{{version}}",
+      "updateBadge": "Actualizar a v{{version}}",
+      "emptyHint": "Aquí todavía no hay nada listado: pruebe otra línea o borre los filtros.",
+      "clearFilters": "Borrar filtros"
     },
     "detail": {
       "fork": "Bifurcar a mi estudio",
@@ -2251,6 +2309,31 @@
       "compactTools": "Herramientas {{n}}",
       "compactToolsZero": "Sin herramientas",
       "forkedFrom": "Bifurcado de {{packId}} v{{version}}"
+    },
+    "checklist": {
+      "title": "Revisión de publicación",
+      "pending": "{{count}} por corregir",
+      "ready": "Todo correcto: listo para publicar",
+      "more": "{{count}} más",
+      "collapse": "Mostrar menos",
+      "jump": "Corregir",
+      "gate": {
+        "toolsFace": "Superficie de herramientas",
+        "vocabulary": "Vocabulario",
+        "enCoverage": "Cobertura en inglés",
+        "manifest": "Manifiesto"
+      }
+    },
+    "trial": {
+      "action": "Probar en un espacio de trabajo",
+      "busy": "Instalando…",
+      "unpublished": "Este borrador nunca se ha publicado: publique una versión primero; una instalación solo puede tomar una versión publicada.",
+      "started": "Instalado en su espacio de trabajo (v{{version}}): iniciando la conversación."
+    },
+    "relation": {
+      "never": "Aún sin publicar",
+      "same": "Coincide con la versión publicada v{{version}}",
+      "ahead": "Hay cambios sin publicar desde v{{version}}"
     }
   },
   "studio": {
@@ -2948,6 +3031,16 @@
       "identity": "Identidad",
       "usage_calls": "Llamadas de búsqueda",
       "quota_state": "Estado de cuota"
+    },
+    "tabsLabel": "Secciones de {{title}}",
+    "lineConstruction": {
+      "title": "{{title}}: en construcción",
+      "hint": "Esta línea aún no tiene datos de origen legibles. El panel solo muestra datos reales y nunca rellena cifras de marcador — consulte el sitio original para la vista completa."
+    },
+    "hostLine": {
+      "title": "Yizuo es el anfitrión: no tiene panel de línea",
+      "body": "Un panel es la vista nativa de Yizuo sobre una línea de producto externa. Yizuo en sí está aquí mismo: empiece a usarlo.",
+      "action": "Iniciar una conversación"
     }
   },
   "copilot": {
@@ -3529,7 +3622,9 @@
         "empty": "Los recuerdos de los turnos de la sala se depositarán aquí",
         "off": "El servicio de memoria no está disponible ahora mismo: no se pueden leer los recuerdos de la sala",
         "turnBadge": "Captura de turno"
-      }
+      },
+      "loadEarlier": "Cargar mensajes anteriores",
+      "loadingEarlier": "Cargando…"
     },
     "invite": {
       "title": "Invitar a la sala",

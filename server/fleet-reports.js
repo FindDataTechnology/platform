@@ -10,6 +10,7 @@
 // and server/fleet-mcp.js.
 
 import { resolveModelChain, resolveAgentEffort, pickBudgetFallback } from "./fleet-model.js";
+import { isPersonaBackedTargetKind } from "./routes/fleets-db.js";
 
 const SUMMARY_MAX = 4000;
 const METRIC_VALUE_MAX = 300;
@@ -134,7 +135,9 @@ export function resolveAttribution({ currentPreset, runningTasks = [], openTurns
     return { kind: "none", error: "no agent is running — cannot attribute a report" };
   }
   const hits = personaMembers.filter(
-    (m) => m.targetKind === "persona" && (m.targetId === currentPreset || rosterPresetId(m.targetId) === currentPreset),
+    (m) =>
+      isPersonaBackedTargetKind(m.targetKind) &&
+      (m.targetId === currentPreset || rosterPresetId(m.targetId) === currentPreset),
   );
   if (hits.length === 1) {
     return { kind: "preset", fleetId: hits[0].fleetId, memberId: hits[0].id, member: hits[0] };
@@ -178,7 +181,7 @@ export function fleetIdentityFor(db, presetId, { rosterPresetId = (id) => id, tu
     // identity prefix lost, post-model normalization silently skipped.
     if (f.state === "archived") continue;
     for (const m of db.listMembers(f.id)) {
-      if (m.targetKind === "persona") personaMembers.push(m);
+      if (isPersonaBackedTargetKind(m.targetKind)) personaMembers.push(m);
     }
   }
   const attribution = resolveAttribution({ currentPreset: presetId, personaMembers, rosterPresetId });
@@ -212,7 +215,7 @@ export function fleetModelFor(db, presetId, { rosterPresetId = (id) => id, roste
     // identity prefix lost, post-model normalization silently skipped.
     if (f.state === "archived") continue;
     for (const m of db.listMembers(f.id)) {
-      if (m.targetKind === "persona") personaMembers.push(m);
+      if (isPersonaBackedTargetKind(m.targetKind)) personaMembers.push(m);
     }
   }
   const attribution = resolveAttribution({ currentPreset: presetId, personaMembers, rosterPresetId });

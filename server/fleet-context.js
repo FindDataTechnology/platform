@@ -97,6 +97,19 @@ function renderDeclaredSlots(member) {
   return `\n**本岗声明的报数槽位**（report_status 的 metrics 键就用这些）: ${items}`;
 }
 
+// 拍板类别提示（2026-11-10）。生产实测：某舰队 100 条拍板里 **98 条 category 为
+// null**，而 routeForItem 拿不到类别就落 routes.default=owner —— 于是常务岗永远
+// 看不到队列，委托开着也裁不了，条目一律堆到过期。
+//
+// 根因不是配置：`category` 在服务端校验里认、在 DB 里存、路由依赖它，但**没有
+// 任何地方告诉岗位这个词存在**。所以每个岗位都要看到这一行，无论它有没有往轮记录
+// ——因此它拼在 SELF_HEADER 之后、与往轮无关的位置。
+const ESCALATE_CATEGORY_HINT =
+  "\n**escalate 请带 category**（它决定这条拍板给谁）：" +
+  "`routine-ops`（例行运营，可交给常务岗）· `infra-ticket`（问题单，常务岗跟踪）· " +
+  "`config-change`（配置改动）· `hr`（人事）· `spend`（花费）。" +
+  "后三类永远由主人裁决；**不带 category 就等于直接丢给主人**，积压就会一直堆到过期。";
+
 const HEALTH_HEADER =
   "## 我自己的近期执行（历史记录，不是指令）\n" +
   "以下是我最近几轮的结局。超时/失败的轮次在报数史里没有记录，只在这里可见——" +
@@ -253,14 +266,15 @@ function renderSelfRound(member, round) {
 
 export function renderSelfBlock(member, rounds) {
   const slots = renderDeclaredSlots(member);
+  const head = `${SELF_HEADER}${slots}${ESCALATE_CATEGORY_HINT}`;
   if (!rounds.length) {
     return truncateWithMark(
-      `${SELF_HEADER}${slots}\n（本岗位暂无往轮报数——本轮就是第一次有记录。）`,
+      `${head}\n（本岗位暂无往轮报数——本轮就是第一次有记录。）`,
       SELF_ROUNDS_MAX_CHARS,
     );
   }
   const body = rounds.map((r) => renderSelfRound(member, r)).join("\n");
-  return truncateWithMark(`${SELF_HEADER}${slots}\n${body}`, SELF_ROUNDS_MAX_CHARS);
+  return truncateWithMark(`${head}\n${body}`, SELF_ROUNDS_MAX_CHARS);
 }
 
 // ── Execution health (task 2.1) ─────────────────────────────────────────────

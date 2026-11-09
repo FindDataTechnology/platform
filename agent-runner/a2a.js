@@ -134,6 +134,18 @@ export function createAgentApp({ entry, getEntry, manager, config, log = console
         const out = await manager.turn(entry, sessionId, text, { kind: "message", delegationDepth: depth, visitorScope: visitorScopeOf(message) });
         return res.json({ jsonrpc: "2.0", id, result: assistantMessage(contextId ?? sessionId, out.text) });
       }
+      // 流式与披露闸在语义上不兼容 (add-principal-disclosure-gate 1.7)：delta 是
+      // 边生成边发的，出口闸拿到全文时前半句已经到了对端。要么破坏流式（缓冲全
+      // 部 delta 再一次性发），要么破坏闸（放行已发出的半句）。两者都不接受，
+      // 所以对外车道（声明了 mandateDomain）直接不提供流式。
+      //
+      // 这不是降级，是划界：能逐段评估的东西才能流式发。
+      const streamDomain = entry?.mandateDomain ?? null;
+      if (streamDomain) {
+        return res.status(200).json(
+          jsonRpcError(id, -32013, "streaming is unavailable for outbound lanes: a disclosure verdict covers the whole message, and deltas leave before it can be obtained"),
+        );
+      }
       res.writeHead(200, {
         "Content-Type": "text/event-stream",
         "Cache-Control": "no-cache",

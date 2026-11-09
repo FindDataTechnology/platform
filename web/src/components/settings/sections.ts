@@ -24,6 +24,7 @@ import {
   Scale,
   Paintbrush,
   ShieldCheck,
+  Inbox,
   SlidersHorizontal,
   Sparkles,
   UserRound,
@@ -39,6 +40,9 @@ const DelegationSection = lazy(() =>
 );
 const MandateSection = lazy(() =>
   import("@/components/settings/MandateSection").then((m) => ({ default: m.MandateSection })),
+);
+const MandateIntakeSection = lazy(() =>
+  import("@/components/settings/MandateIntakeSection").then((m) => ({ default: m.MandateIntakeSection })),
 );
 const AccountSection = lazy(() =>
   import("@/components/settings/AccountSection").then((m) => ({ default: m.AccountSection })),
@@ -196,6 +200,19 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     testId: "settings-section-mandate",
     icon: ShieldCheck,
     Component: MandateSection as SettingsSectionComponent,
+  },
+  {
+    // 事项接入与证据面 (widen-deputy-to-personal-domains 6.1/6.2): which matters
+    // enter which domain, plus the consistency evidence for raising a domain's
+    // autonomy. Separate slug from `mandate` on purpose — one is "how far may
+    // it act", the other is "what reaches it", and conflating them is how a
+    // routing switch gets mistaken for a permission switch.
+    slug: "mandate-intake",
+    group: "management",
+    labelKey: "settings.sections.mandateIntake",
+    testId: "settings-section-mandate-intake",
+    icon: Inbox,
+    Component: MandateIntakeSection as SettingsSectionComponent,
   },
   {
     slug: "branding",

@@ -159,6 +159,7 @@ The bridge table SHALL NOT be the only ledger. Every entry by which a request ca
 | `/api/ops/` | bearer (`PACK_USAGE_TOKEN`) | 503 unconfigured, 401 wrong |
 | `/local-registry/` | bearer (`WANXING_LOCAL_FEED_TOKEN`); loopback-only when never minted | 401 |
 | `/api/trial-exec` | `x-facet-token` (internal service credential) | 401 |
+| `/api/actions/mandate-verdict` | bearer (`MANDATE_VERDICT_TOKEN`, constant-time) | 503 unconfigured, 401 wrong |
 
 **Identity doors.** Every way an identity enters, or a request is admitted without one, SHALL be listed with its credential, the condition under which it counts, and what happens when it fails:
 

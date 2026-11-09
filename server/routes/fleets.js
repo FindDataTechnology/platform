@@ -19,12 +19,19 @@ import {
   getFleetDatabase,
   FLEET_STATES,
   MEMBER_TARGET_KINDS,
+  isPersonaBackedTargetKind,
 } from "./fleets-db.js";
 import { reconcileFleet, deriveMemberStatus, cronPeriodMs, staleWindowMs } from "../fleet-reconcile.js";
 import { validateOrchestration, expandedEdges, dispatchAllowed, constraintsOf, CARRIERS } from "../fleet-orchestration.js";
 import { validateFleetDraft, applyFleetDraft } from "../fleet-architect.js";
 import { splitToolTarget } from "../tool-turn.js";
 import { resolveServerEndpoint, resolveStdioServerConfig } from "../../lib/action-executor.js";
+import { classifyProvenance } from "../../lib/precedent-grade.js";
+import { auditorAllowedFor, validateAuditorToolFace, AUDITOR_VERDICTS, isVerdict } from "../../lib/auditor-tool-face.js";
+import { domainFor } from "../../lib/personal-domain-map.js";
+import { validateRule } from "../../lib/precedent-candidate.js";
+import { agentMayHandle } from "../../lib/personal-mandate.js";
+import { assessPersonalAgent } from "../../lib/personal-agent-readiness.js";
 import { fleetModelChoiceError, resolveModelChain, validateConfigDims, effortUnionFrom } from "../fleet-model.js";
 import { fetchWithTimeout } from "../../lib/fetch-with-timeout.js";
 import {
@@ -108,7 +115,10 @@ function memberId(_id) {
 // WebSocket handshake. One view per request keeps every member of that
 // request on the same snapshot AND costs one merge.
 function resolveTarget(member, view = null) {
-  if (member.targetKind === "persona") {
+  // 审计官是受约束的 persona：解析链与 persona 相同。少了这一支，它会落到下面的
+  // a2a 兜底并要求 entry.mode==="a2a"——一个健康的审计官（目标是一个对话 preset）
+  // 会被判 alive=false，在坞面上永远显示「待补岗」。
+  if (isPersonaBackedTargetKind(member.targetKind)) {
     const entries = view ? view.chatAgentEntries : catalog.getChatAgentEntries();
     const entry = entries.find((e) => e.id === member.targetId) || null;
     // Empty targetId = provisioner conflict sentinel — no label, the vacant
@@ -135,6 +145,12 @@ function resolveTarget(member, view = null) {
     // runtime story, read honestly like every other target.
     const bot = dbModule.getBot(member.targetId);
     return { alive: !!bot, label: bot?.name ?? (member.targetId || null), clusterName: null };
+  }
+  // 兜底分支只归 a2a（2026-11-10）。此前任何**未知**类型都会掉进这里当 a2a 解析，
+  // 于是「加第六种类型」会重演审计官那串静默降级：岗位看着在、判活却按错的路走。
+  // 现在未知类型直接判 dead——坏得很响，而不是悄悄按 a2a 处理。
+  if (member.targetKind !== "a2a") {
+    return { alive: false, label: member.targetId || null, clusterName: null, servingPath: null };
   }
   const entry = view ? view.agentEntry(member.targetId) : catalog.getAgentEntry(member.targetId);
   const alive = !!entry && entry.mode === "a2a";
@@ -176,13 +192,15 @@ function invalidTargetMessage(kind, id) {
   if (!MEMBER_TARGET_KINDS.includes(kind)) {
     return `targetKind must be one of ${MEMBER_TARGET_KINDS.join(", ")}`;
   }
-  if (kind === "persona") return `persona '${id}' is not in the catalog chat roster`;
+  if (kind === "persona") return `persona '${id}' is not in the catalog chat roster`; // persona-only: 专用文案，auditor 有自己的
   if (kind === "cluster") return `cluster '${id}' does not exist`;
   if (kind === "tool") {
     return splitToolTarget(id)
       ? `tool server '${splitToolTarget(id).server}' is not routable (no registry entry, no stdio config)`
       : `tool target '${id}' must be 'server::tool'`;
   }
+  // 审计官是受约束的 persona：解析链与 persona 相同，差别在工具面。
+  if (kind === "auditor") return `auditor persona '${id}' is not in the catalog chat roster`;
   if (kind === "bot") return `bot '${id}' has no instance in this cell's bots store`;
   return `market agent '${id}' is not an online a2a entry`;
 }
@@ -536,7 +554,9 @@ export function createFleetRoutes(app, ctx = null) {
     for (const v of [model, fallbackModel]) {
       if (v != null && typeof v !== "string") return "model fields must be a model id string or null";
     }
-    if (targetKind !== "persona" && (model != null || fallbackModel != null)) {
+    // 审计官能声明自己的模型：设计上它必须可与专家用不同模型，否则两者同向走偏，
+    // 复核退化成复述（反例注入只解决「看什么」，解决不了「同一个脑子」）。
+    if (!isPersonaBackedTargetKind(targetKind) && (model != null || fallbackModel != null)) {
       return "only persona posts declare a model — a2a posts take theirs from the service deployment config, cluster posts from their member posts, tool posts run no LLM at all";
     }
     if (fallbackModel != null && model == null) {
@@ -644,7 +664,7 @@ export function createFleetRoutes(app, ctx = null) {
         // not collide with its live post and wedge report/escalate with 409s.
         if (f.state === "archived") continue;
         for (const m of db.listMembers(f.id)) {
-          if (m.targetKind === "persona") personaMembers.push(m);
+          if (isPersonaBackedTargetKind(m.targetKind)) personaMembers.push(m);
         }
       }
       const attribution = resolveAttribution({
@@ -1108,7 +1128,7 @@ export function createFleetRoutes(app, ctx = null) {
       for (const f of db.listFleets()) {
         if (f.state === "archived") continue;
         for (const m of db.listMembers(f.id)) {
-          if (m.targetKind === "persona") personaMembers.push(m);
+          if (isPersonaBackedTargetKind(m.targetKind)) personaMembers.push(m);
         }
       }
       const attribution = resolveAttribution({
@@ -1164,6 +1184,7 @@ export function createFleetRoutes(app, ctx = null) {
           // add-fleet-edge-context D1: the fleet view rides the assignment. The
           // template lives here, its rendering at the engine's one injection
           // seam — the brief leads, the background follows.
+          // persona-only: 边目标才注入舰队视图；审计官不进工作图
           (target.targetKind === "persona" ? "\n\n{{fleetEdgeContext}}" : "");
       }
       // Guard 5: rate caps — per member per turn-proxy window, per fleet per hour.
@@ -1427,6 +1448,26 @@ export function createFleetRoutes(app, ctx = null) {
           decisionPolicy: policy,
           lastActivityAt: lastActivity || null,
           spend: db.spendProjection(fleet.id),
+          // 个人代理就绪（2026-11-10）：主人每天真会看的是这一屏，配置坏了却只在
+          // 设置里能发现，等于不会发现。这里只放两个数（是否可用 + 阻塞项数），
+          // 明细仍在 readiness 端点与设置面，避免坞面行变重。
+          personalAgent: (() => {
+            try {
+              const r = assessPersonalAgent({
+                mandate: db.getFleetMandatePolicy(fleet.id),
+                domainMap: db.getPersonalDomainMap(),
+                hasAuditor: members.some((m) => m.targetKind === "auditor"),
+                verdictTokenConfigured: Boolean(String(process.env.MANDATE_VERDICT_TOKEN ?? "").trim()),
+                citablePrecedents: (db.listCitablePrecedents({ fleetId: fleet.id, limit: 500 }) ?? []).length,
+                levelSamples: db.outboundLevelSamples(),
+                consistency: {},
+              });
+              return { ready: r.ready, blocked: r.blocked, verdict: r.verdict };
+            } catch {
+              // 就绪判定失败不影响坞面：这一行是附加信息，缺失不冒充健康。
+              return { ready: null, blocked: null, verdict: "readiness unavailable" };
+            }
+          })(),
         };
       });
       res.json({ v: 1, sampledAt: Date.now(), fleets });
@@ -1805,7 +1846,7 @@ export function createFleetRoutes(app, ctx = null) {
           db,
           catalogAgentIds: () => new Set(catalog.getChatAgentEntries().map((e) => e.id)),
           resolveExisting: ({ kind, id }) => {
-            if (kind === "persona") return !!catalog.getChatAgentEntries().some((e) => e.id === id);
+            if (kind === "persona") return !!catalog.getChatAgentEntries().some((e) => e.id === id); // persona-only: 蓝图目标类型不含 auditor
             if (kind === "a2a") {
               const entry = catalog.getAgentEntry(id);
               return !!entry && entry.mode === "a2a";
@@ -1899,7 +1940,7 @@ export function createFleetRoutes(app, ctx = null) {
         // not collide with its live post and wedge report/escalate with 409s.
         if (f.state === "archived") continue;
         for (const m of db.listMembers(f.id)) {
-          if (m.targetKind === "persona") personaMembers.push(m);
+          if (isPersonaBackedTargetKind(m.targetKind)) personaMembers.push(m);
         }
       }
       const attribution = resolveAttribution({
@@ -1973,10 +2014,24 @@ export function createFleetRoutes(app, ctx = null) {
       // 委托路由 (design D2/D3)：escalate 时按当次生效策略同步打 route——
       // 规则先行（确定性、可解释），deputy 不参与路由。
       const delegationPolicy = db.getFleetDelegationPolicy(fleet.id);
-      const route = routeForItem(
-        { category: payload.item.category, itemType: payload.item.itemType, severity: payload.item.severity },
-        delegationPolicy,
-      );
+      // domain 先算，因为它决定路由口径（widen-deputy-to-personal-domains 5.1）：
+      //   · 未落域或 ops 域 → 既有类别路由（含三类硬锁 owner）
+      //   · 个人事务域 → 按委托状是否真的授予了东西决定，不查 ops 的类别表。
+      //     「不可委托」在个人域用额度表达，不按类别——spend 恰恰是最常被委托的。
+      const domain = domainFor(db.getPersonalDomainMap(), payload.item.source ?? null);
+      const route =
+        domain && domain !== "ops"
+          ? agentMayHandle(db.getFleetMandatePolicy(fleet.id), domain)
+            ? "deputy"
+            : "owner"
+          : routeForItem(
+              { category: payload.item.category, itemType: payload.item.itemType, severity: payload.item.severity },
+              delegationPolicy,
+            );
+
+      // 个人事务域 (widen-deputy-to-personal-domains 1.4)：来源命中映射则落域，
+      // 否则 domain=null——即既有舰队内部车道，category 词汇原样不动。
+      // 映射只决定「进哪个域」，能自主到哪一步仍由委托状决定。
 
       const item = db.appendDecision({
         id: `d_${now}_${Math.random().toString(36).slice(2, 8)}`,
@@ -1992,6 +2047,7 @@ export function createFleetRoutes(app, ctx = null) {
         route,
         category: payload.item.category,
         topicKey: payload.item.topicKey,
+        domain,
       });
       db.recordEscalation({
         id: `e_${now}_${Math.random().toString(36).slice(2, 8)}`,
@@ -2049,6 +2105,68 @@ export function createFleetRoutes(app, ctx = null) {
     return { fleet, deputy, policy };
   }
 
+  // 审计官归属闸（2026-11-10）：与 deputyGuard 同形。调用方必须被归因为某个岗位，
+  // 且那个岗位的承载类型是 auditor —— 审计官的结论由它自己的回合提交，不是主人代发。
+  function auditorGuard({ db, attribution }) {
+    if (attribution.kind === "none" || attribution.kind === "ambiguous") {
+      return { error: attribution.error || "auditor identity could not be attributed", status: 409 };
+    }
+    const auditor = db.getMember(attribution.memberId);
+    if (!auditor) return { error: "the attributed post no longer exists", status: 409 };
+    if (auditor.targetKind !== "auditor") {
+      return { error: "this post is not an auditor post", status: 403 };
+    }
+    const fleet = db.getFleet(auditor.fleetId);
+    if (!fleet) return { error: "the auditor's fleet no longer exists", status: 409 };
+    return { fleet, auditor };
+  }
+
+  // 审计官提交结论（桥面，供 auditor_submit_verdict 工具调用）。
+  // 与上面 owner 直调的 /:id/decisions/:itemId/auditor 并存：那条是主人在控制台
+  // 手动记录结论，这条是审计官从自己回合里提交。
+  router.post("/auditor/verdict", (req, res) => {
+    try {
+      const db = getFleetDatabase();
+      const personaMembers = [];
+      for (const f of db.listFleets()) {
+        if (f.state === "archived") continue;
+        for (const m of db.listMembers(f.id)) {
+          if (isPersonaBackedTargetKind(m.targetKind)) personaMembers.push(m);
+        }
+      }
+      const attribution = resolveAttribution({
+        currentPreset: ctx?.currentPreset ?? null,
+        runningTasks: cron.listJobs(),
+        openTurns: openTurns(),
+        personaMembers,
+        rosterPresetId,
+      });
+      const guard = auditorGuard({ db, attribution });
+      if (guard.error) return res.status(guard.status).json({ error: guard.error });
+      const { fleet } = guard;
+
+      const { itemId, verdict, note } = req.body ?? {};
+      if (!isVerdict(verdict)) {
+        return res.status(400).json({ error: `verdict must be one of ${Object.values(AUDITOR_VERDICTS).join("|")}` });
+      }
+      const item = db.getDecision(itemId);
+      if (!item || item.fleetId !== fleet.id) return res.status(404).json({ error: "Decision not found" });
+      if (item.state !== "open") return res.status(409).json({ error: `already ${item.state}` });
+      const reason = typeof note === "string" ? note.slice(0, 2000) : null;
+      if (verdict === AUDITOR_VERDICTS.DISSENT && !reason) {
+        return res.status(400).json({ error: "a dissent must carry its reason" });
+      }
+      const patch = { auditorVerdict: verdict, auditorNote: reason };
+      if (verdict === AUDITOR_VERDICTS.BLOCK) patch.route = "owner";
+      const updated = db.transitionDecision(itemId, "open", patch);
+      if (!updated) return res.status(409).json({ error: "first resolution wins" });
+      res.json({ ok: true, item: updated });
+    } catch (err) {
+      console.error("[fleets] auditor verdict (bridge) error:", err.message);
+      res.status(500).json({ error: err.message || "internal error" });
+    }
+  });
+
   // 策略里的「裁决所用模型」落到常务岗这个岗位的 model 字段上——策略是声明，
   // 岗位 model 才是回合实际解析链的第一跳（fleetModelFor → resolveModelChain）。
   // 不这样做 policy.model 就是一只没接线的旋钮：存了、看得见、不影响任何行为。
@@ -2073,7 +2191,7 @@ export function createFleetRoutes(app, ctx = null) {
       for (const f of db.listFleets()) {
         if (f.state === "archived") continue;
         for (const m of db.listMembers(f.id)) {
-          if (m.targetKind === "persona") personaMembers.push(m);
+          if (isPersonaBackedTargetKind(m.targetKind)) personaMembers.push(m);
         }
       }
       const attribution = resolveAttribution({
@@ -2092,12 +2210,19 @@ export function createFleetRoutes(app, ctx = null) {
       const queue = items.map((item) => {
         const m = memberOf(item.memberId);
         const recent = m ? db.listReports(m.id, { limit: 1 }) : [];
-        // 判例：主人过往对同一岗位/同类别的裁决（resolved_by=owner）。
+        // 判例：主人过往对同一岗位/同类别的裁决（resolved_by=owner），且来源
+        // 等级必须是可引用的两级（owner-authored / owner-approved）。
+        // deputy-ruled 一律不进判例集：代理起草的稿被原样发出后字面上就是
+        // 主人的口径，不加分级回喂会形成自我强化。
         const precedents = db
-          .listDecisions({ fleetId: fleet.id, memberId: item.memberId })
-          .filter((d) => d.resolvedBy === "owner" && d.state === "delivered")
-          .slice(0, 3)
-          .map((d) => ({ id: d.id, question: d.question, resolution: d.resolution, resolvedAt: d.resolvedAt }));
+          .listCitablePrecedents({ fleetId: fleet.id, memberId: item.memberId, limit: 3 })
+          .map((d) => ({
+            id: d.id,
+            question: d.question,
+            resolution: d.resolution,
+            resolvedAt: d.resolvedAt,
+            grade: d.precedentGrade,
+          }));
         return {
           id: item.id,
           question: item.question,
@@ -2132,7 +2257,7 @@ export function createFleetRoutes(app, ctx = null) {
       for (const f of db.listFleets()) {
         if (f.state === "archived") continue;
         for (const m of db.listMembers(f.id)) {
-          if (m.targetKind === "persona") personaMembers.push(m);
+          if (isPersonaBackedTargetKind(m.targetKind)) personaMembers.push(m);
         }
       }
       const attribution = resolveAttribution({
@@ -2189,6 +2314,8 @@ export function createFleetRoutes(app, ctx = null) {
         resolvedBy: "deputy",
         resolvedByModel: rulingModel ? String(rulingModel).slice(0, 120) : null,
         rulingEvidence: typeof evidence === "string" ? evidence.slice(0, 2000) : null,
+        // 判级由产生路径决定，不看代理自报：代理自裁永远进不了判例集。
+        precedentGrade: classifyProvenance({ resolvedBy: "deputy" }),
       });
       if (!updated) return res.status(409).json({ error: "first resolution wins — another decision just landed" });
       // 记忆镜像 (design D7 写侧)：代理裁决即时进主人记忆 reference 层——
@@ -2227,7 +2354,7 @@ export function createFleetRoutes(app, ctx = null) {
       for (const f of db.listFleets()) {
         if (f.state === "archived") continue;
         for (const m of db.listMembers(f.id)) {
-          if (m.targetKind === "persona") personaMembers.push(m);
+          if (isPersonaBackedTargetKind(m.targetKind)) personaMembers.push(m);
         }
       }
       const attribution = resolveAttribution({
@@ -2315,6 +2442,164 @@ export function createFleetRoutes(app, ctx = null) {
 
   // 主人收回委托：route=deputy 的 open 条目转回 owner（design：主人可随时
   // 收回；deputy 队列随之移除）。
+  // 就绪检查（2026-11-10）：七个开关分散在三处，配错的表现是「代理很安静」——
+  // 和「没配好」一模一样。这个端点把「安静」拆成一句可读结论 + 每条修法。
+  // 只读，不改任何状态。
+  router.get("/personal-agent/readiness", (req, res) => {
+    try {
+      const user = resolveUser(req);
+      if (!user) return res.status(401).json({ error: "Authentication required" });
+      const db = getFleetDatabase();
+      const fleetId = req.query.fleetId ? String(req.query.fleetId) : null;
+      const mandate = fleetId ? db.getFleetMandatePolicy(fleetId) : db.getCellMandatePolicy();
+
+      const fleets = fleetId ? [{ id: fleetId }] : db.listFleets().filter((f) => f.state !== "archived");
+      const hasAuditor = fleets.some((f) =>
+        (db.listMembers?.(f.id) ?? []).some((m) => m.targetKind === "auditor"),
+      );
+
+      const consistency = {};
+      for (const d of Object.keys(mandate?.domains ?? {})) {
+        consistency[d] = fleetId ? db.decisionConsistency({ fleetId, domain: d }) : db.decisionConsistency({ domain: d });
+      }
+      const precedents = fleets.reduce(
+        (n, f) => n + (db.listCitablePrecedents?.({ fleetId: f.id, limit: 500 }) ?? []).length,
+        0,
+      );
+
+      const result = assessPersonalAgent({
+        mandate,
+        domainMap: db.getPersonalDomainMap(),
+        hasAuditor,
+        verdictTokenConfigured: Boolean(String(process.env.MANDATE_VERDICT_TOKEN ?? "").trim()),
+        citablePrecedents: precedents,
+        levelSamples: db.outboundLevelSamples(),
+        consistency,
+      });
+      res.json(result);
+    } catch (err) {
+      console.error("[fleets] personal agent readiness error:", err.message);
+      res.status(500).json({ error: err.message || "internal error" });
+    }
+  });
+
+  // 判例候选 (widen-deputy-to-personal-domains 4.x)。候选**永不直接生效**：
+  // 提议只落候选，只有主人能批准。被拒的候选连同理由保留下来，审计官上下文
+  // 会读到它——否则同一条候选会被反复提上来，白烧人一次审阅。
+  router.get("/:id/precedent-candidates", (req, res) => {
+    try {
+      const owned = requireOwnedFleet(req, res);
+      if (!owned) return;
+      const db = getFleetDatabase();
+      const status = typeof req.query.status === "string" ? req.query.status : null;
+      res.json({
+        candidates: db.listPrecedentCandidates({ fleetId: owned.fleet.id, status }),
+        approved: db.listApprovedPrecedentRules({ fleetId: owned.fleet.id }),
+        rejections: db.listPrecedentRejections({ fleetId: owned.fleet.id }),
+      });
+    } catch (err) {
+      console.error("[fleets] precedent candidates read error:", err.message);
+      res.status(500).json({ error: err.message || "internal error" });
+    }
+  });
+
+  router.post("/:id/precedent-candidates", (req, res) => {
+    try {
+      const owned = requireOwnedFleet(req, res);
+      if (!owned) return;
+      const db = getFleetDatabase();
+      const checked = validateRule(req.body?.ruleText);
+      if (!checked.ok) return res.status(400).json({ error: checked.error });
+      const domain = typeof req.body?.domain === "string" ? req.body.domain : null;
+      const result = db.proposePrecedentCandidate({
+        fleetId: owned.fleet.id,
+        domain,
+        ruleText: checked.rule,
+        sourceDecisionId: typeof req.body?.sourceDecisionId === "string" ? req.body.sourceDecisionId : null,
+      });
+      if (!result.ok) {
+        // 重复不是错误——把既有那条（含拒绝理由）交回去，代理才知道别再提。
+        return res.status(result.code === "duplicate" ? 200 : 400).json({
+          ok: false,
+          code: result.code ?? "invalid",
+          existing: result.existing ?? null,
+          error: result.error ?? "this rule was already proposed",
+        });
+      }
+      res.json({ ok: true, candidate: result.candidate });
+    } catch (err) {
+      console.error("[fleets] precedent propose error:", err.message);
+      res.status(500).json({ error: err.message || "internal error" });
+    }
+  });
+
+  router.post("/:id/precedent-candidates/:candidateId/:op", (req, res) => {
+    try {
+      const owned = requireOwnedFleet(req, res);
+      if (!owned) return;
+      const { candidateId, op } = req.params;
+      if (op !== "approve" && op !== "reject") {
+        return res.status(400).json({ error: "op must be approve or reject" });
+      }
+      const db = getFleetDatabase();
+      const existing = db.getPrecedentCandidate(candidateId);
+      if (!existing || existing.fleetId !== owned.fleet.id) {
+        return res.status(404).json({ error: "candidate not found" });
+      }
+      const reason = typeof req.body?.reason === "string" ? req.body.reason.slice(0, 1000) : null;
+      if (op === "reject" && !reason) {
+        return res.status(400).json({ error: "a rejection must carry its reason" });
+      }
+      const result = db.decidePrecedentCandidate(candidateId, {
+        approve: op === "approve",
+        by: owned.user?.email ?? "owner",
+        reason,
+      });
+      if (!result.ok) return res.status(409).json({ error: result.error });
+      res.json({ ok: true, candidate: result.candidate });
+    } catch (err) {
+      console.error("[fleets] precedent decide error:", err.message);
+      res.status(500).json({ error: err.message || "internal error" });
+    }
+  });
+
+  // 审计官结论 (widen-deputy-to-personal-domains 3.4)。三态里只有 block 改变
+  // 终局：条目不执行、转路由主人并保持 open。dissent 是「有异议但放行」——
+  // 动作照原模式走，异议留痕。agree 什么都不改。
+  //
+  // 归属校验与 deputy 同款：调用方必须是被归因为本舰队审计官的那个岗位。
+  router.post("/:id/decisions/:itemId/auditor", (req, res) => {
+    try {
+      const owned = requireOwnedFleet(req, res);
+      if (!owned) return;
+      const db = getFleetDatabase();
+      const { itemId } = req.params;
+      const verdict = req.body?.verdict;
+      if (!isVerdict(verdict)) {
+        return res.status(400).json({ error: `verdict must be one of ${Object.values(AUDITOR_VERDICTS).join("|")}` });
+      }
+      const item = db.getDecision(itemId);
+      if (!item || item.fleetId !== owned.fleet.id) return res.status(404).json({ error: "Decision not found" });
+      if (item.state !== "open") return res.status(409).json({ error: `already ${item.state}` });
+      const note = typeof req.body?.note === "string" ? req.body.note.slice(0, 2000) : null;
+      if (verdict === AUDITOR_VERDICTS.DISSENT && !note) {
+        return res.status(400).json({ error: "a dissent must carry its reason" });
+      }
+
+      const patch = { auditorVerdict: verdict, auditorNote: note };
+      if (verdict === AUDITOR_VERDICTS.BLOCK) {
+        // 阻断即改变终局：回主人队列，保持 open。
+        patch.route = "owner";
+      }
+      const updated = db.transitionDecision(itemId, "open", patch);
+      if (!updated) return res.status(409).json({ error: "first resolution wins" });
+      res.json({ ok: true, item: updated });
+    } catch (err) {
+      console.error("[fleets] auditor verdict error:", err.message);
+      res.status(500).json({ error: err.message || "internal error" });
+    }
+  });
+
   router.post("/:id/decisions/:itemId/recall", (req, res) => {
     try {
       const owned = requireOwnedFleet(req, res);
@@ -2349,7 +2634,24 @@ export function createFleetRoutes(app, ctx = null) {
       // fields above are unchanged; `mandate` adds the per-domain dimensions.
       // Unconfigured domains resolve to `advise` with zero quota.
       const mandate = fleetId ? db.getFleetMandatePolicy(fleetId) : db.getCellMandatePolicy();
-      res.json({ cellDefault: cellDefault ?? null, override, effective, mandate });
+      // 放量所需的证据面（6.2）：每域的一致率与样本量。没有这个数字，主人
+      // 只能凭感觉决定要不要升到「先做后报」。
+      const consistencyByDomain = {};
+      for (const d of Object.keys(mandate.domains ?? {})) {
+        consistencyByDomain[d] = fleetId
+          ? db.decisionConsistency({ fleetId, domain: d })
+          : db.decisionConsistency({ domain: d });
+      }
+      res.json({
+        cellDefault: cellDefault ?? null,
+        override,
+        effective,
+        mandate,
+        domainMap: db.getPersonalDomainMap(),
+        consistency: consistencyByDomain,
+        // 层级样本（5.1/6.4）：放量按层级判，界面必须能说清「缺哪一层」。
+        levelSamples: db.outboundLevelSamples(),
+      });
     } catch (err) {
       console.error("[fleets] delegation policy read error:", err.message);
       res.status(500).json({ error: err.message || "internal error" });
@@ -2365,6 +2667,15 @@ export function createFleetRoutes(app, ctx = null) {
       // 归一化即硬闸：routes 里的 config-change/hr/spend 会被强制归一为 owner
       // （normalizeRoutes），无需在此逐项拒绝。
       const scope = body.scope === "fleet" && body.fleetId ? "fleet" : "cell";
+      if (body.domainMap !== undefined) {
+        // 事项接入开关（widen-deputy-to-personal-domains 6.1）。未知名/未知域由
+        // 归一化整条拒绝——半截配置看起来像「开了但没生效」。
+        const written = db.setPersonalDomainMap(body.domainMap);
+        if (written === null) {
+          return res.status(400).json({ error: "invalid domain map: unknown source or domain" });
+        }
+        return res.json({ ok: true, scope, domainMap: written });
+      }
       if (body.mandate !== undefined) {
         // Mandate write path (add-personal-mandate): the value is the RAW
         // declaration. Unknown domain names are rejected here rather than
@@ -2525,6 +2836,7 @@ export function createFleetRoutes(app, ctx = null) {
       if (!member || member.fleetId !== owned.fleet.id) {
         return res.status(404).json({ error: "Member not found in this fleet" });
       }
+      // persona-only: 常务岗必须是 persona；审计官是另一个岗位，不得兼任
       if (member.targetKind !== "persona") {
         return res.status(400).json({ error: "the deputy must be a persona post" });
       }
@@ -2714,6 +3026,7 @@ export function createFleetRoutes(app, ctx = null) {
           }
           return res.status(409).json({ error: r?.error ?? "could not start the turn" });
         }
+        // persona-only: 拍板送达的手动回合；审计官落到下面那条 409（无手动车道），响的失败
         if (member && member.targetKind === "persona") {
           const manual = engine.createManualTask({
             // add-fleet-edge-context's rule, applied to the delivery lane: a
@@ -2774,11 +3087,22 @@ export function createFleetRoutes(app, ctx = null) {
       resolution.resolution.by = owned.user.email;
       resolution.resolution.at = now;
 
+      // 判例等级：按产生路径判定。`sourceKind`/`amended` 由调用方声明，
+      // 但等级由本函数算——不采信任何「我这是主人原话」的自报；两者缺失
+      // 一律落 deputy-ruled（保守方向与迁移回填一致）。
+      // 已知局限（option A）：只记录「参数改没改」，分辨不出 typo 修正与重写，
+      // 所以改过的稿一律按不可引用处理。
+      const precedentGrade = classifyProvenance({
+        resolvedBy: "owner",
+        sourceKind: req.body?.sourceKind === "agent-draft" ? "agent-draft" : req.body?.sourceKind === "owner-direct" ? "owner-direct" : null,
+        amended: req.body?.amended === true ? true : req.body?.amended === false ? false : undefined,
+      });
       const updated = db.transitionDecision(itemId, "open", {
         state: op === "reject" ? "rejected" : "approved",
         resolution: resolution.resolution,
         resolvedAt: now,
         resolvedBy: "owner",
+        precedentGrade,
       });
       if (!updated) {
         return res.status(409).json({ error: "first resolution wins — another decision just landed" });
@@ -3240,6 +3564,17 @@ export function createFleetRoutes(app, ctx = null) {
         return res.status(400).json({ error: "packId must be a non-empty string (≤64 chars) or null" });
       }
 
+      // 审计官准入 (widen-deputy-to-personal-domains 3.2)：没有委托状就没有
+      // 可审的东西；工具面按白名单在保存时拒绝，而不是调用时过滤——保存时
+      // 拒绝是响亮的，调用时过滤是沉默的。
+      if (targetKind === "auditor") {
+        if (!auditorAllowedFor(db.getFleetMandatePolicy(fleet.id))) {
+          return res.status(400).json({ error: "auditor requires a configured mandate — configure one domain first" });
+        }
+        const face = validateAuditorToolFace(req.body?.toolFace);
+        if (!face.ok) return res.status(400).json({ error: face.error, rejected: face.rejected });
+      }
+
       const parentId = req.body?.parentId ?? null;
       if (parentId) {
         const parent = db.getMember(parentId);
@@ -3407,7 +3742,8 @@ export function createFleetRoutes(app, ctx = null) {
       // Post model belongs to persona posts only (add-fleet-post-model F1):
       // restaffing to an a2a/cluster target with a model declared would leave
       // a dead declaration on a post whose model is owned elsewhere — refuse.
-      if (targetKind !== "persona" && (member.model || member.fallbackModel)) {
+      // 审计官与 persona 同权：换防到 auditor 不该要求先清模型（它可以有自己的模型）。
+      if (!isPersonaBackedTargetKind(targetKind) && (member.model || member.fallbackModel)) {
         return res.status(400).json({ error: "this post declares a model — clear it before restaffing to a non-persona target" });
       }
 

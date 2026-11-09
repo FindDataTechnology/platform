@@ -36,6 +36,7 @@ test.after(() => {
 });
 
 const db = await import("../db.js");
+const { SCHEMA_HEAD } = await import("../db.js");
 await db.initDb();
 
 // Tables created by migrations ABOVE v37 — a real v37 cell does not have them,
@@ -64,7 +65,7 @@ function columnsOf(table) {
 }
 
 test("a compacted v37 cell ledger upgrades to head instead of disabling the database", async () => {
-  assert.equal(schemaVersion(), 115);
+  assert.equal(schemaVersion(), SCHEMA_HEAD);
 
   // ── Reproduce the two production cells ────────────────────────────────────
   const handle = db.getDb();
@@ -81,7 +82,7 @@ test("a compacted v37 cell ledger upgrades to head instead of disabling the data
   // ── The upgrade ───────────────────────────────────────────────────────────
   await db.initDb();
 
-  assert.equal(schemaVersion(), 115, "the run must reach head, not stop at the first ALTER");
+  assert.equal(schemaVersion(), SCHEMA_HEAD, "the run must reach head, not stop at the first ALTER");
   const tables = tableNames();
   assert.equal(tables.has("user_chatwoot_credentials"), true, "the skipped CREATE is replayed at v100");
   assert.ok(columnsOf("user_chatwoot_credentials").includes("chatwoot_user_id"), "and its SSO column lands");
@@ -103,7 +104,7 @@ test("re-running a column-adding migration whose column exists does not throw", 
   // "duplicate column name" and, inside one transaction, kill the whole run.
   db.getDb().exec("DELETE FROM schema_migrations WHERE version = 100");
   await db.initDb();
-  assert.equal(schemaVersion(), 115);
+  assert.equal(schemaVersion(), SCHEMA_HEAD);
   assert.ok(columnsOf("user_chatwoot_credentials").includes("chatwoot_user_id"));
 });
 
@@ -113,6 +114,6 @@ test("a column-adding migration on an absent table is skipped, not fatal", async
   db.getDb().exec("DELETE FROM schema_migrations WHERE version IN (101, 103, 104, 111)");
   db.getDb().exec("DROP TABLE bots");
   await db.initDb();
-  assert.equal(schemaVersion(), 115, "ALTERs on a missing table are skipped, the run still completes");
+  assert.equal(schemaVersion(), SCHEMA_HEAD, "ALTERs on a missing table are skipped, the run still completes");
   assert.equal(tableNames().has("bots"), false, "nothing invents the table behind the ledger's back");
 });

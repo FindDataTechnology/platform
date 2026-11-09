@@ -31,6 +31,9 @@ let dbReady = false;
 // `schema_migrations` itself is bootstrapped by the runner (chicken-and-egg),
 // so it does not appear as a numbered migration.
 
+// 迁移链的 head 由数组本身决定（2026-11-10）。测试曾把 head 写成字面量 115，
+// 于是每加一条迁移就有六条断言假红——那是「测的是历史快照，不是当前契约」。
+// 导出这个常量后，断言可以写「跑到 head」而不必跟着数字改。
 const MIGRATIONS = [
   {
     version: 1,
@@ -1205,6 +1208,93 @@ const MIGRATIONS = [
       db.exec(`CREATE INDEX IF NOT EXISTS idx_action_audit_reversible ON action_audit(reversible_until)`);
     },
   },
+  {
+    version: 117,
+    // add-principal-disclosure-gate: who a spoken message represented, and to
+    // whom it was said. The rest of the accountability columns already exist on
+    // this table (v116) — a second ledger would drift out of sync, and the whole
+    // value of an audit trail is that it agrees with itself.
+    //   principal — the identity the agent spoke for (owner / principal stamp)
+    //   audience  — recipient identifier + channel
+    // Both nullable: non-spoken actions have no audience, and old rows predate
+    // the concept.
+    apply: (db) => {
+      const cols = new Set(db.prepare("PRAGMA table_info(action_audit)").all().map((c) => c.name));
+      const add = (name, type) => {
+        if (!cols.has(name)) db.exec(`ALTER TABLE action_audit ADD COLUMN ${name} ${type}`);
+      };
+      add("principal", "TEXT");
+      add("audience", "TEXT");
+      db.exec(`CREATE INDEX IF NOT EXISTS idx_action_audit_audience ON action_audit(audience)`);
+    },
+  },
+  {
+    version: 118,
+    // add-library-semantic-rung 1.2: a trigram full-text index beside the
+    // unicode61 one.
+    //
+    // Why a second table instead of replacing the first: unicode61 treats a run
+    // of Han characters as ONE token, so a query only matches when it equals a
+    // whole token. Measured on a real 6-doc / 234-chunk Chinese library, 25 of
+    // 25 sub-phrase queries returned zero FTS hits and fell into the unranked
+    // LIKE scan. trigram indexes every 3-character window, so sub-phrases match
+    // with real BM25 ranking.
+    //
+    // Why not replace outright: trigram needs at least 3 characters, so a
+    // 2-character query ("框架", "茅台") matches NOTHING there while unicode61
+    // matches its tokens. Keeping both means neither query length regresses.
+    // The router (<3 chars -> unicode61, >=3 -> trigram) lives in
+    // documents-search.js.
+    //
+    // Cost, measured on the same library: the trigram index is ~5.5x the
+    // unicode61 index (~3x the source text). Cell nodes have run out of disk
+    // before, so documents-search.js logs the measured ratio on rebuild.
+    //
+    // DDL only: rows are rebuilt from document_chunks by the boot backfill.
+    apply: (db) => {
+      db.exec(`CREATE VIRTUAL TABLE IF NOT EXISTS document_chunks_v2 USING fts5(
+        text,
+        doc_id UNINDEXED,
+        name UNINDEXED,
+        loc UNINDEXED,
+        tokenize='trigram'
+      )`);
+    },
+  },
+  {
+    version: 119,
+    // add-library-semantic-rung 2.1: the vector companion table for the optional
+    // semantic rung.
+    //
+    // Why a companion table and not a column: document_chunks is an FTS5 virtual
+    // table — it cannot carry a BLOB column, and virtual tables do not support
+    // ALTER. So vectors live beside it.
+    //
+    // Why (doc_id, loc) is the key rather than the FTS rowid: the rowid is not
+    // guaranteed stable across a rebuild, and v118 does rebuild the chunk tables.
+    // loc is the character offset into the source text, so it points at the same
+    // passage before and after a rebuild.
+    //
+    // model + dim are stored per row on purpose: the embedding lane contract
+    // (ciyuan-embedding-lane) makes dimensions an explicit request parameter, so
+    // a row produced under a different model/dimension is NOT comparable. Keeping
+    // them lets the reader ignore mismatched rows instead of silently mixing.
+    //
+    // Empty by default and stays empty while the rung is off.
+    apply: (db) => {
+      db.exec(`CREATE TABLE IF NOT EXISTS document_chunk_vectors (
+        doc_id TEXT NOT NULL,
+        loc INTEGER NOT NULL,
+        model TEXT NOT NULL,
+        dim INTEGER NOT NULL,
+        vector BLOB NOT NULL,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (doc_id, loc)
+      )`);
+      db.exec(`CREATE INDEX IF NOT EXISTS idx_dcv_doc ON document_chunk_vectors(doc_id)`);
+      db.exec(`CREATE INDEX IF NOT EXISTS idx_dcv_model ON document_chunk_vectors(model, dim)`);
+    },
+  },
 ];
 
 function nowIso() {
@@ -1212,6 +1302,10 @@ function nowIso() {
 }
 
 export { nowIso };
+
+// 迁移链 head（最后一条迁移的版本号）。测试断言「跑到 head」时用它，
+// 不要写字面量——新增迁移不该让一批断言假红。
+export const SCHEMA_HEAD = MIGRATIONS[MIGRATIONS.length - 1].version;
 
 function bootstrapMigrationsTable() {
   db.exec(`CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -1520,60 +1614,6 @@ export function appendMessage(sessionId, role, content, createdAt, blocksJson) {
 //   { owner: email }   — only that user's rows (NULL-owner rows excluded:
 //                        under auth-on they are admin-visible only)
 //   { includeAll: true } — every row (admin group / ops console)
-// Personal-data export reader (privacy). Table names come from the caller's
-// own allowlist, but validation lives HERE too: a query layer that interpolates
-// a table name is the wrong place to trust the caller. Only tables whose rows
-// are keyed by `email` qualify; deployment-global tables (user_preferences,
-// user_presets, chart_bindings) are deliberately absent — they are not an
-// individual's data.
-const PERSONAL_TABLE_ALLOW = new Set([
-  "user_model_bindings",
-  "user_mcp_bindings",
-  "user_registry_credentials",
-  "user_connector_credentials",
-  "user_search_credentials",
-  "user_facet_market_devices",
-  "user_paper_trading_credentials",
-  "user_line_credentials",
-  "user_ciyuan_account",
-]);
-
-// Erase the personal rows an export would have listed — and nothing else.
-//
-// Scope is deliberately the SAME allowlist as the export (one definition, so a
-// future column can never be exported but forgotten on erase), plus DETACHING
-// session ownership rather than deleting sessions: the conversation belongs to
-// the transcript archive, and a user asking for their personal data to go does
-// not ask for a teammate's shared history to vanish. Returns per-table counts so
-// the caller can report exactly what went.
-export function erasePersonalRows(email) {
-  if (!dbReady || !email) return null;
-  const deleted = {};
-  for (const table of PERSONAL_TABLE_ALLOW) {
-    try {
-      deleted[table] = stmt(`DELETE FROM ${table} WHERE email = ?`).run(email).changes;
-    } catch {
-      deleted[table] = 0; // table absent in this deployment
-    }
-  }
-  // Ownership is a personal fact (it says "this identity ran these turns"), so
-  // it goes too — but the session row and its messages stay.
-  const detached = stmt("UPDATE chat_sessions SET owner = NULL WHERE owner = ?").run(email).changes;
-  return { deleted, detachedSessions: detached };
-}
-
-export function listPersonalRows(table, email) {
-  if (!dbReady || !email) return [];
-  if (!PERSONAL_TABLE_ALLOW.has(table)) throw new Error(`not a personal table: ${table}`);
-  try {
-    return db.prepare(`SELECT * FROM ${table} WHERE email = ?`).all(email);
-  } catch {
-    // Table absent in this deployment (lane never used, or older schema):
-    // an export answers with what exists rather than failing wholesale.
-    return [];
-  }
-}
-
 export function listChatSessions(scope) {
   if (!dbReady) return [];
   const base = `SELECT s.id, s.title, s.created_at AS createdAt, s.updated_at AS updatedAt, s.path, s.agent_preset AS agentPreset, s.workspace, s.project_id AS projectId, s.owner,
@@ -1792,14 +1832,59 @@ export function getDocumentCard(id) {
 // Replace a document's chunks wholesale: delete + insert in one transaction,
 // so a reader never sees a half-written chunk set. `name` is denormalized onto
 // each row so search results carry the document name without a join.
+// ── Library chunk index: unicode61 (v1) + trigram (v2) ──────────────────────
+//
+// Two full-text tables over the same chunk rows. unicode61 is the original and
+// still answers exact-token queries (including 1-2 character CJK terms); the
+// trigram table answers sub-phrase queries that unicode61 cannot MATCH at all.
+// Both are written in the same transaction so they cannot drift.
+
+let _chunkV2Present = null;
+
+// The trigram table only exists after migration v118. A cell database that has
+// not migrated yet must keep working — callers check this before touching v2.
+export function hasTrigramChunkIndex() {
+  if (!dbReady) return false;
+  if (_chunkV2Present === null) {
+    _chunkV2Present = !!db
+      .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='document_chunks_v2'")
+      .get();
+  }
+  return _chunkV2Present;
+}
+
+// Test/rebuild hook: forget the cached presence probe (a migration run after
+// module load flips it).
+export function resetTrigramChunkIndexProbe() {
+  _chunkV2Present = null;
+}
+
+// Escape hatch for tests that need to prove the un-migrated path still works
+// (drop v2, then assert search falls back instead of crashing).
+export function execRaw(sql) {
+  if (!dbReady) return;
+  db.exec(sql);
+}
+
 export function replaceDocumentChunks(docId, name, chunks) {
   if (!dbReady) return;
+  const v2 = hasTrigramChunkIndex();
   const run = db.transaction(() => {
     db.prepare("DELETE FROM document_chunks WHERE doc_id = ?").run(docId);
     const ins = db.prepare(
       "INSERT INTO document_chunks (text, doc_id, name, loc) VALUES (?, ?, ?, ?)"
     );
-    for (const c of chunks) ins.run(c.text, docId, name, c.loc);
+    let ins2 = null;
+    if (v2) {
+      db.prepare("DELETE FROM document_chunks_v2 WHERE doc_id = ?").run(docId);
+      ins2 = db.prepare(
+        "INSERT INTO document_chunks_v2 (text, doc_id, name, loc) VALUES (?, ?, ?, ?)"
+      );
+    }
+    for (const c of chunks) {
+      ins.run(c.text, docId, name, c.loc);
+      if (ins2) ins2.run(c.text, docId, name, c.loc);
+    }
   });
   run();
 }
@@ -1807,6 +1892,9 @@ export function replaceDocumentChunks(docId, name, chunks) {
 export function deleteDocumentChunks(docId) {
   if (!dbReady) return;
   stmt("DELETE FROM document_chunks WHERE doc_id = ?").run(docId);
+  if (hasTrigramChunkIndex()) {
+    db.prepare("DELETE FROM document_chunks_v2 WHERE doc_id = ?").run(docId);
+  }
 }
 
 export function hasDocumentChunks(docId) {
@@ -1827,6 +1915,59 @@ export function listDocIdsWithoutChunks() {
     )
     .all()
     .map((r) => r.id);
+}
+
+// Ready docs whose chunks never made it into the trigram table (e.g. the cell
+// migrated after the document was ingested). Empty when v2 is absent, so the
+// backfill stays a no-op on un-migrated databases.
+export function listDocIdsMissingTrigramChunks() {
+  if (!dbReady || !hasTrigramChunkIndex()) return [];
+  return db
+    .prepare(
+      `SELECT id FROM documents
+       WHERE status = 'ready' AND source_text IS NOT NULL AND source_text != ''
+         AND EXISTS (SELECT 1 FROM document_chunks WHERE doc_id = documents.id)
+         AND NOT EXISTS (SELECT 1 FROM document_chunks_v2 WHERE doc_id = documents.id)`
+    )
+    .all()
+    .map((r) => r.id);
+}
+
+// Rebuild one document's trigram rows from its already-chunked v1 rows. Used by
+// the backfill; cheaper and safer than re-chunking source text (the chunk rows
+// are the authority on where the boundaries landed).
+export function rebuildTrigramChunksFor(docId) {
+  if (!dbReady || !hasTrigramChunkIndex()) return 0;
+  const run = db.transaction(() => {
+    db.prepare("DELETE FROM document_chunks_v2 WHERE doc_id = ?").run(docId);
+    return db
+      .prepare(
+        `INSERT INTO document_chunks_v2 (text, doc_id, name, loc)
+         SELECT text, doc_id, name, loc FROM document_chunks WHERE doc_id = ?`
+      )
+      .run(docId).changes;
+  });
+  return run();
+}
+
+// Measured index footprint, for the honest-accounting log on rebuild.
+export function chunkIndexFootprint() {
+  if (!dbReady) return null;
+  const sizeOf = (name) => {
+    let total = 0;
+    for (const suffix of ["_data", "_idx", "_content", "_docsize"]) {
+      try {
+        const row = db.prepare(`SELECT sum(length(block)) AS b FROM ${name}${suffix}`).get();
+        total += row?.b || 0;
+      } catch {
+        /* shadow table shape varies by options; skip what is absent */
+      }
+    }
+    return total;
+  };
+  const v1 = sizeOf("document_chunks");
+  const v2 = hasTrigramChunkIndex() ? sizeOf("document_chunks_v2") : 0;
+  return { unicode61_bytes: v1, trigram_bytes: v2 };
 }
 
 // FTS5-ranked chunk search, scoped to ready documents. `matchExpr` is a
@@ -1857,6 +1998,38 @@ export function searchDocumentChunks(matchExpr, { collectionId, docId, limit = 1
               bm25(document_chunks) AS rank
        FROM document_chunks JOIN documents d ON d.id = document_chunks.doc_id
        WHERE document_chunks MATCH ? AND d.status = 'ready'${extra}
+       ORDER BY rank
+       LIMIT ?`
+    )
+    .all(...params);
+}
+
+// Like searchDocumentChunks but over the trigram index (v2). Returns null when
+// the trigram table is absent so callers can fall back deliberately instead of
+// silently getting an empty list.
+export function searchDocumentChunksTrigram(matchExpr, { collectionId, docId, limit = 10 } = {}) {
+  if (!dbReady || !hasTrigramChunkIndex()) return null;
+  const conds = [];
+  const params = [matchExpr];
+  if (collectionId) {
+    conds.push(
+      "c.doc_id IN (SELECT document_id FROM collection_documents WHERE collection_id = ?)"
+    );
+    params.push(collectionId);
+  }
+  if (docId) {
+    conds.push("c.doc_id = ?");
+    params.push(docId);
+  }
+  params.push(Math.max(1, Math.min(20, limit)));
+  const extra = conds.length ? ` AND ${conds.join(" AND ")}` : "";
+  return db
+    .prepare(
+      `SELECT document_chunks_v2.doc_id, document_chunks_v2.name, document_chunks_v2.loc,
+              snippet(document_chunks_v2, 0, '«', '»', '…', 16) AS snippet,
+              bm25(document_chunks_v2) AS rank
+       FROM document_chunks_v2 JOIN documents d ON d.id = document_chunks_v2.doc_id
+       WHERE document_chunks_v2 MATCH ? AND d.status = 'ready'${extra}
        ORDER BY rank
        LIMIT ?`
     )
@@ -4491,4 +4664,172 @@ export function deleteBindingHistory(bindingId) {
     stmt("DELETE FROM chart_bindings WHERE id = ?").run(String(bindingId));
   })();
   return true;
+}
+
+// ── Chunk vectors (optional semantic rung) ───────────────────────────────────
+
+export function upsertChunkVectors(docId, items, { model, dim } = {}) {
+  if (!dbReady) return 0;
+  if (!model || !dim) throw new Error("upsertChunkVectors requires model and dim");
+  const now = nowIso();
+  const run = db.transaction(() => {
+    const stmtIns = db.prepare(
+      `INSERT INTO document_chunk_vectors (doc_id, loc, model, dim, vector, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT(doc_id, loc) DO UPDATE SET
+         model = excluded.model, dim = excluded.dim,
+         vector = excluded.vector, updated_at = excluded.updated_at`
+    );
+    let n = 0;
+    for (const it of items) {
+      stmtIns.run(docId, it.loc, model, dim, it.vector, now);
+      n++;
+    }
+    return n;
+  });
+  return run();
+}
+
+export function deleteChunkVectors(docId) {
+  if (!dbReady) return;
+  stmt("DELETE FROM document_chunk_vectors WHERE doc_id = ?").run(docId);
+}
+
+export function hasChunkVectors(docId, { model, dim } = {}) {
+  if (!dbReady) return false;
+  const row = db
+    .prepare(
+      `SELECT 1 FROM document_chunk_vectors
+       WHERE doc_id = ? AND model = ? AND dim = ? LIMIT 1`
+    )
+    .get(docId, model, dim);
+  return !!row;
+}
+
+// Candidate vectors for a search, scoped like the lexical side. Only rows from
+// the CURRENT model/dimension are returned: a vector produced under another
+// model is not comparable, and mixing them would silently degrade ranking.
+export function listChunkVectors({ model, dim, collectionId = null, docId = null, limit = 2000 } = {}) {
+  if (!dbReady || !model || !dim) return [];
+  const conds = ["v.model = ?", "v.dim = ?", "d.status = 'ready'"];
+  const params = [model, dim];
+  if (collectionId) {
+    conds.push("v.doc_id IN (SELECT document_id FROM collection_documents WHERE collection_id = ?)");
+    params.push(collectionId);
+  }
+  if (docId) {
+    conds.push("v.doc_id = ?");
+    params.push(docId);
+  }
+  params.push(Math.max(1, Math.min(5000, limit)));
+  return db
+    .prepare(
+      `SELECT v.doc_id, v.loc, v.vector, d.name,
+              substr(c.text, 1, 200) AS snippet
+       FROM document_chunk_vectors v
+       JOIN documents d ON d.id = v.doc_id
+       LEFT JOIN document_chunks c ON c.doc_id = v.doc_id AND c.loc = v.loc
+       WHERE ${conds.join(" AND ")}
+       LIMIT ?`
+    )
+    .all(...params);
+}
+
+// Ready docs whose chunks have no vector under the current model/dim — the
+// backfill input. Ids only, same reason as listDocIdsWithoutChunks.
+export function listDocIdsMissingVectors({ model, dim } = {}) {
+  if (!dbReady || !model || !dim) return [];
+  return db
+    .prepare(
+      `SELECT DISTINCT d.id FROM documents d
+       WHERE d.status = 'ready' AND d.source_text IS NOT NULL AND d.source_text != ''
+         AND EXISTS (SELECT 1 FROM document_chunks c WHERE c.doc_id = d.id)
+         AND NOT EXISTS (
+           SELECT 1 FROM document_chunk_vectors v
+           WHERE v.doc_id = d.id AND v.model = ? AND v.dim = ?)`
+    )
+    .all(model, dim)
+    .map((r) => r.id);
+}
+
+export function countChunkVectors({ model, dim } = {}) {
+  if (!dbReady) return 0;
+  if (!model || !dim) return db.prepare("SELECT count(*) AS c FROM document_chunk_vectors").get().c;
+  return db
+    .prepare("SELECT count(*) AS c FROM document_chunk_vectors WHERE model = ? AND dim = ?")
+    .get(model, dim).c;
+}
+
+// Chunk rows of one document, for the embed pass (text + loc, in order).
+export function listDocumentChunks(docId) {
+  if (!dbReady) return [];
+  return db
+    .prepare("SELECT text, loc FROM document_chunks WHERE doc_id = ? ORDER BY loc")
+    .all(docId);
+}
+
+// Total chunk rows (all ready documents) — the input to the vector footprint
+// estimate. Counted, not summed by length: bytes of text are irrelevant to the
+// vector size.
+export function countTotalChunks() {
+  if (!dbReady) return 0;
+  return db
+    .prepare(
+      `SELECT count(*) AS c FROM document_chunks c
+       JOIN documents d ON d.id = c.doc_id WHERE d.status = 'ready'`
+    )
+    .get().c;
+}
+// Personal-data export reader (privacy). Table names come from the caller's
+// own allowlist, but validation lives HERE too: a query layer that interpolates
+// a table name is the wrong place to trust the caller. Only tables whose rows
+// are keyed by `email` qualify; deployment-global tables (user_preferences,
+// user_presets, chart_bindings) are deliberately absent — they are not an
+// individual's data.
+const PERSONAL_TABLE_ALLOW = new Set([
+  "user_model_bindings",
+  "user_mcp_bindings",
+  "user_registry_credentials",
+  "user_connector_credentials",
+  "user_search_credentials",
+  "user_facet_market_devices",
+  "user_paper_trading_credentials",
+  "user_line_credentials",
+  "user_ciyuan_account",
+]);
+
+// Erase the personal rows an export would have listed — and nothing else.
+//
+// Scope is deliberately the SAME allowlist as the export (one definition, so a
+// future column can never be exported but forgotten on erase), plus DETACHING
+// session ownership rather than deleting sessions: the conversation belongs to
+// the transcript archive, and a user asking for their personal data to go does
+// not ask for a teammate's shared history to vanish. Returns per-table counts so
+// the caller can report exactly what went.
+export function erasePersonalRows(email) {
+  if (!dbReady || !email) return null;
+  const deleted = {};
+  for (const table of PERSONAL_TABLE_ALLOW) {
+    try {
+      deleted[table] = stmt(`DELETE FROM ${table} WHERE email = ?`).run(email).changes;
+    } catch {
+      deleted[table] = 0; // table absent in this deployment
+    }
+  }
+  // Ownership is a personal fact (it says "this identity ran these turns"), so
+  // it goes too — but the session row and its messages stay.
+  const detached = stmt("UPDATE chat_sessions SET owner = NULL WHERE owner = ?").run(email).changes;
+  return { deleted, detachedSessions: detached };
+}
+
+export function listPersonalRows(table, email) {
+  if (!dbReady || !email) return [];
+  if (!PERSONAL_TABLE_ALLOW.has(table)) throw new Error(`not a personal table: ${table}`);
+  try {
+    return db.prepare(`SELECT * FROM ${table} WHERE email = ?`).all(email);
+  } catch {
+    // Table absent in this deployment (lane never used, or older schema):
+    // an export answers with what exists rather than failing wholesale.
+    return [];
+  }
 }

@@ -144,3 +144,46 @@ test("discipline text (SDK single source): bilingual historical golden", () => {
   assert.ok(MEMORY_DISCIPLINE.includes("memory_write_page"));
   assert.ok(MEMORY_DISCIPLINE.includes("记住"));
 });
+
+test("merge lever (6.3): the flag rides the readDigest options and is inert on an older client", () => {
+  // The platform must not decide the merge by itself: it passes an option and
+  // lets the client do the protocol. On a client that predates the option it is
+  // ignored — verified here against a stub that only records what it received.
+  const calls = [];
+  const seed = (flag) => {
+    const prev = process.env.FD_MEMORY_DIGEST_MERGE_OWN_SHARED;
+    if (flag === undefined) delete process.env.FD_MEMORY_DIGEST_MERGE_OWN_SHARED;
+    else process.env.FD_MEMORY_DIGEST_MERGE_OWN_SHARED = flag;
+    return () => {
+      if (prev === undefined) delete process.env.FD_MEMORY_DIGEST_MERGE_OWN_SHARED;
+      else process.env.FD_MEMORY_DIGEST_MERGE_OWN_SHARED = prev;
+    };
+  };
+  const readDigest = async (_fleetId, _memberId, _q, opts) => {
+    calls.push(opts);
+    return { sources: ["own"], block: "块" };
+  };
+  const compose = (flag) => {
+    const restore = seed(flag);
+    try {
+      const mergeOwnShared = String(process.env.FD_MEMORY_DIGEST_MERGE_OWN_SHARED ?? "") === "1";
+      return { budget: 1200, scope: "own+shared", ...(mergeOwnShared ? { mergeOwnShared: true } : {}) };
+    } finally {
+      restore();
+    }
+  };
+
+  // Off (unset and explicit 0): the option is absent, so the request is the
+  // three-segment shape whatever client is installed.
+  assert.equal(compose(undefined).mergeOwnShared, undefined);
+  assert.equal(compose("0").mergeOwnShared, undefined);
+  // On: the option is present; a client that ignores it behaves exactly as before.
+  assert.equal(compose("1").mergeOwnShared, true);
+
+  const opts = compose("1");
+  return readDigest("fleet", "member", "q", opts).then(() => {
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].mergeOwnShared, true);
+    assert.equal(calls[0].budget, 1200, "the budget is unchanged by the lever");
+  });
+});

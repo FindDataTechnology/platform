@@ -54,6 +54,7 @@ function findRuleTarget(db, memberId) {
   for (const fleet of db.listFleets()) {
     if (fleet.state === "archived") continue;
     const target = db.getMember(memberId);
+    // persona-only: 事件边目标集合（persona 或 a2a）；审计官不被事件唤醒
     if (target && target.fleetId === fleet.id && (target.targetKind === "persona" || target.targetKind === "a2a")) {
       return { fleet, target };
     }
@@ -67,7 +68,8 @@ function createWakeTask(engine, roster, { fleet, target, source, senderName, cha
       wakePrompt(source, senderName, chatKey, text) +
       // add-fleet-edge-context D1: the woken post gets the fleet view too — the
       // message is its assignment, the background follows. Persona only.
-      (target.targetKind === "persona" ? "\n\n{{fleetEdgeContext}}" : ""),
+      // persona-only: 事件边的唤醒目标；审计官不被事件唤醒
+  (target.targetKind === "persona" ? "\n\n{{fleetEdgeContext}}" : ""),
     ...(target.targetKind === "a2a" ? { agent: target.targetId } : { persona: roster(target.targetId) }),
     sessionTitle: `事件 · ${target.title}`,
     origin: {
@@ -197,7 +199,8 @@ function deliverFleetEventWake({ db, engine, roster = rosterPresetId }, botId, {
       sawEdge = true;
       const target = db.getMember(e.to);
       if (!target || target.fleetId !== fleet.id) continue;
-      if (target.targetKind !== "persona" && target.targetKind !== "a2a") continue;
+      // persona-only: 同上——只唤醒 persona/a2a 目标
+  if (target.targetKind !== "persona" && target.targetKind !== "a2a") continue;
       const gate = admitTrigger({ policy, edgeHit: true, senderName, text });
       if (!gate.admitted) {
         recordDisposition(botId, { fate: "filtered", reason: gate.reason, chatKey: chatKey ?? null, sender: senderName ?? null, post: target.id });

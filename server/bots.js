@@ -16,6 +16,7 @@ import crypto from "node:crypto";
 import { adapterForBot, validateCredentials } from "./bots/adapter.js";
 import { isGenericBotType, packBotMeta, PACK_BOT_CREDENTIAL_KEY } from "../lib/generic-bot-types.js";
 import { observeTurnTap } from "./observe-tap.js";
+import { gateOutboundMessage, noteBypassAttempt } from "../lib/outbound-message.js";
 
 // Trust-boundary guards (design D3). These bound an untrusted external caller's
 // reach into an agent, so they live here — before prompt() — not in the adapters.
@@ -664,8 +665,43 @@ async function runTurn({ bot, adapter }, sessionId, chatKey, text) {
     }
     return replyRaw(clean);
   };
+  // 对外发言闸 (add-principal-disclosure-gate)。出站只有这一个门：披露判定读
+  // 将要发出的原文，不是摘要；台账只存 digest（在平台再存一份「代理以你名义
+  // 说过的话」等于凭空造出第二个敏感面）。
+  //
+  // 未持有委托状（bot 由主人自己驱动、无域配置）→ fallback，行为与改造前一致。
+  // 这是刻意的：先让闸可观测，再让闸可拒绝。
+  const gateAndSend = async (body) => {
+    const mandate = typeof bot.mandate === "object" && bot.mandate ? bot.mandate : null;
+    const gate = gateOutboundMessage({
+      policy: mandate?.policy ?? null,
+      domain: mandate?.domain ?? null,
+      text: String(body ?? ""),
+      to: chatKey,
+      channel: bot?.channel ?? bot?.type ?? "bot",
+      principal: mandate ? { kind: "agent", email: bot.ownerEmail ?? null } : { kind: "owner", email: bot.ownerEmail ?? null },
+      declaredSources: mandate?.declaredSources ?? [],
+    });
+    if (!gate.ok && gate.decision !== "fallback") {
+      console.warn(`[bots] "${bot.name}" reply withheld by disclosure gate (${gate.reason})`);
+      return;
+    }
+    await adapter.sendText(bot.credentials, chatKey, body);
+    // 台账写入 (3.2)：只存 digest，不存原文。写失败不阻断发送——发送已经
+    // 发生了，把失败留给日志而不是回滚一条已发出的消息。
+    if (gate.ok && gate.ledger) {
+      try {
+        recordOutboundLedger?.(gate.ledger);
+      } catch (e) {
+        console.warn(`[bots] outbound ledger write failed: ${e.message}`);
+      }
+    } else if (gate.decision === "fallback") {
+      // 无委托状的出站（bot 由主人自己驱动）：记可观测事实但不算代理发言。
+      // 这里不写台账——它不是「代理以你名义说的话」，混进去会污染放量样本。
+    }
+  };
   const replyRaw = async (body) => {
-    try { await adapter.sendText(bot.credentials, chatKey, body); }
+    try { await gateAndSend(body); }
     catch (e) { console.warn(`[bots] "${bot.name}" send failed: ${e.message}`); return; }
     // A SUCCESSFUL send is otherwise silent — "did the reply land" was
     // indistinguishable from "the turn never ran" (fd-prod 2026-10-29: the
@@ -762,11 +798,65 @@ async function runTurn({ bot, adapter }, sessionId, chatKey, text) {
   if (result.text) await reply(result.text);
 }
 
+/**
+ * 旁路尝试落盘 (add-principal-disclosure-gate 1.3b)。
+ *
+ * 一个只有写入入口、没有消费方的告警等于没有告警——所以这条记录直接进同一本
+ * 越界计数（`mandateViolations`），摘要里会出现「旁路尝试 × N」。
+ *
+ * 记录永不抛：检测失败不能让本来正常的路径崩掉。
+ */
+export function noteOutboundBypass(source, detail = null) {
+  return noteBypassAttempt({
+    source,
+    detail,
+    onRecord: (entry) => {
+      try {
+        // 惰性导入：bots 模块在 fleet DB 未启用时也必须能加载。
+        import("./routes/fleets-db.js")
+          .then((m) => m.getFleetDatabase?.()?.recordMandateViolation?.(null, "bypass"))
+          .catch(() => {});
+      } catch {
+        /* 记录失败不阻断 */
+      }
+      return entry;
+    },
+  });
+}
+
 // Proactive outbound send (admin-gated at the route).
+//
+// 走同一道披露闸 (add-principal-disclosure-gate 1.2/1.3)。这条路一开始是直接
+// 调 adapter 的——那本身就是一条旁路，而且是最容易被忽略的一条：它不是「代理
+// 在说话」，而是「有人用代理的嘴说话」，所以更需要留痕。
+//
+// 无委托状（owner 主动外发）→ fallback → 照发（行为不变），但不入代理发言台账：
+// 混进去会把「主人自己发的」算成「代理判断正确」，污染放量样本。
 export async function sendTo(botId, chatKey, text) {
   const entry = state.bots.get(botId);
   if (!entry) throw new Error("Bot not found or not running");
-  await entry.adapter.sendText(entry.bot.credentials, chatKey, text);
+  const bot = entry.bot;
+  const mandate = typeof bot.mandate === "object" && bot.mandate ? bot.mandate : null;
+  const gate = gateOutboundMessage({
+    policy: mandate?.policy ?? null,
+    domain: mandate?.domain ?? null,
+    text: String(text ?? ""),
+    to: chatKey,
+    channel: bot?.channel ?? bot?.type ?? "bot",
+    principal: mandate ? { kind: "agent", email: bot.ownerEmail ?? null } : { kind: "owner", email: bot.ownerEmail ?? null },
+    declaredSources: mandate?.declaredSources ?? [],
+    channelRevocable: bot?.revocable === true,
+  });
+  if (!gate.ok && gate.decision !== "fallback") {
+    const err = new Error(`outbound withheld by disclosure gate: ${gate.reason}`);
+    err.code = "disclosure_gate";
+    err.violations = gate.disclosure?.violations ?? [];
+    throw err;
+  }
+  await entry.adapter.sendText(bot.credentials, chatKey, text);
+  if (gate.ok && gate.ledger) {
+    try { recordOutboundLedger?.(gate.ledger); } catch { /* 台账失败不阻断已发出的消息 */ }
+  }
 }
 
 // ── Relay: machine callers on a trusted network ──────────────────────────────

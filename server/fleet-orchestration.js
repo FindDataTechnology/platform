@@ -171,6 +171,23 @@ export function validateOrchestration({ members = [], orchestration = null } = {
       if (ref === "to" && e.kind === "fanout") continue; // fanout addresses `targets`, not `to`
       if (typeof e[ref] !== "string" || !known.has(e[ref])) {
         errors.push({ error: `${at}.${ref} '${e[ref]}' does not match a member of this fleet`, entry: at });
+        continue;
+      }
+      // 审计官不进工作图（2026-11-10）。它审的是「判断」，编导边搬的是「活」。
+      // 把它放进边里，它就成了自己参与的那条工作流的一部分——审自己参与的活，
+      // 是利益冲突，也是它唯一不该有的处境。所以 handoff/dispatch/fanout 的
+      // 两端、event 的目标、fanout 的裁判，一律不收 auditor。
+      //
+      // 这条以前是靠「它不是 persona 也不是 a2a」被顺带拦下的，报错却说
+      // 「cluster has no manual lane / tool posts take per-hop args」——不会有人
+      // 从中读出「审计官不能派活」。
+      const member = members.find((m) => m.id === e[ref]);
+      if (member?.targetKind === "auditor") {
+        errors.push({
+          error: `${at}.${ref} '${e[ref]}' is an auditor post — 审计官不进工作图：它复核判断，不接活也不派活（否则它就在审自己参与的活）。审计官的结论通过拍板车道回到主人，不经编导边`,
+          code: "auditor_not_orchestratable",
+          entry: at,
+        });
       }
     }
     if (e.kind === "report") {
@@ -197,6 +214,7 @@ export function validateOrchestration({ members = [], orchestration = null } = {
         errors.push({ error: `${at}.from must be an external source name like 'bot:<botId>'`, entry: at });
       }
       const target = members.find((m) => m.id === e.to);
+      // persona-only: 事件边目标；auditor 已在上面被显式拒绝（code=auditor_not_orchestratable）
       if (target && target.targetKind !== "persona" && target.targetKind !== "a2a") {
         errors.push({ error: `${at}.to must be a persona/a2a post — cluster has no manual lane and tool posts take per-hop args`, entry: at });
       }
@@ -227,6 +245,12 @@ export function validateOrchestration({ members = [], orchestration = null } = {
             errors.push({ error: `${at}: a post cannot fan out to itself`, entry: at });
           } else if (members.find((m) => m.id === t)?.targetKind === "tool") {
             errors.push({ error: `${at}.targets '${t}' is a tool post — tool hops take a handoff edge with per-hop args`, entry: at });
+          } else if (members.find((m) => m.id === t)?.targetKind === "auditor") {
+            errors.push({
+              error: `${at}.targets '${t}' is an auditor post — 审计官不进工作图：它复核判断，不接活（fanout 是分派，不是复核）`,
+              code: "auditor_not_orchestratable",
+              entry: at,
+            });
           }
         }
       }
@@ -244,7 +268,14 @@ export function validateOrchestration({ members = [], orchestration = null } = {
           }
           // The judge turn is a LOCAL persona turn (the aggregator switches
           // back to its roster preset) — an a2a judge has none.
-          if (members.find((m) => m.id === agg.judge)?.targetKind !== "persona") {
+          const judgeMember = members.find((m) => m.id === agg.judge);
+          if (judgeMember?.targetKind === "auditor") {
+            errors.push({
+              error: `${at}.aggregate.judge '${agg.judge}' is an auditor post — 审计官不进工作图（裁判要出结论，审计官只出异议）`,
+              code: "auditor_not_orchestratable",
+              entry: at,
+            });
+          } else if (judgeMember?.targetKind !== "persona") { // persona-only: auditor 已在上面的分支被拒
             errors.push({ error: `${at}.aggregate.judge must be a persona post (the judge turn runs locally)`, entry: at });
           }
         }

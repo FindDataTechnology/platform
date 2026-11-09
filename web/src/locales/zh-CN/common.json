@@ -435,7 +435,8 @@
       "mineSection": "我的专家",
       "otherSection": "其他助手",
       "composeLocked": "会话已开始，运行模式固定；新建对话可换。"
-    }
+    },
+    "loadingEarlier": "载入中…"
   },
   "turn": {
     "assistantName": "{{assistant}}",
@@ -580,7 +581,32 @@
       "emptyFiltered": "该筛选下暂无集合。"
     },
     "startConversation": "开启对话…",
-    "stuckWarning": "处理时间过长，可能已中断"
+    "stuckWarning": "处理时间过长，可能已中断",
+    "retrieval": {
+      "title": "检索方式",
+      "usage": "已用 {{calls}} 次嵌入 · {{chars}} 字符",
+      "alwaysOn": "始终开启",
+      "lexical": {
+        "name": "关键词检索",
+        "note": "按字面匹配。中文按三字索引排序，换一种说法就找不到。"
+      },
+      "semantic": {
+        "name": "语义检索",
+        "note": "按意思匹配：问「收入增速」也能找到写「营业收入同比增长」的段落。"
+      },
+      "modelLine": "向量模型 {{model}} · {{dim}} 维",
+      "unavailable": "语义检索当前不可用",
+      "ackLabel": "我了解并同意：本资料库的文档切块文本将被发送到上述嵌入通道",
+      "enable": "开启语义检索",
+      "working": "处理中…",
+      "footprint": "向量预计占用 {{mb}}MB / 上限 {{cap}}MB（{{chunks}} 个切块）",
+      "ackAt": "已于 {{at}} 确认出网披露",
+      "noAck": "未记录确认时间",
+      "loadFailed": "读不到检索设置。",
+      "retry": "重试",
+      "actionFailed": "操作失败，请重试。",
+      "backfillDone": "已为 {{done}} 篇文档生成向量，剩余 {{left}} 篇。"
+    }
   },
   "embedded": {
     "iframeTitle": "嵌入式服务",
@@ -966,7 +992,8 @@
       "plugins": "插件",
       "delegation": "拍板委托",
       "pairing": "配对与绑定",
-      "mandate": "委托状"
+      "mandate": "委托状",
+      "mandateIntake": "事项接入"
     },
     "groups": {
       "basics": "常规",
@@ -1377,7 +1404,33 @@
       "revokeClosed": "撤销窗口已关闭",
       "violations": "今日被拦下",
       "violationsNone": "今日没有被拦下的尝试。",
-      "noDowngrade": "该动作为对外发布或破坏性，只能建议或起草。"
+      "noDowngrade": "该动作为对外发布或破坏性，只能建议或起草。",
+      "intake": {
+        "title": "事项接入",
+        "hint": "决定哪类事项进入哪个域。默认全关——不开启就不会有任何个人事务被代理接手。开关只决定「进不进得来」，能自主到哪一步仍由上面的委托状决定。",
+        "source": {
+          "cross-line-blocker": "跨线阻塞与依赖",
+          "supplier-thread": "供应商/合作方口径",
+          "people-schedule": "人事与排期冲突"
+        },
+        "targetDomain": "进入的域",
+        "enable": "接入",
+        "consistency": "行为一致性",
+        "consistencyValue": "{{rate}}（{{samples}} 个可比样本）",
+        "consistencyNone": "暂无可比样本",
+        "cannotPromote": "不足以下结论：样本不够或吻合率未达阈值，暂不能升到「先做后报」。",
+        "candidates": "待审判例",
+        "candidatesEmpty": "没有待审的候选规则。",
+        "candidateApprove": "采纳",
+        "candidateReject": "驳回",
+        "candidateRejectPrompt": "驳回理由（会留给审计官，避免同一条反复提上来）",
+        "candidateRejectRequired": "驳回必须写理由",
+        "rejections": "已驳回的候选",
+        "levelSamples": "各披露层级的对外样本",
+        "levelSamplesHint": "自动对外发送按层放量：某个层级的样本不够，就不允许自动说出该层级的话。",
+        "levelMissing": "样本不足",
+        "levelReady": "可放量"
+      }
     }
   },
   "bindings": {
@@ -1756,7 +1809,8 @@
       "client": {
         "skillDir": "技能写入：",
         "mcpFile": "原生 MCP 配置文件：",
-        "deepGuide": "该客户端的深度指南（公开仓库）"
+        "deepGuide": "该客户端的深度指南（公开仓库）",
+        "selfHost": "自部署谦面：加 --base 指向你自己的实例"
       }
     },
     "clients": {
@@ -1908,7 +1962,11 @@
       "assistantHint": "市场向导：右下角副驾以「谦面助手」聚焦应答。当前 cell 未安装助手智能体——安装后向导自动聚焦。",
       "official": "官方",
       "officialBadge": "官方",
-      "officialAdoptedBadge": "官方精选 · 已审校"
+      "officialAdoptedBadge": "官方精选 · 已审校",
+      "installedBadge": "已装 v{{version}}",
+      "updateBadge": "可更新 v{{version}}",
+      "emptyHint": "这个市场还没有可上架的内容；换一条线或清掉筛选看看。",
+      "clearFilters": "清除筛选"
     },
     "detail": {
       "fork": "克隆到我的工作室",
@@ -2251,6 +2309,31 @@
       "compactTools": "工具 {{n}}",
       "compactToolsZero": "无工具",
       "forkedFrom": "克隆自 {{packId}} v{{version}}"
+    },
+    "checklist": {
+      "title": "发布体检",
+      "pending": "{{count}} 项待修",
+      "ready": "全部通过，可发布",
+      "more": "还有 {{count}} 项",
+      "collapse": "收起",
+      "jump": "去修",
+      "gate": {
+        "toolsFace": "工具面",
+        "vocabulary": "词表",
+        "enCoverage": "英文覆盖",
+        "manifest": "清单结构"
+      }
+    },
+    "trial": {
+      "action": "装进工作台试用",
+      "busy": "正在装…",
+      "unpublished": "这个草稿还没发布过——发布一版之后才能装进工作台试用（安装只认已发布的版本）。",
+      "started": "已装进工作台（v{{version}}），开始对话试试。"
+    },
+    "relation": {
+      "never": "尚未发布",
+      "same": "与线上 v{{version}} 一致",
+      "ahead": "v{{version}} 后有未发布改动"
     }
   },
   "studio": {
@@ -2791,6 +2874,16 @@
       "identity": "身份",
       "usage_calls": "检索调用",
       "quota_state": "额度状态"
+    },
+    "tabsLabel": "{{title}} 分区",
+    "lineConstruction": {
+      "title": "{{title}}：建设中",
+      "hint": "这条线还没有可读的上游数据。看板只呈现真实数据，不填占位数字——完整视图请到原站。"
+    },
+    "hostLine": {
+      "title": "壹座是宿主，不设线看板",
+      "body": "看板是壹座对外部产品线的原生视图。壹座自身就是这里——直接开始用即可。",
+      "action": "开始对话"
     }
   },
   "copilot": {
@@ -3529,7 +3622,9 @@
         "empty": "房间回合的记忆会沉淀在这里",
         "off": "记忆服务暂不可用，房间记忆暂时读不到",
         "turnBadge": "回合捕获"
-      }
+      },
+      "loadEarlier": "加载更早的消息",
+      "loadingEarlier": "载入中…"
     },
     "invite": {
       "title": "邀请进空间",

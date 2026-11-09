@@ -10,10 +10,23 @@ import Database from "better-sqlite3";
 import path from "node:path";
 import fs from "node:fs";
 import { storeDir } from "../../paths.js";
+import * as dbModule from "../../db.js";
 import { mergeMandatePolicies, normalizeMandatePolicy } from "../../lib/personal-mandate.js";
+import { normalizeDomainMap } from "../../lib/personal-domain-map.js";
+import { normalizeRuleText, ruleKey } from "../../lib/precedent-candidate.js";
+import { classifyLegacyDecision } from "../../lib/precedent-grade.js";
 
 export const FLEET_STATES = ["active", "paused", "archived"];
-export const MEMBER_TARGET_KINDS = ["persona", "cluster", "a2a", "tool"];
+export const MEMBER_TARGET_KINDS = ["persona", "cluster", "a2a", "tool", "auditor"];
+
+// 哪些岗位承载类型跑的是「一个对话 persona」。凡是按 persona 分流的判断
+// （归因、解析、模型声明、编导边上下文注入）都该问这个函数，而不是各自写
+// `=== "persona"`——2026-11-10 加了第五种类型 auditor，散落的比较漏了十几处，
+// 表现全是静默降级（审计官被判待补岗、它的上报归因不到）。
+export const PERSONA_BACKED_KINDS = Object.freeze(["persona", "auditor"]);
+export function isPersonaBackedTargetKind(kind) {
+  return PERSONA_BACKED_KINDS.includes(kind);
+}
 
 export function createFleetDatabase({ file } = {}) {
   const dbPath = file || path.join(storeDir("data"), "fleets.db");
@@ -88,6 +101,26 @@ export function createFleetDatabase({ file } = {}) {
     delivered_at INTEGER,
     delivered_session_id TEXT
   )`);
+  // 判例候选 (widen-deputy-to-personal-domains 4.x)：主人推翻代理时蒸馏出的
+  // 候选规则。永不直接生效——只有主人批准后才可被引用为判例。
+  // `rule_key` 是归一化文本的稳定哈希：同一条规则不重复呈审，被拒过的那条
+  // 再提上来时能被立刻认出来。
+  db.exec(`CREATE TABLE IF NOT EXISTS precedent_candidates (
+    id TEXT PRIMARY KEY,
+    fleet_id TEXT NOT NULL,
+    domain TEXT,
+    rule_text TEXT NOT NULL,
+    rule_key TEXT NOT NULL,
+    source_decision_id TEXT,
+    status TEXT NOT NULL DEFAULT 'candidate',
+    proposed_at TEXT NOT NULL,
+    decided_at TEXT,
+    decided_by TEXT,
+    reject_reason TEXT
+  )`);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_precedent_candidates_fleet ON precedent_candidates(fleet_id, status)`);
+  db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_precedent_candidates_key ON precedent_candidates(fleet_id, rule_key)`);
+
   db.exec(`CREATE INDEX IF NOT EXISTS idx_decision_items_fleet_state ON decision_items(fleet_id, state)`);
   db.exec(`CREATE INDEX IF NOT EXISTS idx_decision_items_member ON decision_items(member_id, state)`);
 
@@ -169,6 +202,66 @@ export function createFleetDatabase({ file } = {}) {
   } catch {
     /* column already exists */
   }
+
+  // 个人事务域 (widen-deputy-to-personal-domains)：事项从哪个域进来、判例
+  // 来源等级、审计官结论。可空，凡未命中映射的条目保持 domain=NULL（即既有
+  // 舰队内部车道，category 词汇原样不动）。
+  //
+  // 判例等级的回填刻意保守：存量一律 deputy-ruled（不可引用为判例）。今天的
+  // 记录分辨不出「主人手打」还是「原样发了代理的稿」，把来历不明的行变成判断
+  // 依据，比判例变少危险得多。
+  try {
+    db.exec("ALTER TABLE decision_items ADD COLUMN domain TEXT");
+  } catch {
+    /* column already exists */
+  }
+  try {
+    db.exec("ALTER TABLE decision_items ADD COLUMN precedent_grade TEXT");
+  } catch {
+    /* column already exists */
+  }
+  try {
+    db.exec("ALTER TABLE decision_items ADD COLUMN auditor_verdict TEXT");
+  } catch {
+    /* column already exists */
+  }
+  try {
+    db.exec("ALTER TABLE decision_items ADD COLUMN auditor_note TEXT");
+  } catch {
+    /* column already exists */
+  }
+  // 存量回填（2026-11-10 修订）：此前是一刀切 'deputy-ruled'，把主人自己的裁决
+  // 也废掉了。拍板车道里主人的裁决本身就是他的判断——那条车道没有「代理起草、
+  // 原件发出」的情形。改为按行内可证事实细分；分不清的仍然保守。
+  // 只填 NULL，绝不覆盖已有等级（幂等，且不回头改已判定的行）。
+  try {
+    const ungraded = db
+      .prepare("SELECT id, resolved_by, recommendation, resolution FROM decision_items WHERE precedent_grade IS NULL")
+      .all();
+    if (ungraded.length) {
+      const upd = db.prepare("UPDATE decision_items SET precedent_grade = ? WHERE id = ? AND precedent_grade IS NULL");
+      const tx = db.transaction((rows) => {
+        for (const row of rows) {
+          let resolution = null;
+          try {
+            resolution = row.resolution ? JSON.parse(row.resolution) : null;
+          } catch {
+            resolution = null;
+          }
+          upd.run(
+            classifyLegacyDecision({ resolvedBy: row.resolved_by, recommendation: row.recommendation, resolution }),
+            row.id,
+          );
+        }
+      });
+      tx(ungraded);
+    }
+  } catch (err) {
+    // 回填失败不能拦住开库：列已在，等级留空 = 不可引用（保守侧）。
+    console.warn(`[fleets-db] precedent backfill skipped: ${err.message}`);
+  }
+  db.exec("CREATE INDEX IF NOT EXISTS idx_decision_items_domain ON decision_items(domain)");
+  db.exec("CREATE INDEX IF NOT EXISTS idx_decision_items_grade ON decision_items(precedent_grade)");
 
   // 迭代链状态 (fleet-owner-iteration): 现行实例白名单导出→既有发布链的
   // 编排器状态行——提出的改动链路全部事实源都在这里。
@@ -731,8 +824,8 @@ export function createFleetDatabase({ file } = {}) {
 
   function appendDecision(item) {
     db.prepare(`
-      INSERT INTO decision_items (id, fleet_id, member_id, question, options, severity, suggested_deadline, recommendation, state, resolution, source_session_id, submitted_at, item_type, detail, route, category, topic_key)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', NULL, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO decision_items (id, fleet_id, member_id, question, options, severity, suggested_deadline, recommendation, state, resolution, source_session_id, submitted_at, item_type, detail, route, category, topic_key, domain)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', NULL, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       item.id,
       item.fleetId,
@@ -749,8 +842,193 @@ export function createFleetDatabase({ file } = {}) {
       item.route || "owner",
       item.category ?? null,
       item.topicKey ?? null,
+      // Domain the item entered through the personal domain map
+      // (widen-deputy-to-personal-domains). Null = the pre-existing fleet-
+      // internal lane, which keeps its category vocabulary untouched.
+      item.domain ?? null,
     );
     return getDecision(item.id);
+  }
+
+  // ── precedent candidates (widen-deputy-to-personal-domains 4.x) ──────────
+  //
+  // 三条硬纪律：候选永不直接生效、只有主人能批准/驳回、被拒的候选要能被认出来
+  // 并且理由可读（否则同一候选会被反复提上来，白烧人一次审阅）。
+
+  function listPrecedentCandidates({ fleetId, status = null } = {}) {
+    const rows = status
+      ? db.prepare(`SELECT * FROM precedent_candidates WHERE fleet_id = ? AND status = ? ORDER BY proposed_at DESC`).all(fleetId, status)
+      : db.prepare(`SELECT * FROM precedent_candidates WHERE fleet_id = ? ORDER BY proposed_at DESC`).all(fleetId);
+    return rows.map(deserializePrecedentCandidate);
+  }
+
+  function getPrecedentCandidate(id) {
+    const row = db.prepare(`SELECT * FROM precedent_candidates WHERE id = ?`).get(id);
+    return row ? deserializePrecedentCandidate(row) : null;
+  }
+
+  /**
+   * 提议一条候选规则。同 key 已存在时不新建，而是把既有那条（含状态与拒绝
+   * 理由）原样返回——调用方据此告诉代理「这条已经提过了」。
+   */
+  function proposePrecedentCandidate({ fleetId, domain = null, ruleText, sourceDecisionId = null, now = Date.now() }) {
+    const key = ruleKey(ruleText);
+    if (!key) return { ok: false, error: "rule text is required" };
+    const existing = db
+      .prepare(`SELECT * FROM precedent_candidates WHERE fleet_id = ? AND rule_key = ?`)
+      .get(fleetId, key);
+    if (existing) {
+      return { ok: false, code: "duplicate", existing: deserializePrecedentCandidate(existing) };
+    }
+    const id = `pcn_${now}_${Math.random().toString(36).slice(2, 8)}`;
+    db.prepare(`
+      INSERT INTO precedent_candidates (id, fleet_id, domain, rule_text, rule_key, source_decision_id, status, proposed_at)
+      VALUES (?, ?, ?, ?, ?, ?, 'candidate', ?)
+    `).run(id, fleetId, domain, normalizeRuleText(ruleText), key, sourceDecisionId, new Date(now).toISOString());
+    return { ok: true, candidate: getPrecedentCandidate(id) };
+  }
+
+  function decidePrecedentCandidate(id, { approve, by, reason = null, now = Date.now() }) {
+    const row = db.prepare(`SELECT * FROM precedent_candidates WHERE id = ?`).get(id);
+    if (!row) return { ok: false, error: "not found" };
+    if (row.status !== "candidate") return { ok: false, error: `candidate is '${row.status}'` };
+    const status = approve ? "approved" : "rejected";
+    db.prepare(`UPDATE precedent_candidates SET status = ?, decided_at = ?, decided_by = ?, reject_reason = ? WHERE id = ?`)
+      .run(status, new Date(now).toISOString(), by ?? "owner", approve ? null : reason, id);
+    return { ok: true, candidate: getPrecedentCandidate(id) };
+  }
+
+  /** 可引用的候选规则——只有被批准的。 */
+  function listApprovedPrecedentRules({ fleetId, domain = null, limit = 10 } = {}) {
+    const rows = domain
+      ? db.prepare(`SELECT * FROM precedent_candidates WHERE fleet_id = ? AND status = 'approved' AND (domain = ? OR domain IS NULL) ORDER BY decided_at DESC LIMIT ?`).all(fleetId, domain, limit)
+      : db.prepare(`SELECT * FROM precedent_candidates WHERE fleet_id = ? AND status = 'approved' ORDER BY decided_at DESC LIMIT ?`).all(fleetId, limit);
+    return rows.map(deserializePrecedentCandidate);
+  }
+
+  /** 被拒候选与理由——审计官要读得到，否则同一候选会被反复提议。 */
+  function listPrecedentRejections({ fleetId, limit = 10 } = {}) {
+    const rows = db
+      .prepare(`SELECT * FROM precedent_candidates WHERE fleet_id = ? AND status = 'rejected' ORDER BY decided_at DESC LIMIT ?`)
+      .all(fleetId, limit);
+    return rows.map(deserializePrecedentCandidate);
+  }
+
+  /**
+   * 判例读取（widen-deputy-to-personal-domains 2.3）：只返回可引用等级。
+   * deputy-ruled 永不出现——它不是「差一点的判例」，它根本不是判例。
+   */
+  function listCitablePrecedents({ fleetId, memberId = null, limit = 3 } = {}) {
+    const where = ["fleet_id = ?", "resolved_by = 'owner'", "state = 'delivered'", "precedent_grade IN ('owner-authored','owner-approved')"];
+    const params = [fleetId];
+    if (memberId) {
+      where.push("member_id = ?");
+      params.push(memberId);
+    }
+    const rows = db
+      .prepare(`SELECT * FROM decision_items WHERE ${where.join(" AND ")} ORDER BY resolved_at DESC LIMIT ?`)
+      .all(...params, Math.max(1, Math.floor(limit)));
+    return rows.map(deserializeDecision);
+  }
+
+  /**
+   * 审计官反例集合 (3.5)：主人推翻过的判断。没有反例的审计官会和专家一起
+   * 走偏——两者都只看到「主人以前同意过什么」，于是复核退化成复述。
+   *
+   * 「推翻过」= 被驳回，或被改批（resolution 与推荐不一致）。宁可多给，不可
+   * 只给顺例。
+   */
+  function listOverruledDecisions({ fleetId, memberId = null, limit = 5 } = {}) {
+    const where = ["fleet_id = ?", "resolved_by = 'owner'", "state IN ('rejected','approved')"];
+    const params = [fleetId];
+    if (memberId) {
+      where.push("member_id = ?");
+      params.push(memberId);
+    }
+    const rows = db
+      .prepare(`SELECT * FROM decision_items WHERE ${where.join(" AND ")} ORDER BY resolved_at DESC LIMIT ?`)
+      .all(...params, Math.max(1, Math.floor(limit * 4)));
+    const out = [];
+    for (const row of rows) {
+      let choice = null;
+      try {
+        choice = row.resolution ? JSON.parse(row.resolution)?.choice ?? null : null;
+      } catch {
+        choice = null;
+      }
+      const overruled = row.state === "rejected" || (row.recommendation && choice !== row.recommendation);
+      if (overruled) out.push(deserializeDecision(row));
+      if (out.length >= limit) break;
+    }
+    return out;
+  }
+
+  /**
+   * 对外发言按披露层级的样本量 (add-principal-disclosure-gate 5.1/6.4)。
+   *
+   * 放量闸按层级判，所以界面必须能看到每个层级各自攒了多少——只有一个域的
+   * 总一致率，主人无法知道「缺的是哪一层」，而这正是拒绝时唯一有用的信息。
+   *
+   * 只数真正发出去的（audience 非空）：被拦下的不算样本，否则「挡住很多次」
+   * 会被算成「经验很多」。
+   */
+  function outboundLevelSamples() {
+    // action_audit 在主库（db.js 的 migration v34/v116/v117），不在 fleets.db。
+    // 早先写成 this.db 会 500：票据表根本不在这个库里。
+    let mainDb = null;
+    try {
+      mainDb = dbModule.getDb?.() ?? null;
+    } catch {
+      mainDb = null;
+    }
+    if (!mainDb) return {};
+    const rows = mainDb
+      .prepare(`
+        SELECT disclose_level AS level, COUNT(*) AS n
+        FROM action_audit
+        WHERE audience IS NOT NULL AND disclose_level IS NOT NULL
+        GROUP BY disclose_level
+      `)
+      .all();
+    const out = {};
+    for (const row of rows) out[row.level] = Number(row.n) || 0;
+    return out;
+  }
+
+  /**
+   * 一致率（2.4）。样本只取主人亲自裁决且带推荐的条目——用代理自己的裁
+   * 决去证明代理可靠是循环论证。
+   *
+   * 直接读 recommendation 列：deserializeDecision 的 recommendation 字段
+   * 目前错误地回落到 resolution（既有缺陷，另行处理），这里不能依赖它。
+   */
+  function decisionConsistency({ fleetId = null, domain = null } = {}) {
+    const where = ["resolved_by = 'owner'", "state IN ('approved','rejected')", "recommendation IS NOT NULL", "recommendation <> ''"];
+    const params = [];
+    if (fleetId) {
+      where.push("fleet_id = ?");
+      params.push(fleetId);
+    }
+    if (domain) {
+      where.push("domain = ?");
+      params.push(domain);
+    }
+    const rows = db
+      .prepare(`SELECT recommendation, resolution, state FROM decision_items WHERE ${where.join(" AND ")}`)
+      .all(...params);
+    let samples = 0;
+    let agrees = 0;
+    for (const row of rows) {
+      samples += 1;
+      let choice = null;
+      try {
+        choice = row.resolution ? JSON.parse(row.resolution)?.choice ?? null : null;
+      } catch {
+        choice = null;
+      }
+      if (row.state === "approved" && choice === row.recommendation) agrees += 1;
+    }
+    return { samples, agrees, rate: samples === 0 ? null : agrees / samples };
   }
 
   function getDecision(id) {
@@ -822,7 +1100,10 @@ export function createFleetDatabase({ file } = {}) {
     const setParts = [];
     const values = [];
     const JSON_COLS = { resolution: "resolution", detail: "detail" };
-    const PLAIN_COLS = { state: "state", deliveredAt: "delivered_at", deliveredSessionId: "delivered_session_id", resolvedAt: "resolved_at", submittedAt: "submitted_at", recommendation: "recommendation", resolvedBy: "resolved_by", resolvedByModel: "resolved_by_model", rulingEvidence: "ruling_evidence", executedAt: "executed_at", executedSessionId: "executed_session_id", escalations: "escalations", lastEscalatedAt: "last_escalated_at" };
+    // `route` 必须在白名单里（2026-11-10）：审计官「阻断并上报」要把条目转回主人，
+// 走的是 transitionDecision 的 patch。它不属于白名单时那一行会被**静默丢弃**——
+// 裁决记下了、route 还是 deputy，条目继续按原路由走，且没有任何报错。
+const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at", deliveredSessionId: "delivered_session_id", resolvedAt: "resolved_at", submittedAt: "submitted_at", recommendation: "recommendation", resolvedBy: "resolved_by", resolvedByModel: "resolved_by_model", rulingEvidence: "ruling_evidence", domain: "domain", precedentGrade: "precedent_grade", auditorVerdict: "auditor_verdict", auditorNote: "auditor_note", executedAt: "executed_at", executedSessionId: "executed_session_id", escalations: "escalations", lastEscalatedAt: "last_escalated_at" };
     for (const [key, value] of Object.entries(patch)) {
       const jsonCol = JSON_COLS[key];
       const plainCol = PLAIN_COLS[key];
@@ -1078,6 +1359,21 @@ export function createFleetDatabase({ file } = {}) {
     return blob;
   }
 
+  // ── personal domain map (widen-deputy-to-personal-domains 1.2) ───────────
+  // 事项从哪个事件源进哪个域。存 cell 设置（数据不是代码）：改它不需要发版，
+  // 且默认全关——升级不动任何行为。
+  function getPersonalDomainMap() {
+    const normalized = normalizeDomainMap(getCellSetting("personalDomainMap"));
+    return normalized.ok ? normalized.map : normalizeDomainMap(null).map;
+  }
+
+  function setPersonalDomainMap(raw) {
+    const normalized = normalizeDomainMap(raw);
+    if (!normalized.ok) return null;
+    setCellSetting("personalDomainMap", normalized.map);
+    return normalized.map;
+  }
+
   // ── mandate violations (add-personal-mandate 4.4) ────────────────────────
   // Rolling per-day counts of blocked outbound/read attempts, so a domain that
   // is "quietly failing all day" shows up instead of looking idle. Stored in
@@ -1089,12 +1385,15 @@ export function createFleetDatabase({ file } = {}) {
   }
 
   function recordMandateViolation(domain, kind, day = new Date().toISOString().slice(0, 10)) {
-    if (!domain || !kind) return null;
+    // 域可以为空：旁路尝试根本不属于任何域（它连门都没进）。要求必须有域会让
+    // 这类记录被静默丢掉——而那正是最该被看见的一条。
+    if (!kind) return null;
+    const key = domain || "—";
     const all = mandateViolations();
     const forDay = all[day] && typeof all[day] === "object" ? all[day] : {};
-    const forDomain = forDay[domain] && typeof forDay[domain] === "object" ? forDay[domain] : {};
+    const forDomain = forDay[key] && typeof forDay[key] === "object" ? forDay[key] : {};
     forDomain[kind] = (Number(forDomain[kind]) || 0) + 1;
-    forDay[domain] = forDomain;
+    forDay[key] = forDomain;
     // Keep a week: enough to see a trend, small enough to stay readable.
     const merged = { ...all, [day]: forDay };
     const pruned = {};
@@ -1625,15 +1924,9 @@ export function createFleetDatabase({ file } = {}) {
       // Money for the same window, from the turn rows (the only place the
       // per-turn estimate lives). `costUsd` stays null when NOTHING in the
       // window was priced — honest absence, never a zero posing as a reading.
-      // `partialTurns` (fix-overflow-attribution D4): a failed round now keeps
-      // the usage it had already reported, and those tokens were really billed —
-      // so they count toward spend (excluding them would UNDERSTATE cost). The
-      // count is published so a reader knows some rows hold a high-water
-      // snapshot rather than a whole-round total, instead of having to guess.
       const money = db
         .prepare(`
           SELECT SUM(CASE WHEN pricing_at IS NOT NULL THEN 1 ELSE 0 END) AS priced_turns,
-                 SUM(CASE WHEN detail LIKE '%"usagePartial":true%' THEN 1 ELSE 0 END) AS partial_turns,
                  SUM(COALESCE(cost_input_usd, 0) + COALESCE(cost_output_usd, 0)
                      + COALESCE(cost_cache_write_usd, 0) + COALESCE(cost_cache_read_usd, 0)) AS usd
           FROM member_turn_events WHERE fleet_id = ? AND started_at >= ?
@@ -1646,7 +1939,6 @@ export function createFleetDatabase({ file } = {}) {
         usageOutput: agg.usage_output ?? null,
         costUsd: money?.priced_turns > 0 && Number.isFinite(money?.usd) ? money.usd : null,
         pricedTurns: money?.priced_turns ?? 0,
-        partialTurns: money?.partial_turns ?? 0,
       };
     };
     const day = 24 * 3600_000;
@@ -1932,10 +2224,22 @@ export function createFleetDatabase({ file } = {}) {
     getFleetDelegationPolicy,
     getFleetMandatePolicy,
     setFleetMandatePolicy,
+    listCitablePrecedents,
+    listOverruledDecisions,
+    outboundLevelSamples,
+    listPrecedentCandidates,
+    getPrecedentCandidate,
+    proposePrecedentCandidate,
+    decidePrecedentCandidate,
+    listApprovedPrecedentRules,
+    listPrecedentRejections,
+    decisionConsistency,
     getCellMandatePolicy,
     setCellMandatePolicy,
     recordMandateViolation,
     getMandateViolations,
+    getPersonalDomainMap,
+    setPersonalDomainMap,
     routeForItem,
     close,
   };
@@ -2288,6 +2592,23 @@ function deserializeRun(row) {
   };
 }
 
+function deserializePrecedentCandidate(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    fleetId: row.fleet_id,
+    domain: row.domain ?? null,
+    ruleText: row.rule_text,
+    ruleKey: row.rule_key,
+    sourceDecisionId: row.source_decision_id ?? null,
+    status: row.status,
+    proposedAt: row.proposed_at,
+    decidedAt: row.decided_at ?? null,
+    decidedBy: row.decided_by ?? null,
+    rejectReason: row.reject_reason ?? null,
+  };
+}
+
 function deserializeDecision(row) {
   return {
     id: row.id,
@@ -2297,7 +2618,11 @@ function deserializeDecision(row) {
     options: JSON.parse(row.options || "[]"),
     severity: row.severity || "normal",
     suggestedDeadline: row.suggested_deadline ?? null,
-    recommendation: row.resolution ?? null,
+    // 2026-11-09 实测确认并修正：此前读的是 `row.resolution`——推荐值写进了
+    // recommendation 列却从不读回，于是每条未决事项的「推荐」在 UI 上永远是
+    // null（那行代码一直存在但永远拿不到值），已决事项则把 resolution 的 JSON
+    // 串当成推荐值打印出来。字段名与列名一致，没有别的解释空间。
+    recommendation: row.recommendation ?? null,
     state: row.state || "open",
     resolution: row.resolution ? JSON.parse(row.resolution) : null,
     sourceSessionId: row.source_session_id ?? null,
@@ -2316,6 +2641,12 @@ function deserializeDecision(row) {
     topicKey: row.topic_key ?? null,
     resolvedBy: row.resolved_by ?? null,
     resolvedByModel: row.resolved_by_model ?? null,
+    // 个人事务域扩展 (widen-deputy-to-personal-domains)。旧行为 null：
+    // domain=null 即既有舰队内部车道，判例等级=null 视为不可引用。
+    domain: row.domain ?? null,
+    precedentGrade: row.precedent_grade ?? null,
+    auditorVerdict: row.auditor_verdict ?? null,
+    auditorNote: row.auditor_note ?? null,
     rulingEvidence: row.ruling_evidence ?? null,
     escalations: row.escalations ?? 0,
     lastEscalatedAt: row.last_escalated_at ?? null,

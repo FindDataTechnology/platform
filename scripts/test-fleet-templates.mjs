@@ -492,6 +492,9 @@ const SEED_ORCHESTRATION_NARRATIVE = {
   "content-factory-fleet.seed.json": { trigger: 1, handoff: 2, dispatch: 1 }, // weekly pipeline
   "intel-brief-fleet.seed.json": { trigger: 1, handoff: 1 }, // patrol→handoff→digest chain
   "invest-morning-fleet.seed.json": { trigger: 1, handoff: 1 }, // cascade morning meeting
+  // add-investment-trading-fleet: 盘前研究→组合→开盘执行（handoff 串起），
+  // 收盘复盘独立窗口（trigger），执行受阻时派单给被动风控岗（dispatch）。
+  "invest-trading-fleet.seed.json": { trigger: 4, handoff: 2, dispatch: 1 },
   "service-desk-fleet.seed.json": { trigger: 1, event: 1 }, // inbound bot wake
   "product-intro-fleet.seed.json": { dispatch: 5 }, // receptionist star: guide→5 line experts (add-product-intro-team)
 };
@@ -894,4 +897,89 @@ test("7.2 back-link: blueprintId rides BOTH cockpit and bare detail", async () =
   } finally {
     server.close();
   }
+});
+
+// ── auditor 可作为模板目标（2026-11-10）─────────────────────────────────────
+//
+// 审计官是第五种岗位承载。模板不能表达它，就没法「一键起一支带审计的幕僚团」，
+// 每个想用审计官的人都得手工建岗——而那正是最容易漏的一岗。
+
+test("template: a member may target an auditor (round-trips through export)", async () => {
+  const { parseFleetTemplate, exportFleetToTemplate, TEMPLATE_TARGET_KINDS } = await import("../server/fleet-template.js");
+  assert.ok(TEMPLATE_TARGET_KINDS.includes("auditor"), "auditor 必须在模板目标类型里");
+
+  const fleet = {
+    name: "个人幕僚团",
+    params: [
+      { name: "chiefPersona", type: "string" },
+      { name: "chiefCron", type: "string" },
+      { name: "auditorPersona", type: "string" },
+      { name: "auditorCron", type: "string" },
+    ],
+    members: [
+      { ref: "chief", title: "幕僚长", parentRef: null,
+        target: { kind: "existing-persona", id: "${chiefPersona}" },
+        cadence: { cron: "${chiefCron}", tz: "Asia/Shanghai", promptTemplate: "分诊" } },
+      { ref: "auditor", title: "审计官", parentRef: "chief",
+        target: { kind: "auditor", id: "${auditorPersona}" },
+        cadence: { cron: "${auditorCron}", tz: "Asia/Shanghai", promptTemplate: "复核" } },
+    ],
+  };
+  const parsed = parseFleetTemplate({ fleet });
+  assert.equal(parsed.ok, true, JSON.stringify(parsed.errors ?? parsed.error));
+  assert.deepEqual(parsed.template.members.map((m) => m.target.kind), ["existing-persona", "auditor"]);
+
+  // 导出必须能把 auditor 原样写回模板，否则「导出为模板」会把它降级成普通 persona
+  const exported = exportFleetToTemplate(
+    { name: "个人幕僚团" },
+    [
+      { id: "m_chief", title: "幕僚长", parentId: null, targetKind: "persona", targetId: "p1", kpiSlots: [], cadence: null },
+      { id: "m_aud", title: "审计官", parentId: "m_chief", targetKind: "auditor", targetId: "p2", kpiSlots: [], cadence: null },
+    ],
+  );
+  assert.equal(exported.fleet.members[1].target.kind, "auditor", "导出不得把审计官降级");
+});
+
+// ── 审计官模板落地后必须**仍然是** auditor（2026-11-10）──────────────────────
+//
+// 上一版只在「解析/导出」两层支持 auditor。实例化器没有对应分支，targetKind
+// 会回落到 "persona"——岗位还在、名字还在，「会唱反调」这件事没了，且零报错。
+// 这条测试盯的是落地面，不是形状面。
+
+test("template: provisioning an auditor member yields targetKind=auditor, not persona", async () => {
+  const { provisionFleetFromTemplate } = await import("../server/fleet-provisioner.js");
+  const created = [];
+  const out = await provisionFleetFromTemplate({
+    packId: "pack_x",
+    version: "1.0.0",
+    ownerEmail: "owner@test",
+    manifest: {
+      fleet: {
+        name: "个人幕僚团",
+        members: [
+          { ref: "chief", title: "幕僚长", parentRef: null,
+            target: { kind: "existing-persona", id: "preset-chief" }, cadence: null },
+          { ref: "aud", title: "审计官", parentRef: "chief",
+            target: { kind: "auditor", id: "preset-aud" }, cadence: null },
+        ],
+      },
+    },
+    deps: {
+      catalogAgentIds: () => new Set(["preset-chief", "preset-aud"]),
+      resolveExisting: () => true,
+      reconcile: async () => {},
+      db: {
+        createFleet: (f) => ({ id: f.id ?? "f_new", ...f }),
+        createMember: (m) => { created.push(m); return m; },
+        getFleet: () => null,
+        findPostByTarget: () => null,
+        findFleetByTemplate: () => null,
+      },
+    },
+  });
+  assert.equal(out.ok, true, JSON.stringify(out.error ?? out));
+  const aud = created.find((m) => m.title === "审计官");
+  assert.ok(aud, "审计官岗位应被创建");
+  assert.equal(aud.targetKind, "auditor", "落地后必须仍是 auditor（回落 persona 等于静默丢掉职责）");
+  assert.equal(aud.targetId, "preset-aud");
 });

@@ -435,7 +435,8 @@
       "mineSection": "My experts",
       "otherSection": "Other assistants",
       "composeLocked": "This session already started, so its mode is fixed; start a new chat to switch."
-    }
+    },
+    "loadingEarlier": "Loading…"
   },
   "turn": {
     "assistantName": "{{assistant}}",
@@ -580,7 +581,32 @@
       "emptyFiltered": "No collections in this filter."
     },
     "startConversation": "Start conversation…",
-    "stuckWarning": "Taking too long — ingest may have stalled"
+    "stuckWarning": "Taking too long — ingest may have stalled",
+    "retrieval": {
+      "title": "Retrieval",
+      "usage": "{{calls}} embedding calls · {{chars}} chars",
+      "alwaysOn": "Always on",
+      "lexical": {
+        "name": "Keyword search",
+        "note": "Matches literal text. Chinese is ranked on three-character index terms, so a rephrasing misses."
+      },
+      "semantic": {
+        "name": "Semantic search",
+        "note": "Matches meaning: asking for \"revenue growth rate\" also finds passages that say \"operating revenue up year on year\"."
+      },
+      "modelLine": "Embedding model {{model}} · {{dim}} dims",
+      "unavailable": "Semantic search is currently unavailable",
+      "ackLabel": "I understand and agree: this library's chunk text will be sent to the embedding lane above",
+      "enable": "Turn on semantic search",
+      "working": "Working…",
+      "footprint": "Vectors ~{{mb}}MB of a {{cap}}MB cap ({{chunks}} chunks)",
+      "ackAt": "Egress disclosed and acknowledged on {{at}}",
+      "noAck": "No acknowledgement recorded",
+      "loadFailed": "Could not read the retrieval settings.",
+      "retry": "Retry",
+      "actionFailed": "That did not go through. Try again.",
+      "backfillDone": "Embedded {{done}} document(s); {{left}} left."
+    }
   },
   "embedded": {
     "iframeTitle": "embedded service",
@@ -979,7 +1005,8 @@
       "plugins": "Plugins",
       "delegation": "Decision delegation",
       "pairing": "Pairing & binding",
-      "mandate": "Mandate"
+      "mandate": "Mandate",
+      "mandateIntake": "Matter intake"
     },
     "groups": {
       "basics": "Basics",
@@ -1390,7 +1417,33 @@
       "revokeClosed": "Revoke window closed",
       "violations": "Blocked today",
       "violationsNone": "Nothing was blocked today.",
-      "noDowngrade": "Publishing and destructive actions may only be advised or drafted."
+      "noDowngrade": "Publishing and destructive actions may only be advised or drafted.",
+      "intake": {
+        "title": "Matter intake",
+        "hint": "Decide which matters enter which domain. Everything is off by default — nothing is handed to the agent until you switch it on. This only decides whether a matter comes in; how far the agent may act is still the mandate above.",
+        "source": {
+          "cross-line-blocker": "Cross-line blockers",
+          "supplier-thread": "Supplier / partner wording",
+          "people-schedule": "People & scheduling"
+        },
+        "targetDomain": "Enters domain",
+        "enable": "Intake",
+        "consistency": "Behavioural consistency",
+        "consistencyValue": "{{rate}} ({{samples}} comparable samples)",
+        "consistencyNone": "No comparable samples yet",
+        "cannotPromote": "Not enough evidence: too few samples or the match rate is below the threshold, so it cannot move to act-then-report yet.",
+        "candidates": "Pending precedent rules",
+        "candidatesEmpty": "No candidate rules awaiting review.",
+        "candidateApprove": "Adopt",
+        "candidateReject": "Reject",
+        "candidateRejectPrompt": "Reason for rejection (kept for the auditor so the same rule is not re-proposed)",
+        "candidateRejectRequired": "A rejection needs a reason",
+        "rejections": "Rejected candidates",
+        "levelSamples": "Outbound samples per disclosure level",
+        "levelSamplesHint": "Auto-send is gated per level: a level without enough samples cannot be spoken automatically.",
+        "levelMissing": "Not enough samples",
+        "levelReady": "Ready"
+      }
     }
   },
   "preview": {
@@ -1756,7 +1809,8 @@
       "client": {
         "skillDir": "Skills are written to",
         "mcpFile": "Native MCP config file:",
-        "deepGuide": "Deep guide for this client (public repository)"
+        "deepGuide": "Deep guide for this client (public repository)",
+        "selfHost": "Self-hosted facet: add --base pointing at your own instance"
       }
     },
     "clients": {
@@ -1908,7 +1962,11 @@
       "assistantHint": "Market guide: the copilot (bottom-right) answers with 谦面助手 focused. The assistant agent is not installed on this cell — install it to focus the guide.",
       "official": "Official",
       "officialBadge": "Official",
-      "officialAdoptedBadge": "Official Pick · Reviewed"
+      "officialAdoptedBadge": "Official Pick · Reviewed",
+      "installedBadge": "Installed v{{version}}",
+      "updateBadge": "Update to v{{version}}",
+      "emptyHint": "Nothing is listed here yet — try another line or clear the filters.",
+      "clearFilters": "Clear filters"
     },
     "detail": {
       "fork": "Fork to my studio",
@@ -2251,6 +2309,31 @@
       "compactTools": "Tools {{n}}",
       "compactToolsZero": "No tools",
       "forkedFrom": "Forked from {{packId}} v{{version}}"
+    },
+    "checklist": {
+      "title": "Publish check",
+      "pending": "{{count}} to fix",
+      "ready": "All clear — ready to publish",
+      "more": "{{count}} more",
+      "collapse": "Show less",
+      "jump": "Fix",
+      "gate": {
+        "toolsFace": "Tool surface",
+        "vocabulary": "Vocabulary",
+        "enCoverage": "English coverage",
+        "manifest": "Manifest"
+      }
+    },
+    "trial": {
+      "action": "Try in a workspace",
+      "busy": "Installing…",
+      "unpublished": "This draft has never been published — publish a version first; an install can only take a published version.",
+      "started": "Installed into your workspace (v{{version}}) — starting a conversation."
+    },
+    "relation": {
+      "never": "Not published yet",
+      "same": "Matches the live v{{version}}",
+      "ahead": "Unpublished changes since v{{version}}"
     }
   },
   "studio": {
@@ -2791,6 +2874,16 @@
       "identity": "Identity",
       "usage_calls": "Search calls",
       "quota_state": "Quota state"
+    },
+    "tabsLabel": "{{title}} sections",
+    "lineConstruction": {
+      "title": "{{title}}: under construction",
+      "hint": "This line has no readable upstream yet. The board shows real data only and never fills in placeholder numbers — see the origin site for the full view."
+    },
+    "hostLine": {
+      "title": "Yizuo is the host — it has no line board",
+      "body": "A board is Yizuo's native view onto an external product line. Yizuo itself is right here — just start using it.",
+      "action": "Start a conversation"
     }
   },
   "copilot": {
@@ -3529,7 +3622,9 @@
         "empty": "Memories from room turns will settle here",
         "off": "Memory service is unavailable right now — room memories can’t be read",
         "turnBadge": "Turn capture"
-      }
+      },
+      "loadEarlier": "Load earlier messages",
+      "loadingEarlier": "Loading…"
     },
     "invite": {
       "title": "Invite into room",

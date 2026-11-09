@@ -435,7 +435,8 @@
       "mineSection": "自分のエキスパート",
       "otherSection": "その他のアシスタント",
       "composeLocked": "このセッションは既に開始済みのためモードは固定です。新しいチャットで切り替えられます。"
-    }
+    },
+    "loadingEarlier": "読み込み中…"
   },
   "turn": {
     "assistantName": "{{assistant}}",
@@ -580,7 +581,32 @@
       "emptyFiltered": "この絞り込みにコレクションはありません。"
     },
     "startConversation": "会話を開始…",
-    "stuckWarning": "処理に時間がかかっています — 中断した可能性"
+    "stuckWarning": "処理に時間がかかっています — 中断した可能性",
+    "retrieval": {
+      "title": "検索方式",
+      "usage": "埋め込み {{calls}} 回 · {{chars}} 文字",
+      "alwaysOn": "常時有効",
+      "lexical": {
+        "name": "キーワード検索",
+        "note": "文字列の一致で探します。中国語は 3 文字単位の索引で順位付けするため、言い換えると見つかりません。"
+      },
+      "semantic": {
+        "name": "セマンティック検索",
+        "note": "意味で探します。「増収率」と聞いても「営業収入が前年同期比で増加」と書かれた箇所に当たります。"
+      },
+      "modelLine": "埋め込みモデル {{model}} · {{dim}} 次元",
+      "unavailable": "セマンティック検索は現在利用できません",
+      "ackLabel": "理解しました：このライブラリの分割テキストは上記の埋め込み経路に送信されます",
+      "enable": "セマンティック検索を有効にする",
+      "working": "処理中…",
+      "footprint": "ベクトル想定 {{mb}}MB / 上限 {{cap}}MB（{{chunks}} 分割）",
+      "ackAt": "{{at}} に外部送信を確認済み",
+      "noAck": "確認日時の記録なし",
+      "loadFailed": "検索設定を読み込めませんでした。",
+      "retry": "再試行",
+      "actionFailed": "操作に失敗しました。もう一度お試しください。",
+      "backfillDone": "{{done}} 件をベクトル化しました。残り {{left}} 件。"
+    }
   },
   "embedded": {
     "iframeTitle": "埋め込みサービス",
@@ -966,7 +992,8 @@
       "plugins": "プラグイン",
       "delegation": "決裁の委任",
       "pairing": "ペアリングと連携",
-      "mandate": "委任状"
+      "mandate": "委任状",
+      "mandateIntake": "案件の取り込み"
     },
     "groups": {
       "basics": "基本",
@@ -1377,7 +1404,33 @@
       "revokeClosed": "取り消し可能時間を過ぎています",
       "violations": "本日ブロック",
       "violationsNone": "本日ブロックされた操作はありません。",
-      "noDowngrade": "公開・破壊的な操作は助言か下書きのみです。"
+      "noDowngrade": "公開・破壊的な操作は助言か下書きのみです。",
+      "intake": {
+        "title": "案件の取り込み",
+        "hint": "どの案件をどの領域に入れるかを決めます。既定はすべてオフで、有効にするまでエージェントには渡りません。ここが決めるのは入口だけで、どこまで自律できるかは上の委任状が決めます。",
+        "source": {
+          "cross-line-blocker": "ライン間の阻害",
+          "supplier-thread": "取引先への回答文面",
+          "people-schedule": "人事と日程"
+        },
+        "targetDomain": "入る領域",
+        "enable": "取り込み",
+        "consistency": "行動の一致率",
+        "consistencyValue": "{{rate}}（比較可能なサンプル {{samples}} 件）",
+        "consistencyNone": "比較可能なサンプルがまだありません",
+        "cannotPromote": "根拠が不足しています：サンプル不足か一致率が閾値未満のため、「実行して報告」には上げられません。",
+        "candidates": "審査待ちの判例候補",
+        "candidatesEmpty": "審査待ちの候補ルールはありません。",
+        "candidateApprove": "採用",
+        "candidateReject": "却下",
+        "candidateRejectPrompt": "却下理由（監査役が読み、同じ提案の繰り返しを防ぎます）",
+        "candidateRejectRequired": "却下には理由が必要です",
+        "rejections": "却下された候補",
+        "levelSamples": "開示レベル別のサンプル数",
+        "levelSamplesHint": "自動送信はレベル単位で判定します：サンプルが足りないレベルは自動では話せません。",
+        "levelMissing": "サンプル不足",
+        "levelReady": "解放可"
+      }
     }
   },
   "bindings": {
@@ -1756,7 +1809,8 @@
       "client": {
         "skillDir": "スキルの書き込み先：",
         "mcpFile": "ネイティブ MCP 設定ファイル：",
-        "deepGuide": "このクライアントの詳細ガイド（公開リポジトリ）"
+        "deepGuide": "このクライアントの詳細ガイド（公開リポジトリ）",
+        "selfHost": "セルフホストの facet：--base で自分のインスタンスを指定します"
       }
     },
     "clients": {
@@ -1908,7 +1962,11 @@
       "assistantHint": "マーケットガイド：右下のコパイロットは「謙面助手」フォーカスで応答します。このセルにアシスタントエージェントが未インストールです——インストールするとガイドが自動フォーカスします。",
       "official": "公式",
       "officialBadge": "公式",
-      "officialAdoptedBadge": "公式セレクト · 審査済み"
+      "officialAdoptedBadge": "公式セレクト · 審査済み",
+      "installedBadge": "インストール済み v{{version}}",
+      "updateBadge": "v{{version}} に更新できます",
+      "emptyHint": "ここにはまだ掲載がありません。別のラインを選ぶか、絞り込みを解除してください。",
+      "clearFilters": "絞り込みを解除"
     },
     "detail": {
       "fork": "マイスタジオへフォーク",
@@ -2251,6 +2309,31 @@
       "compactTools": "ツール {{n}}",
       "compactToolsZero": "ツールなし",
       "forkedFrom": "{{packId}} v{{version}} からフォーク"
+    },
+    "checklist": {
+      "title": "公開前チェック",
+      "pending": "{{count}} 件要修正",
+      "ready": "すべて通過、公開できます",
+      "more": "残り {{count}} 件",
+      "collapse": "折りたたむ",
+      "jump": "修正する",
+      "gate": {
+        "toolsFace": "ツール面",
+        "vocabulary": "語彙",
+        "enCoverage": "英語カバレッジ",
+        "manifest": "マニフェスト"
+      }
+    },
+    "trial": {
+      "action": "ワークスペースで試す",
+      "busy": "インストール中…",
+      "unpublished": "この下書きはまだ公開されていません。先にバージョンを公開してください（インストールは公開済みのバージョンのみ）。",
+      "started": "ワークスペースにインストールしました（v{{version}}）。会話を開始します。"
+    },
+    "relation": {
+      "never": "まだ公開していません",
+      "same": "公開中の v{{version}} と一致",
+      "ahead": "v{{version}} 以降に未公開の変更があります"
     }
   },
   "studio": {
@@ -2948,6 +3031,16 @@
       "identity": "識別情報",
       "usage_calls": "検索呼び出し",
       "quota_state": "クォータ状態"
+    },
+    "tabsLabel": "{{title}} のセクション",
+    "lineConstruction": {
+      "title": "{{title}}：準備中",
+      "hint": "このラインにはまだ読み取り可能な上流データがありません。ボードは実データのみを表示し、プレースホルダーの数値で埋めることはしません。全体像は元のサイトをご覧ください。"
+    },
+    "hostLine": {
+      "title": "壹座はホストであり、ラインボードを持ちません",
+      "body": "ボードは外部プロダクトラインに対する壹座のネイティブビューです。壹座自身はここにあります。そのまま使い始めてください。",
+      "action": "会話を始める"
     }
   },
   "copilot": {
@@ -3529,7 +3622,9 @@
         "empty": "ルームのターン記憶はここに蓄積されます",
         "off": "メモリーサービスが現在利用できないため、ルームの記憶を読み込めません",
         "turnBadge": "ターン記録"
-      }
+      },
+      "loadEarlier": "以前のメッセージを読み込む",
+      "loadingEarlier": "読み込み中…"
     },
     "invite": {
       "title": "ルームへ招待",

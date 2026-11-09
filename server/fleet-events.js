@@ -12,6 +12,7 @@
 //     disturbance to non-fleet tasks.
 
 import { resolveAttribution } from "./fleet-reports.js";
+import { isPersonaBackedTargetKind } from "./routes/fleets-db.js";
 import { buildTurnRequest } from "./turn-request.js";
 import { resolvePersona } from "../dsh-profile.js";
 import { pricingFor, estimateTurnCost } from "./turn-pricing.js";
@@ -83,7 +84,7 @@ function attributedPostFor(db, presetId, rosterPresetId) {
   for (const f of db.listFleets()) {
     if (f.state === "archived") continue;
     for (const m of db.listMembers(f.id)) {
-      if (m.targetKind === "persona") personaMembers.push(m);
+      if (isPersonaBackedTargetKind(m.targetKind)) personaMembers.push(m);
     }
   }
   const attribution = resolveAttribution({ currentPreset: presetId, personaMembers, rosterPresetId });
@@ -300,7 +301,9 @@ function meteringOf(request, job, outcome) {
 // order is pinned against resolveTaskCarrier by test.
 export function derivedLaneCarrier({ member = null, fleet = null, targetKind = null } = {}) {
   if (targetKind === "a2a") return "remote";
-  if (targetKind !== "persona") return null;
+  // 审计官与 persona 同族：它在本机跑，就该有本机车道标记。原来写死 !== "persona"
+  // 会让审计官回合的 carrier 恒为 null——「无车道」和「本机」是两件事。
+  if (!isPersonaBackedTargetKind(targetKind)) return null;
   const val = (v) => (["cell", "worker", "runner"].includes(v) ? v : null);
   const rc =
     val(member?.carrier) ??
