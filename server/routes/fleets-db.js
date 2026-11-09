@@ -19,6 +19,15 @@ import { classifyLegacyDecision } from "../../lib/precedent-grade.js";
 export const FLEET_STATES = ["active", "paused", "archived"];
 export const MEMBER_TARGET_KINDS = ["persona", "cluster", "a2a", "tool", "auditor"];
 
+// 哪些岗位承载类型跑的是「一个对话 persona」。凡是按 persona 分流的判断
+// （归因、解析、模型声明、编导边上下文注入）都该问这个函数，而不是各自写
+// `=== "persona"`——2026-11-10 加了第五种类型 auditor，散落的比较漏了十几处，
+// 表现全是静默降级（审计官被判待补岗、它的上报归因不到）。
+export const PERSONA_BACKED_KINDS = Object.freeze(["persona", "auditor"]);
+export function isPersonaBackedTargetKind(kind) {
+  return PERSONA_BACKED_KINDS.includes(kind);
+}
+
 export function createFleetDatabase({ file } = {}) {
   const dbPath = file || path.join(storeDir("data"), "fleets.db");
 

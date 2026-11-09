@@ -12,6 +12,7 @@
 //     disturbance to non-fleet tasks.
 
 import { resolveAttribution } from "./fleet-reports.js";
+import { isPersonaBackedTargetKind } from "./routes/fleets-db.js";
 import { buildTurnRequest } from "./turn-request.js";
 import { resolvePersona } from "../dsh-profile.js";
 import { pricingFor, estimateTurnCost } from "./turn-pricing.js";
@@ -83,7 +84,7 @@ function attributedPostFor(db, presetId, rosterPresetId) {
   for (const f of db.listFleets()) {
     if (f.state === "archived") continue;
     for (const m of db.listMembers(f.id)) {
-      if (m.targetKind === "persona") personaMembers.push(m);
+      if (isPersonaBackedTargetKind(m.targetKind)) personaMembers.push(m);
     }
   }
   const attribution = resolveAttribution({ currentPreset: presetId, personaMembers, rosterPresetId });

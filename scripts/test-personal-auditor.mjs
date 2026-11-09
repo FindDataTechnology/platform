@@ -343,3 +343,23 @@ console.log("BOUNDARIES OK");
     await new Promise((r) => srv.close(r));
   }
 }
+
+// ── 审计官在「按 persona 分流」的各处不许漏（2026-11-10）──────────────────
+
+{
+  const { isPersonaBackedTargetKind, PERSONA_BACKED_KINDS } = await import("../server/routes/fleets-db.js");
+  assert.deepEqual([...PERSONA_BACKED_KINDS].sort(), ["auditor", "persona"]);
+  assert.equal(isPersonaBackedTargetKind("auditor"), true);
+  assert.equal(isPersonaBackedTargetKind("persona"), true);
+  for (const k of ["cluster", "a2a", "tool", "bot", undefined, null]) {
+    assert.equal(isPersonaBackedTargetKind(k), false, `${k} 不是 persona 承载`);
+  }
+
+  // 归因：审计官岗位的回合必须能被归因，否则它的「阻断并上报」说不了话
+  const { resolveAttribution } = await import("../server/fleet-reports.js");
+  const auditorMember = { id: "m_aud", fleetId: "f", title: "审计官", targetKind: "auditor", targetId: "preset-aud" };
+  const hits = resolveAttribution({ currentPreset: "preset-aud", personaMembers: [auditorMember] });
+  assert.equal(hits.kind, "preset", "审计官回合必须归因到岗位");
+  assert.equal(hits.memberId, "m_aud");
+  console.log("AUDITOR-ATTRIBUTION OK");
+}

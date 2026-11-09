@@ -22,6 +22,7 @@
 // is entitled to see ("who is on this team").
 
 import { resolveAttribution } from "./fleet-reports.js";
+import { isPersonaBackedTargetKind } from "./routes/fleets-db.js";
 
 // The roster line for one member — role-level only, NO database id.
 // The addressing unit is the TITLE: the dispatch route resolves a title within
@@ -46,7 +47,7 @@ export function renderChatFleetContext(db, presetId, { rosterPresetId = (id) => 
     // its posts, so its members must not make attribution ambiguous.
     if (f.state === "archived") continue;
     for (const m of db.listMembers(f.id)) {
-      if (m.targetKind === "persona") personaMembers.push(m);
+      if (isPersonaBackedTargetKind(m.targetKind)) personaMembers.push(m);
     }
   }
   const attribution = resolveAttribution({ currentPreset: presetId, personaMembers, rosterPresetId });
