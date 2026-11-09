@@ -218,9 +218,14 @@ test("shapeTurnOutcome: an explicitly hollow ok settles as interrupted", () => {
   assert.match(String(hollow.error), /no usage and no attribution/);
   assert.equal(hollow.usage, null);
 
-  // Any ONE real trace of execution makes it a genuine success again.
+  // Usage alone does NOT rescue it once the stub shape also matches: upstream
+  // added a stub-turn guard (fix-stub-turn-success) whose precedence is above
+  // hollow — tiny output + no text + no tool call + no report is a stub
+  // regardless of hollow. A round with real WORK rescues via text/toolBlocks.
   const withUsage = shapeTurnOutcome({ ok: true, hollow: true, usage: { input: 12, output: 3 } });
-  assert.equal(withUsage.status, "ok", "有 usage 就不是空壳");
+  assert.equal(withUsage.status, "interrupted", "3 个输出 token 且无任何产出 = stub，仍不是成功");
+  const withRealWork = shapeTurnOutcome({ ok: true, hollow: true, usage: { input: 12, output: 900 }, text: "done", toolBlocks: [{ id: "t1" }] });
+  assert.equal(withRealWork.status, "ok", "有真实产出的回合是成功");
   const withoutSignal = shapeTurnOutcome({ ok: true });
   assert.equal(withoutSignal.status, "ok", "无显式空壳信号时维持既有契约");
   const withAttribution = shapeTurnOutcome({ ok: true, hollow: true }, { hasAttribution: true });

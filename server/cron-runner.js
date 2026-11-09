@@ -1935,6 +1935,25 @@ export function attachCronRunner(ctx, { runPersona = null, runA2a = null, runToo
     } catch (e) {
       console.warn(`[cron] pre-round credential renewal failed: ${e?.message || e}`);
     }
+    // Renewal may have RESTARTED the runtime child (a renewed token always
+    // changes the Authorization header → credentialChanged → restart; ledger
+    // E34, live 2026-11-10: every pre-round renewal was followed within ~10s by
+    // `credential change: runtime child restarted`, and the round's prompt then
+    // went to a child whose session no longer existed → 502/503 → the retry
+    // ladder renewed AGAIN → loop). The readiness gate above ran BEFORE the
+    // renewal, so it cannot see this restart. Wait here for the fresh child,
+    // bounded by the same ladder the pre-gate uses — degrade open if it never
+    // comes back (the inner gate still records the failure honestly).
+    try {
+      if (ctx.dshBridge?.isReady?.() !== true || ctx.dshBridge?.isRestarting?.() === true) {
+        const again = await awaitRuntimeReadyForJob(ctx, job);
+        if (!again.ok) {
+          console.warn(`[cron] post-renewal runtime still not ready: ${again.error}`);
+        }
+      }
+    } catch (e) {
+      console.warn(`[cron] post-renewal readiness wait failed: ${e?.message || e}`);
+    }
 
     let out;
     if (job.targetType === "cluster") {
