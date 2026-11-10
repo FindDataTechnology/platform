@@ -213,6 +213,8 @@ export function DocumentsPage({ send }: { send: (m: ClientMessage) => void }) {
         }}
       />
 
+      <RetrievalSection />
+
       <CollectionsSection onConverse={startConversation} />
     </main>
   );
@@ -452,8 +454,6 @@ function RetrievalSection() {
     </section>
   );
 }
-
-      <RetrievalSection />
 
 function IngestSection({ onAdded }: { onAdded: () => void }) {
   const { t } = useTranslation();
