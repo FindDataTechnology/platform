@@ -703,3 +703,34 @@ test("deputy：resetPrompt 把存量岗位的职责提示词升到当前版本",
   assert.equal(pick({}), "NEW", "新建无既有值 → 当前版本");
   void DEPUTY_PROMPT_FOR_TEST;
 });
+
+// ── 队列载荷必须带 detail（2026-11-10）──────────────────────────────────────
+//
+// 起因：撞墙原因、步骤数、工具名这些都写在 decision_items.detail 里，而队列
+// 响应一直不带它——常务岗只能看着标题拍板，看不到提交方的证据。同一个
+// 「写入点 ≠ 读出面」在本项目里已经出现过七次，所以这里钉一条形状断言：
+// detail 必须在队列里，且提交时写进去的内容要原样读得回来。
+test("deputy:队列带出 detail，提交方写的证据读得回来", async () => {
+  const { server, call } = await startServer();
+  try {
+    fleetDb.setFleetDelegationPolicy(FLEET, {
+      enabled: true, deputyMemberId: DEPUTY, routes: { "routine-ops": "deputy" }, maxSeverity: "high", dailyBudget: 20,
+    });
+    fleetDb.appendDecision({
+      id: "d_with_detail", fleetId: FLEET, memberId: WORKER,
+      question: "要不要重跑取数", options: [{ value: "y", label: "重跑" }, { value: "n", label: "等" }],
+      severity: "low", itemType: "routine-ops", route: "deputy", category: "routine-ops",
+      detail: { steps: 9, lastTool: "read", contextWindow: 128000, cause: "single_round_too_large" },
+    });
+    ctx.currentPreset = "preset-deputy";
+    const r = await call("POST", "/api/fleets/deputy/queue", {});
+    assert.equal(r.status, 200);
+    const hit = (r.body?.queue ?? []).find((q) => q.id === "d_with_detail");
+    assert.ok(hit, "队列里应当有这条");
+    assert.equal(typeof hit.detail, "object", "队列项必须带 detail 对象，不能省略");
+    assert.equal(hit.detail.cause, "single_round_too_large", "提交方写的 cause 要原样读回");
+    assert.equal(hit.detail.contextWindow, 128000);
+  } finally {
+    server.close();
+  }
+});

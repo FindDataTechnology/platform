@@ -2248,6 +2248,12 @@ export function createFleetRoutes(app, ctx = null) {
           escalations: item.escalations ?? 0,
           member: m ? { id: m.id, title: m.title, status: m.status ?? null } : { id: item.memberId, title: null },
           recentReport: recent[0]?.summary?.slice(0, 300) ?? null,
+          // `detail` rides the queue as of 2026-11-10: the submitter's own
+          // evidence (steps, tool, attributed cause) is what makes a ruling
+          // reviewable, and operator annotations land here too. Omitting it
+          // meant the deputy could only rule on the headline question — the
+          // same "write point ≠ read face" gap this project keeps fixing.
+          detail: item.detail ?? null,
           precedents,
         };
       });
