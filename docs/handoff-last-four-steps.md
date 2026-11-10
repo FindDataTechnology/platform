@@ -174,3 +174,33 @@ gh api repos/FindDataTechnology/platform/contents/docs/ecosystem/client-matrix.m
 - 能确认到的干净环境证据：`Lint (Biome)` ✅、`Typecheck (web)` ✅、`dsh adapter boundary (ADR-0023)` ✅（这些步骤先结束）。
 
 **结论**：把该仓的 CI 当"必须绿"的门禁会白等；要干净环境验证，用 **T1 公开仓免费线**出片后看真实构建，或本地 `npm run test:unit` 分批跑。
+
+---
+
+## 分支状态：本地与远端已分叉（2026-11-10 记录，别乱 reset）
+
+推文档提交时撞上的实况，下个会话先读这段再动 git：
+
+| | 事实 |
+|---|---|
+| 远端 `gitee/release/cell-session-persona` tip | 含本次 7.1/8.3 订正与本节 |
+| 本地 `HEAD` | 不在远端的祖先链上；比远端多 49 个提交 |
+| **两者内容不同** | `git diff 远端 HEAD` = 37 文件、+1995 / −361 |
+| 远端有、本地没有 | 「交付契约进结算」那条线（`48a8d5391`/`a83bc4a28`/`54eda4afb`/`f1de6a468`） |
+| 本地有、远端没有 | `openspec/specs/library-semantic-rung/`、`scripts/test-decision-ledger-emit.mjs`、`scripts/test-premise-escalation.mjs` 等 |
+
+**根因**：远端历史被并发会话重写过——同一批 message 在两边是不同 SHA（如
+`b094f3b7f`↔`f1de6a468`、`ccf818820`↔`e0ac1ae5a`、`2f4faa7ee`↔`c39ee4925`）。
+所以「本地是远端的超集」不成立，**两边各有对方没有的东西**。
+
+**当时怎么推的**（可复用，别用 `git push` 硬顶）：
+
+```bash
+git worktree add --detach -q /tmp/push-doc2 gitee/release/cell-session-persona
+cd /tmp/push-doc2 && git cherry-pick <你自己的提交…>      # 只接自己这几笔
+git push gitee HEAD:release/cell-session-persona          # 对远端是快进，不改历史
+```
+
+**不要做的事**：不要对本地分支 `reset --hard <远端>`（会抹掉本地独有的 1995 行），
+不要 `git merge` 两条线（冲突面覆盖 fleet 结算语义，属别人的决策），也不要强制推本地上去
+（等于把远端的交付契约线删掉）。合流是需要人拍板的独立动作。
