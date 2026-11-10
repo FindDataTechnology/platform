@@ -172,7 +172,7 @@ CLA：上游有 CLA.md，首次 PR 前签署（覆盖后续 PR）。补丁保持
 
 ## 六、治理手册索引
 
-- **按线归因口径（2026-11-10，`sub2api` 仓 `docs/attribution-by-line.sql`）**：能力快照回答
+- **按线归因口径（2026-11-10，`sub2api` 仓 `tools/attribution-by-line.sql`）**：能力快照回答
   「能不能服务」，不回答「每条线花了多少」。该 SQL（只读）把口径钉成一个版本化文件：
   别名映射写在 `aliases(seg, line, why)` 的 VALUES 里（`lexkg→识律`、`wx→萬星`、
   `law/lawbench→law-bench`、`yizuo/platform→壹座`），新增线改这个文件并在 `why` 写清
@@ -183,7 +183,7 @@ CLA：上游有 CLA.md，首次 PR 前签署（覆盖后续 PR）。补丁保持
   其余各线合计不到 3%。**维度声明**：本表是「计费主体」（谁持 key 调用），不是「受益方」——
   `wanxing-lex-console-copilot` 这类键首段是萬星、实际替识律调，按首段归因会把识律的花费
   记到萬星头上。要做受益方口径需要另一张键→受益方映射，目前没有，也不靠猜。
-  用法：`kubectl --context cheap-ts -n sub2api exec -i sub2api-postgres-0 -- psql -U sub2api -d sub2api -v days=30 -f - < docs/attribution-by-line.sql`
+  用法：`kubectl --context cheap-ts -n sub2api exec -i sub2api-postgres-0 -- psql -U sub2api -d sub2api -v days=30 -f - < tools/attribution-by-line.sql`
 
 - **钥匙收口（2026-10-15，paas 侧 change `search-relay-via-ciyuan`）**：SerpAPI
   key 从「relay 自持 + 车道池双份」收口为**只存车道账号池**。词元侧零代码动作=
