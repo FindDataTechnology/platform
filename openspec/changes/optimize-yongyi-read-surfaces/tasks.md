@@ -80,6 +80,40 @@
     **结论（服务端）**：①单根形状逐字节级保持（无 `projects`、无来源标注）；②多根返回分区清单且逐条带来源；
     ③**合并没有把预算翻倍**（450 vs 448 @600；534 vs 535 @1200），与 design D4「一次预算」一致。
     因此 6.3 的**服务端契约已可判定为成立**；仍未验的是平台侧「切默认」那一步。
+  - **平台侧切换：补丁与影响面（2026-11-11 核实，未执行）**
+
+    前置条件**已全部具备**（逐条实测，不是推断）：
+
+    | 条件 | 证据 |
+    |---|---|
+    | 服务端支持 `?projects=` | 生产 `sha-e6fdc82` 上单根/多根对照已验（形状 + 预算不翻倍） |
+    | 平台镜像带 `yongyi-client` 0.1.4 | 进 platform pod 读 `node_modules/.../package.json` = 0.1.4 |
+    | 平台镜像带杠杆代码 | pod 内 `dist/facts.js` 命中 `mergeOwnShared` 3 处；`server.js` 命中开关名 1 处 |
+    | 切换前基线 | 已入私有仓 `tools/yongyi-digest-baseline.sh` + 本任务上方读数 |
+
+    **补丁**（`fd-infra-deploy/all-services/prod/platform.yaml`，`platform` 容器 `env` 内加两条）：
+
+    ```yaml
+    - name: FD_MEMORY_DIGEST_MERGE_OWN_SHARED
+      value: "1"
+    ```
+
+    **影响面（必须先接受这一条才动手）**：`platform` 是 **1 副本 + `strategy: Recreate` + 无 PodDisruptionBudget**
+    （2026-11-11 实测），改 env 必然整体重建 → **一次全站停机窗**，所有 fleet cell 的回合在该窗口内不可用。
+    这不是「滚动更新」，是「先停后起」。
+
+    **切换后验收**（跑私有仓脚本，与切换前同口径）：
+
+    ```bash
+    CTX=cheap-ts NS=fd-prod bash tools/yongyi-digest-baseline.sh 3 after-switch
+    ```
+
+    判据三条：①`shared` 段计数应归零、`own` 与 `shared` 合成一条（回合从 3 段降 2 段）；
+    ②**同 rung 的 p90/p99 不高于切换前**（vector 基线 p50 3,701 / p90 6,201 / p99 7,673）；
+    ③`legacy` 段不变（它仍是另一个根 + 另一种令牌，合并管不到它）。
+
+    **回滚**：删掉上面两条 env → 重建 → 回到 3 段形状。回滚与切换同样的停机窗，所以
+    **要么不翻，要么一次翻对**；翻了之后不应以「效果不明显」为由反复来回。
 - [ ] 6.4 回合读放大与延迟回归：记录切换前后单回合 `/digest` 调用次数与耗时。verify：报告显示调用次数 p99 不高于改动前，且调用次数下降的幅度与实际设计一致
   - **目标已按实际能力改写（2026-11-10）**：原写「3→1」在当前设计下不可达——legacy 段是**另一个根 + 另一种身份**（person 令牌 vs 成员令牌），一次 HTTP 请求带不了两个身份；本次实际把 own 与 shared 合成一次，期望 **3→2**。要到 3→1 需要 person 令牌经 oversight 一次读自己名下 d 根与 u 根的跨身份设计，属授权模型改动，不在本 change。
   - **切换前基线已取（2026-11-11，只读，`sha-e6fdc82`）**：从部署日志按 3 小时窗口抓 `[digest]` 行共
