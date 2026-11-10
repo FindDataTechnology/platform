@@ -286,6 +286,7 @@ const EXCLUDE_PREFIXES = [
   "docs/queue-backlog-runbook.md", // internal ops runbook: names the private registry + a real outage
   "docs/multi-agent-collaboration-explore.md", // internal defect ledger: private repo names, incident forensics, production coordinates
   "docs/decision-sheet-2026-11-10.md", // internal decision sheet: cell ids, quota figures, budget trade-offs
+  "graphify-out/", // generated code-graph artifacts: 115MB of file paths that trip the leak scan; never shipped
 ];
 
 const EXCLUDE_GLOBS = [
