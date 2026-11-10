@@ -276,6 +276,10 @@ The 智能体 sub-tab SHALL render on EVERY deployment. Where the deployment rep
 
 Sub-tab selection SHALL persist in the URL. On initial load with no query parameter the 智能体 sub-tab SHALL be active, on every deployment. The retired Settings section routes SHALL keep resolving: `/settings/packs` to `/agents?tab=mine`, and `/settings/presets` to its existing destination — the creations/drafts area, which now lives in the 我的 sub-tab — so existing deep links keep resolving. The retired capability routes SHALL likewise land on their tabs, as owned by `settings-surface`: `/settings/mcp`, `/mcp`, `/extensions`, and `/extensions/mcp` to `/agents?tab=tools`, and `/settings/skills`, `/skills`, and `/extensions/skills` to `/agents?tab=skills`.
 
+The page's own chrome SHALL be built from the foundation primitives rather than hand-rolled: the header SHALL be a `PageShell` (title as the first reading point, actions right-anchored), and the sub-tab strip SHALL be the foundation `Tabs` (single keyboard contract: arrows move selection, Home/End jump to the ends, roving tab index, `aria-selected` on the active tab). The strip's active state MUST NOT be drawn with a coloured border of two pixels or more. This changes paint and keyboard semantics only: the sub-tab slugs, their order, and the `agent-market-tab-<slug>` / `agent-market-panel-<slug>` / `agent-market-page` test ids SHALL remain exactly as specified above, because they are asserted by e2e and act as public API.
+
+The 智能体 sub-tab's cards SHALL state the viewer's relation to each material: a card whose pack has a local installed snapshot SHALL show 已装 with that snapshot's version, and a card whose listed version is newer than the installed snapshot SHALL show 可更新 with the newer version. Both SHALL carry their meaning in words via the status vocabulary, not by colour alone. When either side of the comparison is unavailable — no installed snapshot read, or no listed version — the card SHALL show neither state rather than guessing. This state is informational: it MUST NOT open a sixth sub-tab, alter the `?tab=` contract, gate subscribe or install, or replace the 我的 sub-tab's own installed/update affordances.
+
 #### Scenario: default to the market sub-tab
 
 - **WHEN** the user opens `/agents` with no `?tab` parameter under the factory preset
@@ -379,6 +383,36 @@ Sub-tab selection SHALL persist in the URL. On initial load with no query parame
 - **THEN** both SHALL redirect to `/agents?tab=mine` — the former opening 已安装, the latter its existing destination, the 我的创作 area — so existing deep links keep resolving
 - **WHEN** the user navigates to `/settings/mcp`, `/settings/skills`, or `/settings/plugins`
 - **THEN** each SHALL redirect to `/agents?tab=tools`, `/agents?tab=skills`, and `/agents?tab=plugins` respectively (per `settings-surface`)
+
+#### Scenario: an installed material says so on its card
+
+- **WHEN** the user opens the 智能体 sub-tab and one listed pack has a local installed snapshot at v3
+- **THEN** that pack's card shows 已装 v3 in words, and packs without a snapshot show no installed state at all
+
+#### Scenario: an available update says so on its card
+
+- **WHEN** a listed pack is published at v4 while the local snapshot sits at v3
+- **THEN** the card shows 可更新 v4, and the 我的 sub-tab's own update affordance is unchanged
+
+#### Scenario: missing state is not guessed
+
+- **WHEN** the installed-snapshot read fails or a card carries no listed version
+- **THEN** the card shows neither 已装 nor 可更新, and the market still renders its rows
+
+#### Scenario: the relation state gates nothing
+
+- **WHEN** a pack is already installed at the latest version and the user subscribes or installs it again
+- **THEN** the action proceeds through its normal gate — the card state never blocks or auto-triggers it
+
+#### Scenario: the tab strip keeps its keyboard contract
+
+- **WHEN** the user focuses the sub-tab strip and presses ArrowRight, ArrowLeft, Home, or End
+- **THEN** selection moves per the foundation `Tabs` contract and the URL updates to the newly selected `?tab=` value
+
+#### Scenario: the strip's test ids and slugs are unchanged
+
+- **WHEN** the sub-tab strip renders after the chrome change
+- **THEN** `agent-market-page`, `agent-market-tab-<slug>` and `agent-market-panel-<slug>` are present exactly as before, with the same five slugs
 
 ### Requirement: Catalog schema is unchanged by the agents page relocation
 The agents page restructure (Experts / Market / Apps sub-tabs and the migration of the preset and pack management surfaces into the page) SHALL only change rendering surfaces; the entry schema, fetching, merge, role filter, and Nango broker SHALL be preserved unchanged.
