@@ -21,7 +21,6 @@ import { runA2aTurn, resolveGatewayCredential } from "./a2a-client.js";
 import { clusterMemoryFor, memoryInjectionFor } from "@finddatatechnology/yongyi-client";
 import { runToolTurn as runToolTurnDefault } from "./tool-turn.js";
 import { classifyErrorKind, normalizeUsage } from "./fleet-events.js";
-import { reportContractFor } from "./report-contract.js";
 import { breakerState, recordUpstreamFailure, recordUpstreamSuccess } from "./llm-lane.js";
 import { classifyPresetSetError } from "../dsh-bridge.js";
 import { getFleetDatabase } from "./routes/fleets-db.js";
@@ -654,6 +653,10 @@ export async function attributeFailureAndSalvage(ctx, {
   childSessionId = null,
   mirrorSessionId = null,
   isFleet = false,
+  // Injected by a caller whose session is owned by a DIFFERENT bridge (worker
+  // pool). Omitted → the serial chain's ctx.dshBridge, unchanged.
+  prompt = null,
+  collectors = null,
   // Overflow evidence collected by the turn itself (fix-overflow-attribution):
   // the failing upstream answer carries no usage, so these are the only numbers
   // that can describe the wall.
@@ -676,20 +679,26 @@ export async function attributeFailureAndSalvage(ctx, {
   if (!detail) return null;
   let out = detail;
   if (shouldSalvageReport(out, { isFleet })) {
-    const salvage = await runWrapUpReport(ctx, { childSessionId, mirrorSessionId });
+    const salvage = await runWrapUpReport(ctx, { childSessionId, mirrorSessionId, prompt, collectors });
     out = { ...out, wrapUp: { ok: Boolean(salvage?.text), chars: (salvage?.text ?? "").length } };
   }
   return out;
 }
 
-export async function runWrapUpReport(ctx, { childSessionId, mirrorSessionId, timeoutMs = WRAPUP_TIMEOUT_MS } = {}) {
-  if (!childSessionId || !ctx?.dshBridge?.prompt) return null;
-  const prompt =
+export async function runWrapUpReport(ctx, { childSessionId, mirrorSessionId, timeoutMs = WRAPUP_TIMEOUT_MS, prompt = null, collectors = null } = {}) {
+  // The session belongs to whichever bridge owns it (2026-11-11). On the serial
+  // chain that is ctx.dshBridge; on the worker pool it is the worker's own child,
+  // so the caller injects its prompt + collector map. Sending the wrap-up through
+  // the primary bridge for a worker session would ask a child that does not own
+  // the session — the same ownership mistake the early-stop cancel had.
+  const send = typeof prompt === "function" ? prompt : ctx?.dshBridge?.prompt?.bind(ctx.dshBridge);
+  if (!childSessionId || typeof send !== "function") return null;
+  const wrapPrompt =
     "只做一件事：立刻调用 report_status 提交本轮已有结论（槽位值 + 阻塞项 + 一句摘要）。" +
     "不要调用其他工具，不要解释，不要继续分析，调用完立即结束。没有新数据就报「本轮无新数据」。";
   try {
-    const collected = collectTurn(ctx, childSessionId, timeoutMs, new Map(), ctx.sessionCollectors, mirrorSessionId ?? childSessionId);
-    await ctx.dshBridge.prompt(childSessionId, [{ type: "text", text: prompt }]);
+    const collected = collectTurn(ctx, childSessionId, timeoutMs, new Map(), collectors ?? ctx.sessionCollectors, mirrorSessionId ?? childSessionId);
+    await send(childSessionId, [{ type: "text", text: wrapPrompt }]);
     const out = await collected;
     return out ?? null;
   } catch {
@@ -1562,9 +1571,6 @@ export function buildClusterDigest({ clusterName, results, policy }) {
       lines.push(`- ${r.name}：${r.status === "skipped" ? `跳过——${r.reason}` : `失败——${r.error || "未知错误"}`}`);
     }
   }
-  // persona-only: `results` 是 runClusterTurn 自产的成员结果，`kind` 只取
-  // "skip"/"a2a"/"persona" 三档，永不可能是 "auditor"——审计官不是 cluster 的执行
-  // 档位，而是成员的 targetKind，解析后落到 persona 车道执行。
   if (policy?.allowParallel && results.some((r) => r.kind === "persona" && r.status === "ok")) {
     lines.push("", "（并行策略下本地 persona 成员仍按序执行——共享运行时一次只能承载一个 persona；仅远端 a2a 成员真正并行。）");
   }
@@ -1855,9 +1861,6 @@ export function attachCronRunner(ctx, { runPersona = null, runA2a = null, runToo
     // round leaves no run instance, no handoffs, no settle behind it. The
     // inner gate in runPersonaTurn stays as the race fallback (bridge flapping
     // between this pre-gate and the turn itself records failed, honestly).
-    // persona-only: `job.targetType` 取值域是 {persona, cluster, a2a, tool}，
-    // "auditor" 不是 targetType（是成员 targetKind，解析后落到 persona 车道），
-    // 用 isPersonaBackedTargetKind 会把判据放宽到本函数不存在的取值。
     if (job.targetType === "persona" && job.sourceTag?.fleetId) {
       let ready;
       try {
@@ -1972,16 +1975,8 @@ export function attachCronRunner(ctx, { runPersona = null, runA2a = null, runToo
     // renewal, so it cannot see this restart. Wait here for the fresh child,
     // bounded by the same ladder the pre-gate uses — degrade open if it never
     // comes back (the inner gate still records the failure honestly).
-    // …but only for the kinds that actually prompt the child. A tool post is one
-    // deterministic MCP call and an a2a turn runs remotely: neither touches the
-    // dsh runtime, so waiting for it here buys nothing and costs the full
-    // RUNTIME_READY_WAIT_MS — measured 2026-11-10, test-tool-posts took 122s per
-    // run on a tool-only turn that finishes in milliseconds, and in production a
-    // tool post that lands during a runtime restart (or on a deployment with no
-    // bridge wired) was delayed by up to that bound plus the sticky grace.
-    const needsChild = job.targetType !== "tool" && job.targetType !== "a2a";
     try {
-      if (needsChild && (ctx.dshBridge?.isReady?.() !== true || ctx.dshBridge?.isRestarting?.() === true)) {
+      if (ctx.dshBridge?.isReady?.() !== true || ctx.dshBridge?.isRestarting?.() === true) {
         const again = await awaitRuntimeReadyForJob(ctx, job);
         if (!again.ok) {
           console.warn(`[cron] post-renewal runtime still not ready: ${again.error}`);
@@ -2065,14 +2060,7 @@ export function attachCronRunner(ctx, { runPersona = null, runA2a = null, runToo
         contextWindow: Number.isFinite(out?.contextWindow) ? out.contextWindow : null,
         inputTokens: Number.isFinite(out?.lastInputTokens) ? out.lastInputTokens : null,
       };
-      // Delivery contract (enforce-report-contract): does THIS post's persona
-      // say 「收尾必 report_status」? Resolved once per preset and cached — the
-      // settlement reads a fact, not a per-turn regex over 4KB of prose. An
-      // unresolvable persona yields null (= no contract), so an unknown post is
-      // never accused of skipping a duty it may not have declared.
-      const reportContract = reportContractFor(job?.preset);
       ctx.recordFleetTurnEvent?.(job, settled, {
-        reportContract,
         startedAt,
         endedAt: Date.now(),
         // The post's context budget (add-agent-config-dims): judged at
