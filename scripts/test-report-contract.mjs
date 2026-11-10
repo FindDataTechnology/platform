@@ -68,3 +68,23 @@ test("结算：声明必交而未交 → ok + detail.missingReport（status 不�
   const failed = shapeTurnOutcome({ ok: false, error: "503" }, { reportContract: "required" });
   assert.equal(failed.detail?.missingReport, undefined, "失败回合没机会交");
 });
+
+test("一个回合只被一条规则判：桩回合不再叠 missingReport", async () => {
+  const { shapeTurnOutcome } = await import("../server/fleet-events.js");
+  // 生产实测组合（2026-11-10 05:43）：out=128、无文本无工具无报数、岗位声明必交。
+  const shaped = shapeTurnOutcome(
+    { ok: true, usage: { input: 900, output: 128 }, text: "", toolBlocks: [], reported: false },
+    { reportContract: "required" },
+  );
+  assert.equal(shaped.status, "interrupted", "先按桩判");
+  assert.equal(shaped.detail?.stubTurn, true);
+  assert.equal(shaped.detail?.missingReport, undefined, "已判桩就不再叠交付违约——一条规则判一次");
+
+  // 而同岗位、非桩、未交报的回合仍然要被判违约。
+  const ranButSilent = shapeTurnOutcome(
+    { ok: true, usage: { input: 9000, output: 800 }, text: "扫完了", toolBlocks: [{ kind: "tool", name: "search", result: "0" }], reported: false },
+    { reportContract: "required" },
+  );
+  assert.equal(ranButSilent.status, "ok");
+  assert.equal(ranButSilent.detail?.missingReport, true);
+});

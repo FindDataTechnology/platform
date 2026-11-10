@@ -213,8 +213,23 @@ export function shapeTurnOutcome(outcome, { model = null, contextBudget = null, 
   // did run (tokens spent, tools called), so making it `failed` would pollute
   // the failure rate and the re-run face. What changes is that the row can now
   // say "ran, but delivered nothing".
+  // The FINAL status decides, not the pre-settlement fact (live 2026-11-10: the
+  // first stub row settled `interrupted` and still carried `missingReport`, i.e.
+  // two rules judged one round). A round that was re-classified as interrupted
+  // never got the chance to deliver, so it cannot break the delivery contract.
+  const finalStatus = skipped
+    ? "skipped"
+    : overBudget
+      ? "failed"
+      : hollowOk || stub
+        ? "interrupted"
+        : ok
+          ? "ok"
+          : interrupted
+            ? "interrupted"
+            : "failed";
   const missingReport = isMissingReport({
-    status: skipped ? null : ok ? "ok" : "failed",
+    status: finalStatus,
     reportContract,
     reported: outcome?.reported === true,
   });
@@ -222,17 +237,7 @@ export function shapeTurnOutcome(outcome, { model = null, contextBudget = null, 
     ? { ...(shapedDetail ?? {}), missingReport: true, reportContract: "required" }
     : shapedDetail;
   return {
-    status: skipped
-      ? "skipped"
-      : overBudget
-        ? "failed"
-        : hollowOk || stub
-          ? "interrupted"
-          : ok
-            ? "ok"
-            : interrupted
-              ? "interrupted"
-              : "failed",
+    status: finalStatus,
     errorKind: skipped ? null : overBudget ? "context_budget" : ok && !stub ? null : classifyErrorKind(outcome?.error),
     error: overBudget
       ? `context budget exceeded: spent ${spent} tokens, budget ${contextBudget}`
