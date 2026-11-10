@@ -17,9 +17,17 @@
 - [x] 2.2 房间设置面可切换 `billing_mode`，房间详情暴露该字段；验证：PATCH 后 GET 读回、非主办 403
 - [x] 2.3 `settle_unbilled` 事件 meta 增 `expected: true|false`（`billing_mode==='showcase'` 为 true）；验证：两间房各造一次无键应答，断言 expected 分别为 true/false
 - [x] 2.4 界面文案区分「预期未计费」与「配置缺口」（五语各两条：`settle_unbilled` / `settle_unbilled_expected`）；访客壳 `EVENT_LABEL` 仍不含该键 ⇒ 访客不可见（已实测）；站内房间页按 `meta.expected` 选词条
-- [ ] 2.5 演示房置为 `showcase`（**需上产后执行**：现网仍是旧代码，无 billing_mode 列）；验证：GET 房间详情读到、事件行 `expected:true`
+- [x] 2.5 演示房置为 `showcase`（2026-11-11 01:37 执行，走 store API 不裸改表）：`billed → showcase`，`roomGet` 读回 `showcase`；验证：房间详情可读该字段
 
 ## 3. 收尾
 
-- [ ] 3.1 上产后复验：演示房无键应答仍成功、留痕 `expected:true`、结算表不增行
+- [x] 3.1 上产后复验（2026-11-11 01:37，镜像 `sha-bb34318`，platform `platform-cc58d68b-jrnpp` / facet `facet-5df7fc7cdf-56bvf`）：
+  - 代码在容器内实测：platform `billing_mode`=5、`billingMode`=5；facet `NO_BILLING_KEY`=1
+  - 触发一次访客作答（guest 点名产品向导）→ 日志出现
+    `2026-11-11T01:37:55.003+08:00 [zhiyu] settle unbilled (no billing key, expected: showcase room) … (seq 114)`
+    —— 口径是 **expected: showcase room**，不再是 CONFIG GAP
+  - 房间多一行 `settle_unbilled`（seq 115），meta 含 `"expected":true`、`code:"NO_BILLING_KEY"`
+  - `pack_host_settlements` 保持 **12 行 / zyr- 4 行**不变（降级不是补账）
+  - 访客侧不可见：390×844 打开 embed，body 无 `settle_unbilled` / `未计费`
+  - 探针已清：7 行 + 2 guest 删除，房尾回 108 / guest 23（备份 `/data/cells/zhiyu-showcase-accept-backup.json`）
 - [ ] 3.2 归档本单（含 spec delta 合入 `openspec/specs/zhiyu-room/`）
