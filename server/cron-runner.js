@@ -1562,6 +1562,9 @@ export function buildClusterDigest({ clusterName, results, policy }) {
       lines.push(`- ${r.name}：${r.status === "skipped" ? `跳过——${r.reason}` : `失败——${r.error || "未知错误"}`}`);
     }
   }
+  // persona-only: `results` 是 runClusterTurn 自产的成员结果，`kind` 只取
+  // "skip"/"a2a"/"persona" 三档，永不可能是 "auditor"——审计官不是 cluster 的执行
+  // 档位，而是成员的 targetKind，解析后落到 persona 车道执行。
   if (policy?.allowParallel && results.some((r) => r.kind === "persona" && r.status === "ok")) {
     lines.push("", "（并行策略下本地 persona 成员仍按序执行——共享运行时一次只能承载一个 persona；仅远端 a2a 成员真正并行。）");
   }
@@ -1852,6 +1855,9 @@ export function attachCronRunner(ctx, { runPersona = null, runA2a = null, runToo
     // round leaves no run instance, no handoffs, no settle behind it. The
     // inner gate in runPersonaTurn stays as the race fallback (bridge flapping
     // between this pre-gate and the turn itself records failed, honestly).
+    // persona-only: `job.targetType` 取值域是 {persona, cluster, a2a, tool}，
+    // "auditor" 不是 targetType（是成员 targetKind，解析后落到 persona 车道），
+    // 用 isPersonaBackedTargetKind 会把判据放宽到本函数不存在的取值。
     if (job.targetType === "persona" && job.sourceTag?.fleetId) {
       let ready;
       try {
