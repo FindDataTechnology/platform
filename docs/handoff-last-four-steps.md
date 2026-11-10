@@ -105,6 +105,42 @@ plaza-export OK: 735 materials (packs 100 / skills 108 / mcp 26 / tools 789), st
 
 ---
 
+## 重出公开快照（6.4 的前置，已备好，只差一句「发」）
+
+`@finddatatechnology/facet@0.4.0` 发不出去不是权限问题，是**公开仓里没有这批代码**。
+要发版先重出一份公开快照。2026-11-10 已把这条链验通，剩下只是执行。
+
+### 一条命令（已实测 EXIT=0）
+
+```bash
+cd ~/finddata/paas
+git fetch gitee release/cell-session-persona            # ← 必须先刷，见坑 2
+node scripts/make-public-snapshot.mjs \
+  --ref gitee/release/cell-session-persona \
+  --out dist-opensource/publish
+# 绿了再走发布仓的既有流程（docs/opensource-release.md §发布）
+```
+
+实测载荷：**2212 文件 / 36M**，闸门 `scan ✓ no forbidden patterns across 2176 text files`。
+
+### 两个坑（我都踩了）
+
+1. **必须从远端分支出，不能从本地 HEAD 出。** 本地 HEAD 带着 `graphify-out/`
+   （115M、4811 文件，图谱报告里全是 `cheap-1`、`hkccr`、`DEPLOY.md` 这类内部节点名）——
+   从 HEAD 出会**一次命中 56 处禁词**，闸门直接拒。远端分支上没有这个目录，
+   从它出就干净。这个目录是别的线提交进本地 HEAD 的，不在 `gitee/release/…` 上。
+   顺带：`graphify-out/` 现在能被 `git add` 进来，值得加进 `.gitignore`（未做，属支线整理）。
+2. **`--ref` 用的是 remote-tracking ref，`git fetch` 之后才算数。** 我第一次没刷新，
+   `BUILD-INFO.baseCommit` 记成了 `f2c66d444` 而真实 tip 是 `3cfd89dc4`——快照出处错了，
+   而 BUILD-INFO 正是判据。刷完重建才对上。
+
+### 通道
+
+`fd-build-channel` 判路：**公开仓线 = tier1 免费无限**（私有池另有 7992 分钟，本项目用不到）。
+所以重出快照这一步没有成本顾虑，唯一的成本是你的确认。
+
+---
+
 ## ③ npm 发版（CLI 修复到达用户）
 
 版本已 bump：`facet/cli/package.json` **0.3.0 → 0.4.0**（新增 `list`/`search`、`installed.json` 记 base）。
