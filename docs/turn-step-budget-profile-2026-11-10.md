@@ -77,3 +77,79 @@
 
 没有关系。撞墙行的 `detail` 里没有 `mandate` / `disclose` / `domain` 任何字段，
 149 条压力失败也没有一条来自委托状或披露闸的路径。**这条线不要记在个人代理账上。**
+
+## 七、撞墙原因一次都没判出来：`attributionFor` 从没拿到输入
+
+这是本轮最硬的一个缺陷，属「声明 ≠ 挂载」类（本次开发里第七个同型）。
+
+### 现象
+
+48h 内 110 条撞墙记录，`detail.cause` **100% 是「未判定」**：
+
+```
+48h 撞墙 110 条
+cause: (未判定)(110)          ← 全部没有判定
+kind:  turn_budget_exceeded(86)  context_overflow(24)
+model: deepseek-v4.1-flash(99)   glm-5.3-flash(11)
+lastTool: (无)(28) report_status(14) bash(13) read(11) memory_handoff_begin(6) edit(5) skill(5)
+均 compactions=4  均 steps=12
+```
+
+### 根因
+
+`server/cron-runner.js:481` 的 `attributionFor({priorCacheRead, contextWindow})`
+是专门为回答「历史累积还是单轮过大」写的（`rotate-cron-session-on-context-pressure 4.1`，
+2026-11-09/10 两次事故的教训）。它要求两个输入都非空才出判定：
+
+```js
+if (priorCacheRead === null || priorCacheRead === undefined) return {};
+if (contextWindow === null || contextWindow === undefined) return {};
+```
+
+**但全仓没有任何调用方传过这两个参数。** 实测：
+
+```js
+attributionFor({priorCacheRead: 100000, contextWindow: 128000})
+// -> {"cause":"history_accumulation","priorCacheRatio":0.78}   ✅ 会判定
+
+contextPressureDetail("turn stopped early - context pressure", {compactions: 4, reported: true})
+// -> {"kind":"turn_budget_exceeded","contextPressure":true,"compactions":4,"reported":true}
+//    没有 cause                                                  ❌ 生产就是这个形态
+```
+
+`attributeFailureAndSalvage`（line 518）的签名里有这两个参数、默认 `null`，
+唯一调用点（line 1081）只传了 `error / compactions / reported / text /
+childSessionId / mirrorSessionId / isFleet` —— **就是没传那两个。**
+
+### 关键：数据源是有的，所以这是纯接线活
+
+| 需要的输入 | 是否已存在 | 从哪取 |
+| --- | --- | --- |
+| `priorCacheRead` | ✅ 有 | `member_turn_events.usage_cached_input`（同一 session_id 的上一轮）；实测 48h 内 48% 的行有值，最大 222720 |
+| `contextWindow` | 需查 | 模型配置 / catalog 里的窗口大小 |
+
+修法（约十行，属 `cron-runner.js`）：
+
+```js
+// 在 attributeFailureAndSalvage 的唯一调用点补两个实参
+const prev = db.lastTurnCacheRead?.(childSessionId);   // 上一轮的 usage_cached_input
+await attributeFailureAndSalvage(ctx, {
+  error: out.error, compactions: out.compactions ?? 0,
+  reported: out.reported === true, text: out.text ?? "",
+  priorCacheRead: prev ?? null,
+  contextWindow: contextWindowFor(model) ?? null,   // 模型窗口
+  childSessionId, mirrorSessionId: sessionId,
+  isFleet: Boolean(fleetTagOf(job)),
+});
+```
+
+### 为什么我没改
+
+1. **这是诊断字段，不改任何回合结果**——修好只是让下一次撞墙能说清是哪种病；
+2. `cron-runner.js` 今天被另一条线改了至少三轮，其中 `fix-overflow-attribution`
+   改的**正是同一个特性**（溢出归因）。我去补等于两个人同时改一个函数；
+3. 补 `contextWindow` 要先确认模型目录里那个字段叫什么，属跨面改动。
+
+**结论：把这条交给 `fix-overflow-attribution` 那条线**，他们已经在动这块，
+补上两个实参就通了。修好之后的判据：110 条撞墙里 `cause` 非空比例应显著 > 0，
+且 `history_accumulation` 与 `single_round_too_large` 两桶都能出现。
