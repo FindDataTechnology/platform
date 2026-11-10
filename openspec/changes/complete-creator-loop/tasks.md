@@ -72,5 +72,6 @@
       —— 验证：命令输出 `is valid`
   - 实证：`Change 'complete-creator-loop' is valid`（D3a 与 proposal 收敛后重跑）
 - [ ] 4.5 走查：一份真实草稿从「有 3 条待修」→ 修完 → 试用 → 发布 → 回到草稿面看到「与线上 vN 一致」
+  - DOM 级已验（2026-11-10，本地，独占端口、**零污染信号**）：六条端口各自隔离后重跑 `E2E_PORT=3311 E2E_FACET_PORT=4711 E2E_FAKE_MCP_PORT=3319 E2E_REGISTRY_PORT=4719 E2E_REGISTRY_URL=http://127.0.0.1:4719 E2E_DEAD_LLM_PORT=3317`，`publish-checklist` + `preset-publish-flow` + `pack-offline-authoring` **9/9 绿**（50.1s）。即检查清单、发布流、离线写作三条动线在真实渲染里成立；余的只有「线上一次真人走查」这一步，缺平台登录会话
       —— 验证：五张截图留档（本地即可，上线后再补一次线上）
   - 阻塞：需要一次 paas 出片（或本地起全栈）才能走真链路；本批的每一态已由 e2e 在真 dist 上分别钉住
