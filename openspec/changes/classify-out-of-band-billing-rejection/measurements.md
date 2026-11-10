@@ -690,6 +690,24 @@ spec 已经是 1、没有 pod、Deployment 层看不出错误（需看 RS/Job �
 - 镜像 GC 本身健康：每 15 分钟、双运行时、阈值 65%/76%，最近一次运行日志
   `dangling-only prune at 73% … Total reclaimed space: 0B` —— **不是 GC 失灵，是真没有可回收余量**。
 
+**顺手闭掉一条守卫型红：审计官回合原本绕过了就绪前置闸（2026-11-11 04:0xZ）**
+
+全量套里 `test-kind-dispatch-ratchet` 报了两处裸 `=== "persona"`，但两者性质不同，
+按各自语义分别处置（未做重构，共两行）：
+
+| 位置 | 语义 | 处置 |
+|---|---|---|
+| 舰队回合的**就绪前置闸** | `targetType` 是**成员目标类型**，`MEMBER_TARGET_KINDS` 含 `"auditor"` ⇒ 审计官回合此前**绕过**本闸，只落到 `runPersonaTurn` 内层竞态兜底，把「运行时就绪失败」记成 `failed` 而非设计要求的 `skipped`（且 skip 不落 run/交接/settle） | 改用 `isPersonaBackedTargetKind(job.targetType)` —— **行为修正**，不是消音 |
+| 并行策略的**摘要提示** | 该 `kind` 是**结果车道标签**，`results.push` 只产生 `skip`/`a2a`/`persona`（三处推送点实测），不含 `auditor`；审计官成员同样落 `kind:"persona"`，故判断本就覆盖 persona 族 | 按守卫要求写 `persona-only:` 注记说明为何不合并 |
+
+**判据**（区分这两类的关键）：先枚举 `results.push` 的 `kind` 取值集合 —— 若 `auditor`
+不出现在结果车道里，则该处是真正的 persona-only；若比较的是**成员目标类型**，则必须走 helper。
+这与仓库既有先例一致（`server/fleet-chat-context.js:35` 的 `persona-only:` 注记）。
+
+验证：`test-kind-dispatch-ratchet` 2/2 绿；受影响面 8 套全绿（cron-decisions /
+cron-round-rotation / cron-session-rotation / fleet-architect / auditor-tool-mounting /
+agent-serving-billing-park / empty-turn-billing / cron-catchup）。
+
 **闸的边界（这次暴露的）**：新增的 `fd-verify-platform-image` 验的是**内容**（四条符号），
 不验 **tag 是否存在**。「ccr 没落地就 bump」仍是 README 第 2 条手跑纪律（`skopeo inspect`），
 没有机械化。建议下一步把它也做成硬门（`--require-tag` 或在 wrapper 里先探测），
