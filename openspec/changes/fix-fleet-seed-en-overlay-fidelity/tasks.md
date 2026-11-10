@@ -44,5 +44,17 @@
   - **锚点集在本轮扩了两条**（`{{SERVICE_BOT}}` 占位符、`不整体失败`），因为 company-fleet 那轮
     的六条锚点覆盖不到这两类——判据要随证据扩张，而不是只用一开始想到的那几条；
   - 反向验证：删掉编导段 → `{{SERVICE_BOT}} / dispatch / 入站唤醒 / report 上行` 四个锚点同时报缺
-- [ ] 4.3 `invest-morning` / `intel-brief` / `content-factory` / `product-intro` / `architect`
+- [x] 4.3 `invest-morning-fleet` → 缺项 4 → **0**（en/zh 1.11 → 3.59）
+  - zh 四句，原 en **只覆盖第 1 句**：
+    ① 三层级联 + 首席汇总拍板 + 风控被动岗（受委托/拍板批复唤醒）→ 原有，保留；
+    ② 「演示」那句整句缺失 → 补：三层组织、`{{fleetContext}}` **只注入直接下级**、中间层向上浓缩、
+       交易日节奏、escalate 驱动的被动岗；
+    ③ 编导段整句缺失 → 补：`trigger+handoff` 级联（两研究员晨检完成接棒首席）+ 首席 `dispatch`
+       委托风控官；
+    ④ 铸造/真源样板缺失 → 补 packId/agents + source of truth + pinned by test
+  - **锚点集再扩到十条**（新增 `trigger+handoff 级联`、`只注入直接下级`、`交易日节奏`、`被动岗/受委托`）
+    —— 这三类是本 seed 特有的语义，前两轮的通用锚点扫不到
+  - 反向验证：同时抹掉 `{{fleetContext}}` 半句与编导段 → `{{fleetContext}} / 只注入直接下级 /
+    交易日节奏 / trigger+handoff / dispatch` **五个锚点同时报缺**，还原后 5/5 绿
+- [ ] 4.4 `intel-brief` / `content-factory` / `product-intro` / `architect`
       按同一方法逐个补（每个都要逐句对读，不靠比例）
