@@ -440,6 +440,32 @@ fd-verify-platform-image ccr.ccs.tencentyun.com/law-bench/platform:sha-a28ef00
 ✓ 内容验尸全过
 ```
 
+### 稳定性复核（滚后实测，2026-11-10 23:1x）
+
+把坏片 `sha-f5764d0` 换成分闸全过的 `sha-7fe960c` 之后，按三条采集：
+
+| 项 | 数值 | 采集口径 |
+|---|---|---|
+| pod 重启次数 | **0 / 0**（platform、browser-lane 两容器各 0） | `kubectl get pod <pod> -o jsonpath='{.status.containerStatuses[*].restartCount}'` |
+| 1h 内 pod 代次变化 | **1 次滚动**（旧 pod 14:57:54 被 Kill，新 pod 14:58:03 起）：**0 次原地重启** | `kubectl get events -n fd-prod -o json` 过滤 `platform-*` + 近 1h |
+| 1h 内探针失败 | **1 条 Unhealthy**，发生于容器启动后 **1 秒**（14:58:04，`/healthz:9310` 尚未 listen），随即转 Ready | 同上（`reason=Unhealthy`） |
+| 当前探针结论 | `platform` ready=True、`browser-lane` ready=True；`Ready/ContainersReady` 均 True | `kubectl get pod -o json` 的 `conditions` 与 `containerStatuses` |
+| 误停车痕迹 | **五项全 0**：`billing_parked` 0、`-32012` 0、`different key than this spawn` 0、`no billing pin recorded` 0、`failed a turn but NOT parked` 0 | 本 pod **全量**日志 grep（非 `--since`） |
+| 当前被 park 的 agent | **0 个**（runner-c 服务 24 个 agent，带 `parked` 旁注的 0） | runner `curl :8790/health` 后统计 `parked` 字段 |
+
+探针配置（同一次采集）：`platform` 只有 liveness `/healthz:3100 period=30 timeout=1 fail=100`（极宽），
+`browser-lane` readiness `/healthz:9310 period=10 timeout=2 fail=3`。所以那条 Unhealthy 是**冷启动**
+而非服务异常——判据是「是否转 Ready + 是否重启」，不是「有没有出现过一次失败」。
+
+**口径诚实说明**：上面「1h」是**事件窗口**；本 pod 自身存活才 ~20 分钟，因此五项误停车计数覆盖的是
+这 20 分钟。满 1 小时时用同一条命令复跑即可（不需要改判据）：
+
+```bash
+P=$(kubectl -n fd-prod get pods -o name | grep -E "pod/platform-[a-z0-9]+-" | head -1 | cut -d/ -f2)
+kubectl -n fd-prod get pod "$P" -o jsonpath='{.status.containerStatuses[*].restartCount}{"\n"}'
+kubectl -n fd-prod logs "$P" -c platform | grep -cE "billing_parked|-32012|different key than this spawn"
+```
+
 ### 教训
 
 **「没有事件」只有在「产物里有这个机制」时才算证据。** 回退不是靠更努力地观测发现的，
