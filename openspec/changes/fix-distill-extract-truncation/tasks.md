@@ -91,14 +91,30 @@ HAVING pending > 0;
 
 ## 3. 摊薄的依据（不改参数，只出结论）
 
-- [ ] 3.1 用 1.2 的指标与 7.1 的 stage 分布，产出「每条材料成本」的实测表（当前 CHUNK=2 vs 假设 chunk=8/20）。verify：表格里每个数字都能指到具体的 stage 累计值与 items 总数
-- [ ] 3.2 若触顶比例 < 5%，写出可否加大 `CHUNK` 的结论与目标值；若 ≥5%，结论必须是「先降低触顶，不加分片」。verify：结论引用 1.2 的真实比例数字，而不是阈值假设
+- [x] 3.1 用 1.2 的指标与 7.1 的 stage 分布，产出「每条材料成本」的实测表（当前 CHUNK=2 vs 假设 chunk=8/20）。verify：表格里每个数字都能指到具体的 stage 累计值与 items 总数
+  - 2026-11-11 完成，数字取自 `/admin/metrics`（同一进程生命周期，9 次成功运行）：
+    `coding_extract calls=15 prompt=90,411 completion=68,065`；`distill_reconcile 9/31,187/17,782`；
+    `distill_fact_reconcile 5/7,346/5,571`；`distill_subject_judge 2/435/1,243`；
+    `recent: items=102 calls=42 tokens=229,015`。派生：extract prompt/调用 **6,027**、
+    completion/调用 **4,538**、**每条材料 2,245 tokens**、**items/调用 6.8**。
+  - **关键修正**：`items/调用=6.8` 而非 2——`CHUNK=2` 只作用于 u-根；d-根整批送（实测单次最大 55 条），
+    **真正撞 6,000 天花板的正是 d-根的大批**。先前「每 2 条重买一次固定 prompt」的说法只描述了半个系统。
+  - 摊薄表按**上界**给（把 extract prompt 全部视作固定开销，最有利于摊薄）：chunk=2 → 4,304/条、
+    chunk=8 → 2,044/条、chunk=20 → 1,592/条；实测混合值 2,245 落在 8 与 20 之间。
+  - 局限一并记录：n=9 时 `tokens` 的 p50/p90/max 都等于 53,924（被少数大批次主宰），不可当分布读。
+- [x] 3.2 若触顶比例 < 5%，写出可否加大 `CHUNK` 的结论与目标值；若 ≥5%，结论必须是「先降低触顶，不加分片」。verify：结论引用 1.2 的真实比例数字，而不是阈值假设
+  - 2026-11-11 判决：**先降低触顶，不加分片**。真实比例两条口径都 ≥5%：进程内 **3/9 = 33.3%**，
+    跨重启账本 **9/30 = 30.0%**（`distill_budget` day=2026-11-10）。据此 `CHUNK` 与 d-根整批送料维持现状；
+    摊薄上界的 −29% 只有等截断可控后才可靠，现在动它等于用可见省钱换不可见丢产出。
 
 ## 4. 收尾
 
 - [x] 4.1 全量测试与 `npm run leak-check` 通过。verify：`npm test` 全绿、leak-check 退出码 0
   - 2026-11-10 自查复跑：`npm test` 204 passed / 0 failed；`node scripts/leak-check.mjs` exit=0（138 files, 0 hits，未接管道以免吃掉退出码）。
-- [ ] 4.2 更新 `docs/distill-cost-tuning.md`：把「假设的杠杆」与「实测的杠杆」并列保留，结论以实测为准。verify：文档中出现的数字与 3.1 的表一致
+- [x] 4.2 更新 `docs/distill-cost-tuning.md`：把「假设的杠杆」与「实测的杠杆」并列保留，结论以实测为准。verify：文档中出现的数字与 3.1 的表一致
+  - 2026-11-11 完成（fd-memory `a77ae66`）：文档新增第六节，含 stage 表、派生值、摊薄上界表与结论；
+    早先的「候选复用」假设段落原样保留作为对照。核对：文档里的 90,411 / 68,065 / 102 / 229,015 / 2,245 /
+    6,027 / 4,538 / 6.8 与 3.1 表逐一对应；截断比例 33.3% 与 30.0% 与 3.2 一致。
 - [x] 4.3 `openspec validate fix-distill-extract-truncation --strict` 通过。verify：退出码 0
   - 2026-11-10 自查复跑：valid，exit=0。
 
