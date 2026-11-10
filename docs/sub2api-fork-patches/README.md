@@ -172,6 +172,23 @@ CLA：上游有 CLA.md，首次 PR 前签署（覆盖后续 PR）。补丁保持
 
 ## 六、治理手册索引
 
+- **失败面在哪查（2026-11-10 定位）**：履约失败**不在** `usage_logs`（那里只有成功计费行），
+  在 **`ops_error_logs`**——含 `api_key_id`/`model`/`status_code`/`error_phase`/`error_type`/
+  `error_owner`/`is_business_limited`/`upstream_status_code`/`retry_after_seconds`，按线×模型×状态切所需字段齐备。
+  只读示例（按线看 403/503/429 分布）：
+  ```bash
+  kubectl --context cheap-ts -n sub2api exec sub2api-postgres-0 -- psql -U sub2api -d sub2api -c "
+  SELECT split_part(k.name,'-',1) seg, e.status_code, count(*)
+  FROM ops_error_logs e JOIN api_keys k ON k.id=e.api_key_id
+  WHERE e.created_at >= now() - interval '7 days'
+  GROUP BY 1,2 ORDER BY 3 DESC LIMIT 20;"
+  ```
+  **实测 7 天 30,724 条：403 50.1% / 503 31.8% / 502 8.4% / 429 仅 6.6%**——主要故障是权限被拒，
+  不是限流。其中 **15,392 条（50%）来自单把 key `wx-wizard-verify`**（`api_keys` id=53、
+  group_id=3 `core`、2026-10-12 建），消息 `No active subscription found for this group`；
+  14 天每日 699～3,722 次、**至今仍在打**。后果：不分线的错误率看板看到的是这把 key 的心跳。
+  **处置（禁用/改分组/排除出看板）属运营决定，未擅自处理。**
+
 - **默认模型自查（2026-11-10，四条线各一）**：词元能力快照现在能回答「我配置的默认模型此刻可服务吗」。
   每仓一行，只读、无行为变更、任何失败 `checked=false`：
   ```bash
