@@ -399,3 +399,65 @@ runner 依旧拿不到裁决，对外依旧一个字节发不出去。
 | a | 是否实现并注入 `mandateVerdictClient` | **这是真正的第一步**，属代码改动 |
 | b | 若做，client 打哪儿（A/B） | 排在 a 之后 |
 | c | `MANDATE_VERDICT_TOKEN` 的值 | 排在 a/b 之后才有意义 |
+
+---
+
+## 十二、`Unknown agent preset` 定性完成：websearch 服务从未挂载（2026-11-11）
+
+### 12.1 现象
+
+近两轮观测里 `Unknown agent preset: websearch::web_search` 从第 2 大类升为**第 1 大类**
+（5 次 → 6 次/6h），超过上下文压缩早停。完整报错文案就是
+`Unknown agent preset: websearch::web_search`。
+
+### 12.2 逐层查证（三轮猜测，前两轮都被数据推翻）
+
+| 轮次 | 猜测 | 结果 |
+| --- | --- | --- |
+| 1 | 工具岗被当成 agent preset 解析（`tool-turn.js` 读 `job.preset`） | **不成立**：`cron-runner.js:2007-2010` 的 `toolExecutor` 是独立执行器，不切 preset、不调 LLM |
+| 2 | websearch 服务没实现 | **不成立**：`server/websearch-mcp.js:153` 有 `new Server({name:"websearch"})` |
+| 3 | 该挂没挂组装 bug | **部分对，但更基础**：见下 |
+
+### 12.3 确证：两层 MCP 配置都没有 websearch
+
+| 层 | server 清单 | 有 websearch？ |
+| --- | --- | --- |
+| `/app/mcp.json`（基配） | connector, facet-market, paper-trading, wire-ops, lex-ops, wanxing-ops, fd-erp-ledger-mcp, actions, fleet, bench-proposal, library, cron, delegation（13 个） | **无** |
+| `/opt/dsh-home/profiles/platform/mcp.patch.yml`（**生效的增量层**，62 行 `insert:`） | actions, fleet, library, cron, delegation, fd-memory（6 个） | **无，`grep -c websearch` = 0** |
+| 服务实现 | `server/websearch-mcp.js` 存在 | — |
+| 凭据 | `SEARCH_RELAY_TOKEN` / `SEARCH_RELAY_SCOPED_MASTER` **都在** | — |
+
+### 12.4 影响面（实测）
+
+6 个成员 `kind=tool`、`target_id=websearch::web_search`（同 cell `1da519d4`）：
+
+| 岗位 | 回合 | ok | preset 错 | 首次 | 最近 preset 错 |
+| --- | --- | --- | --- | --- | --- |
+| 选题岗 | 18 | 1 | 1 | 10-29 | 11-10 16:49Z |
+| 扫描岗 | 13 | 2 | 1 | 10-29 | 11-10 16:49Z |
+| 盯梢岗 | 14 | 0 | 1 | 10-29 | 11-10 16:49Z |
+| 盯梢岗 | 11 | 0 | 1 | 10-30 | 11-10 16:33Z |
+| 盯梢岗 | 6 | 0 | 3 | 11-07 | 11-10 17:51Z |
+| 盯梢岗 | 0 | 0 | 0 | — | — |
+
+合计约 **62 个回合、成功 3 次**，从 2026-10-29 起。另有一个 `persona policy-brief`（简报岗）
+4 回合 0 成功、2 次同类报错 —— 那是另一类问题（persona preset 不在 roster，属
+`agent-session.js:515-545` 记录的「重启即交付」失效形态）。
+
+### 12.5 两条处置方向（待定，未执行）
+
+| 方向 | 做什么 | 风险 |
+| --- | --- | --- |
+| **接入** | 在 `mcp.patch.yml` 加 `mcp-websearch`，照 `mcp-actions` 形状，走 `SEARCH_RELAY_TOKEN` | **中**：新增对外网络出口；且 `ws.js:794` 注释表明 websearch 本意是**按会话由用户逐个开启**（`sessionToolGates`），常驻挂载与那个设计相悖 |
+| **停用**（推荐） | 6 个工具岗 `cadence.enabled=false` | 低、可逆、立刻止血（每周约 13 个无效回合） |
+
+### 12.6 与三条闸门的关系
+
+**无关。** 工具岗失败不产生 `decision_items`，不影响 `route=deputy` 计数。
+但它会持续污染"失败率"这个读数（每轮占 ERR 第一位），所以要么修、要么停，
+不要长期挂着当噪声。
+
+### 12.7 本轮未做
+
+未停任何岗位、未改 `mcp.patch.yml`、未改 mcp.json、未动 gitops/镜像。
+全部为 pod 内只读 `find` / `grep` / `cat` 与仓库 `grep`。
