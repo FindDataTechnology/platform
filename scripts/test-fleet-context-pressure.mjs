@@ -437,3 +437,34 @@ test("成本窗口把半截用量计入花费，但单独报出 partialTurns", a
   db.close();
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+// ── 真实提示词大小来自 stream 帧，不是 assistant/message.usage（2026-11-11）──
+//
+// 上产后 34 个回合里 `detail.windowFull` 仍是 0，而同一批回合的 trace 里
+// 明明有 ratio 0.97 的。查出原因：
+//   assistant/message.usage.input = 该步增量（实测 633–2,082）
+//   platform/stream 的 usage.inputTokens = 整段提示词（同批实测 16k–124k）
+// 拿增量当"窗口占用"，`inputTokens >= 0.95 × window` 永远不成立 → 字段永不出现。
+test("窗口占用取 stream 帧的 inputTokens（不是单步增量）", async () => {
+  const { collectTurn } = await import("../server/cron-runner.js");
+  const ctx = makeCtx();
+  const collectors = new Map();
+  const p = collectTurn(ctx, "s-stream", 5000, new Map(), collectors, "s-stream");
+  const push = collectors.get("s-stream");
+  push({ method: "session.event", params: { event: { type: "request/context", data: { contextWindow: 128000 } } } });
+  // 单步增量：小
+  push({ method: "session.event", params: { event: { type: "assistant/message", data: { message: { content: [{ type: "text", text: "x" }] }, usage: { input: 700, output: 50 } } } } });
+  // 整段提示词：大（这才是账单上的输入）
+  push({ method: "platform/stream", params: { frame: { chunk: { type: "usage", usage: { inputTokens: 123918, outputTokens: 50 } } } } });
+  push({ method: "session.status", params: { status: "idle" } });
+  const out = await p;
+  assert.equal(out.lastInputTokens, 123918, "必须取 stream 帧的整段提示词，而不是 700 的增量");
+  assert.equal(out.contextWindow, 128000);
+
+  const { shapeTurnOutcome } = await import("../server/fleet-events.js");
+  const shaped = shapeTurnOutcome(
+    { ok: true, usage: { input: 700, output: 50 }, text: "x", toolBlocks: [{ kind: "tool", name: "t", result: "r" }], reported: true, contextWindow: out.contextWindow, inputTokens: out.lastInputTokens },
+    {},
+  );
+  assert.equal(shaped.detail?.windowFull, true, "0.97 的占用必须被写成 windowFull");
+});

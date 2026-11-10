@@ -392,6 +392,20 @@ export function collectTurn(ctx, sessionId, timeoutMs, activeTurns, collectors =
         if (chunk?.type === "finish" && chunk.reason?.kind === "error") {
           error = chunk.reason.failure?.message || "LLM request failed";
         }
+        // THE prompt size lives here, not in assistant/message.usage (2026-11-11).
+        // `usage.input` on an assistant message is the increment for that step
+        // (measured: 633–2,082 tokens), while this stream frame reports the whole
+        // prompt the provider was charged for (measured: 16k–124k on the same
+        // turns — one to two orders of magnitude apart). Reading the increment as
+        // "how full is the window" made `inputTokens >= 0.95 * contextWindow`
+        // physically impossible, so `windowFull` could never fire: 34 post-fix
+        // rounds, zero rows, while rounds at 0.97 were visibly happening.
+        if (chunk?.type === "usage") {
+          const u = chunk.usage ?? {};
+          const billed = (Number(u.inputTokens ?? u.input ?? 0) || 0) + (Number(u.cacheReadTokens ?? u.cacheRead ?? 0) || 0);
+          if (billed > lastInputTokens) lastInputTokens = billed;
+          usageSteps += 1;
+        }
         return;
       }
       if (method !== "session.event") return;
