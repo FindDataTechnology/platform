@@ -290,9 +290,19 @@ cell 的 loopback cron 门要 `POST` 且不带 `x-forwarded-email`，我手里�
 
 `test-billing-shape-classification` 5/5、`test-agent-serving-billing-park` 18/18。
 
-### 一个不是我的红（如实记）
+### 那条红：查清了，是夹具过期，已修
 
-`scripts/test-empty-turn-billing.mjs` 两条红：断言还写着 `/UNKNOWN_MODEL/`，而现在的文案是
-「post model resolution unavailable (catalog/model roster unreachable)…」。它走
-`server/cron-runner.js` 的 `runPersonaTurn`，本片没碰过那条链路——是模型解析文案换了、用例没跟上。
-4.1 因此仍不勾（它的判据是「既有测试套全绿」）。
+`scripts/test-empty-turn-billing.mjs` 两条红，起因不是文案而是**契约**：`113233eb`（11-09 22:09）
+让「带 fleetTag 的 job 拿不到模型计划」直接判本轮失败，而该用例的 `baseCtx()` 从来没提供
+`ctx.resolveFleetModel`，于是**连健康回合也在归一化阶段就死了**（`false !== true`）——从那天起
+这两条就一直是红的，谁都没注意到。
+
+修法与判据：
+- 夹具补一个最小单跳 plan（`candidates: [{ model: DECLARED }]`、`explicitChain: false`、
+  空的 `budgetBlocked`/`notices`）；
+- 断言收紧成两条：`out.error` **必须**匹配 `UNKNOWN_MODEL`（turn/end 那一帧），且
+  **不得**匹配 `model resolution unavailable` —— 否则这条用例会为了错误的理由通过，
+  名字承诺的东西就没人测了。
+- 4/4 绿。
+
+4.1 仍不勾：它的判据是「既有测试套全绿」，而全量套（415 文件）本轮没整跑过。
