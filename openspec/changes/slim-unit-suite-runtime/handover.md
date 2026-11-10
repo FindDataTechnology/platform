@@ -205,3 +205,39 @@ node --test --test-timeout=90000 scripts/<file>.mjs
 - ① 运行时证据：运行中 pod `platform-7bcdbc4bc4-rj8zq`（`sha-528eea6`）内 `grep -c "persona-only:" /app/server/cron-runner.js` = **0** → 线上没有这条注释
 - ② 血缘证据：本次改动提交在 `d34e3a8ef` **之后**（`rev-list --left-right --count d34e3a8ef...HEAD` = **9 0**），所以线上那片不含它
 - 按 §3.1：① 不成立 ⇒ **不能复用**；但这条是**纯注释/文档级修复**（零行为改动，只让 ratchet 闸转绿），没有让线上变好的用户可见效果 ⇒ **不值得为它单独跑一次出片**（Recreate 换片有秒级中断）。随下一片自然带上即可。
+
+---
+
+## 模块 1 · 结论（2026-11-10 已修，纯测试改动）
+
+**结论**：**不是"配了没挂"，是测试拿错了跨仓路径**。清单里的三个名字都真实存在且在产使用。
+
+| 名字 | 真实定义位置 | 实测 |
+|---|---|---|
+| `memory_query` | `fd-memory/src/mcp.ts` | `grep -c 'name: "memory_query"'` = 1 |
+| `memory_recent` | 同上 | 1 |
+| `memory_overview` | 同上 | 1 |
+| 其余四个（`decision_queue`/`fleet_spec_read`/`fleet_turns_read`/`auditor_submit_verdict`） | 本仓 `server/fleet-mcp.js`、`server/fleet-architect-mcp.js` | 各 1 |
+
+**为什么原来会红**：测试只找 `<repo>/../fd-memory/src/mcp.ts`。
+- 规范树 `~/finddata/paas` 的同级 → `~/finddata/fd-memory` **存在**
+- 独立 clone `~/code/paas-dualcred-26b1a3` 的同级 → `~/code/fd-memory` **不存在**
+⇒ 扫不到就断言"没有任何 MCP 服务定义它"，把**路径问题伪装成产品缺陷**。
+
+**修法**：候选路径逐个找（`FD_MEMORY_ROOT` → 规范树同级 → 上两级 → 已知绝对路径），
+找到才核对名字；一个都找不到时把 `memory_*` 标为**无法验证**并列出候选路径与修法。
+
+**刻意不删清单里的三个名字**：它们是真实、在用、已上产的工具面（生产文档里连
+"`memory_query` 入参是 `q` 不是 `query`，传错返回空结果而非报错"都有记录）。删掉等于
+让审计官真的失去记忆检索能力——那是把测试的红转成产品的缺陷。
+
+**验证**：
+- 正向 3/3 绿（真实 fd-memory 在），显式 `FD_MEMORY_ROOT` 指向真仓也 3/3 绿
+- **反向证明闸没被削弱**：`FD_MEMORY_ROOT` 指向只定义了 `memory_read_page` 的假 mcp.ts →
+  准确点名 `memory_query`/`memory_recent`/`memory_overview` 三个缺失
+- 相邻审计官/蓝图套件 **53/53 绿**；`biome check` 无告警
+
+**§3.1 判定（law-bench/platform）**：线上 `sha-528eea6` 的 `/app/scripts/test-auditor-tool-mounting.mjs`
+`grep -c "FD_MEMORY_CANDIDATES"` = **0** → 不含本次改动。但这是**纯测试文件**改动，
+不参与运行时（镜像里虽有 scripts/，但它不是启动路径），零产品影响 ⇒ **不值得单独出片**，
+随下一片自然带上。
