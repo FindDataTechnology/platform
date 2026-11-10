@@ -62,6 +62,24 @@
   - 2026-11-10 完成：`readDigest(..., { mergeOwnShared: true })` 发一次 `?projects=<member>,shared`（一次预算 = 两片），legacy 仍单独；分段变为 `["own+shared","legacy"]`。**默认路径不变**：仍是三次单段读、三段标签、`fleet-digest-block.txt` 金样逐字节通过。老服务端不认 `projects`（400）时退回两段单读，三段一段不少（有对应用例）。包版本**未动**（仍 0.1.3）——发版需要版本前滚 + 6.3 平台切换。SDK 62 测绿。
 - [ ] 6.3 平台侧切默认多根，并保留退回单根三次的开关。verify：开关两态各跑一次回合，断言注入块内容等价；关掉开关时行为与改动前一致
   - **代码已落、端到端未验**（2026-11-10）：`FD_MEMORY_DIGEST_MERGE_OWN_SHARED=1` 时把 `mergeOwnShared` 传进 `readDigest`；默认关。已装 SDK 是 0.1.3（该选项 0 处引用），所以杠杆今天惰性——单测只钉住接线形状（选项仅在 flag=1 时出现、budget 不变），**「两态注入块等价」做不到，要等 SDK 发版后用真实回合验**。
+  - **服务端一半已在生产验过**（2026-11-11，只读，`sha-e6fdc82`，root `d-i262i0TUwtF9WSLeX12COw`）：
+    用 platform 令牌 + `rootKey` 直连 pod 内 `127.0.0.1:49375`，比对单根与多根两种请求形状
+
+    | 请求 | 状态 | 关键字段 | 字符 | 来源标注 |
+    |---|---|---|---|---|
+    | `?project=mission-planner` | 200 | `project,digest,items,notes,truncated,model_note`，**无 `projects` 字段** | 832 | 无 |
+    | `?projects=mission-planner,shared` | 200 | `projects:["mission-planner","shared"]` | 1003 | `｜mission-planner〕`/`｜shared〕` 均在 |
+
+    预算纪律（按 `estimateTokens` 同规则复算：CJK 1 token/字，其余 4 字/token）：
+
+    ```
+    budget=600   single est=448 trunc=true   |   multi est=450 trunc=true
+    budget=1200  single est=535 trunc=false  |   multi est=534 trunc=false
+    ```
+
+    **结论（服务端）**：①单根形状逐字节级保持（无 `projects`、无来源标注）；②多根返回分区清单且逐条带来源；
+    ③**合并没有把预算翻倍**（450 vs 448 @600；534 vs 535 @1200），与 design D4「一次预算」一致。
+    因此 6.3 的**服务端契约已可判定为成立**；仍未验的是平台侧「切默认」那一步。
 - [ ] 6.4 回合读放大与延迟回归：记录切换前后单回合 `/digest` 调用次数与耗时。verify：报告显示调用次数 p99 不高于改动前，且调用次数下降的幅度与实际设计一致
   - **目标已按实际能力改写（2026-11-10）**：原写「3→1」在当前设计下不可达——legacy 段是**另一个根 + 另一种身份**（person 令牌 vs 成员令牌），一次 HTTP 请求带不了两个身份；本次实际把 own 与 shared 合成一次，期望 **3→2**。要到 3→1 需要 person 令牌经 oversight 一次读自己名下 d 根与 u 根的跨身份设计，属授权模型改动，不在本 change。
   - 未执行：切换依赖 6.3 的端到端，而 6.3 依赖 SDK 发版。
