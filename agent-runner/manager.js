@@ -1258,8 +1258,14 @@ export class ChildManager {
       this.#billingPins.set(key, { keyValue, baseUrl: route.baseUrl, providerType: route.providerType });
     } else {
       // Unprobeable (unknown route, no key): no record → no probe → no park;
-      // the role keeps exactly its pre-change failure behavior.
+      // the role keeps exactly its pre-change failure behavior — but it now
+      // SAYS SO, because "no probe ran" and "the probe said fine" are otherwise
+      // indistinguishable (classify-out-of-band-billing-rejection 5.x).
       this.#billingPins.delete(key);
+      this.log.warn(
+        `[agent-runner] ${key}: no billing pin recorded — probe disabled ` +
+        `(route baseUrl ${route?.baseUrl ? "present" : "MISSING"}, key ${keyValue ? "present" : "MISSING"})`,
+      );
     }
   }
 
@@ -1271,10 +1277,11 @@ export class ChildManager {
   // unprobeable provider) neither parks nor un-parks.
   async #probeBillingPin(key) {
     const pin = this.#billingPins.get(key);
-    if (!pin || pin.providerType !== "openai-completions") return { outcome: "undecided" };
+    if (!pin) return { outcome: "undecided", why: "no billing pin recorded for this key (spawn never captured one)" };
+    if (pin.providerType !== "openai-completions") return { outcome: "undecided", why: `providerType ${pin.providerType ?? "null"} is not probeable` };
     const guard = `${pin.baseUrl}|${pin.keyValue}`;
-    if (this.#probeInFlight.has(guard)) return { outcome: "undecided" };
-    if (this.now() - (this.#probeLastAt.get(guard) ?? 0) < 60_000) return { outcome: "undecided" };
+    if (this.#probeInFlight.has(guard)) return { outcome: "undecided", why: "another probe for this key is in flight" };
+    if (this.now() - (this.#probeLastAt.get(guard) ?? 0) < 60_000) return { outcome: "undecided", why: "probe cooldown (60s)" };
     this.#probeInFlight.add(guard);
     try {
       this.#probeLastAt.set(guard, this.now());
@@ -1289,9 +1296,9 @@ export class ChildManager {
         if (code === "INVALID_API_KEY") return { outcome: "rejected", reason: "key-invalid", detail: "INVALID_API_KEY" };
         if (res.status === 403 && code === "INSUFFICIENT_BALANCE") return { outcome: "rejected", reason: "insufficient-balance", detail: "INSUFFICIENT_BALANCE" };
       }
-      return { outcome: "undecided" }; // any other status: no park, no unpark
-    } catch {
-      return { outcome: "undecided" }; // a transport flake must not park
+      return { outcome: "undecided", why: `gate answered ${res.status} without a billing code` };
+    } catch (e) {
+      return { outcome: "undecided", why: `probe transport failed: ${String(e?.message || e).slice(0, 80)}` }; // a transport flake must not park
     } finally {
       this.#probeInFlight.delete(guard);
     }
@@ -1301,7 +1308,18 @@ export class ChildManager {
   async #classifyBillingFailure(key) {
     try {
       const verdict = await this.#probeBillingPin(key);
-      if (verdict.outcome !== "rejected") return;
+      if (verdict.outcome !== "rejected") {
+        // SAY WHY (classify-out-of-band-billing-rejection 5.x). A probe that
+        // passes and a probe that cannot run look identical from the outside:
+        // both end as "no park". That silence cost a multi-hour hunt
+        // (2026-11-10: turns 403ing for weeks while the probe kept passing on a
+        // DIFFERENT, healthy key). The verdict reason is the whole diagnosis.
+        this.log.warn(
+          `[agent-runner] ${key}: failed a turn but NOT parked — probe verdict "${verdict.outcome}"` +
+          (verdict.why ? ` (${verdict.why})` : ""),
+        );
+        return;
+      }
       const park = { reason: verdict.reason, detail: verdict.detail, since: this.now() };
       this.#parked.set(key, park);
       this.#fleetEmit("billing_parked", key, { reason: park.reason, detail: park.detail, since: park.since });
