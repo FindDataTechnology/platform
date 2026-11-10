@@ -83,6 +83,17 @@ jobs:
       # the mirror repo where CI also runs the file is absent and this step must no-op
       # instead of failing on a missing module. gitleaks is skipped here — it is not on the
       # runner, and the secret scan already runs as part of a real release.
+      # spec-constant agreement: a number that binds behaviour must live in BOTH
+      # the spec (the contract people read) and the code (what runs). On
+      # 2026-11-11 the wrap-up salvage budget had drifted — spec said 90 seconds,
+      # code ran 240 — for a full day, silently: the code change was deliberate
+      # and recorded in the ledger, but the spec never followed, so anyone writing
+      # an acceptance check from the contract would be 2.7x off. ~50ms, no deps,
+      # and the files it reads all ship in the public snapshot (verified by
+      # running it inside a built snapshot), so it gates the mirror repo too.
+      - name: Spec ↔ code constants
+        run: node scripts/check-spec-constants.mjs
+
       - name: Publish surface (snapshot gate)
         if: hashFiles('scripts/make-public-snapshot.mjs') != ''
         env:
