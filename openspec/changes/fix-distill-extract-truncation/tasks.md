@@ -160,6 +160,30 @@ HAVING pending > 0;
   verify（发版后解包产物逐条 grep，均须 >0）：
   `grep -c "extractHitCeiling" dist/metrics.js`、`grep -c "distillRunAdd" dist/auth.js`、
   `grep -c "callWithSplit" dist/distill-scheduler.js`、`grep -c "distinctProjects()) projects.add" dist/distill-scheduler.js`。
+  **预置 artifact（2026-11-11 已产出并解包核对，等发版窗口直接发布）**：
+
+  ```
+  提交      fd-memory 3415bb7（chore(release): 0.2.2）
+  版本      0.2.2（0.2.1 已发布，版本号不可复用，故必须先 bump）
+  文件      finddatatechnology-yongyi-0.2.2.tgz   196 KB / 54 files
+  sha256    c8028ffc24456bf3eb0cb9d5a515ddf2a8d45c93136647145018816c360420f6
+  npm shasum fd572a834880388ad32adac8291093e9f801a5dd（publish --dry-run 报告值）
+  本地路径  /tmp/yongyi-release/（临时；可由上面的提交重新生成）
+  ```
+
+  核对方式（**解包验内容，不看版本号**）：`npm publish --dry-run` 先过 `prepublishOnly`
+  （build + leak-check），再 `npm pack` 出包、`tar -xzf` 解开，在 `pkg/package/dist/` 里逐条确认：
+
+  | 标记 | 命中文件 | 对应提交 |
+  |---|---|---|
+  | `extractHitCeiling` | `dist/metrics.js`、`dist/distill-scheduler.js` | `b27079e` 截断可见 |
+  | `distillRunAdd` | `dist/auth.js`、`dist/distill-scheduler.js` | `7ae0197` 计数落库 |
+  | `callWithSplit` | `dist/distill-scheduler.js` | `2eb0ee6`/`91d8d34` 拆批+扣住 |
+  | `distinctProjects` | `dist/distill-scheduler.js`，形状为 `for (const p of root.db.distinctProjects()) projects.add(p);` | `802eb42` d-根发现/排队对称 |
+
+  **发版窗口要做的两件事**：① `npm publish` 该 artifact（或从 `3415bb7` 重新 `npm pack`）；
+  ② 顺带出片上产（生产 `sha-1beda25` 缺 `802eb42`，那 54 条滞留 note 要等这一版才会被重试）。
+  发布后复核：`npm view @finddatatechnology/yongyi version` = 0.2.2，且解包 grep 四条均 >0。
 
 - [x] 5.6 **探针写入方案——已标为「无必要」并关闭（2026-11-11）**
 
