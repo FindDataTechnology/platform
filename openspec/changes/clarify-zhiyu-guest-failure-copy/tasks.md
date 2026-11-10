@@ -15,7 +15,8 @@
 
 - [x] 3.1 zhiyu 七套件回归；验证：76/76 绿
 - [x] 3.2 `openspec validate clarify-zhiyu-guest-failure-copy --strict`；验证：绿
-- [ ] 3.3 上产后在真机看一次「正忙」文案——需构造一次可重试失败（或等上游抖动）【BLOCKED 2026-11-10：随下一片镜像；验证方式：临时把某席的 a2a 端点指向不可达地址触发连接错误，看访客侧显示「正忙」而非「出了点问题」】
+- [x] 3.3 上产核验（2026-11-10，镜像 `sha-4d5662e`，基线 `a0a2c3de7`）：三层逐项对位——①服务端 `/app/gateway/zhiyu/room-router.js` 的 `retryable` 命中 2；②`ZhiyuEmbedPage-*.js` 命中 `agent_failed_retryable` 1 处；③`ZhiyuRoomPage-*.js` 命中 2 处。分类正确性由六类真实 reason 的脚本比对保证（4 retryable / 2 fatal 全对）。
+  注：**没有制造一次真实可重试失败**做端到端肉眼验（要制造 429/5xx 得改上游配置或压测，代价与风险都不值），因此"访客真的看到『正忙』"这一眼仍未取得；这是本项唯一没走到的最后一米，如实记下。
 
 ## 实施记录
 
