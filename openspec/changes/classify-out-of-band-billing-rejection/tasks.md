@@ -53,6 +53,79 @@
     - **风险**：若停车因任何原因没触发，则该岗位按 cadence 继续每轮失败——这是挂起条目要 owner
       在场的原因（需要有人能在观察窗内立刻 `pause` 回去）。
 
+  - **2026-11-10 晚·三层归属已查实（写清，避免下次又按错层操作）**
+
+    | 层 | 载体 | `wx-alpha` 实测值 |
+    |---|---|---|
+    | cron job | 该 cell `data/cron-store/jobs.json` 里某条 job 的 `paused` 字段 | **`false`** —— `job_1794021161960_fzhibc`，`status: scheduled`，`cron: 30 7 * * *`，`nextRun 2026-11-11T07:30Z` |
+    | fleet 成员 cadence | cell `fleets.db` → `fleet_members` 的 `cadence.enabled` | **`true`**（`m_1794021161956_ldtxbf`，`fleet_1794020982668_e8xvho`） |
+    | 部署级 agent | 注册表 entry 的 `metadata.paused` | **`true`** —— runner `/health` 显示 `state: "paused"` |
+
+    **结论：cron job 的 `paused` 是 job 级字段，不是 person 级。** 现在唯一拦住它的是第三层
+    （部署级 `metadata.paused`），写入方是 `gateway/packs.js#pauseAction` 挂的
+    `POST /api/packs/:id/deployments/:agentId/resume`（deployer 或 admin 身份；`kill` 是 admin 的
+    同款写入口）。cron 的 `/:id/resume` 与 fleet 成员的 `/members/:mid/resume` 都不是当前生效的那道闸。
+
+  - **2026-11-10 晚·owner 授权后的最小复现清单（按顺序照做）**
+
+    **0. 前置核对（只读，不需要授权）**
+
+    ```bash
+    # a) 修复在不在片里（三处都要是 1 / 3 / 1）
+    kubectl -n fd-prod exec deploy/platform -c platform -- sh -c \
+      'grep -c "export function billingKeyFromHome" /app/agent-runner/compose.js;
+       grep -c "finalStatus" /app/server/fleet-events.js;
+       ls /app/server/report-contract.js >/dev/null && echo 1'
+    # b) 它的 key 是不是还该死（home 那把 403、路由那把 200）
+    RUNNER=$(kubectl -n fd-prod get pods -o name | grep 'agent-runner-c' | head -1 | cut -d/ -f2)
+    kubectl -n fd-prod exec "$RUNNER" -c runner -- sh -c \
+      'cd /app && node --input-type=module -e "import {billingKeyFromHome} from \"./agent-runner/compose.js\"; import {readFileSync} from \"node:fs\"; const home=\"/data/packs-4FHjSKpibRr2d0_9BXaCqQ-wx-alpha\"; const k=billingKeyFromHome(home); const p=JSON.parse(readFileSync(\"/data/llm-providers.json\",\"utf8\")).providers[0]; console.log(\"child=\",k.slice(0,6)+\"(\"+k.length+\")\",\"route=\",p.apiKey.slice(0,6)+\"(\"+p.apiKey.length+\")\")"'
+    # c) 当前确实是部署级暂停
+    kubectl -n fd-prod exec "$RUNNER" -c runner -- sh -c \
+      'curl -s http://127.0.0.1:8790/health | grep -o "{.*wx-alpha[^}]*}"'   # 期望 state: "paused"
+    ```
+
+    **1. 解闸（owner 会话，二选一）**
+
+    ```bash
+    # 主路径：部署级 resume（当前生效的那道闸）
+    POST /api/packs/4FHjSKpibRr2d0_9BXaCqQ/deployments/wx-alpha/resume    # gateway/packs.js#pauseAction
+    # （packageId=4FHjSKpibRr2d0_9BXaCqQ、agentId=wx-alpha，取自 runner /health 的 path）
+    # 观察：≤5 分钟内生效（接口回 effectiveWithinSecs=300），再查 /health 应变 non-paused
+    ```
+
+    **2. 只跑一个回合（不要等每日 cadence）**
+
+    ```bash
+    POST /api/cron/job_1794021161960_fzhibc/run                # server/routes/cron.js#router.post("/:id/run")
+    # 返回 ok/already/state；ok=false 附 message（paused / queued-already）都是正常答复
+    ```
+
+    ⚠️ **已知分流风险**：该 job 的 `lastRun`（2026-11-10T07:30Z）失败原因是
+    `connect the MCP market first — … registry credential`，**不是计费 403**。若它仍先卡在这道门，
+    本回合不会走到 LLM，也就不会出现 `billing_parked` —— 那就不是停车没修好，而是复现路径被更早的
+    门挡住。此时先修 MCP 凭据，或改用一个「只差计费键」的岗位来跑本条。
+
+    **3. 判定信号（三选一即可，按可靠性排序）**
+
+    | 信号 | 怎么读 | 判据 |
+    |---|---|---|
+    | 停车日志 | `kubectl -n fd-prod logs "$RUNNER" -c runner \| grep "parked — the billing gate rejected"` | 出现 `<key> parked — the billing gate rejected its key (no-subscription)` |
+    | 停车事件 | `billing_parked` 事件（`agent-runner/manager.js#fleetEmit`） | 载荷含 `reason=no-subscription`、`detail=SUBSCRIPTION_NOT_FOUND`、`since` |
+    | 状态面 | `curl -s http://127.0.0.1:8790/health`（runner 内） | 该 agent 条目出现 `parked: {reason, since}`；`state` 仍是五态之一（parked 是**旁注**，不替代五态） |
+
+    反证（说明「没修好」而不是「没触发」）：`turn_ended.error_kind=llm_failed` 却没有 `billing_parked`，
+    且日志里出现 `failed a turn but NOT parked — probe verdict "<why>"` —— 那行 why 会直接说是哪一层没走到。
+
+    **4. 回滚点（观测窗 ≤10 分钟，超时立刻回退）**
+
+    ```bash
+    POST /api/packs/4FHjSKpibRr2d0_9BXaCqQ/deployments/wx-alpha/pause     # 与 resume 同一条路径的反向
+    # 复核：/health 该条目回到 state: "paused"，且 10 分钟内无新回合、无 billing_parked
+    ```
+    停车成功**不等于**可以放着不管：`wx-alpha` 的 home key 仍是 403，复活前必须换键或补订阅；
+    停车只是止损。
+
 ## 5. 探针与子进程用同一把 key（4.2 的前提）
 
 - [x] 5.1 `compose.js` 增 `billingKeyFromHome(home)`：按 `applyBillingKey` 写入的同一组 ref（命名 `apiKeyEnv` 优先、`LLM_API_KEY` 兜底）读回私有 home 的凭据；文件缺失/畸形返回 null（不猜）
