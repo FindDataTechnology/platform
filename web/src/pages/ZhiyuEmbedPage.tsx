@@ -230,6 +230,8 @@ export function ZhiyuEmbedPage() {
   }
 
   const visible = rows.filter((r) => r.kind !== "event" || EVENT_LABEL[String(r.meta?.event ?? "")]);
+  // This visitor's own seat id — the only thing that may render as "我".
+  const myMemberId = visit?.memberId ?? null;
 
   return (
     <div className={`flex h-dvh flex-col bg-background text-foreground ${fullPage ? "mx-auto w-full max-w-3xl" : ""}`}>
@@ -250,14 +252,20 @@ export function ZhiyuEmbedPage() {
               </div>
             );
           }
-          const mine = row.kind === "human" && row.fromAgent !== true;
+          // Attribution must compare the SENDER to this visitor's own seat
+          // (fix-zhiyu-embed-sender-attribution): a reception room is
+          // multi-visitor, and "kind === human" made every other visitor's
+          // question render as the reader's own words.
+          const mine = Boolean(myMemberId) && row.kind === "human" && row.senderMemberId === myMemberId;
           const senderLabel = mine
             ? "我"
             : row.sender
               ? row.sender.kind === "facade"
                 ? `${row.sender.display}（代 ${row.sender.onBehalfOf} 出席）`
-                : row.sender.display || "接待"
-              : "接待";
+                : row.sender.display || "访客"
+              : row.kind === "agent"
+                ? "接待"
+                : "访客";
           return (
             <div key={row.seq} className={`mb-3 flex ${mine ? "flex-row-reverse" : ""}`}>
               <div className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-sm ${mine ? "bg-primary text-primary-foreground" : "bg-muted"}`}>
