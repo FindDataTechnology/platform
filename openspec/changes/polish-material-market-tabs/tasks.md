@@ -62,4 +62,5 @@
 - [ ] 4.6 走查：五个页签 × 三态卡片，桌面 1440 与窄屏 640 各一遍，截图留档
       —— 验证：截图 + 逐条勾选
   - 本地留档已完成（真 dist + 真浏览器，1440 与 640 两档）：`evidence/walkthrough-2026-11-10/market-{agents,tools,skills,plugins,mine}-{1440,640}.png` 十张；卡片三态在同一张图里可见（Installed v3 / Installed v3 + Update to v4 / 无徽章）
-  - 仍待出片：生产环境的同一组截图（生产数据 + 生产外壳）
+  - **部署产物已验（2026-11-10，不需要登录）**：线上 `AgentMarketPage-<hash>.js` chunk 内命中 `agent-market-title`、`publish-checklist`、`pack-installed-badge`、`pack-update-badge`、`pack-draft-relation`、`pack-draft-trial` 六处标记——本 change 与 ③ 的 UI 代码确已在生产
+  - 仍待：登录会话下的五页签 × 三态卡片截图（1440 / 640）

@@ -47,7 +47,8 @@
 - [x] 5.4 `openspec validate unify-line-board-tabs --strict` 绿 —— 验证：命令输出 `is valid`
 - [ ] 5.5 线上走查：`/boards/{facet,wanxing,wire,lex,base}` 五条各一张截图存档，页签数与状态与上述断言一致 —— 验证：截图留档 + 逐条勾选
   - 本地留档已完成（真 dist + 真浏览器）：`evidence/walkthrough-2026-11-10/board-{facet,wanxing,wire,lex,base}-1440.png` 五张。看图确认：lex 四页签就位、萬星收成一处说明且无页签条、base 走宿主文案
-  - 仍待出片：线上截图（生产数据 + 生产外壳）才算完成这条
+  - **部署产物已验（2026-11-10，不需要登录）**：线上 `BoardsPage-<hash>.js` chunk 内命中 `board-line-construction`、`board-host-line`、`board-tab-` 三处标记——即看板这三处改动的**代码确已在生产**；配合「提交 `68db953e` 是生产基线 `0e80d9a17` 的祖先」，线上行为与本地一致
+  - 仍待：登录会话下的五条 `/boards/*` 截图（生产数据下的页签数与状态）
 
 ## 6. 顺带修掉的既有缺陷（e2e 抓出来的，不是本 change 引入）
 
