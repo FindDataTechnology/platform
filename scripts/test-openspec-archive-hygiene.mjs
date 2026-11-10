@@ -82,10 +82,15 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 // `until: 2026-11-10` read as LIVE and the gate stayed green a day too long.
 // (Found by trying to prove the expiry branch fires at all: back-dating to
 // "yesterday" did not turn it red.)
-const today = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-};
+//
+// Takes the instant as a parameter (default: now) so the local-vs-UTC rule can
+// be PINNED by a test — see "today() reads the LOCAL calendar date". A rule that
+// only lives in this comment is one refactor away from being undone silently.
+const today = (d = new Date()) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+/** The UTC date of the same instant — the WRONG source, kept for the test below. */
+const utcDate = (d) => d.toISOString().slice(0, 10);
 
 // Well-formed AND unexpired. Pure (takes `now`) so the expiry branch can be
 // pinned by a test instead of being asserted through `Map.has` — the first
@@ -173,6 +178,58 @@ test("the check itself fails on a synthetic offender", () => {
     "do NOT simply delete this entry",
   ]) {
     assert.ok(note.includes(must), `expiry message must mention ${JSON.stringify(must)}`);
+  }
+});
+
+test("today() reads the LOCAL calendar date, so the gate reds on the local deadline even while UTC is a day behind", () => {
+  // The measured defect (2026-11-11 00:35 CST): local 11-11, UTC still 11-10.
+  // With a UTC-based `today()` a deferral carrying `until: "2026-11-10"` read as
+  // LIVE, so the gate stayed green past its deadline by the whole UTC offset.
+  //
+  // Reproduced portably by handing `today` the exact shape of that instant: a
+  // Date whose LOCAL getters and `toISOString` disagree. Both plausible
+  // implementations touch only this surface (three getters, or the string), so
+  // the double mirrors the real object faithfully and the test discriminates in
+  // any timezone — including a UTC host, where no real instant can.
+  const justPastLocalMidnight = {
+    getFullYear: () => 2026,
+    getMonth: () => 10, // 0-based: November
+    getDate: () => 11,
+    toISOString: () => "2026-11-10T16:35:00.000Z", // UTC date = 2026-11-10
+  };
+  assert.equal(today(justPastLocalMidnight), "2026-11-11", "today() must format the local getters, never toISOString()");
+
+  // The consequence that matters: `until` is a date the author wrote in their
+  // own calendar, so the local clock decides. Same instant, two verdicts — and
+  // the UTC one is the bug.
+  const deferral = { change: "done-but-open", reason: "author is mid-release", until: "2026-11-10" };
+  assert.equal(
+    isActiveDeferral(deferral, today(justPastLocalMidnight)),
+    false,
+    "local date is past `until` (even though UTC has not reached it) ⇒ the deferral EXPIRED and the gate must report red",
+  );
+  assert.equal(
+    isActiveDeferral(deferral, utcDate(justPastLocalMidnight)),
+    true,
+    "…and judging by the UTC date is precisely what kept it green: this pins the difference, not just the formula",
+  );
+
+  // A real Date, not a double, whenever the host's zone makes the two sources
+  // disagree somewhere in the day: at such an instant today() must NOT return
+  // the UTC string. On a UTC host no such hour exists and only the double above
+  // can exercise the rule — say that out loud rather than pass silently.
+  const probes = Array.from({ length: 24 }, (_, h) => new Date(2026, 10, 11, h, 35));
+  const divergent = probes.find((d) => today(d) !== utcDate(d));
+  if (divergent) {
+    assert.notEqual(
+      today(divergent),
+      utcDate(divergent),
+      `at ${divergent.toISOString()} the local and UTC dates differ; today() returned the UTC one`,
+    );
+  } else {
+    console.log(
+      `[archive-hygiene] host zone ${Intl.DateTimeFormat().resolvedOptions().timeZone} has no local/UTC date divergence; the rule is exercised by the double above only`,
+    );
   }
 });
 
