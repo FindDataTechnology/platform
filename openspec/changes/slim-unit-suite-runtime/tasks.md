@@ -146,3 +146,15 @@
     审计官会拿到空工具面
   - 结论：unit 车道变绿的前置不是并发，是这 11 条**实质红**（各属对应方向的所有者）；
     本节仅分诊与留证，不代改
+- [x] 3.9 **推翻 3.8 的一处归类**：`test-tool-posts` 不是"负载敏感"，是**单跑就白等 120 秒**
+  - 3.8 的分诊用 `--test-timeout=90000` 判它绿——但那次是"用例最终通过、只是吃满时长"，
+    我的判据只看 `fail 0`，没看耗时，所以归错了类
+  - 真因：`runCronJobTurn` 的"续期后就绪等待"没按 target 分流，`tool`（确定性 MCP 调用）
+    与 `a2a`（远端回合）也等满 `RUNTIME_READY_WAIT_MS = 120s`。已修在产品侧
+    （`fix-tool-post-waits-for-unused-runtime`，`c99b3910a`）：单跑 122s → **1s**
+  - **教训**：判"某条红是不是负载/抖动造成"时，不能只看 `fail 0`，必须同时看该文件的
+    `duration_ms`——"通过但吃满超时"和"通过且快"是两件完全不同的事，前者往往就是产品在空等
+- [x] 3.10 剩余两条负载敏感的真因已定性
+  - `test-fleet-runs:328`（`'partial' !== 'ok'`，settle: late downstream re-open）：单跑绿、
+    并发红，是**被测状态机在负载下的真竞态**，归 fleet 方向，不是等待纪律问题
+  - `test-migrate-single-to-cell`：单跑绿、并发红，同属墙钟敏感；修法同 mp-demo（有界等待）
