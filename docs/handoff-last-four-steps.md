@@ -355,7 +355,7 @@ git push origin facet-cli-v0.4.0
 **退出码仍是 0**（`:1216` 附近 `continue`，末尾再打「没有需要更新的安装。」正常结束）。
 后果：脚本用 `$?` 判「这轮更新是否全成功」会把失败当成功。README 草稿**没有**承诺
 这条，所以不算假宣传；但要么补代码（有失败则非零），要么在 README 写清「以输出行
-判定、不看退出码」。**未改**——改行为要单独一次发版。
+判定、不看退出码」。**未改**——改行为要单独一次发版；详见文末「待办：update 失败但退出码仍 0」一节（含 facet.js:1212/1213/1226 与可直接粘的复现命令）。
 
 ---
 
@@ -584,3 +584,46 @@ git push gitee HEAD:release/cell-session-persona          # 对远端是快进�
 
 ---
 
+---
+
+## 待办：`update` 失败但退出码仍 0（2026-11-10 记，未改）
+
+**现象**：`facet update` 遇到「功能集已不可解析（下架/私有/网络）」时打印 `✗`，
+但进程**退出码是 0**。脚本若用 `$?` 判「这轮更新是否全成功」，会把失败当成功。
+
+**代码位置**（`facet/cli/facet.js`）
+
+| 行 | 作用 |
+|---|---|
+| `:1212` | 打印 `✗ … 功能集已不可解析（下架/私有/网络），记录保持 v<旧>；<来源>` |
+| `:1213` | `continue;` —— 跳过这个包，**没有标记失败计数** |
+| `:1226` | 末尾 `console.log(upgraded > 0 ? … : "没有需要更新的安装。")` 后正常结束，未设 `process.exitCode` |
+
+**复现命令**（可直接粘；实测输出两行、`EXIT=0`）
+
+```bash
+cd ~/finddata/paas
+H=$(mktemp -d) && mkdir -p "$H/.facet" && cat > "$H/.facet/installed.json" <<'JSON'
+{"installs":[{"packId":"0tTprnlfj0d13u9QNgnKOA","name":"ERP","target":"claude-code","scope":"用户级","project":null,"version":2,"base":"http://127.0.0.1:1","installedAt":"2026-11-01T00:00:00Z"}]}
+JSON
+HOME=$H node facet/cli/facet.js update 0tTprnlfj0d13u9QNgnKOA; echo "EXIT=$?"
+```
+
+实测输出：
+
+```
+✗ ERP（claude-code） — 功能集已不可解析（下架/私有/网络），记录保持 v2；来源 http://127.0.0.1:1（随记录）
+没有需要更新的安装。
+EXIT=0            ← 缺口：有失败却报成功
+```
+
+**两条修法（择一，都要求单独一次发版）**
+
+1. **补语义**：`:1213` 的 `continue` 前把 `failed++`，末尾 `if (failed) process.exitCode = 1`，
+   并把结尾文案改成「N 笔失败」——这样 `$?` 才有意义。
+2. **改文档**：如果不改行为，就在 `facet/cli/README.md` 的 update 段写清
+   「成功与否以输出行判定（`✓`/`↻`/`✗`），不要只看退出码」。
+
+**为什么没这次一起改**：0.4.0 的 README 草稿没有承诺这条（所以不算假宣传），
+而改退出码语义属于行为变更——混进发版会让「0.4.0 到底修了什么」变模糊，
+且 npm 版本号不可复用、退了只能升号。留给 0.4.1 或独立一次。
