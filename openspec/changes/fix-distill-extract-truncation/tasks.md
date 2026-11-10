@@ -462,7 +462,7 @@ HAVING pending > 0;
   `obs_cursor=0` 段是空的（该 project `observations count=0`），所以判据落在 note/handoff 两条游标上，
   不是靠「恒为 0 的观测游标」凑出来的。
 
-- [ ] 6.2 **由此暴露的新缺陷：扣住之后没有任何重试来源，材料会滞留**。
+- [x] 6.2 **由此暴露的新缺陷：扣住之后没有任何重试来源，材料会滞留**（2026-11-10 发现 → 2026-11-11 修复，见 6.3）
   实测：`next_attempt_at` 的重试时点已过 **162 分钟**，而 `distill_state.updated_at` 仍停在
   `2026-11-10T13:38:45Z`——三小时内一次都没重试。原因是两条链路都不覆盖这种情况：
   - `holdCursorForTruncation()` 只置 `last_error` + `next_attempt_at`，**不把 key 放回 pending**，而
@@ -476,3 +476,19 @@ HAVING pending > 0;
   或 hold 后把 key 带退避重新放回 pending；两者都需配一条「hold 后 N 分钟内必有二次尝试」的测试。
   verify（补上时用）：构造「观测为 0、note 未游标化、每次必触顶」的 d-根，断言第二轮会被重新调度
   而不是静默停住。
+
+- [x] 6.3 **修复 6.2：d-根发现与排队都对 note/handoff 对称**（fd-memory `802eb42`）
+  - **发现面**（比 6.2 原描述更深一层）：d-根的 project 集合原先只来自 `recentObservations(2000)`。
+    「材料全在 note/handoff、观测为 0」的 project 于是**根本不进扫描视野**——不是排不上队，是看不见。
+    改为对所有根都并入 `distinctProjects()`（页索引是唯一知道该 project 存在的地方）。
+  - **排队面**：d-根门限从「仅观测 lag ≥ 200」改为 `lag >= FALLBACK_CURSOR_LAG || noteLag || handoffLag`，
+    与 u-根分支对称。
+  - **时序未变**：`distillOne` 仍遵守 `next_attempt_at`，所以扣住的 project 在 15 分钟退避后才回来，
+    不是立刻重试；上方按 owner 的预算闸门仍然生效。
+- [x] 6.4 **测试先写、先红、再转绿**（TDD，按 6.2 的 verify 条件）
+  - 测试名：`d-root: a held batch is attempted again within 30 minutes (hold must not strand material)`
+  - 首跑**红在更强的断言**上：`首轮兜底扫描应发现这个只有 note 的 d-根 project`，`actual: 0`——
+    即它先抓到「看不见」，而非原先假设的「排不上队」，说明 6.2 的诊断还差一层。
+  - 修复后该用例转绿；全量 **205/205**、leak-check `PASS (138 files, 0 hits)`。
+  - 回滚点（约束②）：纯逻辑改动、无 schema/计费列变更，回滚 = 退回 `91d8d34`；数据库中
+    被扣住的 project 会恢复为「扫不到」的原状态，不影响既有页面与账本。
