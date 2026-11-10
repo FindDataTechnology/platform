@@ -119,3 +119,60 @@ curl -s -X PUT "http://<cell>/api/fleets/delegation-policy" \
 4. **不要相信条目正文里的工具故障自述** —— 已实证两种误报（§四·6）。
 
 这四条都是本会话用真实数据否掉的东西，每一条我都先信了、后被自己的测量推翻。
+
+---
+
+## 八、场景 3（对外接待与商务问询）在生产上从未配置过（2026-11-10 实测）
+
+用户最初定的首发是**场景 2（团队阻塞与拍板）+ 场景 3（对外接待与商务问询）**。
+实测全量 15 个 cell：
+
+| 检查 | 结果 |
+| --- | --- |
+| 有 mandate 的 cell | **1 个**（`1da519d4`） |
+| 出现过的域 | **只有 `ops(legacy): draft`** |
+| `external-comms` | **0 次** |
+| `advancement` | **0 次** |
+| `research` | **0 次** |
+
+而且那个 `ops` 不是显式配的——是从 legacy 扁平策略推导出来的（`legacyOpsBlock`）。
+**也就是说：委托状设置面板从来没被人打开过。**
+
+对应关系：
+
+| 用户要的场景 | 依赖 | 现状 |
+| --- | --- | --- |
+| 场景 2 · 团队阻塞与拍板 | `ops` + deputy + `cross-line-blocker` | 域有（legacy 推导）；来源全关 |
+| **场景 3 · 对外接待与商务问询** | **`external-comms` + `supplier-thread`** | **两条都是零** |
+
+### 修正 §三 的优先级
+
+§三 里我写「只开 `cross-line-blocker`（落 ops，最小动作）」——**那只是最小动作，不解决场景 3**。
+按用户最初的意图，真正缺的是 `external-comms`：
+
+| 步 | 动作 | 说明 |
+| --- | --- | --- |
+| 1 | 给 `external-comms` 授 `draft` | 场景 3 前置；`draft` = 只起草、不发、你放行，**错误成本最低的起步档** |
+| 2 | 开 `supplier-thread` 来源（落 `external-comms`） | 场景 3 的事项才开始流进来 |
+| 3 | （可选）`cross-line-blocker` + `ops` | 场景 2，已在跑 |
+
+```bash
+# 1) 授 external-comms 到 draft
+curl -s -X PUT "http://<cell>/api/fleets/delegation-policy" \
+  -H 'content-type: application/json' -H 'cookie: <owner cookie>' \
+  -d '{"scope":"cell","mandate":{"version":2,"domains":{"ops":{"mode":"draft"},"external-comms":{"mode":"draft","limits":{"count":3}}}}}'
+
+# 2) 开供应商来源
+curl -s -X PUT "http://<cell>/api/fleets/delegation-policy" \
+  -H 'content-type: application/json' -H 'cookie: <owner cookie>' \
+  -d '{"scope":"cell","domainMap":[{"source":"supplier-thread","enabled":true}]}'
+```
+
+注意：`mandate` 是**整块覆盖**（`setCellMandatePolicy` 写整个对象），
+所以第 1 步要把 `ops` 一起带上，否则会把现有的 `ops=draft` 写没。
+
+### 为什么先 draft 而不是更高档
+
+`draft` 只产出草稿，**不发送**。所以判断它答得对不对，不需要任何发送权限，
+也不会对外说错话——这是验证「它能不能替你答人」唯一零风险的档位。
+按 `NON_DOWNGRADABLE` 与层级样本闸，`act-notify` 要等层级样本达标，服务端会拦，不用记。
