@@ -27,7 +27,21 @@
 
 ## 3. 验证与收口
 
-- [ ] 3.1 上产后真机复验：演示房问一句 → 作答 → 日志出现 `settle unbilled (no billing key)`、房间多一行 `settle_unbilled` 事件、访客侧不显示该行（EVENT_LABEL 无此键即被过滤）；`pack_host_settlements` 不增行（降级不是补账）【BLOCKED：需下一片镜像】
+- [ ] 3.1 上产后真机复验【BLOCKED：**facet 未出新包**】。2026-11-10 21:13 实测（platform 镜像 `sha-f5764d0`，pod `platform-74d959d46b-2twnq`）：
+  - ① 通过：`grep -c NO_BILLING_KEY /app/gateway/packs-internal-routes.js`（platform 容器）= **1**
+  - ② 失败：触发一次访客作答后，日志是**旧文案**
+    `2026-11-10T21:13:03.308+08:00 [zhiyu] settle failed for …intro-guide … (seq 115): host-settle HTTP 404: {"error":"no such deployment"}`，
+    `settle unbilled` 命中 **0**。
+  - **根因**：`packs-internal-routes.js` 跑在 **facet** 里，而 facet 与 platform **同仓不同 tag**——
+    facet 钉 `sha-a0c7146`（基线 `f1de6a468`），platform 钉 `sha-f5764d0`（基线 `b127d0517`）。
+    facet 容器内实测 `grep -c NO_BILLING_KEY` = **0**、第 93 行仍是 `if (!key) return res.status(404).json({ error: "no such deployment" });`。
+    即：**platform 发了新片，facet 没有**，所以 409 分支根本没上线，platform 侧的新处理逻辑也就无从触发。
+  - 待办：facet 从 release tip 出一片（`f1de6a468..tip` 共 96 提交，其中动 `gateway/` 的只有 2 笔：
+    本单的 `bed51131c` 与「忙/坏分档」`145e31d1e`），滚 `facet` 部署后再跑 ①②③。
+  - ③ 未做（等 facet 上产）：`settle_unbilled` 事件行 +1、`pack_host_settlements` 不增行
+    （基线：总 12 行、`zyr-` 前缀 4 行，取自 facet `/data/facet/packs.db`）。
+  - 本轮探针已清理：演示房 seq 109–115 共 7 行 + 2 个 guest 已删，房尾回到 108 / guest 23
+    （备份 `/data/cells/zhiyu-accept3-probe-backup.json`）。
 - [x] 3.2 `openspec validate fix-zhiyu-seat-settle-missing-billing-key --strict` 绿（`skip_specs: true`）。2.3 只改错误码与房间标注，未改「计费与配额挂钩」的要求语义（仍是发言计费，只是无键时如实标注未计费），故不补 spec delta
 
 ## 取证记录（2026-11-10）
