@@ -240,6 +240,11 @@ function saveTasks() {
       projectId: t.projectId ?? null,
       aggregated: t.aggregated ?? false,
       paused: t.paused,
+      // Pause SOURCE (fix-fleet-operator-pause-durability): "operator" vs
+      // "fleet". Persisted for the same reason as lastMissedCountedUntil — the
+      // fleet converge pass judges on it, so an unpersisted value would let a
+      // restart turn an owner's stop back into "the fleet's to undo".
+      pausedBy: t.pausedBy ?? null,
       createdAt: t.createdAt,
       lastRun: t.lastRun,
       nextRun: t.nextRun,
@@ -304,6 +309,16 @@ function loadTasks() {
     } else if (t.state === "running") {
       t.state = "interrupted";
       t.error = "cell restarted during execution";
+      dirty = true;
+    }
+    if (t.pausedBy === undefined) {
+      // Legacy record (fix-fleet-operator-pause-durability): the field arrived
+      // with the operator/fleet split. Interpreting a missing value as "fleet"
+      // keeps pre-upgrade behaviour — a record paused before the split stays
+      // resumable by the converge pass, whereas defaulting to "operator" would
+      // silently freeze a whole class of parked posts. Only a paused record
+      // needs the marker; a running one carries null.
+      t.pausedBy = t.paused ? "fleet" : null;
       dirty = true;
     }
     if (t.state === "queued") {
@@ -545,6 +560,10 @@ function clientShape(t) {
     // the 默认项目 bucket. Read surfaces filter on it; the engine does not.
     projectId: t.projectId ?? null,
     paused: t.paused,
+    // Pause source rides the client shape too (fix-fleet-operator-pause-durability):
+    // the fleet reconcile reads jobs through this projection, so without it the
+    // "operator" marker would be invisible exactly where it is judged.
+    pausedBy: t.pausedBy ?? null,
     createdAt: t.createdAt,
     lastRun: t.lastRun,
     nextRun: t.nextRun,

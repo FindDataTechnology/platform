@@ -10,8 +10,8 @@
 
 ## 2. 实施（批准后，另单执行）
 
-- [ ] 2.1 `task-engine.js`：`pausedBy` 进 `saveTasks` 白名单，`loadTasks` 缺省按 `"fleet"`
-- [ ] 2.2 `cron.js`：`pauseJob` 接受来源参数，API 路由调用写 `"operator"`，`resumeJob` 清空
-- [ ] 2.3 `fleet-reconcile.js`：resume 分支前置判定 `pausedBy === "operator"` 跳过，回执加 `respectedPause`
-- [ ] 2.4 回归测试：4 个 Scenario 各一条；其中「目录变更不撤销人工暂停」须在修复前红、修复后绿
-- [ ] 2.5 上产验证：暂停一个真实成员任务 → 触发一次成功目录变更 → 仍 `paused=true`，回执含 `respectedPause`
+- [x] 2.1 `task-engine.js`：`pausedBy` 进 `saveTasks` 白名单（`paused` 之后），`clientShape` 同步透出（converge 经 `listJobs` 判定，不透出则判据读不到），`loadTasks` 缺省按 `"fleet"` 回填并 dirty 落盘——验证：legacy 用例断言回填值并复查磁盘
+- [x] 2.2 `cron.js`：`pauseJob(id, { by })` 默认 `"fleet"`（既有调用方不变），`server/routes/cron.js` 的 pause 路由传 `{ by: "operator" }`，`resumeJob` 清空 `pausedBy`——验证：显式 resume 后标记为 null 的用例
+- [x] 2.3 `fleet-reconcile.js`：resume 分支前置判定 `(existing.pausedBy ?? "fleet") === "operator"` 时跳过并记 `respectedPause`，回执新增该字段——验证：两条既有 deepEqual 断言同步补 `respectedPause: []`
+- [x] 2.4 回归测试 5 条（对应 spec 5 个 Scenario）：`test-fleet-core.mjs` 增 5 例，27/27 通过；**反向验证**：临时移除 reconcile 的 operator 判定 → 正好「converge 不撤销」「显式 resume 交还」两条转红，还原后 27/27
+- [ ] 2.5 上产验证：暂停一个真实成员任务 → 触发一次成功目录变更 → 仍 `paused=true`，回执含 `respectedPause`（**需出片滚版后才可执行**，本轮未做）
