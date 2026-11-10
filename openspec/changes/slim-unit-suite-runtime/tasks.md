@@ -126,3 +126,23 @@
     所以不是"某个测试污染真机 dsh home 导致后面全红"
   - 结论：那 ~26 条是既有的负载敏感用例（串行也红），是 unit 车道绿不起来的真正原因；
     与并发无关，也不是本单能靠调并发解决的。要绿得逐个把它们改成"有界轮询+可判定等待"
+- [x] 3.8 把 unit 车道那 ~26 条红**分诊**——结论推翻了"都是负载敏感"的预期
+  - 方法：三轮全量（并发 2 两次、并发 4 一次）的红集求并集 → 16 个文件 → **逐个单跑**
+    （`--test-timeout=90000`，单跑即最干净的对照）
+  - **单跑绿（5 个，属负载/顺序敏感，本单该修）**：`test-tool-posts` /
+    `test-fleet-runs` / `test-openspec-archive-hygiene`（已因收 peer 的尾而绿）/
+    `test-mp-demo`（已由 3.6 的有界轮询修好）/ `test-migrate-single-to-cell`
+  - **单跑也红（11 个，是实质失败，不属"并发"也不属"抖动"）**：
+    `test-empty-turn-billing`（正则不匹配）/ `test-official-locale-gate`
+    （`docs/fleet-templates/invest-trading-fleet.seed.json`）/ `test-connector-credentials`
+    （profile re-applied once）/ `test-connector-binding-migration`（内置探索绑定未存活）/
+    `test-fleet-report-lane` / `test-persona-park-lane`（park 被拒回退重启）/
+    `test-cron-round-rotation` / `test-tool-scope-register-seam`（scoped 注册泄漏到全局）/
+    `test-session-resume`（`dsh: cannot resolve profile bundle "@platform/supply-probe-bundle"`）/
+    `test-auditor-tool-mounting`（`memory_overview` 在白名单里但**没有任何 MCP 服务定义它**）/
+    `test-kind-dispatch-ratchet`（`server/cron-runner.js:1565` 与 `:1855` 按 `"persona"` 直接分流）
+  - **两条 ratchet 类已定位到出处**：`cron-runner.js:1565` 来自 10-21 的 `6544460a5`；
+    `memory_overview` 在 `server/` 下**零处定义**（`grep -rn` 空）——白名单与实现脱钩，
+    审计官会拿到空工具面
+  - 结论：unit 车道变绿的前置不是并发，是这 11 条**实质红**（各属对应方向的所有者）；
+    本节仅分诊与留证，不代改
