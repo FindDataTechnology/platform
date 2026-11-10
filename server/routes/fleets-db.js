@@ -1927,6 +1927,11 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
       const money = db
         .prepare(`
           SELECT SUM(CASE WHEN pricing_at IS NOT NULL THEN 1 ELSE 0 END) AS priced_turns,
+                 -- 半截用量（fix-overflow-attribution D4）：溢出回合保留已观测 usage，
+                 -- 那些 token 真扣了钱，所以计入花费；但读面必须知道其中几条是半截快照。
+                 -- 这一行在 2026-11-10 的并线（968a3fc38）里被整行带走，靠
+                 -- test-fleet-context-pressure 的 partialTurns 用例抓回来——别删。
+                 SUM(CASE WHEN detail LIKE '%"usagePartial":true%' THEN 1 ELSE 0 END) AS partial_turns,
                  SUM(COALESCE(cost_input_usd, 0) + COALESCE(cost_output_usd, 0)
                      + COALESCE(cost_cache_write_usd, 0) + COALESCE(cost_cache_read_usd, 0)) AS usd
           FROM member_turn_events WHERE fleet_id = ? AND started_at >= ?
@@ -1939,6 +1944,7 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
         usageOutput: agg.usage_output ?? null,
         costUsd: money?.priced_turns > 0 && Number.isFinite(money?.usd) ? money.usd : null,
         pricedTurns: money?.priced_turns ?? 0,
+        partialTurns: money?.partial_turns ?? 0,
       };
     };
     const day = 24 * 3600_000;

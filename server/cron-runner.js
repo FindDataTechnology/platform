@@ -21,6 +21,7 @@ import { runA2aTurn, resolveGatewayCredential } from "./a2a-client.js";
 import { clusterMemoryFor, memoryInjectionFor } from "@finddatatechnology/yongyi-client";
 import { runToolTurn as runToolTurnDefault } from "./tool-turn.js";
 import { classifyErrorKind, normalizeUsage } from "./fleet-events.js";
+import { reportContractFor } from "./report-contract.js";
 import { breakerState, recordUpstreamFailure, recordUpstreamSuccess } from "./llm-lane.js";
 import { classifyPresetSetError } from "../dsh-bridge.js";
 import { getFleetDatabase } from "./routes/fleets-db.js";
@@ -2050,7 +2051,14 @@ export function attachCronRunner(ctx, { runPersona = null, runA2a = null, runToo
         contextWindow: Number.isFinite(out?.contextWindow) ? out.contextWindow : null,
         inputTokens: Number.isFinite(out?.lastInputTokens) ? out.lastInputTokens : null,
       };
+      // Delivery contract (enforce-report-contract): does THIS post's persona
+      // say 「收尾必 report_status」? Resolved once per preset and cached — the
+      // settlement reads a fact, not a per-turn regex over 4KB of prose. An
+      // unresolvable persona yields null (= no contract), so an unknown post is
+      // never accused of skipping a duty it may not have declared.
+      const reportContract = await reportContractFor(job?.preset, dshProfile.resolvePersona);
       ctx.recordFleetTurnEvent?.(job, settled, {
+        reportContract,
         startedAt,
         endedAt: Date.now(),
         // The post's context budget (add-agent-config-dims): judged at
