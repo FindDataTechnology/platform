@@ -143,7 +143,7 @@ export function createRoomRouter({
   // passed→"passed" (process narrative kept distinct from a plain ok; the
   // closed set is on the event type — metadata is free-form scalars),
   // failed→error.
-  function captureTurnOutcome({ room, target, message, visibility, outcome, body, durationMs }) {
+  function captureTurnOutcome({ room, target, message, visibility, outcome, body, durationMs, detail = null }) {
     if (visibility !== "shared") return;
     observeTurnTap({
       ownerEmail: room.ownerEmail,
@@ -155,6 +155,7 @@ export function createRoomRouter({
       title: message?.content ?? "",
       body,
       roomId: room.id,
+      ...(detail ? { detail } : {}),
     });
   }
 
@@ -242,7 +243,27 @@ export function createRoomRouter({
         try {
           await settleTurn(target, { usageId: `zyr-${room.id}-${row.seq}-${target.id}${guestTag}${privateTag}`, minutes });
         } catch (err) {
-          console.warn(`[zhiyu] settle failed for ${target.ref} in ${room.id} (seq ${row.seq}): ${err.message}`);
+          // An unbilled answer must be visible as a fact, not a console line
+          // (fix-zhiyu-seat-settle-missing-billing-key D2): a missing billing
+          // key meant every demo turn answered free while nobody noticed.
+          const unbilled = err?.code === "NO_BILLING_KEY";
+          if (unbilled) {
+            store.messageAppend({
+              roomId: room.id,
+              kind: "event",
+              content: "",
+              visibility: "shared",
+              meta: { event: "settle_unbilled", memberId: target.id, display, seq: row.seq, code: err.code, minutes },
+            });
+            console.warn(`[zhiyu] settle unbilled (no billing key) for ${target.ref} in ${room.id} (seq ${row.seq})`);
+            captureTurnOutcome({
+              room, target, message, visibility,
+              outcome: "ok", body: trimmed, durationMs: Date.now() - startedAt,
+              detail: { unbilled: "no_billing_key", settleCode: err.code },
+            });
+          } else {
+            console.warn(`[zhiyu] settle failed for ${target.ref} in ${room.id} (seq ${row.seq}): ${err.message}`);
+          }
         }
       }
       overlay.emit(room.id, { type: "agent_done", roomId: room.id, memberId: target.id, outcome: "answered", seq: row.seq, visibility });

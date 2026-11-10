@@ -81,7 +81,18 @@ export function createZhiyuAgentLane({ bookings, packsInternalBase, packsInterna
     );
     if (!r.ok) {
       const body = await r.text().catch(() => "");
-      throw new Error(`host-settle HTTP ${r.status}: ${body.slice(0, 200)}`);
+      // Carry the machine-readable cause up (fix-zhiyu-seat-settle-missing-
+      // billing-key D2): "no billing key" is a configuration fact the room must
+      // annotate, not a transient fault swallowed as a generic warn.
+      let code = null;
+      try {
+        code = JSON.parse(body)?.code ?? null;
+      } catch { /* non-JSON error body */ }
+      const err = new Error(`host-settle HTTP ${r.status}: ${body.slice(0, 200)}`);
+      err.status = r.status;
+      if (code) err.code = code;
+      err.unbilled = code === "NO_BILLING_KEY";
+      throw err;
     }
     return r.json();
   };

@@ -90,7 +90,25 @@ app.post("/api/packs/internal/deployments/:packId/:agentId/host-settle", express
     decodeURIComponent(req.params.agentId),
     typeof req.body?.deployed_by === "string" && req.body.deployed_by ? req.body.deployed_by : null,
   );
-  if (!key) return res.status(404).json({ error: "no such deployment" });
+  if (!key) {
+    // Distinguish "no such deployment" from "deployment exists but was never
+    // issued a billing key" (fix-zhiyu-seat-settle-missing-billing-key D2): one
+    // flat 404 hid the real cause, so a seat answered happily while every turn
+    // went unbilled. Callers get a code they can act on and annotate.
+    const packId = decodeURIComponent(req.params.packId);
+    const agentId = decodeURIComponent(req.params.agentId);
+    const deployer = typeof req.body?.deployed_by === "string" && req.body.deployed_by ? req.body.deployed_by : null;
+    let exists = false;
+    try {
+      exists = registry.deployments(packId).some((d) => d.agentId === agentId && (!deployer || d.deployedBy === deployer));
+    } catch {
+      exists = false; // an unreadable registry is not a deployment
+    }
+    if (exists) {
+      return res.status(409).json({ error: "no billing key for this deployment", code: "NO_BILLING_KEY", packId, agentId, deployer });
+    }
+    return res.status(404).json({ error: "no such deployment", code: "NO_SUCH_DEPLOYMENT" });
+  }
   const sub2api = deployConfig().sub2api ? createSub2apiClient(deployConfig().sub2api) : null;
   if (!sub2api || sub2api.degraded()) {
     return res.status(503).json({ error: "billing plane not configured" });
