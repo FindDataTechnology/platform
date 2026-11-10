@@ -48,8 +48,9 @@ test("1. the live cell shape: 34 servers trimmed to the constructor's 3", () => 
   const names = out.map((e) => e.config.serverName).sort();
   // actions-mcp has no row in CELL (the cell carries "actions"), so the trim
   // keeps only what exists — never invents a row for a declared-but-absent name.
-  assert.deepEqual(names, ["facet-market", "fd-memory", "fleet-architect"]);
-  assert.ok(out.length <= 3, `expected <=3 servers, got ${out.length}`);
+  // `fleet` rides along: it carries report_status, a platform obligation.
+  assert.deepEqual(names, ["facet-market", "fd-memory", "fleet", "fleet-architect"]);
+  assert.ok(out.length <= 4, `expected <=4 servers, got ${out.length}`);
 });
 
 test("2. SAFETY VALVE: an empty/absent face keeps the full composition", () => {
@@ -89,8 +90,9 @@ test("6. serversFromFace tolerates junk and de-duplicates", () => {
 });
 
 test("7. describeTrim reports the reduction honestly", () => {
+  // fleet-architect (declared) + fleet (report lane) + nothing else.
   assert.equal(describeTrim(CELL, trimServersToFace(CELL, { allowed: new Set(["fleet-architect"]) })),
-    "trimmed 34 → 1 server(s) (dropped 33)");
+    "trimmed 34 → 2 server(s) (dropped 32)");
   assert.equal(describeTrim(CELL, CELL), "trimmed 34 → 34 server(s)");
 });
 
@@ -139,4 +141,28 @@ test("9. an unknown preset resolves to null — the safety valve keeps full comp
 test("10. roster-form and catalog-form ids both resolve", { skip: !faceForPresetFromPacks }, () => {
   const packs = [packWith("hc.architect", { "fleet-architect": ["fleet_list"] })];
   assert.ok(faceForPresetFromPacks(packs, "hc-architect"), "dotted catalog id normalizes to roster form");
+});
+
+test("11. REGRESSION: the fleet server (report_status) survives every trim", () => {
+  // Live 2026-11-10: trimming by declared face dropped `fleet`, which carries
+  // report_status. The inventory post then produced a complete five-column
+  // ledger in its TEXT (out=871) and filed nothing — the trace shows it calling
+  // tool_search{"query":"report_status"} twice, hunting a tool that was gone.
+  // The report lane is a platform obligation, not a declared capability.
+  const out = trimServersToFace(CELL, { allowed: new Set(["fleet-architect"]), keepMemory: true });
+  const names = out.map((e) => e.config.serverName);
+  assert.ok(names.includes("fleet"), "report_status must always be reachable");
+  assert.ok(names.includes("fd-memory"), "memory survives too");
+  assert.ok(names.includes("fleet-architect"), "the declared face survives");
+  assert.equal(out.length, 3, "and nothing else came along");
+});
+
+test("12. the live 4-server shape keeps the report lane", () => {
+  // The exact set that shipped and broke reporting: facet-market / fleet-architect
+  // / wire-build-mcp / fd-memory. Adding the missing lane must not change the
+  // rest — `fleet` is additive, never a replacement for a declared server.
+  const allowed = new Set(["facet-market", "fleet-architect", "wire-build-mcp"]);
+  const out = trimServersToFace(CELL, { allowed, keepMemory: true });
+  assert.deepEqual(out.map((e) => e.config.serverName).sort(),
+    ["facet-market", "fd-memory", "fleet", "fleet-architect", "wire-build-mcp"]);
 });
