@@ -155,6 +155,10 @@ node scripts/make-public-snapshot.mjs --ref gitee/release/cell-session-persona \
 > 第 0/1 步随时可跑（只读 + 可重跑），第 2 步一落地就是整树替换公开仓，
 > 第 3 步落地则 npm 0.4.0 永久占号。**暂停状态以此节为准，不由会话自行解除。**
 >
+> 真要动之前，先读下面两节：**「第 2 步执行清单」**（七条前置 + 落地后四条复验 + 中止条件）
+> 与**「回滚方案」**（三层能力完全不同：公开仓能退、tag 能删、npm 的 0.4.0 退不了，
+> 只能升号成 0.4.1）。
+>
 > 暂缓期间的核查结果（2026-11-10 实测，确认一动手没动）：
 >
 > | 项 | 状态 |
@@ -163,6 +167,90 @@ node scripts/make-public-snapshot.mjs --ref gitee/release/cell-session-persona \
 > | 该仓 `facet-cli-v0.4.0` tag | 不存在（`git/refs/tags` 命中 0） |
 > | 该仓最近提交时间 | 2026-11-09T18:46:24Z，无我的新推送 |
 > | npm latest | `0.3.0`（0.4.0 未被占用，仍是干净号码） |
+> | 该仓已有 facet-cli tag | `v0.1.2 / v0.1.3 / v0.2.0 / v0.2.1 / v0.3.0`（与 npm 已发版本一一对应；**无 v0.4.0**） |
+
+### 第 2 步执行清单（推公开仓 main）——★ 整树替换，动手前把七条全过一遍
+
+**前置（少一条都不许动）**
+
+1. 用户**明确说「发」**——闸门只能由用户解除，会话不得自行判断为「时机到了」
+2. `git fetch gitee release/cell-session-persona` 后记下要发的那个 sha，后面每步都用它对照
+3. 第 0 步 `npm pack --dry-run` = **正好 4 个文件**（README.md / facet.js / mcp-auth-capability.js / package.json）
+4. 第 1 步快照 **EXIT=0** 且 `scan ✓` 零禁词
+5. 快照内 `facet/cli/package.json` 的 `version` = `0.4.0`
+6. 快照内 `git rev-list --count HEAD` = **1**（祖先历史 0 条；不是 1 说明拿错了 ref）
+7. 公开仓 `main` 仍是 `204033005`。**若已经变了，说明别人动过，回滚锚点必须重新取**
+
+**执行**
+
+```bash
+cd ~/finddata/paas/dist-opensource/publish
+git remote add origin git@github.com:FindDataTechnology/platform.git   # 若未加过
+git push --force origin HEAD:main
+```
+
+**落地后立刻复验（这四条不过，就停在第 2 步，别打 tag）**
+
+```bash
+R=FindDataTechnology/platform
+gh api repos/$R/commits/main --jq '.sha[0:9]'                       # = 刚推的快照提交
+gh api repos/$R/contents/facet/cli/package.json --jq .content \
+  | base64 -d | grep '"version"'                                    # = 0.4.0
+curl -sI -o /dev/null -w '%{http_code}\n' \
+  https://raw.githubusercontent.com/$R/main/docs/ecosystem/client-matrix.md   # = 200（产品深链不能断）
+gh api repos/$R/contents/evidence --jq .name 2>&1 | grep -q 404 && echo "evidence 未外泄 ✅"
+```
+
+**中止条件**（命中任一 → 立刻 force 回锚点，然后停下报我）
+
+- 快照里出现 `graphify-out/`、`evidence/` 或任何 `.env` / `credentials` 类文件
+- 上面第二条 version 不是 0.4.0，或第四条 evidence 探测不是 404
+- 深链文档 404（产品 `#/docs` 会断）
+
+### 第 3 步执行清单（打 tag → OIDC 发 npm）——★ 版本号从此不可复用
+
+**前置**
+
+- 第 2 步的四条复验**全过**
+- `npm view @finddatatechnology/facet@0.4.0 version` 仍 **404**（没被别人抢先）
+- tag 要打的提交上确实有 `.github/workflows/facet-cli-publish.yml`（第 1 步已验过，落地后按快照 SHA 再确认一次）
+
+**标签序列已核对（2026-11-10）**：该仓现有 `facet-cli-v0.1.2 / v0.1.3 / v0.2.0 / v0.2.1 / v0.3.0`，与 npm 上已发的五个版本一一对应；`v0.4.0` 不存在。即命名约定已由历史五次发版固定，0.4.0 就是序列里的下一个——不需要另起新命名。
+
+**执行**
+
+```bash
+cd ~/finddata/paas/dist-opensource/publish
+git tag facet-cli-v0.4.0
+git push origin facet-cli-v0.4.0        # 触发 facet-cli-publish.yml（on: push tags facet-cli-v*）
+```
+
+**复验**
+
+```bash
+R=FindDataTechnology/platform
+gh run list --repo $R --workflow facet-cli-publish.yml --limit 1     # = success
+npm view @finddatatechnology/facet version                            # = 0.4.0
+npm view @finddatatechnology/facet@0.4.0 dist.integrity               # 有值
+cd $(mktemp -d) && HOME=$(mktemp -d) npx -y @finddatatechnology/facet@0.4.0 list   # 干净 HOME 下能列目录
+```
+
+### 回滚方案（分三层，能力完全不同——别说「回滚」就以为都能退）
+
+| 层 | 能退吗 | 怎么做 | 退干净了？ |
+|---|---|---|---|
+| 公开仓 `main` | ✅ 能 | `git push --force origin 204033005fadb8817ef2828d4ff141bcdd802257:main` | 是（整树替换式，回到锚点即原样） |
+| 公开仓 `tag` | ✅ 能（但**没用**） | `git push origin :refs/tags/facet-cli-v0.4.0` 删掉，避免再触发 | 是，但已发出的 npm 包不受影响 |
+| **npm `0.4.0`** | ❌ **不能真正回滚** | 72h 内可 `npm unpublish`（会打断已装用户的 lockfile）；超过 72h 只能 `npm deprecate`；**再发只能用 0.4.1** | 否——版本号永久被占 |
+
+**所以出事的正确姿势**（按发现时机分三种）
+
+1. **第 2 步后发现**（tag 没打）：force 回锚点，改代码，回到第 0 步重来。零损失。
+2. **tag 推了、workflow 还没发出去**（Actions 红或还在跑）：先删 tag 停住触发，再修。
+3. **npm 已经发出去才发现**：`0.4.0` 收不回。立刻 `npm deprecate @finddatatechnology/facet@0.4.0 "…原因…"`，
+   然后修完**发 0.4.1**。公开仓该不该 force 回锚点另议——发了 0.4.1 之后公开仓反而要留新代码。
+
+一句话纪律：**第 2 步可以重来，第 3 步只能往前升号。**
 
 ### 执行序（2026-11-10 整理；**未执行**，等裁决）
 
