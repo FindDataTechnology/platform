@@ -1504,7 +1504,17 @@ async function runExecutionTurn(t, turnFn) {
   // inheriting the near-window context. Rotation is per fire and sticky — the
   // new id is what the runner reads (`job.sessionId || cron-<id>`).
   const overflowAsked = t.rotateNextSession === true;
-  if (t.trigger === "schedule" && (overflowAsked || shouldRotateSession(t.history))) {
+  // Rotate after a failed round too (ledger E35, live 2026-11-10). The
+  // threshold below reads TOKEN USAGE — and a round that died on an upstream
+  // 502/503 records no tokens at all, so `shouldRotateSession` never fires and
+  // the task keeps re-using the SAME rotated id forever. Once the child that
+  // owned that id is gone (bridge rebuild), every later round opens with
+  // `502 upstream_error` at revision 3 / index 1 — measured: the job's
+  // `sessionId` still carried `--r1794250091371` from 11:41 while rounds ran at
+  // 12:19. A failed round leaves nothing worth resuming, so start clean.
+  const lastOutcome = Array.isArray(t.history) ? t.history[t.history.length - 1] : null;
+  const lastFailed = Boolean(lastOutcome) && lastOutcome.success !== true;
+  if (t.trigger === "schedule" && (overflowAsked || lastFailed || shouldRotateSession(t.history))) {
     const previous = t.sessionId ?? null;
     t.sessionId = nextCronSessionId(t.id);
     t.sessionRotatedAt = Date.now();
