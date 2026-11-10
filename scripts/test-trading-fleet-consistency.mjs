@@ -45,6 +45,69 @@ for (const mark of ["①", "②", "③", "④", "⑤"].slice(0, specN)) {
   assert.ok(executor.persona.includes(mark), `persona 缺 ${mark} 条`);
 }
 
+// ── 节奏：四个盘前/收盘窗口不许重叠（change3 task 4.3）────────────
+//
+// 4.3 的判据是"脚本读种子各岗 cron，断言无重叠"。此前没有任何脚本读这四个参数
+// （只有人肉算过一次窗：08:40 → 09:00 → 09:35 → 16:10），所以这条验收同样悬空。
+// 这里把默认值解析成分钟数，断言严格递增且互不相等——同一分钟起的两个岗就是重叠。
+const cronParams = Object.fromEntries((seed.fleet.params ?? []).map((p) => [p.name, p.default]));
+const toMinutes = (cron) => {
+  const m = /^(\d{1,2})\s+(\d{1,2})\s+\*\s+\*\s+1-5$/.exec(String(cron).trim());
+  if (!m) return null;
+  return Number(m[2]) * 60 + Number(m[1]);
+};
+const windows = [
+  ["research", cronParams.researchCron],
+  ["portfolio", cronParams.portfolioCron],
+  ["execute", cronParams.executeCron],
+  ["review", cronParams.reviewCron],
+].map(([role, cron]) => {
+  const at = toMinutes(cron);
+  assert.ok(at !== null, `${role} 的 cron 不是"工作日 HH:MM"形态：${cron}`);
+  return [role, at];
+});
+for (const [role, cron] of Object.entries(cronParams)) {
+  assert.ok(cronParams[role], `${role} 缺默认值`);
+}
+for (let i = 1; i < windows.length; i += 1) {
+  const [prevRole, prevAt] = windows[i - 1];
+  const [role, at] = windows[i];
+  assert.ok(at > prevAt,
+    `${role}(${at}分) 必须晚于 ${prevRole}(${prevAt}分)，否则两个岗同一分钟起跑`);
+}
+// 三条位置约束（防止"全都挪到下午也算递增"这种假通过）：
+//   · 研究与组合是**盘前**两岗 —— 4.3 的原文就是"盘前两岗与复盘岗无重叠"；
+//   · 执行是**开盘后**（种子把这个参数叫"开盘执行时刻"，默认 09:35 = 开盘后 5 分钟，
+//     这样下单时有当日真实价格；写成"必须在开盘前"是错的，会与设计相反）；
+//   · 复盘在**收盘后**。
+const at = Object.fromEntries(windows);
+assert.ok(at.research < 9 * 60 + 30, `研究 ${at.research}分 应在 09:30 开盘前`);
+assert.ok(at.portfolio < 9 * 60 + 30, `组合 ${at.portfolio}分 应在 09:30 开盘前`);
+assert.ok(at.execute >= 9 * 60 + 30 && at.execute < 12 * 60,
+  `执行 ${at.execute}分 应在开盘后、上午收市前（"开盘执行时刻"）`);
+assert.ok(at.review >= 15 * 60, `收盘复盘 ${at.review}分 应在 15:00 之后`);
+// orchestration 的 trigger 边把同一段 cron **又写了一遍**（不是 `${param}` 引用）。
+// 两处一旦漂移，界面上显示的节奏与调度器实际用的节奏就不是一回事，而且没人会报错。
+// 判据：每条 trigger 的 cron 必须等于同名参数的默认值。
+const triggerCron = Object.fromEntries(
+  (seed.fleet.orchestration?.edges ?? [])
+    .filter((e) => e.kind === "trigger" && e.cron)
+    .map((e) => [e.to, e.cron.trim()])
+);
+for (const [role, paramName] of [["research", "researchCron"], ["portfolio", "portfolioCron"],
+                                 ["execute", "executeCron"], ["review", "reviewCron"]]) {
+  assert.ok(triggerCron[role], `orchestration 缺 ${role} 的 trigger 边`);
+  assert.equal(triggerCron[role], String(cronParams[paramName]).trim(),
+    `${role}: orchestration 写 ${JSON.stringify(triggerCron[role])}，参数默认值是 ${JSON.stringify(cronParams[paramName])}——同一节奏写了两处且已漂移`);
+}
+// 被动岗靠 dispatch 唤醒，不能有 trigger 边（有的话它就不是被动岗了）。
+assert.ok(!triggerCron.risk, "风控官不该有 trigger 边（它是被动岗）");
+assert.ok((seed.fleet.orchestration?.edges ?? []).some(
+  (e) => e.kind === "dispatch" && e.to === "risk"),
+  "风控官需要一条 dispatch 边，否则被动岗永远不会被唤醒");
+
+console.log(`✓ 节奏：${windows.map(([r, m]) => `${r} ${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`).join(" → ")}；orchestration 与参数默认值一致`);
+
 // ── 风控官：被动岗 + 无放行权（change3 task 2.5）───────────────
 //
 // 2.5 原验收要求"稿内出现'只能升级给人、不得放行'的明文"。**这条不可能成立**：
