@@ -669,6 +669,22 @@ timeoutError（生产那条行的真实出处）→ kind=turn_budget_exceeded、
 
 所以"产线仍 0 条"只剩样本问题（过线回合约占 15%，且新片后流量很低），**不再是接线问题**。
 
+**验收已通过（2026-11-10 22:31Z，镜像 `sha-33cc242`）**：`detail.windowFull` 已在产线落库 **3 条**，
+全部 `carrier=worker`（正是先修的那条车道）、全部 `status=failed`：
+
+| 时间(UTC) | kind | `inputTokens` | `contextWindow` | compactions |
+|---|---|---|---|---|
+| 21:56:52 | `context_overflow` | —（该路径只写布尔） | 128000 | 3 |
+| 22:09:12 | `turn_budget_exceeded` | **165094** | 128000 | 4 |
+| 22:11:02 | `turn_budget_exceeded` | **145934** | 128000 | 1 |
+
+修复后窗口（≥20:57Z）实测 `turns=19, windowFull=3, crossed=1, crossedNoFlag=0`
+——**每个过线回合都带了标记**，没有遗漏。修复前的 3 条历史行（16:45/17:53/19:43）仍无标记，
+与"旧代码不写该字段"一致，不作为缺陷。
+
+**一处口径说明**：`contextPressureDetail` 路径（第 1 条）只写 `windowFull: true` 而不带 `inputTokens`；
+`timeoutError` 路径（第 2、3 条）两者都写。布尔是契约，数字是附加证据——若要统一，后续可让前者也带数字。
+
 **附带方法（可复用）**：想知道某个 `detail` 键是不是"声明了但没喂过"，直接统计 24h 生产行里各键的出现次数。
 2026-11-11 那次的结果：394 回合（210 带 detail）中 `windowFull=0`、`degradedTo=0`，其余键都有量；
 `degradedTo=0` 经查是**正确行为**（6h 日志零降级事件，且它的两处赋值都紧跟写入 `detail`），不是缺陷。
