@@ -119,6 +119,7 @@ const EXCLUDE_PATHS = new Set([
   "docs/facet-cutover-repair-handoff.md", // cross-session repair handoff: live host facts, paths, incident log
   "docs/spider-heal-fleet-egress-handoff.md", // spider-heal runner egress handoff: tailnet IPs, cluster names, PAT plumbing
   "docs/pack-source-lineage.md", // pack source-ownership matrix: private repo names (fd-craw-private), gitee wiring, packIds, ops accounts
+  "docs/handoff-last-four-steps.md", // cross-session handoff: cites the private repo name (fd-craw-private) and branch/PR plumbing; same class as the three handoffs above
   // internal deploy plumbing
   "Makefile", // k8s/argocd deploy wrapper + prod live-service URL
   "Jenkinsfile",
