@@ -206,5 +206,37 @@ db.replaceDocumentChunks("doc-zh", "框架报告.md", search.chunkText(ZH));
   assert.equal(rungHeader([{ via: "hybrid" }], { ok: true }), "(rung: keyword · via: hybrid)");
 }
 
+// ── 8. document-search-index 的三条既有场景（此前无断言）──────────────────
+{
+  // 场景 A：删除不得留下任何索引条目（不只是「搜不到」）
+  const del = db.searchDocumentChunks('"智能体"');
+  assert.equal(del.length, 0, "v1 索引里不得残留已删文档的切块");
+  // v2 在第 5 段被 DROP 掉（缺表回落用例），这里按「存在则查」处理
+  const v2 = db.searchDocumentChunksTrigram('"智能体框"');
+  assert.ok(v2 === null || v2.length === 0, "v2 存在时也不得残留");
+
+  // 场景 B：启动回填幂等——第二次不得产生重复切块
+  const before = db.countTotalChunks();
+  const n1 = search.backfillChunks();
+  const mid = db.countTotalChunks();
+  const n2 = search.backfillChunks();
+  const after = db.countTotalChunks();
+  assert.equal(n2, 0, "第二次回填不得再处理任何文档");
+  assert.equal(after, mid, "重复回填不得增加切块");
+
+  // 场景 C：有 source_text 但无切块的 ready 文档，回填后必须可检索
+  db.upsertDocument({
+    id: "doc-missing-idx", name: "未建索引.md", type: "md", status: "ready",
+    added_at: new Date().toISOString(),
+    source_text: "这段正文此前没有进过索引，回填后应当可被检索到。",
+  });
+  const n3 = search.backfillChunks();
+  assert.ok(n3 >= 1, "启动回填应处理缺索引的文档");
+  const found = search.searchLibrary("此前没有进过索引");
+  assert.ok(found.some((h) => h.docId === "doc-missing-idx"), "回填后必须可检索");
+  // 再跑一次仍幂等
+  assert.equal(search.backfillChunks(), 0, "回填后再次启动不应重复处理");
+}
+
 fs.rmSync(dir, { recursive: true, force: true });
-console.log("ok - library CJK lexical rung + semantic rung + rung header");
+console.log("ok - library CJK lexical rung + semantic rung + rung header + backfill/idempotence");
