@@ -108,12 +108,17 @@ test("focused assistant: URL carries preset, the embed sends set_agent once and 
   await expect.poll(() => sentAgents(frame)).toEqual([{ type: "set_agent", id: "facet-assistant" }]);
 
   // The runtime's agent_changed (simulated): the bar names the preset.
-  await frame.evaluate(() => {
-    window.__chatStore.setState({
-      agents: [{ id: "local", name: "Local" }, { id: "facet-assistant", name: "谦面助手" }],
-      currentAgent: "facet-assistant",
-      pendingConfig: null,
-    });
+  //
+  // Written through `seedAgent`, not a bare setState: with the dock carrying
+  // `board=facet` (fix-supply-machine-faces — the market surface used to open
+  // context-free), the frame's /api/config reply lands *after* this point and
+  // replaces `agents` wholesale, so a one-shot write left the bar naming the
+  // preset id (`facet-assistant`) instead of its display name. seedAgent
+  // re-applies until the value sticks — the same defence the file's own header
+  // documents for `current_agent`.
+  await seedAgent(frame, "facet-assistant", {
+    agents: [{ id: "local", name: "Local" }, { id: "facet-assistant", name: "谦面助手" }],
+    pendingConfig: null,
   });
   await expect(frame.getByTestId("copilot-focus")).toHaveAttribute("data-state", "focused");
   await expect(frame.getByTestId("copilot-focus")).toContainText("谦面助手");
