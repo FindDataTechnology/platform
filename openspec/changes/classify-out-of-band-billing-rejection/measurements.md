@@ -91,3 +91,63 @@ async check() {                       // 每 60s 一次
    两者是不同层面。
 2. `error_kind` 目前只有形态级精度；`billing_rejected` 的确认值仍只在
    `billing_parked` 上。若观测面想直接显示"凭证失效"，读 park 事件即可。
+
+## 八、第三层：探测"通过"与"没跑"长得一模一样（2026-11-10 上产后追查）
+
+### 现场
+
+`-32003` 路径已确认被走到（`turn_ended` 带 `error_kind: llm_failed`），停车开关也开着
+（`AGENT_RUNNER_BILLING_PARK` 为空），但**从不 parking**，且两个 runner pod 上
+`park/probe` 日志行均为 0。递归查下来是三层前提，前两层都通过了、第三层是坑：
+
+| 层 | 判据 | 实测 |
+|---|---|---|
+| ① 分类器触发 | `e.code === -32003` 或形态命中 | ✅ 通过（`llm_failed` 即来自它） |
+| ② pin 记录存在 | `#billingPins` 有该 key 且 `providerType === "openai-completions"` | 存疑（见下） |
+| ③ 探测判定 | `/models` 返回 401/403 且 body 带 `INVALID_API_KEY` / `INSUFFICIENT_BALANCE` | ❌ 返回 **200** |
+
+### 关键实测（在 runner pod 内直接跑）
+
+```
+provider 记录: id="finddata" type=openai-completions
+               baseUrl=https://token.finddatatech.cloud/v1  hasKey=true
+GET {baseUrl}/models  → status=200  bodyLen=13845（模型列表）
+```
+
+也就是说：**探针用的 runner 级 key 是健康的**，探测正确地返回 `pass`，正确地不停车。
+
+### 真因
+
+回合的 403 来自**另一把 key**——该 agent 描述符里钉的 `pk_43810d…`（已失效），
+子进程用它；而探针用 runner 级 key。两者不是同一把，于是出现悖论式的组合：
+**回合一直 403，探针一直 pass，永不 parking。**
+
+而 pin 记录本该指向那把被钉的 key，但两个 pod 在 6 小时内
+`own billing key` 与 `billing key fetch failed` 各 **0 行**——捕获块
+（`if (keyRef != null && config.packsBaseUrl)`）本应二选一打一条，却一条都没有。
+
+### 已知与未知
+
+- **已知**：`AGENT_RUNNER_PACKS_URL` 已设且在 `config.js:200` 映射到 `config.packsBaseUrl`；
+  provider 记录存在且可探测；`/models` 200。
+- **未知（留给日志回答）**：为什么捕获块一行日志都没有——是 `descriptor.billing_key_ref`
+  在该 spawn 分支上不存在，还是走了另一条 spawn 路径（`manager.js:1455` dsh / `1629` 另一
+  分支 / `1797` pod 成员），还是 `#fetchBillingKeyValue` 静默返回了 null。
+
+### 处置
+
+1. **补可观测性**（本次提交）：`#probeBillingPin` 的每个 `undecided` 分支带 `why`；
+   `#classifyBillingFailure` 在非 rejected 时 warn 一行（verdict + why）；
+   `#recordBillingPin` 丢弃记录时 warn 一行，显式写出 `route.baseUrl` 与 key 是否缺失。
+   **只加日志，不改任何判定**——判定本身是对的，缺的是"说清为什么"。
+2. `wx-alpha` 已暂停（12:30:41 `paused`，12:31:10 配对 `agent_healthy recovered_as=paused`），
+   燃烧停止。它的 key 仍失效，复活前必须先换键。
+3. 本次演练的诚实结论：**任务 4.2 的「一个失败回合内出现 billing_parked」不成立**，
+   但不是因为分类器坏了，而是因为探针与子进程用的不是同一把 key——这是设计上的一个
+   盲点，不是判据问题。要真正闭合，得让 pin 捕获在前，或让探针用"子进程实际那把 key"。
+
+### 教训（比结论更重要）
+
+**「没有发生」和「发生了但没停」在日志上必须可区分。** 这次三层里每一层都是静默的：
+分类器不触发没有日志、pin 缺失没有日志、探测 undecided 没有日志。三层叠起来，
+一个每分钟失败一次的 agent 可以安静地烧掉几周。
