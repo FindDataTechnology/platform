@@ -68,6 +68,18 @@ export function observeTurnTap(arg, env = process.env, fetchImpl = undefined) {
       ...(arg.agentId ? { agentId: String(arg.agentId).slice(0, 128) } : {}),
       outcome,
       ...(Number.isFinite(arg.durationMs) ? { durationMs: Math.round(arg.durationMs) } : {}),
+      // Caller-supplied factual flags (e.g. {unbilled:"no_billing_key"}). Kept
+      // shallow and string/number-only so a caller cannot smuggle a payload.
+      ...(arg.detail && typeof arg.detail === "object"
+        ? {
+            detail: Object.fromEntries(
+              Object.entries(arg.detail)
+                .filter(([, v]) => typeof v === "string" || typeof v === "number" || typeof v === "boolean")
+                .slice(0, 8)
+                .map(([k, v]) => [String(k).slice(0, 32), typeof v === "string" ? v.slice(0, 120) : v]),
+            ),
+          }
+        : {}),
     };
     const event = {
       url: cfg.url,

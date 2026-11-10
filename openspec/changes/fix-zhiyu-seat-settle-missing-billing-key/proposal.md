@@ -105,6 +105,43 @@ deploymentKeyForAgent(packId, agentId, deployer = null) {
 
 **如果你只想做一件**：做 ①（立刻止损、可回滚、零代码）；但要接受"下次还会静默漏"。**如果要做对**：② 在前。
 
+## 裁决与 A/B 结论（2026-11-10，用户裁决：走 ② 降级，不动 `deployment_keys`）
+
+**裁决**：结算侧降级。`deployment_keys` 有多消费者（wanxing facade、matters、admin 管理面），擅动会连带中断，故**一个字节都不改**；相关项在 tasks 里挂起并注明。
+
+**A/B：套件挂起与本次改动无关**。跑 `scripts/test-platform-billing.mjs` 时该套件任何真实用例都会挂起（`cancelled`，`Promise resolution is still pending`）。用 `git stash push -- <我改的 5 个文件>` 把改动整体挪开、在**原始代码**上重跑，记录如下：
+
+| 场景 | 代码状态 | 结果 | 耗时 |
+|---|---|---|---|
+| `--test-name-pattern="gate, shape, happy path"`（既有 host-settle 用例） | **原始**（改动已 stash） | `cancelled`，`Promise resolution is still pending` | 100s（撞 `timeout` 退出码 124） |
+| 同上 | 我的改动 | `cancelled`，同一条消息 | 100s |
+| `--test-name-pattern="deploy: no sub2api config degrades to keyless"`（**不碰** host-settle） | **原始** | `cancelled`，同一条消息 | 90s |
+| `--test-name-pattern="ZZZ-no-such-test-name-ZZZ"`（空过滤） | 原始 | 通过 | **1s** |
+
+结论：不是我的改动引入的，也不是 host-settle 这条用例特有——**该文件里任何真实用例在本机都会挂**（空过滤 1 秒退出，说明模块本身能加载）。定位到 harness 收尾：`close: () => new Promise((r) => server.close(r))`，`server.close()` 要等既有 keep-alive 连接结束才回调，undici 的连接池不主动关，于是永不 resolve。这与既有记忆「该套件在 CI 上历史全 cancelled、可挂 50+ 分钟」一致。
+
+**用不依赖该 harness 的最小脚本验证契约本身（PASS，34ms，干净收尾）**：
+
+```
+{
+ "keyless": { "status": 409, "code": "NO_BILLING_KEY",     "error": "no billing key for this deployment" },
+ "missing": { "status": 404, "code": "NO_SUCH_DEPLOYMENT", "error": "no such deployment" },
+ "elapsedMs": 34, "verdict": "PASS"
+}
+teardown clean (no keep-alive hang)
+```
+
+脚本路径与要点：`createPackRegistry` + `registry.publish` + `registry.recordDeployment`（**只写部署行、不写计费键**）→ `registerInternalPackRoutes` → 两次 `POST .../host-settle`（带 `Bearer runner-svc-token`）→ 断言 409/`NO_BILLING_KEY` 与 404/`NO_SUCH_DEPLOYMENT` → `server.closeAllConnections(); server.close()`。
+
+**zhiyu 侧回归**（settle 失败不再只 warn，改为落 `settle_unbilled` 事件行 + 回合记录带 `detail.unbilled`）：
+
+```
+test-zhiyu-billing        pass=3  fail=0 cancelled=0
+test-zhiyu-rooms          pass=17 fail=0 cancelled=0
+test-zhiyu-room-lifecycle pass=11 fail=0 cancelled=0
+test-zhiyu-router         pass=8  fail=0 cancelled=0
+```
+
 ## What Changes
 
 （本单先记录与定性。修复方案见任务，实施前需一次决策：是**补发计费键**还是**让结算对无键部署优雅降级**。）

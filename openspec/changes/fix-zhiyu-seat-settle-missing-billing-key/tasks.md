@@ -15,10 +15,11 @@
 
 ## 2. 方案（待决策）
 
-- [ ] 2.1 决策（**等用户拍板，未拍板前不动 `deployment_keys`**）：①部署时补发计费键（回填 `deployment_keys` 五席）还是 ②结算侧区分"无计费键"并返回可识别的状态（如 409 + `{"error":"no billing key"}`）。判据：哪个能同时满足"历史不追溯、未来不漏账、运维一眼看懂"
-- [ ] 2.2 若选①：写一条幂等的补键脚本（按 `deployments` 行生成 `deployment_keys`），先 dry-run 报数再 apply；验证：跑完后五席 host-settle 全 200 且 `duplicate:false`
-- [ ] 2.3 若选②：改 `packs-internal-routes.js` 的 404 文案与状态码，并让 `zhiyu` 侧把"未计费"如实标注进回合结算记录（不只 console.warn）
-- [ ] 2.4 无论选哪条：`gateway/zhiyu/agent-lane.js` 的 settle 失败 SHALL 可被运维面看见（计数或事件行），不能只有一行 warn
+- [x] 2.1 决策（2026-11-10 用户拍板）：**走 ② 结算侧降级，不补键、不动 `deployment_keys`**——它有多消费者（wanxing facade / matters / admin 管理面），擅动会连带中断
+- [ ] 2.2 【挂起 · 未采纳】若选①才做：幂等补键脚本（按 `deployments` 生成 `deployment_keys`）。用户裁决为 ②，故**本项保持未勾且不动 `deployment_keys`**；若将来要补，先确认 deployer 与部署行一致，否则带 `deployed_by` 的查询仍落空
+- [x] 2.3 ②已实现：`gateway/packs-internal-routes.js` 的 `!key` 分支先查 `registry.deployments(packId)`——部署行在但无键 → **409 `{code:"NO_BILLING_KEY"}`**；部署行也没有 → 404 `{code:"NO_SUCH_DEPLOYMENT"}`（保留原语义）。验证：最小脚本 PASS（34ms，见 proposal「裁决与 A/B 结论」）
+- [x] 2.3b `gateway/zhiyu/agent-lane.js`：把 409 的 `code` 抬成 `err.code` 并置 `err.unbilled`，不再只拼一句 `HTTP 409: {...}`
+- [x] 2.4 运维可见：`gateway/zhiyu/room-router.js` 收到 `NO_BILLING_KEY` 时落一行 `settle_unbilled` 事件（kind=event，含 memberId/display/seq/code/minutes）+ 一条点名 warn + 回合记录带 `detail.unbilled`；`server/observe-tap.js` 扩展为可承载有界 `detail`（只收 string/number/boolean，≤8 键、键≤32 字符、值≤120 字符），避免该字段被静默丢弃
 
 ## 2.5 顺序（proposal「两条路线的影响面、回滚成本与先后顺序」一节已展开）
 
@@ -26,7 +27,7 @@
 
 ## 3. 验证与收口
 
-- [ ] 3.1 修复后真机复验：演示房问一句 → 作答 → 日志无 `settle failed`，且 `pack_host_settlements` 多一行 usage
+- [ ] 3.1 上产后真机复验：演示房问一句 → 作答 → 日志出现 `settle unbilled (no billing key)`、房间多一行 `settle_unbilled` 事件、访客侧不显示该行（EVENT_LABEL 无此键即被过滤）；`pack_host_settlements` 不增行（降级不是补账）【BLOCKED：需下一片镜像】
 - [ ] 3.2 `openspec validate fix-zhiyu-seat-settle-missing-billing-key --strict`；若 2.3 改了行为则补 `zhiyu-room` 的「计费与配额挂钩」delta
 
 ## 取证记录（2026-11-10）
@@ -38,3 +39,10 @@
 | 触发回合 | 演示房 `zy_42ce690574b5423bd2` seq 112（产品向导作答后结算） |
 | 平台侧日志 | `[zhiyu] settle failed for bTnrv2P_JhmCzqqXCF0GIA:intro-guide in zy_42ce690574b5423bd2 (seq 112): host-settle HTTP 404: {"error":"no such deployment"}` |
 | facet 侧 | 成功结算会打 `[packs] host-settle <usage_id>: …`；404 的**不打日志**（只在响应里），所以只看 facet 日志会以为没有结算请求 |
+
+## 4. 验证记录（2026-11-10）
+
+- **A/B（挂起归因）**：`git stash push` 只挪我改的 5 个文件 → 原始代码上跑 `scripts/test-platform-billing.mjs` 同一条 host-settle 用例：cancelled / 100s / 退出码 124；另跑一条与 host-settle 无关的用例同样挂（90s）；空过滤 1s 正常退出。⇒ 挂起属该套件 harness 收尾问题（`server.close(cb)` 等 keep-alive 连接），与本次改动无关，也与该用例内容无关。
+- **契约本体**：最小脚本（`createPackRegistry` + `recordDeployment` 只写部署行不写键 + `registerInternalPackRoutes`）→ keyless **409 NO_BILLING_KEY**、never-deployed **404 NO_SUCH_DEPLOYMENT**，34ms，`server.closeAllConnections()` 干净收尾，verdict PASS。
+- **回归**：test-zhiyu-billing 3/3、test-zhiyu-rooms 17/17、test-zhiyu-room-lifecycle 11/11、test-zhiyu-router 8/8，cancelled 全 0。
+- **lint**：`npx biome check` 五个改动文件，无告警。
