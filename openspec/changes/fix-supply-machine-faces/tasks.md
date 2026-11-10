@@ -79,7 +79,13 @@
   - 实证：`parseArgs` 增 `baseExplicit`；`update` 逐包解析 `opts.baseExplicit ? opts.base : rec.base || DEFAULT_BASE`，并打印 `来源 …（--base / 随记录 / 记录无 base，默认官方市场）`。用例把官方基址指到一个死端口，再跑无参 `update`：**成功**且 stub 收到请求、输出含「随记录」——若回落官方就会失败，所以绿灯本身是证据
 - [x] 6.3 旧记录（无 base）回落到官方并在报告中明说 `base 默认` —— 验证：手写一条无 base 的记录，`update` 输出含该提示
   - 实证：用例手写 `{installs:[{…无 base…}]}`（注意记录文件形状是 `{installs:[…]}`，不是裸数组——第一版测试按裸数组写，CLI 读成"无记录"，是测试自己的错），断言输出含 `记录无 base` 与 `默认官方市场`
-- [ ] 6.4 发版：走 OIDC trusted publishing 出 `@finddatatechnology/facet` 新版本 —— 验证：`npm view @finddatatechnology/facet version` 为新值，且 `npx ... facet list` 在干净 home 下可用
+- [x] 6.4 发版：走 OIDC trusted publishing 出 `@finddatatechnology/facet` 新版本 —— 验证：`npm view @finddatatechnology/facet version` 为新值，且 `npx ... facet list` 在干净 home 下可用
+  - **已发（2026-11-11，用户批准后执行）**：`@finddatatechnology/facet@0.4.0`，latest 已切换，带 provenance（sigstore `logIndex=3789051342`）。路径=单提交快照推公开仓 main（`6e1e0567c`，锚点 `204033005`）→ tag `facet-cli-v0.4.0` → run `42848693122` success（23s）
+  - 发布日志实证：`npm notice 📦 @finddatatechnology/facet@0.4.0` · `total files: 4` · `Signed provenance statement` · `+ @finddatatechnology/facet@0.4.0`
+  - 外部复验六项：registry `dist-tags.latest=0.4.0` 且 versions 含 0.4.0；`npm view … version`=0.4.0；`dist.integrity=sha512-igbh8BRE…`＋`dist.attestations.provenance.predicateType=slsa.dev/provenance/v1`；干净 HOME `npx -y …@0.4.0 list` 列出 114 个（EXIT=0）；`--version`=0.4.0；`search 酒店 --line fleet --json` 出 1 条纯 JSON
+  - 发版前先补了 README 的 0.4.0 条目（用户选「先提交条目再发」，`5aa55dc31`）——否则 npm 页面上这版没有变更说明，而版本号不可复用、补只能升 0.4.1
+  - 一处偏差（非产品缺陷）：首次跑 `search --json` 解析失败，查实是 **npx 自己的升级提示**（`npm notice New major version…`）混进同一输出流；stdout/stderr 分开后 stdout 是纯 JSON。旧 npm 上 npx 会往 stdout 掺 notice，脚本消费要分离流
+  - 遗留（不影响本次）：`update` 遇「功能集已不可解析」打印 ✗ 但退出码仍 0（`facet.js:1212/1213/1226`），复现与修法见 `docs/handoff-last-four-steps.md` 文末待办；建议 0.4.1
   - 阻塞（2026-11-10 查清，非权限而是血缘）：版本已 bump 到 0.4.0，trusted publisher 注册在 `FindDataTechnology/platform`·`facet-cli-publish.yml`，但那个仓 HEAD `204033005` 里 CLI 仍是 0.3.0、无 `list`，本批提交在该仓 `422 不可达` → tag 发不出 0.4.0
   - **2026-11-10 用户裁决：暂缓**——第 2 步（推公开仓 main）与第 3 步（打 tag 发 npm）一律等确认，期间不得动公开仓。执行序/回滚锚点/版本占用风险见 `docs/handoff-last-four-steps.md` 的「⏸ 执行闸门：暂缓」一节
   - 先决：公开快照要从**含本批提交的线**（生产线 `0e80d9a17` 或更新）重出，之后才能打 tag；重出是发布动作，需点头
