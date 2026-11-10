@@ -1450,10 +1450,18 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
     if (!event.memberId) return event;
     let row = null;
     try {
-      // The current row is not inserted yet, so "latest for this post" IS the
-      // previous round.
+      // The current row is not inserted yet, so the latest row WITH USAGE for
+      // this post is the previous round that can answer "how full was it".
+      // Taking the literal latest row was useless in a failure storm: consecutive
+      // pressure failures carry no usage at all (measured 2026-11-11 — 105 such
+      // failures in 24h, every sampled row with usage_input/cached/output NULL),
+      // so the lookup landed on another anonymous row and the cause never
+      // appeared. A row without usage is not evidence of an empty round.
       row = db.prepare(
-        "SELECT usage_cached_input, usage_input FROM member_turn_events WHERE member_id = ? ORDER BY id DESC LIMIT 1",
+        `SELECT usage_cached_input, usage_input FROM member_turn_events
+          WHERE member_id = ?
+            AND (usage_cached_input IS NOT NULL OR (usage_input IS NOT NULL AND usage_input > 0))
+          ORDER BY id DESC LIMIT 1`,
       ).get(event.memberId) ?? null;
     } catch {
       return event; // a table without the column (mixed-version window) reads as absent

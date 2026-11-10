@@ -294,7 +294,19 @@ export function attachWorkerPool(ctx, { spawnBridge = null, idleReapMs = IDLE_RE
         abortTurn?.(`worker prompt failed: ${e?.message || String(e)}`);
         collected.catch(() => {}); // 结算后的拒绝由此吞掉；调用方拿的是下面的返回值
       } catch { /* 结算失败不能掩盖原始错误 */ }
-      return settle({ ok: false, error: e?.message || String(e), interrupted: e?.interrupted === true });
+      // The rejection carries the failure's own facts (`timeoutError` builds
+      // detail with contextPressure / compactions / contextWindow). Dropping them
+      // here is why most context-pressure failures were recorded anonymously:
+      // measured 2026-11-11 over 24h, 77 of 105 such failures landed with
+      // `detail = NULL`, and the worker lane carries most of the traffic. Absent
+      // stays absent — forward whatever the error has, invent nothing.
+      const failureDetail = e?.detail ?? null;
+      return settle({
+        ok: false,
+        error: e?.message || String(e),
+        interrupted: e?.interrupted === true,
+        ...(failureDetail ? { detail: failureDetail } : {}),
+      });
     } finally {
       worker.currentSession = null;
     }

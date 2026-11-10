@@ -192,6 +192,39 @@ test("12. a non-pressure row is never inspected", needsDb, () => {
   assert.deepEqual(ev.detail, { foo: 1 });
 });
 
+test("14. the timeout/early-stop error carries the window, so the consumer can judge", async () => {
+  const { timeoutError } = await import(path.join(here, "../server/cron-runner.js"));
+  // 2026-11-11 measured 105 context-pressure failures in 24h and 0 with a cause:
+  // the producer never put `contextWindow` on the failure detail, so the whole
+  // attribution path was unreachable by construction. With the window present
+  // the consumer (fillContextCause) can finally answer.
+  const withWin = timeoutError([], 0, 60_000, { compactions: 4, reported: true, contextWindow: 128_000 });
+  assert.equal(withWin.detail.contextPressure, true);
+  assert.equal(withWin.detail.contextWindow, 128_000, "runtime-reported window must ride the detail");
+  const noWin = timeoutError([], 0, 60_000, { compactions: 4, reported: true });
+  assert.equal(noWin.detail.contextPressure, true);
+  assert.equal(noWin.detail.contextWindow, undefined, "an unreported window stays absent, never defaulted");
+  const bogus = timeoutError([], 0, 60_000, { compactions: 4, contextWindow: 0 });
+  assert.equal(bogus.detail.contextWindow, undefined, "a non-positive window is not a window");
+});
+
+test("15. a failure row without usage does not hide the previous round that had it", needsDb, () => {
+  // The literal-latest-row lookup broke in a failure storm: consecutive pressure
+  // failures carry usage_input/cached/output all NULL (measured 2026-11-11), so
+  // every new failure read another anonymous row and no cause ever appeared.
+  const m = member("storm");
+  appendTurnEvent({ fleetId: F, memberId: m, source: "cron", status: "ok", startedAt: 1, endedAt: 2,
+    sessionId: "x1", usage: { input: 100_000, output: 100 } });
+  // Two anonymous failures sit between that round and the one being written.
+  appendTurnEvent({ fleetId: F, memberId: m, source: "cron", status: "failed", startedAt: 3, endedAt: 4,
+    sessionId: "x2", error: "turn timed out — context pressure (4 compactions)",
+    detail: { kind: "turn_budget_exceeded", contextPressure: true, compactions: 4 } });
+  const ev = appendTurnEvent(pressure(m, { sessionId: "x3" }));
+  assert.equal(ev.detail.cause, "history_accumulation");
+  assert.equal(ev.detail.priorBasis, "input");
+  assert.ok(ev.detail.priorCacheRatio >= 0.7);
+});
+
 test("13. a caller that already knows the cause keeps it (no overwrite)", needsDb, () => {
   const m = member("known");
   appendTurnEvent({ fleetId: F, memberId: m, source: "cron", status: "ok", startedAt: 1, endedAt: 2,

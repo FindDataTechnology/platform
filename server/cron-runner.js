@@ -273,7 +273,7 @@ export function collectTurn(ctx, sessionId, timeoutMs, activeTurns, collectors =
     // zero-output turn (honest NULL, never a 0).
     let firstAssistantAt = null;
     const timer = setTimeout(
-      () => settle(reject, timeoutError(toolBlocks, startedAtMs, Date.now(), { compactions, hasOutput: Boolean(text), reported })),
+      () => settle(reject, timeoutError(toolBlocks, startedAtMs, Date.now(), { compactions, hasOutput: Boolean(text), reported, contextWindow })),
       timeoutMs,
     );
     // 早停判定（唯一入口）。
@@ -309,7 +309,7 @@ export function collectTurn(ctx, sessionId, timeoutMs, activeTurns, collectors =
         ? cancelSession
         : (sid) => ctx.dshBridge?.cancelSession?.(sid);
       try { cancel(sessionId)?.catch?.(() => {}); } catch { /* best effort */ }
-      const err = timeoutError(toolBlocks, startedAtMs, Date.now(), { compactions, hasOutput: Boolean(text), reported });
+      const err = timeoutError(toolBlocks, startedAtMs, Date.now(), { compactions, hasOutput: Boolean(text), reported, contextWindow });
       err.message = `turn stopped early — context pressure (${compactions} compactions)`;
       err.earlyStop = true;
       settle(reject, err);
@@ -336,7 +336,7 @@ export function collectTurn(ctx, sessionId, timeoutMs, activeTurns, collectors =
       // mistake as trusting the catalog.
       if (!Number.isFinite(contextWindow) || contextWindow <= 0) return false;
       if (lastInputTokens < contextWindow * OVERFLOW_PREEMPT_RATIO) return false;
-      const err = timeoutError(toolBlocks, startedAtMs, Date.now(), { compactions, hasOutput: Boolean(text), reported });
+      const err = timeoutError(toolBlocks, startedAtMs, Date.now(), { compactions, hasOutput: Boolean(text), reported, contextWindow });
       err.message = `turn stopped early — context overflow (${lastInputTokens}/${contextWindow} input tokens)`;
       err.earlyStop = true;
       // Build the detail here (the message now names the overflow, so the shared
@@ -512,7 +512,7 @@ export function collectTurn(ctx, sessionId, timeoutMs, activeTurns, collectors =
 // `turn_budget_exceeded` (raise the budget or shorten the work). A turn with
 // no tool history at all summarizes honestly empty — the model may have been
 // thinking, and an invented tool name would misdirect triage.
-export function timeoutError(toolBlocks, startedAtMs, now = Date.now(), { compactions = 0, hasOutput = false, reported = false } = {}) {
+export function timeoutError(toolBlocks, startedAtMs, now = Date.now(), { compactions = 0, hasOutput = false, reported = false, contextWindow = null } = {}) {
   const err = new Error("turn timed out");
   const pending = [...toolBlocks].reverse().find((b) => b.result === undefined);
   err.detail = pending
@@ -540,6 +540,12 @@ export function timeoutError(toolBlocks, startedAtMs, now = Date.now(), { compac
     err.detail.contextPressure = true;
     err.message = `turn timed out — context pressure (${compactions} compactions)`;
   }
+  // The window rides the detail whenever the runtime told us (fix: the
+  // attribution field was declared but never fed — 2026-11-11 measured 105
+  // context-pressure failures in 24h with `cause` on 0 of them, because the
+  // producer wrote no `contextWindow` and the consumer requires it). Absent
+  // stays absent: a missing window is not defaulted, it is simply not claimed.
+  if (Number.isFinite(contextWindow) && contextWindow > 0) err.detail.contextWindow = contextWindow;
   return err;
 }
 
