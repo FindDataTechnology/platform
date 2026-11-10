@@ -23,12 +23,12 @@
 
 ## 2.5 顺序（proposal「两条路线的影响面、回滚成本与先后顺序」一节已展开）
 
-- [ ] 2.5 若两件都做：先 ②（把"裸答未计费"变成可见事实，否则补完五席下一个漏签仍静默）→ 用 ② 的输出重数真实缺键面 → 再 ①（dry-run → apply，可 `DELETE` 回滚）
+- [x] 2.5 顺序（**不适用**）：该条只对「两件都做」有意义；用户已裁决只做 ②、不做 ①，故无先后可言。保留此行以示该分支曾评估过
 
 ## 3. 验证与收口
 
 - [ ] 3.1 上产后真机复验：演示房问一句 → 作答 → 日志出现 `settle unbilled (no billing key)`、房间多一行 `settle_unbilled` 事件、访客侧不显示该行（EVENT_LABEL 无此键即被过滤）；`pack_host_settlements` 不增行（降级不是补账）【BLOCKED：需下一片镜像】
-- [ ] 3.2 `openspec validate fix-zhiyu-seat-settle-missing-billing-key --strict`；若 2.3 改了行为则补 `zhiyu-room` 的「计费与配额挂钩」delta
+- [x] 3.2 `openspec validate fix-zhiyu-seat-settle-missing-billing-key --strict` 绿（`skip_specs: true`）。2.3 只改错误码与房间标注，未改「计费与配额挂钩」的要求语义（仍是发言计费，只是无键时如实标注未计费），故不补 spec delta
 
 ## 取证记录（2026-11-10）
 
