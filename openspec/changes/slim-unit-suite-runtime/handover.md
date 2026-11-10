@@ -35,9 +35,15 @@ ls dsh-matrix/samples/supply-probe-bundle                          # 存在 → 
 
 ---
 
-## 模块 1 · 审计官工具面（允许清单与实现脱钩）
+## 模块 1 · 审计官工具面 —— ⚠️ **假红，已消除（2026-11-10 改判）**
 
-**结论**：审计官人设声明了三个记忆类工具，但**没有任何 MCP 服务定义它们**，审计官实际拿到空工具面。
+**结论（改判）**：这**不是**"允许清单与实现脱钩"。三个名字在跨仓的
+`fd-memory/src/mcp.ts` 里都真实存在且在生产使用；红的原因是**测试只认同一个跨仓路径**
+（`<repo>/../fd-memory/src/mcp.ts`），本仓的独立 clone 同级没有那个仓，扫不到就断言"不存在"。
+- 原判据 `grep -rn "memory_overview" server/` 零命中 —— **判据本身错了**：它只在 `server/`
+  里找，而这三个工具按设计属于跨仓记忆服务，本来就不该在本仓 `server/` 下。
+- 已修：`scripts/test-auditor-tool-mounting.mjs` 改多候选路径 + 找不到时标「无法验证」。
+- 详见文末「模块 1 · 结论」。下面保留当时的原始记录，作判据错误的样本。
 
 **数据来源**
 ```
@@ -161,7 +167,7 @@ test-tool-scope-register-seam.mjs:99  a scoped registration never leaks to the g
 | 模块 | 条数 |
 |---|---|
 | 0 环境/产物 | 4 |
-| 1 审计官工具面 | 1 |
+| 1 审计官工具面（**假红，已消除**） | ~~1~~ 0 |
 | 2 target 分流 ratchet | 1 |
 | 3 连接器绑定与凭据 | 5 |
 | 4 cron 轮换 + persona park | 8 |
