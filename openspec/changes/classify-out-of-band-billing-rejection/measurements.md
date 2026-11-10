@@ -614,6 +614,27 @@ owner 在裁决单勾 L5。
   状态集 `['paused','warm']`（`paused` 即 `wx-alpha`，符合预期）。
 - `agent-runner-b` 一并改到同片，但 `replicas=0`（按设计），**未做运行验证** —— 这条仍是空白。
 
+**副产物发现：facet 的可用性空窗与「无资源上限」隐患（2026-11-11 03:1xZ）**
+
+对齐到 `sha-434ca37` 后，facet 出现过一段**不可用窗**（端点 `ready=False`），根因不是新片：
+
+| 事实 | 值 |
+|---|---|
+| 旧 pod 死因 | `Liveness probe failed: … /api/health … context deadline exceeded` → `exitCode 137`（kubelet 杀掉） |
+| 新 pod 起不来的第一个原因 | `FailedScheduling … 6 node(s) didn't match Pod's node affinity/selector`（钉节点 + 该节点容量），持续 **7 分 34 秒** |
+| 其后 | 调度成功 → 拉镜像 **883 MB** 约 2 分钟 → 起来后 `/api/health=200`、端点 `ready=True` |
+| facet 资源配置 | **`resources: {}`（无 requests/limits）** |
+| 探针 | readiness 与 **liveness 都是** `/api/health:3200 fail=3`，liveness 1s 超时 |
+
+**结论**：这次空窗是「钉单节点 + 大镜像拉取 + liveness 1s 超时」三者叠加，不是 `sha-434ca37` 的问题
+（恢复后 pod 内 C1a=1、`report-contract.js=1`、`/api/health=200`，稳定 1 分钟无重启）。
+
+**但这是真实脆弱点，记下来供后续处置**（不属本 change 范围，不擅自改）：
+1. `liveness` 用 1s 超时打一个会做 IO 的 `/api/health`，冷启动或 node 抖动即被杀 → 建议给
+   `initialDelaySeconds`/`timeoutSeconds` 留余量，或 liveness 改轻量端点；
+2. `resources: {}` → 无 limit 时与 platform 共节点会互相挤，也无从判断是否该扩；
+3. 钉单节点（`nodeSelector`）时，该节点容量不足会直接 FailedScheduling，缺兜底。
+
 **闸的边界（这次暴露的）**：新增的 `fd-verify-platform-image` 验的是**内容**（四条符号），
 不验 **tag 是否存在**。「ccr 没落地就 bump」仍是 README 第 2 条手跑纪律（`skopeo inspect`），
 没有机械化。建议下一步把它也做成硬门（`--require-tag` 或在 wrapper 里先探测），
