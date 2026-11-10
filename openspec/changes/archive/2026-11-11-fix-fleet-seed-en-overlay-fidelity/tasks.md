@@ -110,4 +110,10 @@
 
 - [x] 5.1 六个候选 + 本单首个 seed 全部处理完（company / service-desk / invest-morning /
       intel-brief / content-factory / product-intro / architect）
-- [ ] 5.2 归档本单（等全量对账跑一轮确认无回归后再 archive）
+- [x] 5.2 全量锚点对账 + 相关闸确认无回归后归档
+  - **锚点对账**：8 个 seed（含 invest-trading 参照）**全部 0 缺项**；
+    en/zh 依次 3.42 / 2.83 / 3.33 / 3.31 / 3.59 / 3.71 / 2.55 / 3.46
+  - **相关闸 5 套全绿**：`test-official-locale-gate` + `test-fleet-templates` +
+    `test-product-intro-seed`（合跑 34/34）、`test-fleet-template-locale` +
+    `test-fleet-template-publish-gate`（合跑 12/12）
+  - 归档时注意：`openspec archive` **不搬 `.openspec.yaml`**（上一轮实测），归档后须核对并补齐
