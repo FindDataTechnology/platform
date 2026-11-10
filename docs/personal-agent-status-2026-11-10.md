@@ -228,3 +228,58 @@ curl -s -X PUT "http://<cell>/api/fleets/delegation-policy" \
 「零使用」是验收的一部分，不是可忽略的空白。开完第一个开关后，应当能看到
 **至少一条** `action_audit` 行的 `mandate_domain` 非空——那是「这套东西第一次真的
 替你在某个域上做了事」的唯一硬证据。
+
+---
+
+## 十、场景 3 的硬阻塞：`MANDATE_VERDICT_TOKEN` 没注入（我的上产疏漏）
+
+查完整前提链（cell `1da519d4c1c0bf89`）：
+
+| 前提 | 状态 |
+| --- | --- |
+| 对外通道 | ✅ 5 个 bot、2 个 channel、23,830 条消息、83 条中继日志 |
+| `BOTS_ALLOW_TOOLS` / `BOTS_RELAY_TOKEN` / `CHATWOOT_BASE_URL` | ✅ 都在 |
+| **`MANDATE_VERDICT_TOKEN`** | ❌ **未注入** |
+
+披露闸的设计是**失败关闭**（`docs/upgrade-personal-agent-2026-11-09.md` §四 我自己写的）：
+
+> `MANDATE_VERDICT_TOKEN` 未配置时，对外裁决端点返回 503，runner 侧**不发任何文本**
+> （失败关闭），不是放行。上线前必须注入。
+
+**后果：即使把 `external-comms` 授到 draft、把 `supplier-thread` 打开，
+对外那条链仍然一个字节都发不出去。**
+
+### 这是我的上产疏漏
+
+「注入 token」写进了**升级说明**，但**没进上产检查单**。于是：代码上线、表列迁移、
+端点在、doctor 能跑——**唯独这条链在生产上结构性不可用**，而且失败形态最坏：不报错，只是不发。
+
+这是本会话那个反复出现的形态的又一例：**「上产 ≠ 可用」**。
+镜像里有代码，但缺一个 env，整条路静默失败。
+
+### 补齐的上产检查单（以后照这个走）
+
+| # | 检查项 | 判据 |
+| --- | --- | --- |
+| 1 | 镜像内有新代码 | `git merge-base --is-ancestor <合并> <BUILD-INFO.baseCommit>` + pod 内 grep 符号 |
+| 2 | 迁移已跑 | 启动日志 `[db] applied migration vN`；目标 cell 的 head 到位 |
+| 3 | 新端点已挂 | 未鉴权返回 **401 而非 404** |
+| 4 | **新代码需要的 env 全部注入** | **逐个列名核对**（本次就漏了 `MANDATE_VERDICT_TOKEN`） |
+| 5 | 需要开关的能力已打开 | doctor / readiness 的 blocked 项清零 |
+| 6 | **至少一条真实业务行** | `action_audit.mandate_domain` 非空 ≥ 1 |
+
+第 4 与第 6 是本会话的教训：**「有代码」和「能跑」「真的跑过」是三件不同的事。**
+
+### 你需要做的两件事（顺序不能反）
+
+```bash
+# 1) 生成并注入（platform 容器与 runner 侧必须是同一个值）
+export MANDATE_VERDICT_TOKEN="$(openssl rand -hex 24)"
+# 写进 fd-infra-deploy 的 platform.yaml env，或 platform-secrets
+# 注意：envFrom 不热载 —— 改完必须 delete pod（不是 rollout restart）
+
+# 2) 再授 external-comms 到 draft、开 supplier-thread（命令见 §八）
+```
+
+顺序不能反：先授域再注入，中间那窗口代理会尝试起草但发不出去——虽然也是失败关闭
+（安全），但日志会看起来像故障。
