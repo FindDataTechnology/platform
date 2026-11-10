@@ -138,7 +138,7 @@ HAVING pending > 0;
   因此 d-根的被动观测只能靠**捕获驱动**（MCP 写入触发 `notifyCapture`，drain 60 秒内拾取），不是靠兜底扫描。
   **修正后的判据（第 5 条）**：要么 `lag>=200`，要么该 project 在观测窗口内**有新写入**（note/handoff）——
   后者才能让 `pending` 被置位。缺这条会得出「目标合格但永不触发」的假结论。
-- [ ] 5.4 **发版前滚清单（待发版窗口）**：npm `@finddatatechnology/yongyi` 仍是 **0.2.1**（= `5f27a39`）。
+- [x] 5.4 **发版前滚清单——已于 2026-11-11 发布完毕**：此前 npm 停在 0.2.1（= `5f27a39`）。
   实测 `git log 5f27a39..HEAD` 之后是 **8 个提交**，不是 3 个——原先只记了两个代码提交，漏了「截断可见/计数落库」
   与两个文档提交。完整清单（按时间正序）：
 
@@ -184,6 +184,27 @@ HAVING pending > 0;
   **发版窗口要做的两件事**：① `npm publish` 该 artifact（或从 `3415bb7` 重新 `npm pack`）；
   ② 顺带出片上产（生产 `sha-1beda25` 缺 `802eb42`，那 54 条滞留 note 要等这一版才会被重试）。
   发布后复核：`npm view @finddatatechnology/yongyi version` = 0.2.2，且解包 grep 四条均 >0。
+
+  **发布结果（2026-11-11，已完成）**：
+
+  ```
+  npm      @finddatatechnology/yongyi@0.2.2 已发布，dist-tags.latest = 0.2.2
+           从 registry 重新 npm pack 解包复核：extractHitCeiling / distillRunAdd /
+           callWithSplit / distinctProjects 四条标记均命中，version=0.2.2
+  镜像     ccr.ccs.tencentyun.com/yizuo/fd-memory:sha-e6fdc82
+           digest sha256:dd03a560ec38b0924c7c7fbefe38587aa44d5ecac54efcff484522be7a39062d
+           hkccr 与 ccr digest 逐字一致（创建于 2026-11-10T17:52:48Z）；构建 run 42869344760 ✓
+           target 行已核 = yizuo/fd-memory（未推错仓）；源 master @ 3415bb751
+  清单     fd-infra-deploy ea41568，远端 main 3e87b38 含该提交；两处 tag 均为 sha-e6fdc82
+  部署     rollout "successfully rolled out"，ready=1/1 updated=1，endpoint 10.42.8.113
+           pod fd-memory-5f8df6db44-l6t2s 起始 2026-11-10T18:36:50Z
+  回滚     镜像 sha-1beda25；npm 侧 0.2.2 不可撤回（版本号已占用），如需回退只能发 0.2.3
+  ```
+
+  一处过程记录（避免后人误判）：发布时 npm CLI 立刻打印 `+ @finddatatechnology/yongyi@0.2.2`，
+  但 registry 上 `version` 仍为 0.2.1 约 3 分钟。**没有据此宣称成功**，而是先绕过缓存直查
+  `registry.npmjs.org` 的 `dist-tags`，待 `latest` 变为 0.2.2 后再做解包核对。
+
 
 - [x] 5.6 **探针写入方案——已标为「无必要」并关闭（2026-11-11）**
 
@@ -559,3 +580,22 @@ HAVING pending > 0;
   - 修复后该用例转绿；全量 **205/205**、leak-check `PASS (138 files, 0 hits)`。
   - 回滚点（约束②）：纯逻辑改动、无 schema/计费列变更，回滚 = 退回 `91d8d34`；数据库中
     被扣住的 project 会恢复为「扫不到」的原状态，不影响既有页面与账本。
+
+
+- [x] 6.5 **生产验证：滞留修复已生效**（2026-11-11，滚动后实测）
+  对象 `d-fleet_1793411839219_jv6bm9` / `m_1793411839219_ld494z`（6.1 里被扣住的那个）：
+
+  ```
+  before（旧 pod，sha-1beda25）  updated_at=2026-11-10T13:38:45.659Z  last_error=extract_truncated
+  after （新 pod，sha-e6fdc82）  updated_at=2026-11-10T18:39:05.973Z  last_error=LLMRetryError … 429/503
+  新 pod 起始时间                 2026-11-10T18:36:50Z
+  游标                            未变（note_cursor=2026-11-08T18:51:58.936Z，54 条 note 仍未游标化）
+  ```
+
+  **结论**：滞留 162 分钟的项目在新镜像起来后约 **2 分钟**内被自动重试——`802eb42` 的
+  「发现 + 排队 + 遵守退避」在真实生产流量上生效。**这次重试本身失败**，原因与我们的改动无关：
+  上游模型返回 `RateLimitError 429`（同批其它 d-根也是 503/429）。游标按纪律保留，
+  材料没有丢，等上游恢复后会继续重试。
+
+  **这个结论的边界**：它证明的是「扣住之后会有人再来试」，**不证明「重试最终成功」**——
+  后者取决于上游可用性，不能记在本变更头上。
