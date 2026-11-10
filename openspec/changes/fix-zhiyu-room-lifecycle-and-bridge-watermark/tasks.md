@@ -28,7 +28,7 @@
 
 - [x] 4.1 `GET /api/zhiyu/rooms/:id/messages` 支持 `before` / `tail` / `limit`（默认 200、上限 500），互斥参数返回 400，裸调用仍等价 `after=0`；验证：路由级用例覆盖三种参数与互斥错误，并断言"`limit=1000` 不再被接受为 1000 行而是被钳到 500"
 - [x] 4.2 先 grep 全部既有调用点（`scripts/test-zhiyu-*.mjs`、`web/src`、`e2e/`）确认无依赖"一次读 >500 行"；验证：grep 清单落进本 change 的 notes，逐点标注"不需改/已改走翻页"
-- [ ] 4.3 房间页首屏改 `?tail=200` 立即渲染 + `EventSource('…/events?after=<末 seq>')` 起播，并加"载入更早"入口（向前翻页调 `before`）；验证：本地套件 + `e2e/live-zhiyu-embed.spec.js` 绿；对一个 1000+ 行房间打开时不再全量重放（网络面板只有尾部窗口）【BLOCKED 2026-11-10：代码与 `npm --prefix web run typecheck` 绿；live e2e 需起真实服务与浏览器眼，尚未跑】
+- [ ] 4.3 房间页首屏改 `?tail=200` 立即渲染 + `EventSource('…/events?after=<末 seq>')` 起播，并加"载入更早"入口（向前翻页调 `before`）；验证：本地套件 + `e2e/live-zhiyu-embed.spec.js` 绿；对一个 1000+ 行房间打开时不再全量重放（网络面板只有尾部窗口）（2026-11-10：代码已落——房间页 `ZhiyuRoomPage.tsx:259` 与嵌入页 `ZhiyuEmbedPage.tsx:125` 均先取 `?tail=200` 再 `EventSource(...?after=<末seq>)`，并带「载入更早」走 `before`；`typecheck` 与 `vite build` 绿。live 浏览器眼已在 `e2e/live-zhiyu-embed.spec.js` 补两条断言（首屏必须 `tail=200`、流必须 `after=<cursor>`）把行为钉住，但**实际执行被凭据阻塞**——`PAAS_TEST_PASSWORD` 已过期，Logto 返回 `Incorrect account or password`，复跑命令见 polish-zhiyu-reception-welcome-line 任务 3.5。故本项保持未勾）
 - [x] 4.4 embed 页同源对齐（同样尾部起播、同样翻页口径）；验证：`node scripts/test-zhiyu-widget.mjs` 绿，浏览器眼抽查无回归
 
 ## 5. 保留期 sweep
