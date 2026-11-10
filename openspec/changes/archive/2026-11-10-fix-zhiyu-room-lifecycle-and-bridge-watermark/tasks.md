@@ -52,3 +52,11 @@
 - 查询计划：翻页走 `sqlite_autoindex_zy_room_messages_1 (room_id=? AND seq<?)`；保留期走 `idx_zy_room_messages_kind_created (kind=? AND created_at<?)`。
 - 清理脚本实测（种子库 5+3 重复行 + 1 行对话）：dry-run 报 `2 group(s)/6 row(s)`；`--apply` 删 6 留 2 报数 + 1 对话；二次运行 `nothing to do`。
 - `npm --prefix web run typecheck` 绿；`npm run check:locales` 五语齐全；`biome check` 8 个改动文件无告警。
+
+### 5.2 复核（2026-11-10 20:42，镜像 `sha-528eea6`，pod `platform-7bcdbc4bc4-rj8zq`）
+
+- 命令与命中：`kubectl logs <pod> -c platform --timestamps | grep "retention sweep"` → **命中 0 行**。
+- 为何是 0 而不是故障：`zy_meta.retention_last_run` = `2026-11-10T06:01:18Z`（=14:01:18 +08），距今 **6.69 小时 < 20 小时 `minIntervalMs`** → `retentionTick` 返回 `ran:false` 且按设计不打日志。本 pod 20:06 启动，30 秒首轮 tick 已跑过（静默即正确）。
+- 残留行（只读 dry-run 口径，30 天阈值）：**0 行**。ended 房 system/event 共 514 行，按年龄 `lt1d 41 / 1to7d 318 / 7to30d 155 / gt30d 0` —— 没有任何一行超过 30 天，所以"应删 0、实删 0"自洽。
+- 跨 pod 证据：marker 由**更早的 pod**（14:01 那轮）写入、被当前 pod 读到并据此跳过，说明到期制是**库内状态驱动**而非启动锚定（旧实现「启动后 1 小时」在 20~35 分钟滚版节奏下永不触发，见 5.3）。
+- 结论：5.2 维持已勾；本次复核未产生新的删除动作，属"未到期"而非"未生效"。
