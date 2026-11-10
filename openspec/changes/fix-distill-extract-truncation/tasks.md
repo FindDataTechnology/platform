@@ -18,6 +18,26 @@
 - [x] 2.4 卡死保护：同一批次连续 `gaps >= FD_MEMORY_EXTRACT_TRUNCATED_MAX_GAPS`（默认 3）时，游标越过该批并记 `last_error="extract_truncated_skipped"`。verify：单测连跑 3 轮，断言第 3 轮后游标越过该批且错误码为 skipped 而非 truncated
   - 2026-11-10 完成：连续 `FD_MEMORY_EXTRACT_TRUNCATED_MAX_GAPS`（默认 3）次仍未解决时置 `last_error="extract_truncated_skipped"`——**跳过有自己的错误码**，与静默丢弃区分。测试用 2 轮 + 上限 2 触发。
 
+> **生产验证未完成（2026-11-10 记，待明日执行）**：2.1–2.4 只有单测证据，**线上尚未观测到一次真实的 d-根「扣游标」**。
+>
+> 为什么必须留档：今天两次观测都白跑了，且都是**可预判的死胡同**，不是运气问题——
+> `wx-alpha`（obs=33921）与 `spider-heal`（obs=7387）当日都因 owner 撞 60 万上限被退避到 UTC 次日零点，
+> `next_attempt_at` 分别指向 +710 / +709 分钟。轮询窗口再长也只会得到「没跑」，而**「没跑」不能当作「游标被扣住」的证据**。
+>
+> **选观测目标的四条判据**（缺一即不可替代）：
+> 1. `obs_cursor > 0` —— 否则「游标没动」是恒真，扣没扣住看不出来；
+> 2. `pending = max(observations.id) − obs_cursor > 0` —— 无材料则不会跑；
+> 3. `headroom = FD_MEMORY_DISTILL_DAILY_TOKENS − 当日 tokens ≥ 35,000` —— 一次截断运行约花 2.5–3.8 万，余量更薄会在走到退避前被预算截停；
+> 4. `next_attempt_at <= now` —— 退避中的项目今天不会跑。
+>
+> **观测程序**（必须 before/after 配对，事后再读一次无法区分「扣住」与「没跑」）：
+> 1. 读基线：`distill_state(obs_cursor,next_attempt_at)` + `observations.max(id)` + `distill_budget(tokens,runs,truncated_runs)`；
+> 2. 等 `truncated_runs` 加 1（进程内计数器每次滚动清零，跨滚动只看账本这两列）；
+> 3. 再读一次 `obs_cursor`：未动 = 扣住；动了 = 该路径未生效。
+> 调度节拍：兜底扫描 10 分钟一次、drain 60 秒一次、兜底要求余量 >10 万，故窗口需覆盖 ≥10 分钟。
+>
+> **判据本身的含义**：`truncated_runs` 不动时不要下任何结论——先分清是「未触顶」还是「根本没跑」。
+
 ## 3. 摊薄的依据（不改参数，只出结论）
 
 - [ ] 3.1 用 1.2 的指标与 7.1 的 stage 分布，产出「每条材料成本」的实测表（当前 CHUNK=2 vs 假设 chunk=8/20）。verify：表格里每个数字都能指到具体的 stage 累计值与 items 总数
