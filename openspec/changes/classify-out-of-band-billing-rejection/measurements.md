@@ -275,3 +275,24 @@ probe the route key -> 200
 这条被一个与代码无关的门卡住——`/api/cron/<id>/resume` 需要 owner 会话（`3100` 是网关，
 cell 的 loopback cron 门要 `POST` 且不带 `x-forwarded-email`，我手里没有可用的 owner 凭据）。
 `wx-alpha` 保持暂停（它的键仍是 403，复活前必须先换键或补订阅）。4.2 因此仍不勾。
+
+## 12. 3.x 的账补实（2026-11-10 下午）
+
+`error_kind` 的推导原来内联在 catch 块里，没有任何断言能碰到它——1.x–3.x 八条任务在代码上早已
+落地，账上却一条没勾。这次把它抽成纯导出并逐分支钉住：
+
+- `turnErrorKind(e, { budgetKilled })`：`timeout`（budgetKilled，不是光看 `-32001`）/ `child_exit`
+  （`-32002`）/ `llm_failed`（`-32003`）/ `billing_unconfirmed`（401/403 形态）/ `undefined`（无名，
+  于是字段**缺席**而不是 null）。`billing_rejected` 不在取值集合里——确认判决只属于 park 事件。
+- 真实管线里的两条：成功回合的 `turn_ended` 不带 `error_kind`（且不探针）；停车场景下
+  `turn_ended.error_kind === "llm_failed"`（发事件时判决还不可知）、`billing_parked` 恰好一条并
+  带 `reason/detail/since`。
+
+`test-billing-shape-classification` 5/5、`test-agent-serving-billing-park` 18/18。
+
+### 一个不是我的红（如实记）
+
+`scripts/test-empty-turn-billing.mjs` 两条红：断言还写着 `/UNKNOWN_MODEL/`，而现在的文案是
+「post model resolution unavailable (catalog/model roster unreachable)…」。它走
+`server/cron-runner.js` 的 `runPersonaTurn`，本片没碰过那条链路——是模型解析文案换了、用例没跟上。
+4.1 因此仍不勾（它的判据是「既有测试套全绿」）。

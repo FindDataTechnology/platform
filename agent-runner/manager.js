@@ -1065,12 +1065,9 @@ export class ChildManager {
         // NOT here — that verdict belongs to the probe, which is
         // fire-and-forget and lands on the billing_parked event afterwards.
         // Absent rather than null when no form applies (same discipline as
-        // session/tokens).
-        const errorKind = budgetKilled ? "timeout"
-          : e?.code === -32002 ? "child_exit"
-          : e?.code === -32003 ? "llm_failed"
-          : this.constructor.isBillingRejectionShape(e) ? "billing_unconfirmed"
-          : undefined;
+        // session/tokens). The derivation is a pure export so every branch is
+        // table-testable without driving a child through each failure shape.
+        const errorKind = turnErrorKind(e, { budgetKilled });
         this.#fleetEmit("turn_ended", entry, {
           turn_kind: kind,
           session: sessionId,
@@ -1963,3 +1960,16 @@ export class ChildManager {
 // Module-scope alias so tests (and other modules) can import the pure predicate
 // without constructing a ChildManager.
 export const isBillingRejectionShape = ChildManager.isBillingRejectionShape;
+
+// The `error_kind` a failed turn can name at emit time (classify-out-of-band
+// billing-rejection 3.x). Pure and exported so all five branches are
+// table-testable; the confirmed-rejection verdict is deliberately absent —
+// it arrives later, on the park event. `undefined` means "no form applies", and
+// the emitter omits the field rather than sending null.
+export function turnErrorKind(e, { budgetKilled = false } = {}) {
+  if (budgetKilled) return "timeout";
+  if (e?.code === -32002) return "child_exit";
+  if (e?.code === -32003) return "llm_failed";
+  if (isBillingRejectionShape(e)) return "billing_unconfirmed";
+  return undefined;
+}

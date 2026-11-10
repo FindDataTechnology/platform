@@ -738,3 +738,44 @@ test("SUBSCRIPTION_NOT_FOUND at 403 is a billing rejection, with its own reason"
     await gate.close();
   }
 });
+
+// ── 3.2 / 3.3: what the emitted events say (and refuse to say) ───────────────
+test("3.2 a successful turn's turn_ended carries no error_kind at all", async () => {
+  const gate = await fakeGateAndPacks();
+  const h = await bootManager({ gate, clientState: { fail: 0, reply: "正常回复" } });
+  try {
+    const entry = h.manager.entries.get(KEY);
+    await h.manager.turn(entry, "srv-ok", "hi");
+    const ended = h.events.filter((e) => e.kind === "turn_ended");
+    assert.equal(ended.length, 1, "one turn_ended");
+    assert.ok(!("error_kind" in ended[0].payload), "absent, not null — the field is omitted");
+    assert.equal(gate.probeHits().length, 0, "a success never probes");
+  } finally {
+    await h.close();
+    await gate.close();
+  }
+});
+
+test("3.3 the park event carries the confirmed reason; turn_ended never does", async () => {
+  const gate = await fakeGateAndPacks();
+  gatewayRejects(gate, "SUBSCRIPTION_NOT_FOUND");
+  const h = await bootManager({ gate, clientState: { fail: 1, reply: "ok" } });
+  try {
+    await driveFailingTurn(h.manager);
+    await waitUntil(() => h.manager.isParked(KEY));
+    const ended = h.events.filter((e) => e.kind === "turn_ended");
+    assert.equal(ended.length, 1);
+    // The failure frame is -32003, so the form named at emit time is llm_failed
+    // (the billing verdict was not known yet). What matters: never "billing_rejected".
+    assert.equal(ended[0].payload.error_kind, "llm_failed");
+    assert.notEqual(ended[0].payload.error_kind, "billing_rejected", "confirmation is not available at emit time");
+    const parked = h.events.filter((e) => e.kind === "billing_parked");
+    assert.equal(parked.length, 1, "exactly one park event");
+    assert.equal(parked[0].payload.reason, "no-subscription");
+    assert.equal(parked[0].payload.detail, "SUBSCRIPTION_NOT_FOUND");
+    assert.ok(parked[0].payload.since, "the park carries its timestamp");
+  } finally {
+    await h.close();
+    await gate.close();
+  }
+});
