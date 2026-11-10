@@ -134,9 +134,28 @@
   裁决单、缺陷台账、queue runbook、`docs/adr`、`services/ops-console`）；
   ③ 三个控制项**在**产物里（`BUILD-INFO.json`、`README.md`、`docs/CLUSTER_PLATFORM_QUICKSTART.md`）
   ——保证"不在"是**被排除**而不是"构建产出为空"。退出码 0/1，可直接进 CI 或 pre-push。
-  反证：临时删掉 `"graphify-out/"` 这行 → `rc=1`；恢复 → `rc=0`。
   （控制项第一版选了 `docs/acceptance-criteria.md`，跑起来才发现它**自己就在排除清单第 161 行**——
   这正是控制项存在的意义。）
+
+  **反证结论（已固化，可复跑）**
+
+  | 步骤 | 命令 | 观测 | 退出码 |
+  |---|---|---|---|
+  | 正例 | `node scripts/verify-snapshot-exclusions.mjs --ref HEAD` | 7 项 absent + 3 项 control present + `PASS` | **0** |
+  | 反例 | 临时删掉 `EXCLUDE_PATHS` 里的 `"graphify-out/"` 再跑 | `graphify-out/graph.json` 命中 `private repo name` / `internal runbook reference`，构建中止 `✗ scrub or exclude` | **1** |
+  | 恢复 | 放回该行再跑 | `PASS` | **0** |
+
+  **反证过程中的一个坑（写下来避免复现）**：第一次反证我用
+  `node … | tail -5; echo rc=$?` 取码，拿到的是 `0` —— **`tail` 吃掉了脚本的退出码**
+  （`$?` 是管道的最后一段）。正确做法是重定向到文件再取码：
+  `node … > /tmp/x.log 2>&1; echo rc=$?`（或 `set -o pipefail`）。
+  这条和台账里那条「`pytest | tail && commit` 把红当绿推上 main」是同一个坑。
+
+  **`.gitignore` 的作用边界（已同步）**：`.gitignore` 已加 `graphify-out/`，
+  但它**只影响未跟踪文件**；在本地 fork 线上这 4811 个文件**已被 git 跟踪**，
+  所以 ignore **不会**把它们移出跟踪，也**不会**让它们从已发布的历史里消失。
+  真正守住快照的是排除清单 + 上面这个脚本。要彻底清除需 `git filter-repo` 改写历史
+  ——那属于选项 B，需要你授权。
 - [ ] **B 加 `.gitignore` + `git rm -r --cached`**：只影响未跟踪状态，**不能**让已跟踪的文件消失
   （它已在 fork 的历史里，要走 `filter-repo` 才彻底）。代价：改写本地 fork 历史，且不是我的线。
 - [ ] **C 什么都不做**：继续只用 `--ref gitee/release/...` 出片。代价：任何人用 `--ref HEAD`

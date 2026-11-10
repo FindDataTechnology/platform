@@ -135,3 +135,12 @@ trace.db-wal
 
 # local gui test artifacts
 /gui-test-screenshots/
+
+# generated code-graph artifacts (graphify). 115MB / ~4800 files that record
+# whole-repo paths, so any public snapshot containing them trips the leak scan.
+# NOTE: .gitignore only affects UNTRACKED files. On the local fork line these
+# are already committed (came in with a merged mirror snapshot), so ignoring
+# them here does NOT untrack them — the snapshot-side guard is
+# "graphify-out/" in scripts/make-public-snapshot.mjs EXCLUDE_PATHS, verified by
+# scripts/verify-snapshot-exclusions.mjs.
+graphify-out/
