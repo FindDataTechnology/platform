@@ -635,3 +635,37 @@ result.ok === false && errorKind === "model_upstream"
 早于修复 `b4c5cc2c8`。在 pod 内实测三个标记：`contextWindow = null` 4（旧代码），
 `failureDetail` 0、`latest row WITH USAGE` 0 —— **修复不在这个镜像里**。
 判据：下次滚版的 `baseCommit` 必须包含 `b4c5cc2c8`，之后观测 `detail.cause` 才可能非零。
+
+### 14.5 顺带查出：最大一档失败被记成 `errorKind=other`（已修，`20e7a068d`）
+
+把 24h 真失败按「消息形状 × 落库 errorKind」精确对位（不靠推断）：
+
+```
+82  stopped early   -> errorKind=other          ← 最大一档，未分类
+41  503             -> model_upstream
+29  timed out       -> timeout
+16  context overflow-> other
+13  502             -> model_upstream
+11  other           -> other
+ 3  other           -> model_upstream
+```
+
+原因：早停走的是 `timeoutError`（`detail.kind = turn_budget_exceeded`），但
+`cron-runner` 把消息改写成 `turn stopped early — …`，而分类器的 timeout 正则只认
+`timeout|timed? ?out|超时`。**同一族终止方式、两种写法，只接住了一种。**
+
+已修：timeout 正则加 `stopped early`，并补两条断言（早停压力 / 早停溢出）。
+反向验证去掉别名 → pass 14 / fail 1。语义未变：timeout 仍不进退避重试。
+
+### 14.6 未定性：`context overflow`（16 条）该归哪一档
+
+`pi-ai detected context overflow for model "…"` 目前也是 `other`。**没有改**，因为
+归哪一档会改变分诊动作，而两条路都说得通：
+
+- 归 `model_upstream`：这是 provider 侧拒收（`context_length_exceeded` 就是它的 API 错误名），
+  但分诊会去换模型——换模型照样撞同一堵墙，是错误指令；
+- 归 `context_budget`：与「超出声明上限」共桶，语义都指「活装不下」，但规格里该档的定义
+  是「用量超出声明上限」，本情形可以没有声明上限。
+
+倾向第二个，但需要先把规格里 `context_budget` 的定义从「超出声明上限」放宽为
+「上下文装不下（声明上限或运行时窗口）」。这是**规格改动**，等裁决。
