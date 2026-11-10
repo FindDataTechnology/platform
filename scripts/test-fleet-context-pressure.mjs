@@ -468,3 +468,29 @@ test("窗口占用取 stream 帧的 inputTokens（不是单步增量）", async 
   );
   assert.equal(shaped.detail?.windowFull, true, "0.97 的占用必须被写成 windowFull");
 });
+
+// ── 失败路径也必须能写 windowFull（2026-11-11）────────────────────────────
+//
+// 生产实测抓到的那条：一个回合 trace 里输入 157,986 / 窗口 128,000 = 1.23，
+// 结算却是 `turn_budget_exceeded`，detail 里**没有** windowFull。因为判定只写在
+// `shapeTurnOutcome`（成功路径）——而塞满窗口的回合恰恰是会在预算上失败的那批，
+// 于是字段在最需要它的群体上结构性缺席。
+test("超时失败路径也写 windowFull（不只是成功路径）", async () => {
+  const { timeoutError, isWindowFull, WINDOW_FULL_RATIO } = await import("../server/cron-runner.js");
+  assert.equal(WINDOW_FULL_RATIO, 0.95);
+
+  // 1.23 过线 → 必须写
+  const hot = timeoutError([], Date.now(), Date.now(), { compactions: 4, contextWindow: 128000, inputTokens: 157986 });
+  assert.equal(hot.detail.windowFull, true, "失败路径也必须留下窗口占用");
+  assert.equal(hot.detail.inputTokens, 157986);
+  assert.equal(hot.detail.contextWindow, 128000);
+
+  // 0.20 未过线 → 不写（不制造噪声）
+  const cool = timeoutError([], Date.now(), Date.now(), { compactions: 4, contextWindow: 128000, inputTokens: 25000 });
+  assert.equal(cool.detail.windowFull, undefined);
+
+  // 缺窗口或缺输入 → 不写（未知不是零）
+  assert.equal(timeoutError([], Date.now(), Date.now(), { compactions: 4, inputTokens: 999999 }).detail.windowFull, undefined);
+  assert.equal(isWindowFull(null, 999999), false);
+  assert.equal(isWindowFull(128000, null), false);
+});

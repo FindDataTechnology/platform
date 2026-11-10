@@ -273,7 +273,7 @@ export function collectTurn(ctx, sessionId, timeoutMs, activeTurns, collectors =
     // zero-output turn (honest NULL, never a 0).
     let firstAssistantAt = null;
     const timer = setTimeout(
-      () => settle(reject, timeoutError(toolBlocks, startedAtMs, Date.now(), { compactions, hasOutput: Boolean(text), reported, contextWindow })),
+      () => settle(reject, timeoutError(toolBlocks, startedAtMs, Date.now(), { compactions, hasOutput: Boolean(text), reported, contextWindow, inputTokens: lastInputTokens })),
       timeoutMs,
     );
     // 早停判定（唯一入口）。
@@ -309,7 +309,7 @@ export function collectTurn(ctx, sessionId, timeoutMs, activeTurns, collectors =
         ? cancelSession
         : (sid) => ctx.dshBridge?.cancelSession?.(sid);
       try { cancel(sessionId)?.catch?.(() => {}); } catch { /* best effort */ }
-      const err = timeoutError(toolBlocks, startedAtMs, Date.now(), { compactions, hasOutput: Boolean(text), reported, contextWindow });
+      const err = timeoutError(toolBlocks, startedAtMs, Date.now(), { compactions, hasOutput: Boolean(text), reported, contextWindow, inputTokens: lastInputTokens });
       err.message = `turn stopped early — context pressure (${compactions} compactions)`;
       err.earlyStop = true;
       settle(reject, err);
@@ -336,7 +336,7 @@ export function collectTurn(ctx, sessionId, timeoutMs, activeTurns, collectors =
       // mistake as trusting the catalog.
       if (!Number.isFinite(contextWindow) || contextWindow <= 0) return false;
       if (lastInputTokens < contextWindow * OVERFLOW_PREEMPT_RATIO) return false;
-      const err = timeoutError(toolBlocks, startedAtMs, Date.now(), { compactions, hasOutput: Boolean(text), reported, contextWindow });
+      const err = timeoutError(toolBlocks, startedAtMs, Date.now(), { compactions, hasOutput: Boolean(text), reported, contextWindow, inputTokens: lastInputTokens });
       err.message = `turn stopped early — context overflow (${lastInputTokens}/${contextWindow} input tokens)`;
       err.earlyStop = true;
       // Build the detail here (the message now names the overflow, so the shared
@@ -512,7 +512,20 @@ export function collectTurn(ctx, sessionId, timeoutMs, activeTurns, collectors =
 // `turn_budget_exceeded` (raise the budget or shorten the work). A turn with
 // no tool history at all summarizes honestly empty — the model may have been
 // thinking, and an invented tool name would misdirect triage.
-export function timeoutError(toolBlocks, startedAtMs, now = Date.now(), { compactions = 0, hasOutput = false, reported = false, contextWindow = null } = {}) {
+// "How full is the window" — ONE definition, so every settlement path agrees
+// (2026-11-11). Previously only `shapeTurnOutcome` computed it, i.e. only OK
+// rounds could ever carry `windowFull` — but a round that fills the window is
+// precisely the one that fails on budget, so the field was structurally absent
+// on the entire population where it matters (measured: one round at ratio 1.23
+// settled as a timeout with no `windowFull`).
+export const WINDOW_FULL_RATIO = 0.95;
+
+export function isWindowFull(contextWindow, inputTokens) {
+  return Number.isFinite(contextWindow) && contextWindow > 0
+    && Number.isFinite(inputTokens) && inputTokens >= contextWindow * WINDOW_FULL_RATIO;
+}
+
+export function timeoutError(toolBlocks, startedAtMs, now = Date.now(), { compactions = 0, hasOutput = false, reported = false, contextWindow = null, inputTokens = null } = {}) {
   const err = new Error("turn timed out");
   const pending = [...toolBlocks].reverse().find((b) => b.result === undefined);
   err.detail = pending
@@ -541,11 +554,13 @@ export function timeoutError(toolBlocks, startedAtMs, now = Date.now(), { compac
     err.message = `turn timed out — context pressure (${compactions} compactions)`;
   }
   // The window rides the detail whenever the runtime told us (fix: the
-  // attribution field was declared but never fed — 2026-11-11 measured 105
+  // attribution field was declared but never fed — 2026-11-11 measured 106
   // context-pressure failures in 24h with `cause` on 0 of them, because the
   // producer wrote no `contextWindow` and the consumer requires it). Absent
   // stays absent: a missing window is not defaulted, it is simply not claimed.
   if (Number.isFinite(contextWindow) && contextWindow > 0) err.detail.contextWindow = contextWindow;
+  // The wall, on the failure path too (this is the path that actually sees it).
+  if (isWindowFull(contextWindow, inputTokens)) { err.detail.windowFull = true; err.detail.inputTokens = inputTokens; }
   return err;
 }
 
@@ -573,7 +588,7 @@ export function timeoutError(toolBlocks, startedAtMs, now = Date.now(), { compac
 // `detail: null`. Both mean "this round could not fit its own work".
 export const OVERFLOW_RE = /context overflow|context_length_exceeded|maximum context/i;
 
-export function contextPressureDetail(error, { compactions = 0, reported = false, hasOutput = false, facts = null, steps = null, toolResults = null, priorCacheRead = null, contextWindow = null } = {}) {
+export function contextPressureDetail(error, { compactions = 0, reported = false, hasOutput = false, facts = null, steps = null, toolResults = null, priorCacheRead = null, contextWindow = null, inputTokens = null } = {}) {
   const overflow = OVERFLOW_RE.test(String(error ?? ""));
   const pressured = overflow || compactions >= CONTEXT_PRESSURE_COMPACTIONS;
   if (!pressured) return null;
@@ -592,6 +607,10 @@ export function contextPressureDetail(error, { compactions = 0, reported = false
     ...(Number.isFinite(facts?.usageSteps) ? { usageSteps: facts.usageSteps } : {}),
     ...(Number.isFinite(steps) ? { steps } : {}),
     ...(Number.isFinite(toolResults) ? { toolResults } : {}),
+    // Same one definition of "filled the window" the timeout path uses.
+    ...(isWindowFull(contextWindow ?? facts?.contextWindow ?? null, inputTokens ?? facts?.lastInputTokens ?? null)
+      ? { windowFull: true }
+      : {}),
     // WHY it ran out of room (rotate-cron-session-on-context-pressure 4.1):
     // the numbers above say how full it was; this says which cure applies.
     ...attributionFor({ priorCacheRead, contextWindow: contextWindow ?? facts?.contextWindow ?? null }),
