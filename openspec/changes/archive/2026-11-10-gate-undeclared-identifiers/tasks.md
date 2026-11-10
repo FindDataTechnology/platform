@@ -45,7 +45,8 @@
       connector-binding-injection / blueprint-judge / bots / bot-relay）
 - [x] 4.4 dsh-profile 相关 9/9 绿；`node dsh-profile.js` 自检不再抛
 
-## 5. 未做（已立单）
+## 5. 已移交下一单
 
-- [ ] 5.1 `bot-outbound-accountability-ledger`：bot 出站台账的落库方案（需 disclosure
-      所有者决定：新建表 vs 放宽 `action_audit` 的 NOT NULL）
+- [x] 5.1 `bot-outbound-accountability-ledger` 已立（active，未归档）：bot 出站台账的落库方案
+      需 disclosure 所有者裁决（新建表 vs 放宽 `action_audit` 的 NOT NULL）；该单已写明
+      为什么不能顺手塞进 `action_audit`、以及两条路线的代价
