@@ -458,7 +458,8 @@ fd-verify-platform-image ccr.ccs.tencentyun.com/law-bench/platform:sha-a28ef00
 而非服务异常——判据是「是否转 Ready + 是否重启」，不是「有没有出现过一次失败」。
 
 **口径诚实说明**：上面「1h」是**事件窗口**；本 pod 自身存活才 ~20 分钟，因此五项误停车计数覆盖的是
-这 20 分钟。满 1 小时时用同一条命令复跑即可（不需要改判据）：
+这 20 分钟（2026-11-10 15:21Z 复采：存活 **23.2 分钟**、`restarts=[0,0]`、五项误停车仍 **0/0/0/0/0**）。
+满 1 小时时用同一条命令复跑即可（不需要改判据）：
 
 ```bash
 P=$(kubectl -n fd-prod get pods -o name | grep -E "pod/platform-[a-z0-9]+-" | head -1 | cut -d/ -f2)
@@ -470,3 +471,22 @@ kubectl -n fd-prod logs "$P" -c platform | grep -cE "billing_parked|-32012|diffe
 
 **「没有事件」只有在「产物里有这个机制」时才算证据。** 回退不是靠更努力地观测发现的，
 是靠**对产物本身的断言**发现的——而这类断言必须固化进流程，否则下一次滚版还会把它卷走。
+
+### 插曲：又一次「ccr 没落地就 bump」导致平台 0 可用 pod（2026-11-10 15:23Z）
+
+15:21Z 采集时 pod 还健康；15:23 出现新 ReplicaSet，声明 `sha-6321fa3` —— 该 tag
+**在 ccr 与 hkccr 都不存在**，于是 `ImagePullBackOff`、EndpointSlice `ready=False`、
+`platform` 部署 **0/1**（我 15:2x 的采集窗口正好跨界，所以事件里同时出现
+`Failed/BackOff` 与我先前那次滚动）。
+
+处置：gitee 上 `d8835d6`（另一条会话先落的回滚）已把清单改回 `sha-7fe960c`；
+ArgoCD 硬刷新到该 revision 后恢复：`sha-7fe960c`、部署 1/1、pod 2/2 Running、
+端点 `ready=True`、四条判据 C1a/C1b/C2/C4 均 =1。
+
+新 pod（`platform-7557689d6-pljlx`，start 15:27:39Z）复采：存活 1.4 分钟、`restarts=[0,0]`、
+五项误停车 **0/0/0/0/0**。窗口虽短，但至少证明这一片起来时不误停车。
+
+**闸的边界（这次暴露的）**：新增的 `fd-verify-platform-image` 验的是**内容**（四条符号），
+不验 **tag 是否存在**。「ccr 没落地就 bump」仍是 README 第 2 条手跑纪律（`skopeo inspect`），
+没有机械化。建议下一步把它也做成硬门（`--require-tag` 或在 wrapper 里先探测），
+否则同类事故还会重演——这次是 ~4 分钟平台不可用。
