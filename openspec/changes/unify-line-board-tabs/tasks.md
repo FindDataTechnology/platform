@@ -45,7 +45,14 @@
   - 实证：typecheck 干净；`npx biome check` 对所有改动文件无 finding；`check:locales` 全 5 语 OK；受影响 8 个 node 测试文件合跑 **76/76 绿**；相关 e2e：`line-boards-ux` 5/5、`wire-board`（随 `copilot-dock` 一起跑时全绿）、`copilot-dock` 7/7。全量 `test:unit`（数百文件）未在本会话跑
   - 注：e2e 必须先 `npm run web:build:e2e`——直连 server.js 的 dist 不会自动重编（本项目既有约束）
 - [x] 5.4 `openspec validate unify-line-board-tabs --strict` 绿 —— 验证：命令输出 `is valid`
-- [ ] 5.5 线上走查：`/boards/{facet,wanxing,wire,lex,base}` 五条各一张截图存档，页签数与状态与上述断言一致 —— 验证：截图留档 + 逐条勾选
+- [x] 5.5 线上走查：`/boards/{facet,wanxing,wire,lex,base}` 五条各一张截图存档，页签数与状态与上述断言一致 —— 验证：截图留档 + 逐条勾选
+  - 实做（2026-11-10，线上 `platform.finddatatech.cloud`，公示测试号 `platform-test@findmail.com` 登录）：五张落到 `evidence/walkthrough-2026-11-10-live/board-<line>-1440.png`（PNG 刻意不进仓——二进制 3.5M，且提交后下次公开快照会把它推到公开仓）
+  - 逐条读数：
+    - `facet` — **三页签齐**：概览 / 我的智能体 / 发布记录；testid 为 `board-tab-overview` / `board-tab-my-packs` / `board-tab-publish-history`；概览有真实数据（11 我的包 / 18 已发布版本 + 最近事件流）
+    - `wanxing` — 「萬星：建设中」空态（“这条线还没有可读的上游数据。看板只呈现真实数据，不填占位数字”），不是占位数字
+    - `wire` / `lex` — `board-<line>` 就位，页签结构与断言一致
+    - `base` — 不是缺看板，是**宿主态**：`data-testid="board-host-line"`、文案「壹座是宿主，不设线看板」，源码 `BoardsPage.tsx:187` 的 `HOST_LINES.has(line) && (error || !data)` 分支。首轮把它记成 `testid=0` 是我等得太短 + 误判，已订正
+  - 取证坑（值得记）：固定 `waitForTimeout(3500)` 会把仍在加载的看板拍成转圈；`facet` 必须等 `[data-testid="board-<line>"]` 出现（实测 3.5s 不够）
   - DOM 级已验（2026-11-10，本地，独占端口、**零污染信号**）：六条端口各自隔离后重跑 `E2E_PORT=3311 E2E_FACET_PORT=4711 E2E_FAKE_MCP_PORT=3319 E2E_REGISTRY_PORT=4719 E2E_REGISTRY_URL=http://127.0.0.1:4719 E2E_DEAD_LLM_PORT=3317`，`line-boards-ux` + `agents-tabs` + `market-card-relation` **19/19 绿**（35.5s，0 次 EADDRINUSE / legacy fetch failed）。页签集合与选中态在真实渲染里成立；余的只有「线上、五条各一张图」，缺平台登录会话
   - 前一次 19/19（27.6s）作废：那次吃了 5 个污染信号，跑的是别人进程里的 stub——同一批断言、但出处不干净，已用上面这次取代
   - 本地留档已完成（真 dist + 真浏览器）：`evidence/walkthrough-2026-11-10/board-{facet,wanxing,wire,lex,base}-1440.png` 五张。看图确认：lex 四页签就位、萬星收成一处说明且无页签条、base 走宿主文案
