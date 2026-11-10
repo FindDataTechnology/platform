@@ -77,6 +77,34 @@ deploymentKeyForAgent(packId, agentId, deployer = null) {
 
 `intro-*` 五个部署**在 `deployments` 里齐全、在 `deployment_keys` 里没有行**（它们部署于 2026-10-30 前后，`deployedBy=aloadtree@gmail.com`，`skills=[]`），于是席位能路由（agentPath 有效）但结算找不到计费键。错误的**文案是误导性的**——"no such deployment" 掩盖了真正缺失的是计费键。
 
+## 两条路线的影响面、回滚成本与先后顺序
+
+### ① 补发计费键（回填 `deployment_keys`）
+
+**改哪里**：只动数据，不动代码。按 `deployments` 里缺少对应键的行，生成 `deployment_keys`（`key_ref` / `key_value` / `deployer`），五个 `intro-*` 各一行。
+
+- **影响面**：仅"今后还能结算"——`intro-*` 五席从"能答不能算账"变成"答了就记账"。**不追溯**：已发生的 10 次作答（演示房 `answers=10`）不会补账，历史账本不变。
+- **风险点**：①`key_value` 从哪来。若由 sub2api 侧签发，则需先确认它在对方系统里有对应主体，否则补了键也会在真正扣费时报错（把 404 换成 4xx）。②`deployer` 必须与部署行一致（`aloadtree@gmail.com`），否则 `deploymentKeyForAgent` 带 `deployed_by` 查询仍会落空——这一条是 ① 最容易做错的地方。
+- **回滚成本**：**低且干净**。删掉这五行即回到今天的状态（`DELETE FROM deployment_keys WHERE pack_id='bTnrv2P…' AND agent_id LIKE 'intro-%'`），无代码回滚、无镜像重出。
+- **验证成本**：一次 `curl -i` 打五席即可（期望 `200 {"settled":true,"duplicate":false}`）；再加一次真机提问，看 `pack_host_settlements` 增行、日志无 `settle failed`。
+
+### ② 结算侧降级（区分"无计费键"并如实标注）
+
+**改哪里**：`facet` 的 `packs-internal-routes.js`（404 文案/状态码，如 409 + `{"error":"no billing key"}`）＋ `paas` 的 `gateway/zhiyu/agent-lane.js`（结算失败不再只 `console.warn`，要让回合结算记录里带"未计费"标注）。
+
+- **影响面**：**所有**包、所有部署——不只是智语。任何调用 host-settle 的路径都会看到状态码/文案变化，若上游有按 404 分支的逻辑，会被打断（需先 grep 消费方）。
+- **风险点**：这是跨服务契约改动（facet ↔ paas），且 `agent-lane.js` 的标注要落进回合记录，涉及 `captureTurnOutcome` 的字段形状——比 ① 大一个量级。
+- **回滚成本**：**中**。代码改动需重新出片 + 滚版；且若已把"未计费"写进历史回合记录，回滚代码不会回滚数据。
+- **验证成本**：两个仓分别出片；还要造一次"无键部署"的样本才能验降级路径。
+
+### 先后顺序（建议）
+
+1. **先 ②，后 ①**（与我最初的直觉相反，理由是判据而非偏好）：② 是**观测能力**——它让"有多少部署在裸答"变成可见事实；没有它，①补完五席之后，**下一个漏签的部署仍然静默裸答**，我们只在有人翻日志时才知道。先把"看不见"变"看得见"，再补已知的五个。
+2. ② 落地后，用它的输出**重新数一遍**真实缺键面（可能不止 `intro-*` 五个），再执行 ①。
+3. ① 单独一次 dry-run → apply，可随时 `DELETE` 回滚，不留代码债。
+
+**如果你只想做一件**：做 ①（立刻止损、可回滚、零代码）；但要接受"下次还会静默漏"。**如果要做对**：② 在前。
+
 ## What Changes
 
 （本单先记录与定性。修复方案见任务，实施前需一次决策：是**补发计费键**还是**让结算对无键部署优雅降级**。）
