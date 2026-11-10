@@ -46,6 +46,7 @@
   - 注：e2e 必须先 `npm run web:build:e2e`——直连 server.js 的 dist 不会自动重编（本项目既有约束）
 - [x] 5.4 `openspec validate unify-line-board-tabs --strict` 绿 —— 验证：命令输出 `is valid`
 - [ ] 5.5 线上走查：`/boards/{facet,wanxing,wire,lex,base}` 五条各一张截图存档，页签数与状态与上述断言一致 —— 验证：截图留档 + 逐条勾选
+  - DOM 级已验（2026-11-10，本地，不替代线上截图）：`e2e/line-boards-ux.spec.js` + `e2e/agents-tabs.spec.js` + `e2e/market-card-relation.spec.js` 三条一起跑 **19/19 绿**（27.6s）。即页签集合、选中态、卡片三态在真实渲染里成立；余的只有「线上、五条各一张图」这件事，缺平台登录会话
   - 本地留档已完成（真 dist + 真浏览器）：`evidence/walkthrough-2026-11-10/board-{facet,wanxing,wire,lex,base}-1440.png` 五张。看图确认：lex 四页签就位、萬星收成一处说明且无页签条、base 走宿主文案
   - **部署产物已验（2026-11-10，不需要登录）**：线上 `BoardsPage-<hash>.js` chunk 内命中 `board-line-construction`、`board-host-line`、`board-tab-` 三处标记——即看板这三处改动的**代码确已在生产**；配合「提交 `68db953e` 是生产基线 `0e80d9a17` 的祖先」，线上行为与本地一致
   - 仍待：登录会话下的五条 `/boards/*` 截图（生产数据下的页签数与状态）
