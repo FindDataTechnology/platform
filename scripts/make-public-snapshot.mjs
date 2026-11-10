@@ -243,6 +243,11 @@ const EXCLUDE_PATHS = new Set([
   // 供给域路线图（2026-11-07 禁品扫描拦下）：Studio 迁入挂账段含 cheap-3 旁路
   // 与出片/走查排期，属内部规划文档、非公开交付物，同 registry-maintenance 一类。
   "docs/supply-domain-roadmap.md",
+  // 个人代理上产记录（2026-11-10 禁品扫描拦下，3 处）：内部镜像仓（hkccr/ccr 全路径）、
+  // gitops 私有仓与其 gitee/main 提交、生产 pod 名与 digest。同上面两条一类：真源在
+  // 私有仓，属内部运维文档，不入公开快照。发现方式值得记住——撤掉上面三份生态文档的
+  // 排除后重跑本脚本，闸门才把这份挡出来；在此之前**当前 HEAD 根本出不了快照**。
+  "docs/deploy-record-personal-agent-2026-11-10.md",
 ]);
 // internal health MCP: README is operator-facing (tailnet mesh IPs, SSRF
 // allowlists, DSN handling) — not curated for the public drop (2026-10-06).
