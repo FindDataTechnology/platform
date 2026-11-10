@@ -1424,7 +1424,73 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
     return days * 86_400_000;
   }
 
-  function appendTurnEvent(event) {
+  // rotate-cron-session-on-context-pressure 4.1: the two diseases have OPPOSITE
+  // cures (rotate the session vs. do less per round), so a pressure row has to
+  // say which one it was. The two inputs live in different places — the
+  // runtime's window rides the turn's own detail, the PREVIOUS round's cacheRead
+  // rides an earlier row — so the attribution is filled here, where both are
+  // reachable in one transaction. cron-runner's `attributionFor` does the same
+  // judgement; it cannot see the previous row, so it only fires when a caller
+  // happens to hand it one (it never does today).
+  //
+  // Keyed on member, not session: a fleet round mints a fresh child session id
+  // every round (`cron-<id>#r<ts>`), so "the previous round" is the previous ROW
+  // OF THIS POST. Looking it up by session would find nothing on every fleet post.
+  //
+  // Absent stays absent. No previous row, or no window, means no `cause` — a
+  // guess here would name the wrong cure and the wrong cure rotates a session
+  // that did not need rotating.
+  const PRIOR_CACHE_RATIO_FOR_ACCUMULATION = 0.7; // must match cron-runner's attributionFor
+  function fillContextCause(event) {
+    const detail = event?.detail;
+    if (!detail || detail.contextPressure !== true) return event;
+    if (detail.cause !== undefined) return event; // caller already said why
+    const window = Number(detail.contextWindow);
+    if (!Number.isFinite(window) || window <= 0) return event;
+    if (!event.memberId) return event;
+    let row = null;
+    try {
+      // The current row is not inserted yet, so "latest for this post" IS the
+      // previous round.
+      row = db.prepare(
+        "SELECT usage_cached_input, usage_input FROM member_turn_events WHERE member_id = ? ORDER BY id DESC LIMIT 1",
+      ).get(event.memberId) ?? null;
+    } catch {
+      return event; // a table without the column (mixed-version window) reads as absent
+    }
+    if (!row) return event;
+    // Which number answers "how full was it last round"? `cacheRead` is the
+    // accumulating part, so it wins when the runtime reported it. But it is a
+    // nullable ALTER column and half of production's rows are NULL (measured
+    // 2026-11-10) — so fall back to the round's own input tokens rather than
+    // publishing nothing. `priorBasis` says which one was used, because "0.03 of
+    // the window from cache" and "0.03 from input" are not the same claim.
+    const cache = row.usage_cached_input;
+    const input = row.usage_input;
+    let prior = null;
+    let basis = null;
+    if (cache !== null && cache !== undefined && Number.isFinite(Number(cache))) {
+      prior = Number(cache);
+      basis = "cache";
+    } else if (input !== null && input !== undefined && Number(input) > 0) {
+      prior = Number(input);
+      basis = "input";
+    }
+    if (prior === null || !Number.isFinite(prior) || prior < 0) return event;
+    const ratio = prior / window;
+    return {
+      ...event,
+      detail: {
+        ...detail,
+        cause: ratio >= PRIOR_CACHE_RATIO_FOR_ACCUMULATION ? "history_accumulation" : "single_round_too_large",
+        priorCacheRatio: Math.round(ratio * 100) / 100,
+        priorBasis: basis,
+      },
+    };
+  }
+
+  function appendTurnEvent(rawEvent) {
+    const event = fillContextCause(rawEvent);
     const base = [
       event.fleetId,
       event.memberId,
