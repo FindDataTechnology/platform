@@ -185,3 +185,23 @@ node --test --test-timeout=90000 scripts/<file>.mjs
 1. 别只看 `fail 0` 判绿——"通过但吃满超时"是产品在空等，要看 `duration_ms`。
 2. 对照组必须在同一棵树上；跨 rebase 比失败集会把新合进来的提交算到被测变量头上。
 3. 并发 6 + 60 秒预算会把整族重型 cell 测试一起判红（过载），那不是逻辑缺陷。
+
+---
+
+## 模块 2 · 结论（2026-11-10 已修，随下一片出片）
+
+**结论**：两处裸 `"persona"` 分流都属**真 persona-only**，已按 ratchet 自己的出口补 `persona-only:` 理由（不改判据）。
+
+| 位置 | 为什么审计官不适用（可核对的事实） |
+|---|---|
+| `server/cron-runner.js` 并行策略说明 | `results` 是 `runClusterTurn` 自产的成员结果，`kind` 只取 `skip`/`a2a`/`persona` 三档（三处 push 在 1616/1621/1661），**永不为 `auditor`** |
+| `server/cron-runner.js` 舰队 persona 回合就绪前置门 | `job.targetType` 取值域 `{persona, cluster, a2a, tool}`，`auditor` **不是 targetType**（是成员 `targetKind`，解析后落到 persona 车道） |
+
+**为什么选注释不选 `isPersonaBackedTargetKind`**：`PERSONA_BACKED_KINDS = ["persona","auditor"]`，改成它会把两处判据**放宽到"persona 族"**，审计官回合将开始吃到本不该吃的门——那是静默的行为变更，不该混在注释修复里。
+
+**验证**：`test-kind-dispatch-ratchet` **2/2 绿**（含其自带的"能抓到合成违规"反证，不是自证）；`git diff` 6 行全为注释、零删除；相邻套件 **66/66 绿**（fleet-runs / fleet-core / cron-parity / tool-posts）。
+
+**§3.1 判定（law-bench/platform）**：**线上未含本修复，需随下一片出片；但此刻不单独重滚**。
+- ① 运行时证据：运行中 pod `platform-7bcdbc4bc4-rj8zq`（`sha-528eea6`）内 `grep -c "persona-only:" /app/server/cron-runner.js` = **0** → 线上没有这条注释
+- ② 血缘证据：本次改动提交在 `d34e3a8ef` **之后**（`rev-list --left-right --count d34e3a8ef...HEAD` = **9 0**），所以线上那片不含它
+- 按 §3.1：① 不成立 ⇒ **不能复用**；但这条是**纯注释/文档级修复**（零行为改动，只让 ratchet 闸转绿），没有让线上变好的用户可见效果 ⇒ **不值得为它单独跑一次出片**（Recreate 换片有秒级中断）。随下一片自然带上即可。
