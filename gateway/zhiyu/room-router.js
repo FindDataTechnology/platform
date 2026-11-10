@@ -248,14 +248,20 @@ export function createRoomRouter({
           // key meant every demo turn answered free while nobody noticed.
           const unbilled = err?.code === "NO_BILLING_KEY";
           if (unbilled) {
+            // expected=true only when the room DECLARED itself a showcase
+            // (declare-zhiyu-keyless-showcase-rooms): same row, different
+            // meaning — "free by design" vs "someone forgot a billing key".
+            const expected = room.billingMode === "showcase";
             store.messageAppend({
               roomId: room.id,
               kind: "event",
               content: "",
               visibility: "shared",
-              meta: { event: "settle_unbilled", memberId: target.id, display, seq: row.seq, code: err.code, minutes },
+              meta: { event: "settle_unbilled", memberId: target.id, display, seq: row.seq, code: err.code, minutes, expected },
             });
-            console.warn(`[zhiyu] settle unbilled (no billing key) for ${target.ref} in ${room.id} (seq ${row.seq})`);
+            console.warn(
+              `[zhiyu] settle unbilled (no billing key, ${expected ? "expected: showcase room" : "CONFIG GAP"}) for ${target.ref} in ${room.id} (seq ${row.seq})`,
+            );
             captureTurnOutcome({
               room, target, message, visibility,
               outcome: "ok", body: trimmed, durationMs: Date.now() - startedAt,

@@ -37,6 +37,7 @@ interface RoomDetail {
   idleMinutes: number;
   replyCap: number | null;
   dailyBudgetTurns: number | null;
+  billingMode?: "billed" | "showcase";
 }
 
 interface StreamRow {
@@ -86,6 +87,8 @@ const EVENT_LABEL_KEYS = new Set([
   "agent_busy",
   "agent_failed",
   "agent_failed_retryable",
+  "settle_unbilled",
+  "settle_unbilled_expected",
   "agent_declined_insolvent",
   "pass",
   "all_passed",
@@ -122,6 +125,7 @@ export function ZhiyuRoomPage() {
   const [inviteForm, setInviteForm] = useState({ kind: "user", ref: "", onBehalfOf: "", display: "", historyGrant: "join_from" });
   const [capForm, setCapForm] = useState("");
   const [budgetForm, setBudgetForm] = useState("");
+  const [billingModeForm, setBillingModeForm] = useState<"billed" | "showcase">("billed");
   // Website-embed management (add-zhiyu-website-embed group 5, owner only).
   const [widgetStatus, setWidgetStatus] = useState<{
     enabled: boolean;
@@ -146,6 +150,7 @@ export function ZhiyuRoomPage() {
       setMyMemberId(d.myMemberId);
       setCapForm(d.room.replyCap != null ? String(d.room.replyCap) : "");
       setBudgetForm(d.room.dailyBudgetTurns != null ? String(d.room.dailyBudgetTurns) : "");
+      setBillingModeForm(d.room.billingMode === "showcase" ? "showcase" : "billed");
       setError(null);
     } catch (err) {
       setError((err as Error).message);
@@ -585,7 +590,12 @@ export function ZhiyuRoomPage() {
               // marks 429/5xx/connection failures retryable, and the room should
               // say "正忙，稍后再点" instead of a flat failure.
               const baseKey = String(row.meta?.event ?? "");
-              const key = baseKey === "agent_failed" && row.meta?.retryable === true ? "agent_failed_retryable" : baseKey;
+              const key =
+                baseKey === "agent_failed" && row.meta?.retryable === true
+                  ? "agent_failed_retryable"
+                  : baseKey === "settle_unbilled" && row.meta?.expected === true
+                    ? "settle_unbilled_expected"
+                    : baseKey;
               // A system row whose content IS the message (e.g. the guest
               // greeting) renders its text; meta-only rows keep the label.
               return (
@@ -920,6 +930,19 @@ export function ZhiyuRoomPage() {
                 <Input type="number" min={1} value={budgetForm} onChange={(e) => setBudgetForm(e.target.value)} placeholder={t("zhiyu.settings.budgetPlaceholder")} />
               </div>
             </div>
+            <div className="space-y-1.5">
+              <Label>{t("zhiyu.settings.billingMode")}</Label>
+              <select
+                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                value={billingModeForm}
+                onChange={(e) => setBillingModeForm(e.target.value as "billed" | "showcase")}
+                data-testid="zhiyu-settings-billing-mode"
+              >
+                <option value="billed">{t("zhiyu.settings.billingModeBilled")}</option>
+                <option value="showcase">{t("zhiyu.settings.billingModeShowcase")}</option>
+              </select>
+              <p className="text-xs text-muted-foreground">{t("zhiyu.settings.billingModeHint")}</p>
+            </div>
             <div className="flex gap-2">
               <Button
                 variant="outline"
@@ -929,6 +952,7 @@ export function ZhiyuRoomPage() {
                       await jcall("PATCH", `/api/zhiyu/rooms/${roomId}`, {
                         ...(capForm.trim() ? { replyCap: Number(capForm) } : { replyCap: null }),
                         ...(budgetForm.trim() ? { dailyBudgetTurns: Number(budgetForm) } : { dailyBudgetTurns: null }),
+                        ...(billingModeForm ? { billingMode: billingModeForm } : {}),
                       });
                       await load();
                     } catch (err) {

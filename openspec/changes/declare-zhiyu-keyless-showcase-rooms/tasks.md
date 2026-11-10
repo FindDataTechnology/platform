@@ -13,11 +13,11 @@
 
 ## 2. 代码化（apply 阶段）
 
-- [ ] 2.1 `zy_rooms` 增 `billing_mode` 列（`billed` 默认 / `showcase`），走库内守护式增量（与 `proactive_greeting` 同型，禁裸 ALTER 抛错）；验证：旧库实测补列、旧行默认 `billed`
-- [ ] 2.2 房间设置面可切换 `billing_mode`，房间详情暴露该字段；验证：PATCH 后 GET 读回、非主办 403
-- [ ] 2.3 `settle_unbilled` 事件 meta 增 `expected: true|false`（`billing_mode==='showcase'` 为 true）；验证：两间房各造一次无键应答，断言 expected 分别为 true/false
-- [ ] 2.4 界面文案区分「预期未计费」与「配置缺口」；`EVENT_LABEL` 仍不含 `settle_unbilled`（访客侧不可见，已实测）
-- [ ] 2.5 演示房置为 `showcase`；验证：GET 房间详情读到、事件行 `expected:true`
+- [x] 2.1 `zy_rooms` 增 `billing_mode` 列（`billed` 默认 / `showcase`），走库内守护式增量（与 `proactive_greeting` 同型，禁裸 ALTER 抛错）；验证：旧库实测补列、旧行默认 `billed`
+- [x] 2.2 房间设置面可切换 `billing_mode`，房间详情暴露该字段；验证：PATCH 后 GET 读回、非主办 403
+- [x] 2.3 `settle_unbilled` 事件 meta 增 `expected: true|false`（`billing_mode==='showcase'` 为 true）；验证：两间房各造一次无键应答，断言 expected 分别为 true/false
+- [x] 2.4 界面文案区分「预期未计费」与「配置缺口」（五语各两条：`settle_unbilled` / `settle_unbilled_expected`）；访客壳 `EVENT_LABEL` 仍不含该键 ⇒ 访客不可见（已实测）；站内房间页按 `meta.expected` 选词条
+- [ ] 2.5 演示房置为 `showcase`（**需上产后执行**：现网仍是旧代码，无 billing_mode 列）；验证：GET 房间详情读到、事件行 `expected:true`
 
 ## 3. 收尾
 

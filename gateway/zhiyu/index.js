@@ -489,6 +489,17 @@ export function registerZhiyuRoutes(app, {
       store.roomSetProactiveGreeting(auth.room.id, v);
       events.push({ event: "proactive_greeting_toggled", enabled: v });
     }
+    // Showcase mode (declare-zhiyu-keyless-showcase-rooms): an explicit,
+    // owner-set declaration that this room runs on free quota on purpose, so a
+    // keyless seat's turn is "expected unbilled" rather than a config gap.
+    if (req.body?.billingMode !== undefined) {
+      const v = req.body.billingMode;
+      if (v !== "billed" && v !== "showcase") {
+        return res.status(400).json({ error: "billingMode must be 'billed' or 'showcase'" });
+      }
+      patch.billingMode = v;
+      events.push({ event: "billing_mode_changed", billingMode: v });
+    }
     const room = store.roomPatch(auth.room.id, patch);
     for (const meta of events) emit(auth.room.id, "system", "", meta);
     res.json({ room: { ...room, effectiveReplyCap: effectiveCap(room) } });
