@@ -78,13 +78,19 @@ route=deputy 3），类别->路由分布也一字未变。这是稳态，不是�
    若 0/2 ContainerCreating → 报「取不到数据：容器未就绪」，不重试超过两次。
    就绪后 pod 内执行 fetch("http://127.0.0.1:3100/healthz")。非 200 立即上报并停止。
 
-2) kubectl cp 脚本进 pod 的 /tmp 再 node 执行，统计：
-   - POSTDEPLOY：上产后新增数 / 带 category 数 / 非空率（submitted_at >= 2026-11-10T05:25+08:00）
-   - ROUTE 与 BYCAT：按 route 与 类别->route 分组计数
-   - TURNS：近 24h 回合 / 失败 / 其中 detail.reported=true（已报数被掐断）
-   - ERR：真失败的前三类错误
-   - DEPUTY_ITEMS：route=deputy 的条目原文（岗位|类别|前 70 字）
-   注意 submitted_at / started_at 都是 epoch 毫秒整数。
+2) **不要手写统计代码**——用仓库里那份唯一的探针（口径已在代码里，勿再复制副本）：
+
+       P=$(kubectl --context cheap-ts -n fd-prod get pods -o name | grep 'platform-' | grep -v demo | head -1 | cut -d/ -f2)
+       kubectl --context cheap-ts -n fd-prod cp scripts/observe-personal-agent-gates.cjs "$P:/tmp/probe.cjs" -c platform
+       kubectl --context cheap-ts -n fd-prod exec "$P" -c platform -- sh -c 'TURN_WINDOW_H=24 node /tmp/probe.cjs'
+
+   它已输出：POSTDEPLOY / LAST24H 双口径、ROUTE、BYCAT、TURNS（失败拆两半）、
+   REALFAIL（真失败率）、ERR_REAL、DEPUTY_CUM/DEPUTY_24H、ALL、GATE（三闸门判定）。
+
+   两条口径纪律（写在脚本里，别在回报里改）：
+   - tool 岗的 "Unknown agent preset" 单独计数、**不计入真失败率**（那是 server 未挂载，不是回合失败）；
+   - **真失败率看 24h 口径，不要只看 6h**——实测 2026-11-11：6h 为 18%、24h 为 36%，
+     只报 6h 等于长期盯着一小段相对好的窗口。
 
 3) 追加基线台账（唯一允许的写操作，只写这一份文档）：
    文件：/Users/chengsishi/finddata/paas/docs/personal-agent-activation-baseline-2026-11-10.md
