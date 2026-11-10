@@ -75,7 +75,21 @@
   - 线上实做（2026-11-11，公示测试号 `platform-test@findmail.com`，`/agents?tab=mine`）：**链路每一环都验到了，但「发布成功」这一半没走通**，故未勾
   - 已验证（真实草稿，非夹具）：`POST /api/pack-author/save` 生成真草稿（「发布链路验证包」，3 技能）→ 卡片显示「草稿 | 3 个技能 · 0 个工具 · 0 个角色」；`publish-checklist` 渲染且判「全部通过，可发布」；`pack-draft-trial` 可点，弹出「装进工作台试用」；`pack-draft-relation` 渲染为「尚未发布」
   - **「有 3 条待修」这个前置在本 cell 造不出来**（实测三种都试过）：① `GET /api/pack-author/market-servers` 返回 `{"servers":[]}`，没有可选 MCP ⇒ 出不了 `toolsFace` 行；② `manifestToDraftFields` 不映射 `domain`/`audience`，这两类选词只能编辑器里改 ⇒ 出不了 `vocabulary` 行；③ 三个技能都缺英文时 `POST /api/packs/coverage` 确实报 6 条 missing（含 `skills['…'].description` ×3），但**本地清单不消费它**（`enCoverage` 行只在服务端 422 `official_en_coverage_incomplete` 时才由 `rowsFromRefusal` 产生），所以清单仍是「全部通过」
-  - **发布没走通的具体现象**：点 `pack-draft-publish` 后 `pack-draft-relation` 仍为「尚未发布」、页面无成功提示。`publish()` 是 `save()` → `api.publishPack()` → `markDraftPublished()`，失败只 `setError()` 不弹窗，自动化里抓不到错误文本（section 文本为空）；另外 `save` 每次都以新 id 落库（`draftId` 未生效），一次走查生成了 3 份草稿
+  - **发布这一环的真相（用网络取证，取代我先前的错判）**：点发布后真实链路是
+    `PUT /api/pack-drafts/<id>`（保存，200）→ `POST /api/packs`（发布）
+    → 先 **422 `official_en_coverage_incomplete`**（0/4 英文覆盖），补齐英文后再发
+    → **502 `facet service unreachable: fetch failed`**。
+    所以「发布静默失败、页面无提示」是我读错容器得出的错误结论，已作废：`publish()`
+    的失败是**有提示的**（`official_en_coverage_incomplete` 分支还会 `setGateGaps` 逐条列出缺口）
+  - **英文门已验通**：按 `assembleEnOverlay` 的形状把 `i18n.en.{name,description,tags,skills}` 写进
+    draft entries 后，422 消失、请求推进到 `POST /api/packs` —— 即「修完 → 再发布」这一步成立
+  - **最后一击被 facet 服务阻塞**：`facet.finddatatech.cloud` 实测 0/8 全 502。根因查清：
+    cheap1 `127.0.0.1:3001` 仍被 autossh（pid 581/582）占着，但远端
+    `100.64.0.12:3200` **Connection refused**——cheap-3 上 facet 进程不在（该机只有
+    6 个 postgres/caddy 容器，无 facet/dsh 容器、无 systemd、无 node 进程）。
+    发布必须经 facet 写入，所以这不是我这边能绕的
+  - 待解：facet 该以什么方式跑在 cheap-3（容器/unit/镜像名），或它是否已迁到 k3s
+    需改 cheap1 Caddy 上游——两条都要动生产，等方向
   - 已清理：三份验证草稿 + 一份既有空草稿全部 `DELETE /api/pack-drafts/<id>` → 200，`drafts` 回到 `[]`（没留垃圾，也没发布任何包）
   - **仍未勾的原因**：唯一未验的是「发布后 relation 变成『与线上 v1 一致』」。要验它得有人在浏览器里真点一次发布（或先把 publish 的静默失败改成看得见的错误）——这条留给人工，或等 4.9 的拒绝分级把 publish 失败也变成可读提示后再自动化
   - 线上只读面已取（2026-11-10）：登录后 `facet` 看板「我的智能体」列出真实包（餐饮行业监测团队 v2 / 公开…）、「发布记录」列出真实发布事件（2026/11/8 00:59:24…）；截图 `facet-my-packs-1440.png`、`facet-publish-history-1440.png`
