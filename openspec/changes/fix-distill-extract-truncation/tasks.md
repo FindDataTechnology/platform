@@ -96,6 +96,8 @@ HAVING pending > 0;
 
 ## 4. 收尾
 
-- [ ] 4.1 全量测试与 `npm run leak-check` 通过。verify：`npm test` 全绿、leak-check 退出码 0
+- [x] 4.1 全量测试与 `npm run leak-check` 通过。verify：`npm test` 全绿、leak-check 退出码 0
+  - 2026-11-10 自查复跑：`npm test` 204 passed / 0 failed；`node scripts/leak-check.mjs` exit=0（138 files, 0 hits，未接管道以免吃掉退出码）。
 - [ ] 4.2 更新 `docs/distill-cost-tuning.md`：把「假设的杠杆」与「实测的杠杆」并列保留，结论以实测为准。verify：文档中出现的数字与 3.1 的表一致
-- [ ] 4.3 `openspec validate fix-distill-extract-truncation --strict` 通过。verify：退出码 0
+- [x] 4.3 `openspec validate fix-distill-extract-truncation --strict` 通过。verify：退出码 0
+  - 2026-11-10 自查复跑：valid，exit=0。
