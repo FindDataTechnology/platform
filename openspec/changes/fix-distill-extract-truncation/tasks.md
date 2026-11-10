@@ -38,6 +38,57 @@
 >
 > **判据本身的含义**：`truncated_runs` 不动时不要下任何结论——先分清是「未触顶」还是「根本没跑」。
 
+### 一条命令列出合格观测目标（2026-11-10 实测通过）
+
+四条判据落成一条只读命令，直接给出 `eligible` 列表与逐条判据位。**只读两个库、不触发任何蒸馏**：
+
+```bash
+kubectl --context <CTX> -n <NS> exec deploy/fd-memory -c fd-memory -- node -e '
+const {DatabaseSync}=require("node:sqlite"),fs=require("fs");
+const CAP=+(process.env.FD_MEMORY_DISTILL_DAILY_TOKENS??600000),COST=35000,NOW=Date.now();
+const day=new Date().toISOString().slice(0,10);
+const tb=new DatabaseSync("/data/tokens.db",{readOnly:true});
+const used=new Map(tb.prepare("select owner_key,tokens from distill_budget where day=?").all(day).map(r=>[r.owner_key,r.tokens]));
+tb.close();
+const out=[];
+for(const root of fs.readdirSync("/data/owners").filter(r=>r.startsWith("d-"))){
+  const p=`/data/owners/${root}/db/memory.sqlite`; if(!fs.existsSync(p))continue;
+  const hr=CAP-(used.get(root)??0);
+  let db; try{db=new DatabaseSync(p,{readOnly:true})}catch{continue}
+  for(const s of db.prepare("select project,obs_cursor,next_attempt_at from distill_state").all()){
+    const m=(db.prepare("select max(id) m from observations where project=?").get(s.project)||{}).m??0;
+    const pending=m-(s.obs_cursor??0);
+    if(pending<=0)continue;
+    const c=[(s.obs_cursor??0)>0,true,hr>=COST,(s.next_attempt_at??0)<=NOW];
+    out.push({root,project:s.project,obs:s.obs_cursor,pending,hr,ok:c.every(Boolean),c});
+  }
+  db.close();
+}
+out.sort((a,b)=>(b.ok-a.ok)||(b.pending-a.pending));
+for(const r of out.slice(0,10))console.log(`${r.ok?"OK":"--"} ${r.root.slice(0,24)}/${r.project.slice(0,16)} obs=${r.obs} pending=${r.pending} headroom=${r.hr} [obs:${r.c[0]?1:0} pend:${r.c[1]?1:0} hr:${r.c[2]?1:0} nobackoff:${r.c[3]?1:0}]`);
+console.log(`total=${out.length} eligible=${out.filter(r=>r.ok).length}`);
+'
+```
+
+为什么不是一条纯 SQL：`distill_state` / `observations` 在每个 owner 根自己的
+`db/memory.sqlite` 里，而日账本在 `/data/tokens.db`——跨库要 `ATTACH`，且 SQLite CLI
+不在镜像内（只有 `node:sqlite`）。上面的命令等价于「每个根 `ATTACH` 账本库后跑一次 SQL」，
+但可直接执行。若某环境有 `sqlite3`，单个根的等价 SQL 是：
+
+```sql
+ATTACH '/data/tokens.db' AS t;
+SELECT s.project, s.obs_cursor, MAX(o.id) - s.obs_cursor AS pending
+FROM distill_state s LEFT JOIN observations o ON o.project = s.project
+WHERE s.obs_cursor > 0
+  AND s.next_attempt_at <= strftime('%s','now') * 1000
+GROUP BY s.project
+HAVING pending > 0;
+-- 余量判据单独查：SELECT tokens FROM t.distill_budget WHERE owner_key='<root>' AND day=date('now');
+```
+
+**输出怎么读**：`OK` = 四条全过、可作观测目标；`--` = 至少一条不过，方括号里是哪一条。
+`pending` 越大，一次性送进 extract 的批越大，越可能撞 6,000 天花板——越可能真正走到「扣游标」。
+
 ## 3. 摊薄的依据（不改参数，只出结论）
 
 - [ ] 3.1 用 1.2 的指标与 7.1 的 stage 分布，产出「每条材料成本」的实测表（当前 CHUNK=2 vs 假设 chunk=8/20）。verify：表格里每个数字都能指到具体的 stage 累计值与 items 总数
