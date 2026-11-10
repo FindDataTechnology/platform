@@ -142,3 +142,46 @@ gh workflow run image --repo scs001/platform-image-verify --ref supply-only
 实测 run `42691993497` → **`completed success`**，步骤是 `Build image (load, no push)`。这条证明的是「按当前 Dockerfile 清单真能 build 出镜像」，比 `test-facet-image-files.mjs` 的"清单=导入闭包"又硬一层——那个只比清单，这个真跑 build。
 
 **这一条覆盖了 ① 的 Dockerfile 缺口（`facet/machine-paths.js` 未进 COPY 会 import 失败）。** 出片前不必再单独验 Dockerfile。
+
+---
+
+## plaza 已刷新（2026-11-10，实做记录）
+
+**结论：内容已从 11-05 旧快照换成 11-10 新快照，线上实测一致。**
+
+| 项 | 旧 | 新（线上） |
+|---|---|---|
+| 总条数 | 864 | **735** |
+| packs | 82 | **100** |
+| skills | 265 | **108** |
+| mcp | 22 | **26** |
+| generatedAt | 2026-11-05 | **2026-11-10** |
+
+`catalog.counts` 与按 category 实测逐项相等（pack 100 / skill 108 / mcp 26 / facade 18 / official-data 483）。
+
+**内容大减要说明**：skills 265→108，少的 164 条**逐个抽查确认已下架**（`/api/skills-catalog/<name>/content` 也 404），不是列表可见性问题。旧快照对外宣称 164 个不存在的技能，比数字变小更糟。
+
+### 怎么发的（重要：别直接跑 deploy-plaza.sh）
+
+`scripts/deploy-plaza.sh` 会**就地重写 `site-plaza/generated`**，而该目录**是 git 跟踪的**——在本工作区跑会给共享工作树留一个 864→735 的大 diff（多会话并发时尤其危险）。
+
+等价且不脏树的做法：
+
+```bash
+# 1) 导出到临时目录并确认门禁通过
+node scripts/plaza-export.mjs --out /tmp/plaza-refresh --allow-stale   # EXIT=0 才继续
+# 2) 用新导出 + 站点文件自己打 tar（不要用 site-plaza/generated）
+mkdir -p /tmp/plaza-ship && cp -R site-plaza/{index.html,style.css,script.js,locales,deploy} /tmp/plaza-ship/
+cp -R /tmp/plaza-refresh /tmp/plaza-ship/generated
+COPYFILE_DISABLE=1 tar --no-xattrs -czf /tmp/plaza-fresh.tar.gz -C /tmp/plaza-ship .
+# 3) 上传后跑 plaza-stage.sh（仓里那份，不另写）
+scp -q /tmp/plaza-fresh.tar.gz root@103.236.89.212:/tmp/
+ssh root@103.236.89.212 'bash -s' -- /tmp/plaza-fresh.tar.gz /srv/agent-plaza-site < scripts/plaza-stage.sh
+# 4) 四路径自检（连 deploy-plaza.sh 的 ③b 逻辑）
+for u in /llms.txt /llms-full.txt /catalog.json /robots.txt; do
+  curl -s -o /dev/null -w "$u %{http_code} %{content_type}\n" "https://agent.finddatatech.cloud$u"; done
+```
+
+**根因备忘**：`/srv/agent-plaza-site` 根目录原本**一份机器面都没有**（三份只在 `generated/` 下），旧脚本只拷过 `llms.txt`。这正是 `fix-supply-machine-faces` 任务 2.1 修的缺口。
+
+**仍未自动化**：这次是人工一次性发布。要它自己跟上市场，仍需任务 4.2（配 `PLAZA_DEPLOY_HOST`/`PLAZA_DEPLOY_KEY` 让 `plaza-refresh.yml` 定时跑）。
