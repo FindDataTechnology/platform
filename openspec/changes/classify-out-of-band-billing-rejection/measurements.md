@@ -635,6 +635,32 @@ owner 在裁决单勾 L5。
 2. `resources: {}` → 无 limit 时与 platform 共节点会互相挤，也无从判断是否该扩；
 3. 钉单节点（`nodeSelector`）时，该节点容量不足会直接 FailedScheduling，缺兜底。
 
+**事故与恢复：`liuliangjkiimypbdzxa` 的 DiskPressure 打掉三个服务（2026-11-11 03:1x–03:4xZ）**
+
+我滚 facet 时撞上它**已经不可调度**，事实链（全部实测）：
+
+| 项 | 值 |
+|---|---|
+| 节点条件 | `DiskPressure=True`，污点 `node.kubernetes.io/disk-pressure=:NoSchedule`（`lastTransition 19:18:27Z`） |
+| 受影响 | 三个钉死在该节点的服务全 1/0：**facet / infra-telemetry / search-relay**（端点 `ready=False`） |
+| facet 症状 | 旧 pod `exitCode 137`（liveness 超时被杀）；新 pod 反复 `FailedScheduling: 6 node(s) didn't match node affinity/selector` |
+| kubelet 视角 | capacity 32.14G、**available 8.74G（27.2%）** |
+| 节点实际占用 | / 22G：`/var/lib` 7.7G（k3s 5.4G）、`/opt/platform` 5.4G、`/srv/dl` 2.7G、`/usr` 2.2G；inode 2% |
+| 驱逐配置（`/etc/rancher/k3s/config.yaml`） | `eviction-hard=nodefs.available<15%,imagefs.available<10%`、`eviction-soft=nodefs.available<20%`、soft grace 2m —— 写于 **02:14** |
+| 关键时序 | `k3s-agent` 直到 **03:36:18** 才重启 ⇒ **02:14 写的阈值此前根本没生效**，跑的是旧的（更严的）阈值，27.2% 空闲即被判压力 |
+| 恢复 | agent 重启后条件即翻 `DiskPressure=False`、污点清除；三个服务自行调度成功，全部 1/1 |
+
+**结论**：这次不是镜像/发布的问题，是**配置写了但进程没重启**——阈值改了、kubelet 还按老阈值判。
+这与本仓另一条教训同型：**配置值在启动期被快照，改完不重启等于没改**。
+
+**我这侧已同时落地的减灾**：facet 两探针补 `timeoutSeconds: 5`（原为 K8s 默认 1s，实测
+`context deadline exceeded` 即被杀成 137），现役部署已确认生效（readiness/liveness 均 `timeout=5`）。
+
+**仍未处置（记录在案，不属本 change）**：
+1. `resources: {}` —— 无 requests/limits，无从判断该不该扩，也会与同节点邻居互挤；
+2. 钉单节点（`nodeSelector`）+ 无兜底 ⇒ 该节点一有压力，三个服务同时不可用；
+3. `/opt/platform` 5.4G 与 `/srv/dl` 2.7G 是否该另置盘（30G 根盘对 883MB 级镜像偏紧）。
+
 **闸的边界（这次暴露的）**：新增的 `fd-verify-platform-image` 验的是**内容**（四条符号），
 不验 **tag 是否存在**。「ccr 没落地就 bump」仍是 README 第 2 条手跑纪律（`skopeo inspect`），
 没有机械化。建议下一步把它也做成硬门（`--require-tag` 或在 wrapper 里先探测），
