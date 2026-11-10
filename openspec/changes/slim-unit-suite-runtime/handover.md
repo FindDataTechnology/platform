@@ -277,3 +277,32 @@ resolve — those rows are dead on this dsh"。
 - `biome check` 无告警
 
 **§3.1 判定（law-bench/platform）**：纯测试文件改动，不参与运行时 ⇒ **不需单独出片**，随下一片带上。
+
+---
+
+## 模块 4a · cron 轮换 3 条 —— 结论（2026-11-10 已修，纯夹具改动）
+
+**结论**：不是 dispose 逻辑坏了，是**回合根本走不到 dispose**。3 条红同因。
+
+**定位过程（插桩，跑完已还原 cron-runner 原样）**：
+```
+### P1 ready={"ok":true}              ← 就绪门放行
+### P2 switched={"ok":true,"spinMs":0} ← preset 回退重启也成功
+（P3 lane 未打印 → 死在这两者之间）
+### P2c modeled={"ok":false}           ← normalizeModelForJob 失败 → 早退，1468 的 dispose 不可达
+```
+
+**真因**：11-09 `113233eb8` 定的规矩——带舰队归属的回合解析不到 post 的 model 就是**失败回合**
+（ledger E28：否则回合 status=ok 却 model=null、无 usage、无 trace，是假绿）。规矩是对的。
+而本测试的 `fleetJob()` 带 `sourceTag.fleetId`，夹具却**从未提供 `resolveFleetModel`**
+⇒ 命中失败分支 ⇒ 早退。同仓 `test-empty-turn-billing.mjs` 早踩过同一坑并留了注释。
+
+**修法**（照既有夹具形状）：补 `resolveFleetModel`（最小单跳计划）+ `switchModelTo`
+（计划落地走它；只补前者会暴露成 `ctx.switchModelTo is not a function`）。
+
+**验证**：该文件 **5/5 绿**（原 3 红）；**反向验证**——去掉 `resolveFleetModel` → 3 红原样复现
+（2 pass / 3 fail），证明红是被消除而不是被放宽；相邻 cron/fleet 套件 **65/65 绿**；biome 干净。
+
+**§3.1 判定**：纯测试夹具改动，不参与运行时 ⇒ **不单独出片**，随下一片带上。
+
+**模块 4 剩余**：`test-persona-park-lane` 5 条（park 被拒/回退重启的另一族，需 cron/persona 方向）。
