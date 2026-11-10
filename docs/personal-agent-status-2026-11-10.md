@@ -1,0 +1,110 @@
+# 个人代理 · 状态单一事实来源（2026-11-10）
+
+> 这份文档**取代**零散结论。本会话推翻了八次自己的判断，散落在三份文档里；
+> 这里只留「现在实际相信的」。有冲突时以本文为准，并看 §四 的订正表。
+
+## 一、什么已经上产（经血缘验证，不是经「我推了」）
+
+| 项 | 值 |
+| --- | --- |
+| 生产镜像 | 本会话内滚过多次，最近确认 `sha-ee3e876` 系（pod 名每小时都可能变） |
+| 我的合并 | `968a3fc38`（+ `9811d3622`），**是该镜像 BUILD-INFO 里 `baseCommit` 的祖先** |
+| 镜像内探针 | 6/6 在位：`assessPersonalAgent`、`AUDITOR_ALLOWED_TOOLS`、`isPersonaBackedTargetKind`、`ESCALATE_CATEGORY_HINT`、`SCHEMA_HEAD`、`auditor_submit_verdict` |
+| `healthz` | 200，`cells:4, cellsInError:0` |
+| 迁移 | `[db] applied migration v119`；head=119 的 cell 已拿到 `mandate_domain/principal/audience` |
+| 归档 | 三个 change 已归档，`validate --strict` 通过 |
+
+**判据纪律**：判断「我的代码在不在线上」只能靠
+`git merge-base --is-ancestor <我的合并> <BUILD-INFO.baseCommit>` + pod 内 grep 符号。
+镜像 tag 与我的提交没有直接关系（出片源是 `scs001/platform-image-verify` 的快照）。
+
+## 二、启用到底卡在哪（三条客观闸门）
+
+| 闸门 | 判据 | 2026-11-10 实测 | 状态 |
+| --- | --- | --- | --- |
+| 量 | 上产后新增 ≥ 20 | 6 | ❌ |
+| 字段质量 | `category` 非空率 ≥ 90% | 100%（6/6） | ✅ |
+| **可裁量** | **`route=deputy` 累计 ≥ 5** | **1** | ❌ |
+
+**第三条是关键，也是本会话最重要的发现。** 上产后 6 条的路由分布：
+
+```
+owner 4（infra-ticket ×2、config-change ×2）
+deputy-triage 1（infra-ticket）
+deputy 1（routine-ops）
+```
+
+即 **只有 16.7% 进得了 deputy 的裁量范围**。原因不是量不够：产出里 83% 是
+`infra-ticket` / `config-change`，而这两类在 `normalizeRoutes` 里**硬锁给主人、
+永不可委托**。
+
+**所以「等量涨到 20 再开」这个策略本身是错的**——按 16.7% 算，20 条里只有约 3 条
+可裁，而常务岗每天 72 轮、日预算 20，3 条/天喂不饱，更攒不出判例。
+
+## 三、唯一缺的那个开关，以及它为什么不该我开
+
+真机 `personal-agent-doctor` 对 `1da519d4c1c0bf89` 的结论：
+
+```
+结论: 还不能用：至少一个事项来源已开启
+✓ 至少一个域被授予了权限        已授予: ops=draft
+✗ 至少一个事项来源已开启        三个来源全关
+! 有可引用的判例                0 条
+! 有审计官岗位                  未设立
+```
+
+- **deputy 本身早已 `enabled: true`**（`fleets.delegation_policy`，deputy =
+  `m_1793223622441_akv3fj` 常务岗，dailyBudget 20，maxSeverity normal，配置合法）。
+  **不要再发一次「开 enabled」的 PUT。**
+- 唯一 blocked 是事项来源 `personalDomainMap` 全关。来源→域映射是代码常量：
+  只开 **`cross-line-blocker`**（落到已授权的 `ops`）；另两个来源落在未授权域，开了无效。
+
+```bash
+curl -s -X PUT "http://<cell>/api/fleets/delegation-policy" \
+  -H 'content-type: application/json' -H 'cookie: <owner cookie>' \
+  -d '{"scope":"cell","domainMap":[{"source":"cross-line-blocker","enabled":true}]}'
+```
+
+开完预期：doctor 从「还不能用」翻成「可以跑，但有 2 处值得看一下」，**退出码 1→0**。
+
+为什么我不开：它改的是**主人的授权边界**，且我的身份调该端点必然 401
+（内部桥只开 7 条 POST，`PUT /delegation-policy` 不在内）。
+
+## 四、本会话推翻自己的八次（每条都别重走）
+
+| # | 曾经的判断 | 实际 | 错在 |
+| --- | --- | --- | --- |
+| 1 | 该改「报过数仍记 failed」的结算逻辑 | `cron-runner.js:1108` 注释写明是有意的；且不解决阻塞 | 没读代码里的决定 |
+| 2 | 近 6h 60% 失败是常态 | 那是 04:00–06:00 上游 503 事故窗；48h 稳态撞墙 9% | 窗口 |
+| 3 | prompt 加步数上限能降撞墙 | 全量 117 回合 9% vs 747 回合 10%，**无差异** | 挑 5 个岗位 |
+| 4 | 16 个 cell 委托策略 0 / enabled 0 | 真值在 `fleets.delegation_policy`；**1 支已 enabled** | 查错表 |
+| 5 | prompt 提 escalate 使产出率高 7.9× | 收窄到已启用舰队后降到 2.8×，落在「无效」区间 | 没控混杂因子 |
+| 6 | 常务岗读不到 decision_queue | 那句话出自 `fleet-reports.js:151`，是 **`report_status`** 的错 | 把模型自述当事实 |
+| 7 | 上产后业务事项 0 / 自我诊断 6 | 逐条重读至少 2 条是正当事项（押注岗的协调决策、产出位的缺口报告） | 正则误杀 |
+| 8 | 等量涨到 20 就可以开 | 83% 是硬锁主人的类别，加量也不会变成可裁项 | 策略错了 |
+
+**共同病根**：口径错（1–5）、信源错（6）、判据错（7）、策略错（8）。
+可复用的两条：**分组前先问「两组在别的维度上是不是本来就不一样」**；
+**岗位自述的工具故障不等于工具真坏了**（已实证两种误报：转述错误、按 id 规律类推）。
+
+## 五、剩下两件事，都在你手上
+
+| # | 动作 | 产出 |
+| --- | --- | --- |
+| 1 | 开 `cross-line-blocker` 来源（上面那条 PUT） | 我复验 doctor 退出码 1→0 |
+| 2 | 给 `XINGYAN_ADMIN_PW` | 我重发英文教学贴并复验（现在 `/en/` 是回退壳：HTTP 200 但返回站点首页 title、正文 0 命中） |
+
+## 六、交给别人线的两件（不是我的）
+
+1. **`attributionFor` 全仓无调用方传参**：110 条撞墙 `cause` 100% 未判定。
+   数据源已有（`usage_cached_input`，48h 内 48% 有值），约十行接线活。
+   交 `fix-overflow-attribution` 线，判据：`cause` 非空显著 > 0 且两桶都出现。
+2. **岗位遇异常先报「基础设施坏了」而不是先查事实**：六条里三条是误报/幻觉/转述。
+   已实证两机制（转述错误、按 id 规律类推拼不存在的 id）。属 fleet 回合可靠性。
+
+## 七、不成立、别当真的东西
+
+- 「非空率 100% 说明链路有价值」——只说明字段传对了（§二）。
+- 「deputy 还没开」——早开了（§三）。
+- 「队列里堆的是待拍板事项」——83% 是不可委托的类别（§二）。
+- 「岗位报的通道故障是真的」——已实证有转述错误与规律类推两种误报（§四·6）。
