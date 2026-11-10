@@ -90,6 +90,28 @@ npx @finddatatechnology/facet update <packRef>     # 只更新一个
 
 ## 版本说明
 
+**0.4.0** — 补上「不知道 id 也能用」和「自部署不会被带偏」两件事。
+
+- **新增 `list` / `search`**：不必先知道 packRef 才能装。`list` 列目录，`search` 按关键词筛；
+  两者都支持 `--base`（换市场）、`--line`（按产线筛）、`--limit`、`--json`（给脚本用）。
+
+  ```bash
+  npx @finddatatechnology/facet list
+  npx @finddatatechnology/facet search 对账 --line wire
+  ```
+
+  目录不可达时**点名那个地址并退出非零**，不打印半截目录——半截目录比报错更坏。
+  无命中时明说「无匹配」，而不是给一份空表让人以为市场是空的。
+
+- **安装记录下 base**：`installed.json` 的每条记录多存一个 `base`，`update` 据此回**原来那个市场**
+  取新版。自部署的用户不会被悄悄换成官方市场的同名包；老记录没有 base 时回落官方，
+  但**在报告里明说**回落了。
+
+```bash
+npx @finddatatechnology/facet update              # 全部已装包各取最新版
+npx @finddatatechnology/facet update <packRef>     # 只更新一个
+```
+
 **0.3.0** — 新增第六个安装目标 `workbuddy`（技能落 `~/.workbuddy/skills/`，MCP 落
 `~/.workbuddy/mcp.json`，均经真机实证）。用法与其余目标一致：
 

@@ -148,6 +148,24 @@ for (const [file, name] of TASKS) {
 }
 console.log(`✓ 卡点表：5 个 change 共 ${blockedTotal} 条未完成项，逐条在表内且无多余`);
 
+// ── 两项待裁决必须在手册里写清"链条 + 未裁决期间的替代路径"───────
+//
+// 这两项是唯一需要人拍板的（packId / 隧道）。它们最容易的失效方式不是写错，
+// 而是**某次编辑把它删了**——手册就变成"11 条都卡着，但没人知道找谁、能不能先干别的"。
+// 判据：手册里同时出现两项裁决标题、各自的一句话链条标记箭头、以及"未裁决期间的替代路径"。
+const RUNBOOK = path.join(ROOT, "reports/invest-trading-activation-runbook.md");
+const rb = fs.readFileSync(RUNBOOK, "utf8");
+for (const key of ["裁决一 · `packId`", "裁决二 · 隧道"]) {
+  assert.ok(rb.includes(key), `手册缺待裁决项：${key}`);
+}
+const decisionBlocks = rb.split(/\*\*裁决[一二] · /).slice(1);
+assert.equal(decisionBlocks.length, 2, "待裁决项应为两条");
+for (const blk of decisionBlocks) {
+  assert.ok(blk.includes("→"), "每条裁决都要给出一句话的解锁链条（用 → 串起来）");
+  assert.ok(blk.includes("未裁决期间的替代路径"), "每条裁决都要标出未裁决期间的替代路径");
+}
+console.log(`✓ 待裁决：packId 与隧道各有链条与替代路径（${decisionBlocks.length} 条）`);
+
 // ── 风控官：被动岗 + 无放行权（change3 task 2.5）───────────────
 //
 // 2.5 原验收要求"稿内出现'只能升级给人、不得放行'的明文"。**这条不可能成立**：
