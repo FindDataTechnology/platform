@@ -172,6 +172,21 @@ CLA：上游有 CLA.md，首次 PR 前签署（覆盖后续 PR）。补丁保持
 
 ## 六、治理手册索引
 
+- **按线指标与花费异常（2026-11-11，`sub2api` 仓 `tools/line-metrics.sql`）**：一个文件、一份别名表、
+  四节输出（花费 / 错误按状态码 / 延迟 avg+p95 / 花费异常）。用法同归因：
+  ```bash
+  kubectl --context cheap-ts -n sub2api exec -i sub2api-postgres-0 -- \
+    psql -U sub2api -d sub2api -v days=30 -f - < tools/line-metrics.sql
+  ```
+  **异常节用双信号**（周环比 ≥2× 或 近 3 日均量 ≥2× 前 7 日均量），因为单信号各有盲区：
+  `wanxing-probe-1791014842023` 日内从 76 涨到 2,293（30×），但周环比仅 1.7×——
+  **「30 倍」是日内数字，不是月趋势**（此处曾被我误读，已在 charter design 订正）。
+  当前命中：`特价`（2.0× / 斜坡 3.4×，$115.47/周）、`wanxing-probe-1791014842023`
+  （斜坡 3.3×，$12.57，全打 deepseek-v4.1-flash，avg 17.6s）。
+  **结构性事实**：87% 花费挂 `admin@finddatatech.cloud`（user 1，余额≈$1 亿，`total_recharged=0`），
+  `特价`/`openrouter` 两把千级日请求的 key 都属它——**词元当前消耗几乎全在平台内部**，
+  按线归因得到的是「内部用途」分类而非收入结构。做商业报表前必须先分清这两件事。
+
 - **失败面在哪查（2026-11-10 定位）**：履约失败**不在** `usage_logs`（那里只有成功计费行），
   在 **`ops_error_logs`**——含 `api_key_id`/`model`/`status_code`/`error_phase`/`error_type`/
   `error_owner`/`is_business_limited`/`upstream_status_code`/`retry_after_seconds`，按线×模型×状态切所需字段齐备。
