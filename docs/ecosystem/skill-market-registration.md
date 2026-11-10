@@ -29,7 +29,7 @@ skills.sh（Vercel）与 SkillHub 都按**公开 GitHub 仓的标准布局**索�
 
 判据（逐条核过）：每个 `SKILL.md` 头部 frontmatter 带 `name:` 与 `description:`；
 `facet-marketplace` 另有 75 个插件目录、103 个 agent 文件。
-**主源码仓 `fd-craw-private` 是 PRIVATE，不能作为被第三方爬取的源**——这是发布前门之一。
+**主源码仓（同一 GitHub 组织下的私有仓）是 PRIVATE，不能作为被第三方爬取的源**——这是发布前门之一。
 
 复核命令（会重新拉一次远端形状）：
 
