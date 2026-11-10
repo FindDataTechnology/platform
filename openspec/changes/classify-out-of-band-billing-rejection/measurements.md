@@ -318,6 +318,9 @@ cell 的 loopback cron 门要 `POST` 且不带 `x-forwarded-email`，我手里�
 
 现在已重出并滚到 `sha-528eea6`（新 pod `platform-7bcdbc4bc4-m859b`，2/2 Running，restarts=0）。
 
+> **订正（2026-11-10 22:0x）：这段结论已失效，见 §16。** 另一次滚版把 platform 换成了
+> `sha-f5764d0` —— 同样是过期 checkout 打的标签，四条判据全缺。`sha-528eea6` 只活了一个多小时。
+
 ### 三处判据（pod 内 exec，不看 rollout 状态、不看 kubectl logs）
 
 | 判据 | 期望 | 实测 |
@@ -381,3 +384,63 @@ import 它）；日志里 3 处 "parked" 全是**通过**的用例标题。**没
   **用它的片**（先核 base 是否为目标 commit 的超集、树内判据是否齐）。
 - 推之前 `git merge-base --is-ancestor <我的基线> <最新 tip>`：落后就重做快照，不要滚。
 - 顶掉别人的 run 要留痕：说明被顶的是哪一片、有无内容损失（本次无，因为新片是超集）。
+
+## 16. 裁决：用已采集数据判 `billing_parked` 是否成立（2026-11-10 22:0x）
+
+### 为什么不能再等
+
+原判据只问「有没有 `billing_parked` 事件」，可它在观测上**和「产物里没有这个修复」
+长得一模一样**。事实上 2026-11-10 22:0x 的现役 platform 片 `sha-f5764d0` 就是这种片：
+树里 `compose.js` 是我改动之前的版本、`finalStatus`/`report-contract.js` 都不在、
+`BUILD-INFO` 连 `baseCommit` 都没有。于是「7 天 0 条停车事件」不是「机制没触发」，
+而是**那段时间跑的是不含机制的产物**——这个证据必须作废。
+
+### 判据（可执行，四条同时为真才算成立）
+
+| # | 断言 | 可执行形态 | 2026-11-10 22:0x 实测（`sha-f5764d0`） |
+|---|---|---|---|
+| C1a | 探针读子进程那把 key | `grep -c "export function billingKeyFromHome" /app/agent-runner/compose.js` ≥1 | **0 → 否** |
+| C1b | 探针真用上它 | `grep -c "homeKey ?? pin.keyValue" /app/agent-runner/manager.js` ≥1 | **0 → 否** |
+| C2 | 词表认该码 | `grep -c "SUBSCRIPTION_NOT_FOUND" /app/agent-runner/manager.js` ≥1 | **0 → 否** |
+| C3 | 真实凭据被判拒 | 用 home 那把打 `/models`，403 且 body `code` ∈ {INVALID_API_KEY, INSUFFICIENT_BALANCE, SUBSCRIPTION_NOT_FOUND} | **403 `SUBSCRIPTION_NOT_FOUND` → 是** |
+| C4 | 停车用例随产物走 | `grep -c "the probe uses the key in the private home" /app/scripts/test-agent-serving-billing-park.mjs` ≥1，且该文件在 pod 内跑全绿 | **0（镜像内只有 14 条，缺这条）→ 否** |
+
+### 结论
+
+**现役 platform 片上 `billing_parked` 不成立（C1a/C1b/C2/C4 全否），而两个 runner 上仍是 1。**
+也就是说：机制本身在 runner 那半还有，但真正跑 fleet 回合的 platform 半没有——
+「成立」与「不成立」现在取决于**哪一片**，而不取决于有没有观测到样本。
+
+`billing_parked` 的成立条件因此必须写成两句，缺一不可：
+
+1. **产物侧**（C1a/C1b/C2/C4 在**现役 pod** 内为真）——没有这条，任何「没看到事件」都不算证据；
+2. **信号侧**（一个失败回合内出现带 `reason` 的 `billing_parked`，且其后无第二个付费回合）——这条仍是任务 4.2。
+
+### 落成的闸（防这类回退反复发生）
+
+`fd-infra-deploy` 早已规定「bump 前必须过 `fd-verify-image-content`」，缺的是**固定断言集**。
+已新增 `tools/fd-verify-platform-image`，把上面 C1a/C1b/C2/C4 固化为每次 platform bump 都跑的
+四条 `--expect`，调用方可追加；README「出片 bump 硬门」第 2 步已改为指向它。
+
+实测（cheap3，本机无 docker）：
+
+```
+# 坏片（当时的现役片）→ 四条全 FAIL，退出码 1，拒绝 bump
+fd-verify-platform-image ccr.ccs.tencentyun.com/law-bench/platform:sha-f5764d0
+✗ FAIL（期望 >0，实得 0）: /app/agent-runner/compose.js:export function billingKeyFromHome
+✗ FAIL（期望 >0，实得 0）: /app/agent-runner/manager.js:homeKey ?? pin.keyValue
+✗ FAIL（期望 >0，实得 0）: /app/agent-runner/manager.js:SUBSCRIPTION_NOT_FOUND
+✗ FAIL（期望 >0，实得 0）: /app/scripts/test-agent-serving-billing-park.mjs:the probe uses the key in the private home
+✗ 内容验尸未过 —— 拒绝 bump        # 退出码 1
+
+# 好片 → 四条均 =1，退出码 0
+fd-verify-platform-image ccr.ccs.tencentyun.com/law-bench/platform:sha-a28ef00
+/app/agent-runner/compose.js:export function billingKeyFromHome = 1
+/home 里那把 key 的判据 … = 1（四条同形）
+✓ 内容验尸全过
+```
+
+### 教训
+
+**「没有事件」只有在「产物里有这个机制」时才算证据。** 回退不是靠更努力地观测发现的，
+是靠**对产物本身的断言**发现的——而这类断言必须固化进流程，否则下一次滚版还会把它卷走。

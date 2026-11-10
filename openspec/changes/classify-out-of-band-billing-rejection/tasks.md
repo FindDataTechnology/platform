@@ -25,6 +25,24 @@
   - **2026-11-10 实况：此条不成立，先别勾。** 演练证明探针用 runner 级 key（`/models` 200），而回合的 403 来自 agent 自己钉的 `pk_…`（已失效）；两把不是同一把 ⇒ 探针永远 pass ⇒ 永不 parking。这是设计盲点，不是分类器判据问题，详见 `measurements.md` §8。
   - 前置条件改为两条之一：(a) pin 捕获发生在探针之前，或 (b) 探针用子进程实际持有的那把 key。做完任一条再回来跑本条的复现。
   - 补丁 `f1de6a468` 已完成的是「让下一次失败自证原因」：三层里每个非决策分支现在都会写明 why。上产与 pod 内验收（platform + 两个 runner 三处均 `grep` 命中、BUILD-INFO 基线核对）见 `measurements.md` §9；此刻无活样本，warn 按设计沉默。
+  - **前置 0（2026-11-10 22:0x 新增，必须先过）：现役产物里得真有这个机制。**
+    原判据只问「有没有 `billing_parked`」，而它在观测上与「产物里没有修复」完全同形 ——
+    22:0x 的现役 platform 片 `sha-f5764d0` 正是后者（四条判据全 0、`BUILD-INFO` 无 `baseCommit`）。
+    所以复现前先跑这一段，**全过才有讨论信号的意义**：
+
+    ```bash
+    P=$(kubectl -n fd-prod get pods -o name | grep -E "pod/platform-[a-z0-9]+-" | head -1 | cut -d/ -f2)
+    kubectl -n fd-prod exec "$P" -c platform -- sh -c \
+      'grep -c "export function billingKeyFromHome" /app/agent-runner/compose.js;
+       grep -c "homeKey ?? pin.keyValue" /app/agent-runner/manager.js;
+       grep -c "SUBSCRIPTION_NOT_FOUND" /app/agent-runner/manager.js;
+       grep -c "the probe uses the key in the private home" /app/scripts/test-agent-serving-billing-park.mjs'
+    # 期望四行都 ≥1；任一为 0 ⇒ 先修片，别谈复现（measurements.md §16）
+    ```
+
+    bump 侧已固化：`fd-verify-platform-image <image:tag>` 把这四条作为固定断言，
+    不过就拒绝 bump（见 `fd-infra-deploy/tools/`、README「出片 bump 硬门」）。
+
   - **2026-11-10 晚·挂起（SUSPENDED）**：前置条件已补齐（探针改读子进程那把 key、词表认 403
     `SUBSCRIPTION_NOT_FOUND`），修复也已回到 platform 片（`sha-528eea6`，pod 内
     `billingKeyFromHome=1` / `finalStatus=3` / `report-contract.js=1`，见 §13）。**剩下的唯一阻塞是
