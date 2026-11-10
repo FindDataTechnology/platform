@@ -29,5 +29,5 @@
 
 ## 5. 未完成
 
-- [ ] 5.1 worker 车道拒绝路径目前**没有**自动化断言（现有套件不覆盖该 reject 分支），下次动 `worker-slots.js` 时补一条
+- [x] 5.1 worker 车道**拒绝路径**的断言已补（`scripts/test-worker-pool.mjs`「worker 早停的拒绝结算带 detail」）：压力标记 / 压缩数 / 运行时窗口三项；反向验证把 catch 换回旧版时该条必红（pass 24 / fail 1）
 - [ ] 5.2 上产后复核：`scripts/observe-personal-agent-gates.cjs` 应读出 `detail.cause` 非零；判据是**上产后新增**的压力失败行里 `cause` 非空，存量 106 行不回填也不计入

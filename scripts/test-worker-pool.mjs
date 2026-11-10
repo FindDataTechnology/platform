@@ -1060,3 +1060,72 @@ test("worker 压力失败带 contextPressure，且补报数走 worker 自己的 
   process.env.TASK_WORKER_MAX = "2";
   void t;
 });
+
+// ── 早停的拒绝分支也要自证原因（2026-11-11）──────────────────────────────
+//
+// worker 的**拒绝**路径（早停 / 超时）与 `result.error` 路径不是同一条：
+// reject 走过的 catch 曾把 `e.detail` 整个丢掉，于是 24h 内 105 次上下文压力
+// 失败里有 77 行 detail 是 NULL（最忙的车道把墙记成了匿名失败）。上面那条
+// 「worker 压力失败带 contextPressure」测的是 `result.error` 分支，覆盖不到这里。
+//
+// 同时钉住另一半：窗口只在运行时报过时才写——absent 仍然 absent。
+class StormWindowBridge extends FakeBridge {
+  constructor(params) {
+    super(params);
+    this.cancelCalls = [];
+  }
+  cancelSession(sessionId) {
+    this.cancelCalls.push(sessionId);
+    return Promise.resolve({ cancelled: true });
+  }
+  emitFor(sessionId, event) {
+    this.emit({ method: "session.event", params: { sessionId, event } });
+  }
+  async prompt(sessionId, blocks) {
+    this.prompts.push({ sessionId, blocks });
+    // 先报窗口，再喷压缩——与被修的时序一致（窗口在早停之前就知道）
+    this.emitFor(sessionId, { type: "request/context", data: { contextWindow: 128000 } });
+    for (let i = 0; i < 4; i++) {
+      this.emitFor(sessionId, { type: "compaction/start", data: {} });
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    await new Promise((resolve) => { this.release = resolve; });
+    this.emit({ method: "session.status", params: { sessionId, status: "idle" } });
+  }
+}
+
+test("worker 早停的拒绝结算带 detail：压力标记、压缩数、运行时窗口", async () => {
+  await bootEngine();
+  process.env.TASK_WORKER_MAX = "1";
+  const events = [];
+  const ctx = makeCtx(events);
+  ctx.earlyStopAfterMs = 0;
+  const recorded = [];
+  ctx.recordFleetTurnEvent = (_task, out) => recorded.push(out);
+  ctx.dshBridge = { cancelSession: () => { throw new Error("must not cancel the primary bridge"); } };
+  attachWorkerPool(ctx, { spawnBridge: (p) => new StormWindowBridge(p) });
+
+  engine.createManualTask({
+    prompt: "storm-w",
+    persona: "storm-w1",
+    initiator: "s1",
+    origin: { fleet: { fleetId: "f_stormw", memberId: "m_stormw" } },
+  });
+
+  for (let i = 0; i < 60 && !(FakeBridge.byPersona.get("storm-w1")?.cancelCalls.length); i++) await settle();
+  const bridge = FakeBridge.byPersona.get("storm-w1");
+  assert.ok(bridge, "worker must have been spawned");
+  bridge.release?.();
+  for (let i = 0; i < 100 && recorded.length === 0; i++) await settle();
+
+  assert.equal(recorded.length, 1, "早停的回合仍必须进台账");
+  const out = recorded[0];
+  assert.equal(out.ok, false);
+  assert.equal(out.detail?.contextPressure, true, "早停就是压力失败：标记必须落库（曾经整块 detail 被丢掉）");
+  assert.equal(out.detail?.compactions, 4, "压缩次数要落库");
+  assert.equal(out.detail?.contextWindow, 128000,
+    "运行时报过的窗口必须随失败落库，否则归因算不出比例（cause 永远为空）");
+  releaseAll();
+  engine.setSlotDispatcher(null);
+  process.env.TASK_WORKER_MAX = "2";
+});
