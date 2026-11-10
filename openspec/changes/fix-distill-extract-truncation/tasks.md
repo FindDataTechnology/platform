@@ -101,3 +101,21 @@ HAVING pending > 0;
 - [ ] 4.2 更新 `docs/distill-cost-tuning.md`：把「假设的杠杆」与「实测的杠杆」并列保留，结论以实测为准。verify：文档中出现的数字与 3.1 的表一致
 - [x] 4.3 `openspec validate fix-distill-extract-truncation --strict` 通过。verify：退出码 0
   - 2026-11-10 自查复跑：valid，exit=0。
+
+## 5. 决定记录与方法论约束（2026-11-10）
+
+- [x] 5.1 **观测目标选定 mission-planner**（`d-i262i0TUwtF9WSLeX12COw/mission-planner`），理由是四条判据全过且 pending 最大：
+  `obs_cursor=5108`（非零，扣没扣住可辨）、`pending=78`（批最大 → 最可能撞 extract 的 6,000 天花板）、
+  `headroom=600,000`、`next_attempt_at` 已过期 8.5 天。相比之下 `wx-alpha`（obs=33921）与
+  `spider-heal`（obs=7387）当日均因 owner 撞 60 万上限退避至 UTC 次日零点，不可跑。
+  **否决原因留档**：选它们只会得到「没跑」，而「没跑」不是「游标被扣住」的证据。
+- [x] 5.2 **严格判据（约束③）**：只有观测到 `truncated_runs` **加 1** 且同一 project 的 `obs_cursor` **未变**，
+  才判「扣住生效」。`truncated_runs` 未动时一律不下结论，只报「未触顶」或「未运行」。此条优先于任何推断
+  （包括「拆批已触发」这类旁证——`calls=4/items=2` 只能说明拆批发生，不能说明扣住生效）。
+- [x] 5.3 **回滚点（约束②）**：本变更不改共享计费/授权列。`distill_budget.runs` / `truncated_runs` 是**新增可空默认 0 的独立列**，
+  不复用、不改写 `tokens` / `llm_calls`；回滚 = 回退镜像 tag（当前 `sha-1beda25` → `sha-0a5ce6d`），
+  新增列留在表里不影响旧代码读写。
+- [ ] 5.4 **发版前滚待办**：npm `@finddatatechnology/yongyi` 仍是 **0.2.1**（对应 `5f27a39`），而生产跑的是
+  `91d8d34`——比 0.2.1 多 `2eb0ee6`（截断计数落库）与 `91d8d34`（d-根拆批）两个提交。下次发版 MUST 一并前滚到含这两个提交的版本，
+  否则「npm 版本」与「生产行为」不一致，按 npm 版本对生产行为会对不上。
+  verify：发版后解包产物，`grep -c "distillRunAdd" dist/auth.js` 与 `grep -c "callWithSplit" dist/distill-scheduler.js` 均 >0。
