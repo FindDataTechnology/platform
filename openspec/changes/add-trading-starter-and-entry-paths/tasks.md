@@ -13,7 +13,13 @@
     读 `skills/portfolio-construction/SKILL.md` 取技能正文，产出 `pack-manifests/wire-invest-trading.json`，
     并用**壹座自己的** `paas/lib/pack-manifest.js::validatePackManifest` 校验（不另写一套限额）。
   - 实测：manifest 通过权威校验（skills 1 / mcp 2 / agents 4 / tags 4）；`check_tool_surface.py` 绿。
-- [x] 1.3 卡上写四条不行动条件与"模拟盘"边界；校验：对卡文案做字符串断言，含"模拟盘"与四项条件名
+- [x] 1.3 卡上写**五条**不行动条件与"模拟盘"边界；校验：对卡文案做字符串断言，含"模拟盘"与五项条件名
+  - **2026-11-10 订正：原文写"四条"，而 spec 的 fail-closed 列的是五条**（未收到合法权重 /
+    权重实例校验失败 / 阈值未配置 / 阈值触达 / 水位过旧）。卡面与 persona 都是五条，
+    唯独**节奏 promptTemplate 写四条**——而那段正是执行岗每个交易日真读到的文字。
+    已把 prompt 改成五条，并加 `scripts/test-trading-fleet-consistency.mjs`：
+    从 spec 正文数条件、与 persona 与节奏 prompt 的数字对撞，任一不一致即红
+    （破坏实验：改回四条 → 该测试报 expected 5）。
 - [x] 1.4 卡匿名可读（登录墙前后一致）；校验：无凭据访问市场详情，断言卡内容完整返回
 
 ## 2. 序列呈现
@@ -37,7 +43,7 @@
 ## 4. 验收
 
 - [ ] 4.1 匿名走查三个呈现面 + 教程；校验：一个不了解产品的人能据此答出"我该装哪支"
-- [x] 4.2 与另一仓 spec 对位检查；校验：四条不行动条件逐条对得上 `add-investment-trading-fleet` 的 spec，无第三条自创条件
+- [x] 4.2 与另一仓 spec 对位检查；校验：**五条**不行动条件逐条对得上 `add-investment-trading-fleet` 的 spec，无第三条自创条件
   - **对位检查抓出真实漂移**：spec 是**五条** fail-closed 条件（含「权重实例校验失败」），
     而种子 persona 只写了四条——漏掉的正是「收到了但过不了契约」，它与「没收到」是两种不同情形。
     已补进 persona，并同步进 pack manifest（persona 逐字取自种子）。
