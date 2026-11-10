@@ -36,18 +36,62 @@ done            # 期望：200 + 各自类型（此前全是 404 —— 正是 �
 
 ---
 
-## ② 两个 Secret（解锁 plaza 定时再生成）
+## ② plaza 定时再生成 —— **已落地，但不在 GitHub Actions 上（2026-11-10 实做）**
 
-在仓库 Settings → Secrets 里配：
+原计划是配两个 Secret 让 `.github/workflows/plaza-refresh.yml` 定时跑。**这条路走不通**，
+换成 cheap1 主机侧 cron，已经跑通。两件事分开记。
 
-| 名字 | 值 |
+### 为什么不在 Actions 上跑（两个硬阻塞，都实测过）
+
+1. **计费**：私有仓 `FindDataTechnology/fd-craw-private` 的 Actions 被账户计费挡住——
+   派发后 job 根本不启动，注解原文：*"The job was not started because recent account
+   payments have failed or your spending limit needs to be increased."*（run 42765681983，
+   4 秒 failure）。这不是配置问题，恢复付费才谈得上。
+2. **位置**：`workflow_dispatch` 与 cron **都要求 workflow 文件在默认分支上**（在分支上派发
+   直接 404 "not found on the default branch"）；而唯一有全套文件的是私有仓，
+   镜像仓 `scs001/platform-image-verify` 虽带 workflow，却没有 `deploy-plaza.sh`
+   （在 `EXCLUDE_PATHS` 第 154 行）也没有 `site-plaza/`（含真实市场邮箱，本就排除）。
+
+已把默认分支缺的两件补上（`scripts/plaza-stage.sh` + `plaza-refresh.yml`，提交
+`2c7489041`），workflow 现在注册为 active、Secret 也已配好——计费恢复后这条是备用通路。
+
+### 实际生效的机制：cheap1 主机 cron
+
+| 项 | 值 |
 |---|---|
-| `PLAZA_DEPLOY_HOST` | `deploy-plaza.sh` 的 TARGET，形如 `user@host`（能免密登录雷池机） |
-| `PLAZA_DEPLOY_KEY` | 对应私钥全文 |
+| 脚本 | `/opt/fd/plaza-refresh.sh`（+ `/opt/fd/plaza/{site,scripts}` 料） |
+| 周期 | `17 4 * * *`（每日；既有三条 cron 未动，只追加） |
+| 日志 | `/tmp/plaza-refresh.log`、`/tmp/plaza-refresh.cron.log` |
+| 运行时 | 不装 node：一趟一次性 `docker run --rm node:22-alpine`（镜像已缓存） |
+| 落位 | 直接调**仓里那份** `scripts/plaza-stage.sh`，不复制落位逻辑 |
+| 自检 | 四个根路径必须全 200，否则非零退出（不落半套） |
 
-配好后 `.github/workflows/plaza-refresh.yml` 会按 `cron: "17 2,10,18 * * *"` 自动跑；
-也可以立刻手动 `workflow_dispatch` 验证一轮。首跑成功后 `generatedAt` 会前进，
-届时线上那份 2026-11-05 的旧快照（packs:82，市场实为 114）才算更新。
+**首轮实测（2026-11-10 06:06Z，手动触发一次以验收）**：
+
+```
+plaza-export OK: 735 materials (packs 100 / skills 108 / mcp 26 / tools 789), stale=false, as of 2026-11-10
+已落位：catalog.json deploy generated index.html llms-full.txt llms.txt locales robots.txt script.js style.css translations
+外部四路径：/llms.txt 200 text/plain · /llms-full.txt 200 text/plain · /catalog.json 200 application/json · /robots.txt 200 text/plain
+线上：generatedAt = 2026-11-10，count = 735
+```
+
+注意 `stale=false`——是真导出，不是回放旧快照。
+
+### 还剩一步（4.2 暂不能勾）
+
+任务 4.2 的验收是「**两次 `generatedAt` 相差一个周期**」。`generatedAt` 是日期不是时刻，
+同一天跑两遍值不变，所以必须等 `04:17 UTC` 那一轮自己跑完才能证明。届时看
+`/tmp/plaza-refresh.cron.log` 与线上 `generatedAt` 是否前进一天即可勾。
+
+### 私有 GitHub 仓上留下的东西（计费恢复后可直接用）
+
+- `main` 提交 `2c7489041`（补 `plaza-stage.sh` + `plaza-refresh.yml`）
+- Secret `PLAZA_DEPLOY_HOST=root@103.236.89.212`、`PLAZA_DEPLOY_KEY`
+- 分支 `ci/plaza-refresh`（派发验证用，可删）
+- 专用部署密钥 `~/.ssh/plaza_deploy`，注释 `plaza-refresh@github-actions-2026-11-10`，
+  已加进 `root@cheap1:/root/.ssh/authorized_keys`。**撤销**：从该文件删掉这一行即可
+  （本机这把只用于这条通路，不是日常登录用的 `id_ed25519`）。
+- 主机可达性前提：Actions 不在 tailnet 上，故用公网 `103.236.89.212:22`（实测开放）。
 
 ---
 
