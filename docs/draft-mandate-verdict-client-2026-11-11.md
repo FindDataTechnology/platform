@@ -139,3 +139,121 @@ A/B 怎么选都要过第 3 条。
 | 5 | 观察首条 `mandate_domain` 非空 | 终验 |
 
 **在 1 之前，2/3/4 都不会改变任何可观察行为**——这是本轮实测推翻旧结论的核心。
+
+---
+
+## 七、完整 diff（**已用 `git apply --check` 验证可应用**，待批准后一次套用）
+
+### 7.1 插入位置（行号以当前 HEAD 为准）
+
+| 文件 | 位置 | 动作 |
+| --- | --- | --- |
+| `agent-runner/config.js` | **第 273 行之后**（`fleetToken: env.AGENT_RUNNER_FLEET_TOKEN || "",` 的下一行） | 插入 **5 行**（3 行注释 + 2 行 env 读取） |
+| `agent-runner/index.js` | **第 112 行之前**（`const manager = new ChildManager({` 的上方） | 插入 **35 行**（client 工厂） |
+| `agent-runner/index.js` | **第 115 行之后**（`clientFactory: wrappedFactory,` 的下一行） | 插入 **1 行**（`mandateVerdictClient,`） |
+
+合计 **41 行新增、0 行删除**——纯插入，不改任何既有语句。
+
+### 7.2 `config.js` 的 diff（hunk 头 `@@ -270,8 +270,13 @@`）
+
+```diff
+diff --git a/agent-runner/config.js b/agent-runner/config.js
+--- a/agent-runner/config.js
++++ b/agent-runner/config.js
+@@ -270,8 +270,13 @@ export function loadConfig(env = process.env) {
+     // the Wanxing observer. Empty URL = fully inert (no spool, no timer);
+     // the token is the observer's ingest credential.
+     fleetUrl: (env.AGENT_RUNNER_FLEET_URL || "").replace(/\/+$/, ""),
+     fleetToken: env.AGENT_RUNNER_FLEET_TOKEN || "",
++    // 对外披露闸的裁决通道（add-principal-disclosure-gate D8）。
++    // 两个都配齐才注入客户端；任一为空 ⇒ 不注入 ⇒ 闸门维持
++    // no_verdict_client 的失败关闭，行为与打补丁前逐字节相同。
++    mandateVerdictUrl: (env.MANDATE_VERDICT_URL || "").replace(/\/+$/, ""),
++    mandateVerdictToken: env.MANDATE_VERDICT_TOKEN || "",
+     fleetRunnerId: env.AGENT_RUNNER_FLEET_ID || "runner-1",
+     fleetSampleSecs: num(env.AGENT_RUNNER_FLEET_SAMPLE_SECS, 30),
+     // Seat mailbox cadence (add-desktop-fleet-runner ④).
+     mailboxPollSecs: num(env.AGENT_RUNNER_MAILBOX_POLL_SECS, 30),
+```
+
+### 7.3 `index.js` 的 diff（hunk 头 `@@ -109,11 +109,46 @@`）
+
+```diff
+diff --git a/agent-runner/index.js b/agent-runner/index.js
+--- a/agent-runner/index.js
++++ b/agent-runner/index.js
+@@ -108,12 +108,49 @@ const registryClient = createRegistryClient({
+     // fleet's default (AGENT_RUNNER_DEFAULT_ID, itself by default).
+     runnerId: config.fleetRunnerId,
+     defaultRunnerId: config.defaultRunnerId,
+   });
++// 披露闸客户端（design D8）：两个 env 都齐才注入。缺一个就保持 null ——
++// 闸门会以 no_verdict_client 失败关闭，与打补丁前完全一致。
++const mandateVerdictClient =
++  config.mandateVerdictUrl && config.mandateVerdictToken
++    ? async ({ domain, text, declaredSources, channelRevocable }) => {
++        // 超时即失败关闭：宁可不发，也不要在网上挂着等。
++        const ctl = new AbortController();
++        const timer = setTimeout(() => ctl.abort(), 5000);
++        try {
++          const r = await fetch(`${config.mandateVerdictUrl}/api/actions/mandate-verdict`, {
++            method: "POST",
++            headers: {
++              "content-type": "application/json",
++              authorization: `Bearer ${config.mandateVerdictToken}`,
++            },
++            body: JSON.stringify({ domain, text, declaredSources, channelRevocable }),
++            signal: ctl.signal,
++          });
++          // 非 2xx 一律不成「放行」：503（未配置）/401（错 token）/5xx 都算拒绝。
++          if (!r.ok) return { ok: false, reason: `verdict_http_${r.status}` };
++          const j = await r.json();
++          if (!j || typeof j !== "object") return { ok: false, reason: "bad_verdict" };
++          return {
++            ok: j.ok === true,
++            decision: j.decision,
++            reason: j.reason ?? null,
++            violations: Array.isArray(j.violations) ? j.violations : [],
++          };
++        } catch (e) {
++          return { ok: false, reason: `verdict_error: ${e?.message || e}` };
++        } finally {
++          clearTimeout(timer);
++        }
++      }
++    : null;
++
+ const manager = new ChildManager({
+   config,
+   registryClient,
+   clientFactory: wrappedFactory,
++  mandateVerdictClient,
+ });
+ 
+ // Fleet observability (add-fleet-event-backbone 3.1): direct-post reporter +
+ // state sampler, fully inert without AGENT_RUNNER_FLEET_URL.
+```
+
+### 7.4 这套 diff 已经验过三件事
+
+| 验证 | 命令 | 结果 |
+| --- | --- | --- |
+| 能干净应用 | `git apply --check -v /tmp/two-diffs3.patch`（在只含两文件的沙箱 git 仓里） | **rc=0**，两个文件都 `Checking patch ... ` 通过 |
+| `config.js` 打完后语法正确 | `node --check agent-runner/config.js` | **OK** |
+| `index.js` 打完后语法正确 | 复制为 `.mjs` 后 `node --check`（`.js` 后缀会被按 CJS 解析，ESM 语法检查不可靠） | **rc=0** |
+
+**没在生产/工作树上应用**：diff 是在 `/tmp/dryrun` 的沙箱仓里试打的，`agent-runner/` 两文件在工作树里**一字未改**。
+
+### 7.5 一次套用的命令（批准后执行）
+
+```bash
+cd /Users/chengsishi/finddata/paas
+git apply /tmp/two-diffs3.patch          # 或已入库的 docs/draft-… 里的 diff
+node --check agent-runner/config.js
+cp agent-runner/index.js /tmp/ic.mjs && node --check /tmp/ic.mjs
+npx biome check agent-runner/config.js agent-runner/index.js
+timeout 300 node --test agent-runner/test/mandate-verdict.test.mjs
+```
+
+判据：`git apply` 0 输出；两个 `--check` 退出码 0；biome 无 error；
+`mandate-verdict` 测试**全过**（它覆盖缺 client / 放行 / 拒绝三态）。
