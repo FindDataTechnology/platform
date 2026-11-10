@@ -204,9 +204,104 @@
 
 ---
 
+## L5 · `wx-alpha` 的停车验证要不要解闸一次？（2026-11-10 晚新增）
+
+> 这条**不是代码问题**：计费停车的判定已经修好并上产（两个 runner + platform 三处 pod 内
+> `billingKeyFromHome=1` / `finalStatus=3` / `report-contract.js=1`）。剩下的只是「要不要让它跑
+> 一个回合，看停车会不会真的发生」，而**解闸需要 owner 会话**——我没有、也不伪造身份。
+
+**事实**（2026-11-10 19:5x 实测，非估算）
+
+| 项 | 值 |
+|---|---|
+| 部署级状态（真正生效的闸） | `state: "paused"` —— 注册表 entry 的 `metadata.paused`，`manager` 读它进 `pausedKeys` |
+| 它下面那层的 cron job | `job_1794021161960_fzhibc`，`paused: **false**`、`status: scheduled`、`cron: 30 7 * * *`、`nextRun 2026-11-11T07:30Z` |
+| 再下一层的 fleet 成员 | `m_1794021161956_ldtxbf`，`cadence.enabled: **true**` |
+| 它的计费键（子进程实际用那把） | home `.credentials.yaml` 里 67 位那把 → 打闸门 **403 `SUBSCRIPTION_NOT_FOUND`** |
+| runner 路由那把键（探针以前用的） | 30 位那把 → **200** |
+| 该 job 上一次失败原因 | `connect the MCP market first — … personal registry credential`（**不是计费 403**） |
+| 全环境同形状的失败（7 天 / 全部 cell） | **0 条** —— 所以没有天然样本可等 |
+
+**核对（19:5x 实测）**
+
+- ✅ 判定修好了：探针改用子进程那把 key（`billingKeyFromHome`），词表认 `403 + SUBSCRIPTION_NOT_FOUND
+  → no-subscription`；三层前提里每个非决策分支都会写 why。
+- ✅ 修复在产：`platform` 片 `billingKeyFromHome=1` / `finalStatus=3` / `report-contract.js=1`，
+  `BUILD-INFO.baseCommit=d34e3a8e`（真出处）；两个 runner 同片含修复。
+- ✅ 三层归属查实：**cron job 的 `paused` 是 job 级字段，不是 person 级**；现在拦住它的是部署级
+  `metadata.paused`，写入口 `gateway/packs.js#pauseAction` 挂的
+  `POST /api/packs/:id/deployments/:agentId/resume`。
+- ✅ 无误伤：上线后 5 分钟内 `billing_parked` / `-32012` / 分歧 warn 各 0 条。
+- **差什么**：**一次 owner 会话**（解闸 + 触发单回合 + 必要时回滚）。
+
+**选项**
+
+- [ ] **A（推荐）你亲手跑三步，我读信号**：你解闸并触发一个回合，我在旁边看日志/事件/健康面并回报。
+  代价：你要在场 10 分钟。
+- [ ] **B 你授权我用一次会话**（给 cookie/token 或你在控制台会话里代跑命令）：我全程自助，含回滚。
+  代价：要把凭据交给我，且我必须能随时 `pause`。
+- [ ] **C 不解闸，挂起等键**：先去换 `wx-alpha` 的计费键/补订阅，等它有健康键了再验停车。
+  代价：本条长期不闭合；但**没有任何燃烧风险**（它现在是暂停态，0 回合）。
+
+**最小复现清单（A/B 都照这份跑）**
+
+```bash
+# 0) 只读前置：修复在片里（三处都要 1 / 3 / 1）
+kubectl -n fd-prod exec deploy/platform -c platform -- sh -c \
+  'grep -c "export function billingKeyFromHome" /app/agent-runner/compose.js;
+   grep -c "finalStatus" /app/server/fleet-events.js;
+   ls /app/server/report-contract.js >/dev/null && echo 1'
+
+# 1) 解闸（owner 会话；≤5 分钟生效，接口回 effectiveWithinSecs=300）
+POST /api/packs/4FHjSKpibRr2d0_9BXaCqQ/deployments/wx-alpha/resume
+#    复核：RUNNER 的 /health 里该条目不再是 state:"paused"
+RUNNER=$(kubectl -n fd-prod get pods -o name | grep agent-runner-c | head -1 | cut -d/ -f2)
+kubectl -n fd-prod exec "$RUNNER" -c runner -- sh -c 'curl -s http://127.0.0.1:8790/health' \
+  | grep -o '{[^}]*wx-alpha[^}]*}'
+
+# 2) 只跑一个回合（不等每日 07:30Z）
+POST /api/cron/job_1794021161960_fzhibc/run
+#    返回 ok/already/state；ok=false 附 message（paused / queued-already）都是正常答复
+
+# 3) 判定信号（任一成立即可，按可靠性排序）
+kubectl -n fd-prod logs "$RUNNER" -c runner --since=10m | grep "parked — the billing gate rejected"
+#    → 期望：<key> parked — the billing gate rejected its key (no-subscription)
+#    事件面：billing_parked，载荷 reason=no-subscription / detail=SUBSCRIPTION_NOT_FOUND / since
+#    状态面：/health 该条目出现 parked:{reason,since}（旁注，不替代五态）
+```
+
+**时间窗与回滚点**
+
+| 项 | 值 |
+|---|---|
+| 观测窗 | run-now 之后 **≤10 分钟**（一个回合的实际耗时远小于此；超窗即视为「未按预期停车」） |
+| 回滚点 | 同一条路径反向：`POST /api/packs/4FHjSKpibRr2d0_9BXaCqQ/deployments/wx-alpha/pause` |
+| 回滚复核 | `/health` 该条目回到 `state:"paused"`，且随后 10 分钟无新回合、无 `billing_parked` |
+| 中止条件 | 出现任何非预期付费回合（连续两个回合未被 park）→ 立刻 pause，停止本条 |
+
+**反证（区分「没修好」与「没触发」）**
+
+若 `turn_ended.error_kind=llm_failed` 却**没有** `billing_parked`，且日志出现
+`failed a turn but NOT parked — probe verdict "<why>"`——那行 why 会直接说哪一层没走到
+（无 pin / 类型不可探 / 并发在飞 / 冷却 / 无码响应 / 传输失败）。
+
+**已知分流风险（会改变结论，先说）**：该 job 上次失败是 `connect the MCP market first`
+（缺个人 registry 凭据），**不是计费 403**。若它仍先卡那道门，本回合走不到 LLM，也就不会有
+`billing_parked` —— 那是复现路径被更早的门挡住，不是停车没修好。届时要么先补该凭据，
+要么换一个「只差计费键」的岗位跑本条。
+
+**不决策的后果**：任务 4.2 继续挂在 `openspec/changes/classify-out-of-band-billing-rejection/tasks.md`，
+「一个失败回合内出现 `billing_parked`」这条**永远只是推断**（延迟到下一次真实计费失败）。
+成本面**无**：`wx-alpha` 现在是暂停态、0 回合；它复活前也必须先换键，否则仍是 403。
+
+**观测判据（这条闭合的定义）**：解闸后**一个回合计时内**出现带 `reason=no-subscription` 的
+`billing_parked`，且其后没有第二个付费回合；随后 `pause` 回去，`/health` 回到 `paused`。
+
+---
+
 ## 勾选方式
 
 直接回我形如 `L1: A，L2: C，L3: A` 即可；「其它」也可以写成一句话（例如"L1 抬到 16M 但月限不动"）。
 未勾的项按**默认（A）**执行，但我会在台账里标注"默认执行、未裁决"。
 
-**核对结论：L1 前提已消失（按 D 执行，无需裁决）；L4 已按默认 A 落地。真正待你勾选的只剩 L2 与 L3。**
+**核对结论：L1 前提已消失（按 D 执行，无需裁决）；L4 已按默认 A 落地；L5 为新增（wx-alpha 停车验证解闸）。真正待你勾选的只剩 L2、L3 与 L5。**
