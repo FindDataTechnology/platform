@@ -194,3 +194,51 @@ routine-ops   -> deputy  ×3      ← 唯一可裁的那格
 - 新增待裁决项一律进本表并给 `PENDING-n` 编号，不要散落在各文档里；
 - 状态只能取 `未做` / `进行中` / `已解除`，解除时在同行末尾 append `（解除于 YYYY-MM-DD，依据 …）`；
 - 本表**不含**观测类待办（那些每小时/每天自动跑，不进人工台账）。
+
+---
+
+## 八、结案 · PENDING 总表（2026-11-10）
+
+> 用户裁决：**不新铸 `MANDATE_VERDICT_TOKEN` 等密钥，保持只读观测**。
+> 本表是全部未决项的收敛点，结案后只维护这一张表，不再散落别处。
+>
+> 每项写清三件：**缺什么 / 谁能给 / 解除条件**。「解除条件」是可验证的判据，
+> 不是「跟进一下」这类空话。
+
+### 8.1 未决项总表
+
+| 编号 | 事项 | 缺什么 | 谁能给 | 解除条件（可验证） | 现状 |
+| --- | --- | --- | --- | --- | --- |
+| **PENDING-1** | 场景 3（对外接待/商务问询）不可用 | `MANDATE_VERDICT_TOKEN` 的**值**（manifest 引用已在，`envRef=1`） | 用户/运维（要生成并 patch secret） | pod 内 `process.env.MANDATE_VERDICT_TOKEN` 非空 **且** 对外裁决端点不再 503 **且** 出现 ≥1 条 `action_audit.mandate_domain` 非空 | **用户已裁决暂不铸**（本轮明示），保持失败关闭 |
+| **PENDING-2a** | 漂移哨「两条同时出现」的界面未查明 | 具体页面/接口路径 | 用户 | 给出路径后能定位到是单 cell 读面还是多 cell 聚合面 | 两例分属不同 cell，单 cell 读面不可能同时返回 |
+| **PENDING-2b** | 归档舰队里漂移哨残留的处置 | 处置方式的决定（保持归档 / 改节奏 / 并入） | 用户 | 决定后无需改数据即视为解除（保持归档即零动作） | 推荐「保持归档」；清理需删 22 行含审计留痕且官方接口 409 |
+| **PENDING-3** | 观测频率仍是每小时 | `CronUpdate` 工具在会话内不可用 | 工具面（会话可用时）或用户手动 | `CronList` 显示该自动化 `scheduleRule.unit === "daily"` **且** 它真跑过一次并产出读数 | 指令与三条转折条件已备：`docs/observation-daily-prompt.md` |
+| **PENDING-4** | 场景 3 的另两个前置：域授权 + 来源 | `external-comms` 授到 `draft`、`supplier-thread` 来源开启 | 用户（需 owner cookie） | doctor 的 blocked 项清零，退出码 1→0 | **即使解了也不通**——PENDING-1 未解除时对外发不出字节，故应排在 PENDING-1 之后 |
+| **PENDING-5** | 英文教学贴是回退壳 | `XINGYAN_ADMIN_PW`（CMS 写权限） | 用户 | `/en/research/academy/yizuo-mandate-disclosure/` 的 `<title>` 等于课程标题 **且** 正文关键词命中 > 0 | `/zh/` 已在线且正确；源文件唯一副本已备份 `docs/xingyan-course-source/` |
+| **PENDING-6** | 闸门 ①③ 结构性未达标 | 产品口径决定：是否让岗位多产 `routine-ops` | 用户/产品 | 上产后新增里 `routine-ops` 占比上升，或 `route=deputy` 累计 ≥ 5 | 13 条里 6 条是 `config-change`+`spend`，写死不可委托；放宽路由做不到 |
+| **PENDING-7** | fleet 回合「自认工具故障」的误报机制 | 改法（报前先验 id 存在 / 转述带工具名原文） | cron-runner 所在线 | 上产后条目里「基础设施坏了」类自述占比下降，且不再出现不存在的 memberId | 已实证两机制：转述错误（`report-status` 的错说成 `decision_queue`）、按 id 规律类推；本文只给证据 |
+
+### 8.2 本会话已解除（留痕，便于复核）
+
+| 事项 | 解除依据 | 提交 |
+| --- | --- | --- |
+| `attributionFor` 从未拿到输入 ⇒ `cause` 永远「未判定」 | 在 `appendTurnEvent` 补 `cause`/`priorCacheRatio`/`priorBasis`；13/13 通过 + 反向对照；生产 pod 内验证 RESULT PASS | `be845febd` → release `17526f3d1` |
+| 常务岗看不到提交方证据 | 队列响应加 `detail`；形状断言 + 反向对照；`DETAIL_LINE=1` 已在生产 | `cab58fe6a` → release `c353f473e` |
+| 三条可裁项无处置口径 | 写入 `operatorNote` 附注（仅 detail，`state` 仍 open、`resolved_by` 仍 null） | 生产数据（3 行），已复核 |
+
+### 8.3 本会话确认「不是问题」的（避免后面重复排查）
+
+| 曾怀疑 | 实测结论 |
+| --- | --- |
+| 委托策略从未配置 | **错**：查错了表。真值在 `fleets.delegation_policy`，有 1 支已 `enabled`（deputy 指向合法岗位） |
+| 「等待新增涨到 20 就能开」 | **错**：83% 是硬锁主人的类别，加量不会变成可裁项 |
+| 4 处读面漏 `archived` 过滤是「两条漂移哨」的根因 | **错**：两例分属不同 cell，单 cell 读面不可能同时返回 |
+| `test-cron-round-rotation` 红是本次引入 | **错**：HEAD 版本同样 43 pass/1 fail，是既有红 |
+| 步数上限能降撞墙率 | **错**：有上限 117 回合 9% vs 无上限 747 回合 10%，全量无差异 |
+
+### 8.4 结案声明
+
+- 本会话**未做任何生产写入**（除 3 行 `operatorNote` 附注，且只改 `detail`）；
+- 未铸任何密钥、未改 gitops/镜像、未启 deputy、未裁决任何决策项；
+- 观测继续按小时只读运行（PENDING-3 未解除前保持现状），稳态已连续 8 次确认；
+- 上面 PENDING-1..7 全部登记在案，**解除任一项只需按该行「解除条件」验一次**。
