@@ -126,11 +126,21 @@ cd ~/finddata/fd-infra-deploy
 git add all-services/sub2api && git commit -m "sub2api: sha-<新> (<新tag>) — <窗内容>"
 git push gitee main
 
-# 2) ArgoCD 同步（in-pod 必带 --server；命令挂 websocket 属正常，sync 已执行）
-kubectl --context cheap -n argocd exec deploy/argocd-server -- \
-  argocd app sync sub2api --server localhost:8080 --plaintext
-kubectl --context cheap -n sub2api rollout status deploy/sub2api --timeout=300s
+# 2) 等自动同步 —— 通常**不需要**手动 sync
+#    实测（2026-11-10，ciyuan-v0.2.19-2 窗）：本 app 的 syncPolicy = {"automated":{}}
+#    = 清单一变即自动同步；selfHeal / prune 均为 false（缺省），即手工漂移不会被拉回、
+#    删除的资源不会被自动清理。故 push 完直接等 rollout。
+kubectl --context cheap-ts -n argocd get application sub2api \
+  -o jsonpath='{.spec.syncPolicy}{" | "}{.status.sync.status}{"\n"}'
+kubectl --context cheap-ts -n sub2api rollout status deploy/sub2api --timeout=300s
 ```
+
+> ⚠️ **两处历史漂移（2026-11-10 订正）**：
+> ① 旧文写「必须 `argocd app sync`」——在 `automated:{}` 下该步**冗余**；仅当想强制拉一次、
+> 或 automated 被关掉时才需要（真要用则 in-pod 必带 `--server localhost:8080 --plaintext`，
+> 命令挂 websocket 属正常，sync 已执行）。
+> ② 旧文的 `--context cheap` 当前指向一个未起的隧道（`127.0.0.1:16443` 拒绝连接）；
+> 本集群请用 **`cheap-ts`**。
 
 探针四件套（全绿才可关窗）：
 ```bash
