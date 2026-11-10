@@ -115,6 +115,13 @@ HAVING pending > 0;
 - [x] 5.3 **回滚点（约束②）**：本变更不改共享计费/授权列。`distill_budget.runs` / `truncated_runs` 是**新增可空默认 0 的独立列**，
   不复用、不改写 `tokens` / `llm_calls`；回滚 = 回退镜像 tag（当前 `sha-1beda25` → `sha-0a5ce6d`），
   新增列留在表里不影响旧代码读写。
+- [x] 5.5 **判据缺一条：lag 阈值（2026-11-10 实测补正）**。四条判据不足以保证「会被调度」——兜底扫描还要求
+  `max(rowid)-obs_cursor >= FALLBACK_CURSOR_LAG`（= **200**，`src/distill-scheduler.ts:53`）。
+  mission-planner 的 lag 只有 **78**，所以它在窗口内**结构性不会被捞到**，与预算/退避无关。
+  全局实测：`lag>=200` 的 d-根只有 **1 个**（`spider-heal` lag=359），而它恰好被预算挡死（余量 −4,505）。
+  因此 d-根的被动观测只能靠**捕获驱动**（MCP 写入触发 `notifyCapture`，drain 60 秒内拾取），不是靠兜底扫描。
+  **修正后的判据（第 5 条）**：要么 `lag>=200`，要么该 project 在观测窗口内**有新写入**（note/handoff）——
+  后者才能让 `pending` 被置位。缺这条会得出「目标合格但永不触发」的假结论。
 - [ ] 5.4 **发版前滚待办**：npm `@finddatatechnology/yongyi` 仍是 **0.2.1**（对应 `5f27a39`），而生产跑的是
   `91d8d34`——比 0.2.1 多 `2eb0ee6`（截断计数落库）与 `91d8d34`（d-根拆批）两个提交。下次发版 MUST 一并前滚到含这两个提交的版本，
   否则「npm 版本」与「生产行为」不一致，按 npm 版本对生产行为会对不上。
