@@ -661,6 +661,35 @@ owner 在裁决单勾 L5。
 2. 钉单节点（`nodeSelector`）+ 无兜底 ⇒ 该节点一有压力，三个服务同时不可用；
 3. `/opt/platform` 5.4G 与 `/srv/dl` 2.7G 是否该另置盘（30G 根盘对 883MB 级镜像偏紧）。
 
+**`agent-runner-b` 备用 runner 的运行验证：被 fd-prod 配额天花板挡住（2026-11-11 03:5xZ）**
+
+把它临时从 `replicas: 0` 抬到 1 做运行验证，结果 **spec=1 但 3 分钟没生成任何 pod**。
+两层原因（实测）：
+
+| 层 | 值 |
+|---|---|
+| `agent-runner-b` 的诉求 | `requests.cpu: 500m`、`requests.memory: 2Gi` |
+| `fd-prod` 的 `compute-quota` | **`requests.cpu 4650m / 5`**（只剩 350m）、`limits.cpu 25800m / 28`、`requests.memory 16104Mi / 22Gi` |
+| 同期旁证 | `fd-info-ship-spool` 的 `FailedCreate: exceeded quota … requested limits.cpu=1` |
+
+即「备用 runner 起不来」的真实原因是**命名空间 CPU 配额打满**，与镜像/清单无关；而且它**静默**：
+spec 已经是 1、没有 pod、Deployment 层看不出错误（需看 RS/Job 的 `FailedCreate` 事件）。
+
+已按原样改回 `replicas: 0`（两笔：`91245af` 起、`f22a10b` 回滚），线上确认 `spec.replicas=0`、
+无残留 pod，其余四个部署仍 1/1。
+
+**结论**：`agent-runner-b` 的运行验证**在当前配额下做不了**，要做得先腾出 ≥500m `requests.cpu`
+或抬 quota —— 属容量决策，不擅自改。
+
+**副产品：这台节点的容量画像（供决策）**
+- 30G 根盘，`available 8.7G / 32.1G ≈ 27%`；
+- 占用：`/opt/platform/cells` **4.4G**（平台运行数据，hostPath 必须在本地）、
+  `/var/lib/rancher/k3s` 5.4G、`/var/lib/docker` **4.0G（全在用：6 个 4 周未重启的容器，
+  零可回收镜像）**、`/var/lib` 其余、`/srv/dl/platform/1.3.27` **938M（对外下载的桌面安装包，
+  删了会断下载链接，不可动）**、`/usr` 2.2G；
+- 镜像 GC 本身健康：每 15 分钟、双运行时、阈值 65%/76%，最近一次运行日志
+  `dangling-only prune at 73% … Total reclaimed space: 0B` —— **不是 GC 失灵，是真没有可回收余量**。
+
 **闸的边界（这次暴露的）**：新增的 `fd-verify-platform-image` 验的是**内容**（四条符号），
 不验 **tag 是否存在**。「ccr 没落地就 bump」仍是 README 第 2 条手跑纪律（`skopeo inspect`），
 没有机械化。建议下一步把它也做成硬门（`--require-tag` 或在 wrapper 里先探测），
