@@ -46,7 +46,8 @@
   - 注：e2e 必须先 `npm run web:build:e2e`——直连 server.js 的 dist 不会自动重编（本项目既有约束）
 - [x] 5.4 `openspec validate unify-line-board-tabs --strict` 绿 —— 验证：命令输出 `is valid`
 - [ ] 5.5 线上走查：`/boards/{facet,wanxing,wire,lex,base}` 五条各一张截图存档，页签数与状态与上述断言一致 —— 验证：截图留档 + 逐条勾选
-  - DOM 级已验（2026-11-10，本地，不替代线上截图）：`e2e/line-boards-ux.spec.js` + `e2e/agents-tabs.spec.js` + `e2e/market-card-relation.spec.js` 三条一起跑 **19/19 绿**（27.6s）。即页签集合、选中态、卡片三态在真实渲染里成立；余的只有「线上、五条各一张图」这件事，缺平台登录会话
+  - DOM 级已验（2026-11-10，本地，独占端口、**零污染信号**）：六条端口各自隔离后重跑 `E2E_PORT=3311 E2E_FACET_PORT=4711 E2E_FAKE_MCP_PORT=3319 E2E_REGISTRY_PORT=4719 E2E_REGISTRY_URL=http://127.0.0.1:4719 E2E_DEAD_LLM_PORT=3317`，`line-boards-ux` + `agents-tabs` + `market-card-relation` **19/19 绿**（35.5s，0 次 EADDRINUSE / legacy fetch failed）。页签集合与选中态在真实渲染里成立；余的只有「线上、五条各一张图」，缺平台登录会话
+  - 前一次 19/19（27.6s）作废：那次吃了 5 个污染信号，跑的是别人进程里的 stub——同一批断言、但出处不干净，已用上面这次取代
   - 本地留档已完成（真 dist + 真浏览器）：`evidence/walkthrough-2026-11-10/board-{facet,wanxing,wire,lex,base}-1440.png` 五张。看图确认：lex 四页签就位、萬星收成一处说明且无页签条、base 走宿主文案
   - 仍待出片：线上截图（生产数据 + 生产外壳）才算完成这条
 
