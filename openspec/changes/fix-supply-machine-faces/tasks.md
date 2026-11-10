@@ -81,6 +81,7 @@
   - 实证：用例手写 `{installs:[{…无 base…}]}`（注意记录文件形状是 `{installs:[…]}`，不是裸数组——第一版测试按裸数组写，CLI 读成"无记录"，是测试自己的错），断言输出含 `记录无 base` 与 `默认官方市场`
 - [ ] 6.4 发版：走 OIDC trusted publishing 出 `@finddatatechnology/facet` 新版本 —— 验证：`npm view @finddatatechnology/facet version` 为新值，且 `npx ... facet list` 在干净 home 下可用
   - 阻塞（2026-11-10 查清，非权限而是血缘）：版本已 bump 到 0.4.0，trusted publisher 注册在 `FindDataTechnology/platform`·`facet-cli-publish.yml`，但那个仓 HEAD `204033005` 里 CLI 仍是 0.3.0、无 `list`，本批提交在该仓 `422 不可达` → tag 发不出 0.4.0
+  - **2026-11-10 用户裁决：暂缓**——第 2 步（推公开仓 main）与第 3 步（打 tag 发 npm）一律等确认，期间不得动公开仓。执行序/回滚锚点/版本占用风险见 `docs/handoff-last-four-steps.md` 的「⏸ 执行闸门：暂缓」一节
   - 先决：公开快照要从**含本批提交的线**（生产线 `0e80d9a17` 或更新）重出，之后才能打 tag；重出是发布动作，需点头
   - 明记的禁路：本机 `npm whoami`=`finddatatechonology`（有发布权），手工 `npm publish` 能成，但**不带 provenance** 且会永久占住 0.4.0 版本号，之后 OIDC 再也补不上出处——不走
 
