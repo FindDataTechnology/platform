@@ -600,6 +600,20 @@ owner 在裁决单勾 L5。
 - **稳定性采样器落仓**：`fd-infra-deploy/tools/fd-watch-platform-stability`（滚版感知、按代聚合、
   轮询可配），47 轮那份证据从此可复现，不再只存在于本机。
 
+**同片对齐：三个 runner 也到了 `sha-434ca37`（2026-11-11 03:0xZ）**
+
+此前 platform 在 `sha-434ca37`、三个 runner 还在 `sha-0329e42`（真源 17a7c83f）——
+两边**都含修复**，但同仓两 tag 会让排查时看错版本。已对齐：
+
+- **未重新出片**：runner 与 platform 是同一张 `law-bench/platform`（`node agent-runner/index.js`），
+  直接复用已验过的片。省掉 10 分钟构建 + relay 等待。
+- bump 前三重核：tag 存在性（ccr/hkccr 均有）、四条断言（C1a/C1b/C2/C4 =1）、
+  runner 入口（`/app/agent-runner/index.js:listen = 2`）。
+- 滚后 pod 内实测（两个 runner 各 1/1、`restarts=0`、稳定 2 分钟无重启）：
+  C1a=1、C2=1、`baseCommit=840e05c`；`/health` 显示 `served=24 parked=0`、
+  状态集 `['paused','warm']`（`paused` 即 `wx-alpha`，符合预期）。
+- `agent-runner-b` 一并改到同片，但 `replicas=0`（按设计），**未做运行验证** —— 这条仍是空白。
+
 **闸的边界（这次暴露的）**：新增的 `fd-verify-platform-image` 验的是**内容**（四条符号），
 不验 **tag 是否存在**。「ccr 没落地就 bump」仍是 README 第 2 条手跑纪律（`skopeo inspect`），
 没有机械化。建议下一步把它也做成硬门（`--require-tag` 或在 wrapper 里先探测），
