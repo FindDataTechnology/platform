@@ -358,6 +358,50 @@ HAVING pending > 0;
   3. **可执行性**：两者都必须靠**探针自身**触发（lag 均 <200，兜底扫描捞不到），写入前须再确认
      `next_attempt_at` 已过期且当日余额 ≥35k；此条不成立则无论选谁都拿不到结论——这是「能不能出结果」的硬前提。
 
+  ### 5.6-F 写入前的只读预检（GO / NO-GO，已实测）
+
+  第 3 条判据不能只写在文档里——写入前 MUST 跑一次预检，避免「探针写了但根本不会被调度」。
+  本命令只读两个库，不写、不触发蒸馏：
+
+  ```bash
+  kubectl --context <CTX> -n <NS> exec deploy/fd-memory -c fd-memory -- node -e '
+  const { DatabaseSync } = require("node:sqlite");
+  const fs=require("fs");
+  const day=new Date().toISOString().slice(0,10);
+  const CAP=+(process.env.FD_MEMORY_DISTILL_DAILY_TOKENS??600000), MIN_HEADROOM=35000, NOW=Date.now();
+  const tb=new DatabaseSync("/data/tokens.db",{readOnly:true});
+  const led=new Map(tb.prepare("select owner_key,tokens from distill_budget where day=?").all(day).map(r=>[r.owner_key,r.tokens]));
+  tb.close();
+  const [root,proj] = process.env.T.split("::");
+  const db0="/data/owners/"+root+"/db/memory.sqlite";
+  if(!fs.existsSync(db0)){console.log("NO-GO  "+root+"/"+proj+"  | db 不存在");process.exit(0)}
+  const db=new DatabaseSync(db0,{readOnly:true});
+  const s=db.prepare("select obs_cursor,next_attempt_at from distill_state where project=?").get(proj)||{};
+  const lag=(db.prepare("select COALESCE(MAX(rowid),0) m from observations where project=?").get(proj)||{}).m-(s.obs_cursor||0);
+  db.close();
+  const headroom=CAP-(led.get(root)||0);
+  const r=[];
+  if(!((s.obs_cursor||0)>0)) r.push("obs_cursor=0");
+  if(!(lag>0)) r.push("pending=0");
+  if(!(headroom>=MIN_HEADROOM)) r.push("headroom="+headroom+"<"+MIN_HEADROOM);
+  if(!((s.next_attempt_at||0)<=NOW)) r.push("backoff="+Math.round(((s.next_attempt_at||0)-NOW)/60000)+"min");
+  console.log((r.length?"NO-GO ":"GO    ")+root+"/"+proj+"  obs="+(s.obs_cursor??0)+" lag="+lag+" headroom="+headroom
+    +" 触发="+(lag>=200?"兜底扫描":"需探针写入")+(r.length?"  | 原因: "+r.join("; "):""));
+  ' T=<ROOT>::<PROJECT>
+  ```
+
+  **判据**：输出 `GO` 才允许执行 §5.6-A/B；`NO-GO` 必须放弃该目标或等次日预算重置，
+  **不得带着 NO-GO 去写入**——那样只会得到一个「没跑」的窗口，白白污染一次记忆。
+
+  **实测（2026-11-10，只读，三个目标）**：
+  ```
+  GO    d-i262i0TUwtF9WSLeX12COw/mission-planner              obs=5108 lag=78  headroom=600000 触发=需探针写入
+  GO    d-4FHjSKpibRr2d0_9BXaCqQ--阿尔法哨兵.v1-backup/default obs=3840 lag=191 headroom=600000 触发=需探针写入
+  NO-GO d-4FHjSKpibRr2d0_9BXaCqQ/wx-alpha                     obs=33921 lag=16 headroom=-2331 触发=需探针写入
+        原因: headroom=-2331<35000; backoff=448min
+  ```
+  两个候选均为 GO；wx-alpha 被正确拦下（超上限且退避未过期）——与人工核对一致。
+
   ### 5.6-C forget 枚举命令（两版共用，只读；已实测链路）
 
   为什么能枚举：note 驱动的蒸馏会把 note 路径写进 L2 页的 `sources`（形如 `session:<project>/notes/<id>.md`）。
