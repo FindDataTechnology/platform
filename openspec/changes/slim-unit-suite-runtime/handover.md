@@ -383,3 +383,59 @@ resolve — those rows are dead on this dsh"。
 `server/cron-runner.js` 未被改动（插桩后已还原，`git diff` 为空）。
 
 **至此模块 4 全部 8 条红消除（3 + 5），且全部是夹具落后于新契约，产品代码零改动。**
+
+---
+
+## 模块 5 · 结算（2026-11-10；2 条红全部处理完，但性质完全不同）
+
+### 5a · `test-fleet-report-lane:765` —— 夹具又一次落后于新契约（已修，纯夹具）
+
+`seen.length 0 !== 2`：两条 cadence 回合都没走到身份渲染。与模块 4a/4b **同一个根因**——
+`identityCtx` 少了 `resolveFleetModel` + `switchModelTo`，于是带 `sourceTag.fleetId` 的回合
+在 `normalizeModelForJob` 就失败早退（`113233eb8` / ledger E28 的规矩）。
+
+修法：照既有形状补两个 seam。**验证**：该文件 **44/44 绿**。
+
+### 5b · `test-tool-scope-register-seam:99` —— **真·上游语义变更**（已钉死 + 决定记录，未改产品）
+
+原来断言"作用域注册绝不泄漏到全局层"。实测（5 个最小 probe）钉死的事实：
+
+| 事实 | 证据 |
+|---|---|
+| 作用域注册**别的 agent 的 roster 也看得见** | scope A 注册 → scope B 的 `tools.schemas()` 含它 |
+| **不装 bridge 影子也一样泄漏** | 同一 probe 跳过 `installMcpToolRegisterShadow`，root 与 B 仍可见 |
+| 根因=接收者归属变了 | `scopeOf(capture.ctx)` 与 `capture.ctx.tools.ctx` **都**是作用域，但方法内部 `this.ctx` 是 root |
+| **`tools.restrict({deny})` 在 agent 作用域下恒抛** | `tools.restrict() requires a scoped context (agent.ctx)…`；deny 前后 roster 不变 |
+
+版本：pin 与实装均 `cordis 4.0.4` / `dsh-* 0.2.0-rc.2`；测试文件头写的 `0.1.1-rc.2` 是**过期注释**。
+
+**生产影响**：`platform-tool-scope.js:278` 的 `agentCtx.tools.restrict({ deny })` 每次抛、被 catch
+吞掉（注释写着"only the context saving degrades"）⇒ **roster 收窄静默失效**，且 per-agent 的
+MCP 注册变成全局可见。
+
+**处置**（约束③：无 golden 时选可验证的一侧）：**不硬改产品**（泄漏源在上游 `this.ctx` 绑定，
+bridge 拿不到调用方 ctx；绕内部 API 重建隔离没有 golden 可对），改为把哨兵写成**双向钉死**——
+同时断言"另一 agent 可见"与"`restrict` 必抛"，任一方向的上游修复都会让它变红、逼重新决策。
+**两次反向验证**证明这两条都钉得住（旧契约→红、restrict 可用→红），还原后 3/3 绿。
+决定记录与两条恢复路线（上游修 / bridge 用显式 `layers.effect(agentCtx, …)` 落层）落在
+`fix-tool-scope-scope-attribution`。**仍然成立的防线**：注册期白名单过滤 + pre-execute guard
+（按**调用**拒绝，名字可见≠可调）。
+
+### 全量对账（`--test-concurrency=2 --test-timeout=180000`）
+
+**4520 条 / 1 红**，唯一红与本模块无关：
+`test-official-locale-gate.mjs:93` → `docs/fleet-templates/invest-trading-fleet.seed.json:
+i18n.en overlay missing`（模板本地化方向，需补 seed 的 en overlay）。
+模块 5 的两条在全量里**已不再出现**。
+
+### 重新计数（22 条红的最终去向）
+
+| 模块 | 原条数 | 去向 |
+|---|---|---|
+| 0 环境/产物 | 4 | 修（`DSH_BIN` 未被读 + 探针用死名 `loadStored`） |
+| 1 审计官工具面 | 1 | 假红（跨仓路径），已改判 |
+| 2 target ratchet | 1 | 修（`persona-only:` 理由） |
+| 3 连接器 | 5 | 假红（冒号名已被 dsh 弃用），改用生成器 |
+| 4 cron/park | 8 | 修（夹具补 model seam） |
+| 5 舰队计量 + 工具作用域 | 2 | 5a 修；5b **上游语义变更**，双向钉死 + 决定记录 |
+| — | — | **合计 22：20 条消除，1 条（5b）转为"已钉死+已决策"，1 条新增（locale-gate）属另一案** |
