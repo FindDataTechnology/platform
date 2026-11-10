@@ -155,3 +155,42 @@ routine-ops   -> deputy  ×3      ← 唯一可裁的那格
 3. 出现 **非 `infra-ticket`/`config-change`/`spend`** 的新类别。
 
 任一条命中，就把日更切回小时级，并回报「转折已出现」。
+
+---
+
+## 七、待裁决台账（登记日期 2026-11-10）
+
+> 这两条都**不阻塞观测**，但阻塞「场景 3 可用」与「漂移哨收口」。
+> 编号固定，后续引用用 `PENDING-1` / `PENDING-2`，不要再起别名。
+
+| 编号 | 事项 | 类型 | 状态 | 卡在谁 |
+| --- | --- | --- | --- | --- |
+| **PENDING-1** | `MANDATE_VERDICT_TOKEN` 未写入 `platform-secrets` | 凭据 | **未做** | 用户（要生成密钥并 patch） |
+| **PENDING-2** | 漂移哨两例去留 + 「两条同时出现」的具体界面 | 决策 | **未做** | 用户（需指明页面） |
+
+### PENDING-1 · `MANDATE_VERDICT_TOKEN`
+
+| 项 | 内容 |
+| --- | --- |
+| 现状 | `platform-secrets` 共 17 个键，**没有** `MANDATE_VERDICT_TOKEN`；manifest 里的 env 引用已上 gitee/main（`ff60276`），ArgoCD `envRef=1` 已生效 |
+| 影响 | 披露闸**失败关闭** ⇒ **场景 3（对外接待与商务问询）结构性不可用**：即使授了 `external-comms`、开了 `supplier-thread`，对外也发不出一个字节 |
+| 要做什么 | `openssl rand -hex 24` → `kubectl patch secret platform-secrets` → **`delete pod`**（env 不热载，`rollout restart` 无效）；runner 侧须用同一个值 |
+| 验完怎么判 | pod 内 `process.env.MANDATE_VERDICT_TOKEN` 非空 + 对外裁决端点不再 503 |
+| 我不做的原因 | 它是凭据。按红线：不生成、不写入、不提交 |
+
+### PENDING-2 · 漂移哨两例
+
+| 项 | 内容 |
+| --- | --- |
+| 两个实例 | `1da519d4` / `1ei3ma`「谦面·平台运营」**active**，`40 14 * * *` Asia/Shanghai，30 回合/13 ok，3 决策项<br>`3fdc7b8e` / `vs92cg`「谦面·平台运营」**archived**（10-25 20:56Z 归档），`17 * * * *` UTC，归档后 16 天零调度 |
+| 已查明 | 归档舰队 `fleet-reconcile.js:196` 不再调度（`archive is stop-and-keep`）；两例**分属不同 cell**，单 cell 读面（`GET /`、`/overview`、`/owner/board`）**不可能同时返回两条** |
+| 待定 1 | 你看到「两条」的具体页面/接口 —— 若是多 cell 聚合看板，则问题不在 `fleets.js` |
+| 待定 2 | 残留实例的处置：保持归档（推荐）/ 改节奏（对归档舰队无效）/ 并入在跑岗（职责已被同 preset 的活岗接替） |
+| 已评估 | 清理要删 22 行含 `fleet_row_audit` 审计留痕，且官方接口对归档舰队返回 409，只能直改 SQLite —— 与「别让台账说谎」相反，**不建议** |
+| 详见 | `docs/drift-sentry-disposition-options-2026-11-10.md` |
+
+### 登记纪律
+
+- 新增待裁决项一律进本表并给 `PENDING-n` 编号，不要散落在各文档里；
+- 状态只能取 `未做` / `进行中` / `已解除`，解除时在同行末尾 append `（解除于 YYYY-MM-DD，依据 …）`；
+- 本表**不含**观测类待办（那些每小时/每天自动跑，不进人工台账）。
