@@ -67,5 +67,15 @@
     `只演示`）——本 seed 的语义特征与前三个都不同，通用锚点用不上
   - 反向验证：抹掉编导段与 `derived reporting` → `派生报数 / trigger+handoff / 集群上行` 三个锚点报缺，
     还原后 5/5 绿
-- [ ] 4.5 `content-factory` / `product-intro` / `architect`
-      按同一方法逐个补（每个都要逐句对读，不靠比例）
+- [x] 4.5 `content-factory-fleet` → 缺项 3 → **0**（en/zh 1.31 → 3.33）
+  - zh 四句，原 en **只覆盖第 1 句**：
+    ① 周流水线 + 被动岗（受委托唤醒、唯一横向协作通道 delegation）→ 原有，保留；
+    ② 「演示」那句整句缺失 → 补：**周节奏流水线**、被动岗受委托唤醒、**文档工具面**；
+    ③ 编导段整句缺失 → 补：`trigger(周一)→handoff` 流水线（主编→策划→撰稿）+ 撰稿 `dispatch`
+       委托审校 + 审校 `report` 上行主编；
+    ④ 铸造/真源样板缺失 → 补 packId/agents + source of truth + pinned by test
+  - **锚点集扩到九条**（新增 `trigger(周一)→handoff 流水线`、`文档工具面`、`周节奏`、
+    `唯一横向协作通道`、`被动岗受委托唤醒`、`审校 report 上行`）
+  - 反向验证：抹掉编导段与 `document tool face` → `文档工具面 / trigger→handoff / 审校 report 上行`
+    三个锚点报缺，还原后 5/5 绿
+- [ ] 4.6 `product-intro` / `architect` 按同一方法补（前者缺降级/空态、后者缺真源样板）
