@@ -239,6 +239,41 @@ HAVING pending > 0;
 
   **预期**：`pages=12`、`notes=0` 的窄面，衍生 L2 预计 **0–2 条**；即使留着，也在一个无消费方的备份根里。
 
+  **写入后的回滚与复查（A 版专用，只写不执行）**
+
+  ```bash
+  # R1 枚举探针 note 的衍生 L2（REL 必须用 memory_write_page 响应里的 path 原样，见下方注意）
+  kubectl --context <CTX> -n <NS> exec deploy/fd-memory -c fd-memory -- \
+    env R=d-4FHjSKpibRr2d0_9BXaCqQ--阿尔法哨兵.v1-backup P=default REL=<写入响应里的 path> node -e '<§5.6-C 枚举原文>'
+
+  # R2 逐条 forget 衍生 L2（对 R1 每行 FORGET 后的 path 各跑一次）
+  curl -s -X POST http://<host>:<port>/forget -H "authorization: Bearer <令牌>" \
+    -H "content-type: application/json" \
+    -d '{"path":"<衍生页 path>","confirm":true,"rootKey":"d-4FHjSKpibRr2d0_9BXaCqQ--阿尔法哨兵.v1-backup"}'
+
+  # R3 forget 探针 note 本体
+  curl -s -X POST http://<host>:<port>/forget -H "authorization: Bearer <令牌>" \
+    -H "content-type: application/json" \
+    -d '{"path":"<写入响应里的 path>","confirm":true,"rootKey":"d-4FHjSKpibRr2d0_9BXaCqQ--阿尔法哨兵.v1-backup"}'
+
+  # R4 复查（对 note 与本轮每个衍生页各跑一次，期望 verdict=FULLY_FORGOTTEN）
+  kubectl --context <CTX> -n <NS> exec deploy/fd-memory -c fd-memory -- \
+    env R=d-4FHjSKpibRr2d0_9BXaCqQ--阿尔法哨兵.v1-backup REL=<path> node -e '<§5.6-D 复查原文>'
+
+  # R5 枚举归零复查（必须输出 0）
+  kubectl --context <CTX> -n <NS> exec deploy/fd-memory -c fd-memory -- \
+    env R=d-4FHjSKpibRr2d0_9BXaCqQ--阿尔法哨兵.v1-backup P=default REL=<path> node -e '<§5.6-C 枚举原文>'
+  ```
+
+  **`/forget` 契约（实测源码 `src/http.ts:1055`）**：platform/runner 令牌**必须**带 `rootKey`；
+  person 令牌**不得**带（会 400 `rootKey_is_platform_seam_only`）；deployment/pod 令牌直接 403
+  `person_token_required`——即回滚只能用与探针写入同一枚 platform 令牌。`confirm:true` 必填
+  （否则 400 `confirm_required`）；重复 forget 幂等，返回 `{"forgotten":null,"already":true}`，不算失败。
+
+  **注意**：`REL` 必须取 `memory_write_page` 响应里的 `path` 原样——本库实测存在**不含 `notes/` 段**的
+  旧式 note 路径（如 `mission-planner/log-2026-11.md`），自己拼 `notes/` 会得到 `index_rows=0`
+  的假阴性。
+
   ### 5.6-B 版本 B：mission-planner（代表性最好，回滚需枚举）
 
   目标：`d-i262i0TUwtF9WSLeX12COw` / `mission-planner`
@@ -256,6 +291,72 @@ HAVING pending > 0;
   ```
 
   **预期**：`pages=630` 的在用根，衍生 L2 可能 **数条**，必须按下面枚举后逐个 `/forget`。
+
+  **写入后的回滚与复查（B 版专用，只写不执行；与 A 同序，仅目标与 rootKey 不同）**
+
+  ```bash
+  # R1 枚举（REL 取写入响应 path 原样）
+  kubectl --context <CTX> -n <NS> exec deploy/fd-memory -c fd-memory -- \
+    env R=d-i262i0TUwtF9WSLeX12COw P=mission-planner REL=<path> node -e '<§5.6-C 枚举原文>'
+  # R2 逐条 forget 衍生 L2
+  curl -s -X POST http://<host>:<port>/forget -H "authorization: Bearer <令牌>" \
+    -H "content-type: application/json" \
+    -d '{"path":"<衍生页 path>","confirm":true,"rootKey":"d-i262i0TUwtF9WSLeX12COw"}'
+  # R3 forget 探针 note
+  curl -s -X POST http://<host>:<port>/forget -H "authorization: Bearer <令牌>" \
+    -H "content-type: application/json" \
+    -d '{"path":"<path>","confirm":true,"rootKey":"d-i262i0TUwtF9WSLeX12COw"}'
+  # R4 逐页复查（期望 FULLY_FORGOTTEN）
+  kubectl --context <CTX> -n <NS> exec deploy/fd-memory -c fd-memory -- \
+    env R=d-i262i0TUwtF9WSLeX12COw REL=<path> node -e '<§5.6-D 复查原文>'
+  # R5 枚举归零复查（必须 0）
+  kubectl --context <CTX> -n <NS> exec deploy/fd-memory -c fd-memory -- \
+    env R=d-i262i0TUwtF9WSLeX12COw P=mission-planner REL=<path> node -e '<§5.6-C 枚举原文>'
+  ```
+
+  **B 版的额外成本**：`pages=630` 的在用根，一次蒸馏可能产出数条 L2，R2 需逐条执行；
+  若某条衍生页被后续蒸馏再 supersede，它不会出现在枚举里（`sources` 未变但页已退役），
+  因此 R5 必须为 0 才算收口——**只看 R2 是否 200 不够**。
+
+  ### 5.6-D 复查命令（两版共用，只读；三分支已实测）
+
+  ```bash
+  kubectl --context <CTX> -n <NS> exec deploy/fd-memory -c fd-memory -- \
+    env R=<ROOT> REL=<path> node -e '
+  const {DatabaseSync}=require("node:sqlite");
+  const fs=require("fs");
+  const ROOT=process.env.R, REL=process.env.REL;
+  const db=new DatabaseSync("/data/owners/"+ROOT+"/db/memory.sqlite",{readOnly:true});
+  const idx=db.prepare("select count(*) c from pages where path=?").get(REL).c;
+  let vec=0; try{vec=db.prepare("select count(*) c from page_vectors where page_rel=?").get(REL).c}catch{}
+  const derived=db.prepare("select count(*) c from pages where type in (?,?) and sources like ?").get("fact","experience","%"+REL+"%").c;
+  db.close();
+  const f="/data/owners/"+ROOT+"/wiki/"+REL;
+  const exists=fs.existsSync(f);
+  const hasForgotten=exists && /forgotten_at:/.test(fs.readFileSync(f,"utf8"));
+  console.log(JSON.stringify({rel:REL,index_rows:idx,vector_rows:vec,derived_l2:derived,file_exists:exists,has_forgotten_at:hasForgotten,
+    verdict:(idx===0&&vec===0&&exists&&hasForgotten)?"FULLY_FORGOTTEN":"NOT_FORGOTTEN"}));
+  '
+  ```
+
+  **判据（约束③，取更严一侧）**：`verdict=FULLY_FORGOTTEN`（索引行已删、向量已删、markdown 真源仍在且带
+  `forgotten_at`）**且** `derived_l2=0` **且** §5.6-C 枚举复查为 0，三者同时成立才算「痕迹已收口」。
+  只完成 `forget` 请求、不复查，不算收口。
+
+  **复查命令实测（2026-11-10，只读，三分支）**：
+  - 已遗忘页 `u-digest-bench@yizuo.local` / `default/notes/supv1.md` → `{index_rows:0, vector_rows:0, file_exists:true, has_forgotten_at:true, verdict:"FULLY_FORGOTTEN"}`；
+  - 活跃页 `d-i262i0TUwtF9WSLeX12COw` / `mission-planner/log-2026-11.md` → `{index_rows:1, vector_rows:0, derived_l2:0, file_exists:true, has_forgotten_at:false}`（应判 NOT_FORGOTTEN）；
+  - 路径陷阱：同一 note 若写成 `mission-planner/notes/log-2026-11.md`（多拼 `notes/`）→ `index_rows:0, file_exists:false`，
+    会被误判为「已收口」——所以 REL 必须取写入响应原值。
+
+  ### 5.6-E 两候选取舍判据（压成 3 条）
+
+  1. **代表性**：要「结论能代表生产行为」选 `mission-planner`（在用 fleet 根，pages=630、notes=2）；要「只验证代码而不
+     冒犯任何在用记忆」选 `…--阿尔法哨兵.v1-backup`（无消费方，但 15 天无更新、pages=12）。
+  2. **污染与回滚成本**：`.v1-backup` 面窄（衍生 L2 预计 0–2 条）、但「往备份根写再遗忘」语义别扭；
+     `mission-planner` 可能产出数条 L2，须逐条 forget + 枚举归零复查，回滚成本更高但路径清晰、可验证。
+  3. **可执行性**：两者都必须靠**探针自身**触发（lag 均 <200，兜底扫描捞不到），写入前须再确认
+     `next_attempt_at` 已过期且当日余额 ≥35k；此条不成立则无论选谁都拿不到结论——这是「能不能出结果」的硬前提。
 
   ### 5.6-C forget 枚举命令（两版共用，只读；已实测链路）
 
