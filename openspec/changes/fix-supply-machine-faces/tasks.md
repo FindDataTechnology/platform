@@ -110,5 +110,5 @@
     agent  robots.txt     200 text/plain; charset=utf-8
     ```
     即：**拥有机器面的宿主给文件、不拥有机器面的宿主给 404**，两条都不是软 200 HTML。另测 `facet/api/packs` → `200 application/json`，证明拒答清单没有误伤 API 面
-  - `#/docs` 矩阵链接可达：客户端 `FACET_CLIENT_MATRIX_URL` 已替代 no-op 表达式（`e2e`/单测钉住）；**线上 404 的消除依赖公开仓镜像 `client-matrix.md`（7.1），仍是待办**——这一条按 7.1 跟踪，不在此重复
+  - `#/docs` 矩阵链接可达：客户端 `FACET_CLIENT_MATRIX_URL` 已替代 no-op 表达式（`e2e`/单测钉住）；公开仓那份**本就存在且字节相同、返回 200**（详见 7.1 实证——此处原写「线上 404 依赖公开仓镜像、仍是待办」，是误读，2026-11-10 订正）
   - `facet list/search` 真实输出：CLI 0.4.0 已备（`facet/cli/package.json`），**但要 `npx` 拿到新版必须先发 tag（6.4）**；已用本地 `node facet/cli/facet.js list --base …` 与 stub 目录验过（`test-facet-cli-discovery.mjs` 5/5，覆盖表格/`--json`/`--line`/不可达点名地址）
