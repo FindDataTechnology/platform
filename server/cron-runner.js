@@ -1205,6 +1205,27 @@ export async function runPersonaTurn(ctx, job, timeoutMs, activeTurns, { started
   const identity = ctx.resolveFleetIdentity?.(job.preset, { turn: childSessionId }) ?? null;
   const prompt = identity ? `${identity}\n\n${job.prompt}` : job.prompt;
 
+  // LAST-MOMENT readiness re-check (ledger E34, live 2026-11-10). Everything
+  // between this function's opening `awaitRuntimeReadyForJob` and here can
+  // RESTART the shared child: the deferred credential drain, the pre-round line
+  // renewal (a renewed token always changes the Authorization header), the
+  // preset park, the post-model switch. Each one is correct on its own, but a
+  // prompt sent into the gap hits a child that is being replaced — the round
+  // then fails `503 api_error` while a direct probe of the same gateway answers
+  // 200 (measured five times in a row at 11:53). Waiting here covers every
+  // restart source at one seam instead of chasing them one by one.
+  try {
+    if (ctx.dshBridge?.isReady?.() !== true || ctx.dshBridge?.isRestarting?.() === true) {
+      const readyAgain = await awaitRuntimeReadyForJob(ctx, job);
+      if (!readyAgain.ok) {
+        releaseReservation?.();
+        return withPresetPath({ ok: false, error: `runtime not ready at prompt time: ${readyAgain.error}`, metering }, presetPath);
+      }
+    }
+  } catch (e) {
+    console.warn(`[cron] last-moment readiness check failed (turn continues): ${e?.message || e}`);
+  }
+
   // The bound session is a normal session: the user can open it, and rows
   // stamped here pick up the (just-switched) preset as their creation fact.
   chatHistory.recordMessage(sessionId, "user", prompt);
