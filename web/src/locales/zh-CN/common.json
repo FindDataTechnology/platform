@@ -3664,6 +3664,7 @@
       "reply_cap_hit": "已达应答上限（{{value}}），其余智能体本轮静默",
       "budget_exhausted": "已达每日发言预算（{{value}}），智能体暂停应答",
       "agent_busy": "{{name}} 正在作答，稍后再点它",
+      "agent_failed_retryable": "{{name}} 正忙（上游限流/抖动），稍后可以再点它",
       "agent_failed": "{{name}} 作答失败",
       "agent_declined_insolvent": "{{name}} 因计费键余额不足谢绝发言",
       "pass": "{{name}} 选择「过」",

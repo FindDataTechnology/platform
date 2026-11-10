@@ -42,6 +42,10 @@ const EVENT_LABEL: Record<string, string> = {
   budget_exhausted: "今日接待额度已用完，请稍后再来或留言等真人",
   reply_cap_hit: "本轮席位已满员作答，其余席位保持静默",
   agent_failed: "接待席位暂时出了点问题",
+  // Busy is not broken (clarify-zhiyu-guest-failure-copy): the server marks
+  // 429/5xx/connection failures retryable, and telling a visitor "出了点问题"
+  // when asking again would have worked pushes them away for nothing.
+  agent_failed_retryable: "接待席位正忙，请稍后再问一次",
   agent_declined_insolvent: "接待席位暂时无法应答",
   agent_busy: "接待席位正在回答，请稍候",
   needs_you: "已为你呼叫真人",
@@ -229,7 +233,14 @@ export function ZhiyuEmbedPage() {
     return <div className="flex h-dvh items-center justify-center bg-background p-8 text-sm text-muted-foreground">{error}</div>;
   }
 
-  const visible = rows.filter((r) => r.kind !== "event" || EVENT_LABEL[String(r.meta?.event ?? "")]);
+  // Busy-vs-broken (clarify-zhiyu-guest-failure-copy): a retryable failure reads
+  // as a different label; both stay in the whitelist so neither is hidden.
+  const labelFor = (meta: Record<string, unknown> | null): string | null => {
+    const key = String(meta?.event ?? "");
+    if (key === "agent_failed" && meta?.retryable === true) return "agent_failed_retryable";
+    return EVENT_LABEL[key] ? key : null;
+  };
+  const visible = rows.filter((r) => r.kind !== "event" || labelFor(r.meta) !== null);
   // This visitor's own seat id — the only thing that may render as "我".
   const myMemberId = visit?.memberId ?? null;
 
@@ -248,7 +259,7 @@ export function ZhiyuEmbedPage() {
             // flagship case) renders its text; meta-only rows keep their label.
             return (
               <div key={row.seq} className="my-1.5 text-center text-xs text-muted-foreground">
-                {row.content?.trim() ? row.content : (EVENT_LABEL[key] ?? key)}
+                {row.content?.trim() ? row.content : (EVENT_LABEL[labelFor(row.meta) ?? key] ?? key)}
               </div>
             );
           }

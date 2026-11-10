@@ -85,6 +85,7 @@ const EVENT_LABEL_KEYS = new Set([
   "budget_exhausted",
   "agent_busy",
   "agent_failed",
+  "agent_failed_retryable",
   "agent_declined_insolvent",
   "pass",
   "all_passed",
@@ -580,7 +581,11 @@ export function ZhiyuRoomPage() {
           )}
           {visibleRows.map((row) => {
             if (row.kind === "system" || row.kind === "event") {
-              const key = String(row.meta?.event ?? "");
+              // Busy-vs-broken (clarify-zhiyu-guest-failure-copy): the server
+              // marks 429/5xx/connection failures retryable, and the room should
+              // say "正忙，稍后再点" instead of a flat failure.
+              const baseKey = String(row.meta?.event ?? "");
+              const key = baseKey === "agent_failed" && row.meta?.retryable === true ? "agent_failed_retryable" : baseKey;
               // A system row whose content IS the message (e.g. the guest
               // greeting) renders its text; meta-only rows keep the label.
               return (

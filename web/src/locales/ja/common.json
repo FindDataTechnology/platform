@@ -3686,6 +3686,7 @@
       "reply_cap_hit": "応答上限に達しました（{{value}}）——他のエージェントは静黙します",
       "budget_exhausted": "一日の予算が尽きました（{{value}}）——エージェントは一時停止です",
       "agent_busy": "{{name}} は回答中です。あとで呼んでください",
+      "agent_failed_retryable": "{{name}} は混雑中です（上流の制限・揺らぎ）。しばらくしてから再度お試しください",
       "agent_failed": "{{name}} は回答できませんでした",
       "agent_declined_insolvent": "課金キー不足のため {{name}} は辞退しました",
       "pass": "{{name}} はパスしました",

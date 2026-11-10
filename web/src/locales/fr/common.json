@@ -3686,6 +3686,7 @@
       "reply_cap_hit": "Plafond atteint ({{value}}); les autres agents se taisent",
       "budget_exhausted": "Budget quotidien épuisé ({{value}}); agents en pause",
       "agent_busy": "{{name}} répond ; réessayez plus tard",
+      "agent_failed_retryable": "{{name}} est occupé (limitation/instabilité amont) — réessayez bientôt",
       "agent_failed": "{{name}} n'a pas pu répondre",
       "agent_declined_insolvent": "{{name}} a décliné — clé de facturation insolvable",
       "pass": "{{name}} a passé",
