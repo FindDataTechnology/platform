@@ -172,6 +172,13 @@ test("rolling prune: keeps newest N per member, reports untouched", () => {
 test("classifyErrorKind: ordered table, one probe per kind, other floor", () => {
   assert.ok(ERROR_KINDS.includes("other"));
   assert.equal(classifyErrorKind("execution timed out after 10 minutes"), "timeout");
+  // Early stop is the same termination, spelled differently: cron-runner
+  // rewrites timeoutError's message to "turn stopped early — context pressure
+  // (N compactions)". Unaliased it fell to `other` — measured 2026-11-11 over
+  // 24h, 82 of 170 real failures (43%, the single largest class) were early
+  // stops recorded as unclassified while their "timed out" siblings were fine.
+  assert.equal(classifyErrorKind("turn stopped early — context pressure (4 compactions)"), "timeout");
+  assert.equal(classifyErrorKind("turn stopped early — context overflow (163631/128000 input tokens)"), "timeout");
   assert.equal(classifyErrorKind("could not switch the agent for the scheduled task"), "runtime_not_ready");
   assert.equal(classifyErrorKind("tool call denied: not authorized"), "tool_permission");
   assert.equal(classifyErrorKind("no runnable model for this post"), "model_upstream");

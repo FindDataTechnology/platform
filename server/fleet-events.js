@@ -44,7 +44,12 @@ export const ERROR_KINDS = [
 
 const ERROR_KIND_PATTERNS = [
   ["runtime_not_ready", /not ready|still starting|stayed busy|could not switch the agent|runtime.*(busy|idle)|未就绪/i],
-  ["timeout", /timeout|timed? ?out|超时/i],
+  // "stopped early" is the same termination as "timed out", spelled by the
+  // early-stop branch (cron-runner rewrites timeoutError's message). Without
+  // this alias the single largest failure class landed in `other`: measured
+  // 2026-11-11 over 24h, 82 of 170 real failures (43%) were early stops
+  // recorded as unclassified, while their "timed out" siblings classified fine.
+  ["timeout", /timeout|timed? ?out|stopped early|超时/i],
   // Bare `403` was dropped here (production 2026-10-25: the lane's
   // "403 status code (no body)" — a sub2api HTTP echo, no permission word in
   // sight — classified as a tool problem and sent triage down the wrong
