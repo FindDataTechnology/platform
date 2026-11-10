@@ -985,6 +985,10 @@
   },
   "settings": {
     "title": "Settings",
+    "billingMode": "Billing mode",
+    "billingModeBilled": "Settle per seat billing key (default)",
+    "billingModeShowcase": "Showcase (free by design; unbilled is expected)",
+    "billingModeHint": "In showcase mode a seat without a billing key still answers and is recorded as expected-unbilled; daily budget and reply cap still apply.",
     "sections": {
       "general": "General",
       "account": "Account",
@@ -3642,6 +3646,10 @@
     },
     "settings": {
       "title": "Room settings",
+      "billingMode": "Billing mode",
+      "billingModeBilled": "Settle per seat billing key (default)",
+      "billingModeShowcase": "Showcase (free by design; unbilled is expected)",
+      "billingModeHint": "In showcase mode a seat without a billing key still answers and is recorded as expected-unbilled; daily budget and reply cap still apply.",
       "cap": "Reply cap",
       "budget": "Daily answer budget",
       "budgetPlaceholder": "empty = unlimited",
@@ -3664,6 +3672,8 @@
       "reply_cap_hit": "Reply cap reached ({{value}}); other agents stay silent",
       "budget_exhausted": "Daily budget reached ({{value}}); agents paused",
       "agent_busy": "{{name}} is answering; call it later",
+      "settle_unbilled": "{{name}} answered without billing — that seat has no billing key (configuration gap)",
+      "settle_unbilled_expected": "{{name}} answered without billing (showcase room — expected)",
       "agent_failed_retryable": "{{name}} is busy (upstream limiting/jitter) — try again shortly",
       "agent_failed": "{{name}} failed to answer",
       "agent_declined_insolvent": "{{name}} declined — billing key insolvent",

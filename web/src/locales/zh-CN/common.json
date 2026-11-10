@@ -972,6 +972,10 @@
   },
   "settings": {
     "title": "设置",
+    "billingMode": "计费模式",
+    "billingModeBilled": "按席位计费键结算（默认）",
+    "billingModeShowcase": "展示模式（免费跑，未计费属预期）",
+    "billingModeHint": "展示模式下，没有计费键的席位照常应答并留「预期未计费」痕；日预算与应答上限照旧生效。",
     "sections": {
       "general": "通用",
       "account": "账户",
@@ -3642,6 +3646,10 @@
     },
     "settings": {
       "title": "空间设置",
+      "billingMode": "计费模式",
+      "billingModeBilled": "按席位计费键结算（默认）",
+      "billingModeShowcase": "展示模式（免费跑，未计费属预期）",
+      "billingModeHint": "展示模式下，没有计费键的席位照常应答并留「预期未计费」痕；日预算与应答上限照旧生效。",
       "cap": "应答上限",
       "budget": "每日发言预算",
       "budgetPlaceholder": "留空不限",
@@ -3664,6 +3672,8 @@
       "reply_cap_hit": "已达应答上限（{{value}}），其余智能体本轮静默",
       "budget_exhausted": "已达每日发言预算（{{value}}），智能体暂停应答",
       "agent_busy": "{{name}} 正在作答，稍后再点它",
+      "settle_unbilled": "{{name}} 本条回答未计费——该席位没有绑定计费键（配置缺口）",
+      "settle_unbilled_expected": "{{name}} 本条回答未计费（展示模式，预期如此）",
       "agent_failed_retryable": "{{name}} 正忙（上游限流/抖动），稍后可以再点它",
       "agent_failed": "{{name}} 作答失败",
       "agent_declined_insolvent": "{{name}} 因计费键余额不足谢绝发言",
