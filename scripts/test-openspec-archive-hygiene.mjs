@@ -74,7 +74,18 @@ const completeButOpen = (changes) =>
   changes.filter((c) => (c.totalTasks ?? 0) > 0 && c.completedTasks === c.totalTasks);
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
-const today = () => new Date().toISOString().slice(0, 10);
+
+// LOCAL calendar date, not UTC. A deferral's `until` is a date a human wrote in
+// their own calendar ("archive by the 13th"), so comparing it against the UTC
+// date lets an entry outlive its deadline by the UTC offset — measured: at
+// 2026-11-11 00:35 CST the UTC date is still 2026-11-10, so an entry with
+// `until: 2026-11-10` read as LIVE and the gate stayed green a day too long.
+// (Found by trying to prove the expiry branch fires at all: back-dating to
+// "yesterday" did not turn it red.)
+const today = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
 
 // Well-formed AND unexpired. Pure (takes `now`) so the expiry branch can be
 // pinned by a test instead of being asserted through `Map.has` — the first
@@ -146,7 +157,52 @@ test("the check itself fails on a synthetic offender", () => {
     (c) => !isActiveDeferral({ change: c.name, reason: "author is mid-release", until: "2000-01-01" }, today()),
   );
   assert.deepEqual(resurfaced.map((c) => c.name), ["done-but-open"], "expiry must bring the offender back");
+
+  // The error TEXT is part of the contract: an expired deferral must name the
+  // change AND all three remediation moves with their concrete command/path.
+  // Without this the gate can stay green while quietly degrading to "expired"
+  // with no next step.
+  const note = expiryRemediation([{ change: "done-but-open", until: "2000-01-01" }]);
+  for (const must of [
+    "done-but-open",
+    "2000-01-01",
+    "openspec archive done-but-open --yes",
+    "openspec/archive-pending.json",
+    'a new "reason"',
+    "openspec/changes/done-but-open/tasks.md",
+    "do NOT simply delete this entry",
+  ]) {
+    assert.ok(note.includes(must), `expiry message must mention ${JSON.stringify(must)}`);
+  }
 });
+
+/**
+ * The remediation text for expired deferrals, one block per entry.
+ *
+ * An expiry is the one state where the gate EXPECTS a human decision, so the
+ * message has to carry the whole decision, not just "expired": exactly one of
+ * three moves, each with the concrete command/path for THIS change. Kept as a
+ * pure function so the wording itself is pinned by a test — a message nobody
+ * verifies is where a gate quietly stops telling you what to do.
+ */
+function expiryRemediation(entries) {
+  return entries
+    .map((d) => {
+      const name = d.change;
+      return (
+        `\n  ${name}  (deferred until ${d.until}) — pick exactly one:\n` +
+        `    (a) it IS done → archive it:  openspec archive ${name} --yes\n` +
+        `    (b) it must stay open, and you have a NEW reason → edit openspec/archive-pending.json:\n` +
+        `        set a new "reason" (why it is still open today) and a new "until"; renewing with the\n` +
+        `        old reason is not a reason.\n` +
+        `    (c) it must stay open with no new reason → untick one task in\n` +
+        `        openspec/changes/${name}/tasks.md with a line saying why (that is the gate's\n` +
+        `        built-in escape hatch, and it is visible to readers of the change).\n` +
+        `    Whatever you pick, do NOT simply delete this entry to silence the gate.`
+      );
+    })
+    .join("\n");
+}
 
 test("deferrals carry a reason and an unexpired date; stale ones are reported", () => {
   if (!existsSync(PENDING)) return;
@@ -169,7 +225,7 @@ test("deferrals carry a reason and an unexpired date; stale ones are reported", 
     if (typeof d.until !== "string" || !DATE.test(d.until)) {
       malformed.push(`${name}: until must be YYYY-MM-DD`);
     } else if (now > d.until) {
-      expired.push(`${name} (until ${d.until})`);
+      expired.push({ change: name, until: d.until });
     }
     // Not an assertion: a deferral for a change that is archived or reopened is
     // just leftover bookkeeping — say so, don't red the lane on good news.
@@ -179,8 +235,9 @@ test("deferrals carry a reason and an unexpired date; stale ones are reported", 
   assert.deepEqual(
     expired,
     [],
-    "these deferrals are past their `until` date, so the change is due to be archived " +
-      `(re-defer with a new date only if there is a new reason):\n${expired.join("\n")}`,
+    `these deferrals are past their \`until\` date (today is ${now}). The change is due to be\n` +
+      `archived, and re-deferring is only legitimate with a NEW reason — otherwise tick nothing and\n` +
+      `treat the change as unfinished:\n${expiryRemediation(expired)}\n`,
   );
   if (stale.length) {
     console.log(`[archive-pending] leftover deferral(s), safe to delete: ${stale.join(", ")}`);
