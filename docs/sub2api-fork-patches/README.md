@@ -172,6 +172,31 @@ CLA：上游有 CLA.md，首次 PR 前签署（覆盖后续 PR）。补丁保持
 
 ## 六、治理手册索引
 
+- **默认模型自查（2026-11-10，四条线各一）**：词元能力快照现在能回答「我配置的默认模型此刻可服务吗」。
+  每仓一行，只读、无行为变更、任何失败 `checked=false`：
+  ```bash
+  # 时论 fd-shilun（worktree 分支 feat/ciyuan-model-check，df378ff）
+  FD_SHILUN_LLM_API_KEY=<key> FD_SHILUN_LLM_BASE_URL=https://token.finddatatech.cloud/v1 \
+    python -m fd_shilun_api.llm --check-model
+  # 之思 fd-zhesi（2cae304）
+  FD_ZHESI_LLM_API_KEY=<key> FD_ZHESI_LLM_BASE_URL=https://token.finddatatech.cloud/v1 \
+    python -m fd_zhesi_api.llm --check-model
+  # 正信 fd-zhengxin（732d490；env 前缀 FDZX__，该仓无 remote，已并入本地 main）
+  FDZX__LLM_API_KEY=<key> FDZX__LLM_BASE_URL=https://token.finddatatech.cloud/v1 \
+    python -m fd_zhengxin_api.llm --check-model
+  # 柏讯 fd-wire（0e67991；走 AiSettings 的 TOKEN_GATEWAY_*）
+  TOKEN_GATEWAY_KEY=<key> TOKEN_GATEWAY_URL=https://token.finddatatech.cloud \
+    python -m fd_wire_api.ai.llm --check-model
+  ```
+  输出三态：在 `serving` → 可服务；只在 `permitted_only` → 白名单放行但无账号（调用会失败）；
+  两处都没有 → 这把 key 看不到它（多半 id 漂移）。
+  **纪律：必须用本仓自己的 key 跑**——快照是 key-scoped 的，实测同一天用别项目的 key 得出
+  「`glm-4.7` 不可服务」是假阳性，换 `wire-ai-build-prod-20261010` 后它在 serving（101 个）。
+  **实测基线（30/90 天，2026-11-10）**：`deepseek-v4.1-flash` 190,332 次/34 key 是工作马；
+  各仓硬编码的 `gpt-5.4-mini` 90 天仅 4 次、`glm-4.7` **90 天 0 次**——多数默认值是死配置。
+  另：`%shilun%`/`%zhesi%`/`%zhengxin%` 在 `api_keys` 里各 0 把，这三条线目前并不经词元调用，
+  故它们上面的自查**暂时是理论性的**（识律/柏讯真在调）。
+
 - **按线归因口径（2026-11-10，`sub2api` 仓 `tools/attribution-by-line.sql`）**：能力快照回答
   「能不能服务」，不回答「每条线花了多少」。该 SQL（只读）把口径钉成一个版本化文件：
   别名映射写在 `aliases(seg, line, why)` 的 VALUES 里（`lexkg→识律`、`wx→萬星`、
