@@ -248,3 +248,30 @@ home 里那把为什么与路由那把不同：`dsh-profile.js` 的 `ensureCrede
 key 仍失效；它复活前的正确动作仍是换键（或补订阅），而不是等停车。任务 4.2 因此仍然不勾：
 它的「一个失败回合内出现 billing_parked」要的是线上观测，而本轮给的是**前提**——前提已备，
 观测待样本。
+
+## 11. 上产与容器内实证（2026-11-10 14:0x，sha-0329e42）
+
+- 快照：`make-public-snapshot --ref 17a7c83f` → 快照仓 `0329e42`（`image-publish.yml` 从镜像仓取回后再提交）；
+  `image` run `42765401301` → `sha-0329e42`，digest `sha256:1a1a026f`；ccr 探测到落地后才 bump。
+- GitOps：`fd-infra-deploy 4423027`（platform 2 容器 + runner-c/-serving/-b 共 8 行同片），
+  ArgoCD `all-services-prod` 自愈应用，三处部署 1/1；`platform` / `agent-runner-c` /
+  `agent-runner-serving` 的 `BUILD-INFO.baseCommit` 均为 `17a7c83f`，`billingKeyFromHome`
+  在 `compose.js` 与 `manager.js` 各命中、`SUBSCRIPTION_NOT_FOUND` 在词表里命中。
+
+**容器内跑已部署代码**（不是读源码，是 import 运行中的 `/app/agent-runner/compose.js`）：
+
+```
+deployed billingKeyFromHome = sk-a44…(67)     ← 子进程实际那把
+route key                   = sk-or-…(30)     ← 探针以前用的那把
+probe the home key  -> 403 SUBSCRIPTION_NOT_FOUND
+probe the route key -> 200
+```
+
+即：部署态下「用子进程那把去探」得到 403 `SUBSCRIPTION_NOT_FOUND`，而词表已认它 → 判 rejected
+→ 停车。配合 `test-agent-serving-billing-park` 那条断言（探针 Authorization 必须是 home 那把，
+回退实现即转红），链路两侧都有判据。
+
+**仍未做的那一步（诚实记）**：让 `wx-alpha` 真跑一个失败回合、在日志里看到 `billing_parked`。
+这条被一个与代码无关的门卡住——`/api/cron/<id>/resume` 需要 owner 会话（`3100` 是网关，
+cell 的 loopback cron 门要 `POST` 且不带 `x-forwarded-email`，我手里没有可用的 owner 凭据）。
+`wx-alpha` 保持暂停（它的键仍是 403，复活前必须先换键或补订阅）。4.2 因此仍不勾。
