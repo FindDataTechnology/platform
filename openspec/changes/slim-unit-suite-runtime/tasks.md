@@ -76,10 +76,21 @@
         夹在中间，见 1.10 的教训），失败集差异要逐条落到具体文件再判定。
 - [ ] 3.3 按 3.1/3.2 处理最慢的几个与必须串行的清单：简化 boot / 独立车道
 - [ ] 3.4 若最终要分片：按文件列表切 + 「已执行文件并集 == 全集」断言
-- [ ] 3.5 `test-agent-serving.mjs` 的 5 条 deploy 阶梯用例各撞 **90s 上限**（合计 ~7.5 分钟，
-      约占 unit 总时长的 12%）：`3.2/3.3 author deploys a version` / `3.2 non-author … refused` /
-      `3.3 unpublish warns` / `budget: the deploy route …` / `notify: the deploy route …`
-      - 该文件已在夹具里设 `deployConfig.reassuranceDelays = [10, 20]`，想绕开生产阶梯
-        （注释指向主线 978b05088 一次 335s 的实测），但实测仍撞满 90s——**这个 seam 没生效**，
-        值得单独查：是 `...cfg` 展开在某调用点丢了，还是这些用例等的是别的东西
-      - 归属 deploy 路由方向，但它直接吃掉 unit 的 12% 时长，属本单主题
+- [ ] 3.5 `test-agent-serving.mjs` 的 5 条 deploy 用例**挂住不返回**（不是慢）：
+      `3.2/3.3 author deploys a version` / `3.2 non-author … refused` / `3.3 unpublish warns` /
+      `budget: the deploy route …` / `notify: the deploy route …`
+      - **判据一：是挂住不是慢**。失败时长精确等于我给的上限（60s→60009ms、90s→90007ms），
+        测试器报 `Promise resolution is still pending but the event loop has already resolved`
+      - **先纠正一条错判**：账上曾写"夹具设了 `reassuranceDelays=[10,20]` 但 seam 没生效，
+        仍在跑生产 90s 阶梯"。**错了**——日志打的是 `deploy reassurance re-toggle ok (+0s)`，
+        seam 正常工作（`packs.js` 的 `...cfg` 展开确实带到了 `deployToRegistry`）
+      - **已定位到的边界**（插桩实测，产品文件已原样还原）：
+        请求到达 → registry 桩的 9 次调用全部返回（PUT/GET/toggle 全 200/404）→
+        `deployToRegistry` 走到 `return`（`D:before-return` 打印）→
+        `await` 之后确实继续执行（`CONTINUED after await`）→ 走到 `res.json({…})` 前一行
+        （`ABOUT TO RES.JSON` 打印）→ **但客户端始终收不到响应**，`res.on("finish")` 不触发，
+        socket 仍 `writable=true / pending=0`
+      - **注意挂点不稳定**：另有若干次运行连阶梯都没跑到就挂了（同一条用例），
+        所以可能存在不止一个挂点，别假设只有一个
+      - 归属：deploy 路由方向（`gateway/packs.js` + `lib/agent-serving.js`）；但它吃掉 unit
+        约 12% 的时长，属本单主题
