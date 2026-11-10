@@ -58,6 +58,14 @@ const MCP_CONFIG_PATH = resolve(process.env.MCP_CONFIG_PATH || "mcp.json");
 // because dshModels[0] is the fallback default when no DEFAULT_MODEL binding
 // applies. gemma-4-26b and laguna-xs were rate-limited (not down) at probe
 // time; they keep their seats.
+//
+// 与词元能力快照（/v1/ciyuan/capabilities）的关系，2026-11-10 起明确：
+//   这张表仍是**生成 dsh profile 的种子目录**（选型/排序/元数据都来自它），
+//   快照目前**只**用于模型同步时缩小探测集合（llm-providers.planSyncProbeSet），
+//   **不参与**选模与排序。所以它不是「回退锚」，而是当下的主目录；把它降成回退锚
+//   需要先改选模路径并拿到「快照 serving 与探测一致率」的数据（charter 3.5a/3.5b）。
+//   前提别搞反：若将来改成从快照取目录，务必保留本表作为快照不可用时的回落，
+//   否则词元一次滚版就会让模型选择器变空。
 const VOLCES_MODELS = [
   { id: "deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash", contextWindow: 128000, maxTokens: 32768 },
   { id: "deepseek-v4-pro", name: "DeepSeek V4 Pro", contextWindow: 128000, maxTokens: 32768 },
