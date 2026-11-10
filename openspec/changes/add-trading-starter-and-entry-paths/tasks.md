@@ -48,3 +48,13 @@
     而种子 persona 只写了四条——漏掉的正是「收到了但过不了契约」，它与「没收到」是两种不同情形。
     已补进 persona，并同步进 pack manifest（persona 逐字取自种子）。
   - 三方全覆盖复验（spec 措辞 / persona 措辞各自取实际写法）：五条全 True；manifest persona 与种子逐字相同。
+
+## 5. 外部卡点（责任方 · 解除条件）
+
+本节只列**本 change 未完成的 2 条**。跨 change 总表见
+`reports/invest-trading-activation-runbook.md`（钥匙 A）。
+
+| 任务 | 卡点 | 责任方 | 解除条件（可判定的那个动作） |
+|---|---|---|---|
+| 2.1 序列加第六支「投研交易舱」 | 上架（`packId`） | 市场发布线（`facet publish`，需设备配对） | 清单已就绪并通过壹座校验（`docs/wire-presets/pack-manifests/wire-invest-trading.json`）。解除条件：`facet publish` 返回 22 字符 `packId` → 写入 `packGuides.ts` 的 `STARTER_TEAMS` → **同批**改两处计数断言（`length 5→6`、`advanced 2→3`）→ 跑 `test-official-starter-teams.mjs` 与 `test-official-agent-gallery.mjs` 双绿 |
+| 4.1 匿名走查三个呈现面 + 教程 | 上架 + **人工判断** | 我出材料，你或一个不懂产品的人做判断 | 2.1 落地后：无凭据访问市场详情、首触序列、官方集合面三处都出现第六支且次序一致，再请人只看这三面回答"我该装哪支"。答对才算通过，**脚本不能代签**。附带要补一句：第五席风控官是 `existing-persona`，需要宿主已有风控人设 |

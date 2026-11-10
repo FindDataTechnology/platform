@@ -108,6 +108,46 @@ assert.ok((seed.fleet.orchestration?.edges ?? []).some(
 
 console.log(`✓ 节奏：${windows.map(([r, m]) => `${r} ${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`).join(" → ")}；orchestration 与参数默认值一致`);
 
+// ── 卡点表必须覆盖该 change 的全部未完成项（防"清单漏了一条"）──────
+//
+// 这张表是给人看的，最容易的失效方式是"后来又加了一条未完成项、表没跟着加"。
+// 判据：某 change 的 tasks.md 里，`- [ ] N.M` 出现的集合，必须与它
+// 「外部卡点」小节表格行（`| N.M ...`）的任务号集合完全相同。
+// 只查有该小节的文件；没有未完成项的 change 不要求有该小节。
+// ROOT 已经是 finddata 根（见文件开头）；change1/3/4 在根上，change5 在 paas 下。
+const TASKS = [
+  [path.join(ROOT, "openspec/changes/add-price-supply-and-caliber/tasks.md"), "add-price-supply-and-caliber"],
+  [path.join(ROOT, "openspec/changes/add-investment-trading-fleet/tasks.md"), "add-investment-trading-fleet"],
+  [path.join(ROOT, "paas/openspec/changes/add-trading-starter-and-entry-paths/tasks.md"), "add-trading-starter-and-entry-paths"],
+  [path.join(ROOT, "openspec/changes/add-portfolio-intent-contract/tasks.md"), "add-portfolio-intent-contract"],
+  [path.join(ROOT, "openspec/changes/deepen-trading-benchmark-and-risk/tasks.md"), "deepen-trading-benchmark-and-risk"],
+];
+let blockedTotal = 0;
+for (const [file, name] of TASKS) {
+  const text = fs.readFileSync(file, "utf8");
+  const open = new Set();
+  for (const line of text.split("\n")) {
+    const m = /^- \[ \] (\d+\.\d+)/.exec(line);
+    if (m) open.add(m[1]);
+  }
+  const section = text.split(/^## .*外部卡点.*$/m)[1] ?? "";
+  const listed = new Set();
+  for (const line of section.split("\n")) {
+    const m = /^\|\s*(\d+\.\d+)/.exec(line);
+    if (m) listed.add(m[1]);
+  }
+  blockedTotal += open.size;
+  if (open.size === 0) {
+    assert.equal(listed.size, 0, `${name}: 没有未完成项却还有卡点行`);
+    continue;
+  }
+  const missing = [...open].filter((t) => !listed.has(t));
+  const extra = [...listed].filter((t) => !open.has(t));
+  assert.deepEqual(missing, [], `${name}: 卡点表漏了未完成项 ${JSON.stringify(missing)}`);
+  assert.deepEqual(extra, [], `${name}: 卡点表列了已完成/不存在的项 ${JSON.stringify(extra)}`);
+}
+console.log(`✓ 卡点表：5 个 change 共 ${blockedTotal} 条未完成项，逐条在表内且无多余`);
+
 // ── 风控官：被动岗 + 无放行权（change3 task 2.5）───────────────
 //
 // 2.5 原验收要求"稿内出现'只能升级给人、不得放行'的明文"。**这条不可能成立**：
