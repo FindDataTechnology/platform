@@ -1966,8 +1966,16 @@ export function attachCronRunner(ctx, { runPersona = null, runA2a = null, runToo
     // renewal, so it cannot see this restart. Wait here for the fresh child,
     // bounded by the same ladder the pre-gate uses — degrade open if it never
     // comes back (the inner gate still records the failure honestly).
+    // …but only for the kinds that actually prompt the child. A tool post is one
+    // deterministic MCP call and an a2a turn runs remotely: neither touches the
+    // dsh runtime, so waiting for it here buys nothing and costs the full
+    // RUNTIME_READY_WAIT_MS — measured 2026-11-10, test-tool-posts took 122s per
+    // run on a tool-only turn that finishes in milliseconds, and in production a
+    // tool post that lands during a runtime restart (or on a deployment with no
+    // bridge wired) was delayed by up to that bound plus the sticky grace.
+    const needsChild = job.targetType !== "tool" && job.targetType !== "a2a";
     try {
-      if (ctx.dshBridge?.isReady?.() !== true || ctx.dshBridge?.isRestarting?.() === true) {
+      if (needsChild && (ctx.dshBridge?.isReady?.() !== true || ctx.dshBridge?.isRestarting?.() === true)) {
         const again = await awaitRuntimeReadyForJob(ctx, job);
         if (!again.ok) {
           console.warn(`[cron] post-renewal runtime still not ready: ${again.error}`);
