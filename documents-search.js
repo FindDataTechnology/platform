@@ -272,11 +272,16 @@ export async function semanticHits(query, { collectionId = null, docId = null, l
 // `via` is the actual path taken inside the lexical tier — `trigram` (ranked,
 // CJK sub-phrases), `fts` (unicode61, exact tokens) or `like` (unranked escape
 // hatch, insertion order). An unranked answer must never look like a ranked one.
-export function rungHeader(hits) {
+export function rungHeader(hits, semantic = null) {
   const via = [...new Set((hits || []).map((h) => h.via || "fts"))];
   const unranked = via.includes("like");
+  // A degraded semantic leg is reported even when the lexical leg returned
+  // nothing: "no matches" and "no matches, and the other leg was down" are
+  // different facts, and the caller can only act on the second one.
+  const degraded = semantic && semantic.ok === false && semantic.reason === "unavailable";
   return (
     `(rung: keyword · via: ${via.length ? via.join("+") : "-"}` +
+    `${degraded ? ` · 语义档降级：${semantic.retryable ? "可重试" : "不可重试"}` : ""}` +
     `${unranked ? " · 未排序：LIKE 兜底，结果为插入顺序" : ""})`
   );
 }

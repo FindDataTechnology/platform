@@ -178,8 +178,19 @@ db.replaceDocumentChunks("doc-zh", "框架报告.md", search.chunkText(ZH));
   // 未排序必须显式标注，且缺 via 的旧形状按 fts 处理而不是丢掉
   assert.match(rungHeader([{ via: "like" }]), /未排序：LIKE 兜底/);
   assert.equal(rungHeader([{}]), "(rung: keyword · via: fts)");
-  // 空结果也要给出可读的标注（调用方在空集分支才 return，这里只保证不炸）
+  // 空结果也要给出可读的标注
   assert.equal(rungHeader([]), "(rung: keyword · via: -)");
+
+  // R3：空结果 + 语义档降级，两件事必须同时可读——否则「没找到」与
+  // 「没找到是因为另一条腿断了」被折叠成同一句话。
+  const degraded = rungHeader([], { ok: false, reason: "unavailable", retryable: true });
+  assert.match(degraded, /语义档降级：可重试/);
+  const degradedHard = rungHeader([], { ok: false, reason: "unavailable", retryable: false });
+  assert.match(degradedHard, /语义档降级：不可重试/);
+  // 语义档关闭（disabled）不算降级——那不是故障
+  assert.equal(rungHeader([], { ok: false, reason: "disabled" }), "(rung: keyword · via: -)");
+  // 语义档正常时也不该冒出降级字样
+  assert.equal(rungHeader([{ via: "hybrid" }], { ok: true }), "(rung: keyword · via: hybrid)");
 }
 
 fs.rmSync(dir, { recursive: true, force: true });
