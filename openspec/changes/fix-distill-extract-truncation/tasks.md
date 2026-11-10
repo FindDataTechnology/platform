@@ -138,12 +138,30 @@ HAVING pending > 0;
   因此 d-根的被动观测只能靠**捕获驱动**（MCP 写入触发 `notifyCapture`，drain 60 秒内拾取），不是靠兜底扫描。
   **修正后的判据（第 5 条）**：要么 `lag>=200`，要么该 project 在观测窗口内**有新写入**（note/handoff）——
   后者才能让 `pending` 被置位。缺这条会得出「目标合格但永不触发」的假结论。
-- [ ] 5.4 **发版前滚待办**：npm `@finddatatechnology/yongyi` 仍是 **0.2.1**（对应 `5f27a39`），而生产跑的是
-  `91d8d34`——比 0.2.1 多 `2eb0ee6`（截断计数落库）与 `91d8d34`（d-根拆批）两个提交。下次发版 MUST 一并前滚到含这两个提交的版本，
-  否则「npm 版本」与「生产行为」不一致，按 npm 版本对生产行为会对不上。
-  verify：发版后解包产物，`grep -c "distillRunAdd" dist/auth.js` 与 `grep -c "callWithSplit" dist/distill-scheduler.js` 均 >0。
+- [ ] 5.4 **发版前滚清单（待发版窗口）**：npm `@finddatatechnology/yongyi` 仍是 **0.2.1**（= `5f27a39`）。
+  实测 `git log 5f27a39..HEAD` 之后是 **8 个提交**，不是 3 个——原先只记了两个代码提交，漏了「截断可见/计数落库」
+  与两个文档提交。完整清单（按时间正序）：
 
-- [ ] 5.6 **探针写入方案（待负责人批准；未获批准前不执行）**
+  | # | 提交 | 类型 | 是否已在生产 |
+  |---|---|---|---|
+  | 1 | `b27079e` 截断可见（只观测不改行为） | feat | ✅ 在 `sha-05270fa` |
+  | 2 | `7ae0197` 截断计数落库（`distill_budget.runs/truncated_runs`） | feat | ✅ 在 `sha-a9a47ad` |
+  | 3 | `2eb0ee6` 拆批重试 + 扣住游标（u-根） | feat | ✅ 在 `sha-0a5ce6d` |
+  | 4 | `91d8d34` 拆批重试 + 扣住游标（d-根） | fix | ✅ 在 `sha-1beda25`（当前生产） |
+  | 5 | `802eb42` d-根发现/排队对 note/handoff 对称 | fix | ❌ **未上产** |
+  | 6 | `a77ae66` 文档：每条材料成本与摊薄上界 | docs | ❌ 未上产（不影响行为） |
+  | 7 | `a9f5ea9` 文档：固定 prompt 被反复购买 | docs | ❌（已在镜像外，无影响） |
+  | 8 | `d10a3a0` 文档：stage 画像推翻候选复用假设 | docs | ❌（同上） |
+
+  **发版必须包含 1–6**（7/8 是更早的文档提交，一并带上无妨）：否则 npm 版本既缺「截断可见」也缺
+  `802eb42` 的滞留修复，按 npm 版本对生产行为会对不上。**当前生产缺 5**，即 `m_1793411839219_ld494z`
+  那 54 条 note 仍在滞留——这是下一次出片最该带上的一个。
+
+  verify（发版后解包产物逐条 grep，均须 >0）：
+  `grep -c "extractHitCeiling" dist/metrics.js`、`grep -c "distillRunAdd" dist/auth.js`、
+  `grep -c "callWithSplit" dist/distill-scheduler.js`、`grep -c "distinctProjects()) projects.add" dist/distill-scheduler.js`。
+
+- [x] 5.6 **探针写入方案——已标为「无必要」并关闭（2026-11-11）**
 
   **为什么必须走 MCP**：`notifyCapture` 只在三处被调用——MCP 写钩子（`src/http.ts:1163`，`buildTools(..., (rootKey, project) => this.distill.notifyCapture(...))`）、
   `/observe`（`:214`）、`/hook`（`:268`）。HTTP 的 `/pages/write` 路由**不调用** `notifyCapture`，
@@ -177,6 +195,15 @@ HAVING pending > 0;
   但 markdown 真源保留。**写入前须确认**：该 project 不属于外部客户记忆；若属客户，改选 `--` 副本根。
 
   **批准方式**：负责人口头/文字批准「对 <root>/<project> 执行 5.6」即执行；未批准不写入。
+
+  **关闭理由（6.1 已取得生产证据）**：待验证的命题是「截断时游标被扣住」，而它已在
+  `d-fleet_1793411839219_jv6bm9/m_1793411839219_ld494z` 上被**自然流量**证明——
+  `last_error=extract_truncated`、游标停在截断之前，而其后方有 54 条未游标化 note 与 1 条 handoff
+  被保留下来（旧代码会无条件推进游标）。既然证据已在真实流量上取得，**再往任何 project 写探针页
+  都不再必要**，也就不必为验证去污染生产记忆。
+
+  本节的 A/B/C/D 清单**保留不删**：它记录的是「若将来需要主动复现」的正确方法（MCP 入口、四分支判定、
+  `forget` 枚举与三分支复查、路径陷阱），以及为什么 `/pages/write` 不能代替 MCP。**不执行。**
 
   **执行清单（全部只读除外第 2 步；命令已实测）**
 
