@@ -18,6 +18,12 @@ import assert from "node:assert/strict";
 const { declaresReportContract, isMissingReport, reportContractFor, publishReportContracts, clearReportContracts } =
   await import("../server/report-contract.js");
 
+// `publishReportContracts` fills a process-global table; leaving it populated
+// makes this file order-dependent for anything appended later (and it was the
+// reason the import below tripped the unused-variable gate: the clear was
+// intended, just never wired). Clearing on exit is the point of the export.
+test.after(() => clearReportContracts());
+
 test("人设声明识别：真实模板的两种措辞都命中", () => {
   assert.equal(declaresReportContract("【输出契约】收尾必 report_status（槽位 items_found/top_story）"), true);
   assert.equal(declaresReportContract("每轮结束必须调用 report_status 交结论"), true);

@@ -19,9 +19,26 @@
 
 - [ ] 2.1 选路线 A（新建 `outbound_ledger`）还是 B（放宽 `action_audit` 的 NOT NULL）
   - 倾向 A；B 的代价是既有查询/断言假设那些列有值，且"提案动作 vs 对话发言"只能靠空值区分
-- [ ] 2.2 明确 `precedent_refs` 的来源：规格要求该列，但 `gate.ledger` 目前没有产出它
+  - **B 的实现代价比看上去重**：SQLite 不支持 `ALTER COLUMN … DROP NOT NULL`，只能走 12 步
+    建表-拷贝-改名；`action_audit` 是线上有数据的审计表，重建要停机窗口与回滚预案
+- [ ] 2.2 明确 `precedent_refs` 的来源：规格要求该列，但 `gate.ledger` 目前没产出它
 - [ ] 2.3 明确检索语义：规格的四条检索（principal / 对象 / 披露层级 / 可撤销）落在哪张表，
       以及 `/api/actions/mandate-ledger` 读面是否要合并两个来源
+
+## 2b. 已摸清的三处底座（2026-11-10 实测，接手别再重推）
+
+- [x] 2b.1 **读面是单条 SQL over `action_audit`**（`server/routes/actions.js` 的
+      `mandateLedger`）：`WHERE (mandate_domain IS NOT NULL OR audience IS NOT NULL)` +
+      四条可选过滤 + `ORDER BY created_at DESC LIMIT`。走路线 A 就必须做 UNION（或两次查再合并），
+      否则 bot 发言在"对某客户说过的所有话"里看不见——那正是规格的四条检索之一
+- [x] 2b.2 **撤销契约是按 `proposal_id` 定位的**：`revokeMandateAction` 做的是
+      `SELECT … FROM action_audit WHERE proposal_id = ?`、`UPDATE … WHERE proposal_id = ?`，
+      路由是 `/api/actions/mandate/:id/revoke`。bot 发话没有 proposal_id ⇒ 路线 A 必须
+      **新增一种 id 方案**（例如 `bl:<uuid>`）并让撤销端点认识它。这会动到公开契约，
+      所以 2.1 不是"加张表"级别的决定
+- [x] 2b.3 **迁移头是 119**（`db.js` 最后一条 `version: 119`，`SCHEMA_HEAD` 由末条派生），
+      新表落 v120 不会撞号；要重建 `action_audit`（路线 B）则必须处理 v116/v117 加过的
+      `mandate_*` / `principal` / `audience` 列与两个索引不丢失
 
 ## 3. 实现（裁决后）
 
