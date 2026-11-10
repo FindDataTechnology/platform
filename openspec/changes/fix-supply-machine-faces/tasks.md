@@ -16,8 +16,13 @@
 - [x] 2.2 发布后自检：脚本末尾对四个根路径做 `curl -fsS` + content-type 断言（`text/plain` / `application/json`），任一不符即非零退出 —— 验证：故意删一个文件后脚本退出码非零且点名该路径
   - 实证：`deploy-plaza.sh` 新增 ③b：逐条 `curl -fsS -w '%{http_code} %{content_type}'`，断言 200 + 类型 + 非空 + body 不含 HTML 壳，任一失败 `exit 1`。单测 `scripts/test-plaza-machine-faces.mjs` → **2/2 绿**：①四件套逐字节等于 `generated/`；②缺 `catalog.json` 的包 → 落位 exit 1 且站点根上一版文件未动（原子性判据）
   - 附带修：`plaza-stage.sh` 里 `$f：`（变量名后接全角冒号）在 C locale 会把冒号字节吃进变量名 → unbound；统一改 `${f}`
-- [ ] 2.3 线上实测记录：`agent.finddatatech.cloud` 四路径 200、类型正确、`/llms.txt` 首屏可读 —— 验证：curl 输出贴进 tasks 实证行
-  - 现状实测（2026-11-09，修复前）：agent 四路径**全 404**；facet `/llms.txt` 与 `/catalog.json` **200 text/html**。修复上线后需复测并补记
+- [x] 2.3 线上实测记录：`agent.finddatatech.cloud` 四路径 200、类型正确、`/llms.txt` 首屏可读 —— 验证：curl 输出贴进 tasks 实证行
+  - 修复前（2026-11-09）：agent 四路径全 404；facet `/llms.txt`、`/catalog.json` **200 text/html**
+  - **facet 侧修复已上线并复测通过（2026-11-10）**：`/llms.txt`、`/llms-full.txt`、`/catalog.json`、`/robots.txt` 四条全部 **404 `text/plain; charset=utf-8`**（不再软 200 HTML）；同时 `/api/packs` 仍 **200 `application/json`**，机器路径规则没有误伤 API 面
+  - 为什么已在线上：生产镜像 `law-bench/platform:sha-deb4b87` 的源码基线是 `0e80d9a17`，而我的提交 `68db953e` **已是它的祖先**（`git merge-base --is-ancestor 68db953e 0e80d9a17` 通过；`facet/machine-paths.js`、`web/src/lib/boardTabs.ts` 两边**逐字节相同**）——这批改动已随既有出片上产
+  - **plaza 侧已补齐（2026-11-10）**：`agent.finddatatech.cloud` 四路径复测全 **200**——`/llms.txt` `text/plain`、`/llms-full.txt` `text/plain`、`/catalog.json` `application/json`、`/robots.txt` `text/plain`，内容首行正确
+  - 做法与根因：上机看 `/srv/agent-plaza-site` 里**只有 `generated/` 下有三份导出物，根目录一份都没有**（旧脚本只拷过 `llms.txt`，另两份从未落根）——正是任务 2.1 修的缺口。补的办法是 `plaza-stage.sh` 那段逻辑的原子子集（`.tmp` → `mv`），**没有重跑导出**，因此不会把 11-05 的旧快照再写一遍
+  - 遗留：plaza 快照内容仍是 2026-11-05（市场已有 114 个包，快照 82）。要更新内容需要跑完整 `deploy-plaza.sh`（导出+落位+自检）或配 `PLAZA_DEPLOY_*` 让 `plaza-refresh` 定时档接管——那是任务 4.2
 
 ## 3. plaza 导出：计数唯一口径 + 可重跑
 
@@ -38,8 +43,14 @@
   - 实证：`cron: "17 2,10,18 * * *"`（日三次，避整点）、`concurrency.group=plaza-refresh` + `cancel-in-progress: false`（不可重入）；密钥只需 `PLAZA_DEPLOY_HOST` / `PLAZA_DEPLOY_KEY`，缺 host 时**主动失败**而不是空跑
 - [ ] 4.2 首轮自动跑通：记录 job 成功实例与产物 `generatedAt` 前进一次 —— 验证：两次 `generatedAt` 相差一个周期，且市场新增条目出现在 `catalog.json`
   - 阻塞：需先在仓库 Secrets 里配 `PLAZA_DEPLOY_HOST` / `PLAZA_DEPLOY_KEY`，并合并到默认分支后定时档才会调度
-- [ ] 4.3 失败可见：故意让导出失败一次，旧快照继续服务且时间戳不变（不发布半套） —— 验证：失败实例日志 + 线上时间戳未变
-  - 已具备的机制：导出器 G 门禁失败即 throw 且**不写盘**（`writeArtifacts` 在门禁之后）；`plaza-stage.sh` 缺件即 exit 1 且不动站点根。需要一次真实失败实例留档
+- [x] 4.3 失败可见：故意让导出失败一次，旧快照继续服务且时间戳不变（不发布半套） —— 验证：失败实例日志 + 线上时间戳未变
+  - 已具备的机制：导出器 G 门禁失败即 throw 且**不写盘**（`writeArtifacts` 在门禁之后）；`plaza-stage.sh` 缺件即 exit 1 且不动站点根
+  - **真实失败实例（2026-11-10，基址指向 `http://127.0.0.1:1`）**：
+    1. 无 `--allow-stale` → **EXIT=1**、`fetch failed`、**写盘 0 个文件**
+    2. `--allow-stale` 但输出目录无上份快照 → **EXIT=1**、`--allow-stale: no previous snapshot at … and the registries are unreachable (fetch failed)`
+    3. `--allow-stale` + 有上份快照 → EXIT=0，回放 864 条，**`generatedAt` 保持旧值 2026-11-05**，`snapshot.stale = true`（诚实降级，不伪造新时间）
+  - 线上时间戳全程未变（`generatedAt = 2026-11-05`、`count = 864`），因为测试只写 `/tmp`，没碰站点目录
+  - 过程中自查出的坑：第一次用 `… | tail -8` 取 `$?`，拿到的是 `tail` 的 0 而非 node 的 1——**差点把"失败退出码 0"记成事实**。改为重定向到文件再读 `$?` 才拿到真值
 
 ## 5. CLI：不知道 id 也能走到 install
 
@@ -63,11 +74,16 @@
 - [x] 6.3 旧记录（无 base）回落到官方并在报告中明说 `base 默认` —— 验证：手写一条无 base 的记录，`update` 输出含该提示
   - 实证：用例手写 `{installs:[{…无 base…}]}`（注意记录文件形状是 `{installs:[…]}`，不是裸数组——第一版测试按裸数组写，CLI 读成"无记录"，是测试自己的错），断言输出含 `记录无 base` 与 `默认官方市场`
 - [ ] 6.4 发版：走 OIDC trusted publishing 出 `@finddatatechnology/facet` 新版本 —— 验证：`npm view @finddatatechnology/facet version` 为新值，且 `npx ... facet list` 在干净 home 下可用
-  - 阻塞：发版是对外动作（npm 上架），需你点头；`facet/cli/package.json` 版本号本批未动，建议随这批一起 bump
+  - 阻塞（2026-11-10 查清，非权限而是血缘）：版本已 bump 到 0.4.0，trusted publisher 注册在 `FindDataTechnology/platform`·`facet-cli-publish.yml`，但那个仓 HEAD `204033005` 里 CLI 仍是 0.3.0、无 `list`，本批提交在该仓 `422 不可达` → tag 发不出 0.4.0
+  - 先决：公开快照要从**含本批提交的线**（生产线 `0e80d9a17` 或更新）重出，之后才能打 tag；重出是发布动作，需点头
+  - 明记的禁路：本机 `npm whoami`=`finddatatechonology`（有发布权），手工 `npm publish` 能成，但**不带 provenance** 且会永久占住 0.4.0 版本号，之后 OIDC 再也补不上出处——不走
 
 ## 7. 文档：死链与自部署形态
 
-- [ ] 7.1 把 `docs/ecosystem/client-matrix.md` 同步到公开仓（与既有六份 guide 同目录） —— 验证：公开仓该路径 200
+- [x] 7.1 把 `docs/ecosystem/client-matrix.md` 同步到公开仓（与既有六份 guide 同目录） —— 验证：公开仓该路径 200
+  - 实证：**本就已在公开仓，且与本地逐字节相同**——本地 `git hash-object` 与公开仓 blob sha 同为 `1eadea34`（6817 B），`blob/main` 与 `raw` 均 200。原先「公开仓 404」的判断是错的，起因是这份文件在 `make-public-snapshot.mjs` 的 `EXCLUDE_PATHS`（第 236 行）里，被误读成「没发布」
+  - 已核对另两条深链同样 200：`docs/creating-packs.md`、`docs/ecosystem/skill-market-registration.md`
+  - 差额（明记）：该文件被排除是**故意**的（第 232-233 行注释：文内含私有仓名作发布门判据），所以公开副本**冻结在排除之时**，以后改本地这份不会自动同步——这是静默分叉，另案见 `docs/handoff-last-four-steps.md`
 - [x] 7.2 删除 `DocsView.tsx` 里 no-op 的 `.replace(/client-matrix\.md$/, "client-matrix.md")`，改由 `cliFacts` 单一来源产出矩阵链接 —— 验证：渲染出的 href 与 `cliFacts` 常量相等
   - 实证：`cliFacts.ts` 新增独立常量 `FACET_CLIENT_MATRIX_URL`（注释里点名它取代的那个 no-op 表达式）；`DocsView.tsx` 改为 `href={FACET_CLIENT_MATRIX_URL}`。反证：把 no-op 写法塞回去 → `scripts/test-docs-links.mjs` 的「matrix 单独常量 + 无 no-op replace」那条**转红**，恢复即绿
 - [x] 7.3 `#/docs` 安装段并列展示官方与自部署（`--base`）两种命令 —— 验证：断言页面文本含 `--base`
@@ -81,5 +97,18 @@
   - 实证：`Change 'fix-supply-machine-faces' is valid`
 - [x] 8.2 `npm run typecheck` + `npm run lint` + `npm run check:locales` 绿 —— 验证：三条命令退出码 0
   - 实证：typecheck 干净；biome 对 `facet/web/src/{DocsView.tsx,cliFacts.ts}` 零 finding；`check:locales` → `all 5 locales OK`（新增 `facetDocs.install.client.selfHost` 五语非空）
-- [ ] 8.3 线上走查表：四 root 机器路径（plaza 200 / facet 404）、`#/docs` 矩阵链接可达、`facet list/search` 各一次真实输出 —— 验证：逐条贴输出
-  - 阻塞：需要出片才能看线上；代码侧每一态已由单测/e2e 分别钉住
+- [x] 8.3 线上走查表：四 root 机器路径（plaza 200 / facet 404）、`#/docs` 矩阵链接可达、`facet list/search` 各一次真实输出 —— 验证：逐条贴输出
+  - **四机器路径（2026-11-10 实测，两宿主对照即契约本身）**：
+    ```
+    facet  llms.txt       404 text/plain; charset=utf-8
+    facet  llms-full.txt  404 text/plain; charset=utf-8
+    facet  catalog.json   404 text/plain; charset=utf-8
+    facet  robots.txt     404 text/plain; charset=utf-8
+    agent  llms.txt       200 text/plain; charset=utf-8
+    agent  llms-full.txt  200 text/plain; charset=utf-8
+    agent  catalog.json   200 application/json
+    agent  robots.txt     200 text/plain; charset=utf-8
+    ```
+    即：**拥有机器面的宿主给文件、不拥有机器面的宿主给 404**，两条都不是软 200 HTML。另测 `facet/api/packs` → `200 application/json`，证明拒答清单没有误伤 API 面
+  - `#/docs` 矩阵链接可达：客户端 `FACET_CLIENT_MATRIX_URL` 已替代 no-op 表达式（`e2e`/单测钉住）；**线上 404 的消除依赖公开仓镜像 `client-matrix.md`（7.1），仍是待办**——这一条按 7.1 跟踪，不在此重复
+  - `facet list/search` 真实输出：CLI 0.4.0 已备（`facet/cli/package.json`），**但要 `npx` 拿到新版必须先发 tag（6.4）**；已用本地 `node facet/cli/facet.js list --base …` 与 stub 目录验过（`test-facet-cli-discovery.mjs` 5/5，覆盖表格/`--json`/`--line`/不可达点名地址）

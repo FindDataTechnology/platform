@@ -61,20 +61,63 @@ done            # 期望：200 + 各自类型（此前全是 404 —— 正是 �
 git tag facet-cli-v0.4.0 && git push origin facet-cli-v0.4.0
 ```
 
+**阻塞点已查清（2026-11-10）**：trusted publisher 注册在 `FindDataTechnology/platform` ·
+`facet-cli-publish.yml`（workflow 文件确实在那个仓，sha `c5d825c9`），但**那个仓 HEAD 是
+`204033005`，里面的 CLI 还是 0.3.0、没有 `list`**；我这批提交在那边 `gh api …/commits/68db953e0`
+→ **422 不可达**。所以 tag 推过去发不出 0.4.0，不是权限问题，是**血缘**问题。
+
+### 别用本机直接 publish 绕过去（重要）
+
+本机 `npm whoami` → **`finddatatechonology`**（就是 npm 组织所有者，有发布权）。workflow 注释里
+也写着 bootstrap 可用 `cd facet/cli && npm publish --access public`。**这次不要这么干**，两个理由：
+
+1. 本地 publish **不带 `--provenance`**，而整个设计的前提就是「只有 Actions 出的包才有出处」。
+   手工发出去的 0.4.0 会**永久占住这个版本号**（npm 版本不可复用），之后 OIDC 那条路再也补不上出处。
+2. 本机工作树不是发布基线（多会话并发，见「两个必须知道的坑」）。
+
+**正确顺序**：先让公开快照从**含 `68db953e` 的线**（生产线 `0e80d9a17` 或更新的 ref）重出一份，
+公开仓里有了 0.4.0 的代码，再打 tag。重出公开快照是**对外发布动作**，要你点头。
+
 验证：`npm view @finddatatechnology/facet version` → `0.4.0`；
 干净 HOME 下 `npx @finddatatechnology/facet list` 能列出目录。
 
 ---
 
-## ④ 公开仓镜像 `docs/ecosystem/client-matrix.md`
+## ④ 公开仓镜像 `docs/ecosystem/client-matrix.md` —— **已达成，不需要动作**
 
-`#/docs` 的能力矩阵深链指向它，公开仓当前 404（本地文件在 `docs/ecosystem/client-matrix.md`）。
-把它随下次公开快照一起发布即可（`scripts/make-public-snapshot.mjs` 的排除清单里**没有**它，
-所以正常出快照就会带上）。发布后：
+**原文写错了，2026-11-10 订正。** 这里此前写着「公开仓当前 404」「排除清单里没有它」——两句都不成立：
+
+- 公开仓**早就有一份，且与本地逐字节相同**：本地 `git hash-object` 与公开仓 blob sha 同为
+  `1eadea34ab556545186c93c2c4810044ad67758e`（6817 B），`blob/main` 与 `raw` 均 **200**。
+- 它**在** `make-public-snapshot.mjs` 的 `EXCLUDE_PATHS`（第 236 行）里。把「在排除清单里」
+  误读成了「没发布」——**排除管的是以后，不管已经发出去的**。
 
 ```bash
-curl -sI https://github.com/FindDataTechnology/platform/blob/main/docs/ecosystem/client-matrix.md | head -1
+# 判据（7.1 的验收原文就是这条）
+curl -sI -o /dev/null -w "%{http_code}\n" \
+  https://github.com/FindDataTechnology/platform/blob/main/docs/ecosystem/client-matrix.md   # 200
+# 字节一致
+git hash-object docs/ecosystem/client-matrix.md                                                # 1eadea34…
+gh api repos/FindDataTechnology/platform/contents/docs/ecosystem/client-matrix.md --jq .sha     # 1eadea34…
 ```
+
+顺带核了另两条深链也 200：`docs/creating-packs.md`、`docs/ecosystem/skill-market-registration.md`。
+
+### 但留下一个静默分叉（新发现，需要单独立项修）
+
+`EXCLUDE_PATHS` 里这三份`（client-matrix / marketplace-landscape / skill-market-registration）`
+被排除的原因是**文内含私有仓名**（第 232-233 行注释：那是「能不能被第三方爬」的发布门判据，
+属内部依据）。后果不是「不更新」，是**公开副本冻结在排除那一刻**——因为快照是
+`git init` + 单提交（第 668 行起），下一次发布是整棵树替换，这三份会**从公开仓消失**。
+
+现状：三份今天仍与本地一致（最后一次改动 10-31，与排除同一天），所以还没咬到。
+第一次有人改这三分之一，公开仓与本地就静默分叉，且没有任何测试会红。
+
+两条出路，都要你定：
+- **甲**：把三份里的私有仓名改写成「主源码仓（私有）」，然后从排除清单移出 —— 保住公开可更新，代价是公开文档少一个具体仓名。
+- **乙**：维持排除，另给一个「公开副本专用改写版」的生成步骤 —— 保住原文，代价是多一条构建路径要维护。
+
+在定之前，**改这三份时记住它们到不了公开仓**。
 
 ---
 
@@ -82,6 +125,9 @@ curl -sI https://github.com/FindDataTechnology/platform/blob/main/docs/ecosystem
 
 四张单的剩余项（② 5.5、③ 4.5、④ 4.6、① 2.3/4.2/4.3/6.4/7.1/8.3）逐条勾掉即可归档。
 `openspec validate <change> --strict` 现在全部为绿，归档不需要再改代码。
+
+> 2026-11-10 订正：**7.1 已完成**（公开仓本就有该文件且字节相同，判据 200 已满足）。
+> 仍剩 ① 4.2（两个 Secret）、① 6.4（npm，需先重出公开快照）；②③④ 的六项是登录态下的视觉走查。
 
 ---
 
