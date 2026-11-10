@@ -435,3 +435,75 @@ curl -s -X PUT "http://<cell>/api/fleets/delegation-policy" \
 `cell_settings` 与 `fleets` 两处都有「委托/策略」味道的键，但只有后者是真值。
 判「有没有配置」之前先确认**读的是哪张表的哪个键**——我这次连着两次
 （上一会话的 survey 与本会话引用）都沿用了同一个错表，直到真机跑 doctor 才暴露。
+
+## 十、最后一步也备好了：开哪一个来源才对得上已授权的域
+
+§九 说唯一 blocked 是「事项来源全关」。这条也不能随便开——**来源开错了，落在没授权的域上，等于什么都没发生**。映射是代码里的常量（`lib/personal-domain-map.js`）：
+
+| 来源 | 落到哪个域 |
+| --- | --- |
+| `cross-line-blocker`（跨线阻塞与依赖） | **`ops`** |
+| `supplier-thread`（供应商/合作方答复口径） | `external-comms` |
+| `people-schedule`（人事与排期冲突） | `advancement` |
+
+而这个 cell 实测只有 **`ops=draft`** 被授予（doctor 原文：`已授予: ops=draft`），
+另外三域未配置。所以：
+
+> **只开 `cross-line-blocker` 一个来源。** 它落到 `ops`，而 `ops` 已经是 draft，
+> 开完 doctor 的第一条 blocked 应当翻绿。开另外两个来源是无效的——它们落在
+> 未授权的域，doctor 会继续报「来源开了但域没授权」。
+
+### 一条 PUT（只需这一个来源）
+
+```bash
+curl -s -X PUT "http://<cell>/api/fleets/delegation-policy" \
+  -H 'content-type: application/json' \
+  -H 'cookie: <owner cookie>' \
+  -d '{"scope":"cell","domainMap":[{"source":"cross-line-blocker","enabled":true}]}'
+```
+
+返回即 `{"ok":true,"scope":"cell","domainMap":[...]}` —— 这个端点**会回写整张表**，
+所以回读就是它自己的响应，但也请再 GET 一次确认（同 §八 的理由）：
+
+```bash
+curl -s "http://<cell>/api/fleets/delegation-policy?scope=cell" -H 'cookie: <owner cookie>'
+```
+
+判据：`cross-line-blocker.enabled === true`，另两个来源仍是 `false`。
+
+### 开完之后预期
+
+真机 `personal-agent-doctor` 应从
+
+```
+结论: 还不能用：至少一个事项来源已开启
+✗ 至少一个事项来源已开启
+```
+
+变成
+
+```
+结论: 可以跑，但有 2 处值得看一下
+✓ 至少一个事项来源已开启   已开启: cross-line-blocker
+! 有可引用的判例           0 条
+! 有审计官岗位             未设立
+```
+
+`退出码` 从 1 变 0。**这就是「可用」的定义**：能跑，但判例还是零、没有审计官。
+这两个 warn 靠使用与建岗消除，不是配置项。
+
+### 收回
+
+```bash
+curl -s -X PUT "http://<cell>/api/fleets/delegation-policy" \
+  -H 'content-type: application/json' -H 'cookie: <owner cookie>' \
+  -d '{"scope":"cell","domainMap":[]}'
+```
+
+空数组会被 `normalizeDomainMap` 填回三条**全关**的默认形状，等价于停流。
+
+### 为什么这一步仍然不该我做
+
+它改的是「哪些个人事务进入代理负责的范围」——是**主人的授权边界**，不是运维参数。
+而且我的身份调这个端点会 401（内部桥只开 7 条 POST，`PUT /delegation-policy` 不在内）。
+所以：命令备好，由你执行，执行完我可以立刻只读复验 doctor 的输出是否如预期翻转。
