@@ -20,6 +20,8 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -98,4 +100,107 @@ test("8. attribution is absent when inputs are missing, and nothing else changes
   assert.equal(d.cause, undefined);
   assert.equal(d.priorCacheRatio, undefined);
   assert.equal(d.kind, "context_overflow");
+});
+
+// ── 9-12. The WIRING (2026-11-10) ───────────────────────────────────────────
+//
+// Cases 1-8 above prove `attributionFor` is correct. They also let the bug hide:
+// production showed 110 wall hits with `cause` on ZERO of them, because no caller
+// ever passed the two inputs. The judgement was right and unreachable.
+//
+// The inputs live in different places — the runtime's window rides the turn's own
+// detail, the previous round's occupancy rides an earlier row — so the fill
+// belongs in the DB layer, where one transaction sees both. These cases drive the
+// real recorder: append rows, read back, assert on `cause`.
+
+// The fleet recorder needs its own sqlite file. It also needs db.js migrated
+// first (action_audit lives there) — and a missing `initDb` used to make these
+// cases SKIP, which is the same silence this whole change is about. So a broken
+// setup now fails loudly instead of quietly reporting "skipped".
+const wireDir = fs.mkdtempSync(path.join(os.tmpdir(), "cause-wiring-"));
+process.env.CRON_STORAGE_PATH = wireDir;
+process.env.PLATFORM_DATA_DIR = wireDir;
+const { initDb } = await import(path.join(here, "../db.js"));
+await initDb();
+const { createFleetDatabase, setFleetDatabase } = await import(
+  path.join(here, "../server/routes/fleets-db.js")
+);
+const fleetDb = createFleetDatabase();
+setFleetDatabase(fleetDb);
+const appendTurnEvent = fleetDb.appendTurnEvent;
+assert.equal(typeof appendTurnEvent, "function", "fleet db must expose appendTurnEvent");
+const needsDb = {};
+
+const F = "f_cause";
+// One member PER CASE. Sharing a member made case 10 read case 9's row as "the
+// previous round" — a test that only passes in one execution order is not a test.
+function member(tag) {
+  const id = `m_${tag}`;
+  try { fleetDb.createFleet({ id: F, name: "cause", ownerEmail: "o@t" }); } catch { /* exists */ }
+  try {
+    fleetDb.createMember({ id, fleetId: F, title: tag, targetKind: "persona", targetId: `user.preset-${tag}`,
+      cadence: { cron: "0 * * * *", tz: "Asia/Shanghai", enabled: true } });
+  } catch { /* exists */ }
+  return id;
+}
+const pressure = (memberId, over = {}) => ({
+  fleetId: F, memberId, source: "cron", status: "failed",
+  startedAt: Date.now(), endedAt: Date.now(),
+  error: "turn stopped early — context pressure",
+  detail: { kind: "turn_budget_exceeded", contextPressure: true, compactions: 5, reported: true, contextWindow: WINDOW },
+  ...over,
+});
+
+test("9. a big previous round settles as history_accumulation", needsDb, () => {
+  const m = member("big");
+  appendTurnEvent({ fleetId: F, memberId: m, source: "cron", status: "ok", startedAt: 1, endedAt: 2,
+    sessionId: "s1", usage: { input: 90_000, output: 1_000 }, metering: { usageCachedInput: 110_000 } });
+  const ev = appendTurnEvent(pressure(m, { sessionId: "s2" }));
+  assert.equal(ev.detail.cause, "history_accumulation");
+  assert.equal(ev.detail.priorCacheRatio, 0.86);
+  assert.equal(ev.detail.priorBasis, "cache");
+});
+
+test("10. a small previous round settles as single_round_too_large (the bucket that never appeared)", needsDb, () => {
+  const m = member("small");
+  // Previous round reported input but NO cacheRead — the nullable-ALTER shape that
+  // is half of production. Falling back to input is what makes this bucket reachable.
+  appendTurnEvent({ fleetId: F, memberId: m, source: "cron", status: "ok", startedAt: 1, endedAt: 2,
+    sessionId: "t1", usage: { input: 2_000, output: 100 } });
+  const ev = appendTurnEvent(pressure(m, { sessionId: "t2" }));
+  assert.equal(ev.detail.cause, "single_round_too_large");
+  assert.equal(ev.detail.priorBasis, "input");
+});
+
+test("11. no contextWindow means no cause, and the rest of the detail is untouched", needsDb, () => {
+  const m = member("nowin");
+  appendTurnEvent({ fleetId: F, memberId: m, source: "cron", status: "ok", startedAt: 1, endedAt: 2,
+    sessionId: "u1", usage: { input: 50_000, output: 100 } });
+  const ev = appendTurnEvent(pressure(m, {
+    sessionId: "u2",
+    detail: { kind: "context_overflow", contextPressure: true, compactions: 0, reported: false },
+  }));
+  assert.equal(ev.detail.cause, undefined);
+  assert.equal(ev.detail.priorBasis, undefined);
+  assert.equal(ev.detail.kind, "context_overflow");
+});
+
+test("12. a non-pressure row is never inspected", needsDb, () => {
+  const m = member("plain");
+  const ev = appendTurnEvent({ fleetId: F, memberId: m, source: "cron", status: "ok",
+    startedAt: 1, endedAt: 2, sessionId: "v1", usage: { input: 10, output: 1 }, detail: { foo: 1 } });
+  assert.deepEqual(ev.detail, { foo: 1 });
+});
+
+test("13. a caller that already knows the cause keeps it (no overwrite)", needsDb, () => {
+  const m = member("known");
+  appendTurnEvent({ fleetId: F, memberId: m, source: "cron", status: "ok", startedAt: 1, endedAt: 2,
+    sessionId: "w1", usage: { input: 100_000, output: 100 } });
+  const ev = appendTurnEvent(pressure(m, {
+    sessionId: "w2",
+    detail: { kind: "turn_budget_exceeded", contextPressure: true, compactions: 5,
+      reported: true, contextWindow: WINDOW, cause: "history_accumulation", priorCacheRatio: 1.23 },
+  }));
+  assert.equal(ev.detail.cause, "history_accumulation");
+  assert.equal(ev.detail.priorCacheRatio, 1.23);
 });
