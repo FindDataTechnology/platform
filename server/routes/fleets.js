@@ -675,6 +675,21 @@ export function createFleetRoutes(app, ctx = null) {
         rosterPresetId,
       });
       if (attribution.kind === "none" || attribution.kind === "ambiguous") {
+      // A refused report is a fact about this turn, exactly like a flood-gate
+      // refusal (fix-fleet-report-delivery 1.1/1.2). Without this the round
+      // reads as "the post never reported" while the truth is "the server
+      // refused to attribute it". Live 2026-11-10: the bet post called
+      // report_status three times and got `this agent is not a member of any
+      // fleet` every time; its turn detail came out null, so the ledger showed
+      // nothing and the bet-line work only existed in a workspace file.
+      // No memberId exists at this point, so key the stash by the live preset.
+      try {
+        ctx?.recordReportRejection?.(ctx?.currentPreset ?? null, {
+          reason: attribution.kind === "ambiguous" ? "attribution_ambiguous" : "attribution_none",
+          message: attribution.error,
+          slots: Object.keys(payload.report.metrics ?? {}),
+        });
+      } catch { /* observation never fails the response */ }
         return res.status(409).json({ error: attribution.error });
       }
       const member = db.getMember(attribution.memberId);
