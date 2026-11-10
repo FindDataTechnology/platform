@@ -72,6 +72,12 @@
       —— 验证：命令输出 `is valid`
   - 实证：`Change 'complete-creator-loop' is valid`（D3a 与 proposal 收敛后重跑）
 - [ ] 4.5 走查：一份真实草稿从「有 3 条待修」→ 修完 → 试用 → 发布 → 回到草稿面看到「与线上 vN 一致」
+  - 线上实做（2026-11-11，公示测试号 `platform-test@findmail.com`，`/agents?tab=mine`）：**链路每一环都验到了，但「发布成功」这一半没走通**，故未勾
+  - 已验证（真实草稿，非夹具）：`POST /api/pack-author/save` 生成真草稿（「发布链路验证包」，3 技能）→ 卡片显示「草稿 | 3 个技能 · 0 个工具 · 0 个角色」；`publish-checklist` 渲染且判「全部通过，可发布」；`pack-draft-trial` 可点，弹出「装进工作台试用」；`pack-draft-relation` 渲染为「尚未发布」
+  - **「有 3 条待修」这个前置在本 cell 造不出来**（实测三种都试过）：① `GET /api/pack-author/market-servers` 返回 `{"servers":[]}`，没有可选 MCP ⇒ 出不了 `toolsFace` 行；② `manifestToDraftFields` 不映射 `domain`/`audience`，这两类选词只能编辑器里改 ⇒ 出不了 `vocabulary` 行；③ 三个技能都缺英文时 `POST /api/packs/coverage` 确实报 6 条 missing（含 `skills['…'].description` ×3），但**本地清单不消费它**（`enCoverage` 行只在服务端 422 `official_en_coverage_incomplete` 时才由 `rowsFromRefusal` 产生），所以清单仍是「全部通过」
+  - **发布没走通的具体现象**：点 `pack-draft-publish` 后 `pack-draft-relation` 仍为「尚未发布」、页面无成功提示。`publish()` 是 `save()` → `api.publishPack()` → `markDraftPublished()`，失败只 `setError()` 不弹窗，自动化里抓不到错误文本（section 文本为空）；另外 `save` 每次都以新 id 落库（`draftId` 未生效），一次走查生成了 3 份草稿
+  - 已清理：三份验证草稿 + 一份既有空草稿全部 `DELETE /api/pack-drafts/<id>` → 200，`drafts` 回到 `[]`（没留垃圾，也没发布任何包）
+  - **仍未勾的原因**：唯一未验的是「发布后 relation 变成『与线上 v1 一致』」。要验它得有人在浏览器里真点一次发布（或先把 publish 的静默失败改成看得见的错误）——这条留给人工，或等 4.9 的拒绝分级把 publish 失败也变成可读提示后再自动化
   - 线上只读面已取（2026-11-10）：登录后 `facet` 看板「我的智能体」列出真实包（餐饮行业监测团队 v2 / 公开…）、「发布记录」列出真实发布事件（2026/11/8 00:59:24…）；截图 `facet-my-packs-1440.png`、`facet-publish-history-1440.png`
   - **仍未勾**：4.5 要「真实草稿→修完→试用→发布→回草稿面看到与线上 vN 一致」整圈，**末步是往生产市场发布一个包**——对外写入、会在市场公开上架，且用的是公示共享测试号，不该由我单方面执行；发布前的一切已取证，发布那一下留给人工
   - DOM 级已验（2026-11-10，本地，独占端口、**零污染信号**）：六条端口各自隔离后重跑 `E2E_PORT=3311 E2E_FACET_PORT=4711 E2E_FAKE_MCP_PORT=3319 E2E_REGISTRY_PORT=4719 E2E_REGISTRY_URL=http://127.0.0.1:4719 E2E_DEAD_LLM_PORT=3317`，`publish-checklist` + `preset-publish-flow` + `pack-offline-authoring` **9/9 绿**（50.1s）。即检查清单、发布流、离线写作三条动线在真实渲染里成立；余的只有「线上一次真人走查」这一步，缺平台登录会话
