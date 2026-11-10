@@ -42,6 +42,10 @@
   - 决策变更（D2 落地形态）：任务原文写的是「GitOps CronJob」，实际改为 **GitHub Actions 定时档** `.github/workflows/plaza-refresh.yml`。理由：导出器只读 facet 的公开 HTTPS 接口（`/api/packs`、`/api/skills-catalog`、`/api/mcp-catalog`、`/api/facades-catalog`、`/api/data-anchors-catalog`），不需要集群内网；而落位目标在雷池机的 Caddy 静态目录，集群内的 Job 反而要额外持有同一把 ssh 私钥与仓库检出。db 定时档复用 `deploy-plaza.sh` 全链路（导出→打包→上传→原子落位→四路径自检），不另写发布逻辑
   - 实证：`cron: "17 2,10,18 * * *"`（日三次，避整点）、`concurrency.group=plaza-refresh` + `cancel-in-progress: false`（不可重入）；密钥只需 `PLAZA_DEPLOY_HOST` / `PLAZA_DEPLOY_KEY`，缺 host 时**主动失败**而不是空跑
 - [ ] 4.2 首轮自动跑通：记录 job 成功实例与产物 `generatedAt` 前进一次 —— 验证：两次 `generatedAt` 相差一个周期，且市场新增条目出现在 `catalog.json`
+  - **机制已换（2026-11-10 实做）**：GitHub Actions 这条路走不通——私有仓被计费挡住（派发后 job 不启动，注解 "recent account payments have failed or your spending limit needs to be increased"，run 42765681983），且 `workflow_dispatch`/cron 要求 workflow 在默认分支上，而镜像仓虽有 workflow 却没有 `deploy-plaza.sh`（EXCLUDE_PATHS 第 154 行）与 `site-plaza/`。改落 **cheap1 主机 cron**：`/opt/fd/plaza-refresh.sh`，`17 4 * * *`，不装 node（一趟 `docker run --rm node:22-alpine`），落位直接调仓里那份 `plaza-stage.sh`
+  - 首轮实测（2026-11-10 06:06Z）：`plaza-export OK: 735 materials (packs 100 / skills 108 / mcp 26 / tools 789), stale=false`；外部四路径全 200（llms/llms-full/robots 为 text/plain、catalog 为 application/json）；线上 `generatedAt=2026-11-10`、`count=735`
+  - **未勾的原因**：验收要「两次 `generatedAt` 相差一个周期」，而 `generatedAt` 是日期→同日重跑值不变，须等 04:17 UTC 那一轮自跑才算；届时看 `/tmp/plaza-refresh.cron.log` 与线上日期前进一天即可
+  - 备用通路已备（计费恢复即用）：私有仓 main 提交 `2c7489041`（补 `plaza-stage.sh`+`plaza-refresh.yml`）、Secret `PLAZA_DEPLOY_HOST`/`PLAZA_DEPLOY_KEY`、专用密钥 `~/.ssh/plaza_deploy`（注释 `plaza-refresh@github-actions-2026-11-10`，已授到 root@cheap1）
   - 阻塞：需先在仓库 Secrets 里配 `PLAZA_DEPLOY_HOST` / `PLAZA_DEPLOY_KEY`，并合并到默认分支后定时档才会调度
 - [x] 4.3 失败可见：故意让导出失败一次，旧快照继续服务且时间戳不变（不发布半套） —— 验证：失败实例日志 + 线上时间戳未变
   - 已具备的机制：导出器 G 门禁失败即 throw 且**不写盘**（`writeArtifacts` 在门禁之后）；`plaza-stage.sh` 缺件即 exit 1 且不动站点根
