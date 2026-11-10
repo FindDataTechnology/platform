@@ -24,6 +24,12 @@
 ## 3. 验
 
 - [x] 3.1 `test-agent-serving-billing-park.mjs`：修前 3/3 红 → 修后 14/14 绿（2s）
-- [ ] 3.2 覆盖 `turn()` 的其余套件：agent-runner / agent-serving(-asks) / delegation-a2a /
-      outbound-gate / outbound-no-bypass / fleet-core
+- [x] 3.2 覆盖 `turn()` 的其余套件
+  - `test-agent-runner.mjs` **73/73 绿**（74s）
+  - 出站闸与委派/舰队：`test-outbound-gate` / `test-outbound-no-bypass` /
+    `test-agent-delegation-a2a` / `test-fleet-core` **45/45 绿**
+  - `test-agent-serving.mjs` 5 条红，全是 deploy 阶梯超时（各撞 90s 上限），**与本单无关**：
+    这些用例不走 `turn()`，且该文件自己的注释就记着这是主线 978b05088 的老问题
+    （"3.2/3.3 author deploys a version … (335360ms)"）。已作为 unit 车道的独立待办记在
+    `slim-unit-suite-runtime`
 - [x] 3.3 `biome check agent-runner/manager.js` 无告警

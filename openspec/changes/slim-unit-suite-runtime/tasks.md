@@ -76,3 +76,10 @@
         夹在中间，见 1.10 的教训），失败集差异要逐条落到具体文件再判定。
 - [ ] 3.3 按 3.1/3.2 处理最慢的几个与必须串行的清单：简化 boot / 独立车道
 - [ ] 3.4 若最终要分片：按文件列表切 + 「已执行文件并集 == 全集」断言
+- [ ] 3.5 `test-agent-serving.mjs` 的 5 条 deploy 阶梯用例各撞 **90s 上限**（合计 ~7.5 分钟，
+      约占 unit 总时长的 12%）：`3.2/3.3 author deploys a version` / `3.2 non-author … refused` /
+      `3.3 unpublish warns` / `budget: the deploy route …` / `notify: the deploy route …`
+      - 该文件已在夹具里设 `deployConfig.reassuranceDelays = [10, 20]`，想绕开生产阶梯
+        （注释指向主线 978b05088 一次 335s 的实测），但实测仍撞满 90s——**这个 seam 没生效**，
+        值得单独查：是 `...cfg` 展开在某调用点丢了，还是这些用例等的是别的东西
+      - 归属 deploy 路由方向，但它直接吃掉 unit 的 12% 时长，属本单主题
