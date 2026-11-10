@@ -54,6 +54,7 @@ fork 自有代码全在 `backend/internal/lanes/` 等新增包；上游文件仅
 | OIDC 多宿主回调派生 | `backend/internal/config/config.go`（`OIDCConnectConfig.RedirectURLAliases` 字段 + `setDefaults` 一行）+ `backend/internal/handler/auth_oidc_oauth.go`（`oidcRedirectURLForRequest`/`oidcRequestHost`/`oidcHostWithoutPort`，Start 与 Callback 两处取址改调） | **fix-ciyuan-oidc-login**：token./router. 两域同部署服务，而回调单值 + state cookie host-only → router 域登录必然 `invalid_state`（实测）。按请求有效主机（X-Forwarded-Host 优先、去端口）命中**别名白名单**时返回该别名 URI 原文（与 Logto 登记逐字节一致），未命中回落单值；白名单防 Host 头伪造外泄授权码。零 schema、零对外契约变化 |
 | 有界排队+AIMD（**新增**，add-sub2api-fork-concurrency 2.1-2.3） | 新增 `backend/internal/repository/account_queue.go`（+`_test.go` 7 件）；接线两处：`repository/http_upstream.go`（Do 入口 acquireAccountSlot/出口 release+AIMD 记账）+ `service/openai_account_runtime_block_fastpath.go`（语义失败喂点）；port `service/http_upstream_port.go`（RecordAIMDResult）；映射 `service/openai_upstream_transport_error.go`（ErrQueueFull/Tripped→429 终止性）+ `handler/openai_gateway_handler.go`（mapUpstreamError 429 透出）；观测 `handler/admin/account_handler.go`（GetUpstreamQueueMetrics）+ `server/routes/admin.go` | 病根=MaxConnsPerHost 饱和后 transport 内部队列**无界等待**（1.1s 坏仓库 403 拖死整池，10-27 词元配额事故同族）。修=进 transport 前过 per-account 信号量：bound=账号 Concurrency（缺省 env UPSTREAM_CONCURRENCY_MAX=8）、队列深 UPSTREAM_QUEUE_BOUND=bound×4、队满/熔开 429 快速拒（NextAccountStop 不推压力下一账号）；AIMD：5xx 三连减半下限 1、429 容量信号收窄不计连击、成功冷却 +1 恢复，UPSTREAM_AIMD_ENABLED=false 一键静态；观测面 GET /admin/accounts/upstream-queue-metrics（queue_depth/queue_rejected_total/aimd_concurrency + aimd_state open|half_open|closed 真状态）。**等待用唤醒式（cap1 通知+兜底轮询）——首版纯轮询在 8 等待者下不收敛（单测逮住）**。零 schema、零对外契约变化；port 全部 test fake 补 no-op |
 | 车道平台建号缝（前端） | `frontend/src/constants/platformCatalog.ts`（PlatformGateway +'lane' 枚举、isLanePlatform 谓词）+ `components/account/CreateAccountModal.vue`（平台选择器车道行+selectLanePlatform+凭据构建 lane 分支）+ `components/account/EditAccountModal.vue`（装载/保存 lane 分支）+ `composables/useModelWhitelist.ts`（getModelsByPlatform 默认分支 lane 回落空）+ zh/en admin/accounts.ts（laneProviders.*） | **ciyuan-v0.2.16-9**：车道上游账号在管理台 UI 建/改（此前只能 admin API）；base_url 留空=内置端点语义全链贯通（创建/编辑/白名单回填五坑修复）；前端读清单 gateway=lane，后续新车道平台登记即自动出现 |
+| 能力快照模型源（**新增**，add-ciyuan-capability-endpoint） | 新增 `backend/internal/handler/lanes_capability_models.go`（`*GatewayHandler.LanesCapabilityModels`：返回「可调度账号可用模型」+「与 /v1/models 同源的可见模型源」）；接线一处：`server/routes/gateway.go` 的 `lanes.NewFromOpenAIHandler(...)` 多传一个方法值（同一行，不新增挂载点）。**路由本身不碰上游文件**：`group.GET("/ciyuan/capabilities", …)` 加在 `internal/lanes/router.go` 的 `RegisterGatewayLanes` 内，复用已登记的「路由注册」缝点 | **为什么需要新文件**：`GetAvailableModels` / `compositeAvailableModels` / `modelListingSource` / `defaultModelIDsForPlatform` 都在 `GatewayService`（`h.Gateway`）与 handler 私有作用域，`OpenAIGatewayHandler` 只持有 `OpenAIGatewayService`（无模型列表能力）。若在 `lanes` 里重写一遍映射并集（passthrough 跳过、mixed scheduling 豁免、Anthropic 默认目录合并），能力快照与 `/v1/models` 必然漂移成两个口径。新文件 + 一个方法值 = 零逻辑重复，先例同 `embedding_model_catalog.go`（同为新增文件）。零 schema、零认证快照字段（**不动 `apiKeyAuthSnapshotVersion`**）、零计费路径 |
 
 **首笔缝点触碰（2026-10-14，未发版）**：车道骨架+计量通道+上游账号池+**§3 三车道
 v1 全落地+故障口径统一**+**§5.2 车道入口页**（rerank 3.1 / audio 3.2 / websearch 3.3 /
@@ -72,8 +73,7 @@ v1 全落地+故障口径统一**+**§5.2 车道入口页**（rerank 3.1 / audio
 统一错误面=400/422→400、其余→502、池空 503、无凭据 502，全部含 lane+engine 标识、
 不外泄、不计费。
 
-**侦察期三项关键结论**（决定 §2 实施形状）：
-1. 上游**无 HTTP `/v1/audio/*` 端点**（Grok 音频是 WS realtime）——audio 车道端点全新，无路由冲突；
+**侦察期三项关键结论**（决定 §2 实施形状）：1. 上游**无 HTTP `/v1/audio/*` 端点**（Grok 音频是 WS realtime）——audio 车道端点全新，无路由冲突；
 2. passthrough 是 codex/responses 专用**非通配 `/v1/*` 兜底**——车道路由不撞透传面；
 3. audio+websearch 的价目与计量机器**上游全有**，车道=适配器+路由+接线；真正新增量只剩 rerank 价目字段与三车道上游池。
 
@@ -83,12 +83,29 @@ v1 全落地+故障口径统一**+**§5.2 车道入口页**（rerank 3.1 / audio
 
 | 窗 | 上游 tag | 产出 tag | 缝点冲突 | merge 用时 | 探针 | 备注 |
 |---|---|---|---|---|---|---|
+| 2026-11 常规窗（**2026-11-10 补记，首行**） | `v0.2.19`（2026-10-28 18:03） | `ciyuan-v0.2.19-1`（2026-11-06 01:15）→ 生产 `sha-9211d4a`（`+guard`，2026-11-07 08:53 relay） | 真冲突 3：`api_key_auth_cache_impl.go`（fork v25 `rerank_price_per_request` 与上游 v25 `image_count_billing` 同号碰撞 → 升 **v26**，双来源注释）、`EditAccountModal.vue`（车道钉扎字段 ∧ 按张计费开关，**已登记缝点**）、`antigravity_gateway_service_test.go`（两侧用例并存、语义不弱化）。**其中 2 处在 §二 未登记**：按 runbook §2「缝点外冲突=纪律违规，须停下来补登记」应补而未补（`api_key_auth_cache_impl.go` 的风险形态例外——runbook §3 已把「快照形状变更必升版本号」作坑记，但该文件本身未入 §二 表）；见下行挂账 | **约 1.4h**（`7993f1c99` 2026-11-05 23:52 → `ciyuan-v0.2.19-1` 2026-11-06 01:15，含机械合流 + 三处缝点解冲突 + ent 对账 + tag；由 git 时间戳反推，非人工计时）。另有**窗延迟 8 天**：上游 tag 10-28 → 合流提交 11-05，超「当周内完成」口径 | 部署后四件：健康探针、`upstream-queue-metrics` 200（`queue_depth`/`queue_rejected_total`/`aimd_concurrency`/`aimd_state`）、鉴权缓存 **v26 重建生效**（旧 v25 快照被拒、rerank 价与按张计费字段非 nil）、pod 内 `/app/sub2api` 时间戳 + `strings` 命中守卫文案 | 迁移 **246 同号共存**不重命名（fork `246_group_rerank_price_per_request` 与上游 `246_enable_gemini_image_generation_groups`/`247_scoped_admin_api_keys`/`248_group_image_count_billing`），执行器按文件名序；go.mod **1.27.3**（钉版注释同步改，旧「钉 1.27.0」前提已失效）；GPT-6.1 Terra 上线零后台配置；`image_count_billing` 全组维持关（挂账评估单）；**本窗归档时 §三 未记——归档发生在 sub2api 仓 openspec、台账在 paas，跨仓失联**，本行 2026-11-10 补记；另该 change 的 **5.3 终验项未勾即归档**，且「缝点外冲突」两条未补登记，均挂账
+
+> **测量口径（2026-11-10 定，防再出空表）**：「merge 用时」= 合流合并提交时间 → 产出语义 tag
+> 时间，含缝点解冲突 / ent 对账 / 迁移对账 / 打 tag；**不含**事前功能开发（如本窗 AIMD 三刀
+> 11-05 12:32 起）与事后补丁出片（如 `+guard`）。取 git 时间戳，不靠人工计时；取不到就如实写
+> 「未记」，不估填。
+> **回填纪律（同 `ciyuan-integration-charter` D7）**：sub2api 仓任何 change 归档时，必须同批
+> 复核本表——本窗漏记就是这么发生的。
 
 **三月检查点**（ADR-0024/spec）：单窗 merge 用时 >1 天 → 触发显式降级决策
 （继续/冻结/外提），记入下表：
 
 | 触发日 | 事实 | 决策 | 理由 |
 |---|---|---|---|
+| —（截至 2026-11-10 无触发） | 唯一已记窗 2026-11 常规窗 merge 用时约 1.4h（<1 天） | 继续（无需决策） | 未达阈值；空表含义＝「未触发」，不是「没人记」 |
+
+**已知挂账（本表回填时发现，未在本文件外单独立单）**：
+
+- 缝点外冲突 2 处未补登记（`api_key_auth_cache_impl.go`、`antigravity_gateway_service_test.go`）——
+  下一次月度窗开始前决定是「补进 §二」还是「明确归入 runbook §3 快照坑」，二选一，不留模糊。
+- `merge-upstream-v0-2-19` 的 5.3 终验项未勾即归档——归档动作与 tasks 勾账脱节，后续归档前先核 tasks。
+- 窗延迟 8 天（上游 10-28 → 合流 11-05）尚未定性：是「当月窗触发晚」还是「合流工作量大」，
+  下窗需要用同一口径再测一次才能判分，暂不据此改口径。
 
 ## 四、CI / 出片挂账
 
