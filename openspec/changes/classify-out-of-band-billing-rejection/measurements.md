@@ -486,6 +486,28 @@ ArgoCD 硬刷新到该 revision 后恢复：`sha-7fe960c`、部署 1/1、pod 2/2
 新 pod（`platform-7557689d6-pljlx`，start 15:27:39Z）复采：存活 1.4 分钟、`restarts=[0,0]`、
 五项误停车 **0/0/0/0/0**。窗口虽短，但至少证明这一片起来时不误停车。
 
+**现役片复核（2026-11-10 16:4xZ / 本地 00:4x，产物侧 C1a/C1b/C2/C4 全部成立）**
+
+`sha-f5764d0` 之后平台又滚过两次（`sha-7fe960c` 是我 8e9c8ff 出的、过了闸；随后
+`sha-6321fa3` 因 tag 不存在造成 ~4 分钟停机、被回滚；现役为 **`sha-644c0de`**）。
+对现役片做双证据核对，结论：**四条判据在运行态与镜像内容两侧都成立。**
+
+| 判据 | pod 内（`platform-5d88857666-tjqbc`，运行态） | `fd-verify-platform-image`（cheap3，镜像内容） |
+|---|---|---|
+| C1a `billingKeyFromHome` | **1** | **1** |
+| C1b `homeKey ?? pin.keyValue` | **1** | **1** |
+| C2 `SUBSCRIPTION_NOT_FOUND` | **1** | **1** |
+| C4 home-key 用例 | **1** | **1** |
+| 附 `finalStatus` / `report-contract.js` | 3 / 1 | — |
+| `BUILD-INFO` | `baseRef=release/cell-session-persona`、`baseCommit=0762d0d3`（**真出处**，非 `unknown`） | — |
+
+闸侧退出码 0，输出四条 `= 1`（可粘进 bump 注记）。
+
+**判定**：产物侧的成立条件（C1a/C1b/C2/C4 在现役 pod 内为真）**当前满足**；
+§16 前面「**不成立**」那句话因此只对 `sha-f5764d0` 那一片成立，对现役片不成立。
+换成更严的口径说：**机制已在产物里，缺的只剩信号侧**（一个失败回合内出现带 `reason` 的
+`billing_parked`，且其后无第二个付费回合）——那仍是任务 4.2。
+
 **闸的边界（这次暴露的）**：新增的 `fd-verify-platform-image` 验的是**内容**（四条符号），
 不验 **tag 是否存在**。「ccr 没落地就 bump」仍是 README 第 2 条手跑纪律（`skopeo inspect`），
 没有机械化。建议下一步把它也做成硬门（`--require-tag` 或在 wrapper 里先探测），
