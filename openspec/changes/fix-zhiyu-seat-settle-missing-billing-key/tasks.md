@@ -15,10 +15,14 @@
 
 ## 2. 方案（待决策）
 
-- [ ] 2.1 决策：①部署时补发计费键（回填 `deployment_keys` 五席）还是 ②结算侧区分"无计费键"并返回可识别的状态（如 409 + `{"error":"no billing key"}`）。判据：哪个能同时满足"历史不追溯、未来不漏账、运维一眼看懂"
+- [ ] 2.1 决策（**等用户拍板，未拍板前不动 `deployment_keys`**）：①部署时补发计费键（回填 `deployment_keys` 五席）还是 ②结算侧区分"无计费键"并返回可识别的状态（如 409 + `{"error":"no billing key"}`）。判据：哪个能同时满足"历史不追溯、未来不漏账、运维一眼看懂"
 - [ ] 2.2 若选①：写一条幂等的补键脚本（按 `deployments` 行生成 `deployment_keys`），先 dry-run 报数再 apply；验证：跑完后五席 host-settle 全 200 且 `duplicate:false`
 - [ ] 2.3 若选②：改 `packs-internal-routes.js` 的 404 文案与状态码，并让 `zhiyu` 侧把"未计费"如实标注进回合结算记录（不只 console.warn）
 - [ ] 2.4 无论选哪条：`gateway/zhiyu/agent-lane.js` 的 settle 失败 SHALL 可被运维面看见（计数或事件行），不能只有一行 warn
+
+## 2.5 顺序（proposal「两条路线的影响面、回滚成本与先后顺序」一节已展开）
+
+- [ ] 2.5 若两件都做：先 ②（把"裸答未计费"变成可见事实，否则补完五席下一个漏签仍静默）→ 用 ② 的输出重数真实缺键面 → 再 ①（dry-run → apply，可 `DELETE` 回滚）
 
 ## 3. 验证与收口
 
