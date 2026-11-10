@@ -1395,10 +1395,23 @@ ctx.recordReportRejection = (memberId, fact) => {
     recordRejection(fleetReportRejectionLog, { memberId, at: Date.now() });
   } catch { /* the count must never fail the refusal path */ }
 };
-ctx.takeReportRejection = (memberId) => {
-  const fact = fleetReportRejections.get(memberId) ?? null;
-  fleetReportRejections.delete(memberId);
-  return fact;
+// The stash is keyed by whatever identity the refusal path actually had:
+//   • a FLOOD refusal happens after attribution succeeded ⇒ the member id;
+//   • an ATTRIBUTION refusal happens BEFORE a member exists ⇒ the live preset.
+// The recorder reads `job.sourceTag.memberId` (or the fleet origin) at turn end,
+// which is the member id — so a preset-keyed refusal would never be taken and
+// the whole point (making the refusal visible) would be lost. Hence take() tries
+// the member id first, then the preset, and clears whichever it found.
+ctx.takeReportRejection = (memberId, presetId = null) => {
+  for (const key of [memberId, presetId]) {
+    if (!key) continue;
+    const fact = fleetReportRejections.get(key);
+    if (fact) {
+      fleetReportRejections.delete(key);
+      return fact;
+    }
+  }
+  return null;
 };
 // Read-side: prune on read as well as on write, so a post that stopped being
 // refused ages out without a sweeper.
@@ -1565,7 +1578,10 @@ ctx.recordFleetTurnEvent = (job, outcome, meta) => {
     // Report rejection rides the same row (fix-fleet-report-delivery 1.1): a
     // refused report is a fact ABOUT this turn, and the ledger must carry it —
     // otherwise "no report landed" and "the server dropped it" look identical.
-    const reportRejection = memberId ? ctx.takeReportRejection?.(memberId) ?? null : null;
+    // The preset is passed as the fallback key: an ATTRIBUTION refusal has no
+    // member id to stash under (see takeReportRejection), and without this the
+    // 2026-11-10 bet-post refusals stayed invisible.
+    const reportRejection = ctx.takeReportRejection?.(memberId, job?.preset ?? null) ?? null;
     const detailFacts = {
       ...(attributionFact ? { attribution: attributionFact } : {}),
       ...(reportRejection ? { reportRejected: reportRejection } : {}),
