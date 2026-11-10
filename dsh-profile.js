@@ -27,6 +27,7 @@ import { fileURLToPath } from "node:url";
 import yaml from "js-yaml";
 import { atomicWriteTextSync, normalizeBaseUrl } from "./lib/persistence.js";
 import { effectiveMcpTools } from "./lib/pack-manifest.js";
+import { publishReportContracts } from "./server/report-contract.js";
 import { deriveFullModeToolScope, customPresetToolScope, capByOperatorFace } from "./lib/full-mode-tool-scope.js";
 import { OPERATOR_TOOL_FACES } from "./lib/operator-tool-face.js";
 import { describeInjectionSurface } from "./lib/injection-surface.js";
@@ -2300,8 +2301,16 @@ export function writePresetsPatchSync({ dirs, default: defaultPreset = DEFAULT_A
     },
   ];
   atomicWriteTextSync(presetsPatchPath, yaml.dump(patch));
+  // Delivery contract (enforce-report-contract): the persona text is RIGHT HERE
+  // (defs[].persona) at the only moment it is authoritative. Publish the verdict
+  // into the process that will later settle these very turns, so settlement
+  // reads a fact instead of re-parsing prose (and does not depend on the catalog,
+  // which is empty in a live cell).
+  const contracts = publishReportContracts(defs);
+  const required = Object.values(contracts).filter((v) => v === "required").length;
   console.log(
-    `[dsh-profile] wrote preset overlay (registry default: ${defaultPreset}, ${presetRows.length} preset row(s)) → ${presetsPatchPath}`,
+    `[dsh-profile] wrote preset overlay (registry default: ${defaultPreset}, ${presetRows.length} preset row(s)) → ${presetsPatchPath}`
+    + `; report contracts: ${required}/${Object.keys(contracts).length} posts require a report`,
   );
   return presetsPatchPath;
 }

@@ -1,15 +1,20 @@
-// Report contract (enforce-report-contract D2).
+// Report contract (enforce-report-contract).
 //
 // The fleet's own template says it in words: 34 of 35 posts carry
-// 「收尾必 report_status」. Production ran 516 turns in 24h and filed 129
-// reports (0.25/turn) — three quarters of the rounds that DID run delivered
+// 「收尾必 report_status」. Production ran 516 turns in 24h and filed 119
+// reports (0.23/turn) — three quarters of the rounds that DID run delivered
 // nothing, and settlement never noticed: `ok` meant "the loop ended", not "the
 // post did its job".
 //
-// The contract must be read ONCE (at persona load / first sight of the preset),
-// not regexed out of prose on every turn: prose changes, the verdict would
-// drift, and matching a 4KB persona string per turn is pure cost. This module
-// is the pure part — the caller memoizes per preset id.
+// HOW THE CONTRACT IS KNOWN (this took a production check to get right):
+//   the persona text does NOT come from the platform catalog — that catalog is
+//   empty in a live cell (`getChatAgentEntries()` returned 0) and every preset
+//   resolves to null there. The text the runtime actually runs is composed into
+//   `dsh/profiles/<name>/presets.patch.yml` (`config.plugins[].config.prefix`)
+//   by writePresetsPatchSync. So the contract is decided ONCE, at composition
+//   time, in the same process that later settles the turns — and published here.
+//   Settlement then reads a published fact: no per-turn regex over 4KB of prose,
+//   no 380KB YAML parse, no cross-process file read.
 export const REPORT_CONTRACT_RE = /必\s*report_status|收尾必|必须.{0,8}report_status/;
 
 // Does this persona text require a report every round?
@@ -18,6 +23,40 @@ export const REPORT_CONTRACT_RE = /必\s*report_status|收尾必|必须.{0,8}rep
 export function declaresReportContract(personaText) {
   if (!personaText || typeof personaText !== "string") return false;
   return REPORT_CONTRACT_RE.test(personaText);
+}
+
+// presetId → "required" | null, published by the profile composer.
+const contracts = new Map();
+
+export function clearReportContracts() {
+  contracts.clear();
+}
+
+export function setReportContracts(entries) {
+  contracts.clear();
+  for (const [id, verdict] of Object.entries(entries ?? {})) {
+    if (id) contracts.set(id, verdict === "required" ? "required" : null);
+  }
+}
+
+// Build the map from the composer's preset definitions ({ id, persona }[]) and
+// publish it. Returns what was published so the composer can log the count.
+export function publishReportContracts(defs = []) {
+  const map = {};
+  for (const d of defs) {
+    if (!d?.id) continue;
+    map[d.id] = declaresReportContract(d.persona) ? "required" : null;
+  }
+  setReportContracts(map);
+  return map;
+}
+
+// Unknown preset → null (no contract). An unknown post must never be accused of
+// skipping a duty it may not have declared — the same degrade-open rule the rest
+// of this codebase uses for attribution.
+export function reportContractFor(presetId) {
+  if (!presetId) return null;
+  return contracts.get(presetId) ?? null;
 }
 
 // The three-state judgement (design D3), kept as one testable predicate:
@@ -30,32 +69,4 @@ export function isMissingReport({ status = null, reportContract = null, reported
   if (status !== "ok") return false;
   if (reportContract !== "required") return false;
   return reported !== true;
-}
-
-// Resolving the contract for a preset (design D2): read the persona ONCE per
-// preset, then answer from memory. A persona's text changes only when its pack
-// is upgraded, and the cache is keyed by preset id — the same key the runtime
-// re-parks under after a pack change, so a stale entry cannot outlive the
-// composition it describes by much. Unresolvable persona → null (no contract),
-// which is the honest default: an unknown post is never accused of skipping a
-// duty it may not have declared.
-const contractCache = new Map();
-
-export async function reportContractFor(presetId, resolver) {
-  if (!presetId) return null;
-  if (contractCache.has(presetId)) return contractCache.get(presetId);
-  let verdict = null;
-  try {
-    const persona = await resolver(presetId);
-    const text = persona?.agent?.persona ?? persona?.row?.persona ?? null;
-    verdict = declaresReportContract(text) ? "required" : null;
-  } catch {
-    verdict = null; // degrade open: an unreadable persona is not a violation
-  }
-  contractCache.set(presetId, verdict);
-  return verdict;
-}
-
-export function clearReportContractCache() {
-  contractCache.clear();
 }

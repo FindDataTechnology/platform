@@ -2056,7 +2056,7 @@ export function attachCronRunner(ctx, { runPersona = null, runA2a = null, runToo
       // settlement reads a fact, not a per-turn regex over 4KB of prose. An
       // unresolvable persona yields null (= no contract), so an unknown post is
       // never accused of skipping a duty it may not have declared.
-      const reportContract = await reportContractFor(job?.preset, dshProfile.resolvePersona);
+      const reportContract = reportContractFor(job?.preset);
       ctx.recordFleetTurnEvent?.(job, settled, {
         reportContract,
         startedAt,
