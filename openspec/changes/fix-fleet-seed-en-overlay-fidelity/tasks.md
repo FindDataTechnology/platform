@@ -56,5 +56,16 @@
     —— 这三类是本 seed 特有的语义，前两轮的通用锚点扫不到
   - 反向验证：同时抹掉 `{{fleetContext}}` 半句与编导段 → `{{fleetContext}} / 只注入直接下级 /
     交易日节奏 / trigger+handoff / dispatch` **五个锚点同时报缺**，还原后 5/5 绿
-- [ ] 4.4 `intel-brief` / `content-factory` / `product-intro` / `architect`
+- [x] 4.4 `intel-brief-fleet` → 缺项 4 → **0**（en/zh 1.17 → 3.31）
+  - zh 四句，原 en 覆盖第 1 句但**漏一个短语**「派生报数」：
+    ① 巡检/主编 8 点合成/集群引用岗 → 原有；补 `derived reporting`（fan-out 引用**与**派生报数，
+       原 en 只写了 fan-out）；
+    ② 「演示」那句整句缺失 → 补：双情报源并行、晨报流、cluster 引用岗（**公司种子只演示了 a2a**）；
+    ③ 编导段整句缺失 → 补：`trigger+handoff` 链（两情报员巡检完成接棒主编合成）+ 集群 `report` 上行；
+    ④ 铸造/真源样板缺失 → 补 packId/agents + source of truth + pinned by test
+  - **锚点集扩到十条**（新增 `派生报数`、`fan-out 引用`、`双情报源并行`、`晨报流`、`集群 report 上行`、
+    `只演示`）——本 seed 的语义特征与前三个都不同，通用锚点用不上
+  - 反向验证：抹掉编导段与 `derived reporting` → `派生报数 / trigger+handoff / 集群上行` 三个锚点报缺，
+    还原后 5/5 绿
+- [ ] 4.5 `content-factory` / `product-intro` / `architect`
       按同一方法逐个补（每个都要逐句对读，不靠比例）
