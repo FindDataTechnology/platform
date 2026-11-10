@@ -55,6 +55,16 @@ done            # 期望：200 + 各自类型（此前全是 404 —— 正是 �
 已把默认分支缺的两件补上（`scripts/plaza-stage.sh` + `plaza-refresh.yml`，提交
 `2c7489041`），workflow 现在注册为 active、Secret 也已配好——计费恢复后这条是备用通路。
 
+### 定时入口已关（2026-11-10）
+
+补到默认分支后它从「没注册」变成「每天三次真会跑」，而两个仓各有致命问题，于是每轮都挂：
+镜像仓挂在 `Prepare ssh`（没有 `PLAZA_DEPLOY_HOST` secret），私有仓 job 根本不启动（计费）。
+**噪音比失败更坏**——它让那个仓的「红」失去信息量。所以：
+
+- 源头：`plaza-refresh.yml` 的 `on:` 去掉 `schedule`，只留 `workflow_dispatch`（附图注释说明理由）
+- 现场：两个仓的 workflow 都已 `disabled_manually`（`gh workflow disable plaza-refresh.yml --repo <R>`）
+- 恢复：计费回来后 `gh workflow enable …`，再手动 dispatch 一轮即可；周期那条始终由主机 cron 负责
+
 ### 实际生效的机制：cheap1 主机 cron
 
 | 项 | 值 |
