@@ -3664,6 +3664,7 @@
       "reply_cap_hit": "Reply cap reached ({{value}}); other agents stay silent",
       "budget_exhausted": "Daily budget reached ({{value}}); agents paused",
       "agent_busy": "{{name}} is answering; call it later",
+      "agent_failed_retryable": "{{name}} is busy (upstream limiting/jitter) — try again shortly",
       "agent_failed": "{{name}} failed to answer",
       "agent_declined_insolvent": "{{name}} declined — billing key insolvent",
       "pass": "{{name}} passed",

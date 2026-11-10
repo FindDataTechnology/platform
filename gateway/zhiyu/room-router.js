@@ -252,7 +252,17 @@ export function createRoomRouter({
       });
       return "answered";
     } catch (err) {
-      const insolvent = /402|quota|insufficient|balance|欠费|余额/i.test(String(err?.message ?? ""));
+      const message = String(err?.message ?? "unknown");
+      const insolvent = /402|quota|insufficient|balance|欠费|余额/i.test(message);
+      // Retryable vs not (clarify-zhiyu-guest-failure-copy): production showed
+      // every guest the same "接待席位暂时出了点问题", but 8 of 12 real
+      // failures were 429/5xx/connection — i.e. BUSY, where asking again would
+      // have worked. The split is shown to visitors; the raw reason never is
+      // (it carries packIds, upstream URLs and status codes).
+      const retryable =
+        /(^|\D)429(\D|$)|(^|\D)5\d\d(\D|$)|ECONNRESET|ECONNREFUSED|ETIMEDOUT|socket hang up|Connection error|timed? ?out|aborted/i.test(
+          message,
+        );
       store.messageAppend({
         roomId: room.id,
         kind: "event",
@@ -262,7 +272,8 @@ export function createRoomRouter({
           event: insolvent ? "agent_declined_insolvent" : "agent_failed",
           memberId: target.id,
           display,
-          reason: String(err?.message ?? "unknown").slice(0, 200),
+          reason: message.slice(0, 200),
+          ...(insolvent ? {} : { retryable }),
         },
       });
       overlay.emit(room.id, { type: "agent_done", roomId: room.id, memberId: target.id, outcome: "failed", visibility });
