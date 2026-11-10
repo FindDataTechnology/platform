@@ -91,4 +91,23 @@
     ④ 同上句的 `cadence:null` 与 D2 回退结论随 ② 一起补。
   - 反向验证：抹掉 ①②③ → `用户裁决/75df6914 / 预校验兼容结论 / cadence:null / 五线中文原名`
     四个锚点同时报缺，还原后 5/5 绿
-- [ ] 4.7 `fleet-architect`（2.49，缺真源样板一句）
+- [x] 4.7 `fleet-architect` → **再纠一次候选表的说法**：不是「缺真源样板一句」，是缺两处**限定语**
+      （en/zh 2.49 → 3.42）
+  - **先按用户要求验收判据本身**：拿已验证的正则跑 5 个已修 seed，全部命中 `source of truth`；
+    确认这根尺子能读到正确文本后，才用它量 architect。
+  - **实测：样板句其实在**——`packId/placeholders are filled by the minting script; tests pin this
+    manifest.` 已经存在，「测试钉住」也不缺。真正缺的是两处：
+    ① 「本文件是**清单真源**」这个定性（en 无 source of truth）；
+    ② 钉的是**哪一道闸**：zh 是「必须通过 **pack 清单校验**」，en 只写 "tests pin this manifest"，
+       没说是 pack manifest validator。
+  - 修法：只扩后半句，改成 `… this file is the source of truth for the manifest, and the test pins
+    that it must pass the pack manifest validator.`——原有措辞一字不动，diff 可逐句核对。
+  - 反向验证：把后半句退回 "tests pin this manifest." → `清单真源 / 通过 pack 清单校验` 两处
+    重新报缺，还原后 5/5 绿。
+  - 备注：本 seed **无 `fleet` 段**，闸的 fleet 断言按设计跳过；`notes` 的 zh/en 都齐。
+
+## 5. 收口
+
+- [x] 5.1 六个候选 + 本单首个 seed 全部处理完（company / service-desk / invest-morning /
+      intel-brief / content-factory / product-intro / architect）
+- [ ] 5.2 归档本单（等全量对账跑一轮确认无回归后再 archive）
