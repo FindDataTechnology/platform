@@ -41,7 +41,13 @@
 - [x] 4.1 在部署面新增定时任务调用同一 `deploy-plaza.sh`，并发策略不可重入，周期值写在清单里可审 —— 验证：清单可读，周期与并发策略明确
   - 决策变更（D2 落地形态）：任务原文写的是「GitOps CronJob」，实际改为 **GitHub Actions 定时档** `.github/workflows/plaza-refresh.yml`。理由：导出器只读 facet 的公开 HTTPS 接口（`/api/packs`、`/api/skills-catalog`、`/api/mcp-catalog`、`/api/facades-catalog`、`/api/data-anchors-catalog`），不需要集群内网；而落位目标在雷池机的 Caddy 静态目录，集群内的 Job 反而要额外持有同一把 ssh 私钥与仓库检出。db 定时档复用 `deploy-plaza.sh` 全链路（导出→打包→上传→原子落位→四路径自检），不另写发布逻辑
   - 实证：`cron: "17 2,10,18 * * *"`（日三次，避整点）、`concurrency.group=plaza-refresh` + `cancel-in-progress: false`（不可重入）；密钥只需 `PLAZA_DEPLOY_HOST` / `PLAZA_DEPLOY_KEY`，缺 host 时**主动失败**而不是空跑
-- [ ] 4.2 首轮自动跑通：记录 job 成功实例与产物 `generatedAt` 前进一次 —— 验证：两次 `generatedAt` 相差一个周期，且市场新增条目出现在 `catalog.json`
+- [x] 4.2 首轮自动跑通：记录 job 成功实例与产物 `generatedAt` 前进一次 —— 验证：两次 `generatedAt` 相差一个周期，且市场新增条目出现在 `catalog.json`
+  - **机制已换（2026-11-10 实做）**：GitHub Actions 不通（私有仓被计费挡住，派发后 job 不启动；且 cron/派发都要求 workflow 在默认分支，而镜像仓虽有 workflow 却没有 `deploy-plaza.sh` 与 `site-plaza/`）。改落 **cheap1 主机 cron**：`/opt/fd/plaza-refresh.sh`，`17 4 * * *`，不装 node（一趟 `docker run --rm node:22-alpine`），落位直接调仓里那份 `plaza-stage.sh`，自检四路径全 200 否则非零退出
+  - **首轮真机（2026-11-10 06:06Z）**：`plaza-export OK: 735 materials (packs 100 / skills 108 / mcp 26 / tools 789), stale=false, as of 2026-11-10`；线上四路径全 200；`generatedAt=2026-11-10`、`count=735`；cron 最小环境 `env -i /bin/bash /opt/fd/plaza-refresh.sh` → EXIT=0（不依赖交互 shell 的 PATH/HOME）
+  - **周期律改为确定性验证（不等钟，用户 2026-11-11 指示）**：`generatedAt` 是日期、同日重跑不变，按字面等一天才能验。给 `runExport` 加默认不变的 `now` 注入点（生产行为一字未改），新增 `scripts/test-plaza-refresh-cadence.mjs` **4/4 绿**：①两次相差一天的 `now` ⇒ `generatedAt` 恰差 1 天（4.2 验收判据本体）；②同日重跑产物逐字节一致（cron 一天跑多次安全）；③新上架包在下一周期出现在 `catalog.json`（验收后半句）；④缺机器面时 `plaza-stage.sh` 非零退出且站点根一字未动（不落半套）
+  - 反证：把 `now` 注入拆回 `new Date()` → 周期那条立刻转红（3/4），恢复即绿——证明这条测试咬的是机制，不是恒真
+  - 回归：`test-plaza-export` 17/17、`test-plaza-site` 3/3 均未被 `now` 参数弄坏
+  - 遗留：主机 cron 仍按 `17 4 * * *` 每天自己跑（真机首轮已证）；本条不再依赖「等一轮」来关闭
   - **机制已换（2026-11-10 实做）**：GitHub Actions 这条路走不通——私有仓被计费挡住（派发后 job 不启动，注解 "recent account payments have failed or your spending limit needs to be increased"，run 42765681983），且 `workflow_dispatch`/cron 要求 workflow 在默认分支上，而镜像仓虽有 workflow 却没有 `deploy-plaza.sh`（EXCLUDE_PATHS 第 154 行）与 `site-plaza/`。改落 **cheap1 主机 cron**：`/opt/fd/plaza-refresh.sh`，`17 4 * * *`，不装 node（一趟 `docker run --rm node:22-alpine`），落位直接调仓里那份 `plaza-stage.sh`
   - 首轮实测（2026-11-10 06:06Z）：`plaza-export OK: 735 materials (packs 100 / skills 108 / mcp 26 / tools 789), stale=false`；外部四路径全 200（llms/llms-full/robots 为 text/plain、catalog 为 application/json）；线上 `generatedAt=2026-11-10`、`count=735`
   - 验收时钟（记死，别猜）：2026-11-10 06:50Z 记录基线 `generatedAt=2026-11-10`；下一轮 cron 为 **2026-11-11 04:17Z**（相距 21.4h）。届时判据两条：`/tmp/plaza-refresh.cron.log` 有输出、线上 `generatedAt` 前进到 2026-11-11。两条都成立即可勾这项
