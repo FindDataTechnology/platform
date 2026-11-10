@@ -126,3 +126,38 @@ HAVING pending > 0;
   `91d8d34`——比 0.2.1 多 `2eb0ee6`（截断计数落库）与 `91d8d34`（d-根拆批）两个提交。下次发版 MUST 一并前滚到含这两个提交的版本，
   否则「npm 版本」与「生产行为」不一致，按 npm 版本对生产行为会对不上。
   verify：发版后解包产物，`grep -c "distillRunAdd" dist/auth.js` 与 `grep -c "callWithSplit" dist/distill-scheduler.js` 均 >0。
+
+- [ ] 5.6 **探针写入方案（待负责人批准；未获批准前不执行）**
+
+  **为什么必须走 MCP**：`notifyCapture` 只在三处被调用——MCP 写钩子（`src/http.ts:1163`，`buildTools(..., (rootKey, project) => this.distill.notifyCapture(...))`）、
+  `/observe`（`:214`）、`/hook`（`:268`）。HTTP 的 `/pages/write` 路由**不调用** `notifyCapture`，
+  所以用 `/pages/write` 建页不会置位 pending，drain 不会拾取——这是本方案唯一的正确入口。
+
+  **目标项目**（按污染面从低到高，优先用第一个）：
+  1. `d-4FHjSKpibRr2d0_9BXaCqQ--阿尔法` / `default` —— `--` 副本根，无生产消费者；obs=3840（非零）、pending=191、余量 600,000。
+  2. `d-i262i0TUwtF9WSLeX12COw` / `mission-planner` —— 5.1 选定的默认目标；obs=5108、pending=78、余量 600,000。
+
+  **写入形状**（MCP，streamable-http；`initialize` 取 `mcp-session-id`，再 `tools/call`）：
+
+  ```
+  POST /mcp   authorization: Bearer <deployment 或 person 令牌，不入文档>   mcp-session-id: <来自 initialize>
+  {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{
+     "name":"memory_write_page",
+     "arguments":{
+       "title":"探针：截断扣游标验证（可忽略）",
+       "body":"此页由 2026-11-10 的运维探针写入，用于触发一次蒸馏以验证 extract 截断时游标是否被扣住。内容无业务含义，可忽略；如需移出所有读面，用 POST /forget 标记（正文与审计行按永不删页纪律保留）。"
+     }}}
+  ```
+
+  **预期时序**：MCP 写入 → `notifyCapture(d-root)` → 去抖 `DEBOUNCE_MS = 5 min`（d-根；u-根为 60 s）
+  + drain tick ≤60 s → `distillOne`。所以**观测窗口必须 >10 分钟**，且必须 before/after 配对。
+
+  **成功判据（5.2 严格口径）**：同一 owner 的 `distill_budget.truncated_runs` **加 1**，且该 project 的
+  `obs_cursor` **未变** → 判「扣住生效」。`truncated_runs` 未动 → 只报「未触顶/未运行」，不下结论。
+
+  **回滚说明（约束②）**：本服务遵循**永不删页**，因此不存在物理回滚；可用的收口是
+  `POST /forget {path, confirm:true, rootKey}` → `forgetPage()` 置 `frontmatter.forgotten_at`、
+  删索引与向量、写一条 `forget` 审计行，页面随即从**所有读面**消失（`alive()` 同时看 `forgotten_at` 与 `expires_at`），
+  但 markdown 真源保留。**写入前须确认**：该 project 不属于外部客户记忆；若属客户，改选 `--` 副本根。
+
+  **批准方式**：负责人口头/文字批准「对 <root>/<project> 执行 5.6」即执行；未批准不写入。
