@@ -3095,9 +3095,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     console.assert(!catalogEntryPersona({ id: AGENT_ID, name: "自检官" }).includes("聚焦模式"), "non-pack persona must not");
     console.log("OK catalog persona focus note");
 
-    // Cleanup: no self-check pack root, preset dir, or DB survives.
+    // Cleanup: no self-check pack root or DB survives. (There is no preset DIR
+    // to remove any more: presets are rows in the preset overlay, not files —
+    // the old `rmSync(presetDir, …)` named a variable this script never declared
+    // and would have thrown on every self-check run.)
     sm.removePackSkills(PACK_ID);
-    rmSync(presetDir, { recursive: true, force: true });
     extensionStore.removeMcpServer("scope-extra");
     db.deleteInstalledPack(PACK_ID);
     // Leave the conventional full-mode patches behind.

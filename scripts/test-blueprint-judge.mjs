@@ -58,9 +58,13 @@ test("提示词：只含判据与证据，不含蓝图自述（D3 防回声）",
 
 test("禁自证：judge 与产出同一车道 → 拒判；产出车道解析不出 → 拒判", async () => {
   let called = 0;
+  // `okFetch(content)` returns the fake fetch; it takes no arguments, and an
+  // arrow function has no `arguments` binding at all — the old `…(...arguments)`
+  // threw `ReferenceError: arguments is not defined` the first time this counter
+  // was installed.
   const countingFetch = async () => {
     called += 1;
-    return okFetch('{"verdict":"pass"}')(...arguments);
+    return okFetch('{"verdict":"pass"}')();
   };
 
   const same = await judgeAssertion({
@@ -98,7 +102,7 @@ test("成本闸：证据超字符上限如实拒（不静默截断）", async ()
     lane: LANE,
     fetchImpl: async () => {
       called += 1;
-      return okFetch('{"verdict":"pass"}')(...arguments);
+      return okFetch('{"verdict":"pass"}')();
     },
   });
   assert.equal(out.verdict, "insufficient-evidence");
