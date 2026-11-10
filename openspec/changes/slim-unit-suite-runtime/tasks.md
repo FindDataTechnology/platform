@@ -103,3 +103,16 @@
       - 排查配方（留给下一轮，别再重走）：同用例搬出 `node:test` 用裸 node 跑（排除运行器）→
         钩 `res.writeHead/write/end`（排除传输层）→ 给 `void xxx(...)` 加 `catch` 打印（现出真栈）
       - 它原本吃掉 unit 约 12% 的时长（5 条 × 90s），修完这部分时长直接消失
+- [x] 3.6 把 3.2 的结论兑现成 CI 上的实际收益
+  - `package.json` 的 `test:unit` 改为 `--test-concurrency=${UNIT_TEST_CONCURRENCY:-1}`
+    （默认仍 1，行为不变；这是一个一行的开关，不是把判断藏起来）
+  - `ci.yml` 的 Unit 步骤设 `UNIT_TEST_CONCURRENCY: "2"`——该 runner 是 2 核，2 进程＝一核一个，
+    不超额；注释里写明实测数据与"退回 1 也只改这一行"
+  - 闸 `test-unit-shard-safety.mjs` 相应改写：不再钉死 `=1`，改为钉「并发必须显式给出」
+    （字面量或带数字默认的环境缝）——node 不给参数时默认 os.availableParallelism()，
+    会把 2 核 runner 静默超额，这才是要点
+  - **并发暴露的唯一一条真竞态已修**：`test-mp-demo` 在状态翻转的同一 tick 里读盘断言
+    demo 数据目录已删，而删除由子进程退出处理器异步完成 → 改成有界轮询（20×250ms）。
+    修后并发 3 下 `mp-demo` + `cell-gateway` 10/10 绿
+  - 实测三档（同一棵树，全量 520 文件）：并发 1 ≈ 2 小时（10 分钟只跑到 349 条）/
+    并发 2 **502s / 28 红** / 并发 4 **315s / 27 红**；失败集差集只有上面那一条
