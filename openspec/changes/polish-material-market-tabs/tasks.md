@@ -59,7 +59,10 @@
 - [x] 4.5 `openspec validate polish-material-market-tabs --strict` 绿
       —— 验证：命令输出 `is valid`
   - 实证：`Change 'polish-material-market-tabs' is valid`
-- [ ] 4.6 走查：五个页签 × 三态卡片，桌面 1440 与窄屏 640 各一遍，截图留档
+- [x] 4.6 走查：五个页签 × 三态卡片，桌面 1440 与窄屏 640 各一遍，截图留档
+  - 实做（2026-11-10，线上）：五页签 `agents-tab0..4-<页签>-1440.png`；商店侧逐页签 `market-<页签>-shop-1440.png`，窄屏 `market-技能-shop-640.png`；另有 `agents-1440.png` / `agents-640.png`。PNG 不进仓，路径 `evidence/walkthrough-2026-11-10-live/`
+  - 三态线上实证（不只 e2e）：`智能体` 商店同屏同时出现 `pack-installed-badge-<id>`（已装）与 `pack-update-badge-<id>`（可更新）；`我的` 商店多条 `pack-update-badge-*`；第三态「安装读取失败不出关系、行仍渲染」由 `e2e/market-card-relation.spec.js` 钉住（线上不构造失败）
+  - 一个发现：页签下还有一层子页签「已启用 / 商店」，卡片三态住在商店侧——只截默认侧看不到三态，补拍商店侧才拿到
   - DOM 级已验（2026-11-10，本地，独占端口、**零污染信号**）：六条端口各自隔离后重跑 `E2E_PORT=3311 E2E_FACET_PORT=4711 E2E_FAKE_MCP_PORT=3319 E2E_REGISTRY_PORT=4719 E2E_REGISTRY_URL=http://127.0.0.1:4719 E2E_DEAD_LLM_PORT=3317`，`market-card-relation` 含「已装包自述」「有更新列出可更新」「安装读取失败时不出关系、行仍渲染」三条，随 19/19 一起绿。三态是断言过的，不是看过的；余的只有 1440/640 两张视觉截图
       —— 验证：截图 + 逐条勾选
   - 本地留档已完成（真 dist + 真浏览器，1440 与 640 两档）：`evidence/walkthrough-2026-11-10/market-{agents,tools,skills,plugins,mine}-{1440,640}.png` 十张；卡片三态在同一张图里可见（Installed v3 / Installed v3 + Update to v4 / 无徽章）
