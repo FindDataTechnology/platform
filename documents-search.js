@@ -397,14 +397,22 @@ export function scheduleEmbed(docId, { embedder = null } = {}) {
 // Boot/backfill pass over documents missing vectors. Bounded per call so a large
 // library cannot stall startup; the remainder is picked up on the next pass.
 export async function backfillVectors({
-  max = Number(process.env.LIBRARY_EMBED_BACKFILL_MAX) || 25, embedder = null,
+  max = Number(process.env.LIBRARY_EMBED_BACKFILL_MAX) || 25,
+  gapMs = Number(process.env.LIBRARY_EMBED_BACKFILL_GAP_MS) || 250,
+  embedder = null,
 } = {}) {
   const status = semanticRungStatus();
   if (!status.enabled || !status.configured) return { status: "disabled", done: 0, remaining: 0 };
   const cfg = readEmbedConfig();
   const missing = db.listDocIdsMissingVectors({ model: cfg.model, dim: cfg.dimensions });
   let done = 0;
+  let first = true;
   for (const id of missing.slice(0, max)) {
+    // Pace the pass: `max` bounds how many documents one pass touches, not how
+    // fast it touches them. Without the gap a 25-document pass is one burst at
+    // the lane — the thing the contract's "按批限速" forbids.
+    if (!first && gapMs > 0) await new Promise((r) => setTimeout(r, gapMs));
+    first = false;
     const r = await scheduleEmbed(id, { embedder });
     if (r?.status === "ok") done++;
   }

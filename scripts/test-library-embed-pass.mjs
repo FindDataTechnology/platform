@@ -98,6 +98,29 @@ assert.equal(search.setSemanticOptIn(true, { acknowledged: true }).ok, true);
   assert.ok(db.listDocIdsMissingVectors({ model: "test-model", dim: 8 }).length < before);
 }
 
+// ── 回填必须按批限速，不是一次性打满 ───────────────────────────────────────
+{
+  const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), "fd-gap-"));
+  for (let i = 0; i < 3; i++) {
+    const id = `gap-${i}`;
+    db.upsertDocument({ id, name: `${id}.md`, type: "md", status: "ready",
+      added_at: new Date().toISOString(), source_text: `限速用例 ${i}` });
+    db.replaceDocumentChunks(id, `${id}.md`, search.chunkText(`限速用例 ${i}`));
+  }
+  const t0 = Date.now();
+  const out = await search.backfillVectors({ max: 3, gapMs: 200, embedder: fakeEmbedder() });
+  const elapsed = Date.now() - t0;
+  assert.ok(out.done >= 2, "应回填多篇");
+  // 3 篇之间至少两次 200ms 间隔
+  assert.ok(elapsed >= 350, `回填必须批间限速，实测仅 ${elapsed}ms`);
+
+  // gapMs=0 时不应人为拖延（证明延迟来自限速而不是别处）
+  const t1 = Date.now();
+  await search.backfillVectors({ max: 1, gapMs: 0, embedder: fakeEmbedder() });
+  assert.ok(Date.now() - t1 < 300, "单篇不应被限速拖慢");
+  fs.rmSync(dir2, { recursive: true, force: true });
+}
+
 // ── 关闭后不再回填，但已有向量保留 ─────────────────────────────────────────
 {
   const kept = db.countChunkVectors({ model: "test-model", dim: 8 });
