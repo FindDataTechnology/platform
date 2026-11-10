@@ -58,3 +58,8 @@
 |---|---|---|---|
 | 2.1 序列加第六支「投研交易舱」 | 上架（`packId`） | 市场发布线（`facet publish`，需设备配对） | 清单已就绪并通过壹座校验（`docs/wire-presets/pack-manifests/wire-invest-trading.json`）。解除条件：`facet publish` 返回 22 字符 `packId` → 写入 `packGuides.ts` 的 `STARTER_TEAMS` → **同批**改两处计数断言（`length 5→6`、`advanced 2→3`）→ 跑 `test-official-starter-teams.mjs` 与 `test-official-agent-gallery.mjs` 双绿 |
 | 4.1 匿名走查三个呈现面 + 教程 | 上架 + **人工判断** | 我出材料，你或一个不懂产品的人做判断 | 2.1 落地后：无凭据访问市场详情、首触序列、官方集合面三处都出现第六支且次序一致，再请人只看这三面回答"我该装哪支"。答对才算通过，**脚本不能代签**。附带要补一句：第五席风控官是 `existing-persona`，需要宿主已有风控人设 |
+
+**本节的护栏**：`node paas/scripts/test-trading-fleet-consistency.mjs` 有两条断言与本表绑定——
+① 本 change 的每个 `- [ ] N.M` 必须出现在上表（漏一条即红）；
+② 手册里两条待裁决（`packId` / 隧道）各自必须带 `→` 解锁链条与"未裁决期间的替代路径"。
+判据不在这里复制，避免两处漂移；跑一次这个脚本即覆盖。
