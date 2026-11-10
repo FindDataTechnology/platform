@@ -1,15 +1,42 @@
 ## 1. 先让截断可见（不改行为）
 
-- [ ] 1.1 在服务端按 sidecar 回传的 `llm_calls[]` 判定「可能截断」：存在 `stage=coding_extract`、`ok!=false`、`completion_tokens >= 阈值`（默认 `max_tokens*0.98`，可配 `FD_MEMORY_EXTRACT_CEILING_RATIO`）。verify：单测构造三条 llm_calls（未触顶 / 恰好触顶 / 超触顶），断言判定分别为 false/true/true，且 `ok:false` 的调用不参与判定
-- [ ] 1.2 指标面新增 `distill.truncated`：`{runs_with_truncation, runs, ratio, threshold}`。verify：单测喂 2 次触顶 + 3 次正常，断言 ratio=0.4；`threshold` 反映当前配置
-- [ ] 1.3 每次运行的 log 行追加 `trunc=yes/no`，仅此一处改动、不改任何控制流。verify：跑既有蒸馏夹具，断言日志行含 `trunc=` 且既有断言（页数、游标、budget）全部不变
+- [x] 1.1 在服务端按 sidecar 回传的 `llm_calls[]` 判定「可能截断」：存在 `stage=coding_extract`、`ok!=false`、`completion_tokens >= 阈值`（默认 `max_tokens*0.98`，可配 `FD_MEMORY_EXTRACT_CEILING_RATIO`）。verify：单测构造三条 llm_calls（未触顶 / 恰好触顶 / 超触顶），断言判定分别为 false/true/true，且 `ok:false` 的调用不参与判定
+  - 2026-11-10 完成：`extractHitCeiling()`（`src/metrics.ts`）。判定只看 `stage=coding_extract` + `ok!=false` + `completion_tokens >= max_tokens*ratio`（默认 0.98，`FD_MEMORY_EXTRACT_CEILING_RATIO` 可配）。单测覆盖：远低/恰好/容差内/容差外/失败调用不计/其他 stage 混淆/畸形输入/null。
+- [x] 1.2 指标面新增 `distill.truncated`：`{runs_with_truncation, runs, ratio, threshold}`。verify：单测喂 2 次触顶 + 3 次正常，断言 ratio=0.4；`threshold` 反映当前配置
+  - 2026-11-10 完成：`/admin/metrics` 的 `distill.truncated` = `{runs, truncated, ratio, ceiling_ratio}`；无运行样本时 `ratio` 为 **null 而非 0**。单测：3 次运行 1 次触顶 → ratio 0.333。
+- [x] 1.3 每次运行的 log 行追加 `trunc=yes/no`，仅此一处改动、不改任何控制流。verify：跑既有蒸馏夹具，断言日志行含 `trunc=` 且既有断言（页数、游标、budget）全部不变
+  - 2026-11-10 完成：触顶时打一条 `trunc=yes` 级 warn（含触顶分片数），**不动任何控制流**。单测专门断言「这一步只观察」：页照落、游标照前进、budget 照记账，若将来 step 1 开始改行为这条测试就会红。
 
 ## 2. 截断时退避而不是沉默
 
-- [ ] 2.1 检测到截断时对半拆批重发（最多一次）；两半都触顶则记 `last_error="extract_truncated"`、`gaps+=1`。verify：单测构造「一次调用即触顶」的 sidecar，断言该批次被拆成两次调用、第二次不再触顶时产出正常落库
-- [ ] 2.2 截断失败时**不写 cursor**。verify：单测断言拆批后仍触顶的运行结束后 `note_cursor`/`handoff_cursor` 未前进；同一批材料在下一轮被重新提交（第二次 distillNow 的 items 与第一次相同）
-- [ ] 2.3 未触顶的空产出仍推进游标且不记 gap。verify：单测构造「返回空数组且未触顶」，断言游标前进、`gaps` 不变
-- [ ] 2.4 卡死保护：同一批次连续 `gaps >= FD_MEMORY_EXTRACT_TRUNCATED_MAX_GAPS`（默认 3）时，游标越过该批并记 `last_error="extract_truncated_skipped"`。verify：单测连跑 3 轮，断言第 3 轮后游标越过该批且错误码为 skipped 而非 truncated
+- [x] 2.1 检测到截断时对半拆批重发（最多一次）；两半都触顶则记 `last_error="extract_truncated"`、`gaps+=1`。verify：单测构造「一次调用即触顶」的 sidecar，断言该批次被拆成两次调用、第二次不再触顶时产出正常落库
+  - 2026-11-10 完成：`callWithSplit()`——触顶后对半拆批重试一次；任一半仍触顶则该批「未解决」。开关 `FD_MEMORY_EXTRACT_RETRY_ON_TRUNCATION`（默认开）。测试断言一个 2 条分片被拆成多次调用。
+- [x] 2.2 截断失败时**不写 cursor**。verify：单测断言拆批后仍触顶的运行结束后 `note_cursor`/`handoff_cursor` 未前进；同一批材料在下一轮被重新提交（第二次 distillNow 的 items 与第一次相同）
+  - 2026-11-10 完成：未解决的批次**不写游标**，`last_error="extract_truncated"`、`gaps+=1`、15 分钟后重试；材料下一轮原样重提（测试断言 notes 集合前后一致）。
+- [x] 2.3 未触顶的空产出仍推进游标且不记 gap。verify：单测构造「返回空数组且未触顶」，断言游标前进、`gaps` 不变
+  - 2026-11-10 完成：未触顶的空产出照常推进游标、不记 gap、`truncated_runs` 为 0（专门一条测试，防止「一律不推进」的过度修正）。
+- [x] 2.4 卡死保护：同一批次连续 `gaps >= FD_MEMORY_EXTRACT_TRUNCATED_MAX_GAPS`（默认 3）时，游标越过该批并记 `last_error="extract_truncated_skipped"`。verify：单测连跑 3 轮，断言第 3 轮后游标越过该批且错误码为 skipped 而非 truncated
+  - 2026-11-10 完成：连续 `FD_MEMORY_EXTRACT_TRUNCATED_MAX_GAPS`（默认 3）次仍未解决时置 `last_error="extract_truncated_skipped"`——**跳过有自己的错误码**，与静默丢弃区分。测试用 2 轮 + 上限 2 触发。
+
+> **生产验证未完成（2026-11-10 记，待明日执行）**：2.1–2.4 只有单测证据，**线上尚未观测到一次真实的 d-根「扣游标」**。
+>
+> 为什么必须留档：今天两次观测都白跑了，且都是**可预判的死胡同**，不是运气问题——
+> `wx-alpha`（obs=33921）与 `spider-heal`（obs=7387）当日都因 owner 撞 60 万上限被退避到 UTC 次日零点，
+> `next_attempt_at` 分别指向 +710 / +709 分钟。轮询窗口再长也只会得到「没跑」，而**「没跑」不能当作「游标被扣住」的证据**。
+>
+> **选观测目标的四条判据**（缺一即不可替代）：
+> 1. `obs_cursor > 0` —— 否则「游标没动」是恒真，扣没扣住看不出来；
+> 2. `pending = max(observations.id) − obs_cursor > 0` —— 无材料则不会跑；
+> 3. `headroom = FD_MEMORY_DISTILL_DAILY_TOKENS − 当日 tokens ≥ 35,000` —— 一次截断运行约花 2.5–3.8 万，余量更薄会在走到退避前被预算截停；
+> 4. `next_attempt_at <= now` —— 退避中的项目今天不会跑。
+>
+> **观测程序**（必须 before/after 配对，事后再读一次无法区分「扣住」与「没跑」）：
+> 1. 读基线：`distill_state(obs_cursor,next_attempt_at)` + `observations.max(id)` + `distill_budget(tokens,runs,truncated_runs)`；
+> 2. 等 `truncated_runs` 加 1（进程内计数器每次滚动清零，跨滚动只看账本这两列）；
+> 3. 再读一次 `obs_cursor`：未动 = 扣住；动了 = 该路径未生效。
+> 调度节拍：兜底扫描 10 分钟一次、drain 60 秒一次、兜底要求余量 >10 万，故窗口需覆盖 ≥10 分钟。
+>
+> **判据本身的含义**：`truncated_runs` 不动时不要下任何结论——先分清是「未触顶」还是「根本没跑」。
 
 ## 3. 摊薄的依据（不改参数，只出结论）
 
