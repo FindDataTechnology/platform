@@ -22,3 +22,13 @@
   - **2026-11-10 实况：此条不成立，先别勾。** 演练证明探针用 runner 级 key（`/models` 200），而回合的 403 来自 agent 自己钉的 `pk_…`（已失效）；两把不是同一把 ⇒ 探针永远 pass ⇒ 永不 parking。这是设计盲点，不是分类器判据问题，详见 `measurements.md` §8。
   - 前置条件改为两条之一：(a) pin 捕获发生在探针之前，或 (b) 探针用子进程实际持有的那把 key。做完任一条再回来跑本条的复现。
   - 补丁 `f1de6a468` 已完成的是「让下一次失败自证原因」：三层里每个非决策分支现在都会写明 why。上产与 pod 内验收（platform + 两个 runner 三处均 `grep` 命中、BUILD-INFO 基线核对）见 `measurements.md` §9；此刻无活样本，warn 按设计沉默。
+
+## 5. 探针与子进程用同一把 key（4.2 的前提）
+
+- [x] 5.1 `compose.js` 增 `billingKeyFromHome(home)`：按 `applyBillingKey` 写入的同一组 ref（命名 `apiKeyEnv` 优先、`LLM_API_KEY` 兜底）读回私有 home 的凭据；文件缺失/畸形返回 null（不猜）
+- [x] 5.2 pin 记录携带 home（dsh 路径取 `spec.home`；pod 路径把逐成员 pin 移到 `materializePackHome` 之后，成员共用一个 home）；探针在**失败时**惰性读该文件，因此重新物化换了 key 不需要重记
+- [x] 5.3 ACP 车道不传 home：它的 key 走凭据 env，记录值就是孩子用的值，行为不变
+- [x] 5.4 home 那把与记录那把不一致时 warn 一次（前缀+长度掩码，不打印明文）——「探针通过」从此是关于**孩子那把**的结论
+- [x] 5.5 拒绝词表补 `SUBSCRIPTION_NOT_FOUND`（403）→ reason `no-subscription`，与 `key-invalid`、`insufficient-balance` 分得开
+- [x] 5.6 用例：先热身物化、再写一把没人 pin 的 home key → 探针必须带该 key 且停车（回退修复后此条转红，已实测）；另一条只验码→reason 映射
+- [x] 5.7 `openspec validate --strict` 通过；billing-park / billing-shape / fleet-runs / agent-runner / credential-file-format 各套全绿

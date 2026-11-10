@@ -196,3 +196,55 @@ runner 侧此前停在 `sha-eb20ffb`（真源 `5c3508c4e`），落后 release �
 的 4.2 一样，得等下一个真失败。任务 4.2 要闭合仍然需要那一步：让 pin 捕获发生在探针之前，
 或者让探针用子进程实际持有的那把 key；在那之前，本补丁的作用是让下一次失败**自证原因**，
 而不是让失败不再发生。
+
+## 10. 4.2 的前提修掉了：探针现在用孩子那把 key（2026-11-10 下午）
+
+### 先取证，再改判定
+
+§9 上产后仍无活样本，所以直接在生产 runner pod 里对**两把 key**各打一次
+`GET {baseUrl}/models`（只打印状态码，不打印密钥）：
+
+| 凭据 | 来源 | 结果 |
+|---|---|---|
+| `sk-a4…`（67 位） | agent 私有 home 的 `.credentials.yaml`（`LLM_PROVIDER_KEY_FINDDATA` / `LLM_API_KEY`） | **403** `{"code":"SUBSCRIPTION_NOT_FOUND","message":"No active subscription found for this group"}` |
+| `sk-or…`（30 位） | runner 的 provider 路由（`/data/llm-providers.json` → `providers[0].apiKey`） | **200**，13845 字节模型列表 |
+
+**这两把不是同一把，探针用的是后者。** 而 §8 已知子进程只从 home 的凭据文件取 key
+（`applyBillingKey` 的注释写明：child env 被洗过，凭据文件是唯一通道）。于是完全解释得通：
+回合一直 403，探针一直 200，永不 parking。
+
+home 里那把为什么与路由那把不同：`dsh-profile.js` 的 `ensureCredentialsStore` 每次物化都会
+从两处重同步——`process.env` 的 `LLM_API_KEY`，以及 `credentialRefsForUserProviders()`
+（provider 店）；另外 hosted cell 还有一条 **ciyuan 账户覆盖**：
+`liveToken(cellOwnerEmail)` 会把 `LLM_API_KEY` 与 `LLM_PROVIDER_KEY_<币元 provider>`
+改写成该 cell 绑定的账户 token。**每 cell 一把、路由侧不知道它**——这正是现场 67 位 vs
+30 位的来历。
+
+### 改法（只改「探针看哪把」，不改停车权）
+
+- `compose.js` 新增 `billingKeyFromHome(home)`：按 `applyBillingKey` 写过的同一组 ref 读回
+  （命名 `apiKeyEnv` 优先、`LLM_API_KEY` 兜底），文件缺失/畸形返回 null。
+- pin 记录携带 `home`（dsh 取 `spec.home`；pod 路径把逐成员 pin 移到 `materializePackHome`
+  之后，成员共用该 home；ACP 车道不传——它走凭据 env，记录值本来就是孩子用的值）。
+- 探针在**失败时**惰性读该文件，所以重新物化换了 key 不需要重记；两者不一致时 warn 一次
+  （`前缀…(长度)` 掩码，不打印明文）。
+- 词表补 `SUBSCRIPTION_NOT_FOUND`（403）→ reason `no-subscription`（与 `key-invalid`、
+  `insufficient-balance` 并列）。**即使换了 key，旧词表也只会回 `undecided`**——两个缺口是叠着的。
+
+### 验证
+
+- 新用例「先热身物化、再写一把没人 pin 的 home key」：断言探针的 Authorization 就是该 key
+  且停车。**把探针那一行回退成 `pin.keyValue` 后此条立刻转红，其余 15 条仍绿**——用例确实
+  钉住修复，不是自证。
+- 另一条只验 403+`SUBSCRIPTION_NOT_FOUND` → `no-subscription`，且无 home 时仍用记录 key
+  （行为不变）。
+- `test-agent-serving-billing-park` 16/16、`test-billing-shape-classification`、
+  `test-fleet-runs`、`test-agent-runner`、`test-credential-file-format`、`test-agent-serving`
+  全绿；`openspec validate --strict` 通过。
+
+### 还没验的那一半
+
+停车**能**触发了，但生产上要等下一次真失败才会看到 `billing_parked`。`wx-alpha` 仍暂停、
+key 仍失效；它复活前的正确动作仍是换键（或补订阅），而不是等停车。任务 4.2 因此仍然不勾：
+它的「一个失败回合内出现 billing_parked」要的是线上观测，而本轮给的是**前提**——前提已备，
+观测待样本。
