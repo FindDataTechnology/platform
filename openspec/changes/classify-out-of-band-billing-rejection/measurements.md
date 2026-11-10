@@ -548,6 +548,45 @@ ArgoCD 硬刷新到该 revision 后恢复：`sha-7fe960c`、部署 1/1、pod 2/2
 **现役片复核（`sha-bb34318`，pod `platform-cc58d68b-jrnpp`，16:4x 实测）**：C1a=1 / C1b=1 / C2=1 /
 C4=1，`BUILD-INFO.baseCommit=0a06a763`（真出处）—— 即产物侧在最新一片上**仍然成立**。
 
+**满 1h 窗口：PASS（2026-11-10 17:44–17:45Z / 本地 01:44–01:45）**
+
+这次按新口径（窗口而非单 pod 寿命）跑，两条证据**互相印证且都干净**：
+
+**(a) 滚版感知采样（47 轮 / 59.5 分钟，每 60s 一轮）**
+
+```
+========== SUMMARY 2026-11-10T17:44:00Z 轮询=47 ==========
+GEN platform-cc58d68b-jrnpp img=platform:sha-bb34318 samples=47 age_min_last=59.5     max=[0, 0, 0, 0, 0, 0] -> OK
+VERDICT=PASS 每一代五项全 0
+```
+
+- **本窗口内 0 次滚动**（`=== ROLL` 计数 = 0）——与上一个窗口的四代 churn 形成对照，说明「窗口口径」既能判 churn 重的窗，也能判平静的窗。
+- 六个标记（`billing_parked` / `-32012` / 分歧 warn / 无 pin / NOT parked / park-reason）**逐轮取最大值后仍全 0**。
+
+**(b) 窗口末端单次全量快照（29 行，17:45:02Z）**
+
+| 项 | 值 |
+|---|---|
+| `POD` | `platform-cc58d68b-jrnpp` |
+| `START` / `AGE_MIN` | 16:44:13Z / **60.8**（≥60 ✓） |
+| `DEPLOY_IMAGE` / `DEPLOY_READY` | `sha-bb34318` / 1/1 |
+| `RESTARTS` / `READY` / `CONDITIONS` | `[0,0]` / 两容器 True / 五项条件全 True |
+| 五项误停车 | **全 0** |
+| `PARK_WITH_REASON_LINES` | **0** → 结论只能是「本窗口无停车」 |
+| `NOT_PARKED_LINES` | **0** |
+| `EVENTS_1H` / `UNHEALTHY` | **0 / 0**（这一小时连冷启动探针失败都没有） |
+| `ENDPOINT` | `['100.64.0.14']` **ready=True** |
+| `SERVED` / `PARKED_COUNT` | 24 / **0** |
+
+**判定**：按「每代五项全 0」，本窗口 **PASS**；且因为窗口内没有滚动，这一代 pod 本身就活满了
+**60.8 分钟** —— 原口径「单 pod ≥60 分钟」这次也同时满足（前两轮之所以达不到，是那些窗口里
+发生了 15–30 分钟一次的滚动，不是机制问题）。
+
+**与任务 4.2 的边界（不要混淆）**：这次 PASS 说明的是「**没有发生停车、也没有误停车**」，
+即产物侧的稳定性和「不误伤」成立；它**不等于**「停车能正确触发」——后者需要在 `wx-alpha`
+解闸后一个失败回合内看到带 `reason=no-subscription` 的 `billing_parked`，那仍是 4.2，等
+owner 在裁决单勾 L5。
+
 **闸的边界（这次暴露的）**：新增的 `fd-verify-platform-image` 验的是**内容**（四条符号），
 不验 **tag 是否存在**。「ccr 没落地就 bump」仍是 README 第 2 条手跑纪律（`skopeo inspect`），
 没有机械化。建议下一步把它也做成硬门（`--require-tag` 或在 wrapper 里先探测），
