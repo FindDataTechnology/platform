@@ -587,6 +587,19 @@ VERDICT=PASS 每一代五项全 0
 解闸后一个失败回合内看到带 `reason=no-subscription` 的 `billing_parked`，那仍是 4.2，等
 owner 在裁决单勾 L5。
 
+**§16 收尾补记（2026-11-10 18:0xZ）**
+
+- **现役片已变两次并逐一核过**：`sha-bb34318`（PASS 窗口那一代）→ `sha-434ca37`（现役，
+  pod `platform-5966bc6f94-7647q`）。后者 pod 内实测 C1a=1 / C2=1 / C4=1、`baseCommit=840e05c`，
+  且闸侧「tag 存在性 + 四条断言」全过（退出码 0）。
+- **facet 同片对齐**：原钉 `sha-f5764d0`（过期 checkout 的标签），已滚到 `sha-434ca37`；
+  新 pod 内 C1a=1 / C2=1、`finalStatus=3`、`report-contract.js=1`、`baseCommit=840e05c`，
+  `/api/health` 200、端点 ready=True，`rollout status` 成功。
+- **闸补了 tag 存在性硬门**（`--skip-tag-check` 仅限 relay 滞后场景）：负例 `sha-6321fa3`
+  退出码 1 并点明停机形态，正例 `sha-434ca37` 过 —— 这一类「ccr 没落地就 bump」不再只靠人手探。
+- **稳定性采样器落仓**：`fd-infra-deploy/tools/fd-watch-platform-stability`（滚版感知、按代聚合、
+  轮询可配），47 轮那份证据从此可复现，不再只存在于本机。
+
 **闸的边界（这次暴露的）**：新增的 `fd-verify-platform-image` 验的是**内容**（四条符号），
 不验 **tag 是否存在**。「ccr 没落地就 bump」仍是 README 第 2 条手跑纪律（`skopeo inspect`），
 没有机械化。建议下一步把它也做成硬门（`--require-tag` 或在 wrapper 里先探测），
