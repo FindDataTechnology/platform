@@ -248,12 +248,21 @@ const EXCLUDE_PATHS = new Set([
   // 私有仓，属内部运维文档，不入公开快照。发现方式值得记住——撤掉上面三份生态文档的
   // 排除后重跑本脚本，闸门才把这份挡出来；在此之前**当前 HEAD 根本出不了快照**。
   "docs/deploy-record-personal-agent-2026-11-10.md",
+  // 个人代理状态记录（2026-11-10 禁品扫描拦下，1 处）：注入口令那段点名 gitops
+  // 私有仓与「envFrom 不热载须 delete pod」的内部操作口径。同上面两条一类。
+  // 这是同一类第三次（前面还有 deploy-record 与生态三份）——见交接文档「这一类
+  // 会反复咬人」：状态/上产记录天然会写内部路径，作者很难自觉排除。
+  "docs/personal-agent-status-2026-11-10.md",
 ]);
 // internal health MCP: README is operator-facing (tailnet mesh IPs, SSRF
 // allowlists, DSN handling) — not curated for the public drop (2026-10-06).
 // internal fork-patch runbook dir: private repo names, registry lines,
 // deploy flow (sub2api 词元谱系, 2026-10-14).
-const EXCLUDE_PREFIXES_EXTRA = ["servers/fd-health-mcp/", "docs/sub2api-fork-patches/"];
+// `evidence/` 是走查截图的本地留档目录（产品 UI 真机图，含设备/账号痕迹）。
+// 它本该永不进仓（已写进 .git/info/exclude），但本仓是多会话共用工作树——
+// 别人一次 `git add -A` 就足以把它们提交，而下一次快照会把它们推到公开仓。
+// 所以在这里再堵一道：进仓也不出仓。
+const EXCLUDE_PREFIXES_EXTRA = ["servers/fd-health-mcp/", "docs/sub2api-fork-patches/", "evidence/"];
 
 const EXCLUDE_PREFIXES = [
   // 广场站点生成产物与部署跑本（2026-11-03 禁品扫描拦下：雷池 IP、真实市场邮箱）：
