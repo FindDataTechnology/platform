@@ -61,7 +61,14 @@ const MCP_CONFIG_PATH = resolve(process.env.MCP_CONFIG_PATH || "mcp.json");
 // time; they keep their seats.
 const VOLCES_MODELS = [
   { id: "deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash", contextWindow: 128000, maxTokens: 32768 },
-  { id: "deepseek-v4-pro", name: "DeepSeek V4 Pro", contextWindow: 128000, maxTokens: 32768 },
+  // deepseek-v4-pro dropped (2026-11-11). Not a transient flap this time: a
+  // 48-hour usage_logs window had ZERO successful calls, and only one of six
+  // candidate accounts even maps it (the other five report model_not_supported);
+  // the single mapped account answers upstream 502. Keeping it in the baked
+  // roster is what let it be selected and die — the Models page list and the
+  // cell's generated profile roster were both pruned on the same day, so this
+  // line is the last shape holding it. Re-adding it belongs to the discovery
+  // mechanism (add-llm-model-discovery), not to a hand edit.
   { id: "cohere/north-mini-code:free", name: "Cohere North Mini Code (free)", contextWindow: 128000, maxTokens: 8192 },
   { id: "dots-studio/dots-3-note-preview:free", name: "Dots 3 Note Preview (free)", contextWindow: 128000, maxTokens: 8192 },
   { id: "liquid/lfm-2.5-2.6b:free", name: "Liquid LFM 2.5 2.6B (free)", contextWindow: 128000, maxTokens: 8192 },
