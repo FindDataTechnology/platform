@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const SEED = path.join(ROOT, "paas/docs/fleet-templates/invest-trading-fleet.seed.json");
+const MANIFEST = path.join(ROOT, "docs/wire-presets/pack-manifests/wire-invest-trading.json");
 const SPEC = path.join(ROOT, "openspec/changes/add-investment-trading-fleet/specs/investment-trading-fleet/spec.md");
 
 const CN = { 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7 };
@@ -44,4 +45,12 @@ for (const mark of ["①", "②", "③", "④", "⑤"].slice(0, specN)) {
   assert.ok(executor.persona.includes(mark), `persona 缺 ${mark} 条`);
 }
 
-console.log(`✓ 不行动条件三面一致：${specN} 条（persona / 节奏 prompt / spec）`);
+// 卡面：description 里「核心纪律是…：A、B、C——任一成立」这一段的顿号项数。
+// 这一段以前只列四条（漏了"权重实例校验失败"），而任务 1.3 的验收正是照着它写的，
+// 于是"卡上四项"被当成了真源。卡面是用户最先读到的一面，必须同数。
+const card = JSON.parse(fs.readFileSync(MANIFEST, "utf8")).description;
+const cardSeg = card.split("核心纪律是")[1].split("——")[0];
+const cardN = cardSeg.split("、").length;
+assert.equal(cardN, specN, `卡面列了 ${cardN} 条条件，spec 有 ${specN} 条`);
+
+console.log(`✓ 不行动条件四面一致：${specN} 条（spec / persona / 节奏 prompt / 卡面）`);
