@@ -21,7 +21,7 @@
 //
 // Run: node --test scripts/test-fleet-runs.mjs
 
-import { test, beforeEach } from "node:test";
+import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
 import os from "node:os";
@@ -64,6 +64,18 @@ beforeEach(() => {
   });
   setFleetDatabase(fleetDb);
   seam = null;
+});
+
+// Drain the engine between tests, not just at the end of the file. The engine is
+// a MODULE-level singleton while the fleet DB is swapped per test, so a task
+// still queued from the previous test runs against the NEW db — its turn row
+// lands in whichever run its `origin.fleet.fleetId` names (every test here uses
+// `f_run`), and the next test's settle then sees an extra failed turn and
+// reports `partial` where it asserted `ok` (test-fleet-runs:328 under load).
+// Draining at the boundary is the minimal way to keep that work inside the test
+// that created it.
+afterEach(async () => {
+  await engine.idle?.();
 });
 
 test.after(async () => {
