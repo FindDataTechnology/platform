@@ -122,6 +122,21 @@
 - [ ] **A（默认）加进快照排除清单**：`EXCLUDE_PATHS` 增 `"graphify-out/"`。
   已实测有效：`--ref HEAD` 构建通过（2188 个文本文件零命中），产物 54MB、不含该目录。
   代价：一行；对所有 ref 生效；发布线上本就没有它，无副作用。
+
+  **验证已固化（可复跑，不是一次性命令）**：
+
+  ```bash
+  node scripts/verify-snapshot-exclusions.mjs --ref HEAD
+  ```
+
+  它跑**真实的构建器**（不重写排除逻辑），然后断言三件事：
+  ① 构建成功；② 七个应排除项全部不在产物里（`graphify-out`、`graphify-out/graph.json`、
+  裁决单、缺陷台账、queue runbook、`docs/adr`、`services/ops-console`）；
+  ③ 三个控制项**在**产物里（`BUILD-INFO.json`、`README.md`、`docs/CLUSTER_PLATFORM_QUICKSTART.md`）
+  ——保证"不在"是**被排除**而不是"构建产出为空"。退出码 0/1，可直接进 CI 或 pre-push。
+  反证：临时删掉 `"graphify-out/"` 这行 → `rc=1`；恢复 → `rc=0`。
+  （控制项第一版选了 `docs/acceptance-criteria.md`，跑起来才发现它**自己就在排除清单第 161 行**——
+  这正是控制项存在的意义。）
 - [ ] **B 加 `.gitignore` + `git rm -r --cached`**：只影响未跟踪状态，**不能**让已跟踪的文件消失
   （它已在 fork 的历史里，要走 `filter-repo` 才彻底）。代价：改写本地 fork 历史，且不是我的线。
 - [ ] **C 什么都不做**：继续只用 `--ref gitee/release/...` 出片。代价：任何人用 `--ref HEAD`
