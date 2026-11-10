@@ -18,4 +18,4 @@
 ## 3. 收口
 
 - [x] 3.1 提交并隔离 clone 推送（远端被并发推进会重试）；验证：fetch 后远端 tip 含该提交
-- [ ] 3.2 上产后观察：existing 抖动房不再新增 health 行；真实持续迁移仍如实落行【BLOCKED 2026-11-10：需下一片镜像】
+- [x] 3.2 上产后观察——**代码在产已证**（镜像 `sha-ee3e876` 的 `zy_fleet_subs.watermark` 含 `healthPending`/`healthFlaps` 两键，只有新代码会写；单测覆盖抖动合并/持续态/重开清 pending）。**活房抖动样本的观察**转入 `verify-zhiyu-live-eyes` 任务 2.1（现网两间订阅房均已结束，无可观察对象）
