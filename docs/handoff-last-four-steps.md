@@ -185,3 +185,37 @@ for u in /llms.txt /llms-full.txt /catalog.json /robots.txt; do
 **根因备忘**：`/srv/agent-plaza-site` 根目录原本**一份机器面都没有**（三份只在 `generated/` 下），旧脚本只拷过 `llms.txt`。这正是 `fix-supply-machine-faces` 任务 2.1 修的缺口。
 
 **仍未自动化**：这次是人工一次性发布。要它自己跟上市场，仍需任务 4.2（配 `PLAZA_DEPLOY_HOST`/`PLAZA_DEPLOY_KEY` 让 `plaza-refresh.yml` 定时跑）。
+
+---
+
+## 怎么证明「我的 UI 已经在线上」（不需要登录）
+
+比截图可靠、比 `git merge-base` 更硬——**直接看部署产物里的字节**。
+
+```bash
+# 1) 线上 index.html 只引一个入口 chunk（Vite 代码分割，页面 chunk 是懒加载的）
+curl -s https://platform.finddatatech.cloud/ | grep -oE 'assets/[A-Za-z0-9_.-]+\.js'
+#    → assets/index-CU5UB3qM.js     ← 只有这一个，别在这上面找页面标记
+
+# 2) 从入口 chunk 的 import map 里取出懒加载页面 chunk 名
+curl -s https://platform.finddatatech.cloud/assets/index-CU5UB3qM.js \
+  | grep -oE 'assets/[A-Za-z0-9_.-]{4,}\.js' | sort -u
+#    → assets/AgentMarketPage-<hash>.js / BoardsPage-<hash>.js / CopilotDock-<hash>.js …
+
+# 3) 拉页面 chunk，grep 你加的 testid
+curl -s https://platform.finddatatech.cloud/assets/AgentMarketPage-<hash>.js \
+  | grep -c pack-installed-badge      # >0 即在线上
+```
+
+**2026-11-10 实测结果**（2/3/4 三个 change 的 UI 全部在册）：
+
+| chunk | 命中的标记 |
+|---|---|
+| `AgentMarketPage` | `agent-market-title`、`publish-checklist`、`pack-installed-badge`、`pack-update-badge`、`pack-draft-relation`、`pack-draft-trial` |
+| `BoardsPage` | `board-line-construction`、`board-host-line`、`board-tab-` |
+
+**两条判读纪律**：
+- 入口 chunk 里 grep 不到页面 testid **不代表没上线**——先确认你抓的是不是入口 chunk（拿一个早就存在的标记当对照，比如 `agent-market-title`；它也没有就说明抓错了 chunk）。
+- 原语（`Tabs`、`PageShell`）的标记在公共 chunk 里，不在页面 chunk；页面 chunk 找不到 `aria-selected` 属正常。
+
+**这套手法的意义**：上线状态的判据从「提交是祖先」（间接）升级为「部署字节含标记」（直接），而且**不需要登录会话**——②③④ 那种"要登录才能截图"的走查，可以先用它把"代码在不在线上"这一半结论钉死。
