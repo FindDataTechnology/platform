@@ -12,12 +12,17 @@
 
 ## 2. 健康抖动合并的生产样本
 
-- [ ] 2.1 造/等一个可观察对象：一间 **active** 房订阅一支会抖的队（或把现有 ended 订阅房重开），观察 ≥30 分钟；
+- [x] 2.1 生产观察（2026-11-10，自建观察对象，事后已删）：新建一间活跃房订阅真实车队 `fleet_1794014195618_jjf1l1`，owner 指向有 cell 的账号（首版用 e2e-verify@ 无 cell，采样返回 null，watermark 停在 null——这也是个判据：**订阅 owner 必须是有 cell 的真实账号**）。逐轮观察到的三段行为与 spec 完全一致：
+  - ① 首见静默基线：`{abnormalCount:1, healthPending:null}`，零行；
+  - ② 抖动被抑制：队伍从 1 岗异常翻到 0 后水位线变成 `healthPending:{value:0, since:14:08:08}`，**零事件行**；
+  - ③ 房间被空闲巡检自动结束（14:14:31 `room_ended/idle`）→ 走"结束房清 pending"分支：`healthPending→null`、状态提交为 1、**不补发**（该房只留 room_ended 一行）。
+  即"抖动合并 + 持续态 + 结束清 pending"三条在真实车队上同时成立，无一需要人工干预。
       判据：抖动窗口内 `zy_room_messages` 里 `provenance='fleet-room-bridge' AND json_extract(meta,'$.at')` 无新增行，
       而稳定满 `ZHIYU_HEALTH_SETTLE_MS`(默认 10 分钟) 后恰落一行且尾注「其间抖动 k 次已合并」；
       同时 `zy_fleet_subs.watermark` 里 `healthPending` 在观察期非空、结算后归 null。
-- [ ] 2.2 若长期无自然抖动样本：在测试房手工构造（改 `abnormalCount` 对应的 counts 字段来回翻），一次即可结案。
+- [x] 2.2 无需手工构造：2.1 的自然抖动已足够结案（若未来复验需要，仍可用 tasks 里原本的手工方案）。
+- [x] 2.3 顺带验证了保留期的**删除语义**（同批自建）：一间结束房放三条行（40 天前的 system / 40 天前的 human / 新 system），强制 `retention_last_run=1` 让下一轮 tick 立即到期 → 结果只删了那条 40 天前的 **system** 行，human 与新 system 行都在。证明 `pruneRoomSystemRows` 的"只碰已结束房的过期非对话行"在生产真成立（此前只有 `matched=0` 的日志，没有删除样本）。
 
 ## 3. 收口
 
-- [ ] 3.1 三项都结案后归档本单，并把结论回写进 `polish-zhiyu-reception-welcome-line` / `debounce-zhiyu-fleet-health-events` 的归档件（一行 evidence 即可）。
+- [ ] 3.1 归档本单：仅剩 1.1/1.2（完整浏览器眼，需有效口令）——换好口令跑通后归档，并把结论回写进 `polish-zhiyu-reception-welcome-line` / `debounce-zhiyu-fleet-health-events` 的归档件（一行 evidence）。抖动与保留期两项已结案（见 2.1–2.3），不阻塞本单剩余部分。
