@@ -218,6 +218,81 @@ HAVING pending > 0;
   **6) 收口（仅当需要时）**：`POST /forget {path, confirm:true, rootKey}`，页面移出所有读面，
   正文与审计行按永不删页纪律保留。
 
+
+  ### 5.6-A 版本 A：副本根 `.v1-backup`（污染面最小，代表性弱）
+
+  目标：`d-4FHjSKpibRr2d0_9BXaCqQ--阿尔法哨兵.v1-backup` / `default`
+  （实测 `obs=3840 lag=191 pages=12 notes=0 headroom=600,000`，退避已过期；**注意** `…--阿尔法/default` 已不存在，
+  `…--阿尔法哨兵`（非 backup）是空壳 `projects=[]`）。
+
+  ```bash
+  # 1) before
+  kubectl --context <CTX> -n <NS> exec deploy/fd-memory -c fd-memory -- \
+    env R=d-4FHjSKpibRr2d0_9BXaCqQ--阿尔法哨兵.v1-backup P=default node -e '<§5.6 第 1 步原文>' > /tmp/probe-before-A.json
+  # 2) 探针写入（MCP memory_write_page；记下响应里的 path，下面用 NOTE_REL）
+  # 3) 等 >10 分钟   4) after → /tmp/probe-after-A.json（同第 1 步，换输出名）
+  # 5) 判定（§5.6 第 5 步原文，参数换 /tmp/probe-*-A.json）
+  # 6) 收口：先忘 note，再忘它衍生的 L2
+  kubectl --context <CTX> -n <NS> exec deploy/fd-memory -c fd-memory -- \
+    env R=d-4FHjSKpibRr2d0_9BXaCqQ--阿尔法哨兵.v1-backup P=default REL=default/notes/<id>.md node -e '<§5.6-A 枚举原文>'
+  ```
+
+  **预期**：`pages=12`、`notes=0` 的窄面，衍生 L2 预计 **0–2 条**；即使留着，也在一个无消费方的备份根里。
+
+  ### 5.6-B 版本 B：mission-planner（代表性最好，回滚需枚举）
+
+  目标：`d-i262i0TUwtF9WSLeX12COw` / `mission-planner`
+  （实测 `obs=5108 lag=78 pages=630 notes=2 headroom=600,000`，退避已过期）。
+
+  ```bash
+  # 1) before
+  kubectl --context <CTX> -n <NS> exec deploy/fd-memory -c fd-memory -- \
+    env R=d-i262i0TUwtF9WSLeX12COw P=mission-planner node -e '<§5.6 第 1 步原文>' > /tmp/probe-before-B.json
+  # 2) 探针写入（同上，记 path）   3) 等 >10 分钟   4) after → /tmp/probe-after-B.json
+  # 5) 判定（§5.6 第 5 步原文，参数换 /tmp/probe-*-B.json）
+  # 6) 收口：忘 note + 忘衍生 L2（本条最关键）
+  kubectl --context <CTX> -n <NS> exec deploy/fd-memory -c fd-memory -- \
+    env R=d-i262i0TUwtF9WSLeX12COw P=mission-planner REL=mission-planner/notes/<id>.md node -e '<§5.6-A 枚举原文>'
+  ```
+
+  **预期**：`pages=630` 的在用根，衍生 L2 可能 **数条**，必须按下面枚举后逐个 `/forget`。
+
+  ### 5.6-C forget 枚举命令（两版共用，只读；已实测链路）
+
+  为什么能枚举：note 驱动的蒸馏会把 note 路径写进 L2 页的 `sources`（形如 `session:<project>/notes/<id>.md`）。
+  全库实测 **3222 / 5542** 条 L2 页的 `sources` 含 `notes/`，链路成立。
+
+  ```bash
+  kubectl --context <CTX> -n <NS> exec deploy/fd-memory -c fd-memory -- \
+    env R=<ROOT> P=<PROJECT> REL=<PROJECT>/notes/<id>.md node -e '
+  const {DatabaseSync}=require("node:sqlite");
+  const ROOT=process.env.R, PROJECT=process.env.P, REL=process.env.REL;
+  const db=new DatabaseSync("/data/owners/"+ROOT+"/db/memory.sqlite",{readOnly:true});
+  const rows=db.prepare("select path,type,title,updated_at from pages where project=? and type in (?,?) and sources like ?").all(PROJECT,"fact","experience","%"+REL+"%");
+  console.log("derived pages referencing "+REL+": "+rows.length);
+  for(const r of rows) console.log("  FORGET "+r.path+"  ["+r.type+"]  "+r.updated_at+"  "+String(r.title).slice(0,40));
+  db.close();
+  '
+  ```
+
+  逐个收口（对 `FORGET` 列出的每一行，以及探针 note 本身）：
+
+  ```bash
+  curl -s -X POST http://<host>:<port>/forget -H "authorization: Bearer <令牌>" \
+    -H "content-type: application/json" \
+    -d '{"path":"<上面列出的 path>","confirm":true,"rootKey":"<ROOT>"}'
+  ```
+
+  **枚举命令实测（2026-11-10，只读，双向验过）**：
+  - 非零分支：`R=d-4FHjSKpibRr2d0_9BXaCqQ P=wx-alpha REL=wx-alpha/notes/06464803.md` → 返回 **3** 条
+    （`facts/fact_68d09a32.md`、`experiences/experience_ca6e5e7a.md`、`experiences/experience_64eb7fa5.md`），
+    与独立计数一致；
+  - 零分支：`REL=mission-planner/notes/log-2026-11.md` → 返回 **0**，不报错。
+  两向都过，说明它既不会漏（有产物时能列出），也不会把零结果当异常。
+
+  **判据（约束③，取更严一侧）**：枚举结果必须逐条处理并复查一次枚举输出为 `0`，
+  才可声称「探针痕迹已收口」。**只 forget note、不看枚举，不算收口**——衍生 L2 是独立页，不会被连带清除。
+
   **实测记录（2026-11-10，只读）**：第 1 步在 `mission-planner` 上跑通，输出
   `{"obs_cursor":5108,"max_rowid":5186,"pending":78,"tokens":0,"runs":0,"truncated_runs":0,"last_error":"daily_budget_exhausted","gaps":8}`；
   第 5 步用人工构造的 before/after 对验过 `HELD` 与 `NO_RUN` 两条分支（`truncated+1 且 obs 未变` → HELD；
