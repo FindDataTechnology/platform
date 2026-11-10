@@ -247,3 +247,33 @@ node --test --test-timeout=90000 scripts/<file>.mjs
 `grep -c "FD_MEMORY_CANDIDATES"` = **0** → 不含本次改动。但这是**纯测试文件**改动，
 不参与运行时（镜像里虽有 scripts/，但它不是启动路径），零产品影响 ⇒ **不值得单独出片**，
 随下一片自然带上。
+
+---
+
+## 模块 3 · 结论（2026-11-10 已修，纯测试改动）
+
+**结论**：5 条红**同源**，都是"测试还在用 dsh 已弃用的冒号服务名"，**不是产品缺陷**。
+
+**根因（一句话）**：dsh 不接受 MCP server name 里的冒号 → 注入行名早已从 `connector:<slot>`
+改为 `bindingServerName(slot)`（折叠 slug + 8 位哈希），而 `slotForServerName` 对冒号名
+**恒返回 null**。同仓 `test-mcp-server-name.mjs` 是绿的并明写："legacy colon name must not
+resolve — those rows are dead on this dsh"。
+
+两处卡点：
+| 用例 | 卡在哪 |
+|---|---|
+| 7.1 / 7.2（migration） | 断言硬编码旧名 → `patchEntry("connector:chat:explore")` 找不到行 |
+| 3.2 / 2.3（credentials） | 同上，`patchEntry(EXPLORE_ROW).config` → `reading 'config'` |
+| 2.5b（credentials） | **最隐蔽**：用 `mcp__connector:pack-a:kingdee-cloud__…` 触发 401，而 401 处理走 `slotForServerName`，冒号名 → null ⇒ 一个 binding 都没标 stale ⇒ `updateCalls` 停在 0（"profile re-applied once 0 !== 1"） |
+
+**修法**：一律用产品自己的生成器 `bindings.bindingServerName(slot)` / `bindingSlot(pack,key)`
+取名字，**不硬编码哈希**——将来再折叠一次也不会让这几条假红。
+
+**验证**
+- `connector-credentials` **26/26**、`connector-binding-migration` **2/2**
+- 连接器全族 **49/49 绿**（含 injection / mcp-server-name / binding-store），2 秒
+- **反向验证**：把 `EXPLORE_ROW` 改回 `connector:chat:explore` → 3.2/2.3 立刻复现红，还原后全绿
+  （证明是"改用生成器"生效，不是把断言改松）
+- `biome check` 无告警
+
+**§3.1 判定（law-bench/platform）**：纯测试文件改动，不参与运行时 ⇒ **不需单独出片**，随下一片带上。
