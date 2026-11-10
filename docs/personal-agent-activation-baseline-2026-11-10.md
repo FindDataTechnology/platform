@@ -327,3 +327,75 @@ runner 依旧拿不到裁决，对外依旧一个字节发不出去。
 
 （②的解法有两条：给 gateway 加一条只认 bearer 的豁免；或让 runner 直连 cell 端口
 而不过 gateway。**两条都涉及鉴权面，属安全相关改动，我不在只读范围内动。**）
+
+---
+
+## 十一、再次更正 PENDING-1：真实缺口是「没注入 client」，A/B 是伪选择
+
+### 11.1 三段代码事实
+
+| 层 | 事实 |
+| --- | --- |
+| 闸门实现 | `agent-runner/manager.js:1186-1192` `#mandateVerdict()`：`const client = this.mandateVerdictClient; if (typeof client !== "function") return { ok:false, reason:"no_verdict_client" }` —— **失败关闭** |
+| 构造参数 | `manager.js:139` 签名含 `mandateVerdictClient = null`，`:151` 存为实例字段 |
+| **生产构造点** | `agent-runner/index.js:112` —— `new ChildManager({ config, registryClient, clientFactory: wrappedFactory })`，**只有三个实参，没有 `mandateVerdictClient`** |
+
+全仓唯一传它的地方是 `agent-runner/test/mandate-verdict.test.mjs`（19/32/41/52/64 行）。
+生产、脚本、其它进程**一处都没有**。
+
+### 11.2 真实链路
+
+```
+外部消息 → manager.#deliver → #mandateVerdict() → client === null
+                                                ↓
+                                    {ok:false, reason:"no_verdict_client"}
+                                                ↓
+                          withheld: "outbound withheld by disclosure gate"
+```
+
+**闸门在「客户端未注入」这一步就阻断，发不出任何 HTTP 请求。**
+`gateway` 拦不拦、`MANDATE_VERDICT_TOKEN` 配没配，都还没轮到。
+
+### 11.3 结论更正（推翻 §十 的定性）
+
+| 版本 | 定性 |
+| --- | --- |
+| 最初 | 缺一个密钥（`MANDATE_VERDICT_TOKEN`） |
+| §十（已推翻） | 缺密钥 + 缺可达路径（gateway 401） |
+| **本次（实测）** | **缺第一段：生产从未注入 `mandateVerdictClient`** |
+
+**A/B（gateway 豁免 vs runner 直连）是伪选择**：两者都只影响「client 注入之后」那一段，
+而 client 根本没注入。先有 client，才谈它打哪儿。
+
+### 11.4 这也解释了「从未见过 503」
+
+我手动 curl 才会碰到 gateway 的 401；生产路径上一次请求都不会发出，
+所以既不会见 503 也不会见 401——闸门在更上游就关着。
+
+### 11.5 依赖顺序改写
+
+原来写「PENDING-1（密钥）→ PENDING-4（授权+来源）」。正确顺序应为：
+
+| 序 | 步骤 | 判据 |
+| --- | --- | --- |
+| 1 | **注入 `mandateVerdictClient`**（`agent-runner/index.js` 构造处） | 生产里该字段非 null；无 client 时的 `no_verdict_client` 不再出现 |
+| 2 | 决定该 client **打哪个地址**（A: gateway 豁免 / B: cell 直连） | 从 runner 侧发一次请求能拿到 200 或明确 4xx（不是连接失败/401） |
+| 3 | 注入 `MANDATE_VERDICT_TOKEN`（同值两侧） | 未配置 503；错 Bearer 401；正确 200 且含 `decision` |
+| 4 | 授 `external-comms` + 开 `supplier-thread`（PENDING-4） | doctor blocked 清零 |
+| 5 | 观察首条 `action_audit.mandate_domain` 非空 | 真实业务行出现 |
+
+**在 1 完成前，2/3/4 都不会改变任何可观察行为。**
+
+### 11.6 没做的与边界
+
+- 未改 `agent-runner/index.js`（保持停手指令）；
+- 未铸密钥、未改 gateway、未动 gitops/镜像；
+- 本文全部为 `grep` + 读文件，无写库、无写配置。
+
+### 11.7 需要人定的（更新版）
+
+| # | 事项 | 说明 |
+| --- | --- | --- |
+| a | 是否实现并注入 `mandateVerdictClient` | **这是真正的第一步**，属代码改动 |
+| b | 若做，client 打哪儿（A/B） | 排在 a 之后 |
+| c | `MANDATE_VERDICT_TOKEN` 的值 | 排在 a/b 之后才有意义 |
