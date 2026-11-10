@@ -154,7 +154,14 @@
     （`fix-tool-post-waits-for-unused-runtime`，`c99b3910a`）：单跑 122s → **1s**
   - **教训**：判"某条红是不是负载/抖动造成"时，不能只看 `fail 0`，必须同时看该文件的
     `duration_ms`——"通过但吃满超时"和"通过且快"是两件完全不同的事，前者往往就是产品在空等
-- [x] 3.10 剩余两条负载敏感的真因已定性
+- [x] 3.10 剩余两条的复现结论（都试过了，结论不同）
   - `test-fleet-runs:328`（`'partial' !== 'ok'`，settle: late downstream re-open）：单跑绿、
     并发红，是**被测状态机在负载下的真竞态**，归 fleet 方向，不是等待纪律问题
-  - `test-migrate-single-to-cell`：单跑绿、并发红，同属墙钟敏感；修法同 mp-demo（有界等待）
+  - `test-migrate-single-to-cell`：**在即将上线的配置下复现不出来**——conc 2 与 conc 4
+    各跑 2–3 次全绿；只有推到 conc 6 + 60 秒预算才红，而那一轮红的是**整族重型 cell 测试**
+    （`cell-bindings`、`cell-gateway` 一起撞 60 秒），属过载不是逻辑缺陷。故不在本单改它
+  - **一条给 CI 的边界提醒**：重型 cell 测试（要真起 dsh 子进程，单次 boot 8–12s）对
+    CPU 竞争很敏感——本机在 load 3–11 时 `test-cell-gateway` 单跑也会冲到 314s（另一轮
+    2/3 绿）。conc 2 在 2 核 runner 上每个进程约得一核（与 conc 1 的单进程同量），
+    配合 180 秒的单例预算应当够；但**若 CI 上看到 cell 族超时，第一个动作是回退并发到 1**，
+    不要去改那些测试
