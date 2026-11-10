@@ -270,3 +270,60 @@ PENDING-2a 的页面路径给出答复后再动。不做任何生产写入。
 - 拿到 PENDING-1 的值：patch secret → **delete pod**（env 不热载）→ 按该行「解除条件」三条验收。
 - 拿到 PENDING-2a 的路径：先判断是单 cell 读面还是多 cell 聚合面；**只有前者**才轮到
   `fleets.js` 加 `f.state !== 'archived'`，且要同时评估归档舰队是否还应可见（历史可追溯）。
+
+---
+
+## 十、PENDING-1 的「before」基线与**解除条件修正**（2026-11-10 实测）
+
+### 10.1 实测 before（pod `platform-5d88857666-tjqbc`）
+
+| 探测 | 结果 |
+| --- | --- |
+| pod 内 `MANDATE_VERDICT_TOKEN` | **未注入** |
+| `POST /api/actions/mandate-verdict`（无 token） | **401** `Authentication required` |
+| 同上（带假 Bearer） | **401** `Authentication required` |
+| `/healthz` 对照 | 200 |
+
+### 10.2 这个 401 **不是** token 层的
+
+代码事实：
+
+- `server/auth.js:77` 把 `/api/actions/mandate-verdict` 放进了 `AUTH_EXEMPT_PREFIXES`，
+  注释写明「**Inert (503) with no token configured** —— 未配置的部署拒绝，不是放行」；
+- `server/routes/actions.js:617-618`：`if (!expected) return 503`，token 不匹配才 401
+  （且文案是 `unauthorized`，不是 `Authentication required`）。
+
+我实测到的是 **`Authentication required`**，那是 `gateway/index.js:232-236`
+`rejectUnauthenticated` 的文案。**gateway 在转发到 cell 之前就拦了。**
+
+`gateway/index.js:489-493` 的注释是同一件事的实测记录：
+
+> `/api/ready` lives in the CELL and **the gateway gates every `/api/*` request
+> (measured 2026-11-08 — `curl 127.0.0.1:3100/api/ready` from inside the pod returned 401,
+> even though the cell's own auth exempts it)**.
+
+### 10.3 因此原解除条件**不充分**，改为三段全验
+
+原写「pod 内 env 非空 + 端点不再 503」——只验了 token 那一段。真实链路三段：
+
+```
+runner ──①──> gateway:3100 ──②──> cell:3100 /api/actions/mandate-verdict ──③──> gateOutboundMessage
+        端点地址 + token        gateway 鉴权表（当前拦点）        token 常数比较 + 越界判定
+```
+
+| 段 | 判据（全部可执行） |
+| --- | --- |
+| ① 端点可达 | runner 配置的 verdict URL 指向**能通的**地址 |
+| ② gateway 放行 | pod 内 `curl 127.0.0.1:3100/api/actions/mandate-verdict` **不再 401**（需 gateway 侧开口子，或 runner 直连 cell 端口） |
+| ③ token 生效 | 正确 Bearer → 200 且含 `decision`；错 Bearer → 401；**未配置 → 503** |
+
+**只验 ③ 会得到假绿灯**：token 配好了、`env` 非空了，但从 gateway 打过去仍是 401，
+runner 依旧拿不到裁决，对外依旧一个字节发不出去。
+
+### 10.4 这条修正的意义
+
+它把 PENDING-1 从「缺一个密钥」重新定性为**「缺一个密钥 + 一个可达路径」**。
+所以即便用户给了密钥，**也必须先解决 ②**，否则验收会假过。
+
+（②的解法有两条：给 gateway 加一条只认 bearer 的豁免；或让 runner 直连 cell 端口
+而不过 gateway。**两条都涉及鉴权面，属安全相关改动，我不在只读范围内动。**）
