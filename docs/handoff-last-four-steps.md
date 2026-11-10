@@ -105,6 +105,58 @@ plaza-export OK: 735 materials (packs 100 / skills 108 / mcp 26 / tools 789), st
 
 ---
 
+## 6.4 结论：OIDC 发版这条路**通**（2026-11-10 逐条验完）
+
+上一轮说「Actions 被计费挡住」，那只对**私有仓** `fd-craw-private` 成立。npm 的
+trusted publisher 绑在 `FindDataTechnology/platform`，那个仓的 Actions 是好的：
+
+```
+gh run list --repo FindDataTechnology/platform --limit 5
+  image-build-check  success  3m59s  2026-11-09T18:48
+  image              success  5m57s  2026-11-09T18:48
+  CI                 cancelled 2h0m  2026-11-09T18:48   ← 既有，与我无关
+```
+
+四个前提逐条验过：
+
+| 前提 | 结论 | 怎么验的 |
+|---|---|---|
+| 我在该仓有推送权 | ✅ admin/maintain/push 全 true | `gh api repos/FindDataTechnology/platform --jq .permissions` |
+| 待发提交带 CLI 0.4.0 | ✅ `"version": "0.4.0"` | `git show <tip>:facet/cli/package.json` |
+| 待发提交带发版 workflow | ✅ `facet-cli-publish.yml` 在树里 | 同上 `git ls-tree` |
+| npm 上 0.4.0 未被占用 | ✅ 线上 latest=0.3.0（2026-10-30 发），`view @0.4.0` → 404 | `npm view` |
+
+### ⚠️ 但**不能**直接把 tag 推上去（这是我差点犯的错）
+
+`git push <public> <sha>:refs/tags/facet-cli-v0.4.0` 会把**该提交的全部祖先**一起上传——
+也就是整个私有线历史（提交信息里就有 `fd-infra-deploy`、pod 名、`hkccr` 这些）。
+公开仓 main 现在是真实提交线（`204033005`），**不是**快照线，两者血缘不通。
+
+正确姿势是推**单提交快照**（`--init` 那个分支），已实测：
+
+```
+node scripts/make-public-snapshot.mjs --ref gitee/release/cell-session-persona \
+  --out dist-opensource/pubcheck --skip-gitleaks --init
+→ EXIT=0 · scan ✓ 2176 文本文件零禁词 · git ✓ single release commit
+→ facet/cli/package.json 里 version = 0.4.0
+→ .github/workflows/facet-cli-publish.yml 在树里
+→ git rev-list --count HEAD = 1（祖先历史 0 条，敏感词提交数 0）
+```
+
+回滚锚点：公开仓 `main` 现值 `204033005fadb8817ef2828d4ff141bcdd802257`（2026-11-09）。
+要退回，`git push --force origin 204033005:main` 即可（我记录在此，不必现场找）。
+
+### 执行序（未执行，等确认）
+
+1. 快照 `--init` 出单提交（上面那条，已验证）
+2. 推到公开仓 `main`（force，因为是整树替换；锚点已记）
+3. `git tag facet-cli-v0.4.0 && git push origin facet-cli-v0.4.0` → OIDC 发 0.4.0
+4. 验证：`npm view @finddatatechnology/facet version` → `0.4.0`；`npx … facet list` 在干净 HOME 下可用
+
+**成本**：公开仓线 = tier1 免费无限（`fd-build-channel` 判定），本步不花钱。
+
+---
+
 ## 重出公开快照（6.4 的前置，已备好，只差一句「发」）
 
 `@finddatatechnology/facet@0.4.0` 发不出去不是权限问题，是**公开仓里没有这批代码**。
