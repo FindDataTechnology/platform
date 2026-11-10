@@ -69,7 +69,20 @@ db.replaceDocumentChunks("doc-zh", "框架报告.md", search.chunkText(ZH));
   db.replaceDocumentChunks("doc-en", "notes.md", search.chunkText("retrieval pipeline notes"));
   const hits = search.searchLibrary("retrieval");
   assert.ok(hits.length > 0, "ASCII 查询必须仍然命中");
-  assert.equal(hits[0].via, "fts", "ASCII 查询仍走 unicode61");
+  // 默认 fts 通路不携带 via（关闭态形状与改造前逐字节一致）；缺省即代表 fts
+  assert.equal(hits[0].via, undefined, "ASCII 走默认通路，不引入额外字段");
+}
+
+// ── 2b. 默认通路不得引入额外字段（关闭态必须与改造前逐字节一致）──────────
+{
+  const hits = search.searchLibrary("retrieval");
+  assert.ok(hits.length > 0);
+  // 默认 fts 通路：形状应与改造前完全相同，没有 via
+  assert.deepEqual(Object.keys(hits[0]).sort(), ["docId", "loc", "name", "snippet"]);
+
+  // 非默认通路才带 via（trigram / like），下游用 `h.via || "fts"` 读
+  const zh = search.searchLibrary("智能体框");
+  assert.ok(zh[0].via === "trigram");
 }
 
 // ── 4. 删除不留残行（两个索引都清） ───────────────────────────────────────
@@ -88,7 +101,7 @@ db.replaceDocumentChunks("doc-zh", "框架报告.md", search.chunkText(ZH));
   assert.equal(db.searchDocumentChunksTrigram('"x"'), null, "缺 v2 时应返回 null 而非 []");
   const hits = search.searchLibrary("retrieval");
   assert.ok(hits.length > 0, "缺 v2 时仍应能检索（回落 v1）");
-  assert.equal(hits[0].via, "fts");
+  assert.equal(hits[0].via, undefined, "回落 v1 的默认通路不携带 via");
 }
 
 // ── 6. 语义档：关闭时零行为变化，失败时降级不报错，可用时与词法 RRF 融合 ──

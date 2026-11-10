@@ -143,10 +143,22 @@ export function searchLibrary(query, { collectionId = null, docId = null, limit 
   const q = String(query || "").trim();
   if (!q) return [];
   const filters = { collectionId, docId, limit };
+  // `via` is attached ONLY when the hit did not come from the default path.
+  //
+  // The contract has two clauses that pull against each other: "关闭态检索结果
+  // MUST NOT 引入任何额外字段" (so the shape must stay byte-identical when the
+  // semantic rung is off and the default path answered) and "结果 SHALL 标注
+  // 实际档位" (so a degraded or unranked answer must be distinguishable). Both
+  // are satisfied by omitting the field exactly when it would carry no
+  // information: the default `fts` path means "nothing to report". Consumers
+  // already read `h.via || "fts"`, so absence is the documented default rather
+  // than a missing value.
   const shape = (rows, via) =>
-    rows.map((r) => ({
-      docId: r.doc_id, name: r.name, loc: r.loc, snippet: r.snippet, via,
-    }));
+    rows.map((r) =>
+      via === "fts"
+        ? { docId: r.doc_id, name: r.name, loc: r.loc, snippet: r.snippet }
+        : { docId: r.doc_id, name: r.name, loc: r.loc, snippet: r.snippet, via },
+    );
 
   const expr = matchExprFor(q);
   const nonAscii = hasNonAscii(q);
