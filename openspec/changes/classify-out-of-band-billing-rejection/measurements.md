@@ -151,3 +151,48 @@ GET {baseUrl}/models  → status=200  bodyLen=13845（模型列表）
 **「没有发生」和「发生了但没停」在日志上必须可区分。** 这次三层里每一层都是静默的：
 分类器不触发没有日志、pin 缺失没有日志、探测 undecided 没有日志。三层叠起来，
 一个每分钟失败一次的 agent 可以安静地烧掉几周。
+
+## 9. 可观测性补丁上产记录（2026-11-10 13:0x）
+
+### 出片
+
+补丁提交 `f1de6a468` 推 gitee release 线后，快照线与镜像线各自前进了两次：
+
+| 环节 | 事实 |
+|---|---|
+| 快照仓 | `scs001/platform-image-verify` main：`a33512d` = `gitee/release/cell-session-persona@6909f2ef9` 的全量快照（`f1de6a468` 为其祖先），`fecbee4` 再把被清理器摘掉的 `image-publish.yml` 带回 |
+| 出片 | run `42758920708` → `hkccr.ccs.tencentyun.com/law-bench/platform:sha-fecbee4`；digest `0c97740…` → `1a17a88…`（内容真变了，不是空 tag） |
+| 我先前那次推送 | `f2232f8` 被单车道队列 cancel 掉，随后 main 被整包快照覆盖——**不需要我的快照提交**，主线自带补丁。改镜像清单前先 `git show origin/main:… | grep 判据` 能省掉一次白推 |
+
+### 部署
+
+`fd-infra-deploy` `d052b88`（只改三个 runner 清单）→ gitee main → ArgoCD `all-services-prod`
+selfHeal 自动应用，`agent-runner-c`（cheap-7）、`agent-runner-serving`（cheap-4）各 1/1 滚动完成。
+
+**必须一起滚的原因**：停车判定住在 `agent-runner/manager.js`，而生产上它有两个宿主——
+platform 容器里的进程内 worker-pool（`[worker-pool] spawned worker-1 for persona …`），
+以及 `agent-runner-c/-serving` 部署（`node agent-runner/index.js`，服务 `packs-*` 的 a2a 面）。
+两条车道都用同一张 `law-bench/platform` 镜像，但清单分开钉 tag，只滚一边等于只给一半的回合装眼睛。
+
+runner 侧此前停在 `sha-eb20ffb`（真源 `5c3508c4e`），落后 release 线 133 个提交。这次前滚顺带带入
+`57b101309`（出口闸读未定义 `options` 导致每个完成回合抛 `ReferenceError`）。**该 bug 不在
+5c3508c4e 里**（`git merge-base --is-ancestor` 判定未部署），所以它是前滚拆掉的地雷，不是线上事故。
+
+### 验收（在 pod 内 grep 自己的符号，不看注释）
+
+| 载体 | BUILD-INFO baseCommit | `no billing pin recorded — probe disabled` | `failed a turn but NOT parked` |
+|---|---|---|---|
+| `platform-74884bdf6f` / platform | `6909f2ef9` | 1 | 1 |
+| `agent-runner-c-7b586d99cb` / runner | `f1de6a468` | 1 | 1 |
+| `agent-runner-serving-96f988654` / runner | `f1de6a468` | 1 | 1 |
+
+三处容器重启后加载，所以是运行中的代码，不只是盘上的文件。日志显示两个 runner 正常服务
+（9 / 20 个 pack，`poll` 循环无报错）。
+
+### 仍未观测到的那一步
+
+新加的 warn 只在「回合失败且不停车」时说话，而此刻系统接近空闲（30 分钟内 4 条回合迹象、
+0 条失败），所以**没有活样本**。这不是没上产，是它按设计沉默——和 `flag-stalled-rhythm-agents`
+的 4.2 一样，得等下一个真失败。任务 4.2 要闭合仍然需要那一步：让 pin 捕获发生在探针之前，
+或者让探针用子进程实际持有的那把 key；在那之前，本补丁的作用是让下一次失败**自证原因**，
+而不是让失败不再发生。

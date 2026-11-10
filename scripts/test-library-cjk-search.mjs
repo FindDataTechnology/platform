@@ -238,5 +238,36 @@ db.replaceDocumentChunks("doc-zh", "框架报告.md", search.chunkText(ZH));
   assert.equal(search.backfillChunks(), 0, "回填后再次启动不应重复处理");
 }
 
+// ── 9. document-management：重启后不得留下非终态（此前零覆盖）─────────────
+{
+  const { initStore } = await import(path.join(ROOT, "documents.js"));
+
+  // 四种残留：有正文的 queued / 有正文的 indexing / 无正文的 queued / 正常的 ready
+  db.upsertDocument({ id: "st-q-text", name: "q.md", type: "md", status: "queued",
+    added_at: new Date().toISOString(), source_text: "抽取已完成但没来得及转 ready" });
+  db.upsertDocument({ id: "st-i-text", name: "i.md", type: "md", status: "indexing",
+    added_at: new Date().toISOString(), source_text: "旧版管线的中间态" });
+  db.upsertDocument({ id: "st-q-bare", name: "b.md", type: "md", status: "queued",
+    added_at: new Date().toISOString() });
+  db.upsertDocument({ id: "st-ready", name: "r.md", type: "md", status: "ready",
+    added_at: new Date().toISOString(), source_text: "早就在终态" });
+
+  const events = [];
+  await initStore({ broadcast: (msg) => events.push(msg) });
+
+  const st = (id) => db.getDocument(id)?.status;
+  assert.equal(st("st-q-text"), "ready", "有正文的 queued 必须升为 ready，而不是重跑抽取");
+  assert.equal(st("st-i-text"), "ready", "有正文的 indexing 同理");
+  assert.equal(st("st-q-bare"), "error", "没有正文的残留必须转 error");
+  const bare = db.getDocument("st-q-bare");
+  assert.match(String(bare?.error || ""), /re-add|重新添加/i, "error 必须给出重加指引");
+  assert.equal(st("st-ready"), "ready", "已终态的文档不得被改写");
+
+  // 不变式：跑完之后库里不存在任何非终态文档
+  const nonTerminal = db.listDocuments().filter(
+    (d) => d.status === "queued" || d.status === "indexing");
+  assert.equal(nonTerminal.length, 0, "重启后不得留下 queued/indexing");
+}
+
 fs.rmSync(dir, { recursive: true, force: true });
-console.log("ok - library CJK lexical rung + semantic rung + rung header + backfill/idempotence");
+console.log("ok - library CJK lexical rung + semantic rung + rung header + backfill/idempotence + restart reconciliation");
