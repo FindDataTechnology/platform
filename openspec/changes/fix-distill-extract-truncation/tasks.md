@@ -161,3 +161,64 @@ HAVING pending > 0;
   但 markdown 真源保留。**写入前须确认**：该 project 不属于外部客户记忆；若属客户，改选 `--` 副本根。
 
   **批准方式**：负责人口头/文字批准「对 <root>/<project> 执行 5.6」即执行；未批准不写入。
+
+  **执行清单（全部只读除外第 2 步；命令已实测）**
+
+  **1) 记 before**（只读；输出一行 JSON，重定向存盘）：
+  ```bash
+  kubectl --context <CTX> -n <NS> exec deploy/fd-memory -c fd-memory -- \
+    env R=<ROOT> P=<PROJECT> node -e '
+  const {DatabaseSync}=require("node:sqlite");
+  const ROOT=process.env.R, PROJECT=process.env.P, day=new Date().toISOString().slice(0,10);
+  const db=new DatabaseSync("/data/owners/"+ROOT+"/db/memory.sqlite",{readOnly:true});
+  const s=db.prepare("select obs_cursor,next_attempt_at,last_error,gaps from distill_state where project=?").get(PROJECT)||{};
+  const m=(db.prepare("select COALESCE(MAX(rowid),0) m from observations where project=?").get(PROJECT)||{}).m||0;
+  db.close();
+  const tb=new DatabaseSync("/data/tokens.db",{readOnly:true});
+  const b=tb.prepare("select tokens,runs,truncated_runs from distill_budget where owner_key=? and day=?").get(ROOT,day)||{};
+  tb.close();
+  console.log(JSON.stringify({root:ROOT,project:PROJECT,day,obs_cursor:s.obs_cursor??null,max_rowid:m,pending:m-(s.obs_cursor||0),tokens:b.tokens??0,runs:b.runs??0,truncated_runs:b.truncated_runs??0,next_attempt_at:s.next_attempt_at??0,last_error:s.last_error??null,gaps:s.gaps??0}));
+  ' > /tmp/probe-before.json
+  ```
+
+  **2) 探针写入**（唯一的写操作；MCP，非 `/pages/write`）：
+  ```bash
+  SID=$(curl -s -D- -o /dev/null -X POST http://<host>:<port>/mcp \
+    -H "authorization: Bearer <令牌>" -H "content-type: application/json" \
+    -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' | awk 'tolower($1)=="mcp-session-id:"{print $2}' | tr -d "\r")
+  curl -s -X POST http://<host>:<port>/mcp \
+    -H "authorization: Bearer <令牌>" -H "content-type: application/json" -H "mcp-session-id: $SID" \
+    -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"memory_write_page","arguments":{"title":"探针：截断扣游标验证（可忽略）","body":"此页由 2026-11-10 的运维探针写入，用于触发一次蒸馏以验证 extract 截断时游标是否被扣住。内容无业务含义，可忽略；如需移出所有读面，用 POST /forget 标记（正文与审计行按永不删页纪律保留）。"}}}'
+  ```
+
+  **3) 等待 >10 分钟**（d-根去抖 5 min + drain ≤60 s），期间不做任何写入。
+
+  **4) 记 after**（同第 1 步命令，存 `/tmp/probe-after.json`）。
+
+  **5) 判定**（只读，比对两份快照）：
+  ```bash
+  node -e '
+  const fs = require("fs");
+  const a = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+  const b = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+  const dObs = b.obs_cursor - a.obs_cursor, dRuns = b.runs - a.runs, dTrunc = b.truncated_runs - a.truncated_runs;
+  if (!dRuns && !dTrunc) {
+    console.log("VERDICT: NO_RUN — 没有新的蒸馏记账，不下结论（需再用 last_error / pending 区分「未触顶」与「根本没跑」）");
+  } else if (dTrunc > 0) {
+    console.log(dObs === 0
+      ? "VERDICT: HELD — truncated_runs +" + dTrunc + " 且 obs_cursor 未变：扣住生效"
+      : "VERDICT: ADVANCED — 截断已记账但 obs_cursor 前进 " + dObs + "：扣住未生效");
+  } else {
+    console.log("VERDICT: RAN_NO_TRUNCATION — 跑了但未触顶，本窗口未覆盖扣住路径");
+  }
+  console.log("delta: obs=" + dObs + " runs=" + dRuns + " truncated=" + dTrunc);
+  ' /tmp/probe-before.json /tmp/probe-after.json
+  ```
+
+  **6) 收口（仅当需要时）**：`POST /forget {path, confirm:true, rootKey}`，页面移出所有读面，
+  正文与审计行按永不删页纪律保留。
+
+  **实测记录（2026-11-10，只读）**：第 1 步在 `mission-planner` 上跑通，输出
+  `{"obs_cursor":5108,"max_rowid":5186,"pending":78,"tokens":0,"runs":0,"truncated_runs":0,"last_error":"daily_budget_exhausted","gaps":8}`；
+  第 5 步用人工构造的 before/after 对验过 `HELD` 与 `NO_RUN` 两条分支（`truncated+1 且 obs 未变` → HELD；
+  两份相同快照 → NO_RUN），确认判据不会把「没跑」误报成「扣住」。
