@@ -306,3 +306,78 @@ cell 的 loopback cron 门要 `POST` 且不带 `x-forwarded-email`，我手里�
 - 4/4 绿。
 
 4.1 仍不勾：它的判据是「既有测试套全绿」，而全量套（415 文件）本轮没整跑过。
+
+## 13. +1h 结论：修复已回到 platform 片（2026-11-10 19:4x）
+
+### 事实
+
+现役 platform 片一度是**过期 checkout 打出来的标签**（`sha-0ef03c7` / `sha-1bae2e8`）：
+树里 `compose.js` 688 行（我加了 `billingKeyFromHome` 后是 713 行），`finalStatus`、
+`report-contract.js` 都不在 —— 两个 runner 有修复、platform（fleet 回合真正跑的地方）没有。
+那两个快照提交的标签写着 `snapshot of f2c66d444`，内容是更早的树。
+
+现在已重出并滚到 `sha-528eea6`（新 pod `platform-7bcdbc4bc4-m859b`，2/2 Running，restarts=0）。
+
+### 三处判据（pod 内 exec，不看 rollout 状态、不看 kubectl logs）
+
+| 判据 | 期望 | 实测 |
+|---|---|---|
+| `/app/agent-runner/compose.js` → `billingKeyFromHome` | 1 | **1** |
+| `/app/server/fleet-events.js` → `finalStatus` | 1 | **3**（三处引用） |
+| `/app/server/report-contract.js` 存在 | 1 | **1** |
+
+另核：`turnErrorKind`=1、`SUBSCRIPTION_NOT_FOUND`=1、`BUILD-INFO.baseCommit = d34e3a8e`
+（真出处，不再是 `unknown`）。5 分钟内 `billing_parked` / `-32012` / 分歧 warn 各 0 条 —— 无误停车。
+
+### 快照证据路径（`c353f47` 那一次，以及最终上产的那一片）
+
+| 东西 | 值 |
+|---|---|
+| c353f47 快照工作区 | `/Users/chengsishi/.fd-testrun/paas/dist-opensource/platform`（`BUILD-INFO.baseCommit = c353f473…`；树内三处判据 1 / 3 / 1） |
+| c353f47 快照提交 | `ebd7d78`（内容）+ `579d2da`（带回 `image-publish.yml`）→ run `42809233385` **cancelled** |
+| 先前的 a28ef00 | 基线 `83d523b`，**落后 5 个提交**（会回退 `aa7f3fa` 归属留痕），滚之前查出来，未执行 |
+| 实际上产片 | 快照 `528eea6`（`BUILD-INFO.baseCommit = d34e3a8e` ⊃ `c353f47` ⊃ `17a7c83f`），run `42809461235` → `sha-528eea6`，digest `sha256:f9c6d20d` |
+| GitOps | `fd-infra-deploy 4f4cb5d`（只改 `platform.yaml` 两容器），ccr 探测可见后才 bump |
+
+**方法论（这条比结论重要）**：出片前先在**快照树里**核判据，不是只核 `git log`/标签；
+每次 bump 前先比 base 是否为目标 commit 的超集，落后就重做而不是滚。
+
+## 14. 全量套复核：19 红 → 9 红的逐条定性
+
+跑法：520 个 `scripts/test-*.mjs` 切 13 批并行（每文件 240s 上限），再对 19 个失败**逐条串行**复跑
+（10 条并行假红消失），剩下 9 条逐个读断言与依赖面定性。
+
+前提判据：9 个文件**没有一个**加载 `agent-runner/manager|compose`（`server/cron-runner.js` 也不
+import 它）；日志里 3 处 "parked" 全是**通过**的用例标题。**没有一条与 billing_parked 有关。**
+
+| 文件 | 失败点 | 定性 |
+|---|---|---|
+| `test-connector-binding-migration` | `connector:chat:explore` 行未落库 | 行为（连接器迁移面），他域 |
+| `test-connector-credentials` | 401 只标该行 / 内建行注入 / 独立注入，3 条 | 行为（auth + connector 路由），他域 |
+| `test-cron-round-rotation` | 轮次未换 child conversation id | cron-runner 在途区 |
+| `test-fleet-report-lane` | 身份回合段未跟随轮次 | cron-runner 在途区 |
+| `test-kind-dispatch-ratchet` | `cron-runner.js:1565`、`:1855` 裸 `=== "persona"` 缺 `persona-only:` 注记 | **守卫型红**（源码扫描），非行为失败 |
+| `test-official-locale-gate` | 种子 JSON 缺 manifest en overlay / `fleet.i18n.en` | 种子数据面，他域 |
+| `test-persona-park-lane` | park 路径零重启 / 每轮 park 新 id | cron-runner 在途区 |
+| `test-plaza-browser` | 打线上站 `agent.finddatatech.cloud` 数卡片 | 环境/线上内容 |
+| `test-session-resume` | `cannot resolve profile bundle "@platform/supply-probe-bundle"` | 环境（文件头要求设 `DSH_BIN`） |
+
+基线对照：`openspec/changes/slim-unit-suite-runtime` 记录过 **120 文件样本 25–30 条既有红**；
+本次 **520 文件全量 19 条**、串行复核后 9 条 —— 方向一致，均非本线引入。
+
+## 15. 抢道冲突（单车道，如实记）
+
+一夜之内同一车道被三条线争用，实际发生两次互相顶掉：
+
+1. 我推的 `579d2da`（c353f47 片）被随后的 `528eea6` 顶掉 → run `42809233385` **cancelled**。
+2. 我 force push `a28ef00` 时，把在飞的 `2bc8109`（基线 `aa7f3fae8`）**顶掉了**。事后再比：
+   `aa7f3fae8` 是我当时基线 `83d523b` 的超集 ⇒ 我的片会回退别人 5 个提交，**这条本该在推之前比**。
+
+**Why**：`scs001/platform-image-verify` 的 `image-publish.yml` 单车道，后推会 cancel 前一个；
+`gh run list` 里 `pending/in_progress` 就是别人的车道。
+
+**How to apply**：
+- 推之前 `gh run list -R scs001/platform-image-verify --limit 3` 看有没有在飞；有就等它跑完再推，或直接
+  **用它的片**（先核 base 是否为目标 commit 的超集、树内判据是否齐）。
+- 推之前 `git merge-base --is-ancestor <我的基线> <最新 tip>`：落后就重做快照，不要滚。
+- 顶掉别人的 run 要留痕：说明被顶的是哪一片、有无内容损失（本次无，因为新片是超集）。

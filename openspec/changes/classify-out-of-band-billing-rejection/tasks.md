@@ -18,6 +18,9 @@
 ## 4. 收口
 
 - [ ] 4.1 `openspec validate classify-out-of-band-billing-rejection --strict` 通过；paas 既有测试套全绿
+  - 2026-11-10 实跑：520 文件切 13 批并行 → 19 红 → 逐条串行复核 → 剩 9 红。9 条已逐条定性
+    （见他域 / 守卫型 / 环境，无一条加载本片代码，见 measurements §14）。项目自记基线
+    `slim-unit-suite-runtime`：120 文件样本就有 25–30 条既有红。故「全绿」字面不成立，暂不勾。
 - [ ] 4.2 上产后复现验证：对 `wx-alpha`（当前已暂停、计费键失效）先 `resume` 使其回到会失败的状态，观察应在**一个失败回合**内出现 `billing_parked`（而不是连续数周的 `rollover failed … 403` warn）；验证完再 `pause` 回去
   - **2026-11-10 实况：此条不成立，先别勾。** 演练证明探针用 runner 级 key（`/models` 200），而回合的 403 来自 agent 自己钉的 `pk_…`（已失效）；两把不是同一把 ⇒ 探针永远 pass ⇒ 永不 parking。这是设计盲点，不是分类器判据问题，详见 `measurements.md` §8。
   - 前置条件改为两条之一：(a) pin 捕获发生在探针之前，或 (b) 探针用子进程实际持有的那把 key。做完任一条再回来跑本条的复现。
