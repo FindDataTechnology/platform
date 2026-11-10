@@ -44,6 +44,7 @@
 - [ ] 4.2 首轮自动跑通：记录 job 成功实例与产物 `generatedAt` 前进一次 —— 验证：两次 `generatedAt` 相差一个周期，且市场新增条目出现在 `catalog.json`
   - **机制已换（2026-11-10 实做）**：GitHub Actions 这条路走不通——私有仓被计费挡住（派发后 job 不启动，注解 "recent account payments have failed or your spending limit needs to be increased"，run 42765681983），且 `workflow_dispatch`/cron 要求 workflow 在默认分支上，而镜像仓虽有 workflow 却没有 `deploy-plaza.sh`（EXCLUDE_PATHS 第 154 行）与 `site-plaza/`。改落 **cheap1 主机 cron**：`/opt/fd/plaza-refresh.sh`，`17 4 * * *`，不装 node（一趟 `docker run --rm node:22-alpine`），落位直接调仓里那份 `plaza-stage.sh`
   - 首轮实测（2026-11-10 06:06Z）：`plaza-export OK: 735 materials (packs 100 / skills 108 / mcp 26 / tools 789), stale=false`；外部四路径全 200（llms/llms-full/robots 为 text/plain、catalog 为 application/json）；线上 `generatedAt=2026-11-10`、`count=735`
+  - 环境依赖已排除（2026-11-10）：`systemctl is-active cron` = active；用 cron 的最小环境原样跑 `env -i /bin/bash /opt/fd/plaza-refresh.sh` → EXIT=0、四路径全 200、`plaza-export OK: 735 materials …, stale=false`。即这条不依赖我的交互 shell 的 PATH/HOME，定时那轮不会因环境差异失败
   - **未勾的原因**：验收要「两次 `generatedAt` 相差一个周期」，而 `generatedAt` 是日期→同日重跑值不变，须等 04:17 UTC 那一轮自跑才算；届时看 `/tmp/plaza-refresh.cron.log` 与线上日期前进一天即可
   - 备用通路已备（计费恢复即用）：私有仓 main 提交 `2c7489041`（补 `plaza-stage.sh`+`plaza-refresh.yml`）、Secret `PLAZA_DEPLOY_HOST`/`PLAZA_DEPLOY_KEY`、专用密钥 `~/.ssh/plaza_deploy`（注释 `plaza-refresh@github-actions-2026-11-10`，已授到 root@cheap1）
   - 阻塞：需先在仓库 Secrets 里配 `PLAZA_DEPLOY_HOST` / `PLAZA_DEPLOY_KEY`，并合并到默认分支后定时档才会调度
