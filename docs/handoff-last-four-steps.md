@@ -146,14 +146,77 @@ node scripts/make-public-snapshot.mjs --ref gitee/release/cell-session-persona \
 回滚锚点：公开仓 `main` 现值 `204033005fadb8817ef2828d4ff141bcdd802257`（2026-11-09）。
 要退回，`git push --force origin 204033005:main` 即可（我记录在此，不必现场找）。
 
-### 执行序（未执行，等确认）
+### 执行序（2026-11-10 整理；**未执行**，等裁决）
 
-1. 快照 `--init` 出单提交（上面那条，已验证）
-2. 推到公开仓 `main`（force，因为是整树替换；锚点已记）
-3. `git tag facet-cli-v0.4.0 && git push origin facet-cli-v0.4.0` → OIDC 发 0.4.0
-4. 验证：`npm view @finddatatechnology/facet version` → `0.4.0`；`npx … facet list` 在干净 HOME 下可用
+每一步都给了现成命令与判据，照着敲就行。**第 2 步是不可逆的转折点**，第 3 步之后
+npm 版本号被永久占用——两者都已在下文标红。
 
-**成本**：公开仓线 = tier1 免费无限（`fd-build-channel` 判定），本步不花钱。
+```bash
+cd ~/finddata/paas
+
+# ── 第 0 步（只读预检，可随时跑）──────────────────────────────
+git fetch gitee release/cell-session-persona
+cd facet/cli && npm pack --dry-run && cd ../..
+#   判据：Tarball Contents 必须正好这 4 个文件
+#     README.md / facet.js / mcp-auth-capability.js / package.json
+#     实测：包 30.7 kB、解包 90.5 kB、shasum 328076f9…（2026-11-10）
+#   多一个少一个都说明 files 字段或工作树不对，先停下查
+
+# ── 第 1 步：出单提交快照（可重复，无副作用）──────────────────
+node scripts/make-public-snapshot.mjs \
+  --ref gitee/release/cell-session-persona \
+  --out dist-opensource/publish --init
+#   判据：scan ✓ 零禁词 · git ✓ single release commit
+#   实测：EXIT=0、2176 文本文件零禁词、rev-list=1、敏感词提交 0、
+#         facet/cli/package.json=0.4.0、facet-cli-publish.yml 在树里
+
+# ── 第 2 步：推到公开仓 main（整树替换）★ 不可逆转折点 ─────────
+cd dist-opensource/publish
+git remote add origin git@github.com:FindDataTechnology/platform.git   # 若未加过
+git push --force origin HEAD:main
+#   这一步一落地，公开仓即为新快照。回滚见下节「回滚锚点」。
+#   注意：必须推「快照的单个提交」，绝不能推私有线的提交/tag——
+#   那会把全部祖先历史（含 fd-infra-deploy / pod 名 / hkccr）一起公开。
+
+# ── 第 3 步：打 tag 触发 OIDC 发版 ★ npm 版本号从此不可复用 ────
+git tag facet-cli-v0.4.0
+git push origin facet-cli-v0.4.0
+#   触发 .github/workflows/facet-cli-publish.yml（tag: facet-cli-v*）
+#   判据（Actions 绿后）：
+#     gh run list --repo FindDataTechnology/platform --workflow facet-cli-publish.yml --limit 1
+#     npm view @finddatatechnology/facet version        → 0.4.0
+#     npm view @finddatatechnology/facet@0.4.0 dist.attestations → 有 provenance
+#     clean HOME: npx -y @finddatatechnology/facet@0.4.0 list  → 列出目录
+```
+
+### 回滚锚点（第 2 步之前的状态，记死）
+
+| 项 | 值 |
+|---|---|
+| 公开仓 `FindDataTechnology/platform` 分支 | `main` |
+| **锚点提交** | `204033005fadb8817ef2828d4ff141bcdd802257`（2026-11-09T18:46:24Z） |
+| 锚点提交信息 | `feat(mcp): 双凭据按 ref 自动判定，不依赖人工配 flag` |
+| 回滚命令 | `git push --force origin 204033005fadb8817ef2828d4ff141bcdd802257:main` |
+
+**回滚只对第 2 步有效。** 第 3 步（tag + npm 发布）回不去：公开仓能 force 回锚点，
+但 npm 上已经发出去的 0.4.0 收不回来（见下）。
+
+### npm 版本占用风险（这是真正不可逆的那一半）
+
+| 事实 | 后果 |
+|---|---|
+| npm **版本号永不可复用** | 0.4.0 一旦发出去，即使立刻 unpublish，也**不能再发一次 0.4.0**；要修只能发 0.4.1 |
+| unpublish 有 72h 窗口且破坏消费者 | 超过 72h 只能 deprecate；窗口内 unpublish 会让已装用户的 lockfile 解析失败 |
+| 本项目走 OIDC + provenance | 出处绑在「该 tag 的那个提交」上。发完再改代码重发 ≠ 同一版本，只能升号 |
+| 当前线上 latest = **0.3.0**（2026-10-30） | 0.4.0 完全未被占用（`npm view …@0.4.0` → 404），是可用的干净号码 |
+
+所以顺序上有一条硬纪律：**先确认要发的代码，再打 tag**。tag 是点火的扳机，不是保存键。
+如果对快照内容有任何不确定，先停在 第 0/1 步反复验——那两步完全可重跑。
+
+### 成本
+
+公开仓线 = **tier1 免费无限**（`fd-build-channel` 判定，2026-11-10T18:23）。
+本步不消耗私有池额度（那 7992 分钟留给镜像出片）。
 
 ---
 
