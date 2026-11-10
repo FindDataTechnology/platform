@@ -26,9 +26,11 @@
 name: plaza-refresh
 
 on:
-  schedule:
-    # 每日三次，避开整点（避开与其它定时档抢 runner）
-    - cron: "17 2,10,18 * * *"
+  # 定时入口已下线（2026-11-10）。周期刷新现在跑在 cheap1 主机 cron：
+  # `/opt/fd/plaza-refresh.sh` + `17 4 * * *`。两条 Actions 路都实测不通——
+  # 私有仓被账户计费挡住（job 根本不启动），镜像仓是快照产物，既没有
+  # PLAZA_DEPLOY_HOST secret 也没有 scripts/deploy-plaza.sh，于是每 8 小时挂一次
+  # 「Prepare ssh」，把「红」变成噪音。这里只留手动派发：计费恢复后可随时跑一轮。
   workflow_dispatch: {}
 
 permissions:
