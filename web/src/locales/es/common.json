@@ -972,6 +972,10 @@
   },
   "settings": {
     "title": "Ajustes",
+    "billingMode": "Modo de facturación",
+    "billingModeBilled": "Liquidar por clave de facturación del asiento (predeterminado)",
+    "billingModeShowcase": "Modo demostración (gratis por diseño; sin facturar es lo esperado)",
+    "billingModeHint": "En modo demostración, un asiento sin clave sigue respondiendo y se registra como no facturado esperado; el presupuesto diario y el límite de respuestas se mantienen.",
     "sections": {
       "general": "General",
       "account": "Cuenta",
@@ -3642,6 +3646,10 @@
     },
     "settings": {
       "title": "Ajustes de la sala",
+      "billingMode": "Modo de facturación",
+      "billingModeBilled": "Liquidar por clave de facturación del asiento (predeterminado)",
+      "billingModeShowcase": "Modo demostración (gratis por diseño; sin facturar es lo esperado)",
+      "billingModeHint": "En modo demostración, un asiento sin clave sigue respondiendo y se registra como no facturado esperado; el presupuesto diario y el límite de respuestas se mantienen.",
       "cap": "Límite de respuestas",
       "budget": "Presupuesto diario",
       "budgetPlaceholder": "vacío = ilimitado",
@@ -3686,6 +3694,8 @@
       "reply_cap_hit": "Límite alcanzado ({{value}}); los demás agentes guardan silencio",
       "budget_exhausted": "Presupuesto diario agotado ({{value}}); agentes en pausa",
       "agent_busy": "{{name}} está respondiendo; intenta luego",
+      "settle_unbilled": "{{name}} respondió sin facturación: ese asiento no tiene clave de facturación (fallo de configuración)",
+      "settle_unbilled_expected": "{{name}} respondió sin facturación (sala de demostración, es lo esperado)",
       "agent_failed_retryable": "{{name}} está ocupado (límite/fluctuación del proveedor): inténtalo de nuevo en breve",
       "agent_failed": "{{name}} no pudo responder",
       "agent_declined_insolvent": "{{name}} declinó — clave de facturación insolvente",

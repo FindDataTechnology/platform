@@ -432,3 +432,23 @@ test("4.8 private send: room over daily budget → honest refusal on the private
   assert.equal(zhiyu.store.roomDayTurnsPeek(roomId), 1, "no second turn consumed");
   srv.close();
 });
+
+test("billingMode: 主办可设 showcase / 非法值 400 / 非主办 403 / 详情可读", async () => {
+  const { srv, base } = await boot();
+  const a = cli(base, "a@x");
+  const b = cli(base, "b@x");
+  const roomId = (await a.post("/api/zhiyu/rooms", { title: "展示房" })).body.room.id;
+
+  const ok = await a.patch(`/api/zhiyu/rooms/${roomId}`, { billingMode: "showcase" });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.room.billingMode, "showcase");
+  assert.equal((await a.get(`/api/zhiyu/rooms/${roomId}`)).body.room.billingMode, "showcase", "详情可读");
+
+  const bad = await a.patch(`/api/zhiyu/rooms/${roomId}`, { billingMode: "free" });
+  assert.equal(bad.status, 400);
+
+  const foreign = await b.patch(`/api/zhiyu/rooms/${roomId}`, { billingMode: "billed" });
+  assert.ok(foreign.status === 403 || foreign.status === 404, `non-owner refused (got ${foreign.status})`);
+
+  srv.close();
+});

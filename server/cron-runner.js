@@ -653,6 +653,10 @@ export async function attributeFailureAndSalvage(ctx, {
   childSessionId = null,
   mirrorSessionId = null,
   isFleet = false,
+  // Injected by a caller whose session is owned by a DIFFERENT bridge (worker
+  // pool). Omitted → the serial chain's ctx.dshBridge, unchanged.
+  prompt = null,
+  collectors = null,
   // Overflow evidence collected by the turn itself (fix-overflow-attribution):
   // the failing upstream answer carries no usage, so these are the only numbers
   // that can describe the wall.
@@ -675,20 +679,26 @@ export async function attributeFailureAndSalvage(ctx, {
   if (!detail) return null;
   let out = detail;
   if (shouldSalvageReport(out, { isFleet })) {
-    const salvage = await runWrapUpReport(ctx, { childSessionId, mirrorSessionId });
+    const salvage = await runWrapUpReport(ctx, { childSessionId, mirrorSessionId, prompt, collectors });
     out = { ...out, wrapUp: { ok: Boolean(salvage?.text), chars: (salvage?.text ?? "").length } };
   }
   return out;
 }
 
-export async function runWrapUpReport(ctx, { childSessionId, mirrorSessionId, timeoutMs = WRAPUP_TIMEOUT_MS } = {}) {
-  if (!childSessionId || !ctx?.dshBridge?.prompt) return null;
-  const prompt =
+export async function runWrapUpReport(ctx, { childSessionId, mirrorSessionId, timeoutMs = WRAPUP_TIMEOUT_MS, prompt = null, collectors = null } = {}) {
+  // The session belongs to whichever bridge owns it (2026-11-11). On the serial
+  // chain that is ctx.dshBridge; on the worker pool it is the worker's own child,
+  // so the caller injects its prompt + collector map. Sending the wrap-up through
+  // the primary bridge for a worker session would ask a child that does not own
+  // the session — the same ownership mistake the early-stop cancel had.
+  const send = typeof prompt === "function" ? prompt : ctx?.dshBridge?.prompt?.bind(ctx.dshBridge);
+  if (!childSessionId || typeof send !== "function") return null;
+  const wrapPrompt =
     "只做一件事：立刻调用 report_status 提交本轮已有结论（槽位值 + 阻塞项 + 一句摘要）。" +
     "不要调用其他工具，不要解释，不要继续分析，调用完立即结束。没有新数据就报「本轮无新数据」。";
   try {
-    const collected = collectTurn(ctx, childSessionId, timeoutMs, new Map(), ctx.sessionCollectors, mirrorSessionId ?? childSessionId);
-    await ctx.dshBridge.prompt(childSessionId, [{ type: "text", text: prompt }]);
+    const collected = collectTurn(ctx, childSessionId, timeoutMs, new Map(), collectors ?? ctx.sessionCollectors, mirrorSessionId ?? childSessionId);
+    await send(childSessionId, [{ type: "text", text: wrapPrompt }]);
     const out = await collected;
     return out ?? null;
   } catch {

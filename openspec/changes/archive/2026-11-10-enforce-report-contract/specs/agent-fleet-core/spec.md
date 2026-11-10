@@ -78,6 +78,22 @@ errorKind SHALL 在写时从错误文本与形状归类为有限枚举:模型/�
 - **WHEN** 岗位主档模型上游 5xx 快速失败且解析链存在下一档
 - **THEN** 本回合以下一档模型重试一次,detail.degradedTo 记录接棒档;成功则回合 status=ok
 
+#### Scenario: 桩输出不得结算为成功
+
+- **WHEN** 一个回合以 ok 结束，但输出 tokens 不超过桩阈值（默认 128）、没有任何文本产出、没有任何工具调用、也没有报数
+- **THEN** 该回合 SHALL 结算为 `interrupted`（可重跑、不推进在场），且 `detail` SHALL 含 `stubTurn: true` 与该判定的依据（输出 tokens、是否有工具调用、是否有报数）
+- **AND** 四项中任一项不成立（有文本 / 有工具调用 / 有报数 / 输出超过阈值）时，行为 SHALL 与引入本条款前逐字节一致
+
+#### Scenario: 窗口塞满型与从未真跑型可分
+
+- **WHEN** 一个回合的输入达到解析窗口的 95% 以上
+- **THEN** `detail` SHALL 含 `windowFull: true` 与该回合的输出 tokens
+- **AND** 结算 SHALL NOT 仅凭窗口占用判定失败——那是观测字段，不是结论
+
+#### Scenario: 正常短回合不被误伤
+
+- **WHEN** 某岗位回合只调用一次 `report_status` 就结束（输出 tokens 很少）
+- **THEN** 因为有工具调用与报数，该回合 SHALL 仍按 `ok` 结算
 
 #### Scenario: 声明了必交报却未交的回合可被判读
 
@@ -94,9 +110,10 @@ errorKind SHALL 在写时从错误文本与形状归类为有限枚举:模型/�
 
 - **WHEN** 某声明了必交报的岗位回合以 `failed` / `interrupted` / `skipped` 结束
 - **THEN** 该回合 SHALL NOT 被判 `missingReport`——交付契约只在"回合成功跑完"的前提下才有意义
+- **AND** 一个回合 SHALL 只被一条规则判：巳判为桩（`stubTurn`）的回合 SHALL NOT 再被判 `missingReport`
 
 #### Scenario: 契约标记来自人设而非散文匹配
 
-- **WHEN** 平台装载人设并生成运行时 profile
-- **THEN** SHALL 同时落一条结构化标记（是否声明必交报）
-- **AND** 结算 SHALL 读该标记，SHALL NOT 在每回合对散文做正则匹配
+- **WHEN** 平台合成运行时 profile（写入 `presets.patch.yml`）
+- **THEN** SHALL 在同一刻用手里的人设文本判定是否声明必交报，并把结论发布给结算面
+- **AND** 结算 SHALL 读该结论，SHALL NOT 在每回合对散文做正则匹配，也 SHALL NOT 依赖平台 catalog（活 cell 里可能为空）

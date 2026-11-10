@@ -921,3 +921,142 @@ test("worker 回合失败结算也带 carrier=worker（车道不得为 null）",
   engine.setSlotDispatcher(null);
   process.env.TASK_WORKER_MAX = "2";
 });
+
+// ── 采集器事实必须穿过 worker 车道的重建（2026-11-11）─────────────────────
+//
+// worker-slots 在 ok 路径**重建**了一个 outcome 对象（它需要加 hollow 标记），
+// 而重建时漏掉了三样结算层要用的东西：
+//   · reported      → 桩判据与交付契约都读 `reported === true`，
+//                     丢了它等于「worker 回合永远没交报」→ 假桩、假 missingReport
+//   · contextWindow / inputTokens → `windowFull` 永远算不出来
+// 后者的证据是硬的：2026-11-10 上产的溢出可观测，24h 内 `detail.windowFull` 0 条，
+// 而同一窗口里比值 ≥95% 的回合有 75 条（实测 479 个带窗口的 turn）。
+class FactsBridge extends FakeBridge {
+  async prompt(sessionId, blocks) {
+    this.prompts.push({ sessionId, blocks });
+    // 采集器看到的两样事实：解析到的窗口 + 一次 usage（撞到 95% 以上）
+    this.emit({ method: "session.event", params: { event: { type: "request/context", data: { contextWindow: 128000 } } } });
+    this.emit({
+      method: "session.event",
+      params: {
+        event: {
+          type: "assistant/message",
+          data: { message: { content: [{ type: "text", text: "扫描完成" }] }, usage: { input: 130000, output: 300 } },
+        },
+      },
+    });
+    // 报数：tool/call + tool/result（reported 只在 result 回来时置真）
+    this.emit({ method: "session.event", params: { event: { type: "tool/call", data: { callId: "c1", name: "mcp__fleet__report_status", arguments: "{}" } } } });
+    this.emit({ method: "session.event", params: { event: { type: "tool/result", data: { message: { source: { callId: "c1" }, content: [{ type: "text", text: "ok" }] } } } } });
+    await new Promise((resolve) => { this.release = resolve; });
+    this.emit({ method: "session.status", params: { status: "idle" } });
+  }
+}
+
+test("worker 回合把 reported / contextWindow / inputTokens 交给结算层", async () => {
+  await bootEngine();
+  process.env.TASK_WORKER_MAX = "1";
+  const events = [];
+  const ctx = makeCtx(events);
+  const recorded = [];
+  ctx.recordFleetTurnEvent = (_task, outcome) => recorded.push(outcome);
+  attachWorkerPool(ctx, { spawnBridge: (p) => new FactsBridge(p) });
+
+  const t = engine.createManualTask({ prompt: "facts", persona: "facts-1", initiator: "s1" });
+  for (let i = 0; i < 60 && recorded.length === 0; i++) {
+    const b = FakeBridge.byPersona.get("facts-1");
+    if (b?.release && b.prompts.length) b.release();
+    await settle();
+  }
+  assert.equal(recorded.length, 1, "the round must reach the ledger");
+  const out = recorded[0];
+  assert.equal(out.reported, true, "worker 回合交过报 → reported 必须为 true（否则被判假桩/假欠报）");
+  assert.equal(out.contextWindow, 128000, "解析到的窗口必须穿过重建");
+  // lastInputTokens = input + cacheRead（本回合没给 cacheRead，故等于 input），
+  // 不含 output —— 断言的是"采集器记的那个量"，不是我自己算的量。
+  assert.equal(out.inputTokens, 130000, "撞墙时的输入量必须穿过重建（input+cacheRead 高水位，不含 output）");
+
+  // 链条最后一环：这些事实到得了**结算层**吗？派上产时 `detail.windowFull`
+  // 24h 0 条，而比值 ≥95% 有 75 条——缺的就是这一段（facts → settlement → detail）。
+  const { shapeTurnOutcome } = await import("../server/fleet-events.js");
+  const shaped = shapeTurnOutcome(out, { reportContract: "required" });
+  assert.equal(shaped.detail?.windowFull, true,
+    "130000/128000 = 101% 必须让结算写出 detail.windowFull（否则可观测等于没上）");
+  assert.equal(shaped.detail?.missingReport, undefined,
+    "本回合交了报（reported=true）→ 不得被判欠报");
+  releaseAll();
+  engine.setSlotDispatcher(null);
+  process.env.TASK_WORKER_MAX = "2";
+  void t;
+});
+
+// ── worker 车道的失败归因与补报（2026-11-11）────────────────────────────
+//
+// worker 的失败路径原先只 `settle({ok:false, error})`：没有 detail、不补报数。
+// 而 worker 车道承载多数流量——压力/溢出失败因此在台账里不可见，报数也丢了。
+// 串行链道早就有这一套（attributeFailureAndSalvage）。
+//
+// 补的时候撞到同一个所有权坑：补报数要**向持有该会话的 child** 发 prompt，
+// 发到主 bridge 是 no-op（与早停 cancel 同一个教训）。
+class PressureBridge extends FakeBridge {
+  constructor(params) {
+    super(params);
+    this.wrapUps = 0;
+  }
+  // 真实运行时每个通知都带 params.sessionId（trace 实测），而 worker 的事件泵
+  // 按通知自带的 id 路由；fixture 不带 id 就会落回已清空的 currentSession 而挂住。
+  // 替身必须 mirror 真实形状，否则测的是替身的缺陷。
+  emitFor(sessionId, event) {
+    this.emit({ method: "session.event", params: { sessionId, event } });
+  }
+  async prompt(sessionId, blocks) {
+    this.prompts.push({ sessionId, blocks });
+    const text = (blocks || []).map((b) => b.text || "").join("");
+    if (/只做一件事/.test(text)) {
+      // 这是补报数询问 → 回一次报数调用后收口
+      this.wrapUps += 1;
+      this.emitFor(sessionId, { type: "tool/call", data: { callId: "w1", name: "mcp__fleet__report_status", arguments: "{}" } });
+      this.emitFor(sessionId, { type: "tool/result", data: { message: { source: { callId: "w1" }, content: [{ type: "text", text: "ok" }] } } });
+      this.emit({ method: "session.status", params: { sessionId, status: "idle" } });
+      return;
+    }
+    // 主回合：压 2 次后**以错误收口**（这才是失败路径；只 idle 会被当成正常完成）
+    for (let i = 0; i < 2; i++) this.emitFor(sessionId, { type: "compaction/start", data: {} });
+    this.emitFor(sessionId, { type: "turn/end", data: { reason: { kind: "error", error: { message: "pi-ai detected context overflow for model \"m\"" } } } });
+    this.emit({ method: "session.status", params: { sessionId, status: "idle" } });
+  }
+}
+
+test("worker 压力失败带 contextPressure，且补报数走 worker 自己的 bridge", async () => {
+  await bootEngine();
+  process.env.TASK_WORKER_MAX = "1";
+  const events = [];
+  const ctx = makeCtx(events);
+  const recorded = [];
+  ctx.recordFleetTurnEvent = (_task, outcome) => recorded.push(outcome);
+  // 主 bridge 绝不能被用于补报数（会话不属于它）
+  ctx.dshBridge = { prompt: () => { throw new Error("must not prompt the primary bridge for a worker session"); } };
+  attachWorkerPool(ctx, { spawnBridge: (p) => new PressureBridge(p) });
+
+  const t = engine.createManualTask({
+    prompt: "pressure",
+    persona: "press-1",
+    initiator: "s1",
+    origin: { fleet: { fleetId: "f_press", memberId: "m_press" } },
+  });
+  for (let i = 0; i < 80 && recorded.length === 0; i++) await settle();
+
+  const bridge = FakeBridge.byPersona.get("press-1");
+  assert.ok(bridge, "worker must have been spawned");
+  assert.equal(recorded.length, 1, "the failed round must still reach the ledger");
+
+  const out = recorded[0];
+  assert.equal(out.ok, false);
+  assert.equal(out.detail?.contextPressure, true, "worker 压力失败必须被归因（原来 detail 为空）");
+  assert.equal(out.detail?.compactions, 2, "压缩次数要落库");
+  assert.equal(bridge.wrapUps, 1, "空产出 + 未报数 → 向该 worker 的 child 追问一次报数");
+  releaseAll();
+  engine.setSlotDispatcher(null);
+  process.env.TASK_WORKER_MAX = "2";
+  void t;
+});

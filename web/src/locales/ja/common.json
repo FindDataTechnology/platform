@@ -972,6 +972,10 @@
   },
   "settings": {
     "title": "設定",
+    "billingMode": "課金モード",
+    "billingModeBilled": "席の課金キーで精算（既定）",
+    "billingModeShowcase": "デモモード（無料運用・未課金が想定内）",
+    "billingModeHint": "デモモードでは課金キーのない席も応答し、「想定内の未課金」として記録されます。日次予算と応答上限は引き続き適用されます。",
     "sections": {
       "general": "一般",
       "account": "アカウント",
@@ -3642,6 +3646,10 @@
     },
     "settings": {
       "title": "ルーム設定",
+      "billingMode": "課金モード",
+      "billingModeBilled": "席の課金キーで精算（既定）",
+      "billingModeShowcase": "デモモード（無料運用・未課金が想定内）",
+      "billingModeHint": "デモモードでは課金キーのない席も応答し、「想定内の未課金」として記録されます。日次予算と応答上限は引き続き適用されます。",
       "cap": "応答上限",
       "budget": "一日の予算",
       "budgetPlaceholder": "空欄 = 無制限",
@@ -3686,6 +3694,8 @@
       "reply_cap_hit": "応答上限に達しました（{{value}}）——他のエージェントは静黙します",
       "budget_exhausted": "一日の予算が尽きました（{{value}}）——エージェントは一時停止です",
       "agent_busy": "{{name}} は回答中です。あとで呼んでください",
+      "settle_unbilled": "{{name}} は課金なしで応答しました — この席に課金キーがありません（設定漏れ）",
+      "settle_unbilled_expected": "{{name}} は課金なしで応答しました（デモルームのため想定内）",
       "agent_failed_retryable": "{{name}} は混雑中です（上流の制限・揺らぎ）。しばらくしてから再度お試しください",
       "agent_failed": "{{name}} は回答できませんでした",
       "agent_declined_insolvent": "課金キー不足のため {{name}} は辞退しました",

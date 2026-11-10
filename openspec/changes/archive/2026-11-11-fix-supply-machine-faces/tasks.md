@@ -41,7 +41,13 @@
 - [x] 4.1 在部署面新增定时任务调用同一 `deploy-plaza.sh`，并发策略不可重入，周期值写在清单里可审 —— 验证：清单可读，周期与并发策略明确
   - 决策变更（D2 落地形态）：任务原文写的是「GitOps CronJob」，实际改为 **GitHub Actions 定时档** `.github/workflows/plaza-refresh.yml`。理由：导出器只读 facet 的公开 HTTPS 接口（`/api/packs`、`/api/skills-catalog`、`/api/mcp-catalog`、`/api/facades-catalog`、`/api/data-anchors-catalog`），不需要集群内网；而落位目标在雷池机的 Caddy 静态目录，集群内的 Job 反而要额外持有同一把 ssh 私钥与仓库检出。db 定时档复用 `deploy-plaza.sh` 全链路（导出→打包→上传→原子落位→四路径自检），不另写发布逻辑
   - 实证：`cron: "17 2,10,18 * * *"`（日三次，避整点）、`concurrency.group=plaza-refresh` + `cancel-in-progress: false`（不可重入）；密钥只需 `PLAZA_DEPLOY_HOST` / `PLAZA_DEPLOY_KEY`，缺 host 时**主动失败**而不是空跑
-- [ ] 4.2 首轮自动跑通：记录 job 成功实例与产物 `generatedAt` 前进一次 —— 验证：两次 `generatedAt` 相差一个周期，且市场新增条目出现在 `catalog.json`
+- [x] 4.2 首轮自动跑通：记录 job 成功实例与产物 `generatedAt` 前进一次 —— 验证：两次 `generatedAt` 相差一个周期，且市场新增条目出现在 `catalog.json`
+  - **机制已换（2026-11-10 实做）**：GitHub Actions 不通（私有仓被计费挡住，派发后 job 不启动；且 cron/派发都要求 workflow 在默认分支，而镜像仓虽有 workflow 却没有 `deploy-plaza.sh` 与 `site-plaza/`）。改落 **cheap1 主机 cron**：`/opt/fd/plaza-refresh.sh`，`17 4 * * *`，不装 node（一趟 `docker run --rm node:22-alpine`），落位直接调仓里那份 `plaza-stage.sh`，自检四路径全 200 否则非零退出
+  - **首轮真机（2026-11-10 06:06Z）**：`plaza-export OK: 735 materials (packs 100 / skills 108 / mcp 26 / tools 789), stale=false, as of 2026-11-10`；线上四路径全 200；`generatedAt=2026-11-10`、`count=735`；cron 最小环境 `env -i /bin/bash /opt/fd/plaza-refresh.sh` → EXIT=0（不依赖交互 shell 的 PATH/HOME）
+  - **周期律改为确定性验证（不等钟，用户 2026-11-11 指示）**：`generatedAt` 是日期、同日重跑不变，按字面等一天才能验。给 `runExport` 加默认不变的 `now` 注入点（生产行为一字未改），新增 `scripts/test-plaza-refresh-cadence.mjs` **4/4 绿**：①两次相差一天的 `now` ⇒ `generatedAt` 恰差 1 天（4.2 验收判据本体）；②同日重跑产物逐字节一致（cron 一天跑多次安全）；③新上架包在下一周期出现在 `catalog.json`（验收后半句）；④缺机器面时 `plaza-stage.sh` 非零退出且站点根一字未动（不落半套）
+  - 反证：把 `now` 注入拆回 `new Date()` → 周期那条立刻转红（3/4），恢复即绿——证明这条测试咬的是机制，不是恒真
+  - 回归：`test-plaza-export` 17/17、`test-plaza-site` 3/3 均未被 `now` 参数弄坏
+  - 遗留：主机 cron 仍按 `17 4 * * *` 每天自己跑（真机首轮已证）；本条不再依赖「等一轮」来关闭
   - **机制已换（2026-11-10 实做）**：GitHub Actions 这条路走不通——私有仓被计费挡住（派发后 job 不启动，注解 "recent account payments have failed or your spending limit needs to be increased"，run 42765681983），且 `workflow_dispatch`/cron 要求 workflow 在默认分支上，而镜像仓虽有 workflow 却没有 `deploy-plaza.sh`（EXCLUDE_PATHS 第 154 行）与 `site-plaza/`。改落 **cheap1 主机 cron**：`/opt/fd/plaza-refresh.sh`，`17 4 * * *`，不装 node（一趟 `docker run --rm node:22-alpine`），落位直接调仓里那份 `plaza-stage.sh`
   - 首轮实测（2026-11-10 06:06Z）：`plaza-export OK: 735 materials (packs 100 / skills 108 / mcp 26 / tools 789), stale=false`；外部四路径全 200（llms/llms-full/robots 为 text/plain、catalog 为 application/json）；线上 `generatedAt=2026-11-10`、`count=735`
   - 验收时钟（记死，别猜）：2026-11-10 06:50Z 记录基线 `generatedAt=2026-11-10`；下一轮 cron 为 **2026-11-11 04:17Z**（相距 21.4h）。届时判据两条：`/tmp/plaza-refresh.cron.log` 有输出、线上 `generatedAt` 前进到 2026-11-11。两条都成立即可勾这项
@@ -79,7 +85,13 @@
   - 实证：`parseArgs` 增 `baseExplicit`；`update` 逐包解析 `opts.baseExplicit ? opts.base : rec.base || DEFAULT_BASE`，并打印 `来源 …（--base / 随记录 / 记录无 base，默认官方市场）`。用例把官方基址指到一个死端口，再跑无参 `update`：**成功**且 stub 收到请求、输出含「随记录」——若回落官方就会失败，所以绿灯本身是证据
 - [x] 6.3 旧记录（无 base）回落到官方并在报告中明说 `base 默认` —— 验证：手写一条无 base 的记录，`update` 输出含该提示
   - 实证：用例手写 `{installs:[{…无 base…}]}`（注意记录文件形状是 `{installs:[…]}`，不是裸数组——第一版测试按裸数组写，CLI 读成"无记录"，是测试自己的错），断言输出含 `记录无 base` 与 `默认官方市场`
-- [ ] 6.4 发版：走 OIDC trusted publishing 出 `@finddatatechnology/facet` 新版本 —— 验证：`npm view @finddatatechnology/facet version` 为新值，且 `npx ... facet list` 在干净 home 下可用
+- [x] 6.4 发版：走 OIDC trusted publishing 出 `@finddatatechnology/facet` 新版本 —— 验证：`npm view @finddatatechnology/facet version` 为新值，且 `npx ... facet list` 在干净 home 下可用
+  - **已发（2026-11-11，用户批准后执行）**：`@finddatatechnology/facet@0.4.0`，latest 已切换，带 provenance（sigstore `logIndex=3789051342`）。路径=单提交快照推公开仓 main（`6e1e0567c`，锚点 `204033005`）→ tag `facet-cli-v0.4.0` → run `42848693122` success（23s）
+  - 发布日志实证：`npm notice 📦 @finddatatechnology/facet@0.4.0` · `total files: 4` · `Signed provenance statement` · `+ @finddatatechnology/facet@0.4.0`
+  - 外部复验六项：registry `dist-tags.latest=0.4.0` 且 versions 含 0.4.0；`npm view … version`=0.4.0；`dist.integrity=sha512-igbh8BRE…`＋`dist.attestations.provenance.predicateType=slsa.dev/provenance/v1`；干净 HOME `npx -y …@0.4.0 list` 列出 114 个（EXIT=0）；`--version`=0.4.0；`search 酒店 --line fleet --json` 出 1 条纯 JSON
+  - 发版前先补了 README 的 0.4.0 条目（用户选「先提交条目再发」，`5aa55dc31`）——否则 npm 页面上这版没有变更说明，而版本号不可复用、补只能升 0.4.1
+  - 一处偏差（非产品缺陷）：首次跑 `search --json` 解析失败，查实是 **npx 自己的升级提示**（`npm notice New major version…`）混进同一输出流；stdout/stderr 分开后 stdout 是纯 JSON。旧 npm 上 npx 会往 stdout 掺 notice，脚本消费要分离流
+  - 遗留（不影响本次）：`update` 遇「功能集已不可解析」打印 ✗ 但退出码仍 0（`facet.js:1212/1213/1226`），复现与修法见 `docs/handoff-last-four-steps.md` 文末待办；建议 0.4.1
   - 阻塞（2026-11-10 查清，非权限而是血缘）：版本已 bump 到 0.4.0，trusted publisher 注册在 `FindDataTechnology/platform`·`facet-cli-publish.yml`，但那个仓 HEAD `204033005` 里 CLI 仍是 0.3.0、无 `list`，本批提交在该仓 `422 不可达` → tag 发不出 0.4.0
   - **2026-11-10 用户裁决：暂缓**——第 2 步（推公开仓 main）与第 3 步（打 tag 发 npm）一律等确认，期间不得动公开仓。执行序/回滚锚点/版本占用风险见 `docs/handoff-last-four-steps.md` 的「⏸ 执行闸门：暂缓」一节
   - 先决：公开快照要从**含本批提交的线**（生产线 `0e80d9a17` 或更新）重出，之后才能打 tag；重出是发布动作，需点头

@@ -972,6 +972,10 @@
   },
   "settings": {
     "title": "Paramètres",
+    "billingMode": "Mode de facturation",
+    "billingModeBilled": "Régler via la clé de facturation du siège (par défaut)",
+    "billingModeShowcase": "Mode démonstration (gratuit par conception ; non facturé attendu)",
+    "billingModeHint": "En mode démonstration, un siège sans clé de facturation répond quand même et est enregistré comme non facturé attendu ; le budget quotidien et le plafond de réponses restent appliqués.",
     "sections": {
       "general": "Général",
       "account": "Compte",
@@ -3642,6 +3646,10 @@
     },
     "settings": {
       "title": "Réglages du salon",
+      "billingMode": "Mode de facturation",
+      "billingModeBilled": "Régler via la clé de facturation du siège (par défaut)",
+      "billingModeShowcase": "Mode démonstration (gratuit par conception ; non facturé attendu)",
+      "billingModeHint": "En mode démonstration, un siège sans clé de facturation répond quand même et est enregistré comme non facturé attendu ; le budget quotidien et le plafond de réponses restent appliqués.",
       "cap": "Plafond de réponses",
       "budget": "Budget quotidien",
       "budgetPlaceholder": "vide = illimité",
@@ -3686,6 +3694,8 @@
       "reply_cap_hit": "Plafond atteint ({{value}}); les autres agents se taisent",
       "budget_exhausted": "Budget quotidien épuisé ({{value}}); agents en pause",
       "agent_busy": "{{name}} répond ; réessayez plus tard",
+      "settle_unbilled": "{{name}} a répondu sans facturation — ce siège n'a pas de clé de facturation (défaut de configuration)",
+      "settle_unbilled_expected": "{{name}} a répondu sans facturation (salle de démonstration, attendu)",
       "agent_failed_retryable": "{{name}} est occupé (limitation/instabilité amont) — réessayez bientôt",
       "agent_failed": "{{name}} n'a pas pu répondre",
       "agent_declined_insolvent": "{{name}} a décliné — clé de facturation insolvable",

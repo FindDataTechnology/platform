@@ -147,6 +147,17 @@ jobs:
           # a regression is attributable. The probe step below links it.
 
       - name: Unit tests
+        # 2, not 1: the blanket serialization this lane used to impose was a
+        # safety choice, never a measured requirement. Measured 2026-11-10 on one
+        # tree: the full suite (520 files) at --test-concurrency=4 finished in
+        # 315s and re-running its 14 failing files SERIALLY reproduced all 27 of
+        # those failures — zero concurrency-induced. 2 is the conservative step
+        # for this runner (2 cores, i.e. one process per core); the only failure
+        # concurrency surfaced was a wall-clock race in test-mp-demo (reading the
+        # data root in the same tick as the reaper's status flip), now polled.
+        # Raising further is a single number here; dropping back to 1 is too.
+        env:
+          UNIT_TEST_CONCURRENCY: "2"
         run: npm run test:unit
 
       - name: Locale parity

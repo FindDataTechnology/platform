@@ -2501,6 +2501,12 @@ export function registerPackRoutes(app, {
     }
 
     let out;
+    // Declared OUT here because the response body below reports it. While this
+    // was declared inside the try, every deploy threw `ReferenceError:
+    // deploymentBindings is not defined` while building the response — and
+    // because the route swallows handler rejections (withDeployLock), the
+    // request never answered at all instead of failing loudly.
+    let deploymentBindings = null;
     try {
       // Fleet host map (fix-fleet-host-occupancy): occupancy grouped by
       // physical backend host — legacy untagged agents share the default
@@ -2523,7 +2529,6 @@ export function registerPackRoutes(app, {
       // token lands in deployment_secrets (value platform-side). A failure never
       // fails the deploy: an unresolved binding is reported, not fatal.
       const connectorBindings = {};
-      let deploymentBindings = null;
       try {
         const mintTargets = [...servingIds];
         deploymentBindings = await mintDeploymentBindings({
@@ -2647,7 +2652,18 @@ export function registerPackRoutes(app, {
     return next;
   };
   app.post("/api/packs/:id/versions/:version/deploy", express.json({ limit: "64kb" }), (req, res) => {
-    void withDeployLock(String(req.params.id), () => deployHandler(req, res));
+    // The handler is async but this route never returns it to express, so an
+    // escaping rejection does NOT reach express's error handling — it vanishes,
+    // and the caller waits forever on a response nobody is going to send. That
+    // is exactly how a one-line `ReferenceError` inside the handler became five
+    // tests hanging for 90s each (12% of the unit lane) with no error anywhere.
+    // Fail loudly: log the cause and answer 502 if nothing was sent yet.
+    void withDeployLock(String(req.params.id), () => deployHandler(req, res)).catch((err) => {
+      console.error(`[packs] deploy handler failed for ${req.params.id}:`, err?.stack || err?.message || err);
+      if (res.headersSent) return;
+      const status = Number.isInteger(err?.status) && err.status >= 400 ? err.status : 502;
+      res.status(status).json({ error: err?.message || "deploy failed" });
+    });
   });
 
   // The deployer's own billing state (add-agent-platform-ops D3; revised by

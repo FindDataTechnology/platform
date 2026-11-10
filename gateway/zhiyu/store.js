@@ -34,6 +34,7 @@ export function createZhiyuStore({ file }) {
     day_stamp TEXT,
     day_turns INTEGER NOT NULL DEFAULT 0,
     proactive_greeting INTEGER NOT NULL DEFAULT 0,
+    billing_mode TEXT NOT NULL DEFAULT 'billed',
     last_activity_at INTEGER NOT NULL,
     created_at INTEGER NOT NULL,
     ended_at INTEGER
@@ -41,6 +42,13 @@ export function createZhiyuStore({ file }) {
   // Pre-existing files lack the column (added 2026-10-27, polish batch 3).
   if (!db.prepare(`SELECT 1 FROM pragma_table_info('zy_rooms') WHERE name = 'proactive_greeting'`).get()) {
     db.exec(`ALTER TABLE zy_rooms ADD COLUMN proactive_greeting INTEGER NOT NULL DEFAULT 0`);
+  }
+  // Showcase rooms (declare-zhiyu-keyless-showcase-rooms): rooms that run on
+  // free quota on purpose. 'billed' = keys required (default, unchanged);
+  // 'showcase' = a keyless seat may answer and its turn is recorded as an
+  // EXPECTED unbilled row instead of a configuration gap.
+  if (!db.prepare(`SELECT 1 FROM pragma_table_info('zy_rooms') WHERE name = 'billing_mode'`).get()) {
+    db.exec(`ALTER TABLE zy_rooms ADD COLUMN billing_mode TEXT NOT NULL DEFAULT 'billed'`);
   }
 
   // Members: the authorization carrier (D-D). kind user|facade|agent; ref is
@@ -232,6 +240,7 @@ export function createZhiyuStore({ file }) {
       dailyBudgetTurns: r.daily_budget_turns,
       dayTurns: r.day_turns,
       proactiveGreeting: Boolean(r.proactive_greeting),
+      billingMode: r.billing_mode === "showcase" ? "showcase" : "billed",
       lastActivityAt: r.last_activity_at,
       createdAt: r.created_at,
       endedAt: r.ended_at,
@@ -319,10 +328,13 @@ export function createZhiyuStore({ file }) {
       );
       return roomPublic(q.roomById.get(roomId));
     },
-    roomPatch(roomId, { title, replyCap, idleMinutes }) {
+    roomPatch(roomId, { title, replyCap, idleMinutes, billingMode }) {
       if (title !== undefined) db.prepare(`UPDATE zy_rooms SET title = ? WHERE id = ?`).run(title, roomId);
       if (replyCap !== undefined) db.prepare(`UPDATE zy_rooms SET reply_cap = ? WHERE id = ?`).run(replyCap, roomId);
       if (idleMinutes !== undefined) db.prepare(`UPDATE zy_rooms SET idle_minutes = ? WHERE id = ?`).run(idleMinutes, roomId);
+      if (billingMode !== undefined) {
+        db.prepare(`UPDATE zy_rooms SET billing_mode = ? WHERE id = ?`).run(billingMode === "showcase" ? "showcase" : "billed", roomId);
+      }
       return roomPublic(q.roomById.get(roomId));
     },
     roomSetDailyBudget(roomId, turns) {

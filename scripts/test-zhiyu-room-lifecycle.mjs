@@ -24,6 +24,7 @@ import express from "express";
 
 import { createZhiyuStore } from "../gateway/zhiyu/store.js";
 import { registerFleetRoomBridge } from "../gateway/fleet-room-bridge.js";
+import { createRoomRouter } from "../gateway/zhiyu/room-router.js";
 import { registerZhiyuRoutes } from "../gateway/zhiyu/index.js";
 
 const tmpRoot = (tag) => fs.mkdtempSync(path.join(os.tmpdir(), `zhiyu-${tag}-`));
@@ -414,4 +415,67 @@ test("route: after/before/tail are mutually exclusive; limit is validated and cl
   } finally {
     srv.close();
   }
+});
+
+test("billing mode: 展示模式声明可读写，未声明默认 billed", () => {
+  const file = path.join(tmpRoot("billing-mode"), "z.db");
+  const store = createZhiyuStore({ file });
+  const room = store.roomCreate({ title: "展示房", ownerEmail: "o@x" });
+  assert.equal(store.roomGet(room.id).billingMode, "billed", "默认按计费键");
+  assert.equal(store.roomPatch(room.id, { billingMode: "showcase" }).billingMode, "showcase");
+  assert.equal(store.roomGet(room.id).billingMode, "showcase", "落库并读回");
+  assert.equal(store.roomPatch(room.id, { billingMode: "billed" }).billingMode, "billed", "可切回");
+  // 非法值一律落回 billed（不因拼错而意外变免费）
+  assert.equal(store.roomPatch(room.id, { billingMode: "free" }).billingMode, "billed");
+});
+
+test("billing mode: 旧库无该列时自动补列且旧行为默认 billed", async () => {
+  const dir = tmpRoot("billing-legacy");
+  const file = path.join(dir, "z.db");
+  const { default: Database } = await import("better-sqlite3");
+  const raw = new Database(file);
+  raw.exec(`CREATE TABLE zy_rooms (id TEXT PRIMARY KEY, title TEXT NOT NULL DEFAULT '', owner_email TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'active', reply_cap INTEGER, idle_minutes INTEGER NOT NULL DEFAULT 15,
+    source_session TEXT, daily_budget_turns INTEGER, day_stamp TEXT, day_turns INTEGER NOT NULL DEFAULT 0,
+    proactive_greeting INTEGER NOT NULL DEFAULT 0, last_activity_at INTEGER NOT NULL, created_at INTEGER NOT NULL,
+    ended_at INTEGER)`);
+  raw.prepare(`INSERT INTO zy_rooms (id, owner_email, last_activity_at, created_at) VALUES ('r1','o@x',1,1)`).run();
+  raw.close();
+  const store = createZhiyuStore({ file });
+  assert.equal(store.roomGet("r1").billingMode, "billed", "旧行补列后默认 billed");
+});
+
+test("settle_unbilled: expected 标记随 billing_mode 变（展示=预期 / 计费=配置缺口）", async () => {
+  const store = createZhiyuStore({ file: path.join(tmpRoot("unbilled-flag"), "z.db") });
+  const room = store.roomCreate({ title: "缺口房", ownerEmail: "o@x" });
+  store.memberAdd({ roomId: room.id, kind: "agent", ref: "pk:agent", display: "接待分身" });
+
+  // settleTurn 抛 NO_BILLING_KEY，模拟 facet 的降级响应
+  const failingSettle = async () => {
+    const err = new Error("host-settle HTTP 409: {\"code\":\"NO_BILLING_KEY\"}");
+    err.code = "NO_BILLING_KEY";
+    throw err;
+  };
+  const router = createRoomRouter({
+    store,
+    effectiveCap: () => 3,
+    callAgent: async () => ({ text: "答一句" }),
+    settleTurn: failingSettle,
+    memoryBlock: async () => "",
+  });
+
+  // 未声明 showcase → expected=false
+  const msg = store.messageAppend({ roomId: room.id, kind: "human", content: "你好" });
+  await router.onHumanMessage({ room: store.roomGet(room.id), member: { id: "m0", ref: "u@x", kind: "user" }, message: msg.row });
+  const first = store.messagesAfter(room.id, 0, { limit: 200 }).filter((m) => m.meta?.event === "settle_unbilled");
+  assert.equal(first.length, 1, "未计费留痕落行");
+  assert.equal(first[0].meta.expected, false, "未声明展示模式 → 配置缺口");
+
+  // 置 showcase → expected=true
+  store.roomPatch(room.id, { billingMode: "showcase" });
+  const msg2 = store.messageAppend({ roomId: room.id, kind: "human", content: "再问一次" });
+  await router.onHumanMessage({ room: store.roomGet(room.id), member: { id: "m0", ref: "u@x", kind: "user" }, message: msg2.row });
+  const rows = store.messagesAfter(room.id, 0, { limit: 200 }).filter((m) => m.meta?.event === "settle_unbilled");
+  assert.equal(rows.length, 2);
+  assert.equal(rows[1].meta.expected, true, "展示模式 → 预期未计费");
 });
