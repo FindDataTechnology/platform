@@ -76,7 +76,7 @@
         夹在中间，见 1.10 的教训），失败集差异要逐条落到具体文件再判定。
 - [ ] 3.3 按 3.1/3.2 处理最慢的几个与必须串行的清单：简化 boot / 独立车道
 - [ ] 3.4 若最终要分片：按文件列表切 + 「已执行文件并集 == 全集」断言
-- [ ] 3.5 `test-agent-serving.mjs` 的 5 条 deploy 用例**挂住不返回**（不是慢）：
+- [x] 3.5 `test-agent-serving.mjs` 的 5 条 deploy 用例**挂住不返回**（不是慢）——**已修**
       `3.2/3.3 author deploys a version` / `3.2 non-author … refused` / `3.3 unpublish warns` /
       `budget: the deploy route …` / `notify: the deploy route …`
       - **判据一：是挂住不是慢**。失败时长精确等于我给的上限（60s→60009ms、90s→90007ms），
@@ -84,13 +84,13 @@
       - **先纠正一条错判**：账上曾写"夹具设了 `reassuranceDelays=[10,20]` 但 seam 没生效，
         仍在跑生产 90s 阶梯"。**错了**——日志打的是 `deploy reassurance re-toggle ok (+0s)`，
         seam 正常工作（`packs.js` 的 `...cfg` 展开确实带到了 `deployToRegistry`）
-      - **已定位到的边界**（插桩实测，产品文件已原样还原）：
-        请求到达 → registry 桩的 9 次调用全部返回（PUT/GET/toggle 全 200/404）→
-        `deployToRegistry` 走到 `return`（`D:before-return` 打印）→
-        `await` 之后确实继续执行（`CONTINUED after await`）→ 走到 `res.json({…})` 前一行
-        （`ABOUT TO RES.JSON` 打印）→ **但客户端始终收不到响应**，`res.on("finish")` 不触发，
-        socket 仍 `writable=true / pending=0`
-      - **注意挂点不稳定**：另有若干次运行连阶梯都没跑到就挂了（同一条用例），
-        所以可能存在不止一个挂点，别假设只有一个
-      - 归属：deploy 路由方向（`gateway/packs.js` + `lib/agent-serving.js`）；但它吃掉 unit
-        约 12% 的时长，属本单主题
+      - **真因（已修，`fix-deploy-response-scope-and-swallowed-rejection`）**：
+        ① `deploymentBindings` 在 `try` 块内 `let` 声明、响应体却在块外引用 →
+        **每次部署构造响应时抛 `ReferenceError`**；② 路由是 `void withDeployLock(...)` 且
+        `next.catch(()=>{})`，async 处理器的拒绝**无人接收** → 响应永不发出 → 调用方永久等待。
+        一行作用域错误被"吞掉拒绝"放大成静默挂起，所以才既无断言也无日志
+      - **修后**：该文件 **71/71 绿、12–13 秒**（原 ~496s），连跑 3 次一致；相邻部署套件 21/21、
+        pack 路由 22/22 全绿
+      - 排查配方（留给下一轮，别再重走）：同用例搬出 `node:test` 用裸 node 跑（排除运行器）→
+        钩 `res.writeHead/write/end`（排除传输层）→ 给 `void xxx(...)` 加 `catch` 打印（现出真栈）
+      - 它原本吃掉 unit 约 12% 的时长（5 条 × 90s），修完这部分时长直接消失
