@@ -573,7 +573,48 @@ E3 说明：这是**顺序掩护的地雷，不是当前故障**。任何调用�
 
 **口径教训（同一夜踩了两次）**：`27 次上报`、`近 6h 四次 overflow` 两个数都是我拿错口径算出来的——一次是把 INTEGER 时间戳与 `Date.now()` 比较后没验列类型（`created_at > ?` 恒真/恒假），一次是 `limit 4` 把截断当全量。**凡是报数，先 `PRAGMA table_info` 核类型、先去掉 limit。**
 
+**八·五 的后续（2026-11-10 09:5x，已落地）**：上面那个"未决（产品口径）"其实**有答案**，在官方模板里：
+`docs/fleet-templates/**/teams/*.json` 的 35 个岗位中 **34 个写着「收尾必 report_status」**（97%，未声明的只有一个
+`wire-fleet-content`——只在被委派时起回合）。所以"每轮交报"不是待定项，是**编制自带的契约**。据此立项
+`enforce-report-contract`（已归档）：`ok ∧ 人设声明必交 ∧ 未完成 report_status` → `detail.missingReport`，
+**status 仍是 ok**（回合确实跑完了，改 failed 会污染失败率与重跑面），另出**交付率**与通过率并列。
+回测 24h：声明必交的 ok 回合 **151** 个，其中只有 **31** 个真交了（21%），若判据当时生效会标 120 条。
+
 ---
+
+## 八·六、下次接手的人先看这里（2026-11-10 夜收尾）
+
+这一夜的 7 个缺陷有同一个形状：**系统在说"成功"的时候没有对账**。它们不是随机 bug，而是同一处思维或缺：
+读不到当不存在 / 接线被重构删掉没人报错 / 声明值冒充实际值 / 128-token 的桩记成功 / 额度满了不找备用 /
+编制要求必交报却不检查 / 溢出失败不带现场证据。**已全部修完并上产**（现网 `sha-4d5662e`），
+4 个 change 归档，主 spec 落下四条硬要求，84 条守卫用例在运行镜像内全绿。
+
+**接手时先做这三件事（顺序不要换）**
+
+1. **按内容核一遍运行镜像，不要看 tag 是谁出的**：
+   ```bash
+   POD=$(kubectl -n fd-prod get pods | grep '^platform-.*2/2' | awk '{print $1}' | head -1)
+   kubectl -n fd-prod exec $POD -c platform -- sh -c 'grep -c "earlyStop: Boolean(fleetTagOf(task))" /app/server/worker-slots.js;
+     grep -c "export function isStubTurn" /app/server/fleet-events.js; grep -c publishReportContracts /app/dsh-profile.js;
+     grep -c "status: finalStatus," /app/server/fleet-events.js; grep -c deliveryRate /app/server/routes/fleets-db.js'
+   ```
+   一夜里**三次**出现"我的改动在别人的合并里静默消失"，而这三次都是靠**判据**（用例红 / 镜像 grep 对不上）发现的，
+   不是靠记忆。
+2. **跑 7 套守卫用例**（全在镜像里）：`test-worker-pool` `test-fleet-context-pressure` `test-stub-turn`
+   `test-report-contract` `test-budget-fallback` `test-llm-model-discovery` `test-dsh-inline-budget`。
+3. **看两个数**：通过率与**交付率**（`spendProjection` 的 `deliveryRate`）。只看通过率会被 `ok` 骗——
+   原先 46% 的通过率里，声明必交报的回合只有 21% 真交付。
+
+**遗留（都不在代码里）**
+- `cell 1da519d4` 的 `deepseek-v4.1-flash` 日额度 8.07M/8M 已打满——抬额度 / 加池 / 降频是预算决策。
+  代码侧只保证"额度满时不再整轮跳过"（`pickBudgetFallback` 会挑仍有额度的模型，实测落到 `deepseek-flash`）。
+- `usage_output` 恰好 128 tokens 的**根因未定**（不是 title 上限 64、也不是全局截断——129–255 仍有 10 条）。
+  要定论得看 provider 响应头，平台内看不到。桩判据不依赖这个根因。
+- `FLEET_OVERFLOW_PREEMPT` 保持**默认关**：0.95 会打到 10 条"输出恰好 128 的伪成功"（收益），
+  但同一条线也会打到跑在更宽窗口模型上的合法回合（风险），两件事暂分不开。
+
+---
+
 
 ## 九、明确不做
 
