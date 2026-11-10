@@ -179,3 +179,42 @@
     并发与全量下均未引入新红
   - **要钉死它的前提**：必须在"能复现的树"上带探针跑（老树 + 无 drain + 全量 conc 2），
     现在树已往前走了，复现成本高于收益 → **归 fleet 方向，本单不留悬案**
+
+## 4. 决定记录：unit 车道的 dsh 运行时取自钉住的矩阵（2026-11-11）
+
+**背景（实测，不是推断）**：分批全量（522 文件 / 14 批 / conc 2）跑出 **4542 条 / 4533 过 / 4 红 /
+0 cancelled**，4 条全在 `scripts/test-session-resume.mjs`：A 报
+`persisted session not detected`，B/C/D 报 `Cannot read properties of undefined (reading 'slice')`。
+按文件头给的两个 env 复跑（`DSH_BIN`→dsh-matrix + `DSH_SHARED_HOME`）**4/4 全绿**
+（19/35/24/37 秒）——所以红是**运行时代际错配**，不是产品缺陷，也不是夹具落后。
+
+**为什么会错配**：`dsh-profile.js:599` 的 `RUNTIME_NODE_MODULES` 在**模块加载时**由 `DSH_BIN` 派生；
+`DSH_BIN` 未设就退回本仓 `node_modules`，而 profile 声明的 `@platform/supply-probe-bundle` 只在
+`dsh-matrix` 里。同时共享树默认取真实 `~/.dsh`（本机是遗留的 **0.1.1-rc.2** 全局安装），于是
+0.2.0 的运行时去配 0.1.1 的共享树，子进程在深处炸，错误信息却只指向断言。
+
+**决定（口径取更严的一侧）**：
+1. 套件**自解析钉住的运行时**：`DSH_BIN` → `./dsh-matrix` → `~/.dsh-matrix`，命中即写回
+   `process.env.DSH_BIN`（必须在 import 之前，见上面的模块加载点）；三者皆无则**大声 skip 并
+   给出 `npm ci --prefix dsh-matrix`**，不再拿 PATH 上的野生 dsh 跑出 4 条指不明的红。
+   golden = 矩阵锁（ADR-0007/0023 的"单一版本真相"），与镜像 `/opt/dsh` 同代，不是"本机碰巧装了什么"。
+2. **HOME 隔离**：共享树改为在 TMP 内用矩阵树自建（`profiles/<name>/node_modules` 直接链到冻结树，
+   即镜像形态），不再借用真实 `~/.dsh`。
+3. 真实 `~/.dsh` 曾被写坏：`profiles/platform` 在 00:49:14 被整体重写、`profiles/platform/
+   node_modules/@deepseek-ai` 在 00:54:10 被**清空**。病根是 `linkProfilePinnedModules()` 的
+   清理按**路径**删除，而 `<moduleDir>/@deepseek-ai` 若是指向另一套安装的符号链接，
+   `rmSync`/`symlinkSync` 就落在**对面那棵树**上。已加 `resolvesInside()` 守卫（删除与写入两处，
+   证明不了"仍在 moduleDir 内"就拒绝），并由 `scripts/test-dsh-profile-link-guard.mjs` 三面钉住。
+
+**回滚点（硬约束②；本单不涉及多消费者共享的计费/授权列）**：
+- 守卫只**跳过**越界改动，不改任何列、不改任何写库路径；要回退就还原 `dsh-profile.js` 里三处
+  `if (!resolvesInside(moduleDir, link))` 调用。反向验证已做：摘掉守卫 → 新测试 2 红，
+  其中一条正是 `the decoy's schemastery was deleted THROUGH the symlink`，与真实事故同形。
+- 运行时解析回退：删掉套件里的 `PINNED_RUNTIME` 段即回到"PATH 上的 dsh"，届时 4 条会退回红。
+
+**验证**：4/4（无任何 env）；此前报红的整批 40 文件 **298/298**；邻近
+`test-dsh-profile-link-guard`+`test-dsh-profile-links`+`test-dsh-template-closure`+
+`test-tool-scope-register-seam` **8/8**；真实 `~/.dsh` 路径集在运行前后 **diff 为空**。
+被清空的平台层已按原代重建：`schemastery`(3.18.1)/`dsh-session`/`dsh-tools`(0.1.1-rc.2) 链回
+homebrew 的嵌套树，`dsh-sdk-jsonrpc-server`(**0.0.1-rc.5**，与 CI 注释记载的旧 bootstrap 同代)
+链回 `/opt/homebrew/lib/node_modules/@deepseek-ai/dsh-sdk-jsonrpc-server`；探针恢复 `true`。

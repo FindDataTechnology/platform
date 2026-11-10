@@ -607,6 +607,32 @@ const RUNTIME_NODE_MODULES = (() => {
   return APP_NODE_MODULES;
 })();
 
+/**
+ * Is `entry`'s PARENT still inside `moduleDir` once symlinks are resolved?
+ *
+ * The cleanup below deletes "stale" entries BY PATH, and a path is not a
+ * location: when any component between `moduleDir` and the entry is a symlink,
+ * `rmSync(join(moduleDir, pkg))` deletes in the tree on the FAR side. Measured
+ * 2026-11-11 — `~/.dsh/profiles/platform/node_modules/@deepseek-ai` was left
+ * EMPTY (every pinned package gone) while the unit-suite log showed only four
+ * unrelated assertion failures; the entry's parent was a link into another
+ * install.
+ *
+ * Returns false whenever containment cannot be PROVEN (dangling link, missing
+ * directory, unreadable path): refusing to delete on a guess is the point. A
+ * skipped cleanup only costs a re-link attempt; a wrong one costs somebody
+ * else's install.
+ */
+function resolvesInside(moduleDir, entry) {
+  try {
+    const root = realpathSync(moduleDir);
+    const parent = realpathSync(dirname(entry));
+    return parent === root || parent.startsWith(root + sep);
+  } catch {
+    return false;
+  }
+}
+
 function linkProfilePinnedModules() {
   const moduleDir = join(DSH_HOME, PROFILE_MODULE_DIR);
   // The deployment may hand the profile its WHOLE tree as one symlink — the
@@ -669,6 +695,12 @@ function linkProfilePinnedModules() {
         continue; // dangling — not ours to judge
       }
       if (target === appRoot || target.startsWith(appRoot + sep)) {
+        if (!resolvesInside(moduleDir, link)) {
+          console.warn(
+            `[dsh-profile] refusing to remove ${pkg} at ${link}: its parent resolves outside the profile module dir (delete-through-symlink guard)`,
+          );
+          continue;
+        }
         try {
           rmSync(link);
           console.log(`[dsh-profile] removed app-tree ${pkg} link from the deployment module dir (module-identity poison)`);
@@ -699,6 +731,14 @@ function linkProfilePinnedModules() {
         }
         if (same) continue;
       }
+      // NEVER delete through a symlinked component: the entry may live in another
+      // install (see resolvesInside).
+      if (!resolvesInside(moduleDir, link)) {
+        console.warn(
+          `[dsh-profile] refusing to clear ${pkg} at ${link}: its parent resolves outside the profile module dir (delete-through-symlink guard)`,
+        );
+        continue;
+      }
       try {
         rmSync(link, { recursive: true, force: true });
       } catch (err) {
@@ -708,6 +748,14 @@ function linkProfilePinnedModules() {
     }
     try {
       mkdirSync(dirname(link), { recursive: true });
+      // Same rule for the WRITE: linking into a directory that resolves outside
+      // moduleDir mutates the far side just like a delete would.
+      if (!resolvesInside(moduleDir, link)) {
+        console.warn(
+          `[dsh-profile] refusing to link ${pkg} at ${link}: its parent resolves outside the profile module dir (delete-through-symlink guard)`,
+        );
+        continue;
+      }
       symlinkSync(source, link, process.platform === "win32" ? "junction" : "dir");
       console.log(`[dsh-profile] linked ${pkg} into the profile node_modules (packaged resolution)`);
     } catch (err) {
