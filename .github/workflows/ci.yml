@@ -70,6 +70,25 @@ jobs:
       - name: dsh adapter boundary (ADR-0023)
         run: node scripts/lint-dsh-adapter.mjs
 
+      # publish-surface-hygiene: the open-source snapshot is what goes to the public
+      # docs repo and what the release chain builds the image from. Its forbidden-pattern
+      # scan is the only thing between an internal name and a public commit, yet nothing
+      # in CI ran it — only a human at release time. That is exactly how
+      # docs/deploy-record-personal-agent-2026-11-10.md (internal registry, gitops repo,
+      # production pod name) broke the build on 2026-11-10 without anyone noticing: the
+      # whole release path was dead until someone tried to cut an image. ~6s, no deps.
+      #
+      # The `if` is load-bearing, not defensive: the built snapshot deliberately does not
+      # contain this script (`scripts/make-public-snapshot.mjs` is in EXCLUDE_PATHS), so in
+      # the mirror repo where CI also runs the file is absent and this step must no-op
+      # instead of failing on a missing module. gitleaks is skipped here — it is not on the
+      # runner, and the secret scan already runs as part of a real release.
+      - name: Publish surface (snapshot gate)
+        if: hashFiles('scripts/make-public-snapshot.mjs') != ''
+        env:
+          SNAPSHOT_SKIP_LINE_CHECK: "1"
+        run: node scripts/make-public-snapshot.mjs --ref HEAD --out dist-opensource/ci-check --skip-gitleaks
+
       # Must precede typecheck/build: web's tsc (TS 5.7) resolves from
       # web/node_modules — without this, npm falls back to the root
       # typescript@7 devDep, which rejects web/tsconfig.json (baseUrl removed).
