@@ -9,7 +9,7 @@
 
 - [x] 2.1 `openspec validate fix-zhiyu-embed-sender-attribution --strict`；验证：绿
 - [x] 2.2 提交 + 隔离 clone 推送；验证：fetch 后远端 tip 的内容含新判据
-- [ ] 2.3 上产后的移动视口浏览器眼（另一访客消息显示其署名、自己的消息仍是「我」）——需下一片镜像【BLOCKED 2026-11-10：镜像节奏，随下一片自动带上；验证时用 390×844 视口打开公开演示房 embed】
+- [x] 2.3 上产后的移动视口浏览器眼（390×844 打开公开演示房 embed）：另一访客 2026-11-07 的问题现在渲染为**「访客 · zhiyu.finddatatech.cloud」左侧灰色气泡**（改前是「我」+ 右侧主色）；四席欢迎行、输入区、无 console 错误同时复验通过。上产镜像链：`sha-45dd8b8`（我剪的片）→ 被并发会话随后滚到 `sha-cdd6237`，两个镜像的 `ZhiyuEmbedPage-*.js` 均含 `e.senderMemberId===E` 判据（从镜像层实测）
 
 ## 实施记录
 
