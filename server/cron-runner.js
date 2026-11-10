@@ -23,7 +23,7 @@ import { runToolTurn as runToolTurnDefault } from "./tool-turn.js";
 import { classifyErrorKind, normalizeUsage } from "./fleet-events.js";
 import { breakerState, recordUpstreamFailure, recordUpstreamSuccess } from "./llm-lane.js";
 import { classifyPresetSetError } from "../dsh-bridge.js";
-import { getFleetDatabase } from "./routes/fleets-db.js";
+import { getFleetDatabase, isPersonaBackedTargetKind } from "./routes/fleets-db.js";
 import { turnTokens } from "./model-budget.js";
 import { retryFastWindowMs, shouldRetryFastFailure, shouldDegradeOverBudget } from "./cron-decisions.js";
 
@@ -1610,6 +1610,8 @@ export function buildClusterDigest({ clusterName, results, policy }) {
       lines.push(`- ${r.name}：${r.status === "skipped" ? `跳过——${r.reason}` : `失败——${r.error || "未知错误"}`}`);
     }
   }
+  // persona-only: 这里的 kind 是结果车道标签（results.push 只产生 skip / a2a / persona），
+  // 不是成员目标类型——审计官成员同样落 kind:"persona"，故本判断已覆盖 persona 族。
   if (policy?.allowParallel && results.some((r) => r.kind === "persona" && r.status === "ok")) {
     lines.push("", "（并行策略下本地 persona 成员仍按序执行——共享运行时一次只能承载一个 persona；仅远端 a2a 成员真正并行。）");
   }
@@ -1900,7 +1902,10 @@ export function attachCronRunner(ctx, { runPersona = null, runA2a = null, runToo
     // round leaves no run instance, no handoffs, no settle behind it. The
     // inner gate in runPersonaTurn stays as the race fallback (bridge flapping
     // between this pre-gate and the turn itself records failed, honestly).
-    if (job.targetType === "persona" && job.sourceTag?.fleetId) {
+    // 审计官（targetType "auditor"）与 persona 同属 persona 族：同一条执行车道、
+    // 同一个运行时。写成 === "persona" 会让审计官回合绕过本前置闸，只落到内层竞态
+    // 兜底，把「运行时就绪失败」记成 failed 而非设计要求的 skipped。
+    if (isPersonaBackedTargetKind(job.targetType) && job.sourceTag?.fleetId) {
       let ready;
       try {
         ready = await awaitRuntimeReadyForJob(ctx, job);
