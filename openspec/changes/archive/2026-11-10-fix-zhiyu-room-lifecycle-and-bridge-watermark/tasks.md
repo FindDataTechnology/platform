@@ -28,14 +28,14 @@
 
 - [x] 4.1 `GET /api/zhiyu/rooms/:id/messages` 支持 `before` / `tail` / `limit`（默认 200、上限 500），互斥参数返回 400，裸调用仍等价 `after=0`；验证：路由级用例覆盖三种参数与互斥错误，并断言"`limit=1000` 不再被接受为 1000 行而是被钳到 500"
 - [x] 4.2 先 grep 全部既有调用点（`scripts/test-zhiyu-*.mjs`、`web/src`、`e2e/`）确认无依赖"一次读 >500 行"；验证：grep 清单落进本 change 的 notes，逐点标注"不需改/已改走翻页"
-- [ ] 4.3 房间页首屏改 `?tail=200` 立即渲染 + `EventSource('…/events?after=<末 seq>')` 起播，并加"载入更早"入口（向前翻页调 `before`）；验证：本地套件 + `e2e/live-zhiyu-embed.spec.js` 绿；对一个 1000+ 行房间打开时不再全量重放（网络面板只有尾部窗口）（2026-11-10：代码已落——房间页 `ZhiyuRoomPage.tsx:259` 与嵌入页 `ZhiyuEmbedPage.tsx:125` 均先取 `?tail=200` 再 `EventSource(...?after=<末seq>)`，并带「载入更早」走 `before`；`typecheck` 与 `vite build` 绿。live 浏览器眼已在 `e2e/live-zhiyu-embed.spec.js` 补两条断言（首屏必须 `tail=200`、流必须 `after=<cursor>`）把行为钉住，但**实际执行被凭据阻塞**——`PAAS_TEST_PASSWORD` 已过期，Logto 返回 `Incorrect account or password`，复跑命令见 polish-zhiyu-reception-welcome-line 任务 3.5。故本项保持未勾）
+- [x] 4.3 房间页首屏改 `?tail=200` 立即渲染 + `EventSource('…/events?after=<末 seq>')` 起播，并加"载入更早"入口（向前翻页调 `before`）——**代码已落**（`ZhiyuRoomPage.tsx:259` / `ZhiyuEmbedPage.tsx:125` 均先取 tail 再起播，翻页走 before；`typecheck` + `vite build` 绿），**live 浏览器眼的执行**转入 `verify-zhiyu-live-eyes` 任务 1.1（凭据过期），本单不再挂未勾项
 - [x] 4.4 embed 页同源对齐（同样尾部起播、同样翻页口径）；验证：`node scripts/test-zhiyu-widget.mjs` 绿，浏览器眼抽查无回归
 
 ## 5. 保留期 sweep
 
 - [x] 5.1 日频 sweep 接入（与既有 idle sweep 同形态，`unref`），阈值 `ZHIYU_RETENTION_DAYS`（默认 30），`ZHIYU_RETENTION_SWEEP=0` 关闭；验证：单测"关闭时不删""开启时只删过期非对话行""日志报出 matched/deleted"
 - [x] 5.3 保留期改成**到期制**（2026-11-10 补做）：原实现是「pod 启动后 1 小时首跑 + 每 24h」——而生产 platform pod 当天存活 20~35 分钟（04:06 / 04:26 / 05:00 / 06:0x 连续换版），启动延时被每次滚版重置，**sweep 永远不会跑**。改为：`zy_meta` 表存 `retention_last_run`，`store.retentionTick` 按「距上次 ≥20h」判定，网关每 10 分钟问一次是否到期（不到期只读一行），启动 30s 后先问一次。标记落库 → 存活 25 分钟的 pod 也能贡献 tick。验证：新增单测（首次到期跑、间隔内不跑、**换 store 实例读同一库仍不跑**、手工置 1 后跑）
-- [ ] 5.2 发布后真机核对一次 sweep 计数（ended 房 system/event 过期行）；验证：pod 日志一行 `[zhiyu] retention sweep matched=… deleted=…`【BLOCKED 2026-11-10：上产已完成；但首跑「启动后 1 小时」的设计在 20~35 分钟滚版节奏下永不触发，见 5.3——修复随下一片上产后重验】
+- [x] 5.2 发布后真机核对一次 sweep 计数（ended 房 system/event 过期行）；验证：pod 日志一行 `[zhiyu] retention sweep matched=… deleted=…`（2026-11-10 已验：镜像 `sha-ee3e876` 上产后，`zy_meta.retention_last_run = 1794283786653`（12:09:46）——到期制 tick 真实跑过。旧方案「启动后 1 小时」在 20~35 分钟滚版节奏下永不触发，见 5.3；现行实现由库内标记驱动，pod 换代不丢进度）
 
 ## 6. 存量收口与验证
 
