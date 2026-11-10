@@ -510,3 +510,60 @@ runner 依旧拿不到裁决，对外依旧一个字节发不出去。
 没先查**它们所在舰队是否在调度**。前两次是「步数上限」和「escalate 措辞」。
 这次的判据应该是：**任何"停用/清理"建议，先查它的上级作用域是否生效**（舰队状态 →
 岗位 enabled → job 是否已排），否则改的是个不会被执行的东西。
+
+---
+
+## 十三、观测口径落进代码：`scripts/observe-personal-agent-gates.cjs`（2026-11-11）
+
+### 13.1 为什么固化
+
+此前每小时手写探针到 `/tmp` 再 cp 进 pod，**被系统清掉过三次**；而且 §12.10 定的新口径
+（tool 岗 preset 错不计入真失败率）只写在文档里、没落进代码。口径与实现分家就会各漂各的。
+
+### 13.2 脚本做了什么
+
+| 能力 | 说明 |
+| --- | --- |
+| 双口径 | 累计（`>= DEPLOY`）与近 24h 并列输出 |
+| 失败率拆两半 | `detail.reported=true` 单列「已报数被早停」 |
+| **tool 岗 preset 错单列** | `Unknown agent preset` 且该岗 `target_kind='tool'` → 计数但**不计入真失败率** |
+| 真失败率 | `REALFAIL` 行：`(失败 - 已报数 - tool岗错) / 回合` |
+| 自带闸门 | `GATE` 行按 ①≥20 ②≥90% ③`route=deputy`≥5 直接判达标 |
+| 全只读 | 所有 DB `readonly: true`，除 stdout 不写任何东西 |
+| 可换基线 | `BASE` / `CELLS_ROOT` / `DEPLOY_MS` / `TURN_WINDOW_H` 均可 env 覆盖 |
+
+用法：
+
+```bash
+P=$(kubectl --context cheap-ts -n fd-prod get pods -o name | grep 'platform-' | grep -v demo | head -1 | cut -d/ -f2)
+kubectl --context cheap-ts -n fd-prod cp scripts/observe-personal-agent-gates.cjs "$P:/tmp/probe.cjs" -c platform
+kubectl --context cheap-ts -n fd-prod exec "$P" -c platform -- node /tmp/probe.cjs
+```
+
+### 13.3 首次实跑就把读数纠正了（同一批数据）
+
+| 指标 | 旧口径（手写探针） | 新口径（本脚本） |
+| --- | --- | --- |
+| 失败 | 20 | 真失败 **11** |
+| 真失败率 | 20/61 = **33%** | **11/61 = 18%** |
+| `ERR` 第一位 | **`Unknown agent preset` ×6** | **上下文压缩早停 ×4** |
+
+**差了近一倍，且头号成因被换掉了。** 此前每轮把 `Unknown agent preset` 排在 ERR 第一位，
+实际掩盖了真正的头号成因（压缩早停）。
+
+### 13.4 闸门结论不受口径影响
+
+| 闸门 | 实测 | 判定 |
+| --- | --- | --- |
+| ① 量 | 14/20 | FAIL |
+| ② 非空率 | 100% | PASS |
+| ③ 可裁 | 3/5 | FAIL |
+
+**结论仍是「未达标」**——口径修正只改变失败率的解释，不改变闸门判定。这点很重要：
+它说明闸门判据本身是稳的，此前错的只是旁证读数。
+
+### 13.5 后续纪律
+
+- 每小时观测**固定用这个脚本**，不再手写 `/tmp` 版本；
+- 若需改口径，**改脚本 + 在此记一行**，不要只改文档；
+- `scripts/` 不在 biome lint 范围（与既有探针一致），故靠 `node --check` + 实跑自证。
