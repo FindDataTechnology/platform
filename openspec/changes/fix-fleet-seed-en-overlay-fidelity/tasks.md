@@ -32,7 +32,17 @@
 - [x] 3.4 反向验证：删掉刚补的编导段 → 锚点扫描重新报 `真源+测试钉住 / dispatch/派活`；
       还原后缺项 0
 
-## 4. 后续（本单不做）
+## 4. 其余候选逐个跟进（同一判据）
 
-- [ ] 4.1 service-desk / invest-morning / intel-brief / content-factory / product-intro / architect
-      按 1.4 的方法逐个补（每个都要逐句对读，不靠比例）
+- [x] 4.1 `company-fleet` → 缺项 3 → **0**（en/zh 1.00 → 2.83），已随本单首个提交上产
+- [x] 4.2 `service-desk-fleet` → 缺项 3 → **0**（en/zh 1.14 → 3.46）
+  - zh 第 1 句还漏了一处承诺「**不整体失败**」（现 en 补 `instead of failing as a whole`）；
+  - 第 2 句「恰 3 岗满编无引用岗」整句缺失 → 补 `Exactly 3 posts, fully staffed, with no reference post.`；
+  - 第 3 句编导段整句缺失 → 补 `event edge bot:{{SERVICE_BOT}}` 入站唤醒、bot 为运营期通道实例
+    （缺位由运行期如实判定）、一线 `reports upward`、组长可 `dispatch` 直接派单；
+  - 第 4 句铸造/真源样板缺失 → 补 packId/agents/placeholders + source of truth + pinned by test；
+  - **锚点集在本轮扩了两条**（`{{SERVICE_BOT}}` 占位符、`不整体失败`），因为 company-fleet 那轮
+    的六条锚点覆盖不到这两类——判据要随证据扩张，而不是只用一开始想到的那几条；
+  - 反向验证：删掉编导段 → `{{SERVICE_BOT}} / dispatch / 入站唤醒 / report 上行` 四个锚点同时报缺
+- [ ] 4.3 `invest-morning` / `intel-brief` / `content-factory` / `product-intro` / `architect`
+      按同一方法逐个补（每个都要逐句对读，不靠比例）
