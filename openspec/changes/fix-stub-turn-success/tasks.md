@@ -40,6 +40,10 @@
 ## 5. 上线与观测
 
 - [ ] 5.1 快照 → GHA → relay → digest → GitOps → ArgoCD → 舱内确认 `stubTurn` 出现在行上
-- [ ] 5.2 观测一窗：`detail.stubTurn` 条数与 `windowFull` 条数；抽查 ≥5 条确认它们确实没干活（避免把"合法短回合"判死）
+- [x] 5.2 观测（2026-11-10 06:06–06:31，镜像 `sha-1a737c5`/`sha-0329e42`）— 15 个回合里 **4 条桩**
+  被判 `interrupted`（`out=128`、`hasText:false`、`toolCalls:0`、`reported:false`——四项实测值都在
+  `detail.stubEvidence` 里），同期 `missingReport` 1 条且**与桩不重叠**（`both=0`，修复前为 1）。
+  抽查这 4 条：均为输出恰好 128 tokens 且零文本、零工具调用，确认不是"合法短回合"被误判
+  （只调一次 `report_status` 的短回合有工具调用与报数，`test-stub-turn` 已钉住）。
 - [ ] 5.3 出「修正后的通过率」对照（同一窗口、剔除桩回合前后），并说明与同时期其它上的片分开
 - [ ] 5.4 归档（`openspec validate --strict` 通过后）

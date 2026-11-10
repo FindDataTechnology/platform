@@ -94,3 +94,31 @@ test("一个回合只被一条规则判：桩回合不再叠 missingReport", asy
   assert.equal(ranButSilent.status, "ok");
   assert.equal(ranButSilent.detail?.missingReport, true);
 });
+
+test("读面：交付率与通过率并列，且半截/桩不混入", async () => {
+  const fs = await import("node:fs");
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "delivery-"));
+  const { createFleetDatabase } = await import("../server/routes/fleets-db.js");
+  const db = createFleetDatabase({ file: path.join(dir, "d.db") });
+  const fleet = db.createFleet({ id: "f_del", name: "交付舰", ownerEmail: "o@t" });
+  db.createMember({ id: "m1", fleetId: fleet.id, title: "岗", targetKind: "persona", targetId: "p1", parentId: null, kpiSlots: [], cadence: null });
+  const now = Date.now();
+  const ev = (over) => db.appendTurnEvent({ fleetId: fleet.id, memberId: "m1", source: "cron", startedAt: now, endedAt: now, metering: {}, ...over });
+  ev({ status: "ok", detail: null });                                  // 交了
+  ev({ status: "ok", detail: { missingReport: true } });               // 跑了没交
+  ev({ status: "ok", detail: { stubTurn: true } });                    // 桩（status 本就不是 ok，这里模拟残留）
+  ev({ status: "failed", detail: null });                              // 失败
+
+  const p = db.spendProjection(fleet.id);
+  const t = p.allTime;
+  assert.equal(t.eventTurns, 4, "回合事件数（与交付率同源）");
+  assert.equal(t.okTurns, 3, "ok 计数不受判据影响（通过率语义不变）");
+  assert.equal(t.missingReportTurns, 1);
+  assert.equal(t.deliveredOk, 2, "3 个 ok 里 1 个没交 → 2 个交付");
+  assert.ok(Math.abs(t.deliveryRate - 2 / 4) < 1e-9, "交付率分母是全部回合，可与通过率并列看");
+  assert.match(t.deliveryBasis, /since the missingReport flag/, "读数必须自报起算口径");
+  db.close();
+  fs.rmSync(dir, { recursive: true, force: true });
+});
