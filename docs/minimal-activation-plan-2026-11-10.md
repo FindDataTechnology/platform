@@ -311,3 +311,67 @@ node scripts/verify-agent-scenarios.mjs
 ```
 
 **这才是「如实」的样子**：不是报错，是明确告诉你缺哪一条、怎么补。
+
+## 八、启用命令已填实（2026-11-10 08:xx 实测取值）
+
+前面 §3.3 的 curl 是占位符。这里把实测值填进去，到时直接执行，不用再查。
+
+### 目标与候选
+
+| 项 | 实测值 |
+| --- | --- |
+| cell | `1da519d4c1c0bf89` |
+| 舰队 | `fleet_1792719144128_qap1vx`「公司式集群」 |
+| **deputy 候选（memberId）** | **`m_1793223622441_akv3fj`** |
+| 岗位 | 常务岗，`persona`，preset `user.preset-2` |
+| 节奏 | `*/20 * * * *`（每 20 分钟） |
+| 72h 表现 | **159 回合 / 70 ok / 撞墙仅 5 次（3%）** —— 全舰队最健康、最活跃 |
+| 当前 delegation_policy | **未设置** |
+
+为什么选它：deputy 必须是**本舰队的 persona 岗位**（`deputyGuard` 按回合归属校验），
+而它是唯一一个「persona + 高频 + 撞墙率低」三样都占的。CEO 虽然也 persona，但
+`0 * * * *` 且撞墙更多；其余部门岗都是日更，队列消化速度不够。
+
+### 一条 PUT（把 `dailyBudget` 先给 5）
+
+```bash
+curl -s -X PUT "http://<cell>/api/fleets/delegation-policy" \
+  -H 'content-type: application/json' \
+  -H 'cookie: <owner cookie>' \
+  -d '{"scope":"fleet","fleetId":"fleet_1792719144128_qap1vx","policy":{
+        "enabled":true,
+        "deputyMemberId":"m_1793223622441_akv3fj",
+        "maxSeverity":"normal",
+        "dailyBudget":5,
+        "digest":"daily"
+      }}'
+```
+
+**改完必须回读**（本仓有过 PUT/PATCH 返 200 但字段没落库的先例）：
+
+```bash
+curl -s "http://<cell>/api/fleets/delegation-policy?scope=fleet&fleetId=fleet_1792719144128_qap1vx" \
+  -H 'cookie: <owner cookie>' | python3 -m json.tool | grep -A6 policy
+```
+
+判据：`enabled: true`、`deputyMemberId` 等于上面那串、`dailyBudget: 5`。
+
+### 收回
+
+```bash
+curl -s -X PUT "http://<cell>/api/fleets/delegation-policy" \
+  -H 'content-type: application/json' -H 'cookie: <owner cookie>' \
+  -d '{"scope":"fleet","fleetId":"fleet_1792719144128_qap1vx","policy":{"enabled":false}}'
+```
+
+`enabled:false` 后新条目全部回落 owner，**已裁决的不追溯**（设计取舍）。
+
+### 开之前必须满足的两条（当前状态）
+
+| 前置 | 当前 | 何时满足 |
+| --- | --- | --- |
+| 上产后新建决策项 ≥ 20 | 约 5–8 条 | 约 2026-11-11 05:00 之后 |
+| 新条目 `category` 非空率 ≥ 90% | **5/5 = 100%** | 已满足 |
+
+所以唯一还差的是**量**，等 24h 窗口滑过去即可。观测任务每小时会报这两个数，
+达标时它会提醒——**但它不会自己开**（我已明确禁止它代改）。
