@@ -285,6 +285,7 @@ const EXCLUDE_PREFIXES = [
   "docs/dsh-lock-peer-deadlock.md", // internal handoff: private CI runner repo + TCR secrets
   "docs/queue-backlog-runbook.md", // internal ops runbook: names the private registry + a real outage
   "docs/multi-agent-collaboration-explore.md", // internal defect ledger: private repo names, incident forensics, production coordinates
+  "docs/decision-sheet-2026-11-10.md", // internal decision sheet: cell ids, quota figures, budget trade-offs
 ];
 
 const EXCLUDE_GLOBS = [
