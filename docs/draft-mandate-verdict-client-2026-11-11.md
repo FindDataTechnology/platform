@@ -1,4 +1,10 @@
-# 起草 · 在 `agent-runner/index.js:112` 注入 `mandateVerdictClient`（**待批，未落地**）
+# 已落地 · 在 `agent-runner/index.js:112` 注入 `mandateVerdictClient`
+
+> **2026-11-11 已按用户全权授权落地**：提交 `a5ca95d9b`，两文件 42 行纯插入。
+> 验证：`node --check` 双通过、agent-runner 五套 34 项全绿、outbound-gate/fleet-delegation/
+> personal-auditor 全绿、四种 env 组合的「缺一即不注入」实测符合预期。
+> 回滚：删 `MANDATE_VERDICT_URL` 与 `MANDATE_VERDICT_TOKEN` 即回 `no_verdict_client`。
+> 以下保留起草时的判断与判据原文，便于复核。
 
 > 只起草。本轮**没有改任何代码**。下面是需要批准的补丁、判据、回滚点与验收。
 
