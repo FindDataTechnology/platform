@@ -305,4 +305,30 @@ resolve — those rows are dead on this dsh"。
 
 **§3.1 判定**：纯测试夹具改动，不参与运行时 ⇒ **不单独出片**，随下一片带上。
 
-**模块 4 剩余**：`test-persona-park-lane` 5 条（park 被拒/回退重启的另一族，需 cron/persona 方向）。
+**模块 4 剩余**：~~`test-persona-park-lane` 5 条~~ —— **已修，见 4b。**
+
+---
+
+## 模块 4b · persona-park 5 条 —— 结论（2026-11-10 已修，纯夹具改动）
+
+**结论**：与 4a **同一个根因**，不是 park 逻辑坏了。
+
+**定位（同一套插桩）**：
+```
+### P1 ready={"ok":true}
+### P2c modeled={"ok":false,"err":"post model resolution unavailable (catalog/model roster unreachable) …"}
+（连"切 preset"都没走到 ⇒ 回合在 park 之后的模型归一化处失败）
+```
+
+**纠正一条误读**：交接时把这 5 条记成"park 被拒 / live session composition mismatch"。
+实际那句日志是**别的用例有意触发的**（`refusal` 那条靠 `refuse:` 造 refused 以测回退路径），
+不是这 5 条的原因。5 条的真实死因是 `fleetJob()` 带 `sourceTag.fleetId` 而夹具缺
+`resolveFleetModel`（113233eb8 / ledger E28 的规矩：带舰队归属解析不到 post model ⇒ 回合失败）。
+
+**修法**：照既有形状补 `resolveFleetModel` + `switchModelTo`（与 4a 完全一致的形状）。
+
+**验证**：该文件 **9/9 绿**（原 5 红）；**反向验证**——去掉两个 seam → 5 红原样复现
+（4 pass / 5 fail），还原后 9/9；相邻 cron/fleet 套件 **54/54 绿**；biome 干净；
+`server/cron-runner.js` 未被改动（插桩后已还原，`git diff` 为空）。
+
+**至此模块 4 全部 8 条红消除（3 + 5），且全部是夹具落后于新契约，产品代码零改动。**
