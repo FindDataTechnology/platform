@@ -18,8 +18,12 @@
 - [x] 3.1 改后该文件不再卡在壳断言（推进到 304 行）
 - [x] 3.2 `biome check scripts/test-cell-gateway.mjs` 无告警
 
-## 4. 暴露出来的下一层（不属本单）
+## 4. 暴露出来的下一层（已由另一单解掉）
 
-- [ ] 4.1 `the restarted cell must sync its session list over the proxied WebSocket`
-      （`scripts/test-cell-gateway.mjs:304`，实测 57–99s 后失败）——与本次改动无关，
-      但 unit 车道变绿的前置条件；归 cell 启动/gateway 方向的所有者
+- [x] 4.1 `the restarted cell must sync its session list over the proxied WebSocket`
+      （`scripts/test-cell-gateway.mjs:304`，实测 57–99s 后失败）
+  - **已解**：根因是网关的空闲存活记账——`lastTraffic` 记在 fork 而非"开始服务"、挂着的 WS
+    不算流量、`if (pending) return pending` 不刷新，导致 cell 在 dsh 就绪前被 SIGTERM，
+    `ctx.session` 从未建立，于是 `sessions` 帧永远发不出来。修在 `fix-cell-idle-liveness`
+    （`404d1e332`）。
+  - 实证：该文件连跑 **4 次全绿**（45s / 42s / 75s / 79s），修复前 3 次里 2–3 次红。
