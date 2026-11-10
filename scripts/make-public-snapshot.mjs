@@ -229,13 +229,13 @@ const EXCLUDE_PATHS = new Set([
   // not part of the OSS distribution (2026-10-16, forbidden-pattern scan hit).
   "docs/ciyuan/home-content.html",
   "docs/ciyuan/home-content.baseline-2026-10-05.html",
-  // 生态选品调研三份（2026-10-31 forbidden-pattern scan hit）：文中对照说明主源码仓
-  // `fd-craw-private` 是 PRIVATE、不能作为被第三方爬取的源——这是内部发布门判断依据，
-  // 不是在描述对外能力。同 zhiyu 运维材料一类：真源在私有仓，属内部规划文档，
-  // 不入公开快照。
-  "docs/ecosystem/client-matrix.md",
-  "docs/ecosystem/marketplace-landscape.md",
-  "docs/ecosystem/skill-market-registration.md",
+  // 生态调研三份（2026-10-31 曾因禁品扫描排除；2026-11-10 撤除排除）：
+  // 排除的理由是文中点名了私有仓，但那三份**早已在公开仓里、且与本地逐字节相同**
+  // （实测各命中私有仓名 1 次）——守的是一个已经失守的东西，副作用却是它们被永久冻结：
+  // 本脚本是 git init + 单提交的整树替换（见第 668 行），排除的文件下次发布会从公开仓
+  // 消失，此后改本地这份公开面不会跟上、也没有任何测试会红。
+  // 处置：把三份里的私有仓名改写成「主源码仓（私有）」，语义不变而暴露面比线上现状更小，
+  // 然后移出排除，让它们跟随快照正常更新。禁品扫描在下面照常把关。
   // 跨仓注释交付回执（add-mcp-supply-annotations / add-skill-display-annotations，
   // 2026-11-04 禁品扫描拦下）：tailnet IP、cheap-8 节点名、双栈分裂取证——同 yongyi/
   // zhiyu 运维材料一类，真源在私有仓，属内部运维文档，不入公开快照。

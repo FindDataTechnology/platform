@@ -57,7 +57,7 @@ ChatGPT connectors 审核制）不在本轮范围——本轮的判据就是「�
  FindDataTechnology/platform            ← PUBLIC
 ```
 
-对照：主源码仓 `fd-craw-private`（GitHub origin 同名）是 **PRIVATE**，不能被第三方爬取，
+对照：主源码仓（同一 GitHub 组织下的私有仓，origin 同名）是 **PRIVATE**，不能被第三方爬取，
 **也绝不应作为公开投影源**——公开内容一律出公开仓。
 
 由此得出一条分界线：
