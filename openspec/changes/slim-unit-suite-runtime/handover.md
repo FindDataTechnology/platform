@@ -175,6 +175,57 @@ test-tool-scope-register-seam.mjs:99  a scoped registration never leaks to the g
 | 6 已修（归档卫生 1 条计入当日红） | 1 |
 | **合计** | **22 + 1 = 23** |
 
+---
+
+## 模块 0 · 结论（2026-11-10 已修；原判「装矩阵即绿」不成立）
+
+**可执行序列（本机实测跑通）**
+
+```bash
+cd <paas repo>
+# 1) 装矩阵（file: 依赖在仓内 samples/，8 秒）
+NODE_OPTIONS=--max-old-space-size=8192 npm ci --prefix dsh-matrix
+#    → dsh-matrix/node_modules/@platform/supply-probe-bundle 存在
+#    （gitignore 覆盖 dsh-matrix/node_modules，不会误提交）
+
+# 2) 造共享树（探针 dshRuntimeAvailable() 看的是 $DSH_SHARED_HOME，默认 ~/.dsh）
+#    用临时树，不动开发机真实 ~/.dsh
+rm -rf /tmp/dsh-shared && mkdir -p /tmp/dsh-shared/profiles/platform
+ln -sfn "$PWD/dsh-matrix/node_modules" /tmp/dsh-shared/profiles/node_modules
+ln -sfn "$PWD/dsh-matrix/node_modules" /tmp/dsh-shared/profiles/platform/node_modules
+DSH_SHARED_HOME=/tmp/dsh-shared node --input-type=module \
+  -e 'const {dshRuntimeAvailable}=await import("./scripts/lib/dsh-available.mjs"); console.log(dshRuntimeAvailable());'
+#    → true（false 时该套件会打印 [skip] 并整体跳过——注意那是"跳过"，不是"绿"）
+
+# 3) 复跑（两个 env 都要给）
+DSH_SHARED_HOME=/tmp/dsh-shared \
+DSH_BIN=$PWD/dsh-matrix/node_modules/@deepseek-ai/dsh/lib/bin.js \
+  node --test --test-timeout=180000 scripts/test-session-resume.mjs
+#    → tests 4 / pass 4 / fail 0（约 116 秒）
+```
+
+**为什么不给 `DSH_BIN` 会红（两个真缺陷，已修）**
+
+1. 该测试的 `boot()` 原本**硬编码 `command: "dsh"`**，尽管文件头写着"设 DSH_BIN 指向矩阵"。
+   于是永远跑 PATH 上的全局 homebrew dsh（**0.1.1-rc.2**），而仓内与 dsh-matrix 都钉
+   **0.2.0-rc.2**。全局那版的 `healProfilesModuleFallback` 拒绝本套件造的共享树形状：
+   `dsh: …/profiles/node_modules/@deepseek-ai/dsh exists and is not a symlink`。
+   → 修法：`const DSH_COMMAND = process.env.DSH_BIN || "dsh";`（与 dsh-bridge.js 同优先级）。
+2. 持久化探针还在用 0.2.0 的**死名 `loadStored`**（报 `… loadStored is not a function`）。
+   产品侧早迁到原生 `stat(id)`（`platform-preset-bridge.js` 的 isPersisted：先 stat 后
+   loadStored 兜底），`docs/wanxing-multi-harness-runtime-explore.md §4` 记作「0.2.0 把内部
+   seam 静默更名而不留旧名（loadStored→stat）」，修号 `8c3a44b`。
+   → 修法：探针照抄产品判据（stat 优先、loadStored 兜底、都没有就明说缺探针）。
+
+**验证**：4/4 绿（116s）；与 `test-cell-isolation` 并发 **5/5 绿**；**反向验证**——把 command
+改回硬编码 `"dsh"` → 4 条立刻复现红且报的正是那条 symlink 错误；biome 干净。
+
+**⚠️ 一条必须记住的假绿**：`DSH_SHARED_HOME` 没设时该套件打印
+`[skip] shared dsh install unavailable` 并输出 `tests 1 / pass 1`——**看着像绿，其实是 4 条全跳过**。
+判据要同时看用例数与 `[skip]` 行。
+
+---
+
 ## 复现与口径
 
 ```bash
