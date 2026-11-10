@@ -442,3 +442,37 @@ HAVING pending > 0;
   `{"obs_cursor":5108,"max_rowid":5186,"pending":78,"tokens":0,"runs":0,"truncated_runs":0,"last_error":"daily_budget_exhausted","gaps":8}`；
   第 5 步用人工构造的 before/after 对验过 `HELD` 与 `NO_RUN` 两条分支（`truncated+1 且 obs 未变` → HELD；
   两份相同快照 → NO_RUN），确认判据不会把「没跑」误报成「扣住」。
+
+## 6. 生产证据与由此暴露的新缺陷（2026-11-11 只读取证）
+
+- [x] 6.1 **「扣住游标」在生产已被自然触发，且判据非空**。目标
+  `d-fleet_1793411839219_jv6bm9` / `m_1793411839219_ld494z`（非人为探针，是线上自然运行）：
+
+  ```
+  distill_state:  last_error=extract_truncated  gaps=1  updated_at=2026-11-10T13:38:45.659Z
+                  note_cursor=2026-11-08T18:51:58.936Z   handoff_cursor=2026-11-09T21:04:25.168Z
+  该 project 实际材料：notes total=174  max_updated_at=2026-11-10T13:30:58.859Z  未游标化=54
+                      handoffs total=2  max_created_at=2026-11-10T13:30:50.474Z  未游标化=1
+  owner 当日账本：runs=4  truncated_runs=3  tokens=212,242
+  ```
+
+  **为什么这算证据（而前面的窗口不算）**：游标之后**确实存在**未处理材料（54 条 note + 1 条 handoff），
+  而两条游标都停在截断之前——旧代码会在该次调用后无条件把这些游标推到最新并置 `last_error=null`，
+  新代码则停在原地并留下 `extract_truncated`。材料因此**没有被跳过**，这是 2.2 要证明的那件事。
+  `obs_cursor=0` 段是空的（该 project `observations count=0`），所以判据落在 note/handoff 两条游标上，
+  不是靠「恒为 0 的观测游标」凑出来的。
+
+- [ ] 6.2 **由此暴露的新缺陷：扣住之后没有任何重试来源，材料会滞留**。
+  实测：`next_attempt_at` 的重试时点已过 **162 分钟**，而 `distill_state.updated_at` 仍停在
+  `2026-11-10T13:38:45Z`——三小时内一次都没重试。原因是两条链路都不覆盖这种情况：
+  - `holdCursorForTruncation()` 只置 `last_error` + `next_attempt_at`，**不把 key 放回 pending**，而
+    `distillOne` 开头已 `this.pending.delete(key)`；
+  - `fallbackScan()` 对 d-根只按 **观测 lag** 判（`maxObservationRowid - obs_cursor >= 200`），
+    而该 project 观测数为 0 → lag 恒 0 → **永远不会被兜底扫到**。u-根那条分支才看 note/handoff lag。
+
+  后果：d-根里「材料只在 note/handoff、且被截断扣住」的 project，扣住是对的、重试却不会发生，
+  54 条 note 会无限期滞留——属于「任务挂着 queued 却不在链上」的同族问题。
+  **修法方向（不在本 change 执行，留作下一项）**：d-根 fallback 纳入 note/handoff lag（与 u-根对称），
+  或 hold 后把 key 带退避重新放回 pending；两者都需配一条「hold 后 N 分钟内必有二次尝试」的测试。
+  verify（补上时用）：构造「观测为 0、note 未游标化、每次必触顶」的 d-根，断言第二轮会被重新调度
+  而不是静默停住。
