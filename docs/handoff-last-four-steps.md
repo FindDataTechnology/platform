@@ -126,6 +126,7 @@ gh api repos/FindDataTechnology/platform/contents/docs/ecosystem/client-matrix.m
 | 真闸门验收 | `node scripts/make-public-snapshot.mjs` → 2184 文本文件零禁词、gitleaks 干净，三份确实进了 `docs/ecosystem/` |
 | 新增测试 | `scripts/test-docs-links.mjs` 多一条：产品深链指向的文档不得出现在排除清单里 |
 | 新增 CI | `ci.yml` 加 `Publish surface (snapshot gate)`，带 `hashFiles` 守卫（镜像仓没有该脚本，裸跑会 MODULE_NOT_FOUND） |
+| **该闸门的触发缺口（明记，未解）** | 现下它**不会真的触发**：`fd-craw-private`（私有 GitHub 仓，唯一有这个脚本的仓）的 `release/cell-session-persona` 停在 `d6992da07`（2026-11-08），而 routinely 跑 CI 的 `scs001/platform-image-verify` 没有该脚本（步骤恒 no-op）。要么把该仓分支同步、要么另找落点。**别把「加了 CI 步骤」当成「以后会被挡住」** |
 
 **顺带修掉的另一个破损**：那次真闸门跑出 3 处命中在
 `docs/deploy-record-personal-agent-2026-11-10.md`（内部镜像仓、gitops 私有仓、生产 pod 名），
