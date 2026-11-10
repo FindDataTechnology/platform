@@ -921,3 +921,62 @@ test("worker 回合失败结算也带 carrier=worker（车道不得为 null）",
   engine.setSlotDispatcher(null);
   process.env.TASK_WORKER_MAX = "2";
 });
+
+// ── 采集器事实必须穿过 worker 车道的重建（2026-11-11）─────────────────────
+//
+// worker-slots 在 ok 路径**重建**了一个 outcome 对象（它需要加 hollow 标记），
+// 而重建时漏掉了三样结算层要用的东西：
+//   · reported      → 桩判据与交付契约都读 `reported === true`，
+//                     丢了它等于「worker 回合永远没交报」→ 假桩、假 missingReport
+//   · contextWindow / inputTokens → `windowFull` 永远算不出来
+// 后者的证据是硬的：2026-11-10 上产的溢出可观测，24h 内 `detail.windowFull` 0 条，
+// 而同一窗口里比值 ≥95% 的回合有 75 条（实测 479 个带窗口的 turn）。
+class FactsBridge extends FakeBridge {
+  async prompt(sessionId, blocks) {
+    this.prompts.push({ sessionId, blocks });
+    // 采集器看到的两样事实：解析到的窗口 + 一次 usage（撞到 95% 以上）
+    this.emit({ method: "session.event", params: { event: { type: "request/context", data: { contextWindow: 128000 } } } });
+    this.emit({
+      method: "session.event",
+      params: {
+        event: {
+          type: "assistant/message",
+          data: { message: { content: [{ type: "text", text: "扫描完成" }] }, usage: { input: 130000, output: 300 } },
+        },
+      },
+    });
+    // 报数：tool/call + tool/result（reported 只在 result 回来时置真）
+    this.emit({ method: "session.event", params: { event: { type: "tool/call", data: { callId: "c1", name: "mcp__fleet__report_status", arguments: "{}" } } } });
+    this.emit({ method: "session.event", params: { event: { type: "tool/result", data: { message: { source: { callId: "c1" }, content: [{ type: "text", text: "ok" }] } } } } });
+    await new Promise((resolve) => { this.release = resolve; });
+    this.emit({ method: "session.status", params: { status: "idle" } });
+  }
+}
+
+test("worker 回合把 reported / contextWindow / inputTokens 交给结算层", async () => {
+  await bootEngine();
+  process.env.TASK_WORKER_MAX = "1";
+  const events = [];
+  const ctx = makeCtx(events);
+  const recorded = [];
+  ctx.recordFleetTurnEvent = (_task, outcome) => recorded.push(outcome);
+  attachWorkerPool(ctx, { spawnBridge: (p) => new FactsBridge(p) });
+
+  const t = engine.createManualTask({ prompt: "facts", persona: "facts-1", initiator: "s1" });
+  for (let i = 0; i < 60 && recorded.length === 0; i++) {
+    const b = FakeBridge.byPersona.get("facts-1");
+    if (b?.release && b.prompts.length) b.release();
+    await settle();
+  }
+  assert.equal(recorded.length, 1, "the round must reach the ledger");
+  const out = recorded[0];
+  assert.equal(out.reported, true, "worker 回合交过报 → reported 必须为 true（否则被判假桩/假欠报）");
+  assert.equal(out.contextWindow, 128000, "解析到的窗口必须穿过重建");
+  // lastInputTokens = input + cacheRead（本回合没给 cacheRead，故等于 input），
+  // 不含 output —— 断言的是"采集器记的那个量"，不是我自己算的量。
+  assert.equal(out.inputTokens, 130000, "撞墙时的输入量必须穿过重建（input+cacheRead 高水位，不含 output）");
+  releaseAll();
+  engine.setSlotDispatcher(null);
+  process.env.TASK_WORKER_MAX = "2";
+  void t;
+});

@@ -300,6 +300,19 @@ export function attachWorkerPool(ctx, { spawnBridge = null, idleReapMs = IDLE_RE
       usage: result.usage ?? null,
       text: result.text ?? null,
       ...(Array.isArray(result.toolBlocks) ? { toolBlocks: result.toolBlocks } : {}),
+      // The collector's facts must survive this rebuild (2026-11-11). This
+      // object used to carry only usage/text/toolBlocks, so every worker round
+      // silently lost three facts the settlement layer judges on:
+      //   • reported — the stub guard and the delivery contract both read
+      //     `reported === true`; dropping it made every worker round look like
+      //     it filed nothing (false stub / false missingReport).
+      //   • contextWindow / inputTokens — `windowFull` could never fire, which
+      //     is why the overflow observability shipped on 2026-11-10 reported 0
+      //     rows in 24h while 75 rounds in the same window were actually at
+      //     ≥95% of the capacity (measured, not inferred).
+      reported: result.reported === true,
+      contextWindow: Number.isFinite(result.contextWindow) ? result.contextWindow : null,
+      inputTokens: Number.isFinite(result.lastInputTokens) ? result.lastInputTokens : null,
       ...(produced ? {} : { hollow: true }),
     });
   }
