@@ -25,6 +25,33 @@
   - **2026-11-10 实况：此条不成立，先别勾。** 演练证明探针用 runner 级 key（`/models` 200），而回合的 403 来自 agent 自己钉的 `pk_…`（已失效）；两把不是同一把 ⇒ 探针永远 pass ⇒ 永不 parking。这是设计盲点，不是分类器判据问题，详见 `measurements.md` §8。
   - 前置条件改为两条之一：(a) pin 捕获发生在探针之前，或 (b) 探针用子进程实际持有的那把 key。做完任一条再回来跑本条的复现。
   - 补丁 `f1de6a468` 已完成的是「让下一次失败自证原因」：三层里每个非决策分支现在都会写明 why。上产与 pod 内验收（platform + 两个 runner 三处均 `grep` 命中、BUILD-INFO 基线核对）见 `measurements.md` §9；此刻无活样本，warn 按设计沉默。
+  - **2026-11-10 晚·挂起（SUSPENDED）**：前置条件已补齐（探针改读子进程那把 key、词表认 403
+    `SUBSCRIPTION_NOT_FOUND`），修复也已回到 platform 片（`sha-528eea6`，pod 内
+    `billingKeyFromHome=1` / `finalStatus=3` / `report-contract.js=1`，见 §13）。**剩下的唯一阻塞是
+    权限：本任务要的那一次 `resume` 需要 owner 会话，而我没有、也不伪造身份。** 故挂起，不勾、不作废。
+
+    **所需接口（两条，任选其一；都要求 owner 身份）**
+
+    | 入口 | 形态 | 作用 |
+    |---|---|---|
+    | `POST /api/cron/:id/resume` | `server/routes/cron.js#router.post("/:id/resume")`（挂载于 `#app.use("/api/cron", router)`） | 直接 `cron.resumeJob(id)`，解除 job 级 pause |
+    | `POST /api/fleets/:id/members/:mid/resume` | `server/routes/fleets.js#router.post("/:id/members/:mid/resume")`（经 `requireOwnedFleet`） | 置 `cadence.enabled=true` 并 `runReconcile`，成员级解除 |
+
+    **为什么我打不进去（实测，不是没试）**：`3100` 是网关（`node gateway/index.js`），无会话即 `401`；
+    cell 的 `/api/cron` 桥要求「loopback **且不带** `x-forwarded-email`」（`server/auth.js#isInternalChild`，桥身份 `cron@internal`），而网关代理真实用户时会注入该头 —— 两者互斥。
+    `9310` 上 `/api/cron` 是 `404`，`9311` 直接回 `Invalid request`。
+
+    **影响范围（resume 之后会发生什么）**
+
+    - **只影响 `wx-alpha` 这一个岗位**：它的 home 里那把 key 实测 `403 SUBSCRIPTION_NOT_FOUND`，
+      runner 路由那把 `200`。其余 agent 不受影响（全 cell 7 天内计费形状失败 0 条）。
+    - **成本有界**：停车现在能判到自己那一层，所以预期是**一个失败回合内**落 `billing_parked`，
+      之后 self-turn 与 digest 跳过、外来回合快速 `-32012`，不会再有第二个付费回合。
+    - **可见面**：`billing_parked` 事件（带 `reason=no-subscription`、`detail`、`since`）、
+      `turn_ended.error_kind=llm_failed`（发事件时判决还不可知）、健康看板转 `parked`。
+    - **收尾**：验完调回 `pause`（job 级）即恢复现状；它复活前仍须换键或补订阅，停车只是止损不是修复。
+    - **风险**：若停车因任何原因没触发，则该岗位按 cadence 继续每轮失败——这是挂起条目要 owner
+      在场的原因（需要有人能在观察窗内立刻 `pause` 回去）。
 
 ## 5. 探针与子进程用同一把 key（4.2 的前提）
 
