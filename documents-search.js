@@ -263,6 +263,24 @@ export async function semanticHits(query, { collectionId = null, docId = null, l
   return { ok: true, hits, reason: "vector" };
 }
 
+// The one-line rung label the library tool prints above its hits. Pure and
+// exported so it can be tested directly: the tool server mounts stdio at import
+// time (and that harness hangs), so anything only reachable through it is
+// effectively untested.
+//
+// `rung` is the semantic tier and is `keyword` until the semantic rung exists;
+// `via` is the actual path taken inside the lexical tier — `trigram` (ranked,
+// CJK sub-phrases), `fts` (unicode61, exact tokens) or `like` (unranked escape
+// hatch, insertion order). An unranked answer must never look like a ranked one.
+export function rungHeader(hits) {
+  const via = [...new Set((hits || []).map((h) => h.via || "fts"))];
+  const unranked = via.includes("like");
+  return (
+    `(rung: keyword · via: ${via.length ? via.join("+") : "-"}` +
+    `${unranked ? " · 未排序：LIKE 兜底，结果为插入顺序" : ""})`
+  );
+}
+
 // Reciprocal rank fusion. Same (docId, loc) from both paths accumulates, so a
 // passage that is strong on both legs outranks one that is strong on only one.
 export function fuseRrf(lexical, semantic, limit = 10) {

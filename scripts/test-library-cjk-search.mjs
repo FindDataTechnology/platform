@@ -165,5 +165,22 @@ db.replaceDocumentChunks("doc-zh", "框架报告.md", search.chunkText(ZH));
   for (const k of ["LIBRARY_SEMANTIC_RUNG", "LIBRARY_EMBED_BASE_URL", "LIBRARY_EMBED_MODEL", "LIBRARY_EMBED_DIMENSIONS"]) delete process.env[k];
 }
 
+// ── 7. 工具输出的档位标注（rungHeader）────────────────────────────────────
+// 这段逻辑原先只存在于 library-mcp.js 内部，而那条 stdio 夹具会挂住（已隔离），
+// 等于无人测。抽成纯函数后在这里直接覆盖。
+{
+  const { rungHeader } = search;
+
+  assert.equal(rungHeader([{ via: "fts" }]), "(rung: keyword · via: fts)");
+  assert.equal(rungHeader([{ via: "trigram" }]), "(rung: keyword · via: trigram)");
+  // 混合通路要如实并列，不能只挑一个
+  assert.equal(rungHeader([{ via: "trigram" }, { via: "fts" }]), "(rung: keyword · via: trigram+fts)");
+  // 未排序必须显式标注，且缺 via 的旧形状按 fts 处理而不是丢掉
+  assert.match(rungHeader([{ via: "like" }]), /未排序：LIKE 兜底/);
+  assert.equal(rungHeader([{}]), "(rung: keyword · via: fts)");
+  // 空结果也要给出可读的标注（调用方在空集分支才 return，这里只保证不炸）
+  assert.equal(rungHeader([]), "(rung: keyword · via: -)");
+}
+
 fs.rmSync(dir, { recursive: true, force: true });
-console.log("ok - library CJK lexical rung + semantic rung");
+console.log("ok - library CJK lexical rung + semantic rung + rung header");

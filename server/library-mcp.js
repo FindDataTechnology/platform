@@ -238,11 +238,7 @@ async function toolSearchLibrary({ query, collection, doc, limit } = {}) {
   // rung, so the rung is always `keyword`; `via` says whether that was the
   // ranked trigram/unicode61 path or the unranked LIKE escape hatch — an
   // unranked answer must not look like a ranked one.
-  const via = [...new Set(visible.map((h) => h.via || "fts"))];
-  const unranked = via.includes("like");
-  const header =
-    `(rung: keyword · via: ${via.join("+")}` +
-    `${unranked ? " · 未排序：LIKE 兜底，结果为插入顺序" : ""})`;
+  const header = search.rungHeader(visible);
   return textOut(
     [header]
       .concat(
