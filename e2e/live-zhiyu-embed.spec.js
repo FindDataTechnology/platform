@@ -77,9 +77,11 @@ test("zhiyu widget guest lane, browser eye @live @live-smoke", async ({ browser 
   console.log("[setup] allowHost=", setup.allowHost, "stored=", JSON.stringify(setup.storedAllowlist));
   const guestCtx = await browser.newContext();
   let embedCheckStatus = 0;
+  const guestRequests = [];
   try {
     // ── Guest context: anonymous, no platform login.
     const guest = await guestCtx.newPage();
+    guest.on("request", (r) => guestRequests.push(r.url()));
     guest.on("requestfailed", (r) => console.log("[guest] REQFAIL", r.url(), r.failure()?.errorText));
     guest.on("response", async (r) => {
       if (r.status() >= 400) {
@@ -97,6 +99,14 @@ test("zhiyu widget guest lane, browser eye @live @live-smoke", async ({ browser 
     // AI-free greeting names the callable seat (teaches @ without costing a turn).
     await expect(guest.getByText(/欢迎——我是值班席位/)).toBeVisible({ timeout: 30_000 });
     await expect(guest.getByText(/@智库副驾/)).toBeVisible({ timeout: 30_000 });
+
+    // First screen is the TAIL window (fix-zhiyu-room-lifecycle… 4.3): opening a
+    // reception room must not replay its whole history, and the live stream must
+    // resume from that cursor rather than from seq 0.
+    const tailCall = guestRequests.find((u) => /\/api\/zhiyu\/widget\/[^/]+\/messages\?[^#]*tail=200/.test(u));
+    expect(tailCall, "first screen asks for the tail window").toBeTruthy();
+    const streamCall = guestRequests.find((u) => /\/api\/zhiyu\/widget\/[^/]+\/events\?[^#]*after=\d+/.test(u));
+    expect(streamCall, "the stream resumes from the tail cursor").toBeTruthy();
 
     // Composer @ completion: type the prefix, pick the seat.
     const textarea = guest.locator("textarea");
