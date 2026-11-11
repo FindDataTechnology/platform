@@ -371,7 +371,15 @@ export function App() {
               </p>
             </Container>
           )}
-          {view === "mcp" && <McpCatalog />}
+          {/* Every view sits on the same container grid (facet-platform: "one
+              shared container grid"). MCP was the one left out, so on a 1920
+              screen its prose ran 1872px — wider than the container's own cap
+              — while every sibling stopped at 1600. */}
+          {view === "mcp" && (
+            <Container>
+              <McpCatalog />
+            </Container>
+          )}
           {view === "docs" && <DocsView />}
           {view === "mine" && <MineView />}
           {view === "curate" && <CurateView />}
