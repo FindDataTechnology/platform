@@ -12,7 +12,7 @@
 // 登录身份判定；分享会话与匿名访问没有任何应答能力。
 
 import { randomUUID } from "node:crypto";
-import { getDb } from "../../db.js";
+import { getDb, getSessionMeta } from "../../db.js";
 import * as chatHistory from "../../chat-history.js";
 import { getFleetDatabase } from "./fleets-db.js";
 import { checkPerTurnQuota, inputPolicyForSession } from "../fleet-input-policy.js";
@@ -115,6 +115,23 @@ function deliverAnswerToSession(ctx, request) {
   // 回合还开着：工具调用会自己拿到结果。判定用「回合状态表里有没有这个
   // 会话」——turnStateFor 是懒创建，查它永远返回真，判不出回合死活。
   if (ctx.turnStateBySession?.get(sessionId)) return;
+  // 会话必须真的存在——否则这段文本会被当成一条用户消息，塞进一个空壳会话里
+  // （2026-11-11 实测：授权链路脚本用 `verify-6.2-authz` 这个不存在的 id 提卡，
+  // 作答后平台凭空开了一个回合，会话列表里多出「【主人补齐了输入】」）。存在
+  // 性只认两处：库里已有镜像行，或它就是当前活跃会话（刚建、还没落第一条
+  // 消息）。归属也要对上：别人的会话不接受这张卡的答案。
+  const meta = getSessionMeta(sessionId);
+  const isLive = sessionId === chatHistory.currentSessionId();
+  if (!meta && !isLive) {
+    console.log(`[input-requests] 答案不投递：会话 ${sessionId} 不存在（请求 ${request.id}）`);
+    return;
+  }
+  if (meta?.owner && request.ownerEmail && meta.owner !== request.ownerEmail) {
+    console.warn(
+      `[input-requests] 答案不投递：会话 ${sessionId} 属于 ${meta.owner}，请求属于 ${request.ownerEmail}`,
+    );
+    return;
+  }
   const fields = request.card?.fields ?? [];
   const lines = fields
     .filter((f) => request.values?.[f.key] !== undefined)
