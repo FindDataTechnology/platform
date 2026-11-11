@@ -2572,6 +2572,11 @@ export function registerPackRoutes(app, {
         fleetHostsByRunnerId,
         defaultRunnerHost,
         pathSuffix: deployerSeg,
+        // Who deployed (add-acp-input-request-owner): read from the
+        // authenticated session, never from the request body. Runner-carried
+        // harnesses use it as the owner of owner-scoped tools — an ACP agent
+        // has no per-user profile to inject one.
+        deployerEmail: user.email,
         ...cfg,
         ...runnerPlacement, // fleet row wins over the env default (sharding D2)
       });
