@@ -497,11 +497,7 @@ function notifyWaiters(id, request) {
   waiters.delete(String(id));
 }
 
-export function waitForInputRequest(
-  db,
-  id,
-  { timeoutMs = 25_000, pollMs = 250, now = Date.now } = {},
-) {
+export function waitForInputRequest(db, id, { timeoutMs = 25_000, pollMs = 250 } = {}) {
   const current = getInputRequest(db, id);
   if (!current) return Promise.resolve(null);
   if (SETTLED_STATES.has(current.state)) return Promise.resolve(current);
