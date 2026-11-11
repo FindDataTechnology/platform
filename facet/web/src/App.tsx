@@ -202,6 +202,8 @@ export function App() {
   const { t } = useTranslation();
   const [user, setUser] = useState<WhoamiUser>(null);
   const [view, setView] = useState<View>(() => viewFromHash(window.location.hash, null));
+  // The scrolling element (`<main>`); view changes reset it to the top.
+  const scrollerRef = useRef<HTMLElement | null>(null);
   // A failed OIDC return lands on /?auth_error=state|token. Without this the
   // shell silently shows the anonymous face — the user believes the sign-in
   // happened and wonders why the header still says "登录". Surface it once,
@@ -236,6 +238,24 @@ export function App() {
     if (window.location.hash.split("?")[0] === VIEW_HASH[next]) setView(next);
     else window.location.hash = VIEW_HASH[next];
   }, []);
+
+  // A view change lands at the top of the new view. `<main>` is the scroll
+  // container and `key={view}` only remounts the boundary INSIDE it, so the
+  // offset used to carry over: switching away from a long docs page dropped
+  // the reader mid-page in the market (the "interaction feels off" complaint).
+  // Reset on any view change rather than only on tab clicks: back/forward
+  // between views also resets, which beats landing at a half-restored offset
+  // in content the reader never saw.
+  //
+  // The previous view is kept in a ref so the first mount is skipped (the
+  // browser's own scroll-into-hash handling must not be fought) and so `view`
+  // is a real input rather than an unused dependency.
+  const lastView = useRef(view);
+  useEffect(() => {
+    if (lastView.current === view) return;
+    lastView.current = view;
+    scrollerRef.current?.scrollTo({ top: 0, left: 0 });
+  }, [view]);
 
   // Signed-out viewers subscribing from the detail dialog land on the login
   // entry with a same-origin return path (logto-auth's safeReturnPath keeps
@@ -329,7 +349,7 @@ export function App() {
           </Button>
         </div>
       )}
-      <main className="flex-1 overflow-auto p-6">
+      <main ref={scrollerRef} className="flex-1 overflow-auto p-6">
         {/* key={view} resets the boundary when tabs switch: a contained
             failure never leaks into the next view (spec: facet-platform,
             tabs still work after a contained failure). */}

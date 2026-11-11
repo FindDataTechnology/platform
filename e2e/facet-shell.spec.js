@@ -961,3 +961,36 @@ test("the creation face's back control actually moves the host view", async ({ p
   await expect(page).toHaveURL(/#\/packs$/);
   expect(pageErrors, pageErrors.join(" | ")).toEqual([]);
 });
+
+// ── View changes land at the top (overhaul-facet-shell-ia-and-space polish) ──
+// `<main>` is the scroll container, and `key={view}` only remounts the error
+// boundary INSIDE it — so the offset used to carry over. Reading to the bottom
+// of the docs and then opening the market dropped the reader mid-page, which is
+// the "the interactions feel off" half of the original report. No scroll reset
+// existed anywhere in the shell.
+test("switching views lands at the top of the new view", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("platform.locale", "zh-CN"));
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`${base}/#/docs`);
+  await expect(page.getByTestId("docs-install")).toBeVisible();
+
+  // Scroll the shell's own scroller (not the window) to the bottom.
+  const scrolled = await page.evaluate(() => {
+    const main = document.querySelector("main");
+    if (!main) return -1;
+    main.scrollTop = main.scrollHeight;
+    return main.scrollTop;
+  });
+  expect(scrolled, "the docs page must be tall enough to scroll at this viewport").toBeGreaterThan(200);
+
+  await page.getByTestId("facet-tabs").getByText("智能体市场").click();
+  await expect(page.getByTestId("pack-market-section")).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => document.querySelector("main")?.scrollTop ?? -1))
+    .toBeLessThanOrEqual(2);
+
+  // And the docs deep-link still works after the reset (no hash side effects).
+  await page.goto(`${base}/#/docs`);
+  await expect(page.getByTestId("docs-install")).toBeVisible();
+  expect(await page.evaluate(() => document.querySelector("main")?.scrollTop ?? -1)).toBeLessThanOrEqual(2);
+});
