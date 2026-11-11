@@ -7,6 +7,11 @@
 - [x] 1.3 场景集补三类场景，`expected_background` 每条标注所属分区。verify：`node -e` 统计三类场景各 ≥3 条，且每条期望背景都带分区标记
   - 2026-11-11 完成（`a4af7f9`）：新增独立场景集 `fixtures/eval/merge-scenes.json`，12 场景 = 4 两分区 / 4 只 own / 4 只 shared，共享侧期望用 `shared_expected_background` 标注。**放在独立文件而不是追加进 `continue-scenes.json`**：并入会让新场景也进三臂门，而它们的 `review` 只能是 `pending`（脱敏复核是人做的，我不替人签），那会把整个门卡住。
   - **未完成的前置**：12 条场景 `review` 全为 `pending`，形状门会拒跑。4.1 之前必须由人逐条复核并改成 `reviewed`。
+  - **2026-11-11 重写（`fd-memory` `6a3456f`）——自查发现三处我自己写坏的，已修**：
+    ①8 条单分区场景的第二条 `expected_background` 是占位串「该结论只存在于 X 分区」，为过「期望 ≥2 条」硬塞，会直接污染 first_step 评分（judge 拿声明比对这一集合）；
+    ②单分区场景的 task 是 `e1.slice(0,12)` 拼出的残句（「代理池耗尽时先降并发再换…的处理与下一步」），任务文本要给被评 agent 读，已重写为完整问句；
+    ③加了一道自检：每条期望必须能在 own/shared 材料里找到 ≥8 字连续锚点，12 条全过。
+    复核定稿时请对着这三条看，不要只看覆盖门是绿的。
   - 顺带修掉一个真 bug：`validateScenes` 不认识 `sharedPages`，把「只有共享分区前史」判成「前史为空」（4 条 ms-* 场景全中）。已改为把 shared 材料计入非空，并加了一条回归用例。
 
 ## 2. 两个对照臂
