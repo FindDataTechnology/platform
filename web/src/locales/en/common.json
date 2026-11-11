@@ -3589,7 +3589,7 @@
     "saving": "Saving…"
   },
   "facetMine": {
-    "title": "My agents",
+    "title": "My packs",
     "subtitle": "Manage what you publish here: versions, listing, and visibility. Installing into a runtime stays a 壹座 surface (Settings → Agents → Mine). Public agents with a serving contract flow into the 萬星 catalog — external deployers run them with metered turns, and your share accrues automatically.",
     "loading": "Loading your agents…",
     "empty": "Nothing published yet — use the publish box below.",

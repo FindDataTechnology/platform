@@ -104,6 +104,18 @@ test("the view titles agree with their entries", () => {
   const zh = load("zh-CN");
   assert.equal(zh.facetDocs.title, ZH_ENTRIES.docs, "facetDocs.title must match entries.docs");
   assert.equal(zh.facetCurate.title, ZH_ACCOUNT.curate, "facetCurate.title must match account.curate");
+  // 我的发布 had TWO names: the account entry (and every doc reference) said
+  // 我的发布 while its own page heading said 我的智能体 — the exact
+  // one-concept-two-names drift this change exists to remove. Pinned in every
+  // locale, not just zh: the other four had the same split.
+  for (const locale of LOCALES) {
+    const doc = load(locale);
+    assert.equal(
+      doc.facetMine.title,
+      doc.facetShell.account.mine,
+      `${locale}: facetMine.title must match facetShell.account.mine`,
+    );
+  }
 });
 
 test("docs name the author surface with the entry's label", () => {

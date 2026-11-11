@@ -3589,7 +3589,7 @@
     "saving": "Enregistrement…"
   },
   "facetMine": {
-    "title": "Mes agents",
+    "title": "Mes publications",
     "subtitle": "Gérez ici ce que vous publiez : versions, listage et visibilité. L'installation dans un environnement reste une fonction de 壹座 (Réglages → Agents → Mes agents). Les agents publics avec contrat de service alimentent le catalogue 万星 — les déployeurs externes les exécutent avec des tours mesurés et votre part s'accumule automatiquement.",
     "loading": "Chargement de vos agents…",
     "empty": "Rien de publié pour l'instant — utilisez la zone de publication ci-dessous.",
