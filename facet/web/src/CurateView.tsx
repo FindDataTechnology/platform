@@ -52,7 +52,6 @@ export function CurateView() {
   const [applied, setApplied] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [coverage, setCoverage] = useState<Record<string, api.PackCoverageRow> | null>(null);
-  const [onlyGapFilter, setOnlyGapFilter] = useState(false);
 
   const load = useCallback(async (search: string) => {
     setLoadError(null);
@@ -162,15 +161,17 @@ export function CurateView() {
   };
 
   const unclassified = (p: PackSummary) => (p.domains ?? []).length === 0;
-  const hasGap = (p: PackSummary) => (coverage?.[p.id]?.missing.length ?? 0) > 0;
   const usageOf = (id: string) => usage?.find((r) => r.packId === id) ?? null;
 
   // Two independent narrowing axes (unclassified backlog / en-coverage gaps).
   // The gap axis is a no-op when coverage failed to load (degrades silent).
+  // The predicates are inlined rather than referenced as closures: they are
+  // rebuilt on every render, so listing them as dependencies would re-filter on
+  // every keystroke that touches unrelated state and defeat the memo.
   const visible = useMemo(() => {
     let list = rows ?? [];
-    if (onlyUnclassified) list = list.filter(unclassified);
-    if (onlyGaps && coverage) list = list.filter(hasGap);
+    if (onlyUnclassified) list = list.filter((p) => (p.domains ?? []).length === 0);
+    if (onlyGaps && coverage) list = list.filter((p) => (coverage[p.id]?.missing.length ?? 0) > 0);
     return list;
   }, [rows, onlyUnclassified, onlyGaps, coverage]);
 
