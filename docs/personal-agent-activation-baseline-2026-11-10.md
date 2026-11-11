@@ -769,3 +769,58 @@ firstInputTokens << lastInputTokens  → 某次工具返回撑爆 → 分页或�
 ```
 
 ⚠️ 未上产。现有 24 条 overflow 明细里没有起点，**存量不可回填**（起点从未被记录）。
+
+## 十五、出片前必须先看的一件事：发布线与主干已分叉（2026-11-11）
+
+准备给上面三笔修复出片时，`fd-build-channel` 指向公开仓免费线，但 `gh run list` 显示
+**另一会话正在出片**，其快照源是 `origin/main` 的 `6fd20765`。查血缘发现两件事：
+
+### 15.1 两条线互不包含
+
+```
+git rev-list --left-right --count 1bfc84dbe...6fd20765   →  195  52
+（左 = release/cell-session-persona 独有，右 = origin/main 独有）
+```
+
+| 线 | 独有 | 其中改 `server/`+`agent-runner/` |
+| --- | --- | --- |
+| `release/cell-session-persona`（**生产线**，ArgoCD 盯 gitee） | 195 笔（39 fix / 20 test / 8 feat …） | **27 笔** |
+| `origin/main`（公开仓/主干） | 52 笔（36 docs / 5 fix / 4 feat） | 4 笔 |
+
+`dee646bb5`（**当前生产镜像的 baseCommit**）不是 `6fd20765` 的祖先 ——
+即那一轮在飞的出片**不含生产现役的修复**。
+
+### 15.2 但两边有几对是 cherry-pick 孪生，别被「谁独有」骗了
+
+```
+a5ca95d9b (main)  vs 6b77b1114 (release)   都是 2 files, 42 insertions
+0bbea2bfb (main)  vs 35e14ab15 (release)   都是 2 files, 72 insertions
+```
+
+所以「main 独有 4 笔代码」里至少 2 笔是发布线同一改动的副本，真正的**单向风险**是反方向：
+发布线独有的 27 笔代码提交（含本次三笔归因/分类修复）不在 main 上。
+
+### 15.3 因此的纪律（写入本轮结论）
+
+1. **谁要出片，先跑这条判定**，别只看「有没有 in-flight」：
+   `git merge-base --is-ancestor <生产现役 baseCommit> <快照源 sha>`。为假 ⇒ 该片不含生产修复。
+2. **从 main 出片去 bump 生产 = 把发布线 27 笔代码修复一起回退**。这不是「新片覆盖旧片」的
+   正常竞态，是**跨线覆盖**——第 3.1 节的「先判内容再决定重滚」正是为这种情况写的。
+3. 本次处置：**不出片**。免费线的 `image-publish.yml` 有 `cancel-in-progress`，推自己的快照
+   会掐掉对方正在跑的 build；且对方那片上产会跨线回退。等对方落地后再说。
+
+### 15.4 已备好的东西（零风险常态化）
+
+快照已在本地生成并自检通过（未推送）：
+
+```
+node scripts/make-public-snapshot.mjs --out dist-opensource/platform   # 源 = 1bfc84dbe
+assert ✓ README/LICENSE/DEPLOY 缺失/openspec 缺失/k8s 缺失 …
+scan   ✓ no forbidden patterns across 2199 text files
+gitleaks ✓ clean
+标记   ✓ context_budget 4 · usage_input_max 6 · inputTokensMax 1 · firstInputTokens 9
+秘密   ✓ .env / mcp.json / .credentials.yaml 均不在快照内
+```
+
+要出片时只需：`git remote add mirror git@github.com:scs001/platform-image-verify.git` → `git push --force mirror main`
+→ 等 CI → relay 实证 tag → GitOps 滚 tag（`--context cheap-ts`）→ in-pod 实证。
