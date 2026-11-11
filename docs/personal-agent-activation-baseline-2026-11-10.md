@@ -769,3 +769,19 @@ firstInputTokens << lastInputTokens  → 某次工具返回撑爆 → 分页或�
 ```
 
 ⚠️ 未上产。现有 24 条 overflow 明细里没有起点，**存量不可回填**（起点从未被记录）。
+
+## 十五、统一片 sha-d35b79b：零产出重试上线 + 两条孪生线包含式收敛（2026-11-11）
+
+全景见 `docs/roll-2026-11-11-platform-d35b79b.md`（本轮唯一详细记录）。三句话摘要：
+
+- **改了判据**：降级重试原本只认「跑得快」（<60s），而 24h 内 54 次上游 5xx 有 42 次跑了 ≥1 分钟——
+  正是烧满预算零产出那批。新门换成「有没有产出」不看耗时；留痕 `detail.retryReason`；
+  回滚闸 `FLEET_RETRY_ZERO_OUTPUT=0`。
+- **两次差点回退都在出片前拦住**：先补 `f69ef2ea` 两笔；再发现线上已被换到 `2fc23f9e` 那条线
+  （输入请求卡片五笔），杀掉在飞构建改成 merge 收敛（`215156d3e`，零冲突 + 79 文件逐行内容核对
+  证明零回退）。
+- **上线证据**：快照 `d35b79bf` → tag `sha-d35b79b` → digest `sha256:0be58181` → 内容闸 8/8 →
+  GitOps `ecee093` → Argo Synced → pod `platform-ccb59c6dc-c45vb` 2/2 restart=0，
+  BUILD-INFO `baseCommit=2bd60871c`。
+
+⚠️ 仍未验：`retryReason=zero_output` 的实际命中率与挽回率（要等下一次上游失败才有样本）。
