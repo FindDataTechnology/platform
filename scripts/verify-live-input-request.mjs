@@ -30,11 +30,29 @@ if (!EMAIL || !PASSWORD) throw new Error("PAAS_TEST_IDENTIFIER / PAAS_TEST_PASSW
 
 const ANSWER = `冒烟-${Date.now()}`;
 
-async function fillLogtoForm(page, timeoutMs = 30_000) {
+// 登录页在 2026-11 的 IA 改版后是「营销页 + SSO 入口」，不再是直接表单：
+// 先点 [data-testid="sso-login"]，Logto 的标识符表单才出现。两步式登录（标识符
+// 提交后密码字段才渲染）保持原样；提交优先用 Enter，不依赖按钮文案（五语言下
+// 文案会变，testid/name 不会）。
+async function fillLogtoForm(page, timeoutMs = 60_000) {
+  // SPA 落定再判断：domcontentloaded 时 React 还没画出 SSO 入口，直接 count()
+  // 会得到 0（2026-11-11 实测：脚本因此干等 identifier 到超时）。这里等
+  // 「SSO 入口或 Logto 表单」任一出现，再决定走哪条。
+  await page.waitForFunction(
+    () =>
+      document.querySelector('[data-testid="sso-login"]') ||
+      document.querySelector('input[name="identifier"]'),
+    null,
+    { timeout: timeoutMs },
+  );
+  const sso = page.locator('[data-testid="sso-login"]');
+  if ((await sso.count()) > 0) {
+    await sso.first().click();
+  }
   const identifier = page.locator('input[name="identifier"]');
   await identifier.waitFor({ state: "visible", timeout: timeoutMs });
   await identifier.fill(EMAIL);
-  await page.getByRole("button", { name: "登录" }).click();
+  await identifier.press("Enter");
   const password = page.locator('input[name="password"]');
   await password.waitFor({ state: "visible", timeout: timeoutMs });
   await password.fill(PASSWORD);

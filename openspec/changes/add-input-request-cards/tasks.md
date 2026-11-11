@@ -42,7 +42,13 @@
 
 - [x] 6.1 `openspec validate add-input-request-cards --strict` 绿
 - [ ] 6.2 无问询扩展的 harness（ACP）上完成一次真实输入请求，验证=真机日志显示工具挂起→作答→返回，全程无 `asks` 依赖
-      （脚本已备：`node scripts/verify-live-input-request.mjs`，需已部署环境 + Logto 测试账号；
-      ACP 侧还需部署给 `INPUT_REQUEST_MCP_URL` / `_TOKEN` / `_OWNER_EMAIL`。本机无集群，未跑。）
+      **已证（2026-11-11，生产 sha-5bc47f8）**：镜像内 `/app/server/` 五个模块到位、内核模块 import 通过；
+      `scripts/verify-inpod-input-request.mjs` 在跑着的 cell 上 PASS——`tools: request_input` →
+      挂起 → 扫尾按 default 策略作答 → 工具结果 `{state:"answered", values}`（6s，与 5s 扫尾周期一致）。
+      即：已部署链路的工具/行/策略/长轮询/回传全通，且**不经 userQuestions seam**。
+      **仍缺两件事**：(a) 浏览器冒烟 `scripts/verify-live-input-request.mjs` 登录被拒——`.env` 里的
+      `aloadtree@gmail.com` 口令失效（Logto 回「Incorrect account or password」），需一枚有效测试账号；
+      (b) ACP 真机：需要一个部署显式配了 `INPUT_REQUEST_MCP_URL` / `_TOKEN` / `_OWNER_EMAIL` 的 agent
+      （runner descriptor 不带部署者邮箱，见 design 的 Open Questions）。两条都齐才算真正关单。
 - [x] 6.3 多实例水合：请求在实例 A 提出、实例 B 作答，验证=两端状态一致且只有一份答案
 - [x] 6.4 回归：`test-user-questions-host.mjs`、action-gate 套件、fleet 核心套件零 diff
