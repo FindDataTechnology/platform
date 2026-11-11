@@ -154,3 +154,57 @@ TOTAL          up7d=198  slow=     140   slow&零输出=138
 **PENDING-1（`MANDATE_VERDICT_TOKEN`）＝继续不铸**：那是凭据，红线首页写着不生成不写入不提交。
 所以披露闸保持失败关闭、场景 3 继续不可用——这是**有意为之的可用性代价**，不是待办遗留。
 要开就得你给值（或明确授权我生成并写进 cluster Secret）。
+
+## 七、披露闸凭据：铸了又撤，因为「铸了也没用」而且会产生假绿
+
+决定「铸」的依据是影响面为零（没有任何 cell 设过 `delegationPolicy`，端点最多回 `draft/no_policy`）。
+执行完发现**这条链还有两个洞，都不是凭据能补的**。
+
+### 7.1 三个层次，凭据只是最外面一层
+
+| 层 | 事实 | 结论 |
+|---|---|---|
+| cell 内 | `server/auth.js:77` 的 `AUTH_EXEMPT_PREFIXES` **包含** `/api/actions/mandate-verdict` | ✅ 这层没问题 |
+| 网关 | `gateway/index.js:1350` 的兜底 `app.use` 先 `resolveUser(req)`，拿不到用户就 `rejectUnauthenticated` → `{"error":"Authentication required"}` 401 | ❌ **机器调用者在网关就被挡掉**，cell 里的豁免根本执行不到 |
+| runner | `agent-runner/index.js:115` 要求 `config.mandateVerdictUrl && config.mandateVerdictToken` 两者齐全；实测 `MANDATE_VERDICT_URL=[]` | ❌ 没有 URL，客户端根本没构造出来 |
+
+网关兜底要求的是**用户身份**（Logto cookie / MP JWT），而裁决通道要的是**机器凭据**（部署注入的 bearer）——
+两者不是一回事，所以这条路径天生过不了兜底。
+
+### 7.2 为什么撤回而不是留着
+
+`lib/personal-agent-readiness.js` 里那一项的判法是：
+
+```js
+{ id: "verdict-token", severity: "blocked",
+  ok: verdictTokenConfigured === true,
+  title: "对外裁决通道已配置",
+  detail: "MANDATE_VERDICT_TOKEN 已注入" }
+```
+
+`verdictTokenConfigured` 只读 env 是否非空。token 一注入，体检里这一项就从 **blocked 变 ok**，
+而通道其实**调不通**（网关 401 + runner 无 URL）。这正是台账里记过的
+「一个启用两个开关、一个达标两个口径」——**假绿比不配置更危险**：有人会以为对外车道通了，
+授权 `external-comms` 之后静默发不出去，然后把「没发」读成「没触发」。
+
+⇒ **撤回**。删除两个 Secret 里的键、重启两个 pod、确认 `token.len=0`，
+体检这一项回到 blocked（这是实话）。
+
+### 7.3 真要开，得按三步做（一条都不许省）
+
+1. **网关放行机器调用**：在兜底 catch-all **之前**注册这条路（先例：`gateway/bot-webhooks.js`
+   就是排在兜底前的机器入口），用部署共享凭据鉴权。难点是真问题——裁决是**按 cell** 答的，
+   而网关的路由键是用户身份；机器调用者必须能指明"问哪个 cell"，否则会把 A 的策略答给 B。
+2. **runner 补 `MANDATE_VERDICT_URL`**：manifest 里加 env（当前只有 TOKEN 的 secretRef）。
+3. **体检改成探可达性**，不是探 env 非空——否则同样的假绿会以另一种形式回来。
+
+这三步是设计改动（含鉴权边界），不适合当夜hotfix，已登记为下一件。
+
+### 7.4 顺带抓到的一个真 bug（凭据本身）
+
+第一次铸的值是 `openssl rand -hex 24` 写进文件的——**带尾换行**，于是 Secret 里是 49 字节，
+runner 实测 `len=49`。bearer 带换行放进 HTTP header 根本发不出去（header 注入防护会拒或截断），
+这在观测上就是「配了 token 却永远 401」。改用 `tr -d '\n'` 后 `len=48`，两端指纹一致。
+
+> 这条值得记住：**凭据长度要当断言核**，48 与 49 的差别就是"能用"和"永远用不上"的差别。
+> 本次是靠 runner 与 platform 两个读数对不上（49 vs 48）才发现的。
