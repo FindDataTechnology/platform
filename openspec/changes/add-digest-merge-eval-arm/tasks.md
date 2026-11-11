@@ -11,9 +11,15 @@
 
 ## 2. 两个对照臂
 
-- [ ] 2.1 抽出 `digestBlock(root, project, scene, { projects, budget })`：支持一次请求读多分区（走 `hybridCandidates` 的 `projects` 入参，与生产同一检索实现）、支持指定预算。verify：单测对同一夹具分别产出单分区块与两分区块，两分区块逐条带来源标注
-- [ ] 2.2 新增 `digest-merged`（`projects=[own,shared]`，budget=`segBudget*2`）与 `digest-split`（两次单分区读，各 `segBudget`，块按 own→shared 拼接）两臂。verify：单测断言两臂注入口的**总预算相等**，且 token 估计差 ≤5%
-- [ ] 2.3 盲评映射扩到 5 臂，但三臂门只喂原本的三臂。verify：单测断言三臂门的输入记录里不含任何 `digest-*` 臂；盲评标签对 judge 不可见
+- [x] 2.1 抽出 `digestBlock(root, project, scene, { projects, budget })`：支持一次请求读多分区（走 `hybridCandidates` 的 `projects` 入参，与生产同一检索实现）、支持指定预算。verify：单测对同一夹具分别产出单分区块与两分区块，两分区块逐条带来源标注
+  - 2026-11-11 完成（`fd-memory` `177435e`）：新建 `src/eval-digest-arm.ts`（`buildDigestBlock`），脚本改为委派。三臂块与两臂块必须是同一份实现，否则「同检索同预算」只是声明。`src/test/eval-digest-arm.test.ts` 断言：合并块每条带来源标注、单分区块不带、合并块两分区材料都在。
+  - **两次假红，都是我的断言/实现错，不是被测代码错**：①合并块最初不带来源标注——生产是给每条 item 塞 `source`（L2 用 `c.project`，note/reference 用路径首段），只开 `renderDigest` 的 `labelSources` 什么也不会发生；②我写的「单分区块不得出现 `〕`」恒假红，因为每行本来就以 `〕` 结尾，改成断言标签串本身。
+- [x] 2.2 新增 `digest-merged`（`projects=[own,shared]`，budget=`segBudget*2`）与 `digest-split`（两次单分区读，各 `segBudget`，块按 own→shared 拼接）两臂。verify：单测断言两臂注入口的**总预算相等**，且 token 估计差 ≤5%
+  - 2026-11-11 完成（`177435e`）：`buildMergeArms` 产出 `merged`（一次请求、`seg*2`）与 `split`（两次单分区、各 `seg`，拼接成一个注入块）。测试断言 `seg` 段各自不超预算、合并块不超总预算、**split 两段合计不超总预算 +5%**——否则「省一次请求」会变成「多给额度」。`now` 每场景冻结一次，两臂渲染时刻一致。
+- [x] 2.3 盲评映射扩到 5 臂，但三臂门只喂原本的三臂。verify：单测断言三臂门的输入记录里不含任何 `digest-*` 臂；盲评标签对 judge 不可见
+  - 2026-11-11 完成（`177435e`）：`--merge`（或 `EVAL_MERGE_ARMS`）切合并模式，盲评标签按活跃臂生成（2 臂→A/B，三臂→A/B/C，不写死三个字母且每轮重排）。三臂门显式 `filter(ARMS.includes)` 再进 `computeGates`。
+  - 性质测试（`src/test/continue-gate.test.ts`）：把 `digest-merged`/`digest-split` 行混进评分明细，pair 数、三条 gate、verdict 全部不变——这才让「门没被动」成为性质而非巧合；若将来有人把配对泛化，这条会红。
+  - 入口实测：`--merge --scenes fixtures/eval/merge-scenes.json` 过覆盖门（12 场景 4/4/4），随后停在首次 LLM 调用（无花费）。
 
 ## 3. 判定与入档
 
