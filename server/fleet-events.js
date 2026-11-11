@@ -262,6 +262,18 @@ export function shapeTurnOutcome(outcome, { model = null, contextBudget = null, 
             : String(outcome?.error ?? "execution failed").slice(0, 500),
     model: model ?? outcome?.usage?.model ?? null,
     usage,
+    // Per-request high-watermark (2026-11-11). The two lanes name it
+    // differently — the worker pool rebuilds the outcome with `inputTokens`,
+    // the serial chain's collector hands back `lastInputTokens`. Both mean the
+    // same thing: the largest single request the runtime reported, which is the
+    // only figure comparable to `contextWindow`. Carried on the event so the
+    // attribution consumer stops dividing a turn-wide SUM by a per-request
+    // window (that produced ratios above 1.0 and read as occupancy).
+    inputTokensMax: Number.isFinite(outcome?.inputTokens)
+      ? outcome.inputTokens
+      : Number.isFinite(outcome?.lastInputTokens)
+        ? outcome.lastInputTokens
+        : null,
     detail: finalDetail,
   };
 }

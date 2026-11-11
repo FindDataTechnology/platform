@@ -469,6 +469,14 @@ export function createFleetDatabase({ file } = {}) {
     "depth INTEGER",
     "wave INTEGER",
     "usage_cached_input INTEGER",
+    // Per-request high-watermark (2026-11-11): the largest single request's
+    // prompt (input + cacheRead) the runtime reported for this turn. Added
+    // because `usage_input` / `usage_cached_input` are TURN SUMS across steps —
+    // dividing a sum by the per-request window produced ratios above 1.0
+    // (measured 1.54, 1.06) that read like occupancy but are not. Nullable on
+    // purpose: a turn whose runtime reported no stream usage carries NULL, and
+    // an absent number must never be replaced by the sum it cannot equal.
+    "usage_input_max INTEGER",
     "usage_cache_write INTEGER",
     "usage_reasoning INTEGER",
     "queue_wait_ms INTEGER",
@@ -1458,9 +1466,11 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
       // so the lookup landed on another anonymous row and the cause never
       // appeared. A row without usage is not evidence of an empty round.
       row = db.prepare(
-        `SELECT usage_cached_input, usage_input FROM member_turn_events
+        `SELECT usage_input_max, usage_cached_input, usage_input FROM member_turn_events
           WHERE member_id = ?
-            AND (usage_cached_input IS NOT NULL OR (usage_input IS NOT NULL AND usage_input > 0))
+            AND (usage_input_max IS NOT NULL
+                 OR usage_cached_input IS NOT NULL
+                 OR (usage_input IS NOT NULL AND usage_input > 0))
           ORDER BY id DESC LIMIT 1`,
       ).get(event.memberId) ?? null;
     } catch {
@@ -1473,11 +1483,24 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
     // 2026-11-10) — so fall back to the round's own input tokens rather than
     // publishing nothing. `priorBasis` says which one was used, because "0.03 of
     // the window from cache" and "0.03 from input" are not the same claim.
+    // Which number answers "how full was it last round"? The per-request
+    // high-watermark wins: `usage_input` and `usage_cached_input` are TURN SUMS
+    // across steps, and dividing a sum by the per-request window produced
+    // ratios above 1.0 (measured 2026-11-11: 1.54 and 1.06) that read like
+    // occupancy but cannot be. Only `usage_input_max` is the same dimension as
+    // `contextWindow`. The two sums stay as fallbacks for rows written before
+    // that column existed — `priorBasis` says which one was used, because
+    // "0.47 of the window in one request" and "1.54 of the window summed over
+    // steps" are different claims and one of them is not an occupancy at all.
+    const maxIn = row.usage_input_max;
     const cache = row.usage_cached_input;
     const input = row.usage_input;
     let prior = null;
     let basis = null;
-    if (cache !== null && cache !== undefined && Number.isFinite(Number(cache))) {
+    if (maxIn !== null && maxIn !== undefined && Number.isFinite(Number(maxIn)) && Number(maxIn) > 0) {
+      prior = Number(maxIn);
+      basis = "inputMax";
+    } else if (cache !== null && cache !== undefined && Number.isFinite(Number(cache))) {
       prior = Number(cache);
       basis = "cache";
     } else if (input !== null && input !== undefined && Number(input) > 0) {
@@ -1537,6 +1560,7 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
       Number.isFinite(m.depth) ? m.depth : null,
       Number.isFinite(m.wave) ? m.wave : null,
       usageInt(m.usageCachedInput),
+      usageInt(event.inputTokensMax),
       usageInt(m.usageCacheWrite),
       usageInt(m.usageReasoning),
       Number.isFinite(m.queueWaitMs) ? Math.max(0, Math.round(m.queueWaitMs)) : null,
@@ -1550,9 +1574,9 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
           INSERT INTO member_turn_events (fleet_id, member_id, source, status, error_kind, error, model, started_at, ended_at, session_id,
                                           turn_id, run_id, parent_turn_id, edge_kind, usage_input, usage_output, trace_turn_id, detail,
                                           preset_id, preset_source, provider, effort, carrier, carrier_instance, lane_id, depth, wave,
-                                          usage_cached_input, usage_cache_write, usage_reasoning, queue_wait_ms, spin_up_ms, ttft_ms, pricing_at,
+                                          usage_cached_input, usage_input_max, usage_cache_write, usage_reasoning, queue_wait_ms, spin_up_ms, ttft_ms, pricing_at,
                                           cost_input_usd, cost_output_usd, cost_cache_write_usd, cost_cache_read_usd)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `)
         .run(
           ...base,

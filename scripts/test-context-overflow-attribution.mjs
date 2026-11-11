@@ -237,3 +237,33 @@ test("13. a caller that already knows the cause keeps it (no overwrite)", needsD
   assert.equal(ev.detail.cause, "history_accumulation");
   assert.equal(ev.detail.priorCacheRatio, 1.23);
 });
+
+test("16. the per-request high-watermark wins over the turn-wide sums", needsDb, () => {
+  // `usage_input` and `usage_cached_input` are TURN SUMS across steps; the
+  // window is per-request. Dividing a sum by a window produced ratios above
+  // 1.0 in production (measured 2026-11-11: 1.54 and 1.06) that looked like
+  // occupancy and are not. `usage_input_max` is the same dimension as the
+  // window, so it must win — the answer here is "this round was 0.47 of the
+  // window", not "1.56 windows were read".
+  const m = member("highwater");
+  appendTurnEvent({ fleetId: F, memberId: m, source: "cron", status: "ok", startedAt: 1, endedAt: 2,
+    sessionId: "hw1", usage: { input: 200_000, output: 100 },
+    metering: { usageCachedInput: 200_000 }, inputTokensMax: 60_000 });
+  const ev = appendTurnEvent(pressure(m, { sessionId: "hw2" }));
+  assert.equal(ev.detail.priorBasis, "inputMax");
+  assert.equal(ev.detail.priorCacheRatio, 0.47);
+  assert.ok(ev.detail.priorCacheRatio <= 1, "a per-request ratio cannot exceed the window it is divided by by much");
+  assert.equal(ev.detail.cause, "single_round_too_large");
+});
+
+test("17. rows written before the column existed still attribute, from the sums", needsDb, () => {
+  // Backwards compatibility: a prior row with no high-watermark must still
+  // answer, and `priorBasis` must say the figure came from an aggregate so the
+  // ratio is never mistaken for occupancy.
+  const m = member("nosum");
+  appendTurnEvent({ fleetId: F, memberId: m, source: "cron", status: "ok", startedAt: 1, endedAt: 2,
+    sessionId: "ns1", usage: { input: 100_000, output: 100 } });
+  const ev = appendTurnEvent(pressure(m, { sessionId: "ns2" }));
+  assert.equal(ev.detail.priorBasis, "input");
+  assert.equal(ev.detail.cause, "history_accumulation");
+});
