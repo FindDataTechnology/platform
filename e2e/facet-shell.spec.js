@@ -798,7 +798,11 @@ test("the market tiles on a wide viewport and collapses on a narrow one", async 
     page.locator('[data-testid^="pack-card-"]').evaluateAll((els) =>
       els.map((el) => {
         const r = el.getBoundingClientRect();
-        return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width) };
+        // Bucket y by 8px: the list rides the `rise-in` entrance (fade + 4px
+        // translate, staggered up to 200ms), so a mid-animation sample reports
+        // a few pixels of difference per card. Layout row/column is what this
+        // sentinel judges, not animation phase.
+        return { x: Math.round(r.x / 8) * 8, y: Math.round(r.y / 8) * 8, w: Math.round(r.width) };
       }),
     );
 
