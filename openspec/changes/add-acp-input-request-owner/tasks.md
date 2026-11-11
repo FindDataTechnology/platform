@@ -1,9 +1,19 @@
 # Tasks — add-acp-input-request-owner
 
-> 落地状态（2026-11-12 00:50）：代码已在**两条线**上，`release/cell-session-persona` 773ba1c11
-> （生产出片源）、`main` 69d83dc48（cherry-pick，冲突只因 main 侧的 `billingKeyFromHome` 导入，取并集）。
-> **尚未出片上产**：这条改动在没有 ACP 部署、且端点令牌未配时是惰性的，随下一次例行滚片带出。
-> 端点开关（3.2）与 ACP 真机（4.x）仍待部署侧拍板。
+> 落地状态（2026-11-12 01:50）：**已上产**。镜像 `sha-9aa0325`（源 paas `09127dc27`，
+> 快照 `9aa0325`，ccr digest `sha256:d4274004`，relay OK 01:33:29）滚到
+> platform / platform-demo / agent-runner-serving 三处，Argo Synced、全部就绪。
+> 生产实证：错令牌 → `401 {"error":"unauthorized"}`（网关门自己的话，不是 catch-all 的
+> `Authentication required`）；正确令牌 + `x-input-request-owner: aloadtree@gmail.com`
+> → `200` 且 `tools/list` 回 `request_input`；陌生 owner → `404 no running cell for that owner`
+> （不回落默认 cell）；dsh 路径的提卡冒烟仍 PASS。
+>
+> 关键发现（原方案错了）：**3100 是网关**，它把每个 /api/* 在到 cell 之前就 401 了，
+> 所以「runner 用共享令牌直打 server.js 的 http 挂载」在生产上根本到不了——披露闸当年
+> 踩的是同一堵墙。补了 `gateway/input-request-door.js`（照 `mandate-door.js`：先验 bearer、
+> owner 只认正在跑的 cell、不回落默认 cell）+ `proxyHttp` 流式转发（SSE 原样回流）。
+>
+> 仍剩：真机 ACP agent 的一条回合（4.1–4.3，需部署侧决定装哪个 ACP 包）。
 
 ## 1. descriptor 带部署者身份
 
@@ -20,7 +30,11 @@
 ## 3. 平台端点开关
 
 - [x] 3.1 无令牌=404 的行为未改，验证=既有 `test-input-request-http-mount` 5/5、零 diff
-- [ ] 3.2 部署清单给 `platform` 增 `INPUT_REQUEST_MCP_TOKEN`（值进 secrets）；配前 404 / 配后 401 两端各验一次。**当前生产未配**，实测端点返 404 `not_configured`
+- [x] 3.0 网关机器门 `gateway/input-request-door.js` + `gateway/index.js` 接线（catch-all 之前）：
+  `decideInputRequestDoor` 照 `mandate-door.js` 三条规则；`proxyHttp` 不解析请求体、SSE 原样回流。
+  验证=`test-input-request-door` 9/9（含「路径与 cell 常量一致」「门真的在 catch-all 之前」两条死代码守卫）、
+  `test-gateway-assembly` 2/2；反证=删掉令牌校验 → 401 用例红
+- [x] 3.2 部署清单给 `platform` 增 `INPUT_REQUEST_MCP_TOKEN`（值进 secrets）；配前 404 / 配后 401 两端各验一次。**当前生产未配**，实测端点返 404 `not_configured`
 
   **开通 runbook（2026-11-12 已核过地址，未执行——执行会重启 runner，打断在跑回合）**：
 
