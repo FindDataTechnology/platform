@@ -25,7 +25,7 @@ import { breakerState, recordUpstreamFailure, recordUpstreamSuccess } from "./ll
 import { classifyPresetSetError } from "../dsh-bridge.js";
 import { getFleetDatabase, isPersonaBackedTargetKind } from "./routes/fleets-db.js";
 import { turnTokens } from "./model-budget.js";
-import { retryFastWindowMs, shouldRetryFastFailure, shouldDegradeOverBudget } from "./cron-decisions.js";
+import { retryFastWindowMs, shouldRetryFastFailure, shouldRetryZeroOutput, shouldDegradeOverBudget } from "./cron-decisions.js";
 
 // ── Turn carrier (add-fleet-carrier) ─────────────────────────────────────────
 //
@@ -1447,25 +1447,37 @@ export async function runPersonaTurn(ctx, job, timeoutMs, activeTurns, { started
   // attempt outcome, the classified error kind, the elapsed wall time and the
   // chain position.
   const retryFastMs = retryFastWindowMs(process.env);
-  if (
-    shouldRetryFastFailure({
+  const retryErrorKind = classifyErrorKind(result.error);
+  // Two gates, one retry. The fast one bounds double budget on a turn that has
+  // already spent wall clock; the zero-output one covers the rounds whose loss
+  // is total (nothing produced) — measured 2026-11-11: 42/54 upstream 5xx
+  // failures ran past the fast window, so the fast gate could never fire for
+  // them, and those are the worst losses. `retryReason` rides the log and the
+  // detail so a reader can tell which gate spent the second attempt.
+  const retryWhy = shouldRetryFastFailure({
       result,
-      errorKind: classifyErrorKind(result.error),
+      errorKind: retryErrorKind,
       elapsedMs: Date.now() - startedWall,
       retryFastMs,
       candidates,
       landedIndex,
     })
-  ) {
+    ? "fast_upstream"
+    : process.env.FLEET_RETRY_ZERO_OUTPUT !== "0"
+      && shouldRetryZeroOutput({ result, errorKind: retryErrorKind, candidates, landedIndex })
+      ? "zero_output"
+      : null;
+  if (retryWhy) {
     const nextModel = candidates[landedIndex + 1];
     try {
       const switched = await ctx.switchModelTo?.(nextModel);
       if (switched?.ok !== false) {
-        console.warn(`[fleets] post model degraded for ${job.id}: ${modeled?.landed ?? "?"} → ${nextModel} (upstream failure)`);
+        console.warn(`[fleets] post model degraded for ${job.id}: ${modeled?.landed ?? "?"} → ${nextModel} (${retryWhy})`);
         degradedTo = nextModel;
         result = await attempt(nextModel);
-        if (result.ok && !result.detail) result.detail = { degradedTo: nextModel };
-        else if (result.detail) result.detail = { ...result.detail, degradedTo: nextModel };
+        const stamp = { degradedTo: nextModel, retryReason: retryWhy };
+        if (result.ok && !result.detail) result.detail = stamp;
+        else if (result.detail) result.detail = { ...result.detail, ...stamp };
       }
     } catch { /* switch failure: the original result stands */ }
   }
