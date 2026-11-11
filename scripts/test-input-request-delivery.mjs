@@ -257,6 +257,62 @@ test("5.4c 浏览器调用方不推断归属", async () => {
   }
 });
 
+test("5.5 提卡帧带上正在跑的工具调用 id（卡片在工具返回前就能认领）", async () => {
+  // 线上形态：工具要等满等待窗口才返回，这段窗口内卡片只有拿到 toolCallId 才能
+  // 认领成可填写的那张；否则人看着一张只读的「等待填写」。
+  currentUser = { email: "owner@example.com", groups: [], internal: true };
+  ctx.turnStateBySession.set("s-live-call", {
+    sessionId: "s-live-call",
+    isStreaming: true,
+    blocks: [
+      { kind: "tool", id: "call_other", name: "mcp__fleet__report_status" },
+      { kind: "tool", id: "call_ir_1", name: "mcp__input-request__request_input", args: {} },
+    ],
+  });
+  const frames = [];
+  const origSend = ctx.sendToViewers;
+  ctx.sendToViewers = (sid, data) => { frames.push({ sid, data }); };
+  try {
+    const res = await fetch(`${base}/api/input-requests`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        ownerEmail: "owner@example.com",
+        card: { type: "form", title: "带调用 id", fields: [{ key: "a", kind: "text" }] },
+      }),
+    });
+    const body = await res.json();
+    assert.equal(res.status, 201);
+    assert.equal(body.toolCallId, "call_ir_1", "响应里带正在跑的调用 id");
+    const frame = frames.find((f) => f.data?.type === "input_request");
+    assert.equal(frame?.data?.request?.toolCallId, "call_ir_1", "广播帧同样带");
+    assert.equal(frame?.sid, "s-live-call");
+  } finally {
+    ctx.sendToViewers = origSend;
+    ctx.turnStateBySession.delete("s-live-call");
+  }
+});
+
+test("5.5b 浏览器提卡不带 toolCallId（不猜）", async () => {
+  currentUser = { email: "owner@example.com", groups: [] };
+  ctx.turnStateBySession.set("s-live-call2", {
+    sessionId: "s-live-call2",
+    isStreaming: true,
+    blocks: [{ kind: "tool", id: "call_x", name: "mcp__input-request__request_input" }],
+  });
+  try {
+    const res = await fetch(`${base}/api/input-requests`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ card: { type: "form", title: "人提的", fields: [{ key: "a", kind: "text" }] } }),
+    });
+    const body = await res.json();
+    assert.equal(body.toolCallId, undefined);
+  } finally {
+    ctx.turnStateBySession.delete("s-live-call2");
+  }
+});
+
 test("5.3 escalate：写进拍板队列并标记 escalated", async () => {
   const fdb = getFleetDatabase();
   fdb.createFleet({ id: "f-esc", name: "f-esc", ownerEmail: "owner@example.com" });

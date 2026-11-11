@@ -458,6 +458,10 @@ export interface InputRequestView {
   createdAt: number;
   values?: Record<string, unknown> | null;
   answeredBy?: string | null;
+  // 提出这张卡的工具调用（服务端在提卡帧上带的一次性关联，不落库）。卡片用它
+  // 在**工具返回之前**就认出「这张卡是我这个调用提的」——否则 waits 窗口内
+  // 拿不到 requestId，只能渲染成只读的「等待填写」（2026-11-11 线上实测）。
+  toolCallId?: string;
 }
 
 // A prompt waiting behind another session's turn (concurrent-chat-sessions):
