@@ -3226,6 +3226,23 @@
     }
   },
   "fleets": {
+    "credentialPack": {
+      "title": "Identifiants",
+      "needFills": "{{count}} à renseigner",
+      "ready": "Tout est prêt",
+      "connect": "Connecter",
+      "doorCustomerKey": "Porte K · clé client",
+      "doorMemberAssertion": "Porte A · agit pour vous",
+      "doorThirdParty": "Tiers",
+      "doorUnclassified": "Non classé",
+      "reasonFallback": "À connecter d'abord",
+      "unknown": "{{count}} service(s) introuvable(s) dans le registre — impossible de juger",
+      "noCredential": "{{count}} service(s) sans identifiant",
+      "missingPacks": "{{count}} paquet(s) ne sont plus installés ici",
+      "unreadable": "Illisible",
+      "loadFailed": "Plan d'identifiants illisible : {{message}}",
+      "loading": "Calcul du nombre d'identifiants nécessaires…"
+    },
     "title": "Équipes d'agents",
     "create": "Créer une équipe",
     "empty": "Aucune équipe d'agents — créez la première",
