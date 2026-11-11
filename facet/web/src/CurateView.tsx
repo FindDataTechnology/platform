@@ -292,7 +292,7 @@ export function CurateView() {
                           )}
                           {unclassified(p) && (
                             <span
-                              className="rounded-full border border-amber-600/40 bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-700 dark:text-amber-400"
+                              className="rounded-full border border-amber-600/40 bg-amber-500/10 px-1.5 py-0.5 text-xs text-amber-700 dark:text-amber-400"
                               data-testid={`facet-curate-unclassified-${p.id}`}
                             >
                               {t("facetCurate.unclassified")}

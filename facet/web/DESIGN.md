@@ -13,7 +13,7 @@
   - `PackDetailDialog`：示例指令剪贴板「已复制」确认（P2 3.5）；覆盖度「缺项」字段路径清单（P3 4.11，数据驱动 mono 标签）
   - `LineLadder`：中文数字 chip
   - `PackMarketView`：线/领域 chip 计数（overhaul-market-catalog-presentation P1）
-  - `CurateView`：列表行的「未归类」徽章、覆盖度 `en n/m` 徽章、缺项条数、缺项字段路径 chip（overhaul-facet-shell-ia-and-space D6——全部 mono 标签或数据驱动字段路径，非 prose）
+  - `CurateView`：覆盖度 `en n/m` 徽章、缺项条数、缺项字段路径 chip（overhaul-facet-shell-ia-and-space D6——全部 mono 标签或数据驱动字段路径，非 prose）。同行的「未归类」徽章是**词**不是数据标签，走 `text-xs`（12px 下限）。
 - 例外：`SiteMark` 的 `text-[10/12/14px]` 是印章字尺寸（facet-platform spec 明文），非正文。
 - 新增微标须登记在此清单；不新增第二个任意值。
 - 反向纪律（本轮撞过）：`text-[11px]` **不是**可用档位——它既低于 prose 下限、又不在微标白名单里。行内元信息（版本/作者/用量）一律 `text-xs`。
@@ -22,8 +22,8 @@
 
 - 栅格语义阶（Tailwind 默认 4px 系）为律；组件内间距用 `gap-*` / `space-y-*` / `p-*` 语义值。
 - 任意值仅限数据驱动尺寸，当前登记：
-  - 既有：`SiteMark` 印章盒（h-7/8/11）、ladder 行徽（px-2 py-px）、市场搜索/输入宽沿用既有值。
-  - 容器族（overhaul-facet-shell-ia-and-space D1，见 §8）：容器上限 `max-w-[1600px]`、侧栏列宽 `16rem`、吸顶侧栏高 `max-h-[calc(100vh-2rem)]`。
+  - 既有：`SiteMark` 印章盒（h-7/8/11）、ladder 行徽（px-2 py-px）、市场搜索/输入宽沿用既有值、包详情弹窗高 `max-h-[80vh]`。
+  - 容器族（overhaul-facet-shell-ia-and-space D1，见 §8）：容器上限 `max-w-[1600px]`、侧栏列宽 `grid-cols-[16rem_minmax(0,1fr)]`（`Container` 分栏与市场左栏共用同一字面串）、吸顶侧栏高 `max-h-[calc(100vh-2rem)]`。
   - 表面族：运营台主列 `grid-cols-[minmax(0,22rem)_minmax(0,1fr)]`（含骨架同款）、运营台列表滚动高 `max-h-[calc(100vh-16rem)]`、介绍页首屏 `grid-cols-[minmax(0,1fr)_minmax(0,30rem)]`、站内导航定义列 `grid-cols-[10rem_minmax(0,1fr)]`、MCP 深度事实表 `grid-cols-[max-content_1fr]`。
   - 已退役：curate 垂类自由文本输入宽（w-56）——该输入随 D6 被词表下拉取代。
   - 新增任意值须登记。
