@@ -226,7 +226,10 @@ test("conditional tabs and views follow identity", async ({ page }) => {
 });
 
 test("the author console tiles its list instead of one full-width column", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("platform.locale", "zh-CN"));
+  // No locale pin: the geometry below is locale-independent, and the per-locale
+  // loop at the end drives the locale from the page. An `addInitScript` pin
+  // would re-run on every navigation and silently clobber those switches —
+  // turning "no overflow in 5 locales" into five measurements of one locale.
   await page.route("**/api/whoami", (route) =>
     route.fulfill({ json: { email: "creator-tiles@e2e.local", groups: ["creators"], creator: true, admin: false } }),
   );
@@ -281,6 +284,29 @@ test("the author console tiles its list instead of one full-width column", async
     client: document.documentElement.clientWidth,
   }));
   expect(overflow.scroll).toBeLessThanOrEqual(overflow.client + 1);
+
+  // …and in every locale. The width matrix only covers the anonymous views; a
+  // signed-in header carries the account chip on top of the entry row, and the
+  // translated labels are the longer ones (es "Estudio de creación", fr
+  // "Atelier de création"). This is the only place those two meet at 390px.
+  for (const locale of ["en", "zh-CN", "es", "fr", "ja"]) {
+    await page.evaluate((l) => localStorage.setItem("platform.locale", l), locale);
+    await page.reload();
+    await expect(rows.first()).toBeVisible();
+    // Prove the loop is real: the top-of-test addInitScript re-runs on every
+    // navigation, so a locale set from the page can be clobbered on reload. If
+    // that happened, measuring "no overflow in 5 locales" would really be five
+    // measurements of one locale — a guard that cannot fail.
+    await expect(page.getByTestId("facet-locale-switcher")).toHaveValue(locale);
+    const report = await page.evaluate(() => ({
+      scroll: document.documentElement.scrollWidth,
+      client: document.documentElement.clientWidth,
+    }));
+    expect(
+      { locale, ...report },
+      `${locale}: the signed-in console scrolls horizontally at 390px (${report.scroll} > ${report.client})`,
+    ).toEqual({ locale, scroll: report.client, client: report.client });
+  }
 });
 
 test("unauthorized deep links fall back to the intro landing", async ({ page }) => {
