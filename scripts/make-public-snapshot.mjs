@@ -294,6 +294,10 @@ const EXCLUDE_PREFIXES = [
 
 const EXCLUDE_GLOBS = [
   "HANDOFF-*.md", // cross-session handoffs: live host facts, paths, deploy plumbing
+  "docs/roll-*.md", // 上产记录：内部镜像仓地址、快照 sha、relay 时刻、回滚 tag。
+                   // 与 deploy-record / personal-agent-status 同一类（状态与上产记录天然写内部
+                   // 路径，作者很难自觉排除）——2026-11-11 由 docs/roll-…-d35b79b.md:69 的
+                   // hkccr 行触发禁品扫描拦下，故按前缀整体排除，不再逐个补名单。
   "scripts/probe-*.mjs", // live probes against company deployments
   "scripts/verify-*live*.mjs", // live verification against company deployments
   "scripts/push_audit_to_wire.py", // internal metering bridge (tailnet fd-wire endpoint)
