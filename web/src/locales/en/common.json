@@ -1768,14 +1768,17 @@
     }
   },
   "facetShell": {
-    "tabs": {
+    "entries": {
       "intro": "Intro",
-      "packs": "Agents",
-      "mcp": "MCP services",
-      "mine": "My agents",
-      "curate": "Curation",
-      "docs": "Docs",
-      "studio": "Studio"
+      "packs": "Agent market",
+      "mcp": "MCP & skills",
+      "docs": "Guide",
+      "studio": "Creator studio"
+    },
+    "account": {
+      "menuLabel": "Account",
+      "mine": "My packs",
+      "curate": "Content ops"
     },
     "langLabel": "Language",
     "packsFootnote": "Anonymous browsing; sign in to publish and subscribe. CLI usage:",
@@ -1786,17 +1789,17 @@
       "retry": "Retry sign-in",
       "dismiss": "Dismiss"
     },
-    "loggedInAs": "Signed in as {{email}}",
-    "studioTitle": "Studio"
+    "loggedInAs": "Signed in as {{email}}"
   },
   "facetDocs": {
-    "title": "Documentation",
+    "title": "Guide",
     "subtitle": "Everything from an agent id to a working setup — install, connect, and create.",
     "packageNote": "Published CLI package:",
     "nav": {
       "install": "Install",
-      "mcp": "MCP access",
-      "create": "Create"
+      "mcp": "Connect",
+      "create": "Create",
+      "site": "Site map"
     },
     "install": {
       "title": "Install an agent",
@@ -1820,23 +1823,39 @@
     "clients": {
       "claude-code": {
         "label": "Claude Code",
-        "body": "Skills install as a version snapshot; once a caller key is stored, the agent's MCP references can be written into the native MCP configuration."
+        "body": "Skills install as a version snapshot; once a caller key is stored, the agent's MCP references can be written into the native MCP configuration.",
+        "pitfall1": "User level writes ~/.claude.json; only --project writes the project-level .mcp.json — the two do not see each other.",
+        "pitfall2": "An MCP entry applies to new sessions only; a session already open keeps the old configuration."
       },
       "cursor": {
         "label": "Cursor",
-        "body": "Skills land in Cursor's skills directory; MCP entries are written into Cursor's own configuration file."
+        "body": "Skills land in Cursor's skills directory; MCP entries are written into Cursor's own configuration file.",
+        "pitfall1": "Cursor must be restarted before it rescans the skills directory.",
+        "pitfall2": "~/.cursor/mcp.json and the project-level .cursor/mcp.json are separate files; a user-level install is not a project-level one."
       },
       "zcode": {
         "label": "ZCode",
-        "body": "Skills land in ZCode's skills directory; MCP entries are written into ZCode's CLI configuration."
+        "body": "Skills land in ZCode's skills directory; MCP entries are written into ZCode's CLI configuration.",
+        "pitfall1": "The entry lives under mcp.servers in ~/.zcode/cli/config.json — not at a top-level mcpServers.",
+        "pitfall2": "New skills are discovered by the next session; the current one will not see them."
       },
       "codex": {
         "label": "Codex CLI",
-        "body": "Skills land in Codex's skills directory; MCP entries are written as TOML into Codex's configuration."
+        "body": "Skills land in Codex's skills directory; MCP entries are written as TOML into Codex's configuration.",
+        "pitfall1": "The MCP entry is TOML (~/.codex/config.toml), not JSON.",
+        "pitfall2": "Writing [mcp_servers.<name>] in JSON syntax breaks the whole config file."
       },
       "gemini-cli": {
         "label": "Gemini CLI",
-        "body": "Skills land in Gemini CLI's skills directory; MCP entries use its httpUrl shape."
+        "body": "Skills land in Gemini CLI's skills directory; MCP entries use its httpUrl shape.",
+        "pitfall1": "The field is httpUrl, not url; a wrong key fails silently as an empty tool list.",
+        "pitfall2": "Restart Gemini CLI after the change or the new configuration is not loaded."
+      },
+      "workbuddy": {
+        "label": "WorkBuddy",
+        "body": "Skills land in WorkBuddy's skills directory; the MCP entry goes into its own mcp.json.",
+        "pitfall1": "The user-level mcp.json only honours header keys (a wgk- caller key); without one there is no silent re-login.",
+        "pitfall2": "Both skills and MCP live under ~/.workbuddy — not ~/.codebuddy."
       }
     },
     "mcp": {
@@ -1865,7 +1884,7 @@
       "routesTitle": "Three authoring routes",
       "route1": "In 壹座: Settings → Agents → New agent — compose skills, MCP references, and personas as a draft.",
       "route2": "One-click conversion: turn a custom preset into an agent draft (Settings → Custom presets → Publish), with a report of what was carried and what needs replacing.",
-      "route3": "From the creator console (#/mine): submit an agent manifest directly to the publish endpoint; validation errors surface verbatim.",
+      "route3": "From My packs (#/mine): submit an agent manifest directly to the publish endpoint; validation errors surface verbatim.",
       "disciplineTitle": "Publishing discipline",
       "versions": "Every publish appends an immutable version; each version may carry a short note (≤500 characters).",
       "subscribe": "Subscribe and install are two acts: a subscription is recorded in the market; installing takes a definite version snapshot.",
@@ -1883,6 +1902,35 @@
       "verified": "Real-env verification",
       "note": "Every cell traces to a code fact or a recorded walkthrough.",
       "deepDoc": "Full matrix with per-cell sources →"
+    },
+    "searchPlaceholder": "Search this guide",
+    "searchEmpty": "Nothing matches",
+    "searchResults": "{{count}} matches",
+    "intentTitle": "Where do I start",
+    "intent": {
+      "install": "Just want to install one agent",
+      "publish": "I want to publish",
+      "mcp": "I want to connect MCP",
+      "site": "Tell me how this site works"
+    },
+    "site": {
+      "title": "Site map",
+      "lead": "What each entry is for and which path to take — this section is about the site itself, not about a client.",
+      "entries": {
+        "intro": "What the product does, why subscribing and installing are two acts, and the one-line quick start.",
+        "packs": "Browse and search agents, read the full inventory, subscribe or take one.",
+        "mcp": "The platform's MCP services and skills catalog, each with its own tool surface.",
+        "docs": "This page: install, connect, create, and where things live.",
+        "studio": "Appears after sign-in: assemble a draft (skills / MCP references / roles), validate, then publish.",
+        "mine": "In the account menu: manage the agents you published — versions, visibility, unpublish.",
+        "curate": "In the account menu (admins only): category, domains, featured, and the English-coverage patrol."
+      }
+    },
+    "client": {
+      "configTitle": "What the native config looks like",
+      "configNote": "Replace <server-name> and the caller key with your own; the CLI writes this block for you — hand-editing is for troubleshooting.",
+      "afterInstall": "Restart the client after installing: a session already open will not load new skills.",
+      "pitfallsTitle": "Common mistakes"
     }
   },
   "facetIntro": {
@@ -3524,19 +3572,16 @@
     "sourceBlueprint": "Source blueprint"
   },
   "facetCurate": {
-    "title": "Curation board",
+    "title": "Content ops",
     "subtitle": "Category & featured are presentation-level (visibility, versions, and installability are untouched); usage reads the platform aggregate (last 7 days).",
-    "loading": "Loading the board…",
     "empty": "No agents on the board yet — published agents appear here.",
     "errorLoad": "Listing failed: {{message}}",
     "saved": "Saved: {{name}}",
     "saveFailed": "Save failed: {{name}} — {{message}}",
-    "usageDegraded": "Usage source unavailable (curation unaffected): {{message}}",
+    "usageDegraded": "Usage source unavailable (content ops unaffected): {{message}}",
     "unlisted": "unlisted",
     "private": "private",
     "usage": "{{users}} weekly actives / {{turns}} turns",
-    "categoryPlaceholder": "category slug (e.g. legal)",
-    "setCategory": "Set category",
     "feature": "Feature",
     "unfeature": "Unfeature",
     "allPacks": "All",
@@ -3545,13 +3590,29 @@
     "unclassifiedCount": "Unclassified {{count}} / {{total}}",
     "lineResolved": "Line: {{line}}",
     "domainsLabel": "Domains",
-    "saveDomains": "Save domains",
     "vocabUnavailable": "Vocabulary unavailable",
     "onlyGaps": "Only en gaps",
-    "coverageBadge": "en {{covered}}/{{total}}"
+    "coverageBadge": "en {{covered}}/{{total}}",
+    "searchPlaceholder": "Search by name",
+    "loadMore": "Load {{remaining}} more",
+    "loadingMore": "Loading…",
+    "loadMoreFailed": "Could not load more: {{message}}",
+    "loadedOf": "loaded {{loaded}} / {{total}}",
+    "gapCount": "{{count}} gaps",
+    "selectHint": "Pick an agent on the left to edit its category, domains, and featured state here.",
+    "categoryLabel": "Category",
+    "categoryNone": "Uncategorized",
+    "categoryLegacy": "Stored: {{value}}",
+    "featuredLabel": "Featured",
+    "coverageLabel": "English coverage",
+    "coverageFull": "English coverage complete",
+    "usageNone": "No usage recorded in the last 7 days",
+    "dirty": "Unsaved changes",
+    "save": "Save",
+    "saving": "Saving…"
   },
   "facetMine": {
-    "title": "My agents",
+    "title": "My packs",
     "subtitle": "Manage what you publish here: versions, listing, and visibility. Installing into a runtime stays a 壹座 surface (Settings → Agents → Mine). Public agents with a serving contract flow into the 萬星 catalog — external deployers run them with metered turns, and your share accrues automatically.",
     "loading": "Loading your agents…",
     "empty": "Nothing published yet — use the publish box below.",
@@ -4172,7 +4233,7 @@
     },
     "market": {
       "subtitle": "Acquire and manage capability: agents, tools, skills, plugins",
-      "openStudio": "Open Studio",
+      "openStudio": "Open Creator studio",
       "installed": "Installed packs on this machine"
     }
   },
