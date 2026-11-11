@@ -1,42 +1,53 @@
-// Thin client for the credential-doors read face
+// Thin client for the connection projection that already exists
+// (GET /api/connections — connection-center), read here for its door grouping
 // (converge-line-identity-and-keys 4.2).
 //
-// The settings connect surface is organised by product; this endpoint answers
-// the other question — "how many keys does this actually cost me, and which
-// one is missing". It returns state only: no token, no hint, no prefix.
+// Why not a dedicated endpoint: the connection state has exactly one read face.
+// A second one would drift, and the drifting side is always the one nobody
+// looks at. This module therefore only *reshapes* what the existing route
+// already answers — per-connection state, plus the door grouping the route now
+// carries additively.
+//
+// Labels are NOT taken from the payload: the server sends Chinese display names
+// (`name`), which would break locale parity for the other four locales. The UI
+// maps ids through its own copy.
 
 export type DoorId = "customer-key" | "member-assertion" | "third-party";
 
-export type DoorRefState = "connected" | "missing" | "unknown";
+/** Server-side connection states (kept verbatim — no re-derivation here). */
+export type ConnectionState = "connected" | "stale" | "disconnected" | "not-configured";
 
-export interface DoorRef {
-  ref: string;
-  state: DoorRefState;
-  panel: string | null;
+export interface Connection {
+  id: string;
+  name: string;
+  state: ConnectionState;
+  reason?: string | null;
+  door?: DoorId | null;
+  /** connector only: resolved binding ledger summary. */
+  bindingSummary?: { packs: number; need: number; unresolved: number } | null;
+  /** search only. */
+  userKey?: boolean;
 }
 
-export interface DoorLine {
+export interface MemberLine {
   line: string;
-  ref: string;
-  track: string;
   enabled: boolean;
-  ownTrack: string | null;
   jitPolicy: string;
   exchangeUrl: string | null;
-  state: DoorRefState;
+  ownTrack: string | null;
 }
 
-export interface Door {
-  id: DoorId;
-  refs: DoorRef[];
-  lines: DoorLine[];
-  declared?: boolean;
-  enabled?: boolean;
+export interface DoorGroups {
+  order: DoorId[];
+  doors: { id: DoorId; connections: string[] }[];
+  memberAssertion: { declared: boolean; enabled: boolean; lines: MemberLine[] };
+  /** ids the classification table did not cover — surfaced, never swallowed. */
+  unclassified: string[];
 }
 
-export interface CredentialDoors {
-  asOf: string;
-  doors: Door[];
+export interface ConnectionsPayload {
+  connections: Connection[];
+  doors: DoorGroups;
 }
 
 async function jsonOrThrow(res: Response) {
@@ -45,6 +56,6 @@ async function jsonOrThrow(res: Response) {
   return body;
 }
 
-export function fetchCredentialDoors(): Promise<CredentialDoors> {
-  return fetch("/api/credentials/doors", { credentials: "same-origin" }).then(jsonOrThrow);
+export function fetchConnections(): Promise<ConnectionsPayload> {
+  return fetch("/api/connections", { credentials: "same-origin" }).then(jsonOrThrow);
 }

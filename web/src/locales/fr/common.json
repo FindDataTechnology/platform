@@ -1276,7 +1276,8 @@
         "state": {
           "connected": "connecté",
           "missing": "non connecté",
-          "unknown": "illisible"
+          "unknown": "illisible",
+          "stale": "expirée"
         },
         "customerKey": {
           "title": "Clé client",

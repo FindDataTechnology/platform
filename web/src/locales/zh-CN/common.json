@@ -1276,7 +1276,8 @@
         "state": {
           "connected": "已连接",
           "missing": "未连接",
-          "unknown": "读不到"
+          "unknown": "读不到",
+          "stale": "已失效"
         },
         "customerKey": {
           "title": "客户级钥匙",

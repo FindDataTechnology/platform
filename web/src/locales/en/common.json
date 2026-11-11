@@ -1289,7 +1289,8 @@
         "state": {
           "connected": "connected",
           "missing": "not connected",
-          "unknown": "unreadable"
+          "unknown": "unreadable",
+          "stale": "expired"
         },
         "customerKey": {
           "title": "Customer key",

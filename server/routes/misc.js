@@ -22,6 +22,8 @@ import * as lineCredentials from "../../line-credentials.js";
 import * as paperTradingCredentials from "../../paper-trading-credentials.js";
 import * as chatwootCredentials from "../../chatwoot-credentials.js";
 import * as ciyuanAccountCredentials from "../../ciyuan-account-credentials.js";
+import * as federatedRef from "../../federated-ref.js";
+import { doorOf, groupDoors } from "../lib/credential-doors.js";
 import { resolveVoiceConfig } from "./voice.js";
 import { copilotEnabled, lineBoardsEnabled } from "../../lib/board-adapters.js";
 import { BUSINESS_ROLES, parseStoredAssignments, resolveAssignment } from "../roles.js";
@@ -841,7 +843,13 @@ export function registerMiscRoutes(ctx) {
     }
     items.push(search);
 
-    res.json({ connections: items });
+    // 按门分组（converge-line-identity-and-keys 4.2）：同一批事实只在这里读一次，
+    // 门只是一层归类。逐条**加上** door 字段（纯增量，既有消费方不受影响），
+    // 另给一份分组摘要供设置页顶部按门呈现。
+    res.json({
+      connections: items.map((item) => ({ ...item, door: doorOf(item.id) })),
+      doors: groupDoors(items, federatedRef.FEDERATED_LINES),
+    });
   });
 
   // ── Supervisor / system status (for the Dashboard view) ──────────────────

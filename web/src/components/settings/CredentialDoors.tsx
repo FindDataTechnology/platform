@@ -14,12 +14,15 @@
 //   · Additive. Every legacy card below still owns its flow; rows here only
 //     deep-link into them (`?panel=`), so 4.4 can delete the old panels without
 //     this block having duplicated a single mint/store/disconnect path.
-//   · State is read, never assumed. `unknown` (route unreachable) is rendered
-//     as its own state, not folded into `missing` — "we could not look" is not
-//     "you have not connected".
+//   · One read face. State comes from GET /api/connections (the connection
+//     projection that already existed); this component re-shapes it and never
+//     re-derives it — a second source of truth drifts, and the drifting side is
+//     the one nobody looks at.
+//   · State is read, never assumed. `unknown` (no entry for that id) renders as
+//     its own state instead of folding into "not connected".
 //   · 门 A 默认关：关闭时整组置灰并直说，绝不画成一个可点的"去连接"。
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link2, AlertCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -29,22 +32,36 @@ import { StatusPill } from "@/components/ui/status-pill";
 import { Skeleton, ErrorState } from "@/components/ui/states-kit";
 import type { StatusKind } from "@/lib/statusTokens";
 import {
-  fetchCredentialDoors,
-  type CredentialDoors as DoorsPayload,
-  type DoorLine,
-  type DoorRef,
-  type DoorRefState,
+  fetchConnections,
+  type Connection,
+  type ConnectionsPayload,
+  type DoorId,
 } from "@/lib/credential-doors-api";
 import { settingsPath } from "./sections";
 
-const STATE_STATUS: Record<DoorRefState, StatusKind> = {
+//: UI 三态。服务端另有 `stale`（连过但失效）——它不是"没连"，要分开说。
+type UiState = "connected" | "stale" | "missing" | "unknown";
+
+const STATE_STATUS: Record<UiState, StatusKind> = {
   connected: "running",
+  stale: "failed",
   missing: "waiting",
   unknown: "neutral",
 };
 
-function stateLabel(t: (k: string, o?: Record<string, unknown>) => string, state: DoorRefState) {
-  return t(`settings.connections.doors.state.${state}`);
+function uiState(connection: Connection | undefined): UiState {
+  if (!connection) return "unknown";
+  switch (connection.state) {
+    case "connected":
+      return "connected";
+    case "stale":
+      return "stale";
+    case "disconnected":
+    case "not-configured":
+      return "missing";
+    default:
+      return "unknown";
+  }
 }
 
 function DoorRow({
@@ -56,7 +73,7 @@ function DoorRow({
 }: {
   name: string;
   detail?: string | null;
-  state: DoorRefState;
+  state: UiState;
   panel: string | null;
   disabled?: boolean;
 }) {
@@ -72,7 +89,7 @@ function DoorRow({
         <div className="truncate text-sm text-foreground">{name}</div>
         {detail ? <div className="truncate text-xs text-muted-foreground">{detail}</div> : null}
       </div>
-      <StatusPill status={STATE_STATUS[state]} label={stateLabel(t, state)} />
+      <StatusPill status={STATE_STATUS[state]} label={t(`settings.connections.doors.state.${state}`)} />
       {panel ? (
         <a
           href={`${settingsPath("connections")}?panel=${encodeURIComponent(panel)}`}
@@ -89,19 +106,20 @@ function DoorRow({
 function DoorBlock({
   title,
   subtitle,
+  ready,
   count,
-  missing,
   children,
   muted,
 }: {
   title: string;
   subtitle: string;
+  ready: number;
   count: number;
-  missing: number;
   children: React.ReactNode;
   muted?: boolean;
 }) {
   const { t } = useTranslation();
+  const missing = count - ready;
   return (
     <section className={cn("min-w-0", muted && "opacity-80")}>
       <div className="flex items-baseline justify-between gap-2">
@@ -120,14 +138,14 @@ function DoorBlock({
 
 export function CredentialDoors() {
   const { t } = useTranslation();
-  const [data, setData] = useState<DoorsPayload | null>(null);
+  const [data, setData] = useState<ConnectionsPayload | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(() => {
     setLoading(true);
     setError(null);
-    fetchCredentialDoors()
+    fetchConnections()
       .then(setData)
       .catch((e: Error) => setError(e.message))
       .finally(() => setLoading(false));
@@ -135,41 +153,44 @@ export function CredentialDoors() {
 
   useEffect(load, [load]);
 
-  const door = (id: string) => data?.doors.find((d) => d.id === id);
+  const byId = useMemo(() => {
+    const map = new Map<string, Connection>();
+    for (const c of data?.connections ?? []) map.set(c.id, c);
+    return map;
+  }, [data]);
 
-  const refRow = (r: DoorRef) => (
-    <DoorRow
-      key={r.ref}
-      name={t(`settings.connections.doors.refName.${r.ref}`, { defaultValue: r.ref })}
-      detail={t(`settings.connections.doors.refPurpose.${r.ref}`, { defaultValue: "" }) || null}
-      state={r.state}
-      panel={r.panel}
-    />
-  );
+  const idsOf = (door: DoorId) =>
+    data?.doors.doors.find((d) => d.id === door)?.connections ?? [];
 
-  const lineRow = (l: DoorLine, opts?: { disabled?: boolean }) => (
-    <DoorRow
-      key={l.line}
-      name={t(`settings.connections.doors.lineName.${l.line}`, { defaultValue: l.line })}
-      detail={
-        l.ownTrack
-          ? t("settings.connections.doors.ownTrack", { track: l.ownTrack })
-          : t("settings.connections.doors.noOwnTrack")
-      }
-      state={l.state}
-      panel={l.ref}
-      disabled={opts?.disabled}
-    />
-  );
+  const row = (id: string, opts?: { disabled?: boolean }) => {
+    const c = byId.get(id);
+    const purpose = t(`settings.connections.doors.refPurpose.${id}`, { defaultValue: "" });
+    return (
+      <DoorRow
+        key={id}
+        name={t(`settings.connections.doors.refName.${id}`, { defaultValue: c?.name ?? id })}
+        detail={purpose || null}
+        state={uiState(c)}
+        panel={id}
+        disabled={opts?.disabled}
+      />
+    );
+  };
+
+  const readyIn = (ids: string[]) =>
+    ids.filter((id) => uiState(byId.get(id)) === "connected").length;
+
+  const member = data?.doors.memberAssertion;
+  const memberRows = member?.lines ?? [];
+  const memberCount = memberRows.length;
+  const memberReady = memberRows.filter((l) => l.enabled).length;
 
   return (
     <Card
       data-testid="credential-doors"
       title={t("settings.connections.doors.title")}
       actions={
-        <span className="text-xs text-muted-foreground">
-          {t("settings.connections.doors.lead", { defaultValue: "" })}
-        </span>
+        <span className="text-xs text-muted-foreground">{t("settings.connections.doors.lead")}</span>
       }
     >
       {loading ? (
@@ -185,44 +206,53 @@ export function CredentialDoors() {
           <DoorBlock
             title={t("settings.connections.doors.customerKey.title")}
             subtitle={t("settings.connections.doors.customerKey.subtitle")}
-            count={1 + (door("customer-key")?.lines.length ?? 0)}
-            missing={
-              (door("customer-key")?.refs.filter((r) => r.state === "missing").length ?? 0) +
-              (door("customer-key")?.lines.filter((l) => l.state === "missing").length ?? 0)
-            }
+            count={idsOf("customer-key").length}
+            ready={readyIn(idsOf("customer-key"))}
           >
-            {(door("customer-key")?.refs ?? []).map(refRow)}
-            {(door("customer-key")?.lines ?? []).map((l) => lineRow(l))}
+            {idsOf("customer-key").map((id) => row(id))}
           </DoorBlock>
 
           <DoorBlock
             title={t("settings.connections.doors.memberAssertion.title")}
             subtitle={
-              door("member-assertion")?.enabled
+              member?.enabled
                 ? t("settings.connections.doors.memberAssertion.subtitle")
                 : t("settings.connections.doors.memberAssertion.offSubtitle")
             }
-            count={door("member-assertion")?.lines.length ?? 0}
-            missing={door("member-assertion")?.lines.filter((l) => l.state === "missing").length ?? 0}
-            muted={!door("member-assertion")?.enabled}
+            count={memberCount}
+            ready={memberReady}
+            muted={!member?.enabled}
           >
-            {(door("member-assertion")?.lines ?? []).length === 0 ? (
+            {memberCount === 0 ? (
               <li className="flex items-start gap-2 py-2 text-xs text-muted-foreground">
                 <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>{t("settings.connections.doors.memberAssertion.empty")}</span>
               </li>
             ) : (
-              (door("member-assertion")?.lines ?? []).map((l) => lineRow(l, { disabled: l.enabled === false }))
+              memberRows.map((l) => (
+                <DoorRow
+                  key={l.line}
+                  name={t(`settings.connections.doors.lineName.${l.line}`, { defaultValue: l.line })}
+                  detail={
+                    l.ownTrack
+                      ? t("settings.connections.doors.ownTrack", { track: l.ownTrack })
+                      : t("settings.connections.doors.noOwnTrack")
+                  }
+                  state={l.enabled ? "connected" : "missing"}
+                  panel={`line-${l.line}`}
+                  disabled={!l.enabled}
+                />
+              ))
             )}
           </DoorBlock>
 
           <DoorBlock
             title={t("settings.connections.doors.thirdParty.title")}
             subtitle={t("settings.connections.doors.thirdParty.subtitle")}
-            count={door("third-party")?.refs.length ?? 0}
-            missing={door("third-party")?.refs.filter((r) => r.state === "missing").length ?? 0}
+            count={idsOf("third-party").length}
+            ready={readyIn(idsOf("third-party"))}
           >
-            {(door("third-party")?.refs ?? []).map(refRow)}
+            {idsOf("third-party").map((id) => row(id))}
           </DoorBlock>
         </div>
       )}

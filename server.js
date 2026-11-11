@@ -59,7 +59,6 @@ import { registerConnectorBindingRoutes } from "./server/routes/connector-bindin
 import { registerFacetMarketRoutes } from "./server/routes/facet-market.js";
 import { registerLineCredentialRoutes } from "./server/routes/line-credentials.js";
 import { registerCredentialDegradationRoutes } from "./server/routes/credential-degradation.js";
-import { registerCredentialDoorRoutes } from "./server/routes/credential-doors.js";
 import { registerChatwootCredentialRoutes } from "./server/routes/chatwoot-credentials.js";
 import { registerDeskEmbedRoutes } from "./server/routes/desk-embed.js";
 import { registerPaperTradingRoutes } from "./server/routes/paper-trading.js";
@@ -434,9 +433,6 @@ registerLineCredentialRoutes(ctx);
 // 凭据降级读面（converge-line-identity-and-keys 4.2）：只读、按人；
 // 数据源是 profile 写入时落的 federated.degraded.<owner>.<ref>。
 registerCredentialDegradationRoutes(ctx);
-// 按门（K / A / 第三方）的凭据读面（converge-line-identity-and-keys 4.2）：
-// 只读、无 token、按人；设置页「连接」分组用它，别在各卡片里各算一遍。
-registerCredentialDoorRoutes(ctx);
 // 商家 Chatwoot BYOK 凭据（add-crm-desk-pack-embed）：粘贴 token(+嵌入用登录对)。
 registerChatwootCredentialRoutes(ctx);
 // CRM 客服台嵌入反代（add-crm-desk-pack-embed 6.x）：go 铸发 + 同源代理。

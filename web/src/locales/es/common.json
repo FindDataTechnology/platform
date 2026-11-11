@@ -1276,7 +1276,8 @@
         "state": {
           "connected": "conectada",
           "missing": "sin conectar",
-          "unknown": "ilegible"
+          "unknown": "ilegible",
+          "stale": "caducada"
         },
         "customerKey": {
           "title": "Clave de cliente",

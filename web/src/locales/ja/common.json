@@ -1276,7 +1276,8 @@
         "state": {
           "connected": "接続済み",
           "missing": "未接続",
-          "unknown": "読み取り不可"
+          "unknown": "読み取り不可",
+          "stale": "失効"
         },
         "customerKey": {
           "title": "顧客キー",

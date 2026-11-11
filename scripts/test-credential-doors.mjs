@@ -1,127 +1,107 @@
 #!/usr/bin/env node
-// ── 按门的凭据读面（change converge-line-identity-and-keys 4.2）─────────────
+// ── 按门的凭据分组（change converge-line-identity-and-keys 4.2）─────────────
 //
-// 这条路由的价值不在"再多一个接口"，而在它回答的问题和旧面板不同：
-// 旧面板按品牌问"这张卡连上了吗"，本路由按**门**回答"这批能力一共要几把钥、
-// 现在缺哪把"。任务 4.2 的验收是「新面板与 manifest 的 auth_tracks 一一对应」，
-// 所以断言必须落在"分组来自声明"而不是"分组是另一份手写清单"：
+// 这一层不做第二个读面：状态由 `/api/connections` 的统一投影独占，本层只归类。
+// 所以断言针对的是**归类正确性**，而不是再去读一遍凭据：
 //
-//   1. 三扇门都在，且门 A 没被画成可用（默认关就必须报 enabled:false）；
-//   2. 同一把词元钥匙同时喂多条线时，它只出现在门 K 一次；
-//   3. 未连接的 ref 报 missing，读不到报 unknown——两者不同形；
-//   4. 任何 token 都没有出现在响应里（只报状态，不报值）。
+//   1. 三扇门齐全且顺序固定（从最省事的一把钥到各家自己的）；
+//   2. 词元那把钥只出现在门 K，不随吃它的线数量增加；
+//   3. 门 A 默认关就必须报 declared/enabled=false（配置事实，不是推断）；
+//   4. 分类表覆盖不到的新条目落进 unclassified 并被看见，不会被静默塞进第三方；
+//   5. 分组只返回 id 引用，不夹带状态——状态只在一个地方算。
 //
 //   node --test --test-concurrency=1 scripts/test-credential-doors.mjs
 
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import path from "node:path";
 import { test } from "node:test";
 
-const tmpRoot = mkdtempSync(path.join(tmpdir(), "credential-doors-"));
-process.env.DB_PATH = path.join(tmpRoot, "app.db");
-process.env.PLATFORM_DATA_DIR = path.join(tmpRoot, "data");
+const { DOOR_ORDER, DOOR_OF, doorOf, groupDoors } = await import("../server/lib/credential-doors.js");
+const { FEDERATED_LINES } = await import("../federated-ref.js");
 
-const db = await import("../db.js");
-await db.initDb();
+//: `/api/connections` 实际会发出的条目 id（读自 misc.js 的构造顺序）。
+const LIVE_IDS = [
+  "registry",
+  "facet-market",
+  "connector",
+  "line-wire-customer",
+  "line-lex",
+  "ciyuan-account",
+  "paper-trading",
+  "chatwoot",
+  "search",
+];
 
-test.after(() => rmSync(tmpRoot, { recursive: true, force: true }));
+const asItems = (ids) => ids.map((id) => ({ id, name: id, state: "connected", reason: null }));
 
-//: 极简的 app 假件：把注册进来的 handler 按路径存起来，直接调用。
-function makeApp() {
-  const routes = new Map();
-  return {
-    get: (p, h) => routes.set(p, h),
-    routes,
-  };
-}
-
-async function call({ email = "owner@example.com", authEnabled = true, dbReady = true } = {}) {
-  const { registerCredentialDoorRoutes } = await import("../server/routes/credential-doors.js");
-  const app = makeApp();
-  registerCredentialDoorRoutes({ app, db: { isDbReady: () => dbReady }, authEnabled });
-  const handler = app.routes.get("/api/credentials/doors");
-  assert.ok(handler, "路由必须已注册");
-  let status = 200;
-  let payload = null;
-  const res = {
-    status(code) {
-      status = code;
-      return this;
-    },
-    json(body) {
-      payload = body;
-      return this;
-    },
-  };
-  handler({ ssoUser: email ? { email } : null }, res);
-  return { status, payload };
-}
-
-const door = (payload, id) => payload.doors.find((d) => d.id === id);
-
-test("三扇门都在：客户钥匙 / 成员代做 / 第三方", async () => {
-  const { status, payload } = await call();
-  assert.equal(status, 200);
-  assert.deepEqual(
-    payload.doors.map((d) => d.id),
-    ["customer-key", "member-assertion", "third-party"],
-  );
+test("三扇门齐全且顺序固定", () => {
+  const g = groupDoors(asItems(LIVE_IDS), FEDERATED_LINES);
+  assert.deepEqual(g.order, ["customer-key", "member-assertion", "third-party"]);
+  assert.deepEqual(g.doors.map((d) => d.id), DOOR_ORDER);
 });
 
-test("门 A 默认关：declared/enabled 如实报，不画成可用", async () => {
-  const { payload } = await call();
-  const a = door(payload, "member-assertion");
-  // 平台侧 FEDERATED_LINES 的 jitPolicy 全是 off、exchangeUrl 全是 null，
-  // 所以此刻没有任何线落进门 A——这是配置事实，不是缺陷。
-  assert.equal(a.enabled, false, "门 A 不得被报成 enabled");
-  assert.deepEqual(a.lines, [], "没有线声明代做时，线清单必须为空而不是占位");
+test("分类表覆盖 /api/connections 实际发出的每一条", () => {
+  const g = groupDoors(asItems(LIVE_IDS), FEDERATED_LINES);
+  assert.deepEqual(g.unclassified, [], `未归类的条目: ${g.unclassified.join(",")}`);
+  for (const id of LIVE_IDS) assert.ok(doorOf(id), `${id} 必须在 DOOR_OF 里表态`);
 });
 
-test("门 K 只有一把钥匙，不随消费它的线数量增加", async () => {
-  const { payload } = await call();
-  const k = door(payload, "customer-key");
-  assert.deepEqual(
-    k.refs.map((r) => r.ref),
-    ["ciyuan-account"],
-    "词元钥匙在门 K 里必须只有一条：多条线吃同一把钥不等于多把钥",
-  );
-  for (const line of k.lines) {
-    assert.equal(line.track, "key", "门 K 的线必须声明 track=key");
-    assert.ok("enabled" in line && "ownTrack" in line, "线要带开关与自有轨，UI 才能如实说明");
+test("门 K 只有一把钥，不随消费它的线数量增加", () => {
+  const g = groupDoors(asItems(LIVE_IDS), FEDERATED_LINES);
+  const k = g.doors.find((d) => d.id === "customer-key");
+  assert.deepEqual(k.connections, ["ciyuan-account"], "多条线吃同一把钥 ≠ 多把钥");
+});
+
+test("门 A 默认关：declared/enabled 如实报，不画成可用", () => {
+  const g = groupDoors(asItems(LIVE_IDS), FEDERATED_LINES);
+  assert.equal(g.memberAssertion.declared, false, "此刻没有线声明代做");
+  assert.equal(g.memberAssertion.enabled, false);
+  assert.deepEqual(g.memberAssertion.lines, []);
+  // 旧成形但开关没开的线也不能被当成"已声明"：
+  const withLines = groupDoors(asItems(LIVE_IDS), {
+    lex: { line: "lex", jitPolicy: "off", exchangeUrl: null, enabled: false, ownTrack: "lex-pat" },
+  });
+  assert.equal(withLines.memberAssertion.declared, false, "jit=off 且无兑换地址 = 没有门 A");
+});
+
+test("真声明了代做的线才会进成员门", () => {
+  const g = groupDoors(asItems(LIVE_IDS), {
+    lex: { line: "lex", jitPolicy: "consent", exchangeUrl: "https://lex.test/api/auth/exchange", enabled: true, ownTrack: "lex-pat" },
+  });
+  assert.equal(g.memberAssertion.declared, true);
+  assert.equal(g.memberAssertion.enabled, true);
+  assert.deepEqual(g.memberAssertion.lines, [
+    { line: "lex", enabled: true, jitPolicy: "consent", exchangeUrl: "https://lex.test/api/auth/exchange", ownTrack: "lex-pat" },
+  ]);
+});
+
+test("第三方门收其余自有凭据，词元不在其中", () => {
+  const g = groupDoors(asItems(LIVE_IDS), FEDERATED_LINES);
+  const t = g.doors.find((d) => d.id === "third-party");
+  for (const id of ["registry", "connector", "chatwoot", "search", "paper-trading"]) {
+    assert.ok(t.connections.includes(id), `${id} 属第三方`);
   }
+  assert.equal(t.connections.includes("ciyuan-account"), false, "词元不属于第三方门");
 });
 
-test("第三方门覆盖其余自有凭据，且每条都有面板落点", async () => {
-  const { payload } = await call();
-  const t = door(payload, "third-party");
-  const refs = t.refs.map((r) => r.ref);
-  assert.ok(refs.includes("connector"), "connector 属第三方");
-  assert.ok(refs.includes("chatwoot"), "chatwoot 属第三方");
-  assert.ok(refs.includes("registry"), "市场登录属第三方");
-  assert.equal(refs.includes("ciyuan-account"), false, "词元不属于第三方门");
-  for (const r of t.refs) {
-    assert.ok(r.panel, `${r.ref} 必须能指到一个面板，否则点击无处可去`);
-  }
+test("未知条目进 unclassified 而不是被静默塞进第三方", () => {
+  const g = groupDoors(asItems([...LIVE_IDS, "brand-new-thing"]), FEDERATED_LINES);
+  assert.deepEqual(g.unclassified, ["brand-new-thing"]);
+  const t = g.doors.find((d) => d.id === "third-party");
+  assert.equal(t.connections.includes("brand-new-thing"), false, "没表态就不许归类");
 });
 
-test("状态是 missing/unknown 而不是空，且绝不回显 token", async () => {
-  const { payload } = await call();
-  const all = payload.doors.flatMap((d) => d.refs);
-  for (const r of all) {
-    assert.ok(["connected", "missing", "unknown"].includes(r.state), `非法状态: ${r.state}`);
+test("分组只带 id 引用，不夹带状态（状态只在一处算）", () => {
+  const g = groupDoors(asItems(LIVE_IDS), FEDERATED_LINES);
+  for (const d of g.doors) {
+    for (const c of d.connections) assert.equal(typeof c, "string", "门里只能放 id");
   }
-  const blob = JSON.stringify(payload);
-  // 只报状态不报值：响应里不该出现任何形如密钥的长串。
+  const blob = JSON.stringify(g);
   assert.equal(/sk-[A-Za-z0-9]{8,}|Bearer [A-Za-z0-9._-]{8,}|fdt_[A-Za-z0-9]{8,}/.test(blob), false);
+  assert.equal(blob.includes('"state"'), false, "分组不该复制状态");
 });
 
-test("未登录 401；库不可用 503（不是「都没有连接」）", async () => {
-  const anon = await call({ email: null });
-  assert.equal(anon.status, 401);
-
-  const noDb = await call({ dbReady: false });
-  assert.equal(noDb.status, 503);
-  assert.equal(noDb.payload.doors, undefined, "503 不得顺带给出「门都空着」的假结论");
+test("分类表本身不含已废弃的面板别名（每条都要能对上真实条目）", () => {
+  for (const id of Object.keys(DOOR_OF)) {
+    assert.ok(!id.includes(":"), `${id} 看起来是槽位名而不是连接 id`);
+  }
 });
