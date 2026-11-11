@@ -32,6 +32,42 @@ const EMAIL = dotenv("PAAS_TEST_IDENTIFIER");
 const PASSWORD = dotenv("PAAS_TEST_PASSWORD");
 const SKIP_LOGIN = process.argv.includes("--no-login");
 
+// ── --probe: the availability check this surface never had ───────────────────
+// The market plane is single-homed on one node and has NO external probe: on
+// 2026-11-11 that node was suspended by the provider and 谦面 stayed 502 for
+// ~50 minutes before a human noticed. `--probe` is the cheap half — no browser,
+// no login, three URLs, one line of output, non-zero exit when any of them is
+// unhealthy — so a cron/alert can run it every couple of minutes:
+//
+//   # /etc/cron.d/facet-probe   (or any scheduler you already alert from)
+//   */2 * * * * cd /path/to/paas && node scripts/verify-live-facet-shell.mjs --probe || <notify>
+//
+// It checks BOTH hosts on purpose: the platform gateway proxies /api/packs onto
+// facet, so an outage shows up on platform.finddatatech.cloud too — and that is
+// the URL a user of 壹座 actually hits.
+if (process.argv.includes("--probe")) {
+  const targets = [
+    { name: "facet shell", url: `${FACET}/` , expect: 200 },
+    { name: "facet market", url: `${FACET}/api/packs`, expect: 200 },
+    { name: "platform market (proxied)", url: "https://platform.finddatatech.cloud/api/packs", expect: 200 },
+  ];
+  let bad = 0;
+  for (const t of targets) {
+    const started = Date.now();
+    let code = 0;
+    try {
+      const res = await fetch(t.url, { redirect: "manual", signal: AbortSignal.timeout(8000) });
+      code = res.status;
+    } catch {
+      code = 0; // 0 = connection refused / DNS / timeout
+    }
+    const healthy = code === t.expect;
+    if (!healthy) bad += 1;
+    console.log(`${healthy ? "OK" : "FAIL"} ${t.name} ${code} ${Date.now() - started}ms ${t.url}`);
+  }
+  process.exit(bad === 0 ? 0 : 1);
+}
+
 let failures = 0;
 const ok = (label, cond, detail = "") => {
   console.log(`${cond ? "PASS" : "FAIL"} ${label}${detail ? ` — ${detail}` : ""}`);
