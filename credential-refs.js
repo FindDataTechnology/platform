@@ -45,6 +45,9 @@ const REFS = new Map(
       liveToken: registryCredentials.liveToken,
       markInvalid: registryCredentials.markStale,
       staleEvent: "registry_credential_stale",
+      connected: (email) => registryCredentials.status(email).connected,
+      missingReason: "connect the MCP market first — no live registry credential",
+      panel: "registry",
     },
     {
       refName: connectorCredentials.CONNECTOR_CREDENTIAL_REF,
@@ -52,6 +55,13 @@ const REFS = new Map(
       liveToken: connectorCredentials.liveToken,
       markInvalid: connectorCredentials.markInvalid,
       staleEvent: "connector_credential_stale",
+      // panel:"registry" 是**现状的忠实记录**，不是设计意图：KNOWN_CONNECT_PANELS
+      // 从来没有 connector 条目，所以它一直落到 registry 默认，而 UI 里其实有
+      // 一张 connector 卡片（web/.../ConnectionsSection.tsx `ids={["connector"]}`）。
+      // 这是既有缺陷；本刀只做去重、不改行为。修它=把这里改成 "connector"，
+      // 需单独一条（会让被拒的 connector 安装深链到正确的卡片）。
+      // connected/missingReason 同样保持缺省（落到 registry），理由相同。
+      panel: "registry",
     },
     {
       refName: facetMarketCredentials.FACET_MARKET_CREDENTIAL_REF,
@@ -59,6 +69,9 @@ const REFS = new Map(
       liveToken: facetMarketCredentials.liveToken,
       markInvalid: facetMarketCredentials.markInvalid,
       staleEvent: "facet_market_credential_stale",
+      connected: (email) => facetMarketCredentials.status(email).connected,
+      missingReason: "pair the facet market first — no live market credential",
+      panel: "facet-market",
     },
     {
       refName: paperTradingCredentials.PAPER_TRADING_CREDENTIAL_REF,
@@ -66,6 +79,9 @@ const REFS = new Map(
       liveToken: paperTradingCredentials.liveToken,
       markInvalid: paperTradingCredentials.markInvalid,
       staleEvent: "paper_trading_credential_stale",
+      connected: (email) => paperTradingCredentials.status(email).connected,
+      missingReason: "connect the paper-trading service first — no live paper-trading credential",
+      panel: "paper-trading",
     },
     {
       refName: lineCredentials.WIRE_CUSTOMER_CREDENTIAL_REF,
@@ -83,6 +99,7 @@ const REFS = new Map(
       // profile writer applies, so "connected" = the install will inject.
       connected: (email) => Boolean(lineCredentials.liveToken(email, "wire-customer")),
       missingReason: "connect your wire line first — no live wire credential",
+      panel: "line-wire-customer",
     },
     {
       refName: lineCredentials.LEX_CREDENTIAL_REF,
@@ -93,6 +110,7 @@ const REFS = new Map(
       staleEvent: "line_credential_stale",
       connected: (email) => Boolean(lineCredentials.liveToken(email, "lex")),
       missingReason: "connect your lex line first — no live lex credential",
+      panel: "line-lex",
     },
     {
       // ciyuan-account-lane (design D5): the wanxing-caller ref is served by the
@@ -105,6 +123,7 @@ const REFS = new Map(
       staleEvent: "line_credential_stale",
       connected: (email) => Boolean(ciyuanAccountCredentials.liveToken(email)),
       missingReason: "connect your Wanxing caller key first — no live caller credential",
+      panel: "ciyuan-account",
     },
     {
       // add-crm-desk-pack-embed: the merchant's own Chatwoot token — cell patch
@@ -114,6 +133,9 @@ const REFS = new Map(
       liveToken: (email) => chatwootCredentials.liveToken(email),
       markInvalid: (email) => chatwootCredentials.markInvalid(email),
       staleEvent: "chatwoot_credential_stale",
+      connected: (email) => chatwootCredentials.status(email).connected,
+      missingReason: "connect your Chatwoot account first — no live Chatwoot credential",
+      panel: "chatwoot",
     },
     // 已启用的联邦线（默认空数组；见 federated-ref.js 的两层开关）。
     ...federatedRef.entries(),
@@ -141,22 +163,16 @@ export function credentialRefForEntry(entry) {
   return registryCredentials.REGISTRY_CREDENTIAL_REF;
 }
 
+// 以下三个查询一律**只读表**（change converge-line-identity-and-keys 5.1）：
+// 一条线的面板 id / 缺凭据话术 / 是否已连接都是它自己那一行的字段，不再有
+// 名字分叉的 if 链。新增一条线=加一行，不加分支。
+// 缺字段的条目保持既有落点（registry），这是行为兼容，不是设计意图。
+
 export function credentialConnected(refName, email) {
-  // Table-first (fix-wire-install-gate D1): an entry that declares `connected`
-  // is judged by its own resolver — a line ref falling through to the registry
-  // check refused installs for the wrong missing credential. Entries without
-  // the field keep the legacy chain below, byte-identical.
+  // fix-wire-install-gate D1: 由该 ref 自己的 resolver 判定——线 ref 落到
+  // registry 检查会把「装得上」误判成「缺错凭据」（2026-10-24 wire-tester2）。
   const entry = REFS.get(refName);
   if (typeof entry?.connected === "function") return entry.connected(email);
-  if (refName === facetMarketCredentials.FACET_MARKET_CREDENTIAL_REF) {
-    return facetMarketCredentials.status(email).connected;
-  }
-  if (refName === chatwootCredentials.CHATWOOT_CREDENTIAL_REF) {
-    return chatwootCredentials.status(email).connected;
-  }
-  if (refName === paperTradingCredentials.PAPER_TRADING_CREDENTIAL_REF) {
-    return paperTradingCredentials.status(email).connected;
-  }
   return registryCredentials.status(email).connected;
 }
 
@@ -165,15 +181,6 @@ export function credentialConnected(refName, email) {
 export function credentialMissingReason(refName) {
   const entry = REFS.get(refName);
   if (typeof entry?.missingReason === "string") return entry.missingReason;
-  if (refName === facetMarketCredentials.FACET_MARKET_CREDENTIAL_REF) {
-    return "pair the facet market first — no live market credential";
-  }
-  if (refName === chatwootCredentials.CHATWOOT_CREDENTIAL_REF) {
-    return "connect your Chatwoot account first — no live Chatwoot credential";
-  }
-  if (refName === paperTradingCredentials.PAPER_TRADING_CREDENTIAL_REF) {
-    return "connect the paper-trading service first — no live paper-trading credential";
-  }
   return "connect the MCP market first — no live registry credential";
 }
 
@@ -186,17 +193,8 @@ export function connectPathForRef(refName) {
 // The connect panel id for a ref name (chat-connect-guidance consumes this
 // to point failed tool calls at the right card without parsing the path).
 export function connectPanelForRef(refName) {
-  return KNOWN_CONNECT_PANELS.get(refName) ?? "registry";
+  return REFS.get(refName)?.panel ?? "registry";
 }
-const KNOWN_CONNECT_PANELS = new Map([
-  [registryCredentials.REGISTRY_CREDENTIAL_REF, "registry"],
-  [facetMarketCredentials.FACET_MARKET_CREDENTIAL_REF, "facet-market"],
-  [paperTradingCredentials.PAPER_TRADING_CREDENTIAL_REF, "paper-trading"],
-  ["wire-customer", "line-wire-customer"],
-  ["lex", "line-lex"],
-  ["wanxing-caller", "ciyuan-account"],
-  [chatwootCredentials.CHATWOOT_CREDENTIAL_REF, "chatwoot"],
-]);
 
 // The registry entry for a config's `credentialRef`, or null for an absent or
 // unknown ref name — callers decide what an unknown name means (the profile
