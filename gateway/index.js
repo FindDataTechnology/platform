@@ -31,6 +31,7 @@ import { registerFleetMachineRoutes } from "./fleet-machines-routes.js";
 import { rm } from "node:fs/promises";
 import { forwardedHeaders, machineHeaders, proxyHttp, proxyUpgrade } from "./proxy.js";
 import { decideMandateDoor, MANDATE_OWNER_HEADER, MANDATE_VERDICT_PATH } from "./mandate-door.js";
+import { decideInputRequestDoor, INPUT_REQUEST_MCP_PATH, INPUT_REQUEST_OWNER_HEADER } from "./input-request-door.js";
 import { createMpAuth } from "./mp-auth.js";
 import { createMpBindings } from "./mp-bindings.js";
 import { renderBindCodePage } from "./mp-bind-page.js";
@@ -1376,6 +1377,44 @@ app.post(MANDATE_VERDICT_PATH, (req, res) => {
     runningCells: registry.status(),
   });
   if (verdict.status !== 200) return res.status(verdict.status).json({ error: verdict.error });
+  proxyHttp(req, res, {
+    host: "127.0.0.1",
+    port: verdict.cell.port,
+    headers: forwardedHeaders(req, { email: verdict.owner, groups: [] }, SECRET, {
+      roleHeaders: roleStore.headersFor(verdict.owner),
+      layoutHeader: layoutStore.headerValue(),
+    }),
+  });
+});
+
+// ── Input-request machine door (add-acp-input-request-owner) ────────────────
+//
+// The ACP lane reaches request_input over streamable HTTP with a shared bearer.
+// Same wall, same answer as the disclosure gate above: without a door here, a
+// correct bearer answers `401 Authentication required` and the cell never sees
+// it (measured 2026-11-12 on sha-f34ed77). Same three rules, same reasons:
+// bearer first, owner only names a RUNNING cell, and never a default cell —
+// a fallback would land one owner's card inside another owner's session.
+//
+// No body parser: proxyHttp streams the request through, so the cell's own
+// handler parses once AND the SSE response streams back untouched (an MCP
+// streamable-HTTP reply is `text/event-stream`; buffering it would hang the
+// runner's long poll).
+// The decision lives in gateway/input-request-door.js (pure, contract-tested).
+const INPUT_REQUEST_MCP_TOKEN = String(process.env.INPUT_REQUEST_MCP_TOKEN || "");
+
+app.post(INPUT_REQUEST_MCP_PATH, (req, res) => {
+  const verdict = decideInputRequestDoor({
+    configuredToken: INPUT_REQUEST_MCP_TOKEN,
+    authorization: req.headers.authorization,
+    ownerHeader: req.headers[INPUT_REQUEST_OWNER_HEADER],
+    runningCells: registry.status(),
+  });
+  if (verdict.status !== 200) {
+    // Codes and bodies mirror server/input-request-http.js so a caller cannot
+    // tell which side refused — one contract, two mounts.
+    return res.status(verdict.status).json({ error: verdict.error });
+  }
   proxyHttp(req, res, {
     host: "127.0.0.1",
     port: verdict.cell.port,
