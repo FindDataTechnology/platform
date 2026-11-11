@@ -42,5 +42,7 @@
 
 - [x] 6.1 `openspec validate add-input-request-cards --strict` 绿
 - [ ] 6.2 无问询扩展的 harness（ACP）上完成一次真实输入请求，验证=真机日志显示工具挂起→作答→返回，全程无 `asks` 依赖
+      （脚本已备：`node scripts/verify-live-input-request.mjs`，需已部署环境 + Logto 测试账号；
+      ACP 侧还需部署给 `INPUT_REQUEST_MCP_URL` / `_TOKEN` / `_OWNER_EMAIL`。本机无集群，未跑。）
 - [x] 6.3 多实例水合：请求在实例 A 提出、实例 B 作答，验证=两端状态一致且只有一份答案
 - [x] 6.4 回归：`test-user-questions-host.mjs`、action-gate 套件、fleet 核心套件零 diff
