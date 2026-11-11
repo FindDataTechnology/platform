@@ -2708,7 +2708,8 @@
     "fillRequired": "次を入力してください：{{fields}}",
     "filePlaceholder": "リソース参照またはリンク",
     "yes": "はい",
-    "no": "いいえ"
+    "no": "いいえ",
+    "pending": "入力待ち（リクエスト一覧から回答できます）"
   },
   "inputInbox": {
     "title": "記入待ち",
