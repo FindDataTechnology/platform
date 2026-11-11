@@ -109,10 +109,15 @@ const registryClient = createRegistryClient({
     runnerId: config.fleetRunnerId,
     defaultRunnerId: config.defaultRunnerId,
   });
-// 披露闸客户端（design D8）：两个 env 都齐才注入。缺一个就保持 null ——
+// 披露闸客户端（design D8）：三个 env 都齐才注入。缺一个就保持 null ——
 // 闸门会以 no_verdict_client 失败关闭，与打补丁前完全一致。
+//
+// owner 从这一版起是**必需**的（fix-disclosure-gate-reachability D2）：网关的
+// 兜底按用户身份路由，机器调用过不去；新加的机器门靠部署点名的 owner 决定问哪个
+// cell。少了它，网关会回 400（而不是替我们猜一个 cell）。所以它在三件套里，
+// 不配就等于没配。
 const mandateVerdictClient =
-  config.mandateVerdictUrl && config.mandateVerdictToken
+  config.mandateVerdictUrl && config.mandateVerdictToken && config.mandateVerdictOwner
     ? async ({ domain, text, declaredSources, channelRevocable }) => {
         // 超时即失败关闭：宁可不发，也不要在网上挂着等。
         const ctl = new AbortController();
@@ -123,6 +128,8 @@ const mandateVerdictClient =
             headers: {
               "content-type": "application/json",
               authorization: `Bearer ${config.mandateVerdictToken}`,
+              // 网关只在这条 bearer 通过后才读这个头。
+              "x-mandate-owner": config.mandateVerdictOwner,
             },
             body: JSON.stringify({ domain, text, declaredSources, channelRevocable }),
             signal: ctl.signal,
