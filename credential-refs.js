@@ -32,6 +32,9 @@ import * as ciyuanAccountCredentials from "./ciyuan-account-credentials.js";
 // control-plane read in these servers 401s (real-machine acceptance 10-21).
 import { WIRE_TOOL_RISK } from "./lib/wire-tool-risk.js";
 import * as chatwootCredentials from "./chatwoot-credentials.js";
+// 数据驱动的线凭据轨（converge-line-identity-and-keys D4）：默认关闭，
+// 开启的那一行会以同形五件套并入 REFS，未开启时本表与改动前一致。
+import * as federatedRef from "./federated-ref.js";
 const WIRE_LINE_SERVERS = new Set(Object.values(WIRE_TOOL_RISK).map((w) => w.server));
 
 const REFS = new Map(
@@ -112,6 +115,8 @@ const REFS = new Map(
       markInvalid: (email) => chatwootCredentials.markInvalid(email),
       staleEvent: "chatwoot_credential_stale",
     },
+    // 已启用的联邦线（默认空数组；见 federated-ref.js 的两层开关）。
+    ...federatedRef.entries(),
   ].map((entry) => [entry.refName, entry]),
 );
 

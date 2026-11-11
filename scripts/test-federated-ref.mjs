@@ -1,0 +1,123 @@
+#!/usr/bin/env node
+// ── federated-ref 测试（change converge-line-identity-and-keys，任务 3.1）─────
+//
+// 判据三条，全部围绕「开关关闭时行为与现状逐字节一致」：
+//   1. 默认关：entries() 空，REFS 与改动前同一组键（不多不少）；
+//   2. 开全局 + 开某线：该线以同形五件套出现，keyToken 走词元账户键；
+//   3. 门 A（assertion）未配置时抛类型化错误，不返回 null 冒充「没凭据」。
+//
+//   node --test --test-concurrency=1 scripts/test-federated-ref.mjs
+
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+
+const tmpRoot = mkdtempSync(path.join(tmpdir(), "federated-ref-"));
+process.env.DB_PATH = path.join(tmpRoot, "app.db");
+process.env.PLATFORM_DATA_DIR = path.join(tmpRoot, "data");
+delete process.env.FEDERATED_REF_ENABLED;
+
+// db 的建表发生在 initDb()（模块加载本身不建），必须先初始化再落 token。
+const db = await import("../db.js");
+await db.initDb();
+
+const federated = await import("../federated-ref.js");
+const credentialRefs = await import("../credential-refs.js");
+const ciyuan = await import("../ciyuan-account-credentials.js");
+
+test.after(() => rmSync(tmpRoot, { recursive: true, force: true }));
+
+// 基线键集：改动前 REFS 里的 8 条（手写模块）。联邦轨默认不参与。
+const LEGACY_REFS = [
+  "registry", "connector", "facet-market", "paper-trading",
+  "wire-customer", "lex", "wanxing-caller", "chatwoot",
+];
+
+test("默认关闭：entries 为空", () => {
+  assert.deepEqual(federated.entries(), []);
+  assert.equal(federated.globalEnabled({}), false);
+  assert.match(federated.degradedReason("lex", {}), /global switch off/);
+});
+
+test("默认关闭：REFS 键集与改动前一致（不多不少）", () => {
+  for (const name of LEGACY_REFS) {
+    assert.equal(credentialRefs.knownRef(name), true, `${name} 应仍在册`);
+  }
+  assert.equal(federated.entries().length, 0);
+});
+
+test("全局开但线未开：仍不参与，degradedReason 指明是哪一层关的", () => {
+  const env = { FEDERATED_REF_ENABLED: "1" };
+  assert.equal(federated.isEnabled("lex", env), false);
+  assert.equal(federated.degradedReason("lex", env), "line switch off");
+  assert.deepEqual(federated.entries(env), []);
+});
+
+test("未知线：degradedReason 如实报 not a federated line", () => {
+  assert.equal(federated.degradedReason("nope", { FEDERATED_REF_ENABLED: "1" }), "not a federated line");
+});
+
+test("两层都开：该线以同形五件套出现，key 轨解析到词元账户键", () => {
+  const cfg = federated.FEDERATED_LINES.lex;
+  const before = cfg.enabled;
+  cfg.enabled = true;
+  try {
+    const env = { FEDERATED_REF_ENABLED: "1" };
+    const entries = federated.entries(env);
+    assert.equal(entries.length, 1);
+    const entry = entries[0];
+    // 五件套同形
+    assert.equal(entry.refName, "lex");
+    assert.equal(typeof entry.isRef, "function");
+    assert.equal(typeof entry.liveToken, "function");
+    assert.equal(typeof entry.markInvalid, "function");
+    assert.equal(typeof entry.staleEvent, "string");
+    assert.equal(entry.isRef({ credentialRef: "lex" }), true);
+    assert.equal(entry.isRef({ credentialRef: "other" }), false);
+    // 未绑定词元账户时：无 token，且 connected=false（不是"已连接"）
+    assert.equal(entry.liveToken("nobody@example.com"), null);
+    assert.equal(entry.connected("nobody@example.com"), false);
+    // 绑定后同一把 key 生效
+    ciyuan.store({ email: "u@example.com", token: "sk-live-123", keyName: "k" });
+    assert.equal(entry.liveToken("u@example.com"), "sk-live-123");
+    assert.equal(entry.connected("u@example.com"), true);
+  } finally {
+    cfg.enabled = before;
+  }
+});
+
+test("两层都开：REFS 会自动多出该行（表驱动，不新增模块）", async () => {
+  const cfg = federated.FEDERATED_LINES.lex;
+  const before = cfg.enabled;
+  cfg.enabled = true;
+  process.env.FEDERATED_REF_ENABLED = "1";
+  try {
+    // REFS 在模块加载时构建，故重新导入一次拿新表
+    const fresh = await import(`../credential-refs.js?federated=1`);
+    assert.equal(fresh.knownRef("lex"), true);
+    assert.equal(fresh.credentialRefForEntry({ credentialRef: "lex" }), "lex");
+  } finally {
+    cfg.enabled = before;
+    delete process.env.FEDERATED_REF_ENABLED;
+  }
+});
+
+test("门 A 未配置：抛类型化错误，不返回 null", async () => {
+  await assert.rejects(
+    () => federated.exchangeAssertion({ refName: "lex", email: "u@example.com", scope: "line:write" }),
+    (err) => {
+      assert.equal(err.name, "FederatedAssertionNotConfigured");
+      assert.equal(err.refName, "lex");
+      return true;
+    },
+  );
+});
+
+test("门 A 对未知线同样报错，且 reason 可区分", async () => {
+  await assert.rejects(
+    () => federated.exchangeAssertion({ refName: "nope" }),
+    (err) => err.name === "FederatedAssertionNotConfigured" && /not a federated line/.test(err.why),
+  );
+});
