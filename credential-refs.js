@@ -55,13 +55,14 @@ const REFS = new Map(
       liveToken: connectorCredentials.liveToken,
       markInvalid: connectorCredentials.markInvalid,
       staleEvent: "connector_credential_stale",
-      // panel:"registry" 是**现状的忠实记录**，不是设计意图：KNOWN_CONNECT_PANELS
-      // 从来没有 connector 条目，所以它一直落到 registry 默认，而 UI 里其实有
-      // 一张 connector 卡片（web/.../ConnectionsSection.tsx `ids={["connector"]}`）。
-      // 这是既有缺陷；本刀只做去重、不改行为。修它=把这里改成 "connector"，
-      // 需单独一条（会让被拒的 connector 安装深链到正确的卡片）。
-      // connected/missingReason 同样保持缺省（落到 registry），理由相同。
-      panel: "registry",
+      // fix-connector-ref-attribution: 三处都必须由 connector **自己**回答。
+      // 去重前它们一律落到 registry 缺省，于是被拒的 connector 安装给出的是
+      // 「市场凭据」的理由、并把用户深链到市场卡片——而 UI 里那张 connector
+      // 卡片（web/.../ConnectionsSection.tsx `ids={["connector"]}`）才是该去的地方。
+      // 反向也错：有 connector PAT 但没 registry token 的用户会被误拒安装。
+      connected: (email) => Boolean(connectorCredentials.liveToken(email)),
+      missingReason: "connect a connector account first — no live connector credential",
+      panel: "connector",
     },
     {
       refName: facetMarketCredentials.FACET_MARKET_CREDENTIAL_REF,

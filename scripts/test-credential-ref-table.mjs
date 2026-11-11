@@ -35,7 +35,7 @@ const REGISTRY_REASON = "connect the MCP market first — no live registry crede
 // ref 名 → [panel, missingReason]
 const EXPECTED = {
   registry: ["registry", REGISTRY_REASON],
-  connector: ["registry", REGISTRY_REASON], // 现状：无自己的条目，落 registry 默认
+  connector: ["connector", "connect a connector account first — no live connector credential"],
   "facet-market": ["facet-market", "pair the facet market first — no live market credential"],
   "paper-trading": [
     "paper-trading",
@@ -75,13 +75,20 @@ test("connected 走各自 resolver：paper-trading 粘贴后即为真", () => {
   assert.equal(refs.credentialConnected("paper-trading", email), true);
 });
 
-test("connected 的默认落点仍是 registry（表里没写 connected 的条目）", () => {
-  const email = "conn@example.com";
-  // connector 自己没写 connected → 落 registry（现状），故两者必须一致
-  assert.equal(refs.credentialConnected("connector", email), false);
-  assert.equal(
-    refs.credentialConnected("connector", email),
-    registry.status(email).connected,
-    "connector 的 connected 必须与 registry 起点一致（现状）",
-  );
+test("connector 的连接判定与 registry 互不牵连（两个方向都验）", async () => {
+  const connector = await import("../connector-credentials.js");
+
+  // 方向一：只有 connector PAT、没有 registry token → 必须判为已连接
+  // （去重前会误拒，理由写的是「市场凭据」）。
+  const onlyConnector = "conn-only@example.com";
+  assert.equal(registry.status(onlyConnector).connected, false);
+  connector.store({ email: onlyConnector, token: "oct_pat_1" });
+  assert.equal(refs.credentialConnected("connector", onlyConnector), true);
+
+  // 方向二：只有 registry token、没有 connector PAT → 必须判为未连接
+  // （去重前会因为 registry 已连接而放行，随后 connector 调用 401）。
+  const onlyRegistry = "reg-only@example.com";
+  registry.store({ email: onlyRegistry, token: "eyJ.reg.token", expiresAt: null });
+  assert.equal(registry.status(onlyRegistry).connected, true);
+  assert.equal(refs.credentialConnected("connector", onlyRegistry), false);
 });
