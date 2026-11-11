@@ -1189,8 +1189,11 @@ export class ChildManager {
   async #mandateVerdict({ domain, text, declaredSources, channelRevocable }) {
     const client = this.mandateVerdictClient;
     if (typeof client !== "function") return { ok: false, reason: "no_verdict_client" };
+    // 问哪个 cell：由 registry（= 该 cell 的 local feed）自报，不来自 env
+    // （fix-disclosure-gate-reachability D2 修订）。拿不到就不带，网关回 400 失败关闭。
+    const owner = this.registryClient?.feedOwner ?? null;
     try {
-      const verdict = await client({ domain, text, declaredSources, channelRevocable });
+      const verdict = await client({ domain, text, declaredSources, channelRevocable, owner });
       if (!verdict || typeof verdict !== "object") return { ok: false, reason: "bad_verdict" };
       return verdict;
     } catch (e) {

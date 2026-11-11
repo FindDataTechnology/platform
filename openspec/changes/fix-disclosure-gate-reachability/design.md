@@ -108,3 +108,34 @@ owner 不该由**部署环境点名**，而应由**服务端从被服务的条�
 - manifest 的 `MANDATE_VERDICT_URL` / `MANDATE_VERDICT_OWNER` 与凭据**都不上**——按上面的证据，
   现在上等于往生产写一个必然错的值或一个必然 404 的值。
 - 体检三态已经能如实反映：没配 → blocked；配了没探 → warn；探了不通 → blocked。所以「未上」不会被误读成「已通」。
+
+## D2 定稿（2026-11-11 20:4x）：owner 由 cell 的 local feed 自报
+
+上一节说"改法是服务端从部署条目解析，代价是网关要能读 packs 注册表（跨服务）"。
+查完代码发现**不用跨服务**：`/api/agents` 就是每个 cell 自己的 local feed
+（`server/local-agent-feed.js`，挂在 `/local-registry`），而 `server.js` 挂载它时
+`ctx.cellUserEmail` 就在手边。
+
+于是改成最省的一版：
+
+```
+cell 的 local feed  →  /api/agents 回包多一个 owner（本 cell 的主人，归一化小写）
+runner 拉名单时     →  registry client 记住 feedOwner
+裁决请求           →  x-mandate-owner: feedOwner（拿不到就不带）
+网关机器门         →  凭据通过后才读这个头；目标是"该 owner 且 running"的 cell；否则 404
+```
+
+为什么这版更好：
+
+| 维度 | env 点名（已废） | feed 自报（现行） |
+|---|---|---|
+| 取值正确性 | 单值覆盖所有部署，属主一多就错 | 每家 cell 各报各的，天然不串 |
+| 信任边界 | 部署可以随便写一个别人的邮箱 | 仍是 bearer 通过后才读头；值来自读面而非人手 |
+| 失败形态 | 填错 → 用别人的策略裁决（**最危险**） | 拿不到 → 不带 → 400 → 失败关闭 |
+| 改动面 | 一份 manifest | 一个回包字段 + client 记忆（无跨服务、无缓存失效问题） |
+
+`MANDATE_VERDICT_OWNER` 这个 env 保留为**兜底覆盖**（本机调试用），不再作为主路径；
+manifest 里**不需要**它。
+
+契约测试：`scripts/test-mandate-owner-from-feed.mjs` —— feed 报 owner（归一化/null）、
+client 记住它、两份 feed 的 owner 互不串。

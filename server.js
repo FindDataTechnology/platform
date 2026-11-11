@@ -336,7 +336,13 @@ registerWanxingFleetRoutes(ctx);
 // gate never sees it (see AUTH_EXEMPT_PREFIXES).
 ctx.app.use(
   LOCAL_FEED_BASE,
-  createLocalAgentFeed({ env: ctx.env ?? process.env, runnerId: process.env.WANXING_PLUGIN_RUNNER_ID ?? null }),
+  createLocalAgentFeed({
+    env: ctx.env ?? process.env,
+    runnerId: process.env.WANXING_PLUGIN_RUNNER_ID ?? null,
+    // 这个 cell 的主人 —— 裁决通道的路由键（fix-disclosure-gate-reachability D2 修订）。
+    // 本 cell 自己的事实，由读面报出，runner 不再靠 env 猜。
+    ownerEmail: ctx.cellUserEmail ?? null,
+  }),
 );
 // Convergence on boot (add-desktop-residency-hardening 4.x): the cell is what
 // the resident steward starts, so a login / wake / post-update restart lands

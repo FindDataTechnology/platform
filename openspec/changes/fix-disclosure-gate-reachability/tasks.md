@@ -26,7 +26,14 @@
 - [ ] 4.3 体检项在"未配 URL"与"配齐"两态下分别 blocked / ok
 - [ ] 4.4 出片后按固定闸核：`mandate-verdict` 路由与机器门都在片内（`fd-verify-platform-image` 加一条）
 
-## 4b. 新发现（下一轮）
+## 4b. 归属解析（本轮已改道：不用跨服务）
+
+- [x] 4b.1 local feed 的 `/api/agents` 回包自报 `owner`（`server.js` 传 `ctx.cellUserEmail`）
+- [x] 4b.2 runner 拉名单时记住 `feedOwner`，裁决请求带上；拿不到就不带（网关 400 失败关闭）
+- [x] 4b.3 契约测试：`scripts/test-mandate-owner-from-feed.mjs`（含"两份 feed 不串"）
+- [ ] 4b.4 上片后按两 cell 各一条策略做在产验收（点名 A 不得拿到 B）
+
+## 4c. 原计划（已否决：需要网关跨服务读 packs，成本不划算）
 
 - [ ] 4b.1 归属解析：裁决请求只报"正在服务的条目"，平台侧按 `pack_deployments.deployed_by` → `cell_registry.owner_email` 解析 cell
 - [ ] 4b.2 解析不到（属主无 cell）→ 404，失败关闭；**不得**回落到任何一个在跑的 cell
