@@ -176,3 +176,24 @@ test("no facet-owned surface carries a truncated copy of the retired term", () =
     assert.equal(text.includes(fragment), false, `${rel} still says ${JSON.stringify(fragment)} — truncated 功能集`);
   }
 });
+
+test("the unit is called 智能体 everywhere a reader can see it", () => {
+  // 2026-11-11 ruling: user-facing copy says 智能体 (en: Agent), market =
+  // 智能体市场. 能力包 was the glossary's word for ~2 weeks and never appeared in
+  // the product; leaving it in the CLI while the shell/壹座/docs said 智能体 made
+  // one concept carry two names. The glossary line itself may name the retired
+  // term — that is the one place allowed to, and it says 停用 on the same line.
+  const retired = "能力包";
+  const surfaces = ["facet/web/index.html", "facet/cli/facet.js", "facet/cli/README.md", "docs/creating-packs.md"];
+  for (const rel of surfaces) {
+    const lines = readFileSync(path.join(root, rel), "utf8").split("\n");
+    lines.forEach((line, i) => {
+      if (!line.includes(retired)) return;
+      assert.equal(
+        line.includes("停用"),
+        true,
+        `${rel}:${i + 1} still says ${JSON.stringify(retired)} outside the retirement note: ${line.trim().slice(0, 80)}`,
+      );
+    });
+  }
+});
