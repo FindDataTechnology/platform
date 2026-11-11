@@ -1274,7 +1274,67 @@
         "summaryUnmapped": "{{count}} waiting for your choice",
         "browseCatalog": "Browse the app directory"
       },
-      "filterPlaceholder": "Filter connections…"
+      "filterPlaceholder": "Filter connections…",
+      "doors": {
+        "title": "What these keys cost you",
+        "lead": "grouped by door, not by brand",
+        "goConnect": "Connect",
+        "refresh": "Refresh",
+        "missingCount": "{missing} of {count} missing",
+        "allReady": "all {count} ready",
+        "footnote": "One customer key serves many lines; third-party credentials stay theirs. Unchanged cards below keep their own flows until they are retired.",
+        "loadFailed": "Could not read credential state: {detail}",
+        "ownTrack": "line's own credential: {track}",
+        "noOwnTrack": "no fallback of its own",
+        "state": {
+          "connected": "connected",
+          "missing": "not connected",
+          "unknown": "unreadable",
+          "stale": "expired"
+        },
+        "customerKey": {
+          "title": "Customer key",
+          "subtitle": "One 词元 key, billed to the customer, shared by every line that consumes it."
+        },
+        "memberAssertion": {
+          "title": "Member delegation",
+          "subtitle": "The platform acts as you on that line with a short-lived signed assertion — it never holds your login.",
+          "offSubtitle": "Off by default: no line accepts platform delegation yet. Lines keep using their own credential.",
+          "empty": "No line declares delegation yet."
+        },
+        "thirdParty": {
+          "title": "Third-party credentials",
+          "subtitle": "Other systems' own credentials — market login, connectors, Chatwoot, search. They are not ours to merge."
+        },
+        "refName": {
+          "ciyuan-account": "词元 account",
+          "registry": "Tool market login",
+          "facet-market": "Market device pairing",
+          "connector": "Connector account",
+          "connector-bindings": "Connector bindings",
+          "chatwoot": "Chatwoot tenant",
+          "search": "Web search",
+          "paper-trading": "Paper trading",
+          "line-wire-customer": "柏讯 line credential",
+          "line-lex": "识律 line credential"
+        },
+        "refPurpose": {
+          "ciyuan-account": "models and 萬星 operations tools",
+          "registry": "install market tools",
+          "facet-market": "enable 谦面 market MCP",
+          "connector": "hosted SaaS credentials",
+          "connector-bindings": "per-installed-pack supply",
+          "chatwoot": "your own tenant",
+          "search": "personal search key",
+          "paper-trading": "unlock paper-trading tools",
+          "line-wire-customer": "柏讯 line actions",
+          "line-lex": "识律 line actions"
+        },
+        "lineName": {
+          "lex": "识律",
+          "wire-customer": "柏讯"
+        }
+      }
     },
     "lines": {
       "title": "Line operations",
