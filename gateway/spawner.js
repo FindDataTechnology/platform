@@ -17,6 +17,7 @@ import path from "node:path";
 import { bundledJson } from "../paths.js";
 import Database from "better-sqlite3";
 import { newRegistryRow } from "../lib/cell-registry.js";
+import { createDiskMeter } from "./cell-disk.js";
 
 // A stable, filesystem-safe per-user directory name. Derived by hashing rather
 // than by sanitizing the email so a hostile address can never contribute a path
@@ -69,6 +70,12 @@ export function createCellRegistry(config) {
     secret,
     startTimeoutMs,
     idleReapSecs,
+    // Liveness the reaper cannot see in `lastTraffic`: an attached WebSocket
+    // produces NO HTTP `ensure()` calls for the life of the socket, so a chat
+    // sitting on its connection looked idle and the cell was SIGTERMed mid-turn.
+    // A predicate `(cellId) => boolean` from the caller (the gateway owns the
+    // socket table); null keeps the module byte-for-byte legacy.
+    isActive = null,
     serverEntry,
     env: baseEnv,
     // Demo-cell bounds (openspec: mp-demo-mode). Demo cells are bounded in
@@ -93,6 +100,13 @@ export function createCellRegistry(config) {
     // add-wake-budget-admission: the contribution booked for a residency with
     // no archived footprint (MB, 0 disables → legacy current-only degrade).
     wakeDefaultFootprintMb = 512,
+    // fix-stale-wake-footprint: how long an archived footprint stays authoritative.
+    // Past this age the archive is treated as ABSENT (the wake is judged on the
+    // default footprint — exactly the "this cell has never been measured" path
+    // that already ships), then the next park re-archives a fresh number. That
+    // breaks the self-lock: a cell whose archive is too big to admit can never
+    // wake, so it can never re-measure.
+    footprintTtlMs = 6 * 60 * 60 * 1000,
   } = config;
   const cells = new Map();
   // In-flight spawns, keyed by userId. Registered BEFORE spawnCell() is called
@@ -111,6 +125,30 @@ export function createCellRegistry(config) {
   const inflightWakes = new Map();
   const defaultFootprintBytes = Math.max(0, Math.round(wakeDefaultFootprintMb * 1024 * 1024));
   const gateArmed = () => Boolean(procMemory && memoryFloor > 0);
+
+  // ── Crash backoff (add-cell-crash-ledger) ────────────────────────────────
+  // A cell that crashes on every spawn must not be retried in a tight loop, but
+  // it must never be REFUSED either: refusing would lock the user out of their
+  // own data with no path back (the mp-demo tombstone lesson above). So the
+  // only lever is the delay before the next spawn, and it is deliberately
+  // UX-first: the ceiling is one wake's worth of waiting (boot is 8.6–12s), so
+  // the worst case a user feels is "slightly slower than a cold start" instead
+  // of "it is broken". All three knobs are deployment-tunable.
+  const cfgEnv = baseEnv ?? process.env;
+  const crashBackoffBaseMs = Math.max(0, Number(cfgEnv.CELL_CRASH_BACKOFF_BASE_MS ?? 1000));
+  const crashBackoffMaxMs = Math.max(0, Number(cfgEnv.CELL_CRASH_BACKOFF_MAX_MS ?? 15000));
+  const crashWindowMs = Math.max(1, Number(cfgEnv.CELL_CRASH_WINDOW_MS ?? 10 * 60 * 1000));
+  const crashRehabMs = Math.max(0, Number(cfgEnv.CELL_CRASH_REHAB_MS ?? 10 * 60 * 1000));
+
+  // Crashes only inside the window count toward the delay; a cell that has been
+  // quiet longer than that starts from zero (its crash was not a loop).
+  function crashDelayMs(row) {
+    const count = Number(row?.crashCount ?? 0);
+    const at = Number(row?.lastCrash?.at ?? 0);
+    if (!(count > 0) || !at) return 0;
+    if (Date.now() - at > crashWindowMs) return 0;
+    return Math.min(crashBackoffMaxMs, crashBackoffBaseMs * 2 ** Math.min(count - 1, 16));
+  }
 
   // Sum of OTHER wakes' reservations (the caller's own entry excluded — it is
   // fed separately as the wake's own contribution).
@@ -376,6 +414,26 @@ export function createCellRegistry(config) {
         cell.error = `exited (code=${code} signal=${signal})`;
         cell.child = null;
         console.error(`[gateway] cell ${userId} exited unexpectedly: ${cell.error}`);
+        // Crash ledger: this line used to be the ONLY trace, so "is this cell
+        // stable?" died with the process. Persist the scene (code/signal/at/
+        // uptime) and the count; a crash is NOT a lifecycle transition, so the
+        // row's state/holder semantics stay untouched.
+        if (registryDb) {
+          try {
+            const row = registryRowForSafe(userId);
+            if (row) {
+              const at = Date.now();
+              const uptimeMs = cell.startedAt ? Math.max(0, at - cell.startedAt) : null;
+              registryDb.put({
+                ...row,
+                crashCount: Number(row.crashCount ?? 0) + 1,
+                lastCrash: { code: code ?? null, signal: signal ?? null, at, uptimeMs, message: cell.error },
+              });
+            }
+          } catch (e) {
+            console.warn(`[gateway] crash ledger write failed for ${userId}: ${e?.message || e}`);
+          }
+        }
       });
 
       try {
@@ -390,10 +448,53 @@ export function createCellRegistry(config) {
         await terminateChild(child, userId);
         if (cells.get(userId) === cell) cells.delete(userId);
         reg(userId, { type: "bindFailed", now: Date.now() });
+        // Startup failure is its own counter: "came up but never listened" is a
+        // different cause from "crashed while running", and the two must not be
+        // summed into one scary number.
+        if (registryDb) {
+          try {
+            const row = registryRowForSafe(userId);
+            if (row) {
+              registryDb.put({
+                ...row,
+                bindFailureCount: Number(row.bindFailureCount ?? 0) + 1,
+                lastBindFailure: { at: Date.now(), message: err.message, timeoutMs: startTimeoutMs },
+              });
+            }
+          } catch (e) {
+            console.warn(`[gateway] bind-failure ledger write failed for ${userId}: ${e?.message || e}`);
+          }
+        }
         throw err;
       }
       cell.state = "running";
+      // The idle clock starts when the cell STARTS SERVING, not when it was
+      // forked: a cold boot takes ~8-12s (startTimeoutMs), and aging the cell by
+      // its own boot meant that with a short reap window the reaper SIGTERMed it
+      // before the dsh runtime was ready — so no session was ever created and no
+      // connect-time sync could be sent. The demand that spawned the cell is, by
+      // definition, its first traffic.
+      cell.lastTraffic = Date.now();
       reg(userId, { type: "up", now: Date.now() });
+      // Rehabilitation (add-cell-crash-ledger): a crash count that never resets
+      // would keep reporting a defect the deploy already fixed. Once the cell
+      // has been running longer than the rehab window, clear the COUNT but keep
+      // the last scene — the history stays readable, the alarm does not.
+      if (registryDb && crashRehabMs > 0) {
+        const rehabTimer = setTimeout(() => {
+          try {
+            const row = registryRowForSafe(userId);
+            if (!row || !(Number(row.crashCount ?? 0) > 0)) return;
+            if (cells.get(userId) !== cell || cell.state !== "running") return;
+            if (Date.now() - (cell.startedAt ?? 0) < crashRehabMs) return;
+            registryDb.put({ ...row, crashCount: 0 });
+            console.log(`[gateway] cell ${userId} rehabilitated (crash count reset, last scene kept)`);
+          } catch (e) {
+            console.warn(`[gateway] crash-ledger rehab failed for ${userId}: ${e?.message || e}`);
+          }
+        }, crashRehabMs);
+        rehabTimer.unref?.();
+      }
       console.log(`[gateway] cell ${userId} running on 127.0.0.1:${port} (pid ${cell.pid})`);
       return cell;
     })();
@@ -502,7 +603,7 @@ export function createCellRegistry(config) {
       if (!(footprint > 0)) return;
       const row = registryRowForSafe(userId);
       if (!row) return;
-      registryDb.put({ ...row, lastFootprintBytes: footprint });
+      registryDb.put({ ...row, lastFootprintBytes: footprint, lastFootprintAt: Date.now() });
     } catch (e) {
       console.warn(`[gateway] footprint archive failed for ${userId}: ${e?.message || e}`);
     }
@@ -586,7 +687,23 @@ export function createCellRegistry(config) {
       return Promise.resolve(existing);
     }
     const pending = inflight.get(userId);
-    if (pending) return pending;
+    if (pending) {
+      // A request that collapses onto an in-flight spawn is STILL traffic — it
+      // is the demand that will use the cell once it is up. Returning without
+      // refreshing the idle clock let a cold cell be aged by its own boot, and
+      // with a short reap window it was stopped mid-boot: every queued waiter
+      // then retried into a fresh spawn, which is a cold-start loop (observed as
+      // a single test run taking 986s). Resolved asynchronously so this branch
+      // stays a plain return; the refresh lands when the spawn materializes.
+      Promise.resolve(pending).then(
+        () => {
+          const settled = cells.get(userId);
+          if (settled?.state === "running") settled.lastTraffic = Date.now();
+        },
+        () => {},
+      );
+      return pending;
+    }
     // Demo pool bound (openspec: mp-demo-mode): a full pool is an expected,
     // friendly condition, so the error carries a machine-readable code and a
     // user-facing message rather than a raw spawn failure.
@@ -610,10 +727,33 @@ export function createCellRegistry(config) {
     // gate-disabled paths skip the ledger entirely (byte-for-byte legacy).
     // The inflight claim below stays SYNCHRONOUS with the pending check —
     // no await may slip between them (2026-10-10 duplicate-spawn guard).
+    // Freshness (fix-stale-wake-footprint): an archive older than the TTL is
+    // treated as absent — the wake is then judged on the default footprint,
+    // which is the same path a never-before-measured cell takes. A legacy row
+    // with bytes but no stamp is treated as stale (the stamp ships with this
+    // change; anything older predates it).
+    // The stamp ships with this change, so legacy rows have bytes but no
+    // `lastFootprintAt`. `updatedAt` is the fallback: `put()` touches it on the
+    // same park that wrote the footprint, so it is the same instant for any row
+    // this archive has ever written — and a row whose updatedAt is ancient is
+    // exactly the stale high-water mark we want to retire.
+    // `updatedAt` is deliberately NOT a fallback: `put()` rewrites it on every
+    // write, so it says "someone touched this row", not "when was this measured".
+    // A row carrying bytes but no stamp predates freshness tracking, and its age
+    // is unknowable — treat it as stale so the cell gets one re-measure instead
+    // of staying dark forever.
+    const archivedAt = Number.isFinite(tomb?.lastFootprintAt) ? tomb.lastFootprintAt : null;
+    // ttl <= 0 disables expiry (an archive is then always authoritative).
+    const footprintFresh =
+      archivedAt !== null && (footprintTtlMs <= 0 || Date.now() - archivedAt <= footprintTtlMs);
     const wakeFootprint = (() => {
       const fp = tomb?.lastFootprintBytes;
-      return Number.isFinite(fp) && fp > 0 ? fp : null;
+      if (!(Number.isFinite(fp) && fp > 0)) return null;
+      return footprintFresh ? fp : null; // stale ⇒ absent ⇒ default footprint
     })();
+    if (archivedAt !== null && !footprintFresh) {
+      console.log(`[gateway] cell ${userId} archived footprint ${Math.round((tomb.lastFootprintBytes ?? 0) / 1e6)}MB is stale (age ${Math.round((Date.now() - archivedAt) / 60000)}min) — judging the wake on the ${Math.round(defaultFootprintBytes / 1e6)}MB default`);
+    }
     const armed = gateArmed();
     const ownBytes = armed ? (wakeFootprint ?? defaultFootprintBytes) : 0;
     const usingDefault = armed && wakeFootprint == null && ownBytes > 0;
@@ -632,7 +772,18 @@ export function createCellRegistry(config) {
           ({ evicted, refusal } = await evictUntilAdmissible(userId, ownBytes, usingDefault));
         }
         if (refusal) {
-          recordGateRefusal(userId, user, refusal, { footprintBytes: wakeFootprint, evictedCellIds: evicted, inflightBytes: inflightBytesExcluding(userId), defaultFootprintApplied: usingDefault });
+          // Diagnostic (fix-stale-wake-footprint): would the DEFAULT footprint have
+          // fit? When this is true the refusal is being carried by the archive, not
+          // by the container — the operator can free memory or wait for the TTL
+          // instead of chasing a phantom "the cell needs 2GB".
+          const defaultVerdict = wakeFootprint !== null && wakeFootprint !== defaultFootprintBytes
+            ? memoryAdmissionVerdict({ projectedBytes: defaultFootprintBytes, inflightBytes: inflightBytesExcluding(userId), usingDefault: true })
+            : null;
+          const defaultWouldFit = defaultVerdict ? defaultVerdict.decision !== "refuse" : null;
+          if (defaultWouldFit === true) {
+            console.warn(`[gateway] cell ${userId} refused on an archived footprint of ${Math.round(wakeFootprint / 1e6)}MB while a ${Math.round(defaultFootprintBytes / 1e6)}MB default would fit — the archive is the blocker`);
+          }
+          recordGateRefusal(userId, user, { ...refusal, defaultWouldFit }, { footprintBytes: wakeFootprint, evictedCellIds: evicted, inflightBytes: inflightBytesExcluding(userId), defaultFootprintApplied: usingDefault });
           const err = new Error("cell residency refused: container memory headroom below floor");
           err.code = "memory_floor";
           err.friendly = "服务器内存余量不足，请稍后再试";
@@ -648,6 +799,17 @@ export function createCellRegistry(config) {
             evictedCellIds: evicted,
           };
           throw err;
+        }
+        // Crash backoff: pay the delay BEFORE a process exists, so a crash
+        // loop costs one spawn per delay instead of a fork bomb. Never a
+        // refusal — the wake still happens, just later.
+        const backoff = crashDelayMs(registryRowForSafe(userId));
+        if (backoff > 0) {
+          console.warn(
+            `[gateway] cell ${userId} crashed recently (count ${registryRowForSafe(userId)?.crashCount ?? 0}); ` +
+              `delaying respawn by ${backoff}ms (window ${Math.round(crashWindowMs / 1000)}s)`,
+          );
+          await new Promise((r) => setTimeout(r, backoff));
         }
         return await spawnCell(user); // await: the finally below must fire on SETTLE, not on return — the reservation covers materialization
       } finally {
@@ -700,6 +862,11 @@ export function createCellRegistry(config) {
         continue;
       }
       if (idleReapSecs <= 0 || cell.lastTraffic > accountCutoff) continue;
+      // An attached WebSocket is live traffic the reaper cannot otherwise see:
+      // it produces no HTTP ensure() calls, so a chat sitting on its socket
+      // reads as idle. Without this, a turn longer than the window was killed
+      // mid-stream even after the boot-clock fix above.
+      if (isActive?.(cell.userId)) continue;
       // Residency policy governs reaping (3.4 transition bridge):
       //   always      never reaped (the explicit-resident tier)
       //   on_demand   reaped on quiet — NO scheduled-work exemption: the duty
@@ -754,6 +921,27 @@ export function createCellRegistry(config) {
     }));
   }
 
+  // Disk figures ride a SEPARATE async view: measuring 48 cell roots is I/O the
+  // sync status() must not hide behind (budget-cell-disk-usage 2.1). The readings
+  // are TTL-cached, so a polling console costs one walk per cell per window.
+  const diskMeter = createDiskMeter();
+
+  async function statusWithDisk() {
+    const base = status();
+    return Promise.all(
+      base.map(async (cell) => {
+        try {
+          const disk = await diskMeter.read(path.join(dataRoot, cell.userId));
+          return { ...cell, disk };
+        } catch (e) {
+          // A cell whose bytes cannot be read still appears — with the error,
+          // never silently missing from the board.
+          return { ...cell, disk: null, diskError: e?.message || String(e) };
+        }
+      }),
+    );
+  }
+
   async function shutdown() {
     shuttingDown = true;
     if (reaper) clearInterval(reaper);
@@ -791,5 +979,5 @@ export function createCellRegistry(config) {
     return cells.delete(userId);
   }
 
-  return { ensure, record, status, stop, drop, shutdown, cells, reapIdle };
+  return { ensure, record, status, statusWithDisk, diskMeter, stop, drop, shutdown, cells, reapIdle };
 }

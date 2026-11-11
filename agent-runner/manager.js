@@ -66,11 +66,10 @@ function tokensOf(usage) {
   if (Number.isFinite(input) && Number.isFinite(output)) return input + output;
   return null;
 }
-import { agentKeyFor, materializeAgentHome, materializePackHome, mcpEntry, packPodEligibility, podKeyFor, applyBillingKey, applyDeploymentSecrets, workspaceChildEnv } from "./compose.js";
+import { agentKeyFor, materializeAgentHome, materializePackHome, mcpEntry, connectorBindingEntries, packPodEligibility, podKeyFor, applyBillingKey, applyDeploymentSecrets, workspaceChildEnv } from "./compose.js";
 import { materializeAcpWorkspace, acpMcpServers, acpCredentialEnv, acpSecretsRefusal } from "./compose-acp.js";
 import { MemoryCapture, compactJsonText } from "./memory-capture.js";
-import { MEMORY_DISCIPLINE } from "./memory-discipline.js";
-import { dshMemoryMount, acpMemoryMount, memoryNamespaceFor, podMemoryNamespace } from "./memory-mount.js";
+import { MEMORY_DISCIPLINE, dshMemoryMount, acpMemoryMount, memoryNamespaceFor, podMemoryNamespace } from "@finddatatechnology/yongyi-client";
 
 // Cold-start respawn escalation (fix-agent-serving-stability 2.2): after the
 // child's own initialize retries are exhausted, the manager retries the
@@ -137,7 +136,7 @@ export class ChildManager {
   #probeInFlight = new Set(); // `${baseUrl}|${keyValue}` → a probe is running (per-key guard)
   #probeLastAt = new Map(); // `${baseUrl}|${keyValue}` → ts of the last probe (60 s floor)
 
-  constructor({ config, registryClient, clientFactory, log = console, now = () => Date.now(), notifyFetchImpl, probeFetchImpl, events = null, harnessRegistry = null }) {
+  constructor({ config, registryClient, clientFactory, log = console, now = () => Date.now(), notifyFetchImpl, probeFetchImpl, events = null, harnessRegistry = null, mandateVerdictClient = null }) {
     // Fleet memory (add-fleet-memory-v1 D6): null unless enabled+configured —
     // every memory touch below is inert by construction when this is null.
     this.memory = config.memoryEnabled && config.memoryUrl && config.memoryToken
@@ -147,6 +146,9 @@ export class ChildManager {
     this.config = config;
     this.registryClient = registryClient;
     this.clientFactory = clientFactory;
+    // 对外披露裁决客户端（add-principal-disclosure-gate 1.6）。为 null 时对外
+    // 车道一律拒绝发出（失败关闭）；内部车道不查它。
+    this.mandateVerdictClient = mandateVerdictClient;
     // Harness registry (add-harness-adapter D5): descriptor-declared harness →
     // adapter. Built from the runner's ACP allowlist; dsh is always present.
     this.harnessRegistry = harnessRegistry ?? createHarnessRegistry({
@@ -214,6 +216,21 @@ export class ChildManager {
   }
 
   // ── Billing-failure parking (add-billing-failure-parking) ──────────────────
+
+  // Shape test (classify-out-of-band-billing-rejection 1.1): does this error
+  // look like a billing-gate rejection raised OUTSIDE the streamed failure
+  // frame? The frame path already carries -32003; this catches the model
+  // client's own APIError ("403 status code (no body)" etc.) which surfaces
+  // before any frame, and which the classifier's -32003 gate could never see.
+  // Pure: no I/O, no clock.
+  static isBillingRejectionShape(e) {  // (also exported at module scope for tests)
+    if (!e || typeof e !== "object") return false;
+    const status = Number(e.status ?? e.statusCode ?? e.response?.status);
+    if (status === 401 || status === 403) return true;
+    return /^40[13]\b.*status code/i.test(String(e.message ?? ""));
+  }
+
+
   // Public seams: the scheduler/rollover skip checks (3.1) and health read
   // through these; the park itself is written only by the classifier below.
   isParked(key) {
@@ -914,7 +931,25 @@ export class ChildManager {
   // ONE queueing discipline for every turn source: messages (A2A), self-turns
   // (rhythm), and digests (day rollover) all acquire through here, and every
   // completed/failed turn lands one jsonl meter line (the ③ settlement input).
-  async turn(entry, sessionId, text, { kind = "message", onDelta, onAsk, delegationDepth = 0, visitorScope = null } = {}) {
+  async turn(
+    entry,
+    sessionId,
+    text,
+    {
+      kind = "message",
+      onDelta,
+      onAsk,
+      delegationDepth = 0,
+      visitorScope = null,
+      // Outbound disclosure gate inputs (add-principal-disclosure-gate 1.6).
+      // Declared on the agent ENTRY in every current deployment, so these
+      // default to "absent" and the gate resolves from `entry` below; a caller
+      // that ever needs to override the lane does it per turn here.
+      mandateDomain = null,
+      declaredSources = [],
+      channelRevocable = false,
+    } = {},
+  ) {
     const key = agentKeyFor(entry);
     if (this.pausedKeys.has(key)) {
       throw Object.assign(new Error("agent paused"), { code: -32010 });
@@ -978,6 +1013,33 @@ export class ChildManager {
           ...(() => { const t = tokensOf(out?.usage); return t == null ? {} : { tokens: t }; })(),
         });
         this.#memoryObserve(entry, sessionId, kind, "ok", tokensOf(out?.usage), this.now() - startedAt);
+        // 对外披露闸 (add-principal-disclosure-gate 1.6)。只在**对外车道**上生效：
+        // 调用方声明了 mandateDomain 才算「这句话要说给外部听」。舰队/自迭代回合
+        // 没有这一项，行为与改造前逐字节一致。
+        //
+        // 失败关闭：取不到裁决（超时/异常/未配置）就不发，而不是放行。因此这里
+        // 抛出而不是返回空文本——空文本会被上游当成「模型没说话」，而实际上是我
+        // 们拦下了它，两者不能混为一谈。
+        // The lane is declared on the agent entry in every current deployment;
+        // the per-turn override exists for callers that route one entry down
+        // both lanes. Reading `options` here (a name this method never took)
+        // threw ReferenceError on EVERY completed turn — caught by
+        // test-agent-serving-billing-park, which drives real turns.
+        const gateDomain = mandateDomain ?? entry?.mandateDomain ?? null;
+        if (gateDomain && typeof out?.text === "string" && out.text.trim()) {
+          const verdict = await this.#mandateVerdict({
+            domain: gateDomain,
+            text: out.text,
+            declaredSources,
+            channelRevocable: channelRevocable === true,
+          });
+          if (!verdict?.ok) {
+            throw Object.assign(
+              new Error(`outbound withheld by disclosure gate: ${verdict?.reason ?? "no verdict"}`),
+              { code: -32013, violations: verdict?.violations ?? [] },
+            );
+          }
+        }
         return out;
       } catch (e) {
         // Budget kill (add-serving-budgets D3): the child's timeout marker
@@ -992,12 +1054,24 @@ export class ChildManager {
           durationMs: this.now() - startedAt,
           budgetKill: budgetKilled || undefined,
         });
+        // error_kind (classify-out-of-band-billing-rejection 3.x): the FORM
+        // the runner can name at emit time. A confirmed billing rejection is
+        // NOT here — that verdict belongs to the probe, which is
+        // fire-and-forget and lands on the billing_parked event afterwards.
+        // Absent rather than null when no form applies (same discipline as
+        // session/tokens).
+        const errorKind = budgetKilled ? "timeout"
+          : e?.code === -32002 ? "child_exit"
+          : e?.code === -32003 ? "llm_failed"
+          : this.constructor.isBillingRejectionShape(e) ? "billing_unconfirmed"
+          : undefined;
         this.#fleetEmit("turn_ended", entry, {
           turn_kind: kind,
           session: sessionId,
           duration_ms: this.now() - startedAt,
           outcome: "error",
           budget_killed: budgetKilled || undefined,
+          ...(errorKind ? { error_kind: errorKind } : {}),
         });
         this.#memoryObserve(entry, sessionId, kind, "error", null, this.now() - startedAt);
         if (budgetKilled) {
@@ -1010,7 +1084,7 @@ export class ChildManager {
         // the role's pinned key; a billing-gate rejection parks the role.
         // Fire-and-forget with the per-key guards below — it never blocks
         // the error path the caller already holds.
-        if (this.config.billingParkEnabled !== false && e?.code === -32003) {
+        if (this.config.billingParkEnabled !== false && (e?.code === -32003 || this.constructor.isBillingRejectionShape(e))) {
           void this.#classifyBillingFailure(key);
         }
         throw e;
@@ -1102,6 +1176,25 @@ export class ChildManager {
     };
   }
 
+  /**
+   * 向 cell 取一次披露裁决（design D8）。runner 侧**不缓存**策略副本：缓存的
+   * 过期窗口就是越权窗口，而越权窗口无法被测试覆盖。
+   *
+   * 未注入客户端时返回 `{ok:false, reason:"no_verdict_client"}`——失败关闭。
+   * 对外车道的部署必须注入；未注入等于「不敢发」，这是安全的默认值。
+   */
+  async #mandateVerdict({ domain, text, declaredSources, channelRevocable }) {
+    const client = this.mandateVerdictClient;
+    if (typeof client !== "function") return { ok: false, reason: "no_verdict_client" };
+    try {
+      const verdict = await client({ domain, text, declaredSources, channelRevocable });
+      if (!verdict || typeof verdict !== "object") return { ok: false, reason: "bad_verdict" };
+      return verdict;
+    } catch (e) {
+      return { ok: false, reason: `verdict_error: ${e?.message || e}` };
+    }
+  }
+
   #memoryObserve(entry, sessionId, kind, outcome, tokens, durationMs) {
     if (!this.memory) return;
     try {
@@ -1165,8 +1258,14 @@ export class ChildManager {
       this.#billingPins.set(key, { keyValue, baseUrl: route.baseUrl, providerType: route.providerType });
     } else {
       // Unprobeable (unknown route, no key): no record → no probe → no park;
-      // the role keeps exactly its pre-change failure behavior.
+      // the role keeps exactly its pre-change failure behavior — but it now
+      // SAYS SO, because "no probe ran" and "the probe said fine" are otherwise
+      // indistinguishable (classify-out-of-band-billing-rejection 5.x).
       this.#billingPins.delete(key);
+      this.log.warn(
+        `[agent-runner] ${key}: no billing pin recorded — probe disabled ` +
+        `(route baseUrl ${route?.baseUrl ? "present" : "MISSING"}, key ${keyValue ? "present" : "MISSING"})`,
+      );
     }
   }
 
@@ -1178,10 +1277,11 @@ export class ChildManager {
   // unprobeable provider) neither parks nor un-parks.
   async #probeBillingPin(key) {
     const pin = this.#billingPins.get(key);
-    if (!pin || pin.providerType !== "openai-completions") return { outcome: "undecided" };
+    if (!pin) return { outcome: "undecided", why: "no billing pin recorded for this key (spawn never captured one)" };
+    if (pin.providerType !== "openai-completions") return { outcome: "undecided", why: `providerType ${pin.providerType ?? "null"} is not probeable` };
     const guard = `${pin.baseUrl}|${pin.keyValue}`;
-    if (this.#probeInFlight.has(guard)) return { outcome: "undecided" };
-    if (this.now() - (this.#probeLastAt.get(guard) ?? 0) < 60_000) return { outcome: "undecided" };
+    if (this.#probeInFlight.has(guard)) return { outcome: "undecided", why: "another probe for this key is in flight" };
+    if (this.now() - (this.#probeLastAt.get(guard) ?? 0) < 60_000) return { outcome: "undecided", why: "probe cooldown (60s)" };
     this.#probeInFlight.add(guard);
     try {
       this.#probeLastAt.set(guard, this.now());
@@ -1196,9 +1296,9 @@ export class ChildManager {
         if (code === "INVALID_API_KEY") return { outcome: "rejected", reason: "key-invalid", detail: "INVALID_API_KEY" };
         if (res.status === 403 && code === "INSUFFICIENT_BALANCE") return { outcome: "rejected", reason: "insufficient-balance", detail: "INSUFFICIENT_BALANCE" };
       }
-      return { outcome: "undecided" }; // any other status: no park, no unpark
-    } catch {
-      return { outcome: "undecided" }; // a transport flake must not park
+      return { outcome: "undecided", why: `gate answered ${res.status} without a billing code` };
+    } catch (e) {
+      return { outcome: "undecided", why: `probe transport failed: ${String(e?.message || e).slice(0, 80)}` }; // a transport flake must not park
     } finally {
       this.#probeInFlight.delete(guard);
     }
@@ -1208,7 +1308,18 @@ export class ChildManager {
   async #classifyBillingFailure(key) {
     try {
       const verdict = await this.#probeBillingPin(key);
-      if (verdict.outcome !== "rejected") return;
+      if (verdict.outcome !== "rejected") {
+        // SAY WHY (classify-out-of-band-billing-rejection 5.x). A probe that
+        // passes and a probe that cannot run look identical from the outside:
+        // both end as "no park". That silence cost a multi-hour hunt
+        // (2026-11-10: turns 403ing for weeks while the probe kept passing on a
+        // DIFFERENT, healthy key). The verdict reason is the whole diagnosis.
+        this.log.warn(
+          `[agent-runner] ${key}: failed a turn but NOT parked — probe verdict "${verdict.outcome}"` +
+          (verdict.why ? ` (${verdict.why})` : ""),
+        );
+        return;
+      }
       const park = { reason: verdict.reason, detail: verdict.detail, since: this.now() };
       this.#parked.set(key, park);
       this.#fleetEmit("billing_parked", key, { reason: park.reason, detail: park.detail, since: park.since });
@@ -1298,8 +1409,30 @@ export class ChildManager {
     for (const p of descriptor.skills ?? []) {
       skillContents[p] = await this.registryClient.fetchSkillContent(p);
     }
-    const mcpServers = (descriptor.mcpServers ?? []).map((name) =>
-      mcpEntry(name, { url: this.registryClient.mcpUrlFor(name), token: config.mcpToken }),
+    // Deployment secrets (add-deployment-secrets D4; reordered for
+    // add-deployment-binding-grant 3.x): fetch EVERY declared secret by
+    // reference BEFORE composing the MCP rows, because a connector binding row
+    // is authenticated by one of those values. A fetch that cannot resolve still
+    // fails composition loudly with the reference named — no partial set, no
+    // fallback value.
+    const secretRefs = descriptor.secret_refs ?? {};
+    const secretValues = {};
+    if (Object.keys(secretRefs).length > 0) {
+      if (!config.packsBaseUrl) {
+        throw new Error(`deployment secrets declared (${Object.keys(secretRefs).join(", ")}) but the pack gateway URL is not configured (AGENT_RUNNER_PACKS_URL)`);
+      }
+      for (const [name, ref] of Object.entries(secretRefs)) {
+        try {
+          secretValues[name] = await this.#fetchSecretValue(ref);
+        } catch (e) {
+          throw new Error(`deployment secret '${name}' (ref ${maskSecretRef(ref)}) could not be fetched — refusing to compose ${key}: ${e.message}`);
+        }
+      }
+    }
+    const mcpServers = connectorBindingEntries(descriptor.connector_bindings, secretValues).concat(
+      (descriptor.mcpServers ?? []).map((name) =>
+        mcpEntry(name, { url: this.registryClient.mcpUrlFor(name), token: config.mcpToken }),
+      ),
     );
     let memoryDiscipline = null;
     if (this.memory) {
@@ -1338,26 +1471,9 @@ export class ChildManager {
     // Billing-gate pin record (add-billing-failure-parking D3): captured at
     // the pin point itself, runner-level fallback when nothing was pinned.
     await this.#recordBillingPin(key, pinnedBillingKey);
-    // Deployment secrets (add-deployment-secrets D4): fetch EVERY declared
-    // secret by reference first, then pin the complete set in one write. A
-    // fetch that cannot resolve fails composition loudly with the reference
-    // named — no partial set, no fallback value; the child is never
-    // half-credentialed and never runs on a substitute.
-    const secretRefs = descriptor.secret_refs ?? {};
-    if (Object.keys(secretRefs).length > 0) {
-      if (!config.packsBaseUrl) {
-        throw new Error(`deployment secrets declared (${Object.keys(secretRefs).join(", ")}) but the pack gateway URL is not configured (AGENT_RUNNER_PACKS_URL)`);
-      }
-      const values = {};
-      for (const [name, ref] of Object.entries(secretRefs)) {
-        try {
-          values[name] = await this.#fetchSecretValue(ref);
-        } catch (e) {
-          throw new Error(`deployment secret '${name}' (ref ${maskSecretRef(ref)}) could not be fetched — refusing to compose ${key}: ${e.message}`);
-        }
-      }
-      applyDeploymentSecrets(spec.home, values);
-      this.log.log(`[agent-runner] ${key} pinned ${Object.keys(values).length} deployment secret(s): ${Object.entries(secretRefs).map(([n, ref]) => `${n} ${maskSecretRef(ref, values[n])}`).join(", ")}`);
+    if (Object.keys(secretValues).length > 0) {
+      applyDeploymentSecrets(spec.home, secretValues);
+      this.log.log(`[agent-runner] ${key} pinned ${Object.keys(secretValues).length} deployment secret(s): ${Object.entries(secretRefs).map(([n, ref]) => `${n} ${maskSecretRef(ref, secretValues[n])}`).join(", ")}`);
     }
     // Effective turn budget (add-serving-budgets D3): the descriptor's
     // declared minutes take precedence; otherwise the runner's deployment
@@ -1489,6 +1605,24 @@ export class ChildManager {
       skillContents[p] = await this.registryClient.fetchSkillContent(p);
     }
     const mcpServers = acpMcpServers(descriptor.mcpServers ?? [], this.registryClient, config.registryToken);
+    // 结构化输入面（add-input-request-cards D2）：ACP 侧没有 stdio 挂载，也没有
+    // userQuestions seam，所以平台把同一个工具暴露成 http MCP；这里在 registry
+    // 行之后追加这一行。**只有部署显式给了端点、令牌与 owner 才挂**——缺配置时
+    // 工具面少一个工具（degrade open），而不是让 agent 调到一个连不上的地址，
+    // 或落一行没人能答的记录。runner 侧的 descriptor 今天不带部署者邮箱，owner
+    // 只能由部署环境点名（design.md 的 Open Questions 记了这条）。
+    if (config.inputRequestMcpUrl && config.inputRequestMcpToken && config.inputRequestMcpOwner) {
+      mcpServers.push({
+        type: "http",
+        name: "input-request",
+        url: config.inputRequestMcpUrl,
+        headers: [
+          { name: "Authorization", value: `Bearer ${config.inputRequestMcpToken}` },
+          { name: "x-input-request-owner", value: config.inputRequestMcpOwner },
+          { name: "x-input-request-session", value: String(key) },
+        ],
+      });
+    }
     let memoryDiscipline = null;
     if (this.memory) {
       const memoryToken = await this.#memoryMountToken(entry);
@@ -1807,3 +1941,7 @@ export class ChildManager {
     for (const key of [...this.#listeners.keys()]) this.#stopListener(key);
   }
 }
+
+// Module-scope alias so tests (and other modules) can import the pure predicate
+// without constructing a ChildManager.
+export const isBillingRejectionShape = ChildManager.isBillingRejectionShape;

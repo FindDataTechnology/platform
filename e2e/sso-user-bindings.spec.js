@@ -76,6 +76,39 @@ function mcpNames(binding) {
   return (binding.mcp || []).find((m) => m.name === "memory");
 }
 
+// The model this deployment can actually persist, or null when it can persist
+// none. GET reports the global fallback as `{ ...ctx.defaultModel, source }`,
+// and defaultModel is null until a provider is configured — the hermetic e2e
+// server deliberately runs e2e/dead-llm.js (401 on every request) and seeds no
+// provider, so there is nothing to bind. PUT validates the pair against
+// ctx.dshModels and answers 400 otherwise, which is why round-tripping the
+// reported default only works on a machine with providers (it passed on dev and
+// failed on CI, run 42460822790). Probing here keeps each test self-contained
+// instead of inheriting whichever sibling ran before it.
+async function selectableModel(headers) {
+  const snapshot = await api("/api/users/me/bindings", { headers });
+  const model = snapshot.json?.model ?? null;
+  if (!model || !model.id || !model.provider) return null;
+  // The snapshot can name a model the roster does not carry: GET reports
+  // ctx.defaultModel, PUT validates against ctx.dshModels, and the two diverge
+  // on a deployment with no provider configured (defaultModel survives, the
+  // roster is empty) — probing only the snapshot still left both tests red in
+  // CI run 42465181088. Ask the roster itself, the same list the selector
+  // offers (ws "list_models" → the models the client can actually pick).
+  const roster = await new Promise((resolve) => {
+    const ws = new WebSocket(`ws://127.0.0.1:${new URL(BASE).port}/`, { headers });
+    const done = (value) => { try { ws.close(); } catch {} resolve(value); };
+    ws.on("open", () => ws.send(JSON.stringify({ type: "list_models" })));
+    ws.on("message", (raw) => {
+      const msg = JSON.parse(raw.toString());
+      if (msg.type === "models") done(msg.models ?? []);
+    });
+    ws.on("error", () => done([]));
+    setTimeout(() => done([]), 5000);
+  });
+  return roster.some((m) => m.id === model.id && m.provider === model.provider) ? model : null;
+}
+
 test.describe("SSO_ENABLED optional identity + user runtime bindings", () => {
   // beforeAll boots a second server.js — give the whole group headroom.
   test.describe.configure({ timeout: 180_000 });
@@ -227,7 +260,14 @@ test.describe("SSO_ENABLED optional identity + user runtime bindings", () => {
       body: { enabled: false },
     });
     expect(off.status).toBe(200);
-    expect(off.json.ok).toBe(true);
+    // Recorded, not necessarily APPLIED yet: `ok` is the runtime apply result,
+    // and on a shared runtime with a turn in flight the apply is legitimately
+    // deferred (`pending: true`) — the route says so explicitly. Asserting
+    // ok === true coupled this test to runtime availability and made it flaky
+    // in CI (run 42479789722: one ✘ then ✓ on retry). The durable fact this
+    // test is about is the persisted row, asserted on the next line.
+    expect(off.json.ok === true || off.json.pending === true).toBe(true);
+    expect(off.json.binding).toMatchObject({ name: "memory", enabled: false });
 
     // Alice sees it off; Bob's snapshot is untouched (separate rows).
     const alice = await api("/api/users/me/bindings", { headers: ALICE });
@@ -291,8 +331,9 @@ test.describe("SSO_ENABLED optional identity + user runtime bindings", () => {
         .status,
     ).toBe(400);
 
-    const snapshot = await api("/api/users/me/bindings", { headers: ALICE });
-    const { id, provider } = snapshot.json.model;
+    const model = await selectableModel(ALICE);
+    test.skip(!model, "this deployment configures no LLM provider, so no model binding can be persisted");
+    const { id, provider } = model;
 
     // Case normalization: write under Alice@Corp.COM, read back under the
     // lowercase form and get the same row.
@@ -313,6 +354,19 @@ test.describe("SSO_ENABLED optional identity + user runtime bindings", () => {
   });
 
   test("personal snapshots are private; runtime broadcasts stay identity-free", async () => {
+    // Establish the personal binding HERE instead of relying on the previous
+    // test's side effect: that dependency is exactly what made this test fail
+    // as a cascade (source read as "global") once the write could not land.
+    const model = await selectableModel(ALICE);
+    test.skip(!model, "this deployment configures no LLM provider, so there is no personal model to protect");
+    expect(
+      (await api("/api/users/me/model", {
+        method: "PUT",
+        headers: ALICE,
+        body: { providerId: model.provider, modelId: model.id },
+      })).status,
+    ).toBe(200);
+
     // An anonymous socket must never receive a bindings snapshot.
     const anon = await openSocket();
     // ...and a broadcast about the shared runtime reaches it without any email.
@@ -342,6 +396,17 @@ test.describe("SSO_ENABLED optional identity + user runtime bindings", () => {
 
     await new Promise((r) => setTimeout(r, 300));
     expect(anon.types()).not.toContain("user_bindings");
+
+    // Restore Alice's switch. This test flips a PERSISTED row, and the suite
+    // shares one store: leaving it off made "personal MCP availability …
+    // leaves the global row alone" read enabled:false on any run that reused
+    // the store (observed locally, and as a flaky entry in CI run
+    // 42465181088). Same discipline the sibling test above already applies.
+    await api("/api/users/me/mcp/memory/enable", {
+      method: "PATCH",
+      headers: ALICE,
+      body: { enabled: true },
+    });
 
     for (const s of [anon, bob, alice]) s.ws.close();
   });

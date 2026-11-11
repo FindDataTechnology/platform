@@ -18,20 +18,17 @@
 import { lazy } from "react";
 import {
   Activity,
-  Blocks,
-  Bot,
   Cable,
   LayoutPanelLeft,
   MonitorSmartphone,
   Scale,
   Paintbrush,
-  Plug,
+  ShieldCheck,
+  Inbox,
   SlidersHorizontal,
-  Smartphone,
   Sparkles,
   UserRound,
   Users,
-  Waypoints,
   type LucideIcon,
 } from "lucide-react";
 
@@ -41,14 +38,20 @@ const GeneralSection = lazy(() =>
 const DelegationSection = lazy(() =>
   import("@/components/settings/DelegationSection").then((m) => ({ default: m.DelegationSection })),
 );
+const MandateSection = lazy(() =>
+  import("@/components/settings/MandateSection").then((m) => ({ default: m.MandateSection })),
+);
+const MandateIntakeSection = lazy(() =>
+  import("@/components/settings/MandateIntakeSection").then((m) => ({ default: m.MandateIntakeSection })),
+);
 const AccountSection = lazy(() =>
   import("@/components/settings/AccountSection").then((m) => ({ default: m.AccountSection })),
 );
-const WeChatAppSection = lazy(() =>
-  import("@/components/settings/WeChatAppSection").then((m) => ({ default: m.WeChatAppSection })),
+const PairingSection = lazy(() =>
+  import("@/components/settings/PairingSection").then((m) => ({ default: m.PairingSection })),
 );
-const DevicesSection = lazy(() =>
-  import("@/components/settings/DevicesSection").then((m) => ({ default: m.DevicesSection })),
+const StatusSection = lazy(() =>
+  import("@/components/settings/StatusSection").then((m) => ({ default: m.StatusSection })),
 );
 const BrandingSection = lazy(() =>
   import("@/components/settings/BrandingSection").then((m) => ({ default: m.BrandingSection })),
@@ -57,17 +60,6 @@ const ModelsPage = lazy(() => import("@/pages/ModelsPage").then((m) => ({ defaul
 const ConnectionsSection = lazy(() =>
   import("@/components/settings/ConnectionsSection").then((m) => ({ default: m.ConnectionsSection })),
 );
-const ExtensionsPage = lazy(() =>
-  import("@/pages/ExtensionsPage").then((m) => ({ default: m.ExtensionsPage })),
-);
-const PluginsSection = lazy(() =>
-  import("@/components/settings/PluginsSection").then((m) => ({ default: m.PluginsSection })),
-);
-const DashboardPage = lazy(() =>
-  import("@/pages/DashboardPage").then((m) => ({ default: m.DashboardPage })),
-);
-const BotsPage = lazy(() => import("@/pages/BotsPage").then((m) => ({ default: m.BotsPage })));
-const TracePage = lazy(() => import("@/pages/TracePage").then((m) => ({ default: m.TracePage })));
 const RolesSection = lazy(() =>
   import("@/components/settings/RolesSection").then((m) => ({ default: m.RolesSection })),
 );
@@ -116,14 +108,6 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     Component: GeneralSection as SettingsSectionComponent,
   },
   {
-    slug: "delegation",
-    group: "management",
-    labelKey: "settings.sections.delegation",
-    testId: "settings-section-delegation",
-    icon: Scale,
-    Component: DelegationSection as SettingsSectionComponent,
-  },
-  {
     slug: "account",
     group: "basics",
     labelKey: "settings.sections.account",
@@ -132,22 +116,20 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     Component: AccountSection as SettingsSectionComponent,
   },
   {
-    slug: "wechat-app",
+    // 配对与绑定 (restructure-yizuo-ia): `devices` + `wechat-app` merged — both
+    // mint from the SAME single-use 5-minute code pool, so one section with
+    // three tabs (小程序 / 桌面应用 / 机器) is one concept. The two old slugs stay
+    // addressable and preselect their tab, because the QR codes already scanned
+    // on users' phones encode those paths.
+    slug: "pairing",
+    aliases: ["devices", "wechat-app"],
+    aliasProps: { devices: { tab: "app" }, "wechat-app": { tab: "wechat" } },
     group: "basics",
-    labelKey: "settings.sections.wechat-app",
-    testId: "settings-section-wechat-app",
-    icon: Smartphone,
-    Component: WeChatAppSection as SettingsSectionComponent,
-  },
-  {
-    // Paired app devices (add-device-pairing-auth): pairing mint (digits +
-    // QR carrying the instance origin) and the revocable device list.
-    slug: "devices",
-    group: "basics",
-    labelKey: "settings.sections.devices",
-    testId: "settings-section-devices",
+    labelKey: "settings.sections.pairing",
+    testId: "settings-section-pairing",
     icon: MonitorSmartphone,
-    Component: DevicesSection as SettingsSectionComponent,
+    Component: PairingSection as SettingsSectionComponent,
+    props: { tab: "wechat" },
   },
   // ── Capabilities（能力）──────────────────────────────────────────────────
   {
@@ -160,32 +142,6 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     testId: "settings-section-connections",
     icon: Cable,
     Component: ConnectionsSection as SettingsSectionComponent,
-  },
-  {
-    // Merged Tools & Skills section: one surface, two sub-views. The
-    // canonical `mcp` slug opens the tools view; the legacy `skills` slug
-    // opens the skills view. Both keep every existing deep link alive.
-    slug: "mcp",
-    aliases: ["skills"],
-    aliasProps: { skills: { type: "skills" } },
-    group: "capabilities",
-    labelKey: "settings.sections.mcp",
-    testId: "settings-section-mcp",
-    icon: Plug,
-    Component: ExtensionsPage as SettingsSectionComponent,
-    props: { type: "mcp" },
-  },
-  {
-    // dsh plugin supply (add-dsh-plugin-supply): the deployment-whitelisted
-    // bundle roster with one enable/disable toggle per row. Read-only
-    // inventory by design — bundles are supplied by the deployment (matrix
-    // bake + template bundle declaration), never installed at runtime.
-    slug: "plugins",
-    group: "capabilities",
-    labelKey: "settings.sections.plugins",
-    testId: "settings-section-plugins",
-    icon: Blocks,
-    Component: PluginsSection as SettingsSectionComponent,
   },
   {
     slug: "models",
@@ -221,32 +177,42 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     adminOnly: true,
   },
   {
-    // Bot channels (企业微信/飞书/Telegram/微信公众号) — the former /bots
-    // page, demoted from the sidebar nav. Ungated like its REST routes.
-    slug: "channels",
+    // 委托策略 (add-deputy-decision-delegate): cell-level default for category
+    // routing, severity ceiling and daily budget. It sat in this array from the
+    // start but was MISSING from the surface registry, and the modal renders
+    // only registry-resolved slugs — so it never rendered. Both lists now agree
+    // (scripts/test-layout-registry-agreement.mjs pins it).
+    slug: "delegation",
     group: "management",
-    labelKey: "settings.sections.channels",
-    testId: "settings-section-channels",
-    icon: Bot,
-    Component: BotsPage as SettingsSectionComponent,
+    labelKey: "settings.sections.delegation",
+    testId: "settings-section-delegation",
+    icon: Scale,
+    Component: DelegationSection as SettingsSectionComponent,
   },
   {
-    // Per-turn trace list — the former /trace page. The /trace/:turnId
-    // detail stays a top-level route (chat deep links land on it directly).
-    slug: "diagnostics",
+    // 委托状 (add-personal-mandate 6.1): the authority matrix — per-domain mode,
+    // quota, expiry, revoke window, and the two independent scopes. Sits right
+    // after `delegation` because it answers the next question: delegation says
+    // *who* rules, the mandate says *how far* the agent may act.
+    slug: "mandate",
     group: "management",
-    labelKey: "settings.sections.diagnostics",
-    testId: "settings-section-diagnostics",
-    icon: Waypoints,
-    Component: TracePage as SettingsSectionComponent,
+    labelKey: "settings.sections.mandate",
+    testId: "settings-section-mandate",
+    icon: ShieldCheck,
+    Component: MandateSection as SettingsSectionComponent,
   },
   {
-    slug: "status",
+    // 事项接入与证据面 (widen-deputy-to-personal-domains 6.1/6.2): which matters
+    // enter which domain, plus the consistency evidence for raising a domain's
+    // autonomy. Separate slug from `mandate` on purpose — one is "how far may
+    // it act", the other is "what reaches it", and conflating them is how a
+    // routing switch gets mistaken for a permission switch.
+    slug: "mandate-intake",
     group: "management",
-    labelKey: "settings.sections.status",
-    testId: "settings-section-status",
-    icon: Activity,
-    Component: DashboardPage as SettingsSectionComponent,
+    labelKey: "settings.sections.mandateIntake",
+    testId: "settings-section-mandate-intake",
+    icon: Inbox,
+    Component: MandateIntakeSection as SettingsSectionComponent,
   },
   {
     slug: "branding",
@@ -256,6 +222,20 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     icon: Paintbrush,
     Component: BrandingSection as SettingsSectionComponent,
     adminOnly: true,
+  },
+  {
+    // 运行状态 (restructure-yizuo-ia): system health and the per-turn trace are
+    // one question ("what is happening right now"), so `diagnostics` folded in
+    // as a tab. `/trace` and `/settings/diagnostics` both open that tab.
+    slug: "status",
+    aliases: ["diagnostics"],
+    aliasProps: { diagnostics: { tab: "trace" } },
+    group: "management",
+    labelKey: "settings.sections.status",
+    testId: "settings-section-status",
+    icon: Activity,
+    Component: StatusSection as SettingsSectionComponent,
+    props: { tab: "health" },
   },
 ];
 

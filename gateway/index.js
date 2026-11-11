@@ -32,6 +32,7 @@ import { rm } from "node:fs/promises";
 import { forwardedHeaders, machineHeaders, proxyHttp, proxyUpgrade } from "./proxy.js";
 import { createMpAuth } from "./mp-auth.js";
 import { createMpBindings } from "./mp-bindings.js";
+import { renderBindCodePage } from "./mp-bind-page.js";
 import { createAppAuth } from "./app-auth.js";
 import { createShareRegistry, createRateLimiter } from "./share.js";
 import { createPackRegistry, registerPackRoutes } from "./packs.js";
@@ -42,6 +43,7 @@ import { registerFacetProxy } from "./facet-proxy.js";
 import { createRoleStore, makeIsAdminUser } from "./roles.js";
 import { createLayoutStore } from "./layout.js";
 import { GATEWAY_SECRET_HEADER, secretMatches } from "../server/auth.js";
+import { registerErpProxyRoutes } from "../server/routes/erp-proxy.js";
 import { isBusinessRole } from "../server/roles.js";
 // wanxing mount 摘挂（unify-wanxing-a2a-face 4.x）：卡片/目录/管理路由的唯一出面
 // 是萬星 facade（wanxing.finddatatech.cloud，fd-wanxing 仓）；platform 域不再挂载。
@@ -51,6 +53,7 @@ import { createZhiyuAgentLane } from "./zhiyu/agent-lane.js";
 import { createCellFleetReporter } from "./fleet-cells.js";
 import { registerOwnerCellsRoute } from "./fleet-board.js";
 import { registerMemoryFaceRoute } from "./memory-face.js";
+import { createBrowserLaneHealthProbe } from "../lib/browser-lane-health.js";
 import { createProcMemorySampler } from "../lib/proc-memory.js";
 import { createBotWebhookRouter } from "./bot-webhooks.js";
 import Database from "better-sqlite3";
@@ -103,22 +106,42 @@ const CELL_MEMORY_FLOOR = Number(process.env.CELL_MEMORY_ADMISSION_FLOOR ?? 0.15
 // after a hard kill). 0 disables the default — such wakes degrade to the
 // legacy current-only judgment. Byte-counted in the same ledger as archives.
 const CELL_WAKE_DEFAULT_FOOTPRINT_MB = Number(process.env.CELL_WAKE_DEFAULT_FOOTPRINT_MB ?? 512);
+// Footprint TTL (fix-stale-wake-footprint): how long an archived wake footprint
+// stays authoritative. Past this age the archive is ignored and the wake is
+// judged on the default footprint (then re-measured at the next park) — without
+// it a high-water mark from a heavier era permanently refuses the very wake that
+// would refresh it. 0 disables expiry.
+const CELL_FOOTPRINT_TTL_MS = Number(process.env.CELL_FOOTPRINT_TTL_MS ?? 6 * 60 * 60 * 1000);
 // One sampler for the whole process: the gate, the read face, and any future
 // reader share one TTL-cached /proc scan (高频请求不放大扫描开销).
+// Shared browser lane reachability (slim-browser-lane-footprint 3.2): once the
+// lane is one pod-level service, "is the browser lane up?" can only be answered
+// by the service itself. Unconfigured deployments (desktop, single-process)
+// report configured:false and every face simply omits the row.
+const browserLaneProbe = createBrowserLaneHealthProbe({ env: process.env });
+
 const procMemorySampler = createProcMemorySampler({
   ttlMs: Number(process.env.CELL_MEMORY_SAMPLE_TTL_MS || 2000),
 });
+
+// Live proxied WebSockets per cell, owned HERE because the gateway is what
+// accepts them. The idle reaper reads it through `isActive` below: a chat sits
+// on its socket without issuing any HTTP request, so counting traffic alone
+// reaped cells mid-turn (and, with a short window, mid-boot).
+const liveSockets = new Map();
 
 const registry = createCellRegistry({
   dataRoot: DATA_ROOT,
   secret: SECRET,
   startTimeoutMs: START_TIMEOUT_MS,
   idleReapSecs: IDLE_REAP_SECS,
+  isActive: (cellId) => (liveSockets.get(cellId) ?? 0) > 0,
   // Residency memory gate (harden-platform-memory-carrier): refuse new
   // residency below the floor; metrics failure fails open inside the spawner.
   procMemory: procMemorySampler,
   memoryFloor: CELL_MEMORY_FLOOR,
   wakeDefaultFootprintMb: CELL_WAKE_DEFAULT_FOOTPRINT_MB,
+  footprintTtlMs: Number.isFinite(CELL_FOOTPRINT_TTL_MS) ? CELL_FOOTPRINT_TTL_MS : 6 * 60 * 60 * 1000,
   // Demo-cell bounds (openspec: mp-demo-mode): how many demo cells may run at
   // once, and how idle one may sit before it is stopped AND deleted —
   // independent of the account-cell contract above.
@@ -300,6 +323,15 @@ app.get("/api/auth/me", (req, res, next) => {
   });
 });
 
+// ── ERP 纵向服务面同源入口（add-erp-supply-chain-gateway-proxy）──────────────
+// 产上 origin 端口 3100 由**本网关**持有（Deployment 里 command 是
+// `node gateway/index.js`；server.js 是网关派生的 cell 子进程，收不到这个前缀）。
+// 首轮上产就是这么漏的：代理挂在 server.js 里、单测全绿、镜像里文件也在，但
+// `GET /erp/supply-chain/v1/pagesets` 返回的却是下面 SPA 兜底吐出的 index.html
+// （1298 字节）。所以挂载点必须在网关，且必须早于静态资源/SPA 兜底那两行。
+// 身份：网关自己解出的会话由 resolveUser 落成 req.user；客户端自带的 X-ERP-* 一律剥离。
+registerErpProxyRoutes({ app, resolveUser });
+
 // ── Pre-login SPA shell (add-login-hero 6.2) ───────────────────────────────
 // Registered just before the identity catch-all (below), after every concrete
 // route — /healthz and the /api/* routes must not be swallowed by the SPA
@@ -317,7 +349,7 @@ app.use(express.static(WEB_DIST, { setHeaders: (res, filePath) => applySpaHeader
 // OWN headers (dynamic CSP, loader MIME) — the SPA fallback must not swallow
 // them before the zhiyu module answers. The member-facing /zhiyu page route
 // stays on the SPA fallback in the same breath.
-app.get(/^\/(?!api\/|external\/|auth\/|healthz$|assets\/|zhiyu\/embed\/|zhiyu\/join\/|zhiyu\/widget).*/, (_req, res) => {
+app.get(/^\/(?!api\/|external\/|auth\/|healthz$|readyz$|assets\/|zhiyu\/embed\/|zhiyu\/join\/|zhiyu\/widget).*/, (_req, res) => {
   res.sendFile(path.join(WEB_DIST, "index.html"), { headers: { "Cache-Control": SHELL_CACHE_CONTROL } });
 });
 
@@ -333,17 +365,7 @@ app.get("/api/mp/bindcode", async (req, res) => {
   if (req.accepts("json") && !req.accepts("html")) {
     return res.json({ code, ttlMs });
   }
-  res.type("html").send(`<!doctype html>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>绑定小程序</title>
-<body style="font-family:system-ui;display:flex;min-height:100vh;margin:0;align-items:center;justify-content:center;background:#f3f4f6">
-  <div style="text-align:center;background:#fff;padding:48px 64px;border-radius:16px;box-shadow:0 4px 16px rgba(0,0,0,.08)">
-    <div style="color:#6b7280;font-size:14px">微信小程序 · 登录绑定码（${user.email}）</div>
-    <div style="font-size:56px;letter-spacing:12px;font-weight:700;color:#111827;margin:24px 0">${code}</div>
-    <div style="color:#9ca3af;font-size:13px">5 分钟内有效，一次性使用。在小程序登录页输入此码完成绑定。</div>
-    <div style="margin-top:20px"><a href="/api/mp/bindcode" style="color:#2563eb;font-size:14px">刷新新码</a></div>
-  </div>
-</body>`);
+  res.type("html").send(renderBindCodePage({ code, email: user.email }));
 });
 
 // Mini-program silent login: wx.login code in, platform JWT out. A 404 with
@@ -438,8 +460,91 @@ app.delete("/api/app/bind/:deviceId", async (req, res) => {
 
 // Liveness. Public by design — a probe has no session cookie — and it reports
 // no per-user information.
-app.get("/healthz", (_req, res) => {
-  res.json({ ok: true, uptimeMs: Date.now() - startedAt, cells: registry.cells.size });
+app.get("/healthz", async (_req, res) => {
+  // The shared browser lane is a pod-level dependency now, so it belongs in
+  // liveness: reachable=false is visible, while /healthz itself stays 200 (a
+  // dead browser lane must not take the whole platform out of rotation).
+  const lane = browserLaneProbe.configured ? await browserLaneProbe.probe() : null;
+  // Crash visibility without log grepping: how many cells are sitting in the
+  // error state right now, and how many total crashes the ledger has counted.
+  const cellsInError = [...registry.cells.values()].filter((c) => c.state === "error").length;
+  let crashTotal = null;
+  try {
+    crashTotal = cellRegistryDb
+      ? cellRegistryDb.all().reduce((n, r) => n + Number(r.crashCount ?? 0), 0)
+      : null;
+  } catch { /* ledger unreadable must not take liveness down */ }
+  res.json({
+    ok: true,
+    uptimeMs: Date.now() - startedAt,
+    cells: registry.cells.size,
+    ...(crashTotal ? { crashTotal } : {}),
+    cellsInError,
+    ...(lane ? { browserLane: { reachable: lane.reachable, url: lane.url } } : {}),
+  });
+});
+
+// ── /readyz: readiness that can actually see the queue ────────────────────
+//
+// Why a new endpoint instead of reusing /api/ready: /api/ready lives in the
+// CELL and the gateway gates every /api/* request (measured 2026-11-08 —
+// `curl 127.0.0.1:3100/api/ready` from inside the pod returned 401, even though
+// the cell's own auth exempts it). A k8s probe can only read what the gateway
+// answers, and /healthz reports cells/crashes but nothing about backlog.
+//
+// Semantics, deliberately conservative:
+//   - 200 unless some resident cell reports `degraded` (its own threshold logic)
+//   - a cell that cannot be asked is UNKNOWN, not failed: the probe must not
+//     take the platform out of rotation because one cell is slow to answer
+//   - short timeout, per-cell, in parallel; the whole probe is bounded
+//   - 503 body carries the aggregate so the reason is visible, not a bare code
+app.get("/readyz", async (_req, res) => {
+  const running = [...registry.cells.values()].filter((c) => c.state === "running" && c.port);
+  const summarized = await Promise.all(running.map(async (cell) => {
+    try {
+      const r = await fetch(`http://127.0.0.1:${cell.port}/api/gateway/queue`, {
+        headers: { "x-forwarded-email": cell.email, "x-cloud-gateway-secret": SECRET },
+        signal: AbortSignal.timeout(2000),
+      });
+      if (!r.ok) return { cell: cell.userId, unknown: `http ${r.status}` };
+      const q = await r.json();
+      return {
+        cell: cell.userId,
+        queued: q.queued,
+        running: q.running,
+        oldestQueuedMs: q.oldestQueuedMs,
+        degraded: q.degraded === true,
+      };
+    } catch (e) {
+      return { cell: cell.userId, unknown: e?.name === "AbortError" ? "timeout" : String(e?.message || e) };
+    }
+  }));
+  const known = summarized.filter((c) => !c.unknown);
+  const queued = known.reduce((n, c) => n + (c.queued ?? 0), 0);
+  const oldestQueuedMs = known.reduce((m, c) => Math.max(m, c.oldestQueuedMs ?? 0), 0) || null;
+  const degradedCells = known.filter((c) => c.degraded).map((c) => c.cell);
+  // `?probe=alive`：给 k8s 探针用的**存活**判据，与"堵着"分开。
+  //
+  // 为什么需要它（2026-11-09 实测）：默认的 ready 语义是「有任何 cell 报 degraded
+  // 就 503」，而 degraded 由积压驱动。那天平台因为一条长回合排在 5 个人点轮前面，
+  // `/readyz` 连续 503 了约 40 分钟——**期间平台服务完全正常**。把这个 503 直接
+  // 接成 readinessProbe，等于在最不该摘流量的时候把整个平台摘出 Service。
+  //
+  // 所以探针该问的是"这一层还活着吗"：至少有**一个** cell 答上来就算活；
+  // 全都答不上（registry 空、或全部超时）才是 dead。积压仍留在默认响应里给人和
+  // 告警读，不参与摘流量。
+  const aliveOnly = String(_req.query?.probe || "") === "alive";
+  const ready = aliveOnly ? known.length > 0 || running.length === 0 : degradedCells.length === 0;
+  res.status(ready ? 200 : 503).json({
+    ready,
+    ...(aliveOnly ? { probe: "alive" } : {}),
+    cells: running.length,
+    answered: known.length,
+    unknown: summarized.filter((c) => c.unknown).map(({ cell, unknown }) => ({ cell, reason: unknown })),
+    queued,
+    oldestQueuedMs,
+    degradedCells,
+  });
 });
 
 // The admin group name(s) — see registerAuth's ADMIN_GROUPS for the rationale
@@ -538,11 +643,13 @@ app.put("/api/layout/config", express.json(), (req, res) => {
 // Per-user cell status for operators. Same identity check as everything else,
 // plus the admin group: the list of users on this deployment is deployment
 // information, not something any signed-in user should be able to enumerate.
-app.get("/api/gateway/status", (req, res) => {
+app.get("/api/gateway/status", async (req, res) => {
   const user = logtoAuth.userFromCookie(req.headers.cookie);
   if (!user) return rejectUnauthenticated(req, res);
   if (!isAdminUser(user)) return res.status(403).json({ error: "Admin group required" });
-  const cellStatus = registry.status();
+  // Cell rows carry their disk budget view (budget-cell-disk-usage 2.1); the
+  // readings are TTL-cached, so this stays one walk per cell per window.
+  const cellStatus = await registry.statusWithDisk();
   res.json({
     cells: cellStatus,
     demoCells: cellStatus.filter((c) => c.demo).length,
@@ -779,6 +886,59 @@ if (facetBase) {
   // configured positive value widens the timeout — prod sets 120000 because a
   // pack deploy forwarding through this proxy can exceed 30s (deployToRegistry).
   const proxyTimeout = Number(process.env.FACET_PROXY_TIMEOUT_MS);
+  // ── Credential-owner relay (fix-deploy-binding-mint-process) ─────────────
+  // The market plane lives in facet and owns the deployment-secret store, but
+  // the connector account a binding attenuates from lives in the USER'S CELL.
+  // facet therefore asks here, and this gateway answers by calling that cell over
+  // the same forged-identity channel it uses for every other cell request.
+  //
+  // Authenticated with FACET_INTERNAL_TOKEN only: this is a service-to-service
+  // door, never a user door, and the value it returns is a freshly minted
+  // binding token — it must not be reachable from the browser.
+  {
+    const facetToken = process.env.FACET_INTERNAL_TOKEN || "";
+    const relayToCell = async (req, res, path) => {
+      if (!facetToken || req.headers["x-facet-token"] !== facetToken) {
+        return res.status(401).json({ ok: false, code: "unauthorized" });
+      }
+      const email = typeof req.body?.email === "string" ? req.body.email.trim() : "";
+      if (!email) return res.status(400).json({ ok: false, code: "invalid_input", error: "email is required" });
+      try {
+        const cell = await registry.ensure({ email, groups: [] });
+        if (!cell?.port) return res.status(503).json({ ok: false, code: "cell_unavailable" });
+        const upstream = await fetch(`http://127.0.0.1:${cell.port}${path}`, {
+          method: "POST",
+          // Minimal identity headers, built rather than forwarded: copying the
+          // caller's headers carries its content-length across, and the body is
+          // RE-SERIALIZED here, so undici refuses with
+          // UND_ERR_REQ_CONTENT_LENGTH_MISMATCH (measured 2026-11-08 — the relay
+          // answered cell_unreachable for a cell that was answering fine).
+          headers: {
+            "Content-Type": "application/json",
+            "x-forwarded-email": email,
+            "x-forwarded-groups": "",
+            "x-cloud-gateway-secret": SECRET,
+          },
+          body: JSON.stringify(req.body ?? {}),
+          signal: AbortSignal.timeout(20_000),
+        });
+        const parsed = await upstream.json().catch(() => null);
+        return res.status(upstream.status).json(parsed ?? { ok: false, code: "upstream_body" });
+      } catch (err) {
+        const timeout = err?.name === "TimeoutError" || err?.name === "AbortError";
+        return res.status(503).json({ ok: false, code: timeout ? "cell_timeout" : "cell_unreachable" });
+      }
+    };
+    app.post("/api/gateway/binding-mint-batch", express.json({ limit: "16kb" }), (req, res) =>
+      relayToCell(req, res, "/api/gateway/binding-mint-batch"),
+    );
+    app.post("/api/gateway/binding-mint", express.json({ limit: "16kb" }), (req, res) =>
+      relayToCell(req, res, "/api/gateway/binding-mint"),
+    );
+    app.post("/api/gateway/binding-revoke", express.json({ limit: "16kb" }), (req, res) =>
+      relayToCell(req, res, "/api/gateway/binding-revoke"),
+    );
+  }
   registerFacetProxy(app, {
     base: facetBase,
     resolveUser,
@@ -873,6 +1033,10 @@ const zhiyu = registerZhiyuRoutes(app, {
   callAgent: zhiyuLane.callAgent,
   settleTurn: zhiyuLane.settleTurn,
   cellExport: exportSessionFromCell,
+  // The /api/zhiyu/* 404 guard is deferred: fleet-room-bridge below mounts
+  // more routes under this prefix. zhiyu.registerNotFound() seals the prefix
+  // once all of them are mounted (before the cell-proxy catch-all).
+  deferNotFound: true,
 });
 
 // Fleet ↔ room bridge (add-zhiyu-team-memory 刀B): rooms subscribe to their
@@ -902,10 +1066,50 @@ const zhiyu = registerZhiyuRoutes(app, {
         return null;
       }
     },
+    // Deployment ledger seam (fix-zhiyu-summon-serving-face 2.1): the summon
+    // plan joins the cell's a2a posts (servingPath) against the packs internal
+    // deployments — the same fetch the zhiyu agent-lane resolves seats with
+    // (same env pair, same 8s discipline). null/throw = face unavailable;
+    // the bridge degrades to an empty summonable honestly, never an error.
+    servingDeployments: async () => {
+      try {
+        const base = (process.env.PACKS_INTERNAL_BASE_URL || `http://127.0.0.1:${process.env.GATEWAY_PORT || 3080}`).replace(/\/+$/, "");
+        const token = process.env.AGENT_SERVING_REGISTRY_TOKEN || process.env.MARKET_REGISTRY_TOKEN || "";
+        if (!token) return null;
+        const res = await fetch(`${base}/api/packs/internal/deployments`, {
+          headers: { Authorization: `Bearer ${token}` },
+          signal: AbortSignal.timeout(8000),
+        });
+        if (!res.ok) return null;
+        return (await res.json())?.deployments ?? null;
+      } catch {
+        return null;
+      }
+    },
   });
-  const bridgeTimer = setInterval(() => void bridge.tick(), bridgeTickMs);
+  // Self-scheduling loop (fix-zhiyu-room-lifecycle-and-bridge-watermark D3):
+  // the tick awaits a cell sample (up to 15s), so a fixed 60s interval could
+  // stack two rounds on the same stale baseline. Scheduling the next round
+  // only after the previous one settles makes overlap structurally impossible
+  // — tick() also keeps its own single-flight guard for manual invocations.
+  let bridgeStopped = false;
+  const bridgeLoop = async () => {
+    if (bridgeStopped) return;
+    try {
+      await bridge.tick();
+    } finally {
+      if (!bridgeStopped) setTimeout(bridgeLoop, bridgeTickMs).unref?.();
+    }
+  };
+  const bridgeTimer = setTimeout(bridgeLoop, bridgeTickMs);
   bridgeTimer.unref?.();
 }
+
+// Seal the /api/zhiyu/* prefix now that the room kernel, IM bridge and fleet
+// bridge are all mounted. This MUST stay after registerFleetRoomBridge and
+// before the cell-proxy catch-all: an early 404 guard swallows the fleet
+// bridge's subscriptions/summon endpoints (fix-zhiyu-fleet-bridge-route-order).
+zhiyu.registerNotFound();
 
 // ── Bot webhooks: machine callers with no platform identity ────────────────
 // Chat-platform servers (WeChat OA / WeCom / Feishu / Telegram) sign their own
@@ -1016,6 +1220,35 @@ app.get("/api/ops/pack-usage", async (req, res) => {
   });
 });
 
+// ── Trial-exec service channel (add-supply-studio-migration 5.3) ────────────
+// The supply domain's Studio calls the run domain headlessly over the shared
+// internal credential (x-facet-token, timing-safe inside the route). Machine
+// callers hold no Logto session, so the identity catch-all below would 401
+// them before any route sees the request — route the prefix to the platform
+// owner's cell with machine headers, exactly like the bot relay above (the
+// gateway is the routing terminator: the cell-side route re-verifies the
+// credential itself; the gateway secret only attributes origin). Without an
+// owner configured the prefix answers 404 — the channel's inert semantics.
+// NOTE: no gateway-side body parser — the raw stream must reach the cell
+// intact (proxyHttp pipes req; a gateway-side express.json consumes the body
+// and the cell's parser waits forever — found live, first probe).
+app.all("/api/trial-exec", async (req, res) => {
+  const ownerEmail = process.env.BOTS_RELAY_OWNER_EMAIL || "";
+  if (!ownerEmail) return res.status(404).json({ error: "trial-exec not configured" });
+  try {
+    // groups stay empty: this only re-targets an existing owner (relay rule).
+    const cell = await registry.ensure({ email: ownerEmail, groups: [] });
+    proxyHttp(req, res, {
+      host: "127.0.0.1",
+      port: cell.port,
+      headers: machineHeaders(req, SECRET),
+    });
+  } catch (err) {
+    console.error(`[gateway] trial-exec cell start failed for ${ownerEmail}: ${err.message}`);
+    res.status(503).json({ error: "trial-exec owner workspace failed to start" });
+  }
+});
+
 app.all(/^\/api\/bots\/relay\//, async (req, res) => {
   const ownerEmail = process.env.BOTS_RELAY_OWNER_EMAIL || "";
   if (!ownerEmail) return res.status(404).json({ error: "relay not configured" });
@@ -1111,6 +1344,7 @@ registerMemoryFaceRoute(app, {
   rejectUnauthenticated,
   isAdminUser,
   threshold: CELL_MEMORY_FLOOR,
+  browserLaneProbe,
 });
 
 app.use(async (req, res) => {
@@ -1152,6 +1386,21 @@ server.on("upgrade", async (req, socket, head) => {
       layoutHeader: layoutStore.headerValue(),
     }),
   });
+  // Book the socket against the cell BEFORE any await can lose it, and release
+  // it exactly once. `close` and `error` can both fire; the `done` latch keeps
+  // the count from going negative and skewing the reaper's liveness view.
+  const cellId = cell.userId;
+  liveSockets.set(cellId, (liveSockets.get(cellId) ?? 0) + 1);
+  let done = false;
+  const release = () => {
+    if (done) return;
+    done = true;
+    const next = (liveSockets.get(cellId) ?? 1) - 1;
+    if (next > 0) liveSockets.set(cellId, next);
+    else liveSockets.delete(cellId);
+  };
+  socket.once("close", release);
+  socket.once("error", release);
 });
 
 // Test seam (harden-cell-execution-reliability 3.2): GATEWAY_ASSEMBLY_ONLY=1

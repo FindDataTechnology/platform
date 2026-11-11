@@ -74,6 +74,20 @@
       ],
       "_comment": "浏览器操作车道（add-browser-use-lane）：first-party 薄启动器拉起钉版 @playwright/mcp（headless；BROWSER_CDP_ENDPOINT 时 attach 远程浏览器）。laneGate=browser 供给门在 patch 生成期裁决：无本地 runtime（BROWSER_RUNTIME_PATH 不存在）且无远程端点、或 BROWSER_LANE=off ⇒ 整条省略（requiresEnv 省略同族，info 日志）。工具名 mcp__playwright__*，走既有 tool 渲染链。",
       "laneGate": "browser"
+    },
+    "actions-mcp": {
+      "command": "node",
+      "args": [
+        "server/actions-mcp.js"
+      ],
+      "_comment": "跨面动作提案面(add-line-boards-and-action-gate):propose_action 单工具,写面唯一入口=提案→拍板→已批准执行;loopback 桥身份=cell owner,提案人由 ACTIONS_MCP_PROPOSER_EMAIL 注入"
+    },
+    "input-request": {
+      "command": "node",
+      "args": [
+        "server/input-request-mcp.js"
+      ],
+      "_comment": "结构化输入面(add-input-request-cards):request_input 单工具,提卡→等人填→工具返回 {state,values};挂起在平台侧,任何能调 MCP 的 harness 都能用;owner 由 INPUT_REQUEST_OWNER_EMAIL 注入"
     }
   },
   "skills": [

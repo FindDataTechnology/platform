@@ -59,11 +59,13 @@
     "chat": "チャット",
     "family": {
       "knowledge": "ナレッジ",
-      "build": "構築"
+      "build": "構築",
+      "run": "実行",
+      "access": "接続"
     },
     "knowledge": "ライブラリ",
     "resources": "成果",
-    "agents": "エージェントマーケット",
+    "agents": "マテリアル",
     "bots": "ボット",
     "trace": "トレース",
     "openMenu": "ナビゲーションメニューを開く",
@@ -74,7 +76,15 @@
     "zhiyu": "Zhiyu",
     "memory": "記憶",
     "blueprints": "ブループリント工房",
-    "machines": "マシン"
+    "machines": "マシン",
+    "tuning": "チューニング",
+    "channels": "チャネル",
+    "shortcuts": {
+      "tools": "ツール",
+      "plugins": "プラグイン",
+      "models": "モデル"
+    },
+    "familyActiveHint": "現在の画面はこのグループにあります"
   },
   "trace": {
     "title": "トレース",
@@ -145,7 +155,9 @@
     "createProject": "作成",
     "backToNewProject": "← プロジェクトを新規作成",
     "running": "応答中",
-    "queued": "メッセージ待機中"
+    "queued": "メッセージ待機中",
+    "collapseAllFamilies": "すべて折りたたむ",
+    "expandAllFamilies": "すべて展開"
   },
   "modelsPage": {
     "title": "モデル",
@@ -423,7 +435,8 @@
       "mineSection": "自分のエキスパート",
       "otherSection": "その他のアシスタント",
       "composeLocked": "このセッションは既に開始済みのためモードは固定です。新しいチャットで切り替えられます。"
-    }
+    },
+    "loadingEarlier": "読み込み中…"
   },
   "turn": {
     "assistantName": "{{assistant}}",
@@ -568,7 +581,32 @@
       "emptyFiltered": "この絞り込みにコレクションはありません。"
     },
     "startConversation": "会話を開始…",
-    "stuckWarning": "処理に時間がかかっています — 中断した可能性"
+    "stuckWarning": "処理に時間がかかっています — 中断した可能性",
+    "retrieval": {
+      "title": "検索方式",
+      "usage": "埋め込み {{calls}} 回 · {{chars}} 文字",
+      "alwaysOn": "常時有効",
+      "lexical": {
+        "name": "キーワード検索",
+        "note": "文字列の一致で探します。中国語は 3 文字単位の索引で順位付けするため、言い換えると見つかりません。"
+      },
+      "semantic": {
+        "name": "セマンティック検索",
+        "note": "意味で探します。「増収率」と聞いても「営業収入が前年同期比で増加」と書かれた箇所に当たります。"
+      },
+      "modelLine": "埋め込みモデル {{model}} · {{dim}} 次元",
+      "unavailable": "セマンティック検索は現在利用できません",
+      "ackLabel": "理解しました：このライブラリの分割テキストは上記の埋め込み経路に送信されます",
+      "enable": "セマンティック検索を有効にする",
+      "working": "処理中…",
+      "footprint": "ベクトル想定 {{mb}}MB / 上限 {{cap}}MB（{{chunks}} 分割）",
+      "ackAt": "{{at}} に外部送信を確認済み",
+      "noAck": "確認日時の記録なし",
+      "loadFailed": "検索設定を読み込めませんでした。",
+      "retry": "再試行",
+      "actionFailed": "操作に失敗しました。もう一度お試しください。",
+      "backfillDone": "{{done}} 件をベクトル化しました。残り {{left}} 件。"
+    }
   },
   "embedded": {
     "iframeTitle": "埋め込みサービス",
@@ -934,6 +972,10 @@
   },
   "settings": {
     "title": "設定",
+    "billingMode": "課金モード",
+    "billingModeBilled": "席の課金キーで精算（既定）",
+    "billingModeShowcase": "デモモード（無料運用・未課金が想定内）",
+    "billingModeHint": "デモモードでは課金キーのない席も応答し、「想定内の未課金」として記録されます。日次予算と応答上限は引き続き適用されます。",
     "sections": {
       "general": "一般",
       "account": "アカウント",
@@ -952,7 +994,10 @@
       "layout": "ワークスペース配置",
       "connections": "接続",
       "plugins": "プラグイン",
-      "delegation": "決裁の委任"
+      "delegation": "決裁の委任",
+      "pairing": "ペアリングと連携",
+      "mandate": "委任状",
+      "mandateIntake": "案件の取り込み"
     },
     "groups": {
       "basics": "基本",
@@ -1173,7 +1218,50 @@
         "chatwoot": {
           "subtitle": "自分の Chatwoot テナント — トークンを貼り付ければ pack もデスクも自分のアカウントで動きます"
         }
-      }
+      },
+      "bindings": {
+        "title": "導入済みパックのコネクター要件",
+        "summary": "{{packs}} パック · {{bindings}} バインディング · {{unresolved}} 未解決 · {{unwired}} 機能ギャップ",
+        "optional": "任意",
+        "action": {
+          "connect": "接続する",
+          "grant": "権限を付与",
+          "reconnect": "再接続",
+          "revoke": "権限を取り消す",
+          "chooseSystem": "システムを選ぶ",
+          "changeSystem": "システムを変更"
+        },
+        "grantedAt": "{{when}} に付与",
+        "actionFailed": "操作を完了できませんでした：{{error}}",
+        "state": {
+          "satisfied": "接続済み",
+          "missing": "未接続",
+          "stale": "期限切れ",
+          "unwired": "機能ギャップ",
+          "undetermined": "未判定",
+          "unmapped": "システム未選択"
+        },
+        "hint": {
+          "unwired": "コネクターカタログがこのパックの宣言した操作をカバーしていないため、アカウント接続では解決できません。",
+          "undetermined": "カタログ情報を取得できないため、状態は未判定です。",
+          "unmapped": "このパックはロールとして必要なシステムを宣言しています。実際に使っているシステムを指定してください。カタログの不足でも、まだ接続が必要な状態でもありません。"
+        },
+        "operations": {
+          "read": "読",
+          "write": "書"
+        },
+        "choose": {
+          "placeholder": "接続済みのシステムから選択…",
+          "empty": "接続済みのシステムはいずれもこのパックが必要とする操作を満たしていません。先にコネクタで接続してください。",
+          "unavailable": "接続済みシステムを取得できませんでした。",
+          "currentNotUsable": "選択中（現在利用不可）",
+          "emptyButRejected": "接続済みのシステムではこのパックの要件を満たせません：",
+          "gapsMissing": "{{gaps}} が不足"
+        },
+        "summaryUnmapped": "{{count}} 件が選択待ち",
+        "browseCatalog": "アプリディレクトリを見る"
+      },
+      "filterPlaceholder": "接続を絞り込む…"
     },
     "lines": {
       "title": "ライン操作",
@@ -1259,6 +1347,94 @@
       "model": "判断に使うモデル",
       "modelInherit": "空欄＝継承",
       "modelHint": "空欄ならエージェントチーム／セルの既定モデルに従います。値を入れると常務ポストに適用され、次回パトロールから有効になります。"
+    },
+    "searchPlaceholder": "設定を検索…",
+    "searchEmpty": "一致する設定がありません",
+    "pairing": {
+      "tabs": {
+        "wechat": "ミニプログラム",
+        "app": "デスクトップアプリ",
+        "machine": "マシン"
+      },
+      "machine": {
+        "body": "マシンのペアリング・収束・解除はマシンコンソールで行います。各マシンの実際の状態もそこで確認できるため、ここに二つ目のウィザードは置きません。",
+        "open": "マシンコンソールを開く"
+      }
+    },
+    "status": {
+      "tabs": {
+        "health": "ヘルス",
+        "trace": "ターントレース"
+      }
+    },
+    "mandate": {
+      "title": "委任状",
+      "hint": "領域ごとに、エージェントがどこまで自律してよいかを決めます：助言のみ／下書き／実行して報告／自律。未設定の領域は助言のみで、実行枠はありません。",
+      "domain": {
+        "ops": "チーム運用",
+        "external-comms": "外部コミュニケーション",
+        "advancement": "業務の推進",
+        "research": "調査・成果物"
+      },
+      "mode": "決定モード",
+      "modeAdvise": "助言のみ",
+      "modeDraft": "下書きして承認待ち",
+      "modeNotify": "実行して事後報告",
+      "modeSilent": "自律（日報のみ）",
+      "quota": "1日の実行上限",
+      "expiry": "有効期限",
+      "revokeWindow": "取り消し可能時間（分）",
+      "readScope": "読み取り可能",
+      "discloseScope": "開示可能",
+      "scopeHint": "読めることは開示できることではありません。二つの範囲は別々に判定します。",
+      "level": {
+        "public": "公開",
+        "internal": "社内",
+        "confidential": "機密",
+        "hr": "人事",
+        "finance": "財務"
+      },
+      "save": "保存",
+      "saved": "保存しました",
+      "ledger": "最近のエージェント操作",
+      "ledgerEmpty": "委任状による操作はまだありません。",
+      "ledgerDomain": "領域",
+      "ledgerMode": "モード",
+      "ledgerReversible": "取り消し期限",
+      "ledgerIrreversible": "取り消し不可",
+      "ledgerRevoked": "取り消し済み",
+      "revoke": "取り消す",
+      "revoked": "取り消しました",
+      "revokeClosed": "取り消し可能時間を過ぎています",
+      "violations": "本日ブロック",
+      "violationsNone": "本日ブロックされた操作はありません。",
+      "noDowngrade": "公開・破壊的な操作は助言か下書きのみです。",
+      "intake": {
+        "title": "案件の取り込み",
+        "hint": "どの案件をどの領域に入れるかを決めます。既定はすべてオフで、有効にするまでエージェントには渡りません。ここが決めるのは入口だけで、どこまで自律できるかは上の委任状が決めます。",
+        "source": {
+          "cross-line-blocker": "ライン間の阻害",
+          "supplier-thread": "取引先への回答文面",
+          "people-schedule": "人事と日程"
+        },
+        "targetDomain": "入る領域",
+        "enable": "取り込み",
+        "consistency": "行動の一致率",
+        "consistencyValue": "{{rate}}（比較可能なサンプル {{samples}} 件）",
+        "consistencyNone": "比較可能なサンプルがまだありません",
+        "cannotPromote": "根拠が不足しています：サンプル不足か一致率が閾値未満のため、「実行して報告」には上げられません。",
+        "candidates": "審査待ちの判例候補",
+        "candidatesEmpty": "審査待ちの候補ルールはありません。",
+        "candidateApprove": "採用",
+        "candidateReject": "却下",
+        "candidateRejectPrompt": "却下理由（監査役が読み、同じ提案の繰り返しを防ぎます）",
+        "candidateRejectRequired": "却下には理由が必要です",
+        "rejections": "却下された候補",
+        "levelSamples": "開示レベル別のサンプル数",
+        "levelSamplesHint": "自動送信はレベル単位で判定します：サンプルが足りないレベルは自動では話せません。",
+        "levelMissing": "サンプル不足",
+        "levelReady": "解放可"
+      }
     }
   },
   "bindings": {
@@ -1637,7 +1813,8 @@
       "client": {
         "skillDir": "スキルの書き込み先：",
         "mcpFile": "ネイティブ MCP 設定ファイル：",
-        "deepGuide": "このクライアントの詳細ガイド（公開リポジトリ）"
+        "deepGuide": "このクライアントの詳細ガイド（公開リポジトリ）",
+        "selfHost": "セルフホストの facet：--base で自分のインスタンスを指定します"
       }
     },
     "clients": {
@@ -1789,7 +1966,11 @@
       "assistantHint": "マーケットガイド：右下のコパイロットは「謙面助手」フォーカスで応答します。このセルにアシスタントエージェントが未インストールです——インストールするとガイドが自動フォーカスします。",
       "official": "公式",
       "officialBadge": "公式",
-      "officialAdoptedBadge": "公式セレクト · 審査済み"
+      "officialAdoptedBadge": "公式セレクト · 審査済み",
+      "installedBadge": "インストール済み v{{version}}",
+      "updateBadge": "v{{version}} に更新できます",
+      "emptyHint": "ここにはまだ掲載がありません。別のラインを選ぶか、絞り込みを解除してください。",
+      "clearFilters": "絞り込みを解除"
     },
     "detail": {
       "fork": "マイスタジオへフォーク",
@@ -1917,7 +2098,16 @@
       "outcomes": "何が得られるか",
       "coverage": "本エントリの {{locale}} 組織面カバー：{{covered}}/{{total}}",
       "coverageFull": "{{locale}} の組織面はすべてカバー済み",
-      "coverageMissing": "未カバー項目"
+      "coverageMissing": "未カバー項目",
+      "bindingsReady": "コネクタバインディング {{count}} 件が利用可能（{{keys}}）",
+      "bindingsFailed": "コネクタバインディング {{count}} 件が未準備（{{keys}}）— 対象システムに接続して再デプロイすると発行されます",
+      "bindingsRevoked": "不要になったバインディングトークンを {{count}} 件失効させました",
+      "bindingReason": {
+        "no_account": "コネクタアカウントが未接続のため、減衰元となる身元がありません",
+        "empty_scope": "このバインディングは許可できる読み取り・書き込み範囲を宣言していません",
+        "connector_not_configured": "このデプロイにはコネクタが接続されていません",
+        "other": "想定外の失敗（{{code}}）"
+      }
     },
     "report": {
       "title": "「{{name}}」のインストール結果",
@@ -2123,6 +2313,31 @@
       "compactTools": "ツール {{n}}",
       "compactToolsZero": "ツールなし",
       "forkedFrom": "{{packId}} v{{version}} からフォーク"
+    },
+    "checklist": {
+      "title": "公開前チェック",
+      "pending": "{{count}} 件要修正",
+      "ready": "すべて通過、公開できます",
+      "more": "残り {{count}} 件",
+      "collapse": "折りたたむ",
+      "jump": "修正する",
+      "gate": {
+        "toolsFace": "ツール面",
+        "vocabulary": "語彙",
+        "enCoverage": "英語カバレッジ",
+        "manifest": "マニフェスト"
+      }
+    },
+    "trial": {
+      "action": "ワークスペースで試す",
+      "busy": "インストール中…",
+      "unpublished": "この下書きはまだ公開されていません。先にバージョンを公開してください（インストールは公開済みのバージョンのみ）。",
+      "started": "ワークスペースにインストールしました（v{{version}}）。会話を開始します。"
+    },
+    "relation": {
+      "never": "まだ公開していません",
+      "same": "公開中の v{{version}} と一致",
+      "ahead": "v{{version}} 以降に未公開の変更があります"
     }
   },
   "studio": {
@@ -2480,6 +2695,28 @@
     "cancelled": "質問をキャンセルしました",
     "customAnswer": "自由回答"
   },
+  "inputRequest": {
+    "title": "入力が必要です",
+    "waitingHint": "送信後に会話が続きます",
+    "submit": "送信",
+    "cancel": "リクエストを取消",
+    "answered": "送信済み",
+    "cancelled": "取消済み",
+    "expired": "期限切れ（無応答）",
+    "escalated": "エスカレーション済み",
+    "expiresIn": "残り {{minutes}} 分",
+    "fillRequired": "次を入力してください：{{fields}}",
+    "filePlaceholder": "リソース参照またはリンク",
+    "yes": "はい",
+    "no": "いいえ"
+  },
+  "inputInbox": {
+    "title": "記入待ち",
+    "count": "{{count}} 件",
+    "empty": "記入待ちはありません",
+    "refresh": "更新",
+    "error": "読み込み失敗：{{message}}"
+  },
   "auth": {
     "login": "ログイン",
     "logout": "ログアウト"
@@ -2790,7 +3027,10 @@
       "deployments": "デプロイ",
       "datasets": "マイデータ",
       "artifacts": "成果物",
-      "demands": "需要票"
+      "demands": "需要票",
+      "credentials": "認証情報",
+      "suites": "Lex スイート",
+      "billing": "請求"
     },
     "subtitle": "壹座 · {{line}} ボード",
     "disabled": "ラインボードは無効です（LINE_BOARDS_ENABLED）",
@@ -2802,7 +3042,7 @@
       "title": "未接続",
       "body": "{{title}} を接続すると、壹座内で状態の確認と操作ができます。",
       "expiredTitle": "ログインの期限切れ",
-      "expiredBody": "Wire のログインが期限切れです。接続ページを開いて再認可してください（キーの貼り付けは不要）。",
+      "expiredBody": "セッションが期限切れです——接続ページから再認証してください。キーの貼り付けは不要です。",
       "connect": "接続する"
     },
     "back": "アプリセンターへ戻る",
@@ -2813,7 +3053,20 @@
       "demands": "依頼票",
       "quota": "無料枠クォータ",
       "my_packs": "マイパック",
-      "published_versions": "公開済みバージョン"
+      "published_versions": "公開済みバージョン",
+      "identity": "識別情報",
+      "usage_calls": "検索呼び出し",
+      "quota_state": "クォータ状態"
+    },
+    "tabsLabel": "{{title}} のセクション",
+    "lineConstruction": {
+      "title": "{{title}}：準備中",
+      "hint": "このラインにはまだ読み取り可能な上流データがありません。ボードは実データのみを表示し、プレースホルダーの数値で埋めることはしません。全体像は元のサイトをご覧ください。"
+    },
+    "hostLine": {
+      "title": "壹座はホストであり、ラインボードを持ちません",
+      "body": "ボードは外部プロダクトラインに対する壹座のネイティブビューです。壹座自身はここにあります。そのまま使い始めてください。",
+      "action": "会話を始める"
     }
   },
   "copilot": {
@@ -3022,6 +3275,8 @@
       "missing": "未報告",
       "vacant": "欠員",
       "passive": "待機",
+      "budgetPressure": "モデル予算が枯渇：{{hours}} 時間で {{members}} ポストの {{failures}} ターンが失敗",
+      "budgetSince": "（{{time}} 以降）",
       "failing": "失敗"
     },
     "orch": {
@@ -3139,6 +3394,18 @@
       "noTrace": "trace なし",
       "filterMember": "ポストで絞り込み",
       "allMembers": "すべてのポスト",
+      "stopRun": "この実行を停止",
+      "stopTitle": "この実行を停止しますか？",
+      "stopBody": "実行中のターンは中断され「中断」として記録されます。完了済みのターンとその報告は残ります。この実行から新たな引き継ぎやファンアウトは点火されません。",
+      "stopConfirm": "実行を停止",
+      "stopCancel": "継続させる",
+      "stopping": "停止中…",
+      "stopDone": "停止しました：実行中のターン {{turns}} 件を中断しました。",
+      "stopAlready": "この実行はすでに停止されています。",
+      "stopFailed": "停止に失敗しました：{{error}}",
+      "stopped": "停止済み",
+      "stoppedWithReason": "停止済み（{{reason}}）",
+      "stopReasonDefault": "オーナーがコックピットから停止",
       "noMatch": "このページに該当ポストの実行なし"
     },
     "inspector": {
@@ -3231,6 +3498,8 @@
       "memoryLow": "余裕がしきい値未満（{{pct}}% < {{thresholdPct}}%）",
       "memoryUnavailable": "メモリ計測は利用不可",
       "memoryUngrouped": "未分類 {{mb}} MB",
+      "memoryBrowserLane": "ブラウザ共有サービス {{mb}} MB",
+      "memoryBrowserLaneDown": "サービス到達不可",
       "cellSleeping": "休眠中（プレースホルダー）",
       "deltaUnknown": "—",
       "digestDaily": "日報",
@@ -3358,6 +3627,7 @@
       "settings": "設定",
       "privateWindow": "プライベート窓",
       "privateEmpty": "あなたと代理だけの非公開チャネル（二人だけに可視）。",
+      "privatePlaceholder": "私窗で分身に指示…",
       "composerPlaceholder": "話しかけてみましょう…@名前でエージェント指名",
       "send": "送信",
       "answering": "回答中",
@@ -3372,7 +3642,15 @@
         "on_duty": "値勤中",
         "listening": "傍聴",
         "seated": "着席"
-      }
+      },
+      "memory": {
+        "title": "このルームが覚えていること",
+        "empty": "ルームのターン記憶はここに蓄積されます",
+        "off": "メモリーサービスが現在利用できないため、ルームの記憶を読み込めません",
+        "turnBadge": "ターン記録"
+      },
+      "loadEarlier": "以前のメッセージを読み込む",
+      "loadingEarlier": "読み込み中…"
     },
     "invite": {
       "title": "ルームへ招待",
@@ -3390,6 +3668,10 @@
     },
     "settings": {
       "title": "ルーム設定",
+      "billingMode": "課金モード",
+      "billingModeBilled": "席の課金キーで精算（既定）",
+      "billingModeShowcase": "デモモード（無料運用・未課金が想定内）",
+      "billingModeHint": "デモモードでは課金キーのない席も応答し、「想定内の未課金」として記録されます。日次予算と応答上限は引き続き適用されます。",
       "cap": "応答上限",
       "budget": "一日の予算",
       "budgetPlaceholder": "空欄 = 無制限",
@@ -3434,6 +3716,9 @@
       "reply_cap_hit": "応答上限に達しました（{{value}}）——他のエージェントは静黙します",
       "budget_exhausted": "一日の予算が尽きました（{{value}}）——エージェントは一時停止です",
       "agent_busy": "{{name}} は回答中です。あとで呼んでください",
+      "settle_unbilled": "{{name}} は課金なしで応答しました — この席に課金キーがありません（設定漏れ）",
+      "settle_unbilled_expected": "{{name}} は課金なしで応答しました（デモルームのため想定内）",
+      "agent_failed_retryable": "{{name}} は混雑中です（上流の制限・揺らぎ）。しばらくしてから再度お試しください",
       "agent_failed": "{{name}} は回答できませんでした",
       "agent_declined_insolvent": "課金キー不足のため {{name}} は辞退しました",
       "pass": "{{name}} はパスしました",
@@ -3493,6 +3778,7 @@
     },
     "openInLibrary": "成果で開く",
     "projects": "プロジェクト",
+    "standalonePortalHint": "単独デプロイまたは他のハーネス経由で接続した Yongyi には、人物向けポータルが内蔵されています。`yongyi serve` を実行して `/portal` を開いてください。",
     "deployer": {
       "open": "記憶",
       "openHint": "このポストの記憶を見る",
@@ -3799,7 +4085,32 @@
       "sourceUnavailable": "データソースが利用できません",
       "retry": "再試行",
       "loading": "読み込み中…",
-      "builderPointer": "チャット内でチーム建築家にチーム構築を任せたり、ブループリント建築家にシナリオを公開可能なテンプレートに編んでもらうこともできます。"
+      "builderPointer": "チャット内でチーム建築家にチーム構築を任せたり、ブループリント建築家にシナリオを公開可能なテンプレートに編んでもらうこともできます。",
+      "xlineTitle": "ライン別支出",
+      "xlineUnconnected": "未接続（{{reason}}）",
+      "xlineNoData": "読み取り可能なデータなし",
+      "xlineConnect": "接続する",
+      "xlineBoard": "ボード",
+      "xline": {
+        "fleet": "ターン計測",
+        "market": "マーケット購入",
+        "wanxing": "ワンシン決済",
+        "lex": "Lex使用量",
+        "wire": "Wire消費",
+        "balance": "残高スナップショット"
+      },
+      "xlineCalibre": {
+        "fleet": "事実投影",
+        "market": "購入記録",
+        "wanxing": "サービス資格情報経由",
+        "lex": "資格情報直読",
+        "wire": "資格情報直読",
+        "balance": "大まかな帰属"
+      },
+      "xlineReason": {
+        "expired": "セッション期限切れ",
+        "not_connected": "未認証"
+      }
     },
     "manage": {
       "colName": "チーム",
@@ -3850,11 +4161,16 @@
       "supply": "供給",
       "creations": "作成物",
       "tuning": "チューニング",
-      "apps": "アプリ"
+      "apps": "アプリ",
+      "market": "マーケット",
+      "mine": "マイ",
+      "agents": "エージェント",
+      "tools": "ツール",
+      "skills": "スキル",
+      "plugins": "プラグイン"
     },
     "market": {
-      "subtitle": "作成と公開はサプライドメインへ；インストールと実行はこちら",
-      "openMarket": "エージェントマーケットを開く",
+      "subtitle": "能力の取得と管理：エージェント・ツール・スキル・プラグイン",
       "openStudio": "Studio を開く",
       "installed": "このマシンのインストール済みパック"
     }
@@ -3882,5 +4198,46 @@
     "subtitle": "スキル候補レビューと persona 修正 (skill-self-evolution)",
     "skillCandidates": "スキル候補",
     "personaAmendments": "Persona 修正"
+  },
+  "memoryRecall": {
+    "title": "覚えています",
+    "viewInPanel": "記憶パネルで表示・修正する"
+  },
+  "memoryWeekly": {
+    "title": "今週のリズム",
+    "capture": "今週のキャプチャ",
+    "note": "今週のノート",
+    "correction": "今週の更正",
+    "pending": "昇格待ち",
+    "week": "今週",
+    "segTitle": "{{n}} 件 · クリックで今週のリストへ",
+    "pendingHint": "昇格待ちの項目は上部のボックスで処理します",
+    "degraded": "今週のリズムは現在読み取れません。"
+  },
+  "memoryTimeline": {
+    "tabBrowse": "階層表示",
+    "tabTimeline": "タイムライン",
+    "fromHarness": "{{harness}} から"
+  },
+  "market": {
+    "plugins": {
+      "state": {
+        "available": "有効化可能",
+        "enabled": "有効",
+        "unsupplied": "未供給"
+      },
+      "request": "供給を申請",
+      "requested": "供給を申請しました：{{name}}",
+      "requestPending": "申請済み・次回供給待ち",
+      "refresh": "カタログを更新",
+      "emptyTitle": "この配備にプラグインは含まれていません",
+      "emptyBody": "プラグインカタログは配備とともに供給されます。この配備にはまだ含まれていません。",
+      "rosterUnavailable": "プラグイン一覧を取得できません",
+      "errorTitle": "プラグインカタログを読めませんでした"
+    },
+    "agents": {
+      "unavailableTitle": "この配備ではエージェント市場が無効です",
+      "unavailableBody": "市場が接続されていません。導入済みのパックは「マイ」にあり、そのまま利用できます。"
+    }
   }
 }

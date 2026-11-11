@@ -13,6 +13,8 @@
 // 时点事实源 = cell_settings（`delegationDigestAt:<fleetId>`），停机后下一次
 // tick 立即补——与报数 digest 的补跑语义同源。
 
+import { assessPersonalAgent } from "../lib/personal-agent-readiness.js";
+
 const DAY = 24 * 3600_000;
 export const DEPUTY_DIGEST_PERIODS = { daily: DAY, weekly: 7 * DAY };
 
@@ -45,7 +47,42 @@ export function renderDeputyDigest({ db, fleet, since = 0, now = Date.now() }) {
     .filter((d) => d.route === "deputy" && d.state === "open")
     .sort((a, b) => (a.submittedAt ?? 0) - (b.submittedAt ?? 0));
   const executed = ruled.filter((d) => d.executedAt);
-  if (!ruled.length && !tracking.length) return null;
+  // 被闸挡下的尝试（add-personal-mandate 4.4 / add-principal-disclosure-gate 2.4）
+  // 先算：一个域整天被拦，看起来和「今天它很安静」一模一样。所以「只有被拦记录」
+  // 的窗口也算有话可说——沉默的失败必须有一个数字替它说话。
+  const violations = typeof db.getMandateViolations === "function" ? db.getMandateViolations() : {};
+  const blocked = Object.entries(violations ?? {}).flatMap(([domain, kinds]) =>
+    Object.entries(kinds ?? {}).map(([kind, count]) => ({ domain, kind, count: Number(count) || 0 })),
+  ).filter((v) => v.count > 0);
+  // 配置体检（2026-11-10）：就绪检查本身也要有人看才算数。只在**不可用**时进摘要
+  // ——配好了还每期报一句「配置完整」是噪音；配坏了却安静，是事故。
+  let readiness = null;
+  try {
+    if (typeof db.getFleetMandatePolicy === "function") {
+      const mandate = db.getFleetMandatePolicy(fleet.id);
+      const consistency = {};
+      for (const d of Object.keys(mandate?.domains ?? {})) {
+        consistency[d] = db.decisionConsistency?.({ fleetId: fleet.id, domain: d }) ?? null;
+      }
+      const r = assessPersonalAgent({
+        mandate,
+        domainMap: db.getPersonalDomainMap?.() ?? [],
+        hasAuditor: (db.listMembers?.(fleet.id) ?? []).some((m) => m.targetKind === "auditor"),
+        verdictTokenConfigured: Boolean(String(process.env.MANDATE_VERDICT_TOKEN ?? "").trim()),
+        citablePrecedents: (db.listCitablePrecedents?.({ fleetId: fleet.id, limit: 500 }) ?? []).length,
+        levelSamples: db.outboundLevelSamples?.() ?? {},
+        consistency,
+      });
+      if (!r.ready) readiness = r;
+    }
+  } catch {
+    /* 体检失败不能吞掉摘要：它是附加信息 */
+  }
+
+  // 空窗口仍然不写空页（既有合同）：配置体检虽然值得知道，但它是**常驻状态**
+  // 而不是本期事件——每期重复同一句话会把「本期发生了什么」淹掉。所以体检只在
+  // 本期确有内容时随附，不单独触发一期。
+  if (!ruled.length && !tracking.length && !blocked.length) return null;
 
   const optLabel = (d) => {
     const v = d.resolution?.choice;
@@ -73,6 +110,23 @@ export function renderDeputyDigest({ db, fleet, since = 0, now = Date.now() }) {
     if (tracking.length > 10) line.push(`…（另有 ${tracking.length - 10} 条）`);
   } else {
     line.push("跟踪中的问题单: 无");
+  }
+  if (readiness) {
+    line.push("");
+    line.push("配置体检: 还不能用");
+    for (const item of readiness.items.filter((i) => !i.ok && i.severity === "blocked")) {
+      line.push(`· ${item.title} —— ${item.fix}`);
+    }
+  }
+
+  if (blocked.length) {
+    line.push("");
+    line.push("今日被闸挡下:");
+    for (const v of blocked) {
+      const labels = { disclose: "披露越界", read: "读取越界", quota: "额度耗尽", bypass: "旁路尝试" };
+      const label = labels[v.kind] ?? v.kind;
+      line.push(`· ${v.domain ?? "(未落域)"} ${label} × ${v.count}`);
+    }
   }
   return line.join("\n");
 }

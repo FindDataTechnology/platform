@@ -59,11 +59,13 @@
     "chat": "Chat",
     "family": {
       "knowledge": "Knowledge",
-      "build": "Build"
+      "build": "Build",
+      "run": "Run",
+      "access": "Reach"
     },
     "knowledge": "Library",
     "resources": "Outputs",
-    "agents": "Agent Market",
+    "agents": "Materials",
     "bots": "Bots",
     "trace": "Trace",
     "openMenu": "Open navigation menu",
@@ -74,7 +76,15 @@
     "zhiyu": "Zhiyu",
     "memory": "Memory",
     "blueprints": "Blueprint Studio",
-    "machines": "Machines"
+    "machines": "Machines",
+    "tuning": "Tuning",
+    "channels": "Channels",
+    "shortcuts": {
+      "tools": "Tools",
+      "plugins": "Plugins",
+      "models": "Models"
+    },
+    "familyActiveHint": "This group holds the current view"
   },
   "trace": {
     "title": "Trace",
@@ -145,7 +155,9 @@
     "createProject": "Create project",
     "backToNewProject": "← New project",
     "running": "Responding",
-    "queued": "Message queued"
+    "queued": "Message queued",
+    "collapseAllFamilies": "Collapse all sections",
+    "expandAllFamilies": "Expand all sections"
   },
   "modelsPage": {
     "title": "Models",
@@ -423,7 +435,8 @@
       "mineSection": "My experts",
       "otherSection": "Other assistants",
       "composeLocked": "This session already started, so its mode is fixed; start a new chat to switch."
-    }
+    },
+    "loadingEarlier": "Loading…"
   },
   "turn": {
     "assistantName": "{{assistant}}",
@@ -568,7 +581,32 @@
       "emptyFiltered": "No collections in this filter."
     },
     "startConversation": "Start conversation…",
-    "stuckWarning": "Taking too long — ingest may have stalled"
+    "stuckWarning": "Taking too long — ingest may have stalled",
+    "retrieval": {
+      "title": "Retrieval",
+      "usage": "{{calls}} embedding calls · {{chars}} chars",
+      "alwaysOn": "Always on",
+      "lexical": {
+        "name": "Keyword search",
+        "note": "Matches literal text. Chinese is ranked on three-character index terms, so a rephrasing misses."
+      },
+      "semantic": {
+        "name": "Semantic search",
+        "note": "Matches meaning: asking for \"revenue growth rate\" also finds passages that say \"operating revenue up year on year\"."
+      },
+      "modelLine": "Embedding model {{model}} · {{dim}} dims",
+      "unavailable": "Semantic search is currently unavailable",
+      "ackLabel": "I understand and agree: this library's chunk text will be sent to the embedding lane above",
+      "enable": "Turn on semantic search",
+      "working": "Working…",
+      "footprint": "Vectors ~{{mb}}MB of a {{cap}}MB cap ({{chunks}} chunks)",
+      "ackAt": "Egress disclosed and acknowledged on {{at}}",
+      "noAck": "No acknowledgement recorded",
+      "loadFailed": "Could not read the retrieval settings.",
+      "retry": "Retry",
+      "actionFailed": "That did not go through. Try again.",
+      "backfillDone": "Embedded {{done}} document(s); {{left}} left."
+    }
   },
   "embedded": {
     "iframeTitle": "embedded service",
@@ -947,6 +985,10 @@
   },
   "settings": {
     "title": "Settings",
+    "billingMode": "Billing mode",
+    "billingModeBilled": "Settle per seat billing key (default)",
+    "billingModeShowcase": "Showcase (free by design; unbilled is expected)",
+    "billingModeHint": "In showcase mode a seat without a billing key still answers and is recorded as expected-unbilled; daily budget and reply cap still apply.",
     "sections": {
       "general": "General",
       "account": "Account",
@@ -965,7 +1007,10 @@
       "layout": "Workbench layout",
       "connections": "Connections",
       "plugins": "Plugins",
-      "delegation": "Decision delegation"
+      "delegation": "Decision delegation",
+      "pairing": "Pairing & binding",
+      "mandate": "Mandate",
+      "mandateIntake": "Matter intake"
     },
     "groups": {
       "basics": "Basics",
@@ -1186,7 +1231,50 @@
         "chatwoot": {
           "subtitle": "Your own Chatwoot tenant — paste your token; the agent and the desk embed run on your account"
         }
-      }
+      },
+      "bindings": {
+        "title": "Connector needs of your installed packs",
+        "summary": "{{packs}} packs · {{bindings}} bindings · {{unresolved}} to resolve · {{unwired}} capability gaps",
+        "optional": "Optional",
+        "action": {
+          "connect": "Connect",
+          "grant": "Grant access",
+          "reconnect": "Reconnect",
+          "revoke": "Revoke access",
+          "chooseSystem": "Choose system",
+          "changeSystem": "Change system"
+        },
+        "grantedAt": "Granted {{when}}",
+        "actionFailed": "The action did not complete: {{error}}",
+        "state": {
+          "satisfied": "Connected",
+          "missing": "Not connected",
+          "stale": "Expired",
+          "unwired": "Capability gap",
+          "undetermined": "Undetermined",
+          "unmapped": "Choose a system"
+        },
+        "hint": {
+          "unwired": "The connector catalog does not cover an operation this pack declares — no account can close it.",
+          "undetermined": "Catalog facts are unavailable right now, so the state is undetermined.",
+          "unmapped": "This pack needs a system it names by role. Pick which system you run — nothing is missing from the catalog and nothing needs connecting yet."
+        },
+        "operations": {
+          "read": "read",
+          "write": "write"
+        },
+        "choose": {
+          "placeholder": "Select one of your connected systems…",
+          "empty": "None of your connected systems covers what this pack needs — connect one in the connector console first.",
+          "unavailable": "Could not read your connected systems right now.",
+          "currentNotUsable": "currently chosen, unavailable",
+          "emptyButRejected": "Your connected systems cannot serve what this pack needs:",
+          "gapsMissing": "missing {{gaps}}"
+        },
+        "summaryUnmapped": "{{count}} waiting for your choice",
+        "browseCatalog": "Browse the app directory"
+      },
+      "filterPlaceholder": "Filter connections…"
     },
     "lines": {
       "title": "Line operations",
@@ -1272,6 +1360,94 @@
       "model": "Ruling model",
       "modelInherit": "Blank = inherit",
       "modelHint": "Blank follows the team/cell default model; a value is applied to the deputy post and takes effect from its next patrol."
+    },
+    "searchPlaceholder": "Search settings…",
+    "searchEmpty": "No matching setting",
+    "pairing": {
+      "tabs": {
+        "wechat": "Mini program",
+        "app": "Desktop app",
+        "machine": "Machines"
+      },
+      "machine": {
+        "body": "Machine pairing, convergence and unbinding live in the machine console — it also shows each machine's real state, so a second wizard here would only diverge.",
+        "open": "Open machine console"
+      }
+    },
+    "status": {
+      "tabs": {
+        "health": "Health",
+        "trace": "Turn trace"
+      }
+    },
+    "mandate": {
+      "title": "Mandate",
+      "hint": "Decide, per domain, how far the agent may act on its own: advise / draft / act-then-report / autonomous. Unconfigured domains only advise and get no execution quota.",
+      "domain": {
+        "ops": "Team operations",
+        "external-comms": "External comms",
+        "advancement": "Advancing work",
+        "research": "Research output"
+      },
+      "mode": "Decision mode",
+      "modeAdvise": "Advise only",
+      "modeDraft": "Draft, wait for me",
+      "modeNotify": "Act, then report",
+      "modeSilent": "Autonomous, digest only",
+      "quota": "Daily action cap",
+      "expiry": "Valid until",
+      "revokeWindow": "Revoke window (min)",
+      "readScope": "May read",
+      "discloseScope": "May disclose",
+      "scopeHint": "Reading is not disclosing: the two scopes are judged separately.",
+      "level": {
+        "public": "Public",
+        "internal": "Internal",
+        "confidential": "Confidential",
+        "hr": "HR",
+        "finance": "Finance"
+      },
+      "save": "Save",
+      "saved": "Saved",
+      "ledger": "Recent agent actions",
+      "ledgerEmpty": "No action has been driven by a mandate yet.",
+      "ledgerDomain": "Domain",
+      "ledgerMode": "Mode",
+      "ledgerReversible": "Reversible until",
+      "ledgerIrreversible": "Irreversible",
+      "ledgerRevoked": "Revoked",
+      "revoke": "Revoke",
+      "revoked": "Revoked",
+      "revokeClosed": "Revoke window closed",
+      "violations": "Blocked today",
+      "violationsNone": "Nothing was blocked today.",
+      "noDowngrade": "Publishing and destructive actions may only be advised or drafted.",
+      "intake": {
+        "title": "Matter intake",
+        "hint": "Decide which matters enter which domain. Everything is off by default — nothing is handed to the agent until you switch it on. This only decides whether a matter comes in; how far the agent may act is still the mandate above.",
+        "source": {
+          "cross-line-blocker": "Cross-line blockers",
+          "supplier-thread": "Supplier / partner wording",
+          "people-schedule": "People & scheduling"
+        },
+        "targetDomain": "Enters domain",
+        "enable": "Intake",
+        "consistency": "Behavioural consistency",
+        "consistencyValue": "{{rate}} ({{samples}} comparable samples)",
+        "consistencyNone": "No comparable samples yet",
+        "cannotPromote": "Not enough evidence: too few samples or the match rate is below the threshold, so it cannot move to act-then-report yet.",
+        "candidates": "Pending precedent rules",
+        "candidatesEmpty": "No candidate rules awaiting review.",
+        "candidateApprove": "Adopt",
+        "candidateReject": "Reject",
+        "candidateRejectPrompt": "Reason for rejection (kept for the auditor so the same rule is not re-proposed)",
+        "candidateRejectRequired": "A rejection needs a reason",
+        "rejections": "Rejected candidates",
+        "levelSamples": "Outbound samples per disclosure level",
+        "levelSamplesHint": "Auto-send is gated per level: a level without enough samples cannot be spoken automatically.",
+        "levelMissing": "Not enough samples",
+        "levelReady": "Ready"
+      }
     }
   },
   "preview": {
@@ -1637,7 +1813,8 @@
       "client": {
         "skillDir": "Skills are written to",
         "mcpFile": "Native MCP config file:",
-        "deepGuide": "Deep guide for this client (public repository)"
+        "deepGuide": "Deep guide for this client (public repository)",
+        "selfHost": "Self-hosted facet: add --base pointing at your own instance"
       }
     },
     "clients": {
@@ -1789,7 +1966,11 @@
       "assistantHint": "Market guide: the copilot (bottom-right) answers with 谦面助手 focused. The assistant agent is not installed on this cell — install it to focus the guide.",
       "official": "Official",
       "officialBadge": "Official",
-      "officialAdoptedBadge": "Official Pick · Reviewed"
+      "officialAdoptedBadge": "Official Pick · Reviewed",
+      "installedBadge": "Installed v{{version}}",
+      "updateBadge": "Update to v{{version}}",
+      "emptyHint": "Nothing is listed here yet — try another line or clear the filters.",
+      "clearFilters": "Clear filters"
     },
     "detail": {
       "fork": "Fork to my studio",
@@ -1917,7 +2098,16 @@
       "outcomes": "What you get",
       "coverage": "This entry covers {{covered}}/{{total}} org-surface fields in {{locale}}",
       "coverageFull": "All org-surface fields are covered in {{locale}}",
-      "coverageMissing": "Missing fields"
+      "coverageMissing": "Missing fields",
+      "bindingsReady": "{{count}} connector binding(s) ready ({{keys}})",
+      "bindingsFailed": "{{count}} connector binding(s) not ready ({{keys}}) — connect the system, then redeploy to mint",
+      "bindingsRevoked": "{{count}} binding token(s) that are no longer needed were revoked",
+      "bindingReason": {
+        "no_account": "No connector account is connected, so there is no identity to attenuate from",
+        "empty_scope": "The binding declares no grantable read/write surface",
+        "connector_not_configured": "This deployment has no connector wired up",
+        "other": "Unexpected failure ({{code}})"
+      }
     },
     "report": {
       "title": "Install result for “{{name}}”",
@@ -2123,6 +2313,31 @@
       "compactTools": "Tools {{n}}",
       "compactToolsZero": "No tools",
       "forkedFrom": "Forked from {{packId}} v{{version}}"
+    },
+    "checklist": {
+      "title": "Publish check",
+      "pending": "{{count}} to fix",
+      "ready": "All clear — ready to publish",
+      "more": "{{count}} more",
+      "collapse": "Show less",
+      "jump": "Fix",
+      "gate": {
+        "toolsFace": "Tool surface",
+        "vocabulary": "Vocabulary",
+        "enCoverage": "English coverage",
+        "manifest": "Manifest"
+      }
+    },
+    "trial": {
+      "action": "Try in a workspace",
+      "busy": "Installing…",
+      "unpublished": "This draft has never been published — publish a version first; an install can only take a published version.",
+      "started": "Installed into your workspace (v{{version}}) — starting a conversation."
+    },
+    "relation": {
+      "never": "Not published yet",
+      "same": "Matches the live v{{version}}",
+      "ahead": "Unpublished changes since v{{version}}"
     }
   },
   "studio": {
@@ -2480,6 +2695,28 @@
     "cancelled": "Question cancelled",
     "customAnswer": "Custom answer"
   },
+  "inputRequest": {
+    "title": "Input needed",
+    "waitingHint": "The conversation continues after you submit",
+    "submit": "Submit",
+    "cancel": "Cancel request",
+    "answered": "Submitted",
+    "cancelled": "Cancelled",
+    "expired": "Expired (no answer)",
+    "escalated": "Escalated for review",
+    "expiresIn": "{{minutes}} min left",
+    "fillRequired": "Please fill in: {{fields}}",
+    "filePlaceholder": "Resource reference or link",
+    "yes": "Yes",
+    "no": "No"
+  },
+  "inputInbox": {
+    "title": "Forms to fill",
+    "count": "{{count}}",
+    "empty": "Nothing waiting",
+    "refresh": "Refresh",
+    "error": "Failed to load: {{message}}"
+  },
   "auth": {
     "login": "Sign in",
     "logout": "Sign out"
@@ -2633,7 +2870,10 @@
       "deployments": "Deployments",
       "datasets": "My data",
       "artifacts": "Artifacts",
-      "demands": "Demands"
+      "demands": "Demands",
+      "credentials": "My credentials",
+      "suites": "Lex suites",
+      "billing": "Billing"
     },
     "subtitle": "Yizuo · {{line}} board",
     "disabled": "Line boards are not enabled (LINE_BOARDS_ENABLED)",
@@ -2645,7 +2885,7 @@
       "title": "Not connected",
       "body": "Connect {{title}} to see its status and act on it from Yizuo.",
       "expiredTitle": "Session expired",
-      "expiredBody": "Your Wire login expired — open the connection page to re-authorize; there is no key to paste.",
+      "expiredBody": "Your session has expired — return to the connection page to re-authorize. No keys to paste.",
       "connect": "Connect"
     },
     "back": "Back to App Center",
@@ -2656,7 +2896,20 @@
       "demands": "Demands",
       "quota": "Free-tier quota",
       "my_packs": "My packs",
-      "published_versions": "Published versions"
+      "published_versions": "Published versions",
+      "identity": "Identity",
+      "usage_calls": "Search calls",
+      "quota_state": "Quota state"
+    },
+    "tabsLabel": "{{title}} sections",
+    "lineConstruction": {
+      "title": "{{title}}: under construction",
+      "hint": "This line has no readable upstream yet. The board shows real data only and never fills in placeholder numbers — see the origin site for the full view."
+    },
+    "hostLine": {
+      "title": "Yizuo is the host — it has no line board",
+      "body": "A board is Yizuo's native view onto an external product line. Yizuo itself is right here — just start using it.",
+      "action": "Start a conversation"
     }
   },
   "copilot": {
@@ -3022,6 +3275,8 @@
       "missing": "Overdue",
       "vacant": "Vacant",
       "passive": "On call",
+      "budgetPressure": "Model budget exhausted: {{failures}} rounds failed across {{members}} post(s) in {{hours}}h",
+      "budgetSince": "(since {{time}})",
       "failing": "failing"
     },
     "orch": {
@@ -3139,6 +3394,18 @@
       "noTrace": "no trace",
       "filterMember": "Filter by post",
       "allMembers": "All posts",
+      "stopRun": "Stop this run",
+      "stopTitle": "Stop this run?",
+      "stopBody": "Turns that are running are interrupted and recorded as interrupted; finished turns and their reports stay. No further handoff or fanout will ignite from this run.",
+      "stopConfirm": "Stop the run",
+      "stopCancel": "Let it keep running",
+      "stopping": "Stopping…",
+      "stopDone": "Stopped: interrupted {{turns}} in-flight turn(s).",
+      "stopAlready": "This run had already been stopped.",
+      "stopFailed": "Stop failed: {{error}}",
+      "stopped": "Stopped",
+      "stoppedWithReason": "Stopped ({{reason}})",
+      "stopReasonDefault": "Stopped by the owner from the cockpit",
       "noMatch": "No runs match this post on this page"
     },
     "inspector": {
@@ -3231,6 +3498,8 @@
       "memoryLow": "headroom below threshold ({{pct}}% < {{thresholdPct}}%)",
       "memoryUnavailable": "memory metrics unavailable",
       "memoryUngrouped": "ungrouped {{mb}} MB",
+      "memoryBrowserLane": "browser lane {{mb}} MB",
+      "memoryBrowserLaneDown": "lane down",
       "failingBadge": "failing {{count}}",
       "onDutyLine": "on-duty {{on}}/{{total}}",
       "turnsLine": "{{turns}} turns·{{runs}} runs",
@@ -3358,6 +3627,7 @@
       "settings": "Settings",
       "privateWindow": "Private window",
       "privateEmpty": "Your private side-channel with your proxy (only visible to you two).",
+      "privatePlaceholder": "Instruct your duty twin here…",
       "composerPlaceholder": "Say something… @name to address an agent",
       "send": "Send",
       "answering": "answering",
@@ -3372,7 +3642,15 @@
         "on_duty": "on duty",
         "listening": "listening",
         "seated": "seated"
-      }
+      },
+      "memory": {
+        "title": "What this room remembers",
+        "empty": "Memories from room turns will settle here",
+        "off": "Memory service is unavailable right now — room memories can’t be read",
+        "turnBadge": "Turn capture"
+      },
+      "loadEarlier": "Load earlier messages",
+      "loadingEarlier": "Loading…"
     },
     "invite": {
       "title": "Invite into room",
@@ -3390,6 +3668,10 @@
     },
     "settings": {
       "title": "Room settings",
+      "billingMode": "Billing mode",
+      "billingModeBilled": "Settle per seat billing key (default)",
+      "billingModeShowcase": "Showcase (free by design; unbilled is expected)",
+      "billingModeHint": "In showcase mode a seat without a billing key still answers and is recorded as expected-unbilled; daily budget and reply cap still apply.",
       "cap": "Reply cap",
       "budget": "Daily answer budget",
       "budgetPlaceholder": "empty = unlimited",
@@ -3412,6 +3694,9 @@
       "reply_cap_hit": "Reply cap reached ({{value}}); other agents stay silent",
       "budget_exhausted": "Daily budget reached ({{value}}); agents paused",
       "agent_busy": "{{name}} is answering; call it later",
+      "settle_unbilled": "{{name}} answered without billing — that seat has no billing key (configuration gap)",
+      "settle_unbilled_expected": "{{name}} answered without billing (showcase room — expected)",
+      "agent_failed_retryable": "{{name}} is busy (upstream limiting/jitter) — try again shortly",
       "agent_failed": "{{name}} failed to answer",
       "agent_declined_insolvent": "{{name}} declined — billing key insolvent",
       "pass": "{{name}} passed",
@@ -3493,6 +3778,7 @@
     },
     "openInLibrary": "Open in library",
     "projects": "Projects",
+    "standalonePortalHint": "Yongyi deployed standalone or through another harness ships its own human-facing portal: run `yongyi serve` and open `/portal`.",
     "deployer": {
       "open": "Memory",
       "openHint": "View this post's memory",
@@ -3799,7 +4085,32 @@
       "sourceUnavailable": "source unavailable",
       "retry": "retry",
       "loading": "loading…",
-      "builderPointer": "Or let the fleet architect build a team in chat, or the blueprint architect turn a scenario into a publishable template."
+      "builderPointer": "Or let the fleet architect build a team in chat, or the blueprint architect turn a scenario into a publishable template.",
+      "xlineTitle": "Cross-line spend",
+      "xlineUnconnected": "Not connected ({{reason}})",
+      "xlineNoData": "No exportable reading",
+      "xlineConnect": "Connect",
+      "xlineBoard": "Board",
+      "xline": {
+        "fleet": "Turn metering",
+        "market": "Market purchases",
+        "wanxing": "Wanxing settlements",
+        "lex": "Lex usage",
+        "wire": "Wire consumption",
+        "balance": "Balance snapshot"
+      },
+      "xlineCalibre": {
+        "fleet": "fact projection",
+        "market": "purchase records",
+        "wanxing": "service-credential read",
+        "lex": "credential direct",
+        "wire": "credential direct",
+        "balance": "coarse attribution"
+      },
+      "xlineReason": {
+        "expired": "session expired",
+        "not_connected": "not authorized"
+      }
     },
     "manage": {
       "colName": "Team",
@@ -3850,11 +4161,16 @@
       "supply": "Supply",
       "creations": "My Creations",
       "tuning": "Tuning",
-      "apps": "Apps"
+      "apps": "Apps",
+      "market": "Market",
+      "mine": "Mine",
+      "agents": "Agents",
+      "tools": "Tools",
+      "skills": "Skills",
+      "plugins": "Plugins"
     },
     "market": {
-      "subtitle": "Creation and publishing moved to the supply domain; installs and runtime stay here",
-      "openMarket": "Open Agent Market",
+      "subtitle": "Acquire and manage capability: agents, tools, skills, plugins",
       "openStudio": "Open Studio",
       "installed": "Installed packs on this machine"
     }
@@ -3882,5 +4198,46 @@
     "subtitle": "Skill candidate review and persona amendments (skill-self-evolution)",
     "skillCandidates": "Skill candidates",
     "personaAmendments": "Persona amendments"
+  },
+  "memoryRecall": {
+    "title": "I remember",
+    "viewInPanel": "View and correct in the memory panel"
+  },
+  "memoryWeekly": {
+    "title": "This week's rhythm",
+    "capture": "Captured this week",
+    "note": "Notes this week",
+    "correction": "Corrections this week",
+    "pending": "Awaiting promotion",
+    "week": "This week",
+    "segTitle": "{{n}} entries · click to filter this week's list",
+    "pendingHint": "Pending promotions are handled in the box above",
+    "degraded": "This week's rhythm is temporarily unreadable."
+  },
+  "memoryTimeline": {
+    "tabBrowse": "By layer",
+    "tabTimeline": "Timeline",
+    "fromHarness": "from {{harness}}"
+  },
+  "market": {
+    "plugins": {
+      "state": {
+        "available": "Available",
+        "enabled": "Enabled",
+        "unsupplied": "Not supplied"
+      },
+      "request": "Request supply",
+      "requested": "Supply requested: {{name}}",
+      "requestPending": "Requested — waiting for the next supply",
+      "refresh": "Refresh catalogue",
+      "emptyTitle": "No plugins ship with this deployment",
+      "emptyBody": "The plugin catalogue is supplied with the deployment; this one carries none yet.",
+      "rosterUnavailable": "The plugin roster is unavailable right now",
+      "errorTitle": "Could not read the plugin catalogue"
+    },
+    "agents": {
+      "unavailableTitle": "This deployment has no agent marketplace",
+      "unavailableBody": "No market is wired up here. Packs you already installed are still under Mine, and they work as before."
+    }
   }
 }

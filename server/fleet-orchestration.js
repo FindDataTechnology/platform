@@ -1,11 +1,12 @@
 // Fleet orchestration algebra, wave 1 (agent-fleet-orchestration).
 //
 // The declarative edge grammar: a fleet MAY carry an `orchestration` section
-// { mode?, edges?, constraints? }. Edges are DATA — trigger/report edges are
-// the graph shape of mechanisms that already exist (cadence materialization,
-// the report lane) and change NOTHING at runtime; only dispatch (the
-// dispatch_post tool's permission) and handoff (the completion hook at the
-// turn seam) carry new behavior. Validation is a pure function over
+// { mode?, edges?, constraints? }. Edges are DATA — trigger edges are the graph
+// shape of the cadence materialization that already exists and change NOTHING
+// at runtime; report edges are DERIVED from the org tree (see expandedEdges);
+// only dispatch (the dispatch_post tool's permission), handoff (the completion
+// hook at the turn seam), fanout (the parallel wave) and event (the bot wake)
+// carry behavior. Validation is a pure function over
 // {members, orchestration} — no IO, injectable everywhere, the single
 // authority both the write face and the runtime helpers read.
 //
@@ -20,6 +21,29 @@ export const DEFAULT_MAX_CHAIN_DEPTH = 8;
 export const DEFAULT_SPAN_MAX = 8;
 export const DEFAULT_BUDGET_PER_EDGE_MIN = 10;
 
+// Whole-run budget (add-fleet-run-budget D1). Per-edge timeouts bound ONE hop;
+// nothing bounded a chain. Absent/null = unlimited, so every fleet that never
+// declares it behaves exactly as before. Three independent ceilings, each
+// optional:
+//   maxTurns   — hops this run may start (finished turns + in-flight count)
+//   maxTokens  — reported input+output tokens summed over the run
+//   maxMinutes — wall clock from the run header's start
+const budgetCeiling = (v) => (Number.isFinite(v) && v > 0 ? Math.floor(v) : null);
+
+export function normalizeRunBudget(raw) {
+  if (raw == null) return { maxTurns: null, maxTokens: null, maxMinutes: null };
+  if (typeof raw !== "object" || Array.isArray(raw)) return { maxTurns: null, maxTokens: null, maxMinutes: null };
+  return {
+    maxTurns: budgetCeiling(Number(raw.maxTurns)),
+    maxTokens: budgetCeiling(Number(raw.maxTokens)),
+    maxMinutes: budgetCeiling(Number(raw.maxMinutes)),
+  };
+}
+
+export function runBudgetDeclared(budget) {
+  return !!(budget && (budget.maxTurns != null || budget.maxTokens != null || budget.maxMinutes != null));
+}
+
 function num(v, fallback) {
   return Number.isFinite(v) && v > 0 ? v : fallback;
 }
@@ -32,6 +56,7 @@ export function constraintsOf(orchestration) {
     maxChainDepth: num(c.maxChainDepth, DEFAULT_MAX_CHAIN_DEPTH),
     spanMax: num(c.spanMax, DEFAULT_SPAN_MAX),
     budgetPerEdgeMin: num(c.budgetPerEdgeMin, DEFAULT_BUDGET_PER_EDGE_MIN),
+    runBudget: normalizeRunBudget(c.runBudget),
     // Turn carrier (add-fleet-carrier): the fleet-level default placement —
     // null = unset (resolution falls through to the deployment default/auto).
     carrier: CARRIERS.includes(c.carrier) ? c.carrier : null,
@@ -41,10 +66,28 @@ export function constraintsOf(orchestration) {
 // Mode expansion is READ-TIME (design D2): supervisor adds an all→all
 // dispatch permission; schedule/pipeline add nothing implicit (pipeline
 // chains must be declared — grill Q3). Never stored expanded.
+//
+// Report edges are DERIVED from the org tree (fix-report-edge): the reporting
+// topology the platform actually runs on is `member.parentId`, and a second,
+// independently declared copy of that fact can only drift from it. So the graph
+// always shows one report edge per parent→child pair, read-time only — and
+// validateOrchestration refuses a DECLARED report edge that contradicts the
+// tree (a truthful one is accepted and not duplicated).
 export function expandedEdges({ members = [], orchestration = {} } = {}) {
-  const declared = Array.isArray(orchestration.edges) ? orchestration.edges : [];
+  // A fleet without an orchestration section still has an org tree, so the
+  // derivation below must work for null too (the two route callers happen to
+  // gate on it, but the function should not depend on that).
+  const orch = orchestration ?? {};
+  const declared = Array.isArray(orch.edges) ? orch.edges : [];
   const edges = declared.map((e) => ({ ...e }));
-  if (orchestration.mode === "supervisor") {
+  for (const m of members) {
+    if (!m?.parentId || !m?.id) continue;
+    // `from` reports upward to `to` (the UI renders "from ↑ 报数上行"), so the
+    // child is the reporter and the parent is the receiver.
+    const already = edges.some((e) => e.kind === "report" && e.from === m.id && e.to === m.parentId);
+    if (!already) edges.push({ kind: "report", from: m.id, to: m.parentId, derived: true });
+  }
+  if (orch.mode === "supervisor") {
     const refs = members.map((m) => m.id);
     for (const from of refs) {
       for (const to of refs) {
@@ -71,8 +114,32 @@ export function validateOrchestration({ members = [], orchestration = null } = {
     errors.push({ error: `mode must be one of ${MODES.join("|")}` });
   }
   for (const [key, value] of Object.entries(orchestration.constraints ?? {})) {
+    // Non-numeric constraints have their own shape gates below — the numeric
+    // rule must not swallow them (carrier is a string; runBudget an object).
+    if (key === "carrier" || key === "runBudget") continue;
     if (!Number.isFinite(value) || value <= 0) {
       errors.push({ error: `constraints.${key} must be a positive number` });
+    }
+  }
+  // Whole-run budget (add-fleet-run-budget D1): an object of optional positive
+  // integers. A declared-but-empty object is refused rather than silently
+  // meaning "no budget" — a fleet that typed runBudget expects a ceiling.
+  const rawBudget = orchestration.constraints?.runBudget;
+  if (rawBudget != null) {
+    if (typeof rawBudget !== "object" || Array.isArray(rawBudget)) {
+      errors.push({ error: "constraints.runBudget must be an object" });
+    } else {
+      const allowed = new Set(["maxTurns", "maxTokens", "maxMinutes"]);
+      for (const [k, v] of Object.entries(rawBudget)) {
+        if (!allowed.has(k)) {
+          errors.push({ error: `constraints.runBudget.${k} is not a run-budget dimension (${[...allowed].join("|")})` });
+        } else if (!Number.isFinite(Number(v)) || Number(v) <= 0) {
+          errors.push({ error: `constraints.runBudget.${k} must be a positive number` });
+        }
+      }
+      if (!runBudgetDeclared(normalizeRunBudget(rawBudget))) {
+        errors.push({ error: "constraints.runBudget declares no ceiling — omit it or set maxTurns/maxTokens/maxMinutes" });
+      }
     }
   }
   if (orchestration.constraints?.maxChainDepth > 32) {
@@ -104,6 +171,39 @@ export function validateOrchestration({ members = [], orchestration = null } = {
       if (ref === "to" && e.kind === "fanout") continue; // fanout addresses `targets`, not `to`
       if (typeof e[ref] !== "string" || !known.has(e[ref])) {
         errors.push({ error: `${at}.${ref} '${e[ref]}' does not match a member of this fleet`, entry: at });
+        continue;
+      }
+      // 审计官不进工作图（2026-11-10）。它审的是「判断」，编导边搬的是「活」。
+      // 把它放进边里，它就成了自己参与的那条工作流的一部分——审自己参与的活，
+      // 是利益冲突，也是它唯一不该有的处境。所以 handoff/dispatch/fanout 的
+      // 两端、event 的目标、fanout 的裁判，一律不收 auditor。
+      //
+      // 这条以前是靠「它不是 persona 也不是 a2a」被顺带拦下的，报错却说
+      // 「cluster has no manual lane / tool posts take per-hop args」——不会有人
+      // 从中读出「审计官不能派活」。
+      const member = members.find((m) => m.id === e[ref]);
+      if (member?.targetKind === "auditor") {
+        errors.push({
+          error: `${at}.${ref} '${e[ref]}' is an auditor post — 审计官不进工作图：它复核判断，不接活也不派活（否则它就在审自己参与的活）。审计官的结论通过拍板车道回到主人，不经编导边`,
+          code: "auditor_not_orchestratable",
+          entry: at,
+        });
+      }
+    }
+    if (e.kind === "report") {
+      // Report edges are DERIVED from parentId (fix-report-edge): `from` is the
+      // reporting post, `to` the post it reports to, and the tree says the same
+      // thing through `from.parentId`. Declaring one is allowed only when it
+      // states that truth, so a fleet that spelled the tree out keeps working
+      // while a declaration that CONTRADICTS the tree is refused — a graph edge
+      // that lies is worse than no edge. expandedEdges dedupes, so a truthful
+      // declaration is not shown twice.
+      const reporter = members.find((m) => m.id === e.from);
+      if (reporter && reporter.parentId !== e.to) {
+        errors.push({
+          error: `${at}: a report edge must follow the org tree — '${e.from}' reports to '${reporter.parentId ?? "(nobody)"}', not '${e.to}' (report edges are derived from parentId; drop the declaration or move the post)`,
+          entry: at,
+        });
       }
     }
     if (e.kind === "event") {
@@ -114,6 +214,7 @@ export function validateOrchestration({ members = [], orchestration = null } = {
         errors.push({ error: `${at}.from must be an external source name like 'bot:<botId>'`, entry: at });
       }
       const target = members.find((m) => m.id === e.to);
+      // persona-only: 事件边目标；auditor 已在上面被显式拒绝（code=auditor_not_orchestratable）
       if (target && target.targetKind !== "persona" && target.targetKind !== "a2a") {
         errors.push({ error: `${at}.to must be a persona/a2a post — cluster has no manual lane and tool posts take per-hop args`, entry: at });
       }
@@ -144,6 +245,12 @@ export function validateOrchestration({ members = [], orchestration = null } = {
             errors.push({ error: `${at}: a post cannot fan out to itself`, entry: at });
           } else if (members.find((m) => m.id === t)?.targetKind === "tool") {
             errors.push({ error: `${at}.targets '${t}' is a tool post — tool hops take a handoff edge with per-hop args`, entry: at });
+          } else if (members.find((m) => m.id === t)?.targetKind === "auditor") {
+            errors.push({
+              error: `${at}.targets '${t}' is an auditor post — 审计官不进工作图：它复核判断，不接活（fanout 是分派，不是复核）`,
+              code: "auditor_not_orchestratable",
+              entry: at,
+            });
           }
         }
       }
@@ -161,7 +268,14 @@ export function validateOrchestration({ members = [], orchestration = null } = {
           }
           // The judge turn is a LOCAL persona turn (the aggregator switches
           // back to its roster preset) — an a2a judge has none.
-          if (members.find((m) => m.id === agg.judge)?.targetKind !== "persona") {
+          const judgeMember = members.find((m) => m.id === agg.judge);
+          if (judgeMember?.targetKind === "auditor") {
+            errors.push({
+              error: `${at}.aggregate.judge '${agg.judge}' is an auditor post — 审计官不进工作图（裁判要出结论，审计官只出异议）`,
+              code: "auditor_not_orchestratable",
+              entry: at,
+            });
+          } else if (judgeMember?.targetKind !== "persona") { // persona-only: auditor 已在上面的分支被拒
             errors.push({ error: `${at}.aggregate.judge must be a persona post (the judge turn runs locally)`, entry: at });
           }
         }

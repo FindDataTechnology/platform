@@ -80,7 +80,7 @@ Every outbound a2a task call SHALL carry `X-Delegation-Depth`: 1 for a human-ori
 
 ### Requirement: Discovery is two-level
 
-The `delegate_task` tool description SHALL carry only a category summary of the market's online a2a agents (counts per category), never the full roster. A separate `search_agents` tool SHALL return, for a keyword query, at most the top N candidates (name, description, category, catalog id) from the currently online a2a entries — the delegating persona picks a ref from those results. The summary and search results SHALL derive from the same catalog view that serves human a2a chats, with no separate discovery store.
+The `delegate_task` tool description SHALL carry only a category summary of the market's online a2a agents (counts per category), never the full roster. A separate `search_agents` tool SHALL return, for a keyword query, a page of candidates (name, description, category, catalog id) from the currently online a2a entries — the delegating persona picks a ref from those results. That page SHALL be bounded (default 8, caller-settable up to 50) AND SHALL report the number of MATCHES together with whether the page was truncated; a capped page SHALL NOT be presented as the whole match set. The page order SHALL be deterministic (independent of the catalog's scan order), so the same query yields the same page. The summary and search results SHALL derive from the same catalog view that serves human a2a chats, with no separate discovery store.
 
 #### Scenario: The tool description stays small
 
@@ -96,3 +96,66 @@ The `delegate_task` tool description SHALL carry only a category summary of the 
 
 - **WHEN** a delegate call names an a2a ref that search or the catalog cannot resolve
 - **THEN** the task is refused as an unknown target
+
+#### Scenario: 截断时必须说出真实匹配数
+
+- **WHEN** 关键词匹配到 12 个在线 a2a 条目而默认页只有 8 条
+- **THEN** 结果携带匹配总数 12 与「已截断」标志，`search_agents` 的文本写明「showing 8 of 12 matches」并提示收窄关键词或提高 limit
+
+#### Scenario: 页大小有上界且可放大
+
+- **WHEN** 调用方要求 limit=20（或超出上界的 999）
+- **THEN** 返回至多 20 条（999 时按 50 封顶），非法或非正的 limit 回落默认 8
+
+#### Scenario: 同一查询得到同一页
+
+- **WHEN** 同一批在线条目以不同内部顺序被搜索两次
+- **THEN** 两次返回的候选页完全相同（按名称、再按 id 的确定性排序）
+
+### Requirement: 出站 A2A 调用受明确时限约束且超时可归因
+
+每一次出站 A2A 调用 SHALL 受一个明确的时间上界约束。上界到点时调用 SHALL 以结构化、可归因的失败结束
+（错误类别进入既有错误分类，供回合台账记录），SHALL NOT 继续挂起等待远端。调用方提供了取消信号时，
+内部上界与外部取消 SHALL 联动生效；两者任一先到 SHALL 结束该调用。上界到点 SHALL NOT 以未捕获异常
+的形式影响宿主进程——无论调用方是否提供取消信号。
+
+#### Scenario: 无取消信号时上界结束调用
+
+- **WHEN** 一个未提供取消信号的出站 A2A 调用指向一个接受连接但永不返回事件的远端
+- **THEN** 该调用在声明上界处结束，返回结构化超时失败，宿主进程继续存活
+
+#### Scenario: 提供取消信号时两者联动
+
+- **WHEN** 调用方在内部上界之前主动取消其控制器
+- **THEN** 该调用立即以取消失败结束，内部上界随后到点不再产生第二个动作（不得抛出未捕获异常）
+
+#### Scenario: 上界到点不得逃逸为未捕获异常
+
+- **WHEN** 内部上界到点，且调用方提供了取消信号
+- **THEN** 宿主进程不产生未捕获异常、不退出；该调用以结构化失败结束
+
+#### Scenario: 上界内正常返回不受影响
+
+- **WHEN** 远端在上界之内正常返回结果
+- **THEN** 返回的文本与本次变更前一致，调用方行为不变
+
+### Requirement: 委托回合的单次远端调用以该回合下传的预算为上界
+
+由巡时/派发/接棒等车队回合发起的 A2A 调用，其上界 SHALL 取调用方下传的回合预算；客户端 SHALL NOT
+以内建默认值顶替已下传的预算。回合预算小于远端无响应时长时，SHALL 在预算内以结构化失败结束该回合，
+并释放其占用的执行位。调用方未下传预算时，SHALL 回退到一个明示的有界默认值，SHALL NOT 无界等待。
+
+#### Scenario: 远端无响应时回合在预算内失败
+
+- **WHEN** 一支车队岗位的回合上界为 N，其 A2A 目标在 N 内无任何事件
+- **THEN** 该回合约在 N 处落为失败、错误归类为超时、执行位释放给下一个回合
+
+#### Scenario: 下传的预算不被内建默认值顶替
+
+- **WHEN** 调用方下传的回合预算为 N 且 N 小于客户端内建默认值，远端在该预算内无任何事件
+- **THEN** 该调用约在 N 处结束（而非在默认值处结束，也非永不结束）
+
+#### Scenario: 未下传预算时有界兜底
+
+- **WHEN** 调用方既未提供取消信号、亦未下传回合预算，远端无任何事件
+- **THEN** 该调用在默认上界处结束，SHALL NOT 挂起等待远端

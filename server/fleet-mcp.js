@@ -99,6 +99,13 @@ const TOOLS = [
       type: "object",
       properties: {
         question: { type: "string", description: "The decision being asked (≤500 chars). Write it so the owner can decide without more context." },
+        source: {
+          type: "string",
+          enum: ["cross-line-blocker", "supplier-thread", "people-schedule"],
+          description:
+            "Optional matter source. Set it when this escalation came from one of those channels: 跨线阻塞与依赖 / 供应商与合作方口径 / 人事与排期冲突. " +
+            "It decides which personal domain the item enters (the owner maps sources to domains); omit it for ordinary fleet-internal items.",
+        },
         options: {
           type: "array",
           minItems: 2,
@@ -114,6 +121,13 @@ const TOOLS = [
           },
         },
         severity: { type: "string", enum: ["low", "normal", "high"], description: "How urgently the owner should decide." },
+        category: {
+          type: "string",
+          enum: ["routine-ops", "infra-ticket", "config-change", "hr", "spend"],
+          description:
+            "Optional kind of decision. It decides the routing: routine-ops may go to the deputy, infra-ticket is tracked by it, " +
+            "and config-change / hr / spend always go to the owner no matter what. Omit it and the item defaults to the owner queue.",
+        },
         suggestedDeadline: { type: "string", description: "Human-readable suggestion only (e.g. '48 小时内'). Never triggers expiry." },
         recommendation: { type: "string", description: "The option value you recommend, if any." },
       },
@@ -173,6 +187,22 @@ const TOOLS = [
       required: ["itemId", "analysis"],
     },
   },
+  {
+    name: "auditor_submit_verdict",
+    description:
+      "审计官专用：对一条待决事项给出复核结论。verdict=agree（同意）/ dissent（有异议但放行，必须给 note）/ " +
+      "block（阻断并上报，条目转回主人并保持 open）。服务端会校验调用方确实是本舰队的审计官岗位；" +
+      "审计官只能复核、不能裁决——批准/驳回仍是常务岗或主人的事。",
+    inputSchema: {
+      type: "object",
+      properties: {
+        itemId: { type: "string", description: "Decision item id to review." },
+        verdict: { type: "string", enum: ["agree", "dissent", "block"] },
+        note: { type: "string", description: "Required for dissent (your objection). Optional for block/agree." },
+      },
+      required: ["itemId", "verdict"],
+    },
+  },
 ];
 
 function textOut(text) {
@@ -207,11 +237,19 @@ export async function toolReport({ metrics, resources, blockers, summary }) {
   return textOut(lines.join("\n"));
 }
 
-async function toolEscalate({ question, options, severity, suggestedDeadline, recommendation }) {
+async function toolEscalate({ question, options, severity, suggestedDeadline, recommendation, source, category }) {
   const res = await fetchWithTimeout(`${bridgeOrigin()}/api/fleets/escalate`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ question, options, severity, suggestedDeadline, recommendation }),
+    // source 与 category 都必须透传：
+    //   source   → 决定这条事项进哪个个人事务域；
+    //   category → 决定它路由给谁（不给就落 default=owner，deputy 永远看不到）。
+    // 两个字段都曾经只存在于服务端校验里而没人产出，导致对应能力整条空转。
+    body: JSON.stringify({
+      question, options, severity, suggestedDeadline, recommendation,
+      ...(source ? { source } : {}),
+      ...(category ? { category } : {}),
+    }),
   }, { timeoutMs: BRIDGE_TIMEOUT_MS(10_000) });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) return errOut(data.error || `escalate failed (${res.status})`);
@@ -321,6 +359,27 @@ async function toolDecisionEscalateToOwner({ itemId, analysis }) {
   );
 }
 
+async function toolAuditorSubmitVerdict({ itemId, verdict, note }) {
+  const { ok, status, data } = await bridgePost("/api/fleets/auditor/verdict", { itemId, verdict, note });
+  if (!ok) {
+    const msg = data.error || `auditor_submit_verdict failed (${status})`;
+    // 「不是本舰队审计官」要让模型停下来，而不是换个措辞重试——同 deputy 的提示词纪律。
+    if (status === 403) {
+      return errOut(
+        `auditor_submit_verdict refused: ${msg}. ` +
+          `Only the fleet's auditor post may submit verdicts. If you are not that post, do not retry — report this in your status instead.`,
+      );
+    }
+    return errOut(msg);
+  }
+  const item = data.item ?? {};
+  return textOut(
+    `Verdict recorded on ${item.id ?? itemId}: ${verdict}` +
+      (verdict === "block" ? " — the item went back to the owner and stays open." : " — the item keeps its current route.") +
+      ` Record why in memory so the owner can audit the review itself.`,
+  );
+}
+
 async function toolDispatch({ to, brief }) {
   const res = await fetchWithTimeout(`${bridgeOrigin()}/api/fleets/dispatch`, {
     method: "POST",
@@ -346,6 +405,7 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
       case "decision_queue": return await toolDecisionQueue();
       case "decision_resolve": return await toolDecisionResolve(args);
       case "decision_escalate_to_owner": return await toolDecisionEscalateToOwner(args);
+      case "auditor_submit_verdict": return await toolAuditorSubmitVerdict(args);
       default: return errOut(`unknown tool: ${name}`);
     }
   } catch (err) {

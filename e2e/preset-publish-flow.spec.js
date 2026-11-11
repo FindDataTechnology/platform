@@ -88,6 +88,24 @@ test.afterEach(async ({ page }) => {
   await page.request.delete(`/api/extensions/skills/${USER_SKILL}`).catch(() => {});
 });
 
+// NOT RUNNING — the one-click flow's entry point has no doorway right now.
+//
+// Every test here starts by opening the preset's management surface
+// (`custom-presets-page` + the per-preset `preset-publish-*` action). The W2
+// teardown (0eb48a0d0, 2026-11-06) replaced /agents with AgentMarketPage and
+// left CustomPresetsPage with no route: AgentsPage still imports it, but nothing
+// mounts AgentsPage, and the testids exist nowhere else in web/src. So the flow
+// cannot be started from any URL today.
+//
+// The flow's own contract is also guarded server-side: the compose→publish
+// bridge route and its report are covered by scripts/test-preset-pack-bridge.mjs
+// (6/6) and the publish gate by scripts/test-facet-publish-bridge.mjs. These were
+// parked as fixme for the same reason as custom-presets (no doorway after the IA
+// consolidation); with CustomPresetsPage mounted under /agents?tab=agents the
+// whole flow runs again.
+//
+// ── Preset → publish → deploy one-click flow e2e (add-facet-platform S4.1) ───
+
 test("one action takes a preset to a published pack and deploys it", async ({ page }) => {
   test.setTimeout(180_000);
   const state = gatewayState();

@@ -9,8 +9,13 @@
 // Every entry must satisfy the registry contract used by the three consumers:
 //   refName            the literal `credentialRef` value
 //   isRef(config)      does this config carry our ref?
-//   liveToken(email)   the injectable token or null (= omit the server)
-//   markInvalid(email) 401 handler: true when state changed (= re-apply once)
+//   liveToken(email, config)
+//                      the injectable token or null (= omit the server). config
+//                      is passed because a ref may resolve DIFFERENT tokens for
+//                      different rows of the same ref — `connector-binding`
+//                      does exactly that (one scoped PAT per binding slot). The
+//                      single-token refs simply ignore the second argument.
+//   markInvalid(email, config) 401 handler: true when state changed (= re-apply once)
 //   staleEvent         the WS event clients refresh on after invalidation
 //
 // registry-credentials stays the module of record for its ref (its exports are
@@ -18,6 +23,7 @@
 
 import * as registryCredentials from "./registry-credentials.js";
 import * as connectorCredentials from "./connector-credentials.js";
+import * as connectorBindings from "./connector-bindings.js";
 import * as facetMarketCredentials from "./facet-market-credentials.js";
 import * as lineCredentials from "./line-credentials.js";
 import * as paperTradingCredentials from "./paper-trading-credentials.js";
@@ -138,10 +144,45 @@ const REFS = new Map(
       missingReason: "connect your Chatwoot account first — no live Chatwoot credential",
       panel: "chatwoot",
     },
+    {
+      // add-connector-bindings D4: one connector MCP row per authorized binding,
+      // each with that BINDING's scoped token — the single global `connector` row
+      // is retired (its mcp.json entry survives as a url-only template). The
+      // token resolves by slot, so two rows never share one, and a 401 marks
+      // exactly the row that failed.
+      refName: connectorBindings.CONNECTOR_BINDING_CREDENTIAL_REF,
+      isRef: (config) => config?.credentialRef === connectorBindings.CONNECTOR_BINDING_CREDENTIAL_REF,
+      liveToken: (email, config) => connectorBindings.liveTokenBySlot(email, config?.slot),
+      markInvalid: (email, config) => connectorBindings.markSlotInvalid(email, config?.slot),
+      staleEvent: "connector_credential_stale",
+      // 5.1 把面板从 KNOWN_CONNECT_PANELS 挪进本表；上游新增这条 ref 时表还没有
+      // 它，合并时补上，否则它会静默落到 registry 卡片（与 connector 旧缺陷同型）。
+      panel: "connector-bindings",
+    },
     // 已启用的联邦线（默认空数组；见 federated-ref.js 的两层开关）。
     ...federatedRef.entries(),
   ].map((entry) => [entry.refName, entry]),
 );
+
+// The gateway credential (one per identity, minted by the registry SSO) is what
+// makes a dual-credential server possible: it authenticates the caller to the
+// gateway while the server's OWN credential rides X-Authorization upstream.
+const gatewayEntry = REFS.get(registryCredentials.REGISTRY_CREDENTIAL_REF);
+
+// A server reached through the MCP gateway rather than a direct upstream. Only
+// there does the Authorization header belong to the gateway instead of the
+// server: a direct URL has no gateway to authenticate to, so relaying must not
+// apply (the server's own token stays in Authorization, as before).
+const GATEWAY_HOST = "mcp.finddatatech.cloud";
+
+export function isGatewayUrl(url) {
+  if (typeof url !== "string" || !url) return false;
+  try {
+    return new URL(url).hostname.toLowerCase() === GATEWAY_HOST;
+  } catch {
+    return false;
+  }
+}
 
 export function knownRef(name) {
   return REFS.has(name);
@@ -164,6 +205,30 @@ export function credentialRefForEntry(entry) {
   return registryCredentials.REGISTRY_CREDENTIAL_REF;
 }
 
+// Refs whose credential belongs to the END USER and is verified by the upstream
+// itself (wire/lex Logto ID tokens, facet device tokens). A server installed
+// with one of these and reached THROUGH the gateway needs the dual-credential
+// shape: the gateway authenticates the caller with its own token, and the
+// caller's own credential rides X-Authorization upstream (auth-server's
+// INGRESS_RELAY_SERVERS). Without it the gateway strips the caller's auth and
+// every call 401s.
+//
+// Derived, not configured: these servers are composed from the market catalog at
+// profile-write time, so there is no `extension_configs` row to carry a flag —
+// grep confirms zero such rows for wire/lex/facet. Deriving from the ref keeps
+// the behaviour correct for every install path (pack store and market card)
+// without asking anyone to remember a flag.
+const RELAY_REF_NAMES = new Set([
+  lineCredentials.WIRE_CUSTOMER_CREDENTIAL_REF,
+  lineCredentials.LEX_CREDENTIAL_REF,
+  facetMarketCredentials.FACET_MARKET_CREDENTIAL_REF,
+]);
+
+export function needsRelayedCallerCredential(config, refName) {
+  if (!isGatewayUrl(config?.url)) return false;
+  if (config?.relayCallerCredential === true) return true;   // explicit opt-in wins
+  return RELAY_REF_NAMES.has(refName);
+}
 // 以下三个查询一律**只读表**（change converge-line-identity-and-keys 5.1）：
 // 一条线的面板 id / 缺凭据话术 / 是否已连接都是它自己那一行的字段，不再有
 // 名字分叉的 if 链。新增一条线=加一行，不加分支。
@@ -215,18 +280,23 @@ export function isCredentialRef(config) {
 // A name the table does not list falls back to the line-credentials store so a
 // registered action can name any ref the platform stores (wanxing-deployer is
 // preflight-only today and lives there alone).
-export function liveTokenForRef(refName, email) {
+//
+// `config` is optional and only matters for a ref whose token depends on the
+// row it is attached to (connector-binding). Callers that hold a config must
+// pass it; callers that only have a name keep the single-token behaviour.
+export function liveTokenForRef(refName, email, config = null) {
   if (typeof refName !== "string" || !refName) return null;
   const entry = REFS.get(refName);
-  if (entry) return entry.liveToken(email) || null;
+  if (entry) return entry.liveToken(email, config) || null;
   return lineCredentials.liveToken(email, refName) || null;
 }
 
 // The 401 handler for a ref name; true when state changed (= re-apply once).
-export function invalidateRef(refName, email) {
+// `config` selects WHICH row of a per-row ref failed (connector-binding).
+export function invalidateRef(refName, email, config = null) {
   if (typeof refName !== "string" || !refName) return false;
   const entry = REFS.get(refName);
-  if (entry) return Boolean(entry.markInvalid(email));
+  if (entry) return Boolean(entry.markInvalid(email, config));
   return Boolean(lineCredentials.markInvalid(email, refName));
 }
 
@@ -248,6 +318,12 @@ function hasOwnAuth(config) {
 // object where each carried server either gained an Authorization header or was
 // dropped, plus per-ref diagnostics for the omission warnings. Grouped by ref
 // so one warning line covers all servers of the same ref (the registry shape).
+//
+// Resolution is PER SERVER, not per ref: a ref may hand out a different token
+// to each row (connector-binding: one scoped PAT per binding), so a single
+// per-ref token would collapse every binding onto one authority. For the
+// single-token refs the result is byte-identical to the old per-ref loop —
+// every row of that ref resolves to the same value.
 export function resolveCredentials(servers, email) {
   const out = { ...servers };
   const omitted = [];
@@ -256,33 +332,72 @@ export function resolveCredentials(servers, email) {
   const degraded = [];
   try {
     for (const entry of REFS.values()) {
-      const names = Object.entries(servers)
-        .filter(([, config]) => entry.isRef(config))
-        .map(([name]) => name);
-      if (names.length === 0) continue;
-      const token = entry.liveToken(email);
-      if (token) {
-        for (const name of names) {
-          out[name] = {
-            ...out[name],
-            headers: { ...(out[name].headers || {}), Authorization: `Bearer ${token}` },
-          };
-        }
-        injected.push({ ref: entry.refName, names });
-      } else {
-        const kept = [];
-        for (const name of names) {
+      const rows = Object.entries(servers).filter(([, config]) => entry.isRef(config));
+      if (rows.length === 0) continue;
+      const injectedNames = [];
+      const omittedNames = [];
+      // D5：平台凭据不可用但线自有轨仍在——保留该 server 并显式记账。
+      const degradedNames = [];
+      for (const [name, config] of rows) {
+        const token = entry.liveToken(email, config);
+        if (!token) {
+          // D5（本 change 唯一的 BEHAVIOUR CHANGE）：平台通道不可用但该线自有
+          // 轨的凭据已经在这份配置里（例如 cell env 注入的 wdk_/PAT），删掉这个
+          // server 等于把"平台挂=子线功能消失"焊死。保留它、不注入平台 token、
+          // 记一条降级；**只有配置自身带凭据时才保留**——保留一个没有凭据的条目
+          // 等于让调用方发裸请求，比省略更糟。
           if (entry.hasOwnTrack && hasOwnAuth(out[name])) {
-            kept.push(name);
+            degradedNames.push(name);
             continue;
           }
           delete out[name];
+          omittedNames.push(name);
+          continue;
         }
-        if (kept.length > 0) {
-          degraded.push({ ref: entry.refName, names: kept, reason: "no live platform credential; line own auth retained" });
+        if (needsRelayedCallerCredential(out[name], entry.refName)) {
+          // Dual credential (relayCallerCredential): the gateway authenticates
+          // the CALLER with its own token, and forwards the caller's own
+          // credential to the upstream as X-Authorization (auth-server's
+          // INGRESS_RELAY_SERVERS). Servers whose upstream authenticates the
+          // end user — wire/lex Logto ID tokens, facet device tokens — are
+          // otherwise unusable through the gateway: the gateway strips the
+          // caller's Authorization, and the designed alternative (egress vault)
+          // needs a secret store this deployment does not have.
+          // Fail closed: no gateway credential -> omit the server entirely,
+          // never fall back to putting a foreign token in Authorization.
+          const gatewayToken = gatewayEntry?.liveToken(email, {
+            credentialRef: gatewayEntry?.refName,
+          });
+          if (!gatewayToken) {
+            delete out[name];
+            omittedNames.push(name);
+            continue;
+          }
+          out[name] = {
+            ...out[name],
+            headers: {
+              ...(out[name].headers || {}),
+              Authorization: `Bearer ${gatewayToken}`,
+              "X-Authorization": `Bearer ${token}`,
+            },
+          };
+          injectedNames.push(name);
+          continue;
         }
-        const dropped = names.filter((n) => !kept.includes(n));
-        if (dropped.length > 0) omitted.push({ ref: entry.refName, names: dropped });
+        out[name] = {
+          ...out[name],
+          headers: { ...(out[name].headers || {}), Authorization: `Bearer ${token}` },
+        };
+        injectedNames.push(name);
+      }
+      if (injectedNames.length) injected.push({ ref: entry.refName, names: injectedNames });
+      if (omittedNames.length) omitted.push({ ref: entry.refName, names: omittedNames });
+      if (degradedNames.length) {
+        degraded.push({
+          ref: entry.refName,
+          names: degradedNames,
+          reason: "no live platform credential; line own auth retained",
+        });
       }
     }
   } catch (e) {

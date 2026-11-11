@@ -18,7 +18,7 @@ import express from "express";
 import { EventEmitter } from "node:events";
 import { createZhiyuStore } from "./store.js";
 import { createRoomRouter } from "./room-router.js";
-import { chatMemoryBlockFor } from "../../server/cluster-memory.js";
+import { chatMemoryBlockFor } from "@finddatatechnology/yongyi-client";
 import { newWidgetToken, newSiteSecret, verifyWidgetToken, hostAllowed, signGuestPass, verifyGuestPass, verifyIdentify, guestRefFor } from "./guest-auth.js";
 import { registerZhiyuImBridge } from "./im-bridge.js";
 
@@ -42,6 +42,12 @@ export function registerZhiyuRoutes(app, {
   sweepMs = 30_000,
   startTimers = true,
   proactiveDelayMs = 20_000, // deliberate pause before a duty seat greets an unanswered visitor (opt-in per room)
+  // The /api/zhiyu/* prefix 404 guard must be the LAST zhiyu registration on
+  // the app. Production registers fleet-room-bridge AFTER this function
+  // returns, so it defers the guard and calls zhiyu.registerNotFound() once
+  // every zhiyu route (kernel + IM bridge + fleet bridge) is mounted. Tests
+  // that mount this module alone keep the inline guard (default false).
+  deferNotFound = false,
 }) {
   const store = storeOpt ?? createZhiyuStore({ file: path.join(dataRoot, "zhiyu.db") });
 
@@ -483,6 +489,17 @@ export function registerZhiyuRoutes(app, {
       store.roomSetProactiveGreeting(auth.room.id, v);
       events.push({ event: "proactive_greeting_toggled", enabled: v });
     }
+    // Showcase mode (declare-zhiyu-keyless-showcase-rooms): an explicit,
+    // owner-set declaration that this room runs on free quota on purpose, so a
+    // keyless seat's turn is "expected unbilled" rather than a config gap.
+    if (req.body?.billingMode !== undefined) {
+      const v = req.body.billingMode;
+      if (v !== "billed" && v !== "showcase") {
+        return res.status(400).json({ error: "billingMode must be 'billed' or 'showcase'" });
+      }
+      patch.billingMode = v;
+      events.push({ event: "billing_mode_changed", billingMode: v });
+    }
     const room = store.roomPatch(auth.room.id, patch);
     for (const meta of events) emit(auth.room.id, "system", "", meta);
     res.json({ room: { ...room, effectiveReplyCap: effectiveCap(room) } });
@@ -733,6 +750,39 @@ export function registerZhiyuRoutes(app, {
 
   // ── Messages & live stream ─────────────────────────────────────────────────
 
+  // The private window send face (add-zhiyu-private-window-send): a member
+  // exchanges with their OWN duty facade — every row lands on the member's
+  // private档 (never the shared stream), the facade's answer rides the same
+  // 档 through dispatchPrivateTurn, and guests/non-members have no user seat
+  // to reach it. Absent facade → readable refusal, nothing persisted.
+  app.post("/api/zhiyu/rooms/:id/private", express.json({ limit: "16kb" }), (req, res) => {
+    const auth = authorize(req, res, req.params.id);
+    if (!auth) return;
+    if (auth.room.status !== "active") return res.status(409).json({ error: "room ended" });
+    if (!auth.myUser) return res.status(403).json({ error: "active user seat required" });
+    const content = String(req.body?.content ?? "").trim();
+    if (!content) return res.status(400).json({ error: "content required" });
+    if (content.length > 16_000) return res.status(400).json({ error: "content too long" });
+    const facade = store
+      .membersOf(auth.room.id)
+      .find((m) => m.kind === "facade" && m.onBehalfOf === auth.myUser.ref && m.state === "active");
+    if (!facade) {
+      return res.status(409).json({ error: "值守分身未在场——先入场或呼叫分身后再用私窗" });
+    }
+    const { row } = store.messageAppend({
+      roomId: auth.room.id,
+      kind: "human",
+      senderMemberId: auth.myUser.id,
+      visibility: `private:${auth.myUser.id}`,
+      content,
+    });
+    applyTakeOver(auth);
+    void Promise.resolve(
+      router.dispatchPrivateTurn({ room: auth.room, sender: auth.myUser, message: row }),
+    ).catch((err) => console.error(`[zhiyu] private turn failed for ${auth.room.id}:`, err));
+    res.json({ message: row });
+  });
+
   app.post("/api/zhiyu/rooms/:id/messages", express.json({ limit: "32kb" }), (req, res) => {
     const auth = authorize(req, res, req.params.id);
     if (!auth) return;
@@ -765,11 +815,34 @@ export function registerZhiyuRoutes(app, {
     res.json({ message: row });
   });
 
+  // Message history (spec: 消息流与发送者归因 — bidirectional windows).
+  //   (bare)        = after=0, kept for existing callers/scripts
+  //   ?after=N      = rows with seq > N (live cursor / reconnect)
+  //   ?tail=N       = the last N visible rows, ascending (first screen)
+  //   ?before=N     = rows with seq < N, ascending (load earlier)
+  // `limit` is explicit, capped at MESSAGE_PAGE_MAX. Windows are mutually
+  // exclusive; mixing them is a caller bug, so it answers 400 instead of
+  // silently picking one.
+  const MESSAGE_PAGE_DEFAULT = 200;
+  const MESSAGE_PAGE_MAX = 500;
   app.get("/api/zhiyu/rooms/:id/messages", (req, res) => {
     const auth = authorize(req, res, req.params.id);
     if (!auth) return;
-    const after = Number(req.query.after ?? 0) || 0;
-    const messages = store.messagesAfter(auth.room.id, after, { viewerMemberId: auth.myUser?.id ?? null, limit: 1000 });
+    const has = (k) => req.query[k] !== undefined && req.query[k] !== "";
+    if ((has("after") && has("before")) || (has("after") && has("tail")) || (has("before") && has("tail"))) {
+      return res.status(400).json({ error: "after, before and tail are mutually exclusive" });
+    }
+    const rawLimit = has("limit") ? Number(req.query.limit) : MESSAGE_PAGE_DEFAULT;
+    if (!Number.isFinite(rawLimit) || rawLimit <= 0) {
+      return res.status(400).json({ error: "limit must be a positive number" });
+    }
+    const limit = Math.min(Math.floor(rawLimit), MESSAGE_PAGE_MAX);
+    const viewerMemberId = auth.myUser?.id ?? null;
+    const messages = has("tail")
+      ? store.messagesTail(auth.room.id, Math.min(Math.floor(Number(req.query.tail)) || limit, MESSAGE_PAGE_MAX), { viewerMemberId, limit })
+      : has("before")
+        ? store.messagesBefore(auth.room.id, Number(req.query.before) || 0, { viewerMemberId, limit })
+        : store.messagesAfter(auth.room.id, Number(req.query.after ?? 0) || 0, { viewerMemberId, limit });
     res.json({ messages });
   });
 
@@ -834,6 +907,33 @@ export function registerZhiyuRoutes(app, {
   };
   const sweepTimer = startTimers ? setInterval(sweep, sweepMs) : null;
   sweepTimer?.unref?.();
+
+  // ── Retention sweep (spec: 空间历史的有界保留) ────────────────────────────
+  // Ended rooms' system/event rows age out; dialogue and private rows never do
+  // (they need an explicit delete, not a timeout). Off via
+  // ZHIYU_RETENTION_SWEEP=0; the day threshold is ZHIYU_RETENTION_DAYS (30).
+  const retentionDays = clampInt(env.ZHIYU_RETENTION_DAYS, 30, 0, 3650);
+  const retentionOn = String(env.ZHIYU_RETENTION_SWEEP ?? "1") !== "0" && retentionDays > 0;
+  const retentionSweep = () => {
+    if (!retentionOn) return;
+    try {
+      // Due-based, not boot-based: the marker lives in the room DB, so a pod
+      // that lives 20 minutes still contributes a tick once the interval has
+      // elapsed. (A "one hour after boot" timer never fires in production —
+      // pods roll every 20–35 minutes and the timer restarts with them.)
+      const out = store.retentionTick({ olderThanMs: retentionDays * 24 * 60 * 60 * 1000 });
+      if (!out.ran) return;
+      if (out.matched > 0) console.log(`[zhiyu] retention sweep matched=${out.matched} deleted=${out.deleted} (older than ${retentionDays}d)`);
+      else console.log(`[zhiyu] retention sweep matched=0 deleted=0 (older than ${retentionDays}d)`);
+    } catch (err) {
+      console.error("[zhiyu] retention sweep failed:", err.message);
+    }
+  };
+  // Every 10 minutes we ASK whether it is due; the sweep itself runs at most
+  // once per 20h. Cheap (one row read when not due) and rollout-proof.
+  const retentionTimer = startTimers && retentionOn ? setInterval(retentionSweep, 10 * 60 * 1000) : null;
+  retentionTimer?.unref?.();
+  if (startTimers && retentionOn) setTimeout(retentionSweep, 30 * 1000).unref?.();
   // One-shot proactive greeter timers live here so close() can cancel them
   // without dangling across a module reload.
   const proactiveTimers = new Set();
@@ -1021,7 +1121,12 @@ export function registerZhiyuRoutes(app, {
     if (!row) return res.status(404).json({ error: "not found" });
     const room = store.roomGet(row.roomId);
     if (!room || !webDist) return res.status(404).json({ error: "not found" });
-    const allow = ["'self'", ...row.allowlist.flatMap((h) => (h.startsWith("*.") ? [`https://${h}`, `https://*.${h.slice(2)}`] : [`https://${h}`, `http://${h}`]))];
+    // frame-ancestors is https-only (polish-zhiyu-embed-csp-and-site-seats O1):
+    // the embed shell is the visitor entrance, and its parent page must be
+    // loaded over https — an http site gets the same treatment as a
+    // non-allowlisted one (the browser refuses to render). No http:// sibling
+    // source is minted for allowlisted hosts anymore.
+    const allow = ["'self'", ...row.allowlist.flatMap((h) => (h.startsWith("*.") ? [`https://${h}`, `https://*.${h.slice(2)}`] : [`https://${h}`]))];
     res.setHeader("Content-Security-Policy", `frame-ancestors ${allow.join(" ")}`);
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     try {
@@ -1060,18 +1165,24 @@ export function registerZhiyuRoutes(app, {
       const member = store.memberAdd({ roomId: row.roomId, kind: "guest", ref, display: `访客 · ${(cookieHost(req) ?? "guest").split(":")[0]}`, historyGrant: "join_from", invitedBy: "widget" });
       emit(row.roomId, "system", "", { event: "guest_joined", member: { id: member.id, display: member.display } });
       // AI-free greeting (polish batch): first contact names the callable seats
-      // — the visitor learns `@` exists without burning a model turn.
-      const agents = store
+      // — the visitor learns `@` exists without burning a model turn. Every
+      // active seat is named (polish-zhiyu-reception-welcome-line): a hard cap
+      // of 3 left the fourth agent callable-but-unadvertised, so pointing at it
+      // never happened. Only a very large roster is abbreviated, and then the
+      // line says so.
+      const activeSeats = store
         .membersOf(row.roomId)
         .filter((m) => (m.kind === "agent" || m.kind === "facade") && m.state === "active")
-        .map((m) => m.display || m.ref)
-        .slice(0, 3);
+        .map((m) => m.display || m.ref);
+      const GREETING_SEAT_CAP = 6;
+      const agents = activeSeats.slice(0, GREETING_SEAT_CAP);
       if (agents.length) {
+        const more = activeSeats.length > GREETING_SEAT_CAP ? ` 等 ${activeSeats.length} 席` : "";
         store.messageAppend({
           roomId: row.roomId,
           kind: "system",
-          content: `欢迎——我是值班席位。你可以直接说事，或点名：${agents.map((n) => `@${n}`).join(" ")}。`,
-          meta: { event: "guest_greeting", agents },
+          content: `欢迎——我是值班席位。你可以直接说事，或点名：${agents.map((n) => `@${n}`).join(" ")}${more}。`,
+          meta: { event: "guest_greeting", agents, seats: activeSeats.length },
         });
       }
       // Proactive greeting (opt-in per room): if nobody has spoken after a
@@ -1083,7 +1194,11 @@ export function registerZhiyuRoutes(app, {
           try {
             const fresh = store.roomGet(row.roomId);
             if (!fresh || fresh.status !== "active") return;
-            const laterRows = store.messagesAfter(row.roomId, 0, { viewerMemberId: null, limit: 1000 });
+            // The "has anyone spoken since this visitor joined?" test must read
+            // the TAIL, not seq 0: a room with more than one window of history
+            // would find the join event inside the first page and conclude that
+            // guests have already been answered (polish-zhiyu-reception-welcome-line).
+            const laterRows = store.messagesTail(row.roomId, 200, { viewerMemberId: null });
             const guestSeq = laterRows.findLast?.((m) => m.meta?.event === "guest_joined")?.seq ?? null;
             const since = guestSeq == null ? [] : laterRows.filter((m) => m.seq > guestSeq && (m.kind === "human" || m.kind === "agent"));
             if (since.length) return;
@@ -1132,11 +1247,24 @@ export function registerZhiyuRoutes(app, {
     if (!ctx) return;
     const seat = guestSeat(req, ctx.row);
     if (!seat) return res.status(401).json({ error: "guest pass required" });
-    const after = Number(req.query.after ?? 0) || 0;
+    const has = (k) => req.query[k] !== undefined && req.query[k] !== "";
+    if ((has("after") && has("before")) || (has("after") && has("tail")) || (has("before") && has("tail"))) {
+      return res.status(400).json({ error: "after, before and tail are mutually exclusive" });
+    }
+    const rawLimit = has("limit") ? Number(req.query.limit) : 200;
+    if (!Number.isFinite(rawLimit) || rawLimit <= 0) return res.status(400).json({ error: "limit must be a positive number" });
+    const limit = Math.min(Math.floor(rawLimit), 500);
+    const viewerMemberId = seat.member.id;
     const enrich = widgetSenderOf(ctx.row.roomId);
-    const messages = store
-      .messagesAfter(ctx.row.roomId, after, { viewerMemberId: seat.member.id, limit: 1000 })
-      .filter((m) => m.visibility === "shared" || m.visibility === `private:${seat.member.id}`)
+    // Same window contract as the in-room route: bare = after 0 (compat),
+    // ?tail=N = first-screen window, ?before=N = load earlier.
+    const raw = has("tail")
+      ? store.messagesTail(ctx.row.roomId, Math.min(Math.floor(Number(req.query.tail)) || limit, 500), { viewerMemberId, limit })
+      : has("before")
+        ? store.messagesBefore(ctx.row.roomId, Number(req.query.before) || 0, { viewerMemberId, limit })
+        : store.messagesAfter(ctx.row.roomId, Number(req.query.after ?? 0) || 0, { viewerMemberId, limit });
+    const messages = raw
+      .filter((m) => m.visibility === "shared" || m.visibility === `private:${viewerMemberId}`)
       .map(enrich);
     res.json({ messages });
   });
@@ -1232,13 +1360,17 @@ export function registerZhiyuRoutes(app, {
 
   // The prefix is owned: unmatched /api/zhiyu/* paths must 404 here (JSON),
   // never proxy into a cell where a same-named route could answer with a
-  // different meaning.
-  app.all(/^\/api\/zhiyu(\/.*)?$/, (_req, res) => {
-    res.status(404).json({ error: "not found" });
-  });
+  // different meaning. Register it AFTER every zhiyu route is mounted.
+  const registerNotFound = () => {
+    app.all(/^\/api\/zhiyu(\/.*)?$/, (_req, res) => {
+      res.status(404).json({ error: "not found" });
+    });
+  };
+  if (!deferNotFound) registerNotFound();
 
   return {
     store,
+    registerNotFound,
     replyCap,
     effectiveCap,
     router,

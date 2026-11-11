@@ -27,7 +27,9 @@ function validateCron(expr, tz) {
   }
 }
 
-export const TEMPLATE_TARGET_KINDS = ["pack-preset", "existing-persona", "existing-cluster", "existing-a2a", "tool", "bot"];
+export const TEMPLATE_TARGET_KINDS = ["pack-preset", "existing-persona", "existing-cluster", "existing-a2a", "tool", "bot", "auditor"];
+// `auditor`（审计官）是 2026-11-09 新增的第五种岗位承载。模板能表达它，才谈得上
+// 「一键起一支带审计的个人幕僚团」——否则每个想用审计官的人都得手工建岗。
 
 // Template target kind → live-fleet targetKind. The orchestration validator
 // speaks the LIVE member vocabulary (persona/cluster/a2a/tool/bot), so the
@@ -41,6 +43,7 @@ const TARGET_KIND_TO_MEMBER_KIND = {
   "existing-a2a": "a2a",
   tool: "tool",
   bot: "bot",
+  auditor: "auditor",
 };
 
 // The live face's 'server::tool' contract (server/tool-turn.js owns the
@@ -421,7 +424,13 @@ export function parseFleetTemplate(manifest) {
   // treats null as "explicitly no edges"); ABSENT short-circuits entirely so
   // the section-less parse output stays byte-identical.
   if (section.orchestration !== undefined) {
-    const projected = pending.map((m) => ({ id: m.ref, targetKind: TARGET_KIND_TO_MEMBER_KIND[m.target.kind] }));
+    // `parentRef` IS the template's parent link (the provisioner maps it to the
+    // member's parentId), so project it — the report-edge rule reads parentId.
+    const projected = pending.map((m) => ({
+      id: m.ref,
+      parentId: m.parentRef ?? null,
+      targetKind: TARGET_KIND_TO_MEMBER_KIND[m.target.kind],
+    }));
     const check = validateOrchestration({ members: projected, orchestration: section.orchestration });
     if (!check.ok) {
       return {
@@ -464,7 +473,7 @@ export function exportFleetToTemplate(fleet, members) {
       ? "existing-cluster"
       : targetKind === "a2a"
         ? "existing-a2a"
-        : targetKind === "tool" || targetKind === "bot"
+        : targetKind === "tool" || targetKind === "bot" || targetKind === "auditor"
           ? targetKind
           : "existing-persona";
   return {

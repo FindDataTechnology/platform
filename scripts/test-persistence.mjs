@@ -51,6 +51,72 @@ test("concurrent saves use distinct temp paths — final file is whole, never co
   assert.deepEqual(fs.readdirSync(tmpRoot).filter((f) => f.endsWith(".tmp")), []);
 });
 
+test("a flush whose directory vanished is a warned loss — never a rejection, never a resurrection", async () => {
+  const file = tmpFile("vanished/x.json");
+  const dir = path.dirname(file);
+  const realOpen = fs.promises.open;
+  // Force the OPEN leg to fail with ENOENT: that is what a store teardown
+  // removing the directory between mkdir and open produces. Before the fix this
+  // rejection escaped as an unhandledRejection and node reported the whole FILE
+  // as failed while every case in it had passed (test-queue-supersede).
+  fs.promises.open = async () => {
+    const err = new Error("ENOENT: dir vanished under a queued flush");
+    err.code = "ENOENT";
+    throw err;
+  };
+  const realWarn = console.warn;
+  const warned = [];
+  console.warn = (...a) => warned.push(a.join(" "));
+  try {
+    await atomicWriteJson(file, { a: 1 }); // resolves; a lost flush is not an error
+  } finally {
+    fs.promises.open = realOpen;
+    console.warn = realWarn;
+  }
+  assert.ok(warned.some((w) => w.includes("flush lost")), "the loss is warned, not silent");
+  assert.equal(fs.existsSync(file), false);
+  // The directory itself came from the write's own mkdir (normal preamble), so
+  // it existing is not a resurrection — but it must be empty: the temp sibling
+  // is cleaned up and no half-written target is left behind.
+  assert.deepEqual(fs.readdirSync(dir), []);
+});
+
+test("the RENAME leg is treated the same way (both legs of the flush)", async () => {
+  const file = tmpFile("vanished-rename/y.json");
+  const realRename = fs.promises.rename;
+  fs.promises.rename = async () => {
+    const err = new Error("ENOENT: dir vanished under a queued flush");
+    err.code = "ENOENT";
+    throw err;
+  };
+  const realWarn = console.warn;
+  const warned = [];
+  console.warn = (...a) => warned.push(a.join(" "));
+  try {
+    await atomicWriteJson(file, { b: 2 });
+  } finally {
+    fs.promises.rename = realRename;
+    console.warn = realWarn;
+  }
+  assert.ok(warned.some((w) => w.includes("flush lost")));
+  assert.equal(fs.existsSync(file), false);
+});
+
+test("a non-ENOENT failure still propagates (the loss path is not a blanket swallow)", async () => {
+  const file = tmpFile("fatal/z.json");
+  const realOpen = fs.promises.open;
+  fs.promises.open = async () => {
+    const err = new Error("EACCES: permission denied");
+    err.code = "EACCES";
+    throw err;
+  };
+  try {
+    await assert.rejects(() => atomicWriteJson(file, { c: 3 }), /EACCES/);
+  } finally {
+    fs.promises.open = realOpen;
+  }
+});
+
 test("readJsonOr: missing file returns fallback silently", () => {
   assert.deepEqual(readJsonOr(tmpFile("absent.json"), { fallback: true }), { fallback: true });
 });

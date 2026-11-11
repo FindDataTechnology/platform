@@ -18,9 +18,9 @@ import * as dshProfile from "../dsh-profile.js";
 import { parseToolResult } from "./dsh-events.js";
 import { getClusterDatabase } from "./routes/clusters-db.js";
 import { runA2aTurn, resolveGatewayCredential } from "./a2a-client.js";
-import { clusterMemoryFor, memoryInjectionFor } from "./cluster-memory.js";
+import { clusterMemoryFor, memoryInjectionFor } from "@finddatatechnology/yongyi-client";
 import { runToolTurn as runToolTurnDefault } from "./tool-turn.js";
-import { classifyErrorKind } from "./fleet-events.js";
+import { classifyErrorKind, normalizeUsage } from "./fleet-events.js";
 import { breakerState, recordUpstreamFailure, recordUpstreamSuccess } from "./llm-lane.js";
 import { classifyPresetSetError } from "../dsh-bridge.js";
 import { getFleetDatabase } from "./routes/fleets-db.js";
@@ -107,11 +107,25 @@ const IDLE_POLL_MS = 250;
 // hard cap keys off the longest single-round budget). Unset/invalid/unreadable
 // → the historical 10-minute default, byte-for-byte unchanged behavior.
 // Fleet-member rounds only; plain cron tasks never read this.
+//
+// fix-fleet-turn-budget D2: there are TWO declared sources and one precedence —
+// the per-edge budget (constraints.budgetPerEdgeMin, stamped by the orchestrator
+// onto each dispatch/handoff/fanout hop as executionPolicy.timeoutMinutes) beats
+// the per-post one, because the owner's explicit statement about THIS hop is more
+// specific than a post's standing default. Both clamp to the same [2min, 30min];
+// an invalid edge value falls through to the post rather than to the default.
+// Taking the MIN of the two was rejected: it would make raising an edge budget
+// silently ineffective.
 const TURN_BUDGET_FLOOR_MS = 2 * 60 * 1000;
 const TURN_BUDGET_CEILING_MS = 30 * 60 * 1000;
 const TURN_BUDGET_DEFAULT_MS = 10 * 60 * 1000;
 
+const clampBudgetMs = (ms) => Math.min(Math.max(ms, TURN_BUDGET_FLOOR_MS), TURN_BUDGET_CEILING_MS);
+
 export function resolveTurnBudgetMs(job, { db = null } = {}) {
+  const edgeMs = Number(job?.executionPolicy?.timeoutMinutes) * 60_000;
+  if (Number.isFinite(edgeMs) && edgeMs > 0) return clampBudgetMs(edgeMs);
+
   const fleetId = job?.sourceTag?.fleetId ?? null;
   const memberId = job?.sourceTag?.memberId ?? null;
   if (!fleetId || !memberId) return TURN_BUDGET_DEFAULT_MS;
@@ -121,7 +135,7 @@ export function resolveTurnBudgetMs(job, { db = null } = {}) {
     const declared = member?.cadence?.turnTimeoutMs;
     const n = Number(declared);
     if (!Number.isFinite(n) || n <= 0) return TURN_BUDGET_DEFAULT_MS;
-    return Math.min(Math.max(n, TURN_BUDGET_FLOOR_MS), TURN_BUDGET_CEILING_MS);
+    return clampBudgetMs(n);
   } catch {
     return TURN_BUDGET_DEFAULT_MS;
   }
@@ -140,6 +154,44 @@ function readyWaitMs() {
   return Number.isFinite(n) && n >= 0 ? Math.floor(n) : RUNTIME_READY_WAIT_MS;
 }
 const RUNTIME_READY_POLL_MS = 1_000;
+// Context pressure (fix-fleet-turn-budget): two compactions inside one turn is
+// already a round that will not finish — the counted evidence is 15–49s gaps
+// per compaction and 22 of 28 timed-out rounds landing no report at all. The
+// threshold is a diagnosis boundary, not a kill switch: crossing it changes how
+// the outcome is NAMED (and lets the wrap-up lane help), never when the turn
+// stops.
+const CONTEXT_PRESSURE_COMPACTIONS = 2;
+// Early stop (fix-fleet-output-salvage D5): naming a storm is not enough when
+// the round will not finish anyway. Live 2026-11-09 measurements:
+//   • the rounds that die at the budget had 12-15 compactions;
+//   • a round with FIVE compactions and 13 steps also burned the full 600s and
+//     landed nothing recoverable — 6 was too generous, and every one of those
+//     minutes is taken from every other round in the cell's queue.
+// A round that compacts this often has already lost the thread of its own work,
+// so a fleet round is cancelled natively and settled as context pressure — it
+// then goes through the SAME salvage lane, so the worst case (no report
+// recoverable) is exactly today's behaviour, and the best case frees the slot
+// minutes early. Rounds that finish normally stay at 1-3 compactions (measured),
+// so this line does not touch them.
+const EARLY_STOP_COMPACTIONS = 4;
+// Only fleet rounds stop early: a web chat is the human's turn and keeps its
+// full budget regardless of how often the runtime compacts.
+const EARLY_STOP_MIN_ELAPSED_MS = 60_000;
+// The wrap-up lane's own budget (fix-fleet-output-salvage D2): 90s proved too
+// short — the one live salvage attempt returned nothing. A session that just
+// compacted eight times needs room to emit one short call. Still hard-bounded so
+// it can never become a second full turn.
+const WRAPUP_TIMEOUT_MS = 240_000;
+// Bounded retry ladder for a fleet round whose runtime was not ready
+// (2026-11-08): the round is transient-blocked, not doomed, so it comes back
+// instead of being lost. Escalating delays cover a cold boot (~seconds) and a
+// credential-driven restart (~1-2min) without hammering the bridge.
+// Exhausted ladder ⇒ the honest `skipped`, exactly as before.
+export const RUNTIME_READY_RETRY_LADDER_MS = [30_000, 90_000, 180_000];
+// The attempt counter cannot ride `job`: runCronJobTurn rebinds job to a copy
+// (roundSeq) before the gate, so a write on it is lost with the copy. Keyed by
+// the engine's task id instead — same round, across enqueues.
+const readyRetryByJob = new Map();
 
 // Resolve when the live web turn finishes (ctx.isStreaming drops). The engine
 // queued this job; "skip because busy" is not an option, so busy means wait.
@@ -168,14 +220,31 @@ export function waitForIdle(ctx, timeoutMs) {
 // while the mirror rows land under the stable host session — the fleet round
 // rotation prompts the child under a per-round id and mirrors into `cron-<id>`.
 // Exported for the delegation aggregator and the worker pool.
-export function collectTurn(ctx, sessionId, timeoutMs, activeTurns, collectors = ctx.sessionCollectors, mirrorSessionId = sessionId) {
+export function collectTurn(ctx, sessionId, timeoutMs, activeTurns, collectors = ctx.sessionCollectors, mirrorSessionId = sessionId, { earlyStop = false, earlyStopAfterMs = EARLY_STOP_MIN_ELAPSED_MS, cancelSession = null } = {}) {
   const collected = new Promise((resolve, reject) => {
     let text = "";
     let error = null;
     let usage = null;
     const toolBlocks = [];
+    // Overthrow evidence (fix-overflow-attribution D1/D2): the two facts a
+    // context-overflow failure needs and never carried — how big the dialogue
+    // actually was, and how big the window actually is. Both are recorded from
+    // the turn's OWN events:
+    //   • contextWindow comes from `request/context` (runtime-resolved). The
+    //     catalog's declared value is NEVER used here: on 2026-11-10 four
+    //     overflows died at 4.6k–9.6k input against a declared 128k window, so
+    //     the declaration is a hypothesis, not a fact.
+    //   • lastInputTokens is the largest input+cacheRead any step reported. The
+    //     final upstream 400 carries no usage at all, so the newest snapshot we
+    //     hold belongs to the step BEFORE the wall — that is the honest number.
+    let contextWindow = null;
+    let lastInputTokens = 0;
+    let usageSteps = 0;
+    // 早停的"到点复判"定时器（见 maybeEarlyStop）。
+    let earlyStopTimer = null;
     const settle = (fn, arg) => {
       clearTimeout(timer);
+      if (earlyStopTimer) clearTimeout(earlyStopTimer);
       collectors.delete(sessionId);
       activeTurns.delete(sessionId);
       // This lane's turn just closed — the shared child may be free now
@@ -185,14 +254,68 @@ export function collectTurn(ctx, sessionId, timeoutMs, activeTurns, collectors =
       fn(arg);
     };
     const startedAtMs = Date.now();
+    // Context-pressure counter (fix-fleet-turn-budget): the runtime compacts
+    // mid-turn when the working set outgrows the window, and each compaction
+    // costs tens of seconds. A storm of them is why a fleet round can burn the
+    // whole 600s budget and still land NOTHING (live 2026-11-08: 22 of 28
+    // timed-out rounds had no report at all; the trace of one shows 240 events
+    // over 535s, every large gap inside compaction/start|summary|end).
+    // Counting them here is passive: it changes no settlement.
+    let compactions = 0;
+    // Did this round actually FILE its report? (fix-fleet-output-salvage D2)
+    // `hasOutput` only proves the assistant said something — live 2026-11-08:
+    // five pressure-killed rounds had output and still landed no report, so the
+    // salvage lane declined to help exactly where it was needed. A completed
+    // report_status call is the fact that matters.
+    let reported = false;
     // Turn metering (add-turn-metering): the first assistant event's absolute
     // timestamp — ttft_ms derives from it at the executor. Absent on a
     // zero-output turn (honest NULL, never a 0).
     let firstAssistantAt = null;
     const timer = setTimeout(
-      () => settle(reject, timeoutError(toolBlocks, startedAtMs)),
+      () => settle(reject, timeoutError(toolBlocks, startedAtMs, Date.now(), { compactions, hasOutput: Boolean(text), reported })),
       timeoutMs,
     );
+    // 早停判定（唯一入口）。
+    //
+    // 原实现只在 `compaction/start` 事件里判，且要求「计数到阈值」与「已跑够
+    // 时间下限」在同一事件上同时成立。**开场压缩风暴**会把这条闸门整个绕过去：
+    // 前 60 秒内连压 4 次、之后不再压缩 —— 4 次判定时 elapsed 都 <60s，
+    // 之后再也没有 compaction 事件可供判定，回合于是跑到预算耗尽。
+    //
+    // 线上证据（2026-11-09，4 个 cell 的 4493 行 history）：
+    //   • 48 次「turn timed out — context pressure」，只有 3 次早停；
+    //   • 44 次压缩数已达阈值却没早停，其中 n=4 的 8 次全是这个形状；
+    //   • 同一条任务（job_1794128300056_hwmvbw）既早停过、也超时过 ——
+    //     差别不在任务本身，而在压缩是否恰好跨越了时间下限。
+    // 修法：撞到阈值时若还没到下限，挂一个一次性定时器在到点时复判。
+    const maybeEarlyStop = () => {
+      if (!earlyStop || !earlyStopEnabled()) return false;
+      if (compactions < EARLY_STOP_COMPACTIONS) return false;
+      const elapsed = Date.now() - startedAtMs;
+      if (elapsed < earlyStopAfterMs) {
+        if (!earlyStopTimer) {
+          earlyStopTimer = setTimeout(maybeEarlyStop, earlyStopAfterMs - elapsed + 5);
+          earlyStopTimer.unref?.();
+        }
+        return false;
+      }
+      // Cancel on the bridge that OWNS this session. On the serial chain that is
+      // ctx.dshBridge; on the worker pool the session lives in a per-worker child
+      // process, so the caller passes its own canceller — sending `session/cancel`
+      // to the primary bridge for a worker session is a no-op, and the round keeps
+      // burning until its prompt finally resolves (2026-11-10).
+      const cancel = typeof cancelSession === "function"
+        ? cancelSession
+        : (sid) => ctx.dshBridge?.cancelSession?.(sid);
+      try { cancel(sessionId)?.catch?.(() => {}); } catch { /* best effort */ }
+      const err = timeoutError(toolBlocks, startedAtMs, Date.now(), { compactions, hasOutput: Boolean(text), reported });
+      err.message = `turn stopped early — context pressure (${compactions} compactions)`;
+      err.earlyStop = true;
+      settle(reject, err);
+      return true;
+    };
+
     activeTurns.set(sessionId, (reason) => {
       // A bridge abort (runtime restart mid-turn) is an interruption, not a
       // failure: the engine marks the execution `interrupted` instead of
@@ -202,6 +325,38 @@ export function collectTurn(ctx, sessionId, timeoutMs, activeTurns, collectors =
       settle(reject, err);
     });
 
+    // Pre-emptive overflow stop (fix-overflow-attribution D3). Default OFF:
+    // the 95% ratio can misfire on a round whose LAST step merely grazes the
+    // window and would still have finished, so the ratio is measured for one
+    // window before it is allowed to change outcomes.
+    const maybePreemptOverflow = () => {
+      if (!overflowPreemptEnabled()) return false;
+      // No resolved window → nothing to compare against. Staying put is the
+      // conservative choice; inventing a fallback window would be the same
+      // mistake as trusting the catalog.
+      if (!Number.isFinite(contextWindow) || contextWindow <= 0) return false;
+      if (lastInputTokens < contextWindow * OVERFLOW_PREEMPT_RATIO) return false;
+      const err = timeoutError(toolBlocks, startedAtMs, Date.now(), { compactions, hasOutput: Boolean(text), reported });
+      err.message = `turn stopped early — context overflow (${lastInputTokens}/${contextWindow} input tokens)`;
+      err.earlyStop = true;
+      // Build the detail here (the message now names the overflow, so the shared
+      // builder classifies it) — the catch path takes `e.detail` verbatim.
+      err.detail = contextPressureDetail(err.message, {
+        compactions,
+        reported,
+        hasOutput: Boolean(text),
+        facts: { contextWindow, lastInputTokens, usageSteps },
+        steps: toolBlocks.length,
+        toolResults: toolBlocks.filter((b) => b.result !== undefined).length,
+      }) ?? err.detail;
+      const cancel = typeof cancelSession === "function"
+        ? cancelSession
+        : (sid) => ctx.dshBridge?.cancelSession?.(sid);
+      try { cancel(sessionId)?.catch?.(() => {}); } catch { /* best effort */ }
+      settle(reject, err);
+      return true;
+    };
+
     collectors.set(sessionId, (notif) => {
       // Run ledger trace tap (agent-fleet-runs D4): a fleet turn never crosses
       // handleDshEvent — this collector is its only observer — so the trace
@@ -210,7 +365,13 @@ export function collectTurn(ctx, sessionId, timeoutMs, activeTurns, collectors =
       ctx.fleetTurnLedger?.tap?.(notif, sessionId, mirrorSessionId);
       const { method, params } = notif;
       if (method === "session.status" && params.status === "idle") {
-        return settle(resolve, { text, error, usage, firstAssistantAt });
+        return settle(resolve, {
+          text, error, usage, firstAssistantAt, compactions, reported,
+          // Overflow evidence rides every normal close too, so a failure that
+          // arrives later (the upstream error is reported on this same payload)
+          // carries the wall it hit.
+          contextWindow, lastInputTokens, usageSteps,
+        });
       }
       // A user-questions ask in an unattended session (scheduled task or
       // worker slot — both use this collector) has no human to answer it:
@@ -236,6 +397,20 @@ export function collectTurn(ctx, sessionId, timeoutMs, activeTurns, collectors =
       if (method !== "session.event") return;
       const ev = params.event;
       if (!ev) return;
+      if (ev.type === "request/context") {
+        // The runtime's own resolution of capacity for this request. Never the
+        // catalog's declaration (fix-overflow-attribution D2).
+        if (Number.isFinite(ev.data?.contextWindow)) contextWindow = Number(ev.data.contextWindow);
+        return;
+      }
+      if (ev.type === "compaction/start") {
+        compactions += 1;
+        // Early stop: past the hard threshold a fleet round is not going to
+        // finish, and the serial slot is the cell's only executor. Cancel it
+        // natively and settle as pressure (the salvage lane then tries for the
+        // report) instead of holding everyone else's queue for another N seconds.
+        maybeEarlyStop();
+      }
       if (ev.type === "assistant/message") {
         // Turn metering: the FIRST assistant event is the time-to-first-token
         // anchor (subsequent steps update usage, not the anchor).
@@ -250,7 +425,19 @@ export function collectTurn(ctx, sessionId, timeoutMs, activeTurns, collectors =
         // step — keep the last (the honest live context size). The whole
         // TokenUsage rides: the metering columns read cacheReadTokens /
         // cacheWriteTokens / reasoningTokens off it (add-turn-metering D4).
-        if (ev.data?.usage) usage = ev.data.usage;
+        if (ev.data?.usage) {
+          usage = ev.data.usage;
+          // The size of the dialogue at this step = billed input, i.e. uncached
+          // input plus cache reads (normalizeUsage owns the shape drift). Keep
+          // the LARGEST seen: a later step can legitimately be smaller after a
+          // compaction, and the number we want is the high-water mark the round
+          // actually reached.
+          const step = normalizeUsage(usage);
+          const billed = step ? (step.input ?? 0) + (step.cacheReadTokens ?? 0) : 0;
+          if (billed > lastInputTokens) lastInputTokens = billed;
+          usageSteps += 1;
+          maybePreemptOverflow();
+        }
         // Mirror the final message into SQLite WITH the tool-call blocks, the
         // same structure the web path persists — a reloaded job session
         // rebuilds the same evidence trail as a live one. Rows land under the
@@ -285,6 +472,9 @@ export function collectTurn(ctx, sessionId, timeoutMs, activeTurns, collectors =
         if (acc) {
           acc.result = resultText;
           acc.resultAt = Date.now();
+          // A report only counts once its result came back (a call that never
+          // returns wrote nothing).
+          if (/report_status/i.test(String(acc.name ?? ""))) reported = true;
         }
       }
     });
@@ -308,7 +498,7 @@ export function collectTurn(ctx, sessionId, timeoutMs, activeTurns, collectors =
 // `turn_budget_exceeded` (raise the budget or shorten the work). A turn with
 // no tool history at all summarizes honestly empty — the model may have been
 // thinking, and an invented tool name would misdirect triage.
-export function timeoutError(toolBlocks, startedAtMs, now = Date.now()) {
+export function timeoutError(toolBlocks, startedAtMs, now = Date.now(), { compactions = 0, hasOutput = false, reported = false } = {}) {
   const err = new Error("turn timed out");
   const pending = [...toolBlocks].reverse().find((b) => b.result === undefined);
   err.detail = pending
@@ -317,13 +507,193 @@ export function timeoutError(toolBlocks, startedAtMs, now = Date.now()) {
         steps: toolBlocks.length,
         lastTool: pending.name ?? null,
         lastToolWaitedMs: Math.max(0, now - (pending.at ?? startedAtMs)),
+        ...(compactions ? { compactions } : {}),
       }
     : {
         kind: "turn_budget_exceeded",
         steps: toolBlocks.length,
         lastTool: toolBlocks.length ? toolBlocks[toolBlocks.length - 1].name ?? null : null,
+        ...(compactions ? { compactions } : {}),
       };
+  // Naming the cause (fix-fleet-turn-budget): a round that spent its budget
+  // compacting is not "a slow turn", it is a round whose working set never fit
+  // the window — the owner's fix is a shorter task, not a bigger budget.
+  // `hasOutput` travels with the failure so the caller can decide whether a
+  // wrap-up report is worth asking for (an empty round is the one that needs it).
+  err.detail.hasOutput = hasOutput === true;
+  err.detail.reported = reported === true;
+  if (compactions >= CONTEXT_PRESSURE_COMPACTIONS) {
+    err.detail.contextPressure = true;
+    err.message = `turn timed out — context pressure (${compactions} compactions)`;
+  }
   return err;
+}
+
+// Wrap-up lane (fix-fleet-turn-budget). A fleet round that spent its budget
+// compacting lands NOTHING: no summary, no report, and the next cadence fire
+// starts from the same wall. The counted evidence (2026-11-08): 22 of 28
+// timed-out rounds had no `member_reports` row in their window, and the trace
+// of one shows the budget going into repeated compaction.
+//
+// So after a pressure-flavoured timeout, ask the SAME child session for the one
+// thing the round was supposed to produce — its report — under a hard 90s
+// ceiling and with tools explicitly refused. Deliberately narrow:
+//   • only when the round produced no text at all (a round that already said
+//     something is not empty, and a second prompt could overwrite its meaning);
+//   • only on a pressure/timeout failure, never on an upstream abort;
+//   • any failure here is swallowed — the original failure stays the outcome.
+// The salvage DECISION, apart from its effects (fix-fleet-turn-budget): one
+// predicate, so the four conditions that must all hold are testable without
+// driving a whole fleet turn. Exported for exactly that reason.
+// Two shapes of the same failure (fix-fleet-output-salvage D3, live 2026-11-08):
+// the runtime either COMPACTS until the budget dies (attributed as
+// contextPressure in timeoutError) or refuses outright with
+// `context overflow` in ~80-100s. The second used to bypass the salvage lane
+// entirely — it returns through the collector's error branch, which carried
+// `detail: null`. Both mean "this round could not fit its own work".
+export const OVERFLOW_RE = /context overflow|context_length_exceeded|maximum context/i;
+
+export function contextPressureDetail(error, { compactions = 0, reported = false, hasOutput = false, facts = null, steps = null, toolResults = null, priorCacheRead = null, contextWindow = null } = {}) {
+  const overflow = OVERFLOW_RE.test(String(error ?? ""));
+  const pressured = overflow || compactions >= CONTEXT_PRESSURE_COMPACTIONS;
+  if (!pressured) return null;
+  return {
+    kind: overflow ? "context_overflow" : "turn_budget_exceeded",
+    contextPressure: true,
+    compactions,
+    reported: reported === true,
+    hasOutput: hasOutput === true,
+    ...(overflow ? { overflow: true } : {}),
+    // The wall, in numbers (fix-overflow-attribution D1/D2). Absent facts stay
+    // ABSENT rather than defaulted: a null contextWindow means the runtime never
+    // told us its capacity, which is different from "the window is 128k".
+    ...(Number.isFinite(facts?.lastInputTokens) ? { lastInputTokens: facts.lastInputTokens } : {}),
+    ...(Number.isFinite(facts?.contextWindow) ? { contextWindow: facts.contextWindow } : {}),
+    ...(Number.isFinite(facts?.usageSteps) ? { usageSteps: facts.usageSteps } : {}),
+    ...(Number.isFinite(steps) ? { steps } : {}),
+    ...(Number.isFinite(toolResults) ? { toolResults } : {}),
+    // WHY it ran out of room (rotate-cron-session-on-context-pressure 4.1):
+    // the numbers above say how full it was; this says which cure applies.
+    ...attributionFor({ priorCacheRead, contextWindow: contextWindow ?? facts?.contextWindow ?? null }),
+  };
+}
+
+// WHY this round ran out of room — the two diseases have OPPOSITE cures.
+//
+//   • HISTORY ACCUMULATION — the session was reused for months and its
+//     cacheRead climbed 84,480 → 119,168 → 157,824 against a 128,000 window
+//     (cure: rotate the session);
+//   • ONE HUGE ROUND — a large tool reply or prompt in a single turn
+//     (cure: do less per round).
+//
+// The judgement uses the PREVIOUS round's cacheRead, never this round's: once
+// a round has failed, its own number is polluted by the failure path.
+// Reported only when the inputs are known — a guess is worse than silence.
+export function attributionFor({ priorCacheRead = null, contextWindow = null } = {}) {
+  // `Number(null)` is 0, which would read as "an empty session" and silently
+  // claim single_round_too_large. Absent must stay absent.
+  if (priorCacheRead === null || priorCacheRead === undefined) return {};
+  if (contextWindow === null || contextWindow === undefined) return {};
+  const prior = Number(priorCacheRead);
+  const window = Number(contextWindow);
+  if (!Number.isFinite(prior) || prior < 0) return {};
+  if (!Number.isFinite(window) || window <= 0) return {};
+  const ratio = prior / window;
+  return {
+    cause: ratio >= 0.7 ? "history_accumulation" : "single_round_too_large",
+    priorCacheRatio: Math.round(ratio * 100) / 100,
+  };
+}
+
+// Early stop is a fleet-only policy and can be switched off for an operator
+// who would rather always use the full budget (FLEET_EARLY_STOP=0).
+export function earlyStopEnabled() {
+  return process.env.FLEET_EARLY_STOP !== "0";
+}
+
+// Pre-emptive overflow stop (fix-overflow-attribution D3). OFF by default: the
+// measured window showed 4 of 17 overflows dying far below the declared
+// capacity, so the ratio is first measured on real rounds before it is allowed
+// to end them. FLEET_OVERFLOW_PREEMPT=1 turns it on.
+export const OVERFLOW_PREEMPT_RATIO = 0.95;
+
+export function overflowPreemptEnabled() {
+  return process.env.FLEET_OVERFLOW_PREEMPT === "1";
+}
+
+// A failed round that still reported tokens did NOT spend a whole round's worth
+// (fix-overflow-attribution D4). The marker rides the detail so every read face
+// can tell "partial spend" from "the round's total" — an unmarked partial would
+// silently understate cost. Kept as its own function so the stamping itself is
+// testable: it used to live inline, and removing it broke nothing.
+export function markPartialUsage(detail, usage) {
+  if (!detail || !usage) return detail;
+  return { ...detail, usagePartial: true };
+}
+
+export function shouldSalvageReport(detail, { interrupted = false, isFleet = false } = {}) {  // Pressure in EITHER shape: compaction-storm timeout or runtime overflow.
+  return detail?.contextPressure === true
+    // The round did not file its report. `hasOutput` is NOT the test: live
+    // 2026-11-08 showed five pressure-killed rounds that had produced text and
+    // still landed nothing — the lane stayed silent exactly where it was needed.
+    && detail.reported !== true
+    && interrupted !== true
+    && isFleet === true;
+}
+
+// The error branch's whole job, in one testable place (fix-fleet-output-salvage
+// D3): attribute a failure that came back as an ANSWER (context overflow) the
+// same way the timeout path attributes its sibling, and salvage the report when
+// the predicate says this round needs it.
+export async function attributeFailureAndSalvage(ctx, {
+  error,
+  compactions = 0,
+  reported = false,
+  text = "",
+  childSessionId = null,
+  mirrorSessionId = null,
+  isFleet = false,
+  // Overflow evidence collected by the turn itself (fix-overflow-attribution):
+  // the failing upstream answer carries no usage, so these are the only numbers
+  // that can describe the wall.
+  contextWindow = null,
+  lastInputTokens = 0,
+  usageSteps = 0,
+  steps = null,
+  toolResults = null,
+  priorCacheRead = null,
+} = {}) {
+  let detail = contextPressureDetail(error, {
+    compactions,
+    reported,
+    hasOutput: Boolean(text),
+    facts: { contextWindow, lastInputTokens, usageSteps },
+    steps,
+    toolResults,
+    priorCacheRead,
+  });
+  if (!detail) return null;
+  let out = detail;
+  if (shouldSalvageReport(out, { isFleet })) {
+    const salvage = await runWrapUpReport(ctx, { childSessionId, mirrorSessionId });
+    out = { ...out, wrapUp: { ok: Boolean(salvage?.text), chars: (salvage?.text ?? "").length } };
+  }
+  return out;
+}
+
+export async function runWrapUpReport(ctx, { childSessionId, mirrorSessionId, timeoutMs = WRAPUP_TIMEOUT_MS } = {}) {
+  if (!childSessionId || !ctx?.dshBridge?.prompt) return null;
+  const prompt =
+    "只做一件事：立刻调用 report_status 提交本轮已有结论（槽位值 + 阻塞项 + 一句摘要）。" +
+    "不要调用其他工具，不要解释，不要继续分析，调用完立即结束。没有新数据就报「本轮无新数据」。";
+  try {
+    const collected = collectTurn(ctx, childSessionId, timeoutMs, new Map(), ctx.sessionCollectors, mirrorSessionId ?? childSessionId);
+    await ctx.dshBridge.prompt(childSessionId, [{ type: "text", text: prompt }]);
+    const out = await collected;
+    return out ?? null;
+  } catch {
+    return null; // the wrap-up never becomes the round's outcome
+  }
 }
 
 async function switchPresetForJob(ctx, preset, timeoutMs) {
@@ -365,7 +735,7 @@ async function switchPresetForJob(ctx, preset, timeoutMs) {
 // Returns { legacy: null } when parked (or already parked with the same
 // preset this generation), { legacy: reason } when the caller must take the
 // byte-parity restart path.
-async function parkPersonaForTurn(ctx, preset, childSessionId) {
+export async function parkPersonaForTurn(ctx, preset, childSessionId) {
   const bridge = ctx.dshBridge;
   if (!bridge || typeof bridge.hasLiveMethod !== "function" || !bridge.hasLiveMethod("preset/set")) {
     return { legacy: "preset/set unsupported by this child" };
@@ -380,6 +750,19 @@ async function parkPersonaForTurn(ctx, preset, childSessionId) {
   }
   try {
     await bridge.setPreset({ sessionId: childSessionId, presetId: preset });
+    // Park the SKILLS scope too (ledger E24 remainder). Parking only the preset
+    // left `skills.patch.yml` at "full" — every turn in this cell carried all 23
+    // pack roots (58 skill bodies, ~8KB of `<available_skills>`) no matter which
+    // post ran, and that fixed overhead is a large share of the compaction
+    // storms (`context pressure (4-6 compactions)`, live 2026-11-09/10). The
+    // writer derives a focused list from the preset; a failure here must not
+    // fail the turn — the round still runs, just with the wider list.
+    try {
+      const dshProfile = await import("../dsh-profile.js");
+      await dshProfile.writeSkillsPatch({ agentPreset: preset });
+    } catch (e) {
+      console.warn(`[cron] focused skills patch for ${preset} failed (turn continues on the current list): ${e?.message || e}`);
+    }
     return { legacy: null };
   } catch (err) {
     const cls = classifyPresetSetError(err);
@@ -396,6 +779,28 @@ function withPresetPath(result, presetPath) {
   return { ...result, detail: { ...(result.detail ?? {}), presetPath } };
 }
 
+// Thinking depth per turn (fix-member-config-complete D2). Extracted so the
+// "cleared declaration drives the runtime back to the provider default" branch
+// is testable on its own — the whole point of the fix is a judgement the old
+// code never reached (it tested truthiness of the target level, so `null` — the
+// clear case — was indistinguishable from "nothing to do").
+//
+// Degrade-open stays: a failed switch is recorded as a notice and the turn runs
+// on whatever level is live. Returns the accumulated notices.
+export async function applyPostEffort(ctx, plan) {
+  const notices = [...(plan?.effortNotices ?? [])];
+  const desired = plan?.effort ?? null;
+  if (desired === (ctx?.currentEffort ?? null)) return notices;
+  const label = desired === null ? "(clear → provider default)" : desired;
+  try {
+    const r = await ctx.switchEffortTo?.(desired);
+    if (r && r.ok === false) notices.push(`thinking level switch to '${label}' failed: ${r.error ?? "unknown error"}`);
+  } catch (e) {
+    notices.push(`thinking level switch to '${label}' failed: ${e?.message || e}`);
+  }
+  return notices;
+}
+
 // Post-model normalization (add-fleet-post-model D1/D2/D5): the exact mirror
 // of the preset normalization above — every persona turn LANDS the runtime on
 // the resolution chain's first roster hit instead of riding whatever the
@@ -403,11 +808,28 @@ function withPresetPath(result, presetPath) {
 // selection time only: resolution already roster-filtered the candidates, the
 // loop walks past a hop only if the roster drifted between the read and the
 // switch. No candidates at all → honest failure, no invented model.
-async function normalizeModelForJob(ctx, preset) {
+async function normalizeModelForJob(ctx, preset, job = null) {
   const plan = (await ctx.resolveFleetModel?.(preset)) ?? null;
   // Not a fleet post (plain cron task or a persona holding no post): the turn
   // runs on the current model, byte-for-byte the pre-change behavior.
-  if (!plan) return { ok: true };
+  //
+  // BUT a job that DOES carry fleet attribution must not take this door: with
+  // no plan there is no model normalization at all, and the call returned
+  // `{ok:true}` — which is how three rounds settled `status=ok` with
+  // `model=null`, no usage and no trace (ledger E28, live 2026-11-09: the
+  // catalog fetch was failing, `resolveFleetModel` came back null, the turn was
+  // "successful" without ever running). Losing the post's model resolution is a
+  // failure of this round, not a licence to skip it.
+  if (!plan) {
+    const fleet = job ? fleetTagOf(job) : null;
+    if (fleet) {
+      return {
+        ok: false,
+        error: "post model resolution unavailable (catalog/model roster unreachable) — the round would run on an unspecified model",
+      };
+    }
+    return { ok: true };
+  }
   const notices = [...plan.notices];
   let landed = null;
   // fix-fleet-model-drift: a post with an explicit chain cannot trust the
@@ -438,8 +860,15 @@ async function normalizeModelForJob(ctx, preset) {
   }
   if (!landed) {
     const allBudgetBlocked = plan.candidates.length > 0 && plan.candidates.every((hop) => budgetBlockedModels.has(hop.model));
+    // 4.3 耗尽即 skip：全链超限时**一个模型都没试**就返回了，这既不是执行失败、
+    // 也不是模型配置错——回合根本没开始。记成 `failed` 会把它混进失败率与重跑面
+    // （与 lane breaker 打开同一条理由，见 finishExecution 的 D4 注释）。
+    // `skipped: true` 让它结算为 skipped；`budgetExhausted` 让历史行标出原因，
+    // 否则 skipped 会变成第二个"看不出为什么"的桶。
     return {
       ok: false,
+      skipped: allBudgetBlocked,
+      budgetExhausted: allBudgetBlocked,
       error: allBudgetBlocked
         ? `budget_exhausted: all candidate models over daily/monthly budget (${notices.length ? notices.join("; ") : "no candidates"})`
         : `no runnable model for this post (${notices.length ? notices.join("; ") : "no model declared and no default available"})`,
@@ -458,15 +887,11 @@ async function normalizeModelForJob(ctx, preset) {
   // LIVE model/set path — no child restart. Same-value switches are skipped
   // (the runtime is already there). A failed effort switch degrades open: the
   // turn runs on whatever level is live rather than failing over a knob.
-  const effortNotices = [...(plan.effortNotices ?? [])];
-  if (plan.effort && plan.effort !== (ctx.currentEffort ?? null)) {
-    try {
-      const r = await ctx.switchEffortTo?.(plan.effort);
-      if (r && r.ok === false) effortNotices.push(`thinking level switch to '${plan.effort}' failed: ${r.error ?? "unknown error"}`);
-    } catch (e) {
-      effortNotices.push(`thinking level switch to '${plan.effort}' failed: ${e?.message || e}`);
-    }
-  }
+  // fix-member-config-complete D2: the judgement is "is the target level
+  // different", not "does the target level exist". A cleared declaration
+  // (plan.effort == null) must drive the runtime BACK to the provider default;
+  // skipping it left the previous post's level in place across turns.
+  const effortNotices = await applyPostEffort(ctx, plan);
   if (effortNotices.length) console.warn(`[fleets] post config for ${plan.memberId}: ${effortNotices.join("; ")}`);
   return {
     ok: true,
@@ -538,7 +963,7 @@ async function runA2aRemoteTurn(ctx, job, timeoutMs) {
       ok: true, usage: null, text: out.text ?? null,
       metering: {
         carrier: "remote", carrierInstance: null,
-        queueWaitMs: job.queuedAt != null ? Math.max(0, Date.now() - job.queuedAt) : null,
+        queueWaitMs: _queueWaitMs(job, Date.now()),
       },
     };
   } catch (e) {
@@ -547,10 +972,25 @@ async function runA2aRemoteTurn(ctx, job, timeoutMs) {
       ok: false, error: e.message,
       metering: {
         carrier: "remote", carrierInstance: null,
-        queueWaitMs: job.queuedAt != null ? Math.max(0, Date.now() - job.queuedAt) : null,
+        queueWaitMs: _queueWaitMs(job, Date.now()),
       },
     };
   }
+}
+
+// True queue wait = dequeue time − **first** time this fire asked for a slot.
+//
+// `job.queuedAt` is deliberately re-stamped on every re-enqueue and again by
+// drainRepairQueue at boot (task-engine.js), so measuring from it reports only
+// the current attempt. After a restart every backlogged fire looks brand new and
+// `queue_wait_ms` under-reports exactly when the queue is worst — and that number
+// feeds fleet-cost-digest's `queue_wait_ms_max`, i.e. the signal that proposes
+// raising cell concurrency. `firstQueuedAt` survives (it is whitelisted in
+// saveTasks for this reason); fall back to `queuedAt` when it is absent.
+function _queueWaitMs(job, dequeueAt) {
+  const anchor = Number.isFinite(job?.firstQueuedAt) ? job.firstQueuedAt : job?.queuedAt;
+  if (anchor == null || !Number.isFinite(anchor)) return null;
+  return Math.max(0, dequeueAt - anchor);
 }
 
 // Round-scoped child conversation disposal (fix-fleet-round-discipline D5):
@@ -581,9 +1021,27 @@ async function disposeRoundChild(ctx, childSessionId, mirrorSessionId) {
 // scheduled fire) — and a colliding id would silently resume the very history
 // the rotation exists to drop. The engine's own execution counter rides in, so
 // the id is unique per execution without any extra bookkeeping.
+// A task's fleet attribution, from EITHER source (fix-legacy-fleet-task-tags).
+// `sourceTag` is the modern field, but production holds 2026-10-24-era manual
+// tasks that carry `origin.fleet.fleetId` with `sourceTag: null` (111 of 276
+// fleet-like tasks in one cell, 42 of 66 in another). Every gate that asked
+// `sourceTag?.fleetId` alone therefore treated them as NON-fleet: no session
+// rotation, no fleet context injection, no early stop, no report salvage — and
+// the failure surfaced only as a 600s round with an empty detail.
+// `buildTurnRequest`'s own attribution already read both fields; this makes the
+// rest of the runner agree with it.
+export function fleetTagOf(job) {
+  const fleetId = job?.sourceTag?.fleetId ?? job?.origin?.fleet?.fleetId ?? null;
+  if (!fleetId) return null;
+  return {
+    fleetId,
+    memberId: job?.sourceTag?.memberId ?? job?.origin?.fleet?.memberId ?? null,
+  };
+}
+
 export function roundChildSessionId(job, startedAt, seq = 0) {
   const sessionId = job.sessionId || `cron-${job.id}`;
-  if (!job.sourceTag?.fleetId) return sessionId;
+  if (!fleetTagOf(job)) return sessionId;
   return `${sessionId}#r${startedAt}${seq ? `-${seq}` : ""}`;
 }
 
@@ -607,15 +1065,34 @@ export async function awaitRuntimeReadyForJob(ctx, job, {
   now = () => Date.now(),
 } = {}) {
   if (ctx.dshBridge?.isReady()) return { ok: true };
-  if (!job.sourceTag?.fleetId) {
+  if (!fleetTagOf(job)) {
     return { ok: false, error: "the agent runtime is not ready" };
   }
+  // A restarting child is "not ready yet, but coming back" — the wait must
+  // cover the restart instead of timing out against it. Credential delivery and
+  // preset switches both restart the child, i.e. this is exactly the window
+  // that follows a "connect the market / reconnect the line" action; the old
+  // bare-isReady() poll spent the whole budget there and the round was skipped
+  // (2026-11-08 live: 120s elapsed, turn recorded `skipped`, patrol lost).
+  // The grace is bounded: at most one extra waitMs.
   const deadline = now() + waitMs;
-  while (!ctx.dshBridge?.isReady() && now() < deadline) {
+  // Sticky grace: the first time a restart is observed the budget is extended
+  // by one more waitMs and stays extended — a restart that finishes still
+  // needs time for the child to come up, so retracting the grace on the last
+  // poll would time out exactly where it mattered.
+  let bound = deadline;
+  while (!ctx.dshBridge?.isReady()) {
+    if (ctx.dshBridge?.isRestarting?.() === true) bound = Math.max(bound, now() + waitMs);
+    if (now() >= bound || pollMs <= 0) break;
     await new Promise((r) => setTimeout(r, pollMs));
   }
   if (!ctx.dshBridge?.isReady()) {
-    return { ok: false, error: "the agent runtime is not ready (waited for fleet round)" };
+    return {
+      ok: false,
+      // Retryable: the caller re-enqueues the round instead of losing it.
+      retryable: true,
+      error: "the agent runtime is not ready (waited for fleet round)",
+    };
   }
   return { ok: true };
 }
@@ -689,7 +1166,7 @@ export async function runPersonaTurn(ctx, job, timeoutMs, activeTurns, { started
     // the two switches short-circuit independently, so a same-persona model
     // change is never swallowed, and switchModelTo's live path flips the model
     // without a second restart when the bridge declares model/set.
-    modeled = await normalizeModelForJob(ctx, job.preset);
+    modeled = await normalizeModelForJob(ctx, job.preset, job);
     if (!modeled.ok) {
       releaseReservation?.();
       return withPresetPath(modeled, presetPath);
@@ -709,7 +1186,7 @@ export async function runPersonaTurn(ctx, job, timeoutMs, activeTurns, { started
   const metering = {
     carrier: job.executionCarrier?.carrier ?? "cell",
     carrierInstance: job.executionCarrier?.instance ?? null,
-    queueWaitMs: job.queuedAt != null ? Math.max(0, startedAt - job.queuedAt) : null,
+    queueWaitMs: _queueWaitMs(job, startedAt),
     ...(job.preset ? { spinUpMs } : {}),
     ...(modeled?.landed ? { provider: (ctx.dshModels ?? []).find((m) => m.id === modeled.landed)?.provider ?? null } : {}),
     ...(modeled?.effort ? { effort: modeled.effort } : {}),
@@ -727,6 +1204,27 @@ export async function runPersonaTurn(ctx, job, timeoutMs, activeTurns, { started
   // is dispatched under, so the ledger and the recited source_ref agree.
   const identity = ctx.resolveFleetIdentity?.(job.preset, { turn: childSessionId }) ?? null;
   const prompt = identity ? `${identity}\n\n${job.prompt}` : job.prompt;
+
+  // LAST-MOMENT readiness re-check (ledger E34, live 2026-11-10). Everything
+  // between this function's opening `awaitRuntimeReadyForJob` and here can
+  // RESTART the shared child: the deferred credential drain, the pre-round line
+  // renewal (a renewed token always changes the Authorization header), the
+  // preset park, the post-model switch. Each one is correct on its own, but a
+  // prompt sent into the gap hits a child that is being replaced — the round
+  // then fails `503 api_error` while a direct probe of the same gateway answers
+  // 200 (measured five times in a row at 11:53). Waiting here covers every
+  // restart source at one seam instead of chasing them one by one.
+  try {
+    if (ctx.dshBridge?.isReady?.() !== true || ctx.dshBridge?.isRestarting?.() === true) {
+      const readyAgain = await awaitRuntimeReadyForJob(ctx, job);
+      if (!readyAgain.ok) {
+        releaseReservation?.();
+        return withPresetPath({ ok: false, error: `runtime not ready at prompt time: ${readyAgain.error}`, metering }, presetPath);
+      }
+    }
+  } catch (e) {
+    console.warn(`[cron] last-moment readiness check failed (turn continues): ${e?.message || e}`);
+  }
 
   // The bound session is a normal session: the user can open it, and rows
   // stamped here pick up the (just-switched) preset as their creation fact.
@@ -761,7 +1259,7 @@ export async function runPersonaTurn(ctx, job, timeoutMs, activeTurns, { started
   // model value is pre-positioned into the runtime before each attempt — the
   // param rides for call-site documentation only.
   const attempt = async (_attemptModel) => {
-    const collected = collectTurn(ctx, childSessionId, timeoutMs, activeTurns, ctx.sessionCollectors, sessionId);
+    const collected = collectTurn(ctx, childSessionId, timeoutMs, activeTurns, ctx.sessionCollectors, sessionId, { earlyStop: Boolean(fleetTagOf(job)) });
     // The collector is now the visible trace of this turn — hand the runtime
     // over to it and drop the preset-switch reservation.
     releaseReservation?.();
@@ -773,7 +1271,29 @@ export async function runPersonaTurn(ctx, job, timeoutMs, activeTurns, { started
       // silent empty return) must settle FAILED, not ride ok:true with an
       // error field into billing. error wins over the collected payload.
       if (out?.error) {
-        return { ok: false, error: out.error, interrupted: false, detail: null, metering };
+        // A context-overflow failure lands here, not in the catch (the runtime
+        // answers instead of hanging). Attribute it like its timeout sibling and
+        // run the same salvage lane — an overflowed round is the one that most
+        // certainly filed nothing.
+        const detail = await attributeFailureAndSalvage(ctx, {
+          error: out.error,
+          compactions: out.compactions ?? 0,
+          reported: out.reported === true,
+          text: out.text ?? "",
+          childSessionId,
+          mirrorSessionId: sessionId,
+          isFleet: Boolean(fleetTagOf(job)),
+          contextWindow: out.contextWindow ?? null,
+          lastInputTokens: out.lastInputTokens ?? 0,
+          usageSteps: out.usageSteps ?? 0,
+          steps: out.steps ?? null,
+          toolResults: out.toolResults ?? null,
+        });
+        // Keep the usage we DID see (fix-overflow-attribution D4): the turn died
+        // on an answer, so its earlier steps' tokens are real spend and used to
+        // be thrown away with the whole row. `usagePartial` says so out loud, so
+        // a cost read face can never mistake it for a whole-round figure.
+        return { ok: false, error: out.error, interrupted: false, detail: markPartialUsage(detail, out.usage), metering, usage: out.usage ?? null };
       }
       // ttft (add-turn-metering): first assistant event − attempt start. The
       // attempt START is the prompt call's wall clock, not the seam's
@@ -790,7 +1310,33 @@ export async function runPersonaTurn(ctx, job, timeoutMs, activeTurns, { started
       ctx.sessionCollectors.delete(childSessionId);
       activeTurns.delete(childSessionId);
       ctx.onRuntimeIdle?.();
-      return { ok: false, error: e.message, interrupted: e.interrupted === true, detail: e.detail ?? null, metering };
+      let detail = e.detail ?? null;
+      // Salvage lane (fix-fleet-turn-budget): a round killed by context
+      // pressure lands nothing — no summary, no report — and the next cadence
+      // fire pays the same wall again. Ask the same session for just its
+      // report, bounded and tool-free; the round STAYS failed (it did not
+      // finish) but the fleet gets the data it was going to get anyway.
+      // Never on an interruption (a restart is not the round's fault) and never
+      // when the round already said something (that text IS the round's answer).
+      // Record WHY the lane did or did not run (fix-fleet-output-salvage D4):
+      // twice tonight a production round showed the cause attributed and still
+      // no wrap-up, and every candidate explanation had to be guessed at from
+      // the outside. This is one small object on a turn that already failed.
+      const salvageFacts = {
+        isFleet: Boolean(fleetTagOf(job)),
+        interrupted: e.interrupted === true,
+        pressure: detail?.contextPressure === true,
+        reported: detail?.reported === true,
+      };
+      if (shouldSalvageReport(detail, { interrupted: salvageFacts.interrupted, isFleet: salvageFacts.isFleet })) {
+        if (detail) detail.salvageFacts = salvageFacts;
+        const salvage = await runWrapUpReport(ctx, { childSessionId, mirrorSessionId: sessionId });
+        detail = { ...detail, wrapUp: { ok: Boolean(salvage?.text), chars: (salvage?.text ?? "").length } };
+      } else if (detail?.contextPressure === true) {
+        // Pressure but no lane: say which of the four conditions failed.
+        detail = { ...detail, salvageSkipped: salvageFacts };
+      }
+      return { ok: false, error: e.message, interrupted: e.interrupted === true, detail, metering };
     }
   };
 
@@ -896,7 +1442,14 @@ export async function runPersonaTurn(ctx, job, timeoutMs, activeTurns, { started
   if (budgetLedger.length) {
     try {
       for (const a of budgetLedger) {
-        const r = ctx.modelBudget?.consumeBudget?.(a.model, a.tokens, { jobId: job.id, sessionId });
+        // 分账归属（4.1）：owner/fleet 从任务自身的来源读，读不到就是 unknown——
+        // 绝不回落到"默认舰队"（那会把别人的用量算到无辜的线上）。
+        const r = ctx.modelBudget?.consumeBudget?.(a.model, a.tokens, {
+          jobId: job.id,
+          sessionId,
+          owner: job.owner ?? job.ownerEmail ?? ctx.ownerEmail ?? null,
+          fleet: job.sourceTag?.fleetId ?? job.origin?.fleet?.fleetId ?? null,
+        });
         if (r?.singleExceeded) {
           console.warn(`[fleets] single-turn budget exceeded for ${job.id}: model=${a.model} tokens=${a.tokens} cap=${ctx.modelBudget?.config?.single}`);
         }
@@ -929,7 +1482,10 @@ export async function runPersonaTurn(ctx, job, timeoutMs, activeTurns, { started
   // metering rides the seam return (add-turn-metering): attempt() stamps it
   // per attempt; a no-attempt ending (shouldn't reach here) falls back to the
   // turn-level assembly.
-  if (result.error) return withPresetPath({ ok: false, error: result.error, detail: result.detail ?? null, metering: result.metering ?? metering }, presetPath);
+  // The error branch keeps `usage` too (fix-overflow-attribution D4): a round
+  // that died on step 7 DID spend tokens on steps 1–6, and dropping them made
+  // every overflow row look like it never ran. `detail.usagePartial` marks it.
+  if (result.error) return withPresetPath({ ok: false, error: result.error, detail: result.detail ?? null, metering: result.metering ?? metering, usage: result.usage ?? null }, presetPath);
   return withPresetPath({ ok: true, usage: result.usage ?? null, text: result.text ?? null, contextBudget, detail: result.detail ?? null, degradedTo, metering: result.metering ?? metering }, presetPath);
 }
 
@@ -1039,7 +1595,7 @@ async function runClusterTurn(ctx, job, { turnTimeoutMs, activeTurns, startedAt 
   // ── memory hook ① (add-memory-scopes-and-cluster-sharing; digest upgrade
   // add-cluster-digest-injection) ────────────────────────────────────────────
   // After member resolution, inject the cluster's shared memory into every
-  // member's task prompt through the three-rung ladder in cluster-memory.js:
+  // member's task prompt through the three-rung ladder (SDK digestLadder):
   // digest face (server-rendered, continuation-eval proven) → title list →
   // nothing. Degrade open at every rung: memory never fails a task.
   let taskPrompt = job.prompt;
@@ -1303,6 +1859,41 @@ export function attachCronRunner(ctx, { runPersona = null, runA2a = null, runToo
         ready = { ok: false, error: `readiness pre-gate failed: ${e?.message || e}` };
       }
       if (!ready.ok) {
+        // Retry ladder (2026-11-08): `skipped` is not a neutral outcome for a
+        // PATROL — the round simply never happened and nothing brings it back
+        // (the note on the 2026-10-25 incident says exactly that: "that day's
+        // patrol was simply lost"). A cold child or a restart in flight is
+        // transient, so re-enqueue with backoff instead of losing the round,
+        // and fall through to the honest `skipped` only when the ladder is
+        // exhausted. The counter rides the engine's live record so the retry
+        // continues the SAME round (same prompt/cadence).
+        const attempts = readyRetryByJob.get(job.id) ?? 0;
+        const delayMs = RUNTIME_READY_RETRY_LADDER_MS[attempts];
+        if (ready.retryable === true && delayMs !== undefined && typeof ctx.reenqueueFleetTurn === "function") {
+          readyRetryByJob.set(job.id, attempts + 1);
+          let scheduled = false;
+          try {
+            scheduled = ctx.reenqueueFleetTurn(job.id, delayMs) !== false;
+          } catch (e) {
+            console.warn(`[fleets] re-enqueue after runtime-not-ready failed for ${job.id}: ${e?.message || e}`);
+          }
+          if (scheduled) {
+            const retriedOut = {
+              ok: false,
+              skipped: true,
+              retried: true,
+              error: `${ready.error}; re-enqueued in ${Math.round(delayMs / 1000)}s (attempt ${attempts + 1}/${RUNTIME_READY_RETRY_LADDER_MS.length})`,
+            };
+            try {
+              ctx.recordFleetTurnEvent?.(job, retriedOut, { startedAt, endedAt: Date.now(), model: null, ledgerTurn: null });
+            } catch (e) {
+              console.warn(`[fleets] retried turn record failed for ${job.id}: ${e?.message || e}`);
+            }
+            console.log(`[fleets] ${job.id}: runtime not ready — re-enqueued in ${Math.round(delayMs / 1000)}s (attempt ${attempts + 1}/${RUNTIME_READY_RETRY_LADDER_MS.length})`);
+            return retriedOut;
+          }
+        }
+        readyRetryByJob.delete(job.id); // ladder spent — the next fire starts fresh
         const skippedOut = { ok: false, skipped: true, error: ready.error };
         try {
           ctx.recordFleetTurnEvent?.(job, skippedOut, { startedAt, endedAt: Date.now(), model: null, ledgerTurn: null });
@@ -1311,6 +1902,28 @@ export function attachCronRunner(ctx, { runPersona = null, runA2a = null, runToo
         }
         return skippedOut;
       }
+      // The round really started: the ladder is spent and must not leak into
+      // the next fire.
+      readyRetryByJob.delete(job.id);
+    }
+
+    // Turn-contract admission (agent-turn-contract, explore P2-7): the depth
+    // bound is checked where a chain position is created, but a declaration
+    // that SHRANK after the hop was queued would let it run past the bound the
+    // fleet now states. Refuse BEFORE the ledger opens (same shape as the
+    // runtime-not-ready gate above) so the refusal is the turn's honest
+    // outcome, recorded — not a silently missing row. Degrade open: no ledger
+    // mounted (legacy mounts, tests) means no gate.
+    const admission = ctx.fleetTurnLedger?.admission?.(job) ?? null;
+    if (admission?.error) {
+      const refusedOut = { ok: false, error: `turn contract refused: ${admission.error}` };
+      try {
+        ctx.recordFleetTurnEvent?.(job, refusedOut, { startedAt, endedAt: Date.now(), model: null, ledgerTurn: null });
+      } catch (e) {
+        console.warn(`[fleets] refused-turn record failed for ${job.id}: ${e?.message || e}`);
+      }
+      console.warn(`[fleets] ${job.id}: ${refusedOut.error}`);
+      return refusedOut;
     }
 
     // Run ledger (agent-fleet-runs D2): the turn's id — and for a root turn
@@ -1342,6 +1955,25 @@ export function attachCronRunner(ctx, { runPersona = null, runA2a = null, runToo
       await ctx.renewLineCredentialsForTurn?.();
     } catch (e) {
       console.warn(`[cron] pre-round credential renewal failed: ${e?.message || e}`);
+    }
+    // Renewal may have RESTARTED the runtime child (a renewed token always
+    // changes the Authorization header → credentialChanged → restart; ledger
+    // E34, live 2026-11-10: every pre-round renewal was followed within ~10s by
+    // `credential change: runtime child restarted`, and the round's prompt then
+    // went to a child whose session no longer existed → 502/503 → the retry
+    // ladder renewed AGAIN → loop). The readiness gate above ran BEFORE the
+    // renewal, so it cannot see this restart. Wait here for the fresh child,
+    // bounded by the same ladder the pre-gate uses — degrade open if it never
+    // comes back (the inner gate still records the failure honestly).
+    try {
+      if (ctx.dshBridge?.isReady?.() !== true || ctx.dshBridge?.isRestarting?.() === true) {
+        const again = await awaitRuntimeReadyForJob(ctx, job);
+        if (!again.ok) {
+          console.warn(`[cron] post-renewal runtime still not ready: ${again.error}`);
+        }
+      }
+    } catch (e) {
+      console.warn(`[cron] post-renewal readiness wait failed: ${e?.message || e}`);
     }
 
     let out;
@@ -1396,10 +2028,29 @@ export function attachCronRunner(ctx, { runPersona = null, runA2a = null, runToo
       if (job.carrierFallback) {
         out = { ...out, detail: { ...(out?.detail ?? {}), carrierFallback: job.carrierFallback } };
       }
+      // Hollow-success guard (harden-fleet-tool-face-and-queue 3.5 / ledger E21):
+      // live 2026-11-09, three rounds settled `ok` with no usage, no model and
+      // no trace — the platform restarted mid-turn and the executor's success
+      // path handed back an empty `{ok:true}`. Such a round produced NOTHING:
+      // no tokens, no text, no tool call. Flag it so settlement records
+      // `interrupted` (re-runnable, honest) instead of a success that advances
+      // presence and hides the loss.
+      if (out?.ok === true && !out.usage && !out.text && !out.toolCalls) {
+        out = { ...out, hollow: true };
+      }
     }
 
     try {
-      ctx.recordFleetTurnEvent?.(job, out, {
+      // Stub-turn guard input (fix-stub-turn-success): settlement needs to know
+      // not just how many tokens were spent but whether ANYTHING came out —
+      // text, a tool call, a report (all three already ride `out` from the
+      // collector), plus the two numbers the window check reads.
+      const settled = {
+        ...(out ?? {}),
+        contextWindow: Number.isFinite(out?.contextWindow) ? out.contextWindow : null,
+        inputTokens: Number.isFinite(out?.lastInputTokens) ? out.lastInputTokens : null,
+      };
+      ctx.recordFleetTurnEvent?.(job, settled, {
         startedAt,
         endedAt: Date.now(),
         // The post's context budget (add-agent-config-dims): judged at
@@ -1460,3 +2111,5 @@ export function attachCronRunner(ctx, { runPersona = null, runA2a = null, runToo
     return out;
   };
 }
+
+export { _queueWaitMs };

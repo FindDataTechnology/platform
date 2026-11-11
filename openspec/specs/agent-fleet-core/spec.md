@@ -10,6 +10,8 @@
 
 系统 SHALL 以持久化对象保存舰队(Fleet:名称、所有者、状态 active|paused|archived、创建时间、舰队级默认模型 defaultModel——可空模型声明)与岗位(Member:舰队内稳定标识、岗位名、父岗位引用组成组织树、KPI 槽位声明、节奏规格、在岗者引用 targetRef、模型声明 model 与 fallbackModel——均可空)。模型声明 SHALL 不参与岗位身份:改模型、清模型 SHALL 保持岗位标识、组织位置、KPI 槽位声明与会话史不变。targetRef SHALL 支持 persona、cluster、a2a、tool 四种目标并可在岗位生命周期内原子替换(换防);替换后岗位标识、组织位置、KPI 槽位声明 SHALL 保持不变。tool 目标(targetId 形如 `server::tool`,指向注册 MCP 服上的一个工具)SHALL 持有 JSON 参数节奏(promptTemplate 为合法 JSON 对象串,执行时作为工具参数原样传入);tool 岗的模型声明 SHALL 以结构化错误拒绝(无 LLM 回合,无处归位)。组织树 SHALL 允许多个顶层岗位(森林),并 SHALL 拒绝成环。
 
+targetRef SHALL 另支持第五种目标 `auditor`(审计官)：只允许出现在已配置委托状的舰队中，其承载 SHALL 是受约束的 persona——工具面只含读（判例、决策历史、记忆）与结构化结论提交，MUST NOT 含写动作或对外发送工具；为 `auditor` 岗位保存含写或发送工具的工具面声明 SHALL 被服务端拒绝。未配置任何委托状的舰队新增 `auditor` 岗位 SHALL 被拒绝并提示需先配置委托状。`auditor` 目标 SHALL 遵守与 persona 相同的唯一在岗规则。
+
 唯一在岗规则:一个 persona 或 cluster SHALL 同时只在一个岗位在岗——对已在岗对象的岗位引用(建岗或换防)SHALL 以结构化错误拒绝并指明现有岗位;a2a 与 tool 目标 SHALL 允许多岗(远程执行与无状态调用无归属歧义)。岗位引用 SHALL 不限制目标的日常使用(角色照常对话)。
 
 换防语义:换防 SHALL 默认延续岗位的专属会话史;换防请求可显式选择清史重开(清会话对话史,报数史与槽位连续性不受影响)。**清史重开 SHALL 以「岗位下一回合在全新子进程对话上执行」为验收口径——其效果 MUST NOT 依赖运行时的会话删除能力：即使运行时不支持会话删除 RPC（静默失败被吞），清史后的下一回合也 MUST NOT 回放清史前的对话状态（生产 2026-10-25 实证：清史仅清了宿主镜像、子进程 2.36MB 会话原样续上）。镜像会话清空重建；报数史与 KPI 槽位连续性不受影响。**
@@ -57,6 +59,21 @@
 
 - **WHEN** 岗位「电商部」的模型声明从 glm-4.7 改为 deepseek-v4.1-flash
 - **THEN** 岗位标识、父岗位、KPI 槽位声明与目标不变;该岗下一回合以新声明执行
+
+#### Scenario: 新增审计官岗位
+
+- **WHEN** 主人在已配置委托状的舰队中新增一个 `targetRef.targetKind=auditor` 的岗位
+- **THEN** 岗位创建成功，其工具面只含读与结论提交
+
+#### Scenario: 审计官岗位拒绝写工具
+
+- **WHEN** 有人尝试为 `auditor` 岗位保存一个包含写工具或对外发送工具的工具面
+- **THEN** 服务端拒绝该保存并说明审计官不得持有写权限
+
+#### Scenario: 未配置委托状的舰队不能设审计官
+
+- **WHEN** 一个未配置任何委托状的舰队尝试新增 `auditor` 岗位
+- **THEN** 创建被拒绝，并提示需先配置委托状
 
 ### Requirement: 节奏规格物化为任务引擎任务并幂等对账
 
@@ -191,6 +208,8 @@ web 应用 SHALL 提供舰队管理面：舰队列表（名称、状态、成员
 
 模型声明的写面:建岗与改岗 SHALL 接受可选 `model` 与 `fallbackModel`(`null` = 清除,回到继承);舰队设置面 SHALL 接受可选 `defaultModel`。校验 SHALL 复用既有三闸——标识符形状、宿主模型 roster、计费车道(已绑计费才校验)——失败 SHALL 以结构化错误如实拒绝并指名违反的是哪一闸。`fallbackModel` 仅在 `model` 非空时可设;清空 `model` 时 `fallbackModel` 仍非空 SHALL 拒绝并提示先清兜底。a2a 岗位与 cluster 岗位设置模型 SHALL 拒绝(a2a 的模型归该服务的部署配置,集群岗归各成员岗位)。所有返回岗位读面的接口 SHALL 带 `model`、`fallbackModel` 原值与 `effectiveModel`——由服务端按解析链与读时 roster 计算,标注 advisory(读时与回合时 roster 可能漂移)。
 
+配置维度的写面:建岗 SHALL 与改岗接受同一组可选字段 `effort`、`contextBudget`、`carrier`、`packId`(`null`/`""` = 清除声明),校验 SHALL 复用与改岗逐条相同的闸——思考深度取已知模型声明档位的并集、上下文上限为正有限数、`carrier` 属枚举、`packId` 为非空串且不超长。合法请求 SHALL 把四项原值落到岗位行并在读面回显;任一门拒绝 SHALL 以结构化错误如实拒绝且 SHALL NOT 落库。服务端 SHALL NOT 接受一个字段却在建岗时静默丢弃它。
+
 批量写面 SHALL 以 `POST /api/fleets/batch` 提供,请求体为 `{action, ids}`,`action` SHALL 限于 `pause`/`resume`/`archive`,`ids` SHALL 为舰队 id 数组且长度受运营策略上限约束(默认 50,超限以结构化错误拒绝整批且不执行任何一条)。服务端 SHALL 逐舰队串行执行既有单舰队语义并在 `results[]` 中逐条返回成功或结构化失败原因;单条失败 MUST NOT 中断其余执行;请求体合法时 HTTP 状态 SHALL 为 200。越权 id SHALL 以与「不存在」一致的失败呈现,不泄漏他舰队任何内容。
 
 #### Scenario: 越权拒绝
@@ -227,6 +246,26 @@ web 应用 SHALL 提供舰队管理面：舰队列表（名称、状态、成员
 
 - **WHEN** 岗位未声明模型而舰队设了 `defaultModel`,主人读取舰队详情
 - **THEN** 岗位读面 `model` 为 null、`effectiveModel` 为舰队默认(该模型在读时 roster 中命中)
+
+#### Scenario: 建岗带全配置维度回显
+
+- **WHEN** 主人建岗时带 `effort`、`contextBudget`、`carrier`、`packId` 四个合法值
+- **THEN** 该请求返回 201,且岗位读面逐项回显这四个值(与随后用 PATCH 写同样的值等价)
+
+#### Scenario: 建岗非法思考深度拒绝且不落库
+
+- **WHEN** 主人建岗时带一个任何已知模型都不声明的 `effort` 档位
+- **THEN** 返回结构化错误并列出可选档位,岗位不被创建
+
+#### Scenario: 建岗未知 carrier 拒绝
+
+- **WHEN** 主人建岗时带不在枚举内的 `carrier`
+- **THEN** 返回结构化错误并列出可选值,岗位不被创建
+
+#### Scenario: 建岗超长 packId 拒绝
+
+- **WHEN** 主人建岗时带超过长度上限的 `packId`
+- **THEN** 返回结构化错误,岗位不被创建
 
 #### Scenario: 批量端点越权 id 逐条拒绝
 
@@ -371,17 +410,32 @@ errorKind SHALL 在写时从错误文本与形状归类为有限枚举:模型/�
 
 ### Requirement: 回合触发前的运行时就绪等待
 
-依赖本地运行时的回合（persona 形态）SHALL 在开火前等待运行时进入就绪：经有界等待（默认 120 秒，部署可配）轮询就绪——等待吸收运行中桥重启窗（预设切换/catalog 同步/凭据 patch/崩溃重拉）与冷 cell 启动窗；等待耗尽仍不就绪 SHALL 走「未执行」短路（记 skipped，见回合结果事件要求），SHALL NOT 记 failed，且 SHALL NOT 由本机制发起任何重试（下一排定周期自然再来）。等待 SHALL 只针对就绪位；预设切换的占用冲突（stayed busy 一族）语义不变。就绪等待与短路 SHALL 在开执行实例（run ledger begin）之前完成：skipped 回合不留实例痕迹。
+依赖本地运行时的回合（persona 形态）SHALL 在开火前等待运行时进入就绪：经有界等待（默认 120 秒，部署可配）轮询就绪——等待吸收运行中桥重启窗（预设切换/catalog 同步/凭据 patch/崩溃重拉）与冷 cell 启动窗。等待 SHALL 能区分「重启中且即将回来」与「从未就绪」两种状态（桥 SHALL 暴露重启态），且**一旦观察到重启中，等待 SHALL 以粘性方式延长至多一个额外等待窗**（延长不随后续非重启轮询收回——重启结束后子进程仍需启动时间，收回宽限会在最需要它的时刻超时）。
+
+等待耗尽仍不就绪 SHALL 先把该回合判为**可重试**，由调度侧按有界阶梯（默认 30s / 90s / 180s）**重排队同一回合**（同一任务记录重入串行队列：同一 prompt、同一排期槽，SHALL NOT 另开新一轮）；阶梯耗尽后 SHALL 走「未执行」短路（记 skipped，见回合结果事件要求），SHALL NOT 记 failed。重试计数 SHALL NOT 挂在回合对象副本上（回合入口会做浅拷贝），SHALL 按任务 id 独立记录，并在**回合真正开始**或**阶梯耗尽**时清零。重排队失败（任务已不存在/已在队列）SHALL 记为 skipped，SHALL NOT 记为已投递。
+
+等待 SHALL 只针对就绪位；预设切换的占用冲突（stayed busy 一族）语义不变。就绪等待与短路 SHALL 在开执行实例（run ledger begin）之前完成：skipped 回合不留实例痕迹（重试回合同样不留）。
 
 #### Scenario: 有界等待吸收桥重启窗
 
 - **WHEN** 某岗位回合开火时运行时处于桥重启中段，数秒后恢复就绪
 - **THEN** 该回合等待后就绪并正常执行，事件流中无任何失败或 skipped 记录
 
+#### Scenario: 重启中的等待不被预算提前耗尽
+
+- **WHEN** 凭据投递（重连市场/续期线路令牌）触发子进程重启，排定回合在重启窗内开火
+- **THEN** 等待覆盖该重启（至多多花一个等待窗），子进程就绪后该回合正常执行；SHALL NOT 因重启窗耗尽原始预算而记 skipped
+
+#### Scenario: 等待耗尽先重试再短路
+
+- **WHEN** 运行时持续不就绪超过等待上限，且该回合尚未用尽重试阶梯
+- **THEN** 平台按 30s / 90s / 180s 重排队同一回合，事件流记一条 status=skipped 且带 `retried` 标记（如实表明"本轮未执行但已重排"）；阶梯耗尽后的那一次才是不带重试的终局 skipped
+
 #### Scenario: 等待耗尽记一条 skipped
 
-- **WHEN** 运行时持续不就绪超过等待上限
-- **THEN** 该批触发记一条 status=skipped 事件后不动作；下一排定周期独立评估，不补偿本批
+- **WHEN** 运行时持续不就绪超过等待上限，且重试阶梯已用尽
+- **THEN** 该批触发记一条终局 status=skipped 事件后不动作；下一排定周期独立评估，不补偿本批
+  （阶梯未用尽时先按上面的重排队场景处理——同一批不产生两条终局 skipped）
 
 #### Scenario: 同秒扇入塌缩为一
 
@@ -451,7 +505,9 @@ fleets 表每次 UPDATE SHALL 在 fleet_row_audit 落一行审计记录（时间
 
 ### Requirement: 岗位可声明思考深度并按回合生效
 
-舰队岗位 SHALL 可声明思考深度(effort),与模型声明同形的覆盖语义:岗位声明优先于舰队默认,舰队默认优先于 cell 默认;三者皆无声明时 SHALL 保持现状(沿用既有的 provider 级全局思考深度),行为与本次变更前逐字节等价。声明的值 SHALL 在写面校验为该 cell 已知模型所支持档位的并集内,非法值 SHALL 被结构化拒绝并提示可选值。回合执行时 SHALL 按解析出的生效值切换运行时思考深度,且该切换 SHALL NOT 重启运行时进程;生效值与运行中值相同时 SHALL 跳过切换。声明了却被当前模型不支持时 SHALL 回落上一层声明并留下可读提示,回合 SHALL NOT 因此失败。
+舰队岗位 SHALL 可声明思考深度(effort),与模型声明同形的覆盖语义:岗位声明优先于舰队默认,舰队默认优先于 cell 默认;三者皆无声明时 SHALL 沿用既有的 provider 级全局思考深度,行为与本次变更前逐字节等价。声明的值 SHALL 在写面校验为该 cell 已知模型所支持档位的并集内,非法值 SHALL 被结构化拒绝并提示可选值。回合执行时 SHALL 按解析出的生效值切换运行时思考深度,且该切换 SHALL NOT 重启运行时进程;生效值与运行中值相同时 SHALL 跳过切换。声明了却被当前模型不支持时 SHALL 回落上一层声明并留下可读提示,回合 SHALL NOT 因此失败。
+
+声明被清除(写面收到 `null` 或空串)后,该岗位下一回合的运行中思考深度 SHALL 切回 provider 级全局值,SHALL NOT 沿用上一回合或上一岗位遗留的活体档位。判据 SHALL 是「目标档位与运行中档位是否不同」,而非「目标档位是否有值」。
 
 #### Scenario: 岗位声明生效
 
@@ -472,6 +528,16 @@ fleets 表每次 UPDATE SHALL 在 fleet_row_audit 落一行审计记录（时间
 
 - **WHEN** 以任何已知模型都不支持的档位更新岗位
 - **THEN** 写面返回结构化错误并列出可选档位
+
+#### Scenario: 清除声明后回到全局档位
+
+- **WHEN** 岗位原声明 high 且运行中档位为 high,主人把该岗位 effort 置为 `null`,随后该岗位触发一个回合
+- **THEN** 该回合在 provider 级全局档位执行,不再沿用 high;切换走 live `model/set` 路径,运行时未重启
+
+#### Scenario: 档位未变不切换
+
+- **WHEN** 岗位无声明且运行中档位已是 provider 级全局值
+- **THEN** 该回合不发起思考深度切换调用,回合行为与变更前逐字节等价
 
 ### Requirement: 岗位可声明上下文使用上限并如实判定
 

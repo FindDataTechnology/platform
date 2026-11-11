@@ -11,7 +11,13 @@
 import schedule from "node-schedule";
 import cronParser from "cron-parser";
 import * as engine from "./task-engine.js";
-import { catchUpWindowMs, withinCatchUpWindow, countMissedBetween } from "./server/cron-decisions.js";
+import {
+  catchUpWindowMs,
+  withinCatchUpWindow,
+  countMissedBetween,
+  MAX_MISSED_PER_LOAD,
+} from "./server/cron-decisions.js";
+import { resolveTurnBudgetMs, fleetTagOf } from "./server/cron-runner.js";
 
 // ── Initialization ────────────────────────────────────────────────────────────
 
@@ -33,6 +39,12 @@ async function initCron({ broadcast, runJobTurn, isBusy, workerStats, renderFlee
     // The pre-turn seam (fix-fleet-context-injection-seam): fleet context and
     // the catch-up prefix are composed HERE, once, for every enqueue path.
     beforeTurn: composeFleetPrompt,
+    // How long this turn may run (fix-fleet-turn-budget): one resolver, shared
+    // with the runner's own fallback, so the engine never invents a bound. Both
+    // declarable budgets (cadence.turnTimeoutMs, constraints.budgetPerEdgeMin)
+    // land here — the engine used to hand every turn a fixed 10 minutes, which
+    // made all five resolver tests true and the behavior false.
+    resolveTurnBudget: (task) => resolveTurnBudgetMs(task),
   });
 
   // Scheduling pass over the engine's loaded records: downtime accounting
@@ -55,12 +67,18 @@ async function initCron({ broadcast, runJobTurn, isBusy, workerStats, renderFlee
       // (harden-cell-execution-reliability) — the miss record alone is not
       // sufficient, silent swallowing is banned. Cron-only: interval rows have
       // no cron expression to parse.
-      if (j.cron) {
+      // 到期未执行（missed）只统计**本该跑却没跑**的轮次。暂停任务不在其列：
+      // 不跑是所有者的本意（同 test-cron-catchup "boot 暂停任务窗外丢轮" 的口径），
+      // 但这里原先只把 `!j.paused` 用在补跑与告警上，计数与落盘没拦——
+      // 于是一个 10-25 就暂停的 `17 * * * *` 每小时任务在每次 cell 重启时都记一笔
+      // 缺口，24h 内被记了 2700 次（27 行 × 上限 100），读起来像"排队饥饿"。
+      // 暂停即无义务，一律不计数、不写历史行。
+      if (j.cron && !j.paused) {
         const missed = countMissedOccurrences(j);
         if (missed > 0) {
           void engine.saveTasks();
-          if (!j.paused && withinToleranceWindow(j)) catchUp.push(j.id);
-          else if (!j.paused) alertMissedBeats(j, missed);
+          if (withinToleranceWindow(j)) catchUp.push(j.id);
+          else alertMissedBeats(j, missed);
         }
       }
       scheduleJob(j);
@@ -239,20 +257,57 @@ function makeUpInterruptedBeat({ fleetId, memberId }) {
 // mutation and the reason stamping.
 function countMissedOccurrences(task) {
   const now = new Date();
-  const from = task.lastRun ? new Date(task.lastRun) : null;
-  if (!from || Number.isNaN(from.getTime())) return 0;
+  const lastRunMs = task.lastRun ? Date.parse(task.lastRun) : NaN;
+  if (!Number.isFinite(lastRunMs)) return 0;
+  // ── 水位：同一个缺口只能记一次（2026-11-09 实测修复）──────────────────
+  //
+  // 原先从 `lastRun` 一路数到现在，而这个函数在**每次启动加载**（cron.js 顶）
+  // 与**每次恢复**（resume）都会跑。于是一个 `lastRun` 停在昨天的 job，每次
+  // cell 重启都会把同一批历史触发点再数一遍并累加：
+  //   live 实测一个 `10 9 * * *`（每天一次）的 job，一天内 missed=69，
+  //   其中 8 次集中在两小时里——而那两小时我正好滚了 4 次版。
+  // 症状看起来像"排队饥饿"，实际是**我自己重启造成的假信号**；这个数同时被
+  // health 巡检与队列读面当信号用，假一次就要误诊一次。
+  //
+  // 修法：记一个"已经统计到哪"的水位 `lastMissedCountedUntil`，只数水位之后
+  // 的触发点。旧记录没有该字段时回落 `lastMissedAt`——它的语义正是"上次统计的
+  // 时刻"，所以存量数据立刻停止膨胀，不必等下一次成功运行。
+  const watermarkRaw = task.lastMissedCountedUntil ?? task.lastMissedAt ?? null;
+  const watermarkMs = watermarkRaw ? Date.parse(watermarkRaw) : NaN;
+  const fromMs = Math.max(
+    lastRunMs,
+    Number.isFinite(watermarkMs) ? watermarkMs : Number.NEGATIVE_INFINITY,
+  );
   try {
     const iter = parseRule(task.cron, task.tz);
-    const missed = countMissedBetween(iter, from.getTime());
+    const missed = countMissedBetween(iter, fromMs);
     if (missed > 0) {
       task.missed = (task.missed || 0) + missed;
       // Stamp the reason on the record so every surface that shows a task can
       // say WHY it skipped, not just that a counter moved (P2 visibility).
       task.lastMissedAt = now.toISOString();
+      task.lastMissedCountedUntil = now.toISOString();
       task.lastMissedReason = "downtime";
       task.history = task.history || [];
-      task.history.push({ time: now.toISOString(), missed, success: null });
-      console.log(`[cron] Task ${task.id} missed ${missed} occurrence(s) during downtime`);
+      // 到期未执行是**独立一类**，不是失败（1.4）：写入方声明 kind，
+      // 读方不必再猜这个形状（同一天里它被误读成失败过一次，89.7% 假失败率）。
+      //
+      // 一次加载最多数 MAX_MISSED_PER_LOAD 个触发点，碰到上限时这个数只是**下界**：
+      // 水位照样推进到 now（宁愿少报也不重复记——重复记曾让我误诊"饥饿恶化"），
+      // 于是超出上限的那截缺口永久不计。所以撞上限必须打标，否则读方会把
+      // 「≥100」当成「正好 100」，而汇总里 starvationRatio 就成了假下界。
+      const capped = missed >= MAX_MISSED_PER_LOAD;
+      task.history.push({
+        kind: "missed",
+        time: now.toISOString(),
+        missed,
+        ...(capped ? { missedCapped: true } : {}),
+        success: null,
+      });
+      console.log(
+        `[cron] Task ${task.id} missed ${missed} occurrence(s) during downtime`
+        + (capped ? " (hit the per-load cap: this is a floor, the rest of the gap is not counted)" : ""),
+      );
       return missed;
     }
   } catch (err) {
@@ -297,6 +352,22 @@ function setFleetContextRenderer(fn) {
   renderFleetContextFn = typeof fn === "function" ? fn : null;
 }
 
+// Is a renderer mounted? Callers that compose a per-fire prompt by hand need to
+// know whether `{{fleetContext}}` will actually be expanded — if it will, they
+// must LEAVE the placeholder alone (and not pre-bake a segment of their own).
+function hasFleetContextRenderer() {
+  return typeof renderFleetContextFn === "function";
+}
+
+// The delivery lane's decision, in one place (fix-decision-delivery-context):
+// a hand-composed per-fire prompt that still carries `{{fleetContext}}` must
+// leave it ALONE when a renderer is mounted — the seam expands it, and the
+// decision digest arrives inside that segment. Without a renderer nothing will
+// expand it, so the caller must pre-bake whatever the turn needs.
+function keepFleetContextPlaceholder(prompt) {
+  return typeof prompt === "string" && prompt.includes("{{fleetContext}}") && hasFleetContextRenderer();
+}
+
 // 舰队巡逻上下文注入 —— 现在是**执行侧注入缝的实现**（fix-fleet-context-
 // injection-seam），不再是入队前的写手。
 //
@@ -323,11 +394,18 @@ async function composeFleetPrompt(task) {
   const prefix = task.catchUpPending
     ? "【补跑】上一轮因平台停机被跳过，本次为补跑（正常节奏不受影响）。\n\n"
     : "";
-  const isFleet = !!task?.sourceTag?.fleetId;
-  const hasPlaceholder = typeof basePrompt === "string" && basePrompt.includes("{{fleetContext}}");
+  const isFleet = Boolean(fleetTagOf(task));
+  const promptStr = typeof basePrompt === "string" ? basePrompt : "";
+  // Two placeholder families (add-fleet-edge-context D1): the cadence template
+  // asks for the patrol rendering ({{fleetContext}}), the four hand-built edge
+  // prompts ask for the compact one ({{fleetEdgeContext}}). Same seam, two
+  // shapes — because a patrol segment ends with "先报数再补充" discipline that
+  // would actively misdirect a dispatched/handed-off turn.
+  const wantsPatrol = promptStr.includes("{{fleetContext}}");
+  const wantsEdge = promptStr.includes("{{fleetEdgeContext}}");
   // Non-fleet task, or a prompt composed elsewhere already (decision delivery
   // overwrites with a placeholder-free prompt): nothing to render.
-  if (!isFleet || !hasPlaceholder) {
+  if (!isFleet || (!wantsPatrol && !wantsEdge)) {
     if (prefix) engine.setPromptOverride(task.id, `${prefix}${basePrompt ?? ""}`);
     return;
   }
@@ -337,16 +415,30 @@ async function composeFleetPrompt(task) {
     if (prefix) engine.setPromptOverride(task.id, `${prefix}${basePrompt}`);
     return;
   }
-  let segment;
-  try {
-    segment = await renderFleetContextFn(task.sourceTag, task);
-  } catch (err) {
-    throw new Error(`fleetContext render failed: ${err?.message || err}`);
+  const render = async (mode) => {
+    let segment;
+    try {
+      segment = await renderFleetContextFn(task.sourceTag, task, mode ? { mode } : undefined);
+    } catch (err) {
+      throw new Error(`fleetContext render failed: ${err?.message || err}`);
+    }
+    if (typeof segment !== "string" || !segment.trim()) {
+      throw new Error("fleetContext renderer returned an empty segment");
+    }
+    return segment;
+  };
+  let out = promptStr;
+  if (wantsPatrol) {
+    const segment = await render("patrol");
+    // Function replacer: the segment carries report text, and a string
+    // replacement would let `$&`/`$'` inside it rewrite the prompt.
+    out = out.replace(/\{\{fleetContext\}\}/g, () => segment);
   }
-  if (typeof segment !== "string" || !segment.trim()) {
-    throw new Error("fleetContext renderer returned an empty segment");
+  if (wantsEdge) {
+    const segment = await render("edge");
+    out = out.replace(/\{\{fleetEdgeContext\}\}/g, () => segment);
   }
-  engine.setPromptOverride(task.id, `${prefix}${basePrompt.replace(/\{\{fleetContext\}\}/g, segment)}`);
+  engine.setPromptOverride(task.id, `${prefix}${out}`);
 }
 
 // One trigger of an armed task. Prompt shaping (fleet context, catch-up prefix)
@@ -440,6 +532,9 @@ async function addJob({
   projectId,
   carrier,
   packId,
+  // 岗位级顶替豁免（3.2 的 manifest 入口）：不声明 = false = 可被顶替，
+  // 与加入本字段之前逐字节一致。谁该豁免是业务配置，代码只负责把声明送到记录上。
+  noSupersede,
   // add-cron-automation-parity: the two new schedule forms + the finite cap.
   delayMinutes,
   interval,
@@ -506,6 +601,24 @@ async function addJob({
   if (agentCount !== undefined && (!Number.isInteger(agentCount) || agentCount < 1)) {
     throw new Error("agentCount must be a positive integer");
   }
+  // Tool posts: the prompt IS the tool's arguments, so it must parse as a JSON
+  // object. Rejected HERE rather than at turn time (fix-cell-turn-throughput
+  // 4.1) — 2026-11-08 live had 4 tasks failing every fire with
+  // "tool post promptTemplate must be a JSON object": a deterministic
+  // misconfiguration no retry could ever fix.
+  if (tool) {
+    let parsedArgs = null;
+    try {
+      parsedArgs = JSON.parse(prompt ?? "");
+    } catch {
+      parsedArgs = null;
+    }
+    if (!parsedArgs || typeof parsedArgs !== "object" || Array.isArray(parsedArgs)) {
+      throw new Error(
+        "tool post prompt must be a JSON object — it is the tool's arguments (e.g. {\"query\":\"…\"})",
+      );
+    }
+  }
   const policyInvalid = validateClusterPolicy({ executionPolicy, targetAgents });
   if (policyInvalid) throw new Error(policyInvalid);
 
@@ -557,6 +670,8 @@ async function addJob({
     history: [],
     // Owning front-end tag (agent-fleet-core) — opaque passthrough.
     sourceTag: sourceTag ?? null,
+    // 只有显式 true 才豁免；缺省/undefined 一律 false（不落噪声字段进记录）。
+    ...(noSupersede === true ? { noSupersede: true } : {}),
     // Project attribution (add-web-project-container) — opaque passthrough to
     // the read surfaces; NULL = the 默认项目 bucket. The engine never reads it.
     projectId: projectId ?? null,
@@ -587,7 +702,7 @@ async function updateJob(id, changes = {}) {
     throw new Error("only schedule tasks can be updated in place");
   }
 
-  const { cron, when, prompt, tz, sessionTitle, preset, agent, tool, clusterId, clusterName, agentCount, executionPolicy, targetAgents, sourceTag, delayMinutes, interval, maxRuns, carrier, packId } = changes;
+  const { cron, when, prompt, tz, sessionTitle, preset, agent, tool, clusterId, clusterName, agentCount, executionPolicy, targetAgents, sourceTag, delayMinutes, interval, maxRuns, carrier, packId, noSupersede } = changes;
 
   if (cron !== undefined) {
     if (!cron || typeof cron !== "string") throw new Error("cron must be a non-empty string");
@@ -660,6 +775,12 @@ async function updateJob(id, changes = {}) {
   // bound session and execution history survive (换身体不换会话).
   if (carrier !== undefined) task.carrier = carrier ?? null;
   if (packId !== undefined) task.packId = packId ?? null;
+  // 豁免可被就地改回（reconcile 的 drift 修正）：false 要真的删掉这个键，
+  // 否则记录上留一个 `noSupersede: false`，读的人会以为"声明过但没生效"。
+  if (noSupersede !== undefined) {
+    if (noSupersede === true) task.noSupersede = true;
+    else delete task.noSupersede;
+  }
   if (tz !== undefined) task.tz = tz || null;
   if (sessionTitle !== undefined) task.sessionTitle = sessionTitle || null;
   if (sourceTag !== undefined) task.sourceTag = sourceTag ?? null;
@@ -770,7 +891,12 @@ async function resumeJob(id) {
   // occurrence is recomputed from the anchor grid; spec: on resume a recurring
   // task continues from the next future occurrence).
   if (task.type === "recurring" && (task.cron || task.interval)) {
-    if (task.cron) countMissedOccurrences(task);
+    if (task.cron) {
+      // 恢复时同样不把暂停窗口算成缺口：那段时间没跑是所有者按下的暂停。
+      // 把水位推到 now，等于"暂停期间的触发点不欠"，之后再积累的才计数。
+      task.lastMissedCountedUntil = new Date().toISOString();
+      countMissedOccurrences(task);
+    }
     scheduleJob(task);
   } else if (task.type === "once" && task.when) {
     const scheduledAt = new Date(task.when);
@@ -797,6 +923,13 @@ async function runJobNow(id) {
   const task = engine.getRecord(id);
   if (!task) return engine.runTaskNow(id);
   return engine.runTaskNow(id);
+}
+
+// Readiness retry ladder (2026-11-08): re-enqueue the SAME round after a delay
+// instead of losing it. Thin passthrough — the engine owns the record and the
+// serialized queue; this module owns the scheduling surface.
+function reenqueueJob(id, delayMs) {
+  return engine.scheduleReenqueue(id, delayMs);
 }
 
 function listJobs() {
@@ -840,7 +973,14 @@ export {
   isEngineInitialized,
   fireTask,
   setFleetContextRenderer,
+  hasFleetContextRenderer,
+  keepFleetContextPlaceholder,
   runJobNow,
+  // Retry ladder hand-off (2026-11-08): the runner's readiness gate re-enqueues
+  // the same round instead of losing it. Returns false when the record is gone.
+  reenqueueJob,
+  // 停机缺口计数（含水位纪律）：导出给测试钉"同一缺口只记一次"。
+  countMissedOccurrences,
   getDashboardState,
   validateCron,
   // Downtime catch-up decision (P2, 2026-10-26) — exported so the window and

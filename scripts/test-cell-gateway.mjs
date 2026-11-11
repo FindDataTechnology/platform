@@ -13,6 +13,7 @@
 
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import { createServer } from "node:http";
 import { createServer as netServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -211,9 +212,25 @@ test("gateway: auth, routing, sticky WebSocket, restart resume, idle reap", asyn
     // The identity boundary moved from "redirect every page" to "never reach a
     // cell": the SPA is a static shell, and every cell-backed call still
     // requires a session.
+    //
+    // The shell is `web/dist/index.html`, which the UNIT lane never builds
+    // (ci.yml sets PLATFORM_SKIP_WEB_BUILD=1 and runs the web build only AFTER
+    // this lane), so asserting 200 here made this file permanently red on unit:
+    // express.static has nothing to serve and sendFile fails (verified 3/3
+    // locally with dist absent). The invariant that matters holds in both
+    // worlds, so assert that one, and take the shell-specific checks only where
+    // the artifact exists (image, e2e lane).
     const anonymousPage = await gw.call("/", { headers: { accept: "text/html" } });
-    assert.equal(anonymousPage.status, 200, "anonymous browsers get the SPA shell (which shows the login page)");
-    assert.ok(anonymousPage.text.includes("<!doctype html"), "the shell is the SPA's index.html");
+    if (existsSync(path.join(REPO, "web", "dist", "index.html"))) {
+      assert.equal(anonymousPage.status, 200, "anonymous browsers get the SPA shell (which shows the login page)");
+      assert.ok(anonymousPage.text.includes("<!doctype html"), "the shell is the SPA's index.html");
+    } else {
+      assert.notEqual(
+        anonymousPage.status,
+        302,
+        "anonymous / must not be hijacked into the hosted Logto redirect when no build is present",
+      );
+    }
 
     // Anonymous config/identity reads are public deployment-level facts — the
     // login page needs them before it has any identity.
@@ -297,19 +314,53 @@ test("gateway: auth, routing, sticky WebSocket, restart resume, idle reap", asyn
     assert.ok(bobSessions, "user B must get their own connect-time sync");
     assert.ok(!bobSessions.sessions.some((s) => s.id === sessionId), "user B must never see user A's session");
 
-    // Give B enabled scheduled work so the reaper has to exempt them.
+    // Give B enabled scheduled work so the reap has something to preserve.
     bobWs.send(JSON.stringify({ type: "cron_add", cron: "0 0 1 1 *", prompt: "keepalive" }));
-    await sleep(1200);
+    // Wait until the job is really in Bob's cell before going quiet. Each of
+    // these reads is also HTTP traffic, so the reap window gets a fresh start —
+    // without this the cell could be stopped before the job's write landed,
+    // which tests the write latency rather than the promise.
+    let bobJobsBefore = [];
+    for (let i = 0; i < 20; i += 1) {
+      const read = await gw.call("/api/cron", { cookie: bob });
+      bobJobsBefore = read.json?.jobs ?? [];
+      if (bobJobsBefore.some((j) => j.prompt === "keepalive")) break;
+      await sleep(250);
+    }
+    assert.ok(
+      bobJobsBefore.some((j) => j.prompt === "keepalive"),
+      "the cron job must exist before the reap (otherwise the survival check is vacuous)",
+    );
 
-    // ── 2.4 Idle reaping, with the enabled-job exemption ────────────────────
-    // Both cells go idle. Alice holds nothing scheduled; Bob holds a cron job.
+    // ── 2.4 Idle reaping (registry policy) ──────────────────────────────────
+    // Both cells go idle. Registry-tracked deployments reap on quiet regardless
+    // of scheduled work — the "enabled cron jobs or bots block reaping"
+    // exemption is superseded and the duty ring owns resumption (openspec:
+    // cell-gateway, "Cells start on demand and are always-on by default"; the
+    // legacy no-registry mode is the only place the exemption survives). So the
+    // load-bearing promise here is that the WORK outlives the process, not that
+    // Bob's cell stays up: pin the job, not Bob's state.
     aliceWs.close();
     bobWs.close();
-    // A reaped cell's record is deleted on exit, so absence is also "reaped";
-    // the load-bearing assertion is that Bob's cell is still up.
+    // A reaped cell's record is deleted on exit, so absence is also "reaped".
     await gw.waitForCell("alice@cell.test", ["stopping", "stopped"], 30_000).catch(() => null);
-    const bobAfterReap = await gw.cellFor("bob@cell.test");
-    assert.ok(bobAfterReap && bobAfterReap.state === "running", "a cell with an enabled cron job must never be reaped");
+    // Bob's next request cold-starts his cell (also the assertion that a reaped
+    // user still gets service). The job lives in the cell's store, not in the
+    // process, so it must come back — but a cold start is asynchronous ("agent
+    // init in background"), so give the store a bounded window to load instead
+    // of reading once and calling a slow boot a lost job.
+    let bobJobs = [];
+    for (let i = 0; i < 40; i += 1) {
+      const read = await gw.call("/api/cron", { cookie: bob });
+      if (i === 0) assert.equal(read.status, 200, "a reaped user must cold-start on next request");
+      bobJobs = read.json?.jobs ?? [];
+      if (bobJobs.some((j) => j.prompt === "keepalive")) break;
+      await sleep(250);
+    }
+    assert.ok(
+      bobJobs.some((j) => j.prompt === "keepalive"),
+      "an enabled cron job must survive the cell being parked",
+    );
 
     // Alice's next request cold-starts her again.
     assert.equal((await gw.call("/api/auth/me", { cookie: alice })).status, 200, "a reaped user must cold-start on next request");

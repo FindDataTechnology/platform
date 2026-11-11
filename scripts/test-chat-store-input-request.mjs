@@ -1,0 +1,109 @@
+// Unit tests for the chat store's input-request slice (add-input-request-cards,
+// task 4.3): `input_request` 收下待答卡（按 requestId 去重、幂等重推），
+// `input_request_settled` 摘掉它，会话切换清空，非 pending 的卡不收。
+//
+// 与 test-chat-store-question.mjs 同一套手法：直接加载真实 store 模块。
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    try {
+      return nextResolve(specifier, context);
+    } catch (err) {
+      if (specifier.startsWith(".") && !/\.[cm]?[jt]s$/.test(specifier)) {
+        return nextResolve(`${specifier}.ts`, context);
+      }
+      throw err;
+    }
+  },
+});
+
+const { useChatStore } = await import("../packages/core/src/store/chat-store.ts");
+
+function reset() {
+  useChatStore.setState({
+    status: "connected",
+    sessions: [],
+    currentSessionId: null,
+    turns: [],
+    pendingSession: null,
+    pendingNewSession: false,
+    optimisticSessions: false,
+    sessionSwitchBackup: null,
+    sessionCache: new Map(),
+    isStreaming: false,
+    todos: [],
+    todoCounts: { pending: 0, inProgress: 0, completed: 0 },
+    pendingQuestion: null,
+    pendingInputRequests: {},
+    suppressed: false,
+  });
+}
+
+const apply = (m) => useChatStore.getState().apply(m);
+const state = () => useChatStore.getState();
+
+const CARD = {
+  type: "form",
+  title: "补齐交付信息",
+  fields: [{ key: "customer", kind: "text", required: true }],
+};
+
+const REQUEST = {
+  requestId: "ir_1",
+  sessionId: "s-1",
+  state: "pending",
+  card: CARD,
+  expiresAt: Date.now() + 600000,
+  createdAt: Date.now(),
+};
+
+test("input_request 收下待答卡", () => {
+  reset();
+  apply({ type: "input_request", request: REQUEST });
+  assert.deepEqual(state().pendingInputRequests.ir_1, REQUEST);
+});
+
+test("重复推送幂等（重连水合与实时广播同形）", () => {
+  reset();
+  apply({ type: "input_request", request: REQUEST });
+  apply({ type: "input_request", request: { ...REQUEST } });
+  assert.equal(Object.keys(state().pendingInputRequests).length, 1);
+});
+
+test("落终态后从投影里摘掉", () => {
+  reset();
+  apply({ type: "input_request", request: REQUEST });
+  apply({ type: "input_request_settled", requestId: "ir_1", state: "answered" });
+  assert.equal(state().pendingInputRequests.ir_1, undefined);
+
+  // 未知 id 的 settled 不制造空键
+  apply({ type: "input_request_settled", requestId: "ir_nope", state: "answered" });
+  assert.deepEqual(state().pendingInputRequests, {});
+});
+
+test("非 pending 的卡不进投影", () => {
+  reset();
+  apply({ type: "input_request", request: { ...REQUEST, state: "expired" } });
+  assert.deepEqual(state().pendingInputRequests, {});
+});
+
+test("多张卡并存，各自按 id 收敛", () => {
+  reset();
+  apply({ type: "input_request", request: REQUEST });
+  apply({ type: "input_request", request: { ...REQUEST, requestId: "ir_2", card: { ...CARD, title: "第二张" } } });
+  assert.equal(Object.keys(state().pendingInputRequests).length, 2);
+  apply({ type: "input_request_settled", requestId: "ir_1", state: "answered" });
+  assert.deepEqual(Object.keys(state().pendingInputRequests), ["ir_2"]);
+});
+
+test("会话切换清空投影（新会话从服务器水合）", () => {
+  reset();
+  apply({ type: "input_request", request: REQUEST });
+  assert.equal(Object.keys(state().pendingInputRequests).length, 1);
+  apply({ type: "session_loaded", id: "s-2", messages: [], totalTurns: 0 });
+  assert.deepEqual(state().pendingInputRequests, {});
+});

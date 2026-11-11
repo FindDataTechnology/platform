@@ -24,6 +24,8 @@ import { useChatStore } from "@platform/core";
 import * as api from "@platform/core";
 import type { DocMeta, CollectionMeta } from "@platform/core";
 import { Icon } from "@/components/ui/icon";
+import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import type { ClientMessage } from "@platform/core";
 
@@ -211,8 +213,245 @@ export function DocumentsPage({ send }: { send: (m: ClientMessage) => void }) {
         }}
       />
 
+      <RetrievalSection />
+
       <CollectionsSection onConverse={startConversation} />
     </main>
+  );
+}
+
+
+
+// ── Retrieval ladder ────────────────────────────────────────────────────────
+//
+// Two rungs, stated plainly: keyword search is always on; semantic search is an
+// opt-in whose price is that the library's chunk text leaves the machine for an
+// embedding lane. The disclosure is the product decision here, not fine print —
+// so it is rendered inline, in full, before the switch can move.
+//
+// The server owns the disclosure text and the blocking reason; this component
+// renders them rather than paraphrasing, so the promise cannot drift from the
+// contract.
+
+type RungState = {
+  enabled: boolean;
+  optedIn: boolean;
+  laneConfigured: boolean;
+  laneEnabled: boolean;
+  model: string | null;
+  dimensions: number | null;
+  disclosure: string;
+  acknowledgedAt: string | null;
+  blockingReason: string | null;
+};
+type RungPayload = {
+  state: RungState;
+  usage: { calls: number; chars: number };
+  footprint: { chunks: number; dim: number; mb: number; capMb: number; ok: boolean };
+};
+
+function RetrievalSection() {
+  const { t } = useTranslation();
+  const [payload, setPayload] = useState<RungPayload | null>(null);
+  const [loadError, setLoadError] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [ack, setAck] = useState(false);
+  // Switching ON first expands the disclosure; only its named button enables.
+  // A switch that silently ships data off the machine is not a control.
+  const [expanded, setExpanded] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [backfillNote, setBackfillNote] = useState<string | null>(null);
+
+  const load = () => {
+    setLoadError(false);
+    fetch("/api/library/semantic-rung")
+      .then((r) => {
+        if (!r.ok) throw new Error("load failed");
+        return r.json();
+      })
+      .then((d: RungPayload) => setPayload(d))
+      .catch(() => setLoadError(true));
+  };
+
+  useEffect(() => {
+    load();
+  }, []);
+
+  const apply = async (enabled: boolean) => {
+    setPending(true);
+    setActionError(null);
+    setBackfillNote(null);
+    try {
+      const res = await fetch("/api/library/semantic-rung", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ enabled, acknowledged: enabled ? ack : true }),
+      });
+      const body = await res.json();
+      if (!res.ok) {
+        setActionError(body?.error ?? t("documents.retrieval.actionFailed"));
+        return;
+      }
+      setPayload((prev) => (prev ? { ...prev, ...body, footprint: prev.footprint } : prev));
+      if (enabled) setAck(false);
+      load();
+      const bf = body?.backfill;
+      if (bf?.status === "ok" && bf.done > 0) {
+        setBackfillNote(t("documents.retrieval.backfillDone", { done: bf.done, left: bf.remaining }));
+      }
+    } catch {
+      setActionError(t("documents.retrieval.actionFailed"));
+    } finally {
+      setPending(false);
+    }
+  };
+
+  if (loadError) {
+    return (
+      <section className="mt-4" data-testid="retrieval-section">
+        <div className="rounded-lg border border-border bg-card p-4">
+          <h2 className="text-sm font-semibold">{t("documents.retrieval.title")}</h2>
+          <p className="mt-2 text-sm text-muted-foreground">{t("documents.retrieval.loadFailed")}</p>
+          <button onClick={load} className="mt-3 rounded-md border border-border px-2 py-1 text-xs hover:bg-muted">
+            {t("documents.retrieval.retry")}
+          </button>
+        </div>
+      </section>
+    );
+  }
+
+  if (!payload) {
+    return (
+      <section className="mt-4" data-testid="retrieval-section">
+        <div className="rounded-lg border border-border bg-card p-4">
+          <h2 className="text-sm font-semibold">{t("documents.retrieval.title")}</h2>
+          <p className="mt-2 text-sm text-muted-foreground">{t("documents.loading")}</p>
+        </div>
+      </section>
+    );
+  }
+
+  const { state, usage, footprint } = payload;
+  const canEnable = state.laneConfigured && state.laneEnabled;
+  const blocked = !canEnable;
+
+  return (
+    <section className="mt-4" data-testid="retrieval-section">
+      <div className="rounded-lg border border-border bg-card">
+        <div className="flex items-baseline justify-between gap-3 p-4 pb-0">
+          <h2 className="flex items-center gap-2 text-sm font-semibold">
+            <Icon name="search" size={16} className="text-muted-foreground" />
+            {t("documents.retrieval.title")}
+          </h2>
+          <span className="text-xs text-muted-foreground">
+            {t("documents.retrieval.usage", { calls: usage.calls, chars: usage.chars })}
+          </span>
+        </div>
+
+        {/* Rung 1 — always on, no configuration, no cost. */}
+        <div className="flex items-start justify-between gap-4 px-4 py-4">
+          <div className="min-w-0">
+            <p className="text-sm font-medium">{t("documents.retrieval.lexical.name")}</p>
+            <p className="mt-1 text-sm text-muted-foreground">{t("documents.retrieval.lexical.note")}</p>
+          </div>
+          <span className="shrink-0 rounded-full bg-success/15 px-2.5 py-0.5 text-xs font-medium text-success">
+            {t("documents.retrieval.alwaysOn")}
+          </span>
+        </div>
+
+        <div className="mx-4 border-t border-border" />
+
+        {/* Rung 2 — opt-in, and the cost is stated before the switch moves. */}
+        <div className="px-4 py-4">
+          <div className="flex items-start justify-between gap-4">
+            <div className="min-w-0">
+              <p className="text-sm font-medium">{t("documents.retrieval.semantic.name")}</p>
+              <p className="mt-1 text-sm text-muted-foreground">{t("documents.retrieval.semantic.note")}</p>
+              {state.enabled && (
+                <p className="mt-1 text-xs text-muted-foreground" data-testid="retrieval-model">
+                  {t("documents.retrieval.modelLine", {
+                    model: state.model ?? "—",
+                    dim: state.dimensions ?? "—",
+                  })}
+                </p>
+              )}
+            </div>
+            <Switch
+              checked={state.enabled || expanded}
+              disabled={pending || blocked}
+              onCheckedChange={(next) => {
+                if (state.enabled) {
+                  setExpanded(false);
+                  void apply(false);
+                  return;
+                }
+                setAck(false);
+                setActionError(null);
+                setExpanded(next);
+              }}
+              aria-label={t("documents.retrieval.semantic.name")}
+              data-testid="retrieval-switch"
+            />
+          </div>
+
+          {blocked && (
+            <p className="mt-3 text-sm text-warning" data-testid="retrieval-blocked">
+              {state.blockingReason ?? t("documents.retrieval.unavailable")}
+            </p>
+          )}
+
+          {/* The disclosure: full text from the server, an explicit tick, then a
+              named action. No modal — the consequence belongs next to the switch. */}
+          {!state.enabled && !blocked && expanded && (
+            <div className="mt-4 rounded-md border border-border bg-muted/30 p-3" data-testid="retrieval-disclosure">
+              <p className="text-sm leading-relaxed">{state.disclosure}</p>
+              <label className="mt-3 flex items-start gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--primary)]"
+                  checked={ack}
+                  onChange={(e) => setAck(e.target.checked)}
+                  data-testid="retrieval-ack"
+                />
+                <span>{t("documents.retrieval.ackLabel")}</span>
+              </label>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <Button
+                  size="sm"
+                  disabled={!ack || pending}
+                  onClick={() => void apply(true)}
+                  data-testid="retrieval-enable"
+                >
+                  {pending ? t("documents.retrieval.working") : t("documents.retrieval.enable")}
+                </Button>
+                <span className="text-xs text-muted-foreground">
+                  {t("documents.retrieval.footprint", {
+                    mb: footprint.mb,
+                    cap: footprint.capMb,
+                    chunks: footprint.chunks,
+                  })}
+                </span>
+              </div>
+            </div>
+          )}
+
+          {state.enabled && (
+            <p className="mt-3 text-xs text-muted-foreground" data-testid="retrieval-ack-note">
+              {state.acknowledgedAt
+                ? t("documents.retrieval.ackAt", { at: state.acknowledgedAt.slice(0, 10) })
+                : t("documents.retrieval.noAck")}
+            </p>
+          )}
+
+          {actionError && (
+            <p className="mt-3 text-sm text-destructive" data-testid="retrieval-error">{actionError}</p>
+          )}
+          {backfillNote && (
+            <p className="mt-2 text-sm text-muted-foreground" data-testid="retrieval-backfill">{backfillNote}</p>
+          )}
+        </div>
+      </div>
+    </section>
   );
 }
 

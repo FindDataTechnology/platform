@@ -196,8 +196,185 @@ C4 磁盘会话（cold，在产）  无（有回合才起）    ~0              
 - **U4** `current_preset` 事件流的 UI 口径（「运行时默认」→「下个新会话默认」）迁移期兼容。
 - **U5** 词元 dashboard 聚合粒度是否够日对账（per-key per-day）——接入时实证，不够再提词元接口单。
 
+## 八、2026-11-08 复测：浏览器车道瘦完之后，剩下的重复份是 cell-server + dsh child
+
+`change slim-browser-lane-footprint`（已归档）把「不承载回合」的浏览器车道从按 cell 复制改成
+按 pod 共享，于是 §一 ④ 里的「每 active child 另带 55-60MB MCP sidecar」这条成本项对浏览器
+不再成立（现在 pod 级一份，空闲 101–139Mi）。实测口径：
+
+```
+kubectl -n fd-prod top pod --containers        # 按容器拆（cgroup 实扣）
+  browser-lane   101–139Mi        （sidecar：service + 上游 CLI；chromium 只在有会话时）
+  platform       1629–2206Mi      （gateway + N 个 cell 的 cell-server + dsh child）
+
+pod 内 /proc 扫描（RSS，含共享页重复计）
+  在跑 cell 每个：procs=2、425–466Mi、browser=0     ← cell-server + dsh child
+  全 pod 浏览器进程：1
+```
+
+**所以「B 线拓扑瘦身」的剩余标的很具体**：每 cell 的 `cell-server`（约 220–280Mi）+ `dsh child`
+（约 140–200Mi），`procs=2`。浏览器那 50+120Mi 已经不在账上。
+
+### 候选路线（**待调研，未决策**；用户 2026-11-08：先记录，等调研后再判）
+
+| 路线 | 要改什么 | 先要解掉的约束 | 收益 | 风险/代价 |
+|---|---|---|---|---|
+| R0 维持现状 | — | — | 0 | 基线；常驻 cell 数 × ~430Mi |
+| R1 cell 内多 dsh child（C1/B 路线） | `TASK_WORKER_MAX≥2`、patch 目录 per-worker、pod 内存抬到 ~2.5Gi | ① 的物理串行**不解**，只是「多进程换并发」 | ≤3 真并发/ cell | 每槽 +190–250Mi；drift 放大；与 §三 定案「B 最后甚至不做」冲突 |
+| R2 把 cell-server 职责并入 gateway，只留 dsh child | gateway 承担会话/路由/文件面；cell 目录只留 workspace | 需要「一个 gateway 进程服务多租户」的隔离面（现在是进程边界承担） | 每 cell −220–280Mi，**最大单项** | 隔离面从进程退到逻辑边界，安全面要重做；改动面大 |
+| R3 共宿 dsh（C3） | 已有：agent-runner pod 共宿 | ① 回合收尾串行 = 共宿只给「派发重叠」 | 摊销到 1 进程 | 单 cell 交互延迟；不解决 cell 侧 |
+| R4 靠休眠摊密度（C4，已部分在产） | `CELL_IDLE_REAP_SECS=3600`、29/32 suspended | 唤醒 8.6–12s 已实测 | 常驻数×430Mi 直接影响 | 冷启延迟；热用户命中率 |
+| R5 「回合级隔离」换执行单元 | 未知 | ① 本身（要 dsh 侧或换 runtime 才能解） | 理论上同时拿并发与密度 | 调研性最大，收益最不确定 |
+
+**判据（调研时按这两条量，别先写代码）**
+1. 每 cell 边际 MiB × 常驻 cell 数 —— 用上面两条命令复测，别用 RSS 口径（共享页会重复计）。
+2. 它换来什么：R1 换并发、R2 换密度、R4 换密度且不换并发。**先答「要并发还是要密度」**，
+   再选路线——这也是 §三 定案里 B 路线被排到最后的原因。
+3. 任何路线都要先过 ①：一个 dsh 进程同一时刻只能跑一个回合（`scripts/probe-concurrent-turn-close.mjs`
+   双版本实证），所以「减进程」和「加并发」在 R1/R3 上是对立的。
+
+### R2 可行性清单：进程边界现在承担什么（逐条对位代码）
+
+R2 的想法是「cell-server 职责并入 gateway，pod 内只留 dsh child」。它省的是每 cell
+220–280Mi，但要拿**当前由进程边界免费提供的东西**去换。逐条对位后，结论是：
+**R2 不是「搬代码」，是把一个单租户进程改造成多租户运行时**，且崩溃域会退化。
+
+| # | 维度 | 今天谁保证 | R2 需要什么 | 判定 |
+|---|---|---|---|---|
+| 1 | 数据根（文件面） | 每个 cell 进程一个 `PLATFORM_DATA_DIR`／`AGENT_WORKSPACE`，spawner 注入 | 所有路径改成按租户传入：**34 个文件在导入期就 `const X = process.env…`** 捕获（`paths.js:17`、`db.js:20 DEFAULT_DB_PATH` 是其中两个代表） | **需重做（面最大）** |
+| 2 | store 目录常量 | `storeDir()` 在模块顶层算死：`server/owner-groups.js:13`、`server/routes/files.js:19 UPLOADS_DIR`、`task-engine.js:19 TASK_STORAGE_DIR`、`llm-providers.js:28/:29`、`skill-materialize.js:32` | 每个常量都要变成 per-tenant 实例；仓库里**没有** `createX({root})` 工厂先例可抄（grep 无命中），属净新增模式 | **需重做** |
+| 3 | SQLite 句柄与事件循环 | 每 cell 一个进程 = 一个事件循环，同步 `better-sqlite3`（**37 个模块**）阻塞只影响自己 | 单进程要开 N 套句柄，**同步查询会在同一 loop 上串行**：一个租户的慢查询/大迁移会卡住所有人的 HTTP | **会退化（架构级）** |
+| 4 | 内存上限 | 已经是 **pod 级 cgroup**（4Gi），一个 cell 泄漏不会单独爆，是整 pod OOM | 无需改 | **不变（本来就没按 cell 隔离）** |
+| 5 | 崩溃域 | 一个 cell 崩只死自己，gateway 记账后重生（`gateway/index.js:584 live = registry.cells.get`） | 单进程里任一租户的未捕获异常/内存越界**打死全部 cell**；要靠 per-request 兜底 + domain 隔离补，但补不回进程级硬隔离 | **会退化（不可逆）** |
+| 6 | 身份与凭据面 | cell 只信 gateway：`CELL_GATEWAY_SECRET` + `forward_auth`，跨进程传 `x-cloud-gateway-secret` | 边界消失 → 头信任没了对手方，反而**少一个伪造面**（这条是加分） | **改善** |
+| 7 | dsh child 生命周期 | 每 cell 一份 `dsh-bridge` + `agent-session`，`server.js:639 ensureCredentialsStore({cellOwnerEmail})`、`:1123 db.initDb()` 都是导入/启动期一次 | 要变成 N 个 bridge 会话对象 + 一个进程内的重启/退避状态机；且 ①回合收尾串行仍是物理约束 | **需重做 + 不解 ①** |
+| 8 | 定时器 / cron | `server/cron-runner.js` 在 cell 进程内跑（`activeTurns`、`readyRetryByJob` 都是模块级 Map） | 单进程要一个按租户分片的调度器，且不能互相饿死 | **需重做** |
+| 9 | 长连接 / WS | 每 cell 自己的 WS 升级（`proxyUpgrade`） | 单进程多租户 WS 路由 + 会话归属校验 | **需重做** |
+| 10 | 生命周期与清理 | **13 处** `process.on("SIGTERM"/"exit")` / `process.exit()` 假设「一个进程 = 一个租户」 | 租户级启停不能用进程信号，要自建生命周期 | **需重做** |
+| 11 | 可观测性 | 日志前缀 `[cell <hex>]` 来自 spawner 的 stdio 转发；内存面按 cwd/cmdline 归组（`lib/proc-memory.js`） | 单进程后 cwd/cmdline 不再区分租户 → 内存面**归组机制失效**（正是我这次改的那套），要改成按句柄/按租户记账 | **需重做（观测面）** |
+
+**底线（给调研用）**：R2 买到「每 cell −220–280Mi」，付出的是 ① 11 个维度里 8 个要重做、
+② 事件循环串行化、③ 崩溃域从 cell 放大到 pod（不可逆）、④ 观测面归组失效。
+而 §三 定案里 B 路线（R1）被排到最后的原因正是「要动 pod 内存与配额」——R2 比 R1 动得更多。
+**若目标是密度**，更便宜的顺序是 R4（休眠摊密度，已部分在产）→ 再看 R2；
+**若目标是并发**，R2 帮不上（不解决 ①），该走 R1 或 R3。
+
+### R4 可行性清单：靠休眠摊密度（**先走这条**）
+
+R4 不改架构，只动「谁常驻、谁休息、醒来多快」。代码层已经很完整，缺的是**口径**而不是机制。
+
+| 维度 | 现状（代码坐标） | R4 能做的 | 代价 |
+|---|---|---|---|
+| 回收窗口 | `CELL_IDLE_REAP_SECS=3600`（1h）；`reapIdle()` 到点 `stop()`（`spawner.js:688-720`） | 收窄到 10–20min：常驻数≈活跃数，密度立刻上一个档 | 冷启命中变多；唤醒 8.6–12s（已实测） |
+| 策略分层 | `policy ∈ {always, on_demand, ephemeral}`（`spawner.js:85/:264/:526/:711`） | 给「热用户」标 `always`，其余 `on_demand`——**已经有**，只差运维口径 | 无（纯配置） |
+| 定时工作不被饿死 | 有 registryDb 时 `on_demand` **不豁免**排期任务——由 duty-ring 负责叫醒（`spawner.js:703-712` + `duty-ring.js:37`） | 无需改：休眠不再是「错过排期」 | 无 |
+| 唤醒准入 | `memoryAdmissionVerdict` + 归档足迹（`spawner.js:458-500`），不够就**先驱逐最闲的**再放行（`evictUntilAdmissible`，`:520-560`） | 阈值 `CELL_MEMORY_ADMISSION_FLOOR` 可随 R4 下调后的水位重算 | 阈值偏高会「拒醒」；偏低会 OOM |
+| 唤醒延迟构成 | `evictUntilAdmissible` → `freePort` → `mkdir` → `spawn` → `waitForPort`（`spawner.js:382/:46-64`，200ms 轮询）+ cell 自身 boot（含 OIDC discovery，已加瞬态重试） | 想再快只有两条：**预热池**（现在**没有**：grep `prewarm|warmPool|spare` 零命中）或「停车保壳」 | 预热池=常驻成本回来了，与 R4 目标冲突；停车保壳需要新的生命周期动词（现在只有 stop/spawn） |
+| 观测 | 本轮刚做的 `browserLane` 行 + `cells[]`（`/api/monitoring/memory`）；`suspended` 计数可见 | 加「常驻/挂起/唤醒次数&耗时」三个计数即可判 R4 是否划算 | 小 |
+
+**判据**：R4 的收益是**线性**的（少 N 个常驻 ≈ 省 N×430Mi），成本是**每次唤醒 8.6–12s + 一次全量 boot**。
+所以唯一的决策变量是「**用户多久回来一次**」——`lastUserTrafficAt` 与 `lastDutyRunAt` 已经在
+`cell_registry` 里按 cell 落账，**跑一次分布就能定阈值**，不需要写新代码：
+
+```
+SELECT cell_id, owner_email, state, policy,
+       (strftime('%s','now')*1000 - last_user_traffic_at)/1000 AS idle_s
+FROM cell_registry ORDER BY idle_s DESC;
+```
+
+- 若多数 cell 的 `idle_s` 已 > 1h 且用户回访间隔远大于唤醒延迟 → **直接把阈值降到 600–1200s，R4 收工**
+- 若回访频繁（< 5min 间隔）→ 降阈值只会让用户反复吃 8.6–12s，**此时才需要预热池**，而预热池常驻成本又会吃掉 R4 的收益 → 转去问「要不要花 R2 的代价换密度」
+
+**2026-11-08 实测：R4 已经做完，没有可收割的量。**
+
+```
+cells: 32   { suspended: 29, running: 3 }
+有流量记录：9 个；从未有过流量：23 个
+idle 分钟：p50=2688（≈45h） p90=16394（≈11 天）
+running 的三个：2b043ce0 idle=0m / 1da519d4 idle=0m / 3fdc7b8e(platform-test) idle=373m
+```
+
+读法：
+- `CELL_IDLE_REAP_SECS=3600` 已在正常工作 —— 29/32 挂起就是它的产出，**再降阈值几乎没有可收的**；
+- 唯一「常驻但已冷」的是 `platform-test`（6h 无流量，约 430Mi），但它是走查用的测试号，收掉等于下次走查先吃 8.6–12s 冷启；
+- 23 个 cell 从未有过流量，本就不占内存（suspended ≈ 0）。
+
+**结论：R4 不是待决策项，它已是最优形态。** 想再省只能动「常驻那几个的单体大小」→ 回到
+R2（每 cell −220–280Mi，但要重做 8 个隔离维度 + 崩溃域退化）或 R1（换并发不换密度）。
+也就是说：**靠调度省不出更多了**，要不要动取决于你是否接受 R2 的代价，而不是取决于阈值。
+
+> **2026-11-08 晚补**：上述结论只对「调度类」（R4）成立。真按进程逐个算下来，比 R2 更靠前的一刀是
+> **R6：MCP 卫星按 dsh 复制**（每实例 ≈450Mi 实扣，见本节末 R6）——它不动进程模型、不牺牲崩溃域，
+> 收益还比 R2 大。R2 那句「每 cell 425–466Mi」也应按 R6 的口径重算（单 cell 含卫星 ≈0.9–1.1Gi）。
+
+### R6 候选：MCP 卫星按 dsh 复制（≈450Mi 实扣/实例）—— 比浏览器车道大 2.6 倍
+
+浏览器车道瘦完之后，下一块**按实例复制的**东西是 MCP 卫星。实测（fd-prod，2026-11-08）：
+
+```
+一个 dsh runtime 的子进程 = 14 个（13 个 MCP + 1 个 index.js）
+  actions-mcp 75Mi ×2 / fleet-mcp 77Mi / delegation-mcp 77Mi / cron-mcp 74Mi
+  library-mcp 70Mi / fleet-architect 68Mi / blueprint-author 68Mi / pack-author 68Mi
+  persona-evolution 66Mi / skill-evolution 65Mi / bench-proposal 65Mi / websearch 66Mi
+全 pod：52 个卫星 = 13×4（3 个主 bridge + 1 个 worker 槽），ppid=1 的孤儿 = 0
+```
+
+- **每个 dsh 连同它的卫星 ≈ 930Mi 标称 / 约 450Mi 实扣**（RSS→cgroup 比 ≈0.48）。
+- **实测已落地（2026-11-09，`share-mcp-satellites-per-cell` 已归档；scratch / `default` ns，
+  同镜像 + 线上真实 mcp.json + 真池派发 `TASK_WORKER_MAX=2`）**：
+  - 3 个 dsh（主 + 2 worker）：关共享 **42 颗卫星 / 2848Mi**，开共享 **26 颗 / 1814Mi**
+    → **省 16 颗 / 1034Mi 标称（≈500Mi 实扣）**，正好 2×(8 颗共享集)。
+  - 规律：**省 = 8 ×（dsh 数 − 1）** 颗。本舰队共享集 8 颗 = fleet/cron/delegation +
+    blueprint-author / fleet-architect / pack-author / persona-evolution / skill-evolution；
+    `bench-proposal` 因 `envRefs`（BENCH_*）被守卫排除，`actions`/`library`/`websearch` 保持 per-runtime。
+  - 对容量决定的意义：开一个 worker 槽，共享前 ≈+995Mi 标称、共享后 ≈+430Mi 标称
+    （≈+210Mi 实扣）——**门槛降到原来的一半以下**，但降不到 0。
+- 对照：浏览器车道当年省下的是 **~170Mi/cell** → 卫星是它的 **2.6 倍**，且**每个 dsh 一份**
+  （开 worker 槽就翻倍），所以 `TASK_WORKER_MAX` 实际是「每个槽 ≈ +450Mi」的开关。
+
+**耦合面（决定可不可共享）**——grep 结论，设计期需复核：
+
+| 维度 | 现状 | 含义 |
+|---|---|---|
+| 数据根 / DB 句柄 | 13 个卫星里**只有 `library-mcp` 出现 2 处** per-cell 路径引用，其余 0 | 多数卫星**不直接持有** per-cell SQLite/凭据 |
+| 真正的耦合 | 全部通过 **env + 回打本 cell 的 HTTP**：`ACTIONS_MCP_URL` / `FLEET_MCP_URL` / `CRON_MCP_URL` / `DELEGATION_MCP_URL`，缺省 `http://${HOST}:${PORT}`；另有 `DSH_SESSION_ID`、`LIBRARY_PROJECT_ID`、`LIBRARY_COLLECTIONS` | 共享进程需要**按调用方解析出"我是哪个 cell"**，而不是各持一套库 |
+| 隔离面 | 与浏览器车道不同：卫星会把**代表该 cell 的写操作**回传给 cell server（含凭据/DB 写） | 共享后一旦判错 cell，就是**跨租户写**，比浏览器串 cookie 严重 |
+
+**三条候选路线**
+
+| 路线 | 做法 | 收益 | 风险 |
+|---|---|---|---|
+| S1 只共享无状态者 | 把 actions/fleet/cron/delegation/bench-proposal/blueprint/pack/persona/skill 这类"纯转发"卫星做成 pod 级一份，按调用方注入 `*_MCP_URL` | 每 dsh −9×(65–77)Mi ≈ −630Mi 标称 / **−300Mi 实扣** | 需一套"调用方→cell"的可信解析（浏览器车道已有同款：socket→pid→cwd）；判错=跨租户写 |
+| ~~S1 已实施~~ | **已按更窄的形态做完（`share-mcp-satellites-per-cell`，2026-11-09 归档）**：不做 pod 级、按调用方解析 cell，而是 **cell 内一份**（天然无跨租户风险），dsh 按 url 接入 | 实测 3 dsh **42→26 颗 / −1034Mi 标称**；省 = 8×(dsh−1) | 无需"调用方→cell"解析：宿主属于该 cell，越界不可能 |
+| S2 池化 + 按会话绑定 | 池内 N 个共享卫星，会话首次调用时绑定 cell，未绑定即拒 | 同上，上限更硬 | 生命周期/回收复杂；绑定错误仍致命 |
+| S3 维持现状 | 不动 | 0 | 每 dsh 约 450Mi 实扣；开 worker 槽即翻倍 |
+
+**判据（调研时按这三条量）**
+1. 真实收益要用**实扣**口径算（标称会高估一倍）：单 dsh ≈450Mi，4 个 dsh 就是 ≈1.8Gi —— 正好是
+   今天这台 4Gi pod 被顶穿、导致唤醒被拒的那部分。
+2. 与 R1/R2 的关系：R1（多 dsh 换并发）**会放大**这块成本（每槽 +450Mi），所以「要并发」必须先
+   答「卫星怎么共享」，否则并发一开就撞内存闸。
+3. 与浏览器的差别是**写面**：浏览器串的是 cookie，卫星串的是**写动作**。S1/S2 都必须先有
+   "可信调用方→cell"的绑定，浏览器车道那套（peer → cwd → 16-hex）可直接复用。
+
+**状态：待调研，未决策。** 这一条比 R2 更靠前：R2 是「省 220–280Mi 但牺牲崩溃域」，R6 是
+「省 300Mi/实例且不动进程模型」——先做 R6 的风险-收益比更好，但它需要一次独立的设计。
+
 ## 附：本文引用的实证坐标
 
+- R6 口径（§八）：一个 dsh 的 14 个子进程与 65–77Mi 逐个实测；全 pod 52 卫星 / ppid {87,531,1230,1467} /
+  orphan 0；耦合 grep = `server/{actions,fleet,cron,delegation,library}-mcp.js` 的 `*_MCP_URL`+`HOST:PORT`
+  回退、`DSH_SESSION_ID`、`LIBRARY_PROJECT_ID/COLLECTIONS`；`TASK_WORKER_MAX=2`（GitOps）vs `"0"`（本仓设计清单）。
+- R4 口径（§八）：`gateway/spawner.js:688-720`（reapIdle）、`:703-712`（on_demand 不再豁免排期）、
+  `:85/:264/:526/:711`（policy 三值）、`:458-500`（memoryAdmissionVerdict + 归档足迹）、
+  `:520-560`（evictUntilAdmissible）、`:382` + `:46-64`（waitForPort，200ms 轮询）；
+  `gateway/duty-ring.js:37`（挂起 cell 由 duty-ring 叫醒）；预热池 grep 零命中（现在没有）。
+- R2 隔离面清单（§八）：34 个文件导入期捕获 env（`paths.js:17`、`db.js:20`）；模块顶层 `storeDir()` 常量
+  5 处（`server/owner-groups.js:13`、`server/routes/files.js:19`、`task-engine.js:19`、`llm-providers.js:28/:29`、
+  `skill-materialize.js:32`）；`better-sqlite3` 同步用户 37 个模块；13 处 `process.on("SIGTERM"/"exit")`；
+  gateway 代理面 `gateway/index.js:584/:647/:696`；cell 启动期单例 `server.js:639/:1123`。
+- 2026-11-08 复测（§八）：`kubectl -n fd-prod top pod --containers`（browser-lane 101–139Mi /
+  platform 1629–2206Mi）+ pod 内 /proc 扫描（在跑 cell 每个 procs=2、425–466Mi、browser=0；全 pod 1 个浏览器进程）。
 - 串行四层：scripts/probe-concurrent-turn-close.mjs；archive/2026-10-14-add-dsh-pod-adapter/design.md:9；
   dsh-bridge.js:418；server/agent-session.js:889；server/cron-runner.js:601；task-engine.js:440；
   server/worker-slots.js:40；k8s/deployment.yaml:96；docs/facet-wanxing-roadmap.md:194-200；docs/vertical-packs.md:224。

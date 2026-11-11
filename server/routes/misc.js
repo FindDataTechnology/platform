@@ -13,6 +13,7 @@ import { WEB_DIST } from "../context.js";
 import { applySpaHeaders, SHELL_CACHE_CONTROL } from "../../lib/spa-static-headers.js";
 import { storeDir } from "../../paths.js";
 import { listProjects, upsertProjectByName, renameProject } from "../../db.js";
+import * as taskEngine from "../../task-engine.js";
 import { resolveWebsearchRelay, maskToken, getUserKey, setUserKey, clearUserKey } from "../../lib/websearch-relay.js";
 import * as registryCredentials from "../../registry-credentials.js";
 import * as connectorCredentials from "../../connector-credentials.js";
@@ -172,6 +173,80 @@ function registerRoleRoutes(ctx) {
   });
 }
 
+// Binding ledger projection for the connection-center card
+// (add-connector-bindings 6.1). Token-free by construction: the fields below are
+// copied one by one, so a ledger row growing a column can never leak it.
+//
+// `deprecated` rows (a binding the pack no longer declares) are listed — the
+// card may want to say "this grant is orphaned" — but they are excluded from
+// the counts, which answer "what does my installed set still need".
+async function projectBindingLedger(email) {
+  // The ledger is keyed by ownerKey, not by the raw identity: with auth off
+  // there is no email and every credential module (and therefore every row the
+  // user actually granted) lives under the machine-owner key. Dropping null
+  // here skipped the projection entirely in exactly that deployment.
+  const ownerEmail = connectorCredentials.ownerKey(email);
+  if (!ownerEmail) return null;
+  let bindings;
+  try {
+    bindings = await import("../../connector-bindings.js");
+  } catch {
+    return null; // module absent — the card simply has no binding view
+  }
+  let ledger;
+  try {
+    ledger = bindings.listBindings(email);
+  } catch {
+    return null; // no DB: absence of evidence, not "you have zero bindings"
+  }
+  if (!Array.isArray(ledger)) return null;
+  // `granted` is asked of the credential, not inferred from the ledger: a row
+  // can be satisfied and still un-granted, and the card has to offer "grant"
+  // or "revoke" depending on exactly that. `grantedAt` is display only.
+  const rows = ledger.map((row) => ({
+    packId: row.packId,
+    key: row.bindingKey,
+    provider: row.provider,
+    // A role binding exposes the role it stands for: `provider` is then the
+    // system the user chose (null while unchosen), and the card needs the role
+    // to offer "choose your system" against the right mapping.
+    role: row.role ?? null,
+    providerRole: Boolean(row.role),
+    operations: Array.isArray(row.operations) ? [...row.operations] : [],
+    status: row.status,
+    optional: !!row.optional,
+    granted: Boolean(bindings.liveBindingToken(email, row.packId, row.bindingKey)),
+    grantedAt: row.grantedAt ?? null,
+  }));
+  const active = rows.filter((row) => row.status !== "deprecated" && row.status !== "undetermined");
+  const packs = new Set(active.map((row) => row.packId));
+  // "Unresolved" = the user (or the platform) still owes this binding something.
+  // `undetermined` is excluded on purpose: it means we could not ask, and
+  // counting an outage as work-to-do would be a lie in the other direction.
+  const unresolved = active.filter((row) => !row.optional && row.status !== "satisfied").length;
+  // "Unwired" is a separate count because it is a different promise: the user
+  // cannot close these by connecting anything — the catalog does not cover what
+  // the pack declares (connector-bindings spec, `unwired` MUST NOT degrade to
+  // `missing`). The card renders it as a capability gap, not as a todo.
+  const unwired = active.filter((row) => row.status === "unwired").length;
+  // `unmapped` is its own count for the same reason `unwired` is: the fix is
+  // "choose which system you run", not "connect something" and not "we don't
+  // support it". It counts inside `unresolved` (the user owes a choice).
+  const unmapped = active.filter((row) => row.status === "unmapped").length;
+  return { rows, summary: { packs: packs.size, bindings: active.length, unresolved, unwired, unmapped } };
+}
+
+// Fleet fairness projection for the readiness probe. A throwing snapshot must
+// read as "no fairness data", never as a broken queue: the probe's verdict is
+// still queueHealth's job.
+function safeFairnessSnapshot() {
+  try {
+    return taskEngine.queueFairnessSnapshot();
+  } catch (e) {
+    return { enabled: false, error: String(e?.message || e) };
+  }
+}
+
 export function registerMiscRoutes(ctx) {
   const { app, catalog, db, cron } = ctx;
   registerRoleRoutes(ctx);
@@ -263,13 +338,29 @@ export function registerMiscRoutes(ctx) {
   // the (listen-first) server is still booting background services. Deeper
   // than a TCP check — used by the e2e webServer and suitable for deploy
   // probes that must not route traffic to a half-booted instance.
+  //
+  // Queue liveness (fix-task-queue-deadlock D3): "agent ready" says nothing
+  // about the execution queue draining. 2026-11-08 live: one task stuck
+  // `running` for minutes with 22 `queued` behind it, while this probe kept
+  // answering {"ready":true} — that false green turned one stall into hours of
+  // misdiagnosis. A degraded queue now answers 503 and carries the numbers.
   app.get("/api/ready", (_req, res) => {
-    res.status(ctx.ready.dsh ? 200 : 503).json({
-      ready: ctx.ready.dsh,
+    const queue = taskEngine.queueHealth({ budgetOf: taskEngine.resolveBudgetFor });
+    const ready = ctx.ready.dsh && !queue.degraded;
+    res.status(ready ? 200 : 503).json({
+      ready,
       // Set when agent init failed but the server degraded instead of dying
       // (win-install-smoke 2026-10-08) — lets probes distinguish "booting"
       // from "agent runtime unavailable".
       dshInitError: ctx.dshInitError ?? null,
+      queue: {
+        ...queue,
+        // Fleet fairness (split-meta-team-queue-capacity): who is waiting and how
+        // many slots each fleet took this rotation. Read-only extra — `ready` and
+        // `degraded` are still decided by queueHealth alone, so the liveness
+        // contract that fix-task-queue-deadlock landed is untouched.
+        fairness: safeFairnessSnapshot(),
+      },
     });
   });
 
@@ -687,9 +778,23 @@ export function registerMiscRoutes(ctx) {
     // Connector is multi-slot: any live slot counts as connected; slots that
     // all went stale still show as stale (reconnect, not first connect).
     const slots = connectorCredentials.listForClient(email);
-    if (slots.some((s) => s.connected)) items.push(entry("connector", "萬星·连接器", "connected"));
-    else if (slots.length > 0) items.push(entry("connector", "萬星·连接器", "stale", "stale"));
-    else items.push(entry("connector", "萬星·连接器", "disconnected"));
+    const connectorItem =
+      slots.some((s) => s.connected)
+        ? entry("connector", "萬星·连接器", "connected")
+        : slots.length > 0
+          ? entry("connector", "萬星·连接器", "stale", "stale")
+          : entry("connector", "萬星·连接器", "disconnected");
+    // Binding projection (add-connector-bindings 6.1): what the user's packs
+    // DECLARE, resolved per binding, so the card can say "N packs need M
+    // bindings, K unresolved" and deep-link each one. Built field-by-field on
+    // purpose — a ledger row also carries the resolved connection id and the
+    // grant's stamp, and neither belongs in a status payload.
+    const bindings = await projectBindingLedger(email);
+    if (bindings) {
+      connectorItem.bindings = bindings.rows;
+      connectorItem.bindingSummary = bindings.summary;
+    }
+    items.push(connectorItem);
 
     for (const [line, name] of [
       ["wire-customer", "柏讯（操作）"],
@@ -772,6 +877,34 @@ export function registerMiscRoutes(ctx) {
     const enabledCron = cron.listJobs().filter((j) => !j.paused && j.status !== "expired" && j.status !== "completed").length;
     const enabledBots = db.listBots().filter((b) => b.enabled).length;
     res.json({ enabledCron, enabledBots });
+  });
+
+  // ── Gateway-internal: queue health ────────────────────────────────────────
+  // The gateway aggregates this across resident cells for /readyz, because the
+  // queue lives in each cell's task engine and the public /api/ready is behind
+  // the gateway's own auth (measured 2026-11-08: 401 from inside the pod, so no
+  // k8s probe could ever read it). Only the summary leaves here — no job
+  // prompts, no ids, nothing user-identifying.
+  app.get("/api/gateway/queue", (_req, res) => {
+    try {
+      const queue = taskEngine.queueHealth({ budgetOf: taskEngine.resolveBudgetFor });
+      res.json({
+        queued: queue.queued ?? 0,
+        running: queue.running ?? 0,
+        oldestQueuedMs: queue.oldestQueuedMs ?? null,
+        oldestRunningMs: queue.oldestRunningMs ?? null,
+        overBudget: queue.overBudget ?? 0,
+        // Rounds waiting by design because dropping them would lose a whole
+        // period (fix-stale-drop-respects-period). Without this field,
+        // `oldestQueuedMs: null` with `queued > 0` is ambiguous to an operator:
+        // it can mean "only exempt rounds are queued" or "no cell answered".
+        queuedExempt: queue.queuedExempt ?? 0,
+        degraded: queue.degraded === true,
+      });
+    } catch (e) {
+      // A broken projection must not read as "healthy queue".
+      res.status(500).json({ error: `queue health unavailable: ${e?.message || e}` });
+    }
   });
 
   // ── User preferences endpoints (single-user, key/value) ──────────────────

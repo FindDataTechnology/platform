@@ -21,6 +21,15 @@
 //      Any finding ⇒ the output is removed and the run exits non-zero.
 //
 // The output has no git history BY DESIGN: publish it as a NEW public repo.
+//
+// Before exporting, the guard below refuses an incomplete base: images are cut
+// from the operator's HEAD, and twice (2026-11-08) an image shipped missing work
+// that only existed on the other remote — once because the checkout was behind
+// the other line, once because a merge brought back code the other line had
+// deleted. `check-release-lines.mjs` compares the two release lines by patch-id,
+// so mirrored commits (same patch, different SHA) never read as a fork.
+// Opt out with SNAPSHOT_SKIP_LINE_CHECK=1 when deliberately cutting from a
+// non-release ref.
 // Full manual runbook (key rotation, repo creation, facade trio):
 // docs/opensource-release.md.
 
@@ -53,11 +62,33 @@ function argValue(name, fallback) {
 const REF = argValue("--ref", "HEAD");
 const OUT = resolve(REPO_ROOT, argValue("--out", "dist-opensource/platform"));
 const SKIP_GITLEAKS = args.includes("--skip-gitleaks");
+// The exact commit the tree is cut from, resolved once — every later message
+// (commit body, BUILD-INFO.json) quotes this same sha.
+// Keep the remote prefix: `gitee/release/x` is a remote-tracking ref, and
+// stripping it to `release/x` resolves to nothing on a machine that has no such
+// local branch.
+const REF_SHA = execFileSync("git", ["rev-parse", `${REF}^{commit}`], { cwd: REPO_ROOT, encoding: "utf8" }).trim();
 const DO_INIT = args.includes("--init");
 
 if (!/^[A-Za-z0-9._/-]+$/.test(REF)) {
   console.error(`invalid --ref: ${REF}`);
   process.exit(2);
+}
+
+// ─── Base completeness (release lines) ───────────────────────────────────────
+// Skipped when the caller exports an arbitrary ref (a docs snapshot from an old
+// tag has no business failing on today's line state).
+if (!process.env.SNAPSHOT_SKIP_LINE_CHECK && REF === "HEAD") {
+  const guard = spawnSync(process.execPath, [join(REPO_ROOT, "scripts", "check-release-lines.mjs")], {
+    stdio: "inherit",
+  });
+  if (guard.status !== 0) {
+    console.error(
+      "\nBase is not whole: fix the release lines first (see docs/opensource-release.md §2 step 0)," +
+        " or export a specific ref with --ref and accept that base.",
+    );
+    process.exit(guard.status ?? 1);
+  }
 }
 const outRel = relative(REPO_ROOT, OUT);
 if (outRel.startsWith("..") || !outRel.startsWith("dist-opensource")) {
@@ -88,6 +119,7 @@ const EXCLUDE_PATHS = new Set([
   "docs/facet-cutover-repair-handoff.md", // cross-session repair handoff: live host facts, paths, incident log
   "docs/spider-heal-fleet-egress-handoff.md", // spider-heal runner egress handoff: tailnet IPs, cluster names, PAT plumbing
   "docs/pack-source-lineage.md", // pack source-ownership matrix: private repo names (fd-craw-private), gitee wiring, packIds, ops accounts
+  "docs/handoff-last-four-steps.md", // cross-session handoff: cites the private repo name (fd-craw-private) and branch/PR plumbing; same class as the three handoffs above
   // internal deploy plumbing
   "Makefile", // k8s/argocd deploy wrapper + prod live-service URL
   "Jenkinsfile",
@@ -147,6 +179,18 @@ const EXCLUDE_PATHS = new Set([
   ".github/workflows/release.yml",
   "electron/updater-core.js",
   "scripts/desktop-lane-sync.sh",
+  // desktop lane check (2026-11-07 scan hit, harden-desktop-lane-relay): same
+  // internal topology — tailnet RustFS + hkccr docker-login line; same class.
+  "scripts/desktop-lane-check.sh",
+  // desktop release checklist (2026-11-07 scan hit, same change): hkccr push
+  // credential naming + tailnet RustFS curl checks — internal ops doc, same
+  // class as the lane scripts above.
+  "RELEASE_CHECKLIST.md",
+  // supply-store skills backfill (2026-11-07 scan hit): internal ops script —
+  // names the retired compose Mongo volume/node (cheap-1) as its truth source;
+  // spine migration tooling, no product surface, same class as the lane
+  // scripts above.
+  "scripts/supply-store-skills-backfill.mjs",
   // internal ops test: fleet board URL (tailnet) + jenkins/harbor/argocd state
   "scripts/test-ops-console-board.mjs",
   // internal ops test: fleet-scheduler fixtures carry tailnet IPs and cluster
@@ -185,23 +229,40 @@ const EXCLUDE_PATHS = new Set([
   // not part of the OSS distribution (2026-10-16, forbidden-pattern scan hit).
   "docs/ciyuan/home-content.html",
   "docs/ciyuan/home-content.baseline-2026-10-05.html",
-  // 生态选品调研三份（2026-10-31 forbidden-pattern scan hit）：文中对照说明主源码仓
-  // `fd-craw-private` 是 PRIVATE、不能作为被第三方爬取的源——这是内部发布门判断依据，
-  // 不是在描述对外能力。同 zhiyu 运维材料一类：真源在私有仓，属内部规划文档，
-  // 不入公开快照。
-  "docs/ecosystem/client-matrix.md",
-  "docs/ecosystem/marketplace-landscape.md",
-  "docs/ecosystem/skill-market-registration.md",
+  // 生态调研三份（2026-10-31 曾因禁品扫描排除；2026-11-10 撤除排除）：
+  // 排除的理由是文中点名了私有仓，但那三份**早已在公开仓里、且与本地逐字节相同**
+  // （实测各命中私有仓名 1 次）——守的是一个已经失守的东西，副作用却是它们被永久冻结：
+  // 本脚本是 git init + 单提交的整树替换（见第 668 行），排除的文件下次发布会从公开仓
+  // 消失，此后改本地这份公开面不会跟上、也没有任何测试会红。
+  // 处置：把三份里的私有仓名改写成「主源码仓（私有）」，语义不变而暴露面比线上现状更小，
+  // 然后移出排除，让它们跟随快照正常更新。禁品扫描在下面照常把关。
   // 跨仓注释交付回执（add-mcp-supply-annotations / add-skill-display-annotations，
   // 2026-11-04 禁品扫描拦下）：tailnet IP、cheap-8 节点名、双栈分裂取证——同 yongyi/
   // zhiyu 运维材料一类，真源在私有仓，属内部运维文档，不入公开快照。
   "docs/mcp-annotation-repo-source-receipt.md",
+  // 供给域路线图（2026-11-07 禁品扫描拦下）：Studio 迁入挂账段含 cheap-3 旁路
+  // 与出片/走查排期，属内部规划文档、非公开交付物，同 registry-maintenance 一类。
+  "docs/supply-domain-roadmap.md",
+  // 个人代理上产记录（2026-11-10 禁品扫描拦下，3 处）：内部镜像仓（hkccr/ccr 全路径）、
+  // gitops 私有仓与其 gitee/main 提交、生产 pod 名与 digest。同上面两条一类：真源在
+  // 私有仓，属内部运维文档，不入公开快照。发现方式值得记住——撤掉上面三份生态文档的
+  // 排除后重跑本脚本，闸门才把这份挡出来；在此之前**当前 HEAD 根本出不了快照**。
+  "docs/deploy-record-personal-agent-2026-11-10.md",
+  // 个人代理状态记录（2026-11-10 禁品扫描拦下，1 处）：注入口令那段点名 gitops
+  // 私有仓与「envFrom 不热载须 delete pod」的内部操作口径。同上面两条一类。
+  // 这是同一类第三次（前面还有 deploy-record 与生态三份）——见交接文档「这一类
+  // 会反复咬人」：状态/上产记录天然会写内部路径，作者很难自觉排除。
+  "docs/personal-agent-status-2026-11-10.md",
 ]);
 // internal health MCP: README is operator-facing (tailnet mesh IPs, SSRF
 // allowlists, DSN handling) — not curated for the public drop (2026-10-06).
 // internal fork-patch runbook dir: private repo names, registry lines,
 // deploy flow (sub2api 词元谱系, 2026-10-14).
-const EXCLUDE_PREFIXES_EXTRA = ["servers/fd-health-mcp/", "docs/sub2api-fork-patches/"];
+// `evidence/` 是走查截图的本地留档目录（产品 UI 真机图，含设备/账号痕迹）。
+// 它本该永不进仓（已写进 .git/info/exclude），但本仓是多会话共用工作树——
+// 别人一次 `git add -A` 就足以把它们提交，而下一次快照会把它们推到公开仓。
+// 所以在这里再堵一道：进仓也不出仓。
+const EXCLUDE_PREFIXES_EXTRA = ["servers/fd-health-mcp/", "docs/sub2api-fork-patches/", "evidence/"];
 
 const EXCLUDE_PREFIXES = [
   // 广场站点生成产物与部署跑本（2026-11-03 禁品扫描拦下：雷池 IP、真实市场邮箱）：
@@ -222,6 +283,10 @@ const EXCLUDE_PREFIXES = [
   "docs/adr/", // internal decision records: cluster names, registries, ops
   "docs/registry-fork-patches/", // mcp-gateway fork patch notes (internal)
   "docs/dsh-lock-peer-deadlock.md", // internal handoff: private CI runner repo + TCR secrets
+  "docs/queue-backlog-runbook.md", // internal ops runbook: names the private registry + a real outage
+  "docs/multi-agent-collaboration-explore.md", // internal defect ledger: private repo names, incident forensics, production coordinates
+  "docs/decision-sheet-2026-11-10.md", // internal decision sheet: cell ids, quota figures, budget trade-offs
+  "graphify-out/", // generated code-graph artifacts: 115MB of file paths that trip the leak scan; never shipped
 ];
 
 const EXCLUDE_GLOBS = [
@@ -529,7 +594,25 @@ try {
   rmSync(OUT, { recursive: true, force: true });
   cpSync(tmp, OUT, { recursive: true });
   rmSync(tmp, { recursive: true, force: true });
-  console.log(`placed   ${relative(REPO_ROOT, OUT)}/`);
+  // Build provenance, inside the image: the tag alone cannot say WHICH base a
+  // published image was cut from (2026-11-08: an image claimed paas 53be7fbbe in
+  // the manifest comment while its tree carried neither the v100 migration guard
+  // nor the uninstall ledger deprecation). This file is the only in-image answer,
+  // so a rollout can be verified against the claim instead of trusted.
+  writeFileSync(
+    join(OUT, "BUILD-INFO.json"),
+    `${JSON.stringify(
+      {
+        baseRef: REF,
+        baseCommit: REF_SHA,
+        snapshotCommit: "filled in by the publish repo's own commit",
+        builtAt: new Date().toISOString(),
+      },
+      null,
+      2,
+    )}\n`,
+  );
+  console.log(`placed   ${relative(REPO_ROOT, OUT)}/  (BUILD-INFO.json: ${REF} ${REF_SHA.slice(0, 9)})`);
 
   const structural = [
     [existsSync(join(OUT, "README.md")), "README.md present"],

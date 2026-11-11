@@ -37,6 +37,7 @@ interface RoomDetail {
   idleMinutes: number;
   replyCap: number | null;
   dailyBudgetTurns: number | null;
+  billingMode?: "billed" | "showcase";
 }
 
 interface StreamRow {
@@ -85,6 +86,9 @@ const EVENT_LABEL_KEYS = new Set([
   "budget_exhausted",
   "agent_busy",
   "agent_failed",
+  "agent_failed_retryable",
+  "settle_unbilled",
+  "settle_unbilled_expected",
   "agent_declined_insolvent",
   "pass",
   "all_passed",
@@ -105,6 +109,13 @@ export function ZhiyuRoomPage() {
   const [members, setMembers] = useState<MemberRow[]>([]);
   const [myMemberId, setMyMemberId] = useState<string | null>(null);
   const [rows, setRows] = useState<StreamRow[]>([]);
+  // Paging state (spec: 消息流与发送者归因 — the first screen is the TAIL window;
+  // earlier history is fetched on demand). olderCursor is the smallest seq we
+  // hold; hasOlder says whether one more `before` window exists.
+  const [olderCursor, setOlderCursor] = useState<number | null>(null);
+  const [hasOlder, setHasOlder] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const skipScrollRef = useRef(false);
   const [overlays, setOverlays] = useState<Record<string, Overlay>>({});
   const [privateOpen, setPrivateOpen] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
@@ -114,6 +125,7 @@ export function ZhiyuRoomPage() {
   const [inviteForm, setInviteForm] = useState({ kind: "user", ref: "", onBehalfOf: "", display: "", historyGrant: "join_from" });
   const [capForm, setCapForm] = useState("");
   const [budgetForm, setBudgetForm] = useState("");
+  const [billingModeForm, setBillingModeForm] = useState<"billed" | "showcase">("billed");
   // Website-embed management (add-zhiyu-website-embed group 5, owner only).
   const [widgetStatus, setWidgetStatus] = useState<{
     enabled: boolean;
@@ -138,6 +150,7 @@ export function ZhiyuRoomPage() {
       setMyMemberId(d.myMemberId);
       setCapForm(d.room.replyCap != null ? String(d.room.replyCap) : "");
       setBudgetForm(d.room.dailyBudgetTurns != null ? String(d.room.dailyBudgetTurns) : "");
+      setBillingModeForm(d.room.billingMode === "showcase" ? "showcase" : "billed");
       setError(null);
     } catch (err) {
       setError((err as Error).message);
@@ -234,56 +247,117 @@ export function ZhiyuRoomPage() {
     }
   };
 
-  // SSE pump + overlay events.
+  // First screen + live pump. The first screen is the TAIL window: opening a
+  // room used to replay the whole history from seq 0 (a 1000+ row room stalled
+  // and re-rendered everything). Now we fetch the last page over REST, render
+  // it immediately, and open the stream from that seq; earlier history only
+  // arrives when the member asks for it (`loadEarlier`).
   useEffect(() => {
     if (!roomId) return;
-    const es = new EventSource(`/api/zhiyu/rooms/${roomId}/events`);
-    es.onopen = () => setStreamOpen(true);
-    es.onmessage = (ev) => {
+    let cancelled = false;
+    let es: EventSource | null = null;
+    setRows([]);
+    setOlderCursor(null);
+    setHasOlder(false);
+    void (async () => {
+      let lastSeq = 0;
       try {
-        const row = JSON.parse(ev.data) as StreamRow;
-        setRows((prev) => (prev.some((r) => r.seq === row.seq) ? prev : [...prev, row]));
-        if (row.kind === "agent") {
-          setOverlays((prev) => {
-            if (!row.senderMemberId || !prev[row.senderMemberId]) return prev;
-            const next = { ...prev };
-            delete next[row.senderMemberId];
-            return next;
-          });
+        const d = await jcall<{ messages: StreamRow[] }>("GET", `/api/zhiyu/rooms/${roomId}/messages?tail=200`);
+        if (cancelled) return;
+        const msgs = d.messages ?? [];
+        if (msgs.length) {
+          setRows(msgs);
+          const first = msgs[0];
+          const last = msgs[msgs.length - 1];
+          if (last) lastSeq = last.seq;
+          if (first) setOlderCursor(first.seq);
+          setHasOlder(msgs.length >= 200);
         }
-        if (row.kind === "system" && row.meta && ["member_joined", "member_left", "member_removed", "take_over", "hand_back", "room_ended"].includes(String(row.meta.event))) {
-          void load();
-        }
-      } catch { /* malformed frame */ }
-    };
-    es.addEventListener("overlay", (ev) => {
-      try {
-        const o = JSON.parse((ev as MessageEvent).data) as { type: string; memberId: string; display?: string; delta?: string; outcome?: string };
-        if (o.type === "agent_start") {
-          setOverlays((prev) => ({ ...prev, [o.memberId]: { memberId: o.memberId, display: o.display ?? "", text: "", startedAt: Date.now() } }));
-        } else if (o.type === "agent_delta") {
-          setOverlays((prev) => {
-            const cur = prev[o.memberId];
-            if (!cur) return prev;
-            return { ...prev, [o.memberId]: { ...cur, text: cur.text + (o.delta ?? "") } };
-          });
-        } else if (o.type === "agent_done") {
-          setOverlays((prev) => {
-            const next = { ...prev };
-            delete next[o.memberId];
-            return next;
-          });
-        }
-      } catch { /* malformed overlay */ }
-    });
+      } catch {
+        // Tail prefetch is best-effort: the SSE pump still delivers the tail,
+        // it just costs a full replay than a windowed first paint.
+      }
+      if (cancelled) return;
+      es = new EventSource(`/api/zhiyu/rooms/${roomId}/events${lastSeq ? `?after=${lastSeq}` : ""}`);
+      es.onopen = () => setStreamOpen(true);
+      es.onmessage = (ev) => {
+        try {
+          const row = JSON.parse(ev.data) as StreamRow;
+          setRows((prev) => (prev.some((r) => r.seq === row.seq) ? prev : [...prev, row]));
+          if (row.kind === "agent") {
+            setOverlays((prev) => {
+              if (!row.senderMemberId || !prev[row.senderMemberId]) return prev;
+              const next = { ...prev };
+              delete next[row.senderMemberId];
+              return next;
+            });
+          }
+          if (row.kind === "system" && row.meta && ["member_joined", "member_left", "member_removed", "take_over", "hand_back", "room_ended"].includes(String(row.meta.event))) {
+            void load();
+          }
+        } catch { /* malformed frame */ }
+      };
+      es.addEventListener("overlay", (ev) => {
+        try {
+          const o = JSON.parse((ev as MessageEvent).data) as { type: string; memberId: string; display?: string; delta?: string; outcome?: string };
+          if (o.type === "agent_start") {
+            setOverlays((prev) => ({ ...prev, [o.memberId]: { memberId: o.memberId, display: o.display ?? "", text: "", startedAt: Date.now() } }));
+          } else if (o.type === "agent_delta") {
+            setOverlays((prev) => {
+              const cur = prev[o.memberId];
+              if (!cur) return prev;
+              return { ...prev, [o.memberId]: { ...cur, text: cur.text + (o.delta ?? "") } };
+            });
+          } else if (o.type === "agent_done") {
+            setOverlays((prev) => {
+              const next = { ...prev };
+              delete next[o.memberId];
+              return next;
+            });
+          }
+        } catch { /* malformed overlay */ }
+      });
+    })();
     return () => {
-      es.close();
+      cancelled = true;
+      es?.close();
       setStreamOpen(false);
     };
   }, [roomId, load]);
 
+  // Load one earlier window and PREPEND it. The prepend must not yank the
+  // reader to the bottom, so the follow-the-stream scroll is skipped once.
+  const loadEarlier = useCallback(async () => {
+    if (!olderCursor || loadingOlder) return;
+    setLoadingOlder(true);
+    skipScrollRef.current = true;
+    try {
+      const d = await jcall<{ messages: StreamRow[] }>("GET", `/api/zhiyu/rooms/${roomId}/messages?before=${olderCursor}&limit=200`);
+      const msgs = d.messages ?? [];
+      const first = msgs[0];
+      if (!first) {
+        setHasOlder(false);
+        return;
+      }
+      setRows((prev) => {
+        const seen = new Set(prev.map((r) => r.seq));
+        return [...msgs.filter((m) => !seen.has(m.seq)), ...prev];
+      });
+      setOlderCursor(first.seq);
+      setHasOlder(msgs.length >= 200);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setLoadingOlder(false);
+    }
+  }, [olderCursor, loadingOlder, roomId]);
+
   // biome-ignore lint/correctness/useExhaustiveDependencies: rows/overlays are intentional re-scroll triggers, not values the effect body reads
   useEffect(() => {
+    if (skipScrollRef.current) {
+      skipScrollRef.current = false; // a prepend keeps the reader where they were
+      return;
+    }
     bottomRef.current?.scrollIntoView({ block: "end" });
   }, [rows, overlays]);
 
@@ -314,6 +388,49 @@ export function ZhiyuRoomPage() {
     void reloadFleetSubs();
   }, [reloadFleetSubs]);
 
+  // Room memory panel (add-memory-visible-ux 任务 4). Owner-only collapsible
+  // "what this room remembers": reads the existing /api/memory/entries proxy
+  // with the room's project (the owner person token only ever reaches their
+  // own root — the proxy IS the permission boundary, D4). Members and guests
+  // get zero render (hard privacy spec: not rendered, not greyed out).
+  interface RoomMemoryEntry {
+    path: string;
+    title: string;
+    layer?: string;
+    ts?: string;
+    metadata?: { lane?: string; harness?: string } | null;
+  }
+  const [memOpen, setMemOpen] = useState(false);
+  const [memEntries, setMemEntries] = useState<RoomMemoryEntry[] | null>(null);
+  const [memLoading, setMemLoading] = useState(false);
+  const [memOff, setMemOff] = useState(false);
+  const memLoadedRef = useRef(false);
+  const loadRoomMemory = useCallback(async () => {
+    if (memLoadedRef.current) return;
+    memLoadedRef.current = true;
+    setMemLoading(true);
+    try {
+      const out = await jcall<{ items?: RoomMemoryEntry[] }>(
+        "GET",
+        `/api/memory/entries?project=${encodeURIComponent(`room-${roomId}`)}`,
+      );
+      setMemEntries(Array.isArray(out.items) ? out.items : []);
+      setMemOff(false);
+    } catch {
+      // Explanatory degrade (memoryOff-style): say why it's blank, and allow
+      // a fresh attempt on the next expand instead of a dead panel.
+      setMemEntries([]);
+      setMemOff(true);
+      memLoadedRef.current = false;
+    } finally {
+      setMemLoading(false);
+    }
+  }, [roomId]);
+  useEffect(() => {
+    if (!isOwner || !memOpen) return;
+    void loadRoomMemory();
+  }, [isOwner, memOpen, loadRoomMemory]);
+
   const label = (row: StreamRow): string => {
     if (row.provenance) return t("zhiyu.room.hatchedSender");
     const m = row.senderMemberId ? memberById.get(row.senderMemberId) : null;
@@ -334,6 +451,24 @@ export function ZhiyuRoomPage() {
     } catch (err) {
       setError((err as Error).message);
       setComposer(content);
+    }
+  };
+
+  // Private window composer (add-zhiyu-private-window-send): member-only —
+  // guests have no user seat and the endpoint refuses them server-side too.
+  const [privateDraft, setPrivateDraft] = useState("");
+  const [privateBusy, setPrivateBusy] = useState(false);
+  const sendPrivate = async () => {
+    const content = privateDraft.trim();
+    if (!content || privateBusy) return;
+    setPrivateBusy(true);
+    try {
+      await jcall("POST", `/api/zhiyu/rooms/${roomId}/private`, { content });
+      setPrivateDraft("");
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setPrivateBusy(false);
     }
   };
 
@@ -429,6 +564,19 @@ export function ZhiyuRoomPage() {
         {error && <div className="mx-4 mt-2 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</div>}
 
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3" data-testid="zhiyu-stream">
+          {hasOlder && (
+            <div className="mb-2 flex justify-center">
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => void loadEarlier()}
+                disabled={loadingOlder}
+                data-testid="zhiyu-load-earlier"
+              >
+                {loadingOlder ? t("zhiyu.room.loadingEarlier") : t("zhiyu.room.loadEarlier")}
+              </Button>
+            </div>
+          )}
           {!streamOpen && visibleRows.length === 0 && (
             <div className="flex flex-col gap-2 py-4" data-testid="zhiyu-stream-loading">
               <Skeleton className="h-10 w-3/5" />
@@ -438,7 +586,16 @@ export function ZhiyuRoomPage() {
           )}
           {visibleRows.map((row) => {
             if (row.kind === "system" || row.kind === "event") {
-              const key = String(row.meta?.event ?? "");
+              // Busy-vs-broken (clarify-zhiyu-guest-failure-copy): the server
+              // marks 429/5xx/connection failures retryable, and the room should
+              // say "正忙，稍后再点" instead of a flat failure.
+              const baseKey = String(row.meta?.event ?? "");
+              const key =
+                baseKey === "agent_failed" && row.meta?.retryable === true
+                  ? "agent_failed_retryable"
+                  : baseKey === "settle_unbilled" && row.meta?.expected === true
+                    ? "settle_unbilled_expected"
+                    : baseKey;
               // A system row whose content IS the message (e.g. the guest
               // greeting) renders its text; meta-only rows keep the label.
               return (
@@ -488,6 +645,25 @@ export function ZhiyuRoomPage() {
                   </li>
                 ))}
               </ul>
+            )}
+            {me && me.kind === "user" && (
+              <div className="mt-2 flex gap-2" data-testid="zhiyu-private-composer">
+                <Input
+                  value={privateDraft}
+                  onChange={(e) => setPrivateDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey) {
+                      e.preventDefault();
+                      void sendPrivate();
+                    }
+                  }}
+                  placeholder={t("zhiyu.room.privatePlaceholder")}
+                  className="h-8 text-sm"
+                />
+                <Button size="sm" onClick={() => void sendPrivate()} disabled={privateBusy || !privateDraft.trim()}>
+                  {privateBusy ? "…" : t("zhiyu.room.send")}
+                </Button>
+              </div>
             )}
           </div>
         )}
@@ -647,6 +823,51 @@ export function ZhiyuRoomPage() {
             </div>
           </div>
         )}
+
+        {/* Room memory (add-memory-visible-ux 任务 4): owner-gated zero-render —
+            the whole subtree exists only under isOwner, members/guests never
+            even get a disabled shell (spec: 不渲染，非置灰). */}
+        {isOwner && (
+          <div className="mt-4 border-t pt-3" data-testid="zy-room-memory">
+            <button
+              type="button"
+              className="flex w-full items-center justify-between text-left text-xs font-medium"
+              onClick={() => setMemOpen((v) => !v)}
+              data-testid="zy-room-memory-toggle"
+            >
+              {t("zhiyu.room.memory.title")}
+              <span className="text-muted-foreground">{memOpen ? "−" : "+"}</span>
+            </button>
+            {memOpen && (
+              <div className="mt-1.5" data-testid="zy-room-memory-body">
+                {memLoading && <p className="text-xs text-muted-foreground">…</p>}
+                {!memLoading && memOff && (
+                  <p className="text-xs text-muted-foreground">{t("zhiyu.room.memory.off")}</p>
+                )}
+                {!memLoading && !memOff && memEntries != null && memEntries.length === 0 && (
+                  <p className="text-xs text-muted-foreground">{t("zhiyu.room.memory.empty")}</p>
+                )}
+                {!memLoading && !memOff && memEntries != null && memEntries.length > 0 && (
+                  <ul className="space-y-1">
+                    {memEntries.map((e) => (
+                      <li key={e.path} className="rounded-md border px-2 py-1 text-xs" data-testid="zy-room-memory-entry">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="min-w-0 truncate font-medium">{e.title}</span>
+                          <span className="shrink-0 text-muted-foreground">{String(e.ts ?? "").slice(0, 10)}</span>
+                        </div>
+                        {e.metadata?.lane === "zhiyu" && (
+                          <span className="mt-0.5 inline-block rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground">
+                            {t("zhiyu.room.memory.turnBadge")}
+                          </span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+          </div>
+        )}
       </aside>
 
       <Dialog open={inviteOpen} onOpenChange={setInviteOpen}>
@@ -709,6 +930,19 @@ export function ZhiyuRoomPage() {
                 <Input type="number" min={1} value={budgetForm} onChange={(e) => setBudgetForm(e.target.value)} placeholder={t("zhiyu.settings.budgetPlaceholder")} />
               </div>
             </div>
+            <div className="space-y-1.5">
+              <Label>{t("zhiyu.settings.billingMode")}</Label>
+              <select
+                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                value={billingModeForm}
+                onChange={(e) => setBillingModeForm(e.target.value as "billed" | "showcase")}
+                data-testid="zhiyu-settings-billing-mode"
+              >
+                <option value="billed">{t("zhiyu.settings.billingModeBilled")}</option>
+                <option value="showcase">{t("zhiyu.settings.billingModeShowcase")}</option>
+              </select>
+              <p className="text-xs text-muted-foreground">{t("zhiyu.settings.billingModeHint")}</p>
+            </div>
             <div className="flex gap-2">
               <Button
                 variant="outline"
@@ -718,6 +952,7 @@ export function ZhiyuRoomPage() {
                       await jcall("PATCH", `/api/zhiyu/rooms/${roomId}`, {
                         ...(capForm.trim() ? { replyCap: Number(capForm) } : { replyCap: null }),
                         ...(budgetForm.trim() ? { dailyBudgetTurns: Number(budgetForm) } : { dailyBudgetTurns: null }),
+                        ...(billingModeForm ? { billingMode: billingModeForm } : {}),
                       });
                       await load();
                     } catch (err) {

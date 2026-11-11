@@ -411,9 +411,48 @@ worker is available, tasks never touch the interactive runtime. Workers share
 the cell's composed profile (same home/patches/credentials), idle-reap after
 5 minutes, and pool-state changes broadcast as `worker_pool` events.
 
-fd-prod **keeps `TASK_WORKER_MAX=0`** until node capacity allows (the node's
-4GB OOM history — each worker is one more dsh child). The local/demo machine
-sets `TASK_WORKER_MAX=3` in `.env` for the parallel fan-out picture.
+fd-prod runs **`TASK_WORKER_MAX=3`** (GitOps source of truth:
+`fd-infra-deploy/all-services/prod/platform.yaml` — `0` → `1` → `3`, the last
+step because one slot cannot serve more than one persona). The 4GB-OOM history
+that once held this at 0 is no longer the binding constraint: the cell limit was
+raised 4Gi → 7Gi for exactly this (`harden-fleet-execution-economics` 2.3), and
+the wake-admission gate compares `used + footprint` against `limit × (1 − 0.15)`
+— at 4Gi that arithmetic refused every wake, which is what made the 2026-11-08
+`worker=2` trial idle for 608s. Rollback is `"1"`, or `"0"` for pure serial.
+
+**The pool being active changes which executor owns ordering.** With `N>0` the
+pool dispatcher claims queued tasks straight into `beginExecution` and never
+enters the serial chain — so the serial chain's human-priority ordering
+(`fix-main-chain-human-priority`, shipped while the pool was at 0) does not
+apply under the pool. The pool-side equivalent is `QUEUE_HUMAN_PRIORITY` below,
+and **it is not set in production today**: dispatch is FIFO.
+
+### Incident escape hatches — the knobs you need *while* the incident is live
+
+These five have a default that is already in force, so the only way to find the
+off switch is this table. Four of them shipped on 2026-11-09 documented only in
+source comments; `169 of 233` env reads still have no entry in `.env.example`.
+Turn them on/off in the platform `.env` (local/docker) or the `platform-config`
+ConfigMap (in-cluster, `fd-infra-deploy`) **and roll the pod** — they are read at
+process start, not per request.
+
+| Symptom | Knob | Action |
+|---|---|---|
+| Fleet turns cancelled "too early" (context pressure收口) | `FLEET_EARLY_STOP` | `=0` disables the whole early-stop policy, restoring the full turn budget. Default ON — the live threshold is **4** compactions past >= 60s (`EARLY_STOP_COMPACTIONS`, lowered from 6 after a 5-compaction round still burned the full 600s). It exists because one doomed turn held the cell's serial slot for 600s and pushed `oldestQueuedMs` to 17-25 min |
+| An operator's run-now sits in the queue for minutes | `QUEUE_HUMAN_PRIORITY` | `=1` makes human-fired tasks outrank cadence fires in the pool. **Not set in production today, so dispatch is FIFO.** Note the reserved extra slot remains human-*wake*-only, so a run-now'd cadence task still needs a normal slot to free — ordering is not a capacity grant (`fix-operator-ignition-priority`) |
+| "Why did that task never enter the pool?" | `WORKER_POOL_DEBUG` | `=1` logs every dispatcher claim/fallback decision. Default OFF. Set it *before* forming a theory — without it the decisions are entirely untraced |
+| `/api/gateway/status` reports a cell `near`/`over` on disk | `CELL_DISK_SOFT_MB` / `CELL_DISK_HARD_MB` | Defaults 512 / 2048 MiB, sized from a 1051 MiB real cell on a 30 GiB node. This only *reports* — refusing writes at the hard line is still open (`budget-cell-disk-usage` 2.2), so the node-side fix is the kubelet reservation in that change's §3 |
+| A daily/weekly round silently never ran | `QUEUE_STALE_EXEMPT_MIN_PERIOD_MS` | Rounds whose period reaches this floor (default 6h) are **never** age-dropped — losing one costs a whole period. Set it lower to let more rounds be dropped, higher to protect more. Independent of `QUEUE_MAX_AGE_MS` on purpose (see `.env.example`) |
+
+`/readyz` reads `oldestQueuedMs: null` in two different situations — no cell
+answered, **or** every queued round is exempt from dropping. Use `queuedExempt`
+(from the same payload) to tell them apart before concluding a cell is dead.
+
+If a cell is `over` and the node is already oscillating, do not wait for the
+write-refusal layer: add the node's `ephemeral-storage` reservation and raise
+`evictionHard` first (`budget-cell-disk-usage` task 3.1), then have the tenant
+export and clear. **The platform never deletes workspace content** — it is the
+user's real output.
 
 ### Mission Control console (MC bridge) — mission-control-bridge
 
@@ -558,6 +597,110 @@ Follow-ups (out of scope here): A2 — the official `dsh-browser-use` family as 
 dsh layer bundle (pair with `port-dsh-0.2.1`, replacing this A1 MCP lane with
 the same tool semantics); the browser viewer panel (needs the app's own shell
 UI — dsh-web-app ships one but is out of scope); computer use.
+
+#### Shared browser lane (pod-level service) — slim-browser-lane-footprint
+
+On a pod that hosts several cells, the per-cell shape above is the wrong billing
+unit: every cell carried a stdio shim (~50MB) plus a `@playwright/mcp` child
+(~120MB) while **zero chromium ran** — measured 3102Mi/4Gi on fd-prod with four
+idle cells, ~640MB of it this lane. The shared shape spends that once per pod.
+
+**Two shapes, one gate.** `writeMcpPatch` picks the shape at patch-write time:
+
+| env | shape | patch entry |
+|---|---|---|
+| `BROWSER_SHARED_MCP_URL` set | shared (pod service) | `{transport: "streamable-http", url}` — no stdio command, no `BROWSER_OUTPUT_DIR` |
+| otherwise | per-cell (shim) | `command: node server/browser-mcp.js` + `BROWSER_OUTPUT_DIR` (unchanged) |
+| `BROWSER_LANE=off` | absent | entry omitted, in **either** shape |
+
+> Measured fact (2026-11-08, local run against the pinned 0.0.80 tree): its
+> `--port` mode answers on **both** `/mcp` (streamable-http) and `/sse` (legacy
+> SSE) — design D2's "SSE only" premise does not hold for this pin. The
+> frontend is still required (cell identity, artifact routing, supervision are
+> ours, not the CLI's), and it speaks SSE as designed; switching its upstream
+> leg to `/mcp` later would be a simplification, not a behaviour change.
+>
+> Two CLI flags are load-bearing and must not be dropped:
+> `--host 127.0.0.1` **plus** `--allowed-hosts 127.0.0.1:<port>` (the CLI's
+> Host-header guard 403s without the port-bearing entry even when bound to
+> loopback) and `--allow-unrestricted-file-access` (the CLI sandboxes writes to
+> its cwd, and this service writes into per-cell workspaces). Both were found
+> by the local smoke, not by the unit lane.
+
+**The service** (`server/browser-lane-service.js`, one per pod, loopback only):
+spawns and supervises ONE `@playwright/mcp --port` (SSE), accepts
+streamable-http sessions from cells, and bridges each cell session onto its own
+upstream SSE session. Env: `BROWSER_SHARED_PORT` (9310), `BROWSER_SHARED_HOST`
+(127.0.0.1), `BROWSER_SHARED_UPSTREAM_PORT` (9311), `BROWSER_SHARED_OUTPUT_ROOT`
+(shared `--output-dir`), `BROWSER_SHARED_CALL_TIMEOUT_MS` (600000), plus the
+same `BROWSER_MCP_CLI` / `PLAYWRIGHT_BROWSERS_PATH` / `BROWSER_CDP_ENDPOINT` /
+`BROWSER_HEADLESS` / `BROWSER_SANDBOX` the shim honors and `CELL_DATA_ROOT` for
+attribution. `BROWSER_SHARED_UPSTREAM_URL` attaches to an existing SSE endpoint
+instead of spawning (tests, or an operator-run CLI).
+
+**Isolation is per SESSION, not per process.** Playwright MCP's `--port` mode
+gives every HTTP session its own browser context, and the service never passes
+`--shared-browser-context`; `--isolated` keeps the profile in memory so a
+pod-level browser leaves no cookie jar on disk. One chromium, many contexts:
+cookies, login state, tabs and downloads never cross cells.
+> Decided (2026-11-08): isolation is per SESSION. Login state persists for the
+> duration of one agent session and a later session of the same cell starts
+> clean — the deliberate cost of never writing a shared profile to disk, which
+> would otherwise be cross-cell readable state. The `browser-use` delta's
+> "login persists across sessions in one cell" scenario was rewritten to match.
+
+**Artifacts follow the calling cell.** The service resolves the caller from the
+CONNECTION (its peer process: socket inode → pid → cwd/cmdline → the 16-hex cell
+dir under `CELL_DATA_ROOT`), never from a header or query the client writes.
+> Prerequisite in a two-container pod: `shareProcessNamespace: true`. Cells are
+> children of the platform process, so a sidecar with its own PID namespace sees
+> no cell process at all and every artifact would land in an `unowned-*` dir
+> (checked by the deployment unit test). It
+then rewrites `filename`/`saveAs` to an absolute path under
+`<CELL_DATA_ROOT>/<cellId>/workspace/browser/` and sweeps auto-named files a call
+produced into the same dir — inside the workspace `/api/files` serves, so the
+owning cell sees them and no other cell can.
+
+**Sessions are retired server-side.** dsh's MCP client defines
+`terminateSession()` (the DELETE that would end a session) but never calls it —
+its teardown only closes the transport locally. On a shared pod that would leak
+one session (and one browser context) per cell restart, so the service reaps
+sessions idle longer than `BROWSER_SHARED_SESSION_IDLE_MS` (default 30 min,
+`0` disables; sweep every `BROWSER_SHARED_SESSION_SWEEP_MS`, default 60s) and
+logs the retired cell. An actively used session touches the service constantly
+and is never reaped; `/healthz` reports per-session `idleMs`.
+
+**Degrade, never fall back.** If the service or its upstream is down, cells get
+the ordinary MCP failure path (tools grey out, reason logged, other tools
+unaffected) and NO per-cell playwright is spawned — falling back would silently
+restore the footprint this change removes. The service supervises its CLI with
+exponential backoff, so recovery needs no cell restart.
+
+**Gray rollout.** `BROWSER_SHARED_CELLS` narrows the shared shape to a comma list
+of owner emails (`*`/unset = all). An unlisted cell keeps its per-cell browser
+process, so a rollout can start with one real cell and no cell ever loses the
+lane; deleting an address moves that cell back. Remove the env (or set `*`) when
+the rollout completes.
+
+**Deployment.** `k8s/deployment.yaml` (this repo, design of record) carries a
+`browser-lane` container and the two platform envs. The LIVE `fd-prod` manifest
+lives in the `fd-infra-deploy` GitOps repo — add the same container there and
+`BROWSER_SHARED_MCP_URL=http://127.0.0.1:9310/mcp` +
+`BROWSER_SHARED_OUTPUT_ROOT=/data/browser-lane` to `platform-config`, then bike
+one test cell first (tool surface / artifacts / degrade walkthrough), then all.
+
+**Rollback = delete the env.** Removing `BROWSER_SHARED_MCP_URL` from
+`platform-config` makes the next patch write go back to the per-cell stdio shape;
+no image rollback needed. Stop (or scale to 0) the `browser-lane` container too
+so the pod stops paying for an unused service.
+
+**Observability.** `/healthz` on the gateway reports
+`browserLane: {reachable, url}` when the env is set; the memory face
+(`/api/monitoring/memory`) carries a `browserLane` footprint row (the service
+plus its CLI) whose `reachable` flag greys the row in the ops cockpit when the
+lane is down. Tests: `scripts/test-browser-lane-{service,supervisor,manifest}.mjs`
+(unit lane) and `scripts/smoke-browser-lane-shared.mjs` (image lane: real
+navigation + artifact routing + two-session isolation).
 
 ### Web search relay (operator-side service)
 
@@ -1026,6 +1169,46 @@ The startup window is generous (`startupProbe` allows several minutes) because t
 | ArgoCD shows `OutOfSync` on `Namespace` | Harmless — `CreateNamespace=true` created it; ArgoCD will self-heal. Or `make argocd-sync`. |
 | Image built with mac binaries | `.dockerignore` wasn't in the build context, or you built from a dir with stale `resources/`. Rebuild from a clean checkout. |
 | CI loop (workflow re-triggers itself) | The `paths:` filter excludes `k8s/**` and the commit message has `[skip ci]`. If you edit the filter, keep both guards. |
+
+---
+
+## Unit suite (local)
+
+```bash
+npm run test:unit        # node --test --test-concurrency=1 scripts/test-*.mjs
+```
+
+Three prerequisites are **not** obvious and each one fails in a way that looks
+like a code regression (all hit on 2026-11-08):
+
+**1. Batch it.** A single run over all ~450 files gets interrupted (hundreds of
+cancelled, not failed). Split and run sequentially:
+
+```bash
+ls scripts/test-*.mjs | sort | split -l 40 - /tmp/batch-
+for b in /tmp/batch-*; do node --test --test-concurrency=1 $(cat $b); done
+```
+
+**2. `DSH_BIN` must point at a complete dsh runtime.** `scripts/test-session-resume.mjs`
+boots real dsh children; they resolve the profile's declared bundles
+(`@platform/supply-probe-bundle`, shipped as `dsh-matrix/samples/…`) **only** from
+the profile's own `node_modules`, which `dsh-profile.js` sources from
+`DSH_BIN`'s tree and otherwise from this repo's `node_modules` — where that
+package does not exist. Symptom: four resume tests fail together with
+`dsh: cannot resolve profile bundle "@platform/supply-probe-bundle"`.
+
+```bash
+DSH_BIN=$PWD/dsh-matrix/node_modules/@deepseek-ai/dsh/lib/bin.js npm run test:unit
+# or: (cd dsh-matrix && npm install)   # brings the file: sample dependency in
+```
+
+**3. `web/dist` must exist** for `scripts/test-cell-gateway.mjs` — the gateway
+serves the SPA shell to anonymous browsers, so a tree without a built `web/dist`
+returns 404 and the test reads as a broken route. `npm run web:build` once (or
+point at any existing build) before running the suite in a fresh worktree.
+
+Run from the repo root, never from a worktree that lacks `node_modules`,
+`dsh-matrix/node_modules` and `web/dist`.
 
 ---
 
@@ -2102,3 +2285,20 @@ node scripts/probe-deployment-secrets.mjs
 触发组合并读 child home 凭据文件断言键值在位 → 再用一个 store 无法解析的引用重部署，
 断言组合失败文案带缺失名 → 清理 registry 条目并下架 pack。**旧平台**（未含本变更）上探针
 会在部署面检查处明确报「platform does not run add-deployment-secrets yet」。
+
+## Push-time lint gate (release-line-hygiene)
+
+`release/cell-session-persona` 是多人共用的发布分支。推送前有一个钩子只检查**本次推送改动的文件**：
+
+```bash
+npx biome check --write <改动的文件>   # 先自动修一版，再人工收尾
+git push                               # 通过即静默；红则指名文件与修法
+
+SKIP_LINT_HOOK=1 git push              # 紧急逃生（CI 仍会红）
+```
+
+出片前仍应跑一次 `npm run lint`（全仓）：那个是全量的最终判据，钩子只挡"本次引入"。
+
+## 出片车间的 CI 是排队的
+
+镜像仓同一 ref 上的 CI **串行排队**，不会互相取消（单测真跑 ~26 分钟，多人并行出片时"后推顶前推"会让先开始的永远跑不完）。所以连推两次快照时，第二次会 `queued` 等第一次结束——这是预期，不是卡住。

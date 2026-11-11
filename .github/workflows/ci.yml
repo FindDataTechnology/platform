@@ -11,15 +11,32 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# QUEUED, not cancelling (openspec: queue-release-ci-runs).
+# The unit step really runs for ~26 minutes, and this workspace is worked by
+# several sessions in parallel, each cutting its own snapshot. With
+# `cancel-in-progress: true` the run that started first is almost always killed
+# mid-unit-test by the next push — measured four times on 2026-11-09 alone. That
+# does not save resources, it makes image builds unusable and burns a full CI
+# round each time. Runs on the same ref now queue; different refs still parallel.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   gates:
     name: lint → typecheck → unit → locales → build → e2e (fast)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # Measured, not guessed. The UNIT step alone runs ~63 min on a fresh
+    # 2-core runner (run 42630983629, 2026-11-09) — the suite spawns servers
+    # and dsh children, and every case is serialised by --test-concurrency=1
+    # because the tests share global state. With the old 90-minute ceiling that
+    # left ~27 min for build + e2e, i.e. one slow case away from a job kill that
+    # looks exactly like a product failure. 120 buys headroom without changing
+    # any semantics. Raising this is a stop-gap: the real fix is sharding the
+    # unit suite or trimming its slowest server-spawning cases (capacity work,
+    # tracked separately) — a shard split has to be done carefully BECAUSE the
+    # serial constraint is what keeps those tests deterministic.
+    timeout-minutes: 120
 
     steps:
       - uses: actions/checkout@v4
@@ -40,8 +57,48 @@ jobs:
       - name: Lint (Biome)
         run: npm run lint
 
+      # release-line-hygiene: the same judgement the local pre-push hook makes,
+      # over the pushed range. It exists because a pusher without the hook (or
+      # with SKIP_LINT_HOOK=1) would otherwise ship lint-red code and block the
+      # IMAGE build — where the submit already left the machine and someone else
+      # has to clear it. Scoped to the changed files so pre-existing debt in
+      # untouched files never turns this red.
+      - name: Lint (pushed range)
+        if: github.event_name == 'push'
+        run: node scripts/lint-changed.mjs --range "${{ github.event.before }}..${{ github.sha }}"
+
       - name: dsh adapter boundary (ADR-0023)
         run: node scripts/lint-dsh-adapter.mjs
+
+      # publish-surface-hygiene: the open-source snapshot is what goes to the public
+      # docs repo and what the release chain builds the image from. Its forbidden-pattern
+      # scan is the only thing between an internal name and a public commit, yet nothing
+      # in CI ran it — only a human at release time. That is exactly how
+      # docs/deploy-record-personal-agent-2026-11-10.md (internal registry, gitops repo,
+      # production pod name) broke the build on 2026-11-10 without anyone noticing: the
+      # whole release path was dead until someone tried to cut an image. ~6s, no deps.
+      #
+      # The `if` is load-bearing, not defensive: the built snapshot deliberately does not
+      # contain this script (`scripts/make-public-snapshot.mjs` is in EXCLUDE_PATHS), so in
+      # the mirror repo where CI also runs the file is absent and this step must no-op
+      # instead of failing on a missing module. gitleaks is skipped here — it is not on the
+      # runner, and the secret scan already runs as part of a real release.
+      # spec-constant agreement: a number that binds behaviour must live in BOTH
+      # the spec (the contract people read) and the code (what runs). On
+      # 2026-11-11 the wrap-up salvage budget had drifted — spec said 90 seconds,
+      # code ran 240 — for a full day, silently: the code change was deliberate
+      # and recorded in the ledger, but the spec never followed, so anyone writing
+      # an acceptance check from the contract would be 2.7x off. ~50ms, no deps,
+      # and the files it reads all ship in the public snapshot (verified by
+      # running it inside a built snapshot), so it gates the mirror repo too.
+      - name: Spec ↔ code constants
+        run: node scripts/check-spec-constants.mjs
+
+      - name: Publish surface (snapshot gate)
+        if: hashFiles('scripts/make-public-snapshot.mjs') != ''
+        env:
+          SNAPSHOT_SKIP_LINE_CHECK: "1"
+        run: node scripts/make-public-snapshot.mjs --ref HEAD --out dist-opensource/ci-check --skip-gitleaks
 
       # Must precede typecheck/build: web's tsc (TS 5.7) resolves from
       # web/node_modules — without this, npm falls back to the root
@@ -59,47 +116,46 @@ jobs:
         run: npm run typecheck
 
       # The unit suites AND the e2e server spawn the dsh runtime child
-      # (dsh-bridge.js COMMAND) — install it before unit, not only for e2e;
-      # pinned to the same rc line the homebrew/dev installs use. The server
-      # only patches an existing profile, so bootstrap it like a fresh machine
-      # (dsh needs pnpm on PATH to manage profile plugins). The bundle version
-      # must be pinned: the unpinned add resolves dsh-base 0.0.1-rc.1, whose
-      # dep dsh-user-interaction is not published (404).
-      - name: Install dsh runtime CLI + platform profile
+      # (dsh-bridge.js COMMAND), so the shared install has to exist before
+      # unit. This replicates the IMAGE's recipe (Dockerfile) rather than the
+      # retired `dsh plugin add` + pnpm dance: one `npm ci` from the frozen
+      # dsh-matrix lock, then the profile's node_modules is a SYMLINK onto it.
+      #
+      # Generation matters more than anything else here. The old bootstrap
+      # pinned dsh/dsh-base 0.1.1-rc.2 and sdk-jsonrpc-server 0.0.1-rc.5 while
+      # the repo, dsh-matrix and the image had all moved to 0.2.0-rc.2, so the
+      # composed profile was 0.1.1 plugins on a 0.2.0 harness: every plugin
+      # failed its peer range ("Plugin @deepseek-ai/dsh-llm@0.1.1-rc.2 is
+      # incompatible with dsh 0.2.0-rc.2"), got disabled, `tools`/`systemPrompt`
+      # never came up, /api/ready never answered, and the e2e suite could not
+      # run on CI at all (run 42457279018, 2026-11-08). The matrix lock is the
+      # single version truth (ADR-0007/0023) — never hand-pin here again.
+      - name: Install dsh runtime + platform profile from the matrix
         run: |
-          npm install -g @deepseek-ai/dsh@0.1.1-rc.2 pnpm@10.18.3
-          # Bootstrap a fresh-machine profile (verified recipe; the dev profile
-          # was hand-built and server.js only patches an existing profile):
-          # 1. bundle add initializes the profile but fails on pnpm 10's
-          #    native build gate -> allowlist the builds, complete the install
-          # 2. the jsonrpc-server plugin (what dsh-bridge talks to) is NOT in
-          #    the dsh-base bundle -> install it + insert via cordis.patch.yml;
-          #    it imports dsh-sdk-protocol without declaring it -> add that too
-          dsh plugin --profile platform add @deepseek-ai/dsh-base@0.1.1-rc.2 || true
-          node -e '
-            const fs = require("fs");
-            const p = `${process.env.HOME}/.dsh/profiles/platform/package.json`;
-            const j = JSON.parse(fs.readFileSync(p, "utf8"));
-            j.pnpm = j.pnpm || {};
-            j.pnpm.onlyBuiltDependencies = [
-              "@deepseek-ai/dsh-subprocess-local",
-              "@google/genai",
-              "koffi",
-              "node-pty",
-              "protobufjs",
-            ];
-            fs.writeFileSync(p, JSON.stringify(j, null, 2));
-          '
-          pnpm --dir "$HOME/.dsh/profiles/platform" install
-          # hmr pinned to 1.0.16 exactly as dsh-matrix pins it (README: hmr
-          # ≥1.0.17 removed registerConfig, which dsh-app-boot's patch watcher
-          # calls — an unpinned fresh install crashes the runtime at boot).
-          pnpm --dir "$HOME/.dsh/profiles/platform" add @deepseek-ai/cordis-plugin-hmr@1.0.16 @deepseek-ai/dsh-sdk-jsonrpc-server@0.0.1-rc.5 @deepseek-ai/dsh-sdk-protocol@0.1.1-rc.2
-          printf '%s\n' \
-            '- insert:' \
-            '    - id: sdk-jsonrpc-server' \
-            "      name: '@deepseek-ai/dsh-sdk-jsonrpc-server'" \
-            > "$HOME/.dsh/profiles/platform/cordis.patch.yml"
+          mkdir -p "$HOME/.dsh-matrix"
+          cp dsh-matrix/package.json dsh-matrix/package-lock.json "$HOME/.dsh-matrix/"
+          # .npmrc may be absent in the lock tree; copy it only when present.
+          [ -f dsh-matrix/.npmrc ] && cp dsh-matrix/.npmrc "$HOME/.dsh-matrix/" || true
+          cp -r dsh-matrix/samples "$HOME/.dsh-matrix/samples"
+          # npm's resolver exhausts the default heap on this closure (Dockerfile
+          # needs the same bump). Default peer resolution, NO --legacy-peer-deps:
+          # under npm 11 the flag makes npm ci skip every lock entry marked
+          # "peer": true and the dsh rc.2 plugin closure vanishes.
+          NODE_OPTIONS=--max-old-space-size=8192 npm ci --prefix "$HOME/.dsh-matrix"
+          # The profile keeps only its scaffold files and borrows the tree —
+          # exactly the image's seedHome shape, so the hundreds-of-MB closure is
+          # never duplicated per home.
+          mkdir -p "$HOME/.dsh/profiles/platform"
+          cp dsh-profile-template/package.json \
+             dsh-profile-template/pnpm-workspace.yaml \
+             dsh-profile-template/cordis.yml \
+             dsh-profile-template/cordis.patch.yml \
+             "$HOME/.dsh/profiles/platform/"
+          # NOTE: the tree is installed but NOT linked into the shared home yet.
+          # A complete home makes the dsh-dependent UNIT suites spawn a real
+          # child, and that is a separate axis from "can e2e run at all" — this
+          # landing moves only the generation (0.1.1 profile → 0.2.0 matrix) so
+          # a regression is attributable. The probe step below links it.
 
       - name: Unit tests
         run: npm run test:unit
@@ -116,29 +172,64 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       # The e2e server boots the real dsh runtime; that needs a COMPLETE
-      # shared install (see scripts/lib/dsh-available.mjs). The bootstrap
-      # above installs the CLI + profile deps but the bundle level only
-      # materializes when dsh first RUNS a profile (healProfilesModuleFallback)
-      # — until the fresh-machine bootstrap teaches that, gate the runtime
-      # legs instead of failing them.
+      # shared install (see scripts/lib/dsh-available.mjs). The matrix tree from
+      # the bootstrap becomes the shared home HERE — after unit, so unit keeps
+      # the environment it had before this landing (its dsh-dependent suites
+      # skip; that pre-existing gap is tracked separately). --dump-config
+      # composes the profile first: a broken composition then fails in seconds
+      # with a readable error instead of as a 3-minute Playwright timeout.
+      - name: Link the dsh matrix tree into the shared home
+        run: |
+          mkdir -p "$HOME/.dsh/profiles/platform"
+          ln -sfn "$HOME/.dsh-matrix/node_modules" "$HOME/.dsh/profiles/platform/node_modules"
+          ln -sfn "$HOME/.dsh-matrix/node_modules" "$HOME/.dsh/profiles/node_modules"
+          # Invoke the MATRIX tree's own CLI, not whatever is on PATH: the
+          # composing binary and the plugins must be one generation, and the
+          # matrix lock is that generation's single truth. (Removing the old
+          # global install is why `dsh` alone is no longer found — exit 127.)
+          DSH_BIN="$HOME/.dsh-matrix/node_modules/.bin/dsh"
+          echo "dsh: $("$DSH_BIN" --version)"
+          "$DSH_BIN" --profile platform --dump-config > /dev/null
+
       - name: Probe dsh runtime usability
         id: dsh
         run: echo "usable=$(node --input-type=module -e "const { dshRuntimeAvailable } = await import('./scripts/lib/dsh-available.mjs'); process.stdout.write(String(dshRuntimeAvailable()))")" >> "$GITHUB_OUTPUT"
 
       - name: E2E (fast project, offline)
         if: steps.dsh.outputs.usable == 'true'
-        # Advisory for now: the fast suite carries ~4 deterministic spec
-        # failures that fail identically on dev machines (pre-existing debt in
-        # the streaming/composer lanes, tracked via this run's annotations).
-        # Enforced gates are lint/typecheck/unit/locales/build above; flip this
-        # off continue-on-error once those specs are cleared.
-        continue-on-error: true
-        timeout-minutes: 15
+        # ENFORCED (2026-11-08). The suite now runs for real on CI and passes:
+        # run 42471080944 → 653 passed / 2 flaky / 37 skipped / 0 failed (19.0m),
+        # with the gate still advisory, so this green is not the step swallowing
+        # an exit code. Getting here took three separate fixes, recorded so they
+        # are not undone by accident:
+        #   1. the bootstrap installed a 0.1.1-rc.2 profile against a 0.2.0-rc.2
+        #      harness, so every plugin was disabled and /api/ready never
+        #      answered — e2e silently never ran (it was skipped for months);
+        #   2. five specs depended on suite order (projects-automation,
+        #      registry-connect, sso-user-bindings ×2, starter-teams-sequence) —
+        #      each now establishes its own state instead of asserting on a
+        #      global one;
+        #   3. the job's 30-minute ceiling could not fit the chain once e2e ran.
+        # The two flaky specs (session-open, fleets) pass on retry, which is what
+        # `retries: CI ? 2 : 0` exists for; a genuine regression fails all three
+        # attempts and blocks here.
+        timeout-minutes: 45
         run: npm run test:e2e
 
-      - name: E2E skipped (no shared dsh runtime)
+      # The escape hatch is now a FAILURE, not a notice. For months this branch
+      # was a silently-skipped step, so every "green" CI run above it certified a
+      # suite that never executed — the exact false green this landing removed.
+      # The bootstrap composes the profile from dsh-matrix, so on CI the probe
+      # must be true; a `false` here means that step regressed and the gate would
+      # go quiet again. Loud beats green.
+      - name: E2E could not run (runtime unusable)
         if: steps.dsh.outputs.usable != 'true'
-        run: echo "::notice::E2E skipped — shared dsh runtime incomplete on this runner (bundle level missing; see scripts/lib/dsh-available.mjs)"
+        run: |
+          echo "::error::E2E did not run: the shared dsh runtime is not usable on this runner."
+          echo "The bootstrap step composes the profile from dsh-matrix (healProfilesModuleFallback),"
+          echo "so 'usable=false' means that step regressed — not that this runner is special."
+          echo "See scripts/lib/dsh-available.mjs for the two paths the probe checks."
+          exit 1
 
   # dsh-contracts gate (add-dsh-contracts, ADR-0007): when a PR touches the
   # dsh install matrix, the six upstream-behavior contracts run against the

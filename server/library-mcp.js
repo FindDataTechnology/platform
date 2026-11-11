@@ -205,7 +205,7 @@ function toolListLibrary({ collection } = {}) {
   return textOut(lines.join("\n"));
 }
 
-function toolSearchLibrary({ query, collection, doc, limit } = {}) {
+async function toolSearchLibrary({ query, collection, doc, limit } = {}) {
   if (!db.isDbReady()) return errOut("library unavailable (database not open)");
   const allowed = boundedCollectionIds();
   if (collection && allowed && !allowed.has(collection)) {
@@ -214,18 +214,45 @@ function toolSearchLibrary({ query, collection, doc, limit } = {}) {
   if (doc && !isDocInBoundary(String(doc))) {
     return errOut(`document ${JSON.stringify(String(doc))} does not exist`);
   }
-  const hits = search.searchLibrary(String(query ?? ""), {
+  const lexical = search.searchLibrary(String(query ?? ""), {
     collectionId: collection || null,
     docId: doc || null,
     limit: Number(limit) || 10,
   });
+  // Semantic rung: opt-in, and it can only ever ADD candidates or be absent —
+  // never replace the lexical answer. A lane failure downgrades the label, it
+  // does not turn a working search into an error.
+  const semantic = await search.semanticHits(String(query ?? ""), {
+    collectionId: collection || null,
+    docId: doc || null,
+    limit: Number(limit) || 10,
+  });
+  const hits = semantic.ok
+    ? search.fuseRrf(lexical, semantic.hits, Number(limit) || 10)
+    : lexical;
   // Post-filter hits that landed outside the boundary: search spans the whole
   // index, the boundary decides what this caller may see.
   const visible = allowed ? hits.filter((h) => isDocInBoundary(String(h.docId))) : hits;
-  if (!visible.length) return textOut(`No matches for ${JSON.stringify(String(query))}.`);
+  // Which rung answered, stated rather than implied. This build has no semantic
+  // tier, so the rung is always `keyword`; `via` says whether that was the
+  // ranked trigram/unicode61 path or the unranked LIKE escape hatch — an
+  // unranked answer must not look like a ranked one.
+  //
+  // The empty case keeps the label too (library-semantic-rung R3): "no matches"
+  // and "no matches BECAUSE the lane was down" must not read as the same thing.
+  // Dropping the header here made a degraded search indistinguishable from a
+  // clean one — the exact conflation the contract forbids.
+  const header = search.rungHeader(visible, semantic);
+  if (!visible.length) {
+    return textOut(`${header}\nNo matches for ${JSON.stringify(String(query))}.`);
+  }
   return textOut(
-    visible
-      .map((h) => `- ${JSON.stringify(h.name)} [doc_id: ${h.docId}, loc: ${h.loc}]: ${h.snippet}`)
+    [header]
+      .concat(
+        visible.map(
+          (h) => `- ${JSON.stringify(h.name)} [doc_id: ${h.docId}, loc: ${h.loc}]: ${h.snippet}`,
+        ),
+      )
       .join("\n"),
   );
 }
@@ -290,7 +317,7 @@ function buildServer() {
         case "list_library":
           return toolListLibrary(args);
         case "search_library":
-          return toolSearchLibrary(args);
+          return await toolSearchLibrary(args);
         case "read_document":
           return toolReadDocument(args);
         case "fetch_document_file":

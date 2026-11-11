@@ -648,7 +648,9 @@ test.describe("fleet canvas", () => {
 
     // Declared edges only: trigger + handoff; the implicit dispatch grant is
     // never drawn (the aggregate banner carries it above).
-    await expect(canvas.locator(".react-flow__edge")).toHaveCount(2);
+    // Edges are laid out asynchronously after the canvas mounts; the default
+    // 5s expect timeout read 0 on a loaded runner (CI run 42479789722, flaky).
+    await expect(canvas.locator(".react-flow__edge")).toHaveCount(2, { timeout: 15000 });
     await expect(canvas.locator('.react-flow__edge[data-id="cron:0 9 * * *→ceo:trigger"]')).toHaveCount(1);
     const handoff = canvas.locator('.react-flow__edge[data-id="ceo→inv:handoff"]');
     await expect(handoff).toHaveCount(1);
@@ -799,12 +801,160 @@ const RUN_DETAIL = {
   ],
 };
 
+// An open run: the cockpit's stop control only exists while a run is still
+// running (explore P2-6 — the backend could always stop one, the UI had no
+// entry point).
+const RUN_OPEN = {
+  runId: "run_open", rootSource: "cron", rootMemberId: "ceo", rootMemberTitle: "CEO",
+  startedAt: 1000, endedAt: null, durationMs: null, status: "open", turns: 1, okCount: 0, failedCount: 0,
+  usage: { input: 40, output: 8 }, stoppedAt: null, stopReason: null,
+};
+
+const RUN_OPEN_DETAIL = {
+  run: RUN_OPEN,
+  turns: [
+    { id: 11, memberId: "ceo", source: "cron", status: "ok", errorKind: null, error: null, model: "deepseek", startedAt: 1000, endedAt: 2000, sessionId: "cron-ceo-open", turnId: "t_open_ceo", runId: "run_open", parentTurnId: null, edgeKind: null, usage: { input: 40, output: 8 }, traceTurnId: null },
+    { id: 12, memberId: "inv", source: "manual", status: "interrupted", errorKind: null, error: "interrupted", model: "deepseek", startedAt: 2100, endedAt: 2400, sessionId: "task-t_open_inv", turnId: "t_open_inv", runId: "run_open", parentTurnId: "t_open_ceo", edgeKind: "handoff", usage: { input: 0, output: 0 }, traceTurnId: null },
+  ],
+};
+
 const TRACE_INV = [
   { seq: 1, ts: 2300, method: "session.event", eventType: "tool/call", summary: "call", payload: { event: { data: { callId: "c1", name: "web_search", arguments: "{}" } } } },
   { seq: 2, ts: 2500, method: "session.event", eventType: "tool/result", summary: "result", payload: { event: { data: { callId: "c1", resultText: "ok" } } } },
   { seq: 3, ts: 2600, method: "session.event", eventType: "tool/call", summary: "call", payload: { event: { data: { callId: "c2", name: "save_file", arguments: "{}" } } } },
   { seq: 4, ts: 2900, method: "session.event", eventType: "tool/result", summary: "result", payload: { event: { data: { callId: "c2", resultText: "ok" } } } },
 ];
+
+test.describe("fleet run stop", () => {
+  let cancelCalls = 0;
+  test.beforeEach(async ({ page }) => {
+    cancelCalls = 0;
+    await pinLocaleEn(page);
+    await page.route("**/api/fleets", (route) =>
+      route.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify({ fleets: [{ id: FLEET_ID, name: "Canvas Fleet", state: "active", memberCount: 3, statusCounts: { on_duty: 3 } }] }),
+      }),
+    );
+    await page.route(`**/api/fleets/${FLEET_ID}/cockpit`, (route) =>
+      route.fulfill({ contentType: "application/json", body: JSON.stringify(CANVAS_FLEET) }),
+    );
+    await page.route(`**/api/fleets/${FLEET_ID}/runs?**`, (route) =>
+      route.fulfill({ contentType: "application/json", body: JSON.stringify({ total: 1, runs: [RUN_OPEN] }) }),
+    );
+    // The detail read reflects the stop once the cancel landed — the same way
+    // the real route reads the stamped header back.
+    await page.route(`**/api/fleets/${FLEET_ID}/runs/run_open`, (route) =>
+      route.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify(
+          cancelCalls > 0
+            ? { run: { ...RUN_OPEN, status: "interrupted", stoppedAt: 2500, stopReason: "owner stop" }, turns: RUN_OPEN_DETAIL.turns }
+            : RUN_OPEN_DETAIL,
+        ),
+      }),
+    );
+    // The cancel endpoint: the stub records the call and answers like the real
+    // route (stamped run + how many in-flight turns it aborted). The follow-up
+    // detail read then shows the stopped run, so the pill is assertable.
+    await page.route(`**/api/fleets/${FLEET_ID}/runs/run_open/cancel`, async (route) => {
+      cancelCalls += 1;
+      await route.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify({
+          cancelled: true,
+          alreadyStopped: false,
+          abortedTurns: 1,
+          run: { ...RUN_OPEN, status: "interrupted", stoppedAt: 2500, stopReason: "owner stop" },
+        }),
+      });
+    });
+    await page.route(`**/api/fleets/${FLEET_ID}/runs?status=&source=`, (route) =>
+      route.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify({ total: 1, runs: [{ ...RUN_OPEN, status: "interrupted", stoppedAt: 2500, stopReason: "owner stop" }] }),
+      }),
+    );
+  });
+
+  test("an open run offers stop; confirming cancels exactly once and the header reports the stop", async ({ page }) => {
+    await page.goto(`/fleets/${FLEET_ID}`);
+    const runs = page.getByTestId("fleet-runs");
+    await expect(runs).toBeVisible({ timeout: 15000 });
+    // The newest run is auto-selected on first load, so the detail panel is
+    // already open — clicking the row again would TOGGLE it shut.
+    const detail = runs.locator("[data-testid^='run-detail-']");
+    await expect(detail).toBeVisible();
+    const stop = detail.getByTestId("run-stop");
+    await expect(stop).toBeVisible();
+    await expect(stop).toHaveText("Stop this run");
+
+    // Confirmation is required — the destructive action is never one click.
+    await stop.click();
+    const dialog = page.getByTestId("confirm-dialog");
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toHaveAttribute("data-variant", "danger");
+    await expect(dialog).toContainText("Stop this run?");
+    expect(cancelCalls).toBe(0);
+
+    // Cancelling the dialog changes nothing.
+    await dialog.getByTestId("confirm-dialog-cancel").click();
+    await expect(dialog).toBeHidden();
+    expect(cancelCalls).toBe(0);
+    await expect(stop).toBeVisible();
+
+    // Confirming stops it: one call, an honest notice, and the stopped pill
+    // replaces the button (the run is no longer stoppable).
+    await stop.click();
+    await page.getByTestId("confirm-dialog").getByTestId("confirm-dialog-confirm").click();
+    await expect.poll(() => cancelCalls).toBe(1);
+    await expect(runs.getByTestId("run-stop-notice")).toContainText("interrupted 1 in-flight turn");
+    await expect(runs.getByTestId("run-stopped")).toContainText("owner stop");
+    await expect(runs.getByTestId("run-stop")).toHaveCount(0);
+  });
+});
+
+test.describe("fleet budget pressure banner", () => {
+  const cockpitWith = (budgetPressure) => ({
+    ...CANVAS_FLEET,
+    members: [memberFixture("ceo", { title: "CEO" })],
+    statusCounts: { on_duty: 1, failing: 1 },
+    health: { onDuty: 0, paused: 0, missing: 0, vacant: 0, passive: 0, failing: 1, total: 1, budgetPressure },
+  });
+
+  const boot = async (page, cockpit) => {
+    await pinLocaleEn(page);
+    await page.route("**/api/fleets", (route) =>
+      route.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify({ fleets: [{ id: FLEET_ID, name: "Canvas Fleet", state: "active", memberCount: 1, statusCounts: { on_duty: 1 } }] }),
+      }),
+    );
+    await page.route(`**/api/fleets/${FLEET_ID}/cockpit`, (route) =>
+      route.fulfill({ contentType: "application/json", body: JSON.stringify(cockpit) }),
+    );
+    await page.route(`**/api/fleets/${FLEET_ID}/runs?**`, (route) =>
+      route.fulfill({ contentType: "application/json", body: JSON.stringify({ total: 0, runs: [] }) }),
+    );
+  };
+
+  test("多岗额度耗尽时说出人数、次数与起点", async ({ page }) => {
+    await boot(page, cockpitWith({ members: 3, failures: 41, since: 1794000000000, windowHours: 24 }));
+    await page.goto(`/fleets/${FLEET_ID}`);
+    const banner = page.getByTestId("fleet-budget-pressure");
+    await expect(banner).toBeVisible({ timeout: 15000 });
+    await expect(banner).toContainText("41");
+    await expect(banner).toContainText("3 post(s)");
+    await expect(banner).toContainText("24h");
+  });
+
+  test("没有额度压力时不渲染横幅", async ({ page }) => {
+    await boot(page, cockpitWith(null));
+    await page.goto(`/fleets/${FLEET_ID}`);
+    await expect(page.getByTestId("fleet-health")).toBeVisible({ timeout: 15000 });
+    await expect(page.getByTestId("fleet-budget-pressure")).toHaveCount(0);
+  });
+});
 
 test.describe("fleet runs timeline", () => {
   test.beforeEach(async ({ page }) => {
@@ -1132,7 +1282,7 @@ test.describe("fleet inspector & design mode", () => {
     // A blocked dry-run locks confirm and names the cycle: drop the draft,
     // flip the stub to failing, reconnect — the errors line shows, confirm is dead.
     await canvas.locator('.react-flow__edge[data-id="ceo→ops:handoff"]').click();
-    await expect(canvas.locator(".react-flow__edge")).toHaveCount(2);
+    await expect(canvas.locator(".react-flow__edge")).toHaveCount(2, { timeout: 15000 });
     draftOk = false;
     await connect(src, dst);
     await expect(page.getByTestId("design-errors")).toContainText("cycle", { timeout: 5000 });

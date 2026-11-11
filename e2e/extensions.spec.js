@@ -10,6 +10,42 @@ function uniqueName(prefix) {
 }
 
 test.describe("Extensions Page - UI Rendering", () => {
+  // Danger-confirm primitive (optimize-paas-module-audit N-16):
+  // ConfirmDialog's `danger` variant is consumed by five pages but had no
+  // dedicated assertion. Pin the two spec'd invariants on a real consumer —
+  // cancel precedes confirm in DOM order (focus lands on the safe side), and
+  // the confirm button carries the destructive fill. Escape must cancel.
+  test("danger confirm: cancel is first, confirm is destructive, Escape cancels", async ({ page }) => {
+    await gotoExtensions(page);
+    const name = uniqueName("danger-confirm");
+    await page.getByTestId("add-mcp-btn").click();
+    await page.getByLabel(/name/i).fill(name);
+    await page.getByLabel(/http/i).click();
+    await page.getByLabel(/url/i).fill("http://localhost:9999/mcp");
+    await page.getByRole("button", { name: /^add$/i }).click();
+    const card = page.getByTestId("mcp-card").filter({ has: page.getByText(new RegExp(`^${name}$`, "i")) });
+    await expect(card).toBeVisible({ timeout: 5000 });
+
+    await card.getByTestId("mcp-delete-btn").click();
+    const dialog = page.getByRole("dialog").filter({ hasText: /delete/i });
+    await expect(dialog).toBeVisible();
+    const buttons = dialog.getByRole("button");
+    // First focusable is Cancel (safe default); last is the destructive Confirm.
+    await expect(buttons.nth(0)).toContainText(/cancel/i);
+    const confirm = buttons.last();
+    await expect(confirm).toHaveClass(/bg-destructive-deep/);
+
+    // Escape is equivalent to cancel: the card survives and the dialog closes.
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(card).toBeVisible();
+
+    // Cleanup: this time confirm, and the card goes away.
+    await card.getByTestId("mcp-delete-btn").click();
+    await page.getByRole("dialog").filter({ hasText: /delete/i }).getByRole("button").last().click();
+    await expect(card).not.toBeVisible({ timeout: 5000 });
+  });
+
   test("page loads with correct tab names (Enabled/Store)", async ({ page }) => {
     await gotoExtensions(page);
 
@@ -19,12 +55,15 @@ test.describe("Extensions Page - UI Rendering", () => {
     await expect(page.getByRole("heading", { name: /^MCP$/i, level: 1 })).toHaveCount(0);
     await expect(page.getByRole("heading", { name: /^MCP$/i })).toBeVisible();
 
+    // The strip is the foundation Tabs (polish-material-market-tabs A): roles are
+    // tab/tablist and selection is aria-selected — asserting role=button or the
+    // old border-primary class would pin the retired hand-rolled bar instead.
     // Check tab names (new naming)
-    await expect(page.getByRole("button", { name: /enabled/i })).toBeVisible();
-    await expect(page.getByRole("button", { name: /store/i })).toBeVisible();
+    await expect(page.getByRole("tab", { name: /enabled/i })).toBeVisible();
+    await expect(page.getByRole("tab", { name: /store/i })).toBeVisible();
 
     // Enabled tab should be active by default
-    await expect(page.getByRole("button", { name: /enabled/i })).toHaveClass(/border-primary/);
+    await expect(page.getByRole("tab", { name: /enabled/i })).toHaveAttribute("aria-selected", "true");
   });
 
   test("MCP section shows correct title and button labels", async ({ page }) => {
@@ -79,22 +118,22 @@ test.describe("Extensions Page - UI Rendering", () => {
   test("can switch between Enabled and Store tabs", async ({ page }) => {
     await gotoExtensions(page);
 
-    const enabledTab = page.getByRole("button", { name: /enabled/i });
-    const storeTab = page.getByRole("button", { name: /store/i });
+    const enabledTab = page.getByRole("tab", { name: /enabled/i });
+    const storeTab = page.getByRole("tab", { name: /store/i });
 
     // Start on Enabled tab
-    await expect(enabledTab).toHaveClass(/border-primary/);
+    await expect(enabledTab).toHaveAttribute("aria-selected", "true");
 
     // Click Store tab
     await storeTab.click();
-    await expect(storeTab).toHaveClass(/border-primary/);
+    await expect(storeTab).toHaveAttribute("aria-selected", "true");
 
     // Store content should be visible (skills moved to the /skills page)
     await expect(page.getByTestId("mcp-market-section")).toBeVisible();
 
     // Click back to Enabled
     await enabledTab.click();
-    await expect(enabledTab).toHaveClass(/border-primary/);
+    await expect(enabledTab).toHaveAttribute("aria-selected", "true");
   });
 });
 
@@ -103,7 +142,7 @@ test.describe("Extensions Page - Store Tab", () => {
     await gotoExtensions(page);
 
     // Switch to Store tab
-    await page.getByRole("button", { name: /store/i }).click();
+    await page.getByRole("tab", { name: /store/i }).click();
 
     // Should show MCP market section
     const mcpMarketSection = page.getByTestId("mcp-market-section");
@@ -122,7 +161,7 @@ test.describe("Extensions Page - Store Tab", () => {
     await gotoSkills(page);
 
     // Switch to Store tab
-    await page.getByRole("button", { name: /store/i }).click();
+    await page.getByRole("tab", { name: /store/i }).click();
 
     // Should show Skills market section
     const skillsMarketSection = page.getByTestId("skills-market-section");
@@ -137,7 +176,7 @@ test.describe("Extensions Page - Store Tab", () => {
     await gotoExtensions(page);
 
     // Switch to Store tab
-    await page.getByRole("button", { name: /store/i }).click();
+    await page.getByRole("tab", { name: /store/i }).click();
 
     // Click Install on first MCP card
     const firstCard = page.getByTestId("mcp-market-card").first();
@@ -194,8 +233,8 @@ test.describe("Extensions Page - MCP Interaction Flow", () => {
     await expect(newCard.getByTestId("mcp-delete-btn")).toBeVisible();
 
     // Clean up: delete the server
-    page.on("dialog", (d) => d.accept());
     await newCard.getByTestId("mcp-delete-btn").click();
+    await page.getByRole("dialog").filter({ hasText: /delete/i }).getByRole("button").last().click();
 
     // Should be gone
     await expect(newCard).not.toBeVisible({ timeout: 5000 });
@@ -232,15 +271,15 @@ test.describe("Extensions Page - MCP Interaction Flow", () => {
     await expect(newCard.getByTestId("mcp-disabled-badge")).not.toBeVisible();
 
     // Clean up
-    page.on("dialog", (d) => d.accept());
     await newCard.getByTestId("mcp-delete-btn").click();
+    await page.getByRole("dialog").filter({ hasText: /delete/i }).getByRole("button").last().click();
   });
 
   test("install MCP from Store → appears in Enabled", async ({ page }) => {
     await gotoExtensions(page);
 
     // Switch to Store tab
-    await page.getByRole("button", { name: /store/i }).click();
+    await page.getByRole("tab", { name: /store/i }).click();
 
     // Get the first MCP card's name
     const firstCard = page.getByTestId("mcp-market-card").first();
@@ -261,14 +300,14 @@ test.describe("Extensions Page - MCP Interaction Flow", () => {
     await page.getByRole("button", { name: /^add$/i }).click();
 
     // Should switch to Enabled tab and show the new item
-    await expect(page.getByRole("button", { name: /enabled/i })).toHaveClass(/border-primary/, { timeout: 5000 });
+    await expect(page.getByRole("tab", { name: /enabled/i })).toHaveAttribute("aria-selected", "true", { timeout: 5000 });
 
     const newCard = page.getByTestId("mcp-card").filter({ has: page.getByText(new RegExp(uniqueTestName, "i")) });
     await expect(newCard).toBeVisible({ timeout: 10000 });
 
     // Clean up
-    page.on("dialog", (d) => d.accept());
     await newCard.getByTestId("mcp-delete-btn").click();
+    await page.getByRole("dialog").filter({ hasText: /delete/i }).getByRole("button").last().click();
   });
 });
 
@@ -305,8 +344,8 @@ test.describe("Extensions Page - Skill Interaction Flow", () => {
     await expect(newCard.getByRole("button", { name: /delete/i })).toBeVisible();
 
     // Clean up
-    page.on("dialog", (d) => d.accept());
     await newCard.getByRole("button", { name: /delete/i }).click();
+    await page.getByRole("dialog").filter({ hasText: /delete/i }).getByRole("button").last().click();
     await expect(newCard).not.toBeVisible({ timeout: 5000 });
   });
 
@@ -340,8 +379,8 @@ test.describe("Extensions Page - Skill Interaction Flow", () => {
     await expect(toggle).toBeChecked({ timeout: 5000 });
 
     // Clean up
-    page.on("dialog", (d) => d.accept());
     await newCard.getByRole("button", { name: /delete/i }).click();
+    await page.getByRole("dialog").filter({ hasText: /delete/i }).getByRole("button").last().click();
   });
 });
 

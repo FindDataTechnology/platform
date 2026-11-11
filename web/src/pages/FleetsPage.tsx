@@ -14,10 +14,12 @@ import { Blocks } from "lucide-react";
 import { Skeleton } from "@/components/ui/states-kit";
 import { useNavigate, useParams, useSearchParams, Link } from "react-router-dom";
 // Supply-domain Studio origin (add-supply-studio-migration 2.3): the source-
-// blueprint chip links to the facet-hosted document. Vite env: VITE_STUDIO_ORIGIN.
-const STUDIO_ORIGIN: string =
-  (import.meta as { env?: Record<string, string> }).env?.VITE_STUDIO_ORIGIN ?? "";
+// blueprint chip links to the facet-hosted document. Shape lives in
+// @/lib/studio-origin — this file kept its own copy with an empty default,
+// which pointed the chip at the platform domain and dead-ended on the
+// catch-all face (live 2026-11-08).
 import { useCronStore, useChatStore } from "@platform/core";
+import { studioDocHref, isCrossOrigin } from "@/lib/studio-origin";
 import { useFleetStore } from "@/store/fleet-store";
 import { useListCache } from "@/hooks/useListCache";
 import { TeamsOverviewBoard } from "@/components/fleet/TeamsOverviewBoard";
@@ -149,7 +151,7 @@ interface FleetDetail {
   // Cockpit aggregate (agent-fleet-templates): the rest of the one-round-trip.
   decisions?: DecisionItem[];
   stream?: { memberId: string; title: string; status: MemberView["status"]; latestReport: LatestReport | null }[];
-  health?: { onDuty: number; paused: number; missing: number; vacant: number; passive: number; failing?: number; total: number };
+  health?: { onDuty: number; paused: number; missing: number; vacant: number; passive: number; failing?: number; total: number; budgetPressure?: { members: number; failures: number; since: number | null; windowHours: number } | null };
   // Orchestration read view (agent-fleet-orchestration): mode/constraints +
   // the read-time edge set (supervisor's implicit edges are marked).
   orchestration?: {
@@ -914,17 +916,10 @@ export function FleetsPage() {
                   pack was cast from (D7 回链; rides the casting provenance). */}
               {detail.blueprintId ? (
                 <Link
-                  to={
-                    // W2 (add-supply-studio-migration 2.3): the studio doc lives
-                    // on the supply domain now — the chip links across. The env
-                    // default is the production facet origin; an unset value
-                    // keeps the pre-teardown in-domain link (release-window
-                    // order safety).
-                    (STUDIO_ORIGIN
-                      ? `${STUDIO_ORIGIN}/studio?doc=${encodeURIComponent(detail.blueprintId)}`
-                      : `/studio?doc=${encodeURIComponent(detail.blueprintId)}`) as string
-                  }
-                  {...(STUDIO_ORIGIN ? { target: "_blank", rel: "noopener" } : {})}
+                  to={studioDocHref(detail.blueprintId)}
+                  {...(isCrossOrigin(studioDocHref(detail.blueprintId))
+                    ? { target: "_blank", rel: "noopener" }
+                    : {})}
                   className="mt-2 inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
                   data-testid="fleet-source-blueprint"
                 >
@@ -977,6 +972,30 @@ export function FleetsPage() {
                   {detail.health.failing ? (
                     <span className="rounded-full bg-destructive/15 px-2 py-0.5 text-destructive" data-testid="fleet-health-failing">
                       {t("fleets.health.failing")}: {detail.health.failing}
+                    </span>
+                  ) : null}
+                </div>
+              ) : null}
+
+              {/* Budget pressure (fix-fleet-failure-visibility D6): the one
+                  outage that used to be invisible — 441 turns failed in a day
+                  across several posts and nothing said so. Rendered only when
+                  the aggregate is present, and it names the count, the posts
+                  and how long it has been dark, so the owner's action (top up,
+                  or narrow the chains) is obvious from the card. */}
+              {detail.health?.budgetPressure ? (
+                <div
+                  className="mt-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+                  data-testid="fleet-budget-pressure"
+                >
+                  {t("fleets.health.budgetPressure", {
+                    members: detail.health.budgetPressure.members,
+                    failures: detail.health.budgetPressure.failures,
+                    hours: detail.health.budgetPressure.windowHours,
+                  })}
+                  {detail.health.budgetPressure.since ? (
+                    <span className="ml-1 text-destructive/80">
+                      {t("fleets.health.budgetSince", { time: new Date(detail.health.budgetPressure.since).toLocaleString() })}
                     </span>
                   ) : null}
                 </div>

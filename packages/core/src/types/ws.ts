@@ -122,6 +122,11 @@ export type ServerMessage =
       sessionId?: string;
     }
   | { type: "answer_question_error"; message: string }
+  // 结构化输入请求（add-input-request-cards）：提卡时推给该会话的观看者，
+  // 落终态时推 settled。行是唯一真源——这两个事件只是「快去读那一行」的
+  // 提示，断连期间错过的靠会话同步时的待答列表补齐。
+  | { type: "input_request"; request: InputRequestView }
+  | { type: "input_request_settled"; requestId: string; state: string; values?: Record<string, unknown> | null }
   | { type: "catalog_changed" }
   | { type: "skills"; skills: SkillInfo[] }
   | { type: "documents_status"; [k: string]: unknown }
@@ -400,6 +405,61 @@ export interface AskAnswerItem {
   custom?: string;
 }
 
+// ── 结构化输入请求（add-input-request-cards） ───────────────────────────────
+// 卡片形状与 server/input-requests.js 的校验结果一一对应：closed 的 card
+// type 与 field kind，字段的展示信息随卡片下发，渲染端不猜。
+
+export type InputCardType = "form" | "confirm" | "choice";
+
+export type InputFieldKind =
+  | "text"
+  | "multiline"
+  | "number"
+  | "date"
+  | "enum"
+  | "boolean"
+  | "file";
+
+export interface InputFieldOption {
+  value: string;
+  label: string;
+}
+
+export interface InputField {
+  key: string;
+  label: string;
+  kind: InputFieldKind;
+  required?: boolean;
+  placeholder?: string;
+  unit?: string;
+  options?: InputFieldOption[];
+  default?: unknown;
+}
+
+export interface InputCard {
+  type: InputCardType;
+  title: string;
+  detail?: string | null;
+  fields: InputField[];
+  actions?: { id: string; label: string; kind: "primary" | "danger" }[];
+}
+
+export interface InputRequestView {
+  requestId: string;
+  sessionId?: string | null;
+  state: "pending" | "answered" | "cancelled" | "expired" | "escalated";
+  card: InputCard;
+  policy?: {
+    onUnattended?: "wait" | "default" | "abort" | "escalate";
+    ttlSec?: number;
+    answerableBy?: "owner" | "any";
+  } | null;
+  expiresAt: number;
+  createdAt: number;
+  values?: Record<string, unknown> | null;
+  answeredBy?: string | null;
+}
+
 // A prompt waiting behind another session's turn (concurrent-chat-sessions):
 // carried by `queued` and by session_loaded.queued, and rendered as a pending
 // bubble. `position` is 1-based within the queue; `waitingOn` is null when the
@@ -486,7 +546,9 @@ export type ClientMessage =
   | { type: "list_presets" }
   | { type: "set_preset"; id: string }
   | { type: "list_permissions" }
-  | { type: "set_permission"; name: string }
+  // `acknowledge` is required by the server for `danger-full-access` (the
+  // client's risk dialog produces it); every other preset ignores it.
+  | { type: "set_permission"; name: string; acknowledge?: boolean }
   | { type: "list_plugins" }
   | { type: "set_plugin_enabled"; id: string; enabled: boolean }
   | { type: "list_skills" }

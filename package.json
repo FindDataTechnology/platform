@@ -18,7 +18,7 @@
     "test:e2e:smoke": "playwright test --project=smoke",
     "test:e2e:live": "PW_LIVE=1 playwright test --project=live",
     "test:e2e:live:smoke": "PW_LIVE=1 LIVE_SMOKE=1 playwright test --project=live",
-    "test:unit": "node --test --test-concurrency=1 scripts/test-*.mjs",
+    "test:unit": "node --test --test-concurrency=1 --test-timeout=180000 scripts/test-*.mjs",
     "dsh:contracts": "node scripts/dsh-contracts.mjs",
     "check:locales": "node scripts/check-locales.js",
     "lint": "biome check .",
@@ -33,7 +33,9 @@
     "postinstall": "node scripts/postinstall-web.js",
     "app:install": "npm --prefix app install",
     "app:typecheck": "npm --prefix app run typecheck",
-    "packs:export-bundle": "node scripts/export-pack-bundle.mjs"
+    "packs:export-bundle": "node scripts/export-pack-bundle.mjs",
+    "prepare": "git config core.hooksPath .githooks || true",
+    "lint:changed": "node scripts/lint-changed.mjs"
   },
   "dependencies": {
     "@deepseek-ai/cordis": "4.0.4",
@@ -46,6 +48,7 @@
     "@deepseek-ai/dsh-tools": "0.2.0-rc.2",
     "@deepseek-ai/schemastery": "^3.18.4",
     "@fazer-ai/mcp-chatwoot": "1.1.0",
+    "@finddatatechnology/yongyi-client": "^0.1.4",
     "@llamaindex/core": "0.6.23",
     "@llamaindex/env": "0.1.31",
     "@llamaindex/readers": "latest",

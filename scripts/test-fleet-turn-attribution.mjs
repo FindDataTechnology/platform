@@ -169,6 +169,22 @@ test("breaker: the kill switch keeps every lane closed", () => {
   }
 });
 
+test("runPersonaTurn: a fleet post with no model plan fails instead of reporting ok", async () => {
+  // Ledger E28 (live 2026-11-09): the catalog fetch was failing, resolveFleetModel
+  // returned null, normalizeModelForJob took its "not a fleet post" door and
+  // answered {ok:true} — the round settled status=ok with model=null, no usage
+  // and no trace, i.e. a success that never ran. A job that carries fleet
+  // attribution must not use that door.
+  const prompts = [];
+  const ctx = attrCtx({ prompts });
+  ctx.resolveFleetModel = () => null; // catalog/model roster unreachable
+  const { runPersonaTurn } = await import("../server/cron-runner.js");
+  const out = await runPersonaTurn(ctx, fleetJob(), 5_000, new Map(), { startedAt: Date.now() });
+  assert.equal(out.ok, false);
+  assert.match(String(out.error), /model resolution unavailable/);
+  assert.equal(prompts.length, 0, "never prompted on an unspecified model");
+});
+
 // ── shapeTurnOutcome: skipped + detail ───────────────────────────────────────
 
 test("shapeTurnOutcome: skipped is its own status, errorKind null, detail rides", () => {
@@ -186,6 +202,37 @@ test("shapeTurnOutcome: skipped is its own status, errorKind null, detail rides"
   assert.equal(ok.detail.degradedTo, "model-b");
 
   assert.equal(shapeTurnOutcome({ ok: true }).detail, null, "no detail → honest null");
+});
+
+// ── shapeTurnOutcome: 空壳 ok 不算成功 ───────────────────────────────────────
+
+test("shapeTurnOutcome: an explicitly hollow ok settles as interrupted", () => {
+  // harden-fleet-tool-face-and-queue 3.5 / ledger E21's third shape. Live
+  // 2026-11-09: three rounds came back status=ok with model=null,
+  // traceTurnId=null, no usage and no new report — a restart mid-turn, the
+  // executor's success path returning an empty {ok:true}. The signal is
+  // EXPLICIT (`hollow`) because `no usage` alone has its own contract
+  // (context-budget: no basis → no verdict → status stays ok).
+  const hollow = shapeTurnOutcome({ ok: true, hollow: true });
+  assert.equal(hollow.status, "interrupted", "空壳不能记成功");
+  assert.match(String(hollow.error), /no usage and no attribution/);
+  assert.equal(hollow.usage, null);
+
+  // Usage alone does NOT rescue it once the stub shape also matches: upstream
+  // added a stub-turn guard (fix-stub-turn-success) whose precedence is above
+  // hollow — tiny output + no text + no tool call + no report is a stub
+  // regardless of hollow. A round with real WORK rescues via text/toolBlocks.
+  const withUsage = shapeTurnOutcome({ ok: true, hollow: true, usage: { input: 12, output: 3 } });
+  assert.equal(withUsage.status, "interrupted", "3 个输出 token 且无任何产出 = stub，仍不是成功");
+  const withRealWork = shapeTurnOutcome({ ok: true, hollow: true, usage: { input: 12, output: 900 }, text: "done", toolBlocks: [{ id: "t1" }] });
+  assert.equal(withRealWork.status, "ok", "有真实产出的回合是成功");
+  const withoutSignal = shapeTurnOutcome({ ok: true });
+  assert.equal(withoutSignal.status, "ok", "无显式空壳信号时维持既有契约");
+  const withAttribution = shapeTurnOutcome({ ok: true, hollow: true }, { hasAttribution: true });
+  assert.equal(withAttribution.status, "ok");
+
+  // A real failure is untouched by this guard.
+  assert.equal(shapeTurnOutcome({ ok: false, error: "502 upstream" }).status, "failed");
 });
 
 // ── failureStreak ignores skipped ────────────────────────────────────────────

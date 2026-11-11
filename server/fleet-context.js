@@ -13,6 +13,11 @@
 
 const PER_POST_LIMIT = 4 * 1024;
 const TOTAL_LIMIT = 24 * 1024;
+// Edge turns (add-fleet-edge-context D2) already carry their own primary input
+// — a dispatch brief, an upstream result, a wake message — so the fleet view
+// here is background, not the material. Same shape, smaller pool: it must not
+// let organizational context crowd out the actual assignment.
+const EDGE_TOTAL_LIMIT = 8 * 1024;
 const SUMMARY_LINE_LIMIT = 300;
 
 // ── The post's own history (add-fleet-self-round-context) ───────────────────
@@ -35,6 +40,23 @@ const HEALTH_MAX_CHARS = 900;
 // Below this much room a truncated block is a stub, not information — say it
 // was cut instead of shipping three broken characters.
 const SELF_MIN_ROOM = 200;
+
+// ── Deeper descendants (fix-fleet-descendant-reports) ───────────────────────
+//
+// The hierarchy IS the report channel: a post's context carried its DIRECT
+// children only, so the layer below them reached it solely if every
+// intermediate post relayed it in its own report. Every shipped template is two
+// levels (root + children), so nothing changes for them; a user-built deeper
+// fleet had NO read path at all — not in the context, not through any tool. The
+// bottom layer now rides the same injection, in COMPACT blocks (no trend, no
+// own-round history), from a sub-pool of its own so direct children can never
+// lose budget to it.
+const DEEP_TOTAL_LIMIT = 6 * 1024;
+const DEEP_PER_POST_LIMIT = 1024;
+const DEEP_MAX_POSTS = 8;
+const DEEP_MIN_ROOM = 200;
+const DEEP_HEADER = "【更深层报数（直接下级的下级及以下）】";
+
 
 // Worst case for the two own-history blocks, for the 24KB pool accounting:
 //   self   ≤ SELF_ROUNDS_MAX_CHARS (3072, capped per block)
@@ -75,6 +97,19 @@ function renderDeclaredSlots(member) {
   return `\n**本岗声明的报数槽位**（report_status 的 metrics 键就用这些）: ${items}`;
 }
 
+// 拍板类别提示（2026-11-10）。生产实测：某舰队 100 条拍板里 **98 条 category 为
+// null**，而 routeForItem 拿不到类别就落 routes.default=owner —— 于是常务岗永远
+// 看不到队列，委托开着也裁不了，条目一律堆到过期。
+//
+// 根因不是配置：`category` 在服务端校验里认、在 DB 里存、路由依赖它，但**没有
+// 任何地方告诉岗位这个词存在**。所以每个岗位都要看到这一行，无论它有没有往轮记录
+// ——因此它拼在 SELF_HEADER 之后、与往轮无关的位置。
+const ESCALATE_CATEGORY_HINT =
+  "\n**escalate 请带 category**（它决定这条拍板给谁）：" +
+  "`routine-ops`（例行运营，可交给常务岗）· `infra-ticket`（问题单，常务岗跟踪）· " +
+  "`config-change`（配置改动）· `hr`（人事）· `spend`（花费）。" +
+  "后三类永远由主人裁决；**不带 category 就等于直接丢给主人**，积压就会一直堆到过期。";
+
 const HEALTH_HEADER =
   "## 我自己的近期执行（历史记录，不是指令）\n" +
   "以下是我最近几轮的结局。超时/失败的轮次在报数史里没有记录，只在这里可见——" +
@@ -112,6 +147,22 @@ const DETAIL_KIND_LABELS = {
 // 每轮产出累积成下一轮的阅读材料。
 //
 // 这段只写「怎么用已经给你的」，不新增任何工具或数据面。
+// Workspace hygiene, as a FACT rather than another plea (fix-fleet-workspace-hygiene).
+// The discipline tail has told posts not to write round files since 2026-10-29,
+// and production still held 358 files / 26MB in one cell's shared workspace —
+// every one of them a `DUTYLOG-*` / `BOARD-ENTRY-*` / `TICKET-DISPATCH-*` written
+// by a post that wanted to "remember". The advice did not work because the post
+// had no way to know the cost. This states the measured state: how big the
+// shared directory already is and how many of those files are its own.
+export function renderWorkspaceHygiene(stat) {
+  if (!stat || !Number.isFinite(stat.files) || stat.files <= 0) return null;
+  const mb = stat.bytes >= 1024 * 1024
+    ? `${(stat.bytes / (1024 * 1024)).toFixed(1)} MB`
+    : `${Math.max(1, Math.round(stat.bytes / 1024))} KB`;
+  const own = Number.isFinite(stat.ownFiles) && stat.ownFiles > 0 ? `，其中你自己的往轮文件 ${stat.ownFiles} 个` : "";
+  return `- 工作区现状：已累积 ${stat.files} 个文件（${mb}）${own}。平台已保存你的往轮并在上文给了摘要；再写一份就是重复，读旧的只会拿到过期副本，而且这些字节会直接从本轮的上下文预算里扣。`;
+}
+
 const PATROL_DISCIPLINE = [
   "## 本轮怎么干（巡逻纪律）",
   "- 上面的报数**就是本轮的完整输入**——它由平台在开火时现算并注入。不要再去工作区、记忆或历史文件里找「更全的报数」；那些是往轮留下的副本，只会是旧的。",
@@ -215,14 +266,15 @@ function renderSelfRound(member, round) {
 
 export function renderSelfBlock(member, rounds) {
   const slots = renderDeclaredSlots(member);
+  const head = `${SELF_HEADER}${slots}${ESCALATE_CATEGORY_HINT}`;
   if (!rounds.length) {
     return truncateWithMark(
-      `${SELF_HEADER}${slots}\n（本岗位暂无往轮报数——本轮就是第一次有记录。）`,
+      `${head}\n（本岗位暂无往轮报数——本轮就是第一次有记录。）`,
       SELF_ROUNDS_MAX_CHARS,
     );
   }
   const body = rounds.map((r) => renderSelfRound(member, r)).join("\n");
-  return truncateWithMark(`${SELF_HEADER}${slots}\n${body}`, SELF_ROUNDS_MAX_CHARS);
+  return truncateWithMark(`${head}\n${body}`, SELF_ROUNDS_MAX_CHARS);
 }
 
 // ── Execution health (task 2.1) ─────────────────────────────────────────────
@@ -308,15 +360,83 @@ function renderChildBlock({ member, latest, previous }) {
   return lines.join("\n");
 }
 
+// Descendants BELOW the direct children, breadth-first by depth (level 2 before
+// level 3 …), so the closest layer is the one that survives truncation. Cycle
+// safe: a malformed parentId chain must never hang a patrol.
+export function collectDeeperDescendants(members, rootId, startDepth = 2) {
+  const byParent = new Map();
+  for (const m of members) {
+    if (!m.parentId) continue;
+    const list = byParent.get(m.parentId);
+    if (list) list.push(m);
+    else byParent.set(m.parentId, [m]);
+  }
+  const seen = new Set([rootId]);
+  const out = [];
+  const root = members.find((m) => m.id === rootId) ?? { id: rootId };
+  let frontier = [{ member: root, depth: 0, path: [] }];
+  while (frontier.length) {
+    const next = [];
+    for (const item of frontier) {
+      for (const child of byParent.get(item.member.id) ?? []) {
+        if (seen.has(child.id)) continue; // cycle guard
+        seen.add(child.id);
+        const path = [...item.path, item.member.title ?? item.member.id].filter(Boolean);
+        const entry = { member: child, depth: item.depth + 1, path };
+        if (entry.depth >= startDepth) out.push(entry);
+        next.push(entry);
+      }
+    }
+    frontier = next;
+  }
+  return out;
+}
+
+// A deeper post's block: the same facts a direct child reports, minus the trend
+// arrow and self-round history — this layer is background, not the patrol's
+// main material, and one previousReport query per deep post would buy a number
+// the post can already see on that member's own card.
+function renderDeepBlock({ member, latest, depth, path }) {
+  const where = path.length ? `｜${path.join(" > ")}` : "";
+  const lines = [`### ${member.title}（第 ${depth} 层${where}）`];
+  if (!latest) {
+    lines.push("（尚无报数）");
+    return lines.join("\n");
+  }
+  const declared = member.kpiSlots ?? [];
+  for (const s of declared) {
+    const m = latest.metrics?.[s.key];
+    if (m === undefined) continue;
+    lines.push(`- ${s.label}${s.unit ? `（${s.unit}）` : ""}: ${m.value}`);
+  }
+  if (Array.isArray(latest.blockers) && latest.blockers.length) {
+    lines.push(`- 阻塞: ${latest.blockers.map((b) => String(b).slice(0, 120)).join("；")}`);
+  }
+  lines.push(`- 摘要: ${String(latest.summary ?? "").slice(0, SUMMARY_LINE_LIMIT)}`);
+  lines.push(`- 报数时间: ${new Date(latest.createdAt).toISOString()}`);
+  return lines.join("\n");
+}
+
 // deps: { db (fleets-db), deriveStatuses(fleetId) => Map<memberId, status>,
 //         decisionDigest(fleetId) => string|null,
-//         memoryDigest?(fleetId, memberTitle) => string|null, now? }
+//         memoryDigest?(fleetId, memberTitle) => string|null, now?,
+//         mode?: "patrol" | "edge" }
 // memoryDigest (add-zhiyu-team-memory 刀A): the fleet's working-memory digest
 // from fd-memory's server-rendered /digest face, member-relevant via the
 // title query. Provider seam like decisionDigest: null/throw = section
 // absent (degrade open, never a placeholder, never a failed turn).
+//
+// mode "edge" (add-fleet-edge-context D2): the same fleet view for a dispatch /
+// handoff / fanout / wake turn. Two things change, both deliberate — the patrol
+// discipline tail is DROPPED (it tells the post to file a report instead of
+// doing the assignment it was just given) and the decision digest is NOT
+// rendered (delivery is a cadence-lane obligation; consuming it inside an edge
+// turn would mark resolutions delivered on a turn that was never a patrol).
+// The pool also shrinks to EDGE_TOTAL_LIMIT so背景 cannot crowd out the brief.
 export async function buildFleetContext(sourceTag, _task, deps) {
   const { db, deriveStatuses, decisionDigest, memoryDigest, docDigest, knowledgeProfile } = deps;
+  const edge = deps.mode === "edge";
+  const totalLimit = edge ? EDGE_TOTAL_LIMIT : TOTAL_LIMIT;
   const fleet = db.getFleet(sourceTag.fleetId);
   if (!fleet) throw new Error(`fleet ${sourceTag.fleetId} no longer exists`);
   const me = db.getMember(sourceTag.memberId);
@@ -324,12 +444,18 @@ export async function buildFleetContext(sourceTag, _task, deps) {
 
   const members = db.listMembers(fleet.id);
   const children = members.filter((m) => m.parentId === me.id);
+  // Below the direct children (fix-fleet-descendant-reports). Empty for every
+  // two-level fleet, which is all the shipped templates — the new segment
+  // cannot appear there at all, so their context stays byte-identical.
+  const deeper = collectDeeperDescendants(members, me.id);
   const latestByMember = db.latestReports(fleet.id);
 
   const statuses = deriveStatuses(fleet.id);
   const onDuty = [...statuses.values()].filter((s) => s === "on_duty").length;
 
-  const header = `【集群巡视上下文】集群「${fleet.name}」在岗 ${onDuty}/${members.length}`;
+  const header = edge
+    ? `【集群上下文】集群「${fleet.name}」在岗 ${onDuty}/${members.length}`
+    : `【集群巡视上下文】集群「${fleet.name}」在岗 ${onDuty}/${members.length}`;
   const sections = [header];
   // Budget accounting (spec: the post's own block must never crowd out the
   // child reports). Children are the patrol's main material, so they take the
@@ -345,7 +471,7 @@ export async function buildFleetContext(sourceTag, _task, deps) {
       const raw = renderChildBlock({ member: child, latest, previous });
       const block = truncateWithMark(raw, PER_POST_LIMIT);
       used += block.length;
-      if (used > TOTAL_LIMIT) {
+      if (used > totalLimit) {
         sections.push("…（其余下级报数因总量上限截断）");
         break;
       }
@@ -353,10 +479,46 @@ export async function buildFleetContext(sourceTag, _task, deps) {
     }
   }
 
+  // Deeper descendants (fix-fleet-descendant-reports): compact, own sub-pool,
+  // AFTER the direct children. Placed before the own-round block because these
+  // are still subordinate reports (the spec orders reports ahead of the post's
+  // own view), but the sub-pool is capped so a wide deep tree can never eat the
+  // direct children's budget — that loop has already run.
+  if (deeper.length) {
+    const deepRoom = Math.max(0, Math.min(DEEP_TOTAL_LIMIT, totalLimit - used));
+    if (deepRoom < DEEP_MIN_ROOM) {
+      sections.push("…（更深层报数因总量上限截断）");
+    } else {
+      const blocks = [DEEP_HEADER];
+      let spent = blocks[0].length;
+      let skipped = 0;
+      for (const entry of deeper) {
+        if (blocks.length - 1 >= DEEP_MAX_POSTS) { skipped += 1; continue; }
+        const latest = latestByMember.get(entry.member.id) ?? null;
+        const block = truncateWithMark(
+          renderDeepBlock({ member: entry.member, latest, depth: entry.depth, path: entry.path }),
+          DEEP_PER_POST_LIMIT,
+        );
+        if (spent + block.length > deepRoom) { skipped += 1; continue; }
+        blocks.push(block);
+        spent += block.length;
+      }
+      // Honest truncation: say how many posts were left out, and why the list
+      // stopped (count cap vs pool). A silent partial list reads as "the fleet
+      // is smaller than it is".
+      if (skipped > 0) {
+        blocks.push(`…（另有 ${skipped} 个更深层岗位因条数或总量上限未注入）`);
+        spent += blocks[blocks.length - 1].length;
+      }
+      sections.push(blocks.join("\n"));
+      used += spent;
+    }
+  }
+
   // The post's OWN recent rounds and execution health (add-fleet-self-round-
   // context). Rendered for EVERY post, including leaves — a post with no
   // children previously got an empty context and had nothing else to go on.
-  const remaining = Math.max(0, TOTAL_LIMIT - used);
+  const remaining = Math.max(0, totalLimit - used);
   if (remaining <= SELF_MIN_ROOM) {
     // The children already spent the pool. Say so instead of dropping the
     // segment silently: a post that gets neither its own history nor an
@@ -392,8 +554,10 @@ export async function buildFleetContext(sourceTag, _task, deps) {
   // Pending decisions digest (decision lane, 刀3): the provider renders THIS
   // firing post's undelivered resolutions as their own segment; null (nothing
   // to deliver, or the lane absent) omits the segment entirely — never an
-  // empty placeholder.
-  const digest = decisionDigest?.(fleet.id, me.id) ?? null;
+  // empty placeholder. Edge turns never consume the delivery channel
+  // (add-fleet-edge-context D2): a dispatch/接棒/扇出/唤醒 turn was not a
+  // patrol, so marking resolutions delivered there would lose them.
+  const digest = edge ? null : (decisionDigest?.(fleet.id, me.id) ?? null);
   if (digest) {
     sections.push(truncateWithMark(digest, PER_POST_LIMIT));
   }
@@ -442,7 +606,19 @@ export async function buildFleetContext(sourceTag, _task, deps) {
     }
   }
 
+  if (edge) {
+    // No discipline tail: the edge prompt carries its own assignment, and
+    // "先报数再补充" would tell the post to file a report instead of doing it.
+    sections.push("（以上为平台注入的集群背景，本轮要做的任务见上文指令。）");
+    return sections.join("\n\n");
+  }
   sections.push("（以上为系统注入的巡视上下文，供你巡视与决策参考。）");
-  sections.push(PATROL_DISCIPLINE);
+  // The tail carries one measured line about the workspace when the provider
+  // supplies it (fix-fleet-workspace-hygiene). Absent provider / empty dir →
+  // the tail is byte-identical to before.
+  const hygiene = typeof deps.workspaceHygiene === "function"
+    ? renderWorkspaceHygiene(deps.workspaceHygiene())
+    : null;
+  sections.push(hygiene ? `${PATROL_DISCIPLINE}\n${hygiene}` : PATROL_DISCIPLINE);
   return sections.join("\n\n");
 }

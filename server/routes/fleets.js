@@ -8,6 +8,7 @@
 // owner; writes are owner-scoped by fleet.ownerEmail.
 
 import { Router } from "express";
+import { fetchLexUsageFor, fetchWireUsageFor } from "../../lib/board-adapters.js";
 import * as cron from "../../cron.js";
 import * as catalog from "../../catalog.js";
 import * as chatHistory from "../../chat-history.js";
@@ -18,12 +19,19 @@ import {
   getFleetDatabase,
   FLEET_STATES,
   MEMBER_TARGET_KINDS,
+  isPersonaBackedTargetKind,
 } from "./fleets-db.js";
 import { reconcileFleet, deriveMemberStatus, cronPeriodMs, staleWindowMs } from "../fleet-reconcile.js";
 import { validateOrchestration, expandedEdges, dispatchAllowed, constraintsOf, CARRIERS } from "../fleet-orchestration.js";
 import { validateFleetDraft, applyFleetDraft } from "../fleet-architect.js";
 import { splitToolTarget } from "../tool-turn.js";
 import { resolveServerEndpoint, resolveStdioServerConfig } from "../../lib/action-executor.js";
+import { classifyProvenance } from "../../lib/precedent-grade.js";
+import { auditorAllowedFor, validateAuditorToolFace, AUDITOR_VERDICTS, isVerdict } from "../../lib/auditor-tool-face.js";
+import { domainFor } from "../../lib/personal-domain-map.js";
+import { validateRule } from "../../lib/precedent-candidate.js";
+import { agentMayHandle } from "../../lib/personal-mandate.js";
+import { assessPersonalAgent } from "../../lib/personal-agent-readiness.js";
 import { fleetModelChoiceError, resolveModelChain, validateConfigDims, effortUnionFrom } from "../fleet-model.js";
 import { fetchWithTimeout } from "../../lib/fetch-with-timeout.js";
 import {
@@ -52,7 +60,9 @@ import * as engine from "../../task-engine.js";
 import { exportFleetToTemplate } from "../fleet-template.js";
 import { createConfigChangeProposal, runIterationCast, retryIterationCast } from "../fleet-iteration.js";
 import { provisionFleetFromTemplate } from "../fleet-provisioner.js";
+import { fleetBindingHealth } from "../../lib/fleet-binding-health.js";
 import * as dbModule from "../../db.js";
+import { resolveInputPolicy } from "../fleet-input-policy.js";
 import { facetRequest } from "../../gateway/facet-proxy.js";
 
 const DENSE_CADENCE_MS = 10 * 60 * 1000; // design D7: <10min cadence needs confirmation
@@ -106,7 +116,10 @@ function memberId(_id) {
 // WebSocket handshake. One view per request keeps every member of that
 // request on the same snapshot AND costs one merge.
 function resolveTarget(member, view = null) {
-  if (member.targetKind === "persona") {
+  // 审计官是受约束的 persona：解析链与 persona 相同。少了这一支，它会落到下面的
+  // a2a 兜底并要求 entry.mode==="a2a"——一个健康的审计官（目标是一个对话 preset）
+  // 会被判 alive=false，在坞面上永远显示「待补岗」。
+  if (isPersonaBackedTargetKind(member.targetKind)) {
     const entries = view ? view.chatAgentEntries : catalog.getChatAgentEntries();
     const entry = entries.find((e) => e.id === member.targetId) || null;
     // Empty targetId = provisioner conflict sentinel — no label, the vacant
@@ -134,10 +147,43 @@ function resolveTarget(member, view = null) {
     const bot = dbModule.getBot(member.targetId);
     return { alive: !!bot, label: bot?.name ?? (member.targetId || null), clusterName: null };
   }
+  // 兜底分支只归 a2a（2026-11-10）。此前任何**未知**类型都会掉进这里当 a2a 解析，
+  // 于是「加第六种类型」会重演审计官那串静默降级：岗位看着在、判活却按错的路走。
+  // 现在未知类型直接判 dead——坏得很响，而不是悄悄按 a2a 处理。
+  if (member.targetKind !== "a2a") {
+    return { alive: false, label: member.targetId || null, clusterName: null, servingPath: null };
+  }
   const entry = view ? view.agentEntry(member.targetId) : catalog.getAgentEntry(member.targetId);
   const alive = !!entry && entry.mode === "a2a";
-  return { alive, label: entry?.name ?? (member.targetId || null), clusterName: null };
+  return {
+    alive,
+    label: entry?.name ?? (member.targetId || null),
+    clusterName: null,
+    // Serving face (fix-zhiyu-summon-serving-face 1.1): the registry agent
+    // path a pack deployment joins on, parsed from the a2a entry's url. Only
+    // pack deployments are room-summonable; an agents.json external a2a url
+    // (or a malformed one) yields null — honestly excluded from summon plans.
+    servingPath: alive ? servingPathFromEntryUrl(entry.url) : null,
+  };
 }
+
+// Serving-path extraction (fix-zhiyu-summon-serving-face 1.1): catalog a2a
+// entries carry the deployment join key inside their url
+// (`${REGISTRY_URL}/agent<path>/`, registry-bridge mapAgent) — the same path a
+// deployment minted at `/packs/<packId>/<agentId><suffix>` (lib/agent-serving).
+// Anything not of that shape yields null, never a guess.
+function servingPathFromEntryUrl(url) {
+  if (typeof url !== "string" || !url) return null;
+  try {
+    const parsed = new URL(url);
+    if (!parsed.pathname.startsWith("/agent/")) return null;
+    return parsed.pathname.slice("/agent".length).replace(/\/+$/, "") || null;
+  } catch {
+    return null;
+  }
+}
+// Shared for tests (same pattern as resolveFleetTarget).
+export { servingPathFromEntryUrl };
 
 // Shared with the server.js catalog-change hook (reconcileAllFleets) so the
 // "vacant post stops firing" pass resolves targets exactly like the routes.
@@ -147,13 +193,15 @@ function invalidTargetMessage(kind, id) {
   if (!MEMBER_TARGET_KINDS.includes(kind)) {
     return `targetKind must be one of ${MEMBER_TARGET_KINDS.join(", ")}`;
   }
-  if (kind === "persona") return `persona '${id}' is not in the catalog chat roster`;
+  if (kind === "persona") return `persona '${id}' is not in the catalog chat roster`; // persona-only: 专用文案，auditor 有自己的
   if (kind === "cluster") return `cluster '${id}' does not exist`;
   if (kind === "tool") {
     return splitToolTarget(id)
       ? `tool server '${splitToolTarget(id).server}' is not routable (no registry entry, no stdio config)`
       : `tool target '${id}' must be 'server::tool'`;
   }
+  // 审计官是受约束的 persona：解析链与 persona 相同，差别在工具面。
+  if (kind === "auditor") return `auditor persona '${id}' is not in the catalog chat roster`;
   if (kind === "bot") return `bot '${id}' has no instance in this cell's bots store`;
   return `market agent '${id}' is not an online a2a entry`;
 }
@@ -311,7 +359,7 @@ function memberView(db, fleet, member, tasks, { now = Date.now(), resolver = res
     fleetId: member.fleetId,
     title: member.title,
     parentId: member.parentId,
-    target: { kind: member.targetKind, id: member.targetId, label: target.label },
+    target: { kind: member.targetKind, id: member.targetId, label: target.label, servingPath: target.servingPath ?? null },
     kpiSlots: member.kpiSlots,
     cadence: member.cadence,
     model: member.model ?? null,
@@ -325,6 +373,10 @@ function memberView(db, fleet, member, tasks, { now = Date.now(), resolver = res
     // — the actual body lands on the turn events' carrier column.
     carrier: member.carrier ?? null,
       packId: member.packId ?? null,
+    // 输入策略（add-input-request-cards D8）：本岗位声明的原文 + 生效值（与
+    // 舰队层逐字段合并后的结果）。两者并存，前端不必自己再算继承。
+    inputPolicy: member.inputPolicy ?? null,
+    effectiveInputPolicy: resolveInputPolicy({ member: member.inputPolicy, fleet: fleet?.inputPolicy }),
     // Latest real turn's usage (fleet-ops-canvas): the config bar's context
     // budget histogram buckets by this over the declared budget. null = the
     // newest real round reported none (用量字段缺失 ≠ 未超预算).
@@ -507,7 +559,9 @@ export function createFleetRoutes(app, ctx = null) {
     for (const v of [model, fallbackModel]) {
       if (v != null && typeof v !== "string") return "model fields must be a model id string or null";
     }
-    if (targetKind !== "persona" && (model != null || fallbackModel != null)) {
+    // 审计官能声明自己的模型：设计上它必须可与专家用不同模型，否则两者同向走偏，
+    // 复核退化成复述（反例注入只解决「看什么」，解决不了「同一个脑子」）。
+    if (!isPersonaBackedTargetKind(targetKind) && (model != null || fallbackModel != null)) {
       return "only persona posts declare a model — a2a posts take theirs from the service deployment config, cluster posts from their member posts, tool posts run no LLM at all";
     }
     if (fallbackModel != null && model == null) {
@@ -615,7 +669,7 @@ export function createFleetRoutes(app, ctx = null) {
         // not collide with its live post and wedge report/escalate with 409s.
         if (f.state === "archived") continue;
         for (const m of db.listMembers(f.id)) {
-          if (m.targetKind === "persona") personaMembers.push(m);
+          if (isPersonaBackedTargetKind(m.targetKind)) personaMembers.push(m);
         }
       }
       const attribution = resolveAttribution({
@@ -626,6 +680,21 @@ export function createFleetRoutes(app, ctx = null) {
         rosterPresetId,
       });
       if (attribution.kind === "none" || attribution.kind === "ambiguous") {
+      // A refused report is a fact about this turn, exactly like a flood-gate
+      // refusal (fix-fleet-report-delivery 1.1/1.2). Without this the round
+      // reads as "the post never reported" while the truth is "the server
+      // refused to attribute it". Live 2026-11-10: the bet post called
+      // report_status three times and got `this agent is not a member of any
+      // fleet` every time; its turn detail came out null, so the ledger showed
+      // nothing and the bet-line work only existed in a workspace file.
+      // No memberId exists at this point, so key the stash by the live preset.
+      try {
+        ctx?.recordReportRejection?.(ctx?.currentPreset ?? null, {
+          reason: attribution.kind === "ambiguous" ? "attribution_ambiguous" : "attribution_none",
+          message: attribution.error,
+          slots: Object.keys(payload.report.metrics ?? {}),
+        });
+      } catch { /* observation never fails the response */ }
         return res.status(409).json({ error: attribution.error });
       }
       const member = db.getMember(attribution.memberId);
@@ -641,25 +710,43 @@ export function createFleetRoutes(app, ctx = null) {
       // Flood control (design D7): window = half the cadence period with a
       // 10-minute floor; at most 3 self reports per window. Derived (a2a)
       // rows never pass through this door, so they never count.
+      //
+      // The source session is resolved BEFORE the check because a round's FIRST
+      // report is exempt (checkFlood's `roundReports === 0`). Without that, a
+      // report filed from some other session (a stray probe, a platform chat)
+      // can fill the window and reject this round's only honest report
+      // wholesale — live 2026-11-09 the proposal post lost its three-slot
+      // disclosure that way, and the ledger kept an empty `metrics:{}` row.
+      const sessionId =
+        attribution.task?.sessionId ?? chatHistory.currentSessionId?.() ?? null;
       const windowMs = floodWindowMs(member.cadence, cronPeriodMs);
       const now = Date.now();
       const since = now - windowMs;
       const recent = db.listReports(member.id, { limit: 3 });
       const inWindow = recent.filter((r) => r.createdAt > since && r.source === "self");
+      const roundReports = sessionId
+        ? inWindow.filter((r) => r.sessionId === sessionId).length
+        : 0;
       const flood = checkFlood({
         countSince: inWindow.length,
+        roundReports,
         windowMs,
         now,
         oldestInWindowAt: inWindow.length ? inWindow[inWindow.length - 1].createdAt : null,
       });
       if (!flood.ok) {
+        // The refusal is a fact about this turn (fix-fleet-report-delivery 1.1):
+        // stash it so the turn row can say "the server refused the report"
+        // instead of leaving an unexplained empty round.
+        try {
+          ctx?.recordReportRejection?.(member.id, {
+            reason: "flood",
+            windowResetsAt: flood.windowResetsAt,
+            slots: Object.keys(payload.report.metrics ?? {}),
+          });
+        } catch { /* observation never fails the response */ }
         return res.status(429).json({ error: flood.error, windowResetsAt: flood.windowResetsAt });
       }
-
-      // Source session: the running task's bound session when the report
-      // rides a fleet fire, else the live conversation pointer.
-      const sessionId =
-        attribution.task?.sessionId ?? chatHistory.currentSessionId?.() ?? null;
 
       const declared = new Set(member.kpiSlots.map((s) => s.key));
       const submitted = Object.keys(payload.report.metrics);
@@ -750,6 +837,9 @@ export function createFleetRoutes(app, ctx = null) {
       // for the tool waterfall — without it every non-live span lookup fell
       // through (live-found in production walkthrough 2026-10-27).
       traceTurnId: event.traceTurnId ?? null,
+      // Estimated USD for this turn (add-fleet-cost-read-face): null when the
+      // turn was never priced — the timeline must not draw a $0 it cannot prove.
+      cost: event.cost ?? null,
     };
   }
 
@@ -815,7 +905,7 @@ export function createFleetRoutes(app, ctx = null) {
   const RUN_STATUSES = ["open", "ok", "failed", "partial"];
   const TURN_SOURCES = ["cron", "manual", "delegation", "event"];
 
-  function runListEntry(run, memberTitles) {
+  function runListEntry(run, memberTitles, costEntry = null) {
     return {
       runId: run.runId,
       rootSource: run.rootSource,
@@ -829,12 +919,22 @@ export function createFleetRoutes(app, ctx = null) {
       okCount: run.okCount,
       failedCount: run.failedCount,
       usage: run.usage,
+      // add-fleet-run-budget: a stopped run (owner cancel or budget ceiling)
+      // says so — `status` stays the derived outcome, these two carry the WHY.
+      stoppedAt: run.stoppedAt ?? null,
+      stopReason: run.stopReason ?? null,
+      // add-fleet-cost-read-face: estimated USD, summed from this run's own turn
+      // rows at the price each turn ran under. `pricedTurns` is the sample size;
+      // `usd` is null when nothing in the run was priced (never a fake 0).
+      cost: costEntry,
     };
   }
 
   function runTurnEntry(event) {
     return {
       ...turnTimelineEntry(event),
+      // Per-turn estimate as it was computed at turn time (add-fleet-cost-read-face).
+      cost: event.cost ?? null,
       turnId: event.turnId,
       runId: event.runId,
       parentTurnId: event.parentTurnId,
@@ -870,7 +970,9 @@ export function createFleetRoutes(app, ctx = null) {
       const db = getFleetDatabase();
       const { total, runs } = db.listRuns(owned.fleet.id, { status, source, since, until, limit, offset });
       const memberTitles = new Map(db.listMembers(owned.fleet.id).map((m) => [m.id, m.title]));
-      res.json({ total, runs: runs.map((r) => runListEntry(r, memberTitles)) });
+      // One grouped query for the whole page — never one per run.
+      const costs = db.runCosts(owned.fleet.id, { sinceMs: Number.isFinite(since) ? since : 0 });
+      res.json({ total, runs: runs.map((r) => runListEntry(r, memberTitles, costs.get(r.runId) ?? null)) });
     } catch (err) {
       console.error("[fleets] runs list error:", err.message);
       res.status(500).json({ error: err.message || "internal error" });
@@ -888,11 +990,55 @@ export function createFleetRoutes(app, ctx = null) {
       }
       const memberTitles = new Map(db.listMembers(owned.fleet.id).map((m) => [m.id, m.title]));
       res.json({
-        run: runListEntry(run, memberTitles),
+        run: runListEntry(run, memberTitles, db.runCost(run.runId)),
         turns: db.listRunTurns(run.runId).map(runTurnEntry),
       });
     } catch (err) {
       console.error("[fleets] run detail error:", err.message);
+      res.status(500).json({ error: err.message || "internal error" });
+    }
+  });
+
+  // Cancel a run (add-fleet-run-budget D3): the owner's stop switch. Stamps the
+  // header, refuses all further ignition for this run (the ignition gate reads
+  // the same header) and aborts the run's in-flight turns through the existing
+  // abort registry, so they land as `interrupted` rather than running to
+  // completion on work nobody wants any more. Idempotent: a second call
+  // answers with the stored reason instead of rewinding the first one.
+  router.post("/:id/runs/:runId/cancel", async (req, res) => {
+    try {
+      const owned = requireOwnedFleet(req, res);
+      if (!owned) return;
+      const db = getFleetDatabase();
+      const run = db.getRun(req.params.runId);
+      if (!run || run.fleetId !== owned.fleet.id) {
+        return res.status(404).json({ error: "Run not found" });
+      }
+      if (run.stoppedAt != null) {
+        return res.json({ cancelled: true, alreadyStopped: true, run: runListEntry(run, new Map(), db.runCost(run.runId)), abortedTurns: 0 });
+      }
+      const reason = typeof req.body?.reason === "string" && req.body.reason.trim()
+        ? req.body.reason.trim().slice(0, 200)
+        : "cancelled by owner";
+      const stopped = ctx?.fleetTurnLedger?.stopRun?.(run.runId, {
+        reason,
+        abortTurn: (sessionId, why) => {
+          const abort = ctx?.taskTurnRegistry?.get?.(sessionId);
+          if (typeof abort !== "function") return false;
+          abort(why);
+          return true;
+        },
+      }) ?? null;
+      // Degrade open: without a ledger mount the header stamp still lands.
+      const finalRun = stopped?.run ?? db.stopRun(run.runId, { reason });
+      res.json({
+        cancelled: true,
+        alreadyStopped: false,
+        run: runListEntry(finalRun ?? run, new Map(), db.runCost(run.runId)),
+        abortedTurns: stopped?.abortedTurns ?? 0,
+      });
+    } catch (err) {
+      console.error("[fleets] run cancel error:", err.message);
       res.status(500).json({ error: err.message || "internal error" });
     }
   });
@@ -1002,7 +1148,7 @@ export function createFleetRoutes(app, ctx = null) {
       for (const f of db.listFleets()) {
         if (f.state === "archived") continue;
         for (const m of db.listMembers(f.id)) {
-          if (m.targetKind === "persona") personaMembers.push(m);
+          if (isPersonaBackedTargetKind(m.targetKind)) personaMembers.push(m);
         }
       }
       const attribution = resolveAttribution({
@@ -1054,7 +1200,12 @@ export function createFleetRoutes(app, ctx = null) {
         }
       } else {
         dispatchPrompt =
-          `【集群派发】来自同集群岗位「${from.title}」的派发(回执将自动送回其下一回合):\n${brief.trim().slice(0, 4000)}`;
+          `【集群派发】来自同集群岗位「${from.title}」的派发(回执将自动送回其下一回合):\n${brief.trim().slice(0, 4000)}` +
+          // add-fleet-edge-context D1: the fleet view rides the assignment. The
+          // template lives here, its rendering at the engine's one injection
+          // seam — the brief leads, the background follows.
+          // persona-only: 边目标才注入舰队视图；审计官不进工作图
+          (target.targetKind === "persona" ? "\n\n{{fleetEdgeContext}}" : "");
       }
       // Guard 5: rate caps — per member per turn-proxy window, per fleet per hour.
       if (!budgetTake(`m:${from.id}`, 15 * 60_000, dispatchCap("PER_TURN", 3))) {
@@ -1074,6 +1225,23 @@ export function createFleetRoutes(app, ctx = null) {
       const prompt = dispatchPrompt;
       const upstream = ctx?.fleetTurnLedger?.lookupByMember?.(from.id) ?? null;
       const chain = ctx?.fleetTurnLedger?.chainFor?.(upstream, "dispatch") ?? null;
+      // Who owns the receipt (fix-dispatch-delivery D1). `chatHistory.currentSessionId()`
+      // is the runtime's ONE global session pointer — during a scheduled post turn
+      // it happens to name the bound session while that turn runs, but nothing
+      // guarantees it (a web turn can be the live one), and the aggregator would
+      // deliver the dispatch receipt into the wrong conversation. Attribution
+      // already knows where the call came from, so read the session off it: the
+      // in-flight turn's mirror session, else the running task's, else the web
+      // session (that branch is unchanged — a chat-lane caller IS the pointer).
+      const initiator =
+        (attribution.kind === "turn" ? attribution.turn?.sessionId : null) ??
+        (attribution.kind === "job-sourceTag" || attribution.kind === "cluster-task" ? attribution.task?.sessionId : null) ??
+        chatHistory.currentSessionId();
+      // The same discipline fix-fanout-aggregation applied to fan-out: the
+      // summary must be spoken by the DISPATCHING post. A scheduled dispatcher's
+      // persona is its roster preset; a chat-lane caller is the live preset.
+      const initiatorPreset =
+        attribution.kind === "preset" ? (ctx?.currentPreset ?? null) : rosterPresetId(from.targetId);
       const task = engine.createManualTask({
         prompt,
         ...(target.targetKind === "a2a"
@@ -1082,7 +1250,12 @@ export function createFleetRoutes(app, ctx = null) {
             ? { tool: target.targetId }
             : { persona: rosterPresetId(target.targetId) }),
         sessionTitle: `派发 · ${target.title}`,
-        initiator: chatHistory.currentSessionId(),
+        initiator,
+        initiatorPreset,
+        // One dispatch is one aggregation group (fix-fanout-aggregation D2):
+        // without a key, a scheduled post's dispatches would merge with every
+        // other dispatch the same session ever fired.
+        initiatorGroup: `dispatch:${Date.now().toString(36)}:${Math.random().toString(36).slice(2, 8)}`,
         origin: { fleet: { fleetId: fleet.id, memberId: target.id, depth: 1, ...(chain ? { chain } : {}) } },
       });
       res.status(201).json({
@@ -1180,6 +1353,11 @@ export function createFleetRoutes(app, ctx = null) {
             name: clip(fleet.name, 60),
             state: fleet.state,
             counts: { ...counts, total: members.length },
+            // Binding health (D8 ③): a template pack whose MCP reference bound to
+            // nothing still installs and still reads green everywhere else —
+            // surface the dead reference here so the fleet face can say WHICH one
+            // is unbound instead of waiting for a post's turn to fail.
+            bindings: fleetBindingHealth(fleet, dbModule.getInstalledPack(fleet.sourceTemplate?.packId)),
             // Formation summary (add-teams-hub-formation-board 1.1): the compact
             // node/edge view the hub's formation grid renders — member nodes
             // (id/title/kind/status) plus the DECLARED orchestration edges with
@@ -1192,6 +1370,14 @@ export function createFleetRoutes(app, ctx = null) {
                 title: m.title,
                 targetKind: m.target?.kind ?? m.targetKind ?? null,
                 status: m.status,
+                // Serving face (fix-zhiyu-summon-serving-face 1.1): a2a posts
+                // carry their catalog ref + registry deployment path so the
+                // gateway's room-summon plan can join real deployments; all
+                // other posts report nulls. Keys are ALWAYS present — no
+                // has-key dance for consumers. Read-only, owner-only surface,
+                // same visibility as member pages' target.id.
+                targetId: m.target?.kind === "a2a" ? m.target.id ?? null : null,
+                servingPath: m.target?.servingPath ?? null,
               })),
               edges: (fleet.orchestration
                 ? expandedEdges({ members, orchestration: fleet.orchestration })
@@ -1282,6 +1468,26 @@ export function createFleetRoutes(app, ctx = null) {
           decisionPolicy: policy,
           lastActivityAt: lastActivity || null,
           spend: db.spendProjection(fleet.id),
+          // 个人代理就绪（2026-11-10）：主人每天真会看的是这一屏，配置坏了却只在
+          // 设置里能发现，等于不会发现。这里只放两个数（是否可用 + 阻塞项数），
+          // 明细仍在 readiness 端点与设置面，避免坞面行变重。
+          personalAgent: (() => {
+            try {
+              const r = assessPersonalAgent({
+                mandate: db.getFleetMandatePolicy(fleet.id),
+                domainMap: db.getPersonalDomainMap(),
+                hasAuditor: members.some((m) => m.targetKind === "auditor"),
+                verdictTokenConfigured: Boolean(String(process.env.MANDATE_VERDICT_TOKEN ?? "").trim()),
+                citablePrecedents: (db.listCitablePrecedents({ fleetId: fleet.id, limit: 500 }) ?? []).length,
+                levelSamples: db.outboundLevelSamples(),
+                consistency: {},
+              });
+              return { ready: r.ready, blocked: r.blocked, verdict: r.verdict };
+            } catch {
+              // 就绪判定失败不影响坞面：这一行是附加信息，缺失不冒充健康。
+              return { ready: null, blocked: null, verdict: "readiness unavailable" };
+            }
+          })(),
         };
       });
       res.json({ v: 1, sampledAt: Date.now(), fleets });
@@ -1302,6 +1508,143 @@ export function createFleetRoutes(app, ctx = null) {
       console.error("[fleets] spend error:", err.message);
       res.status(500).json({ error: err.message || "internal error" });
     }
+  });
+
+  // ── 跨线成本聚合 (add-owner-cross-line-view 1.2, charter C1) ──────────────
+  // 主人侧只读聚合：六账按线分组、各带口径与最近对账时间、互相不混加（schema
+  // 层无总额槽）。每线独立 try/catch——任一线失败只降级该线分组。只读铁律：
+  // 下方处理器零写入、零扣费、零结算路径（1.4 grep 核证）。
+  router.get("/owner/cross-line-spend", async (req, res) => {
+    const user = resolveUser(req);
+    if (!user) return res.status(401).json({ error: "Authentication required" });
+    const email = String(user.email || "").trim();
+    const sampledAt = Date.now();
+    const line = (id, calibre, fn) =>
+      Promise.resolve()
+        .then(fn)
+        .then((metrics) => ({
+          line: id,
+          status: metrics === null ? "degraded" : "ok",
+          ...(metrics === null
+            ? { error: `${id} spend read failed` }
+            : { metrics, reconciledAt: metrics.reconciledAt ?? sampledAt }),
+          calibre,
+        }))
+        .catch((err) => ({
+          line: id,
+          status: "degraded",
+          calibre,
+          error: String(err?.message || err).slice(0, 200),
+        }));
+
+    // fleet — fleet_runs 事实投影（复用既有聚合，零新查询）。
+    const fleetLine = line("fleet", "owner.fleet", async () => {
+      const db = getFleetDatabase();
+      const fleets = db.listFleets({ ownerEmail: email });
+      const agg = { runs: 0, turns: 0, usageInput: null, usageOutput: null, costUsd: null, pricedTurns: 0 };
+      for (const f of fleets) {
+        const p = db.spendProjection(f.id);
+        agg.runs += p.allTime?.runs ?? 0;
+        agg.turns += p.allTime?.turns ?? 0;
+        if (p.allTime?.usageInput != null) {
+          agg.usageInput = (agg.usageInput ?? 0) + p.allTime.usageInput;
+        }
+        if (p.allTime?.usageOutput != null) {
+          agg.usageOutput = (agg.usageOutput ?? 0) + p.allTime.usageOutput;
+        }
+        // Money (add-fleet-cost-read-face): only priced turns contribute, and the
+        // total stays null until at least one fleet has a priced turn.
+        if (p.allTime?.costUsd != null) agg.costUsd = (agg.costUsd ?? 0) + p.allTime.costUsd;
+        agg.pricedTurns += p.allTime?.pricedTurns ?? 0;
+      }
+      return { ...agg, fleets: fleets.length };
+    });
+
+    // market — buyer 成交记（消费侧读数，进程内 market store 直读）。
+    const marketLine = line("market", "owner.market", async () => {
+      const market = ctx?.localPackMarket?.market;
+      if (!market?.purchasesForBuyer) return null;
+      const rows = market.purchasesForBuyer(email, { limit: 100 });
+      const settled = rows.filter((r) => r.status === "settled");
+      const usd = settled
+        .map((r) => Number(r.amount_usd))
+        .filter((n) => Number.isFinite(n))
+        .reduce((a, b) => a + b, 0);
+      return {
+        purchases: rows.length,
+        settled: settled.length,
+        ...(settled.length ? { settled_usd: Number(usd.toFixed(2)) } : {}),
+        latest_at: rows[0]?.created_at ?? null,
+      };
+    });
+
+    // wanxing — facade ops 账代读（唯一平台凭据例外；真源在 facade pod）。
+    const wanxingLine = line("wanxing", "owner.wanxing", async () => {
+      const base = String(process.env.WANXING_FACADE_URL || "").replace(/\/+$/, "");
+      const token = String(process.env.AGENT_SERVING_REGISTRY_TOKEN || "");
+      if (!base || !token) return { available: false };
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 8000);
+      try {
+        const r = await fetch(`${base}/api/wanxing/v1/ops/usage`, {
+          headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+          signal: controller.signal,
+        });
+        if (!r.ok) throw new Error(`facade ops/usage → HTTP ${r.status}`);
+        const j = await r.json();
+        const mine = (j.byCaller ?? []).filter(
+          (row) => String(row.email || "").toLowerCase() === email.toLowerCase(),
+        );
+        const turns = mine.reduce((a, b) => a + (b.turns ?? 0), 0);
+        const minutes = mine.reduce((a, b) => a + (b.minutes ?? 0), 0);
+        const usd = mine.reduce((a, b) => a + (b.usd ?? 0), 0);
+        const pending = mine.reduce((a, b) => a + (b.pending ?? 0), 0);
+        return {
+          available: true,
+          ...(mine.length
+            ? { turns, minutes, usd: Number(usd.toFixed(2)), pending }
+            : {}),
+        };
+      } finally {
+        clearTimeout(timer);
+      }
+    });
+
+    // lex / wire — 用户凭据直读（共享 helper，401 翻面语义同 board）。
+    const lexLine = line("lex", "owner.lex", async () => {
+      const out = await fetchLexUsageFor(email);
+      if (out.status === "unconnected") return { unconnected: out.reason };
+      if (out.status === "degraded") throw new Error(out.error || "lex usage read failed");
+      return out.data ?? {};
+    });
+
+    const wireLine = line("wire", "owner.wire", async () => {
+      const out = await fetchWireUsageFor(email);
+      if (out.status === "unconnected") return { unconnected: out.reason };
+      if (out.status === "degraded") throw new Error(out.error || "wire usage read failed");
+      return out.data ?? {};
+    });
+
+    // balance — sub2api 余额快照（deployer 账户粒度，粗粒度归属）。
+    const balanceLine = line("balance", "owner.balance", async () => {
+      const snap = ctx?.localPackMarket?.billingSnapshots;
+      if (!snap) return null;
+      const rows = snap(email, { limit: 1 });
+      const latest = rows[0] ?? null;
+      return latest
+        ? { balance_usd: latest.balanceUsd, sampledAt: latest.sampledAt }
+        : { samples: 0 };
+    });
+
+    const [fleet, market, wanxing, lex, wire, balance] = await Promise.all([
+      fleetLine,
+      marketLine,
+      wanxingLine,
+      lexLine,
+      wireLine,
+      balanceLine,
+    ]);
+    res.json({ v: 1, sampledAt, lines: [fleet, market, wanxing, lex, wire, balance] });
   });
 
   // ── 迭代回路 (fleet-owner-iteration) ─────────────────────────────────────
@@ -1476,6 +1819,11 @@ export function createFleetRoutes(app, ctx = null) {
           passive: statusCounts.passive ?? 0,
           failing,
           total: members.length,
+          // Budget pressure (fix-fleet-failure-visibility D6): several posts
+          // failing on `budget` in the last day is the deployment being out of
+          // quota, not a bad post. Null when nothing failed on it — the read
+          // face shows a banner only for a real condition, never a zero state.
+          budgetPressure: db.budgetPressure(owned.fleet.id),
         },
         template: templateNotice(owned.fleet),
         // 7.2 回链: the page's detail pane fetches THIS route (cockpit), so the
@@ -1518,7 +1866,7 @@ export function createFleetRoutes(app, ctx = null) {
           db,
           catalogAgentIds: () => new Set(catalog.getChatAgentEntries().map((e) => e.id)),
           resolveExisting: ({ kind, id }) => {
-            if (kind === "persona") return !!catalog.getChatAgentEntries().some((e) => e.id === id);
+            if (kind === "persona") return !!catalog.getChatAgentEntries().some((e) => e.id === id); // persona-only: 蓝图目标类型不含 auditor
             if (kind === "a2a") {
               const entry = catalog.getAgentEntry(id);
               return !!entry && entry.mode === "a2a";
@@ -1612,7 +1960,7 @@ export function createFleetRoutes(app, ctx = null) {
         // not collide with its live post and wedge report/escalate with 409s.
         if (f.state === "archived") continue;
         for (const m of db.listMembers(f.id)) {
-          if (m.targetKind === "persona") personaMembers.push(m);
+          if (isPersonaBackedTargetKind(m.targetKind)) personaMembers.push(m);
         }
       }
       const attribution = resolveAttribution({
@@ -1686,10 +2034,24 @@ export function createFleetRoutes(app, ctx = null) {
       // 委托路由 (design D2/D3)：escalate 时按当次生效策略同步打 route——
       // 规则先行（确定性、可解释），deputy 不参与路由。
       const delegationPolicy = db.getFleetDelegationPolicy(fleet.id);
-      const route = routeForItem(
-        { category: payload.item.category, itemType: payload.item.itemType, severity: payload.item.severity },
-        delegationPolicy,
-      );
+      // domain 先算，因为它决定路由口径（widen-deputy-to-personal-domains 5.1）：
+      //   · 未落域或 ops 域 → 既有类别路由（含三类硬锁 owner）
+      //   · 个人事务域 → 按委托状是否真的授予了东西决定，不查 ops 的类别表。
+      //     「不可委托」在个人域用额度表达，不按类别——spend 恰恰是最常被委托的。
+      const domain = domainFor(db.getPersonalDomainMap(), payload.item.source ?? null);
+      const route =
+        domain && domain !== "ops"
+          ? agentMayHandle(db.getFleetMandatePolicy(fleet.id), domain)
+            ? "deputy"
+            : "owner"
+          : routeForItem(
+              { category: payload.item.category, itemType: payload.item.itemType, severity: payload.item.severity },
+              delegationPolicy,
+            );
+
+      // 个人事务域 (widen-deputy-to-personal-domains 1.4)：来源命中映射则落域，
+      // 否则 domain=null——即既有舰队内部车道，category 词汇原样不动。
+      // 映射只决定「进哪个域」，能自主到哪一步仍由委托状决定。
 
       const item = db.appendDecision({
         id: `d_${now}_${Math.random().toString(36).slice(2, 8)}`,
@@ -1705,6 +2067,7 @@ export function createFleetRoutes(app, ctx = null) {
         route,
         category: payload.item.category,
         topicKey: payload.item.topicKey,
+        domain,
       });
       db.recordEscalation({
         id: `e_${now}_${Math.random().toString(36).slice(2, 8)}`,
@@ -1762,6 +2125,68 @@ export function createFleetRoutes(app, ctx = null) {
     return { fleet, deputy, policy };
   }
 
+  // 审计官归属闸（2026-11-10）：与 deputyGuard 同形。调用方必须被归因为某个岗位，
+  // 且那个岗位的承载类型是 auditor —— 审计官的结论由它自己的回合提交，不是主人代发。
+  function auditorGuard({ db, attribution }) {
+    if (attribution.kind === "none" || attribution.kind === "ambiguous") {
+      return { error: attribution.error || "auditor identity could not be attributed", status: 409 };
+    }
+    const auditor = db.getMember(attribution.memberId);
+    if (!auditor) return { error: "the attributed post no longer exists", status: 409 };
+    if (auditor.targetKind !== "auditor") {
+      return { error: "this post is not an auditor post", status: 403 };
+    }
+    const fleet = db.getFleet(auditor.fleetId);
+    if (!fleet) return { error: "the auditor's fleet no longer exists", status: 409 };
+    return { fleet, auditor };
+  }
+
+  // 审计官提交结论（桥面，供 auditor_submit_verdict 工具调用）。
+  // 与上面 owner 直调的 /:id/decisions/:itemId/auditor 并存：那条是主人在控制台
+  // 手动记录结论，这条是审计官从自己回合里提交。
+  router.post("/auditor/verdict", (req, res) => {
+    try {
+      const db = getFleetDatabase();
+      const personaMembers = [];
+      for (const f of db.listFleets()) {
+        if (f.state === "archived") continue;
+        for (const m of db.listMembers(f.id)) {
+          if (isPersonaBackedTargetKind(m.targetKind)) personaMembers.push(m);
+        }
+      }
+      const attribution = resolveAttribution({
+        currentPreset: ctx?.currentPreset ?? null,
+        runningTasks: cron.listJobs(),
+        openTurns: openTurns(),
+        personaMembers,
+        rosterPresetId,
+      });
+      const guard = auditorGuard({ db, attribution });
+      if (guard.error) return res.status(guard.status).json({ error: guard.error });
+      const { fleet } = guard;
+
+      const { itemId, verdict, note } = req.body ?? {};
+      if (!isVerdict(verdict)) {
+        return res.status(400).json({ error: `verdict must be one of ${Object.values(AUDITOR_VERDICTS).join("|")}` });
+      }
+      const item = db.getDecision(itemId);
+      if (!item || item.fleetId !== fleet.id) return res.status(404).json({ error: "Decision not found" });
+      if (item.state !== "open") return res.status(409).json({ error: `already ${item.state}` });
+      const reason = typeof note === "string" ? note.slice(0, 2000) : null;
+      if (verdict === AUDITOR_VERDICTS.DISSENT && !reason) {
+        return res.status(400).json({ error: "a dissent must carry its reason" });
+      }
+      const patch = { auditorVerdict: verdict, auditorNote: reason };
+      if (verdict === AUDITOR_VERDICTS.BLOCK) patch.route = "owner";
+      const updated = db.transitionDecision(itemId, "open", patch);
+      if (!updated) return res.status(409).json({ error: "first resolution wins" });
+      res.json({ ok: true, item: updated });
+    } catch (err) {
+      console.error("[fleets] auditor verdict (bridge) error:", err.message);
+      res.status(500).json({ error: err.message || "internal error" });
+    }
+  });
+
   // 策略里的「裁决所用模型」落到常务岗这个岗位的 model 字段上——策略是声明，
   // 岗位 model 才是回合实际解析链的第一跳（fleetModelFor → resolveModelChain）。
   // 不这样做 policy.model 就是一只没接线的旋钮：存了、看得见、不影响任何行为。
@@ -1786,7 +2211,7 @@ export function createFleetRoutes(app, ctx = null) {
       for (const f of db.listFleets()) {
         if (f.state === "archived") continue;
         for (const m of db.listMembers(f.id)) {
-          if (m.targetKind === "persona") personaMembers.push(m);
+          if (isPersonaBackedTargetKind(m.targetKind)) personaMembers.push(m);
         }
       }
       const attribution = resolveAttribution({
@@ -1805,12 +2230,19 @@ export function createFleetRoutes(app, ctx = null) {
       const queue = items.map((item) => {
         const m = memberOf(item.memberId);
         const recent = m ? db.listReports(m.id, { limit: 1 }) : [];
-        // 判例：主人过往对同一岗位/同类别的裁决（resolved_by=owner）。
+        // 判例：主人过往对同一岗位/同类别的裁决（resolved_by=owner），且来源
+        // 等级必须是可引用的两级（owner-authored / owner-approved）。
+        // deputy-ruled 一律不进判例集：代理起草的稿被原样发出后字面上就是
+        // 主人的口径，不加分级回喂会形成自我强化。
         const precedents = db
-          .listDecisions({ fleetId: fleet.id, memberId: item.memberId })
-          .filter((d) => d.resolvedBy === "owner" && d.state === "delivered")
-          .slice(0, 3)
-          .map((d) => ({ id: d.id, question: d.question, resolution: d.resolution, resolvedAt: d.resolvedAt }));
+          .listCitablePrecedents({ fleetId: fleet.id, memberId: item.memberId, limit: 3 })
+          .map((d) => ({
+            id: d.id,
+            question: d.question,
+            resolution: d.resolution,
+            resolvedAt: d.resolvedAt,
+            grade: d.precedentGrade,
+          }));
         return {
           id: item.id,
           question: item.question,
@@ -1821,6 +2253,12 @@ export function createFleetRoutes(app, ctx = null) {
           escalations: item.escalations ?? 0,
           member: m ? { id: m.id, title: m.title, status: m.status ?? null } : { id: item.memberId, title: null },
           recentReport: recent[0]?.summary?.slice(0, 300) ?? null,
+          // `detail` rides the queue as of 2026-11-10: the submitter's own
+          // evidence (steps, tool, attributed cause) is what makes a ruling
+          // reviewable, and operator annotations land here too. Omitting it
+          // meant the deputy could only rule on the headline question — the
+          // same "write point ≠ read face" gap this project keeps fixing.
+          detail: item.detail ?? null,
           precedents,
         };
       });
@@ -1845,7 +2283,7 @@ export function createFleetRoutes(app, ctx = null) {
       for (const f of db.listFleets()) {
         if (f.state === "archived") continue;
         for (const m of db.listMembers(f.id)) {
-          if (m.targetKind === "persona") personaMembers.push(m);
+          if (isPersonaBackedTargetKind(m.targetKind)) personaMembers.push(m);
         }
       }
       const attribution = resolveAttribution({
@@ -1902,6 +2340,8 @@ export function createFleetRoutes(app, ctx = null) {
         resolvedBy: "deputy",
         resolvedByModel: rulingModel ? String(rulingModel).slice(0, 120) : null,
         rulingEvidence: typeof evidence === "string" ? evidence.slice(0, 2000) : null,
+        // 判级由产生路径决定，不看代理自报：代理自裁永远进不了判例集。
+        precedentGrade: classifyProvenance({ resolvedBy: "deputy" }),
       });
       if (!updated) return res.status(409).json({ error: "first resolution wins — another decision just landed" });
       // 记忆镜像 (design D7 写侧)：代理裁决即时进主人记忆 reference 层——
@@ -1940,7 +2380,7 @@ export function createFleetRoutes(app, ctx = null) {
       for (const f of db.listFleets()) {
         if (f.state === "archived") continue;
         for (const m of db.listMembers(f.id)) {
-          if (m.targetKind === "persona") personaMembers.push(m);
+          if (isPersonaBackedTargetKind(m.targetKind)) personaMembers.push(m);
         }
       }
       const attribution = resolveAttribution({
@@ -2028,6 +2468,164 @@ export function createFleetRoutes(app, ctx = null) {
 
   // 主人收回委托：route=deputy 的 open 条目转回 owner（design：主人可随时
   // 收回；deputy 队列随之移除）。
+  // 就绪检查（2026-11-10）：七个开关分散在三处，配错的表现是「代理很安静」——
+  // 和「没配好」一模一样。这个端点把「安静」拆成一句可读结论 + 每条修法。
+  // 只读，不改任何状态。
+  router.get("/personal-agent/readiness", (req, res) => {
+    try {
+      const user = resolveUser(req);
+      if (!user) return res.status(401).json({ error: "Authentication required" });
+      const db = getFleetDatabase();
+      const fleetId = req.query.fleetId ? String(req.query.fleetId) : null;
+      const mandate = fleetId ? db.getFleetMandatePolicy(fleetId) : db.getCellMandatePolicy();
+
+      const fleets = fleetId ? [{ id: fleetId }] : db.listFleets().filter((f) => f.state !== "archived");
+      const hasAuditor = fleets.some((f) =>
+        (db.listMembers?.(f.id) ?? []).some((m) => m.targetKind === "auditor"),
+      );
+
+      const consistency = {};
+      for (const d of Object.keys(mandate?.domains ?? {})) {
+        consistency[d] = fleetId ? db.decisionConsistency({ fleetId, domain: d }) : db.decisionConsistency({ domain: d });
+      }
+      const precedents = fleets.reduce(
+        (n, f) => n + (db.listCitablePrecedents?.({ fleetId: f.id, limit: 500 }) ?? []).length,
+        0,
+      );
+
+      const result = assessPersonalAgent({
+        mandate,
+        domainMap: db.getPersonalDomainMap(),
+        hasAuditor,
+        verdictTokenConfigured: Boolean(String(process.env.MANDATE_VERDICT_TOKEN ?? "").trim()),
+        citablePrecedents: precedents,
+        levelSamples: db.outboundLevelSamples(),
+        consistency,
+      });
+      res.json(result);
+    } catch (err) {
+      console.error("[fleets] personal agent readiness error:", err.message);
+      res.status(500).json({ error: err.message || "internal error" });
+    }
+  });
+
+  // 判例候选 (widen-deputy-to-personal-domains 4.x)。候选**永不直接生效**：
+  // 提议只落候选，只有主人能批准。被拒的候选连同理由保留下来，审计官上下文
+  // 会读到它——否则同一条候选会被反复提上来，白烧人一次审阅。
+  router.get("/:id/precedent-candidates", (req, res) => {
+    try {
+      const owned = requireOwnedFleet(req, res);
+      if (!owned) return;
+      const db = getFleetDatabase();
+      const status = typeof req.query.status === "string" ? req.query.status : null;
+      res.json({
+        candidates: db.listPrecedentCandidates({ fleetId: owned.fleet.id, status }),
+        approved: db.listApprovedPrecedentRules({ fleetId: owned.fleet.id }),
+        rejections: db.listPrecedentRejections({ fleetId: owned.fleet.id }),
+      });
+    } catch (err) {
+      console.error("[fleets] precedent candidates read error:", err.message);
+      res.status(500).json({ error: err.message || "internal error" });
+    }
+  });
+
+  router.post("/:id/precedent-candidates", (req, res) => {
+    try {
+      const owned = requireOwnedFleet(req, res);
+      if (!owned) return;
+      const db = getFleetDatabase();
+      const checked = validateRule(req.body?.ruleText);
+      if (!checked.ok) return res.status(400).json({ error: checked.error });
+      const domain = typeof req.body?.domain === "string" ? req.body.domain : null;
+      const result = db.proposePrecedentCandidate({
+        fleetId: owned.fleet.id,
+        domain,
+        ruleText: checked.rule,
+        sourceDecisionId: typeof req.body?.sourceDecisionId === "string" ? req.body.sourceDecisionId : null,
+      });
+      if (!result.ok) {
+        // 重复不是错误——把既有那条（含拒绝理由）交回去，代理才知道别再提。
+        return res.status(result.code === "duplicate" ? 200 : 400).json({
+          ok: false,
+          code: result.code ?? "invalid",
+          existing: result.existing ?? null,
+          error: result.error ?? "this rule was already proposed",
+        });
+      }
+      res.json({ ok: true, candidate: result.candidate });
+    } catch (err) {
+      console.error("[fleets] precedent propose error:", err.message);
+      res.status(500).json({ error: err.message || "internal error" });
+    }
+  });
+
+  router.post("/:id/precedent-candidates/:candidateId/:op", (req, res) => {
+    try {
+      const owned = requireOwnedFleet(req, res);
+      if (!owned) return;
+      const { candidateId, op } = req.params;
+      if (op !== "approve" && op !== "reject") {
+        return res.status(400).json({ error: "op must be approve or reject" });
+      }
+      const db = getFleetDatabase();
+      const existing = db.getPrecedentCandidate(candidateId);
+      if (!existing || existing.fleetId !== owned.fleet.id) {
+        return res.status(404).json({ error: "candidate not found" });
+      }
+      const reason = typeof req.body?.reason === "string" ? req.body.reason.slice(0, 1000) : null;
+      if (op === "reject" && !reason) {
+        return res.status(400).json({ error: "a rejection must carry its reason" });
+      }
+      const result = db.decidePrecedentCandidate(candidateId, {
+        approve: op === "approve",
+        by: owned.user?.email ?? "owner",
+        reason,
+      });
+      if (!result.ok) return res.status(409).json({ error: result.error });
+      res.json({ ok: true, candidate: result.candidate });
+    } catch (err) {
+      console.error("[fleets] precedent decide error:", err.message);
+      res.status(500).json({ error: err.message || "internal error" });
+    }
+  });
+
+  // 审计官结论 (widen-deputy-to-personal-domains 3.4)。三态里只有 block 改变
+  // 终局：条目不执行、转路由主人并保持 open。dissent 是「有异议但放行」——
+  // 动作照原模式走，异议留痕。agree 什么都不改。
+  //
+  // 归属校验与 deputy 同款：调用方必须是被归因为本舰队审计官的那个岗位。
+  router.post("/:id/decisions/:itemId/auditor", (req, res) => {
+    try {
+      const owned = requireOwnedFleet(req, res);
+      if (!owned) return;
+      const db = getFleetDatabase();
+      const { itemId } = req.params;
+      const verdict = req.body?.verdict;
+      if (!isVerdict(verdict)) {
+        return res.status(400).json({ error: `verdict must be one of ${Object.values(AUDITOR_VERDICTS).join("|")}` });
+      }
+      const item = db.getDecision(itemId);
+      if (!item || item.fleetId !== owned.fleet.id) return res.status(404).json({ error: "Decision not found" });
+      if (item.state !== "open") return res.status(409).json({ error: `already ${item.state}` });
+      const note = typeof req.body?.note === "string" ? req.body.note.slice(0, 2000) : null;
+      if (verdict === AUDITOR_VERDICTS.DISSENT && !note) {
+        return res.status(400).json({ error: "a dissent must carry its reason" });
+      }
+
+      const patch = { auditorVerdict: verdict, auditorNote: note };
+      if (verdict === AUDITOR_VERDICTS.BLOCK) {
+        // 阻断即改变终局：回主人队列，保持 open。
+        patch.route = "owner";
+      }
+      const updated = db.transitionDecision(itemId, "open", patch);
+      if (!updated) return res.status(409).json({ error: "first resolution wins" });
+      res.json({ ok: true, item: updated });
+    } catch (err) {
+      console.error("[fleets] auditor verdict error:", err.message);
+      res.status(500).json({ error: err.message || "internal error" });
+    }
+  });
+
   router.post("/:id/decisions/:itemId/recall", (req, res) => {
     try {
       const owned = requireOwnedFleet(req, res);
@@ -2058,7 +2656,28 @@ export function createFleetRoutes(app, ctx = null) {
       const fleetId = req.query.fleetId ? String(req.query.fleetId) : null;
       const override = fleetId ? db.getFleetDelegationPolicyRaw(fleetId) : null;
       const effective = fleetId ? db.getFleetDelegationPolicy(fleetId) : normalizeDelegationPolicy(cellDefault, null);
-      res.json({ cellDefault: cellDefault ?? null, override, effective });
+      // Mandate view of the same blob (add-personal-mandate 2.4): the legacy
+      // fields above are unchanged; `mandate` adds the per-domain dimensions.
+      // Unconfigured domains resolve to `advise` with zero quota.
+      const mandate = fleetId ? db.getFleetMandatePolicy(fleetId) : db.getCellMandatePolicy();
+      // 放量所需的证据面（6.2）：每域的一致率与样本量。没有这个数字，主人
+      // 只能凭感觉决定要不要升到「先做后报」。
+      const consistencyByDomain = {};
+      for (const d of Object.keys(mandate.domains ?? {})) {
+        consistencyByDomain[d] = fleetId
+          ? db.decisionConsistency({ fleetId, domain: d })
+          : db.decisionConsistency({ domain: d });
+      }
+      res.json({
+        cellDefault: cellDefault ?? null,
+        override,
+        effective,
+        mandate,
+        domainMap: db.getPersonalDomainMap(),
+        consistency: consistencyByDomain,
+        // 层级样本（5.1/6.4）：放量按层级判，界面必须能说清「缺哪一层」。
+        levelSamples: db.outboundLevelSamples(),
+      });
     } catch (err) {
       console.error("[fleets] delegation policy read error:", err.message);
       res.status(500).json({ error: err.message || "internal error" });
@@ -2074,6 +2693,30 @@ export function createFleetRoutes(app, ctx = null) {
       // 归一化即硬闸：routes 里的 config-change/hr/spend 会被强制归一为 owner
       // （normalizeRoutes），无需在此逐项拒绝。
       const scope = body.scope === "fleet" && body.fleetId ? "fleet" : "cell";
+      if (body.domainMap !== undefined) {
+        // 事项接入开关（widen-deputy-to-personal-domains 6.1）。未知名/未知域由
+        // 归一化整条拒绝——半截配置看起来像「开了但没生效」。
+        const written = db.setPersonalDomainMap(body.domainMap);
+        if (written === null) {
+          return res.status(400).json({ error: "invalid domain map: unknown source or domain" });
+        }
+        return res.json({ ok: true, scope, domainMap: written });
+      }
+      if (body.mandate !== undefined) {
+        // Mandate write path (add-personal-mandate): the value is the RAW
+        // declaration. Unknown domain names are rejected here rather than
+        // stored-and-ignored, and a null is a 400 rather than a silent reset.
+        if (body.mandate === null) return res.status(400).json({ error: "mandate must be an object (omit it to leave unchanged)" });
+        const written = scope === "cell"
+          ? db.setCellMandatePolicy(body.mandate)
+          : db.setFleetMandatePolicy(body.fleetId, body.mandate);
+        if (written === null) {
+          return res.status(400).json({ error: "invalid mandate: unknown domain or malformed policy" });
+        }
+        if (scope === "fleet") applyDeputyModel(db, body.fleetId, db.getFleetDelegationPolicy(body.fleetId));
+        const effectiveMandate = scope === "cell" ? db.getCellMandatePolicy() : db.getFleetMandatePolicy(body.fleetId);
+        return res.json({ ok: true, scope, mandate: effectiveMandate });
+      }
       if (scope === "cell") {
         db.setCellSetting("delegationPolicy", body.policy ?? null);
       } else {
@@ -2219,6 +2862,7 @@ export function createFleetRoutes(app, ctx = null) {
       if (!member || member.fleetId !== owned.fleet.id) {
         return res.status(404).json({ error: "Member not found in this fleet" });
       }
+      // persona-only: 常务岗必须是 persona；审计官是另一个岗位，不得兼任
       if (member.targetKind !== "persona") {
         return res.status(400).json({ error: "the deputy must be a persona post" });
       }
@@ -2379,9 +3023,22 @@ export function createFleetRoutes(app, ctx = null) {
           }
         }
         if (task) {
-          const digest = renderDecisionSegment(deliverable);
-          const base = task.prompt?.includes("{{fleetContext}}") && digest
-            ? task.prompt.replace(/\{\{fleetContext\}\}/g, digest)
+          // Decision delivery must not cost the turn its context
+          // (fix-decision-delivery-context). The old splice REPLACED
+          // {{fleetContext}} with the decision digest, so the engine's own
+          // injection saw no placeholder and skipped rendering entirely — the
+          // highest-stakes turn of all (the owner forcing a ruling) ran with
+          // less context than an ordinary round.
+          //
+          // When a renderer is mounted, KEEP the placeholder: the seam expands
+          // it, and buildFleetContext's own decisionDigest provider already
+          // renders this post's undelivered rulings — so appending the digest
+          // here as well would print it twice. Without a renderer there is
+          // nothing to expand, so the digest must ride the appended prompt or
+          // the turn would run without the ruling at all.
+          const keepsPlaceholder = cron.keepFleetContextPlaceholder?.(task.prompt) === true;
+          const base = keepsPlaceholder
+            ? `${task.prompt}\n\n主人已在拍板队列作出裁定，请在本回合执行/知悉（裁定原文见上文注入段）。`
             : `${task.prompt ?? ""}\n\n${buildExecuteNowPrompt(deliverable)}`;
           engine.setPromptOverride(task.id, base);
           const r = await cron.runJobNow(task.id);
@@ -2395,9 +3052,14 @@ export function createFleetRoutes(app, ctx = null) {
           }
           return res.status(409).json({ error: r?.error ?? "could not start the turn" });
         }
+        // persona-only: 拍板送达的手动回合；审计官落到下面那条 409（无手动车道），响的失败
         if (member && member.targetKind === "persona") {
           const manual = engine.createManualTask({
-            prompt: buildExecuteNowPrompt(deliverable),
+            // add-fleet-edge-context's rule, applied to the delivery lane: a
+            // persona turn that carries a fleet tag gets the fleet view. The
+            // placeholder is only expanded when a renderer is mounted, and the
+            // instruction leads either way.
+            prompt: `${buildExecuteNowPrompt(deliverable)}\n\n{{fleetContext}}`,
             persona: rosterPresetId(member.targetId),
             sessionTitle: `拍板送达 · ${member.title}`,
             origin: { fleet: { fleetId: fleet.id, memberId: member.id } },
@@ -2451,11 +3113,22 @@ export function createFleetRoutes(app, ctx = null) {
       resolution.resolution.by = owned.user.email;
       resolution.resolution.at = now;
 
+      // 判例等级：按产生路径判定。`sourceKind`/`amended` 由调用方声明，
+      // 但等级由本函数算——不采信任何「我这是主人原话」的自报；两者缺失
+      // 一律落 deputy-ruled（保守方向与迁移回填一致）。
+      // 已知局限（option A）：只记录「参数改没改」，分辨不出 typo 修正与重写，
+      // 所以改过的稿一律按不可引用处理。
+      const precedentGrade = classifyProvenance({
+        resolvedBy: "owner",
+        sourceKind: req.body?.sourceKind === "agent-draft" ? "agent-draft" : req.body?.sourceKind === "owner-direct" ? "owner-direct" : null,
+        amended: req.body?.amended === true ? true : req.body?.amended === false ? false : undefined,
+      });
       const updated = db.transitionDecision(itemId, "open", {
         state: op === "reject" ? "rejected" : "approved",
         resolution: resolution.resolution,
         resolvedAt: now,
         resolvedBy: "owner",
+        precedentGrade,
       });
       if (!updated) {
         return res.status(409).json({ error: "first resolution wins — another decision just landed" });
@@ -2824,6 +3497,11 @@ export function createFleetRoutes(app, ctx = null) {
       if (effort !== undefined) updates.effort = dims.effort;
       if (contextBudget !== undefined) updates.contextBudget = dims.contextBudget;
 
+      // 输入策略（add-input-request-cards D8）：null 清空 = 恢复继承。
+      if (req.body?.inputPolicy !== undefined) {
+        updates.inputPolicy = req.body.inputPolicy;
+      }
+
       const updated = getFleetDatabase().updateFleet(fleet.id, updates, auditMeta(req, `PATCH /api/fleets/${fleet.id}`));
       const reconcile = await runReconcile(fleet.id);
       res.json({ fleet: updated, reconcile });
@@ -2903,6 +3581,31 @@ export function createFleetRoutes(app, ctx = null) {
       const modelErr = memberModelWriteError({ targetKind, body: req.body });
       if (modelErr) return res.status(400).json({ error: modelErr });
 
+      // Config dimensions on create (fix-member-config-complete D1): the same
+      // four fields PATCH accepts, behind the same gates. A create that reads a
+      // field and then drops it is a silent lie — either it lands or it is
+      // refused before the row exists.
+      const { effort, contextBudget, carrier, packId } = req.body ?? {};
+      const dims = validateConfigDims({ effort, contextBudget }, effortUnionFrom(ctx?.dshModels));
+      if (dims.error) return res.status(400).json({ error: dims.error });
+      if (carrier !== undefined && carrier !== null && !CARRIERS.includes(carrier)) {
+        return res.status(400).json({ error: `carrier must be one of ${CARRIERS.join("|")} or null` });
+      }
+      if (packId !== undefined && packId !== null && (typeof packId !== "string" || !packId.trim() || packId.length > 64)) {
+        return res.status(400).json({ error: "packId must be a non-empty string (≤64 chars) or null" });
+      }
+
+      // 审计官准入 (widen-deputy-to-personal-domains 3.2)：没有委托状就没有
+      // 可审的东西；工具面按白名单在保存时拒绝，而不是调用时过滤——保存时
+      // 拒绝是响亮的，调用时过滤是沉默的。
+      if (targetKind === "auditor") {
+        if (!auditorAllowedFor(db.getFleetMandatePolicy(fleet.id))) {
+          return res.status(400).json({ error: "auditor requires a configured mandate — configure one domain first" });
+        }
+        const face = validateAuditorToolFace(req.body?.toolFace);
+        if (!face.ok) return res.status(400).json({ error: face.error, rejected: face.rejected });
+      }
+
       const parentId = req.body?.parentId ?? null;
       if (parentId) {
         const parent = db.getMember(parentId);
@@ -2922,6 +3625,10 @@ export function createFleetRoutes(app, ctx = null) {
         cadence: cad.cadence,
         model: req.body?.model ?? null,
         fallbackModel: req.body?.fallbackModel ?? null,
+        effort: dims.effort,
+        contextBudget: dims.contextBudget,
+        carrier: carrier ?? null,
+        packId: packId == null ? null : packId.trim(),
       });
       const reconcile = await runReconcile(fleet.id);
       const tasks = taskIndexFor(fleet.id);
@@ -3016,6 +3723,11 @@ export function createFleetRoutes(app, ctx = null) {
         updates.packId = packId === null ? null : packId.trim();
       }
 
+      // 输入策略（add-input-request-cards D8）：岗位层覆盖舰队层；null 清空。
+      if (req.body?.inputPolicy !== undefined) {
+        updates.inputPolicy = req.body.inputPolicy;
+      }
+
       const updated = db.updateMember(member.id, updates);
       const reconcile = await runReconcile(fleet.id);
       const tasks = taskIndexFor(fleet.id);
@@ -3066,7 +3778,8 @@ export function createFleetRoutes(app, ctx = null) {
       // Post model belongs to persona posts only (add-fleet-post-model F1):
       // restaffing to an a2a/cluster target with a model declared would leave
       // a dead declaration on a post whose model is owned elsewhere — refuse.
-      if (targetKind !== "persona" && (member.model || member.fallbackModel)) {
+      // 审计官与 persona 同权：换防到 auditor 不该要求先清模型（它可以有自己的模型）。
+      if (!isPersonaBackedTargetKind(targetKind) && (member.model || member.fallbackModel)) {
         return res.status(400).json({ error: "this post declares a model — clear it before restaffing to a non-persona target" });
       }
 

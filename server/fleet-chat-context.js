@@ -22,6 +22,7 @@
 // is entitled to see ("who is on this team").
 
 import { resolveAttribution } from "./fleet-reports.js";
+import { isPersonaBackedTargetKind } from "./routes/fleets-db.js";
 
 // The roster line for one member — role-level only, NO database id.
 // The addressing unit is the TITLE: the dispatch route resolves a title within
@@ -31,6 +32,7 @@ import { resolveAttribution } from "./fleet-reports.js";
 // id`, and since the live member row stores no `ref`, the raw id leaked into a
 // front-desk answer ("岗位引用 m_1793334491977_..."). Titles only from here.
 function memberLine(member, { dispatchable }) {
+  // persona-only: 提示词里的身份标签；审计官显示为 "auditor" 更准确（故意不合并）
   const target = member.targetKind === "persona" ? `persona ${member.targetId}` : member.targetKind;
   const arrow = dispatchable ? "→可派发给它" : "";
   return `- ${member.title}（${target}）${arrow}`;
@@ -46,7 +48,7 @@ export function renderChatFleetContext(db, presetId, { rosterPresetId = (id) => 
     // its posts, so its members must not make attribution ambiguous.
     if (f.state === "archived") continue;
     for (const m of db.listMembers(f.id)) {
-      if (m.targetKind === "persona") personaMembers.push(m);
+      if (isPersonaBackedTargetKind(m.targetKind)) personaMembers.push(m);
     }
   }
   const attribution = resolveAttribution({ currentPreset: presetId, personaMembers, rosterPresetId });

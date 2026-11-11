@@ -26,11 +26,13 @@ The catalog SHALL accept entries of three types: `agent-local` (the built-in age
 
 ### Requirement: Dual-source configuration with cloud precedence
 
-The catalog SHALL merge five optional sources: a local `agents.json` file (sibling of `mcp.json`, gitignored), a cloud JSON document fetched from `AGENTS_CONFIG_URL` (same schema, top-level `agents` and `apps` arrays), agent entries from the configured mcp-gateway-registry (`GET /api/agents`, using the market registry env vars), agent entries from packs installed in the cell (openspec: pack-installation), and agent entries from the cell's user-defined presets (openspec: custom-presets). Registry agent entries SHALL be adapted to `agent-remote` entries in `link` mode (external URL) unless the registry entry declares an OpenAI-compatible endpoint, in which case `chat` mode applies with `baseUrl` and `model` mapped and the key resolved from an env var reference; a registry entry whose `supported_protocol` is `a2a` SHALL instead map to an `a2a`-mode entry whose `url` is the gateway route (`{registry}/agent/{path}/`), regardless of any external URL it carries. Registry group membership SHALL map to the catalog entry's `roles` (no groups ⇒ visible to everyone). Pack-sourced entries SHALL be `agent-remote` `chat` entries carrying the pack's display fields and persona, with no endpoint or credential fields, and follow the same local persona-preset serving as other `chat` entries; the client-facing payload for pack-sourced entries SHALL additionally carry their `packId`, so picker surfaces can mark them as focused roles (openspec: pack-agent-scoping). Custom-preset entries SHALL be persona-only `chat` entries carrying their display fields and a `customPreset` marker with a resource summary, following the same local persona-preset serving and focus marking. On `id` collision the later source SHALL win, in the order built-in → registry → packs → user presets → `agents.json` → cloud: local overrides remote, and the cloud remains the live control plane even for ids first defined elsewhere. When the registry or cloud fetch fails, the server SHALL keep serving the last successfully fetched entries and log a warning; pack-sourced and custom-preset entries are local state and need no fetch.
+The catalog SHALL merge five optional sources: a local `agents.json` file (sibling of `mcp.json`, gitignored), a cloud JSON document fetched from `AGENTS_CONFIG_URL` (same schema, top-level `agents` and `apps` arrays), agent entries from the configured mcp-gateway-registry (`GET /api/agents`, using the market registry env vars), agent entries from packs installed in the cell (openspec: pack-installation), and agent entries from the cell's user-defined presets (openspec: custom-presets). Registry agent entries SHALL be adapted to `agent-remote` entries in `link` mode (external URL) unless the registry entry declares an OpenAI-compatible endpoint, in which case `chat` mode applies with `baseUrl` and `model` mapped and the key resolved from an env var reference; a registry entry whose `supported_protocol` is `a2a` SHALL instead map to an `a2a`-mode entry whose `url` is the gateway route (`{registry}/agent/{path}/`), regardless of any external URL it carries. Registry group membership SHALL map to the catalog entry's `roles` (no groups ⇒ visible to everyone). Pack-sourced entries SHALL be `agent-remote` `chat` entries carrying the pack's display fields and persona, with no endpoint or credential fields, and follow the same local persona-preset serving as other `chat` entries; the client-facing payload for pack-sourced entries SHALL additionally carry their `packId`, so picker surfaces can role-mark them (openspec: pack-agent-scoping). Custom-preset entries SHALL be persona-only `chat` entries carrying their display fields and a `customPreset` marker with a resource summary, following the same local persona-preset serving and focus marking. On `id` collision the later source SHALL win, in the order built-in → registry → packs → user presets → `agents.json` → cloud: local overrides remote, and the cloud remains the live control plane even for ids first defined elsewhere. When the registry or cloud fetch fails, the server SHALL keep serving the last successfully fetched entries and log a warning; pack-sourced and custom-preset entries are local state and need no fetch.
+
+**The registry agents leg is source-independent**: even when the market catalog's mcp/skills species are served by the unified facet catalog projection (a facet catalog URL configured), the registry agents leg SHALL still be read from the registry agents API (same market registry env vars), so `a2a`-mode entries remain available for fleet posts, room summoning, and picker surfaces. The agents leg SHALL degrade independently of the facet projection: an agents fetch failure SHALL keep last-good agents and warn without failing the mcp/skills refresh, and vice versa.
 
 #### Scenario: Cloud entry overrides local
 
-- **WHEN** `agents.json` defines an entry with id `junior` and the cloud document defines an entry with the same id
+- **WHEN** `agents.json` defines an entry with id `junior` and the cloud document defines the same id
 - **THEN** the merged catalog contains the cloud version of `junior`
 
 #### Scenario: Cloud outage does not clear the catalog
@@ -98,6 +100,16 @@ The catalog SHALL merge five optional sources: a local `agents.json` file (sibli
 
 - **WHEN** a user deletes a custom preset
 - **THEN** its entry disappears from `GET /api/catalog` and the picker, and its generated preset is pruned
+
+#### Scenario: Facet-served market still carries registry agents
+
+- **WHEN** the deployment configures a facet catalog URL (the mcp/skills species come from the facet projection) and the registry lists enabled `a2a` agents
+- **THEN** the merged catalog contains those agents as `a2a`-mode entries with gateway-route urls, and fleet posts targeting them resolve alive rather than vacant
+
+#### Scenario: Agents leg degrades independently of the facet projection
+
+- **WHEN** the facet projection refresh succeeds but the registry agents fetch fails (unreachable or unauthorized)
+- **THEN** the mcp/skills species still refresh, the catalog keeps last-good agents, and the server logs a warning — neither face is blocked by the other's failure
 
 ### Requirement: A2A agents chat over the A2A protocol
 
@@ -250,54 +262,157 @@ In v1 the local agent remains one shared session for all clients — now a singl
 
 ### Requirement: Agents & Apps page is a top-level route with sub-tabs
 
-The `/agents` route SHALL be a top-level page (replacing the legacy location; no parent shell). The page SHALL render two sub-tabs — **Experts（专家）** and **Packs（功能集）** — with a stable `?tab=` query parameter for deep-linking whose values SHALL be `agents` (Experts) and `market` (Packs); the legacy `apps` value SHALL fall back to the first visible tab (the Apps sub-tab is retired — its entries move to the app center, openspec: app-center). The tab set SHALL be rendered from the unified surface registry resolved through the layout chain (per `layout-configuration`): the factory preset shows both tabs, with the Packs tab's pack-marketplace gating expressed as a platform predicate on its registry entry; layout resolution may hide or reorder tabs within the same bounds (never defeating a platform predicate). The `apps` tab slug SHALL remain in the registry for stored-layout compatibility while being excluded from every factory preset.
+The `/agents` route SHALL remain a top-level page (no parent shell) and SHALL keep the slug `agents` and the route `/agents` — the slug is public API and SHALL NOT change. The page SHALL be the 素材市场 (Material Market) surface, a nav surface of the 构建 family (per `app-navigation`), and it SHALL carry the product's material markets. It remains the product's single in-product pack doorway: `/packs` redirects into its 智能体 tab (per `pack-marketplace`).
 
-The Experts sub-tab SHALL present the unified expert roster: `agent-local` and `agent-remote` entries from all catalog sources (built-in, cloud, registry, installed packs) alongside the cell's custom presets and the cluster management section (openspec: agent-cluster-core), with custom-preset entries offering inline management affordances (create, edit, delete, and the one-way pack-draft conversion) as governed by the `custom-presets` capability — so a user composes, manages, and picks experts in one place.
+The page SHALL render exactly five sub-tabs, in the unified surface registry's `agentsTabs` order — **智能体（Agents）**, **工具（Tools）**, **技能（Skills）**, **插件（Plugins）**, **我的（Mine）** — with a stable `?tab=` query parameter for deep-linking whose values SHALL be exactly those five slugs in that order: `agents`, `tools`, `skills`, `plugins`, `mine`. No sixth sub-tab SHALL exist on this surface, and the retired single browse tab SHALL NOT return as one.
 
-The Packs sub-tab SHALL host the pack marketplace surfaces (browse/search, my packs, creator drafts) migrated from the retired Settings packs section, preserving subscription, upgrade, uninstall, and report behavior as governed by `pack-marketplace` and `pack-installation`. Its internal tabs SHALL be **市场（Market）** and **我的（Mine）**; 「我的」SHALL contain two sections — 已安装（installed snapshots, updates, uninstall） and 我的创作（creator drafts and publish）— with the preset-conversion handoff landing on the 我的创作 section. The Packs sub-tab SHALL render only on deployments that report the pack marketplace (the platform predicate); on deployments without it the tab SHALL be absent and the page SHALL show Experts alone.
+Each sub-tab SHALL host exactly its species' content: the 智能体 (`agents`) sub-tab SHALL host the pack marketplace's browse / inspect / subscribe surfaces (governed by `pack-marketplace`); the 工具 (`tools`) sub-tab SHALL host the MCP market shelf plus the installed-server roster — list, add, edit, remove, and enable/disable — with credential connect cards remaining in the Settings connections section (per `extension-management-ui`, `connection-center`); the 技能 (`skills`) sub-tab SHALL host the skill market shelf including its external-source zone, plus the installed-skill roster and the user's skill candidates; the 插件 (`plugins`) sub-tab SHALL host the plugin catalogue with its three supply states — 可启用（supplied with the deployment or desktop build; one enable toggle）、未供应（visible in the catalogue and marked 申请供应）、已启用 — with a per-entry enable toggle and the 申请供应 request affordance (per `dsh-plugin-supply`, `plugin-supply-request`); and the 我的 (`mine`) sub-tab SHALL host the user's own pack state unchanged, in two sections — 已安装 (installed snapshots, updates, uninstall) and 我的创作 (creator drafts and publish) — with the preset-conversion handoff landing on the 我的创作 section. Subscription, upgrade, uninstall, draft, publish, add, edit, remove, install, toggle, and request-supply behavior SHALL be preserved exactly as governed by their own capabilities; only the surface and route container moves.
 
-Sub-tab selection SHALL persist in the URL. On initial load with no query parameter, the first visible sub-tab SHALL be active (Experts under the factory preset). The retired Settings section routes SHALL redirect: `/settings/packs` to `/agents?tab=market` and `/settings/presets` to `/agents?tab=agents`, so existing deep links keep resolving.
+The tab set SHALL be rendered from the unified surface registry resolved through the layout chain (per `layout-configuration`): the `agentsTabs` container SHALL carry exactly `agents`, `tools`, `skills`, `plugins`, and `mine`, all listed by every factory preset, with NO tab carrying a marketplace predicate — the `agents` entry is the market's front page and SHALL be present on every deployment; `tools`, `skills`, and `plugins` SHALL likewise always be present, and an empty plugin catalogue SHALL still render its tab with its explanation. Layout resolution may hide or reorder tabs within the same bounds (never defeating a platform predicate). The tuning surface SHALL NOT be a tab of this surface: `/tuning` is its own nav surface in the 构建 family, and `tuning` SHALL NOT be added to the `agentsTabs` container.
+
+Retired sub-tab slugs SHALL stay resolvable through the surface-slug aliases rather than by keeping retired tabs in the tab set: `market` → `agents` (the retired browse tab), `supply` → `agents`, `apps` → `agents` (the legacy Apps tab content lives in the app center, openspec: app-center), `build` → `agents`, and `creations` → `mine`. `agents` SHALL NOT be aliased any more: it is a canonical sub-tab slug. Stale pre-rename links SHALL NOT dead-end or error: `/packs` and `/packages`-style legacy paths SHALL redirect into `/agents?tab=agents`, and an aliased or otherwise unknown `?tab=` value SHALL fall back to the first visible sub-tab rather than rendering an error. The former Experts sub-tab SHALL remain retired — the page SHALL NOT render an expert roster.
+
+The 智能体 sub-tab SHALL render on EVERY deployment. Where the deployment reports no pack marketplace it SHALL render an honest unavailable state — naming that this deployment carries no marketplace and pointing at 我的 for packs already installed (they keep working) — instead of disappearing: a vanished front page opened the surface on 工具 and read as if the market had been removed, which is a worse answer than saying what is true. The 我的 sub-tab keeps local pack management regardless.
+
+Sub-tab selection SHALL persist in the URL. On initial load with no query parameter the 智能体 sub-tab SHALL be active, on every deployment. The retired Settings section routes SHALL keep resolving: `/settings/packs` to `/agents?tab=mine`, and `/settings/presets` to its existing destination — the creations/drafts area, which now lives in the 我的 sub-tab — so existing deep links keep resolving. The retired capability routes SHALL likewise land on their tabs, as owned by `settings-surface`: `/settings/mcp`, `/mcp`, `/extensions`, and `/extensions/mcp` to `/agents?tab=tools`, and `/settings/skills`, `/skills`, and `/extensions/skills` to `/agents?tab=skills`.
+
+The page's own chrome SHALL be built from the foundation primitives rather than hand-rolled: the header SHALL be a `PageShell` (title as the first reading point, actions right-anchored), and the sub-tab strip SHALL be the foundation `Tabs` (single keyboard contract: arrows move selection, Home/End jump to the ends, roving tab index, `aria-selected` on the active tab). The strip's active state MUST NOT be drawn with a coloured border of two pixels or more. This changes paint and keyboard semantics only: the sub-tab slugs, their order, and the `agent-market-tab-<slug>` / `agent-market-panel-<slug>` / `agent-market-page` test ids SHALL remain exactly as specified above, because they are asserted by e2e and act as public API.
+
+The 智能体 sub-tab's cards SHALL state the viewer's relation to each material: a card whose pack has a local installed snapshot SHALL show 已装 with that snapshot's version, and a card whose listed version is newer than the installed snapshot SHALL show 可更新 with the newer version. Both SHALL carry their meaning in words via the status vocabulary, not by colour alone. When either side of the comparison is unavailable — no installed snapshot read, or no listed version — the card SHALL show neither state rather than guessing. This state is informational: it MUST NOT open a sixth sub-tab, alter the `?tab=` contract, gate subscribe or install, or replace the 我的 sub-tab's own installed/update affordances.
+
+#### Scenario: default to the market sub-tab
+
+- **WHEN** the user opens `/agents` with no `?tab` parameter under the factory preset
+- **THEN** the 智能体 sub-tab SHALL be active and the marketplace browse/list surfaces SHALL be visible
 
 #### Scenario: default to Agents sub-tab
 
 - **WHEN** the user opens `/agents` with no `?tab` parameter under the factory preset
-- **THEN** the Experts sub-tab SHALL be active and the unified expert roster SHALL be visible
+- **THEN** the first visible sub-tab SHALL be active — 智能体 under the factory preset
+- **AND** the former two-tab default SHALL no longer apply, the 智能体 tab being the market's first species in registry order
 
-#### Scenario: deep-link to Apps
+#### Scenario: sub-tabs are exactly the five species in registry order
 
-- **WHEN** the user navigates to `/agents?tab=apps`
-- **THEN** the page SHALL fall back to the first visible sub-tab (Experts); the Apps sub-tab is retired and no app entries SHALL render on this page
+- **WHEN** the user opens `/agents` on a marketplace deployment and inspects its sub-tabs
+- **THEN** the tabs SHALL be 智能体, 工具, 技能, 插件, 我的, in that order
+- **AND** each tab's `?tab=` value SHALL be `agents`, `tools`, `skills`, `plugins`, `mine` respectively
+- **AND** no other sub-tab SHALL render
+
+#### Scenario: tools tab carries the MCP shelf and the installed roster
+
+- **WHEN** the user opens `/agents?tab=tools`
+- **THEN** the MCP market shelf and the installed-server roster SHALL render in that tab, with their add, edit, remove, and toggle affordances
+- **AND** no credential connect card SHALL render in the shelf — the connect cards remain in the Settings connections section
+
+#### Scenario: skills tab carries the shelf, the external zone, and the installed roster
+
+- **WHEN** the user opens `/agents?tab=skills`
+- **THEN** the skill market shelf with its external-source zone, the installed-skill roster, and the user's skill candidates SHALL render in that tab
+- **AND** installing an external skill SHALL still pass through its consent panel before anything is installed
+
+#### Scenario: plugins tab carries the three supply states
+
+- **WHEN** the user opens `/agents?tab=plugins`
+- **THEN** the catalogue SHALL mark each supplied bundle 可启用 unless already enabled, show 已启用 for an enabled bundle, and mark a catalogue entry the deployment does not supply 未供应 with a 申请供应 action
+- **AND** a supplied bundle's enable toggle SHALL apply through the plugin-supply bridge
+- **AND** when the deployment supplies nothing, the tab SHALL still render with the catalogue's explanation
+
+#### Scenario: deep-link to the mine sub-tab
+
+- **WHEN** the user navigates to `/agents?tab=mine` on a marketplace deployment
+- **THEN** the 我的 sub-tab SHALL be active, with 已安装 and 我的创作 both rendered
 
 #### Scenario: deep-link to Market
 
 - **WHEN** the user navigates to `/agents?tab=market` on a marketplace deployment
-- **THEN** the Packs sub-tab SHALL be active and the marketplace surfaces SHALL be visible with 市场 / 我的 internal tabs
+- **THEN** the value SHALL normalize to `agents`, the 智能体 sub-tab SHALL be active, and the browse/list surfaces SHALL be visible
+
+#### Scenario: deep-link to Apps
+
+- **WHEN** the user navigates to `/agents?tab=apps`
+- **THEN** the 智能体 sub-tab SHALL be active, no Apps sub-tab SHALL render, and the app-center content SHALL remain at `/apps` (per `app-center`)
+
+#### Scenario: retired tab slugs resolve through the surface-slug aliases
+
+- **WHEN** the user navigates to `/agents?tab=creations`, `/agents?tab=supply`, `/agents?tab=apps`, or `/agents?tab=build`
+- **THEN** `creations` SHALL resolve to the 我的 sub-tab, and `supply`, `apps`, and `build` SHALL resolve to the 智能体 sub-tab
+- **AND** `?tab=agents` SHALL be the canonical value selecting the 智能体 sub-tab, not an alias
+- **AND** no retired tab SHALL render as a selectable sub-tab, and no expert roster or app entry list SHALL render on this surface
+
+#### Scenario: stale packages links land on the agents tab
+
+- **WHEN** the user follows a `/packages`-style stale link (or the older `/packs` pathway)
+- **THEN** the router SHALL resolve to `/agents?tab=agents` without an error page, and the 智能体 sub-tab SHALL be active
 
 #### Scenario: 我的 contains installed and creations
 
-- **WHEN** the user opens the Packs sub-tab's 「我的」 internal tab
+- **WHEN** the user opens the 我的 sub-tab
 - **THEN** installed packs with versions and update affordances render under 已安装, and the user's drafts with publish affordances render under 我的创作
+- **AND** the preset-conversion handoff lands on 我的创作
+
+#### Scenario: tab selection persists across reloads
+
+- **WHEN** the user selects the 我的 sub-tab and reloads the page
+- **THEN** the URL SHALL carry `?tab=mine` and the 我的 sub-tab SHALL be active on load
 
 #### Scenario: resolved layout hides a sub-tab
 
-- **WHEN** the resolved layout for a user omits the Packs (market) sub-tab
-- **THEN** the page renders without the Packs tab, a `?tab=market` deep link falls back to the first visible tab, and no error surfaces
+- **WHEN** the resolved layout for a user omits the 智能体 sub-tab
+- **THEN** the page renders without the 智能体 tab, a `?tab=agents` deep link falls back to the first visible sub-tab, and no error surfaces
 
 #### Scenario: first visible tab active on narrowed presets
 
-- **WHEN** the resolved layout hides the Experts tab (e.g. a marketplace-only preset) and the user opens `/agents` without a parameter
-- **THEN** the first visible sub-tab SHALL be active
+- **WHEN** the resolved layout hides the 智能体 tab (e.g. a mine-only preset) and the user opens `/agents` without a parameter
+- **THEN** the first visible sub-tab SHALL be active — 工具 under a five-species preset, 我的 under a mine-only preset
 
 #### Scenario: Market tab is absent without a marketplace
 
 - **WHEN** the deployment does not report the pack marketplace
-- **THEN** the page SHALL render only the Experts sub-tab
-- **AND** `/agents?tab=market` SHALL fall back to the Experts sub-tab
+- **THEN** the page SHALL render all five sub-tabs, 智能体 first and active by default (the tab is not absent any more — its CONTENT is),
+- **AND** the 智能体 panel SHALL state that this deployment carries no marketplace and SHALL point at 我的 for already-installed packs
+- **AND** no empty market shell (a marketplace browse surface with nothing behind it) SHALL render
+
+#### Scenario: 调优 is not a tab of the market surface
+
+- **WHEN** the user opens `/agents` and inspects its sub-tabs
+- **THEN** no 调优 tab SHALL be present among the five species, and `/tuning` SHALL render as its own nav surface in the 构建 family
 
 #### Scenario: retired Settings sections redirect into the page
 
 - **WHEN** the user navigates to `/settings/packs` or `/settings/presets`
-- **THEN** the page SHALL redirect to `/agents?tab=market` or `/agents?tab=agents` respectively, so existing deep links keep resolving
+- **THEN** both SHALL redirect to `/agents?tab=mine` — the former opening 已安装, the latter its existing destination, the 我的创作 area — so existing deep links keep resolving
+- **WHEN** the user navigates to `/settings/mcp`, `/settings/skills`, or `/settings/plugins`
+- **THEN** each SHALL redirect to `/agents?tab=tools`, `/agents?tab=skills`, and `/agents?tab=plugins` respectively (per `settings-surface`)
+
+#### Scenario: an installed material says so on its card
+
+- **WHEN** the user opens the 智能体 sub-tab and one listed pack has a local installed snapshot at v3
+- **THEN** that pack's card shows 已装 v3 in words, and packs without a snapshot show no installed state at all
+
+#### Scenario: an available update says so on its card
+
+- **WHEN** a listed pack is published at v4 while the local snapshot sits at v3
+- **THEN** the card shows 可更新 v4, and the 我的 sub-tab's own update affordance is unchanged
+
+#### Scenario: missing state is not guessed
+
+- **WHEN** the installed-snapshot read fails or a card carries no listed version
+- **THEN** the card shows neither 已装 nor 可更新, and the market still renders its rows
+
+#### Scenario: the relation state gates nothing
+
+- **WHEN** a pack is already installed at the latest version and the user subscribes or installs it again
+- **THEN** the action proceeds through its normal gate — the card state never blocks or auto-triggers it
+
+#### Scenario: the tab strip keeps its keyboard contract
+
+- **WHEN** the user focuses the sub-tab strip and presses ArrowRight, ArrowLeft, Home, or End
+- **THEN** selection moves per the foundation `Tabs` contract and the URL updates to the newly selected `?tab=` value
+
+#### Scenario: the strip's test ids and slugs are unchanged
+
+- **WHEN** the sub-tab strip renders after the chrome change
+- **THEN** `agent-market-page`, `agent-market-tab-<slug>` and `agent-market-panel-<slug>` are present exactly as before, with the same five slugs
 
 ### Requirement: Catalog schema is unchanged by the agents page relocation
 The agents page restructure (Experts / Market / Apps sub-tabs and the migration of the preset and pack management surfaces into the page) SHALL only change rendering surfaces; the entry schema, fetching, merge, role filter, and Nango broker SHALL be preserved unchanged.

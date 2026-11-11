@@ -59,11 +59,13 @@
     "chat": "对话",
     "family": {
       "knowledge": "知识",
-      "build": "构建"
+      "build": "构建",
+      "run": "运行",
+      "access": "接入"
     },
     "knowledge": "资料库",
     "resources": "成果",
-    "agents": "智能体市场",
+    "agents": "素材市场",
     "bots": "机器人",
     "trace": "调用追踪",
     "openMenu": "打开导航菜单",
@@ -74,7 +76,15 @@
     "zhiyu": "智语",
     "memory": "记忆",
     "blueprints": "蓝图构造间",
-    "machines": "机器"
+    "machines": "机器",
+    "tuning": "调优",
+    "channels": "渠道",
+    "shortcuts": {
+      "tools": "工具",
+      "plugins": "插件",
+      "models": "模型"
+    },
+    "familyActiveHint": "当前所在的分组已折叠"
   },
   "trace": {
     "title": "调用追踪",
@@ -145,7 +155,9 @@
     "createProject": "创建项目",
     "backToNewProject": "← 新建项目",
     "running": "正在回答",
-    "queued": "消息排队中"
+    "queued": "消息排队中",
+    "collapseAllFamilies": "折叠全部",
+    "expandAllFamilies": "展开全部"
   },
   "modelsPage": {
     "title": "模型",
@@ -423,7 +435,8 @@
       "mineSection": "我的专家",
       "otherSection": "其他助手",
       "composeLocked": "会话已开始，运行模式固定；新建对话可换。"
-    }
+    },
+    "loadingEarlier": "载入中…"
   },
   "turn": {
     "assistantName": "{{assistant}}",
@@ -568,7 +581,32 @@
       "emptyFiltered": "该筛选下暂无集合。"
     },
     "startConversation": "开启对话…",
-    "stuckWarning": "处理时间过长，可能已中断"
+    "stuckWarning": "处理时间过长，可能已中断",
+    "retrieval": {
+      "title": "检索方式",
+      "usage": "已用 {{calls}} 次嵌入 · {{chars}} 字符",
+      "alwaysOn": "始终开启",
+      "lexical": {
+        "name": "关键词检索",
+        "note": "按字面匹配。中文按三字索引排序，换一种说法就找不到。"
+      },
+      "semantic": {
+        "name": "语义检索",
+        "note": "按意思匹配：问「收入增速」也能找到写「营业收入同比增长」的段落。"
+      },
+      "modelLine": "向量模型 {{model}} · {{dim}} 维",
+      "unavailable": "语义检索当前不可用",
+      "ackLabel": "我了解并同意：本资料库的文档切块文本将被发送到上述嵌入通道",
+      "enable": "开启语义检索",
+      "working": "处理中…",
+      "footprint": "向量预计占用 {{mb}}MB / 上限 {{cap}}MB（{{chunks}} 个切块）",
+      "ackAt": "已于 {{at}} 确认出网披露",
+      "noAck": "未记录确认时间",
+      "loadFailed": "读不到检索设置。",
+      "retry": "重试",
+      "actionFailed": "操作失败，请重试。",
+      "backfillDone": "已为 {{done}} 篇文档生成向量，剩余 {{left}} 篇。"
+    }
   },
   "embedded": {
     "iframeTitle": "嵌入式服务",
@@ -934,6 +972,10 @@
   },
   "settings": {
     "title": "设置",
+    "billingMode": "计费模式",
+    "billingModeBilled": "按席位计费键结算（默认）",
+    "billingModeShowcase": "展示模式（免费跑，未计费属预期）",
+    "billingModeHint": "展示模式下，没有计费键的席位照常应答并留「预期未计费」痕；日预算与应答上限照旧生效。",
     "sections": {
       "general": "通用",
       "account": "账户",
@@ -952,7 +994,10 @@
       "layout": "工作面布局",
       "connections": "连接",
       "plugins": "插件",
-      "delegation": "拍板委托"
+      "delegation": "拍板委托",
+      "pairing": "配对与绑定",
+      "mandate": "委托状",
+      "mandateIntake": "事项接入"
     },
     "groups": {
       "basics": "常规",
@@ -1173,7 +1218,50 @@
         "chatwoot": {
           "subtitle": "你自己的 Chatwoot 租户——粘贴你的 token，套件与嵌入都跑在你的账号上"
         }
-      }
+      },
+      "bindings": {
+        "title": "已装应用的连接器需求",
+        "summary": "{{packs}} 个应用 · {{bindings}} 条绑定 · {{unresolved}} 条待处理 · {{unwired}} 条能力缺口",
+        "optional": "可选",
+        "action": {
+          "connect": "去连接",
+          "grant": "去授权",
+          "reconnect": "重连",
+          "revoke": "撤销授权",
+          "chooseSystem": "选择系统",
+          "changeSystem": "换系统"
+        },
+        "grantedAt": "授权于 {{when}}",
+        "actionFailed": "操作未完成：{{error}}",
+        "state": {
+          "satisfied": "已连接",
+          "missing": "待连接",
+          "stale": "已失效",
+          "unwired": "能力缺口",
+          "undetermined": "未判定",
+          "unmapped": "待选系统"
+        },
+        "hint": {
+          "unwired": "连接器目录没有覆盖该应用声明的操作，接账号也补不上。",
+          "undetermined": "暂时查不到目录事实，状态未判定。",
+          "unmapped": "这个包按角色声明了它需要的系统。请指明你实际在用哪一个——这不是目录能力缺口，也还不需要去建立连接。"
+        },
+        "operations": {
+          "read": "读",
+          "write": "写"
+        },
+        "choose": {
+          "placeholder": "选择你已连通的系统…",
+          "empty": "你已连通的系统都覆盖不了这个包需要的操作类——先去连接器里连一个。",
+          "unavailable": "暂时读不到你已连通的系统。",
+          "currentNotUsable": "当前所选，暂不可用",
+          "emptyButRejected": "你已连通的系统满足不了这个包需要的操作类：",
+          "gapsMissing": "缺 {{gaps}}"
+        },
+        "summaryUnmapped": "{{count}} 项待你选定系统",
+        "browseCatalog": "浏览应用目录"
+      },
+      "filterPlaceholder": "筛选连接…"
     },
     "lines": {
       "title": "产品线操作",
@@ -1259,6 +1347,94 @@
       "model": "裁决所用模型",
       "modelInherit": "留空则继承",
       "modelHint": "留空即跟随智能体团队/cell 默认模型；填了会对常务岗岗位生效（下一轮巡逻起）。"
+    },
+    "searchPlaceholder": "搜索设置…",
+    "searchEmpty": "没有匹配的设置",
+    "pairing": {
+      "tabs": {
+        "wechat": "小程序",
+        "app": "桌面应用",
+        "machine": "机器"
+      },
+      "machine": {
+        "body": "机器的配对、收敛与解绑都在机器控制台里完成——那里还能看到每台机器的实际状态，这里不复制第二套配对向导。",
+        "open": "打开机器控制台"
+      }
+    },
+    "status": {
+      "tabs": {
+        "health": "健康",
+        "trace": "逐回合追踪"
+      }
+    },
+    "mandate": {
+      "title": "委托状",
+      "hint": "按域决定代理能自主到什么程度：只看/起草/先做后报/自主。未配置的域一律只给建议，不获得任何执行额度。",
+      "domain": {
+        "ops": "团队运营",
+        "external-comms": "对外沟通",
+        "advancement": "事项推进",
+        "research": "研究产出"
+      },
+      "mode": "决策模式",
+      "modeAdvise": "只给建议",
+      "modeDraft": "起草，待我放行",
+      "modeNotify": "先做，事后通报",
+      "modeSilent": "自主，仅进日报",
+      "quota": "每日条数上限",
+      "expiry": "有效期至",
+      "revokeWindow": "撤销窗口（分钟）",
+      "readScope": "可读取的范围",
+      "discloseScope": "可对外说的范围",
+      "scopeHint": "能读不等于能说：两个范围各自判定。",
+      "level": {
+        "public": "公开",
+        "internal": "内部",
+        "confidential": "机密",
+        "hr": "人事",
+        "finance": "财务"
+      },
+      "save": "保存",
+      "saved": "已保存",
+      "ledger": "最近的代理动作",
+      "ledgerEmpty": "还没有由委托状驱动的动作。",
+      "ledgerDomain": "域",
+      "ledgerMode": "模式",
+      "ledgerReversible": "可撤销至",
+      "ledgerIrreversible": "不可撤销",
+      "ledgerRevoked": "已撤销",
+      "revoke": "撤销",
+      "revoked": "已撤销",
+      "revokeClosed": "撤销窗口已关闭",
+      "violations": "今日被拦下",
+      "violationsNone": "今日没有被拦下的尝试。",
+      "noDowngrade": "该动作为对外发布或破坏性，只能建议或起草。",
+      "intake": {
+        "title": "事项接入",
+        "hint": "决定哪类事项进入哪个域。默认全关——不开启就不会有任何个人事务被代理接手。开关只决定「进不进得来」，能自主到哪一步仍由上面的委托状决定。",
+        "source": {
+          "cross-line-blocker": "跨线阻塞与依赖",
+          "supplier-thread": "供应商/合作方口径",
+          "people-schedule": "人事与排期冲突"
+        },
+        "targetDomain": "进入的域",
+        "enable": "接入",
+        "consistency": "行为一致性",
+        "consistencyValue": "{{rate}}（{{samples}} 个可比样本）",
+        "consistencyNone": "暂无可比样本",
+        "cannotPromote": "不足以下结论：样本不够或吻合率未达阈值，暂不能升到「先做后报」。",
+        "candidates": "待审判例",
+        "candidatesEmpty": "没有待审的候选规则。",
+        "candidateApprove": "采纳",
+        "candidateReject": "驳回",
+        "candidateRejectPrompt": "驳回理由（会留给审计官，避免同一条反复提上来）",
+        "candidateRejectRequired": "驳回必须写理由",
+        "rejections": "已驳回的候选",
+        "levelSamples": "各披露层级的对外样本",
+        "levelSamplesHint": "自动对外发送按层放量：某个层级的样本不够，就不允许自动说出该层级的话。",
+        "levelMissing": "样本不足",
+        "levelReady": "可放量"
+      }
     }
   },
   "bindings": {
@@ -1637,7 +1813,8 @@
       "client": {
         "skillDir": "技能写入：",
         "mcpFile": "原生 MCP 配置文件：",
-        "deepGuide": "该客户端的深度指南（公开仓库）"
+        "deepGuide": "该客户端的深度指南（公开仓库）",
+        "selfHost": "自部署谦面：加 --base 指向你自己的实例"
       }
     },
     "clients": {
@@ -1789,7 +1966,11 @@
       "assistantHint": "市场向导：右下角副驾以「谦面助手」聚焦应答。当前 cell 未安装助手智能体——安装后向导自动聚焦。",
       "official": "官方",
       "officialBadge": "官方",
-      "officialAdoptedBadge": "官方精选 · 已审校"
+      "officialAdoptedBadge": "官方精选 · 已审校",
+      "installedBadge": "已装 v{{version}}",
+      "updateBadge": "可更新 v{{version}}",
+      "emptyHint": "这个市场还没有可上架的内容；换一条线或清掉筛选看看。",
+      "clearFilters": "清除筛选"
     },
     "detail": {
       "fork": "克隆到我的工作室",
@@ -1917,7 +2098,16 @@
       "outcomes": "你会得到",
       "coverage": "本条目 {{locale}} 覆盖 {{covered}}/{{total}} 组织面",
       "coverageFull": "本条目 {{locale}} 组织面已全覆盖",
-      "coverageMissing": "缺项"
+      "coverageMissing": "缺项",
+      "bindingsReady": "{{count}} 个连接器绑定已就绪（{{keys}}）",
+      "bindingsFailed": "{{count}} 个连接器绑定未就绪（{{keys}}）——连上对应系统后重新部署即可补发",
+      "bindingsRevoked": "已撤销 {{count}} 个不再需要的绑定令牌",
+      "bindingReason": {
+        "no_account": "尚未连接连接器账号，平台没有可衰减的身份",
+        "empty_scope": "该绑定没有声明任何可授权的读/写范围",
+        "connector_not_configured": "本部署未接入连接器",
+        "other": "未预料的失败（{{code}}）"
+      }
     },
     "report": {
       "title": "「{{name}}」安装结果",
@@ -2123,6 +2313,31 @@
       "compactTools": "工具 {{n}}",
       "compactToolsZero": "无工具",
       "forkedFrom": "克隆自 {{packId}} v{{version}}"
+    },
+    "checklist": {
+      "title": "发布体检",
+      "pending": "{{count}} 项待修",
+      "ready": "全部通过，可发布",
+      "more": "还有 {{count}} 项",
+      "collapse": "收起",
+      "jump": "去修",
+      "gate": {
+        "toolsFace": "工具面",
+        "vocabulary": "词表",
+        "enCoverage": "英文覆盖",
+        "manifest": "清单结构"
+      }
+    },
+    "trial": {
+      "action": "装进工作台试用",
+      "busy": "正在装…",
+      "unpublished": "这个草稿还没发布过——发布一版之后才能装进工作台试用（安装只认已发布的版本）。",
+      "started": "已装进工作台（v{{version}}），开始对话试试。"
+    },
+    "relation": {
+      "never": "尚未发布",
+      "same": "与线上 v{{version}} 一致",
+      "ahead": "v{{version}} 后有未发布改动"
     }
   },
   "studio": {
@@ -2480,6 +2695,28 @@
     "cancelled": "问询已取消",
     "customAnswer": "自定义回答"
   },
+  "inputRequest": {
+    "title": "需要你补充信息",
+    "waitingHint": "填好后对话继续",
+    "submit": "提交",
+    "cancel": "取消请求",
+    "answered": "已提交",
+    "cancelled": "已取消",
+    "expired": "已过期（无人应答）",
+    "escalated": "已升级待人工处理",
+    "expiresIn": "剩余 {{minutes}} 分钟",
+    "fillRequired": "请先填写：{{fields}}",
+    "filePlaceholder": "资源引用或链接",
+    "yes": "是",
+    "no": "否"
+  },
+  "inputInbox": {
+    "title": "待填表",
+    "count": "{{count}} 项",
+    "empty": "没有待填的表单",
+    "refresh": "刷新",
+    "error": "读取失败：{{message}}"
+  },
   "auth": {
     "login": "登录",
     "logout": "退出登录"
@@ -2633,7 +2870,10 @@
       "deployments": "部署",
       "datasets": "我的数据",
       "artifacts": "产物",
-      "demands": "需求单"
+      "demands": "需求单",
+      "credentials": "我的凭据",
+      "suites": "识律套件",
+      "billing": "账单"
     },
     "subtitle": "壹座 · {{line}} 看板",
     "disabled": "线看板未开启（LINE_BOARDS_ENABLED）",
@@ -2645,7 +2885,7 @@
       "title": "尚未连接",
       "body": "连接 {{title}} 后即可在壹座内查看状态与发起操作。",
       "expiredTitle": "登录已过期",
-      "expiredBody": "柏讯登录已过期——重新进入连接页即可重新授权，无需粘贴任何密钥。",
+      "expiredBody": "登录已过期——重新进入连接页即可重新授权，无需粘贴任何密钥。",
       "connect": "去连接"
     },
     "back": "返回应用中心",
@@ -2656,7 +2896,20 @@
       "demands": "需求单",
       "quota": "免费档配额",
       "my_packs": "我的包",
-      "published_versions": "已发布版本"
+      "published_versions": "已发布版本",
+      "identity": "身份",
+      "usage_calls": "检索调用",
+      "quota_state": "额度状态"
+    },
+    "tabsLabel": "{{title}} 分区",
+    "lineConstruction": {
+      "title": "{{title}}：建设中",
+      "hint": "这条线还没有可读的上游数据。看板只呈现真实数据，不填占位数字——完整视图请到原站。"
+    },
+    "hostLine": {
+      "title": "壹座是宿主，不设线看板",
+      "body": "看板是壹座对外部产品线的原生视图。壹座自身就是这里——直接开始用即可。",
+      "action": "开始对话"
     }
   },
   "copilot": {
@@ -3022,6 +3275,8 @@
       "missing": "超时未报",
       "vacant": "空缺",
       "passive": "待命",
+      "budgetPressure": "模型额度耗尽：{{hours}} 小时内 {{members}} 个岗位共 {{failures}} 个回合失败",
+      "budgetSince": "（最早 {{time}}）",
       "failing": "失败"
     },
     "orch": {
@@ -3139,6 +3394,18 @@
       "noTrace": "无 trace",
       "filterMember": "按岗位过滤",
       "allMembers": "全部岗位",
+      "stopRun": "停止这一轮",
+      "stopTitle": "停止这一轮执行？",
+      "stopBody": "正在运行的回合会被中断并记为「已中断」；已完成的回合与它们的报数保留。停止后这一轮不再点火新的接棒或扇出。",
+      "stopConfirm": "停止执行",
+      "stopCancel": "继续让它跑",
+      "stopping": "停止中…",
+      "stopDone": "已停止：本轮中断 {{turns}} 个在飞回合。",
+      "stopAlready": "这一轮此前已停止。",
+      "stopFailed": "停止失败：{{error}}",
+      "stopped": "已停止",
+      "stoppedWithReason": "已停止（{{reason}}）",
+      "stopReasonDefault": "主人从驾驶舱停止",
       "noMatch": "本页无该岗位的 run"
     },
     "inspector": {
@@ -3231,6 +3498,8 @@
       "memoryLow": "余量低于阈值（{{pct}}% < {{thresholdPct}}%）",
       "memoryUnavailable": "内存计量不可用",
       "memoryUngrouped": "未归组 {{mb}} MB",
+      "memoryBrowserLane": "浏览器共享服务 {{mb}} MB",
+      "memoryBrowserLaneDown": "服务不可达",
       "failingBadge": "故障 {{count}}",
       "onDutyLine": "在岗 {{on}}/{{total}}",
       "turnsLine": "{{turns}} 回合·{{runs}} 实例",
@@ -3358,6 +3627,7 @@
       "settings": "设置",
       "privateWindow": "私窗",
       "privateEmpty": "你和你的分身在这里的私下对话（仅你们可见）。",
+      "privatePlaceholder": "在私窗里吩咐你的分身…",
       "composerPlaceholder": "说点什么…@名字点名智能体",
       "send": "发送",
       "answering": "正在作答",
@@ -3372,7 +3642,15 @@
         "on_duty": "值守中",
         "listening": "旁听",
         "seated": "就席"
-      }
+      },
+      "memory": {
+        "title": "这个房间记住了什么",
+        "empty": "房间回合的记忆会沉淀在这里",
+        "off": "记忆服务暂不可用，房间记忆暂时读不到",
+        "turnBadge": "回合捕获"
+      },
+      "loadEarlier": "加载更早的消息",
+      "loadingEarlier": "载入中…"
     },
     "invite": {
       "title": "邀请进空间",
@@ -3390,6 +3668,10 @@
     },
     "settings": {
       "title": "空间设置",
+      "billingMode": "计费模式",
+      "billingModeBilled": "按席位计费键结算（默认）",
+      "billingModeShowcase": "展示模式（免费跑，未计费属预期）",
+      "billingModeHint": "展示模式下，没有计费键的席位照常应答并留「预期未计费」痕；日预算与应答上限照旧生效。",
       "cap": "应答上限",
       "budget": "每日发言预算",
       "budgetPlaceholder": "留空不限",
@@ -3412,6 +3694,9 @@
       "reply_cap_hit": "已达应答上限（{{value}}），其余智能体本轮静默",
       "budget_exhausted": "已达每日发言预算（{{value}}），智能体暂停应答",
       "agent_busy": "{{name}} 正在作答，稍后再点它",
+      "settle_unbilled": "{{name}} 本条回答未计费——该席位没有绑定计费键（配置缺口）",
+      "settle_unbilled_expected": "{{name}} 本条回答未计费（展示模式，预期如此）",
+      "agent_failed_retryable": "{{name}} 正忙（上游限流/抖动），稍后可以再点它",
       "agent_failed": "{{name}} 作答失败",
       "agent_declined_insolvent": "{{name}} 因计费键余额不足谢绝发言",
       "pass": "{{name}} 选择「过」",
@@ -3493,6 +3778,7 @@
     },
     "openInLibrary": "在成果中打开",
     "projects": "项目",
+    "standalonePortalHint": "独立部署或其它 harness 接入的永忆，自带人面门户：`yongyi serve` 后访问 `/portal`。",
     "deployer": {
       "open": "记忆",
       "openHint": "查看该岗位的记忆",
@@ -3799,7 +4085,32 @@
       "sourceUnavailable": "该数据源暂不可用",
       "retry": "重试",
       "loading": "加载中…",
-      "builderPointer": "也可以在对话里让团队架构师帮你搭队，或让蓝图构造师把场景编成可上架的模板。"
+      "builderPointer": "也可以在对话里让团队架构师帮你搭队，或让蓝图构造师把场景编成可上架的模板。",
+      "xlineTitle": "跨线花费",
+      "xlineUnconnected": "未连接（{{reason}}）",
+      "xlineNoData": "暂无可导出读数",
+      "xlineConnect": "去连接",
+      "xlineBoard": "看板",
+      "xline": {
+        "fleet": "回合计量",
+        "market": "市场成交",
+        "wanxing": "萬星结算",
+        "lex": "识律用量",
+        "wire": "柏讯消费",
+        "balance": "余额快照"
+      },
+      "xlineCalibre": {
+        "fleet": "事实投影",
+        "market": "成交记",
+        "wanxing": "服务凭据代读",
+        "lex": "凭据直读",
+        "wire": "凭据直读",
+        "balance": "粗粒度归属"
+      },
+      "xlineReason": {
+        "expired": "登录已过期",
+        "not_connected": "未授权"
+      }
     },
     "manage": {
       "colName": "团队",
@@ -3850,11 +4161,16 @@
       "supply": "供给",
       "creations": "我的创作",
       "tuning": "调优",
-      "apps": "应用"
+      "apps": "应用",
+      "market": "市场",
+      "mine": "我的",
+      "agents": "智能体",
+      "tools": "工具",
+      "skills": "技能",
+      "plugins": "插件"
     },
     "market": {
-      "subtitle": "创作与发布已迁至供给域；这里承接装机与运行",
-      "openMarket": "打开智能体市场",
+      "subtitle": "获取与管理能力：智能体、工具、技能、插件",
       "openStudio": "打开 Studio",
       "installed": "本机已装功能集"
     }
@@ -3882,5 +4198,46 @@
     "subtitle": "技能候选评审与 persona 修订（skill-self-evolution）",
     "skillCandidates": "技能候选",
     "personaAmendments": "Persona 修订"
+  },
+  "memoryRecall": {
+    "title": "我记得",
+    "viewInPanel": "在记忆面板查看与纠正"
+  },
+  "memoryWeekly": {
+    "title": "本周节奏",
+    "capture": "本周捕获",
+    "note": "本周笔记",
+    "correction": "本周更正",
+    "pending": "待晋升",
+    "week": "本周",
+    "segTitle": "{{n}} 条 · 点击落到本周列表",
+    "pendingHint": "待确认晋升在上方晋升箱处理",
+    "degraded": "本周节奏暂时读不到，稍后再试。"
+  },
+  "memoryTimeline": {
+    "tabBrowse": "分层浏览",
+    "tabTimeline": "时间线",
+    "fromHarness": "来自 {{harness}}"
+  },
+  "market": {
+    "plugins": {
+      "state": {
+        "available": "可启用",
+        "enabled": "已启用",
+        "unsupplied": "未供应"
+      },
+      "request": "申请供应",
+      "requested": "已申请供应：{{name}}",
+      "requestPending": "已申请，等待下一次供应",
+      "refresh": "刷新目录",
+      "emptyTitle": "本部署未随附任何插件",
+      "emptyBody": "插件目录随部署提供；当前这份部署没有勾选任何插件。",
+      "rosterUnavailable": "插件清单暂不可用",
+      "errorTitle": "插件目录读取失败"
+    },
+    "agents": {
+      "unavailableTitle": "本部署未启用智能体市场",
+      "unavailableBody": "这份部署没有接市场；已装的功能集仍在「我的」里，可以正常启用与卸载。"
+    }
   }
 }

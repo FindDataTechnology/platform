@@ -59,11 +59,13 @@
     "chat": "Discussion",
     "family": {
       "knowledge": "Connaissances",
-      "build": "Construire"
+      "build": "Construire",
+      "run": "Exécution",
+      "access": "Accès"
     },
     "knowledge": "Bibliothèque",
     "resources": "Résultats",
-    "agents": "Marché d'Agents",
+    "agents": "Matériels",
     "bots": "Bots",
     "trace": "Traçage",
     "openMenu": "Ouvrir le menu de navigation",
@@ -74,7 +76,15 @@
     "zhiyu": "Zhiyu",
     "memory": "Mémoire",
     "blueprints": "Studio de plans",
-    "machines": "Machines"
+    "machines": "Machines",
+    "tuning": "Réglage",
+    "channels": "Canaux",
+    "shortcuts": {
+      "tools": "Outils",
+      "plugins": "Plugins",
+      "models": "Modèles"
+    },
+    "familyActiveHint": "Ce groupe contient la vue courante"
   },
   "trace": {
     "title": "Traçage",
@@ -145,7 +155,9 @@
     "createProject": "Créer le projet",
     "backToNewProject": "← Nouveau projet",
     "running": "Réponse en cours",
-    "queued": "Message en file d'attente"
+    "queued": "Message en file d'attente",
+    "collapseAllFamilies": "Tout replier",
+    "expandAllFamilies": "Tout déplier"
   },
   "modelsPage": {
     "title": "Modèles",
@@ -423,7 +435,8 @@
       "mineSection": "Mes experts",
       "otherSection": "Autres assistants",
       "composeLocked": "Cette session a déjà commencé, son mode est fixé ; ouvrez un nouveau chat pour changer."
-    }
+    },
+    "loadingEarlier": "Chargement…"
   },
   "turn": {
     "assistantName": "{{assistant}}",
@@ -568,7 +581,32 @@
       "emptyFiltered": "Aucune collection dans ce filtre."
     },
     "startConversation": "Démarrer la conversation…",
-    "stuckWarning": "Trop longtemps — l’ingestion s’est peut-être bloquée"
+    "stuckWarning": "Trop longtemps — l’ingestion s’est peut-être bloquée",
+    "retrieval": {
+      "title": "Recherche",
+      "usage": "{{calls}} appels d'embedding · {{chars}} caractères",
+      "alwaysOn": "Toujours active",
+      "lexical": {
+        "name": "Recherche par mots-clés",
+        "note": "Correspond au texte littéral. Le chinois est indexé par groupes de trois caractères : une reformulation ne trouve rien."
+      },
+      "semantic": {
+        "name": "Recherche sémantique",
+        "note": "Correspond au sens : chercher « taux de croissance du chiffre d'affaires » trouve aussi les passages qui disent « le chiffre d'affaires a progressé sur un an »."
+      },
+      "modelLine": "Modèle d'embedding {{model}} · {{dim}} dims",
+      "unavailable": "La recherche sémantique est indisponible",
+      "ackLabel": "Je comprends et j'accepte : le texte des fragments de cette bibliothèque sera envoyé au canal d'embedding ci-dessus",
+      "enable": "Activer la recherche sémantique",
+      "working": "En cours…",
+      "footprint": "Vecteurs ~{{mb}}Mo sur un plafond de {{cap}}Mo ({{chunks}} fragments)",
+      "ackAt": "Sortie des données acceptée le {{at}}",
+      "noAck": "Aucune confirmation enregistrée",
+      "loadFailed": "Impossible de lire les réglages de recherche.",
+      "retry": "Réessayer",
+      "actionFailed": "L'opération a échoué. Réessayez.",
+      "backfillDone": "{{done}} document(s) vectorisé(s) ; {{left}} restant(s)."
+    }
   },
   "embedded": {
     "iframeTitle": "service intégré",
@@ -934,6 +972,10 @@
   },
   "settings": {
     "title": "Paramètres",
+    "billingMode": "Mode de facturation",
+    "billingModeBilled": "Régler via la clé de facturation du siège (par défaut)",
+    "billingModeShowcase": "Mode démonstration (gratuit par conception ; non facturé attendu)",
+    "billingModeHint": "En mode démonstration, un siège sans clé de facturation répond quand même et est enregistré comme non facturé attendu ; le budget quotidien et le plafond de réponses restent appliqués.",
     "sections": {
       "general": "Général",
       "account": "Compte",
@@ -952,7 +994,10 @@
       "layout": "Disposition de l'espace",
       "connections": "Connexions",
       "plugins": "Extensions",
-      "delegation": "Délégation des décisions"
+      "delegation": "Délégation des décisions",
+      "pairing": "Appairage",
+      "mandate": "Mandat",
+      "mandateIntake": "Entrée des sujets"
     },
     "groups": {
       "basics": "Général",
@@ -1173,7 +1218,50 @@
         "chatwoot": {
           "subtitle": "Votre propre tenant Chatwoot — collez votre token ; l'agent et le bureau tournent sur votre compte"
         }
-      }
+      },
+      "bindings": {
+        "title": "Besoins de connecteur des packs installés",
+        "summary": "{{packs}} packs · {{bindings}} liaisons · {{unresolved}} à résoudre · {{unwired}} lacunes",
+        "optional": "Facultatif",
+        "action": {
+          "connect": "Connecter",
+          "grant": "Autoriser",
+          "reconnect": "Reconnecter",
+          "revoke": "Révoquer l’autorisation",
+          "chooseSystem": "Choisir le système",
+          "changeSystem": "Changer de système"
+        },
+        "grantedAt": "Autorisé {{when}}",
+        "actionFailed": "L’action n’a pas abouti : {{error}}",
+        "state": {
+          "satisfied": "Connecté",
+          "missing": "Non connecté",
+          "stale": "Expiré",
+          "unwired": "Lacune de capacité",
+          "undetermined": "Indéterminé",
+          "unmapped": "Choisir un système"
+        },
+        "hint": {
+          "unwired": "Le catalogue de connecteurs ne couvre pas une opération déclarée par ce pack — aucun compte ne peut la combler.",
+          "undetermined": "Les faits du catalogue sont indisponibles, l'état reste indéterminé.",
+          "unmapped": "Ce pack a besoin d'un système qu'il désigne par rôle. Indiquez celui que vous utilisez — rien ne manque dans le catalogue et rien n'est encore à connecter."
+        },
+        "operations": {
+          "read": "lecture",
+          "write": "écriture"
+        },
+        "choose": {
+          "placeholder": "Choisissez l'un de vos systèmes connectés…",
+          "empty": "Aucun de vos systèmes connectés ne couvre ce dont ce pack a besoin — connectez-en un dans la console du connecteur.",
+          "unavailable": "Impossible de lire vos systèmes connectés pour le moment.",
+          "currentNotUsable": "actuellement choisi, indisponible",
+          "emptyButRejected": "Vos systèmes connectés ne couvrent pas ce dont ce pack a besoin :",
+          "gapsMissing": "manque {{gaps}}"
+        },
+        "summaryUnmapped": "{{count}} en attente de votre choix",
+        "browseCatalog": "Parcourir le répertoire des applications"
+      },
+      "filterPlaceholder": "Filtrer les connexions…"
     },
     "lines": {
       "title": "Opérations par ligne",
@@ -1259,6 +1347,94 @@
       "model": "Modèle de décision",
       "modelInherit": "Vide = hériter",
       "modelHint": "Vide suit le modèle par défaut de l'équipe/cellule ; une valeur s'applique au poste d'adjoint dès sa prochaine ronde."
+    },
+    "searchPlaceholder": "Rechercher un réglage…",
+    "searchEmpty": "Aucun réglage correspondant",
+    "pairing": {
+      "tabs": {
+        "wechat": "Mini-programme",
+        "app": "Application bureau",
+        "machine": "Machines"
+      },
+      "machine": {
+        "body": "L'appairage, la convergence et le détachement des machines se font dans la console des machines : elle montre aussi l'état réel de chacune, un second assistant ici ne ferait que diverger.",
+        "open": "Ouvrir la console des machines"
+      }
+    },
+    "status": {
+      "tabs": {
+        "health": "Santé",
+        "trace": "Trace par tour"
+      }
+    },
+    "mandate": {
+      "title": "Mandat",
+      "hint": "Décidez, par domaine, jusqu'où l'agent peut agir : conseiller / rédiger / agir puis signaler / autonome. Les domaines non configurés ne font que conseiller et n'ont aucun quota.",
+      "domain": {
+        "ops": "Opérations d'équipe",
+        "external-comms": "Communication externe",
+        "advancement": "Avancement des tâches",
+        "research": "Production de recherche"
+      },
+      "mode": "Mode de décision",
+      "modeAdvise": "Conseiller seulement",
+      "modeDraft": "Rédiger et attendre",
+      "modeNotify": "Agir puis signaler",
+      "modeSilent": "Autonome, synthèse seule",
+      "quota": "Plafond quotidien d'actions",
+      "expiry": "Valable jusqu'au",
+      "revokeWindow": "Fenêtre de révocation (min)",
+      "readScope": "Peut lire",
+      "discloseScope": "Peut divulguer",
+      "scopeHint": "Lire n'est pas divulguer : les deux périmètres sont jugés séparément.",
+      "level": {
+        "public": "Public",
+        "internal": "Interne",
+        "confidential": "Confidentiel",
+        "hr": "RH",
+        "finance": "Finance"
+      },
+      "save": "Enregistrer",
+      "saved": "Enregistré",
+      "ledger": "Actions récentes de l'agent",
+      "ledgerEmpty": "Aucune action n'a encore été pilotée par un mandat.",
+      "ledgerDomain": "Domaine",
+      "ledgerMode": "Mode",
+      "ledgerReversible": "Réversible jusqu'à",
+      "ledgerIrreversible": "Irréversible",
+      "ledgerRevoked": "Révoquée",
+      "revoke": "Révoquer",
+      "revoked": "Révoquée",
+      "revokeClosed": "Fenêtre de révocation fermée",
+      "violations": "Bloqué aujourd'hui",
+      "violationsNone": "Rien n'a été bloqué aujourd'hui.",
+      "noDowngrade": "Les actions de publication et destructrices ne peuvent être que conseillées ou rédigées.",
+      "intake": {
+        "title": "Entrée des sujets",
+        "hint": "Décidez quels sujets entrent dans quel domaine. Tout est désactivé par défaut : rien n'est confié à l'agent avant activation. Cela ne décide que de l'entrée ; jusqu'où l'agent peut agir reste fixé par le mandat ci-dessus.",
+        "source": {
+          "cross-line-blocker": "Blocages inter-lignes",
+          "supplier-thread": "Formulation fournisseurs",
+          "people-schedule": "Personnes et planning"
+        },
+        "targetDomain": "Entre dans le domaine",
+        "enable": "Entrée",
+        "consistency": "Cohérence de comportement",
+        "consistencyValue": "{{rate}} ({{samples}} échantillons comparables)",
+        "consistencyNone": "Aucun échantillon comparable pour l'instant",
+        "cannotPromote": "Preuves insuffisantes : trop peu d'échantillons ou taux sous le seuil, impossible de passer à « agir puis signaler ».",
+        "candidates": "Règles de précédent en attente",
+        "candidatesEmpty": "Aucune règle candidate en attente.",
+        "candidateApprove": "Adopter",
+        "candidateReject": "Rejeter",
+        "candidateRejectPrompt": "Motif du rejet (conservé pour l'auditeur, évite les re-propositions)",
+        "candidateRejectRequired": "Un rejet exige un motif",
+        "rejections": "Candidates rejetées",
+        "levelSamples": "Échantillons par niveau de divulgation",
+        "levelSamplesHint": "L'envoi automatique est autorisé par niveau : un niveau sans échantillons suffisants ne peut pas être dit automatiquement.",
+        "levelMissing": "Échantillons insuffisants",
+        "levelReady": "Prêt"
+      }
     }
   },
   "bindings": {
@@ -1637,7 +1813,8 @@
       "client": {
         "skillDir": "Les compétences sont écrites dans",
         "mcpFile": "Fichier de configuration MCP natif :",
-        "deepGuide": "Guide détaillé de ce client (dépôt public)"
+        "deepGuide": "Guide détaillé de ce client (dépôt public)",
+        "selfHost": "Facet auto-hébergé : ajoutez --base vers votre propre instance"
       }
     },
     "clients": {
@@ -1789,7 +1966,11 @@
       "assistantHint": "Guide du marché : le copilote (en bas à droite) répond avec 谦面助手 en focus. L'agent assistant n'est pas installé sur cette cellule — installez-le pour focaliser le guide.",
       "official": "Officiel",
       "officialBadge": "Officiel",
-      "officialAdoptedBadge": "Sélection officielle · Vérifié"
+      "officialAdoptedBadge": "Sélection officielle · Vérifié",
+      "installedBadge": "Installé v{{version}}",
+      "updateBadge": "Mettre à jour vers v{{version}}",
+      "emptyHint": "Rien n'est encore répertorié ici — essayez une autre ligne ou effacez les filtres.",
+      "clearFilters": "Effacer les filtres"
     },
     "detail": {
       "fork": "Forker vers mon studio",
@@ -1917,7 +2098,16 @@
       "outcomes": "Ce que vous obtenez",
       "coverage": "Cette entrée couvre {{covered}}/{{total}} champs de surface en {{locale}}",
       "coverageFull": "Surface entièrement couverte en {{locale}}",
-      "coverageMissing": "Champs manquants"
+      "coverageMissing": "Champs manquants",
+      "bindingsReady": "{{count}} liaison(s) de connecteur prête(s) ({{keys}})",
+      "bindingsFailed": "{{count}} liaison(s) de connecteur non prête(s) ({{keys}}) — connectez le système puis redéployez pour les émettre",
+      "bindingsRevoked": "{{count}} jeton(s) de liaison devenus inutiles ont été révoqués",
+      "bindingReason": {
+        "no_account": "Aucun compte de connecteur n’est connecté : aucune identité à atténuer",
+        "empty_scope": "La liaison ne déclare aucune surface de lecture/écriture autorisable",
+        "connector_not_configured": "Ce déploiement n’a aucun connecteur configuré",
+        "other": "Échec inattendu ({{code}})"
+      }
     },
     "report": {
       "title": "Résultat d'installation de « {{name}} »",
@@ -2123,6 +2313,31 @@
       "compactTools": "Outils {{n}}",
       "compactToolsZero": "Aucun outil",
       "forkedFrom": "Dérivé de {{packId}} v{{version}}"
+    },
+    "checklist": {
+      "title": "Contrôle avant publication",
+      "pending": "{{count}} à corriger",
+      "ready": "Tout est bon — prêt à publier",
+      "more": "{{count}} de plus",
+      "collapse": "Réduire",
+      "jump": "Corriger",
+      "gate": {
+        "toolsFace": "Surface d'outils",
+        "vocabulary": "Vocabulaire",
+        "enCoverage": "Couverture anglaise",
+        "manifest": "Manifeste"
+      }
+    },
+    "trial": {
+      "action": "Essayer dans un espace de travail",
+      "busy": "Installation…",
+      "unpublished": "Ce brouillon n'a jamais été publié — publiez d'abord une version ; une installation ne peut prendre qu'une version publiée.",
+      "started": "Installé dans votre espace de travail (v{{version}}) — ouverture de la conversation."
+    },
+    "relation": {
+      "never": "Pas encore publié",
+      "same": "Identique à la version publiée v{{version}}",
+      "ahead": "Modifications non publiées depuis v{{version}}"
     }
   },
   "studio": {
@@ -2480,6 +2695,28 @@
     "cancelled": "Question annulée",
     "customAnswer": "Réponse libre"
   },
+  "inputRequest": {
+    "title": "Informations requises",
+    "waitingHint": "La conversation reprend après envoi",
+    "submit": "Envoyer",
+    "cancel": "Annuler la demande",
+    "answered": "Envoyé",
+    "cancelled": "Annulé",
+    "expired": "Expiré (sans réponse)",
+    "escalated": "Escaladé pour revue",
+    "expiresIn": "{{minutes}} min restantes",
+    "fillRequired": "Veuillez renseigner : {{fields}}",
+    "filePlaceholder": "Référence de ressource ou lien",
+    "yes": "Oui",
+    "no": "Non"
+  },
+  "inputInbox": {
+    "title": "Formulaires à remplir",
+    "count": "{{count}}",
+    "empty": "Rien en attente",
+    "refresh": "Actualiser",
+    "error": "Échec du chargement : {{message}}"
+  },
   "auth": {
     "login": "Se connecter",
     "logout": "Se déconnecter"
@@ -2790,7 +3027,10 @@
       "deployments": "Déploiements",
       "datasets": "Mes données",
       "artifacts": "Artefacts",
-      "demands": "Demandes"
+      "demands": "Demandes",
+      "credentials": "Mes identifiants",
+      "suites": "Suites Lex",
+      "billing": "Facturation"
     },
     "subtitle": "Yizuo · tableau {{line}}",
     "disabled": "Les tableaux de ligne ne sont pas activés (LINE_BOARDS_ENABLED)",
@@ -2802,7 +3042,7 @@
       "title": "Non connecté",
       "body": "Connectez {{title}} pour voir son état et agir depuis Yizuo.",
       "expiredTitle": "Session expirée",
-      "expiredBody": "Votre session Wire a expiré — ouvrez la page de connexion pour réautoriser ; aucune clé à coller.",
+      "expiredBody": "Votre session a expiré — revenez à la page de connexion pour vous réautoriser. Aucune clé à coller.",
       "connect": "Se connecter"
     },
     "back": "Retour au centre d'applications",
@@ -2813,7 +3053,20 @@
       "demands": "Demandes",
       "quota": "Quota du plan gratuit",
       "my_packs": "Mes packs",
-      "published_versions": "Versions publiées"
+      "published_versions": "Versions publiées",
+      "identity": "Identité",
+      "usage_calls": "Appels de recherche",
+      "quota_state": "État du quota"
+    },
+    "tabsLabel": "Sections de {{title}}",
+    "lineConstruction": {
+      "title": "{{title}} : en construction",
+      "hint": "Cette ligne n'a pas encore de données source lisibles. Le panneau n'affiche que des données réelles et ne remplit jamais de chiffres fictifs — consultez le site d'origine pour la vue complète."
+    },
+    "hostLine": {
+      "title": "Yizuo est l'hôte : pas de panneau de ligne",
+      "body": "Un panneau est la vue native de Yizuo sur une ligne de produit externe. Yizuo lui-même est ici — commencez simplement à l'utiliser.",
+      "action": "Démarrer une conversation"
     }
   },
   "copilot": {
@@ -3022,6 +3275,8 @@
       "missing": "En retard",
       "vacant": "Vacant",
       "passive": "En attente",
+      "budgetPressure": "Budget de modèles épuisé : {{failures}} tours en échec sur {{members}} poste(s) en {{hours}} h",
+      "budgetSince": "(depuis {{time}})",
       "failing": "en échec"
     },
     "orch": {
@@ -3139,6 +3394,18 @@
       "noTrace": "sans trace",
       "filterMember": "Filtrer par poste",
       "allMembers": "Tous les postes",
+      "stopRun": "Arrêter cette exécution",
+      "stopTitle": "Arrêter cette exécution ?",
+      "stopBody": "Les tours en cours sont interrompus et enregistrés comme interrompus ; les tours terminés et leurs rapports sont conservés. Aucun autre relais ni déploiement ne sera déclenché depuis cette exécution.",
+      "stopConfirm": "Arrêter l'exécution",
+      "stopCancel": "La laisser continuer",
+      "stopping": "Arrêt…",
+      "stopDone": "Arrêtée : {{turns}} tour(s) en cours interrompu(s).",
+      "stopAlready": "Cette exécution était déjà arrêtée.",
+      "stopFailed": "Échec de l'arrêt : {{error}}",
+      "stopped": "Arrêtée",
+      "stoppedWithReason": "Arrêtée ({{reason}})",
+      "stopReasonDefault": "Arrêtée par le propriétaire depuis le cockpit",
       "noMatch": "Aucune exécution de ce poste sur cette page"
     },
     "inspector": {
@@ -3231,6 +3498,8 @@
       "memoryLow": "marge sous le seuil ({{pct}}% < {{thresholdPct}}%)",
       "memoryUnavailable": "métriques mémoire indisponibles",
       "memoryUngrouped": "non regroupé {{mb}} Mo",
+      "memoryBrowserLane": "service de navigateur partagé {{mb}} Mo",
+      "memoryBrowserLaneDown": "service injoignable",
       "cellSleeping": "en veille (placeholder)",
       "deltaUnknown": "—",
       "digestDaily": "Quotidien",
@@ -3358,6 +3627,7 @@
       "settings": "Réglages",
       "privateWindow": "Fenêtre privée",
       "privateEmpty": "Votre canal privé avec votre mandataire (visible par vous deux seulement).",
+      "privatePlaceholder": "Donne un ordre à ton jumeau ici…",
       "composerPlaceholder": "Dites quelque chose… @nom pour viser un agent",
       "send": "Envoyer",
       "answering": "répond",
@@ -3372,7 +3642,15 @@
         "on_duty": "de garde",
         "listening": "à l'écoute",
         "seated": "assis"
-      }
+      },
+      "memory": {
+        "title": "Ce dont cette salle se souvient",
+        "empty": "Les souvenirs des tours de la salle se déposeront ici",
+        "off": "Le service de mémoire est indisponible pour le moment — impossible de lire les souvenirs de la salle",
+        "turnBadge": "Capture de tour"
+      },
+      "loadEarlier": "Charger les messages précédents",
+      "loadingEarlier": "Chargement…"
     },
     "invite": {
       "title": "Inviter dans le salon",
@@ -3390,6 +3668,10 @@
     },
     "settings": {
       "title": "Réglages du salon",
+      "billingMode": "Mode de facturation",
+      "billingModeBilled": "Régler via la clé de facturation du siège (par défaut)",
+      "billingModeShowcase": "Mode démonstration (gratuit par conception ; non facturé attendu)",
+      "billingModeHint": "En mode démonstration, un siège sans clé de facturation répond quand même et est enregistré comme non facturé attendu ; le budget quotidien et le plafond de réponses restent appliqués.",
       "cap": "Plafond de réponses",
       "budget": "Budget quotidien",
       "budgetPlaceholder": "vide = illimité",
@@ -3434,6 +3716,9 @@
       "reply_cap_hit": "Plafond atteint ({{value}}); les autres agents se taisent",
       "budget_exhausted": "Budget quotidien épuisé ({{value}}); agents en pause",
       "agent_busy": "{{name}} répond ; réessayez plus tard",
+      "settle_unbilled": "{{name}} a répondu sans facturation — ce siège n'a pas de clé de facturation (défaut de configuration)",
+      "settle_unbilled_expected": "{{name}} a répondu sans facturation (salle de démonstration, attendu)",
+      "agent_failed_retryable": "{{name}} est occupé (limitation/instabilité amont) — réessayez bientôt",
       "agent_failed": "{{name}} n'a pas pu répondre",
       "agent_declined_insolvent": "{{name}} a décliné — clé de facturation insolvable",
       "pass": "{{name}} a passé",
@@ -3493,6 +3778,7 @@
     },
     "openInLibrary": "Ouvrir dans la bibliothèque",
     "projects": "Projets",
+    "standalonePortalHint": "Un Yongyi déployé seul ou via un autre harness embarque son propre portail humain : lancez `yongyi serve` puis ouvrez `/portal`.",
     "deployer": {
       "open": "Mémoire",
       "openHint": "Voir la mémoire de ce poste",
@@ -3799,7 +4085,32 @@
       "sourceUnavailable": "source indisponible",
       "retry": "réessayer",
       "loading": "chargement…",
-      "builderPointer": "Ou laissez l'architecte de flottes monter une équipe dans le chat, ou l'architecte de blueprints transformer un scénario en gabarit publiable."
+      "builderPointer": "Ou laissez l'architecte de flottes monter une équipe dans le chat, ou l'architecte de blueprints transformer un scénario en gabarit publiable.",
+      "xlineTitle": "Dépenses inter-lignes",
+      "xlineUnconnected": "Non connecté ({{reason}})",
+      "xlineNoData": "Aucune donnée exportable",
+      "xlineConnect": "Connecter",
+      "xlineBoard": "Tableau",
+      "xline": {
+        "fleet": "Comptage de tours",
+        "market": "Achats marché",
+        "wanxing": "Règlements Wanxing",
+        "lex": "Usage Lex",
+        "wire": "Consommation Wire",
+        "balance": "Capture de solde"
+      },
+      "xlineCalibre": {
+        "fleet": "projection de faits",
+        "market": "registre d'achats",
+        "wanxing": "lecture via identifiants de service",
+        "lex": "lecture directe",
+        "wire": "lecture directe",
+        "balance": "attribution grossière"
+      },
+      "xlineReason": {
+        "expired": "session expirée",
+        "not_connected": "non autorisé"
+      }
     },
     "manage": {
       "colName": "Équipe",
@@ -3850,11 +4161,16 @@
       "supply": "Catalogue",
       "creations": "Mes créations",
       "tuning": "Ajustement",
-      "apps": "Apps"
+      "apps": "Apps",
+      "market": "Marché",
+      "mine": "Les miens",
+      "agents": "Agents",
+      "tools": "Outils",
+      "skills": "Compétences",
+      "plugins": "Plugins"
     },
     "market": {
-      "subtitle": "La création et la publication ont déménagé vers le domaine d'approvisionnement ; l'installation et l'exécution restent ici",
-      "openMarket": "Ouvrir le marché d'agents",
+      "subtitle": "Acquérir et gérer des capacités : agents, outils, compétences, plugins",
       "openStudio": "Ouvrir Studio",
       "installed": "Packs installés sur cette machine"
     }
@@ -3882,5 +4198,46 @@
     "subtitle": "Revue des candidatures de compétences et amendements de persona (skill-self-evolution)",
     "skillCandidates": "Candidatures de compétences",
     "personaAmendments": "Amendements de persona"
+  },
+  "memoryRecall": {
+    "title": "Je me souviens",
+    "viewInPanel": "Consulter et corriger dans le panneau de mémoire"
+  },
+  "memoryWeekly": {
+    "title": "Rythme de la semaine",
+    "capture": "Captures cette semaine",
+    "note": "Notes cette semaine",
+    "correction": "Corrections cette semaine",
+    "pending": "En attente de promotion",
+    "week": "Cette semaine",
+    "segTitle": "{{n}} entrées · cliquer pour filtrer la liste de la semaine",
+    "pendingHint": "Les promotions en attente se traitent dans l'encadré ci-dessus",
+    "degraded": "Le rythme hebdomadaire est momentanément illisible."
+  },
+  "memoryTimeline": {
+    "tabBrowse": "Par couche",
+    "tabTimeline": "Chronologie",
+    "fromHarness": "de {{harness}}"
+  },
+  "market": {
+    "plugins": {
+      "state": {
+        "available": "Disponible",
+        "enabled": "Activé",
+        "unsupplied": "Non fourni"
+      },
+      "request": "Demander la fourniture",
+      "requested": "Fourniture demandée : {{name}}",
+      "requestPending": "Demandé — en attente du prochain approvisionnement",
+      "refresh": "Actualiser le catalogue",
+      "emptyTitle": "Ce déploiement ne fournit aucun plugin",
+      "emptyBody": "Le catalogue de plugins est fourni avec le déploiement ; celui-ci n'en contient pas encore.",
+      "rosterUnavailable": "La liste des plugins est indisponible",
+      "errorTitle": "Lecture du catalogue impossible"
+    },
+    "agents": {
+      "unavailableTitle": "Ce déploiement n'a pas de marché d'agents",
+      "unavailableBody": "Aucun marché n'est branché ici. Les paquets déjà installés restent sous « Les miens » et fonctionnent comme avant."
+    }
   }
 }

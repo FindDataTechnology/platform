@@ -42,6 +42,10 @@ const EVENT_LABEL: Record<string, string> = {
   budget_exhausted: "今日接待额度已用完，请稍后再来或留言等真人",
   reply_cap_hit: "本轮席位已满员作答，其余席位保持静默",
   agent_failed: "接待席位暂时出了点问题",
+  // Busy is not broken (clarify-zhiyu-guest-failure-copy): the server marks
+  // 429/5xx/connection failures retryable, and telling a visitor "出了点问题"
+  // when asking again would have worked pushes them away for nothing.
+  agent_failed_retryable: "接待席位正忙，请稍后再问一次",
   agent_declined_insolvent: "接待席位暂时无法应答",
   agent_busy: "接待席位正在回答，请稍候",
   needs_you: "已为你呼叫真人",
@@ -62,12 +66,16 @@ export function ZhiyuEmbedPage() {
   const [tty, setTty] = useState<string | null>(null);
   const [rows, setRows] = useState<EmbedRow[]>([]);
   const [error, setError] = useState<string | null>(null);
+  // A seat can take 25s+ (measured 14.5/15.3/24.4/27.0s on the four demo seats).
+  // A bubble that only says "…" for half a minute reads as dead air, so the
+  // wait itself is shown: elapsed seconds, and an honest hint past 15s.
+  const [nowMs, setNowMs] = useState(0);
   const [ended, setEnded] = useState(false);
   const [composer, setComposer] = useState("");
   const [busy, setBusy] = useState(false);
   const [metaBanner, setMetaBanner] = useState<string>("");
   const [agents, setAgents] = useState<{ kind: string; display: string }[]>([]);
-  const [overlays, setOverlays] = useState<Record<string, { display: string; text: string }>>({});
+  const [overlays, setOverlays] = useState<Record<string, { display: string; text: string; startedAt: number }>>({});
   const bottomRef = useRef<HTMLDivElement>(null);
 
   const ttyKey = useMemo(() => `zy-tty:${token}`, [token]);
@@ -112,49 +120,80 @@ export function ZhiyuEmbedPage() {
     };
   }, [token, ttyKey]);
 
-  // SSE stream + overlay (answering bubble and live deltas).
+  // SSE stream + overlay (answering bubble and live deltas). The visitor's
+  // first screen is the TAIL window too: a busy reception room opens on the
+  // recent conversation instead of replaying every row since creation.
   useEffect(() => {
     if (!tty) return;
-    const es = new EventSource(withTty(`/api/zhiyu/widget/${encodeURIComponent(token)}/events`));
-    es.onmessage = (ev) => {
+    let cancelled = false;
+    let es: EventSource | null = null;
+    void (async () => {
+      let lastSeq = 0;
       try {
-        const row = JSON.parse(ev.data) as EmbedRow;
-        if (row.kind === "system" && row.meta?.event === "room_ended") setEnded(true);
-        setRows((prev) => (prev.some((r) => r.seq === row.seq) ? prev : [...prev, row]));
-        if (row.kind === "agent" && row.senderMemberId) {
-          const sid = row.senderMemberId;
-          setOverlays((prev) => {
-            if (!prev[sid]) return prev;
-            const next = { ...prev };
-            delete next[sid];
-            return next;
-          });
+        const r = await fetch(withTty(`/api/zhiyu/widget/${encodeURIComponent(token)}/messages?tail=200`));
+        if (r.ok) {
+          const d = (await r.json()) as { messages?: EmbedRow[] };
+          if (cancelled) return;
+          const msgs = d.messages ?? [];
+          if (msgs.length) {
+            setRows(msgs);
+            const last = msgs[msgs.length - 1];
+            if (last) lastSeq = last.seq;
+          }
         }
-      } catch { /* malformed frame */ }
+      } catch { /* best-effort: the stream still delivers the tail */ }
+      if (cancelled) return;
+      es = new EventSource(withTty(`/api/zhiyu/widget/${encodeURIComponent(token)}/events${lastSeq ? `?after=${lastSeq}` : ""}`));
+      es.onmessage = (ev) => {
+        try {
+          const row = JSON.parse(ev.data) as EmbedRow;
+          if (row.kind === "system" && row.meta?.event === "room_ended") setEnded(true);
+          setRows((prev) => (prev.some((r) => r.seq === row.seq) ? prev : [...prev, row]));
+          if (row.kind === "agent" && row.senderMemberId) {
+            const sid = row.senderMemberId;
+            setOverlays((prev) => {
+              if (!prev[sid]) return prev;
+              const next = { ...prev };
+              delete next[sid];
+              return next;
+            });
+          }
+        } catch { /* malformed frame */ }
+      };
+      es.addEventListener("overlay", (ev) => {
+        try {
+          const o = JSON.parse((ev as MessageEvent).data) as { type: string; memberId: string; display?: string; delta?: string };
+          if (o.type === "agent_start") {
+            setOverlays((prev) => ({ ...prev, [o.memberId]: { display: o.display ?? "", text: "", startedAt: Date.now() } }));
+          } else if (o.type === "agent_delta") {
+            setOverlays((prev) => {
+              const cur = prev[o.memberId];
+              if (!cur) return prev;
+              return { ...prev, [o.memberId]: { ...cur, text: cur.text + (o.delta ?? "") } };
+            });
+          } else if (o.type === "agent_done") {
+            setOverlays((prev) => {
+              if (!prev[o.memberId]) return prev;
+              const next = { ...prev };
+              delete next[o.memberId];
+              return next;
+            });
+          }
+        } catch { /* malformed overlay */ }
+      });
+    })();
+    return () => {
+      cancelled = true;
+      es?.close();
     };
-    es.addEventListener("overlay", (ev) => {
-      try {
-        const o = JSON.parse((ev as MessageEvent).data) as { type: string; memberId: string; display?: string; delta?: string };
-        if (o.type === "agent_start") {
-          setOverlays((prev) => ({ ...prev, [o.memberId]: { display: o.display ?? "", text: "" } }));
-        } else if (o.type === "agent_delta") {
-          setOverlays((prev) => {
-            const cur = prev[o.memberId];
-            if (!cur) return prev;
-            return { ...prev, [o.memberId]: { ...cur, text: cur.text + (o.delta ?? "") } };
-          });
-        } else if (o.type === "agent_done") {
-          setOverlays((prev) => {
-            if (!prev[o.memberId]) return prev;
-            const next = { ...prev };
-            delete next[o.memberId];
-            return next;
-          });
-        }
-      } catch { /* malformed overlay */ }
-    });
-    return () => es.close();
   }, [tty, token, withTty]);
+
+  const hasOverlays = Object.keys(overlays).length > 0;
+  useEffect(() => {
+    if (!hasOverlays) return;
+    const id = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [hasOverlays]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: rows is an intentional re-scroll trigger, not a value the effect body reads
   useEffect(() => {
@@ -205,7 +244,16 @@ export function ZhiyuEmbedPage() {
     return <div className="flex h-dvh items-center justify-center bg-background p-8 text-sm text-muted-foreground">{error}</div>;
   }
 
-  const visible = rows.filter((r) => r.kind !== "event" || EVENT_LABEL[String(r.meta?.event ?? "")]);
+  // Busy-vs-broken (clarify-zhiyu-guest-failure-copy): a retryable failure reads
+  // as a different label; both stay in the whitelist so neither is hidden.
+  const labelFor = (meta: Record<string, unknown> | null): string | null => {
+    const key = String(meta?.event ?? "");
+    if (key === "agent_failed" && meta?.retryable === true) return "agent_failed_retryable";
+    return EVENT_LABEL[key] ? key : null;
+  };
+  const visible = rows.filter((r) => r.kind !== "event" || labelFor(r.meta) !== null);
+  // This visitor's own seat id — the only thing that may render as "我".
+  const myMemberId = visit?.memberId ?? null;
 
   return (
     <div className={`flex h-dvh flex-col bg-background text-foreground ${fullPage ? "mx-auto w-full max-w-3xl" : ""}`}>
@@ -222,18 +270,24 @@ export function ZhiyuEmbedPage() {
             // flagship case) renders its text; meta-only rows keep their label.
             return (
               <div key={row.seq} className="my-1.5 text-center text-xs text-muted-foreground">
-                {row.content?.trim() ? row.content : (EVENT_LABEL[key] ?? key)}
+                {row.content?.trim() ? row.content : (EVENT_LABEL[labelFor(row.meta) ?? key] ?? key)}
               </div>
             );
           }
-          const mine = row.kind === "human" && row.fromAgent !== true;
+          // Attribution must compare the SENDER to this visitor's own seat
+          // (fix-zhiyu-embed-sender-attribution): a reception room is
+          // multi-visitor, and "kind === human" made every other visitor's
+          // question render as the reader's own words.
+          const mine = Boolean(myMemberId) && row.kind === "human" && row.senderMemberId === myMemberId;
           const senderLabel = mine
             ? "我"
             : row.sender
               ? row.sender.kind === "facade"
                 ? `${row.sender.display}（代 ${row.sender.onBehalfOf} 出席）`
-                : row.sender.display || "接待"
-              : "接待";
+                : row.sender.display || "访客"
+              : row.kind === "agent"
+                ? "接待"
+                : "访客";
           return (
             <div key={row.seq} className={`mb-3 flex ${mine ? "flex-row-reverse" : ""}`}>
               <div className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-sm ${mine ? "bg-primary text-primary-foreground" : "bg-muted"}`}>
@@ -246,7 +300,15 @@ export function ZhiyuEmbedPage() {
         {Object.entries(overlays).map(([memberId, o]) => (
           <div key={memberId} className="mb-3 flex">
             <div className="max-w-[85%] rounded-2xl bg-muted px-3.5 py-2 text-sm opacity-80">
-              <div className="mb-0.5 text-xs text-muted-foreground">{o.display} · 正在作答</div>
+              <div className="mb-0.5 text-xs text-muted-foreground">
+                {o.display} · 正在作答
+                {(() => {
+                  const now = nowMs || Date.now();
+                  const waited = Math.max(0, Math.round((now - (o.startedAt ?? now)) / 1000));
+                  if (waited < 3) return null;
+                  return waited >= 15 ? `（已等 ${waited} 秒，上游较慢，仍在等）` : `（已等 ${waited} 秒）`;
+                })()}
+              </div>
               <div className="whitespace-pre-wrap break-words">{o.text || "…"}</div>
             </div>
           </div>

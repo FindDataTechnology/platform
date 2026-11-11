@@ -9,7 +9,8 @@
 // Storage lives in fleets-db; the HTTP/tool faces live in routes/fleets.js
 // and server/fleet-mcp.js.
 
-import { resolveModelChain, resolveAgentEffort } from "./fleet-model.js";
+import { resolveModelChain, resolveAgentEffort, pickBudgetFallback } from "./fleet-model.js";
+import { isPersonaBackedTargetKind } from "./routes/fleets-db.js";
 
 const SUMMARY_MAX = 4000;
 const METRIC_VALUE_MAX = 300;
@@ -134,7 +135,9 @@ export function resolveAttribution({ currentPreset, runningTasks = [], openTurns
     return { kind: "none", error: "no agent is running — cannot attribute a report" };
   }
   const hits = personaMembers.filter(
-    (m) => m.targetKind === "persona" && (m.targetId === currentPreset || rosterPresetId(m.targetId) === currentPreset),
+    (m) =>
+      isPersonaBackedTargetKind(m.targetKind) &&
+      (m.targetId === currentPreset || rosterPresetId(m.targetId) === currentPreset),
   );
   if (hits.length === 1) {
     return { kind: "preset", fleetId: hits[0].fleetId, memberId: hits[0].id, member: hits[0] };
@@ -178,7 +181,7 @@ export function fleetIdentityFor(db, presetId, { rosterPresetId = (id) => id, tu
     // identity prefix lost, post-model normalization silently skipped.
     if (f.state === "archived") continue;
     for (const m of db.listMembers(f.id)) {
-      if (m.targetKind === "persona") personaMembers.push(m);
+      if (isPersonaBackedTargetKind(m.targetKind)) personaMembers.push(m);
     }
   }
   const attribution = resolveAttribution({ currentPreset: presetId, personaMembers, rosterPresetId });
@@ -212,7 +215,7 @@ export function fleetModelFor(db, presetId, { rosterPresetId = (id) => id, roste
     // identity prefix lost, post-model normalization silently skipped.
     if (f.state === "archived") continue;
     for (const m of db.listMembers(f.id)) {
-      if (m.targetKind === "persona") personaMembers.push(m);
+      if (isPersonaBackedTargetKind(m.targetKind)) personaMembers.push(m);
     }
   }
   const attribution = resolveAttribution({ currentPreset: presetId, personaMembers, rosterPresetId });
@@ -252,6 +255,29 @@ export function fleetModelFor(db, presetId, { rosterPresetId = (id) => id, roste
         if (verdict && verdict.allowed === false) budgetBlocked.push({ model: hop.model, blocked: verdict.blocked ?? [] });
       }
       if (!budgetBlocked.length) budgetBlocked = null;
+      // Every declared hop over budget ⇒ append a model that still HAS room
+      // instead of failing the round (2026-11-10 live: the optimizer post died
+      // `budget_exhausted` on every fire while `deepseek-flash` sat at zero
+      // usage on the same runner). The declared chain is a preference order,
+      // not a whitelist — running somewhere beats not running at all.
+      if (budgetBlocked && plan.candidates.length > 0 && budgetBlocked.length === plan.candidates.length) {
+        const rescue = pickBudgetFallback({
+          candidates: plan.candidates,
+          blocked: budgetBlocked,
+          roster,
+          probe: budgetProbe,
+        });
+        if (rescue) {
+          // Push at the END: a declared hop that later regains budget still
+          // wins, so this never reorders preferences — it only adds a floor.
+          plan.candidates = [...plan.candidates, { model: rescue, source: "budget-fallback" }];
+          if (!plan.effective) plan.effective = rescue;
+          plan.notices = [
+            ...(plan.notices ?? []),
+            `every declared model is over budget — falling back to '${rescue}' (has room)`,
+          ];
+        }
+      }
     } catch {
       budgetBlocked = null;
     }
@@ -282,7 +308,25 @@ export function floodWindowMs(cadence, cronPeriodMs) {
 }
 
 // Returns { ok: true } | { ok: false, error, windowResetsAt }.
-export function checkFlood({ countSince, windowMs, now = Date.now(), oldestInWindowAt = null }) {
+//
+// `roundReports` is how many reports THIS round (same session) already filed.
+// A round that has not reported yet is never throttled: flood control exists to
+// stop one post from spamming its card, not to forbid a round from reporting.
+// Live 2026-11-09: a stray `summary:"probe"` report from a platform session
+// filled the 3-per-720min window, and the proposal post's one honest report —
+// carrying the rejected-slot disclosure — was rejected whole. The ledger kept
+// an empty `metrics:{}` row and the real report vanished, which read like "the
+// model never reported". First-report-of-round is the fix at that boundary.
+export function checkFlood({
+  countSince,
+  roundReports = null,
+  windowMs,
+  now = Date.now(),
+  oldestInWindowAt = null,
+}) {
+  // `null` = the caller did not tell us (legacy callers): keep the old
+  // behaviour rather than granting an exemption on a guess.
+  if (roundReports === 0) return { ok: true };
   if (countSince < FLOOD_MAX_PER_WINDOW) return { ok: true };
   const windowResetsAt = oldestInWindowAt != null ? oldestInWindowAt + windowMs : now + windowMs;
   return {

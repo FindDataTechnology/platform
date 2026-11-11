@@ -27,27 +27,60 @@ let ctxRef = null;
 // finisher must not double-arm while the first chain is queued.
 const pendingInjection = new Set();
 
-function groupFor(initiator) {
+// The grouping key (fix-fanout-aggregation D2). One ignition wave is one group:
+// keying on `initiator` alone merged every wave the same session ever fired
+// into a single summary, so a second fan-out (or a debate round) talked over
+// the first. `initiatorGroup` is stamped per ignition by the fan-out seam;
+// legacy rows and the web-lane delegation tool have none and keep the old
+// session-scoped grouping.
+export function aggregationKey(task) {
+  const group = task?.initiatorGroup ?? null;
+  if (group) return group;
+  return task?.initiator ?? null;
+}
+
+function groupFor(key) {
   return engine.allRecords().filter(
-    (t) => t.trigger === "manual" && t.initiator === initiator && !t.aggregated,
+    (t) => t.trigger === "manual" && aggregationKey(t) === key && !t.aggregated,
   );
+}
+
+// Groups that are fully terminal and still un-injected, keyed by group key.
+// Exported for tests: the injection itself needs a live bridge, the decision
+// that there IS something to inject does not.
+export function readyGroups(records = engine.allRecords()) {
+  const byKey = new Map();
+  for (const t of records) {
+    if (t.trigger !== "manual" || t.aggregated) continue;
+    const key = aggregationKey(t);
+    if (!key) continue;
+    if (!byKey.has(key)) byKey.set(key, []);
+    byKey.get(key).push(t);
+  }
+  const ready = new Map();
+  for (const [key, group] of byKey) {
+    if (group.every((t) => TERMINAL.has(t.state))) ready.set(key, group);
+  }
+  return ready;
 }
 
 // Engine onFinished subscriber: only terminal manual finishes can empty a group.
 function armAggregation(task) {
-  if (task.trigger !== "manual" || !task.initiator) return;
+  if (task.trigger !== "manual") return;
   if (!TERMINAL.has(task.state)) return;
-  maybeInject(task.initiator);
+  const key = aggregationKey(task);
+  if (!key) return;
+  maybeInject(key);
 }
 
-function maybeInject(initiator) {
-  if (pendingInjection.has(initiator)) return;
-  const group = groupFor(initiator);
+function maybeInject(key) {
+  if (pendingInjection.has(key)) return;
+  const group = groupFor(key);
   if (!group.length) return;
   if (group.some((t) => !TERMINAL.has(t.state))) return;
-  pendingInjection.add(initiator);
+  pendingInjection.add(key);
   engine.chainTurn(() =>
-    runInjection(initiator).finally(() => pendingInjection.delete(initiator)),
+    runInjection(key).finally(() => pendingInjection.delete(key)),
   );
 }
 
@@ -96,7 +129,48 @@ export async function reanchorInitiatorPersona(ctx, initiator, wanted) {
   }
 }
 
-async function runInjection(initiator) {
+// ── Ruling turn identity (add-fleet-ruling-ledger) ──────────────────────────
+//
+// The summary/ruling turn is the one fleet turn that does NOT go through the
+// task engine: the aggregator prompts the initiating session directly. That
+// made it invisible — no O1 row, no run header, no chain — so a debate could
+// not hang the next wave off it, and its cost never counted.
+//
+// Identity comes from data that already exists:
+//   - a JUDGE wave encodes it in the initiator (`fleet:<fleetId>:<judgeId>`);
+//   - a no-judge summary runs in the upstream post's session, so the post that
+//     ignited the wave is the speaker — the hops carry it as
+//     `origin.fleet.byMemberId`.
+// Nothing is guessed: no identity → no ledger row (the previous behaviour).
+export function rulingTurnIdentity(group, initiator) {
+  const m = /^fleet:([^:]+):(.+)$/.exec(String(initiator ?? ""));
+  if (m) return { fleetId: m[1], memberId: m[2] };
+  const f = group?.[0]?.origin?.fleet ?? null;
+  if (f?.fleetId && f?.byMemberId) return { fleetId: f.fleetId, memberId: f.byMemberId };
+  return null;
+}
+
+// A job-shaped value the ledger can open a turn for. It joins the WAVE's run
+// (chain.runId) and sits under its parent turn, which is what makes the ruling
+// turn a real node — the precondition for multi-round debate.
+export function rulingTurnJob({ group, initiator }) {
+  const who = rulingTurnIdentity(group, initiator);
+  if (!who) return null;
+  const chain = group?.[0]?.origin?.fleet?.chain ?? null;
+  return {
+    id: `ruling_${Date.now().toString(36)}`,
+    trigger: "manual",
+    type: "manual",
+    targetType: "persona",
+    preset: group?.[0]?.initiatorPreset ?? null,
+    sessionId: initiator,
+    initiator,
+    sourceTag: { fleetId: who.fleetId, memberId: who.memberId },
+    origin: { fleet: { fleetId: who.fleetId, memberId: who.memberId, ...(chain ? { chain } : {}) } },
+  };
+}
+
+async function runInjection(key) {
   const ctx = ctxRef;
   if (!ctx?.dshBridge?.isReady()) return;
 
@@ -111,8 +185,12 @@ async function runInjection(initiator) {
     return; // the live turn wedged; the group re-arms on the next finish
   }
 
-  const group = groupFor(initiator);
+  const group = groupFor(key);
   if (!group.length) return; // everything deleted meanwhile — nothing to say
+  // The group key is an ignition id, not a session: the session the summary
+  // lands in comes from the tasks themselves (every task in a group shares it).
+  const initiator = group[0].initiator ?? null;
+  if (!initiator) return;
 
   // Persist the aggregated markers BEFORE prompting: a crash between here and
   // the prompt may lose one summary, but never duplicates it.
@@ -120,7 +198,10 @@ async function runInjection(initiator) {
   await engine.saveTasks();
 
   // The summary is the initiating persona's voice — re-anchor it (exported
-  // for tests).
+  // for tests). fix-fanout-aggregation D1: a no-judge fan-out used to arrive
+  // here with no initiatorPreset at all, so this call was a no-op and the
+  // summary was spoken by whatever the runtime last composed (the last fan-out
+  // target). The seam now always stamps the upstream post's preset.
   await reanchorInitiatorPersona(ctx, initiator, group[0].initiatorPreset);
 
   const described = await Promise.all(
@@ -145,6 +226,30 @@ async function runInjection(initiator) {
   };
   const blocks = [marker, { kind: "text", text }];
 
+  // The ruling turn becomes a real node in the wave's run (add-fleet-ruling-
+  // ledger): opened BEFORE the prompt (a mid-turn dispatch from the ruling
+  // agent can then chain off it) and ended with the outcome (so its tokens and
+  // cost count), then the run settles with it included.
+  const startedAt = Date.now();
+  const rulingJob = rulingTurnJob({ group, initiator });
+  let rulingHandle = null;
+  if (rulingJob) {
+    try {
+      rulingHandle = ctx.fleetTurnLedger?.begin?.(rulingJob, { startedAt, sessionIds: [initiator] }) ?? null;
+    } catch (e) {
+      console.warn(`[fleets] ruling ledger begin failed: ${e?.message || e}`);
+    }
+  }
+  const closeRulingTurn = (outcome) => {
+    if (!rulingJob) return;
+    try {
+      ctx.fleetTurnLedger?.end?.(rulingJob, rulingHandle, outcome, { startedAt, endedAt: Date.now(), model: null });
+      if (rulingHandle?.runId) ctx.fleetTurnLedger?.settle?.(rulingHandle.runId, {});
+    } catch (e) {
+      console.warn(`[fleets] ruling ledger end failed: ${e?.message || e}`);
+    }
+  };
+
   const isLive = chatHistory.currentSessionId() === initiator;
   if (isLive) {
     // Mirror the web prompt path: streaming flag, turn attribution, viewer
@@ -160,8 +265,12 @@ async function runInjection(initiator) {
     chatHistory.recordMessage(initiator, "user", text, blocks);
     try {
       await ctx.session.prompt(text);
-    } catch {
+      // The live path's usage arrives through dsh-events, not here: record the
+      // turn honestly WITHOUT usage rather than inventing numbers.
+      closeRulingTurn({ ok: true });
+    } catch (e) {
       ctx.finishTurn(undefined, initiator);
+      closeRulingTurn({ ok: false, error: e?.message || String(e) });
     }
   } else {
     // The user switched away: collector path (the cron-runner contract) — the
@@ -170,7 +279,13 @@ async function runInjection(initiator) {
     const collected = collectTurn(ctx, initiator, TURN_TIMEOUT_MS, ctx.taskTurnRegistry ?? new Map());
     try {
       await ctx.dshBridge.prompt(initiator, [{ type: "text", text }]);
-      await collected;
+      const result = await collected;
+      closeRulingTurn({
+        ok: !result?.error,
+        error: result?.error ?? null,
+        usage: result?.usage ?? null,
+        text: result?.text ?? null,
+      });
     } catch {
       // aborted or failed — the marker is already persisted; the turn is
       // readable next time the session opens
@@ -191,13 +306,14 @@ export function attachDelegationAggregator(ctx) {
 // got its summary); groups with running/queued members wait for their finish
 // events. Chained, not inline — boot must not block on a summary.
 function rearmPending() {
-  const initiators = new Set(
+  const keys = new Set(
     engine
       .allRecords()
-      .filter((t) => t.trigger === "manual" && t.initiator && !t.aggregated)
-      .map((t) => t.initiator),
+      .filter((t) => t.trigger === "manual" && !t.aggregated)
+      .map((t) => aggregationKey(t))
+      .filter(Boolean),
   );
-  for (const initiator of initiators) {
-    maybeInject(initiator);
+  for (const key of keys) {
+    maybeInject(key);
   }
 }

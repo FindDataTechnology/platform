@@ -49,6 +49,7 @@ async function boot(records, runTurn = async () => ({ ok: true }), opts = {}) {
     isBusy: () => false,
     ...(opts.workerStats ? { workerStats: opts.workerStats } : {}),
     ...(opts.beforeTurn ? { beforeTurn: opts.beforeTurn } : {}),
+    ...(opts.resolveTurnBudget ? { resolveTurnBudget: opts.resolveTurnBudget } : {}),
   });
   return events;
 }
@@ -140,6 +141,58 @@ test("enqueue guards: paused rejected, already-queued is a no-op", async () => {
   const task = engine.getTask("job_1");
   assert.equal(task.state, "done");
   assert.equal(task.history.length, 1); // exactly one execution ran
+});
+
+test("run-now on an already-queued fire upgrades the staleness exemption", async () => {
+  // harden-fleet-tool-face-and-queue 2.1. Live 2026-11-09: a scheduled fire had
+  // waited 8 minutes (queuedBy=null) and POST /api/cron/:id/run answered
+  // {already:true, queuedForMs:481625} without touching queuedBy — so the
+  // operator's request kept the cadence fire's age and was one bound from being
+  // dropped. The upgrade must not reorder the entry or reset its wait.
+  await boot([legacyRecord()]);
+  engine.enqueueExecution("job_1", { by: "cadence" });
+  const before = engine.getTaskRecord("job_1"); // raw: clientShape strips queuedBy
+  assert.equal(before.queuedBy, "cadence", "a cadence fire is not exempt");
+  const anchor = before.firstQueuedAt;
+
+  const again = engine.enqueueExecution("job_1", { by: "human" });
+  assert.equal(again.already, true);
+  assert.equal(again.upgraded, true, "the caller must be able to tell the stamp moved");
+  const after = engine.getTaskRecord("job_1");
+  assert.equal(after.queuedBy, "human", "an operator ignition is exempt from the age bound");
+  assert.equal(after.firstQueuedAt, anchor, "催办不得清零已等待的时长");
+  assert.equal(after.history.at(-1).note.includes("upgraded to human"), true, "催办必须留痕");
+
+  // A second run-now is a plain no-op: the stamp is already human.
+  const third = engine.enqueueExecution("job_1", { by: "human" });
+  assert.equal(third.already, true);
+  assert.equal(third.upgraded, undefined);
+  await engine.idle();
+});
+
+test("replay order is waiting order, not file order", async () => {
+  // harden-fleet-tool-face-and-queue 2.4. The platform restarted ~8 times in one
+  // day; each boot rebuilt the repair queue from the persisted order, so a fire
+  // that had waited for hours kept landing behind later arrivals (live
+  // 2026-11-09: a human-exempt fire sat queued for 1.5 h). firstQueuedAt is the
+  // per-residence anchor boot does NOT re-stamp, so replay must sort on it.
+  const order = [];
+  const now = Date.now();
+  // Real wall-clock anchors, both human-exempt so the staleness policy (30 min
+  // default) is not what decides this test — ordering is.
+  const old = legacyRecord({ id: "job_old", state: "queued", queuedBy: "human",
+    queuedAt: now - 20 * 60_000, firstQueuedAt: now - 20 * 60_000 });
+  const fresh = legacyRecord({ id: "job_fresh", state: "queued", queuedBy: "human",
+    queuedAt: now - 60_000, firstQueuedAt: now - 60_000 });
+  // File order deliberately puts the long-waiting fire LAST.
+  await boot([fresh, old], async (promptOrTask) => {
+    order.push(typeof promptOrTask === "string" ? promptOrTask : (promptOrTask?.id ?? "unknown"));
+    return { ok: true };
+  });
+  engine.drainRepairQueue();
+  await engine.idle();
+  assert.equal(order.length, 2, "both replayed fires ran");
+  assert.equal(order[0].includes("old"), true, `the oldest waiter must run first, got ${JSON.stringify(order)}`);
 });
 
 test("failed execution records the gist and re-run works", async () => {
@@ -472,4 +525,120 @@ test("补跑标记：恢复队列遇拦截时同样释放", async () => {
   await engine.idle();
   assert.equal(engine.getTask("job_1").catchUpPending, false);
   await engine.saveTasks();
+});
+
+// ── Turn budget delivery (fix-fleet-turn-budget) ─────────────────────────────
+//
+// The defect these pin: the engine handed `turnFn` a fixed 10 minutes, so
+// every declarable budget (cadence.turnTimeoutMs, constraints.budgetPerEdgeMin)
+// was dead — while five resolver tests passed, because they only called the
+// resolver. These assert the number that actually reaches the turn.
+
+async function turnBudgetOf(opts = {}, recordOver = {}) {
+  let seen = null;
+  await boot([legacyRecord(recordOver)], async (_task, turnOpts) => {
+    seen = turnOpts?.turnTimeoutMs;
+    return { ok: true };
+  }, opts);
+  engine.enqueueExecution("job_1");
+  await engine.idle();
+  return seen;
+}
+
+test("预算交付：注入的解析器决定回合上界（不再恒为 10 分钟）", async () => {
+  const budget = await turnBudgetOf({ resolveTurnBudget: () => 20 * 60 * 1000 });
+  assert.equal(budget, 20 * 60 * 1000, "解析器说 20 分钟，回合就必须拿到 20 分钟");
+});
+
+test("预算交付：未注入解析器时退回默认 10 分钟（行为不变）", async () => {
+  assert.equal(await turnBudgetOf(), 10 * 60 * 1000);
+});
+
+test("预算交付：解析器返回非法值/抛错都降级到默认，回合照常跑", async () => {
+  assert.equal(await turnBudgetOf({ resolveTurnBudget: () => undefined }), 10 * 60 * 1000, "undefined");
+  assert.equal(await turnBudgetOf({ resolveTurnBudget: () => 0 }), 10 * 60 * 1000, "zero");
+  assert.equal(await turnBudgetOf({ resolveTurnBudget: () => Number.NaN }), 10 * 60 * 1000, "NaN");
+  assert.equal(await turnBudgetOf({ resolveTurnBudget: () => { throw new Error("db gone"); } }), 10 * 60 * 1000, "throws");
+  // …and the turn still completed (no failure path taken).
+  assert.equal(engine.getTask("job_1").state, "done");
+});
+
+test("预算交付：解析器拿到的是本回合的任务（可按岗位/边分辨）", async () => {
+  let id = null;
+  await boot([legacyRecord({ sourceTag: { fleetId: "f1", memberId: "m1" } })], async () => ({ ok: true }), {
+    resolveTurnBudget: (task) => {
+      id = task?.sourceTag?.memberId ?? null;
+      return 5 * 60 * 1000;
+    },
+  });
+  engine.enqueueExecution("job_1");
+  await engine.idle();
+  assert.equal(id, "m1", "解析器必须看到任务本身，否则岗位/边维度无从分辨");
+});
+
+// ── 4.3 耗尽即 skip：结算与留痕 ────────────────────────────────────────
+//
+// 全链超限时 runPersonaTurn 在任何模型调用之前就返回了，所以那一步既不是执行
+// 失败也不是配置错。记 failed 会污染失败率与重跑面（与 lane breaker 打开同一条
+// 理由）。这里钉两件事：状态落 skipped，且历史行带得出原因——否则 skipped 会
+// 变成第二个"看不出为什么"的桶。
+test("budget exhaustion settles skipped (not failed) and records the reason", async () => {
+  await boot(
+    [legacyRecord()],
+    async () => ({ ok: false, skipped: true, budgetExhausted: true,
+                   error: "budget_exhausted: all candidate models over daily/monthly budget" }),
+  );
+  engine.enqueueExecution("job_1");
+  await engine.idle?.();
+
+  const t = engine.getTask("job_1");
+  assert.equal(t.state, "skipped", "额度耗尽不是执行失败");
+  assert.notEqual(t.state, "failed");
+  const last = t.history.at(-1);
+  assert.equal(last.state, "skipped");
+  assert.equal(last.kind, "execution");
+  assert.equal(last.skippedReason, "budget_exhausted",
+    "原因必须落盘，否则 skipped 桶无法与「运行时未就绪」区分");
+  assert.match(String(last.error), /budget_exhausted/);
+});
+
+test("a plain skip carries no budget reason (没有原因就不许编原因)", async () => {
+  await boot(
+    [legacyRecord()],
+    async () => ({ ok: false, skipped: true, error: "llm lane open — round skipped" }),
+  );
+  engine.enqueueExecution("job_1");
+  await engine.idle?.();
+
+  const last = engine.getTask("job_1").history.at(-1);
+  assert.equal(last.state, "skipped");
+  assert.equal(last.skippedReason, undefined, "其它 skip 不该被贴上 budget 原因");
+});
+
+// ── 溢出后下一轮必换会话（rotate-cron-session-on-context-pressure 的盲点）──
+//
+// 溢出回合不写 tokens，靠 tokens 的判据对它失明。这里走真实执行链验：
+// ① 溢出 → 任务被打上 rotateNextSession；② 该标记持久化；③ 下一轮换会话且标记清掉。
+test("an overflow round arms the next rotation, and the flag survives a reload", async () => {
+  await boot([legacyRecord({ sessionId: "cron-job_1" })], async () => ({
+    ok: false, error: 'pi-ai detected context overflow for model "deepseek-v4.1-flash"',
+  }));
+  engine.enqueueExecution("job_1");
+  await engine.idle?.();
+
+  // getTask 是对外形状（副本），内部字段要用 getRecord 读。
+  assert.equal(engine.getRecord("job_1").rotateNextSession, true, "溢出即武装下一轮");
+  // 持久化：重启后这个决定不能丢。
+  // 先把写链排空（saveTasks 是 fire-and-forget，直接读盘会读到上一版）——
+  // boot() 里为同一个原因也这么做。
+  await engine.saveTasks();
+  const stored = readStored().find((r) => r.id === "job_1");
+  assert.equal(stored.rotateNextSession, true, "must be persisted, else a restart loses it");
+});
+
+test("a normal failure does not arm a rotation", async () => {
+  await boot([legacyRecord()], async () => ({ ok: false, error: "502: upstream unavailable" }));
+  engine.enqueueExecution("job_1");
+  await engine.idle?.();
+  assert.notEqual(engine.getRecord("job_1").rotateNextSession, true);
 });

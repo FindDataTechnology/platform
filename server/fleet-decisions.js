@@ -80,6 +80,17 @@ export function validateEscalatePayload(payload) {
   if (category && category.error) return category;
   const topicKey = optionalText(payload.topicKey, 120, "topicKey");
   if (topicKey && topicKey.error) return topicKey;
+
+  // 事项来源（2026-11-10）。个人事务域的映射靠它落域：此前这里不认 `source`，
+  // 于是 payload.item.source 恒为 undefined、`domainFor(map, null)` 恒 null、
+  // decision_items.domain 永远是 null —— 映射配了也永远不会有一个事项落进去。
+  // 未知来源按显式错误拒绝（拼错等于永不触发，和「没有配置」长得一样）。
+  const source = optionalText(payload.source, 40, "source");
+  if (source && source.error) return source;
+  if (source && !SOURCES.includes(source)) {
+    return { ok: false, error: `source must be one of ${SOURCES.join(", ")}` };
+  }
+
   return {
     ok: true,
     item: {
@@ -90,6 +101,7 @@ export function validateEscalatePayload(payload) {
       recommendation: recommendation ?? null,
       category,
       topicKey,
+      source: source ?? null,
     },
   };
 }
@@ -162,3 +174,4 @@ export function buildExecuteNowPrompt(items) {
   const segment = renderDecisionSegment(items);
   return `主人在拍板队列作出了裁定，请立即处理：\n\n${segment ?? "（无待送达裁定）"}`;
 }
+import { SOURCES } from "../lib/personal-domain-map.js";

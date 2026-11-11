@@ -18,6 +18,7 @@ import { useTranslation } from "react-i18next";
 import { PanelLeft } from "lucide-react";
 import { registryFor, useChatStore } from "@platform/core";
 import { listCacheClear, listCacheInvalidate } from "@/lib/listCache";
+import { studioHref, isCrossOrigin } from "@/lib/studio-origin";
 import { usePreviewStore } from "@/hooks/usePreviewStore";
 import { useAuthStore } from "@/hooks/useAuth";
 import { useWebSocket } from "@/hooks/useWebSocket";
@@ -39,6 +40,10 @@ const DocumentsPage = lazy(() =>
 // lazy import goes with it (the page module stays single-sourced for the facet
 // host, web/ tree alias `@`).
 const AgentMarketPage = lazy(() => import("@/pages/AgentMarketPage").then((m) => ({ default: m.AgentMarketPage })));
+// 渠道 (restructure-yizuo-ia): the social-bot management surface left the
+// Settings modal for primary navigation — answering on Telegram/飞书/企微/
+// 公众号 is an outbound-communication work surface, not configuration.
+const BotsPage = lazy(() => import("@/pages/BotsPage").then((m) => ({ default: m.BotsPage })));
 const TuningPage = lazy(() => import("@/pages/TuningPage").then((m) => ({ default: m.TuningPage })));
 // 智能体工作室 (add-agent-studio): the visual agent builder — one surface,
 // four emit targets (D8 additive: entry from the agents page, v1).
@@ -55,26 +60,42 @@ const MachinesPage = lazy(() => import("@/pages/MachinesPage").then((m) => ({ de
 // removed after hermetic e2e (my tree ≈ base) + blueprint regression 26/0 —
 // the redirect itself stays and rides the rollout walkthrough.
 // W2 redirects (add-supply-studio-migration 4.1/4.2): the creation surface
-// lives on the supply domain now. STUDIO_ORIGIN carries the facet host; unset
-// (pre-release builds) falls back to the in-domain routes for window-order
-// safety. Queries pass through untouched — ?doc= ids are migration-stable.
-const STUDIO_ORIGIN: string =
-  (import.meta as { env?: Record<string, string> }).env?.VITE_STUDIO_ORIGIN ?? "https://facet.finddatatech.cloud";
-
-function studioHref(search: string) {
-  return `${STUDIO_ORIGIN}/#/studio${search}`;
-}
-
+// lives on the supply domain now. The origin + href shape live in
+// @/lib/studio-origin (one definition, shared with the market face and the
+// fleet 来源蓝图 chip). Queries pass through untouched — ?doc= ids are
+// migration-stable.
 function StudioRouteRedirect({ params = {} }: { params?: Record<string, string> }) {
   const [sp] = useSearchParams();
   const merged = new URLSearchParams(sp);
   for (const [k, v] of Object.entries(params)) if (!merged.has(k)) merged.set(k, v);
   const q = merged.toString();
-  return <Navigate to={studioHref(q ? `?${q}` : "")} replace />;
+  const target = studioHref(q ? `?${q}` : "");
+  const external = isCrossOrigin(target);
+  // <Navigate> takes in-app paths only: an absolute URL is read as a path and
+  // the shell lands on the catch-all error face (live 2026-11-08, /studio?doc=…
+  // → 页面加载出了问题). Cross-origin targets therefore replace the document.
+  useEffect(() => {
+    if (external) window.location.replace(target);
+  }, [external, target]);
+  if (external) return null;
+  return <Navigate to={target} replace />;
 }
 const ResourcesPage = lazy(() =>
   import("@/pages/ResourcesPage").then((m) => ({ default: m.ResourcesPage })),
 );
+
+// /packs → the merged 智能体市场 surface (restructure-yizuo-ia). The old page's
+// two tabs map 1:1 onto the market surface's tabs, and every other query
+// parameter rides along — the facet Studio's `deployCastPack=` handoff lands on
+// the market tab's detail dialog exactly as before.
+function PacksRedirect() {
+  const [sp] = useSearchParams();
+  const merged = new URLSearchParams(sp);
+  const tab = merged.get("tab");
+  if (tab !== "market" && tab !== "mine") merged.delete("tab");
+  const q = merged.toString();
+  return <Navigate to={`/agents${q ? `?${q}` : "?tab=market"}`} replace />;
+}
 const MemoryPage = lazy(() => import("@/pages/MemoryPage").then((m) => ({ default: m.MemoryPage })));
 const ExternalServicePage = lazy(() =>
   import("@/pages/EmbeddedServicePages").then((m) => ({ default: m.ExternalServicePage })),
@@ -260,7 +281,21 @@ export default function App() {
     return <LoginPage />;
   }
 
-  if (location.pathname === "/login") return <Navigate to="/chat" replace />;
+  if (location.pathname === "/login") {
+    // Cross-domain deploy handoff (add-supply-studio-migration 2.2): facet
+    // Studio's 部署团队 sends us to /login?deployCastPack=<id>&v=<n>, and the
+    // SSO callback returns to that same URL with the session cookie already
+    // set. Bouncing unconditionally to /chat dropped the pack id and the
+    // handoff dead-ended on the chat home (live 2026-11-08).
+    const params = new URLSearchParams(location.search);
+    if (params.get("deployCastPack")) {
+      // Lands on the merged 智能体市场 surface directly (restructure-yizuo-ia):
+      // /packs redirects there anyway, so going through it only adds a hop. The
+      // handoff query rides verbatim — the surface defaults to its market tab.
+      return <Navigate to={`/agents?${params.toString()}`} replace />;
+    }
+    return <Navigate to="/chat" replace />;
+  }
 
   // The modal renders over whatever the user was looking at. On a direct load
   // of /settings/* there is no background, so /chat stands in — the same
@@ -285,8 +320,24 @@ export default function App() {
           <Sidebar send={send} onCollapse={toggleNavCollapsed} />
         </div>
       )}
-      {/* Below md: the same rail as an overlay drawer (toggle lives in the
-          chat header). Backdrop click dismisses. */}
+      {/* Below md, every surface that is NOT chat needs its own way into the
+          drawer: the chat header carries the toggle, but the market / tuning /
+          channels pages had none at all, so a narrow window stranded the user
+          on whatever page they were on (measured 2026-11-09 at 640px: sidebar
+          gone, no affordance). One shell-level control covers them all. */}
+      {!navOpen && !location.pathname.startsWith("/chat") && (
+        <button
+          type="button"
+          onClick={() => setNavOpen(true)}
+          aria-label={t("nav.openMenu")}
+          title={t("nav.openMenu")}
+          data-testid="nav-drawer-open"
+          className="fixed left-2 top-2.5 z-30 rounded-md border border-border bg-card p-1.5 text-muted-foreground shadow-sm hover:bg-muted hover:text-foreground md:hidden"
+        >
+          <PanelLeft className="h-4 w-4" aria-hidden="true" />
+        </button>
+      )}
+      {/* Below md: the same rail as an overlay drawer. Backdrop click dismisses. */}
       {navOpen && (
         <>
           <div
@@ -294,7 +345,10 @@ export default function App() {
             onClick={() => setNavOpen(false)}
             aria-hidden="true"
           />
-          <div className="fixed inset-y-0 left-0 z-50 w-[240px] md:hidden">
+          <div
+            className="fixed inset-y-0 left-0 z-50 w-[240px] md:hidden"
+            data-testid="nav-drawer"
+          >
             <Sidebar send={send} onNavigate={() => setNavOpen(false)} />
           </div>
         </>
@@ -338,12 +392,19 @@ export default function App() {
             <Route path="/resources" element={<ResourcesPage send={send} />} />
             <Route path="/memory" element={<MemoryPage />} />
             <Route path="/agents" element={<AgentMarketPage />} />
+            {/* 装包深链靶 (restructure-yizuo-ia): the pack surface merged INTO
+                /agents, so /packs redirects into the matching tab and keeps
+                every other query param (`deployCastPack=` handoff included). */}
+            <Route path="/packs" element={<PacksRedirect />} />
+            {/* 渠道 (restructure-yizuo-ia): nav work surface; the old Settings
+                address and /bots redirect here (settings-surface). */}
+            <Route path="/channels" element={<BotsPage />} />
             {/* 原生调优面 (add-supply-studio-migration 4.4): tuning leaves the
                 dissolved four-zone facade — same candidate-review behavior,
                 its own doorway (skill-self-evolution contract untouched). */}
             <Route path="/tuning" element={<TuningPage />} />
             <Route path="/apps" element={<AppCenterPage />} />
-            <Route path="/bots" element={<Navigate to={settingsPath("channels")} replace />} />
+            <Route path="/bots" element={<Navigate to="/channels" replace />} />
             <Route path="/trace" element={<Navigate to={settingsPath("diagnostics")} replace />} />
             <Route path="/trace/:turnId" element={<TraceDetailPage />} />
             <Route path="/tasks" element={<TasksPage send={send} />} />
@@ -384,13 +445,16 @@ export default function App() {
             {/* Configuration moved into the Settings modal. These redirects
                 keep existing deep links and bookmarks resolving. */}
             <Route path="/models" element={<Navigate to={settingsPath("models")} replace />} />
-            <Route path="/mcp" element={<Navigate to={settingsPath("mcp")} replace />} />
-            <Route path="/skills" element={<Navigate to={settingsPath("skills")} replace />} />
-            <Route path="/extensions" element={<Navigate to={settingsPath("mcp")} replace />} />
-            <Route path="/extensions/mcp" element={<Navigate to={settingsPath("mcp")} replace />} />
+            {/* unify-material-market: tools/skills moved out of Settings into the
+                materials market. These stay as route-level redirects (the modal
+                must never open for them). */}
+            <Route path="/mcp" element={<Navigate to="/agents?tab=tools" replace />} />
+            <Route path="/skills" element={<Navigate to="/agents?tab=skills" replace />} />
+            <Route path="/extensions" element={<Navigate to="/agents?tab=tools" replace />} />
+            <Route path="/extensions/mcp" element={<Navigate to="/agents?tab=tools" replace />} />
             <Route
               path="/extensions/skills"
-              element={<Navigate to={settingsPath("skills")} replace />}
+              element={<Navigate to="/agents?tab=skills" replace />}
             />
             <Route path="/dashboard" element={<Navigate to={settingsPath("status")} replace />} />
 
@@ -447,6 +511,13 @@ export default function App() {
             path="/settings/websearch"
             element={<Navigate to="/settings/connections?panel=search" replace state={location.state} />}
           />
+          {/* restructure-yizuo-ia: `channels` left the Settings container for
+              primary navigation — the old address must not open the modal. */}
+          <Route path="/settings/channels" element={<Navigate to="/channels" replace />} />
+          {/* unify-material-market: tools/skills/plugins are market tabs now. */}
+          <Route path="/settings/mcp" element={<Navigate to="/agents?tab=tools" replace />} />
+          <Route path="/settings/skills" element={<Navigate to="/agents?tab=skills" replace />} />
+          <Route path="/settings/plugins" element={<Navigate to="/agents?tab=plugins" replace />} />
           <Route
             path="/settings/:section"
             element={<SettingsDialog backgroundPath={backgroundPath} />}

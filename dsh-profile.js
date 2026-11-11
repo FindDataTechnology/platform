@@ -29,10 +29,11 @@ import { atomicWriteTextSync, normalizeBaseUrl } from "./lib/persistence.js";
 import { effectiveMcpTools } from "./lib/pack-manifest.js";
 import { deriveFullModeToolScope, customPresetToolScope, capByOperatorFace } from "./lib/full-mode-tool-scope.js";
 import { OPERATOR_TOOL_FACES } from "./lib/operator-tool-face.js";
+import { describeInjectionSurface } from "./lib/injection-surface.js";
+import { trimServersToFace, serversFromFace, describeTrim } from "./lib/mcp-post-trim.js";
 import { deriveScopedToken, scopeIdForEmail } from "./lib/scoped-relay-token.js";
 import { probeHttpServers } from "./mcp-preflight.js";
-import { cellMemoryMount, cellMemoryConfig } from "./cell-memory.js";
-import { MEMORY_DISCIPLINE } from "./memory-discipline.js";
+import { cellMemoryMount, cellMemoryConfig, MEMORY_DISCIPLINE } from "@finddatatechnology/yongyi-client";
 import { repoRoot } from "./paths.js";
 
 const DSH_HOME = process.env.DSH_HOME || join(homedir(), ".dsh");
@@ -57,10 +58,17 @@ const MCP_CONFIG_PATH = resolve(process.env.MCP_CONFIG_PATH || "mcp.json");
 // because dshModels[0] is the fallback default when no DEFAULT_MODEL binding
 // applies. gemma-4-26b and laguna-xs were rate-limited (not down) at probe
 // time; they keep their seats.
+//
+// 与词元能力快照（/v1/ciyuan/capabilities）的关系，2026-11-10 起明确：
+//   这张表仍是**生成 dsh profile 的种子目录**（选型/排序/元数据都来自它），
+//   快照目前**只**用于模型同步时缩小探测集合（llm-providers.planSyncProbeSet），
+//   **不参与**选模与排序。所以它不是「回退锚」，而是当下的主目录；把它降成回退锚
+//   需要先改选模路径并拿到「快照 serving 与探测一致率」的数据（charter 3.5a/3.5b）。
+//   前提别搞反：若将来改成从快照取目录，务必保留本表作为快照不可用时的回落，
+//   否则词元一次滚版就会让模型选择器变空。
 const VOLCES_MODELS = [
   { id: "deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash", contextWindow: 128000, maxTokens: 32768 },
   { id: "deepseek-v4-pro", name: "DeepSeek V4 Pro", contextWindow: 128000, maxTokens: 32768 },
-  { id: "glm-5.3-flash", name: "GLM 5.3 Flash", contextWindow: 128000, maxTokens: 32768 },
   { id: "cohere/north-mini-code:free", name: "Cohere North Mini Code (free)", contextWindow: 128000, maxTokens: 8192 },
   { id: "dots-studio/dots-3-note-preview:free", name: "Dots 3 Note Preview (free)", contextWindow: 128000, maxTokens: 8192 },
   { id: "liquid/lfm-2.5-2.6b:free", name: "Liquid LFM 2.5 2.6B (free)", contextWindow: 128000, maxTokens: 8192 },
@@ -71,6 +79,13 @@ const VOLCES_MODELS = [
   { id: "poolside/laguna-s-2.1:free", name: "Poolside Laguna S 2.1 (free)", contextWindow: 128000, maxTokens: 8192 },
   { id: "google/gemma-4-26b-a4b-it:free", name: "Gemma 4 26B A4B (free)", contextWindow: 128000, maxTokens: 8192 },
   { id: "poolside/laguna-xs-2.1:free", name: "Poolside Laguna XS 2.1 (free)", contextWindow: 128000, maxTokens: 8192 },
+  // glm-5.3-flash is DEMOTED to the tail (2026-11-09 measurement, 24h): **2 ok / 55 failed
+  // (96%)** while deepseek-v4.1-flash ran 147/92 (38%). It used to sit third, i.e. it was the
+  // first fallback — and when the deepseek budget ran out (seen at 101% tonight) traffic
+  // landed exactly there. Selection bias is real (it is picked in bad moments), but routing
+  // to a lane that fails 96% of the time helps nobody; it keeps its seat at the end so an
+  // explicit per-post binding still resolves.
+  { id: "glm-5.3-flash", name: "GLM 5.3 Flash", contextWindow: 128000, maxTokens: 32768 },
 ];
 
 // Thinking levels a model may be asked for. dsh-llm resolves an explicit effort
@@ -262,6 +277,7 @@ export function targetPaths(dirs) {
     settings: join(profileDir, "cordis.patch.yml"),
     credentials: join(home, ".credentials.yaml"),
     presetsPatch: join(profileDir, "presets.patch.yml"),
+    mcpPatch: join(profileDir, "mcp.patch.yml"),
   };
 }
 
@@ -270,6 +286,20 @@ export function targetPaths(dirs) {
 // rows in the patch (the scaffold's inserts) are preserved. Atomic:
 // temp+rename; dsh-hmr watches this file, so a mid-session write hot-applies.
 // Returns { providers, models } so server.js can source its model selector.
+// How many tokens of a single tool result stay INLINE in the context before it
+// spills to disk and becomes a reference. Stock dsh: 12500 (~40KB), which on a
+// 128K window is a third of the budget for one result. 4000 (~13KB) still holds
+// a useful listing or grep hit; anything larger the model can re-read through
+// the spill. Invalid or non-positive values fall back to the default, never to 0
+// (0 would suppress every result body).
+const DSH_MAX_INLINE_TOKENS_DEFAULT = 4000;
+export function inlineTokensBudget(env = process.env) {
+  const raw = env.DSH_MAX_INLINE_TOKENS;
+  if (raw === undefined || raw === null || String(raw).trim() === "") return DSH_MAX_INLINE_TOKENS_DEFAULT;
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : DSH_MAX_INLINE_TOKENS_DEFAULT;
+}
+
 export async function writeLlmProfile(opts = {}) {
   const { dirs, ...buildOpts } = opts;
   const patchPath = targetPaths(dirs).settings;
@@ -282,8 +312,25 @@ export async function writeLlmProfile(opts = {}) {
     // ENOENT is expected on first run; anything else is warned but not fatal.
     if (err.code !== "ENOENT") console.warn("[dsh-profile] profile patch unreadable, recreating llm row:", err.message);
   }
-  const kept = rows.filter((r) => !(r && typeof r === "object" && !r.insert && r.id === "llm-pi-ai"));
+  // Own BOTH rows we compose: the llm route and the inline budget.
+  const kept = rows.filter(
+    (r) => !(r && typeof r === "object" && !r.insert && (r.id === "llm-pi-ai" || r.id === "spill-policy")),
+  );
   kept.push({ id: "llm-pi-ai", name: "@deepseek-ai/dsh-llm-pi-ai", config: { providers } });
+  // Inline budget for tool results and other retained output
+  // (fix-dsh-inline-budget): dsh ships `spill-policy` with maxInlineTokens 12500
+  // (~40KB per result), and the traced rounds showed exactly that — single tool
+  // results at 40KB and single assistant messages at 43KB, 79-87% of the bytes
+  // in an overflowing round. On a 128K window two of those plus history is most
+  // of the budget, which is how a round dies at `context overflow` after ONE
+  // compaction. The retained text is not discarded — it spills to disk and the
+  // model gets a reference — so a smaller inline budget costs a re-read, not the
+  // information. Env-tunable; set 12500 to restore the stock behaviour.
+  kept.push({
+    id: "spill-policy",
+    name: "@deepseek-ai/dsh-spill-policy",
+    config: { maxInlineTokens: inlineTokensBudget() },
+  });
   atomicWriteTextSync(patchPath, yaml.dump(kept));
 
   if (Object.keys(providers).length === 0) {
@@ -676,6 +723,55 @@ function linkProfilePinnedModules() {
   }
 }
 
+// Satellites the per-cell MCP host may serve (share-mcp-satellites-per-cell).
+// Membership is NOT a convenience list: a satellite belongs here only if its
+// startup env is cell-scoped. Member-scoped servers (library collections,
+// websearch user key, fd-memory member token) and the session-scoped `actions`
+// (DSH_SESSION_ID) MUST stay per-runtime — pairing them through a shared host
+// would show one member's view to another. The unit test in
+// scripts/test-mcp-satellite-sharing.mjs asserts this list against the
+// satellites' actual env reads, so adding a member-scoped server here fails.
+export const SHARED_SATELLITE_SERVERS = Object.freeze([
+  "fleet",
+  "cron",
+  "delegation",
+  "bench-proposal",
+  "fleet-architect",
+  "blueprint-author",
+  "pack-author",
+  "skill-evolution",
+  "persona-evolution",
+]);
+
+// Can this satellite be served once per CELL? Only if nothing in its config is
+// per-tenant: an explicit credential hook, a credential ref, or any envRef
+// (those resolve to a user's token/collection). Kept as one exported predicate
+// because two call sites must never disagree — the patch rewrite below and the
+// host's spawn list (mcp.shared.json). A disagreement shows up as the host
+// spawning a copy that each dsh ALSO spawns, i.e. strictly worse than no
+// sharing at all.
+export function isShareableSatellite(name, config) {
+  if (!SHARED_SATELLITE_SERVERS.includes(name)) return false;
+  if (config?.credentialEnv || config?.credentialRef || config?.credential) return false;
+  if (Array.isArray(config?.envRefs) && config.envRefs.length) return false;
+  return true;
+}
+
+// Gray-rollout switch for the shared browser lane (slim-browser-lane-footprint):
+// `BROWSER_SHARED_CELLS` is a comma/space list of owner emails, or "*" for all.
+// Unset/empty = everyone (the normal steady state after the rollout completes).
+export function sharedCellAllowed(ownerEmail, env = process.env) {
+  const raw = (env.BROWSER_SHARED_CELLS || "").trim();
+  if (!raw) return true;
+  const wanted = raw
+    .split(/[,\s]+/)
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+  if (wanted.includes("*")) return true;
+  if (!ownerEmail) return false;
+  return wanted.includes(String(ownerEmail).trim().toLowerCase());
+}
+
 // Map one host MCP config ({command,args,env,cwd} stdio | {url,headers} http) to
 // a dsh-mcp-client cordis loader entry. Unknown shape → null (skipped, warned).
 // `scopedEnv` (optional name→value map) overrides process.env for envRefs
@@ -736,7 +832,7 @@ async function toMcpClientEntry(name, config, scopedEnv = null, ownerEmail = nul
         const refs = await import("./credential-refs.js");
         for (const [envName, ref] of Object.entries(config.credentialEnv)) {
           if (typeof ref !== "string" || !ref) continue;
-          const token = refs.liveTokenForRef(ref, ownerEmail);
+          const token = refs.liveTokenForRef(ref, ownerEmail, config);
           if (token) entry.config.env = { ...(entry.config.env || {}), [envName]: token };
         }
       } catch (e) {
@@ -894,11 +990,23 @@ export function authorizationHeadersChanged(prev, next) {
   return false;
 }
 
-export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail = null, agentPreset = null, noOverlay = false, workspace = null, enrichmentEnabled = true } = {}) {
+export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail = null, agentPreset = null, noOverlay = false, workspace = null, enrichmentEnabled = true, dirs = null } = {}) {
+  // `dirs` re-aims this writer at a private home — the same contract every
+  // other writer here honors through targetPaths (settings/credentials/
+  // presets/tool-filter/overlay). It is not cosmetic: without it the path
+  // constants are frozen at import time, so a caller that sets DSH_HOME after
+  // an unrelated import chain has already loaded this module writes the
+  // developer's REAL ~/.dsh profile instead of its own temp one (that is
+  // exactly how the unit lane overwrote a live profile). mcp.json is read from
+  // the same private home unless the caller names the file outright.
+  const mcpJsonPath = dirs ? (dirs.mcpConfig ?? join(dirs.dshHome, "mcp.json")) : MCP_CONFIG_PATH;
+  const patchPath = dirs
+    ? join(dirs.dshHome, "profiles", dirs.profileName ?? PROFILE_NAME, "mcp.patch.yml")
+    : MCP_PATCH_PATH;
   // 1. mcp.json (operator config, base layer).
   let mcpJsonServers = {};
   try {
-    mcpJsonServers = JSON.parse(readFileSync(MCP_CONFIG_PATH, "utf8")).mcpServers || {};
+    mcpJsonServers = JSON.parse(readFileSync(mcpJsonPath, "utf8")).mcpServers || {};
   } catch { /* no MCP config or parse error — MCP disabled via file */ }
 
   // Merge: mcp.json base → DB (enabled overrides, disabled drops).
@@ -921,6 +1029,44 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
     console.warn(`[dsh-profile] DB MCP read failed; mcp.json/OC only: ${e?.message || e}`);
   }
 
+  // ── Connector injection: one row per binding (add-connector-bindings D4) ──
+  // The baseline `connector` row stops being a server and becomes a TEMPLATE:
+  // it supplies the transport (url) and nothing else, and the global row is
+  // deleted. Every connector row a session gets is a BINDING —
+  // `connector:<slot>` — carrying that binding's own scoped token, so one
+  // revoked binding cannot take the others' capability with it and no row ever
+  // rides a full-authority token that the user did not grant for it.
+  //
+  // Carve-out: with no owning identity (auth off / machine owner) there is no
+  // one to resolve bindings for, so the template row stays exactly as it was —
+  // deleting it would remove the connector capability from auth-off installs.
+  const connectorTemplate = servers.connector;
+  if (connectorTemplate && ownerEmail) {
+    delete servers.connector;
+    try {
+      const bindings = await import("./connector-bindings.js");
+      const dbModule = await import("./db.js");
+      const installedPacks = dbModule.isDbReady() ? dbModule.listInstalledPacks().map((pack) => pack.packId) : [];
+      const rows = bindings.injectionRows(ownerEmail, { installedPacks });
+      for (const row of rows) {
+        servers[row.name] = {
+          ...connectorTemplate,
+          // The template's own credentialRef is the retired single-token ref;
+          // the binding row carries its slot instead and resolves through the
+          // `connector-binding` ref.
+          credentialRef: bindings.CONNECTOR_BINDING_CREDENTIAL_REF,
+          slot: row.slot,
+        };
+      }
+      if (rows.length === 0) {
+        console.log(`[dsh-profile] connector: no authorized binding for ${ownerEmail} — no connector row injected`);
+      }
+    } catch (e) {
+      // Fail closed: the retired global row must not come back as a fallback.
+      console.warn(`[dsh-profile] connector binding injection failed for ${ownerEmail}: ${e?.message || e}`);
+    }
+  }
+
   // requiresEnv omission (add-crm-desk-bridge D4): an entry whose declared env
   // names are ALL absent from the deployment env is omitted entirely — a
   // server that cannot start (its child exits on missing env) must not ride
@@ -937,7 +1083,7 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
       userEnvRefs = await import("./credential-refs.js");
     } catch { userEnvRefs = null; }
   }
-  const userHasRef = (ref) => Boolean(ownerEmail && userEnvRefs?.liveTokenForRef(ref, ownerEmail));
+  const userHasRef = (ref, config = null) => Boolean(ownerEmail && userEnvRefs?.liveTokenForRef(ref, ownerEmail, config));
   for (const [name, config] of Object.entries(servers)) {
     const required = Array.isArray(config?.requiresEnv) ? config.requiresEnv.filter((v) => typeof v === "string" && v) : [];
     if (!required.length) continue;
@@ -945,7 +1091,7 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
     const present = required.filter(
       (v) =>
         (process.env[v] != null && process.env[v] !== "") ||
-        (credentialEnv[v] && userHasRef(credentialEnv[v])),
+        (credentialEnv[v] && userHasRef(credentialEnv[v], config)),
     );
     if (present.length === 0) {
       delete servers[name];
@@ -961,9 +1107,49 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
   // same silent-normal omission family as requiresEnv above. A hand-added
   // DB/mcp.json row without the marker is a deliberate override and skips
   // this gate.
+  //
+  // Shared shape (slim-browser-lane-footprint, design D5): when the pod sets
+  // BROWSER_SHARED_MCP_URL, the lane is a POD-LEVEL service and this cell owns
+  // no browser process at all. The entry becomes the streamable-http form
+  // ({url}) and drops every stdio field plus the per-cell BROWSER_OUTPUT_DIR
+  // injection — the service routes artifacts into the owning cell's workspace
+  // instead (task 1.5). No local runtime is required in that shape, and an
+  // UNREACHABLE endpoint is NOT a reason to fall back: the entry stays as a url
+  // and dsh's ordinary MCP failure path greys the tools out (D6 — falling back
+  // would silently recreate the per-cell processes this change removes).
+  // BROWSER_LANE=off still wins over a shared endpoint: the operator's kill
+  // switch must never leave a lane entry behind.
   for (const [name, config] of Object.entries(servers)) {
     if (config?.laneGate !== "browser") continue;
     const off = (process.env.BROWSER_LANE || "").trim().toLowerCase() === "off";
+    if (off) {
+      delete servers[name];
+      console.log(`[dsh-profile] omitting MCP server "${name}": browser lane disabled by BROWSER_LANE=off`);
+      continue;
+    }
+    const sharedUrl = (process.env.BROWSER_SHARED_MCP_URL || "").trim();
+    // Gray switch: BROWSER_SHARED_CELLS narrows the shared shape to a list of
+    // owner emails ("*" = everyone). The env is deployment-wide but a rollout
+    // must be able to start with ONE test cell — unlisted cells fall through to
+    // the per-cell shape below rather than losing the lane entirely. Values are
+    // author emails (what an operator actually knows), never cell ids.
+    if (sharedUrl && sharedCellAllowed(ownerEmail)) {
+      servers[name] = {
+        url: sharedUrl,
+        ...(config.headers && typeof config.headers === "object" ? { headers: config.headers } : {}),
+      };
+      console.log(
+        `[dsh-profile] browser lane "${name}": shared endpoint ${sharedUrl} — ` +
+          "no per-cell browser process, no BROWSER_OUTPUT_DIR (artifacts follow the cell at the service)",
+      );
+      continue;
+    }
+    if (sharedUrl) {
+      console.log(
+        `[dsh-profile] browser lane "${name}": shared endpoint configured but cell "${ownerEmail ?? "(machine)"}" ` +
+          "is not in BROWSER_SHARED_CELLS — keeping the per-cell shape for this cell",
+      );
+    }
     const runtimePath = (process.env.BROWSER_RUNTIME_PATH || "").trim();
     const chromiumPath = (process.env.BROWSER_CHROMIUM_PATH || "").trim();
     const cliPath = (process.env.BROWSER_MCP_CLI || "").trim();
@@ -977,12 +1163,10 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
       (runtimePath !== "" && existsSync(runtimePath)) ||
       (chromiumPath !== "" && existsSync(chromiumPath)) ||
       (cliPath !== "" && existsSync(cliPath));
-    if (off || (!hasRuntime && !endpoint)) {
+    if (!hasRuntime && !endpoint) {
       delete servers[name];
       console.log(
-        `[dsh-profile] omitting MCP server "${name}": browser lane ${
-          off ? "disabled by BROWSER_LANE=off" : "unsupplied (no BROWSER_RUNTIME_PATH, no BROWSER_CDP_ENDPOINT)"
-        }`,
+        `[dsh-profile] omitting MCP server "${name}": browser lane unsupplied (no BROWSER_RUNTIME_PATH, no BROWSER_CDP_ENDPOINT, no BROWSER_SHARED_MCP_URL)`,
       );
       continue;
     }
@@ -1000,6 +1184,30 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
       servers[name] = { ...config, env: { ...(config.env ?? {}), BROWSER_OUTPUT_DIR: outputDir } };
     } else {
       console.log(`[dsh-profile] browser lane "${name}": no session workspace resolved — outputs fall back to the MCP default dir`);
+    }
+  }
+
+  // Shared MCP satellites (share-mcp-satellites-per-cell): when this cell runs a
+  // satellite host (TASK_WORKER_MAX>0), the shareable servers are served ONCE
+  // per cell and every dsh generation attaches by url instead of spawning its
+  // own copy. Same shape as the shared browser lane — url entry, no command.
+  // Safety: anything carrying credentials or envRefs is skipped even if it were
+  // mis-listed above, because those are per-tenant by definition.
+  // One predicate, TWO consumers: this rewrite, and the host's spec list
+  // (server/mcp-satellite-wiring.js reads the authoritative set from
+  // mcp.shared.json next to the patch). They drifted once and the 2026-11-09
+  // live A/B caught it: the host was handed every shareable name the patch
+  // still had a command for, so an envRefs-bearing satellite (bench-proposal in
+  // the real fleet) would be spawned by the host AND by every dsh — exactly the
+  // duplicate this change exists to remove.
+  const sharedSatelliteNames = Object.entries(servers)
+    .filter(([name, config]) => isShareableSatellite(name, config))
+    .map(([name]) => name);
+  const satelliteHostUrl = (process.env.MCP_SATELLITE_HOST_URL || "").trim().replace(/\/+$/, "");
+  if (satelliteHostUrl) {
+    for (const name of sharedSatelliteNames) {
+      servers[name] = { url: `${satelliteHostUrl}/${name}/mcp` };
+      console.log(`[dsh-profile] MCP "${name}": shared per-cell satellite host (${satelliteHostUrl}/${name}/mcp)`);
     }
   }
 
@@ -1023,7 +1231,7 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
         for (const [name, config] of credentialServers) {
           const refsNeeded = [...new Set(Object.values(config.credentialEnv).filter((v) => typeof v === "string" && v))];
           if (!refsNeeded.length) continue;
-          if (!refsNeeded.every((ref) => userEnvRefs.liveTokenForRef(ref, ownerEmail))) {
+          if (!refsNeeded.every((ref) => userEnvRefs.liveTokenForRef(ref, ownerEmail, config))) {
             delete servers[name];
             console.log(`[dsh-profile] omitting MCP server "${name}": owner has no live credential for [${refsNeeded.join(", ")}]`);
           }
@@ -1081,6 +1289,20 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
     servers.actions = {
       ...servers.actions,
       env: { ...(servers.actions.env || {}), ACTIONS_MCP_PROPOSER_EMAIL: String(ownerEmail).trim().toLowerCase() },
+    };
+  }
+
+  // Owner identity for the input-request bridge (add-input-request-cards): 同一
+  // 条纪律——子进程没有会话，owner 由 per-user profile 注入。没有 owner 的
+  // 输入请求永远没人能答（owner-only），所以机器 owner 的 profile 宁可让工具
+  // 报「未配置」，也不落一行死记录。会话 id 由 dsh 自己的 DSH_SESSION_ID 兜底。
+  if (servers["input-request"]?.command && ownerEmail) {
+    servers["input-request"] = {
+      ...servers["input-request"],
+      env: {
+        ...(servers["input-request"].env || {}),
+        INPUT_REQUEST_OWNER_EMAIL: String(ownerEmail).trim().toLowerCase(),
+      },
     };
   }
 
@@ -1263,13 +1485,13 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
   if (enrichmentEnabled && !scope.publicFacing) {
     try {
       const { getCanonicalBriefs } = await import("./extension-store.js");
-      writeToolDescriptionOverlay(await getCanonicalBriefs());
+      writeToolDescriptionOverlay(await getCanonicalBriefs(), { dirs });
     } catch (e) {
-      writeToolDescriptionOverlay(null);
+      writeToolDescriptionOverlay(null, { dirs });
       console.warn(`[dsh-profile] tool-description overlay unavailable: ${e?.message || e}`);
     }
   } else {
-    writeToolDescriptionOverlay(null);
+    writeToolDescriptionOverlay(null, { dirs });
   }
 
   // Preflight health signal (add-mcp-credential-hygiene D5): fire-and-forget
@@ -1286,7 +1508,7 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
     console.log("[dsh-profile] no MCP servers configured; skipping --patch");
     return null;
   }
-  mkdirSync(dirname(MCP_PATCH_PATH), { recursive: true });
+  mkdirSync(dirname(patchPath), { recursive: true });
   // Wrap entries in an `insert` list — a bare `{id, config}` is treated by
   // cordis-plugin-include as an override-by-id on an EXISTING entry, and since
   // these mcp-client entries don't exist in the base bundle they'd be warned +
@@ -1296,11 +1518,49 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
   // Mode 0600 is the atomic-write default now — the patch carries resolved
   // credential values (Authorization headers, per-cell env) and is readable
   // by the cell owner alone (add-mcp-credential-hygiene D4).
-  atomicWriteTextSync(MCP_PATCH_PATH, yaml.dump([{ insert: entries }]));
+  atomicWriteTextSync(patchPath, yaml.dump([{ insert: entries }]));
+  // The host's spawn list, written next to the patch (share-mcp-satellites
+  // 2.4 / the 2026-11-09 A/B defect): this file — not a re-derivation from the
+  // patch — is what the satellite host obeys. It is emitted on EVERY write,
+  // including the boot write that happens before MCP_SATELLITE_HOST_URL is set,
+  // because "who is shareable" does not depend on whether a host exists yet.
+  try {
+    atomicWriteTextSync(
+      join(dirname(patchPath), "mcp.shared.json"),
+      JSON.stringify({ sharedSatelliteNames }, null, 2),
+    );
+  } catch (err) {
+    console.warn(`[dsh-profile] could not write mcp.shared.json: ${err?.message || err}`);
+  }
   console.log(
-    `[dsh-profile] wrote ${entries.length} MCP server(s): ${entries.map((e) => e.config.serverName).join(", ")} → ${MCP_PATCH_PATH}`,
+    `[dsh-profile] wrote ${entries.length} MCP server(s): ${entries.map((e) => e.config.serverName).join(", ")} → ${patchPath}`,
   );
-  return MCP_PATCH_PATH;
+  // Injection-surface accounting (trim-mcp-injection-per-post 1.1): the server
+  // count above IS every turn's schema bill, because one patch serves all
+  // personas. Log the two comparable facts so growth is visible before it
+  // costs a diagnosis — and read the skill roots from the patch actually on
+  // disk (never a re-derivation) so the number matches what dsh will load.
+  try {
+    let skillRoots = 0;
+    const skillsPatchPath = join(dirname(patchPath), "skills.patch.yml");
+    if (existsSync(skillsPatchPath)) {
+      const doc = yaml.load(readFileSync(skillsPatchPath, "utf8"));
+      const dirs = doc?.[0]?.config?.customSkillDirs;
+      skillRoots = Array.isArray(dirs) ? dirs.length : 0;
+    }
+    console.log(
+      `[dsh-profile] injection surface: ${describeInjectionSurface({
+        serverNames: entries.map((e) => e.config.serverName),
+        skillRoots,
+      })}`,
+    );
+  } catch {
+    // Observation only — a missing/garbled skills patch must never fail the
+    // MCP patch write it was measuring. (Optional catch binding: the error is
+    // deliberately not inspected, and naming it made lint read it as an unused
+    // variable — the intent was always an empty catch, not a swallowed one.)
+  }
+  return patchPath;
 }
 
 // Per-member MCP patch (add-member-knowledge-profile): the fleet member's
@@ -1316,9 +1576,17 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
 //      pre-change whole-account view, byte-for-byte).
 // Dirs reuse targetPaths' { dshHome, profileName } contract (the same
 // parameterization writeToolFilterPatch takes).
-export async function writeMemberMcpPatch({ personaPreset, memoryToken = null, libraryCollections = [], ...writeOpts } = {}) {
+export async function writeMemberMcpPatch({ personaPreset, memoryToken = null, libraryCollections = [], faceForPreset = null, ...writeOpts } = {}) {
+  // `faceForPreset` is this function's own input, never the base writer's —
+  // destructured out above so it cannot leak into writeMcpPatch's options.
   const patchPath = await writeMcpPatch({ ...writeOpts });
   if (!patchPath) return null;
+  // Per-post trimming (trim-mcp-injection-per-post 2.1): a worker slot is
+  // pinned to ONE persona for its life, so its patch only needs the servers
+  // that persona's tool face references. The shared patch keeps serving the
+  // chat lane unchanged; this narrows the member's private composition.
+  // `faceForPreset` arrives as this function's own parameter (destructured
+  // above), so this module keeps no catalog knowledge of its own.
   const memberDir = join(dirname(MCP_PATCH_PATH), `member-${safeProfileSegment(personaPreset)}`);
   mkdirSync(memberDir, { recursive: true });
   let rows;
@@ -1330,7 +1598,25 @@ export async function writeMemberMcpPatch({ personaPreset, memoryToken = null, l
   }
   const insert = Array.isArray(rows?.[0]?.insert) ? rows[0].insert : null;
   if (!insert) return null;
-  const out = applyMemberOverrides(insert, { memoryToken, libraryCollections, memoryUrl: writeOpts.mcpOverlay?.fd_memory_url ?? null });
+  // Trim to the persona's declared face BEFORE the member overrides run, so a
+  // post that never uses a server does not pay for its schema (and so the
+  // fd-memory append below still works on the trimmed list). `null` face
+  // (no declaration) means "no narrowing" — the safety valve.
+  let trimmed = insert;
+  try {
+    const face = faceForPreset ? faceForPreset(personaPreset) : null;
+    const allowed = serversFromFace(face);
+    if (allowed.size > 0) {
+      trimmed = trimServersToFace(insert, { allowed, keepMemory: true });
+      console.log(`[dsh-profile] member ${personaPreset}: ${describeTrim(insert, trimmed)}`);
+    }
+  } catch (e) {
+    // Fail-open: a broken face must never ship an empty patch (that would
+    // silently remove every tool from a working post).
+    console.warn(`[dsh-profile] member trim skipped (${e?.message || e}); keeping the full composition`);
+    trimmed = insert;
+  }
+  const out = applyMemberOverrides(trimmed, { memoryToken, libraryCollections, memoryUrl: writeOpts.mcpOverlay?.fd_memory_url ?? null });
   const memberPatch = join(memberDir, "mcp.patch.yml");
   atomicWriteTextSync(memberPatch, yaml.dump([{ insert: out }]));
   console.log(`[dsh-profile] member patch for ${personaPreset}: ${out.length} server(s) → ${memberPatch}`);
@@ -2099,6 +2385,36 @@ function isSafePresetId(id) {
 // first-wins at generation time (writeCatalogAgentPresets).
 export function rosterPresetId(catalogId) {
   return typeof catalogId === "string" ? catalogId.toLowerCase().replace(/[^a-z0-9-]+/g, "-") : catalogId;
+}
+
+// Per-preset MCP face, PURE (trim-mcp-injection-per-post 2.1): given the
+// installed-pack snapshots, return the { mcpTools } face a preset declares.
+// The caller resolves the DB (exactly like packPersonaToolFaces does at
+// composition time) and hands the list in, so this stays testable and this
+// module keeps no catalog knowledge of its own.
+//
+// Returns null when the preset declares nothing — the caller passes that
+// straight to trimServersToFace, whose safety valve then keeps the full
+// composition. Never fabricates an empty face: "declares nothing" and
+// "declares nothing usable" must both mean "do not narrow".
+export function faceForPresetFromPacks(installedPacks, presetId) {
+  if (!presetId || !Array.isArray(installedPacks)) return null;
+  const want = rosterPresetId(presetId);
+  const merged = {};
+  for (const installed of installedPacks) {
+    const manifest = installed?.manifest;
+    if (!manifest) continue;
+    for (const agent of manifest.agents ?? []) {
+      if (!agent?.id) continue;
+      if (rosterPresetId(agent.id) !== want) continue;
+      const tools = effectiveMcpTools(manifest, agent);
+      for (const [server, list] of Object.entries(tools)) {
+        const prev = merged[server];
+        merged[server] = prev ? [...new Set([...prev, ...list])] : [...list];
+      }
+    }
+  }
+  return Object.keys(merged).length ? merged : null;
 }
 
 // The persona text for one catalog entry: the entry's own `persona` when the

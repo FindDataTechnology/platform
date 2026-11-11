@@ -12,6 +12,7 @@
 //     disturbance to non-fleet tasks.
 
 import { resolveAttribution } from "./fleet-reports.js";
+import { isPersonaBackedTargetKind } from "./routes/fleets-db.js";
 import { buildTurnRequest } from "./turn-request.js";
 import { resolvePersona } from "../dsh-profile.js";
 import { pricingFor, estimateTurnCost } from "./turn-pricing.js";
@@ -24,6 +25,13 @@ export const ERROR_KINDS = [
   "runtime_not_ready",
   "timeout",
   "tool_permission",
+  // Budget exhaustion is its own kind, ahead of the upstream bucket: every
+  // candidate model being over its daily/monthly budget used to classify as
+  // `model_upstream` (the text contains "model"), which is why 441 fleet turns
+  // failed in one day with no owner-visible signal — the read face could not
+  // tell "the provider wobbled" from "we are out of budget until tomorrow".
+  // The remedy differs completely: wait/top up vs fix a provider.
+  "budget",
   "model_upstream",
   "business_refused",
   // A turn that ran fine but exceeded its post's declared context budget
@@ -43,6 +51,11 @@ const ERROR_KIND_PATTERNS = [
   // lane; a genuine tool refusal carries permission words with or without
   // the status digit.
   ["tool_permission", /permission|denied|forbidden|not authorized|unauthorized|工具|权限/i],
+  // Must precede model_upstream: the budget message names a model, and the
+  // upstream rule would otherwise swallow it (the live 2026-11-08 corpus is
+  // literally `budget_exhausted: all candidate models over daily/monthly
+  // budget (model '…' skipped: budget_exhausted (daily))`).
+  ["budget", /budget_exhausted|over (the )?(daily|monthly) budget|额度(已)?(用尽|打满|耗尽)|预算(已)?(用尽|超限)/i],
   ["model_upstream", /no runnable model|model switch|invalid model|\b\d{3}\s*status code|429|quota|rate.?limit|provider|upstream|api.?key|api_error|service temporarily unavailable|5\d{2}\s*:|上游|模型/i],
   ["business_refused", /refused|rejected by policy|业务拒绝|拒绝执行/i],
 ];
@@ -71,7 +84,7 @@ function attributedPostFor(db, presetId, rosterPresetId) {
   for (const f of db.listFleets()) {
     if (f.state === "archived") continue;
     for (const m of db.listMembers(f.id)) {
-      if (m.targetKind === "persona") personaMembers.push(m);
+      if (isPersonaBackedTargetKind(m.targetKind)) personaMembers.push(m);
     }
   }
   const attribution = resolveAttribution({ currentPreset: presetId, personaMembers, rosterPresetId });
@@ -117,9 +130,24 @@ export function normalizeUsage(u) {
   };
 }
 
+// Stub turn: the runtime answered, but the answer is a stub (fix-stub-turn-success).
+// 128 is not a guess — it is the constant the production rows cluster on: 67 of
+// 248 rounds in 24h reported EXACTLY 128 output tokens. Four facts must hold
+// together, so a legitimately short round (one report_status call, no prose)
+// never matches: it has a tool call and a report.
+export const STUB_OUTPUT_TOKENS = 128;
+
+export function isStubTurn({ outputTokens = null, hasText = false, toolCalls = 0, reported = false } = {}) {
+  if (!Number.isFinite(outputTokens) || outputTokens > STUB_OUTPUT_TOKENS) return false;
+  if (hasText) return false;
+  if (Number(toolCalls) > 0) return false;
+  if (reported) return false;
+  return true;
+}
+
 // The outcome → event-field shaping (status/errorKind/error/model/usage),
 // pure, shared with the ledger.
-export function shapeTurnOutcome(outcome, { model = null, contextBudget = null } = {}) {
+export function shapeTurnOutcome(outcome, { model = null, contextBudget = null, hasAttribution = false } = {}) {
   const ok = outcome?.ok === true;
   const interrupted = outcome?.interrupted === true;
   // fix-fleet-turn-attribution D4: a platform-skipped round (lane breaker
@@ -136,17 +164,72 @@ export function shapeTurnOutcome(outcome, { model = null, contextBudget = null }
   // (timeout shape, degradedTo) rides the row verbatim — the recorder adds
   // nothing it did not observe.
   const detail = outcome?.detail && typeof outcome.detail === "object" ? outcome.detail : null;
+  // An "ok" with nothing behind it is not a success (harden-fleet-tool-face-and-
+  // queue 3.5 / ledger E21's third shape). Live 2026-11-09: three turns came
+  // back `status=ok` with `model=null`, `traceTurnId=null`, no usage and no new
+  // report — the platform restarted mid-turn, the executor's success path
+  // returned an empty `{ok:true}` and the row claimed a round that never ran.
+  // A round that produced no usage, no attribution detail and no ledger handle
+  // cannot be distinguished from "never started", so it settles as interrupted
+  // (re-runnable, honest) rather than ok (which advances presence and hides it).
+  // Narrow on purpose: `contextBudget` has its own contract (no usage → no
+  // verdict, status stays ok — add-agent-config-dims), so the hollow check
+  // only fires when the execution seam EXPLICITLY says the round never ran.
+  const hollowOk = ok && outcome?.hollow === true && !usage && !hasAttribution;
+  // Stub-turn guard (fix-stub-turn-success). Live 2026-11-09: **67 of 248 rounds
+  // in 24h reported exactly 128 output tokens and every one settled `ok`** — 62
+  // with `model=null`, several whose trace holds no events at all. The hollow
+  // check above cannot see them: it requires usage to be ABSENT, and these
+  // rounds carry usage (128 tokens of it).
+  //
+  // The four facts together — tiny output, no text, no tool call, no report —
+  // are the shape of "the runtime answered with a stub and nothing happened".
+  // Any ONE failing keeps the old behaviour byte-for-byte: a short round that
+  // called report_status has a tool call and a report, so it stays ok.
+  const stubFacts = {
+    outputTokens: usage?.output ?? null,
+    hasText: Boolean(String(outcome?.text ?? "").trim()),
+    toolCalls: Array.isArray(outcome?.toolBlocks) ? outcome.toolBlocks.length : 0,
+    reported: outcome?.reported === true,
+  };
+  const stub = ok && !hollowOk && isStubTurn(stubFacts);
+  // Observation only (design D4): a window filled to 95% is a fact about the
+  // round, never a verdict — the four facts above decide.
+  const windowFull =
+    Number.isFinite(outcome?.contextWindow) && outcome.contextWindow > 0
+    && Number.isFinite(outcome?.inputTokens) && outcome.inputTokens >= outcome.contextWindow * 0.95;
+  const shapedDetail = stub || windowFull
+    ? {
+        ...(detail ?? {}),
+        ...(stub ? { stubTurn: true, stubEvidence: stubFacts } : {}),
+        ...(windowFull ? { windowFull: true, outputTokens: stubFacts.outputTokens } : {}),
+      }
+    : detail;
   return {
-    status: skipped ? "skipped" : overBudget ? "failed" : ok ? "ok" : interrupted ? "interrupted" : "failed",
-    errorKind: skipped ? null : overBudget ? "context_budget" : ok ? null : classifyErrorKind(outcome?.error),
+    status: skipped
+      ? "skipped"
+      : overBudget
+        ? "failed"
+        : hollowOk || stub
+          ? "interrupted"
+          : ok
+            ? "ok"
+            : interrupted
+              ? "interrupted"
+              : "failed",
+    errorKind: skipped ? null : overBudget ? "context_budget" : ok && !stub ? null : classifyErrorKind(outcome?.error),
     error: overBudget
       ? `context budget exceeded: spent ${spent} tokens, budget ${contextBudget}`
-      : ok
-        ? null
-        : String(outcome?.error ?? "execution failed").slice(0, 500),
+      : hollowOk
+        ? "turn produced no usage and no attribution — treated as interrupted (the platform restarted mid-turn)"
+        : stub
+          ? `turn produced a ${stubFacts.outputTokens ?? 0}-token stub and nothing else — treated as interrupted (no text, no tool call, no report)`
+          : ok
+            ? null
+            : String(outcome?.error ?? "execution failed").slice(0, 500),
     model: model ?? outcome?.usage?.model ?? null,
     usage,
-    detail,
+    detail: shapedDetail,
   };
 }
 
@@ -165,7 +248,11 @@ export function recordTurnEvent(db, job, outcome, { startedAt, endedAt, model = 
     : resolveTurnPost(db, request, rosterPresetId);
   if (!post?.fleetId || !post?.memberId) return null;
 
-  const shaped = shapeTurnOutcome(outcome, { model, contextBudget });
+  // `ledgerTurn` is the run-ledger handle: when the run lane opened this turn,
+  // the row gets a real turnId/trace key. Its absence on an otherwise "ok"
+  // outcome is exactly the hollow-turn shape the guard below settles as
+  // interrupted.
+  const shaped = shapeTurnOutcome(outcome, { model, contextBudget, hasAttribution: Boolean(ledgerTurn) });
   return db.appendTurnEvent({
     fleetId: post.fleetId,
     memberId: post.memberId,
@@ -187,10 +274,12 @@ export function recordTurnEvent(db, job, outcome, { startedAt, endedAt, model = 
 // ── Turn pricing (add-turn-pricing) ──────────────────────────────────────────
 //
 // Synchronous estimate at the seam: the cached per-token rate (pricingFor)
-// times THIS turn's usage, at the price version live at turn time. The turn
-// row carries only the pricing_at stamp (never money — D4a); the DAILY row
-// accumulates the estimate. Unpriced model / cold cache → null (honest
-// absence; the daily columns just don't accumulate for that turn).
+// times THIS turn's usage, at the price version live at turn time. The same
+// estimate lands on the turn row AND accumulates into the DAILY row
+// (add-fleet-cost-read-face superseded add-turn-pricing D4a: the daily key has
+// no run/edge dimension, so the turn row is the only place a per-run / per-hop
+// attribution can come from). Unpriced model / cold cache → null (honest
+// absence; neither copy fabricates a zero).
 function pricingOf(shaped) {
   const model = shaped.model ?? null;
   if (!model) return null;
@@ -258,7 +347,9 @@ function meteringOf(request, job, outcome) {
 // order is pinned against resolveTaskCarrier by test.
 export function derivedLaneCarrier({ member = null, fleet = null, targetKind = null } = {}) {
   if (targetKind === "a2a") return "remote";
-  if (targetKind !== "persona") return null;
+  // 审计官与 persona 同族：它在本机跑，就该有本机车道标记。原来写死 !== "persona"
+  // 会让审计官回合的 carrier 恒为 null——「无车道」和「本机」是两件事。
+  if (!isPersonaBackedTargetKind(targetKind)) return null;
   const val = (v) => (["cell", "worker", "runner"].includes(v) ? v : null);
   const rc =
     val(member?.carrier) ??

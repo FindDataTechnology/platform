@@ -10,9 +10,23 @@ import Database from "better-sqlite3";
 import path from "node:path";
 import fs from "node:fs";
 import { storeDir } from "../../paths.js";
+import * as dbModule from "../../db.js";
+import { mergeMandatePolicies, normalizeMandatePolicy } from "../../lib/personal-mandate.js";
+import { normalizeDomainMap } from "../../lib/personal-domain-map.js";
+import { normalizeRuleText, ruleKey } from "../../lib/precedent-candidate.js";
+import { classifyLegacyDecision } from "../../lib/precedent-grade.js";
 
 export const FLEET_STATES = ["active", "paused", "archived"];
-export const MEMBER_TARGET_KINDS = ["persona", "cluster", "a2a", "tool"];
+export const MEMBER_TARGET_KINDS = ["persona", "cluster", "a2a", "tool", "auditor"];
+
+// 哪些岗位承载类型跑的是「一个对话 persona」。凡是按 persona 分流的判断
+// （归因、解析、模型声明、编导边上下文注入）都该问这个函数，而不是各自写
+// `=== "persona"`——2026-11-10 加了第五种类型 auditor，散落的比较漏了十几处，
+// 表现全是静默降级（审计官被判待补岗、它的上报归因不到）。
+export const PERSONA_BACKED_KINDS = Object.freeze(["persona", "auditor"]);
+export function isPersonaBackedTargetKind(kind) {
+  return PERSONA_BACKED_KINDS.includes(kind);
+}
 
 export function createFleetDatabase({ file } = {}) {
   const dbPath = file || path.join(storeDir("data"), "fleets.db");
@@ -87,6 +101,26 @@ export function createFleetDatabase({ file } = {}) {
     delivered_at INTEGER,
     delivered_session_id TEXT
   )`);
+  // 判例候选 (widen-deputy-to-personal-domains 4.x)：主人推翻代理时蒸馏出的
+  // 候选规则。永不直接生效——只有主人批准后才可被引用为判例。
+  // `rule_key` 是归一化文本的稳定哈希：同一条规则不重复呈审，被拒过的那条
+  // 再提上来时能被立刻认出来。
+  db.exec(`CREATE TABLE IF NOT EXISTS precedent_candidates (
+    id TEXT PRIMARY KEY,
+    fleet_id TEXT NOT NULL,
+    domain TEXT,
+    rule_text TEXT NOT NULL,
+    rule_key TEXT NOT NULL,
+    source_decision_id TEXT,
+    status TEXT NOT NULL DEFAULT 'candidate',
+    proposed_at TEXT NOT NULL,
+    decided_at TEXT,
+    decided_by TEXT,
+    reject_reason TEXT
+  )`);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_precedent_candidates_fleet ON precedent_candidates(fleet_id, status)`);
+  db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_precedent_candidates_key ON precedent_candidates(fleet_id, rule_key)`);
+
   db.exec(`CREATE INDEX IF NOT EXISTS idx_decision_items_fleet_state ON decision_items(fleet_id, state)`);
   db.exec(`CREATE INDEX IF NOT EXISTS idx_decision_items_member ON decision_items(member_id, state)`);
 
@@ -169,6 +203,66 @@ export function createFleetDatabase({ file } = {}) {
     /* column already exists */
   }
 
+  // 个人事务域 (widen-deputy-to-personal-domains)：事项从哪个域进来、判例
+  // 来源等级、审计官结论。可空，凡未命中映射的条目保持 domain=NULL（即既有
+  // 舰队内部车道，category 词汇原样不动）。
+  //
+  // 判例等级的回填刻意保守：存量一律 deputy-ruled（不可引用为判例）。今天的
+  // 记录分辨不出「主人手打」还是「原样发了代理的稿」，把来历不明的行变成判断
+  // 依据，比判例变少危险得多。
+  try {
+    db.exec("ALTER TABLE decision_items ADD COLUMN domain TEXT");
+  } catch {
+    /* column already exists */
+  }
+  try {
+    db.exec("ALTER TABLE decision_items ADD COLUMN precedent_grade TEXT");
+  } catch {
+    /* column already exists */
+  }
+  try {
+    db.exec("ALTER TABLE decision_items ADD COLUMN auditor_verdict TEXT");
+  } catch {
+    /* column already exists */
+  }
+  try {
+    db.exec("ALTER TABLE decision_items ADD COLUMN auditor_note TEXT");
+  } catch {
+    /* column already exists */
+  }
+  // 存量回填（2026-11-10 修订）：此前是一刀切 'deputy-ruled'，把主人自己的裁决
+  // 也废掉了。拍板车道里主人的裁决本身就是他的判断——那条车道没有「代理起草、
+  // 原件发出」的情形。改为按行内可证事实细分；分不清的仍然保守。
+  // 只填 NULL，绝不覆盖已有等级（幂等，且不回头改已判定的行）。
+  try {
+    const ungraded = db
+      .prepare("SELECT id, resolved_by, recommendation, resolution FROM decision_items WHERE precedent_grade IS NULL")
+      .all();
+    if (ungraded.length) {
+      const upd = db.prepare("UPDATE decision_items SET precedent_grade = ? WHERE id = ? AND precedent_grade IS NULL");
+      const tx = db.transaction((rows) => {
+        for (const row of rows) {
+          let resolution = null;
+          try {
+            resolution = row.resolution ? JSON.parse(row.resolution) : null;
+          } catch {
+            resolution = null;
+          }
+          upd.run(
+            classifyLegacyDecision({ resolvedBy: row.resolved_by, recommendation: row.recommendation, resolution }),
+            row.id,
+          );
+        }
+      });
+      tx(ungraded);
+    }
+  } catch (err) {
+    // 回填失败不能拦住开库：列已在，等级留空 = 不可引用（保守侧）。
+    console.warn(`[fleets-db] precedent backfill skipped: ${err.message}`);
+  }
+  db.exec("CREATE INDEX IF NOT EXISTS idx_decision_items_domain ON decision_items(domain)");
+  db.exec("CREATE INDEX IF NOT EXISTS idx_decision_items_grade ON decision_items(precedent_grade)");
+
   // 迭代链状态 (fleet-owner-iteration): 现行实例白名单导出→既有发布链的
   // 编排器状态行——提出的改动链路全部事实源都在这里。
   db.exec(`CREATE TABLE IF NOT EXISTS fleet_iterations (
@@ -236,6 +330,18 @@ export function createFleetDatabase({ file } = {}) {
     "ALTER TABLE fleet_members ADD COLUMN pack_id TEXT",
     "ALTER TABLE fleets ADD COLUMN effort TEXT",
     "ALTER TABLE fleets ADD COLUMN context_budget INTEGER",
+  ]) {
+    try {
+      db.exec(col);
+    } catch {
+      /* column already exists */
+    }
+  }
+  // 输入策略（add-input-request-cards D8）：舰队与岗位两层声明、逐字段继承。
+  // 可空 = 不声明 = 与引入前字节一致；回滚只需置空，不需要数据迁移。
+  for (const col of [
+    "ALTER TABLE fleets ADD COLUMN input_policy TEXT",
+    "ALTER TABLE fleet_members ADD COLUMN input_policy TEXT",
   ]) {
     try {
       db.exec(col);
@@ -337,6 +443,17 @@ export function createFleetDatabase({ file } = {}) {
     usage_output INTEGER
   )`);
   db.exec(`CREATE INDEX IF NOT EXISTS idx_fleet_runs_fleet ON fleet_runs(fleet_id, started_at)`);
+  // Run stop (add-fleet-run-budget): a run stops either because the owner
+  // cancelled it or because it hit its declared budget. Separate columns, NOT a
+  // status value — `finalizeRun` recomputes `status` from the turn rows and
+  // would overwrite a status-based flag on the next settle.
+  for (const col of ["stopped_at INTEGER", "stop_reason TEXT"]) {
+    try {
+      db.exec(`ALTER TABLE fleet_runs ADD COLUMN ${col}`);
+    } catch {
+      /* column already exists */
+    }
+  }
   for (const col of [
     "turn_id TEXT",
     "run_id TEXT",
@@ -369,9 +486,19 @@ export function createFleetDatabase({ file } = {}) {
     "queue_wait_ms INTEGER",
     "spin_up_ms INTEGER",
     "ttft_ms INTEGER",
-    // Turn pricing (add-turn-pricing): the price-table version stamp only —
-    // money lives on the DAILY row (D4a: estimates never impersonate billing).
+    // Turn pricing (add-turn-pricing): the price-table version stamp.
     "pricing_at INTEGER",
+    // Cost read face (add-fleet-cost-read-face): the four estimate components
+    // now ALSO land on the turn row. The seam already computed them for the
+    // daily rollup; without them a per-run / per-edge money slice could only be
+    // re-priced at TODAY's rates, which would rewrite history. Nullable on
+    // purpose — an unpriced turn carries NULL, never a 0 pretending to be an
+    // observation. (Supersedes add-turn-pricing D4a's "money lives only on the
+    // daily row": that rule made run/edge attribution structurally impossible.)
+    "cost_input_usd REAL",
+    "cost_output_usd REAL",
+    "cost_cache_write_usd REAL",
+    "cost_cache_read_usd REAL",
   ]) {
     try {
       db.exec(`ALTER TABLE member_turn_events ADD COLUMN ${col}`);
@@ -499,6 +626,11 @@ export function createFleetDatabase({ file } = {}) {
       setParts.push("source_template = ?");
       values.push(updates.sourceTemplate ? JSON.stringify(updates.sourceTemplate) : null);
     }
+    // 输入策略（add-input-request-cards D8）：null 清空 = 恢复继承。
+    if (Object.hasOwn(updates, "inputPolicy")) {
+      setParts.push("input_policy = ?");
+      values.push(updates.inputPolicy ? JSON.stringify(updates.inputPolicy) : null);
+    }
     if (setParts.length === 0) return null;
     const before = getFleet(id);
     setParts.push("updated_at = ?");
@@ -594,7 +726,7 @@ export function createFleetDatabase({ file } = {}) {
   }
 
   function updateMember(id, updates) {
-    const JSON_COLUMNS = { kpiSlots: "kpi_slots", cadence: "cadence" };
+    const JSON_COLUMNS = { kpiSlots: "kpi_slots", cadence: "cadence", inputPolicy: "input_policy" };
     const PLAIN_COLUMNS = {
       title: "title",
       parentId: "parent_id",
@@ -709,8 +841,8 @@ export function createFleetDatabase({ file } = {}) {
 
   function appendDecision(item) {
     db.prepare(`
-      INSERT INTO decision_items (id, fleet_id, member_id, question, options, severity, suggested_deadline, recommendation, state, resolution, source_session_id, submitted_at, item_type, detail, route, category, topic_key)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', NULL, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO decision_items (id, fleet_id, member_id, question, options, severity, suggested_deadline, recommendation, state, resolution, source_session_id, submitted_at, item_type, detail, route, category, topic_key, domain)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', NULL, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       item.id,
       item.fleetId,
@@ -727,8 +859,193 @@ export function createFleetDatabase({ file } = {}) {
       item.route || "owner",
       item.category ?? null,
       item.topicKey ?? null,
+      // Domain the item entered through the personal domain map
+      // (widen-deputy-to-personal-domains). Null = the pre-existing fleet-
+      // internal lane, which keeps its category vocabulary untouched.
+      item.domain ?? null,
     );
     return getDecision(item.id);
+  }
+
+  // ── precedent candidates (widen-deputy-to-personal-domains 4.x) ──────────
+  //
+  // 三条硬纪律：候选永不直接生效、只有主人能批准/驳回、被拒的候选要能被认出来
+  // 并且理由可读（否则同一候选会被反复提上来，白烧人一次审阅）。
+
+  function listPrecedentCandidates({ fleetId, status = null } = {}) {
+    const rows = status
+      ? db.prepare(`SELECT * FROM precedent_candidates WHERE fleet_id = ? AND status = ? ORDER BY proposed_at DESC`).all(fleetId, status)
+      : db.prepare(`SELECT * FROM precedent_candidates WHERE fleet_id = ? ORDER BY proposed_at DESC`).all(fleetId);
+    return rows.map(deserializePrecedentCandidate);
+  }
+
+  function getPrecedentCandidate(id) {
+    const row = db.prepare(`SELECT * FROM precedent_candidates WHERE id = ?`).get(id);
+    return row ? deserializePrecedentCandidate(row) : null;
+  }
+
+  /**
+   * 提议一条候选规则。同 key 已存在时不新建，而是把既有那条（含状态与拒绝
+   * 理由）原样返回——调用方据此告诉代理「这条已经提过了」。
+   */
+  function proposePrecedentCandidate({ fleetId, domain = null, ruleText, sourceDecisionId = null, now = Date.now() }) {
+    const key = ruleKey(ruleText);
+    if (!key) return { ok: false, error: "rule text is required" };
+    const existing = db
+      .prepare(`SELECT * FROM precedent_candidates WHERE fleet_id = ? AND rule_key = ?`)
+      .get(fleetId, key);
+    if (existing) {
+      return { ok: false, code: "duplicate", existing: deserializePrecedentCandidate(existing) };
+    }
+    const id = `pcn_${now}_${Math.random().toString(36).slice(2, 8)}`;
+    db.prepare(`
+      INSERT INTO precedent_candidates (id, fleet_id, domain, rule_text, rule_key, source_decision_id, status, proposed_at)
+      VALUES (?, ?, ?, ?, ?, ?, 'candidate', ?)
+    `).run(id, fleetId, domain, normalizeRuleText(ruleText), key, sourceDecisionId, new Date(now).toISOString());
+    return { ok: true, candidate: getPrecedentCandidate(id) };
+  }
+
+  function decidePrecedentCandidate(id, { approve, by, reason = null, now = Date.now() }) {
+    const row = db.prepare(`SELECT * FROM precedent_candidates WHERE id = ?`).get(id);
+    if (!row) return { ok: false, error: "not found" };
+    if (row.status !== "candidate") return { ok: false, error: `candidate is '${row.status}'` };
+    const status = approve ? "approved" : "rejected";
+    db.prepare(`UPDATE precedent_candidates SET status = ?, decided_at = ?, decided_by = ?, reject_reason = ? WHERE id = ?`)
+      .run(status, new Date(now).toISOString(), by ?? "owner", approve ? null : reason, id);
+    return { ok: true, candidate: getPrecedentCandidate(id) };
+  }
+
+  /** 可引用的候选规则——只有被批准的。 */
+  function listApprovedPrecedentRules({ fleetId, domain = null, limit = 10 } = {}) {
+    const rows = domain
+      ? db.prepare(`SELECT * FROM precedent_candidates WHERE fleet_id = ? AND status = 'approved' AND (domain = ? OR domain IS NULL) ORDER BY decided_at DESC LIMIT ?`).all(fleetId, domain, limit)
+      : db.prepare(`SELECT * FROM precedent_candidates WHERE fleet_id = ? AND status = 'approved' ORDER BY decided_at DESC LIMIT ?`).all(fleetId, limit);
+    return rows.map(deserializePrecedentCandidate);
+  }
+
+  /** 被拒候选与理由——审计官要读得到，否则同一候选会被反复提议。 */
+  function listPrecedentRejections({ fleetId, limit = 10 } = {}) {
+    const rows = db
+      .prepare(`SELECT * FROM precedent_candidates WHERE fleet_id = ? AND status = 'rejected' ORDER BY decided_at DESC LIMIT ?`)
+      .all(fleetId, limit);
+    return rows.map(deserializePrecedentCandidate);
+  }
+
+  /**
+   * 判例读取（widen-deputy-to-personal-domains 2.3）：只返回可引用等级。
+   * deputy-ruled 永不出现——它不是「差一点的判例」，它根本不是判例。
+   */
+  function listCitablePrecedents({ fleetId, memberId = null, limit = 3 } = {}) {
+    const where = ["fleet_id = ?", "resolved_by = 'owner'", "state = 'delivered'", "precedent_grade IN ('owner-authored','owner-approved')"];
+    const params = [fleetId];
+    if (memberId) {
+      where.push("member_id = ?");
+      params.push(memberId);
+    }
+    const rows = db
+      .prepare(`SELECT * FROM decision_items WHERE ${where.join(" AND ")} ORDER BY resolved_at DESC LIMIT ?`)
+      .all(...params, Math.max(1, Math.floor(limit)));
+    return rows.map(deserializeDecision);
+  }
+
+  /**
+   * 审计官反例集合 (3.5)：主人推翻过的判断。没有反例的审计官会和专家一起
+   * 走偏——两者都只看到「主人以前同意过什么」，于是复核退化成复述。
+   *
+   * 「推翻过」= 被驳回，或被改批（resolution 与推荐不一致）。宁可多给，不可
+   * 只给顺例。
+   */
+  function listOverruledDecisions({ fleetId, memberId = null, limit = 5 } = {}) {
+    const where = ["fleet_id = ?", "resolved_by = 'owner'", "state IN ('rejected','approved')"];
+    const params = [fleetId];
+    if (memberId) {
+      where.push("member_id = ?");
+      params.push(memberId);
+    }
+    const rows = db
+      .prepare(`SELECT * FROM decision_items WHERE ${where.join(" AND ")} ORDER BY resolved_at DESC LIMIT ?`)
+      .all(...params, Math.max(1, Math.floor(limit * 4)));
+    const out = [];
+    for (const row of rows) {
+      let choice = null;
+      try {
+        choice = row.resolution ? JSON.parse(row.resolution)?.choice ?? null : null;
+      } catch {
+        choice = null;
+      }
+      const overruled = row.state === "rejected" || (row.recommendation && choice !== row.recommendation);
+      if (overruled) out.push(deserializeDecision(row));
+      if (out.length >= limit) break;
+    }
+    return out;
+  }
+
+  /**
+   * 对外发言按披露层级的样本量 (add-principal-disclosure-gate 5.1/6.4)。
+   *
+   * 放量闸按层级判，所以界面必须能看到每个层级各自攒了多少——只有一个域的
+   * 总一致率，主人无法知道「缺的是哪一层」，而这正是拒绝时唯一有用的信息。
+   *
+   * 只数真正发出去的（audience 非空）：被拦下的不算样本，否则「挡住很多次」
+   * 会被算成「经验很多」。
+   */
+  function outboundLevelSamples() {
+    // action_audit 在主库（db.js 的 migration v34/v116/v117），不在 fleets.db。
+    // 早先写成 this.db 会 500：票据表根本不在这个库里。
+    let mainDb = null;
+    try {
+      mainDb = dbModule.getDb?.() ?? null;
+    } catch {
+      mainDb = null;
+    }
+    if (!mainDb) return {};
+    const rows = mainDb
+      .prepare(`
+        SELECT disclose_level AS level, COUNT(*) AS n
+        FROM action_audit
+        WHERE audience IS NOT NULL AND disclose_level IS NOT NULL
+        GROUP BY disclose_level
+      `)
+      .all();
+    const out = {};
+    for (const row of rows) out[row.level] = Number(row.n) || 0;
+    return out;
+  }
+
+  /**
+   * 一致率（2.4）。样本只取主人亲自裁决且带推荐的条目——用代理自己的裁
+   * 决去证明代理可靠是循环论证。
+   *
+   * 直接读 recommendation 列：deserializeDecision 的 recommendation 字段
+   * 目前错误地回落到 resolution（既有缺陷，另行处理），这里不能依赖它。
+   */
+  function decisionConsistency({ fleetId = null, domain = null } = {}) {
+    const where = ["resolved_by = 'owner'", "state IN ('approved','rejected')", "recommendation IS NOT NULL", "recommendation <> ''"];
+    const params = [];
+    if (fleetId) {
+      where.push("fleet_id = ?");
+      params.push(fleetId);
+    }
+    if (domain) {
+      where.push("domain = ?");
+      params.push(domain);
+    }
+    const rows = db
+      .prepare(`SELECT recommendation, resolution, state FROM decision_items WHERE ${where.join(" AND ")}`)
+      .all(...params);
+    let samples = 0;
+    let agrees = 0;
+    for (const row of rows) {
+      samples += 1;
+      let choice = null;
+      try {
+        choice = row.resolution ? JSON.parse(row.resolution)?.choice ?? null : null;
+      } catch {
+        choice = null;
+      }
+      if (row.state === "approved" && choice === row.recommendation) agrees += 1;
+    }
+    return { samples, agrees, rate: samples === 0 ? null : agrees / samples };
   }
 
   function getDecision(id) {
@@ -800,7 +1117,10 @@ export function createFleetDatabase({ file } = {}) {
     const setParts = [];
     const values = [];
     const JSON_COLS = { resolution: "resolution", detail: "detail" };
-    const PLAIN_COLS = { state: "state", deliveredAt: "delivered_at", deliveredSessionId: "delivered_session_id", resolvedAt: "resolved_at", submittedAt: "submitted_at", recommendation: "recommendation", resolvedBy: "resolved_by", resolvedByModel: "resolved_by_model", rulingEvidence: "ruling_evidence", executedAt: "executed_at", executedSessionId: "executed_session_id", escalations: "escalations", lastEscalatedAt: "last_escalated_at" };
+    // `route` 必须在白名单里（2026-11-10）：审计官「阻断并上报」要把条目转回主人，
+// 走的是 transitionDecision 的 patch。它不属于白名单时那一行会被**静默丢弃**——
+// 裁决记下了、route 还是 deputy，条目继续按原路由走，且没有任何报错。
+const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at", deliveredSessionId: "delivered_session_id", resolvedAt: "resolved_at", submittedAt: "submitted_at", recommendation: "recommendation", resolvedBy: "resolved_by", resolvedByModel: "resolved_by_model", rulingEvidence: "ruling_evidence", domain: "domain", precedentGrade: "precedent_grade", auditorVerdict: "auditor_verdict", auditorNote: "auditor_note", executedAt: "executed_at", executedSessionId: "executed_session_id", escalations: "escalations", lastEscalatedAt: "last_escalated_at" };
     for (const [key, value] of Object.entries(patch)) {
       const jsonCol = JSON_COLS[key];
       const plainCol = PLAIN_COLS[key];
@@ -1031,6 +1351,78 @@ export function createFleetDatabase({ file } = {}) {
     return normalizeDelegationPolicy(cellPolicy, override);
   }
 
+  // ── mandate policy (add-personal-mandate) ────────────────────────────────
+  // Same storage as delegation: cell_settings['delegationPolicy'] + fleets
+  // .delegation_policy. Writes carry a `domains` key and mirror the ops legacy
+  // fields on top, so the deputy reader above is unaffected.
+  function getFleetMandatePolicy(fleetId) {
+    return delegationToMandate(getCellSetting("delegationPolicy"), getFleetDelegationPolicyRaw(fleetId));
+  }
+
+  function setFleetMandatePolicy(fleetId, policy) {
+    const blob = mandateToBlob(policy);
+    if (blob === null) return null;
+    return setFleetDelegationPolicy(fleetId, blob);
+  }
+
+  function getCellMandatePolicy() {
+    return delegationToMandate(getCellSetting("delegationPolicy"), null);
+  }
+
+  function setCellMandatePolicy(policy) {
+    const blob = mandateToBlob(policy);
+    if (blob === null) return null;
+    setCellSetting("delegationPolicy", blob);
+    return blob;
+  }
+
+  // ── personal domain map (widen-deputy-to-personal-domains 1.2) ───────────
+  // 事项从哪个事件源进哪个域。存 cell 设置（数据不是代码）：改它不需要发版，
+  // 且默认全关——升级不动任何行为。
+  function getPersonalDomainMap() {
+    const normalized = normalizeDomainMap(getCellSetting("personalDomainMap"));
+    return normalized.ok ? normalized.map : normalizeDomainMap(null).map;
+  }
+
+  function setPersonalDomainMap(raw) {
+    const normalized = normalizeDomainMap(raw);
+    if (!normalized.ok) return null;
+    setCellSetting("personalDomainMap", normalized.map);
+    return normalized.map;
+  }
+
+  // ── mandate violations (add-personal-mandate 4.4) ────────────────────────
+  // Rolling per-day counts of blocked outbound/read attempts, so a domain that
+  // is "quietly failing all day" shows up instead of looking idle. Stored in
+  // cell_settings (small, human-inspectable) rather than a new table; the day
+  // key lets readers prune by ignoring old keys.
+  function mandateViolations() {
+    const raw = getCellSetting("mandateViolations");
+    return raw && typeof raw === "object" ? raw : {};
+  }
+
+  function recordMandateViolation(domain, kind, day = new Date().toISOString().slice(0, 10)) {
+    // 域可以为空：旁路尝试根本不属于任何域（它连门都没进）。要求必须有域会让
+    // 这类记录被静默丢掉——而那正是最该被看见的一条。
+    if (!kind) return null;
+    const key = domain || "—";
+    const all = mandateViolations();
+    const forDay = all[day] && typeof all[day] === "object" ? all[day] : {};
+    const forDomain = forDay[key] && typeof forDay[key] === "object" ? forDay[key] : {};
+    forDomain[kind] = (Number(forDomain[kind]) || 0) + 1;
+    forDay[key] = forDomain;
+    // Keep a week: enough to see a trend, small enough to stay readable.
+    const merged = { ...all, [day]: forDay };
+    const pruned = {};
+    for (const d of Object.keys(merged).sort().slice(-7)) pruned[d] = merged[d];
+    setCellSetting("mandateViolations", pruned);
+    return pruned[day];
+  }
+
+  function getMandateViolations(day = new Date().toISOString().slice(0, 10)) {
+    return mandateViolations()[day] ?? {};
+  }
+
   // ── turn result events (append-only, pruned) ──────────────────────────────
 
   // Retention is read per call (same convention as the pack policy caps): an
@@ -1049,7 +1441,73 @@ export function createFleetDatabase({ file } = {}) {
     return days * 86_400_000;
   }
 
-  function appendTurnEvent(event) {
+  // rotate-cron-session-on-context-pressure 4.1: the two diseases have OPPOSITE
+  // cures (rotate the session vs. do less per round), so a pressure row has to
+  // say which one it was. The two inputs live in different places — the
+  // runtime's window rides the turn's own detail, the PREVIOUS round's cacheRead
+  // rides an earlier row — so the attribution is filled here, where both are
+  // reachable in one transaction. cron-runner's `attributionFor` does the same
+  // judgement; it cannot see the previous row, so it only fires when a caller
+  // happens to hand it one (it never does today).
+  //
+  // Keyed on member, not session: a fleet round mints a fresh child session id
+  // every round (`cron-<id>#r<ts>`), so "the previous round" is the previous ROW
+  // OF THIS POST. Looking it up by session would find nothing on every fleet post.
+  //
+  // Absent stays absent. No previous row, or no window, means no `cause` — a
+  // guess here would name the wrong cure and the wrong cure rotates a session
+  // that did not need rotating.
+  const PRIOR_CACHE_RATIO_FOR_ACCUMULATION = 0.7; // must match cron-runner's attributionFor
+  function fillContextCause(event) {
+    const detail = event?.detail;
+    if (!detail || detail.contextPressure !== true) return event;
+    if (detail.cause !== undefined) return event; // caller already said why
+    const window = Number(detail.contextWindow);
+    if (!Number.isFinite(window) || window <= 0) return event;
+    if (!event.memberId) return event;
+    let row = null;
+    try {
+      // The current row is not inserted yet, so "latest for this post" IS the
+      // previous round.
+      row = db.prepare(
+        "SELECT usage_cached_input, usage_input FROM member_turn_events WHERE member_id = ? ORDER BY id DESC LIMIT 1",
+      ).get(event.memberId) ?? null;
+    } catch {
+      return event; // a table without the column (mixed-version window) reads as absent
+    }
+    if (!row) return event;
+    // Which number answers "how full was it last round"? `cacheRead` is the
+    // accumulating part, so it wins when the runtime reported it. But it is a
+    // nullable ALTER column and half of production's rows are NULL (measured
+    // 2026-11-10) — so fall back to the round's own input tokens rather than
+    // publishing nothing. `priorBasis` says which one was used, because "0.03 of
+    // the window from cache" and "0.03 from input" are not the same claim.
+    const cache = row.usage_cached_input;
+    const input = row.usage_input;
+    let prior = null;
+    let basis = null;
+    if (cache !== null && cache !== undefined && Number.isFinite(Number(cache))) {
+      prior = Number(cache);
+      basis = "cache";
+    } else if (input !== null && input !== undefined && Number(input) > 0) {
+      prior = Number(input);
+      basis = "input";
+    }
+    if (prior === null || !Number.isFinite(prior) || prior < 0) return event;
+    const ratio = prior / window;
+    return {
+      ...event,
+      detail: {
+        ...detail,
+        cause: ratio >= PRIOR_CACHE_RATIO_FOR_ACCUMULATION ? "history_accumulation" : "single_round_too_large",
+        priorCacheRatio: Math.round(ratio * 100) / 100,
+        priorBasis: basis,
+      },
+    };
+  }
+
+  function appendTurnEvent(rawEvent) {
+    const event = fillContextCause(rawEvent);
     const base = [
       event.fleetId,
       event.memberId,
@@ -1101,10 +1559,20 @@ export function createFleetDatabase({ file } = {}) {
           INSERT INTO member_turn_events (fleet_id, member_id, source, status, error_kind, error, model, started_at, ended_at, session_id,
                                           turn_id, run_id, parent_turn_id, edge_kind, usage_input, usage_output, trace_turn_id, detail,
                                           preset_id, preset_source, provider, effort, carrier, carrier_instance, lane_id, depth, wave,
-                                          usage_cached_input, usage_cache_write, usage_reasoning, queue_wait_ms, spin_up_ms, ttft_ms, pricing_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                          usage_cached_input, usage_cache_write, usage_reasoning, queue_wait_ms, spin_up_ms, ttft_ms, pricing_at,
+                                          cost_input_usd, cost_output_usd, cost_cache_write_usd, cost_cache_read_usd)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `)
-        .run(...base, ...meteringArgs, Number.isFinite(pricing?.pricingAt) ? pricing.pricingAt : null);
+        .run(
+          ...base,
+          ...meteringArgs,
+          Number.isFinite(pricing?.pricingAt) ? pricing.pricingAt : null,
+          // Only a PRICED turn contributes money; unpriced stays NULL.
+          Number.isFinite(pricing?.inputUsd) ? pricing.inputUsd : null,
+          Number.isFinite(pricing?.outputUsd) ? pricing.outputUsd : null,
+          Number.isFinite(pricing?.cacheWriteUsd) ? pricing.cacheWriteUsd : null,
+          Number.isFinite(pricing?.cacheReadUsd) ? pricing.cacheReadUsd : null,
+        );
     } catch (e) {
       meteringWarnOnce(`metering columns unavailable, legacy event shape (${e.message})`);
       out = db
@@ -1311,6 +1779,35 @@ export function createFleetDatabase({ file } = {}) {
     return { streak, since: streak > 0 ? since : null, lastErrorKind };
   }
 
+  // Fleet-level budget pressure (fix-fleet-failure-visibility D6): one post
+  // failing on `budget` can be that post's narrow model chain; SEVERAL posts
+  // failing on it at once is the deployment being out of quota — the failure
+  // mode that produced 441 failures in one day with no signal anywhere.
+  // Read-only, one query, bounded window; `since` is the oldest such failure
+  // still in the window so the cockpit can say how long it has been dark.
+  function budgetPressure(fleetId, { windowMs = 24 * 3600_000, now = Date.now() } = {}) {
+    const sinceMs = now - windowMs;
+    const rows = db
+      .prepare(
+        `SELECT member_id, error_kind, started_at FROM member_turn_events
+         WHERE fleet_id = ? AND started_at >= ? AND status = 'failed' AND error_kind = 'budget'`,
+      )
+      .all(fleetId, sinceMs);
+    if (!rows.length) return null;
+    const members = new Set();
+    let oldest = Infinity;
+    for (const r of rows) {
+      members.add(r.member_id);
+      if (Number.isFinite(r.started_at) && r.started_at < oldest) oldest = r.started_at;
+    }
+    return {
+      members: members.size,
+      failures: rows.length,
+      since: Number.isFinite(oldest) ? oldest : null,
+      windowHours: Math.round(windowMs / 3_600_000),
+    };
+  }
+
   // ── run ledger (agent-fleet-runs) ─────────────────────────────────────────
 
   // Header row for a root turn. INSERT OR IGNORE: a run that was already
@@ -1374,6 +1871,45 @@ export function createFleetDatabase({ file } = {}) {
     return getRun(runId);
   }
 
+  // Stop a run (add-fleet-run-budget D3): idempotent, first writer wins so a
+  // budget stop and an owner cancel cannot overwrite each other's reason.
+  function stopRun(runId, { reason = null, at = Date.now() } = {}) {
+    const row = getRun(runId);
+    if (!row) return null;
+    if (row.stoppedAt != null) return row;
+    db.prepare("UPDATE fleet_runs SET stopped_at = ?, stop_reason = ? WHERE run_id = ? AND stopped_at IS NULL").run(
+      at,
+      reason,
+      runId,
+    );
+    return getRun(runId);
+  }
+
+  // Live usage for the ignition gate: summed from the turn rows (the same
+  // source finalizeRun trusts) so a mid-run read never needs a counter that may
+  // drift. Timestamps ride along for the wall-clock ceiling.
+  function runUsage(runId) {
+    const row = getRun(runId);
+    if (!row) return null;
+    const agg = db
+      .prepare(`
+        SELECT COUNT(*) AS turns,
+               SUM(COALESCE(usage_input, 0)) AS usage_input,
+               SUM(COALESCE(usage_output, 0)) AS usage_output,
+               SUM(CASE WHEN usage_input IS NULL AND usage_output IS NULL THEN 1 ELSE 0 END) AS unmeasured
+        FROM member_turn_events WHERE run_id = ?
+      `)
+      .get(runId);
+    return {
+      turns: agg?.turns ?? 0,
+      tokens: (agg?.usage_input ?? 0) + (agg?.usage_output ?? 0),
+      unmeasuredTurns: agg?.unmeasured ?? 0,
+      startedAt: row.startedAt,
+      stoppedAt: row.stoppedAt ?? null,
+      stopReason: row.stopReason ?? null,
+    };
+  }
+
   // Paged list, newest first. `since`/`until` bound started_at; `source`
   // filters root_source; `status` filters the header status.
   function listRuns(fleetId, { status = null, source = null, since = null, until = null, limit = 50, offset = 0 } = {}) {
@@ -1411,6 +1947,49 @@ export function createFleetDatabase({ file } = {}) {
       .map(deserializeTurnEvent);
   }
 
+  // Per-run money (add-fleet-cost-read-face D2): summed from the turn rows the
+  // run already owns, so it is the price that was in force WHEN each turn ran —
+  // not a re-price at today's rates. `pricedTurns` is the sample size (a run
+  // with unpriced turns reports a smaller sample, never a smeared average).
+  // Returns Map<runId, {usd, pricedTurns, turns}>; `sinceMs` bounds started_at.
+  function runCosts(fleetId, { sinceMs = 0 } = {}) {
+    const rows = db
+      .prepare(`
+        SELECT run_id,
+               COUNT(*) AS turns,
+               SUM(CASE WHEN pricing_at IS NOT NULL THEN 1 ELSE 0 END) AS priced_turns,
+               SUM(COALESCE(cost_input_usd, 0) + COALESCE(cost_output_usd, 0)
+                   + COALESCE(cost_cache_write_usd, 0) + COALESCE(cost_cache_read_usd, 0)) AS usd
+        FROM member_turn_events
+        WHERE fleet_id = ? AND run_id IS NOT NULL AND started_at >= ?
+        GROUP BY run_id
+      `)
+      .all(fleetId, sinceMs);
+    const out = new Map();
+    for (const r of rows) {
+      out.set(r.run_id, {
+        usd: Number.isFinite(r.usd) ? r.usd : null,
+        pricedTurns: r.priced_turns ?? 0,
+        turns: r.turns ?? 0,
+      });
+    }
+    return out;
+  }
+
+  function runCost(runId) {
+    const r = db
+      .prepare(`
+        SELECT COUNT(*) AS turns,
+               SUM(CASE WHEN pricing_at IS NOT NULL THEN 1 ELSE 0 END) AS priced_turns,
+               SUM(COALESCE(cost_input_usd, 0) + COALESCE(cost_output_usd, 0)
+                   + COALESCE(cost_cache_write_usd, 0) + COALESCE(cost_cache_read_usd, 0)) AS usd
+        FROM member_turn_events WHERE run_id = ?
+      `)
+      .get(runId);
+    if (!r) return null;
+    return { usd: Number.isFinite(r.usd) ? r.usd : null, pricedTurns: r.priced_turns ?? 0, turns: r.turns ?? 0 };
+  }
+
   // 花销读数(a)：回合/token 事实投影 (fleet-owner-surface)。与 fleet_runs 同
   // 纪律 —— always a projection (SUM 现算, 不落计数器), usage 缺失的行如实进
   // 缺数（NULL 合计不虚构 token）。
@@ -1425,11 +2004,24 @@ export function createFleetDatabase({ file } = {}) {
            FROM fleet_runs WHERE fleet_id = ? AND started_at >= ?`,
         )
         .get(fleetId, sinceMs);
+      // Money for the same window, from the turn rows (the only place the
+      // per-turn estimate lives). `costUsd` stays null when NOTHING in the
+      // window was priced — honest absence, never a zero posing as a reading.
+      const money = db
+        .prepare(`
+          SELECT SUM(CASE WHEN pricing_at IS NOT NULL THEN 1 ELSE 0 END) AS priced_turns,
+                 SUM(COALESCE(cost_input_usd, 0) + COALESCE(cost_output_usd, 0)
+                     + COALESCE(cost_cache_write_usd, 0) + COALESCE(cost_cache_read_usd, 0)) AS usd
+          FROM member_turn_events WHERE fleet_id = ? AND started_at >= ?
+        `)
+        .get(fleetId, sinceMs);
       return {
         runs: agg.runs ?? 0,
         turns: agg.turns ?? 0,
         usageInput: agg.usage_input ?? null,
         usageOutput: agg.usage_output ?? null,
+        costUsd: money?.priced_turns > 0 && Number.isFinite(money?.usd) ? money.usd : null,
+        pricedTurns: money?.priced_turns ?? 0,
       };
     };
     const day = 24 * 3600_000;
@@ -1456,6 +2048,9 @@ export function createFleetDatabase({ file } = {}) {
                COUNT(*) AS turns,
                SUM(CASE WHEN c.status = 'ok' THEN 1 ELSE 0 END) AS ok_count,
                SUM(CASE WHEN c.status = 'failed' THEN 1 ELSE 0 END) AS failed_count,
+               SUM(CASE WHEN c.pricing_at IS NOT NULL THEN 1 ELSE 0 END) AS priced_turns,
+               SUM(COALESCE(c.cost_input_usd, 0) + COALESCE(c.cost_output_usd, 0)
+                   + COALESCE(c.cost_cache_write_usd, 0) + COALESCE(c.cost_cache_read_usd, 0)) AS usd,
                MAX(c.ended_at) AS last_ended
         FROM member_turn_events c
         JOIN member_turn_events p ON p.turn_id = c.parent_turn_id
@@ -1470,6 +2065,11 @@ export function createFleetDatabase({ file } = {}) {
         turns: r.turns,
         ok: r.ok_count ?? 0,
         failed: r.failed_count ?? 0,
+        // What this hop cost (add-fleet-cost-read-face D3): the CHILD turn's own
+        // estimate — the hop is the child. Null when none of its turns were
+        // priced, so the canvas never draws a $0 edge it cannot prove.
+        costUsd: r.priced_turns > 0 && Number.isFinite(r.usd) ? r.usd : null,
+        pricedTurns: r.priced_turns ?? 0,
         lastEndedAt: r.last_ended ?? null,
       }));
   }
@@ -1655,10 +2255,15 @@ export function createFleetDatabase({ file } = {}) {
     skippedCount,
     consecutiveFailures,
     failureStreak,
+    budgetPressure,
     insertRun,
     getRun,
     reopenRun,
     finalizeRun,
+    stopRun,
+    runUsage,
+    runCosts,
+    runCost,
     listRuns,
     listRunTurns,
     edgeTraffic,
@@ -1700,6 +2305,24 @@ export function createFleetDatabase({ file } = {}) {
     getFleetDelegationPolicyRaw,
     setFleetDelegationPolicy,
     getFleetDelegationPolicy,
+    getFleetMandatePolicy,
+    setFleetMandatePolicy,
+    listCitablePrecedents,
+    listOverruledDecisions,
+    outboundLevelSamples,
+    listPrecedentCandidates,
+    getPrecedentCandidate,
+    proposePrecedentCandidate,
+    decidePrecedentCandidate,
+    listApprovedPrecedentRules,
+    listPrecedentRejections,
+    decisionConsistency,
+    getCellMandatePolicy,
+    setCellMandatePolicy,
+    recordMandateViolation,
+    getMandateViolations,
+    getPersonalDomainMap,
+    setPersonalDomainMap,
     routeForItem,
     close,
   };
@@ -1717,6 +2340,7 @@ function deserializeFleet(row) {
     defaultModel: row.default_model ?? null,
     effort: row.effort ?? null,
     contextBudget: row.context_budget ?? null,
+    inputPolicy: row.input_policy ? JSON.parse(row.input_policy) : null,
     orchestration: row.orchestration ? JSON.parse(row.orchestration) : null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -1807,6 +2431,83 @@ export function normalizeQuestion(question) {
   return norm.length >= 8 ? norm : null;
 }
 
+// ── Mandate policy (add-personal-mandate 2.1/2.2) ───────────────────────────
+//
+// One blob, two readers. The deputy path keeps reading the flat top-level keys
+// (routes/maxSeverity/dailyBudget/...) via normalizeDelegationPolicy — it is
+// untouched by design, because that is the equivalence that makes the upgrade a
+// no-op. The mandate reader takes the same blob, uses the `domains` key when it
+// is there, and otherwise derives `ops` from the flat fields.
+//
+// `ops` mode stays conservative ("draft" when delegation is enabled, else
+// "advise"): the deputy's autonomy is expressed by the flat delegation fields,
+// and MUST NOT be re-expressed as an action mandate — otherwise enabling
+// delegation would silently grant autonomous action execution.
+
+const OPS_LEGACY_KEYS = [
+  "enabled",
+  "routes",
+  "maxSeverity",
+  "dailyBudget",
+  "model",
+  "digest",
+  "deputyMemberId",
+];
+
+export function opsModeForEnabled(enabled) {
+  return enabled === false ? "advise" : "draft";
+}
+
+// The flat view of an ops block, for mirroring onto the blob's top level so old
+// readers keep working after a v2 write.
+export function legacyFieldsFromOps(opsBlock) {
+  const out = {};
+  for (const key of OPS_LEGACY_KEYS) {
+    if (opsBlock && opsBlock[key] !== undefined) out[key] = opsBlock[key];
+  }
+  return out;
+}
+
+/**
+ * Stored blob → effective mandate policy (v2).
+ * Legacy equivalence is inherited from normalizeDelegationPolicy, which is the
+ * same function the deputy gate calls: one source, no parallel reimplementation.
+ */
+export function delegationToMandate(cellRaw, fleetRaw) {
+  const ops = normalizeDelegationPolicy(cellRaw, fleetRaw);
+  const opsBlock = { ...legacyFieldsFromOps(ops), mode: opsModeForEnabled(ops.enabled) };
+
+  const cellNorm = normalizeMandatePolicy(cellRaw);
+  const cellDomains = cellNorm.ok ? cellNorm.policy.domains : {};
+  // Explicit ops fields (limits/scopes/action rules) from the stored blob win,
+  // but the legacy-derived mode/fields above are the floor.
+  const baseDomains = { ...cellDomains, ops: { ...opsBlock, ...(cellDomains.ops ?? {}) } };
+
+  const fleetNorm = normalizeMandatePolicy(fleetRaw);
+  const fleetDomains = fleetNorm.ok ? fleetNorm.policy.domains : {};
+
+  return mergeMandatePolicies({ version: 2, domains: baseDomains }, { version: 2, domains: fleetDomains });
+}
+
+/**
+ * Effective mandate (v2) → the blob to persist. Mirrors the ops legacy fields on
+ * the top level so `normalizeDelegationPolicy` keeps producing identical results
+ * after the first v2 write (migration period double-write, design D9).
+ *
+ * IMPORTANT: pass the RAW declaration, never `delegationToMandate(...)`. The
+ * latter bakes defaults into every absent key; writing those back would turn a
+ * cell-level "replace the routes object" into a fleet-level "merge", and a key
+ * the operator never mentioned would be resurrected from DEFAULT. The
+ * equivalence test (scripts/test-personal-mandate-policy.mjs 2.3) pins this.
+ */
+export function mandateToBlob(policy) {
+  const normalized = normalizeMandatePolicy(policy);
+  if (!normalized.ok) return null;
+  const domains = normalized.policy.domains;
+  const legacy = legacyFieldsFromOps(domains.ops);
+  return { ...legacy, version: 2, domains };
+}
+
 function decisionPolicyOfRow(row) {
   let parsed = null;
   if (typeof row.decision_policy === "string" && row.decision_policy) {
@@ -1847,6 +2548,7 @@ function deserializeMember(row) {
     contextBudget: row.context_budget ?? null,
     carrier: row.carrier ?? null,
     packId: row.pack_id ?? null,
+    inputPolicy: row.input_policy ? JSON.parse(row.input_policy) : null,
     sortKey: row.sort_key,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -1872,6 +2574,23 @@ function deserializeReport(row) {
 // usage leaves NULL, never a guessed zero (spec: 用量缺失不虚构).
 function usageInt(v) {
   return Number.isFinite(v) ? Math.max(0, Math.round(v)) : null;
+}
+
+// The four-component USD estimate carried on a turn row (nullable per row).
+// Null when the turn was never priced — callers must not read null as 0.
+function costOf(row) {
+  const parts = [row.cost_input_usd, row.cost_output_usd, row.cost_cache_write_usd, row.cost_cache_read_usd];
+  if (parts.every((v) => v == null)) return null;
+  const n = (v) => (Number.isFinite(v) ? v : 0);
+  return {
+    inputUsd: n(row.cost_input_usd),
+    outputUsd: n(row.cost_output_usd),
+    cacheWriteUsd: n(row.cost_cache_write_usd),
+    cacheReadUsd: n(row.cost_cache_read_usd),
+    totalUsd:
+      n(row.cost_input_usd) + n(row.cost_output_usd) + n(row.cost_cache_write_usd) + n(row.cost_cache_read_usd),
+    pricingAt: row.pricing_at ?? null,
+  };
 }
 
 function usageOf(row) {
@@ -1918,9 +2637,13 @@ function deserializeTurnEvent(row) {
       cacheWrite: row.usage_cache_write ?? null,
       reasoning: row.usage_reasoning ?? null,
     },
-    // Turn pricing (add-turn-pricing): the version stamp only — money reads
-    // from the DAILY row, never from the event (D4a).
+    // Turn pricing (add-turn-pricing + add-fleet-cost-read-face): the version
+    // stamp, and the four estimate components as they were computed AT TURN
+    // TIME. `cost` is null for an unpriced turn (never a fabricated zero), and
+    // it is an ESTIMATE — the daily row is the long-range truth, this is the
+    // per-turn attribution that makes run/edge slices possible.
     pricingAt: row.pricing_at ?? null,
+    cost: costOf(row),
   };
 }
 
@@ -1949,6 +2672,25 @@ function deserializeRun(row) {
     okCount: row.ok_count ?? 0,
     failedCount: row.failed_count ?? 0,
     usage: usageOf(row),
+    stoppedAt: row.stopped_at ?? null,
+    stopReason: row.stop_reason ?? null,
+  };
+}
+
+function deserializePrecedentCandidate(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    fleetId: row.fleet_id,
+    domain: row.domain ?? null,
+    ruleText: row.rule_text,
+    ruleKey: row.rule_key,
+    sourceDecisionId: row.source_decision_id ?? null,
+    status: row.status,
+    proposedAt: row.proposed_at,
+    decidedAt: row.decided_at ?? null,
+    decidedBy: row.decided_by ?? null,
+    rejectReason: row.reject_reason ?? null,
   };
 }
 
@@ -1961,7 +2703,11 @@ function deserializeDecision(row) {
     options: JSON.parse(row.options || "[]"),
     severity: row.severity || "normal",
     suggestedDeadline: row.suggested_deadline ?? null,
-    recommendation: row.resolution ?? null,
+    // 2026-11-09 实测确认并修正：此前读的是 `row.resolution`——推荐值写进了
+    // recommendation 列却从不读回，于是每条未决事项的「推荐」在 UI 上永远是
+    // null（那行代码一直存在但永远拿不到值），已决事项则把 resolution 的 JSON
+    // 串当成推荐值打印出来。字段名与列名一致，没有别的解释空间。
+    recommendation: row.recommendation ?? null,
     state: row.state || "open",
     resolution: row.resolution ? JSON.parse(row.resolution) : null,
     sourceSessionId: row.source_session_id ?? null,
@@ -1980,6 +2726,12 @@ function deserializeDecision(row) {
     topicKey: row.topic_key ?? null,
     resolvedBy: row.resolved_by ?? null,
     resolvedByModel: row.resolved_by_model ?? null,
+    // 个人事务域扩展 (widen-deputy-to-personal-domains)。旧行为 null：
+    // domain=null 即既有舰队内部车道，判例等级=null 视为不可引用。
+    domain: row.domain ?? null,
+    precedentGrade: row.precedent_grade ?? null,
+    auditorVerdict: row.auditor_verdict ?? null,
+    auditorNote: row.auditor_note ?? null,
     rulingEvidence: row.ruling_evidence ?? null,
     escalations: row.escalations ?? 0,
     lastEscalatedAt: row.last_escalated_at ?? null,

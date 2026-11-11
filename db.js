@@ -31,6 +31,9 @@ let dbReady = false;
 // `schema_migrations` itself is bootstrapped by the runner (chicken-and-egg),
 // so it does not appear as a numbered migration.
 
+// 迁移链的 head 由数组本身决定（2026-11-10）。测试曾把 head 写成字面量 115，
+// 于是每加一条迁移就有六条断言假红——那是「测的是历史快照，不是当前契约」。
+// 导出这个常量后，断言可以写「跑到 head」而不必跟着数字改。
 const MIGRATIONS = [
   {
     version: 1,
@@ -831,7 +834,30 @@ const MIGRATIONS = [
     // add-crm-desk-pack-embed task 6.x (SSO): the Chatwoot user id behind the
     // stored API token — discovered lazily via /api/v1/profile and cached so
     // the platform-API SSO login endpoint can be addressed per user.
-    statements: [`ALTER TABLE user_chatwoot_credentials ADD COLUMN chatwoot_user_id INTEGER`],
+    //
+    // Guarded, not a bare ALTER: a cell whose ledger already records v35 can
+    // still be missing the table (compacted/legacy cell DB — cell
+    // 2b043ce050ca134c is one: 42 tables at v37, no user_chatwoot_credentials).
+    // A bare ALTER there throws `no such table`, runMigrations aborts, initDb
+    // catches and disables the WHOLE database — every feature of that cell,
+    // not just the Chatwoot one. Recreate the v35 shape, then add the column
+    // only when it is absent; both steps are no-ops on a healthy database.
+    apply: (db) => {
+      db.exec(`CREATE TABLE IF NOT EXISTS user_chatwoot_credentials (
+        email TEXT PRIMARY KEY,
+        token TEXT NOT NULL,
+        login_email TEXT,
+        login_password TEXT,
+        stale INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL
+      )`);
+      const cols = new Set(
+        db.prepare("PRAGMA table_info(user_chatwoot_credentials)").all().map((c) => c.name)
+      );
+      if (!cols.has("chatwoot_user_id")) {
+        db.exec(`ALTER TABLE user_chatwoot_credentials ADD COLUMN chatwoot_user_id INTEGER`);
+      }
+    },
   },
   {
     // fix-gateway-bot-owner: the creator email on the bot row — the gateway's
@@ -1015,6 +1041,12 @@ const MIGRATIONS = [
     // PRAGMA-guarded like every additive ALTER (a fresh DB never ran the ALTER
     // and a re-run must not throw "duplicate column").
     apply: (db) => {
+      // Table-guarded like v110's addCol: an ADD COLUMN on an absent base table
+      // must not take the whole database down (schema-migrations spec).
+      if (!migrationTableExists(db, "bots")) {
+        console.warn("[db] v111: skipped bots persona/allow_tools — table absent (legacy cell ledger)");
+        return;
+      }
       const cols = new Set(db.prepare("PRAGMA table_info(bots)").all().map((c) => c.name));
       if (!cols.has("persona")) db.exec("ALTER TABLE bots ADD COLUMN persona TEXT");
       if (!cols.has("allow_tools")) {
@@ -1062,6 +1094,207 @@ const MIGRATIONS = [
       `ALTER TABLE persona_candidates ADD COLUMN source_doc_id TEXT`,
     ],
   },
+  {
+    // add-connector-bindings D3：凭据表分两类行 + 绑定台账。
+    //
+    //   kind='account'  connector 账号（v25 起的既有形状：一个身份 N 个账号，
+    //                   其中一个是 active 的）。注入决策只看这一类。
+    //   kind='binding'  按包绑定铸出的窄面令牌。slot 即 binding key，与账号名
+    //                   同处一槽位，故主键必须带上 kind——否则用户的账号名与
+    //                   包的绑定 key 同名时会互相覆盖。
+    //
+    // purpose 记该行的用途标签（内置自由探索 / pack:binding），source_account
+    // 记该绑定令牌由哪个账号铸造，供失效时回溯来源（不自动改选）。
+    //
+    // 台账独立成表：凭据行是「密文 + 生命周期」，台账是「声明 + 解析结论」，
+    // 读路径相反（凭据永不返回明文，台账要进 GET /api/connections 投影）。
+    version: 114,
+    apply: (db) => {
+      const cols = new Set(
+        db.prepare("PRAGMA table_info(user_connector_credentials)").all().map((c) => c.name)
+      );
+      if (!cols.has("kind")) {
+        db.exec(`CREATE TABLE user_connector_credentials_v114 (
+          email TEXT NOT NULL,
+          kind TEXT NOT NULL DEFAULT 'account',
+          slot TEXT NOT NULL,
+          token TEXT NOT NULL,
+          pat_id TEXT,
+          purpose TEXT,
+          source_account TEXT,
+          stale INTEGER NOT NULL DEFAULT 0,
+          active INTEGER NOT NULL DEFAULT 0,
+          updated_at TEXT NOT NULL,
+          PRIMARY KEY (email, kind, slot)
+        )`);
+        // Every pre-114 row is an account row; nothing is dropped or renamed.
+        db.exec(`INSERT INTO user_connector_credentials_v114
+            (email, kind, slot, token, pat_id, purpose, source_account, stale, active, updated_at)
+          SELECT email, 'account', slot, token, pat_id, NULL, NULL, stale, active, updated_at
+          FROM user_connector_credentials`);
+        db.exec(`DROP TABLE user_connector_credentials`);
+        db.exec(`ALTER TABLE user_connector_credentials_v114 RENAME TO user_connector_credentials`);
+      }
+      db.exec(`CREATE TABLE IF NOT EXISTS connector_binding_ledger (
+        email TEXT NOT NULL,
+        pack_id TEXT NOT NULL,
+        pack_version TEXT,
+        binding_key TEXT NOT NULL,
+        provider TEXT NOT NULL,
+        operations TEXT NOT NULL,
+        connection_id TEXT,
+        status TEXT NOT NULL,
+        optional INTEGER NOT NULL DEFAULT 0,
+        granted_at TEXT,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (email, pack_id, binding_key)
+      )`);
+      db.exec(`CREATE INDEX IF NOT EXISTS idx_connector_binding_ledger_status
+        ON connector_binding_ledger(email, status)`);
+    },
+  },
+  {
+    // add-connector-role-mapping D2: a role binding's provider is chosen by the
+    // user, so the choice lives per identity — one row per (email, role),
+    // shared by every pack that declares that role. `role` is added to the
+    // ledger so a row can say "provider=wangdian (role=wms)" without rewriting
+    // history: existing rows get NULL and mean "plain service-id binding".
+    version: 115,
+    apply: (db) => {
+      db.exec(`CREATE TABLE IF NOT EXISTS connector_role_mappings (
+        email TEXT NOT NULL,
+        role TEXT NOT NULL,
+        provider TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (email, role)
+      )`);
+      const cols = new Set(
+        db.prepare("PRAGMA table_info(connector_binding_ledger)").all().map((c) => c.name)
+      );
+      if (!cols.has("role")) {
+        db.exec(`ALTER TABLE connector_binding_ledger ADD COLUMN role TEXT`);
+      }
+    },
+  },
+  {
+    version: 116,
+    // add-personal-mandate: the mandate columns on the execution ledger.
+    // `action_audit` is the single source of truth for "what ran", so the
+    // mandate reference rides here rather than in a second table (design D6).
+    //   mandate_ref     — which policy+domain authorized it (nullable: most
+    //                     actions are still proposed and approved by a human)
+    //   mandate_domain  — the domain, for "show me this domain's actions"
+    //   mandate_mode    — advise/draft/act-notify/act-silent at execution time
+    //   disclose_level  — the strictest level the content touched (nullable)
+    //   reversible_until— epoch ms; null means irreversible (never auto-run)
+    //   content_digest  — sha256 of the outbound text; the text itself is NOT
+    //                     stored (a second copy of what the agent said in your
+    //                     name would be a new sensitive surface)
+    //   revoked_at      — set when the owner撤回s inside the window
+    // All additive and nullable: existing rows and readers are untouched.
+    apply: (db) => {
+      const cols = new Set(db.prepare("PRAGMA table_info(action_audit)").all().map((c) => c.name));
+      const add = (name, type) => {
+        if (!cols.has(name)) db.exec(`ALTER TABLE action_audit ADD COLUMN ${name} ${type}`);
+      };
+      add("mandate_ref", "TEXT");
+      add("mandate_domain", "TEXT");
+      add("mandate_mode", "TEXT");
+      add("disclose_level", "TEXT");
+      add("reversible_until", "INTEGER");
+      add("content_digest", "TEXT");
+      add("revoked_at", "TEXT");
+      db.exec(`CREATE INDEX IF NOT EXISTS idx_action_audit_domain ON action_audit(mandate_domain)`);
+      db.exec(`CREATE INDEX IF NOT EXISTS idx_action_audit_reversible ON action_audit(reversible_until)`);
+    },
+  },
+  {
+    version: 117,
+    // add-principal-disclosure-gate: who a spoken message represented, and to
+    // whom it was said. The rest of the accountability columns already exist on
+    // this table (v116) — a second ledger would drift out of sync, and the whole
+    // value of an audit trail is that it agrees with itself.
+    //   principal — the identity the agent spoke for (owner / principal stamp)
+    //   audience  — recipient identifier + channel
+    // Both nullable: non-spoken actions have no audience, and old rows predate
+    // the concept.
+    apply: (db) => {
+      const cols = new Set(db.prepare("PRAGMA table_info(action_audit)").all().map((c) => c.name));
+      const add = (name, type) => {
+        if (!cols.has(name)) db.exec(`ALTER TABLE action_audit ADD COLUMN ${name} ${type}`);
+      };
+      add("principal", "TEXT");
+      add("audience", "TEXT");
+      db.exec(`CREATE INDEX IF NOT EXISTS idx_action_audit_audience ON action_audit(audience)`);
+    },
+  },
+  {
+    version: 118,
+    // add-library-semantic-rung 1.2: a trigram full-text index beside the
+    // unicode61 one.
+    //
+    // Why a second table instead of replacing the first: unicode61 treats a run
+    // of Han characters as ONE token, so a query only matches when it equals a
+    // whole token. Measured on a real 6-doc / 234-chunk Chinese library, 25 of
+    // 25 sub-phrase queries returned zero FTS hits and fell into the unranked
+    // LIKE scan. trigram indexes every 3-character window, so sub-phrases match
+    // with real BM25 ranking.
+    //
+    // Why not replace outright: trigram needs at least 3 characters, so a
+    // 2-character query ("框架", "茅台") matches NOTHING there while unicode61
+    // matches its tokens. Keeping both means neither query length regresses.
+    // The router (<3 chars -> unicode61, >=3 -> trigram) lives in
+    // documents-search.js.
+    //
+    // Cost, measured on the same library: the trigram index is ~5.5x the
+    // unicode61 index (~3x the source text). Cell nodes have run out of disk
+    // before, so documents-search.js logs the measured ratio on rebuild.
+    //
+    // DDL only: rows are rebuilt from document_chunks by the boot backfill.
+    apply: (db) => {
+      db.exec(`CREATE VIRTUAL TABLE IF NOT EXISTS document_chunks_v2 USING fts5(
+        text,
+        doc_id UNINDEXED,
+        name UNINDEXED,
+        loc UNINDEXED,
+        tokenize='trigram'
+      )`);
+    },
+  },
+  {
+    version: 119,
+    // add-library-semantic-rung 2.1: the vector companion table for the optional
+    // semantic rung.
+    //
+    // Why a companion table and not a column: document_chunks is an FTS5 virtual
+    // table — it cannot carry a BLOB column, and virtual tables do not support
+    // ALTER. So vectors live beside it.
+    //
+    // Why (doc_id, loc) is the key rather than the FTS rowid: the rowid is not
+    // guaranteed stable across a rebuild, and v118 does rebuild the chunk tables.
+    // loc is the character offset into the source text, so it points at the same
+    // passage before and after a rebuild.
+    //
+    // model + dim are stored per row on purpose: the embedding lane contract
+    // (ciyuan-embedding-lane) makes dimensions an explicit request parameter, so
+    // a row produced under a different model/dimension is NOT comparable. Keeping
+    // them lets the reader ignore mismatched rows instead of silently mixing.
+    //
+    // Empty by default and stays empty while the rung is off.
+    apply: (db) => {
+      db.exec(`CREATE TABLE IF NOT EXISTS document_chunk_vectors (
+        doc_id TEXT NOT NULL,
+        loc INTEGER NOT NULL,
+        model TEXT NOT NULL,
+        dim INTEGER NOT NULL,
+        vector BLOB NOT NULL,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (doc_id, loc)
+      )`);
+      db.exec(`CREATE INDEX IF NOT EXISTS idx_dcv_doc ON document_chunk_vectors(doc_id)`);
+      db.exec(`CREATE INDEX IF NOT EXISTS idx_dcv_model ON document_chunk_vectors(model, dim)`);
+    },
+  },
 ];
 
 function nowIso() {
@@ -1069,6 +1302,10 @@ function nowIso() {
 }
 
 export { nowIso };
+
+// 迁移链 head（最后一条迁移的版本号）。测试断言「跑到 head」时用它，
+// 不要写字面量——新增迁移不该让一批断言假红。
+export const SCHEMA_HEAD = MIGRATIONS[MIGRATIONS.length - 1].version;
 
 function bootstrapMigrationsTable() {
   db.exec(`CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -1089,7 +1326,7 @@ function runMigrations() {
   for (const m of MIGRATIONS) {
     if (applied.has(m.version)) continue;
     const apply = db.transaction(() => {
-      for (const stmt of m.statements ?? []) db.exec(stmt);
+      for (const stmt of m.statements ?? []) execMigrationStatement(stmt, m.version);
       if (m.apply) m.apply(db);
       db.prepare(
         "INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)"
@@ -1100,6 +1337,50 @@ function runMigrations() {
   }
 }
 
+// ── ADD COLUMN is made idempotent, deliberately ─────────────────────────────
+//
+// schema-migrations spec (harden-legacy-cell-migrations): "任一迁移抛出未预期错误时，
+// 失败 SHALL 局限于该迁移，不得让整个数据库进入停用状态". The v100 fix repairs the
+// one table that was actually missing; this makes the whole class impossible.
+//
+// SQLite has no `ADD COLUMN IF NOT EXISTS`, and a cell ledger is not a faithful
+// record of DDL: legacy/compacted cell DBs record a version whose CREATE never
+// ran. An unguarded ADD COLUMN then throws `no such table`; each migration is one
+// transaction, so the throw aborts the run and initDb disables the ENTIRE
+// database — a cell loses sessions, packs, ledger and credentials because one
+// unrelated table is missing (2026-11-08: cell 2b043ce050ca134c).
+//
+// Only this one statement shape is tolerated: skip when the base table is absent
+// or the column is already there, and say which. Every other statement runs
+// verbatim — this is NOT an "ignore migration errors" switch and never swallows
+// a failure that could mean data loss.
+const ADD_COLUMN_RE = /^\s*ALTER\s+TABLE\s+"?([A-Za-z_][\w]*)"?\s+ADD\s+COLUMN\s+"?([A-Za-z_][\w]*)"?/i;
+
+function migrationTableExists(handle, table) {
+  return (
+    handle.prepare("SELECT count(*) AS c FROM sqlite_master WHERE type = 'table' AND name = ?").get(table).c === 1
+  );
+}
+
+function migrationColumns(handle, table) {
+  return new Set(handle.prepare(`PRAGMA table_info(${table})`).all().map((column) => column.name));
+}
+
+function execMigrationStatement(sql, version) {
+  const match = ADD_COLUMN_RE.exec(sql);
+  if (!match) return db.exec(sql);
+  const [, table, column] = match;
+  if (!migrationTableExists(db, table)) {
+    console.warn(`[db] v${version}: skipped ADD COLUMN ${table}.${column} — table absent (legacy cell ledger)`);
+    return undefined;
+  }
+  if (migrationColumns(db, table).has(column)) {
+    console.warn(`[db] v${version}: skipped ADD COLUMN ${table}.${column} — column already present`);
+    return undefined;
+  }
+  return db.exec(sql);
+}
+
 function latestVersion() {
   const row = db.prepare("SELECT MAX(version) AS v FROM schema_migrations").get();
   return row?.v ?? 0;
@@ -1107,17 +1388,49 @@ function latestVersion() {
 
 // ── Init / degradation ───────────────────────────────────────────────────────
 
+// The path the open handle points at. Needed to tell "re-init the same
+// database" (reuse the handle, re-run migrations) from "switch databases"
+// (close, then open the other file).
+let openedDbPath = null;
+
 export async function initDb() {
   const dbPath = process.env.DB_PATH
     ? path.resolve(process.env.DB_PATH)
     : DEFAULT_DB_PATH;
   try {
     await fs.mkdir(path.dirname(dbPath), { recursive: true });
-    db = new Database(dbPath);
+    // Re-open policy, and why it is not "just open another handle":
+    //   same path — REUSE the handle and re-run migrations. This is the
+    //     migration-test path (drop a table, roll the version back, init again)
+    //     and it must keep the caller's getDb() handle usable. Opening a
+    //     second connection to the same file while the first is live is what
+    //     produced `disk I/O error` here (two WAL connections, one of them
+    //     holding a stale -shm mapping).
+    //   different path — CLOSE the old handle first. Statements and callers
+    //     aimed at the previous database must fail loudly rather than quietly
+    //     write into whichever file the handle still had open.
+    if (db && openedDbPath !== dbPath) {
+      try {
+        db.close();
+      } catch { /* already closed */ }
+      db = null;
+    }
+    // Statements prepared against a pre-migration shape must not survive a
+    // re-init even on the same handle.
+    stmtCache.clear();
+    if (!db) {
+      db = new Database(dbPath);
+      openedDbPath = dbPath;
+    }
+    db.pragma("journal_mode = WAL");
     db.pragma("journal_mode = WAL");
     db.pragma("foreign_keys = ON");
     runMigrations();
     dbReady = true;
+    // add-connector-bindings: pre-change accounts become the built-in
+    // free-exploration binding. Idempotent, runs on every boot so an account
+    // connected before this release still gains its binding on upgrade.
+    backfillConnectorExploreBinding();
     // Legacy-owner assignment (add-session-ownership): idempotent, runs on
     // every boot so setting SESSION_LEGACY_OWNER later still claims the
     // ownerless remainder on the next restart.
@@ -1519,14 +1832,59 @@ export function getDocumentCard(id) {
 // Replace a document's chunks wholesale: delete + insert in one transaction,
 // so a reader never sees a half-written chunk set. `name` is denormalized onto
 // each row so search results carry the document name without a join.
+// ── Library chunk index: unicode61 (v1) + trigram (v2) ──────────────────────
+//
+// Two full-text tables over the same chunk rows. unicode61 is the original and
+// still answers exact-token queries (including 1-2 character CJK terms); the
+// trigram table answers sub-phrase queries that unicode61 cannot MATCH at all.
+// Both are written in the same transaction so they cannot drift.
+
+let _chunkV2Present = null;
+
+// The trigram table only exists after migration v118. A cell database that has
+// not migrated yet must keep working — callers check this before touching v2.
+export function hasTrigramChunkIndex() {
+  if (!dbReady) return false;
+  if (_chunkV2Present === null) {
+    _chunkV2Present = !!db
+      .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='document_chunks_v2'")
+      .get();
+  }
+  return _chunkV2Present;
+}
+
+// Test/rebuild hook: forget the cached presence probe (a migration run after
+// module load flips it).
+export function resetTrigramChunkIndexProbe() {
+  _chunkV2Present = null;
+}
+
+// Escape hatch for tests that need to prove the un-migrated path still works
+// (drop v2, then assert search falls back instead of crashing).
+export function execRaw(sql) {
+  if (!dbReady) return;
+  db.exec(sql);
+}
+
 export function replaceDocumentChunks(docId, name, chunks) {
   if (!dbReady) return;
+  const v2 = hasTrigramChunkIndex();
   const run = db.transaction(() => {
     db.prepare("DELETE FROM document_chunks WHERE doc_id = ?").run(docId);
     const ins = db.prepare(
       "INSERT INTO document_chunks (text, doc_id, name, loc) VALUES (?, ?, ?, ?)"
     );
-    for (const c of chunks) ins.run(c.text, docId, name, c.loc);
+    let ins2 = null;
+    if (v2) {
+      db.prepare("DELETE FROM document_chunks_v2 WHERE doc_id = ?").run(docId);
+      ins2 = db.prepare(
+        "INSERT INTO document_chunks_v2 (text, doc_id, name, loc) VALUES (?, ?, ?, ?)"
+      );
+    }
+    for (const c of chunks) {
+      ins.run(c.text, docId, name, c.loc);
+      if (ins2) ins2.run(c.text, docId, name, c.loc);
+    }
   });
   run();
 }
@@ -1534,6 +1892,9 @@ export function replaceDocumentChunks(docId, name, chunks) {
 export function deleteDocumentChunks(docId) {
   if (!dbReady) return;
   stmt("DELETE FROM document_chunks WHERE doc_id = ?").run(docId);
+  if (hasTrigramChunkIndex()) {
+    db.prepare("DELETE FROM document_chunks_v2 WHERE doc_id = ?").run(docId);
+  }
 }
 
 export function hasDocumentChunks(docId) {
@@ -1554,6 +1915,59 @@ export function listDocIdsWithoutChunks() {
     )
     .all()
     .map((r) => r.id);
+}
+
+// Ready docs whose chunks never made it into the trigram table (e.g. the cell
+// migrated after the document was ingested). Empty when v2 is absent, so the
+// backfill stays a no-op on un-migrated databases.
+export function listDocIdsMissingTrigramChunks() {
+  if (!dbReady || !hasTrigramChunkIndex()) return [];
+  return db
+    .prepare(
+      `SELECT id FROM documents
+       WHERE status = 'ready' AND source_text IS NOT NULL AND source_text != ''
+         AND EXISTS (SELECT 1 FROM document_chunks WHERE doc_id = documents.id)
+         AND NOT EXISTS (SELECT 1 FROM document_chunks_v2 WHERE doc_id = documents.id)`
+    )
+    .all()
+    .map((r) => r.id);
+}
+
+// Rebuild one document's trigram rows from its already-chunked v1 rows. Used by
+// the backfill; cheaper and safer than re-chunking source text (the chunk rows
+// are the authority on where the boundaries landed).
+export function rebuildTrigramChunksFor(docId) {
+  if (!dbReady || !hasTrigramChunkIndex()) return 0;
+  const run = db.transaction(() => {
+    db.prepare("DELETE FROM document_chunks_v2 WHERE doc_id = ?").run(docId);
+    return db
+      .prepare(
+        `INSERT INTO document_chunks_v2 (text, doc_id, name, loc)
+         SELECT text, doc_id, name, loc FROM document_chunks WHERE doc_id = ?`
+      )
+      .run(docId).changes;
+  });
+  return run();
+}
+
+// Measured index footprint, for the honest-accounting log on rebuild.
+export function chunkIndexFootprint() {
+  if (!dbReady) return null;
+  const sizeOf = (name) => {
+    let total = 0;
+    for (const suffix of ["_data", "_idx", "_content", "_docsize"]) {
+      try {
+        const row = db.prepare(`SELECT sum(length(block)) AS b FROM ${name}${suffix}`).get();
+        total += row?.b || 0;
+      } catch {
+        /* shadow table shape varies by options; skip what is absent */
+      }
+    }
+    return total;
+  };
+  const v1 = sizeOf("document_chunks");
+  const v2 = hasTrigramChunkIndex() ? sizeOf("document_chunks_v2") : 0;
+  return { unicode61_bytes: v1, trigram_bytes: v2 };
 }
 
 // FTS5-ranked chunk search, scoped to ready documents. `matchExpr` is a
@@ -1584,6 +1998,38 @@ export function searchDocumentChunks(matchExpr, { collectionId, docId, limit = 1
               bm25(document_chunks) AS rank
        FROM document_chunks JOIN documents d ON d.id = document_chunks.doc_id
        WHERE document_chunks MATCH ? AND d.status = 'ready'${extra}
+       ORDER BY rank
+       LIMIT ?`
+    )
+    .all(...params);
+}
+
+// Like searchDocumentChunks but over the trigram index (v2). Returns null when
+// the trigram table is absent so callers can fall back deliberately instead of
+// silently getting an empty list.
+export function searchDocumentChunksTrigram(matchExpr, { collectionId, docId, limit = 10 } = {}) {
+  if (!dbReady || !hasTrigramChunkIndex()) return null;
+  const conds = [];
+  const params = [matchExpr];
+  if (collectionId) {
+    conds.push(
+      "c.doc_id IN (SELECT document_id FROM collection_documents WHERE collection_id = ?)"
+    );
+    params.push(collectionId);
+  }
+  if (docId) {
+    conds.push("c.doc_id = ?");
+    params.push(docId);
+  }
+  params.push(Math.max(1, Math.min(20, limit)));
+  const extra = conds.length ? ` AND ${conds.join(" AND ")}` : "";
+  return db
+    .prepare(
+      `SELECT document_chunks_v2.doc_id, document_chunks_v2.name, document_chunks_v2.loc,
+              snippet(document_chunks_v2, 0, '«', '»', '…', 16) AS snippet,
+              bm25(document_chunks_v2) AS rank
+       FROM document_chunks_v2 JOIN documents d ON d.id = document_chunks_v2.doc_id
+       WHERE document_chunks_v2 MATCH ? AND d.status = 'ready'${extra}
        ORDER BY rank
        LIMIT ?`
     )
@@ -2057,7 +2503,7 @@ export function getConnectorCredential(email, slot = "default") {
   const name = normalizeSlot(slot);
   if (!key || !name) return null;
   const row = stmt(
-    "SELECT slot, token, pat_id AS patId, stale, active, updated_at AS updatedAt FROM user_connector_credentials WHERE email = ? AND slot = ?"
+    "SELECT slot, token, pat_id AS patId, stale, active, updated_at AS updatedAt FROM user_connector_credentials WHERE email = ? AND kind = 'account' AND slot = ?"
   ).get(key, name);
   return row ? { ...row, stale: !!row.stale, active: !!row.active } : null;
 }
@@ -2067,7 +2513,7 @@ export function listConnectorCredentials(email) {
   const key = normalizeIdentityEmail(email);
   if (!key) return [];
   return stmt(
-    "SELECT slot, pat_id AS patId, stale, active, updated_at AS updatedAt FROM user_connector_credentials WHERE email = ? ORDER BY slot"
+    "SELECT slot, pat_id AS patId, stale, active, updated_at AS updatedAt FROM user_connector_credentials WHERE email = ? AND kind = 'account' ORDER BY slot"
   )
     .all(key)
     .map((row) => ({ ...row, stale: !!row.stale, active: !!row.active }));
@@ -2078,7 +2524,7 @@ export function getActiveConnectorCredential(email) {
   const key = normalizeIdentityEmail(email);
   if (!key) return null;
   const row = stmt(
-    "SELECT slot, token, pat_id AS patId, stale, active, updated_at AS updatedAt FROM user_connector_credentials WHERE email = ? AND active = 1"
+    "SELECT slot, token, pat_id AS patId, stale, active, updated_at AS updatedAt FROM user_connector_credentials WHERE email = ? AND kind = 'account' AND active = 1"
   ).get(key);
   return row ? { ...row, stale: !!row.stale, active: !!row.active } : null;
 }
@@ -2091,9 +2537,9 @@ export function setConnectorCredential({ email, slot = "default", token, patId =
   const name = slot != null && String(slot).trim() === "" ? "default" : normalizeSlot(slot);
   if (!key || !name || !token) return null;
   const wasActive = !!stmt(
-    "SELECT 1 FROM user_connector_credentials WHERE email = ? AND slot = ? AND active = 1"
+    "SELECT 1 FROM user_connector_credentials WHERE email = ? AND kind = 'account' AND slot = ? AND active = 1"
   ).get(key, name);
-  const hasAnyActive = !!stmt("SELECT 1 FROM user_connector_credentials WHERE email = ? AND active = 1").get(key);
+  const hasAnyActive = !!stmt("SELECT 1 FROM user_connector_credentials WHERE email = ? AND kind = 'account' AND active = 1").get(key);
   // A fresh store clears the stale flag: the user just replaced the credential,
   // so the next profile write may use it. A brand-new account becomes active
   // when the user has no active account yet (first connect); an existing
@@ -2101,9 +2547,9 @@ export function setConnectorCredential({ email, slot = "default", token, patId =
   // never silently flips injection.
   const active = wasActive || !hasAnyActive ? 1 : 0;
   stmt(
-    `INSERT INTO user_connector_credentials (email, slot, token, pat_id, stale, active, updated_at)
-     VALUES (@email, @slot, @token, @patId, 0, @active, @updatedAt)
-     ON CONFLICT(email, slot) DO UPDATE SET
+    `INSERT INTO user_connector_credentials (email, kind, slot, token, pat_id, stale, active, updated_at)
+     VALUES (@email, 'account', @slot, @token, @patId, 0, @active, @updatedAt)
+     ON CONFLICT(email, kind, slot) DO UPDATE SET
        token = excluded.token,
        pat_id = excluded.pat_id,
        stale = 0,
@@ -2119,12 +2565,12 @@ export function setConnectorCredentialActive(email, slot) {
   const name = normalizeSlot(slot);
   if (!key || !name) return false;
   const target = stmt(
-    "SELECT stale FROM user_connector_credentials WHERE email = ? AND slot = ?"
+    "SELECT stale FROM user_connector_credentials WHERE email = ? AND kind = 'account' AND slot = ?"
   ).get(key, name);
   if (!target || target.stale) return false;
   db.transaction(() => {
-    stmt("UPDATE user_connector_credentials SET active = 0 WHERE email = ? AND active = 1").run(key);
-    stmt("UPDATE user_connector_credentials SET active = 1 WHERE email = ? AND slot = ?").run(key, name);
+    stmt("UPDATE user_connector_credentials SET active = 0 WHERE email = ? AND kind = 'account' AND active = 1").run(key);
+    stmt("UPDATE user_connector_credentials SET active = 1 WHERE email = ? AND kind = 'account' AND slot = ?").run(key, name);
   })();
   return true;
 }
@@ -2135,9 +2581,9 @@ export function deleteConnectorCredential(email, slot = "default") {
   const name = normalizeSlot(slot);
   if (!key || !name) return false;
   const wasActive = !!stmt(
-    "SELECT 1 FROM user_connector_credentials WHERE email = ? AND slot = ? AND active = 1"
+    "SELECT 1 FROM user_connector_credentials WHERE email = ? AND kind = 'account' AND slot = ? AND active = 1"
   ).get(key, name);
-  const changes = stmt("DELETE FROM user_connector_credentials WHERE email = ? AND slot = ?")
+  const changes = stmt("DELETE FROM user_connector_credentials WHERE email = ? AND kind = 'account' AND slot = ?")
     .run(key, name).changes;
   // No auto-reselect (design D2): deleting the active account intentionally
   // leaves the user with no active account; they pick the next one explicitly.
@@ -2151,13 +2597,296 @@ export function markConnectorCredentialStale(email, slot) {
   if (slot === undefined) {
     // Legacy single-row call sites (agent-session 401 handler): flip whichever
     // row is active.
-    return stmt("UPDATE user_connector_credentials SET stale = 1, updated_at = ? WHERE email = ? AND stale = 0 AND active = 1")
+    return stmt("UPDATE user_connector_credentials SET stale = 1, updated_at = ? WHERE email = ? AND kind = 'account' AND stale = 0 AND active = 1")
       .run(nowIso(), key).changes > 0;
   }
   const name = normalizeSlot(slot);
   if (!name) return false;
-  return stmt("UPDATE user_connector_credentials SET stale = 1, updated_at = ? WHERE email = ? AND slot = ? AND stale = 0")
+  return stmt("UPDATE user_connector_credentials SET stale = 1, updated_at = ? WHERE email = ? AND kind = 'account' AND slot = ? AND stale = 0")
     .run(nowIso(), key, name).changes > 0;
+}
+
+// ── Connector binding rows + ledger (add-connector-bindings D3) ──────────────
+//
+// Binding rows live in the same table as accounts (kind='binding'), so their
+// tokens share one lifecycle (stale flag, revocation, encryption-at-rest) with
+// the account they came from. slot is the binding key here — `chat:explore` for
+// the built-in free-exploration binding, `<packId>:<bindingKey>` for pack ones.
+
+export const CONNECTOR_EXPLORE_BINDING = "chat:explore";
+
+export function getConnectorBinding(email, slot) {
+  if (!dbReady) return null;
+  const key = normalizeIdentityEmail(email);
+  const name = normalizeSlot(slot);
+  if (!key || !name) return null;
+  const row = stmt(
+    "SELECT slot, token, pat_id AS patId, purpose, source_account AS sourceAccount, stale, updated_at AS updatedAt FROM user_connector_credentials WHERE email = ? AND kind = 'binding' AND slot = ?"
+  ).get(key, name);
+  return row ? { ...row, stale: !!row.stale } : null;
+}
+
+export function listConnectorBindings(email) {
+  if (!dbReady) return [];
+  const key = normalizeIdentityEmail(email);
+  if (!key) return [];
+  return stmt(
+    "SELECT slot, pat_id AS patId, purpose, source_account AS sourceAccount, stale, updated_at AS updatedAt FROM user_connector_credentials WHERE email = ? AND kind = 'binding' ORDER BY slot"
+  )
+    .all(key)
+    .map((row) => ({ ...row, stale: !!row.stale }));
+}
+
+export function setConnectorBinding({ email, slot, token, patId = null, purpose = null, sourceAccount = null }) {
+  if (!dbReady) return null;
+  const key = normalizeIdentityEmail(email);
+  const name = normalizeSlot(slot);
+  if (!key || !name || !token) return null;
+  stmt(
+    `INSERT INTO user_connector_credentials (email, kind, slot, token, pat_id, purpose, source_account, stale, active, updated_at)
+     VALUES (@email, 'binding', @slot, @token, @patId, @purpose, @sourceAccount, 0, 0, @updatedAt)
+     ON CONFLICT(email, kind, slot) DO UPDATE SET
+       token = excluded.token,
+       pat_id = excluded.pat_id,
+       purpose = excluded.purpose,
+       source_account = excluded.source_account,
+       stale = 0,
+       updated_at = excluded.updated_at`
+  ).run({ email: key, slot: name, token, patId, purpose, sourceAccount, updatedAt: nowIso() });
+  return getConnectorBinding(key, name);
+}
+
+export function deleteConnectorBinding(email, slot) {
+  if (!dbReady) return false;
+  const key = normalizeIdentityEmail(email);
+  const name = normalizeSlot(slot);
+  if (!key || !name) return false;
+  return stmt("DELETE FROM user_connector_credentials WHERE email = ? AND kind = 'binding' AND slot = ?")
+    .run(key, name).changes > 0;
+}
+
+export function markConnectorBindingStale(email, slot) {
+  if (!dbReady) return false;
+  const key = normalizeIdentityEmail(email);
+  const name = normalizeSlot(slot);
+  if (!key || !name) return false;
+  return stmt(
+    "UPDATE user_connector_credentials SET stale = 1, updated_at = ? WHERE email = ? AND kind = 'binding' AND slot = ? AND stale = 0"
+  ).run(nowIso(), key, name).changes > 0;
+}
+
+// One ledger row per (identity, pack, binding key). status is the resolved
+// state (satisfied / missing / stale / unwired / undetermined); operations is a
+// JSON array of operation classes so the status face can say *what* is
+// missing without re-reading the pack.
+export function upsertConnectorBindingLedgerRow({
+  email,
+  packId,
+  packVersion = null,
+  bindingKey,
+  provider,
+  operations = [],
+  connectionId = null,
+  status,
+  optional = false,
+  grantedAt = null,
+  role = null,
+}) {
+  if (!dbReady) return null;
+  const key = normalizeIdentityEmail(email);
+  if (!key || !packId || !bindingKey || !provider || !status) return null;
+  stmt(
+    `INSERT INTO connector_binding_ledger
+       (email, pack_id, pack_version, binding_key, provider, operations, connection_id, status, optional, granted_at, role, updated_at)
+     VALUES (@email, @packId, @packVersion, @bindingKey, @provider, @operations, @connectionId, @status, @optional, @grantedAt, @role, @updatedAt)
+     ON CONFLICT(email, pack_id, binding_key) DO UPDATE SET
+       pack_version = excluded.pack_version,
+       provider = excluded.provider,
+       operations = excluded.operations,
+       connection_id = excluded.connection_id,
+       status = excluded.status,
+       optional = excluded.optional,
+       granted_at = COALESCE(excluded.granted_at, connector_binding_ledger.granted_at),
+       role = excluded.role,
+       updated_at = excluded.updated_at`
+  ).run({
+    email: key,
+    packId,
+    packVersion,
+    bindingKey,
+    provider,
+    operations: JSON.stringify(operations),
+    connectionId,
+    status,
+    optional: optional ? 1 : 0,
+    grantedAt,
+    role,
+    updatedAt: nowIso(),
+  });
+  return getConnectorBindingLedgerRow(key, packId, bindingKey);
+}
+
+function decodeLedgerRow(row) {
+  if (!row) return null;
+  return {
+    ...row,
+    operations: safeJsonArray(row.operations),
+    optional: !!row.optional,
+  };
+}
+
+function safeJsonArray(value) {
+  try {
+    const parsed = JSON.parse(String(value ?? "[]"));
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function getConnectorBindingLedgerRow(email, packId, bindingKey) {
+  if (!dbReady) return null;
+  const key = normalizeIdentityEmail(email);
+  if (!key) return null;
+  const row = stmt(
+    `SELECT pack_id AS packId, pack_version AS packVersion, binding_key AS bindingKey, provider,
+            operations, connection_id AS connectionId, status, optional, role,
+            granted_at AS grantedAt, updated_at AS updatedAt
+     FROM connector_binding_ledger WHERE email = ? AND pack_id = ? AND binding_key = ?`
+  ).get(key, packId, bindingKey);
+  return decodeLedgerRow(row);
+}
+
+export function listConnectorBindingLedger(email, packId) {
+  if (!dbReady) return [];
+  const key = normalizeIdentityEmail(email);
+  if (!key) return [];
+  const rows = packId
+    ? stmt(
+        `SELECT pack_id AS packId, pack_version AS packVersion, binding_key AS bindingKey, provider,
+                operations, connection_id AS connectionId, status, optional, role,
+                granted_at AS grantedAt, updated_at AS updatedAt
+         FROM connector_binding_ledger WHERE email = ? AND pack_id = ? ORDER BY binding_key`
+      ).all(key, packId)
+    : stmt(
+        `SELECT pack_id AS packId, pack_version AS packVersion, binding_key AS bindingKey, provider,
+                operations, connection_id AS connectionId, status, optional, role,
+                granted_at AS grantedAt, updated_at AS updatedAt
+         FROM connector_binding_ledger WHERE email = ? ORDER BY pack_id, binding_key`
+      ).all(key);
+  return rows.map(decodeLedgerRow);
+}
+
+/**
+ * Role → provider mappings (add-connector-role-mapping D2).
+ *
+ * A role binding declares `provider: "wms"` with `providerRole: true`: the pack
+ * says what it needs, the identity says which system it actually runs. The
+ * mapping is keyed on (email, role) rather than on the binding because the fact
+ * ("my WMS is wangdian") is a property of the customer, not of one pack — two
+ * packs needing `wms` must not get two answers.
+ */
+export function getConnectorRoleMapping(email, role) {
+  if (!dbReady) return null;
+  const key = normalizeIdentityEmail(email);
+  const name = typeof role === "string" ? role.trim() : "";
+  if (!key || !name) return null;
+  return stmt(
+    "SELECT role, provider, updated_at AS updatedAt FROM connector_role_mappings WHERE email = ? AND role = ?"
+  ).get(key, name) ?? null;
+}
+
+export function listConnectorRoleMappings(email) {
+  if (!dbReady) return [];
+  const key = normalizeIdentityEmail(email);
+  if (!key) return [];
+  return stmt(
+    "SELECT role, provider, updated_at AS updatedAt FROM connector_role_mappings WHERE email = ? ORDER BY role"
+  ).all(key);
+}
+
+/** Idempotent: re-selecting the same provider leaves the row untouched. */
+export function setConnectorRoleMapping(email, role, provider) {
+  if (!dbReady) return null;
+  const key = normalizeIdentityEmail(email);
+  const name = typeof role === "string" ? role.trim() : "";
+  const target = typeof provider === "string" ? provider.trim() : "";
+  if (!key || !name || !target) return null;
+  stmt(
+    `INSERT INTO connector_role_mappings (email, role, provider, updated_at)
+     VALUES (?, ?, ?, ?)
+     ON CONFLICT(email, role) DO UPDATE SET
+       provider = excluded.provider,
+       updated_at = excluded.updated_at
+     WHERE connector_role_mappings.provider IS NOT excluded.provider`
+  ).run(key, name, target, nowIso());
+  return getConnectorRoleMapping(key, name);
+}
+
+/** Returns true when a row was removed (the role was mapped). */
+export function deleteConnectorRoleMapping(email, role) {
+  if (!dbReady) return false;
+  const key = normalizeIdentityEmail(email);
+  const name = typeof role === "string" ? role.trim() : "";
+  if (!key || !name) return false;
+  return stmt("DELETE FROM connector_role_mappings WHERE email = ? AND role = ?").run(key, name).changes > 0;
+}
+
+/**
+ * Every ledger row of one pack, across all identities (harden: uninstall).
+ *
+ * The ledger is keyed by (email, pack_id, binding_key) and grants are per
+ * identity, while an installed pack is per deployment — so "this pack is gone"
+ * has to reach rows the uninstaller does not know the owners of. Returns the
+ * distinct emails that still hold rows for the pack.
+ */
+export function listConnectorBindingLedgerEmails(packId) {
+  if (!dbReady || !packId) return [];
+  return stmt("SELECT DISTINCT email FROM connector_binding_ledger WHERE pack_id = ? ORDER BY email")
+    .all(packId)
+    .map((row) => row.email);
+}
+
+export function deleteConnectorBindingLedgerRow(email, packId, bindingKey) {
+  if (!dbReady) return false;
+  const key = normalizeIdentityEmail(email);
+  if (!key) return false;
+  return stmt("DELETE FROM connector_binding_ledger WHERE email = ? AND pack_id = ? AND binding_key = ?")
+    .run(key, packId, bindingKey).changes > 0;
+}
+
+/**
+ * Built-in free-exploration binding (add-connector-bindings, 存量迁移).
+ *
+ * Pre-change connector credentials were a single full-authority PAT injected as
+ * one global `connector` row. The binding-only injection model needs that
+ * capability to *be* a binding, so every identity that already has an active
+ * account gets one: slot `chat:explore`, the account's token (unchanged scope =
+ * unchanged behavior), purpose `内置自由探索`.
+ *
+ * Idempotent by construction — the existence check and the insert run in one
+ * transaction, and an existing row is never overwritten (a user may have
+ * re-granted it narrower on purpose).
+ */
+export function backfillConnectorExploreBinding() {
+  if (!dbReady) return 0;
+  const accounts = stmt(
+    "SELECT email, slot, token FROM user_connector_credentials WHERE kind = 'account' AND active = 1"
+  ).all();
+  let inserted = 0;
+  for (const account of accounts) {
+    const exists = stmt(
+      "SELECT 1 FROM user_connector_credentials WHERE email = ? AND kind = 'binding' AND slot = ?"
+    ).get(account.email, CONNECTOR_EXPLORE_BINDING);
+    if (exists) continue;
+    stmt(
+      `INSERT INTO user_connector_credentials (email, kind, slot, token, pat_id, purpose, source_account, stale, active, updated_at)
+       VALUES (?, 'binding', ?, ?, NULL, ?, ?, 0, 0, ?)`
+    ).run(account.email, CONNECTOR_EXPLORE_BINDING, account.token, "内置自由探索", account.slot, nowIso());
+    inserted += 1;
+  }
+  if (inserted) console.log(`[db] backfilled ${inserted} built-in connector binding row(s)`);
+  return inserted;
 }
 
 // ── User search credentials (add-search-byok) ────────────────────────────────
@@ -3935,4 +4664,172 @@ export function deleteBindingHistory(bindingId) {
     stmt("DELETE FROM chart_bindings WHERE id = ?").run(String(bindingId));
   })();
   return true;
+}
+
+// ── Chunk vectors (optional semantic rung) ───────────────────────────────────
+
+export function upsertChunkVectors(docId, items, { model, dim } = {}) {
+  if (!dbReady) return 0;
+  if (!model || !dim) throw new Error("upsertChunkVectors requires model and dim");
+  const now = nowIso();
+  const run = db.transaction(() => {
+    const stmtIns = db.prepare(
+      `INSERT INTO document_chunk_vectors (doc_id, loc, model, dim, vector, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT(doc_id, loc) DO UPDATE SET
+         model = excluded.model, dim = excluded.dim,
+         vector = excluded.vector, updated_at = excluded.updated_at`
+    );
+    let n = 0;
+    for (const it of items) {
+      stmtIns.run(docId, it.loc, model, dim, it.vector, now);
+      n++;
+    }
+    return n;
+  });
+  return run();
+}
+
+export function deleteChunkVectors(docId) {
+  if (!dbReady) return;
+  stmt("DELETE FROM document_chunk_vectors WHERE doc_id = ?").run(docId);
+}
+
+export function hasChunkVectors(docId, { model, dim } = {}) {
+  if (!dbReady) return false;
+  const row = db
+    .prepare(
+      `SELECT 1 FROM document_chunk_vectors
+       WHERE doc_id = ? AND model = ? AND dim = ? LIMIT 1`
+    )
+    .get(docId, model, dim);
+  return !!row;
+}
+
+// Candidate vectors for a search, scoped like the lexical side. Only rows from
+// the CURRENT model/dimension are returned: a vector produced under another
+// model is not comparable, and mixing them would silently degrade ranking.
+export function listChunkVectors({ model, dim, collectionId = null, docId = null, limit = 2000 } = {}) {
+  if (!dbReady || !model || !dim) return [];
+  const conds = ["v.model = ?", "v.dim = ?", "d.status = 'ready'"];
+  const params = [model, dim];
+  if (collectionId) {
+    conds.push("v.doc_id IN (SELECT document_id FROM collection_documents WHERE collection_id = ?)");
+    params.push(collectionId);
+  }
+  if (docId) {
+    conds.push("v.doc_id = ?");
+    params.push(docId);
+  }
+  params.push(Math.max(1, Math.min(5000, limit)));
+  return db
+    .prepare(
+      `SELECT v.doc_id, v.loc, v.vector, d.name,
+              substr(c.text, 1, 200) AS snippet
+       FROM document_chunk_vectors v
+       JOIN documents d ON d.id = v.doc_id
+       LEFT JOIN document_chunks c ON c.doc_id = v.doc_id AND c.loc = v.loc
+       WHERE ${conds.join(" AND ")}
+       LIMIT ?`
+    )
+    .all(...params);
+}
+
+// Ready docs whose chunks have no vector under the current model/dim — the
+// backfill input. Ids only, same reason as listDocIdsWithoutChunks.
+export function listDocIdsMissingVectors({ model, dim } = {}) {
+  if (!dbReady || !model || !dim) return [];
+  return db
+    .prepare(
+      `SELECT DISTINCT d.id FROM documents d
+       WHERE d.status = 'ready' AND d.source_text IS NOT NULL AND d.source_text != ''
+         AND EXISTS (SELECT 1 FROM document_chunks c WHERE c.doc_id = d.id)
+         AND NOT EXISTS (
+           SELECT 1 FROM document_chunk_vectors v
+           WHERE v.doc_id = d.id AND v.model = ? AND v.dim = ?)`
+    )
+    .all(model, dim)
+    .map((r) => r.id);
+}
+
+export function countChunkVectors({ model, dim } = {}) {
+  if (!dbReady) return 0;
+  if (!model || !dim) return db.prepare("SELECT count(*) AS c FROM document_chunk_vectors").get().c;
+  return db
+    .prepare("SELECT count(*) AS c FROM document_chunk_vectors WHERE model = ? AND dim = ?")
+    .get(model, dim).c;
+}
+
+// Chunk rows of one document, for the embed pass (text + loc, in order).
+export function listDocumentChunks(docId) {
+  if (!dbReady) return [];
+  return db
+    .prepare("SELECT text, loc FROM document_chunks WHERE doc_id = ? ORDER BY loc")
+    .all(docId);
+}
+
+// Total chunk rows (all ready documents) — the input to the vector footprint
+// estimate. Counted, not summed by length: bytes of text are irrelevant to the
+// vector size.
+export function countTotalChunks() {
+  if (!dbReady) return 0;
+  return db
+    .prepare(
+      `SELECT count(*) AS c FROM document_chunks c
+       JOIN documents d ON d.id = c.doc_id WHERE d.status = 'ready'`
+    )
+    .get().c;
+}
+// Personal-data export reader (privacy). Table names come from the caller's
+// own allowlist, but validation lives HERE too: a query layer that interpolates
+// a table name is the wrong place to trust the caller. Only tables whose rows
+// are keyed by `email` qualify; deployment-global tables (user_preferences,
+// user_presets, chart_bindings) are deliberately absent — they are not an
+// individual's data.
+const PERSONAL_TABLE_ALLOW = new Set([
+  "user_model_bindings",
+  "user_mcp_bindings",
+  "user_registry_credentials",
+  "user_connector_credentials",
+  "user_search_credentials",
+  "user_facet_market_devices",
+  "user_paper_trading_credentials",
+  "user_line_credentials",
+  "user_ciyuan_account",
+]);
+
+// Erase the personal rows an export would have listed — and nothing else.
+//
+// Scope is deliberately the SAME allowlist as the export (one definition, so a
+// future column can never be exported but forgotten on erase), plus DETACHING
+// session ownership rather than deleting sessions: the conversation belongs to
+// the transcript archive, and a user asking for their personal data to go does
+// not ask for a teammate's shared history to vanish. Returns per-table counts so
+// the caller can report exactly what went.
+export function erasePersonalRows(email) {
+  if (!dbReady || !email) return null;
+  const deleted = {};
+  for (const table of PERSONAL_TABLE_ALLOW) {
+    try {
+      deleted[table] = stmt(`DELETE FROM ${table} WHERE email = ?`).run(email).changes;
+    } catch {
+      deleted[table] = 0; // table absent in this deployment
+    }
+  }
+  // Ownership is a personal fact (it says "this identity ran these turns"), so
+  // it goes too — but the session row and its messages stay.
+  const detached = stmt("UPDATE chat_sessions SET owner = NULL WHERE owner = ?").run(email).changes;
+  return { deleted, detachedSessions: detached };
+}
+
+export function listPersonalRows(table, email) {
+  if (!dbReady || !email) return [];
+  if (!PERSONAL_TABLE_ALLOW.has(table)) throw new Error(`not a personal table: ${table}`);
+  try {
+    return db.prepare(`SELECT * FROM ${table} WHERE email = ?`).all(email);
+  } catch {
+    // Table absent in this deployment (lane never used, or older schema):
+    // an export answers with what exists rather than failing wholesale.
+    return [];
+  }
 }

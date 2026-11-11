@@ -27,6 +27,18 @@ useDefault = true
     # DPAPI entropy/file-name constants ("platform-steward-v1") trip the
     # entropy heuristic; they name a custody folder, not a credential.
     '''supervisor/steward-identity\.js''',
+    # Studio publisher test fixtures (2026-11-07 public-snapshot gate hit):
+    # "sk-live-abcdef123456" / "sk-live-abc123456789" are literal placeholders
+    # in a node:test stub, same shape as the lane-probe fixture above.
+    '''scripts/test-facet-studio\.mjs''',
+    # Trial-exec validation-gate fixture (2026-11-07 public-snapshot gate hit):
+    # "sk-abc123def456ghi789" is a literal placeholder persona string whose only
+    # job is to trip the credential-scan gate (asserting a 422) — never a key.
+    '''scripts/test-trial-exec\.mjs''',
+    # Redaction-helper fixture (2026-11-08 public-snapshot gate hit): the test
+    # asserts redact() shreds a token-shaped STRING, so the literal has to look
+    # like a token — "abcdefgh1234" is a placeholder, never a credential.
+    '''scripts/test-bench-proposal-client\.mjs''',
   ]
   # Docker rollback tag in the registry-fork patch README — tag-shaped, not a
   # credential (its entropy trips the generic-api-key rule).

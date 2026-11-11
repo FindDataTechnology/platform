@@ -16,7 +16,7 @@
 // architect is their agent.
 
 import { Router } from "express";
-import { getFleetDatabase } from "./routes/fleets-db.js";
+import { getFleetDatabase, isPersonaBackedTargetKind } from "./routes/fleets-db.js";
 import { resolveFleetTarget } from "./routes/fleets.js";
 import * as catalog from "../catalog.js";
 import { reconcileFleet, cronPeriodMs } from "./fleet-reconcile.js";
@@ -195,7 +195,9 @@ export function validateFleetDraft(db, draft, { resolver = resolveFleetTarget } 
           }
         }
         const nextKindForModel = op.targetKind ?? current.targetKind;
-        if (nextKindForModel !== "persona") {
+        // 审计官与 persona 同权声明模型（2026-11-10）：编排草案这条闸漏了它，
+        // 于是「用架构师把某岗改成审计官并给它独立模型」这条正常路径会被拦。
+        if (!isPersonaBackedTargetKind(nextKindForModel)) {
           const declaredModel = op.model ?? (op.model === undefined ? current.model : null);
           const declaredFallback = op.fallbackModel ?? (op.fallbackModel === undefined ? current.fallbackModel : null);
           if (declaredModel != null || declaredFallback != null) {

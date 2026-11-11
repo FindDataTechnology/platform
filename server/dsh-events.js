@@ -18,8 +18,10 @@
 
 import { createReasoningLeakFilter, stripReasoningLeak } from "./reasoning-leak.js";
 import * as chatHistory from "../chat-history.js";
+import * as bindingNames from "../connector-bindings.js";
 import * as trace from "./trace.js";
 import { recordPackUsage } from "./usage-telemetry.js";
+import { observeTurnTap } from "./observe-tap.js";
 import { turnErrorHint, toolFailureHint } from "./connect-guidance.js";
 import {
   parseToolSchemas,
@@ -92,13 +94,26 @@ function markCredentialStaleOn401(ctx, toolName, resultText) {
           config = JSON.parse(fs.readFileSync(mcpPath, "utf8")).mcpServers?.[serverName];
         } catch { /* no mcp.json / unreadable — nothing more to look up */ }
       }
+      // A connector binding row is GENERATED per session (`connector:<slot>`),
+      // never stored, so there is no record to look up: synthesize the config
+      // from the name. The slot identifies exactly one binding even when two
+      // packs declare the same key, so the 401 marks that row alone.
+      if (!config && bindingNames.isBindingServerName(serverName)) {
+        // Resolve the slot from the SAME definition that produced the name —
+        // never by parsing it. The name is slug+hash inside the mcp-client
+        // alphabet, so it is not reversible.
+        const slot = bindingNames.slotForServerName(serverName, bindingNames.bindingSlotsForOwner(ctx.runtimeOwnerEmail));
+        if (slot) config = { credentialRef: "connector-binding", slot };
+      }
       const entry = credentialRefs.refFor(config);
       if (!entry) return;
       const owner = ctx.runtimeOwnerEmail;
       const invalidate = () => {
         // false ⇒ already stale: the profile was re-applied then, so a run of
         // 401s costs exactly one re-apply.
-        if (!entry.markInvalid(owner)) return;
+        // `config` selects WHICH row of a per-row ref failed: a connector
+        // binding row marks its own binding stale and nothing else.
+        if (!entry.markInvalid(owner, config)) return;
         console.warn(
           `[${entry.refName}] 401 from MCP server "${serverName}" — credential for ${owner || "the machine owner"} marked invalid`,
         );
@@ -117,15 +132,15 @@ function markCredentialStaleOn401(ctx, toolName, resultText) {
             .catch((e) => console.warn(`[ciyuan-account] credential store rewrite after stale mark failed: ${e.message}`));
         }
       };
-      // Refresh-first for ID-token lines (add-line-credential-renewal D4): a
-      // stored refresh token means the 401 may be plain expiry — one
-      // server-side refresh recovers the NEXT round (this one is already
-      // spent). Only rows without refresh capability, or with a rejected
-      // refresh, fall through to invalidation.
+        // Refresh-first for ID-token lines (add-line-credential-renewal D4): a
+        // stored refresh token means the 401 may be plain expiry — one
+        // server-side refresh recovers the NEXT round (this one is already
+        // spent). Only rows without refresh capability, or with a rejected
+        // refresh, fall through to invalidation.
       if (typeof entry.renewOn401 === "function") {
         let outcome = "no-refresh";
         try {
-          outcome = await entry.renewOn401(owner);
+          outcome = await entry.renewOn401(owner, config);
         } catch {
           outcome = "failed";
         }
@@ -226,6 +241,31 @@ export function attachDshEvents(ctx) {
       agentId: ctx.currentAgentId ?? "local",
       outcome: outcome ?? (T.error ? "error" : "ok"),
       startedAt: T.startedAt,
+    });
+    // Platform-guaranteed turn capture (add-platform-guaranteed-capture): one
+    // turn_outcome L0 observation per closed turn, fired beside the usage row
+    // above with the same failure isolation — observeTurnTap never throws and
+    // is never awaited, so the close below (done, buffer reset, sessions
+    // refresh, idle kick) is byte-identical with the tap on or off
+    // (CELL_MEMORY_OBSERVE_TAP=0 → zero requests). Read BEFORE the resets:
+    // origin carries owner + session only (the prompt text is not kept), so
+    // title falls back to the session id; body rebuilds the final text from
+    // this turn's replay buffer (text deltas only — never tool output, never
+    // raw events; observe-tap applies the truncation discipline). env stays
+    // process.env by design: ctx carries the parsed config subset, not the
+    // CELL_MEMORY_* keys.
+    observeTurnTap({
+      ownerEmail: T.origin?.user ?? null,
+      lane: "chat",
+      sessionId: sid,
+      agentId: ctx.currentAgentId ?? "local",
+      outcome: outcome ?? (T.error ? "error" : "ok"),
+      durationMs: Number.isFinite(T.startedAt) ? Date.now() - T.startedAt : undefined,
+      title: sid,
+      body: (ctx.turnBufferFor?.(sid)?.events ?? [])
+        .filter((e) => e?.type === "text" && typeof e.delta === "string")
+        .map((e) => e.delta)
+        .join(""),
     });
     // `done` closes the turn for exactly the clients viewing the session it
     // ran in (add-session-ownership); a foreign viewer never saw the turn and

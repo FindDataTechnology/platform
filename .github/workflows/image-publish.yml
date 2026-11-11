@@ -25,20 +25,27 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# QUEUED, not cancelling (openspec: queue-release-ci-runs). A cancelled image
+# build leaves a half-written tag; and this workflow is the mirror's ONLY build
+# path, so cancelling means "no image at all" rather than "a newer image later".
 concurrency:
   group: image-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 permissions:
   contents: read
 
 env:
   REGISTRY: hkccr.ccs.tencentyun.com
-  NAMESPACE: yizuo
+  # Prod (platform.yaml), the facet role and platform-demo.yaml all pull
+  # law-bench/platform (platform-demo was repointed off yizuo on 2026-11-08).
+  # This said yizuo until then, so every snapshot had to be hand-patched before
+  # pushing or the image landed in a namespace nothing deploys from.
+  NAMESPACE: law-bench
   IMAGE_NAME: platform
   DOCKERFILE: Dockerfile
   # The tag GitOps manifests reference (after the relay lands it on ccr).
-  CCR_IMAGE: ccr.ccs.tencentyun.com/yizuo/platform
+  CCR_IMAGE: ccr.ccs.tencentyun.com/law-bench/platform
 
 jobs:
   build-push:
@@ -56,6 +63,15 @@ jobs:
           registry: ${{ env.REGISTRY }}
           username: ${{ secrets.TCR_USERNAME }}
           password: ${{ secrets.TCR_PASSWORD }}
+
+      - id: prev
+        name: 读 main 当前 digest（内容基线）
+        run: |
+          img="${{ env.REGISTRY }}/${{ env.NAMESPACE }}/${{ env.IMAGE_NAME }}"
+          cur=$(docker buildx imagetools inspect "$img:main" \
+                --format '{{.Manifest.Digest}}' 2>/dev/null || true)
+          echo "digest=$cur" >> "$GITHUB_OUTPUT"
+          echo "${{ env.IMAGE_NAME }} main 当前 digest: ${cur:-<不存在，本次为首次构建>}"
 
       - id: tag
         run: echo "tag=sha-$(echo "${{ github.sha }}" | cut -c1-7)" >> "$GITHUB_OUTPUT"
@@ -146,6 +162,21 @@ jobs:
       - name: Smoke test (dsh contracts on /opt/dsh)
         run: docker exec platform-smoke node /app/scripts/dsh-contracts.mjs --tree /opt/dsh
 
+      # Browser lane gate (add-browser-use-lane): the lane's MCP launcher must
+      # complete an MCP handshake and answer tools/list inside the image —
+      # catches a broken launcher/missing BROWSER_MCP_CLI before rollout.
+      - name: Smoke test (browser lane — MCP handshake)
+        run: docker exec platform-smoke node /app/scripts/browser-lane-smoke.mjs
+
+      # Shared browser lane gate (slim-browser-lane-footprint 3.3): the pod-level
+      # service must spawn the pinned CLI, accept a cell session over
+      # streamable-http, ACTUALLY navigate, and route the screenshot into the
+      # calling cell's workspace. Skips when the image declares no lane.
+      # This is the PROD channel's copy — the two pipelines were separate files
+      # and only image.yml (demo namespace) had the gate.
+      - name: Smoke test (shared browser lane — real navigation)
+        run: docker exec platform-smoke node /app/scripts/smoke-browser-lane-shared.mjs
+
       # Module-identity gate: the child resolves its plugins through the
       # PROFILE dir, not /opt/dsh directly — if anything shadows the runtime's
       # packages with the app tree's copies, the child loads two instances of
@@ -175,11 +206,46 @@ jobs:
             console.log("module identity ok: all bridge packages resolve inside /opt/dsh");
           '
 
+      # 内容闸门（2026-11-09，同 image.yml）：只推滚动 main，digest 变了才铸 sha-<commit>。
+      # NEW 从 registry 的 :main 读回——本 workflow 是 load→冒烟→push，build-push 的
+      # digest 输出是 config digest，与 registry 基线不可比。
       - name: Push image
         run: |
-          TAG="${{ steps.tag.outputs.tag }}"
-          docker push "${{ env.REGISTRY }}/${{ env.NAMESPACE }}/${{ env.IMAGE_NAME }}:$TAG"
           docker push "${{ env.REGISTRY }}/${{ env.NAMESPACE }}/${{ env.IMAGE_NAME }}:main"
+
+      - name: 内容变了才铸不可变 tag
+        env:
+          OLD: ${{ steps.prev.outputs.digest }}
+        run: |
+          set -euo pipefail
+          img="${{ env.REGISTRY }}/${{ env.NAMESPACE }}/${{ env.IMAGE_NAME }}"
+          NEW=$(docker buildx imagetools inspect "$img:main" \
+                --format '{{.Manifest.Digest}}' 2>/dev/null || true)
+          [ -n "$NEW" ] || { echo "::error::构建未产出 digest"; exit 1; }
+          if [ "$NEW" = "$OLD" ]; then
+            echo "内容未变（$NEW）：不铸新 tag"
+            {
+              echo "### 内容未变，未产出新 tag"
+              echo ""
+              echo "本次构建与 \`main\` 当前指向完全一致。"
+              echo ""
+              echo "- 可直接 pin：\`$img@$NEW\`"
+              echo "- 滚动引用：\`$img:main\`"
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          tag="sha-${GITHUB_SHA::7}"
+          docker buildx imagetools create -t "$img:$tag" "$img@$NEW"
+          echo "已铸 $tag → $NEW"
+          {
+            echo "### 内容有变化，已铸不可变 tag"
+            echo ""
+            echo "| 字段 | 值 |"
+            echo "|---|---|"
+            echo "| tag | \`$tag\` |"
+            echo "| digest | \`$NEW\` |"
+            echo "| 上一内容 digest | \`${OLD:-<无>}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Summarize
         run: |

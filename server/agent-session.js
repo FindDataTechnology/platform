@@ -368,6 +368,13 @@ async function switchModelTo(id, opts = {}) {
 // conversation without spending the entry's context window on history.
 const REMOTE_FORK_HISTORY_MAX = Number(process.env.REMOTE_FORK_HISTORY_MAX || 24);
 
+// Human-chat ceiling for one A2A turn (fix-a2a-call-timeout D4): ONE deadline,
+// owned by the A2A client. streamA2aChat used to run its own 300s timer and let
+// the client default to the same 300s — two timers at the same instant, where
+// survival depended on registration order (and the loser threw from a timer
+// callback). The value is unchanged; only the ownership moved.
+const A2A_HUMAN_TURN_MS = 300_000;
+
 // Agents the agent switcher offers: the local dsh session plus visible
 // chat-mode remote agents (link agents are external pages, not chat targets).
 function switchableAgents(user) {
@@ -751,7 +758,6 @@ async function streamA2aChat(entry, text, explicitSessionId = null) {
   const abort = new AbortController();
   ctx.activeRemoteTurnAbort = abort;
   ctx.activeRemoteTurnAbort.sessionId = sessionId;
-  const timeout = setTimeout(() => abort.abort(), 300_000);
   ctx.sendToViewers(sessionId, { type: "agent_start" });
   chatHistory.recordMessage(sessionId, "user", text, undefined, ctx.turnStateFor(sessionId).origin?.user ?? null);
 
@@ -766,6 +772,7 @@ async function streamA2aChat(entry, text, explicitSessionId = null) {
       gatewayToken,
       agentToken,
       signal: abort.signal,
+      timeoutMs: A2A_HUMAN_TURN_MS,
       onDelta: (delta) => {
         sent += delta.length;
         assistantText += delta;
@@ -782,7 +789,6 @@ async function streamA2aChat(entry, text, explicitSessionId = null) {
       ctx.sendToViewers(sessionId, { type: "error", message: err.message });
     }
   } finally {
-    clearTimeout(timeout);
     const ownsTurn = ctx.activeRemoteTurnAbort === abort;
     if (assistantText) chatHistory.recordMessage(sessionId, "assistant", assistantText, undefined, ctx.turnStateFor(sessionId).origin?.user ?? null);
     if (ctx.isStreamingFor(sessionId) && ownsTurn) ctx.finishTurn(undefined, sessionId);
@@ -968,6 +974,11 @@ async function switchPresetTo(id) {
 
 // ── Permission preset (sandbox + approval mode) ──────────────────────────────
 
+// The one preset that disables the sandbox and the approval prompts. Named
+// once here because the switch gate below keys on it — and it is the same
+// name the client's risk dialog sends, so a rename has to reach both sides.
+const FULL_ACCESS_PERMISSION = "danger-full-access";
+
 // The composed permission preset table via the bridge's `permissions/list` —
 // roster options with client labels plus the session's effective preset (the
 // deployment default until a session pins one). NOT cached: the payload's
@@ -992,7 +1003,15 @@ async function getPermissionPresets() {
 // a durable permission/preset session event and rewrites its sandbox/approval
 // knobs in place. The streaming guard matches set_model (a loosening must
 // never interleave with a turn it was not visible to). Returns { ok, error? }.
-async function switchPermissionTo(name) {
+//
+// `acknowledge` is the full-access risk gate. The client warns before
+// requesting `danger-full-access`, but that dialog is only a UI convention —
+// anything speaking the protocol directly (a script, a second client) has no
+// dialog — so the acknowledgement must travel WITH the request or the gate is
+// bypassable. Not a role check: permission state is deployment-global by the
+// documented v1 ceiling (any authenticated user may manage it), which this
+// deliberately leaves alone.
+async function switchPermissionTo(name, { acknowledge = false } = {}) {
   if (ctx.isStreaming) {
     return { ok: false, error: "Cannot change the permission mode while the agent is responding" };
   }
@@ -1003,6 +1022,12 @@ async function switchPermissionTo(name) {
   }
   if (!options.some((o) => o.name === name)) {
     return { ok: false, error: `Unknown permission mode: ${name}` };
+  }
+  // Roster validation runs first on purpose: a name outside the roster is
+  // reported as unknown, and a deployment composing no full-access preset
+  // keeps saying that instead of reporting an acknowledgement problem.
+  if (name === FULL_ACCESS_PERMISSION && acknowledge !== true) {
+    return { ok: false, error: "Full access requires an explicit risk acknowledgement" };
   }
   try {
     const r = await ctx.dshBridge.setPermissionPreset(ctx.dshSessionId, name);

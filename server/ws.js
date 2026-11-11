@@ -6,7 +6,7 @@ import * as chatHistory from "../chat-history.js";
 import * as cron from "../cron.js";
 import * as catalog from "../catalog.js";
 import * as skills from "./skills.js";
-import { chatPromptWithMemory } from "./cluster-memory.js";
+import { chatPromptWithMemory, chatMemoryBlockFor } from "@finddatatechnology/yongyi-client";
 import { getClusterDatabase } from "./routes/clusters-db.js";
 import { userFromHeaders, mpUserFromToken, normalizeSsoEmail, withRoles } from "./auth.js";
 
@@ -199,6 +199,23 @@ const sendIfOpen = (ws, payload) => {
   }
 };
 
+// Opening-recall echo (add-memory-visible-ux): on session open, echo the
+// owner's digest (empty-query form — recent handoffs/L2/notes) to THIS
+// session's viewers as a read-only side channel. The prompt-injection contract
+// is untouched: this is display-only, fire-and-forget, degrade-open (no block /
+// unavailable / kill switch ⇒ no event, open path byte-identical).
+function sendMemoryRecall(ctx, ws, ownerEmail, sessionId) {
+  if (process.env.CELL_MEMORY_RECALL_UI === "0") return;
+  if (!ownerEmail) return;
+  void chatMemoryBlockFor(ownerEmail, "", process.env)
+    .then(({ block }) => {
+      if (!block || !String(block).trim()) return;
+      if (ws.viewedSession !== sessionId) return; // user moved on while reading
+      ctx.sendToViewers(sessionId, { type: "memory_recall", sessionId, block });
+    })
+    .catch((err) => console.warn(`[memory-recall] echo skipped: ${err?.message || err}`));
+}
+
 // Windowed transcript for `session_loaded` (openspec: polish-web-surfaces,
 // web-chat-server): only the tail window rides the first frame, plus the counts
 // the client pages backwards with. Falls back to the switch result's messages
@@ -325,6 +342,14 @@ const syncReadyClient = async (ws) => {
     // unit fakes) simply skip it.
     const question = ctx.questionMessage?.(ws.viewedSession ?? ctx.dshSessionId);
     if (question && !sendIfOpen(ws, question)) return;
+  }
+  {
+    // 结构化输入请求的待答卡（add-input-request-cards）：与问询卡同址推送，
+    // 行是唯一真源，重连/换设备由此水合。
+    const sid = ws.viewedSession ?? ctx.dshSessionId;
+    for (const msg of ctx.inputRequestMessages?.(sid) ?? []) {
+      if (!sendIfOpen(ws, msg)) return;
+    }
   }
 
   const sessionRows = await chatHistory.listSessions(ctx.sessionScopeFor(ws));
@@ -862,9 +887,14 @@ ctx.wss.on("connection", (ws, req) => {
           break;
         }
         // Live in-session switch — no restart, no pending window. A failure
-        // (streaming guard, unknown name, bridge error) is an orphan error →
-        // renders as a toast; the previous preset stays reported as current.
-        const r = await ctx.switchPermissionTo(data.name);
+        // (streaming guard, unknown name, missing acknowledgement for full
+        // access, bridge error) is an orphan error → renders as a toast; the
+        // previous preset stays reported as current.
+        //
+        // `acknowledge` comes from the client's risk dialog and is required by
+        // the session layer for `danger-full-access` — the dialog is a UI
+        // convention, so the flag has to ride the message itself.
+        const r = await ctx.switchPermissionTo(data.name, { acknowledge: data.acknowledge === true });
         if (!r.ok && r.error) ws.send(JSON.stringify({ type: "error", message: r.error }));
         break;
       }
@@ -1149,7 +1179,9 @@ ctx.wss.on("connection", (ws, req) => {
           {
             const question = ctx.questionMessage?.(data.id);
             if (question) sendIfOpen(ws, question);
+            for (const msg of ctx.inputRequestMessages?.(data.id) ?? []) sendIfOpen(ws, msg);
           }
+          sendMemoryRecall(ctx, ws, ws.identity?.email ?? null, data.id);
           break;
         }
         try {
@@ -1182,6 +1214,7 @@ ctx.wss.on("connection", (ws, req) => {
             {
               const question = ctx.questionMessage?.(result.id);
               if (question) sendIfOpen(ws, question);
+              for (const msg of ctx.inputRequestMessages?.(result.id) ?? []) sendIfOpen(ws, msg);
             }
             // The session's tool-gate state (live-runtime-control): always
             // sent — the empty form is the default-closed chip position.
@@ -1223,11 +1256,16 @@ ctx.wss.on("connection", (ws, req) => {
           {
             const question = ctx.questionMessage?.(result.id);
             if (question) ctx.sendToViewers(result.id, question);
+            // 待答的输入请求同址还原（add-input-request-cards）。
+            for (const msg of ctx.inputRequestMessages?.(result.id) ?? []) {
+              ctx.sendToViewers(result.id, msg);
+            }
           }
           // Tool-gate restore (live-runtime-control): the client resets its
           // web-search chip on session_loaded; this push restates the session's
           // gate so the chip never shows the previous session's position.
           ctx.sendToViewers(result.id, ctx.toolGateMessage(result.id));
+          sendMemoryRecall(ctx, ws, ws.identity?.email ?? null, result.id);
           ctx.sendToViewers(result.id, { type: "session_changed", id: result.id });
           void ctx.broadcastSessions();
         } catch (err) {

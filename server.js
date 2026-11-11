@@ -30,7 +30,7 @@ import { createMpAuth } from "./gateway/mp-auth.js";
 import { createAppAuth } from "./gateway/app-auth.js";
 import { createMpBindings } from "./gateway/mp-bindings.js";
 import { storeDir } from "./paths.js";
-import { cellMemoryConfig, memberTokenFor } from "./cell-memory.js";
+import { cellMemoryConfig, memberTokenFor } from "@finddatatechnology/yongyi-client";
 import { registerDocumentRoutes } from "./server/routes/documents.js";
 import { registerMiscRoutes, registerStaticAndFallback } from "./server/routes/misc.js";
 import { registerLlmRoutes } from "./server/routes/llm.js";
@@ -55,6 +55,7 @@ import { registerFleetMachineRoutes } from "./gateway/fleet-machines-routes.js";
 import { startDesiredMergeLoop } from "./server/fleet-desired-merge.js";
 import { registerRegistryRoutes } from "./server/routes/registry.js";
 import { registerConnectorRoutes } from "./server/routes/connector.js";
+import { registerConnectorBindingRoutes } from "./server/routes/connector-bindings.js";
 import { registerFacetMarketRoutes } from "./server/routes/facet-market.js";
 import { registerLineCredentialRoutes } from "./server/routes/line-credentials.js";
 import { registerCredentialDegradationRoutes } from "./server/routes/credential-degradation.js";
@@ -82,7 +83,7 @@ import { renderChatFleetContext } from "./server/fleet-chat-context.js";
 import { recordTurnEvent } from "./server/fleet-events.js";
 import { setEffortDeclarations } from "./server/fleet-model.js";
 import { createFleetTurnLedger } from "./server/fleet-runs.js";
-import { fleetMemoryFor, createFleetMemoryCapture, createHealthFlipTracker } from "./server/fleet-memory.js";
+import { fleetMemoryFor, createFleetMemoryCapture, createHealthFlipTracker } from "@finddatatechnology/yongyi-client";
 import { igniteFleetEdges } from "./server/fleet-handoffs.js";
 import { triggerFleetEventWake } from "./server/fleet-event-wake.js";
 import { readSignalPolicy, revalidateMandate, recordDisposition } from "./server/fleet-turn-mandate.js";
@@ -101,8 +102,11 @@ import { createMonitoringRoutes } from "./server/routes/monitoring.js";
 import { createAdminRoutes } from "./server/routes/admin.js";
 import { registerExternalServiceRoutes } from "./server/routes/external-services.js";
 import { registerPackRoutes as registerCellPackRoutes } from "./server/routes/packs.js";
+import { registerBindingMintRoutes } from "./server/routes/binding-mint.js";
+import { createTrialExecRoutes } from "./server/routes/trial-exec.js";
 import { registerOverlayRoutes } from "./server/routes/overlay.js";
 import { registerCustomPresetRoutes } from "./server/routes/custom-presets.js";
+import { registerPluginSupplyRoutes } from "./server/routes/plugin-supply.js";
 import { createPackRegistry, registerPackRoutes as registerMarketPackRoutes } from "./gateway/packs.js";
 import { attachDshEvents } from "./server/dsh-events.js";
 import { attachRuntimeBindings } from "./server/runtime-bindings.js";
@@ -112,7 +116,17 @@ import { attachWebSocket } from "./server/ws.js";
 import { matrixGate } from "./lib/dsh-matrix-verify.js";
 import { registerActionsRoutes } from "./server/routes/actions.js";
 import { startActionExpiryJob } from "./lib/action-expiry.js";
+import {
+  registerInputRequestRoutes,
+  startInputRequestExpiryJob,
+} from "./server/routes/input-requests.js";
+import { mountInputRequestMcp } from "./server/input-request-http.js";
+import { recordRejection, prune, summarizeRejections } from "./lib/report-rejection-log.js";
+import { pickMemberIdentity, describeCandidates } from "./lib/member-identity.js";
 import { registerBoardRoutes } from "./server/routes/boards.js";
+// ERP 纵向 REST 服务面同源代理（add-erp-supply-chain-gateway-proxy）：
+// 客户端 X-ERP-* 一律剥离、服务端按会话注入、无会话 401（fail-closed）。
+import { ERP_PROXY_PREFIX, registerErpProxyRoutes } from "./server/routes/erp-proxy.js";
 
 const PORT = process.env.PORT || 3000;
 const HOST = process.env.HOST || "localhost";
@@ -228,6 +242,10 @@ const packJsonBodyParser = express.json({ limit: "24mb" });
 const PACK_BODY_PREFIXES = ["/api/packs", "/api/pack-drafts", "/api/mypacks"];
 app.use((req, res, next) => {
   if (req.path.startsWith(WEBHOOK_PREFIX) || req.path.startsWith(RELAY_PREFIX)) return next();
+  // ERP 代理转发的是「原始请求」：body 若先被 json parser 吃掉，代理只能拿到
+  // 重新序列化的对象（丢字节、丢重复键）。故该前缀跳过解析，由 erp-proxy.js
+  // 自己读原始流（add-erp-supply-chain-gateway-proxy）。
+  if (req.path.startsWith(ERP_PROXY_PREFIX)) return next();
   const parser = PACK_BODY_PREFIXES.some((p) => req.path === p || req.path.startsWith(p + "/"))
     ? packJsonBodyParser
     : jsonBodyParser;
@@ -276,7 +294,15 @@ registerAuth(ctx);
 // Route registration. Order is semantic: app /api routes first, then the
 // static SPA + deep-link fallback and /external/:appId.
 registerDocumentRoutes(ctx);
+// ERP 代理必须早于静态 SPA 兜底（registerMiscRoutes 里挂 express.static +
+// 深链 fallback）：否则 GET /erp/... 会被前端 fallback 抢走返回 index.html。
+// 它自带会话闸（无会话 401），不依赖全局闸对 /erp 的判断。
+registerErpProxyRoutes(ctx);
 registerMiscRoutes(ctx);
+// Credential-owner door for deployment bindings (fix-deploy-binding-mint-process):
+// registered before the SPA fallback like every other /api family. In the split
+// topology the gateway forwards here; single-process deployments never see it.
+registerBindingMintRoutes(app);
 registerLlmRoutes(ctx);
 registerExtensionRoutes(ctx);
 registerChatHistoryRoutes(ctx);
@@ -288,6 +314,13 @@ registerCronRoutes(ctx);
 registerActionsRoutes(ctx);
 // Action expiry sweeper (24h fail-closed, broadcast action_expired).
 startActionExpiryJob(ctx);
+// Input-request lane (add-input-request-cards): create/read/wait/answer/cancel
+// + the TTL sweeper that applies the unattended policy.
+registerInputRequestRoutes(ctx);
+startInputRequestExpiryJob(ctx);
+// The same tool over streamable HTTP, for harnesses whose MCPs are mounted as
+// http rows (ACP). Inert unless INPUT_REQUEST_MCP_TOKEN is set.
+mountInputRequestMcp(ctx.app);
 // Board routes (add-line-boards-and-action-gate): GET /api/boards/:line.
 registerBoardRoutes(ctx);
 // Task stats lane (unify-wanxing-management-plane): read-only counts for the
@@ -354,6 +387,9 @@ registerPackUsageRoutes(ctx);
 // 萬星 connector PAT (connector-credentials) — same route family as the
 // registry credential endpoints.
 registerConnectorRoutes(ctx);
+// Connector BINDINGS (add-connector-bindings): the per-binding status face, the
+// declarative one-dialog grant, the progressive grant-off-a-rejection, revoke.
+registerConnectorBindingRoutes(ctx);
 // Dynamic cluster management (agent-cluster-platform): REST API for creating,
 // managing, and operating dynamic agent clusters assembled from pack agents.
 createClusterRoutes(app, ctx);
@@ -382,6 +418,10 @@ createPersonaEvolutionRoutes(app, ctx);
 // market is pack cluster metadata (catalog.js), model binding is the deploy
 // form's modelOverrides (gateway/packs.js).
 createMonitoringRoutes(app);
+// The rejection counter lives on ctx (it is written by the report lane); the
+// monitoring route reads it through app.locals so the route module needs no
+// import cycle back into server.js.
+app.locals.reportRejectionStats = () => ctx.reportRejectionStats();
 // Admin dashboard (agent-cluster-platform Phase 8)
 createAdminRoutes(app);
 // 谦面市场设备凭据 (facet-market-credentials, C1.1-B) — same family again:
@@ -422,12 +462,23 @@ registerMemoryRoutes(ctx);
 // Pack marketplace cell side (drafts + subscribe/upgrade/uninstall) — a plain
 // /api route family, before the static fallback.
 registerCellPackRoutes(ctx);
+// Trial-exec service channel (add-supply-studio-migration 5.3): the run-domain
+// half of the cross-domain trial lane — facet's Studio trial route forwards
+// here over the shared internal credential (x-facet-token); the report returns
+// in one body and the doc of record stays on the facet side (D1).
+createTrialExecRoutes(app);
 // Focus overlay (add-focus-overlay): the 资源微调 panel's GET/PUT — same
 // placement rule as the pack routes.
 registerOverlayRoutes(ctx);
 // Custom presets (add-custom-presets): the 自建预设 roster CRUD — same
 // placement rule; rides the serialized runtime-mutation path like packs.
 registerCustomPresetRoutes(ctx);
+// 素材市场 · 插件页签 (unify-material-market: dsh-plugin-supply MODIFIED,
+// plugin-supply-request ADDED): the curated catalogue read plus the 申请供应
+// request row. The catalogue is operator-authored data; the roster comes from
+// the live dsh inventory. A request writes one JSON row and never installs,
+// downloads, or executes a plugin package — supply stays build-time only.
+registerPluginSupplyRoutes(ctx);
 // Pack marketplace MARKET plane (add-pack-marketplace): browse/publish/
 // subscribe records. In the multi-cell gateway topology gateway/index.js
 // serves these; a single-process deployment (fd-prod) has no gateway process,
@@ -439,6 +490,11 @@ registerCustomPresetRoutes(ctx);
 let packRegistry = null;
 if (process.env.PACK_MARKETPLACE === "1") {
   packRegistry = createPackRegistry({ file: path.join(storeDir("data"), "packs.db") });
+  // Late-binding seam for the cell routes registered above (they only capture
+  // `ctx`): the uninstall route needs the deployment registry to know whether
+  // this cell still holds a deployment of the pack before it revokes the
+  // deployment's connector tokens (add-deployment-binding-grant 2.3).
+  ctx.getPackRegistry = () => packRegistry;
   registerMarketPackRoutes(app, {
     registry: packRegistry,
     resolveUser: (req) =>
@@ -489,6 +545,9 @@ if (process.env.PACK_MARKETPLACE === "1") {
     // 装前闸权益投影的本地证词源（add-market-revenue-share）：与远端
     // /api/packs/:id 的 purchased 同一个 store，只经 fetchMarketDetail 读。
     market: packRegistry.market ?? null,
+    // sub2api 余额周期快照读（add-owner-cross-line-view 1.2）：聚合面按 email
+    // 读最新快照——同一 registry 单元（同一 packs.db），单一真源零复制。
+    billingSnapshots: (email, opts) => packRegistry.billingSnapshots(email, opts),
     // Name lookup for curated recipe references (intent-onboarding): the
     // recipe names a pack by its authored display name because ids are minted
     // randomly per deployment. Goes through the registry's own listing, so the
@@ -557,8 +616,36 @@ function seedStartupMcpConfigs(mcpJsonServers) {
   for (const [name, config] of Object.entries(mcpJsonServers)) {
     extensionStore.seedMcpServer({ name, config, enabled: true });
   }
+  // One program, one row (2026-11-09): the deployment baseline and the packaged
+  // bundle name the actions bridge differently — `actions` in mcp.json,
+  // `actions-mcp` in platform.bundle.json — and seeding keys on NAME, so a
+  // hosted cell got both. Each dsh then spawned the script twice (~80Mi each),
+  // the roster offered `propose_action` under two servers, and the bundle copy
+  // carried no ACTIONS_MCP_PROPOSER_EMAIL: its proposals were stored with
+  // proposer_email NULL, which the owner check (`userEmail === proposer`) can
+  // never approve — a dead end. Skip a bundled entry whose program is already
+  // seeded under another ENABLED name; an admin-disabled twin does not block it,
+  // otherwise disabling `actions` would leave no path at all.
+  const seededRows = extensionStore.listMcpServers();
   for (const [name, entry] of Object.entries(ctx.bundle.mcpServers)) {
     const { enabled = true, ...config } = entry;
+    const twin = enabled ? extensionStore.findSameProgram(seededRows, config, { excludeName: name }) : null;
+    if (twin) {
+      // Skipping the seed is not enough: cells that predate this fix ALREADY
+      // carry the duplicate row, and it is the row that spawns the second
+      // process. Remove it — but only when the bundle owns it, so a row the
+      // operator added by hand is never deleted on their behalf.
+      const duplicate = extensionStore.getMcpServer(name);
+      if (duplicate?.origin === "bundled") {
+        extensionStore.removeMcpServer(name);
+        const at = seededRows.findIndex((r) => r.name === name);
+        if (at >= 0) seededRows.splice(at, 1);
+        console.log(`[mcp] removed duplicate bundled "${name}" (same program as "${twin}")`);
+      } else {
+        console.log(`[mcp] bundled "${name}" is the same program as "${twin}"; skipping the duplicate`);
+      }
+      continue;
+    }
     // The bundle owns its rows' config (command/args/envRefs drift across
     // releases); seeding alone is skip-if-exists, so a changed bundle would
     // leave a stale row shadowing it forever. Sync bundled-origin configs on
@@ -574,6 +661,9 @@ function seedStartupMcpConfigs(mcpJsonServers) {
       origin: "bundled",
       ...ctx.splitPolicy(ctx.bundle.permissions[`mcp:${name}`]),
     });
+    // Keep the view current: a later bundle entry must not re-seed the same
+    // program under a third name.
+    seededRows.push({ name, config, enabled });
   }
 }
 
@@ -681,7 +771,32 @@ async function initDshAgent() {
   for (const r of bootWorkspace.rejected) console.warn(`[workspace] ${r}; falling back`);
   console.log(`[workspace] boot workspace: ${bootWorkspace.path} (source=${bootWorkspace.source})`);
 
-  const mcpPatchPath = await writeMcpPatch({ mcpOverlay: cellMcpOverlay, userGroups: cellOwnerGroups, ownerEmail: ctx.runtimeOwnerEmail, agentPreset: ctx.currentPreset, workspace: bootWorkspace.path, enrichmentEnabled: db.getPreference("tool.description.enrichment") !== "false" });
+  let mcpPatchPath = await writeMcpPatch({ mcpOverlay: cellMcpOverlay, userGroups: cellOwnerGroups, ownerEmail: ctx.runtimeOwnerEmail, agentPreset: ctx.currentPreset, workspace: bootWorkspace.path, enrichmentEnabled: db.getPreference("tool.description.enrichment") !== "false" });
+
+  // Shared MCP satellites (share-mcp-satellites-per-cell 2.1): with a worker
+  // pool this cell runs MORE than one dsh runtime, and every runtime used to
+  // spawn its own copy of the cell's satellites (13 children, ≈450Mi calibrated
+  // each). Start ONE host for the shareable servers, then re-write the patch so
+  // each dsh generation attaches by url. TASK_WORKER_MAX=0 skips this entirely —
+  // that is both the byte-identical path and the rollback face.
+  try {
+    const { startCellSatelliteHost } = await import("./server/mcp-satellite-wiring.js");
+    const started = await startCellSatelliteHost({
+      patchPath: mcpPatchPath,
+      poolSize: process.env.TASK_WORKER_MAX,
+      cellEmail: process.env.CELL_USER_EMAIL || ctx.runtimeOwnerEmail || null,
+    });
+    if (started.host && started.url) {
+      process.env.MCP_SATELLITE_HOST_URL = started.url;
+      ctx.mcpSatelliteHost = started.host;
+      mcpPatchPath = await writeMcpPatch({ mcpOverlay: cellMcpOverlay, userGroups: cellOwnerGroups, ownerEmail: ctx.runtimeOwnerEmail, agentPreset: ctx.currentPreset, workspace: bootWorkspace.path, enrichmentEnabled: db.getPreference("tool.description.enrichment") !== "false" });
+    } else {
+      console.log(`[satellite-host] not sharing satellite processes (${started.reason})`);
+    }
+  } catch (err) {
+    // Fail-open: the patch keeps its stdio entries, exactly the pre-change shape.
+    console.error(`[satellite-host] wiring failed, keeping per-dsh satellites: ${err?.message || err}`);
+  }
 
   // Write the skill-filesystem config override (customSkillDirs). The dir
   // list is the resource scope (add-pack-agent-scoping): the writer derives
@@ -870,7 +985,15 @@ async function initDshAgent() {
     isStreaming: () =>
       Boolean(ctx.isStreaming) ||
       (ctx.taskTurnRegistry?.size ?? 0) > 0 ||
-      (ctx.sessionCollectors?.size ?? 0) > 0,
+      (ctx.sessionCollectors?.size ?? 0) > 0 ||
+      // Worker slots count too (ledger E28/E30, live 2026-11-09/10): they were
+      // left out on purpose because they own their bridges — but the CREDENTIAL
+      // restart rebuilds the shared child, and a worker turn that has claimed a
+      // slot or is mid-prompt dies with it. Measured: `spawned worker-1 for
+      // persona hotel-watch-scout` then `credential change: runtime child
+      // restarted` 6s later, and the row still said ok. A busy pool must defer
+      // the restart to the turn boundary exactly like the serial lanes do.
+      (ctx.workerPool?.poolStats?.()?.busy ?? 0) > 0,
     restart: ({ mcpPatchPath }) => ctx.dshBridge.restart({ mcpPatchPath }),
     maxDeferredMs: 15 * 60 * 1000,
   });
@@ -1159,12 +1282,53 @@ bots.initBots(ctx);
 // job that comes due immediately finds its runner attached.
 attachCronRunner(ctx);
 
+// Readiness retry ladder (2026-11-08): the runner re-enqueues a fleet round
+// whose runtime was not ready (cold child, or a credential restart in flight)
+// instead of recording `skipped` and losing the patrol. Wired here because it
+// is the one place holding both the runner's ctx and the cron engine.
+ctx.reenqueueFleetTurn = (id, delayMs) => cron.reenqueueJob(id, delayMs);
+
 // Fleet post identity (enable-wire-content-fleet D2): the runner asks which
 // post a persona is on duty for and prefixes its turn with the one-line
 // identity. Same attribution the report lane uses; a persona holding no post,
 // or several (ambiguous), yields null so the turn runs unchanged. Cluster
 // posts are out of scope — the fan-out picks the member after this seam runs.
 ctx.resolveFleetIdentity = (presetId, { turn } = {}) => fleetIdentityFor(getFleetDatabase(), presetId, { rosterPresetId, turn });
+
+// Direct member identity for a preset, off the RUNNING task record
+// (trim-mcp-injection-per-post 2.2). A cron fire carries `sourceTag`
+// { fleetId, memberId } — authoritative, no scanning. The preset→member scan
+// above returns null unless attribution is a unique "preset" match, and that
+// is exactly why the member-patch branch (and the per-post MCP trimming inside
+// it) never ran for fleet cron fires: the cell logged "injection surface: 34
+// MCP server(s)" with no trim line and no member-* profile dir at all.
+// Only `running`/`queued` records count, so a finished fire cannot leave a
+// stale identity for the next chat turn on the same persona.
+//
+// FAIL-CLOSED on ambiguity (decision 2026-11-10, see
+// reports/attribution-preset-source-trace.md §8): the same preset can be on the
+// books twice (one persona holding posts in two fleets). Returning the first
+// match would hand this round ANOTHER post's memberId, which flows into
+// `memberTokenFor({ packId, memberId, … })` and lands in the private MCP
+// patch's Authorization header — someone else's deployment token baked into
+// this worker. Losing an identity is recoverable (caller falls back to the
+// shared patch, the documented pre-change behavior); wearing another member's
+// token is not. So >1 distinct pair ⇒ null, and the refusal is logged rather
+// than silent. This is the SAME direction as resolveAttribution's `ambiguous`.
+ctx.memberIdentityForPreset = (presetId) => {
+  if (!presetId) return null;
+  try {
+    const { identity, candidates } = pickMemberIdentity(engine.allRecords(), presetId);
+    if (identity) return identity;
+    if (candidates.length > 1) {
+      console.warn(
+        `[member-patch] preset ${presetId} 命中 ${candidates.length} 个岗位（${describeCandidates(candidates)}）；` +
+          `拒绝绑定身份，回落共享 patch（同名 preset 多岗时不在两者间猜）`,
+      );
+    }
+  } catch { /* identity is best-effort; the scan fallback still runs */ }
+  return null;
+};
 
 // Chat-lane team context (fix-external-team-chat-lane B1): a visitor chatting
 // with a fleet persona gets the TRIMMED team roster (identity + members +
@@ -1239,6 +1403,55 @@ ctx.takeFleetAttribution = (memberId) => {
   return fact;
 };
 
+// Report-rejection bridge (fix-fleet-report-delivery 1.1): when the flood gate
+// refuses a report, all the caller ever saw was a 429 in a tool result — the
+// turn row said nothing, so the ledger read "this post produced no report"
+// while the truth was "the server refused it". Live 2026-11-09 that mixed-up
+// reading cost a full forensic detour (the post's honest three-slot payload was
+// rejected whole and the empty row looked like a model failure). Same one-shot
+// discipline as the attribution fact above: stash at refusal, land on the turn
+// row when it ends.
+const fleetReportRejections = new Map();
+// Rolling window for the operator face (3.1/3.2): the stash above is one-shot
+// per turn and vanishes when the turn row is written, so it cannot answer "is
+// this post being refused repeatedly?" — that needs a window.
+const fleetReportRejectionLog = [];
+ctx.recordReportRejection = (memberId, fact) => {
+  if (!memberId || !fact) return;
+  fleetReportRejections.set(memberId, fact);
+  try {
+    recordRejection(fleetReportRejectionLog, { memberId, at: Date.now() });
+  } catch { /* the count must never fail the refusal path */ }
+};
+// The stash is keyed by whatever identity the refusal path actually had:
+//   • a FLOOD refusal happens after attribution succeeded ⇒ the member id;
+//   • an ATTRIBUTION refusal happens BEFORE a member exists ⇒ the live preset.
+// The recorder reads `job.sourceTag.memberId` (or the fleet origin) at turn end,
+// which is the member id — so a preset-keyed refusal would never be taken and
+// the whole point (making the refusal visible) would be lost. Hence take() tries
+// the member id first, then the preset, and clears whichever it found.
+ctx.takeReportRejection = (memberId, presetId = null) => {
+  for (const key of [memberId, presetId]) {
+    if (!key) continue;
+    const fact = fleetReportRejections.get(key);
+    if (fact) {
+      fleetReportRejections.delete(key);
+      return fact;
+    }
+  }
+  return null;
+};
+// Read-side: prune on read as well as on write, so a post that stopped being
+// refused ages out without a sweeper.
+ctx.reportRejectionStats = ({ windowMs, now = Date.now() } = {}) => {
+  try {
+    prune(fleetReportRejectionLog, windowMs ? { now, windowMs } : { now });
+    return summarizeRejections(fleetReportRejectionLog, windowMs ? { now, windowMs } : { now });
+  } catch {
+    return { total: 0, byMember: {} };
+  }
+};
+
 // Run ledger (agent-fleet-runs): the execution instance behind the cockpit's
 // live canvas and replay timeline. begin/end/settle are called from the
 // cron-runner seam; dispatch (routes/fleets.js) and the handoff trigger below
@@ -1286,7 +1499,13 @@ ctx.fleetTurnLedger = createFleetTurnLedger({
       const fleetId = job?.sourceTag?.fleetId ?? job?.origin?.fleet?.fleetId ?? null;
       const memberId = job?.sourceTag?.memberId ?? job?.origin?.fleet?.memberId ?? null;
       if (!fleetId || !memberId) return;
-      const status = outcome?.status ?? "failed";
+      // fix-fleet-memory-turn-title O10: the executors return { ok, ... } —
+      // there is no `status` field on the outcome (shapeTurnOutcome is the one
+      // that derives it). Reading `outcome?.status` here made every captured
+      // turn page a "回合失败", including the successes (production: 9 pages,
+      // 0 成功, while the ledger held 6 ok rows). Derive the same way the
+      // recorder does, from `ok`/`skipped`.
+      const status = outcome?.skipped === true ? "skipped" : outcome?.ok === true ? "ok" : "failed";
       // Turn fact anchor (add-fleet-memory-anchors D1): one header line binding
       // the memory page to the ledger row — "每一页记忆都知道自己是谁花的钱
       // 买的". Absent pieces stay blank (honest absence, never a 0).
@@ -1315,11 +1534,23 @@ ctx.fleetTurnLedger = createFleetTurnLedger({
   // The fleetContext memory section: the member ladder (add-member-knowledge-
   // profile) — own ∪ shared ∪ legacy f/ under one budget, gated by the
   // member's knowledge scope; null = section absent (degrade open).
+  // Merge lever (optimize-yongyi-read-surfaces 6.3): when on, the SDK asks the
+  // memory service for own+shared in ONE request instead of two — one root
+  // read, one vector decode, one budget. Off by default and inert on an older
+  // client: `mergeOwnShared` is simply ignored by a client that predates it, so
+  // flipping this env var can never change behavior until the newer client is
+  // installed. Keeping the lever off is also the rollback: the three-segment
+  // path stays the default and stays tested.
+  const mergeOwnShared = String(process.env.FD_MEMORY_DIGEST_MERGE_OWN_SHARED ?? "") === "1";
   ctx.fleetMemoryDigest = async (fleetId, memberTitle, memberId = null, scope = "own+shared") => {
     const m = await memoryFor();
     if (!m) return null;
     if (scope === "off") return null;
-    const out = await m.readDigest(fleetId, memberId ?? memberTitle ?? "", memberTitle ?? "", { budget: 1200, scope });
+    const out = await m.readDigest(fleetId, memberId ?? memberTitle ?? "", memberTitle ?? "", {
+      budget: 1200,
+      scope,
+      ...(mergeOwnShared ? { mergeOwnShared: true } : {}),
+    });
     return typeof out?.block === "string" && out.block.trim() ? out.block : null;
   };
 }
@@ -1372,12 +1603,23 @@ ctx.recordFleetTurnEvent = (job, outcome, meta) => {
     // a turn that filed no report leaves the detail byte-for-byte unchanged.
     const memberId = job?.sourceTag?.memberId ?? job?.origin?.fleet?.memberId ?? null;
     const attributionFact = memberId ? ctx.takeFleetAttribution?.(memberId) ?? null : null;
-    const shapedOutcome = attributionFact
+    // Report rejection rides the same row (fix-fleet-report-delivery 1.1): a
+    // refused report is a fact ABOUT this turn, and the ledger must carry it —
+    // otherwise "no report landed" and "the server dropped it" look identical.
+    // The preset is passed as the fallback key: an ATTRIBUTION refusal has no
+    // member id to stash under (see takeReportRejection), and without this the
+    // 2026-11-10 bet-post refusals stayed invisible.
+    const reportRejection = ctx.takeReportRejection?.(memberId, job?.preset ?? null) ?? null;
+    const detailFacts = {
+      ...(attributionFact ? { attribution: attributionFact } : {}),
+      ...(reportRejection ? { reportRejected: reportRejection } : {}),
+    };
+    const shapedOutcome = Object.keys(detailFacts).length
       ? {
           ...outcome,
           detail: {
             ...(outcome?.detail && typeof outcome.detail === "object" ? outcome.detail : {}),
-            attribution: attributionFact,
+            ...detailFacts,
           },
         }
       : outcome;
@@ -1504,8 +1746,40 @@ await Promise.all([
     // the fire explicitly — never a silent empty-context patrol. The decision
     // digest (agent-fleet-decision-lane) rides the same segment slot: this
     // post's undelivered resolutions, their own block, absent when empty.
-    renderFleetContext: (sourceTag, task) =>
+    // Workspace hygiene fact (fix-fleet-workspace-hygiene): one readdir per
+    // call, cached for a minute — the patrol tail quotes it so a post can see
+    // what its round-file habit already cost. Read-only, bounded, never throws.
+    workspaceHygiene: (() => {
+      let cached = { at: 0, value: null };
+      return () => {
+        const now = Date.now();
+        if (now - cached.at < 60_000) return cached.value;
+        try {
+          const fsMod = require("node:fs");
+          const p = require("node:path");
+          const root = ctx.dshBridge?.getCwd?.() || process.cwd();
+          let files = 0;
+          let bytes = 0;
+          let ownFiles = 0;
+          for (const entry of fsMod.readdirSync(root, { withFileTypes: true })) {
+            if (!entry.isFile()) continue;
+            files += 1;
+            try { bytes += fsMod.statSync(p.join(root, entry.name)).size; } catch { /* raced */ }
+            if (/^(DUTYLOG|BOARD-ENTRY|TICKET-DISPATCH|CHECKPOINT|BRIEF)-/i.test(entry.name)) ownFiles += 1;
+          }
+          cached = { at: now, value: { files, bytes, ownFiles } };
+        } catch {
+          cached = { at: now, value: null }; // unreadable workspace → no line
+        }
+        return cached.value;
+      };
+    })(),
+    renderFleetContext: (sourceTag, task, opts) =>
       buildFleetContext(sourceTag, task, {
+        // add-fleet-edge-context D2: "patrol" (cadence template) vs "edge"
+        // (dispatch/接棒/扇出/唤醒). Same fleet view; edge drops the patrol
+        // discipline tail and never consumes the decision-delivery channel.
+        mode: opts?.mode === "edge" ? "edge" : "patrol",
         db: getFleetDatabase(),
         deriveStatuses: deriveFleetStatuses,
         decisionDigest: (fleetId, memberId) => {
@@ -1523,6 +1797,8 @@ await Promise.all([
         // memory off/scope/budget and the collection binding in one lookup;
         // absent = platform defaults.
         knowledgeProfile: ctx.fleetKnowledgeProfile ?? null,
+        // Workspace hygiene fact for the patrol tail (fix-fleet-workspace-hygiene).
+        workspaceHygiene: () => ctx.workspaceHygiene?.() ?? null,
       }),
   }),
 ]);
@@ -1592,7 +1868,14 @@ attachDelegationAggregator(ctx).rearm();
     if (!personaPreset || memberPatchCache.has(personaPreset)) return memberPatchCache.get(personaPreset) ?? null;
     let out = null;
     try {
-      const identity = ctx.resolveFleetIdentity?.(personaPreset) ?? null;
+      // The cron path already KNOWS the member: `sourceTag` carries
+      // { fleetId, memberId } straight off the task record. Preferring it over
+      // the preset→member scan matters because that scan returns null whenever
+      // attribution is not a unique "preset" match — which is why this whole
+      // branch (and therefore per-post MCP trimming) never ran for fleet cron
+      // fires. Falls back to the scan for the chat lane, where no task exists.
+      const taskIdentity = ctx.memberIdentityForPreset?.(personaPreset) ?? null;
+      const identity = taskIdentity ?? ctx.resolveFleetIdentity?.(personaPreset) ?? null;
       if (identity?.fleetId && identity?.memberId) {
         const cfg = cellMemoryConfig(process.env);
         const owner = ctx.runtimeOwnerEmail ?? null;
@@ -1601,7 +1884,23 @@ attachDelegationAggregator(ctx).rearm();
           const memOn = kp?.memory?.enabled ?? true;
           const token = memOn ? await memberTokenFor(cfg, { packId: identity.fleetId, memberId: identity.memberId, ownerEmail: owner }) : null;
           const collections = (kp?.collections ?? []).map((r) => r.slice("library:".length));
-          const { writeMemberMcpPatch } = await import("./dsh-profile.js");
+          const { writeMemberMcpPatch, faceForPresetFromPacks } = await import("./dsh-profile.js");
+          // Per-post server trimming (trim-mcp-injection-per-post 2.2): resolve
+          // the preset's declared MCP face from the installed packs and hand it
+          // in. Without this the writer's safety valve keeps all 34 servers —
+          // live 2026-11-10 the cell logged "injection surface: 34 MCP
+          // server(s)" with no trim, because this call site passed nothing.
+          let faceForPreset = null;
+          try {
+            const db = await import("./db.js");
+            if (db.isDbReady()) {
+              const packs = db.listInstalledPacks();
+              faceForPreset = (preset) => faceForPresetFromPacks(packs, preset);
+            }
+          } catch (e) {
+            console.warn(`[member-patch] face derivation failed for ${personaPreset} (keeping full composition): ${e?.message || e}`);
+            faceForPreset = null;
+          }
           out = await writeMemberMcpPatch({
             personaPreset,
             memoryToken: token,
@@ -1609,6 +1908,7 @@ attachDelegationAggregator(ctx).rearm();
             ownerEmail: owner,
             userGroups: null,
             agentPreset: personaPreset,
+            faceForPreset,
           });
         }
       }
@@ -1728,6 +2028,30 @@ engine.setMandateGate((task) => {
     return { ok: true };
   }
 });
+// Fleet fairness (split-meta-team-queue-capacity D3): the engine must not own
+// the question "which fleets are internal meta teams" — that list changes as
+// teams come and go, and hard-coding names in the queue would rot. The fleet
+// record is the authority here; the resolver below reads it, and a broken read
+// degrades to "normal fleet" (never throws, never blocks dispatch).
+//
+// Source of truth: a fleet is meta when its own record says so. Until the UI
+// grows that field, `FLEET_META_IDS` (comma-separated fleet ids) is the
+// bootstrap — explicitly configuration, not code.
+engine.setMetaFleetResolver((fleetId) => {
+  if (!fleetId) return false;
+  const configured = String(process.env.FLEET_META_IDS || "")
+    .split(",")
+    .map((x) => x.trim())
+    .filter(Boolean);
+  if (configured.includes(fleetId)) return true;
+  try {
+    const fleet = getFleetDatabase().getFleet(fleetId);
+    return fleet?.internal === true || fleet?.meta === true;
+  } catch {
+    return false;
+  }
+});
+
 // Inbound disposition seam for bots.js guard drops (size/rate) — fire-and-
 // forget, failure never touches the chat path.
 ctx.recordSignalDisposition = (botId, entry) => {
@@ -1827,3 +2151,5 @@ async function shutdown() {
 }
 process.on("SIGINT", shutdown);
 process.on("SIGTERM", shutdown);
+// The satellite host owns child processes; they must not outlive the cell.
+process.on("exit", () => { try { void ctx.mcpSatelliteHost?.stop?.(); } catch { /* best-effort */ } });

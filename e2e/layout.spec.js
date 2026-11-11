@@ -55,12 +55,26 @@ let userCookie;
 // add-agent-builder-workspace 3.1: `blueprints` retires from the FACTORY nav
 // (the workspace owns the route; /blueprints redirects) — so it is absent from
 // the baseline snapshot below while every other registry slug stays.
-const ALL_NAV = ["chat", "knowledge", "resources", "memory", "agents", "apps", "tasks", "fleets", "machines", "zhiyu", "fleet"];
-const BROWSER_NAV = ["chat", "knowledge", "resources", "memory", "agents", "apps", "tasks", "fleets", "machines", "zhiyu"];
+// restructure-yizuo-ia: registry order (six top-level entries / four families —
+// chat · 知识 · 构建 · 运行 · 自动化 · 接入). `tuning` and `channels` gained
+// doors; `channels` left Settings for the nav container.
+const ALL_NAV = [
+  "chat", "knowledge", "resources", "memory", "agents", "tuning",
+  "fleets", "machines", "fleet", "tasks", "apps", "channels", "zhiyu",
+];
+const BROWSER_NAV = ALL_NAV.filter((slug) => slug !== "fleet");
+// 12 settings sections; branding/roles/layout are admin-only → filtered for a
+// non-admin resolver, and `pairing` replaced devices + wechat-app while
+// `diagnostics` folded into `status`.
+// The non-admin settings view, in registry order (packages/core/src/lib/surfaces.ts
+// SETTINGS_SURFACES). `roles`/`layout`/`branding` carry `adminOnly` and are absent
+// here, which is why the count is 9 and not the registry's 12. Kept in step with
+// the registry: mcp/plugins left for the materials market, mandate + mandate-intake
+// arrived with the personal-mandate work (this list had gone stale against both).
 const ALL_SETTINGS = [
-  "general", "account", "wechat-app", "devices", "connections", "mcp", "plugins",
-  "models", "channels", "diagnostics", "status",
-]; // branding/roles/layout are admin-only → filtered; plugins rides (dsh supply)
+  "general", "account", "pairing", "connections",
+  "models", "delegation", "mandate", "mandate-intake", "status",
+];
 
 async function api(pathname, { method = "GET", cookie, body } = {}) {
   const headers = {};
@@ -173,10 +187,12 @@ test.describe("workbench layout (logto mode)", () => {
     expect(cfg.status).toBe(200);
     expect(cfg.json.resolvedLayout.nav).toEqual(ALL_NAV);
     expect(cfg.json.resolvedLayout.settings).toEqual(ALL_SETTINGS);
-    // add-agent-builder-hub: the hub's four areas; the market gate moved to
-    // the supply cabinet client-side, so a market-less deployment keeps the
-    // full set. Apps stays retired from every factory preset.
-    expect(cfg.json.resolvedLayout.agentsTabs).toEqual(["build", "supply", "creations", "tuning"]);
+    // restructure-yizuo-ia: `/agents` is the single pack doorway with market +
+    // mine; the retired hub slugs stay alias-only. The marketplace predicate
+    // gates the 市场 TAB (not the page), and this harness runs without
+    // PACK_MARKETPLACE, so 我的 survives alone — installed packs and creator
+    // drafts are local state.
+    expect(cfg.json.resolvedLayout.agentsTabs).toEqual(["agents", "tools", "skills", "plugins", "mine"]);
   });
 
   test("the sidebar renders exactly the resolved tab set (baseline)", async ({ page, context }) => {
@@ -218,11 +234,10 @@ test.describe("workbench layout (logto mode)", () => {
     expect(cfg.json.resolvedLayout.settings).toEqual([
       "general",
       "account",
-      "wechat-app",
-      "devices",
+      "pairing",
       "connections",
     ]);
-    expect(cfg.json.resolvedLayout.agentsTabs).toEqual(["build", "supply", "creations", "tuning"]);
+    expect(cfg.json.resolvedLayout.agentsTabs).toEqual(["agents", "tools", "skills", "plugins", "mine"]);
   });
 
   test("the sidebar reflects the narrowed layout on the next load", async ({ page, context }) => {
@@ -299,9 +314,11 @@ test.describe("workbench layout (logto mode)", () => {
     expect(after.json.resolvedLayout.nav).not.toContain("tasks");
   });
 
-  test("a hidden Agents nav tab keeps /agents deep links resolving (builder hub)", async ({ page, context }) => {
+  test("a hidden Agents nav tab keeps /agents deep links resolving (market facade)", async ({ page, context }) => {
     // add-agent-builder-hub 4.2: deployment-hide the Agents tab entirely; the
-    // hub route survives hiding (hidden surfaces keep their routes).
+    // route survives hiding (hidden surfaces keep their routes). W2 teardown
+    // (0eb48a0d0): /agents now renders AgentMarketPage (the four-zone hub is
+    // dissolved) — the route-resolves assertion rides the facade's testids.
     const hide = await api("/api/layout/config", { method: "PUT", cookie: adminCookie, body: { hidden: ["tasks", "apps", "agents"] } });
     expect(hide.status).toBe(200);
 
@@ -310,9 +327,8 @@ test.describe("workbench layout (logto mode)", () => {
     await page.goto(`${BASE}/chat`);
     await expect(page.getByTestId("sidebar")).toBeVisible();
     await expect(page.getByTestId("nav-agents")).toHaveCount(0);
-    await page.goto(`${BASE}/agents?tab=supply`);
-    await expect(page.getByTestId("agents-page")).toBeVisible({ timeout: 15000 });
-    await expect(page.getByTestId("supply-section")).toBeVisible();
+    await page.goto(`${BASE}/agents`);
+    await expect(page.getByTestId("agent-market-page")).toBeVisible({ timeout: 15000 });
 
     // Restore the chain's state for any later steps.
     const restore = await api("/api/layout/config", { method: "PUT", cookie: adminCookie, body: { hidden: ["tasks", "apps"] } });

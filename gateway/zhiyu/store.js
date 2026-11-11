@@ -34,6 +34,7 @@ export function createZhiyuStore({ file }) {
     day_stamp TEXT,
     day_turns INTEGER NOT NULL DEFAULT 0,
     proactive_greeting INTEGER NOT NULL DEFAULT 0,
+    billing_mode TEXT NOT NULL DEFAULT 'billed',
     last_activity_at INTEGER NOT NULL,
     created_at INTEGER NOT NULL,
     ended_at INTEGER
@@ -41,6 +42,13 @@ export function createZhiyuStore({ file }) {
   // Pre-existing files lack the column (added 2026-10-27, polish batch 3).
   if (!db.prepare(`SELECT 1 FROM pragma_table_info('zy_rooms') WHERE name = 'proactive_greeting'`).get()) {
     db.exec(`ALTER TABLE zy_rooms ADD COLUMN proactive_greeting INTEGER NOT NULL DEFAULT 0`);
+  }
+  // Showcase rooms (declare-zhiyu-keyless-showcase-rooms): rooms that run on
+  // free quota on purpose. 'billed' = keys required (default, unchanged);
+  // 'showcase' = a keyless seat may answer and its turn is recorded as an
+  // EXPECTED unbilled row instead of a configuration gap.
+  if (!db.prepare(`SELECT 1 FROM pragma_table_info('zy_rooms') WHERE name = 'billing_mode'`).get()) {
+    db.exec(`ALTER TABLE zy_rooms ADD COLUMN billing_mode TEXT NOT NULL DEFAULT 'billed'`);
   }
 
   // Members: the authorization carrier (D-D). kind user|facade|agent; ref is
@@ -147,6 +155,14 @@ export function createZhiyuStore({ file }) {
     created_at INTEGER NOT NULL,
     UNIQUE (room_id, fleet_id)
   )`);
+  // Event watermark (fix-zhiyu-room-lifecycle-and-bridge-watermark D1): the
+  // "already flowed into this room" marker for the bridge, kept on the
+  // subscription row so it shares the subscription's lifetime. A process
+  // restart, a replaced sample object or an overlapping tick can therefore no
+  // longer re-emit an event that already landed. NULL = never baselined.
+  if (!db.prepare(`SELECT 1 FROM pragma_table_info('zy_fleet_subs') WHERE name = 'watermark'`).get()) {
+    db.exec(`ALTER TABLE zy_fleet_subs ADD COLUMN watermark TEXT`);
+  }
 
   db.exec(`CREATE TABLE IF NOT EXISTS zy_room_messages (
     room_id TEXT NOT NULL,
@@ -161,6 +177,20 @@ export function createZhiyuStore({ file }) {
     reply_to_seq INTEGER,
     created_at INTEGER NOT NULL,
     PRIMARY KEY (room_id, seq)
+  )`);
+  // Retention sweep source (fix-…-bridge-watermark): "ended rooms' non-dialogue
+  // rows older than N days". The primary key already covers (room_id, seq);
+  // this one keeps the age filter off a full scan.
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_zy_room_messages_kind_created ON zy_room_messages (kind, created_at)`);
+  // Small key/value scratch space for "when did the last housekeeping run"
+  // markers. It exists so periodic jobs survive pod restarts: production pods
+  // here live 20–35 minutes, so any "run N minutes after boot" schedule may
+  // never fire (2026-11-10: the retention sweep's 1-hour boot delay would have
+  // been reset by every rollout and never run at all).
+  db.exec(`CREATE TABLE IF NOT EXISTS zy_meta (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
   )`);
 
   const now = () => Date.now();
@@ -210,6 +240,7 @@ export function createZhiyuStore({ file }) {
       dailyBudgetTurns: r.daily_budget_turns,
       dayTurns: r.day_turns,
       proactiveGreeting: Boolean(r.proactive_greeting),
+      billingMode: r.billing_mode === "showcase" ? "showcase" : "billed",
       lastActivityAt: r.last_activity_at,
       createdAt: r.created_at,
       endedAt: r.ended_at,
@@ -297,10 +328,13 @@ export function createZhiyuStore({ file }) {
       );
       return roomPublic(q.roomById.get(roomId));
     },
-    roomPatch(roomId, { title, replyCap, idleMinutes }) {
+    roomPatch(roomId, { title, replyCap, idleMinutes, billingMode }) {
       if (title !== undefined) db.prepare(`UPDATE zy_rooms SET title = ? WHERE id = ?`).run(title, roomId);
       if (replyCap !== undefined) db.prepare(`UPDATE zy_rooms SET reply_cap = ? WHERE id = ?`).run(replyCap, roomId);
       if (idleMinutes !== undefined) db.prepare(`UPDATE zy_rooms SET idle_minutes = ? WHERE id = ?`).run(idleMinutes, roomId);
+      if (billingMode !== undefined) {
+        db.prepare(`UPDATE zy_rooms SET billing_mode = ? WHERE id = ?`).run(billingMode === "showcase" ? "showcase" : "billed", roomId);
+      }
       return roomPublic(q.roomById.get(roomId));
     },
     roomSetDailyBudget(roomId, turns) {
@@ -593,8 +627,15 @@ export function createZhiyuStore({ file }) {
         .map((r) => this._fleetSubPublic(r));
     },
     fleetSubsAll() {
+      // Room status rides along (D4): the bridge gates on it, and a subscription
+      // view without its room's state is how "events into an ended room"
+      // happened in the first place.
       return db
-        .prepare(`SELECT * FROM zy_fleet_subs ORDER BY created_at`)
+        .prepare(
+          `SELECT s.*, r.status AS room_status FROM zy_fleet_subs s
+           LEFT JOIN zy_rooms r ON r.id = s.room_id
+           ORDER BY s.created_at`,
+        )
         .all()
         .map((r) => this._fleetSubPublic(r));
     },
@@ -604,8 +645,68 @@ export function createZhiyuStore({ file }) {
       db.prepare(`DELETE FROM zy_fleet_subs WHERE room_id = ? AND id = ?`).run(roomId, subId);
       return this._fleetSubPublic(row);
     },
+    // Consume one sampling round for one subscription (D2). `consume(current)`
+    // receives the persisted watermark (or null on first sight) and returns
+    // `{ rows:[{kind,content,meta}], next }` — the rows that are genuinely new
+    // (rendered + rate-limited by the caller) and the watermark to persist.
+    // Rows and watermark move inside one transaction, and the watermark update
+    // is conditional on the value we read, so a racing writer rolls back
+    // instead of double-writing the same event.
+    fleetSubConsume(roomId, fleetId, consume) {
+      const tx = db.transaction(() => {
+        const row = db
+          .prepare(`SELECT id, watermark FROM zy_fleet_subs WHERE room_id = ? AND fleet_id = ?`)
+          .get(roomId, fleetId);
+        if (!row) return { ok: false, reason: "no-sub" };
+        let current = null;
+        if (row.watermark) {
+          try {
+            current = JSON.parse(row.watermark);
+          } catch {
+            current = null; // unreadable watermark = never baselined, never fatal
+          }
+        }
+        const decision = consume(current);
+        if (!decision) return { ok: true, written: 0, watermark: current };
+        const rows = decision.rows ?? [];
+        for (const r of rows) {
+          const seq = q.maxSeq.get(roomId).m + 1;
+          db.prepare(
+            `INSERT INTO zy_room_messages
+             (room_id, seq, kind, sender_member_id, from_agent, visibility, content, meta, provenance, reply_to_seq, created_at)
+             VALUES (?, ?, ?, NULL, 0, 'shared', ?, ?, 'fleet-room-bridge', NULL, ?)`,
+          ).run(roomId, seq, r.kind ?? "system", r.content ?? "", r.meta ? JSON.stringify(r.meta) : null, r.createdAt ?? now());
+        }
+        const next = decision.next ?? current;
+        const nextJson = next === null ? null : JSON.stringify(next);
+        const changed = db
+          .prepare(`UPDATE zy_fleet_subs SET watermark = ? WHERE id = ? AND COALESCE(watermark, '') = ?`)
+          .run(nextJson, row.id, row.watermark ?? "").changes;
+        if (!changed) {
+          const err = new Error("watermark race");
+          err.code = "WATERMARK_RACE";
+          throw err;
+        }
+        return { ok: true, written: rows.length, watermark: next };
+      });
+      try {
+        return tx();
+      } catch (err) {
+        if (err?.code === "WATERMARK_RACE") return { ok: false, reason: "race" };
+        throw err;
+      }
+    },
     _fleetSubPublic(r) {
-      return { id: r.id, roomId: r.room_id, fleetId: r.fleet_id, fleetName: r.fleet_name, ownerEmail: r.owner_email, createdAt: r.created_at };
+      return {
+        id: r.id,
+        roomId: r.room_id,
+        fleetId: r.fleet_id,
+        fleetName: r.fleet_name,
+        ownerEmail: r.owner_email,
+        createdAt: r.created_at,
+        roomStatus: r.room_status ?? null,
+        watermark: r.watermark ?? null,
+      };
     },
 
     // ── Messages ────────────────────────────────────────────────────────────
@@ -653,6 +754,76 @@ export function createZhiyuStore({ file }) {
         )
         .all(roomId, afterSeq, viewerMemberId ? `private:${viewerMemberId}` : "\u0000", limit);
       return rows.map((m) => this._messagePublic(m));
+    },
+    // Backward window (fix-…-bridge-watermark D6): `seq < beforeSeq`, newest
+    // last. Visibility filtering is identical to messagesAfter, so paging can
+    // neither leak someone else's private row nor hide the caller's own.
+    messagesBefore(roomId, beforeSeq, { viewerMemberId = null, limit = 200 } = {}) {
+      const rows = db
+        .prepare(
+          `SELECT * FROM zy_room_messages
+           WHERE room_id = ? AND seq < ?
+             AND (visibility = 'shared' OR visibility = ?)
+           ORDER BY seq DESC LIMIT ?`,
+        )
+        .all(roomId, beforeSeq, viewerMemberId ? `private:${viewerMemberId}` : "\u0000", limit);
+      return rows.reverse().map((m) => this._messagePublic(m));
+    },
+    // First-screen window: the last `n` visible rows, still ascending.
+    messagesTail(roomId, n = 200, opts = {}) {
+      return this.messagesBefore(roomId, Number.MAX_SAFE_INTEGER, { ...opts, limit: n });
+    },
+    // Retention (spec: 空间历史的有界保留). Only ENDED rooms' non-dialogue rows
+    // age out — human/agent rows and every private row are product assets that
+    // need an explicit delete, never a timeout. dryRun counts without touching.
+    pruneRoomSystemRows({ olderThanMs, dryRun = false, batch = 2000 } = {}) {
+      const threshold = now() - olderThanMs;
+      const where = `room_id IN (SELECT id FROM zy_rooms WHERE status = 'ended')
+                       AND kind IN ('system', 'event')
+                       AND created_at < ?`;
+      const matched = db.prepare(`SELECT COUNT(*) AS n FROM zy_room_messages WHERE ${where}`).get(threshold).n;
+      if (dryRun) return { matched, deleted: 0, dryRun: true };
+      const del = db.prepare(
+        `DELETE FROM zy_room_messages WHERE rowid IN (
+           SELECT rowid FROM zy_room_messages WHERE ${where} LIMIT ?
+         )`,
+      );
+      let deleted = 0;
+      // Bounded batches: one giant delete would hold the single writer for the
+      // whole sweep and stall room traffic behind it.
+      for (;;) {
+        const n = del.run(threshold, batch).changes;
+        deleted += n;
+        if (n < batch) break;
+      }
+      return { matched, deleted, dryRun: false };
+    },
+    // Housekeeping marker (see zy_meta above). Used by the retention sweep so
+    // "last run" survives pod restarts instead of being anchored to boot time.
+    metaGet(key) {
+      const row = db.prepare(`SELECT value FROM zy_meta WHERE key = ?`).get(key);
+      return row ? row.value : null;
+    },
+    metaSet(key, value) {
+      db.prepare(
+        `INSERT INTO zy_meta (key, value, updated_at) VALUES (?, ?, ?)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+      ).run(key, String(value), now());
+      return String(value);
+    },
+    // One retention tick: run only when the last run is older than
+    // `minIntervalMs` (or never ran). Persisting the marker — rather than
+    // scheduling "N minutes after boot" — is what makes the sweep survive the
+    // frequent rollouts; a pod that lives 25 minutes still contributes its tick.
+    retentionTick({ olderThanMs, minIntervalMs = 20 * 60 * 60 * 1000, key = "retention_last_run" } = {}) {
+      const last = Number(this.metaGet(key) ?? 0) || 0;
+      const nowTs = now();
+      if (last && nowTs - last < minIntervalMs) {
+        return { ran: false, sinceLastMs: nowTs - last };
+      }
+      const out = this.pruneRoomSystemRows({ olderThanMs });
+      this.metaSet(key, String(nowTs));
+      return { ran: true, ...out };
     },
     _messagePublic(m) {
       return {
