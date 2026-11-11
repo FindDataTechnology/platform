@@ -40,3 +40,18 @@
 - [x] 6.4 测试 16（高水位优先，0.47 而非 1.56）与 17（无高水位时退回累加值）
 - [x] 6.5 反向验证：去掉高水位分支 → 用例 16 必红（pass 16 / fail 1），还原后 17/17
 - [x] 6.6 相邻套件回归：`test-fleet-context-pressure` 22/22、`test-fleet-turn-events` 15/15、`test-turn-metering` 7/7
+
+## 7. 归因明细要能回答「谁把窗口撑满的」（2026-11-11 第三轮）
+
+- [x] 7.1 采集器记录**第一个请求**的计费输入（`firstInputTokens`），与高水位 `lastInputTokens` 并列
+- [x] 7.2 两条车道都把它带进归因 facts（串行链 error 分支 / worker 车道）
+- [x] 7.3 `detail` 同时落 `firstInputTokens` 与 `lastInputTokens`，缺失则不写
+- [x] 7.4 测试 18：起点≈顶点（基线装不下）与起点小、顶点高（单个工具撑爆）两种形状可分
+- [x] 7.5 反向验证：去掉该字段 → 用例 18 必红（pass 17 / fail 1），还原后 18/18
+- [x] 7.6 相邻套件回归：`test-fleet-context-pressure` 22/22、`test-fleet-turn-events` 15/15、`test-fleet-turn-budget` 9/9
+
+## 8. 为什么需要 7（现场动机）
+
+`hotel-watch-scout` 每轮都溢出（`lastInputTokens` 135k–187k vs 窗口 128k），但**模板只有 92 token**，
+且 `usageSteps=2` 时就已经 187k。账本原先只有顶点没有起点，于是「基线本身就装不下」与
+「某个工具一次返回巨大」两种病因**无法区分**，处置（缩输入 vs 拆任务）也就选不出来。

@@ -240,6 +240,13 @@ export function collectTurn(ctx, sessionId, timeoutMs, activeTurns, collectors =
     let contextWindow = null;
     let lastInputTokens = 0;
     let usageSteps = 0;
+    // The FIRST request's billed input (2026-11-11). `lastInputTokens` is a
+    // high-water mark, so a round that dies at 187k cannot say whether it
+    // STARTED near the ceiling (baseline context too big) or was pushed there
+    // by one huge tool reply. Measured motivation: hotel-watch-scout overflows
+    // at 2 steps with a 92-token prompt template — the ledger could show the
+    // wall but not what filled it, so the cure could not be chosen.
+    let firstInputTokens = null;
     // 早停的"到点复判"定时器（见 maybeEarlyStop）。
     let earlyStopTimer = null;
     const settle = (fn, arg) => {
@@ -345,7 +352,7 @@ export function collectTurn(ctx, sessionId, timeoutMs, activeTurns, collectors =
         compactions,
         reported,
         hasOutput: Boolean(text),
-        facts: { contextWindow, lastInputTokens, usageSteps },
+        facts: { contextWindow, lastInputTokens, usageSteps, firstInputTokens },
         steps: toolBlocks.length,
         toolResults: toolBlocks.filter((b) => b.result !== undefined).length,
       }) ?? err.detail;
@@ -370,7 +377,7 @@ export function collectTurn(ctx, sessionId, timeoutMs, activeTurns, collectors =
           // Overflow evidence rides every normal close too, so a failure that
           // arrives later (the upstream error is reported on this same payload)
           // carries the wall it hit.
-          contextWindow, lastInputTokens, usageSteps,
+          contextWindow, lastInputTokens, usageSteps, firstInputTokens,
         });
       }
       // A user-questions ask in an unattended session (scheduled task or
@@ -404,6 +411,7 @@ export function collectTurn(ctx, sessionId, timeoutMs, activeTurns, collectors =
           const u = chunk.usage ?? {};
           const billed = (Number(u.inputTokens ?? u.input ?? 0) || 0) + (Number(u.cacheReadTokens ?? u.cacheRead ?? 0) || 0);
           if (billed > lastInputTokens) lastInputTokens = billed;
+          if (firstInputTokens === null) firstInputTokens = billed;
           usageSteps += 1;
         }
         return;
@@ -449,6 +457,7 @@ export function collectTurn(ctx, sessionId, timeoutMs, activeTurns, collectors =
           const step = normalizeUsage(usage);
           const billed = step ? (step.input ?? 0) + (step.cacheReadTokens ?? 0) : 0;
           if (billed > lastInputTokens) lastInputTokens = billed;
+          if (firstInputTokens === null) firstInputTokens = billed;
           usageSteps += 1;
           maybePreemptOverflow();
         }
@@ -603,6 +612,10 @@ export function contextPressureDetail(error, { compactions = 0, reported = false
     // ABSENT rather than defaulted: a null contextWindow means the runtime never
     // told us its capacity, which is different from "the window is 128k".
     ...(Number.isFinite(facts?.lastInputTokens) ? { lastInputTokens: facts.lastInputTokens } : {}),
+    // Where the round STARTED, next to where it ended (2026-11-11): the pair is
+    // what separates "this post's baseline never fits" from "one tool reply
+    // blew it up". Absent when the runtime reported no usage at all.
+    ...(Number.isFinite(facts?.firstInputTokens) ? { firstInputTokens: facts.firstInputTokens } : {}),
     ...(Number.isFinite(facts?.contextWindow) ? { contextWindow: facts.contextWindow } : {}),
     ...(Number.isFinite(facts?.usageSteps) ? { usageSteps: facts.usageSteps } : {}),
     ...(Number.isFinite(steps) ? { steps } : {}),
@@ -702,6 +715,9 @@ export async function attributeFailureAndSalvage(ctx, {
   contextWindow = null,
   lastInputTokens = 0,
   usageSteps = 0,
+  // The first request's billed input: lets the ledger separate "the baseline
+  // context was already near the ceiling" from "one tool reply pushed it over".
+  firstInputTokens = null,
   steps = null,
   toolResults = null,
   priorCacheRead = null,
@@ -710,7 +726,7 @@ export async function attributeFailureAndSalvage(ctx, {
     compactions,
     reported,
     hasOutput: Boolean(text),
-    facts: { contextWindow, lastInputTokens, usageSteps },
+    facts: { contextWindow, lastInputTokens, usageSteps, firstInputTokens },
     steps,
     toolResults,
     priorCacheRead,
@@ -1335,6 +1351,7 @@ export async function runPersonaTurn(ctx, job, timeoutMs, activeTurns, { started
           contextWindow: out.contextWindow ?? null,
           lastInputTokens: out.lastInputTokens ?? 0,
           usageSteps: out.usageSteps ?? 0,
+          firstInputTokens: out.firstInputTokens ?? null,
           steps: out.steps ?? null,
           toolResults: out.toolResults ?? null,
         });

@@ -267,3 +267,24 @@ test("17. rows written before the column existed still attribute, from the sums"
   assert.equal(ev.detail.priorBasis, "input");
   assert.equal(ev.detail.cause, "history_accumulation");
 });
+
+test("18. 明细里同时有「起点」与「顶点」，才能区分基线过大与工具撑爆", async () => {
+  const { contextPressureDetail } = await import(path.join(here, "../server/cron-runner.js"));
+  const withFirst = contextPressureDetail("pi-ai detected context overflow for model \"m\"", {
+    facts: { contextWindow: 128000, lastInputTokens: 172611, usageSteps: 3, firstInputTokens: 168000 },
+  });
+  assert.equal(withFirst.firstInputTokens, 168000, "起点必须落库：否则分不清是基线大还是一步撑爆");
+  assert.equal(withFirst.lastInputTokens, 172611);
+  // 起点与顶点接近 ⇒ 基线本来就装不下（hotel-watch-scout 的形状）
+  assert.ok(withFirst.firstInputTokens > 128000 * 1.2);
+  // 没报过用量就不写这个键（absent stays absent）
+  const noFirst = contextPressureDetail("pi-ai detected context overflow for model \"m\"", {
+    facts: { contextWindow: 128000, lastInputTokens: 140000, usageSteps: 2 },
+  });
+  assert.equal(noFirst.firstInputTokens, undefined);
+  // 反例形状：起点很小、顶点很高 ⇒ 单个工具返回撑爆
+  const toolBlewUp = contextPressureDetail("pi-ai detected context overflow for model \"m\"", {
+    facts: { contextWindow: 128000, lastInputTokens: 170000, usageSteps: 2, firstInputTokens: 4000 },
+  });
+  assert.equal(toolBlewUp.firstInputTokens, 4000);
+});

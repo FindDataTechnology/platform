@@ -340,6 +340,9 @@ export function attachWorkerPool(ctx, { spawnBridge = null, idleReapMs = IDLE_RE
           contextWindow: Number.isFinite(result.contextWindow) ? result.contextWindow : null,
           lastInputTokens: Number.isFinite(result.lastInputTokens) ? result.lastInputTokens : 0,
           usageSteps: Number.isFinite(result.usageSteps) ? result.usageSteps : 0,
+          // Where the round started, so the worker lane can answer the same
+          // question the serial chain can: baseline too big, or one tool reply?
+          firstInputTokens: Number.isFinite(result.firstInputTokens) ? result.firstInputTokens : null,
           steps: Array.isArray(result.toolBlocks) ? result.toolBlocks.length : null,
         });
       } catch { /* attribution never changes the round's outcome */ }
