@@ -261,7 +261,7 @@ interface State {
   // 人还没填时就返回「挂起中」（dsh 的 MCP 调用有 60s 硬超时，等人天然超过它），
   // 于是答案是在之后由 settled 事件送到的——卡片要能显示真正的终态与所填的值，
   // 就不能只依赖工具结果。这里是收到过终态的 requestId → {state, values}。
-  settledInputRequests: Record<string, { state: string; values: Record<string, unknown> | null }>;
+  settledInputRequests: Record<string, { state: string; values: Record<string, unknown> | null; toolCallId?: string }>;
   // True while the remainder of a dismissed run (user stop, or a socket drop
   // mid-stream) must be ignored. dsh has no interrupt RPC, so "stop" is a
   // view-level finalize; without this flag the orphaned run's late events
@@ -1185,13 +1185,16 @@ export const useChatStore = create<State>((set) => ({
           // 落终态：从「待答」投影里摘掉，同时把终态与所填的值记进 settled 投影。
           // 工具结果不是唯一来源（它可能在人填之前就返回了挂起中），卡片要能在
           // 之后凭这条事件显示真正的结局与答案。
+          const prev = state.pendingInputRequests[m.requestId];
           const next = { ...state.pendingInputRequests };
           delete next[m.requestId];
           return {
             pendingInputRequests: next,
             settledInputRequests: {
               ...state.settledInputRequests,
-              [m.requestId]: { state: m.state ?? "answered", values: m.values ?? null },
+              // toolCallId 从「摘走的那张卡」上带过来：工具还没返回时卡片手头没有
+              // requestId，只能靠它认出「这张卡是我的终态」（2026-11-11 e2e 实测）。
+              [m.requestId]: { state: m.state ?? "answered", values: m.values ?? null, toolCallId: prev?.toolCallId },
             },
           };
         }
