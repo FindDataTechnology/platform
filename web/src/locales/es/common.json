@@ -3226,6 +3226,23 @@
     }
   },
   "fleets": {
+    "credentialPack": {
+      "title": "Credenciales",
+      "needFills": "{{count}} por rellenar",
+      "ready": "Todo listo",
+      "connect": "Conectar",
+      "doorCustomerKey": "Puerta K · clave de cliente",
+      "doorMemberAssertion": "Puerta A · actúa como tú",
+      "doorThirdParty": "Terceros",
+      "doorUnclassified": "Sin clasificar",
+      "reasonFallback": "Hay que conectar primero",
+      "unknown": "{{count}} servicio(s) no están en el registro: no se puede juzgar",
+      "noCredential": "{{count}} servicio(s) no necesitan credencial",
+      "missingPacks": "{{count}} paquete(s) ya no están instalados aquí",
+      "unreadable": "Ilegible",
+      "loadFailed": "No se pudo leer el plan de credenciales: {{message}}",
+      "loading": "Calculando cuántas credenciales necesita este equipo…"
+    },
     "title": "Equipos de agentes",
     "create": "Crear equipo",
     "empty": "Aún no hay equipos de agentes: crea el primero",
@@ -4294,7 +4311,7 @@
     "market": {
       "subtitle": "Adquiere y gestiona capacidades: agentes, herramientas, habilidades, complementos",
       "openStudio": "Abrir el estudio de creación",
-      "installed": "Packs instalados en esta máquina"
+      "installed": "Agentes instalados en esta máquina"
     }
   },
   "hub": {
@@ -4359,7 +4376,7 @@
     },
     "agents": {
       "unavailableTitle": "Este despliegue no tiene mercado de agentes",
-      "unavailableBody": "No hay mercado conectado. Los paquetes ya instalados siguen en «Míos» y funcionan igual."
+      "unavailableBody": "No hay mercado conectado. Los agentes ya instalados siguen en «Míos» y funcionan igual."
     }
   }
 }

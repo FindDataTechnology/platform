@@ -3226,6 +3226,23 @@
     }
   },
   "fleets": {
+    "credentialPack": {
+      "title": "凭据包",
+      "needFills": "还要填 {{count}} 处",
+      "ready": "凭据齐了",
+      "connect": "去连接",
+      "doorCustomerKey": "门 K · 客户级钥匙",
+      "doorMemberAssertion": "门 A · 成员级代做",
+      "doorThirdParty": "第三方凭据",
+      "doorUnclassified": "未归类",
+      "reasonFallback": "需要先连接",
+      "unknown": "{{count}} 个服务在注册表里查不到，无法判断",
+      "noCredential": "{{count}} 个服务不需要凭据",
+      "missingPacks": "{{count}} 个智能体已不在本机",
+      "unreadable": "读不到",
+      "loadFailed": "凭据计划读不到：{{message}}",
+      "loading": "正在算这个团队要填几次…"
+    },
     "title": "智能体团队",
     "create": "创建智能体团队",
     "empty": "还没有智能体团队，点右上角创建第一个",

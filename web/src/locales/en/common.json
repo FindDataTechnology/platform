@@ -1837,7 +1837,7 @@
     },
     "account": {
       "menuLabel": "Account",
-      "mine": "My packs",
+      "mine": "My publications",
       "curate": "Content ops"
     },
     "langLabel": "Language",
@@ -1944,7 +1944,7 @@
       "routesTitle": "Three authoring routes",
       "route1": "In 壹座: Settings → Agents → New agent — compose skills, MCP references, and personas as a draft.",
       "route2": "One-click conversion: turn a custom preset into an agent draft (Settings → Custom presets → Publish), with a report of what was carried and what needs replacing.",
-      "route3": "From My packs (#/mine): submit an agent manifest directly to the publish endpoint; validation errors surface verbatim.",
+      "route3": "From My publications (#/mine): submit an agent manifest directly to the publish endpoint; validation errors surface verbatim.",
       "disciplineTitle": "Publishing discipline",
       "versions": "Every publish appends an immutable version; each version may carry a short note (≤500 characters).",
       "subscribe": "Subscribe and install are two acts: a subscription is recorded in the market; installing takes a definite version snapshot.",
@@ -3226,6 +3226,23 @@
     }
   },
   "fleets": {
+    "credentialPack": {
+      "title": "Credentials",
+      "needFills": "{{count}} to fill",
+      "ready": "All set",
+      "connect": "Connect",
+      "doorCustomerKey": "Door K · customer key",
+      "doorMemberAssertion": "Door A · acts as you",
+      "doorThirdParty": "Third-party",
+      "doorUnclassified": "Unclassified",
+      "reasonFallback": "Needs connecting first",
+      "unknown": "{{count}} service(s) not found in the registry — cannot judge",
+      "noCredential": "{{count}} service(s) need no credential",
+      "missingPacks": "{{count}} pack(s) no longer installed here",
+      "unreadable": "Unreadable",
+      "loadFailed": "Could not read the credential plan: {{message}}",
+      "loading": "Working out how many credentials this team needs…"
+    },
     "title": "Agent Teams",
     "create": "Create team",
     "empty": "No agent teams yet — create your first one",
@@ -3672,7 +3689,7 @@
     "saving": "Saving…"
   },
   "facetMine": {
-    "title": "My packs",
+    "title": "My publications",
     "subtitle": "Manage what you publish here: versions, listing, and visibility. Installing into a runtime stays a 壹座 surface (Settings → Agents → Mine). Public agents with a serving contract flow into the 萬星 catalog — external deployers run them with metered turns, and your share accrues automatically.",
     "loading": "Loading your agents…",
     "empty": "Nothing published yet — use the publish box below.",
@@ -4294,7 +4311,7 @@
     "market": {
       "subtitle": "Acquire and manage capability: agents, tools, skills, plugins",
       "openStudio": "Open Creator studio",
-      "installed": "Installed packs on this machine"
+      "installed": "Installed agents on this machine"
     }
   },
   "hub": {
@@ -4359,7 +4376,7 @@
     },
     "agents": {
       "unavailableTitle": "This deployment has no agent marketplace",
-      "unavailableBody": "No market is wired up here. Packs you already installed are still under Mine, and they work as before."
+      "unavailableBody": "No market is wired up here. Agents you already installed are still under Mine, and they work as before."
     }
   }
 }

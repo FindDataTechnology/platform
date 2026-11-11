@@ -3226,6 +3226,23 @@
     }
   },
   "fleets": {
+    "credentialPack": {
+      "title": "認証情報",
+      "needFills": "あと {{count}} 件入力",
+      "ready": "準備完了",
+      "connect": "接続する",
+      "doorCustomerKey": "ドア K · 顧客キー",
+      "doorMemberAssertion": "ドア A · 本人として実行",
+      "doorThirdParty": "サードパーティ",
+      "doorUnclassified": "未分類",
+      "reasonFallback": "先に接続が必要",
+      "unknown": "{{count}} 件のサービスがレジストリに見つからず判定できません",
+      "noCredential": "{{count}} 件のサービスは認証情報が不要",
+      "missingPacks": "{{count}} 件のパックがこの端末にありません",
+      "unreadable": "読み取り不可",
+      "loadFailed": "認証情報プランを読めません：{{message}}",
+      "loading": "このチームに必要な認証情報を計算しています…"
+    },
     "title": "エージェントチーム",
     "create": "エージェントチームを作成",
     "empty": "エージェントチームがありません。右上から作成してください",
@@ -4294,7 +4311,7 @@
     "market": {
       "subtitle": "能力の取得と管理：エージェント・ツール・スキル・プラグイン",
       "openStudio": "作成スタジオを開く",
-      "installed": "このマシンのインストール済みパック"
+      "installed": "このマシンのインストール済みエージェント"
     }
   },
   "hub": {
@@ -4359,7 +4376,7 @@
     },
     "agents": {
       "unavailableTitle": "この配備ではエージェント市場が無効です",
-      "unavailableBody": "市場が接続されていません。導入済みのパックは「マイ」にあり、そのまま利用できます。"
+      "unavailableBody": "市場が接続されていません。導入済みのエージェントは「マイ」にあり、そのまま利用できます。"
     }
   }
 }

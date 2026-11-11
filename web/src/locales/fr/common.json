@@ -3226,6 +3226,23 @@
     }
   },
   "fleets": {
+    "credentialPack": {
+      "title": "Identifiants",
+      "needFills": "{{count}} à renseigner",
+      "ready": "Tout est prêt",
+      "connect": "Connecter",
+      "doorCustomerKey": "Porte K · clé client",
+      "doorMemberAssertion": "Porte A · agit pour vous",
+      "doorThirdParty": "Tiers",
+      "doorUnclassified": "Non classé",
+      "reasonFallback": "À connecter d'abord",
+      "unknown": "{{count}} service(s) introuvable(s) dans le registre — impossible de juger",
+      "noCredential": "{{count}} service(s) sans identifiant",
+      "missingPacks": "{{count}} paquet(s) ne sont plus installés ici",
+      "unreadable": "Illisible",
+      "loadFailed": "Plan d'identifiants illisible : {{message}}",
+      "loading": "Calcul du nombre d'identifiants nécessaires…"
+    },
     "title": "Équipes d'agents",
     "create": "Créer une équipe",
     "empty": "Aucune équipe d'agents — créez la première",
@@ -4294,7 +4311,7 @@
     "market": {
       "subtitle": "Acquérir et gérer des capacités : agents, outils, compétences, plugins",
       "openStudio": "Ouvrir l'atelier de création",
-      "installed": "Packs installés sur cette machine"
+      "installed": "Agents installés sur cette machine"
     }
   },
   "hub": {
@@ -4359,7 +4376,7 @@
     },
     "agents": {
       "unavailableTitle": "Ce déploiement n'a pas de marché d'agents",
-      "unavailableBody": "Aucun marché n'est branché ici. Les paquets déjà installés restent sous « Les miens » et fonctionnent comme avant."
+      "unavailableBody": "Aucun marché n'est branché ici. Les agents déjà installés restent sous « Les miens » et fonctionnent comme avant."
     }
   }
 }
