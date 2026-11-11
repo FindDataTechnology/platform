@@ -21,6 +21,7 @@ const dbMod = await import("../db.js");
 const core = await import("../server/input-requests.js");
 const { registerInputRequestRoutes } = await import("../server/routes/input-requests.js");
 const { getFleetDatabase } = await import("../server/routes/fleets-db.js");
+const chatHistory = await import("../chat-history.js");
 
 let server;
 let base;
@@ -42,6 +43,10 @@ const ctx = {
 
 before(async () => {
   await dbMod.initDb();
+  // 真实会话在建会话时就落 chat_sessions 行（server/agent-session.js 的
+  // createSession）：回灌的存在性判据认这一行，所以夹具必须照生产建一次，
+  // 否则验到的是「不存在的会话」而不是「回合已结束的会话」。
+  chatHistory.createSession("s-deliver", "owner@example.com");
   const app = express();
   app.use(express.json());
   app.use((req, _res, next) => {
@@ -130,6 +135,40 @@ test("5.2b 回合仍在跑时不重复注入（工具调用自己会拿到结果
   });
   await new Promise((r) => setTimeout(r, 50));
   assert.equal(prompts.length, 0);
+});
+
+test("5.2c 会话不存在时不投递（凭空开回合 = 把垃圾写进别人的会话列表）", async () => {
+  // 2026-11-11 实测形态：授权链路脚本用 `verify-6.2-authz` 这种不存在的 id 提卡，
+  // 作答后平台凭空开了一个回合，会话列表里多出「【主人补齐了输入】」。
+  prompts = [];
+  viewers = [];
+  ctx.turnStateBySession.delete("s-ghost");
+  const { body } = await create({ sessionId: "s-ghost" });
+  currentUser = { email: "owner@example.com", groups: [] };
+  const res = await fetch(`${base}/api/input-requests/${body.requestId}/answer`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ values: { customer: "幽灵公司" } }),
+  });
+  assert.equal(res.status, 200, "作答本身仍然成功（行照样落地）");
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(prompts.length, 0, "不存在的会话不接收回灌");
+  assert.equal(viewers.filter((v) => v.data?.type === "user").length, 0, "也不推一条用户可见消息");
+});
+
+test("5.2d 会话属于别人时不投递", async () => {
+  prompts = [];
+  chatHistory.createSession("s-foreign", "someone-else@example.com");
+  ctx.turnStateBySession.delete("s-foreign");
+  const { body } = await create({ sessionId: "s-foreign" });
+  currentUser = { email: "owner@example.com", groups: [] };
+  await fetch(`${base}/api/input-requests/${body.requestId}/answer`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ values: { customer: "越界公司" } }),
+  });
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(prompts.length, 0, "别人的会话不接收这张卡的答案");
 });
 
 test("5.3 escalate：写进拍板队列并标记 escalated", async () => {
