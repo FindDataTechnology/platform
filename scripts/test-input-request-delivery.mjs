@@ -87,7 +87,7 @@ async function create(body = {}) {
 }
 
 test("5.1 回合内：答案形状与工具侧一致（state + values + requestId）", async () => {
-  ctx.turnStateBySession.set("s-deliver", { sessionId: "s-deliver" });
+  ctx.turnStateBySession.set("s-deliver", { sessionId: "s-deliver", isStreaming: true });
   const { body } = await create();
   currentUser = { email: "owner@example.com", groups: [] };
   const res = await fetch(`${base}/api/input-requests/${body.requestId}/answer`, {
@@ -125,7 +125,7 @@ test("5.2 回合已结束：以系统消息开新回合，带请求标识与字�
 
 test("5.2b 回合仍在跑时不重复注入（工具调用自己会拿到结果）", async () => {
   prompts = [];
-  ctx.turnStateBySession.set("s-deliver", { sessionId: "s-deliver" });
+  ctx.turnStateBySession.set("s-deliver", { sessionId: "s-deliver", isStreaming: true });
   const { body } = await create();
   currentUser = { email: "owner@example.com", groups: [] };
   await fetch(`${base}/api/input-requests/${body.requestId}/answer`, {
@@ -169,6 +169,28 @@ test("5.2d 会话属于别人时不投递", async () => {
   });
   await new Promise((r) => setTimeout(r, 50));
   assert.equal(prompts.length, 0, "别人的会话不接收这张卡的答案");
+});
+
+test("5.2e 回合结束后表里仍留着条目——回灌照样发生（条目存在≠回合在跑）", async () => {
+  // 线上形态：ws.js 收尾只把 isStreaming 置 false，条目留在 turnStateBySession 里。
+  // 旧判据（表里有条目就 return）于是让任何跑过回合的会话永远收不到回灌。
+  prompts = [];
+  viewers = [];
+  ctx.turnStateBySession.set("s-deliver", { sessionId: "s-deliver", isStreaming: false });
+  try {
+    const { body } = await create();
+    currentUser = { email: "owner@example.com", groups: [] };
+    await fetch(`${base}/api/input-requests/${body.requestId}/answer`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ values: { customer: "己公司" } }),
+    });
+    await new Promise((r) => setTimeout(r, 50));
+    assert.equal(prompts.length, 1, "回合已结束（条目仍在）时答案要开新回合");
+    assert.match(prompts[0].text, /己公司/);
+  } finally {
+    ctx.turnStateBySession.delete("s-deliver");
+  }
 });
 
 test("5.4 回环子进程没报会话时，归属到唯一在跑的回合（线上形态：session_id=null 导致卡不 pending）", async () => {

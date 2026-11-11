@@ -138,9 +138,15 @@ function deliverAnswerToSession(ctx, request) {
   const sessionId = request.sessionId;
   if (!sessionId || request.state !== "answered") return;
   if (String(sessionId).startsWith("bot-")) return;
-  // 回合还开着：工具调用会自己拿到结果。判定用「回合状态表里有没有这个
-  // 会话」——turnStateFor 是懒创建，查它永远返回真，判不出回合死活。
-  if (ctx.turnStateBySession?.get(sessionId)) return;
+  // 回合还开着：工具调用会自己拿到结果。判据必须是「正在推流」，不能是
+  // 「表里有没有这个会话」——turnStateBySession 的条目回合结束后**不删**，只把
+  // isStreaming 置 false（ws.js 的收尾就这么做），所以按条目存在判会把任何跑过
+  // 回合的会话永久判成「还开着」，回灌永远不发生（2026-11-11 实测：答完之后
+  // 模型再也不继续，正是这条）。
+  const streaming = ctx.isStreamingFor
+    ? ctx.isStreamingFor(sessionId)
+    : ctx.turnStateBySession?.get(sessionId)?.isStreaming === true;
+  if (streaming) return;
   // 会话必须真的存在——否则这段文本会被当成一条用户消息，塞进一个空壳会话里
   // （2026-11-11 实测：授权链路脚本用 `verify-6.2-authz` 这个不存在的 id 提卡，
   // 作答后平台凭空开了一个回合，会话列表里多出「【主人补齐了输入】」）。存在
