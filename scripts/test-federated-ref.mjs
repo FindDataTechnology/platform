@@ -172,18 +172,27 @@ test("D5 声明自有轨但配置无任何凭据：仍删除（绝不发裸调�
   }
 });
 
-test("3.4 降级计数落库且累加（滚版不清零）", () => {
-  const a = federated.recordFederatedDegraded("lex", 2, new Date("2026-11-11T00:00:00Z"));
+test("3.4 降级计数按人落库且累加（滚版不清零）", () => {
+  const email = "deg@example.com";
+  const a = federated.recordFederatedDegraded("lex", { servers: 2, email, now: new Date("2026-11-11T00:00:00Z") });
   assert.equal(a.count, 2);
-  const b = federated.recordFederatedDegraded("lex", 3, new Date("2026-11-11T01:00:00Z"));
+  const b = federated.recordFederatedDegraded("lex", { servers: 3, email, now: new Date("2026-11-11T01:00:00Z") });
   assert.equal(b.count, 5, "第二次应在既有计数上累加，而不是覆盖");
-  const stats = federated.federatedDegradedStats();
-  const row = stats.find((r) => r.ref === "lex");
+  const row = federated.federatedDegradedStats({ email }).find((r) => r.ref === "lex");
   assert.equal(row.count, 5);
   assert.equal(row.lastAt, "2026-11-11T01:00:00.000Z");
 });
 
-test("3.4 未记账的 ref 不出现在 stats 里（未知 ≠ 0）", () => {
-  const stats = federated.federatedDegradedStats();
-  assert.equal(stats.some((r) => r.ref === "never-recorded"), false);
+test("3.4 降级是 (人, 线) 的属性：A 的降级不出现在 B 的视图里", () => {
+  federated.recordFederatedDegraded("lex", { servers: 1, email: "a@example.com" });
+  federated.recordFederatedDegraded("wire-customer", { servers: 1, email: "b@example.com" });
+  const a = federated.federatedDegradedStats({ email: "a@example.com" }).map((r) => r.ref);
+  const b = federated.federatedDegradedStats({ email: "b@example.com" }).map((r) => r.ref);
+  assert.deepEqual(a, ["lex"]);
+  assert.deepEqual(b, ["wire-customer"]);
+});
+
+test("3.4 未记账的 (人, 线) 不出现在 stats 里（未知 ≠ 0）", () => {
+  const stats = federated.federatedDegradedStats({ email: "nobody-recorded@example.com" });
+  assert.deepEqual(stats, []);
 });

@@ -1053,7 +1053,7 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
         `[dsh-profile] degrading ${names.length} ${ref} MCP server(s) to the line's own credential (${names.join(", ")}): ${reason}`,
       );
       void import("./federated-ref.js")
-        .then((m) => m.recordFederatedDegraded(ref, names.length))
+        .then((m) => m.recordFederatedDegraded(ref, { servers: names.length, email: ownerEmail }))
         .catch(() => {});
     }
     if (resolved.error) {

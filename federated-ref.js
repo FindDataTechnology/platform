@@ -19,6 +19,7 @@
 
 import * as ciyuanAccountCredentials from "./ciyuan-account-credentials.js";
 import * as db from "./db.js";
+import { ownerKey } from "./registry-credentials.js";
 
 const TRACKS = new Set(["key", "assertion"]);
 
@@ -129,16 +130,22 @@ export async function exchangeAssertion({ refName, email, scope } = {}) {
 
 // ── 降级记账（D5 的可证据化）────────────────────────────────────────────────
 //
+// 按 (人, 线) 记账，不是全局：降级是"这个人的这条线现在只能走线自有轨"，
+// A 的降级不能算到 B 头上。全局计数还会让 UI 提示指向错的人。
+//
 // 落库而不是进程内计数：进程内计数每次滚版清零，会把"降级在持续发生"的趋势
-// 擦掉（见 2026-11-11 的教训）。用既有 kv 表、带命名空间，避免为一列数字
-// 新增迁移。DB 不可用 → 返回 null 表示"未知"，**不写 0**：0 是一个结论，
-// 未知不是。
+// 擦掉（2026-11-11 教训）。用既有 kv 表、带命名空间，避免为一列数字新增迁移。
+// DB 不可用 → 返回 null 表示"未知"，**不写 0**：0 是一个结论，未知不是。
 
 const DEGRADED_KEY_PREFIX = "federated.degraded.";
 
-export function recordFederatedDegraded(refName, servers = 1, now = new Date()) {
+function degradedKey(email, refName) {
+  return `${DEGRADED_KEY_PREFIX}${ownerKey(email)}.${refName}`;
+}
+
+export function recordFederatedDegraded(refName, { servers = 1, email = null, now = new Date() } = {}) {
   if (typeof refName !== "string" || !refName) return null;
-  const key = DEGRADED_KEY_PREFIX + refName;
+  const key = degradedKey(email, refName);
   let prev = null;
   try {
     const raw = db.getPreference(key);
@@ -159,20 +166,24 @@ export function recordFederatedDegraded(refName, servers = 1, now = new Date()) 
   }
 }
 
-// 全部已记账的降级行（读不到=空数组，调用方自行区分"没有"与"读不到"）。
-export function federatedDegradedStats() {
+// 降级行。给 email → 只读该人的；不给 → 全部（运维趋势）。
+// 读不到=空数组；调用方要区分"没有"与"读不到"时看自己拿到的上下文。
+export function federatedDegradedStats({ email = null } = {}) {
   try {
     const all = db.getAllPreferences() || {};
+    const prefix = email ? degradedKey(email, "") : DEGRADED_KEY_PREFIX;
     return Object.entries(all)
-      .filter(([k]) => k.startsWith(DEGRADED_KEY_PREFIX))
-      .map(([, v]) => {
+      .filter(([k]) => k.startsWith(prefix))
+      .map(([_k, v]) => {
         try {
-          return JSON.parse(v);
+          const row = JSON.parse(v);
+          return row && typeof row.ref === "string" ? row : null;
         } catch {
           return null;
         }
       })
-      .filter(Boolean);
+      .filter(Boolean)
+      .sort((a, b) => a.ref.localeCompare(b.ref));
   } catch {
     return [];
   }
