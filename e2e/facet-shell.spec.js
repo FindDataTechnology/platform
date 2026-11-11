@@ -654,6 +654,33 @@ test("curation board picks domains from the vocabulary and clears the unclassifi
   const facets = await request.get(`${base}/api/packs/facets?locale=zh`, { headers: creator });
   const body = await facets.json();
   expect(body.domains.some((d) => d.slug === "legal" && d.count >= 1)).toBeTruthy();
+
+  // Narrow viewport: this is the one face the anonymous width matrix cannot
+  // reach (it needs admin), so its collapse is pinned here — master list and
+  // detail pane stack into one column and the document still does not scroll
+  // sideways (facet-platform: "narrow viewports stay usable").
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.reload();
+  await expect(page.getByTestId("facet-curate-view")).toBeVisible();
+  // Select a row so the detail pane actually exists — measuring only the
+  // master column would make the stacking assertion below a no-op.
+  await page.getByTestId(`facet-curate-row-${id}`).click();
+  await expect(page.getByTestId("facet-curate-detail")).toBeVisible();
+  const panes = await page.evaluate(() => {
+    const at = (sel) => {
+      const r = document.querySelector(sel)?.getBoundingClientRect();
+      return r ? Math.round(r.x / 8) * 8 : null;
+    };
+    return { list: at('[data-testid="facet-curate-list"]'), detail: at('[data-testid="facet-curate-detail"]') };
+  });
+  // Stacked: the detail pane starts where the master column starts.
+  expect(panes.list).not.toBeNull();
+  expect(panes.detail).toBe(panes.list);
+  const narrow = await page.evaluate(() => ({
+    scroll: document.documentElement.scrollWidth,
+    client: document.documentElement.clientWidth,
+  }));
+  expect(narrow.scroll).toBeLessThanOrEqual(narrow.client + 1);
 });
 
 test("example prompts copy to the clipboard on the router-less shell (P2 3.5)", async ({ page, context }) => {
