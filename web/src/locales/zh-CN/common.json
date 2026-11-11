@@ -1261,7 +1261,66 @@
         "summaryUnmapped": "{{count}} 项待你选定系统",
         "browseCatalog": "浏览应用目录"
       },
-      "filterPlaceholder": "筛选连接…"
+      "filterPlaceholder": "筛选连接…",
+      "doors": {
+        "title": "这些钥匙一共要几把",
+        "lead": "按门看，不按品牌看",
+        "goConnect": "去连接",
+        "refresh": "刷新",
+        "missingCount": "{count} 项里缺 {missing} 项",
+        "allReady": "{count} 项都已就绪",
+        "footnote": "客户级钥匙一把喂多条线，按客户计费；第三方凭据仍归各家。下面的旧卡片各有自己的流程，等它们退休前保持原样。",
+        "loadFailed": "读不到凭据状态：{detail}",
+        "ownTrack": "该线自有凭据：{track}",
+        "noOwnTrack": "没有自有回退轨",
+        "state": {
+          "connected": "已连接",
+          "missing": "未连接",
+          "unknown": "读不到"
+        },
+        "customerKey": {
+          "title": "客户级钥匙",
+          "subtitle": "一把词元钥匙，按客户计费，被多条线共用。"
+        },
+        "memberAssertion": {
+          "title": "成员级代做",
+          "subtitle": "平台用一份短时签名断言，以你的名义在该线做事——不持有你的登录态。",
+          "offSubtitle": "默认关闭：目前没有线接受平台代做，各线仍用自己的凭据。",
+          "empty": "还没有线声明代做。"
+        },
+        "thirdParty": {
+          "title": "第三方凭据",
+          "subtitle": "别家系统自己的凭据——市场登录、连接器、Chatwoot、搜索。它们不该被我们合并。"
+        },
+        "refName": {
+          "ciyuan-account": "词元账号",
+          "registry": "工具市场登录",
+          "facet-market": "市场设备配对",
+          "connector": "连接器账号",
+          "connector-bindings": "连接器绑定",
+          "chatwoot": "Chatwoot 租户",
+          "search": "网络搜索",
+          "paper-trading": "模拟交易",
+          "line-wire-customer": "柏讯线凭据",
+          "line-lex": "识律线凭据"
+        },
+        "refPurpose": {
+          "ciyuan-account": "模型与萬星运维工具",
+          "registry": "装市场工具",
+          "facet-market": "启用谦面市场 MCP",
+          "connector": "托管 SaaS 凭据",
+          "connector-bindings": "逐个已装套件的供给",
+          "chatwoot": "你自己的租户",
+          "search": "个人搜索密钥",
+          "paper-trading": "解锁模拟盘工具",
+          "line-wire-customer": "柏讯线动作",
+          "line-lex": "识律线动作"
+        },
+        "lineName": {
+          "lex": "识律",
+          "wire-customer": "柏讯"
+        }
+      }
     },
     "lines": {
       "title": "产品线操作",
