@@ -46,6 +46,11 @@
       `scripts/verify-inpod-input-request.mjs` 在跑着的 cell 上 PASS——`tools: request_input` →
       挂起 → 扫尾按 default 策略作答 → 工具结果 `{state:"answered", values}`（6s，与 5s 扫尾周期一致）。
       即：已部署链路的工具/行/策略/长轮询/回传全通，且**不经 userQuestions seam**。
+      **已证之四（授权链路，`scripts/verify-inpod-input-request-authz.mjs`，同一生产镜像）**：
+      以网关注入身份打同一个 cell——提卡 201 / 陌生人读 403 / 陌生人答 403 / 匿名走网关 401 /
+      owner 答 200 answered / 二次作答 409 且答案未被覆盖。即 spec 的「应答人受归属校验」与
+      「先答者生效」在生产上成立。（注：pod 内 loopback 无身份**读**会命中内部桥，属 cell 自己
+      子进程的信任域，与 cron/actions 桥同一姿态；作答/取消对内部调用方明确 403。）
       **仍缺两件事**：(a) 浏览器冒烟 `scripts/verify-live-input-request.mjs` 登录被拒——`.env` 里的
       `aloadtree@gmail.com` 口令失效（Logto 回「Incorrect account or password」），需一枚有效测试账号；
       (b) ACP 真机：需要一个部署显式配了 `INPUT_REQUEST_MCP_URL` / `_TOKEN` / `_OWNER_EMAIL` 的 agent
