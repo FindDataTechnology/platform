@@ -1,0 +1,132 @@
+#!/usr/bin/env node
+// ── Facet shell labels: naming contract guard (overhaul-facet-shell-ia-and-space) ──
+//
+// The shell names each module by the task a viewer performs there, in the
+// viewer's own language (facet-platform spec: "Navigation names modules by the
+// viewer's task"). Before this suite, "Studio" survived untranslated in all
+// five locales and 策展 read as museum curation — both lived only in locale
+// JSON, so nothing caught a regression. This pins the contract:
+//
+//   1. every locale carries the same entry/account keys;
+//   2. no translated locale is left holding the English source string;
+//   3. zh-CN carries no Latin word outside the MCP whitelist;
+//   4. the zh-CN label set is exactly the decided one;
+//   5. docs copy refers to the author surface by the label the entry uses
+//      (one concept, one name), and never by an internal architecture term.
+//
+//   node --test scripts/test-facet-shell-labels.mjs
+
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const LOCALES = ["en", "zh-CN", "es", "fr", "ja"];
+const SOURCE = "en";
+
+/** Acronyms that stay in Latin script by decision, not by omission. */
+const LATIN_WHITELIST = ["MCP"];
+
+/** Labels whose correct translation IS the English word (cognate, not a
+ *  missed translation). Recorded per `locale.group.key` — adding one here is a
+ *  claim that the target language really uses the same word, so the guard stays
+ *  strict for everything else. */
+const COGNATES = new Set(["fr.entries.docs"]); // « Guide » est le mot français
+
+/** The decided label set (proposal: naming by task, one concept one name). */
+const ZH_ENTRIES = {
+  intro: "介绍",
+  packs: "智能体市场",
+  mcp: "MCP 与技能",
+  docs: "使用指南",
+  studio: "创作台",
+};
+const ZH_ACCOUNT = { menuLabel: "账号", mine: "我的发布", curate: "内容运营" };
+
+const load = (locale) =>
+  JSON.parse(readFileSync(path.join(root, "web", "src", "locales", locale, "common.json"), "utf8"));
+
+const shellOf = (locale) => load(locale).facetShell;
+
+test("every locale carries the same entry and account keys", () => {
+  const source = shellOf(SOURCE);
+  for (const locale of LOCALES) {
+    const shell = shellOf(locale);
+    assert.deepEqual(Object.keys(shell.entries).sort(), Object.keys(source.entries).sort(), `${locale} entries`);
+    assert.deepEqual(Object.keys(shell.account).sort(), Object.keys(source.account).sort(), `${locale} account`);
+    // The retired namespace must not linger: a leftover `tabs` block means a
+    // half-done rename that silently renders raw keys at runtime.
+    assert.equal(shell.tabs, undefined, `${locale} still carries facetShell.tabs`);
+  }
+});
+
+test("no translated locale is left holding the English source string", () => {
+  const source = shellOf(SOURCE);
+  for (const locale of LOCALES.filter((l) => l !== SOURCE)) {
+    for (const group of ["entries", "account"]) {
+      for (const [key, value] of Object.entries(source[group])) {
+        if (COGNATES.has(`${locale}.${group}.${key}`)) continue;
+        assert.notEqual(
+          shellOf(locale)[group][key],
+          value,
+          `${locale}.${group}.${key} still reads the English source (${JSON.stringify(value)})`,
+        );
+      }
+    }
+  }
+});
+
+test("zh-CN carries no Latin word outside the MCP whitelist", () => {
+  const shell = shellOf("zh-CN");
+  for (const group of ["entries", "account"]) {
+    for (const [key, value] of Object.entries(shell[group])) {
+      let stripped = value;
+      for (const ok of LATIN_WHITELIST) stripped = stripped.replaceAll(ok, "");
+      assert.equal(
+        /[A-Za-z]/.test(stripped),
+        false,
+        `zh-CN.${group}.${key} = ${JSON.stringify(value)} carries untranslated Latin text`,
+      );
+    }
+  }
+});
+
+test("zh-CN labels are exactly the decided set", () => {
+  assert.deepEqual(shellOf("zh-CN").entries, ZH_ENTRIES);
+  assert.deepEqual(shellOf("zh-CN").account, ZH_ACCOUNT);
+});
+
+test("the view titles agree with their entries", () => {
+  // The creation face's own title bar is gone (single chrome row); the docs
+  // view's title names the same module as the entries row.
+  const zh = load("zh-CN");
+  assert.equal(zh.facetDocs.title, ZH_ENTRIES.docs, "facetDocs.title must match entries.docs");
+  assert.equal(zh.facetCurate.title, ZH_ACCOUNT.curate, "facetCurate.title must match account.curate");
+});
+
+test("docs name the author surface with the entry's label", () => {
+  for (const locale of LOCALES) {
+    const doc = load(locale);
+    const label = doc.facetShell.account.mine;
+    assert.equal(
+      doc.facetDocs.create.route3.includes(label),
+      true,
+      `${locale}: facetDocs.create.route3 must name the author surface ${JSON.stringify(label)}`,
+    );
+  }
+});
+
+test("docs carry no internal architecture term for the author surface", () => {
+  // "作者面" / "creator console" read as platform structure, not as a place the
+  // author recognizes; the entry label replaced them.
+  const banned = ["作者面", "author surface", "creator console", "consola del autor", "console d'auteur", "作者コンソール"];
+  for (const locale of LOCALES) {
+    const doc = load(locale);
+    const haystack = JSON.stringify(doc.facetDocs);
+    for (const term of banned) {
+      assert.equal(haystack.includes(term), false, `${locale}: facetDocs still says ${JSON.stringify(term)}`);
+    }
+  }
+});

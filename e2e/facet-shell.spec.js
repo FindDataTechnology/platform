@@ -88,6 +88,25 @@ test("all four shell views render without a routing provider", async ({ page }) 
   const guide = page.getByTestId("docs-create-deep-guide");
   await expect(guide).toHaveAttribute("href", /github\.com\/FindDataTechnology\/platform\/blob\/main\/docs\/creating-packs\.md$/);
 
+  // ── In-site depth (overhaul-facet-shell-ia-and-space D7) ──────────────────
+  // The reader no longer has to leave the host for the two things this page
+  // was worst at: the native configuration shape, and the site's own map.
+  await expect(page.getByTestId("docs-mcp-sample-cursor")).toContainText("mcpServers");
+  await expect(page.getByTestId("docs-pitfalls-cursor")).toBeVisible();
+  await expect(page.getByTestId("docs-site-entries")).toBeVisible();
+  // One concept, one name: the site map reuses the shell's own labels.
+  await expect(page.getByTestId("docs-site-entry-studio")).toContainText("创作台");
+  // The rail marks the section the reader is actually in.
+  await page.getByTestId("docs-nav-docs-site").click();
+  await expect(page.getByTestId("docs-site")).toBeInViewport();
+  await expect(page.getByTestId("docs-nav-docs-site")).toHaveAttribute("aria-current", "true");
+  // Client-side search answers without a request.
+  await page.getByTestId("docs-search").fill("mcpServers");
+  await expect(page.getByTestId("docs-search-results")).toBeVisible();
+  await page.getByTestId("docs-search").fill("zzzz-no-such-copy");
+  await expect(page.getByTestId("docs-search-empty")).toBeVisible();
+  await page.getByTestId("docs-search").fill("");
+
   expect(pageErrors, `page errors: ${pageErrors.join(" | ")}`).toEqual([]);
 });
 
@@ -133,12 +152,16 @@ test("conditional tabs and views follow identity", async ({ page }) => {
   page.on("pageerror", (e) => pageErrors.push(String(e)));
 
   await page.goto(`${base}/#/`);
-  // anonymous regression already covered above; here the creator+admin sees
-  // all five tabs.
-  await expect(page.getByRole("button", { name: "My agents" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Curation" })).toBeVisible();
+  // Author/admin surfaces sit behind the account control
+  // (overhaul-facet-shell-ia-and-space): the creator opens it to reach their
+  // publishes, the admin additionally reaches content ops. Neither takes
+  // primary-row width any more.
+  await page.getByTestId("facet-user-chip").click();
+  await expect(page.getByTestId("facet-account-mine")).toBeVisible();
+  await expect(page.getByTestId("facet-account-curate")).toBeVisible();
 
-  // #/mine renders the creator console.
+  // #/mine renders the creator console — the hash keeps resolving for a
+  // viewer whose identity grants it, menu entry or not.
   await page.goto(`${base}/#/mine`);
   await expect(page.getByTestId("facet-mine-view")).toBeVisible();
   await expect(page.getByTestId("facet-mine-publish")).toBeVisible();
@@ -199,7 +222,9 @@ test("unauthorized deep links fall back to the intro landing", async ({ page }) 
   await page.route("**/api/whoami", (route) => route.fulfill({ json: { email: null, groups: [] } }));
   await page.goto(`${base}/#/curate`);
   await expect(page.getByTestId("intro-cta-packs")).toBeVisible();
-  await expect(page.getByRole("button", { name: "My agents" })).toHaveCount(0);
+  // No identity → no account control at all, so no author/admin door renders.
+  await expect(page.getByTestId("facet-user-chip")).toHaveCount(0);
+  await expect(page.getByTestId("facet-account-menu")).toHaveCount(0);
 });
 
 // ── Sign-in honesty (polish-fusion-details follow-up) ────────────────────────
@@ -239,10 +264,20 @@ test("a signed-in viewer gets an explicit logged-in chip", async ({ page }) => {
   );
   await page.addInitScript(() => localStorage.setItem("platform.locale", "zh-CN"));
   await page.goto(`${base}/#/`);
+  // The control states who is signed in even while closed; the email itself
+  // moved into the menu (overhaul-facet-shell-ia-and-space) so the header row
+  // stops growing with a long address.
   const chip = page.getByTestId("facet-user-chip");
   await expect(chip).toBeVisible();
-  await expect(chip).toContainText("ops@e2e.local");
+  await expect(chip).toContainText("账号");
   await expect(chip).toHaveAttribute("title", "已登录：ops@e2e.local");
+  await expect(chip).toHaveAttribute("aria-expanded", "false");
+  await chip.click();
+  await expect(chip).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByTestId("facet-account-menu")).toContainText("ops@e2e.local");
+  // Escape closes it without leaving the view.
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("facet-account-menu")).toHaveCount(0);
 });
 
 test("data plane: publish, curate, versions, visibility, unpublish with real forwarded identity", async ({ request }) => {
@@ -528,10 +563,18 @@ test("curation board picks domains from the vocabulary and clears the unclassifi
   await expect(row).toBeVisible();
   await expect(page.getByTestId(`facet-curate-unclassified-${id}`)).toBeVisible();
 
-  // No free-text domain input exists: the picker renders vocabulary chips.
-  await expect(row.locator("input")).toHaveCount(1); // only the legacy category input
-  await row.getByTestId(`facet-curate-domain-${id}-legal`).click();
-  await page.getByTestId(`facet-curate-save-domains-${id}`).click();
+  // Master–detail (overhaul-facet-shell-ia-and-space D6): the row is a list
+  // entry, not an editor — selecting it opens the panel that carries the
+  // vocabulary pickers and the single Save.
+  await row.click();
+  const detail = page.getByTestId("facet-curate-detail");
+  await expect(detail).toBeVisible();
+  // Neither axis accepts free text: category is a <select>, domains are chips.
+  await expect(row.locator("input")).toHaveCount(0);
+  const categoryPicker = page.getByTestId(`facet-curate-category-${id}`);
+  expect(await categoryPicker.evaluate((el) => el.tagName)).toBe("SELECT");
+  await page.getByTestId(`facet-curate-domain-${id}-legal`).click();
+  await page.getByTestId(`facet-curate-save-${id}`).click();
   await expect(page.getByTestId(`facet-curate-unclassified-${id}`)).toHaveCount(0);
   // The write is visible on the read face's facet counts.
   const facets = await request.get(`${base}/api/packs/facets?locale=zh`, { headers: creator });
@@ -628,12 +671,17 @@ test("coverage board on the curation face: per-pack n/m badges, gap paths, gap-o
   const v2Row = page.getByTestId("facet-curate-row-facet-shell-v2");
   await expect(v2Row).toBeVisible();
   await expect(page.getByTestId("facet-curate-coverage-facet-shell-v2")).toContainText("en 0/");
+  // Gap paths live in the detail panel (the list keeps the badge only).
+  await v2Row.click();
   await expect(page.getByTestId("facet-curate-gaps-facet-shell-v2")).toContainText("promise");
 
   // smoke pack: full en overlay → all-covered badge, NO gap list rendered.
   // 9 = name+description+notes+guide 3×2 (the base manifest declares no
   // top-level tags — the seed's tags live only in the en overlay).
   await expect(page.getByTestId("facet-curate-coverage-facet-shell-smoke")).toContainText("en 9/9");
+  // Selecting the covered pack replaces the gap list with the complete state.
+  await page.getByTestId("facet-curate-row-facet-shell-smoke").click();
+  await expect(page.getByTestId("facet-curate-coverage-full-facet-shell-smoke")).toBeVisible();
   await expect(page.getByTestId("facet-curate-gaps-facet-shell-smoke")).toHaveCount(0);
 
   // Patrol filter: gaps only hides the covered row, keeps the gapped one.
@@ -737,5 +785,74 @@ test("depth tools group by prefix, filter across groups, and fold long descripti
   await expect(page.getByTestId("mcp-tool-group-beta")).toBeVisible();
   await expect(page.getByTestId("mcp-tool-group-other")).toBeVisible();
 
+  expect(pageErrors, pageErrors.join(" | ")).toEqual([]);
+});
+
+// ── Viewport usage (overhaul-facet-shell-ia-and-space D1/D2/D5) ──────────────
+// The market used to be one full-width row per pack at every width: a 1600px
+// line of text on a desktop and the same list on a phone. The shell now tiles
+// the cards and moves the filters into a rail; this is the layout sentinel —
+// it fails if either the tile grid or the rail disappears.
+test("the market tiles on a wide viewport and collapses on a narrow one", async ({ page }) => {
+  const cardsX = async () =>
+    page.locator('[data-testid^="pack-card-"]').evaluateAll((els) =>
+      els.map((el) => {
+        const r = el.getBoundingClientRect();
+        return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width) };
+      }),
+    );
+
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto(`${base}/#/packs`);
+  await expect(page.locator('[data-testid^="pack-card-"]').first()).toBeVisible();
+
+  // Tiled: the cards do not stack in one column — siblings share a row and
+  // differ in x (the exact column count follows the seed size, so assert the
+  // shape, not a magic number).
+  const wide = await cardsX();
+  expect(wide.length).toBeGreaterThan(1);
+  expect(new Set(wide.map((c) => c.x)).size).toBeGreaterThan(1);
+  expect(new Set(wide.map((c) => c.y)).size).toBeLessThan(wide.length);
+
+  // Rail: the filter block sits beside the results, not above them.
+  const filters = await page.getByTestId("pack-filters").boundingBox();
+  const firstCard = await page.locator('[data-testid^="pack-card-"]').first().boundingBox();
+  expect(filters.x + filters.width).toBeLessThanOrEqual(firstCard.x + 1);
+  // The declared taxonomy strip is still the same anchor the domain suite reads.
+  await expect(page.getByTestId("pack-facets")).toBeVisible();
+
+  // Narrow: one column, no page-level horizontal scroll.
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.reload();
+  await expect(page.locator('[data-testid^="pack-card-"]').first()).toBeVisible();
+  const narrow = await cardsX();
+  expect(new Set(narrow.map((c) => c.x)).size).toBe(1);
+  const overflow = await page.evaluate(() => ({
+    scroll: document.documentElement.scrollWidth,
+    client: document.documentElement.clientWidth,
+  }));
+  expect(overflow.scroll).toBeLessThanOrEqual(overflow.client + 1);
+});
+
+// ── Embedded face navigation (overhaul-facet-shell-ia-and-space D4) ──────────
+// The creation face embeds 壹座's studio page inside a scoped route table. Its
+// back control used to link to /agents?tab=build, a route this host does not
+// serve, so the button was a silent no-op (supply-studio: 不存在静默无操作).
+test("the creation face's back control actually moves the host view", async ({ page }) => {
+  await page.route("**/api/whoami", (route) =>
+    route.fulfill({ json: { email: "ops@e2e.local", groups: ["creators"], creator: true } }),
+  );
+  const pageErrors = [];
+  page.on("pageerror", (e) => pageErrors.push(String(e)));
+
+  await page.goto(`${base}/#/studio`);
+  await expect(page.getByTestId("facet-studio-face")).toBeVisible();
+  const back = page.getByTestId("ws-back");
+  await expect(back).toBeVisible();
+
+  await back.click();
+  // The host moved to the market — not a no-op, and not a blank route.
+  await expect(page.getByTestId("pack-market-section")).toBeVisible();
+  await expect(page).toHaveURL(/#\/packs$/);
   expect(pageErrors, pageErrors.join(" | ")).toEqual([]);
 });

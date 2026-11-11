@@ -13,13 +13,20 @@
   - `PackDetailDialog`：示例指令剪贴板「已复制」确认（P2 3.5）；覆盖度「缺项」字段路径清单（P3 4.11，数据驱动 mono 标签）
   - `LineLadder`：中文数字 chip
   - `PackMarketView`：线/领域 chip 计数（overhaul-market-catalog-presentation P1）
+  - `CurateView`：列表行的「未归类」徽章、覆盖度 `en n/m` 徽章、缺项条数、缺项字段路径 chip（overhaul-facet-shell-ia-and-space D6——全部 mono 标签或数据驱动字段路径，非 prose）
 - 例外：`SiteMark` 的 `text-[10/12/14px]` 是印章字尺寸（facet-platform spec 明文），非正文。
 - 新增微标须登记在此清单；不新增第二个任意值。
+- 反向纪律（本轮撞过）：`text-[11px]` **不是**可用档位——它既低于 prose 下限、又不在微标白名单里。行内元信息（版本/作者/用量）一律 `text-xs`。
 
 ## 2. 间距纪律
 
 - 栅格语义阶（Tailwind 默认 4px 系）为律；组件内间距用 `gap-*` / `space-y-*` / `p-*` 语义值。
-- 任意值仅限数据驱动尺寸，当前登记：`SiteMark` 印章盒（h-7/8/11）、ladder 行徽（px-2 py-px）、curate 垂类输入宽（w-56）、市场搜索/输入宽沿用既有值。新增任意值须登记。
+- 任意值仅限数据驱动尺寸，当前登记：
+  - 既有：`SiteMark` 印章盒（h-7/8/11）、ladder 行徽（px-2 py-px）、市场搜索/输入宽沿用既有值。
+  - 容器族（overhaul-facet-shell-ia-and-space D1，见 §8）：容器上限 `max-w-[1600px]`、侧栏列宽 `16rem`、吸顶侧栏高 `max-h-[calc(100vh-2rem)]`。
+  - 表面族：运营台主列 `grid-cols-[minmax(0,22rem)_minmax(0,1fr)]`（含骨架同款）、运营台列表滚动高 `max-h-[calc(100vh-16rem)]`、介绍页首屏 `grid-cols-[minmax(0,1fr)_minmax(0,30rem)]`、站内导航定义列 `grid-cols-[10rem_minmax(0,1fr)]`、MCP 深度事实表 `grid-cols-[max-content_1fr]`。
+  - 已退役：curate 垂类自由文本输入宽（w-56）——该输入随 D6 被词表下拉取代。
+  - 新增任意值须登记。
 
 ## 3. 动效词汇
 
@@ -54,3 +61,30 @@
 ## 7. 落地页路径图
 
 三节点图形（`PathRow`：节点 chip —边标签→ 节点 chip + 注释行），flex 布局即图形，无 SVG 资产；文案键 `facetIntro.pathGraph.*`（五语）；恒静态、无 live 数据、移动端可换行。
+
+## 8. 容器与表面
+
+一句话：**宽度由表面类型决定，不由页面自己决定**。此前每条路由各写一个 `max-w`（介绍/文档 `3xl` 居中、MCP 深度 `6xl`、列表无上限），同一壳里三种宽度并存——内容页两侧各空约 550px，列表页则把一行文字拉满 1600px。两者的病根相同：没有容器契约。
+
+三种表面（`facet/web/src/Container.tsx` 是唯一实现）：
+
+| 表面 | 档位 | 用在 | 空间律 |
+|---|---|---|---|
+| 内容型 | `split` | 介绍、使用指南 | `Rail`(16rem，导航/目录/筛选) + `Measure`(max-w-4xl，居左不居中) |
+| 列表型 | `wide` | 智能体市场、我的发布、内容运营 | 卡片栅格按 `sm:2 / lg:3 / xl:4` 铺开，行内文字不得横跨整个容器 |
+| 工作区 | `wide`（满高） | 创作台 | 三栏吃满可用宽度；外壳只许留**一层** chrome |
+
+细节纪律：
+
+- 容器上限 `1600px`（`Container` 的 `MAX`）；超过它的像素不再提升可读性，只拉长行宽。
+- `Measure` 不居中：居中是旧病的形状——留白在两侧，读者视线没有锚点。
+- 列表宿主不自己算列数：`PackMarketView` 接收 `layout="tile"` 与 `filters="rail"`，默认 `row`/`top` 逐像素等于壹座今天的样子；列数公式住在 `listGrid` 一处。
+- 窄屏（<1024px）侧栏一律折叠到正文上方，页面不得出现横向滚动。
+- 骨架屏必须与加载后同形：列数随 `layout` 走（`MarketSkeleton({tiled})`、`BoardSkeleton` 同款两栏）。
+
+## 9. 命名与入口
+
+- 每个模块按"观众在这里做什么"命名，五语同译；禁未译原词、禁内部架构词（`Studio`、`策展`、`作者面` 都已退役）。
+- 一名一概念：入口标签、页内标题、文档里的指代必须同字；`我的发布`（我上架的）与壹座 `我的智能体`（我装的）不得混用。
+- 入口按观众权重分层：公开 tab 走浏览面；作者面与运营面进账号控件但**深链不失效**（`#/mine`、`#/curate` 照旧可解析）。
+- 契约由 `scripts/test-facet-shell-labels.mjs` 守卫（键集、禁未译、zh 无拉丁词、工具名与文档同字）。
