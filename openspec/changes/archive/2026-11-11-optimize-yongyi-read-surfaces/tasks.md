@@ -107,6 +107,7 @@
 
     ```bash
     CTX=cheap-ts NS=fd-prod bash tools/yongyi-digest-baseline.sh 3 after-switch
+    CTX=cheap-ts NS=fd-prod node tools/yongyi-digest-turn-cost.mjs 4 11:04:58   # 每回合口径，判据用它
     ```
 
     判据三条：①`shared` 段计数应归零、`own` 与 `shared` 合成一条（回合从 3 段降 2 段）；
