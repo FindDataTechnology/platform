@@ -1261,7 +1261,67 @@
         "summaryUnmapped": "{{count}} 件が選択待ち",
         "browseCatalog": "アプリディレクトリを見る"
       },
-      "filterPlaceholder": "接続を絞り込む…"
+      "filterPlaceholder": "接続を絞り込む…",
+      "doors": {
+        "title": "この鍵は何本必要か",
+        "lead": "ブランド別ではなく扉別",
+        "goConnect": "接続する",
+        "refresh": "更新",
+        "missingCount": "{count} 件中 {missing} 件が未接続",
+        "allReady": "{count} 件すべて準備完了",
+        "footnote": "顧客キーは 1 本で複数のラインを賄い、顧客単位で課金されます。第三者資格情報は各社のもの。下のカードは廃止まで各自の手順を保ちます。",
+        "loadFailed": "資格情報の状態を読めません：{detail}",
+        "ownTrack": "ライン固有の資格情報：{track}",
+        "noOwnTrack": "固有のフォールバックなし",
+        "state": {
+          "connected": "接続済み",
+          "missing": "未接続",
+          "unknown": "読み取り不可",
+          "stale": "失効"
+        },
+        "customerKey": {
+          "title": "顧客キー",
+          "subtitle": "词元キー 1 本を顧客単位で課金し、それを使う各ラインで共有します。"
+        },
+        "memberAssertion": {
+          "title": "メンバー委任",
+          "subtitle": "短命な署名アサーションで、あなたの代わりにそのラインで作業します。ログイン状態は保持しません。",
+          "offSubtitle": "既定は無効：委任を受け入れるラインはまだありません。各ラインは自前の資格情報を使います。",
+          "empty": "委任を宣言したラインはまだありません。"
+        },
+        "thirdParty": {
+          "title": "第三者資格情報",
+          "subtitle": "他システム自身の資格情報：マーケットログイン、コネクタ、Chatwoot、検索。統合する筋合いのものではありません。"
+        },
+        "refName": {
+          "ciyuan-account": "词元アカウント",
+          "registry": "ツールマーケットのログイン",
+          "facet-market": "マーケット端末ペアリング",
+          "connector": "コネクタアカウント",
+          "connector-bindings": "コネクタの紐付け",
+          "chatwoot": "Chatwoot テナント",
+          "search": "ウェブ検索",
+          "paper-trading": "模擬取引",
+          "line-wire-customer": "柏讯ラインの資格情報",
+          "line-lex": "识律ラインの資格情報"
+        },
+        "refPurpose": {
+          "ciyuan-account": "モデルと萬星の運用ツール",
+          "registry": "マーケットのツールを導入",
+          "facet-market": "谦面マーケット MCP を有効化",
+          "connector": "ホスト型 SaaS 資格情報",
+          "connector-bindings": "導入済みパックごとの供給",
+          "chatwoot": "自社テナント",
+          "search": "個人の検索キー",
+          "paper-trading": "模擬取引ツールを解放",
+          "line-wire-customer": "柏讯ラインの操作",
+          "line-lex": "识律ラインの操作"
+        },
+        "lineName": {
+          "lex": "识律",
+          "wire-customer": "柏讯"
+        }
+      }
     },
     "lines": {
       "title": "ライン操作",
@@ -1768,14 +1828,17 @@
     }
   },
   "facetShell": {
-    "tabs": {
+    "entries": {
       "intro": "紹介",
-      "packs": "エージェント",
-      "mcp": "MCP サービス",
-      "mine": "マイエージェント",
-      "curate": "キュレーション",
-      "docs": "ドキュメント",
-      "studio": "Studio"
+      "packs": "エージェント市場",
+      "mcp": "MCP とスキル",
+      "docs": "ガイド",
+      "studio": "作成スタジオ"
+    },
+    "account": {
+      "menuLabel": "アカウント",
+      "mine": "マイ公開",
+      "curate": "コンテンツ運用"
     },
     "langLabel": "言語",
     "packsFootnote": "匿名で閲覧可能、ログイン後に公開と購読。CLI の使い方：",
@@ -1786,17 +1849,17 @@
       "retry": "再ログイン",
       "dismiss": "閉じる"
     },
-    "loggedInAs": "ログイン中：{{email}}",
-    "studioTitle": "Studio"
+    "loggedInAs": "ログイン中：{{email}}"
   },
   "facetDocs": {
-    "title": "ドキュメント",
+    "title": "ガイド",
     "subtitle": "エージェントの id から使える状態まで——インストール・接続・作成のすべて。",
     "packageNote": "公開済み CLI パッケージ：",
     "nav": {
       "install": "インストール",
-      "mcp": "MCP 接続",
-      "create": "作成"
+      "mcp": "接続",
+      "create": "作成",
+      "site": "サイトマップ"
     },
     "install": {
       "title": "エージェントをインストール",
@@ -1820,23 +1883,39 @@
     "clients": {
       "claude-code": {
         "label": "Claude Code",
-        "body": "スキルはバージョンスナップショットとして導入；呼び出しキーを保存すると、MCP 参照をネイティブ MCP 設定へ書き込めます。"
+        "body": "スキルはバージョンスナップショットとして導入；呼び出しキーを保存すると、MCP 参照をネイティブ MCP 設定へ書き込めます。",
+        "pitfall1": "ユーザー階層は ~/.claude.json に書き、--project を付けたときだけプロジェクト階層の .mcp.json に書きます。両者は別物です。",
+        "pitfall2": "MCP の設定は新しいセッションから有効で、開いているセッションは古い設定のままです。"
       },
       "cursor": {
         "label": "Cursor",
-        "body": "スキルは Cursor のスキルディレクトリへ；MCP エントリは Cursor 自身の設定ファイルへ書き込みます。"
+        "body": "スキルは Cursor のスキルディレクトリへ；MCP エントリは Cursor 自身の設定ファイルへ書き込みます。",
+        "pitfall1": "スキルディレクトリを再走査させるには Cursor の再起動が必要です。",
+        "pitfall2": "~/.cursor/mcp.json とプロジェクト側の .cursor/mcp.json は別ファイルで、ユーザー階層への導入はプロジェクト階層では使えません。"
       },
       "zcode": {
         "label": "ZCode",
-        "body": "スキルは ZCode のスキルディレクトリへ；MCP エントリは ZCode の CLI 設定へ書き込みます。"
+        "body": "スキルは ZCode のスキルディレクトリへ；MCP エントリは ZCode の CLI 設定へ書き込みます。",
+        "pitfall1": "設定は ~/.zcode/cli/config.json の mcp.servers 配下に書き、トップレベルの mcpServers ではありません。",
+        "pitfall2": "新しいスキルは次のセッションで認識され、現在のセッションでは見えません。"
       },
       "codex": {
         "label": "Codex CLI",
-        "body": "スキルは Codex のスキルディレクトリへ；MCP エントリは TOML として Codex の設定へ書き込みます。"
+        "body": "スキルは Codex のスキルディレクトリへ；MCP エントリは TOML として Codex の設定へ書き込みます。",
+        "pitfall1": "MCP の設定は TOML（~/.codex/config.toml）で、JSON ではありません。",
+        "pitfall2": "[mcp_servers.<name>] を JSON 記法で書くと設定ファイル全体が読めなくなります。"
       },
       "gemini-cli": {
         "label": "Gemini CLI",
-        "body": "スキルは Gemini CLI のスキルディレクトリへ；MCP エントリは httpUrl 形式を使います。"
+        "body": "スキルは Gemini CLI のスキルディレクトリへ；MCP エントリは httpUrl 形式を使います。",
+        "pitfall1": "フィールドは url ではなく httpUrl です。誤るとエラーにならずツール一覧が空になります。",
+        "pitfall2": "変更後は Gemini CLI を再起動しないと新しい設定が読み込まれません。"
+      },
+      "workbuddy": {
+        "label": "WorkBuddy",
+        "body": "スキルは WorkBuddy のスキルディレクトリに入り、MCP の設定は専用の mcp.json に書きます。",
+        "pitfall1": "ユーザー階層の mcp.json はヘッダーキー（wgk- 呼び出しキー）のみ対応で、キーがないと自動再ログインは働きません。",
+        "pitfall2": "スキルも MCP も ~/.workbuddy 配下です（~/.codebuddy ではありません）。"
       }
     },
     "mcp": {
@@ -1865,7 +1944,7 @@
       "routesTitle": "3 つの作成経路",
       "route1": "壹座内：設定 → エージェント → 新規作成——スキル・MCP 参照・ペルソナをドラフトとして構成。",
       "route2": "ワンクリック変換：カスタムプリセットをエージェントのドラフトへ（設定 → カスタムプリセット → 公開）——引き継いだ内容と要差し替えの報告付き。",
-      "route3": "作者コンソール（#/mine）：manifest を公開エンドポイントへ直接送信、検証エラーはそのまま表示。",
+      "route3": "マイ公開（#/mine）：manifest を公開エンドポイントへ直接送信、検証エラーはそのまま表示。",
       "disciplineTitle": "公開の規律",
       "versions": "公開のたびに不変のバージョンが追加；各バージョンに短い説明（500 字以内）を添付できます。",
       "subscribe": "購読とインストールは別の行為：購読はマーケットに記録され、インストールは確定したバージョンスナップショットを取ります。",
@@ -1883,6 +1962,35 @@
       "verified": "実環境検証",
       "note": "各セルはコード事実または実環境記録に基づく。",
       "deepDoc": "出典付きの完全マトリクス →"
+    },
+    "searchPlaceholder": "このガイドを検索",
+    "searchEmpty": "一致する内容がありません",
+    "searchResults": "{{count}} 件一致",
+    "intentTitle": "どこから始めるか",
+    "intent": {
+      "install": "エージェントを1つ入れたい",
+      "publish": "公開したい",
+      "mcp": "MCP を接続したい",
+      "site": "このサイトの使い方を知りたい"
+    },
+    "site": {
+      "title": "サイトマップ",
+      "lead": "各入口の役割と、どの道を通るか。この節はクライアントではなくサイト自体の説明です。",
+      "entries": {
+        "intro": "製品が何をするか、購読とインストールが別の行為である理由、1行のクイックスタート。",
+        "packs": "エージェントを閲覧・検索し、内容を確認して購読または取得します。",
+        "mcp": "プラットフォームの MCP サービスとスキルカタログ。各サービスのツール面も見られます。",
+        "docs": "このページ：インストール、接続、作成、そして各機能の置き場所。",
+        "studio": "ログイン後に表示：草稿（スキル / MCP 参照 / ロール）を組み立て、検証して公開します。",
+        "mine": "アカウントメニュー内：公開したエージェントの管理（バージョン、可視性、取り下げ）。",
+        "curate": "アカウントメニュー内（管理者のみ）：カテゴリ、領域、注目、英語カバレッジの点検。"
+      }
+    },
+    "client": {
+      "configTitle": "ネイティブ設定の形",
+      "configNote": "<server-name> と呼び出しキーは自分の値に置き換えてください。CLI がこのブロックを書くので、手編集は切り分け用です。",
+      "afterInstall": "導入後にクライアントを再起動してください。開いているセッションは新しいスキルを読み込みません。",
+      "pitfallsTitle": "よくある誤り"
     }
   },
   "facetIntro": {
@@ -3524,19 +3632,16 @@
     "sourceBlueprint": "元ブループリント"
   },
   "facetCurate": {
-    "title": "キュレーションボード",
+    "title": "コンテンツ運用",
     "subtitle": "カテゴリと注目は表示レベルの管理です（可視性・バージョン・インストール可否には影響しません）。使用量はプラットフォーム集計（直近 7 日）から取得します。",
-    "loading": "ボードを読み込み中…",
     "empty": "ボードにまだエージェントがありません——公開されたエージェントはここに表示されます。",
     "errorLoad": "一覧の読み込みに失敗しました：{{message}}",
     "saved": "保存しました：{{name}}",
     "saveFailed": "保存に失敗しました：{{name}} — {{message}}",
-    "usageDegraded": "使用量ソースが利用できません（キュレーションには影響しません）：{{message}}",
+    "usageDegraded": "使用量ソースが利用できません（コンテンツ運用には影響しません）：{{message}}",
     "unlisted": "非公開",
     "private": "プライベート",
     "usage": "週間アクティブ {{users}} / {{turns}} ターン",
-    "categoryPlaceholder": "カテゴリスラッグ（例：legal）",
-    "setCategory": "カテゴリを設定",
     "feature": "注目に追加",
     "unfeature": "注目を解除",
     "allPacks": "すべて",
@@ -3545,13 +3650,29 @@
     "unclassifiedCount": "未分類 {{count}} / {{total}}",
     "lineResolved": "ライン：{{line}}",
     "domainsLabel": "領域",
-    "saveDomains": "領域を保存",
     "vocabUnavailable": "ボキャブラリを利用できません",
     "onlyGaps": "英語欠项のみ",
-    "coverageBadge": "en {{covered}}/{{total}}"
+    "coverageBadge": "en {{covered}}/{{total}}",
+    "searchPlaceholder": "名前で検索",
+    "loadMore": "残り {{remaining}} 件を読み込む",
+    "loadingMore": "読み込み中…",
+    "loadMoreFailed": "追加の読み込みに失敗しました：{{message}}",
+    "loadedOf": "{{loaded}} / {{total}} 件を表示",
+    "gapCount": "不足 {{count}}",
+    "selectHint": "左の一覧からエージェントを選ぶと、ここでカテゴリ・領域・注目を編集できます。",
+    "categoryLabel": "カテゴリ",
+    "categoryNone": "未分類",
+    "categoryLegacy": "保存値：{{value}}",
+    "featuredLabel": "注目",
+    "coverageLabel": "英語カバレッジ",
+    "coverageFull": "英語カバレッジは完全です",
+    "usageNone": "直近 7 日の利用記録はありません",
+    "dirty": "未保存の変更",
+    "save": "保存",
+    "saving": "保存中…"
   },
   "facetMine": {
-    "title": "マイエージェント",
+    "title": "マイ公開",
     "subtitle": "ここで公開したエージェントを管理します：バージョン・公開状態・可視性。実行環境へのインストールは壹座の機能のままです（設定 → エージェント → マイエージェント）。サービス契約付きの公開エージェントは万星カタログに流れます——外部のデプロイヤーが従量ターンで実行し、あなたの取り分が自動的に蓄積されます。",
     "loading": "エージェントを読み込み中…",
     "empty": "まだ公開はありません——下の公開ボックスを使いましょう。",
@@ -4172,7 +4293,7 @@
     },
     "market": {
       "subtitle": "能力の取得と管理：エージェント・ツール・スキル・プラグイン",
-      "openStudio": "Studio を開く",
+      "openStudio": "作成スタジオを開く",
       "installed": "このマシンのインストール済みパック"
     }
   },
