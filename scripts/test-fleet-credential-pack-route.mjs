@@ -26,6 +26,7 @@ process.env.PLATFORM_DATA_DIR = path.join(tmpRoot, "data");
 const db = await import("../db.js");
 await db.initDb();
 const { registerAuth } = await import("../server/auth.js");
+const { getFleetDatabase } = await import("../server/routes/fleets-db.js");
 const { registerFleetCredentialPackRoutes } = await import(
   "../server/routes/fleet-credential-pack.js"
 );
@@ -157,6 +158,71 @@ test("没装过的 pack 进 missingPacks，不是静默跳过", async () => {
   });
   assert.equal(r.status, 200);
   assert.deepEqual(r.body.missingPacks, ["pack-never-installed"]);
+});
+
+test("fleetId 入口：从模板 pack 与成员 packId 反推，跨三线只要 1 次", async () => {
+  const entries = {
+    "lex-ops-mcp": { name: "lex-ops-mcp", credentialRef: "ciyuan-account" },
+    "wire-ops-mcp": { name: "wire-ops-mcp", credentialRef: "ciyuan-account" },
+    "paper-trading-mcp": { name: "paper-trading-mcp", credentialRef: "ciyuan-account" },
+  };
+  seedPack("pack-a", ["lex-ops-mcp"]);
+  seedPack("pack-b", ["wire-ops-mcp"]);
+  seedPack("pack-c", ["paper-trading-mcp"]);
+
+  // createFleet/createMember 都不铸 id（线上由路由铸），测试得自己给。
+  const fleets = getFleetDatabase();
+  const fleetId = "f-top-three";
+  fleets.createFleet({
+    id: fleetId,
+    name: "跨三线",
+    ownerEmail: "alice@x.test",
+    sourceTemplate: { packId: "pack-a" },
+  });
+  [["pack-b", "柏讯"], ["pack-c", "模拟交易"]].forEach(([packId, title], i) => {
+    fleets.createMember({
+      id: `m-${i}`,
+      fleetId,
+      title,
+      targetKind: "persona",
+      targetId: `${packId}-agent`,
+      packId,
+    });
+  });
+
+  const app = makeApp({ extensionStore: fakeExtensionStore(entries) });
+  const r = await httpRequest(app, "/api/fleets/credential-plan", {
+    headers: ALICE,
+    body: { fleetId },
+  });
+
+  assert.equal(r.status, 200);
+  assert.equal(r.body.fillsRequired, 1, "三条线共用一把词元钥，只能要一次");
+  assert.deepEqual(r.body.fills[0].servers, ["lex-ops-mcp", "paper-trading-mcp", "wire-ops-mcp"]);
+  assert.deepEqual(r.body.packIds.sort(), ["pack-a", "pack-b", "pack-c"], "来源要如实回带");
+  assert.equal(r.body.fleetId, fleetId);
+});
+
+test("fleetId 查不到 → 404（不是空计划）", async () => {
+  const app = makeApp({ extensionStore: fakeExtensionStore({}) });
+  const r = await httpRequest(app, "/api/fleets/credential-plan", {
+    headers: ALICE,
+    body: { fleetId: "no-such-fleet" },
+  });
+  assert.equal(r.status, 404);
+});
+
+test("空舰队 → 200 + 空计划 + emptyReason（不伪装成测过）", async () => {
+  const fleets = getFleetDatabase();
+  fleets.createFleet({ id: "f-empty", name: "空队", ownerEmail: "alice@x.test" });
+  const app = makeApp({ extensionStore: fakeExtensionStore({}) });
+  const r = await httpRequest(app, "/api/fleets/credential-plan", {
+    headers: ALICE,
+    body: { fleetId: "f-empty" },
+  });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.fillsRequired, 0);
+  assert.match(r.body.emptyReason, /no pack-backed members/);
 });
 
 test("缺 packIds → 400（不是拿空计划冒充计划）", async () => {

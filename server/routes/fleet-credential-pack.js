@@ -19,6 +19,7 @@
 
 import { planFleetCredentials } from "../lib/fleet-credential-pack.js";
 import { doorOfRef } from "../lib/credential-doors.js";
+import { getFleetDatabase } from "./fleets-db.js";
 import * as credentialRefs from "../../credential-refs.js";
 
 function identity(req) {
@@ -63,9 +64,43 @@ export function registerFleetCredentialPackRoutes(ctx) {
     }
 
     const rawIds = Array.isArray(req.body?.packIds) ? req.body.packIds : [];
-    const packIds = rawIds.filter((id) => typeof id === "string" && id.trim()).map((id) => id.trim());
+    let packIds = rawIds.filter((id) => typeof id === "string" && id.trim()).map((id) => id.trim());
+    const fleetId = typeof req.body?.fleetId === "string" ? req.body.fleetId.trim() : "";
+
+    // 两种入口：直接给 packIds（装配预览），或给 fleetId（打开某个舰队时问
+    // "它要填几次"）。后者是界面真正需要的形状——建舰队对话框只有名字，成员
+    // 是后加的，所以"装配"发生在舰队详情而不是创建弹窗。
+    if (packIds.length === 0 && fleetId) {
+      const fleets = getFleetDatabase();
+      const fleet = fleets.getFleet(fleetId);
+      if (!fleet) return res.status(404).json({ error: "fleet not found" });
+      const owned = new Set();
+      // 模板建出来的舰队把来源 pack 记在 fleet 上；成员各自也可能带 packId。
+      if (typeof fleet.sourceTemplate?.packId === "string") owned.add(fleet.sourceTemplate.packId);
+      for (const member of fleets.listMembers(fleetId)) {
+        if (typeof member?.packId === "string" && member.packId) owned.add(member.packId);
+      }
+      packIds = [...owned];
+    }
+
     if (packIds.length === 0) {
-      return res.status(400).json({ error: "packIds required" });
+      // 空舰队是合法状态（还没装 pack），不是错误——但也不能回一句"已满足"
+      // 让人以为测过了。这里如实回 200 + 空计划 + emptyReason。
+      if (fleetId) {
+        return res.json({
+          doors: [],
+          fillsRequired: 0,
+          fills: [],
+          satisfied: true,
+          unknown: [],
+          noCredential: [],
+          unclassified: [],
+          missingPacks: [],
+          emptyReason: "fleet has no pack-backed members yet",
+          asOf: new Date().toISOString(),
+        });
+      }
+      return res.status(400).json({ error: "packIds or fleetId required" });
     }
 
     const packs = [];
@@ -99,6 +134,10 @@ export function registerFleetCredentialPackRoutes(ctx) {
       ...plan,
       // 没装过的 pack 单独列：它是"这一项压根不存在"，不是"不需要凭据"。
       missingPacks,
+      // 回带来源，便于界面说清"这份计划是拿哪几个 pack 算出来的"——
+      // 没有来源的数字最容易被相信，也最容易被误读。
+      fleetId: fleetId || null,
+      packIds,
       asOf: new Date().toISOString(),
     });
   });
