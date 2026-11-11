@@ -22,6 +22,23 @@
 - [x] 3.1 无令牌=404 的行为未改，验证=既有 `test-input-request-http-mount` 5/5、零 diff
 - [ ] 3.2 部署清单给 `platform` 增 `INPUT_REQUEST_MCP_TOKEN`（值进 secrets）；配前 404 / 配后 401 两端各验一次。**当前生产未配**，实测端点返 404 `not_configured`
 
+  **开通 runbook（2026-11-12 已核过地址，未执行——执行会重启 runner，打断在跑回合）**：
+
+  ```bash
+  # 1) 端点令牌（值只进 k8s Secret，不进 git；platform-secrets 本来就是带外创建）
+  TOK=$(openssl rand -hex 24)
+  kubectl --context cheap -n fd-prod patch secret platform-secrets --type merge \
+    -p "{\"data\":{\"INPUT_REQUEST_MCP_TOKEN\":\"$(printf %s "$TOK" | base64)\"}}"
+  # 2) runner 侧三件（URL 用钉死的 ClusterIP：该 pod 解不了集群 DNS，见
+  #    MANDATE_VERDICT_URL=http://10.43.207.210:3100 的既有先例）
+  #    agent-runner-serving.yaml 增：
+  #      INPUT_REQUEST_MCP_URL=http://10.43.207.210:3100/api/mcp/input-request/mcp
+  #      INPUT_REQUEST_MCP_TOKEN ← secretKeyRef platform-secrets/INPUT_REQUEST_MCP_TOKEN
+  #    （INPUT_REQUEST_OWNER_EMAIL 不再需要：owner 现在来自 descriptor.deployer_email）
+  # 3) 生效＝platform 与 agent-runner-serving 各重建一次（envFrom 只在启动时读）
+  #    验：配前 POST → 404 not_configured；配后错令牌 → 401 unauthorized
+  ```
+
 ## 4. 真机验收（ACP）
 
 - [ ] 4.1 部署一个 harness=`acp-claude-code` 的 agent（runner 已 allowlist，`/opt/harness-acp/node_modules/.bin/claude-code-acp` 在镜像里）
