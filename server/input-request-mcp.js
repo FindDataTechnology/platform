@@ -74,6 +74,15 @@ async function call(method, path, body, { timeoutMs = 60_000 } = {}) {
 
 const WAIT_ROUND_MS = Number(process.env.INPUT_REQUEST_WAIT_MS) || 25_000;
 
+// 一次工具调用最多在工具内部等多久（见 request_input 里的两段式等待）。默认
+// 45s：比 MCP SDK 的 60s 调用超时留出余量，又足够让「人正在看着屏幕」这种
+// 最常见的情况在回合内拿到答案。调大它有代价——超过 harness 的调用超时就会
+// 变成 Request timed out，那是这个能力最初在线上失败的方式。
+function maxWaitMs() {
+  const v = Number(process.env.INPUT_REQUEST_MAX_WAIT_MS);
+  return Number.isFinite(v) && v > 0 ? v : 45_000;
+}
+
 const TOOLS = [
   {
     name: "request_input",
@@ -160,12 +169,15 @@ export function httpDriver({ ownerEmail, sessionId }) {
         sessionId: sessionId ?? null,
       });
     },
-    async wait(requestId) {
+    async wait(requestId, roundMs = WAIT_ROUND_MS) {
+      // roundMs 让调用方把「总预算剩余」压进单轮：一轮不该跨过 harness 的
+      // 调用超时线（压过就是整体失败，而不是「这一轮没结果」）。
+      const round = Math.max(1_000, Math.min(roundMs, WAIT_ROUND_MS));
       const settled = await call(
         "GET",
-        `/api/input-requests/${encodeURIComponent(requestId)}/wait?timeoutMs=${WAIT_ROUND_MS}`,
+        `/api/input-requests/${encodeURIComponent(requestId)}/wait?timeoutMs=${round}`,
         null,
-        { timeoutMs: WAIT_ROUND_MS + 15_000 },
+        { timeoutMs: round + 15_000 },
       );
       return settled?.pending ? null : settled;
     },
@@ -210,11 +222,22 @@ export async function createServer({ identity = identityFromEnv, driverFactory =
       const driver = driverFactory({ ownerEmail, sessionId: who?.sessionId ?? null });
       const created = await driver.create(args ?? {});
 
-      // 续等直到落终态。每一轮都没有结果就继续等——「连接断了」不等于
-      // 「没人答」，恰恰是这个区分的存在才让它能在代理后面活着。
+      // 续等直到落终态，但**有上限**：harness 给一次 tools/call 的预算是硬的
+      // （MCP SDK 默认 60s，dsh 实测在同一量级——2026-11-11 线上就是被它掐成
+      // `Error: Request timed out`，卡片行还 pending，模型却已经收到失败）。
+      // 等人填表天然会超过它，所以这里分两段：
+      //   · 人在看：答案在窗口内回来 → 工具直接带着答案返回，回合继续（快路）。
+      //   · 人不在了：窗口到了就返回 state=pending，由平台在作答后开新回合把
+      //     答案送回（design D6 的回灌路径），而不是让 harness 报超时。
+      // 窗口留足余量：45s < 60s，且每轮 wait 不超过剩余预算，避免某一轮跨过
+      // 调用方的超时线被整体判失败。
+      const budget = maxWaitMs();
+      const deadline = Date.now() + budget;
       let current = created;
       while (current?.state === "pending") {
-        const settled = await driver.wait(created.requestId);
+        const remaining = deadline - Date.now();
+        if (remaining <= 0) break;
+        const settled = await driver.wait(created.requestId, Math.min(remaining, WAIT_ROUND_MS));
         if (settled) {
           current = settled;
           break;
@@ -223,15 +246,27 @@ export async function createServer({ identity = identityFromEnv, driverFactory =
         current = await driver.get(created.requestId);
       }
 
+      const stillPending = current?.state === "pending";
       return {
         content: [
           {
             type: "text",
             text: JSON.stringify({
               requestId: created.requestId,
-              state: current?.state ?? "expired",
+              state: current?.state ?? "pending",
               values: current?.values ?? null,
               answeredBy: current?.answeredBy ?? null,
+              // 挂起中要明说，模型才不会以为「没人理」：卡已经在主人的面上，
+              // 作答后答案会作为一条新消息回来。
+              ...(stillPending
+                ? {
+                    awaitingAnswer: true,
+                    note:
+                      "The card is on the owner's screen; they have not answered yet. " +
+                      "End this turn with a short note. When they answer, the platform " +
+                      "sends you the filled values as a new message — continue then.",
+                  }
+                : {}),
             }),
           },
         ],

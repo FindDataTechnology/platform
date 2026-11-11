@@ -2708,7 +2708,8 @@
     "fillRequired": "Please fill in: {{fields}}",
     "filePlaceholder": "Resource reference or link",
     "yes": "Yes",
-    "no": "No"
+    "no": "No",
+    "pending": "Waiting for your input (answer from the requests list)"
   },
   "inputInbox": {
     "title": "Forms to fill",

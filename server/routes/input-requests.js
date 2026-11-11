@@ -83,6 +83,32 @@ export function escalateInputRequestToFleet(request) {
   return id;
 }
 
+/**
+ * 会话归属（2026-11-11 线上补）：stdio 子进程不知道自己属于哪个会话——dsh 的
+ * MCP 子进程是「一个 profile 一个进程」，环境里没有 DSH_SESSION_ID（实测只有
+ * owner 邮箱）。于是请求落库时 session_id=null，前端拿到的卡不属于任何会话，
+ * 只能按「已收尾」渲染（线上形态：卡一出现就是 Cancelled）。
+ *
+ * 归属由服务端在这唯一的时刻补齐：提卡这行发生在某个回合的**工具调用内**，
+ * 而本 cell 里正在跑的那个（或那些）回合就在 turnStateBySession 里。只有一个
+ * 候选时就是它；有多个就不猜（并发多会话的 cell），如实留空并在日志里点名，
+ * 免得把别人的卡挂到错的会话上。非回环调用方（浏览器/其它服务）一律不推断：
+ * 它们能自己报会话，推断只会把身份问题藏起来。
+ */
+function inferSessionForInternalRequest(ctx) {
+  const streaming = [];
+  for (const [sid, turn] of ctx.turnStateBySession ?? []) {
+    if (sid && turn?.isStreaming === true) streaming.push(sid);
+  }
+  if (streaming.length === 1) return streaming[0];
+  if (streaming.length > 1) {
+    console.warn(
+      `[input-requests] 提卡未报会话，本 cell 有 ${streaming.length} 个回合在跑，无法唯一归属——留空（卡片仍可在收件箱作答）`,
+    );
+  }
+  return null;
+}
+
 function sendError(res, err) {
   if (err instanceof InputRequestError) {
     const status =
@@ -209,7 +235,7 @@ export function registerInputRequestRoutes(ctx) {
       if (!ownerEmail) {
         throw new InputRequestError("owner_required", "no owner identity for this request");
       }
-      const sessionId = body.sessionId ?? null;
+      const sessionId = body.sessionId ?? (internal ? inferSessionForInternalRequest(ctx) : null);
 
       // 团队/岗位策略（design D8）：归属由服务端按会话解析，不信子进程自报。
       // 归属不到 = 没有岗位策略 = 走内核默认（与引入本能力前字节一致）。

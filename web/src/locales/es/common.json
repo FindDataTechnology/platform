@@ -2708,7 +2708,8 @@
     "fillRequired": "Completa: {{fields}}",
     "filePlaceholder": "Referencia de recurso o enlace",
     "yes": "Sí",
-    "no": "No"
+    "no": "No",
+    "pending": "Esperando tu respuesta (responde desde la lista de solicitudes)"
   },
   "inputInbox": {
     "title": "Formularios pendientes",

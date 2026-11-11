@@ -257,6 +257,11 @@ interface State {
   // 行是唯一真源，这里只是「本视图现在该显示哪些卡」的投影——settled 事件
   // 或会话切换都会把它收敛回服务器的真相。
   pendingInputRequests: Record<string, InputRequestView>;
+  // 已收尾的输入请求（add-input-request-cards，2026-11-11 线上补）：工具可能在
+  // 人还没填时就返回「挂起中」（dsh 的 MCP 调用有 60s 硬超时，等人天然超过它），
+  // 于是答案是在之后由 settled 事件送到的——卡片要能显示真正的终态与所填的值，
+  // 就不能只依赖工具结果。这里是收到过终态的 requestId → {state, values}。
+  settledInputRequests: Record<string, { state: string; values: Record<string, unknown> | null }>;
   // True while the remainder of a dismissed run (user stop, or a socket drop
   // mid-stream) must be ignored. dsh has no interrupt RPC, so "stop" is a
   // view-level finalize; without this flag the orphaned run's late events
@@ -682,6 +687,7 @@ export const useChatStore = create<State>((set) => ({
         todoCounts: NO_TODOS,
         pendingQuestion: null,
         pendingInputRequests: {},
+        settledInputRequests: {},
         // Gate chip resets to the platform default on switch; the load's
         // tool_gate push restates the target session's real position.
         websearchEnabled: false,
@@ -715,6 +721,7 @@ export const useChatStore = create<State>((set) => ({
   todoCounts: NO_TODOS,
   pendingQuestion: null,
   pendingInputRequests: {},
+        settledInputRequests: {},
   suppressed: false,
   demoExhausted: null,
   demoBudgetLeft: null,
@@ -1161,11 +1168,18 @@ export const useChatStore = create<State>((set) => ({
         }
 
         case "input_request_settled": {
-          // 落终态：从投影里摘掉。卡片本身改由收件箱/历史摘要显示，不再可交互。
-          if (!(m.requestId in state.pendingInputRequests)) return {};
+          // 落终态：从「待答」投影里摘掉，同时把终态与所填的值记进 settled 投影。
+          // 工具结果不是唯一来源（它可能在人填之前就返回了挂起中），卡片要能在
+          // 之后凭这条事件显示真正的结局与答案。
           const next = { ...state.pendingInputRequests };
           delete next[m.requestId];
-          return { pendingInputRequests: next };
+          return {
+            pendingInputRequests: next,
+            settledInputRequests: {
+              ...state.settledInputRequests,
+              [m.requestId]: { state: m.state ?? "answered", values: m.values ?? null },
+            },
+          };
         }
 
         case "agent_question":
@@ -1273,6 +1287,7 @@ export const useChatStore = create<State>((set) => ({
                 todoCounts: NO_TODOS,
                 pendingQuestion: null,
                 pendingInputRequests: {},
+        settledInputRequests: {},
                 pendingSession: null,
                 pendingNewSession: isNewChatArrival ? false : state.pendingNewSession,
                 sessionSwitchBackup: null,
@@ -1301,6 +1316,7 @@ export const useChatStore = create<State>((set) => ({
             // 待答的输入请求属于会话：加载时清空，服务器的会话同步随即把
             // 目标会话的待答卡重新推回来（add-input-request-cards）。
             pendingInputRequests: {},
+        settledInputRequests: {},
             pendingSession: null,
             // Only the structural new-chat arrival consumes the handshake —
             // an id-matched refresh must not disarm it while the real

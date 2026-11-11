@@ -171,6 +171,70 @@ test("5.2d 会话属于别人时不投递", async () => {
   assert.equal(prompts.length, 0, "别人的会话不接收这张卡的答案");
 });
 
+test("5.4 回环子进程没报会话时，归属到唯一在跑的回合（线上形态：session_id=null 导致卡不 pending）", async () => {
+  // dsh 的 MCP 子进程一个 profile 一个，环境里没有会话 id；提卡发生在某回合的
+  // 工具调用内，所以「此刻唯一在 streaming 的会话」就是它的归属。
+  const before = await (await fetch(`${base}/api/input-requests`, {
+    method: "GET",
+  }).catch(() => null)) ?? null;
+  void before;
+  currentUser = { email: "owner@example.com", groups: [], internal: true };
+  ctx.turnStateBySession.set("s-streaming", { sessionId: "s-streaming", isStreaming: true });
+  try {
+    const res = await fetch(`${base}/api/input-requests`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        ownerEmail: "owner@example.com",
+        card: { type: "form", title: "无会话自报", fields: [{ key: "a", kind: "text" }] },
+      }),
+    });
+    const body = await res.json();
+    assert.equal(res.status, 201);
+    assert.equal(body.sessionId, "s-streaming", "唯一在跑的回合就是归属");
+  } finally {
+    ctx.turnStateBySession.delete("s-streaming");
+  }
+});
+
+test("5.4b 有多个回合在跑就不猜：留空而不是挂到别人头上", async () => {
+  currentUser = { email: "owner@example.com", groups: [], internal: true };
+  ctx.turnStateBySession.set("s-a", { sessionId: "s-a", isStreaming: true });
+  ctx.turnStateBySession.set("s-b", { sessionId: "s-b", isStreaming: true });
+  try {
+    const res = await fetch(`${base}/api/input-requests`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        ownerEmail: "owner@example.com",
+        card: { type: "form", title: "并发", fields: [{ key: "a", kind: "text" }] },
+      }),
+    });
+    const body = await res.json();
+    assert.equal(res.status, 201);
+    assert.equal(body.sessionId, null, "并发时如实留空");
+  } finally {
+    ctx.turnStateBySession.delete("s-a");
+    ctx.turnStateBySession.delete("s-b");
+  }
+});
+
+test("5.4c 浏览器调用方不推断归属", async () => {
+  currentUser = { email: "owner@example.com", groups: [] };
+  ctx.turnStateBySession.set("s-live", { sessionId: "s-live", isStreaming: true });
+  try {
+    const res = await fetch(`${base}/api/input-requests`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ card: { type: "form", title: "人在场", fields: [{ key: "a", kind: "text" }] } }),
+    });
+    const body = await res.json();
+    assert.equal(body.sessionId, null, "非回环调用方不推断");
+  } finally {
+    ctx.turnStateBySession.delete("s-live");
+  }
+});
+
 test("5.3 escalate：写进拍板队列并标记 escalated", async () => {
   const fdb = getFleetDatabase();
   fdb.createFleet({ id: "f-esc", name: "f-esc", ownerEmail: "owner@example.com" });

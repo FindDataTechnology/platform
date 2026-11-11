@@ -39,6 +39,7 @@ function reset() {
     todoCounts: { pending: 0, inProgress: 0, completed: 0 },
     pendingQuestion: null,
     pendingInputRequests: {},
+    settledInputRequests: {},
     suppressed: false,
   });
 }
@@ -83,6 +84,26 @@ test("落终态后从投影里摘掉", () => {
   // 未知 id 的 settled 不制造空键
   apply({ type: "input_request_settled", requestId: "ir_nope", state: "answered" });
   assert.deepEqual(state().pendingInputRequests, {});
+});
+
+test("落终态同时把终态与答案记进 settled 投影（工具可能先返回挂起中）", () => {
+  reset();
+  apply({ type: "input_request", request: REQUEST });
+  // 工具在人填之前就返回了（harness 调用超时），答案之后才到——卡片显示结局
+  // 只能靠这条事件。
+  apply({
+    type: "input_request_settled",
+    requestId: "ir_1",
+    state: "answered",
+    values: { nickname: "冒烟-123" },
+  });
+  assert.deepEqual(state().settledInputRequests.ir_1, {
+    state: "answered",
+    values: { nickname: "冒烟-123" },
+  });
+  // 会话切换要一并清掉：settled 是「本视图的投影」，不是跨会话的历史。
+  reset();
+  assert.deepEqual(state().settledInputRequests, {});
 });
 
 test("非 pending 的卡不进投影", () => {

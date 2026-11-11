@@ -173,7 +173,9 @@ function SettledFace({ state, values, card }: { state: string; values: Record<st
         ? t("inputRequest.escalated")
         : state === "expired"
           ? t("inputRequest.expired")
-          : t("inputRequest.cancelled");
+          : state === "pending"
+            ? t("inputRequest.pending")
+            : t("inputRequest.cancelled");
   return (
     <div
       data-testid="input-request-card"
@@ -186,7 +188,7 @@ function SettledFace({ state, values, card }: { state: string; values: Record<st
       <div className="flex items-center gap-2 px-3 py-1.5 text-xs">
         {state === "answered" ? (
           <CheckCircle2 className="h-3 w-3 shrink-0 text-success" aria-hidden="true" />
-        ) : state === "escalated" || state === "expired" ? (
+        ) : state === "escalated" || state === "expired" || state === "pending" ? (
           <Clock3 className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden="true" />
         ) : (
           <X className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -220,11 +222,16 @@ function SettledFace({ state, values, card }: { state: string; values: Record<st
 function InputRequestCardBase({ block }: Props) {
   const { t } = useTranslation();
   const pendingMap = useChatStore((s) => s.pendingInputRequests ?? {});
+  const settledMap = useChatStore((s) => s.settledInputRequests ?? {});
   const result = useMemo(() => parseResult(block.result), [block.result]);
   const card = cardOfArgs(block.args);
   const requestId = result?.requestId;
   const live: InputRequestView | null = requestId ? (pendingMap[requestId] ?? null) : null;
-  const isPending = block.state === "running" && live !== null;
+  // 可交互只看「这张请求还在待答里」——**不再要求回合还在跑**：等人的时间可以
+  // 超过 harness 的 MCP 调用超时（实测 dsh 侧 60s 就返回 Request timed out），
+  // 那时工具已经返回，卡片却仍该可填。行是唯一真源，回合状态不是。
+  const isPending = live !== null;
+  const settled = requestId ? (settledMap[requestId] ?? null) : null;
   const activeCard = live?.card ?? card;
 
   const [values, setValues] = useState<Record<string, unknown>>(() =>
@@ -236,8 +243,18 @@ function InputRequestCardBase({ block }: Props) {
   if (!isPending) {
     return (
       <SettledFace
-        state={result?.state ?? (block.state === "error" ? "cancelled" : "answered")}
-        values={(result?.values as Record<string, unknown> | null) ?? null}
+        // 三个来源按可信度排：settled 事件（服务器终态，含之后才到的答案）>
+        // 工具结果（人当场填的情况）> 兜底。工具返回「挂起中」不算终态——那时
+        // 既不是已作答也不该显示成「已提交」。
+        state={
+          settled?.state ??
+          (result?.state && result.state !== "pending"
+            ? result.state
+            : block.state === "error"
+              ? "cancelled"
+              : "pending")
+        }
+        values={settled?.values ?? (result?.values as Record<string, unknown> | null) ?? null}
         card={activeCard}
       />
     );
