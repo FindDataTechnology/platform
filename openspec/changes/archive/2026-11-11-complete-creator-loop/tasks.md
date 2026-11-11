@@ -71,7 +71,11 @@
 - [x] 4.4 `openspec validate complete-creator-loop --strict` 绿
       —— 验证：命令输出 `is valid`
   - 实证：`Change 'complete-creator-loop' is valid`（D3a 与 proposal 收敛后重跑）
-- [ ] 4.5 走查：一份真实草稿从「有 3 条待修」→ 修完 → 试用 → 发布 → 回到草稿面看到「与线上 vN 一致」
+- [x] 4.5 走查：一份真实草稿从「有 3 条待修」→ 修完 → 试用 → 发布 → 回到草稿面看到「与线上 vN 一致」
+  - **线上走通（2026-11-11，公示测试号，`/agents?tab=mine`）**：真草稿 → 清单「全部通过，可发布」→ 试用弹「装进工作台试用」→ 发布 → 卡片转「已发布」、`pack-draft-relation` 渲染「**与线上 v1 一致**」。网络链逐条 200：`PUT /api/pack-drafts/<id>` → `POST /api/packs` `{id,version:1}` → `POST …/published` → `GET /api/packs/<id>`（loadPublishedManifest）
+  - **「3 条待修」这个前置在本 cell 造不出来**（三种都试过，已核实）：① `market-servers` 返回 `[]` ⇒ 无 `toolsFace` 行；② `domain`/`audience` 只能编辑器写入（`manifestToDraftFields` 不映射）⇒ 无 `vocabulary` 行；③ 三技能缺英文时 `POST /api/packs/coverage` 报 6 条 missing，但**本地清单不消费它**（`enCoverage` 行只在服务端 422 `official_en_coverage_incomplete` 时由 `rowsFromRefusal` 产生）。所以走查用的是「清单全绿 → 发布」这一形态，`修完` 那半步由**英文门**等价覆盖：先 422（0/4 英文覆盖）→ 按 `assembleEnOverlay` 形状补 `i18n.en.{name,description,tags,skills}` → 422 消失、发布会推进
+  - **排障记录（两处曾误判，已订正）**：① 「发布静默失败」不成立——真实链路是 422 英文门拒绝，`publish()` 有 `setGateGaps` 提示；② 「facet 没有守护/pod 没跑」不成立——`kubectl -n fd-prod get pods` 显示 `facet-5b56488dbb-xcg84 1/1 Running`（5h50m、0 重启），集群内 `10.43.71.119:3200` 直取 `total:114`。502 是 pod 历史起落窗口，非当前状态；动手前先连测 5 次全 200
+  - 收尾：`unpublish` 200 + 删草稿 200，市场与产物零残留（发布仅用于验证，未做留存）
   - 线上实做（2026-11-11，公示测试号 `platform-test@findmail.com`，`/agents?tab=mine`）：**链路每一环都验到了，但「发布成功」这一半没走通**，故未勾
   - 已验证（真实草稿，非夹具）：`POST /api/pack-author/save` 生成真草稿（「发布链路验证包」，3 技能）→ 卡片显示「草稿 | 3 个技能 · 0 个工具 · 0 个角色」；`publish-checklist` 渲染且判「全部通过，可发布」；`pack-draft-trial` 可点，弹出「装进工作台试用」；`pack-draft-relation` 渲染为「尚未发布」
   - **「有 3 条待修」这个前置在本 cell 造不出来**（实测三种都试过）：① `GET /api/pack-author/market-servers` 返回 `{"servers":[]}`，没有可选 MCP ⇒ 出不了 `toolsFace` 行；② `manifestToDraftFields` 不映射 `domain`/`audience`，这两类选词只能编辑器里改 ⇒ 出不了 `vocabulary` 行；③ 三个技能都缺英文时 `POST /api/packs/coverage` 确实报 6 条 missing（含 `skills['…'].description` ×3），但**本地清单不消费它**（`enCoverage` 行只在服务端 422 `official_en_coverage_incomplete` 时才由 `rowsFromRefusal` 产生），所以清单仍是「全部通过」
