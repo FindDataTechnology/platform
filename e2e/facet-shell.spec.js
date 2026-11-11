@@ -222,6 +222,64 @@ test("conditional tabs and views follow identity", async ({ page }) => {
   expect(pageErrors, pageErrors.join(" | ")).toEqual([]);
 });
 
+test("the author console tiles its list instead of one full-width column", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("platform.locale", "zh-CN"));
+  await page.route("**/api/whoami", (route) =>
+    route.fulfill({ json: { email: "creator-tiles@e2e.local", groups: ["creators"], creator: true, admin: false } }),
+  );
+  // Three rows: enough that a one-column list and a two-column grid differ.
+  await page.route(/\/api\/packs\?author=me/, (route) =>
+    route.fulfill({
+      json: {
+        total: 3,
+        page: 1,
+        pageSize: 100,
+        packs: ["tile-a", "tile-b", "tile-c"].map((id, i) => ({
+          id,
+          authorEmail: "creator-tiles@e2e.local",
+          createdAt: Date.now() - i * 1000,
+          version: 1,
+          name: `作者列表铺开 ${id}`,
+          description: "d",
+          tags: [],
+          publishedAt: Date.now() - i * 1000,
+          visibility: "public",
+          unlisted: false,
+        })),
+      },
+    }),
+  );
+  // Each row lazy-loads its own version strip; answer it so no row renders an
+  // error state (the assertions below are about geometry, not content).
+  await page.route(/\/api\/packs\/[^/]+\/versions/, (route) =>
+    route.fulfill({ json: { versions: [{ version: 1, publishedAt: Date.now(), authorEmail: "creator-tiles@e2e.local" }] } }),
+  );
+
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await page.goto(`${base}/#/mine`);
+  const rows = page.locator('[data-testid^="facet-mine-row-"]');
+  await expect(rows).toHaveCount(3);
+  const xs = await rows.evaluateAll((els) =>
+    els.map((el) => {
+      const r = el.getBoundingClientRect();
+      // Bucket x by 8px for the same reason the market sentinel does: entrance
+      // animation shifts a card a few pixels, row membership is the property.
+      return Math.round(r.x / 8) * 8;
+    }),
+  );
+  expect(new Set(xs).size, `rows all started at x=${xs[0]}, so the list is one column`).toBeGreaterThan(1);
+
+  // Narrow: back to a single stack, still on the container.
+  await page.setViewportSize({ width: 390, height: 900 });
+  const narrowXs = await rows.evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().x / 8) * 8));
+  expect(new Set(narrowXs).size).toBe(1);
+  const overflow = await page.evaluate(() => ({
+    scroll: document.documentElement.scrollWidth,
+    client: document.documentElement.clientWidth,
+  }));
+  expect(overflow.scroll).toBeLessThanOrEqual(overflow.client + 1);
+});
+
 test("unauthorized deep links fall back to the intro landing", async ({ page }) => {
   await page.route("**/api/whoami", (route) => route.fulfill({ json: { email: null, groups: [] } }));
   await page.goto(`${base}/#/curate`);
