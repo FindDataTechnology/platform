@@ -6,6 +6,7 @@
 
 - 正文/说明/提示一律语义阶：`text-xs`(12px) 起步——12px 是可读下限，禁止任何 prose 低于它。
 - 徽标/标题按语义阶上行：`text-sm` / `text-base` / `text-lg`。
+- **每页恰好一个 `h1`，就是该视图的任务名**（介绍 / 智能体市场 / MCP 与技能 / 使用指南 / 我的发布 / 内容运营），各节从 `h2` 起、不跳级。此前市场与 MCP **一个标题都没有**、四个 gated 视图的页标题是 `h2`——屏幕阅读器拿到的页面没有根。页标题统一 `text-2xl font-semibold tracking-tight`（介绍与使用指南原有档位）。
 - **微标白名单**：非 prose 的 mono 单行标签（工具名 chip、版本号、A2A/billing 徽章、天梯数字、分轴计数）允许 `text-[10px] font-mono`。当前清单：
   - `PackDetailDialog`：工具 chip（614）、文件列表（464）、A2A/keyBound 徽章（603/704）、版本 current 徽章
   - `PackDraftsView`：工具选择 chip（624）

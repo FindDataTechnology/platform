@@ -357,6 +357,11 @@ export function App() {
           {view === "intro" && <IntroView />}
           {view === "packs" && (
             <Container className="space-y-4">
+              {/* One page-level h1 per view (the module's task name), the way
+                  intro and the guide already do it. The market and MCP were the
+                  only surfaces with NO heading at all, so a screen reader got a
+                  page with no title and the document outline had no root. */}
+              <h1 className="text-2xl font-semibold tracking-tight">{t("facetShell.entries.packs")}</h1>
               {/* onOpenChat={null}: the next-steps wizard footer points at a
                   conversation view this shell doesn't have (installing stays a
                   壹座 surface), so the footer is suppressed — the report panel
@@ -398,7 +403,8 @@ export function App() {
               MCP's prose was the visible symptom; the author and admin faces
               had the same shape, unnoticed because they sit behind sign-in. */}
           {view === "mcp" && (
-            <Container>
+            <Container className="space-y-4">
+              <h1 className="text-2xl font-semibold tracking-tight">{t("facetShell.entries.mcp")}</h1>
               <McpCatalog />
             </Container>
           )}

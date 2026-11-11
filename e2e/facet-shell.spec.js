@@ -168,6 +168,8 @@ test("conditional tabs and views follow identity", async ({ page }) => {
   // so the anonymous width sentinel cannot see it. Scoped as a descendant —
   // the filing footer carries its own container too.
   await expect(page.locator('[data-testid="facet-container"] [data-testid="facet-mine-view"]')).toBeVisible();
+  // Its title is the page's h1, not an h2 (a11y outline).
+  await expect(page.locator('[data-testid="facet-mine-view"] h1')).toHaveCount(1);
   await expect(page.getByTestId("facet-mine-publish")).toBeVisible();
 
   // …and its version history renders through the SHARED presentation
@@ -217,6 +219,7 @@ test("conditional tabs and views follow identity", async ({ page }) => {
   // usage-source env on the shell server).
   await page.goto(`${base}/#/curate`);
   await expect(page.getByTestId("facet-curate-view")).toBeVisible();
+  await expect(page.locator('[data-testid="facet-curate-view"] h1')).toHaveCount(1);
   await expect(page.getByTestId("facet-curate-usage-degraded")).toBeVisible();
 
   expect(pageErrors, pageErrors.join(" | ")).toEqual([]);
@@ -993,4 +996,25 @@ test("switching views lands at the top of the new view", async ({ page }) => {
   await page.goto(`${base}/#/docs`);
   await expect(page.getByTestId("docs-install")).toBeVisible();
   expect(await page.evaluate(() => document.querySelector("main")?.scrollTop ?? -1)).toBeLessThanOrEqual(2);
+});
+
+// ── One page heading per view (a11y outline) ────────────────────────────────
+// Measured before this: the market rendered NO heading at all and MCP started at
+// h2, so the two busiest public surfaces had no document root; the author and
+// admin faces titled themselves at h2. Every view now opens with exactly one h1
+// carrying its task name, and the sections below nest under it.
+test("every public view carries exactly one page heading", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("platform.locale", "zh-CN"));
+  const EXPECTED = [
+    ["#/", "千人千面"],
+    ["#/packs", "智能体市场"],
+    ["#/mcp", "MCP 与技能"],
+    ["#/docs", "使用指南"],
+  ];
+  for (const [hash, title] of EXPECTED) {
+    await page.goto(`${base}/${hash}`);
+    const h1 = page.locator("main h1");
+    await expect(h1, `${hash} must carry exactly one h1`).toHaveCount(1);
+    await expect(h1).toContainText(title);
+  }
 });

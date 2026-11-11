@@ -61,7 +61,9 @@ export function MineView() {
   return (
     <section data-testid="facet-mine-view" className="space-y-4">
       <header>
-        <h2 className="text-lg font-semibold">{t("facetMine.title")}</h2>
+        {/* The view's own page title is the h1 (one per view); everything below
+            it — including the publish panel's heading — nests under it. */}
+        <h1 className="text-2xl font-semibold tracking-tight">{t("facetMine.title")}</h1>
         <p className="text-xs text-muted-foreground mt-1">{t("facetMine.subtitle")}</p>
       </header>
 

@@ -192,7 +192,9 @@ export function CurateView() {
   return (
     <section data-testid="facet-curate-view" className="space-y-4">
       <header>
-        <h2 className="text-lg font-semibold">{t("facetCurate.title")}</h2>
+        {/* Page title is the h1 (one per view); the master–detail panes and the
+            pack name inside the detail nest under it. */}
+        <h1 className="text-2xl font-semibold tracking-tight">{t("facetCurate.title")}</h1>
         <p className="text-xs text-muted-foreground mt-1">{t("facetCurate.subtitle")}</p>
       </header>
 
