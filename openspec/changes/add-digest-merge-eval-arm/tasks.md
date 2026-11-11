@@ -43,6 +43,8 @@
   - **演练已完成（2026-11-11，`fd-memory` `565e183`）**：新增 `--dry`，把模型换成桩、其余全真跑（构块 → 被评 → judge → 裁决 → 落记录），零花费。两条路径实测通：`--merge --dry`（n=12，24 条逐场景分数、12 条两臂预算、裁决 PASS）与 `--dry`（三臂，23 场景）。dry 记录只进 run 目录，绝不入基线。
   - **演练撞出一个真 bug（不是我引入的）**：`codeVersion` / `scenesSha` 从 `3415bb7` 之前就是「引用了但没定义」——真实跑走到落记录必然 `ReferenceError`，`fixtures/eval/continue-baseline.json` 至今不存在正是因为这个。已补定义（git short sha + 场景文件 sha256 前 16 位）。
   - 同时修了我自己的两个错：dry 闸插错分支（脚本里有两处同名 baseline 声明，`replace(count=1)` 命中网格分支）；以及由此导致三臂 dry 误写真基线（已删除，该文件从未入库）。
-  - **仍是阻塞**：本次演练用的是 `review: pending` 的场景集（`--dry` 不校验 review，只有计费的实跑才校验场景门）。真实跑仍需人工复核后把 12 条改成 `reviewed`。
+  - **仍是阻塞**：真实跑需人工复核后把 12 条改成 `reviewed`。
+  - **2026-11-11 补一个洞（`fd-memory` `62b3ac7`）**：`--merge` 原先只调 `validateMergeCoverage`（数分区），从不调 `validateScenes`——而 `review: reviewed` 正是后者在查。**所以「review 不改就硬拒」这句话对合并模式是假的**：真实计费跑会直接拿 12 条未复核场景开跑。已改为两道门都过（shape 含 review + coverage），实测逐条点名 12 条 `review != reviewed`。
+  - 加测试钉住这个洞：构造 12 条未复核场景，断言**覆盖门绿、形状门红**——「只调一个校验器」的写法会立刻变红。（初版该测试只造 9 条，形状门先报「场景数 <12」把 review 拒绝盖住，会假绿；改 12 条才对得准。）
 - [ ] 4.2 出裁决并回填本 change。verify：裁决为通过/存疑/回归之一，且写明平局占比与两臂分差
 - [ ] 4.3 若判回归：删 `FD_MEMORY_DIGEST_MERGE_OWN_SHARED` 并重建 platform，记录停机窗与恢复形状。verify：`tools/yongyi-digest-turn-cost.mjs` 显示请求/回合回到 ~3
