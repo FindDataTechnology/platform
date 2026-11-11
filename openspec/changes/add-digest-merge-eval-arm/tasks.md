@@ -23,9 +23,14 @@
 
 ## 3. 判定与入档
 
-- [ ] 3.1 实现 `computeMergeVerdict(perScene)`：主判据「胜+平 ≥ 0.70」、辅判据「两指标平均分差 ≥ −0.25」，两者同败=回归、单败=存疑。verify：单测用合成数据构造通过与回归两种情形
-- [ ] 3.2 运行记录落「两态对照」独立条目：场景集版本、代码版本、逐场景两臂分数、token 消耗、平局占比。verify：跑一次后读 run 记录，四类字段齐全且与三臂门记录分列
-- [ ] 3.3 阈值来源可核：记录里引用本 change design D4 的阈值，不在代码里另写一份。verify：改 design 的阈值文本后，测试断言代码读到的阈值未变（阈值以代码常量为准、design 引用它，二者不一致即红）
+- [x] 3.1 实现 `computeMergeVerdict(perScene)`：主判据「胜+平 ≥ 0.70」、辅判据「两指标平均分差 ≥ −0.25」，两者同败=回归、单败=存疑。verify：单测用合成数据构造通过与回归两种情形
+  - 2026-11-11 完成（`fd-memory` `cb2f1cc`）：`src/merge-verdict.ts`，阈值导出为 `MERGE_THRESHOLDS` 常量。八条用例覆盖 PASS / REGRESSION / SUSPECT / INSUFFICIENT_N，另含两条刻意的边界：**全平局判 PASS**（judge 分不出两臂本身就是「未变差」的证据形态）与**配对 <12 永不出 PASS**（小样本下一条场景翻转就能让胜率跳 8 个点）。回归分支带 `rollback` 字段，指向要删的那个 env——裁决不能只说「回归」，必须说「回滚什么」。
+- [x] 3.2 运行记录落「两态对照」独立条目：场景集版本、代码版本、逐场景两臂分数、token 消耗、平局占比。verify：跑一次后读 run 记录，四类字段齐全且与三臂门记录分列
+  - 2026-11-11 完成（`cb2f1cc`）：合并模式写 `fixtures/eval/merge-baseline.json`，`kind: "merge-arm-comparison"`，与三臂 `continue-baseline.json` 分开两个文件。字段含场景集版本、代码版本、`arm_budget_tokens`（每场景两臂实际 token 与上限，供核「预算没被偷加」）、`pairing`（两指标胜/平/负与分差）、`tie_rate`、`verdict`/`reason`/`failures`/`rollback`、逐场景分数、token 消耗。
+  - 分成两个文件而不是一个数组加 kind 字段：历史用途不同——三臂 baseline 是 v4 解锁门的序列，合并 baseline 是一次性诊断；混在一起迟早有人对着「最近的记录」做门判定。
+- [x] 3.3 阈值来源可核：记录里引用本 change design D4 的阈值，不在代码里另写一份。verify：改 design 的阈值文本后，测试断言代码读到的阈值未变（阈值以代码常量为准、design 引用它，二者不一致即红）
+  - 2026-11-11 完成（`cb2f1cc`）：阈值只在 `MERGE_THRESHOLDS` 里写一次，记录里落 `thresholds: mv.thresholds`（即代码常量本身）。测试扫描运行器的合并块，禁止出现 `0.7` / `-0.25` 字面量。
+  - **第一版测试写宽了**：直接扫整个脚本，抓到的其实是三臂门自己的 `win_rate_min: 0.7`——那是另一个实验的阈值，不该被这条约束。已收窄到合并块，并把这次误判记在测试注释里，免得下一个人当成重复定义去「清理」。
 
 ## 4. 跑一轮并落结论
 
