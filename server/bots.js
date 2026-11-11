@@ -434,7 +434,9 @@ function renderInputFieldPrompt(card, cursor) {
   if (cursor === 0 && card.detail) lines.push(String(card.detail));
   lines.push(`${total > 1 ? `（${cursor + 1}/${total}）` : ""}${f.label}${f.required ? "（必填）" : ""}`);
   if (f.kind === "enum") {
-    (f.options ?? []).forEach((o, i) => lines.push(`${i + 1}. ${o.label}`));
+    (f.options ?? []).forEach((o, i) => {
+      lines.push(`${i + 1}. ${o.label}`);
+    });
     lines.push("回复数字或选项原文；回复“取消”结束");
   } else if (f.kind === "boolean") {
     lines.push("回复「是」或「否」；回复“取消”结束");
