@@ -1633,6 +1633,24 @@ export class ChildManager {
       skillContents[p] = await this.registryClient.fetchSkillContent(p);
     }
     const mcpServers = acpMcpServers(descriptor.mcpServers ?? [], this.registryClient, config.registryToken);
+    // 结构化输入面（add-input-request-cards D2）：ACP 侧没有 stdio 挂载，也没有
+    // userQuestions seam，所以平台把同一个工具暴露成 http MCP；这里在 registry
+    // 行之后追加这一行。**只有部署显式给了端点、令牌与 owner 才挂**——缺配置时
+    // 工具面少一个工具（degrade open），而不是让 agent 调到一个连不上的地址，
+    // 或落一行没人能答的记录。runner 侧的 descriptor 今天不带部署者邮箱，owner
+    // 只能由部署环境点名（design.md 的 Open Questions 记了这条）。
+    if (config.inputRequestMcpUrl && config.inputRequestMcpToken && config.inputRequestMcpOwner) {
+      mcpServers.push({
+        type: "http",
+        name: "input-request",
+        url: config.inputRequestMcpUrl,
+        headers: [
+          { name: "Authorization", value: `Bearer ${config.inputRequestMcpToken}` },
+          { name: "x-input-request-owner", value: config.inputRequestMcpOwner },
+          { name: "x-input-request-session", value: String(key) },
+        ],
+      });
+    }
     let memoryDiscipline = null;
     if (this.memory) {
       const memoryToken = await this.#memoryMountToken(entry);

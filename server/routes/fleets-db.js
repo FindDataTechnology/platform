@@ -337,6 +337,18 @@ export function createFleetDatabase({ file } = {}) {
       /* column already exists */
     }
   }
+  // 输入策略（add-input-request-cards D8）：舰队与岗位两层声明、逐字段继承。
+  // 可空 = 不声明 = 与引入前字节一致；回滚只需置空，不需要数据迁移。
+  for (const col of [
+    "ALTER TABLE fleets ADD COLUMN input_policy TEXT",
+    "ALTER TABLE fleet_members ADD COLUMN input_policy TEXT",
+  ]) {
+    try {
+      db.exec(col);
+    } catch {
+      /* column already exists */
+    }
+  }
   // Orchestration section (add-fleet-orchestration): the declarative edge
   // grammar — nullable, JSON, validated at the route write face. Unset =
   // schedule = byte-identical behavior.
@@ -622,6 +634,11 @@ export function createFleetDatabase({ file } = {}) {
       setParts.push("source_template = ?");
       values.push(updates.sourceTemplate ? JSON.stringify(updates.sourceTemplate) : null);
     }
+    // 输入策略（add-input-request-cards D8）：null 清空 = 恢复继承。
+    if (Object.hasOwn(updates, "inputPolicy")) {
+      setParts.push("input_policy = ?");
+      values.push(updates.inputPolicy ? JSON.stringify(updates.inputPolicy) : null);
+    }
     if (setParts.length === 0) return null;
     const before = getFleet(id);
     setParts.push("updated_at = ?");
@@ -717,7 +734,7 @@ export function createFleetDatabase({ file } = {}) {
   }
 
   function updateMember(id, updates) {
-    const JSON_COLUMNS = { kpiSlots: "kpi_slots", cadence: "cadence" };
+    const JSON_COLUMNS = { kpiSlots: "kpi_slots", cadence: "cadence", inputPolicy: "input_policy" };
     const PLAIN_COLUMNS = {
       title: "title",
       parentId: "parent_id",
@@ -2391,6 +2408,7 @@ function deserializeFleet(row) {
     defaultModel: row.default_model ?? null,
     effort: row.effort ?? null,
     contextBudget: row.context_budget ?? null,
+    inputPolicy: row.input_policy ? JSON.parse(row.input_policy) : null,
     orchestration: row.orchestration ? JSON.parse(row.orchestration) : null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -2598,6 +2616,7 @@ function deserializeMember(row) {
     contextBudget: row.context_budget ?? null,
     carrier: row.carrier ?? null,
     packId: row.pack_id ?? null,
+    inputPolicy: row.input_policy ? JSON.parse(row.input_policy) : null,
     sortKey: row.sort_key,
     createdAt: row.created_at,
     updatedAt: row.updated_at,

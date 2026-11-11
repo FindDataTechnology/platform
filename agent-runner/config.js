@@ -138,6 +138,14 @@ export function loadConfig(env = process.env) {
     // Concurrency stays bounded with queueing; upgrade/undeploy drain as before.
     maxChildren: num(env.AGENT_RUNNER_MAX_CHILDREN, 4),
     drainMs: num(env.AGENT_RUNNER_DRAIN_SECS, 300) * 1000,
+    // 结构化输入面（add-input-request-cards D2）：ACP 子进程的 MCP 只认 http
+    // 行，所以这里给出平台侧端点与共享令牌。两者缺一就不挂该工具（degrade
+    // open：agent 少一个工具，而不是多一个连不上的地址）。
+    inputRequestMcpUrl: String(env.INPUT_REQUEST_MCP_URL || "").trim(),
+    inputRequestMcpToken: String(env.INPUT_REQUEST_MCP_TOKEN || "").trim(),
+    // 应答归属：ACP 部署的 agent 也要有人能答，而 runner 的 descriptor 今天
+    // 不带部署者邮箱——由部署环境点名（空 = 不挂该工具）。
+    inputRequestMcpOwner: String(env.INPUT_REQUEST_OWNER_EMAIL || "").trim().toLowerCase(),
     // Deployment default turn budget (add-serving-budgets): the per-turn
     // ceiling for roles whose descriptor carries no effective_budget_minutes.
     // Over it the turn is hard-stopped either way — the env value is the

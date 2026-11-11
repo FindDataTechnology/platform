@@ -9,6 +9,9 @@
 
 | 版本/tag | 基线 | 内容 | 验收 |
 |---|---|---|---|
+| `ciyuan-v0.2.19-4`（2026-11-11，**已上生产**） | `c589f0981`（分支 `feat/ciyuan-capabilities`） | **基线与稳定性端点** `GET /api/v1/keys/:id/stability?window=1h\|24h\|7d`（纯读）：`stability` = 成功率（**分母含失败**：成功取 `usage_logs`、失败/429 取 `ops_error_logs`；只用前者恒得 100%）+ p95（**仅成功请求**，失败 duration 会拉低 p95 造出假健康）+ 限流占比 + 活跃 UTC 小时 + 花费；`baseline` = 新 key 无历史 → 从 `(platform, model)` 类群体**中位数**继承，带 `source(population\|personal)` + `confidence(low\|medium\|high)` + 样本量，**低置信度不给数值**（小样本小数精度是编造）、无数据一律 `null`（非 1 非 0）。零迁移、零快照字段变更、不碰写路径 | **已出片上产**：源 `c589f0981` → 快照 `fa10b0a` → CI run `42940256108` test+build-push **双绿** → digest `7c8d53e2`（skopeo 实证 hkccr/ccr 一致）→ GitOps **gitee `8ecce69`**（本次按上笔教训**直接推 gitee**）→ rollout 绿、pod `sub2api-695b6cdd77-nqs4b` Running。**真机**：路由在位（无会话 401 vs 同前缀不存在路径 404 对照）；口径用库内同构 SQL 验算一致（key 168 近 24h：成功 5 / 失败 0 → ratio 1.0、p95 284305ms、$0.0253）。**说明**：该端点走**用户会话**鉴权（`GetAuthSubjectFromContext`），非 API key，故未做带会话的真机 200 验证——如实记录 |
+| `ciyuan-v0.2.19-3`（2026-11-11，**已上生产**） | `dd816fd13`（分支 `feat/ciyuan-capabilities`） | **key 容量契约骨架（池 + 席位，add-key-capacity-contract 的 M1+M2）**：迁移 250 给 `api_keys` 加 `concurrency_request`/`concurrency_limit`/`rpm_limit`/`effective_at`（**纯追加、不做回填**）；认证快照 **v26→v27**；两级容量闸（池=`users.concurrency` 与该 key 硬顶，进程内原子计数 + 泄漏对账）；写路径三条不变量（`Σrequest ≤ 池` / `limit ≤ 池` / `request ≤ limit`）；`effective_at` 未到点 **403 `KEY_NOT_YET_EFFECTIVE`**（非 401）；新增 `GET /api/v1/keys/:id/state` | **已出片上产**：源 `dd816fd13` → 快照 `d3a4bf6` → CI run `42902676124` test+build-push **双绿** → digest `e669a139`（skopeo 实证 hkccr 与 ccr **一致**）→ GitOps **gitee `30620c7`** → `cheap-ts/sub2api` rollout 绿、pod `sub2api-59f7b79b6b-lgrmq` Running+Ready。**真机三证**：①迁移四列已建且默认值正确（`concurrency_limit/request/rpm_limit` 默认 0、`effective_at` 可空）；②**存量 123 把 key 全为默认**（nonzero_req/lim/rpm/eff 全 0）⇒ 闸恒放行，**行为零变化**；③能力快照真机返回容量段，且**"key 列 0 而 user 池 30" 时如实报 `effective_concurrency_limit=30` + `limit_source=user`**——「不许声称不限」这条判据在生产生效 |
+| `ciyuan-v0.2.19-2`（2026-11-10，**已上生产**） | `5e3fc3b58`（分支 `feat/ciyuan-capabilities`，基于 main `ec4b1e478`） | **能力快照端点 `GET /v1/ciyuan/capabilities`（add-ciyuan-capability-endpoint）**：key-scoped 只读能力快照。`models.serving[]`＝可调度账号 `model_mapping` 并集（与 `/v1/models` 同源，`GetAvailableModels` 既有 30s 缓存）；`models.permitted_only[]`＝可见但无任何可调度账号能服务，带 `basis(allowlist\|platform_default)`——这正是今天「看得见、调不通」那一撮；`lanes.{rerank,audio,websearch}` 候选账号数；`media.image/batch_image/video`；`limits` 只给配置值。**未知一律 `null`**（池未装配 / 取数失败 / 无视频配置 / 窗口用量），`key_quota_usd=0` 用 `quota_unlimited` 消歧；空池 `false`+0 与取数失败 `null` 在契约层分开（首版混同被单测逮住）；`kind` 只标 `embedding`/`unknown`，不猜 chat/image/video；不含单价与倍率。**零迁移**（号段仍停在 249）、**零认证快照字段**（不动 `apiKeyAuthSnapshotVersion`）、**零计费路径**（不调 RecordUsage / 不 reserve / 不探测上游） | **已出片上产**：源真 sha `5e3fc3b58` → 快照 `05dd166`（`law-ai-official/sub2api-images`，`fd-build-snapshot` 走 git URL + `--ref`，可见性核对 private→private ✓）→ GHA run `42834400162` **test+build-push 双绿**（test job 用 go 1.27.3 跑 `go test -tags=unit ./...`；本地同样 59 包 ok / 0 FAIL）→ digest `8103c73a`（skopeo 实证 hkccr 与 ccr **一致**）→ GitOps `be8174e`（fd-infra-deploy `all-services/sub2api/01-sub2api-deployment.yaml`，一次 cherry-pick 到最新 `origin/main`；同仓另有并发会话的 `platform.yaml` 改动，**未纳入本提交**）→ `cheap-ts/sub2api` rollout 绿、pod `sub2api-78c794c79d-rrjls` Running+Ready 跑 `sha-05dd166`。**真机实证**（pod 内）：`/health` ok；`/v1/ciyuan/capabilities` 无 key → **401**，同前缀不存在的 `/v1/ciyuan/nonexistent` → **404**（路由确实挂上，且在 apiKeyAuth 链上）；用 `law-bench-ontology` key 调出完整 JSON——`counts{serving:101,permitted_only:0}`、三车道 `available:true` 各 1 个上游账号、`video.models:null`（分组无视频价目）、`quota_unlimited:true`、`window_usage:null`、**响应内无 `price`/`rate_multiplier`**（脚本断言通过） |
 | `ciyuan-v0.2.19-1+guard`（2026-11-07，**已上生产**） | 当前 HEAD + `ec4b1e478` | **embedding 维度漂移守卫（模块优化战役 N-11）**：`openai_embeddings.go` 在读取上游响应后校验——请求带 `dimensions=N` 时每个向量必须 N 维、批次内长度必须一致；违规返回 plain error → handler 非 failover 路径 502、不写坏向量、不计费用量。`encoding_format=base64` 字符串与无 `data` 数组的错误形状不判。**契约口径同步**：paas `align-ciyuan-embedding-dimension`（f945d3702）把 spec 写死的 1024 改为「显式请求时截断；未传则取钉扎 provider 原生维度（生产 4096）」——唯一在产消费方 fd-memory 不传 dimensions，照旧 1024 硬编码会打断记忆链。夹具自洽修正（既有两处 mock 返回 2 维却声明 256/1024，守卫上线必红），6 例表测 + 转发级负例，**service 包 142s 全绿** | **已出片上产**：出片=`law-ai-official/sub2api-images` 专用快照线 `sha-9211d4a`（run 42319121274 绿，target 核对=finddata/sub2api）→ relay 08:53 OK → ccr digest b2eda537（skopeo --creds 实证）→ GitOps `c10f043`（fd-infra-deploy，ns **sub2api** 非 fd-prod）→ rollout 绿；**生产实证**：pod 内 `/app/sub2api` 时间戳 2026-11-07 08:50（本次构建）、`strings` 命中守卫文案 1 次=代码在位、8080 端口 HTTP 栈应答。**事故在案（本窗实锤两次）**：①`testaction002/build-pool` 首推后 `BUILD_IMAGE` 被并发会话覆写成 `fd-cn-report`，我的 sub2api 代码被构建成 `fd-cn-report:sha-3c8580f`（弃用，勿引用）；②换 `testaction003/build-pool` 后该池残留 `BUILD_CONTEXT=server`/`finddata-business` 并跑了 `api-test` job → 失败。**结论：sub2api 出片必须走专用线 law-ai-official/sub2api-images，共享池的 `--dockerfile/--context` 四变量钉死在推送后被并发会话覆写，不可靠。** |
 | `ciyuan-v0.2.16-16`（2026-10-29，**已上生产**） | 上游 v0.2.16，fork 补丁级 16 | **embedding 后台可见/可配三件**：①**模型目录**——聚合渠道 `/v1/models` **不列 embedding**（OpenRouter 实测 421 条零个），而后台两处读面只认「上游目录 ∪ `openai.DefaultModelIDs()`（全是 gpt-5.x/gpt-image）」→ 纯 embedding 账号的「账号可用模型」恒空、分组白名单候选选不到 embedding，手写 `credentials.model_mapping` 也救不了（投影要求目标在上游目录）。修=新增 `service/embedding_model_catalog.go` 静态目录（只列本部署实际承载过流量的 4 个模型）+ `WithEmbeddingModelsForPicker` / `withEmbeddingModels` 在两处读面**只追加**（既有条目顺序零改动，有测试钉住）。②**细分渠道钉扎可视化**——v-12 的账号级 `extra.embedding_provider_only` 后端一直认但**前端无入口**，运维看不见当前钉哪家也改不了，只能 SQL。修=编辑账号弹窗新增区块（下拉 Nebius/SiliconFlow/DeepInfra/未钉扎，载入回填、保存写回、空=删键，合并基准取账号现有 extra 而非 payload 以免抹掉其它键）+ 提示写明「换渠道=换向量空间，切换后必须重建历史向量」。③**恒空真根因（本班修）**——①②仍不够：`GetAvailableModels` 先走 `FetchOpenAIAccountModels`（上游目录 → `projectAccountModelsBody` 按 mapping 投影，目标不在 byID 即丢弃）→ 投影结果**空数组且 err==nil**，handler 成功分支直接短路，连①的回落都走不到（生产实证账号 47 返回 `{"code":0,"data":[]}`）。修=在 `FetchOpenAIAccountModels` **出口**补 `WithEmbeddingModelsFromMapping`：只把账号 mapping 里 `IsEmbeddingModelID` 命中、且被投影丢掉的行补回 picker；chat 模型仍「上游没列就不展示」，未声明 embedding 的账号零变化 | fork `4c48d27c9`（源 `99942a69c` 修复 + 三提交前序）；单测 embedding_model_catalog 6→9（新增生产形态回归：上游 2 条 chat + mapping 只有 Qwen3-Embedding-8B → 恰好 1 条 embedding；非 embedding mapping 不合成；通配符跳过+去重+稳定序），service 139s 绿、admin 绿；出片=testaction005/build-pool `sha-2faf622`（run 40791130108 绿，target `finddata/sub2api`）；GitOps `e68ccec`（fd-infra-deploy）滚产；**生产验收六证**：①`GET /admin/accounts/47/models` 由 `data:[]` → `[{"id":"Qwen/Qwen3-Embedding-8B"}]`；②分组 8/12 的 `model-allowlist-candidates` 各见 4 个 embedding 模型；③账号详情回读 `extra.embedding_provider_only=Nebius`；④UI 编辑弹窗钉扎下拉眼见（四选项齐全、回填 Nebius、黄色警告文案在产），同弹窗模型区显示 `Qwen/Qwen3-Embedding-8B`；⑤UI 点 Update 保存后 8 个 extra 键**一个不丢**（含 `duplicate_operation_id`）——前端合并基准正确；⑥**向量一致性实证**：钉扎 Nebius 下同文本连调 3 次 `cos=1.000000000`，批量组(key143)/交互组(key131) 跨车道 `cos=1.000000000`，维度 4096 稳定。**坑在案**：①ArgoCD `sub2api` 应用 health 绿但 `OutOfSync` 时 `kubectl set image` 会在 78s 内被 selfHeal 回滚——**这一面必须走 GitOps**（`fd-infra-deploy/all-services/sub2api/01-sub2api-deployment.yaml`）；②直连 PUT `{extra:{单键}}` 是**整对象替换**（只回填系统受管白名单），会抹掉 `duplicate_operation_id`/`openai_responses_supported`/ws 开关——前端无此问题（以账号现有 extra 为底），**裸 curl 验收禁用单键 PUT**；③build-pool 的 `BUILD_NAMESPACE` 曾残留 `yizuo` 致镜像推到 `yizuo/sub2api`（relay 只认 `finddata/sub2api`，不携带），出片前须核 target 行 |
 | `ciyuan-v0.2.16-8`（2026-10-16） | 上游 v0.2.16，fork 补丁级 8 | **「模型车道」页白屏修复（并行会话）**：/lanes 卡片文案 `lanes.shapes.*` 三条（zh/en 共 6）内嵌未转义花括号 → vue-i18n 运行时编译抛 Unterminated closing brace，组件树整体卸载（BODY len:0）；修=字面量转义 `{'{'}` + `localesMessageCompile.spec.ts` 入 Makefile FRONTEND_CRITICAL_VITEST（能抓该类缺陷的守测此前不在关键清单=漏网根因） | 并行会话随 v-9 出片一并滚产（62ab82d28） |
@@ -54,6 +57,7 @@ fork 自有代码全在 `backend/internal/lanes/` 等新增包；上游文件仅
 | OIDC 多宿主回调派生 | `backend/internal/config/config.go`（`OIDCConnectConfig.RedirectURLAliases` 字段 + `setDefaults` 一行）+ `backend/internal/handler/auth_oidc_oauth.go`（`oidcRedirectURLForRequest`/`oidcRequestHost`/`oidcHostWithoutPort`，Start 与 Callback 两处取址改调） | **fix-ciyuan-oidc-login**：token./router. 两域同部署服务，而回调单值 + state cookie host-only → router 域登录必然 `invalid_state`（实测）。按请求有效主机（X-Forwarded-Host 优先、去端口）命中**别名白名单**时返回该别名 URI 原文（与 Logto 登记逐字节一致），未命中回落单值；白名单防 Host 头伪造外泄授权码。零 schema、零对外契约变化 |
 | 有界排队+AIMD（**新增**，add-sub2api-fork-concurrency 2.1-2.3） | 新增 `backend/internal/repository/account_queue.go`（+`_test.go` 7 件）；接线两处：`repository/http_upstream.go`（Do 入口 acquireAccountSlot/出口 release+AIMD 记账）+ `service/openai_account_runtime_block_fastpath.go`（语义失败喂点）；port `service/http_upstream_port.go`（RecordAIMDResult）；映射 `service/openai_upstream_transport_error.go`（ErrQueueFull/Tripped→429 终止性）+ `handler/openai_gateway_handler.go`（mapUpstreamError 429 透出）；观测 `handler/admin/account_handler.go`（GetUpstreamQueueMetrics）+ `server/routes/admin.go` | 病根=MaxConnsPerHost 饱和后 transport 内部队列**无界等待**（1.1s 坏仓库 403 拖死整池，10-27 词元配额事故同族）。修=进 transport 前过 per-account 信号量：bound=账号 Concurrency（缺省 env UPSTREAM_CONCURRENCY_MAX=8）、队列深 UPSTREAM_QUEUE_BOUND=bound×4、队满/熔开 429 快速拒（NextAccountStop 不推压力下一账号）；AIMD：5xx 三连减半下限 1、429 容量信号收窄不计连击、成功冷却 +1 恢复，UPSTREAM_AIMD_ENABLED=false 一键静态；观测面 GET /admin/accounts/upstream-queue-metrics（queue_depth/queue_rejected_total/aimd_concurrency + aimd_state open|half_open|closed 真状态）。**等待用唤醒式（cap1 通知+兜底轮询）——首版纯轮询在 8 等待者下不收敛（单测逮住）**。零 schema、零对外契约变化；port 全部 test fake 补 no-op |
 | 车道平台建号缝（前端） | `frontend/src/constants/platformCatalog.ts`（PlatformGateway +'lane' 枚举、isLanePlatform 谓词）+ `components/account/CreateAccountModal.vue`（平台选择器车道行+selectLanePlatform+凭据构建 lane 分支）+ `components/account/EditAccountModal.vue`（装载/保存 lane 分支）+ `composables/useModelWhitelist.ts`（getModelsByPlatform 默认分支 lane 回落空）+ zh/en admin/accounts.ts（laneProviders.*） | **ciyuan-v0.2.16-9**：车道上游账号在管理台 UI 建/改（此前只能 admin API）；base_url 留空=内置端点语义全链贯通（创建/编辑/白名单回填五坑修复）；前端读清单 gateway=lane，后续新车道平台登记即自动出现 |
+| 能力快照模型源（**新增**，add-ciyuan-capability-endpoint） | 新增 `backend/internal/handler/lanes_capability_models.go`（`*GatewayHandler.LanesCapabilityModels`：返回「可调度账号可用模型」+「与 /v1/models 同源的可见模型源」）；接线一处：`server/routes/gateway.go` 的 `lanes.NewFromOpenAIHandler(...)` 多传一个方法值（同一行，不新增挂载点）。**路由本身不碰上游文件**：`group.GET("/ciyuan/capabilities", …)` 加在 `internal/lanes/router.go` 的 `RegisterGatewayLanes` 内，复用已登记的「路由注册」缝点 | **为什么需要新文件**：`GetAvailableModels` / `compositeAvailableModels` / `modelListingSource` / `defaultModelIDsForPlatform` 都在 `GatewayService`（`h.Gateway`）与 handler 私有作用域，`OpenAIGatewayHandler` 只持有 `OpenAIGatewayService`（无模型列表能力）。若在 `lanes` 里重写一遍映射并集（passthrough 跳过、mixed scheduling 豁免、Anthropic 默认目录合并），能力快照与 `/v1/models` 必然漂移成两个口径。新文件 + 一个方法值 = 零逻辑重复，先例同 `embedding_model_catalog.go`（同为新增文件）。零 schema、零认证快照字段（**不动 `apiKeyAuthSnapshotVersion`**）、零计费路径 |
 
 **首笔缝点触碰（2026-10-14，未发版）**：车道骨架+计量通道+上游账号池+**§3 三车道
 v1 全落地+故障口径统一**+**§5.2 车道入口页**（rerank 3.1 / audio 3.2 / websearch 3.3 /
@@ -72,8 +76,7 @@ v1 全落地+故障口径统一**+**§5.2 车道入口页**（rerank 3.1 / audio
 统一错误面=400/422→400、其余→502、池空 503、无凭据 502，全部含 lane+engine 标识、
 不外泄、不计费。
 
-**侦察期三项关键结论**（决定 §2 实施形状）：
-1. 上游**无 HTTP `/v1/audio/*` 端点**（Grok 音频是 WS realtime）——audio 车道端点全新，无路由冲突；
+**侦察期三项关键结论**（决定 §2 实施形状）：1. 上游**无 HTTP `/v1/audio/*` 端点**（Grok 音频是 WS realtime）——audio 车道端点全新，无路由冲突；
 2. passthrough 是 codex/responses 专用**非通配 `/v1/*` 兜底**——车道路由不撞透传面；
 3. audio+websearch 的价目与计量机器**上游全有**，车道=适配器+路由+接线；真正新增量只剩 rerank 价目字段与三车道上游池。
 
@@ -83,12 +86,29 @@ v1 全落地+故障口径统一**+**§5.2 车道入口页**（rerank 3.1 / audio
 
 | 窗 | 上游 tag | 产出 tag | 缝点冲突 | merge 用时 | 探针 | 备注 |
 |---|---|---|---|---|---|---|
+| 2026-11 常规窗（**2026-11-10 补记，首行**） | `v0.2.19`（2026-10-28 18:03） | `ciyuan-v0.2.19-1`（2026-11-06 01:15）→ 生产 `sha-9211d4a`（`+guard`，2026-11-07 08:53 relay） | 真冲突 3：`api_key_auth_cache_impl.go`（fork v25 `rerank_price_per_request` 与上游 v25 `image_count_billing` 同号碰撞 → 升 **v26**，双来源注释）、`EditAccountModal.vue`（车道钉扎字段 ∧ 按张计费开关，**已登记缝点**）、`antigravity_gateway_service_test.go`（两侧用例并存、语义不弱化）。**其中 2 处在 §二 未登记**：按 runbook §2「缝点外冲突=纪律违规，须停下来补登记」应补而未补（`api_key_auth_cache_impl.go` 的风险形态例外——runbook §3 已把「快照形状变更必升版本号」作坑记，但该文件本身未入 §二 表）；见下行挂账 | **约 1.4h**（`7993f1c99` 2026-11-05 23:52 → `ciyuan-v0.2.19-1` 2026-11-06 01:15，含机械合流 + 三处缝点解冲突 + ent 对账 + tag；由 git 时间戳反推，非人工计时）。另有**窗延迟 8 天**：上游 tag 10-28 → 合流提交 11-05，超「当周内完成」口径 | 部署后四件：健康探针、`upstream-queue-metrics` 200（`queue_depth`/`queue_rejected_total`/`aimd_concurrency`/`aimd_state`）、鉴权缓存 **v26 重建生效**（旧 v25 快照被拒、rerank 价与按张计费字段非 nil）、pod 内 `/app/sub2api` 时间戳 + `strings` 命中守卫文案 | 迁移 **246 同号共存**不重命名（fork `246_group_rerank_price_per_request` 与上游 `246_enable_gemini_image_generation_groups`/`247_scoped_admin_api_keys`/`248_group_image_count_billing`），执行器按文件名序；go.mod **1.27.3**（钉版注释同步改，旧「钉 1.27.0」前提已失效）；GPT-6.1 Terra 上线零后台配置；`image_count_billing` 全组维持关（挂账评估单）；**本窗归档时 §三 未记——归档发生在 sub2api 仓 openspec、台账在 paas，跨仓失联**，本行 2026-11-10 补记；另该 change 的 **5.3 终验项未勾即归档**，且「缝点外冲突」两条未补登记，均挂账
+
+> **测量口径（2026-11-10 定，防再出空表）**：「merge 用时」= 合流合并提交时间 → 产出语义 tag
+> 时间，含缝点解冲突 / ent 对账 / 迁移对账 / 打 tag；**不含**事前功能开发（如本窗 AIMD 三刀
+> 11-05 12:32 起）与事后补丁出片（如 `+guard`）。取 git 时间戳，不靠人工计时；取不到就如实写
+> 「未记」，不估填。
+> **回填纪律（同 `ciyuan-integration-charter` D7）**：sub2api 仓任何 change 归档时，必须同批
+> 复核本表——本窗漏记就是这么发生的。
 
 **三月检查点**（ADR-0024/spec）：单窗 merge 用时 >1 天 → 触发显式降级决策
 （继续/冻结/外提），记入下表：
 
 | 触发日 | 事实 | 决策 | 理由 |
 |---|---|---|---|
+| —（截至 2026-11-10 无触发） | 唯一已记窗 2026-11 常规窗 merge 用时约 1.4h（<1 天） | 继续（无需决策） | 未达阈值；空表含义＝「未触发」，不是「没人记」 |
+
+**已知挂账（本表回填时发现，未在本文件外单独立单）**：
+
+- 缝点外冲突 2 处未补登记（`api_key_auth_cache_impl.go`、`antigravity_gateway_service_test.go`）——
+  下一次月度窗开始前决定是「补进 §二」还是「明确归入 runbook §3 快照坑」，二选一，不留模糊。
+- `merge-upstream-v0-2-19` 的 5.3 终验项未勾即归档——归档动作与 tasks 勾账脱节，后续归档前先核 tasks。
+- 窗延迟 8 天（上游 10-28 → 合流 11-05）尚未定性：是「当月窗触发晚」还是「合流工作量大」，
+  下窗需要用同一口径再测一次才能判分，暂不据此改口径。
 
 ## 四、CI / 出片挂账
 
@@ -153,6 +173,97 @@ SUB2API_ADMIN_KEY、公网门面、panic 扫零）。admin key 头=**x-api-key**
 CLA：上游有 CLA.md，首次 PR 前签署（覆盖后续 PR）。补丁保持 cherry-pickable 单提交。
 
 ## 六、治理手册索引
+
+- **GitOps 双远端陷阱（2026-11-11 实锤，代价一次白等）**：`fd-infra-deploy` 有**两个远端**，
+  `origin` = **github**、`gitee` = **gitee**，而 **ArgoCD 跟踪 gitee/main**（runbook §7 写的
+  「gitee 为真源」不是修辞）。两者**已真分叉**（实测 211/20）。我把 `afdf9ea` 推到 `origin`
+  （github）后，Argo 一直停在旧 rev `015d188`，`refresh=normal` 也没用——因为那个提交在
+  gitee 上根本不存在。**判据**：推完必看 `git ls-remote --heads gitee main` 与 Argo 的
+  `status.sync.revision` 是否一致；不一致先查远端，别去重启 repo-server（那次不是凭据问题）。
+  **纪律**：改 GitOps 清单一律 `git push gitee HEAD:main`，并确认 `gitee/main` 内容含新 tag。
+
+
+- **按线指标与花费异常（2026-11-11，`sub2api` 仓 `tools/line-metrics.sql`）**：一个文件、一份别名表、
+  四节输出（花费 / 错误按状态码 / 延迟 avg+p95 / 花费异常）。用法同归因：
+  ```bash
+  kubectl --context cheap-ts -n sub2api exec -i sub2api-postgres-0 -- \
+    psql -U sub2api -d sub2api -v days=30 -f - < tools/line-metrics.sql
+  ```
+  **异常节用双信号**（周环比 ≥2× 或 近 3 日均量 ≥2× 前 7 日均量），因为单信号各有盲区：
+  `wanxing-probe-1791014842023` 日内从 76 涨到 2,293（30×），但周环比仅 1.7×——
+  **「30 倍」是日内数字，不是月趋势**（此处曾被我误读，已在 charter design 订正）。
+  当前命中：`特价`（2.0× / 斜坡 3.4×，$115.47/周）、`wanxing-probe-1791014842023`
+  （斜坡 3.3×，$12.57，全打 deepseek-v4.1-flash，avg 17.6s）。
+  **结构性事实**：87% 花费挂 `admin@finddatatech.cloud`（user 1，余额≈$1 亿，`total_recharged=0`），
+  `特价`/`openrouter` 两把千级日请求的 key 都属它——**词元当前消耗几乎全在平台内部**，
+  按线归因得到的是「内部用途」分类而非收入结构。做商业报表前必须先分清这两件事。
+
+- **`特价` / `openrouter` 的用途与免费档经济账（2026-11-11，用途经用户确认）**：这两把 key 跑
+  **embedding 相关工作负载**，并用上游 `:free` **日内免费档**替代 deepseek。替代率差 23 倍：
+  `特价` **23.1%**（13,072/56,533）、`openrouter` **1.0%**（743/71,082）。
+  若 `openrouter` 提到前者水平 ≈ 省 **$58/月**（按 $309.41/69,518 ≈ $0.00445/次折算，年化 ~$700）。
+  **但上限不在策略，在免费档自己**：7 天免费档失败 6,890 次（503 占 4,800、502 占 1,257、429 占 833），
+  是 deepseek 侧 3,514 次的两倍；每次免费档 503 都回落 deepseek 付费 ≈ **$130/月被逼出来的开销**。
+  故优化点是「免费档 503 风暴时快速熔断、短时直连」，不是「叫他们多用免费档」。
+  另：`deepseek` 侧 328 次 **400**（请求形状错误）说明替代切换时参数不兼容——实现正确性问题，
+  比容量问题更值得先修。免费档延迟也不是免费的：`dots-studio/dots-3-note-preview:free` 平均 24,610ms。
+  **勘误**：我曾试图用 `user_agent`/`client_ip` 反推这两把 key 的用途——方向错了，用途用户直接给过；
+  查 IP 的那一步属无效劳动，记此以免重复。
+
+- **失败面在哪查（2026-11-10 定位）**：履约失败**不在** `usage_logs`（那里只有成功计费行），
+  在 **`ops_error_logs`**——含 `api_key_id`/`model`/`status_code`/`error_phase`/`error_type`/
+  `error_owner`/`is_business_limited`/`upstream_status_code`/`retry_after_seconds`，按线×模型×状态切所需字段齐备。
+  只读示例（按线看 403/503/429 分布）：
+  ```bash
+  kubectl --context cheap-ts -n sub2api exec sub2api-postgres-0 -- psql -U sub2api -d sub2api -c "
+  SELECT split_part(k.name,'-',1) seg, e.status_code, count(*)
+  FROM ops_error_logs e JOIN api_keys k ON k.id=e.api_key_id
+  WHERE e.created_at >= now() - interval '7 days'
+  GROUP BY 1,2 ORDER BY 3 DESC LIMIT 20;"
+  ```
+  **实测 7 天 30,724 条：403 50.1% / 503 31.8% / 502 8.4% / 429 仅 6.6%**——主要故障是权限被拒，
+  不是限流。其中 **15,392 条（50%）来自单把 key `wx-wizard-verify`**（`api_keys` id=53、
+  group_id=3 `core`、2026-10-12 建），消息 `No active subscription found for this group`；
+  14 天每日 699～3,722 次、**至今仍在打**。后果：不分线的错误率看板看到的是这把 key 的心跳。
+  **处置（禁用/改分组/排除出看板）属运营决定，未擅自处理。**
+
+- **默认模型自查（2026-11-10，四条线各一）**：词元能力快照现在能回答「我配置的默认模型此刻可服务吗」。
+  每仓一行，只读、无行为变更、任何失败 `checked=false`：
+  ```bash
+  # 时论 fd-shilun（worktree 分支 feat/ciyuan-model-check，df378ff）
+  FD_SHILUN_LLM_API_KEY=<key> FD_SHILUN_LLM_BASE_URL=https://token.finddatatech.cloud/v1 \
+    python -m fd_shilun_api.llm --check-model
+  # 之思 fd-zhesi（2cae304）
+  FD_ZHESI_LLM_API_KEY=<key> FD_ZHESI_LLM_BASE_URL=https://token.finddatatech.cloud/v1 \
+    python -m fd_zhesi_api.llm --check-model
+  # 正信 fd-zhengxin（732d490；env 前缀 FDZX__，该仓无 remote，已并入本地 main）
+  FDZX__LLM_API_KEY=<key> FDZX__LLM_BASE_URL=https://token.finddatatech.cloud/v1 \
+    python -m fd_zhengxin_api.llm --check-model
+  # 柏讯 fd-wire（0e67991；走 AiSettings 的 TOKEN_GATEWAY_*）
+  TOKEN_GATEWAY_KEY=<key> TOKEN_GATEWAY_URL=https://token.finddatatech.cloud \
+    python -m fd_wire_api.ai.llm --check-model
+  ```
+  输出三态：在 `serving` → 可服务；只在 `permitted_only` → 白名单放行但无账号（调用会失败）；
+  两处都没有 → 这把 key 看不到它（多半 id 漂移）。
+  **纪律：必须用本仓自己的 key 跑**——快照是 key-scoped 的，实测同一天用别项目的 key 得出
+  「`glm-4.7` 不可服务」是假阳性，换 `wire-ai-build-prod-20261010` 后它在 serving（101 个）。
+  **实测基线（30/90 天，2026-11-10）**：`deepseek-v4.1-flash` 190,332 次/34 key 是工作马；
+  各仓硬编码的 `gpt-5.4-mini` 90 天仅 4 次、`glm-4.7` **90 天 0 次**——多数默认值是死配置。
+  另：`%shilun%`/`%zhesi%`/`%zhengxin%` 在 `api_keys` 里各 0 把，这三条线目前并不经词元调用，
+  故它们上面的自查**暂时是理论性的**（识律/柏讯真在调）。
+
+- **按线归因口径（2026-11-10，`sub2api` 仓 `tools/attribution-by-line.sql`）**：能力快照回答
+  「能不能服务」，不回答「每条线花了多少」。该 SQL（只读）把口径钉成一个版本化文件：
+  别名映射写在 `aliases(seg, line, why)` 的 VALUES 里（`lexkg→识律`、`wx→萬星`、
+  `law/lawbench→law-bench`、`yizuo/platform→壹座`），新增线改这个文件并在 `why` 写清
+  「为什么是同一实体」，**不许散在临时 SQL 里**。三条硬纪律写在文件头：无法归因的键单列
+  （不并入任何线）、别名只归一并写法（不确定留 unknown）、`actual_cost` 与 `total_cost` 都给。
+  **实测 30 天（2026-10-11 起）：253,348 请求 / $688.21**——openrouter 45.0%（外部/中转，
+  **不是产品线**）、`特价` 26.9%（促销键，**不是产品线**）、萬星 16.7%、识律 9.1%、
+  其余各线合计不到 3%。**维度声明**：本表是「计费主体」（谁持 key 调用），不是「受益方」——
+  `wanxing-lex-console-copilot` 这类键首段是萬星、实际替识律调，按首段归因会把识律的花费
+  记到萬星头上。要做受益方口径需要另一张键→受益方映射，目前没有，也不靠猜。
+  用法：`kubectl --context cheap-ts -n sub2api exec -i sub2api-postgres-0 -- psql -U sub2api -d sub2api -v days=30 -f - < tools/attribution-by-line.sql`
 
 - **钥匙收口（2026-10-15，paas 侧 change `search-relay-via-ciyuan`）**：SerpAPI
   key 从「relay 自持 + 车道池双份」收口为**只存车道账号池**。词元侧零代码动作=

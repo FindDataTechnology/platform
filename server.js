@@ -115,7 +115,13 @@ import { attachWebSocket } from "./server/ws.js";
 import { matrixGate } from "./lib/dsh-matrix-verify.js";
 import { registerActionsRoutes } from "./server/routes/actions.js";
 import { startActionExpiryJob } from "./lib/action-expiry.js";
+import {
+  registerInputRequestRoutes,
+  startInputRequestExpiryJob,
+} from "./server/routes/input-requests.js";
+import { mountInputRequestMcp } from "./server/input-request-http.js";
 import { recordRejection, prune, summarizeRejections } from "./lib/report-rejection-log.js";
+import { pickMemberIdentity, describeCandidates } from "./lib/member-identity.js";
 import { registerBoardRoutes } from "./server/routes/boards.js";
 // ERP 纵向 REST 服务面同源代理（add-erp-supply-chain-gateway-proxy）：
 // 客户端 X-ERP-* 一律剥离、服务端按会话注入、无会话 401（fail-closed）。
@@ -307,6 +313,13 @@ registerCronRoutes(ctx);
 registerActionsRoutes(ctx);
 // Action expiry sweeper (24h fail-closed, broadcast action_expired).
 startActionExpiryJob(ctx);
+// Input-request lane (add-input-request-cards): create/read/wait/answer/cancel
+// + the TTL sweeper that applies the unattended policy.
+registerInputRequestRoutes(ctx);
+startInputRequestExpiryJob(ctx);
+// The same tool over streamable HTTP, for harnesses whose MCPs are mounted as
+// http rows (ACP). Inert unless INPUT_REQUEST_MCP_TOKEN is set.
+mountInputRequestMcp(ctx.app);
 // Board routes (add-line-boards-and-action-gate): GET /api/boards/:line.
 registerBoardRoutes(ctx);
 // Task stats lane (unify-wanxing-management-plane): read-only counts for the
@@ -1287,16 +1300,27 @@ ctx.resolveFleetIdentity = (presetId, { turn } = {}) => fleetIdentityFor(getFlee
 // MCP server(s)" with no trim line and no member-* profile dir at all.
 // Only `running`/`queued` records count, so a finished fire cannot leave a
 // stale identity for the next chat turn on the same persona.
+//
+// FAIL-CLOSED on ambiguity (decision 2026-11-10, see
+// reports/attribution-preset-source-trace.md §8): the same preset can be on the
+// books twice (one persona holding posts in two fleets). Returning the first
+// match would hand this round ANOTHER post's memberId, which flows into
+// `memberTokenFor({ packId, memberId, … })` and lands in the private MCP
+// patch's Authorization header — someone else's deployment token baked into
+// this worker. Losing an identity is recoverable (caller falls back to the
+// shared patch, the documented pre-change behavior); wearing another member's
+// token is not. So >1 distinct pair ⇒ null, and the refusal is logged rather
+// than silent. This is the SAME direction as resolveAttribution's `ambiguous`.
 ctx.memberIdentityForPreset = (presetId) => {
   if (!presetId) return null;
   try {
-    for (const rec of engine.allRecords()) {
-      if (rec?.preset !== presetId) continue;
-      if (rec.state !== "running" && rec.state !== "queued") continue;
-      const tag = rec.sourceTag;
-      if (tag?.fleetId && tag?.memberId) {
-        return { fleetId: tag.fleetId, memberId: tag.memberId };
-      }
+    const { identity, candidates } = pickMemberIdentity(engine.allRecords(), presetId);
+    if (identity) return identity;
+    if (candidates.length > 1) {
+      console.warn(
+        `[member-patch] preset ${presetId} 命中 ${candidates.length} 个岗位（${describeCandidates(candidates)}）；` +
+          `拒绝绑定身份，回落共享 patch（同名 preset 多岗时不在两者间猜）`,
+      );
     }
   } catch { /* identity is best-effort; the scan fallback still runs */ }
   return null;

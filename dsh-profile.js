@@ -59,6 +59,14 @@ const MCP_CONFIG_PATH = resolve(process.env.MCP_CONFIG_PATH || "mcp.json");
 // because dshModels[0] is the fallback default when no DEFAULT_MODEL binding
 // applies. gemma-4-26b and laguna-xs were rate-limited (not down) at probe
 // time; they keep their seats.
+//
+// 与词元能力快照（/v1/ciyuan/capabilities）的关系，2026-11-10 起明确：
+//   这张表仍是**生成 dsh profile 的种子目录**（选型/排序/元数据都来自它），
+//   快照目前**只**用于模型同步时缩小探测集合（llm-providers.planSyncProbeSet），
+//   **不参与**选模与排序。所以它不是「回退锚」，而是当下的主目录；把它降成回退锚
+//   需要先改选模路径并拿到「快照 serving 与探测一致率」的数据（charter 3.5a/3.5b）。
+//   前提别搞反：若将来改成从快照取目录，务必保留本表作为快照不可用时的回落，
+//   否则词元一次滚版就会让模型选择器变空。
 const VOLCES_MODELS = [
   { id: "deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash", contextWindow: 128000, maxTokens: 32768 },
   // deepseek-v4-pro dropped (2026-11-11). Not a transient flap this time: a
@@ -1326,6 +1334,20 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
     servers.actions = {
       ...servers.actions,
       env: { ...(servers.actions.env || {}), ACTIONS_MCP_PROPOSER_EMAIL: String(ownerEmail).trim().toLowerCase() },
+    };
+  }
+
+  // Owner identity for the input-request bridge (add-input-request-cards): 同一
+  // 条纪律——子进程没有会话，owner 由 per-user profile 注入。没有 owner 的
+  // 输入请求永远没人能答（owner-only），所以机器 owner 的 profile 宁可让工具
+  // 报「未配置」，也不落一行死记录。会话 id 由 dsh 自己的 DSH_SESSION_ID 兜底。
+  if (servers["input-request"]?.command && ownerEmail) {
+    servers["input-request"] = {
+      ...servers["input-request"],
+      env: {
+        ...(servers["input-request"].env || {}),
+        INPUT_REQUEST_OWNER_EMAIL: String(ownerEmail).trim().toLowerCase(),
+      },
     };
   }
 

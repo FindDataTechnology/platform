@@ -1,0 +1,390 @@
+// ── Input-request routes (add-input-request-cards) ──────────────────────────
+//
+// POST /api/input-requests              — 提卡（loopback 子进程或浏览器）
+// GET  /api/input-requests               — 列我的待答（浏览器）
+// GET  /api/input-requests/:id           — 取一张（loopback shim 断线重读）
+// GET  /api/input-requests/:id/wait      — 长轮询（loopback shim）
+// POST /api/input-requests/:id/answer    — 作答（owner-only）
+// POST /api/input-requests/:id/cancel    — 取消（owner-only / loopback）
+//
+// 身份纪律照 routes/actions.js 的先例：loopback 子进程只在「提卡」这一个动词上
+// 被信任其自报的 owner（子进程的 per-user profile 注入），其余动词一律按
+// 登录身份判定；分享会话与匿名访问没有任何应答能力。
+
+import { randomUUID } from "node:crypto";
+import { getDb } from "../../db.js";
+import * as chatHistory from "../../chat-history.js";
+import { getFleetDatabase } from "./fleets-db.js";
+import { checkPerTurnQuota, inputPolicyForSession } from "../fleet-input-policy.js";
+import {
+  InputRequestError,
+  answerInputRequest as coreAnswer,
+  answerPayload,
+  cancelInputRequest as coreCancel,
+  createInputRequest,
+  expireDueInputRequests,
+  getInputRequest,
+  listPendingForOwner,
+  listPendingForSession,
+  waitForInputRequest,
+} from "../input-requests.js";
+
+const LONG_POLL_MS = 25_000;
+const EXPIRY_TICK_MS = 5_000;
+
+function normEmail(value) {
+  return String(value ?? "").trim().toLowerCase();
+}
+
+function requestView(request) {
+  return {
+    requestId: request.id,
+    sessionId: request.sessionId,
+    state: request.state,
+    card: request.card,
+    policy: request.policy,
+    expiresAt: request.expiresAt,
+    createdAt: request.createdAt,
+    values: request.values,
+    answeredBy: request.answeredBy,
+  };
+}
+
+/**
+ * The escalate writer: `escalate` unattended policy lands the request in the
+ * team's decision queue, reusing the lane that already has delegation, routing
+ * and delivery. Returns the decision id, or null when this request has no fleet
+ * to escalate into (the core then falls back to `expired`).
+ */
+export function escalateInputRequestToFleet(request) {
+  if (!request?.fleetId) return null;
+  const fdb = getFleetDatabase();
+  const options = (request.card?.fields ?? [])
+    .filter((f) => f.kind === "enum")
+    .flatMap((f) => (f.options ?? []).map((o) => o.label));
+  const id = `d_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  fdb.appendDecision({
+    id,
+    fleetId: request.fleetId,
+    memberId: request.memberId || `${request.fleetId}::input-request`,
+    question: request.card?.title || "待补输入",
+    options: options.length > 0 ? options : ["已补充", "放弃"],
+    severity: "normal",
+    recommendation: request.card?.detail ?? null,
+    sourceSessionId: request.sessionId ?? null,
+    submittedAt: Date.now(),
+    itemType: "input-request",
+    detail: { inputRequestId: request.id, fields: (request.card?.fields ?? []).map((f) => f.key) },
+    route: "owner",
+    category: null,
+    topicKey: `input-request:${request.id}`,
+    domain: null,
+  });
+  return id;
+}
+
+function sendError(res, err) {
+  if (err instanceof InputRequestError) {
+    const status =
+      err.code === "not_found"
+        ? 404
+        : err.code === "owner_required" || err.code === "forbidden" || err.code === "policy_refused"
+          ? 403
+          : err.code === "quota_exceeded"
+            ? 429
+            : 400;
+    return res.status(status).json({ error: err.code, message: err.message, details: err.details });
+  }
+  console.error("[input-requests] error:", err?.message || err);
+  return res.status(500).json({ error: "internal error" });
+}
+
+/**
+ * 回灌（design D6）：提出请求的回合还在跑时，答案由长轮询交回那个工具调用，
+ * 不需要注入；回合已经结束（A2A 超时、用户先走开、后台任务）时才补一条系统
+ * 消息开新回合——照拍板送达的既有做法，并带上请求标识，让模型知道这是
+ * 「之前问了、现在有答案了」而不是一段无来由的指令。
+ *
+ * bot 会话不在这里投递：它有自己的一条文本车道（bots.js），重复注入会让
+ * 同一个答案在聊天里出现两次。
+ */
+function deliverAnswerToSession(ctx, request) {
+  const sessionId = request.sessionId;
+  if (!sessionId || request.state !== "answered") return;
+  if (String(sessionId).startsWith("bot-")) return;
+  // 回合还开着：工具调用会自己拿到结果。判定用「回合状态表里有没有这个
+  // 会话」——turnStateFor 是懒创建，查它永远返回真，判不出回合死活。
+  if (ctx.turnStateBySession?.get(sessionId)) return;
+  const fields = request.card?.fields ?? [];
+  const lines = fields
+    .filter((f) => request.values?.[f.key] !== undefined)
+    .map((f) => `- ${f.label}：${formatAnswerValue(request.values[f.key], f)}`);
+  const prompt = [
+    "【主人补齐了输入】你在本会话提出的结构化输入请求已经作答，请据此继续：",
+    ...lines,
+    `（请求 ${request.id}）`,
+  ].join("\n");
+  // 注入新回合照 delegation-aggregator 的既有做法：置流式位、记一条用户可见
+  // 消息、写会话镜像，再交给 session.prompt。缺任一机械（单测里的最小 ctx）
+  // 就安静跳过——工具结果本身已经把答案带回去了。
+  const turn = ctx.turnStateFor?.(sessionId);
+  if (!turn || !ctx.session?.prompt) return;
+  turn.promptStopped = false;
+  turn.isStreaming = true;
+  turn.startedAt = Date.now();
+  turn.origin = { sessionId, user: null };
+  ctx.webTurnSessions?.add?.(sessionId);
+  ctx.sendToViewers?.(sessionId, { type: "user", text: prompt, taskSummary: true });
+  try {
+    chatHistory.recordMessage(sessionId, "user", prompt, null);
+  } catch (err) {
+    console.error("[input-requests] mirror failed:", err?.message || err);
+  }
+  void ctx.session
+    .prompt(prompt, sessionId)
+    .catch((err) => {
+      console.error("[input-requests] answer delivery failed:", err?.message || err);
+      ctx.finishTurn?.(undefined, sessionId);
+    });
+}
+
+function formatAnswerValue(value, field) {
+  if (typeof value === "boolean") return value ? "是" : "否";
+  if (field?.kind === "enum") {
+    const opt = (field.options ?? []).find((o) => o.value === String(value));
+    return opt ? opt.label : String(value);
+  }
+  return field?.unit ? `${value} ${field.unit}` : String(value);
+}
+
+export function registerInputRequestRoutes(ctx) {
+  const { app } = ctx;
+
+  app.use((req, _res, next) => {
+    req.ctx = ctx;
+    next();
+  });
+
+  // 断连/换设备/会话同步时的水合读（add-input-request-cards 4.3）：与
+  // `questionMessage` 同一条纪律——没有待答就推空数组，客户端据此清卡。
+  ctx.inputRequestMessages = (sessionId) => {
+    try {
+      return listPendingForSession(getDb(), sessionId).map((request) => ({
+        type: "input_request",
+        request: requestView(request),
+        sessionId,
+      }));
+    } catch (err) {
+      console.error("[input-requests] sync read failed:", err?.message || err);
+      return [];
+    }
+  };
+
+  const isInternal = (req) => Boolean(req.user?.internal);
+
+  // ── 提卡 ──────────────────────────────────────────────────────────────────
+  app.post("/api/input-requests", (req, res) => {
+    try {
+      const db = getDb();
+      const body = req.body ?? {};
+      const internal = isInternal(req);
+      const ownerEmail = internal ? normEmail(body.ownerEmail) : normEmail(req.user?.email);
+      if (!ownerEmail) {
+        throw new InputRequestError("owner_required", "no owner identity for this request");
+      }
+      const sessionId = body.sessionId ?? null;
+
+      // 团队/岗位策略（design D8）：归属由服务端按会话解析，不信子进程自报。
+      // 归属不到 = 没有岗位策略 = 走内核默认（与引入本能力前字节一致）。
+      const { attribution, policy } = inputPolicyForSession(sessionId);
+      const cardType = body.card?.type ?? "form";
+      if (policy?.allowedTypes && !policy.allowedTypes.includes(cardType)) {
+        throw new InputRequestError(
+          "policy_refused",
+          `this post may not raise '${cardType}' cards (allowed: ${policy.allowedTypes.join(", ")})`,
+          { errors: [{ field: "card.type", message: "not allowed by the post's input policy" }] },
+        );
+      }
+      const turnId = sessionId
+        ? (ctx.turnStateBySession?.get(sessionId)?.currentTurnId ?? null)
+        : null;
+      if (policy?.perTurnQuota) {
+        const quota = checkPerTurnQuota(db, { sessionId, turnId, quota: policy.perTurnQuota });
+        if (!quota.ok) {
+          throw new InputRequestError(
+            "quota_exceeded",
+            `this turn already raised ${quota.used} input request(s) (limit ${quota.quota})`,
+            { quota },
+          );
+        }
+      }
+
+      // 调用方声明的策略优先；没声明的字段由岗位策略补，再没就用内核默认。
+      const declared = body.policy && typeof body.policy === "object" ? body.policy : {};
+      const effectivePolicy = {
+        ...(policy?.onUnattended && declared.onUnattended === undefined
+          ? { onUnattended: policy.onUnattended }
+          : {}),
+        ...(policy?.timeoutSec && declared.ttlSec === undefined ? { ttlSec: policy.timeoutSec } : {}),
+        ...(policy?.answerableBy && declared.answerableBy === undefined
+          ? { answerableBy: policy.answerableBy }
+          : {}),
+        ...declared,
+      };
+
+      const request = createInputRequest(db, {
+        id: `ir_${Date.now()}_${randomUUID().slice(0, 8)}`,
+        ownerEmail,
+        sessionId,
+        fleetId: body.fleetId ?? attribution?.fleetId ?? null,
+        memberId: body.memberId ?? attribution?.memberId ?? null,
+        turnId,
+        card: body.card,
+        policy: Object.keys(effectivePolicy).length > 0 ? effectivePolicy : null,
+      });
+      const view = requestView(request);
+      ctx.sendToViewers?.(request.sessionId, { type: "input_request", request: view });
+      // bot 聊天没有可渲染的卡片：同一次提卡顺带摊成编号问答（4.5）。没有
+      // 对应聊天就什么都不做——行仍然可以在 web 上被答。
+      if (request.sessionId) void ctx.deliverInputRequest?.(request.sessionId, view);
+      res.status(201).json(view);
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  // ── 列我的待答 ────────────────────────────────────────────────────────────
+  app.get("/api/input-requests", (req, res) => {
+    try {
+      const owner = normEmail(req.user?.email);
+      if (!owner) return res.status(403).json({ error: "forbidden" });
+      const list = listPendingForOwner(getDb(), owner, {
+        sessionId: req.query.sessionId ?? null,
+        limit: req.query.limit,
+      });
+      res.json({ requests: list.map(requestView) });
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  // ── 取一张 / 长轮询 ───────────────────────────────────────────────────────
+  app.get("/api/input-requests/:id", (req, res) => {
+    try {
+      const db = getDb();
+      const request = getInputRequest(db, req.params.id);
+      if (!request) return res.status(404).json({ error: "not_found" });
+      if (!isInternal(req) && normEmail(req.user?.email) !== request.ownerEmail) {
+        return res.status(403).json({ error: "forbidden" });
+      }
+      res.json(requestView(request));
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  app.get("/api/input-requests/:id/wait", async (req, res) => {
+    try {
+      const db = getDb();
+      const current = getInputRequest(db, req.params.id);
+      if (!current) return res.status(404).json({ error: "not_found" });
+      if (!isInternal(req) && normEmail(req.user?.email) !== current.ownerEmail) {
+        return res.status(403).json({ error: "forbidden" });
+      }
+      const timeout = Math.min(
+        LONG_POLL_MS,
+        Math.max(1000, Number(req.query.timeoutMs) || LONG_POLL_MS),
+      );
+      const settled = await waitForInputRequest(db, current.id, { timeoutMs: timeout });
+      if (!settled) {
+        // 没结果不等于失败：客户端据此续等（design D1 的降级路径）。
+        return res.json({ pending: true, nextLongPollAfter: 0, requestId: current.id });
+      }
+      res.json(answerPayload(settled));
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  // ── 作答 ──────────────────────────────────────────────────────────────────
+  app.post("/api/input-requests/:id/answer", (req, res) => {
+    try {
+      const db = getDb();
+      const request = getInputRequest(db, req.params.id);
+      if (!request) return res.status(404).json({ error: "not_found" });
+      // 分享会话 / 匿名 / 他人一律拒绝：只有本请求的归属用户能答。
+      const actor = normEmail(req.user?.email);
+      if (!actor || isInternal(req)) return res.status(403).json({ error: "forbidden" });
+      if (request.policy?.answerableBy !== "any" && actor !== request.ownerEmail) {
+        return res.status(403).json({ error: "forbidden" });
+      }
+      const { request: updated, changed, reason } = coreAnswer(db, request.id, {
+        values: req.body?.values,
+        answeredBy: actor,
+      });
+      if (!changed) {
+        return res.status(409).json({ error: reason ?? "already_settled", request: requestView(updated) });
+      }
+      ctx.sendToViewers?.(updated.sessionId, {
+        type: "input_request_settled",
+        requestId: updated.id,
+        state: updated.state,
+        values: updated.values,
+      });
+      deliverAnswerToSession(ctx, updated);
+      res.json(answerPayload(updated));
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  // ── 取消 ──────────────────────────────────────────────────────────────────
+  app.post("/api/input-requests/:id/cancel", (req, res) => {
+    try {
+      const db = getDb();
+      const request = getInputRequest(db, req.params.id);
+      if (!request) return res.status(404).json({ error: "not_found" });
+      if (!isInternal(req) && normEmail(req.user?.email) !== request.ownerEmail) {
+        return res.status(403).json({ error: "forbidden" });
+      }
+      const { request: updated, changed, reason } = coreCancel(db, request.id);
+      if (!changed) {
+        return res.status(409).json({ error: reason ?? "already_settled", request: requestView(updated) });
+      }
+      ctx.sendToViewers?.(updated.sessionId, {
+        type: "input_request_settled",
+        requestId: updated.id,
+        state: updated.state,
+        values: null,
+      });
+      res.json(answerPayload(updated));
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+}
+
+/**
+ * The TTL sweeper. Ten seconds of jitter is enough: a request that expired a few
+ * seconds ago is still answerable until this runs, which is the fail-open side
+ * we want (a human arriving a moment late still gets to answer).
+ */
+export function startInputRequestExpiryJob(ctx) {
+  const timer = setInterval(() => {
+    try {
+      const settled = expireDueInputRequests(getDb(), { escalate: escalateInputRequestToFleet });
+      for (const request of settled) {
+        ctx.sendToViewers?.(request.sessionId, {
+          type: "input_request_settled",
+          requestId: request.id,
+          state: request.state,
+          values: request.values,
+        });
+      }
+    } catch (err) {
+      console.error("[input-requests] expiry tick failed:", err?.message || err);
+    }
+  }, EXPIRY_TICK_MS);
+  timer.unref?.();
+  return timer;
+}
