@@ -28,6 +28,7 @@ import * as facetMarketCredentials from "./facet-market-credentials.js";
 import * as lineCredentials from "./line-credentials.js";
 import * as paperTradingCredentials from "./paper-trading-credentials.js";
 import * as ciyuanAccountCredentials from "./ciyuan-account-credentials.js";
+import * as lawBenchCredentials from "./law-bench-credentials.js";
 // Wire line tool hosting: the vendored tool_risk snapshot is a generated,
 // import-only module (safe from cycles) — derive the server set from it rather
 // than hand-editing the snapshot. The registry's public API does not surface
@@ -130,6 +131,20 @@ const REFS = new Map(
       markInvalid: (email, config) => connectorBindings.markSlotInvalid(email, config?.slot),
       staleEvent: "connector_credential_stale",
     },
+    {
+      // gateway-reach-for-shared-token-mcp: law-bench-mcp authenticates every
+      // caller with ONE deployment-scoped token, so this ref resolves from env
+      // rather than the user's store — and it only makes sense on a gateway URL,
+      // where `resolveCredentials()` puts the gateway identity in Authorization
+      // and this token in X-Authorization for the relay.
+      refName: lawBenchCredentials.LAW_BENCH_CREDENTIAL_REF,
+      isRef: lawBenchCredentials.isLawBenchRef,
+      liveToken: () => lawBenchCredentials.liveToken(),
+      markInvalid: () => lawBenchCredentials.markInvalid(),
+      staleEvent: "law_bench_credential_stale",
+      connected: () => lawBenchCredentials.status().connected,
+      missingReason: "deployment is missing LAW_BENCH_MCP_TOKEN — no shared law-bench token",
+    },
   ].map((entry) => [entry.refName, entry]),
 );
 
@@ -191,6 +206,10 @@ const RELAY_REF_NAMES = new Set([
   lineCredentials.WIRE_CUSTOMER_CREDENTIAL_REF,
   lineCredentials.LEX_CREDENTIAL_REF,
   facetMarketCredentials.FACET_MARKET_CREDENTIAL_REF,
+  // Shared-token upstreams need the same shape for a different reason: the
+  // gateway strips the caller's auth, so the upstream's own token must travel
+  // in X-Authorization or it arrives anonymous (gateway-reach-for-shared-token-mcp).
+  lawBenchCredentials.LAW_BENCH_CREDENTIAL_REF,
 ]);
 
 export function needsRelayedCallerCredential(config, refName) {
