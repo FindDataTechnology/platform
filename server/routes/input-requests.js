@@ -12,7 +12,7 @@
 // 登录身份判定；分享会话与匿名访问没有任何应答能力。
 
 import { randomUUID } from "node:crypto";
-import { getDb } from "../../db.js";
+import { getDb, getSessionMeta } from "../../db.js";
 import * as chatHistory from "../../chat-history.js";
 import { getFleetDatabase } from "./fleets-db.js";
 import { checkPerTurnQuota, inputPolicyForSession } from "../fleet-input-policy.js";
@@ -83,6 +83,58 @@ export function escalateInputRequestToFleet(request) {
   return id;
 }
 
+/**
+ * 会话归属（2026-11-11 线上补）：stdio 子进程不知道自己属于哪个会话——dsh 的
+ * MCP 子进程是「一个 profile 一个进程」，环境里没有 DSH_SESSION_ID（实测只有
+ * owner 邮箱）。于是请求落库时 session_id=null，前端拿到的卡不属于任何会话，
+ * 只能按「已收尾」渲染（线上形态：卡一出现就是 Cancelled）。
+ *
+ * 归属由服务端在这唯一的时刻补齐：提卡这行发生在某个回合的**工具调用内**，
+ * 而本 cell 里正在跑的那个（或那些）回合就在 turnStateBySession 里。只有一个
+ * 候选时就是它；有多个就不猜（并发多会话的 cell），如实留空并在日志里点名，
+ * 免得把别人的卡挂到错的会话上。非回环调用方（浏览器/其它服务）一律不推断：
+ * 它们能自己报会话，推断只会把身份问题藏起来。
+ */
+function inferSessionForInternalRequest(ctx) {
+  const streaming = [];
+  for (const [sid, turn] of ctx.turnStateBySession ?? []) {
+    if (sid && turn?.isStreaming === true) streaming.push(sid);
+  }
+  if (streaming.length === 1) return streaming[0];
+  if (streaming.length > 1) {
+    console.warn(
+      `[input-requests] 提卡未报会话，本 cell 有 ${streaming.length} 个回合在跑，无法唯一归属——留空（卡片仍可在收件箱作答）`,
+    );
+  }
+  return null;
+}
+
+/**
+ * 「这张卡是哪个工具调用提的」——把卡和正在跑的 request_input 调用绑起来。
+ *
+ * 为什么需要它（2026-11-11 线上实测）：卡片只在**工具结果**里找得到 requestId，
+ * 而工具要等满等待窗口（默认 45s）才返回。这段窗口里 result 还是空的，卡片只能
+ * 渲染成只读的「等待填写」——人看着一张填不了的卡。服务端知道此刻哪个
+ * request_input 调用正在跑（turn 块里 state 还没落），把它的 callId 带进帧里，
+ * 客户端就能当场把卡认领成可填写的那张。
+ *
+ * 只在「回环子进程 + 已归属会话」时有意义：浏览器自己提的卡本来就带着会话，
+ * 不需要猜。
+ */
+function runningInputRequestCallId(ctx, sessionId) {
+  if (!sessionId) return null;
+  const turn = ctx.turnStateBySession?.get(sessionId);
+  const blocks = turn?.blocks ?? [];
+  for (let i = blocks.length - 1; i >= 0; i--) {
+    const b = blocks[i];
+    if (!b || b.kind !== "tool") continue;
+    // state 只在结束时才写（done/error）；还没写 = 正在跑。
+    if (b.state) continue;
+    if (String(b.name ?? "").endsWith("__request_input")) return b.id ?? null;
+  }
+  return null;
+}
+
 function sendError(res, err) {
   if (err instanceof InputRequestError) {
     const status =
@@ -112,9 +164,32 @@ function deliverAnswerToSession(ctx, request) {
   const sessionId = request.sessionId;
   if (!sessionId || request.state !== "answered") return;
   if (String(sessionId).startsWith("bot-")) return;
-  // 回合还开着：工具调用会自己拿到结果。判定用「回合状态表里有没有这个
-  // 会话」——turnStateFor 是懒创建，查它永远返回真，判不出回合死活。
-  if (ctx.turnStateBySession?.get(sessionId)) return;
+  // 回合还开着：工具调用会自己拿到结果。判据必须是「正在推流」，不能是
+  // 「表里有没有这个会话」——turnStateBySession 的条目回合结束后**不删**，只把
+  // isStreaming 置 false（ws.js 的收尾就这么做），所以按条目存在判会把任何跑过
+  // 回合的会话永久判成「还开着」，回灌永远不发生（2026-11-11 实测：答完之后
+  // 模型再也不继续，正是这条）。
+  const streaming = ctx.isStreamingFor
+    ? ctx.isStreamingFor(sessionId)
+    : ctx.turnStateBySession?.get(sessionId)?.isStreaming === true;
+  if (streaming) return;
+  // 会话必须真的存在——否则这段文本会被当成一条用户消息，塞进一个空壳会话里
+  // （2026-11-11 实测：授权链路脚本用 `verify-6.2-authz` 这个不存在的 id 提卡，
+  // 作答后平台凭空开了一个回合，会话列表里多出「【主人补齐了输入】」）。存在
+  // 性只认两处：库里已有镜像行，或它就是当前活跃会话（刚建、还没落第一条
+  // 消息）。归属也要对上：别人的会话不接受这张卡的答案。
+  const meta = getSessionMeta(sessionId);
+  const isLive = sessionId === chatHistory.currentSessionId();
+  if (!meta && !isLive) {
+    console.log(`[input-requests] 答案不投递：会话 ${sessionId} 不存在（请求 ${request.id}）`);
+    return;
+  }
+  if (meta?.owner && request.ownerEmail && meta.owner !== request.ownerEmail) {
+    console.warn(
+      `[input-requests] 答案不投递：会话 ${sessionId} 属于 ${meta.owner}，请求属于 ${request.ownerEmail}`,
+    );
+    return;
+  }
   const fields = request.card?.fields ?? [];
   const lines = fields
     .filter((f) => request.values?.[f.key] !== undefined)
@@ -192,7 +267,7 @@ export function registerInputRequestRoutes(ctx) {
       if (!ownerEmail) {
         throw new InputRequestError("owner_required", "no owner identity for this request");
       }
-      const sessionId = body.sessionId ?? null;
+      const sessionId = body.sessionId ?? (internal ? inferSessionForInternalRequest(ctx) : null);
 
       // 团队/岗位策略（design D8）：归属由服务端按会话解析，不信子进程自报。
       // 归属不到 = 没有岗位策略 = 走内核默认（与引入本能力前字节一致）。
@@ -242,7 +317,10 @@ export function registerInputRequestRoutes(ctx) {
         card: body.card,
         policy: Object.keys(effectivePolicy).length > 0 ? effectivePolicy : null,
       });
-      const view = requestView(request);
+      // 工具调用关联（见 runningInputRequestCallId）：只走帧，不落库——它是
+      // 这一次调用的运行时事实，不是请求的属性。
+      const toolCallId = internal ? runningInputRequestCallId(ctx, request.sessionId) : null;
+      const view = { ...requestView(request), ...(toolCallId ? { toolCallId } : {}) };
       ctx.sendToViewers?.(request.sessionId, { type: "input_request", request: view });
       // bot 聊天没有可渲染的卡片：同一次提卡顺带摊成编号问答（4.5）。没有
       // 对应聊天就什么都不做——行仍然可以在 web 上被答。

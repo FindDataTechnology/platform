@@ -1379,9 +1379,11 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
     // (add-focus-overlay design D2).
     const available = { ...servers };
     const keep = new Set(Object.keys(mcpJsonServers));
-    for (const name of baselineMcpNames()) {
+    for (const name of [...baselineMcpNames(), ...PLATFORM_BASELINE_MCP]) {
       if (servers[name]) keep.add(name);
-      else console.warn(`[dsh-profile] PACK_BASELINE_MCP entry "${name}" is not installed; skipping`);
+      else if (!PLATFORM_BASELINE_MCP.includes(name)) {
+        console.warn(`[dsh-profile] PACK_BASELINE_MCP entry "${name}" is not installed; skipping`);
+      }
     }
     for (const name of scope.mcpKeep ?? []) keep.add(name);
     // External-team narrowing (fix-external-team-chat-lane B3): a pack that
@@ -1962,6 +1964,26 @@ export async function writeSkillsPatch({ agentPreset = null, extraDirs = [], noO
 function baselineMcpNames() {
   return (process.env.PACK_BASELINE_MCP || "").split(/[\s,]+/).map((s) => s.trim()).filter(Boolean);
 }
+
+// PLATFORM_BASELINE_MCP: the platform's OWN bridges — servers the deployment
+// ships in platform.bundle.json rather than in the operator's mcp.json. They are
+// the same kind of thing as the mcp.json layer (part of the runtime, not a
+// business face), so they must survive focusing exactly like it does.
+//
+// Why this is a code constant and not just an operator env entry: there are TWO
+// baseline channels (mcp.json + bundle-seeded extension_configs) and the focus
+// keep-set only knew the first, so `PACK_BASELINE_MCP` had to name every bundled
+// bridge by hand or it silently vanished. Live proof 2026-11-11: the owner's
+// focused patch listed actions/fleet/cron/library/delegation/playwright but no
+// `input-request`, while an unfocused cell on the same image had it — the model
+// therefore had no way to ask the user anything, and the card smoke failed with
+// "卡片出现时不是 pending 态" rather than a configuration error.
+//
+// `input-request` belongs here rather than in a persona's resource set: asking
+// the human is not a capability a role opts into, it is how a role that needs a
+// human reaches them. (The public-facing narrowing still drops it — an owner-
+// only card answered by nobody must not sit in front of a visitor.)
+export const PLATFORM_BASELINE_MCP = Object.freeze(["input-request"]);
 
 // The public tool face (fix-external-team-chat-lane B3, decision 2026-10-30):
 // a public-facing pack's personas may mount the fleet bridge (its own team

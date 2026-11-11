@@ -2708,7 +2708,8 @@
     "fillRequired": "请先填写：{{fields}}",
     "filePlaceholder": "资源引用或链接",
     "yes": "是",
-    "no": "否"
+    "no": "否",
+    "pending": "等待填写（可在输入请求列表作答）"
   },
   "inputInbox": {
     "title": "待填表",

@@ -2708,7 +2708,8 @@
     "fillRequired": "Veuillez renseigner : {{fields}}",
     "filePlaceholder": "Référence de ressource ou lien",
     "yes": "Oui",
-    "no": "Non"
+    "no": "Non",
+    "pending": "En attente de votre saisie (répondez depuis la liste des demandes)"
   },
   "inputInbox": {
     "title": "Formulaires à remplir",

@@ -138,3 +138,29 @@ test("2.3c 无 owner 时工具失败且不落行", async () => {
   assert.equal(afterList.length, before.length);
   await anon.close();
 });
+
+// §4 等待预算（2026-11-11 线上回归）：harness 给一次 tools/call 的预算是硬的
+// （MCP SDK 默认 60s），等人填表天然超它。线上形态是工具被 SDK 掐成
+// `Error: Request timed out`，行还 pending、卡片却已渲染成终态。所以工具必须
+// 在自己的预算到点时**正常返回「挂起中」**，把后续交给平台的回灌。
+test("2.4 预算到点没等到答案：返回 state=pending 且明说在等，而不是超时错误", async () => {
+  const c = await connectShim({ INPUT_REQUEST_MAX_WAIT_MS: "600", INPUT_REQUEST_WAIT_MS: "200" });
+  try {
+    const t0 = Date.now();
+    const res = await c.callTool({
+      name: "request_input",
+      arguments: {
+        card: { type: "form", title: "没人答", fields: [{ key: "a", kind: "text" }] },
+      },
+    });
+    const elapsed = Date.now() - t0;
+    assert.ok(!res.isError, "不是错误结果");
+    const payload = JSON.parse(res.content[0].text);
+    assert.equal(payload.state, "pending");
+    assert.equal(payload.awaitingAnswer, true);
+    assert.match(payload.note, /answer/i, "要告诉模型答案会作为新消息回来");
+    assert.ok(elapsed < 5_000, `预算内返回（实际 ${elapsed}ms）`);
+  } finally {
+    await c.close().catch(() => {});
+  }
+});
