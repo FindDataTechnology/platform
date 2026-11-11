@@ -15,7 +15,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-const { DOOR_ORDER, DOOR_OF, doorOf, groupDoors } = await import("../server/lib/credential-doors.js");
+const { DOOR_ORDER, DOOR_OF, doorOf, doorOfRef, groupDoors } = await import("../server/lib/credential-doors.js");
 const { FEDERATED_LINES } = await import("../federated-ref.js");
 
 //: `/api/connections` 实际会发出的条目 id（读自 misc.js 的构造顺序）。
@@ -104,4 +104,18 @@ test("分类表本身不含已废弃的面板别名（每条都要能对上真�
   for (const id of Object.keys(DOOR_OF)) {
     assert.ok(!id.includes(":"), `${id} 看起来是槽位名而不是连接 id`);
   }
+});
+
+test("凭据 ref 名与连接条目 id 是两套命名，doorOfRef 负责对齐", () => {
+  // 线自有轨在 ref 表里叫 `wire-customer` / `lex`，连接页条目是
+  // `line-wire-customer` / `line-lex`。4.1 接舰队凭据包时正是拿 ref 名去查
+  // DOOR_OF，结果三条线全被报成"未归类"——所以这条缝要有断言盯着。
+  assert.equal(doorOf("wire-customer"), null, "ref 名直接查表本来就查不到");
+  assert.equal(doorOfRef("wire-customer"), "third-party");
+  assert.equal(doorOfRef("lex"), "third-party");
+  // 已经在表里的 id 与共享钥不受影响。
+  assert.equal(doorOfRef("registry"), "third-party");
+  assert.equal(doorOfRef("ciyuan-account"), "customer-key");
+  assert.equal(doorOfRef(""), null);
+  assert.equal(doorOfRef(null), null);
 });

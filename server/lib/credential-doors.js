@@ -35,6 +35,16 @@ export function doorOf(connectionId) {
   return DOOR_OF[connectionId] ?? null;
 }
 
+//: **连接页条目 id 与凭据 ref 名不是同一套命名**：线自有轨在 ref 表里叫
+//: `wire-customer` / `lex`，而 `/api/connections` 的条目是 `line-wire-customer`
+//: / `line-lex`。只拿 ref 名去查 `DOOR_OF` 会全落到"未归类"——这条缝是 4.1 把
+//: 舰队凭据包接到 ref 上时暴露的（三条线本该合一门，却各报一次未归类）。
+//: 归类的**唯一实现**仍在上面的表里，这里只负责把两套命名对齐。
+export function doorOfRef(refName) {
+  if (typeof refName !== "string" || !refName) return null;
+  return doorOf(refName) ?? doorOf(`line-${refName}`);
+}
+
 //: 把统一投影的条目 + 各线的联邦配置归成三扇门。
 //: 返回结构只含 id 与引用，不含状态——状态留在条目自己身上，避免两处各说一套。
 export function groupDoors(connections = [], lines = {}, lineTracks = null) {
