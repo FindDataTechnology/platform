@@ -66,9 +66,21 @@ const MCP_CONFIG_PATH = resolve(process.env.MCP_CONFIG_PATH || "mcp.json");
 //   需要先改选模路径并拿到「快照 serving 与探测一致率」的数据（charter 3.5a/3.5b）。
 //   前提别搞反：若将来改成从快照取目录，务必保留本表作为快照不可用时的回落，
 //   否则词元一次滚版就会让模型选择器变空。
+// 词元 deepseek-v4 车道的真实窗口（2026-11-11 实测，不是猜的）：
+//   prompt=1,000,038 tokens → 200 / finish=stop；
+//   再往上（9MB 文本）报的是 `The total text input size exceeds 8 MB`——也就是**请求体
+//   字节上限**先到，不是 token 窗口先到。所以 1M 是可兑现的下限，而不是乐观值。
+//
+// 这个数字必须诚实：dsh/pi-ai 的 clampMaxTokensToContext 用它算输出预算
+//   available = contextWindow − 估算上下文 − 4096
+// 声明小了会静默把输出预算压成个位数（线上 2026-11-11：720 个 MCP 工具 ≈ 15.9 万
+// token 的提示词 > 声明的 12.8 万 → 每回合只剩 128 个 token 的推理，卡片永远出不来，
+// 回合以 `max-tokens` 静默结束）。声明大了则永远不会触发压缩，超限时直接硬报错。
+const DEEPSEEK_V4_CONTEXT_WINDOW = 1_000_000;
+
 const VOLCES_MODELS = [
-  { id: "deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash", contextWindow: 128000, maxTokens: 32768 },
-  { id: "deepseek-v4-pro", name: "DeepSeek V4 Pro", contextWindow: 128000, maxTokens: 32768 },
+  { id: "deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash", contextWindow: DEEPSEEK_V4_CONTEXT_WINDOW, maxTokens: 32768 },
+  { id: "deepseek-v4-pro", name: "DeepSeek V4 Pro", contextWindow: DEEPSEEK_V4_CONTEXT_WINDOW, maxTokens: 32768 },
   { id: "cohere/north-mini-code:free", name: "Cohere North Mini Code (free)", contextWindow: 128000, maxTokens: 8192 },
   { id: "dots-studio/dots-3-note-preview:free", name: "Dots 3 Note Preview (free)", contextWindow: 128000, maxTokens: 8192 },
   { id: "liquid/lfm-2.5-2.6b:free", name: "Liquid LFM 2.5 2.6B (free)", contextWindow: 128000, maxTokens: 8192 },

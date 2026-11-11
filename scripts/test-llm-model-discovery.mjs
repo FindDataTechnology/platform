@@ -89,11 +89,12 @@ test.after(() => mockServer.close());
 
 // ── 1.1 Family metadata table ────────────────────────────────────────────────
 
-test("family table: deepseek ids get 32768 + efforts, both id shapes", () => {
+test("family table: deepseek ids get 32768 + efforts + the measured 1M window, both id shapes", () => {
   for (const id of ["deepseek/deepseek-v4.1-flash", "deepseek-v4.1-flash", "deepseek-v4-pro"]) {
     const meta = llm.modelFamilyMeta(id);
     assert.equal(meta.maxTokens, 32768, id);
-    assert.equal(meta.contextWindow, 128000, id);
+    // 实测值，不是保守猜测：1,000,038-token prompt 在词元车道上正常完成。
+    assert.equal(meta.contextWindow, 1_000_000, id);
     assert.deepEqual(meta.reasoningEfforts, ["low", "medium", "high"], id);
     assert.equal(llm.modelFamilyRank(id), 0, id);
   }
@@ -343,7 +344,10 @@ test("updateProvider replaces the roster with family-table fallbacks", () => {
   assert.deepEqual(models[0], {
     id: "deepseek-v4.1-flash",
     name: "DeepSeek V4.1 Flash",
-    contextWindow: 128000,
+    // 词元 deepseek-v4 车道实测窗口（2026-11-11：prompt=1,000,038 → 200/stop；
+    // 更大时先撞 8MB 请求体上限）。曾写 128000，会把 dsh/pi-ai 的输出预算压到
+    // 128 个 token，回合静默空转。
+    contextWindow: 1_000_000,
     maxTokens: 32768,
     reasoningEfforts: ["low", "medium", "high"],
   });
