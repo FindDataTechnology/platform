@@ -1281,6 +1281,20 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
     };
   }
 
+  // Owner identity for the input-request bridge (add-input-request-cards): 同一
+  // 条纪律——子进程没有会话，owner 由 per-user profile 注入。没有 owner 的
+  // 输入请求永远没人能答（owner-only），所以机器 owner 的 profile 宁可让工具
+  // 报「未配置」，也不落一行死记录。会话 id 由 dsh 自己的 DSH_SESSION_ID 兜底。
+  if (servers["input-request"]?.command && ownerEmail) {
+    servers["input-request"] = {
+      ...servers["input-request"],
+      env: {
+        ...(servers["input-request"].env || {}),
+        INPUT_REQUEST_OWNER_EMAIL: String(ownerEmail).trim().toLowerCase(),
+      },
+    };
+  }
+
   // Apply the active identity's availability overlay after the global merge.
   // This changes only the runtime patch; extension_configs remains untouched.
   if (mcpOverlay && typeof mcpOverlay === "object") {

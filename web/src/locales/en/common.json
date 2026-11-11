@@ -2695,6 +2695,28 @@
     "cancelled": "Question cancelled",
     "customAnswer": "Custom answer"
   },
+  "inputRequest": {
+    "title": "Input needed",
+    "waitingHint": "The conversation continues after you submit",
+    "submit": "Submit",
+    "cancel": "Cancel request",
+    "answered": "Submitted",
+    "cancelled": "Cancelled",
+    "expired": "Expired (no answer)",
+    "escalated": "Escalated for review",
+    "expiresIn": "{{minutes}} min left",
+    "fillRequired": "Please fill in: {{fields}}",
+    "filePlaceholder": "Resource reference or link",
+    "yes": "Yes",
+    "no": "No"
+  },
+  "inputInbox": {
+    "title": "Forms to fill",
+    "count": "{{count}}",
+    "empty": "Nothing waiting",
+    "refresh": "Refresh",
+    "error": "Failed to load: {{message}}"
+  },
   "auth": {
     "login": "Sign in",
     "logout": "Sign out"

@@ -62,6 +62,7 @@ import { createConfigChangeProposal, runIterationCast, retryIterationCast } from
 import { provisionFleetFromTemplate } from "../fleet-provisioner.js";
 import { fleetBindingHealth } from "../../lib/fleet-binding-health.js";
 import * as dbModule from "../../db.js";
+import { resolveInputPolicy } from "../fleet-input-policy.js";
 import { facetRequest } from "../../gateway/facet-proxy.js";
 
 const DENSE_CADENCE_MS = 10 * 60 * 1000; // design D7: <10min cadence needs confirmation
@@ -372,6 +373,10 @@ function memberView(db, fleet, member, tasks, { now = Date.now(), resolver = res
     // — the actual body lands on the turn events' carrier column.
     carrier: member.carrier ?? null,
       packId: member.packId ?? null,
+    // 输入策略（add-input-request-cards D8）：本岗位声明的原文 + 生效值（与
+    // 舰队层逐字段合并后的结果）。两者并存，前端不必自己再算继承。
+    inputPolicy: member.inputPolicy ?? null,
+    effectiveInputPolicy: resolveInputPolicy({ member: member.inputPolicy, fleet: fleet?.inputPolicy }),
     // Latest real turn's usage (fleet-ops-canvas): the config bar's context
     // budget histogram buckets by this over the declared budget. null = the
     // newest real round reported none (用量字段缺失 ≠ 未超预算).
@@ -3492,6 +3497,11 @@ export function createFleetRoutes(app, ctx = null) {
       if (effort !== undefined) updates.effort = dims.effort;
       if (contextBudget !== undefined) updates.contextBudget = dims.contextBudget;
 
+      // 输入策略（add-input-request-cards D8）：null 清空 = 恢复继承。
+      if (req.body?.inputPolicy !== undefined) {
+        updates.inputPolicy = req.body.inputPolicy;
+      }
+
       const updated = getFleetDatabase().updateFleet(fleet.id, updates, auditMeta(req, `PATCH /api/fleets/${fleet.id}`));
       const reconcile = await runReconcile(fleet.id);
       res.json({ fleet: updated, reconcile });
@@ -3711,6 +3721,11 @@ export function createFleetRoutes(app, ctx = null) {
           return res.status(400).json({ error: "packId must be a non-empty string (≤64 chars) or null" });
         }
         updates.packId = packId === null ? null : packId.trim();
+      }
+
+      // 输入策略（add-input-request-cards D8）：岗位层覆盖舰队层；null 清空。
+      if (req.body?.inputPolicy !== undefined) {
+        updates.inputPolicy = req.body.inputPolicy;
       }
 
       const updated = db.updateMember(member.id, updates);

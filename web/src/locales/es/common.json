@@ -2695,6 +2695,28 @@
     "cancelled": "Pregunta cancelada",
     "customAnswer": "Respuesta personalizada"
   },
+  "inputRequest": {
+    "title": "Se necesita información",
+    "waitingHint": "La conversación continúa al enviar",
+    "submit": "Enviar",
+    "cancel": "Cancelar solicitud",
+    "answered": "Enviado",
+    "cancelled": "Cancelado",
+    "expired": "Caducado (sin respuesta)",
+    "escalated": "Escalado para revisión",
+    "expiresIn": "Quedan {{minutes}} min",
+    "fillRequired": "Completa: {{fields}}",
+    "filePlaceholder": "Referencia de recurso o enlace",
+    "yes": "Sí",
+    "no": "No"
+  },
+  "inputInbox": {
+    "title": "Formularios pendientes",
+    "count": "{{count}}",
+    "empty": "Nada pendiente",
+    "refresh": "Actualizar",
+    "error": "Error al cargar: {{message}}"
+  },
   "auth": {
     "login": "Iniciar sesión",
     "logout": "Cerrar sesión"

@@ -115,6 +115,11 @@ import { attachWebSocket } from "./server/ws.js";
 import { matrixGate } from "./lib/dsh-matrix-verify.js";
 import { registerActionsRoutes } from "./server/routes/actions.js";
 import { startActionExpiryJob } from "./lib/action-expiry.js";
+import {
+  registerInputRequestRoutes,
+  startInputRequestExpiryJob,
+} from "./server/routes/input-requests.js";
+import { mountInputRequestMcp } from "./server/input-request-http.js";
 import { recordRejection, prune, summarizeRejections } from "./lib/report-rejection-log.js";
 import { pickMemberIdentity, describeCandidates } from "./lib/member-identity.js";
 import { registerBoardRoutes } from "./server/routes/boards.js";
@@ -308,6 +313,13 @@ registerCronRoutes(ctx);
 registerActionsRoutes(ctx);
 // Action expiry sweeper (24h fail-closed, broadcast action_expired).
 startActionExpiryJob(ctx);
+// Input-request lane (add-input-request-cards): create/read/wait/answer/cancel
+// + the TTL sweeper that applies the unattended policy.
+registerInputRequestRoutes(ctx);
+startInputRequestExpiryJob(ctx);
+// The same tool over streamable HTTP, for harnesses whose MCPs are mounted as
+// http rows (ACP). Inert unless INPUT_REQUEST_MCP_TOKEN is set.
+mountInputRequestMcp(ctx.app);
 // Board routes (add-line-boards-and-action-gate): GET /api/boards/:line.
 registerBoardRoutes(ctx);
 // Task stats lane (unify-wanxing-management-plane): read-only counts for the

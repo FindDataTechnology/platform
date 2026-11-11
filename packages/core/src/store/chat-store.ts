@@ -29,6 +29,7 @@ import type {
   TodoCounts,
   TodoItem,
   AskQuestionItem,
+  InputRequestView,
 } from "../types/ws";
 
 const NO_TODOS: TodoCounts = { pending: 0, inProgress: 0, completed: 0 };
@@ -252,6 +253,10 @@ interface State {
   // then), or a session switch (the server re-pushes if it is still pending).
   // Drives the interactive card and the composer gate.
   pendingQuestion: { askId: string; toolCallId?: string; questions: AskQuestionItem[] } | null;
+  // 结构化输入请求（add-input-request-cards）：按 requestId 收在途的卡。
+  // 行是唯一真源，这里只是「本视图现在该显示哪些卡」的投影——settled 事件
+  // 或会话切换都会把它收敛回服务器的真相。
+  pendingInputRequests: Record<string, InputRequestView>;
   // True while the remainder of a dismissed run (user stop, or a socket drop
   // mid-stream) must be ignored. dsh has no interrupt RPC, so "stop" is a
   // view-level finalize; without this flag the orphaned run's late events
@@ -676,6 +681,7 @@ export const useChatStore = create<State>((set) => ({
         todos: [],
         todoCounts: NO_TODOS,
         pendingQuestion: null,
+        pendingInputRequests: {},
         // Gate chip resets to the platform default on switch; the load's
         // tool_gate push restates the target session's real position.
         websearchEnabled: false,
@@ -708,6 +714,7 @@ export const useChatStore = create<State>((set) => ({
   todos: [],
   todoCounts: NO_TODOS,
   pendingQuestion: null,
+  pendingInputRequests: {},
   suppressed: false,
   demoExhausted: null,
   demoBudgetLeft: null,
@@ -1144,6 +1151,23 @@ export const useChatStore = create<State>((set) => ({
           // Counts come from the server so header rendering needs no recount.
           return { todos: m.todos, todoCounts: m.counts };
 
+        case "input_request": {
+          // 提卡（add-input-request-cards）：按 requestId 收下，与 agent_question
+          // 的区别是它不挂回合——这张卡可以在回合结束后仍然待答。
+          if (!m.request || m.request.state !== "pending") return {};
+          return {
+            pendingInputRequests: { ...state.pendingInputRequests, [m.request.requestId]: m.request },
+          };
+        }
+
+        case "input_request_settled": {
+          // 落终态：从投影里摘掉。卡片本身改由收件箱/历史摘要显示，不再可交互。
+          if (!(m.requestId in state.pendingInputRequests)) return {};
+          const next = { ...state.pendingInputRequests };
+          delete next[m.requestId];
+          return { pendingInputRequests: next };
+        }
+
         case "agent_question":
           // The runtime parked on ask_user_question (add-user-questions): hold
           // the ask for the interactive card + composer gate. Broadcast live
@@ -1248,6 +1272,7 @@ export const useChatStore = create<State>((set) => ({
                 todos: [],
                 todoCounts: NO_TODOS,
                 pendingQuestion: null,
+                pendingInputRequests: {},
                 pendingSession: null,
                 pendingNewSession: isNewChatArrival ? false : state.pendingNewSession,
                 sessionSwitchBackup: null,
@@ -1273,6 +1298,9 @@ export const useChatStore = create<State>((set) => ({
             todos: [],
             todoCounts: NO_TODOS,
             pendingQuestion: null,
+            // 待答的输入请求属于会话：加载时清空，服务器的会话同步随即把
+            // 目标会话的待答卡重新推回来（add-input-request-cards）。
+            pendingInputRequests: {},
             pendingSession: null,
             // Only the structural new-chat arrival consumes the handshake —
             // an id-matched refresh must not disarm it while the real
