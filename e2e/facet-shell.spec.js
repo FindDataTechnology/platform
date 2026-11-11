@@ -456,10 +456,17 @@ test("market refetches when the locale switches, list and open dialog alike", as
   await expect(page.locator('[data-testid^="pack-card-"]')).toHaveCount(1);
   await expect(card).toContainText("Facet Shell Smoke Pack");
 
-  // Clearing the search restores the full list (same locale, zh-track hit).
+  // Clearing the search restores the full list. The refetch is async, so the
+  // assertion has to wait for the settled state first: asserting a count right
+  // after the click reads the PREVIOUS result set (the search's single card)
+  // and passes on stale DOM — then goes red whenever the refetch happens to
+  // land before the first poll (observed 2026-11-11). Both seeds are public and
+  // carry a version, and the listing has no locale-based row filter, so the
+  // full list is both of them.
   await page.getByTestId("pack-search-input").fill("");
   await page.getByRole("button", { name: "Search" }).click();
-  await expect(page.locator('[data-testid^="pack-card-"]')).toHaveCount(1);
+  await expect(page.getByTestId("pack-market-skeleton")).toHaveCount(0);
+  await expect(page.locator('[data-testid^="pack-card-"]')).toHaveCount(2);
 
   // The open detail dialog refetches on locale change without closing: back
   // to zh-CN while the dialog is open, the title returns to the zh name.
