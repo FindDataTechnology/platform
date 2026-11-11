@@ -30,6 +30,7 @@ import { createFleetMachinesStore } from "./fleet-machines-store.js";
 import { registerFleetMachineRoutes } from "./fleet-machines-routes.js";
 import { rm } from "node:fs/promises";
 import { forwardedHeaders, machineHeaders, proxyHttp, proxyUpgrade } from "./proxy.js";
+import { decideMandateDoor, MANDATE_OWNER_HEADER, MANDATE_VERDICT_PATH } from "./mandate-door.js";
 import { createMpAuth } from "./mp-auth.js";
 import { createMpBindings } from "./mp-bindings.js";
 import { renderBindCodePage } from "./mp-bind-page.js";
@@ -1345,6 +1346,44 @@ registerMemoryFaceRoute(app, {
   isAdminUser,
   threshold: CELL_MEMORY_FLOOR,
   browserLaneProbe,
+});
+
+// ── Disclosure-gate machine door (fix-disclosure-gate-reachability) ─────────
+// The verdict endpoint is machine-to-machine: a runner asks a cell "may this
+// outbound text be sent". It holds no user identity, and the cell-proxy
+// catch-all below refuses anything without one — so the cell-side
+// AUTH_EXEMPT_PREFIXES never runs. Measured 2026-11-11 with the token correctly
+// injected on both sides: `401 Authentication required`, forever.
+//
+// Three things make this door safe, and all three are load-bearing:
+//   * it is registered BEFORE the catch-all (precedent: bot webhooks). After it,
+//     the door is dead code and the 401 comes back.
+//   * the bearer is checked FIRST; the owner header is read only once it passes,
+//     so an unauthenticated caller cannot name a cell at all.
+//   * the target must be a RUNNING cell. No fallback to any default cell: a
+//     fallback would answer A's text with B's policy, which is the one failure
+//     this endpoint exists to prevent.
+// No body parser here on purpose — the request is piped through unchanged, so
+// the cell's own handler parses (and validates) the payload exactly once.
+// The decision itself lives in gateway/mandate-door.js (pure, contract-tested).
+const MANDATE_VERDICT_TOKEN = String(process.env.MANDATE_VERDICT_TOKEN || "");
+
+app.post(MANDATE_VERDICT_PATH, (req, res) => {
+  const verdict = decideMandateDoor({
+    configuredToken: MANDATE_VERDICT_TOKEN,
+    authorization: req.headers.authorization,
+    ownerHeader: req.headers[MANDATE_OWNER_HEADER],
+    runningCells: registry.status(),
+  });
+  if (verdict.status !== 200) return res.status(verdict.status).json({ error: verdict.error });
+  proxyHttp(req, res, {
+    host: "127.0.0.1",
+    port: verdict.cell.port,
+    headers: forwardedHeaders(req, { email: verdict.owner, groups: [] }, SECRET, {
+      roleHeaders: roleStore.headersFor(verdict.owner),
+      layoutHeader: layoutStore.headerValue(),
+    }),
+  });
 });
 
 app.use(async (req, res) => {
