@@ -49,6 +49,13 @@ const ERROR_KIND_PATTERNS = [
   // this alias the single largest failure class landed in `other`: measured
   // 2026-11-11 over 24h, 82 of 170 real failures (43%) were early stops
   // recorded as unclassified, while their "timed out" siblings classified fine.
+  // Context that does not fit is its own cure ("do less per round"), not an
+  // upstream outage — classified as `context_budget` so triage stops trying a
+  // different model against the same wall. Placed BEFORE `timeout` so the
+  // early-stop spelling ("turn stopped early — context overflow (163631/128000)")
+  // lands here too, matching its own detail.kind (`context_overflow`).
+  // Measured 2026-11-11: 11 of 14 remaining `other` rows were exactly this.
+  ["context_budget", /context overflow|context_length_exceeded|maximum context|上下文(溢出|装不下)|窗口(已)?(塞满|打满)/i],
   ["timeout", /timeout|timed? ?out|stopped early|超时/i],
   // Bare `403` was dropped here (production 2026-10-25: the lane's
   // "403 status code (no body)" — a sub2api HTTP echo, no permission word in
