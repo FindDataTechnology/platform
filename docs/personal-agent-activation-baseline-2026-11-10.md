@@ -669,3 +669,34 @@ result.ok === false && errorKind === "model_upstream"
 
 倾向第二个，但需要先把规格里 `context_budget` 的定义从「超出声明上限」放宽为
 「上下文装不下（声明上限或运行时窗口）」。这是**规格改动**，等裁决。
+
+### 14.7 归因修复上产后的读数，与由此暴露的量纲错误（2026-11-11）
+
+镜像 `sha-33cc242`（`baseCommit dee646bb5`，pod 启动 `2026-11-10T20:57:01Z`）**含**三笔修复
+（`b4c5cc2c8` / `20e7a068d`，pod 内四个代码标记全命中）。以 pod 启动 +3 分钟为锚，只看上产后：
+
+```
+失败行 50    errorKind: model_upstream 8 · timeout 28 · other 14
+压力失败 38  → 带 contextWindow 38 · 带 cause 38 · 无 cause 0
+cause 分布   history_accumulation 9 · single_round_too_large 29
+```
+
+**归因首次在生产可用**（修复前 24h 是 106 条压力失败、0 条 cause）。
+
+但同一批样本暴露第二层问题：`priorCacheRatio` 出现 **1.54 / 1.06**——「占窗口多少」
+不可能超过 1。根因是同量纲要求没满足：`usage_input`/`usage_cached_input` 是**整回合
+跨步累加**，`contextWindow` 是**单次请求**容量。
+
+已修（`25c907a70`）：新增 `usage_input_max`（每请求高水位 = 该回合各请求
+`input+cacheRead` 的最大值，采集器本来就在算），归因优先用它、`priorBasis` 标 `inputMax`；
+存量退回累加值但如实标 `cache`/`input`。否决「累加值除步数」（步数不稳定，得出无名第三数）
+与「上调 0.7 阈值」（用调参掩盖量纲错误）。
+
+⚠️ 该修复**尚未上产**。上产后判据：新行的 `priorBasis` 应为 `inputMax`，且比例不再出现 >1 的
+连续分布；存量行仍是 `cache`/`input`，不回填。
+
+### 14.8 未定性的余量（`other` 剩 3 条形态）
+
+上产后 `other` 14 条按形状：11 条 context overflow（已归 `context_budget`，`e98525c87` 待上产）、
+1 条 `Unknown agent preset: websearch::web_search`（配置，非回合失败）、1 条 `Connection error.`
+（裸传输错误，来源不明——模型通道与工具通道都可能，判死一侧会误导分诊，等带上下文的样本）。
