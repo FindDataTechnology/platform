@@ -37,7 +37,7 @@ export function doorOf(connectionId) {
 
 //: 把统一投影的条目 + 各线的联邦配置归成三扇门。
 //: 返回结构只含 id 与引用，不含状态——状态留在条目自己身上，避免两处各说一套。
-export function groupDoors(connections = [], lines = {}) {
+export function groupDoors(connections = [], lines = {}, lineTracks = null) {
   const byDoor = new Map(DOOR_ORDER.map((id) => [id, []]));
   const unclassified = [];
   for (const item of connections) {
@@ -62,15 +62,42 @@ export function groupDoors(connections = [], lines = {}) {
       ownTrack: cfg.ownTrack || null,
     }));
 
+  // 各线自己的 manifest 声明优先：5.3 之后"新增一条线"只发生在 manifest 里，
+  // 平台侧不该再有人回来改表。没有 manifest 时退回联邦配置（当前部署形态）。
+  const fromManifests = lineTracks && lineTracks.lines && lineTracks.lines.size > 0;
+
   return {
     order: DOOR_ORDER,
     doors: DOOR_ORDER.map((id) => ({ id, connections: byDoor.get(id) })),
-    memberAssertion: {
-      // 声明了代做才算"有门 A"；没有就如实说没有，别画一个空门。
-      declared: memberLines.length > 0,
-      enabled: memberLines.some((l) => l.enabled),
-      lines: memberLines,
-    },
+    memberAssertion: fromManifests
+      ? {
+          declared: lineTracks.memberAssertion.length > 0,
+          enabled: lineTracks.memberAssertion.some((l) => l.enforced),
+          lines: lineTracks.memberAssertion.map((l) => ({
+            line: l.line,
+            enabled: l.enforced,
+            jitPolicy: l.jitPolicy,
+            exchangeUrl: null,
+            ownTrack: null,
+          })),
+        }
+      : {
+          // 声明了代做才算"有门 A"；没有就如实说没有，别画一个空门。
+          declared: memberLines.length > 0,
+          enabled: memberLines.some((l) => l.enabled),
+          lines: memberLines,
+        },
+    // 线的另一半（来自 manifest）：谁吃客户钥匙、谁有自有轨、谁还不能独立用。
+    lines: fromManifests
+      ? {
+          source: "manifest",
+          customerKey: lineTracks.customerKey,
+          ownTracks: lineTracks.ownTracks,
+          notStandalone: lineTracks.notStandalone,
+        }
+      : { source: "federated-config", customerKey: [], ownTracks: [], notStandalone: [] },
+    // manifest 层面的读失败要能被看见（缺目录是"空"，坏文件才是失败）。
+    unreadableManifests: lineTracks?.unreadable ?? [],
     // 归类不了的条目要能被看见——静默丢进"第三方"就是在撒谎。
     unclassified,
   };
