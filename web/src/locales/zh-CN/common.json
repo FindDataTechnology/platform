@@ -4294,7 +4294,7 @@
     "market": {
       "subtitle": "获取与管理能力：智能体、工具、技能、插件",
       "openStudio": "打开创作台",
-      "installed": "本机已装功能集"
+      "installed": "本机已装智能体"
     }
   },
   "hub": {
@@ -4359,7 +4359,7 @@
     },
     "agents": {
       "unavailableTitle": "本部署未启用智能体市场",
-      "unavailableBody": "这份部署没有接市场；已装的功能集仍在「我的」里，可以正常启用与卸载。"
+      "unavailableBody": "这份部署没有接市场；已装的智能体仍在「我的」里，可以正常启用与卸载。"
     }
   }
 }
