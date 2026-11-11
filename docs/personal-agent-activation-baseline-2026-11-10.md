@@ -700,3 +700,48 @@ cause 分布   history_accumulation 9 · single_round_too_large 29
 上产后 `other` 14 条按形状：11 条 context overflow（已归 `context_budget`，`e98525c87` 待上产）、
 1 条 `Unknown agent preset: websearch::web_search`（配置，非回合失败）、1 条 `Connection error.`
 （裸传输错误，来源不明——模型通道与工具通道都可能，判死一侧会误导分诊，等带上下文的样本）。
+
+### 14.9 追到根上：不是「模型抖动」，是两个岗位的活装不进窗口（2026-11-11）
+
+之前我把 503/502 归因为 `deepseek-v4.1-flash` 的模型问题（27% 5xx）。**按岗位拆开后这个读法是错的**：
+
+```
+deepseek-v4.1-flash 上（provider=volces，24h 74 轮）
+  常务岗/user.preset-2    10 轮  0 失败 0 5xx      ← 同模型上正常
+  巡检岗/if-sentinel       8 轮  0 失败 0 5xx      ← 同模型上正常
+  监视位/hotel-watch-scout 18 轮 18 失败 14 5xx
+  CEO/company-ceo          7 轮  7 失败  6 5xx
+```
+
+同一模型上有的岗位 0 失败、有的 100% 失败 —— 所以**模型不是变量，岗位的活才是**。
+
+两个岗位的真实形状（同一 cell、同名岗位、不同 cron）：
+
+**① `hotel-watch-scout`（cron `41 10 * * *`，每天一次）——每一轮都装不下**
+```
+11-10T21:56Z overflow  lastInputTokens=151661  window=128000
+11-10T12:56Z overflow  lastInputTokens=140726  window=128000
+11-10T09:43Z overflow  lastInputTokens=172611  window=128000
+11-10T08:43Z overflow  lastInputTokens=143310  window=128000
+```
+单次请求 135k–173k，**稳定超过 128k 窗口 1.06–1.35 倍**。它的活是「调 `hotel_universe(region="CN")` 扫全量在册公司」——数据面本身比窗口大。**这不是抖动，是任务设计装不进模型**，重试多少次都一样。
+
+**② `company-ceo`（cron `0 * * * *`，每小时，声明 `context_budget=50000`）**
+```
+03:08Z  context budget exceeded: spent 138806 tokens, budget 50000
+```
+声明 50k，实际单回合烧 138k。预算**只在收口时判定**（`shapeTurnOutcome` 的 overBudget），
+所以每轮都先把窗口用光、再被判失败 —— 这是一条「知道会失败还照跑」的路径。
+它的活是「阅读下级各部门的最新报数与主人拍板结果」，同样随舰队规模线性膨胀。
+
+**结论**：这两条不是「等上游恢复」能好的，也换模型解决不了（128k 是这批模型的窗口）。
+处置只有三条，都是产品口径：
+1. **拆任务**：把「扫全量」拆成按区域/分页多次跑，单轮只读一页（`hotel-watch-scout`）；
+2. **缩输入**：CEO 只读「自上轮以来的增量报数」，不读全量（`company-ceo`）；
+3. **换大窗口模型**：给这两个岗位单独指定更大窗口的模型（cost 上升，且要确认目录里有）。
+
+⚠️ 未执行任何一条：三条都改变岗位职责或模型成本，需要产品裁决。我也没有动
+`context_budget=50000`（把它调大等于默许烧更多 token）。
+
+**顺带一条口径更正**：14.1 里「503/502 集中在 deepseek-v4.1-flash」的读法应更正为
+「5xx 集中在两个特定岗位，不是那个模型」——同模型的其他岗位 18 轮 0 失败。
