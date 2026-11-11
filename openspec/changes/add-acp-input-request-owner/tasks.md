@@ -13,7 +13,18 @@
 > 踩的是同一堵墙。补了 `gateway/input-request-door.js`（照 `mandate-door.js`：先验 bearer、
 > owner 只认正在跑的 cell、不回落默认 cell）+ `proxyHttp` 流式转发（SSE 原样回流）。
 >
-> 仍剩：真机 ACP agent 的一条回合（4.1–4.3，需部署侧决定装哪个 ACP 包）。
+> 仍剩：真机 ACP agent 的一条回合（4.1–4.3，需部署侧决定装哪个 ACP 包——
+> runner 的 allowlist 里只有 `acp-claude-code`，它要 Anthropic 凭据，与「模型必须走萬星词元」
+> 的既有裁决冲突，这一条我不替部署侧拍）。
+>
+> 已把**不需要那个决定就能证**的部分全部证掉（4.0）：
+> 从 **agent-runner-serving pod 自己的网络位置**、用它自己的 env（URL+令牌都来自
+> 部署清单），打真实网关地址——`tools/list` → `200` 且含 `request_input`；
+> 再走一次完整回合（短 TTL + default 策略）：工具返回
+> `{"state":"answered","values":{"who":"acp-path"},"answeredBy":"policy:default"}`，
+> 落库行为 `answered`，且该 cell `pending total = 0`（无悬挂行）。
+> 即 ACP 子进程会走的那条路（runner 网络 → 网关门 → owner 的 cell → 建行 → 策略收尾 → 回传）
+> 端到端成立，只差「某个 ACP harness 真的被部署并被一个回合叫起来」。
 
 ## 1. descriptor 带部署者身份
 
@@ -54,6 +65,8 @@
   ```
 
 ## 4. 真机验收（ACP）
+
+- [x] 4.0 runner 网络位置的端到端回合（不需要部署 ACP agent 就能证的那一段）：见上方「已证」，`request_input` 全链返回 answered、无悬挂行
 
 - [ ] 4.1 部署一个 harness=`acp-claude-code` 的 agent（runner 已 allowlist，`/opt/harness-acp/node_modules/.bin/claude-code-acp` 在镜像里）
 - [ ] 4.2 让该 agent 真实调用一次 `request_input`：卡片出现 → 作答 → 工具返回 `{state:"answered"}`，全程无 `asks`/`userQuestions` 依赖
