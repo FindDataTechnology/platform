@@ -18,6 +18,7 @@
 // staleEvent；另带 connected / missingReason（credential-refs 的可选项）。
 
 import * as ciyuanAccountCredentials from "./ciyuan-account-credentials.js";
+import * as db from "./db.js";
 
 const TRACKS = new Set(["key", "assertion"]);
 
@@ -33,6 +34,9 @@ export const FEDERATED_LINES = {
     jitPolicy: "off",
     exchangeUrl: null,
     enabled: false,
+    // 该线的自有常命轨（lex PAT）。声明了它，平台凭据不可用时本 ref 的
+    // server 才允许保留（且仅当配置自身已带凭据，绝不发裸调用）——见 D5。
+    ownTrack: "lex-pat",
     staleEvent: "line_credential_stale",
     missingReason: "connect your Ciyuan key first — no live customer key for this line",
   },
@@ -91,6 +95,8 @@ export function entries(env = process.env) {
       liveToken: (email) => keyTokenFor(cfg, email),
       markInvalid: (email) => ciyuanAccountCredentials.markStale(email),
       staleEvent: cfg.staleEvent,
+      // 供 resolveCredentials 判断「缺凭据时能否保留该 server」。
+      hasOwnTrack: Boolean(cfg.ownTrack),
       connected: (email) => Boolean(keyTokenFor(cfg, email)),
       missingReason: cfg.missingReason,
     }));
@@ -119,4 +125,55 @@ export async function exchangeAssertion({ refName, email, scope } = {}) {
     refName,
     `exchange not implemented (scope=${scope || "-"}, email=${email ? "set" : "unset"})`,
   );
+}
+
+// ── 降级记账（D5 的可证据化）────────────────────────────────────────────────
+//
+// 落库而不是进程内计数：进程内计数每次滚版清零，会把"降级在持续发生"的趋势
+// 擦掉（见 2026-11-11 的教训）。用既有 kv 表、带命名空间，避免为一列数字
+// 新增迁移。DB 不可用 → 返回 null 表示"未知"，**不写 0**：0 是一个结论，
+// 未知不是。
+
+const DEGRADED_KEY_PREFIX = "federated.degraded.";
+
+export function recordFederatedDegraded(refName, servers = 1, now = new Date()) {
+  if (typeof refName !== "string" || !refName) return null;
+  const key = DEGRADED_KEY_PREFIX + refName;
+  let prev = null;
+  try {
+    const raw = db.getPreference(key);
+    prev = raw ? JSON.parse(raw) : null;
+  } catch {
+    prev = null;
+  }
+  const next = {
+    ref: refName,
+    count: (Number(prev?.count) || 0) + Math.max(1, Number(servers) || 1),
+    lastAt: now.toISOString(),
+  };
+  try {
+    db.setPreference(key, JSON.stringify(next));
+    return next;
+  } catch {
+    return null;
+  }
+}
+
+// 全部已记账的降级行（读不到=空数组，调用方自行区分"没有"与"读不到"）。
+export function federatedDegradedStats() {
+  try {
+    const all = db.getAllPreferences() || {};
+    return Object.entries(all)
+      .filter(([k]) => k.startsWith(DEGRADED_KEY_PREFIX))
+      .map(([, v]) => {
+        try {
+          return JSON.parse(v);
+        } catch {
+          return null;
+        }
+      })
+      .filter(Boolean);
+  } catch {
+    return [];
+  }
 }

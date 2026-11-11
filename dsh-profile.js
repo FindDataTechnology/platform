@@ -1045,6 +1045,17 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
         `[dsh-profile] omitting ${names.length} ${ref} MCP server(s) (${names.join(", ")}): no live credential for ${ownerEmail || "the machine owner"}`,
       );
     }
+    // D5：平台通道不可用但线自有轨仍在——保留 server 并显式说明降级，
+    // 而不是让它连同线自有凭据一起消失（"平台挂=子线功能消失"是本 change
+    // 要消除的形状）。降级不是静默：这条日志与计数就是它的证据。
+    for (const { ref, names, reason } of resolved.degraded || []) {
+      console.warn(
+        `[dsh-profile] degrading ${names.length} ${ref} MCP server(s) to the line's own credential (${names.join(", ")}): ${reason}`,
+      );
+      void import("./federated-ref.js")
+        .then((m) => m.recordFederatedDegraded(ref, names.length))
+        .catch(() => {});
+    }
     if (resolved.error) {
       console.warn(`[dsh-profile] credential-ref resolution failed (${resolved.error}); every ref-carrying server omitted`);
     }

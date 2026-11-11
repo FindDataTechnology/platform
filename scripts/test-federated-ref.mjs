@@ -121,3 +121,69 @@ test("门 A 对未知线同样报错，且 reason 可区分", async () => {
     (err) => err.name === "FederatedAssertionNotConfigured" && /not a federated line/.test(err.why),
   );
 });
+
+// ── D5：缺平台凭据时的降级语义（任务 3.3 / 3.4）──────────────────────────────
+
+test("D5 未声明自有轨的 ref：缺凭据仍删除（与改动前一致）", () => {
+  // 任一 legacy ref（这里用 paper-trading，绝不带 hasOwnTrack）在无 token 时
+  // 必须照旧被省略——这是"开关关闭/未迁移的线行为不变"的守门断言。
+  const servers = { "pt-srv": { credentialRef: "paper-trading", headers: { Authorization: "Bearer own" } } };
+  const { servers: out, omitted, degraded } = credentialRefs.resolveCredentials(servers, "nobody@example.com");
+  assert.equal(out["pt-srv"], undefined, "legacy ref 不得因配置自带 Authorization 而被保留");
+  assert.equal(omitted.length, 1);
+  assert.equal(degraded.length, 0);
+});
+
+test("D5 声明自有轨且配置自带凭据：保留并计入 degraded", async () => {
+  const cfg = federated.FEDERATED_LINES.lex;
+  const before = cfg.enabled;
+  cfg.enabled = true;
+  process.env.FEDERATED_REF_ENABLED = "1";
+  try {
+    // REFS 是模块加载时构建的快照：开关翻转要重新加载才生效（=按线灰度重启生效）
+    const fresh = await import(`../credential-refs.js?d5-keep=1`);
+    const servers = { "lex-ops": { credentialRef: "lex", headers: { "x-authorization": "Bearer line-own" } } };
+    const { servers: out, omitted, degraded } = fresh.resolveCredentials(servers, "nobody@example.com");
+    assert.ok(out["lex-ops"], "线自有轨在，server 应保留");
+    assert.equal(omitted.length, 0);
+    assert.equal(degraded.length, 1);
+    assert.equal(degraded[0].ref, "lex");
+  } finally {
+    cfg.enabled = before;
+    delete process.env.FEDERATED_REF_ENABLED;
+  }
+});
+
+test("D5 声明自有轨但配置无任何凭据：仍删除（绝不发裸调用）", async () => {
+  const cfg = federated.FEDERATED_LINES.lex;
+  const before = cfg.enabled;
+  cfg.enabled = true;
+  process.env.FEDERATED_REF_ENABLED = "1";
+  try {
+    const fresh = await import(`../credential-refs.js?d5-drop=1`);
+    const servers = { "lex-ops": { credentialRef: "lex" } };
+    const { servers: out, omitted, degraded } = fresh.resolveCredentials(servers, "nobody@example.com");
+    assert.equal(out["lex-ops"], undefined, "没有自身凭据时保留等于裸调用");
+    assert.equal(omitted.length, 1);
+    assert.equal(degraded.length, 0);
+  } finally {
+    cfg.enabled = before;
+    delete process.env.FEDERATED_REF_ENABLED;
+  }
+});
+
+test("3.4 降级计数落库且累加（滚版不清零）", () => {
+  const a = federated.recordFederatedDegraded("lex", 2, new Date("2026-11-11T00:00:00Z"));
+  assert.equal(a.count, 2);
+  const b = federated.recordFederatedDegraded("lex", 3, new Date("2026-11-11T01:00:00Z"));
+  assert.equal(b.count, 5, "第二次应在既有计数上累加，而不是覆盖");
+  const stats = federated.federatedDegradedStats();
+  const row = stats.find((r) => r.ref === "lex");
+  assert.equal(row.count, 5);
+  assert.equal(row.lastAt, "2026-11-11T01:00:00.000Z");
+});
+
+test("3.4 未记账的 ref 不出现在 stats 里（未知 ≠ 0）", () => {
+  const stats = federated.federatedDegradedStats();
+  assert.equal(stats.some((r) => r.ref === "never-recorded"), false);
+});

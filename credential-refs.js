@@ -231,6 +231,20 @@ export function invalidateRef(refName, email) {
   return Boolean(lineCredentials.markInvalid(email, refName));
 }
 
+// 配置自身是否已经带鉴权（线自有轨）。D5 的降级只在**这条为真**时才保留
+// 该 server：保留一个没有凭据的条目等于让调用方发出裸请求，比省略更糟。
+function hasOwnAuth(config) {
+  const headers = config?.headers || {};
+  for (const [name, value] of Object.entries(headers)) {
+    if (/^x?-?authorization$/i.test(name) && String(value || "").trim()) return true;
+  }
+  const env = config?.env || {};
+  for (const [name, value] of Object.entries(env)) {
+    if (/(TOKEN|API_KEY|AUTH)/i.test(name) && typeof value === "string" && value.trim()) return true;
+  }
+  return Boolean(config?.credentialEnv);
+}
+
 // Resolve every ref-carrying config in `servers` for `email`: returns a new
 // object where each carried server either gained an Authorization header or was
 // dropped, plus per-ref diagnostics for the omission warnings. Grouped by ref
@@ -239,6 +253,8 @@ export function resolveCredentials(servers, email) {
   const out = { ...servers };
   const omitted = [];
   const injected = [];
+  // D5：平台凭据不可用但线自有轨仍在 → 保留该 server 并显式记账，而不是删掉。
+  const degraded = [];
   try {
     for (const entry of REFS.values()) {
       const names = Object.entries(servers)
@@ -255,8 +271,19 @@ export function resolveCredentials(servers, email) {
         }
         injected.push({ ref: entry.refName, names });
       } else {
-        for (const name of names) delete out[name];
-        omitted.push({ ref: entry.refName, names });
+        const kept = [];
+        for (const name of names) {
+          if (entry.hasOwnTrack && hasOwnAuth(out[name])) {
+            kept.push(name);
+            continue;
+          }
+          delete out[name];
+        }
+        if (kept.length > 0) {
+          degraded.push({ ref: entry.refName, names: kept, reason: "no live platform credential; line own auth retained" });
+        }
+        const dropped = names.filter((n) => !kept.includes(n));
+        if (dropped.length > 0) omitted.push({ ref: entry.refName, names: dropped });
       }
     }
   } catch (e) {
@@ -267,7 +294,7 @@ export function resolveCredentials(servers, email) {
     }
     omitted.length = 0;
     injected.length = 0;
-    return { servers: out, omitted, injected, error: e?.message || String(e) };
+    return { servers: out, omitted, injected, degraded, error: e?.message || String(e) };
   }
-  return { servers: out, omitted, injected };
+  return { servers: out, omitted, injected, degraded };
 }
