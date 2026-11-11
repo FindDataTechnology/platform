@@ -109,6 +109,32 @@ function inferSessionForInternalRequest(ctx) {
   return null;
 }
 
+/**
+ * 「这张卡是哪个工具调用提的」——把卡和正在跑的 request_input 调用绑起来。
+ *
+ * 为什么需要它（2026-11-11 线上实测）：卡片只在**工具结果**里找得到 requestId，
+ * 而工具要等满等待窗口（默认 45s）才返回。这段窗口里 result 还是空的，卡片只能
+ * 渲染成只读的「等待填写」——人看着一张填不了的卡。服务端知道此刻哪个
+ * request_input 调用正在跑（turn 块里 state 还没落），把它的 callId 带进帧里，
+ * 客户端就能当场把卡认领成可填写的那张。
+ *
+ * 只在「回环子进程 + 已归属会话」时有意义：浏览器自己提的卡本来就带着会话，
+ * 不需要猜。
+ */
+function runningInputRequestCallId(ctx, sessionId) {
+  if (!sessionId) return null;
+  const turn = ctx.turnStateBySession?.get(sessionId);
+  const blocks = turn?.blocks ?? [];
+  for (let i = blocks.length - 1; i >= 0; i--) {
+    const b = blocks[i];
+    if (!b || b.kind !== "tool") continue;
+    // state 只在结束时才写（done/error）；还没写 = 正在跑。
+    if (b.state) continue;
+    if (String(b.name ?? "").endsWith("__request_input")) return b.id ?? null;
+  }
+  return null;
+}
+
 function sendError(res, err) {
   if (err instanceof InputRequestError) {
     const status =
@@ -291,7 +317,10 @@ export function registerInputRequestRoutes(ctx) {
         card: body.card,
         policy: Object.keys(effectivePolicy).length > 0 ? effectivePolicy : null,
       });
-      const view = requestView(request);
+      // 工具调用关联（见 runningInputRequestCallId）：只走帧，不落库——它是
+      // 这一次调用的运行时事实，不是请求的属性。
+      const toolCallId = internal ? runningInputRequestCallId(ctx, request.sessionId) : null;
+      const view = { ...requestView(request), ...(toolCallId ? { toolCallId } : {}) };
       ctx.sendToViewers?.(request.sessionId, { type: "input_request", request: view });
       // bot 聊天没有可渲染的卡片：同一次提卡顺带摊成编号问答（4.5）。没有
       // 对应聊天就什么都不做——行仍然可以在 web 上被答。

@@ -226,7 +226,12 @@ function InputRequestCardBase({ block }: Props) {
   const result = useMemo(() => parseResult(block.result), [block.result]);
   const card = cardOfArgs(block.args);
   const requestId = result?.requestId;
-  const live: InputRequestView | null = requestId ? (pendingMap[requestId] ?? null) : null;
+  // 工具还没返回时没有 requestId：按**工具调用 id** 从待答投影里认领（服务端
+  // 在提卡帧上带了 toolCallId）。没有这一条，等待窗口内卡片只能是只读的
+  // 「等待填写」——人看着一张填不了的卡（2026-11-11 线上实测）。
+  const live: InputRequestView | null = requestId
+    ? (pendingMap[requestId] ?? null)
+    : (Object.values(pendingMap).find((r) => r.toolCallId && r.toolCallId === block.id) ?? null);
   // 可交互只看「这张请求还在待答里」——**不再要求回合还在跑**：等人的时间可以
   // 超过 harness 的 MCP 调用超时（实测 dsh 侧 60s 就返回 Request timed out），
   // 那时工具已经返回，卡片却仍该可填。行是唯一真源，回合状态不是。
