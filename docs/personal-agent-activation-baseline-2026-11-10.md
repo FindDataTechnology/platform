@@ -210,7 +210,7 @@ routine-ops   -> deputy  ×3      ← 唯一可裁的那格
 | 编号 | 事项 | 缺什么 | 谁能给 | 解除条件（可验证） | 现状 |
 | --- | --- | --- | --- | --- | --- |
 | **PENDING-1** | 场景 3（对外接待/商务问询）不可用 | `MANDATE_VERDICT_TOKEN` 的**值**（manifest 引用已在，`envRef=1`） | 用户/运维（要生成并 patch secret） | pod 内 `process.env.MANDATE_VERDICT_TOKEN` 非空 **且** 对外裁决端点不再 503 **且** 出现 ≥1 条 `action_audit.mandate_domain` 非空 | **用户已裁决暂不铸**（2026-11-10 明示），保持失败关闭；**等待用户给值** |
-| **PENDING-2a** | 漂移哨「两条同时出现」的界面未查明 | 具体页面/接口路径 | 用户 | 给出路径后能定位到是单 cell 读面还是多 cell 聚合面 | 两例分属不同 cell，单 cell 读面不可能同时返回；**等待用户给路径** |
+| **PENDING-2a** | 漂移哨「两条同时出现」的界面未查明 | 具体页面/接口路径 | 用户 | 给出路径后能定位到是单 cell 读面还是多 cell 聚合面 | 两例分属不同 cell，单 cell 读面不可能同时返回；**等待用户给路径**（解除于 2026-11-11，依据：两例同处一个 platform pod 的两个 cell 目录，`infra-telemetry` 用 `/opt/platform-cells/*/data/data/fleets.db` 通配并按 `f.name` 分组、无 cell 身份 ⇒ 聚合面同名即撞；单 cell 读面已带 `state`，不该改，详见 `docs/roll-2026-11-11-platform-d35b79b.md` §六） |
 | **PENDING-2b** | 归档舰队里漂移哨残留的处置 | 处置方式的决定（保持归档 / 改节奏 / 并入） | 用户 | 决定后无需改数据即视为解除（保持归档即零动作） | 推荐「保持归档」；清理需删 22 行含审计留痕且官方接口 409 |
 | **PENDING-3** | 观测频率仍是每小时 | `CronUpdate` 工具在会话内不可用 | 工具面（会话可用时）或用户手动 | `CronList` 显示该自动化 `scheduleRule.unit === "daily"` **且** 它真跑过一次并产出读数 | 指令与三条转折条件已备：`docs/observation-daily-prompt.md` |
 | **PENDING-4** | 场景 3 的另两个前置：域授权 + 来源 | `external-comms` 授到 `draft`、`supplier-thread` 来源开启 | 用户（需 owner cookie） | doctor 的 blocked 项清零，退出码 1→0 | **即使解了也不通**——PENDING-1 未解除时对外发不出字节，故应排在 PENDING-1 之后 |

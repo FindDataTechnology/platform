@@ -97,8 +97,60 @@ pod 内   BUILD-INFO baseCommit=2bd60871c
 真源推 gitee 成功；GitHub 那条 `pushurl` 是分叉镜像（含已被回滚的 sub2api 阶段一），
 **没有强推**，按既有结论留作已知分叉。
 
-## 五、还没验的
+## 五、上产后的第一份读数（只读，跨 cell 汇总）
 
-- **零产出门的实际命中率**（`detail.retryReason` 计数）——要等上游再失败才有样本。
-  划算与否的判据：`zero_output` 重试里成功占比 vs 多花的那一次调用。
-- 另两笔线上内容（输入请求六片 / 双凭据）的行为面验证不属于本次范围，只做了内容在位核对。
+七天内全 cell 的上游失败分布（`member_turn_events`，只读 SELECT）：
+
+```
+cell 1da519d4  up7d=156  slow(≥60s)=104  slow&零输出=103
+cell 3fdc7b8e  up7d= 40  slow=      35   slow&零输出= 34
+cell 6db2b1b4  up7d=  2  slow=       1   slow&零输出=  1
+TOTAL          up7d=198  slow=     140   slow&零输出=138
+```
+
+- **旧门覆盖率 ≈ 29%**（(198−140)/198）：七成上游失败跑过 1 分钟，快速门物理上够不着。
+- **新门理论上限 ≈ 99%**（把 138 次零输出收进重试范围；剩下 2 次是快且有产出的，本就不该重试）。
+  这组数字是这条改动的价值上界，不是收益——收益要减掉"重试也没成功"的那部分。
+
+**但 `retryReason` 计数现在仍是 0，且不能当成功也不能当失败**：部署后这一 pod 只跑了
+**6 个回合、0 次上游失败**——没有样本。区分判据写在这里，免得下次把「没样本」读成「门没生效」：
+
+| 观测 | 结论 |
+|---|---|
+| 部署后上游失败 > 0 且 `retryReason` > 0 | 门在工作 |
+| 部署后上游失败 > 0 且 `retryReason` == 0 | **门没工作**，查接缝（不是查上游） |
+| 部署后上游失败 == 0 | 样本未到，什么也不能说 |
+
+当前处于第三行。代码在位已由 pod 内 grep 证实（`shouldRetryZeroOutput=1`、`retryReason=2`、`zero_output=1`）。
+
+另两笔线上内容（输入请求六片 / 双凭据）的行为面验证不在本次范围，只做了内容在位核对。
+
+## 六、顺手查清 PENDING-2a：那「两条漂移哨」是什么
+
+台账里 PENDING-2a 一直挂着「等你给页面路径」。不用等了，成因已实测：
+
+```
+/data/cells/1da519d4c1c0bf89  →  fleet_1792959957980_1ei3ma  「谦面·平台运营」 active
+/data/cells/3fdc7b8e8ac03b68  →  fleet_1792956940613_vs92cg  「谦面·平台运营」 archived
+```
+
+**同一个 platform pod 服务着这两个 cell**，两个 cell 各有一条同名舰队。所以：
+
+- 单 cell 读面（`GET /`、`/overview`、`/owner/board`）**不可能**同时返回两条 —— 之前的实测是对的；
+- 但**跨 cell 聚合面会**：`infra-telemetry` 的 `FD_TELEMETRY_COST_DB` 是
+  `/opt/platform-cells/*/data/data/fleets.db`，它的 SQL 只按 `f.name` 分组打标签
+  （`GROUP BY fleet, post`），**没有 cell 身份**——两个 cell 的同名舰队在那一行上就成了「两条」。
+
+⇒ **决定（不再等路径）**：
+
+1. **不改 `fleets.js`**。单 cell 读面已经带 `state`（`/overview` 里 `state: fleet.state` 在返回里），
+   给它加过滤改的是不存在的问题——这正是台账里那条"曾把 4 处漏过滤当根因、后被数据推翻"的同型错误。
+2. 真缺口在**聚合面丢 cell 身份**。修法：聚合行必须带 cell（或至少 fleet id），否则同名即撞。
+   落点在 `all-services/prod/infra-telemetry.yaml` 的 `FD_TELEMETRY_COST_SQL` / 其后端；
+   后端源码不在本工作区，需另开一次改动，**本次不动**（避免在看不见源码的地方改 SQL 字符串）。
+3. **PENDING-2b（归档残留实例）＝保持归档，零动作**：清理要删 22 行含 `fleet_row_audit` 审计留痕，
+   官方接口对归档舰队返回 409，只能直改 SQLite —— 与「别让台账说谎」相悖。
+
+**PENDING-1（`MANDATE_VERDICT_TOKEN`）＝继续不铸**：那是凭据，红线首页写着不生成不写入不提交。
+所以披露闸保持失败关闭、场景 3 继续不可用——这是**有意为之的可用性代价**，不是待办遗留。
+要开就得你给值（或明确授权我生成并写进 cluster Secret）。
