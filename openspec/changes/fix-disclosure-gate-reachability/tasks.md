@@ -9,7 +9,7 @@
 
 ## 2. runner 侧
 
-- [ ] 2.1 `agent-runner-serving.yaml` 补 `MANDATE_VERDICT_URL` 与 `MANDATE_VERDICT_OWNER`（**与凭据同笔落地**：单独加 URL 只会是惰性配置，反而方便下次误读成已就绪）
+- [ ] 2.1 **已阻塞（2026-11-11 数据判掉）** `agent-runner-serving.yaml` 的 `MANDATE_VERDICT_OWNER` 无正确取值：唯一部署属主 ops-seed 无 cell（→404），在跑的真人 cell 是 aloadtree（→拿别人策略）。改法见 design D2 修订：owner 由服务端从被服务条目解析，需网关读 packs 注册表
 - [x] 2.2 `agent-runner/index.js` 的裁决客户端带上 owner 头（现有"两者齐全才构造"的逻辑不动）
 - [x] 2.3 缺任一项 → 客户端为 null → 闸门以 `no_verdict_client` 失败关闭（现状不变）
 
@@ -25,6 +25,12 @@
 - [ ] 4.2 无凭据 / 错凭据 / 不存在的 cell 三种拒绝逐一实测
 - [ ] 4.3 体检项在"未配 URL"与"配齐"两态下分别 blocked / ok
 - [ ] 4.4 出片后按固定闸核：`mandate-verdict` 路由与机器门都在片内（`fd-verify-platform-image` 加一条）
+
+## 4b. 新发现（下一轮）
+
+- [ ] 4b.1 归属解析：裁决请求只报"正在服务的条目"，平台侧按 `pack_deployments.deployed_by` → `cell_registry.owner_email` 解析 cell
+- [ ] 4b.2 解析不到（属主无 cell）→ 404，失败关闭；**不得**回落到任何一个在跑的 cell
+- [ ] 4b.3 该解析要能被并发 cell 复用：缓存并带失效，缓存窗口不得长于策略变更的容忍窗
 
 ## 5. 未做（本 change 明确不做）
 

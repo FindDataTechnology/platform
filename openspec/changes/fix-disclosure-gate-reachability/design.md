@@ -66,3 +66,45 @@ app.use(async (req, res) => {
   头只在 bearer 通过后生效；路由目标必须真实存在。
 - **风险**：owner 头点错 → 按别人的策略裁决。**缓解**：记为规格场景，验收时用"两个 cell 各一条
   策略、断言互不串"的用例钉住（正反各一次），而不是只测 happy path。
+
+## D2 修订（2026-11-11 20:2x，**被生产数据判掉**）
+
+写完实现、准备上片前做了一次前提核对，结论是：**env 级的 owner 在这个部署里没有正确取值**。
+证据（只读查询，pod `platform-7bcbd44889-8h8fp`）：
+
+```
+cell_registry:      total=34   running=2
+  running:          aloadtree@gmail.com, platform-test@findmail.com
+pack_deployments:   deployed_by 只有 1 个值 —— ops-seed@finddatatech.cloud（无 cell）
+packs.author_email: aloadtree@gmail.com x4, ops-seed@finddatatech.cloud x1
+```
+
+三条口径互相不咬合：
+
+| 事实 | 后果 |
+|---|---|
+| runner 服务的是**部署**（`/api/agents`，按 `metadata.packId` + `runner_id`） | 归属只能从部署推 |
+| 今天唯一的部署属主是 `ops-seed@…`，**它没有 cell** | 填它 → 门回 404，通道仍然不可用 |
+| 唯一在跑的真人 cell 是 `aloadtree@gmail.com` | 填它 → 拿**别人的**策略裁决一个不属于他的 agent——正是本 change 要防的那件事 |
+
+⇒ **env 级 owner 只在一个条件下成立：该 runner 服务的所有部署属同一个 owner，且那个 owner 有在跑的 cell。今天两条都不满足。**
+
+### 改法（取代原 D2 的取值方式，保留"不信任调用方自述"这条原则）
+
+owner 不该由**部署环境点名**，而应由**服务端从被服务的条目解析**：
+
+1. runner 在裁决请求里只说它确定知道的那件事——它正在服务的 agent 条目（`key` / `metadata.packId`）；
+2. 平台侧由 packs 注册表（`pack_deployments.deployed_by` → `cell_registry.owner_email`）解析出 cell；
+3. 解析不到（属主没有 cell）→ 404，失败关闭。
+
+为什么这比 env 更好：条目→属主是**数据**，不是配置；同一个 runner 以后服务多个 owner 也不会串。
+代价：网关要能读 packs 注册表（它在 mcp-registry 侧，不在网关进程里），需要一次跨服务查询或缓存
+——这是本改动的真正难点，也是它值得单独一轮的理由。
+
+### 本轮停在哪儿
+
+- 代码（网关机器门 + 体检真探）**已在发布线**且**惰性**：不配 token 时门回 503，不配 owner 头回 400，
+  都不会猜到任何 cell。已上产的那一片（`b14db276f`）比这条线早一笔，不含它。
+- manifest 的 `MANDATE_VERDICT_URL` / `MANDATE_VERDICT_OWNER` 与凭据**都不上**——按上面的证据，
+  现在上等于往生产写一个必然错的值或一个必然 404 的值。
+- 体检三态已经能如实反映：没配 → blocked；配了没探 → warn；探了不通 → blocked。所以「未上」不会被误读成「已通」。
