@@ -845,3 +845,46 @@ ccr ：skopeo 实证 Digest sha256:4a5c7c76…  Created 2026-11-11T05:00:28Z  am
 - 若要合流：先把 main 合进发布线（或反之），再出一片统一的，别用两片来回顶。
 
 出片成本：免费额度池（T2），未超额。
+
+### 15.6 事情已经自己走了：生产被滚到主干线，发布线修复暂时下线（2026-11-11 13:15）
+
+我停手等人拍板的这十几分钟里，另一会话已经把 GitOps 滚了：
+
+```
+12:54  deploy(platform): roll sha-33cc242/sha-b3a68fc → sha-5bc47f8——结构化输入卡原语
+       （清单注释：快照 5bc47f8、源 paas 6fd20765；回滚=sha-33cc242）
+04:55Z 新 pod platform-7c889b64df-gtpc8 起，BUILD-INFO baseCommit = 6fd20765（HEAD，主干线）
+```
+
+pod 内实测六个标记**全为 0**：
+
+```
+worker failureDetail 0 · fleets-db latest row WITH USAGE 0 · fleet-events stopped early| 0
+fleet-events context_budget 档 0 · fleets-db usage_input_max 0 · cron-runner firstInputTokens 0
+```
+
+即：**本会话这一天的五笔修复（归因三断点 / 早停分类 / overflow 归档 / 单请求高水位 / 起点-顶点）
+全部不在当前生产镜像里**。上一轮实测到的 `cause` 38/38 是**旧片**的成绩，不是现在。
+
+### 15.7 为什么没造成事故级后果，但必须尽快合流
+
+- 新片不是「空片」：它带着主干线的 `add-input-request-cards` 与两笔 cherry-pick 孪生
+  （`0bbea2bfb` worker 采集器事实、`a5ca95d9b` mandate client），所以生产仍在一个**自洽**的版本上，
+  没有破功能——只是**少了发布线独有的 27 笔代码修复**（含今天的五笔观测能力）。
+- 观测后果是具体的：`detail.cause` 会重新恒为空、早停重新落 `errorKind=other`、
+  `context_budget` 档消失、`priorBasis` 不再有 `inputMax`。**日更观测会退回"读不出原因"的状态。**
+- 我出的 `sha-b1f6ee1` 此刻**不能滚**：滚它 = 回退对方刚上产的 input-request 原语，
+  那正是 15.3 里禁止的跨线覆盖。
+
+### 15.8 结论：唯一正确动作是合流，且要由人定方向
+
+两条线现在都在产（主干线在跑、发布线的修复在库），**任何单边出片都会踩掉另一边**。
+处置顺序建议：
+
+1. **把 `origin/main` 合进 `release/cell-session-persona`**（不是反过来——发布线是生产线，
+   主干是公开镜像；公开镜像应跟随生产线，而不是生产线跟随公开镜像）；
+2. 解完冲突后从发布线出一片统一镜像，一次滚 tag；
+3. 上产后按 15.5 的判据核对：`cause` 非空 + `errorKind` 有 `context_budget` + `priorBasis=inputMax`。
+
+⚠️ 未执行：合并另一会话正在写的分支（`feat/input-request-cards` 刚落地、可能还在改）属于协同比
+技术更重的事，需要你或对方确认后再动。
