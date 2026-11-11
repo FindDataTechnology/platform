@@ -53,13 +53,18 @@ L2 蒸馏：把零 LLM 的 L0 观测 / L1 交接在后台限额地蒸馏为可�
 
 - **WHEN** 会话观测里含密钥类内容并被蒸馏
 - **THEN** 落盘的 fact / experience 页面正文与 details 均为脱敏后文本
+
 ### Requirement: 调度按会话边界触发且去抖，预算按 owner 限额
 
-调度器 SHALL 在会话边界（session-end / stop 批末）标记待蒸馏 scope 并去抖合并，辅以定时批兜底扫描 cursor 落后的 scope；同一 scope MUST NOT 并发蒸馏。每 owner 的蒸馏用量 SHALL 按日限额（可经部署配置调整），用量按 owner 归因入账；超限即停、记录缺口，次日自动续。计费真源不变（sub2api / 词元车道账单），本预算为护栏非对账。
+调度器 SHALL 在会话边界（session-end / stop 批末）标记待蒸馏 scope 并去抖合并，辅以定时批兜底扫描 cursor 落后的 scope；同一 scope MUST NOT 并发蒸馏。每 owner 的蒸馏用量 SHALL 按日限额（可经部署配置调整），用量按 owner 归因入账；超限即停、记录缺口，次日自动续；限额 MUST 在运行过程中持续生效（逐片检查、增量记账），不得只在运行开始前检查一次。计费真源不变（sub2api / 词元车道账单），本预算为护栏非对账。
 
-蒸馏范围 SHALL 覆盖包根（`d-`）与人根（`u-`）：人根受部署级开关 `FD_MEMORY_DISTILL_U`（`=0` 时完全不进触发与扫描，行为与未启用字节等同，默认启用）。蒸馏原料 SHALL 含会话观测、handoff、以及人根的 note 页（以 observation 形状合成条目，`tool=memory_write_page`，含标题与正文摘录），note 游标随蒸馏推进、不重蒸馏。兜底扫描对无观测的人根 SHALL 经页索引发现 project。
+蒸馏范围 SHALL 覆盖包根（`d-`）与人根（`u-`）：人根受部署级开关 `FD_MEMORY_DISTILL_U`（`=0` 时完全不进触发与扫描，行为与未启用字节等同，默认启用）。蒸馏原料 SHALL 含会话观测、handoff、以及人根的 note 页（以 observation 形状合成条目，`tool=memory_write_page`，含标题与正文摘录），note 游标随蒸馏推进、不重蒸馏。兜底扫描 SHALL 经页索引发现 project，**对全部根族**（`d-` 包根与 `u-` 人根）一视同仁——发现不得依赖观测流是否存在：一个材料全在 note/handoff、观测为 0 的 scope 同样 MUST 进入候选。
 
 MCP 写面成功写入蒸馏原料（note 页、handoff）SHALL 即时通知调度器标记该 project 待蒸馏（进程内可选回调，未接线方零行为变化），人根走短去抖（约 60 秒，对比包根会话边界的 5 分钟）——写后蒸馏在约 2 分钟内可用；通知与兜底扫描相互独立（通知丢失不丢原料，游标幂等防重蒸馏）。
+
+**排队门限不得只看观测**：包根与 u-根的待蒸馏判定 MUST 同样把「note 未游标化」与「handoff 未游标化」计为可蒸馏的据；观测 lag 只是其中一条，不是唯一一条。
+
+**失败不得静默跳过材料**：当一次抽取被判定为「可能截断」或引擎报错时，该批次的游标 MUST NOT 前进，材料 MUST 在下一轮重试；只有确实完成抽取（无论是否产出页面）的批次才允许推进游标。
 
 #### Scenario: 会话结束去抖触发
 
@@ -86,6 +91,26 @@ MCP 写面成功写入蒸馏原料（note 页、handoff）SHALL 即时通知调�
 - **WHEN** 某 u- 根经 MCP 成功写入一条 note
 - **THEN** 该 project 在去抖窗口（约 60 秒）后被标记待蒸馏并在约 2 分钟内蒸馏（对比兜底扫描的 10 分钟周期）；60 秒窗口内的连续写入合并为一次蒸馏
 
+#### Scenario: 截断的批次不被跳过
+
+- **WHEN** 某批次的抽取输出顶到完成度上限、被判定为可能截断
+- **THEN** 该批次先以更小分片重试一次；仍被判定截断则记录 gap 并保持游标不动，下一轮重新提交同一批材料
+
+#### Scenario: 正常空产出仍然推进
+
+- **WHEN** 抽取完整返回且确实没有可提炼内容（未触顶、无解析错误）
+- **THEN** 游标正常前进，不记 gap，不重试
+
+#### Scenario: 只有 note/handoff 的包根也会被发现
+
+- **WHEN** 某 `d-` 根下存在一个 project，其材料全部是 note 或 handoff，观测数为 0
+- **THEN** 兜底扫描仍能发现该 project 并将其纳入待蒸馏，而不是因为「没有观测」而永远看不见
+
+#### Scenario: 扣住之后有后续重试来源
+
+- **WHEN** 某批次因截断被扣住（游标未前进、记录 gap、进入退避）
+- **THEN** 在该 scope 仍有未游标化材料且退避到期后，它 MUST 被再次调度；不得出现「只有人工介入才会重试」的静止状态
+
 ### Requirement: 引擎 #1 是受 pin 的开源 sidecar，三集成条件生效
 
 引擎 #1 SHALL 为独立 sidecar 服务（与 fd-memory 同 namespace 部署），pin 开源 Hy-Memory 版本、仅取其纯函数面（抽取 / reconcile / 提示词 / 解析器）， Chroma / Kuzu 等存储依赖装而不用；LLM 调用仅经词元车道（不直连任何第三方端点）。S1 裁决的三条集成条件 MUST 生效：C1——模型原文先经 json_repair 再解析（解析失败不得静默丢段）；C2——`task` / `search_keys` 与会话同语言（提示词钉 + 产物后检）；C3——每次 LLM 调用记录在案（`llm_calls` / `tokens` / `errors` 上报，引擎吞掉的失败由 sidecar 显性化）。
@@ -111,6 +136,7 @@ sidecar SHALL 另暴露 `POST /embed`（与 /distill 同一共享令牌互信）
 
 - **WHEN** 调度器以 5 条文本调用 /embed
 - **THEN** 返回 5 条向量（带模型名），调用方 llm_calls 出现 stage=embed 的行，tokens 计入当日预算
+
 ### Requirement: 评测 v1 进 CI 且引擎变更必跑
 
 评测 SHALL 在 v0（交接召回率）之上扩展为 v1：蒸馏产物的任务关键词命中、`task` 语言断言、事实 QA 抽样；引擎版本、提示词或候选检索变更 MUST 跑评测后才可合入。CI 常跑零 LLM 档（确定性断言：页型、layer/sources、预算闸、supersede、forget）；LLM 档在有车道凭据的环境按需跑并输出基线数字。
@@ -195,6 +221,7 @@ fd-memory 蒸馏器 SHALL 对 reference 类条目给 tags 提议（≤5 个语�
 
 - **WHEN** AI 判定某 draft 页值得升 stable
 - **THEN** 该页 tier 保持 draft 直到人接受提议，提议本身记 AI 来源
+
 ### Requirement: 修正回灌学习词表
 
 人类/AI 对 tag 或 tier 的修正 SHALL 写为 correction note（含改前改后与来源）；后续打标 SHALL 在读同一 owner 的近期 correction 后适配词表与判定，避免重写同样的判读；蒸馏产物可向下修正但禁止覆盖人类确认位未推翻的决定。
@@ -203,3 +230,31 @@ fd-memory 蒸馏器 SHALL 对 reference 类条目给 tags 提议（≤5 个语�
 
 - **WHEN** 用户把 tag「合同」改为「章程」后同主题新 reference 打标
 - **THEN** 新 tags 贴近用户词表（优先「章程」），原修正 note 仍可查
+
+### Requirement: 蒸馏成本与产出必须可解释
+
+蒸馏 SHALL 在运维指标面暴露按引擎阶段（extract / reconcile / judge 等）的调用次数与 prompt/completion token 累计，使「钱花在哪一段」可读；SHALL 同时暴露用于判定产出健康度的比率（每次运行的送检材料数与实际落库页数）。指标面 MUST NOT 把「截断导致的空产出」与「材料确实无可提炼」计成同一类。
+
+#### Scenario: 阶段分布可读
+
+- **WHEN** 运维读取运维指标面
+- **THEN** 能看到每个阶段的调用次数与 prompt/completion token 累计，并据此判断哪一阶段是主要成本
+
+#### Scenario: 截断比例可读
+
+- **WHEN** 运行历史中存在顶到完成度上限的抽取
+- **THEN** 指标面给出该情形的次数或占比，使「是否在丢产出」无需翻日志即可判断
+
+### Requirement: 固定成本必须按材料数摊薄
+
+引擎的单次调用包含一份与材料数基本无关的固定提示词开销。系统 SHALL 以「每次调用承载的材料数」作为成本调节手段，并 MUST 在此调整之前先具备「截断可见且可退避」的能力——分片加大 SHALL NOT 在截断检测缺失的情况下进行。
+
+#### Scenario: 摊薄前后按每条材料计价
+
+- **WHEN** 调整每次调用承载的材料数
+- **THEN** 以「每条材料的 token 成本」而非「每次调用的 token 成本」评估收益，因为固定提示词被摊薄的是前者
+
+#### Scenario: 缺少截断检测时不得加大分片
+
+- **WHEN** 截断检测与退避尚未生效
+- **THEN** 分片参数保持现状，不以「省调用次数」为理由放宽

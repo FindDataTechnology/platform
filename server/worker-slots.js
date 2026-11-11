@@ -18,7 +18,7 @@
 import { DshBridge } from "../dsh-bridge.js";
 import * as engine from "../task-engine.js";
 import * as chatHistory from "../chat-history.js";
-import { collectTurn, resolveTurnBudgetMs, roundChildSessionId, fleetTagOf, parkPersonaForTurn } from "./cron-runner.js";
+import { collectTurn, resolveTurnBudgetMs, roundChildSessionId, fleetTagOf, parkPersonaForTurn, attributeFailureAndSalvage } from "./cron-runner.js";
 
 const REAP_SCAN_MS = 60_000;
 const IDLE_REAP_MS = 5 * 60_000;
@@ -82,13 +82,23 @@ export function attachWorkerPool(ctx, { spawnBridge = null, idleReapMs = IDLE_RE
   // this worker's in-flight collector (interrupted, not failed).
   function pumpFor(worker) {
     return (notif) => {
-      const { method } = notif || {};
+      const { method, params } = notif || {};
+      // Route by the notification's OWN session id (2026-11-11). Keying only on
+      // `worker.currentSession` silently dropped every notification that arrives
+      // while no turn is "current" — the wrap-up salvage lane is exactly that:
+      // it runs AFTER the main turn's finally cleared currentSession, so its
+      // idle event never reached its collector and the salvage hung until its
+      // 240s timeout (measured: the failure reached the ledger only after the
+      // full wait). Throwing away the id the runtime already put on the
+      // notification was the bug; currentSession stays as the fallback for
+      // notifications that carry none.
+      const sid = params?.sessionId ?? worker.currentSession;
       if (method === "bridge.exit" || method === "_bridge_crash") {
-        const abort = worker.activeTurns.get(worker.currentSession);
+        const abort = worker.activeTurns.get(sid);
         if (abort) abort("the worker runtime restarted mid-turn");
         return;
       }
-      const collector = worker.collectors.get(worker.currentSession);
+      const collector = worker.collectors.get(sid);
       collector?.(notif);
     };
   }
@@ -284,11 +294,65 @@ export function attachWorkerPool(ctx, { spawnBridge = null, idleReapMs = IDLE_RE
         abortTurn?.(`worker prompt failed: ${e?.message || String(e)}`);
         collected.catch(() => {}); // 结算后的拒绝由此吞掉；调用方拿的是下面的返回值
       } catch { /* 结算失败不能掩盖原始错误 */ }
-      return settle({ ok: false, error: e?.message || String(e), interrupted: e?.interrupted === true });
+      // The rejection carries the failure's own facts (`timeoutError` builds
+      // detail with contextPressure / compactions / contextWindow). Dropping them
+      // here is why most context-pressure failures were recorded anonymously:
+      // measured 2026-11-11 over 24h, 77 of 105 such failures landed with
+      // `detail = NULL`, and the worker lane carries most of the traffic. Absent
+      // stays absent — forward whatever the error has, invent nothing.
+      const failureDetail = e?.detail ?? null;
+      return settle({
+        ok: false,
+        error: e?.message || String(e),
+        interrupted: e?.interrupted === true,
+        ...(failureDetail ? { detail: failureDetail } : {}),
+      });
     } finally {
       worker.currentSession = null;
     }
-    if (result.error) return settle({ ok: false, error: result.error });
+    if (result.error) {
+      // Parity with the serial chain (2026-11-11): a pressure/overflow failure on
+      // the worker lane used to settle with NO detail and no salvage attempt —
+      // the serial lane attributes the wall (contextPressure + compactions +
+      // tokens) and asks the same session once for its report. The worker lane
+      // carries most of the traffic, so skipping both meant its failures were
+      // invisible in the ledger and its reports were lost.
+      //
+      // Both injections are the OWNERSHIP rule again: the session lives in this
+      // worker's child, so the wrap-up prompt must go through its own bridge and
+      // its own collector map (a prompt on the primary bridge reaches a child
+      // that does not own the session).
+      let detail = null;
+      try {
+        detail = await attributeFailureAndSalvage({
+          ...ctx,
+          dshBridge: ctx.dshBridge,
+        }, {
+          error: result.error,
+          compactions: result.compactions ?? 0,
+          reported: result.reported === true,
+          text: result.text ?? "",
+          childSessionId,
+          mirrorSessionId: sessionId,
+          isFleet: Boolean(fleetTagOf(task)),
+          prompt: (sid, blocks) => worker.bridge.prompt(sid, blocks),
+          collectors: worker.collectors,
+          contextWindow: Number.isFinite(result.contextWindow) ? result.contextWindow : null,
+          lastInputTokens: Number.isFinite(result.lastInputTokens) ? result.lastInputTokens : 0,
+          usageSteps: Number.isFinite(result.usageSteps) ? result.usageSteps : 0,
+          // Where the round started, so the worker lane can answer the same
+          // question the serial chain can: baseline too big, or one tool reply?
+          firstInputTokens: Number.isFinite(result.firstInputTokens) ? result.firstInputTokens : null,
+          steps: Array.isArray(result.toolBlocks) ? result.toolBlocks.length : null,
+        });
+      } catch { /* attribution never changes the round's outcome */ }
+      return settle({
+        ok: false,
+        error: result.error,
+        ...(detail ? { detail } : {}),
+        reported: result.reported === true,
+      });
+    }
     // Carry the WHOLE collected result, not just usage (ledger E28/E27): the
     // settlement seam judges "did this round actually produce anything" from
     // usage + text + tool calls, and E21's first cut dropped text/toolBlocks —

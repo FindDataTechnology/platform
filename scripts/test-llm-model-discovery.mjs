@@ -271,9 +271,16 @@ test("reserved volces sync persists into the override (add-editable-llm-route)",
     assert.equal(result.dryRun, undefined, "the dry-run marker is gone");
     assert.deepEqual(result.added, ["never-seen-model"]);
     assert.equal(result.statuses["dead-volces"].status, "upstream_down");
-    // The override roster seeds from the baked VOLCES_MODELS (13) + the merge.
-    assert.equal(result.rosterSize, 14);
+    // The override roster = the baked VOLCES_MODELS roster + whatever the merge
+    // added. This used to pin the absolute count ("baked 13 + 1 = 14"), which
+    // meant every unrelated edit to the baked roster turned this green test red —
+    // a judgement hung on an unstable number, not on the behaviour under test.
+    // The invariant that actually matters: the merge ADDS to the baked set (it
+    // must not replace it), and the whole roster is what gets persisted.
+    assert.ok(result.rosterSize > result.added.length, "merge adds to the baked roster, not replaces it");
     const override = llm.getVolcesOverride();
+    assert.equal(override.models.length, result.rosterSize, "the override persists the whole roster");
+    assert.ok(override.models.some((m) => m.id === "deepseek-v4.1-flash"), "a baked model survives the merge");
     assert.ok(override.models.some((m) => m.id === "never-seen-model"), "serving id persisted");
     assert.equal(override.discovery["dead-volces"].status, "upstream_down");
   } finally {
