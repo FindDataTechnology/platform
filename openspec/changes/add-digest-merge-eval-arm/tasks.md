@@ -40,5 +40,9 @@
 ## 4. 跑一轮并落结论
 
 - [ ] 4.1 `--only` 取 ≥12 场景跑通两臂，记录 token 成本。verify：run 记录存在，n≥12，两臂各 n 条评分
+  - **演练已完成（2026-11-11，`fd-memory` `565e183`）**：新增 `--dry`，把模型换成桩、其余全真跑（构块 → 被评 → judge → 裁决 → 落记录），零花费。两条路径实测通：`--merge --dry`（n=12，24 条逐场景分数、12 条两臂预算、裁决 PASS）与 `--dry`（三臂，23 场景）。dry 记录只进 run 目录，绝不入基线。
+  - **演练撞出一个真 bug（不是我引入的）**：`codeVersion` / `scenesSha` 从 `3415bb7` 之前就是「引用了但没定义」——真实跑走到落记录必然 `ReferenceError`，`fixtures/eval/continue-baseline.json` 至今不存在正是因为这个。已补定义（git short sha + 场景文件 sha256 前 16 位）。
+  - 同时修了我自己的两个错：dry 闸插错分支（脚本里有两处同名 baseline 声明，`replace(count=1)` 命中网格分支）；以及由此导致三臂 dry 误写真基线（已删除，该文件从未入库）。
+  - **仍是阻塞**：本次演练用的是 `review: pending` 的场景集（`--dry` 不校验 review，只有计费的实跑才校验场景门）。真实跑仍需人工复核后把 12 条改成 `reviewed`。
 - [ ] 4.2 出裁决并回填本 change。verify：裁决为通过/存疑/回归之一，且写明平局占比与两臂分差
 - [ ] 4.3 若判回归：删 `FD_MEMORY_DIGEST_MERGE_OWN_SHARED` 并重建 platform，记录停机窗与恢复形状。verify：`tools/yongyi-digest-turn-cost.mjs` 显示请求/回合回到 ~3
