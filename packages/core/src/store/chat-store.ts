@@ -455,6 +455,20 @@ const RUN_EVENT_TYPES = new Set([
 // risk the guard exists for is assistant-side anyway.
 // `queued` / `dequeued` are stamped too (concurrent-chat-sessions): a queue
 // announcement belongs to the session it names, never to whatever is on screen.
+// 会话加载时待答投影的处置（2026-11-11 线上修）：左边的清空原本是无条件的，
+// 理由是「会话换了，卡就不属于本视图，服务器的会话同步会重推」。但同一条
+// session_loaded 也会在**同一会话**上重发（回合起止、断连重同步），而无条件的
+// 清空会把刚推来的待答卡抹掉——线上形态就是卡一出现就退化成只读的「等待填写」
+// （工具确实问过了、行也是 pending，只是 store 里没这张卡）。
+// 所以只在**真的换了会话**时清；同会话重载一律保留（服务端重推是幂等的）。
+function keepPendingInput(state: { currentSessionId: string | null; pendingInputRequests: Record<string, unknown> }, loadedId: string) {
+  return state.currentSessionId === loadedId ? state.pendingInputRequests : {};
+}
+
+function keepSettledInput(state: { currentSessionId: string | null; settledInputRequests: Record<string, unknown> }, loadedId: string) {
+  return state.currentSessionId === loadedId ? state.settledInputRequests : {};
+}
+
 const SESSION_SCOPED_TYPES = new Set([...RUN_EVENT_TYPES, "done", "queued", "dequeued"]);
 
 // ── Session turn cache (perf-session-open) ───────────────────────────────────
@@ -1286,8 +1300,8 @@ export const useChatStore = create<State>((set) => ({
                 todos: [],
                 todoCounts: NO_TODOS,
                 pendingQuestion: null,
-                pendingInputRequests: {},
-        settledInputRequests: {},
+                pendingInputRequests: keepPendingInput(state, m.id),
+                settledInputRequests: keepSettledInput(state, m.id),
                 pendingSession: null,
                 pendingNewSession: isNewChatArrival ? false : state.pendingNewSession,
                 sessionSwitchBackup: null,
@@ -1315,8 +1329,8 @@ export const useChatStore = create<State>((set) => ({
             pendingQuestion: null,
             // 待答的输入请求属于会话：加载时清空，服务器的会话同步随即把
             // 目标会话的待答卡重新推回来（add-input-request-cards）。
-            pendingInputRequests: {},
-        settledInputRequests: {},
+            pendingInputRequests: keepPendingInput(state, m.id),
+            settledInputRequests: keepSettledInput(state, m.id),
             pendingSession: null,
             // Only the structural new-chat arrival consumes the handshake —
             // an id-matched refresh must not disarm it while the real
