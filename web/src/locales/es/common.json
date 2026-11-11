@@ -4311,7 +4311,7 @@
     "market": {
       "subtitle": "Adquiere y gestiona capacidades: agentes, herramientas, habilidades, complementos",
       "openStudio": "Abrir el estudio de creación",
-      "installed": "Packs instalados en esta máquina"
+      "installed": "Agentes instalados en esta máquina"
     }
   },
   "hub": {
@@ -4376,7 +4376,7 @@
     },
     "agents": {
       "unavailableTitle": "Este despliegue no tiene mercado de agentes",
-      "unavailableBody": "No hay mercado conectado. Los paquetes ya instalados siguen en «Míos» y funcionan igual."
+      "unavailableBody": "No hay mercado conectado. Los agentes ya instalados siguen en «Míos» y funcionan igual."
     }
   }
 }

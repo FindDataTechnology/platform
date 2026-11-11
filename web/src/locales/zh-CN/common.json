@@ -3238,7 +3238,7 @@
       "reasonFallback": "需要先连接",
       "unknown": "{{count}} 个服务在注册表里查不到，无法判断",
       "noCredential": "{{count}} 个服务不需要凭据",
-      "missingPacks": "{{count}} 个能力包已不在本机",
+      "missingPacks": "{{count}} 个智能体已不在本机",
       "unreadable": "读不到",
       "loadFailed": "凭据计划读不到：{{message}}",
       "loading": "正在算这个团队要填几次…"
