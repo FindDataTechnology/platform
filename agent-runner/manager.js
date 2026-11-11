@@ -67,7 +67,7 @@ function tokensOf(usage) {
   return null;
 }
 import { agentKeyFor, materializeAgentHome, materializePackHome, mcpEntry, connectorBindingEntries, packPodEligibility, podKeyFor, applyBillingKey, applyDeploymentSecrets, billingKeyFromHome, workspaceChildEnv } from "./compose.js";
-import { materializeAcpWorkspace, acpMcpServers, acpCredentialEnv, acpSecretsRefusal } from "./compose-acp.js";
+import { materializeAcpWorkspace, acpMcpServers, acpCredentialEnv, acpSecretsRefusal, inputRequestOwnerOf } from "./compose-acp.js";
 import { MemoryCapture, compactJsonText } from "./memory-capture.js";
 import { MEMORY_DISCIPLINE, dshMemoryMount, acpMemoryMount, memoryNamespaceFor, podMemoryNamespace } from "@finddatatechnology/yongyi-client";
 
@@ -1640,16 +1640,21 @@ export class ChildManager {
     // userQuestions seam，所以平台把同一个工具暴露成 http MCP；这里在 registry
     // 行之后追加这一行。**只有部署显式给了端点、令牌与 owner 才挂**——缺配置时
     // 工具面少一个工具（degrade open），而不是让 agent 调到一个连不上的地址，
-    // 或落一行没人能答的记录。runner 侧的 descriptor 今天不带部署者邮箱，owner
-    // 只能由部署环境点名（design.md 的 Open Questions 记了这条）。
-    if (config.inputRequestMcpUrl && config.inputRequestMcpToken && config.inputRequestMcpOwner) {
+    // 或落一行没人能答的记录。
+    //
+    // owner 的来源（add-acp-input-request-owner）：优先用 descriptor 里部署时写下的
+    // 部署者邮箱——它来自部署会话的身份，同一 runner 上不同人部署的 agent 各归各人；
+    // 部署级 INPUT_REQUEST_OWNER_EMAIL 退为兜底（一个 runner 全包给同一个人的旧姿态）。
+    // 两者皆空则不挂：没有归属的卡没人能答，宁可不给工具。
+    const inputRequestOwner = inputRequestOwnerOf(descriptor, config);
+    if (config.inputRequestMcpUrl && config.inputRequestMcpToken && inputRequestOwner) {
       mcpServers.push({
         type: "http",
         name: "input-request",
         url: config.inputRequestMcpUrl,
         headers: [
           { name: "Authorization", value: `Bearer ${config.inputRequestMcpToken}` },
-          { name: "x-input-request-owner", value: config.inputRequestMcpOwner },
+          { name: "x-input-request-owner", value: inputRequestOwner },
           { name: "x-input-request-session", value: String(key) },
         ],
       });
