@@ -130,3 +130,25 @@ test("docs carry no internal architecture term for the author surface", () => {
     }
   }
 });
+
+test("no facet-owned surface uses the retired term 功能集", () => {
+  // 「功能集」 was retired on 2026-10-27 (docs/creating-packs.md §1.5: the
+  // distributable unit is 能力包, the market is 能力市场). It survived in the
+  // shell's own browser-tab title and in every CLI message — surfaces no
+  // locale-key guard looks at, because they are not in common.json. 壹座's
+  // remaining uses (agents.market.*) are that product's copy, not ours.
+  const retired = "功能集";
+  const surfaces = [
+    "facet/web/index.html",
+    "facet/cli/facet.js",
+    "facet/cli/README.md",
+  ];
+  for (const rel of surfaces) {
+    const text = readFileSync(path.join(root, rel), "utf8");
+    assert.equal(text.includes(retired), false, `${rel} still says ${JSON.stringify(retired)} — the retired term`);
+  }
+  // And the browser tab must name the market the way the entry row does.
+  const html = readFileSync(path.join(root, "facet", "web", "index.html"), "utf8");
+  assert.equal(html.includes("智能体市场"), true, "index.html <title> must use the same market label as the entry row");
+  assert.equal(html.includes("智能体市场") && html.includes("<title>"), true);
+});

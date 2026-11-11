@@ -51,7 +51,7 @@ const DEFAULT_REGISTRY = process.env.FACET_REGISTRY || "https://mcp.finddatatech
 const DEFAULT_OAUTH_CLIENT_ID = process.env.FACET_OAUTH_CLIENT_ID || "tvmzkpz3ld5kqlmse5se9";
 const DEFAULT_OAUTH_SCOPE = "openid gateway:access offline_access";
 
-const USAGE = `facet v${VERSION} — 谦面功能集安装器 / 萬星调用者偏好
+const USAGE = `facet v${VERSION} — 谦面能力包安装器 / 萬星调用者偏好
 
 用法：
   facet install <packRef> [--target CC|cursor|zcode|codex|gemini-cli|workbuddy]
@@ -70,7 +70,7 @@ const USAGE = `facet v${VERSION} — 谦面功能集安装器 / 萬星调用者�
                           [--market <url>] [--pack-id <官方id>] [--new] [--no-open]
   facet help | --version
 
-  <packRef>  功能集 id（市场详情页可见）或含 id 的 URL
+  <packRef>  能力包 id（市场详情页可见）或含 id 的 URL
   --target   安装目标（默认 CC）：写技能到目标编辑器的技能目录
   --project  项目级安装：写进 <dir>/<dotdir>/skills/ 而非用户级目录
   --base     谦面地址（默认 ${DEFAULT_BASE}）
@@ -880,12 +880,12 @@ export async function authRun(opts) {
   }
 
   if (pick.lane === LANE.NATIVE) {
-    if (!opts.packRef) throw new Error("原生 OAuth 写入需要 <packRef>（从功能集详情页取 id）");
+    if (!opts.packRef) throw new Error("原生 OAuth 写入需要 <packRef>（从能力包详情页取 id）");
     const detail = await fetchJson(`${opts.base}/api/packs/${encodeURIComponent(extractPackId(opts.packRef))}`).catch((e) => {
-      throw new Error(`取不到功能集 ${opts.packRef}：${e.message}`);
+      throw new Error(`取不到能力包 ${opts.packRef}：${e.message}`);
     });
     const servers = detail.manifest?.mcpServers ?? [];
-    if (!servers.length) { console.log("\n该功能集没有 MCP 引用，无需连接。"); return; }
+    if (!servers.length) { console.log("\n该能力包没有 MCP 引用，无需连接。"); return; }
     const files = await writeMcpConfig(opts.target, {
       registry: opts.registry, servers, project: opts.project, oauth: clientId,
     });
@@ -911,7 +911,7 @@ export async function authRun(opts) {
 
   if (!opts.packRef && !opts.server) {
     console.log(`\n已取得令牌（剩 ${s.minutesLeft} 分钟，账号 ${s.username ?? "?"}）。`);
-    console.log("要写入某个功能集的 MCP 配置：facet auth <packRef> --target <t> --write-mcp");
+    console.log("要写入某个能力包的 MCP 配置：facet auth <packRef> --target <t> --write-mcp");
     console.log("要看状态：facet auth --status");
     return;
   }
@@ -919,7 +919,7 @@ export async function authRun(opts) {
   const servers = opts.server
     ? [{ registryName: opts.server }]
     : (await fetchJson(`${opts.base}/api/packs/${encodeURIComponent(extractPackId(opts.packRef))}`)).manifest?.mcpServers ?? [];
-  if (!servers.length) { console.log("\n该功能集没有 MCP 引用，无需连接。"); return; }
+  if (!servers.length) { console.log("\n该能力包没有 MCP 引用，无需连接。"); return; }
 
   const shouldWrite = opts.writeMcp === true || (opts.noWriteMcp !== true && process.stdin.isTTY
     ? await (async () => {
@@ -995,17 +995,17 @@ async function install(opts) {
   const base = String(opts.base).replace(/\/+$/, "");
   const registry = String(opts.registry).replace(/\/+$/, "");
   const packId = extractPackId(opts.packRef);
-  if (!packId) throw new Error("缺少功能集引用——用法见 facet help");
+  if (!packId) throw new Error("缺少能力包引用——用法见 facet help");
 
   const detail = await fetchJson(`${base}/api/packs/${encodeURIComponent(packId)}`).catch(() => null);
-  if (!detail?.id) throw new Error(`功能集未找到：${packId}（检查 id，或该包为私有/已下架）`);
+  if (!detail?.id) throw new Error(`能力包未找到：${packId}（检查 id，或该包为私有/已下架）`);
 
   const { dir, scope } = targetDir(opts);
   const version = detail.version;
   const skills = detail.manifest?.skills ?? [];
 
   console.log(`谦面 Facet · 安装 ${detail.name}（${detail.id}）v${version} → ${opts.target}（${scope}）`);
-  if (skills.length === 0) console.log("  （该功能集没有技能条目）");
+  if (skills.length === 0) console.log("  （该能力包没有技能条目）");
   await writeSkillSnapshot(base, detail, dir);
   // 记下装自哪个市场（fix-supply-machine-faces 6.1）：update 之前一律回落到
   // 官方基址，自部署者装完再更新会静默从别人的市场拉同一 id——装成不是自己
@@ -1106,7 +1106,7 @@ async function install(opts) {
     console.log("    免键车道（两层状态，2026-10-30 定案）：授权/网关侧已端到端实证（静态 client_id 绕开动态注册，token 零落盘）；WorkBuddy 5.9.3 客户端的用户级 mcp.json 加载器暂不消费 oauth 块（仅连接器/市场模板路径消费）——`facet install … --oauth --write-mcp` 写的是同形前瞻条目，今日真连接走 facet connect 贴键 + --write-mcp。两层证据与去向见 docs/ecosystem/workbuddy.md §1a。");
   }
   console.log(`\n完成：${detail.id} v${version}（快照安装，无订阅副作用）。`);
-  console.log(`把功能集装进运行时（对话/Agent 服务）请到壹座：设置 → 功能集 → 我的功能集（订阅后一键安装）。`);
+  console.log(`把能力包装进运行时（对话/Agent 服务）请到壹座：设置 → 智能体 → 我的（订阅后一键安装）。`);
 }
 
 // ── prefs: 萬星调用者偏好（add-caller-preferences） ─────────────────────────
@@ -1209,7 +1209,7 @@ async function update(opts) {
         : `来源 ${base}（记录无 base，默认官方市场）`;
     const detail = await fetchJson(`${base}/api/packs/${encodeURIComponent(rec.packId)}`).catch(() => null);
     if (!detail?.id) {
-      console.log(`✗ ${label} — 功能集已不可解析（下架/私有/网络），记录保持 v${rec.version}；${fromNote}`);
+      console.log(`✗ ${label} — 能力包已不可解析（下架/私有/网络），记录保持 v${rec.version}；${fromNote}`);
       continue;
     }
     if (detail.version === rec.version) {
@@ -1259,7 +1259,7 @@ async function fetchListing(opts, { search = "" } = {}) {
 function printListing({ base, payload }, { search = "" } = {}) {
   const rows = payload.packs ?? [];
   if (rows.length === 0) {
-    const what = search ? `匹配「${search}」的功能集` : "已上架的功能集";
+    const what = search ? `匹配「${search}」的能力包` : "已上架的能力包";
     console.log(`无匹配：${base} 上没有${what}（目录可达，结果为空）。`);
     return;
   }
