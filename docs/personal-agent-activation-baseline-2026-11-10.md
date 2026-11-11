@@ -824,3 +824,24 @@ gitleaks ✓ clean
 
 要出片时只需：`git remote add mirror git@github.com:scs001/platform-image-verify.git` → `git push --force mirror main`
 → 等 CI → relay 实证 tag → GitOps 滚 tag（`--context cheap-ts`）→ in-pod 实证。
+
+### 15.5 片已出好，但**没有滚 tag**（2026-11-11）
+
+```
+构建：testaction002/build-pool run 42962415771  → success（test ✓ + build-push ✓，约 17 分钟）
+快照：sha=b1f6ee10（源真 sha 1bfc84dbe8675dc9a75a9080a55b5382e8dd6c10）
+relay：OK law-bench/platform:sha-b1f6ee1 (5s)  PASS copied=2 skipped=157 failed=0
+ccr ：skopeo 实证 Digest sha256:4a5c7c76…  Created 2026-11-11T05:00:28Z  amd64   ← 落地可见
+```
+
+**注意 tag 长度差一位**：构建工具报 `sha-b1f6ee10`，relay 回灌的是 **`sha-b1f6ee1`（7 位）**。
+用 8 位去 skopeo 查会 `manifest unknown`，不是没落地。**判据以 relay 日志的 OK 行为准。**
+
+**为什么出了片却不滚**：见 15.1/15.3——发布线与 `origin/main` 分叉（195/52），
+那片在飞的 `image` 是从 main 出的（已成功）。此刻无论谁 bump，都会踩掉对方的 27 笔或 4 笔
+（其中 2 笔是 cherry-pick 孪生）。**跨线覆盖不是正常竞态**，所以停在这里等人拍板：
+
+- 若确定生产继续走 `release/cell-session-persona`：滚 `sha-b1f6ee1` 即可（已备好）。
+- 若要合流：先把 main 合进发布线（或反之），再出一片统一的，别用两片来回顶。
+
+出片成本：免费额度池（T2），未超额。
