@@ -1,4 +1,4 @@
-// 我的功集 — the facet creator console (add-facet-content-management):
+// 我的发布 — the facet creator console (add-facet-content-management):
 // the author surface for packs published from this viewer's identity —
 // list, version history, unpublish, visibility, and publish-from-manifest.
 // Version history renders through the shared PackVersionList (add-facet-

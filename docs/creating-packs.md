@@ -212,7 +212,7 @@ frontmatter 声明 `requires.bins: ["nano-pdf"]`。此时 chat 面会让产物�
 包发布在**你自己的实例**上时，用 CLI 把它一键搬到官方市场——跨实例传输体就是 CLI：
 
 ```bash
-npx @finddatatechnology/facet publish <功集id> --from https://<你的实例地址>
+npx @finddatatechnology/facet publish <packRef> --from https://<你的实例地址>
 ```
 
 - **登录**：首次运行会打开官方市场的绑定码页（登录**创作者账号**），把 6 位码输回终端

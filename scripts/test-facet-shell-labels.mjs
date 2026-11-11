@@ -164,3 +164,15 @@ test("no facet-owned surface uses the retired term 功能集", () => {
   assert.equal(html.includes("智能体市场"), true, "index.html <title> must use the same market label as the entry row");
   assert.equal(html.includes("智能体市场") && html.includes("<title>"), true);
 });
+
+test("no facet-owned surface carries a truncated copy of the retired term", () => {
+  // 功能集 was retired, but the corpus ALSO held 「功集」 — the same term with
+  // 能 lost, in the CLI's own help text and in a doc command sample. A reader
+  // copies `facet publish <功集id>` and it cannot work. The 功能集 check above
+  // cannot see it (different string), so pin the fragment too.
+  const fragment = "功集";
+  for (const rel of ["facet/web/index.html", "facet/cli/facet.js", "facet/cli/README.md", "docs/creating-packs.md"]) {
+    const text = readFileSync(path.join(root, rel), "utf8");
+    assert.equal(text.includes(fragment), false, `${rel} still says ${JSON.stringify(fragment)} — truncated 功能集`);
+  }
+});

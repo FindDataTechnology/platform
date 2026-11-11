@@ -66,7 +66,7 @@ const USAGE = `facet v${VERSION} — 谦面能力包安装器 / 萬星调用者�
   facet prefs <agent-slug> [--key sk-…] [--wanxing <url>]
                           [--set-callback <url> <secret>] [--set-reap <minutes>]
                           [--clear callback|reap|all] [--show]
-  facet publish <manifest.json | 功集id> [--from <自部署实例>]
+  facet publish <manifest.json | 能力包id> [--from <自部署实例>]
                           [--market <url>] [--pack-id <官方id>] [--new] [--no-open]
   facet help | --version
 
@@ -111,8 +111,8 @@ const USAGE = `facet v${VERSION} — 谦面能力包安装器 / 萬星调用者�
   读的是 install 用的同一个 /api/packs，打印的 id 可直接喂给 install。
   --line 按产品线过滤（lex / wire …），--limit 最多 100，--json 出原始行。
 
-  publish 子命令（F3.2 回流桥）：把功集 manifest 发到官方市场——本地清单文件，
-  或从自部署实例的公开详情拉取（--from <base>，或直接给功集页 URL）。首次运行
+  publish 子命令（F3.2 回流桥）：把能力包 manifest 发到官方市场——本地清单文件，
+  或从自部署实例的公开详情拉取（--from <base>，或直接给能力包页 URL）。首次运行
   走配对：打开 ${DEFAULT_BASE}/api/mp/bindcode（登录创作者账号）取 6 位绑定码，
   输回终端；之后每次静默续登。token 不落盘；首发记 源id→官方id 映射，同源续推
   自动出新版本（--new 强制新包；--pack-id 手工指定官方 id）。
@@ -1438,7 +1438,7 @@ async function publishToken(market, opts, device) {
 async function publishRun(opts) {
   const market = String(opts.market || DEFAULT_BASE).replace(/\/+$/, "");
   const ref = String(opts.packRef || "").trim();
-  if (!ref) throw new Error("缺少发布载荷——给 manifest 文件路径，或功集 id 配 --from <源实例>");
+  if (!ref) throw new Error("缺少发布载荷——给 manifest 文件路径，或能力包 id 配 --from <源实例>");
 
   let manifest;
   let sourceId = null;
@@ -1458,11 +1458,11 @@ async function publishRun(opts) {
         fromBase = new URL(ref).origin; // a detail-page URL names its own source
       } catch { /* bare id — --from is required */ }
     }
-    if (!fromBase) throw new Error("跨实例发布需要 --from <源实例地址>（或直接给功集详情页 URL）");
+    if (!fromBase) throw new Error("跨实例发布需要 --from <源实例地址>（或直接给能力包详情页 URL）");
     sourceId = extractPackId(ref);
     const detail = await fetchJson(`${fromBase}/api/packs/${encodeURIComponent(sourceId)}`).catch(() => null);
     if (!detail?.manifest) {
-      throw new Error(`源实例 ${fromBase} 上找不到公开功集 ${sourceId}——私有/下架包不可搬运（先转公开，或改用本地清单文件）`);
+      throw new Error(`源实例 ${fromBase} 上找不到公开能力包 ${sourceId}——私有/下架包不可搬运（先转公开，或改用本地清单文件）`);
     }
     manifest = detail.manifest;
     console.log(`载荷：${fromBase} 的 ${detail.name ?? sourceId} v${detail.version}（存储 manifest，含技能内容）`);
