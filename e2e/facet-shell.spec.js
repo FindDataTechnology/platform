@@ -164,6 +164,10 @@ test("conditional tabs and views follow identity", async ({ page }) => {
   // viewer whose identity grants it, menu entry or not.
   await page.goto(`${base}/#/mine`);
   await expect(page.getByTestId("facet-mine-view")).toBeVisible();
+  // Shared container, same as the board below: this face is behind sign-in,
+  // so the anonymous width sentinel cannot see it. Scoped as a descendant —
+  // the filing footer carries its own container too.
+  await expect(page.locator('[data-testid="facet-container"] [data-testid="facet-mine-view"]')).toBeVisible();
   await expect(page.getByTestId("facet-mine-publish")).toBeVisible();
 
   // …and its version history renders through the SHARED presentation
@@ -566,6 +570,11 @@ test("curation board picks domains from the vocabulary and clears the unclassifi
   await page.addInitScript(() => localStorage.setItem("platform.locale", "zh-CN"));
 
   await page.goto(`${base}/#/curate`);
+  // The board sits on the shell's shared container (facet-platform: "one
+  // shared container grid"). It shipped bare until the MCP view exposed the
+  // same defect, so pin the wrapping here — this face is behind sign-in, which
+  // is exactly why the anonymous width sentinel never saw it.
+  await expect(page.locator('[data-testid="facet-container"] [data-testid="facet-curate-view"]')).toBeVisible();
   const row = page.getByTestId(`facet-curate-row-${id}`);
   await expect(row).toBeVisible();
   await expect(page.getByTestId(`facet-curate-unclassified-${id}`)).toBeVisible();

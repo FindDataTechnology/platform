@@ -372,17 +372,27 @@ export function App() {
             </Container>
           )}
           {/* Every view sits on the same container grid (facet-platform: "one
-              shared container grid"). MCP was the one left out, so on a 1920
-              screen its prose ran 1872px — wider than the container's own cap
-              — while every sibling stopped at 1600. */}
+              shared container grid"). The three tool views below shipped bare,
+              so on a 1920 screen their content ran 1872px — wider than the
+              container's own 1600 cap — while every sibling stopped at 1600.
+              MCP's prose was the visible symptom; the author and admin faces
+              had the same shape, unnoticed because they sit behind sign-in. */}
           {view === "mcp" && (
             <Container>
               <McpCatalog />
             </Container>
           )}
           {view === "docs" && <DocsView />}
-          {view === "mine" && <MineView />}
-          {view === "curate" && <CurateView />}
+          {view === "mine" && (
+            <Container>
+              <MineView />
+            </Container>
+          )}
+          {view === "curate" && (
+            <Container>
+              <CurateView />
+            </Container>
+          )}
           {view === "studio" && <StudioView onExit={() => go("packs")} />}
         </ErrorBoundary>
         {/* Spec: the intro landing carries the full marketing footer (ladder,

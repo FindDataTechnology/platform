@@ -75,6 +75,13 @@ test("no view overflows horizontally in any locale at any width", async ({ brows
         await page.goto(`${base}/${hash}`);
         await expect(page.getByTestId("facet-tabs")).toBeVisible();
         await expect(page.getByTestId(anchor)).toBeVisible();
+        // Structural half of the same contract (facet-platform: every view on
+        // ONE shared container grid). Measuring content width alone can pass
+        // for a bare view that happens to look narrow; asserting that the view
+        // sits INSIDE a container is the property, not a sample of it. Scoped
+        // to the view's own anchor: the intro also carries the footer's
+        // containers, so an unscoped lookup is ambiguous.
+        await expect(page.locator(`[data-testid="facet-container"] [data-testid="${anchor}"]`)).toBeVisible();
         for (const width of WIDTHS) {
           await page.setViewportSize({ width, height: 900 });
           const report = await widthReport(page);
