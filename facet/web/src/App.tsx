@@ -257,6 +257,16 @@ export function App() {
     scrollerRef.current?.scrollTo({ top: 0, left: 0 });
   }, [view]);
 
+  // The tab, the back/forward history entry and a bookmark must name the view
+  // you are actually on. Seven views share one document, so the static <title>
+  // claimed the market on every page — and it ignored the locale entirely. The
+  // labels are the same task names the entry row and the account menu use, so a
+  // view cannot end up with three names.
+  useEffect(() => {
+    const ns = view === "mine" || view === "curate" ? "account" : "entries";
+    document.title = `${t(`facetShell.${ns}.${view}`)} · 谦面 Facet`;
+  }, [view, t]);
+
   // Signed-out viewers subscribing from the detail dialog land on the login
   // entry with a same-origin return path (logto-auth's safeReturnPath keeps
   // the hash) — back to the packs market, dialog state intentionally lost.

@@ -1044,3 +1044,42 @@ test("every public view carries exactly one page heading", async ({ page }) => {
     await expect(h1).toContainText(title);
   }
 });
+
+// ── The tab names the view you are on ───────────────────────────────────────
+// Seven views share one document, so the static <title> said 「智能体市场」 on
+// every page (and never followed the locale). Tabs, history entries and
+// bookmarks are user-visible surfaces with no testid, which is why this drifted.
+test("the document title names the current view in the current locale", async ({ browser }) => {
+  const titleFor = (hash, label) => [`${base}/${hash}`, label];
+
+  // One context per locale, not one addInitScript per iteration: init scripts
+  // ACCUMULATE and all re-run on every navigation, so the loop's first locale
+  // kept winning and the "en" assertions were really measuring zh-CN.
+  for (const [locale, expected] of [
+    [
+      "zh-CN",
+      [
+        titleFor("#/packs", "智能体市场"),
+        titleFor("#/mcp", "MCP 与技能"),
+        titleFor("#/docs", "使用指南"),
+        titleFor("#/", "介绍"),
+      ],
+    ],
+    ["en", [titleFor("#/packs", "Agent market"), titleFor("#/docs", "Guide")]],
+  ]) {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await page.addInitScript((l) => localStorage.setItem("platform.locale", l), locale);
+    try {
+      for (const [url, label] of expected) {
+        await page.goto(url);
+        await expect(page.getByTestId("facet-tabs")).toBeVisible();
+        await expect(page, `${url} in ${locale} should title itself ${label}`).toHaveTitle(
+          new RegExp(`^${label} · 谦面 Facet$`),
+        );
+      }
+    } finally {
+      await context.close();
+    }
+  }
+});
