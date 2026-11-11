@@ -1,8 +1,13 @@
 ## 1. 场景集扩出 shared 分区
 
-- [ ] 1.1 `ContinueScene` 增 `history.sharedPages` / `history.sharedNotes`，并在 `validateScenes` 里校验：至少一个场景三类前史分布达标（两分区 / 只 own / 只 shared）。verify：`npm test` 覆盖 `validateScenes` 的用例对三类场景各一条，缺 shared 分区的旧场景仍通过
-- [ ] 1.2 `loadScene` 把 shared 分区材料种到同一 root 的 `shared` 项目下（生产形状：`d/<fleetId>/shared`）。verify：单测断言同一 scratch root 下 `distinctProjects()` 含 `agentEval` 与 `shared` 两者
-- [ ] 1.3 场景集补三类场景，`expected_background` 每条标注所属分区。verify：`node -e` 统计三类场景各 ≥3 条，且每条期望背景都带分区标记
+- [x] 1.1 `ContinueScene` 增 `history.sharedPages` / `history.sharedNotes`，并在 `validateScenes` 里校验：至少一个场景三类前史分布达标（两分区 / 只 own / 只 shared）。verify：`npm test` 覆盖 `validateScenes` 的用例对三类场景各一条，缺 shared 分区的旧场景仍通过
+  - 2026-11-11 完成（`fd-memory` `a4af7f9`）：类型加 `sharedPages`/`sharedNotes`/`shared_expected_background`。**校验拆成两道**——`validateScenes` 只做形状检查（旧 own-only 集照旧通过），三类覆盖由新的 `validateMergeCoverage` 管。原因：把覆盖要求塞进 `validateScenes` 会让既有 23 个场景集判红、进而重设三臂门基线（design D1）。`src/test/continue-scenes.test.ts` 新增 4 条用例，含「旧 own-only 集仍过三臂门、同时被 merge 门拒绝」这一条。
+- [x] 1.2 `loadScene` 把 shared 分区材料种到同一 root 的 `shared` 项目下（生产形状：`d/<fleetId>/shared`）。verify：单测断言同一 scratch root 下 `distinctProjects()` 含 `agentEval` 与 `shared` 两者
+  - 2026-11-11 完成（`a4af7f9`）：种子逻辑从脚本抽到 `src/eval-fixtures.ts`（`seedSceneHistory`），脚本只调用——否则这段无法单测。`src/test/eval-fixtures.test.ts` 断言两分区都在、且**互不串味**（own 材料不得落进 shared，反之亦然）；串了就两臂读同一份内容，跑出数也没意义。向量化同步覆盖 shared 分区，否则合并臂会因「共享段只能关键词召回」而假输。
+- [x] 1.3 场景集补三类场景，`expected_background` 每条标注所属分区。verify：`node -e` 统计三类场景各 ≥3 条，且每条期望背景都带分区标记
+  - 2026-11-11 完成（`a4af7f9`）：新增独立场景集 `fixtures/eval/merge-scenes.json`，12 场景 = 4 两分区 / 4 只 own / 4 只 shared，共享侧期望用 `shared_expected_background` 标注。**放在独立文件而不是追加进 `continue-scenes.json`**：并入会让新场景也进三臂门，而它们的 `review` 只能是 `pending`（脱敏复核是人做的，我不替人签），那会把整个门卡住。
+  - **未完成的前置**：12 条场景 `review` 全为 `pending`，形状门会拒跑。4.1 之前必须由人逐条复核并改成 `reviewed`。
+  - 顺带修掉一个真 bug：`validateScenes` 不认识 `sharedPages`，把「只有共享分区前史」判成「前史为空」（4 条 ms-* 场景全中）。已改为把 shared 材料计入非空，并加了一条回归用例。
 
 ## 2. 两个对照臂
 
