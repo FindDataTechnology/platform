@@ -271,7 +271,12 @@ export function App() {
         <div className="flex flex-wrap items-center gap-3">
           <SiteMark chars="谦" size="md" />
           <span className="text-lg font-semibold">谦面 Facet</span>
-          <nav className="ml-2 flex gap-2" data-testid="facet-tabs">
+          {/* The entry row wraps: with task-named labels in five languages the
+              public entries plus 创作台 exceed a 390px viewport (es crosses it
+              first), and a non-wrapping row pushes the whole document wider
+              than the screen. Wrapping keeps every entry visible; a scrolling
+              strip would hide the ones that don't fit. */}
+          <nav className="ml-2 flex flex-wrap gap-2" data-testid="facet-tabs">
             {tabs.map((id) => (
               <button
                 key={id}
