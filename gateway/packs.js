@@ -750,7 +750,7 @@ export function createPackRegistry({ file }) {
     // `category` filters the curation column; `author` (the viewer's own
     // email, enforced by the route) widens the unlisted clause so the creator
     // console sees their unpublished packs too.
-    list({ search = "", tag = "", category = "", domain = "", author = "", page = 1, pageSize = 50, viewer = null, locale = "zh" } = {}) {
+    list({ search = "", tag = "", category = "", domain = "", author = "", page = 1, pageSize = 50, viewer = null, locale = "zh", includeUnlisted = false } = {}) {
       const size = Math.min(Math.max(1, Number(pageSize) || 50), 100);
       const pageNum = Math.max(1, Number(page) || 1);
       // Locale track (add-pack-locale-tracks D2/D3): a non-zh request overlays
@@ -764,7 +764,8 @@ export function createPackRegistry({ file }) {
       // coerces author to the viewer's email, but the registry defends the
       // invariant on its own — a stranger's author filter still hides
       // unlisted packs.
-      const widenUnlisted = Boolean(author) && (author === viewer?.email || viewer?.admin === true);
+      const widenUnlisted =
+        (Boolean(author) && (author === viewer?.email || viewer?.admin === true)) || includeUnlisted === true;
       const where = [widenUnlisted ? "1 = 1" : "p.unlisted = 0"];
       const params = [];
       // Private packs: owner sees their own; nobody else's (admin listing goes
@@ -1558,7 +1559,7 @@ export function registerPackRoutes(app, {
   app.get("/api/packs", (req, res) => {
     const user = authRead(req);
     if (!user) return rejectUnauthenticated(req, res);
-    const { search = "", tag = "", category = "", domain = "", author = "", page, pageSize } = req.query;
+    const { search = "", tag = "", category = "", domain = "", author = "", page, pageSize, includeUnlisted } = req.query;
     const payload = registry.list({
       search: String(search),
       tag: String(tag),
@@ -1571,6 +1572,11 @@ export function registerPackRoutes(app, {
       // your own authorship, and the route's identity is the only source.
       author: author === "" ? "" : user.email,
       page, pageSize,
+      // The curation board reads the whole catalogue, unlisted included. The
+      // flag is honoured only for an admin — anyone else gets the ordinary
+      // listing even if they hand-craft the query (visibility is not
+      // negotiable from the client side).
+      includeUnlisted: includeUnlisted === "1" && isAdmin(user),
       viewer: { email: user.email, admin: isAdmin(user) },
       // Display locale (add-pack-locale-tracks B): explicit ?locale= first,
       // then Accept-Language's first tag, then zh. A zh (or absent) request
