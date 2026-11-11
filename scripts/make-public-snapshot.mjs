@@ -120,6 +120,9 @@ const EXCLUDE_PATHS = new Set([
   "docs/spider-heal-fleet-egress-handoff.md", // spider-heal runner egress handoff: tailnet IPs, cluster names, PAT plumbing
   "docs/pack-source-lineage.md", // pack source-ownership matrix: private repo names (fd-craw-private), gitee wiring, packIds, ops accounts
   "docs/handoff-last-four-steps.md", // cross-session handoff: cites the private repo name (fd-craw-private) and branch/PR plumbing; same class as the three handoffs above
+  // 滚版记录：每份都写"哪个 tag 滚到哪个集群"，必然带 hkccr/ccr 内网仓库地址。
+  // 2026-11-11 出片时正是这份新记录打红了 forbidden-pattern 闸——按类排除，别逐份加。
+  "docs/roll-2026-11-11-platform-d35b79b.md",
   // internal deploy plumbing
   "Makefile", // k8s/argocd deploy wrapper + prod live-service URL
   "Jenkinsfile",
