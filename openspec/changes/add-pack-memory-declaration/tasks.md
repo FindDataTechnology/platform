@@ -9,7 +9,13 @@
 ## 0. 开工前置
 
 - [x] 0.1 确认 paas 是不是活线 — 立变更时：HEAD `a312e5e3d`（13:02），66 个已修改跟踪文件（他人未提交）。**实施期间复测（11-12 18:28）**：HEAD `c09d2905c`（我自己的提交链），262 个已修改跟踪文件 + 一批他人未提交的新文件（`server/fleet-plugins.js`、`lib/pack-plugins.js`、`lib/console-blocks-spec.js` 等）。结论：**这是一棵长期活线**，按 `AGENTS.md` 协定第 1、3 条办——只 `git add` 自己改／新增的文件、不用 `-A`、不 rebase／reset、不在他人未提交的文件里塞改动。实测被这条协定挡住的文件：`server/routes/fleets.js`（16:48）、`server/routes/packs.js`（16:25）、`web/src/**`
-- [ ] 0.2 基线 — `npm test` 记录失败项数量；后续每步以「不多于该数」为绿。**当前口径**：本变更触及的 5 套件 82/82 绿（`test-pack-memory-declaration` / `test-memory-vocabulary-parity` / `test-knowledge-profile-noop` / `test-knowledge-profile` / `test-memory-read-axis`）；全仓基线按既有约定分批跑（40 文件一批，基线 3784 条）。未做整仓基线复核
+- [ ] 0.2 基线 — 「不多于基线」口径。**影响面复核（11-12 收工时）**：查 `pack-memory|pack-manifest|knowledge-profile` 得 46 份套件，逐文件 `timeout 180 node --test`（单进程整跑会互相污染，`test-agent-serving` 已知挂死）：**42 绿 / 3 红 / 1 挂**。
+  - 三红逐条归因，**均在本变更 diff 面之外**（不是「看起来无关」）：
+    - `test-agent-studio.mjs`：断言 `navigate(\`/studio?doc=…replace: true\``，而 `web/src/pages/AgentStudioPage.tsx` 已重构成 `go(…)` 包装（第 110 行 `navigate(to, opts)`）——测试滞后于该文件的重构，与被改文件无交集（本变更没碰 `web/src`）
+    - `test-trading-fleet-consistency.mjs`：断言 `openspec/changes/add-price-supply-and-caliber/tasks.md` 的卡点表覆盖全部未完成项，实测多列了已完成项——另一个变更的文档
+    - `test-official-locale-gate.mjs`：**这条触及我改过的 `lib/pack-manifest.js`**，故直接复算而非推断——对 `docs/fleet-templates/personal-staff-fleet.seed.json`（他人**未跟踪**的新文件）调 `validatePackManifest()`，顶层键 `name,version,description,agents,fleet,i18n`、**无 `memory` 键**、agent 上**无 memory_* 键**，唯一错误 `i18n_must_carry_at`（i18n 为空对象），来自 HEAD 里既有的 `validateLocaleOverlay`。即记忆接线贡献 0 条
+  - 本变更自身 7 套件全绿：`test-pack-memory-declaration` / `test-memory-vocabulary-parity` / `test-pack-memory-noop` / `test-pack-memory-policy` / `test-knowledge-profile-noop` / `test-knowledge-profile` / `test-memory-read-axis`（合计 93 条）
+  - 未做整仓基线复核（606 份文件，按 `paas-unit-lane-batch-run` 的逐文件协议另跑）
 - [ ] 0.3 复述词表边界 — 从 `fd-agent-graph/fd_agent_graph/memory_decl.py` 抄出四轴与枚举到实施笔记（`store.home` 三值、`read.scope` 四值、`write.authority` 二值、`process` 三键 + `EXECUTED_SUBKEYS`）。验收：笔记里每个取值都与该文件逐字一致
 
 ## 1. 形状校验（只读，不落地）
