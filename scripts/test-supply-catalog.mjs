@@ -301,3 +301,89 @@ test("boot pull race: failed first pull retries on 15s backoff until snapshot la
     src.stop();
   }
 });
+
+// ── 契约消费侧的形状校验（retire-wanxing-twin-face 3.2 / 3.3）─────────────────
+//
+// 门面公开面是**借来的上游**：按已发布契约消费，不按好意消费。三种病各一条：
+//   (a) 没有身份字段 → 丢弃并计数，绝不编一个 id 投出去；
+//   (b) 状态类型不符（布尔/数字）→ 丢弃并计数，coerce 会把契约漂移藏起来；
+//   (c) 合规条目的状态原样透传，本面不重写、不塌缩。
+
+test("3.2 (a) 缺 slug 的条目被丢弃且计数，不投影畸形行", async () => {
+  const { base, close } = await listen(app({
+    facadeSource: fakeSource({ snapshot: { agents: [
+      { name: "no-identity", description: "x" },
+      { slug: "  ", name: "blank-identity" },
+      null,
+      { slug: "ok-one", name: "OK", description: "d" },
+    ] } }),
+    anchorSource: fakeSource({ configured: false }),
+  }));
+  try {
+    const { body } = await get(base, "/api/facades-catalog");
+    assert.deepEqual(body.facades.map((f) => f.id), ["ok-one"]);
+    assert.equal(body.dropped, 3, "三个没有身份字段的条目都要计入 dropped");
+    assert.equal(body.coerced, 0);
+  } finally { close(); }
+});
+
+test("3.2 (b) status 类型不符的条目被丢弃（不 coerce 成字符串）", async () => {
+  const { base, close } = await listen(app({
+    facadeSource: fakeSource({ snapshot: { agents: [
+      { slug: "bool-status", name: "B", description: "d", status: true },
+      { slug: "num-status", name: "N", description: "d", status: 3 },
+      { slug: "fine", name: "F", description: "d", status: "serving" },
+    ] } }),
+    anchorSource: fakeSource({ configured: false }),
+  }));
+  try {
+    const { body } = await get(base, "/api/facades-catalog");
+    assert.deepEqual(body.facades.map((f) => f.id), ["fine"]);
+    assert.equal(body.dropped, 2);
+  } finally { close(); }
+});
+
+test("3.2 (c) name/description 缺失回落但计入 coerced（可见降级）", async () => {
+  const { base, close } = await listen(app({
+    facadeSource: fakeSource({ snapshot: { agents: [{ slug: "bare" }] } }),
+    anchorSource: fakeSource({ configured: false }),
+  }));
+  try {
+    const { body } = await get(base, "/api/facades-catalog");
+    assert.equal(body.facades[0].name, "bare", "name 回落 slug");
+    assert.equal(body.facades[0].description, "");
+    assert.equal(body.coerced, 2, "name 与 description 各计一次");
+    assert.equal(body.dropped, 0);
+  } finally { close(); }
+});
+
+test("3.3 状态四态透传：serving/idle/paused 原样，缺失→unknown，无一被抬成 serving", async () => {
+  const { base, close } = await listen(app({
+    facadeSource: fakeSource({ snapshot: { agents: [
+      { slug: "s", name: "S", description: "d", status: "serving" },
+      { slug: "i", name: "I", description: "d", status: "idle" },
+      { slug: "p", name: "P", description: "d", status: "paused" },
+      { slug: "m", name: "M", description: "d" },
+      { slug: "n", name: "N", description: "d", status: null },
+    ] } }),
+    anchorSource: fakeSource({ configured: false }),
+  }));
+  try {
+    const { body } = await get(base, "/api/facades-catalog");
+    const byId = Object.fromEntries(body.facades.map((f) => [f.id, f.status]));
+    // 线上基线（2026-11-13 实测）：GET /api/wanxing/v1/agents 的 18 个条目全部
+    // 没有 status 字段，所以脊柱当前 18/18 走 unknown 兜底——看到"全 unknown"
+    // 是真实状态，不是测试写错。
+    assert.deepEqual(byId, { s: "serving", i: "idle", p: "paused", m: "unknown", n: "unknown" });
+    assert.equal(body.dropped, 0);
+  } finally { close(); }
+});
+
+test("3.3 projectFacadeEntries 是纯函数：不修改入参", () => {
+  const agents = [{ slug: "a", name: "A", description: "d", status: "paused" }];
+  const snap = JSON.stringify(agents);
+  const out = mod.projectFacadeEntries(agents, { asOf: "2026-11-13T00:00:00.000Z" });
+  assert.equal(JSON.stringify(agents), snap);
+  assert.equal(out.facades[0].status, "paused");
+  assert.equal(out.dropped, 0);
+});
