@@ -116,3 +116,41 @@ manager.js；镜像仓的 `CI` lint 车其实**报了同一行**（`manager.js:6
 **功能实证（对准坏的那个本身）**：在 pod 内用与生产同一份 env 起一个 ACP 适配器，让它跑一个**必须用 Bash** 的回合
 （`echo GATE-OK101`）→ **59s 返回 `{"text":"GATE-OK101"}`**。修前这种回合会永久挂住——所以这条证明权限门真的在应答，
 而不是「文件里有那个函数」。探测脚本与工作目录跑完即删；平台 `api/config` 200。
+
+## 8. 后续两项（2026-11-12 18:1x）
+
+### 8.1 令牌轮换：**卡在「铸钥」这一步，不是卡在我们这边**
+
+用户裁决「换吧」。实测三条路都不通：
+
+| 探测 | 结果 |
+|---|---|
+| `GET /api/v1/admin/keys`、`/api/v1/admin/api-keys`（带 `SUB2API_ADMIN_KEY`，从 platform pod 打 127.0.0.1:32080） | **404** |
+| `GET /api/v1/keys`（带 admin key） | 401 |
+| `GET /api/v1/keys`（带 **ACP 令牌**本身，打 `https://token.finddatatech.cloud`） | **401** |
+| 从 runner 打 `http://10.43.207.210:32080` | 000（该 pod 到那个 ClusterIP 不通） |
+
+代码里本来就写死了：`lib/sub2api-admin.js` 头注释 —— *"NO admin-side key creation exists (whole v0.2.x)
+— keys are minted by the deployer in their own panel session (Logto SSO) and pasted into the deploy request"*。
+
+**所以轮换只能由人在面板做**：登录 `token.finddatatech.cloud`（ACP 令牌所属账号）→ 铸新 key（同分组，余额与
+anthropic 车道才延续）→ 旧 key 停用。新值落地后（建议写进 gitignored `paas/.env` 的 `ACP_NEW_TOKEN`），
+剩余步骤：**两个** secret 一起改（`agent-runner-serving-env` 与 `agent-runner-c-env` 各自持有
+`AGENT_RUNNER_ACP_ENV`，只改一个＝半换）→ 重建两个 deployment → 用「必须用 Bash」的 ACP 回合验证 →
+确认旧 key 已失效。回滚＝把旧 secret 值写回并重建。
+
+### 8.2 会话留存：**按龄清理已做（可还原），不是销毁**
+
+- 实测：`/data/.claude-acp` 共 800K；`projects/*.jsonl` 是 harness 侧转录（`session/resume` 用），
+  **平台侧聊天记录不在这里**，清了不会丢用户可见的会话。
+- 语义（代码）：resume 失败 → `session/new` 开新会话，规格明写不得混历史 ⇒ 不串线，只是那个上下文从零开始。
+- 动作：>7 天的 31 个文件（260K：15 debug + 5 projects + 10 todos + 1 shell-snapshot）先打包到
+  `/data/acp-retention/acp-retention-20261112-1016.tgz`（0600、27979 字节），**解包逐文件 `cmp` 验过 31/31 字节一致**
+  才删原件；同时删掉我今天探测产生的两个 `-tmp-*` 会话目录。
+- 结果：800K → 532K，剩 59 个文件，转录只剩今天（11-12）的 7 个；凭据 0 命中；runner 1/1、零重启。
+- **归档 tgz 仍在**（这是可还原的整理，不是销毁）。要彻底删，一条命令即可：
+  `kubectl --context cheap -n fd-prod exec deploy/agent-runner-serving -c runner -- rm -f /data/acp-retention/*.tgz`
+
+### 8.3 顺手修的：`paas/.env` 是 0644
+
+这个文件里有测试账号口令等凭据，同机任何用户可读。已 `chmod 600`（原 0644）。纪律：凡落本地凭据的文件一律 600。
