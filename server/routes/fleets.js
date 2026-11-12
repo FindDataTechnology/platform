@@ -1162,6 +1162,11 @@ export function createFleetRoutes(app, ctx = null) {
         openTurns: openTurns(),
         personaMembers,
         rosterPresetId,
+        // 与 /report 同一条优先级（2026-11-13）：bridge 自报的岗位坐标先认，
+        // 三关校验在 resolveAttribution 里做。派活是幕僚长的日常动作，它所在的
+        // 08:30 正是多舰队 cadence 齐响的窗口，没有自报就只能靠"唯一在飞回合"，
+        // 并发时被拒——那不是安全，是让派活时灵时不灵。
+        selfIdentity: req.body?.selfIdentity ?? null,
       });
       if (attribution.kind === "none" || attribution.kind === "ambiguous") {
         return res.status(409).json({ error: attribution.error });
