@@ -82,6 +82,29 @@ paas 需要的只是「形状合法吗」与「这个团队的生效值是什么
 
 `executed` 的来源是根仓的 `EXECUTED_SUBKEYS`，paas 只透传，不自己判定——否则「谁执行了」会变成第二份真相。
 
+### D7: 整段替换 vs 逐键继承——不合并，但把被顶掉的声明标出来
+
+两条规则同时存在，且**必然**同时存在：
+
+| 面 | 规则 | 出处 |
+|---|---|---|
+| 根仓记忆声明（agent → team → deployment） | 逐键继承，`inherit` 表示继续上溯 | `agent-memory-declaration` |
+| paas `knowledge` 段（cell 默认 → 舰队覆写） | 整段替换：覆写提到该段即整体顶掉 | `member-knowledge-profile` |
+
+paas 的规则有它自己的理由，而且写进了既有契约：「一份部署覆写是它所提到那些段的完整声明，因此可以收紧，但永不悄悄依赖记不全的上一层」。改它 = 改变存量部署的生效值，不在本变更范围。
+
+不合并的代价是同一份声明在两处解析结果可能不同。**补偿**：读面把「被顶掉的声明」标成 `shadowed_by`——
+
+```
+cell 写 scope: shared ，deployment 只写 budget: 700
+  → declared: "shared" · inherited_from: "platform" · effective: "own+shared"
+    · shadowed_by: "deployment"
+```
+
+没有这一列时，算子在管理面看到的是一条看起来正常的 `own+shared`，而它写下的 `shared` 已经不在生效——这正是「声明了但没生效」最难被发现的一种：不是被忽略，是被顶掉。
+
+（词表同步：`read.scope` 的三个取值已与根仓一致；`own` 因无消费方被两端同时排除，见归档变更 `narrow-memory-read-scope`。）
+
 ## Risks / Trade-offs
 
 - **[paas 与根仓语义漂移]** fixture 在 fd-memory 仓里，paas 的校验测试若不复用就分叉。→ paas 侧的用例从同一份 fixture 读（跨仓相对路径），并在 tasks 里写明「根仓改语义，这里先红」。

@@ -22,14 +22,14 @@
 
 ## 2. 等价归一并跑通继承
 
-- [ ] 2.1 `knowledge.memory` ↔ `memory.read` 等价判定 — 验收：`scope` 与 `budget` 两项各一组「等价→归一」「不一致→拒收」；`enabled:false` 等价于 `scope: off`（一组断言）
+- [x] 2.1 `knowledge.memory` ↔ `memory.read` 等价判定 — **已完成**（`server/knowledge-profile.js` + `scripts/test-memory-read-axis.mjs` 18 条）：两拼写逐键比对，不一致拒收 `read_memory_conflict` 并指名两处路径；只一处提到某键不算冲突；`enabled:false` ↔ `scope: off` 双向归一，矛盾组合一律解析为 off
 - [ ] 2.2 继承链 agent → pack → 部署默认 — 验收：三列（声明／来源／生效）在样例 pack 上逐轴断言；未声明轴的来源必须是 `pack` 或部署层，**不得跳过 pack 直接取平台默认**（反向用例：pack 声明 on、agent 不声明 → 生效 on 且来源 pack）
 - [ ] 2.3 存量零改动 — 验收：取一个只写 `knowledge.memory` 的既有 pack，变更前后物化出的成员注入段逐字节相同（比对两段文本，不是「看起来一样」）
 
 ## 3. 读面：四列 + executed
 
-- [ ] 3.1 `server/knowledge-profile.js` 增四列输出 — 验收：任一轴返回 `declared / inherited_from / effective / executed`；`executed` 的值来自根仓 `EXECUTED_SUBKEYS`，paas 不自行判定（代码里能指出唯一来源）
-- [ ] 3.2 坏声明不回落 — 验收：一个含未知 `process` 子键的 pack，预览报错并指名该子键；**对照**：同一 pack 去掉该键后预览正常。两次输出留档
+- [x] 3.1 `server/knowledge-profile.js` 增四列输出 — **读轴已完成**：`describeKnowledgeProfile()` 返回 `declared / inherited_from / effective / executed`，另加 `shadowed_by`（整段替换顶掉声明时）；`EXECUTED_READ_KEYS` 只含 `scope`、`budget`（本仓唯一消费方是 fleet-context 注入梯子），process 轴的 executed 仍待 pack 声明面落地后由根仓语义透传
+- [x] 3.2 坏声明不回落 — 读轴已验证：`describeKnowledgeProfile({read:{scope:"nonsense"}})` 返回 `ok:false` 且 `rows` 为 `undefined`（不留一张填满默认值的表，那会被读成「一切正常」）。process 子键部分待 pack 面落地
 - [ ] 3.3 未执行子键明示 — 验收：声明 `cold_after_days: 90` 后读面 `executed=false` 且出现在未执行清单；声明 `distill: off` 后 `executed=true`
 - [ ] 3.4 管理面渲染 — 验收：e2e 断言页面出现四列表头与至少一行三列有值；窄屏（390px）下四列不重叠、不被裁切（截图比对，不只看断言通过）
 
@@ -42,7 +42,7 @@
 
 ## 5. 兼容与收口
 
-- [ ] 5.1 不声明 `memory` 的 pack — 验收：安装、导出、预览三条路径的输出与变更前逐字节一致（比对文本）
+- [ ] 5.1 不声明 `memory` 的 pack — 验收：安装、导出、预览三条路径的输出与变更前逐字节一致（比对文本）。**部分已验证**：`scripts/test-knowledge-profile.mjs` 29 条既有用例全绿（含缺省即默认、缺省 profile 重新物化）
 - [ ] 5.2 `enabled` 退出 UI 入口 — 验收：UI 不再渲染 `enabled` 开关；API 仍接受 `enabled:false` 并等价于 `scope: off`（一条 API 用例）
 - [ ] 5.3 文档 — 验收：pack 作者文档里给出四轴最小声明示例与「未声明即继承」的一句话说明；示例能被 1.1 的校验接受（用校验器跑一遍文档里的示例）
 - [ ] 5.4 归档前校验 — 验收：`openspec validate add-pack-memory-declaration --strict` 通过；本变更触及的两个 capability（`pack-memory-declaration`、`member-knowledge-profile`）各自 `--type spec --strict` 通过，新能力 Purpose 无 TBD
