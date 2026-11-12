@@ -172,6 +172,40 @@ spec:
 > **常驻**在一直跑的平台 pod 里，而 Job 形态只让它们出现在几分钟的短命 pod 里。所以
 > 「kf 一个开关自洽、archive 天生两个开关」不是偷懒，是凭据形态决定的。
 
+### 4.2 第 ⑥ 件：撤回同意的通知怎么进来（2026-11-13 补，原清单漏了这一件）
+
+开闸只配上面五项，会得到一个**开着但不合规**的通道：客户随时可以在微信里把「同意存档」
+改成不同意，企微会推一条 `MsgType=event, Event=msg_audit_approved` 到应用的「接收消息 URL」。
+这条通知此前在 cell 里**无处可达**——
+
+- 解码逻辑在位：`server/archive/consent-event.js` 的 `applyApprovalEvent`（失效缓存、写跨进程
+  水位、必要时落 `agree_state`）；
+- 但它只被 `server/archive/cli.mjs consent-event`（读 stdin 明文 XML）调用，cell 里没人喂它；
+- 平台确实有一条真验签入口 `/api/bots/webhook/<botId>/<secret>`，可当时适配器
+  `server/bots/wecom.js` 是 `if (MsgType !== "text") return null`，事件被当「非文本」丢掉，
+  路由只回 200 并打一行 `non-text payload ignored`。
+
+后果不是延迟，是**合规**：同意缓存 TTL 5 分钟，撤回之后最多还会继续入库 5 分钟。
+已由 `fix-archive-consent-callback-ingress` 修掉（事件经同一验签入口交给存档侧，只写库与水位；
+存档侧故障不外溢成 5xx）。**开闸时因此多一件必做的事**：
+
+| # | 做什么 | 判据（做不到会怎样） |
+|---|---|---|
+| ⑥ | 把企微自建应用的「接收消息 URL」配成 `https://<平台域名>/api/bots/webhook/<botId>/<secret>`（与 bot 车道同一条），Token / EncodingAESKey 与该 bot 的凭据一致 | 客户撤回同意后库里 `agree_state` 仍是 `agree`，日志里出现 `inbound event msg_audit_approved → {...persisted:false...}` 或干脆出现 `non-text payload ignored` |
+
+验收这一件的最小动作（不需要真客户）：
+
+1. 让运维在客户后台把 URL 配好并点「保存」（企微会先打一次 GET 握手，日志应有
+   `handshake verified and echoed`）；
+2. 用一个测试会话走一次「同意 → 不同意」，然后
+   `SELECT agree_state, updated_at FROM archive_conversation WHERE conversation_id='<群 id>'`
+   并 `SELECT * FROM archive_consent_event`——两处都要跟着变，**不是**等 5 分钟才变；
+3. 反向对照：把应用的 Token 改错一个字符再发一次事件，日志应是
+   `rejected an unverified event`（403），而不是静默 200。
+
+> 这条与第 ⑤ 件是同一类：**代码在位 ≠ 配置在位**。「存档能拉数据」证明不了「撤回能被接住」，
+> 两者的失败长得很不一样——前者是空表，后者是表里有不该有的数据。
+
 
 
 ## 五、开闸后按什么判「真的在工作」
