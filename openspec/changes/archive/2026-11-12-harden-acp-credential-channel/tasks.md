@@ -185,3 +185,11 @@ acp 适配器 4、harness 适配器 20、凭据守卫 7、计费形状 5、空�
 
 **教训（写给自己）**：「删掉一个当前没人用的导入」是一次**对未来的断言**——上游一旦把它用起来，
 这个删除就变成线上故障。合并类操作之后，必须重跑**覆盖被改文件真实代码路径**的套件，而不是只看「能不能加载」。
+
+**§9 上产（2026-11-12 19:1x，镜像 `sha-c580986`）**：源 paas `28307e589`；快照 `c580986`；
+ccr digest `sha256:e46081d337dbbb1ef26ff91c660abac14e1ec2b02eaf403bd19cdf073a959c27`（与节点验过的 hkccr digest 逐字相同）。
+节点预验五条：manager 加载 OK、`billingKeyFromHome` 导入+用法各 1 处、权限门 2 处、`acp-config-dir.js` 在片内。
+GitOps `8b29060`（基 `0655cf0`）；Argo 对齐后两台新 pod（`agent-runner-serving-5fcd88447c`、`agent-runner-c-868c7c6df7`）
+各 `1/1 Running`、**零重启**；in-pod 复核两台均为 `billing=2 gate=2 guard=yes`；平台 `api/config` 200。
+（注：`rollout status` 在 ReplicaSet 交替瞬间会先说成功而 `get pods` 还显示旧 pod——**判据必须是
+Deployment 的 `updatedReplicas`/镜像字段 + pod 的 age**，别只看 rollout status。）
