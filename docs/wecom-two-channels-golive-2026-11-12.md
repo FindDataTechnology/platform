@@ -84,6 +84,50 @@ Deployment env + Secret。键名同一套（代码读的就是这些）：
 顺序建议：**kf 先开**（只要三个键，验证的是 token 与解析），archive 后开（多一道私钥 + 出口 IP +
 员工同意，任一处不对 `activate --check` 会点名）。两者都先在单个 cell 上开、跑够一天再放大。
 
+### 4.1 一个必须提前知道的差别：kf 自己会跑，archive 不会
+
+两条通道的驱动方式**不一样**，照同样的方式开会出现「开着但一动不动」：
+
+| 通道 | 谁在周期性调它 | 依据 |
+|---|---|---|
+| kf | **进程内调度器**，`server.js` 里 `maybeStartKfSyncJob` 挂的；`KF_SYNC_ENABLED=1` 即自跑 | `server/archive/kf/scheduler.js`（串联定时器而非 `setInterval`，慢一轮不会叠加） |
+| archive | **没有任何进程内调度**。`cli.mjs pull` 的注释原文：「这是 sidecar 的定时入口（cron / systemd timer）」 | `server/archive/cli.mjs:231` |
+
+所以 archive 在 cell 里开闸，必须**同时**给一个 CronJob（仓里已有同型先例：
+`all-services/prod/registry-credential-renewal.yaml` 就是用平台镜像跑 `node /app/scripts/…`）：
+
+```yaml
+# 与 Secret/env 同一次提交里落地；单独提前建会让它每 5 分钟失败一次
+apiVersion: batch/v1
+kind: CronJob
+metadata: { name: wecom-archive-pull, namespace: fd-prod }
+spec:
+  schedule: "*/5 * * * *"          # 官方保留 5 天，5 分钟一轮的余量足够
+  concurrencyPolicy: Forbid        # 一轮没跑完不许叠下一轮
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: pull
+              image: ccr.ccs.tencentyun.com/law-bench/platform:sha-240c595
+              command: ["node", "/app/server/archive/cli.mjs", "pull"]
+              # env 与 platform 那两处同源（Secret + configmap），私钥与 SDK 用只读挂载
+```
+
+配套还建议一个 `patrol`（同样每 5 分钟，`--deliver` 才投告警）：**没有它，「没人拉」这件事没人说**
+——`patrol` 会判 `puller_stalled` / `history_unrecoverable`，但它自己也得有人调。
+两者都退出码非零时 Job 会红，正好当监视信号。
+
+> 另一条路是给 archive 也加进程内调度（像 kf 那样），这样不用 CronJob。代价是要改代码、
+> 重出一片镜像、再滚一次；而 sidecar 形态本来就是靠 cron，保持外部调度也算一致性更好。
+> 这是设计取舍，**我没有替你做**——要改成进程内，说一句我按 OpenSpec 立个变更。
+
+
 ## 五、开闸后按什么判「真的在工作」
 
 | 面 | 判据 |
