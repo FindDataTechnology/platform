@@ -18,6 +18,23 @@ export const MAX_CUSTOMER_BATCH = 100; // 官方 batchget 单次上限
 export const MAX_TEXT_BYTES = 2048; // 官方 text.content 上限（按 UTF-8 字节）
 // 运维护栏，不是官方上限：单个媒体超过它就有理由怀疑不是一份"客户发来的附件"。
 export const MAX_MEDIA_BYTES = 64 * 1024 * 1024;
+
+// ── 上行（发文件）的官方口径 ────────────────────────────────────────────────
+// 出处：企业微信文档「微信客服 → 发送消息」(path/94677) 与「素材管理 → 上传临时素材」
+// (path/90389)，2026-11-13 核对原文：
+//   · 上传：POST /cgi-bin/media/upload?access_token=&type=file，multipart 字段名 `media`
+//   · 返回 media_id **3 天内有效**；普通文件 ≤ 20MB；所有文件必须 > 5 字节
+//   · 发送：POST /cgi-bin/kf/send_msg，`{touser, open_kfid, msgtype:"file", file:{media_id}}`
+//   · 同一页还写明两件事，实现时必须记住（见下方常量与 reply.js 注释）：
+//       ① 客户主动发消息后 48 小时内，企业最多可发 5 条；
+//       ② 「接口返回成功不代表消息最终发送成功」——要另看发送失败事件回调。
+export const UPLOAD_MAX_BYTES = 20 * 1024 * 1024;
+export const UPLOAD_MIN_BYTES = 6; // 官方：必须大于 5 个字节
+export const MEDIA_ID_TTL_MS = 3 * 24 * 60 * 60 * 1000; // 官方：media_id 3 天内有效
+// 客户主动发言后 48 小时内最多可发 5 条（同页原文）。v1 只在结果里回报"本窗口已发 N 条"，
+// 不在本地硬拦：官方是否会因第 6 条直接拒，需要用真凭据打一次才敢写死。
+export const WINDOW_MAX_SENDS = 5;
+
 const TOKEN_REFRESH_MARGIN_MS = 5 * 60 * 1000;
 const DEFAULT_TIMEOUT_MS = 10_000;
 
@@ -184,6 +201,56 @@ export function createKfClient({
       }
       throw err;
     }
+  }
+
+  /**
+   * 带令牌的 multipart 调用（上传临时素材）。与 `callJson` 的唯一差别是请求体，
+   * 但也正因为这个差别，它**不能**复用 callJson：手写 content-type 会把 fetch 生成的
+   * multipart boundary 覆盖掉，服务端读不到字段，表现为"上传了但没 media_id"。
+   */
+  async function callForm({ op, path, query = {}, form, retried = false }) {
+    const t = await token({ force: retried });
+    const url = new URL(path, baseUrl);
+    for (const [k, v] of Object.entries({ ...query, access_token: t })) {
+      if (v !== undefined && v !== null && v !== "") url.searchParams.set(k, String(v));
+    }
+    // 不设 content-type：multipart 的 boundary 必须由 fetch 自己生成。
+    const init = { method: "POST", body: form };
+    if (timeoutMs > 0 && typeof AbortSignal?.timeout === "function") {
+      init.signal = AbortSignal.timeout(timeoutMs);
+    }
+
+    let resp;
+    try {
+      resp = await fetchImpl(url.toString(), init);
+    } catch (err) {
+      throw new KfApiError({
+        errcode: -1,
+        errmsg: redact(`网络失败：${err?.message || err}`, secrets()),
+        op,
+      });
+    }
+    let data;
+    try {
+      data = await resp.json();
+    } catch {
+      throw new KfApiError({
+        errcode: -3,
+        errmsg: `响应不是 JSON（HTTP ${resp.status ?? "?"}）`,
+        op,
+      });
+    }
+    const errcode = Number(data?.errcode ?? 0);
+    if (errcode !== 0) {
+      const err = classifyKfError({ errcode, errmsg: redact(data?.errmsg, secrets()), op });
+      // 与 callWithToken 同一条纪律：票失效只重试一次。
+      if (err instanceof KfTokenError && !retried) {
+        cache = { token: "", expiresAt: 0 };
+        return callForm({ op, path, query, form, retried: true });
+      }
+      throw err;
+    }
+    return data;
   }
 
   /**
@@ -395,6 +462,64 @@ export function createKfClient({
         op: "send_msg",
         path: "/cgi-bin/kf/send_msg",
         body: { touser, open_kfid: kfid, msgtype: "text", text: { content: body } },
+      });
+      return { msgId: String(data.msgid || "") };
+    },
+
+    /**
+     * 上传临时素材，拿到 `media_id`。
+     *
+     * 与发送**分开**是刻意的：上传失败要重传，发送失败只要重发——合成一个方法就分不清。
+     * 上传本身是对外副作用（腾讯侧产生对象、占配额），所以体积闸必须在发请求之前。
+     *
+     * 返回 `{ mediaId, createdAt }`；`mediaId` 3 天内有效（官方口径见文件头常量注释）。
+     */
+    async uploadMedia({ mediaType = "file", fileName = "", buffer } = {}) {
+      const type = String(mediaType || "file").trim() || "file";
+      const bytes = buffer?.length ?? 0;
+      if (!bytes) {
+        throw new KfApiError({ errcode: -20, errmsg: "文件为空", op: "upload_media" });
+      }
+      // 官方两条硬线：> 5 字节，普通文件 ≤ 20MB。在本地拒绝，免得把一个"必然被拒"
+      // 的请求打出去，让排查的人去查凭据和网络。
+      if (bytes < UPLOAD_MIN_BYTES) {
+        throw new KfApiError({
+          errcode: -21,
+          errmsg: `文件 ${bytes} 字节，小于官方最小 ${UPLOAD_MIN_BYTES} 字节`,
+          op: "upload_media",
+        });
+      }
+      if (type === "file" && bytes > UPLOAD_MAX_BYTES) {
+        throw new KfApiError({
+          errcode: -22,
+          errmsg: `文件 ${bytes} 字节，超过官方上限 ${UPLOAD_MAX_BYTES}`,
+          op: "upload_media",
+        });
+      }
+
+      const name = String(fileName || "").trim() || `upload.${type}`;
+      const form = new FormData();
+      form.append("media", new Blob([buffer]), name);
+
+      let data = await callForm({ op: "upload_media", path: "/cgi-bin/media/upload", query: { type }, form });
+      if (!data?.media_id) {
+        throw new KfApiError({ errcode: -23, errmsg: "上传未返回 media_id", op: "upload_media" });
+      }
+      return { mediaId: String(data.media_id), createdAt: Number(data.created_at || 0) };
+    },
+
+    /** 以已上传的 `media_id` 发送文件。字段形状见文件头常量注释（path/94677）。 */
+    async sendFile({ externalUserId, openKfId, mediaId }) {
+      const touser = String(externalUserId || "").trim();
+      const kfid = String(openKfId || "").trim();
+      const id = String(mediaId || "").trim();
+      if (!touser) throw new KfApiError({ errcode: -30, errmsg: "缺少 external_userid", op: "send_msg" });
+      if (!kfid) throw new KfApiError({ errcode: -31, errmsg: "缺少 open_kfid", op: "send_msg" });
+      if (!id) throw new KfApiError({ errcode: -32, errmsg: "缺少 media_id", op: "send_msg" });
+      const data = await callWithToken({
+        op: "send_msg",
+        path: "/cgi-bin/kf/send_msg",
+        body: { touser, open_kfid: kfid, msgtype: "file", file: { media_id: id } },
       });
       return { msgId: String(data.msgid || "") };
     },

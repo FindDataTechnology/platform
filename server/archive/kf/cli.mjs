@@ -21,7 +21,8 @@ import { DatabaseSync } from "node:sqlite";
 import { createKfClient } from "./api.js";
 import { runKfPullCycle } from "./ingest.js";
 import { runKfDoctor, kfDoctorLine } from "./doctor.js";
-import { replyWindow, sendReply, lastCustomerMessageAt } from "./reply.js";
+import { replyWindow, sendReply, sendFileReply, lastCustomerMessageAt } from "./reply.js";
+import { inspectUpload } from "./upload-guard.js";
 import { kfInbox } from "./inbox.js";
 import { pullKfMedia, fileWriter } from "./media.js";
 import {
@@ -136,12 +137,58 @@ if (cmd === "doctor") {
   // 对外动作：默认只演算不发。要真发必须显式 --confirm。
   const rest = process.argv.slice(3);
   const confirm = rest.includes("--confirm");
+  const filePath = arg("file", "");
   const words = rest.filter((a) => !a.startsWith("--"));
   const externalUserId = words.shift() || "";
   const content = words.join(" ");
   const kfid = arg("kfid", process.env.KF_OPEN_KFID || "");
+
+  // 发文件：与正文互斥，走同一条窗口判定；演练时**不上传**（上传即产生对外副作用）。
+  if (filePath) {
+    if (!externalUserId) {
+      process.stderr.write("用法：reply <external_userid> --file <路径> [--kfid kfX] [--root 目录] [--confirm]\n");
+      process.exit(2);
+    }
+    const db = openDb();
+    const allowedRoot = arg("root", process.env.KF_MEDIA_DIR || process.cwd());
+    const inspected = inspectUpload({ filePath, allowedRoot });
+    if (!inspected.ok) {
+      process.stderr.write(`未发送：${inspected.reason}\n`);
+      process.exit(1);
+    }
+    const window = replyWindow({
+      lastCustomerAt: lastCustomerMessageAt(db, `${kfid}|${externalUserId}`),
+    });
+    if (!confirm) {
+      print({
+        dryRun: true,
+        to: externalUserId,
+        openKfId: kfid,
+        file: { path: inspected.realPath, name: inspected.name, bytes: inspected.bytes },
+        window,
+      });
+      process.stderr.write("未上传也未发送（演练）。确认要发给真实客户请加 --confirm\n");
+      process.exit(0);
+    }
+    if (!config.corpId || !config.secret) {
+      process.stderr.write("缺少 KF_CORPID / KF_SECRET\n");
+      process.exit(2);
+    }
+    const res = await sendFileReply({
+      db,
+      client: makeClient(config),
+      openKfId: kfid,
+      externalUserId,
+      filePath: inspected.realPath,
+      allowedRoot,
+    });
+    print(res);
+    process.exit(res.ok ? 0 : 1);
+  }
+
   if (!externalUserId || !content) {
     process.stderr.write("用法：reply <external_userid> <正文> [--kfid kfX] [--confirm]\n");
+    process.stderr.write("      reply <external_userid> --file <路径> [--root 目录] [--confirm]\n");
     process.exit(2);
   }
   const db = openDb();
