@@ -12,25 +12,37 @@
 
 ## 3. 采集链路携带分段（默认不影响旧路径）
 
+> **阻塞（2026-11-13 实测，非推测）**：采集链路的代码在本仓**没有任何 ref 上**。
+> `server/voice-capture.js`、`scripts/test-voice-capture-{chunks,merge,budget,web,e2e,mobile}.mjs`、
+> `web/src/lib/capture-api.ts` 只以**未跟踪文件**的形式存在于主工作树
+> `/Users/chengsishi/finddata/paas`（mtime 2026-11-12 08:57–09:33，该树当时 5074 项脏）。
+> 按多会话协定「只 add 自己的文件」，我不能把这批未提交文件卷进本变更的提交；搬进落地分支再提交，
+> 等于把别人的在途工作记成我的。**前置件**：先由采集链路把 `add-voice-capture-lane` 的代码提交并推送。
+> 之后本节三条按原计划直接可做——服务端归一/降级已就绪（第 2 组），缺的只是把 `speaker` 落库。
+
 - [ ] 3.1 采集分片请求转写时带分段开关，并把 `segments` 落到分段记录（新增可空 `speaker`/`startMs`/`endMs`）；验证=跑一段双人音频的采集，库里分段行数 = 分片数，`speaker` 非空且标注与任务 1.2 的观察一致
 - [ ] 3.2 归并按偏移对齐、以文本为准校对，成员为「说话人 + 文本」的片段序列；上游分段与文本不一致时退整段并记原因；验证=既有归并用例（不重不漏/边界不吞字/静音片不产空行）仍全绿，新增一条「分段错位」用例断言退货而非硬拼
 - [ ] 3.3 导出与入房消费同一份分段：有标签时在段边界体现换人，全未知时输出与今天的纯文本线逐字相同；验证=两种形态各一条断言，后者与改造前的快照逐字比对
 
 ## 4. 身份归属（只有两个合法来源）
 
-- [ ] 4.1 归属函数：输入（采集流标识 + 本场证据）→ 输出（`personId | null`、等级 `session|bound|anonymous`、`reason`），纯函数、无 I/O；验证=真值表用例覆盖三类证据与「无证据」分支，且断言函数内部不读取任何音频特征
-- [ ] 4.2 **按流归属（主路，见 design D8）**：每路采集流绑定一个参与者/席位，`speaker` 由**流的来源**直接得出，不做任何声音分析；验证=两路采集同场录音，归并产物中两段分别标到对应的人，且断言实现里不存在任何音频特征比对调用
-- [ ] 4.3 `session` 来源：本场声明被接受后该流归给声明人，且**只在本场有效**；验证=同一参与者在下一场会话中重新变回 `anonymous`
-- [ ] 4.4 负向守卫：不得调用任何声纹/音色比对；不得把上一场的归属带入本场；验证=`grep` 断言归属模块不引用任何声纹服务，且跨会话用例结果为 `anonymous`（先证明这条用例能红：注入「复用上场的映射」应使它失败）
-- [ ] 4.5 混录场景如实失败：一个房间只有一路麦时，无法按人归属，全部落 `anonymous` → `needs_confirmation`；验证=单流混录用例断言没有任何一段被标成具体某人，且产物进入待确认（MUST NOT 用意图匹配补足）
+- [x] 4.1 归属函数：输入（采集流标识 + 本场证据）→ 输出（`personId | null`、等级 `session|bound|anonymous`、`reason`），纯函数、无 I/O；验证=真值表用例覆盖三类证据与「无证据」分支，且断言函数内部不读取任何音频特征——落在 `gateway/zhiyu/voice-attribution.js`（与消费侧同目录），输出字段是路由已有的 `memberId`（房间成员），与转写响应的 `speaker`（上游聚类标签）刻意分开命名；真值表含「本场声明与席位绑定同时存在 → 声明赢」（会议室会被借用，本次事实更新），并断言空串/非字符串/对象都不是一个人，以及无 `streamId` 的流一律 `anonymous`（归属无处可挂就不能挂）
+- [x] 4.2 **按流归属（主路，见 design D8）**：每路采集流绑定一个参与者/席位，`speaker` 由**流的来源**直接得出，不做任何声音分析；验证=两路采集同场录音，归并产物中两段分别标到对应的人，且断言实现里不存在任何音频特征比对调用——`scripts/test-voice-attribution.mjs` 用两路流各归各人；另有反向用例：给两条流塞同一 `speaker` 标签、同一 embedding、同一 voiceprint，结果与不塞时**逐字段相同**（模块根本不看这些字段），源码守卫再断开注释后 `grep` 声纹/相似度/mfcc/spectrogram 等词全无，且只允许读 `streamId`/`declaredMemberId`/`seatOwnerMemberId` 三个字段
+- [x] 4.3 `session` 来源：本场声明被接受后该流归给声明人，且**只在本场有效**；验证=同一参与者在下一场会话中重新变回 `anonymous`——同一进程、同一 `streamId` 第二次无证据调用返回 `memberId:null` + `anonymous`；模块没有任何可以接收「上一场」的入参
+- [x] 4.4 负向守卫：不得调用任何声纹/音色比对；不得把上一场的归属带入本场；验证=`grep` 断言归属模块不引用任何声纹服务，且跨会话用例结果为 `anonymous`（先证明这条用例能红：注入「复用上场的映射」应使它失败）——**已注入并证明能红**：给模块加一个以 `streamId` 为键的模块级 `Map` 记忆，跨会话用例立刻变红（`pass 0 / fail 1`），还原后 11/11 全绿
+- [x] 4.5 混录场景如实失败：一个房间只有一路麦时，无法按人归属，全部落 `anonymous` → `needs_confirmation`；验证=单流混录用例断言没有任何一段被标成具体某人，且产物进入待确认（MUST NOT 用意图匹配补足）——`mode:"mixed"` 时即使有人声明身份、即使席位有主，一律 `anonymous` + 原因「整个房间只有一路采集」；喂进真 router 后落 `needs_confirmation`，而同一句话的意图**能**命中李四团队的标签——两条并列用例证明「不拿意图补归属」。已注入「混录仍按声明归属」证明这两条会红
 
 ## 5. 接入既有路由（消费侧零重写）
 
-- [ ] 5.1 把归属结果作为 `attribution` 信号喂给 `gateway/zhiyu/voice-router.js`：`session`/`bound` 走默认接收方，`anonymous` 落 `needs_confirmation`；验证=`scripts/test-voice-routing-attribution.mjs` 覆盖四种组合（mention+归属、无 mention+可信归属、无 mention+匿名、归属与意图冲突），断言归属与 `mention` 冲突时 `mention` 仍赢
-- [ ] 5.2 确认归属不进权限/计费/可见性：验证=同一段话在有归属与无归属两种情况下，可见性与权限判定结果逐字相同（两条断言并列）
-- [ ] 5.3 待确认交互只影响本条消息、不形成记忆：验证=连续两条匿名消息各自需要确认，且第二次不会自动套用第一次的选择
+- [ ] 5.1 把归属结果作为 `attribution` 信号喂给 `gateway/zhiyu/voice-router.js`：`session`/`bound` 走默认接收方，`anonymous` 落 `needs_confirmation`；验证=`scripts/test-voice-routing-attribution.mjs` 覆盖四种组合（mention+归属、无 mention+可信归属、无 mention+匿名、归属与意图冲突），断言归属与 `mention` 冲突时 `mention` 仍赢——**消费侧契约矩阵已完成且全绿（11 例）**：四种组合全部覆盖（①mention 赢 ②session→该人团队 ②b bound→该人团队 ③匿名→needs_confirmation 且不被意图顶掉 ④归属赢、候选集不扩大），另加「归属可信但该成员团队不可调 → 仍问人，不退化成广播」与「混录 → needs_confirmation」。**但接线本身仍阻塞**，缺两个本树无法确立的事实：(a) 采集消息进房时携带流标识的字段形状，由未提交的采集链路（`POST /api/voice/captures/:id/room`）产出；(b) 生产房间是否存在带 `ownerMemberId` 的团队对象——`voiceRoute` 接缝收到的 `agents` 是**席位**（`kind=agent|facade`），而 `decideAddressee` 的归属分支要靠团队的 `ownerMemberId` 才能派发。若房间只有席位，每次可信归属都会走「该成员在本房间没有自己的团队」→ **按既有广播征询**，归属等于白算。这条必须先量，不能靠猜
+- [x] 5.2 确认归属不进权限/计费/可见性：验证=同一段话在有归属与无归属两种情况下，可见性与权限判定结果逐字相同（两条断言并列）——`decideAddressee` 的返回对象只有 `recipients/basis/candidates/reason` 四个键（穷举断言），没有任何权限/计费/可见性字段；且一个 `visible:false` 的团队在「有归属」「无归属」两次判定里都进不了 `recipients`、`candidates` 也逐字相同——归属不能把不可见的团队解锁
+- [x] 5.3 待确认交互只影响本条消息、不形成记忆：验证=连续两条匿名消息各自需要确认，且第二次不会自动套用第一次的选择——同一 `attribution` 连打两次，两次结果 `deepEqual` 且都是 `needs_confirmation`：路由器是纯函数，没有任何跨消息状态可以「记住上次点了谁」
 
 ## 6. 文案与验收
+
+> **6.1/6.2 同样阻塞在第 3 组的同一前置件上**：本树没有采集界面（`web/src/lib/capture-api.ts`、
+> `web/src/components/voice/CaptureSession.tsx` 均不存在——它们只在主工作树里以未跟踪文件存在），
+> 所以现在既没有可加的说话人标注文案位，也没有能跑「双人录音 → 采集 → 归并 → 入房」的链路。
 
 - [ ] 6.1 新增的说话人/确认相关字符串走五个 locale 文件（zh-CN、en、es、fr、ja），无硬编码中文；验证=`scripts/test-i18n-coverage.mjs` 或等价检查断言五个文件 key 齐全且非空
 - [ ] 6.2 端到端验收：一段双人会议录音 → 采集 → 归并 → 入房 → 「@无、有可信归属」走该人的团队、「@无、匿名」落待确认；验证=一条 e2e 用例断言两条消息的投递目标与 `route_basis` 取值
