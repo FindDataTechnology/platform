@@ -49,8 +49,8 @@ A deploy request MAY carry an `agents` array naming a non-empty subset of the pa
 
 #### Scenario: The deployer budget override lands in the descriptor
 
-- **WHEN** a deploy request carries a turn-budget override differing from the manifest default, or carries none
-- **THEN** the descriptor records the override as the effective turn budget in the first case and the manifest default in the second, and the override persists as the deployment's initial service config
+- **WHEN** a deploy request carries a per-agent budget override, or the contract declares `budget.turnMinutes`, or neither
+- **THEN** the descriptor records the override in the first case, the declared ceiling in the second, and no budget field in the third (the runner's deployment default applying instead), and any override persists as the deployment's initial service config
 
 #### Scenario: The descriptor carries a key reference, never the key
 
