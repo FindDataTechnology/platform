@@ -89,11 +89,12 @@ test.after(() => mockServer.close());
 
 // ── 1.1 Family metadata table ────────────────────────────────────────────────
 
-test("family table: deepseek ids get 32768 + efforts, both id shapes", () => {
+test("family table: deepseek ids get 32768 + efforts + the measured 1M window, both id shapes", () => {
   for (const id of ["deepseek/deepseek-v4.1-flash", "deepseek-v4.1-flash", "deepseek-v4-pro"]) {
     const meta = llm.modelFamilyMeta(id);
     assert.equal(meta.maxTokens, 32768, id);
-    assert.equal(meta.contextWindow, 128000, id);
+    // 实测值，不是保守猜测：1,000,038-token prompt 在词元车道上正常完成。
+    assert.equal(meta.contextWindow, 1_000_000, id);
     assert.deepEqual(meta.reasoningEfforts, ["low", "medium", "high"], id);
     assert.equal(llm.modelFamilyRank(id), 0, id);
   }
@@ -271,9 +272,16 @@ test("reserved volces sync persists into the override (add-editable-llm-route)",
     assert.equal(result.dryRun, undefined, "the dry-run marker is gone");
     assert.deepEqual(result.added, ["never-seen-model"]);
     assert.equal(result.statuses["dead-volces"].status, "upstream_down");
-    // The override roster seeds from the baked VOLCES_MODELS (13) + the merge.
-    assert.equal(result.rosterSize, 14);
+    // The override roster = the baked VOLCES_MODELS roster + whatever the merge
+    // added. This used to pin the absolute count ("baked 13 + 1 = 14"), which
+    // meant every unrelated edit to the baked roster turned this green test red —
+    // a judgement hung on an unstable number, not on the behaviour under test.
+    // The invariant that actually matters: the merge ADDS to the baked set (it
+    // must not replace it), and the whole roster is what gets persisted.
+    assert.ok(result.rosterSize > result.added.length, "merge adds to the baked roster, not replaces it");
     const override = llm.getVolcesOverride();
+    assert.equal(override.models.length, result.rosterSize, "the override persists the whole roster");
+    assert.ok(override.models.some((m) => m.id === "deepseek-v4.1-flash"), "a baked model survives the merge");
     assert.ok(override.models.some((m) => m.id === "never-seen-model"), "serving id persisted");
     assert.equal(override.discovery["dead-volces"].status, "upstream_down");
   } finally {
@@ -343,7 +351,10 @@ test("updateProvider replaces the roster with family-table fallbacks", () => {
   assert.deepEqual(models[0], {
     id: "deepseek-v4.1-flash",
     name: "DeepSeek V4.1 Flash",
-    contextWindow: 128000,
+    // 词元 deepseek-v4 车道实测窗口（2026-11-11：prompt=1,000,038 → 200/stop；
+    // 更大时先撞 8MB 请求体上限）。曾写 128000，会把 dsh/pi-ai 的输出预算压到
+    // 128 个 token，回合静默空转。
+    contextWindow: 1_000_000,
     maxTokens: 32768,
     reasoningEfforts: ["low", "medium", "high"],
   });

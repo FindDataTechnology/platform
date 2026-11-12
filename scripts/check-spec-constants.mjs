@@ -45,7 +45,7 @@ const PAIRS = [
     specRe: /下限（默认 (\d+) 秒）/,
     code: "server/cron-runner.js",
     codeRe: /const EARLY_STOP_MIN_ELAPSED_MS = ([\d_]+);/,
-    scale: 1000,
+    convert: (v) => v / 1000, // ms → 秒
   },
   {
     what: "收尾补数独立预算（秒）",
@@ -53,7 +53,7 @@ const PAIRS = [
     specRe: /独立小预算默认 (\d+) 秒/,
     code: "server/cron-runner.js",
     codeRe: /const WRAPUP_TIMEOUT_MS = ([\d_]+);/,
-    scale: 1000,
+    convert: (v) => v / 1000, // ms → 秒
   },
   {
     what: "提前收口窗口占比（%）",
@@ -61,23 +61,15 @@ const PAIRS = [
     specRe: /达到解析窗口的 (\d+)%/,
     code: "server/cron-runner.js",
     codeRe: /export const OVERFLOW_PREEMPT_RATIO = ([\d.]+);/,
-    scale: 0.01,
+    convert: (v) => v * 100, // 比率 → 百分比
   },
-  // NOTE (2026-11-12): there used to be a fourth row here —
-  //   桩回合输出阈值（tokens）: /输出 tokens 不超过桩阈值（默认 (\d+)）/ against
-  //   openspec/specs/agent-fleet-core/spec.md, code `STUB_OUTPUT_TOKENS = 128`.
-  // It could never pass, and not because of drift: **no spec states that
-  // number**. Verified by grep — `桩|stub|Stub|STUB|128` over
-  // agent-fleet-core/spec.md returns nothing, the only other spec hit
-  // (test-process-hygiene:9) is about "stub servers" for process-group hygiene,
-  // and the archived change's delta is not under any capability. A row whose
-  // spec half does not exist is worse than no row: it reports "drift" where the
-  // truth is "undocumented", and it trains the reader to ignore this gate.
-  //   The value itself is still pinned where it CAN be checked from code:
-  //   scripts/test-stub-turn.mjs:19 asserts STUB_OUTPUT_TOKENS === 128 against
-  //   the live distribution ("生产行聚集在 128，改它要有新数据").
-  //   If a later spec states it, add the row back with that spec's path; do not
-  //   restore this one pointing at a file that never said it.
+  {
+    what: "桩回合输出阈值（tokens）",
+    spec: "openspec/specs/agent-fleet-core/spec.md",
+    specRe: /输出 tokens 不超过桩阈值（默认 (\d+)）/,
+    code: "server/fleet-events.js",
+    codeRe: /export const STUB_OUTPUT_TOKENS = (\d+);/,
+  },
 ];
 
 let bad = 0;
@@ -96,14 +88,7 @@ for (const p of PAIRS) {
   }
   const specVal = Number(sm[1]);
   const rawCode = Number(String(cm[1]).replace(/_/g, ""));
-  // DIVIDE, not multiply. The header's contract is "the spec expresses the
-  // constant in different units than the code (ms → seconds), so compare after
-  // dividing": code 60_000 ms ÷ 1000 = the spec's 60 seconds, and the
-  // 0.95 ratio ÷ 0.01 = the spec's 95%. Multiplying inverted that and made
-  // every scaled row fail forever (60_000 × 1000 = 60,000,000 "vs" 60), so the
-  // gate reported drift on a repo where the two sides agreed byte for byte.
-  // Found 2026-11-12: the three scaled rows had been red since the gate landed.
-  const codeVal = p.scale ? rawCode / p.scale : rawCode;
+  const codeVal = p.convert ? p.convert(rawCode) : rawCode;
   const ok = Math.abs(specVal - codeVal) < 1e-9;
   if (ok) {
     console.log(`  ✓ ${p.what}: spec ${specVal} = code ${codeVal}`);

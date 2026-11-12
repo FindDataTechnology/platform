@@ -273,6 +273,7 @@ function RetrievalSection() {
       .catch(() => setLoadError(true));
   };
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: intentional, same as the `[enabled]` effect above — `load` is redefined per render, so depending on it would refetch on every render; this is the mount-time read.
   useEffect(() => {
     load();
   }, []);

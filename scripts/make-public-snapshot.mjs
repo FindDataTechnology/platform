@@ -120,6 +120,9 @@ const EXCLUDE_PATHS = new Set([
   "docs/spider-heal-fleet-egress-handoff.md", // spider-heal runner egress handoff: tailnet IPs, cluster names, PAT plumbing
   "docs/pack-source-lineage.md", // pack source-ownership matrix: private repo names (fd-craw-private), gitee wiring, packIds, ops accounts
   "docs/handoff-last-four-steps.md", // cross-session handoff: cites the private repo name (fd-craw-private) and branch/PR plumbing; same class as the three handoffs above
+  // 滚版记录：每份都写"哪个 tag 滚到哪个集群"，必然带 hkccr/ccr 内网仓库地址。
+  // 2026-11-11 出片时正是这份新记录打红了 forbidden-pattern 闸——按类排除，别逐份加。
+  "docs/roll-2026-11-11-platform-d35b79b.md",
   // internal deploy plumbing
   "Makefile", // k8s/argocd deploy wrapper + prod live-service URL
   "Jenkinsfile",
@@ -196,6 +199,18 @@ const EXCLUDE_PATHS = new Set([
   // internal ops test: fleet-scheduler fixtures carry tailnet IPs and cluster
   // node names (add-fleet-scheduler); same class as the board test above.
   "scripts/test-fleet-scheduler.mjs",
+  // wecom 两线交付的内部运维材料（2026-11-13 禁品扫描拦下 10 处，出片被迫停在闸上）：
+  //   · wecom-two-channels-golive 写的是我们自己的开闸记录——pod 落在 cheap-7、
+  //     hkccr/ccr 两个内网仓库与 digest；
+  //   · archive-sidecar-activate 与 personal-staff-runbook 同类（内部 registry、tailnet IP）；
+  //   · test-kf-api / test-kf-doctor 的夹具里写着我们真实的出口公网 IP（运维要拿它加白名单）。
+  // 真源在私有仓，全是内部文档与内网测试，公开树既跑不了也读不得——按类排除，
+  // 不逐处改字符串（改字面量会让"要拿这个 IP 去加白名单"这条断言失去意义）。
+  "docs/wecom-two-channels-golive-2026-11-12.md",
+  "docs/archive-sidecar-activate.md",
+  "docs/personal-staff-runbook.md",
+  "scripts/test-kf-api.mjs",
+  "scripts/test-kf-doctor.mjs",
   // internal leak-guard test (add-product-intro-team): its FORBIDDEN list is
   // itself the leak — the regex literals spell out internal repo/credential
   // words so a reader of the public drop could enumerate them. The guard stays
@@ -291,6 +306,10 @@ const EXCLUDE_PREFIXES = [
 
 const EXCLUDE_GLOBS = [
   "HANDOFF-*.md", // cross-session handoffs: live host facts, paths, deploy plumbing
+  "docs/roll-*.md", // 上产记录：内部镜像仓地址、快照 sha、relay 时刻、回滚 tag。
+                   // 与 deploy-record / personal-agent-status 同一类（状态与上产记录天然写内部
+                   // 路径，作者很难自觉排除）——2026-11-11 由 docs/roll-…-d35b79b.md:69 的
+                   // hkccr 行触发禁品扫描拦下，故按前缀整体排除，不再逐个补名单。
   "scripts/probe-*.mjs", // live probes against company deployments
   "scripts/verify-*live*.mjs", // live verification against company deployments
   "scripts/push_audit_to_wire.py", // internal metering bridge (tailnet fd-wire endpoint)

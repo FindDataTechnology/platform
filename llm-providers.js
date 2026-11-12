@@ -44,7 +44,7 @@ export const RESERVED_IDS = new Set(["volces"]);
 // well-known ids the selector can offer immediately. The real discovered list
 // arrives later via dsh-llm's discoverModels() (out of scope for the CRUD path).
 const DEFAULT_MODELS = [
-  { id: "deepseek-v4-pro", name: "DeepSeek V4 Pro", contextWindow: 128000, maxTokens: 8192 },
+  { id: "deepseek-v4-pro", name: "DeepSeek V4 Pro", contextWindow: 1_000_000, maxTokens: 8192 },
 ];
 
 // ── Model family metadata (add-llm-model-discovery, design D5) ───────────────
@@ -70,7 +70,10 @@ export const MODEL_FAMILY_DEFAULTS = Object.freeze({
 // dsh-profile's declaredEfforts: a wrong `false` hides a control, a wrong map
 // is a dispatch error).
 const MODEL_FAMILIES = [
-  { prefix: "deepseek-v4", rank: 0, maxTokens: 32768, reasoningEfforts: IDENTITY_EFFORTS },
+  // 词元 deepseek-v4 车道的窗口是**实测**的 1M（2026-11-11：prompt=1,000,038 → 200/stop；
+  // 更大时先撞 8MB 请求体上限）。声明 128k 会把 dsh/pi-ai 的输出预算压成个位数——
+  // 线上就是 720 个 MCP 工具（≈15.9 万 token）> 12.8 万 → 每回合只剩 128 个 token。
+  { prefix: "deepseek-v4", rank: 0, maxTokens: 32768, contextWindow: 1_000_000, reasoningEfforts: IDENTITY_EFFORTS },
   { prefix: "deepseek", rank: 0, maxTokens: 32768 },
   { prefix: "glm-5.3-flash", rank: 1, maxTokens: 32768 },
   { prefix: "glm", rank: 1 },
@@ -86,7 +89,7 @@ function familyFor(id) {
 export function modelFamilyMeta(id) {
   const f = familyFor(id);
   return {
-    contextWindow: MODEL_FAMILY_DEFAULTS.contextWindow,
+    contextWindow: f?.contextWindow ?? MODEL_FAMILY_DEFAULTS.contextWindow,
     maxTokens: f?.maxTokens ?? MODEL_FAMILY_DEFAULTS.maxTokens,
     reasoningEfforts: [...(f?.reasoningEfforts ?? MODEL_FAMILY_DEFAULTS.reasoningEfforts)],
   };

@@ -67,17 +67,14 @@ if [ ${#carried[@]} -gt 0 ]; then
     exit 0
   fi
   git add -- "${carried[@]}"
-  # Author default is a ROLE identity, not a person. This script lands commits
-  # in the PUBLIC mirror, so a personal handle/address here would publish
-  # identity data with every such commit — and the public-snapshot gate agrees:
-  # its forbidden-pattern scan classifies the maintainer's account digits as
-  # "personal identifier" and only allowlists the two spec-mandated public
-  # surfaces (the facet footer and its spec). Callers who want their own
-  # identity can still set GIT_AUTHOR_NAME / GIT_AUTHOR_EMAIL.
-  # (Do not quote the account digits here to explain the rule: this file is
-  # scanned too, and a comment that names them trips the very pattern.)
-  git -c user.name="${GIT_AUTHOR_NAME:-fd-mirror-ci}" -c user.email="${GIT_AUTHOR_EMAIL:-ci@finddatatech.cloud}" \
-    commit -q -m "ci: 保留镜像仓自维护的 workflow（快照强推前带上）"
+  # 身份不许写死在脚本里（本脚本会进公开快照：硬编码的个人姓名/邮箱会被
+  # 快照 scrubber 拒收，2026-11-11 实测）。有 env 就带上，没有就用本机已配身份。
+  if [ -n "${GIT_AUTHOR_NAME:-}" ] && [ -n "${GIT_AUTHOR_EMAIL:-}" ]; then
+    git -c user.name="$GIT_AUTHOR_NAME" -c user.email="$GIT_AUTHOR_EMAIL" \
+      commit -q -m "ci: 保留镜像仓自维护的 workflow（快照强推前带上）"
+  else
+    git commit -q -m "ci: 保留镜像仓自维护的 workflow（快照强推前带上）"
+  fi
   echo "→ committed carried workflow(s)"
 else
   echo "→ nothing to carry (snapshot already matches mirror's workflow set)"
