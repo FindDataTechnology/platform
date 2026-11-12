@@ -4295,6 +4295,12 @@
         "enabled": "Activado",
         "unsupplied": "No suministrado"
       },
+      "evidence": {
+        "complete": "Revisado",
+        "stale": "Revisión pendiente",
+        "missing": "Sin revisar",
+        "until": "revisado hasta {{date}}"
+      },
       "request": "Solicitar suministro",
       "requested": "Suministro solicitado: {{name}}",
       "requestPending": "Solicitado — pendiente del próximo suministro",

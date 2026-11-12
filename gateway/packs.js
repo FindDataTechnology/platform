@@ -2676,7 +2676,15 @@ export function registerPackRoutes(app, {
         try { res.end(); } catch { /* socket already gone */ }
         return;
       }
-      res.status(500).json({ error: "deploy failed", code: "DEPLOY_INTERNAL", detail: String(e?.message || e) });
+      res.status(500).json({
+        error: "deploy failed",
+        code: "DEPLOY_INTERNAL",
+        detail: String(e?.message || e),
+        // The registry rows are written BEFORE this catch runs, so a failed
+        // response must not read as "nothing happened": the caller cannot tell
+        // a retry-apart from a double deploy without this flag.
+        mayHaveLanded: true,
+      });
     });
   });
 

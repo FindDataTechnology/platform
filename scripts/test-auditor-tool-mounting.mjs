@@ -20,7 +20,14 @@ const REPO = new URL("../", import.meta.url).pathname;
 const SURFACES = [
   { name: "fleet-mcp", path: `${REPO}server/fleet-mcp.js`, required: true },
   { name: "fleet-architect-mcp", path: `${REPO}server/fleet-architect-mcp.js`, required: true },
-  { name: "fd-memory", path: `${REPO}../fd-memory/src/mcp.ts`, required: false },
+  // The memory service lives in a SIBLING repo, so this path only resolves when
+  // the checkout sits next to it. In a git worktree elsewhere (e.g.
+  // /tmp/paas-land) `../fd-memory` points at /tmp/fd-memory and the three
+  // memory_* allowlist entries then read as "never mounted" — a location
+  // artefact, not a regression. FD_MEMORY_ROOT lets such a checkout name the
+  // real repo; pointing it at the sibling (or symlinking it into place) keeps
+  // the guard strict instead of weakening it.
+  { name: "fd-memory", path: `${process.env.FD_MEMORY_ROOT ? `${String(process.env.FD_MEMORY_ROOT).replace(/\/+$/, "")}/` : `${REPO}../fd-memory/`}src/mcp.ts`, required: false },
 ];
 
 function mountMap() {

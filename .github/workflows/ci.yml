@@ -94,6 +94,27 @@ jobs:
       - name: Spec ↔ code constants
         run: node scripts/check-spec-constants.mjs
 
+      # Three envelopes, one source (add-pack-bundle-projection 3.3): the bakery
+      # list, the .yizpack files, and the dsh bundle trees are all regenerated
+      # from packs/projections.json. A manifest edited without re-projecting is
+      # exactly the "change one, remember three" drift this gate exists to stop,
+      # and it is cheap (~100ms) because it reads only the repo.
+      - name: Pack projection drift (--check)
+        run: node scripts/project-pack-bundles.mjs --check
+
+      # Ledger is generated from the catalogue (add-curation-evidence-gate 4.2).
+      # The gate owns a MARKED BLOCK only: hand-editing that table fails, while
+      # the human prose around it (first-batch rationale, exclusions) is never
+      # regenerated and never checked.
+      - name: Curation ledger drift (--check)
+        run: node scripts/gen-curation-ledger.mjs --check
+
+      # The same rejection point CI-side (add-curation-evidence-gate 3.2): a
+      # supplied catalogue entry with missing or expired evidence fails here
+      # rather than only at image build. No catalogue in the tree ⇒ exit 0.
+      - name: Curation evidence (blocking)
+        run: node scripts/check-curation-evidence.mjs
+
       - name: Publish surface (snapshot gate)
         if: hashFiles('scripts/make-public-snapshot.mjs') != ''
         env:

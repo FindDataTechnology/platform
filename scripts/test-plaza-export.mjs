@@ -14,6 +14,7 @@ import {
   annotateMcp,
   annotateFacade,
   annotateDataAnchor,
+  buildCatalog,
   buildInfrastructurePage,
   buildMaterialPages,
   lintAiReadable,
@@ -337,6 +338,32 @@ test("data-anchor annotator: DAAS provenance, lint-clean", () => {
   assert.equal(m.provenance.source, "daas-catalog");
   assert.equal(m.anchorKind, "indicator");
   assert.deepEqual(lintAnnotationShape([m]), []);
+});
+
+// Curation evidence must survive the LAST hop — the public catalog json. The
+// serving faces compute it (facet/supply-catalog.attachEvidenceSummary) and the
+// plaza export projects materials field-by-field, so a whitelist that forgets it
+// silently drops the whole dimension between the API and the market.
+test("curation evidence reaches the exported material, projected (no reviewer)", () => {
+  const withEvidence = annotateFacade(
+    mkFacade("law-assistant", {
+      evidence: { state: "complete", licence: "MIT-0", reviewValidUntil: "2027-11-01", reviewedBy: "ops@acme", reasons: ["internal"] },
+    }),
+    genAt,
+    "fixture://facades-catalog",
+  );
+  assert.deepEqual(withEvidence.evidence, { state: "complete", licence: "MIT-0", reviewValidUntil: "2027-11-01" });
+  assert.equal(JSON.stringify(withEvidence).includes("ops@acme"), false, "a public json never carries the reviewer");
+
+  // A material with no evidence carries NO key — not an invented state.
+  const bare = annotateFacade(mkFacade("plain"), genAt, "fixture://facades-catalog");
+  assert.equal("evidence" in bare, false);
+
+  // …and the catalog projection keeps what the annotator produced.
+  const cat = buildCatalog([withEvidence, bare, annotateDataAnchor(mkAnchor("gdp"), genAt, "fixture://data-anchors-catalog")]);
+  const facade = cat.materials.find((m) => m.category === "facade" && m.evidence);
+  assert.deepEqual(facade.evidence, { state: "complete", licence: "MIT-0", reviewValidUntil: "2027-11-01" });
+  assert.equal(cat.materials.filter((m) => "evidence" in m).length, 1, "only the reviewed material carries the key");
 });
 
 test("full export spans five species with counts and material pages", async () => {

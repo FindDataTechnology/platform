@@ -4295,6 +4295,12 @@
         "enabled": "已启用",
         "unsupplied": "未供应"
       },
+      "evidence": {
+        "complete": "审校完整",
+        "stale": "待复审",
+        "missing": "未审校",
+        "until": "复审至 {{date}}"
+      },
       "request": "申请供应",
       "requested": "已申请供应：{{name}}",
       "requestPending": "已申请，等待下一次供应",
