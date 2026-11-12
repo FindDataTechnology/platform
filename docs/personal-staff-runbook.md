@@ -212,10 +212,28 @@ kubectl exec <pod> -c platform -- sh -c 'cd /app && node /data/staff/live-turn.m
 2. **委托轮多久开跑**：`task_*` 从入队到 `lastRun` 的间隔，以及 `queuedBy` 不再全是 `cadence`。
 3. **`/api/ready` 不再因池内等待报 503**：并发排队时 `orphaned` 应为 0（池认领已计入在链）。
 
+**④ 归因来源必须是 `self-report`（2026-11-12 补：这一条曾被我漏掉，代价是重出一次片）**
+
+`GET /api/fleets/:id/turns` 每条回合的 `attribution.source` 取值是 `self-report`（自报，
+最强）/ `turn`（唯一在飞回合）/ `task`（唯一带 sourceTag 的运行中任务）/ `preset`（本回合
+preset，并发时已禁用）/ `ambiguous`|`none`（拒收）。
+
+**判据**：滚版后出的轮次里，`source` 必须是 `self-report`；若仍旧是 `turn`，说明身份没送到
+——别看"归因是对的"就收工，单回合下 `turn` 也会给出正确答案，它掩盖了通道失效。
+
+**为什么第一版会失效（结构性，值得记住）**：`fleet` 在 `SHARED_SATELLITE_SERVERS` 里，一个
+cell 只由 `mcp-satellite-host` 起**一份** stdio 子进程、被所有 runtime 共用。写进成员私有
+patch 的 `env` 没有任何进程会继承（实测三个 `fleet-mcp.js` 子进程的 `FLEET_MCP_*` 全为 0）。
+现役通道是 headers：patch 写 `X-Fleet-{Fleet-Id,Member-Id,Persona}`，中继逐请求读出来塞进
+`tools/call` 的保留键 `__fleetIdentity`，卫星侧取它。**同一类"想给共用卫星加身份"的改动，
+先问一句：这个配置项有进程会读吗？**
+
 **这一轮已验证过什么（可作为发布的回归基线）**
 
 - `node --test scripts/test-delegation-admission.mjs` → 7/7
-- `node --test scripts/test-fleet-report-lane.mjs scripts/test-member-mcp-patch.mjs` → 55/55
+- `node --test scripts/test-mcp-satellite-host.mjs scripts/test-member-mcp-patch.mjs` → 16/16
+  （含两条新守卫：headers 身份到达卫星 / 伪造 `__fleetIdentity` 被剥掉）
+- `node --test scripts/test-fleet-report-lane.mjs` → 50/50（含三条身份优先级）
 - `node --test scripts/test-agent-delegation-a2a.mjs scripts/test-fair-queue-serial.mjs scripts/test-cluster-tasks.mjs` → 35/35
-- 三次注入都证明能红（并发门 / 自报采纳 / fleet 行 env 注入），备份用唯一名 + `cp` 还原
+- 五次注入都证明能红（并发门 / 自报采纳 / fleet 行 env 注入 / header 写入 / 中继转发），备份用唯一名 + `cp` 还原
 - 驾驶舱走查 `node scripts/walk-cockpit-brief.mjs` → 12/12（五岗、编排视图、KPI 卡「今日要事」「待你拍板」、晨报正文、无 JS 报错）
