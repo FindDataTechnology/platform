@@ -18,7 +18,11 @@
 > `/Users/chengsishi/finddata/paas`（mtime 2026-11-12 08:57–09:33，该树当时 5074 项脏）。
 > 按多会话协定「只 add 自己的文件」，我不能把这批未提交文件卷进本变更的提交；搬进落地分支再提交，
 > 等于把别人的在途工作记成我的。**前置件**：先由采集链路把 `add-voice-capture-lane` 的代码提交并推送。
-> 之后本节三条按原计划直接可做——服务端归一/降级已就绪（第 2 组），缺的只是把 `speaker` 落库。
+>
+> 好处是：契约已经定死了，采集侧要做的只是**落字段**。服务端归一/降级（第 2 组）与归属/接线
+> （第 4/5 组）都已就绪、已挂载、已测。采集归并在入房时按 design D9 写
+> `message.meta.capture = { streamId, mode, declaredMemberId?, seatOwnerMemberId? }`，
+> 归属链路当天就能生效——在此之前 `voiceRoute` 返回 `null`，现存房间零行为变化。
 
 - [ ] 3.1 采集分片请求转写时带分段开关，并把 `segments` 落到分段记录（新增可空 `speaker`/`startMs`/`endMs`）；验证=跑一段双人音频的采集，库里分段行数 = 分片数，`speaker` 非空且标注与任务 1.2 的观察一致
 - [ ] 3.2 归并按偏移对齐、以文本为准校对，成员为「说话人 + 文本」的片段序列；上游分段与文本不一致时退整段并记原因；验证=既有归并用例（不重不漏/边界不吞字/静音片不产空行）仍全绿，新增一条「分段错位」用例断言退货而非硬拼
@@ -34,7 +38,9 @@
 
 ## 5. 接入既有路由（消费侧零重写）
 
-- [ ] 5.1 把归属结果作为 `attribution` 信号喂给 `gateway/zhiyu/voice-router.js`：`session`/`bound` 走默认接收方，`anonymous` 落 `needs_confirmation`；验证=`scripts/test-voice-routing-attribution.mjs` 覆盖四种组合（mention+归属、无 mention+可信归属、无 mention+匿名、归属与意图冲突），断言归属与 `mention` 冲突时 `mention` 仍赢——**消费侧契约矩阵已完成且全绿（11 例）**：四种组合全部覆盖（①mention 赢 ②session→该人团队 ②b bound→该人团队 ③匿名→needs_confirmation 且不被意图顶掉 ④归属赢、候选集不扩大），另加「归属可信但该成员团队不可调 → 仍问人，不退化成广播」与「混录 → needs_confirmation」。**但接线本身仍阻塞**，缺两个本树无法确立的事实：(a) 采集消息进房时携带流标识的字段形状，由未提交的采集链路（`POST /api/voice/captures/:id/room`）产出；(b) 生产房间是否存在带 `ownerMemberId` 的团队对象——`voiceRoute` 接缝收到的 `agents` 是**席位**（`kind=agent|facade`），而 `decideAddressee` 的归属分支要靠团队的 `ownerMemberId` 才能派发。若房间只有席位，每次可信归属都会走「该成员在本房间没有自己的团队」→ **按既有广播征询**，归属等于白算。这条必须先量，不能靠猜
+- [x] 5.1 把归属结果作为 `attribution` 信号喂给 `gateway/zhiyu/voice-router.js`：`session`/`bound` 走默认接收方，`anonymous` 落 `needs_confirmation`；验证=`scripts/test-voice-routing-attribution.mjs` 覆盖四种组合（mention+归属、无 mention+可信归属、无 mention+匿名、归属与意图冲突），断言归属与 `mention` 冲突时 `mention` 仍赢——**已完成并挂载**：`gateway/zhiyu/voice-route.js` 是 `voiceRoute` 接缝的实现，`gateway/index.js` 把 `createVoiceRoute()` 传给 `registerZhiyuRoutes`（源码级挂载断言，防「导出了但没人传」）。契约矩阵 11 例 + 接缝 10 例全绿，既有 zhiyu 房间/路由 5 个套件 38 例全绿。
+  **接线时量到两件事，决定了它不是「传个参数」**：(a) 生产房间**没有团队实体**（`zy_room_members` 无 `owner_member_id`、无 teams 表），`decideAddressee` 的「该成员的团队」在生产里不存在，真实的归属链是 `kind='user'` 的 `ref` → `agent/facade` 席位的 `on_behalf_of`（`store.js:497` 早已用这条 join）；适配器把席位翻译成 `roomTeams{ownerMemberId=onBehalfOf}`，`resolveSeat` 再按 `id` 回到同一席位，**router 一行不改**。(b) 翻译的可调口径必须与旧广播一致：离席席位与已被主人接管的 facade（`presence='listening'`）不可被叫醒。
+  **零变化保证**：没有 `meta.capture` 的消息一律返回 `null`（room-router 文档里的「不是本房间的策略」），所以这段接线在采集链路落字段之前是死代码——已注入「无证据也返回判定」证明这条用例会红
 - [x] 5.2 确认归属不进权限/计费/可见性：验证=同一段话在有归属与无归属两种情况下，可见性与权限判定结果逐字相同（两条断言并列）——`decideAddressee` 的返回对象只有 `recipients/basis/candidates/reason` 四个键（穷举断言），没有任何权限/计费/可见性字段；且一个 `visible:false` 的团队在「有归属」「无归属」两次判定里都进不了 `recipients`、`candidates` 也逐字相同——归属不能把不可见的团队解锁
 - [x] 5.3 待确认交互只影响本条消息、不形成记忆：验证=连续两条匿名消息各自需要确认，且第二次不会自动套用第一次的选择——同一 `attribution` 连打两次，两次结果 `deepEqual` 且都是 `needs_confirmation`：路由器是纯函数，没有任何跨消息状态可以「记住上次点了谁」
 

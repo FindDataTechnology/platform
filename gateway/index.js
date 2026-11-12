@@ -48,6 +48,7 @@ import { isBusinessRole } from "../server/roles.js";
 // wanxing mount 摘挂（unify-wanxing-a2a-face 4.x）：卡片/目录/管理路由的唯一出面
 // 是萬星 facade（wanxing.finddatatech.cloud，fd-wanxing 仓）；platform 域不再挂载。
 import { registerZhiyuRoutes } from "./zhiyu/index.js";
+import { createVoiceRoute } from "./zhiyu/voice-route.js";
 import { registerFleetRoomBridge } from "./fleet-room-bridge.js";
 import { createZhiyuAgentLane } from "./zhiyu/agent-lane.js";
 import { createCellFleetReporter } from "./fleet-cells.js";
@@ -1033,6 +1034,11 @@ const zhiyu = registerZhiyuRoutes(app, {
   callAgent: zhiyuLane.callAgent,
   settleTurn: zhiyuLane.settleTurn,
   cellExport: exportSessionFromCell,
+  // Voice attribution (add-speaker-attribution 5.1, design D9): a capture
+  // message carries its own stream evidence in `meta.capture`; every other
+  // message answers null and keeps the legacy broadcast, so mounting this is a
+  // no-op until the capture lane starts writing that field.
+  voiceRoute: createVoiceRoute(),
   // The /api/zhiyu/* 404 guard is deferred: fleet-room-bridge below mounts
   // more routes under this prefix. zhiyu.registerNotFound() seals the prefix
   // once all of them are mounted (before the cell-proxy catch-all).

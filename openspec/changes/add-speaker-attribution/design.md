@@ -134,6 +134,31 @@ D4**，diarization 只可能产生 `inferred`（需确认），不可能升到 `
 - 因此「混录 + 开口锚点」不作为可交付路径存在；设计上留的位置只有 D4 的
   `inferred`（需确认），而本件不生产 `inferred`。
 
+### D9 — 生产房间没有团队实体，归属靠 `on_behalf_of` 翻译；入房消息自带本路证据
+
+实测（2026-11-13）：`zy_room_members` 没有 `owner_member_id`，也没有任何 teams 表——
+`decideAddressee` 假定的「某成员拥有某团队」在生产房间里**不存在**。房间里真实存在的是
+`kind='user'` 的行（`ref` = 人）与 `kind='agent'|'facade'` 的行（席位，`on_behalf_of` = 其主人）；
+`store.js` 已用这条 join 做过同一件事（「facade/agent seat they own」）。
+
+因此接线不是「传一个参数」，而是一层**翻译**：
+
+- `voiceRoute` 收到的 `agents` 是席位。把席位翻译成 router 认的 `roomTeams`：
+  `ownerMemberId = seat.onBehalfOf`，`id/ref/display` 原样。归属分支于是按「这个人自己的席位」
+  命中，`resolveSeat` 再按 `id` 回到同一个席位——**router 一行不改**。
+- 可调性沿用房间既有口径：`state==='active'`，且 facade 在 `presence==='listening'`（主人已接管）
+  时不可调。这正是旧广播路径的排除规则；翻译层若不一致，「归属派发」会比「广播」更容易叫醒一个
+  已经被人接管的面孔。
+
+**入房消息自带本路证据（新契约）**：路由是按**消息**决策的，采集却是一份多人文档，所以归属的
+粒度必须等于入房消息的粒度——一条消息只描述一个人说的话。采集归并 SHALL 在入房消息上带
+`meta.capture = { streamId, mode, declaredMemberId?, seatOwnerMemberId? }`。
+没有这个字段的消息（打字消息、agent 事件、本契约之前写的行）一律**不受影响**：`voiceRoute`
+返回 `null`，room-router 照旧走既有广播。
+
+**为什么把「没有证据就返回 null」写成硬约束**：它让本件**先上线而零行为变化**——采集链路落
+`meta.capture` 之前，这段接线是死代码，不可能改变任何现存房间的投递。
+
 
 ## Risks / Trade-offs
 
