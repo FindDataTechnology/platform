@@ -759,7 +759,14 @@ try {
   }
 
   console.log(
-    `\n✓ snapshot ready: ${OUT}\n  next: follow docs/opensource-release.md §发布.`,
+    `\n✓ snapshot ready: ${OUT}\n` +
+      // A snapshot pushed to the IMAGE MIRROR must first regain the workflow
+      // this generator deliberately excludes — a force push otherwise deletes
+      // the mirror's only publish path, silently (lost three times; openspec
+      // seed-mirror-workflows). The open-source release destination needs no
+      // such step, so the hint names both.
+      `  next (open-source release): follow docs/opensource-release.md §发布.\n` +
+      `  next (image mirror):        node scripts/seed-mirror-workflows.mjs ${OUT}  → then push --force mirror main.`,
   );
 } catch (err) {
   rmSync(tmp, { recursive: true, force: true });
