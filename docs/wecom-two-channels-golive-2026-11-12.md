@@ -200,3 +200,56 @@ spec:
 - **7.2 不勾**：真 SDK + 真凭据复跑 `activate --check` / `pull`
 
 造出来的数据与压缩的时间轴都不能冒充这三项，所以宁可挂着。
+
+## 八、验收环境：我们自己的企微跑不了这两条（2026-11-12 实测）
+
+试图用自家企业做验收，结果是**这个 org 两个通道都没有权限面**，所以验收必须换企业：
+
+```
+企业        寻数科技  ww3a6ce5d3c100bf94
+形态        2026-10-13 创建 / 3 名成员 / 2 部门 / **未认证**（3/1000）
+自建应用    只有「消息推送」与「Zhiyu」（AgentId 1000002）
+后台路由    全量 13 条，无任何 kf 项：
+            #/index #/aiAssistant/index #/aiHelper/list #/dataZone/home #/aiCredits/index
+            #/apps #/log/appTab #/app/workbenchEditor/index #/corpChain/index
+            #/business/mall/index #/securityManage/general #/manageTools #/profile
+历史路由探测 #/kf/index #/kfmanage/index #/wxkf/index #/appswitch/kf
+            #/customer/index #/kfsetting/index —— 六个全部无 kf 字样
+高级功能页  只有邮件等付费项，无「微信客服」、无「会话存档」
+```
+
+结论：
+
+- **kf 起不来**不是因为缺 Secret，而是**这个 org 没有开通微信客服**（没有 `open_kfid`，
+  `listAccounts` 只会回空）。开通入口在它的控制台里根本不存在。
+- **archive 起不来**是因为会话存档是付费产品，未购买。
+
+### 8.1 另一个必须知道的事实：Secret 在网页里读不出来
+
+自建应用 Secret 那一行的结构是：
+
+```html
+<a class="js_sendSecret" href="javascript:;">View</a>
+```
+
+`js_sendSecret` 表示点「View」是把 Secret **发送到管理员的企业微信客户端**，不在浏览器里展开。
+所以"点一下再读页面"这条路走不通，Secret 只能由管理员从企业微信 App 的消息里转达。
+（这也意味着：抓页面/读 DOM 那类做法在企微这里天然无效，别再试。）
+
+### 8.2 已经用真接口验过的那部分（不需要凭据）
+
+用真 corpId + 故意错的 secret 打了一次线上接口，验的是"我们的客户端在真上游上怎么表现"：
+
+```
+请求    GET/POST qyapi.weixin.qq.com/cgi-bin/gettoken (corpid=ww3a6ce5d3c100bf94, secret=故意错)
+上游    errcode=40001 invalid credential, hint: [...], from ip: 163.125.207.18
+我们的   退出码 1，并打印「优先核对 corpid/secret 是否属于同一个自建应用」
+输出     不含 access_token、不含 secret（已 grep 确认 0 命中）
+```
+
+这条覆盖了"本地桩全绿、真接口形状不同"那类风险的一半：**端点可达、错误码映射对、失败姿态对**。
+另一半（成功路径的字段形状 `next_cursor` / `msg_list` / `send_time` 秒级）仍然只能在有 kf 权限的
+企业里跑 `kf-verify-real.mjs` 才能证。
+
+⇒ 要验收 kf/archive，请给一个有「微信客服」的企业（客户的，或你另一个已开通的企微）；
+archive 还需该企业已购买会话存档并有员工同意。自家这个 org 不具备条件。
