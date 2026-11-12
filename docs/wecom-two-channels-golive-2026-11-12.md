@@ -287,3 +287,66 @@ spec:
 
 ⇒ 要验收 kf/archive，请给一个有「微信客服」的企业（客户的，或你另一个已开通的企微）；
 archive 还需该企业已购买会话存档并有员工同意。自家这个 org 不具备条件。
+
+## 九、出片时以哪条线为准（2026-11-13 差点踩中的地雷）
+
+**结论先说：出片源不是「哪条分支叫 release」，而是"线上正在跑的那个镜像的源提交"**，而且必须
+**在你准备出片的树上逐字存在**——否则出片就是把别人已上线的修复静默回退。
+
+### 9.1 当晚的实际形状
+
+| 参照 | sha | 说明 |
+|---|---|---|
+| 线上镜像 | `sha-6cef9fc` | 源提交 `6cef9fc60` |
+| 本仓 `feat/wecom-archive-ingest` | `e7c05f0fd` | 含 wecom 全部工作 |
+| 本仓 `release/cell-session-persona` | `70f7a9896` | 名字叫"生产线"，但**不是**线上来源 |
+| 出片线 `fix/fleet-attribution-admission` | `e35a0e84c`（当晚被 rebase 过两次） | 线上真正来源 |
+
+`git merge-base --is-ancestor 6cef9fc60 <我的任一条线>` 两条都是 **false**。若按名字判断（"release 就是生产线"）
+直接出片，会把别人两笔 fleet 修复整体回退——而本地测试全绿、静态闸全绿，**只有线上会出现回归**。
+
+### 9.2 三步判据（照做，别靠分支名）
+
+```bash
+# ① 线上真值：生产 deploy 实际跑的 tag
+kubectl --context cheap-ts -n fd-prod get deploy platform \
+  -o jsonpath='{.spec.template.spec.containers[*].image}{"\n"}'
+
+# ② 该 tag 的源提交：镜像仓那次出片的快照里写着（BUILD-INFO.json 的 baseCommit）
+#    或 gh run view <run> --json headSha / 清单注释里的"源真 sha"
+
+# ③ 源提交是否在你的出片树里（不在地判"没分叉"）
+git merge-base --is-ancestor <源sha> <候选tip> && echo 可出片 || echo 会回退，停手
+
+# ③' 若 ③ 为 false：别只看 sha（远端会被 rebase），**比树**——删除数必须为 0
+git diff --name-status <源sha> <候选tip> | awk '{print $1}' | sort | uniq -c
+```
+
+2026-11-13 实测：`6cef9fc60 → e35a0e84c` 是 **14 增 / 25 改 / 0 删** ⇒ 新 tip 严格包含线上内容，
+且 live 线已把 wecom 两笔 rebase 进去，于是从那棵树出片，两个方向的修复都在。
+
+> 反过来讲：`D` 计数非 0 就**不是**"远端更新"，而是"这棵树里少东西"。此时不要找理由说服自己
+> （"那些是旧文件"），要在独立 worktree 里把缺的内容补上再出片。
+
+### 9.3 公开快照的两道闸（本片已修，其他人下次不必再撞）
+
+2026-11-13 出片时快照闸停机两次，都按既有模式修在 live 线（`a6a9afcd2`）：
+
+- **forbidden-pattern 10 处**：`docs/wecom-two-channels-golive-2026-11-12.md`（本文件，含 cheap-7
+  与内网 registry）、`docs/archive-sidecar-activate.md`、`docs/personal-staff-runbook.md`、
+  `scripts/test-kf-api.mjs`、`scripts/test-kf-doctor.mjs`（真实出口公网 IP）⇒ 已进
+  `make-public-snapshot.mjs` 的 `EXCLUDE_PATHS`（按类排除，不改字符串——改了会让
+  "拿这个 IP 去加白名单"这条断言失去意义）。
+- **gitleaks 3 处**：`scripts/test-archive-credential-redaction.mjs`（故意做成凭据形状的 canary）、
+  `scripts/test-archive-rsa.mjs`（固定 2048 位**测试**密钥对 + 用它加密的已知密文）⇒ 已进
+  `.gitleaks.toml` 的 paths allowlist。
+
+两处都**真跑过一遍快照**验证（exit 0、2349 个文本文件零命中、gitleaks clean），不是只改文本。
+
+### 9.4 `platform-demo` 仍在更早的片上（待裁决）
+
+匿名评审沙箱 `demo.finddatatech.cloud` 的镜像是 `sha-4091381`，而 `platform` 已到 `sha-6bd83e7`。
+它历史上一直跟随（`5c310de → 83fd47a → f34ed77 → 9aa0325 → 4091381`），最近两片没跟。
+要不要现在跟上，取决于**微信评审窗口是否在飞**——改对外评审面不该由出片顺手做，需明确决定。
+注意：`platform-demo` 是 `AUTH_MODE=none` + `emptyDir` + 无 archive 凭据 ⇒ 本片改动在它上面是
+no-op，跟上与否都不会因本片出错。
