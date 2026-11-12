@@ -1,0 +1,112 @@
+# wecom 两条通道上产记录（2026-11-12）
+
+一句话：**会话存档（8 条需求）+ 微信客服（15 条需求）已进线上这一片，但两条通道都还是关的**
+——代码在位、路由真挂上、镜像里跑得起来；要开始收消息，还差客户侧凭据。
+
+## 一、这一片是什么
+
+| 项 | 值 |
+|---|---|
+| 镜像 | `ccr.ccs.tencentyun.com/law-bench/platform:sha-240c595` |
+| digest | `sha256:12a166ff96247d984c86e5de2bb96f3412757523f3af45329fcaa47b15ad75c2`（hkccr 与 ccr 逐字相等） |
+| 源真 sha | `fadc1934a`（`BUILD-INFO.json` 的 `baseCommit`，pod 内已核） |
+| 快照 | `240c595a`；构建 run 43200331968，smoke=boot 通过 |
+| 生产线 | `release/cell-session-persona`，`fadc1934a` → `2d2c14fea`（后者只补 7.1 收口文档） |
+| 回滚 | `sha-c6cea3b`（清单两处：主容器 + `browser-lane`） |
+| 未动 | `platform-demo` 仍 `sha-4091381` |
+
+**冲击面只有交付本身**：线上源 `94c898b01` 是 `fadc1934a` 的祖先，
+`git log 94c898b01..fadc1934a` 只有两笔（交付 + 一笔 docs）。今天 14:23 那次滚版
+（`sha-4091381 → sha-c6cea3b`，「发布线追上 main，带上门 K 换票」）的内容原样在片里。
+
+代码是按**文件面**落的（93 个文件），不是整分支快进：分支另带着主干当天 20 余笔别人的活
+（agent-runner 的 acp-config-dir、小程序 invoice-audit 页、acp 凭据/input-request 的
+openspec 归档），那些不是本次批准的范围。
+
+## 二、线上实测：两条通道都在关着
+
+```
+deployment/platform 的 58 个 env 里，`KF_*` 与 `ARCHIVE_*` **零命中**
+kf 启动日志： [kf-sync] 未启用（KF_SYNC_ENABLED!=1）。手动补拉：node server/archive/kf/cli.mjs sync
+```
+
+所以「上产」目前等于「能力在位、默认不动作」。这与设计一致：两条通道都会碰真实客户数据，
+默认关是刻意的。
+
+## 三、镜像里真的跑得起来（不只是文件在位）
+
+在线上 pod `platform-57ccd48db-p9jb8` 里实跑：
+
+```
+node v25.9.0 / node:sqlite DatabaseSync OK / Python 3.11.2 / OpenSSL 3.0.22
+archive activate --check（空库）→ 退出码 1，blockers = private_key_missing, seat_scope_unset, never_checked
+  并建出 7 张表：archive_consent_event archive_conversation archive_cursor archive_loss
+                archive_media archive_message archive_participant
+archive MCP tools/list → archive_conversations / archive_messages / archive_search
+kf cli doctor → 退出码 1（unconfigured），并报出「kf 只保留最近 3 天、首次同步前历史不可补」
+kf 路由 → 挂载点 /api/archive/kf，7 条 GET：
+  coverage inbox conversations messages search media sync-status
+find / -name 'libWeWorkFinanceSdk*' | wc -l → 0
+```
+
+空库必须被判「未就绪」这条闸在真镜像里也是红的（不是先绿后补），这是这套通道最容易假绿的地方。
+
+镜像层的 SDK 检查没走 `docker run`（本机无任何容器运行时），改用 `skopeo copy --all` +
+逐层 `tar -tf` 全扫：**38 层 / 85,244 个条目，`libWeWorkFinanceSdk` 零命中**；正向对照是
+同一批层里 `app/server/archive/{cli,ingest,mcp}.mjs` 三处都在（空扫与真扫长得一样，必须对照）。
+
+## 四、要真正开闸，需要补什么
+
+两条通道在**平台 cell 内**的形态与 `docs/wecom-kf-activate.md` / `docs/archive-sidecar-activate.md`
+描述的「客户自己机器上的 sidecar」不同：那边是 env-file + systemd/docker-compose，这边是
+Deployment env + Secret。键名同一套（代码读的就是这些）：
+
+**kf（最小可用只要三个）**
+
+| 键 | 必填 | 说明 |
+|---|---|---|
+| `KF_SYNC_ENABLED` | 是 | 只认字面 `1`。不填则静默不启动、不建库 |
+| `KF_CORPID` | 是 | 企业 ID |
+| `KF_SECRET` | 是 | **自建应用**的 Secret（不是通讯录 Secret）→ 走 Secret，不进清单明文 |
+| `KF_OPEN_KFID` | 建议 | 客服账号 open_kfid；留空自动解析，多账号会明确报错 |
+| `KF_DB` / `KF_MEDIA_DIR` | 否 | 库与附件目录；不填附件只记 `media_id` |
+| `KF_CORP_VERIFIED` | 否 | 已认证填 `1`，容量上限随之变 2000/5000 |
+
+**archive（除凭据外还需要 SDK 与私钥）**
+
+`ARCHIVE_ENABLED=1`、`ARCHIVE_CORPID`、`ARCHIVE_SECRET`（会话内容存档的 Secret）、
+`ARCHIVE_PRIVATE_KEY`（RSA 私钥**只读挂载**）、`ARCHIVE_SEAT_SCOPE`（本企业成员 userid 列表，
+决定哪些人参与的会话算「自家」）、`ARCHIVE_EGRESS_IP`（可信出口 IP，与后台配置比对）、
+`ARCHIVE_SDK_PATH`（官方 `libWeWorkFinanceSdk_*.so`，客户自己下载，绝不进镜像）、
+可选 `ARCHIVE_SDK_SHA`、`ARCHIVE_DB`、`ARCHIVE_PATROL_STATE`、`ARCHIVE_ALERT_CMD`、
+`ARCHIVE_SEATS_PURCHASED` / `ARCHIVE_SEATS_EFFECTIVE`（验收要算席位差）。
+
+顺序建议：**kf 先开**（只要三个键，验证的是 token 与解析），archive 后开（多一道私钥 + 出口 IP +
+员工同意，任一处不对 `activate --check` 会点名）。两者都先在单个 cell 上开、跑够一天再放大。
+
+## 五、开闸后按什么判「真的在工作」
+
+| 面 | 判据 |
+|---|---|
+| kf | `GET /api/archive/kf/sync-status` 报 `running:true`；`kf cli doctor` 退出码 0；首轮 `sync` 后 `admitted > 0`（等于 0 要区分「没人聊」与「解析全丢」，看 `verify-shape`） |
+| archive | `archive activate --check` 退出码 0；`pull` 的 `consent.indeterminate = 0`；`lagBeforePull` 才是「究竟漏了多久」；`keyVersions` 出现多版本时要提前补私钥，否则 `10007` 迟早来 |
+| 7 天验收 | `cli.mjs acceptance --out <文件>` 四张实数；同意占比**分母必须含不同意的会话**（恒 100% 是分母被做小了）；「零入库 24h」故意判未通过 |
+| 读面 | MCP `archive_conversations / archive_messages / archive_search` 能列出并有内容；未同意的会话**列不出、取不到、搜不到**，且取不到时明说原因（空数组会让 agent 换个角度重试） |
+
+## 六、两件不能等的事
+
+1. **kf 只保留最近 3 天**。开闸晚一天，那天的消息永久缺失，补不回来。所以 kf 要开就尽早，
+   且开之前不要指望「以后能回补」。
+2. **archive 需要客户在企微后台开启「会话内容存档」且员工同意**。没同意就没有数据，
+   这不是代码能绕的；同意状态变化要走回调（`consent-event`），撤回后新消息不得再入库
+   （从零演练第 ⑥ 关专门验这条）。
+
+## 七、仍未勾的两项
+
+`openspec/changes/archive/2026-11-12-add-wecom-archive-ingest/tasks.md`：
+
+- **7.1 已勾**（镜像层实测，见上）
+- **8.1 不勾**：连跑 7 天的四张真数，只能在客户环境里成立
+- **7.2 不勾**：真 SDK + 真凭据复跑 `activate --check` / `pull`
+
+造出来的数据与压缩的时间轴都不能冒充这三项，所以宁可挂着。
