@@ -208,3 +208,26 @@ test("every fixtured rejection is refused here, naming the same key", () => {
 test("the axis list is closed at four — adding one is a spec change", () => {
   assert.deepEqual([...MEMORY_AXES], ["store", "read", "write", "process"]);
 });
+
+// ── the authoring doc's own example must validate ──────────────────────────
+
+test("the example in docs/creating-packs.md passes the validator", () => {
+  // A doc example that the validator rejects is worse than no example: the
+  // author copies it, publishes, and meets the error at the worst moment. This
+  // reads the real document, so editing the example without editing its shape
+  // goes red here.
+  const doc = readFileSync(new URL("../docs/creating-packs.md", import.meta.url), "utf8");
+  const section = doc.split("### 3.2 记忆声明")[1];
+  assert.ok(section, "the memory section is gone from the authoring doc");
+  const block = section.match(/```json\n([\s\S]*?)```/);
+  assert.ok(block, "the memory section no longer carries a json example");
+  const example = JSON.parse(block[1]);
+  assert.ok(example.memory, "the example must show the memory block");
+  assert.deepEqual(validateMemoryBlock(example.memory), []);
+
+  // The three traps the prose promises must be visible in the example itself,
+  // otherwise the text and the sample teach different things.
+  assert.equal(example.memory.store.home, "member");
+  assert.notEqual(example.memory.read.scope, "own");
+  assert.ok("cold_after_days" in example.memory.process);
+});
