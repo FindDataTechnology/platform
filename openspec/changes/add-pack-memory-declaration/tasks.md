@@ -25,13 +25,20 @@
 
 - [x] 2.1 `knowledge.memory` ↔ `memory.read` 等价判定 — **已完成**（`server/knowledge-profile.js` + `scripts/test-memory-read-axis.mjs` 18 条）：两拼写逐键比对，不一致拒收 `read_memory_conflict` 并指名两处路径；只一处提到某键不算冲突；`enabled:false` ↔ `scope: off` 双向归一，矛盾组合一律解析为 off
 - [x] 2.2 继承链 agent → pack → 部署默认 — `describeKnowledgeProfile({ agentMemory, cellDefault, deploymentOverride })`：链序 `agent → deployment → cell → platform`（词与根仓不同，顺序一一对应）。agent 层**逐键**、knowledge 段**整段替换**，两条规则共存且各自如实上报；agent 声明在 wholesale 替换中幸存（per-key 层在 wholesale 对之上）。**注入对照**：把 agent 层从生效值计算里去掉 → 2 条变红（19/2），还原 → 21/21
-- [ ] 2.3 存量零改动 — 验收：取一个只写 `knowledge.memory` 的既有 pack，变更前后物化出的成员注入段逐字节相同（比对两段文本，不是「看起来一样」）
+- [x] 2.3 存量零改动 — **差分验证**（`scripts/test-knowledge-profile-noop.mjs`，5 条）：从 git 重建变更前的 `server/knowledge-profile.js`（`82a9019d0^`，`read` 拼写与四列面引入之前），对 17 份只写 `knowledge.memory` 的存量声明**比对「物化出什么」**。
+  - 判据不是「profile 对象相等」而是**消费方能看到的那一段**：唯一生产消费方 `server/fleet-context.js:584` 只用 `scope !== "off" && (memory.enabled ?? true)` 与 `budget`，故把这四项算成 `injects/scope/budget/collections` 逐字节比。`scope` 仅在真注入时才算数（不注入时下游根本收不到它）
+  - 另有一条更强的断言：profile 全字段比对，**差异只允许出现在 `enabled`/`scope` 这一对**上——其余字段（budget、collections、错误码）有任何变化即红
+  - **实测出的一处有意归一**（单独一条用例记录，两个方向都验）：`{enabled:false}` 旧解析成 `scope:"own+shared"`、`{scope:"off"}` 旧解析成 `enabled:true`。现在任一写法都关闭另一边。**在该消费方处 inert**（它本来就同时检查两者，半开关的画像早就不注入），收益是存储里不再有两种互相矛盾的「关」；用例里顺带断言了 inert（两侧 `injectionView` 深度相等）
+  - **注入对照**：把默认 budget 1200 改成 1400 → 4 条变红（1/4）；插一行注释（无行为变化）→ 仍 5/5。判据对噪声不敏感、对行为敏感
 
 ## 3. 读面：四列 + executed
 
 - [x] 3.1 `server/knowledge-profile.js` 增四列输出 — **读轴已完成**：`describeKnowledgeProfile()` 返回 `declared / inherited_from / effective / executed`，另加 `shadowed_by`（整段替换顶掉声明时）；`EXECUTED_READ_KEYS` 只含 `scope`、`budget`（本仓唯一消费方是 fleet-context 注入梯子），process 轴的 executed 仍待 pack 声明面落地后由根仓语义透传
 - [x] 3.2 坏声明不回落 — 读轴已验证：`describeKnowledgeProfile({read:{scope:"nonsense"}})` 返回 `ok:false` 且 `rows` 为 `undefined`（不留一张填满默认值的表，那会被读成「一切正常」）。process 子键部分待 pack 面落地
-- [ ] 3.3 未执行子键明示 — 验收：声明 `cold_after_days: 90` 后读面 `executed=false` 且出现在未执行清单；声明 `distill: off` 后 `executed=true`
+- [x] 3.3 未执行子键明示 — **行计算已完成**（`lib/pack-memory.js` 的 `memoryRows()` / `unexecutedMemory()`，算法逐行镜像根仓 `memory_decl.resolve_effective`，不在这里另发明一套）：七个子键各一行四列；`cold_after_days: 90` → `declared=90, effective=90, executed=false` 且进 `unexecutedMemory()` 清单；`distill: off` → `executed=true`；`distill: "inherit"` 当作「继续往上找」而不是一个取值（落到下一层 `deployment`）。
+  - **判据落在共享 fixture 上**，不落在「我认为该是这样」上：`check-memory-vocabulary-parity.mjs` 第 5 段把 4 个 fixture 用例的 `expect` 行与 `not_executed` 逐字段比对（16 条断言），与 Python / TS 两份实现吃的是同一份契约
+  - **两次注入对照**：把 `inherit` 当普通取值 → fixture 用例与直接探针同时变红；把 `executed` 恒为 true → 11 条 divergence、exit 1（正是本变更要防的「声明冒充生效」）；还原后 exit 0
+  - 未覆盖：HTTP/UI 承载（3.4 与 4.x 的读面路由），均需 `server/routes/packs.js` / `fleets.js` / `web/src` 解封。**当前 `memoryRows` 的生产消费方只有这条 CI 闸门**，接线路由落地后才算真正挂上
 - [ ] 3.4 管理面渲染 — 验收：e2e 断言页面出现四列表头与至少一行三列有值；窄屏（390px）下四列不重叠、不被裁切（截图比对，不只看断言通过）
 
 ## 4. 落地：process → 团队记忆策略
