@@ -71,7 +71,10 @@
   - 这也让 `packMemoryRootKey()` 从「只有测试用」变成生产在用（此前它和 `compilePackMemoryPolicy()` 一样是待挂载代码）
   - **一条真 HTTP 用例**（同一套件第 7 条）：express 真端口 + 另一端口上的 mock fd-memory，让 query string、`Authorization`、JSON body 真的过一遍 socket。注入「路由改名 `/policy`→`/policies`」→ 7 条里 6 条红（假 app 用例按路径取 handler，自然是红）——这条用例的价值是抓住「注册在一个 app 从不服务的路径上」这类接线错
   - **可达性已核**（防「路由注册了但到不了」）：`gateway/index.js:1381` 的 catch-all 对任何未匹配请求先 `resolveUser` 再 `dispatchToCell`，`/api/memory/policy` 不需要加进任何白名单；cell 侧 `server.js:462 registerMemoryRoutes(ctx)` 在静态兜底之前挂载。两道身份门（网关 + 本路由自己的 401）叠着，新面不会比既有的宽
-  - 仍未做：4.3 的行为验证（① 部署默认 off + 团队声明 on → 蒸馏游标推进；② 反之不动），需 4.1 写入层 → 记忆服务实测
+  - **执行方已实测（fd-memory 侧，`src/test/memory-policy.test.ts`，全仓 247/247 绿）**：团队坐标 `d-<pack>` 的根策略 `distill: off` → 调度器**不调用 `/distill`**、`distill_state` 游标不动；删掉这一行 → 立刻恢复蒸馏（4.4 的回退＝一行数据，不发布）。另有用例钉住「项目策略可以打开根关闭的」。
+    - **顺带纠正任务原文的一处不可表示前提**：原文①「部署默认 off + 团队声明 on」对团队根**不成立**——`deploymentDefaults()` 里 `FD_MEMORY_DISTILL_U` 只作用于 `u-` 根（"fleet roots have always distilled"），`d-` 根的部署默认恒为 on。用户的测试文件头也这么写，已一并改掉。这恰恰是本变更对团队的意义：在此之前团队想关蒸馏**没有任何表达方式**。
+    - **注入对照**：让 `distills()` 忽略策略层 → 4 条红（含新增的团队用例），还原 → 18/18
+  - 仍未做：4.1 写入层（paas 把编译结果 PUT 到 `/policy?scope=root`），故「pack 声明 → 策略行」这一段端到端仍未通
 - [ ] 4.4 回退 — **回退信号已定义**：撤销声明时 `compilePackMemoryPolicy()` 返回 `empty: true`，调用方据此**不写**（而不是写 `{}`）；真正清行需写入层拿到「行已存在」的信息。验收（清空后两个场景回到部署默认）待写入层
 
 ## 4.5 三方一致性闸门
