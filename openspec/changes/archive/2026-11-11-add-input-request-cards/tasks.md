@@ -66,9 +66,13 @@
       `tools/list = [request_input]` / `tools/call` 落行 `state=pending` → 由另一进程按 owner 作答 →
       工具返回 `{state:"answered", values:{who:"acp-proof"}}`，行落 `answer={"who":"acp-proof"}`。
       即 ACP 的 http 挂载（鉴权、工具面、建行、长轮询、回传）在产物里全通。
-      **仍缺**：(b) ACP 真机——需要一个部署显式配了 `INPUT_REQUEST_MCP_URL` / `_TOKEN` /
-      `_OWNER_EMAIL` 的 agent（runner descriptor 不带部署者邮箱，见 design 的 Open Questions；
-      平台侧当前也未配 `INPUT_REQUEST_MCP_TOKEN`，故实测端点返 404 not_configured，属 fail-closed 设计）。
-      要让 runner-carried 的 ACP agent 自动拿到 owner，需 registry descriptor 增 `deployer_email`。
+      **已补（2026-11-12，生产镜像 `sha-4091381`）**：(b) ACP 真机已跑通，`add-acp-input-request-owner`
+      把上面那条「需 descriptor 增 deployer_email」落地（descriptor.deployer_email → 部署级兜底 → 空则不挂）。
+      期间查出并修掉三层与卡片无关但会全哑的缺陷：① runner-c 的 ACP allowlist 从来没配（`e4ec129`）；
+      ② `NO_PROXY` 漏集群内服务且 CIDR 写法不被 Node 认，导致 ACP 侧 http MCP 全部连接失败被丢弃
+      （含 memory 挂载，GitOps `db20380`）；③ 适配器不应答 acp 的 `session/request_permission`，
+      使得任何一个工具调用都挂死（paas `0983e85c2`）。
+      真机实录：ACP 回合建行 `ir_1794461781307_19f50f13`（session=agent key）→ owner 作答
+      `200 {"state":"answered"}` → 回合返回「用户回答：acp-round-answer」，全程不经 userQuestions seam。
 - [x] 6.3 多实例水合：请求在实例 A 提出、实例 B 作答，验证=两端状态一致且只有一份答案
 - [x] 6.4 回归：`test-user-questions-host.mjs`、action-gate 套件、fleet 核心套件零 diff

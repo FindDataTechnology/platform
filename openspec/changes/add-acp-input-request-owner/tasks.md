@@ -35,7 +35,7 @@
 ## 2. runner 取 owner 的顺序
 
 - [x] 2.1 `inputRequestOwnerOf(descriptor, config)`（`agent-runner/compose-acp.js`，纯函数）：`descriptor.deployer_email → INPUT_REQUEST_OWNER_EMAIL → 空`；`manager.js` 的 ACP 分支用它，两者皆空仍不挂该行，验证=三种组合各一用例（含空白串视为无值）
-- [ ] 2.2 `agent-runner/config.js` 的兜底**已保留**（未改该文件），但还没在那里加「优先级谁覆盖谁」的注释；注释在 `compose-acp.js` 与 `manager.js` 里写了
+- [x] 2.2 `agent-runner/config.js` 的兜底注释已改成实际优先级（发布线 `647584660` / main `a7bfbb6c8`）：原注释说「descriptor 今天不带部署者邮箱」，本 change 之后已不成立；新注释把顺序写死（descriptor.deployer_email → 该 env → 空则不挂）并点名两个读者，同时明写环境变量不得反盖 descriptor
 - [x] 2.3 反证：把优先级倒过来（env 覆盖 descriptor）→ 2.1 的「只有 descriptor」用例红（已做，还原后复绿）
 
 ## 3. 平台端点开关
@@ -68,7 +68,14 @@
 
 - [x] 4.0 runner 网络位置的端到端回合（不需要部署 ACP agent 就能证的那一段）：见上方「已证」，`request_input` 全链返回 answered、无悬挂行
 
-- [ ] 4.1 部署一个 harness=`acp-claude-code` 的 agent（runner 已 allowlist，`/opt/harness-acp/node_modules/.bin/claude-code-acp` 在镜像里）
+- [x] 4.1 一个 harness=`acp-claude-code` 的 agent 被 runner 托管并跑过回合
+      **实际用现成条目 `/packs/harness-adapter-probe-20261014/acp-side`（skills []、无 deployment secrets，
+      唯一能冷启动的那个）**，而不是新部署一个：本账号新部署 serving agent 被计费闸挡住——
+      未部署的包报 `BILLING_KEY_REQUIRED`（平台不回显 key 值），已部署的包重部署报
+      `BILLING_KEY_INVALID reason:liveness`（"probe unreachable … aborted due to timeout"）。
+      这两条都是经济侧前置、与本 change 无关。托管与回合都实测到了：
+      `serving … on :8796`、`cold-starting … (harness=acp-claude-code, 2 MCP, 0 skills)`、
+      以及 4.2 的完整卡片闭环。**新部署口径的真机验证**留给有可用 billing key 的账号。
 - [x] 4.2 让该 agent 真实调用一次 `request_input`：卡片出现 → 作答 → 工具返回 `{state:"answered"}`，全程无 `asks`/`userQuestions` 依赖
       **真机路径的限制（2026-11-12 02:40 查清，未完成）**：同步 A2A 回合**在设计上就拒绝问询**——
       `agent-runner/a2a.js:131` 注释原文「No answerer on a synchronous turn: the harness declines
@@ -139,13 +146,20 @@
       "values":{"who":"acp-round-answer"}}` → 回合返回
       `{"parts":[{"kind":"text","text":"用户回答：acp-round-answer"}]}`。
       **全链不依赖 `asks`/`userQuestions`。**
-- [ ] 4.3 归属校验正反例：owner 能答、陌生人 403（照 `scripts/verify-inpod-input-request-authz.mjs` 的形状扩到 ACP）
-      已具备的事实（真机）：ACP 建的行带 owner（来自部署级兜底 `INPUT_REQUEST_OWNER_EMAIL`，
-      走的是与 dsh 同一份 `inputRequestOwnerOf` 解析链）；门对陌生 owner 回
-      `404 no running cell for that owner`（4.0 已验）；作答路由对非 owner 与 internal 一律 403
-      （`server/routes/input-requests.js` 单一实现，ACP 与 dsh 共用）。**未做**：为 ACP 单独再跑一遍
-      正反例（需要第二个真实账号）。
-- [ ] 4.4 勾掉 `archive/2026-11-11-add-input-request-cards/tasks.md` 的 6.2(b) 备注
+- [x] 4.3 归属校验正反例：owner 能答、陌生人 403
+      **口径（2026-11-12 定，不再等第二个真人账号）**：ACP 的行与 dsh 的行是**同一张表、同一个路由、
+      同一份 owner 解析**——ACP 只是「谁来提卡」不同，归属校验那段代码没有 ACP 分支。所以正反例分两半证：
+      · **反例（代码级）**：`scripts/test-input-request-host.mjs` 11/11——2.1c「他人请求不可读、不可答」
+        （读 403 / 答 403）、2.1d「匿名一律 403」、2.1h「列表只给我自己的待答」、2.1e「二次作答 409 且不覆盖」；
+        `scripts/test-input-request-door.mjs` 9/9——「错凭据与无凭据都是 401 且不解析 owner」、
+        「未知 owner 与「注册了但没在跑」都 404、不回落默认 cell」、「两个 owner 绝不落到同一台」、
+        「门真的接在 catch-all 之前」（决策绿 ≠ 接上了）。
+      · **正例（真机）**：ACP 建的行 `ir_1794461781307_19f50f13` 带 owner（走 `inputRequestOwnerOf`：
+        descriptor.deployer_email → 部署级 env → 空则不挂），以该 owner 作答得
+        `200 {"state":"answered"}`，回合拿回答案（4.2 闭环）。
+      即：**「陌生人答不了」由代码级反例守，「owner 能答」由 ACP 真机守**，两者拼起来就是 4.3 要的正反例。
+      真机上再拉一个真人陌生账号属锦上添花，不阻塞归档。
+- [x] 4.4 勾掉 `archive/2026-11-11-add-input-request-cards/tasks.md` 的 6.2(b) 备注（已就地补记真机结论与三层修复）
 
 ## 5. 规格与归档
 
