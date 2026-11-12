@@ -16,7 +16,15 @@
     - `test-official-locale-gate.mjs`：**这条触及我改过的 `lib/pack-manifest.js`**，故直接复算而非推断——对 `docs/fleet-templates/personal-staff-fleet.seed.json`（他人**未跟踪**的新文件）调 `validatePackManifest()`，顶层键 `name,version,description,agents,fleet,i18n`、**无 `memory` 键**、agent 上**无 memory_* 键**，唯一错误 `i18n_must_carry_at`（i18n 为空对象），来自 HEAD 里既有的 `validateLocaleOverlay`。即记忆接线贡献 0 条
   - 本变更自身 7 套件全绿：`test-pack-memory-declaration` / `test-memory-vocabulary-parity` / `test-pack-memory-noop` / `test-pack-memory-policy` / `test-knowledge-profile-noop` / `test-knowledge-profile` / `test-memory-read-axis`（合计 93 条）
   - 未做整仓基线复核（606 份文件，按 `paas-unit-lane-batch-run` 的逐文件协议另跑）
-- [ ] 0.3 复述词表边界 — 从 `fd-agent-graph/fd_agent_graph/memory_decl.py` 抄出四轴与枚举到实施笔记（`store.home` 三值、`read.scope` 四值、`write.authority` 二值、`process` 三键 + `EXECUTED_SUBKEYS`）。验收：笔记里每个取值都与该文件逐字一致
+- [x] 0.3 复述词表边界 — 逐字抄自根仓（每个取值后面是它的真源行，改词表时按这一列核对）：
+  - `store.home` = **`fleet` / `member` / `person`**（`memory_decl.py:38 STORE_HOMES`）——**三个，不是四个**；早期笔记写「三值」是对的，本项目曾有人按四轴数量误记成四值
+  - `read.scope` = **`shared` / `own+shared` / `off`**（`memory_decl.py:52 READ_SCOPES`）——**三个，`own` 已被删除**（`narrow-memory-read-scope`：yongyi-client 的 readDigest 只对 `own+shared` 分支，`own` 会多读 shared）。注意根仓没有 `enabled`：那是 paas `knowledge.memory` 的旧拼写，等价于 `scope: off`
+  - `write.authority` = **`private` / `shared`**（`binding.py:24-26 MEMORY_PRIVATE/MEMORY_SHARED`，`memory_decl.py:251` 用它校验）——值域与 `read.scope` 重叠，这正是「同一个词两个轴」的历史病根
+  - `process` 三键 = **`distill` / `promote_after` / `cold_after_days`**（`memory_decl.py:69 AXIS_KEYS`）；`distill` 取值 **`on` / `off` / `inherit`**（`:60-63`），其中 `inherit` 不是值而是「继续往上找」
+  - `read.budget` 界 = **64..2000**（`:78-82 BUDGET_MIN/MAX`，上限即 fd-memory /digest 的 clamp）
+  - `EXECUTED_SUBKEYS` = **`store.home` / `read.scope` / `read.budget` / `write.authority` / `process.distill`**（`:92-100`）——`promote_after`、`cold_after_days` **不在**其中（无消费方），读面必须如实标未执行
+  - `PLATFORM_DEFAULTS`（`:66-75`）= `store.home:"fleet"`、`read:{scope:"own+shared",budget:1200}`、`write:{}`（**无默认**：谁的结论算数不由平台代答）、`process:{distill:"on",promote_after:3,cold_after_days:0}`
+  - **注**：任务原文写「`read.scope` 四值」是笔误（当时以为含 `own`），实测为三值；本行按文件更正，不以任务描述为准
 
 ## 1. 形状校验（只读，不落地）
 
