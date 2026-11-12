@@ -193,3 +193,7 @@ GitOps `8b29060`（基 `0655cf0`）；Argo 对齐后两台新 pod（`agent-runne
 各 `1/1 Running`、**零重启**；in-pod 复核两台均为 `billing=2 gate=2 guard=yes`；平台 `api/config` 200。
 （注：`rollout status` 在 ReplicaSet 交替瞬间会先说成功而 `get pods` 还显示旧 pod——**判据必须是
 Deployment 的 `updatedReplicas`/镜像字段 + pod 的 age**，别只看 rollout status。）
+
+**§9.1 上产当片的再证（19:2x）**：工具回合在 `sha-c580986` 的**运行中 pod** 上重跑一次（`echo C580OK`，必须用 Bash）→
+`ELAPSED_MS: 72065`、`{"text":"C580OK"}`、`TOOL_RAN: true`；探针与工作目录、`-tmp-gate2-ws` 会话目录跑完即删；
+配置目录凭据 0 命中、`settings.json` 仍 0600/114 字节。即「权限门 + 配置目录守卫」在这片上是活的，不是只在上一片。
