@@ -110,6 +110,35 @@
 - v1 允许：`skill`（提示/流程）、`ui`（面板与视图）、`service`（后台服务）。
 - v1 禁止：`tool`、`llm`、`credential`、`channel`。拒绝不是保守，是**接缝不存在**：工具闸只按 MCP server 名索引，插件原生工具没有 server 键也没有清单，声明了也管不住；模型路由、平台凭据、消息通道各有自己的独占契约（萬星词元、S6、会话存档），不是插件可以分走的东西。
 - **越界即拒，拒在出片期**：`scripts/check-plugin-supply.mjs` 双向校验（合成而未声明＝未审；声明而合成无处＝死账），`scripts/check-bundle-credentials.mjs` 扫声明里的平台凭据键名；两个门都在 `predist` 与镜像构建里，红即不出片。判据见 `openspec/specs/plugin-supply-gates/`（change `harden-plugin-supply-gates`）。
+### 7.3 证据字段（2026-11-12）
+
+"这条过没过、凭什么过、谁签的、审的是哪个上游"以前只在台账里用散文记，机器读不到。现在它是条目的一部分：
+
+```json
+{ "id": "pdf-kit", "species": "plugin",
+  "evidence": {
+    "axes": { "security": {"verdict":"pass","reason":"只读"},
+              "licence":  {"verdict":"pass","reason":"MIT-0"},
+              "quality":  {"verdict":"pass","reason":"有用例"},
+              "P1": {"verdict":"pass","reason":"供给面只读"},
+              "P2": {"verdict":"pass","reason":"无运行期下载"} },
+    "pin": { "repo": "github.com/acme/x", "tag": "v1.0.0" },
+    "licence": "MIT-0", "egress": "allowlist(api.example.com)",
+    "reviewedBy": "ops@acme", "reviewedAt": "2026-11-01",
+    "reviewValidUntil": "2027-11-01" } }
+```
+
+规则（`lib/curation-evidence.js` 一处定义）：
+
+- **轴**：MCP/技能等＝安全 / 许可证 / 质量；插件另加 P1 / P2。任一轴 `needs-human` 即**证据不完整**——停在半路的审不是审。给错 species 的多余轴也拒。
+- **钉点**：`repo` + `commit` 或 `tag`。浮动分支不是钉点。
+- **出网**：`none` / `open` / `allowlist(host, …)`；拼错即拒（不是"大概通过"）。
+- **审校人必填**：无签名的审不算审。`reviewValidUntil` 留空＝永久有效；有日期则过期转 `待复审`。
+- **三态**：`已审` / `待复审` / `缺证据`。**证据态与供给态正交**：`未供给` 与 `缺证据` 可以同时成立，读面两维都显示，互不掩盖。
+- **采集器不在本仓**：许可证识别、advisory 扫描、出网分类、注入面启发式归属外部 `mcp-gateway-registry` 的评审流水线。人工填写的同形证据**同样合法**，不会因为"没接流水线"被拒。
+
+门在两处：`scripts/check-curation-evidence.mjs`（默认判本部署供给的条目，`--all` 判全目录，`--candidate` 判候选文件且只读）接进 `predist` 与镜像构建（**当前 `--warn` 观察轮**，删除该 flag 即阻断）；台账由 `scripts/gen-curation-ledger.mjs` 生成标记块、CI 比对摘要。
+
 ### 7.2 三封信封同源（2026-11-12）
 
 一份 pack 的**能力**（技能正文、岗位人设、MCP 引用名）是跨 harness 可移植的，编排不是。出货现在只有一个源：

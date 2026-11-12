@@ -198,6 +198,13 @@ RUN node scripts/check-bundle-credentials.mjs
 # reviewed contribution declaration, and every declaration must compose somewhere.
 RUN node scripts/check-plugin-supply.mjs
 
+# Curation-evidence gate (add-curation-evidence-gate 3.2): the plugin catalogue
+# has no HTTP write face — an entry is listed by editing the file and baking it,
+# so this IS the 上架 rejection point. ROLLOUT ROUND: `--warn` prints and does
+# not block; flipping it to blocking is deleting the flag once a real catalogue
+# exists and its entries carry evidence.
+RUN node scripts/check-curation-evidence.mjs --warn
+
 # Build provenance. `scripts/make-public-snapshot.mjs` writes BUILD-INFO.json into
 # the snapshot tree (baseRef / baseCommit / builtAt); a build from anything else
 # (the private repo, a feature branch) has no such file, and the runtime stage's

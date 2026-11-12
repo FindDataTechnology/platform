@@ -102,6 +102,13 @@ jobs:
       - name: Pack projection drift (--check)
         run: node scripts/project-pack-bundles.mjs --check
 
+      # Ledger is generated from the catalogue (add-curation-evidence-gate 4.2).
+      # The gate owns a MARKED BLOCK only: hand-editing that table fails, while
+      # the human prose around it (first-batch rationale, exclusions) is never
+      # regenerated and never checked.
+      - name: Curation ledger drift (--check)
+        run: node scripts/gen-curation-ledger.mjs --check
+
       - name: Publish surface (snapshot gate)
         if: hashFiles('scripts/make-public-snapshot.mjs') != ''
         env:
