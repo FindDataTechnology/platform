@@ -23,19 +23,117 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  gates:
-    name: lint → typecheck → unit → locales → build → e2e (fast)
+  # ── unit, split by FILE LIST across runners ────────────────────────────────
+  #
+  # Was one 63-minute step inside `gates` (run 42630983629, 2026-11-09). The
+  # cost is per-file work, and `--test-concurrency=1` exists to keep ONE file's
+  # cases ordered — a constraint that is about a process, not a machine. So the
+  # file list is sharded across runners: each holds the invariant (one file at a
+  # time, in order), and wall clock drops ~N×.
+  #
+  # It is NOT `node --test --test-shard`: that flag partitions the flattened
+  # CASE list, putting one file's cases on different runners concurrently.
+  # scripts/test-unit-shard-safety.mjs measured that and pins the ban; the split
+  # here is `scripts/unit-shard.mjs`, and `unit-coverage` below fails the run if
+  # the shards' union is not exactly the suite.
+  #
+  # Separate jobs also make the report honest: a lint failure (the public repo
+  # has been red at step 5 since 2026-11-08) no longer hides whether the suite
+  # passes.
+  unit:
+    name: unit (shard ${{ matrix.shard }}/8)
     runs-on: ubuntu-latest
-    # Measured, not guessed. The UNIT step alone runs ~63 min on a fresh
-    # 2-core runner (run 42630983629, 2026-11-09) — the suite spawns servers
-    # and dsh children, and every case is serialised by --test-concurrency=1
-    # because the tests share global state. With the old 90-minute ceiling that
-    # left ~27 min for build + e2e, i.e. one slow case away from a job kill that
-    # looks exactly like a product failure. 120 buys headroom without changing
-    # any semantics. Raising this is a stop-gap: the real fix is sharding the
-    # unit suite or trimming its slowest server-spawning cases (capacity work,
-    # tracked separately) — a shard split has to be done carefully BECAUSE the
-    # serial constraint is what keeps those tests deterministic.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    # 8 shards measured at ~8 min each on a 2-core runner (63 / 8) + ~4 min of
+    # setup; 45 leaves room for one slow shard without turning a slow case into
+    # a job kill that reads like a product failure.
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 25
+          cache: npm
+
+      - name: Install dependencies (skip resource bundling)
+        env:
+          PLATFORM_SKIP_WEB_BUILD: "1"
+          PLATFORM_SKIP_BUNDLE: "1"
+        run: npm ci
+
+      # Same preparation the old in-job unit step had: the matrix tree is
+      # INSTALLED but not linked into the shared home, so dsh-dependent suites
+      # skip exactly as they did before. Keeping the two in step is what makes
+      # a shard's result comparable to the old single-job result.
+      - name: Install dsh runtime + platform profile from the matrix
+        run: |
+          mkdir -p "$HOME/.dsh-matrix"
+          cp dsh-matrix/package.json dsh-matrix/package-lock.json "$HOME/.dsh-matrix/"
+          [ -f dsh-matrix/.npmrc ] && cp dsh-matrix/.npmrc "$HOME/.dsh-matrix/" || true
+          cp -r dsh-matrix/samples "$HOME/.dsh-matrix/samples"
+          NODE_OPTIONS=--max-old-space-size=8192 npm ci --prefix "$HOME/.dsh-matrix"
+          mkdir -p "$HOME/.dsh/profiles/platform"
+          cp dsh-profile-template/package.json \
+             dsh-profile-template/pnpm-workspace.yaml \
+             dsh-profile-template/cordis.yml \
+             dsh-profile-template/cordis.patch.yml \
+             "$HOME/.dsh/profiles/platform/"
+
+      # The manifest is written BEFORE the tests run, so a shard that fails (or
+      # times out) still proves which files it owned — a missing manifest means
+      # the shard never started, not that its files vanished.
+      - name: Unit shard ${{ matrix.shard }}/8
+        run: node scripts/unit-shard.mjs --run --shard ${{ matrix.shard }}/8 --manifest "$RUNNER_TEMP/shard.json"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: unit-shard-${{ matrix.shard }}
+          path: ${{ runner.temp }}/shard.json
+          if-no-files-found: error
+          retention-days: 3
+
+  # The completeness gate. A partition that quietly drops a file turns "the
+  # suite is green" into a lie with no symptom: nothing errors, fewer tests
+  # just run. This job compares the shards against the suite's own file list.
+  unit-coverage:
+    name: unit (shards cover the whole suite)
+    needs: unit
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 25
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: unit-shard-*
+          merge-multiple: true
+          path: shards
+
+      # No `npm ci`: the check uses node builtins only, so it cannot be
+      # blocked by an install step that already succeeded eight times.
+      - name: Every suite file ran on exactly one shard
+        run: node scripts/unit-shard.mjs --check-artifacts shards
+
+  gates:
+    name: lint → typecheck → locales → build → e2e (fast)
+    runs-on: ubuntu-latest
+    # Measured, not guessed. Before the split, the UNIT step alone was ~63 min
+    # on a fresh 2-core runner (run 42630983629, 2026-11-09) — every case
+    # serialised by --test-concurrency=1 because the tests share global state.
+    # Unit now runs as the `unit` matrix above; what is left here is lint,
+    # typecheck, locales, a web build and the fast e2e lane, so 120 minutes of
+    # headroom is headroom rather than a stop-gap for one slow test.
     timeout-minutes: 120
 
     steps:
@@ -173,13 +271,17 @@ jobs:
              dsh-profile-template/cordis.patch.yml \
              "$HOME/.dsh/profiles/platform/"
           # NOTE: the tree is installed but NOT linked into the shared home yet.
-          # A complete home makes the dsh-dependent UNIT suites spawn a real
-          # child, and that is a separate axis from "can e2e run at all" — this
-          # landing moves only the generation (0.1.1 profile → 0.2.0 matrix) so
-          # a regression is attributable. The probe step below links it.
+          # A complete home makes dsh-dependent suites spawn a real child, and
+          # that is a separate axis from "can e2e run at all" — this step moves
+          # only the generation (0.1.1 profile → 0.2.0 matrix) so a regression
+          # is attributable. The probe step below links it, after the web build.
+          # The `unit` matrix installs the same tree WITHOUT linking, so its
+          # dsh-dependent suites keep skipping exactly as they did when unit ran
+          # inside this job.
 
-      - name: Unit tests
-        run: npm run test:unit
+      # Unit lives in the `unit` matrix above (file-list shards + the
+      # `unit-coverage` completeness gate). It is deliberately NOT repeated
+      # here: two paths running the same suite would let one mask the other.
 
       - name: Locale parity
         run: npm run check:locales
