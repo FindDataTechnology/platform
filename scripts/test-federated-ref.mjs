@@ -196,3 +196,62 @@ test("3.4 未记账的 (人, 线) 不出现在 stats 里（未知 ≠ 0）", () 
   const stats = federated.federatedDegradedStats({ email: "nobody-recorded@example.com" });
   assert.deepEqual(stats, []);
 });
+
+test("3.2 两条线各一行：开两行→两条同形条目，各自的自有轨与 ref 名不串", () => {
+  const lex = federated.FEDERATED_LINES.lex;
+  const wire = federated.FEDERATED_LINES["wire-customer"];
+  const before = [lex.enabled, wire.enabled];
+  lex.enabled = true;
+  wire.enabled = true;
+  try {
+    const env = { FEDERATED_REF_ENABLED: "1" };
+    const entries = federated.entries(env);
+    assert.equal(entries.length, 2);
+
+    const byName = Object.fromEntries(entries.map((e) => [e.refName, e]));
+    assert.deepEqual(Object.keys(byName).sort(), ["lex", "wire-customer"]);
+
+    // 两行由同一个工厂生成：形状逐项一致（除配置差异）
+    for (const name of ["lex", "wire-customer"]) {
+      const e = byName[name];
+      assert.equal(typeof e.isRef, "function");
+      assert.equal(typeof e.liveToken, "function");
+      assert.equal(typeof e.markInvalid, "function");
+      assert.equal(e.staleEvent, "line_credential_stale");
+      assert.equal(e.federated, true);
+      assert.equal(e.hasOwnTrack, true);
+    }
+
+    // 自有轨按线不同：lex PAT vs wdk- 数据面 key
+    assert.equal(lex.ownTrack, "lex-pat");
+    assert.equal(wire.ownTrack, "wdk");
+    assert.equal(wire.line, "wire");
+
+    // isRef 只认自己的 ref 名（不许一条线认领另一条的配置）
+    assert.equal(byName.lex.isRef({ credentialRef: "lex" }), true);
+    assert.equal(byName.lex.isRef({ credentialRef: "wire-customer" }), false);
+    assert.equal(byName["wire-customer"].isRef({ credentialRef: "wire-customer" }), true);
+    assert.equal(byName["wire-customer"].isRef({ credentialRef: "lex" }), false);
+
+    // 同一把词元钥匙同时喂两条线（这就是「一把钥匙跨线」的最小证据）
+    ciyuan.store({ email: "both@example.com", token: "sk-both-xyz", keyName: "k2" });
+    assert.equal(byName.lex.liveToken("both@example.com"), "sk-both-xyz");
+    assert.equal(byName["wire-customer"].liveToken("both@example.com"), "sk-both-xyz");
+  } finally {
+    lex.enabled = before[0];
+    wire.enabled = before[1];
+  }
+});
+
+test("3.2 只开 wire-customer：lex 不跟着参与（按线开关互不牵连）", () => {
+  const wire = federated.FEDERATED_LINES["wire-customer"];
+  const before = wire.enabled;
+  wire.enabled = true;
+  try {
+    const entries = federated.entries({ FEDERATED_REF_ENABLED: "1" });
+    assert.deepEqual(entries.map((e) => e.refName), ["wire-customer"]);
+    assert.equal(federated.isEnabled("lex", { FEDERATED_REF_ENABLED: "1" }), false);
+  } finally {
+    wire.enabled = before;
+  }
+});
