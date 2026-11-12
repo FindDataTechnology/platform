@@ -8,8 +8,8 @@
 
 ## 0. 开工前置
 
-- [ ] 0.1 确认 paas 是不是活线 — 记下 `git log -1 --format='%cd %h'` 与 `git status --porcelain | wc -l`。**实测 2026-11-12 立变更时**：HEAD `a312e5e3d`（13:02），66 个已修改跟踪文件（他人未提交）。按 `AGENTS.md` 协定第 1、3 条：**只 add 自己新增的 openspec 目录，不用 `-A`**；不在这棵树上 rebase/reset
-- [ ] 0.2 基线 — `npm test` 记录失败项数量；后续每步以「不多于该数」为绿
+- [x] 0.1 确认 paas 是不是活线 — 立变更时：HEAD `a312e5e3d`（13:02），66 个已修改跟踪文件（他人未提交）。**实施期间复测（11-12 18:28）**：HEAD `c09d2905c`（我自己的提交链），262 个已修改跟踪文件 + 一批他人未提交的新文件（`server/fleet-plugins.js`、`lib/pack-plugins.js`、`lib/console-blocks-spec.js` 等）。结论：**这是一棵长期活线**，按 `AGENTS.md` 协定第 1、3 条办——只 `git add` 自己改／新增的文件、不用 `-A`、不 rebase／reset、不在他人未提交的文件里塞改动。实测被这条协定挡住的文件：`server/routes/fleets.js`（16:48）、`server/routes/packs.js`（16:25）、`web/src/**`
+- [ ] 0.2 基线 — `npm test` 记录失败项数量；后续每步以「不多于该数」为绿。**当前口径**：本变更触及的 5 套件 82/82 绿（`test-pack-memory-declaration` / `test-memory-vocabulary-parity` / `test-knowledge-profile-noop` / `test-knowledge-profile` / `test-memory-read-axis`）；全仓基线按既有约定分批跑（40 文件一批，基线 3784 条）。未做整仓基线复核
 - [ ] 0.3 复述词表边界 — 从 `fd-agent-graph/fd_agent_graph/memory_decl.py` 抄出四轴与枚举到实施笔记（`store.home` 三值、`read.scope` 四值、`write.authority` 二值、`process` 三键 + `EXECUTED_SUBKEYS`）。验收：笔记里每个取值都与该文件逐字一致
 
 ## 1. 形状校验（只读，不落地）
@@ -62,4 +62,4 @@
   - 未覆盖：安装/导出/预览三条**路由**路径的逐字节比对，需 `server/routes/fleets.js` 解封
 - [ ] 5.2 `enabled` 退出 UI 入口 — 验收：UI 不再渲染 `enabled` 开关；API 仍接受 `enabled:false` 并等价于 `scope: off`（一条 API 用例）
 - [x] 5.3 文档 — `docs/creating-packs.md` 新增 3.2 节：四轴表 + 三条最易踩的坑（home 只写枚举、不写即继承、`own` 不存在）+ `memory_scope` 简写/冲突 + 两个 `executed: false` 的键。**示例由测试直接读文档文件并跑校验器**（第 25 条）：把示例里的 `home` 改成 `d/mypack/agentA` → 该用例变红（24/1），还原 → 25/25
-- [ ] 5.4 归档前校验 — 验收：`openspec validate add-pack-memory-declaration --strict` 通过；本变更触及的两个 capability（`pack-memory-declaration`、`member-knowledge-profile`）各自 `--type spec --strict` 通过，新能力 Purpose 无 TBD
+- [ ] 5.4 归档前校验 — **部分通过**：`openspec validate add-pack-memory-declaration --strict` ✓；`member-knowledge-profile --type spec --strict` ✓。`pack-memory-declaration` 是新增能力，`openspec/specs/` 下尚无该目录（归档时才创建），故其 Purpose-TBD 只能在归档后立刻复核。整条待 3.4 / 4.x / 5.2 完成后收口
