@@ -211,6 +211,26 @@ test("stdio 传输层：initialize + tools/list 都能通，且 stdout 只有 JS
   child.stdout.on("data", (d) => (stdout += d));
   child.stderr.on("data", () => {});
 
+  /** 等到 stdout 里出现某条 JSON-RPC 响应，或超时。 */
+  const waitForResponse = async (id, timeoutMs = 20_000) => {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      const hit = stdout
+        .split("\n")
+        .filter(Boolean)
+        .some((l) => {
+          try {
+            return JSON.parse(l).id === id;
+          } catch {
+            return false;
+          }
+        });
+      if (hit) return true;
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    return false;
+  };
+
   const send = (o) => child.stdin.write(`${JSON.stringify(o)}\n`);
   send({
     jsonrpc: "2.0",
@@ -222,10 +242,13 @@ test("stdio 传输层：initialize + tools/list 都能通，且 stdout 只有 JS
       clientInfo: { name: "test", version: "1" },
     },
   });
-  await new Promise((r) => setTimeout(r, 300));
+  // 等的是响应，不是固定时长。早先写死 300ms + 900ms，机器一忙（冷启动 + 加载
+  // MCP SDK 超过 1.2s）整条就空手而归，报成"stdio 坏了"，其实是测试自己的计时器
+  // 太紧。间歇红比没有测试更坏——它教人忽略红灯。
+  await waitForResponse(1);
   send({ jsonrpc: "2.0", method: "notifications/initialized" });
   send({ jsonrpc: "2.0", id: 2, method: "tools/list" });
-  await new Promise((r) => setTimeout(r, 900));
+  await waitForResponse(2);
   child.kill("SIGKILL");
 
   const lines = stdout.trim().split("\n").filter(Boolean);

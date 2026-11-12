@@ -126,6 +126,10 @@ export async function runKfPullCycle({
   let truncations = 0;
   const touchedConversations = new Set();
   const seenCustomers = new Set();
+  // 本轮是否真的从上游拿到过答复（哪怕 0 条）。只有它才推进"成功拉取水位"：
+  // 失败时那个水位不动，滞后判定才能认出真断流；反之成功空拉必须推进，
+  // 否则一个几天没人说话的客服号会被永久判成"不可补偿的丢失"。
+  let syncOk = false;
 
   for (let i = 0; i < Math.max(1, maxBatches); i++) {
     const before = cursor;
@@ -142,6 +146,7 @@ export async function runKfPullCycle({
       hasMore = false;
       break;
     }
+    syncOk = true;
     report.batches += 1;
     const messages = Array.isArray(res?.messages) ? res.messages : [];
     report.pulled += messages.length;
@@ -228,6 +233,7 @@ export async function runKfPullCycle({
         cursor,
         lastCheckedAt: startedAt,
         lastMessageAt: lastMessageSendAt,
+        lastSuccessAt: startedAt,
         historyFrom,
         updatedAt: startedAt,
       });
@@ -242,11 +248,14 @@ export async function runKfPullCycle({
   }
 
   // 没有新消息也要推进检查水位：断流期不推进，恢复后无法判断停了多久。
+  // 成功水位只在这一轮真的拿到过上游答复时推进（syncOk）；失败时传 0，
+  // writeKfCursor 的 MAX 会保留上一轮的值。
   writeKfCursor(db, {
     id: cursorId,
     cursor,
     lastCheckedAt: startedAt,
     lastMessageAt: lastMessageSendAt,
+    lastSuccessAt: syncOk ? startedAt : 0,
     historyFrom,
     truncations,
     updatedAt: startedAt,
@@ -294,6 +303,7 @@ export async function runKfPullCycle({
   report.lag = evaluateLag({
     lastMessageAt: lastMessageSendAt,
     lastCheckedAt: startedAt,
+    lastSuccessAt: readKfCursor(db, cursorId).lastSuccessAt,
     now: startedAt,
     warnDays: KF_WARN_DAYS,
     hardLimitDays: windowDays,

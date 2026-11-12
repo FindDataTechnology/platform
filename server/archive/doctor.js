@@ -57,6 +57,8 @@ export async function runDoctor({ db, driver, config = {}, now = Date.now() } = 
   const lag = evaluateLag({
     lastMessageAt: cursor.lastMessageAt,
     lastCheckedAt: cursor.lastCheckedAt,
+    // 水位只认「最后一次成功拉取」，与巡检/验收同口径。
+    lastSuccessAt: cursor.lastSuccessAt,
     now,
   });
   const coverage = coverageReport(db, {

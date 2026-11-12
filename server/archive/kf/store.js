@@ -19,6 +19,7 @@ export function ensureKfSchema(db) {
       cursor          TEXT NOT NULL DEFAULT '',
       last_checked_at INTEGER NOT NULL DEFAULT 0,
       last_msg_at     INTEGER NOT NULL DEFAULT 0,
+      last_success_at INTEGER NOT NULL DEFAULT 0,
       history_from    INTEGER NOT NULL DEFAULT 0,
       truncations     INTEGER NOT NULL DEFAULT 0,
       updated_at      INTEGER NOT NULL DEFAULT 0
@@ -86,6 +87,19 @@ export function ensureKfSchema(db) {
     );
     CREATE INDEX IF NOT EXISTS idx_kf_media_state ON kf_media(state);
   `);
+
+  // 老库升级：`last_success_at` 是后加的列。补列而不是重建表——客户库里已经有游标与
+  // history_from，重建会丢"不可得边界"。补 0 之后 `evaluateLag` 报 never_checked，
+  // 等第一轮成功同步把它填上。
+  ensureKfColumn(db, "kf_cursor", "last_success_at", "INTEGER NOT NULL DEFAULT 0");
+}
+
+/** 幂等补列（SQLite 没有 ADD COLUMN IF NOT EXISTS）。 */
+function ensureKfColumn(db, table, column, decl) {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all();
+  if (!cols.some((c) => c.name === column)) {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${decl}`);
+  }
 }
 
 // ── cursor ──────────────────────────────────────────────────────────────────
@@ -99,6 +113,7 @@ export function readKfCursor(db, id = "default") {
       cursor: "",
       lastCheckedAt: 0,
       lastMessageAt: 0,
+      lastSuccessAt: 0,
       historyFrom: 0,
       truncations: 0,
     };
@@ -108,6 +123,7 @@ export function readKfCursor(db, id = "default") {
     cursor: String(row.cursor || ""),
     lastCheckedAt: Number(row.last_checked_at),
     lastMessageAt: Number(row.last_msg_at),
+    lastSuccessAt: Number(row.last_success_at ?? 0),
     historyFrom: Number(row.history_from),
     truncations: Number(row.truncations),
   };
@@ -127,12 +143,13 @@ export function writeKfCursor(db, state) {
   const cursor = state.cursor ? String(state.cursor) : prev.cursor;
   const historyFrom = prev.historyFrom || Number(state.historyFrom || 0);
   db.prepare(
-    `INSERT INTO kf_cursor(id, cursor, last_checked_at, last_msg_at, history_from, truncations, updated_at)
-     VALUES(?,?,?,?,?,?,?)
+    `INSERT INTO kf_cursor(id, cursor, last_checked_at, last_msg_at, last_success_at, history_from, truncations, updated_at)
+     VALUES(?,?,?,?,?,?,?,?)
      ON CONFLICT(id) DO UPDATE SET
        cursor          = excluded.cursor,
        last_checked_at = MAX(kf_cursor.last_checked_at, excluded.last_checked_at),
        last_msg_at     = MAX(kf_cursor.last_msg_at, excluded.last_msg_at),
+       last_success_at = MAX(kf_cursor.last_success_at, excluded.last_success_at),
        history_from    = MAX(kf_cursor.history_from, excluded.history_from),
        truncations     = kf_cursor.truncations + excluded.truncations,
        updated_at      = excluded.updated_at`,
@@ -141,6 +158,7 @@ export function writeKfCursor(db, state) {
     cursor,
     Number(state.lastCheckedAt || 0),
     Number(state.lastMessageAt || 0),
+    Number(state.lastSuccessAt || 0),
     historyFrom,
     Math.max(0, Number(state.truncations || 0)),
     Number(state.updatedAt || Date.now()),
@@ -460,6 +478,8 @@ export function kfCoverageReport(db, { cursorId = "default", windowDays = 3 } = 
       position: cursor.cursor,
       lastCheckedAt: cursor.lastCheckedAt || null,
       lastMessageAt: cursor.lastMessageAt || null,
+      // 滞后判定的水位。为 null 时表示老库还没记录过成功拉取（诊断会报 never_checked）。
+      lastSuccessAt: cursor.lastSuccessAt || null,
       historyFrom: cursor.historyFrom || null,
       truncations: cursor.truncations,
     },

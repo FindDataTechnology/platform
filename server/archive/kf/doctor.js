@@ -125,6 +125,9 @@ export async function runKfDoctor({
     ? evaluateLag({
         lastMessageAt: coverage.cursor.lastMessageAt,
         lastCheckedAt: coverage.cursor.lastCheckedAt,
+        // 水位只认「最后一次成功同步」：客服号几天没人说话是常态，按最后一条消息
+        // 算会把它永久判成 lost → doctor 长期红、退出码 1，真红就没人看了。
+        lastSuccessAt: coverage.cursor.lastSuccessAt,
         now,
         warnDays: KF_WARN_DAYS,
         hardLimitDays: KF_WINDOW_DAYS,

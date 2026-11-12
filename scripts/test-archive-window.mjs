@@ -26,12 +26,18 @@ const {
 const T0 = 1_700_000_000_000;
 
 test("游标只增不减：重放更小的 seq 不能把它拉回去", () => {
-  const s1 = advanceCursor({ seq: 500, lastCheckedAt: T0, lastMessageAt: T0 }, { seq: 300, now: T0 + 1000, pulled: 0 });
+  const s1 = advanceCursor(
+    { seq: 500, lastCheckedAt: T0, lastMessageAt: T0, lastSuccessAt: T0 },
+    { seq: 300, now: T0 + 1000, pulled: 0 },
+  );
   assert.equal(s1.seq, 500);
 });
 
 test("游标前进并记录检查时间", () => {
-  const s = advanceCursor({ seq: 500, lastCheckedAt: T0, lastMessageAt: T0 }, { seq: 900, now: T0 + 60_000, pulled: 5 });
+  const s = advanceCursor(
+    { seq: 500, lastCheckedAt: T0, lastMessageAt: T0, lastSuccessAt: T0 },
+    { seq: 900, now: T0 + 60_000, pulled: 5 },
+  );
   assert.equal(s.seq, 900);
   assert.equal(s.lastCheckedAt, T0 + 60_000);
   assert.equal(s.lastMessageAt, T0 + 60_000);
@@ -50,6 +56,7 @@ test("断流期：检查时间前进，消息水位不动", () => {
 test("滞后 > 3 天告警", () => {
   const out = evaluateLag({
     lastMessageAt: T0,
+    lastSuccessAt: T0,
     lastCheckedAt: T0 + 3.5 * MS_PER_DAY,
     now: T0 + 3.5 * MS_PER_DAY,
   });
@@ -60,6 +67,7 @@ test("滞后 > 3 天告警", () => {
 test("滞后 > 5 天判 lost，措辞明确不可补偿", () => {
   const out = evaluateLag({
     lastMessageAt: T0,
+    lastSuccessAt: T0,
     lastCheckedAt: T0 + 5.5 * MS_PER_DAY,
     now: T0 + 5.5 * MS_PER_DAY,
   });
@@ -70,6 +78,7 @@ test("滞后 > 5 天判 lost，措辞明确不可补偿", () => {
 test("采样停滞单独成类：拉取器死了但消息水位还新", () => {
   const out = evaluateLag({
     lastMessageAt: T0,
+    lastSuccessAt: T0,
     lastCheckedAt: T0,
     now: T0 + 2 * MS_PER_DAY,
   });
@@ -78,13 +87,14 @@ test("采样停滞单独成类：拉取器死了但消息水位还新", () => {
 });
 
 test("从未检查过时报 never_checked，而不是 ok", () => {
-  const out = evaluateLag({ lastMessageAt: 0, lastCheckedAt: 0, now: T0 });
+  const out = evaluateLag({ lastMessageAt: 0, lastSuccessAt: 0, lastCheckedAt: 0, now: T0 });
   assert.equal(out.level, "never_checked");
 });
 
 test("区间合法时窗口内为 ok", () => {
   const out = evaluateLag({
     lastMessageAt: T0,
+    lastSuccessAt: T0,
     lastCheckedAt: T0 + 3600_000,
     now: T0 + 2 * 3600_000,
   });

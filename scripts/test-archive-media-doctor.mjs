@@ -148,7 +148,7 @@ test("媒体完成率：空库返回 null，不返回 1（避免空库显示 100
 
 test("doctor：五项齐备且有数据 → ok", async () => {
   const db = freshDb();
-  store.writeCursor(db, { id: "default", seq: 9, lastCheckedAt: NOW - 60_000, lastMessageAt: NOW - 60_000 });
+  store.writeCursor(db, { id: "default", seq: 9, lastCheckedAt: NOW - 60_000, lastMessageAt: NOW - 60_000, lastSuccessAt: NOW - 60_000 });
   store.upsertConversation(db, { conversationId: "c1", kind: "group", name: "g", agreeState: "agree", agreeAt: NOW });
   store.insertMessage(db, {
     id: "c1:m1",
@@ -193,7 +193,7 @@ test("doctor：缺私钥逐项指认", async () => {
 
 test("doctor：接口通但零数据不算通过", async () => {
   const db = freshDb();
-  store.writeCursor(db, { id: "default", seq: 1, lastCheckedAt: NOW - 60_000, lastMessageAt: NOW - 60_000 });
+  store.writeCursor(db, { id: "default", seq: 1, lastCheckedAt: NOW - 60_000, lastMessageAt: NOW - 60_000, lastSuccessAt: NOW - 60_000 });
   const result = await doctor.runDoctor({
     db,
     driver: createStubDriver(async () => ({ ok: true, egressIp: "1.2.3.4" })),
@@ -217,6 +217,7 @@ test("doctor：滞后超 5 天时结论写明不可补偿", async () => {
     seq: 3,
     lastCheckedAt: NOW,
     lastMessageAt: NOW - 6 * DAY,
+    lastSuccessAt: NOW - 6 * DAY,
   });
   const result = await doctor.runDoctor({
     db,

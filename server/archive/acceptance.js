@@ -52,8 +52,11 @@ export function buildAcceptanceReport(
   const cursor = db.prepare("SELECT * FROM archive_cursor WHERE id='default'").get();
   const lastCheckedAt = Number(cursor?.last_checked_at || 0);
   const lastMessageAt = Number(cursor?.last_msg_at || 0) || coverage.messages.lastAt || 0;
+  // 滞后曲线与巡检同口径：水位是「最后一次成功拉取」，不是最后一条消息
+  // （安静通道按最后一条消息算会永远显示滞后，验收报告会误判"没在拉"）。
+  const lastSuccessAt = Number(cursor?.last_success_at || 0);
 
-  const lag = evaluateLag({ lastMessageAt, lastCheckedAt, now });
+  const lag = evaluateLag({ lastMessageAt, lastCheckedAt, lastSuccessAt, now });
   const series = dailyVolume(db, { now, days: seriesDays });
   const last24 = db
     .prepare("SELECT COUNT(*) n FROM archive_message WHERE sent_at >= ?")

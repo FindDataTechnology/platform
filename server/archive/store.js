@@ -16,7 +16,8 @@ export function ensureArchiveSchema(db) {
       id              TEXT PRIMARY KEY,
       seq             INTEGER NOT NULL DEFAULT 0,
       last_checked_at INTEGER NOT NULL DEFAULT 0,
-      last_msg_at     INTEGER NOT NULL DEFAULT 0
+      last_msg_at     INTEGER NOT NULL DEFAULT 0,
+      last_success_at INTEGER NOT NULL DEFAULT 0
     );
 
     CREATE TABLE IF NOT EXISTS archive_conversation (
@@ -91,6 +92,19 @@ export function ensureArchiveSchema(db) {
       at              INTEGER NOT NULL
     );
   `);
+
+  // 老库升级：`last_success_at` 是后加的列，CREATE TABLE IF NOT EXISTS 不会补到已存在的表上。
+  // 用 PRAGMA 查过再 ALTER（幂等，不裸 ALTER）：列缺失时补 0，`evaluateLag` 会据此报
+  // never_checked 而不是拿最后一条消息时间去猜——"不知道"必须显示成"不知道"。
+  ensureColumn(db, "archive_cursor", "last_success_at", "INTEGER NOT NULL DEFAULT 0");
+}
+
+/** 幂等补列。SQLite 没有 ADD COLUMN IF NOT EXISTS，只能先查表结构。 */
+function ensureColumn(db, table, column, decl) {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all();
+  if (!cols.some((c) => c.name === column)) {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${decl}`);
+  }
 }
 
 // ── cursor ──────────────────────────────────────────────────────────────────
@@ -98,28 +112,31 @@ export function ensureArchiveSchema(db) {
 export function readCursor(db, id = "default") {
   ensureArchiveSchema(db);
   const row = db.prepare("SELECT * FROM archive_cursor WHERE id=?").get(id);
-  if (!row) return { id, seq: 0, lastCheckedAt: 0, lastMessageAt: 0 };
+  if (!row) return { id, seq: 0, lastCheckedAt: 0, lastMessageAt: 0, lastSuccessAt: 0 };
   return {
     id: row.id,
     seq: Number(row.seq),
     lastCheckedAt: Number(row.last_checked_at),
     lastMessageAt: Number(row.last_msg_at),
+    lastSuccessAt: Number(row.last_success_at ?? 0),
   };
 }
 
 export function writeCursor(db, state) {
   ensureArchiveSchema(db);
   db.prepare(
-    `INSERT INTO archive_cursor(id, seq, last_checked_at, last_msg_at) VALUES(?,?,?,?)
+    `INSERT INTO archive_cursor(id, seq, last_checked_at, last_msg_at, last_success_at) VALUES(?,?,?,?,?)
      ON CONFLICT(id) DO UPDATE SET
        seq             = MAX(archive_cursor.seq, excluded.seq),
        last_checked_at = MAX(archive_cursor.last_checked_at, excluded.last_checked_at),
-       last_msg_at     = MAX(archive_cursor.last_msg_at, excluded.last_msg_at)`,
+       last_msg_at     = MAX(archive_cursor.last_msg_at, excluded.last_msg_at),
+       last_success_at = MAX(archive_cursor.last_success_at, excluded.last_success_at)`,
   ).run(
     state.id || "default",
     Number(state.seq || 0),
     Number(state.lastCheckedAt || 0),
     Number(state.lastMessageAt || 0),
+    Number(state.lastSuccessAt || 0),
   );
 }
 

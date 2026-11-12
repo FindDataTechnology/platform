@@ -289,23 +289,44 @@ test("agent 输入只留客户发言：self/system/unknown 全丢", async () => 
   assert.equal(dropped.length, 3);
 });
 
-test("滞后判定用 3 天窗口：5 天前的消息判 lost", async () => {
+// 窗口阈值的判据是「距最后一次**成功**同步多久」，不是「最后一条消息多久」。
+// 所以这两个用例改成"同步失败、水位停在 N 天前"——这正是需要告警的真实形态：
+// 拉取器停了。原来的写法（成功同步一条 5 天前的消息）在新口径下是 ok：
+// 我们刚刚成功拉过，平台侧最新消息就是 5 天前那条，没有丢东西。
+test("滞后判定用 3 天窗口：距最后一次成功同步 5 天判 lost", async () => {
   const db = freshDb();
-  const client = scriptedClient([
-    { nextCursor: "c1", hasMore: false, messages: [msg({ id: "m1", at: NOW - 5 * DAY })] },
-  ]);
+  store.writeKfCursor(db, {
+    cursor: "c0",
+    lastCheckedAt: NOW - 5 * DAY,
+    lastMessageAt: NOW - 5 * DAY,
+    lastSuccessAt: NOW - 5 * DAY,
+  });
+  const client = scriptedClient([new Error("network unreachable")]);
   const report = await runKfPullCycle({ db, client, now: NOW });
   assert.equal(report.lag.level, "lost");
   assert.ok(report.lag.reason.includes("3 天"), report.lag.reason);
 });
 
-test("滞后 2.5 天：warn 而不是 lost", async () => {
+test("距最后一次成功同步 2.5 天：warn 而不是 lost", async () => {
   const db = freshDb();
-  const client = scriptedClient([
-    { nextCursor: "c1", hasMore: false, messages: [msg({ id: "m1", at: NOW - 2.5 * DAY })] },
-  ]);
+  store.writeKfCursor(db, {
+    cursor: "c0",
+    lastCheckedAt: NOW - 2.5 * DAY,
+    lastMessageAt: NOW - 2.5 * DAY,
+    lastSuccessAt: NOW - 2.5 * DAY,
+  });
+  const client = scriptedClient([new Error("network unreachable")]);
   const report = await runKfPullCycle({ db, client, now: NOW });
   assert.equal(report.lag.level, "warn");
+});
+
+test("客服号安静：成功同步但只有 5 天前的一条旧消息 → 不得判 lost", async () => {
+  const db = freshDb();
+  const client = scriptedClient([
+    { nextCursor: "c1", hasMore: false, messages: [msg({ id: "m1", at: NOW - 5 * DAY })] },
+  ]);
+  const report = await runKfPullCycle({ db, client, now: NOW });
+  assert.notEqual(report.lag.level, "lost", `刚成功同步过，不得判 lost（实际 ${report.lag.level}）`);
 });
 
 test("检索走 LIKE：两字中文词也能搜到（FTS trigram 会静默返 0）", async () => {

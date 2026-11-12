@@ -19,7 +19,7 @@ export const HARD_LIMIT_DAYS = 5;
  * 推进游标。**只增不减**：乱序或重放都不能把 seq 拉回去，
  * 否则会重复入库或漏掉区间。
  */
-export function advanceCursor(state, { seq, now, pulled }) {
+export function advanceCursor(state, { seq, now, pulled, success = true }) {
   const next = { ...state };
   const incoming = Number(seq);
   const current = Number(state?.seq ?? 0);
@@ -27,6 +27,17 @@ export function advanceCursor(state, { seq, now, pulled }) {
 
   // 检查时间永远前进：断流期间也要推进，否则恢复后无法判断"停了多久"。
   next.lastCheckedAt = Math.max(Number(state?.lastCheckedAt ?? 0), Number(now ?? 0));
+
+  // 成功拉取的时刻：只有**没有异常**的周期才推进。
+  //
+  // 它和 lastCheckedAt 是两件事，不能合并：拉取失败时 lastCheckedAt 照样前进
+  // （"我们试过"要留痕），所以它证明不了"拿到过"；反过来 lastMessageAt 也不行——
+  // 没人说话不等于丢了消息。滞后水位只认这一列。
+  if (success) {
+    next.lastSuccessAt = Math.max(Number(state?.lastSuccessAt ?? 0), Number(now ?? 0));
+  } else {
+    next.lastSuccessAt = Number(state?.lastSuccessAt ?? 0);
+  }
 
   if (Number(pulled) > 0) {
     next.lastMessageAt = Math.max(Number(state?.lastMessageAt ?? 0), Number(now ?? 0));
@@ -39,15 +50,22 @@ export function advanceCursor(state, { seq, now, pulled }) {
 /**
  * 滞后判定。
  *
- * 关键区别：`lastMessageAt` 是**数据**水位，`lastCheckedAt` 是**采样**水位。
- * 用采样水位算滞后会永远显示"健康"（因为它一直前进），这正是要避免的假绿。
+ * 水位取 **`lastSuccessAt`（最后一次成功拉取的时刻）**，不是 `lastMessageAt`，
+ * 也不是 `lastCheckedAt`：
  *
- * 窗口长度必须可传：会话存档保留 5 天，微信客服只保留 3 天。两个通道复用同一个判定，
- * 阈值各自传（`warnDays` / `hardLimitDays`），默认值保持存档通道的 3 / 5 不变。
+ *   • `lastCheckedAt` 在拉取**失败**时也前进（"我们试过"），用它算滞后会永远显示健康
+ *     ——真断流被洗白，这正是要避免的假绿。
+ *   • `lastMessageAt` 是"最后一条消息的时间"。安静通道（客服号几天没人说话、群里放假）
+ *     在每一轮拉取都成功的情况下，它照样会慢慢变旧，于是被记成"缺口不可补偿"——
+ *     这是会写进合规账本的假红。
+ *
+ * 只有"成功拉取"能证明"上游答复过没有新的"。窗口长度必须可传：会话存档保留 5 天、
+ * 微信客服只保留 3 天，两个通道复用同一个判定，阈值各自传（`warnDays` / `hardLimitDays`）。
  */
 export function evaluateLag({
   lastMessageAt,
   lastCheckedAt,
+  lastSuccessAt,
   now,
   warnDays = WARN_DAYS,
   hardLimitDays = HARD_LIMIT_DAYS,
@@ -55,31 +73,38 @@ export function evaluateLag({
   const t = Number(now);
   const msg = Number(lastMessageAt ?? 0);
   const checked = Number(lastCheckedAt ?? 0);
+  const ok = Number(lastSuccessAt ?? 0);
 
   const hoursSinceCheck =
     checked > 0 ? Math.max(0, (t - checked) / 3_600_000) : null;
-  // 从未拉到过任何消息：滞后不可计算，但"从没拉过"本身是不健康。
+  // 距最后一次**成功**拉取。窗口判据只认它。
+  const hoursSinceSuccess = ok > 0 ? Math.max(0, (t - ok) / 3_600_000) : null;
+  // 距最后一条消息：只作为诊断值返回，不参与判定。
   const hoursSinceMessage = msg > 0 ? Math.max(0, (t - msg) / 3_600_000) : null;
 
   let level = "ok";
-  let reason = "数据水位在窗口内";
+  let reason = "最后一次成功拉取在窗口内";
 
   if (!checked) {
     level = "never_checked";
     reason = "从未成功检查：通道未运行或未就绪";
-  } else if (hoursSinceCheck !== null && hoursSinceCheck > 24) {
-    level = "stalled";
-    reason = `拉取器已 ${hoursSinceCheck.toFixed(1)} 小时没有成功检查`;
-  }
-
-  if (hoursSinceMessage !== null) {
-    const days = hoursSinceMessage / 24;
+  } else if (hoursSinceSuccess === null) {
+    // 老库升级后还没记录过成功时刻：宁可说"不知道"，也不能拿最后一条消息时间
+    // 去猜 —— 那个口径会把手脚干净的安静通道记成丢失。
+    level = "never_checked";
+    reason = "尚未记录成功拉取的时刻（老库升级后需先跑通一轮）";
+  } else {
+    const days = hoursSinceSuccess / 24;
     if (days > hardLimitDays) {
       level = "lost";
-      reason = `滞后 ${days.toFixed(1)} 天，超过官方 ${hardLimitDays} 天保留窗口，缺口感不可补偿`;
-    } else if (days > warnDays && level !== "lost") {
-      level = level === "ok" ? "warn" : level;
-      reason = `滞后 ${days.toFixed(1)} 天，超过 ${warnDays} 天告警线`;
+      reason = `距最后一次成功拉取 ${days.toFixed(1)} 天，超过官方 ${hardLimitDays} 天保留窗口，缺口感不可补偿`;
+    } else if (days > warnDays) {
+      level = "warn";
+      reason = `距最后一次成功拉取 ${days.toFixed(1)} 天，超过 ${warnDays} 天告警线`;
+    } else if (hoursSinceSuccess > 24) {
+      // 还在窗口内、但已经一天没成功拉过：告警线之前先报"停滞"。
+      level = "stalled";
+      reason = `拉取器已 ${hoursSinceSuccess.toFixed(1)} 小时没有成功拉取`;
     }
   }
 
@@ -88,7 +113,8 @@ export function evaluateLag({
     reason,
     hoursSinceMessage,
     hoursSinceCheck,
-    days: hoursSinceMessage === null ? null : hoursSinceMessage / 24,
+    hoursSinceSuccess,
+    days: hoursSinceSuccess === null ? null : hoursSinceSuccess / 24,
   };
 }
 

@@ -59,7 +59,7 @@ function seeded() {
   addMsg(db, { conv: "c2", id: "m3", at: NOW - 3 * HOUR });
   store.refreshConversationStats(db, "c1");
   store.refreshConversationStats(db, "c2");
-  store.writeCursor(db, { seq: 3, lastCheckedAt: NOW, lastMessageAt: NOW - HOUR });
+  store.writeCursor(db, { seq: 3, lastCheckedAt: NOW, lastMessageAt: NOW - HOUR, lastSuccessAt: NOW - HOUR });
   return db;
 }
 
@@ -101,7 +101,7 @@ test("有历史但 24 小时零入库：判未通过并指出要区分两种原�
   addConv(db, { id: "c1" });
   addMsg(db, { conv: "c1", id: "m1", at: NOW - 3 * DAY });
   store.refreshConversationStats(db, "c1");
-  store.writeCursor(db, { seq: 1, lastCheckedAt: NOW, lastMessageAt: NOW - 3 * DAY });
+  store.writeCursor(db, { seq: 1, lastCheckedAt: NOW, lastMessageAt: NOW - 3 * DAY, lastSuccessAt: NOW - 3 * DAY });
 
   const r = buildAcceptanceReport(db, { purchasedSeats: 5, effectiveSeats: 5, now: NOW });
   assert.equal(r.verdict.ok, false);
@@ -124,7 +124,7 @@ test("滞后超过 5 天：判未通过并且缺口是不可补偿的", () => {
   addConv(db, { id: "c1" });
   addMsg(db, { conv: "c1", id: "m1", at: NOW - 6 * DAY });
   store.refreshConversationStats(db, "c1");
-  store.writeCursor(db, { seq: 1, lastCheckedAt: NOW, lastMessageAt: NOW - 6 * DAY });
+  store.writeCursor(db, { seq: 1, lastCheckedAt: NOW, lastMessageAt: NOW - 6 * DAY, lastSuccessAt: NOW - 6 * DAY });
   const r = buildAcceptanceReport(db, { purchasedSeats: 5, effectiveSeats: 5, now: NOW });
   assert.equal(r.lag.level, "lost");
   assert.equal(r.verdict.ok, false);

@@ -45,6 +45,7 @@ function markFresh(db, { agoMs = MIN, lastMessageAgoMs = MIN } = {}) {
     seq: 100,
     lastCheckedAt: NOW - agoMs,
     lastMessageAt: NOW - lastMessageAgoMs,
+    lastSuccessAt: NOW - lastMessageAgoMs,
   });
 }
 
@@ -136,6 +137,7 @@ test("游标过期（超过 staleMs）＝观测不新鲜，同样不许宣布恢
     seq: 1,
     lastCheckedAt: NOW - DEFAULT_STALE_MS - MIN,
     lastMessageAt: NOW - MIN,
+    lastSuccessAt: NOW - MIN,
   });
   const v = buildPatrolVerdict({ db, now: NOW });
   assert.equal(v.fresh, false);

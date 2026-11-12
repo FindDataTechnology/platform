@@ -292,14 +292,22 @@ test("归一化保留原始类型，未识别类型不丢消息", () => {
 test("滞后超 5 天时记入丢失账本，且账本没有删除路径", async () => {
   const db = freshDb();
   const sixDaysAgo = NOW - 6 * 86_400_000;
-  store.writeCursor(db, { id: "default", seq: 5, lastCheckedAt: sixDaysAgo, lastMessageAt: sixDaysAgo });
+  // 水位三列都停在 6 天前：拉取器这 6 天没成功过。
+  store.writeCursor(db, {
+    id: "default", seq: 5, lastCheckedAt: sixDaysAgo, lastMessageAt: sixDaysAgo, lastSuccessAt: sixDaysAgo,
+  });
   const report = await runPullCycle({
     db,
     driver: makeDriver([{ seq: 5, messages: [] }]),
     queryConsent: async () => "Agree",
     now: NOW,
   });
-  assert.equal(report.lag.level, "lost");
+  // 这一轮本身是成功的（上游回了空批），所以**拉取后**的滞后回到 ok —— 这是新口径的本意：
+  // 成功就是成功。防洗白不靠"让滞后一直显示 lost"，靠下面两件事：
+  //   ① `lagBeforePull` 记下了这一轮之前已经断了 6 天；
+  //   ② 账本只 append，没有删除/更新路径。
+  assert.equal(report.lagBeforePull.level, "lost", "拉取前就断了 6 天，必须被记下来");
+  assert.equal(report.lag.level, "ok", "这一轮成功拉取后，滞后应回到 ok");
   const losses = store.listLosses(db);
   assert.equal(losses.length, 1);
   assert.ok(losses[0].toTs > losses[0].fromTs);
@@ -314,6 +322,7 @@ test("整机停摆超窗口后「重启即拉成功」：缺口仍必须进账�
     seq: 1,
     lastCheckedAt: elevenDaysAgo,
     lastMessageAt: elevenDaysAgo,
+    lastSuccessAt: elevenDaysAgo,
   });
   const report = await runPullCycle({
     db,

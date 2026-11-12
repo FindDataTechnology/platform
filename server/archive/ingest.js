@@ -110,11 +110,15 @@ export async function runPullCycle(deps) {
 
   const state = readCursor(db);
   // 拉取**之前**的滞后。丢失判定必须用它，不能用循环结束后的 cursor：
-  // 整机停摆 6 天后重启，第一轮就拉成功，`cursor.lastMessageAt` 会被推到 now，
+  // 整机停摆 6 天后重启，第一轮就拉成功，成功水位会被推到 now，
   // 之后算出来的滞后永远是 ok —— 那 6 天缺口一个字都不进账，等于被"恢复成功"洗白。
+  //
+  // 水位是「最后一次成功拉取」：失败不推进（真断流要进账），成功空拉推进
+  // （上游答复过"没有新的"，安静不算丢失）。
   const lagBeforePull = evaluateLag({
     lastMessageAt: state.lastMessageAt,
     lastCheckedAt: state.lastCheckedAt,
+    lastSuccessAt: state.lastSuccessAt,
     now,
   });
   const report = {
@@ -140,9 +144,9 @@ export async function runPullCycle(deps) {
     try {
       batch = await getChatData(driver, { seq: cursor.seq, limit });
     } catch (err) {
-      // 拉取失败：**不推进游标**，只推进检查时间（证明"我们试过"）。
+      // 拉取失败：**不推进游标、也不推进成功水位**，只推进检查时间（证明"我们试过"）。
       report.errors.push({ stage: "pull", name: err?.name, message: err?.message });
-      cursor = advanceCursor(cursor, { seq: cursor.seq, now, pulled: 0 });
+      cursor = advanceCursor(cursor, { seq: cursor.seq, now, pulled: 0, success: false });
       writeCursor(db, cursor);
       break;
     }
@@ -272,12 +276,13 @@ export async function runPullCycle(deps) {
       }
     }
 
-    // 批次推进：只增不减
+    // 批次推进：只增不减。这一批没有异常 ⇒ 成功水位前进（空批次也算：上游答复过）。
     const before = cursor.seq;
     cursor = advanceCursor(cursor, {
       seq: batch.seq,
       now,
       pulled: batch.messages.length,
+      success: true,
     });
     writeCursor(db, cursor);
     report.cursorTo = cursor.seq;
@@ -302,6 +307,7 @@ export async function runPullCycle(deps) {
   report.lag = evaluateLag({
     lastMessageAt: cursor.lastMessageAt,
     lastCheckedAt: cursor.lastCheckedAt,
+    lastSuccessAt: cursor.lastSuccessAt,
     now,
   });
 
@@ -309,12 +315,14 @@ export async function runPullCycle(deps) {
   //
   // 判据取「拉取前」与「拉取后」的**并集**：
   //   • 拉取前就 lost：说明这一轮之前已经断了超过保留窗口。哪怕这一轮拉成功
-  //     （游标跳到 now、滞后显示 ok），缺口也必须进账——否则整机停摆 6 天后
+  //     （水位跳到 now、滞后显示 ok），缺口也必须进账——否则整机停摆 6 天后
   //     重启即成功，账面会干干净净。
-  //   • 拉取后仍 lost：这一轮没拉到任何消息（空批次），按当时水位同样记一笔。
+  //   • 拉取后仍 lost：这一轮没拉成（失败或空批次同时断了成功水位），按当时水位同样记一笔。
+  //
+  // 缺口起点取「最后一次成功拉取的时刻」：那是我们最后一次确知"上游答复过、没有遗漏"的点。
   const lostDetected = lagBeforePull.level === "lost" || report.lag.level === "lost";
   if (lostDetected) {
-    const from = Number(state.lastMessageAt || 0);
+    const from = Number(state.lastSuccessAt || state.lastMessageAt || 0);
     if (from > 0) {
       appendLoss(db, { fromTs: from, toTs: now, detectedAt: now });
     }

@@ -38,7 +38,7 @@ function freshDb(withMessage = false) {
       ingestedAt: NOW,
     });
     store.refreshKfConversationStats(db, "kf1|u1");
-    store.writeKfCursor(db, { cursor: "c1", lastCheckedAt: NOW, lastMessageAt: NOW - 60_000 });
+    store.writeKfCursor(db, { cursor: "c1", lastCheckedAt: NOW, lastMessageAt: NOW - 60_000, lastSuccessAt: NOW - 60_000 });
   }
   return db;
 }
@@ -211,6 +211,7 @@ test("滞后超过 3 天时把丢失原因写进 blockers", async () => {
     cursor: "c1",
     lastCheckedAt: NOW,
     lastMessageAt: NOW - 6 * 86_400_000,
+    lastSuccessAt: NOW - 6 * 86_400_000,
   });
   const out = await runKfDoctor({ db, config: CONFIG, now: NOW });
   assert.equal(out.lag.level, "lost");

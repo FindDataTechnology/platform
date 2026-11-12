@@ -50,6 +50,9 @@ export function buildPatrolVerdict({
   const lag = evaluateLag({
     lastMessageAt: cursor.lastMessageAt,
     lastCheckedAt: cursor.lastCheckedAt,
+    // 水位只认「最后一次成功拉取」：用最后一条消息会让安静通道的
+    // history_unrecoverable 永不关闭；用最后检查时间会把真断流洗白。
+    lastSuccessAt: cursor.lastSuccessAt,
     now,
   });
   const coverage = coverageReport(db, {
