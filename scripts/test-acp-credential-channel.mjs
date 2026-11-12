@@ -16,7 +16,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-import { configDirFor, credentialKeysIn, sanitizeAcpConfigDir } from "../agent-runner/harness/acp-config-dir.js";
+import { configDirFor, credentialKeysIn, declaredSettings, ownAcpConfigDir } from "../agent-runner/harness/acp-config-dir.js";
 
 // Deliberately NOT shaped like a credential: the guard strips by key NAME, so a
 // realistic-looking value would only teach the release gate (gitleaks
@@ -81,7 +81,7 @@ test("a settings file carrying the live token is stripped, tightened, and logged
     const { file, body } = writeDrifted(dir);
     const { lines, log } = recordingLog();
 
-    const receipt = sanitizeAcpConfigDir({ CLAUDE_CONFIG_DIR: dir }, { log });
+    const receipt = ownAcpConfigDir({ CLAUDE_CONFIG_DIR: dir }, { log });
 
     assert.equal(receipt.ok, true);
     assert.equal(receipt.present, true);
@@ -108,7 +108,7 @@ test("a top-level apiKey is stripped too", () => {
     writeFileSync(file, JSON.stringify({ apiKey: TOKEN, model: "m" }), { mode: 0o644 });
     const { log } = recordingLog();
 
-    const receipt = sanitizeAcpConfigDir({ CLAUDE_CONFIG_DIR: dir }, { log });
+    const receipt = ownAcpConfigDir({ CLAUDE_CONFIG_DIR: dir }, { log });
 
     assert.deepEqual(receipt.dropped, ["apiKey"]);
     assert.equal(JSON.parse(readFileSync(file, "utf8")).apiKey, undefined);
@@ -122,7 +122,7 @@ test("a clean directory is left untouched — nothing is created, nothing is rew
   const absent = tempDir("acp-cfg-absent");
   const clean = tempDir("acp-cfg-clean");
   try {
-    const absentReceipt = sanitizeAcpConfigDir({ CLAUDE_CONFIG_DIR: absent }, { log: recordingLog().log });
+    const absentReceipt = ownAcpConfigDir({ CLAUDE_CONFIG_DIR: absent }, { log: recordingLog().log });
     assert.deepEqual({ ok: absentReceipt.ok, present: absentReceipt.present }, { ok: true, present: false });
     assert.equal(statSync(absent).size >= 0, true);
     assert.throws(() => statSync(path.join(absent, "settings.json")), /ENOENT/, "the guard never seeds a settings file");
@@ -130,7 +130,7 @@ test("a clean directory is left untouched — nothing is created, nothing is rew
     const file = path.join(clean, "settings.json");
     const body = JSON.stringify({ model: "m", env: { ANTHROPIC_BASE_URL: BASE } }, null, 2);
     writeFileSync(file, body, { mode: 0o644 });
-    const receipt = sanitizeAcpConfigDir({ CLAUDE_CONFIG_DIR: clean }, { log: recordingLog().log });
+    const receipt = ownAcpConfigDir({ CLAUDE_CONFIG_DIR: clean }, { log: recordingLog().log });
     assert.deepEqual(receipt.dropped, []);
     assert.equal(readFileSync(file, "utf8"), body, "byte-identical: no rewrite");
   } finally {
@@ -147,7 +147,7 @@ test("an unparseable file degrades open, is reported by path, and is not rewritt
     writeFileSync(file, broken);
     const { lines, log } = recordingLog();
 
-    const receipt = sanitizeAcpConfigDir({ CLAUDE_CONFIG_DIR: dir }, { log });
+    const receipt = ownAcpConfigDir({ CLAUDE_CONFIG_DIR: dir }, { log });
 
     assert.equal(receipt.ok, false);
     assert.equal(receipt.reason, "invalid_json");
@@ -169,7 +169,7 @@ test("a $HOME-shaped config dir is untouchable when the spawn does not name it",
     const beforeMode = statSync(file).mode & 0o777;
     const { lines, log } = recordingLog();
 
-    const receipt = sanitizeAcpConfigDir({ HOME: home }, { log });
+    const receipt = ownAcpConfigDir({ HOME: home }, { log });
 
     // This is the developer-workstation case: same shape as the drift, but the
     // runner never pointed the child at it, so it must survive verbatim.
@@ -179,5 +179,110 @@ test("a $HOME-shaped config dir is untouchable when the spawn does not name it",
     assert.deepEqual(lines, [], "silent: nothing to report");
   } finally {
     rmSync(home, { recursive: true, force: true });
+  }
+});
+
+// ── own-acp-harness-config: the declaration half ─────────────────────────────
+//
+// The 503 this pins: on 2026-11-13 agent-runner-c's ACP lane had never worked,
+// because its config dir had no settings.json and this harness resolves its
+// model from that file's top-level `model` — not from the env's ANTHROPIC_MODEL,
+// not from the ACP `_meta` the adapter sends. A runner hosting ACP agents that
+// leaves this to hand configuration gets exactly one node right.
+
+const MODEL = "gateway-model-not-a-real-name";
+
+test("declaredSettings mirrors only what the env declares", () => {
+  assert.deepEqual(declaredSettings({}), {});
+  assert.deepEqual(declaredSettings({ ANTHROPIC_MODEL: " m " }), { model: "m" });
+  assert.deepEqual(declaredSettings({ ANTHROPIC_BASE_URL: " https://x.invalid " }), {
+    env: { ANTHROPIC_BASE_URL: "https://x.invalid" },
+  });
+  assert.deepEqual(declaredSettings({ ANTHROPIC_MODEL: "m", ANTHROPIC_BASE_URL: "https://x.invalid" }), {
+    model: "m",
+    env: { ANTHROPIC_BASE_URL: "https://x.invalid" },
+  });
+});
+
+test("a runner with no settings file gets the declared model, and only that", () => {
+  const dir = tempDir("acp-cfg-create");
+  try {
+    const { lines, log } = recordingLog();
+    const receipt = ownAcpConfigDir(
+      { CLAUDE_CONFIG_DIR: dir, ANTHROPIC_MODEL: MODEL, ANTHROPIC_BASE_URL: BASE, ANTHROPIC_API_KEY: TOKEN },
+      { log },
+    );
+
+    assert.equal(receipt.ok, true);
+    assert.equal(receipt.created, true);
+    const file = path.join(dir, "settings.json");
+    const after = JSON.parse(readFileSync(file, "utf8"));
+    assert.deepEqual(after, { model: MODEL, env: { ANTHROPIC_BASE_URL: BASE } });
+    assert.equal(statSync(file).mode & 0o777, 0o600, "created at 0600");
+    // The credential rode the spawn env and MUST NOT land in the file.
+    assert.ok(!readFileSync(file, "utf8").includes(TOKEN), "the declaration never carries a credential");
+    assert.match(lines.join("\n"), /created/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a file declaring another model is corrected in place, everything else survives", () => {
+  const dir = tempDir("acp-cfg-correct");
+  try {
+    const file = path.join(dir, "settings.json");
+    const before = {
+      model: "claude-sonnet-4-5", // what the harness falls back to when nothing declares the model
+      env: { ANTHROPIC_BASE_URL: "https://stale.invalid", SOMETHING: "kept" },
+      permissions: { allow: ["Bash"] },
+      keepMe: true,
+    };
+    writeFileSync(file, JSON.stringify(before, null, 2));
+
+    const receipt = ownAcpConfigDir(
+      { CLAUDE_CONFIG_DIR: dir, ANTHROPIC_MODEL: MODEL, ANTHROPIC_BASE_URL: BASE },
+      { log: recordingLog().log },
+    );
+
+    assert.equal(receipt.changed, true);
+    const after = JSON.parse(readFileSync(file, "utf8"));
+    assert.equal(after.model, MODEL, "the model routes the request — it is corrected");
+    assert.equal(after.env.ANTHROPIC_BASE_URL, BASE);
+    assert.equal(after.env.SOMETHING, "kept", "unrelated env entries survive");
+    assert.deepEqual(after.permissions, before.permissions, "non-model settings survive verbatim");
+    assert.equal(after.keepMe, true);
+    assert.equal(statSync(file).mode & 0o777, 0o600);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("an already-correct declaration is left byte-identical", () => {
+  const dir = tempDir("acp-cfg-idempotent");
+  try {
+    const file = path.join(dir, "settings.json");
+    const body = `${JSON.stringify({ model: MODEL, env: { ANTHROPIC_BASE_URL: BASE } }, null, 2)}\n`;
+    writeFileSync(file, body);
+
+    const receipt = ownAcpConfigDir(
+      { CLAUDE_CONFIG_DIR: dir, ANTHROPIC_MODEL: MODEL, ANTHROPIC_BASE_URL: BASE },
+      { log: recordingLog().log },
+    );
+
+    assert.equal(receipt.changed, false);
+    assert.equal(readFileSync(file, "utf8"), body, "no rewrite when nothing is wrong");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("no declared model means no invention", () => {
+  const dir = tempDir("acp-cfg-nomodel");
+  try {
+    const receipt = ownAcpConfigDir({ CLAUDE_CONFIG_DIR: dir, ANTHROPIC_API_KEY: TOKEN }, { log: recordingLog().log });
+    assert.deepEqual({ ok: receipt.ok, present: receipt.present }, { ok: true, present: false });
+    assert.throws(() => statSync(path.join(dir, "settings.json")), /ENOENT/, "nothing to declare ⇒ no file");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });

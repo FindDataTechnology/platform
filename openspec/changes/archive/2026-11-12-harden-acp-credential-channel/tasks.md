@@ -247,7 +247,8 @@ Deployment 的 `updatedReplicas`/镜像字段 + pod 的 age**，别只看 rollou
 ### 11.2 换配置（一处秘密、两台都要重启）
 
 - **只有一份** `AGENT_RUNNER_ACP_ENV`：`agent-runner-c` 的线上 spec 也 `secretKeyRef` **同一个**
-  `agent-runner-serving-env`（仓里 `all-services/prod/agent-runner-c.yaml` 没有这段 —— 线上与清单已经漂移，另记）。
+  `agent-runner-serving-env`（gitee `main` 的 `agent-runner-c.yaml` 里就有这段——我一度以为清单里没有，
+  那是本地检出落后于 Argo 盯的那个远端：Argo 读 gitee `main` 且 `selfHeal: true`，线上 = 已推清单）。
   ⇒ §8.1 说的"两个 secret 一起改"不成立；真正要一起做的是**两个 deployment 都要重启**（env 只在建 pod 时解析）。
 - 用 `kubectl patch --type=json` 只替换 `/data/AGENT_RUNNER_ACP_ENV`（不用 merge patch：那会整体替换 data map，
   其余 5 个键当场消失）；`ANTHROPIC_API_KEY` 与 `ANTHROPIC_AUTH_TOKEN` 同时换、其余 5 字段逐字保留。
