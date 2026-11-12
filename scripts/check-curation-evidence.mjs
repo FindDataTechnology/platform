@@ -19,7 +19,7 @@
 // Usage:
 //   node scripts/check-curation-evidence.mjs                 supplied entries only
 //   node scripts/check-curation-evidence.mjs --all           every catalogue entry
-//   node scripts/check-curation-evidence.mjs --warn          print, exit 0 (rollout round)
+//   node scripts/check-curation-evidence.mjs --warn          print, exit 0 (deliberate escapement)
 //   node scripts/check-curation-evidence.mjs --candidate <f> validate a PROPOSED catalogue
 //   node scripts/check-curation-evidence.mjs --root <dir>    fixture tree (tests)
 //
@@ -125,7 +125,7 @@ function main(argv) {
 
   const warn = flag("warn");
   const head = warn
-    ? `[curation-evidence] WARN (not blocking — rollout round): ${problems.length} entry(ies) lack usable evidence`
+    ? `[curation-evidence] WARN (--warn escapement, not blocking): ${problems.length} entry(ies) lack usable evidence`
     : `[curation-evidence] ${problems.length} entry(ies) cannot ship:`;
   console.error(head);
   for (const p of problems) {
@@ -133,7 +133,7 @@ function main(argv) {
     for (const reason of p.problems) console.error(`      ${reason}`);
   }
   if (warn) {
-    console.error("[curation-evidence] rollout round: this run does NOT block. Fix the entries above, then drop --warn at the call site.");
+    console.error("[curation-evidence] --warn: this run does NOT block. Every call site (predist / Dockerfile / CI) runs WITHOUT it; do not add it back to ship unreviewed material.");
     return 0;
   }
   console.error("[curation-evidence] fix: add the missing evidence fields in the catalogue (docs/ecosystem-curation.md §7.3), or re-review an expired entry");

@@ -109,6 +109,12 @@ jobs:
       - name: Curation ledger drift (--check)
         run: node scripts/gen-curation-ledger.mjs --check
 
+      # The same rejection point CI-side (add-curation-evidence-gate 3.2): a
+      # supplied catalogue entry with missing or expired evidence fails here
+      # rather than only at image build. No catalogue in the tree ⇒ exit 0.
+      - name: Curation evidence (blocking)
+        run: node scripts/check-curation-evidence.mjs
+
       - name: Publish surface (snapshot gate)
         if: hashFiles('scripts/make-public-snapshot.mjs') != ''
         env:

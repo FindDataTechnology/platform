@@ -137,7 +137,9 @@
 - **三态**：`已审` / `待复审` / `缺证据`。**证据态与供给态正交**：`未供给` 与 `缺证据` 可以同时成立，读面两维都显示，互不掩盖。
 - **采集器不在本仓**：许可证识别、advisory 扫描、出网分类、注入面启发式归属外部 `mcp-gateway-registry` 的评审流水线。人工填写的同形证据**同样合法**，不会因为"没接流水线"被拒。
 
-门在两处：`scripts/check-curation-evidence.mjs`（默认判本部署供给的条目，`--all` 判全目录，`--candidate` 判候选文件且只读）接进 `predist` 与镜像构建（**当前 `--warn` 观察轮**，删除该 flag 即阻断）；台账由 `scripts/gen-curation-ledger.mjs` 生成标记块、CI 比对摘要。
+门在三处，都是**阻断**：`scripts/check-curation-evidence.mjs`（默认判本部署供给的条目，`--all` 判全目录，`--candidate` 判候选文件且只读）接进 `predist`、镜像构建与 CI gates job。今天仓里没有目录文件，三条都是"没东西可判"退出 0——但**第一条条目落地时它就已经在判**，不靠人记得去删某个 flag。台账由 `scripts/gen-curation-ledger.mjs` 生成标记块、CI 比对摘要。
+
+**边界**：这道闸判的是**构建上下文里的那份目录**（默认 `packs/plugin-catalog.json`）。若某个部署用 `PLUGIN_CATALOG_FILE` 指向仓外文件，那份文件不走这三道门——要么把它烘进仓（推荐），要么在提供那份文件的一侧自己跑 `--catalog`。
 
 ### 7.2 三封信封同源（2026-11-12）
 

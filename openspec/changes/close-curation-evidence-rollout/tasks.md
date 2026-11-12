@@ -5,7 +5,7 @@
 
 ## 2. 出片门切阻断
 
-- [ ] 2.1 前置条件：`node scripts/check-curation-evidence.mjs --all` 零问题（否则改完就是构建红，不是门起作用）。切换＝删掉两处 `--warn`：`package.json` 的 `predist` 链与 `Dockerfile` 的 `RUN node scripts/check-curation-evidence.mjs`。验证：本地删 flag 后 `npm run predist` 仍绿；再造一条缺 `egress` 的条目应退出 1 并点名该字段（反向证明门是活的）
+- [x] 2.1 **已切阻断（2026-11-12，用户授权我决定）**：删掉 `predist` 与 `Dockerfile` 两处 `--warn`，并在 CI gates job 新增一条同名步骤（两处构建 + 一处 CI，共三门）。**为什么现在切而不是等目录出现**：今天仓内无目录文件，`--all` 与默认判定都是"没东西可判"退出 0——切了是零风险空操作；等着的代价是"人要记得删 flag"，而第一条条目落地时它已经不在判，正是本变更要消灭的那类静默窗口。反向证明门是活的：以真实供给集合造一条缺证据条目 → `node scripts/check-curation-evidence.mjs --catalog <tmp>` 退出 1 并点名 `@platform/supply-probe-bundle (missing)` + `evidence: no evidence block`；真仓无目录时退出 0。边界已写进 `docs/ecosystem-curation.md` §7：闸判的是**构建上下文里那份目录**，`PLUGIN_CATALOG_FILE` 指向仓外文件时不走这三道门
 
 ## 3. 外部仓立项（不在本仓实施）
 

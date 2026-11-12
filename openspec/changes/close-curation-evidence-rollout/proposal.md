@@ -9,7 +9,7 @@
 ## What Changes
 
 - **目录首次出现条目时逐条填证据**：真实上游 commit/tag、逐仓 LICENSE 原文核验、真实审校人。**不得脚本推导或猜**——这三样都是事实，编出来的证据比没有证据更坏。
-- **出片门切阻断**：`predist` 与 `Dockerfile` 两处删掉 `--warn`。前置条件＝目录里被供给的条目全部 `complete`，否则切了就是构建红，而不是"门起作用"。
+- **出片门切阻断（已完成 2026-11-12）**：`predist` 与 `Dockerfile` 两处删掉 `--warn`，CI gates job 另加一条。原计划的"前置条件＝目录里条目全部 complete"已判定不成立：仓内根本没有目录文件，两个模式都是退出 0，所以切了是空操作；而"等人记得删 flag"才是真实风险——第一条条目落地时门已经不在判。
 - **采集器在外部仓立项**：`mcp-gateway-registry` 侧按本仓形状（`axes` / `pin` / `licence` / `egress` / `reviewedBy` / `reviewedAt` / `reviewValidUntil`）写入证据。本条只在对方仓的会话里做，本仓只作契约与服务方登记。
 
 ## Capabilities

@@ -200,10 +200,11 @@ RUN node scripts/check-plugin-supply.mjs
 
 # Curation-evidence gate (add-curation-evidence-gate 3.2): the plugin catalogue
 # has no HTTP write face — an entry is listed by editing the file and baking it,
-# so this IS the 上架 rejection point. ROLLOUT ROUND: `--warn` prints and does
-# not block; flipping it to blocking is deleting the flag once a real catalogue
-# exists and its entries carry evidence.
-RUN node scripts/check-curation-evidence.mjs --warn
+# so this IS the 上架 rejection point. It BLOCKS: a supplied entry whose evidence
+# is missing or expired stops the build and names the entry and the missing field.
+# While the repo has no catalogue this is a no-op (exit 0) — the loop is closed
+# for the FIRST entry that lands, not for a human who must remember to flip a flag.
+RUN node scripts/check-curation-evidence.mjs
 
 # Build provenance. `scripts/make-public-snapshot.mjs` writes BUILD-INFO.json into
 # the snapshot tree (baseRef / baseCommit / builtAt); a build from anything else

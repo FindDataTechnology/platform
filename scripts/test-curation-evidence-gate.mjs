@@ -6,7 +6,8 @@
 // so each case is a way it must be able to say NO:
 //   · a supplied entry missing one field → exit 1, entry and field both named;
 //   · an expired entry → exit 1 asking for re-review, not "probably fine";
-//   · `--warn` → exit 0 but still prints (the rollout round);
+//   · blocking is the default (predist, Dockerfile, CI all run without a flag);
+//     `--warn` survives only as a deliberate escapement and still prints;
 //   · an absent catalogue → exit 0 (honest empty, not a failure to build);
 //   · `--candidate` → validates a PROPOSED file and never writes it (this is the
 //     "上架" act for a file-based catalogue).
@@ -90,13 +91,13 @@ test("an expired entry asks for re-review instead of passing (3.1)", () => {
   assert.match(res.stderr, /re-review/);
 });
 
-test("--warn prints the same problems but does not block (3.2 rollout round)", () => {
+test("blocking is the default and --warn remains an explicit escapement", () => {
   const dir = root({ plugins: [{ id: "pdf-kit", species: "plugin" }] });
   const blocked = gate(dir);
-  assert.equal(blocked.status, 1, "blocking mode is the default");
+  assert.equal(blocked.status, 1, "blocking mode is the default — every call site runs without the flag");
   const warned = gate(dir, "--warn");
   assert.equal(warned.status, 0);
-  assert.match(warned.stderr, /WARN \(not blocking — rollout round\)/);
+  assert.match(warned.stderr, /WARN \(--warn escapement, not blocking\)/);
   assert.match(warned.stderr, /pdf-kit/);
 });
 
