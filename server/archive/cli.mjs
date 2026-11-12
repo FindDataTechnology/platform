@@ -8,7 +8,7 @@
 //   node server/archive/cli.mjs export --dir <路径>  导出为 JSONL（客户随时能拿走）
 //
 // 配置全走环境变量，secret 与私钥都不进命令行参数（参数会进 ps 与 shell history）：
-//   ARCHIVE_DB            默认 data/archive.db
+//   ARCHIVE_DB            默认 storeDir("data")/archive.db（平台里= /data/data，与 kf 一致）
 //   ARCHIVE_SDK_PATH      libWeWorkFinanceSdk_C 的挂载路径（/opt/wecom-sdk/...）
 //   ARCHIVE_CORPID / ARCHIVE_SECRET
 //   ARCHIVE_PRIVATE_KEY   私钥文件路径（只读挂载）
@@ -33,6 +33,7 @@ import { createAgreeClient, createConsentResolver } from "./consent-api.js";
 import { applyApprovalEvent } from "./consent-event.js";
 import { createConsentCache } from "./consent.js";
 import { runPullCycle } from "./ingest.js";
+import { storeDir } from "../../paths.js";
 
 /**
  * 投递通道：把告警交给外部命令，不在本仓库里长一套邮件/短信客户端。
@@ -70,8 +71,23 @@ function arg(name, fallback = undefined) {
   return v === undefined ? fallback : v;
 }
 
+/**
+ * 库文件路径。
+ *
+ * 默认值必须跟 kf 通道一致地走 `storeDir("data")`，不能写死 `"data/archive.db"`：
+ * 平台 pod 里 `PLATFORM_DATA_DIR=/data`（运行时由应用自己设，不在清单 env 里），
+ * 于是 kf 落在 `/data/data/kf.db`（持久卷），而裸相对路径会解析到 `/app/data/archive.db`
+ * ——容器层，**滚一次版就没了**，而且读面（MCP archive_*）看不到它。
+ *
+ * 边车（客户自己机器）上没有 `PLATFORM_DATA_DIR`，`storeDir("data")` 退化成
+ * `resolve("data")`，与原默认值逐字相同，故对边车形态零变化。
+ */
+function archiveDbPath() {
+  return process.env.ARCHIVE_DB || path.join(storeDir("data"), "archive.db");
+}
+
 function openDb() {
-  const file = process.env.ARCHIVE_DB || "data/archive.db";
+  const file = archiveDbPath();
   if (file !== ":memory:") mkdirSync(path.dirname(path.resolve(file)), { recursive: true });
   const db = new DatabaseSync(file);
   ensureArchiveSchema(db);
@@ -177,7 +193,7 @@ if (cmd === "activate") {
    * 它打出的清单就是客户手里的收据。
    */
   const db = openDb();
-  const file = process.env.ARCHIVE_DB || "data/archive.db";
+  const file = archiveDbPath();
   let size = 0;
   try {
     size = statSync(file).size;
