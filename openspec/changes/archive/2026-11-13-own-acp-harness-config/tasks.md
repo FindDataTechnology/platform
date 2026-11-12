@@ -42,3 +42,24 @@
   按「谁要出片谁清账」机械修掉（`d6b153cc6`），全仓 5 errors → 0 errors。
 - 事故与恢复：快照强推把镜像仓的 `image-publish.yml` 冲掉了（该仓第 3 次同类事故）——从旧 commit `c580986`
   取回并补一笔 `39f368f`，出片工作流随之恢复。**下次出片务必先确认它在不在**。
+
+## 6. 上产后的观察：线上其实没有 ACP 席位（2026-11-13 02:5x）
+
+「首个真实业务回合」这件事**结构上不存在**，不是我没等到：
+
+- 两台 runner 的在服席位：serving 20 个、c 9 个（`/health` 的 agents 数组），**逐个看 path 全是 dsh 席位**
+  （spider-heal / reception / intro-* / daas-analyst …），没有一个是 `harness=acp-claude-code`。
+- 磁盘上倒有两份 ACP 工作区（`/data/ws/packs-…-acp-side`、`packs-…-acp-member`），是 10-14 适配器验收
+  留下的**遗留探针**，不在服务列表里。c 连一份都没有——因为它的 ACP 车道从部署起就没成功跑过，
+  工作区从来没被物化（正好印证 §11.4 那条「静默死」）。
+- 真实业务确实在跑（`meter.jsonl`：serving 的 spider-heal 18:25Z ok、c 的 mission-planner 18:33Z ok），
+  但都是 dsh 回合。
+
+所以结论与含义：
+
+1. 这条 ACP 车道目前是**待命能力**：凭证、权限门、配置目录都已就位且被探针逐台验证，但没有席位在用它。
+2. 这轮修的 503 与轮换**没有影响任何用户可见回合**（此前也没有），它防的是「第一次有人部署 ACP 席位」那一刻。
+3. 也正因为没有席位，任何「等真实回合再看」的验收都不会发生——判据只能是我构造的探针：
+   走生产 registry 路径 + 必须调 Bash 工具 + 假钥反例。本 change 的 3.1/3.2 就是这么验的。
+4. 观察方法留下：`/health` 的 agents 数组按 path 认席位；`meter.jsonl` 认真实回合（含 ok/tokens/durationMs）；
+   ACP 席位可以从 `/data/ws/*/.claude` 是否存在反向确认它是否真的被物化过。
