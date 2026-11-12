@@ -74,7 +74,38 @@
         恰好 `fleet row gains the member identity env` 红（7 过 / 1 败）
       三次都用唯一备份名 + `cp` 还原，未用 `git checkout --`。
 
-## 4. 待主人拍板
+## 4. 上产与实测（2026-11-12/13）
 
-- [ ] 4.1 出片窗口（与 `fix-delegated-round-admission` 同一版，避免"静默错记"变"静默拒收"）
-- [ ] 4.2 历史错记的报数是否迁移（本 change 不迁移，只保证不再新增）
+- [x] 4.1 出片窗口（与 `fix-delegated-round-admission` 同一版，避免"静默错记"变"静默拒收"）
+      —— **已上产两次**：`sha-7fc9ef0`（两段同片）→ `sha-6cef9fc`（身份通道修正，见 §5）。
+- [x] 4.2 **首片实测把 2.1 的通道判错了，已修**（这一条是本次最有价值的发现）：
+      `sha-7fc9ef0` 上线后，滚版后三轮报数的 `attribution.source` 全是 `turn`
+      （唯一在飞回合），不是 `self-report` ⇒ 自报从未发出。根因是结构性的：
+      `fleet` 在 `SHARED_SATELLITE_SERVERS` 里，一个 cell 只由 `mcp-satellite-host`
+      起**一份** stdio 子进程、被所有 runtime 共用；写进成员私有 patch 的 `env`
+      没有任何进程会继承（实测三个 `fleet-mcp.js` 子进程的 `FLEET_MCP_*` 全为 0）。
+      streamable-http 行上的 `env` 只作用于客户端配置。
+- [x] 4.3 通道改为 headers：patch 写 `X-Fleet-{Fleet-Id,Member-Id,Persona}`，
+      `mcp-satellite-host` 逐请求读出并作为保留键 `__fleetIdentity` 塞进 `tools/call`
+      （调用方自带的同名键先剥掉——模型改不了归属坐标），`fleet-mcp` 侧取它，
+      `env` 留作逐 runtime stdio 形态的兜底。
+- [x] 4.4 **上产实测通过**（`sha-6cef9fc`，2026-11-12T16:07:06Z 那轮）：
+      `attribution = {"source":"self-report","fleetId":"…","memberId":"m_1793411839219_dntvw6"}`
+      —— 与它同舰队的历史轮次对比：`7fc9ef0` 时期是 `turn` / `job-sourceTag` / `null`。
+- [x] 4.5 判据已写进运行手册（`docs/personal-staff-runbook.md` §滚动后复验 第④条）：
+      **滚版后必须是 `self-report`；仍旧 `turn` 就是通道没通**——单回合下 `turn` 也会给出
+      正确答案，它会把失效伪装成正常。
+- [x] 4.6 历史错记的报数**不迁移**（本 change 只保证不再新增）；幕僚长卡上 11-12 之前的
+      错记条目仍在，作为事故证据保留，需要清时单独做。
+- [x] 4.7 **代码落到哪了（下次出片别再从旧基座取）**：线上镜像 `sha-6cef9fc` 是从
+      `platform-image-verify`（镜像仓）的一条**临时分支**构建的，那条分支的基座是
+      `fadc1934a`，但它不是源码仓的主线。真源码仓（gitee `fd-craw-private`）现在有两份
+      同源备份，都**包含 `fadc1934a` 与 `94c898b01`**、相对各自发布线只多本 change 的三笔：
+      · `fix/fleet-attribution-admission` —— 基于 `release/cell-session-persona`（`70f7a9896`）；
+      · `fix/fleet-attribution-admission-wecom` —— 基于 `feat/wecom-archive-ingest`（`e7c05f0fd`）。
+      两条发布线在 `fadc1934a` 之后各走各的（互不包含），所以各备一条。**`gitee/main` 不在此列**：
+      实测它既不包含 `fadc1934a`（wecom 两条通道也就不在 main 上），也没有本修——下次若有人
+      从 main 出片，会同时丢掉企微与本修，**先核对 `git merge-base --is-ancestor <源 sha> <分支>`**。
+      另外那两条发布线在 11-13 01:1x 又各自前进了一笔（归档 `fix-archive-consent-callback-ingress`），
+      所以线上 `sha-6cef9fc` 现在**落后于两条发布线 tip**；下次出片应基于新 tip 重挑本 change
+      的三笔（零重叠，已验证无冲突），而不是复用旧分支。
