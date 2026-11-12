@@ -177,6 +177,50 @@ node server/archive/kf/cli.mjs media
 
 ---
 
+## 4.1 给客户发文件（Excel / PDF 等）
+
+同一条 48 小时窗口，同一套「默认演练、`--confirm` 才真发」。
+
+```bash
+# 演练：只打印目标、文件名、字节数与窗口状态 —— 不上传、不发送
+node server/archive/kf/cli.mjs reply uXXXX --file ./报价单.xlsx
+
+# 真发（上传 + 发送两步，内部自动完成）
+node server/archive/kf/cli.mjs reply uXXXX --file ./报价单.xlsx --confirm
+```
+
+**需要什么**
+
+- 与发文本同一套凭据（`KF_CORPID` / `KF_SECRET`），出口 IP 仍须在「企业可信IP」内；
+  上传走通用 `/cgi-bin/media/upload`，`send_msg` 用返回的 `media_id`。
+- 文件必须在允许目录内（默认 `KF_MEDIA_DIR`，可用 `--root` 指定）。
+
+**上限与时效**（官方口径；实现里写在 `server/archive/kf/api.js` 的常量注释，含文档出处）
+
+| 项 | 值 |
+|---|---|
+| 普通文件大小 | ≤ 20MB，且必须 > 5 字节 |
+| `media_id` 有效期 | 3 天 |
+| 同一客户 48 小时内可发条数 | 5 条（文本与文件合计） |
+| 允许的扩展名 | xlsx/xls/csv/pdf/docx/doc/pptx/txt/zip |
+
+**失败怎么读**（返回里的 `stage` 就是答案）
+
+| `stage` | 含义 | 该怎么办 |
+|---|---|---|
+| `guard` | 本地闸门拒了（路径/体积/类型） | 看 `reason`；**没有任何请求发出去** |
+| `window` | 客户最后一条消息超过 48 小时 | 窗口不可延长，只能等客户再说一句 |
+| `upload` | 上传失败 | 直接重试（会重传） |
+| `send` | 上传成功、发送失败 | 直接重试——`uploaded: true` 表示**只重发、不重传** |
+
+复用的 `media_id` 过期时，系统会自动重传再发，并把 `reuploaded: true` 写进结果；
+所以不要因为"刚才发成功过"就跳过失败处理。
+
+> 官方原页还有一句必须记住：**「接口返回成功不代表消息最终发送成功」**。
+> 真要确认客户收到了，看后续的发送失败事件，而不是只看返回的 `msgid`。
+
+---
+
 ## 5. 三条不要做的事
 
 1. **不要把后台那串数字当 `open_kfid`。** 会得到 `95000`，而且报错看起来像权限问题。
