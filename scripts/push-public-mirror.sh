@@ -68,12 +68,14 @@ if [ ${#carried[@]} -gt 0 ]; then
   fi
   git add -- "${carried[@]}"
   # Author default is a ROLE identity, not a person. This script lands commits
-  # in the PUBLIC mirror, so a personal handle/address here would be identity
-  # data published with every such commit — and the public-snapshot gate says
-  # so: its forbidden-pattern scan flags /1253774197|3106241601/ as "personal
-  # identifier" and only allowlists the two spec-mandated public surfaces
-  # (facet footer + its spec). Callers who really want their own identity can
-  # still set GIT_AUTHOR_NAME / GIT_AUTHOR_EMAIL.
+  # in the PUBLIC mirror, so a personal handle/address here would publish
+  # identity data with every such commit — and the public-snapshot gate agrees:
+  # its forbidden-pattern scan classifies the maintainer's account digits as
+  # "personal identifier" and only allowlists the two spec-mandated public
+  # surfaces (the facet footer and its spec). Callers who want their own
+  # identity can still set GIT_AUTHOR_NAME / GIT_AUTHOR_EMAIL.
+  # (Do not quote the account digits here to explain the rule: this file is
+  # scanned too, and a comment that names them trips the very pattern.)
   git -c user.name="${GIT_AUTHOR_NAME:-fd-mirror-ci}" -c user.email="${GIT_AUTHOR_EMAIL:-ci@finddatatech.cloud}" \
     commit -q -m "ci: 保留镜像仓自维护的 workflow（快照强推前带上）"
   echo "→ committed carried workflow(s)"
