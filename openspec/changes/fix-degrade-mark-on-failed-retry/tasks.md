@@ -29,6 +29,13 @@
 ## 4. 出片与上产（待办，需单独窗口）
 
 - [ ] 4.1 出片前加验尸断言：镜像内 `grep -c "result.detail ?? {}" /app/server/cron-runner.js` = 2（两处门）；**这与 C5/C6 的「门存在」是两件事**，别拿前者代替后者
+  - **不要提前加**：`fd-verify-platform-image` 是「每次 bump 都跑」的硬门。现在就把这条断言写进去，下一片**任何与本案无关的紧急出片**都会被它挡死（现网 `sha-9aa0325` 里这两处还是旧写法，命中数 0）。断言必须与修复**同片**落地。
 - [ ] 4.2 上产后判据：等出现零产出上游失败后，`detail LIKE '%retryReason%'` 应首次非零；在此之前该查询为 0 **不能**当作「没重试过」
 - [ ] 4.3 别用 pod 日志验证：平台 `[fleets]` 日志不落 stdout（10h / 12148 行实测 0 条），只以台账 `detail` 为准
 - [ ] 4.4 归档时把「失败分支也留徽记」并入 `agent-fleet-core` 的降级/事件条款
+
+## 5. 同族排查（已完成，结论：无遗漏）
+
+- [x] 5.1 全树（`release/cell-session-persona`，排除 node_modules）搜 `.ok && !.*\.detail` → **仅 2 处**，均已在本变更内改掉，无第三个同类点
+- [x] 5.2 `modelRectified` 的「仅成功盖章」在 `if (retry.ok)` 内，与 spec 明文一致（「若一次就 recover，结局记 ok 且 detail.modelRectified=true」）——**属有意，勿顺手统一**
+
