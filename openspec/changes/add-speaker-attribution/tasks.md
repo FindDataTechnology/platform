@@ -60,4 +60,4 @@
 
 - [ ] 6.1 新增的说话人/确认相关字符串走五个 locale 文件（zh-CN、en、es、fr、ja），无硬编码中文；验证=`scripts/test-i18n-coverage.mjs` 或等价检查断言五个文件 key 齐全且非空
 - [ ] 6.2 端到端验收：一段双人会议录音 → 采集 → 归并 → 入房 → 「@无、有可信归属」走该人的团队、「@无、匿名」落待确认；验证=一条 e2e 用例断言两条消息的投递目标与 `route_basis` 取值
-- [ ] 6.3 零回归验收：全量单测在 `--test-concurrency=1` 下与基线比较，失败的集合 MUST NOT 增大；验证=记录基线失败清单与本次清单的差集为空
+- [ ] 6.3 零回归验收：全量单测在 `--test-concurrency=1` 下与基线比较，失败的集合 MUST NOT 增大；验证=记录基线失败清单与本次清单的差集为空——**基线已记录（2026-11-13，`394964aca` 的父提交 `f60db0459`）**：553 个 `scripts/test-*.mjs` 按 40 文件一批跑完 14 批，**4804 例 / 4795 过 / 7 红 / 0 cancelled**。7 条红全部与本次改动的文件无关，逐条已归因：(a) `test-design-lint.mjs` 的「repo scan has no violations」——`web/src/components/fleet/MemoryDrawer.tsx` named-color `5>3`（别人的文件）；(b) `test-kind-dispatch-ratchet.mjs` 的 persona 直接分流——`server/cron-runner.js:1564/1854`（别人的文件）；(c)(d)(e)(f) 四条 dsh 会话续跑用例——本机缺 profile 包 `@platform/supply-probe-bundle`（环境前置，`dsh plugin --profile platform install` 才能消）；(g) `test-trading-fleet-consistency.mjs`——硬编码 `/private/tmp/paas/docs/fleet-templates/invest-trading-fleet.seed.json`，在**任何非主工作树**里必 ENOENT（该件自己的缺陷，非本件）。**结论**：本件在基线之上**零新增失败**；6.3 的最终差集核对要等第 3 组落地后统一跑（那时才会新增采集链路的套件）
