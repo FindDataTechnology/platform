@@ -110,5 +110,19 @@
 - v1 允许：`skill`（提示/流程）、`ui`（面板与视图）、`service`（后台服务）。
 - v1 禁止：`tool`、`llm`、`credential`、`channel`。拒绝不是保守，是**接缝不存在**：工具闸只按 MCP server 名索引，插件原生工具没有 server 键也没有清单，声明了也管不住；模型路由、平台凭据、消息通道各有自己的独占契约（萬星词元、S6、会话存档），不是插件可以分走的东西。
 - **越界即拒，拒在出片期**：`scripts/check-plugin-supply.mjs` 双向校验（合成而未声明＝未审；声明而合成无处＝死账），`scripts/check-bundle-credentials.mjs` 扫声明里的平台凭据键名；两个门都在 `predist` 与镜像构建里，红即不出片。判据见 `openspec/specs/plugin-supply-gates/`（change `harden-plugin-supply-gates`）。
+### 7.2 三封信封同源（2026-11-12）
+
+一份 pack 的**能力**（技能正文、岗位人设、MCP 引用名）是跨 harness 可移植的，编排不是。出货现在只有一个源：
+
+`packs/projections.json`（不可变快照）→ `server/pack-projection.js`（IR + 边界）→ 三个信封：
+
+| 信封 | 内容 | 边界 |
+|---|---|---|
+| `.yizpack` | 完整清单，装到另一台壹座/桌面 | 平台信封，可带 `fleet` 模板 |
+| dsh bundle | `skills/**` + `presets/**` + `package.json`（`dsh.compat` 范围） | **只含能力**：无 patch 层（不接管加载顺序）、无端点、无凭据 |
+| 桌面预置清单 | `{bundles:[{file,sha256}]}` | 只有文件名与摘要 |
+
+生成器是**唯一来源**：`node scripts/project-pack-bundles.mjs` 重算全部产出，`--check` 只读比对并由 CI 执行（`ci.yml` 的 gates job）。
+
 - 需要例外时走 `dsh-matrix/route-exceptions.json`：必须写 `name`／`reason`／`approvedBy`／`expiresAt`（epoch ms），**到期自动失效并报复审**，不写到期日等于不放行。
 
