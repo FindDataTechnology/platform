@@ -47,7 +47,9 @@ function isPlainObject(value) {
 export function scanForCredentialKeys(value, at = "") {
   const hits = [];
   if (Array.isArray(value)) {
-    value.forEach((item, i) => hits.push(...scanForCredentialKeys(item, `${at}[${i}]`)));
+    value.forEach((item, i) => {
+      hits.push(...scanForCredentialKeys(item, `${at}[${i}]`));
+    });
     return hits;
   }
   if (!isPlainObject(value)) return hits;

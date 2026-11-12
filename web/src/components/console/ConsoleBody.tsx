@@ -183,15 +183,23 @@ function OrchestrationBlock({ block }: { block: ConsoleBlockView }) {
   const data = block.data as ConsoleOrchestrationData;
   const edges = data.expanded ?? [];
   const declaredCount = data.declared?.edges?.length ?? 0;
+  // Keyed by CONTENT, not by position: an index key makes React reuse a chip's
+  // DOM for a different edge when the graph re-orders (stale/derived flags flip),
+  // and the same edge can legitimately appear twice. Dedupe on the same string we
+  // key by, so the list is both stable and free of duplicate chips.
+  const seen = new Set<string>();
+  const chips = edges
+    .map((e) => ({ edge: e, key: `${e.from}\u0000${e.to}\u0000${e.kind ?? ""}\u0000${e.derived ? 1 : 0}` }))
+    .filter(({ key }) => (seen.has(key) ? false : (seen.add(key), true)));
   return (
     <div className="space-y-2" data-testid="console-block-orchestration">
       <p className="text-xs text-muted-foreground">
         {t("console.orchestration.summary", { declared: declaredCount, total: edges.length })}
       </p>
       <ul className="flex flex-wrap gap-2">
-        {edges.map((e, i) => (
+        {chips.map(({ edge: e, key }) => (
           <li
-            key={`${e.from}-${e.to}-${e.kind}-${i}`}
+            key={key}
             className="rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground"
           >
             {e.kind ?? "—"}
