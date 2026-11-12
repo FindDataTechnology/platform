@@ -1994,7 +1994,8 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
         .prepare(`
           SELECT SUM(CASE WHEN pricing_at IS NOT NULL THEN 1 ELSE 0 END) AS priced_turns,
                  SUM(COALESCE(cost_input_usd, 0) + COALESCE(cost_output_usd, 0)
-                     + COALESCE(cost_cache_write_usd, 0) + COALESCE(cost_cache_read_usd, 0)) AS usd
+                     + COALESCE(cost_cache_write_usd, 0) + COALESCE(cost_cache_read_usd, 0)) AS usd,
+                 SUM(CASE WHEN json_extract(detail, '$.usagePartial') = 1 THEN 1 ELSE 0 END) AS partial_turns
           FROM member_turn_events WHERE fleet_id = ? AND started_at >= ?
         `)
         .get(fleetId, sinceMs);
@@ -2005,6 +2006,14 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
         usageOutput: agg.usage_output ?? null,
         costUsd: money?.priced_turns > 0 && Number.isFinite(money?.usd) ? money.usd : null,
         pricedTurns: money?.priced_turns ?? 0,
+        // A context-overflow turn is still billed for what it did produce, so it
+        // belongs IN costUsd — but a caller reading "what did this fleet
+        // consume" must be able to see how much of that came from half-turns,
+        // otherwise truncated spend reads as clean spend. The producer has
+        // marked rows (`detail.usagePartial`, server/cron-runner.js) since
+        // fix-overflow-attribution; nothing ever counted them, and the test
+        // written to prove the counter existed was the field's only mention.
+        partialTurns: money?.partial_turns ?? 0,
       };
     };
     const day = 24 * 3600_000;
