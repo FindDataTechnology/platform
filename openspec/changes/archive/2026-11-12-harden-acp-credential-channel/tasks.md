@@ -94,8 +94,18 @@ manager.js；镜像仓的 `CI` lint 车其实**报了同一行**（`manager.js:6
 
 **发现**：`sha-c3b9391` 上产并零重启之后，我按「声明的闸到底有没有生效」复核，在运行中的 pod 里查
 `grep -c answerAgentRequest /app/agent-runner/harness/acp.js` → **0**。即：本分支出的片子里没有 ACP 权限门
-（入站 `session/request_permission` 被静默丢弃 → 工具永不执行 → 回合挂到 200s+）。也就是说这条修复
-**一直只活在 main 上，从没进过任何一片**。
+（入站 `session/request_permission` 被静默丢弃 → 工具永不执行 → 回合挂到 200s+）。**这不是「从没上过」，而是我把线上的修复弄丢了**——19:5x 补证（在节点上把上一版映像拉下来直接查）：
+
+```
+docker run --rm --entrypoint sh …/platform:sha-4091381 -c 'grep -c answerAgentRequest /app/agent-runner/harness/acp.js'
+→ gate=2        # 4091381 有权限门
+→ guard=no      # 那时还没有配置目录守卫（本 change 之前）
+```
+
+即：权限门早在 `sha-4091381` 就已经在生产里（该片源 paas `0983e85c2`/`b21b5ca3e`，出自 `fix/acp-permission-gate`
+那条线），而**本分支当时没有那个提交**，所以我用本分支重出的 `sha-c3b9391` 把它**回退**了，窗口约 40 分钟
+（ACP agent 的工具调用会挂死），`sha-14869a1`（并 main 后）才恢复。
+**结论比原来更严重**：落后 main 的分支出片不只是「缺新功能」，它会**静默回退线上已有的修复**。
 
 **为什么会这样（比崩溃更难发现）**：出片用的是**本分支 HEAD**，而本分支落后 main 的 `agent-runner/`
 （acp.js 41 行、manager.js 64 行、compose.js 24 行、config.js 13 行、index.js 12 行）。崩溃那次是「导入名不存在」，
