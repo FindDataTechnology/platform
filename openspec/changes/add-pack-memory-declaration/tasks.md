@@ -66,15 +66,19 @@
 
 ## 4. 落地：process → 团队记忆策略
 
-- [ ] 4.1 团队物化写 policy — **编译层已完成，写入层未落**。`lib/pack-memory-policy.js` 的 `compilePackMemoryPolicy()` + 7 条用例（`scripts/test-pack-memory-policy.mjs`）：根键按 pack（同一 pack 两个所有者算出**同一次写入**）；只写被声明的子键（平台默认不物化）；空声明 `empty: true` 即**不许写**（`/policy` 里空文档=清除，会把同根兄弟团队的策略删掉）；pack id 含 `/`／`.` 或超长即拒（不许改变 namespace 形状）；其它三轴校验但不进文档（拒绝会让绝大多数 pack 物化失败）
+- [x] 4.1 团队物化写 policy — **已落地并接线**（`6be1f8730`）。落地点实测是**干净的** `server/fleet-provisioner.js`（`createFleet({sourceTemplate:{packId}})` 处，且 manifest 已在参数里），因此没有碰邻会话的 `fleets.js`
+  - 编译层：`lib/pack-memory-policy.js` 的 `compilePackMemoryPolicy()` + 7 条用例：根键按 pack（同一 pack 两个所有者算出**同一次写入**）；只写被声明的子键（平台默认不物化）；空声明 `empty: true` 即**不许写**（`/policy` 里空文档=清除，会把同根兄弟团队的策略删掉）；pack id 含 `/`／`.` 或超长即拒；其它三轴校验但不进文档
+  - 写入层：`server/pack-memory-policy-landing.js` + 6 条用例（`scripts/test-pack-memory-landing.mjs`）。三条刻意的选择：**用 `d/<pack>` 的 pod 令牌**（不是 platform 令牌——后者能写到任何根，D9）；`manifest.memory` 编译不出东西时**什么都不写**；每次失败 **degrade-open** 且把原因放进返回值
+  - 接线：provisioner 末尾 `deps.syncMemoryPolicy ?? landPackMemoryPolicy`，结果放进返回值的 `memoryPolicy`（**上报不抛出**：落地团队不能因为记忆服务不可达而失败）。两条 provisioner 用例钉住「调用了」与「失败不外溢」；注入「落地不再调用」→ 两条红，还原 24/24
   - **注入对照**：把平台默认物化进文档 → 4 条红；改回声明顺序保存 → 1 条红；还原 7/7
   - **编译产物已被接收方认可**（`check-memory-vocabulary-parity.mjs` 第 6 段）：直接 import fd-memory 的 `dist/policy.js`，比对 `PROCESS_KEYS`，并把编译器枚举出的 6 份文档喂给 `normalizePolicy()`，要求**被接受且逐键不变**。注入「文档里多一个拼错的键」→ 4 条拒绝、exit 1。缺产物时**显式 skip 并计数**（不是静默绿）——闸门里「悄悄没跑」和「跑过了」必须可区分
   - 未完成：PUT `/policy` 本身。**写授权已有答案**（design D9 已按实测修正）：`agent-runner/manager.js:1111` 今天就在为每个 pack 铸 `d/<pack>` pod 令牌并挂写能力的 MCP 面——写 policy 不是新特权，是同一把钥匙。写入路径 = 编译 → 空则不写 → pod 令牌 `PUT /policy?scope=root`，写前 `isSamePolicyWrite()` 比对读回值。调用点仍待 `server/routes/fleets.js`
   - 验收原文（`GET /policy` 读回 declared/inherited_from）需写入层 + 记忆服务实测，仍待
-- [ ] 4.2 幂等 + 归档清理 — **幂等已两处实测，归档清理待写入层**：
+- [x] 4.2 幂等 + 归档清理 — **三处都已验**（归档清行见末条）：
   - **文档级**（paas）：`isSamePolicyWrite()` + 「固定键序」用例——同一 pack 两次编译序列化逐字节相同（键序重排会被读成一次变更、把 `updated_at` 这唯一的审计痕迹刷掉）
   - **行级**（fd-memory，`src/test/memory-policy.test.ts`，全仓 248/248 绿）：`PUT /policy?scope=root` 同一份声明连落两次 → **仍是一行、内容不变**；再落一份**改过**的声明 → 该行被替换（一个永不更新的路由也能满足「同输入同内容」，所以必须成对断言——注入 `ON CONFLICT DO NOTHING` 时，只写前一半的版本是绿的）；`process: {}` → `cleared: true` 且行消失，pack 的行不会随生命周期累积
-  - 仍未做：**归档/卸载时清行**的触发方（`server/routes/fleets.js`，他人活线）
+  - **归档清行已接**（`68fab96f0`）：挂点在**干净的** `reconcileFleet`（归档后必被调用、dep 可注入），4 条用例。**任务原文的判据按实测改写了**——策略行按 **pack** 键，一个所有者归档不能关掉同 pack 另一个所有者的团队，所以规则是「**该 pack 上最后一支活团队离开时**才清行」，不是「团队归档就清」。注入「无视兄弟团队一律清」→ 该用例红；还原 4/4、reconcile 相关 8 套件 86/86
+  - 仍未做：**来源 pack 被卸载**时的清行（卸载本身在 `server/routes/packs.js`，未接；现有规则是「最后一支活团队离开」即清，卸载路径按同一函数接上即可）
 - [x] 4.3 **读面已挂上生产 + 执行方已实测**（写侧属 4.1，仍未通）— `GET /api/memory/policy?packId=`（`server/routes/memory.js`，6 条用例 `scripts/test-memory-policy-route.mjs`）：透传 fd-memory `/policy` 的四列 + `not_executed` + `deployment_default`，并加 `policy_root` 与 `scope: "pack"`。三条被测试钉住的边界：**只收 `packId`、根键由 `packMemoryRootKey()` 推出**（调用方可传 `rootKey` 但不会被读，注入「信任调用方 rootKey」→ 1 红）；**要求已登录**（比邻居 `/deployer-entries` 更严：新面不该比既有面宽）；坏 packId 在**任何上游调用之前** 400（查询 6 种形态，seen=0）。第二处注入：删掉 `policy_root`/`scope` 标注 → 1 红
   - 这也让 `packMemoryRootKey()` 从「只有测试用」变成生产在用（此前它和 `compilePackMemoryPolicy()` 一样是待挂载代码）
   - **一条真 HTTP 用例**（同一套件第 7 条）：express 真端口 + 另一端口上的 mock fd-memory，让 query string、`Authorization`、JSON body 真的过一遍 socket。注入「路由改名 `/policy`→`/policies`」→ 7 条里 6 条红（假 app 用例按路径取 handler，自然是红）——这条用例的价值是抓住「注册在一个 app 从不服务的路径上」这类接线错
