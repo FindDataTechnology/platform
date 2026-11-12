@@ -66,7 +66,7 @@ const windows = [
   assert.ok(at !== null, `${role} 的 cron 不是"工作日 HH:MM"形态：${cron}`);
   return [role, at];
 });
-for (const [role, cron] of Object.entries(cronParams)) {
+for (const [role] of Object.entries(cronParams)) {
   assert.ok(cronParams[role], `${role} 缺默认值`);
 }
 for (let i = 1; i < windows.length; i += 1) {
