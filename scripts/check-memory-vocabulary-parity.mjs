@@ -31,6 +31,9 @@ const AGENT_GRAPH = join(WORKSPACE, "fd-agent-graph");
 const FIXTURE = join(WORKSPACE, "fd-memory", "fixtures", "memory-policy-cases.json");
 
 const failures = [];
+// Checks that could not run. Counted and printed in the verdict: a gate that
+// quietly skips a section is indistinguishable from a gate that passed it.
+const skips = [];
 const ok = (label, detail = "") => console.log(`ok   ${label}${detail ? `: ${detail}` : ""}`);
 const bad = (label, detail) => {
   failures.push(`${label}: ${detail}`);
@@ -303,9 +306,83 @@ print(json.dumps(rows["process.distill"]))
   }
 }
 
+// ── 6. the document paas compiles must be one the memory service accepts ───
+//
+// The three-way comparison above is about VOCABULARY and ROWS. Neither answers
+// the question the write path actually asks: does the document
+// compilePackMemoryPolicy() would PUT survive the receiving side's own
+// normalizer, unchanged? A key fd-memory has never heard of, or a value it clamps,
+// would land a row that differs from what the pack declared — and the read face
+// would then show the clamped value as if the pack had asked for it.
+//
+// Checked against fd-memory's compiled module (dist/policy.js) rather than against
+// a retyped list, so this is a comparison and not a fourth opinion. If the sibling
+// is checked out but not built, say so out loud and count it as skipped — a check
+// that silently does not run is the failure mode this whole gate exists to catch.
+{
+  const FDMEM_POLICY = join(WORKSPACE, "fd-memory", "dist", "policy.js");
+  let fdm = null;
+  try {
+    fdm = await import(FDMEM_POLICY);
+  } catch {
+    skips.push("fd-memory contract (sibling not built: run `npm test` or `npm run build` in fd-memory)");
+  }
+  if (fdm) {
+    const { compilePackMemoryPolicy } = await import(join(PAAS, "lib", "pack-memory-policy.js"));
+    const sameList = (a, b) => JSON.stringify([...a]) === JSON.stringify([...b]);
+
+    if (sameList(paas.MEMORY_AXIS_KEYS.process, fdm.PROCESS_KEYS)) {
+      ok("policy document keys agree with the memory service", JSON.stringify([...fdm.PROCESS_KEYS]));
+    } else {
+      bad("policy document keys", `memory-service=${JSON.stringify(fdm.PROCESS_KEYS)} pack-face=${JSON.stringify(paas.MEMORY_AXIS_KEYS.process)}`);
+    }
+
+    // Every document the compiler can produce must be accepted AND come back
+    // unchanged. Enumerated from the compiler, not from a hand-written list.
+    const DECLS = [
+      { process: { distill: "off" } },
+      { process: { distill: "on" } },
+      { process: { distill: "inherit" } },
+      { process: { promote_after: 5 } },
+      { process: { cold_after_days: 0 } },
+      { process: { distill: "off", promote_after: 3, cold_after_days: 90 } },
+    ];
+    let landed = 0;
+    for (const decl of DECLS) {
+      const compiled = compilePackMemoryPolicy(decl, { packId: "legal-crew" });
+      if (!compiled.ok) {
+        bad("compiled document accepted by the memory service", `${JSON.stringify(decl)} did not compile: ${compiled.errors[0].code}`);
+        continue;
+      }
+      if (compiled.empty) continue;
+      const normalized = fdm.normalizePolicy(compiled.doc, "process");
+      if (!normalized.ok) {
+        bad("compiled document accepted by the memory service", `${JSON.stringify(compiled.doc)} refused: ${JSON.stringify(normalized.errors?.[0] ?? null)}`);
+        continue;
+      }
+      if (!sameList(Object.keys(compiled.doc), Object.keys(normalized.doc))) {
+        bad("compiled document round-trips unchanged", `sent ${JSON.stringify(compiled.doc)} got ${JSON.stringify(normalized.doc)}`);
+        continue;
+      }
+      for (const key of Object.keys(compiled.doc)) {
+        if (compiled.doc[key] !== normalized.doc[key]) {
+          bad("compiled document round-trips unchanged", `${key}: sent ${JSON.stringify(compiled.doc[key])} got ${JSON.stringify(normalized.doc[key])}`);
+        }
+      }
+      landed += 1;
+    }
+    ok("compiled documents accepted and unchanged", `${landed} document(s)`);
+  }
+}
+
 // ── verdict ───────────────────────────────────────────────────────────────
 
 console.log("");
+if (skips.length > 0) {
+  console.log(`skip ${skips.length} check(s) that could not run:`);
+  for (const s of skips) console.log(`  - ${s}`);
+  console.log("");
+}
 if (failures.length > 0) {
   console.error(`${failures.length} divergence(s) between the three implementations:`);
   for (const f of failures) console.error(`  - ${f}`);
