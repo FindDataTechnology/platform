@@ -64,6 +64,7 @@
 
 - [ ] 4.1 团队物化写 policy — **编译层已完成，写入层未落**。`lib/pack-memory-policy.js` 的 `compilePackMemoryPolicy()` + 7 条用例（`scripts/test-pack-memory-policy.mjs`）：根键按 pack（同一 pack 两个所有者算出**同一次写入**）；只写被声明的子键（平台默认不物化）；空声明 `empty: true` 即**不许写**（`/policy` 里空文档=清除，会把同根兄弟团队的策略删掉）；pack id 含 `/`／`.` 或超长即拒（不许改变 namespace 形状）；其它三轴校验但不进文档（拒绝会让绝大多数 pack 物化失败）
   - **注入对照**：把平台默认物化进文档 → 4 条红；改回声明顺序保存 → 1 条红；还原 7/7
+  - **编译产物已被接收方认可**（`check-memory-vocabulary-parity.mjs` 第 6 段）：直接 import fd-memory 的 `dist/policy.js`，比对 `PROCESS_KEYS`，并把编译器枚举出的 6 份文档喂给 `normalizePolicy()`，要求**被接受且逐键不变**。注入「文档里多一个拼错的键」→ 4 条拒绝、exit 1。缺产物时**显式 skip 并计数**（不是静默绿）——闸门里「悄悄没跑」和「跑过了」必须可区分
   - 未完成：PUT `/policy` 本身。**写授权已有答案**（design D9 已按实测修正）：`agent-runner/manager.js:1111` 今天就在为每个 pack 铸 `d/<pack>` pod 令牌并挂写能力的 MCP 面——写 policy 不是新特权，是同一把钥匙。写入路径 = 编译 → 空则不写 → pod 令牌 `PUT /policy?scope=root`，写前 `isSamePolicyWrite()` 比对读回值。调用点仍待 `server/routes/fleets.js`
   - 验收原文（`GET /policy` 读回 declared/inherited_from）需写入层 + 记忆服务实测，仍待
 - [ ] 4.2 幂等 + 归档清理 — **幂等已两处实测，归档清理待写入层**：
