@@ -265,6 +265,44 @@ for (const [field, block, expectCode] of ADDRESS_PROBES) {
   }
 }
 
+// A `null` in a declaration or a deployment default means "no opinion", and the
+// reference implementation skips it. Compared against the Python module rather
+// than against an expectation I wrote: if the two disagree here, one of them
+// would report a different `effective` for the same document, and the read face
+// would show a value that is not in force.
+{
+  const probe = `
+import json, sys
+sys.path.insert(0, ${JSON.stringify(AGENT_GRAPH)})
+from fd_agent_graph import memory_decl as m
+rows = m.resolve_effective(
+  [("pack", {"process": {"distill": None}})],
+  {"process": {"distill": None}},
+)
+print(json.dumps(rows["process.distill"]))
+`;
+  let pythonRow = null;
+  try {
+    pythonRow = JSON.parse(execFileSync("python3", ["-c", probe], { encoding: "utf8" }));
+  } catch (e) {
+    bad("null-means-no-opinion", `python probe failed (${e.message.split("\n")[0]})`);
+  }
+  if (pythonRow) {
+    // The discriminating shape is "nothing else supplies a value": if a level
+    // already named one, the deployment default is never consulted and the probe
+    // passes whether or not null is handled — measured while writing this, the
+    // first version of this probe stayed green with the bug re-injected.
+    const paasRow = paas.memoryRows([["pack", { process: { distill: null } }]], {
+      deploymentDefaults: { process: { distill: null } },
+    })["process.distill"];
+    if (JSON.stringify(paasRow) === JSON.stringify(pythonRow)) {
+      ok("null means no opinion in both implementations", `effective=${paasRow.effective} from ${paasRow.inherited_from}`);
+    } else {
+      bad("null means no opinion", `python=${JSON.stringify(pythonRow)} paas=${JSON.stringify(paasRow)}`);
+    }
+  }
+}
+
 // ── verdict ───────────────────────────────────────────────────────────────
 
 console.log("");
