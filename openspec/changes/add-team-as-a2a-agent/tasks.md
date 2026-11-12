@@ -17,6 +17,13 @@
   **结论一：`delegationDepthMax` 不提高，保持 3**。规格 `agent-delegation-a2a`「Outbound delegation calls carry a depth that hops」已明写「人发起的为 1，本 cell 自身服务被委托回合时为入站 +1」，并注明 runner 侧「depth ≥ 3 refused」——所以提高界等于改规格，不是本件的决定。
   **结论二（关键）：这些 3/4 跳链本来就违反了规格，它们只因为出站头被钉死成 1 才存在**——runner 永远只收到 1，所以环闸从来没睁眼。接线后最大可用链是 3 跳（0→1→2），第 3 跳会被**本端的具名错误**拒掉（`delegation depth 3 reaches the bound`）。
   **结论三：按任务原文「有 3 跳以上在途链时先与主人对齐再上线」，这里确实有（depth 3: 118 行、depth 4: 11 行），因此上线需主人明确同意**。同意前这段只能停在落地分支。**未知项**：这些深链里有多大比例会在下一跳继续委托（读数是链位分布，不是「会再委托」的计数）——若要定量，得看 depth ≥2 的行是否有对应的更深处子行（同一 `turn_id` 链路），本件未做。
+  **影响面已进一步量窄并对齐（2026-11-13，同一只读方式）**：535 行深链分布在 **21 个舰队**，近 7 天 19 个 / 524 行，但 **69%（369 行）集中在两个**——
+  `fleet_1792910486604_l0ske3`「营销·官网内容舰队」（199 行，深到 3，owner `pl***13@findmail.com`）与
+  `fleet_1793411839219_jv6bm9`「工厂集群」（170 行，owner 即生产冒烟测试账号）。后者 `orchestration` 明写
+  `handoff: dntvw6 → ld494z → jmhkzp`，是**设计上的三跳流水线**（链位 0/1/2）——正好卡在界内，接线**不会**破它。
+  线上 `agent-runner-serving` **未设** `AGENT_RUNNER_DELEGATION_DEPTH_MAX` ⇒ runner 侧用默认 3，与客户端常量 3 对称：
+  **最大可用链 = 2 次 handoff（3 个成员）**。被拒的是**超出设计**的 3/4 跳链，这正是环闸存在的理由。
+  **决定：按 A 走（算进发布线）**，理由是规格已强制、失败具名可修、且被拦的正是越界链；发布动作由发布流程执行，本件不擅自部署。
 
 > **阻塞现状（2026-11-12 复核，未动代码）**：1.1–1.3 的实现点分散在三个已被另一会话占用的文件里——`agent-runner/manager.js`（+18 行，属 add-input-request-cards）、`server/cron-runner.js`（+71 行，属上下文窗口/usage 记账）、`server/routes/fleets.js`（+15 行）；另有未跟踪的 `server/team-serving.js`。按多会话协定，不在别人的未提交改动上继续改，故本组暂缓。
 >
