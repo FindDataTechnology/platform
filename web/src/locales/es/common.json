@@ -4278,5 +4278,70 @@
       "unavailableTitle": "Este despliegue no tiene mercado de agentes",
       "unavailableBody": "No hay mercado conectado. Los paquetes ya instalados siguen en «Míos» y funcionan igual."
     }
+  },
+  "console": {
+    "title": "Consola del equipo",
+    "block": {
+      "team": "Puestos",
+      "stream": "Últimos informes",
+      "kpi": "Indicadores",
+      "decisions": "Decisiones abiertas",
+      "spend": "Gasto",
+      "orchestration": "Estructura",
+      "unknown": "Bloque no disponible",
+      "needsNewerClient": "Este bloque requiere una versión más reciente de la aplicación."
+    },
+    "absent": {
+      "no_members": "Aún no hay puestos.",
+      "no_reports": "Aún no hay informes.",
+      "no_reported_kpis": "Aún no se ha informado ningún indicador.",
+      "no_open_decisions": "No hay decisiones pendientes.",
+      "no_run_records": "Aún no hay rondas registradas.",
+      "not_declared": "Este equipo no declara estructura.",
+      "declaration_unreadable": "No se pudo leer la declaración de estructura.",
+      "unknown_block": "Este bloque no está disponible aquí.",
+      "unknown": "Nada que mostrar."
+    },
+    "states": {
+      "forbidden": "No tienes acceso a esta consola de equipo.",
+      "notPublished": "Esta consola no está publicada.",
+      "unavailable": "La consola no está disponible temporalmente."
+    },
+    "team": {
+      "lastReport": "Último informe"
+    },
+    "stream": {
+      "noSummary": "Este informe no trae resumen."
+    },
+    "decisions": {
+      "untitled": "Elemento sin título",
+      "expires": "vence",
+      "severity": {
+        "high": "Alta",
+        "normal": "Normal",
+        "low": "Baja"
+      }
+    },
+    "spend": {
+      "rounds": "Rondas",
+      "turns": "Turnos",
+      "cost": "Coste",
+      "pricedTurns": "Turnos con precio"
+    },
+    "orchestration": {
+      "summary": "{{declared}} declaradas · {{total}} en vigor",
+      "derived": "derivada"
+    },
+    "page": {
+      "subtitle": "Lo que este equipo declaró mostrar"
+    },
+    "publish": {
+      "published": "Publicada",
+      "private": "No publicada",
+      "privateHint": "Al publicar, esta consola obtiene un enlace público. La dirección se genera, no se elige.",
+      "action": "Publicar consola",
+      "unpublish": "Retirar",
+      "failed": "No se pudo cambiar el estado de publicación."
+    }
   }
 }

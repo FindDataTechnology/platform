@@ -4278,5 +4278,70 @@
       "unavailableTitle": "Ce déploiement n'a pas de marché d'agents",
       "unavailableBody": "Aucun marché n'est branché ici. Les paquets déjà installés restent sous « Les miens » et fonctionnent comme avant."
     }
+  },
+  "console": {
+    "title": "Console d'équipe",
+    "block": {
+      "team": "Postes",
+      "stream": "Derniers rapports",
+      "kpi": "Indicateurs",
+      "decisions": "Décisions en attente",
+      "spend": "Dépense",
+      "orchestration": "Structure",
+      "unknown": "Bloc indisponible",
+      "needsNewerClient": "Ce bloc nécessite une version plus récente de l'application."
+    },
+    "absent": {
+      "no_members": "Aucun poste pour l'instant.",
+      "no_reports": "Aucun rapport pour l'instant.",
+      "no_reported_kpis": "Aucun indicateur n'a encore été rapporté.",
+      "no_open_decisions": "Aucune décision en attente.",
+      "no_run_records": "Aucune exécution enregistrée.",
+      "not_declared": "Cette équipe ne déclare aucune structure.",
+      "declaration_unreadable": "La déclaration de structure est illisible.",
+      "unknown_block": "Ce bloc n'est pas disponible ici.",
+      "unknown": "Rien à afficher."
+    },
+    "states": {
+      "forbidden": "Vous n'avez pas accès à cette console d'équipe.",
+      "notPublished": "Cette console n'est pas publiée.",
+      "unavailable": "La console est temporairement indisponible."
+    },
+    "team": {
+      "lastReport": "Dernier rapport"
+    },
+    "stream": {
+      "noSummary": "Ce rapport n'a pas de résumé."
+    },
+    "decisions": {
+      "untitled": "Élément sans titre",
+      "expires": "échéance",
+      "severity": {
+        "high": "Élevée",
+        "normal": "Normale",
+        "low": "Faible"
+      }
+    },
+    "spend": {
+      "rounds": "Exécutions",
+      "turns": "Tours",
+      "cost": "Coût",
+      "pricedTurns": "Tours facturés"
+    },
+    "orchestration": {
+      "summary": "{{declared}} déclarées · {{total}} en vigueur",
+      "derived": "dérivée"
+    },
+    "page": {
+      "subtitle": "Ce que cette équipe a déclaré afficher"
+    },
+    "publish": {
+      "published": "Publiée",
+      "private": "Non publiée",
+      "privateHint": "Publier donne à cette console un lien public. L'adresse est générée, pas choisie.",
+      "action": "Publier la console",
+      "unpublish": "Retirer",
+      "failed": "Impossible de modifier l'état de publication."
+    }
   }
 }

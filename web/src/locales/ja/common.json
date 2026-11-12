@@ -4278,5 +4278,70 @@
       "unavailableTitle": "この配備ではエージェント市場が無効です",
       "unavailableBody": "市場が接続されていません。導入済みのパックは「マイ」にあり、そのまま利用できます。"
     }
+  },
+  "console": {
+    "title": "チームコンソール",
+    "block": {
+      "team": "ポスト",
+      "stream": "最新レポート",
+      "kpi": "指標",
+      "decisions": "承認待ち",
+      "spend": "コスト",
+      "orchestration": "構造",
+      "unknown": "利用不可のブロック",
+      "needsNewerClient": "このブロックには新しいバージョンが必要です。"
+    },
+    "absent": {
+      "no_members": "まだポストがありません。",
+      "no_reports": "まだレポートがありません。",
+      "no_reported_kpis": "指標の報告はまだありません。",
+      "no_open_decisions": "承認待ちはありません。",
+      "no_run_records": "実行記録はまだありません。",
+      "not_declared": "このチームは構造を宣言していません。",
+      "declaration_unreadable": "構造の宣言を読み取れません。",
+      "unknown_block": "このブロックはここでは利用できません。",
+      "unknown": "表示する内容がありません。"
+    },
+    "states": {
+      "forbidden": "このチームコンソールへのアクセス権がありません。",
+      "notPublished": "このコンソールは公開されていません。",
+      "unavailable": "コンソールは一時的に利用できません。"
+    },
+    "team": {
+      "lastReport": "最終レポート"
+    },
+    "stream": {
+      "noSummary": "このレポートに要約はありません。"
+    },
+    "decisions": {
+      "untitled": "無題の項目",
+      "expires": "期限",
+      "severity": {
+        "high": "高",
+        "normal": "通常",
+        "low": "低"
+      }
+    },
+    "spend": {
+      "rounds": "実行回",
+      "turns": "ターン",
+      "cost": "コスト",
+      "pricedTurns": "課金対象ターン"
+    },
+    "orchestration": {
+      "summary": "宣言 {{declared}} 件 · 有効 {{total}} 件",
+      "derived": "派生"
+    },
+    "page": {
+      "subtitle": "このチームが表示すると宣言した内容"
+    },
+    "publish": {
+      "published": "公開中",
+      "private": "非公開",
+      "privateHint": "公開するとこのコンソールに外部リンクが付きます。アドレスは自動生成され、指定できません。",
+      "action": "コンソールを公開",
+      "unpublish": "公開を停止",
+      "failed": "公開状態を変更できませんでした。"
+    }
   }
 }

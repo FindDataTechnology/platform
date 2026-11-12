@@ -346,6 +346,27 @@ export function createFleetDatabase({ file } = {}) {
     /* column already exists */
   }
 
+  // Team console publication (add-pack-console D5): the slug a share page is
+  // addressed by, plus when it was published. Both nullable — unset means the
+  // console is NOT public, which is the default and the safe state. The slug is
+  // server-derived (never user-chosen) so nobody can squat or impersonate a
+  // name; uniqueness is enforced by an index created alongside.
+  for (const col of [
+    "ALTER TABLE fleets ADD COLUMN console_slug TEXT",
+    "ALTER TABLE fleets ADD COLUMN console_published_at INTEGER",
+  ]) {
+    try {
+      db.exec(col);
+    } catch {
+      /* column already exists */
+    }
+  }
+  try {
+    db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_fleets_console_slug ON fleets(console_slug) WHERE console_slug IS NOT NULL`);
+  } catch {
+    /* index exists */
+  }
+
   // Fleet row audit (add-fleet-row-update-audit): the DB-layer half. An
   // AFTER UPDATE trigger catches EVERY writer — including processes outside
   // the platform: a bare sqlite UPDATE leaves no application log, which is
@@ -593,7 +614,7 @@ export function createFleetDatabase({ file } = {}) {
   }
 
   function updateFleet(id, updates, meta = null) {
-    const COLUMNS = { name: "name", state: "state", defaultModel: "default_model", effort: "effort", contextBudget: "context_budget" };
+    const COLUMNS = { name: "name", state: "state", defaultModel: "default_model", effort: "effort", contextBudget: "context_budget", consoleSlug: "console_slug", consolePublishedAt: "console_published_at" };
     const setParts = [];
     const values = [];
     for (const [key, value] of Object.entries(updates)) {
@@ -1065,6 +1086,15 @@ export function createFleetDatabase({ file } = {}) {
       .prepare(`SELECT * FROM decision_items WHERE ${where.join(" AND ")} ORDER BY submitted_at DESC, id DESC`)
       .all(...args)
       .map(deserializeDecision);
+  }
+
+  // Share-page lookup (add-pack-console): resolve a published slug to its fleet.
+  // Only a published fleet is addressable — the WHERE clause is the publication
+  // guard, not a caller convention.
+  function getFleetByConsoleSlug(slug) {
+    if (typeof slug !== "string" || !slug) return null;
+    const row = db.prepare("SELECT * FROM fleets WHERE console_slug = ?").get(slug);
+    return row ? deserializeFleet(row) : null;
   }
 
   function countOpenDecisions(fleetId) {
@@ -2251,6 +2281,7 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
     listRunTurns,
     edgeTraffic,
     spendProjection,
+    getFleetByConsoleSlug,
     pruneRuns,
     reclaimOrphanRuns,
     listOpenRuns,
@@ -2324,6 +2355,10 @@ function deserializeFleet(row) {
     effort: row.effort ?? null,
     contextBudget: row.context_budget ?? null,
     orchestration: row.orchestration ? JSON.parse(row.orchestration) : null,
+    // Unpublished console = both null. A share request for a fleet without a
+    // slug answers 404, so this pair IS the publication switch.
+    consoleSlug: row.console_slug ?? null,
+    consolePublishedAt: row.console_published_at ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

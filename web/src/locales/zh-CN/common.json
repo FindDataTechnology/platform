@@ -4278,5 +4278,70 @@
       "unavailableTitle": "本部署未启用智能体市场",
       "unavailableBody": "这份部署没有接市场；已装的功能集仍在「我的」里，可以正常启用与卸载。"
     }
+  },
+  "console": {
+    "title": "团队控制台",
+    "block": {
+      "team": "岗位",
+      "stream": "最新汇报",
+      "kpi": "指标",
+      "decisions": "待拍板",
+      "spend": "花费",
+      "orchestration": "结构",
+      "unknown": "不可用区块",
+      "needsNewerClient": "此区块需要更新版本的应用。"
+    },
+    "absent": {
+      "no_members": "还没有岗位——去驾驶舱添加第一个。",
+      "no_reports": "还没有汇报。岗位会在第一轮上报。",
+      "no_reported_kpis": "还没有上报任何指标。",
+      "no_open_decisions": "没有等待拍板的事项。",
+      "no_run_records": "还没有运行记录。",
+      "not_declared": "这个团队没有声明结构。",
+      "declaration_unreadable": "结构声明无法解析。",
+      "unknown_block": "这个区块在这里不可用。",
+      "unknown": "暂无内容。"
+    },
+    "states": {
+      "forbidden": "你没有这个团队控制台的访问权限。",
+      "notPublished": "这个控制台尚未公开。",
+      "unavailable": "控制台暂时不可用。"
+    },
+    "team": {
+      "lastReport": "最近汇报"
+    },
+    "stream": {
+      "noSummary": "这次汇报没有摘要。"
+    },
+    "decisions": {
+      "untitled": "未命名事项",
+      "expires": "截止",
+      "severity": {
+        "high": "高",
+        "normal": "一般",
+        "low": "低"
+      }
+    },
+    "spend": {
+      "rounds": "轮次",
+      "turns": "回合",
+      "cost": "花费",
+      "pricedTurns": "已计价回合"
+    },
+    "orchestration": {
+      "summary": "声明 {{declared}} 条 · 生效 {{total}} 条",
+      "derived": "推导"
+    },
+    "page": {
+      "subtitle": "这个团队声明要展示的内容"
+    },
+    "publish": {
+      "published": "已公开",
+      "private": "未公开",
+      "privateHint": "公开后这个控制台会有一个对外链接。地址由系统生成，不能自定义。",
+      "action": "公开控制台",
+      "unpublish": "撤回",
+      "failed": "没能改变公开状态。"
+    }
   }
 }

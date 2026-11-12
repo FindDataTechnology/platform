@@ -4278,5 +4278,70 @@
       "unavailableTitle": "This deployment has no agent marketplace",
       "unavailableBody": "No market is wired up here. Packs you already installed are still under Mine, and they work as before."
     }
+  },
+  "console": {
+    "title": "Team console",
+    "block": {
+      "team": "Posts",
+      "stream": "Latest reports",
+      "kpi": "KPIs",
+      "decisions": "Open decisions",
+      "spend": "Spend",
+      "orchestration": "Structure",
+      "unknown": "Unavailable block",
+      "needsNewerClient": "This block needs a newer version of the app."
+    },
+    "absent": {
+      "no_members": "No posts yet — add the first one in the cockpit.",
+      "no_reports": "No reports yet. Posts report on their first round.",
+      "no_reported_kpis": "No KPI has been reported yet.",
+      "no_open_decisions": "Nothing is waiting for a decision.",
+      "no_run_records": "No rounds have been recorded yet.",
+      "not_declared": "This team declares no structure.",
+      "declaration_unreadable": "The structure declaration could not be read.",
+      "unknown_block": "This block is not available here.",
+      "unknown": "Nothing to show."
+    },
+    "states": {
+      "forbidden": "You do not have access to this team console.",
+      "notPublished": "This console is not published.",
+      "unavailable": "The console is temporarily unavailable."
+    },
+    "team": {
+      "lastReport": "Last report"
+    },
+    "stream": {
+      "noSummary": "This report carries no summary."
+    },
+    "decisions": {
+      "untitled": "Untitled item",
+      "expires": "due",
+      "severity": {
+        "high": "High",
+        "normal": "Normal",
+        "low": "Low"
+      }
+    },
+    "spend": {
+      "rounds": "Rounds",
+      "turns": "Turns",
+      "cost": "Cost",
+      "pricedTurns": "Priced turns"
+    },
+    "orchestration": {
+      "summary": "{{declared}} declared · {{total}} in effect",
+      "derived": "derived"
+    },
+    "page": {
+      "subtitle": "What this team declared to show"
+    },
+    "publish": {
+      "published": "Published",
+      "private": "Not published",
+      "privateHint": "Publish to give this console a public link. The address is generated, not chosen.",
+      "action": "Publish console",
+      "unpublish": "Withdraw",
+      "failed": "Could not change the publication state."
+    }
   }
 }
