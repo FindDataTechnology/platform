@@ -104,6 +104,8 @@ pack 内的每个 agent 条目 SHALL 可声明自己的 `memory` 块，按 agent
 
 pack 预览与团队管理面 SHALL 对每一轴给出：声明值、继承来源、生效值、是否已执行。某轴无法解析为有效值时 MUST 报错并指名该轴，MUST NOT 静默回落到默认值。
 
+`knowledge` 段的合并是**整段替换**（覆盖层提到该段即整体顶掉上一层的段），与根仓的逐键继承不同。当某层的声明因此没有进入生效值时，读面 MUST 标出它被哪一层顶掉，MUST NOT 呈现为它仍在生效。
+
 #### Scenario: 三列并排可见
 
 - **WHEN** 部署者查看某团队的记忆声明
@@ -113,3 +115,8 @@ pack 预览与团队管理面 SHALL 对每一轴给出：声明值、继承来�
 
 - **WHEN** 某 pack 声明了当前版本不认识的 `process` 子键
 - **THEN** 预览对该 pack 报错并指名该子键，而不是呈现一份看起来正常的默认声明
+
+#### Scenario: 被顶掉的声明可见
+
+- **WHEN** 蓝图声明 `knowledge.memory.scope: shared`，部署覆盖提到该段但未给 `scope`
+- **THEN** 读面把 `shared` 标为被部署层顶掉（`shadowed_by`），生效值取平台默认，调用方不会误以为蓝图的值仍在生效

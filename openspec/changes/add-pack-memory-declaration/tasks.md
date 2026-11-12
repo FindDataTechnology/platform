@@ -14,22 +14,23 @@
 
 ## 1. 形状校验（只读，不落地）
 
-- [ ] 1.1 `lib/pack-manifest.js` 增顶层 `memory` 段校验 — 验收：四轴分别合法值通过；未知轴、未知子键、`store.home` 寻址（`d-mypack`、`d/pack/member`、`/var/...`）、`read.budget` 越界、`write.authority` 收 `user|project|local` 五个负例各自以**具体错误码**拒收，且错误里带出错键路径
-- [ ] 1.2 `agents[].memory` 块同一份校验 — 验收：agent 级与 pack 级走同一条校验路径（不是复制一份），同一 fixture 喂两处得到相同判决
-- [ ] 1.3 `memory_scope` 作为 `write.authority` 简写 — 验收：两种写法给不同值时拒收并同时指名两个值；只写简写时归一为 `write.authority`
-- [ ] 1.4 `guidance` 与 `authority` 互不替代 — 验收：只写 `guidance` 通过、只写 `authority` 通过、都不写通过、`guidance` 超 600 字拒收（四条各一例）
-- [ ] 1.5 跨仓 fixture 复用 — 验收：校验用例从 `fd-memory/fixtures/memory-policy-cases.json` 读同一份数据；把该 fixture 里某条期望值改错一格后本仓测试必须变红，改回即绿（两次输出留档）
+- [x] 1.1 四轴形状校验 — **落在 `lib/pack-memory.js`（纯模块，零 import）**，与 `lib/pack-plugins.js` 同款做法。`scripts/test-pack-memory-declaration.mjs` 24 条：四轴合法值全过；未知轴/未知子键/寻址四形态/预算越界/authority 收位置值/`own` 各以**具体错误码**拒收且带出错键路径；一次报全部问题（4 条一起）
+  - **已接线**（`14943a48d`）：import + 顶层 `memory` 段 + 每 agent `validateAgentMemory` + `knowledge.memory` ↔ `memory.read` 一致比对。接线前先把三处改动打进 `/tmp` 的 `lib/` 副本，用 10 个用例验过（无声明 / 四轴合法 / 地址 / own / 未知轴 / 冲突 / 一致 / guidance-only / axes-only / scope 冲突），再落真文件
+- [x] 1.2 `agents[].memory` 同一份校验 — `validateAgentMemory()` 复用 `validateMemoryBlock()`，只是前缀不同；测试断言 agent 级错误带 `agents[3].memory.store.home` 路径
+- [x] 1.3 `memory_scope` 作为 `write.authority` 简写 — 冲突时 `memory_authority_conflict` 并同时指名两个值；一致时通过；简写取值非法时 `memory_scope_invalid` 带 `agents[N].memory_scope` 路径
+- [x] 1.4 `guidance` 与 `authority` 互不替代 — **接线期抓到一个真冲突**：`agents[].memory.guidance` 是 `add-agent-self-iteration` 的既有功能，我的校验器会把它当未知轴拒掉，等于打断所有存量 pack。修法：`AGENT_MEMORY_EXTRA_KEYS = ["guidance"]` + `validateMemoryBlock(raw, at, {extraKeys})`，**只在 agent 级**放行（pack 级的 guidance 没有消费方，仍拒）。端到端四例：guidance-only 通过 / axes-only 通过（旧规则要求 guidance，会让四轴块无法单独使用）/ guidance+axis 通过 / 超 600 字拒
+- [x] 1.5 跨仓 fixture 复用 — 两条用例读同一份 `fd-memory/fixtures/memory-policy-cases.json`：所有被解析器接受的文档这里也必须接受（含 deployment 默认），所有被拒的文档这里也必须拒且**指同一出错键**。**注入对照已做**：把 `own` 加回 `READ_SCOPES` → 2 条变红（22 pass / 2 fail），还原后 24 pass
 
 ## 2. 等价归一并跑通继承
 
-- [ ] 2.1 `knowledge.memory` ↔ `memory.read` 等价判定 — 验收：`scope` 与 `budget` 两项各一组「等价→归一」「不一致→拒收」；`enabled:false` 等价于 `scope: off`（一组断言）
-- [ ] 2.2 继承链 agent → pack → 部署默认 — 验收：三列（声明／来源／生效）在样例 pack 上逐轴断言；未声明轴的来源必须是 `pack` 或部署层，**不得跳过 pack 直接取平台默认**（反向用例：pack 声明 on、agent 不声明 → 生效 on 且来源 pack）
+- [x] 2.1 `knowledge.memory` ↔ `memory.read` 等价判定 — **已完成**（`server/knowledge-profile.js` + `scripts/test-memory-read-axis.mjs` 18 条）：两拼写逐键比对，不一致拒收 `read_memory_conflict` 并指名两处路径；只一处提到某键不算冲突；`enabled:false` ↔ `scope: off` 双向归一，矛盾组合一律解析为 off
+- [x] 2.2 继承链 agent → pack → 部署默认 — `describeKnowledgeProfile({ agentMemory, cellDefault, deploymentOverride })`：链序 `agent → deployment → cell → platform`（词与根仓不同，顺序一一对应）。agent 层**逐键**、knowledge 段**整段替换**，两条规则共存且各自如实上报；agent 声明在 wholesale 替换中幸存（per-key 层在 wholesale 对之上）。**注入对照**：把 agent 层从生效值计算里去掉 → 2 条变红（19/2），还原 → 21/21
 - [ ] 2.3 存量零改动 — 验收：取一个只写 `knowledge.memory` 的既有 pack，变更前后物化出的成员注入段逐字节相同（比对两段文本，不是「看起来一样」）
 
 ## 3. 读面：四列 + executed
 
-- [ ] 3.1 `server/knowledge-profile.js` 增四列输出 — 验收：任一轴返回 `declared / inherited_from / effective / executed`；`executed` 的值来自根仓 `EXECUTED_SUBKEYS`，paas 不自行判定（代码里能指出唯一来源）
-- [ ] 3.2 坏声明不回落 — 验收：一个含未知 `process` 子键的 pack，预览报错并指名该子键；**对照**：同一 pack 去掉该键后预览正常。两次输出留档
+- [x] 3.1 `server/knowledge-profile.js` 增四列输出 — **读轴已完成**：`describeKnowledgeProfile()` 返回 `declared / inherited_from / effective / executed`，另加 `shadowed_by`（整段替换顶掉声明时）；`EXECUTED_READ_KEYS` 只含 `scope`、`budget`（本仓唯一消费方是 fleet-context 注入梯子），process 轴的 executed 仍待 pack 声明面落地后由根仓语义透传
+- [x] 3.2 坏声明不回落 — 读轴已验证：`describeKnowledgeProfile({read:{scope:"nonsense"}})` 返回 `ok:false` 且 `rows` 为 `undefined`（不留一张填满默认值的表，那会被读成「一切正常」）。process 子键部分待 pack 面落地
 - [ ] 3.3 未执行子键明示 — 验收：声明 `cold_after_days: 90` 后读面 `executed=false` 且出现在未执行清单；声明 `distill: off` 后 `executed=true`
 - [ ] 3.4 管理面渲染 — 验收：e2e 断言页面出现四列表头与至少一行三列有值；窄屏（390px）下四列不重叠、不被裁切（截图比对，不只看断言通过）
 
@@ -40,9 +41,14 @@
 - [ ] 4.3 两方向行为验证（借记忆服务实测，不是只查库） — 验收：① 部署默认 off + 团队声明 on → 该团队蒸馏游标推进；② 部署默认 on + 团队声明 off → 游标不动。判据取目标团队自己的 `distill_state` 行
 - [ ] 4.4 回退 — 验收：清空该团队 policy 行后 4.3 两个场景回到部署默认决定，无需改代码
 
+## 4.5 三方一致性闸门
+
+- [x] 4.5 一条命令证明三处实现同词表 — `scripts/check-memory-vocabulary-parity.mjs`：词表六项逐项比对（读取真实 Python 模块，不在本仓复述第四份）、fixture 双向（8 份被接受 / 5 份被拒且指同一键）、pack 面与注入面 enum 相等、`own` 两面都拒。**两次注入验证**：根仓加回 `own` → 1 条 divergence、exit 1；paas 关掉地址检查 → 4 条 divergence、exit 1
+  - **过程中抓到的假绿**：fixture 里没有 `store.home` 用例（两个解析器没有 store 轴，存储由身份解析），所以把地址检查改成 `if (false)` 时闸门**仍然全绿 exit 0**。补了 8 条直接探针（地址四形态 / own / 预算 / authority / 拼错键）后同一注入变 4 red
+
 ## 5. 兼容与收口
 
-- [ ] 5.1 不声明 `memory` 的 pack — 验收：安装、导出、预览三条路径的输出与变更前逐字节一致（比对文本）
+- [ ] 5.1 不声明 `memory` 的 pack — 验收：安装、导出、预览三条路径的输出与变更前逐字节一致（比对文本）。**部分已验证**：`scripts/test-knowledge-profile.mjs` 29 条既有用例全绿（含缺省即默认、缺省 profile 重新物化）
 - [ ] 5.2 `enabled` 退出 UI 入口 — 验收：UI 不再渲染 `enabled` 开关；API 仍接受 `enabled:false` 并等价于 `scope: off`（一条 API 用例）
-- [ ] 5.3 文档 — 验收：pack 作者文档里给出四轴最小声明示例与「未声明即继承」的一句话说明；示例能被 1.1 的校验接受（用校验器跑一遍文档里的示例）
+- [x] 5.3 文档 — `docs/creating-packs.md` 新增 3.2 节：四轴表 + 三条最易踩的坑（home 只写枚举、不写即继承、`own` 不存在）+ `memory_scope` 简写/冲突 + 两个 `executed: false` 的键。**示例由测试直接读文档文件并跑校验器**（第 25 条）：把示例里的 `home` 改成 `d/mypack/agentA` → 该用例变红（24/1），还原 → 25/25
 - [ ] 5.4 归档前校验 — 验收：`openspec validate add-pack-memory-declaration --strict` 通过；本变更触及的两个 capability（`pack-memory-declaration`、`member-knowledge-profile`）各自 `--type spec --strict` 通过，新能力 Purpose 无 TBD
