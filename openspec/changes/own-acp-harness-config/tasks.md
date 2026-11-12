@@ -18,10 +18,27 @@
 
 ## 3. 上线（另做，本 change 不捆绑）
 
-- [ ] 3.1（待出片） 出片 + GitOps 滚版后，在**没有** `settings.json` 的节点上确认：pod 起来后该文件被创建（0600、只有
+- [x] 3.1 出片 + GitOps 滚版后，在**没有** `settings.json` 的节点上确认：pod 起来后该文件被创建（0600、只有
       model/base URL、零凭据），且 ACP 工具回合 PASS。
-- [ ] 3.2（待出片） 反向验证：把 env 的 `ANTHROPIC_MODEL` 摘掉重建 ⇒ 文件不被创建（不发明）。
+- [x] 3.2 反向验证：把 env 的 `ANTHROPIC_MODEL` 摘掉重建 ⇒ 文件不被创建（不发明）。
 
 ## 4. 记录
 
-- [ ] 4.1 归档时把「c 台 503 的真因」链回 `2026-11-12-harden-acp-credential-channel` §11.4。
+- [x] 4.1 归档时把「c 台 503 的真因」链回 `2026-11-12-harden-acp-credential-channel` §11.4。
+
+## 5. 上产记录（2026-11-13 02:2x–02:4x）
+
+- 出片：公开仓免费线，快照 `d6b153cc6` → 镜像仓 main `39f368f`（tag = `sha-39f368f`）；ccr digest
+  `sha256:5f6f30f52fc9b38fc8`（skopeo 实证，与 hkccr 逐字相同）。
+- 节点预验（bump 前）：`import registry.js` OK、片内 `ownAcpConfigDir` 2 处、`declaredSettings` 2 处、
+  旧名 `sanitizeAcpConfigDir` **0** 处。
+- GitOps：从 gitee main 开独立 worktree（主树是别的会话的活线，92 落后/5 脏）改两份 runner 清单 →
+  `98acec8` → Argo `Synced` → 两台 `ready 1/1`、`39f368f`、零重启。
+- in-pod 实证（**创建分支**，不是幂等分支）：把 `CLAUDE_CONFIG_DIR` 指向全新临时目录跑真实回合 →
+  文件由代码建出（`{"model":"deepseek-v4.1-flash","env":{"ANTHROPIC_BASE_URL":…}}`，0600，零凭据），
+  工具回合回 `OWNCK-S1`（serving）/ `OWNCK-C1`（c），两台 VERDICT PASS。探针与临时目录跑完即删。
+- 平台入口 `api/config` 200。
+- 顺带清账：镜像仓 CI 跑的是全仓 biome，出片第一步死在 5 处**已在 main 上**的未用变量（他人文件）；
+  按「谁要出片谁清账」机械修掉（`d6b153cc6`），全仓 5 errors → 0 errors。
+- 事故与恢复：快照强推把镜像仓的 `image-publish.yml` 冲掉了（该仓第 3 次同类事故）——从旧 commit `c580986`
+  取回并补一笔 `39f368f`，出片工作流随之恢复。**下次出片务必先确认它在不在**。
