@@ -159,6 +159,27 @@ D4**，diarization 只可能产生 `inferred`（需确认），不可能升到 `
 **为什么把「没有证据就返回 null」写成硬约束**：它让本件**先上线而零行为变化**——采集链路落
 `meta.capture` 之前，这段接线是死代码，不可能改变任何现存房间的投递。
 
+### D10 — 与 `add-voice-capture-lane` 的合并点：分段必须穿过 `transcribeBuffer`
+
+实测（2026-11-13，读该件未提交的 `server/routes/voice.js`）：采集链路任务 1.2 把转写转发抽成了
+`transcribeBuffer({buffer,mime,filename,config,keyInfo,ctx})`，**里面写死 `response_format: "json"`**，
+返回 `{ ok, text, keySource }`；而本件的第 2 组把开关与归一放在**路由处理函数**里。两者改的是同一段
+代码，合并必然冲突，且两种错合各有一个坏结局：
+
+- **保留 `transcribeBuffer` 原样** → 路由算出 `diarize` 却没人接，分段在采集路径被**静默丢掉**。
+  这正是本件存在的理由（「上游给了分段却在这一层被丢」），只是换了个位置复发。
+- **丢掉 `transcribeBuffer`** → 采集链路失去共用函数，重新长出第二份错误词表。
+
+**唯一正确的合并形状**：`transcribeBuffer({ ..., wantSegments })` 返回
+`{ ok, text, segments?, degraded?, keySource }`——`normalizeSegments` 在里面，`response_format`
+随 `wantSegments` 选；路由只在 `wantSegments` 为真时把 `segments`/`degraded` 铺进响应。
+采集分片调用一律传 `wantSegments: true`，并接受「全是 UNKNOWN + `degraded.reason`」这个合法结果
+（词元今天就是这样，见附录 A）。
+
+**判据（合并后必须能红）**：让采集分片用双人音频跑一遍，若 `segments` 里 `speaker` 全为
+`UNKNOWN` 而 `degraded.reason` **缺失**，说明退化成了「没请求」，不是「上游没有」——两者在
+响应里必须可区分，这条就是防错合的探针。
+
 
 ## Risks / Trade-offs
 

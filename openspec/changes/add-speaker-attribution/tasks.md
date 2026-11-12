@@ -23,6 +23,14 @@
 > （第 4/5 组）都已就绪、已挂载、已测。采集归并在入房时按 design D9 写
 > `message.meta.capture = { streamId, mode, declaredMemberId?, seatOwnerMemberId? }`，
 > 归属链路当天就能生效——在此之前 `voiceRoute` 返回 `null`，现存房间零行为变化。
+>
+> **合并点见 design D10（必须先读）**：该件已把转写抽成 `transcribeBuffer()` 并写死
+> `response_format:"json"`，返回 `{ok,text,keySource}`；本件第 2 组把开关与归一放在路由里。
+> 错合会让 `diarize` 被传进去却没人接——分段在采集路径静默丢掉。正确形状是
+> `transcribeBuffer({...,wantSegments})` 返回 `{ok,text,segments?,degraded?,keySource}`。
+> 另注：该件的 7 个已跟踪文件在共享工作树里的脏改动**远大于采集本身**
+> （`miniapp/src/pages/chat/index.tsx` 改 158 行仅 1 行相关、`server/routes/voice.js` 改 573 行
+> 仅 18 行相关），说明那里混着别条战线的在途工作，因此**不能整文件搬运**。
 
 - [ ] 3.1 采集分片请求转写时带分段开关，并把 `segments` 落到分段记录（新增可空 `speaker`/`startMs`/`endMs`）；验证=跑一段双人音频的采集，库里分段行数 = 分片数，`speaker` 非空且标注与任务 1.2 的观察一致
 - [ ] 3.2 归并按偏移对齐、以文本为准校对，成员为「说话人 + 文本」的片段序列；上游分段与文本不一致时退整段并记原因；验证=既有归并用例（不重不漏/边界不吞字/静音片不产空行）仍全绿，新增一条「分段错位」用例断言退货而非硬拼
