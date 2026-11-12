@@ -66,7 +66,7 @@ const windows = [
   assert.ok(at !== null, `${role} 的 cron 不是"工作日 HH:MM"形态：${cron}`);
   return [role, at];
 });
-for (const [role, cron] of Object.entries(cronParams)) {
+for (const [role] of Object.entries(cronParams)) {
   assert.ok(cronParams[role], `${role} 缺默认值`);
 }
 for (let i = 1; i < windows.length; i += 1) {
@@ -124,6 +124,15 @@ const TASKS = [
 ];
 let blockedTotal = 0;
 for (const [file, name] of TASKS) {
+  // An ARCHIVED change has no live open-task contract: `openspec archive` moves
+  // the directory under openspec/changes/archive/, so the path above stops
+  // existing. Crashing here (ENOENT) turned "this change closed" into a red that
+  // says nothing about trading-fleet consistency — add-portfolio-intent-contract
+  // and deepen-trading-benchmark-and-risk were both archived 2026-11-10.
+  if (!fs.existsSync(file)) {
+    console.log(`  · ${name}: 已归档（无 live tasks.md），跳过卡点表核对`);
+    continue;
+  }
   const text = fs.readFileSync(file, "utf8");
   const open = new Set();
   for (const line of text.split("\n")) {

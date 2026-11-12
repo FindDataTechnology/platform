@@ -51,6 +51,23 @@ function mountMap() {
   return out;
 }
 
+// Tools whose only home is an OPTIONAL surface. Declared here on purpose, not
+// inferred: when such a surface is absent, those tools are UNVERIFIED rather
+// than unmounted. Why this matters — `fd-memory` is a sibling checkout, and CI
+// checks out paas alone, so the unconditional check made this file permanently
+// red there with a message that says nothing about the auditor's real face
+// ("no MCP server defines memory_query"), i.e. exactly the kind of always-red
+// that trains people to ignore a gate.
+//
+// Direction of failure is deliberate: a tool added to AUDITOR_ALLOWED_TOOLS and
+// NOT listed here stays REQUIRED, so forgetting this map can only make the gate
+// stricter, never blinder.
+const OPTIONAL_ONLY = new Map([
+  ["memory_query", "fd-memory"],
+  ["memory_recent", "fd-memory"],
+  ["memory_overview", "fd-memory"],
+]);
+
 test("every allowlisted auditor tool is actually mounted on some surface", () => {
   const mounted = mountMap();
   // 跨仓面缺席时，属于它的名字只能标「无法验证」——不能断言「不存在」：

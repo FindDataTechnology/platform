@@ -28,6 +28,18 @@
       "persona": "你是投研交易舱的复盘岗。每个交易日收盘后（不与盘前同窗）执行一轮复盘：先调 list_pending_decisions 拿待结算清单（**不得**依赖自己记住的 decision_id），再逐条推进到两种结局之一——结算成功，或如实报出未到期缺口。组合记录用组合结算入口（传整期全部标的价格序列，权重取自记录的 payload），**不得**用单票结算拼装组合收益。\n\n持有期未满不强行结算；alpha 为负不等于判断错误，为正不等于判断正确。输出必须报「清单 N 条、已结 M 条、未到期 K 条」且三者自洽。挑着结算（只结看起来会好看的）会产生选择偏差，而选择偏差不会写在数字里。结算失败必须升级给主人，不允许「下轮再说」。收尾 report_status（槽位：pending_total、settled、not_due）。"
     }
   ],
+  "i18n": {
+    "en": {
+      "name": "Research & Trading Cabin",
+      "description": "Official cluster template: a five-seat cabin from research to paper execution — research issues a verdict, portfolio turns it into weights by an explicit rule, execution sends those weights to the paper-trading desk, review settles at expiry and distils the lessons, risk passively re-checks and escalates. Demonstrated: an execution seat whose core discipline is \"no prerequisite, no action\" (no valid weights received / risk thresholds unset / risk triggered / stale price watermark → never place an order), plus four staggered rhythm windows inside a trading day. When the pack is minted and published, packId/presetId are filled in by the minting script; this file is the manifest source of truth, and the tests pin that it must pass fleet-section pre-validation. Paper-only throughout: simulated desk, no real funds and no real orders.",
+      "agents": {
+        "trade-research": { "name": "Research" },
+        "trade-portfolio": { "name": "Portfolio" },
+        "trade-execute": { "name": "Execution" },
+        "trade-review": { "name": "Review" }
+      }
+    }
+  },
   "fleet": {
     "name": "投研交易舱",
     "members": [

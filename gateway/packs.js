@@ -2506,13 +2506,19 @@ export function registerPackRoutes(app, {
       }
     }
 
-    let out;
-    // Declared OUT here because the response body below reports it. While this
-    // was declared inside the try, every deploy threw `ReferenceError:
-    // deploymentBindings is not defined` while building the response — and
-    // because the route swallows handler rejections (withDeployLock), the
-    // request never answered at all instead of failing loudly.
+    // Deployment-scoped connector bindings: the mint result is reported on the
+    // RESPONSE, which is composed AFTER this execution try/catch closes — so
+    // the declaration has to live at function scope. It used to sit inside the
+    // try block, which made the response read an undeclared name and throw
+    // ReferenceError on EVERY deploy that got past the registry push. That
+    // failure was then swallowed by withDeployLock below, so the client waited
+    // out its own timeout instead of seeing an error: 7 tests in
+    // test-agent-serving each burned exactly 180s, and any production deploy
+    // would have hung the same way with nothing in the response.
+    // (Both lines fixed this independently — the two comments said the same
+    // thing, so the merge keeps one declaration and one explanation.)
     let deploymentBindings = null;
+    let out;
     try {
       // Fleet host map (fix-fleet-host-occupancy): occupancy grouped by
       // physical backend host — legacy untagged agents share the default
@@ -2668,12 +2674,22 @@ export function registerPackRoutes(app, {
     // and the caller waits forever on a response nobody is going to send. That
     // is exactly how a one-line `ReferenceError` inside the handler became five
     // tests hanging for 90s each (12% of the unit lane) with no error anywhere.
-    // Fail loudly: log the cause and answer 502 if nothing was sent yet.
+    // Fail loudly: log the cause, END a half-sent response (returning without
+    // ending leaves the client on its own timeout), otherwise answer with the
+    // error's own status when it carries one — validators use 400/409 — else 502.
     void withDeployLock(String(req.params.id), () => deployHandler(req, res)).catch((err) => {
       console.error(`[packs] deploy handler failed for ${req.params.id}:`, err?.stack || err?.message || err);
-      if (res.headersSent) return;
+      if (res.headersSent) {
+        // Part of the response already left; ending here is all that is honest.
+        try { res.end(); } catch { /* socket already gone */ }
+        return;
+      }
       const status = Number.isInteger(err?.status) && err.status >= 400 ? err.status : 502;
-      res.status(status).json({ error: err?.message || "deploy failed" });
+      res.status(status).json({
+        error: err?.message || "deploy failed",
+        code: status >= 500 ? "DEPLOY_INTERNAL" : undefined,
+        detail: String(err?.message || err),
+      });
     });
   });
 
