@@ -14,11 +14,12 @@
 
 ## 1. 形状校验（只读，不落地）
 
-- [ ] 1.1 `lib/pack-manifest.js` 增顶层 `memory` 段校验 — 验收：四轴分别合法值通过；未知轴、未知子键、`store.home` 寻址（`d-mypack`、`d/pack/member`、`/var/...`）、`read.budget` 越界、`write.authority` 收 `user|project|local` 五个负例各自以**具体错误码**拒收，且错误里带出错键路径
-- [ ] 1.2 `agents[].memory` 块同一份校验 — 验收：agent 级与 pack 级走同一条校验路径（不是复制一份），同一 fixture 喂两处得到相同判决
-- [ ] 1.3 `memory_scope` 作为 `write.authority` 简写 — 验收：两种写法给不同值时拒收并同时指名两个值；只写简写时归一为 `write.authority`
-- [ ] 1.4 `guidance` 与 `authority` 互不替代 — 验收：只写 `guidance` 通过、只写 `authority` 通过、都不写通过、`guidance` 超 600 字拒收（四条各一例）
-- [ ] 1.5 跨仓 fixture 复用 — 验收：校验用例从 `fd-memory/fixtures/memory-policy-cases.json` 读同一份数据；把该 fixture 里某条期望值改错一格后本仓测试必须变红，改回即绿（两次输出留档）
+- [x] 1.1 四轴形状校验 — **落在 `lib/pack-memory.js`（纯模块，零 import）**，与 `lib/pack-plugins.js` 同款做法。`scripts/test-pack-memory-declaration.mjs` 24 条：四轴合法值全过；未知轴/未知子键/寻址四形态/预算越界/authority 收位置值/`own` 各以**具体错误码**拒收且带出错键路径；一次报全部问题（4 条一起）
+  - **未接线**：`lib/pack-manifest.js` 的 import + 一行 `errors.push(...validateMemoryBlock(manifest.memory))` 待该文件由另一会话收口后补（该文件 16:12 起有他人 31 行未提交改动，落点同区）
+- [x] 1.2 `agents[].memory` 同一份校验 — `validateAgentMemory()` 复用 `validateMemoryBlock()`，只是前缀不同；测试断言 agent 级错误带 `agents[3].memory.store.home` 路径
+- [x] 1.3 `memory_scope` 作为 `write.authority` 简写 — 冲突时 `memory_authority_conflict` 并同时指名两个值；一致时通过；简写取值非法时 `memory_scope_invalid` 带 `agents[N].memory_scope` 路径
+- [ ] 1.4 `guidance` 与 `authority` 互不替代 — 校验侧已成立（两者互不依赖，各自缺省都合法，`guidance` 的 ≤600 字仍由 `pack-manifest.js` 既有规则管）；**待接线后补一条端到端用例**
+- [x] 1.5 跨仓 fixture 复用 — 两条用例读同一份 `fd-memory/fixtures/memory-policy-cases.json`：所有被解析器接受的文档这里也必须接受（含 deployment 默认），所有被拒的文档这里也必须拒且**指同一出错键**。**注入对照已做**：把 `own` 加回 `READ_SCOPES` → 2 条变红（22 pass / 2 fail），还原后 24 pass
 
 ## 2. 等价归一并跑通继承
 
