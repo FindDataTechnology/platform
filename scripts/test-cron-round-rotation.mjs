@@ -65,6 +65,21 @@ function roundCtx({ failChildDelete = false } = {}) {
     broadcast: () => {},
     onRuntimeIdle: () => {},
     reserveRuntime: () => () => {},
+    // Both jobs below carry `sourceTag.fleetId`, so a round goes through
+    // normalizeModelForJob — and a fleet-attributed round with no model plan is
+    // now refused before it runs ("post model resolution unavailable …", ledger
+    // E28). Without these the round returns ok:false for a reason that has
+    // nothing to do with rotation, and the assertions here read it as "the
+    // child id did not rotate".
+    resolveFleetModel: async (preset) => ({
+      memberId: "m-1",
+      preset,
+      candidates: [{ model: "harness-model" }],
+      notices: [],
+      explicitChain: false,
+    }),
+    switchModelTo: async () => ({ ok: true }),
+    recordFleetModelNotices: () => {},
     switchPresetTo: async (p) => {
       ctx.currentPreset = p;
       return { ok: true };

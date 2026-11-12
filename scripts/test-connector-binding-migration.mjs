@@ -53,6 +53,12 @@ test.after(() => {
 const db = await import("../db.js");
 const credentialRefs = await import("../credential-refs.js");
 const { writeMcpPatch } = await import("../dsh-profile.js");
+// The injected row name is not the slot: `bindingServerName()` mangles it into
+// the mcp-client alphabet (`connector_<slug>_<hash8>`) because the raw
+// `connector:<pack>:<key>` form fails dsh's /^[A-Za-z0-9_-]{1,32}$/ check and
+// the row silently never starts (fix-mcp-server-name-validation, 9b3491068).
+// That commit missed this file too — 7.1/7.2 still pinned the retired name.
+const bindingNames = await import("../connector-bindings.js");
 
 const bridge = await import("../registry-bridge.js");
 bridge.initRegistryBridge({
@@ -137,7 +143,7 @@ test("7.1 an upgraded single-account install injects the same token it injected 
   const connectorRows = patchEntries(raw).filter((entry) => entry.config.serverName.startsWith("connector"));
   assert.equal(connectorRows.length, 1, "one connector row after the upgrade, not zero and not two");
 
-  const row = patchEntry("connector:chat:explore", raw);
+  const row = patchEntry(bindingNames.bindingServerName("chat:explore"), raw);
   assert.ok(row, "the built-in exploration binding is the surviving row");
   assert.equal(row.config.url, "https://connector.example.test/mcp", "same transport as the retired template");
   assert.equal(row.config.headers.Authorization, `Bearer ${PRIMARY_TOKEN}`, "same credential as before the upgrade");
@@ -195,14 +201,14 @@ test("7.2 multi-account stock keeps its primary and grants nothing", async () =>
 
   const raw = await writePatch({ ownerEmail: email });
   const connectorRows = patchEntries(raw).filter((entry) => entry.config.serverName.startsWith("connector"));
-  assert.deepEqual(connectorRows.map((entry) => entry.config.serverName), ["connector:chat:explore"]);
+  assert.deepEqual(connectorRows.map((entry) => entry.config.serverName), [bindingNames.bindingServerName("chat:explore")]);
   assert.equal(connectorRows[0].config.headers.Authorization, `Bearer ${OTHER_TOKEN}`);
 
   // Same for the single-account identity seeded alongside: its own token, never
   // the neighbour's (per-identity isolation across the migration).
   const single = await writePatch({ ownerEmail: "single@example.com" });
   assert.equal(
-    patchEntry("connector:chat:explore", single).config.headers.Authorization,
+    patchEntry(bindingNames.bindingServerName("chat:explore"), single).config.headers.Authorization,
     `Bearer ${PRIMARY_TOKEN}`,
   );
   assert.equal(seeded.length, 3);
