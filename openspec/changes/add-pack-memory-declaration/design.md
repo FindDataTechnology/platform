@@ -82,6 +82,24 @@ paas 需要的只是「形状合法吗」与「这个团队的生效值是什么
 
 `executed` 的来源是根仓的 `EXECUTED_SUBKEYS`，paas 只透传，不自己判定——否则「谁执行了」会变成第二份真相。
 
+### D10: 坏行由读面指名，且`resolvePolicy`不动
+
+写入面会拒坏文档，所以坏行只可能来自带外：旧版本写的、手改的、从校验存在之前的备份恢复的。
+**先测后改**：直接往存储写 `{distil:"off", promote_after:"lots"}`，读面报出
+`rows.distill.effective="on"`（意图消失）与 `rows.promote_after.effective="lots"`（不可解析却当生效值）
+——两条都是规格禁止的「以默认值呈现为正常」。
+
+两个标记，因为两种坏法落点不同：
+
+- **未知键**不产生任何行，只能进顶层 `stored_invalid`（level + key + code + message）
+- **值非法**会进到行里，故行上带 `invalid`，它的 `effective` 不得被当成生效值
+
+`normalizePolicyPartial()` 保留能解析的键、只丢非法的键；`normalizePolicy` 变成它的薄包装——
+写入面要「全收或全拒」，读面要「留好的、指名坏的」，同一套规则两种丢弃策略。
+
+**`resolvePolicy` 刻意不动**：调度器与共享 fixture 逐字节依赖它，上报只建在读面建表处。否则
+一次判据改动会同时改变蒸馏行为和跨实现一致性 —— 两件事应该分开。
+
 ### D7: 整段替换 vs 逐键继承——不合并，但把被顶掉的声明标出来
 
 两条规则同时存在，且**必然**同时存在：
