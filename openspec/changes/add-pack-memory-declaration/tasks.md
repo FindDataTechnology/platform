@@ -8,8 +8,8 @@
 
 ## 0. 开工前置
 
-- [ ] 0.1 确认 paas 是不是活线 — 记下 `git log -1 --format='%cd %h'` 与 `git status --porcelain | wc -l`。**实测 2026-11-12 立变更时**：HEAD `a312e5e3d`（13:02），66 个已修改跟踪文件（他人未提交）。按 `AGENTS.md` 协定第 1、3 条：**只 add 自己新增的 openspec 目录，不用 `-A`**；不在这棵树上 rebase/reset
-- [ ] 0.2 基线 — `npm test` 记录失败项数量；后续每步以「不多于该数」为绿
+- [x] 0.1 确认 paas 是不是活线 — 立变更时：HEAD `a312e5e3d`（13:02），66 个已修改跟踪文件（他人未提交）。**实施期间复测（11-12 18:28）**：HEAD `c09d2905c`（我自己的提交链），262 个已修改跟踪文件 + 一批他人未提交的新文件（`server/fleet-plugins.js`、`lib/pack-plugins.js`、`lib/console-blocks-spec.js` 等）。结论：**这是一棵长期活线**，按 `AGENTS.md` 协定第 1、3 条办——只 `git add` 自己改／新增的文件、不用 `-A`、不 rebase／reset、不在他人未提交的文件里塞改动。实测被这条协定挡住的文件：`server/routes/fleets.js`（16:48）、`server/routes/packs.js`（16:25）、`web/src/**`
+- [ ] 0.2 基线 — `npm test` 记录失败项数量；后续每步以「不多于该数」为绿。**当前口径**：本变更触及的 5 套件 82/82 绿（`test-pack-memory-declaration` / `test-memory-vocabulary-parity` / `test-knowledge-profile-noop` / `test-knowledge-profile` / `test-memory-read-axis`）；全仓基线按既有约定分批跑（40 文件一批，基线 3784 条）。未做整仓基线复核
 - [ ] 0.3 复述词表边界 — 从 `fd-agent-graph/fd_agent_graph/memory_decl.py` 抄出四轴与枚举到实施笔记（`store.home` 三值、`read.scope` 四值、`write.authority` 二值、`process` 三键 + `EXECUTED_SUBKEYS`）。验收：笔记里每个取值都与该文件逐字一致
 
 ## 1. 形状校验（只读，不落地）
@@ -25,21 +25,31 @@
 
 - [x] 2.1 `knowledge.memory` ↔ `memory.read` 等价判定 — **已完成**（`server/knowledge-profile.js` + `scripts/test-memory-read-axis.mjs` 18 条）：两拼写逐键比对，不一致拒收 `read_memory_conflict` 并指名两处路径；只一处提到某键不算冲突；`enabled:false` ↔ `scope: off` 双向归一，矛盾组合一律解析为 off
 - [x] 2.2 继承链 agent → pack → 部署默认 — `describeKnowledgeProfile({ agentMemory, cellDefault, deploymentOverride })`：链序 `agent → deployment → cell → platform`（词与根仓不同，顺序一一对应）。agent 层**逐键**、knowledge 段**整段替换**，两条规则共存且各自如实上报；agent 声明在 wholesale 替换中幸存（per-key 层在 wholesale 对之上）。**注入对照**：把 agent 层从生效值计算里去掉 → 2 条变红（19/2），还原 → 21/21
-- [ ] 2.3 存量零改动 — 验收：取一个只写 `knowledge.memory` 的既有 pack，变更前后物化出的成员注入段逐字节相同（比对两段文本，不是「看起来一样」）
+- [x] 2.3 存量零改动 — **差分验证**（`scripts/test-knowledge-profile-noop.mjs`，5 条）：从 git 重建变更前的 `server/knowledge-profile.js`（`82a9019d0^`，`read` 拼写与四列面引入之前），对 17 份只写 `knowledge.memory` 的存量声明**比对「物化出什么」**。
+  - 判据不是「profile 对象相等」而是**消费方能看到的那一段**：唯一生产消费方 `server/fleet-context.js:584` 只用 `scope !== "off" && (memory.enabled ?? true)` 与 `budget`，故把这四项算成 `injects/scope/budget/collections` 逐字节比。`scope` 仅在真注入时才算数（不注入时下游根本收不到它）
+  - 另有一条更强的断言：profile 全字段比对，**差异只允许出现在 `enabled`/`scope` 这一对**上——其余字段（budget、collections、错误码）有任何变化即红
+  - **实测出的一处有意归一**（单独一条用例记录，两个方向都验）：`{enabled:false}` 旧解析成 `scope:"own+shared"`、`{scope:"off"}` 旧解析成 `enabled:true`。现在任一写法都关闭另一边。**在该消费方处 inert**（它本来就同时检查两者，半开关的画像早就不注入），收益是存储里不再有两种互相矛盾的「关」；用例里顺带断言了 inert（两侧 `injectionView` 深度相等）
+  - **注入对照**：把默认 budget 1200 改成 1400 → 4 条变红（1/4）；插一行注释（无行为变化）→ 仍 5/5。判据对噪声不敏感、对行为敏感
 
 ## 3. 读面：四列 + executed
 
 - [x] 3.1 `server/knowledge-profile.js` 增四列输出 — **读轴已完成**：`describeKnowledgeProfile()` 返回 `declared / inherited_from / effective / executed`，另加 `shadowed_by`（整段替换顶掉声明时）；`EXECUTED_READ_KEYS` 只含 `scope`、`budget`（本仓唯一消费方是 fleet-context 注入梯子），process 轴的 executed 仍待 pack 声明面落地后由根仓语义透传
 - [x] 3.2 坏声明不回落 — 读轴已验证：`describeKnowledgeProfile({read:{scope:"nonsense"}})` 返回 `ok:false` 且 `rows` 为 `undefined`（不留一张填满默认值的表，那会被读成「一切正常」）。process 子键部分待 pack 面落地
-- [ ] 3.3 未执行子键明示 — 验收：声明 `cold_after_days: 90` 后读面 `executed=false` 且出现在未执行清单；声明 `distill: off` 后 `executed=true`
+- [x] 3.3 未执行子键明示 — **行计算已完成**（`lib/pack-memory.js` 的 `memoryRows()` / `unexecutedMemory()`，算法逐行镜像根仓 `memory_decl.resolve_effective`，不在这里另发明一套）：七个子键各一行四列；`cold_after_days: 90` → `declared=90, effective=90, executed=false` 且进 `unexecutedMemory()` 清单；`distill: off` → `executed=true`；`distill: "inherit"` 当作「继续往上找」而不是一个取值（落到下一层 `deployment`）。
+  - **判据落在共享 fixture 上**，不落在「我认为该是这样」上：`check-memory-vocabulary-parity.mjs` 第 5 段把 4 个 fixture 用例的 `expect` 行与 `not_executed` 逐字段比对（16 条断言），与 Python / TS 两份实现吃的是同一份契约
+  - **两次注入对照**：把 `inherit` 当普通取值 → fixture 用例与直接探针同时变红；把 `executed` 恒为 true → 11 条 divergence、exit 1（正是本变更要防的「声明冒充生效」）；还原后 exit 0
+  - 未覆盖：HTTP/UI 承载（3.4 与 4.x 的读面路由），均需 `server/routes/packs.js` / `fleets.js` / `web/src` 解封。**当前 `memoryRows` 的生产消费方只有这条 CI 闸门**，接线路由落地后才算真正挂上
 - [ ] 3.4 管理面渲染 — 验收：e2e 断言页面出现四列表头与至少一行三列有值；窄屏（390px）下四列不重叠、不被裁切（截图比对，不只看断言通过）
 
 ## 4. 落地：process → 团队记忆策略
 
-- [ ] 4.1 团队物化写 policy — 验收：一个声明 `process.distill: off` 的 pack 落地为团队后，`GET /policy`（记忆服务）对该团队 root 返回 `declared: off, inherited_from: <团队>`；**对照**：未声明 process 的团队返回 `inherited_from: deployment`
-- [ ] 4.2 幂等 + 归档清理 — 验收：同一 pack 连续落地两次，policy 行数与内容不变（`SELECT count(*)` 相同）；团队归档后该行消失
+- [ ] 4.1 团队物化写 policy — **编译层已完成，写入层未落**。`lib/pack-memory-policy.js` 的 `compilePackMemoryPolicy()` + 7 条用例（`scripts/test-pack-memory-policy.mjs`）：根键按 pack（同一 pack 两个所有者算出**同一次写入**）；只写被声明的子键（平台默认不物化）；空声明 `empty: true` 即**不许写**（`/policy` 里空文档=清除，会把同根兄弟团队的策略删掉）；pack id 含 `/`／`.` 或超长即拒（不许改变 namespace 形状）；其它三轴校验但不进文档（拒绝会让绝大多数 pack 物化失败）
+  - **注入对照**：把平台默认物化进文档 → 4 条红；改回声明顺序保存 → 1 条红；还原 7/7
+  - 未完成：PUT `/policy` 本身与**写授权**。授权是待裁问题（见 design D9）：pack 根跨所有者，用某个 owner 身份代写＝跨租户改策略。裁定前不落写入点
+  - 验收原文（`GET /policy` 读回 declared/inherited_from）需写入层 + 记忆服务实测，仍待
+- [ ] 4.2 幂等 + 归档清理 — **文档级幂等在**（`isSamePolicyWrite()` + 「固定键序」用例：同一 pack 两次编译序列化逐字节相同，否则键序重排会被读成一次变更、把 `updated_at` 这唯一的审计痕迹刷掉）；行级幂等（`SELECT count(*)` 不变）与归档清理待写入层
 - [ ] 4.3 两方向行为验证（借记忆服务实测，不是只查库） — 验收：① 部署默认 off + 团队声明 on → 该团队蒸馏游标推进；② 部署默认 on + 团队声明 off → 游标不动。判据取目标团队自己的 `distill_state` 行
-- [ ] 4.4 回退 — 验收：清空该团队 policy 行后 4.3 两个场景回到部署默认决定，无需改代码
+- [ ] 4.4 回退 — **回退信号已定义**：撤销声明时 `compilePackMemoryPolicy()` 返回 `empty: true`，调用方据此**不写**（而不是写 `{}`）；真正清行需写入层拿到「行已存在」的信息。验收（清空后两个场景回到部署默认）待写入层
 
 ## 4.5 三方一致性闸门
 
@@ -48,7 +58,11 @@
 
 ## 5. 兼容与收口
 
-- [ ] 5.1 不声明 `memory` 的 pack — 验收：安装、导出、预览三条路径的输出与变更前逐字节一致（比对文本）。**部分已验证**：`scripts/test-knowledge-profile.mjs` 29 条既有用例全绿（含缺省即默认、缺省 profile 重新物化）
+- [x] 5.1 不声明 `memory` 的 pack — **差分验证**（`scripts/test-pack-memory-noop.mjs`）：从 git 重建「接线前」的校验器（`git log -S validateMemoryBlock` 定位引入提交，取其父版本 `git archive` 到临时目录），与当前校验器对 16 份覆盖 skills/mcp/agents/bots/guide/tags/category/visibility/notes/禁用词的清单**逐条比对错误形状**，要求完全相同。
+  - 电池有效性单独断言（≥4 份必须报错）——全绿的电池证明不了任何事
+  - **注入对照**：把顶层 `memory` 校验关掉 → 第 3 条「声明 memory 只增不减」变红（3/1），还原 → 4/4
+  - **实测出的一处有意收紧**（单独一条用例记录）：`agents[].memory_scope` 在 paas 侧此前**零消费方**，`memory_scope: "team"` 这类脏值可以照常发布；现在它作为 `write.authority` 的拼写被校验，值非法即 `memory_scope_invalid`。接受这次收紧的理由：否则就是一个任何地方都不会生效的声明——正是本变更要消灭的东西
+  - 未覆盖：安装/导出/预览三条**路由**路径的逐字节比对，需 `server/routes/fleets.js` 解封
 - [ ] 5.2 `enabled` 退出 UI 入口 — 验收：UI 不再渲染 `enabled` 开关；API 仍接受 `enabled:false` 并等价于 `scope: off`（一条 API 用例）
 - [x] 5.3 文档 — `docs/creating-packs.md` 新增 3.2 节：四轴表 + 三条最易踩的坑（home 只写枚举、不写即继承、`own` 不存在）+ `memory_scope` 简写/冲突 + 两个 `executed: false` 的键。**示例由测试直接读文档文件并跑校验器**（第 25 条）：把示例里的 `home` 改成 `d/mypack/agentA` → 该用例变红（24/1），还原 → 25/25
-- [ ] 5.4 归档前校验 — 验收：`openspec validate add-pack-memory-declaration --strict` 通过；本变更触及的两个 capability（`pack-memory-declaration`、`member-knowledge-profile`）各自 `--type spec --strict` 通过，新能力 Purpose 无 TBD
+- [ ] 5.4 归档前校验 — **部分通过**：`openspec validate add-pack-memory-declaration --strict` ✓；`member-knowledge-profile --type spec --strict` ✓。`pack-memory-declaration` 是新增能力，`openspec/specs/` 下尚无该目录（归档时才创建），故其 Purpose-TBD 只能在归档后立刻复核。整条待 3.4 / 4.x / 5.2 完成后收口

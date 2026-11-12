@@ -192,6 +192,79 @@ for (const [field, block, expectCode] of ADDRESS_PROBES) {
   }
 }
 
+// ── 5. the ROW computation, against the same fixture the other two use ────
+//
+// Sections 1-4 compare vocabulary and acceptance: what words are legal. That is
+// not enough for the four-column read face — two implementations can agree on
+// every enum and still resolve an inheritance chain differently (per-key vs
+// wholesale, whether `inherit` is a value, whether a deployment default counts as
+// a declaration). The fixture states the EXPECTED rows, and both other
+// implementations assert against it; this does the same, so paas's row builder is
+// held to the same contract instead of to whatever it happens to produce.
+//
+// The fixture's documents are process docs (`{distill: ...}`), while this
+// function takes four-axis declarations, so each level is wrapped the same way
+// fd-agent-graph's own parity test wraps it.
+{
+  const wrap = (doc) => ({ process: doc });
+  let checked = 0;
+  for (const c of fixture.cases) {
+    const levels = c.levels.map(([label, doc]) => [label, wrap(doc)]);
+    const rows = paas.memoryRows(levels, { deploymentDefaults: wrap(c.deployment ?? {}) });
+    for (const [key, expect] of Object.entries(c.expect)) {
+      const got = rows[`process.${key}`];
+      if (JSON.stringify(got) === JSON.stringify(expect)) checked += 1;
+      else bad("fixture-rows", `${c.name}: process.${key}\n    expect: ${JSON.stringify(expect)}\n    got:    ${JSON.stringify(got)}`);
+    }
+    const notExecuted = paas.unexecutedMemory(rows).map((s) => s.slice(s.indexOf(".") + 1));
+    if (JSON.stringify(notExecuted) === JSON.stringify(c.not_executed)) checked += 1;
+    else bad("fixture-rows", `${c.name}: not_executed expect ${JSON.stringify(c.not_executed)} got ${JSON.stringify(notExecuted)}`);
+  }
+  ok("fixtured rows reproduced exactly", `${checked} row/column assertion(s)`);
+}
+
+// The read face is four columns over all four axes, not just the process axis the
+// fixture covers. These are the two assertions task 3.3 is written against — one
+// declared-but-unexecuted sub-key, one executed one — so the distinction cannot be
+// lost by a later refactor that treats `executed` as a constant.
+{
+  const rows = paas.memoryRows([["pack", { process: { cold_after_days: 90, distill: "off" } }]]);
+  const cold = rows["process.cold_after_days"];
+  if (cold.declared === 90 && cold.effective === 90 && cold.executed === false) {
+    ok("declared cold_after_days resolves but is reported unexecuted", "executed=false");
+  } else {
+    bad("declared cold_after_days", JSON.stringify(cold));
+  }
+  const listed = paas.unexecutedMemory(rows);
+  if (JSON.stringify(listed) === JSON.stringify(["process.cold_after_days"])) {
+    ok("the unexecuted list names exactly the unhonoured declaration", listed.join(", "));
+  } else {
+    bad("the unexecuted list", `got ${JSON.stringify(listed)}`);
+  }
+  const distill = rows["process.distill"];
+  if (distill.declared === "off" && distill.effective === "off" && distill.executed === true) {
+    ok("declared distill is reported executed", "executed=true");
+  } else {
+    bad("declared distill", JSON.stringify(distill));
+  }
+  // Every axis must appear, including ones nobody declared — a table that only
+  // shows the axes someone wrote cannot answer "what is in force for store?".
+  const missing = paas.MEMORY_SUBKEYS.filter((s) => !rows[s]);
+  if (missing.length === 0) ok("all four axes appear in the table", `${paas.MEMORY_SUBKEYS.length} row(s)`);
+  else bad("all four axes appear", `missing ${missing.join(", ")}`);
+  // `inherit` is an instruction, not a value: a distill of inherit must fall
+  // through to the next level rather than become the effective value.
+  const inherited = paas.memoryRows([
+    ["pack", { process: { distill: "inherit" } }],
+    ["deployment", { process: { distill: "off" } }],
+  ]);
+  if (inherited["process.distill"].effective === "off" && inherited["process.distill"].inherited_from === "deployment") {
+    ok("inherit keeps looking upward", "deployment=off");
+  } else {
+    bad("inherit keeps looking upward", JSON.stringify(inherited["process.distill"]));
+  }
+}
+
 // ── verdict ───────────────────────────────────────────────────────────────
 
 console.log("");
