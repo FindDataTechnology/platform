@@ -82,6 +82,24 @@ paas 需要的只是「形状合法吗」与「这个团队的生效值是什么
 
 `executed` 的来源是根仓的 `EXECUTED_SUBKEYS`，paas 只透传，不自己判定——否则「谁执行了」会变成第二份真相。
 
+### D10: 坏行由读面指名，且`resolvePolicy`不动
+
+写入面会拒坏文档，所以坏行只可能来自带外：旧版本写的、手改的、从校验存在之前的备份恢复的。
+**先测后改**：直接往存储写 `{distil:"off", promote_after:"lots"}`，读面报出
+`rows.distill.effective="on"`（意图消失）与 `rows.promote_after.effective="lots"`（不可解析却当生效值）
+——两条都是规格禁止的「以默认值呈现为正常」。
+
+两个标记，因为两种坏法落点不同：
+
+- **未知键**不产生任何行，只能进顶层 `stored_invalid`（level + key + code + message）
+- **值非法**会进到行里，故行上带 `invalid`，它的 `effective` 不得被当成生效值
+
+`normalizePolicyPartial()` 保留能解析的键、只丢非法的键；`normalizePolicy` 变成它的薄包装——
+写入面要「全收或全拒」，读面要「留好的、指名坏的」，同一套规则两种丢弃策略。
+
+**`resolvePolicy` 刻意不动**：调度器与共享 fixture 逐字节依赖它，上报只建在读面建表处。否则
+一次判据改动会同时改变蒸馏行为和跨实现一致性 —— 两件事应该分开。
+
 ### D7: 整段替换 vs 逐键继承——不合并，但把被顶掉的声明标出来
 
 两条规则同时存在，且**必然**同时存在：
@@ -120,7 +138,7 @@ cell 写 scope: shared ，deployment 只写 budget: 700
 替代方案：按每个成员的 project 写一份（`d-<pack>/<member>`）。放弃——同一 pack 的两个团队成员
 agentId 相同，project 也会撞；只是把同样的共享藏得更深，还多 N 倍写入。
 
-### D9: 编译与写入分离；写入授权是一个待裁的问题
+### D9: 编译与写入分离；写入用 pack 自己的 pod 令牌（不是新特权）
 
 实施 4.1 时把「算」和「写」拆开（`lib/pack-memory-policy.js` 只做前者）：
 
@@ -129,21 +147,23 @@ agentId 相同，project 也会撞；只是把同样的共享藏得更深，还�
   只写**被声明的**子键（把平台默认物化进文档，等于把「平台默认 on」变成「本合同声明 on」，
   之后默认变了也到不了团队）；**空声明不产生写入**——`/policy` 里空文档是清除语义，
   写空会把同根下兄弟团队的策略删掉。
-- **写**：由调用方做，因为授权在那里。
+- **写**：由调用方做，用**该 pack 自己的 pod 令牌**。
 
-待裁的问题：**谁有权写一个共享的 pack 根**。`/policy` 的写面按令牌解析根
-（pod/deployment 令牌按自身 namespace，platform/runner 需显式 `rootKey`）。而 pack 根
-`d-<pack>` 是跨所有者的——paas 若用某个 owner 的身份代写，等于一个租户改了另一个租户团队的
-蒸馏策略。三条路可选，各有代价：
+初稿把写入当成一个待裁的授权问题（担心「一个租户改另一个租户团队的策略」）。**实测推翻了
+这个担心**：`agent-runner/manager.js:1111 #podMemoryMountToken()` 今天就在为每个 pack 铸
+namespace 为 `d/<pack>` 的 pod 令牌，并拿它挂一个有写能力的 fd-memory MCP 面
+（`dshMemoryMount`）。也就是说「以 pack 根为作用域写入」这件事早已在既有信任模型内，
+写 policy 只是同一把钥匙开同一把锁，不引入新的跨租户权力。
 
-1. **pod 令牌（namespace = `d/<pack>`）**：与存储粒度完全一致，但 `d/<pack>` 令牌不锚任何
-   owner，等于 paas 持有一把「写任何 pack 根」的钥匙，需要额外的调用面约束。
-2. **platform 令牌 + 显式 `rootKey`**：不需要新令牌，但把「可写任意根」做成常态。
-3. **不在 paas 写**：由记忆服务在读到 pack 元数据时自行解析（需要 fd-memory 认识 pack，
-   跨仓职责迁移）。
+因此写入路径（待 `server/routes/fleets.js` 解封）：
 
-在裁定前不落写入路径——这正是本变更反复强调的一条：宁可少一个未挂载的写入点，也不要一个
-作用域说不清的跨租户写。
+1. 读来源模板的 packId → `compilePackMemoryPolicy(manifest.memory, {packId})`；
+2. `empty: true` → 不写（撤销即回部署默认，4.4）；否则
+3. 用 `#mintMemoryToken(podMemoryNamespace(packId))` 同款的 pod 令牌 `PUT /policy?scope=root`，
+   写前用 `isSamePolicyWrite()` 比一次读回值，相同就跳过（4.2 的幂等，避免刷 `updated_at`）。
+
+仍然必须由调用方而非本模块做：令牌铸造、失败降级（degrade open，绝不影响配对／落地）、
+以及读面显示根键（D8）。
 
 ## Risks / Trade-offs
 
