@@ -43,4 +43,4 @@
 ## 3. 规格与归档
 
 - [x] 3.1 `openspec validate harden-acp-credential-channel --strict` 绿
-- [ ] 3.2 归档后 `openspec validate harness-adapter --type spec --strict` 复验（本条只触及该能力）
+- [x] 3.2 归档后 `openspec validate harness-adapter --type spec --strict` 复验（本条只触及该能力）
