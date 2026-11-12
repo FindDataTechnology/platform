@@ -143,8 +143,14 @@ export function loadConfig(env = process.env) {
     // open：agent 少一个工具，而不是多一个连不上的地址）。
     inputRequestMcpUrl: String(env.INPUT_REQUEST_MCP_URL || "").trim(),
     inputRequestMcpToken: String(env.INPUT_REQUEST_MCP_TOKEN || "").trim(),
-    // 应答归属：ACP 部署的 agent 也要有人能答，而 runner 的 descriptor 今天
-    // 不带部署者邮箱——由部署环境点名（空 = 不挂该工具）。
+    // 应答归属（add-acp-input-request-owner 2.2）：**优先级在这里定死，改这条要看两个读者**——
+    // `compose-acp.js` 的 `inputRequestOwnerOf(descriptor, config)` 与 `manager.js` 的
+    // `#spawnAcpChild`，两边同一个顺序：
+    //   descriptor.deployer_email（部署会话身份；同一台 runner 上不同人的 agent 各归各人）
+    //     → 这个环境变量（部署级兜底；一个人替整台 runner 兜住）
+    //     → 空（不挂该工具：没有归属的卡没人能答，fail-closed）
+    // 环境变量**不得反过来盖 descriptor**——那会把同一台上不同人部署的 agent 全归到一个人，
+    // 正是本 change 要淘汰的旧姿态（2026-11-12 验收临时期用过，验完已撤）。
     inputRequestMcpOwner: String(env.INPUT_REQUEST_OWNER_EMAIL || "").trim().toLowerCase(),
     // Deployment default turn budget (add-serving-budgets): the per-turn
     // ceiling for roles whose descriptor carries no effective_budget_minutes.
