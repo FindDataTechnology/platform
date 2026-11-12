@@ -9,6 +9,8 @@
 ## 0. 开工前置
 
 - [x] 0.1 确认 paas 是不是活线 — 立变更时：HEAD `a312e5e3d`（13:02），66 个已修改跟踪文件（他人未提交）。**实施期间复测（11-12 18:28）**：HEAD `c09d2905c`（我自己的提交链），262 个已修改跟踪文件 + 一批他人未提交的新文件（`server/fleet-plugins.js`、`lib/pack-plugins.js`、`lib/console-blocks-spec.js` 等）。结论：**这是一棵长期活线**，按 `AGENTS.md` 协定第 1、3 条办——只 `git add` 自己改／新增的文件、不用 `-A`、不 rebase／reset、不在他人未提交的文件里塞改动。实测被这条协定挡住的文件：`server/routes/fleets.js`（16:48）、`server/routes/packs.js`（16:25）、`web/src/**`
+  - **11-12 夜一次真实事故（已发生，如实记）**：给 5 个 locale 文件加 `memory.policy.*` 时用了 `json.loads → json.dumps(indent=2)` **整文件重写**，把邻会话当时**未提交**的 `zhiyu.event.route_*` 等键一并带进了我的提交（每份 +410/−2）。内容没丢（同一份文档原样序列化，键值全在，文件现已干净、对方下次 `git add` 不会回退我的），但**归属错了，且我改动了不该由我提交的 hunk**。
+  - **规则**：改共享 locale 一律**定点插入**（按行插入 + `python3 -m json.tool` 校验），**永不做整文件 dump 重写**；提交前 `git diff --cached --stat` 的增行数必须与「我加的键数」量级相符，否则先看 diff 再提交
 - [x] 0.2 基线 — 「不多于基线」口径。**影响面复核（11-12 收工时）**：查 `pack-memory|pack-manifest|knowledge-profile` 得 46 份套件，逐文件 `timeout 180 node --test`（单进程整跑会互相污染，`test-agent-serving` 已知挂死）：**42 绿 / 3 红 / 1 挂**。
   - 三红逐条归因，**均在本变更 diff 面之外**（不是「看起来无关」）：
     - `test-agent-studio.mjs`：断言 `navigate(\`/studio?doc=…replace: true\``，而 `web/src/pages/AgentStudioPage.tsx` 已重构成 `go(…)` 包装（第 110 行 `navigate(to, opts)`）——测试滞后于该文件的重构，与被改文件无交集（本变更没碰 `web/src`）
