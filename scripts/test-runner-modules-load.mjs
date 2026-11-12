@@ -14,7 +14,7 @@
 //   node --test scripts/test-runner-modules-load.mjs
 
 import assert from "node:assert/strict";
-import { readdirSync, statSync } from "node:fs";
+import { existsSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -45,7 +45,13 @@ const files = ROOTS.flatMap((root) => {
   }
 }).filter((f) => !SKIP.has(path.relative(REPO_ROOT, f)));
 
-test("every runner/lib/gateway module links — a missing export cannot reach a pod", async () => {
+// Without installed deps every module that imports express/js-yaml/better-sqlite3
+// fails with "Cannot find package", which says nothing about our code. Skip
+// loudly instead of reporting a fake red (measured: a bare release worktree
+// produced 117 pass / 1 fail made entirely of missing packages).
+const hasDeps = existsSync(path.join(REPO_ROOT, "node_modules"));
+
+test("every runner/lib/gateway module links — a missing export cannot reach a pod", { skip: hasDeps ? false : "node_modules not installed" }, async () => {
   assert.ok(files.length > 20, `expected to find the module trees, found ${files.length}`);
   const failures = [];
   for (const file of files) {
