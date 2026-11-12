@@ -298,3 +298,82 @@ test("存档库不可写：入口仍回 200，不得变成 5xx（企微会重试
     process.env.ARCHIVE_DB = saved;
   }
 });
+
+// ── 机器人绑定（wecom-bot）：同一个回调 URL 的另一种绑定 ──────────────────────
+//
+// 这一组守的是一个**同类的静默丢弃**：`wecom-bot` 的 parseMessage 也把非文本回 null
+// （源码注释里就写着 non-text (image/voice/file/event)），若存档应用或机器人共用一条
+// 回调 URL、而机器人适配器不交事件，撤回同意又会回到"等 5 分钟缓存过期"。
+
+/** 机器人适配器在 parseMessage/parseEvent 内部**自己再验一次签**（自建应用那条靠路由验），
+ *  夹具必须带真的 timestamp/nonce/msg_signature，否则测的是"缺字段"而不是"认事件"。 */
+function signedQuery(ciphertext) {
+  const ts = String(Math.floor(Date.now() / 1000));
+  const nonce = crypto.randomBytes(6).toString("hex");
+  return { timestamp: ts, nonce, msg_signature: signature(CRED.token, ts, nonce, ciphertext) };
+}
+
+test("wecom-bot 也认事件：XML 世代交出明文，JSON 世代只交事件名", async () => {
+  const wecomBot = (await import("../server/bots/wecom-bot.js")).registry;
+
+  const xmlEnc = encrypt(CRED.encodingAesKey, approvalXml(), CRED.corpId);
+  const xmlReq = {
+    method: "POST",
+    query: signedQuery(xmlEnc),
+    headers: { "content-type": "text/xml" },
+    raw: `<xml><Encrypt><![CDATA[${xmlEnc}]]></Encrypt></xml>`,
+  };
+  const xmlEvt = await wecomBot.parseEvent(xmlReq, CRED);
+  assert.equal(xmlEvt?.event, "msg_audit_approved");
+  assert.ok(xmlEvt.xml.includes("<Status>0</Status>"), "XML 世代要交出明文，恢复路可以精确落库");
+
+  // JSON 世代的字段形状未经实证：只认"这是个事件"，不猜内部字段。
+  const jsonPlain = JSON.stringify({ msgtype: "event", event: { event_type: "msg_audit_approved" }, from: { userId: "zhangsan" } });
+  const jsonEnc = encrypt(CRED.encodingAesKey, jsonPlain, CRED.corpId);
+  const jsonReq = {
+    method: "POST",
+    query: signedQuery(jsonEnc),
+    headers: { "content-type": "application/json" },
+    raw: "",
+    json: { encrypt: jsonEnc },
+  };
+  const jsonEvt = await wecomBot.parseEvent(jsonReq, CRED);
+  assert.equal(jsonEvt?.event, "msg_audit_approved");
+  assert.equal(jsonEvt.xml, "", "认不出字段就不交明文，避免上层按猜的形状落库");
+  assert.equal(jsonEvt.from, "zhangsan");
+
+  // 文本消息在两种绑定下都不是事件
+  const textEnc = encrypt(CRED.encodingAesKey, textXml("你好"), CRED.corpId);
+  const textReq = {
+    method: "POST",
+    query: signedQuery(textEnc),
+    headers: { "content-type": "text/xml" },
+    raw: `<xml><Encrypt><![CDATA[${textEnc}]]></Encrypt></xml>`,
+  };
+  assert.equal(await wecomBot.parseEvent(textReq, CRED), null);
+});
+
+test("非 XML 事件：不猜字段，只落全局水位（下一轮全量重查），并让 resolver 放弃缓存", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "archive-opaque-"));
+  const dbFile = path.join(dir, "archive.db");
+  const seed = new DatabaseSync(dbFile);
+  archiveStore.ensureArchiveSchema(seed);
+  seed.close();
+
+  const out = handleInboundEvent({
+    event: { event: "msg_audit_approved", xml: "" },
+    env: { ARCHIVE_DB: dbFile },
+    now: () => 4_000_000_000_000,
+  });
+  assert.equal(out.handled, false);
+  assert.equal(out.reason, "opaque_event_global_invalidate");
+  assert.equal(out.invalidated, "all");
+
+  const d = new DatabaseSync(dbFile);
+  try {
+    assert.equal(archiveStore.lastConsentEventAt(d, "任意会话"), 4_000_000_000_000, "全局水位要对任何会话都生效");
+  } finally {
+    d.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

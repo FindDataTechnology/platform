@@ -193,6 +193,16 @@ spec:
 |---|---|---|
 | ⑥ | 把企微自建应用的「接收消息 URL」配成 `https://<平台域名>/api/bots/webhook/<botId>/<secret>`（与 bot 车道同一条），Token / EncodingAESKey 与该 bot 的凭据一致 | 客户撤回同意后库里 `agree_state` 仍是 `agree`，日志里出现 `inbound event msg_audit_approved → {...persisted:false...}` 或干脆出现 `non-text payload ignored` |
 
+**绑定的适配器必须是"认得事件"的那一个。** 平台侧 bot 的类型决定事件会不会被交出来：
+
+| bot 类型 | 事件回调 | 说明 |
+|---|---|---|
+| `wecom`（自建应用） | 交出明文 XML | **推荐**：`msg_audit_approved` 能精确落到会话与状态 |
+| `wecom-bot`（智能机器人） | 交出事件名；XML 世代带明文，JSON 世代不带 | 兜底可用：JSON 世代认不出字段，只落一次**全局**水位（下一轮对所有会话重查官方接口）——方向安全，代价是一次全量重查 |
+| 其他（`feishu` / `wechat-oa` …） | 无 | 事件仍按非文本丢弃 |
+
+所以开闸时那条「接收消息 URL」要配在**自建应用**上（第 ① 件拿的也是自建应用的 Token/AESKey）。
+
 验收这一件的最小动作（不需要真客户）：
 
 1. 让运维在客户后台把 URL 配好并点「保存」（企微会先打一次 GET 握手，日志应有

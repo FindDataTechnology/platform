@@ -23,7 +23,7 @@
 
 import { DatabaseSync } from "node:sqlite";
 import { APPROVAL_EVENT, applyApprovalEvent } from "./consent-event.js";
-import { ensureArchiveSchema } from "./store.js";
+import { ensureArchiveSchema, recordConsentEvent } from "./store.js";
 
 /**
  * 消费一条已验证签的回调事件。
@@ -52,6 +52,19 @@ export function handleInboundEvent({ event, env = process.env, now = () => Date.
   try {
     db = new DatabaseSync(dbPath);
     ensureArchiveSchema(db);
+    // 报文不是 XML（机器人世代用 JSON 事件，字段形状未经实证）：**不猜字段**，
+    // 只记一次全局水位。效果是下一轮拉取对所有会话重新问官方接口——方向安全
+    // （宁可多问一次），代价是一次全量重查。反过来"什么都不做"会让撤回漏掉。
+    if (!String(event?.xml ?? "").trim()) {
+      recordConsentEvent(db, "*", now());
+      return {
+        handled: false,
+        reason: "opaque_event_global_invalidate",
+        event: name,
+        invalidated: "all",
+        persisted: false,
+      };
+    }
     const out = applyApprovalEvent({ db, xml: String(event?.xml ?? ""), now });
     return { ...out, event: name };
   } catch (err) {
