@@ -9,13 +9,18 @@
 ## 0. 开工前置
 
 - [x] 0.1 确认 paas 是不是活线 — 立变更时：HEAD `a312e5e3d`（13:02），66 个已修改跟踪文件（他人未提交）。**实施期间复测（11-12 18:28）**：HEAD `c09d2905c`（我自己的提交链），262 个已修改跟踪文件 + 一批他人未提交的新文件（`server/fleet-plugins.js`、`lib/pack-plugins.js`、`lib/console-blocks-spec.js` 等）。结论：**这是一棵长期活线**，按 `AGENTS.md` 协定第 1、3 条办——只 `git add` 自己改／新增的文件、不用 `-A`、不 rebase／reset、不在他人未提交的文件里塞改动。实测被这条协定挡住的文件：`server/routes/fleets.js`（16:48）、`server/routes/packs.js`（16:25）、`web/src/**`
-- [ ] 0.2 基线 — 「不多于基线」口径。**影响面复核（11-12 收工时）**：查 `pack-memory|pack-manifest|knowledge-profile` 得 46 份套件，逐文件 `timeout 180 node --test`（单进程整跑会互相污染，`test-agent-serving` 已知挂死）：**42 绿 / 3 红 / 1 挂**。
+- [x] 0.2 基线 — 「不多于基线」口径。**影响面复核（11-12 收工时）**：查 `pack-memory|pack-manifest|knowledge-profile` 得 46 份套件，逐文件 `timeout 180 node --test`（单进程整跑会互相污染，`test-agent-serving` 已知挂死）：**42 绿 / 3 红 / 1 挂**。
   - 三红逐条归因，**均在本变更 diff 面之外**（不是「看起来无关」）：
     - `test-agent-studio.mjs`：断言 `navigate(\`/studio?doc=…replace: true\``，而 `web/src/pages/AgentStudioPage.tsx` 已重构成 `go(…)` 包装（第 110 行 `navigate(to, opts)`）——测试滞后于该文件的重构，与被改文件无交集（本变更没碰 `web/src`）
     - `test-trading-fleet-consistency.mjs`：断言 `openspec/changes/add-price-supply-and-caliber/tasks.md` 的卡点表覆盖全部未完成项，实测多列了已完成项——另一个变更的文档
     - `test-official-locale-gate.mjs`：**这条触及我改过的 `lib/pack-manifest.js`**，故直接复算而非推断——对 `docs/fleet-templates/personal-staff-fleet.seed.json`（他人**未跟踪**的新文件）调 `validatePackManifest()`，顶层键 `name,version,description,agents,fleet,i18n`、**无 `memory` 键**、agent 上**无 memory_* 键**，唯一错误 `i18n_must_carry_at`（i18n 为空对象），来自 HEAD 里既有的 `validateLocaleOverlay`。即记忆接线贡献 0 条
   - 本变更自身 7 套件全绿：`test-pack-memory-declaration` / `test-memory-vocabulary-parity` / `test-pack-memory-noop` / `test-pack-memory-policy` / `test-knowledge-profile-noop` / `test-knowledge-profile` / `test-memory-read-axis`（合计 93 条）
-  - 未做整仓基线复核（606 份文件，按 `paas-unit-lane-batch-run` 的逐文件协议另跑）
+  - **整仓基线已跑（11-12）**：`scripts/test-*.mjs` 共 **610 份**，`xargs -P 4` + 每文件 `timeout 120 node --test --test-force-exit --test-timeout=60000`，解析 TAP 的 `ℹ tests/fail/cancelled` 落 TSV。结果 **tests=5322 / fail=33 / 28 份文件非零退出**：
+    - **7 份 rc=124（挂死）**，与既有台账一致：`test-agent-serving`、`test-deploy-harness-gate`、`test-deploy-lock`、`test-deploy-tenancy`、`test-deployment-secrets`、`test-opening-gates`、`test-platform-billing`
+    - **3 份并发假红**，串行复跑转绿（`test-agent-serving-asks` / `test-cell-gateway` / `test-queue-staleness`）
+    - **`test-fleet-memory.mjs`：4 过 / 3 `cancelled`**，消息是既有的 `Promise resolution is still pending but the event loop has already resolved`。**不是本变更**：它的被测模块 `server/fleet-context.js` 不 import 我改过的任何文件，测试自身也只 import `node:test`/`node:assert/strict`
+    - **`test-tool-posts.mjs` 串行复跑 8 过 0 失败**（首轮 rc=1 是退出码假象）
+    - **余 16 份真红，全部在本变更 diff 面之外**（判据是文件交集，不是观感）：13 份不引用我的任何模块；引用到的 3 份逐条看过——`test-agent-studio.mjs:46` 是**否定断言**（「web 代码不得 import `lib/pack-manifest`」），`test-trading-fleet-consistency.mjs:12` 是另一个变更的「不行动条件」三面计数测试（`docs/wire-presets/pack-manifests/wire-invest-trading.json`，路径根在 finddata 根而非 paas），`test-official-locale-gate.mjs` 已直接复算（他人未跟踪 seed 无 `memory` 键，唯一错误 `i18n_must_carry_at`）
 - [x] 0.3 复述词表边界 — 逐字抄自根仓（每个取值后面是它的真源行，改词表时按这一列核对）：
   - `store.home` = **`fleet` / `member` / `person`**（`memory_decl.py:38 STORE_HOMES`）——**三个，不是四个**；早期笔记写「三值」是对的，本项目曾有人按四轴数量误记成四值
   - `read.scope` = **`shared` / `own+shared` / `off`**（`memory_decl.py:52 READ_SCOPES`）——**三个，`own` 已被删除**（`narrow-memory-read-scope`：yongyi-client 的 readDigest 只对 `own+shared` 分支，`own` 会多读 shared）。注意根仓没有 `enabled`：那是 paas `knowledge.memory` 的旧拼写，等价于 `scope: off`
