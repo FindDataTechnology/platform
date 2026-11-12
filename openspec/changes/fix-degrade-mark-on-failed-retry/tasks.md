@@ -1,0 +1,34 @@
+# Tasks — fix-degrade-mark-on-failed-retry
+
+> **落地底座（本轮实测，别踩错）**：这道降级门只长在 `release/cell-session-persona` 上。
+> 共享工作树当前分支 `feat/ciyuan-capability-contract` **不含**它（在那条线上 `grep -c retryReason
+> server/cron-runner.js` = 0，而生产镜像 `sha-9aa0325` 里 = 2）。实施与出片都必须从 release 线走；
+> 在错误的底座上写测试会得到「没重试当然没徽记」的**假红**（第一版就红在这上面，已作废重做）。
+
+## 1. 先红
+
+- [x] 1.1 `scripts/test-fleet-turn-attribution.mjs` 增「重试仍败」用例（压 `PLATFORM_LLM_RETRY_FAST_MS=1` + 25ms 延迟，确保走零产出门而非快速门）
+  - 红证据（release 底座、未改代码）：`AssertionError: 重试发生过，就必须留下降级到的档位` / `actual: undefined` / `expected: 'model-b'`，17 例 **16 过 1 败**（release 底座原有 16 例 + 本用例）
+  - 同一条用例里 `ctx.switches.includes("model-b")` 断言**通过**——证明重试确实走到了下一跳，排除「压根没重试」的假红
+- [x] 1.2 「已有 detail 时合并不覆盖」的守卫：**不写伪用例**。夹具造不出「首跳失败且已带 detail」的形状（该形状只在分步超时+部分用量时出现，`detail.usagePartial` 那条路）。改用结构保证：写成无条件展开合并 `{ ...(result.detail ?? {}), ...stamp }`，语义上不可能覆盖既有键；并由既有成功用例（`a fast upstream failure retries ONCE … records degradedTo`）覆核
+- [x] 1.3 用例里同时钉住 `out.ok === false`，防止有人用「重试过就改判成功」的方式假绿
+
+## 2. 改盖章分支
+
+- [x] 2.1 `server/cron-runner.js` 重试门（`fast_upstream` 与 `zero_output` 两因共用一处盖章）：`if (result.ok && !result.detail) … else if (result.detail) …` → 无条件合并
+- [x] 2.2 单次超限门（`singleBudgetExceeded`）同样改
+- [x] 2.3 `modelRectified` 分支保持「仅成功盖章」原样——spec 明文只要求 recover 时记，别顺手扩大
+- [x] 2.4 不变量复核：`status` / `errorKind` / `usage` / `error` 均不受影响；本文件 17/17 绿
+
+## 3. 回归
+
+- [x] 3.1 同族 88 个测试文件（fleet|cron|turn|budget|persona）：**804 例 803 过**
+- [x] 3.2 另一处踩过的坑（已在提交前修好）：测试文件不能整份从别的分支拷过来——第一版整份覆盖，把 release 线上已有的两条用例（慢失败零产出重试、`FLEET_RETRY_ZERO_OUTPUT=0` 回滚闸）**零冲突删掉**了。修法是从 `HEAD` 取回 release 版、只追加本用例（`grep -c '^test('` 16→17 可核）
+- [x] 3.3 唯一红 `scripts/test-trading-fleet-consistency.mjs` 判为**与本次无关**：它把仓路径写死成 `/private/tmp/paas/docs/fleet-templates/…`，在 worktree 里必然 `ENOENT`；收走本次改动后**同样红**（已实测）
+
+## 4. 出片与上产（待办，需单独窗口）
+
+- [ ] 4.1 出片前加验尸断言：镜像内 `grep -c "result.detail ?? {}" /app/server/cron-runner.js` = 2（两处门）；**这与 C5/C6 的「门存在」是两件事**，别拿前者代替后者
+- [ ] 4.2 上产后判据：等出现零产出上游失败后，`detail LIKE '%retryReason%'` 应首次非零；在此之前该查询为 0 **不能**当作「没重试过」
+- [ ] 4.3 别用 pod 日志验证：平台 `[fleets]` 日志不落 stdout（10h / 12148 行实测 0 条），只以台账 `detail` 为准
+- [ ] 4.4 归档时把「失败分支也留徽记」并入 `agent-fleet-core` 的降级/事件条款
