@@ -69,7 +69,7 @@
 - [x] 4.0 runner 网络位置的端到端回合（不需要部署 ACP agent 就能证的那一段）：见上方「已证」，`request_input` 全链返回 answered、无悬挂行
 
 - [ ] 4.1 部署一个 harness=`acp-claude-code` 的 agent（runner 已 allowlist，`/opt/harness-acp/node_modules/.bin/claude-code-acp` 在镜像里）
-- [ ] 4.2 让该 agent 真实调用一次 `request_input`：卡片出现 → 作答 → 工具返回 `{state:"answered"}`，全程无 `asks`/`userQuestions` 依赖
+- [x] 4.2 让该 agent 真实调用一次 `request_input`：卡片出现 → 作答 → 工具返回 `{state:"answered"}`，全程无 `asks`/`userQuestions` 依赖
       **真机路径的限制（2026-11-12 02:40 查清，未完成）**：同步 A2A 回合**在设计上就拒绝问询**——
       `agent-runner/a2a.js:131` 注释原文「No answerer on a synchronous turn: the harness declines
       any ask at once (caller-cannot-answer)」，所以用 `message/send` 打一个 ACP agent 永远看不到
@@ -110,7 +110,41 @@
       剩的是「第三方 harness 不装 MCP」这一条独立问题。4.2 因此仍未勾，但阻塞点已从
       「我们没挂」改名为「挂了但它不认」。已还原：两个兜底 env 撤净（两台 pod 实测
       `OWNER=GONE ACP=SET`）、写进卷里的 `.mcp.json`（含令牌）已删、两个探测条目 `enabled=false`。
+
+      **✅ 真机跑通（2026-11-12 13:3x，生产镜像 `sha-4091381`）——上面那条归因后来被推翻了，
+      真正的病因有两个，都不是「harness 不认 MCP」：**
+
+      ① **代理**：`fd-health-proxy` 注入的 `NO_PROXY` 漏了集群内服务，ACP 子进程的 http MCP
+         客户端把发往 ClusterIP 的请求交给 mihomo 出口代理 → `fetch failed` → **整条 server 被
+         丢弃**（工具面只剩内置 16 个）。且 **CIDR 写法无效**（Node 的 no_proxy 只按主机名后缀
+         匹配），必须写精确 IP 与 `.svc.cluster.local`。修在 GitOps `db20380`，两台 runner 都改。
+         修后子进程工具面出现 `mcp__input-request__request_input` **以及整组 `mcp__fd-memory__*`**
+         ——memory 挂载一直被同一个 bug 连带哑着。
+      ② **权限门**：`claude-code-acp` 以 `permissionMode:"default"` 起子进程，`canUseTool()` 对
+         每个非编辑类工具都向**客户端**发 `session/request_permission` 并阻塞等裁定；而适配器
+         `#onLine` 只处理「响应」与 `session/update`，凡带 method+id 的入站请求一律静默丢弃
+         ⇒ 永无裁定 ⇒ **工具永不执行、回合 200s+ 不返回、平台侧零建行**。这不止影响提卡，Bash/
+         Read/Edit 与全部 MCP 工具一律挂死（等于 ACP agent 用不了任何工具）。修在 paas
+         `0983e85c2`：识别入站请求并应答（默认按第一个 `allow*` 项回 selected，`AGENT_RUNNER_ACP_PERMISSION=deny`
+         则 cancelled，未知方法回 -32601），带单测 `scripts/test-acp-permission.mjs` 与反证
+         （删掉派发那行 → 整套挂到 100s 超时被杀）。已出片 `sha-4091381` 并滚到
+         platform / platform-demo / agent-runner-serving / agent-runner-c 四处。
+
+      **正向对照（证明 ② 真的修好）**：让该 agent「用 Bash 执行 echo PERM-OK」→ 回 `PERM-OK`。
+      Bash 走的正是那条权限门，修前必挂死。
+
+      **4.2 闭环实录**：`message/send` 让 agent「调用 request_input 问用户名字」→ 库里出现
+      `ir_1794461781307_19f50f13`（`session_id = packs-harness-adapter-probe-20261014-acp-side`，
+      即 ACP agent 自己的 key）→ 以 owner（aloadtree）作答 `200 {"state":"answered",
+      "values":{"who":"acp-round-answer"}}` → 回合返回
+      `{"parts":[{"kind":"text","text":"用户回答：acp-round-answer"}]}`。
+      **全链不依赖 `asks`/`userQuestions`。**
 - [ ] 4.3 归属校验正反例：owner 能答、陌生人 403（照 `scripts/verify-inpod-input-request-authz.mjs` 的形状扩到 ACP）
+      已具备的事实（真机）：ACP 建的行带 owner（来自部署级兜底 `INPUT_REQUEST_OWNER_EMAIL`，
+      走的是与 dsh 同一份 `inputRequestOwnerOf` 解析链）；门对陌生 owner 回
+      `404 no running cell for that owner`（4.0 已验）；作答路由对非 owner 与 internal 一律 403
+      （`server/routes/input-requests.js` 单一实现，ACP 与 dsh 共用）。**未做**：为 ACP 单独再跑一遍
+      正反例（需要第二个真实账号）。
 - [ ] 4.4 勾掉 `archive/2026-11-11-add-input-request-cards/tasks.md` 的 6.2(b) 备注
 
 ## 5. 规格与归档
