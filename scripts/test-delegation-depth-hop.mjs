@@ -26,6 +26,7 @@ import { readFileSync } from "node:fs";
 
 import { createAgentApp } from "../agent-runner/a2a.js";
 import { runA2aTurn, DELEGATION_DEPTH_BOUND, outboundDelegationDepth } from "../server/a2a-client.js";
+import { buildTurnRequest } from "../server/turn-request.js";
 
 const ENTRY = { path: "/packs/p/analyst", name: "分析师", ref: "pack:analyst" };
 
@@ -216,6 +217,35 @@ test("1.1/1.2 三条出站车道共用同一条规则，写死的常量已清零
   for (const [file, re] of hardcoded) {
     assert.ok(!re.test(read(file)), `${file} 里不应再有写死的出站深度`);
   }
+});
+
+// ── the coordinate system: one hop, not two ───────────────────────────────
+//
+// The cheapest way to ship a double count here is to mistake `origin.fleet.depth`
+// for the INBOUND depth. It is not: `server/routes/fleets.js` stamps depth 1 for
+// a member dispatching to another post of the same fleet — i.e. "this task is
+// hop 1", not "the caller was at 1". So the outbound call made BY that turn is
+// hop 2, and the invariant is `outbound === turn.depth + 1` — never + 2.
+test("坐标系一致：任务自身的位置是 hop N，它发出的 a2a 就是 hop N+1（不是 +2）", () => {
+  for (const position of [1, 2]) {
+    const request = buildTurnRequest({
+      targetType: "a2a",
+      preset: "pack:analyst",
+      prompt: "干活",
+      trigger: "manual",
+      origin: { fleet: { fleetId: "f", memberId: "m", depth: position } },
+    });
+    assert.equal(request.depth, position, "投递视角记的是这一跳的位置");
+    assert.equal(
+      outboundDelegationDepth(request.depth, { topLevel: 1 }),
+      position + 1,
+      `位置 ${position} 的回合往外发是 ${position + 1}，不是 ${position + 2}`,
+    );
+  }
+  // A top-level task has no origin at all: its a2a call is hop 1, unchanged.
+  const top = buildTurnRequest({ targetType: "a2a", preset: "pack:analyst", prompt: "干活", trigger: "manual" });
+  assert.equal(top.depth, 1, "顶层 a2a 任务本身就是 hop 1");
+  assert.equal(outboundDelegationDepth(undefined, { topLevel: 1 }), 1);
 });
 
 // ── the outbound side's CAPABILITY (kept from the pre-wiring file) ────────
