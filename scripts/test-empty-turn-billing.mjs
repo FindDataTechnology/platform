@@ -55,6 +55,20 @@ function baseCtx() {
       llmLaneForModel: () => null,
       recordFleetModelNotices: () => {},
       resolveFleetIdentity: null,
+      // Both jobs below carry `sourceTag.fleetId`, so the round goes through
+      // normalizeModelForJob — and a fleet-attributed job with NO plan is now
+      // refused before it runs ("post model resolution unavailable …", ledger
+      // E28). Without this the healthy case settles ok:false for a reason that
+      // has nothing to do with what this file pins (empty-turn billing), and
+      // the error case matches the refusal prose instead of the upstream
+      // UNKNOWN_MODEL that actually describes the failure.
+      resolveFleetModel: async (preset) => ({
+        memberId: "m_1",
+        preset,
+        candidates: [{ model: DECLARED }],
+        notices: [],
+        explicitChain: false,
+      }),
       switchModelTo: async () => ({ ok: true }),
       dshBridge: {
         isReady: () => true,
