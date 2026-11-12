@@ -18,6 +18,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import express from "express";
+import { createServer } from "node:http";
 
 import { registerMemoryRoutes } from "../server/routes/memory.js";
 
@@ -202,4 +204,60 @@ test("the four columns survive the proxy (declared / inherited_from / effective 
       assert.equal(row.executed, false, "a declared value with no consumer must arrive as unexecuted");
     });
   } finally { fs.rmSync(data, { recursive: true, force: true }); }
+});
+
+// ── one case over real HTTP ────────────────────────────────────────────────
+//
+// Everything above stubs `globalThis.fetch` and the express app, which pins the
+// handler's logic but not the wiring. This runs the route on a real express
+// server against a real mock fd-memory on another port, so the query string, the
+// Authorization header and the JSON body cross an actual socket. Cheap, and it is
+// the only case that would catch a route registered at a path the app never
+// serves.
+test("over real HTTP the derived root and the platform token reach the service", async () => {
+  const hits = [];
+  const upstream = createServer((req, res) => {
+    hits.push({ url: String(req.url), auth: req.headers.authorization ?? "" });
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify(POLICY_DOC));
+  });
+  await new Promise((r) => upstream.listen(0, "127.0.0.1", r));
+  const upstreamUrl = `http://127.0.0.1:${upstream.address().port}`;
+  const { env, data } = envFixture({ CELL_MEMORY_URL: upstreamUrl });
+
+  const app = express();
+  // The real app installs the session middleware before these routes; a bare
+  // app has none, so stand in for it rather than editing the route's contract.
+  app.use((req, _res, next) => { req.user = { email: "deployer@x.dev" }; next(); });
+  registerMemoryRoutes({ app });
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((r) => server.once("listening", r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+
+  try {
+    await withEnv(env, async () => {
+      const r = await fetch(`${base}/api/memory/policy?packId=legal-crew`);
+      assert.equal(r.status, 200);
+      const body = await r.json();
+      assert.equal(body.policy_root, "d-legal-crew");
+      assert.equal(body.scope, "pack");
+      assert.deepEqual(body.rows, POLICY_DOC.rows);
+
+      assert.equal(hits.length, 1);
+      const u = new URL(hits[0].url, upstreamUrl);
+      assert.equal(u.pathname, "/policy");
+      assert.equal(u.searchParams.get("rootKey"), "d-legal-crew");
+      assert.equal(hits[0].auth, "Bearer platform-token");
+
+      // And the refusal is a real 400 over the wire, not just a short-circuit.
+      const bad = await fetch(`${base}/api/memory/policy?packId=a%2Fb`);
+      assert.equal(bad.status, 400);
+      assert.equal((await bad.json()).code, "pack_id_invalid");
+      assert.equal(hits.length, 1, "a refused request must not reach the service");
+    });
+  } finally {
+    await new Promise((r) => server.close(r));
+    await new Promise((r) => upstream.close(r));
+    fs.rmSync(data, { recursive: true, force: true });
+  }
 });

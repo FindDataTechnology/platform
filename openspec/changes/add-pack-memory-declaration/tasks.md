@@ -64,6 +64,7 @@
 - [ ] 4.2 幂等 + 归档清理 — **文档级幂等在**（`isSamePolicyWrite()` + 「固定键序」用例：同一 pack 两次编译序列化逐字节相同，否则键序重排会被读成一次变更、把 `updated_at` 这唯一的审计痕迹刷掉）；行级幂等（`SELECT count(*)` 不变）与归档清理待写入层
 - [x] 4.3a **读面已挂上生产**（这是 4.1 的读侧，不是写侧）— `GET /api/memory/policy?packId=`（`server/routes/memory.js`，6 条用例 `scripts/test-memory-policy-route.mjs`）：透传 fd-memory `/policy` 的四列 + `not_executed` + `deployment_default`，并加 `policy_root` 与 `scope: "pack"`。三条被测试钉住的边界：**只收 `packId`、根键由 `packMemoryRootKey()` 推出**（调用方可传 `rootKey` 但不会被读，注入「信任调用方 rootKey」→ 1 红）；**要求已登录**（比邻居 `/deployer-entries` 更严：新面不该比既有面宽）；坏 packId 在**任何上游调用之前** 400（查询 6 种形态，seen=0）。第二处注入：删掉 `policy_root`/`scope` 标注 → 1 红
   - 这也让 `packMemoryRootKey()` 从「只有测试用」变成生产在用（此前它和 `compilePackMemoryPolicy()` 一样是待挂载代码）
+  - **一条真 HTTP 用例**（同一套件第 7 条）：express 真端口 + 另一端口上的 mock fd-memory，让 query string、`Authorization`、JSON body 真的过一遍 socket。注入「路由改名 `/policy`→`/policies`」→ 7 条里 6 条红（假 app 用例按路径取 handler，自然是红）——这条用例的价值是抓住「注册在一个 app 从不服务的路径上」这类接线错
   - 仍未做：4.3 的行为验证（① 部署默认 off + 团队声明 on → 蒸馏游标推进；② 反之不动），需 4.1 写入层 → 记忆服务实测
 - [ ] 4.4 回退 — **回退信号已定义**：撤销声明时 `compilePackMemoryPolicy()` 返回 `empty: true`，调用方据此**不写**（而不是写 `{}`）；真正清行需写入层拿到「行已存在」的信息。验收（清空后两个场景回到部署默认）待写入层
 
@@ -79,6 +80,8 @@
   - **注入对照**：把顶层 `memory` 校验关掉 → 第 3 条「声明 memory 只增不减」变红（3/1），还原 → 4/4
   - **实测出的一处有意收紧**（单独一条用例记录）：`agents[].memory_scope` 在 paas 侧此前**零消费方**，`memory_scope: "team"` 这类脏值可以照常发布；现在它作为 `write.authority` 的拼写被校验，值非法即 `memory_scope_invalid`。接受这次收紧的理由：否则就是一个任何地方都不会生效的声明——正是本变更要消灭的东西
   - 未覆盖：安装/导出/预览三条**路由**路径的逐字节比对，需 `server/routes/fleets.js` 解封
-- [ ] 5.2 `enabled` 退出 UI 入口 — 验收：UI 不再渲染 `enabled` 开关；API 仍接受 `enabled:false` 并等价于 `scope: off`（一条 API 用例）
+- [ ] 5.2 `enabled` 退出 UI 入口 — 验收两半，进度不同：
+  - **API 半（等价性）已有用例**，且不是新写的一套：`scripts/test-memory-read-axis.mjs:86`「enabled:false canonicalizes to scope off」、`:93`「scope off canonicalizes to enabled:false」、`:98`「a contradictory pair resolves to off, never to on」，加上 `test-knowledge-profile.mjs` 的 `memory_enabled_invalid`（非布尔）与规范形态断言（`{enabled:false, scope:"off"}`）。**口径说明**：这些是纯模块级的，不是路由级——存 `knowledge_profile` 的路由在 `server/routes/fleets-db.js`（他人活线），所以「API 用例」这条按模块级记录，路由级待解封
+  - **UI 半未做**：`web/src` 全目录他人活线（27 个脏文件），未碰
 - [x] 5.3 文档 — `docs/creating-packs.md` 新增 3.2 节：四轴表 + 三条最易踩的坑（home 只写枚举、不写即继承、`own` 不存在）+ `memory_scope` 简写/冲突 + 两个 `executed: false` 的键。**示例由测试直接读文档文件并跑校验器**（第 25 条）：把示例里的 `home` 改成 `d/mypack/agentA` → 该用例变红（24/1），还原 → 25/25
 - [ ] 5.4 归档前校验 — **部分通过**：`openspec validate add-pack-memory-declaration --strict` ✓；`member-knowledge-profile --type spec --strict` ✓。`pack-memory-declaration` 是新增能力，`openspec/specs/` 下尚无该目录（归档时才创建），故其 Purpose-TBD 只能在归档后立刻复核。整条待 3.4 / 4.x / 5.2 完成后收口
