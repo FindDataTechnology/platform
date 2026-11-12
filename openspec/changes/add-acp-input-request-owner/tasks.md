@@ -35,7 +35,7 @@
 ## 2. runner 取 owner 的顺序
 
 - [x] 2.1 `inputRequestOwnerOf(descriptor, config)`（`agent-runner/compose-acp.js`，纯函数）：`descriptor.deployer_email → INPUT_REQUEST_OWNER_EMAIL → 空`；`manager.js` 的 ACP 分支用它，两者皆空仍不挂该行，验证=三种组合各一用例（含空白串视为无值）
-- [ ] 2.2 `agent-runner/config.js` 的兜底**已保留**（未改该文件），但还没在那里加「优先级谁覆盖谁」的注释；注释在 `compose-acp.js` 与 `manager.js` 里写了
+- [x] 2.2 `agent-runner/config.js` 的兜底注释已改成实际优先级（发布线 `647584660` / main `a7bfbb6c8`）：原注释说「descriptor 今天不带部署者邮箱」，本 change 之后已不成立；新注释把顺序写死（descriptor.deployer_email → 该 env → 空则不挂）并点名两个读者，同时明写环境变量不得反盖 descriptor
 - [x] 2.3 反证：把优先级倒过来（env 覆盖 descriptor）→ 2.1 的「只有 descriptor」用例红（已做，还原后复绿）
 
 ## 3. 平台端点开关
@@ -145,7 +145,7 @@
       `404 no running cell for that owner`（4.0 已验）；作答路由对非 owner 与 internal 一律 403
       （`server/routes/input-requests.js` 单一实现，ACP 与 dsh 共用）。**未做**：为 ACP 单独再跑一遍
       正反例（需要第二个真实账号）。
-- [ ] 4.4 勾掉 `archive/2026-11-11-add-input-request-cards/tasks.md` 的 6.2(b) 备注
+- [x] 4.4 勾掉 `archive/2026-11-11-add-input-request-cards/tasks.md` 的 6.2(b) 备注（已就地补记真机结论与三层修复）
 
 ## 5. 规格与归档
 
