@@ -721,6 +721,20 @@ function identityCtx(resolveFleetIdentity) {
     onRuntimeIdle: () => {},
     reserveRuntime: () => () => {},
     switchPresetTo: async () => ({ ok: true }),
+    // A job carrying a fleet tag may NOT skip model normalization: with no plan
+    // the round is refused ("post model resolution unavailable", cron-runner
+    // 872-878) because three live rounds once settled `ok` with `model=null`
+    // after the catalog fetch failed (ledger E28). The harness predates that
+    // rule, so it supplies the minimum plan a member post really has.
+    resolveFleetModel: async (preset) => ({
+      memberId: "m_1",
+      preset,
+      candidates: [{ model: "harness-model" }],
+      notices: [],
+      explicitChain: false,
+    }),
+    switchModelTo: async () => ({ ok: true }),
+    recordFleetModelNotices: () => {},
     resolveFleetIdentity,
     prompts: [],
     dshBridge: {

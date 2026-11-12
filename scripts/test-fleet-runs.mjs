@@ -330,7 +330,11 @@ test("settle: a late downstream re-opens a closed run and re-closes with consist
   const ledger = createFleetTurnLedger({ db: fleetDb });
   const job = rootJob("f_run", "m_up", "j_late");
   const h = ledger.begin(job, { startedAt: 1 });
-  ledger.end(job, h, { ok: true, usage: { input: 10, output: 1 } }, { startedAt: 1, endedAt: 2 });
+  // `text` is not decoration: a 1-token, no-text, no-tool, no-report turn is
+  // classified `interrupted` by the stub guard (fix-stub-turn-success — 67 of
+  // 248 live rounds were exactly that shape), which would make this run
+  // `partial` and hide what this test is about (late downstream re-open).
+  ledger.end(job, h, { ok: true, text: "完成", usage: { input: 10, output: 1 } }, { startedAt: 1, endedAt: 2 });
   assert.equal(ledger.settle(h.runId).status, "ok");
   const late = { id: "t_late", trigger: "manual", preset: "p-m_down", sessionId: "task-t_late", origin: { fleet: { fleetId: "f_run", memberId: "m_down", depth: 1, chain: { runId: h.runId, parentTurnId: h.turnId, edgeKind: "handoff" } } } };
   const h2 = ledger.begin(late, { startedAt: 10 });
