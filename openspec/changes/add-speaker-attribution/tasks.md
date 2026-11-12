@@ -62,6 +62,29 @@
 
 ## 6. 文案与验收
 
+> **发布前置件（2026-11-13 实测，决定本件能否上线；不是本件的任务，但必须有人做）**
+>
+> 线上镜像 tag `sha-24de263` → `BUILD-INFO.json` 的 `baseCommit = dd2b9db19`（builtAt
+> 2026-11-12T22:56Z）→ 该提交在 **`deploy-src/2026-11-13-attach`** 上，而**它不是本落地线的祖先**
+> （两条线 11-11 19:19 分叉；deploy-src 独有 321 提交，落地线独有 82）。
+>
+> **符号级核对（不看文件名，按实现找）**：deploy-src 全树命中数为 **0** 的符号——
+> `decideAddressee`、`matchMentions`、`attributeStreams`、`outboundDelegationDepth`；
+> 且无 `server/team-card.js`、`server/team-serving*.js`、`gateway/team-directory.js`、
+> `server/team-dispatch.js`、`server/voice-capture.js`。**结论：整套智语跨用户团队 + 录音归属
+> 在生产里是零**，而它们的 spec 已归档在主规格里（`agent-teams-overview`、`a2a-agent-serving`、
+> `agent-delegation-a2a` 都在 deploy-src 上，只有 `speaker-attribution` 因在途而缺席）。
+>
+> **干跑合并（`git merge-tree --write-tree HEAD deploy-src/2026-11-13-attach`）：23 个冲突文件**，
+> 其中**只有 2 个属于本线的工作**（`gateway/index.js`、`server/cron-runner.js`，各自是一两行的接缝），
+> 其余 21 个是两条线各自的业务互相打架（fleet 模板/测试/本地化/`packs.js`/`fleets-db.js`…）——
+> 那些必须按**它们各自的主人**的语义解，不能猜：猜错的后果是把已上线的修复静默回退。
+>
+> **判据来自仓内文档**（`docs/wecom-two-channels-golive-2026-11-12.md` §9，提交 `3a74aca5a`）：
+> 出片源 = **线上正在跑的那个镜像的 baseCommit**，不是"哪条分支叫 release"；合完之后**比树**，
+> 删除数必须为 0（`git diff --diff-filter=D --name-only <线上源>..<候选tip>` 为空）。
+> **因此从本落地线直接出片会整体回退 deploy-src 上 11-11 之后的工作**——必须先合线。
+
 > **6.1/6.2 同样阻塞在第 3 组的同一前置件上**：本树没有采集界面（`web/src/lib/capture-api.ts`、
 > `web/src/components/voice/CaptureSession.tsx` 均不存在——它们只在主工作树里以未跟踪文件存在），
 > 所以现在既没有可加的说话人标注文案位，也没有能跑「双人录音 → 采集 → 归并 → 入房」的链路。
