@@ -149,6 +149,26 @@ test("an invalid shorthand value is refused by name", () => {
   assert.deepEqual(paths(errors), ["agents[0].memory_scope"]);
 });
 
+test("the pre-existing guidance prose is not an axis and is not refused", () => {
+  // add-agent-self-iteration already ships `agents[].memory.guidance`. Refusing
+  // it would break every pack that declares it — the change promised the
+  // opposite. It is also not an axis: guidance says what to write down,
+  // write.authority says whether the conclusion counts.
+  assert.deepEqual(validateAgentMemory({ guidance: "记下每次口径变更与原因" }, undefined, "agents[0].memory"), []);
+  // …and it may sit next to the axes.
+  assert.deepEqual(
+    validateAgentMemory(
+      { guidance: "记口径", write: { authority: "shared" } },
+      undefined,
+      "agents[0].memory",
+    ),
+    [],
+  );
+  // Pack level has no consumer for guidance, so it stays refused there.
+  const packLevel = validateMemoryBlock({ guidance: "记口径" });
+  assert.deepEqual(codes(packLevel), ["memory_axis_unknown"]);
+});
+
 test("agent-level errors carry the agent path", () => {
   const errors = validateAgentMemory({ store: { home: "d-p" } }, undefined, "agents[3].memory");
   assert.deepEqual(paths(errors), ["agents[3].memory.store.home"]);
