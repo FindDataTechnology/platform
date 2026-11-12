@@ -65,6 +65,7 @@
 - [x] 4.3a **读面已挂上生产**（这是 4.1 的读侧，不是写侧）— `GET /api/memory/policy?packId=`（`server/routes/memory.js`，6 条用例 `scripts/test-memory-policy-route.mjs`）：透传 fd-memory `/policy` 的四列 + `not_executed` + `deployment_default`，并加 `policy_root` 与 `scope: "pack"`。三条被测试钉住的边界：**只收 `packId`、根键由 `packMemoryRootKey()` 推出**（调用方可传 `rootKey` 但不会被读，注入「信任调用方 rootKey」→ 1 红）；**要求已登录**（比邻居 `/deployer-entries` 更严：新面不该比既有面宽）；坏 packId 在**任何上游调用之前** 400（查询 6 种形态，seen=0）。第二处注入：删掉 `policy_root`/`scope` 标注 → 1 红
   - 这也让 `packMemoryRootKey()` 从「只有测试用」变成生产在用（此前它和 `compilePackMemoryPolicy()` 一样是待挂载代码）
   - **一条真 HTTP 用例**（同一套件第 7 条）：express 真端口 + 另一端口上的 mock fd-memory，让 query string、`Authorization`、JSON body 真的过一遍 socket。注入「路由改名 `/policy`→`/policies`」→ 7 条里 6 条红（假 app 用例按路径取 handler，自然是红）——这条用例的价值是抓住「注册在一个 app 从不服务的路径上」这类接线错
+  - **可达性已核**（防「路由注册了但到不了」）：`gateway/index.js:1381` 的 catch-all 对任何未匹配请求先 `resolveUser` 再 `dispatchToCell`，`/api/memory/policy` 不需要加进任何白名单；cell 侧 `server.js:462 registerMemoryRoutes(ctx)` 在静态兜底之前挂载。两道身份门（网关 + 本路由自己的 401）叠着，新面不会比既有的宽
   - 仍未做：4.3 的行为验证（① 部署默认 off + 团队声明 on → 蒸馏游标推进；② 反之不动），需 4.1 写入层 → 记忆服务实测
 - [ ] 4.4 回退 — **回退信号已定义**：撤销声明时 `compilePackMemoryPolicy()` 返回 `empty: true`，调用方据此**不写**（而不是写 `{}`）；真正清行需写入层拿到「行已存在」的信息。验收（清空后两个场景回到部署默认）待写入层
 
