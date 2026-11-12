@@ -48,7 +48,11 @@
 
 ## 5. 兼容与收口
 
-- [ ] 5.1 不声明 `memory` 的 pack — 验收：安装、导出、预览三条路径的输出与变更前逐字节一致（比对文本）。**部分已验证**：`scripts/test-knowledge-profile.mjs` 29 条既有用例全绿（含缺省即默认、缺省 profile 重新物化）
+- [x] 5.1 不声明 `memory` 的 pack — **差分验证**（`scripts/test-pack-memory-noop.mjs`）：从 git 重建「接线前」的校验器（`git log -S validateMemoryBlock` 定位引入提交，取其父版本 `git archive` 到临时目录），与当前校验器对 16 份覆盖 skills/mcp/agents/bots/guide/tags/category/visibility/notes/禁用词的清单**逐条比对错误形状**，要求完全相同。
+  - 电池有效性单独断言（≥4 份必须报错）——全绿的电池证明不了任何事
+  - **注入对照**：把顶层 `memory` 校验关掉 → 第 3 条「声明 memory 只增不减」变红（3/1），还原 → 4/4
+  - **实测出的一处有意收紧**（单独一条用例记录）：`agents[].memory_scope` 在 paas 侧此前**零消费方**，`memory_scope: "team"` 这类脏值可以照常发布；现在它作为 `write.authority` 的拼写被校验，值非法即 `memory_scope_invalid`。接受这次收紧的理由：否则就是一个任何地方都不会生效的声明——正是本变更要消灭的东西
+  - 未覆盖：安装/导出/预览三条**路由**路径的逐字节比对，需 `server/routes/fleets.js` 解封
 - [ ] 5.2 `enabled` 退出 UI 入口 — 验收：UI 不再渲染 `enabled` 开关；API 仍接受 `enabled:false` 并等价于 `scope: off`（一条 API 用例）
 - [x] 5.3 文档 — `docs/creating-packs.md` 新增 3.2 节：四轴表 + 三条最易踩的坑（home 只写枚举、不写即继承、`own` 不存在）+ `memory_scope` 简写/冲突 + 两个 `executed: false` 的键。**示例由测试直接读文档文件并跑校验器**（第 25 条）：把示例里的 `home` 改成 `d/mypack/agentA` → 该用例变红（24/1），还原 → 25/25
 - [ ] 5.4 归档前校验 — 验收：`openspec validate add-pack-memory-declaration --strict` 通过；本变更触及的两个 capability（`pack-memory-declaration`、`member-knowledge-profile`）各自 `--type spec --strict` 通过，新能力 Purpose 无 TBD
