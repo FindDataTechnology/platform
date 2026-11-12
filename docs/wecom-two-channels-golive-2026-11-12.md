@@ -123,9 +123,22 @@ spec:
 ——`patrol` 会判 `puller_stalled` / `history_unrecoverable`，但它自己也得有人调。
 两者都退出码非零时 Job 会红，正好当监视信号。
 
-> 另一条路是给 archive 也加进程内调度（像 kf 那样），这样不用 CronJob。代价是要改代码、
-> 重出一片镜像、再滚一次；而 sidecar 形态本来就是靠 cron，保持外部调度也算一致性更好。
-> 这是设计取舍，**我没有替你做**——要改成进程内，说一句我按 OpenSpec 立个变更。
+**这两个 Job 已经写好了**，放在 infra 仓的 `all-services/prod-pending/wecom-archive-pull.yaml`
+（`ddc08c2`）。放 pending 是因为 Argo 只盯 `all-services/prod` 等四处，所以现在建上去不会生效；
+开闸时 `git mv` 进 `all-services/prod/` 即可。文件头写着开闸四件事和两个坑：
+
+- **hostPath 是节点本地的**：platform 的 `/data` 是 `/opt/platform`，pod 在 cheap-7。
+  Job 落到别的节点 → 那边 `/opt/platform` 是另一个目录，pull 写进一个谁也读不到的
+  「幻影库」，而每一轮都报成功。所以 Job 里写死 `nodeSelector: kubernetes.io/hostname: cheap-7`。
+- **读面只要路径、不要凭据**：platform deployment 只加 `ARCHIVE_DB=/data/archive/archive.db`
+  （MCP 的 `archive_*` 工具跑在平台 pod 里，只需知道库在哪）；`ARCHIVE_CORPID` / `ARCHIVE_SECRET` /
+  私钥只有 Job 需要。
+
+> **为什么不给 archive 也加进程内调度**（这条结论我改过一次）：kf 有进程内调度是因为它
+> **不需要任何二进制**；archive 需要客户的 SDK `.so` 与 RSA 私钥，进程内调度会把这两样
+> **常驻**在一直跑的平台 pod 里，而 Job 形态只让它们出现在几分钟的短命 pod 里。所以
+> 「kf 一个开关自洽、archive 天生两个开关」不是偷懒，是凭据形态决定的。
+
 
 
 ## 五、开闸后按什么判「真的在工作」
