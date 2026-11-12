@@ -270,16 +270,40 @@ losses.jsonl          不可补偿的缺口区间
 ## 7. 交付后必须做的三项验收
 
 代码侧能做的验证已经做完（从零部署、断流、并行三套演练都在 `scripts/rehearse-archive-*.mjs`，
-随时可重跑）。**下面三项只能在你的环境里做**，做完这套通道才算真的验收过：
+随时可重跑）。**下面第 1 项已于 2026-11-12 在真实上产镜像上验过**，第 2、3 项只能在你的环境里做：
 
 | # | 验收项 | 怎么做 | 通过判据 |
 |---|---|---|---|
-| 1 | 镜像里没有 SDK | 对构建出的镜像跑 `docker run --rm <img> find / -name 'libWeWorkFinanceSdk*'` | 输出为空。源码层与 git 历史已由 `scripts/audit-archive-packaging.mjs` 覆盖，但镜像层必须实测 |
+| 1 | 镜像里没有 SDK ✅ **已验（2026-11-12）** | 对构建出的镜像跑 `docker run --rm <img> find / -name 'libWeWorkFinanceSdk*'`（无容器运行时时：`skopeo copy --all` 到 OCI 目录后逐层 `tar -tf` 全扫，更严） | 输出为空。源码层与 git 历史由 `scripts/audit-archive-packaging.mjs` 覆盖。本轮读数见下方 §7.1 |
 | 2 | 连续 7 天的四张实数 | 拉取器连跑 7 天后：`node server/archive/cli.mjs acceptance --out <文件>` | 生效席位可算、同意占比分母含"不同意"会话（不是恒 100%）、曲线逐日之和等于总消息数、`verdict.ok=true`。**注意**：报告里"零入库 24h"会判未通过，这是刻意的 |
 | 3 | 真 SDK + 真凭据复跑 | 用官方 SDK 与企业自持私钥跑 `activate --check` 与 `pull` | 退出码 0；`pull` 的 `consent.indeterminate` 为 0（非 0 说明席位范围没配全） |
 
+### 7.1 第 1 项的实际读数（2026-11-12，片 `sha-240c595`）
+
+不是为这一项专门出的片，而是这条通道自己的上产片，所以验的就是线上真在跑的那个镜像：
+
+```
+镜像      ccr.ccs.tencentyun.com/law-bench/platform:sha-240c595
+digest    sha256:12a166ff96247d984c86e5de2bb96f3412757523f3af45329fcaa47b15ad75c2
+          hkccr 与 ccr 逐字相等（relay 已回灌）
+源真 sha  fadc1934a（BUILD-INFO.json 的 baseCommit，pod 内已核）
+层扫      38 层 / 85,244 个条目全扫 → libWeWorkFinanceSdk 零命中
+正向对照  app/server/archive/{cli,ingest,mcp}.mjs 三处都在（证明不是空扫）
+.pem/key  只出现在 etc/ssl/certs/ 系统 CA 与 pip 自带 certifi/cacert.pem
+私钥字样  BEGIN … PRIVATE KEY 命中 4 个文件，全是检测用正则
+          （audit-archive-packaging.mjs / test-archive-{rsa,export-and-audit}.mjs /
+           既有 server/blueprint-validate.js 的 SECRET_LITERAL_RE），无真钥
+线上复核  pod platform-57ccd48db-p9jb8：find / -name 'libWeWorkFinanceSdk*' | wc -l = 0
+```
+
+为什么用层扫而不是 `find /`：本机没有任何容器运行时（docker/podman/colima/lima/nerdctl/orb/
+finch/buildah 全无）。层扫比 `find /` 更严——合并文件系统里已删除、但仍留在中间层的文件
+它也能看见。**空扫与真扫长得一样，所以必须做正向对照**：同一批层里目标代码文件在位、
+条目计数非零，上面的零才是真零。
+
 这三项在 `openspec/changes/archive/2026-11-12-add-wecom-archive-ingest/tasks.md` 里记着
-（7.1 / 8.1 / 7.2 的"仍缺"部分），完成一项就把那一行勾掉。
+（7.1 / 8.1 / 7.2），完成一项就把那一行勾掉。**7.1 已勾**；8.1 与 7.2 仍未勾，因为
+"连跑 7 天"和"真 SDK + 真凭据"只能在客户环境里成立。
 
 另外两个数字值得一起记下来，出问题时能省一轮排查：
 
