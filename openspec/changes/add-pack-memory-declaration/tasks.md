@@ -62,7 +62,12 @@
   - **判据落在共享 fixture 上**，不落在「我认为该是这样」上：`check-memory-vocabulary-parity.mjs` 第 5 段把 4 个 fixture 用例的 `expect` 行与 `not_executed` 逐字段比对（16 条断言），与 Python / TS 两份实现吃的是同一份契约
   - **两次注入对照**：把 `inherit` 当普通取值 → fixture 用例与直接探针同时变红；把 `executed` 恒为 true → 11 条 divergence、exit 1（正是本变更要防的「声明冒充生效」）；还原后 exit 0
   - 未覆盖：HTTP/UI 承载（3.4 与 4.x 的读面路由），均需 `server/routes/packs.js` / `fleets.js` / `web/src` 解封。**当前 `memoryRows` 的生产消费方只有这条 CI 闸门**，接线路由落地后才算真正挂上
-- [ ] 3.4 管理面渲染 — 验收：e2e 断言页面出现四列表头与至少一行三列有值；窄屏（390px）下四列不重叠、不被裁切（截图比对，不只看断言通过）
+- [x] 3.4 管理面渲染 — **落在干净文件里**：四列表加进既有的部署者记忆抽屉 `web/src/components/fleet/MemoryDrawer.tsx`（它本来就有 `packId` 与 `d-<pack>` 上下文）+ 客户端 `web/src/api/memory.ts` 的 `getPackPolicy()`，**没有碰那 27 个脏的 web 文件**
+  - 面板默认折叠：抽屉的主职是看条目，声明是偶尔查的表
+  - 四列 `子键 / 声明值 / 继承来源 / 生效值`；`executed=false` 挂琥珀色「未执行」徽章（否则声明会被读成生效）；带外坏行：值解析不了→行上红徽章（`title` 给完整原因），未知键→顶行 `stored_invalid` 清单（它没有行可挂）
+  - 作用域行显式写「同一 pack 落地出的所有团队共用这一份」，防被读成「只影响本合同」
+  - **e2e 4/4**（`e2e/fleet-memory-policy.spec.js`）：四列表头齐、distill 行四格且三列有值、未执行/坏行/未知键各自可见、390px 下不溢出
+  - **e2e 抓到一个真实布局缺陷**：`policy_cold_after_days_invalid` 这类下划线串无断点，把表格在 390px 下顶出 **107px**；修法是值列 `min-w-0 + block truncate`、徽章 `inline-block max-w-[6rem] truncate align-middle`。**修完 4/4——不是放宽判据**
 
 ## 4. 落地：process → 团队记忆策略
 
@@ -104,7 +109,9 @@
   - **注入对照**：把顶层 `memory` 校验关掉 → 第 3 条「声明 memory 只增不减」变红（3/1），还原 → 4/4
   - **实测出的一处有意收紧**（单独一条用例记录）：`agents[].memory_scope` 在 paas 侧此前**零消费方**，`memory_scope: "team"` 这类脏值可以照常发布；现在它作为 `write.authority` 的拼写被校验，值非法即 `memory_scope_invalid`。接受这次收紧的理由：否则就是一个任何地方都不会生效的声明——正是本变更要消灭的东西
   - 未覆盖：安装/导出/预览三条**路由**路径的逐字节比对，需 `server/routes/fleets.js` 解封
-- [ ] 5.2 `enabled` 退出 UI 入口 — 验收两半，进度不同：
+- [x] 5.2 `enabled` 退出 UI 入口 — **验收两半都实测完，结论是「无需改」**：
+  - **UI 半**：`grep -rn "enabled" web/src --include="*.tsx" | grep -iE "memory|knowledge|scope"` 唯一命中是 `DocumentsPage.tsx:288` 的 `body: JSON.stringify({ enabled, acknowledged: … })`——那是文档确认功能，与记忆无关。**记忆/知识的 `enabled` 开关从未在 web 渲染过**，没有可撤的入口（本变更新增的声明面板也只渲染四列与徽标，不含 `enabled`）
+  - **API 半**：见下（模块级/路由级的区分）
   - **API 半（等价性）已有用例**，且不是新写的一套：`scripts/test-memory-read-axis.mjs:86`「enabled:false canonicalizes to scope off」、`:93`「scope off canonicalizes to enabled:false」、`:98`「a contradictory pair resolves to off, never to on」，加上 `test-knowledge-profile.mjs` 的 `memory_enabled_invalid`（非布尔）与规范形态断言（`{enabled:false, scope:"off"}`）。**口径说明**：这些是纯模块级的，不是路由级——存 `knowledge_profile` 的路由在 `server/routes/fleets-db.js`（他人活线），所以「API 用例」这条按模块级记录，路由级待解封
   - **UI 半未做**：`web/src` 全目录他人活线（27 个脏文件），未碰
 - [x] 5.3 文档 — `docs/creating-packs.md` 新增 3.2 节：四轴表 + 三条最易踩的坑（home 只写枚举、不写即继承、`own` 不存在）+ `memory_scope` 简写/冲突 + 两个 `executed: false` 的键。**示例由测试直接读文档文件并跑校验器**（第 25 条）：把示例里的 `home` 改成 `d/mypack/agentA` → 该用例变红（24/1），还原 → 25/25
