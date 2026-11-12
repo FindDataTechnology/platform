@@ -275,6 +275,43 @@ node server/archive/kf/cli.mjs show <消息id>     # 看某条消息的附件正
 
 ---
 
+## 4.3 挂上 MCP，让 agent 自己读
+
+CLI 是给人用的；要让 agent 按需取用（而不是把整库灌进上下文），把它挂成 MCP 工具：
+
+```json
+"kf": {
+  "command": "node",
+  "args": ["server/archive/kf/mcp.js"],
+  "envRefs": ["KF_DB"]
+}
+```
+
+四个工具，**全部只读**：
+
+| 工具 | 干什么 |
+|---|---|
+| `kf_conversations` | 会话列表，带客户最后发言时间与 48h 窗口剩余 |
+| `kf_messages` | 取某会话的消息；**默认只给客户发言**，`includeSelf=true` 才带本方回复（系统事件始终不返回） |
+| `kf_search` | 检索，**同时命中附件正文**；命中附件时该条带 `matchedIn: "attachment"` |
+| `kf_attachment` | 取某条消息的附件全文（`kf_messages` 每条只带 4000 字符，长表格用这个） |
+
+三点必须知道：
+
+1. **没有发送工具**。给客户发消息仍然只有 CLI 的 `reply --confirm`——MCP 面故意不给这个口子。
+2. **默认只给客户发言**。本方回复会让 agent 对着自己昨天说的话再答一遍；系统事件会让它对着
+   「客户已进入会话」写一段回答。要本方发言显式传 `includeSelf=true`。
+3. **附件读不到时说原因**。未抽取/无解析器/超时都会带 `state` + `reason`，不给空串——
+   空串会让 agent 以为客户什么都没发。
+
+```bash
+# 自检：起进程、发 initialize + tools/list，确认 stdout 只有 JSON-RPC
+node server/archive/kf/mcp.js < /dev/null    # 不接传输层时应立刻退出，不应有输出
+node --test scripts/test-kf-mcp.mjs          # 17 条，含 stdio 传输层与 stdout 纯净度
+```
+
+---
+
 ## 5. 三条不要做的事
 
 1. **不要把后台那串数字当 `open_kfid`。** 会得到 `95000`，而且报错看起来像权限问题。

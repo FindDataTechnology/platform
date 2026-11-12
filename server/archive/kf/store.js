@@ -220,6 +220,38 @@ export function getKfConversation(db, conversationId) {
   };
 }
 
+/**
+ * 会话列表（按最近消息倒序），带上「客户最后发言 / 我方最后回复」两列。
+ *
+ * 这两列是回复窗口判定的原料：工具面与 CLI 都要用，所以放在 store 里算一次，
+ * 而不是让两个调用方各自拼 SQL（拼两遍必然会漂）。
+ */
+export function listKfConversations(db, { limit = 50 } = {}) {
+  ensureKfSchema(db);
+  return db
+    .prepare(
+      `SELECT c.*,
+              (SELECT MAX(sent_at) FROM kf_message m
+                 WHERE m.conversation_id = c.conversation_id AND m.origin = 'peer') AS last_peer_at,
+              (SELECT MAX(sent_at) FROM kf_message m
+                 WHERE m.conversation_id = c.conversation_id AND m.origin = 'self') AS last_self_at
+         FROM kf_conversation c
+        ORDER BY c.last_msg_at DESC LIMIT ?`,
+    )
+    .all(Math.max(1, Math.min(500, Number(limit) || 50)))
+    .map((r) => ({
+      conversationId: r.conversation_id,
+      openKfId: r.open_kfid,
+      externalUserId: r.external_userid,
+      name: r.name || "",
+      firstMsgAt: r.first_msg_at ?? null,
+      lastMsgAt: r.last_msg_at ?? null,
+      msgCount: Number(r.msg_count || 0),
+      lastPeerAt: Number(r.last_peer_at || 0) || null,
+      lastSelfAt: Number(r.last_self_at || 0) || null,
+    }));
+}
+
 export function refreshKfConversationStats(db, conversationId) {  ensureKfSchema(db);
   const row = db
     .prepare(
