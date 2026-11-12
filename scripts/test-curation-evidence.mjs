@@ -13,6 +13,8 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import {
   AXES_BASE,
   AXES_PLUGIN,
@@ -162,4 +164,33 @@ test("a stale summary names the expiry so a reader can act on it", () => {
   assert.equal(summary.state, "stale");
   assert.equal(summary.reviewValidUntil, "2026-01-01");
   assert.ok(Array.isArray(summary.reasons) && summary.reasons.length > 0);
+});
+
+// ── the outward contract, replayed ──────────────────────────────────────────
+// docs/curation-evidence-fixtures.json is the artefact another repo's collector
+// is asked to satisfy. Replaying it here (rather than trusting the prose) means
+// the fixture CANNOT drift from the validator: change a code or a rule and this
+// goes red until the file is updated.
+test("the published fixture file matches the validator, case for case", () => {
+  const file = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..", "docs", "curation-evidence-fixtures.json");
+  const doc = JSON.parse(readFileSync(file, "utf8"));
+  assert.equal(doc.contract, "curation-evidence@1", "the fixture names the contract it pins");
+
+  for (const c of doc.valid) {
+    const { state, reasons } = evidenceState({ species: c.species, evidence: c.evidence }, { today: c.today ?? "2026-11-13" });
+    assert.equal(state, "complete", `${c.name} must be complete, got ${state}: ${reasons.join("; ")}`);
+  }
+
+  for (const c of doc.invalid) {
+    const { state } = evidenceState({ species: c.species, evidence: c.evidence }, { today: c.today ?? "2026-11-13" });
+    assert.equal(state, c.expect.state, `${c.name} must be ${c.expect.state}, got ${state}`);
+    if (c.expect.code) {
+      const errors = validateEvidence(c.evidence, { species: c.species });
+      const codes = errors.map((e) => e.code);
+      assert.ok(
+        codes.includes(c.expect.code),
+        `${c.name}: expected code ${c.expect.code}, got [${codes.join(", ")}]`,
+      );
+    }
+  }
 });

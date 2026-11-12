@@ -9,4 +9,4 @@
 
 ## 3. 外部仓立项（不在本仓实施）
 
-- [ ] 3.1 在 `mcp-gateway-registry` 仓立一条变更：采集端按本仓冻结的形状写入证据（`lib/curation-evidence.js` 的字段与校验语义即契约，14 条形状用例可当契约测试）。本仓只作服务方登记，不代对方立项
+- [ ] 3.1 在 `mcp-gateway-registry` 仓立一条变更：采集端按本仓冻结的形状写入证据（`lib/curation-evidence.js` 的字段与校验语义即契约，14 条形状用例可当契约测试）。本仓只作服务方登记，不代对方立项。**材料已备**：`handoff-mcp-gateway-registry.md`（字段矩阵 / 七个不合格样例 / 边界 / 可直接抄的条文）＋ `docs/curation-evidence-fixtures.json`（`curation-evidence@1`，3 合格 + 7 不合格，由 `scripts/test-curation-evidence.mjs` 逐条回放，所以不会写歪就过期）。对方立项时把这两份带走即可；本仓不需要再改任何东西
