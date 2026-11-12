@@ -284,6 +284,11 @@ export function loadConfig(env = process.env) {
     // no_verdict_client 的失败关闭，行为与打补丁前逐字节相同。
     mandateVerdictUrl: (env.MANDATE_VERDICT_URL || "").replace(/\/+$/, ""),
     mandateVerdictToken: env.MANDATE_VERDICT_TOKEN || "",
+    // 目标 cell 的 owner（fix-disclosure-gate-reachability D2）：裁决按 cell 答，
+    // 而网关的路由键是身份。runner 的 descriptor 今天不带部署者邮箱，所以 owner
+    // 只能由部署环境点名——与 input-request 的 x-input-request-owner 同形。
+    // 缺它时网关机器门回 400，而不是猜一个 cell（猜就是拿 A 的文本问 B 的策略）。
+    mandateVerdictOwner: String(env.MANDATE_VERDICT_OWNER || "").trim().toLowerCase(),
     fleetRunnerId: env.AGENT_RUNNER_FLEET_ID || "runner-1",
     fleetSampleSecs: num(env.AGENT_RUNNER_FLEET_SAMPLE_SECS, 30),
     // Seat mailbox cadence (add-desktop-fleet-runner ④).

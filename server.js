@@ -59,6 +59,8 @@ import { registerConnectorBindingRoutes } from "./server/routes/connector-bindin
 import { registerFacetMarketRoutes } from "./server/routes/facet-market.js";
 import { registerLineCredentialRoutes } from "./server/routes/line-credentials.js";
 import { registerCredentialDegradationRoutes } from "./server/routes/credential-degradation.js";
+// 舰队级凭据包（converge-line-identity-and-keys 4.1）：建舰队时算一次"要填几次、填哪几处"。
+import { registerFleetCredentialPackRoutes } from "./server/routes/fleet-credential-pack.js";
 import { registerChatwootCredentialRoutes } from "./server/routes/chatwoot-credentials.js";
 import { registerDeskEmbedRoutes } from "./server/routes/desk-embed.js";
 import { registerPaperTradingRoutes } from "./server/routes/paper-trading.js";
@@ -336,7 +338,13 @@ registerWanxingFleetRoutes(ctx);
 // gate never sees it (see AUTH_EXEMPT_PREFIXES).
 ctx.app.use(
   LOCAL_FEED_BASE,
-  createLocalAgentFeed({ env: ctx.env ?? process.env, runnerId: process.env.WANXING_PLUGIN_RUNNER_ID ?? null }),
+  createLocalAgentFeed({
+    env: ctx.env ?? process.env,
+    runnerId: process.env.WANXING_PLUGIN_RUNNER_ID ?? null,
+    // 这个 cell 的主人 —— 裁决通道的路由键（fix-disclosure-gate-reachability D2 修订）。
+    // 本 cell 自己的事实，由读面报出，runner 不再靠 env 猜。
+    ownerEmail: ctx.cellUserEmail ?? null,
+  }),
 );
 // Convergence on boot (add-desktop-residency-hardening 4.x): the cell is what
 // the resident steward starts, so a login / wake / post-update restart lands
@@ -433,6 +441,8 @@ registerLineCredentialRoutes(ctx);
 // 凭据降级读面（converge-line-identity-and-keys 4.2）：只读、按人；
 // 数据源是 profile 写入时落的 federated.degraded.<owner>.<ref>。
 registerCredentialDegradationRoutes(ctx);
+// 舰队级凭据包（4.1）：只读规划，不写库、不新增状态读面。
+registerFleetCredentialPackRoutes(ctx);
 // 商家 Chatwoot BYOK 凭据（add-crm-desk-pack-embed）：粘贴 token(+嵌入用登录对)。
 registerChatwootCredentialRoutes(ctx);
 // CRM 客服台嵌入反代（add-crm-desk-pack-embed 6.x）：go 铸发 + 同源代理。

@@ -32,6 +32,7 @@ import { domainFor } from "../../lib/personal-domain-map.js";
 import { validateRule } from "../../lib/precedent-candidate.js";
 import { agentMayHandle } from "../../lib/personal-mandate.js";
 import { assessPersonalAgent } from "../../lib/personal-agent-readiness.js";
+import { probeMandateVerdict } from "../../lib/mandate-verdict-probe.js";
 import { fleetModelChoiceError, resolveModelChain, validateConfigDims, effortUnionFrom } from "../fleet-model.js";
 import { fetchWithTimeout } from "../../lib/fetch-with-timeout.js";
 import {
@@ -2471,7 +2472,7 @@ export function createFleetRoutes(app, ctx = null) {
   // 就绪检查（2026-11-10）：七个开关分散在三处，配错的表现是「代理很安静」——
   // 和「没配好」一模一样。这个端点把「安静」拆成一句可读结论 + 每条修法。
   // 只读，不改任何状态。
-  router.get("/personal-agent/readiness", (req, res) => {
+  router.get("/personal-agent/readiness", async (req, res) => {
     try {
       const user = resolveUser(req);
       if (!user) return res.status(401).json({ error: "Authentication required" });
@@ -2493,11 +2494,20 @@ export function createFleetRoutes(app, ctx = null) {
         0,
       );
 
+      // 裁决通道真探一次（fix-disclosure-gate-reachability D4）：凭据非空 ≠ 通道能答。
+      // 2.5s 超时、失败一律 false —— 体检不能自己变成慢接口，也不能把「没探到」读成「通」。
+      const verdict = await probeMandateVerdict({
+        url: process.env.MANDATE_VERDICT_URL,
+        token: process.env.MANDATE_VERDICT_TOKEN,
+        owner: user.email,
+      });
+
       const result = assessPersonalAgent({
         mandate,
         domainMap: db.getPersonalDomainMap(),
         hasAuditor,
         verdictTokenConfigured: Boolean(String(process.env.MANDATE_VERDICT_TOKEN ?? "").trim()),
+        verdictReachable: verdict.reachable === true,
         citablePrecedents: precedents,
         levelSamples: db.outboundLevelSamples(),
         consistency,

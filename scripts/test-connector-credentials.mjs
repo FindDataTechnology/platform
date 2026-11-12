@@ -329,8 +329,12 @@ test("2.5b a 401 on a connector binding row marks only that binding (add-connect
   const fire = (toolName) =>
     ctx.handleDshEvent(toolEvent("c9", toolName, "HTTP 401 Unauthorized"));
 
-  // The row name is the synthesized config: `connector:<pack>:<key>`.
-  fire("mcp__connector:pack-a:kingdee-cloud__kingdee_list_bills");
+  // The row name the 401 arrives under is `bindingServerName(slot)` — the 401
+  // handler resolves the slot through that SAME definition (never by parsing),
+  // and legacy colon names resolve to null, so a colon-shaped tool name here
+  // would silently mark nothing.
+  const ROW_A = bindings.bindingServerName(bindings.bindingSlot("pack-a", "kingdee-cloud"));
+  fire(`mcp__${ROW_A}__kingdee_list_bills`);
   await new Promise((r) => setTimeout(r, 50));
   assert.equal(updateCalls.length, 1, "profile re-applied once");
   assert.equal(broadcasts.some((m) => m.type === "connector_credential_stale"), true, "clients pinged");
@@ -347,7 +351,7 @@ test("2.5b a 401 on a connector binding row marks only that binding (add-connect
   );
 
   // A second 401 on the same row is not a second re-apply.
-  fire("mcp__connector:pack-a:kingdee-cloud__kingdee_list_bills");
+  fire(`mcp__${ROW_A}__kingdee_list_bills`);
   await new Promise((r) => setTimeout(r, 50));
   assert.equal(updateCalls.length, 1, "already stale ⇒ no second re-apply");
 });
@@ -366,12 +370,19 @@ test("2.6 a 401 from a non-binding server leaves binding credentials alone", asy
 });
 
 test("3.2 the connector injects as the built-in binding row, not a global row", async () => {
+  const bindings = await import("../connector-bindings.js");
   const email = "inject@x.test";
   const row = JSON.parse(fs.readFileSync(process.env.MCP_CONFIG_PATH, "utf8")).mcpServers.connector;
   // add-connector-bindings D4: the mcp.json `connector` row is a TEMPLATE, and
-  // every injected row is a binding (`connector:<slot>`). The built-in
-  // free-exploration binding is the slot the active account mirrors into.
-  const EXPLORE_ROW = "connector:chat:explore";
+  // every injected row is a binding. The built-in free-exploration binding is
+  // the slot the active account mirrors into.
+  //
+  // The row NAME is `bindingServerName(slot)`, not `connector:<slot>`: dsh
+  // rejects colons in MCP server names, so the ledger moved to a folded
+  // slug+hash and `slotForServerName` refuses legacy colon names outright
+  // ("those rows are dead on this dsh" — test-mcp-server-name.mjs). Ask the
+  // generator instead of hardcoding a hash: a re-fold must not turn this file red.
+  const EXPLORE_ROW = bindings.bindingServerName("chat:explore");
 
   // No credential ⇒ nothing to inject (warning path), the template intact, and
   // the retired global row is gone even though mcp.json still carries it.
@@ -408,7 +419,8 @@ test("3.2 the connector injects as the built-in binding row, not a global row", 
 
 test("2.3 registry and connector inject independently in one patch write", async () => {
   const email = "both-inject@x.test";
-  const EXPLORE_ROW = "connector:chat:explore";
+  const bindings = await import("../connector-bindings.js");
+  const EXPLORE_ROW = bindings.bindingServerName("chat:explore"); // 同上：名字由生成器给
   connectorCredentials.store({ email, token: PAT });
   registryCredentials.store({ email, token: REG_TOKEN });
   extensionStore.addMcpServer({

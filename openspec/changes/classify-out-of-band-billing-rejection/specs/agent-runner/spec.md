@@ -56,3 +56,29 @@ The `turn_ended` payload of a failed turn SHALL carry an `error_kind` drawn from
 
 - **WHEN** a turn succeeds
 - **THEN** its `turn_ended` carries neither `error_kind` nor any other new field
+
+### Requirement: The probe judges the credential the child actually bills with
+
+The zero-spend probe SHALL send the credential the child itself uses, not the runner's routing key. For a dsh child that credential lives in its private home's credentials store, and it can differ from anything the runner records — a per-cell account token, or an env-sourced ref the route store knows nothing about. A probe that answers about a different key SHALL NOT be treated as evidence about this child.
+
+A gate response that refuses the key for a billing-side reason SHALL be a rejection, with a reason distinct per cause, so "the subscription lapsed" is never reported as "the balance ran out".
+
+#### Scenario: A stale home credential is the one probed
+
+- **WHEN** the private home's credentials store holds a key that differs from the key the spawn recorded, and the turn fails with a rejection shape
+- **THEN** the probe sends the home's key, the divergence is said once in the log, and the verdict describes that key
+
+#### Scenario: A lapsed subscription parks
+
+- **WHEN** the probe answers 403 with the gate's no-active-subscription code
+- **THEN** the role parks with a subscription-specific reason, distinct from an invalid key and from an exhausted balance
+
+#### Scenario: An ACP child has no home and is unchanged
+
+- **WHEN** the role runs on the ACP lane, whose key reaches the child through the credential env
+- **THEN** the probe sends the recorded key and the behaviour is exactly as before this requirement
+
+#### Scenario: A healthy key still does not park
+
+- **WHEN** the probe's key is accepted by the gate
+- **THEN** the role is not parked, whatever the turn's error shape was

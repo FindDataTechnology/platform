@@ -750,7 +750,7 @@ export function createPackRegistry({ file }) {
     // `category` filters the curation column; `author` (the viewer's own
     // email, enforced by the route) widens the unlisted clause so the creator
     // console sees their unpublished packs too.
-    list({ search = "", tag = "", category = "", domain = "", author = "", page = 1, pageSize = 50, viewer = null, locale = "zh" } = {}) {
+    list({ search = "", tag = "", category = "", domain = "", author = "", page = 1, pageSize = 50, viewer = null, locale = "zh", includeUnlisted = false } = {}) {
       const size = Math.min(Math.max(1, Number(pageSize) || 50), 100);
       const pageNum = Math.max(1, Number(page) || 1);
       // Locale track (add-pack-locale-tracks D2/D3): a non-zh request overlays
@@ -764,7 +764,8 @@ export function createPackRegistry({ file }) {
       // coerces author to the viewer's email, but the registry defends the
       // invariant on its own — a stranger's author filter still hides
       // unlisted packs.
-      const widenUnlisted = Boolean(author) && (author === viewer?.email || viewer?.admin === true);
+      const widenUnlisted =
+        (Boolean(author) && (author === viewer?.email || viewer?.admin === true)) || includeUnlisted === true;
       const where = [widenUnlisted ? "1 = 1" : "p.unlisted = 0"];
       const params = [];
       // Private packs: owner sees their own; nobody else's (admin listing goes
@@ -1558,7 +1559,7 @@ export function registerPackRoutes(app, {
   app.get("/api/packs", (req, res) => {
     const user = authRead(req);
     if (!user) return rejectUnauthenticated(req, res);
-    const { search = "", tag = "", category = "", domain = "", author = "", page, pageSize } = req.query;
+    const { search = "", tag = "", category = "", domain = "", author = "", page, pageSize, includeUnlisted } = req.query;
     const payload = registry.list({
       search: String(search),
       tag: String(tag),
@@ -1571,6 +1572,11 @@ export function registerPackRoutes(app, {
       // your own authorship, and the route's identity is the only source.
       author: author === "" ? "" : user.email,
       page, pageSize,
+      // The curation board reads the whole catalogue, unlisted included. The
+      // flag is honoured only for an admin — anyone else gets the ordinary
+      // listing even if they hand-craft the query (visibility is not
+      // negotiable from the client side).
+      includeUnlisted: includeUnlisted === "1" && isAdmin(user),
       viewer: { email: user.email, admin: isAdmin(user) },
       // Display locale (add-pack-locale-tracks B): explicit ?locale= first,
       // then Accept-Language's first tag, then zh. A zh (or absent) request
@@ -2501,6 +2507,12 @@ export function registerPackRoutes(app, {
     }
 
     let out;
+    // Declared OUT here because the response body below reports it. While this
+    // was declared inside the try, every deploy threw `ReferenceError:
+    // deploymentBindings is not defined` while building the response — and
+    // because the route swallows handler rejections (withDeployLock), the
+    // request never answered at all instead of failing loudly.
+    let deploymentBindings = null;
     try {
       // Fleet host map (fix-fleet-host-occupancy): occupancy grouped by
       // physical backend host — legacy untagged agents share the default
@@ -2523,7 +2535,6 @@ export function registerPackRoutes(app, {
       // token lands in deployment_secrets (value platform-side). A failure never
       // fails the deploy: an unresolved binding is reported, not fatal.
       const connectorBindings = {};
-      let deploymentBindings = null;
       try {
         const mintTargets = [...servingIds];
         deploymentBindings = await mintDeploymentBindings({
@@ -2652,7 +2663,18 @@ export function registerPackRoutes(app, {
     return next;
   };
   app.post("/api/packs/:id/versions/:version/deploy", express.json({ limit: "64kb" }), (req, res) => {
-    void withDeployLock(String(req.params.id), () => deployHandler(req, res));
+    // The handler is async but this route never returns it to express, so an
+    // escaping rejection does NOT reach express's error handling — it vanishes,
+    // and the caller waits forever on a response nobody is going to send. That
+    // is exactly how a one-line `ReferenceError` inside the handler became five
+    // tests hanging for 90s each (12% of the unit lane) with no error anywhere.
+    // Fail loudly: log the cause and answer 502 if nothing was sent yet.
+    void withDeployLock(String(req.params.id), () => deployHandler(req, res)).catch((err) => {
+      console.error(`[packs] deploy handler failed for ${req.params.id}:`, err?.stack || err?.message || err);
+      if (res.headersSent) return;
+      const status = Number.isInteger(err?.status) && err.status >= 400 ? err.status : 502;
+      res.status(status).json({ error: err?.message || "deploy failed" });
+    });
   });
 
   // The deployer's own billing state (add-agent-platform-ops D3; revised by

@@ -1828,14 +1828,17 @@
     }
   },
   "facetShell": {
-    "tabs": {
+    "entries": {
       "intro": "Introducción",
-      "packs": "Agentes",
-      "mcp": "Servicios MCP",
-      "mine": "Mis agentes",
-      "curate": "Curaduría",
-      "docs": "Docs",
-      "studio": "Studio"
+      "packs": "Mercado de agentes",
+      "mcp": "MCP y habilidades",
+      "docs": "Guía",
+      "studio": "Estudio de creación"
+    },
+    "account": {
+      "menuLabel": "Cuenta",
+      "mine": "Mis publicaciones",
+      "curate": "Operación de contenido"
     },
     "langLabel": "Idioma",
     "packsFootnote": "Navegación anónima; inicia sesión para publicar y suscribirte. Uso de la CLI:",
@@ -1846,17 +1849,17 @@
       "retry": "Reintentar el inicio de sesión",
       "dismiss": "Cerrar"
     },
-    "loggedInAs": "Sesión iniciada como {{email}}",
-    "studioTitle": "Studio"
+    "loggedInAs": "Sesión iniciada como {{email}}"
   },
   "facetDocs": {
-    "title": "Documentación",
+    "title": "Guía",
     "subtitle": "Todo lo necesario desde un id de agente hasta una instalación funcionando: instalar, conectar y crear.",
     "packageNote": "Paquete CLI publicado:",
     "nav": {
       "install": "Instalar",
-      "mcp": "Acceso MCP",
-      "create": "Crear"
+      "mcp": "Conectar",
+      "create": "Crear",
+      "site": "Mapa del sitio"
     },
     "install": {
       "title": "Instalar un agente",
@@ -1880,23 +1883,39 @@
     "clients": {
       "claude-code": {
         "label": "Claude Code",
-        "body": "Las habilidades se instalan como instantánea de versión; con una clave de llamada guardada, las referencias MCP del agente pueden escribirse en su configuración MCP nativa."
+        "body": "Las habilidades se instalan como instantánea de versión; con una clave de llamada guardada, las referencias MCP del agente pueden escribirse en su configuración MCP nativa.",
+        "pitfall1": "El nivel de usuario escribe ~/.claude.json; solo --project escribe el .mcp.json del proyecto: los dos no se ven entre sí.",
+        "pitfall2": "Una entrada MCP solo aplica a sesiones nuevas; una sesión abierta sigue con la configuración anterior."
       },
       "cursor": {
         "label": "Cursor",
-        "body": "Las habilidades van al directorio de habilidades de Cursor; las entradas MCP se escriben en el archivo de configuración propio de Cursor."
+        "body": "Las habilidades van al directorio de habilidades de Cursor; las entradas MCP se escriben en el archivo de configuración propio de Cursor.",
+        "pitfall1": "Hay que reiniciar Cursor para que vuelva a leer el directorio de habilidades.",
+        "pitfall2": "~/.cursor/mcp.json y el .cursor/mcp.json del proyecto son archivos distintos: instalar a nivel de usuario no sirve a nivel de proyecto."
       },
       "zcode": {
         "label": "ZCode",
-        "body": "Las habilidades van al directorio de habilidades de ZCode; las entradas MCP se escriben en la configuración CLI de ZCode."
+        "body": "Las habilidades van al directorio de habilidades de ZCode; las entradas MCP se escriben en la configuración CLI de ZCode.",
+        "pitfall1": "La entrada va bajo mcp.servers en ~/.zcode/cli/config.json, no en un mcpServers de nivel superior.",
+        "pitfall2": "Las habilidades nuevas las descubre la siguiente sesión; la actual no las ve."
       },
       "codex": {
         "label": "Codex CLI",
-        "body": "Las habilidades van al directorio de habilidades de Codex; las entradas MCP se escriben como TOML en la configuración de Codex."
+        "body": "Las habilidades van al directorio de habilidades de Codex; las entradas MCP se escriben como TOML en la configuración de Codex.",
+        "pitfall1": "La entrada MCP es TOML (~/.codex/config.toml), no JSON.",
+        "pitfall2": "Escribir [mcp_servers.<name>] con sintaxis JSON rompe todo el archivo de configuración."
       },
       "gemini-cli": {
         "label": "Gemini CLI",
-        "body": "Las habilidades van al directorio de habilidades de Gemini CLI; las entradas MCP usan su forma httpUrl."
+        "body": "Las habilidades van al directorio de habilidades de Gemini CLI; las entradas MCP usan su forma httpUrl.",
+        "pitfall1": "El campo es httpUrl, no url; una clave equivocada falla en silencio con una lista de herramientas vacía.",
+        "pitfall2": "Reinicia Gemini CLI tras el cambio o la nueva configuración no se carga."
+      },
+      "workbuddy": {
+        "label": "WorkBuddy",
+        "body": "Las habilidades van al directorio de habilidades de WorkBuddy; la entrada MCP va a su propio mcp.json.",
+        "pitfall1": "El mcp.json de usuario solo acepta la clave de cabecera (clave de llamada wgk-); sin ella no hay reingreso silencioso.",
+        "pitfall2": "Habilidades y MCP viven bajo ~/.workbuddy, no bajo ~/.codebuddy."
       }
     },
     "mcp": {
@@ -1925,7 +1944,7 @@
       "routesTitle": "Tres vías de creación",
       "route1": "En 壹座: Ajustes → Agentes → Nuevo agente — compón habilidades, referencias MCP y personas como borrador.",
       "route2": "Conversión con un clic: convierte un preset propio en borrador de agente (Ajustes → Presets personalizados → Publicar), con un informe de lo transferido y lo pendiente.",
-      "route3": "Desde la consola del autor (#/mine): envía un manifest directamente al endpoint de publicación; los errores de validación aparecen tal cual.",
+      "route3": "Desde Mis publicaciones (#/mine): envía un manifest directamente al endpoint de publicación; los errores de validación aparecen tal cual.",
       "disciplineTitle": "Disciplina de publicación",
       "versions": "Cada publicación añade una versión inmutable; cada versión puede llevar una nota breve (≤500 caracteres).",
       "subscribe": "Suscribirse e instalar son dos actos: la suscripción se registra en el mercado; la instalación toma una instantánea de versión concreta.",
@@ -1943,6 +1962,35 @@
       "verified": "Verificación real",
       "note": "Cada celda se remite a un hecho del código o a un registro verificado.",
       "deepDoc": "Matriz completa con fuentes →"
+    },
+    "searchPlaceholder": "Buscar en esta guía",
+    "searchEmpty": "Sin coincidencias",
+    "searchResults": "{{count}} coincidencias",
+    "intentTitle": "Por dónde empiezo",
+    "intent": {
+      "install": "Solo quiero instalar un agente",
+      "publish": "Quiero publicar",
+      "mcp": "Quiero conectar MCP",
+      "site": "Explícame cómo funciona este sitio"
+    },
+    "site": {
+      "title": "Mapa del sitio",
+      "lead": "Para qué sirve cada entrada y qué camino tomar: esta sección trata del sitio, no de un cliente.",
+      "entries": {
+        "intro": "Qué hace el producto, por qué suscribirse e instalar son dos actos, y el inicio rápido en una línea.",
+        "packs": "Explora y busca agentes, lee el inventario completo, suscríbete o toma uno.",
+        "mcp": "Los servicios MCP y el catálogo de habilidades de la plataforma, cada uno con su superficie de herramientas.",
+        "docs": "Esta página: instalar, conectar, crear y dónde vive cada cosa.",
+        "studio": "Aparece al iniciar sesión: arma un borrador (habilidades / referencias MCP / roles), valídalo y publícalo.",
+        "mine": "En el menú de cuenta: gestiona los agentes que publicaste — versiones, visibilidad, retirada.",
+        "curate": "En el menú de cuenta (solo administradores): categoría, dominios, destacados y patrulla de cobertura en inglés."
+      }
+    },
+    "client": {
+      "configTitle": "Así se ve la configuración nativa",
+      "configNote": "Sustituye <server-name> y la clave de llamada por los tuyos; la CLI escribe este bloque por ti — editarlo a mano es solo para diagnosticar.",
+      "afterInstall": "Reinicia el cliente tras instalar: una sesión abierta no carga habilidades nuevas.",
+      "pitfallsTitle": "Errores frecuentes"
     }
   },
   "facetIntro": {
@@ -3178,6 +3226,23 @@
     }
   },
   "fleets": {
+    "credentialPack": {
+      "title": "Credenciales",
+      "needFills": "{{count}} por rellenar",
+      "ready": "Todo listo",
+      "connect": "Conectar",
+      "doorCustomerKey": "Puerta K · clave de cliente",
+      "doorMemberAssertion": "Puerta A · actúa como tú",
+      "doorThirdParty": "Terceros",
+      "doorUnclassified": "Sin clasificar",
+      "reasonFallback": "Hay que conectar primero",
+      "unknown": "{{count}} servicio(s) no están en el registro: no se puede juzgar",
+      "noCredential": "{{count}} servicio(s) no necesitan credencial",
+      "missingPacks": "{{count}} paquete(s) ya no están instalados aquí",
+      "unreadable": "Ilegible",
+      "loadFailed": "No se pudo leer el plan de credenciales: {{message}}",
+      "loading": "Calculando cuántas credenciales necesita este equipo…"
+    },
     "title": "Equipos de agentes",
     "create": "Crear equipo",
     "empty": "Aún no hay equipos de agentes: crea el primero",
@@ -3584,19 +3649,16 @@
     "sourceBlueprint": "Blueprint de origen"
   },
   "facetCurate": {
-    "title": "Panel de curaduría",
+    "title": "Operación de contenido",
     "subtitle": "La categoría y la destacada son de nivel de presentación (no afectan visibilidad, versiones ni instalabilidad); el uso proviene del agregado de la plataforma (últimos 7 días).",
-    "loading": "Cargando el panel…",
     "empty": "El panel está vacío por ahora — los agentes publicados aparecerán aquí.",
     "errorLoad": "Error al listar: {{message}}",
     "saved": "Guardado: {{name}}",
     "saveFailed": "Error al guardar: {{name}} — {{message}}",
-    "usageDegraded": "Fuente de uso no disponible (la curaduría no se ve afectada): {{message}}",
+    "usageDegraded": "Fuente de uso no disponible (la operación de contenido no se ve afectada): {{message}}",
     "unlisted": "no listado",
     "private": "privado",
     "usage": "{{users}} activos semanales / {{turns}} turnos",
-    "categoryPlaceholder": "slug de categoría (p. ej. legal)",
-    "setCategory": "Definir categoría",
     "feature": "Destacar",
     "unfeature": "Quitar destacado",
     "allPacks": "Todos",
@@ -3605,13 +3667,29 @@
     "unclassifiedCount": "Sin clasificar {{count}} / {{total}}",
     "lineResolved": "Línea: {{line}}",
     "domainsLabel": "Áreas",
-    "saveDomains": "Guardar áreas",
     "vocabUnavailable": "Vocabulario no disponible",
     "onlyGaps": "Solo huecos en inglés",
-    "coverageBadge": "en {{covered}}/{{total}}"
+    "coverageBadge": "en {{covered}}/{{total}}",
+    "searchPlaceholder": "Buscar por nombre",
+    "loadMore": "Cargar {{remaining}} más",
+    "loadingMore": "Cargando…",
+    "loadMoreFailed": "No se pudo cargar más: {{message}}",
+    "loadedOf": "cargados {{loaded}} / {{total}}",
+    "gapCount": "{{count}} faltantes",
+    "selectHint": "Elige un agente a la izquierda para editar aquí su categoría, dominios y destacado.",
+    "categoryLabel": "Categoría",
+    "categoryNone": "Sin categoría",
+    "categoryLegacy": "Valor guardado: {{value}}",
+    "featuredLabel": "Destacado",
+    "coverageLabel": "Cobertura en inglés",
+    "coverageFull": "Cobertura en inglés completa",
+    "usageNone": "Sin uso registrado en los últimos 7 días",
+    "dirty": "Cambios sin guardar",
+    "save": "Guardar",
+    "saving": "Guardando…"
   },
   "facetMine": {
-    "title": "Mis agentes",
+    "title": "Mis publicaciones",
     "subtitle": "Gestiona aquí lo que publicas: versiones, listado y visibilidad. La instalación en un entorno sigue siendo una función de 壹座 (Ajustes → Agentes → Míos). Los agentes públicos con contrato de servicio pasan al catálogo de 万星 — los desplegadores externos los ejecutan con turnos medidos y tu participación se acumula automáticamente.",
     "loading": "Cargando tus agentes…",
     "empty": "Nada publicado aún — usa el cuadro de publicación de abajo.",
@@ -4232,8 +4310,8 @@
     },
     "market": {
       "subtitle": "Adquiere y gestiona capacidades: agentes, herramientas, habilidades, complementos",
-      "openStudio": "Abrir Studio",
-      "installed": "Packs instalados en esta máquina"
+      "openStudio": "Abrir el estudio de creación",
+      "installed": "Agentes instalados en esta máquina"
     }
   },
   "hub": {
@@ -4298,7 +4376,7 @@
     },
     "agents": {
       "unavailableTitle": "Este despliegue no tiene mercado de agentes",
-      "unavailableBody": "No hay mercado conectado. Los paquetes ya instalados siguen en «Míos» y funcionan igual."
+      "unavailableBody": "No hay mercado conectado. Los agentes ya instalados siguen en «Míos» y funcionan igual."
     }
   }
 }
