@@ -114,8 +114,13 @@ test("deep links: doc / fork / new all seeded from search params; skills ride th
   assert.match(page, /searchParams\.get\("doc"\)/, "?doc= opens a document");
   assert.match(page, /searchParams\.get\("fork"\)/, "?fork= seeds from a pack");
   assert.match(page, /searchParams\.get\("new"\)/, "?new= mints one document");
-  // A reload of a seeded URL must not mint a second record.
-  assert.match(page, /navigate\(`\/studio\?doc=.*replace: true/, "seeded URLs canonicalize to ?doc= (no double mint)");
+  // A reload of a seeded URL must not mint a second record. The canonicalizing
+  // call goes through `go()` (overhaul-facet-shell-ia-and-space D4): a host
+  // embedding this page gets first refusal on the destination, so a direct
+  // `navigate(` here would bypass the host's router. Behaviour is unchanged —
+  // `go()` falls back to navigate when no host claims the URL — this assertion
+  // was still pinned to the pre-wrapper call letter.
+  assert.match(page, /go\(`\/studio\?doc=.*replace: true/, "seeded URLs canonicalize to ?doc= (no double mint)");
   // 4.3: skills live in the persisted content now — the bucket is editable and
   // the emit ports read the document (assembleManifest carries skills).
   assert.match(page, /\bshowSkills\b(?!=\{false\})/, "the skills bucket is enabled");
