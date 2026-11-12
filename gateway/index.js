@@ -32,6 +32,8 @@ import { rm } from "node:fs/promises";
 import { forwardedHeaders, machineHeaders, proxyHttp, proxyUpgrade } from "./proxy.js";
 import { decideMandateDoor, MANDATE_OWNER_HEADER, MANDATE_VERDICT_PATH } from "./mandate-door.js";
 import { decideInputRequestDoor, INPUT_REQUEST_MCP_PATH, INPUT_REQUEST_OWNER_HEADER } from "./input-request-door.js";
+import { registerLineExchange } from "./line-token-exchange.js";
+import { createSub2apiClient } from "../lib/sub2api-admin.js";
 import { createMpAuth } from "./mp-auth.js";
 import { createMpBindings } from "./mp-bindings.js";
 import { renderBindCodePage } from "./mp-bind-page.js";
@@ -1423,6 +1425,35 @@ app.post(INPUT_REQUEST_MCP_PATH, (req, res) => {
       layoutHeader: layoutStore.headerValue(),
     }),
   });
+});
+
+// ── 门 K 换票（converge-line-identity-and-keys 7.1）─────────────────────────
+// 客户拿词元 sk- 换一枚 aud=目标线、带 source、≤10 分钟的 JWT；线侧只做离线
+// JWKS 验签。**这个接缝必须在 cell-proxy 兜底之前**（同 mandate/input-request
+// 两道机器门的先例）：兜底要求用户身份，而换票的调用方恰恰没有会话。
+//
+// 开关关闭时 `registerLineExchange()` 挂 0 条路由——不是返回 404，是路径不存在。
+// 这是验收原文「开关关闭时网关行为与现状一致」唯一可靠的实现方式：现行网关按设计
+// 剥掉调用方 Authorization，改成发币是行为变更，必须显式开。
+//
+// 钥匙校验复用 lib/sub2api-admin.js 那份客户端（与萬星 A2A 同一套
+// findUserByKey + probeKeyLiveness）：同一份凭据两个读者必须共用解析。
+const lineExchangeSub2api = createSub2apiClient();
+registerLineExchange(app, {
+  verifyCaller: async (key) => {
+    // 计费面没配 admin key = 没人能回答"这把钥匙是谁"。返回 503 让线走自有轨，
+    // 不能回 401——那会让客户以为钥匙坏了去重贴。
+    if (lineExchangeSub2api.degraded()) return { ok: false, status: 503 };
+    const probe = await lineExchangeSub2api.probeKeyLiveness(key);
+    if (!probe.ok) {
+      // 探活打不通（status 0）= 上游不可达，仍是 503；2xx 之外的上游判定
+      // （INVALID_KEY / INSUFFICIENT_BALANCE / …）是 401，交给调用方对号。
+      return { ok: false, reason: "invalid_credential", status: probe.status === 0 ? 503 : 401 };
+    }
+    const holder = await lineExchangeSub2api.findUserByKey(key);
+    if (!holder) return { ok: false, reason: "unresolved_credential" };
+    return { ok: true, userId: holder.userId, email: holder.email ?? null };
+  },
 });
 
 app.use(async (req, res) => {

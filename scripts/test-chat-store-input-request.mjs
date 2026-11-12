@@ -100,6 +100,8 @@ test("落终态同时把终态与答案记进 settled 投影（工具可能先�
   assert.deepEqual(state().settledInputRequests.ir_1, {
     state: "answered",
     values: { nickname: "冒烟-123" },
+    // 卡片在工具返回前没有 requestId，靠这条把终态领回去（2026-11-11 e2e 实测）。
+    toolCallId: undefined,
   });
   // 会话切换要一并清掉：settled 是「本视图的投影」，不是跨会话的历史。
   reset();

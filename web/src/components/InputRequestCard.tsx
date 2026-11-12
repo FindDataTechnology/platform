@@ -236,7 +236,12 @@ function InputRequestCardBase({ block }: Props) {
   // 超过 harness 的 MCP 调用超时（实测 dsh 侧 60s 就返回 Request timed out），
   // 那时工具已经返回，卡片却仍该可填。行是唯一真源，回合状态不是。
   const isPending = live !== null;
-  const settled = requestId ? (settledMap[requestId] ?? null) : null;
+  // settled 与 live 用同一套认领：工具还没返回时没有 requestId，只能按 toolCallId
+  // 找到「这次调用提的那张卡」的终态（否则收敛后仍停在只读的「等待填写」）。
+  const settled =
+    (requestId ? settledMap[requestId] : null) ??
+    Object.values(settledMap).find((r) => r.toolCallId && r.toolCallId === block.id) ??
+    null;
   const activeCard = live?.card ?? card;
 
   const [values, setValues] = useState<Record<string, unknown>>(() =>

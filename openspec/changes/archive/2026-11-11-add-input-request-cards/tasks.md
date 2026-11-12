@@ -51,9 +51,24 @@
       owner 答 200 answered / 二次作答 409 且答案未被覆盖。即 spec 的「应答人受归属校验」与
       「先答者生效」在生产上成立。（注：pod 内 loopback 无身份**读**会命中内部桥，属 cell 自己
       子进程的信任域，与 cron/actions 桥同一姿态；作答/取消对内部调用方明确 403。）
-      **仍缺两件事**：(a) 浏览器冒烟 `scripts/verify-live-input-request.mjs` 登录被拒——`.env` 里的
-      `aloadtree@gmail.com` 口令失效（Logto 回「Incorrect account or password」），需一枚有效测试账号；
-      (b) ACP 真机：需要一个部署显式配了 `INPUT_REQUEST_MCP_URL` / `_TOKEN` / `_OWNER_EMAIL` 的 agent
-      （runner descriptor 不带部署者邮箱，见 design 的 Open Questions）。两条都齐才算真正关单。
+      **已证之五（浏览器冒烟，2026-11-11，生产 sha-d35b79b）**：`scripts/verify-live-input-request.mjs`
+      全绿——`card is pending ✓` → `empty submit blocked by validation ✓` → `submitted 冒烟-…` →
+      `request settled ✓` → `summary shows the answer ✓` → `不依赖 userQuestions seam ✓` →
+      `PASS — fd-prod input-request round verified end to end`。即真实模型（deepseek-v4.1-flash）
+      自己调 `mcp__input-request__request_input`、真实作答、真实回灌，全程不经 harness 的问询 seam。
+      阻挡它的一次平台故障也定位并修掉了：平台把该模`contextWindow` 声明成 128000，而 cell 的标准
+      聊天挂 720 个 MCP 工具（提示词 ≈15.9 万 token）⇒ dsh/pi-ai 的 `clampMaxTokensToContext` 把
+      输出预算压到 128 个 token，回合只吐一小段推理就 `stopReason=length` 静默结束
+      （实测真实窗口 ≥1,000,038 token，见 `fix(llm)` 提交 cc9fd6a96）。
+      **已证之六（ACP 传输面，2026-11-11 深夜，生产镜像 sha-f34ed77 内，临时库不碰线上数据）**：
+      在 pod 里直接 mount 生产镜像的 `server/input-request-http.js`，用真 MCP client 打
+      `/api/mcp/input-request/mcp`——`无 owner → 400` / `错令牌 → 401` / `initialize → 200` /
+      `tools/list = [request_input]` / `tools/call` 落行 `state=pending` → 由另一进程按 owner 作答 →
+      工具返回 `{state:"answered", values:{who:"acp-proof"}}`，行落 `answer={"who":"acp-proof"}`。
+      即 ACP 的 http 挂载（鉴权、工具面、建行、长轮询、回传）在产物里全通。
+      **仍缺**：(b) ACP 真机——需要一个部署显式配了 `INPUT_REQUEST_MCP_URL` / `_TOKEN` /
+      `_OWNER_EMAIL` 的 agent（runner descriptor 不带部署者邮箱，见 design 的 Open Questions；
+      平台侧当前也未配 `INPUT_REQUEST_MCP_TOKEN`，故实测端点返 404 not_configured，属 fail-closed 设计）。
+      要让 runner-carried 的 ACP agent 自动拿到 owner，需 registry descriptor 增 `deployer_email`。
 - [x] 6.3 多实例水合：请求在实例 A 提出、实例 B 作答，验证=两端状态一致且只有一份答案
 - [x] 6.4 回归：`test-user-questions-host.mjs`、action-gate 套件、fleet 核心套件零 diff

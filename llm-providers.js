@@ -44,7 +44,7 @@ export const RESERVED_IDS = new Set(["volces"]);
 // well-known ids the selector can offer immediately. The real discovered list
 // arrives later via dsh-llm's discoverModels() (out of scope for the CRUD path).
 const DEFAULT_MODELS = [
-  { id: "deepseek-v4-pro", name: "DeepSeek V4 Pro", contextWindow: 128000, maxTokens: 8192 },
+  { id: "deepseek-v4-pro", name: "DeepSeek V4 Pro", contextWindow: 1_000_000, maxTokens: 8192 },
 ];
 
 // ── Model family metadata (add-llm-model-discovery, design D5) ───────────────
