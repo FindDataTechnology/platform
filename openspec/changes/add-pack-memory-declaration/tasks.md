@@ -53,7 +53,11 @@
 ## 3. 读面：四列 + executed
 
 - [x] 3.1 `server/knowledge-profile.js` 增四列输出 — **读轴已完成**：`describeKnowledgeProfile()` 返回 `declared / inherited_from / effective / executed`，另加 `shadowed_by`（整段替换顶掉声明时）；`EXECUTED_READ_KEYS` 只含 `scope`、`budget`（本仓唯一消费方是 fleet-context 注入梯子），process 轴的 executed 仍待 pack 声明面落地后由根仓语义透传
-- [x] 3.2 坏声明不回落 — 读轴已验证：`describeKnowledgeProfile({read:{scope:"nonsense"}})` 返回 `ok:false` 且 `rows` 为 `undefined`（不留一张填满默认值的表，那会被读成「一切正常」）。process 子键部分待 pack 面落地
+- [x] 3.2 坏声明不回落 — 两条轴都已验：
+  - **读轴**：`describeKnowledgeProfile({read:{scope:"nonsense"}})` 返回 `ok:false` 且 `rows` 为 `undefined`（不留一张填满默认值的表，那会被读成「一切正常」）
+  - **process 轴**（`fd-memory`，提交 `fb2e98b`）：写入面会拒坏文档，所以坏行只可能来自带外（旧版本/手改/恢复）。**先实测再有代码**——直接往存储写 `{distil:"off", promote_after:"lots"}` 后读面报 `rows.distill.effective="on"`（意图消失）与 `rows.promote_after.effective="lots"`（不可解析却被当生效值），正是规格禁止的两条。修法：`normalizePolicyPartial()` 保合法键、只丢非法键；读面给**两个标记**——未知键无行可挂，只能进顶层 `stored_invalid`（level+key+code+message）；值非法会进到行里，故行上带 `invalid`，其 effective 不可被当成生效值。健康行不带标记（噪声检查单独断言）
+  - **注入对照**：把读面的校验摘掉 → 该用例变红；还原 20/20、fd-memory 全仓 249/249。`resolvePolicy` 刻意未动（调度器与共享 fixture 逐字节依赖它），上报只在建表处做
+  - paas 读面 `...doc` 透传，`stored_invalid` 无需第二处改动即可到 console（路由套件 7/7）
 - [x] 3.3 未执行子键明示 — **行计算已完成**（`lib/pack-memory.js` 的 `memoryRows()` / `unexecutedMemory()`，算法逐行镜像根仓 `memory_decl.resolve_effective`，不在这里另发明一套）：七个子键各一行四列；`cold_after_days: 90` → `declared=90, effective=90, executed=false` 且进 `unexecutedMemory()` 清单；`distill: off` → `executed=true`；`distill: "inherit"` 当作「继续往上找」而不是一个取值（落到下一层 `deployment`）。
   - **判据落在共享 fixture 上**，不落在「我认为该是这样」上：`check-memory-vocabulary-parity.mjs` 第 5 段把 4 个 fixture 用例的 `expect` 行与 `not_executed` 逐字段比对（16 条断言），与 Python / TS 两份实现吃的是同一份契约
   - **两次注入对照**：把 `inherit` 当普通取值 → fixture 用例与直接探针同时变红；把 `executed` 恒为 true → 11 条 divergence、exit 1（正是本变更要防的「声明冒充生效」）；还原后 exit 0
