@@ -44,3 +44,30 @@
 
 - [x] 3.1 `openspec validate harden-acp-credential-channel --strict` 绿
 - [x] 3.2 归档后 `openspec validate harness-adapter --type spec --strict` 复验（本条只触及该能力）
+
+## 6. 发布事故与返工（2026-11-12 15:4x–16:0x）
+
+**发生了什么**：守卫本身没问题（纯新增文件 + registry 一处调用，单测 7/7、回归 24/24），但出片用的是**本分支 HEAD**，
+而本分支 `agent-runner/manager.js:69` 从 `./compose.js` 导入了 `billingKeyFromHome`——这个导出只存在于主线，
+本分支既没有它、也没有任何地方用它（纯多余导入）。于是镜像 `sha-ee757d0` 起来即崩：
+
+```
+SyntaxError: The requested module './compose.js' does not provide an export named 'billingKeyFromHome'
+```
+
+两台 runner 同时 crash-loop（`agent-runner-serving` / `agent-runner-c`，各 Error 重启 2 次）。
+
+**止血**：GitOps `5e14425` 把两台 runner 的 tag 回退到 `sha-4091381`（上一版在跑的片），Argo 同步后两台
+`1/1 Running`，`https://platform.finddatatech.cloud/api/config` 200。中断窗口 ≈ 4 分钟（15:47 滚上去 → 15:51 回滚完成）。
+
+**根因（我自己的）**：这行导入来自我 11-12 00:44 的提交 `69d83dc48`——改 manager.js 导入行时把主线那版整行带了进来，
+而分支的 `compose.js` 是旧的、没那个导出。它从那时起就是坏的，只是**没有任何一道闸看过「模块能不能加载」**。
+
+**为什么闸没拦住**：出片前我跑的是 `test-acp-adapter`(4/4) 与 `test-harness-adapter`(20/20)——两套都不 import
+manager.js；镜像仓的 `CI` lint 车其实**报了同一行**（`manager.js:69 noUnusedImports`），我把它当成「别人的历史欠账」
+放过了。教训：**lint 报「未使用导入」时，先问它为什么在那儿**——那一行正是崩溃点。
+
+**返工**：①删掉那个多余导入（`c6aa49618`，`node -e import('./agent-runner/manager.js')` 由 FAIL 变 OK，
+`test-agent-runner` 73/73）；②新增 `scripts/test-runner-modules-load.mjs`——把 `agent-runner/` `lib/` `gateway/`
+下每个模块都 import 一遍，让 Node 的链接器当判官（126 tests 绿；把坏导入放回去 → 1 fail 并指名那句话，还原后复绿）；
+③重出片前**先在节点上用镜像跑一次模块加载**，绿了才碰 GitOps。
