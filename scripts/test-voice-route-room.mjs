@@ -30,6 +30,7 @@ function boot() {
   const dataRoot = fs.mkdtempSync(path.join(os.tmpdir(), "voice-route-room-"));
   const app = express();
   const woken = [];
+  const settles = [];
   const zhiyu = registerZhiyuRoutes(app, {
     dataRoot,
     resolveUser: () => null,
@@ -42,7 +43,10 @@ function boot() {
       woken.push({ memberId: member.id, ref: member.ref, text });
       return { text: `（答复）${text}` };
     },
-    settleTurn: null,
+    // Billing recorder (task 5.2): attribution must not reach the usage key.
+    settleTurn: async (member, meta) => {
+      settles.push({ memberId: member.id, usageId: meta?.usageId, minutes: meta?.minutes });
+    },
     // No sweeper/SSE timers: the process must exit when the test ends.
     startTimers: false,
     voiceRoute: createVoiceRoute(),
@@ -75,7 +79,7 @@ function boot() {
       .filter((m) => m?.meta?.event === "route_decision")
       .map((m) => ({ kind: m.meta.kind, reason: m.meta.reason }));
 
-  return { zhiyu, store, room, owner, mine, theirs, woken, say, decisions, close: () => zhiyu.close?.() };
+  return { zhiyu, store, room, owner, mine, theirs, woken, settles, say, decisions, close: () => zhiyu.close?.() };
 }
 
 test("没有 meta.capture 的消息照旧广播给所有席位（零行为变化）", async () => {
@@ -150,9 +154,41 @@ test("点名仍然赢：@别人的助手 + 归属本人 → 叫被点名的那�
   }
 });
 
+test("归属不改可见性、也不改计费键的形状（只改叫醒几个席位）", async () => {
+  const a = boot();
+  const b = boot();
+  try {
+    await a.say("预算怎么样");
+    await b.say("预算怎么样", { streamId: "dev-owner", mode: "per_stream", declaredMemberId: OWNER });
+
+    // 1) Visibility: every stored row in both rooms is "shared" — attribution
+    //    is a routing signal, never a visibility lever.
+    const vis = (t) => [...new Set(t.store.messagesAfter(t.room.id, 0, { limit: 1000 }).map((m) => m.visibility))];
+    assert.deepEqual(vis(a), ["shared"]);
+    assert.deepEqual(vis(b), ["shared"]);
+    assert.deepEqual(vis(a), vis(b), "归属不得改变任何一行的可见性");
+
+    // 2) Billing key shape: `zyr-<room>-<seq>-<seat>`, with the guest/private
+    //    suffix chosen by sender kind and visibility — not by attribution.
+    const shape = /^zyr-[^-]+-\d+-[^-]+$/;
+    for (const t of [a, b]) {
+      assert.ok(t.settles.length > 0, "应当有结算调用");
+      for (const s of t.settles) {
+        assert.match(s.usageId, shape, "计费键不得出现归属标记（guest/private 后缀只由发送者与可见性决定）");
+        assert.equal(typeof s.minutes, "number");
+        assert.ok(s.minutes >= 1);
+      }
+    }
+    // 3) The only difference is HOW MANY seats were billed — that IS routing.
+    assert.equal(a.settles.length, 2, "无归属：两个席位各结算一次");
+    assert.equal(b.settles.length, 1, "有归属：只有本人席位结算一次");
+  } finally {
+    a.close();
+    b.close();
+  }
+});
+
 test("反证：把 voiceRoute 去掉，同一段带证据的消息退回广播", async () => {
-  // The seam's absence must be what changes the outcome, not the message shape —
-  // otherwise this file would be testing the fixture.
   const dataRoot = fs.mkdtempSync(path.join(os.tmpdir(), "voice-route-off-"));
   const woken = [];
   const zhiyu = registerZhiyuRoutes(express(), {
