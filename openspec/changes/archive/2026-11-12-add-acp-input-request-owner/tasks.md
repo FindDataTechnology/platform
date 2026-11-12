@@ -164,4 +164,12 @@
 ## 5. 规格与归档
 
 - [x] 5.1 `openspec validate add-acp-input-request-owner --strict` 绿
-- [ ] 5.2 归档后 `input-request-cards` 的归属要求与 `a2a-agent-serving` 的 descriptor 要求各自多一条场景
+- [x] 5.2 归档后 `input-request-cards` 的归属要求与 `a2a-agent-serving` 的 descriptor 要求各自多一条场景
+      **已落（2026-11-12 14:0x）**：`openspec/specs/input-request-cards/spec.md` 的「应答人受归属校验」
+      现有 3 条场景（原 1 条「分享会话不能代我拍板」+ 新「ACP agent 的请求归属其部署者」「无归属来源时不给工具」）；
+      `openspec/specs/a2a-agent-serving/spec.md` 的「Deploy action composes registry-native assets」
+      现有 13 条（原 12 条 + 新「Deploy records the deployer identity」，并写明键名是 `metadata.deployer_email`、小写）。
+      归档时顺带补了两处规格瑕疵：①原 delta 里「The deployer budget override lands in the descriptor」只有标题没有
+      WHEN/THEN（`--strict` 不查场景体，靠人眼才发现），已补；②descriptor 键名原文写成 `deployerEmail`（JS 入参名），
+      与线上实际写出的 `deployer_email` 不一致，已按实现改正。归档后两个能力各自 `--strict` 复验：
+      `input-request-cards is valid`、`a2a-agent-serving is valid`（只剩「Requirement text is very long」的既有 INFO）。
