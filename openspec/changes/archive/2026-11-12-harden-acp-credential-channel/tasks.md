@@ -89,3 +89,30 @@ manager.js；镜像仓的 `CI` lint 车其实**报了同一行**（`manager.js:6
   读回：token 已消失、`ANTHROPIC_BASE_URL` 与 `model` 保留、权限 0600。即「spawn 前剥凭据」在生产路径上真的会发生。
 - 收尾：探测脚本与临时目录已删；目录重扫凭据 **0 命中**；`settings.json` 回到 0600 / 114 字节的干净形状；
   平台 `api/config` 200，两台 runner 15 分钟内零回合（未打扰在跑任务）。
+
+## 7. 第二处回归与修法（2026-11-12 17:3x，镜像 `sha-14869a1`）
+
+**发现**：`sha-c3b9391` 上产并零重启之后，我按「声明的闸到底有没有生效」复核，在运行中的 pod 里查
+`grep -c answerAgentRequest /app/agent-runner/harness/acp.js` → **0**。即：本分支出的片子里没有 ACP 权限门
+（入站 `session/request_permission` 被静默丢弃 → 工具永不执行 → 回合挂到 200s+）。也就是说这条修复
+**一直只活在 main 上，从没进过任何一片**。
+
+**为什么会这样（比崩溃更难发现）**：出片用的是**本分支 HEAD**，而本分支落后 main 的 `agent-runner/`
+（acp.js 41 行、manager.js 64 行、compose.js 24 行、config.js 13 行、index.js 12 行）。崩溃那次是「导入名不存在」，
+这次是「main 的修复不在分支上」——同一个根因的两种表现：**分支与 main 的差集会被镜像原样带到生产**。
+
+**修法**：`git merge origin/main`（b3de2d0d8 → 合并提交 `9bbe3d1ed`）。不整文件覆盖，因为分支在 manager.js 上
+有 17 行自己的归属判定改动，覆盖会丢。唯一冲突是 `scripts/test-acp-credential-channel.mjs`（add/add），
+取分支版（夹具已是 gitleaks 干净的假值）——用 `git show HEAD:<path> > <path>` 解，不用 `git checkout --`（项目禁）。
+合并后：`acp.js 权限门=2`、`registry 守卫=2`、`billingKeyFromHome` 导入与导出一致、`acp/manager` 均 LOAD OK；
+模块加载闸 130/130、acp+harness 适配器 24/24、agent-runner 73/73、凭据守卫 7/7。
+
+**上产（`sha-14869a1`）**：源 paas `9bbe3d1ed`；快照 `14869a1`；ccr digest
+`sha256:e3ea97a1bd6c70ff947c2624983ed7c5b8e4742a71d7ffcef1f86eef7a747b3b`（skopeo 17:27Z，与节点验过的 hkccr digest 一致）。
+**动 GitOps 前的节点预验（五条，全绿）**：manager 加载 OK、`acp.js` 权限门 2 处、`request_permission` 已处理、
+`acp-config-dir.js` 在片内、`registry.js` 已接线。GitOps `859d53c`（先 rebase 到他人新提交 `d6c6323` 再推）；两台 runner
+`1/1 Running`、零重启；**in-pod 复核两台都是 `gate=2 guard=yes`**。
+
+**功能实证（对准坏的那个本身）**：在 pod 内用与生产同一份 env 起一个 ACP 适配器，让它跑一个**必须用 Bash** 的回合
+（`echo GATE-OK101`）→ **59s 返回 `{"text":"GATE-OK101"}`**。修前这种回合会永久挂住——所以这条证明权限门真的在应答，
+而不是「文件里有那个函数」。探测脚本与工作目录跑完即删；平台 `api/config` 200。
