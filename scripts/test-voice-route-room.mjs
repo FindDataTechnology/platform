@@ -188,6 +188,38 @@ test("归属不改可见性、也不改计费键的形状（只改叫醒几个�
   }
 });
 
+test("待确认后人工确认：发出去的是那句原文，不是改派理由", async () => {
+  // The spec's acceptance path is 「落「需要确认」，等一次人工选择后才发送」— so
+  // confirming a needs_confirmation row must deliver the ORIGINAL utterance to
+  // the chosen seat. Sending the operator's reason string instead would make the
+  // agent answer a note about the reassignment rather than the question asked.
+  const t = boot();
+  try {
+    const row = await t.say("预算怎么样", { streamId: "room-mic", mode: "mixed" });
+    assert.equal(t.decisions()[0].kind, "needs_confirmation");
+    assert.deepEqual(t.woken, [], "确认之前谁都不叫");
+
+    const out = await t.zhiyu.router.reassignDispatch({
+      room: t.store.roomGet(t.room.id),
+      triggerSeq: row.seq,
+      targets: [t.mine.id],
+      reason: "由房间所有者手动改派",
+      by: OWNER,
+    });
+    assert.equal(out.ok, true, "待确认的行必须可以被人工确认");
+    assert.equal(t.woken.length, 1, "确认后只叫被选中的席位");
+    const prompt = t.woken[0].text;
+    assert.match(prompt, /预算怎么样/, "发出去的必须包含那句原文");
+    assert.doesNotMatch(
+      prompt.split("最新一条来自")[1] ?? "",
+      /由房间所有者手动改派/,
+      "「最新一条」不能是改派理由——那会让席位去回答一条关于改派的说明",
+    );
+  } finally {
+    t.close();
+  }
+});
+
 test("反证：把 voiceRoute 去掉，同一段带证据的消息退回广播", async () => {
   const dataRoot = fs.mkdtempSync(path.join(os.tmpdir(), "voice-route-off-"));
   const woken = [];
