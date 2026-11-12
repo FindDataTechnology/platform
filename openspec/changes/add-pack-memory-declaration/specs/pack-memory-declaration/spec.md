@@ -84,16 +84,28 @@ pack 内的每个 agent 条目 SHALL 可声明自己的 `memory` 块，按 agent
 - **WHEN** 团队物化生成的 agent 定义被检查
 - **THEN** 其中没有任何取值为 `private`/`shared` 的存储位置字段
 
-### Requirement: 处理策略落地为该团队的记忆服务策略
+### Requirement: 处理策略落地为记忆根的策略
 
-团队实例由 pack 落地时，pack/agent 声明的 `process` 轴 SHALL 编译为该团队在记忆服务中的 policy（部署默认之上的一层），并通过既有幂等写入路径落地；团队归档 SHALL 清理对应行。
+团队实例由 pack 落地时，pack/agent 声明的 `process` 轴 SHALL 编译为该 pack **记忆根**的策略（部署默认之上的一层），并通过既有幂等写入路径落地；声明撤销或团队归档 SHALL 清理对应行。
+
+落地的粒度 SHALL 与存储粒度一致，MUST NOT 假装比存储更细：成员的记忆命名空间是 `d/<pack>/<agent>`（根 = `d-<pack>`），因此策略的自然作用域是 pack 记忆根，而不是某一个 fleet 行。当同一个 pack 被不同所有者各落地一个团队时，这些团队共享同一个记忆根，策略也共享——这是记忆中台既有的属性。读面 SHALL 显示策略所在的根键，使调用方看得出作用域；MUST NOT 把它呈现为「仅影响本合同」。
 
 `process` 中尚无执行方的子键 SHALL 被如实标为未执行，MUST NOT 呈现为已生效。
 
 #### Scenario: 落地即生效
 
 - **WHEN** pack 声明 `process.distill: off` 并落地为一个团队实例
-- **THEN** 该团队成员的记忆服务策略读到 off，且蒸馏不再对该团队发生
+- **THEN** 该 pack 记忆根的策略读到 off，该团队成员的蒸馏不再发生
+
+#### Scenario: 作用域与存储粒度一致
+
+- **WHEN** 两个不同所有者各自用同一个 pack 落地一个团队
+- **THEN** 两者共享同一个记忆根与同一份策略，读面显示的根键相同——不会出现「同一根下两份相反的策略」
+
+#### Scenario: 撤销后不留残行
+
+- **WHEN** 团队的来源 pack 被卸载，或团队归档
+- **THEN** 该 pack 记忆根的策略行被清理，蒸馏等行为回到部署默认
 
 #### Scenario: 未执行子键不冒充生效
 
