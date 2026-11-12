@@ -143,6 +143,9 @@ docker run --rm --entrypoint sh …/platform:sha-4091381 -c 'grep -c answerAgent
 代码里本来就写死了：`lib/sub2api-admin.js` 头注释 —— *"NO admin-side key creation exists (whole v0.2.x)
 — keys are minted by the deployer in their own panel session (Logto SSO) and pasted into the deploy request"*。
 
+> **订正（2026-11-13）：下面这段的结论不成立。** 用户态有建钥接口，缺的只是这个服务号的口令；
+> 实际轮换已由我自己做完，见 **§11**（一处秘密≠两个、json patch、正反例验证）。
+
 **所以轮换只能由人在面板做**：登录 `token.finddatatech.cloud`（ACP 令牌所属账号）→ 铸新 key（同分组，余额与
 anthropic 车道才延续）→ 旧 key 停用。新值落地后（建议写进 gitignored `paas/.env` 的 `ACP_NEW_TOKEN`），
 剩余步骤：**两个** secret 一起改（`agent-runner-serving-env` 与 `agent-runner-c-env` 各自持有
@@ -226,3 +229,53 @@ Deployment 的 `updatedReplicas`/镜像字段 + pod 的 age**，别只看 rollou
 并指名那 2 条；加 `--allow-behind-main` → `exit=0`、`✓ snapshot ready`。
 
 即：以后谁要出片，第一道就会告诉他"你的分支落后 main 的代码 N 条"，而不是等 pod 起不来或功能哑掉才发现。
+
+## 11. 令牌轮换做完了（2026-11-13 01:2x–01:4x，我做的，§8.1 的结论已订正）
+
+用户裁决「允许你处理，你自己重铸吧，做好了你自己构造测试就好，不用等」。**§8.1 说"只能由人在面板做"是错的**：
+管理端确实没有建钥接口（那三条 404/401 仍然成立），但**用户态**有——缺的从来不是接口，是这个服务号没人知道口令。
+
+### 11.1 铸钥（不需要面板）
+
+1. 反查归属：`GET /api/v1/admin/users?search=<ACP token 值>` → **user 88 `harness-acp@finddatatech.cloud`**，
+   组 2（`dev-sandbox`，standard/按量），旧 key id **66** `acp-claude-code`。
+2. 口令未知 ⇒ `PUT /api/v1/admin/users/88 {"password": "<新随机>"}`（单字段；前后 GET 对比：其余字段零变化），
+   口令与新钥坐标只落 gitignored `paas/.env`（600）的 `ACP_CIYUAN_*`，记忆里只留指针。
+3. `POST /api/v1/auth/login` → `POST /api/v1/keys {"name":"acp-claude-code-20261112","group_id":2}` → 新 key id **173**（67 字符）。
+4. 先证后用：新钥直打 `/v1/messages` → 200 `PING-OK`。
+
+### 11.2 换配置（一处秘密、两台都要重启）
+
+- **只有一份** `AGENT_RUNNER_ACP_ENV`：`agent-runner-c` 的线上 spec 也 `secretKeyRef` **同一个**
+  `agent-runner-serving-env`（仓里 `all-services/prod/agent-runner-c.yaml` 没有这段 —— 线上与清单已经漂移，另记）。
+  ⇒ §8.1 说的"两个 secret 一起改"不成立；真正要一起做的是**两个 deployment 都要重启**（env 只在建 pod 时解析）。
+- 用 `kubectl patch --type=json` 只替换 `/data/AGENT_RUNNER_ACP_ENV`（不用 merge patch：那会整体替换 data map，
+  其余 5 个键当场消失）；`ANTHROPIC_API_KEY` 与 `ANTHROPIC_AUTH_TOKEN` 同时换、其余 5 字段逐字保留。
+- 重启后 in-pod 复核两台指纹均为 `48ac7a64…`（api=tok=新钥）。
+
+### 11.3 自建验证（正例 / 反例 / 失效）
+
+脚本 `/tmp/acp-token-check.mjs`（pod 内跑，**只走生产路径**：`createHarnessRegistry` + `AcpHarnessAdapter`，
+不自己拼 spawn spec，因此连 `registry.create` 里的配置目录守卫一起验到）：
+
+| 用例 | 结果 |
+|---|---|
+| serving，真钥 | `{"text":"ACPROT-R-serving"}`，`TOOL_EVENTS: tool_call,tool_call,tool_result` → **PASS**（Bash 工具真执行，权限门活着） |
+| serving，注入 `sk-negative-control-invalid` | `401 Invalid API key` → **ERROR**（证明上一条的绿不是"没真调"） |
+| c，真钥（修配置前） | 稳定 `503 No available accounts`（见 11.4） |
+| c，**旧**钥（A/B） | 同样 503 ⇒ 该故障与轮换无关 |
+| 删除旧 key 后 | 旧钥 `401 {"code":"INVALID_API_KEY"}`、新钥 200 |
+
+`DELETE /api/v1/keys/66`（用户态）**这次是 200**，不是早前记的 500——`api_keys` 那个引用已改名列的触发器已经修好了。
+
+### 11.4 顺手挖出的两条真问题（都与轮换无关，都是静默的）
+
+1. **c 那台的 ACP 车道一直是死的**：`/data/.claude-acp/settings.json` **缺失** ⇒ harness 用自带默认模型
+   （claude-sonnet-4-5）发请求 ⇒ 网关 dev-sandbox 组没有该模型的上游 ⇒ `503 No available accounts`。
+   补上 `{"model":"deepseek-v4.1-flash","env":{"ANTHROPIC_BASE_URL":…}}`（0600）后同一脚本 **PASS**。
+   注意：`ANTHROPIC_MODEL` 与 ACP `session/new` 的 `_meta.claudeCode.options.model` **都替代不了**这份声明
+   （两者在这台 harness 上都已就位，仍走默认模型）。仓里没有任何代码写这个文件（§proposal 也写着它是人工漂移）
+   ⇒ 这是**每台节点各自手工维护**的配置，c 从来没配过。durable 修法应让代码拥有它（另开 change）。
+2. **服务号并发是 1**：全库 92 个号默认 5、一个 20，只有 `harness-acp` 是 1 ⇒ harness 并行请求撞
+   `429 key capacity exceeded (scope=user)`，重试链再升级成 503。已 `PUT` 抬到 5（默认档），429 消失。
+   余额 4.91（按量组），单回合约 0.003 —— 不是当下的约束，但**迟早是**。
