@@ -41,6 +41,11 @@
 - [ ] 4.3 两方向行为验证（借记忆服务实测，不是只查库） — 验收：① 部署默认 off + 团队声明 on → 该团队蒸馏游标推进；② 部署默认 on + 团队声明 off → 游标不动。判据取目标团队自己的 `distill_state` 行
 - [ ] 4.4 回退 — 验收：清空该团队 policy 行后 4.3 两个场景回到部署默认决定，无需改代码
 
+## 4.5 三方一致性闸门
+
+- [x] 4.5 一条命令证明三处实现同词表 — `scripts/check-memory-vocabulary-parity.mjs`：词表六项逐项比对（读取真实 Python 模块，不在本仓复述第四份）、fixture 双向（8 份被接受 / 5 份被拒且指同一键）、pack 面与注入面 enum 相等、`own` 两面都拒。**两次注入验证**：根仓加回 `own` → 1 条 divergence、exit 1；paas 关掉地址检查 → 4 条 divergence、exit 1
+  - **过程中抓到的假绿**：fixture 里没有 `store.home` 用例（两个解析器没有 store 轴，存储由身份解析），所以把地址检查改成 `if (false)` 时闸门**仍然全绿 exit 0**。补了 8 条直接探针（地址四形态 / own / 预算 / authority / 拼错键）后同一注入变 4 red
+
 ## 5. 兼容与收口
 
 - [ ] 5.1 不声明 `memory` 的 pack — 验收：安装、导出、预览三条路径的输出与变更前逐字节一致（比对文本）。**部分已验证**：`scripts/test-knowledge-profile.mjs` 29 条既有用例全绿（含缺省即默认、缺省 profile 重新物化）
