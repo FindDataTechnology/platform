@@ -216,8 +216,8 @@ db.replaceDocumentChunks("doc-zh", "框架报告.md", search.chunkText(ZH));
   assert.ok(v2 === null || v2.length === 0, "v2 存在时也不得残留");
 
   // 场景 B：启动回填幂等——第二次不得产生重复切块
-  const before = db.countTotalChunks();
-  const n1 = search.backfillChunks();
+  const _before = db.countTotalChunks();
+  const _n1 = search.backfillChunks();
   const mid = db.countTotalChunks();
   const n2 = search.backfillChunks();
   const after = db.countTotalChunks();

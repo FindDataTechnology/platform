@@ -33,13 +33,13 @@ before(async () => {
 });
 
 function mkFleet(id, inputPolicy = null) {
-  const fleet = fdb.createFleet({ id, name: id, ownerEmail: "owner@example.com" });
+  const _fleet = fdb.createFleet({ id, name: id, ownerEmail: "owner@example.com" });
   if (inputPolicy !== null) fdb.updateFleet(id, { inputPolicy });
   return fdb.getFleet(id);
 }
 
 function mkMember(id, fleetId, inputPolicy = null) {
-  const m = fdb.createMember({
+  const _m = fdb.createMember({
     id,
     fleetId,
     title: id,
