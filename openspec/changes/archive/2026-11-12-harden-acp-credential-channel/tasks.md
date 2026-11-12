@@ -197,3 +197,22 @@ Deployment 的 `updatedReplicas`/镜像字段 + pod 的 age**，别只看 rollou
 **§9.1 上产当片的再证（19:2x）**：工具回合在 `sha-c580986` 的**运行中 pod** 上重跑一次（`echo C580OK`，必须用 Bash）→
 `ELAPSED_MS: 72065`、`{"text":"C580OK"}`、`TOOL_RAN: true`；探针与工作目录、`-tmp-gate2-ws` 会话目录跑完即删；
 配置目录凭据 0 命中、`settings.json` 仍 0600/114 字节。即「权限门 + 配置目录守卫」在这片上是活的，不是只在上一片。
+
+## 10. 把共因变成闸（2026-11-12 19:4x）
+
+今天两台 runner 的两次事故是同一个根因的两种表现：**从落后 main 的特性分支出片**。
+一次是分支多了一个 main 没有的导入（起不来，响的），一次是分支少了 main 的权限门（起得来，哑的）。
+两次都靠我"记得先 merge"——这不是机制。
+
+已把它做进 `scripts/make-public-snapshot.mjs`（出片第一道）：
+
+- 判据：`git rev-list --count <REF_SHA>..origin/main -- agent-runner lib server gateway web/src miniapp facet
+  db.js server.js task-engine cron pack-store dsh-bridge`。只比**会被打进镜像的代码树**，docs/openspec 豁免。
+- 非零 → 打印落后的前 10 条提交 + 两条事故的名字 + 修法（`git merge origin/main`），**exit 1**。
+- 逃生口：`--allow-behind-main`（刻意复现旧 ref 时用）、`SNAPSHOT_SKIP_FRESHNESS_CHECK`（CI 用）。
+- 无 `origin/main` 的裸克隆 → 打一行 `⊘ skipped` 并继续，不假红。
+
+**正反例（都在真实仓库上跑的）**：当前分支落后 2 条（main 的 miniapp 工作）→ 默认 `exit=1`
+并指名那 2 条；加 `--allow-behind-main` → `exit=0`、`✓ snapshot ready`。
+
+即：以后谁要出片，第一道就会告诉他"你的分支落后 main 的代码 N 条"，而不是等 pod 起不来或功能哑掉才发现。
