@@ -70,6 +70,20 @@
 
 - [ ] 4.1 部署一个 harness=`acp-claude-code` 的 agent（runner 已 allowlist，`/opt/harness-acp/node_modules/.bin/claude-code-acp` 在镜像里）
 - [ ] 4.2 让该 agent 真实调用一次 `request_input`：卡片出现 → 作答 → 工具返回 `{state:"answered"}`，全程无 `asks`/`userQuestions` 依赖
+      **真机路径的限制（2026-11-12 02:40 查清，未完成）**：同步 A2A 回合**在设计上就拒绝问询**——
+      `agent-runner/a2a.js:131` 注释原文「No answerer on a synchronous turn: the harness declines
+      any ask at once (caller-cannot-answer)」，所以用 `message/send` 打一个 ACP agent 永远看不到
+      真卡片。要验必须从**有应答人的交互面**发起（cell 聊天 / 舰队回合）。
+      同一次排查还查清两件会影响验收的事：
+      ① 现役 5 个 `acp-claude-code` 条目全部 `enabled=false`；其中 3 个挂在 `runner-c`，而
+         `runner-c` 的 `AGENT_RUNNER_ACP_COMMANDS` 是 **UNSET**——它根本托管不了 ACP，
+         一旦启用就会以 `UNSUPPORTED_HARNESS` 失败；另 2 个在 `runner-serving` 上的条目是
+         10-14 的陈旧探测项（无 proxy_pass_url）。
+      ② 这些条目建于 `deployer_email` 之前，descriptor 里没有该键 ⇒ owner 解析为空 ⇒
+         即便托管得了，runner 也不会挂 `input-request` 这一行（fail-closed 符合设计）。
+         所以真机验收需要一个**新部署**（deploy 会写下 deployer_email）或显式配部署级兜底邮箱。
+      已做即还原：启用过 `/packs/harness-adapter-probe-20261014/acp-side`（runner-serving 上确实
+      起来了：`serving … on :8796`、`proxy http://100.64.0.8:8796`），查清上述限制后已 `enabled=false` 收回。
 - [ ] 4.3 归属校验正反例：owner 能答、陌生人 403（照 `scripts/verify-inpod-input-request-authz.mjs` 的形状扩到 ACP）
 - [ ] 4.4 勾掉 `archive/2026-11-11-add-input-request-cards/tasks.md` 的 6.2(b) 备注
 
