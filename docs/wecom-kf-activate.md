@@ -221,6 +221,60 @@ node server/archive/kf/cli.mjs reply uXXXX --file ./报价单.xlsx --confirm
 
 ---
 
+## 4.2 客户发来的附件怎么读
+
+客户在微信里发的报价单、营业执照、清单，正文全在附件里。**附件下载成功 ≠ 内容可读**：
+官方只给 `media_id`、不给文件名，落盘时是 `.bin`。所以系统在落盘后按**内容**判类型并抽成纯文本。
+
+**不用你做任何配置**：配了 `KF_MEDIA_DIR`（附件下载）就会自动抽。升级前已经在盘上的存量附件，
+跑一次回填即可（不重新下载）：
+
+```bash
+node server/archive/kf/cli.mjs extract          # 回填存量附件（幂等，可重复跑）
+node server/archive/kf/cli.mjs show <消息id>     # 看某条消息的附件正文
+```
+
+**能读的类型**（靠内容判定，与文件后缀无关）
+
+| 类型 | 判定依据 | 解析器 |
+|---|---|---|
+| xlsx / docx / pptx | ZIP 容器里的主条目名 | officeparser |
+| xls / doc | OLE 复合文档里的流名 | officeparser |
+| pdf | `%PDF` 魔数 | pdf-parse |
+| txt / csv | 前 8KB 无二进制字节 | 无（直接解码） |
+| 图片 / 语音 / 视频 / 其他 zip | — | 不抽（`unknown_kind`） |
+
+**上限**（都不可由调用方绕过）
+
+| 项 | 值 |
+|---|---|
+| 单个附件抽取输入 | ≤ 20MB |
+| 落库正文 | 20000 字符（超出标 `truncated`，`chars` 仍是原文真实长度） |
+| 单次抽取墙钟 | 15 秒（超时记 `timeout`，不拖住拉取） |
+| 单条附件进 agent 的正文 | 4000 字符（超出标 `truncated`） |
+
+**读法**
+
+- 检索：`cli.mjs search 含税单价` 会命中附件正文，结果标 `matchedIn: "attachment"`；
+- 单条：`cli.mjs show <消息id>`；
+- HTTP：`GET /api/archive/kf/attachment?messageId=<id>`（纯查库，不下载、不解析文件）；
+- agent 输入：`kfAgentInput` 给带附件的消息挂 `attachment{status,kind,chars,truncated,text}`。
+
+**抽取状态怎么读**（`kf_media.extract_state`；它与下载状态 `state` 是两列，互不影响）
+
+| 值 | 含义 | 该怎么办 |
+|---|---|---|
+| `done` | 已抽出正文 | 正常 |
+| `unknown_kind` | 判不出类型（图片/音视频/无主条目的 zip） | 正常，不是故障 |
+| `empty` | 解析成功但没有文字（扫描件、空表） | 需要 OCR 才能读，本版本不做 |
+| `no_extractor` | 运行环境没有解析器 | 见下面的 sidecar 说明 |
+| `timeout` / `error` | 超时 / 解析失败 | 已留 `extract_error`，可手工清 `extract_state` 后重跑 `extract` |
+
+> **纯 sidecar 形态**（只拷 Node 标准库文件、不装 npm 包）没有办公文档解析器：附件照常下载、
+> 消息照常入库，抽取状态是 `no_extractor`，txt/csv 仍可读。要读 Excel/PDF 请用平台形态。
+
+---
+
 ## 5. 三条不要做的事
 
 1. **不要把后台那串数字当 `open_kfid`。** 会得到 `95000`，而且报错看起来像权限问题。

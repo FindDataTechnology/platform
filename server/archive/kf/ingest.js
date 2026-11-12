@@ -31,6 +31,8 @@ import {
   pendingKfCustomers,
   markKfCustomer,
   upsertKfCustomer,
+  getKfAttachmentText,
+  getKfMediaExtractState,
 } from "./store.js";
 
 export const KF_WINDOW_DAYS = 3;
@@ -318,9 +320,51 @@ export async function runKfPullCycle({
  * 复用存档通道的 `filterForAgentInput`：只有 `peer` 留下。
  * kf 这里系统事件特别多（进入会话、会话结束、撤回、接待人员变更），
  * 不过滤就会让 agent 对着"客户已进入会话"写一段回答。
+ *
+ * 附件另算：kf 的 `file` 消息正文是空串（`parse.js` 里写明官方不给文件名），
+ * 所以客户发来一份报价单，不补附件正文的话 agent 看到的是一条**空消息**。
+ * 这里给带附件的消息补上 `attachment`，并**如实说明状态**——没抽出来就说没抽出来，
+ * 不能伪装成"客户什么都没说"。
  */
-export function kfAgentInput(db, { conversationId, limit = 50 } = {}) {
+export const AGENT_ATTACHMENT_MAX_CHARS = 4000;
+
+export function kfAgentInput(
+  db,
+  { conversationId, limit = 50, attachmentMaxChars = AGENT_ATTACHMENT_MAX_CHARS } = {},
+) {
   const rows = listKfMessages(db, { conversationId, limit: Math.min(400, limit * 3) });
   const { kept, dropped } = filterForAgentInput(rows);
-  return { messages: kept.slice(0, limit), dropped };
+  const messages = kept.slice(0, limit).map((msg) => withAttachment(db, msg, attachmentMaxChars));
+  return { messages, dropped };
+}
+
+/** 给单条消息挂上附件正文（有界）。无附件的消息原样返回。 */
+function withAttachment(db, msg, maxChars) {
+  if (!msg.mediaId && !msg.mediaType) return msg;
+
+  const stored = getKfAttachmentText(db, msg.id);
+  if (stored) {
+    const cap = Math.max(1, Number(maxChars) || AGENT_ATTACHMENT_MAX_CHARS);
+    const truncated = stored.text.length > cap;
+    return {
+      ...msg,
+      attachment: {
+        status: "extracted",
+        kind: stored.kind,
+        chars: stored.chars || stored.text.length,
+        truncated: truncated || stored.truncated,
+        text: truncated ? stored.text.slice(0, cap) : stored.text,
+      },
+    };
+  }
+
+  const media = getKfMediaExtractState(db, msg.id);
+  return {
+    ...msg,
+    attachment: {
+      status: media?.extractState || "not_extracted",
+      kind: media?.kind || null,
+      reason: media?.extractError || null,
+    },
+  };
 }

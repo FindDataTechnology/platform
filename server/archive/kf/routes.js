@@ -18,8 +18,11 @@ import { kfInbox } from "./inbox.js";
 import { replyWindow } from "./reply.js";
 import {
   ensureKfSchema,
+  getKfAttachmentText,
   getKfConversation,
+  getKfMediaExtractState,
   kfCoverageReport,
+  kfExtractionCompletion,
   kfMediaCompletion,
   listKfMessages,
   searchKfMessages,
@@ -132,7 +135,44 @@ export function createKfRoutes(app, ctx = {}) {
     }),
   );
 
-  router.get("/media", guard((db) => ({ ok: true, ...kfMediaCompletion(db) })));
+  router.get(
+    "/attachment",
+    guard((db, req) => {
+      const messageId = String(req.query.messageId || "").trim();
+      if (!messageId) return { ok: false, status: 400, error: "缺少 messageId" };
+
+      const stored = getKfAttachmentText(db, messageId);
+      if (stored) {
+        const maxChars = clamp(req.query.maxChars, 20000, 20000);
+        const text = stored.text.length > maxChars ? stored.text.slice(0, maxChars) : stored.text;
+        return {
+          ok: true,
+          messageId,
+          kind: stored.kind,
+          chars: stored.chars,
+          truncated: stored.truncated || text.length < stored.text.length,
+          text,
+        };
+      }
+
+      // 没正文要说清是哪一种：压根没附件 / 还没落盘 / 落盘了没抽出来。
+      // 一律回 200 带空串会让调用方以为"客户发了个空文件"。
+      const media = getKfMediaExtractState(db, messageId);
+      if (!media) {
+        return { ok: false, status: 404, error: "这条消息没有附件记录", messageId };
+      }
+      return {
+        ok: false,
+        status: 200,
+        messageId,
+        state: media.extractState || (media.state === "pending" ? "not_downloaded" : "not_extracted"),
+        kind: media.kind,
+        reason: media.extractError || null,
+      };
+    }),
+  );
+
+  router.get("/media", guard((db) => ({ ok: true, ...kfMediaCompletion(db), extraction: kfExtractionCompletion(db) })));
 
   /**
    * 调度状态：最后一轮什么时候跑的、成没成、连续失败几次。
