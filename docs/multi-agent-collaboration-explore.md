@@ -642,8 +642,52 @@ E3 说明：这是**顺序掩护的地雷，不是当前故障**。任何调用�
   但同一条线也会打到"跑在更宽窗口模型上、本来能完成的合法回合"（131k–168k 被接受说明窗口因模型而异）。两类暂分不开。
 - **需要的外部输入**：决定"宁可错停 10 条伪成功、也要冒错停少数合法回合的风险"是否可接受（**产品取舍**）。
 - **最短观测窗口**：若开启，需 **≥2 个完整 UTC 日**（每天约 250–500 回合）才能同时看到：
-  ① 伪成功（`out=128` 且 `windowFull`）条数下降；② 合法回合被误停的条数（`detail.preempted` 且事后同岗位下一轮成功）。
-  不足 2 日时误停率会被单日噪声主导。
+  ① 伪成功（`out=128` 且 `windowFull`）条数下降；② 合法回合被误停的条数
+  （**注意：`detail.preempted` 这个字段不存在**——preempt 触发时 `detail` 由 `contextPressureDetail` 生成，
+  只有 `kind/contextPressure/overflow/windowFull/...`；要统计被停的回合请用
+  `error LIKE '%stopped early — context overflow%'`。原先这里写的 `preempted` 是设想，不是实现）。
+
+### L3 的前置：`windowFull` 为什么一直是 0（2026-11-11，**已修三层**）
+
+L3 的判据依赖 `detail.windowFull`。它从上线起 24h 内一条都没有——查下去发现是**三层断点叠加**，
+每层都是真缺陷，而且都不是"样本没到"：
+
+| 层 | 缺陷 | 证据 | 修法（镜像） |
+|---|---|---|---|
+| 1 | worker 车道重建 outcome 时丢了 `reported`/`contextWindow`/`inputTokens` | worker-slots ok 路径重建对象只带 usage/text/toolBlocks | 补三字段（`434ca37`） |
+| 2 | **取数源头错**：用 `assistant/message.usage.input` 当窗口占用，而它是**单步增量**（实测 633–2,082）；真实提示词在 `platform/stream` 的 `usage.inputTokens`（同批 16k–124k） | 同一回合两处数值差 1–2 个数量级；拿增量比 0.95×窗口物理上永不成立 | 两者取高水位（`f680273`） |
+| 3 | **判定只写在成功路径**（`shapeTurnOutcome`），而塞满窗口的回合基本都在预算上失败 | 生产那条：trace 157,986/128,000=1.23，结算却是 `turn_budget_exceeded` 且无 `windowFull` | 收成单一 `isWindowFull(0.95)`，`timeoutError`/`contextPressureDetail`/`shapeTurnOutcome` 三处共用（`33cc242`） |
+
+**验收方式（不用等样本，也不往业务 cell 造任务）**：在**部署镜像内**用合成事件驱动真实代码，三段都通：
+
+```
+collectTurn  → lastInputTokens=157986（700 的增量不覆盖它）、isWindowFull=true
+shapeTurnOutcome（成功/结算路径）→ detail={"windowFull":true}
+timeoutError（生产那条行的真实出处）→ kind=turn_budget_exceeded、windowFull=true、
+                                      inputTokens=157986、contextWindow=128000
+```
+
+所以"产线仍 0 条"只剩样本问题（过线回合约占 15%，且新片后流量很低），**不再是接线问题**。
+
+**验收已通过（2026-11-10 22:31Z，镜像 `sha-33cc242`）**：`detail.windowFull` 已在产线落库 **3 条**，
+全部 `carrier=worker`（正是先修的那条车道）、全部 `status=failed`：
+
+| 时间(UTC) | kind | `inputTokens` | `contextWindow` | compactions |
+|---|---|---|---|---|
+| 21:56:52 | `context_overflow` | —（该路径只写布尔） | 128000 | 3 |
+| 22:09:12 | `turn_budget_exceeded` | **165094** | 128000 | 4 |
+| 22:11:02 | `turn_budget_exceeded` | **145934** | 128000 | 1 |
+
+修复后窗口（≥20:57Z）实测 `turns=19, windowFull=3, crossed=1, crossedNoFlag=0`
+——**每个过线回合都带了标记**，没有遗漏。修复前的 3 条历史行（16:45/17:53/19:43）仍无标记，
+与"旧代码不写该字段"一致，不作为缺陷。
+
+**一处口径说明**：`contextPressureDetail` 路径（第 1 条）只写 `windowFull: true` 而不带 `inputTokens`；
+`timeoutError` 路径（第 2、3 条）两者都写。布尔是契约，数字是附加证据——若要统一，后续可让前者也带数字。
+
+**附带方法（可复用）**：想知道某个 `detail` 键是不是"声明了但没喂过"，直接统计 24h 生产行里各键的出现次数。
+2026-11-11 那次的结果：394 回合（210 带 detail）中 `windowFull=0`、`degradedTo=0`，其余键都有量；
+`degradedTo=0` 经查是**正确行为**（6h 日志零降级事件，且它的两处赋值都紧跟写入 `detail`），不是缺陷。
 
 ---
 

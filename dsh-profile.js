@@ -27,6 +27,7 @@ import { fileURLToPath } from "node:url";
 import yaml from "js-yaml";
 import { atomicWriteTextSync, normalizeBaseUrl } from "./lib/persistence.js";
 import { effectiveMcpTools } from "./lib/pack-manifest.js";
+import { publishReportContracts } from "./server/report-contract.js";
 import { deriveFullModeToolScope, customPresetToolScope, capByOperatorFace } from "./lib/full-mode-tool-scope.js";
 import { OPERATOR_TOOL_FACES } from "./lib/operator-tool-face.js";
 import { describeInjectionSurface } from "./lib/injection-surface.js";
@@ -80,7 +81,14 @@ const DEEPSEEK_V4_CONTEXT_WINDOW = 1_000_000;
 
 const VOLCES_MODELS = [
   { id: "deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash", contextWindow: DEEPSEEK_V4_CONTEXT_WINDOW, maxTokens: 32768 },
-  { id: "deepseek-v4-pro", name: "DeepSeek V4 Pro", contextWindow: DEEPSEEK_V4_CONTEXT_WINDOW, maxTokens: 32768 },
+  // deepseek-v4-pro dropped (2026-11-11). Not a transient flap this time: a
+  // 48-hour usage_logs window had ZERO successful calls, and only one of six
+  // candidate accounts even maps it (the other five report model_not_supported);
+  // the single mapped account answers upstream 502. Keeping it in the baked
+  // roster is what let it be selected and die — the Models page list and the
+  // cell's generated profile roster were both pruned on the same day, so this
+  // line is the last shape holding it. Re-adding it belongs to the discovery
+  // mechanism (add-llm-model-discovery), not to a hand edit.
   { id: "cohere/north-mini-code:free", name: "Cohere North Mini Code (free)", contextWindow: 128000, maxTokens: 8192 },
   { id: "dots-studio/dots-3-note-preview:free", name: "Dots 3 Note Preview (free)", contextWindow: 128000, maxTokens: 8192 },
   { id: "liquid/lfm-2.5-2.6b:free", name: "Liquid LFM 2.5 2.6B (free)", contextWindow: 128000, maxTokens: 8192 },
@@ -626,6 +634,32 @@ const RUNTIME_NODE_MODULES = (() => {
   return APP_NODE_MODULES;
 })();
 
+/**
+ * Is `entry`'s PARENT still inside `moduleDir` once symlinks are resolved?
+ *
+ * The cleanup below deletes "stale" entries BY PATH, and a path is not a
+ * location: when any component between `moduleDir` and the entry is a symlink,
+ * `rmSync(join(moduleDir, pkg))` deletes in the tree on the FAR side. Measured
+ * 2026-11-11 — `~/.dsh/profiles/platform/node_modules/@deepseek-ai` was left
+ * EMPTY (every pinned package gone) while the unit-suite log showed only four
+ * unrelated assertion failures; the entry's parent was a link into another
+ * install.
+ *
+ * Returns false whenever containment cannot be PROVEN (dangling link, missing
+ * directory, unreadable path): refusing to delete on a guess is the point. A
+ * skipped cleanup only costs a re-link attempt; a wrong one costs somebody
+ * else's install.
+ */
+function resolvesInside(moduleDir, entry) {
+  try {
+    const root = realpathSync(moduleDir);
+    const parent = realpathSync(dirname(entry));
+    return parent === root || parent.startsWith(root + sep);
+  } catch {
+    return false;
+  }
+}
+
 function linkProfilePinnedModules() {
   const moduleDir = join(DSH_HOME, PROFILE_MODULE_DIR);
   // The deployment may hand the profile its WHOLE tree as one symlink — the
@@ -688,6 +722,12 @@ function linkProfilePinnedModules() {
         continue; // dangling — not ours to judge
       }
       if (target === appRoot || target.startsWith(appRoot + sep)) {
+        if (!resolvesInside(moduleDir, link)) {
+          console.warn(
+            `[dsh-profile] refusing to remove ${pkg} at ${link}: its parent resolves outside the profile module dir (delete-through-symlink guard)`,
+          );
+          continue;
+        }
         try {
           rmSync(link);
           console.log(`[dsh-profile] removed app-tree ${pkg} link from the deployment module dir (module-identity poison)`);
@@ -718,6 +758,14 @@ function linkProfilePinnedModules() {
         }
         if (same) continue;
       }
+      // NEVER delete through a symlinked component: the entry may live in another
+      // install (see resolvesInside).
+      if (!resolvesInside(moduleDir, link)) {
+        console.warn(
+          `[dsh-profile] refusing to clear ${pkg} at ${link}: its parent resolves outside the profile module dir (delete-through-symlink guard)`,
+        );
+        continue;
+      }
       try {
         rmSync(link, { recursive: true, force: true });
       } catch (err) {
@@ -727,6 +775,14 @@ function linkProfilePinnedModules() {
     }
     try {
       mkdirSync(dirname(link), { recursive: true });
+      // Same rule for the WRITE: linking into a directory that resolves outside
+      // moduleDir mutates the far side just like a delete would.
+      if (!resolvesInside(moduleDir, link)) {
+        console.warn(
+          `[dsh-profile] refusing to link ${pkg} at ${link}: its parent resolves outside the profile module dir (delete-through-symlink guard)`,
+        );
+        continue;
+      }
       symlinkSync(source, link, process.platform === "win32" ? "junction" : "dir");
       console.log(`[dsh-profile] linked ${pkg} into the profile node_modules (packaged resolution)`);
     } catch (err) {
@@ -2367,8 +2423,16 @@ export function writePresetsPatchSync({ dirs, default: defaultPreset = DEFAULT_A
     },
   ];
   atomicWriteTextSync(presetsPatchPath, yaml.dump(patch));
+  // Delivery contract (enforce-report-contract): the persona text is RIGHT HERE
+  // (defs[].persona) at the only moment it is authoritative. Publish the verdict
+  // into the process that will later settle these very turns, so settlement
+  // reads a fact instead of re-parsing prose (and does not depend on the catalog,
+  // which is empty in a live cell).
+  const contracts = publishReportContracts(defs);
+  const required = Object.values(contracts).filter((v) => v === "required").length;
   console.log(
-    `[dsh-profile] wrote preset overlay (registry default: ${defaultPreset}, ${presetRows.length} preset row(s)) → ${presetsPatchPath}`,
+    `[dsh-profile] wrote preset overlay (registry default: ${defaultPreset}, ${presetRows.length} preset row(s)) → ${presetsPatchPath}`
+    + `; report contracts: ${required}/${Object.keys(contracts).length} posts require a report`,
   );
   return presetsPatchPath;
 }
@@ -3162,9 +3226,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     console.assert(!catalogEntryPersona({ id: AGENT_ID, name: "自检官" }).includes("聚焦模式"), "non-pack persona must not");
     console.log("OK catalog persona focus note");
 
-    // Cleanup: no self-check pack root, preset dir, or DB survives.
+    // Cleanup: no self-check pack root or DB survives. (There is no preset DIR
+    // to remove any more: presets are rows in the preset overlay, not files —
+    // the old `rmSync(presetDir, …)` named a variable this script never declared
+    // and would have thrown on every self-check run.)
     sm.removePackSkills(PACK_ID);
-    rmSync(presetDir, { recursive: true, force: true });
     extensionStore.removeMcpServer("scope-extra");
     db.deleteInstalledPack(PACK_ID);
     // Leave the conventional full-mode patches behind.

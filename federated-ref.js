@@ -24,23 +24,48 @@ import { ownerKey } from "./registry-credentials.js";
 const TRACKS = new Set(["key", "assertion"]);
 
 // 每行一条。新增一条线 = 加一行，不加代码。
-// 参考线 lex：客户钥匙轨走词元；默认关闭，打开前行为与现状一致。
-export const FEDERATED_LINES = {
-  lex: {
-    refName: "lex",
-    line: "lex",
+//
+// K 轨（客户级）的每一行形状完全相同，只差四个字段，所以由 `keyTrackRow()` 生成
+// ——「同一实现的配置行」在这里是字面意思：lex 与 wire-customer 走同一段代码，
+// 差别全在配置里（refName / line / ownTrack / 话术）。哪天要加第三条线，仍是一行。
+//
+// 默认全关：未打开时 `entries()` 返回空数组，REFS 不多出条目，既有解析路径一个
+// 字节都不变（回滚手段就是关开关）。
+function keyTrackRow({ refName, line, ownTrack, missingReason }) {
+  return {
+    refName,
+    line,
     track: "key",
     keySource: "ciyuan-account",
     // 成员级动作的口径由线的 manifest 决定；这里只记录平台侧的期望。
     jitPolicy: "off",
     exchangeUrl: null,
     enabled: false,
-    // 该线的自有常命轨（lex PAT）。声明了它，平台凭据不可用时本 ref 的
-    // server 才允许保留（且仅当配置自身已带凭据，绝不发裸调用）——见 D5。
-    ownTrack: "lex-pat",
+    // 该线的自有常命轨：声明了它，平台凭据不可用时本 ref 的 server 才允许保留
+    // （且仅当配置自身已带凭据，绝不发裸调用）——见 D5。
+    ownTrack,
     staleEvent: "line_credential_stale",
+    missingReason,
+  };
+}
+
+export const FEDERATED_LINES = {
+  // 参考线 lex：客户钥匙轨走词元；自有常命轨是 lex PAT。
+  lex: keyTrackRow({
+    refName: "lex",
+    line: "lex",
+    ownTrack: "lex-pat",
     missingReason: "connect your Ciyuan key first — no live customer key for this line",
-  },
+  }),
+  // 柏讯客户面（wire-customer）：同一把词元钥匙，自有常命轨是 wdk- 数据面 key
+  // （`data_plane/auth.py` 双轨之一；它不承载成员身份，正好当客户级回退）。
+  // 注意它和 lex 的差别只有 ownTrack 与话术——这正是把两条线并进一份配置的意义。
+  "wire-customer": keyTrackRow({
+    refName: "wire-customer",
+    line: "wire",
+    ownTrack: "wdk",
+    missingReason: "connect your Ciyuan key first — no live customer key for this line",
+  }),
 };
 
 export class FederatedAssertionNotConfigured extends Error {
