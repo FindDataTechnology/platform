@@ -78,7 +78,7 @@ function sortedObject(obj) {
 function walk(value, path, hits) {
   if (!value || typeof value !== "object") return;
   if (Array.isArray(value)) {
-    value.forEach((item, i) => walk(item, `${path}[${i}]`, hits));
+    for (const [i, item] of value.entries()) walk(item, `${path}[${i}]`, hits);
     return;
   }
   for (const [key, inner] of Object.entries(value)) {

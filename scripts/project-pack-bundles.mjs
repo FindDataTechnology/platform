@@ -108,7 +108,7 @@ function assertSources(packs, { matrixVersion, dshCompat }) {
 }
 
 /** Everything the generator would write, as bytes — the only place that decides. */
-async function buildOutputs(root, packs, { dshCompat }) {
+async function buildOutputs(packs, { dshCompat }) {
   const yizpack = new Map(); // repo-relative path → Buffer
   const dsh = new Map(); // repo-relative path → string
   const listed = [];
@@ -154,7 +154,7 @@ async function main(argv) {
   const packs = loadSources(root);
   assertSources(packs, { matrixVersion, dshCompat });
 
-  const { yizpack, dsh, listText } = await buildOutputs(root, packs, { dshCompat });
+  const { yizpack, dsh, listText } = await buildOutputs(packs, { dshCompat });
 
   if (check) {
     const drift = [];
