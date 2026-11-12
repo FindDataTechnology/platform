@@ -86,6 +86,18 @@ function archiveDbPath() {
   return process.env.ARCHIVE_DB || path.join(storeDir("data"), "archive.db");
 }
 
+/**
+ * 巡检状态文件（差量投递的水位）。
+ *
+ * 与库同一个理由走 `storeDir("data")`：这是**跨轮次**才起作用的状态，落在容器层
+ * 就等于每滚一次版水位归零，下一轮把所有告警当"新出现"再投一遍——用户会收到已经
+ * 通知过的告警复读，而报告里没有任何异常。文件名用 `archive-patrol.json` 与库同卷，
+ * 导出/备份时一起带走。
+ */
+function patrolStatePath() {
+  return process.env.ARCHIVE_PATROL_STATE || path.join(storeDir("data"), "archive-patrol.json");
+}
+
 function openDb() {
   const file = archiveDbPath();
   if (file !== ":memory:") mkdirSync(path.dirname(path.resolve(file)), { recursive: true });
@@ -227,9 +239,9 @@ if (cmd === "activate") {
   //   3 = degraded（观测不完整，不敢下结论——不是"正常"）
   //
   // --deliver 时才真的投递，且只投「新出现」的告警码（差量）。状态默认落在
-  // data/archive-patrol.json，跨轮次才能做差量。
+  // storeDir("data")/archive-patrol.json，跨轮次才能做差量。
   const db = openDb();
-  const statePath = process.env.ARCHIVE_PATROL_STATE || path.join("data", "archive-patrol.json");
+  const statePath = patrolStatePath();
   const prev = readPatrolState(statePath);
   const deliver = process.argv.includes("--deliver") ? makeDeliver() : null;
   const out = await runPatrol({

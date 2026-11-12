@@ -57,6 +57,11 @@ find / -name 'libWeWorkFinanceSdk*' | wc -l → 0
 
 ## 四、要真正开闸，需要补什么
 
+**先说一个已经查出来的硬事实：读面没进线上配置。** 线上 cell 的 `platform-mcp-config`
+里 13 个 server，**没有 `archive`**——我们交付的只是 `mcp.example.json`（示例文件）。
+所以光开凭据，`archive_conversations / messages / search` 这三个工具**在 cell 里不会出现**。
+这是典型的「声明≠挂载」，第 ⑤ 条专门说它。
+
 两条通道在**平台 cell 内**的形态与 `docs/wecom-kf-activate.md` / `docs/archive-sidecar-activate.md`
 描述的「客户自己机器上的 sidecar」不同：那边是 env-file + systemd/docker-compose，这边是
 Deployment env + Secret。键名同一套（代码读的就是这些）：
@@ -83,6 +88,34 @@ Deployment env + Secret。键名同一套（代码读的就是这些）：
 
 顺序建议：**kf 先开**（只要三个键，验证的是 token 与解析），archive 后开（多一道私钥 + 出口 IP +
 员工同意，任一处不对 `activate --check` 会点名）。两者都先在单个 cell 上开、跑够一天再放大。
+
+### 4.0 第 ⑤ 件：把 archive 读面加进线上 mcp.json
+
+实测线上 `platform-mcp-config` 的 13 个 server 里没有 `archive`（有 connector / facet-market /
+paper-trading / wire-ops / lex-ops / wanxing-ops / fd-erp-ledger-mcp / actions / fleet …）。
+`mcp.example.json` 只是**示例**，不会自动进 cell。要读面生效，得往那个 configmap 的
+`mcp.json` 里加一条（与现有 stdio 型条目同形，例如 `actions` 就是
+`{"command":"node","args":["server/actions-mcp.js"]}`）：
+
+```json
+"archive": {
+  "command": "node",
+  "args": ["server/archive/mcp.js"],
+  "envRefs": ["ARCHIVE_DB"]
+}
+```
+
+注意两点：
+
+- **`envRefs` 里的 `ARCHIVE_DB` 必须在 platform deployment 上也有值**（第 ③ 条加的
+  `/data/data/archive.db`）。dsh 子进程会擦除形似凭据的环境名，`ARCHIVE_DB` 不属于那类，
+  但仍要显式转发才拿得到。
+- 这条可以在开凭据之前就加：库里没有数据时三个工具返回空列表（同意边界做在工具层，
+  没同意的会话列不出），不会报错、不会写库。而 `ARCHIVE_CORPID/SECRET` **不需要**给读面
+  ——读面只读本地库。
+
+kf 的读面不需要这一步：它的 7 条 GET 路由是 `createKfRoutes` 直接挂在 `server.js` 上的
+`/api/archive/kf`（已在线上 pod 里数出来 7 条），不走 mcp.json。
 
 ### 4.1 一个必须提前知道的差别：kf 自己会跑，archive 不会
 

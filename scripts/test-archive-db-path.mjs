@@ -95,3 +95,29 @@ test("显式 ARCHIVE_DB 优先于两者的默认值", () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("巡检状态文件同样走 storeDir：水位不掉在容器层（否则滚版后告警复读）", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "archive-patrolpath-"));
+  try {
+    const cwd = path.join(dir, "cwd");
+    const dataDir = path.join(dir, "persist");
+    for (const d of [cwd, dataDir]) execFileSync("mkdir", ["-p", d]);
+
+    // patrol 不需要 SDK/凭据就能判「观测不完整」，它一定会写状态文件
+    const env = { PATH: process.env.PATH, HOME: process.env.HOME, PLATFORM_DATA_DIR: dataDir };
+    try {
+      execFileSync("node", [CLI, "patrol"], { cwd, env, stdio: "pipe" });
+    } catch {
+      /* 退出码按 verdict 走，非 0 是预期；我们只关心状态文件落在哪 */
+    }
+
+    assert.equal(
+      existsSync(path.join(dataDir, "data", "archive-patrol.json")),
+      true,
+      "巡检水位必须落持久卷 —— 落在容器层＝每滚一次版就把所有告警当新的再投一遍",
+    );
+    assert.equal(existsSync(path.join(cwd, "data", "archive-patrol.json")), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
