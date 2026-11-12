@@ -186,6 +186,18 @@ RUN mkdir -p /opt/browser-mcp \
 # not build and does not use.
 COPY . .
 
+# Credential-surface gate at image build (harden-plugin-supply-gates 3.2): the
+# same check the desktop's predist runs, over the declarations that compose into
+# every profile (template package.json + patch layers, supply manifest, sample
+# bundles). It must sit AFTER `COPY . .` — scripts/ does not exist before that.
+# A hit fails the image here, before it can reach a cell: runbook S6 as a build
+# gate rather than a reviewer's memory.
+RUN node scripts/check-bundle-credentials.mjs
+
+# Supply declaration gate (same change, 4.1): every composed bundle must carry a
+# reviewed contribution declaration, and every declaration must compose somewhere.
+RUN node scripts/check-plugin-supply.mjs
+
 # Build provenance. `scripts/make-public-snapshot.mjs` writes BUILD-INFO.json into
 # the snapshot tree (baseRef / baseCommit / builtAt); a build from anything else
 # (the private repo, a feature branch) has no such file, and the runtime stage's
@@ -265,7 +277,7 @@ COPY --chown=node:node --from=builder /app/web/dist ./web/dist
 # npm-published @finddata/facet package, not part of the runtime. That last rule
 # is why credential-pattern.js exists: marketplace-repo.js (the offline exporter,
 # NOT shipped) imports facet/cli/, so the runtime needed the pattern without it.
-COPY --chown=node:node --from=builder /app/facet/index.js /app/facet/identity.js /app/facet/mcp-catalog.js /app/facet/supply-catalog.js /app/facet/marketplace-json.js /app/facet/pairing.js /app/facet/publish-gate.js /app/facet/mcp-registry-json.js /app/facet/credential-pattern.js /app/facet/studio.js /app/facet/preview-sandbox.js /app/facet/machine-paths.js ./facet/
+COPY --chown=node:node --from=builder /app/facet/index.js /app/facet/identity.js /app/facet/mcp-catalog.js /app/facet/supply-catalog.js /app/facet/marketplace-json.js /app/facet/pairing.js /app/facet/publish-gate.js /app/facet/mcp-registry-json.js /app/facet/credential-pattern.js /app/facet/studio.js /app/facet/preview-sandbox.js /app/facet/machine-paths.js /app/facet/team-console-proxy.js ./facet/
 COPY --chown=node:node --from=builder /app/facet/web/dist ./facet/web/dist
 
 # Application source: all root .js (server.js, paths.js, local-services.js,

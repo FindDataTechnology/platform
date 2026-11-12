@@ -102,3 +102,13 @@
 4. 用户侧：已烘入 → 可启用/已启用；未烘入 → 显示「申请供应」，申请落 `plugin-supply-requests.json`，由下一次出片消化。
 
 **永远不做**：运行期下载、构建、安装插件包；申请动作本身也不做（它只写一行记录）。
+
+### 7.1 贡献类别与越界即拒（2026-11-12）
+
+过审的插件包不止"能加载"，还要说清**它往平台里加的是什么**。每个合成进 profile 的 bundle 在 `dsh-matrix/plugin-supply.json` 里必须写明 `contributes[]`：
+
+- v1 允许：`skill`（提示/流程）、`ui`（面板与视图）、`service`（后台服务）。
+- v1 禁止：`tool`、`llm`、`credential`、`channel`。拒绝不是保守，是**接缝不存在**：工具闸只按 MCP server 名索引，插件原生工具没有 server 键也没有清单，声明了也管不住；模型路由、平台凭据、消息通道各有自己的独占契约（萬星词元、S6、会话存档），不是插件可以分走的东西。
+- **越界即拒，拒在出片期**：`scripts/check-plugin-supply.mjs` 双向校验（合成而未声明＝未审；声明而合成无处＝死账），`scripts/check-bundle-credentials.mjs` 扫声明里的平台凭据键名；两个门都在 `predist` 与镜像构建里，红即不出片。判据见 `openspec/specs/plugin-supply-gates/`（change `harden-plugin-supply-gates`）。
+- 需要例外时走 `dsh-matrix/route-exceptions.json`：必须写 `name`／`reason`／`approvedBy`／`expiresAt`（epoch ms），**到期自动失效并报复审**，不写到期日等于不放行。
+
