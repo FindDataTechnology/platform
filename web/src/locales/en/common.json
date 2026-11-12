@@ -4265,6 +4265,12 @@
         "enabled": "Enabled",
         "unsupplied": "Not supplied"
       },
+      "evidence": {
+        "complete": "Reviewed",
+        "stale": "Re-review due",
+        "missing": "Not reviewed",
+        "until": "reviewed until {{date}}"
+      },
       "request": "Request supply",
       "requested": "Supply requested: {{name}}",
       "requestPending": "Requested — waiting for the next supply",

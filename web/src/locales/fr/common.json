@@ -4265,6 +4265,12 @@
         "enabled": "Activé",
         "unsupplied": "Non fourni"
       },
+      "evidence": {
+        "complete": "Vérifié",
+        "stale": "À revérifier",
+        "missing": "Non vérifié",
+        "until": "vérifié jusqu'au {{date}}"
+      },
       "request": "Demander la fourniture",
       "requested": "Fourniture demandée : {{name}}",
       "requestPending": "Demandé — en attente du prochain approvisionnement",

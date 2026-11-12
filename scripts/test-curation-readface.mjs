@@ -111,7 +111,26 @@ test("the facet annotation carries the outward summary and never the reviewer (2
   }
 });
 
+test("a complete entry still carries its re-review deadline (never an implied 'forever')", () => {
+  // A facade carries the three base axes only (see the 2.2 case below).
+  const facadeEvidence = evidence({
+    reviewValidUntil: "2027-11-01",
+    axes: {
+      security: { verdict: "pass", reason: "只读" },
+      licence: { verdict: "pass", reason: "MIT-0" },
+      quality: { verdict: "pass", reason: "有用例" },
+    },
+  });
+  const row = attachEvidenceSummary(
+    { id: "facade-c" },
+    { id: "facade-c", evidence: facadeEvidence },
+    { species: "facade", today: "2026-11-12" },
+  );
+  assert.equal(row.evidence.state, "complete");
+  assert.equal(row.evidence.reviewValidUntil, "2027-11-01", "the surface can say until when");
+  assert.equal(JSON.stringify(row).includes("ops@acme"), false);
+});
+
 test("a row without evidence is left untouched (the market face still renders)", () => {
   const row = attachEvidenceSummary({ id: "facade-b" }, { id: "facade-b" }, { species: "facade" });
-  assert.equal("evidence" in row, false);
-});
+  assert.equal("evidence" in row, false);});
