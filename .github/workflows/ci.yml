@@ -66,6 +66,17 @@ jobs:
           PLATFORM_SKIP_BUNDLE: "1"
         run: npm ci
 
+      # web's dependencies are NOT optional for the unit suite: several store
+      # suites import zustand (a root dep) whose ESM entry pulls `react` from
+      # web/node_modules. The first sharded run proved it — shards died with
+      # `Cannot find package 'react' imported from
+      # node_modules/zustand/esm/react.mjs` because the old single job ran unit
+      # AFTER this step and the split dropped it. Every preparation the old job
+      # had before unit must be replicated here, or the shard result is not
+      # comparable to it.
+      - name: Install web dependencies
+        run: npm run web:install
+
       # Same preparation the old in-job unit step had: the matrix tree is
       # INSTALLED but not linked into the shared home, so dsh-dependent suites
       # skip exactly as they did before. Keeping the two in step is what makes
@@ -87,14 +98,20 @@ jobs:
       # The manifest is written BEFORE the tests run, so a shard that fails (or
       # times out) still proves which files it owned — a missing manifest means
       # the shard never started, not that its files vanished.
+      #
+      # The filename MUST carry the shard number: the coverage job downloads
+      # every artifact with `merge-multiple`, and eight files all called
+      # `shard.json` merge into one (first run did exactly that — the gate then
+      # reported "shard indexes are 7 but 8 shards were declared", which was
+      # true: seven manifests had been overwritten).
       - name: Unit shard ${{ matrix.shard }}/8
-        run: node scripts/unit-shard.mjs --run --shard ${{ matrix.shard }}/8 --manifest "$RUNNER_TEMP/shard.json"
+        run: node scripts/unit-shard.mjs --run --shard ${{ matrix.shard }}/8 --manifest "$RUNNER_TEMP/shard-${{ matrix.shard }}.json"
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: unit-shard-${{ matrix.shard }}
-          path: ${{ runner.temp }}/shard.json
+          path: ${{ runner.temp }}/shard-${{ matrix.shard }}.json
           if-no-files-found: error
           retention-days: 3
 

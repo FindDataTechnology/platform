@@ -14,7 +14,7 @@
 //     file, and a file that no shard claimed.
 
 import assert from "node:assert/strict";
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -62,6 +62,23 @@ test("a shard index outside 1..count is refused, not silently empty", () => {
   assert.throws(() => shardFiles(files, 0, 4), /shard index must be 1\.\.4/);
   assert.throws(() => shardFiles(files, 5, 4), /shard index must be 1\.\.4/);
   assert.throws(() => shardFiles(files, 1, 0), /shard count must be >= 1/);
+});
+
+test("the CI wiring keeps one manifest per shard (unique filenames)", () => {
+  // The coverage job downloads every artifact with `merge-multiple`, which
+  // collapses same-named files in one directory. Eight artifacts each holding
+  // `shard.json` therefore merge into ONE, and the gate then truthfully reports
+  // "shard indexes are 7 but 8 shards were declared" — a real bug the first CI
+  // run had, caused by the workflow rather than the split. Pin it statically so
+  // it costs a unit test instead of a CI round trip.
+  const yml = readFileSync(path.join(REPO, ".github/workflows/ci.yml"), "utf8");
+  const manifestArgs = [...yml.matchAll(/--manifest\s+"([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(manifestArgs.length > 0, "the unit job must write a manifest");
+  for (const name of manifestArgs) {
+    assert.match(name, /matrix\.shard/, `manifest filename ${name} must carry the shard number`);
+  }
+  assert.match(yml, /--check-artifacts\s+shards/, "the coverage job must run the union check");
+  assert.match(yml, /merge-multiple:\s*true/, "the coverage job is expected to merge artifacts into one dir");
 });
 
 test("the manifest check catches a dropped shard, a duplicate, and an unclaimed file", () => {
