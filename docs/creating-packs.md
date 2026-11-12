@@ -168,6 +168,15 @@ JSON 提交给发布端点，校验错误原样返回。适合脚本化/批量�
 **`knowledge.memory` 与 `memory.read` 是同一个轴的两个写法**（老蓝图沿用前者）。两者都写时
 必须一致，不一致会被拒收而不是二选一。
 
+**去哪儿看生效值**：`GET /api/memory/policy?packId=<pack 的 id>` 返回每个子键四列
+（`declared` 声明值 / `inherited_from` 谁给的 / `effective` 生效值 / `executed` 有没有人在执行）
+外加 `not_executed` 清单——「写下了但没人执行」就在这张清单里，不用读代码。
+
+**注意作用域**：`process` 轴落在 pack 的记忆根（`d-<pack>`），不是某一个团队。同一个 pack 被
+不同所有者各落地一个团队时，它们共用同一个根、同一份策略——这是记忆中台既有的粒度（成员命名
+空间本来就是 `d/<pack>/<agent>`）。所以响应里带 `policy_root` 与 `scope: "pack"`；看到它别
+理解成「只影响我这一个团队」。想改这一份，就是改所有落自该 pack 的团队。
+
 校验器：`lib/pack-memory.js`（发布门与安装门共用同一份，纯函数、零依赖）。
 
 ## 4. 发布纪律
