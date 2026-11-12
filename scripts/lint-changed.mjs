@@ -21,7 +21,12 @@ import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
 
-const CODE_PATH = /^(web\/src|packages|server|server\.js|lib|gateway|app\/src)\/|^(server|task-engine|cron|db|pack-store|dsh-bridge)\.js$/;
+// `agent-runner` joined this list on 2026-11-12, after a merge left manager.js
+// calling billingKeyFromHome without importing it: biome's noUndeclaredVariables
+// flags exactly that line, but the push gate never looked at the tree, so it
+// shipped and broke billing-park in production. The tree lints clean today —
+// measured, 26 files, zero errors — so this adds coverage without inheriting debt.
+const CODE_PATH = /^(web\/src|packages|server|server\.js|lib|gateway|app\/src|agent-runner)\/|^(server|task-engine|cron|db|pack-store|dsh-bridge)\.js$/;
 const CODE_EXT = /\.(tsx?|jsx?|mjs|cjs)$/;
 
 const args = process.argv.slice(2);
