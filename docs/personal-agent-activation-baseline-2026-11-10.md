@@ -770,7 +770,211 @@ firstInputTokens << lastInputTokens  → 某次工具返回撑爆 → 分页或�
 
 ⚠️ 未上产。现有 24 条 overflow 明细里没有起点，**存量不可回填**（起点从未被记录）。
 
-## 十五、统一片 sha-d35b79b：零产出重试上线 + 两条孪生线包含式收敛（2026-11-11）
+## 十五、出片前必须先看的一件事：发布线与主干已分叉（2026-11-11）
+
+准备给上面三笔修复出片时，`fd-build-channel` 指向公开仓免费线，但 `gh run list` 显示
+**另一会话正在出片**，其快照源是 `origin/main` 的 `6fd20765`。查血缘发现两件事：
+
+### 15.1 两条线互不包含
+
+```
+git rev-list --left-right --count 1bfc84dbe...6fd20765   →  195  52
+（左 = release/cell-session-persona 独有，右 = origin/main 独有）
+```
+
+| 线 | 独有 | 其中改 `server/`+`agent-runner/` |
+| --- | --- | --- |
+| `release/cell-session-persona`（**生产线**，ArgoCD 盯 gitee） | 195 笔（39 fix / 20 test / 8 feat …） | **27 笔** |
+| `origin/main`（公开仓/主干） | 52 笔（36 docs / 5 fix / 4 feat） | 4 笔 |
+
+`dee646bb5`（**当前生产镜像的 baseCommit**）不是 `6fd20765` 的祖先 ——
+即那一轮在飞的出片**不含生产现役的修复**。
+
+### 15.2 但两边有几对是 cherry-pick 孪生，别被「谁独有」骗了
+
+```
+a5ca95d9b (main)  vs 6b77b1114 (release)   都是 2 files, 42 insertions
+0bbea2bfb (main)  vs 35e14ab15 (release)   都是 2 files, 72 insertions
+```
+
+所以「main 独有 4 笔代码」里至少 2 笔是发布线同一改动的副本，真正的**单向风险**是反方向：
+发布线独有的 27 笔代码提交（含本次三笔归因/分类修复）不在 main 上。
+
+### 15.3 因此的纪律（写入本轮结论）
+
+1. **谁要出片，先跑这条判定**，别只看「有没有 in-flight」：
+   `git merge-base --is-ancestor <生产现役 baseCommit> <快照源 sha>`。为假 ⇒ 该片不含生产修复。
+2. **从 main 出片去 bump 生产 = 把发布线 27 笔代码修复一起回退**。这不是「新片覆盖旧片」的
+   正常竞态，是**跨线覆盖**——第 3.1 节的「先判内容再决定重滚」正是为这种情况写的。
+3. 本次处置：**不出片**。免费线的 `image-publish.yml` 有 `cancel-in-progress`，推自己的快照
+   会掐掉对方正在跑的 build；且对方那片上产会跨线回退。等对方落地后再说。
+
+### 15.4 已备好的东西（零风险常态化）
+
+快照已在本地生成并自检通过（未推送）：
+
+```
+node scripts/make-public-snapshot.mjs --out dist-opensource/platform   # 源 = 1bfc84dbe
+assert ✓ README/LICENSE/DEPLOY 缺失/openspec 缺失/k8s 缺失 …
+scan   ✓ no forbidden patterns across 2199 text files
+gitleaks ✓ clean
+标记   ✓ context_budget 4 · usage_input_max 6 · inputTokensMax 1 · firstInputTokens 9
+秘密   ✓ .env / mcp.json / .credentials.yaml 均不在快照内
+```
+
+要出片时只需：`git remote add mirror git@github.com:scs001/platform-image-verify.git` → `git push --force mirror main`
+→ 等 CI → relay 实证 tag → GitOps 滚 tag（`--context cheap-ts`）→ in-pod 实证。
+
+### 15.5 片已出好，但**没有滚 tag**（2026-11-11）
+
+```
+构建：testaction002/build-pool run 42962415771  → success（test ✓ + build-push ✓，约 17 分钟）
+快照：sha=b1f6ee10（源真 sha 1bfc84dbe8675dc9a75a9080a55b5382e8dd6c10）
+relay：OK law-bench/platform:sha-b1f6ee1 (5s)  PASS copied=2 skipped=157 failed=0
+ccr ：skopeo 实证 Digest sha256:4a5c7c76…  Created 2026-11-11T05:00:28Z  amd64   ← 落地可见
+```
+
+**注意 tag 长度差一位**：构建工具报 `sha-b1f6ee10`，relay 回灌的是 **`sha-b1f6ee1`（7 位）**。
+用 8 位去 skopeo 查会 `manifest unknown`，不是没落地。**判据以 relay 日志的 OK 行为准。**
+
+**为什么出了片却不滚**：见 15.1/15.3——发布线与 `origin/main` 分叉（195/52），
+那片在飞的 `image` 是从 main 出的（已成功）。此刻无论谁 bump，都会踩掉对方的 27 笔或 4 笔
+（其中 2 笔是 cherry-pick 孪生）。**跨线覆盖不是正常竞态**，所以停在这里等人拍板：
+
+- 若确定生产继续走 `release/cell-session-persona`：滚 `sha-b1f6ee1` 即可（已备好）。
+- 若要合流：先把 main 合进发布线（或反之），再出一片统一的，别用两片来回顶。
+
+出片成本：免费额度池（T2），未超额。
+
+### 15.6 事情已经自己走了：生产被滚到主干线，发布线修复暂时下线（2026-11-11 13:15）
+
+我停手等人拍板的这十几分钟里，另一会话已经把 GitOps 滚了：
+
+```
+12:54  deploy(platform): roll sha-33cc242/sha-b3a68fc → sha-5bc47f8——结构化输入卡原语
+       （清单注释：快照 5bc47f8、源 paas 6fd20765；回滚=sha-33cc242）
+04:55Z 新 pod platform-7c889b64df-gtpc8 起，BUILD-INFO baseCommit = 6fd20765（HEAD，主干线）
+```
+
+pod 内实测六个标记**全为 0**：
+
+```
+worker failureDetail 0 · fleets-db latest row WITH USAGE 0 · fleet-events stopped early| 0
+fleet-events context_budget 档 0 · fleets-db usage_input_max 0 · cron-runner firstInputTokens 0
+```
+
+即：**本会话这一天的五笔修复（归因三断点 / 早停分类 / overflow 归档 / 单请求高水位 / 起点-顶点）
+全部不在当前生产镜像里**。上一轮实测到的 `cause` 38/38 是**旧片**的成绩，不是现在。
+
+### 15.7 为什么没造成事故级后果，但必须尽快合流
+
+- 新片不是「空片」：它带着主干线的 `add-input-request-cards` 与两笔 cherry-pick 孪生
+  （`0bbea2bfb` worker 采集器事实、`a5ca95d9b` mandate client），所以生产仍在一个**自洽**的版本上，
+  没有破功能——只是**少了发布线独有的 27 笔代码修复**（含今天的五笔观测能力）。
+- 观测后果是具体的：`detail.cause` 会重新恒为空、早停重新落 `errorKind=other`、
+  `context_budget` 档消失、`priorBasis` 不再有 `inputMax`。**日更观测会退回"读不出原因"的状态。**
+- 我出的 `sha-b1f6ee1` 此刻**不能滚**：滚它 = 回退对方刚上产的 input-request 原语，
+  那正是 15.3 里禁止的跨线覆盖。
+
+### 15.8 结论：唯一正确动作是合流，且要由人定方向
+
+两条线现在都在产（主干线在跑、发布线的修复在库），**任何单边出片都会踩掉另一边**。
+处置顺序建议：
+
+1. **把 `origin/main` 合进 `release/cell-session-persona`**（不是反过来——发布线是生产线，
+   主干是公开镜像；公开镜像应跟随生产线，而不是生产线跟随公开镜像）；
+2. 解完冲突后从发布线出一片统一镜像，一次滚 tag；
+3. 上产后按 15.5 的判据核对：`cause` 非空 + `errorKind` 有 `context_budget` + `priorBasis=inputMax`。
+
+⚠️ 未执行：合并另一会话正在写的分支（`feat/input-request-cards` 刚落地、可能还在改）属于协同比
+技术更重的事，需要你或对方确认后再动。
+
+## 十六、统一片上线与随后被"包含式替换"（2026-11-11 14:00–14:40）
+
+### 16.1 我的一轮上线（已验证）
+
+```
+构建  testaction002/build-pool run 42965282983 → success（源 paas bd8049de6，快照 1b58503c）
+relay 2026-11-11T13:40:28+08:00 OK law-bench/platform:sha-1b58503 (6s)
+ccr   skopeo: Digest sha256:b0325b24…  Created 2026-11-11T05:25:37Z  amd64
+GitOps 三处引用 → sha-1b58503（platform.yaml 72/604 + platform-demo.yaml 75），提交 07425c4
+Argo  Synced → rollout success → pod platform-59f9949dd7-n2n4l
+pod 内 BUILD-INFO baseCommit bd8049de6；六标记 + server/input-requests.js 全在
+```
+
+### 16.2 半小时后又被换了一次——但这次是**包含**，不是覆盖
+
+```
+新片 sha-9d425e2 / baseCommit f69ef2ea（分支 fix/input-request-baseline，commit 14:07:51
+      "fix(input-request): 答案不投递到不存在的会话"）
+pod platform-67d59997d5-rm7m9（restarts platform=0 / browser-lane=0）
+```
+
+两条判据（照 paas-release §3.1，**先判内容再决定要不要重滚**）：
+
+1. **内容**：pod 内七处标记全在 —— `failureDetail` 2 / `latest row WITH USAGE` 1 /
+   `stopped early|` 1 / `context_budget` 1 / `usage_input_max` 6 / `firstInputTokens` 9 /
+   `input-requests` 1。
+2. **血缘**：`git merge-base --is-ancestor bd8049de6 f69ef2ea` → **YES**。
+
+⇒ **复用，不重滚。** 我的归因/分类/量纲/起点-顶点修复仍在产，对方的 input-request 修复叠在其上。
+这正是"时间晚 ≠ 覆盖"的正面例子：如果我按"谁后推送"去重滚，会把对方那笔修好的缺陷重回去。
+
+### 16.3 四个 cell 缺 `usage_input_max`：不是迁移坏，是**它们还没被打开**
+
+```
+[1da519d4] 列有 行6772 最近06:30Z  总列数 40  DDL 890
+[2b043ce0] 列无 行5    最近11-10    总列数 39  DDL 865
+[420a3344] 列无 行5    最近10-24    总列数 39  DDL 865
+[6db2b1b4] 列无 行162  最近11-11 01:50 总列数 39  DDL 865
+[de7ec3a6] 列无 行1    最近10-25    总列数 39  DDL 865
+```
+
+40 vs 39、890 vs 865（=加一条列定义的长度差），且**四者都已有 `usage_cached_input`** ——
+说明不是远古结构，只差这一条迁移。
+
+原因：增量迁移在 `createFleetDatabase` 打开 cell 库时执行，而 cell 是**按需启动**的
+（本次启动日志里只有 `1da519d4`、`3fdc7b8e` 两个 cell 起了进程）。这四个都是休眠 cell，
+新片上线后还没被打开过 —— 一旦有流量进来就会自动补列，不需要人工修。
+
+**留一个观察项**：若某个 cell 有流量却仍缺列，那才是真问题（`appendTurnEvent` 的扩展 INSERT
+会失败并退化到旧版 INSERT，静默丢掉全部计量列）。判据：`列无 && 最近写入 > 本次上线时刻`。
+
+### 16.4 一次启动期崩溃重启（未复现、未归因，不掩盖）
+
+```
+pod platform-59f9949dd7-n2n4l  platform: restarts=1
+lastState.terminated exitCode=1 reason=Error  startedAt 06:04:53Z finishedAt 06:07:15Z
+上一实例日志尾部：
+  triggerUncaughtException(err, true /* fromPromise */)
+  Error: aborted
+      at abortIncoming (node:_http_server:851:17)
+      at socketOnClose (node:_http_server:845:3)
+  code: 'ECONNRESET'   Node.js v25.9.0
+```
+
+- 进程**没有** `unhandledRejection` / `uncaughtException` 兜底（全仓只有 `a2a-client.js` 的一句注释提到这件事），
+  所以任何未接拒绝都会直接退进程 —— 这是放大器，不是原因。
+- 崩前日志是正常启动序列（gateway 3100、两个 cell listen、dsh runtime ready、bots registry 未就绪），
+  另有 `[line-renewal] lex auth config unreadable … aborted due to timeout` 与重复的 telegram poll fetch failed。
+- 新 pod（`sha-9d425e2`）跑 13 分钟 **restarts=0**，未复现。
+- **未定性**：`abortIncoming` 指向"服务器关闭时在飞请求被掐"，本次合并新增
+  `GET /api/input-requests/:id/wait` 长轮询是合理嫌疑（该处有 try/catch，但 `sendError` 在 socket
+  已断时是否再抛未验）。要定性需要下一次启动期抓到堆栈，不靠猜。
+
+### 16.5 上产后归因样本仍为空
+
+```
+06:03:02Z 起 回合 2 失败 0
+06:31:54Z 起 回合 1 失败 0
+```
+没有失败的上下文压力回合，所以 `cause` / `firstInputTokens` 的产线读数**还取不到**。
+判据不变：等出现压力失败行后，`detail` 应同时有 `cause`、`priorBasis=inputMax`、`firstInputTokens`；
+`errorKind` 应把早停记成 `timeout`、把窗口装不下记成 `context_budget`。
+
+> 下面是**另一条线（主干）**对同一轮的记录，与本文件上面的十六节互为旁证；
+> 两边的证据链（快照 sha、digest、GitOps 提交、pod 名）都各自记着，合并时不删任何一侧。
+## 十七、统一片 sha-d35b79b：零产出重试上线 + 两条孪生线包含式收敛（2026-11-11）
 
 全景见 `docs/roll-2026-11-11-platform-d35b79b.md`（本轮唯一详细记录）。三句话摘要：
 

@@ -75,6 +75,9 @@ import { registerBotRelayRoutes, RELAY_PREFIX } from "./server/routes/bot-relay.
 import { createClusterRoutes, startAutoTerminationJob } from "./server/routes/clusters.js";
 import { createFleetRoutes, resolveFleetTarget } from "./server/routes/fleets.js";
 import { registerPackAuthorRoutes } from "./server/pack-author.js";
+import { createKfRoutes } from "./server/archive/kf/routes.js";
+import { maybeStartKfSyncJob } from "./server/archive/kf/scheduler.js";
+import { getKfDatabase } from "./server/archive/kf/db.js";
 import { createSkillEvolutionRoutes } from "./server/skill-evolution-routes.js";
 import { createPersonaEvolutionRoutes } from "./server/persona-evolution-routes.js";
 import { getFleetDatabase } from "./server/routes/fleets-db.js";
@@ -410,6 +413,10 @@ createFleetRoutes(app, ctx);
 // the fleet-detail source chip; the blueprint-author bridge retired with the
 // endpoints (the pack-author bridge is unmounted separately per d5784e8e).
 registerPackAuthorRoutes(app, ctx);
+// 微信客服通道（add-wecom-kf-ingest）：只读查询面 —— 会话、消息、检索、待回复队列、
+// 附件完成率。**只有 GET**：拉取会打外部接口、回复会真发给客户，两者都必须显式
+// （CLI 的 sync / reply --confirm），不能挂在这条读路径上。库是独立的 data/kf.db。
+createKfRoutes(app, ctx);
 // Skill self-evolution (add-skill-self-evolution): the propose face for the
 // in-cell MCP child (loopback bridge) + the owner's evaluate/promote/reject
 // REST face. Candidates live outside custom_skills; promotion is the only
@@ -586,6 +593,13 @@ attachWebSocket(ctx);
 
 // Dynamic cluster auto-termination (agent-cluster-platform)
 startAutoTerminationJob(ctx);
+
+// WeChat kf pull loop (add-wecom-kf-ingest). kf only keeps 3 days of messages, so a
+// missing puller is a permanent gap, not a delay. Off unless KF_SYNC_ENABLED=1 and
+// credentials are present; the db handle is opened lazily so an unused channel
+// leaves no empty data/kf.db behind. Status face: /api/archive/kf/sync-status.
+const kfSync = maybeStartKfSyncJob({ getDb: getKfDatabase });
+ctx.kfSyncStatus = () => (kfSync ? kfSync.status() : { running: false, disabledReason: "未启动" });
 
 // Demo sandbox only (openspec: mp-demo-sandbox): periodically wipe the shared
 // conversation state so visitors never see each other's sessions. The timer
