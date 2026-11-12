@@ -2507,6 +2507,10 @@ export function registerPackRoutes(app, {
     }
 
     let out;
+    // Declared OUTSIDE the try: the response below reports what was minted, and
+    // a try-scoped `let` made every successful deploy die here with a
+    // ReferenceError AFTER the registry rows were already written.
+    let deploymentBindings = null;
     try {
       // Fleet host map (fix-fleet-host-occupancy): occupancy grouped by
       // physical backend host — legacy untagged agents share the default
@@ -2529,7 +2533,6 @@ export function registerPackRoutes(app, {
       // token lands in deployment_secrets (value platform-side). A failure never
       // fails the deploy: an unresolved binding is reported, not fatal.
       const connectorBindings = {};
-      let deploymentBindings = null;
       try {
         const mintTargets = [...servingIds];
         deploymentBindings = await mintDeploymentBindings({
@@ -2653,7 +2656,19 @@ export function registerPackRoutes(app, {
     return next;
   };
   app.post("/api/packs/:id/versions/:version/deploy", express.json({ limit: "64kb" }), (req, res) => {
-    void withDeployLock(String(req.params.id), () => deployHandler(req, res));
+    // An exception AFTER the registry writes used to leave the request
+    // unanswered: `void` swallowed the rejection and the client waited until its
+    // own timeout. A failed deploy must SAY so (the registry rows may already be
+    // written, so the message names that risk) — never hang.
+    void withDeployLock(String(req.params.id), () => deployHandler(req, res)).catch((err) => {
+      console.error(`[packs] deploy handler failed for ${req.params.id}:`, err);
+      if (!res.headersSent) {
+        res.status(Number.isInteger(err?.status) && err.status >= 400 ? err.status : 500).json({
+          error: err?.message || "deploy failed after the registry write",
+          mayHaveLanded: true,
+        });
+      }
+    });
   });
 
   // The deployer's own billing state (add-agent-platform-ops D3; revised by
