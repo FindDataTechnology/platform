@@ -77,6 +77,13 @@ jobs:
       - name: Install web dependencies
         run: npm run web:install
 
+      # One unit file needs the app's OWN expo-router: it asserts the RESOLVED
+      # route tree (not files on disk — see scripts/test-app-zhiyu-routes.mjs),
+      # so it calls `getRoutes()` from app/node_modules. `--ignore-scripts`
+      # because nothing here builds a native project.
+      - name: Install app dependencies
+        run: npm --prefix app ci --ignore-scripts
+
       # Same preparation the old in-job unit step had: the matrix tree is
       # INSTALLED but not linked into the shared home, so dsh-dependent suites
       # skip exactly as they did before. Keeping the two in step is what makes
