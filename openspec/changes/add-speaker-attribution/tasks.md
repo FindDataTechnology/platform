@@ -15,9 +15,15 @@
 > **阻塞（2026-11-13 实测，非推测）**：采集链路的代码在本仓**没有任何 ref 上**。
 > `server/voice-capture.js`、`scripts/test-voice-capture-{chunks,merge,budget,web,e2e,mobile}.mjs`、
 > `web/src/lib/capture-api.ts` 只以**未跟踪文件**的形式存在于主工作树
-> `/Users/chengsishi/finddata/paas`（mtime 2026-11-12 08:57–09:33，该树当时 5074 项脏）。
+> `/Users/chengsishi/finddata/paas`（mtime 2026-11-12 08:57–09:33）。
 > 按多会话协定「只 add 自己的文件」，我不能把这批未提交文件卷进本变更的提交；搬进落地分支再提交，
 > 等于把别人的在途工作记成我的。**前置件**：先由采集链路把 `add-voice-capture-lane` 的代码提交并推送。
+>
+> **工作树形状（别引用 `git status | wc -l`，会看到 5076）**：`4807` 是被跟踪的生成目录
+> `graphify-out/cache/ast/**` 的删除（`graphify update` 会清它），真实信号只有 **71 个 ` M` + 198 个 `??`**；
+> 那 7 个带采集相关改动的已跟踪文件里，`server/routes/voice.js` 改 573 行仅 18 行相关、
+> `miniapp/src/pages/chat/index.tsx` 改 158 行仅 1 行相关——所以**不是「脏项多」而是「改动混住」**，
+> 这才是不能整文件搬运的真正原因。
 >
 > 好处是：契约已经定死了，采集侧要做的只是**落字段**。服务端归一/降级（第 2 组）与归属/接线
 > （第 4/5 组）都已就绪、已挂载、已测。采集归并在入房时按 design D9 写

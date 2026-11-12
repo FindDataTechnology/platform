@@ -1,12 +1,15 @@
 ## 1. 数据与转发复用
 
-> **⚠ 21/22 不等于可归档（2026-11-13 实测，`add-speaker-attribution` 复查时发现）**：本件的代码
+> **⚠ 21/22 不等于可归档（2026-11-13 实测，`add-speaker-attribution` 复查时发现；2026-11-13 复核数字）**：本件的代码
 > **在本仓没有任何 ref 上**。`server/voice-capture.js`、`scripts/test-voice-capture-{chunks,merge,budget,web,e2e,mobile}.mjs`、
 > `web/src/lib/capture-api.ts`、`packages/core/src/voice-capture-slices.ts` 等 12 个路径只以**未跟踪文件**
-> 存在于主工作树 `/Users/chengsishi/finddata/paas`（2026-11-12 08:57–09:33，该树 5074 项脏）；另有 7 个
-> 已跟踪文件带采集相关改动，但脏改动远大于采集本身（`miniapp/src/pages/chat/index.tsx` 改 158 行仅 1 行
-> 相关），无法整文件搬运。**归档前置件：这批文件先入库。**
+> 存在于主工作树 `/Users/chengsishi/finddata/paas`（2026-11-12 08:57–09:33）；另有 7 个已跟踪文件带采集相关改动，
+> 但脏改动远大于采集本身（`miniapp/src/pages/chat/index.tsx` 改 158 行仅 1 行相关、`server/routes/voice.js` 改 573 行
+> 仅 18 行相关），无法整文件搬运。**归档前置件：这批文件先入库。**
 > 已做保底备份（`~/fd-backups/capture-lane-20261113/untracked.tar.gz` + `tracked-files.patch`，可还原已验）。
+> **工作树真实形状（别再引用 `git status | wc -l`）**：`5076` 总数里 **`4807` 是被跟踪的生成目录
+> `graphify-out/cache/ast/**` 的删除**（`graphify update` 会清它），真实信号只有 **71 个 ` M` + 198 个 `??`**。
+> 「脏项 > 10 即活线」这条判据在本仓会被那 4807 项永久触发——判「活线」请数 ` M`，别数总数。
 
 - [x] 1.1 新增 `server/voice-capture.js` 两表（`voice_captures`、`voice_capture_chunks`，后者带 `UNIQUE(capture_id, seq)`），验证=连续启动两次不报错，`PRAGMA table_info` 列出全部列，重复插入同 (capture, seq) 被唯一约束拒绝
 - [x] 1.2 把 `server/routes/voice.js` 的转写转发抽成可复用函数（`transcribeBuffer({buffer, mime, filename})`），验证=既有 `voice-lane` 测试全绿，输入框语音的请求体与服务端响应逐字节一致（改动前后抓包对比）
