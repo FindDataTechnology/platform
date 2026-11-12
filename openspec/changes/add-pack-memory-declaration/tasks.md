@@ -43,10 +43,13 @@
 
 ## 4. 落地：process → 团队记忆策略
 
-- [ ] 4.1 团队物化写 policy — 验收：一个声明 `process.distill: off` 的 pack 落地为团队后，`GET /policy`（记忆服务）对该团队 root 返回 `declared: off, inherited_from: <团队>`；**对照**：未声明 process 的团队返回 `inherited_from: deployment`
-- [ ] 4.2 幂等 + 归档清理 — 验收：同一 pack 连续落地两次，policy 行数与内容不变（`SELECT count(*)` 相同）；团队归档后该行消失
+- [ ] 4.1 团队物化写 policy — **编译层已完成，写入层未落**。`lib/pack-memory-policy.js` 的 `compilePackMemoryPolicy()` + 7 条用例（`scripts/test-pack-memory-policy.mjs`）：根键按 pack（同一 pack 两个所有者算出**同一次写入**）；只写被声明的子键（平台默认不物化）；空声明 `empty: true` 即**不许写**（`/policy` 里空文档=清除，会把同根兄弟团队的策略删掉）；pack id 含 `/`／`.` 或超长即拒（不许改变 namespace 形状）；其它三轴校验但不进文档（拒绝会让绝大多数 pack 物化失败）
+  - **注入对照**：把平台默认物化进文档 → 4 条红；改回声明顺序保存 → 1 条红；还原 7/7
+  - 未完成：PUT `/policy` 本身与**写授权**。授权是待裁问题（见 design D9）：pack 根跨所有者，用某个 owner 身份代写＝跨租户改策略。裁定前不落写入点
+  - 验收原文（`GET /policy` 读回 declared/inherited_from）需写入层 + 记忆服务实测，仍待
+- [ ] 4.2 幂等 + 归档清理 — **文档级幂等在**（`isSamePolicyWrite()` + 「固定键序」用例：同一 pack 两次编译序列化逐字节相同，否则键序重排会被读成一次变更、把 `updated_at` 这唯一的审计痕迹刷掉）；行级幂等（`SELECT count(*)` 不变）与归档清理待写入层
 - [ ] 4.3 两方向行为验证（借记忆服务实测，不是只查库） — 验收：① 部署默认 off + 团队声明 on → 该团队蒸馏游标推进；② 部署默认 on + 团队声明 off → 游标不动。判据取目标团队自己的 `distill_state` 行
-- [ ] 4.4 回退 — 验收：清空该团队 policy 行后 4.3 两个场景回到部署默认决定，无需改代码
+- [ ] 4.4 回退 — **回退信号已定义**：撤销声明时 `compilePackMemoryPolicy()` 返回 `empty: true`，调用方据此**不写**（而不是写 `{}`）；真正清行需写入层拿到「行已存在」的信息。验收（清空后两个场景回到部署默认）待写入层
 
 ## 4.5 三方一致性闸门
 
