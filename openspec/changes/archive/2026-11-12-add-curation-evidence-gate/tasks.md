@@ -24,6 +24,6 @@
 
 ## 5. 收尾
 
-- [ ] 5.1 `openspec validate add-curation-evidence-gate --strict` 绿；`npm run test:unit` 分批（每批 40 文件）无新增红
+- [x] 5.1 `openspec validate add-curation-evidence-gate --strict` 绿（归档前复跑）；全量扫 16 批 × 40 文件：**607 文件 / 5316 用例 / 5263 过 / 28 红**，对照同树基线（602 / 5263 / 5211 / 27）**本变更零新增红**——新增的 5 个文件里 4 个是本变更的用例文件（37 条全绿），第 5 个是他人新增的 `test-memory-policy-route.mjs`（53 条新增用例＝37＋16）；唯一新红名字 `test-mcp-satellite-sharing` 的「the shareable list contains no member-scoped satellite (env-read audit)」由**他人未提交改动**引入（HEAD 的 `server/fleet-mcp.js` 里 `FLEET_MCP_MEMBER_ID` 出现 0 次，工作树 2 次且都在未提交 diff 的 `+` 行），本变更未触及该面；另把受影响面（引用本变更四个运行时文件的 29 个测试文件）单跑一遍：**275 条全绿**
 - [x] 5.2 文档：`docs/ecosystem-curation.md` 增 §7.3「证据字段」——含 JSON 样例、轴/钉点/出网/审校人/三态规则、**证据态与供给态正交**、采集器归属外部仓且人工填写同形合法、两处门与当前 `--warn` 观察轮
 > 原 5.3（外部仓立项）已拆至 `openspec/changes/close-curation-evidence-rollout` 任务 3.1：`mcp-gateway-registry` 侧的变更只能在对方仓的会话里提。本仓这边已把形状冻结在 `lib/curation-evidence.js`，14 条形状用例可被对方当契约测试用；出片门从 `--warn` 切阻断也一并拆到那边任务 2.1。
