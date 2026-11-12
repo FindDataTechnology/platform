@@ -154,3 +154,34 @@ anthropic 车道才延续）→ 旧 key 停用。新值落地后（建议写进 
 ### 8.3 顺手修的：`paas/.env` 是 0644
 
 这个文件里有测试账号口令等凭据，同机任何用户可读。已 `chmod 600`（原 0644）。纪律：凡落本地凭据的文件一律 600。
+
+## 9. 第三次回归（合并引出）：计费停车在生产坏掉（2026-11-12 18:4x）
+
+`sha-14869a1` 上产后约 40 分钟，我按「main 那 64 行计费归因刚进生产，dsh 路径没验过」去跑计费套件，撞到：
+
+```
+test-agent-serving-billing-park   pass 4  fail 14
+AssertionError: parked after the first failure — actual: false, expected: true
+```
+
+**二分定位（三条读数）**：`origin/main`（2cb1eeb4f）18/18 绿、合并基线 `b3de2d0d8` 18/18 绿、**我的合并后 HEAD 4/18**。
+`git diff b3de2d0d8:agent-runner HEAD:agent-runner` 只有**一行**差异——就是我在整合期删掉的
+`billingKeyFromHome` 导入。
+
+**为什么这行在合并前是「多余导入」、合并后成了地雷**：删它的时候分支的 `compose.js` 没有这个导出、
+`manager.js` 也没用它（真多余）。合并 main 之后，main 的用法回来了（`manager.js:1296`：
+`const homeKey = pin.home ? billingKeyFromHome(pin.home) : null;`），而 `compose.js:339` 也带回了导出——
+只剩我的删除动作还留着 ⇒ **运行时 ReferenceError**（计费探针一抛，停车永不发生）。
+**ESM 加载期不查未定义标识符**，所以我那道 `test-runner-modules-load` 是绿的、`node -e import(...)` 也是 LOAD OK；
+只有真跑计费路径的套件能抓到。
+
+**修法**：把导入恢复（现在合法，导出已随合并回来）→ 计费套件 18/18。全套复跑：模块加载 130、agent-runner 73、
+acp 适配器 4、harness 适配器 20、凭据守卫 7、计费形状 5、空回合计费 4，全绿。
+
+**补闸（这才是这节的正文）**：`biome.json` 早就开着 `noUndeclaredVariables: error`，实测它**能**精确指名
+`manager.js:1296 lint/correctness/noUndeclaredVariables`；漏的原因是 `scripts/lint-changed.mjs` 的
+`CODE_PATH` **不含 `agent-runner`**，那个文件从来没被推送前的 lint 看过。已把 `agent-runner` 纳入范围
+（纳入前实测该树 26 个文件零错，不吃历史欠账），并做了正反例：坏行 → `exit=1` 指名该规则；还原 → `exit=0`。
+
+**教训（写给自己）**：「删掉一个当前没人用的导入」是一次**对未来的断言**——上游一旦把它用起来，
+这个删除就变成线上故障。合并类操作之后，必须重跑**覆盖被改文件真实代码路径**的套件，而不是只看「能不能加载」。
