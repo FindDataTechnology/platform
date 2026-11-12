@@ -71,3 +71,21 @@ manager.js；镜像仓的 `CI` lint 车其实**报了同一行**（`manager.js:6
 `test-agent-runner` 73/73）；②新增 `scripts/test-runner-modules-load.mjs`——把 `agent-runner/` `lib/` `gateway/`
 下每个模块都 import 一遍，让 Node 的链接器当判官（126 tests 绿；把坏导入放回去 → 1 fail 并指名那句话，还原后复绿）；
 ③重出片前**先在节点上用镜像跑一次模块加载**，绿了才碰 GitOps。
+
+**返工片上产（2026-11-12 16:4x，镜像 `sha-c3b9391`）**：
+
+- 源 paas `c6aa49618`；快照 `c3b9391`；ccr digest `sha256:991be303641117d0bb1c99ee143243f05ffe609ee3d7d38823f3d8fdfe1a1381`
+  （skopeo 16:29Z 实证，**与节点上验过的 hkccr digest 逐字相同**）。
+- **出片后、动 GitOps 之前**先在 cheap3 上 `docker run --rm --entrypoint node <img>`：
+  `import('/app/agent-runner/manager.js')` → `MANAGER LOAD OK`；再核 `guard file: true`、
+  `credentialKeysIn/configDirFor/sanitizeAcpConfigDir` 三个导出都在、`registry wired: true`。绿了才滚。
+- GitOps `8c76c5b` 把 `agent-runner-serving` / `agent-runner-c` 从 `sha-4091381` 换到 `sha-c3b9391`；
+  Argo Synced，两台各 `1/1 Running`、**重启 0 次**（对比上片的 crash-loop）。
+- **in-pod 实证（运行中的 pod，不是日志）**：`/app/agent-runner/harness/acp-config-dir.js` 在位、
+  `registry.js` 已接 `sanitizeAcpConfigDir(`、`manager.js` 第 69 行不再含 `billingKeyFromHome`。
+- **守卫端到端（真目录、假值）**：往 `/data/.claude-acp/settings.json` 写入
+  `env.ANTHROPIC_AUTH_TOKEN = "fixture-fake-token"`（假值，不用真令牌），再调镜像里的
+  `createHarnessRegistry().create("acp-claude-code", …)`（**只 create、不 start**，不起子进程不计费）→
+  读回：token 已消失、`ANTHROPIC_BASE_URL` 与 `model` 保留、权限 0600。即「spawn 前剥凭据」在生产路径上真的会发生。
+- 收尾：探测脚本与临时目录已删；目录重扫凭据 **0 命中**；`settings.json` 回到 0600 / 114 字节的干净形状；
+  平台 `api/config` 200，两台 runner 15 分钟内零回合（未打扰在跑任务）。
