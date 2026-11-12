@@ -19,7 +19,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { checkArtifacts, shardFiles, unitFiles } from "./unit-shard.mjs";
+import { checkArtifacts, declaresWorkspaceOnly, runnableFiles, shardFiles, unitFiles } from "./unit-shard.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -79,6 +79,19 @@ test("the CI wiring keeps one manifest per shard (unique filenames)", () => {
   }
   assert.match(yml, /--check-artifacts\s+shards/, "the coverage job must run the union check");
   assert.match(yml, /merge-multiple:\s*true/, "the coverage job is expected to merge artifacts into one dir");
+});
+
+test("only files that DECLARE workspace-only are ever dropped", () => {
+  // Dropping a file is how a lane quietly stops testing it. The rule: a file may
+  // leave the shard list ONLY by carrying the marker in its own header, and the
+  // difference must equal exactly the reported skip list.
+  const all = unitFiles(REPO);
+  const { files, skipped } = runnableFiles(REPO);
+  const dropped = all.filter((f) => !files.includes(f)).sort();
+  assert.deepEqual(dropped, [...skipped].sort(), "the drop list and the reported skips must be the same set");
+  for (const f of skipped) {
+    assert.ok(declaresWorkspaceOnly(REPO, f), `${f} was dropped but does not declare // workspace-only:`);
+  }
 });
 
 test("the manifest check catches a dropped shard, a duplicate, and an unclaimed file", () => {

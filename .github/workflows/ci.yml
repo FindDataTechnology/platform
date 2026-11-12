@@ -54,6 +54,12 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Two commits, not one: several suites compare a file against its
+          # parent (`git archive <sha>^`, `git show HEAD~1:…`) to prove a change
+          # did not alter a value. A depth-1 checkout makes them fail with
+          # "not a valid object name" — a red that says nothing about the code.
+          fetch-depth: 2
 
       - uses: actions/setup-node@v4
         with:

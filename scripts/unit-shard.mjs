@@ -23,7 +23,7 @@
 // `--run` is what a developer uses instead of the full suite:
 //   npm run test:unit:shard -- 3 8
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -40,7 +40,38 @@ export function unitFiles(repo = REPO) {
 }
 
 /**
- * Round-robin by sorted position, not contiguous blocks: slow files are
+ * Some suites are WORKSPACE acceptance tests, not repo tests: they compare this
+ * repo against a sibling that only exists in the authoring workspace (fd-wire's
+ * `docs/` and `openspec/`, an out-of-repo `reports/`). In a single-repo CI
+ * checkout they cannot resolve — and a red there says nothing about the code
+ * they claim to check.
+ *
+ * They declare it in their first lines:
+ *   // workspace-only: needs finddata/{docs,openspec,reports}
+ *
+ * When the workspace is absent those files are dropped from the shard list AND
+ * named in the log, so "fewer tests ran" is never silent. When it IS present
+ * they run exactly as before.
+ */
+const WORKSPACE_MARK = /^\s*\/\/\s*workspace-only:/m;
+
+export function workspacePresent(repo = REPO) {
+  return existsSync(path.join(repo, "..", "docs")) && existsSync(path.join(repo, "..", "openspec"));
+}
+
+export function declaresWorkspaceOnly(repo, file) {
+  return WORKSPACE_MARK.test(readFileSync(path.join(repo, file), "utf8").slice(0, 4000));
+}
+
+/** unitFiles minus the workspace-only ones that cannot run here. */
+export function runnableFiles(repo = REPO) {
+  const all = unitFiles(repo);
+  if (workspacePresent(repo)) return { files: all, skipped: [] };
+  const skipped = all.filter((f) => declaresWorkspaceOnly(repo, f));
+  return { files: all.filter((f) => !skipped.includes(f)), skipped };
+}
+
+/** Round-robin by sorted position, not contiguous blocks: slow files are
  * spread out (they cluster by topic, and topics cluster alphabetically), and
  * shard sizes stay within one file of each other.
  */
@@ -92,7 +123,14 @@ function main(argv) {
     const i = argv.indexOf(name);
     return i === -1 ? undefined : argv[i + 1];
   };
-  const files = unitFiles();
+  const suite = unitFiles();
+  const { files, skipped } = runnableFiles();
+  if (skipped.length) {
+    console.error(
+      `[unit-shard] 工作区不在场，跳过 ${skipped.length} 个工作区级验收文件（它们比较的是兄弟仓/仓外报告）：\n` +
+        skipped.map((f) => `  · ${f}`).join("\n"),
+    );
+  }
 
   if (argv.includes("--check-artifacts")) {
     const problems = checkArtifacts(arg("--check-artifacts"), files);
@@ -101,11 +139,17 @@ function main(argv) {
       for (const p of problems) console.error(`  · ${p}`);
       process.exit(1);
     }
-    console.log(`[unit-shard] ✓ 所有分片并集 == 全集（${files.length} 个文件，无重复、无遗漏）`);
+    console.log(
+      `[unit-shard] ✓ 所有分片并集 == 本次可跑全集（${files.length} 个文件，无重复、无遗漏；套件共 ${suite.length} 个，跳过的 ${skipped.length} 个已在上面点名）`,
+    );
     return 0;
   }
 
   if (argv.includes("--list")) {
+    console.log(suite.join("\n"));
+    return 0;
+  }
+  if (argv.includes("--list-runnable")) {
     console.log(files.join("\n"));
     return 0;
   }
