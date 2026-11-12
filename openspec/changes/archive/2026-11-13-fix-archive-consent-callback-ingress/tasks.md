@@ -37,4 +37,6 @@
 - [x] 5.1 `docs/wecom-two-channels-golive-2026-11-12.md` 开闸清单补一条：企微应用「接收消息 URL」必须指向 bot webhook（新增 §4.2「第 ⑥ 件」，含最小验收动作与反向对照）
 - [x] 5.2 `node --test` 新用例 8/8；bot 车道回归 `test-wecom-bot-pipeline` 5/5、`test-bots` 24/24、`test-bot-webhook-durability` 5/5、`test-bot-acceptance` 7/7、`test-gateway-bot-webhooks` 5/5、`test-archive-consent-event` 12/12、`test-archive-bot-scope` 3/3；`biome check` 4 文件无告警
 - [x] 5.3 `openspec validate fix-archive-consent-callback-ingress --strict` 通过
-- [ ] 5.4 推分支（不自行出片、不自行滚版）
+- [x] 5.4 推分支（不自行出片、不自行滚版）：分支 `feat/wecom-archive-ingest` = `733b22ccd`；
+      生产线 `release/cell-session-persona` = `0564e4f74`（独立 worktree 落文件面，落盘后逐字 `cmp` 一致；
+      落前已核线上三处改动文件与修复前 `86e7d8dd6` 逐字相同、两个新文件不存在 ⇒ 纯增量，不回退别人的改动）
