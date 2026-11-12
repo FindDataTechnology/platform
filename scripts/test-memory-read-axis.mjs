@@ -192,6 +192,44 @@ test("own-only is refused because no consumer can express it", () => {
   assert.match(res.errors[0].message, /own\+shared/);
 });
 
+// ── agent level: per-key, above the wholesale pair ─────────────────────────
+
+test("an agent declaration wins the keys it names and inherits the rest", () => {
+  const res = describeKnowledgeProfile({
+    agentMemory: { budget: 640 },
+    cellDefault: { memory: { scope: "shared", budget: 900 } },
+  });
+  assert.equal(res.rows["read.budget"].declared, 640);
+  assert.equal(res.rows["read.budget"].inherited_from, "agent");
+  assert.equal(res.rows["read.budget"].effective, 640);
+  // Not named by the agent → inherited from the cell, not reset.
+  assert.equal(res.rows["read.scope"].inherited_from, "cell");
+  assert.equal(res.rows["read.scope"].effective, "shared");
+});
+
+test("the agent level is not a participant in the wholesale replacement", () => {
+  // The deployment mentioning the segment drops the CELL's segment wholesale, but
+  // a role's own declaration must survive: it is a per-key level above the pair.
+  const res = describeKnowledgeProfile({
+    agentMemory: { budget: 700 },
+    cellDefault: { memory: { scope: "shared", budget: 900 } },
+    deploymentOverride: { memory: { scope: "off" } },
+  });
+  assert.equal(res.rows["read.budget"].effective, 700);
+  assert.equal(res.rows["read.budget"].inherited_from, "agent");
+  assert.equal(res.rows["read.budget"].shadowed_by, undefined);
+  // The cell's scope still lost to the deployment's segment.
+  assert.equal(res.rows["read.scope"].declared, "off");
+  assert.equal(res.rows["read.scope"].inherited_from, "deployment");
+});
+
+test("agent memory may be written as the four-axis block or as the bare segment", () => {
+  const bare = describeKnowledgeProfile({ agentMemory: { scope: "shared" } });
+  const blocked = describeKnowledgeProfile({ agentMemory: { read: { scope: "shared" } } });
+  assert.deepEqual(bare.rows["read.scope"], blocked.rows["read.scope"]);
+  assert.equal(blocked.rows["read.scope"].declared, "shared");
+});
+
 test("declared reflects the raw spelling even when the other one wins the merge", () => {
   // The cell wrote `read`, the deployment wrote `memory`: the deployment wins the
   // value, and `declared` still reports what was actually written there.

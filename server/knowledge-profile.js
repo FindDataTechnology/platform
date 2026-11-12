@@ -319,12 +319,28 @@ export const EXECUTED_READ_KEYS = Object.freeze(["scope", "budget"]);
  * same reason the root change reports it separately: a default-filled value must
  * never look like a declaration.
  *
- * The chain is deployment -> cell -> platform. The pack/agent levels arrive with
- * the pack declaration face (add-pack-memory-declaration tasks 1.x/2.2); when a
- * caller supplies them here, they slot in ahead of `cell` without changing this
- * function's contract.
+ * Chain, most specific first — the words differ from the root spec but the order
+ * maps onto it exactly:
+ *
+ *   agentMemory      the pack's per-role declaration   (root: "agent")
+ *   deploymentOverride the operator's fleet setting     (root: "team")
+ *   cellDefault      the blueprint/pack author default  (root: "deployment default")
+ *   platform         the built-in default
+ *
+ * Two different merge rules meet here and are NOT harmonized:
+ *   · the agent level inherits PER KEY (a role declaring only `budget` keeps the
+ *     inherited `scope`);
+ *   · the knowledge segment replaces WHOLESALE (an override that mentions the
+ *     segment drops the inner one entirely — see effectiveProfile).
+ * The table reports both honestly: a key the wholesale winner omitted falls to
+ * the platform default and, if an inner level had declared it, the row says
+ * `shadowed_by` instead of pretending the inner value is in force.
  */
-export function describeKnowledgeProfile({ cellDefault = null, deploymentOverride = null } = {}) {
+export function describeKnowledgeProfile({
+  agentMemory = null,
+  cellDefault = null,
+  deploymentOverride = null,
+} = {}) {
   const effective = effectiveProfile(cellDefault, deploymentOverride);
   if (!effective.ok) return effective;
 
@@ -333,9 +349,13 @@ export function describeKnowledgeProfile({ cellDefault = null, deploymentOverrid
     const segment = raw.read !== undefined && raw.read !== null ? raw.read : raw.memory;
     return segment && typeof segment === "object" && !Array.isArray(segment) ? segment : null;
   };
+  // An agent may literally write `memory: { read: {…} }` (the four-axis block) or
+  // the segment directly; both mean the same thing.
+  const agentSegment = readRaw(agentMemory) ?? (readRaw({ memory: agentMemory }) ?? null);
   const deploymentSegment = readRaw(deploymentOverride);
   const cellSegment = readRaw(cellDefault);
   const levels = [
+    ["agent", agentSegment],
     ["deployment", deploymentSegment],
     ["cell", cellSegment],
   ];
@@ -345,6 +365,10 @@ export function describeKnowledgeProfile({ cellDefault = null, deploymentOverrid
   // the cell — it falls to the platform default. That is a materially different
   // answer from the root change's per-key inheritance, and it is the one that
   // actually runs here, so the table reports it instead of hiding it.
+  //
+  // The agent level sits ABOVE the wholesale pair and inherits per key, so it is
+  // not a participant in that replacement: a role's declaration always wins the
+  // keys it names, and the effective value shown is the agent's when it has one.
   const winner = deploymentSegment ? "deployment" : cellSegment ? "cell" : null;
 
   const rows = {};
@@ -358,16 +382,17 @@ export function describeKnowledgeProfile({ cellDefault = null, deploymentOverrid
         break;
       }
     }
+    const agentValue = agentSegment ? agentSegment[key] : undefined;
     const row = {
       declared,
       inherited_from: source ?? "platform",
-      effective: effective.profile.memory[key],
+      effective: agentValue !== undefined ? agentValue : effective.profile.memory[key],
       executed: true,
     };
     // A declaration that a wholesale replacement discarded is exactly the case an
     // operator would otherwise never see: the cell's value is written down, the
     // deployment's segment is in force, and the cell's key is simply gone.
-    if (declared !== null && winner !== null && source !== winner) {
+    if (declared !== null && source !== "agent" && winner !== null && source !== winner) {
       row.shadowed_by = winner;
       row.inherited_from = "platform";
     }

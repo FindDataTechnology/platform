@@ -24,7 +24,7 @@
 ## 2. 等价归一并跑通继承
 
 - [x] 2.1 `knowledge.memory` ↔ `memory.read` 等价判定 — **已完成**（`server/knowledge-profile.js` + `scripts/test-memory-read-axis.mjs` 18 条）：两拼写逐键比对，不一致拒收 `read_memory_conflict` 并指名两处路径；只一处提到某键不算冲突；`enabled:false` ↔ `scope: off` 双向归一，矛盾组合一律解析为 off
-- [ ] 2.2 继承链 agent → pack → 部署默认 — 验收：三列（声明／来源／生效）在样例 pack 上逐轴断言；未声明轴的来源必须是 `pack` 或部署层，**不得跳过 pack 直接取平台默认**（反向用例：pack 声明 on、agent 不声明 → 生效 on 且来源 pack）
+- [x] 2.2 继承链 agent → pack → 部署默认 — `describeKnowledgeProfile({ agentMemory, cellDefault, deploymentOverride })`：链序 `agent → deployment → cell → platform`（词与根仓不同，顺序一一对应）。agent 层**逐键**、knowledge 段**整段替换**，两条规则共存且各自如实上报；agent 声明在 wholesale 替换中幸存（per-key 层在 wholesale 对之上）。**注入对照**：把 agent 层从生效值计算里去掉 → 2 条变红（19/2），还原 → 21/21
 - [ ] 2.3 存量零改动 — 验收：取一个只写 `knowledge.memory` 的既有 pack，变更前后物化出的成员注入段逐字节相同（比对两段文本，不是「看起来一样」）
 
 ## 3. 读面：四列 + executed
