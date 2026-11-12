@@ -66,7 +66,10 @@
   - **注入对照**：把平台默认物化进文档 → 4 条红；改回声明顺序保存 → 1 条红；还原 7/7
   - 未完成：PUT `/policy` 本身。**写授权已有答案**（design D9 已按实测修正）：`agent-runner/manager.js:1111` 今天就在为每个 pack 铸 `d/<pack>` pod 令牌并挂写能力的 MCP 面——写 policy 不是新特权，是同一把钥匙。写入路径 = 编译 → 空则不写 → pod 令牌 `PUT /policy?scope=root`，写前 `isSamePolicyWrite()` 比对读回值。调用点仍待 `server/routes/fleets.js`
   - 验收原文（`GET /policy` 读回 declared/inherited_from）需写入层 + 记忆服务实测，仍待
-- [ ] 4.2 幂等 + 归档清理 — **文档级幂等在**（`isSamePolicyWrite()` + 「固定键序」用例：同一 pack 两次编译序列化逐字节相同，否则键序重排会被读成一次变更、把 `updated_at` 这唯一的审计痕迹刷掉）；行级幂等（`SELECT count(*)` 不变）与归档清理待写入层
+- [ ] 4.2 幂等 + 归档清理 — **幂等已两处实测，归档清理待写入层**：
+  - **文档级**（paas）：`isSamePolicyWrite()` + 「固定键序」用例——同一 pack 两次编译序列化逐字节相同（键序重排会被读成一次变更、把 `updated_at` 这唯一的审计痕迹刷掉）
+  - **行级**（fd-memory，`src/test/memory-policy.test.ts`，全仓 248/248 绿）：`PUT /policy?scope=root` 同一份声明连落两次 → **仍是一行、内容不变**；再落一份**改过**的声明 → 该行被替换（一个永不更新的路由也能满足「同输入同内容」，所以必须成对断言——注入 `ON CONFLICT DO NOTHING` 时，只写前一半的版本是绿的）；`process: {}` → `cleared: true` 且行消失，pack 的行不会随生命周期累积
+  - 仍未做：**归档/卸载时清行**的触发方（`server/routes/fleets.js`，他人活线）
 - [x] 4.3 **读面已挂上生产 + 执行方已实测**（写侧属 4.1，仍未通）— `GET /api/memory/policy?packId=`（`server/routes/memory.js`，6 条用例 `scripts/test-memory-policy-route.mjs`）：透传 fd-memory `/policy` 的四列 + `not_executed` + `deployment_default`，并加 `policy_root` 与 `scope: "pack"`。三条被测试钉住的边界：**只收 `packId`、根键由 `packMemoryRootKey()` 推出**（调用方可传 `rootKey` 但不会被读，注入「信任调用方 rootKey」→ 1 红）；**要求已登录**（比邻居 `/deployer-entries` 更严：新面不该比既有面宽）；坏 packId 在**任何上游调用之前** 400（查询 6 种形态，seen=0）。第二处注入：删掉 `policy_root`/`scope` 标注 → 1 红
   - 这也让 `packMemoryRootKey()` 从「只有测试用」变成生产在用（此前它和 `compilePackMemoryPolicy()` 一样是待挂载代码）
   - **一条真 HTTP 用例**（同一套件第 7 条）：express 真端口 + 另一端口上的 mock fd-memory，让 query string、`Authorization`、JSON body 真的过一遍 socket。注入「路由改名 `/policy`→`/policies`」→ 7 条里 6 条红（假 app 用例按路径取 handler，自然是红）——这条用例的价值是抓住「注册在一个 app 从不服务的路径上」这类接线错
