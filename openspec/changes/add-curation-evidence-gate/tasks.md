@@ -20,10 +20,10 @@
 
 - [x] 4.1 `scripts/gen-curation-ledger.mjs`：从 `packs/plugin-catalog.json` 生成**标记块**（`<!-- BEGIN/END GENERATED: curation-ledger -->`），字段白名单＝条目 / species / 上游钉点（短 ref）/ SPDX / 出网 / 逐轴结论 / 复审期限 / 证据态 / 审校人；块外散文**一字不动**（今天的台账还有首批理由与三条硬排除，整文件生成会毁掉真记录——这是有意的实现选择，理由写进脚本注释）；验证：`scripts/test-curation-ledger.mjs` 8 条（字段与排序、散文保真、两次逐字节一致、重复生成不叠块、手改表红、改散文不红、空目录不删台账、无块时追加）
 - [x] 4.2 CI：`ci.yml` gates job 里紧跟投影漂移闸加 `node scripts/gen-curation-ledger.mjs --check`；台账顶部已由生成块自带"本段由…生成，请勿手改"；验证：手改表格 → `--check` 退出 1 并提示重跑生成；改散文 → 仍 0（用例钉住两侧）
-- [ ] 4.3 **待人工，未做**（不是遗漏）：现有台账的 12 条是 **MCP server 的首批计划**，不是目录条目——本仓既无 `packs/plugin-catalog.json`、也无 MCP 目录文件（`ls packs/` 只有四个 pack 目录）。把这些计划回填成 `evidence` 需要**真实的上游 commit、逐仓 LICENSE 原文核验、真实审校人**，我无法从文档推导出这些事实；按"不可脚本猜"的要求，这一步必须由人逐条做。回填后跑 `gen-curation-ledger.mjs` 即生成对应行，无需再改台账。
+> 原 4.3（证据回填）已拆至 `openspec/changes/close-curation-evidence-rollout` 任务 1.1 / 1.2：它要填的是一个**还不存在**的目录（`ls packs/` 只有四个 pack 目录，无目录文件），而且需要真实上游 commit、逐仓 LICENSE 原文核验与真实审校人——这些是事实，不能脚本猜；把它留在这里会让本变更永远到不了"完成"，`curation-evidence` 的契约也就永远进不了 `openspec/specs/`。
 
 ## 5. 收尾
 
 - [ ] 5.1 `openspec validate add-curation-evidence-gate --strict` 绿；`npm run test:unit` 分批（每批 40 文件）无新增红
 - [x] 5.2 文档：`docs/ecosystem-curation.md` 增 §7.3「证据字段」——含 JSON 样例、轴/钉点/出网/审校人/三态规则、**证据态与供给态正交**、采集器归属外部仓且人工填写同形合法、两处门与当前 `--warn` 观察轮
-- [ ] 5.3 外部仓跟进项**待登记**（不在本仓实施）：需在 `mcp-gateway-registry` 侧立一条变更，按本仓形状（`axes` / `pin` / `licence` / `egress` / `reviewedBy` / `reviewedAt` / `reviewValidUntil`）写入证据。本仓已把形状冻结在 `lib/curation-evidence.js` 并有 14 条形状用例可被对方当契约测试用；跨仓变更须在对方仓的会话里提（本条只作契约与服务方登记，不代对方立项）。
+> 原 5.3（外部仓立项）已拆至 `openspec/changes/close-curation-evidence-rollout` 任务 3.1：`mcp-gateway-registry` 侧的变更只能在对方仓的会话里提。本仓这边已把形状冻结在 `lib/curation-evidence.js`，14 条形状用例可被对方当契约测试用；出片门从 `--warn` 切阻断也一并拆到那边任务 2.1。
