@@ -1448,3 +1448,29 @@ test("edge context: the edge token renders in edge mode while the patrol token s
   assert.equal(firedPrompts.length, before, "a failed edge render must not run the turn");
   cron.setFleetContextRenderer(null);
 });
+
+// ── 岗位身份的两个通道（fix-report-attribution-concurrency 2.2，2026-11-12 修正）──
+//
+// 生产实测：fleet 是**共用卫星**（SHARED_SATELLITE_SERVERS），client 配置里的 env
+// 没有任何进程会继承——三个 fleet-mcp.js 子进程的 FLEET_MCP_* 全为 0，报数照旧按
+// "唯一在飞回合"归因。所以身份改由中继逐请求经 headers 带进 tools/call 的保留键。
+// 这三条钉住解析优先级：中继注入 > 进程 env > 都没有（不自报）。
+import { selfIdentityFrom, FLEET_IDENTITY_ARG } from "../server/fleet-mcp-hints.js";
+
+test("selfIdentity: 中继注入的身份优先于进程 env", () => {
+  const got = selfIdentityFrom(
+    { [FLEET_IDENTITY_ARG]: { fleetId: "f_inj", memberId: "m_inj", persona: "p_inj" } },
+    { FLEET_MCP_FLEET_ID: "f_env", FLEET_MCP_MEMBER_ID: "m_env", FLEET_MCP_PERSONA: "p_env" },
+  );
+  assert.deepEqual(got, { fleetId: "f_inj", memberId: "m_inj", persona: "p_inj" });
+});
+
+test("selfIdentity: 没有中继注入时回落 env（逐 runtime stdio 的形态）", () => {
+  const got = selfIdentityFrom({}, { FLEET_MCP_FLEET_ID: "f_env", FLEET_MCP_MEMBER_ID: "m_env" });
+  assert.deepEqual(got, { fleetId: "f_env", memberId: "m_env" }, "缺 persona 时不编一个");
+});
+
+test("selfIdentity: 两处都没有 ⇒ null（不自报，服务端诚实拒收而不是猜）", () => {
+  assert.equal(selfIdentityFrom({}, {}), null);
+  assert.equal(selfIdentityFrom({ [FLEET_IDENTITY_ARG]: { fleetId: "only-fleet" } }, {}), null, "缺 memberId 不成对就不认");
+});

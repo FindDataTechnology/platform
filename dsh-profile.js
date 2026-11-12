@@ -1715,15 +1715,32 @@ export function applyMemberOverrides(insert, { memoryToken = null, libraryCollec
   const ids = libraryCollections.map((c) => String(c).replace(/^library:/, "")).filter(Boolean);
   const hasMemoryRow = insert.some((e) => e?.config?.serverName === "fd-memory");
   // 岗位身份随 patch 走（fix-report-attribution-concurrency 2.1）：报数归属需要一个
-  // **服务端写入**的坐标，而不是让模型在工具参数里自报。这个 env 只写进该 worker 的
-  // 私有 patch，那个 worker 只读得到自己那一份 ⇒ 伪造成别人做不到（与 fd-memory 的
-  // 成员令牌同一条信任边界）。没有身份时**不写空值**：缺 env ⇒ bridge 不自报 ⇒
-  // 服务端按并发规则诚实拒收；带着空坐标冒充比拒收更坏。
-  const fleetEnv = fleetIdentity?.fleetId && fleetIdentity?.memberId
+  // **服务端写入**的坐标，而不是让模型在工具参数里自报。这份 patch 是那个 worker
+  // 私有的，它读到的只能是自己的身份 ⇒ 伪造成别人做不到（与 fd-memory 的成员令牌
+  // 同一条信任边界）。没有身份时**不写空值**：缺坐标 ⇒ bridge 不自报 ⇒ 服务端按
+  // 并发规则诚实拒收；带着空坐标冒充比拒收更坏。
+  //
+  // 通道是 headers 不是 env（2026-11-12 生产实测修正）：`fleet` 在
+  // SHARED_SATELLITE_SERVERS 里，全 cell 只由 mcp-satellite-host 起**一份** stdio
+  // 子进程，client 配置里的 env 没有任何进程会继承（实测三个 fleet-mcp.js 子进程的
+  // FLEET_MCP_* 全为 0，报数照旧按"唯一在飞回合"归因）。headers 是这一类
+  // streamable-http 行的已证通道（同 patch 里 facet-market 的 Authorization 就走它），
+  // 由中继逐请求读出来带进 tools/call。
+  // env 仍写一份：设计上"成员级 env 的卫星必须逐 runtime 起"，若将来把 fleet 从
+  // 共享名单里摘出去改成 stdio，这一条自动生效，不必再改一次。
+  const hasFleetIdentity = Boolean(fleetIdentity?.fleetId && fleetIdentity?.memberId);
+  const fleetEnv = hasFleetIdentity
     ? {
         FLEET_MCP_FLEET_ID: String(fleetIdentity.fleetId),
         FLEET_MCP_MEMBER_ID: String(fleetIdentity.memberId),
         ...(fleetIdentity.persona ? { FLEET_MCP_PERSONA: String(fleetIdentity.persona) } : {}),
+      }
+    : null;
+  const fleetHeaders = hasFleetIdentity
+    ? {
+        "X-Fleet-Fleet-Id": String(fleetIdentity.fleetId),
+        "X-Fleet-Member-Id": String(fleetIdentity.memberId),
+        ...(fleetIdentity.persona ? { "X-Fleet-Persona": String(fleetIdentity.persona) } : {}),
       }
     : null;
   let out = insert
@@ -1736,7 +1753,14 @@ export function applyMemberOverrides(insert, { memoryToken = null, libraryCollec
         return { ...e, config: { ...e.config, env: { ...(e.config.env ?? {}), LIBRARY_COLLECTIONS: ids.join(",") } } };
       }
       if (e?.config?.serverName === "fleet" && fleetEnv) {
-        return { ...e, config: { ...e.config, env: { ...(e.config.env ?? {}), ...fleetEnv } } };
+        return {
+          ...e,
+          config: {
+            ...e.config,
+            env: { ...(e.config.env ?? {}), ...fleetEnv },
+            headers: { ...(e.config.headers ?? {}), ...fleetHeaders },
+          },
+        };
       }
       return e;
     });

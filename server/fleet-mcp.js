@@ -16,7 +16,7 @@ import {
   ListToolsRequestSchema,
   CallToolRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
-import { deputyToolErrorText, decisionResolveErrorText } from "./fleet-mcp-hints.js";
+import { deputyToolErrorText, decisionResolveErrorText, selfIdentityFrom } from "./fleet-mcp-hints.js";
 import { fetchWithTimeout } from "../lib/fetch-with-timeout.js";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -212,27 +212,19 @@ function errOut(message) {
   return { content: [{ type: "text", text: `Error: ${message}` }], isError: true };
 }
 
-export async function toolReport({ metrics, resources, blockers, summary }) {
+// 岗位身份：解析规则住在 server/fleet-mcp-hints.js（纯函数、可被单测 import——
+// 本模块顶层就 `await server.connect(...)`，测试进不来）。
+export async function toolReport({ metrics, resources, blockers, summary, ...rest }) {
+  const selfIdentity = selfIdentityFrom(rest);
   const res = await fetchWithTimeout(`${bridgeOrigin()}/api/fleets/report`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    // 岗位身份随请求自报（fix-report-attribution-concurrency 2.2）：值来自**服务端写入**
-    // 本 worker 私有 patch 的 env，工具参数里没有这一项 ⇒ 模型改不了它。
-    // 缺失时字段整个不带（不自报），服务端按并发规则诚实拒收，而不是拿全局 preset 去猜。
     body: JSON.stringify({
       metrics,
       resources,
       blockers,
       summary,
-      ...(process.env.FLEET_MCP_FLEET_ID && process.env.FLEET_MCP_MEMBER_ID
-        ? {
-            selfIdentity: {
-              fleetId: process.env.FLEET_MCP_FLEET_ID,
-              memberId: process.env.FLEET_MCP_MEMBER_ID,
-              ...(process.env.FLEET_MCP_PERSONA ? { persona: process.env.FLEET_MCP_PERSONA } : {}),
-            },
-          }
-        : {}),
+      ...(selfIdentity ? { selfIdentity } : {}),
     }),
   }, { timeoutMs: BRIDGE_TIMEOUT_MS(10_000) });
   const data = await res.json().catch(() => ({}));

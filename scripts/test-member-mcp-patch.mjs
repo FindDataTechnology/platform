@@ -56,7 +56,7 @@ const rowsWithFleet = () => [
   { id: "mcp-fleet", name: "@deepseek-ai/dsh-mcp-client", config: { serverName: "fleet", transport: "stdio", command: "node", args: ["server/fleet-mcp.js"] } },
 ];
 
-test("fleet row gains the member identity env when the caller supplies it", () => {
+test("fleet row gains the member identity env AND headers when the caller supplies it", () => {
   const out = applyMemberOverrides(rowsWithFleet(), {
     memoryToken: "t",
     libraryCollections: [],
@@ -66,12 +66,32 @@ test("fleet row gains the member identity env when the caller supplies it", () =
   assert.equal(fleet.config.env.FLEET_MCP_FLEET_ID, "fleet_1");
   assert.equal(fleet.config.env.FLEET_MCP_MEMBER_ID, "m_1");
   assert.equal(fleet.config.env.FLEET_MCP_PERSONA, "user.preset-7");
+  // 现役通道（2026-11-12 生产实测修正）：fleet 是**共用卫星**，client 配置的 env
+  // 没有进程会继承；身份必须走 headers，由 mcp-satellite-host 逐请求带过去。
+  assert.equal(fleet.config.headers["X-Fleet-Fleet-Id"], "fleet_1");
+  assert.equal(fleet.config.headers["X-Fleet-Member-Id"], "m_1");
+  assert.equal(fleet.config.headers["X-Fleet-Persona"], "user.preset-7");
 });
 
-test("no identity ⇒ no env (缺坐标就不冒充，服务端会诚实拒收)", () => {
+test("identity headers never overwrite an existing Authorization header", () => {
+  const rowsWithAuth = () => [
+    { id: "mcp-fleet", name: "@deepseek-ai/dsh-mcp-client", config: { serverName: "fleet", transport: "streamable-http", url: "http://127.0.0.1:1/fleet/mcp", headers: { Authorization: "Bearer keep-me" } } },
+  ];
+  const out = applyMemberOverrides(rowsWithAuth(), {
+    memoryToken: "t",
+    libraryCollections: [],
+    fleetIdentity: { fleetId: "fleet_1", memberId: "m_1" },
+  });
+  const fleet = out.find((e) => e.config.serverName === "fleet");
+  assert.equal(fleet.config.headers.Authorization, "Bearer keep-me", "既有凭据不得被身份写入挤掉");
+  assert.equal(fleet.config.headers["X-Fleet-Member-Id"], "m_1");
+});
+
+test("no identity ⇒ no env and no identity headers (缺坐标就不冒充，服务端会诚实拒收)", () => {
   const out = applyMemberOverrides(rowsWithFleet(), { memoryToken: "t", libraryCollections: [] });
   const fleet = out.find((e) => e.config.serverName === "fleet");
   assert.equal(fleet.config.env, undefined, "不得写入空串坐标");
+  assert.equal(fleet.config.headers, undefined, "也不得写入空的身份头");
 });
 
 test("identity never leaks onto other servers", () => {
