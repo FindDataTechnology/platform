@@ -20,9 +20,13 @@ import path from "node:path";
 
 import {
   pendingKfMedia,
+  pendingKfExtractions,
   markKfMedia,
+  markKfExtract,
+  putKfAttachmentText,
   kfMediaCompletion,
 } from "./store.js";
+import { extractAttachment, sniffAttachmentKind } from "./extract.js";
 
 /** 扩展名只用于人类识别，不参与任何校验。 */
 const EXT_BY_TYPE = { image: "jpg", voice: "amr", video: "mp4", file: "bin" };
@@ -112,6 +116,84 @@ export function requeueMissingFiles(db, { limit = 50 } = {}) {
   return requeued;
 }
 
+/**
+ * 抽取一份附件并落库，**永不抛**。
+ *
+ * 成败分两条线写：正文进 `kf_attachment_text`，状态进 `kf_media.extract_state`。
+ * 下载状态（`state`/`bytes`/`path`）一个字节都不动——抽取失败不代表文件没取到，
+ * 把 state 打回去会让下一轮重下一个已经落盘的文件。
+ *
+ * @returns {Promise<{ok:boolean, code?:string, kind:string, chars?:number, truncated?:boolean, reason?:string}>}
+ */
+export async function extractAndRecord(db, { messageId, buffer, fileNameHint = "", ...opts } = {}) {
+  let sniffed = { kind: "unknown", reason: "未取到内容" };
+  try {
+    sniffed = sniffAttachmentKind({ buffer, fileNameHint });
+    const res = await extractAttachment({ buffer, kind: sniffed.kind, fileNameHint, ...opts });
+    if (res.ok) {
+      putKfAttachmentText(db, {
+        messageId,
+        kind: res.kind,
+        text: res.text,
+        chars: res.chars,
+        truncated: res.truncated,
+      });
+      markKfExtract(db, { id: messageId, state: "done", kind: res.kind });
+      return { ok: true, kind: res.kind, chars: res.chars, truncated: res.truncated };
+    }
+    markKfExtract(db, { id: messageId, state: res.code, kind: res.kind, error: res.reason });
+    return { ok: false, code: res.code, kind: res.kind, reason: res.reason };
+  } catch (err) {
+    // 走到这里说明连"记状态"都可能失败（例如库被锁）。仍然不抛：
+    // 抽取是加值步骤，它绝不能把拉取轮次带崩。
+    const reason = `${err?.name || "Error"}: ${err?.message || String(err)}`.slice(0, 300);
+    try {
+      markKfExtract(db, { id: messageId, state: "error", kind: sniffed.kind, error: reason });
+    } catch {
+      /* 状态都写不进去时，唯一正确的动作是继续 */
+    }
+    return { ok: false, code: "error", kind: sniffed.kind, reason };
+  }
+}
+
+/**
+ * 回填：把"已落盘、还没有正文"的附件补抽一遍。给升级后的存量用。
+ *
+ * 只读已有的文件，不发起任何下载——这是它与 `pullKfMedia` 的分界。
+ *
+ * @param {object} db
+ * @param {{limit?:number, readFile?:Function}} [opts] `readFile` 仅测试注入
+ */
+export async function runKfExtractionBackfill(db, { limit = 20, readFile = null } = {}) {
+  const { readFileSync } = await import("node:fs");
+  const read = readFile || ((p) => readFileSync(p));
+  const report = { attempted: 0, extracted: 0, failed: 0, skipped: 0, errors: [] };
+
+  for (const job of pendingKfExtractions(db, limit)) {
+    report.attempted += 1;
+    let buffer;
+    try {
+      buffer = read(job.path);
+    } catch (err) {
+      // 文件没了：不是抽取的错。记 skipped，交给 media 的自愈去处理（它会退回 pending 重下）。
+      report.skipped += 1;
+      report.errors.push({ messageId: job.messageId, code: "file_missing", reason: String(err?.message || err) });
+      continue;
+    }
+    const res = await extractAndRecord(db, {
+      messageId: job.messageId,
+      buffer,
+      fileNameHint: job.path,
+    });
+    if (res.ok) report.extracted += 1;
+    else {
+      report.failed += 1;
+      report.errors.push({ messageId: job.messageId, code: res.code, reason: res.reason });
+    }
+  }
+  return report;
+}
+
 export async function pullKfMedia(db, client, opts = {}) {
   const { writer = null, limit = 20, maxAttempts = 3, voiceFormat = 0 } = opts;
   if (!client || typeof client.getMedia !== "function") {
@@ -125,6 +207,9 @@ export async function pullKfMedia(db, client, opts = {}) {
     retried: 0,
     requeued: 0,
     bytes: 0,
+    extracted: 0,
+    extractFailed: 0,
+    extractErrors: [],
     errors: [],
   };
 
@@ -155,6 +240,21 @@ export async function pullKfMedia(db, client, opts = {}) {
       });
       report.done += 1;
       report.bytes += part.buffer.length;
+
+      // 落盘之后同轮抽文本。抽取自己的失败**不得**影响上面那条 done：
+      // 文件已经在盘上、消息已经入库，抽取只是加值。
+      if (writer && savedPath) {
+        const ex = await extractAndRecord(db, {
+          messageId: job.messageId,
+          buffer: part.buffer,
+          fileNameHint: savedPath,
+        });
+        if (ex.ok) report.extracted += 1;
+        else {
+          report.extractFailed += 1;
+          report.extractErrors.push({ messageId: job.messageId, code: ex.code, reason: ex.reason });
+        }
+      }
     } catch (err) {
       const attempts = job.attempts + 1;
       const terminal = attempts >= maxAttempts;

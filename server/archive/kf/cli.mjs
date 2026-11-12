@@ -24,10 +24,12 @@ import { runKfDoctor, kfDoctorLine } from "./doctor.js";
 import { replyWindow, sendReply, sendFileReply, lastCustomerMessageAt } from "./reply.js";
 import { inspectUpload } from "./upload-guard.js";
 import { kfInbox } from "./inbox.js";
-import { pullKfMedia, fileWriter } from "./media.js";
+import { pullKfMedia, fileWriter, runKfExtractionBackfill } from "./media.js";
 import {
   ensureKfSchema,
+  getKfAttachmentText,
   kfCoverageReport,
+  kfExtractionCompletion,
   kfMediaCompletion,
   listKfMessages,
   searchKfMessages,
@@ -122,8 +124,36 @@ if (cmd === "doctor") {
     writer: fileWriter(dir),
     limit: Number(arg("limit", 20)),
   });
-  print({ report, dir, completion: kfMediaCompletion(db) });
+  print({ report, dir, completion: kfMediaCompletion(db), extraction: kfExtractionCompletion(db) });
   process.exit(report.failed > 0 ? 1 : 0);
+} else if (cmd === "extract") {
+  // 回填：文件已经在盘上、但升级前没抽过正文的附件。**不下载任何东西**。
+  const db = openDb();
+  const report = await runKfExtractionBackfill(db, { limit: Number(arg("limit", 50)) });
+  print({ report, extraction: kfExtractionCompletion(db) });
+  process.exit(report.failed > 0 ? 1 : 0);
+} else if (cmd === "show") {
+  // 看一条消息的附件正文。运维最常问的就是"客户到底发了个什么"。
+  const db = openDb();
+  const messageId = process.argv.slice(3).filter((a) => !a.startsWith("--"))[0] || "";
+  if (!messageId) {
+    process.stderr.write("用法：show <messageId> [--chars N]\n");
+    process.exit(2);
+  }
+  const stored = getKfAttachmentText(db, messageId);
+  if (!stored) {
+    process.stderr.write(`这条消息没有已抽取的附件正文（消息 id：${messageId}）\n`);
+    process.exit(1);
+  }
+  const maxChars = Number(arg("chars", 4000));
+  const text = stored.text.length > maxChars ? stored.text.slice(0, maxChars) : stored.text;
+  print({
+    messageId,
+    kind: stored.kind,
+    chars: stored.chars,
+    truncated: stored.truncated || text.length < stored.text.length,
+    text,
+  });
 } else if (cmd === "inbox") {
   // 商机接住的核心视图：谁在等，谁已经等不到了。
   const db = openDb();
@@ -215,7 +245,7 @@ if (cmd === "doctor") {
   process.exit(res.ok ? 0 : 1);
 } else {
   process.stderr.write(
-    `未知命令：${cmd}\n用法：doctor | sync | convs | media | inbox | search <词> | reply <用户> <正文>\n`,
+    `未知命令：${cmd}\n用法：doctor | sync | convs | media | extract | show <消息id> | inbox | search <词> | reply <用户> <正文>\n`,
   );
   process.exit(2);
 }

@@ -86,12 +86,31 @@ export function ensureKfSchema(db) {
       updated_at      INTEGER NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_kf_media_state ON kf_media(state);
+
+    -- 附件正文。**故意不放进 kf_media**：那张表是下载状态机，pendingKfMedia 用
+    -- SELECT * 整行取；把两万字符的正文塞进去，每轮待取查询都会拖着所有历史正文。
+    -- 主键取消息主键：检索与取正文都是按消息定位的（kf 一条消息一个附件）。
+    CREATE TABLE IF NOT EXISTS kf_attachment_text (
+      message_id      TEXT PRIMARY KEY,
+      kind            TEXT NOT NULL DEFAULT 'unknown',
+      text            TEXT NOT NULL,
+      chars           INTEGER NOT NULL DEFAULT 0,
+      truncated       INTEGER NOT NULL DEFAULT 0,
+      updated_at      INTEGER NOT NULL
+    );
   `);
 
   // 老库升级：`last_success_at` 是后加的列。补列而不是重建表——客户库里已经有游标与
   // history_from，重建会丢"不可得边界"。补 0 之后 `evaluateLag` 报 never_checked，
   // 等第一轮成功同步把它填上。
   ensureKfColumn(db, "kf_cursor", "last_success_at", "INTEGER NOT NULL DEFAULT 0");
+
+  // 附件抽取状态同样补列。`kind` 是内容判定出来的类型（kf 不给文件名，
+  // 见 extract.js 的说明）；`extract_state` 与 `state` 分开——抽取失败绝不能
+  // 让下载状态回退，否则下一轮会重下一个已经落盘的文件。
+  ensureKfColumn(db, "kf_media", "kind", "TEXT");
+  ensureKfColumn(db, "kf_media", "extract_state", "TEXT NOT NULL DEFAULT ''");
+  ensureKfColumn(db, "kf_media", "extract_error", "TEXT");
 }
 
 /** 幂等补列（SQLite 没有 ADD COLUMN IF NOT EXISTS）。 */
@@ -310,23 +329,39 @@ export function searchKfMessages(db, { query = "", limit = 50, origins = null } 
   const filters = [];
   const args = [];
   if (Array.isArray(origins) && origins.length) {
-    filters.push(`origin IN (${origins.map(() => "?").join(",")})`);
+    filters.push(`m.origin IN (${origins.map(() => "?").join(",")})`);
     args.push(...origins);
   }
   if (!q) {
-    const sql = `SELECT * FROM kf_message ${filters.length ? `WHERE ${filters.join(" AND ")}` : ""}
-                 ORDER BY sent_at DESC LIMIT ?`;
+    const sql = `SELECT m.* FROM kf_message m ${filters.length ? `WHERE ${filters.join(" AND ")}` : ""}
+                 ORDER BY m.sent_at DESC LIMIT ?`;
     return db.prepare(sql).all(...args, size).map(rowToMessage);
   }
   const like = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
-  filters.push("text LIKE ? ESCAPE '\\'");
-  args.push(like);
+  // 附件正文也要能搜到：客户发来的报价单里写着"含税单价"，搜"含税"必须命中那封邮件，
+  // 而不是因为他没在正文里打字就搜不到。`attachment_hit` 把"命中在哪"带出来，
+  // 否则调用方看到一条 text 为空的命中会以为是脏数据。
+  filters.push(
+    `(m.text LIKE ? ESCAPE '\\'
+      OR EXISTS (SELECT 1 FROM kf_attachment_text t
+                  WHERE t.message_id = m.id AND t.text LIKE ? ESCAPE '\\'))`,
+  );
+  args.push(like, like);
   return db
     .prepare(
-      `SELECT * FROM kf_message WHERE ${filters.join(" AND ")} ORDER BY sent_at DESC LIMIT ?`,
+      `SELECT m.*,
+              CASE WHEN EXISTS (SELECT 1 FROM kf_attachment_text t
+                                 WHERE t.message_id = m.id AND t.text LIKE ? ESCAPE '\\')
+                   THEN 1 ELSE 0 END AS attachment_hit
+         FROM kf_message m WHERE ${filters.join(" AND ")}
+         ORDER BY m.sent_at DESC LIMIT ?`,
     )
-    .all(...args, size)
-    .map(rowToMessage);
+    .all(like, ...args, size)
+    .map((row) => {
+      const msg = rowToMessage(row);
+      if (row.attachment_hit) msg.matchedIn = "attachment";
+      return msg;
+    });
 }
 
 // ── customer ────────────────────────────────────────────────────────────────
@@ -436,6 +471,125 @@ export function kfMediaCompletion(db) {
     failed: Number(row.failed || 0),
     pending: Number(row.pending || 0),
     ratio: total ? Number(row.done || 0) / total : null,
+  };
+}
+
+// ── attachment text ─────────────────────────────────────────────────────────
+
+/** 写/覆盖一条附件正文。主键是消息主键，重复跑幂等。 */
+export function putKfAttachmentText(db, { messageId, kind = "unknown", text, chars = 0, truncated = false }) {
+  ensureKfSchema(db);
+  db.prepare(
+    `INSERT INTO kf_attachment_text(message_id, kind, text, chars, truncated, updated_at)
+     VALUES(?,?,?,?,?,?)
+     ON CONFLICT(message_id) DO UPDATE SET
+       kind = excluded.kind,
+       text = excluded.text,
+       chars = excluded.chars,
+       truncated = excluded.truncated,
+       updated_at = excluded.updated_at`,
+  ).run(
+    String(messageId),
+    String(kind || "unknown"),
+    String(text ?? ""),
+    Number(chars || 0),
+    truncated ? 1 : 0,
+    Date.now(),
+  );
+}
+
+export function getKfAttachmentText(db, messageId) {
+  ensureKfSchema(db);
+  const r = db.prepare("SELECT * FROM kf_attachment_text WHERE message_id=?").get(String(messageId));
+  if (!r) return null;
+  return {
+    messageId: r.message_id,
+    kind: r.kind,
+    text: r.text,
+    chars: Number(r.chars || 0),
+    truncated: Boolean(r.truncated),
+    updatedAt: Number(r.updated_at),
+  };
+}
+
+/** 记抽取自身的状态。**不碰 state/bytes/path**——那是下载状态机的列。 */
+export function markKfExtract(db, { id, state, kind = null, error = null }) {
+  ensureKfSchema(db);
+  db.prepare(
+    "UPDATE kf_media SET extract_state=?, kind=COALESCE(?, kind), extract_error=?, updated_at=? WHERE id=?",
+  ).run(String(state), kind, error, Date.now(), id);
+}
+
+/**
+ * 待抽取的附件：已落盘、还没有正文、且没有被判定失败。
+ *
+ * 失败行刻意不再选——一个坏文件每轮重抽一遍，既是无用功，也会把日志刷满。
+ * 要重试一个失败的附件，先手动清它的 `extract_state`。
+ */
+export function pendingKfExtractions(db, limit = 20) {
+  ensureKfSchema(db);
+  return db
+    .prepare(
+      `SELECT m.* FROM kf_media m
+        WHERE m.state='done' AND m.path IS NOT NULL AND m.path <> ''
+          AND (m.extract_state IS NULL OR m.extract_state IN ('', 'pending'))
+          AND NOT EXISTS (SELECT 1 FROM kf_attachment_text t WHERE t.message_id = m.message_id)
+        ORDER BY m.updated_at ASC LIMIT ?`,
+    )
+    .all(Math.max(1, Number(limit) || 20))
+    .map((r) => ({
+      id: r.id,
+      messageId: r.message_id,
+      conversationId: r.conversation_id,
+      mediaId: r.media_id,
+      mediaType: r.media_type,
+      bytes: Number(r.bytes || 0),
+      path: r.path ?? null,
+      state: r.state,
+      kind: r.kind ?? null,
+      extractState: r.extract_state ?? "",
+      extractError: r.extract_error ?? null,
+    }));
+}
+
+/** 单条附件的抽取状态。用于把"还没抽/抽失败了"如实告诉调用方，而不是给个空正文。 */
+export function getKfMediaExtractState(db, messageId) {
+  ensureKfSchema(db);
+  const r = db
+    .prepare("SELECT state, kind, extract_state, extract_error FROM kf_media WHERE id=?")
+    .get(String(messageId));
+  if (!r) return null;
+  return {
+    state: r.state,
+    kind: r.kind ?? null,
+    extractState: r.extract_state ?? "",
+    extractError: r.extract_error ?? null,
+  };
+}
+
+/** 抽取口径。分母只数"已落盘的附件"——没下载的附件谈不上抽取。 */
+export function kfExtractionCompletion(db) {
+  ensureKfSchema(db);
+  const row = db
+    .prepare(
+      `SELECT
+         SUM(CASE WHEN state='done' THEN 1 ELSE 0 END) total,
+         SUM(CASE WHEN extract_state='done' THEN 1 ELSE 0 END) extracted,
+         SUM(CASE WHEN extract_state='failed' THEN 1 ELSE 0 END) failed,
+         SUM(CASE WHEN extract_state='no_extractor' THEN 1 ELSE 0 END) no_extractor,
+         SUM(CASE WHEN extract_state='unknown_kind' THEN 1 ELSE 0 END) unknown_kind
+       FROM kf_media`,
+    )
+    .get();
+  const total = Number(row.total || 0);
+  const extracted = Number(row.extracted || 0);
+  return {
+    total,
+    extracted,
+    failed: Number(row.failed || 0),
+    noExtractor: Number(row.no_extractor || 0),
+    unknownKind: Number(row.unknown_kind || 0),
+    ratio: total ? extracted / total : null,
   };
 }
 
