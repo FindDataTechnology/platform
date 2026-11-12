@@ -15,10 +15,10 @@
 ## 1. 形状校验（只读，不落地）
 
 - [x] 1.1 四轴形状校验 — **落在 `lib/pack-memory.js`（纯模块，零 import）**，与 `lib/pack-plugins.js` 同款做法。`scripts/test-pack-memory-declaration.mjs` 24 条：四轴合法值全过；未知轴/未知子键/寻址四形态/预算越界/authority 收位置值/`own` 各以**具体错误码**拒收且带出错键路径；一次报全部问题（4 条一起）
-  - **未接线**：`lib/pack-manifest.js` 的 import + 一行 `errors.push(...validateMemoryBlock(manifest.memory))` 待该文件由另一会话收口后补（该文件 16:12 起有他人 31 行未提交改动，落点同区）
+  - **已接线**（`14943a48d`）：import + 顶层 `memory` 段 + 每 agent `validateAgentMemory` + `knowledge.memory` ↔ `memory.read` 一致比对。接线前先把三处改动打进 `/tmp` 的 `lib/` 副本，用 10 个用例验过（无声明 / 四轴合法 / 地址 / own / 未知轴 / 冲突 / 一致 / guidance-only / axes-only / scope 冲突），再落真文件
 - [x] 1.2 `agents[].memory` 同一份校验 — `validateAgentMemory()` 复用 `validateMemoryBlock()`，只是前缀不同；测试断言 agent 级错误带 `agents[3].memory.store.home` 路径
 - [x] 1.3 `memory_scope` 作为 `write.authority` 简写 — 冲突时 `memory_authority_conflict` 并同时指名两个值；一致时通过；简写取值非法时 `memory_scope_invalid` 带 `agents[N].memory_scope` 路径
-- [ ] 1.4 `guidance` 与 `authority` 互不替代 — 校验侧已成立（两者互不依赖，各自缺省都合法，`guidance` 的 ≤600 字仍由 `pack-manifest.js` 既有规则管）；**待接线后补一条端到端用例**
+- [x] 1.4 `guidance` 与 `authority` 互不替代 — **接线期抓到一个真冲突**：`agents[].memory.guidance` 是 `add-agent-self-iteration` 的既有功能，我的校验器会把它当未知轴拒掉，等于打断所有存量 pack。修法：`AGENT_MEMORY_EXTRA_KEYS = ["guidance"]` + `validateMemoryBlock(raw, at, {extraKeys})`，**只在 agent 级**放行（pack 级的 guidance 没有消费方，仍拒）。端到端四例：guidance-only 通过 / axes-only 通过（旧规则要求 guidance，会让四轴块无法单独使用）/ guidance+axis 通过 / 超 600 字拒
 - [x] 1.5 跨仓 fixture 复用 — 两条用例读同一份 `fd-memory/fixtures/memory-policy-cases.json`：所有被解析器接受的文档这里也必须接受（含 deployment 默认），所有被拒的文档这里也必须拒且**指同一出错键**。**注入对照已做**：把 `own` 加回 `READ_SCOPES` → 2 条变红（22 pass / 2 fail），还原后 24 pass
 
 ## 2. 等价归一并跑通继承
