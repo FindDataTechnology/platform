@@ -84,6 +84,32 @@
          所以真机验收需要一个**新部署**（deploy 会写下 deployer_email）或显式配部署级兜底邮箱。
       已做即还原：启用过 `/packs/harness-adapter-probe-20261014/acp-side`（runner-serving 上确实
       起来了：`serving … on :8796`、`proxy http://100.64.0.8:8796`），查清上述限制后已 `enabled=false` 收回。
+
+      **真机跑通了一半，卡在最后一步（2026-11-12 03:5x，已做即还原）**：把 ①②③ 都解决之后——
+      ① runner-c 的 ACP allowlist 已补（`e4ec129`，板子自报 `harness=['dsh','acp-claude-code']`，
+      两台 runner 都是）；② owner 用部署级兜底 `INPUT_REQUEST_OWNER_EMAIL` 临时补上（已撤，
+      `ff03c70`）；③ 换用唯一能冷启动的条目（`acp-side`：`skills: []`、`secret_refs: None`）——
+      子进程**起来了**，但它的工具面里**一个 `mcp__*` 工具都没有**：
+
+      - runner 侧确实把行传下去了：`cold-starting … (v202610142, harness=acp-claude-code, 2 MCP, 0 skills, layout=claude-code)`；
+        `manager.js` 里 `spawnSpec.acpMcpServers` 就是这同一个数组。
+      - 适配器也确实把它交给 ACP：`harness/acp.js` 的 `session/new` 带
+        `mcpServers: <array>`；镜像里的 `@zed-industries/claude-code-acp@0.16.2`
+        `dist/acp-agent.js:723` 会把 `{type:"http",url,headers}` 映射进 SDK `options.mcpServers`。
+      - 端点本身没问题：**从同一个 pod、用同一条 env**打过去，带 owner 头 →
+        `200`，`tools/list` 回 `request_input`（含完整描述）。
+      - 子进程自报的工具清单是 `Task/TaskOutput/Bash/Glob/Grep/ExitPlanMode/Read/Edit/Write/
+        NotebookEdit/WebFetch/WebSearch/TodoWrite/TaskStop/Skill/EnterPlanMode`——**零 `mcp__`**，
+        连 memory 挂载也没有。
+      - 直接往工作区写 Claude Code 的项目配置 `.mcp.json`（http + 三个头）再重启子进程，
+        问「你有哪些以 mcp__ 开头的工具」→ 答 `none`。**两颗钉子都钉不动**，所以不是本项目
+        的 shape/参数问题，而是 `claude-code-acp` 这一版对 MCP 的装载面另有闸（项目级 MCP 的
+        批准开关 / SDK 侧 `strictMcpConfig` 一类），需要单独查。
+
+      结论：**本 change 的归属面已证**（owner 解析、行已构造、端点鉴权与 tools/list 全通），
+      剩的是「第三方 harness 不装 MCP」这一条独立问题。4.2 因此仍未勾，但阻塞点已从
+      「我们没挂」改名为「挂了但它不认」。已还原：两个兜底 env 撤净（两台 pod 实测
+      `OWNER=GONE ACP=SET`）、写进卷里的 `.mcp.json`（含令牌）已删、两个探测条目 `enabled=false`。
 - [ ] 4.3 归属校验正反例：owner 能答、陌生人 403（照 `scripts/verify-inpod-input-request-authz.mjs` 的形状扩到 ACP）
 - [ ] 4.4 勾掉 `archive/2026-11-11-add-input-request-cards/tasks.md` 的 6.2(b) 备注
 
