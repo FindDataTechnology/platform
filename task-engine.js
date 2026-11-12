@@ -1971,9 +1971,25 @@ function queueHealth({ now = Date.now(), budgetOf = null, graceMs = null } = {})
   // 2026-11-09: exactly that for ~20 minutes, with `fairness` pending = 0.
   const onChain = new Set(pendingExecutions.map((e) => e.id));
   if (inFlightExecutionId) onChain.add(inFlightExecutionId);
+  // 池已认领的也算在链上（fix-delegated-round-admission）：执行池把任务收进自己的
+  // `waiting` 并让 dispatcher 返回 true，但这里的 onChain 只认串行链的两处来源，
+  // 看不见池的等待队列；而周期清扫又按 `claims()` 跳过它们、不会自愈。后果不是
+  // "少算一条"，是**长期假降级**：cell 在正常干活，`orphaned` 恒 > 0、`degraded`
+  // 恒真、`/api/ready` 长期 503（2026-11-12 cell 1da519d4c1c0bf89 实测 11 条）。
+  // 判据必须与派发方共用一套认领语义（同 sweepStaleQueuedFires 的那条注释）。
+  // 派发器缺失或抛错时按"未认领"处理——探针可以保守报孤悬，不能反过来把真孤悬洗白。
+  const claimedByPool = (id) => {
+    const fn = slotDispatcherFn?.claims;
+    if (typeof fn !== "function") return false;
+    try {
+      return fn(id) === true;
+    } catch {
+      return false;
+    }
+  };
   const suspects = new Set();
   for (const t of tasks.values()) {
-    if (t.state === "queued" && !onChain.has(t.id)) suspects.add(t.id);
+    if (t.state === "queued" && !onChain.has(t.id) && !claimedByPool(t.id)) suspects.add(t.id);
   }
   const orphanIds = [...suspects].filter((id) => orphanCandidates.has(id));
   const orphaned = orphanIds.length;

@@ -216,7 +216,24 @@ export async function toolReport({ metrics, resources, blockers, summary }) {
   const res = await fetchWithTimeout(`${bridgeOrigin()}/api/fleets/report`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ metrics, resources, blockers, summary }),
+    // 岗位身份随请求自报（fix-report-attribution-concurrency 2.2）：值来自**服务端写入**
+    // 本 worker 私有 patch 的 env，工具参数里没有这一项 ⇒ 模型改不了它。
+    // 缺失时字段整个不带（不自报），服务端按并发规则诚实拒收，而不是拿全局 preset 去猜。
+    body: JSON.stringify({
+      metrics,
+      resources,
+      blockers,
+      summary,
+      ...(process.env.FLEET_MCP_FLEET_ID && process.env.FLEET_MCP_MEMBER_ID
+        ? {
+            selfIdentity: {
+              fleetId: process.env.FLEET_MCP_FLEET_ID,
+              memberId: process.env.FLEET_MCP_MEMBER_ID,
+              ...(process.env.FLEET_MCP_PERSONA ? { persona: process.env.FLEET_MCP_PERSONA } : {}),
+            },
+          }
+        : {}),
+    }),
   }, { timeoutMs: BRIDGE_TIMEOUT_MS(10_000) });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) return errOut(data.error || `report failed (${res.status})`);

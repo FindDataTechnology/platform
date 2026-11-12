@@ -679,6 +679,10 @@ export function createFleetRoutes(app, ctx = null) {
         openTurns: openTurns(),
         personaMembers,
         rosterPresetId,
+        // 2.2/2.3：bridge 自报的岗位坐标（值来自服务端写进该成员私有 patch 的 env）。
+        // 三关校验在 resolveAttribution 里做：pair 存在 / fleetId 一致 / persona 归一一致；
+        // 任一不过就当作没自报，继续走其余优先级（不给"随便指个 memberId 就认"开后门）。
+        selfIdentity: req.body?.selfIdentity ?? null,
       });
       if (attribution.kind === "none" || attribution.kind === "ambiguous") {
       // A refused report is a fact about this turn, exactly like a flood-gate

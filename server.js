@@ -1933,6 +1933,11 @@ attachDelegationAggregator(ctx).rearm();
             userGroups: null,
             agentPreset: personaPreset,
             faceForPreset,
+            // 岗位身份写进这个 worker 的私有 patch（fix-report-attribution-concurrency 2.1）：
+            // 报数归属需要一个**服务端写入**的坐标——并发（双 worker）时按全局 preset 猜
+            // 会把报数记到别人的岗位上（2026-11-12 生产）。identity 在这里已经算好
+            // （taskIdentity 优先：sourceTag 是服务端自己写进任务记录的）。
+            fleetIdentity: identity,
           });
         }
       }

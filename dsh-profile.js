@@ -1646,7 +1646,7 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
 //      pre-change whole-account view, byte-for-byte).
 // Dirs reuse targetPaths' { dshHome, profileName } contract (the same
 // parameterization writeToolFilterPatch takes).
-export async function writeMemberMcpPatch({ personaPreset, memoryToken = null, libraryCollections = [], faceForPreset = null, ...writeOpts } = {}) {
+export async function writeMemberMcpPatch({ personaPreset, memoryToken = null, libraryCollections = [], faceForPreset = null, fleetIdentity = null, ...writeOpts } = {}) {
   // `faceForPreset` is this function's own input, never the base writer's —
   // destructured out above so it cannot leak into writeMcpPatch's options.
   const patchPath = await writeMcpPatch({ ...writeOpts });
@@ -1686,7 +1686,13 @@ export async function writeMemberMcpPatch({ personaPreset, memoryToken = null, l
     console.warn(`[dsh-profile] member trim skipped (${e?.message || e}); keeping the full composition`);
     trimmed = insert;
   }
-  const out = applyMemberOverrides(trimmed, { memoryToken, libraryCollections, memoryUrl: writeOpts.mcpOverlay?.fd_memory_url ?? null });
+  const out = applyMemberOverrides(trimmed, {
+    memoryToken,
+    libraryCollections,
+    memoryUrl: writeOpts.mcpOverlay?.fd_memory_url ?? null,
+    // 2.1：岗位身份写进该成员自己的 patch（persona 也带上，服务端要用它做一致性校验）。
+    fleetIdentity: fleetIdentity ? { ...fleetIdentity, persona: fleetIdentity.persona ?? personaPreset } : null,
+  });
   const memberPatch = join(memberDir, "mcp.patch.yml");
   atomicWriteTextSync(memberPatch, yaml.dump([{ insert: out }]));
   console.log(`[dsh-profile] member patch for ${personaPreset}: ${out.length} server(s) → ${memberPatch}`);
@@ -1705,9 +1711,21 @@ export async function writeMemberMcpPatch({ personaPreset, memoryToken = null, l
 // is what makes the member patch self-sufficient — the base writer only adds
 // the person row when the person mount resolves, which is orthogonal to
 // whether the member's own memory face exists.
-export function applyMemberOverrides(insert, { memoryToken = null, libraryCollections = [], memoryUrl = null } = {}) {
+export function applyMemberOverrides(insert, { memoryToken = null, libraryCollections = [], memoryUrl = null, fleetIdentity = null } = {}) {
   const ids = libraryCollections.map((c) => String(c).replace(/^library:/, "")).filter(Boolean);
   const hasMemoryRow = insert.some((e) => e?.config?.serverName === "fd-memory");
+  // 岗位身份随 patch 走（fix-report-attribution-concurrency 2.1）：报数归属需要一个
+  // **服务端写入**的坐标，而不是让模型在工具参数里自报。这个 env 只写进该 worker 的
+  // 私有 patch，那个 worker 只读得到自己那一份 ⇒ 伪造成别人做不到（与 fd-memory 的
+  // 成员令牌同一条信任边界）。没有身份时**不写空值**：缺 env ⇒ bridge 不自报 ⇒
+  // 服务端按并发规则诚实拒收；带着空坐标冒充比拒收更坏。
+  const fleetEnv = fleetIdentity?.fleetId && fleetIdentity?.memberId
+    ? {
+        FLEET_MCP_FLEET_ID: String(fleetIdentity.fleetId),
+        FLEET_MCP_MEMBER_ID: String(fleetIdentity.memberId),
+        ...(fleetIdentity.persona ? { FLEET_MCP_PERSONA: String(fleetIdentity.persona) } : {}),
+      }
+    : null;
   let out = insert
     .filter((e) => !(e?.config?.serverName === "fd-memory" && (!memoryToken || hasMemoryRow === false && memoryToken)))
     .map((e) => {
@@ -1716,6 +1734,9 @@ export function applyMemberOverrides(insert, { memoryToken = null, libraryCollec
       }
       if (e?.config?.serverName === "library" && ids.length > 0) {
         return { ...e, config: { ...e.config, env: { ...(e.config.env ?? {}), LIBRARY_COLLECTIONS: ids.join(",") } } };
+      }
+      if (e?.config?.serverName === "fleet" && fleetEnv) {
+        return { ...e, config: { ...e.config, env: { ...(e.config.env ?? {}), ...fleetEnv } } };
       }
       return e;
     });
