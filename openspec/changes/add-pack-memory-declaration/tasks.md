@@ -67,7 +67,7 @@
   - 未完成：PUT `/policy` 本身。**写授权已有答案**（design D9 已按实测修正）：`agent-runner/manager.js:1111` 今天就在为每个 pack 铸 `d/<pack>` pod 令牌并挂写能力的 MCP 面——写 policy 不是新特权，是同一把钥匙。写入路径 = 编译 → 空则不写 → pod 令牌 `PUT /policy?scope=root`，写前 `isSamePolicyWrite()` 比对读回值。调用点仍待 `server/routes/fleets.js`
   - 验收原文（`GET /policy` 读回 declared/inherited_from）需写入层 + 记忆服务实测，仍待
 - [ ] 4.2 幂等 + 归档清理 — **文档级幂等在**（`isSamePolicyWrite()` + 「固定键序」用例：同一 pack 两次编译序列化逐字节相同，否则键序重排会被读成一次变更、把 `updated_at` 这唯一的审计痕迹刷掉）；行级幂等（`SELECT count(*)` 不变）与归档清理待写入层
-- [x] 4.3a **读面已挂上生产**（这是 4.1 的读侧，不是写侧）— `GET /api/memory/policy?packId=`（`server/routes/memory.js`，6 条用例 `scripts/test-memory-policy-route.mjs`）：透传 fd-memory `/policy` 的四列 + `not_executed` + `deployment_default`，并加 `policy_root` 与 `scope: "pack"`。三条被测试钉住的边界：**只收 `packId`、根键由 `packMemoryRootKey()` 推出**（调用方可传 `rootKey` 但不会被读，注入「信任调用方 rootKey」→ 1 红）；**要求已登录**（比邻居 `/deployer-entries` 更严：新面不该比既有面宽）；坏 packId 在**任何上游调用之前** 400（查询 6 种形态，seen=0）。第二处注入：删掉 `policy_root`/`scope` 标注 → 1 红
+- [x] 4.3 **读面已挂上生产 + 执行方已实测**（写侧属 4.1，仍未通）— `GET /api/memory/policy?packId=`（`server/routes/memory.js`，6 条用例 `scripts/test-memory-policy-route.mjs`）：透传 fd-memory `/policy` 的四列 + `not_executed` + `deployment_default`，并加 `policy_root` 与 `scope: "pack"`。三条被测试钉住的边界：**只收 `packId`、根键由 `packMemoryRootKey()` 推出**（调用方可传 `rootKey` 但不会被读，注入「信任调用方 rootKey」→ 1 红）；**要求已登录**（比邻居 `/deployer-entries` 更严：新面不该比既有面宽）；坏 packId 在**任何上游调用之前** 400（查询 6 种形态，seen=0）。第二处注入：删掉 `policy_root`/`scope` 标注 → 1 红
   - 这也让 `packMemoryRootKey()` 从「只有测试用」变成生产在用（此前它和 `compilePackMemoryPolicy()` 一样是待挂载代码）
   - **一条真 HTTP 用例**（同一套件第 7 条）：express 真端口 + 另一端口上的 mock fd-memory，让 query string、`Authorization`、JSON body 真的过一遍 socket。注入「路由改名 `/policy`→`/policies`」→ 7 条里 6 条红（假 app 用例按路径取 handler，自然是红）——这条用例的价值是抓住「注册在一个 app 从不服务的路径上」这类接线错
   - **可达性已核**（防「路由注册了但到不了」）：`gateway/index.js:1381` 的 catch-all 对任何未匹配请求先 `resolveUser` 再 `dispatchToCell`，`/api/memory/policy` 不需要加进任何白名单；cell 侧 `server.js:462 registerMemoryRoutes(ctx)` 在静态兜底之前挂载。两道身份门（网关 + 本路由自己的 401）叠着，新面不会比既有的宽
@@ -75,7 +75,10 @@
     - **顺带纠正任务原文的一处不可表示前提**：原文①「部署默认 off + 团队声明 on」对团队根**不成立**——`deploymentDefaults()` 里 `FD_MEMORY_DISTILL_U` 只作用于 `u-` 根（"fleet roots have always distilled"），`d-` 根的部署默认恒为 on。用户的测试文件头也这么写，已一并改掉。这恰恰是本变更对团队的意义：在此之前团队想关蒸馏**没有任何表达方式**。
     - **注入对照**：让 `distills()` 忽略策略层 → 4 条红（含新增的团队用例），还原 → 18/18
   - 仍未做：4.1 写入层（paas 把编译结果 PUT 到 `/policy?scope=root`），故「pack 声明 → 策略行」这一段端到端仍未通
-- [ ] 4.4 回退 — **回退信号已定义**：撤销声明时 `compilePackMemoryPolicy()` 返回 `empty: true`，调用方据此**不写**（而不是写 `{}`）；真正清行需写入层拿到「行已存在」的信息。验收（清空后两个场景回到部署默认）待写入层
+- [x] 4.4 回退 — **机制已实测，触发方待接**：
+  - 清行即回退（fd-memory `src/test/memory-policy.test.ts`）：`deleteMemoryPolicy("root")` 后同一 root 立刻重新按部署默认决定——团队根恢复蒸馏、`u-` 根恢复 `FD_MEMORY_DISTILL_U=0` 的 off。不需要改代码、不需要重启
+  - paas 侧的回退信号已定义：撤销声明时 `compilePackMemoryPolicy()` 返回 `empty: true`，调用方据此**不写**（而不是写 `{}`——空文档在 `/policy` 里是清除语义，会顺手删掉同根兄弟团队的策略）
+  - 仍未接：谁在「团队归档/卸载」时发起清行。那是 4.2 的归档清理，落在 `server/routes/fleets.js`（他人活线）
 
 ## 4.5 三方一致性闸门
 
