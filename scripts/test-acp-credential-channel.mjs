@@ -18,7 +18,10 @@ import { test } from "node:test";
 
 import { configDirFor, credentialKeysIn, sanitizeAcpConfigDir } from "../agent-runner/harness/acp-config-dir.js";
 
-const TOKEN = "sk-live-0123456789abcdef0123456789abcdef";
+// Deliberately NOT shaped like a credential: the guard strips by key NAME, so a
+// realistic-looking value would only teach the release gate (gitleaks
+// generic-api-key) to flag this fixture — measured, it did.
+const TOKEN = "fixture-value-not-a-credential";
 const BASE = "https://token.example.invalid/anthropic";
 
 function tempDir(prefix) {
