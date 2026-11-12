@@ -55,11 +55,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          # Two commits, not one: several suites compare a file against its
-          # parent (`git archive <sha>^`, `git show HEAD~1:…`) to prove a change
-          # did not alter a value. A depth-1 checkout makes them fail with
-          # "not a valid object name" — a red that says nothing about the code.
-          fetch-depth: 2
+          # FULL history, not depth 1. Suites compare a file against an earlier
+          # revision to prove a change did not alter a value, and one of them
+          # (`test-knowledge-profile-noop`) SEARCHES history for the commit that
+          # introduced a spelling and then archives its parent — with a shallow
+          # clone it picks the wrong commit and dies with "not a valid object
+          # name", a red that says nothing about the code. The repo's whole
+          # history is ~48 MB / 3.5k commits, so a full clone costs seconds on a
+          # public repo, and it makes a shard behave exactly like a dev machine.
+          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:
