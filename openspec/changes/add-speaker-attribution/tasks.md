@@ -5,10 +5,10 @@
 
 ## 2. 转写归一与逐字节降级（服务端）
 
-- [ ] 2.1 `POST /api/voice/transcriptions` 接受可选分段开关（缺省不请求），开启时向上游请求分段形状；验证=不传开关时响应字段集合与改造前逐字相同（`scripts/test-voice-transcriptions-shape.mjs` 用固定桩上游比对 key 集合与 body）
-- [ ] 2.2 服务端把上游分段归一到唯一形状 `{ text, segments:[{startMs,endMs,speaker,text}], degraded?:{reason} }`，MUST NOT 把上游原始结构泄给调用方；验证=同一份上游载荷经归一后字段固定，且不存在上游专属字段名
-- [ ] 2.3 降级路径：上游无分段 → 一段 `speaker=UNKNOWN`；分段结构不合法 → 一段 `speaker=UNKNOWN` + `degraded.reason=upstream_malformed_segments`；两种情况都返回 200 且文本完整；验证=三条注入用例（无 segments / 缺偏移 / 乱序）全绿，且断言的文本与上游整段文本逐字相等
-- [ ] 2.4 明确不编造标签：`speaker` 与 `personId` 是两个不同字段，响应里不出现「这条声音属于某人」的推断字段；验证=响应 schema 断言里 `personId` 只可能出现在归属接口，不在转写响应中
+- [x] 2.1 `POST /api/voice/transcriptions` 接受可选分段开关（缺省不请求），开启时向上游请求分段形状；验证=不传开关时响应字段集合与改造前逐字相同（`scripts/test-voice-transcriptions-shape.mjs` 用固定桩上游比对 key 集合与 body）——**开关是 `diarize`**（multipart 字段或查询串，`1/true/yes` 为开，其它一律关）。默认路径的判据不是 deepEqual 而是**原始响应体逐字节**等于改造前的字面量 `{"text":…,"keySource":"deployment"}`；已注入「多一个 `segments: []` 字段」证明该断言会红
+- [x] 2.2 服务端把上游分段归一到唯一形状 `{ text, segments:[{startMs,endMs,speaker,text}], degraded?:{reason} }`，MUST NOT 把上游原始结构泄给调用方；验证=同一份上游载荷经归一后字段固定，且不存在上游专属字段名——上游的 `id/seek/tokens/avg_logprob/start/end` 逐项断言不出现在响应里；秒制偏移（OpenAI `verbose_json`）换成毫秒，两种拼写都读
+- [x] 2.3 降级路径：上游无分段 → 一段 `speaker=UNKNOWN`；分段结构不合法 → 一段 `speaker=UNKNOWN` + `degraded.reason=upstream_malformed_segments`；两种情况都返回 200 且文本完整；验证=三条注入用例（无 segments / 缺偏移 / 乱序）全绿，且断言的文本与上游整段文本逐字相等——另加「空段文本」「非对象条目」两条。已注入「编造 `说话人 1`」证明降级断言会红
+- [x] 2.4 明确不编造标签：`speaker` 与 `personId` 是两个不同字段，响应里不出现「这条声音属于某人」的推断字段；验证=响应 schema 断言里 `personId` 只可能出现在归属接口，不在转写响应中——`personId`/`identity`/`person` 三个键在有无分段两种响应里都不存在，键集合固定穷举
 
 ## 3. 采集链路携带分段（默认不影响旧路径）
 
