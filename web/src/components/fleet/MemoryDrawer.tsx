@@ -144,7 +144,7 @@ export function MemoryDrawer({
                               a declared value with no consumer must never read as
                               in force. */}
                           {row.executed ? null : (
-                            <span className="ml-1 inline-block max-w-[6rem] truncate rounded-sm bg-amber-500/15 px-1 align-middle text-[10px] text-amber-600" data-testid={`fleet-memory-policy-unexecuted-${key}`}>
+                            <span className="ml-1 inline-block max-w-[6rem] truncate rounded-sm bg-warning/15 px-1 align-middle text-[10px] text-warning" data-testid={`fleet-memory-policy-unexecuted-${key}`}>
                               {t("memory.policy.notExecuted")}
                             </span>
                           )}
