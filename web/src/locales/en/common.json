@@ -4623,7 +4623,7 @@
     "export": "Export plain text",
     "segmentsTitle": "Segments",
     "roomLabel": "Target room ID",
-    "roomPlaceholder": "Session ID of the Zhiyu room",
+    "roomPlaceholder": "A session ID, or a Zhiyu room ID starting with zy_",
     "toRoom": "Send to room",
     "roomNeedId": "Enter a room ID first.",
     "roomConfirmTitle": "Send this meeting note to the room?",

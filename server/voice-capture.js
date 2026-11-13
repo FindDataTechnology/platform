@@ -22,6 +22,7 @@
 // by a human and stored as the record of a meeting.
 
 import { randomBytes } from "node:crypto";
+import { SPEAKER_UNKNOWN, bindingsMap } from "./speaker-attribution.js";
 
 export const CAPTURE_STATUSES = Object.freeze(["recording", "finished", "expired", "abandoned"]);
 export const CHUNK_STATUSES = Object.freeze(["pending", "transcribing", "done", "failed"]);
@@ -96,6 +97,20 @@ export function ensureVoiceCaptureTables(handle) {
     transcribing_at INTEGER,
     PRIMARY KEY (capture_id, seq)
   )`);
+  // Same-table migration, the `speaker_mode` pattern above: the segment record
+  // grows an optional speaker and a normalised end offset (add-speaker-attribution
+  // D7). NULL means "unknown" — exactly what today's render path already assumes —
+  // so there is nothing to backfill and no migration risk.
+  //
+  // `segments_json` keeps the lane's normalised segment array verbatim. The merge
+  // (3.2) has to align segments by offset and REFUSE a chunk whose segments
+  // disagree with its text; without the raw array it could only guess, and
+  // collapsing a genuinely two-voice chunk into one name is the failure this
+  // whole capability exists to prevent.
+  const chunkCols = new Set(handle.prepare("PRAGMA table_info(voice_capture_chunks)").all().map((c) => c.name));
+  if (!chunkCols.has("speaker")) handle.exec(`ALTER TABLE voice_capture_chunks ADD COLUMN speaker TEXT`);
+  if (!chunkCols.has("end_ms")) handle.exec(`ALTER TABLE voice_capture_chunks ADD COLUMN end_ms INTEGER`);
+  if (!chunkCols.has("segments_json")) handle.exec(`ALTER TABLE voice_capture_chunks ADD COLUMN segments_json TEXT`);
 }
 
 export function deserializeCapture(row) {
@@ -119,6 +134,17 @@ export function deserializeCapture(row) {
   };
 }
 
+/** `segments_json` is our own write, but a hand-edited row must not throw a read. */
+export function parseSegmentsJson(raw) {
+  if (typeof raw !== "string" || !raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) && parsed.length ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 export function deserializeChunk(row) {
   if (!row) return null;
   return {
@@ -129,6 +155,13 @@ export function deserializeChunk(row) {
     text: row.text,
     attempts: row.attempts,
     errorCode: row.error_code ?? null,
+    // Who spoke this slice (add-speaker-attribution 3.1/D7). NULL means unknown:
+    // the lane returned no label, or the slice mixes voices — never a sentinel.
+    // `endMs` is absolute in the capture timeline; `segments` is whatever detail
+    // the lane gave, kept so the merge can align and refuse rather than guess.
+    speaker: row.speaker ?? null,
+    endMs: row.end_ms ?? null,
+    segments: parseSegmentsJson(row.segments_json),
     // The AUDIO is never exposed through the read face — only its existence,
     // so a client can tell "still retained" from "already deleted".
     hasAudio: row.audio != null,
@@ -262,19 +295,65 @@ export function beginChunk(handle, { captureId, seq, maxAttempts = CAPTURE_DEFAU
   return { ok: true, attempts: getChunk(handle, { captureId, seq })?.attempts ?? 1 };
 }
 
-export function finishChunk(handle, { captureId, seq, ok, text = "", errorCode = null, now = Date.now() }) {
+/**
+ * What a chunk's segment array is allowed to become in storage (D7).
+ *
+ * `speaker` is filled ONLY when every segment names the same real speaker:
+ *  · the sentinel ("UNKNOWN") is not a name — it means "we could not tell", so it
+ *    stores as NULL, which every reader already treats as unknown;
+ *  · a chunk that genuinely holds two voices stores NULL too. Collapsing it into
+ *    one name is the exact failure this capability exists to prevent, and the raw
+ *    array survives in `segments_json` so the merge can still use the detail.
+ *
+ * `end_ms` is ABSOLUTE in the capture timeline: the chunk's client-reported start
+ * plus the last segment's offset inside the chunk. Falls back to start+duration
+ * when the array carries no finite end, and NULL when neither is known.
+ */
+export function deriveChunkSegments({ segments, startMs = null, durationMs = null }) {
+  const list = Array.isArray(segments) ? segments.filter((s) => s && typeof s === "object") : [];
+  if (!list.length) return { speaker: null, endMs: null, segmentsJson: null };
+
+  const names = new Set();
+  for (const s of list) {
+    const name = typeof s.speaker === "string" ? s.speaker.trim() : "";
+    if (name && name !== SPEAKER_UNKNOWN) names.add(name.slice(0, 64));
+  }
+  const speaker = names.size === 1 ? [...names][0] : null;
+
+  let lastEnd = null;
+  for (const s of list) {
+    if (Number.isFinite(s.endMs) && (lastEnd === null || s.endMs > lastEnd)) lastEnd = s.endMs;
+  }
+  const base = Number.isFinite(startMs) ? startMs : null;
+  let endMs = null;
+  if (base !== null && lastEnd !== null) endMs = base + lastEnd;
+  else if (base !== null && Number.isFinite(durationMs)) endMs = base + durationMs;
+
+  return { speaker, endMs, segmentsJson: JSON.stringify(list) };
+}
+
+export function finishChunk(handle, { captureId, seq, ok, text = "", errorCode = null, segments = null, now = Date.now() }) {
   // Audio survives a FAILURE (a retry must not need a second upload) and dies
   // with a SUCCESS unless the capture asked to retain it.
   const retain = handle.prepare("SELECT retain_audio_ms FROM voice_captures WHERE id = ?").get(captureId)?.retain_audio_ms ?? 0;
   if (ok) {
     const dropAudio = retain <= 0;
+    const current = handle
+      .prepare("SELECT start_ms, duration_ms FROM voice_capture_chunks WHERE capture_id = ? AND seq = ?")
+      .get(captureId, seq);
+    const derived = deriveChunkSegments({
+      segments,
+      startMs: current?.start_ms ?? null,
+      durationMs: current?.duration_ms ?? null,
+    });
     handle
       .prepare(
         `UPDATE voice_capture_chunks
-            SET status = 'done', text = ?, error_code = NULL, transcribed_at = ?, transcribing_at = NULL${dropAudio ? ", audio = NULL" : ""}
+            SET status = 'done', text = ?, error_code = NULL, transcribed_at = ?, transcribing_at = NULL,
+                speaker = ?, end_ms = ?, segments_json = ?${dropAudio ? ", audio = NULL" : ""}
           WHERE capture_id = ? AND seq = ?`,
       )
-      .run(text, now, captureId, seq);
+      .run(text, now, derived.speaker, derived.endMs, derived.segmentsJson, captureId, seq);
   } else {
     handle
       .prepare(
@@ -322,25 +401,65 @@ export function budgetGate(capture) {
  * edges need, and an overlap (the same words transcribed at the tail of one
  * slice and the head of the next) is removed once — never duplicated, never
  * swallowed.
+ *
+ * `labelOf` (optional, 3.3) answers a DISPLAY label for a slice, or null when the
+ * speaker is not known. A label is written ONLY where the speaker changes between
+ * adjacent slices, and only when both sides have one:
+ *   • all-unknown captures produce byte-identical text to the pre-change line, and
+ *     a single-speaker capture produces no marker at all (there is no boundary to
+ *     mark) — the two cases the spec pins;
+ *   • an unknown stretch never gets an invented label, because the spec forbids
+ *     pseudo-labels ("说话人 1" with no source) outright.
  */
-export function mergeChunks(chunks) {
+export function mergeChunks(chunks, { labelOf = null } = {}) {
   const rows = [...chunks].filter((c) => c && c.status === "done").sort((a, b) => a.seq - b.seq);
   const segments = [];
   let acc = "";
+  let previousLabel = null;
   for (const row of rows) {
     const text = String(row.text ?? "").trim();
     // A silent slice contributes nothing — not an empty line, not a gap marker.
     if (!text) continue;
+    const label = typeof labelOf === "function" ? (labelOf(row) ?? null) : null;
+    const changed = Boolean(label) && Boolean(previousLabel) && label !== previousLabel;
     if (!acc) {
       acc = text;
     } else {
       const overlap = overlapLength(acc, text);
       const head = text.slice(overlap);
-      acc = head ? acc + separatorFor(acc, head) + head : acc;
+      if (head) {
+        const separator = separatorFor(acc, head);
+        acc = changed ? acc + separator + `【${label}】` + separator + head : acc + separator + head;
+      }
     }
-    segments.push({ seq: row.seq, startMs: row.start_ms, text });
+    if (label) previousLabel = label;
+    segments.push({ seq: row.seq, startMs: row.start_ms, text, speaker: label });
   }
   return { text: acc, segments };
+}
+
+/**
+ * Join transcript pieces the way the merge always has: dedupe the seam overlap,
+ * add a space only between Latin fragments.
+ *
+ * Exported because the room landing (capture-room-messages.js) joins a
+ * SPEAKER's pieces without the labels, and two joiners would drift — one of them
+ * would eventually stop deduping overlaps and every capture would read with the
+ * last word repeated at each slice seam.
+ */
+export function joinTranscripts(pieces = []) {
+  let acc = "";
+  for (const piece of pieces) {
+    const text = String(piece ?? "").trim();
+    if (!text) continue;
+    if (!acc) {
+      acc = text;
+      continue;
+    }
+    const head = text.slice(overlapLength(acc, text));
+    if (head) acc += separatorFor(acc, head) + head;
+  }
+  return acc;
 }
 
 /** Longest tail-of-a == head-of-b run (capped; CJK has no word spaces). */
@@ -363,14 +482,50 @@ function separatorFor(prev, next) {
 }
 
 /** Finish = merge once, store both the merge and its pristine copy (3.4). */
+/**
+ * The seat bindings for one capture, or an empty map when the attribution tables
+ * are not there yet (a capture can finish before anyone ever opens the view, and
+ * a missing table must not fail the merge — it only means "nothing is bound").
+ */
+function safeBindings(handle, captureId) {
+  try {
+    return bindingsMap(handle, { captureId });
+  } catch {
+    return new Map();
+  }
+}
+
+/**
+ * The merged text and its per-segment speakers, recomputed from stored rows.
+ *
+ * `finishCapture` writes this once; the room landing needs the same view later
+ * (a capture can be sent to a room long after it finished). Re-deriving it with
+ * a second set of rules is how a transcript and its labels end up disagreeing.
+ */
+export function mergedView(handle, capture) {
+  const rows = handle.prepare("SELECT * FROM voice_capture_chunks WHERE capture_id = ? ORDER BY seq").all(capture.id);
+  // 3.3: the export and the room message read this ONE artifact, so the speaker
+  // has to reach it here. Identity comes only from the two legal sources — a seat
+  // binding for that cluster, or the capture's own session declaration. A cluster
+  // nobody bound stays unlabelled (the spec forbids pseudo-labels), which is also
+  // why an all-unknown capture renders byte-identically to the pre-change text.
+  const bound = safeBindings(handle, capture.id);
+  const sessionLabel = capture.speakerMode === "session" ? (capture.owner ?? null) : null;
+  const labelOf = (row) => {
+    if (sessionLabel) return sessionLabel;
+    if (!row.speaker) return null;
+    return bound.get(row.speaker) ?? null;
+  };
+  return { rows, merged: mergeChunks(rows.map(deserializeChunkWithMeta), { labelOf }) };
+}
+
 export function finishCapture(handle, { id, owner, now = Date.now() }) {
   const capture = getCapture(handle, { id, owner, now });
   if (!capture) return { ok: false, code: "not_found" };
   if (capture.status === "abandoned") return { ok: false, code: "not_found" };
   if (capture.status === "finished") return { ok: true, capture, already: true };
 
-  const rows = handle.prepare("SELECT * FROM voice_capture_chunks WHERE capture_id = ?").all(id);
-  const merged = mergeChunks(rows.map(deserializeChunkWithMeta));
+  const { rows, merged } = mergedView(handle, capture);
   const minutes = durationOfChunks(rows) / 60_000;
   handle
     .prepare(
@@ -382,7 +537,15 @@ export function finishCapture(handle, { id, owner, now = Date.now() }) {
 }
 
 function deserializeChunkWithMeta(row) {
-  return { seq: row.seq, start_ms: row.start_ms, status: row.status, text: row.text };
+  return {
+    seq: row.seq,
+    start_ms: row.start_ms,
+    end_ms: row.end_ms ?? null,
+    status: row.status,
+    text: row.text,
+    speaker: row.speaker ?? null,
+    segments_json: row.segments_json ?? null,
+  };
 }
 
 /** One human correction; the merged original stays readable (3.4). */

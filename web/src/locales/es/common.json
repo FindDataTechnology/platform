@@ -4623,7 +4623,7 @@
     "export": "Exportar texto plano",
     "segmentsTitle": "Segmentos",
     "roomLabel": "ID de la sala destino",
-    "roomPlaceholder": "ID de sesión de la sala Zhiyu",
+    "roomPlaceholder": "Un ID de sesión, o un ID de sala Zhiyu que empiece por zy_",
     "toRoom": "Enviar a la sala",
     "roomNeedId": "Escribe primero un ID de sala.",
     "roomConfirmTitle": "¿Enviar esta nota de reunión a la sala?",

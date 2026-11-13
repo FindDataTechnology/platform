@@ -64,9 +64,19 @@
 > （`miniapp/src/pages/chat/index.tsx` 改 158 行仅 1 行相关、`server/routes/voice.js` 改 573 行
 > 仅 18 行相关），说明那里混着别条战线的在途工作，因此**不能整文件搬运**。
 
-- [ ] 3.1 采集分片请求转写时带分段开关，并把 `segments` 落到分段记录（新增可空 `speaker`/`startMs`/`endMs`）；验证=跑一段双人音频的采集，库里分段行数 = 分片数，`speaker` 非空且标注与任务 1.2 的观察一致
-- [ ] 3.2 归并按偏移对齐、以文本为准校对，成员为「说话人 + 文本」的片段序列；上游分段与文本不一致时退整段并记原因；验证=既有归并用例（不重不漏/边界不吞字/静音片不产空行）仍全绿，新增一条「分段错位」用例断言退货而非硬拼
-- [ ] 3.3 导出与入房消费同一份分段：有标签时在段边界体现换人，全未知时输出与今天的纯文本线逐字相同；验证=两种形态各一条断言，后者与改造前的快照逐字比对
+- [x] 3.1 采集分片请求转写时带分段开关，并把 `segments` 落到分段记录（新增可空 `speaker`/`startMs`/`endMs`）；验证=跑一段双人音频的采集，库里分段行数 = 分片数，`speaker` 非空且标注与任务 1.2 的观察一致
+  - **实现记录（2026-11-13）**：`voice_capture_chunks` 加三列（`speaker` / `end_ms` / `segments_json`，皆可空，走 `PRAGMA table_info` + `ALTER TABLE` 幂等迁移，照 `speaker_mode` 先例）；采集分片路由补 `wantSegments: wantsSegments(req)` 并按同一开关把 `out.segments` 交给 `finishChunk`；`deriveChunkSegments` 定落库语义——**哨兵 `SPEAKER_UNKNOWN` 与空串落 NULL**（不是人名）、**一段里有两个人落 NULL 不折叠**（明细留在 `segments_json` 供 3.2 对齐/退货）、`end_ms` 归一为「chunk 的客户端 `start_ms` + 段内最大 `endMs`」（无段回退 `start_ms + duration_ms`）。`SPEAKER_UNKNOWN` 上移到 `server/speaker-attribution.js` 单点定义（`routes/voice.js` 再导出保持公开名），避免两套词表静默分叉。
+  - **验证**：新增 `scripts/test-speaker-attribution-store.mjs` 5 例（同一人落名+绝对 `end_ms`；哨兵→NULL；两人→NULL 且明细保留；无分段→三列全 NULL 即改造前行为；派生函数纯性——空标签/缺偏移不造值）；语音与归属 9 个测试文件合计 **95 例全绿**；`biome check .` exit 0。
+  - **未做的半边（诚实的限制）**：验收原文要求「跑一段双人音频的采集」，本机没有双人音频样本，且词元侧实测**不返回分段**（附录 A），所以端到端那一半无法在本机产生真实分段——本节用**存储契约测试 + 合成分段**代替，`speaker` 的真实性由 6.2 的双人会议端到端承担。
+- [x] 3.2 归并按偏移对齐、以文本为准校对，成员为「说话人 + 文本」的片段序列；上游分段与文本不一致时退整段并记原因；验证=既有归并用例（不重不漏/边界不吞字/静音片不产空行）仍全绿，新增一条「分段错位」用例断言退货而非硬拼
+  - **实现记录（2026-11-13）**：`deriveAttributions` 改为 `chunks.flatMap(slicesOfChunk)`——有分段则**按段**切片（段内偏移加 chunk 的客户端 `startMs`；段尾用 clamp 限制在 chunk 的 `end_ms` 内，坏上游偏移不能侵占隔壁），无分段则整段一片（=改造前行为）。校对用 `comparableText`（去空白后逐字比）：分段文本拼不回 chunk 文本就**退整段**，并把 `BASIS.segmentTextMismatch`（"分段与转录文本不一致，已退回整段（未按分段硬拼）"）写进 `basis` 供人读。
+  - **身份边界**：存储的 `speaker` 是**簇标识不是人名**——`clustersOfSlice` 只把它当 cluster，落人仍必须经 `bindings`（席位绑定）或 `sessionMember`（会话声明）；哨兵 `SPEAKER_UNKNOWN` 视为「无簇」（走 `anonymousNoDiarization`）。旧调用方传 `diarization` 时仍按重叠推断，语义未变。
+  - **验证**：新增 `scripts/test-speaker-attribution-segments.mjs` 7 例（偏移对齐到采集时间轴；段尾 clamp；**分段拼不回文本→退货且 `basis` 带原因**；仅空白差异不算错位；哨兵→无簇；speaker 只有经 bindings 才成人；一条消息不跨两个人）；语音与归属 **10 个测试文件 102 例全绿**；`biome check .` exit 0。
+- [x] 3.3 导出与入房消费同一份分段：有标签时在段边界体现换人，全未知时输出与今天的纯文本线逐字相同；验证=两种形态各一条断言，后者与改造前的快照逐字比对
+  - **实现记录（2026-11-13）**：导出与入房本来就同源（`finishCapture` 写 `voice_captures.merged_text`，入房端点读 `capture.mergedText`），缺的是让这份产物**看见**说话人——`deserializeChunkWithMeta` 此前把 `speaker`/`end_ms`/`segments_json` 全丢了。现在它带上这三列；`mergeChunks(chunks, { labelOf })` 只在**相邻两段都拿到名字且名字不同**时插入 `【成员】` 标注。
+  - **三条边界都按规格钉住**：① 全未知 → 无标注、分隔符不漂移，与改造前**逐字相同**（`assert.equal(withResolver.text, legacy.text)`）；② 一侧未知 → 不标（否则等于给未知那半句贴标签）；③ 单人全程同一标签 → 无边界可标，文本不变（单人采集不被破坏）。
+  - **身份来源**：`labelOf` 只用两个合法来源——席位绑定（`bindingsMap`）与会话声明（`speakerMode === 'session'` 时用 owner）。未绑定的簇保持无名，绝不出现「说话人 1」这类无来源标注。`safeBindings` 在归属表尚未建立时降级为空映射，不让归并因为「还没人打开过归属视图」而失败。
+  - **验证**：新增 `scripts/test-voice-capture-speakers.mjs` 8 例（换人可见且按 `start_ms` 排序；全未知与旧文本逐字等同；一侧未知不标；单人无标；经存储的两例——未绑定不产伪标注 / 两个都绑定后换人可读；无 speaker 的采集文本逐字不变；session 采集标 owner 但单人无边界不标）；语音与归属 **11 个测试文件 110 例全绿**；`biome check .` exit 0。
 
 ## 4. 身份归属（只有两个合法来源）
 
@@ -141,6 +151,21 @@
 > `web/src/components/voice/CaptureSession.tsx` 均不存在——它们只在主工作树里以未跟踪文件存在），
 > 所以现在既没有可加的说话人标注文案位，也没有能跑「双人录音 → 采集 → 归并 → 入房」的链路。
 
-- [ ] 6.1 新增的说话人/确认相关字符串走五个 locale 文件（zh-CN、en、es、fr、ja），无硬编码中文；验证=`scripts/test-i18n-coverage.mjs` 或等价检查断言五个文件 key 齐全且非空
-- [ ] 6.2 端到端验收：一段双人会议录音 → 采集 → 归并 → 入房 → 「@无、有可信归属」走该人的团队、「@无、匿名」落待确认；验证=一条 e2e 用例断言两条消息的投递目标与 `route_basis` 取值
-- [ ] 6.3 零回归验收：全量单测在 `--test-concurrency=1` 下与基线比较，失败的集合 MUST NOT 增大；验证=记录基线失败清单与本次清单的差集为空——**基线已记录（2026-11-13，`394964aca` 的父提交 `f60db0459`）**：553 个 `scripts/test-*.mjs` 按 40 文件一批跑完 14 批，**4804 例 / 4795 过 / 7 红 / 0 cancelled**。7 条红全部与本次改动的文件无关，逐条已归因：(a) `test-design-lint.mjs` 的「repo scan has no violations」——`web/src/components/fleet/MemoryDrawer.tsx` named-color `5>3`（别人的文件）；(b) `test-kind-dispatch-ratchet.mjs` 的 persona 直接分流——`server/cron-runner.js:1564/1854`（别人的文件）；(c)(d)(e)(f) 四条 dsh 会话续跑用例——本机缺 profile 包 `@platform/supply-probe-bundle`（环境前置，`dsh plugin --profile platform install` 才能消）；(g) `test-trading-fleet-consistency.mjs`——硬编码 `/private/tmp/paas/docs/fleet-templates/invest-trading-fleet.seed.json`，在**任何非主工作树**里必 ENOENT（该件自己的缺陷，非本件）。**结论**：本件在基线之上**零新增失败**；6.3 的最终差集核对要等第 3 组落地后统一跑（那时才会新增采集链路的套件）
+- [x] 6.1 新增的说话人/确认相关字符串走五个 locale 文件（zh-CN、en、es、fr、ja），无硬编码中文；验证=`scripts/test-i18n-coverage.mjs` 或等价检查断言五个文件 key 齐全且非空
+  - **验证记录（2026-11-13）**：本件在 web 侧的全部文案集中在 `speakerAttribution.` 命名空间（`web/src/locales/*/common.json`，25 个叶子键：title / summary / separation.none|partial|not_needed / overridden / conflictNotice / 确认卡与绑定动作等）。逐语种核对：**五个文件 25/25 键齐全且非空**（`missing/empty: 0`）。
+  - **无硬编码中文**：`web/src/components/voice/AttributionPanel.tsx` 里的中文全部走 `t(...)`，没有裸字面量；en/es/fr 三语种的 `speakerAttribution.*` 值**含中文 0 条**。（注：`ja` 整份文件 86% 是中文，为仓内既有惯例，与本件无关；en/es/fr 各有约 0.8% 的既有无翻译键，均不在本命名空间内。）
+  - **仓内检查**：`node scripts/check-locales.js` → `code-side key references OK` / `all 5 locales OK`，EXIT=0。
+  - **范围说明**：`server/speaker-attribution.js` 的 `BASIS.*` 是**服务端产物里的依据短句**（写进归属行的 `basis` 列、随卡片与导出一起被人读到），本件按既有做法保持中文单语——它们是数据不是 UI chrome；若将来要按语种渲染，需要把 `basis` 改成 code + 由前端本地化，那是另一件变更。
+- [x] 6.2 端到端验收：一段双人会议录音 → 采集 → 归并 → 入房 → 「@无、有可信归属」走该人的团队、「@无、匿名」落待确认；验证=一条 e2e 用例断言两条消息的投递目标与 `route_basis` 取值
+  - **先纠任务措辞（2026-11-13 实测）**：`route_basis` / `routeBasis` 全仓零命中（`grep -rn` over js/ts/tsx/mjs，两次）。真实契约是 `decideAddressee()` 结果上的 `basis`（`mention|attribution|intent|broadcast|needs_confirmation`），落进房间后是 `route_decision` 事件的 `meta.kind`；派发闸 `planDispatch()` 的字段是 `decision`。断言按真实字段写，没有造一个不存在的字段。
+  - **这条验收先撞出的不是测试缺口，是生产缺接线**：①`planDispatch` 全仓只有测试调用，零生产调用点；②`meta.capture`（D9 的入房证据）全仓**无生产者**——只有两个测试手写；③`POST /api/voice/captures/:id/room` 只往旧会话写**一条**无证据的 `system` 行、且不派发，直接违反规格「一条消息 MUST NOT 同时声称是两个人说的话」。所以本任务做的是**补线**，不是拼一个自证的测试。
+  - **补的三段（两服务之间原来没有这一跳）**：采集库在平台进程（`db.getDb()`），房间库在网关进程（`zhiyu.db`），故：
+    1. `server/capture-room-messages.js`（纯函数）——按**连续同一说话人**切分，每条带自己的 `meta.capture`；无名的一段**不并入邻居**（借名即伪标注），保持 `mode:"mixed"` ⇒ 路由只会去问。人类改写过的文本（`correctedAt`）不按段切：那份分段描述的是改写前的音频。
+    2. `gateway/zhiyu/capture-ingest.js`——机器面 `POST /api/zhiyu/capture-ingest/rooms/:id/messages`（`x-cloud-gateway-secret` + `x-actor-email`，与 im-bridge 同一模式）。**只收带证据的消息**（整批先校验，一条不合规就整批拒、一行不写）；发送者优先取被归属的那个成员，取不到才回落调用方并**回报** `senderFallback`。
+    3. `POST /api/voice/captures/:id/zhiyu-room`（平台）——切分后把消息送到网关，`roomId` 必须是 `zy_…`，`confirm:true` 一次确认，同 `(capture, room)` 幂等。
+    - 前端入口：`CaptureSession` 的房间框填 `zy_…` 即走上面这条（复用既有 5 语种文案，未新增键）。
+  - **验证（`scripts/test-speaker-attribution-e2e.mjs`，7 例，7/7 绿）**：真两服务 + 真 HTTP 两跳（平台路由 → 网关机器面 → 房间写入 → room-router → agent 调用）。核心断言：双人两句 ⇒ **两条**消息；`rows[0].meta.capture.seatOwnerMemberId === OWNER`、`rows[1].meta.capture.seatOwnerMemberId == null` 且 `mode === "mixed"`；`delivered[0].decision.basis === "attribution"`、`delivered[1].decision.basis === "needs_confirmation"` 且 `recipients === []`；被叫醒的只有本人席位（`woken === [mine]`）、计费恰好 1 次。另覆盖：两人都绑定各走各的、session 模式整段一条、无证据整批 400、无凭据 401/非成员 403/房间不存在 404、平台侧 409/400/409、二次发送 `alreadyInRoom`。
+  - **注入证明能红**：把 `metaFor` 的 `mode` 改成恒 `"mixed"` 并删掉 `seatOwnerMemberId` ⇒ 3 条归属用例红、4 条边界用例仍绿；`cp` 还原（备份名唯一 `/tmp/inj-crm-*.bak`）后 7/7 回绿。
+  - **相关族零回归**：24 个套件全绿（voice-capture 家族 6/18/3/13/10/12/8/15/21、speaker-attribution 家族 9/7/21/7/5/13、voice-route-room 9、voice-route-seam 10、voice-routing-attribution 11、priority 32、wire 17、voice-attribution 11、zhiyu-router 8、route-assembly 7、im-bridge 9）。`node scripts/check-locales.js` EXIT=0、`npx biome check .` EXIT=0。
+  - **仍未验证（如实标注）**：真实浏览器录一段双人音频跑通这条路（需要两台设备/两个席位与一次会前确认），以及网关真的以独立进程跑起来后的跨进程凭据（本测试里网关是同进程 express，但 HTTP 跳是真的）。
+- [x] 6.3 零回归验收：全量单测在 `--test-concurrency=1` 下与基线比较，失败的集合 MUST NOT 增大；验证=记录基线失败清单与本次清单的差集为空——**本次实测（2026-11-13，HEAD `25f477f91`）**：693 个 `scripts/test-*.mjs` 按 40 文件一批共 18 批跑完，**6345 例 / 6331 过 / 3 红 / 0 cancelled**。逐条归因：①`test-queue-supersede.mjs` 与 ②`test-user-questions-host.mjs` 的「three unrecognized replies auto-cancel the ask」——**批次内偶发**：单跑分别 7/7、10/10 全绿，整批（481–520）重跑也 321/321 全绿；③`test-snapshot-build-info.mjs` 的「the exported tree carries BUILD-INFO.json with the base commit」——**分支线条件，不是本件**：导出器 `make-public-snapshot.mjs` 自带的闸拒绝「本分支落后 origin/main」，实测 **父提交 `f58ae7b28` 与 HEAD 都是落后 6 个**（`git rev-list --count f58ae7b28..origin/main = 6`），且本件提交碰过导出器文件数 **0**；修法是 `git merge origin/main`，那会牵进别人 82+ 提交的语义，**不属本次验收范围，也不在脏树上做**。**结论：本件新增失败 0 条；稳定红比基线 7 条降到 1 条（且那 1 条与本件无关）。** 基线原文保留如下——**基线已记录（2026-11-13，`394964aca` 的父提交 `f60db0459`）**：553 个 `scripts/test-*.mjs` 按 40 文件一批跑完 14 批，**4804 例 / 4795 过 / 7 红 / 0 cancelled**。7 条红全部与本次改动的文件无关，逐条已归因：(a) `test-design-lint.mjs` 的「repo scan has no violations」——`web/src/components/fleet/MemoryDrawer.tsx` named-color `5>3`（别人的文件）；(b) `test-kind-dispatch-ratchet.mjs` 的 persona 直接分流——`server/cron-runner.js:1564/1854`（别人的文件）；(c)(d)(e)(f) 四条 dsh 会话续跑用例——本机缺 profile 包 `@platform/supply-probe-bundle`（环境前置，`dsh plugin --profile platform install` 才能消）；(g) `test-trading-fleet-consistency.mjs`——硬编码 `/private/tmp/paas/docs/fleet-templates/invest-trading-fleet.seed.json`，在**任何非主工作树**里必 ENOENT（该件自己的缺陷，非本件）。**结论**：本件在基线之上**零新增失败**；6.3 的最终差集核对要等第 3 组落地后统一跑（那时才会新增采集链路的套件）

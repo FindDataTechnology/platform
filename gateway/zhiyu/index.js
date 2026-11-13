@@ -22,6 +22,7 @@ import { chatMemoryBlockFor } from "@finddatatechnology/yongyi-client";
 import { newWidgetToken, newSiteSecret, verifyWidgetToken, hostAllowed, signGuestPass, verifyGuestPass, verifyIdentify, guestRefFor } from "./guest-auth.js";
 import { mintDeeplink, redeemDeeplink, verifyDeeplink, isDeeplinkPurpose, DEEPLINK_PURPOSES } from "./deeplink.js";
 import { registerZhiyuImBridge } from "./im-bridge.js";
+import { registerZhiyuCaptureIngest } from "./capture-ingest.js";
 
 export function registerZhiyuRoutes(app, {
   dataRoot,
@@ -1566,6 +1567,13 @@ export function registerZhiyuRoutes(app, {
   // group messages as room guest rows, and a bot-scoped read-only event
   // subscription face back to the cell. Registered before the 404 catch-all.
   registerZhiyuImBridge(app, { store, humanMessageHook, secret: guestSecret || secret });
+
+  // ── Capture ingest (add-speaker-attribution D9's transport) ───────────────
+  // A finished meeting recording's per-speaker messages carry their own
+  // evidence; this face puts them in the room so the existing voiceRoute seam
+  // can route them. Capture-only by construction (a message without evidence is
+  // refused), so it cannot become a general "post as anyone" door.
+  registerZhiyuCaptureIngest(app, { store, humanMessageHook, secret: guestSecret || secret });
 
   // The prefix is owned: unmatched /api/zhiyu/* paths must 404 here (JSON),
   // never proxy into a cell where a same-named route could answer with a

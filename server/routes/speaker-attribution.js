@@ -38,6 +38,9 @@ import {
   ensureInputRequestSchema,
   getInputRequest,
 } from "../input-requests.js";
+// Reading the stored segment array is the merge's job (3.2); the parser lives with
+// the capture store so a hand-edited row is handled in exactly one place.
+import { parseSegmentsJson } from "../voice-capture.js";
 
 /** The card asking a human who spoke — a pointer, never an inference. */
 function attributionCard({ capture, cluster, candidates, basis }) {
@@ -228,12 +231,20 @@ export function registerSpeakerAttributionRoutes(ctx) {
 /** Derive + persist for one capture, honoring its own speaker mode. */
 export function deriveCapture(handle, capture, { now = Date.now() } = {}) {
   const chunks = handle
-    .prepare("SELECT seq, start_ms, start_ms AS startMs, duration_ms, duration_ms AS durationMs, text, status FROM voice_capture_chunks WHERE capture_id = ? ORDER BY seq")
+    .prepare(
+      "SELECT seq, start_ms, start_ms AS startMs, duration_ms, duration_ms AS durationMs, end_ms, end_ms AS endMs, speaker, segments_json, text, status FROM voice_capture_chunks WHERE capture_id = ? ORDER BY seq",
+    )
     .all(capture.id)
     .map((r) => ({
       seq: r.seq,
       startMs: r.start_ms,
       durationMs: r.duration_ms,
+      // 3.2: the merge works per SEGMENT, so the stored label and the lane's own
+      // segment array have to reach it. A row written before this change has both
+      // NULL, which the merge reads as "no separation" — the pre-change answer.
+      endMs: r.end_ms ?? null,
+      speaker: r.speaker ?? null,
+      segments: parseSegmentsJson(r.segments_json),
       text: r.text,
       status: r.status,
     }));

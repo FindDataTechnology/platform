@@ -4623,7 +4623,7 @@
     "export": "プレーンテキストを書き出す",
     "segmentsTitle": "セグメント",
     "roomLabel": "送信先ルーム ID",
-    "roomPlaceholder": "智語ルームのセッション ID",
+    "roomPlaceholder": "セッション ID、または zy_ で始まる智語ルーム ID",
     "toRoom": "ルームへ送信",
     "roomNeedId": "先にルーム ID を入力してください。",
     "roomConfirmTitle": "この会議メモをルームへ送信しますか？",
