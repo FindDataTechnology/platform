@@ -17,7 +17,7 @@ import * as catalog from "../catalog.js";
 import * as dshProfile from "../dsh-profile.js";
 import { parseToolResult } from "./dsh-events.js";
 import { getClusterDatabase } from "./routes/clusters-db.js";
-import { runA2aTurn, resolveGatewayCredential } from "./a2a-client.js";
+import { runA2aTurn, resolveGatewayCredential, outboundDelegationDepth } from "./a2a-client.js";
 import { clusterMemoryFor, memoryInjectionFor } from "@finddatatechnology/yongyi-client";
 import { runToolTurn as runToolTurnDefault } from "./tool-turn.js";
 import { classifyErrorKind, normalizeUsage } from "./fleet-events.js";
@@ -984,8 +984,8 @@ async function normalizeModelForJob(ctx, preset, job = null) {
 // a2a targets (add-agent-delegation-a2a D2): a REMOTE turn — no runtime
 // readiness, no preset switch, no dsh prompt. The streamed reply lands in the
 // task's dedicated session exactly like a persona execution's output;
-// outbound depth is 1 (human-originated delegation baseline — chains get
-// +1 only when in-cell turns are themselves delegated, a future state).
+// outbound depth continues the chain it arrived on (see outboundDelegationDepth:
+// top-level fire = 1, delegated fire = inbound + 1).
 async function runA2aRemoteTurn(ctx, job, timeoutMs) {
   const entry = catalog.getAgentEntry(job.preset);
   if (!entry || entry.mode !== "a2a") {
@@ -1004,7 +1004,10 @@ async function runA2aRemoteTurn(ctx, job, timeoutMs) {
     const agentToken = process.env.AGENT_SERVING_BACKEND_TOKEN || "";
     const out = await runA2aTurn(entry.url, job.prompt, {
       contextId: sessionId,
-      depth: 1,
+      // Continuation, not a constant: a cron fire that itself arrived as a
+      // delegation ships inbound+1; a top-level fire ships 1 (a2a-client only
+      // sends the header at depth ≥ 1). See outboundDelegationDepth.
+      depth: outboundDelegationDepth(job?.origin?.fleet?.depth, { topLevel: 1 }),
       gatewayToken,
       agentToken,
       timeoutMs,
@@ -2073,9 +2076,8 @@ export function attachCronRunner(ctx, { runPersona = null, runA2a = null, runToo
       // a2a targets (add-agent-delegation-a2a D2): a REMOTE turn — no runtime
       // readiness, no preset switch, no dsh prompt. The streamed reply lands
       // in the task's dedicated session exactly like a persona execution's
-      // output; outbound depth is 1 (human-originated delegation baseline —
-      // chains get +1 only when in-cell turns are themselves delegated, a
-      // future state).
+      // output; outbound depth continues the chain (runA2aRemoteTurn resolves
+      // it through outboundDelegationDepth).
       out = await a2aExecutor(ctx, job, timeoutMs);
     } else if (job.targetType === "tool") {
       // Tool posts (add-tool-posts): one deterministic MCP call — no dsh

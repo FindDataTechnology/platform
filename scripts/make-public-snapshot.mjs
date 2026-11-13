@@ -247,6 +247,18 @@ const EXCLUDE_PATHS = new Set([
   // internal ops test: fleet-scheduler fixtures carry tailnet IPs and cluster
   // node names (add-fleet-scheduler); same class as the board test above.
   "scripts/test-fleet-scheduler.mjs",
+  // wecom 两线交付的内部运维材料（2026-11-13 禁品扫描拦下 10 处，出片被迫停在闸上）：
+  //   · wecom-two-channels-golive 写的是我们自己的开闸记录——pod 落在 cheap-7、
+  //     hkccr/ccr 两个内网仓库与 digest；
+  //   · archive-sidecar-activate 与 personal-staff-runbook 同类（内部 registry、tailnet IP）；
+  //   · test-kf-api / test-kf-doctor 的夹具里写着我们真实的出口公网 IP（运维要拿它加白名单）。
+  // 真源在私有仓，全是内部文档与内网测试，公开树既跑不了也读不得——按类排除，
+  // 不逐处改字符串（改字面量会让"要拿这个 IP 去加白名单"这条断言失去意义）。
+  "docs/wecom-two-channels-golive-2026-11-12.md",
+  "docs/archive-sidecar-activate.md",
+  "docs/personal-staff-runbook.md",
+  "scripts/test-kf-api.mjs",
+  "scripts/test-kf-doctor.mjs",
   // internal leak-guard test (add-product-intro-team): its FORBIDDEN list is
   // itself the leak — the regex literals spell out internal repo/credential
   // words so a reader of the public drop could enumerate them. The guard stays

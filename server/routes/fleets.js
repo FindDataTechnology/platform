@@ -740,6 +740,10 @@ export function createFleetRoutes(app, ctx = null) {
         openTurns: openTurns(),
         personaMembers,
         rosterPresetId,
+        // 2.2/2.3：bridge 自报的岗位坐标（值来自服务端写进该成员私有 patch 的 env）。
+        // 三关校验在 resolveAttribution 里做：pair 存在 / fleetId 一致 / persona 归一一致；
+        // 任一不过就当作没自报，继续走其余优先级（不给"随便指个 memberId 就认"开后门）。
+        selfIdentity: req.body?.selfIdentity ?? null,
       });
       if (attribution.kind === "none" || attribution.kind === "ambiguous") {
       // A refused report is a fact about this turn, exactly like a flood-gate
@@ -1219,6 +1223,11 @@ export function createFleetRoutes(app, ctx = null) {
         openTurns: openTurns(),
         personaMembers,
         rosterPresetId,
+        // 与 /report 同一条优先级（2026-11-13）：bridge 自报的岗位坐标先认，
+        // 三关校验在 resolveAttribution 里做。派活是幕僚长的日常动作，它所在的
+        // 08:30 正是多舰队 cadence 齐响的窗口，没有自报就只能靠"唯一在飞回合"，
+        // 并发时被拒——那不是安全，是让派活时灵时不灵。
+        selfIdentity: req.body?.selfIdentity ?? null,
       });
       if (attribution.kind === "none" || attribution.kind === "ambiguous") {
         return res.status(409).json({ error: attribution.error });
@@ -3718,7 +3727,17 @@ export function createFleetRoutes(app, ctx = null) {
       // Archive is terminal: the fleet now declares nothing, so a recompute is
       // the whole removal path (no separate delete-the-row code to drift).
       syncFleetPlugins(getFleetDatabase());
-      res.json({ fleet: updated, dissolved: true });
+      // …and reconcile AFTER archiving, because the pack memory policy release
+      // (add-pack-memory-declaration 4.2) lives inside reconcileFleet and only
+      // fires on an archived fleet whose pack has no other live team. Without
+      // this call the dissolve path archived the fleet and stopped: the policy
+      // root `d-<pack>` kept its document until some unrelated catalog change
+      // happened to sweep every fleet, which in a quiet cell may never come.
+      // Safe to run on an archived fleet — reconcileFleet never (re)materializes
+      // tasks for one ("archive is stop-and-keep") and only sweeps scheduled
+      // rhythm jobs, and the release itself degrades open.
+      const reconcile = await runReconcile(fleet.id);
+      res.json({ fleet: updated, dissolved: true, reconcile });
     } catch (err) {
       console.error("[fleets] delete error:", err.message);
       res.status(500).json({ error: err.message || "internal error" });

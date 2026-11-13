@@ -1,9 +1,35 @@
 ## 1. 深度逐跳（前置修正）
 
-- [ ] 1.1 把 `agent-runner/a2a.js:126` 解析的入站 depth 沿 `manager.turn({delegationDepth})` 贯通到委托调用点，验证=`scripts/test-delegation-depth-hop.mjs` 的「入站 1 → 出站 2」用例绿（断言出站头实际值，不断言调用点参数）
-- [ ] 1.2 `server/cron-runner.js:971-991` 与 `:2042` 的出站 depth 改为 `inbound + 1`，无入站时为 1，验证=同一脚本的「无入站 → 1」与「入站 2 → 3」两用例绿
+> **⚠ 28/28 不等于可归档（2026-11-13 实测）**：本件的核心实现有一半**只以未跟踪文件**存在于主工作树
+> `/Users/chengsishi/finddata/paas`——`server/team-serving.js`（412 行）、
+> `server/team-serving-policy.js`（163）、`server/team-serving-quota.js`（192）、
+> `server/caller-identity.js`（104）、`server/team-card.js`（440），合计 1311 行；本落地分支里
+> **只有** `server/team-dispatch.js` 与深度接线（1.1/1.2）。**归档会把 delta 合进主规格，让规格声称
+> 「团队可被跨用户调用」，而那条能力在分支/克隆里根本不存在。** 归档前置件：这 5 个文件先入库。
+> 已做保底备份（`~/fd-backups/capture-lane-20261113/a2a-serving-untracked.tar.gz`，可还原已验）。
+>
+> **2026-11-13 补：深度接线已进入出片候选线**。合线 `bdc4e8400`（落地线 `e0b14f535` + 线上源
+> `dd2b9db19`）之后，`outboundDelegationDepth` 与三条出站车道的接线都在候选树上，
+> `scripts/test-delegation-depth-hop.mjs` 10 例在合并树上全绿；相对线上源删除数 0。
+> 上面那 5 个未跟踪文件仍是**归档**前置件（与本条无关），合线不改变它。
+
+- [x] 1.1 把 `agent-runner/a2a.js:126` 解析的入站 depth 沿 `manager.turn({delegationDepth})` 贯通到委托调用点，验证=`scripts/test-delegation-depth-hop.mjs` 的「入站 1 → 出站 2」用例绿（断言出站头实际值，不断言调用点参数）——**完成（2026-11-13，在独立落地树做的，未碰主工作树里别人的未提交改动）**。入站→turn 那一半原本已通（「inbound depth reaches the turn unchanged」一直绿）；这次补的是 turn→出站：新增纯函数 `outboundDelegationDepth(inbound, {topLevel})`（`server/a2a-client.js`，语义只此一份），人聊车道 `server/agent-session.js` 改用它（`topLevel: 0`，人聊不发头）。出站头**实际值**由新用例按 6 种输入逐一断言（入站 1 → 头 `"2"`；无入站 + 人聊 → 无头；无入站 + cron → `"1"`）。已注入「忽略入站、恒返 topLevel」证明该用例会红
+- [x] 1.2 `server/cron-runner.js:971-991` 与 `:2042` 的出站 depth 改为 `inbound + 1`，无入站时为 1，验证=同一脚本的「无入站 → 1」与「入站 2 → 3」两用例绿——**完成，并纠正任务里的两处前提**：(a) `:2042` 只是调用 `a2aExecutor(ctx, job, …)`，真正写 depth 的只有 `runA2aRemoteTurn` 一处，所以是**一处修改**不是两处；(b) 「入站 2 → 3」在 `DELEGATION_DEPTH_BOUND = 3` 下**观测不到**——推导值确实是 3，但客户端在请求出进程前就拒了。这不是缺陷而是界在生效，已作为断言钉住（`/depth bound \(3\)/` + `sent.length === 0`），防止下一个人把拒绝「修掉」。**因此 1.4 从软要求变成硬门**：接线一上线，两跳链的第三跳就从「静默发 1」变成「当场被拒」。另：`server/team-dispatch.js` 原本自己写了一遍 `Math.max(0, Number(depth)||0)+1`，已并入同一函数（三条出站车道共用一条规则，并有源码断言防回退）；`cron-runner.js` 里两条「出站深度恒为 1……将来才会 +1」的过时注释同步改掉——那个「将来」就是现在。
+  **另钉住一个坐标系不变量（防双重计数）**：`origin.fleet.depth` 是**这一跳的位置**而非入站深度——写它的地方（`server/routes/fleets.js:1179` 注释、`:1324`）明确写「same-fleet dispatch 记 depth 1」。所以 `outbound === turn.depth + 1`，永不 +2。用例断言 `buildTurnRequest(origin.depth=N).depth === N` 且其后 `outboundDelegationDepth(N) === N+1`（N=1,2 各一次，外加顶层任务 depth=1 且无 origin 时出站仍为 1）。已注入 `n+2` 证明会红（「位置 1 的回合往外发是 2，不是 3」）
 - [x] 1.3 到界拒绝发生在任何岗位回合之前，验证=深度界用例中断言 `member_turn_events` 本次零新增行，且返回结构化 depth 错误（`scripts/test-delegation-depth-hop.mjs`：用真适配器 `createAgentApp` + 记录每一次 `manager.turn` 的假 manager，断言 depth=3 与 depth=9 均返回 `-32011` 且 `turns.length === 0`（行只可能在 turn 里写，故这是「零新增行」的因果等价物，不需要真库）；另断言暂停态先于深度检查返回 `-32010` 且不起 turn、普通无头请求不被界的判定误伤、入参深度原样透传 [0,1,2,4]、乱码/负数按 0 处理；并直接钉住出站客户端 `runA2aTurn` 只在 depth≥1 时发 `X-Delegation-Depth`、到界拒绝时请求根本不出进程。已用注入「把界判成 `false &&`」证明能红（2 条失败）。**同时修了一个测试自身的坑**：首次注入没变红而是挂死 3 分钟——断言抛错时 per-test 的 `close()` 不执行、监听器把事件循环钉住，于是「回归」表现为超时而不是红行；改用模块级 `OPEN[]` + `test.after` 统一关监听后，同一次注入 349ms 就红）
-- [ ] 1.4 staging 实测当前在途链的实际深度分布（读 `member_turn_events.depth`），验证=产出一份分布读数并据此确认 `delegationDepthMax`，有 3 跳以上在途链时先与主人对齐再上线
+- [ ] 1.4 staging 实测当前在途链的实际深度分布（读 `member_turn_events.depth`），验证=产出一份分布读数并据此确认 `delegationDepthMax`，有 3 跳以上在途链时先与主人对齐再上线——**实测与结论已完成，但「上线」这一半没做，故留未勾**（`scripts/test-openspec-archive-hygiene.mjs` 要求「全勾即归档」，而本件不能归档：见文首警示，5 个核心文件仍未入库；同时也还没走发布流程）。
+  **读数**（53 个 cell，16 个有 `fleets.db`，`member_turn_events` 共 8959 行）：深度 `0`:6174 / `1`:812 / **`2`:406** / **`3`:118** / **`4`:11** / `null`:1438。按 `source`：cron 7220 / manual 1635 / delegation 101 / event 3。
+  **不是历史残留**：最新的深链行是 2026-11-12 04:35（depth 2）、11-10（depth 3）、11-07~08（depth 4）；depth 2 近几天每天 2~60 行。
+  **结论一：`delegationDepthMax` 不提高，保持 3**。规格 `agent-delegation-a2a`「Outbound delegation calls carry a depth that hops」已明写「人发起的为 1，本 cell 自身服务被委托回合时为入站 +1」，并注明 runner 侧「depth ≥ 3 refused」——所以提高界等于改规格，不是本件的决定。
+  **结论二（关键）：这些 3/4 跳链本来就违反了规格，它们只因为出站头被钉死成 1 才存在**——runner 永远只收到 1，所以环闸从来没睁眼。接线后最大可用链是 3 跳（0→1→2），第 3 跳会被**本端的具名错误**拒掉（`delegation depth 3 reaches the bound`）。
+  **结论三：按任务原文「有 3 跳以上在途链时先与主人对齐再上线」，这里确实有（depth 3: 118 行、depth 4: 11 行），因此上线需主人明确同意**。同意前这段只能停在落地分支。**未知项**：这些深链里有多大比例会在下一跳继续委托（读数是链位分布，不是「会再委托」的计数）——若要定量，得看 depth ≥2 的行是否有对应的更深处子行（同一 `turn_id` 链路），本件未做。
+  **影响面已进一步量窄并对齐（2026-11-13，同一只读方式）**：535 行深链分布在 **21 个舰队**，近 7 天 19 个 / 524 行，但 **69%（369 行）集中在两个**——
+  `fleet_1792910486604_l0ske3`「营销·官网内容舰队」（199 行，深到 3，owner `pl***13@findmail.com`）与
+  `fleet_1793411839219_jv6bm9`「工厂集群」（170 行，owner 即生产冒烟测试账号）。后者 `orchestration` 明写
+  `handoff: dntvw6 → ld494z → jmhkzp`，是**设计上的三跳流水线**（链位 0/1/2）——正好卡在界内，接线**不会**破它。
+  线上 `agent-runner-serving` **未设** `AGENT_RUNNER_DELEGATION_DEPTH_MAX` ⇒ runner 侧用默认 3，与客户端常量 3 对称：
+  **最大可用链 = 2 次 handoff（3 个成员）**。被拒的是**超出设计**的 3/4 跳链，这正是环闸存在的理由。
+  **决定：按 A 走（算进发布线）**，理由是规格已强制、失败具名可修、且被拦的正是越界链；发布动作由发布流程执行，本件不擅自部署。
 
 > **阻塞现状（2026-11-12 复核，未动代码）**：1.1–1.3 的实现点分散在三个已被另一会话占用的文件里——`agent-runner/manager.js`（+18 行，属 add-input-request-cards）、`server/cron-runner.js`（+71 行，属上下文窗口/usage 记账）、`server/routes/fleets.js`（+15 行）；另有未跟踪的 `server/team-serving.js`。按多会话协定，不在别人的未提交改动上继续改，故本组暂缓。
 >
