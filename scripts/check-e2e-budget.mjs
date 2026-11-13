@@ -25,24 +25,35 @@
 
 import { readFileSync } from "node:fs";
 
-const FLAKE_BUDGET = 8;
+// Measured over five full runs on 2026-11-13: 4, 5, 6, 6, 8 reds. The band is
+// wide because it tracks runner load, not the code. 10 keeps a little headroom
+// above the observed maximum while staying far below what one shared cause
+// produces on a 748-test suite (the case this backstop is for).
+const FLAKE_BUDGET = 10;
 
 // Spec files observed to fail under load and pass alone. Adding a file here is a
 // decision to tolerate its reds; the count still has to stay inside the budget.
+// Playwright reports `spec.file` relative to the configured testDir, i.e.
+// "websearch.spec.js" — never "websearch.spec.js". Comparing repo-relative
+// paths (the first version did) marks EVERY file as unknown, so the gate fails
+// on a clean band and says nothing about regressions. Normalise to basenames.
+const baseName = (file) => String(file ?? "").split("/").pop();
+
 const KNOWN_FLAKY = new Set([
-  "e2e/copilot-dock.spec.js",
-  "e2e/delegation.spec.js",
-  "e2e/fleet-ops-canvas.spec.js", // canvas paint/embed frames: green 4× standalone 2026-11-13
-  "e2e/fleets.spec.js", // already named as flaky in ci.yml ("session-open, fleets pass on retry")
-  "e2e/focus-overlay.spec.js",
-  "e2e/onboarding.spec.js",
-  "e2e/pack-agent-scoping.spec.js",
-  "e2e/pack-usage.spec.js",
-  "e2e/plugins-supply.spec.js",
-  "e2e/registry-connect.spec.js",
-  "e2e/session-navigation-streaming.spec.js",
-  "e2e/session-open.spec.js",
-  "e2e/websearch.spec.js",
+  "auth-catalog.spec.js", // spawns its own server; 12/12 three times standalone 2026-11-13
+  "copilot-dock.spec.js",
+  "delegation.spec.js",
+  "fleet-ops-canvas.spec.js", // canvas paint/embed frames: green 4× standalone 2026-11-13
+  "fleets.spec.js", // already named as flaky in ci.yml ("session-open, fleets pass on retry")
+  "focus-overlay.spec.js",
+  "onboarding.spec.js",
+  "pack-agent-scoping.spec.js",
+  "pack-usage.spec.js",
+  "plugins-supply.spec.js",
+  "registry-connect.spec.js",
+  "session-navigation-streaming.spec.js",
+  "session-open.spec.js",
+  "websearch.spec.js",
 ]);
 
 const file = process.argv[2];
@@ -89,7 +100,7 @@ if (unexpected === 0) {
 console.log(`e2e reds this run: ${unexpected} (budget ${FLAKE_BUDGET})`);
 for (const f of failed) console.log(`  · ${f.file} — ${f.title}`);
 
-const unknown = [...new Set(failed.map((f) => f.file))].filter((f) => !KNOWN_FLAKY.has(f));
+const unknown = [...new Set(failed.map((f) => baseName(f.file)))].filter((f) => !KNOWN_FLAKY.has(f));
 if (unknown.length) {
   console.error(`\n✗ red in spec file(s) with no flake history: ${unknown.join(", ")}`);
   console.error("  A green spec does not go red from load alone. Treat as a regression");
