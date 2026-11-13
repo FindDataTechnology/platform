@@ -4,7 +4,7 @@
 //
 // One tree, two destinations, one exclusion list. `make-public-snapshot.mjs`
 // deliberately keeps `.github/workflows/image-publish.yml` OUT of the public
-// snapshot (it names internal hkccr/ccr topology) — right for the open-source
+// snapshot (it names internal container-registry topology) — right for the open-source
 // release repository, wrong for the image mirror, which is force-pushed the
 // SAME tree and needs exactly that file to publish anything at all.
 //
