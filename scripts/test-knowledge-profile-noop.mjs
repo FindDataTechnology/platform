@@ -89,7 +89,20 @@ const injectionView = (resolved) => {
   };
 };
 
-test("a knowledge.memory-only pack materializes the same injection input before and after", async () => {
+test("a knowledge.memory-only pack materializes the same injection input before and after", async (t) => {
+  // The baseline is "the parent of the commit that introduced the `read`
+  // spelling". That only names the pre-change code in a history made of real
+  // commits. The public repo's main is a SQUASHED export (one commit per
+  // release: "Platform v1.3.0 — initial open-source release (snapshot of
+  // gitee/…)"), so there the `-S` hit is the snapshot itself and its parent is
+  // the previous RELEASE — three days of unrelated changes, not the pre-change
+  // file. Comparing against that yields a red, or a green, that says nothing
+  // about this claim; the honest move is to say so.
+  const depth = Number(git(["rev-list", "--count", "HEAD"]));
+  if (depth < 10) {
+    t.skip(`squashed history (${depth} commits) — no pre-change baseline to compare against`);
+    return;
+  }
   const baseline = baselineProfileModule();
   try {
     const old = await import(baseline.module);
