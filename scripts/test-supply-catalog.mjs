@@ -450,3 +450,31 @@ test("3.5 projectAnchorEntries：坏行被计数而不是消失，好行原样�
   mod.projectAnchorEntries(good, { asOf: "2026-11-14T00:00:00.000Z" });
   assert.equal(JSON.stringify(good), snap);
 });
+
+test("data-anchors 路由必须报出 dropped/coerced（坏行不能悄悄消失）", async () => {
+  // 守卫为什么在**路由**这一层：3.5 只钉住纯函数。若有人把路由改回内联
+  // filter+map（或忘记把 projectAnchorEntries 的返回值透出去），3.5 仍然全绿，
+  // 而线上又开始"悄悄变短"。这条用例换的是坏 payload、看的是**对外响应**。
+  const dirty = {
+    as_of: "2026-11-14T00:00:00+00:00",
+    anchors: [
+      { id: "ok-1", name: "GDP", kind: "indicator", summary: "GDP（nbs）", source: "nbs" },
+      null,                                   // 非对象
+      { name: "no-id" },                      // 缺 id
+      { id: "", name: "empty-id" },           // 空 id
+      { id: "ok-2", name: "", kind: null, summary: null },  // 字段类型不对
+    ],
+  };
+  const { base, close } = await listen(app({
+    facadeSource: fakeSource({ configured: false }),
+    anchorSource: fakeSource({ snapshot: dirty }),
+  }));
+  try {
+    const { status, body } = await get(base, "/api/data-anchors-catalog");
+    assert.equal(status, 200);
+    assert.deepEqual(body.anchors.map((a) => a.id), ["ok-1", "ok-2"],
+      "坏行不得出现在目录里");
+    assert.equal(body.dropped, 3, "三条坏行必须在响应里被计数");
+    assert.equal(body.coerced, 3, "name/kind/summary 三个非字符串各计一次");
+  } finally { close(); }
+});
