@@ -75,6 +75,7 @@ import {
   resolveAttribution,
   floodWindowMs,
   checkFlood,
+  countRoundReports,
   buildLatestView,
   reportTimelineEntry,
 } from "../fleet-reports.js";
@@ -790,9 +791,15 @@ export function createFleetRoutes(app, ctx = null) {
       const since = now - windowMs;
       const recent = db.listReports(member.id, { limit: 3 });
       const inWindow = recent.filter((r) => r.createdAt > since && r.source === "self");
-      const roundReports = sessionId
-        ? inWindow.filter((r) => r.sessionId === sessionId).length
-        : 0;
+      // 「同一轮」以**本回合的起点**为界（fix-fleet-report-delivery 2.5）。
+      // 旧法按 sessionId 计数，而 cron 岗的报数行全写在同一个平台会话名下
+      // （platform-<uuid>，跨轮不变），于是 roundReports 一进窗口就恒等于上限、
+      // 首条豁免永不生效——2026-11-13 turn 1631 的首条报数就是这样被拒的。
+      // 回合起点来自 fleet-runs 的 handle（每轮一颗 turnId + startedAt）；
+      // 拿不到起点时退回 session 计数，不退化成无限制。
+      const roundStartedAt =
+        attribution?.turn?.startedAt ?? attribution?.task?.startedAt ?? null;
+      const roundReports = countRoundReports({ inWindow, roundStartedAt, sessionId });
       const flood = checkFlood({
         countSince: inWindow.length,
         roundReports,

@@ -352,6 +352,28 @@ export function floodWindowMs(cadence, cronPeriodMs) {
   return Math.max(Math.floor(period / 2), FLOOD_WINDOW_FLOOR_MS);
 }
 
+/**
+ * 「同一轮已经报过几条」——回合边界的判据是**该回合的起点时刻**。
+ *
+ * 为什么不用 session 判：cron 岗的报数行全部写在同一个平台会话名下
+ * （`platform-<uuid>`，跨轮不变），而回合自己跑在 `cron-job-<jobId>--r<ts>` 里。
+ * 按 session 计数会让 `roundReports` 一进窗口就恒等于上限，`checkFlood` 的
+ * 「首条豁免」随之永不生效——2026-11-13 turn 1631 的首条报数就是这么被拒的
+ * （`report limit reached (3 per 720 minutes)`），而代码与单测都在。
+ *
+ * `fleet-runs` 给每个回合铸一颗 handle，带 `turnId` 与 `startedAt`；落在
+ * `startedAt` 之后的报数就是本轮报的。没有回合边界可依据时（平台会话、非回合
+ * 来源）退回 session 计数——**不得退化成「无限制」**，那是把配额变成摆设。
+ */
+export function countRoundReports({ inWindow, roundStartedAt = null, sessionId = null }) {
+  const rows = Array.isArray(inWindow) ? inWindow : [];
+  if (roundStartedAt != null) {
+    return rows.filter((r) => Number(r?.createdAt) >= Number(roundStartedAt)).length;
+  }
+  if (sessionId) return rows.filter((r) => r?.sessionId === sessionId).length;
+  return 0;
+}
+
 // Returns { ok: true } | { ok: false, error, windowResetsAt }.
 //
 // `roundReports` is how many reports THIS round (same session) already filed.
