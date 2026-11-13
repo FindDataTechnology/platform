@@ -7,7 +7,7 @@
 // accepted/rejected here, otherwise the pack face would advertise a shape the
 // memory service refuses (or vice versa).
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
   MEMORY_AXES,
@@ -202,7 +202,16 @@ test("a budget disagreement is its own conflict", () => {
 
 // ── cross-repo fixture ────────────────────────────────────────────────────
 
-test("every fixtured declaration is accepted by the pack face too", () => {
+test("every fixtured declaration is accepted by the pack face too", (t) => {
+  // The fixture lives in the SIBLING repo (fd-memory), which a single-repo CI
+  // checkout does not have — the first sharded run reported
+  // `ENOENT … /platform/fd-memory/fixtures/memory-policy-cases.json`. Skipping
+  // on exactly that cause keeps the cross-repo anchor real where both trees
+  // exist, instead of a red that says "there is no sibling checkout here".
+  if (!existsSync(FIXTURE)) {
+    t.skip("fd-memory is not checked out next to this repo — no cross-repo fixture to replay");
+    return;
+  }
   const fixture = JSON.parse(readFileSync(FIXTURE, "utf8"));
   for (const c of fixture.cases) {
     for (const [label, doc] of c.levels) {
