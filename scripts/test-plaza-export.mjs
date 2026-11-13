@@ -23,6 +23,7 @@ import {
   speciesSlug,
   runExport,
 } from "./plaza-export.mjs";
+import { createStubServer } from "./fixtures/stub-catalog-server.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -213,6 +214,77 @@ test("count reconciliation gate: any species mismatch red, zero artifacts", asyn
     (err) => err.message.includes("G1 skills"),
   );
   assert.equal(fs.existsSync(path.join(dir, "gen", "catalog.json")), false, "zero artifacts on red");
+});
+
+test("投影丢行必须让导出变红——dropped/coerced 不能只有供方报、没人读", async () => {
+  // 供方（facet）从 2026-11-14 起在 /api/{facades,data-anchors}-catalog 回
+  // dropped/coerced。导出侧的 exported==source 校验比的是「收到的那份」跟它
+  // 自己，投影已经丢掉的行在那一比里**天然不可见** —— 所以这里必须单独读计数，
+  // 否则上游形状一漂移，广场就只是悄悄变短。
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "plaza-loss-"));
+
+  async function runWith(patch, outName) {
+    const fx = mkFixture();
+    Object.assign(fx, patch);
+    const fixture = path.join(dir, `${outName}.json`);
+    fs.writeFileSync(fixture, JSON.stringify(fx));
+    return { run: () => runExport({ fixture, outDir: path.join(dir, outName) }), outDir: path.join(dir, outName) };
+  }
+
+  // 1) dropped>0 → 红，且消息点名数量与端点
+  {
+    const { run } = await runWith({ anchorProjection: { dropped: 2, coerced: 0 } }, "dropped");
+    await assert.rejects(run, (err) => /G1 data-anchors: .*dropped 2 upstream row/.test(err.message));
+  }
+
+  // 2) coerced>0 → 红（字段非字符串 ⇒ 发布出去是空字段）
+  {
+    const { run } = await runWith({ facadeProjection: { dropped: 0, coerced: 3 } }, "coerced");
+    await assert.rejects(run, (err) => /G1 facades: .*coerced 3 row/.test(err.message));
+  }
+
+  // 3) 全零 → 不红（证明判据不是「有键就红」）
+  {
+    const { run, outDir } = await runWith({ anchorProjection: { dropped: 0, coerced: 0 }, facadeProjection: { dropped: 0, coerced: 0 } }, "zero");
+    await run();
+    assert.ok(fs.existsSync(path.join(outDir, "catalog.json")), "全零时正常出产物");
+  }
+
+  // 4) 计数缺失（老片供方）→ 不红，不把「未报告」当成「有丢行」
+  {
+    const { run, outDir } = await runWith({}, "absent");
+    await run();
+    assert.ok(fs.existsSync(path.join(outDir, "catalog.json")), "计数缺失时照旧出产物");
+  }
+});
+
+test("网络路径同样读投影计数——供方真回 dropped 时导出必须红（防接线写错）", async () => {
+  // 夹具路径证明的是「规则对」，证明不了「接线对」：把 response.dropped 写错成
+  // 别的字段名，夹具用例照样全绿。这里起一个真 HTTP 桩，走 runFresh 的真实抓取
+  // 路径，只断言一件事——供方报 dropped=2，导出就红且消息点名端点。
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "plaza-loss-net-"));
+  const stub = createStubServer({ dropped: 2 });
+  const base = await stub.listen();
+  try {
+    await assert.rejects(
+      () => runExport({ base, outDir: path.join(dir, "gen") }),
+      (err) => /G1 data-anchors: \/api\/data-anchors-catalog dropped 2 upstream row/.test(err.message),
+    );
+    assert.equal(fs.existsSync(path.join(dir, "gen", "catalog.json")), false, "红时零产物");
+  } finally {
+    await stub.close();
+  }
+
+  // 对照：同一桩、计数为零 → 正常出产物（证明不是「打到本地就红」）
+  const clean = createStubServer({ dropped: 0, coerced: 0 });
+  const cleanBase = await clean.listen();
+  try {
+    const r = await runExport({ base: cleanBase, outDir: path.join(dir, "green") });
+    assert.ok(r.counts, "零计数时导出照常完成");
+    assert.ok(fs.existsSync(path.join(dir, "green", "catalog.json")));
+  } finally {
+    await clean.close();
+  }
 });
 
 test("full export on green fixture writes all artifact kinds with three species", async () => {

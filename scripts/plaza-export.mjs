@@ -609,6 +609,34 @@ function loadSkillTranslations() {
   }
 }
 
+// ── projection-loss gate ────────────────────────────────────────────────────
+// The supplying face (facet) projects raw upstream rows into catalog entries and
+// reports what it could not keep: `dropped` = no usable identity at all,
+// `coerced` = kept but with a required field that was not a string.
+//
+// Why this gate has to live here: the exported-vs-source equality checks below
+// compare what *we received* against itself, so a row the projection already
+// discarded is invisible to them by construction. The counters went live on
+// facet 2026-11-14 (supply-catalog.js) and — like every other "the judge cannot
+// see what it claims to check" seam — nothing read them until this gate.
+export function projectionLossViolations(label, payload, endpoint) {
+  if (!payload || typeof payload !== "object") return [];
+  const dropped = Number(payload.dropped) || 0;
+  const coerced = Number(payload.coerced) || 0;
+  const out = [];
+  if (dropped > 0) {
+    out.push(
+      `G1 ${label}: ${endpoint} dropped ${dropped} upstream row(s) before projection (no usable id) — the plaza would publish a silently shorter catalog`,
+    );
+  }
+  if (coerced > 0) {
+    out.push(
+      `G1 ${label}: ${endpoint} coerced ${coerced} row(s) (required field was not a string) — published entries would carry blank fields`,
+    );
+  }
+  return out;
+}
+
 // ── pack detail fetch (v2: pack pages enumerate their own contents) ──
 export async function fetchPackContents(base, packs, { fetchImpl = fetchJson } = {}) {
   const out = {};
@@ -721,10 +749,14 @@ async function runFresh({ base, siteBase, outDir, whitelist, generatedAt }) {
   // row, and never a build failure for the other species (spec: 源缺席=计数 0).
   let facades = [];
   let facadeSourceAbsent = false;
+  // Losses are collected before `gateViolations` exists (it is declared below,
+  // after the listing fetch) and folded in with the other G1 checks.
+  const projectionLosses = [];
   try {
     const fc = await fetchJson(`${base}/api/facades-catalog`);
     facades = fc?.facades ?? [];
     facadeSourceAbsent = fc?.source_absent === true;
+    projectionLosses.push(...projectionLossViolations("facades", fc, "/api/facades-catalog"));
   } catch {
     facades = [];
     facadeSourceAbsent = true;
@@ -735,13 +767,16 @@ async function runFresh({ base, siteBase, outDir, whitelist, generatedAt }) {
     const ac = await fetchJson(`${base}/api/data-anchors-catalog`);
     anchors = ac?.anchors ?? [];
     anchorSourceAbsent = ac?.source_absent === true;
+    projectionLosses.push(...projectionLossViolations("data-anchors", ac, "/api/data-anchors-catalog"));
   } catch {
     anchors = [];
     anchorSourceAbsent = true;
   }
 
   const allListed = listingsByLocale[LOCALES[0]] ?? [];
-  const gateViolations = [];
+  const gateViolations = [
+    ...projectionLosses,
+  ];
 
   // G1 packs — count authority stays the production single-rule endpoint
   if (marketplaceCount != null && marketplaceCount !== allListed.length) {
@@ -824,7 +859,13 @@ function runFixture({ fixture, siteBase, outDir, whitelist, generatedAt }) {
   const facades = fx.facades ?? [];
   const anchors = fx.dataAnchors ?? [];
   const allListed = listingsByLocale[LOCALES[0]] ?? [];
-  const gateViolations = [];
+  // Fixture transport for the same gate: `facadeProjection` / `anchorProjection`
+  // stand in for the counters the live facet response carries, so the red path
+  // is exercisable without a network face.
+  const gateViolations = [
+    ...projectionLossViolations("facades", fx.facadeProjection, "fixture://facades-catalog"),
+    ...projectionLossViolations("data-anchors", fx.anchorProjection, "fixture://data-anchors-catalog"),
+  ];
 
   if (fx.marketplaceCount != null && fx.marketplaceCount !== allListed.length) {
     gateViolations.push(`G1 packs: filtered listing=${allListed.length}, marketplace.json plugins=${fx.marketplaceCount}`);
