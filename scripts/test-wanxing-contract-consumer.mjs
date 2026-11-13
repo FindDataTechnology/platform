@@ -55,7 +55,12 @@ function functionBodyAround(src, needle) {
 }
 
 test("3.4 contract: the vendored copy declares a revision and the surfaces we consume", () => {
-  assert.equal(contract["x-contract-rev"], "1");
+  // Pinned on purpose: bumping the owner's rev must fail here until a human
+  // re-affirms that this consumer still matches. Rev 2 (2026-11-13) corrected
+  // two board sub-shapes this consumer never read (`runner_liveness[*]` and
+  // `agent_health[*]` item keys were declared under names the emitter never
+  // sent) and declared `agent_health[*].window_hours`; nothing read here changed.
+  assert.equal(contract["x-contract-rev"], "2");
   for (const def of ["catalogEntry", "opsUsageResponse", "fleetBoardResponse"]) {
     assert.ok(defs[def], `contract must define ${def}`);
   }
