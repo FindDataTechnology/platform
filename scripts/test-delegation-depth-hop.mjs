@@ -46,7 +46,7 @@ async function boot({ delegationDepthMax = 3, paused = false } = {}) {
   const turns = [];
   const manager = {
     isPaused: () => paused,
-    turn: async (entry, sessionId, text, opts) => {
+    turn: async (_entry, _sessionId, text, opts) => {
       turns.push({ text, opts });
       return { text: `（答复）${text}` };
     },

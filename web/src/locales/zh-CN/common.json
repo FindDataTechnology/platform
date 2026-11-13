@@ -4409,28 +4409,6 @@
       "unavailableBody": "这份部署没有接市场；已装的智能体仍在「我的」里，可以正常启用与卸载。"
     }
   },
-  "inputInbox": {
-    "title": "待填表",
-    "count": "{{count}} 项",
-    "empty": "没有待填的表单",
-    "refresh": "刷新",
-    "error": "读取失败：{{message}}"
-  },
-  "inputRequest": {
-    "title": "需要你补充信息",
-    "waitingHint": "填好后对话继续",
-    "submit": "提交",
-    "cancel": "取消请求",
-    "answered": "已提交",
-    "cancelled": "已取消",
-    "expired": "已过期（无人应答）",
-    "escalated": "已升级待人工处理",
-    "expiresIn": "剩余 {{minutes}} 分钟",
-    "fillRequired": "请先填写：{{fields}}",
-    "filePlaceholder": "资源引用或链接",
-    "yes": "是",
-    "no": "否"
-  },
   "teamDirectory": {
     "title": "团队目录",
     "refresh": "刷新",
