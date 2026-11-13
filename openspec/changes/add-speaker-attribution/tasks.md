@@ -19,6 +19,13 @@
 > 按多会话协定「只 add 自己的文件」，我不能把这批未提交文件卷进本变更的提交；搬进落地分支再提交，
 > 等于把别人的在途工作记成我的。**前置件**：先由采集链路把 `add-voice-capture-lane` 的代码提交并推送。
 >
+> **2026-11-13 订正（按文件数，不按「12 个路径」整说）**：在出片候选线 `8ee55b044` 上逐个核对，
+> 盘上 11 个采集文件里 **2 个已经入库**——`packages/core/src/voice-capture-slices.ts` 与
+> `scripts/test-voice-capture-mobile.mjs`（两者的 blob 与盘上一致）；**9 个仍缺失**：
+> `server/voice-capture.js`、`scripts/test-voice-capture-{budget,chunks,e2e,merge,slices,web}.mjs`、
+> `web/src/lib/capture-api.ts`、`web/src/components/voice/CaptureSession.tsx`。
+> 所以上面「12 个路径全无 ref」那句话对这 2 个文件不成立；阻塞范围比原判断小两个文件。
+>
 > **工作树形状（别引用 `git status | wc -l`，会看到 5076）**：`4807` 是被跟踪的生成目录
 > `graphify-out/cache/ast/**` 的删除（`graphify update` 会清它），真实信号只有 **71 个 ` M` + 198 个 `??`**；
 > 那 7 个带采集相关改动的已跟踪文件里，`server/routes/voice.js` 改 573 行仅 18 行相关、
