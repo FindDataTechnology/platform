@@ -50,6 +50,26 @@ export function selfIdentityFrom(args, env = process.env) {
   return { fleetId: String(fleetId), memberId: String(memberId), ...(persona ? { persona: String(persona) } : {}) };
 };
 
+/**
+ * 把本次调用的岗位身份并进要回服务端的 body（fix-deputy-attribution-self-report 1.1）。
+ *
+ * 为什么必须是纯函数并住在这里：`server/fleet-mcp.js` 顶层就 `await server.connect(...)`，
+ * 单测 import 不进来；而这条规则恰恰是**会被新能力漏掉**的那种——漏了不会报错，
+ * 只会在并发时让整条路由 409。2026-11-13 实历：`fix-report-attribution-concurrency`
+ * 只接到了 report_status 与 dispatch_post，deputy 三件工具与 auditor/escalate
+ * 五条路由一处没接，于是 9 个常务岗在错开的节奏下（同时两轮在飞是常态）**零裁决**。
+ *
+ * 调用方无法伪造：`__fleetIdentity` 的权威来源只有成员私有 patch 的 header，中继在
+ * 转发前已把 arguments 里自带的同名键剥掉（mcp-satellite-host.js）。
+ */
+export function withSelfIdentity(body, args) {
+  const base = body && typeof body === "object" ? body : {};
+  const selfIdentity = selfIdentityFrom(args);
+  // 无身份时不多出一个 `selfIdentity: undefined` 键：服务端读的是 `?? null`，但
+  // 一条空的键会让"这次到底自报了没有"在读日志时分不清。
+  return selfIdentity ? { ...base, selfIdentity } : { ...base };
+}
+
 /** 「不是本舰队常务岗」这一条错误，带上结论与下一步；其余错误原样返回。 */
 export function deputyDeniedText(message) {
   return `${message} — ${DEPUTY_ONLY_HINT}`;

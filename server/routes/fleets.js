@@ -2159,6 +2159,9 @@ export function createFleetRoutes(app, ctx = null) {
         runningTasks: cron.listJobs(),
         openTurns: openTurns(),
         personaMembers,
+        // 自报身份是第一优先级（fix-deputy-attribution-self-report）：委托是逐舰队的，
+        // 九支舰队的常务节奏会重叠，「此刻只有一个舰队回合在飞」从来不是这些路由成立的前提。
+        selfIdentity: req.body?.selfIdentity ?? null,
         rosterPresetId,
       });
       if (attribution.kind === "none" || attribution.kind === "ambiguous") {
@@ -2350,6 +2353,9 @@ export function createFleetRoutes(app, ctx = null) {
         runningTasks: cron.listJobs(),
         openTurns: openTurns(),
         personaMembers,
+        // 自报身份是第一优先级（fix-deputy-attribution-self-report）：委托是逐舰队的，
+        // 九支舰队的常务节奏会重叠，「此刻只有一个舰队回合在飞」从来不是这些路由成立的前提。
+        selfIdentity: req.body?.selfIdentity ?? null,
         rosterPresetId,
       });
       const guard = auditorGuard({ db, attribution });
@@ -2395,7 +2401,7 @@ export function createFleetRoutes(app, ctx = null) {
 
   // Deputy 队列：route=deputy 的 open 项 + 每项的来源岗位上下文（标题/状态/
   // 近期报数摘要）与主人过往同类判例（resolved_by=owner 的历史裁决）。
-  router.post("/deputy/queue", async (_req, res) => {
+  router.post("/deputy/queue", async (req, res) => {
     try {
       const db = getFleetDatabase();
       const personaMembers = [];
@@ -2410,6 +2416,9 @@ export function createFleetRoutes(app, ctx = null) {
         runningTasks: cron.listJobs(),
         openTurns: openTurns(),
         personaMembers,
+        // 自报身份是第一优先级（fix-deputy-attribution-self-report）：委托是逐舰队的，
+        // 九支舰队的常务节奏会重叠，「此刻只有一个舰队回合在飞」从来不是这些路由成立的前提。
+        selfIdentity: req.body?.selfIdentity ?? null,
         rosterPresetId,
       });
       const guard = deputyGuard({ db, attribution });
@@ -2482,6 +2491,9 @@ export function createFleetRoutes(app, ctx = null) {
         runningTasks: cron.listJobs(),
         openTurns: openTurns(),
         personaMembers,
+        // 自报身份是第一优先级（fix-deputy-attribution-self-report）：委托是逐舰队的，
+        // 九支舰队的常务节奏会重叠，「此刻只有一个舰队回合在飞」从来不是这些路由成立的前提。
+        selfIdentity: req.body?.selfIdentity ?? null,
         rosterPresetId,
       });
       const guard = deputyGuard({ db, attribution });
@@ -2579,6 +2591,9 @@ export function createFleetRoutes(app, ctx = null) {
         runningTasks: cron.listJobs(),
         openTurns: openTurns(),
         personaMembers,
+        // 自报身份是第一优先级（fix-deputy-attribution-self-report）：委托是逐舰队的，
+        // 九支舰队的常务节奏会重叠，「此刻只有一个舰队回合在飞」从来不是这些路由成立的前提。
+        selfIdentity: req.body?.selfIdentity ?? null,
         rosterPresetId,
       });
       const guard = deputyGuard({ db, attribution });
