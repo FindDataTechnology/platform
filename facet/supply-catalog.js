@@ -119,6 +119,53 @@ export function projectFacadeEntries(agents, { bySlug = new Map(), asOf = null, 
   return out;
 }
 
+/**
+ * 数据锚目录的投影：与 `projectFacadeEntries` 同形，理由也相同。
+ *
+ * 这里原本是 route 里一段内联的 `.filter(...).map(...)`——形状漂移时它只会
+ * **悄悄变短**：缺 `id` 的条目被丢掉、计数为零、日志里什么都没有。同族缺陷在
+ * facade 那条已经修过一次（dropped/coerced 随响应回给调用方），data-anchor 是
+ * 同一个形状的第二处，所以一并抽成纯函数。
+ *
+ * 刻意**不改行形状**：`name`/`kind` 仍是原样透传（不是字符串就照样透传，
+ * 只把它记进 `coerced`）。换掉取值会改变对外字节，而这个面还没有契约登记，
+ * 没有东西能告诉你谁依赖了旧形状。
+ */
+export function projectAnchorEntries(anchors, { asOf = null, attach = null } = {}) {
+  const out = { anchors: [], dropped: 0, coerced: 0 };
+  if (!Array.isArray(anchors)) return out;
+
+  for (const a of anchors) {
+    if (!a || typeof a !== "object") { out.dropped += 1; continue; }
+    const id = typeof a.id === "string" ? a.id.trim() : "";
+    if (!id) { out.dropped += 1; continue; }
+
+    if (typeof a.name !== "string" || a.name.trim() === "") out.coerced += 1;
+    if (typeof a.kind !== "string") out.coerced += 1;
+    if (typeof a.summary !== "string") out.coerced += 1;
+
+    const row = {
+      id,
+      name: a.name,
+      kind: a.kind,
+      summary: a.summary || "",
+      source: a.source ?? null,
+    };
+    // 与内联版同序：证据摘要在前、annotation 在后，字段顺序不变。
+    if (typeof attach === "function") attach(row, a, { species: "data-anchor", today: asOf });
+
+    row.annotation = a.annotation ?? zhFallbackAnnotation({
+      name: row.name,
+      summary: row.summary,
+      whenToUse: null,
+      source: "daas-catalog",
+      updatedAt: asOf,
+    });
+    out.anchors.push(row);
+  }
+  return out;
+}
+
 // Synthesize the production annotation shape from raw text (zh in all five
 // slots, honest provenance) — the honest-fallback posture the spec names for
 // species not yet covered by an annotation pass.
@@ -294,28 +341,16 @@ export function registerSupplyCatalogRoutes(app, {
       return res.json({ anchors: [], source_absent: true });
     }
     const asOf = payload.as_of ?? anchorSource.asOf ?? new Date().toISOString();
-    const anchors = (payload.anchors ?? [])
-      .filter((a) => a && a.id)
-      .map((a) => {
-        const row = {
-          id: a.id,
-          name: a.name,
-          kind: a.kind,
-          summary: a.summary || "",
-          source: a.source ?? null,
-        };
-        attachEvidenceSummary(row, a, { species: "data-anchor", today: asOf });
-
-        row.annotation = a.annotation ?? zhFallbackAnnotation({
-          name: row.name,
-          summary: row.summary,
-          whenToUse: null,
-          source: "daas-catalog",
-          updatedAt: asOf,
-        });
-        return row;
-      });
-    res.json({ anchors, as_of: asOf });
+    // 与 facade 面同形：投影交给纯函数，dropped/coerced 随响应回给调用方，
+    // 上游形状漂移不再表现为"锚目录悄悄变短"（见 projectAnchorEntries 注释）。
+    const { anchors, dropped, coerced } = projectAnchorEntries(payload.anchors, {
+      asOf,
+      attach: (row, raw, opts) => attachEvidenceSummary(row, raw, opts),
+    });
+    if (dropped || coerced) {
+      console.warn(`[supply-catalog] anchor projection: dropped=${dropped} coerced=${coerced} of ${Array.isArray(payload.anchors) ? payload.anchors.length : 0}`);
+    }
+    res.json({ anchors, dropped, coerced, as_of: asOf });
   });
 
   return { deploymentBySlug };
