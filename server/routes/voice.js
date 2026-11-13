@@ -26,7 +26,7 @@ import {
   registerSpeakerAttributionRoutes,
   syncPendingAttribution,
 } from "./speaker-attribution.js";
-import { purgeAttributions } from "../speaker-attribution.js";
+import { purgeAttributions, SPEAKER_UNKNOWN } from "../speaker-attribution.js";
 import {
   CAPTURE_DEFAULTS,
   abandonCapture,
@@ -308,7 +308,10 @@ export async function transcribeBuffer({ buffer, mime, filename, config, keyInfo
 // Until the lane grows one, every segment request degrades to a single UNKNOWN
 // speaker with a reason — never an invented label, never a failed request.
 
-export const SPEAKER_UNKNOWN = "UNKNOWN";
+// The sentinel lives in the attribution module (one definition for both the
+// transcription route and the capture store); re-exported here so this route's
+// public shape does not move.
+export { SPEAKER_UNKNOWN };
 export const SEGMENTS_RESPONSE_FORMAT = "verbose_json";
 export const SEGMENT_DEGRADED_NO_DIARIZATION = "upstream_no_diarization";
 export const SEGMENT_DEGRADED_MALFORMED = "upstream_malformed_segments";
@@ -716,6 +719,12 @@ export function registerVoiceRoutes(ctx) {
 
       const config = resolveVoiceConfig();
       const keyInfo = resolveVoiceKey(ctx, req);
+      // The capture lane asks for segments on the same opt-in switch as the
+      // composer lane (D1/D10). Off by default and byte-identical when off — but
+      // when it IS on, the segments have to reach storage here or the route has
+      // computed `wantSegments` for nobody, which is the exact shape of the bug
+      // this change exists to fix.
+      const wantSegments = wantsSegments(req);
       const out = await transcribeBuffer({
         buffer: audio,
         mime,
@@ -723,6 +732,7 @@ export function registerVoiceRoutes(ctx) {
         config,
         keyInfo,
         ctx,
+        wantSegments,
       });
 
       if (!out.ok) {
@@ -738,7 +748,7 @@ export function registerVoiceRoutes(ctx) {
         });
       }
 
-      finishChunk(handle, { captureId: capture.id, seq, ok: true, text: out.text, now });
+      finishChunk(handle, { captureId: capture.id, seq, ok: true, text: out.text, segments: out.segments ?? null, now });
       const used = usageOf(handle, capture.id);
       const after = getCapture(handle, { id: capture.id, owner, now });
       res.json({

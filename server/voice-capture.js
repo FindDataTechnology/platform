@@ -22,6 +22,7 @@
 // by a human and stored as the record of a meeting.
 
 import { randomBytes } from "node:crypto";
+import { SPEAKER_UNKNOWN } from "./speaker-attribution.js";
 
 export const CAPTURE_STATUSES = Object.freeze(["recording", "finished", "expired", "abandoned"]);
 export const CHUNK_STATUSES = Object.freeze(["pending", "transcribing", "done", "failed"]);
@@ -96,6 +97,20 @@ export function ensureVoiceCaptureTables(handle) {
     transcribing_at INTEGER,
     PRIMARY KEY (capture_id, seq)
   )`);
+  // Same-table migration, the `speaker_mode` pattern above: the segment record
+  // grows an optional speaker and a normalised end offset (add-speaker-attribution
+  // D7). NULL means "unknown" — exactly what today's render path already assumes —
+  // so there is nothing to backfill and no migration risk.
+  //
+  // `segments_json` keeps the lane's normalised segment array verbatim. The merge
+  // (3.2) has to align segments by offset and REFUSE a chunk whose segments
+  // disagree with its text; without the raw array it could only guess, and
+  // collapsing a genuinely two-voice chunk into one name is the failure this
+  // whole capability exists to prevent.
+  const chunkCols = new Set(handle.prepare("PRAGMA table_info(voice_capture_chunks)").all().map((c) => c.name));
+  if (!chunkCols.has("speaker")) handle.exec(`ALTER TABLE voice_capture_chunks ADD COLUMN speaker TEXT`);
+  if (!chunkCols.has("end_ms")) handle.exec(`ALTER TABLE voice_capture_chunks ADD COLUMN end_ms INTEGER`);
+  if (!chunkCols.has("segments_json")) handle.exec(`ALTER TABLE voice_capture_chunks ADD COLUMN segments_json TEXT`);
 }
 
 export function deserializeCapture(row) {
@@ -119,6 +134,17 @@ export function deserializeCapture(row) {
   };
 }
 
+/** `segments_json` is our own write, but a hand-edited row must not throw a read. */
+function parseSegmentsJson(raw) {
+  if (typeof raw !== "string" || !raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) && parsed.length ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 export function deserializeChunk(row) {
   if (!row) return null;
   return {
@@ -129,6 +155,13 @@ export function deserializeChunk(row) {
     text: row.text,
     attempts: row.attempts,
     errorCode: row.error_code ?? null,
+    // Who spoke this slice (add-speaker-attribution 3.1/D7). NULL means unknown:
+    // the lane returned no label, or the slice mixes voices — never a sentinel.
+    // `endMs` is absolute in the capture timeline; `segments` is whatever detail
+    // the lane gave, kept so the merge can align and refuse rather than guess.
+    speaker: row.speaker ?? null,
+    endMs: row.end_ms ?? null,
+    segments: parseSegmentsJson(row.segments_json),
     // The AUDIO is never exposed through the read face — only its existence,
     // so a client can tell "still retained" from "already deleted".
     hasAudio: row.audio != null,
@@ -262,19 +295,65 @@ export function beginChunk(handle, { captureId, seq, maxAttempts = CAPTURE_DEFAU
   return { ok: true, attempts: getChunk(handle, { captureId, seq })?.attempts ?? 1 };
 }
 
-export function finishChunk(handle, { captureId, seq, ok, text = "", errorCode = null, now = Date.now() }) {
+/**
+ * What a chunk's segment array is allowed to become in storage (D7).
+ *
+ * `speaker` is filled ONLY when every segment names the same real speaker:
+ *  · the sentinel ("UNKNOWN") is not a name — it means "we could not tell", so it
+ *    stores as NULL, which every reader already treats as unknown;
+ *  · a chunk that genuinely holds two voices stores NULL too. Collapsing it into
+ *    one name is the exact failure this capability exists to prevent, and the raw
+ *    array survives in `segments_json` so the merge can still use the detail.
+ *
+ * `end_ms` is ABSOLUTE in the capture timeline: the chunk's client-reported start
+ * plus the last segment's offset inside the chunk. Falls back to start+duration
+ * when the array carries no finite end, and NULL when neither is known.
+ */
+export function deriveChunkSegments({ segments, startMs = null, durationMs = null }) {
+  const list = Array.isArray(segments) ? segments.filter((s) => s && typeof s === "object") : [];
+  if (!list.length) return { speaker: null, endMs: null, segmentsJson: null };
+
+  const names = new Set();
+  for (const s of list) {
+    const name = typeof s.speaker === "string" ? s.speaker.trim() : "";
+    if (name && name !== SPEAKER_UNKNOWN) names.add(name.slice(0, 64));
+  }
+  const speaker = names.size === 1 ? [...names][0] : null;
+
+  let lastEnd = null;
+  for (const s of list) {
+    if (Number.isFinite(s.endMs) && (lastEnd === null || s.endMs > lastEnd)) lastEnd = s.endMs;
+  }
+  const base = Number.isFinite(startMs) ? startMs : null;
+  let endMs = null;
+  if (base !== null && lastEnd !== null) endMs = base + lastEnd;
+  else if (base !== null && Number.isFinite(durationMs)) endMs = base + durationMs;
+
+  return { speaker, endMs, segmentsJson: JSON.stringify(list) };
+}
+
+export function finishChunk(handle, { captureId, seq, ok, text = "", errorCode = null, segments = null, now = Date.now() }) {
   // Audio survives a FAILURE (a retry must not need a second upload) and dies
   // with a SUCCESS unless the capture asked to retain it.
   const retain = handle.prepare("SELECT retain_audio_ms FROM voice_captures WHERE id = ?").get(captureId)?.retain_audio_ms ?? 0;
   if (ok) {
     const dropAudio = retain <= 0;
+    const current = handle
+      .prepare("SELECT start_ms, duration_ms FROM voice_capture_chunks WHERE capture_id = ? AND seq = ?")
+      .get(captureId, seq);
+    const derived = deriveChunkSegments({
+      segments,
+      startMs: current?.start_ms ?? null,
+      durationMs: current?.duration_ms ?? null,
+    });
     handle
       .prepare(
         `UPDATE voice_capture_chunks
-            SET status = 'done', text = ?, error_code = NULL, transcribed_at = ?, transcribing_at = NULL${dropAudio ? ", audio = NULL" : ""}
+            SET status = 'done', text = ?, error_code = NULL, transcribed_at = ?, transcribing_at = NULL,
+                speaker = ?, end_ms = ?, segments_json = ?${dropAudio ? ", audio = NULL" : ""}
           WHERE capture_id = ? AND seq = ?`,
       )
-      .run(text, now, captureId, seq);
+      .run(text, now, derived.speaker, derived.endMs, derived.segmentsJson, captureId, seq);
   } else {
     handle
       .prepare(

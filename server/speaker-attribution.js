@@ -35,6 +35,18 @@ export const DISPATCHABLE_CERTAINTY = Object.freeze(["session", "bound"]);
 export const CLUSTER_SESSION = "session";
 export const CLUSTER_ANONYMOUS = "anonymous";
 
+/**
+ * The lane's "I could not tell who this was" label — a SENTINEL, not a name.
+ *
+ * It is defined here (the module that owns the attribution vocabulary) because
+ * two places need it and a second copy would diverge silently: the transcription
+ * route degrades to it when the upstream returns no speaker, and the capture
+ * store must treat it as "unknown" (SQL NULL) rather than write it into a
+ * `speaker` column as if a person were called UNKNOWN. A wrong attribution is
+ * worse than none (D8).
+ */
+export const SPEAKER_UNKNOWN = "UNKNOWN";
+
 /** Basis strings are user-facing; they live in the artifact, not in a log. */
 export const BASIS = Object.freeze({
   session: "说话者在其已登录设备上直接录音",
