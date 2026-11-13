@@ -12,8 +12,13 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 
-// paas slugFor copy (gateway/wanxing/core.js) — the public agent identity.
-const slugFor = (p) => String(p || "").replace(/^\/+/, "").replace(/[^A-Za-z0-9._-]+/g, "-").toLowerCase();
+// The public agent identity — pinned by the vendored facet/contract/agent-identity.fixture.json
+// (owner: fd-wanxing/contracts/)
+// (all 12 cases must match; see scripts/test-agent-runner-identity.mjs). Exported
+// so the fixture can be run against THIS copy rather than against a paraphrase
+// of it: the twin that used to live in gateway/wanxing/core.js is gone, and a
+// second unexported copy is how the two drift apart unnoticed.
+export const slugFor = (p) => String(p || "").replace(/^\/+/, "").replace(/[^A-Za-z0-9._-]+/g, "-").toLowerCase();
 
 // ULID copy (fd-wanxing services/fleet-observer/ulid.js).
 const ENC = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";

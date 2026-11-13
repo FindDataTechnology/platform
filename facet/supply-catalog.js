@@ -42,12 +42,70 @@ const FIVE_LOCALES = ["zh", "en", "ja", "es", "fr"];
 export const SUPPLY_SPECIES = ["pack", "skill", "mcp", "facade", "data-anchor", "plugin"];
 export const SUPPLY_SPECIES_VERSION = 2;
 
-// The public route slug of a deployed agent — mirrors the serving plane's own
-// derivation (fd-wanxing services/wanxing-facade/core.js slugFor) so facet can
-// join its deployment bookkeeping to the public catalog. It is the route
-// identity contract between the two services, not an admission predicate.
+// The public route slug of a deployed agent — pinned by
+// the vendored `facet/contract/agent-identity.fixture.json` (owner:
+// fd-wanxing/contracts/, all 12 cases; see scripts/test-agent-runner-identity.mjs)
+// so facet can join its deployment
+// bookkeeping to the public catalog. It is the route identity contract between
+// the two services, not an admission predicate.
 export function slugFor(agentPath) {
   return String(agentPath || "").replace(/^\/+/, "").replace(/[^A-Za-z0-9._-]+/g, "-").toLowerCase();
+}
+
+// ── Facade projection: shape-checked, counted, never coerced ─────────────────
+//
+// supply-catalog spec (retire-wanxing-twin-face 3.2/3.3): the serving plane's
+// public face is a BORROWED upstream consumed as a published contract. Its
+// entries are shape-checked, not trusted:
+//   · a missing/blank `slug` has no identity to join on → the row is dropped
+//     and counted, never projected under a fabricated id;
+//   · a `status` of an unexpected type (a boolean, a number) is a contract
+//     violation → dropped, because coercing it would hide the divergence;
+//   · `status` values that ARE reported pass through byte-for-byte. This module
+//     never invents `serving`; absence renders `unknown`.
+//   · `name`/`description` fall back to the slug / empty string and are counted
+//     as coerced — visible degradation, not a silent one.
+//
+// Pure on purpose: the counts are the observable half of the check, and they
+// must be assertable without standing up a route.
+export const FACADE_STATUS_UNKNOWN = "unknown";
+
+export function projectFacadeEntries(agents, { bySlug = new Map(), asOf = null } = {}) {
+  const out = { facades: [], dropped: 0, coerced: 0 };
+  if (!Array.isArray(agents)) return out;
+
+  for (const a of agents) {
+    if (!a || typeof a !== "object") { out.dropped += 1; continue; }
+    const slug = typeof a.slug === "string" ? a.slug.trim() : "";
+    if (!slug) { out.dropped += 1; continue; }
+    // null/undefined = not reported (the honest-unknown case); any other
+    // non-string = the contract was violated, so drop rather than coerce.
+    const reported = a.status !== undefined && a.status !== null;
+    if (reported && typeof a.status !== "string") { out.dropped += 1; continue; }
+
+    if (typeof a.name !== "string" || a.name.trim() === "") out.coerced += 1;
+    if (typeof a.description !== "string") out.coerced += 1;
+
+    const row = {
+      id: slug,
+      name: typeof a.name === "string" && a.name.trim() !== "" ? a.name : slug,
+      description: typeof a.description === "string" ? a.description : "",
+      version: a.version ?? null,
+      tags: Array.isArray(a.tags) ? a.tags : [],
+      status: reported ? a.status : FACADE_STATUS_UNKNOWN,
+      chatable: a.chatable === true,
+      deployment: bySlug.get(slug) ?? null, // provenance join; null = no bookkeeping
+    };
+    row.annotation = a.annotation ?? zhFallbackAnnotation({
+      name: row.name,
+      summary: row.description,
+      whenToUse: Array.isArray(a.skills) && a.skills.length ? `skills: ${a.skills.map((sk) => sk?.id ?? sk).filter(Boolean).join(", ")}` : null,
+      source: "wanxing-facade",
+      updatedAt: asOf,
+    });
+    out.facades.push(row);
+  }
+  return out;
 }
 
 // Synthesize the production annotation shape from raw text (zh in all five
@@ -184,32 +242,13 @@ export function registerSupplyCatalogRoutes(app, {
     }
     const bySlug = deploymentBySlug();
     const asOf = facadeSource.asOf ?? new Date().toISOString();
-    const facades = (payload.agents ?? [])
-      .filter((a) => a && a.slug)
-      .map((a) => {
-        const dep = bySlug.get(a.slug) ?? null;
-        const row = {
-          id: a.slug,
-          name: a.name || a.slug,
-          description: a.description || "",
-          version: a.version ?? null,
-          tags: Array.isArray(a.tags) ? a.tags : [],
-          // The serving plane's public face does not report live status —
-          // honest unknown, never a defaulted healthy.
-          status: a.status ?? "unknown",
-          chatable: a.chatable === true,
-          deployment: dep, // {packId, agentId, deployedAt} | null — provenance join
-        };
-        row.annotation = a.annotation ?? zhFallbackAnnotation({
-          name: row.name,
-          summary: row.description,
-          whenToUse: Array.isArray(a.skills) && a.skills.length ? `skills: ${a.skills.map((s) => s?.id ?? s).filter(Boolean).join(", ")}` : null,
-          source: "wanxing-facade",
-          updatedAt: asOf,
-        });
-        return row;
-      });
-    res.json({ facades, viewer: viewer ? "identified" : "anonymous" });
+    const { facades, dropped, coerced } = projectFacadeEntries(payload.agents, { bySlug, asOf });
+    if (dropped || coerced) {
+      // Visible degradation: the counts ride the response so a silent upstream
+      // shape change is observable instead of quietly shrinking the catalog.
+      console.warn(`[supply-catalog] facade projection: dropped=${dropped} coerced=${coerced} of ${Array.isArray(payload.agents) ? payload.agents.length : 0}`);
+    }
+    res.json({ facades, dropped, coerced, viewer: viewer ? "identified" : "anonymous" });
   });
 
   app.get("/api/data-anchors-catalog", async (_req, res) => {
