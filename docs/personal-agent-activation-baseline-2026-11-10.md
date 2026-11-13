@@ -994,7 +994,10 @@ lastState.terminated exitCode=1 reason=Error  startedAt 06:04:53Z finishedAt 06:
 没有失败的上下文压力回合，所以 `cause` / `firstInputTokens` 的产线读数**还取不到**。
 判据不变：等出现压力失败行后，`detail` 应同时有 `cause`、`priorBasis=inputMax`、`firstInputTokens`；
 `errorKind` 应把早停记成 `timeout`、把窗口装不下记成 `context_budget`。
-||||||| /tmp/v_base.md
+
+> 下面是**另一条线（主干）**对同一轮的记录，与本文件上面的十六节互为旁证；
+> 两边的证据链（快照 sha、digest、GitOps 提交、pod 名）都各自记着，合并时不删任何一侧。
+
 ## 十七、统一片 sha-d35b79b：零产出重试上线 + 两条孪生线包含式收敛（2026-11-11）
 
 全景见 `docs/roll-2026-11-11-platform-d35b79b.md`（本轮唯一详细记录）。三句话摘要：

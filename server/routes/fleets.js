@@ -3542,7 +3542,17 @@ export function createFleetRoutes(app, ctx = null) {
         }
       }
       const updated = getFleetDatabase().updateFleet(fleet.id, { state: "archived" }, auditMeta(req, `DELETE /api/fleets/${fleet.id}`));
-      res.json({ fleet: updated, dissolved: true });
+      // Reconcile AFTER archiving, because the pack memory policy release
+      // (add-pack-memory-declaration 4.2) lives inside reconcileFleet and only
+      // fires on an archived fleet whose pack has no other live team. Without
+      // this call the dissolve path archived the fleet and stopped: the policy
+      // root `d-<pack>` kept its document until some unrelated catalog change
+      // happened to sweep every fleet, which in a quiet cell may never come.
+      // Safe to run on an archived fleet — reconcileFleet never (re)materializes
+      // tasks for one ("archive is stop-and-keep") and only sweeps scheduled
+      // rhythm jobs, and the release itself degrades open.
+      const reconcile = await runReconcile(fleet.id);
+      res.json({ fleet: updated, dissolved: true, reconcile });
     } catch (err) {
       console.error("[fleets] delete error:", err.message);
       res.status(500).json({ error: err.message || "internal error" });

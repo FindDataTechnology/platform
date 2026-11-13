@@ -146,6 +146,77 @@ test("cap 1 queues the second persona task until the slot frees", async () => {
   process.env.TASK_WORKER_MAX = "2";
 });
 
+// ── Idle workers must not lock the cap (fix-pool-idle-worker-blocks-capacity) ─
+//
+// Capacity is counted by WORKER COUNT, but a worker is bound to one persona for
+// its life. Measured in production 2026-11-13: cap 4, busy 2, idle 2, queued 6,
+// nothing dispatched — an idle worker whose persona nobody was waiting for held
+// the slot until its 5-minute idle reap. These two cases pin both halves: the
+// slot is reclaimed, and a worker whose persona still has a queued task is not.
+test("an idle worker whose persona nobody is waiting for yields its slot", async () => {
+  await bootEngine();
+  process.env.TASK_WORKER_MAX = "1";
+  const pool = attachWorkerPool(makeCtx([]), { spawnBridge: (p) => new FakeBridge(p) });
+
+  const a = engine.createManualTask({ prompt: "A", persona: "code", initiator: "s1" });
+  await settle();
+  assert.equal(engine.getTask(a.id).state, "running");
+  FakeBridge.byPersona.get("code").release();
+  await settle();
+  assert.equal(engine.getTask(a.id).state, "done");
+  // The code worker is now idle but STILL COUNTED — the old bug, in one line.
+  assert.equal(pool.poolStats().idle, 1);
+
+  const b = engine.createManualTask({ prompt: "B", persona: "minimal", initiator: "s1" });
+  await settle();
+  await settle();
+  assert.equal(engine.getTask(b.id).state, "running", "an idle code worker must not lock the only slot");
+  assert.equal(FakeBridge.byPersona.get("code").closed, true, "it is retired, not left spinning");
+  const s = pool.poolStats();
+  assert.ok(s.busy + s.idle <= pool.cap, `worker count ${s.busy + s.idle} must stay within cap ${pool.cap}`);
+
+  FakeBridge.byPersona.get("minimal").release();
+  await settle();
+  releaseAll();
+  engine.setSlotDispatcher(null);
+  process.env.TASK_WORKER_MAX = "2";
+});
+
+test("a warm worker whose persona is still queued is reused, never retired", async () => {
+  await bootEngine();
+  process.env.TASK_WORKER_MAX = "2";
+  const pool = attachWorkerPool(makeCtx([]), { spawnBridge: (p) => new FakeBridge(p) });
+
+  const a = engine.createManualTask({ prompt: "A", persona: "code", initiator: "s1" });
+  const b = engine.createManualTask({ prompt: "B", persona: "minimal", initiator: "s1" });
+  await settle();
+  assert.equal(engine.getTask(a.id).state, "running");
+  assert.equal(engine.getTask(b.id).state, "running");
+  FakeBridge.byPersona.get("code").release();
+  FakeBridge.byPersona.get("minimal").release();
+  await settle();
+  assert.equal(pool.poolStats().idle, 2);
+
+  // C wants the warm code worker (same persona) — it must be reused there.
+  const c = engine.createManualTask({ prompt: "C", persona: "code", initiator: "s1" });
+  // D wants a third persona: only the now-unwanted `minimal` worker may be retired.
+  const d = engine.createManualTask({ prompt: "D", persona: "other", initiator: "s1" });
+  await settle();
+  await settle();
+  assert.equal(engine.getTask(c.id).state, "running");
+  assert.equal(engine.getTask(d.id).state, "running", "the spare idle worker must be retired for it");
+  assert.equal(FakeBridge.byPersona.get("code").closed, false, "the code worker was reused, not retired");
+  assert.equal(FakeBridge.byPersona.get("minimal").closed, true);
+  const s = pool.poolStats();
+  assert.ok(s.busy + s.idle <= pool.cap, `worker count ${s.busy + s.idle} must stay within cap ${pool.cap}`);
+
+  FakeBridge.byPersona.get("code").release();
+  FakeBridge.byPersona.get("other").release();
+  await settle();
+  releaseAll();
+  engine.setSlotDispatcher(null);
+});
+
 test("idle reap shuts a worker; a later task cold-starts", async () => {
   await bootEngine();
   const ctx = makeCtx([]);
@@ -246,11 +317,14 @@ test("a human wake uses the extra slot at full cap; the slot is singular and hum
     FakeBridge.byPersona.get("code").release(); // a done — a within-cap slot frees
     assert.ok(await waitFor(() => engine.getTask(a.id).state === "done"));
     await settle();
-    // Still queued: the freed within-cap worker is persona code (no affinity
-    // for b/h2), and spawning beyond cap stays blocked for a normal task and
-    // for a second human wake while the extra worker exists.
-    assert.equal(engine.getTask(b.id).state, "queued", "no within-cap room, no spawn for a normal task");
+    // The freed within-cap worker is persona code (no affinity for b), so b can
+    // only start by RETIRING it — that idle worker's persona has no queued task,
+    // and holding the slot until its 5-minute reap is the bug this change fixes
+    // (fix-pool-idle-worker-blocks-capacity). b is a normal task, so it still
+    // never touches the human extra slot, and h2 still gets no second extra.
+    assert.equal(engine.getTask(b.id).state, "running", "an unwanted idle worker yields its slot to a normal task");
     assert.equal(engine.getTask(h2.id).state, "queued", "no second extra while the first lives");
+    assert.equal(FakeBridge.byPersona.get("minimal").closed, false, "the human extra worker stays reserved");
     pool.shutdown();
   } finally {
     releaseAll();

@@ -14,6 +14,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { storeDir } from "./paths.js";
+import cronParser from "cron-parser";
 import { atomicWriteJson, readJsonOr, createWriteChain } from "./lib/persistence.js";
 
 const TASK_STORAGE_DIR = storeDir("cron-store", process.env.CRON_STORAGE_PATH);
@@ -1073,17 +1074,41 @@ function queueMaxAgeMs() {
 const INTERVAL_UNIT_MS = { minute: 60_000, hour: 3_600_000, day: 86_400_000, week: 604_800_000 };
 
 // The task's cadence period in ms, or null when it cannot be established.
-// Cron-expression tasks return null on purpose: task-engine has no cron parser,
-// and guessing would silently widen the policy on wrong data (see design D2 —
-// unknown keeps the existing behaviour rather than disabling the bound).
+//
+// Cron form is resolved through the same parser the scheduler itself uses
+// (cron-parser, the one cron.js fires with) instead of being declared
+// unknowable. The earlier "task-engine has no cron parser, so return null"
+// position was self-defeating: every fleet post's cadence IS a cron
+// expression, so the exemption above never applied to the rounds it was
+// written for. Measured 2026-11-13: a DAILY brief (`30 8 * * *`) was dropped
+// twice as "waited 10min > 10min", losing that day's round with no failure
+// recorded — `skipped` neither retries nor counts as missed.
+//
+// Unparseable or absent schedules still return null: unknown keeps the old
+// bound rather than widening the policy on bad data (design D2).
+function cronFormPeriodMs(t) {
+  const expr = t?.cron;
+  if (!expr || typeof expr !== "string") return null;
+  try {
+    const iter = cronParser.parseExpression(expr, { tz: t.tz || undefined });
+    const a = iter.next().toDate().getTime();
+    const b = iter.next().toDate().getTime();
+    const ms = b - a;
+    return Number.isFinite(ms) && ms > 0 ? ms : null;
+  } catch {
+    return null;
+  }
+}
+
 function schedulePeriodMs(t) {
   const interval = t?.interval;
-  if (!interval || typeof interval !== "object") return null;
-  const step = INTERVAL_UNIT_MS[interval.unit];
-  if (!Number.isFinite(step)) return null;
-  const n = Number(interval.number);
-  if (!Number.isFinite(n) || n < 1) return null;
-  return n * step;
+  if (interval && typeof interval === "object") {
+    const step = INTERVAL_UNIT_MS[interval.unit];
+    const n = Number(interval.number);
+    if (Number.isFinite(step) && Number.isFinite(n) && n >= 1) return n * step;
+    return null; // a malformed interval is bad data, not a licence to guess
+  }
+  return cronFormPeriodMs(t);
 }
 
 // Below this period a dropped round is cheap: the next occurrence is at most

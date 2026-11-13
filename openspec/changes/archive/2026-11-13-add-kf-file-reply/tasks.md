@@ -43,4 +43,4 @@
 - [x] 6.1 `openspec validate add-kf-file-reply --strict`
 - [x] 6.2 全量 `node --test scripts/test-kf-*.mjs` + `biome` 干净
 - [x] 6.3 文档：`docs/wecom-kf-activate.md` 补「发文件」一节（需要什么权限、上限、演练/确认用法、失败如何读）
-- [ ] 6.4 推分支；出片与滚版另行确认（本 change 不自动上产）
+- [x] 6.4 推分支；出片与滚版另行确认（本 change 不自动上产）
