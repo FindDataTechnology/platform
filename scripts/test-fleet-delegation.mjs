@@ -983,3 +983,102 @@ test("policy: 未启用委托的舰队不产出无人可裁的条目（fix-manda
     server.close();
   }
 });
+
+// ── 分诊档必须有人消费（fix-triage-lane-has-no-consumer）──────────────────────
+//
+// 实测（2026-11-14）：路由词典里有 `deputy-triage`，设置面能选，DEFAULT 更把它设为
+// infra-ticket 的默认——但 decision_queue 只查 route='deputy'，全仓没有第二个读面。
+// 于是 24 条 infra-ticket 横跨 10 支舰队压了三天，既不在主人角标（只计 owner），
+// 也不在常务岗队列，等于「声明有人负责、实际无人可见」。
+test("triage: 分诊档条目出现在常务岗队列里并标明处置方式", async () => {
+  const { server, call } = await startServer();
+  try {
+    fleetDb.setCellSetting("delegationPolicy", { enabled: true, routes: { "routine-ops": "deputy" }, maxSeverity: "high" });
+    fleetDb.setFleetDelegationPolicy(FLEET, {
+      enabled: true, deputyMemberId: DEPUTY, routes: { "routine-ops": "deputy", "infra-ticket": "deputy-triage" },
+      maxSeverity: "high", dailyBudget: 20,
+    });
+    fleetDb.appendDecision({
+      id: "d_triage_1", fleetId: FLEET, memberId: WORKER,
+      question: "分诊档的问题单：取数通道超时", options: [{ value: "y", label: "处理" }],
+      severity: "low", itemType: "infra-ticket", route: "deputy-triage", category: "infra-ticket",
+    });
+    ctx.currentPreset = "preset-deputy";
+    const r = await call("POST", "/api/fleets/deputy/queue", {});
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    const hit = (r.body?.queue ?? []).find((q) => q.id === "d_triage_1");
+    assert.ok(hit, "分诊档条目必须进入队列——否则这条车道无人消费");
+    assert.equal(hit.disposition, "triage");
+    assert.equal(r.body?.triageCount, 1);
+  } finally {
+    ctx.currentPreset = null;
+    server.close();
+  }
+});
+
+test("triage: 对分诊项提交裁决被拒，且话术指向上报而不是「越权」", async () => {
+  const { server, call } = await startServer();
+  try {
+    fleetDb.setFleetDelegationPolicy(FLEET, {
+      enabled: true, deputyMemberId: DEPUTY, routes: { "routine-ops": "deputy", "infra-ticket": "deputy-triage" },
+      maxSeverity: "high", dailyBudget: 20,
+    });
+    fleetDb.appendDecision({
+      id: "d_triage_2", fleetId: FLEET, memberId: WORKER,
+      question: "分诊档条目不可裁决", options: [{ value: "y", label: "处理" }],
+      severity: "low", itemType: "infra-ticket", route: "deputy-triage", category: "infra-ticket",
+    });
+    ctx.currentPreset = "preset-deputy";
+    const r = await call("POST", "/api/fleets/deputy/resolve", {
+      itemId: "d_triage_2", kind: "approve", choice: "y", evidence: "试着裁一下",
+    });
+    assert.equal(r.status, 409, JSON.stringify(r.body));
+    assert.equal(r.body?.code, "TRIAGE_NOT_RULABLE");
+    assert.match(String(r.body?.error ?? ""), /triage lane/i);
+    assert.match(String(r.body?.error ?? ""), /decision_escalate_to_owner/);
+    assert.equal(fleetDb.getDecision("d_triage_2").state, "open", "被拒后条目必须原样保留");
+  } finally {
+    ctx.currentPreset = null;
+    server.close();
+  }
+});
+
+test("triage: 分诊项不消耗当日裁决预算", async () => {
+  const { server, call } = await startServer();
+  try {
+    // 预算按「今日已用 + 1」动态设：本文件前面的用例今天也裁过，写死 1 会被它们吃光，
+    // 测到的就不是「分诊项算不算」而是别人的残留。
+    const dayStart = new Date(); dayStart.setHours(0, 0, 0, 0);
+    const used = fleetDb
+      .listDecisions({ fleetId: FLEET })
+      .filter((d) => d.resolvedBy === "deputy" && (d.resolvedAt ?? 0) > dayStart.getTime() && d.route !== "deputy-triage")
+      .length;
+    fleetDb.setFleetDelegationPolicy(FLEET, {
+      enabled: true, deputyMemberId: DEPUTY, routes: { "routine-ops": "deputy", "infra-ticket": "deputy-triage" },
+      maxSeverity: "high", dailyBudget: used + 1,
+    });
+    // 一条分诊项（resolved_by 手工写成 deputy，模拟带外数据漂移）
+    fleetDb.appendDecision({
+      id: "d_triage_budget", fleetId: FLEET, memberId: WORKER,
+      question: "分诊项不该占预算", options: [{ value: "y", label: "处理" }],
+      severity: "low", itemType: "infra-ticket", route: "deputy-triage", category: "infra-ticket",
+    });
+    fleetDb.transitionDecision?.("d_triage_budget", "open", {
+      state: "approved", resolvedAt: Date.now(), resolvedBy: "deputy", precedentGrade: "deputy-ruled",
+    });
+    // 预算仍应可用：分诊项被排除了
+    fleetDb.appendDecision({
+      id: "d_rule_after", fleetId: FLEET, memberId: WORKER,
+      question: "预算仍应可用", options: [{ value: "y", label: "批准" }, { value: "n", label: "驳回" }],
+      severity: "low", itemType: "routine-ops", route: "deputy", category: "routine-ops",
+    });
+    ctx.currentPreset = "preset-deputy";
+    const r = await call("POST", "/api/fleets/deputy/resolve", {
+      itemId: "d_rule_after", kind: "approve", choice: "y", evidence: "预算内",
+    });
+    assert.equal(r.status, 200, `分诊项不该吃掉预算，实际 ${r.status} ${JSON.stringify(r.body)}`);
+  } finally {
+    ctx.currentPreset = null;
+    server.close();
+  }
+});

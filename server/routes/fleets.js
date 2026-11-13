@@ -2425,7 +2425,7 @@ export function createFleetRoutes(app, ctx = null) {
       if (guard.error) return res.status(guard.status).json({ error: guard.error });
       const { fleet, policy } = guard;
       db.expireOpenDecisions(fleet.id, { now: Date.now() });
-      const items = db.listDecisions({ fleetId: fleet.id, state: "open", route: "deputy" });
+      const items = db.listDecisions({ fleetId: fleet.id, state: "open", route: ["deputy", "deputy-triage"] });
       const memberOf = (id) => db.getMember(id);
       const queue = items.map((item) => {
         const m = memberOf(item.memberId);
@@ -2460,12 +2460,18 @@ export function createFleetRoutes(app, ctx = null) {
           // same "write point ≠ read face" gap this project keeps fixing.
           detail: item.detail ?? null,
           precedents,
+          // 处置方式（fix-triage-lane-has-no-consumer）：分诊档只做归并/跟踪/上报，
+          // 不产出裁决。标在每条上，代理就不必靠试错分辨——此前它拿分诊项去
+          // decision_resolve，撞 403 后按纪律退避重试，白烧回合预算。
+          disposition: item.route === "deputy-triage" ? "triage" : "rule",
         };
       });
       res.json({
         fleet: { id: fleet.id, name: fleet.name },
         policy: { maxSeverity: policy.maxSeverity, dailyBudget: policy.dailyBudget, routes: policy.routes },
         queue,
+        ruleCount: queue.filter((q) => q.disposition === "rule").length,
+        triageCount: queue.filter((q) => q.disposition === "triage").length,
       });
     } catch (err) {
       console.error("[fleets] deputy queue error:", err.message);
@@ -2507,6 +2513,16 @@ export function createFleetRoutes(app, ctx = null) {
       const item = db.getDecision(itemId);
       if (!item || item.fleetId !== fleet.id) return res.status(404).json({ error: "Decision not found" });
       if (item.state !== "open") return res.status(409).json({ error: `already ${item.state}` });
+      if (item.route === "deputy-triage") {
+        // 分诊档不可裁决（fix-triage-lane-has-no-consumer）。话术要指向那条真出口：
+        // 复用「beyond delegation mandate」会让模型以为是自己越权，接着换参数重试。
+        return res.status(409).json({
+          error:
+            "this item is on the triage lane (deputy-triage) — it is for merging/tracking, not for a ruling. " +
+            "Use decision_escalate_to_owner to hand it to the owner with your analysis.",
+          code: "TRIAGE_NOT_RULABLE",
+        });
+      }
       if (item.route !== "deputy") {
         return res.status(403).json({ error: "beyond delegation mandate — this item is routed to the owner" });
       }
@@ -2522,7 +2538,15 @@ export function createFleetRoutes(app, ctx = null) {
       dayStart.setHours(0, 0, 0, 0);
       const ruled = db
         .listDecisions({ fleetId: fleet.id })
-        .filter((d) => d.resolvedBy === "deputy" && (d.resolvedAt ?? 0) > dayStart.getTime()).length;
+        .filter(
+          (d) =>
+            d.resolvedBy === "deputy" &&
+            (d.resolvedAt ?? 0) > dayStart.getTime() &&
+            // 分诊不消耗裁决预算（fix-triage-lane-has-no-consumer）。上面那道闸
+            // 已经让分诊项无法被裁，这里再排一次是把不变量写在读处，而不是靠
+            // 另一处的写闸兜着——数据被带外改过时预算口径不会跟着漂。
+            d.route !== "deputy-triage",
+        ).length;
       if (ruled >= policy.dailyBudget) {
         return res.status(429).json({ error: `deputy daily ruling budget reached (${policy.dailyBudget}/day) — remaining items roll to the owner` });
       }

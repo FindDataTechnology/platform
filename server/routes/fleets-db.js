@@ -1090,8 +1090,19 @@ export function createFleetDatabase({ file } = {}) {
       args.push(state);
     }
     if (route) {
-      where.push("route = ?");
-      args.push(route);
+      // 数组形态（fix-triage-lane-has-no-consumer）：常务岗的队列要一次取回
+      // 「可裁决」与「仅分诊」两档，否则分诊档没有任何读面读它——那正是它此前
+      // 静默积压 24 条、最老压了三天的原因。
+      if (Array.isArray(route)) {
+        const routes = route.filter((r) => typeof r === "string" && r);
+        if (routes.length) {
+          where.push(`route IN (${routes.map(() => "?").join(", ")})`);
+          args.push(...routes);
+        }
+      } else {
+        where.push("route = ?");
+        args.push(route);
+      }
     }
     if (memberId) {
       where.push("member_id = ?");

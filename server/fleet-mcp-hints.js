@@ -76,13 +76,18 @@ export function deputyDeniedText(message) {
 }
 
 /**
- * decision_resolve 的拒绝分两种，下一步完全不同：
+ * decision_resolve 的拒绝分三种，下一步完全不同：
  *   - 不是常务岗 → 收手去报数（指它去 decision_escalate_to_owner 等于再烧两步，
  *     因为那个工具它同样调不通）；
+ *   - 分诊档条目（triage lane，409 + code）→ 这不是越权，是这类条目本来就不产出裁决；
+ *     出口是上报主人，且**不要**再试 approve/reject（fix-triage-lane-has-no-consumer）；
  *   - 常务岗越权（类别/严重度/预算）→ 上升给主人。
  */
 export function decisionResolveErrorText(message, status) {
   if (/not the fleet's delegated deputy/i.test(message)) return deputyDeniedText(message);
+  if (/triage lane/i.test(message)) {
+    return `${message} — do not retry approve/reject on this item; escalate it with decision_escalate_to_owner.`;
+  }
   const suffix =
     status === 403 || status === 429
       ? " — this is beyond your delegation mandate: escalate it to the owner (decision_escalate_to_owner) instead of retrying."

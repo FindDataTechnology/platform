@@ -308,12 +308,17 @@ async function toolDecisionQueue(args) {
     );
   }
   const lines = [
-    `Deputy queue for fleet 「${data.fleet?.name ?? ""}」 — ${q.length} item(s).`,
+    `Deputy queue for fleet 「${data.fleet?.name ?? ""}」 — ${q.length} item(s)` +
+      (data.triageCount ? ` (${data.ruleCount ?? 0} to rule, ${data.triageCount} triage only)` : "") +
+      ".",
     `Policy: max severity ${data.policy?.maxSeverity}; daily budget ${data.policy?.dailyBudget}; routes ${JSON.stringify(data.policy?.routes ?? {})}.`,
     "",
   ];
   for (const it of q) {
-    lines.push(`### ${it.id}  [${it.severity}] ${it.category ?? "(uncategorised)"}${it.escalations ? ` · escalated ×${it.escalations}` : ""}`);
+    // 处置方式写在标题行（fix-triage-lane-has-no-consumer）：分诊项不能裁决，
+    // 代理读到「triage only」就该走上报而不是先试 decision_resolve。
+    const tag = it.disposition === "triage" ? " · TRIAGE ONLY (merge/track/escalate — no ruling)" : "";
+    lines.push(`### ${it.id}  [${it.severity}] ${it.category ?? "(uncategorised)"}${it.escalations ? ` · escalated ×${it.escalations}` : ""}${tag}`);
     lines.push(`Q: ${it.question}`);
     lines.push(`options: ${(it.options ?? []).map((o) => `${o.value}=${o.label}`).join(" | ")}`);
     if (it.member?.title) lines.push(`post: ${it.member.title}${it.member.status ? ` (${it.member.status})` : ""}`);
@@ -331,6 +336,7 @@ async function toolDecisionQueue(args) {
   }
   lines.push(
     "Rule what the mandate covers (cite a precedent in `evidence`); escalate to the owner what it doesn't. " +
+      "Items marked TRIAGE ONLY cannot be ruled — merge, track, or escalate them. " +
       "A server refusal is the mandate talking — escalate rather than retry.",
   );
   return textOut(lines.join("\n"));
