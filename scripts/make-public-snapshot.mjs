@@ -194,6 +194,13 @@ const EXCLUDE_PATHS = new Set([
   "docs/zhiyu-dns-and-edge-request.md",
   "docs/zhiyu-handoff-note.md",
   "docs/zhiyu-site-deploy-requirements.md",
+  // （2026-11-13：曾排除 scripts/test-plugin-child-env-scrub.mjs —— 它的夹具里有个
+  //   形似密钥的字面量。主线把夹具改成 "placeholder" 后 gitleaks 干净，排除已撤销：
+  //   修夹具比排除文件好，排除会让这道门在公开树里根本不存在。）
+  // 个人幕僚团调研底稿（2026-11-12）：逐条市场/基建裁决 + 实测读数，含私有仓名、
+  // cheap3 出口公网 IP、tailnet 地址与主机规格——禁品扫描在本次出片时拦下。
+  // 与上面三份同类：真源在私有仓，属内部运维文档，不入公开快照。
+  "docs/personal-staff-fleet-explore.md",
   "docs/zhiyu-site-supply-order-20261030.md",
   // 素材广场上线材料（add-agent-materials-plaza，2026-11-03 禁品扫描拦下）：雷池
   // 公网 IP、DNSPod 操作细节、generated/snapshot.json 里真实市场邮箱——同 zhiyu/

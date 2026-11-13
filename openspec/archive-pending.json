@@ -10,6 +10,11 @@
       "change": "fix-supply-machine-faces",
       "reason": "Another lane's change, and an ACTIVE one: all 28 tasks ticked, last commit 2026-11-11 00:22 (7 minutes before this deferral) still closing tasks. Its author owns the archive step; archiving it here would race their own archive and duplicate the directory (hit once already on polish-material-market-tabs). Deferred, not archived.",
       "until": "2026-11-13"
+    },
+    {
+      "change": "add-zhiyu-mobile-clients",
+      "reason": "随语音/团队积压一并入库的变更：23/23 任务已勾且代码与测试齐（scripts/test-zhiyu-{mobile-cursor,stream-parity,three-client-parity}.mjs、test-voice-recorder-state.mjs 全绿），但该变更**从未写过 specs/ delta**（proposal 里也没有 delta 计划），所以 openspec archive 无法执行——归档会把一个空 delta 合进主规格。要解除，得先补 capability delta（小程序/App 三端同一状态机那条），那是作者的设计决定，不是归档动作。",
+      "until": "2026-11-27"
     }
   ]
 }

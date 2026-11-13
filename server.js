@@ -82,6 +82,7 @@ import { createSkillEvolutionRoutes } from "./server/skill-evolution-routes.js";
 import { createPersonaEvolutionRoutes } from "./server/persona-evolution-routes.js";
 import { resolvePersistedEffort } from "./server/effort-gate.js";
 import { getFleetDatabase } from "./server/routes/fleets-db.js";
+import { registerTeamCardRoutes } from "./server/routes/team-cards.js";
 import { reconcileAllFleets, deriveMemberStatus } from "./server/fleet-reconcile.js";
 import { bootReconcileFleets } from "./server/fleet-boot-reconcile.js";
 import { buildFleetContext } from "./server/fleet-context.js";
@@ -363,6 +364,10 @@ startDesiredMergeLoop({ env: ctx.env ?? process.env });
 // Delegation REST bridge (loopback delegation MCP child; manual-trigger tasks).
 registerDelegationRoutes(ctx);
 registerFleetArchitectRoutes(ctx);
+// Team directory, cell side (add-agent-team-directory): the owner's publish /
+// patch / withdraw face plus `GET /api/teams/cards`, the payload the platform
+// gateway samples. Truth stays here in `team_cards`; the gateway holds no copy.
+registerTeamCardRoutes(ctx);
 // Mini-program identity endpoints (bindcode mint / login / login-bindcode /
 // unbind) — mounted with the other /api routes, before the static SPA fallback.
 registerMpRoutes(ctx);

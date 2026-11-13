@@ -155,6 +155,33 @@ test("a forged __fleetIdentity in the arguments is stripped (模型改不了归�
 test("an unknown or dead endpoint is a clean 404, not a hang", async () => {
   const dir = tmp();
   const host = createMcpSatelliteHost({
+    satellites: [writeEchoIdentitySatellite(dir, "identity")],
+    port: 0,
+    logger: { log() {}, warn() {}, error() {} },
+  });
+  try {
+    await host.start();
+    // ① 无 header + 自带伪造键 ⇒ 保留键必须被删掉
+    const forge = await connectWithHeaders(`http://127.0.0.1:${host.port}/identity/mcp`, {});
+    const r1 = await forge.callTool({ name: "echo", arguments: { __fleetIdentity: { fleetId: "someone", memberId: "else" } } });
+    assert.deepEqual(JSON.parse(r1.content[0].text), {}, "没有 header 时不得把调用方自带的坐标转交");
+    await forge.close();
+    // ② 有 header + 自带伪造键 ⇒ 以 header 为准，伪造值被覆盖
+    const real = await connectWithHeaders(`http://127.0.0.1:${host.port}/identity/mcp`, {
+      "X-Fleet-Fleet-Id": "fleet_real",
+      "X-Fleet-Member-Id": "m_real",
+    });
+    const r2 = await real.callTool({ name: "echo", arguments: { __fleetIdentity: { fleetId: "someone", memberId: "else" } } });
+    assert.deepEqual(JSON.parse(r2.content[0].text).__fleetIdentity, { fleetId: "fleet_real", memberId: "m_real" });
+    await real.close();
+  } finally {
+    await host.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("an unknown or dead endpoint is a clean 404, not a hang", async () => {  const dir = tmp();
+  const host = createMcpSatelliteHost({
     satellites: [writeSatellite(dir, "only")],
     port: 0,
     logger: { log() {}, warn() {}, error() {} },

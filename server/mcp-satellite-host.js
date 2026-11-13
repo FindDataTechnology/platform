@@ -100,9 +100,10 @@ export function createMcpSatelliteHost({ satellites = [], host = "127.0.0.1", po
   // patch），所以它随 patch 的 headers 进来，在这里按请求读出来，作为保留参数
   // 交给卫星。
   //
-  // 保留键的权威来源只有 header：调用方在 arguments 里自带的同名键一律先删掉再
-  // 写入（否则模型可以自己填一个别人的 memberId——那正是这条协议要防的伪造）。
-  // 没有这三个 header 的请求不注入，卫星回落到自己的 env / 不自报。
+  // 保留键 __fleetIdentity 的权威来源只有 header：调用方在 arguments 里自带的同名
+  // 键一律先删掉再写入（否则模型可以自己填一个别人的 memberId——那正是这条协议要
+  // 防的伪造）。没有这三个 header 的请求不注入，卫星回落到自己的 env / 不自报。
+  // 保留键只在这里定义一次（与 server/fleet-mcp-hints.js 同源），卫星侧读同一个常量。
   function fleetIdentityFromHeaders(headers = {}) {
     const fleetId = headers["x-fleet-fleet-id"];
     const memberId = headers["x-fleet-member-id"];

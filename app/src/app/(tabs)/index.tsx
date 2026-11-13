@@ -17,14 +17,16 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
-import { http, useChatStore, type Turn } from "@platform/core";
+import { composeTranscript, http, useChatStore, type Turn } from "@platform/core";
 import * as DocumentPicker from "expo-document-picker";
 import { TurnView } from "@/components/TurnView";
 import { QuestionCard } from "@/components/QuestionCard";
+import { CaptureEntry } from "@/components/CaptureEntry";
 import { HistoryDrawer } from "@/components/HistoryDrawer";
 import { SelectionPanel } from "@/components/SelectionPanel";
 import { palette } from "@/components/palette";
 import { runtime, bindRouter } from "@/lib/session";
+import { useExpoVoiceRecorder } from "@/lib/recorder-expo";
 import { useAppStore } from "@/store/app-store";
 import { useTranslation } from "react-i18next";
 
@@ -50,6 +52,48 @@ export default function ChatScreen() {
   const clearChatError = useAppStore((s) => s.clearChatError);
 
   const [draft, setDraft] = useState("");
+
+  // Voice input (openspec: add-voice-input-mobile): hold to talk, release to
+  // transcribe into the draft, slide up to cancel. The phases and every side
+  // effect come from the shared machine — this screen only renders them.
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  const [voicePhase, setVoicePhase] = useState<"idle" | "recording" | "transcribing" | "error">("idle");
+  // Voice availability is the SERVER's answer (voice-lane /api/voice/status):
+  // a deployment with the lane disabled must show no entry at all, so the mic
+  // is gated on it rather than on the recorder alone. Unreachable reads as
+  // unavailable — an entry that always fails is worse than no entry.
+  const [voiceAvailable, setVoiceAvailable] = useState(false);
+  // Long recording owns the recorder while it runs; the hold-to-talk mic is
+  // muted meanwhile (one audio recorder at a time).
+  const [captureActive, setCaptureActive] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    http("/api/voice/status")
+      .then((r) => r.json())
+      .then((body) => {
+        if (alive) setVoiceAvailable(Boolean((body as { available?: boolean })?.available));
+      })
+      .catch(() => {
+        if (alive) setVoiceAvailable(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const voice = useExpoVoiceRecorder({
+    insert: (text) => {
+      const next = composeTranscript(draftRef.current, text);
+      // Never auto-send: the transcript only lands in the draft.
+      if (next !== null) setDraft(next);
+    },
+    tooLargeMessage: t("chat.voiceTooLarge"),
+  });
+  useEffect(() => voice.subscribe((phase) => setVoicePhase(phase === "requesting" ? "idle" : phase)), [voice]);
+  // Unmount mid-take: release the microphone and drop the take.
+  useEffect(() => () => void voice.cancel(), [voice]);
+  const micStartY = useRef<number | null>(null);
+  const micCancelled = useRef(false);
   const [attachments, setAttachments] = useState<{ key: number; id: string; name: string; state: "uploading" | "attached" | "error" }[]>([]);
   const attachSeq = useRef(0);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -205,6 +249,10 @@ export default function ChatScreen() {
 
       {/* Composer */}
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={0}>
+        {/* Long recording (add-voice-capture-lane, 5.4): starts a 30s-slice
+            capture, shows one progress line, merges on stop. Gated on the same
+            server answer as the mic. */}
+        <CaptureEntry available={voiceAvailable} onActiveChange={setCaptureActive} />
         <View style={[styles.composer, { marginBottom: insets.bottom }]}>
           {attachments.length > 0 && (
             <View style={styles.attachRow}>
@@ -225,6 +273,36 @@ export default function ChatScreen() {
           <Pressable style={styles.attachButton} onPress={() => void attach()} accessibilityLabel={t("chat.attach")} disabled={isStreaming || Boolean(pendingQuestion)}>
             <Text style={styles.attachGlyph}>📎</Text>
           </Pressable>
+          {/* Hold to talk (add-voice-input-mobile): press starts, release
+              transcribes into the draft, sliding up cancels. The five phases
+              come from the shared machine; this control only reports them. */}
+          {voiceAvailable && voice.canRecord() && !captureActive ? (
+            <Pressable
+              testID="composer-mic"
+              style={[styles.attachButton, voicePhase === "recording" && styles.micActive]}
+              accessibilityLabel={voicePhase === "recording" ? t("chat.voiceRelease") : t("chat.voiceHold")}
+              accessibilityState={{ busy: voicePhase === "transcribing" }}
+              onPressIn={() => {
+                micCancelled.current = false;
+                micStartY.current = null;
+                void voice.start();
+              }}
+              onPressOut={() => {
+                if (micCancelled.current) return;
+                void voice.stop();
+              }}
+              onTouchMove={(e) => {
+                const y = e.nativeEvent.locationY;
+                if (micStartY.current === null) micStartY.current = y;
+                if (micStartY.current - y >= 40 && !micCancelled.current) {
+                  micCancelled.current = true;
+                  void voice.cancel();
+                }
+              }}
+            >
+              <Text style={styles.attachGlyph}>{voicePhase === "recording" ? "●" : "🎤"}</Text>
+            </Pressable>
+          ) : null}
           <TextInput
             style={styles.input}
             testID="composer-input"
@@ -249,6 +327,24 @@ export default function ChatScreen() {
               <Text style={styles.sendGlyph}>↑</Text>
             </Pressable>
           )}
+          {voicePhase === "recording" || voicePhase === "transcribing" || voicePhase === "error" ? (
+            <Pressable
+              testID="composer-voice-state"
+              style={[styles.voiceChip, voicePhase === "error" && styles.voiceChipError]}
+              onPress={() => {
+                if (voicePhase === "error") voice.dismissError();
+              }}
+              disabled={voicePhase !== "error"}
+            >
+              <Text style={styles.voiceChipText} numberOfLines={2}>
+                {voicePhase === "recording"
+                  ? t("chat.voiceRecording")
+                  : voicePhase === "transcribing"
+                    ? t("chat.voiceTranscribing")
+                    : voice.failure()?.message || t("chat.voiceFailed")}
+              </Text>
+            </Pressable>
+          ) : null}
         </View>
       </KeyboardAvoidingView>
 
@@ -338,6 +434,19 @@ const styles = StyleSheet.create({
   attachText: { fontSize: 12, color: palette.ink, maxWidth: 140 },
   attachButton: { width: 38, height: 40, alignItems: "center", justifyContent: "center" },
   attachGlyph: { fontSize: 17 },
+  micActive: { backgroundColor: palette.danger, borderRadius: 20 },
+  voiceChip: {
+    marginHorizontal: 12,
+    marginBottom: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 10,
+    backgroundColor: palette.paper,
+    borderWidth: 1,
+    borderColor: palette.line,
+  },
+  voiceChipError: { borderColor: palette.danger },
+  voiceChipText: { fontSize: 12, color: palette.ink },
   input: {
     flex: 1,
     minHeight: 40,

@@ -30,6 +30,12 @@
   线上 `agent-runner-serving` **未设** `AGENT_RUNNER_DELEGATION_DEPTH_MAX` ⇒ runner 侧用默认 3，与客户端常量 3 对称：
   **最大可用链 = 2 次 handoff（3 个成员）**。被拒的是**超出设计**的 3/4 跳链，这正是环闸存在的理由。
   **决定：按 A 走（算进发布线）**，理由是规格已强制、失败具名可修、且被拦的正是越界链；发布动作由发布流程执行，本件不擅自部署。
+  **2026-11-13 补：已随 `sha-448b715` 上产**（其 base `cfbaa7fa` 含本分支 `f49792ce4`）。
+  pod 内 `outboundDelegationDepth` 在 `server/a2a-client.js` 与 `server/team-dispatch.js` 各命中；
+  即「出站深度 = 入站 + 1」这一规则**此刻已在生产生效**：超出设计的三/四跳链会在第三跳拿到
+  具名拒绝（`delegation depth 3 reaches the bound`），设计内的两跳流水线（如工厂集群
+  `dntvw6 → ld494z → jmhkzp`，链位 0/1/2）不受影响。1.4 仍留未勾——它要的「上线」这一半
+  已由本轮发布满足，但归档仍被文首那 5 个未跟踪文件挡着。
 
 > **阻塞现状（2026-11-12 复核，未动代码）**：1.1–1.3 的实现点分散在三个已被另一会话占用的文件里——`agent-runner/manager.js`（+18 行，属 add-input-request-cards）、`server/cron-runner.js`（+71 行，属上下文窗口/usage 记账）、`server/routes/fleets.js`（+15 行）；另有未跟踪的 `server/team-serving.js`。按多会话协定，不在别人的未提交改动上继续改，故本组暂缓。
 >

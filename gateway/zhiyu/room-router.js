@@ -65,12 +65,6 @@ export function createRoomRouter({
     }
   }
 
-  // Same rule as before, now living in voice-router.js so the voice decision and
-  // the room cannot drift apart on what counts as a mention (add-voice-routing 2.1).
-  // The alias that used to sit here (`namesFor = sharedNamesFor`) went dead when
-  // the mention parsing moved; kept as a note so the next reader does not
-  // re-introduce a second copy of the rule.
-
   // @mention parsing: first-hit per name, case-insensitive, `@名字` anywhere
   // in the message. Display-name collisions resolve to the earliest joiner —
   // the roster UI should keep displays distinct (and aliases disambiguate).
@@ -565,13 +559,10 @@ export function createRoomRouter({
         basis: decision?.basis ?? "manual",
       },
     });
-    // The words to deliver are the ones being confirmed — not the operator's
-    // note about confirming them. `triggerSeq` names the original human row, so
-    // the seat answers the question that was asked; the reason stays in the
-    // route_reassigned event above as the audit trail. Before this, a
-    // needs_confirmation row whose speaker was finally confirmed sent
-    // 「由房间所有者手动改派」 as the latest message, and the agent answered a
-    // note about the reassignment instead of the utterance.
+    // 人工确认之后发出去的必须是**被确认的那句话**，不是改派的理由。
+    // 早先这里送的是 `reason`，席位收到的「最新一条来自」是「由房间所有者手动改派」——
+    // 它去回答一条关于改派的说明，而规格要的是「等一次人工选择后才发送」。
+    // 同时把 seq 传下去，让计费键仍指向原消息；reason 只留在 route_reassigned 事件里。
     const seqNum = Number(triggerSeq);
     const trigger = Number.isInteger(seqNum) && seqNum > 0 ? store.messageAt(room.id, seqNum) : null;
     const utterance = String(trigger?.content ?? "").trim();
