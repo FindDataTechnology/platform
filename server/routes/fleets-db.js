@@ -2527,6 +2527,15 @@ export function normalizeDelegationPolicy(cellPolicy, fleetOverride) {
 
 // 拍板项按策略计算路由 (design D2/D3)。escalate 落库前调用——同步、可解释。
 // 顺序: 硬闸类别 → item_type=config-change → severity 上限 → 类别映射 → default。
+//
+// 已知不一致（2026-11-13 记录，未修）：DEFAULT_DELEGATION_POLICY 是 `enabled:false`
+// 配 `routes.routine-ops='deputy'`，而本函数不看 `enabled`——理论上「从未启用委托的
+// 舰队」升级一条 routine-ops 会落到 route=deputy，而 deputyGuard 无人可裁（死项）。
+// 实测：线上 18 条 deputy 路由全部属于已启用舰队，零死项（9 支舰队都已启用）。
+// 试图在此加 `if (!policy?.enabled) return "owner"` 会**破坏** 2.3 的等价性用例：
+// v2 委托状写入后 `getFleetDelegationPolicy()` 报 `enabled:false`，扁平视图报 `true`
+// ——两条读路径本来就对 `enabled` 分叉，守卫不能建立在一个已分叉的字段上。
+// 正解是先定清「v2 委托状里 enabled 的语义」，另开一个 change，不在这里顺手改。
 export function routeForItem({ category = null, itemType = null, severity = "normal" }, policy) {
   const cat = category || (itemType === "config-change" ? "config-change" : null);
   if (cat && HARD_OWNER_CATEGORIES.includes(cat)) return "owner";

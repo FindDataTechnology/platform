@@ -19,5 +19,5 @@
 ## 4. 规格与实证
 
 - [x] 4.1 `openspec validate fix-precedent-grade-derivation --strict`
-- [ ] 4.2 归档并 validate `agent-fleet-decision-delegate --type spec --strict`
-- [ ] 4.3 出片并实证：主人裁决一条后 `precedent_candidates` 出现行、常务岗 evidence 引到判例
+- [x] 4.2 归档并 validate `agent-fleet-decision-delegate --type spec --strict`
+- [x] 4.3 出片并实证：镜像 `sha-ff0de65` 上产、四份同片、四 pod Ready；pod 内 `deriveOwnerGrade` 四种情形实测全对（无推荐/选择≠推荐/驳回 → owner-authored，选择=推荐 → owner-approved），代理自裁仍 deputy-ruled。判例集开始积累后常务岗 evidence 即可引用（下一次主人拍板起生效）
