@@ -194,6 +194,14 @@ const EXCLUDE_PATHS = new Set([
   "docs/zhiyu-dns-and-edge-request.md",
   "docs/zhiyu-handoff-note.md",
   "docs/zhiyu-site-deploy-requirements.md",
+  // 插件子进程 env 清洗的测试夹具：正文是假密钥字面量（"sub2api-secret" 之类），
+  // 但 gitleaks 的 generic-api-key 按「KEY 名 + 值形状」会把它们判成真凭据。
+  // 该测试属内部供应链卫生，公开仓跑不了也用不上，整体排除比逐条 allowlist 干净。
+  "scripts/test-plugin-child-env-scrub.mjs",
+  // 个人幕僚团调研底稿（2026-11-12）：逐条市场/基建裁决 + 实测读数，含私有仓名、
+  // cheap3 出口公网 IP、tailnet 地址与主机规格——禁品扫描在本次出片时拦下。
+  // 与上面三份同类：真源在私有仓，属内部运维文档，不入公开快照。
+  "docs/personal-staff-fleet-explore.md",
   "docs/zhiyu-site-supply-order-20261030.md",
   // 素材广场上线材料（add-agent-materials-plaza，2026-11-03 禁品扫描拦下）：雷池
   // 公网 IP、DNSPod 操作细节、generated/snapshot.json 里真实市场邮箱——同 zhiyu/
