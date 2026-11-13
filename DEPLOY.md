@@ -16,6 +16,16 @@ Fallback pipeline (kept alive): Jenkins (`deploy/prod-snapshot` on Gitee) builds
 same `sha-<7>` tag to the internal Harbor (`100.64.0.8:30880/paas_private/platform`) — a GitOps
 commit can point at either registry's image interchangeably.
 
+> ⚠️ 两个「分支」别混：Gitee 仓 `fd-craw-private` 的**默认分支已于 2026-11-13 改为 `main`**
+> （PR 目标、网页默认视图都是它）；而这条兜底 Jenkins 是**按分支名**构建
+> `deploy/prod-snapshot` 的。改默认分支不影响该 job（它不跟默认分支），但「推到默认分支就会触发兜底线」
+> 这句话从此不成立——要触发兜底线仍得推到 `deploy/prod-snapshot`。
+>
+> 同一天实测：在 `cheap / cheap9 / xinru / tencent / zihan` 五个 context 里都**没有**
+> `jenkins` 命名空间或同名 Service（`kubectl get svc -A | grep -i jenkins` 全空）。
+> 这不等于 job 不存在（可能挂在没进这几个 kubeconfig 的机器上），但「kept alive」这句
+> 在依赖它之前请先实测一次；别把兜底线算进发布可行路径。
+
 ---
 
 ## Architecture
@@ -220,7 +230,9 @@ The `platform` job on the in-cluster Jenkins (`http://103.236.89.212:31000`, Nod
 `31000` in namespace `jenkins`) runs this repo's `Jenkinsfile`:
 
 - **Source**: Gitee `fd-craw-private`, branch **`deploy/prod-snapshot`** — that branch is
-  what gets built, so fast-forward it to the revision you want before triggering.
+  what gets built, so fast-forward it to the revision you want before triggering. This is a
+  **branch name**, not the repo default: the default moved to `main` on 2026-11-13 and this
+  job deliberately still watches `deploy/prod-snapshot`.
 - **Build**: cheap-3's docker daemon (the pod mounts the host socket), with
   `BASE_IMAGE=100.64.0.8:30880/library/node:25-bookworm-slim` (cheap-3 cannot reach
   Docker Hub), tagged `100.64.0.8:30880/paas_private/platform:sha-<7>` **and** `:latest`.
