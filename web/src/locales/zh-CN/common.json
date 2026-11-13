@@ -4623,7 +4623,7 @@
     "export": "导出纯文本",
     "segmentsTitle": "分段文本",
     "roomLabel": "目标房间 ID",
-    "roomPlaceholder": "填写智语房间的会话 ID",
+    "roomPlaceholder": "填写会话 ID，或 zy_ 开头的智语房间 ID",
     "toRoom": "送入房间",
     "roomNeedId": "请先填写房间 ID。",
     "roomConfirmTitle": "把这段会议纪要送入房间？",

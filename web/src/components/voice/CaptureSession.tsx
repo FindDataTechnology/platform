@@ -51,6 +51,7 @@ import {
   fetchCaptureVoiceStatus,
   finishCapture,
   sendCaptureToRoom,
+  sendCaptureToVoiceRoom,
   uploadCaptureChunk,
   type CaptureSegment,
   type CaptureVoiceStatus,
@@ -468,6 +469,19 @@ export function CaptureSession({ open, onOpenChange }: Props) {
     setRoomOpen(false);
     setError(null);
     try {
+      // A `zy_…` id is a 智语 room: same confirmation, different consequence.
+      // A chat session records the meeting; a 智语 room ROUTES it — the server
+      // splits the text per speaker and each stretch goes to that person's agent
+      // (or waits for a human when nobody knows who spoke).
+      if (sessionId.startsWith("zy_")) {
+        const out = await sendCaptureToVoiceRoom(id, sessionId);
+        setNotice(
+          out.alreadyInRoom
+            ? t("voiceCapture.roomAlready", { sessionId: out.roomId ?? sessionId })
+            : t("voiceCapture.roomSent", { sessionId: out.roomId ?? sessionId }),
+        );
+        return;
+      }
       const out = await sendCaptureToRoom(id, sessionId);
       setNotice(
         out.alreadyInRoom

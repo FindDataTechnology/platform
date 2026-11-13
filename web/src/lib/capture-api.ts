@@ -213,6 +213,28 @@ export function sendCaptureToRoom(
   return requestJson(`/api/voice/captures/${encodeURIComponent(id)}/room`, jsonInit({ sessionId, confirm: true }));
 }
 
+/**
+ * POST /zhiyu-room — the same confirmation, into a 智语 room (`zy_…`).
+ *
+ * The difference is not transport. A 智语 room routes every message to an agent,
+ * so the server splits the recording per speaker and sends each stretch with its
+ * own attribution; the response says how many messages that made and, per
+ * message, which agent it reached — or that it is waiting for a human to say who
+ * spoke (`basis: "needs_confirmation"`).
+ */
+export function sendCaptureToVoiceRoom(
+  id: string,
+  roomId: string,
+): Promise<{
+  ok: true;
+  roomId: string;
+  alreadyInRoom?: boolean;
+  messages?: number;
+  delivered?: Array<{ seq: number; senderRef: string; decision?: { basis: string | null } | null }>;
+}> {
+  return requestJson(`/api/voice/captures/${encodeURIComponent(id)}/zhiyu-room`, jsonInit({ roomId, confirm: true }));
+}
+
 // ── chunk upload ────────────────────────────────────────────────────────────
 
 /** File name drives the extension the server sniffs the container from. */

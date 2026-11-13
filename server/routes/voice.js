@@ -19,6 +19,8 @@
 // client through /api/voice/status (no key material in the read).
 
 import multer from "multer";
+import { GATEWAY_SECRET_HEADER } from "../auth.js";
+import { fetchWithTimeout } from "../../lib/fetch-with-timeout.js";
 import * as db from "../../db.js";
 import * as ciyuanAccount from "../../ciyuan-account-credentials.js";
 import {
@@ -44,8 +46,10 @@ import {
   insertChunk,
   listCaptures,
   listChunks,
+  mergedView,
   sweepCaptures,
 } from "../voice-capture.js";
+import { captureRoomMessages } from "../capture-room-messages.js";
 
 const DEFAULT_API_BASE = "https://token.finddatatech.cloud";
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
@@ -879,15 +883,80 @@ export function registerVoiceRoutes(ctx) {
       return res.status(503).json({ error: "对话记录不可用", code: "chat_history_unavailable" });
     }
 
-    ctx.chatHistory.recordMessage(
-      sessionId,
-      "system",
-      text,
-      [{ type: "event", meta: { source: "capture", captureId: capture.id, onBehalfOf: owner, title: capture.title } }],
-      owner,
-    );
+    // One message per speaker (D9). The split is not cosmetic: the room decides
+    // its route per message, so a single row holding two voices could only be
+    // routed to one of them — and would claim both.
+    const { messages } = captureRoomMessages({ capture, view: mergedView(handle, capture) });
+    if (!messages.length) return res.status(409).json({ error: "采集没有文本", code: "empty_capture" });
+    for (const m of messages) {
+      ctx.chatHistory.recordMessage(sessionId, "system", m.content, [{ type: "event", meta: m.meta }], owner);
+    }
     handle.prepare("UPDATE voice_captures SET room_id = ? WHERE id = ?").run(sessionId, capture.id);
-    res.json({ ok: true, sessionId });
+    res.json({ ok: true, sessionId, messages: messages.length });
+  });
+
+  // ── Into a VOICE room (add-speaker-attribution 5.2 + D9's transport) ──────
+  // The capture store and the room store are two processes, so the per-speaker
+  // messages travel to the gateway over its machine face. This route owns the
+  // split; the gateway owns the room write and the route decision.
+  app.post("/api/voice/captures/:id/zhiyu-room", async (req, res) => {
+    if (!requireUser(req, res, ctx)) return;
+    if (!db.isDbReady()) return res.status(503).json({ error: "Database not ready" });
+    if (req.body?.confirm !== true) {
+      return res.status(409).json({ error: "送入房间需要一次确认", code: "confirmation_required" });
+    }
+    const roomId = typeof req.body?.roomId === "string" ? req.body.roomId.trim() : "";
+    if (!/^zy_[0-9a-f]+$/.test(roomId)) {
+      return res.status(400).json({ error: "field `roomId` must be a zhiyu room id", code: "bad_room" });
+    }
+
+    const handle = captureStore();
+    const owner = captureOwner(req);
+    const capture = getCapture(handle, { id: req.params.id, owner, now: Date.now() });
+    if (!capture || capture.status === "abandoned") {
+      return res.status(404).json({ error: "采集不存在", code: "not_found" });
+    }
+    if (capture.roomId === roomId) return res.json({ ok: true, roomId, alreadyInRoom: true });
+    if (capture.status !== "finished") {
+      return res.status(409).json({ error: "采集尚未结束，没有可送入的文本", code: "not_finished" });
+    }
+    const { messages } = captureRoomMessages({ capture, view: mergedView(handle, capture) });
+    if (!messages.length) return res.status(409).json({ error: "采集没有文本", code: "empty_capture" });
+
+    const gatewayBase = () =>
+      (process.env.GATEWAY_INTERNAL_URL || `http://127.0.0.1:${process.env.GATEWAY_PORT || 3080}`).replace(/\/+$/, "");
+    let out;
+    try {
+      const r = await fetchWithTimeout(`${gatewayBase()}/api/zhiyu/capture-ingest/rooms/${encodeURIComponent(roomId)}/messages`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          [GATEWAY_SECRET_HEADER]: process.env.CELL_GATEWAY_SECRET || "",
+          "x-actor-email": owner,
+        },
+        body: JSON.stringify({
+          captureId: capture.id,
+          title: capture.title ?? null,
+          messages: messages.map((m) => ({
+            content: m.content,
+            memberRef: m.meta.capture?.seatOwnerMemberId ?? m.meta.capture?.declaredMemberId ?? null,
+            capture: m.meta.capture,
+          })),
+        }),
+      });
+      out = await r.json().catch(() => null);
+      if (!r.ok) {
+        return res.status(r.status === 404 ? 404 : 502).json({
+          error: r.status === 403 ? "无权向该房间投递" : "房间暂不可用",
+          code: out?.code ?? "gateway_refused",
+        });
+      }
+    } catch (err) {
+      return res.status(502).json({ error: `gateway unreachable: ${err.message}`, code: "gateway_unreachable" });
+    }
+
+    handle.prepare("UPDATE voice_captures SET room_id = ? WHERE id = ?").run(roomId, capture.id);
+    res.json({ ok: true, roomId, messages: messages.length, delivered: out?.delivered ?? [] });
   });
 
   // Idempotent retention sweep (task 4.2). Exposed so an operator/cron can run

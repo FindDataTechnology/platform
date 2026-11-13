@@ -438,6 +438,30 @@ export function mergeChunks(chunks, { labelOf = null } = {}) {
   return { text: acc, segments };
 }
 
+/**
+ * Join transcript pieces the way the merge always has: dedupe the seam overlap,
+ * add a space only between Latin fragments.
+ *
+ * Exported because the room landing (capture-room-messages.js) joins a
+ * SPEAKER's pieces without the labels, and two joiners would drift — one of them
+ * would eventually stop deduping overlaps and every capture would read with the
+ * last word repeated at each slice seam.
+ */
+export function joinTranscripts(pieces = []) {
+  let acc = "";
+  for (const piece of pieces) {
+    const text = String(piece ?? "").trim();
+    if (!text) continue;
+    if (!acc) {
+      acc = text;
+      continue;
+    }
+    const head = text.slice(overlapLength(acc, text));
+    if (head) acc += separatorFor(acc, head) + head;
+  }
+  return acc;
+}
+
 /** Longest tail-of-a == head-of-b run (capped; CJK has no word spaces). */
 function overlapLength(a, b) {
   const max = Math.min(48, a.length, b.length);
@@ -471,26 +495,37 @@ function safeBindings(handle, captureId) {
   }
 }
 
-export function finishCapture(handle, { id, owner, now = Date.now() }) {
-  const capture = getCapture(handle, { id, owner, now });
-  if (!capture) return { ok: false, code: "not_found" };
-  if (capture.status === "abandoned") return { ok: false, code: "not_found" };
-  if (capture.status === "finished") return { ok: true, capture, already: true };
-
-  const rows = handle.prepare("SELECT * FROM voice_capture_chunks WHERE capture_id = ?").all(id);
+/**
+ * The merged text and its per-segment speakers, recomputed from stored rows.
+ *
+ * `finishCapture` writes this once; the room landing needs the same view later
+ * (a capture can be sent to a room long after it finished). Re-deriving it with
+ * a second set of rules is how a transcript and its labels end up disagreeing.
+ */
+export function mergedView(handle, capture) {
+  const rows = handle.prepare("SELECT * FROM voice_capture_chunks WHERE capture_id = ? ORDER BY seq").all(capture.id);
   // 3.3: the export and the room message read this ONE artifact, so the speaker
   // has to reach it here. Identity comes only from the two legal sources — a seat
   // binding for that cluster, or the capture's own session declaration. A cluster
   // nobody bound stays unlabelled (the spec forbids pseudo-labels), which is also
   // why an all-unknown capture renders byte-identically to the pre-change text.
-  const bound = safeBindings(handle, id);
+  const bound = safeBindings(handle, capture.id);
   const sessionLabel = capture.speakerMode === "session" ? (capture.owner ?? null) : null;
   const labelOf = (row) => {
     if (sessionLabel) return sessionLabel;
     if (!row.speaker) return null;
     return bound.get(row.speaker) ?? null;
   };
-  const merged = mergeChunks(rows.map(deserializeChunkWithMeta), { labelOf });
+  return { rows, merged: mergeChunks(rows.map(deserializeChunkWithMeta), { labelOf }) };
+}
+
+export function finishCapture(handle, { id, owner, now = Date.now() }) {
+  const capture = getCapture(handle, { id, owner, now });
+  if (!capture) return { ok: false, code: "not_found" };
+  if (capture.status === "abandoned") return { ok: false, code: "not_found" };
+  if (capture.status === "finished") return { ok: true, capture, already: true };
+
+  const { rows, merged } = mergedView(handle, capture);
   const minutes = durationOfChunks(rows) / 60_000;
   handle
     .prepare(

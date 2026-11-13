@@ -4623,7 +4623,7 @@
     "export": "Exporter en texte brut",
     "segmentsTitle": "Segments",
     "roomLabel": "ID de la salle cible",
-    "roomPlaceholder": "ID de session de la salle Zhiyu",
+    "roomPlaceholder": "Un ID de session, ou un ID de salle Zhiyu commençant par zy_",
     "toRoom": "Envoyer dans la salle",
     "roomNeedId": "Saisissez d'abord un ID de salle.",
     "roomConfirmTitle": "Envoyer ce compte rendu dans la salle ?",
