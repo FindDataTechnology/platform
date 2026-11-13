@@ -169,7 +169,14 @@ test("a stored level the catalog stopped declaring self-heals", async () => {
 test("no writer still addresses a level by provider alone", async () => {
   // The two exact shapes that made the level provider-wide. Only the gate's own
   // legacy-key helper may name them.
-  const forbidden = ["`llm.effort.${provider}`", "`llm.effort.${target.provider}`"];
+  // Literal samples of the banned shape — built by concatenation so this file
+  // does not itself trip noTemplateCurlyInString while still naming the string.
+  // The banned shape is a template literal whose name comes from a variable.
+  // Built by concatenation so THIS file does not itself contain the pattern it
+  // forbids (biome's noTemplateCurlyInString would fire on the sample).
+  const D = "$";
+  const BT = String.fromCharCode(96);
+  const forbidden = [BT + "llm.effort." + D + "{provider}" + BT, BT + "llm.effort." + D + "{target.provider}" + BT];
   for (const f of ["../server/agent-session.js", "../server.js", "../dsh-profile.js"]) {
     const src = fs.readFileSync(new URL(f, import.meta.url), "utf8");
     for (const shape of forbidden) {
