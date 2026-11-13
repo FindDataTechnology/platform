@@ -3,6 +3,13 @@
 // 为什么值得一条测试：种子内部曾出现 persona 写"五条（①…⑤）、节奏 prompt 写"四条"，
 // 而节奏 prompt 正是执行岗每个交易日真读到的那段文字。没有任何断言钉住这个数字，
 // 于是它漂了很久（change5 3.3「三面零矛盾」本来要求的就是这件事）。
+//
+// workspace-only: needs finddata/{docs,openspec,reports}
+// 这是一条**工作区级**验收，不是仓级测试：它拿本仓的种子去比 fd-wire 的
+// pack manifest（finddata/docs）与它的 spec（finddata/openspec），还要读仓外的
+// reports/。单仓 checkout 里那几样结构上不存在——按仓级红来读，读到的只是
+// "这里没有工作区"，与交易舰队是否一致无关。scripts/unit-shard.mjs 认这行声明，
+// 工作区不在场时把它从分片清单里剔除并**点名报数**（不静默少跑）。
 import fs from "node:fs";
 import path from "node:path";
 import assert from "node:assert/strict";

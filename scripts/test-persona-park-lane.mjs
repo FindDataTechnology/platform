@@ -107,24 +107,12 @@ function parkCtx({ streaming = false } = {}) {
       contextBudget: null,
     }),
     switchModelTo: async () => ({ ok: true }),
+    recordFleetModelNotices: () => {},
     reserveRuntime: () => {
       ctx.reservations += 1;
       return () => {};
     },
     reservations: 0,
-    // The job carries `sourceTag.fleetId`, so the round goes through
-    // normalizeModelForJob; a fleet-attributed round with no model plan is
-    // refused before it runs (ledger E28). Without the plan every case below
-    // read the refusal as "the park path did not park".
-    resolveFleetModel: async (preset) => ({
-      memberId: "m-1",
-      preset,
-      candidates: [{ model: "harness-model" }],
-      notices: [],
-      explicitChain: false,
-    }),
-    switchModelTo: async () => ({ ok: true }),
-    recordFleetModelNotices: () => {},
     switchPresetTo: async (p) => {
       await new Promise((r) => setTimeout(r, 5)); // a real restart costs time — keep spinUpMs measurable
       ctx.switches.push(p);

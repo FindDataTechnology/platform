@@ -27,6 +27,10 @@ import { fileURLToPath } from "node:url";
 import yaml from "js-yaml";
 import { atomicWriteTextSync, normalizeBaseUrl } from "./lib/persistence.js";
 import { effectiveMcpTools } from "./lib/pack-manifest.js";
+import { findRouteExclusivityViolations, throwRouteViolations } from "./lib/llm-route-exclusivity.js";
+import { applyRouteExceptions, loadRouteExceptions } from "./lib/route-exceptions.js";
+import { effectiveRows, ledgerFromPlan } from "./lib/fleet-plugin-rows.js";
+import { platformCredentialKeysIn } from "./lib/platform-credential-keys.js";
 import { publishReportContracts } from "./server/report-contract.js";
 import { deriveFullModeToolScope, customPresetToolScope, capByOperatorFace } from "./lib/full-mode-tool-scope.js";
 import { OPERATOR_TOOL_FACES } from "./lib/operator-tool-face.js";
@@ -324,6 +328,107 @@ export function inlineTokensBudget(env = process.env) {
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : DSH_MAX_INLINE_TOKENS_DEFAULT;
 }
 
+// ── Team plugin rows (add-fleet-plugin-declaration 2.1 / 2.2 / D2) ──────────
+//
+// The patch file has ONE author (this module): the llm route owns two ids, the
+// team plugin rows own a ledger-recorded set, and both are written through the
+// same read → filter → append → atomic-write path. Two authors editing the same
+// YAML would each filter with their own rules and erase the other's rows — that
+// accident has happened elsewhere and is not repeated here.
+//
+// Row shape is a plain loader entry (`{ id, name }`), because that is the only
+// shape cordis' patch layer understands; the "who declared this" answer lives
+// in the sibling ledger (`fleet-plugins.json`), NOT as an extra key on the row.
+// Deviation from design D2's literal `origin:` field, for a concrete reason:
+// an unknown key on a loader entry is a load-time risk, while a sidecar cannot
+// be mis-parsed by the loader at all.
+const FLEET_PLUGINS_LEDGER = "fleet-plugins.json";
+
+function readPatchRows(patchPath) {
+  try {
+    const loaded = yaml.load(readFileSync(patchPath, "utf8"));
+    return Array.isArray(loaded) ? loaded : [];
+  } catch (err) {
+    if (err?.code !== "ENOENT") console.warn("[dsh-profile] profile patch unreadable:", err.message);
+    return [];
+  }
+}
+
+function readFleetLedger(ledgerPath) {
+  try {
+    const doc = JSON.parse(readFileSync(ledgerPath, "utf8"));
+    return doc && typeof doc === "object" && doc.plugins && typeof doc.plugins === "object" ? doc : null;
+  } catch (err) {
+    if (err?.code !== "ENOENT") console.warn("[dsh-profile] fleet plugin ledger unreadable:", err.message);
+    return null;
+  }
+}
+
+/** Rows the profile currently composes for teams, with their declaring fleets. */
+export function readFleetPluginRows(dirs) {
+  const patchPath = targetPaths(dirs).settings;
+  const ledgerPath = join(dirname(patchPath), FLEET_PLUGINS_LEDGER);
+  const rows = readPatchRows(patchPath).flatMap((entry) =>
+    entry && Array.isArray(entry.insert) ? entry.insert : entry && typeof entry === "object" ? [entry] : [],
+  );
+  return effectiveRows({ patchRows: rows, ledger: readFleetLedger(ledgerPath) });
+}
+
+/**
+ * Recompute the team plugin rows for this profile (design D3): remove every row
+ * the ledger recorded, then insert exactly `rows` and rewrite the ledger.
+ * @param {{ dirs?: object, rows?: {id: string, name: string, fleets: string[]}[] }} opts
+ */
+export function writeFleetPluginRows({ dirs, rows = [] } = {}) {
+  const patchPath = targetPaths(dirs).settings;
+  const ledgerPath = join(dirname(patchPath), FLEET_PLUGINS_LEDGER);
+  const doc = readPatchRows(patchPath);
+  const ledger = readFleetLedger(ledgerPath);
+  // Managed = previously recorded ∪ about-to-be-written. A first run has no
+  // ledger and therefore removes nothing (it never guesses at ownership).
+  const managed = new Set([...(ledger ? Object.keys(ledger.plugins ?? {}) : []), ...rows.map((row) => row.id)]);
+
+  const cleaned = [];
+  for (const entry of doc) {
+    if (!entry || typeof entry !== "object") {
+      cleaned.push(entry);
+      continue;
+    }
+    if (Array.isArray(entry.insert)) {
+      const kept = entry.insert.filter((row) => !(row && typeof row === "object" && managed.has(row.id)));
+      const others = Object.keys(entry).filter((key) => key !== "insert");
+      if (kept.length === 0 && others.length === 0) continue; // entry existed only for team rows
+      cleaned.push({ ...entry, insert: kept });
+      continue;
+    }
+    if (managed.has(entry.id)) continue; // a bare (override) row we own
+    cleaned.push(entry);
+  }
+
+  if (rows.length > 0) {
+    let insertEntry = cleaned.find((entry) => entry && typeof entry === "object" && Array.isArray(entry.insert));
+    if (!insertEntry) {
+      insertEntry = { insert: [] };
+      cleaned.unshift(insertEntry);
+    }
+    for (const row of rows) insertEntry.insert.push({ id: row.id, name: row.name });
+  }
+
+  // The same gate the model routes pass: a "plugin" that registers a model
+  // route is exactly the bypass the supply gates exist to stop.
+  const violations = findRouteExclusivityViolations(cleaned);
+  if (violations.length > 0) {
+    const loaded = loadRouteExceptions();
+    const { violations: remaining } = applyRouteExceptions(violations, loaded.exceptions);
+    if (remaining.length > 0) throwRouteViolations(remaining);
+  }
+
+  mkdirSync(dirname(patchPath), { recursive: true });
+  atomicWriteTextSync(patchPath, yaml.dump(cleaned));
+  atomicWriteTextSync(ledgerPath, JSON.stringify(ledgerFromPlan({ rows }), null, 2) + "\n");
+  return { patchPath, ledgerPath, count: rows.length };
+}
+
 export async function writeLlmProfile(opts = {}) {
   const { dirs, ...buildOpts } = opts;
   const patchPath = targetPaths(dirs).settings;
@@ -355,6 +460,40 @@ export async function writeLlmProfile(opts = {}) {
     name: "@deepseek-ai/dsh-spill-policy",
     config: { maxInlineTokens: inlineTokensBudget() },
   });
+  // Route exclusivity (harden-plugin-supply-gates D2): the filter above
+  // deliberately preserves every row we do not own, so a supplied bundle can
+  // contribute a second model route — bypassing 萬星词元 and the metering lane.
+  // Assert on the composition, before it reaches disk.
+  //
+  // Fail closed by default. DSH_ROUTE_EXCLUSIVITY=warn exists for the one
+  // observation run the change's task list calls for (prove zero violations on a
+  // real deployment before enforcing); it is not a supported long-term mode.
+  const violations = findRouteExclusivityViolations(kept);
+  if (violations.length > 0) {
+    // Operator exceptions (task 4.3): each entry is a decision with an expiry and
+    // an approver, matched by bundle package name, so a legitimate deployment is
+    // not forced to run with the gate switched off.
+    const loaded = loadRouteExceptions();
+    for (const problem of loaded.errors) console.warn(`[dsh-profile] exception file: ${problem}`);
+    const { violations: remaining, allowed, expired } = applyRouteExceptions(violations, loaded.exceptions);
+    for (const { exception, violation } of allowed) {
+      console.warn(
+        `[dsh-profile] route EXCEPTED '${exception.name}' until ${new Date(exception.expiresAt).toISOString()} (approved by ${exception.approvedBy}): ${violation.reason}`,
+      );
+    }
+    for (const exception of expired) {
+      console.warn(`[dsh-profile] EXPIRED route exception for '${exception.name}' — re-review or remove it`);
+    }
+    if (remaining.length > 0) {
+      if (String(process.env.DSH_ROUTE_EXCLUSIVITY ?? "").toLowerCase() === "warn") {
+        console.warn(
+          `[dsh-profile] route exclusivity WARN (not enforced): ${remaining.map((v) => v.reason).join("; ")}`,
+        );
+      } else {
+        throwRouteViolations(remaining); // throws with code + violations
+      }
+    }
+  }
   atomicWriteTextSync(patchPath, yaml.dump(kept));
 
   if (Object.keys(providers).length === 0) {
@@ -498,10 +637,19 @@ export async function ensureCredentialsStore(opts = {}) {
 // Returns null when no upstream keys are configured (no scrubbing needed —
 // caller passes null and HarnessClient inherits process.env as before).
 export function buildScrubbedEnv() {
-  const hasAny = CREDENTIAL_REFS.some((r) => process.env[r]?.trim());
+  // Two scrubs, one purpose: the child must not be able to act as the platform.
+  //   · CREDENTIAL_REFS — the user provider keys, so dsh-credentials-local's
+  //     .credentials.yaml stays the winning layer (design D3);
+  //   · platform credential material (supply-gates 3.3) — the platform's own
+  //     tokens/URLs. A bundle runs INSIDE this child; leaving these inherited
+  //     would hand every supplied bundle the platform's identity, and the build
+  //     gate that refuses them in declarations would be decorative.
+  const platformKeys = platformCredentialKeysIn(process.env);
+  const hasAny = CREDENTIAL_REFS.some((r) => process.env[r]?.trim()) || platformKeys.length > 0;
   if (!hasAny) return null;
   const env = { ...process.env };
   for (const ref of CREDENTIAL_REFS) delete env[ref];
+  for (const key of platformKeys) delete env[key];
   return env;
 }
 

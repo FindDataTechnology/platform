@@ -76,6 +76,12 @@ test.after(() => {
 const db = await import("../db.js");
 const registryCredentials = await import("../registry-credentials.js");
 const connectorCredentials = await import("../connector-credentials.js");
+// The injected row name is NOT the slot: `bindingServerName()` mangles it into
+// the mcp-client alphabet (`connector_<slug>_<hash8>`, ≤32 chars) because
+// `connector:<pack>:<key>` fails dsh's /^[A-Za-z0-9_-]{1,32}$/ validation and
+// the row then never starts at all (fix-mcp-server-name-validation,
+// 9b3491068). That commit updated the other two binding fixtures and missed
+// this file, so three expectations below kept pinning a name nothing emits.
 const credentialRefs = await import("../credential-refs.js");
 const extensionStore = await import("../extension-store.js");
 const { writeMcpPatch } = await import("../dsh-profile.js");

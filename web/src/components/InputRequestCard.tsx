@@ -181,10 +181,7 @@ function SettledFace({ state, values, card }: { state: string; values: Record<st
       data-testid="input-request-card"
       data-state={state}
       className={cn(
-        // 1px hairline accent, not a 2px side tab: design-lint's
-        // `side-tab-border` rule names >=2px left/right borders as the "AI UI"
-        // tell, and this card is new debt the ratchet will not accept.
-        "overflow-hidden rounded-md border border-border border-l bg-muted/40",
+        "overflow-hidden rounded-md border border-border bg-muted/40",
         state === "answered" ? "border-l-success" : "border-l-border",
       )}
     >
@@ -313,7 +310,7 @@ function InputRequestCardBase({ block }: Props) {
     <div
       data-testid="input-request-card"
       data-state="pending"
-      className="overflow-hidden rounded-md border border-border border-l border-l-primary bg-card"
+      className="overflow-hidden rounded-md border border-border border-l-primary bg-card"
     >
       <div className="flex items-center gap-2 border-b border-border px-3 py-1.5 text-xs">
         <Loader2 className="h-3 w-3 shrink-0 animate-spin text-primary" aria-hidden="true" />
@@ -384,7 +381,7 @@ export function StandaloneInputRequestCard({ request }: { request: InputRequestV
   return (
     <div
       data-testid="input-request-standalone"
-      className="rounded-md border border-border border-l border-l-primary bg-card p-3"
+      className="rounded-md border border-border border-l-primary bg-card p-3"
     >
       <div className="flex items-center gap-2 text-xs">
         <CircleHelp className="h-3 w-3 shrink-0 text-primary" aria-hidden="true" />

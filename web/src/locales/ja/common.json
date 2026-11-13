@@ -4401,6 +4401,12 @@
         "enabled": "有効",
         "unsupplied": "未供給"
       },
+      "evidence": {
+        "complete": "審査済み",
+        "stale": "再審査待ち",
+        "missing": "未審査",
+        "until": "{{date}} まで審査有効"
+      },
       "request": "供給を申請",
       "requested": "供給を申請しました：{{name}}",
       "requestPending": "申請済み・次回供給待ち",

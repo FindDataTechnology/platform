@@ -53,6 +53,11 @@ test.after(() => {
 const db = await import("../db.js");
 const credentialRefs = await import("../credential-refs.js");
 const { writeMcpPatch } = await import("../dsh-profile.js");
+// The injected row name is not the slot: `bindingServerName()` mangles it into
+// the mcp-client alphabet (`connector_<slug>_<hash8>`) because the raw
+// `connector:<pack>:<key>` form fails dsh's /^[A-Za-z0-9_-]{1,32}$/ check and
+// the row silently never starts (fix-mcp-server-name-validation, 9b3491068).
+// That commit missed this file too — 7.1/7.2 still pinned the retired name.
 
 const bridge = await import("../registry-bridge.js");
 bridge.initRegistryBridge({
