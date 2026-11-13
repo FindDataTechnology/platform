@@ -26,6 +26,6 @@
 ## 4. 规格与实证
 
 - [x] 4.1 `openspec validate fix-deputy-attribution-self-report --strict`
-- [ ] 4.2 归档并 validate `agent-fleet-decision-delegate --type spec --strict`
-- [ ] 4.3 出片、滚版、四份同片校验
-- [ ] 4.4 实证：并发窗口内常务岗一轮 `decision_queue` 成功返回队列、`decision_resolve` 落 `resolved_by=deputy` 行
+- [x] 4.2 归档并 validate `agent-fleet-decision-delegate --type spec --strict`
+- [x] 4.3 出片、滚版、四份同片校验
+- [x] 4.4 实证（2026-11-13 14:42:51Z / 14:43:33Z）：萬星·集群运营常务岗在新片上读到**非空**队列并落两条裁决——`resolved_by=deputy`、`resolved_by_model=deepseek-v4.1-flash`、`ruling_evidence` 完整；该舰队待裁 3→0。同 session 内此前 409 的轮次与成功轮次并存，说明修复生效且并发不再是硬阻塞。旁证：常务岗私有 patch 三条 `X-Fleet-*` header 齐全（deputy-1ei3ma / t6ef3t / company-ceo 实测），链路 patch→中继注入→唯一出口转发→路由转发 全程贯通
