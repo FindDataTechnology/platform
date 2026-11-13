@@ -734,3 +734,119 @@ test("deputy:队列带出 detail，提交方写的证据读得回来", async () 
     server.close();
   }
 });
+
+// ── 并发下的岗位身份（fix-deputy-attribution-self-report）─────────────────────
+//
+// 2026-11-13 生产：9 支舰队各一个常务岗，节奏错开在 :05…:55 —— **同时两轮在飞
+// 是常态**。这些路由原先只信「唯一在飞回合」，于是同一时刻有多轮在飞时全部 409，
+// 常务岗一轮读不到队列，整轮烧在退避重试上，全库零裁决。修法不是放宽歧义判据
+// （那会把报数记到别人的岗位上），而是让这些路由与 report_status 走同一条
+// 自报身份通道——身份由服务端写进成员私有 patch，中继逐请求注入。
+const FLEET_B = "fleet_dlg_2";
+const DEPUTY_B = "m_deputy_b";
+
+function twoRoundsInFlight() {
+  // 两个不同舰队的回合同时在飞，正是生产里的常态。
+  ctx.fleetTurnLedger = {
+    openTurns: () => [
+      { fleetId: FLEET, memberId: WORKER },
+      { fleetId: FLEET_B, memberId: DEPUTY_B },
+    ],
+  };
+}
+
+test("deputy: 两轮在飞且不自报身份 → 诚实拒收（不猜）", async () => {
+  const { server, call } = await startServer();
+  try {
+    twoRoundsInFlight();
+    ctx.currentPreset = null; // 运行时全局值，不许拿来兜底
+    const r = await call("POST", "/api/fleets/deputy/queue", {});
+    assert.equal(r.status, 409);
+    assert.match(String(r.body?.error ?? ""), /several rounds are in flight/i);
+  } finally {
+    ctx.fleetTurnLedger = null;
+    server.close();
+  }
+});
+
+test("deputy: 两轮在飞但自报身份 → 读到本舰队队列（并发是常态）", async () => {
+  const { server, call } = await startServer();
+  try {
+    fleetDb.createFleet({ id: FLEET_B, name: "委托舰队B", ownerEmail: OWNER });
+    fleetDb.createMember({
+      id: DEPUTY_B, fleetId: FLEET_B, title: "常务B", targetKind: "persona", targetId: "preset-deputy-b",
+      cadence: { cron: "10 * * * *", tz: "Asia/Shanghai", enabled: true },
+    });
+    fleetDb.setFleetDelegationPolicy(FLEET, {
+      enabled: true, deputyMemberId: DEPUTY, routes: { "routine-ops": "deputy" }, maxSeverity: "high", dailyBudget: 20,
+    });
+    fleetDb.appendDecision({
+      id: "d_concurrent", fleetId: FLEET, memberId: WORKER,
+      question: "并发下这条能不能读到", options: [{ value: "y", label: "读" }, { value: "n", label: "不读" }],
+      severity: "low", itemType: "routine-ops", route: "deputy", category: "routine-ops",
+    });
+
+    twoRoundsInFlight();
+    ctx.currentPreset = null;
+
+    const r = await call("POST", "/api/fleets/deputy/queue", {
+      selfIdentity: { fleetId: FLEET, memberId: DEPUTY, persona: "preset-deputy" },
+    });
+    assert.equal(r.status, 200, `自报身份后应受理，实际 ${r.status} ${JSON.stringify(r.body)}`);
+    assert.equal(r.body?.fleet?.id, FLEET);
+    assert.ok((r.body?.queue ?? []).some((q) => q.id === "d_concurrent"), "队列里应有本舰队的待裁项");
+  } finally {
+    ctx.fleetTurnLedger = null;
+    server.close();
+  }
+});
+
+test("deputy: 自报身份必须真实存在且 persona 一致，否则仍拒收", async () => {
+  const { server, call } = await startServer();
+  try {
+    twoRoundsInFlight();
+    ctx.currentPreset = null;
+    // ① 不存在的 pair ② 存在但 persona 不一致 —— 两关都过不去就不能采信
+    for (const selfIdentity of [
+      { fleetId: FLEET, memberId: "m_ghost", persona: "preset-deputy" },
+      { fleetId: FLEET, memberId: DEPUTY, persona: "someone-else" },
+      { fleetId: "fleet_other", memberId: DEPUTY, persona: "preset-deputy" },
+    ]) {
+      const r = await call("POST", "/api/fleets/deputy/queue", { selfIdentity });
+      assert.equal(r.status, 409, `伪造的身份不得被采纳：${JSON.stringify(selfIdentity)}`);
+    }
+  } finally {
+    ctx.fleetTurnLedger = null;
+    server.close();
+  }
+});
+
+test("deputy: 两轮在飞 + 自报身份时裁决能落库", async () => {
+  const { server, call } = await startServer();
+  try {
+    fleetDb.setFleetDelegationPolicy(FLEET, {
+      enabled: true, deputyMemberId: DEPUTY, routes: { "routine-ops": "deputy" }, maxSeverity: "high", dailyBudget: 20,
+    });
+    fleetDb.appendDecision({
+      id: "d_concurrent_resolve", fleetId: FLEET, memberId: WORKER,
+      question: "并发下这条能不能裁", options: [{ value: "y", label: "裁" }, { value: "n", label: "不裁" }],
+      severity: "low", itemType: "routine-ops", route: "deputy", category: "routine-ops",
+    });
+    twoRoundsInFlight();
+    ctx.currentPreset = null;
+    const r = await call("POST", "/api/fleets/deputy/resolve", {
+      itemId: "d_concurrent_resolve",
+      kind: "approve",
+      choice: "y",
+      evidence: "并发窗口内自报身份后裁决，依据：同类项此前均由主人批准",
+      selfIdentity: { fleetId: FLEET, memberId: DEPUTY, persona: "preset-deputy" },
+    });
+    assert.equal(r.status, 200, `自报身份后应裁决成功，实际 ${r.status} ${JSON.stringify(r.body)}`);
+    assert.equal(r.body?.decision?.resolvedBy, "deputy");
+    const got = fleetDb.getDecision?.("d_concurrent_resolve");
+    assert.equal(got?.state, "approved", "裁决必须真的落库，不是只回了个 200");
+  } finally {
+    ctx.fleetTurnLedger = null;
+    server.close();
+  }
+});

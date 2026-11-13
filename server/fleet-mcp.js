@@ -16,7 +16,7 @@ import {
   ListToolsRequestSchema,
   CallToolRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
-import { deputyToolErrorText, decisionResolveErrorText, selfIdentityFrom } from "./fleet-mcp-hints.js";
+import { deputyToolErrorText, decisionResolveErrorText, withSelfIdentity } from "./fleet-mcp-hints.js";
 import { fetchWithTimeout } from "../lib/fetch-with-timeout.js";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -213,22 +213,16 @@ function errOut(message) {
 }
 
 // 岗位身份：解析规则住在 server/fleet-mcp-hints.js（纯函数、可被单测 import——
-// 本模块顶层就 `await server.connect(...)`，测试进不来）。
+// 本模块顶层就 `await server.connect(...)`，测试进不来）。身份注入不在这里做：
+// 唯一出口 `bridgePost` 统一注入，这里只管业务字段。
 export async function toolReport({ metrics, resources, blockers, summary, ...rest }) {
-  const selfIdentity = selfIdentityFrom(rest);
-  const res = await fetchWithTimeout(`${bridgeOrigin()}/api/fleets/report`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      metrics,
-      resources,
-      blockers,
-      summary,
-      ...(selfIdentity ? { selfIdentity } : {}),
-    }),
-  }, { timeoutMs: BRIDGE_TIMEOUT_MS(10_000) });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) return errOut(data.error || `report failed (${res.status})`);
+  const { ok: okRes, status, data } = await bridgePost(
+    "/api/fleets/report",
+    { metrics, resources, blockers, summary },
+    rest,
+    { timeoutMs: BRIDGE_TIMEOUT_MS(10_000) },
+  );
+  if (!okRes) return errOut(data.error || `report failed (${status})`);
 
   const lines = [
     `Report filed for post 「${data.memberTitle}」 (fleet 「${data.fleetName}」).`,
@@ -246,22 +240,22 @@ export async function toolReport({ metrics, resources, blockers, summary, ...res
   return textOut(lines.join("\n"));
 }
 
-async function toolEscalate({ question, options, severity, suggestedDeadline, recommendation, source, category }) {
-  const res = await fetchWithTimeout(`${bridgeOrigin()}/api/fleets/escalate`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    // source 与 category 都必须透传：
-    //   source   → 决定这条事项进哪个个人事务域；
-    //   category → 决定它路由给谁（不给就落 default=owner，deputy 永远看不到）。
-    // 两个字段都曾经只存在于服务端校验里而没人产出，导致对应能力整条空转。
-    body: JSON.stringify({
+async function toolEscalate({ question, options, severity, suggestedDeadline, recommendation, source, category, ...rest }) {
+  // source 与 category 都必须透传：
+  //   source   → 决定这条事项进哪个个人事务域；
+  //   category → 决定它路由给谁（不给就落 default=owner，deputy 永远看不到）。
+  // 两个字段都曾经只存在于服务端校验里而没人产出，导致对应能力整条空转。
+  const { ok, status, data } = await bridgePost(
+    "/api/fleets/escalate",
+    {
       question, options, severity, suggestedDeadline, recommendation,
       ...(source ? { source } : {}),
       ...(category ? { category } : {}),
-    }),
-  }, { timeoutMs: BRIDGE_TIMEOUT_MS(10_000) });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) return errOut(data.error || `escalate failed (${res.status})`);
+    },
+    rest,
+    { timeoutMs: BRIDGE_TIMEOUT_MS(10_000) },
+  );
+  if (!ok) return errOut(data.error || `escalate failed (${status})`);
   return textOut(
     [
       `Decision request queued for the owner of fleet 「${data.fleetName ?? ""}」 from post 「${data.memberTitle}」.`,
@@ -276,24 +270,31 @@ const server = new Server({ name: "fleet", version: "1.0.0" }, { capabilities: {
 
 server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: TOOLS }));
 
-// ── deputy bridge (add-deputy-decision-delegate) ─────────────────────────────
+// ── 回服务端的唯一出口 ───────────────────────────────────────────────────────
 //
-// 委托裁决的授权闸在服务端（/api/fleets/deputy/*）：这里只负责调用与把拒因
-// 原样交回模型——"被服务端拒绝就转主人"是提示词里的行为要求，而权限本身由
-// 服务端的逐项校验保证。
+// 授权闸在服务端（/api/fleets/*）：这里只负责调用与把拒因原样交回模型——
+// "被服务端拒绝就转主人"是提示词里的行为要求，而权限本身由服务端的逐项校验保证。
+//
+// **本文件里除这个函数以外不得直呼 HTTP 客户端**（守卫见
+// scripts/test-fleet-deputy-attribution.mjs）。理由不是风格，而是身份：
+// 岗位坐标要随每个请求带上去，服务端才可能把调用归因到「正调用的这个岗位」。
+// 漏带一次不会报错，只在并发（两个及以上舰队回合同时在飞）时让整条路由 409 ——
+// 2026-11-13 就是这么让 9 个常务岗在错开节奏下**零裁决**的：上一轮并发修复只接到
+// 了 report_status 与 dispatch_post，deputy 三件工具与 auditor/escalate 五条路由
+// 一处没接。收成一个出口后，"新增一条能力忘了带身份"这种写法在这里不存在。
 
-async function bridgePost(path, body) {
+async function bridgePost(path, body, rawArgs, { timeoutMs = BRIDGE_TIMEOUT_MS(20_000) } = {}) {
   const res = await fetchWithTimeout(`${bridgeOrigin()}${path}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify(body ?? {}),
-  }, { timeoutMs: BRIDGE_TIMEOUT_MS(20_000) });
+    body: JSON.stringify(withSelfIdentity(body, rawArgs)),
+  }, { timeoutMs });
   const data = await res.json().catch(() => ({}));
   return { ok: res.ok, status: res.status, data };
 }
 
-async function toolDecisionQueue() {
-  const { ok, status, data } = await bridgePost("/api/fleets/deputy/queue", {});
+async function toolDecisionQueue(args) {
+  const { ok, status, data } = await bridgePost("/api/fleets/deputy/queue", {}, args);
   if (!ok) {
     const msg = data.error || `decision_queue failed (${status})`;
     return errOut(deputyToolErrorText(msg, status));
@@ -335,14 +336,15 @@ async function toolDecisionQueue() {
   return textOut(lines.join("\n"));
 }
 
-async function toolDecisionResolve({ itemId, kind, choice, note, evidence }) {
+async function toolDecisionResolve(args) {
+  const { itemId, kind, choice, note, evidence } = args;
   const { ok, status, data } = await bridgePost("/api/fleets/deputy/resolve", {
     itemId,
     kind,
     choice,
     note,
     evidence,
-  });
+  }, args);
   if (!ok) {
     const msg = data.error || `decision_resolve failed (${status})`;
     return errOut(decisionResolveErrorText(msg, status));
@@ -356,8 +358,9 @@ async function toolDecisionResolve({ itemId, kind, choice, note, evidence }) {
   );
 }
 
-async function toolDecisionEscalateToOwner({ itemId, analysis }) {
-  const { ok, status, data } = await bridgePost("/api/fleets/deputy/escalate-to-owner", { itemId, analysis });
+async function toolDecisionEscalateToOwner(args) {
+  const { itemId, analysis } = args;
+  const { ok, status, data } = await bridgePost("/api/fleets/deputy/escalate-to-owner", { itemId, analysis }, args);
   if (!ok) {
     const msg = data.error || `decision_escalate_to_owner failed (${status})`;
     return errOut(deputyToolErrorText(msg, status));
@@ -368,8 +371,9 @@ async function toolDecisionEscalateToOwner({ itemId, analysis }) {
   );
 }
 
-async function toolAuditorSubmitVerdict({ itemId, verdict, note }) {
-  const { ok, status, data } = await bridgePost("/api/fleets/auditor/verdict", { itemId, verdict, note });
+async function toolAuditorSubmitVerdict(args) {
+  const { itemId, verdict, note } = args;
+  const { ok, status, data } = await bridgePost("/api/fleets/auditor/verdict", { itemId, verdict, note }, args);
   if (!ok) {
     const msg = data.error || `auditor_submit_verdict failed (${status})`;
     // 「不是本舰队审计官」要让模型停下来，而不是换个措辞重试——同 deputy 的提示词纪律。
@@ -393,15 +397,14 @@ async function toolDispatch({ to, brief, ...rest }) {
   // 派发与报数同一条信任边界（2026-11-13）：岗位坐标必须由服务端写进 patch 的
   // header 里带下来，否则并发时服务端只能按"唯一在飞回合"猜，猜不出就 409
   // attribution_ambiguous——幕僚长每天那一轮正好是多舰队 cadence 齐响的时候，
-  // 少了这一项，派活会时灵时不灵。解析规则与 report_status 共用 selfIdentityFrom。
-  const selfIdentity = selfIdentityFrom(rest);
-  const res = await fetchWithTimeout(`${bridgeOrigin()}/api/fleets/dispatch`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ to, brief, ...(selfIdentity ? { selfIdentity } : {}) }),
-  }, { timeoutMs: BRIDGE_TIMEOUT_MS(10_000) });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) return errOut(data.error || `dispatch failed (${res.status})`);
+  // 少了这一项，派活会时灵时不灵。身份注入统一在 bridgePost 里做。
+  const { ok, status, data } = await bridgePost(
+    "/api/fleets/dispatch",
+    { to, brief },
+    rest,
+    { timeoutMs: BRIDGE_TIMEOUT_MS(10_000) },
+  );
+  if (!ok) return errOut(data.error || `dispatch failed (${status})`);
   return textOut(
     `Dispatched to post 「${data.to.title}」 (${data.to.kind}).\n` +
       `- task id: ${data.taskId}\n` +
@@ -416,7 +419,7 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
       case "report_status": return await toolReport(args);
       case "escalate": return await toolEscalate(args);
       case "dispatch_post": return await toolDispatch(args);
-      case "decision_queue": return await toolDecisionQueue();
+      case "decision_queue": return await toolDecisionQueue(args);
       case "decision_resolve": return await toolDecisionResolve(args);
       case "decision_escalate_to_owner": return await toolDecisionEscalateToOwner(args);
       case "auditor_submit_verdict": return await toolAuditorSubmitVerdict(args);
