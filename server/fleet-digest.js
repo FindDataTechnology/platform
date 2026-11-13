@@ -15,6 +15,32 @@ import crypto from "node:crypto";
 const DAY = 24 * 3600_000;
 export const DIGEST_PERIODS = { daily: DAY, weekly: 7 * DAY };
 
+const SLOT_VALUE_MAX = 24;
+const DELTA_INLINE_MAX = 16;
+
+// 报数合约里的指标值是 {value, delta} 形状，不是裸标量（近 7 天实测 316 条只有
+// `{"value":N}` 与 `{"delta","value"}` 两种）。直接 String() 化就是 `[object
+// Object]`——2026-11-13 首次真投递时**每一个槽位**都是这样，订阅了等于没订。
+//
+// 呈现口径：值本身 + 短 delta（括号）；长句 delta 不进 digest（它留在报数车道，
+// digest 只做可扫读摘要）。未知对象形状宁可留空，也不落 `[object Object]`。
+export function formatMetricValue(raw) {
+  let value = raw;
+  let delta = null;
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+    value = raw.value;
+    delta = typeof raw.delta === "string" ? raw.delta.trim() : null;
+  }
+  let text;
+  if (value == null) text = "";
+  else if (Array.isArray(value)) text = value.map((v) => (v == null ? "" : String(v))).filter(Boolean).join("/");
+  else if (typeof value === "object") text = "";
+  else text = String(value);
+  text = text.slice(0, SLOT_VALUE_MAX);
+  if (delta && delta.length <= DELTA_INLINE_MAX) text += `（${delta}）`;
+  return text;
+}
+
 export function renderDigest({ db, fleet, now = Date.now() }) {
   const members = db.listMembers(fleet.id);
   const openDecisions = db.listDecisions({ fleetId: fleet.id, state: "open" });
@@ -29,7 +55,7 @@ export function renderDigest({ db, fleet, now = Date.now() }) {
     // 直落 key — 与报数合约一致, 不虚构标签）。
     const slotLabels = Object.fromEntries((m.kpiSlots ?? []).map((s) => [s.key, s.label ?? s.key]));
     const entries = Object.entries(latest?.metrics ?? {}).slice(0, 4);
-    const metrics = entries.map(([k, v]) => `${slotLabels[k] ?? k}=${String(v ?? "").slice(0, 24)}`).join("，");
+    const metrics = entries.map(([k, v]) => `${slotLabels[k] ?? k}=${formatMetricValue(v)}`).join("，");
     if (!latest || (latest.createdAt ?? 0) < now - 26 * 3600_000) missing.push(m.title);
     if (metrics) line.push(`· ${m.title}: ${metrics}`);
     else line.push(`· ${m.title}: 本期未报`);
@@ -64,8 +90,19 @@ export async function runDueDigests({ db, chatHistory, now = Date.now(), log = c
     const body = renderDigest({ db, fleet, now });
     const sessionId = `fleet-digest:${sub.id}`;
     try {
+      // 标题：recordMessage 只从 user 角色派生标题，assistant 一律 "New chat"——
+      // 11 条 digest 在侧栏并排全叫 New chat，主人分不清哪支队伍（2026-11-13 实测）。
+      // 只在**新建**时写，主人改过的标题不被后来的周期覆盖。
+      const existed = Boolean(chatHistory.sessionExists?.(sessionId));
       chatHistory.createSession?.(sessionId, sub.ownerEmail);
       chatHistory.recordMessage(sessionId, "assistant", body, undefined, sub.ownerEmail);
+      if (!existed) {
+        try {
+          chatHistory.setTitle?.(sessionId, body.split("\n")[0].trim());
+        } catch {
+          // 标题是呈现层的便利，写不进去不影响 digest 本身已经落账。
+        }
+      }
       db.touchDigestRun(sub.id, { at: now, sent: true });
       out.sent += 1;
     } catch (err) {
