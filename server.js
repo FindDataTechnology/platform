@@ -83,6 +83,7 @@ import { createPersonaEvolutionRoutes } from "./server/persona-evolution-routes.
 import { resolvePersistedEffort } from "./server/effort-gate.js";
 import { getFleetDatabase } from "./server/routes/fleets-db.js";
 import { reconcileAllFleets, deriveMemberStatus } from "./server/fleet-reconcile.js";
+import { bootReconcileFleets } from "./server/fleet-boot-reconcile.js";
 import { buildFleetContext } from "./server/fleet-context.js";
 import { derivedReportFromTask, fleetIdentityFor, fleetModelFor } from "./server/fleet-reports.js";
 import { renderChatFleetContext } from "./server/fleet-chat-context.js";
@@ -1850,6 +1851,31 @@ await Promise.all([
 // subscribers) — finished manual fan-outs inject the summary turn back into
 // the initiating session; rearm covers groups a restart left pending.
 attachDelegationAggregator(ctx).rearm();
+// ── Boot reconcile (fix-fleet-boot-reconcile) ────────────────────────────────
+// Fleet posts materialize their cron task only through two paths: a write to
+// the fleet (create/edit/archive member) and the catalog onChange hook. A
+// process restart runs neither, so a post created while the platform was down
+// — or created out-of-band — keeps its cadence row and never gets a task: a
+// completely silent dead post (read face normal, panel shows a rhythm, zero
+// rounds forever). Live 2026-11-13: a freshly created deputy post read back
+// perfectly and would never have fired.
+//
+// One converge pass at boot closes that hole. reconcileFleet is idempotent
+// (no-op pass on unchanged state) and never re-materializes an archived fleet,
+// so this is the same work the catalog hook already does — just also at boot.
+// Runs after `Promise.all` (the engine is initialized inside it) and is
+// fire-and-forget: a self-heal must never delay or break boot.
+{
+  void bootReconcileFleets({
+    db: getFleetDatabase(),
+    cronApi: cron,
+    // One catalog snapshot for the whole pass — resolving per member re-merges
+    // it each time (~30ms × members) and blocks the event loop during boot.
+    resolveTarget: (member) => resolveFleetTarget(member, catalog.mergedView()),
+    rosterPresetId,
+    isEngineReady: () => cron.isEngineInitialized(),
+  }).catch((e) => console.warn(`[fleets] boot reconcile failed: ${e?.message || e}`));
+}
 // ── Knowledge profile + document digest providers (add-member-knowledge-
 // profile) ────────────────────────────────────────────────────────────────────
 // The member's EFFECTIVE profile = cell default (cell_settings) ⊕ fleet
