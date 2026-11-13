@@ -20,10 +20,15 @@ import { storeDir } from "./paths.js";
 import { readJsonOr, atomicWriteJsonSync, createWriteChain, normalizeBaseUrl } from "./lib/persistence.js";
 // RETRY_POLICY is the single resilience source (add-llm-retry-resilience):
 // user routes carry the same bounded transient-error retry as the env route.
-// This edge is safe against the module cycle this header guards against —
-// dsh-profile imports THIS module only lazily (inside buildLlmProfile), so
-// however the load order starts, the other side is never mid-evaluation.
-import { RETRY_POLICY } from "./dsh-profile.js";
+// It comes from a LEAF module, NOT from dsh-profile.js. That edge used to be
+// "safe" only because dsh-profile imports this module lazily — which is not
+// safety: dsh-profile carries a top-level await, so it is an ASYNC module, and
+// when it runs as the entry point (its self-check) this static edge is taken
+// while it is still evaluating-async. The spec then makes THIS module's
+// evaluation wait for that async module to finish, which waits for this module:
+// deadlock — `node dsh-profile.js` exited 13 with only the dotenv banner. A leaf
+// keeps both sides out of each other's evaluation (fix-dsh-profile-self-check).
+import { RETRY_POLICY } from "./lib/retry-policy.js";
 // 词元能力快照消费侧（add-ciyuan-capability-contract）：快照只缩小「要探哪些 id」，
 // 不替代判定——探到才算 serving。读不到（404/503/超时/形状不符）就退回 /models
 // 全量探测，行为不比现状更差。
