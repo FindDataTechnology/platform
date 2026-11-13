@@ -90,23 +90,6 @@ function parkCtx({ streaming = false } = {}) {
     sessionVersion: 1,
     broadcast: () => {},
     onRuntimeIdle: () => {},
-    // Fleet-tagged jobs MUST carry a model plan (113233eb / ledger E28): a round
-    // that cannot resolve its post's model is a FAILED round, not a licence to
-    // run on whatever is live. `fleetJob()` here carries sourceTag.fleetId, so
-    // without these two seams every case died inside normalizeModelForJob —
-    // before the park/fallback decision under test was ever reached (measured:
-    // `modeled={"ok":false,"err":"post model resolution unavailable …"}` right
-    // after the readiness gate). Same minimal shape as test-empty-turn-billing.
-    resolveFleetModel: async () => ({
-      memberId: "m-1",
-      candidates: [{ model: "declared-model" }],
-      explicitChain: false,
-      notices: [],
-      budgetBlocked: [],
-      effort: null,
-      contextBudget: null,
-    }),
-    switchModelTo: async () => ({ ok: true }),
     reserveRuntime: () => {
       ctx.reservations += 1;
       return () => {};
@@ -115,7 +98,12 @@ function parkCtx({ streaming = false } = {}) {
     // The job carries `sourceTag.fleetId`, so the round goes through
     // normalizeModelForJob; a fleet-attributed round with no model plan is
     // refused before it runs (ledger E28). Without the plan every case below
-    // read the refusal as "the park path did not park".
+    // read the refusal as "the park path did not park" (measured:
+    // `modeled={"ok":false,"err":"post model resolution unavailable …"}` right
+    // after the readiness gate). Same minimal shape as test-empty-turn-billing.
+    //
+    // 合并时同一个夹具里 `resolveFleetModel` / `switchModelTo` 各写了两份，后一份生效；
+    // 前一份在运行时永远不可达，已删——这里是唯一的那一份。
     resolveFleetModel: async (preset) => ({
       memberId: "m-1",
       preset,
