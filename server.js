@@ -81,6 +81,7 @@ import { getKfDatabase } from "./server/archive/kf/db.js";
 import { createSkillEvolutionRoutes } from "./server/skill-evolution-routes.js";
 import { createPersonaEvolutionRoutes } from "./server/persona-evolution-routes.js";
 import { getFleetDatabase } from "./server/routes/fleets-db.js";
+import { registerTeamCardRoutes } from "./server/routes/team-cards.js";
 import { reconcileAllFleets, deriveMemberStatus } from "./server/fleet-reconcile.js";
 import { buildFleetContext } from "./server/fleet-context.js";
 import { derivedReportFromTask, fleetIdentityFor, fleetModelFor } from "./server/fleet-reports.js";
@@ -361,6 +362,10 @@ startDesiredMergeLoop({ env: ctx.env ?? process.env });
 // Delegation REST bridge (loopback delegation MCP child; manual-trigger tasks).
 registerDelegationRoutes(ctx);
 registerFleetArchitectRoutes(ctx);
+// Team directory, cell side (add-agent-team-directory): the owner's publish /
+// patch / withdraw face plus `GET /api/teams/cards`, the payload the platform
+// gateway samples. Truth stays here in `team_cards`; the gateway holds no copy.
+registerTeamCardRoutes(ctx);
 // Mini-program identity endpoints (bindcode mint / login / login-bindcode /
 // unbind) — mounted with the other /api routes, before the static SPA fallback.
 registerMpRoutes(ctx);
@@ -698,7 +703,7 @@ function seedStartupMcpConfigs(mcpJsonServers) {
 // now it only emits `done` on turn completion (the 1.5 round-trip placeholder).
 async function initDshAgent() {
   const { DshBridge } = await import("./dsh-bridge.js");
-  const { writeLlmProfile, writeMcpPatch, writeSkillsPatch, writePresetsPatch, writePermissionsPatch, writeToolSearchPatch, writeChartBindPatch, writeUserQuestionsPatch, writePluginSupplyPatch, writeSaveLibraryPatch, ensureCredentialsStore, ensureDshHome, buildScrubbedEnv, knownPresetIds, DEFAULT_AGENT_PRESET, readPatchAuthorizations, authorizationHeadersChanged } = await import("./dsh-profile.js");
+  const { writeLlmProfile, writeMcpPatch, writeSkillsPatch, writePresetsPatch, writePermissionsPatch, writeToolSearchPatch, writeChartBindPatch, writeUserQuestionsPatch, writePluginSupplyPatch, writeSaveLibraryPatch, ensureCredentialsStore, ensureDshHome, buildScrubbedEnv, targetPaths, knownPresetIds, DEFAULT_AGENT_PRESET, readPatchAuthorizations, authorizationHeadersChanged } = await import("./dsh-profile.js");
 
   // Scaffold $DSH_HOME if it is fresh — a hosted cell's per-user home always
   // is, and dsh refuses to boot a profile that was never materialized.
@@ -885,6 +890,11 @@ async function initDshAgent() {
   // "no bundles supplied", chat unaffected).
   const pluginSupplyPatchPath = writePluginSupplyPatch();
 
+  // The profile's own patch layer: passed to the bridge so it can assert route
+  // exclusivity on disk before spawning (harden-plugin-supply-gates D5). Read
+  // from the same module that writes it — never re-derived here.
+  const profilePatchPath = targetPaths().settings;
+
   // Default model: in a cell the user's saved binding wins (it IS this
   // runtime's configuration); otherwise the persisted Models-page pointer,
   // else DEFAULT_MODEL env if declared, else the first declared model.
@@ -954,6 +964,7 @@ async function initDshAgent() {
     userQuestionsPatchPath,
     pluginSupplyPatchPath,
     saveLibraryPatchPath,
+    profilePatchPath,
     agentPreset: ctx.currentPreset,
     env: dshChildEnv,
   });
@@ -972,6 +983,7 @@ async function initDshAgent() {
     userQuestionsPatchPath,
     pluginSupplyPatchPath,
     saveLibraryPatchPath,
+    profilePatchPath,
     env: dshChildEnv,
   };
   await ctx.dshBridge.start();

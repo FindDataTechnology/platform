@@ -7,10 +7,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, Text, Textarea, View } from "@tarojs/components";
 import Taro, { eventCenter, useDidShow, useShareAppMessage } from "@tarojs/taro";
-import { createShare, useChatStore } from "@platform/core";
+import { composeTranscript, createShare, useChatStore, VoiceRecorder, voiceFitsUpload } from "@platform/core";
 import { OutlineRail, type OutlineEntry } from "@/components/OutlineRail";
 import HistoryDrawer from "@/components/HistoryDrawer";
 import DemoQuotaCard from "@/components/DemoQuotaCard";
+import { CaptureEntry } from "@/components/CaptureEntry";
 import { topInsets } from "@/lib/top-insets";
 import { SelectionPanel, type PanelPickKind, type PanelRow } from "@/components/SelectionPanel";
 import { recentStrip, relativeTime, showcaseCards } from "@/lib/showcase";
@@ -27,6 +28,8 @@ import { baseUrl, clearToken, enterDemoBase, exitDemoBase, isDemoBase } from "@/
 import { drawAllCharts } from "@/lib/charts";
 import { runtime } from "@/lib/runtime";
 import { getLastSeen, isSessionUnseen } from "@/lib/unread";
+import { createTalkGesture } from "@/lib/talk-gesture";
+import { openRecordSettings, taroRecorder, uploadTake, type MiniTake } from "@/lib/recorder-taro";
 
 interface Attachment {
   key: string;
@@ -45,6 +48,13 @@ const PROMPTS: { title: string; text: string }[] = [
   { title: "查证问题", text: "帮我查证一个技术问题，并给出信息来源" },
   { title: "整理写作", text: "帮我把下面的要点整理成一份简洁的周报：\n- 要点一\n- 要点二" },
 ];
+
+// Taro's BaseEventOrig does not declare `touches`, but every touch event
+// carries them. One helper keeps the cast out of the JSX.
+function touchY(e: unknown): number {
+  const touches = (e as { touches?: Array<{ clientY?: number }> } | null)?.touches;
+  return touches?.[0]?.clientY ?? 0;
+}
 
 export default function ChatPage() {
   const status = useChatStore((s) => s.status);
@@ -91,6 +101,101 @@ export default function ChatPage() {
   // transcript to the bottom.
   const [kbHeight, setKbHeight] = useState(0);
   const [scrollAnchor, setScrollAnchor] = useState(true);
+
+  // ── voice input (openspec: add-voice-input-mobile) ────────────────────────
+  // Hold to talk: press starts, release transcribes and appends to the draft,
+  // sliding up cancels. The five phases and every side effect come from the
+  // shared machine (@platform/core) — this page owns only the gesture and the
+  // rendering, so the transitions cannot drift from web/App.
+  const [voicePhase, setVoicePhase] = useState<"idle" | "recording" | "transcribing" | "error">("idle");
+  const [voiceMessage, setVoiceMessage] = useState("");
+  const [voiceNeedsSettings, setVoiceNeedsSettings] = useState(false);
+  const [recordSeconds, setRecordSeconds] = useState(0);
+  // The mic is gated on the SERVER's answer, not just on the recorder: a
+  // deployment with the lane disabled (or unconfigured) must show no entry.
+  const [voiceAvailable, setVoiceAvailable] = useState(false);
+  // Long recording owns the recorder while it runs; the hold-to-talk mic is
+  // muted meanwhile (one RecorderManager per mini program).
+  const [captureActive, setCaptureActive] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      try {
+        const res = await Taro.request({ url: `${baseUrl()}/api/voice/status`, header: authHeaders() });
+        const body = res.data as { available?: boolean };
+        if (alive) setVoiceAvailable(Boolean(body?.available));
+      } catch {
+        if (alive) setVoiceAvailable(false);
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  const voiceRef = useRef<VoiceRecorder<MiniTake> | null>(null);
+  if (voiceRef.current === null) {
+    voiceRef.current = new VoiceRecorder<MiniTake>({
+      adapter: taroRecorder(),
+      upload: (take) => uploadTake(take),
+      insert: (text) => {
+        const next = composeTranscript(draftRef.current, text);
+        // Never auto-send: the transcript only lands in the draft.
+        if (next !== null) setDraft(next);
+      },
+      // Refuse locally what would certainly 413 upstream (25 MB at 48 kbps is
+      // a bit over 60 minutes; the take auto-stops well before that).
+      preflight: (take) =>
+        voiceFitsUpload(take.durationMs, 48_000)
+          ? { ok: true }
+          : { ok: false, reason: "录音超过 25 MB 上限，请分段录制" },
+      autoStopMs: 600_000,
+      onPhase: (phase, failure) => {
+        setVoicePhase(phase === "requesting" ? "idle" : phase);
+        if (phase === "error") {
+          setVoiceMessage(failure?.message || "转写失败");
+          setVoiceNeedsSettings(failure?.code === "permission_denied");
+        } else if (phase !== "transcribing") {
+          setVoiceMessage("");
+          setVoiceNeedsSettings(false);
+        }
+      },
+    });
+  }
+  const gestureRef = useRef<ReturnType<typeof createTalkGesture> | null>(null);
+  if (gestureRef.current === null) {
+    gestureRef.current = createTalkGesture({
+      onStart: () => void voiceRef.current?.start(),
+      onStop: () => void voiceRef.current?.stop(),
+      onCancel: () => void voiceRef.current?.cancel(),
+    });
+  }
+  const gesture = gestureRef.current;
+  const voice = voiceRef.current;
+  const canRecord = voiceAvailable && voice.canRecord();
+
+  // Elapsed seconds while recording (the chip shows it; the platform cap is
+  // enforced by the adapter's `duration` option).
+  useEffect(() => {
+    if (voicePhase !== "recording") {
+      setRecordSeconds(0);
+      return;
+    }
+    const startedAt = Date.now();
+    const timer = setInterval(() => {
+      setRecordSeconds(Math.floor((Date.now() - startedAt) / 1000));
+    }, 500);
+    return () => clearInterval(timer);
+  }, [voicePhase]);
+
+  // Leaving the page mid-take releases the microphone and drops the take — the
+  // machine's cancel() is what stops an in-flight stop() from uploading.
+  useEffect(() => {
+    return () => {
+      void voiceRef.current?.cancel();
+    };
+  }, []);
   // ── outline navigation (add-chat-outline) ─────────────────────────────
   // jumpTarget: the turn id a tap is scrolling to; cleared after the scroll
   // settles so the same entry can be re-tapped. stickBottom: the stickiness
@@ -702,8 +807,43 @@ export default function ChatPage() {
         className="composer"
         style={kbHeight > 0 ? { paddingBottom: `${kbHeight + 8}px` } : undefined}
       >
+        {/* Voice states (add-voice-input-mobile): a recording pill with the
+            elapsed time and the cancel hint, a transcribing chip, and an honest
+            error chip that offers 去设置 when the permission was denied. */}
+        {voicePhase === "recording" ? (
+          <View className="voice-pill" aria-label="录音中">
+            <Text className="voice-pill-dot">●</Text>
+            <Text className="voice-pill-text">{recordSeconds}s · 松手结束，上滑取消</Text>
+          </View>
+        ) : null}
+        {voicePhase === "transcribing" ? (
+          <View className="voice-chip">
+            <Text className="voice-chip-text">转写中…</Text>
+          </View>
+        ) : null}
+        {voicePhase === "error" ? (
+          <View className="voice-chip voice-chip-error">
+            <Text className="voice-chip-text">{voiceMessage}</Text>
+            {voiceNeedsSettings ? (
+              <Text
+                className="voice-chip-action"
+                onClick={() => {
+                  void openRecordSettings();
+                }}
+              >
+                去设置
+              </Text>
+            ) : null}
+            <Text className="voice-chip-x" aria-label="关闭" onClick={() => voice.dismissError()}>
+              ✕
+            </Text>
+          </View>
+        ) : null}
         <View className="composer-card">
-          {attachments.length > 0 ? (
+          {/* Long recording (add-voice-capture-lane, 5.4): a minimal entry that
+              records 30s slices, shows one progress line, and merges on stop.
+              Gated on the same server answer as the mic. */}
+          <CaptureEntry available={voiceAvailable} onActiveChange={setCaptureActive} />          {attachments.length > 0 ? (
             <View className="chips">
               {attachments.map((a) => (
                 <View key={a.key} className={`chip chip-${a.state}`}>
@@ -738,6 +878,20 @@ export default function ChatPage() {
             }}
           />
           <View className="composer-actions">
+            {canRecord && !captureActive ? (
+              <View
+                className={`composer-mic${voicePhase === "recording" ? " composer-mic-active" : ""}${
+                  voicePhase === "transcribing" ? " composer-mic-busy" : ""
+                }`}
+                aria-label={voicePhase === "recording" ? "松手结束，上滑取消" : "按住说话"}
+                onTouchStart={(e) => gesture.begin(touchY(e))}
+                onTouchMove={(e) => gesture.move(touchY(e))}
+                onTouchEnd={() => gesture.end()}
+                onTouchCancel={() => gesture.cancel()}
+              >
+                <Text className="composer-mic-glyph">{voicePhase === "recording" ? "●" : "🎤"}</Text>
+              </View>
+            ) : null}
             <Text className="composer-attach" aria-label="添加附件" onClick={pickFile}>
               📎
             </Text>

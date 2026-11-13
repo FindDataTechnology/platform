@@ -28,6 +28,8 @@ import { createDutyRing } from "./duty-ring.js";
 import { createCellReportDoor, createDesiredFleetDoor } from "./cell-report.js";
 import { createFleetMachinesStore } from "./fleet-machines-store.js";
 import { registerFleetMachineRoutes } from "./fleet-machines-routes.js";
+import { createTeamDirectory, registerTeamDirectoryRoutes, cellCardSampler } from "./team-directory.js";
+import { cellIdFor } from "../server/team-card.js";
 import { rm } from "node:fs/promises";
 import { forwardedHeaders, machineHeaders, proxyHttp, proxyUpgrade } from "./proxy.js";
 import { decideMandateDoor, MANDATE_OWNER_HEADER, MANDATE_VERDICT_PATH } from "./mandate-door.js";
@@ -429,6 +431,35 @@ registerFleetMachineRoutes({
   machines: fleetMachinesStore,
   callerEmail: (req) => resolveUser(req)?.email ?? null,
   isAdmin: (req) => isAdminUser(resolveUser(req)),
+});
+
+// ── Cross-user team directory (openspec: add-agent-team-directory) ─────────
+// Read-only discovery. The truth lives in each cell (`team_cards`); the gateway
+// samples and projects, with a 60s TTL cache and stale-serve so a slow cell can
+// never make the directory slow. `cellIdFor(email)` is the hash the cell also
+// uses for its own id, so a deep link addresses the same cell on both sides
+// without exposing an owner's address.
+const teamDirectory = createTeamDirectory({
+  cells: () =>
+    [...registry.cells.values()]
+      .filter((cell) => cell.state === "running" && cell.port)
+      .map((cell) => ({ cellId: cellIdFor(cell.email), email: cell.email, port: cell.port })),
+  sampleCell: cellCardSampler({ secret: SECRET, secretHeader: GATEWAY_SECRET_HEADER }),
+});
+registerTeamDirectoryRoutes(app, {
+  directory: teamDirectory,
+  resolveUser,
+  rejectUnauthenticated,
+  // The call door (add-team-as-a2a-agent 6.1): :cellId is the same hash the
+  // directory publishes, so the caller can come straight from a card.
+  findCell: (publicId) => {
+    for (const cell of registry.cells.values()) {
+      if (cell.state !== "running" || !cell.port) continue;
+      if (cellIdFor(cell.email) === publicId) return cell;
+    }
+    return null;
+  },
+  secret: SECRET,
 });
 
 app.post("/api/app/pair", express.json(), async (req, res) => {

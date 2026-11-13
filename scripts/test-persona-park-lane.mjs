@@ -93,20 +93,6 @@ function parkCtx({ streaming = false } = {}) {
     // Fleet-tagged jobs MUST carry a model plan (113233eb / ledger E28): a round
     // that cannot resolve its post's model is a FAILED round, not a licence to
     // run on whatever is live. `fleetJob()` here carries sourceTag.fleetId, so
-    // without these two seams every case died inside normalizeModelForJob —
-    // before the park/fallback decision under test was ever reached (measured:
-    // `modeled={"ok":false,"err":"post model resolution unavailable …"}` right
-    // after the readiness gate). Same minimal shape as test-empty-turn-billing.
-    resolveFleetModel: async () => ({
-      memberId: "m-1",
-      candidates: [{ model: "declared-model" }],
-      explicitChain: false,
-      notices: [],
-      budgetBlocked: [],
-      effort: null,
-      contextBudget: null,
-    }),
-    switchModelTo: async () => ({ ok: true }),
     reserveRuntime: () => {
       ctx.reservations += 1;
       return () => {};
