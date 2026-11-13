@@ -1561,6 +1561,11 @@ export function buildClusterDigest({ clusterName, results, policy }) {
       lines.push(`- ${r.name}：${r.status === "skipped" ? `跳过——${r.reason}` : `失败——${r.error || "未知错误"}`}`);
     }
   }
+  // 这里的 `kind` 是本函数**自己写进 results 的载体标签**（persona = 走本地共享
+  // 运行时，见下方 results.push），审计官成员也走这条载体、记的也是 "persona"。
+  // 换成 isPersonaBackedTargetKind 反而会错：results 里永远不会有 kind ===
+  // "auditor"，那会写成"我管了审计官"却一次也匹配不到。
+  // persona-only: results 的 kind 是载标签，auditor 也记成 persona
   if (policy?.allowParallel && results.some((r) => r.kind === "persona" && r.status === "ok")) {
     lines.push("", "（并行策略下本地 persona 成员仍按序执行——共享运行时一次只能承载一个 persona；仅远端 a2a 成员真正并行。）");
   }
@@ -1851,6 +1856,8 @@ export function attachCronRunner(ctx, { runPersona = null, runA2a = null, runToo
     // round leaves no run instance, no handoffs, no settle behind it. The
     // inner gate in runPersonaTurn stays as the race fallback (bridge flapping
     // between this pre-gate and the turn itself records failed, honestly).
+    // persona-only: targetType 是载体判别（只有 cluster|a2a|tool|persona，
+    // 见 cron.js:646），审计官成员的 job 落在 persona 载体上，本比较已含它
     if (job.targetType === "persona" && job.sourceTag?.fleetId) {
       let ready;
       try {
