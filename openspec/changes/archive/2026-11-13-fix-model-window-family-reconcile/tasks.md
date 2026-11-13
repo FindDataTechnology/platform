@@ -54,6 +54,6 @@ c runner（**只读 tmpfs**，来自 Secret `agent-runner-llm`，`finddata`，8 
 ## 7. 出片与验收
 
 - [x] 7.1 让行判断：platform 在 15 分钟内被另一会话滚了三次（`f64c942`→`5bb18db`→`c8290b2`）⇒ **本轮不出片**，只做数据与代码落地
-- [ ] 7.2 GitOps 抬 tag → Argo Synced → 两台 1/1（等对方窗口结束；平台与 runner 两条线都要抬）
-- [ ] 7.3 出片后复核「dsh 消费的那份 `cordis.patch.yml` 里是 1000000」仍成立（数据已正确；出片是为了让读取侧自愈 + 面板不再写回 128k）
+- [x] 7.2 GitOps 抬 tag → Argo Synced → 三处 1/1。**实际落法**：platform 由并发会话抬到 `sha-daf47c5`（gitops `958d401`），我补抬两台 runner 到**同一片**（`sha-39f368f → sha-daf47c5`，gitops `ddd1c5f`，两文件各两处镜像引用）；三处同 tag 才不混跑。并集片 `sha-448b715`（= 本线 45 笔 + 候选线 17 笔）已铸好并中继到 ccr，留给那一线三处一起抬
+- [x] 7.3 出片后复核成立：两台 runner 上用 compose 同一写入器重生成后读回 `deepseek-v4.1-flash / contextWindow: 1000000`（其余 7 个未知家族仍 128000）——serving `packs-KkCie7NlrHluo4LiKPnn0w-spider-heal`、c `packs-i262i0TUwtF9WSLeX12COw-mission-planner`；platform 侧 `listUserProviders().modelMeta['deepseek-v4.1-flash'] = {contextWindow:1000000, maxTokens:32768}`（面板从这里预填，保存不再写回 128k）；片内 `grep -c effectiveModelMeta /app/llm-providers.js` = 4
 
