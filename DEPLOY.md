@@ -26,6 +26,23 @@ commit can point at either registry's image interchangeably.
 > 这不等于 job 不存在（可能挂在没进这几个 kubeconfig 的机器上），但「kept alive」这句
 > 在依赖它之前请先实测一次；别把兜底线算进发布可行路径。
 
+### 出片源是 `ship/pool-reclaim-20261113`，**不是**默认分支 `main`
+
+2026-11-13 实测三条分支的相对位置（`git rev-list --count`）：
+
+| 分支 | 相对发布线 | 最后提交 | 结论 |
+| --- | --- | --- | --- |
+| `ship/pool-reclaim-20261113` | — | 2026-11-13 | **发布源**（并集头 `d3aedca`） |
+| `main`（新默认分支） | 落后 77 / 领先 39 | 2026-11-13 | **已分叉**：带 CI 分片线那 39 条，缺发布线的 77 条 |
+| `deploy/prod-snapshot`（旧默认分支） | 落后 3642 | 2026-09-30 | 实质废弃 |
+
+分叉不是理论问题：机修的合并 `f2f5b7a87`、提卡与 locale 修复、`99665d267`（rootKey）
+**都不在 `main` 里**。默认分支是 `main` 只影响 PR 目标与网页默认视图；
+**任何出片（快照/镜像）都不得从默认分支起**，否则会把机修、提卡、rootKey 一起静默摘掉。
+
+出片前的自证（一条命令）：`git merge-base --is-ancestor <你打算出片的提交> <出片头> && echo in || echo OUT`
+——「OUT」就是这次会丢东西。把 `main` 与发布线收敛成一个头，需要一次显式并集合并（不是 rebase、不是硬推）。
+
 ---
 
 ## Architecture
