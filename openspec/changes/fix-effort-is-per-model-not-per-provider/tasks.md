@@ -18,7 +18,7 @@
 
 ## 4. 回归与上线
 
-- [ ] 4.1 `scripts/test-llm-client-family-table.mjs`、`scripts/test-worker-pool.mjs`、`scripts/test-fleet-carrier.mjs` 全绿
-- [ ] 4.2 出片并上线；线上 pod 内 `grep -c "effort-gate" /app/dsh-bridge.js` ≥1、生成的 profile 无路由级 `reasoning`、`node dsh-profile.js` 退出码 0
+- [x] 4.1 `scripts/test-llm-client-family-table.mjs` 3/3、`scripts/test-worker-pool.mjs` 28/28、`scripts/test-fleet-carrier.mjs` 15/15 全绿
+- [x] 4.2 出片并上线：快照 `ae35b44`（源 paas `af210de30`），ccr digest `sha256:835ed4f`（与 hkccr 同 digest）；四处引用同片（platform / platform-demo / agent-runner-serving / agent-runner-c）；pod 内实证 `effort-gate`=2、`#gateEffort(`=4、`lib/retry-policy.js` 在位、`resolvePersistedEffort`=2、`node dsh-profile.js` **exit 0**；目标 cell `2b043ce050ca134c` 的 profile 05:56Z 重建后路由级 `reasoning:` 归零
 - [ ] 4.3 次日观察 `standard` 那两条日更轮：不再出现 `does not support reasoning effort`
-- [ ] 4.4 `openspec validate fix-effort-is-per-model-not-per-provider --strict` 通过
+- [x] 4.4 `openspec validate fix-effort-is-per-model-not-per-provider --strict` 通过
