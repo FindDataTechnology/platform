@@ -3954,6 +3954,12 @@
       },
       "unset": "non défini",
       "notExecuted": "non exécuté"
+    },
+    "declaration": {
+      "title": "Déclaration du pack (ce qu'il demande)",
+      "degraded": "Impossible de lire le manifeste du pack",
+      "hint": "À distinguer du tableau de politique ci-dessous : celui-ci indique ce que le pack demande, le tableau ce qui est réellement stocké. « Non exécuté » : la déclaration existe mais aucun code ne l'applique.",
+      "unexecutedList": "Déclaré mais rien ne l'exécute : {{keys}}"
     }
   },
   "blueprints": {

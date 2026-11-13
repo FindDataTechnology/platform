@@ -160,17 +160,34 @@ JSON 提交给发布端点，校验错误原样返回。适合脚本化/批量�
 `agents[].memory_scope: private|shared` 继续有效，它是 `write.authority` 的简写，两者同时写且
 不一致会被拒收（`memory_authority_conflict`）。
 
-**`process` 里有两个键当前不会执行**：`promote_after` 与 `cold_after_days` 能声明、能解析、
-读面会显示它们，但这一版没有任何消费方（晋升车道没有「被看过几次」的计数，也没有淘汰面），
-所以读面把它们标成 `executed: false`。看到这个标记就是「写下了，但还没人执行它」——不要当成
-已经生效。
+**四轴里当前只有 `process.distill` 真有消费方。** 其余子键能声明、能解析、读面会显示它们，但这一版
+没有任何代码执行它们——所以读面把它们标成 `executed: false`。看到这个标记就是「写下了，但还没人
+执行它」，不要当成已经生效。这是 2026-11-13 逐条查代码后的实测表，不是推测：
+
+| 子键 | 有没有消费方 | 证据 |
+|---|---|---|
+| `process.distill` | **有** | fd-memory 调度器读 `d-<pack>` 根策略行：`distill: off` 之后不调 `/distill` |
+| `process.promote_after` | 无 | 晋升车道按 tier 与游标选页，没有「被看过几次」的逐页计数可作阈值 |
+| `process.cold_after_days` | 无 | 没有冷存/淘汰面 |
+| `store.home` | 无 | 成员物化时命名空间恒为 `d/<pack>/<agent>`，**不读** `home` |
+| `read.scope` / `read.budget` | 无 | 注入梯子读的是成员知识画像（cell 默认 + `fleets.knowledge_profile`），不读 pack 声明 |
+| `write.authority` | 无（设计如此） | 没有运行期闸；按规格它只由「正文纪律（`agents[].memory.guidance`）+ 清单校验」承载 |
+
+**`write.authority` 是特例，别读成「写了就会拦住」**：它表达的是「你的结论对别人算不算数」，
+落点是提示词里的纪律文本与发布校验，不是一个运行期开关。把它当成访问控制会失望。
 
 **`knowledge.memory` 与 `memory.read` 是同一个轴的两个写法**（老蓝图沿用前者）。两者都写时
 必须一致，不一致会被拒收而不是二选一。
 
-**去哪儿看生效值**：`GET /api/memory/policy?packId=<pack 的 id>` 返回每个子键四列
-（`declared` 声明值 / `inherited_from` 谁给的 / `effective` 生效值 / `executed` 有没有人在执行）
-外加 `not_executed` 清单——「写下了但没人执行」就在这张清单里，不用读代码。
+**去哪儿看生效值（两个面，别混）**：
+
+- `GET /api/memory/declaration?packId=<pack 的 id>` —— **pack 要求什么**。数据来自已安装的清单，
+  记忆服务挂了也照常出表；四个轴各一行四列（`declared` / `inherited_from` / `effective` /
+  `executed`）+ `not_executed` 清单。上面那张表里标「无」的行，在这里会看到 `executed: false`。
+- `GET /api/memory/policy?packId=<pack 的 id>` —— **记忆服务里实际存着什么**。只有 process 轴
+  （服务只实现这一轴），另外带 `stored_invalid`（带外坏行）。
+
+只看第二条会以为 pack 什么都没声明——因为服务从不存作者侧那三个轴，这正是要分成两个面的原因。
 
 **看到 `stored_invalid` 或某行带 `invalid` 就说明有坏行**：写入面会拒坏文档，所以坏行只可能
 来自带外（旧版本写的、手改的、从校验存在之前的备份恢复的）。未知键没有行可挂，只会出现在顶层

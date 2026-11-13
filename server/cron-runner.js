@@ -177,6 +177,43 @@ const EARLY_STOP_COMPACTIONS = 4;
 // Only fleet rounds stop early: a web chat is the human's turn and keeps its
 // full budget regardless of how often the runtime compacts.
 const EARLY_STOP_MIN_ELAPSED_MS = 60_000;
+
+// ── Budget soft stop (fix-turn-budget-soft-stop) ────────────────────────────
+// A fleet round that is still taking tool steps when it reaches a FRACTION of
+// its budget will almost never finish inside what is left. Measured 2026-11-13
+// (7 days, per-cell member_turn_events): the two busiest cells hold 263 and 32
+// `turn timed out` rows, avg 603-605s, with a MINIMUM equal to the budget
+// itself — nobody is "two seconds short" — and their detail is
+// `kind=turn_budget_exceeded` with 10-28 tool steps and no compactions, against
+// `ok` rounds averaging 163-191s. Two rounds whose budget had been raised to 14
+// minutes still died at 840s, so raising the wall rescues nobody; it only holds
+// the shared child longer.
+//
+// What is actually lost is the tail: the round has gathered a dozen-plus steps
+// of evidence and files nothing, because the salvage lane used to answer only to
+// context pressure. Stopping at the ratio hands the remaining budget to that
+// lane, frees the slot ~120s earlier, and keeps the worst case identical to
+// today's (still failed, still one bounded follow-up asking for the report).
+const SOFT_STOP_DEFAULT_RATIO = 0.8;
+
+export function softStopEnabled() {
+  return process.env.FLEET_BUDGET_SOFT_STOP !== "0";
+}
+
+// The band exists so a mistyped 0 (soft stop immediately) or 1 (no soft stop at
+// all, i.e. a silent disable with no switch) cannot happen by accident.
+export function resolveSoftStopRatio(raw = SOFT_STOP_DEFAULT_RATIO) {
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 0.5 || n > 0.95) return SOFT_STOP_DEFAULT_RATIO;
+  return n;
+}
+
+export function resolveSoftStopMs(budgetMs, ratio = SOFT_STOP_DEFAULT_RATIO) {
+  const budget = Number(budgetMs);
+  if (!Number.isFinite(budget) || budget <= 0) return null;
+  const ms = Math.round(budget * resolveSoftStopRatio(ratio));
+  return ms > 0 ? ms : null;
+}
 // The wrap-up lane's own budget (fix-fleet-output-salvage D2): 90s proved too
 // short — the one live salvage attempt returned nothing. A session that just
 // compacted eight times needs room to emit one short call. Still hard-bounded so
@@ -220,7 +257,7 @@ export function waitForIdle(ctx, timeoutMs) {
 // while the mirror rows land under the stable host session — the fleet round
 // rotation prompts the child under a per-round id and mirrors into `cron-<id>`.
 // Exported for the delegation aggregator and the worker pool.
-export function collectTurn(ctx, sessionId, timeoutMs, activeTurns, collectors = ctx.sessionCollectors, mirrorSessionId = sessionId, { earlyStop = false, earlyStopAfterMs = EARLY_STOP_MIN_ELAPSED_MS, cancelSession = null } = {}) {
+export function collectTurn(ctx, sessionId, timeoutMs, activeTurns, collectors = ctx.sessionCollectors, mirrorSessionId = sessionId, { earlyStop = false, earlyStopAfterMs = EARLY_STOP_MIN_ELAPSED_MS, softStopRatio = null, cancelSession = null } = {}) {
   const collected = new Promise((resolve, reject) => {
     let text = "";
     let error = null;
@@ -249,9 +286,17 @@ export function collectTurn(ctx, sessionId, timeoutMs, activeTurns, collectors =
     let firstInputTokens = null;
     // 早停的"到点复判"定时器（见 maybeEarlyStop）。
     let earlyStopTimer = null;
+    // 预算软停定时器（见 softStop）。与早停同一条骨架：取消 + 失败收口 + 收尾补报。
+    let softStopTimer = null;
+    // Idempotent settlement: the wall timer, the early stop, the soft stop and
+    // an owner abort can all fire for one turn — the first winner decides.
+    let settled = false;
     const settle = (fn, arg) => {
+      if (settled) return;
+      settled = true;
       clearTimeout(timer);
       if (earlyStopTimer) clearTimeout(earlyStopTimer);
+      if (softStopTimer) clearTimeout(softStopTimer);
       collectors.delete(sessionId);
       activeTurns.delete(sessionId);
       // This lane's turn just closed — the shared child may be free now
@@ -283,6 +328,36 @@ export function collectTurn(ctx, sessionId, timeoutMs, activeTurns, collectors =
       () => settle(reject, timeoutError(toolBlocks, startedAtMs, Date.now(), { compactions, hasOutput: Boolean(text), reported, contextWindow, inputTokens: lastInputTokens })),
       timeoutMs,
     );
+    // Budget soft stop (fix-turn-budget-soft-stop): same skeleton as the
+    // compaction early stop — cancel natively, settle as a failure, let the
+    // salvage lane ask for the report — but triggered by the clock instead of a
+    // storm. Fleet rounds only (`earlyStop` is the fleet marker both lanes pass),
+    // so a human turn keeps its whole budget.
+    const softStopMs = earlyStop && softStopEnabled() ? resolveSoftStopMs(timeoutMs, softStopRatio) : null;
+    if (softStopMs) {
+      softStopTimer = setTimeout(() => {
+        if (settled) return;
+        const cancel = typeof cancelSession === "function"
+          ? cancelSession
+          : (sid) => ctx.dshBridge?.cancelSession?.(sid);
+        try { cancel(sessionId)?.catch?.(() => {}); } catch { /* best effort */ }
+        const err = timeoutError(toolBlocks, startedAtMs, Date.now(), { compactions, hasOutput: Boolean(text), reported, contextWindow, inputTokens: lastInputTokens });
+        // Named, because "this round never got its budget" and "this round was
+        // stopped on purpose to salvage it" are different operator stories.
+        err.message = `turn stopped early — budget soft stop (${Math.round((Date.now() - startedAtMs) / 1000)}s of ${Math.round(timeoutMs / 1000)}s)`;
+        err.earlyStop = true;
+        err.detail = {
+          ...err.detail,
+          budgetSoftStop: true,
+          elapsedMs: Date.now() - startedAtMs,
+          steps: toolBlocks.length,
+          budgetMs: timeoutMs,
+          softStopAtMs: softStopMs,
+        };
+        settle(reject, err);
+      }, softStopMs);
+      softStopTimer.unref?.();
+    }
     // 早停判定（唯一入口）。
     //
     // 原实现只在 `compaction/start` 事件里判，且要求「计数到阈值」与「已跑够
@@ -683,8 +758,14 @@ export function markPartialUsage(detail, usage) {
   return { ...detail, usagePartial: true };
 }
 
-export function shouldSalvageReport(detail, { interrupted = false, isFleet = false } = {}) {  // Pressure in EITHER shape: compaction-storm timeout or runtime overflow.
-  return detail?.contextPressure === true
+export function shouldSalvageReport(detail, { interrupted = false, isFleet = false } = {}) {
+  // Two shapes name "the round could not finish": a compaction storm (which
+  // covers overflow too) and, since fix-turn-budget-soft-stop, a budget soft
+  // stop. The lane's real question is "did it file a report?" — `hasOutput` is
+  // NOT the test (live 2026-11-08: five pressure-killed rounds had produced text
+  // and still landed nothing). Pressure was only ever the shape we could detect.
+  const couldNotFinish = detail?.contextPressure === true || detail?.budgetSoftStop === true;
+  return couldNotFinish
     // The round did not file its report. `hasOutput` is NOT the test: live
     // 2026-11-08 showed five pressure-killed rounds that had produced text and
     // still landed nothing — the lane stayed silent exactly where it was needed.
@@ -722,7 +803,19 @@ export async function attributeFailureAndSalvage(ctx, {
   toolResults = null,
   priorCacheRead = null,
 } = {}) {
-  let detail = contextPressureDetail(error, {
+  // A turn that already attributed ITSELF keeps its detail
+  // (fix-turn-budget-soft-stop): a budget soft stop carries no compactions and
+  // no overflow, so `contextPressureDetail` returns null for it — re-deriving
+  // here would both drop the `budgetSoftStop` marker the ledger needs and skip
+  // the salvage lane entirely, i.e. the feature would exist and do nothing.
+  const carried = error?.detail?.budgetSoftStop === true
+    ? {
+        ...error.detail,
+        reported: error.detail.reported === true || reported === true,
+        hasOutput: Boolean(text) || error.detail.hasOutput === true,
+      }
+    : null;
+  let detail = carried ?? contextPressureDetail(error, {
     compactions,
     reported,
     hasOutput: Boolean(text),

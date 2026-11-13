@@ -3954,6 +3954,12 @@
       },
       "unset": "not set",
       "notExecuted": "not executed"
+    },
+    "declaration": {
+      "title": "Pack declaration (what it asks for)",
+      "degraded": "Could not read this pack's manifest",
+      "hint": "Separate from the policy table below: this answers what the pack asks for; the table answers what is actually stored. “Not executed” means the declaration exists but no code in this version acts on it.",
+      "unexecutedList": "Declared but nothing executes it: {{keys}}"
     }
   },
   "blueprints": {

@@ -6,7 +6,34 @@
 // fd-memory 现状全同，本层只做身份解析与透传，不再多建一套查询语言。
 
 import { cellMemoryConfig, personTokenFor } from "@finddatatechnology/yongyi-client";
+import * as dbModule from "../../db.js";
+import { memoryRows, unexecutedMemory } from "../../lib/pack-memory.js";
 import { packMemoryRootKey } from "../../lib/pack-memory-policy.js";
+
+/**
+ * The declaration a preview must show, with `knowledge.memory` folded in as the
+ * `read` axis when `memory.read` is absent.
+ *
+ * Both spellings name the same axis (spec: "knowledge.memory 是 read 轴的等价写法").
+ * Publish/install already refuse a manifest where both speak and disagree, so this
+ * only has to handle the "one of them spoke" case — and it must not invent values:
+ * `enabled: false` is the old spelling of `scope: "off"`, and nothing else maps.
+ */
+function declarationFor(manifest) {
+  const decl = manifest?.memory && typeof manifest.memory === "object" ? { ...manifest.memory } : {};
+  if (!decl.read) {
+    const legacy = manifest?.knowledge?.memory;
+    if (legacy && typeof legacy === "object") {
+      const read = {};
+      if (legacy.enabled === false) read.scope = "off";
+      else if (typeof legacy.scope === "string") read.scope = legacy.scope;
+      if (Number.isInteger(legacy.budget)) read.budget = legacy.budget;
+      if (Object.keys(read).length) decl.read = read;
+    }
+  }
+  return decl;
+}
+
 
 function intParam(v, def, min, max) {
   const n = Number(v);
@@ -16,6 +43,11 @@ function intParam(v, def, min, max) {
 
 export function registerMemoryRoutes(ctx) {
   const { app } = ctx;
+  // Injection seam for the declaration preview: an ESM namespace object cannot be
+  // monkeypatched, and a test that had to install a real pack into a real DB would
+  // be testing the fixture, not this route. Absent ⇒ the real store
+  // (same pattern as `deps.syncMemoryPolicy` in fleet-provisioner).
+  const getInstalledPack = typeof ctx?.getInstalledPack === "function" ? ctx.getInstalledPack : dbModule.getInstalledPack;
 
   // GET /api/memory/entries — owner 范围（person 令牌，fd-memory 侧按 scope
   // 解析本人 root）。same 原生语义：agent 令牌不入此面。
@@ -194,6 +226,53 @@ export function registerMemoryRoutes(ctx) {
       } finally {
         clearTimeout(timer);
       }
+    } catch (err) {
+      return res.status(503).json({ error: String(err?.message ?? err), code: "memory_unavailable" });
+    }
+  });
+
+  // GET /api/memory/declaration?packId=<id> — 四轴声明预览
+  // （fix-memory-axes-executed-truth / pack-memory-declaration「四列读面」）
+  //
+  // 与上一条 `/api/memory/policy` 分工明确：**这条回答「pack 要求什么」，那条回答
+  // 「记忆服务里存着什么」**。两者不能混成一份响应，理由有两条：
+  //   · 预览的数据来自**已安装的 manifest**，记忆服务挂掉也必须照常出表——把两者
+  //     绑在一起，服务一坏预览就变成一张全默认的表，那会被读成「这个 pack 什么都没声明」。
+  //   · process 轴的两个来源会不一致（pack 声明 vs 服务里实际存的行），混在一起后
+  //     没人能分清「声明了没生效」与「生效值来自上一层」。
+  //
+  // 边界与 policy 读面同一条：只收 `packId`，根键由 `packMemoryRootKey()` 推出；
+  // 调用方给 `rootKey` 一律忽略——让它指定「写进谁的 store」就等于绕过 pack 边界。
+  //
+  // `executed` 只在能指出消费方时为 true：本版本只有 `process.distill` 有消费方，
+  // 三个作者侧轴（store/read/write）与 promote_after/cold_after_days 都如实标未执行。
+  app.get("/api/memory/declaration", async (req, res) => {
+    try {
+      if (!req.user?.email) return res.status(401).json({ error: "未登录", code: "unauthenticated" });
+      const packId = typeof req.query?.packId === "string" ? req.query.packId.trim() : "";
+      const rootKey = packMemoryRootKey(packId);
+      if (!rootKey) {
+        return res.status(400).json({
+          error: "packId 缺失或形状非法（字母数字_-，1-64 字符）",
+          code: "pack_id_invalid",
+        });
+      }
+      const installed = getInstalledPack(packId);
+      if (!installed?.manifest) {
+        // 不返回一张全默认的表：那与「声明了默认值」逐字同形，正是本变更要消灭的
+        // 「看起来正常」。
+        return res.status(404).json({ error: `pack '${packId}' is not installed here`, code: "pack_not_installed" });
+      }
+      const rows = memoryRows([["pack", declarationFor(installed.manifest)]]);
+      return res.json({
+        packId,
+        version: installed.version ?? null,
+        policy_root: rootKey,
+        scope: "pack",
+        source: "declaration",
+        rows,
+        not_executed: unexecutedMemory(rows),
+      });
     } catch (err) {
       return res.status(503).json({ error: String(err?.message ?? err), code: "memory_unavailable" });
     }

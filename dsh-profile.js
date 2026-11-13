@@ -140,18 +140,17 @@ export function effortLevels(reasoningEfforts) {
   return reasoningEfforts && typeof reasoningEfforts === "object" ? Object.keys(reasoningEfforts) : [];
 }
 
-// Persisted per-provider thinking level (`llm.effort.<provider>` in the prefs
-// table). Read here rather than passed in so every writeLlmProfile() caller —
-// including the runtime model refresh — reproduces the choice.
-async function persistedEffort(providerId) {
-  try {
-    const db = await import("./db.js");
-    if (!db.isDbReady()) return null;
-    return db.getPreference(`llm.effort.${providerId}`) || null;
-  } catch {
-    return null;
-  }
-}
+// NO provider-level effort reader here any more
+// (fix-effort-is-per-model-not-per-provider). The thinking level used to be
+// read from `llm.effort.<provider>` and projected onto the route as
+// `providers.<id>.reasoning`; that made one model's level the default for every
+// model on the route — pi-ai applies a route-level `reasoning` while ASSEMBLING
+// each request, before any runtime guard can see it. Live consequence
+// (2026-11-13, cell 2b043ce050ca134c): `reasoning: high` sat on `volces` next to
+// `cohere/north-mini-code:free` declared `reasoningEfforts: false`, so the
+// `standard` post died on every daily fire with `does not support reasoning
+// effort "high"`. The level now rides a model SELECTION (dsh-bridge gates it
+// through server/effort-gate.js) and is persisted per model.
 
 // Normalize an LLM baseURL to include the API-version path (OpenAI convention).
 // dsh's bundled pi-ai builds the request URL as `${baseURL}/chat/completions`; a
@@ -186,28 +185,17 @@ export async function effectiveVolcesRoute() {
   return { models, baseURL, hasOverride: Boolean(override) };
 }
 
-// Resilience contract baseline (add-llm-retry-resilience, ADR-0016): every
-// generated route retries transient model-request failures with bounded
-// backoff. The fallback bucket (PI_AI_ERROR) must be in the set because the
-// adapter classifies by failure-text patterns — a gateway whose rejection
-// wording defeats the patterns (sub2api's "Concurrency limit exceeded for
-// user" carries neither "429" nor "rate limit") lands there, and an
-// unrecognized error that produced no durable content is still transient.
-// Bound: 5 attempts, 1s→15s exponential, 20% jitter. Shared with
-// llm-providers.js (single source, no copies).
-export const RETRY_POLICY = Object.freeze({
-  mode: "normal",
-  maxRetries: 5,
-  retryableCodes: [
-    "EMPTY_RESPONSE",
-    "RATE_LIMIT",
-    "SERVER",
-    "TIMEOUT",
-    "TRANSPORT",
-    "PI_AI_ERROR",
-  ],
-  backoff: { initialDelayMs: 1000, maxDelayMs: 15000, jitterRatio: 0.2 },
-});
+// Resilience contract baseline (add-llm-retry-resilience, ADR-0016). The
+// definition lives in `lib/retry-policy.js` — a LEAF module — and is
+// re-exported here so `dshProfile.RETRY_POLICY` keeps working for callers.
+// It cannot live in this file: llm-providers.js needs it, and this module
+// imports llm-providers.js lazily while carrying a top-level await (the
+// self-check at the bottom), which makes it an ASYNC module. An edge
+// llm-providers → dsh-profile then deadlocks whenever this file IS the entry
+// point — see the leaf's header for the full mechanism.
+import { RETRY_POLICY } from "./lib/retry-policy.js";
+
+export { RETRY_POLICY };
 
 // Build the llm-pi-ai providers dict + a flat {id,name,provider} model list from
 // host env. No Volces key → empty providers (dormant); chat stays non-functional
@@ -220,7 +208,6 @@ export const RETRY_POLICY = Object.freeze({
 export async function buildLlmProfile({
   llmApiKey = process.env.LLM_API_KEY?.trim(),
   llmBaseUrl = process.env.LLM_BASE_URL || "https://ark.cn-beijing.volces.com/api/coding/v3",
-  efforts = null,
 } = {}) {
   const providers = {};
   const models = [];
@@ -282,8 +269,10 @@ export async function buildLlmProfile({
     }
   }
 
-  // Project the persisted thinking level onto each route (dsh reads effort
-  // per-provider, not per-model — design D1).
+  // NO `p.reasoning` HERE — deliberately, and load-bearing. A thinking level
+  // belongs to ONE model; a route hosts many, and they do not share the
+  // capability. Writing it here promoted it to a route default that pi-ai
+  // applied to every model of the route.
   //
   // `compat` states what pi-ai cannot infer: it reads wire compatibility from
   // the provider id and baseURL, and a private gateway's URL tells it nothing,
@@ -291,9 +280,7 @@ export async function buildLlmProfile({
   // OpenAI-compatible gateway. Route-level switches skip models whose protocol
   // does not take them (model-level ones would fail resolution), so this is
   // safe to apply to every route regardless of `api`.
-  for (const [id, p] of Object.entries(providers)) {
-    const level = efforts ? efforts[id] : await persistedEffort(id);
-    if (level) p.reasoning = level;
+  for (const [, p] of Object.entries(providers)) {
     // pi-ai sends `role: "developer"` to reasoning models; gateways that
     // predate it answer 400 "invalid value: `developer`". `false` keeps `system`.
     p.compat = { supportsDeveloperRole: false, ...p.compat };
@@ -3298,6 +3285,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   // Scoped self-check DB: set BEFORE dotenv and before anything imports
   // db.js, so the pack-scope section below never touches the developer's
   // real database even when .env points DB_PATH at it.
+  // A self-check that only console.asserts cannot fail a build (assertions log,
+  // the process still exits 0). `check` throws, so the guard is a GATE.
+  const check = (cond, message) => {
+    if (!cond) throw new Error(`[dsh-profile] self-check FAILED: ${message}`);
+  };
   const selfCheckDb = join(tmpdir(), `dsh-profile-selfcheck-${process.pid}.db`);
   process.env.DB_PATH = selfCheckDb;
   try { (await import("dotenv")).config(); } catch { /* .env optional for the self-check */ }
@@ -3308,15 +3300,20 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   if (Object.keys(providers).length === 0) console.log("OK (dormant — graceful-degrade path)");
   else if (models.some((m) => VOLCES_MODELS.some((v) => v.id === m.id))) console.log("OK volces route declared");
   else console.log("FAIL: no volces models despite LLM_API_KEY set");
-  // Thinking-level round-trip: an explicit effort lands as provider-level
-  // `reasoning`, and a deepseek model declares its selectable levels.
+  // Thinking-level contract (fix-effort-is-per-model-not-per-provider): the
+  // level must NOT land as provider-level `reasoning` — that is what applied it
+  // to non-reasoning models on the same route. This assertion used to check the
+  // OPPOSITE (`reasoning === "high"`), i.e. the guard was pinning the defect.
   if (providers.volces) {
-    const { providers: p2 } = await buildLlmProfile({ efforts: { volces: "high" } });
+    const { providers: p2 } = await buildLlmProfile();
     const yamlDoc = yaml.load(yaml.dump({ "llm-pi-ai": { providers: p2 } }))["llm-pi-ai"].providers;
     const ds = yamlDoc.volces.models.find((m) => m.id.startsWith("deepseek-v4"));
-    console.assert(yamlDoc.volces.reasoning === "high", "reasoning level did not round-trip");
-    console.assert(ds && Object.keys(ds.reasoningEfforts).includes("high"), "deepseek model missing reasoningEfforts");
-    console.assert(
+    check(
+      yamlDoc.volces.reasoning === undefined,
+      "a route-level `reasoning` is back — it would be applied to non-reasoning models on this route",
+    );
+    check(ds && Object.keys(ds.reasoningEfforts).includes("high"), "deepseek model missing reasoningEfforts");
+    check(
       yamlDoc.volces.models.find((m) => m.id.startsWith("glm"))?.reasoningEfforts === false,
       "non-reasoning model should declare false",
     );
@@ -3350,8 +3347,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   {
     const rows = composePresetRows(catalogEntryPersona({ id: "pack-demo", name: "合同审查官", description: "法律-合同包对话入口", tags: ["法律", "合同"] }));
     const personaRow = rows.find((r) => r?.id === "persona");
-    console.assert(personaRow?.config?.prefix?.includes("合同审查官"), "composed preset lost its persona");
-    console.assert(rows.some((r) => r?.id === "tool-ask-user"), "the ask tool rides every composed preset");
+    check(personaRow?.config?.prefix?.includes("合同审查官"), "composed preset lost its persona");
+    check(rows.some((r) => r?.id === "tool-ask-user"), "the ask tool rides every composed preset");
     console.log("OK catalog agent preset composes (persona prefix swapped, ask tool intact)");
   }
 
@@ -3389,17 +3386,17 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
 
     // 1) shipped preset ⇒ full; 2) pack preset ⇒ focused with the pack's set.
     const shippedScope = await deriveScope("standard");
-    console.assert(shippedScope.packId === null, "shipped preset must derive full");
+    check(shippedScope.packId === null, "shipped preset must derive full");
     const focusedScope = await deriveScope(AGENT_ID);
-    console.assert(focusedScope.packId === PACK_ID, "pack preset must derive focused");
-    console.assert(focusedScope.packId && JSON.stringify(focusedScope.mcpKeep) === JSON.stringify(["scope-ref-server"]), "pack MCP refs carry into mcpKeep");
-    console.assert(focusedScope.skillsDir === sm.packSkillsRoot(PACK_ID), "pack skills root carries into the scope");
+    check(focusedScope.packId === PACK_ID, "pack preset must derive focused");
+    check(focusedScope.packId && JSON.stringify(focusedScope.mcpKeep) === JSON.stringify(["scope-ref-server"]), "pack MCP refs carry into mcpKeep");
+    check(focusedScope.skillsDir === sm.packSkillsRoot(PACK_ID), "pack skills root carries into the scope");
     console.log("OK deriveScope: shipped=full, pack preset=focused");
 
     // 3) uninstalled pack self-heals to full; re-seed for the patch writers.
     db.deleteInstalledPack(PACK_ID);
     const healedScope = await deriveScope(AGENT_ID);
-    console.assert(healedScope.packId === null, "a preset whose pack was uninstalled must derive full");
+    check(healedScope.packId === null, "a preset whose pack was uninstalled must derive full");
     console.log("OK deriveScope: uninstalled pack self-heals to full");
     seedPack();
 
@@ -3410,11 +3407,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     };
     const fullMcp = await writeMcpPatch();
     const fullServers = fullMcp ? serverNames(fullMcp) : [];
-    console.assert(fullServers.includes("scope-extra"), "full mode lists the DB server");
+    check(fullServers.includes("scope-extra"), "full mode lists the DB server");
     const focusedMcp = await writeMcpPatch({ agentPreset: AGENT_ID });
     const focusedServers = focusedMcp ? serverNames(focusedMcp) : [];
-    console.assert(!focusedServers.includes("scope-extra"), "focused mode drops the non-baseline DB server");
-    console.assert(!focusedServers.includes("scope-ref-server"), "an uninstalled pack ref intersects to nothing");
+    check(!focusedServers.includes("scope-extra"), "focused mode drops the non-baseline DB server");
+    check(!focusedServers.includes("scope-ref-server"), "an uninstalled pack ref intersects to nothing");
     console.log(`OK mcp patch: full=[${fullServers.join(",")}] focused=[${focusedServers.join(",")}]`);
 
     // Skills patch under both modes: focused = baseline + pack root (no user
@@ -3424,16 +3421,16 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       return yaml.load(readFileSync(p, "utf8"))[0].config.customSkillDirs.map((d) => resolve(d));
     };
     const focusedDirs = await dirListOf({ agentPreset: AGENT_ID });
-    console.assert(!focusedDirs.includes(resolve(sm.MATERIALIZE_DIR)), "focused mode omits the user skills root");
-    console.assert(focusedDirs.includes(resolve(sm.packSkillsRoot(PACK_ID))), "focused mode lists the pack root");
+    check(!focusedDirs.includes(resolve(sm.MATERIALIZE_DIR)), "focused mode omits the user skills root");
+    check(focusedDirs.includes(resolve(sm.packSkillsRoot(PACK_ID))), "focused mode lists the pack root");
     const fullDirs = await dirListOf({});
-    console.assert(fullDirs.includes(resolve(sm.MATERIALIZE_DIR)), "full mode lists the user skills root");
-    console.assert(fullDirs.includes(resolve(sm.packSkillsRoot(PACK_ID))), "full mode lists the pack root");
+    check(fullDirs.includes(resolve(sm.MATERIALIZE_DIR)), "full mode lists the user skills root");
+    check(fullDirs.includes(resolve(sm.packSkillsRoot(PACK_ID))), "full mode lists the pack root");
     console.log(`OK skills patch: focused roots=${focusedDirs.length} full roots=${fullDirs.length}`);
 
     // Pack persona carries the focus note; a non-pack persona does not.
-    console.assert(catalogEntryPersona({ id: AGENT_ID, name: "自检官", packId: PACK_ID }).includes("聚焦模式"), "pack persona must carry the focus note");
-    console.assert(!catalogEntryPersona({ id: AGENT_ID, name: "自检官" }).includes("聚焦模式"), "non-pack persona must not");
+    check(catalogEntryPersona({ id: AGENT_ID, name: "自检官", packId: PACK_ID }).includes("聚焦模式"), "pack persona must carry the focus note");
+    check(!catalogEntryPersona({ id: AGENT_ID, name: "自检官" }).includes("聚焦模式"), "non-pack persona must not");
     console.log("OK catalog persona focus note");
 
     // Cleanup: no self-check pack root or DB survives. (There is no preset DIR
@@ -3441,11 +3438,21 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     // the old `rmSync(presetDir, …)` named a variable this script never declared
     // and would have thrown on every self-check run.)
     sm.removePackSkills(PACK_ID);
+    // The self-check registers its own catalog agent above, which lands a row in
+    // the preset overlay. Drop the definition AND rewrite the overlay, otherwise
+    // $DSH_HOME keeps a preset pointing at an agent that never existed.
+    const defsBefore = catalogPresetDefinitions();
+    const keptDefs = defsBefore.filter((d) => d.entryId !== AGENT_ID);
+    if (keptDefs.length !== defsBefore.length) {
+      catalogPresetDefs = keptDefs;
+      atomicWriteTextSync(CATALOG_PRESET_DEFS_PATH, `${JSON.stringify(keptDefs, null, 2)}\n`);
+    }
     extensionStore.removeMcpServer("scope-extra");
     db.deleteInstalledPack(PACK_ID);
     // Leave the conventional full-mode patches behind.
     await writeMcpPatch();
     await writeSkillsPatch({});
+    await writePresetsPatch();
     for (const suffix of ["", "-wal", "-shm"]) {
       try { rmSync(selfCheckDb + suffix, { force: true }); } catch { /* best-effort */ }
     }

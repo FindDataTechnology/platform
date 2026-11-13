@@ -3954,6 +3954,12 @@
       },
       "unset": "未声明",
       "notExecuted": "未执行"
+    },
+    "declaration": {
+      "title": "pack 声明（要求什么）",
+      "degraded": "读不到该 pack 的清单",
+      "hint": "与下方「记忆声明」分开看：这里回答 pack 要求什么，下方回答记忆服务里存着什么。标「未执行」= 声明了但这一版没有代码执行它。",
+      "unexecutedList": "声明了但无人执行：{{keys}}"
     }
   },
   "blueprints": {

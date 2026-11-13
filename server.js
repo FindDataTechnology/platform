@@ -80,6 +80,7 @@ import { maybeStartKfSyncJob } from "./server/archive/kf/scheduler.js";
 import { getKfDatabase } from "./server/archive/kf/db.js";
 import { createSkillEvolutionRoutes } from "./server/skill-evolution-routes.js";
 import { createPersonaEvolutionRoutes } from "./server/persona-evolution-routes.js";
+import { resolvePersistedEffort } from "./server/effort-gate.js";
 import { getFleetDatabase } from "./server/routes/fleets-db.js";
 import { registerTeamCardRoutes } from "./server/routes/team-cards.js";
 import { reconcileAllFleets, deriveMemberStatus } from "./server/fleet-reconcile.js";
@@ -940,8 +941,20 @@ async function initDshAgent() {
     if (boundModel) console.log(`[dsh] cell binding: starting on ${provider}/${model}`);
     // Restore the persisted thinking level, but only if this model still
     // declares it (writeLlmProfile already projected it into settings.yaml).
-    const savedEffort = ctx.db.getPreference(`llm.effort.${provider}`) || null;
-    ctx.currentEffort = savedEffort && (pick.reasoningEfforts || []).includes(savedEffort) ? savedEffort : null;
+    // Per-model read with a one-shot migration of the legacy provider-wide row
+    // (fix-effort-is-per-model-not-per-provider). One rule, one implementation:
+    // server/effort-gate.js — the inline copy that used to live here was one of
+    // several places that could drift, and a provider-wide level is what made
+    // one model's choice the default for every model on the route.
+    const restored = resolvePersistedEffort({
+      provider,
+      model,
+      declaredEfforts: pick.reasoningEfforts || [],
+      get: (k) => ctx.db.getPreference(k),
+      set: (k, v) => ctx.db.setPreference(k, v),
+    });
+    ctx.currentEffort = restored.level;
+    if (restored.migrated) console.log(`[dsh] migrated thinking level "${restored.level}" to ${provider}/${model}`);
   } else {
     console.warn("[dsh] no LLM keys configured; chat non-functional (static + REST still served)");
   }

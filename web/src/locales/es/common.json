@@ -3954,6 +3954,12 @@
       },
       "unset": "sin definir",
       "notExecuted": "no ejecutado"
+    },
+    "declaration": {
+      "title": "Declaración del pack (qué pide)",
+      "degraded": "No se pudo leer el manifiesto del pack",
+      "hint": "Distinto de la tabla de política de abajo: esta responde qué pide el pack; la tabla, qué hay realmente guardado. «Sin ejecutar» significa que la declaración existe pero ningún código la aplica.",
+      "unexecutedList": "Declarado pero nada lo ejecuta: {{keys}}"
     }
   },
   "blueprints": {
