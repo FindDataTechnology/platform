@@ -130,3 +130,27 @@ GitOps f345c98（四份清单 7 处同片，Argo all-services-prod Synced/Succee
    gitee 有了，而 Argo 盯的是 gitee。判据只认 `git ls-remote gitee refs/heads/main`；
    同一次 push 的第二条 "Everything up-to-date" 是 GitHub 侧噪声。另：`Synced/Healthy` 可能是**上一笔**的
    假绿，判据是 `status.sync.revision` 等于自己的提交（必要时打 `argocd.argoproj.io/refresh=normal`）。
+
+### 6.2 的软件侧已在生产真跑通过（2026-11-14）
+
+真机项本身（两台手机 + 两个麦克风 + 两个人）仍是人工，但它下面那一半——「登录用户能不能真的开会、
+加入、读到如实的读面、结束后被拒」——已经用生产账号在生产上跑通，不必等设备：
+
+`e2e/live-meeting-capture.spec.js`（`@live`，复用 `live-zhiyu-embed.spec.js` 的 Logto 登录夹具），
+对着 `https://platform.finddatatech.cloud` 连跑两轮均通过（39.0s / 42.8s）：
+
+1. `POST /api/zhiyu/rooms` 建房 → `POST /api/zhiyu/rooms/:id/meetings` 得 **201**、`status:"open"`、
+   `roomId` 与所建房间一致；
+2. 同一个用户连加两次：先 `created:true`、后 **`created:false`** 且 `memberRef` 与第一次相同
+   ——「一人一路」是幂等而不是每次新起一路；
+3. `GET /api/zhiyu/meetings/:id` 自报 **`orderBasis:"arrival"`**，`participants/delivered/awaitingConfirmation` 齐全；
+4. `POST .../end` 后 `status:"ended"`，再次 `join` 得 **409 `meeting_not_open`**（硬门，不是提示）。
+
+**两个必须记下的环境坑**：
+- `e2e/live-helpers.js` 的 `LIVE_SERVICE_URL` 默认值是 `http://23.144.68.246:30950`，**该 NodePort 已不通**
+  （`ERR_CONNECTION_TIMED_OUT`）。跑 live 必须显式给 `LIVE_SERVICE_URL=https://platform.finddatatech.cloud`，
+  否则测试根本没打到应用，红得像代码坏了。
+- 凭据只从被 gitignore 的 `paas/.env` 注入（`PAAS_TEST_IDENTIFIER` / `PAAS_TEST_PASSWORD`），不进仓库、不打印。
+
+**仍未验的那一半**：两路真实音频、两个人、两次「结束一路」→ 房间收到两条消息且各派给本人团队。
+这需要设备与人，CI 与无头浏览器都顶不了。
