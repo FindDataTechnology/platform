@@ -7,7 +7,8 @@
 //                              │
 //                              ├─► .yizpack      (existing container, unchanged)
 //                              ├─► dsh bundle    (npm package: skills/ + presets/)
-//                              └─► desktop preset manifest ({bundles:[{file, sha256}]})
+//                              ├─► desktop preset manifest ({bundles:[{file, sha256}]})
+//                              └─► Agent Plugins 1.0 package (plugin.json + skills/ + mcp.json)
 //
 // Why an IR at all (design D1): three adapters reading the manifest directly
 // would each carry their own "what may leave" rule, and the safest rule is the
@@ -284,6 +285,8 @@ export function droppedSections(manifest) {
 
 import { createHash } from "node:crypto";
 
+import { skillDirectoryName, slugFromName } from "../lib/pack-identity.js";
+
 const sha256 = (buf) => createHash("sha256").update(buf).digest("hex");
 
 /**
@@ -340,11 +343,10 @@ export function toDshBundle(ir) {
       2,
     )}\n`;
   }
-  const slug =
-    String(ir.displayMeta.name || "pack")
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "") || "pack";
+  // One definition of "a pack name as an id" (lib/pack-identity.js): the dsh
+  // envelope and the plugin-package envelope both derive from it, so a change to
+  // the rule lands in both or neither.
+  const slug = slugFromName(ir.displayMeta.name || "pack") || "pack";
   const packageJson = {
     name: `@pack/${slug}`,
     version: `0.${ir.displayMeta.version}.0`,
@@ -357,6 +359,132 @@ export function toDshBundle(ir) {
     files: ["skills", "presets"],
   };
   return { files, packageJson };
+}
+
+/**
+ * Agent Plugins 1.0 envelope (openspec: add-pack-raven-export). A data-only
+ * directory another harness can load: `plugin.json` + `skills/<name>/SKILL.md` +
+ * `mcp.json` + a note saying what this target cannot carry.
+ *
+ * It takes the IR, like `toDshBundle` does, and for the same reason stated at the
+ * top of this file: the boundary is decided once, above. An envelope that read the
+ * raw manifest would re-open the question "what may leave" in a fourth place.
+ *
+ * What it does NOT carry: `personas`. The format has no role layer — a skill is
+ * text, and "which agent runs it with which tool face" belongs to the host. That
+ * is reported (returned and written into the package), never silently dropped:
+ * a user who installs the package and finds no roles must be able to read why.
+ *
+ * @param {object} ir  output of `projectManifestToIR`
+ * @returns {{ files: Record<string,string>, packageName: string, notProjected: Array<{field: string, reason: string}> }}
+ */
+export function toAgentPluginsPackage(ir) {
+  const packageName = slugFromName(ir.displayMeta?.name || "pack") || "pack";
+  const notProjected = [
+    {
+      field: "personas",
+      reason:
+        "This format has no role/persona layer: a skill is loaded as text, and the " +
+        "notion of which agent runs it with which tool face lives in the host. " +
+        "Roles stay on the FindData side.",
+    },
+  ];
+
+  const files = {};
+  const skillDirs = new Map();
+  for (const skill of ir.skills) {
+    const dir = skillDirectoryName(skill.name);
+    // `Desk` and `desk` are both legal names and would become one directory on a
+    // case-insensitive filesystem — one body would vanish. Fail with both source
+    // names; a suffixed directory could no longer be mapped back to its skill.
+    if (skillDirs.has(dir)) {
+      throw Object.assign(
+        new Error(
+          `skills '${skillDirs.get(dir)}' and '${skill.name}' both normalize to directory '${dir}'`,
+        ),
+        { code: "projection_skill_dir_collision" },
+      );
+    }
+    skillDirs.set(dir, skill.name);
+
+    files[`skills/${dir}/SKILL.md`] = skillFile(skill);
+    for (const [rel, body] of Object.entries(skill.files ?? {})) {
+      files[`skills/${dir}/${String(rel).replace(/^\.?\//, "")}`] = String(body);
+    }
+  }
+
+  const mcpServers = {};
+  const reverse = [];
+  for (const ref of ir.mcpRefs) {
+    const name = `${packageName}__${ref.registryName}`;
+    mcpServers[name] = {
+      registryName: ref.registryName,
+      ...(ref.allowTools ? { allowTools: ref.allowTools } : {}),
+      ...(ref.fullSurface ? { fullSurface: true } : {}),
+      ...(ref.fullSurfaceReason ? { fullSurfaceReason: ref.fullSurfaceReason } : {}),
+    };
+    reverse.push({ name, registryName: ref.registryName });
+  }
+  files["mcp.json"] = `${JSON.stringify({ mcpServers }, null, 2)}\n`;
+
+  files["plugin.json"] = `${JSON.stringify(
+    {
+      name: packageName,
+      version: String(ir.displayMeta?.version ?? 1),
+      description: ir.displayMeta?.description ?? "",
+      skills: [...skillDirs.entries()].map(([dir, sourceName]) => {
+        const skill = ir.skills.find((s) => s.name === sourceName);
+        return { name: dir, sourceName, description: skill?.description ?? "" };
+      }),
+      // FindData's own bookkeeping. The format is data-only and defines none of
+      // these; design D5 records the bet that a host ignores unknown keys, and
+      // NOT-PROJECTED.md carries the same information in prose so the bet is
+      // never the only copy.
+      "x-finddata": {
+        sourceFormat: "finddata-pack-projection-ir",
+        packageName,
+        mcpServers: reverse,
+        notProjected,
+        ...(ir.displayMeta?.tags ? { tags: ir.displayMeta.tags } : {}),
+        ...(ir.displayMeta?.i18n ? { i18n: ir.displayMeta.i18n } : {}),
+        dshCompat: ir.dshCompat,
+      },
+    },
+    null,
+    2,
+  )}\n`;
+
+  files["NOT-PROJECTED.md"] = renderNotProjected(ir, packageName, notProjected);
+  return { files, packageName, notProjected };
+}
+
+function renderNotProjected(ir, packageName, notProjected) {
+  const roleCount = Array.isArray(ir.personas) ? ir.personas.length : 0;
+  const lines = [
+    `# Not projected: ${ir.displayMeta?.name ?? packageName}`,
+    "",
+    "This package was exported from a FindData pack. The Agent Plugins format is",
+    "data-only, so some of the pack's content has no place to land here.",
+    "",
+  ];
+  for (const entry of notProjected) {
+    lines.push(`## \`${entry.field}\``, "", entry.reason, "");
+    if (entry.field === "personas") {
+      lines.push(
+        roleCount > 0
+          ? `角色在此目标下不投影：本包带有 ${roleCount} 个角色，宿主侧不会出现它们。`
+          : "角色在此目标下不投影：本包没有声明角色，因此这项不产生差异。",
+        "",
+      );
+    }
+  }
+  lines.push(
+    "Machine-readable form of this list: `plugin.json` → `x-finddata.notProjected`.",
+    "",
+    `Package: \`${packageName}\``,
+    "",
+  );
+  return lines.join("\n");
 }
 
 /**
