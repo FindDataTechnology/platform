@@ -122,6 +122,64 @@ D4**，diarization 只可能产生 `inferred`（需确认），不可能升到 `
 的纪律冲突（这类模型输出的就是概率归属）；二是本机/集群要多背一个 GPU 级依赖；三是它解决的
 是一个「按流归属」已经能正确解决的产品问题。
 
+**产品形态已定（2026-11-13）**：走「分路为主 + 会前一次性参与者确认」，即两件都做，但不是
+并列的两条独立方案——
+
+- 参与者会前在确认页把自己的**采集流**绑到自己的身份（逐人一路），归属因此是
+  `bound`（席位已绑定）或 `session`（本场声明），音频之前证据就成立。
+- **只有一路麦的混录**：一句「我是张三」只能证明*这间房*是谁，证明不了*哪一句*是谁。没有
+  分段也没有声纹时，它**不可能**产出按人归属——所以该场景如实落 `anonymous` →
+  `needs_confirmation`，而不是把混录里的每句话都记到那个开口的人头上（那是最坏的一种猜：
+  它看起来有依据）。
+- 因此「混录 + 开口锚点」不作为可交付路径存在；设计上留的位置只有 D4 的
+  `inferred`（需确认），而本件不生产 `inferred`。
+
+### D9 — 生产房间没有团队实体，归属靠 `on_behalf_of` 翻译；入房消息自带本路证据
+
+实测（2026-11-13）：`zy_room_members` 没有 `owner_member_id`，也没有任何 teams 表——
+`decideAddressee` 假定的「某成员拥有某团队」在生产房间里**不存在**。房间里真实存在的是
+`kind='user'` 的行（`ref` = 人）与 `kind='agent'|'facade'` 的行（席位，`on_behalf_of` = 其主人）；
+`store.js` 已用这条 join 做过同一件事（「facade/agent seat they own」）。
+
+因此接线不是「传一个参数」，而是一层**翻译**：
+
+- `voiceRoute` 收到的 `agents` 是席位。把席位翻译成 router 认的 `roomTeams`：
+  `ownerMemberId = seat.onBehalfOf`，`id/ref/display` 原样。归属分支于是按「这个人自己的席位」
+  命中，`resolveSeat` 再按 `id` 回到同一个席位——**router 一行不改**。
+- 可调性沿用房间既有口径：`state==='active'`，且 facade 在 `presence==='listening'`（主人已接管）
+  时不可调。这正是旧广播路径的排除规则；翻译层若不一致，「归属派发」会比「广播」更容易叫醒一个
+  已经被人接管的面孔。
+
+**入房消息自带本路证据（新契约）**：路由是按**消息**决策的，采集却是一份多人文档，所以归属的
+粒度必须等于入房消息的粒度——一条消息只描述一个人说的话。采集归并 SHALL 在入房消息上带
+`meta.capture = { streamId, mode, declaredMemberId?, seatOwnerMemberId? }`。
+没有这个字段的消息（打字消息、agent 事件、本契约之前写的行）一律**不受影响**：`voiceRoute`
+返回 `null`，room-router 照旧走既有广播。
+
+**为什么把「没有证据就返回 null」写成硬约束**：它让本件**先上线而零行为变化**——采集链路落
+`meta.capture` 之前，这段接线是死代码，不可能改变任何现存房间的投递。
+
+### D10 — 与 `add-voice-capture-lane` 的合并点：分段必须穿过 `transcribeBuffer`
+
+实测（2026-11-13，读该件未提交的 `server/routes/voice.js`）：采集链路任务 1.2 把转写转发抽成了
+`transcribeBuffer({buffer,mime,filename,config,keyInfo,ctx})`，**里面写死 `response_format: "json"`**，
+返回 `{ ok, text, keySource }`；而本件的第 2 组把开关与归一放在**路由处理函数**里。两者改的是同一段
+代码，合并必然冲突，且两种错合各有一个坏结局：
+
+- **保留 `transcribeBuffer` 原样** → 路由算出 `diarize` 却没人接，分段在采集路径被**静默丢掉**。
+  这正是本件存在的理由（「上游给了分段却在这一层被丢」），只是换了个位置复发。
+- **丢掉 `transcribeBuffer`** → 采集链路失去共用函数，重新长出第二份错误词表。
+
+**唯一正确的合并形状**：`transcribeBuffer({ ..., wantSegments })` 返回
+`{ ok, text, segments?, degraded?, keySource }`——`normalizeSegments` 在里面，`response_format`
+随 `wantSegments` 选；路由只在 `wantSegments` 为真时把 `segments`/`degraded` 铺进响应。
+采集分片调用一律传 `wantSegments: true`，并接受「全是 UNKNOWN + `degraded.reason`」这个合法结果
+（词元今天就是这样，见附录 A）。
+
+**判据（合并后必须能红）**：让采集分片用双人音频跑一遍，若 `segments` 里 `speaker` 全为
+`UNKNOWN` 而 `degraded.reason` **缺失**，说明退化成了「没请求」，不是「上游没有」——两者在
+响应里必须可区分，这条就是防错合的探针。
+
 
 ## Risks / Trade-offs
 

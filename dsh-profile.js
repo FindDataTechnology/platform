@@ -225,13 +225,30 @@ export async function buildLlmProfile({
   const providers = {};
   const models = [];
 
+  // User-managed providers (Models page) + their family-table resolver. The
+  // import is lazy to avoid a module-eval cycle (llm-providers imports only
+  // paths.js); hoisted to the top so the env route's metadata resolves through
+  // the same table as the user routes.
+  let userLlm = null;
+  try {
+    userLlm = await import("./llm-providers.js");
+  } catch (e) {
+    console.warn(`[dsh-profile] user providers unavailable: ${e?.message || e}`);
+  }
+  // A stored conservative default is not a declaration — resolve it to the
+  // family value before dsh meters against it (fix-model-window-family-reconcile).
+  const resolveMeta = (m) => {
+    const meta = userLlm?.effectiveModelMeta?.(m);
+    return meta ? { ...m, ...meta } : m;
+  };
+
   if (llmApiKey) {
     const route = "volces";
     const effective = await effectiveVolcesRoute();
     // An operator base-URL override outranks everything; without one the
     // caller's parameter (the env seed) keeps its meaning (D2 precedence).
     const override = effective.hasOverride;
-    const volcesModels = effective.models;
+    const volcesModels = effective.models.map(resolveMeta);
     providers[route] = {
       retryPolicy: { ...RETRY_POLICY, backoff: { ...RETRY_POLICY.backoff } },
       apiKeyEnv: "LLM_API_KEY",
@@ -254,15 +271,15 @@ export async function buildLlmProfile({
     }
   }
 
-  // Merge user-managed providers (Models page). Imported lazily to avoid a
-  // cycle (llm-providers imports only paths.js).
-  try {
-    const userLlm = await import("./llm-providers.js");
-    const { providers: userProviders, models: userModels } = userLlm.buildUserProviderEntries();
-    Object.assign(providers, userProviders);
-    models.push(...userModels);
-  } catch (e) {
-    console.warn(`[dsh-profile] user providers unavailable: ${e?.message || e}`);
+  // Merge user-managed providers (Models page) with the env route.
+  if (userLlm) {
+    try {
+      const { providers: userProviders, models: userModels } = userLlm.buildUserProviderEntries();
+      Object.assign(providers, userProviders);
+      models.push(...userModels);
+    } catch (e) {
+      console.warn(`[dsh-profile] user providers unavailable: ${e?.message || e}`);
+    }
   }
 
   // Project the persisted thinking level onto each route (dsh reads effort
@@ -1794,7 +1811,7 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
 //      pre-change whole-account view, byte-for-byte).
 // Dirs reuse targetPaths' { dshHome, profileName } contract (the same
 // parameterization writeToolFilterPatch takes).
-export async function writeMemberMcpPatch({ personaPreset, memoryToken = null, libraryCollections = [], faceForPreset = null, ...writeOpts } = {}) {
+export async function writeMemberMcpPatch({ personaPreset, memoryToken = null, libraryCollections = [], faceForPreset = null, fleetIdentity = null, ...writeOpts } = {}) {
   // `faceForPreset` is this function's own input, never the base writer's —
   // destructured out above so it cannot leak into writeMcpPatch's options.
   const patchPath = await writeMcpPatch({ ...writeOpts });
@@ -1834,7 +1851,13 @@ export async function writeMemberMcpPatch({ personaPreset, memoryToken = null, l
     console.warn(`[dsh-profile] member trim skipped (${e?.message || e}); keeping the full composition`);
     trimmed = insert;
   }
-  const out = applyMemberOverrides(trimmed, { memoryToken, libraryCollections, memoryUrl: writeOpts.mcpOverlay?.fd_memory_url ?? null });
+  const out = applyMemberOverrides(trimmed, {
+    memoryToken,
+    libraryCollections,
+    memoryUrl: writeOpts.mcpOverlay?.fd_memory_url ?? null,
+    // 2.1：岗位身份写进该成员自己的 patch（persona 也带上，服务端要用它做一致性校验）。
+    fleetIdentity: fleetIdentity ? { ...fleetIdentity, persona: fleetIdentity.persona ?? personaPreset } : null,
+  });
   const memberPatch = join(memberDir, "mcp.patch.yml");
   atomicWriteTextSync(memberPatch, yaml.dump([{ insert: out }]));
   console.log(`[dsh-profile] member patch for ${personaPreset}: ${out.length} server(s) → ${memberPatch}`);
@@ -1853,9 +1876,38 @@ export async function writeMemberMcpPatch({ personaPreset, memoryToken = null, l
 // is what makes the member patch self-sufficient — the base writer only adds
 // the person row when the person mount resolves, which is orthogonal to
 // whether the member's own memory face exists.
-export function applyMemberOverrides(insert, { memoryToken = null, libraryCollections = [], memoryUrl = null } = {}) {
+export function applyMemberOverrides(insert, { memoryToken = null, libraryCollections = [], memoryUrl = null, fleetIdentity = null } = {}) {
   const ids = libraryCollections.map((c) => String(c).replace(/^library:/, "")).filter(Boolean);
   const hasMemoryRow = insert.some((e) => e?.config?.serverName === "fd-memory");
+  // 岗位身份随 patch 走（fix-report-attribution-concurrency 2.1）：报数归属需要一个
+  // **服务端写入**的坐标，而不是让模型在工具参数里自报。这份 patch 是那个 worker
+  // 私有的，它读到的只能是自己的身份 ⇒ 伪造成别人做不到（与 fd-memory 的成员令牌
+  // 同一条信任边界）。没有身份时**不写空值**：缺坐标 ⇒ bridge 不自报 ⇒ 服务端按
+  // 并发规则诚实拒收；带着空坐标冒充比拒收更坏。
+  //
+  // 通道是 headers 不是 env（2026-11-12 生产实测修正）：`fleet` 在
+  // SHARED_SATELLITE_SERVERS 里，全 cell 只由 mcp-satellite-host 起**一份** stdio
+  // 子进程，client 配置里的 env 没有任何进程会继承（实测三个 fleet-mcp.js 子进程的
+  // FLEET_MCP_* 全为 0，报数照旧按"唯一在飞回合"归因）。headers 是这一类
+  // streamable-http 行的已证通道（同 patch 里 facet-market 的 Authorization 就走它），
+  // 由中继逐请求读出来带进 tools/call。
+  // env 仍写一份：设计上"成员级 env 的卫星必须逐 runtime 起"，若将来把 fleet 从
+  // 共享名单里摘出去改成 stdio，这一条自动生效，不必再改一次。
+  const hasFleetIdentity = Boolean(fleetIdentity?.fleetId && fleetIdentity?.memberId);
+  const fleetEnv = hasFleetIdentity
+    ? {
+        FLEET_MCP_FLEET_ID: String(fleetIdentity.fleetId),
+        FLEET_MCP_MEMBER_ID: String(fleetIdentity.memberId),
+        ...(fleetIdentity.persona ? { FLEET_MCP_PERSONA: String(fleetIdentity.persona) } : {}),
+      }
+    : null;
+  const fleetHeaders = hasFleetIdentity
+    ? {
+        "X-Fleet-Fleet-Id": String(fleetIdentity.fleetId),
+        "X-Fleet-Member-Id": String(fleetIdentity.memberId),
+        ...(fleetIdentity.persona ? { "X-Fleet-Persona": String(fleetIdentity.persona) } : {}),
+      }
+    : null;
   let out = insert
     .filter((e) => !(e?.config?.serverName === "fd-memory" && (!memoryToken || hasMemoryRow === false && memoryToken)))
     .map((e) => {
@@ -1864,6 +1916,16 @@ export function applyMemberOverrides(insert, { memoryToken = null, libraryCollec
       }
       if (e?.config?.serverName === "library" && ids.length > 0) {
         return { ...e, config: { ...e.config, env: { ...(e.config.env ?? {}), LIBRARY_COLLECTIONS: ids.join(",") } } };
+      }
+      if (e?.config?.serverName === "fleet" && fleetEnv) {
+        return {
+          ...e,
+          config: {
+            ...e.config,
+            env: { ...(e.config.env ?? {}), ...fleetEnv },
+            headers: { ...(e.config.headers ?? {}), ...fleetHeaders },
+          },
+        };
       }
       return e;
     });

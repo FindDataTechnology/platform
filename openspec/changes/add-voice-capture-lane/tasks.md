@@ -1,5 +1,27 @@
 ## 1. 数据与转发复用
 
+> **⚠ 21/22 不等于可归档（2026-11-13 实测，`add-speaker-attribution` 复查时发现；2026-11-13 复核数字）**：本件的代码
+> **在本仓没有任何 ref 上**。`server/voice-capture.js`、`scripts/test-voice-capture-{chunks,merge,budget,web,e2e,mobile}.mjs`、
+> `web/src/lib/capture-api.ts`、`packages/core/src/voice-capture-slices.ts` 等 12 个路径只以**未跟踪文件**
+> 存在于主工作树 `/Users/chengsishi/finddata/paas`（2026-11-12 08:57–09:33）；另有 7 个已跟踪文件带采集相关改动，
+> 但脏改动远大于采集本身（`miniapp/src/pages/chat/index.tsx` 改 158 行仅 1 行相关、`server/routes/voice.js` 改 573 行
+> 仅 18 行相关），无法整文件搬运。**归档前置件：这批文件先入库。**
+> 已做保底备份（`~/fd-backups/capture-lane-20261113/untracked.tar.gz` + `tracked-files.patch`，可还原已验）。
+> **工作树真实形状（别再引用 `git status | wc -l`）**：`5076` 总数里 **`4807` 是被跟踪的生成目录
+> `graphify-out/cache/ast/**` 的删除**（`graphify update` 会清它），真实信号只有 **71 个 ` M` + 198 个 `??`**。
+> 「脏项 > 10 即活线」这条判据在本仓会被那 4807 项永久触发——判「活线」请数 ` M`，别数总数。
+>
+> **2026-11-13 补：合线不影响本件的阻塞**。出片候选线 `bdc4e8400`（落地线 `e0b14f535` + 线上源
+> `dd2b9db19`）合完后，上面那 12 个路径在树上**仍然不存在**（合并没有把它们带进来——它们从未被提交过），
+> 所以本件依旧只差「入库」这一步，不差合线。
+>
+> **同日订正（把「12 个路径」换成逐文件读数）**：在候选线 `8ee55b044` 上核对盘上 11 个采集文件，
+> **2 个已经入库**——`packages/core/src/voice-capture-slices.ts`、`scripts/test-voice-capture-mobile.mjs`
+> （blob 与盘上一致）；**9 个仍缺失**——`server/voice-capture.js`、
+> `scripts/test-voice-capture-{budget,chunks,e2e,merge,slices,web}.mjs`、`web/src/lib/capture-api.ts`、
+> `web/src/components/voice/CaptureSession.tsx`。阻塞因此是「9 个文件 + 7 个已跟踪文件的混住改动」，
+> 不是「整件都在外面」。
+
 - [x] 1.1 新增 `server/voice-capture.js` 两表（`voice_captures`、`voice_capture_chunks`，后者带 `UNIQUE(capture_id, seq)`），验证=连续启动两次不报错，`PRAGMA table_info` 列出全部列，重复插入同 (capture, seq) 被唯一约束拒绝
 - [x] 1.2 把 `server/routes/voice.js` 的转写转发抽成可复用函数（`transcribeBuffer({buffer, mime, filename})`），验证=既有 `voice-lane` 测试全绿，输入框语音的请求体与服务端响应逐字节一致（改动前后抓包对比）
 - [x] 1.3 采集端点 `POST /api/voice/captures`、`POST /:id/chunks`、`GET /:id`、`POST /:id/finish`、`POST /:id/abandon`，验证=`scripts/test-voice-capture-chunks.mjs` 覆盖五条路径的成功与错误码

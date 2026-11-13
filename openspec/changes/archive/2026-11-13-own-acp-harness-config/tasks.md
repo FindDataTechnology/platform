@@ -63,3 +63,21 @@
    走生产 registry 路径 + 必须调 Bash 工具 + 假钥反例。本 change 的 3.1/3.2 就是这么验的。
 4. 观察方法留下：`/health` 的 agents 数组按 path 认席位；`meter.jsonl` 认真实回合（含 ok/tokens/durationMs）；
    ACP 席位可以从 `/data/ws/*/.claude` 是否存在反向确认它是否真的被物化过。
+
+## 7. 已知窄缝（2026-11-13 记，**未修**，随下一片带上）
+
+同节点所有 ACP 席位共用**一份**配置目录（线上实测 `CLAUDE_CONFIG_DIR=/data/.claude-acp`，
+serving 上已有 2 个 ACP 工作区），而 `ownAcpConfigDir` 的写入是
+`writeFileSync(file, …, {mode:0o600})` + `chmodSync` —— 先截断再写，**不是原子替换**。
+
+会产生什么：两个席位同时 spawn，或一个在写、另一个孩子的 harness 正在读，读者可能拿到被截断的
+JSON ⇒ 那个孩子读不到 `model` ⇒ 又回到本文档 §11.4 那个 503 形态，而日志里只有上游错误。
+
+为什么现在没炸：线上**没有 ACP 席位**（见 §6），写入在稳态下是 no-op（内容一致就不写）。
+它只在「token 换了 / 模型改了之后，同节点多个 ACP 席位同时冷启」那一瞬才有窗口——而这正是
+轮换当天如果线上有 ACP 席位就会踩到的形状。
+
+修法（很小）：写同目录临时文件 → `renameSync` 原子替换（rename 同文件系统内原子），chmod 作用在
+临时文件上或 rename 后立刻 chmod。不要用 `copyFileSync` 覆盖（同样非原子）。
+验收：注入法——两个并发 spawn 各读一次，断言每一份读到的都是完整 JSON（先证明能红：
+把实现换回 `writeFileSync` 时该用例必须间歇性失败）。
