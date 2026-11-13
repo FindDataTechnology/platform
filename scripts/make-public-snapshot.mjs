@@ -90,6 +90,54 @@ if (!process.env.SNAPSHOT_SKIP_LINE_CHECK && REF === "HEAD") {
     process.exit(guard.status ?? 1);
   }
 }
+
+// ─── Branch freshness (the two 2026-11-12 outages) ───────────────────────────
+// Both production incidents that night shared one cause: the image was cut from
+// a FEATURE BRANCH that was behind main, so the snapshot silently carried
+// pre-main code. One shipped a manager.js importing a symbol compose.js no
+// longer lacked (crash-loop on both runners); the other shipped acp.js WITHOUT
+// main's session/request_permission answer (every ACP tool call hung).
+//
+// Cutting an image is a claim about what production will run, and it can only be
+// true if the branch already contains main's server-side code. So: refuse when
+// main has commits touching the shipped code trees that HEAD does not.
+//   • docs/openspec are exempt — they ship as documentation, not behaviour.
+//   • --allow-behind-main exists for the deliberate case (building an old ref to
+//     reproduce something); it prints the same list and proceeds.
+//   • No origin/main in this checkout → skip with a note (offline clones).
+const SHIPPED_TREES = ["agent-runner", "lib", "server", "gateway", "web/src", "miniapp", "facet", "db.js", "server.js", "task-engine", "cron", "pack-store", "dsh-bridge"];
+if (!process.env.SNAPSHOT_SKIP_FRESHNESS_CHECK && !args.includes("--allow-behind-main")) {
+  const hasMain = spawnSync("git", ["rev-parse", "--verify", "--quiet", "origin/main^{commit}"], { cwd: REPO_ROOT });
+  if (hasMain.status !== 0) {
+    console.log("freshness  ⊘ no origin/main in this checkout — skipped (offline clone?)");
+  } else {
+    const behind = execFileSync("git", ["rev-list", "--count", `${REF_SHA}..origin/main`, "--", ...SHIPPED_TREES], {
+      cwd: REPO_ROOT,
+      encoding: "utf8",
+    }).trim();
+    if (behind === "0") {
+      console.log("freshness  ✓ HEAD contains main's shipped code (agent-runner/lib/server/gateway/web/miniapp…)");
+    } else {
+      const list = execFileSync("git", ["log", "--oneline", `${REF_SHA}..origin/main`, "--", ...SHIPPED_TREES], {
+        cwd: REPO_ROOT,
+        encoding: "utf8",
+      })
+        .trim()
+        .split("\n")
+        .slice(0, 10)
+        .join("\n  ");
+      console.error(
+        `\n✗ this branch is ${behind} commit(s) BEHIND origin/main in the shipped code trees:\n  ${list}\n\n` +
+          "  Cutting an image from here would ship pre-main code — exactly how both runners crash-looped\n" +
+          "  on 2026-11-12 and how the ACP permission gate went missing from a release.\n" +
+          "  Fix: `git merge origin/main` (or rebase), re-run; then re-run the suites that cover the merge.\n" +
+          "  Deliberate exception: --allow-behind-main (e.g. reproducing an old ref).",
+      );
+      process.exit(1);
+    }
+  }
+}
+
 const outRel = relative(REPO_ROOT, OUT);
 if (outRel.startsWith("..") || !outRel.startsWith("dist-opensource")) {
   // rm -rf safety: this script only ever replaces paths under dist-opensource/.
@@ -723,7 +771,14 @@ try {
   }
 
   console.log(
-    `\n✓ snapshot ready: ${OUT}\n  next: follow docs/opensource-release.md §发布.`,
+    `\n✓ snapshot ready: ${OUT}\n` +
+      // A snapshot pushed to the IMAGE MIRROR must first regain the workflow
+      // this generator deliberately excludes — a force push otherwise deletes
+      // the mirror's only publish path, silently (lost three times; openspec
+      // seed-mirror-workflows). The open-source release destination needs no
+      // such step, so the hint names both.
+      `  next (open-source release): follow docs/opensource-release.md §发布.\n` +
+      `  next (image mirror):        node scripts/seed-mirror-workflows.mjs ${OUT}  → then push --force mirror main.`,
   );
 } catch (err) {
   rmSync(tmp, { recursive: true, force: true });
