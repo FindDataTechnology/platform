@@ -27,7 +27,7 @@ const SECRET_HEADER = "x-cloud-gateway-secret";
 let app;
 let server;
 let base;
-/** cell behaviour switch: "modern" | "old" */
+/** cell behaviour switch: "modern" | "modern404" | "old" */
 let cellMode = "modern";
 const seen = [];
 
@@ -46,6 +46,15 @@ before(async () => {
       if (cellMode === "old") {
         res.writeHead(404, { "content-type": "text/html; charset=utf-8" });
         return res.end("<html><body>Cannot POST /api/teams/cs-team/a2a</body></html>");
+      }
+      // A MODERN cell's own JSON refusal: the gateway must pass this through
+      // untouched instead of rewriting it as not_serving. Behaves as a mode of
+      // the same server on purpose — re-listening on the same port between
+      // tests loses the race against keep-alive sockets on slower runners
+      // (measured on CI, Node 25: the fetch threw and the door answered 502).
+      if (cellMode === "modern404") {
+        res.writeHead(404, { "content-type": "application/json" });
+        return res.end(JSON.stringify({ jsonrpc: "2.0", id: 1, error: { code: -32020, data: { code: "not_found" } } }));
       }
       res.writeHead(200, { "content-type": "text/event-stream" });
       res.write(`event: message\ndata: {"ok":true}\n\n`);
@@ -155,17 +164,9 @@ test("a cell without the door answers not_serving, not a 500", async () => {
 });
 
 test("a modern cell's own 404 (JSON) is passed through untouched", async () => {
-  cellMode = "modern";
-  cellServer.close();
-  // Re-point the fake cell to answer the team's own JSON refusal.
-  cellServer = http.createServer((req, res) => {
-    req.resume();
-    res.writeHead(404, { "content-type": "application/json" });
-    res.end(JSON.stringify({ jsonrpc: "2.0", id: 1, error: { code: -32020, data: { code: "not_found" } } }));
-  });
-  await new Promise((resolve) => cellServer.listen(cellPort, "127.0.0.1", resolve));
-
+  cellMode = "modern404";
   const res = await call();
   assert.equal(res.status, 404, "a team-level 404 must not be rewritten into not_serving");
   assert.equal(JSON.parse(res.text).error.data.code, "not_found");
+  cellMode = "modern";
 });
