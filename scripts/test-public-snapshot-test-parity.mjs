@@ -27,7 +27,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync, existsSync, statSync } from "node:fs";
+import { readFileSync, readdirSync, existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -58,12 +58,14 @@ function blockLiterals(src, name) {
 // 那种树上本闸不可判：显式 skip 并写明原因，不让它变成「扫了 0 条所以绿」。
 const BUILDER_HERE = existsSync(BUILDER);
 const builderSrc = BUILDER_HERE ? readFileSync(BUILDER, "utf8") : "";
-const EXCLUDE_PATHS = new Set(blockLiterals(builderSrc, "EXCLUDE_PATHS"));
-const PREFIXES = [
-  ...blockLiterals(builderSrc, "EXCLUDE_PREFIXES"),
-  ...blockLiterals(builderSrc, "EXCLUDE_PREFIXES_EXTRA"),
-];
-const GLOBS = blockLiterals(builderSrc, "EXCLUDE_GLOBS").map((g) => {
+// 解析必须在 builder 缺席时**不执行**：解析失败是 assert 抛错，而模块顶层的抛错会让
+// 整个文件在公开快照里变成"测试文件加载失败"——本闸自己的第一次出片就这么红的
+// （2026-11-14，镜像仓 shard 5/8）。缺席时下面两个用例整体 skip。
+const EXCLUDE_PATHS = BUILDER_HERE ? new Set(blockLiterals(builderSrc, "EXCLUDE_PATHS")) : new Set();
+const PREFIXES = BUILDER_HERE
+  ? [...blockLiterals(builderSrc, "EXCLUDE_PREFIXES"), ...blockLiterals(builderSrc, "EXCLUDE_PREFIXES_EXTRA")]
+  : [];
+const GLOBS = (BUILDER_HERE ? blockLiterals(builderSrc, "EXCLUDE_GLOBS") : []).map((g) => {
   const src = g.split("*").map((s) => s.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(g.includes("**") ? ".*" : "[^/]*");
   return new RegExp(`^${src}$`);
 });
