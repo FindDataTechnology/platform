@@ -62,12 +62,33 @@ export function selfIdentityFrom(args, env = process.env) {
  * 调用方无法伪造：`__fleetIdentity` 的权威来源只有成员私有 patch 的 header，中继在
  * 转发前已把 arguments 里自带的同名键剥掉（mcp-satellite-host.js）。
  */
+export const FLEET_TURN_TOKEN_ARG = "turn_token";
+
+/**
+ * 本轮专属的回合令牌（attribute-turn-by-session）：平台起回合时生成、随该轮身份行
+ * `【集群岗位身份】…; turn_token=<nonce>` 只送到该轮运行时，模型把它原样回传。
+ *
+ * 为什么需要它：worker 车道上没有成员私有 patch（home 按 pack 共享、N 个成员跨舰队），
+ * header 与 env 两条身份通道都不可用，并发时服务端只剩「唯一在飞回合」可判 ⇒ 结构性 409。
+ * 令牌由服务端写入、只送到一个运行时，强度与 header 同级，且与 carrier 无关。
+ * 缺失/改写时只是回落到既有优先级，不会更坏。
+ */
+export function turnTokenFrom(args) {
+  const raw = args?.[FLEET_TURN_TOKEN_ARG];
+  return typeof raw === "string" && raw ? raw : null;
+}
+
 export function withSelfIdentity(body, args) {
   const base = body && typeof body === "object" ? body : {};
   const selfIdentity = selfIdentityFrom(args);
+  const turnToken = turnTokenFrom(args);
   // 无身份时不多出一个 `selfIdentity: undefined` 键：服务端读的是 `?? null`，但
   // 一条空的键会让"这次到底自报了没有"在读日志时分不清。
-  return selfIdentity ? { ...base, selfIdentity } : { ...base };
+  return {
+    ...base,
+    ...(selfIdentity ? { selfIdentity } : {}),
+    ...(turnToken ? { turnToken } : {}),
+  };
 }
 
 /** 「不是本舰队常务岗」这一条错误，带上结论与下一步；其余错误原样返回。 */
