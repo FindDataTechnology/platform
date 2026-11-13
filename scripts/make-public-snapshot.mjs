@@ -477,12 +477,6 @@ const SCRUBS = [
     // SUB2API_PANEL_URL fallback beside the two settlement readers.
     3,
   ],
-  [
-    "gateway/wanxing/index.js",
-    "https://token\\.finddatatech\\.cloud",
-    "https://your-billing-panel.example",
-    1,
-  ],
   ["e2e/live-helpers.js", "http://23\\.144\\.68\\.246:30950", "http://127.0.0.1:3000", 2],
   ["e2e/live.spec.js", "http://23\\.144\\.68\\.246:30950", "http://127.0.0.1:3000", 1],
   ["playwright.config.js", "http://23\\.144\\.68\\.246:30950", "http://127.0.0.1:3000", 2],
