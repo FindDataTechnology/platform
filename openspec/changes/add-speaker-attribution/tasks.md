@@ -25,6 +25,25 @@
 > `server/voice-capture.js`、`scripts/test-voice-capture-{budget,chunks,e2e,merge,slices,web}.mjs`、
 > `web/src/lib/capture-api.ts`、`web/src/components/voice/CaptureSession.tsx`。
 > 所以上面「12 个路径全无 ref」那句话对这 2 个文件不成立；阻塞范围比原判断小两个文件。
+
+> **2026-11-13 再订正（这次是把范围量准，不是缩小）**：主工作树
+> `/Users/chengsishi/finddata/paas` 的未跟踪积压是 **199 条路径 / 33,965 行**，
+> 不是「9 个采集文件 + 5 个 a2a 文件」。按主题：`server/` 19 个（含
+> `speaker-attribution.js` 473 行、`routes/speaker-attribution.js` 231 行、
+> `voice-capture.js` 442、`input-requests.js` 539、`team-card.js` 440、
+> `team-serving.js` 412）、`web/src/` 14、`miniapp/src/` 10、`app/src/` 6、
+> `packages/core/src/` 7、`scripts/test-*` 35、`e2e/` 4、`docs/` 5，另有
+> `gateway/team-directory.js`、`facet/team-console-proxy.js`、`facet/web/src/TeamConsoleView.tsx`
+> 等面层。
+> **关键发现**：`server/speaker-attribution.js` 的文件头自己写着
+> 「openspec: add-speaker-attribution, 2.x–6.x」——它是**本件另一半的实现**
+> （L0 session / L1 cluster / L2 binding 信任阶梯 + `bindCluster`/`listBindingEvents`
+> 审计 + `assertNoBiometrics` 生物特征门 + `decideDispatch`/`planDispatch`），
+> 与本件已提交的按流归属（`gateway/zhiyu/voice-attribution.js`）**不是两个设计**：
+> 两者词表一致（`CERTAINTY_LEVELS` = 本件 `ATTRIBUTION_CERTAINTY` = session/bound/anonymous；
+> `DISPATCHABLE_CERTAINTY` = 本件 `ATTRIBUTION_CERTAIN`），是「采集产物层」与
+> 「派发判定层」两段，可共存。**因此本件要真正完成，缺的那一半在这个积压里，
+> 而不只是「采集侧落字段」。**
 >
 > **工作树形状（别引用 `git status | wc -l`，会看到 5076）**：`4807` 是被跟踪的生成目录
 > `graphify-out/cache/ast/**` 的删除（`graphify update` 会清它），真实信号只有 **71 个 ` M` + 198 个 `??`**；

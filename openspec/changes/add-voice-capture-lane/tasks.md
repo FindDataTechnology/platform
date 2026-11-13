@@ -21,6 +21,16 @@
 > `scripts/test-voice-capture-{budget,chunks,e2e,merge,slices,web}.mjs`、`web/src/lib/capture-api.ts`、
 > `web/src/components/voice/CaptureSession.tsx`。阻塞因此是「9 个文件 + 7 个已跟踪文件的混住改动」，
 > 不是「整件都在外面」。
+>
+> **2026-11-13 再订正（量准整块积压）**：主工作树未跟踪共 **199 条路径 / 33,965 行**，
+> 覆盖 server 19 / web 14 / miniapp 10 / app 6 / core 7 / test-35 / e2e 4 / docs 5，
+> 以及 `gateway/team-directory.js`、`facet/team-console-proxy.js` 等面层。
+> 本件那 9 个是其中的采集子集；挂载点在**已跟踪但脏**的 `server/routes/voice.js`
+> （573 行改动里约 18 行相关：`voice-capture` 的 25 行 import + `registerVoiceRoutes`
+> 末尾 402 行路由块 + `transcribeBuffer` 重构），所以只搬 9 个未跟踪文件会得到一个
+> 没人 import 的死模块——这正是 tasks.md 反复说的「声明≠挂载」。
+> **另注**：末尾那块还 `import { registerSpeakerAttributionRoutes }`，即采集与归属
+> 两条线在路由层是同一处挂载，不能分开落。
 
 - [x] 1.1 新增 `server/voice-capture.js` 两表（`voice_captures`、`voice_capture_chunks`，后者带 `UNIQUE(capture_id, seq)`），验证=连续启动两次不报错，`PRAGMA table_info` 列出全部列，重复插入同 (capture, seq) 被唯一约束拒绝
 - [x] 1.2 把 `server/routes/voice.js` 的转写转发抽成可复用函数（`transcribeBuffer({buffer, mime, filename})`），验证=既有 `voice-lane` 测试全绿，输入框语音的请求体与服务端响应逐字节一致（改动前后抓包对比）
