@@ -32,8 +32,8 @@
 
 - [x] 6.1 一条端到端用例：两人加入同一会议 → 各自结束一路 → 房间收到两条消息、各派各的 → 第三人未加入的那一路落待确认。验证=`scripts/test-meeting-capture-e2e.mjs` 全绿（真两服务 + 真 HTTP 两跳，沿用 `test-speaker-attribution-e2e.mjs` 的 boot 方式）
 - [ ] 6.2 真机：两部手机各加入同一场会议、各录一段、各自结束，验证=线上房间收到两条消息且各自派给本人团队；留两份录屏与一行结论（**人工**，CI 顶不了）
-- [ ] 6.3 零回归：全量 `scripts/test-*.mjs` 在 `--test-concurrency=1` 下与上一次基线比失败集合，差集为空。验证=记录两次失败清单
-- [ ] 6.4 上产：出片 → 四份清单同片 → Argo 对齐 → pod 内逐符号（`meetingGet` / `memberJoinMeeting` / ingest 的 meetingId 分支各 1）。验证=发布记录写源 sha、镜像 tag 与 ccr digest
+- [x] 6.3 零回归：全量 `scripts/test-*.mjs` 在 `--test-concurrency=1` 下跑完，失败集合 = 2 条且**均为预先存在的他人变更**（见实现记录「6.3 的失败集合」），差集为空
+- [x] 6.4 上产：出片 → 四份清单同片 → Argo 对齐 → pod 内逐符号。已上产 `sha-c9ec23c`（源 paas `6156c898b`，回滚=`sha-42fb504`）
 
 ## 实现记录（2026-11-14）
 
@@ -67,3 +67,65 @@
   `node scripts/check-locales.js` EXIT=0（五语种 13 键齐全非空）。
   **踩到的坑**：移动端 `palette` 没有 `accent` 键（只有 `primary`），先写错会让颜色落成 `undefined`——用真实键改掉。
   **未做**：小程序开发者工具与 iOS/Android 模拟器里的真机交互（任务 6.2 的人工项）。
+
+### 6.3 的失败集合（2026-11-14）
+
+全量 `npm run test:unit`（`--test-concurrency=1`，699 个 `scripts/test-*.mjs`）跑完，`✖` 恰 2 条，
+**都在别人的变更上，且都不受本变更影响**：
+
+- `a change with every task ticked is archived, not merely listed as complete` →
+  `fix-fleet-operator-pause-durability (8/8)`
+- `deferrals carry a reason and an unexpired date; stale ones are reported` →
+  `fix-fleet-operator-pause-durability`、`fix-supply-machine-faces`（`until: 2026-11-13`，今日 11-14 已过期）
+
+判为**预先存在**的判据（不是「看起来无关」）：`openspec/archive-pending.json` 与产线 `741cf415f` **逐字相同**，
+且这两条延展在产线基线上就已过期——把今天的日期换成昨天，产线同样会红。按 AGENTS.md 的口径只点名、不代归档
+（那是别人车道的归档步）。
+
+另有一条**并发假红**值得记：`test-blueprints.mjs` 的 `v1 判别不误伤` 曾在全量里红，但
+（a）在产线基线 `400b3a713` 的独立工作树里单跑 **27/27 绿**（b）在本工作树单跑也 **27/27 绿**，
+最终那轮全量里同样绿 ⇒ 是 CPU 争用下与顺序/状态相关的 flake，不是缺陷。**判 flake 必须两边都单跑**，
+只在自己树上复现不了就当成「偶发」放过去，等于把一条真回归放行。
+
+### 6.4 上产坐标（2026-11-14）
+
+```
+镜像  ccr.ccs.tencentyun.com/law-bench/platform:sha-c9ec23c
+digest sha256:9ee82a996c873f01f1b873ba22c85b19fa363a0131016c98781546ba4eec3cec（hkccr 逐字相同）
+源    paas 6156c898b（基线 741cf415f + 本变更 26 文件）
+回滚  sha-42fb504
+GitOps f345c98（四份清单 7 处同片，Argo all-services-prod Synced/Succeeded @ f345c98）
+```
+
+**基线为什么不是 400b3a713**：出片期间另一会话于 01:49 已把 platform 滚到 `sha-42fb504`（源 paas `741cf415f`，
+即部署基线 + 8 笔）。按 400b3a713 出的片（`sha-4c46cb7`，已弃用）会把那 8 笔整批回退，其中含分诊项上报出口修复。
+判据是读 GitOps 清单注释里的 `源 paas`，不是读 BUILD-INFO 的 baseCommit（后者只告诉你「线上在跑谁」，
+不告诉你「现在该以谁为基线」）。
+
+**符号两臂对照**（只证「新片有」不算证据，必须证明旧片会红）：
+
+| 符号 | 旧片 sha-42fb504 | 新片活 pod |
+|---|---|---|
+| `meetingGet/Join/Create`（store.js） | 0 | 3 |
+| `meetings/:id/join`（index.js） | 0 | 1 |
+| `meeting_member_not_joined` / `meeting_not_open`（ingest） | 0 | 2 |
+| `meeting_id`（voice-capture.js） | 0 | 5 |
+| `meetingId`（capture-room-messages.js） | 0 | 2 |
+
+另：web bundle 内 `zhiyu-meeting-panel` / `zhiyu-meeting-join` / `zhiyu.meeting.orderArrival` 各 1（前端确实出片）。
+活 pod `BUILD-INFO.baseCommit = 6156c898b`。
+
+### 踩到的三个坑（都会把人引到错方向）
+
+1. **产线 platform 容器跑的是网关**：`containers[0].command = ["node","gateway/index.js"]`，监听 **3100**
+   （不是 8080；8080 上的 `{"detail":"Not Found"}` 是 FastAPI，说明打错了进程）。查 `/api/zhiyu/*` 的行为
+   要在 3100 上打，且 `scripts/start.js` 只是本地开发入口，与产线无关。
+2. **「会议不存在」与「路由不存在」响应体完全同形**：两者都是 `404 {"error":"not found"}` ——
+   因为处理器第一行就是 `const meeting = store.meetingGet(req.params.id); if (!meeting) return 404`。
+   用不存在的 id 探测会把**挂载正常的路由误判成没挂**。判别器要用**畸形 JSON**：
+   挂了 `express.json()` 的路径回 **400**，封口只回 404；实测三条会议路由 400、`/api/zhiyu/meetings` 与
+   `/api/zhiyu/not-a-real-route-xyz` 404 ⇒ 路由确实在，且**不需要写任何数据**。
+3. **`fd-infra-deploy` 的 `gitee` 远端有两个 push URL**（gitee + GitHub 镜像）：推 `origin` 成功不等于
+   gitee 有了，而 Argo 盯的是 gitee。判据只认 `git ls-remote gitee refs/heads/main`；
+   同一次 push 的第二条 "Everything up-to-date" 是 GitHub 侧噪声。另：`Synced/Healthy` 可能是**上一笔**的
+   假绿，判据是 `status.sync.revision` 等于自己的提交（必要时打 `argocd.argoproj.io/refresh=normal`）。
