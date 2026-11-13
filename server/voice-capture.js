@@ -135,7 +135,7 @@ export function deserializeCapture(row) {
 }
 
 /** `segments_json` is our own write, but a hand-edited row must not throw a read. */
-function parseSegmentsJson(raw) {
+export function parseSegmentsJson(raw) {
   if (typeof raw !== "string" || !raw) return null;
   try {
     const parsed = JSON.parse(raw);

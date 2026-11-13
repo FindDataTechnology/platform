@@ -53,6 +53,11 @@ export const BASIS = Object.freeze({
   anonymousNoDiarization: "本场未做分离（上游不返回说话人信息）",
   anonymousMultiPerson: "该段可能有多人，未强行归给某一位",
   bound: "由成员人工贴名",
+  // 3.2: the lane's segments did not rebuild the chunk's text. The whole slice is
+  // used as one unit and the reason travels with the row — refusing to split is
+  // the honest answer, because a split assembled from words the transcript does
+  // not contain would read as confident attribution built on nothing.
+  segmentTextMismatch: "分段与转录文本不一致，已退回整段（未按分段硬拼）",
 });
 
 /**
@@ -190,15 +195,76 @@ export function normalizeClusters(rawSegments) {
  *                       normal case: the lane returns plain text.
  * @param bindings        existing cluster → member bindings for this capture.
  */
+/**
+ * Compare texts the way a human would: whitespace (including the newlines both
+ * lanes like to insert) carries no meaning here, but every character does.
+ */
+function comparableText(value) {
+  return String(value ?? "").replace(/\s+/g, "");
+}
+
+/**
+ * Split ONE chunk into the ordered slices the merge works on (3.2).
+ *
+ * Text is the authority. When the lane returns segments, their texts must rebuild
+ * the chunk's own text; if they do not, the chunk is used whole and the reason is
+ * recorded — never a split assembled from words the transcript does not contain.
+ *
+ * Offsets: a segment's `startMs`/`endMs` are relative to the chunk audio, so they
+ * are added to the chunk's CLIENT-REPORTED start. The chunk's stored `end_ms` (D7)
+ * wins over `start + duration` when present, and clamps segment ends so a bad
+ * upstream offset cannot claim time outside its own slice.
+ */
+function slicesOfChunk(chunk) {
+  const eseq = chunk.seq;
+  const baseStart = Number(chunk.startMs ?? chunk.start_ms ?? 0) || 0;
+  const durationMs = Number(chunk.durationMs ?? chunk.duration_ms ?? 0) || 0;
+  const storedEnd = Number(chunk.endMs ?? chunk.end_ms);
+  const chunkEnd = Number.isFinite(storedEnd) ? storedEnd : baseStart + durationMs;
+  const text = String(chunk.text ?? "");
+  const chunkSpeaker = typeof chunk.speaker === "string" && chunk.speaker.trim() ? chunk.speaker.trim() : null;
+  const segments = Array.isArray(chunk.segments) ? chunk.segments.filter((s) => s && typeof s === "object") : [];
+
+  const whole = (degraded) => [
+    { eseq, part: 0, startMs: baseStart, endMs: chunkEnd, speaker: chunkSpeaker, text, degraded },
+  ];
+
+  if (!segments.length) return whole(null);
+
+  const rebuilt = comparableText(segments.map((s) => s.text).join(""));
+  if (rebuilt !== comparableText(text)) return whole(BASIS.segmentTextMismatch);
+
+  return segments.map((s, part) => {
+    const relStart = Number.isFinite(s.startMs) ? s.startMs : null;
+    const relEnd = Number.isFinite(s.endMs) ? s.endMs : null;
+    const startMs = relStart === null ? baseStart : baseStart + relStart;
+    const endMs = relEnd === null ? chunkEnd : Math.min(baseStart + relEnd, chunkEnd);
+    const raw = typeof s.speaker === "string" ? s.speaker.trim() : "";
+    // The sentinel is not a cluster: it is the absence of one.
+    const speaker = raw && raw !== SPEAKER_UNKNOWN ? raw.slice(0, 64) : null;
+    return { eseq, part, startMs, endMs, speaker, text: String(s.text ?? ""), degraded: null };
+  });
+}
+
+/**
+ * Which speaker clusters touch this slice?
+ *
+ * The stored `speaker` is a CLUSTER ID, not a person: it becomes an identity only
+ * through a seat binding or the capture's own session declaration (the spec allows
+ * exactly those two sources). When the lane gave no speaker we fall back to the
+ * diarization overlaps the caller passed — that is how this merge worked before
+ * segments existed, and callers that still pass `diarization` keep their meaning.
+ */
+function clustersOfSlice(slice, clusters) {
+  if (slice.speaker) return [slice.speaker];
+  return [...new Set(clusters.filter((c) => c.startMs < slice.endMs && c.endMs > slice.startMs).map((c) => c.cluster))];
+}
+
 export function deriveAttributions({ sessionMember = null, chunks = [], diarization = [], bindings = new Map() }) {
   const spoken = chunks
     .filter((c) => c && c.status === "done" && String(c.text ?? "").trim())
-    .map((c) => ({
-      eseq: c.seq,
-      startMs: Number(c.startMs ?? c.start_ms ?? 0) || 0,
-      endMs: (Number(c.startMs ?? c.start_ms ?? 0) || 0) + (Number(c.durationMs ?? c.duration_ms ?? 0) || 0),
-    }))
-    .sort((a, b) => a.startMs - b.startMs || a.eseq - b.eseq);
+    .flatMap(slicesOfChunk)
+    .sort((a, b) => a.startMs - b.startMs || a.eseq - b.eseq || a.part - b.part);
 
   const clusters = normalizeClusters(diarization);
 
@@ -206,8 +272,7 @@ export function deriveAttributions({ sessionMember = null, chunks = [], diarizat
     // Which clusters overlap this slice? A slice with two clusters in it is a
     // slice where multiple people spoke — refused an identity rather than
     // assigned to whichever cluster came first (4.4).
-    const overlapping = clusters.filter((c) => c.startMs < slice.endMs && c.endMs > slice.startMs);
-    const distinct = [...new Set(overlapping.map((c) => c.cluster))];
+    const distinct = clustersOfSlice(slice, clusters);
 
     if (sessionMember) {
       // L0 wins over any separation result, and the disagreement is recorded.
@@ -237,7 +302,7 @@ export function deriveAttributions({ sessionMember = null, chunks = [], diarizat
         endMs: slice.endMs,
         member: null,
         certainty: "anonymous",
-        basis: BASIS.anonymousNoDiarization,
+        basis: slice.degraded ?? BASIS.anonymousNoDiarization,
         conflict: null,
       };
     }
@@ -262,7 +327,7 @@ export function deriveAttributions({ sessionMember = null, chunks = [], diarizat
       endMs: slice.endMs,
       member: bound,
       certainty: bound ? "bound" : "anonymous",
-      basis: bound ? BASIS.bound : "匿名簇，尚未贴名",
+      basis: bound ? BASIS.bound : (slice.degraded ?? "匿名簇，尚未贴名"),
       conflict: null,
     };
   });

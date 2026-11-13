@@ -68,7 +68,10 @@
   - **实现记录（2026-11-13）**：`voice_capture_chunks` 加三列（`speaker` / `end_ms` / `segments_json`，皆可空，走 `PRAGMA table_info` + `ALTER TABLE` 幂等迁移，照 `speaker_mode` 先例）；采集分片路由补 `wantSegments: wantsSegments(req)` 并按同一开关把 `out.segments` 交给 `finishChunk`；`deriveChunkSegments` 定落库语义——**哨兵 `SPEAKER_UNKNOWN` 与空串落 NULL**（不是人名）、**一段里有两个人落 NULL 不折叠**（明细留在 `segments_json` 供 3.2 对齐/退货）、`end_ms` 归一为「chunk 的客户端 `start_ms` + 段内最大 `endMs`」（无段回退 `start_ms + duration_ms`）。`SPEAKER_UNKNOWN` 上移到 `server/speaker-attribution.js` 单点定义（`routes/voice.js` 再导出保持公开名），避免两套词表静默分叉。
   - **验证**：新增 `scripts/test-speaker-attribution-store.mjs` 5 例（同一人落名+绝对 `end_ms`；哨兵→NULL；两人→NULL 且明细保留；无分段→三列全 NULL 即改造前行为；派生函数纯性——空标签/缺偏移不造值）；语音与归属 9 个测试文件合计 **95 例全绿**；`biome check .` exit 0。
   - **未做的半边（诚实的限制）**：验收原文要求「跑一段双人音频的采集」，本机没有双人音频样本，且词元侧实测**不返回分段**（附录 A），所以端到端那一半无法在本机产生真实分段——本节用**存储契约测试 + 合成分段**代替，`speaker` 的真实性由 6.2 的双人会议端到端承担。
-- [ ] 3.2 归并按偏移对齐、以文本为准校对，成员为「说话人 + 文本」的片段序列；上游分段与文本不一致时退整段并记原因；验证=既有归并用例（不重不漏/边界不吞字/静音片不产空行）仍全绿，新增一条「分段错位」用例断言退货而非硬拼
+- [x] 3.2 归并按偏移对齐、以文本为准校对，成员为「说话人 + 文本」的片段序列；上游分段与文本不一致时退整段并记原因；验证=既有归并用例（不重不漏/边界不吞字/静音片不产空行）仍全绿，新增一条「分段错位」用例断言退货而非硬拼
+  - **实现记录（2026-11-13）**：`deriveAttributions` 改为 `chunks.flatMap(slicesOfChunk)`——有分段则**按段**切片（段内偏移加 chunk 的客户端 `startMs`；段尾用 clamp 限制在 chunk 的 `end_ms` 内，坏上游偏移不能侵占隔壁），无分段则整段一片（=改造前行为）。校对用 `comparableText`（去空白后逐字比）：分段文本拼不回 chunk 文本就**退整段**，并把 `BASIS.segmentTextMismatch`（"分段与转录文本不一致，已退回整段（未按分段硬拼）"）写进 `basis` 供人读。
+  - **身份边界**：存储的 `speaker` 是**簇标识不是人名**——`clustersOfSlice` 只把它当 cluster，落人仍必须经 `bindings`（席位绑定）或 `sessionMember`（会话声明）；哨兵 `SPEAKER_UNKNOWN` 视为「无簇」（走 `anonymousNoDiarization`）。旧调用方传 `diarization` 时仍按重叠推断，语义未变。
+  - **验证**：新增 `scripts/test-speaker-attribution-segments.mjs` 7 例（偏移对齐到采集时间轴；段尾 clamp；**分段拼不回文本→退货且 `basis` 带原因**；仅空白差异不算错位；哨兵→无簇；speaker 只有经 bindings 才成人；一条消息不跨两个人）；语音与归属 **10 个测试文件 102 例全绿**；`biome check .` exit 0。
 - [ ] 3.3 导出与入房消费同一份分段：有标签时在段边界体现换人，全未知时输出与今天的纯文本线逐字相同；验证=两种形态各一条断言，后者与改造前的快照逐字比对
 
 ## 4. 身份归属（只有两个合法来源）
