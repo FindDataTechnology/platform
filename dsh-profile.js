@@ -221,13 +221,30 @@ export async function buildLlmProfile({
   const providers = {};
   const models = [];
 
+  // User-managed providers (Models page) + their family-table resolver. The
+  // import is lazy to avoid a module-eval cycle (llm-providers imports only
+  // paths.js); hoisted to the top so the env route's metadata resolves through
+  // the same table as the user routes.
+  let userLlm = null;
+  try {
+    userLlm = await import("./llm-providers.js");
+  } catch (e) {
+    console.warn(`[dsh-profile] user providers unavailable: ${e?.message || e}`);
+  }
+  // A stored conservative default is not a declaration — resolve it to the
+  // family value before dsh meters against it (fix-model-window-family-reconcile).
+  const resolveMeta = (m) => {
+    const meta = userLlm?.effectiveModelMeta?.(m);
+    return meta ? { ...m, ...meta } : m;
+  };
+
   if (llmApiKey) {
     const route = "volces";
     const effective = await effectiveVolcesRoute();
     // An operator base-URL override outranks everything; without one the
     // caller's parameter (the env seed) keeps its meaning (D2 precedence).
     const override = effective.hasOverride;
-    const volcesModels = effective.models;
+    const volcesModels = effective.models.map(resolveMeta);
     providers[route] = {
       retryPolicy: { ...RETRY_POLICY, backoff: { ...RETRY_POLICY.backoff } },
       apiKeyEnv: "LLM_API_KEY",
@@ -250,15 +267,15 @@ export async function buildLlmProfile({
     }
   }
 
-  // Merge user-managed providers (Models page). Imported lazily to avoid a
-  // cycle (llm-providers imports only paths.js).
-  try {
-    const userLlm = await import("./llm-providers.js");
-    const { providers: userProviders, models: userModels } = userLlm.buildUserProviderEntries();
-    Object.assign(providers, userProviders);
-    models.push(...userModels);
-  } catch (e) {
-    console.warn(`[dsh-profile] user providers unavailable: ${e?.message || e}`);
+  // Merge user-managed providers (Models page) with the env route.
+  if (userLlm) {
+    try {
+      const { providers: userProviders, models: userModels } = userLlm.buildUserProviderEntries();
+      Object.assign(providers, userProviders);
+      models.push(...userModels);
+    } catch (e) {
+      console.warn(`[dsh-profile] user providers unavailable: ${e?.message || e}`);
+    }
   }
 
   // Project the persisted thinking level onto each route (dsh reads effort
