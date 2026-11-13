@@ -21,5 +21,5 @@
 ## 4. 回归与上线
 
 - [x] 4.1 `test-fleet-context-pressure.mjs`、`test-fleet-turn-attribution.mjs`、`test-worker-pool.mjs`、`test-fleet-runs.mjs`、`test-empty-turn-billing.mjs` 全绿
-- [ ] 4.2 出片并上线；pod 内 `grep -c "budgetSoftStop" /app/server/cron-runner.js` ≥1
+- [x] 4.2 出片并上线：快照 `db79088`（源 paas `658a31438`，含 `b304491` 那棵树的全部内容），ccr/hkccr 同 digest `sha256:7f88c50`；四处引用同片（四个清单，闸门 exit 0）；pod 内 `budgetSoftStop`=4、软停纯函数=3、`let settled = false`=1，且上一轮的 effort 修复仍在位（`effort-gate`=2、`lib/retry-policy.js` 在）、`node dsh-profile.js` exit 0、外网 `/api/config` 与 `/` 均 200
 - [ ] 4.3 上线后 24h 观察：`member_turn_events.detail` 里 `budgetSoftStop` 计数、软停轮 `wrapUp.ok` 比例、以及纯 `turn timed out` 是否下降
