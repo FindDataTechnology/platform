@@ -55,4 +55,12 @@ fd-build-snapshot <源码仓URL或本地路径> -R <org>/build-pool --namespace 
   外加一个「并集 == 全集」的收口 job。**别用 `node --test --test-shard`**：它切的是用例
   列表，会让同一文件的用例并发到不同 runner（`scripts/test-unit-shard-safety.mjs` 钉着）。
   本机要看未跑/跳过了谁：`node scripts/unit-shard.mjs --list-runnable`。
+- **fast e2e 不要按文件分片**（2026-11-13 实测）：`workers: 1` + `fullyParallel: false` 不是性能
+  妥协而是正确性前提——服务端只有**一个**共享 agent session，run 前还会清空 `.e2e-store-3100`。
+  实测整轮 737 条 = 689 绿 / **6 红** / 21.7m；`--shard=1/2` 是 336 绿 / 4 红 / 9.0m、
+  `--shard=2/2` 是 358 绿 / 5 红 / 13.3m —— **两半合计 9 红 > 整轮 6 红，分片改变了结果**。
+  最能说明问题的是 `e2e/websearch.spec.js`：整轮绿、单独跑 9/9 绿（7.6s）、落在后半片里红
+  （`serverName: websearch` 的那条断言拿到的是别的 spec 改写过的 profile patch）。要提速得先让
+  spec 彼此独立（各自种 profile、各自清理），且判据必须是**分片失败集 == 整轮失败集**，而不是覆盖率。
+  排查「CI 红 / 单跑绿」先单跑那个**文件**：单跑绿而整轮或分片红 = 跨文件状态依赖，不是产品缺陷。
 - 台账：`docs/registry-maintenance.md`（§1 运行表 + §9 发布记录）；每次发布后更新。
