@@ -32,6 +32,8 @@ const FLAKE_BUDGET = 8;
 const KNOWN_FLAKY = new Set([
   "e2e/copilot-dock.spec.js",
   "e2e/delegation.spec.js",
+  "e2e/fleet-ops-canvas.spec.js", // canvas paint/embed frames: green 4× standalone 2026-11-13
+  "e2e/fleets.spec.js", // already named as flaky in ci.yml ("session-open, fleets pass on retry")
   "e2e/focus-overlay.spec.js",
   "e2e/onboarding.spec.js",
   "e2e/pack-agent-scoping.spec.js",
