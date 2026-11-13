@@ -2669,17 +2669,17 @@ export function registerPackRoutes(app, {
     return next;
   };
   app.post("/api/packs/:id/versions/:version/deploy", express.json({ limit: "64kb" }), (req, res) => {
-    // The lock chain swallows rejections to keep the queue alive, and this route
-    // never returns the promise to express — so a THROW inside deployHandler used
-    // to send no response at all: express had nothing to pass on, the client sat
-    // on an open socket until its own timeout, and the only trace was a
-    // `next.catch(() => {})` upstream. That is exactly how a one-line
-    // `ReferenceError` became seven tests burning 180s each with no error
-    // anywhere. A handler that fails must fail BY NAME — a status with a body —
-    // never by hanging. Fail loudly: log the cause, END a half-sent response
-    // (returning without ending leaves the client on its own timeout), otherwise
-    // answer with the error's own status when it carries one (validators use
-    // 400/409), else 500.
+    // Two failure modes were both found the hard way, and both must be answered here:
+    //  · the lock chain swallows rejections to keep the queue alive, so a THROW
+    //    inside deployHandler used to send no response at all — express had
+    //    nothing to pass on and the client sat on an open socket until its own
+    //    timeout, the only trace being a `next.catch(() => {})` upstream.
+    //    (Found this way: 7 tests in test-agent-serving each burned exactly 180s
+    //    on a ReferenceError the lock had eaten.)
+    //  · the handler is async but this route never returns it to express, so an
+    //    escaping rejection does NOT reach express's error handling either: it
+    //    vanishes, and the caller waits forever on a response nobody will send.
+    // A handler that fails must fail BY NAME — status + body — never by hanging.
     void withDeployLock(String(req.params.id), () => deployHandler(req, res)).catch((err) => {
       console.error(`[packs] deploy handler failed for ${req.params.id}:`, err?.stack || err?.message || err);
       if (res.headersSent) {
@@ -2687,18 +2687,25 @@ export function registerPackRoutes(app, {
         try { res.end(); } catch { /* socket already gone */ }
         return;
       }
-      // The registry rows are written BEFORE this catch runs, so a failed
-      // response must not read as "nothing happened": the caller cannot tell
-      // a retry-apart from a double deploy without this flag.
-      // `error` stays a stable machine-readable string (clients switch on it)
-      // while `detail` carries the thrown text — the union of both lines'
-      // contracts, pinned by test-deploy-answers-on-throw.
+      // Validators raise 400/409 and those are the caller's business — pass them
+      // through instead of flattening every rejection into one 500. A throw that
+      // carries no status is OURS (a ReferenceError, not an upstream answer), so
+      // it answers 500 by name rather than 502: the deploy target never replied,
+      // we did.
       const status = Number.isInteger(err?.status) && err.status >= 400 ? err.status : 500;
+      const ours = status >= 500; // no status = the handler threw, not the deploy target
       res.status(status).json({
-        error: status >= 500 ? "deploy failed" : err?.message || "deploy failed",
-        code: status >= 500 ? "DEPLOY_INTERNAL" : undefined,
+        // Stable label for a failure of ours; a typed rejection (400/409) speaks
+        // for itself and keeps its own wording, so validators stay readable.
+        error: ours ? "deploy failed" : err?.message || "deploy failed",
+        code: ours ? "DEPLOY_INTERNAL" : undefined,
         detail: String(err?.message || err),
-        mayHaveLanded: true,
+        // The registry rows are written BEFORE this catch runs, so a failed
+        // response of ours must not read as "nothing happened": the caller
+        // cannot tell a retry-apart from a double deploy without this flag.
+        // A validator's 4xx is raised before any row is written, so it does not
+        // carry the flag — "may have landed" would be a hedge with no basis.
+        ...(ours ? { mayHaveLanded: true } : {}),
       });
     });
   });

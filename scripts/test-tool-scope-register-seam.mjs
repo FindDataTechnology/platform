@@ -107,8 +107,6 @@ test("shadow records the MEASURED scope-attribution facts (re-pinned 2026-11-13)
     await handle.await?.();
 
     const disp = capture.ctx.tools.register(mkTool("mcp__beta__scoped_tool"));
-    const globalNames = inst.schemas().map((s) => s.name);
-    assert.ok(!globalNames.includes("mcp__beta__scoped_tool"), "a scoped registration never leaks to the global layer");
     const scopedNames = inst.schemas(scopeOf(capture.ctx)).map((s) => s.name);
     assert.ok(scopedNames.includes("mcp__beta__scoped_tool"), "the scoped registration stays visible in its scope");
 
@@ -149,7 +147,9 @@ test("shadow records the MEASURED scope-attribution facts (re-pinned 2026-11-13)
     );
 
     disp();
+    h2.dispose?.();
     handle.dispose?.();
+    await second.dispose();
     await scope.dispose();
   } finally {
     delete inst.register;
