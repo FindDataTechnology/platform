@@ -20,6 +20,7 @@ import { IntroView } from "./IntroView";
 import { McpCatalog } from "./McpCatalog";
 import { MineView } from "./MineView";
 import { StudioView } from "./StudioView";
+import { TeamConsoleView, slugFromPath } from "./TeamConsoleView";
 import { FilingFooter, PageFooter } from "./PageFooter";
 import { SiteMark } from "./SiteMark";
 
@@ -406,6 +407,14 @@ export function App() {
             failure never leaks into the next view (spec: facet-platform,
             tabs still work after a contained failure). */}
         <ErrorBoundary key={view}>
+          {/* Path-addressed team console (add-pack-console): /t/<slug> is a
+              shared link, so it wins over the hash-addressed views. A share
+              page offers no write action and degrades on its own when 壹座 is
+              unreachable — the market plane is unaffected. */}
+          {slugFromPath(window.location.pathname) ? (
+            <TeamConsoleView />
+          ) : (
+            <>
           {view === "intro" && <IntroView />}
           {view === "packs" && (
             <Container className="space-y-4">
@@ -472,6 +481,8 @@ export function App() {
             </Container>
           )}
           {view === "studio" && <StudioView onExit={() => go("packs")} />}
+            </>
+          )}
         </ErrorBoundary>
         {/* Spec: the intro landing carries the full marketing footer (ladder,
             brand, mission); the tool views carry the filing-only footer. */}

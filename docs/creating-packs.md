@@ -122,6 +122,68 @@ JSON 提交给发布端点，校验错误原样返回。适合脚本化/批量�
 未覆盖的语言永远得到中文——旧客户端不传 locale 的响应与今天逐字节一致；谦面市场页等外部
 消费方零改动可用，需要副轨时自己带上 `?locale=`。搜索本版本仍是中文检索（英文文本不建索引）。
 
+### 3.2 记忆声明（可选，add-pack-memory-declaration）
+
+团队制品至今只能说「我会什么」，说不了「我怎么记事」——怎么记事只能靠部署运维口头约定。
+加一个可选的顶层 `memory` 块，四个轴各答一个问题：
+
+```json
+{
+  "memory": {
+    "store":   { "home": "member" },
+    "read":    { "scope": "own+shared", "budget": 1200 },
+    "write":   { "authority": "shared" },
+    "process": { "distill": "on", "promote_after": 3, "cold_after_days": 90 }
+  }
+}
+```
+
+| 轴 | 回答 | 取值 |
+|---|---|---|
+| `store` | 存在哪个粒度 | `home`: `fleet`（团队共享）/ `member`（每人一份）/ `person`（归到人根） |
+| `read` | 召回什么、多大预算 | `scope`: `own+shared` / `shared` / `off`；`budget`: 64–2000 |
+| `write` | 我这个角色的结论算不算数 | `authority`: `private` / `shared` |
+| `process` | 怎么处理 | `distill`: `on` / `off` / `inherit`；`promote_after` ≥1；`cold_after_days` ≥0 |
+
+**三条最容易踩的**：
+
+1. **`store.home` 只写枚举，不写地址。** `"d/mypack/agentA"`、`"/var/lib/..."`、`"sqlite:///..."`
+   一律拒收（`store_home_addressed`）。落在哪个命名空间由成员物化时的身份决定——一个能跨客户
+   分发的制品若能指定地址，就能写进别人的库。这与 MCP 引用不能带 url 是同一条边界。
+2. **不写就是继承，不是「关掉」。** 任何一个轴、任何一个子键都可以省略；省略的由上一层
+   （部署默认）补齐。全部省略 = 与今天逐字节一致。
+3. **`read.scope` 没有 `own`。** 想要「只读我自己的」会发现它被拒，理由不是拼错：读面只区分
+   `own+shared` 与其余，声明 `own` 会连团队 shared 一起读——读得比声明的多。这个取值等到有人
+   能按字面执行它才会进词表。
+
+**每个 agent 也可以单独声明**（`agents[].memory`），按 agent → pack → 部署默认继承；老写法
+`agents[].memory_scope: private|shared` 继续有效，它是 `write.authority` 的简写，两者同时写且
+不一致会被拒收（`memory_authority_conflict`）。
+
+**`process` 里有两个键当前不会执行**：`promote_after` 与 `cold_after_days` 能声明、能解析、
+读面会显示它们，但这一版没有任何消费方（晋升车道没有「被看过几次」的计数，也没有淘汰面），
+所以读面把它们标成 `executed: false`。看到这个标记就是「写下了，但还没人执行它」——不要当成
+已经生效。
+
+**`knowledge.memory` 与 `memory.read` 是同一个轴的两个写法**（老蓝图沿用前者）。两者都写时
+必须一致，不一致会被拒收而不是二选一。
+
+**去哪儿看生效值**：`GET /api/memory/policy?packId=<pack 的 id>` 返回每个子键四列
+（`declared` 声明值 / `inherited_from` 谁给的 / `effective` 生效值 / `executed` 有没有人在执行）
+外加 `not_executed` 清单——「写下了但没人执行」就在这张清单里，不用读代码。
+
+**看到 `stored_invalid` 或某行带 `invalid` 就说明有坏行**：写入面会拒坏文档，所以坏行只可能
+来自带外（旧版本写的、手改的、从校验存在之前的备份恢复的）。未知键没有行可挂，只会出现在顶层
+`stored_invalid`；值解析不了的那条会进到行里，行上带 `invalid`——那时**不要把这个 `effective`
+当成生效值**，先把那一行修掉或清掉。
+
+**注意作用域**：`process` 轴落在 pack 的记忆根（`d-<pack>`），不是某一个团队。同一个 pack 被
+不同所有者各落地一个团队时，它们共用同一个根、同一份策略——这是记忆中台既有的粒度（成员命名
+空间本来就是 `d/<pack>/<agent>`）。所以响应里带 `policy_root` 与 `scope: "pack"`；看到它别
+理解成「只影响我这一个团队」。想改这一份，就是改所有落自该 pack 的团队。
+
+校验器：`lib/pack-memory.js`（发布门与安装门共用同一份，纯函数、零依赖）。
+
 ## 4. 发布纪律
 
 - **版本不可变**：每次发布追加 vN+1，内容冻结；要改内容就发新版本。

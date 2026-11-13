@@ -2506,6 +2506,16 @@ export function registerPackRoutes(app, {
       }
     }
 
+    // Deployment-scoped connector bindings: the mint result is reported on the
+    // RESPONSE, which is composed AFTER this execution try/catch closes — so
+    // the declaration has to live at function scope. It used to sit inside the
+    // try block, which made the response read an undeclared name and throw
+    // ReferenceError on EVERY deploy that got past the registry push. That
+    // failure was then swallowed by withDeployLock below, so the client waited
+    // out its own timeout instead of seeing an error: 7 tests in
+    // test-agent-serving each burned exactly 180s, and any production deploy
+    // would have hung the same way with nothing in the response.
+    let deploymentBindings = null;
     let out;
     // Declared OUT here because the response body below reports it. While this
     // was declared inside the try, every deploy threw `ReferenceError:
@@ -2663,17 +2673,29 @@ export function registerPackRoutes(app, {
     return next;
   };
   app.post("/api/packs/:id/versions/:version/deploy", express.json({ limit: "64kb" }), (req, res) => {
-    // The handler is async but this route never returns it to express, so an
-    // escaping rejection does NOT reach express's error handling — it vanishes,
-    // and the caller waits forever on a response nobody is going to send. That
-    // is exactly how a one-line `ReferenceError` inside the handler became five
-    // tests hanging for 90s each (12% of the unit lane) with no error anywhere.
-    // Fail loudly: log the cause and answer 502 if nothing was sent yet.
-    void withDeployLock(String(req.params.id), () => deployHandler(req, res)).catch((err) => {
-      console.error(`[packs] deploy handler failed for ${req.params.id}:`, err?.stack || err?.message || err);
-      if (res.headersSent) return;
-      const status = Number.isInteger(err?.status) && err.status >= 400 ? err.status : 502;
-      res.status(status).json({ error: err?.message || "deploy failed" });
+    // The lock chain swallows rejections to keep the queue alive, which means a
+    // THROW inside deployHandler used to send no response at all: express had
+    // nothing to pass on, the client sat on an open socket until its own
+    // timeout, and the only trace was a `next.catch(() => {})` upstream. A
+    // handler that fails must fail BY NAME — 500 with a body — never by hanging.
+    // (Found this way: 7 tests in test-agent-serving each burned exactly 180s
+    // on a ReferenceError the lock had eaten.)
+    withDeployLock(String(req.params.id), () => deployHandler(req, res)).catch((e) => {
+      console.error(`[packs] deploy handler failed for ${req.params.id}: ${e?.stack || e}`);
+      if (res.headersSent) {
+        // Part of the response already left; ending here is all that is honest.
+        try { res.end(); } catch { /* socket already gone */ }
+        return;
+      }
+      res.status(500).json({
+        error: "deploy failed",
+        code: "DEPLOY_INTERNAL",
+        detail: String(e?.message || e),
+        // The registry rows are written BEFORE this catch runs, so a failed
+        // response must not read as "nothing happened": the caller cannot tell
+        // a retry-apart from a double deploy without this flag.
+        mayHaveLanded: true,
+      });
     });
   });
 
