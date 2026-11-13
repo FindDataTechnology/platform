@@ -4409,28 +4409,6 @@
       "unavailableBody": "No hay mercado conectado. Los agentes ya instalados siguen en «Míos» y funcionan igual."
     }
   },
-  "inputInbox": {
-    "title": "Formularios pendientes",
-    "count": "{{count}}",
-    "empty": "Nada pendiente",
-    "refresh": "Actualizar",
-    "error": "Error al cargar: {{message}}"
-  },
-  "inputRequest": {
-    "title": "Se necesita información",
-    "waitingHint": "La conversación continúa al enviar",
-    "submit": "Enviar",
-    "cancel": "Cancelar solicitud",
-    "answered": "Enviado",
-    "cancelled": "Cancelado",
-    "expired": "Caducado (sin respuesta)",
-    "escalated": "Escalado para revisión",
-    "expiresIn": "Quedan {{minutes}} min",
-    "fillRequired": "Completa: {{fields}}",
-    "filePlaceholder": "Referencia de recurso o enlace",
-    "yes": "Sí",
-    "no": "No"
-  },
   "teamDirectory": {
     "title": "Directorio de equipos",
     "refresh": "Actualizar",

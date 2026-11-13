@@ -4409,28 +4409,6 @@
       "unavailableBody": "市場が接続されていません。導入済みのエージェントは「マイ」にあり、そのまま利用できます。"
     }
   },
-  "inputInbox": {
-    "title": "記入待ち",
-    "count": "{{count}} 件",
-    "empty": "記入待ちはありません",
-    "refresh": "更新",
-    "error": "読み込み失敗：{{message}}"
-  },
-  "inputRequest": {
-    "title": "入力が必要です",
-    "waitingHint": "送信後に会話が続きます",
-    "submit": "送信",
-    "cancel": "リクエストを取消",
-    "answered": "送信済み",
-    "cancelled": "取消済み",
-    "expired": "期限切れ（無応答）",
-    "escalated": "エスカレーション済み",
-    "expiresIn": "残り {{minutes}} 分",
-    "fillRequired": "次を入力してください：{{fields}}",
-    "filePlaceholder": "リソース参照またはリンク",
-    "yes": "はい",
-    "no": "いいえ"
-  },
   "teamDirectory": {
     "title": "チームディレクトリ",
     "refresh": "更新",
