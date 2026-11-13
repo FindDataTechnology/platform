@@ -140,9 +140,25 @@ test("identity: the frontend copy carries the SAME replacement chain (no third r
     // DIFFERENT slug than the serving plane's, so a "probe says healthy/absent"
     // reading could be about an agent nobody serves. A lying diagnostic is worse
     // than no diagnostic; hence they are held to the same chain.
-    "scripts/probe-deployment-secrets.mjs": replacementChain(readFileSync(path.join(ROOT, "scripts", "probe-deployment-secrets.mjs"), "utf8"), "const agentKeyNow"),
-    "scripts/probe-harness-materializer-live.mjs": replacementChain(readFileSync(path.join(ROOT, "scripts", "probe-harness-materializer-live.mjs"), "utf8"), "function agentKeyFor"),
   };
+  // 上面三处是**必在**的副本（服务端、runner、前端），判据不会变空。
+  //
+  // 探针另有两份副本，但它们按 `scripts/probe-*.mjs` 被公开快照整体排除
+  // （`make-public-snapshot.mjs` 的 EXCLUDE_GLOBS：探针打的是公司部署，不进开源
+  // drop）。所以这里只约束**在场的**副本：缺席不是通过，是"在此树不可判"。
+  // 2026-11-14 实证——这两行原是无条件 readFileSync，镜像仓 CI 的 unit 分片因此
+  // 连续 5 轮 `ENOENT scripts/probe-deployment-secrets.mjs` 红，而出片不依赖 CI，
+  // 于是红了两小时没人看见（本地全绿，因为本地有这两个文件）。
+  const OPTIONAL_PROBES = [
+    ["scripts/probe-deployment-secrets.mjs", "const agentKeyNow"],
+    ["scripts/probe-harness-materializer-live.mjs", "function agentKeyFor"],
+  ];
+  for (const [rel, name] of OPTIONAL_PROBES) {
+    const full = path.join(ROOT, rel);
+    if (!existsSync(full)) continue;
+    sites[rel] = replacementChain(readFileSync(full, "utf8"), name);
+  }
+  assert.ok(Object.keys(sites).length >= 3, "判据不接受空集：三处必在副本必须全部读到");
   const uniq = new Set(Object.values(sites));
   assert.equal(uniq.size, 1,
     `the copies diverge:\n${Object.entries(sites).map(([f, c]) => `  ${f}: ${c}`).join("\n")}`);
