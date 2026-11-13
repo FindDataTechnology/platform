@@ -60,7 +60,7 @@ test("3.4 contract: the vendored copy declares a revision and the surfaces we co
   // two board sub-shapes this consumer never read (`runner_liveness[*]` and
   // `agent_health[*]` item keys were declared under names the emitter never
   // sent) and declared `agent_health[*].window_hours`; nothing read here changed.
-  assert.equal(contract["x-contract-rev"], "2");
+  assert.equal(contract["x-contract-rev"], "3");
   for (const def of ["catalogEntry", "opsUsageResponse", "fleetBoardResponse"]) {
     assert.ok(defs[def], `contract must define ${def}`);
   }
