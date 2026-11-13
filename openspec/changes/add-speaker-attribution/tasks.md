@@ -72,7 +72,11 @@
   - **实现记录（2026-11-13）**：`deriveAttributions` 改为 `chunks.flatMap(slicesOfChunk)`——有分段则**按段**切片（段内偏移加 chunk 的客户端 `startMs`；段尾用 clamp 限制在 chunk 的 `end_ms` 内，坏上游偏移不能侵占隔壁），无分段则整段一片（=改造前行为）。校对用 `comparableText`（去空白后逐字比）：分段文本拼不回 chunk 文本就**退整段**，并把 `BASIS.segmentTextMismatch`（"分段与转录文本不一致，已退回整段（未按分段硬拼）"）写进 `basis` 供人读。
   - **身份边界**：存储的 `speaker` 是**簇标识不是人名**——`clustersOfSlice` 只把它当 cluster，落人仍必须经 `bindings`（席位绑定）或 `sessionMember`（会话声明）；哨兵 `SPEAKER_UNKNOWN` 视为「无簇」（走 `anonymousNoDiarization`）。旧调用方传 `diarization` 时仍按重叠推断，语义未变。
   - **验证**：新增 `scripts/test-speaker-attribution-segments.mjs` 7 例（偏移对齐到采集时间轴；段尾 clamp；**分段拼不回文本→退货且 `basis` 带原因**；仅空白差异不算错位；哨兵→无簇；speaker 只有经 bindings 才成人；一条消息不跨两个人）；语音与归属 **10 个测试文件 102 例全绿**；`biome check .` exit 0。
-- [ ] 3.3 导出与入房消费同一份分段：有标签时在段边界体现换人，全未知时输出与今天的纯文本线逐字相同；验证=两种形态各一条断言，后者与改造前的快照逐字比对
+- [x] 3.3 导出与入房消费同一份分段：有标签时在段边界体现换人，全未知时输出与今天的纯文本线逐字相同；验证=两种形态各一条断言，后者与改造前的快照逐字比对
+  - **实现记录（2026-11-13）**：导出与入房本来就同源（`finishCapture` 写 `voice_captures.merged_text`，入房端点读 `capture.mergedText`），缺的是让这份产物**看见**说话人——`deserializeChunkWithMeta` 此前把 `speaker`/`end_ms`/`segments_json` 全丢了。现在它带上这三列；`mergeChunks(chunks, { labelOf })` 只在**相邻两段都拿到名字且名字不同**时插入 `【成员】` 标注。
+  - **三条边界都按规格钉住**：① 全未知 → 无标注、分隔符不漂移，与改造前**逐字相同**（`assert.equal(withResolver.text, legacy.text)`）；② 一侧未知 → 不标（否则等于给未知那半句贴标签）；③ 单人全程同一标签 → 无边界可标，文本不变（单人采集不被破坏）。
+  - **身份来源**：`labelOf` 只用两个合法来源——席位绑定（`bindingsMap`）与会话声明（`speakerMode === 'session'` 时用 owner）。未绑定的簇保持无名，绝不出现「说话人 1」这类无来源标注。`safeBindings` 在归属表尚未建立时降级为空映射，不让归并因为「还没人打开过归属视图」而失败。
+  - **验证**：新增 `scripts/test-voice-capture-speakers.mjs` 8 例（换人可见且按 `start_ms` 排序；全未知与旧文本逐字等同；一侧未知不标；单人无标；经存储的两例——未绑定不产伪标注 / 两个都绑定后换人可读；无 speaker 的采集文本逐字不变；session 采集标 owner 但单人无边界不标）；语音与归属 **11 个测试文件 110 例全绿**；`biome check .` exit 0。
 
 ## 4. 身份归属（只有两个合法来源）
 

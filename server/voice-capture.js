@@ -22,7 +22,7 @@
 // by a human and stored as the record of a meeting.
 
 import { randomBytes } from "node:crypto";
-import { SPEAKER_UNKNOWN } from "./speaker-attribution.js";
+import { SPEAKER_UNKNOWN, bindingsMap } from "./speaker-attribution.js";
 
 export const CAPTURE_STATUSES = Object.freeze(["recording", "finished", "expired", "abandoned"]);
 export const CHUNK_STATUSES = Object.freeze(["pending", "transcribing", "done", "failed"]);
@@ -401,23 +401,39 @@ export function budgetGate(capture) {
  * edges need, and an overlap (the same words transcribed at the tail of one
  * slice and the head of the next) is removed once — never duplicated, never
  * swallowed.
+ *
+ * `labelOf` (optional, 3.3) answers a DISPLAY label for a slice, or null when the
+ * speaker is not known. A label is written ONLY where the speaker changes between
+ * adjacent slices, and only when both sides have one:
+ *   • all-unknown captures produce byte-identical text to the pre-change line, and
+ *     a single-speaker capture produces no marker at all (there is no boundary to
+ *     mark) — the two cases the spec pins;
+ *   • an unknown stretch never gets an invented label, because the spec forbids
+ *     pseudo-labels ("说话人 1" with no source) outright.
  */
-export function mergeChunks(chunks) {
+export function mergeChunks(chunks, { labelOf = null } = {}) {
   const rows = [...chunks].filter((c) => c && c.status === "done").sort((a, b) => a.seq - b.seq);
   const segments = [];
   let acc = "";
+  let previousLabel = null;
   for (const row of rows) {
     const text = String(row.text ?? "").trim();
     // A silent slice contributes nothing — not an empty line, not a gap marker.
     if (!text) continue;
+    const label = typeof labelOf === "function" ? (labelOf(row) ?? null) : null;
+    const changed = Boolean(label) && Boolean(previousLabel) && label !== previousLabel;
     if (!acc) {
       acc = text;
     } else {
       const overlap = overlapLength(acc, text);
       const head = text.slice(overlap);
-      acc = head ? acc + separatorFor(acc, head) + head : acc;
+      if (head) {
+        const separator = separatorFor(acc, head);
+        acc = changed ? acc + separator + `【${label}】` + separator + head : acc + separator + head;
+      }
     }
-    segments.push({ seq: row.seq, startMs: row.start_ms, text });
+    if (label) previousLabel = label;
+    segments.push({ seq: row.seq, startMs: row.start_ms, text, speaker: label });
   }
   return { text: acc, segments };
 }
@@ -442,6 +458,19 @@ function separatorFor(prev, next) {
 }
 
 /** Finish = merge once, store both the merge and its pristine copy (3.4). */
+/**
+ * The seat bindings for one capture, or an empty map when the attribution tables
+ * are not there yet (a capture can finish before anyone ever opens the view, and
+ * a missing table must not fail the merge — it only means "nothing is bound").
+ */
+function safeBindings(handle, captureId) {
+  try {
+    return bindingsMap(handle, { captureId });
+  } catch {
+    return new Map();
+  }
+}
+
 export function finishCapture(handle, { id, owner, now = Date.now() }) {
   const capture = getCapture(handle, { id, owner, now });
   if (!capture) return { ok: false, code: "not_found" };
@@ -449,7 +478,19 @@ export function finishCapture(handle, { id, owner, now = Date.now() }) {
   if (capture.status === "finished") return { ok: true, capture, already: true };
 
   const rows = handle.prepare("SELECT * FROM voice_capture_chunks WHERE capture_id = ?").all(id);
-  const merged = mergeChunks(rows.map(deserializeChunkWithMeta));
+  // 3.3: the export and the room message read this ONE artifact, so the speaker
+  // has to reach it here. Identity comes only from the two legal sources — a seat
+  // binding for that cluster, or the capture's own session declaration. A cluster
+  // nobody bound stays unlabelled (the spec forbids pseudo-labels), which is also
+  // why an all-unknown capture renders byte-identically to the pre-change text.
+  const bound = safeBindings(handle, id);
+  const sessionLabel = capture.speakerMode === "session" ? (capture.owner ?? null) : null;
+  const labelOf = (row) => {
+    if (sessionLabel) return sessionLabel;
+    if (!row.speaker) return null;
+    return bound.get(row.speaker) ?? null;
+  };
+  const merged = mergeChunks(rows.map(deserializeChunkWithMeta), { labelOf });
   const minutes = durationOfChunks(rows) / 60_000;
   handle
     .prepare(
@@ -461,7 +502,15 @@ export function finishCapture(handle, { id, owner, now = Date.now() }) {
 }
 
 function deserializeChunkWithMeta(row) {
-  return { seq: row.seq, start_ms: row.start_ms, status: row.status, text: row.text };
+  return {
+    seq: row.seq,
+    start_ms: row.start_ms,
+    end_ms: row.end_ms ?? null,
+    status: row.status,
+    text: row.text,
+    speaker: row.speaker ?? null,
+    segments_json: row.segments_json ?? null,
+  };
 }
 
 /** One human correction; the merged original stays readable (3.4). */
