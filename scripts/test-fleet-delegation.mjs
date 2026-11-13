@@ -1082,3 +1082,30 @@ test("triage: 分诊项不消耗当日裁决预算", async () => {
     server.close();
   }
 });
+
+test("triage: 分诊项可以上报主人（它没有裁决权，上报是它唯一出口）", async () => {
+  const { server, call } = await startServer();
+  try {
+    fleetDb.setFleetDelegationPolicy(FLEET, {
+      enabled: true, deputyMemberId: DEPUTY, routes: { "routine-ops": "deputy", "infra-ticket": "deputy-triage" },
+      maxSeverity: "high", dailyBudget: 20,
+    });
+    fleetDb.appendDecision({
+      id: "d_triage_esc", fleetId: FLEET, memberId: WORKER,
+      question: "分诊项应能上报主人", options: [{ value: "y", label: "处理" }],
+      severity: "low", itemType: "infra-ticket", route: "deputy-triage", category: "infra-ticket",
+    });
+    ctx.currentPreset = "preset-deputy";
+    const r = await call("POST", "/api/fleets/deputy/escalate-to-owner", {
+      itemId: "d_triage_esc", analysis: "同根因两单已归并，请主人定夺",
+    });
+    assert.equal(r.status, 200, `分诊项的唯一出口必须开着，实际 ${r.status} ${JSON.stringify(r.body)}`);
+    const got = fleetDb.getDecision("d_triage_esc");
+    assert.equal(got.route, "owner", "上报后转回主人队列");
+    assert.equal(got.state, "open", "仍待主人裁，不是已裁决");
+    assert.ok(got.detail?.deputyAnalysis?.analysis, "分析必须随条目保存");
+  } finally {
+    ctx.currentPreset = null;
+    server.close();
+  }
+});
