@@ -99,6 +99,39 @@ export async function getPackPolicy(packId: string): Promise<PackPolicy> {
   return (await res.json()) as PackPolicy;
 }
 
+// The pack's own declaration, resolved into the same four columns — from a
+// DIFFERENT source than `getPackPolicy`: computed from the installed manifest, so
+// it answers "what does the pack ask for" and keeps working while the memory
+// service is down. Render the two as separate sections, never merged: a row whose
+// `executed` is false means the pack asked for something no code honours, and the
+// policy face cannot show that (it only holds rows the service actually stores).
+export interface PackDeclarationRow {
+  declared: unknown;
+  inherited_from: string | null;
+  effective: unknown;
+  executed: boolean;
+}
+
+export interface PackDeclaration {
+  packId: string;
+  version?: string | null;
+  policy_root: string;
+  scope: string;
+  source: "declaration";
+  rows: Record<string, PackDeclarationRow>;
+  not_executed: string[];
+}
+
+export async function getPackDeclaration(packId: string): Promise<PackDeclaration> {
+  const res = await fetch(`/api/memory/declaration?packId=${encodeURIComponent(packId)}`, { credentials: "same-origin" });
+  if (!res.ok) {
+    let code = "memory_read_failed";
+    try { code = ((await res.json()) as { code?: string }).code ?? code; } catch { /* non-JSON */ }
+    throw Object.assign(new Error(code), { code });
+  }
+  return (await res.json()) as PackDeclaration;
+}
+
 // Tier promotion proposals (add-tier-promotion-candidates 5.1): AI proposes
 // draft→stable but never applies it — the owner sees each pending proposal
 // here and accepts or ignores. Reusing the /api/memory proxy identity seam.
