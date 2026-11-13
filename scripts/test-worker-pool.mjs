@@ -217,6 +217,40 @@ test("a warm worker whose persona is still queued is reused, never retired", asy
   engine.setSlotDispatcher(null);
 });
 
+// ── The pool must not claim non-persona targets (fix-pool-claims-tool-posts) ──
+//
+// Tool posts (target_kind=tool, e.g. a 盯梢岗 = `websearch::web_search`) have a
+// deterministic executor on the primary chain, and the engine writes
+// `preset = persona ?? agent ?? tool` — so a tool task's preset IS the tool
+// name. Judging "can a worker run this?" by preset presence therefore says yes,
+// and the pool used to spawn a worker pinned to `websearch::web_search`:
+// `Unknown agent preset: websearch::web_search`, every single fire (measured in
+// production 8× on job_1794224747477_wjg1rw, latest 2026-11-13T03:05:44Z).
+test("a tool-target task is never claimed by the pool", async () => {
+  await bootEngine();
+  process.env.TASK_WORKER_MAX = "2";
+  const ctx = makeCtx([]);
+  const spawned = [];
+  const pool = attachWorkerPool(ctx, {
+    spawnBridge: (p) => {
+      spawned.push(p.agentPreset);
+      return new FakeBridge(p);
+    },
+  });
+
+  const t = engine.createManualTask({ prompt: '{"query":"policy"}', tool: "websearch::web_search", initiator: "s1" });
+  await settle();
+  await settle();
+  assert.deepEqual(spawned, [], "no worker may be constructed for a tool target");
+  // FakeBridge.byPersona is a static map shared across this file's tests, so
+  // assert only what this test owns: the tool name never became a persona.
+  assert.equal(FakeBridge.byPersona.has("websearch::web_search"), false, "the tool name never becomes a persona");
+  assert.notEqual(engine.getTask(t.id).state, "queued", "it goes to the primary chain, not the pool queue");
+  assert.equal(pool.poolStats().busy + pool.poolStats().idle, 0);
+  releaseAll();
+  engine.setSlotDispatcher(null);
+});
+
 test("idle reap shuts a worker; a later task cold-starts", async () => {
   await bootEngine();
   const ctx = makeCtx([]);

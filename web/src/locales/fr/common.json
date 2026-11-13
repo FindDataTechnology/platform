@@ -4409,28 +4409,6 @@
       "unavailableBody": "Aucun marché n'est branché ici. Les agents déjà installés restent sous « Les miens » et fonctionnent comme avant."
     }
   },
-  "inputInbox": {
-    "title": "Formulaires à remplir",
-    "count": "{{count}}",
-    "empty": "Rien en attente",
-    "refresh": "Actualiser",
-    "error": "Échec du chargement : {{message}}"
-  },
-  "inputRequest": {
-    "title": "Informations requises",
-    "waitingHint": "La conversation reprend après envoi",
-    "submit": "Envoyer",
-    "cancel": "Annuler la demande",
-    "answered": "Envoyé",
-    "cancelled": "Annulé",
-    "expired": "Expiré (sans réponse)",
-    "escalated": "Escaladé pour revue",
-    "expiresIn": "{{minutes}} min restantes",
-    "fillRequired": "Veuillez renseigner : {{fields}}",
-    "filePlaceholder": "Référence de ressource ou lien",
-    "yes": "Oui",
-    "no": "Non"
-  },
   "teamDirectory": {
     "title": "Annuaire des équipes",
     "refresh": "Actualiser",

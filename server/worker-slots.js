@@ -707,6 +707,15 @@ export function attachWorkerPool(ctx, { spawnBridge = null, idleReapMs = IDLE_RE
     // id, not a persona — a worker pinned to it would boot a broken child.
     // The primary chain's cluster executor fans members out itself.
     if (task.targetType === "cluster") return no("targetType=cluster");
+    // Tool targets (add-tool-posts): `preset` carries the "server::tool" ref,
+    // not a persona — the engine writes `preset = persona ?? agent ?? tool`, so
+    // "does it have a preset?" is TRUE for every tool post and can never be the
+    // gate. A worker pinned to it boots a child that answers
+    // `Unknown agent preset: <tool>` on every fire (measured 8× on a 盯梢岗
+    // cadence, latest 2026-11-13T03:05:44Z), while the primary chain's
+    // `toolExecutor` — one deterministic MCP call, no runtime, no LLM — never
+    // got the task. One line per targetType, judged on targetType itself.
+    if (task.targetType === "tool") return no("targetType=tool");
     // Null-ref (legacy live-preset) tasks have no persona to pin a worker to.
     if (!task.preset) return no("no-preset");
     if (!claimed.has(task.id)) {
