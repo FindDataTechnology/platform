@@ -59,3 +59,20 @@
 - `scripts/test-kind-dispatch-ratchet.mjs` → `server/cron-runner.js:1564` 与 `:1854` 按
   `=== "persona"` 直接分流，既没走 `isPersonaBackedTargetKind` 也没写理由。归 kind dispatch
   那条线（"统一"还是"写理由"是它的语义选择）。
+
+## 5. 合入 main（2026-11-13，用户指示）
+
+- [x] 5.1 公开仓 `FindDataTechnology/platform` 的 `main` 是**孤儿快照提交**
+      （`78f63d4bf`「Platform v1.3.0 — initial open-source release (snapshot of
+      gitee/release/cell-session-persona daa4ab8a6)」，无父提交，与本仓真史
+      **merge-base 为空**）。所以"合到 main"不是 merge，也不是强推 3494 条内部
+      提交史，而是按 v1.3.0 的惯例发**新快照**：`git commit-tree HEAD^{tree}
+      -p pub/main`（树与本分支逐字相同，`git diff --stat HEAD <snap>` 为空），
+      message 写 "Platform v1.4.0 — initial sharded-CI release (snapshot of
+      gitee/feat/shard-unit-on-github <sha>)"。
+- [x] 5.2 推送是 fast-forward：`78f63d4bf..2a9a208a6 -> main`；推前重跑凭据窄档扫描，
+      唯一命中是 `.pi/skills/impeccable/.../impeccable` 这个编译产物（二进制误报，
+      v1.3.0 里就已公开）。
+- [x] 5.3 `push: main` 自动触发了 CI（run 43356373555），即"以后每次推 main 都跑
+      8 片"这条自动路径成立。
+- [ ] 5.4 主分支上的结果待这一轮结出后回填（预期 8/8 + 收口绿；gates 约 22 分钟）。
