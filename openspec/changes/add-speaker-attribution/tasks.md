@@ -108,6 +108,16 @@
 > 3 = 基线），记在 pack-memory 的主人名下。
 > **仍未解除的是第 3 组的采集前置件**（12 个未跟踪路径），与本次合线无关。
 
+> **已上产（2026-11-13 实证，不是推测）**：现役镜像 `sha-448b715`，其
+> `BUILD-INFO.baseCommit = cfbaa7fa`，而 `cfbaa7fa` 已包含本分支的 `f49792ce4`
+> （另一会话在并集片里把本分支合了进去）。pod 内逐符号核对：
+> `gateway/zhiyu/voice-attribution.js` 的 `attributeStreams`=1、
+> `voice-route.js` 的 `createVoiceRoute`=1、`room-router.js` 的 `decideAddressee`=1、
+> `server/a2a-client.js` 与 `server/team-dispatch.js` 的 `outboundDelegationDepth`=1/2；
+> `deployment platform` rolled out、pod 2/2 Running、外网 `/api/config` 与 `/` 均 200。
+> **注意语义**：生产上它此刻是「死代码」——没有 `meta.capture` 的消息 `voiceRoute` 返回
+> `null`，房间行为零变化；第 3 组一落字段即生效，无需再出片。
+
 > **6.1/6.2 同样阻塞在第 3 组的同一前置件上**：本树没有采集界面（`web/src/lib/capture-api.ts`、
 > `web/src/components/voice/CaptureSession.tsx` 均不存在——它们只在主工作树里以未跟踪文件存在），
 > 所以现在既没有可加的说话人标注文案位，也没有能跑「双人录音 → 采集 → 归并 → 入房」的链路。
