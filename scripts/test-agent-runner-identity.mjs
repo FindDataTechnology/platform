@@ -101,3 +101,53 @@ test("4.2 both sites name the fixture as their pin (not a paraphrase of it)", ()
     assert.ok(!/from\s+["'][^"']*gateway\/wanxing/.test(src), `${rel} must not import the retired twin`);
   }
 });
+
+// ── 第三处副本：前端（.tsx）──────────────────────────────────────────────────
+//
+// `web/src/components/packs/PackDetailDialog.tsx` 里还有一份 `wanxingSlugFor`，
+// 用来拼控制台/对话页 URL。它跑在浏览器里，不能 import 服务端模块，所以必然是抄的。
+// 抄的那份没法在这个仓里跑 vitest（web 是独立 package，本工作树没有 web/node_modules），
+// 于是判据退一步但仍然是判据：**三处的替换序列逐字符相同**。改任一处（哪怕只是把
+// `+` 改成 `*`）都会红——这正是"多处复制要一起改"要防的那种改动。
+
+function replacementChain(src, name) {
+  // 抓 `name = ... => ...` 或 `name(...) { return ... }` 之后的整条表达式，
+  // 只取 .replace(/re/, "to") 序列。
+  const at = src.indexOf(name);
+  assert.ok(at >= 0, `definition not found: ${name}`);
+  const tail = src.slice(at, at + 400);
+  const chain = [...tail.matchAll(/\.replace\(\s*\/((?:\\.|[^/\n])+)\/([gimsuy]*)\s*,\s*"([^"]*)"\s*\)/g)]
+    .map((m) => [m[1], m[2], m[3]]);
+  assert.ok(chain.length >= 2, `expected at least two .replace() steps in ${name}, saw ${chain.length}`);
+  // `.toLowerCase()` is part of the rule, not decoration: without it an agentPath
+  // that carries uppercase (the registry issues them) resolves to a DIFFERENT
+  // slug. Comparing only the .replace() chain would call that "identical" — the
+  // first version of this test did exactly that and stayed green when the suffix
+  // was removed. (Caught by trying to make it red.)
+  const lowered = /\.toLowerCase\(\)/.test(tail);
+  return JSON.stringify({ chain, lowered });
+}
+
+test("identity: the frontend copy carries the SAME replacement chain (no third rule)", () => {
+  const sites = {
+    "facet/supply-catalog.js": replacementChain(readFileSync(path.join(ROOT, "facet", "supply-catalog.js"), "utf8"), "export function slugFor"),
+    "agent-runner/fleet.js": replacementChain(readFileSync(path.join(ROOT, "agent-runner", "fleet.js"), "utf8"), "export const slugFor"),
+    "web/src/components/packs/PackDetailDialog.tsx": replacementChain(
+      readFileSync(path.join(ROOT, "web", "src", "components", "packs", "PackDetailDialog.tsx"), "utf8"), "const wanxingSlugFor"),
+    // Diagnostic probes carry their own copy too. Both omitted `.toLowerCase()`
+    // until 2026-11-13 — which means an agentPath with any uppercase character
+    // (the registry issues them: /packs/egaYyOaZVTf0FWlLvaGAQA/…) resolved to a
+    // DIFFERENT slug than the serving plane's, so a "probe says healthy/absent"
+    // reading could be about an agent nobody serves. A lying diagnostic is worse
+    // than no diagnostic; hence they are held to the same chain.
+    "scripts/probe-deployment-secrets.mjs": replacementChain(readFileSync(path.join(ROOT, "scripts", "probe-deployment-secrets.mjs"), "utf8"), "const agentKeyNow"),
+    "scripts/probe-harness-materializer-live.mjs": replacementChain(readFileSync(path.join(ROOT, "scripts", "probe-harness-materializer-live.mjs"), "utf8"), "function agentKeyFor"),
+  };
+  const uniq = new Set(Object.values(sites));
+  assert.equal(uniq.size, 1,
+    `the copies diverge:\n${Object.entries(sites).map(([f, c]) => `  ${f}: ${c}`).join("\n")}`);
+  // And the shared chain is the one the fixture pins, character for character.
+  assert.equal([...uniq][0],
+    JSON.stringify({ chain: [["^\\/+", "", ""], ["[^A-Za-z0-9._-]+", "g", "-"]], lowered: true }),
+    "the replacement chain (or its .toLowerCase()) no longer matches what the fixture describes");
+});
