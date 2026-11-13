@@ -3727,8 +3727,7 @@ export function createFleetRoutes(app, ctx = null) {
       // Archive is terminal: the fleet now declares nothing, so a recompute is
       // the whole removal path (no separate delete-the-row code to drift).
       syncFleetPlugins(getFleetDatabase());
-
-      // Reconcile AFTER archiving, because the pack memory policy release
+      // …and reconcile AFTER archiving, because the pack memory policy release
       // (add-pack-memory-declaration 4.2) lives inside reconcileFleet and only
       // fires on an archived fleet whose pack has no other live team. Without
       // this call the dissolve path archived the fleet and stopped: the policy

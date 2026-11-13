@@ -36,6 +36,51 @@
   ],
   "fleet": {
     "name": "个人幕僚团",
+    "i18n": {
+      "en": {
+        "name": "Personal staff team",
+        "members": {
+          "chief": {
+            "title": "Chief of staff",
+            "kpiSlots": {
+              "brief_digest": { "label": "Today's essentials (one paragraph)" },
+              "open_decisions": { "label": "Awaiting your call" }
+            }
+          },
+          "reviewer": {
+            "title": "Reviewer",
+            "kpiSlots": {
+              "reviews_done": { "label": "Reviews this round" },
+              "verdict_split": { "label": "Do / don't / scope-down split" },
+              "evidence_gaps": { "label": "Missing-evidence count" }
+            }
+          },
+          "scout": {
+            "title": "Scout",
+            "kpiSlots": {
+              "signals_evaluated": { "label": "Signals evaluated" },
+              "worth_doing": { "label": "Judged worth doing" }
+            }
+          },
+          "clerk": {
+            "title": "Clerk",
+            "kpiSlots": {
+              "progress_as_of": { "label": "Progress page as_of" },
+              "pages_written": { "label": "Pages written this round" },
+              "stale_hours": { "label": "Hours since the newest page" }
+            }
+          },
+          "auditor": {
+            "title": "Auditor",
+            "kpiSlots": {
+              "verdicts_cast": { "label": "Verdicts re-checked" },
+              "dissent_count": { "label": "Dissents" },
+              "blocks": { "label": "Blocks raised" }
+            }
+          }
+        }
+      }
+    },
     "members": [
       {
         "ref": "chief",
@@ -167,99 +212,18 @@
           "to": "clerk"
         }
       ]
-    },
-    "i18n": {
-      "en": {
-        "name": "Personal Chief-of-Staff Team",
-        "members": {
-          "chief": {
-            "title": "Chief of Staff",
-            "kpiSlots": {
-              "brief_digest": {
-                "label": "Today's essentials (one paragraph)"
-              },
-              "open_decisions": {
-                "label": "Awaiting your decision"
-              }
-            }
-          },
-          "reviewer": {
-            "title": "Reviewer",
-            "kpiSlots": {
-              "reviews_done": {
-                "label": "Reviews this round"
-              },
-              "verdict_split": {
-                "label": "Do / don't / shrink split"
-              },
-              "evidence_gaps": {
-                "label": "Missing-criteria count"
-              }
-            }
-          },
-          "scout": {
-            "title": "Scout",
-            "kpiSlots": {
-              "signals_evaluated": {
-                "label": "Signals evaluated"
-              },
-              "worth_doing": {
-                "label": "Judged worth doing"
-              }
-            }
-          },
-          "clerk": {
-            "title": "Clerk",
-            "kpiSlots": {
-              "progress_as_of": {
-                "label": "Progress page as_of"
-              },
-              "pages_written": {
-                "label": "Pages written this round"
-              },
-              "stale_hours": {
-                "label": "Hours since newest page"
-              }
-            }
-          },
-          "auditor": {
-            "title": "Auditor",
-            "kpiSlots": {
-              "verdicts_cast": {
-                "label": "Reviews cast"
-              },
-              "dissent_count": {
-                "label": "Dissent count"
-              },
-              "blocks": {
-                "label": "Blocks"
-              }
-            }
-          }
-        }
-      }
     }
   },
   "i18n": {
     "en": {
-      "name": "Personal Chief-of-Staff Team (internal seed · not public)",
-      "description": "The owner's own internal staff team: a chief of staff who triages, a reviewer who judges \"should we do this\", a scout who judges \"is it worth doing\", a clerk who records progress and precedents, and an auditor who re-checks the judgments. INTERNAL team — it does not declare publicFacing, never enters the agent market, and never appears on the official card wall; the seed is committed only so the team can be reproduced. Shape: five session-style posts (no cadence); the clerk's cadence waits for add-progress-feed. The auditor stays out of the work graph (fleet-orchestration's auditor_not_orchestratable): it watches the judgments in the decision queue and returns verdicts to the owner via auditor_submit_verdict, not through the dispatch edges. Discipline: a persona only states \"who I am, by what discipline I answer, and what shape I produce\"; facts always come from retrieval (document library + persistent memory), never inlined.",
+      "name": "Personal staff team (internal seed · not public)",
+      "description": "The owner's own internal staff team: the chief triages, the reviewer rules on \"should we do it\", the scout rules on \"is it worth doing\", the clerk records progress and precedents, and the auditor re-checks the judgements. **Internal team** — it does not declare publicFacing, is not listed in the agent marketplace, and never appears on the official card wall; the seed is in-repo only so the team can be reproduced. Shape: four session-style seats (no cadence); the clerk's cadence waits for add-progress-feed. The auditor stays out of the work graph (fleet-orchestration's auditor_not_orchestratable): it watches the judgements sitting in the decide-queue and returns verdicts to the owner through auditor_submit_verdict, never along an orchestration edge. Discipline: a persona states only who it is, by what discipline it answers, and the shape of what it produces; facts always come from retrieval (document library + permanent memory), never inlined as material.",
       "agents": {
-        "sta-chief": {
-          "name": "Chief of Staff"
-        },
-        "sta-reviewer": {
-          "name": "Reviewer"
-        },
-        "sta-scout": {
-          "name": "Scout"
-        },
-        "sta-clerk": {
-          "name": "Clerk"
-        },
-        "sta-auditor": {
-          "name": "Auditor"
-        }
+        "sta-chief": { "name": "Chief of staff" },
+        "sta-reviewer": { "name": "Reviewer" },
+        "sta-scout": { "name": "Scout" },
+        "sta-clerk": { "name": "Clerk" },
+        "sta-auditor": { "name": "Auditor" }
       }
     }
   }
