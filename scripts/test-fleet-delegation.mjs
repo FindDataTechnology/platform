@@ -850,3 +850,94 @@ test("deputy: 两轮在飞 + 自报身份时裁决能落库", async () => {
     server.close();
   }
 });
+
+// ── 判例等级：主人裁决不缺声明也必须可引用（fix-precedent-grade-derivation）──
+//
+// 2026-11-13 实测：全库 346 条 decision_items 的 precedent_grade 一律是
+// `deputy-ruled`，含两条主人亲裁（resolution.by = 主人邮箱）。原因是实时路径
+// 只在调用方声明 `sourceKind` 时才判得出可引用等级，而管理面两处拍板 fetch 只发
+// `{choice, note}` —— 又一个「字段只在服务端校验里存在、没人产出」。后果是判例集
+// 永远为空，常务岗只能「无同类判例」自裁，学不到主人口径。
+//
+// 这组用例钉的是：**不带 sourceKind** 时，主人裁决也必须落可引用级。
+test("判例: 主人不带 sourceKind 批准（选推荐值）→ owner-approved 可引用", async () => {
+  const { server, call } = await startServer();
+  try {
+    fleetDb.appendDecision({
+      id: "d_grade_appr", fleetId: FLEET, memberId: WORKER,
+      question: "按推荐值批准的口径问题", options: [{ value: "y", label: "批准" }, { value: "n", label: "驳回" }],
+      severity: "low", itemType: "routine-ops", route: "owner", category: "routine-ops",
+      recommendation: "y",
+    });
+    const r = await call("POST", `/api/fleets/${FLEET}/decisions/d_grade_appr/approve`, {
+      choice: "y", note: "同意",
+    });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    const got = fleetDb.getDecision("d_grade_appr");
+    assert.equal(got.state, "approved");
+    assert.equal(got.precedentGrade, "owner-approved", "选推荐值＝规格定义的『原样发出代理的稿』，必须可引用");
+  } finally {
+    server.close();
+  }
+});
+
+test("判例: 主人不带 sourceKind 选了另一项 → owner-authored 可引用", async () => {
+  const { server, call } = await startServer();
+  try {
+    fleetDb.appendDecision({
+      id: "d_grade_other", fleetId: FLEET, memberId: WORKER,
+      question: "否决代理倾向的口径问题", options: [{ value: "y", label: "批准" }, { value: "n", label: "驳回" }],
+      severity: "low", itemType: "routine-ops", route: "owner", category: "routine-ops",
+      recommendation: "y",
+    });
+    const r = await call("POST", `/api/fleets/${FLEET}/decisions/d_grade_other/approve`, { choice: "n" });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(fleetDb.getDecision("d_grade_other").precedentGrade, "owner-authored");
+  } finally {
+    server.close();
+  }
+});
+
+test("判例: 主人不带 sourceKind 驳回推荐 → owner-authored（驳回即不采纳推荐）", async () => {
+  const { server, call } = await startServer();
+  try {
+    fleetDb.appendDecision({
+      id: "d_grade_rej", fleetId: FLEET, memberId: WORKER,
+      question: "驳回带推荐值的条目", options: [{ value: "y", label: "批准" }, { value: "n", label: "驳回" }],
+      severity: "low", itemType: "routine-ops", route: "owner", category: "routine-ops",
+      recommendation: "y",
+    });
+    const r = await call("POST", `/api/fleets/${FLEET}/decisions/d_grade_rej/reject`, { note: "不同意" });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(
+      fleetDb.getDecision("d_grade_rej").precedentGrade,
+      "owner-authored",
+      "带推荐值却被驳回＝主人独立判断；落 deputy-ruled 会把主人裁决废掉",
+    );
+  } finally {
+    server.close();
+  }
+});
+
+test("判例: 代理自裁仍不可引用（不能借这条通道洗白）", async () => {
+  const { server, call } = await startServer();
+  try {
+    fleetDb.setFleetDelegationPolicy(FLEET, {
+      enabled: true, deputyMemberId: DEPUTY, routes: { "routine-ops": "deputy" }, maxSeverity: "high", dailyBudget: 20,
+    });
+    fleetDb.appendDecision({
+      id: "d_grade_dep", fleetId: FLEET, memberId: WORKER,
+      question: "常务岗自裁项", options: [{ value: "y", label: "批准" }, { value: "n", label: "驳回" }],
+      severity: "low", itemType: "routine-ops", route: "deputy", category: "routine-ops", recommendation: "y",
+    });
+    ctx.currentPreset = "preset-deputy";
+    const r = await call("POST", "/api/fleets/deputy/resolve", {
+      itemId: "d_grade_dep", kind: "approve", choice: "y", evidence: "例行",
+    });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(fleetDb.getDecision("d_grade_dep").precedentGrade, "deputy-ruled");
+  } finally {
+    ctx.currentPreset = null;
+    server.close();
+  }
+});

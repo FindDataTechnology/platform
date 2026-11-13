@@ -28,7 +28,7 @@ import { validateFleetDraft, applyFleetDraft } from "../fleet-architect.js";
 import { buildConsoleViewModel } from "../console-blocks/index.js";
 import { splitToolTarget } from "../tool-turn.js";
 import { resolveServerEndpoint, resolveStdioServerConfig } from "../../lib/action-executor.js";
-import { classifyProvenance } from "../../lib/precedent-grade.js";
+import { classifyProvenance, deriveOwnerGrade } from "../../lib/precedent-grade.js";
 import { auditorAllowedFor, validateAuditorToolFace, AUDITOR_VERDICTS, isVerdict } from "../../lib/auditor-tool-face.js";
 import { domainFor } from "../../lib/personal-domain-map.js";
 import { validateRule } from "../../lib/precedent-candidate.js";
@@ -3328,16 +3328,24 @@ export function createFleetRoutes(app, ctx = null) {
       resolution.resolution.by = owned.user.email;
       resolution.resolution.at = now;
 
-      // 判例等级：按产生路径判定。`sourceKind`/`amended` 由调用方声明，
-      // 但等级由本函数算——不采信任何「我这是主人原话」的自报；两者缺失
-      // 一律落 deputy-ruled（保守方向与迁移回填一致）。
-      // 已知局限（option A）：只记录「参数改没改」，分辨不出 typo 修正与重写，
-      // 所以改过的稿一律按不可引用处理。
-      const precedentGrade = classifyProvenance({
-        resolvedBy: "owner",
-        sourceKind: req.body?.sourceKind === "agent-draft" ? "agent-draft" : req.body?.sourceKind === "owner-direct" ? "owner-direct" : null,
-        amended: req.body?.amended === true ? true : req.body?.amended === false ? false : undefined,
-      });
+      // 判例等级（fix-precedent-grade-derivation）：**服务端能推就推，声明只作覆盖**。
+      //
+      // 原先这里只在调用方声明 `sourceKind` 时才判得出可引用等级，而管理面从不发
+      // 这个字段 ⇒ 主人每一次亲手裁决都落成 deputy-ruled ⇒ 判例集永远为空 ⇒
+      // 常务岗只能「无同类判例」自裁（2026-11-13 实测：全库 346 条一律 deputy-ruled，
+      // 含两条主人亲裁）。不变式不能挂在「调用方记得发一个字段」上。
+      //
+      // 显式声明仍然优先（不采信「我这是主人原话」的自报，等级由本函数算）；
+      // 没声明时用该项的推荐值与本次选择值推导，二者都是服务端自己写下的东西。
+      const declaredSource =
+        req.body?.sourceKind === "agent-draft" ? "agent-draft" : req.body?.sourceKind === "owner-direct" ? "owner-direct" : null;
+      const precedentGrade = declaredSource
+        ? classifyProvenance({
+            resolvedBy: "owner",
+            sourceKind: declaredSource,
+            amended: req.body?.amended === true ? true : req.body?.amended === false ? false : undefined,
+          })
+        : deriveOwnerGrade({ recommendation: item.recommendation, resolution: resolution.resolution });
       const updated = db.transitionDecision(itemId, "open", {
         state: op === "reject" ? "rejected" : "approved",
         resolution: resolution.resolution,
