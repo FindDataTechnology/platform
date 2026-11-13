@@ -40,12 +40,18 @@ function splitLong(text) {
 function metaFor({ capture, member, cluster }) {
   const declared = capture?.speakerMode === "session" ? (capture.owner ?? null) : null;
   const seatOwner = declared ? null : (member ?? null);
+  // A meeting stream is named after the MEETING, not the capture: a capture is a
+  // platform-side id that changes if that stream is abandoned and recorded
+  // again, while the meeting id is what the whole room can reason about. A
+  // standalone capture keeps the old shape, byte for byte.
+  const streamRoot = capture?.meetingId ? `${capture.meetingId}` : (capture?.id ?? "capture");
   return {
     source: "capture",
     captureId: capture?.id ?? null,
     title: capture?.title ?? null,
+    meetingId: capture?.meetingId ?? null,
     capture: {
-      streamId: `${capture?.id ?? "capture"}#${cluster ?? member ?? "unknown"}`,
+      streamId: `${streamRoot}#${cluster ?? member ?? "unknown"}`,
       mode: declared || seatOwner ? "per_stream" : "mixed",
       ...(declared ? { declaredMemberId: declared } : {}),
       ...(seatOwner ? { seatOwnerMemberId: seatOwner } : {}),

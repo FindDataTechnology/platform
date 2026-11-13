@@ -3895,6 +3895,21 @@
       "preview": "Preview summonable",
       "summon": "Summon",
       "cockpitOnly": "{title}: no serving face — see/act in the cockpit"
+    },
+    "meeting": {
+      "titleLabel": "Meeting",
+      "titlePlaceholder": "Meeting name (optional)",
+      "open": "Start meeting",
+      "join": "Join",
+      "end": "End",
+      "ended": "Meeting ended",
+      "participants": "{{count}} in the room",
+      "delivered": "{{count}} delivered",
+      "awaiting": "{{count}} awaiting confirmation",
+      "orderArrival": "Arrival order (not a strict timeline)",
+      "streamJoined": "Recording",
+      "streamFinished": "Finished",
+      "streamAbandoned": "Discarded"
     }
   },
   "plugins": {

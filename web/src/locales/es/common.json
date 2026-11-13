@@ -3895,6 +3895,21 @@
       "preview": "Ver invocables",
       "summon": "Invocar",
       "cockpitOnly": "{title}: sin cara de servicio — consulta/actúa en la cabina"
+    },
+    "meeting": {
+      "titleLabel": "Reunión",
+      "titlePlaceholder": "Nombre de la reunión (opcional)",
+      "open": "Iniciar reunión",
+      "join": "Unirse",
+      "end": "Terminar",
+      "ended": "La reunión ha terminado",
+      "participants": "{{count}} en la sala",
+      "delivered": "{{count}} entregados",
+      "awaiting": "{{count}} pendientes de confirmación",
+      "orderArrival": "Orden de llegada (no es una línea temporal estricta)",
+      "streamJoined": "Grabando",
+      "streamFinished": "Terminado",
+      "streamAbandoned": "Descartado"
     }
   },
   "plugins": {

@@ -37,7 +37,19 @@ import {
   type RoomScreenState,
 } from "@platform/core";
 import PageHeader from "@/components/PageHeader";
-import { mintHandoff, getRoom, sendMessage, type ZhiyuMemberRow, type ZhiyuRoomSummary } from "@/lib/zhiyu-api";
+import {
+  mintHandoff,
+  getRoom,
+  sendMessage,
+  openMeeting,
+  joinMeeting,
+  endMeeting,
+  getMeeting,
+  type ZhiyuMeeting,
+  type ZhiyuMeetingView,
+  type ZhiyuMemberRow,
+  type ZhiyuRoomSummary,
+} from "@/lib/zhiyu-api";
 import { taroRecorder, uploadTake, type MiniTake } from "@/lib/recorder-taro";
 
 /** The web-only surfaces this page hands off instead of implementing (5.1). */
@@ -55,6 +67,10 @@ export default function ZhiyuRoomPage() {
   const [members, setMembers] = useState<ZhiyuMemberRow[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [voicePhase, setVoicePhase] = useState<string>("idle");
+  // 会议（add-meeting-capture 5.3）：手机上只做三件事——发起、加入（认领自己那一路）、
+  // 看这一场谁在、哪一路还没结束。重交互仍留在 web。
+  const [meeting, setMeeting] = useState<ZhiyuMeeting | null>(null);
+  const [meetingView, setMeetingView] = useState<ZhiyuMeetingView | null>(null);
   const [handoffNote, setHandoffNote] = useState<string | null>(null);
 
   const screenRef = useRef(screen);
@@ -309,6 +325,68 @@ export default function ZhiyuRoomPage() {
           {screen.sending ? "发送中" : "发送"}
         </Text>
       </View>
+
+      {/* 会议：发起 / 加入（认领自己那一路）/ 结束，以及这一场的在场与投递状态。 */}
+      <View style={{ padding: "0 16px 8px", display: "flex", flexWrap: "wrap", gap: "8px" }}>
+        <Text
+          data-testid="mp-zy-meeting-open"
+          onClick={() => {
+            void (async () => {
+              try {
+                const m = await openMeeting(roomId, "");
+                setMeeting(m);
+              } catch (err) {
+                setLoadError((err as Error).message);
+              }
+            })();
+          }}
+          style={{ fontSize: "12px", color: "#2563eb" }}
+        >
+          发起会议
+        </Text>
+        {meeting && meeting.status === "open" && (
+          <Text
+            data-testid="mp-zy-meeting-join"
+            onClick={() => {
+              void (async () => {
+                try {
+                  await joinMeeting(meeting.id);
+                  setMeetingView(await getMeeting(meeting.id));
+                } catch (err) {
+                  setLoadError((err as Error).message);
+                }
+              })();
+            }}
+            style={{ fontSize: "12px", color: "#2563eb" }}
+          >
+            加入（认领我这一路）
+          </Text>
+        )}
+        {meeting && meeting.status === "open" && (
+          <Text
+            data-testid="mp-zy-meeting-end"
+            onClick={() => {
+              void (async () => {
+                try {
+                  await endMeeting(meeting.id);
+                  setMeeting({ ...meeting, status: "ended" });
+                } catch (err) {
+                  setLoadError((err as Error).message);
+                }
+              })();
+            }}
+            style={{ fontSize: "12px", color: "#888" }}
+          >
+            结束会议
+          </Text>
+        )}
+      </View>
+      {meetingView && (
+        <Text data-testid="mp-zy-meeting-view" style={{ padding: "0 16px 8px", fontSize: "12px", color: "#888" }}>
+          在场 {meetingView.participants.length} 人 · 已入房 {meetingView.delivered} 条 · 待确认{" "}
+          {meetingView.awaitingConfirmation} 条 · 按到达顺序（非严格时间序）
+        </Text>
+      )}
 
       {/* The heavy interactions leave the app through a one-time link (5.1). */}
       <View style={{ display: "flex", gap: "12px", padding: "0 16px 16px" }}>

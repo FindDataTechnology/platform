@@ -3895,6 +3895,21 @@
       "preview": "召喚可能を確認",
       "summon": "一括召喚",
       "cockpitOnly": "{title}：サービス面なし——コックピットで確認/行動"
+    },
+    "meeting": {
+      "titleLabel": "会議",
+      "titlePlaceholder": "会議名（任意）",
+      "open": "会議を開始",
+      "join": "参加",
+      "end": "終了",
+      "ended": "会議は終了しました",
+      "participants": "参加者 {{count}} 名",
+      "delivered": "{{count}} 件を配信済み",
+      "awaiting": "{{count}} 件が確認待ち",
+      "orderArrival": "到着順（厳密な時系列ではありません）",
+      "streamJoined": "収録中",
+      "streamFinished": "終了",
+      "streamAbandoned": "破棄済み"
     }
   },
   "plugins": {

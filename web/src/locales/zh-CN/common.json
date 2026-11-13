@@ -3895,6 +3895,21 @@
       "preview": "预览可召唤",
       "summon": "一键召唤",
       "cockpitOnly": "{title}：无服务面，去驾驶舱查看/行动"
+    },
+    "meeting": {
+      "titleLabel": "会议",
+      "titlePlaceholder": "会议名（可空）",
+      "open": "发起会议",
+      "join": "加入",
+      "end": "结束",
+      "ended": "会议已结束",
+      "participants": "{{count}} 人在场",
+      "delivered": "已入房 {{count}} 条",
+      "awaiting": "{{count}} 条待确认",
+      "orderArrival": "按到达顺序（非严格时间序）",
+      "streamJoined": "采集中",
+      "streamFinished": "已结束",
+      "streamAbandoned": "已放弃"
     }
   },
   "plugins": {
