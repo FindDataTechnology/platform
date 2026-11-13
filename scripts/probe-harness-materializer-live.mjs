@@ -121,7 +121,7 @@ function runnerEnv() {
 }
 
 function agentKeyFor(path) {
-  return String(path || "").replace(/^\/+/, "").replace(/[^A-Za-z0-9._-]+/g, "-");
+  return String(path || "").replace(/^\/+/, "").replace(/[^A-Za-z0-9._-]+/g, "-").toLowerCase();
 }
 
 async function waitPickup(paths) {

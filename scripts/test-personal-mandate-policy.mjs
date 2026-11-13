@@ -307,3 +307,38 @@ test("2.4 the policy endpoint exposes and accepts the domain-level mandate", asy
     await new Promise((r) => server.close(r));
   }
 });
+
+// ── 无损往返（fix-mandate-write-preserves-deputy，2026-11-13 实历）─────────────
+//
+// 复现过的故障：一支已启用委托、常务岗已就位的舰队，主人只在面板上改了「个人事务域」，
+// 结果 `enabled` 与 `deputyMemberId` 一起被抹掉 ⇒ deputyGuard 对所有人 403 ⇒
+// 那支舰队的委托裁决静默全废，而症状只是「常务岗从不裁决」，与「模型不干活」不可区分。
+//
+// 根因是 v2 写入的单向镜像：`legacyOpsBlock()` 把启用状态编码成 `mode`，ops 块里没有
+// `enabled` 键，逐名取值的回写循环永远拿不到它。
+test("v2 写入不关闭已启用的委托裁决（enabled 由 mode 反推）", () => {
+  const fleetId = "fleet_roundtrip_1";
+  fleetDb.createFleet({ id: fleetId, name: "往返", ownerEmail: OWNER });
+  fleetDb.setFleetDelegationPolicy(fleetId, {
+    enabled: true, deputyMemberId: "m_rt_deputy", routes: { "routine-ops": "deputy" }, dailyBudget: 7,
+  });
+  const before = fleetDb.getFleetDelegationPolicy(fleetId);
+  assert.equal(before.enabled, true);
+  assert.equal(before.deputyMemberId, "m_rt_deputy");
+
+  // 只改 ops 域，完全不提启用状态与常务岗
+  fleetDb.setFleetMandatePolicy(fleetId, { version: 2, domains: { ops: { mode: "draft" } } });
+
+  const after = fleetDb.getFleetDelegationPolicy(fleetId);
+  assert.equal(after.enabled, true, "一次域编辑不得把委托裁决关掉");
+  assert.equal(after.deputyMemberId, "m_rt_deputy", "常务岗标识必须原样保留，否则没人能裁");
+  assert.equal(after.routes["routine-ops"], "deputy");
+});
+
+test("显式把 ops 设成 advise 仍然真的关闭（反推不能变成关不掉）", () => {
+  const fleetId = "fleet_roundtrip_2";
+  fleetDb.createFleet({ id: fleetId, name: "往返2", ownerEmail: OWNER });
+  fleetDb.setFleetDelegationPolicy(fleetId, { enabled: true, deputyMemberId: "m_rt2", routes: { "routine-ops": "deputy" } });
+  fleetDb.setFleetMandatePolicy(fleetId, { version: 2, domains: { ops: { mode: "advise" } } });
+  assert.equal(fleetDb.getFleetDelegationPolicy(fleetId).enabled, false);
+});
