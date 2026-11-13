@@ -61,17 +61,35 @@ test.describe("composer hardening: IME, stop, disconnect", () => {
   });
 
   test("stop button releases a streaming run and swallows its late events", async ({ page }) => {
-    await page.evaluate(() => {
-      const s = window.__chatStore;
-      s.getState().apply({ type: "agent_start" });
-      s.getState().apply({ type: "text", delta: "partial answer" });
-    });
+    // The synthetic run lives in the store, and this file's own header names the
+    // hazard: a late session_loaded broadcast resets streaming state and wipes
+    // it. Under load that broadcast can land AFTER the injection — measured
+    // 2026-11-13: green 30/30 standalone (26.5s), red once mid-suite with
+    // "composer-stop not found" because the run had already been wiped. So
+    // re-inject until the UI is genuinely streaming (bounded): the subject of
+    // this test is the stop button, not the durability of the fixture.
+    const streaming = await (async () => {
+      for (let i = 0; i < 20; i++) {
+        const live = await page.evaluate(() => {
+          const store = window.__chatStore;
+          if (store.getState().isStreaming) return true;
+          store.getState().apply({ type: "agent_start" });
+          store.getState().apply({ type: "text", delta: "partial answer" });
+          return store.getState().isStreaming;
+        });
+        if (live) return true;
+        await page.waitForTimeout(250);
+      }
+      return false;
+    })();
+    expect(streaming, "the synthetic run could not be held open (a broadcast kept wiping it)").toBe(true);
     // Let the delta flush into the turn (50ms batching) before stopping —
-    // text that never rendered is legitimately dropped by the stop.
+    // text that never rendered is legitimately dropped by the stop. `includes`
+    // rather than equality: a re-injection may append the delta twice.
     await page.waitForFunction(() => {
       const s = window.__chatStore.getState();
       const tail = s.turns[s.turns.length - 1];
-      return !!tail && tail.blocks.some((b) => b.kind === "text" && b.text === "partial answer");
+      return !!tail && tail.blocks.some((b) => b.kind === "text" && b.text.includes("partial answer"));
     });
     await expect(page.getByTestId("composer-stop")).toBeVisible();
     await expect(page.getByTestId("composer-send")).toBeHidden();
