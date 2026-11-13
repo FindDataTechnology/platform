@@ -3895,6 +3895,21 @@
       "preview": "Aperçu invitable",
       "summon": "Invoquer",
       "cockpitOnly": "{title} : pas de face de service — voir/agir dans le cockpit"
+    },
+    "meeting": {
+      "titleLabel": "Réunion",
+      "titlePlaceholder": "Nom de la réunion (facultatif)",
+      "open": "Démarrer la réunion",
+      "join": "Rejoindre",
+      "end": "Terminer",
+      "ended": "La réunion est terminée",
+      "participants": "{{count}} dans la salle",
+      "delivered": "{{count}} livrés",
+      "awaiting": "{{count}} en attente de confirmation",
+      "orderArrival": "Ordre d'arrivée (pas une chronologie stricte)",
+      "streamJoined": "Enregistrement",
+      "streamFinished": "Terminé",
+      "streamAbandoned": "Abandonné"
     }
   },
   "plugins": {

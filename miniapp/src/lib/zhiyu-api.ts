@@ -55,6 +55,54 @@ export async function sendMessage(roomId: string, content: string): Promise<void
   });
 }
 
+// ── Meeting capture (openspec: add-meeting-capture, 5.3) ────────────────────
+// The same two calls web makes. Deliberately the SAME shape: a mobile-only
+// variant of a meeting field is how the three clients start to disagree about
+// who attended.
+
+export interface ZhiyuMeeting {
+  id: string;
+  roomId: string;
+  title: string;
+  status: "open" | "ended";
+  createdAt: number;
+  endedAt: number | null;
+}
+
+export interface ZhiyuMeetingParticipant {
+  memberRef: string;
+  captureId: string | null;
+  state: "joined" | "finished" | "abandoned";
+}
+
+export interface ZhiyuMeetingView {
+  meeting: ZhiyuMeeting;
+  participants: ZhiyuMeetingParticipant[];
+  delivered: number;
+  awaitingConfirmation: number;
+  orderBasis: "arrival";
+}
+
+export async function openMeeting(roomId: string, title: string): Promise<ZhiyuMeeting> {
+  const body = await json<{ meeting: ZhiyuMeeting }>(`/api/zhiyu/rooms/${encodeURIComponent(roomId)}/meetings`, {
+    method: "POST",
+    body: JSON.stringify({ title }),
+  });
+  return body.meeting;
+}
+
+export async function joinMeeting(meetingId: string): Promise<void> {
+  await json(`/api/zhiyu/meetings/${encodeURIComponent(meetingId)}/join`, { method: "POST", body: JSON.stringify({}) });
+}
+
+export async function endMeeting(meetingId: string): Promise<void> {
+  await json(`/api/zhiyu/meetings/${encodeURIComponent(meetingId)}/end`, { method: "POST", body: JSON.stringify({}) });
+}
+
+export async function getMeeting(meetingId: string): Promise<ZhiyuMeetingView> {
+  return json(`/api/zhiyu/meetings/${encodeURIComponent(meetingId)}`);
+}
+
 export interface HandoffLink {
   url: string;
   path: string;

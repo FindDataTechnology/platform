@@ -17,6 +17,11 @@
 //      when the room knows them; the caller's identity is only the fallback,
 //      and the fallback is REPORTED (`senderFallback`) so the platform can say
 //      so instead of quietly attributing a stranger's words to the operator.
+//   4. A MEETING STREAM IS CHECKED AGAINST ITS MEETING. When the batch names a
+//      `meetingId`, the meeting must exist in THIS room, be `open`, and every
+//      message's `seatOwnerMemberId` must be a member who actually JOINED it.
+//      Without this, `streamId` would be a client-side claim — and that claim is
+//      the only thing the router trusts for "whose words are these".
 
 import express from "express";
 import { GATEWAY_SECRET_HEADER, secretMatches } from "../../server/auth.js";
@@ -68,6 +73,34 @@ export function registerZhiyuCaptureIngest(app, { store, humanMessageHook, secre
     if (!list.length) return res.status(400).json({ error: "field `messages` is required" });
     if (list.length > MAX_MESSAGES) return res.status(400).json({ error: "too many messages" });
 
+    // Meeting streams (add-meeting-capture). Absent = the standalone path, which
+    // must behave exactly as before, so nothing below runs without a meetingId.
+    const meetingId = String(req.body?.meetingId ?? "").trim();
+    let meeting = null;
+    if (meetingId) {
+      meeting = store.meetingGet(meetingId);
+      if (!meeting || meeting.roomId !== room.id) {
+        return res.status(404).json({ error: "meeting not found in this room", code: "meeting_not_found" });
+      }
+      if (meeting.status !== "open") {
+        return res.status(409).json({ error: "meeting ended", code: "meeting_not_open" });
+      }
+      const joined = new Set(store.meetingParticipants(meeting.id).map((p) => p.memberRef));
+      for (const m of list) {
+        const owner = String(m?.capture?.seatOwnerMemberId ?? m?.capture?.declaredMemberId ?? "").trim();
+        // A stream with no person is ALLOWED through here: it is the mixed-mic
+        // case, which must land as needs_confirmation rather than be refused.
+        // But when it names someone, that person must be an attendee.
+        if (owner && !joined.has(owner)) {
+          return res.status(409).json({
+            error: "speaker has not joined this meeting",
+            code: "meeting_member_not_joined",
+            detail: { member: owner },
+          });
+        }
+      }
+    }
+
     // Validate the whole batch before writing any of it: half a meeting is not
     // a usable transcript, and a partial write is one nobody can retry cleanly.
     for (const m of list) {
@@ -95,7 +128,7 @@ export function registerZhiyuCaptureIngest(app, { store, humanMessageHook, secre
         kind: "human",
         senderMemberId: sender.id,
         content,
-        meta: { source: "capture", capture: evidence },
+        meta: { source: "capture", capture: evidence, ...(meeting ? { meetingId: meeting.id } : {}) },
       });
       await humanMessageHook({ room: store.roomGet(room.id), member: store.memberById(sender.id), message: row });
       delivered.push({

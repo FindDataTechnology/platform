@@ -61,6 +61,11 @@ export function ensureVoiceCaptureTables(handle) {
     corrected_at INTEGER,
     room_id TEXT,
     retain_audio_ms INTEGER NOT NULL DEFAULT 0,
+    -- Which meeting this stream belongs to (add-meeting-capture D3): NULL means a
+    -- standalone capture, i.e. exactly today's behaviour. The meeting entity
+    -- itself lives in the gateway's room db — this is a weak reference, and the
+    -- only thing the platform needs in order to stamp the room message.
+    meeting_id TEXT,
     -- Who was speaking: 'shared' (a room microphone — the honest default, since
     -- assuming otherwise would attribute a whole meeting to one person) or
     -- 'session' (the owner recorded alone on their own device).
@@ -72,6 +77,11 @@ export function ensureVoiceCaptureTables(handle) {
   const cols = new Set(handle.prepare("PRAGMA table_info(voice_captures)").all().map((c) => c.name));
   if (!cols.has("speaker_mode")) {
     handle.exec(`ALTER TABLE voice_captures ADD COLUMN speaker_mode TEXT NOT NULL DEFAULT 'shared'`);
+  }
+  // Same-table migration for meeting capture: NULL = a standalone capture, so
+  // existing rows need no backfill and behave byte-identically.
+  if (!cols.has("meeting_id")) {
+    handle.exec(`ALTER TABLE voice_captures ADD COLUMN meeting_id TEXT`);
   }
   handle.exec(`CREATE INDEX IF NOT EXISTS idx_voice_captures_owner ON voice_captures(owner, created_at)`);
   // UNIQUE(capture_id, seq) is the idempotency anchor at the STORAGE level: a
@@ -131,6 +141,7 @@ export function deserializeCapture(row) {
     roomId: row.room_id ?? null,
     retainAudioMs: row.retain_audio_ms,
     speakerMode: row.speaker_mode ?? "shared",
+    meetingId: row.meeting_id ?? null,
   };
 }
 
@@ -170,14 +181,14 @@ export function deserializeChunk(row) {
   };
 }
 
-export function createCapture(handle, { owner, cellId, title = "", speakerMode = "shared", now = Date.now(), options = {} }) {
+export function createCapture(handle, { owner, cellId, title = "", speakerMode = "shared", meetingId = null, now = Date.now(), options = {} }) {
   const opts = { ...CAPTURE_DEFAULTS, ...options };
   const id = newCaptureId();
   handle
     .prepare(
       `INSERT INTO voice_captures (id, owner, cell_id, title, status, created_at, expires_at,
-        minutes_budget, usd_budget, retain_audio_ms, speaker_mode)
-       VALUES (?, ?, ?, ?, 'recording', ?, ?, ?, ?, ?, ?)`,
+        minutes_budget, usd_budget, retain_audio_ms, speaker_mode, meeting_id)
+       VALUES (?, ?, ?, ?, 'recording', ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       id,
@@ -190,6 +201,7 @@ export function createCapture(handle, { owner, cellId, title = "", speakerMode =
       opts.usdBudget,
       opts.retainAudioMs,
       speakerMode === "session" ? "session" : "shared",
+      meetingId ? String(meetingId).slice(0, 64) : null,
     );
   return getCapture(handle, { id, owner, now });
 }

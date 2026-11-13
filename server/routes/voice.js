@@ -604,6 +604,13 @@ export function registerVoiceRoutes(ctx) {
       // 'session' = this person recorded alone on their own device. Default
       // 'shared': a room microphone must never be attributed to its owner.
       speakerMode: body.speakerMode === "session" ? "session" : "shared",
+      // Which meeting this stream belongs to (add-meeting-capture). Optional and
+      // unvalidated here on purpose: the meeting lives in the gateway's room db,
+      // and the machine face refuses a stream whose meeting is not open in that
+      // room — so the check happens where the meeting is, not where the audio is.
+      meetingId: typeof body.meetingId === "string" && body.meetingId.trim()
+        ? body.meetingId.trim().slice(0, 64)
+        : null,
       options,
     });
     res.status(201).json({ capture });
@@ -937,6 +944,9 @@ export function registerVoiceRoutes(ctx) {
         body: JSON.stringify({
           captureId: capture.id,
           title: capture.title ?? null,
+          // A meeting stream carries its meeting id so the gateway can check
+          // that stream against the meeting it claims (see capture-ingest).
+          ...(capture.meetingId ? { meetingId: capture.meetingId } : {}),
           messages: messages.map((m) => ({
             content: m.content,
             memberRef: m.meta.capture?.seatOwnerMemberId ?? m.meta.capture?.declaredMemberId ?? null,
