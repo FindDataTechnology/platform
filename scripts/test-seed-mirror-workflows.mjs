@@ -10,7 +10,7 @@
 //   node --test scripts/test-seed-mirror-workflows.mjs
 
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -101,9 +101,20 @@ test("a missing dist argument is refused rather than guessed", () => {
   assert.equal(r.errors[0].reason, "missing_argument");
 });
 
-test("the real repository has every listed workflow", () => {
+test("the real repository has every listed workflow", (t) => {
   // The list is a literal; this pins it to reality so a rename cannot turn the
   // seeding step into a no-op that reports success.
+  //
+  // EXCEPT in the public snapshot, which deletes `image-publish.yml` ON PURPOSE
+  // (it names the internal registry topology — make-public-snapshot's exclusion
+  // list). There the missing file is the correct state, and this sentinel would
+  // be red for being right. BUILD-INFO.json is the snapshot's own marker (only
+  // `make-public-snapshot.mjs` writes it), so its presence — not a guess about
+  // paths — is what distinguishes the two trees.
+  if (existsSync(path.resolve(process.cwd(), "BUILD-INFO.json"))) {
+    t.skip("public snapshot: image-publish.yml is excluded by design (seed-mirror-workflows restores it at push time)");
+    return;
+  }
   for (const rel of MIRROR_ONLY_WORKFLOWS) {
     const abs = path.resolve(process.cwd(), rel);
     assert.doesNotThrow(() => readFileSync(abs), `${rel} must exist in the repository`);
