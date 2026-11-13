@@ -191,7 +191,7 @@ function OrchestrationBlock({ block }: { block: ConsoleBlockView }) {
       <ul className="flex flex-wrap gap-2">
         {edges.map((e) => (
           <li
-            key={`${e.from}-${e.to}-${e.kind}-${e.at ?? ""}`}
+            key={`${e.from ?? ""}>${e.to ?? ""}:${e.kind ?? ""}:${e.derived ? "derived" : "declared"}`}
             className="rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground"
           >
             {e.kind ?? "—"}

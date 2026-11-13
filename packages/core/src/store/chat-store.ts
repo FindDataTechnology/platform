@@ -461,11 +461,14 @@ const RUN_EVENT_TYPES = new Set([
 // 清空会把刚推来的待答卡抹掉——线上形态就是卡一出现就退化成只读的「等待填写」
 // （工具确实问过了、行也是 pending，只是 store 里没这张卡）。
 // 所以只在**真的换了会话**时清；同会话重载一律保留（服务端重推是幂等的）。
-function keepPendingInput(state: { currentSessionId: string | null; pendingInputRequests: Record<string, unknown> }, loadedId: string) {
+// Generic in the value type: the caller assigns the result straight back onto
+// the state field, so erasing to `Record<string, unknown>` here would make the
+// field's own type unassignable (TS2322) at every call site.
+function keepPendingInput<T>(state: { currentSessionId: string | null; pendingInputRequests: Record<string, T> }, loadedId: string): Record<string, T> {
   return state.currentSessionId === loadedId ? state.pendingInputRequests : {};
 }
 
-function keepSettledInput(state: { currentSessionId: string | null; settledInputRequests: Record<string, unknown> }, loadedId: string) {
+function keepSettledInput<T>(state: { currentSessionId: string | null; settledInputRequests: Record<string, T> }, loadedId: string): Record<string, T> {
   return state.currentSessionId === loadedId ? state.settledInputRequests : {};
 }
 
