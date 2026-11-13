@@ -68,12 +68,16 @@ if [ ${#carried[@]} -gt 0 ]; then
   fi
   git add -- "${carried[@]}"
   # 身份不许写死在脚本里（本脚本会进公开快照：硬编码的个人姓名/邮箱会被
-  # 快照 scrubber 拒收，2026-11-11 实测）。有 env 就带上，没有就用本机已配身份。
+  # 快照 scrubber 拒收，2026-11-11 实测）。有 env 就带上；没有就用**角色身份**，
+  # 不用本机已配身份——这个脚本落在公开镜像里，本机 git config 常常是个人姓名
+  # 与私人邮箱，一旦沿用就会随每次提交把个人信息写进公开历史。
+  # 调用方要留自己的身份仍可 set GIT_AUTHOR_NAME / GIT_AUTHOR_EMAIL。
   if [ -n "${GIT_AUTHOR_NAME:-}" ] && [ -n "${GIT_AUTHOR_EMAIL:-}" ]; then
     git -c user.name="$GIT_AUTHOR_NAME" -c user.email="$GIT_AUTHOR_EMAIL" \
       commit -q -m "ci: 保留镜像仓自维护的 workflow（快照强推前带上）"
   else
-    git commit -q -m "ci: 保留镜像仓自维护的 workflow（快照强推前带上）"
+    git -c user.name="fd-mirror-ci" -c user.email="ci@finddatatech.cloud" \
+      commit -q -m "ci: 保留镜像仓自维护的 workflow（快照强推前带上）"
   fi
   echo "→ committed carried workflow(s)"
 else
