@@ -96,7 +96,7 @@ gateway/wanxing/core.js is gone" 这句历史叙述；判据相应从"不得出�
 | `test-auth-trust-boundary` internal-bridge 表与 `INTERNAL_BRIDGES` 分叉 | 既定 | 与 wanxing 无关，`server/auth.js` 与其 spec 的事 |
 | `test-agent-studio` deep links canonicalize 断言 | 既定 | 未触碰 web/agent-studio |
 | `test-design-lint` repo 扫描基线漂移 `InputRequestCard.tsx side-tab-border 3>0` | 既定 | 该文件从未在本 change 的 diff 里 |
-| `test-snapshot-build-info` | 既定（被脱敏闸挡） | 同 `scripts/seed-mirror-workflows.mjs:7` 的 `[internal image registry]` |
+| ~~`test-snapshot-build-info`~~ | **已修（本分支）** | 改述那句注释后出片 EXIT=0，本条由红转绿 |
 | `test-trading-fleet-consistency` | **本 worktree 的位置产物** | 它按 `<workspace>/paas/docs/...` 取 seed；本树在 `/private/tmp` 下少一层。真树里 seed 存在（10824 字节） |
 | `test-runner-modules-load` | **本 change 触发、已修** | 见下 |
 
@@ -119,3 +119,26 @@ scan  ✓ no forbidden patterns across 2273 text files
 `gateway/wanxing` 不在产物里（`ls -d $OUT/gateway/wanxing` → 不存在），`BUILD-INFO.json` 在位，
 `scripts/test-snapshot-build-info.mjs` 由红转绿。**注意**：出片脚手架从 `git archive REF` 导出，
 改完必须先提交再跑——我第一次只改工作树，闸报的还是旧文本（同一个坑踩过两次，已写进 change）。
+
+## 终态跑道（2026-11-13 第二轮，560 文件 14 批）
+
+`batch 1 FAILED / 2-3 ok / 4 FAILED / 5-8 ok / 9-10 ok / 11 ok / 12 ok / 13 FAILED / 14 FAILED`
+
+与首轮的差别，说明白了才有意义：
+
+- **batch 11 转绿**：`test-queue-supersede` 单跑三次是 7/0、6/1、7/0 —— 它本来就不稳定，批内并发才红。
+- **batch 12 转绿**：`test-snapshot-build-info` 由本分支的注释改述修好（出片 EXIT=0）。
+- **batch 14 新增一条**：`test-zhiyu-e2e-chain` 报 `TypeError: fetch failed / ECONNRESET`，
+  **单跑 1/1 绿** —— 批内负载下的连接重置，不是红。
+
+剩下四条，全部不是本 change 的账：
+
+| 红 | 归属 | 判据 |
+|---|---|---|
+| `test-agent-studio` deep links canonicalize | 正常线的既有红 | 未触碰 web/agent-studio |
+| `test-auth-trust-boundary` internal-bridge 表分叉 | **`add-input-request-cards` 的账** | `server/auth.js:250` 有 `input-request-bridge@internal`，`openspec/specs/auth/spec.md` 里 0 处——桥进代码、spec 行没跟，闸就是为这个响的 |
+| `test-design-lint` repo 扫描 | **`add-input-request-cards` 的账** | `web/src/components/InputRequestCard.tsx` 有 3 处 `border-l-2`，而 `design-lint-baseline.json` 里**根本没有这个文件的条目**——是新债，不是基线过时 |
+| `test-trading-fleet-consistency` | 本 worktree 的位置产物 | 它按 `<workspace>/paas/docs/...` 取 seed；真树里该 seed 存在（10824 字节） |
+
+两条 input-request 的红都指向同一个 change：它的产物在另一会话的树里（origin/main 上只有代码、
+没有 change 目录），所以归它、不归我。
