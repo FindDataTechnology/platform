@@ -49,4 +49,10 @@ fd-build-snapshot <源码仓URL或本地路径> -R <org>/build-pool --namespace 
   cheap-1 切换、验证证据链、回滚）；ppas 通用上线线再看全局 skill `paas-release` / `tcr-image-pipeline`。
 - OpenSpec 流程：`openspec/changes/` 提案 → apply → archive（见本仓 `.zcode/skills/openspec-*`）。
 - **并行会话常见**：提交只 `git add` 本变更文件，**勿 `-A`**（树上常有其他会话在途 change）。
+- **单测别再本地跑全量**（2026-11-13 建制）：套件 574 文件 / 5115 条，本地全量 15 分钟起。
+  改完只跑自己那片：`npm run test:unit:shard -- 3/8`（73 文件 / ~67 秒）。
+  全量交给公开仓 CI——unit 已按**文件列表**切成 8 片并行（1:46–4:18/片），
+  外加一个「并集 == 全集」的收口 job。**别用 `node --test --test-shard`**：它切的是用例
+  列表，会让同一文件的用例并发到不同 runner（`scripts/test-unit-shard-safety.mjs` 钉着）。
+  本机要看未跑/跳过了谁：`node scripts/unit-shard.mjs --list-runnable`。
 - 台账：`docs/registry-maintenance.md`（§1 运行表 + §9 发布记录）；每次发布后更新。
