@@ -20,5 +20,5 @@
 ## 4. 规格与实证
 
 - [x] 4.1 `openspec validate fix-mandate-write-preserves-deputy --strict`
-- [ ] 4.2 归档并 validate `agent-personal-mandate --type spec --strict`
-- [ ] 4.3 出片并实证：pod 内复现脚本改后三项不变量成立
+- [x] 4.2 归档并 validate `agent-personal-mandate --type spec --strict`
+- [x] 4.3 出片并实证：镜像 `sha-389a5f7` 上产、四份同片、四 pod Ready；pod 内实测 `enabledForOpsMode`（advise→false / draft→true / act-silent→true）、`preserveUnmentionedLegacy` 只搬 deputyMemberId 不越界搬 routes、`routeForItem` 未启用返回 owner
