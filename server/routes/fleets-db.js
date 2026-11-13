@@ -2078,7 +2078,8 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
                  -- test-fleet-context-pressure 的 partialTurns 用例抓回来——别删。
                  SUM(CASE WHEN detail LIKE '%"usagePartial":true%' THEN 1 ELSE 0 END) AS partial_turns,
                  SUM(COALESCE(cost_input_usd, 0) + COALESCE(cost_output_usd, 0)
-                     + COALESCE(cost_cache_write_usd, 0) + COALESCE(cost_cache_read_usd, 0)) AS usd
+                     + COALESCE(cost_cache_write_usd, 0) + COALESCE(cost_cache_read_usd, 0)) AS usd,
+                 SUM(CASE WHEN json_extract(detail, '$.usagePartial') = 1 THEN 1 ELSE 0 END) AS partial_turns
           FROM member_turn_events WHERE fleet_id = ? AND started_at >= ?
         `)
         .get(fleetId, sinceMs);

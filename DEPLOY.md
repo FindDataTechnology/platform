@@ -21,27 +21,44 @@ commit can point at either registry's image interchangeably.
 > `deploy/prod-snapshot` 的。改默认分支不影响该 job（它不跟默认分支），但「推到默认分支就会触发兜底线」
 > 这句话从此不成立——要触发兜底线仍得推到 `deploy/prod-snapshot`。
 >
-> 同一天实测：在 `cheap / cheap9 / xinru / tencent / zihan` 五个 context 里都**没有**
-> `jenkins` 命名空间或同名 Service（`kubectl get svc -A | grep -i jenkins` 全空）。
-> 这不等于 job 不存在（可能挂在没进这几个 kubeconfig 的机器上），但「kept alive」这句
-> 在依赖它之前请先实测一次；别把兜底线算进发布可行路径。
+> 同一天把**全部 8 个** kubeconfig 都扫了一遍（`cheap / cheap-ts / cheap9 / tencent / xinru /
+> xinru-server1 / xinru-server2 / zihan`，`kubectl get svc,deploy -A | grep -i jenkins` 全空）：
+> **没有任何 svc/deployment 叫 jenkins**。所以「kept alive」这句目前**没有集群侧证据**——
+> 它要么挂在没进这 8 个 kubeconfig 的机器上，要么早就没了。要依赖它，先到宿主侧实测
+> （8080 端口 / Jenkins home / 最近一次构建记录），别把兜底线算进发布可行路径。
+>
+> **凭证续期那条 CronJob 反过来是可信的**（2026-11-13 17:5x 实跑过当前这份）：镜像是当天
+> 14:43 才抬到 `sha-b304491`，而当天那次 cron 跑在 03:17（旧片）——「今早跑成功了」对当前这份
+> 不成立。用 `kubectl create job --from=cronjob/registry-credential-renewal <name>` 实跑，
+> 六行全绿：`✓ registry login / ✓ mint token / ✓ platform login / ✓ write credential connected=true /
+> ✓ handshake 3/3 / ✓ done`。**判据用这个，不要用「pod 没了/日志没了」**：该 Job 带
+> `ttlSecondsAfterFinished: 86400`，日志会先于状态消失；看 `lastSuccessfulTime` 或直接重跑一次。
 
-### 出片源是 `ship/pool-reclaim-20261113`，**不是**默认分支 `main`
+### `main` 与发布线已收敛成一个头（2026-11-13，合并 `034f1c463`）
 
-2026-11-13 实测三条分支的相对位置（`git rev-list --count`）：
+**现在：默认分支 `main` 就是两条线的并集，从它出片是安全的。**
 
-| 分支 | 相对发布线 | 最后提交 | 结论 |
-| --- | --- | --- | --- |
-| `ship/pool-reclaim-20261113` | — | 2026-11-13 | **发布源**（并集头 `d3aedca`） |
-| `main`（新默认分支） | 落后 77 / 领先 39 | 2026-11-13 | **已分叉**：带 CI 分片线那 39 条，缺发布线的 77 条 |
-| `deploy/prod-snapshot`（旧默认分支） | 落后 3642 | 2026-09-30 | 实质废弃 |
+收敛前的实测（`git rev-list --count`，留档用，别照它行动）：
 
-分叉不是理论问题：机修的合并 `f2f5b7a87`、提卡与 locale 修复、`99665d267`（rootKey）
-**都不在 `main` 里**。默认分支是 `main` 只影响 PR 目标与网页默认视图；
-**任何出片（快照/镜像）都不得从默认分支起**，否则会把机修、提卡、rootKey 一起静默摘掉。
+| 分支 | 当时相对发布线 | 结论 |
+| --- | --- | --- |
+| `ship/pool-reclaim-20261113` @ `d3aedca` | — | 发布源 |
+| `main` @ `0463f48cd` | 落后 77 / 领先 39 | **已分叉**：带 CI 分片线那 39 条，缺发布线的 77 条 |
+| `deploy/prod-snapshot` | 落后 **3642**（2026-09-30 后未动） | 实质废弃，却一直当着默认分支 |
 
-出片前的自证（一条命令）：`git merge-base --is-ancestor <你打算出片的提交> <出片头> && echo in || echo OUT`
-——「OUT」就是这次会丢东西。把 `main` 与发布线收敛成一个头，需要一次显式并集合并（不是 rebase、不是硬推）。
+分叉不是理论问题：机修 `f2f5b7a87`、提卡与 locale 修复、`99665d267`（rootKey）**都不在当时的 `main` 里**，
+按默认分支出片会把它们一起静默摘掉。
+
+处置是一次显式并集合并（不是 rebase、不是硬推）：`main ← ship/pool-reclaim-20261113`，
+12 个文件 18 处冲突逐块裁决，合并提交 `034f1c463`（父 `0463f48cd` + `d3aedca6f`）。
+判据三条：
+
+- `git merge-base --is-ancestor d3aedca6f 034f1c463` 与 `… 0463f48cd 034f1c463` 都成立（两线都是它的祖先）；
+- 以 `merge-base 51b722c4f` 计，两侧改动并集 479 个文件，合并结果也是 479，且「只在合并里出现」的文件为空；
+- `git show main:llm-providers.js | grep -c effectiveModelMeta` = 4（机修真的在树里）。
+
+**今后出片仍请自证**（一条命令）：`git merge-base --is-ancestor <你打算出片的提交> <出片头> && echo in || echo OUT`
+——「OUT」就是这次会丢东西。这条判据不依赖「谁是默认分支」，分支再分叉也拦得住。
 
 ---
 
