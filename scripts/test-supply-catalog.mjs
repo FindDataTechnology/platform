@@ -410,3 +410,43 @@ test("3.4 attach 钩子把证据摘要挂回投影行（并 C3 时差点被整�
   const plain = mod.projectFacadeEntries(agents, { asOf: "2026-11-13T00:00:00.000Z" });
   assert.equal(plain.facades[0].evidence, undefined);
 });
+
+test("3.5 projectAnchorEntries：坏行被计数而不是消失，好行原样透传，attach 逐行挂证据", () => {
+  // 背景：这段投影原本是 route 里的内联 filter+map，缺 id 的条目被**静默丢弃**、
+  // 非字符串字段被静默放过——上游形状漂移的表现只是"锚目录悄悄变短"，没有任何
+  // 判据会红。3.4 是同一形状的第一处（facade），这是第二处。
+  const good = [
+    { id: "x1", name: "X", kind: "dataset", summary: "s", source: "daas" },
+    { id: " x2 ", name: "Y", kind: "k", summary: "" },
+  ];
+  const seen = [];
+  const out = mod.projectAnchorEntries(good, {
+    asOf: "2026-11-14T00:00:00.000Z",
+    attach: (row, raw, opts) => {
+      seen.push({ id: row.id, rawIsInput: raw === good.find((g) => g.id.trim() === row.id), species: opts?.species });
+    },
+  });
+  assert.equal(out.anchors.length, 2);
+  assert.equal(out.dropped, 0);
+  assert.equal(out.coerced, 0);
+  assert.deepEqual(seen.map((s) => s.id), ["x1", "x2"], "id 两端空白应被裁掉");
+  assert.ok(seen.every((s) => s.species === "data-anchor"), "物种口径必须是 data-anchor");
+  assert.ok(seen.every((s) => s.rawIsInput), "attach 必须收到原始上游行，而不是投影后的行");
+
+  // 坏行：null / 缺 id / 空 id —— 丢弃**并计数**；非字符串字段 —— 计数但**原样透传**
+  const bad = [null, { name: "no-id" }, { id: "", name: "empty-id" },
+    { id: "x3", name: "", kind: null, summary: null }];
+  const b = mod.projectAnchorEntries(bad, { asOf: "2026-11-14T00:00:00.000Z" });
+  assert.deepEqual(b.anchors.map((a) => a.id), ["x3"]);
+  assert.equal(b.dropped, 3, "三条坏行必须被计数，不能只让目录变短");
+  assert.equal(b.coerced, 3, "name/kind/summary 三个非字符串各计一次");
+  // 透传语义：换掉取值会改对外字节，而这个面还没有契约登记
+  assert.equal(b.anchors[0].name, "");
+  assert.equal(b.anchors[0].kind, null);
+  assert.equal(b.anchors[0].summary, "");
+
+  // 纯函数：入参不被修改
+  const snap = JSON.stringify(good);
+  mod.projectAnchorEntries(good, { asOf: "2026-11-14T00:00:00.000Z" });
+  assert.equal(JSON.stringify(good), snap);
+});
