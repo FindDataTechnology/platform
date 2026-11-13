@@ -26,5 +26,5 @@
 ## 5. 规格与实证
 
 - [x] 5.1 `openspec validate fix-triage-lane-has-no-consumer --strict`
-- [ ] 5.2 归档并 validate `agent-fleet-decision-delegate --type spec --strict`
-- [ ] 5.3 出片并实证：24 条 triage 进入常务岗队列、被分诊/上报后不再堆积
+- [x] 5.2 归档并 validate `agent-fleet-decision-delegate --type spec --strict`
+- [x] 5.3 出片并实证：镜像 `sha-9ab29cd` 上产（四 pod Ready、Argo Synced Healthy）；pod 内用真库实测双档查询——个人幕僚团 6 条、公司式集群 5 条，而只查 `deputy` 时均为 0 ⇒ 24 条 infra-ticket 自此进入常务岗视野。附：本轮 bump 一度把注释拼进镜像名致四 pod Pending，已用「解析后取值」核对修复并推 hotfix
