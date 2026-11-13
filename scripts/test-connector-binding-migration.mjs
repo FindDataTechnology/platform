@@ -58,7 +58,6 @@ const { writeMcpPatch } = await import("../dsh-profile.js");
 // `connector:<pack>:<key>` form fails dsh's /^[A-Za-z0-9_-]{1,32}$/ check and
 // the row silently never starts (fix-mcp-server-name-validation, 9b3491068).
 // That commit missed this file too — 7.1/7.2 still pinned the retired name.
-const bindingNames = await import("../connector-bindings.js");
 
 const bridge = await import("../registry-bridge.js");
 bridge.initRegistryBridge({

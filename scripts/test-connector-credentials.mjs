@@ -82,7 +82,6 @@ const connectorCredentials = await import("../connector-credentials.js");
 // the row then never starts at all (fix-mcp-server-name-validation,
 // 9b3491068). That commit updated the other two binding fixtures and missed
 // this file, so three expectations below kept pinning a name nothing emits.
-const bindingNames = await import("../connector-bindings.js");
 const credentialRefs = await import("../credential-refs.js");
 const extensionStore = await import("../extension-store.js");
 const { writeMcpPatch } = await import("../dsh-profile.js");

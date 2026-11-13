@@ -2517,12 +2517,6 @@ export function registerPackRoutes(app, {
     // would have hung the same way with nothing in the response.
     let deploymentBindings = null;
     let out;
-    // Declared OUT here because the response body below reports it. While this
-    // was declared inside the try, every deploy threw `ReferenceError:
-    // deploymentBindings is not defined` while building the response — and
-    // because the route swallows handler rejections (withDeployLock), the
-    // request never answered at all instead of failing loudly.
-    let deploymentBindings = null;
     try {
       // Fleet host map (fix-fleet-host-occupancy): occupancy grouped by
       // physical backend host — legacy untagged agents share the default
