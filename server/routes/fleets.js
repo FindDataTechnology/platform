@@ -75,6 +75,7 @@ import {
   resolveAttribution,
   floodWindowMs,
   checkFlood,
+  countRoundReports,
   buildLatestView,
   reportTimelineEntry,
 } from "../fleet-reports.js";
@@ -790,9 +791,15 @@ export function createFleetRoutes(app, ctx = null) {
       const since = now - windowMs;
       const recent = db.listReports(member.id, { limit: 3 });
       const inWindow = recent.filter((r) => r.createdAt > since && r.source === "self");
-      const roundReports = sessionId
-        ? inWindow.filter((r) => r.sessionId === sessionId).length
-        : 0;
+      // 「同一轮」以**本回合的起点**为界（fix-fleet-report-delivery 2.5）。
+      // 旧法按 sessionId 计数，而 cron 岗的报数行全写在同一个平台会话名下
+      // （platform-<uuid>，跨轮不变），于是 roundReports 一进窗口就恒等于上限、
+      // 首条豁免永不生效——2026-11-13 turn 1631 的首条报数就是这样被拒的。
+      // 回合起点来自 fleet-runs 的 handle（每轮一颗 turnId + startedAt）；
+      // 拿不到起点时退回 session 计数，不退化成无限制。
+      const roundStartedAt =
+        attribution?.turn?.startedAt ?? attribution?.task?.startedAt ?? null;
+      const roundReports = countRoundReports({ inWindow, roundStartedAt, sessionId });
       const flood = checkFlood({
         countSince: inWindow.length,
         roundReports,
@@ -3724,19 +3731,23 @@ export function createFleetRoutes(app, ctx = null) {
         }
       }
       const updated = getFleetDatabase().updateFleet(fleet.id, { state: "archived" }, auditMeta(req, `DELETE /api/fleets/${fleet.id}`));
-      // Archive is terminal: the fleet now declares nothing, so a recompute is
-      // the whole removal path (no separate delete-the-row code to drift).
-      syncFleetPlugins(getFleetDatabase());
-      // …and reconcile AFTER archiving, because the pack memory policy release
-      // (add-pack-memory-declaration 4.2) lives inside reconcileFleet and only
-      // fires on an archived fleet whose pack has no other live team. Without
-      // this call the dissolve path archived the fleet and stopped: the policy
-      // root `d-<pack>` kept its document until some unrelated catalog change
-      // happened to sweep every fleet, which in a quiet cell may never come.
-      // Safe to run on an archived fleet — reconcileFleet never (re)materializes
-      // tasks for one ("archive is stop-and-keep") and only sweeps scheduled
-      // rhythm jobs, and the release itself degrades open.
+      // Two removal paths, both needed after the archive (union of f8e595991 on
+      // the ship line and a4f71a2e8 on main — neither is a superset):
+      //
+      // 1) Reconcile carries the pack memory policy release
+      //    (add-pack-memory-declaration 4.2): it only fires on an archived fleet
+      //    whose pack has no other live team. Without this call the dissolve path
+      //    archived the fleet and stopped — the policy root `d-<pack>` kept its
+      //    document until some unrelated catalog change happened to sweep every
+      //    fleet, which in a quiet cell may never come. Safe on an archived fleet:
+      //    reconcileFleet never (re)materializes tasks for one ("archive is
+      //    stop-and-keep") and the release itself degrades open.
+      // 2) syncFleetPlugins recomputes the plugin rows: archive is terminal, the
+      //    fleet now declares nothing, so a recompute is the whole plugin removal
+      //    path (no separate delete-the-row code to drift). It filters archived
+      //    fleets out itself and does NOT touch the memory policy root above.
       const reconcile = await runReconcile(fleet.id);
+      syncFleetPlugins(getFleetDatabase());
       res.json({ fleet: updated, dissolved: true, reconcile });
     } catch (err) {
       console.error("[fleets] delete error:", err.message);

@@ -127,6 +127,14 @@ function titleFromFirstUser(messages) {
 // message. `blocks` (optional, assistant turns) persists the block structure —
 // tool calls with results — so a reloaded session rebuilds the evidence trail.
 // No-op when the DB is unavailable (chat stays in-memory).
+// Is this session already in the store of record? The light query callers use
+// before deciding whether a write would be a creation (title stamping, delivery
+// dedupe) — `getSession` would load the whole message list to answer the same
+// question.
+export function sessionExists(sessionId) {
+  return Boolean(sessionId) && db.isDbReady() && db.sessionExists(sessionId);
+}
+
 export function createSession(sessionId, owner = null) {
   if (!sessionId || deletingSessions.has(sessionId) || !db.isDbReady()) return;
   const now = new Date().toISOString();
