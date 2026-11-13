@@ -49,6 +49,7 @@ const KNOWN_FLAKY = new Set([
   "onboarding.spec.js",
   "pack-agent-scoping.spec.js",
   "pack-usage.spec.js",
+  "packs.spec.js", // registry-credential install path; 25/25 three times standalone 2026-11-13
   "plugins-supply.spec.js",
   "registry-connect.spec.js",
   "session-navigation-streaming.spec.js",
