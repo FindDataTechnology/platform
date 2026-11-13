@@ -61,7 +61,7 @@ function ready(data) {
 // The team roster: who is on duty and what each post last reported. This is the
 // console's headline block — deliberately narrower than the owner cockpit's
 // canvas (no orchestration edges, no drawer payloads).
-function buildTeam({ db: _db, fleet, members, now, surface }) {
+function buildTeam({ fleet, members, now, surface }) {
   if (!members.length) return absent("no_members");
   const statusCounts = {};
   for (const m of members) statusCounts[m.status] = (statusCounts[m.status] ?? 0) + 1;
@@ -96,7 +96,7 @@ function buildTeam({ db: _db, fleet, members, now, surface }) {
 // ordering rule the cockpit's stream uses (a silent post is the interesting
 // one). Rows come from the shared timeline mapper so the console and the drawer
 // cannot disagree about a row's shape.
-function buildStream({ db: _db, members, params, now }) {
+function buildStream({ members, params, now }) {
   const limit = clampLimit(params?.limit, DEFAULT_STREAM_LIMIT, 20);
   const rows = members
     .map((m) => ({

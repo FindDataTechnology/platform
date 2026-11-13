@@ -51,25 +51,42 @@ function mountMap() {
   return out;
 }
 
+// Tools whose only home is an OPTIONAL surface. Declared here on purpose, not
+// inferred: when such a surface is absent, those tools are UNVERIFIED rather
+// than unmounted. Why this matters — `fd-memory` is a sibling checkout, and CI
+// checks out paas alone, so the unconditional check made this file permanently
+// red there with a message that says nothing about the auditor's real face
+// ("no MCP server defines memory_query"), i.e. exactly the kind of always-red
+// that trains people to ignore a gate.
+//
+// Direction of failure is deliberate: a tool added to AUDITOR_ALLOWED_TOOLS and
+// NOT listed here stays REQUIRED, so forgetting this map can only make the gate
+// stricter, never blinder.
+const OPTIONAL_ONLY = new Map([
+  ["memory_query", "fd-memory"],
+  ["memory_recent", "fd-memory"],
+  ["memory_overview", "fd-memory"],
+]);
+
 test("every allowlisted auditor tool is actually mounted on some surface", () => {
   const mounted = mountMap();
-  // 跨仓面缺席时，属于它的名字只能标「无法验证」——不能断言「不存在」：
-  // 后者是一条关于产品的错误结论，而真相只是本机没检出那个仓。
-  // 缺哪个面就从它的路径候选/环境变量上说清楚该去哪儿找。
-  if (!fdMemoryPath) {
-    const unverifiable = AUDITOR_ALLOWED_TOOLS.filter((t) => !mounted.has(t) && /^memory_/.test(t));
-    assert.deepEqual(
-      unverifiable,
-      [],
-      `记忆服务（fd-memory）在本机没找到，无法验证这些名字是否已挂载：\n` +
-        unverifiable.map((t) => `  · ${t}`).join("\n") +
-        `\n候选路径：\n` +
-        FD_MEMORY_CANDIDATES.map((p) => `  · ${p}`).join("\n") +
-        `\n修法：检出 fd-memory 到上述任一位置，或设 FD_MEMORY_ROOT=<fd-memory 仓根>。\n` +
-        `注意这**不是**「工具不存在」——是测试看不到定义它的那个仓。`,
+  // 跨仓面缺席时，属于它的名字只能标「无法验证」——不能断言「不存在」。
+  // CI 上没有兄弟仓（fd-memory 不随本仓检出），所以这里**必须**是带名跳过，
+  // 不能是「断言它已挂载」：那会让一条只在本机成立的门在 CI 上恒红。
+  // 失败方向是刻意选的：新增一个没登记在 OPTIONAL_ONLY 的工具仍然是 REQUIRED，
+  // 所以漏登记只会让门更严，不会让它变瞎。
+  const absentOptional = new Set(
+    SURFACES.filter((s) => !s.required && !existsSync(s.path)).map((s) => s.name),
+  );
+  const unverified = AUDITOR_ALLOWED_TOOLS.filter((t) => absentOptional.has(OPTIONAL_ONLY.get(t)));
+  const required = AUDITOR_ALLOWED_TOOLS.filter((t) => !unverified.includes(t));
+  if (unverified.length) {
+    console.warn(
+      `[auditor-tool-mounting] 未核对 ${unverified.length} 个工具（其表层面未检出：` +
+        `${[...absentOptional].join(", ")}）：${unverified.join(", ")}`,
     );
   }
-  const missing = AUDITOR_ALLOWED_TOOLS.filter((t) => !mounted.has(t));
+  const missing = required.filter((t) => !mounted.has(t));
   assert.deepEqual(
     missing,
     [],

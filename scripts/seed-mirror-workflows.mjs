@@ -4,10 +4,9 @@
 //
 // One tree, two destinations, one exclusion list. `make-public-snapshot.mjs`
 // deliberately keeps `.github/workflows/image-publish.yml` OUT of the public
-// snapshot (it names the private image-mirror topology — the snapshot scrubber
-// refuses those literals) — right for the open-source release repository, wrong
-// for the image mirror, which is force-pushed the SAME tree and needs exactly
-// that file to publish anything at all.
+// snapshot (it names the internal registry topology) — right for the open-source
+// release repository, wrong for the image mirror, which is force-pushed the
+// SAME tree and needs exactly that file to publish anything at all.
 //
 // A force push turns "absent from the snapshot" into "deleted on the target",
 // and the symptom does not look like a deletion: the push succeeds, runs

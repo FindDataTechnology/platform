@@ -2113,6 +2113,13 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
         usageOutput: agg.usage_output ?? null,
         costUsd: money?.priced_turns > 0 && Number.isFinite(money?.usd) ? money.usd : null,
         pricedTurns: money?.priced_turns ?? 0,
+        // A context-overflow turn is still billed for what it did produce, so it
+        // belongs IN costUsd — but a caller reading "what did this fleet
+        // consume" must be able to see how much of that came from half-turns,
+        // otherwise truncated spend reads as clean spend. The producer has
+        // marked rows (`detail.usagePartial`, server/cron-runner.js) since
+        // fix-overflow-attribution; nothing ever counted them, and the test
+        // written to prove the counter existed was the field's only mention.
         partialTurns: money?.partial_turns ?? 0,
         // 交付率与通过率并列（设计 D4）：两个数一起看才不会被 `ok` 单独骗过。
         okTurns,

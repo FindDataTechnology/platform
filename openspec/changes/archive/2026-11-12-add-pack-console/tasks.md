@@ -37,3 +37,4 @@
 
 - [x] 7.1 向后兼容：一个带 `console` 的包在同一份校验器的旧逻辑下（无顶层键白名单）必须安装成功、只是不出现控制台入口；验证：一条用例直接调 `validatePackManifest` 断言不报错，并在顶部加断言"没有顶层键白名单"（防止将来加白名单时静默破坏向后兼容）
 - [x] 7.2 全量校验：`openspec validate add-pack-console --strict` 绿；分批全量扫（587 文件，每批 40）**5128 条 / 27 挂**，逐条对原始 HEAD 同口径归因后**新增红 = 0**（唯一与我这批相关的 `ConsoleBody.tsx side-tab-border` 已改为 1px 发丝线并复验；详见 `harden-plugin-supply-gates` 5.2 的归因表）。**未跑**：`e2e/fleet-console.spec.js`（3 条 Playwright 用例需要浏览器与 `web:build:e2e` 构建，本轮未执行）——这一条仍是待真人/CI 的机会，不作为已完成计。
+  - **补记 2026-11-12（已真跑）**：`npm --prefix web run build:e2e` 后 `npx playwright test e2e/fleet-console.spec.js --project=fast` → **3 passed (8.0s)**（声明块渲染 / 未注册块原位降级且其余照常 / 5xx 诚实「暂不可用」）。**同时更正一处自相矛盾**：本文件 5.2 当时写了「`--project=fast` 3 passed」，与 7.2 的「未跑」互相打架——那句是预写而非实测，以本条实跑为真。以后写"passed"必须附可复现命令与当次输出，不要把预期写成结果。

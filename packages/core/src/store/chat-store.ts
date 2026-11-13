@@ -261,7 +261,7 @@ interface State {
   // 人还没填时就返回「挂起中」（dsh 的 MCP 调用有 60s 硬超时，等人天然超过它），
   // 于是答案是在之后由 settled 事件送到的——卡片要能显示真正的终态与所填的值，
   // 就不能只依赖工具结果。这里是收到过终态的 requestId → {state, values}。
-  settledInputRequests: Record<string, { state: string; values: Record<string, unknown> | null; toolCallId?: string }>;
+  settledInputRequests: Record<string, SettledInputRequestView>;
   // True while the remainder of a dismissed run (user stop, or a socket drop
   // mid-stream) must be ignored. dsh has no interrupt RPC, so "stop" is a
   // view-level finalize; without this flag the orphaned run's late events
@@ -461,14 +461,28 @@ const RUN_EVENT_TYPES = new Set([
 // 清空会把刚推来的待答卡抹掉——线上形态就是卡一出现就退化成只读的「等待填写」
 // （工具确实问过了、行也是 pending，只是 store 里没这张卡）。
 // 所以只在**真的换了会话**时清；同会话重载一律保留（服务端重推是幂等的）。
-// Generic in the value type: the caller assigns the result straight back onto
-// the state field, so erasing to `Record<string, unknown>` here would make the
-// field's own type unassignable (TS2322) at every call site.
-function keepPendingInput<T>(state: { currentSessionId: string | null; pendingInputRequests: Record<string, T> }, loadedId: string): Record<string, T> {
+// The helpers below preserve records ACROSS a session load, so they must speak
+// the exact shapes the state declares. They used to return
+// `Record<string, unknown>`, which only typechecked while the state fields were
+// loose too; once the fields got real types the spread at the load path failed
+// with TS2322 (found here, in the merge of the two lines).
+type SettledInputRequestView = {
+  state: string;
+  values: Record<string, unknown> | null;
+  toolCallId?: string;
+};
+
+function keepPendingInput(
+  state: { currentSessionId: string | null; pendingInputRequests: Record<string, InputRequestView> },
+  loadedId: string,
+): Record<string, InputRequestView> {
   return state.currentSessionId === loadedId ? state.pendingInputRequests : {};
 }
 
-function keepSettledInput<T>(state: { currentSessionId: string | null; settledInputRequests: Record<string, T> }, loadedId: string): Record<string, T> {
+function keepSettledInput(
+  state: { currentSessionId: string | null; settledInputRequests: Record<string, SettledInputRequestView> },
+  loadedId: string,
+): Record<string, SettledInputRequestView> {
   return state.currentSessionId === loadedId ? state.settledInputRequests : {};
 }
 

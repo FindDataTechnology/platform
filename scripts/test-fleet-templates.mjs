@@ -937,11 +937,15 @@ test("template: a member may target an auditor (round-trips through export)", as
     ],
     members: [
       { ref: "chief", title: "幕僚长", parentRef: null,
-        target: { kind: "existing-persona", id: "$" + "{chiefPersona}" },
-        cadence: { cron: "$" + "{chiefCron}", tz: "Asia/Shanghai", promptTemplate: "分诊" } },
+        // biome-ignore lint/suspicious/noTemplateCurlyInString: the template's own ${...} placeholder — mint substitutes it, JS never does
+        target: { kind: "existing-persona", id: "${chiefPersona}" },
+        // biome-ignore lint/suspicious/noTemplateCurlyInString: the template's own ${...} placeholder — mint substitutes it, JS never does
+        cadence: { cron: "${chiefCron}", tz: "Asia/Shanghai", promptTemplate: "分诊" } },
       { ref: "auditor", title: "审计官", parentRef: "chief",
-        target: { kind: "auditor", id: "$" + "{auditorPersona}" },
-        cadence: { cron: "$" + "{auditorCron}", tz: "Asia/Shanghai", promptTemplate: "复核" } },
+        // biome-ignore lint/suspicious/noTemplateCurlyInString: the template's own ${...} placeholder — mint substitutes it, JS never does
+        target: { kind: "auditor", id: "${auditorPersona}" },
+        // biome-ignore lint/suspicious/noTemplateCurlyInString: the template's own ${...} placeholder — mint substitutes it, JS never does
+        cadence: { cron: "${auditorCron}", tz: "Asia/Shanghai", promptTemplate: "复核" } },
     ],
   };
   const parsed = parseFleetTemplate({ fleet });

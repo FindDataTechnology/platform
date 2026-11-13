@@ -7,7 +7,7 @@
 // accepted/rejected here, otherwise the pack face would advertise a shape the
 // memory service refuses (or vice versa).
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
   MEMORY_AXES,
@@ -23,6 +23,19 @@ const codes = (errors) => errors.map((e) => e.code);
 const paths = (errors) => errors.map((e) => e.path);
 
 const FIXTURE = new URL("../../fd-memory/fixtures/memory-policy-cases.json", import.meta.url);
+
+/** The cross-repo fixture, or null when the sibling repo is not checked out.
+ *
+ *  The fixture lives in fd-memory — the cross-repo anchor (task 1.5) — which a
+ *  single-repo CI checkout does not have (`ENOENT …/platform/fd-memory/…`, first
+ *  sharded run). Every reader goes through this so a new test cannot forget the
+ *  guard; skipping on exactly this cause keeps the anchor real where both trees
+ *  exist instead of reporting a red that only says "no sibling checkout here".
+ */
+function crossRepoFixture() {
+  return existsSync(FIXTURE) ? JSON.parse(readFileSync(FIXTURE, "utf8")) : null;
+}
+const SKIP_NO_SIBLING = "fd-memory is not checked out next to this repo — no cross-repo fixture to replay";
 
 // ── accepted shapes ────────────────────────────────────────────────────────
 
@@ -202,8 +215,12 @@ test("a budget disagreement is its own conflict", () => {
 
 // ── cross-repo fixture ────────────────────────────────────────────────────
 
-test("every fixtured declaration is accepted by the pack face too", () => {
-  const fixture = JSON.parse(readFileSync(FIXTURE, "utf8"));
+test("every fixtured declaration is accepted by the pack face too", (t) => {
+  const fixture = crossRepoFixture();
+  if (!fixture) {
+    t.skip(SKIP_NO_SIBLING);
+    return;
+  }
   for (const c of fixture.cases) {
     for (const [label, doc] of c.levels) {
       const errors = validateMemoryBlock({ process: doc }, "memory");
@@ -216,8 +233,12 @@ test("every fixtured declaration is accepted by the pack face too", () => {
   }
 });
 
-test("every fixtured rejection is refused here, naming the same key", () => {
-  const fixture = JSON.parse(readFileSync(FIXTURE, "utf8"));
+test("every fixtured rejection is refused here, naming the same key", (t) => {
+  const fixture = crossRepoFixture();
+  if (!fixture) {
+    t.skip(SKIP_NO_SIBLING);
+    return;
+  }
   for (const r of fixture.rejections) {
     const errors = validateMemoryBlock({ process: r.doc }, "memory");
     assert.ok(errors.length > 0, `${r.name}: the pack face accepts a document the resolvers refuse`);

@@ -21,8 +21,6 @@ import {
   CallToolRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 
-console.log = (...args) => console.error(...args);
-
 export const OWNER_EMAIL_ENV = "INPUT_REQUEST_OWNER_EMAIL";
 export const SESSION_ENV = "INPUT_REQUEST_SESSION_ID";
 
@@ -283,6 +281,15 @@ export async function createServer({ identity = identityFromEnv, driverFactory =
 }
 
 async function run() {
+  // stdout IS the stdio wire once this transport connects, so a stray log would
+  // corrupt the protocol — that is why this redirect exists. It must NOT live at
+  // module scope: the platform imports this file too (server/input-request-http.js
+  // mounts the same tool over streamable HTTP for ACP harnesses), and a
+  // module-level assignment hijacked the PARENT process's console.log, sending
+  // every boot line — including `Platform listening at …` — to stderr. Found
+  // 2026-11-13: e2e/dsh-matrix-lock.spec.js waits on that line in stdout and hung
+  // for its full 2-minute timeout, retried, three times.
+  console.log = (...args) => console.error(...args);
   const server = await createServer();
   const transport = new StdioServerTransport();
   await server.connect(transport);

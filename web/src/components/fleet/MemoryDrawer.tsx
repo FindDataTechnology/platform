@@ -208,9 +208,12 @@ export function MemoryDrawer({
                           <span className="block truncate">{row.effective === null ? "—" : String(row.effective)}</span>
                           {/* "executed: false" is the whole point of the column:
                               a declared value with no consumer must never read as
-                              in force. */}
+                              in force. The colour comes from the status
+                              vocabulary — status-waiting IS the amber token
+                              (--color-warning) — never a palette shade, same
+                              posture as the invalid badge below (destructive). */}
                           {row.executed ? null : (
-                            <span className="ml-1 inline-block max-w-[6rem] truncate rounded-sm bg-warning/15 px-1 align-middle text-[10px] text-warning" data-testid={`fleet-memory-policy-unexecuted-${key}`}>
+                            <span className="ml-1 inline-block max-w-[6rem] truncate rounded-sm bg-status-waiting/15 px-1 align-middle text-[10px] text-status-waiting" data-testid={`fleet-memory-policy-unexecuted-${key}`}>
                               {t("memory.policy.notExecuted")}
                             </span>
                           )}
@@ -257,7 +260,11 @@ export function MemoryDrawer({
                 <div className="flex items-center gap-2">
                   <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">{it.layer}·{it.type ?? "page"}</span>
                   {it.tier && it.tier !== "draft" ? (
-                    <span className={`rounded-full px-2 py-0.5 text-xs border ${it.tier === "canonical" ? "border-amber-500/50 bg-amber-500/10 text-amber-500" : "border-primary/40 bg-primary/10 text-primary"}`}>
+                    // 正典（canonical）= 钉住/被分享/被 prompt 召回/同题终审胜出,
+                    // 是最高一级 —— 原来用 amber（= status-waiting/warning）读起来
+                    // 像"有问题"。按状态语汇改成正典=status-running（在册/生效）,
+                    // 其余层级仍是 primary,两者靠色相区分而不是靠"有色 vs 无色"。
+                    <span className={`rounded-full px-2 py-0.5 text-xs border ${it.tier === "canonical" ? "border-status-running/50 bg-status-running/10 text-status-running" : "border-primary/40 bg-primary/10 text-primary"}`}>
                       {t(`resources.memory.tier.${it.tier}`)}
                     </span>
                   ) : null}
