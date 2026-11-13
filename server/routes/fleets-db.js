@@ -1400,6 +1400,9 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
   function setFleetMandatePolicy(fleetId, policy) {
     const blob = mandateToBlob(policy);
     if (blob === null) return null;
+    // 无损往返（fix-mandate-write-preserves-deputy）：委托状只表达「每个域能自主到哪一步」，
+    // 不表达「谁来裁、怎么派」。上一份 blob 里这些扁平字段必须原样带过去。
+    preserveUnmentionedLegacy(blob, getFleetDelegationPolicyRaw(fleetId));
     return setFleetDelegationPolicy(fleetId, blob);
   }
 
@@ -1410,6 +1413,7 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
   function setCellMandatePolicy(policy) {
     const blob = mandateToBlob(policy);
     if (blob === null) return null;
+    preserveUnmentionedLegacy(blob, getCellSetting("delegationPolicy"));
     setCellSetting("delegationPolicy", blob);
     return blob;
   }
@@ -2526,17 +2530,18 @@ export function normalizeDelegationPolicy(cellPolicy, fleetOverride) {
 }
 
 // 拍板项按策略计算路由 (design D2/D3)。escalate 落库前调用——同步、可解释。
-// 顺序: 硬闸类别 → item_type=config-change → severity 上限 → 类别映射 → default。
+// 顺序: 委托未启用（硬闸） → 硬闸类别 → item_type=config-change → severity 上限
+//       → 类别映射 → default。
 //
-// 已知不一致（2026-11-13 记录，未修）：DEFAULT_DELEGATION_POLICY 是 `enabled:false`
-// 配 `routes.routine-ops='deputy'`，而本函数不看 `enabled`——理论上「从未启用委托的
-// 舰队」升级一条 routine-ops 会落到 route=deputy，而 deputyGuard 无人可裁（死项）。
-// 实测：线上 18 条 deputy 路由全部属于已启用舰队，零死项（9 支舰队都已启用）。
-// 试图在此加 `if (!policy?.enabled) return "owner"` 会**破坏** 2.3 的等价性用例：
-// v2 委托状写入后 `getFleetDelegationPolicy()` 报 `enabled:false`，扁平视图报 `true`
-// ——两条读路径本来就对 `enabled` 分叉，守卫不能建立在一个已分叉的字段上。
-// 正解是先定清「v2 委托状里 enabled 的语义」，另开一个 change，不在这里顺手改。
+// 委托未启用时一律 owner（fix-mandate-write-preserves-deputy）：DEFAULT_DELEGATION_POLICY
+// 是 `enabled:false` **配** `routes.routine-ops='deputy'`，本函数原先不看 `enabled`——于是
+// 未启用委托的舰队（新建舰队就是这个默认）只要升级一条 routine-ops 就落 `route=deputy`，
+// 而 deputyGuard 因为没有启用委托、没有常务岗，任何人来裁都 403，这条**永久没人能裁**。
+// 早先加不了这一行：v2 委托状写入会把 `enabled` 丢掉，两条读路径对该字段分叉；
+// `legacyFieldsFromOps` + `preserveUnmentionedLegacy` 修好无损往返之后，「派给谁」与
+// 「谁能裁」才真正同源。实测（2026-11-13）：线上 18 条 deputy 路由全属已启用舰队、零死项。
 export function routeForItem({ category = null, itemType = null, severity = "normal" }, policy) {
+  if (!policy?.enabled) return "owner";
   const cat = category || (itemType === "config-change" ? "config-change" : null);
   if (cat && HARD_OWNER_CATEGORIES.includes(cat)) return "owner";
   if ((SEVERITY_RANK[severity] ?? 1) > (SEVERITY_RANK[policy.maxSeverity] ?? 1)) return "owner";
@@ -2580,10 +2585,48 @@ export function opsModeForEnabled(enabled) {
 
 // The flat view of an ops block, for mirroring onto the blob's top level so old
 // readers keep working after a v2 write.
+//
+// `mode → enabled` 的反向映射（fix-mandate-write-preserves-deputy）：`legacyOpsBlock()`
+// 把启用状态编码成 `mode`（`enabled===false → advise`，否则 `draft`），ops 块里**没有**
+// `enabled` 键，所以按同名逐字取的循环永远拿不到它——写回的 blob 顶层缺 `enabled`，
+// 旧读者 `normalizeDelegationPolicy` 落回 DEFAULT（enabled:false、deputyMemberId:null、
+// routes 回默认）。后果不是丢个标志：`deputyGuard` 读的就是这个扁平视图，
+// **每一次 v2 委托状写入都会把已启用的委托裁决整条关掉**，而症状是「常务岗从不裁决」，
+// 与「模型不干活」不可区分。正向有 `opsModeForEnabled`，反向必须补齐，否则这条镜像不是往返。
+export function enabledForOpsMode(mode) {
+  return mode === "advise" ? false : true;
+}
+
+/**
+ * 无损往返的最后一道（fix-mandate-write-preserves-deputy）。
+ *
+ * v2 写入是**整体替换** blob，但委托状只表达「每个域能自主到哪一步」——它**表达不了**
+ * 「谁来裁」：`deputyMemberId` 是扁平层的字段，ops 域块里没有对应位置。于是每写一次
+ * 委托状，常务岗标识就被抹成 null，`deputyGuard` 随之对所有人 403，那支舰队的委托裁决
+ * **静默全废**（2026-11-13 复现：改一次域 → enabled 与 deputyMemberId 一起没了）。
+ *
+ * 因此这里只补一个字段，不做通用合并：`routes` / `maxSeverity` / `dailyBudget` 等
+ * 委托状**能**表达的东西不在此列——「没提到」按既有契约就是取默认值，cell 级写入更是
+ * 整体替换语义（scripts/test-personal-mandate-policy.mjs 2.3 钉着这一条）。
+ * `enabled` 也不在此列：它由 `mode` 反向推导（见 legacyFieldsFromOps）。
+ */
+export function preserveUnmentionedLegacy(blob, prevBlob) {
+  if (!blob || !prevBlob || typeof prevBlob !== "object") return blob;
+  if (blob.deputyMemberId === undefined && prevBlob.deputyMemberId !== undefined) {
+    blob.deputyMemberId = prevBlob.deputyMemberId;
+  }
+  return blob;
+}
+
 export function legacyFieldsFromOps(opsBlock) {
   const out = {};
   for (const key of OPS_LEGACY_KEYS) {
     if (opsBlock && opsBlock[key] !== undefined) out[key] = opsBlock[key];
+  }
+  if (opsBlock && opsBlock.mode !== undefined) {
+    const derived = enabledForOpsMode(opsBlock.mode);
+    // 显式 `enabled` 字段优先（历史 blob 两种形态都可能有）；缺失才用模式推。
+    if (out.enabled === undefined) out.enabled = derived;
   }
   return out;
 }

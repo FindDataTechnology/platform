@@ -87,8 +87,17 @@ test("policy:高风险类别不可委托——写进来也被归一为 owner", (
 test("policy:默认关闭委托，行为与未启用一致", () => {
   const p = normalizeDelegationPolicy(null, null);
   assert.equal(p.enabled, false);
-  assert.equal(routeForItem({ category: "routine-ops", severity: "low" }, { ...p, enabled: false }), "deputy");
-  // enabled=false 时路由字段仍按策略算，但舰队覆写可把 routes.default 设 owner
+  // 2026-11-13 订正（fix-mandate-write-preserves-deputy）：这里原先钉的是
+  // 「enabled=false 时路由字段仍按策略算」⇒ routine-ops 落 deputy。那是缺陷不是契约：
+  // 未启用委托的舰队没有常务岗，落到 deputy 的条目**谁都不能裁**（deputyGuard 403），
+  // 只能等过期。路由必须与授权同源——能不能裁由 enabled 决定，派给谁也由它决定。
+  assert.equal(routeForItem({ category: "routine-ops", severity: "low" }, { ...p, enabled: false }), "owner");
+  assert.equal(
+    routeForItem({ category: "routine-ops", severity: "low" }, { ...p, enabled: true }),
+    "deputy",
+    "启用后同一类别仍按策略路由给常务岗",
+  );
+  // 舰队覆写可把 routes.default 设 owner
   const off = normalizeDelegationPolicy(null, { enabled: false, routes: { default: "owner" } });
   assert.equal(off.enabled, false);
 });
@@ -938,6 +947,39 @@ test("判例: 代理自裁仍不可引用（不能借这条通道洗白）", asy
     assert.equal(fleetDb.getDecision("d_grade_dep").precedentGrade, "deputy-ruled");
   } finally {
     ctx.currentPreset = null;
+    fleetDb.setCellSetting("delegationPolicy", { enabled: true, routes: { "routine-ops": "deputy" }, maxSeverity: "high" });
+    server.close();
+  }
+});
+
+test("policy: 未启用委托的舰队不产出无人可裁的条目（fix-mandate-write-preserves-deputy）", async () => {
+  const { server, call } = await startServer();
+  try {
+    const OFF = "fleet_dlg_off";
+    // cell 级 delegate 设置是全 cell 共享的，本文件前面的用例把它打开过——这里是
+    // 「从未启用委托的舰队」，必须先把 cell 默认也关掉，否则测的是别人的状态。
+    fleetDb.setCellSetting("delegationPolicy", { enabled: false });
+    fleetDb.createFleet({ id: OFF, name: "未启用委托", ownerEmail: OWNER });
+    fleetDb.createMember({
+      id: "m_off_worker", fleetId: OFF, title: "投稿岗", targetKind: "persona", targetId: "preset-off-worker",
+      cadence: { cron: "0 9 * * *", tz: "Asia/Shanghai", enabled: true },
+    });
+    ctx.currentPreset = "preset-off-worker";
+    const r = await call("POST", "/api/fleets/escalate", {
+      question: "未启用委托的舰队里一条本可委托的例行项",
+      options: [{ value: "y", label: "做" }, { value: "n", label: "不做" }],
+      severity: "low", category: "routine-ops",
+    });
+    assert.ok(r.status === 200 || r.status === 201, JSON.stringify(r.body));
+    const items = fleetDb.listDecisions({ fleetId: OFF, state: "open" });
+    assert.equal(items.length, 1);
+    assert.equal(
+      items[0].route, "owner",
+      "未启用委托就没有常务岗来裁；落 deputy 等于让这条永远过期",
+    );
+  } finally {
+    ctx.currentPreset = null;
+    fleetDb.setCellSetting("delegationPolicy", { enabled: true, routes: { "routine-ops": "deputy" }, maxSeverity: "high" });
     server.close();
   }
 });
