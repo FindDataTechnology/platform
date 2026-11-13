@@ -10,6 +10,10 @@
 > **工作树真实形状（别再引用 `git status | wc -l`）**：`5076` 总数里 **`4807` 是被跟踪的生成目录
 > `graphify-out/cache/ast/**` 的删除**（`graphify update` 会清它），真实信号只有 **71 个 ` M` + 198 个 `??`**。
 > 「脏项 > 10 即活线」这条判据在本仓会被那 4807 项永久触发——判「活线」请数 ` M`，别数总数。
+>
+> **2026-11-13 补：合线不影响本件的阻塞**。出片候选线 `bdc4e8400`（落地线 `e0b14f535` + 线上源
+> `dd2b9db19`）合完后，上面那 12 个路径在树上**仍然不存在**（合并没有把它们带进来——它们从未被提交过），
+> 所以本件依旧只差「入库」这一步，不差合线。
 
 - [x] 1.1 新增 `server/voice-capture.js` 两表（`voice_captures`、`voice_capture_chunks`，后者带 `UNIQUE(capture_id, seq)`），验证=连续启动两次不报错，`PRAGMA table_info` 列出全部列，重复插入同 (capture, seq) 被唯一约束拒绝
 - [x] 1.2 把 `server/routes/voice.js` 的转写转发抽成可复用函数（`transcribeBuffer({buffer, mime, filename})`），验证=既有 `voice-lane` 测试全绿，输入框语音的请求体与服务端响应逐字节一致（改动前后抓包对比）

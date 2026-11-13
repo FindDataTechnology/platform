@@ -7,6 +7,11 @@
 > **只有** `server/team-dispatch.js` 与深度接线（1.1/1.2）。**归档会把 delta 合进主规格，让规格声称
 > 「团队可被跨用户调用」，而那条能力在分支/克隆里根本不存在。** 归档前置件：这 5 个文件先入库。
 > 已做保底备份（`~/fd-backups/capture-lane-20261113/a2a-serving-untracked.tar.gz`，可还原已验）。
+>
+> **2026-11-13 补：深度接线已进入出片候选线**。合线 `bdc4e8400`（落地线 `e0b14f535` + 线上源
+> `dd2b9db19`）之后，`outboundDelegationDepth` 与三条出站车道的接线都在候选树上，
+> `scripts/test-delegation-depth-hop.mjs` 10 例在合并树上全绿；相对线上源删除数 0。
+> 上面那 5 个未跟踪文件仍是**归档**前置件（与本条无关），合线不改变它。
 
 - [x] 1.1 把 `agent-runner/a2a.js:126` 解析的入站 depth 沿 `manager.turn({delegationDepth})` 贯通到委托调用点，验证=`scripts/test-delegation-depth-hop.mjs` 的「入站 1 → 出站 2」用例绿（断言出站头实际值，不断言调用点参数）——**完成（2026-11-13，在独立落地树做的，未碰主工作树里别人的未提交改动）**。入站→turn 那一半原本已通（「inbound depth reaches the turn unchanged」一直绿）；这次补的是 turn→出站：新增纯函数 `outboundDelegationDepth(inbound, {topLevel})`（`server/a2a-client.js`，语义只此一份），人聊车道 `server/agent-session.js` 改用它（`topLevel: 0`，人聊不发头）。出站头**实际值**由新用例按 6 种输入逐一断言（入站 1 → 头 `"2"`；无入站 + 人聊 → 无头；无入站 + cron → `"1"`）。已注入「忽略入站、恒返 topLevel」证明该用例会红
 - [x] 1.2 `server/cron-runner.js:971-991` 与 `:2042` 的出站 depth 改为 `inbound + 1`，无入站时为 1，验证=同一脚本的「无入站 → 1」与「入站 2 → 3」两用例绿——**完成，并纠正任务里的两处前提**：(a) `:2042` 只是调用 `a2aExecutor(ctx, job, …)`，真正写 depth 的只有 `runA2aRemoteTurn` 一处，所以是**一处修改**不是两处；(b) 「入站 2 → 3」在 `DELEGATION_DEPTH_BOUND = 3` 下**观测不到**——推导值确实是 3，但客户端在请求出进程前就拒了。这不是缺陷而是界在生效，已作为断言钉住（`/depth bound \(3\)/` + `sent.length === 0`），防止下一个人把拒绝「修掉」。**因此 1.4 从软要求变成硬门**：接线一上线，两跳链的第三跳就从「静默发 1」变成「当场被拒」。另：`server/team-dispatch.js` 原本自己写了一遍 `Math.max(0, Number(depth)||0)+1`，已并入同一函数（三条出站车道共用一条规则，并有源码断言防回退）；`cron-runner.js` 里两条「出站深度恒为 1……将来才会 +1」的过时注释同步改掉——那个「将来」就是现在。

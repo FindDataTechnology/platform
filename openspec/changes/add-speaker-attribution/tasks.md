@@ -85,6 +85,22 @@
 > 删除数必须为 0（`git diff --diff-filter=D --name-only <线上源>..<候选tip>` 为空）。
 > **因此从本落地线直接出片会整体回退 deploy-src 上 11-11 之后的工作**——必须先合线。
 
+> **合线已完成（2026-11-13，`bdc4e8400`）**：在独立工作树 `/tmp/zhiyu-merge-1794526251` 里把
+> `deploy-src/2026-11-13-attach` 并入落地线，合并提交的两个父提交正是 `e0b14f535`（落地线）与
+> `dd2b9db19`（线上源 baseCommit）。
+> **冲突口径**：24 个 hunk / 13 个文件**一律取 deploy-src 一侧**（`--theirs`）——不猜别人的语义，
+> 取线上侧按构造保证「生产上已有的行为一条不动」；被搁置的落地线改动逐个写进合并提交信息，
+> 由各自主人重新落地。`gateway/index.js` 与 `server/cron-runner.js` 自动合并成功，本线接缝未受影响。
+> **验收**：①相对线上源删除数 **0**（`git diff --diff-filter=D --name-only dd2b9db19..bdc4e8400` 为空）；
+> ②全量 622 个 `scripts/test-*.mjs`（16 批 × 40 文件，`--test-concurrency=1`）**6 条红**，
+> 逐条在 `dd2b9db19` 的探针工作树上复现——桥台账（`auth.js` 有 `input-request-bridge@internal`、
+> spec 表没有）、`InputRequestCard.tsx` side-tab-border `3>0`、`personal-staff-fleet.seed.json`
+> 的 en overlay ×2、`tool-scope-register-seam` 的 0.2.0 契约、`trading-fleet-consistency`
+> （硬编码 `/private/tmp/paas`，非主工作树必红）。**结论：合线零新增红，线上源自身就有这 5 处红。**
+> 唯一增量是 `MemoryDrawer.tsx` named-color `5>3`，来自落地线自己的 pack-memory 改动（线上源是
+> 3 = 基线），记在 pack-memory 的主人名下。
+> **仍未解除的是第 3 组的采集前置件**（12 个未跟踪路径），与本次合线无关。
+
 > **6.1/6.2 同样阻塞在第 3 组的同一前置件上**：本树没有采集界面（`web/src/lib/capture-api.ts`、
 > `web/src/components/voice/CaptureSession.tsx` 均不存在——它们只在主工作树里以未跟踪文件存在），
 > 所以现在既没有可加的说话人标注文案位，也没有能跑「双人录音 → 采集 → 归并 → 入房」的链路。
