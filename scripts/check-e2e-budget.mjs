@@ -29,6 +29,13 @@ import { readFileSync } from "node:fs";
 // wide because it tracks runner load, not the code. 10 keeps a little headroom
 // above the observed maximum while staying far below what one shared cause
 // produces on a 748-test suite (the case this backstop is for).
+//
+// The band and this gate are measured in CI's caliber: the job runs with
+// `retries: CI ? 2 : 0` (playwright.config.js), so a red here has failed THREE
+// times. A local run (retries 0) reports every first-attempt flake and therefore
+// a higher number from the same tree — measured 2026-11-13: 6 locally, 3 in CI.
+// Do not recalibrate the budget against a local run, and do not conclude "CI
+// will go red" from a local count.
 const FLAKE_BUDGET = 10;
 
 // Spec files observed to fail under load and pass alone. Adding a file here is a

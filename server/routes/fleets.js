@@ -2626,8 +2626,13 @@ export function createFleetRoutes(app, ctx = null) {
       const { itemId, analysis } = req.body ?? {};
       const item = db.getDecision(itemId);
       if (!item || item.fleetId !== fleet.id) return res.status(404).json({ error: "Decision not found" });
-      if (item.state !== "open" || item.route !== "deputy") {
-        return res.status(409).json({ error: "only open deputy-routed items can be escalated to the owner" });
+      // 分诊档（deputy-triage）的**唯一出口**就是上报（fix-triage-lane-has-no-consumer 后续）：
+      // 它不可裁决，所以「归并/跟踪/上报」里的上报必须对它开放，否则分诊档成了一个
+      // 只能看、不能处置的车道。实测 2026-11-13 17:25 本体建设舰队那一轮：模型正确识别
+      // 了 TRIAGE ONLY、没有硬裁，但两次 escalate 都被这条闸拒（话术是
+      // 「only open deputy-routed items can be escalated」），只能退回报数——两单原地不动。
+      if (item.state !== "open" || (item.route !== "deputy" && item.route !== "deputy-triage")) {
+        return res.status(409).json({ error: "only open deputy-routed or triage items can be escalated to the owner" });
       }
       const detail = {
         ...(item.detail ?? {}),
