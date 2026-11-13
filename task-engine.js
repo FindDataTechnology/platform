@@ -159,6 +159,17 @@ function nextCronSessionId(taskId) {
 // overlapping saves are queued (no lost update) and each write goes through a
 // unique temp file (no interleaved-write corruption).
 const writeChain = createWriteChain();
+/**
+ * Resolves once every task write queued SO FAR has landed. It does NOT queue a
+ * write of its own — that distinction is the point: a test can wait for the
+ * producer's persistence instead of racing it, and still fails if the producer
+ * never issued a save. (Replaces a 10s poll a loaded 2-core runner blew through,
+ * 2026-11-13.)
+ */
+function whenTasksPersisted() {
+  return writeChain.whenDrained();
+}
+
 function saveTasks() {
   return writeChain.mutate(async () => {
     // Serialize only the task data (excluding the live node-schedule handle).
@@ -2023,6 +2034,7 @@ export {
   isTransientFailure,
   loadTasks,
   saveTasks,
+  whenTasksPersisted,
   getRecord,
   allRecords,
   insertTask,
