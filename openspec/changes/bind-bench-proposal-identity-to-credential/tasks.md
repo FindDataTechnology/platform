@@ -34,8 +34,17 @@
 - [x] 3.1 `mcp.example.json` 的 `bench-proposal` 条目：`envRefs` 增 `BENCH_FLEET_TOKEN`、
       `BENCH_FLEET_REF`；`BENCH_CONSUMER_TOKEN` 只在仍有会话面调用方时保留，并在 `comment` 里写明
       「它代表一个人」。
-- [ ] 3.2 生产 `fd-infra-deploy all-services/prod/platform.yaml` 的 mcp.json 行同批增这两项
+- [x] 3.2 生产 `fd-infra-deploy all-services/prod/platform.yaml` 的 mcp.json 行同批增这两项
       （`BENCH_FLEET_TOKEN` 来自 `platform-secrets`，`BENCH_FLEET_REF` 是字面值）。
+      **2026-11-15 已上产（`fd-infra-deploy 4a91efb`，Argo `all-services-prod` 自动同步）**。
+      `kubectl diff` 的真实改动只有两行 env + 一行 envRefs（其余是 Argo 跟踪标签噪声）。
+      落位判据三样都看过：pod 内 `env | grep ^BENCH_` 五项齐全（`BENCH_FLEET_TOKEN` 解出
+      `lbc_` 前缀的真值）／ConfigMap `platform-mcp-config` 的 `envRefs` 五项／
+      **pod 内 `/app/mcp.json` 与 ConfigMap 逐字节相同**（sha256 `037a4cbe…`）——
+      最后一条才是「投影真的进了子进程视野」，只看 ConfigMap 对象会把「更新了但没人读」
+      读成已生效。`BENCH_PROPOSAL_MODE` **故意没给**（见下条），所以这一笔零行为变化：
+      线上镜像 `sha-bb912d4` 里 `lib/bench-proposal-client.js` 还没有机器面代码
+      （`grep -c x-consumer-token` = 0）。
 - [ ] 3.3 岗位提示词：把「`source` 用岗位身份行 `fleet:<fleet_id>/<post_id>`」补一句
       「**你的 `fleet_id` 就是 `BENCH_FLEET_REF`**，与令牌不符会被本地拒绝」——提示词里今天只有
       `{{fleetContext}}`，岗位不知道自己是谁。
