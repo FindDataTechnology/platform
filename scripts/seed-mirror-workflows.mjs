@@ -118,9 +118,13 @@ if (invokedDirectly) {
   }
   console.log(`
 [seed-mirror-workflows] ✓ 镜像仓需要的工作流已在快照树里。
-  下一步（在快照目录里）：
-    git add .github/workflows && git commit -m "ci(mirror): seed publish workflow" || true
-    git push --force mirror main
+  下一步（别在这个目录里跑 git！）：
+    node scripts/publish-image-mirror.mjs --dry-run   # 先自检
+    node scripts/publish-image-mirror.mjs             # 校验 + 从临时仓 force push
+  为什么不能直接在这里 git add/push：快照目录**没有自己的 .git**，在这里跑 git
+  会打到外面那个私有仓上——2026-11-14 就是这样把 5812 个文件（含 AGENTS.md、
+  DEPLOY.md、openspec/）force push 到了公开的镜像仓。发布脚本会先校验树（结构 /
+  文件数 / 禁品模式），再在临时仓里提交推送。
   推完判据三条缺一不可：gh workflow list 里有 image → gh run list 出现 image → relay 日志有 OK 行。
 `);
 }

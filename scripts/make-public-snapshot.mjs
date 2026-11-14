@@ -863,7 +863,8 @@ try {
       // seed-mirror-workflows). The open-source release destination needs no
       // such step, so the hint names both.
       `  next (open-source release): follow docs/opensource-release.md §发布.\n` +
-      `  next (image mirror):        node scripts/seed-mirror-workflows.mjs ${OUT}  → then push --force mirror main.`,
+      `  next (image mirror):        node scripts/seed-mirror-workflows.mjs ${OUT}\n` +
+      `                              then: node scripts/publish-image-mirror.mjs   (装工作流之后跑它，别在快照目录里 git push)`,
   );
 } catch (err) {
   rmSync(tmp, { recursive: true, force: true });
