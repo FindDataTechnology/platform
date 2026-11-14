@@ -3255,6 +3255,52 @@ export function writeMattersPatch({ dirs } = {}) {
   return patchPath;
 }
 
+// ── Connector face (add-served-agent-connector-access D2) ────────────────────
+// Composed into agent-runner FACADE children only, AFTER writeMattersPatch — the
+// patch disables the matters row and inserts the connector row, which subclasses
+// it. One row has to carry the whole facade face: a child has a single JSON-RPC
+// transport, so two servers cannot both own it.
+//
+// The row is inserted for every facade child, even one with no connector
+// bindings: the tools then answer "this deployment has no connector bindings",
+// which is a better answer than a model wondering why its tool vanished. The
+// descriptor's connector rows are also no longer injected as static MCP rows
+// for facade children (see connectorBindingEntries' `facade` gate), so this row
+// is the only connector surface they have.
+const CONNECTOR_BRIDGE_SOURCE = join(dirname(fileURLToPath(import.meta.url)), "dsh-profile-template", "platform-connector-bridge.js");
+const CONNECTOR_MODULE_SOURCE = join(dirname(fileURLToPath(import.meta.url)), "dsh-profile-template", "connector-tools.js");
+export const CONNECTOR_BRIDGE_FILE = "platform-connector-bridge.js";
+export const CONNECTOR_MODULE_FILE = "connector-tools.js";
+export const CONNECTOR_PATCH_FILE = "connector.patch.yml";
+
+// Write the connector bridge files + connector.patch.yml. Same contract as
+// writeMattersPatch; returns the patch path for the child's --patch args.
+export function writeConnectorPatch({ dirs } = {}) {
+  const profileDir = dirname(targetPaths(dirs).presetsPatch);
+  mkdirSync(profileDir, { recursive: true });
+  // Same idempotent parent chain as writeMattersPatch — the connector bridge
+  // subclasses the matters bridge, so every layer below must resolve here too,
+  // regardless of write order.
+  atomicWriteTextSync(join(profileDir, PRESET_BRIDGE_SOURCE_FILE), readFileSync(BRIDGE_SOURCE, "utf8"));
+  atomicWriteTextSync(join(profileDir, "platform-tool-scope.js"), readFileSync(TOOL_SCOPE_BRIDGE_SOURCE, "utf8"));
+  atomicWriteTextSync(join(profileDir, "platform-tool-description.js"), readFileSync(TOOL_DESCRIPTION_BRIDGE_SOURCE, "utf8"));
+  atomicWriteTextSync(join(profileDir, NOTIFY_BRIDGE_FILE), readFileSync(NOTIFY_BRIDGE_SOURCE, "utf8"));
+  atomicWriteTextSync(join(profileDir, NOTIFY_MODULE_FILE), readFileSync(NOTIFY_MODULE_SOURCE, "utf8"));
+  atomicWriteTextSync(join(profileDir, SERVING_QUESTIONS_BRIDGE_FILE), readFileSync(SERVING_QUESTIONS_BRIDGE_SOURCE, "utf8"));
+  atomicWriteTextSync(join(profileDir, MATTERS_BRIDGE_FILE), readFileSync(MATTERS_BRIDGE_SOURCE, "utf8"));
+  atomicWriteTextSync(join(profileDir, MATTERS_MODULE_FILE), readFileSync(MATTERS_MODULE_SOURCE, "utf8"));
+  atomicWriteTextSync(join(profileDir, CONNECTOR_BRIDGE_FILE), readFileSync(CONNECTOR_BRIDGE_SOURCE, "utf8"));
+  atomicWriteTextSync(join(profileDir, CONNECTOR_MODULE_FILE), readFileSync(CONNECTOR_MODULE_SOURCE, "utf8"));
+  const patchPath = join(profileDir, CONNECTOR_PATCH_FILE);
+  const patch = [
+    { id: "platform-matters-server", disabled: true },
+    { insert: [{ id: "platform-connector-server", name: `./${CONNECTOR_BRIDGE_FILE}` }] },
+  ];
+  atomicWriteTextSync(patchPath, yaml.dump(patch));
+  console.log(`[dsh-profile] wrote connector bridge patch → ${patchPath}`);
+  return patchPath;
+}
+
 // ── Tool-face patch (add-serving-tool-face D1/D2) ────────────────────────────
 // A serving contract's DECLARED built-in tool reduction, materialized as row
 // disables over the dsh-base composition. The chat face strips the

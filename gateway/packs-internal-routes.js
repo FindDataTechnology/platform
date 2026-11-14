@@ -17,7 +17,9 @@
 // sit in this block and never dispatched — that dead registration is gone.
 
 import express from "express";
+import { createConnectorMediation } from "../lib/connector-mediation.js";
 import { createSub2apiClient } from "../lib/sub2api-admin.js";
+import { VISITOR_ACTOR_MAX, isVisitorScope, sharedVisitorActors } from "../lib/visitor-actor-registry.js";
 
 // The service-credential gate. Exported because two config routes stayed in
 // packs.js (their handlers thread a console-verified-actor helper) and must
@@ -33,8 +35,12 @@ export function createInternalAuth(deployConfig) {
   };
 }
 
-export function registerInternalPackRoutes(app, { registry, deployConfig }) {
+export function registerInternalPackRoutes(
+  app,
+  { registry, deployConfig, visitorActors = sharedVisitorActors, connectorAction = null },
+) {
   const internalAuth = createInternalAuth(deployConfig);
+  const mediation = connectorAction ?? createConnectorMediation({ registry, visitorActors });
 app.get("/api/packs/internal/deployments", (req, res) => {
   if (!internalAuth(req, res)) return;
   res.json({ deployments: registry.allDeployments() });
@@ -206,5 +212,113 @@ app.get("/api/packs/internal/matters/:packId/:agentId/:mid", (req, res) => {
     return res.status(404).json({ error: "no such matter" });
   }
   res.json({ matter: m });
+});
+
+// Visitor identity registration (add-served-agent-connector-access D3/D4).
+//
+// The facade knows who is on the other end — it holds the OIDC subject — but is
+// forbidden from sending that subject to the serving plane (C2: "the raw sub
+// never travels to the serving plane"). It sends the opaque scope it already
+// hashes, plus the actor the connector should act as on this turn.
+//
+// `actor: null` is a POSITIVE statement ("this visitor has no identity") and is
+// deliberately not the same as omitting it: an absent registration makes the
+// mediated path fail closed, because it means the channel is broken, while a
+// null one falls back to the deployment binding and says so out loud. The route
+// therefore REQUIRES the key to be present — silence is never read as "no one".
+//
+// Keyed per deployment (`agent_path` disambiguates two deployments of one
+// agent) so one deployment's registration can never answer another's turn.
+app.post("/api/packs/internal/visitor-actor/:packId/:agentId", express.json({ limit: "2kb" }), (req, res) => {
+  if (!internalAuth(req, res)) return;
+  const packId = decodeURIComponent(req.params.packId);
+  const agentId = decodeURIComponent(req.params.agentId);
+  const agentPath = typeof req.body?.agent_path === "string" ? req.body.agent_path : "";
+  const deps = registry.deployments(packId);
+  const dep =
+    (agentPath ? deps.find((d) => d.agentPath === agentPath) : null) ?? deps.find((d) => d.agentId === agentId);
+  if (!dep) return res.status(404).json({ error: "no such deployment" });
+  const scope = typeof req.body?.scope === "string" ? req.body.scope.trim() : "";
+  if (!isVisitorScope(scope)) return res.status(400).json({ error: "scope must be the facade's opaque visitor scope" });
+  if (!Object.hasOwn(req.body ?? {}, "actor")) {
+    // Omitting the key would otherwise read as "anonymous" — a product fact
+    // nobody stated. Require the caller to say it.
+    return res.status(400).json({ error: "actor is required: a subject, or null for a visitor with no identity" });
+  }
+  const actorRaw = req.body.actor;
+  if (actorRaw !== null) {
+    if (typeof actorRaw !== "string" || !actorRaw.trim() || actorRaw.trim().length > VISITOR_ACTOR_MAX) {
+      return res.status(400).json({ error: "actor must be null or a non-empty subject of at most 200 characters" });
+    }
+  }
+  const out = visitorActors.register({
+    packId,
+    agentId,
+    agentPath: dep.agentPath ?? "",
+    scope,
+    actor: actorRaw,
+  });
+  if (!out.ok) return res.status(400).json({ error: out.code });
+  res.json({ ok: true });
+});
+
+// Turn end: drop the registration. Optional — the TTL covers a facade that
+// never says goodbye — but it keeps a stale actor from outliving its turn.
+app.delete("/api/packs/internal/visitor-actor/:packId/:agentId", (req, res) => {
+  if (!internalAuth(req, res)) return;
+  const packId = decodeURIComponent(req.params.packId);
+  const agentId = decodeURIComponent(req.params.agentId);
+  const agentPath = typeof req.query.agent_path === "string" ? req.query.agent_path : "";
+  const scope = typeof req.query.scope === "string" ? req.query.scope.trim() : "";
+  if (!isVisitorScope(scope)) return res.status(400).json({ error: "scope must be the facade's opaque visitor scope" });
+  const deps = registry.deployments(packId);
+  const dep =
+    (agentPath ? deps.find((d) => d.agentPath === agentPath) : null) ?? deps.find((d) => d.agentId === agentId);
+  visitorActors.forget({ packId, agentId, agentPath: dep?.agentPath ?? agentPath, scope });
+  res.json({ ok: true });
+});
+
+// Mediated connector action (add-served-agent-connector-access D2/D9).
+//
+// A facade agent has no static connector row: it names a binding + a tool and
+// this route runs it as whoever is on the other end of the turn. The identity
+// decision lives in lib/connector-mediation.js — see that header for why the
+// four arms are each a different answer, and why an unregistered scope must
+// never quietly become "the deployer did it".
+//
+// Status codes exist for the same reason the codes do: a refusal that did not
+// call anything must not look like a successful round trip to a monitor.
+const MEDIATION_STATUS = Object.freeze({
+  actor_registration_missing: 409, // the registration link is broken — an operator problem
+  actor_header_missing: 401,
+  actor_unregistered: 401,
+  actor_disabled: 401,
+  obo_disabled: 401,
+  consent_missing: 401,
+  connector_unreachable: 502,
+  connector_preflight_rejected: 502,
+  connector_timeout: 504,
+  deployment_identity_required: 400,
+  tool_required: 400,
+  binding_unknown: 400,
+  binding_unwired: 409,
+  binding_secret_missing: 409,
+  connector_not_configured: 503,
+  connector_tool_error: 502,
+});
+
+app.post("/api/packs/internal/connector-action/:packId/:agentId", express.json({ limit: "64kb" }), async (req, res) => {
+  if (!internalAuth(req, res)) return;
+  const body = req.body ?? {};
+  const out = await mediation.call({
+    packId: decodeURIComponent(req.params.packId),
+    agentId: decodeURIComponent(req.params.agentId),
+    agentPath: typeof body.agent_path === "string" ? body.agent_path : "",
+    scope: typeof body.scope === "string" ? body.scope : "",
+    bindingKey: body.bindingKey,
+    tool: body.tool,
+    args: body.arguments ?? body.args,
+  });
+  res.status(out.ok ? 200 : (MEDIATION_STATUS[out.code] ?? 400)).json(out);
 });
 }

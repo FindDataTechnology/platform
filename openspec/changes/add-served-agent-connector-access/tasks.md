@@ -1,0 +1,51 @@
+# Tasks — add-served-agent-connector-access
+
+> 实施前必须先落三个决策（proposal 末节 / design D7）。决策 0 未定时，1.1 之后的任务都不该开工。
+>
+> **2026-11-14 实施落在独立 worktree** `paas-connector-obo`（分支 `feat/served-agent-connector-access`，基线 `origin/main@dabb44bd3`）——主工作树当时有 5109 项改动且在别人的特性分支上，按多会话协定不碰。
+
+## 0. 决策闸（人工）
+
+- [x] 0.1 定 actor 载体：**门面登记**（scope → actor）。理由见 proposal §决策 1：守住 C2「raw sub 不进服务平面」，runner 与 profile 里一行 sub 都没有。
+- [x] 0.2 定未登记身份的处置：**报错提示，不做 JIT**。理由：JIT 会把连接器的身份权威从 OIDC 挪到「谁先带 sub 调过来」。
+- [x] 0.3 定 `SERVICE_OBO` 档位：**先 `allow-all`**，同意界面就绪后再翻 `consent`；同时要求部署的服务令牌按最小范围铸造。
+
+## 1. 先验明事实（决定 D4 的键）
+
+- [x] 1.1 键的结论：**用现成的 `visitor_scope`**，不需要新增 contextId 表。依据是代码核对（`fd-wanxing/services/wanxing-facade/chat.js:698` 对所有档位都哈希出 32 位 scope；`agent-runner/manager.js:999` 把它按回合写进 `activeSessions` 的 `${key}\u0000scope`），不是起 served agent 实跑。
+  - **尚未做的那一半**：两个访客各一回合、打印两侧标识的实跑核对。留作发布前 smoke（见 6.5）。
+- [x] 1.2 对照样本：**今天没有任何真实 facade pack 声明 `connector_bindings`**（`packs/facade-builder/manifest.json`、`packs/finddata-facade/manifest.json` 均为 `null`）。因此「facade 静态行」的现状样本就是空集——分类修正在当前部署上是**零行为变化**，不需要环境开关兜底。
+
+## 2. 分类：把「有访客」与「无访客」分开
+
+- [x] 2.1 `agent-runner/compose.js`：`connectorBindingEntries(bindings, secretValues, { facade })` 在 `facade: true` 时恒返回 `[]`；`manager.js` 的调用点传 `Boolean(descriptor.facade)`。验证：`scripts/test-connector-binding-entries.mjs` 两用例——facade 即使密钥齐全也为空；非 facade（含不传 flag 的旧调用）逐字节相等。
+- [x] 2.2 **保留部署期铸造**（任务文里允许的括号选项），不标记 `mediated` 字段：anon/A2A 回落路径仍需要这枚令牌，删了会让「本来就该以部署者身份执行」的回合失去连接器能力。facade 的差别只在于**不注入静态行**。验证：无需新代码——铸造入口 `mintableBindings` 由 manifest 驱动，今天无 facade pack 声明即无铸造。
+- [x] 2.3 迁移由构造保证：facade 描述符不再携带静态行，已部署的 facade agent 在下次重部署时产出的 `mcp.patch.yml` 就没有连接器行；旧行随旧 profile 目录被替换。**当前无对象可迁**（见 1.2）。
+
+## 3. 回合身份登记（facade → paas）
+
+- [x] 3.1 内部登记面：`POST /api/packs/internal/visitor-actor/:packId/:agentId`，body `{scope, actor, agent_path?}`；**`actor` 键必须显式出现**（`null` = 门面声明「这访客没有身份」，缺键 = 400）。验证：`scripts/test-visitor-actor-route.mjs` 4.1/4.2/4.3。
+- [x] 3.2 回合边界：登记按 `(packId, agentId, agentPath, scope)` 键控、TTL 2h（> 任何可配 turn budget），每次回合开始刷新；另有 `DELETE` 供回合结束收口。验证：`scripts/test-visitor-actor-registry.mjs` 3.1/4.1、`agent-runner` 侧跨部署不串号 2.1/2.2。
+- [x] 3.3 通道用既有内部服务凭据（`createInternalAuth`，与 `visitor_scope` 同域），无新增对外面。验证：路由用例 1.1、5.2 断言无凭据 401 且不落任何登记。
+- [ ] 3.4 **门面侧接线**（`fd-wanxing/services/wanxing-facade/chat.js`，另一仓）：回合开始调 3.1，tenant 档带 sub、anon 档带 `null`。当前未做——本条是整条链唯一还缺的一段。
+
+## 4. 中介工具（runner 侧回调 + paas 侧执行）
+
+- [x] 4.1 runner 挂 `onConnectorCall`（照 `onMatter` 形状，仅 `descriptor.facade`）：`agent-runner/connector-actions.js` + `harness/dsh.js`（`connectorCall/send` 分发与 `connectorCall/result` 应答）+ `harness/registry.js` 转发 + manager 两个 spawn 点。子侧工具面 `connector_bindings` / `connector_call` 由 `connector.patch.yml` 插入（`ConnectorSdkServer extends MattersSdkServer`）。验证：`scripts/test-connector-actions.mjs`（12）、`scripts/test-connector-tools.mjs`（11）、`scripts/test-connector-patch.mjs`（5）。
+- [x] 4.2 paas 侧执行：`lib/connector-mediation.js` 按登记取 actor，经 `GET /api/tenant/service-whoami` 预检后以 `service_pat` + `x-oo-connector-actor-sub` 调连接器。验证：`scripts/test-connector-mediation.mjs` 3.1 断言预检与工具调用都带 actor 头、bearer 是绑定 PAT。
+- [x] 4.3 四态可区分且都不发起成功路径调用：`actor_registration_missing` / `actor_unregistered` / `obo_disabled` / `connector_unreachable`（另有 `consent_missing`、`actor_disabled`、`actor_header_missing`）。验证：同套用例 4.1/4.2/5.x/6.1/6.2/6.3，理由码互不相同。
+- [x] 4.4 失败不回落：四条失败路径都断言 `calls.length === 0`（连接器 fake 一次都没被调）。**能红已实测**：把 `missing` 合并进回落分支，4.1/4.2 立刻红。
+
+## 5. 使用面如实呈现
+
+- [ ] 5.1 匿名访客回合显示「本次以部署者身份执行」。（工具侧 render 已做：`connector_call` 的返回文案区分 `as the visitor` / `no connector identity` / `no visitor on this turn`；对话面提示未做。）
+- [ ] 5.2 未登记身份显示「先在连接器登录一次」并带入口。（`SERVICE_IDENTITY_HINTS.actor_unregistered` 已是该文案，缺 UI 入口与深链。）
+- [ ] 5.3 五语文案一次做齐（en/es/fr/ja/zh-CN）。验证：`npm run check:locales`。
+
+## 6. 验收
+
+- [ ] 6.1 归属用例：登录访客回合的连接器 run 落在访客租户（而不是部署者）。**先证明能红**：把 actor 头换成部署者令牌，该用例必须红。（当前最接近的是 mediation 3.1；端到端需 3.4 落地后才能验。）
+- [x] 6.2 无访客路径回归：`connectorBindingEntries` 不传 flag 时产物逐字节相等；`descriptor.connector_bindings` 在行里没有 `key` 时序列化不变（`test-deployment-binding-descriptor.mjs`/`test-connector-role-mapping.mjs`/`test-agent-serving-asks.mjs` 共 32 项全绿）。
+- [ ] 6.3 `npm run lint`、`npm --prefix web run typecheck`、`openspec validate add-served-agent-connector-access --strict` 全过。（biome 已对 14 个改动文件通过；全仓 lint 与 web typecheck 未跑。）
+- [ ] 6.4 归档时对账 totals 与 delta 一致（`+ 4 added`、`~ 1 modified`），并按规矩验证 `connector-bindings` 与本变更新能力两个 spec `--strict`。
+- [ ] 6.5 发布前 smoke：起一个 served agent，两个访客各一回合，打印两侧 `visitor_scope` 与连接器侧 run 的 `patName`/租户，确认 1.1 的实跑那一半与 6.1 的归属同时成立。

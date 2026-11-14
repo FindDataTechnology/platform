@@ -65,3 +65,34 @@ test("several bindings of one agent each get their own row and token", () => {
     ["Bearer oct_a", "Bearer oct_b"],
   );
 });
+
+// ── the facade carve-out (add-served-agent-connector-access D1) ──────────────
+//
+// A static row authenticates the DEPLOYER on every turn. A served agent's turns
+// belong to its visitors, so the row would present "the deployer asked" for
+// someone else's question. Facade access is mediated per turn instead; the
+// static row must therefore never appear, even with a perfectly good secret.
+
+test("a facade agent gets NO static connector row, even with a resolved secret", () => {
+  const values = { connector_binding_market: "oct_child" };
+  assert.deepEqual(connectorBindingEntries([row()], values, { facade: true }), []);
+  assert.deepEqual(
+    connectorBindingEntries(
+      [row(), row({ serverName: "connector:pack:wms", secretName: "connector_binding_wms" })],
+      { connector_binding_market: "oct_a", connector_binding_wms: "oct_b" },
+      { facade: true },
+    ),
+    [],
+  );
+});
+
+test("a non-facade agent's rows are byte-identical to before the carve-out", () => {
+  const values = { connector_binding_market: "oct_child" };
+  const before = connectorBindingEntries([row()], values);
+  const after = connectorBindingEntries([row()], values, { facade: false });
+  assert.deepEqual(after, before);
+  // Absent flag = legacy caller = same rows. The carve-out is opt-in by the
+  // caller that KNOWS the descriptor is a facade; it is never inferred.
+  assert.deepEqual(connectorBindingEntries([row()], values, {}), before);
+});
+
