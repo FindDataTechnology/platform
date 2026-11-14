@@ -18,8 +18,15 @@
 
 - [x] 4.1 `node --test scripts/test-worker-softstop-salvage.mjs scripts/test-worker-pool.mjs` → **31/31 通过**（其中风暴早停用例原本因收尾挂住而红：假 bridge 第 2 次 prompt 不再无脑等 `release`，改为「收尾会应答」的真实形状）
 - [x] 4.2 `node --test scripts/test-fleet-budget-soft-stop.mjs scripts/test-fleet-turn-attribution.mjs scripts/test-fleet-runs.mjs` → **51/51 通过**
-- [ ] 4.3 出片并在产线上按下述判据复核（**未做**：本 change 只交付代码与用例，出片属发布动作）：
+- [x] 4.3 出片并上产（2026-11-14 完成）：快照 base `08c420927`（= 在役基线 `d27299665` + 最新 main + 本修复），lineage 闸自证「包含在役基线」；镜像 `sha-abc005f`，`image` run 成功（6m59s）。```
+     上片前相对在役 8897e9b：删除文件数 = 0；24 files changed, +1778/−77（严格增量）
+     四处同片（platform / platform-demo / agent-runner-serving / agent-runner-c），
+     fd-image-coherence-gate.py → 一致；外部 /api/config 与 / 均 200
+     镜像内实测：budgetSoftStop=4、remainingWrapUpMs=3、salvageSkipped=2、voice=3、teamDir=1
+     ```
+- [ ] 4.4 **上线后 24h** 按下述判据复核（上产时刻 2026-11-14T13:53Z 附近）：
   - 判据一：新片上线 24h 后，`member_turn_events` 里 `error_kind='timeout'` 且 `detail LIKE '%budgetSoftStop%'` 的行中，`detail.wrapUp` 或 `detail.salvageSkipped` **任一存在**的比例应为 100%（修复前 131 行里只有 1 行有键）；
   - 判据二：`reported:false` 的软停轮里 `wrapUp.ok=true` 的比例应 > 0（修复前为 0）；
   - 判据三：软停轮从「取消到结算」的间隔应 ≤ 该轮剩余预算（不是 240s 定值）；
   - 判据四（不得回退）：纯 `turn timed out` 仍为 0，`member_turn_events` 行数不减少。
+  - 已知基线：上产前最后一段（回退片 `sha-f01b8b8` 在役窗口）观测到 1 条纯 `timeout`，滚回含软停的片后下一轮即 ok——「没有软停 → 超时回来」这个指纹可用来判新片是否真的在跑。
