@@ -57,7 +57,12 @@
 
 ## 6. 验收
 
-- [ ] 6.1 归属用例：登录访客回合的连接器 run 落在访客租户（而不是部署者）。**先证明能红**：把 actor 头换成部署者令牌，该用例必须红。（当前最接近的是 mediation 3.1；端到端需 3.4 落地后才能验。）
+- [x] 6.1 归属用例：登录访客回合的连接器 run 落在访客租户（而不是部署者）。**先证明能红**：把 actor 头换成部署者令牌，该用例必须红。
+  - **落成 `scripts/test-connector-attribution-e2e.mjs`（6/6）**：把**真路由处理器 + 真登记表 + 真 mediation** 串起来，只在最远那一端放一个**最小 MCP 存根**（它按请求记录 `Authorization` 与 `x-oo-connector-actor-sub`）。不替身 `callTool` 是关键——身份头是 `transportFactory = connectorTransportFactory(actor)` 注入的，假掉它就只能测到我自己的假实现（我第一版就这么假绿过一次：actor 记成 `null`，不是缺陷，是我的替身把身份头绕过了）。
+  - 五条断言：1.1 已登记访客 → 存根收到 `x-oo-connector-actor-sub=<访客 sub>`、bearer 是绑定 PAT，且全程不出现部署者令牌；1.2 匿名访客 → **无** actor 头、回包 `executedAs:deployer` + `reason:visitor_identity_absent`；1.3 **红臂**（把行登记到另一个 `agentPath` 下）→ `actor_registration_missing`，且连接器**一次都没被调**；1.4 回合结束 DELETE 真把行删掉（之后同一 scope 调用转 fail-closed）；1.5 无内部凭据 → 401 且一条登记都不落。
+  - **同时修掉一处真实不一致（本用例 1.6 抓到的）**：`DELETE …/visitor-actor/:packId/:agentId` 原先用 `dep?.agentPath ?? agentPath`（调用方字符串），而 `POST` 用 `dep.agentPath ?? ""`。部署记录**没有** `agentPath` 时两者算出的键不同 ⇒ 收口删除静默落空、登记活到 2h TTL，覆盖它描述的那个回合之后。改成与 POST 逐字相同；**能红已实测**：退回旧写法，1.6 单独红（1 fail/5 pass），复原 6/6。
+  - 与真跨机的 6.5 分工：本条证明「路由→登记→中介→连接器」这条链的键与身份是接得上的（含失败臂），6.5 才需要在真部署上跑两个访客的一回合。
+  - **出片前提已核**：在役 base `9fa2f7cfe` 已包含本分支全部提交（`rev-list --count 9fa2f7cfe..本分支 = 0`、反向 214）⇒ 这套代码已在产线片 `sha-bb912d4`（builtAt 2026-11-14T15:28Z）里；**反过来，从本分支直接出片会把生产回退 214 笔**。
   - **2026-11-15 核过出片前提：这条不需要出片就能验**。在役 platform 的 `BUILD-INFO.baseCommit = 9fa2f7cfe`，而本分支相对它是 `rev-list --count 9fa2f7cfe..HEAD = 0`（我领先 0 笔）、`9fa2f7cfe..本分支 = 214`（它领先 214 笔）⇒ **这套代码已在产线片里**（`sha-bb912d4`，builtAt 2026-11-14T15:28Z）。
   - 反过来也说明：**绝不能从本分支直接出片**——那等于把生产回退 214 笔（11-14 那次「从老基线拉片丢 138 提交、会议面 404」的同形事故）。要出片只能先把在役基线 merge 进来，或从在役基线切新线。
   - 因此 6.1/6.5 的形态是**对现网做一次两访客的归属实跑**（一个已登记 tenant、一个 anon），读两侧：门面侧 `visitor_scope`、连接器侧这次 run 的 `patName`/租户；anon 那侧必须显示部署者身份且**不带** actor 头。6.5 与本条是同一次实跑的两个视角。
