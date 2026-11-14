@@ -166,3 +166,24 @@ test("12. the live 4-server shape keeps the report lane", () => {
   assert.deepEqual(out.map((e) => e.config.serverName).sort(),
     ["facet-market", "fd-memory", "fleet", "fleet-architect", "wire-build-mcp"]);
 });
+
+// ── 平台义务：读面也不该由 pack 声明（baseline-fleet-bridge-for-member-pods）──
+//
+// 平台每轮注入岗位身份，就必须保证这个岗位读得到自己的舰队；只留 `fleet`
+// 等于「能报数、看不见」。2026-11-14 实测：4 票「fleet_list/fleet_turns_read/
+// fleet_spec_read 不可调用」而报数正常；37 个已装 pack 里声明 fleet-architect
+// 的只有 4 个。
+test("义务豁免: 岗位没声明读面时，fleet + fleet-architect 仍被保住", () => {
+  const allowed = new Set(["facet-market"]); // 一个既不含 fleet 也不含读面的岗位面
+  const names = trimServersToFace(CELL, { allowed, keepMemory: true })
+    .map((e) => e.config.serverName)
+    .sort();
+  assert.deepEqual(names, ["facet-market", "fd-memory", "fleet", "fleet-architect"]);
+});
+
+test("义务豁免不新增行: insert 里本来没有的服务器，裁完也不会有", () => {
+  const withoutArch = CELL.filter((e) => e.config.serverName !== "fleet-architect");
+  const names = trimServersToFace(withoutArch, { allowed: new Set(["facet-market"]), keepMemory: true })
+    .map((e) => e.config.serverName);
+  assert.ok(!names.includes("fleet-architect"), "上层裁掉的行不许被这里救回来（公开面收窄优先）");
+});
