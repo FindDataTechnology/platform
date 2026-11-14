@@ -48,12 +48,19 @@
   - **`#/chat/<slug>` 不需要改**：那条车道在未登录时直接显示「登录萬星后即可与 agent 对话」的门，匿名用户根本进不去对话，因此没有「匿名回合」这一形态。
   - **收起态不渲染**：`open` 为假时只渲染启动按钮、没有对话，也就没有可披露的回合。
   - 验证：`wanxing-web/test/views.test.jsx` 两向断言（匿名含提示与「而不是你本人」；同一 slug 带存量租户凭证则不出现、且显示 email），`npm test` **57/57** 绿、`npm run build` 通过。
-- [ ] 5.2 未登记身份显示「先在连接器登录一次」并带入口。**文案侧已在**：`SERVICE_IDENTITY_HINTS.actor_unregistered` 经工具结果的 `hint` 字段到达模型，模型会把「The connector call was not made: …」转述给访客。**缺的只是一处可点入口**（深链到连接器登录）：这不是通道问题，但需要客户端知道连接器的登录 URL——属配置/入口设计，独立一片。
+- [x] 5.2 未登记身份显示「先在连接器登录一次」并带入口。**入口落成在提示里**：新增 `serviceIdentityHint(code, origin)`（`lib/connector-mediation.js`），只给**访客自己能修好的那两类**（`actor_unregistered` / `consent_missing`）在提示末尾带上连接器地址，其余三类（`obo_disabled` / `actor_disabled` / `actor_header_missing`）**刻意不带**——那是运维侧的事，给链接会把访客送去一个帮不上忙的页面。
+  - 地址取自**部署自己的 `mcp.json` 连接器行**（`connectorOrigin()`），即被拒那次调用真正打到的那个 host，所以链接不可能指到另一个域；**只给根地址、不拼 `/api/tenant/oidc/authorize`**：那个路径是连接器自己发布的（`/api/tenant/config` 的 `loginUrl` 字段），在平台侧硬编码它，等于把「谁拥有这个入口」搬到了错的仓里，连接器一挪就烂。实测该根页是连接器的登录欢迎卡（`web/src/user/user-page.tsx` 的按钮 `window.location.assign("/api/tenant/oidc/authorize")`）。
+  - 验证：`scripts/test-connector-mediation.mjs` **19/19**（原 18 + 新增 1）——四类各断言「带/不带地址」两个方向（只带两类），另加一条「origin 未配置时提示保持无地址、且尾部斜杠不产生双斜杠」。
+  - **先证明能红**：把 `HINTS_THAT_CARRY_THE_ADDRESS` 放宽到四类，`obo_disabled`/`actor_disabled` 两条立刻红（2 fail / 17 pass），复原后 19/19。
+  - 仍缺的一层（故意不在本条内）：**按钮式入口**。提示是模型可见文本，访客拿到的是「地址」而不是可点的按钮；若聊天面不自动识别 URL，需要在 `wanxing-web` 里按结构化 code 渲染一个按钮——那是客户端一片，与通道无关。
 - [x] 5.3 五语文案一次做齐（en/es/fr/ja/zh-CN）。**实测不适用本仓**：`fd-wanxing/wanxing-web` 没有 i18n 框架，对话页文案是中文硬编码（如 `约 ${n} 回合` 直接写在 `ChatView.jsx`），5.1b 落地处（`EmbedView.jsx`）同样硬编码中文——与周围文案同形。本条原是按壹座（paas，有 5 个 locale）写的；5.1b 落在 wanxing-web，故不需要。
 
 ## 6. 验收
 
 - [ ] 6.1 归属用例：登录访客回合的连接器 run 落在访客租户（而不是部署者）。**先证明能红**：把 actor 头换成部署者令牌，该用例必须红。（当前最接近的是 mediation 3.1；端到端需 3.4 落地后才能验。）
+  - **2026-11-15 核过出片前提：这条不需要出片就能验**。在役 platform 的 `BUILD-INFO.baseCommit = 9fa2f7cfe`，而本分支相对它是 `rev-list --count 9fa2f7cfe..HEAD = 0`（我领先 0 笔）、`9fa2f7cfe..本分支 = 214`（它领先 214 笔）⇒ **这套代码已在产线片里**（`sha-bb912d4`，builtAt 2026-11-14T15:28Z）。
+  - 反过来也说明：**绝不能从本分支直接出片**——那等于把生产回退 214 笔（11-14 那次「从老基线拉片丢 138 提交、会议面 404」的同形事故）。要出片只能先把在役基线 merge 进来，或从在役基线切新线。
+  - 因此 6.1/6.5 的形态是**对现网做一次两访客的归属实跑**（一个已登记 tenant、一个 anon），读两侧：门面侧 `visitor_scope`、连接器侧这次 run 的 `patName`/租户；anon 那侧必须显示部署者身份且**不带** actor 头。6.5 与本条是同一次实跑的两个视角。
 - [x] 6.2 无访客路径回归：`connectorBindingEntries` 不传 flag 时产物逐字节相等；`descriptor.connector_bindings` 在行里没有 `key` 时序列化不变（`test-deployment-binding-descriptor.mjs`/`test-connector-role-mapping.mjs`/`test-agent-serving-asks.mjs` 共 32 项全绿）。
 - [x] 6.2b **C2 边界**：平台成功回包里的 `actor`（原始 sub）与 `result`（原始 MCP 负载）不得进入子进程。以白名单收敛（`CHILD_VISIBLE_KEYS` + `toChildResult`），子进程只得到 `executedAs`。**能红已实测**：恢复原样转发，3.2b/3.2c/3.2d 三条立刻红。
 - [x] 6.2c **部署前提（D10）**——**已按线上实物核对，三处一致**：
@@ -61,7 +68,9 @@
   - 门面 `WANXING_LOGTO_ENDPOINT` = `https://auth.finddatatech.cloud`（`fd-prod/wanxing-fleet` Secret 的 `logto_endpoint`，取自线上 Secret，不只是清单默认值），按 Logto 惯例 issuer = `<endpoint>/oidc`；
   - **最硬的一条**：连接器库里 `identities` 表按 `(issuer, subject)` 存行，线上 4 行**全部**是 `https://auth.finddatatech.cloud/oidc`（只读查询 `/data/connect.sqlite`）。也就是说真实用户登录写下的 issuer 与连接器校验的 issuer 是同一个串——不是两条配置看起来像，而是已写入的事实对得上。
   - 顺带确认 `SERVICE_OBO=allow-all` 已在线（同清单 `:58`），不是 `off`。
-- [ ] 6.3 `npm run lint`、`npm --prefix web run typecheck`、`openspec validate add-served-agent-connector-access --strict` 全过。
+- [x] 6.3 `npm run lint`、`npm --prefix web run typecheck`、`openspec validate add-served-agent-connector-access --strict` 全过。**三闸实跑（2026-11-15，独立 worktree 于 `ship/served-agent-connector-access`）**：`npx biome check .` EXIT=0（2120 文件，4 warning / 1 info，无 error）、`npm --prefix web run typecheck` EXIT=0（0 条 TS 错误）、`openspec validate … --strict` → `is valid`。
+  - **两次假红都是环境，不是仓**（记下来免得下次去"修"不存在的缺陷）：① 先把主工作树的 `node_modules` 软链进来跑 → 7 条 TS 错误（`State.settledInputRequests` / `InputRequestView.toolCallId` / `LlmProvider.modelMeta` 不存在），因为 `node_modules/@finddata/core` 指的是**另一个工作树**（停在 `feat/ciyuan-capability-contract`，缺这些字段），真实源码里三处都在（`packages/core/src/store/chat-store.ts:264`）；② 只装根依赖（`npm ci`）→ `tsc` 落到根上的 **TS 7.0.2**，报 `TS5102 Option 'baseUrl' has been removed`——本仓**没有 `workspaces` 字段**，`web` 是独立安装的一份（自己声明 `typescript@^5.7.2`，实测装到 5.9.3）。
+  - 正确复现：`npm ci` ＋ `npm ci --prefix web`，两个都装完再跑。结论要写「哪个 sha + 哪一代依赖」（`e635d3b04` + web 那份自装）。
   - **已验**：`openspec validate --strict` 通过；`biome check` 对全部改动文件（14 个 + 后加的 `connector-actions.js`/`test-connector-actions.mjs`）通过；本变更相关 10 个用例文件 **112/112**。
   - **未验（环境所致，非遗漏）**：`web` 的 typecheck 在本 worktree 跑不出来——只软链了根 `node_modules`（typescript 7.0.2），而 `web/package.json` 钉 `^5.7.2`；补链主树的 `web/node_modules` 后仍报 7 条，全部在 `InputRequestCard.tsx`/`ProviderCard.tsx`（`settledInputRequests`、`toolCallId`、`modelMeta` 在链过来的 `.d.ts` 里不存在）——即主树比 `origin/main` 落后 475 个提交，依赖类型早于源码。**没有一条落在本变更的文件上**。要在干净安装下跑一次才算数。
   - 全仓 `npm run lint` 同样未跑：本 worktree 的依赖来自主树，全仓 lint 的结果会混入与本次无关的既有问题，无法归因。
