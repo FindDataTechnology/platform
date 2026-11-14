@@ -89,12 +89,51 @@ check("a red in a file with no flake history is a regression", () => {
 check("a red in a listed file, inside the budget, passes but says it was hit", () => {
   const r = run(
     report({
-      specs: [...passingLane(2), { file: "onboarding.spec.js", results: [{ status: "failed" }, { status: "passed" }] }],
+      specs: [...passingLane(2), { file: "session-open.spec.js", results: [{ status: "failed" }, { status: "passed" }] }],
       unexpected: 1,
     }),
   );
   assert.equal(r.status, 0, r.out);
   assert.match(r.out, /in files with flake history/);
+});
+
+// The defect this pins (2026-11-15): `ledger()` used to live inside the
+// `unexpected === 0` branch, so the ONE run that produced a red printed no
+// ledger at all — the run where knowing "which listed files ran clean" is the
+// whole point. It printed on clean runs and stayed silent on the interesting
+// ones: the "success says nothing" shape this gate exists to prevent.
+check("the ledger also prints on a run that has reds inside the budget", () => {
+  const r = run(
+    report({
+      specs: [
+        ...passingLane(2),
+        { file: "auth-catalog.spec.js", results: [{ status: "passed" }] },
+        { file: "fleets.spec.js", results: [{ status: "passed" }] },
+        { file: "session-open.spec.js", results: [{ status: "failed" }] },
+      ],
+      unexpected: 1,
+    }),
+  );
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.out, /known-flaky ledger:/, "a red run must still report the ledger");
+  const counts = /known-flaky ledger: (\d+) ran clean, (\d+) went red/.exec(r.out);
+  assert.ok(counts, `ledger line missing its counts:\n${r.out}`);
+  assert.equal(counts[1], "2", "auth-catalog + fleets ran clean and must be counted as such");
+  assert.equal(counts[2], "1");
+});
+
+// Entries dropped on 2026-11-15 (onboarding, pack-usage) must not creep back in
+// by accident: if either reddens it is a regression now, and the gate must say
+// so instead of tolerating it.
+check("a dropped entry reddening is a regression, not a tolerated flake", () => {
+  const r = run(
+    report({
+      specs: [...passingLane(2), { file: "onboarding.spec.js", results: [{ status: "failed" }] }],
+      unexpected: 1,
+    }),
+  );
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.out, /no flake history: onboarding\.spec\.js/);
 });
 
 check("a retried-then-passed spec still counts as a red (CI's retries cannot hide a flake)", () => {
