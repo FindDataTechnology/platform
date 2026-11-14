@@ -579,6 +579,17 @@ async function syncCatalogAgentPresets() {
 // "No agent modes are available in this deployment", built-in standard included.
 // The bound/reset rules live in lib/catalog-restart-retry.js so they are tested
 // without a runtime (scripts/test-catalog-restart-retry.mjs).
+// A deferral explains itself once per 30s at most: a dropped roster is the
+// symptom, and the log has to name who held the child (a turn, a lane, a
+// reservation) or the next reader re-derives it from scratch.
+let lastBusyLogAt = 0;
+function logBusyDeferral(what) {
+  const now = Date.now();
+  if (now - lastBusyLogAt < 30_000) return;
+  lastBusyLogAt = now;
+  console.warn(`[dsh] ${what} deferred (busy): ${ctx.describeRuntimeBusy?.() ?? "unknown"}`);
+}
+
 const catalogRestartRetry = createCatalogRestartRetry({
   // Cadence override for tests (a 5s look is unrunnable in a unit test); the
   // real bound lives in lib/catalog-restart-retry.js.
@@ -645,6 +656,7 @@ function flushCatalogPresetRestart({ inline = false } = {}) {
     // Same for a busy runtime: the transition we are waiting for may never come
     // (the measured shape: "declined: busy" twice, then silence).
     catalogRestartRetry.noteDeferred("busy");
+    logBusyDeferral("catalog preset restart");
     return null;
   }
   ctx.catalogPresetRestartPending = false;

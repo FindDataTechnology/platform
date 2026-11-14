@@ -95,6 +95,23 @@ export function attachTurnDispatch(ctx) {
     return open.some((sid) => sid !== exceptSid);
   };
 
+  // Why the cell is not idle, in one line. `runtimeBusy()` answers yes/no, which
+  // is not enough when a deferral needs explaining: the measured 2026-11-14
+  // shape was a 90s roster wait that died on "busy" with nothing in the log to
+  // say WHO held the child (it was a delegation turn that had leaked its
+  // collector). Names, not counts.
+  ctx.describeRuntimeBusy = () => {
+    const reservations = [...(ctx.runtimeReservations ?? [])].map((t) => t?.label ?? "lane");
+    const collectors = [...(ctx.sessionCollectors?.keys?.() ?? [])];
+    const taskTurns = [...(ctx.taskTurnRegistry?.keys?.() ?? [])];
+    const streaming = typeof ctx.streamingSessions === "function" ? ctx.streamingSessions() : [];
+    const workers = ctx.workerPool?.poolStats?.()?.busy ?? 0;
+    return (
+      `reservations=[${reservations.join(",")}] collectors=[${collectors.join(",")}]` +
+      ` taskTurns=[${taskTurns.join(",")}] streaming=[${streaming.join(",")}] workers=${workers}`
+    );
+  };
+
   // The web session whose turn is open, for the queue bubble's "waiting on".
   const openWebSession = () => {
     const open = typeof ctx.streamingSessions === "function" ? ctx.streamingSessions() : [];
