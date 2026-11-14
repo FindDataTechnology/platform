@@ -18,7 +18,6 @@
 #   REGISTRY_VENDOR_LANE=service-token lands on cheap-8 — flip
 #   `accept_token_lane: 1` at the ops window, never fake-green here.
 name: live-supply-owner-acceptance
-name: live-supply-owner-acceptance
 
 on:
   workflow_dispatch:
