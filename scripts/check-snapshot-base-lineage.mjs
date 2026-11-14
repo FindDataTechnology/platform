@@ -37,7 +37,7 @@
 //
 // 退出码：0 安全 / 1 会回退 / 2 判不出
 
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
