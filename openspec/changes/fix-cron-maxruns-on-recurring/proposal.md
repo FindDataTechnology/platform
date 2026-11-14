@@ -104,3 +104,40 @@ if (maxRuns !== undefined) {
 - 已写入的 `status: "completed"` 行不会因回滚而自动复活（那是持久状态）。回滚前请先数一遍
   `status === "completed"` 的任务数并记下来；若需要恢复某条，是把它 `resume`/改回 `scheduled`，
   **不要**批量改盘（cell 内存持有记录，盘上直改会被下一次保存覆盖）。
+
+## 补充：本变更与 tz 修复为何落到新分支上（2026-11-14 事故记录）
+
+出片前必须验证「快照基线是在役基线的**后代**」。我此前没验，代价是：
+
+```
+d27299665（当时在役基线）与 275a13832（我出片的基线）互不为祖先，merge-base 停在 70f7a989
+git diff d27299665 275a13832 -- server lib gateway web/src miniapp facet db.js server.js
+  → 169 files changed, 2013 insertions(+), 25527 deletions(-)
+```
+
+我从 `release/cell-session-persona` 出片、构建 `sha-f01b8b8`、抬五处引用、四 Deployment 全绿、
+外网 200、pod 内也 grep 到了自己的修复——**发布完全成功，产出是一次生产回退**：删掉了
+`gateway/zhiyu/voice-attribution.js`（会议录音按人派发）、`gateway/team-directory.js`、
+`facet/team-console-proxy.js`、`web/src/pages/TeamDirectoryPage.tsx`，以及
+**`server/cron-runner.js` 的软停整段**（镜像内 `budgetSoftStop=0`）。
+
+三道既有闸全绿，因为**没有一条问谱系**：`check-release-lines` 只比 gitee↔origin 同分支；
+`make-public-snapshot` 的 freshness 只问「HEAD 缺 main 多少」；`fd-image-coherence-gate`
+只问「四处引用同不同片」——五处确实同片，同片地错了。
+
+**故本变更与 tz 修复已移到 `fix/cron-tz-and-maxruns-on-served-base`**，基点为
+`converge-trunk-from-ship-20261114`（`26d652997`，同时含在役基线与最新 main）：
+
+- 谱系自证：`git merge-base --is-ancestor d27299665 HEAD` → YES；当时领先 61 笔、落后 **0** 笔。
+- 软停整段在位：`grep -c budgetSoftStop server/cron-runner.js` → **4**（上次正是它被删成 0）。
+- 该基线之上 51 条测试全绿（tz 6 / maxRuns 5 / parity 10 / catchup 11 / decisions 13 /
+  missed-watermark 6）。
+
+其后另一会话把在役基线推进到 `08c420927` 并滚出 `sha-abc005f`（线上四处同片、外网 200）；
+核对：**`08c420927` 是本分支的祖先，落后 0 笔、我领先 4 笔**，且它不含我的修复
+⇒ 本分支正落在新在役片的下游，位置正确，出片时只需重新取一次在役基线再验一次。
+
+**判据（下次别再靠记性）**：出片前 `git merge-base --is-ancestor <在役基线> <快照基线>` 必须为真；
+在役基线从 **pod 内 `/app/BUILD-INFO.json` 的 `baseCommit`** 取，不取分支名——分支名是意图，
+`baseCommit` 是事实；而它是**活的**，本次两小时内从 `d27299665` 变成了 `08c420927`，所以要在
+出片当天当场重新取。
