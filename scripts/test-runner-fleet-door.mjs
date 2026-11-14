@@ -118,8 +118,18 @@ test("door: owner 头与 child 出站那一处逐字相同（两侧不能各自�
 
 test("door: runner 侧的桥前缀与网关前缀一致", () => {
   const bridgeSrc = readFileSync(path.join(REPO_ROOT, "agent-runner", "fleet-bridge.js"), "utf8");
-  const literal = bridgeSrc.match(/FLEET_MCP_BRIDGE_PREFIX:\s*"([^"]+)"/)?.[1];
+  // The prefix now lives in ONE constant — the child env and the row header both
+  // derive from it, because a base spelled twice is a base that drifts (live
+  // 2026-11-15: the row carried the satellite origin, so every call answered
+  // `unknown satellite endpoint`). So pin the literal on the constant, and
+  // require the env to consume that constant rather than re-spell it.
+  const literal = bridgeSrc.match(/FLEET_BRIDGE_MOUNT\s*=\s*"([^"]+)"/)?.[1];
   assert.equal(literal, RUNNER_FLEET_PATH_PREFIX, "child 出站前缀必须落在网关门上");
+  assert.match(
+    bridgeSrc,
+    /FLEET_MCP_BRIDGE_PREFIX:\s*FLEET_BRIDGE_MOUNT/,
+    "child env 必须用同一个常量，不能再写一份字面量",
+  );
 });
 
 test("door: 网关里真的接在 catch-all 之前（决策绿不代表接上了）", () => {
