@@ -1,0 +1,36 @@
+# Tasks: add-ciyuan-roster-refresh
+
+> 本单目前到「提案 + 规格」为止。实现要等两项裁决（节奏、落点）——它们都改变运维面，
+> 不能靠猜。下面的实现任务写成「已定形状、未实现」，方便裁决后直接开工。
+
+## 1. 提案（本单内完成）
+
+- [ ] 1.1 `proposal.md`：Why 带三处实测（线上名册 13 / discovery 17 / serving 85–88 / 无自动入口）、
+  What Changes、Capabilities、Impact——验证：四节齐备且每个数字可复现
+- [ ] 1.2 `specs/ciyuan-roster-refresh/spec.md`：三条 Requirement（必须探测 / 不缩减 / 频率可配且串行），
+  每条 2 个 Scenario——验证：`openspec validate add-ciyuan-roster-refresh --strict` exit=0
+
+## 2. 待裁（不替用户决定）
+
+- [ ] 2.1 **节奏**：每日一次（推荐：与词元目录变化频率同阶，成本最低）/ 每小时 / 仅启动时一次。
+  判据：先量单轮耗时——本轮只量到 `serving=85~88`，**未量**一轮全量探测要多久
+- [ ] 2.2 **落点**：进程内 timer（无新对象，随重启复位）/ 集群 CronJob 打端点（可观测，属 GitOps 面）。
+  判据：若选 CronJob，需在 `fd-infra-deploy` 新增对象，届时按发布协定排期
+- [ ] 2.3 裁决后回写本节，并把 3.x 的实现任务展开成可执行条目
+
+## 3. 实现（裁决后）
+
+- [ ] 3.1 量一轮全量探测的耗时与请求数（`serving` 条 1-token），写进 proposal 的 Impact
+- [ ] 3.2 触发点接入既有管线（`planSyncProbeSet` → `classifyModels` → `reconcileRoster`），
+  复用 `syncInFlight` 串行语义——验证：上一轮未结束时本轮跳过并留日志
+- [ ] 3.3 失败语义：快照不可用/探测全失败 ⇒ 名册与 `discovery` 保持上一轮值——验证：注入 503 后名册字节不变
+- [ ] 3.4 开关：关闭时不产生任何周期性上游请求——验证：关掉后跑一个周期，上游请求数 = 0
+- [ ] 3.5 测试：三条 Requirement 各自的 Scenario 至少一条自动化用例
+- [ ] 3.6 真机验收：刷新后 `/data/llm-providers.json` 的 `models` 数 ≥ `serving` 与实际可调的交集，
+  且模型选择器里出现新增模型
+
+## 4. 已知边界（本单不解决）
+
+- 名册刷新只解决「壹座看得见词元的模型」；**用户自己的词元 key 能看到哪些**仍由该 key 的
+  分组决定（`serving` 是 key 作用域的，见 memory `serving-is-key-scoped-…`）。
+  两者混为一谈会得出「刷新没生效」的错误结论。
