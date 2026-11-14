@@ -29,10 +29,52 @@ function dbReady(res, ctx) {
   return false;
 }
 
+// An author's own words about a binding (add-connector-bindings: the human
+// fields). They are prose, never parsed and never part of a decision — which is
+// exactly why they were invisible for so long: the ledger records the machine
+// contract (provider/operations/status) and drops everything else, so a grant
+// screen built from ledger rows could only ever show a service id. Joined in
+// from the installed manifest instead of being copied into the ledger, because
+// the ledger is a decision record and the manifest is where the author writes.
+const DECLARATION_FIELDS = ["external_system", "surface", "direction", "credential", "note"];
+
+export function projectDeclaration(binding) {
+  if (!binding || typeof binding !== "object") return null;
+  const out = {};
+  for (const key of DECLARATION_FIELDS) {
+    const value = typeof binding[key] === "string" ? binding[key].trim() : "";
+    if (value) out[key] = value;
+  }
+  // Absent, not an empty object: a caller (and the UI) must be able to tell
+  // "the pack said nothing" from "the pack said something we dropped".
+  return Object.keys(out).length > 0 ? out : null;
+}
+
+// One manifest read per pack per request. A pack that has since been
+// uninstalled, or a key the pack renamed, simply yields nothing — the row still
+// reports its state, it just has no author copy to show.
+function declarationLookup() {
+  const byPack = new Map();
+  return (packId, bindingKey) => {
+    if (!packId || !bindingKey) return null;
+    if (!byPack.has(packId)) {
+      const declared = db.getInstalledPack(packId)?.manifest?.connector_bindings;
+      const byKey = new Map();
+      if (Array.isArray(declared)) {
+        for (const entry of declared) {
+          if (entry && typeof entry.key === "string") byKey.set(entry.key, entry);
+        }
+      }
+      byPack.set(packId, byKey);
+    }
+    return projectDeclaration(byPack.get(packId).get(bindingKey));
+  };
+}
+
 // The client-facing projection of one binding: what the pack asked for, what the
 // world says, and what the user must do next. Deliberately no token, no PAT id,
 // no connection id (an id is a handle; the name is what a human recognizes).
-function projectRow(row) {
+function projectRow(row, declaration = null) {
   return {
     packId: row.packId,
     bindingKey: row.bindingKey,
@@ -51,6 +93,7 @@ function projectRow(row) {
     providerRole: Boolean(row.role),
     grantedAt: row.grantedAt ?? null,
     packVersion: row.packVersion ?? null,
+    ...(declaration ? { declaration } : {}),
   };
 }
 
@@ -63,10 +106,11 @@ export function registerConnectorBindingRoutes(ctx) {
     if (!requireOwner(req, res, ctx) || !dbReady(res, ctx)) return;
     const email = owner(req);
     const packId = typeof req.query.packId === "string" ? req.query.packId : null;
+    const declared = declarationLookup();
     res.json({
       bindings: bindings
         .listBindings(email, packId)
-        .map((row) => projectRow({ ...row, connectionName: null })),
+        .map((row) => projectRow({ ...row, connectionName: null }, declared(row.packId, row.bindingKey))),
     });
   });
 
