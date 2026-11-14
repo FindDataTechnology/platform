@@ -601,6 +601,23 @@ async function addJob({
   if (agentCount !== undefined && (!Number.isInteger(agentCount) || agentCount < 1)) {
     throw new Error("agentCount must be a positive integer");
   }
+  // fix-cron-preset-shape: the OTHER half of "the creation face must agree with
+  // the execution face". `preset` is normalized verbatim, and without `tool` the
+  // record is classified `targetType: "persona"` — so a `server::tool` value
+  // written into `preset` produced a scheduled job that died at the executor
+  // every fire with `Unknown agent preset: <id>`. Measured 2026-11-14 (cell
+  // 1da519d4c1c0bf89, member_turn_events): 12 `source=cron` rows, latest
+  // 2026-11-13T03:05:45Z. No caller in this repo passes that shape
+  // (`grep -rn "preset:.*::"` → 0), so the caller is outside the repo — which is
+  // exactly why the refusal has to live here and not at a call site.
+  //
+  // The predicate is `::` alone, safe by construction: runtime persona ids are
+  // `[a-z0-9-]` only (dsh-profile's roster rule), so no real persona can carry it.
+  if (!tool && typeof preset === "string" && preset.includes("::")) {
+    throw new Error(
+      `preset '${preset}' looks like a tool reference — pass it as \`tool\` instead; \`prompt\` is the tool's JSON arguments`,
+    );
+  }
   // Tool posts: the prompt IS the tool's arguments, so it must parse as a JSON
   // object. Rejected HERE rather than at turn time (fix-cell-turn-throughput
   // 4.1) — 2026-11-08 live had 4 tasks failing every fire with
