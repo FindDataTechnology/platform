@@ -84,7 +84,8 @@
   - **2026-11-15 实测：现在跑不了，而且原因不是「缺登录」——产线上没有任何一个 facade 部署带连接器绑定。** 没有绑定就没有可归属的调用，两个访客的回合里都不会出现连接器 run。**这是通电但没接负载，不是代码缺陷。**
   - **两次自我订正（下一个人别再踩）**：① 两个内部投影 `/api/packs/internal/deployments` 与 `/deployments/:packId` **都只给 6–7 个字段**（`packId,agentId,version,agentPath,skills,deployedBy,deployedAt`），**既不带 `facade` 也不带 `connectorBindings`** ⇒ 按它们数「facade 部署 = 0」是错的（我第一版就这么判过，差点写进结论）。② `descriptor.facade` 的真形状是**清单顶层** `manifest.facade.reception === agent.id`（`lib/agent-serving.js:409`，`stance` 默认 `hosted`），不是 `facade: true`，也不在 `agents[].serving` 里（按后者查同样得 0）。
   - **实读口径**：在 platform pod 内直读 `/data/facet/packs.db` 的 `pack_deployments × pack_versions.manifest`（就是 registry 解析的那份源），26 个部署 ⇒ **facade 5 个**（寻数分身 / 分身工坊 / 演示分身 / p2 的分身 / facet-demo 的分身），**声明 `connector_bindings` 的 0 个**，且这 5 个包的 `mcpServers` 都是 0。连接器侧对应的是 `deployment_secrets` 里 `connector_binding_<key>`（`deploymentBindingSecretName()`），同样一条都没有。
-  - **前置两件，缺一不可**（都是客户/产品决定「用谁的连接」，不是代码能补的）：① 某个 facade 包的清单给 agent 声明 `connector_bindings: [{ key: "<名>", … }]`；② 该部署在 `deployment_secrets` 里有一条同名 `connector_binding_<key>` 的 PAT。
+  - **前置只剩一件（2026-11-15 更正：通道是现成的、且是自动的）**：`gateway/packs.js` 的部署路径在组装描述符之前调 `mintDeploymentBindings()`（`deployment-bindings.js`），父身份是**部署者自己的连接器账号**，铸出的 `deploy:<pack>:<agent>:<binding>` PAT 写进 `deployment_secrets` 的 `connector_binding_<key>`，并把引用（不是令牌）挂上描述符。所以**不需要再开任何接口**，缺的只是：**有一个包在清单里声明 `connector_bindings`**，且它的部署者在连接器里有账号（`hasLocalConnectorAccount(email)`）。今天 26 个部署里一个都没声明 ⇒ 这条路径一次都没被铸过，也就不可能被调用。
+  - 另一条同源事实：**互动路径**（`POST /api/connector/bindings/grant`，`connector-grants.js`）走的是**按用户**的 `connector_binding_ledger`（`pack:<pack>:<binding>`），与部署期的 `deploy:` 命名空间刻意不相交——两者不能互相顶替，用一个不能证明另一个通。
   - **具备之后的跑法**（届时照做即可）：两个访客各一回合 → 门面侧打印 `visitor_scope`（tenant 档有值、anon 档也有值但 `actor:null` 已登记）→ 平台侧读这次中介调用的 `executedAs`/`actor` → 连接器侧读它自己看到的 `patName` 与租户；判据：tenant 档 `executedAs=actor` 且连接器租户是访客的，anon 档 `executedAs=deployer` 且**无** actor 头。
 
 ## 发布通道（2026-11-14 实测，出片前必读）
