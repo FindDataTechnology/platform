@@ -27,7 +27,10 @@
 - [x] 3.1 内部登记面：`POST /api/packs/internal/visitor-actor/:packId/:agentId`，body `{scope, actor, agent_path?}`；**`actor` 键必须显式出现**（`null` = 门面声明「这访客没有身份」，缺键 = 400）。验证：`scripts/test-visitor-actor-route.mjs` 4.1/4.2/4.3。
 - [x] 3.2 回合边界：登记按 `(packId, agentId, agentPath, scope)` 键控、TTL 2h（> 任何可配 turn budget），每次回合开始刷新；另有 `DELETE` 供回合结束收口。验证：`scripts/test-visitor-actor-registry.mjs` 3.1/4.1、`agent-runner` 侧跨部署不串号 2.1/2.2。
 - [x] 3.3 通道用既有内部服务凭据（`createInternalAuth`，与 `visitor_scope` 同域），无新增对外面。验证：路由用例 1.1、5.2 断言无凭据 401 且不落任何登记。
-- [ ] 3.4 **门面侧接线**（`fd-wanxing/services/wanxing-facade/chat.js`，另一仓）：回合开始调 3.1，tenant 档带 sub、anon 档带 `null`。当前未做——本条是整条链唯一还缺的一段。
+- [x] 3.4 **门面侧接线**（`fd-wanxing` `ab56371`，分支 `feat/connector-actor-registration`）：`chat.js` 在**发出回合之前** `await registerConnectorActor(...)`，tenant 档带 `visitor.sub`、anon 档带 `null`；`routes.js` 把它接到 `POST /api/packs/internal/visitor-actor/:packId/:agentId`（body 里 `actor` 即使为 `null` 也显式发出，因为路由把「缺键」判 400 而不是读成「无身份」）。
+  - **先登记再发回合是刻意的**：平台对未登记 fail-closed，若先发回合，访客会看到一个其实是我们自家延迟造成的拒绝。登记失败不阻断对话（连接器是可选能力，对话不是），只记 `connector_identity_unregistered` note 并带上 `code`。
+  - **`null` 是肯定陈述而非省略**：平台对 `null` 回落部署者绑定并如实标注，对「缺登记」直接拒绝——二者混同正是本次要消灭的那类假成功。
+  - 验证：`scripts/test-wanxing-connector-identity.mjs` **7/7** 绿（3.1 登记早于发回合、3.2 登记失败不阻断、4.1 raw sub 不向下游流动、4.2 未配置接缝时回合逐字节不变）。
 
 ## 4. 中介工具（runner 侧回调 + paas 侧执行）
 
@@ -53,10 +56,31 @@
 - [ ] 6.1 归属用例：登录访客回合的连接器 run 落在访客租户（而不是部署者）。**先证明能红**：把 actor 头换成部署者令牌，该用例必须红。（当前最接近的是 mediation 3.1；端到端需 3.4 落地后才能验。）
 - [x] 6.2 无访客路径回归：`connectorBindingEntries` 不传 flag 时产物逐字节相等；`descriptor.connector_bindings` 在行里没有 `key` 时序列化不变（`test-deployment-binding-descriptor.mjs`/`test-connector-role-mapping.mjs`/`test-agent-serving-asks.mjs` 共 32 项全绿）。
 - [x] 6.2b **C2 边界**：平台成功回包里的 `actor`（原始 sub）与 `result`（原始 MCP 负载）不得进入子进程。以白名单收敛（`CHILD_VISIBLE_KEYS` + `toChildResult`），子进程只得到 `executedAs`。**能红已实测**：恢复原样转发，3.2b/3.2c/3.2d 三条立刻红。
-- [ ] 6.2c **部署前提（D10）**：`OOMOL_CONNECT_JWT_ISSUER(连接器) == <门面 LOGTO endpoint>/oidc`，否则每个访客都得到 `actor_unregistered`（fail-closed 正确但会误导排查）。判据是那条 `service-whoami` 的 curl（见 design D10），属部署清单核对，不是代码任务。
+- [x] 6.2c **部署前提（D10）**——**已按线上实物核对，三处一致**：
+  - 连接器 `OOMOL_CONNECT_JWT_ISSUER` = `https://auth.finddatatech.cloud/oidc`（`fd-infra-deploy/all-services/prod/open-connector-mt.yaml:65`，线上 `printenv` 同值）；
+  - 门面 `WANXING_LOGTO_ENDPOINT` = `https://auth.finddatatech.cloud`（`fd-prod/wanxing-fleet` Secret 的 `logto_endpoint`，取自线上 Secret，不只是清单默认值），按 Logto 惯例 issuer = `<endpoint>/oidc`；
+  - **最硬的一条**：连接器库里 `identities` 表按 `(issuer, subject)` 存行，线上 4 行**全部**是 `https://auth.finddatatech.cloud/oidc`（只读查询 `/data/connect.sqlite`）。也就是说真实用户登录写下的 issuer 与连接器校验的 issuer 是同一个串——不是两条配置看起来像，而是已写入的事实对得上。
+  - 顺带确认 `SERVICE_OBO=allow-all` 已在线（同清单 `:58`），不是 `off`。
 - [ ] 6.3 `npm run lint`、`npm --prefix web run typecheck`、`openspec validate add-served-agent-connector-access --strict` 全过。
   - **已验**：`openspec validate --strict` 通过；`biome check` 对全部改动文件（14 个 + 后加的 `connector-actions.js`/`test-connector-actions.mjs`）通过；本变更相关 10 个用例文件 **112/112**。
   - **未验（环境所致，非遗漏）**：`web` 的 typecheck 在本 worktree 跑不出来——只软链了根 `node_modules`（typescript 7.0.2），而 `web/package.json` 钉 `^5.7.2`；补链主树的 `web/node_modules` 后仍报 7 条，全部在 `InputRequestCard.tsx`/`ProviderCard.tsx`（`settledInputRequests`、`toolCallId`、`modelMeta` 在链过来的 `.d.ts` 里不存在）——即主树比 `origin/main` 落后 475 个提交，依赖类型早于源码。**没有一条落在本变更的文件上**。要在干净安装下跑一次才算数。
   - 全仓 `npm run lint` 同样未跑：本 worktree 的依赖来自主树，全仓 lint 的结果会混入与本次无关的既有问题，无法归因。
 - [ ] 6.4 归档时对账 totals 与 delta 一致（`+ 4 added`、`~ 1 modified`），并按规矩验证 `connector-bindings` 与本变更新能力两个 spec `--strict`。
 - [ ] 6.5 发布前 smoke：起一个 served agent，两个访客各一回合，打印两侧 `visitor_scope` 与连接器侧 run 的 `patName`/租户，确认 1.1 的实跑那一半与 6.1 的归属同时成立。
+
+## 发布通道（2026-11-14 实测，出片前必读）
+
+- **线上镜像不含本变更的代码**：`fd-prod` 跑 `sha-ddcf2a9`，而
+  `GET /api/tenant/service-whoami` 在该镜像里 **404**、`GET /api/catalog/providers` 带 admin 令牌也是
+  **404**（匿名得到 401 是网关层先答，不是「面不存在」）。所以 6.1/6.5 的端到端实跑必须等新片。
+- **`publish-tcr.yml` 从未成功过一次**：本仓该 workflow 最近 **40 次 run 全部 failure**，第一条
+  挂在 `Username and password required`（`TCR_USERNAME`/`TCR_PASSWORD` 未配置）。结论很具体：
+  **「合进 main 让 CI 出片」在这个仓是一条静默空转**——它只会产出一次红色 run，不会产出镜像。
+- **本服务既有的真实通道**（`openspec/changes/archive/2026-10-09-add-deployment/proposal.md:9` 写下并沿用）：
+  **cheap3 本地构建 + `docker save | ssh import` → TCR relay 线**；GHA 那条是「org 放行后」的并行线。
+  实测 cheap3 具备条件：docker 20.10.24、根 docker 凭据里已有 `ccr.ccs.tencentyun.com` 与
+  `hkccr.ccs.tencentyun.com`、可用 `/` 7.5G（76% 已用——构建前后要看一眼，那台机承载 relay 与
+  五个 local-path 卷）。
+- **出片后对账**：镜像自带 `/app/BUILD-INFO.json`（`baseRef`/`baseCommit`），
+  `fd-infra-deploy/tools/verify-rollout.sh open-connector-mt` 会把它与清单注释里写的提交、以及
+  线上实际 tag 三方对齐；判据是脚本退出码，不是 `kubectl rollout status`。
