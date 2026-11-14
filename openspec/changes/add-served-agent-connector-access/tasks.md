@@ -39,9 +39,14 @@
 ## 5. 使用面如实呈现
 
 - [x] 5.1a **模型侧**已如实：`connector_call` 的返回文案区分三态——`as the visitor` / `as the deployer (this visitor has no connector identity)` / `as the deployer (no visitor on this turn)`。拒绝时第一行是「The connector call was not made: <hint>」，不是成功口吻。验证：`scripts/test-connector-tools.mjs` 2.3/2.4。
-- [ ] 5.1b **访客侧横幅**（未做）：要显示「本次以部署者身份执行」，需要一个回合级的执行方式信号从 runner 回到门面（现在流里只有增量文本与 ask 事件，没有「本回合的连接器调用以谁的身份跑」这一条）。这不是文案问题而是通道问题，属独立一片。
-- [ ] 5.2 未登记身份显示「先在连接器登录一次」并带入口。（`SERVICE_IDENTITY_HINTS.actor_unregistered` 已是该文案，并经 `hint` 字段传到工具结果；缺的是对话页的入口与深链——依赖 5.1b 同一条通道。）
-- [ ] 5.3 五语文案一次做齐（en/es/fr/ja/zh-CN）。**实测不适用本仓**：`fd-wanxing/wanxing-web` 没有 i18n 框架，对话页文案是中文硬编码（如 `约 ${n} 回合` 直接写在 `ChatView.jsx`）。本条原是按壹座（paas，有 5 个 locale）写的；若 5.1b 落在壹座侧才需要它，落在 wanxing-web 则不需要。
+- [x] 5.1b **访客侧横幅**：落成 `wanxing-web/src/views/EmbedView.jsx`（`fd-wanxing` `004f561`，分支 `feat/connector-actor-registration`）：`tier === "anon"` 时在标题栏下显示「未登录：如需访问外部系统（订单、库存等），将以部署者身份执行，而不是你本人。」
+  - **订正先前的判断**：我一度把这条记成「缺一条回合级执行方式信号从 runner 回到门面」，属**误判**。实测 `/status` 早就对两档都返回 `tier`（`fd-wanxing/services/wanxing-facade/chat.js:365-404`：anon 返 `tier:"anon"`，tenant 返 `tier:"tenant"`），组件首屏就已知道自己在哪一档；这条**不需要新通道**，是一个条件渲染。
+  - **措辞是条件式的**（「如需访问外部系统」）而不是「本次以部署者身份执行」：从不碰连接器的回合没有可披露的东西，写成断言式是另一种不实。
+  - **`#/chat/<slug>` 不需要改**：那条车道在未登录时直接显示「登录萬星后即可与 agent 对话」的门，匿名用户根本进不去对话，因此没有「匿名回合」这一形态。
+  - **收起态不渲染**：`open` 为假时只渲染启动按钮、没有对话，也就没有可披露的回合。
+  - 验证：`wanxing-web/test/views.test.jsx` 两向断言（匿名含提示与「而不是你本人」；同一 slug 带存量租户凭证则不出现、且显示 email），`npm test` **57/57** 绿、`npm run build` 通过。
+- [ ] 5.2 未登记身份显示「先在连接器登录一次」并带入口。**文案侧已在**：`SERVICE_IDENTITY_HINTS.actor_unregistered` 经工具结果的 `hint` 字段到达模型，模型会把「The connector call was not made: …」转述给访客。**缺的只是一处可点入口**（深链到连接器登录）：这不是通道问题，但需要客户端知道连接器的登录 URL——属配置/入口设计，独立一片。
+- [x] 5.3 五语文案一次做齐（en/es/fr/ja/zh-CN）。**实测不适用本仓**：`fd-wanxing/wanxing-web` 没有 i18n 框架，对话页文案是中文硬编码（如 `约 ${n} 回合` 直接写在 `ChatView.jsx`），5.1b 落地处（`EmbedView.jsx`）同样硬编码中文——与周围文案同形。本条原是按壹座（paas，有 5 个 locale）写的；5.1b 落在 wanxing-web，故不需要。
 
 ## 6. 验收
 
