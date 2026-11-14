@@ -40,3 +40,4 @@
     | 14:17Z | **worker** | false | **`wrapUp{ok:true,chars:52}`** | 判据二成立（修复前 0/131），且墙钟 482s vs 软停 480s ⇒ 收尾只花 2s（判据三） |
     | 14:37Z | **worker** | true | **`salvageSkipped{…reported:true}`** | 判据一（拒补也留痕）在 worker 车道成立 |
   - **第二段读数（15:5xZ，窗口自 13:53Z，现役 `sha-bb912d4`）**：窗口内 25 行 / 3 条软停——`reported:false` 且**无键 0 条**、`wrapUp.ok` 1 条；`reported:true` 尚无 `salvageSkipped` 1 条（该行落在 84f11fa 之前的窗口，属已知形态）；**纯 `turn timed out` 0 条**。判据一/二/四在该段成立，分母仍小，24h 待满。
+  - **第三段读数（16:16Z）**：窗口内 32 行 / 5 条软停——`reported:false` 无键 **0 条**、`wrapUp.ok` 1 条、纯 `turn timed out` **0 条**；`reported:true` 仍缺 `salvageSkipped` 的 1 条来自 84f11fa 之前的窗口（已知形态）。分母仍是「几个」量级，需要再攒一夜。
