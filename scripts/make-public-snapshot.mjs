@@ -249,8 +249,15 @@ const EXCLUDE_PATHS = new Set([
   // spine migration tooling, no product surface, same class as the lane
   // scripts above.
   "scripts/supply-store-skills-backfill.mjs",
-  // internal ops test: fleet board URL (tailnet) + jenkins/harbor/argocd state
+  // internal ops test: fleet board URL (tailnet) + jenkins/harbor/argocd state。
+  // 2026-11-14 追加理由：`services/ops-console/` 本身已整体排除（internal operator
+  // dashboard），测试在公开快照里既没有被测模块也没有意义；而它无条件
+  // `import("../services/ops-console/index.js")`，曾让镜像仓 unit 分片 ENOENT 红。
   "scripts/test-ops-console-board.mjs",
+  // 主机运维脚本（2026-11-14 产线收入仓内的正本）：注释里写着落点
+  // `cheap1:/opt/fd/...`、主机 cron 时刻与私有仓名（fd-infra-deploy），
+  // 属内部拓扑而非产品代码——禁品扫描当天正是这样抓到它的。
+  "scripts/plaza-refresh-host.sh",
   // internal ops test: fleet-scheduler fixtures carry tailnet IPs and cluster
   // node names (add-fleet-scheduler); same class as the board test above.
   "scripts/test-fleet-scheduler.mjs",
@@ -266,10 +273,6 @@ const EXCLUDE_PATHS = new Set([
   "docs/personal-staff-runbook.md",
   "scripts/test-kf-api.mjs",
   "scripts/test-kf-doctor.mjs",
-  // ops-console 自己的测试：`services/ops-console/` 已整体排除（internal operator
-  // dashboard），测试在公开快照里既没有被测模块也没有意义。2026-11-14 实证：
-  // 它无条件 `import("../services/ops-console/index.js")`，镜像仓 unit 分片因此红。
-  "scripts/test-ops-console-board.mjs",
   // internal leak-guard test (add-product-intro-team): its FORBIDDEN list is
   // itself the leak — the regex literals spell out internal repo/credential
   // words so a reader of the public drop could enumerate them. The guard stays
@@ -481,10 +484,17 @@ const SCRUBS = [
     // SUB2API_PANEL_URL fallback beside the two settlement readers.
     3,
   ],
-  ["e2e/live-helpers.js", "http://23\\.144\\.68\\.246:30950", "http://127.0.0.1:3000", 2],
-  ["e2e/live.spec.js", "http://23\\.144\\.68\\.246:30950", "http://127.0.0.1:3000", 1],
-  ["playwright.config.js", "http://23\\.144\\.68\\.246:30950", "http://127.0.0.1:3000", 2],
-  ["playwright.config.js", "targets deployed k3s NodePort at", "targets a deployed instance at", 1],
+  // 2026-11-14 由 2 改 1：产线那笔「live 套件的默认地址指向公网入口」把默认值
+  // 换成新入口，文件里只剩注释中一处旧 NodePort（该机已整机不可达）。计数照实改，
+  // 不改判据——计数不符即失败这条正是用来抓「脱敏表腐烂」的。
+  ["e2e/live-helpers.js", "http://23\\.144\\.68\\.246:30950", "http://127.0.0.1:3000", 1],
+  // e2e/live.spec.js 的那条已于 2026-11-14 删除：产线把 live 套件默认地址换成
+  // 公网入口后，该文件里这个内部地址一次都不出现了——留着 0 计数只会让脱敏表常年红。
+  ["playwright.config.js", "http://23\\.144\\.68\\.246:30950", "http://127.0.0.1:3000", 1],
+  // 2026-11-14：产线重写了这两处注释（原来是一句长句），措辞由
+  // "targets deployed k3s NodePort at …" 变成 "the deployed k3s NodePort"，
+  // 且出现在两行。规则跟着措辞走、计数照实为 2——保留 0 计数等于让脱敏表常年红。
+  ["playwright.config.js", "deployed k3s NodePort", "a deployed instance", 2],
   [
     "docs/spider-heal-pack.md",
     "baseURL `token\\.finddatatech\\.cloud/v1`",
