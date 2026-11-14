@@ -192,6 +192,11 @@ export function registerPackRoutes(ctx) {
         try {
           built = toAgentPluginsPackage(projectManifestToIR(manifest), {
             dropped: droppedSections(manifest),
+            // The same durable id the zip is named after: the package's INSIDE
+            // identity must match its file name, or the artifact contradicts
+            // itself (exported as `wire-assistant-3.plugin.zip` with
+            // `plugin.json name: "pack"`).
+            packId,
           });
         } catch (err) {
           return res.status(400).json({ error: err.message, code: err.code });

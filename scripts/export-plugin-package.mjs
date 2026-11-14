@@ -11,7 +11,12 @@
 // one envelope. Reading the manifest directly here would be a fourth place that
 // answers "what may leave", which is the thing the IR exists to prevent.
 //
-//   node scripts/export-plugin-package.mjs <manifest.json> <outdir>
+//   node scripts/export-plugin-package.mjs <manifest.json> <outdir> [--pack-id <id>]
+//
+// `--pack-id` mirrors the publish route's `req.body.packId`: an already-known id
+// (a published pack, or a caller that needs two exports to stay distinguishable).
+// Without it the package id derives from the manifest name exactly as the publish
+// route derives it — which is `draft-pack` for a CJK-only name, never "pack".
 
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -24,11 +29,25 @@ import {
 import { writePluginPackage } from "../server/plugin-package-write.js";
 
 function usage(code = 2) {
-  process.stderr.write("usage: export-plugin-package.mjs <manifest.json> <outdir>\n");
+  process.stderr.write(
+    "usage: export-plugin-package.mjs <manifest.json> <outdir> [--pack-id <id>]\n",
+  );
   process.exit(code);
 }
 
-const [manifestPath, outDir] = process.argv.slice(2);
+const positional = [];
+let packId;
+for (let i = 2; i < process.argv.length; i += 1) {
+  const arg = process.argv[i];
+  if (arg === "--pack-id") {
+    packId = process.argv[i + 1];
+    if (!packId) usage();
+    i += 1;
+  } else {
+    positional.push(arg);
+  }
+}
+const [manifestPath, outDir] = positional;
 if (!manifestPath || !outDir) usage();
 
 let manifest;
@@ -49,7 +68,10 @@ if (boundary.length > 0) {
 
 let built;
 try {
-  built = toAgentPluginsPackage(projectManifestToIR(manifest), { dropped: droppedSections(manifest) });
+  built = toAgentPluginsPackage(projectManifestToIR(manifest), {
+    dropped: droppedSections(manifest),
+    ...(packId ? { packId } : {}),
+  });
 } catch (err) {
   process.stderr.write(`error: ${err.message}\n`);
   process.exit(1);
