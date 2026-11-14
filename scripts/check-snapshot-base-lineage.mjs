@@ -28,14 +28,21 @@
 // ----
 //   node scripts/check-snapshot-base-lineage.mjs \
 //     --deployed d27299665 --candidate mirror/main
-//   node scripts/check-snapshot-base-lineage.mjs --deployed-sha 8897e9b --candidate-mirror
+//   node scripts/check-snapshot-base-lineage.mjs --deployed-from-pod platform --candidate HEAD
 //   node scripts/check-snapshot-base-lineage.mjs --self-test
 //
+// --deployed-from-pod <deploy>  从**在役 pod** 里读 `/app/BUILD-INFO.json` 的 baseCommit
+//                     （默认命名空间 fd-prod，`--namespace` 可改，`--container` 可指定）。
+//                     这是**首选**口径：在役基线只写在镜像的 BUILD-INFO 里，分支名是意图、
+//                     baseCommit 是事实；而它是**活的**（2026-11-14 一天内三次变化），
+//                     所以必须在出片那一刻现取，不能沿用几小时前抄下的值。
+// --deployed-sha <sha>  仅当该 tag 恰好是本仓的提交名时才可用（解除前缀 `sha-` 会试一次）。
+//                     **镜像 tag 一般不是**：它来自快照仓，本仓没有那个对象 —— 那种情况
+//                     用 `--deployed-from-pod`，别把「本仓没有这个对象」当成「线上没有基线」。
 // --candidate-mirror  从 mirror 仓的现 HEAD 读 BUILD-INFO.json 的 baseCommit
 //                     （需要本地有 mirror remote；离线时用 --candidate <ref>）
-// --deployed-sha <tag> 把镜像 tag 当本地提交解析（本仓的镜像 tag 就是私仓短 sha）
 //
-// 退出码：0 安全 / 1 会回退 / 2 判不出
+// 退出码：0 安全 / 1 会回退 / 2 判不出（**判不出不是通过，也不是会回退**）
 
 import { spawnSync } from "node:child_process";
 import path from "node:path";
@@ -81,6 +88,25 @@ function wouldLose(deployedSha, candidateSha) {
     .filter((l) => /\s(feat|fix)(\(|:)/.test(l));
 }
 
+// 从**在役 pod** 读 BUILD-INFO 的 baseCommit。这是首选口径：在役基线只存在于镜像里，
+// 而它是活的（2026-11-14 一天内 d27299665 → 08c420927 → 85715e6fa 三次），所以出片那一刻
+// 现取。取不到一律 null ⇒ 调用方退 2，不许退化成「没有基线所以没问题」。
+function baseCommitFromPod(deploy, namespace, container) {
+  if (!deploy) return null;
+  const argv = ["-n", namespace, "exec", `deploy/${deploy}`];
+  if (container) argv.push("-c", container);
+  argv.push("--", "cat", "/app/BUILD-INFO.json");
+  const r = spawnSync("kubectl", argv, { encoding: "utf8" });
+  if (r.status !== 0 || !r.stdout) return null;
+  const start = r.stdout.indexOf("{");
+  if (start < 0) return null;
+  try {
+    return JSON.parse(r.stdout.slice(start))?.baseCommit ?? null;
+  } catch {
+    return null;
+  }
+}
+
 function check(deployed, candidate) {
   if (!deployed) return { code: 2, why: "在役基线解析不出（--deployed / --deployed-sha 都没给或不可解析）" };
   if (!candidate) return { code: 2, why: "候选基线解析不出（--candidate <ref> 或 --candidate-mirror 都取不到）" };
@@ -97,49 +123,91 @@ function check(deployed, candidate) {
   return { code: 1, why: `候选 **不是** 在役基线的后代：在役独有 ${behind} 笔（shipped trees 里的 feat/fix 共 ${losses.length} 笔）`, losses };
 }
 
-// ── self-test：两个方向各证一次 ─────────────────────────────────────────────
+// ── self-test：三种结局各证一次 ─────────────────────────────────────────────
+// 绿、红、判不出都要证。少了「判不出」那一条，「闸判错了」与「输入打错了」长得一模一样。
 if (flag("--self-test")) {
-  // 方向一（应绿）：自己包含自己。
+  const arms = [];
+
+  // ① 绿：同一基线包含自己。
   const self = resolve("HEAD");
-  // 方向二（应红）：拿一个互不为祖先的提交对——本仓现成的样本是 merge 双方。
-  let green = false, red = false, greenOk = false, redOk = false;
-  if (self) {
-    const r = check(self, self);
-    green = r.code === 0;
-    greenOk = green;
-  }
-  // 用一个已知与 HEAD 分叉的 ref 证红：取任一不是 HEAD 祖先、也不是其后代的 ref。
-  const probes = (git("for-each-ref", "--format=%(refname:short)", "refs/remotes/") ?? "")
-    .split("\n").filter(Boolean);
-  for (const p of probes) {
-    const sha = resolve(p);
-    if (!sha || sha === self) continue;
-    const anc1 = spawnSync("git", ["merge-base", "--is-ancestor", sha, self], { cwd: REPO_ROOT }).status === 0;
-    const anc2 = spawnSync("git", ["merge-base", "--is-ancestor", self, sha], { cwd: REPO_ROOT }).status === 0;
-    if (!anc1 && !anc2) {
-      red = check(self, sha).code === 1;
-      redOk = red;
-      if (red) break;
+  arms.push(["同基线→绿", Boolean(self) && check(self, self).code === 0]);
+
+  // ② 红：优先用**当晚真实的事故对**当 fixture（在役 d27299665 / 我出的候选 275a13832）。
+  //    真实的比造出来的可信：这两个对象只要还在仓里，就永远能重放那次回退。
+  const dep = resolve("d27299665");
+  const cand = resolve("275a13832");
+  if (dep && cand && dep !== cand) {
+    arms.push([`事故对 ${dep.slice(0, 9)}⊄${cand.slice(0, 9)}→红`, check(dep, cand).code === 1]);
+  } else {
+    // 退化为「任一与 HEAD 分叉的远端 ref」。
+    let redOk = false;
+    for (const p of (git("for-each-ref", "--format=%(refname:short)", "refs/remotes/") ?? "").split("\n").filter(Boolean)) {
+      const sha = resolve(p);
+      if (!sha || sha === self) continue;
+      const anc1 = spawnSync("git", ["merge-base", "--is-ancestor", sha, self], { cwd: REPO_ROOT }).status === 0;
+      const anc2 = spawnSync("git", ["merge-base", "--is-ancestor", self, sha], { cwd: REPO_ROOT }).status === 0;
+      if (!anc1 && !anc2 && check(self, sha).code === 1) { redOk = true; break; }
     }
+    arms.push(["分叉基线→红", redOk]);
   }
-  console.log(`self-test: 同基线→${greenOk ? "绿 ✓" : "未证到 ✗"}   分叉基线→${redOk ? "红 ✓" : "未证到 ✗"}`);
-  process.exit(greenOk && redOk ? 0 : 1);
+
+  // ③ 判不出：解析不出的输入必须退 2。**端到端**跑一次自己（不是调 check(null)）——
+  //    要证的是「打错 sha 时这条命令怎么退」，而不是一个内部函数的返回值。
+  //    2026-11-14 实测的缺陷正是这一条：`--deployed not-a-sha` 以前退 1，还说
+  //    「在役独有 ? 笔」——一次手误被报成「你要把线上抹掉」。
+  const selfPath = fileURLToPath(import.meta.url);
+  for (const bad of [["--deployed", "not-a-sha", "--candidate", "HEAD"], ["--deployed", "HEAD", "--candidate", "not-a-sha"]]) {
+    const r = spawnSync(process.execPath, [selfPath, ...bad], { cwd: REPO_ROOT, encoding: "utf8" });
+    const side = bad[1] === "not-a-sha" ? "在役" : "候选";
+    arms.push([`${side}基线打错→判不出(2)`, r.status === 2]);
+  }
+
+  for (const [name, ok] of arms) console.log(`  ${ok ? "✓" : "✗"} ${name}`);
+  const allOk = arms.every(([, ok]) => ok);
+  console.log(`self-test: ${allOk ? `全绿（${arms.length} 项）` : "有未证到的"}`);
+  process.exit(allOk ? 0 : 1);
 }
 
 // ── 解析输入 ───────────────────────────────────────────────────────────────
-let deployed = val("--deployed");
-if (!deployed) {
-  const tagSha = val("--deployed-sha");
-  if (tagSha) deployed = resolve(tagSha);
+// 三态纪律：解析不出 ⇒ 2（判不出），**绝不当成 1（会回退）**。
+// 修前实测：`--deployed not-a-sha` 报「✗ 候选不是在役基线的后代：在役独有 ? 笔
+// （shipped trees 里的 feat/fix 共 0 笔）」——与真正的分叉逐字同形，一次打错 sha
+// 就被告知「这片滚上去会把线上抹掉」。假红会让人开始无视这道闸。
+let deployed = null;
+let deployedWhy = "";
+if (val("--deployed")) {
+  deployed = resolve(val("--deployed"));
+  deployedWhy = `--deployed ${val("--deployed")} 不是本仓可解析的提交`;
+} else if (val("--deployed-sha")) {
+  const raw = val("--deployed-sha");
+  deployed = resolve(raw) ?? resolve(raw.replace(/^sha-/, ""));
+  deployedWhy =
+    `--deployed-sha ${raw} 在本仓解析不出。镜像 tag 来自**快照仓**，本仓通常没有那个对象；` +
+    `在役基线用 --deployed-from-pod <deployment> 从线上现取（那才是事实口径）`;
+} else if (val("--deployed-from-pod")) {
+  const deploy = val("--deployed-from-pod");
+  const base = baseCommitFromPod(deploy, val("--namespace", "fd-prod"), val("--container"));
+  deployed = base ? resolve(base) : null;
+  deployedWhy = base
+    ? `线上 deployment/${deploy} 的 baseCommit ${base} 在本仓解析不出（候选基线要出在一个含有它的分支上）`
+    : `读不到 deployment/${deploy} 的 /app/BUILD-INFO.json（kubectl 不通、pod 不在、或容器名不对）——判不出`;
 }
-if (deployed) deployed = resolve(deployed) ?? deployed;
+if (!deployed) {
+  console.error(`judge   ⊘ 判不出：${deployedWhy || "在役基线没给（--deployed-from-pod 是首选口径）"}（判不出不是通过）`);
+  process.exit(2);
+}
 
 let candidate = val("--candidate");
 if (!candidate && flag("--candidate-mirror")) {
   const mirrorHead = git("rev-parse", "--verify", "--quiet", "mirror/main^{commit}");
   if (mirrorHead) candidate = baseCommitOf("mirror/main") ?? mirrorHead;
 }
-if (candidate) candidate = resolve(candidate) ?? candidate;
+const candidateRaw = candidate;
+candidate = resolve(candidate);
+if (!candidate) {
+  console.error(`judge   ⊘ 判不出：候选基线 ${candidateRaw ?? "(没给)"} 解析不出（--candidate <ref> 或 --candidate-mirror）——判不出不是通过`);
+  process.exit(2);
+}
 
 const r = check(deployed, candidate);
 if (r.code === 0) {
