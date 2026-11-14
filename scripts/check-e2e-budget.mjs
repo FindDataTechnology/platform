@@ -40,12 +40,26 @@
 // investigation added to `chart-refresh.js` says why: the timer runs, the
 // freshness gate answers `skipped_fresh`, so the series is never re-read and the
 // page's period count stays at the armed value. The gate asks `data_stats` for a
-// fingerprint (`last_fetch|latest_date|rows`); the spec's fake changes the SERIES
-// but not the STATS, so whether the test passes depends on whether an earlier
-// test in the same file already stored that fingerprint. Two honest fixes, both
-// someone's decision: give the fake a `data_stats.rows` that grows with the
-// series (test-side), or let a binding be force-read every N skips so a lying
-// `data_stats` cannot park it forever (product-side, changes refresh policy).
+// fingerprint (`last_fetch|latest_date|rows`); the spec's fake changed the
+// SERIES but not the STATS, so whether the test passed depended on whether an
+// earlier test in the same file had already stored that fingerprint.
+// Fixed test-side. The mechanism is worth remembering because it is a FIXTURE
+// lying about the source, not a product defect:
+//   - `e2e/fake-mcp.js` now derives `rows`/`latest_date` from the series it
+//     serves (an explicit `stats` block still overrides, for a spec that needs a
+//     lying source) — a real source's coverage moves when its data does;
+//   - the spec appends the extra period AFTER the page is open and after its
+//     `before` snapshot, so the assertion no longer depends on whether the
+//     on-open read got there first;
+//   - two further reds surfaced once the file ran deterministically, both
+//     harness teardown races rather than page behaviour: a `route.fetch()`
+//     response disposed when the page closed mid-flight, and `storedResource()`
+//     sampling the store during the empty window of a list refetch. Both now
+//     wait or yield instead of throwing.
+// Result: 11 consecutive green whole-file runs (runs 8–18, 13–21 s each). The
+// product-side alternative — force-read every N skips, so a lying `data_stats`
+// cannot park a binding forever — stays open as its own change: a wrong
+// `data_stats` from a real source is still unfalsifiable from inside a binding.
 // voice:152 stays OUT of this list on purpose: it fails standalone (the speak
 // button reads "playing" 10s after a 0.4s fixture) because this host's headless
 // Chromium has no advancing audio clock — a real environment limit, documented
