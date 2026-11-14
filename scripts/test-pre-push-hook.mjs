@@ -117,8 +117,11 @@ check("visibility 'internal': a branch ref is refused", () => {
 });
 
 // ── Scope: only GitHub candidates are judged at all ────────────────────────
+// 这里钉的是「非 GitHub 主机完全不进判据」，与具体仓名无关——故用中性占位名。
+// 原先写的是真实私有仓名，副作用是公开快照的禁品闸会对整棵树报红
+// （make-public-snapshot.mjs 的 forbidden-pattern 命中本行），主干因此切不出快照。
 check("a private-source remote is never gated, even with gh broken", () => {
-  const r = runHook({ url: "git@gitee.com:FindDataTechnology/fd-craw-private.git", visibility: null });
+  const r = runHook({ url: "git@gitee.com:acme/internal-web.git", visibility: null });
   assert.equal(r.status, 0);
 });
 
