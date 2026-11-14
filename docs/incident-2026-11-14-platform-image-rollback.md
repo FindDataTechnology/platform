@@ -103,9 +103,10 @@ budgetSoftStop=0   softStopRatio=0   ls /app/gateway/zhiyu | grep -c voice → 0
 ## 补记（同日 15:5xZ）：缺口已补在「改清单」这一步
 
 上面「仍然存在的风险」里写的「手工改 tag 仍能把回退片放进去」，现在有一道判据了：
-`scripts/check-deploy-lineage.mjs --tag sha-<目标>`。在役基线取跑着的 pod 里
-`/app/BUILD-INFO.json` 的 `baseCommit`，候选基线取 mirror 仓该提交树里的同名文件，
-判据复用 `check-snapshot-base-lineage.mjs`。
+`scripts/check-deploy-lineage.mjs --tag sha-<目标>`。它是薄壳：只把**镜像 tag** 译成候选基线
+（tag = `sha-<mirror 提交>`，从那个提交树里读 `BUILD-INFO.json` 的 `baseCommit`），判据、丢失清单、
+三态一律由 `check-snapshot-base-lineage.mjs` 出——**两者不是两套判据**。
+在役基线由闸自己去 pod 现取（`--deployed-from-pod platform`）：手抄必错，同一天它变过三次。
 
 同日三态实测（都是真数据，不是构造）：
 
