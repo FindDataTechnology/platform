@@ -17,6 +17,7 @@
 
 import { outgoingHandoffs, outgoingFanouts, constraintsOf } from "./fleet-orchestration.js";
 import { derivedLaneCarrier } from "./fleet-events.js";
+import { targetRunnable } from "./fleet-target-runnable.js";
 
 // ── Ignition identity (add-fleet-ignition-idem) ────────────────────────────
 //
@@ -130,7 +131,13 @@ async function upstreamArtifactSection(sessionId, { sinceMs = null, limit = 8 } 
   );
 }
 
-export async function igniteFleetEdges({ db, engine, job, out, ledgerTurn = null, rosterPresetId = (id) => id, chainFor = () => null }) {
+export async function igniteFleetEdges({ db, engine, job, out, ledgerTurn = null, rosterPresetId = (id) => id, chainFor = () => null, resolveTarget }) {
+  // fix-handoff-to-dead-post: the resolver is a REQUIRED dep and it is checked
+  // at entry, not mid-loop. A forgotten injection must be one loud wiring bug
+  // here — not a half-finished wave that stops after the first hop.
+  if (typeof resolveTarget !== "function") {
+    throw new TypeError("igniteFleetEdges needs resolveTarget — inject resolveFleetTarget (server.js does)");
+  }
   const withChain = (fleet, edgeKind) => {
     const chain = chainFor(edgeKind);
     return chain ? { ...fleet, chain } : fleet;
@@ -198,6 +205,29 @@ export async function igniteFleetEdges({ db, engine, job, out, ledgerTurn = null
     const target = db.getMember(e.to);
     if (!target || target.fleetId !== fleetId) continue;
     if (target.targetKind === "cluster") continue;
+    // fix-handoff-to-dead-post: the same question the dispatch guard asks, asked
+    // on the lane that actually minted the 9 live failures
+    // (`source=manual, edge_kind=handoff, "Unknown agent preset: policy-brief"`,
+    // cell 1da519d4c1c0bf89, last 2026-11-14T01:43:39Z). A hop the successor
+    // cannot run is recorded, not dispatched — the shape of the two refusals
+    // right below (depth bound / tool args).
+    const hopRunnable = targetRunnable({ title: target.title, targetKind: target.targetKind, targetId: target.targetId }, resolveTarget);
+    if (!hopRunnable.ok) {
+      db.appendTurnEvent({
+        fleetId,
+        memberId: target.id,
+        source: "manual",
+        status: "failed",
+        errorKind: "runtime_not_ready",
+        error: hopRunnable.error,
+        startedAt: now,
+        endedAt: now,
+        sessionId: null,
+        // The turn never dispatched — the row carries the lane it BELONGS to.
+        metering: { carrier: derivedLaneCarrier({ member: target, fleet, targetKind: target.targetKind }) },
+      });
+      continue;
+    }
     if (nextDepth > constraints.maxChainDepth) {
       db.appendTurnEvent({
         fleetId,
@@ -310,6 +340,25 @@ export async function igniteFleetEdges({ db, engine, job, out, ledgerTurn = null
       const target = db.getMember(t);
       if (!target || target.fleetId !== fleetId) continue;
       if (target.targetKind === "cluster" || target.targetKind === "tool") continue;
+      // fix-handoff-to-dead-post: a fan-out wave mints the same turns a single
+      // hop does, so it asks the same question (skip tool posts above: the
+      // predicate exempts them anyway, but the wave never targets them).
+      const waveRunnable = targetRunnable({ title: target.title, targetKind: target.targetKind, targetId: target.targetId }, resolveTarget);
+      if (!waveRunnable.ok) {
+        db.appendTurnEvent({
+          fleetId,
+          memberId: target.id,
+          source: "manual",
+          status: "failed",
+          errorKind: "runtime_not_ready",
+          error: waveRunnable.error,
+          startedAt: now,
+          endedAt: now,
+          sessionId: null,
+          metering: { carrier: derivedLaneCarrier({ member: target, fleet, targetKind: target.targetKind }) },
+        });
+        continue;
+      }
       if (nextDepth > constraints.maxChainDepth) {
         db.appendTurnEvent({
           fleetId,

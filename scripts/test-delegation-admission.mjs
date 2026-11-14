@@ -36,6 +36,12 @@ writeFileSync(
         name: "远端服务",
         url: "https://example.test/agent/svc/",
       },
+      // fix-handoff-to-dead-post: the persona lane now asks the dispatch guard's
+      // question ("does this persona exist?"), so the fixture needs a LIVE chat
+      // agent — otherwise the 400 under test is the wrong 400.
+      // `getChatAgentEntries()` = type agent-remote + mode chat (catalog.js:399).
+      { id: "sta-clerk", type: "agent-remote", mode: "chat", name: "文书岗",
+        baseUrl: "https://example.test/v1", model: "gpt-test" },
     ],
     apps: [],
   }),
@@ -44,6 +50,7 @@ process.chdir(tmpRoot);
 
 const engine = await import("../task-engine.js");
 const catalog = await import("../catalog.js");
+const db = await import("../db.js");
 const { registerDelegationRoutes } = await import("../server/routes/delegation.js");
 
 await catalog.initCatalog({ broadcast: () => {} });
@@ -229,6 +236,15 @@ test("a2a 委托：同一条纪律（第二条创建路径不漏）", async () =
 
 test("persona 委托：点号形式的预设 id 折成运行期 roster id 再落库", async () => {
   await freshEngine();
+  // fix-handoff-to-dead-post: the persona lane now asks the dispatch guard's
+  // question ("does this persona exist?"). The catalog holds user presets under
+  // their DOTTED id (`user.preset-7`) and `userPresetSlug` maps "preset-7" to it,
+  // so this seeds exactly the id the body names — otherwise the 400 under test
+  // would be the guard firing, not the normalization being measured.
+  // initDb() is what flips dbReady; without it createUserPreset returns null and
+  // the catalog never sees the row (verified: created:null / chat entries:[]).
+  await db.initDb();
+  db.createUserPreset({ name: "preset-7", persona: "preset-7" });
   const app = routeApp();
   const res = await request(app, {
     method: "POST",
@@ -239,6 +255,26 @@ test("persona 委托：点号形式的预设 id 折成运行期 roster id 再落
   const rec = engine.getRecord(res.body.task.id);
   assert.equal(rec.preset, "user-preset-7", "落库必须是运行期能解析的 roster id");
   assert.equal(rec.humanPriority, true);
+});
+
+// ── ④ fix-handoff-to-dead-post：目标不存在时创建面直接 400 ──────────────────
+//
+// 与 a2a 分支的「unknown market agent」同档：调用的目标不在目录里，创建那一刻
+// 就拒绝，而不是落一条执行期 `Unknown agent preset` 的注定失败回合。
+
+test("persona 委托：目录里没有的 persona 在创建面被 400，不落任务", async () => {
+  await freshEngine();
+  const app = routeApp();
+  const before = engine.allRecords().length;
+  const res = await request(app, {
+    method: "POST",
+    path: "/api/delegation/tasks",
+    body: { persona: "no-such-persona", prompt: "指名一个不存在的人" },
+  });
+  assert.equal(res.status, 400);
+  assert.match(res.body.error, /no-such-persona/);
+  assert.match(res.body.error, /restaff|no longer exists/);
+  assert.equal(engine.allRecords().length, before, "不创建任何回合");
 });
 
 test("自派拒绝对两种拼法都生效（折完再比）", async () => {

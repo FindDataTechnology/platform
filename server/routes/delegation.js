@@ -17,6 +17,10 @@ import * as chatHistory from "../../chat-history.js";
 import * as catalog from "../../catalog.js";
 import { rosterPresetId } from "../../dsh-profile.js";
 import { searchAgentsView } from "../agent-discovery.js";
+// fix-handoff-to-dead-post: one predicate, one resolver — the dispatch face's.
+// No cycle: nothing on the fleet-routes side imports this module.
+import { resolveFleetTarget } from "./fleets.js";
+import { targetRunnable } from "../fleet-target-runnable.js";
 
 // Facade a2a target matching (add-principal-facade): a declared ref matches
 // a catalog entry by exact id, or by registry path form embedded in the
@@ -31,6 +35,11 @@ export function a2aRefMatches(ref, entry) {
 export function registerDelegationRoutes(ctx) {
   const app = ctx.app;
   const router = Router();
+  // fix-handoff-to-dead-post: same injection point the fleet routes use
+  // (ctx.fleetTargetResolver). Production leaves it unset and gets the live
+  // catalog; a test that injects a fake universe must be able to drive this
+  // guard too, or the guard and the rest of the route answer different questions.
+  const targetResolver = ctx?.fleetTargetResolver ?? resolveFleetTarget;
 
   // Online market a2a entries — the discovery view behind search_agents and
   // the delegate description's category summary (spec: agent-delegation-a2a;
@@ -148,6 +157,18 @@ export function registerDelegationRoutes(ctx) {
           return res.status(400).json({ error: `persona '${persona}' is not in this facade's delegation list` });
         }
       }
+      // fix-handoff-to-dead-post: `rosterPresetId` above only NORMALIZES the id
+      // (dots → dashes); it never asks whether that persona exists. A delegating
+      // model naming a persona nobody holds got a task minted and an
+      // `Unknown agent preset` failure from the first millisecond — the same
+      // defect the dispatch guard closed, on the lane a chat model drives most.
+      // Same predicate, same 4xx class as the a2a branch's "unknown market agent".
+      // Resolve with the id the caller gave, NOT the normalized one: the catalog
+      // keeps user presets under their dotted id (`user.preset-7`) while the runtime
+      // roster only allows dashes (`user-preset-7`). Checking the normalized form
+      // would reject every user-preset delegation — a false red on a live lane.
+      const runnable = targetRunnable({ title: persona, targetKind: "persona", targetId: persona }, targetResolver);
+      if (!runnable.ok) return res.status(400).json({ error: runnable.error });
       const task = engine.createManualTask({
         prompt,
         persona: targetPersona,

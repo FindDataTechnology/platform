@@ -138,7 +138,7 @@ test("ignition: a run over its turn ceiling ignites nothing and records the ceil
     usage: { input: 10, output: 5 },
   });
 
-  const created = await igniteFleetEdges({ db: fleetDb, engine, job, ledgerTurn: handle, out: { ok: true, text: "产出" } });
+  const created = await igniteFleetEdges({ resolveTarget: () => ({ alive: true, label: "live", clusterName: null }),  db: fleetDb, engine, job, ledgerTurn: handle, out: { ok: true, text: "产出" } });
   assert.equal(created, null, "maxTurns=1 and one turn already spent ⇒ no downstream hop");
 
   const run = fleetDb.getRun(handle.runId);
@@ -180,7 +180,7 @@ test("ignition: a cancelled run stays closed — even with a generous budget", a
   );
   assert.ok(aborted.every(([, why]) => why === "cancelled by owner"), "the reason rides the abort");
 
-  const created = await igniteFleetEdges({ db: fleetDb, engine, job, ledgerTurn: handle, out: { ok: true, text: "产出" } });
+  const created = await igniteFleetEdges({ resolveTarget: () => ({ alive: true, label: "live", clusterName: null }),  db: fleetDb, engine, job, ledgerTurn: handle, out: { ok: true, text: "产出" } });
   assert.equal(created, null, "no hop may be created from a stopped run");
 
   // Idempotent: a second stop keeps the first reason.

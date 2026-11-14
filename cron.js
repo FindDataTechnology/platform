@@ -554,6 +554,22 @@ function onIntervalFinished(task) {
   if (task.interval && !task.paused && task.status !== "expired") scheduleJob(task);
 }
 
+// fix-cron-preset-shape: ONE predicate, used by BOTH faces that can bind a
+// target (addJob and updateJob). The edit face had the same hole — its rebind
+// branch writes `targetType: "persona"` with `preset` verbatim, so a job could
+// be created correctly and then re-pointed into the shape the executor rejects.
+// (Same class as every other "creation face validates, edit face does not" bug.)
+//
+// The predicate is `::` alone, safe by construction: runtime persona ids are
+// `[a-z0-9-]` only, so no real persona can carry it.
+function assertPresetShape({ preset, tool }) {
+  if (tool === undefined && typeof preset === "string" && preset.includes("::")) {
+    throw new Error(
+      `preset '${preset}' looks like a tool reference — pass it as \`tool\` instead; \`prompt\` is the tool's JSON arguments`,
+    );
+  }
+}
+
 async function addJob({
   cron,
   when,
@@ -647,6 +663,19 @@ async function addJob({
   if (agentCount !== undefined && (!Number.isInteger(agentCount) || agentCount < 1)) {
     throw new Error("agentCount must be a positive integer");
   }
+  // fix-cron-preset-shape: the OTHER half of "the creation face must agree with
+  // the execution face". `preset` is normalized verbatim, and without `tool` the
+  // record is classified `targetType: "persona"` — so a `server::tool` value
+  // written into `preset` produced a scheduled job that died at the executor
+  // every fire with `Unknown agent preset: <id>`. Measured 2026-11-14 (cell
+  // 1da519d4c1c0bf89, member_turn_events): 12 `source=cron` rows, latest
+  // 2026-11-13T03:05:45Z. No caller in this repo passes that shape
+  // (`grep -rn "preset:.*::"` → 0), so the caller is outside the repo — which is
+  // exactly why the refusal has to live here and not at a call site.
+  //
+  // The predicate is `::` alone, safe by construction: runtime persona ids are
+  // `[a-z0-9-]` only (dsh-profile's roster rule), so no real persona can carry it.
+  assertPresetShape({ preset, tool });
   // Tool posts: the prompt IS the tool's arguments, so it must parse as a JSON
   // object. Rejected HERE rather than at turn time (fix-cell-turn-throughput
   // 4.1) — 2026-11-08 live had 4 tasks failing every fire with
@@ -866,6 +895,12 @@ async function updateJob(id, changes = {}) {
   if (maxRuns !== undefined && !prospectiveRecurring) {
     throw new Error("maxRuns requires a recurring form (cron or interval)");
   }
+  // Same shape rule as addJob — a rebind to a `::` preset without `tool` would
+  // otherwise rewrite a healthy job into the shape the executor rejects.
+  // （干线 `720c8e3fb` 独立发现了同一个洞的 `preset` 那一面。刻意并进这段预检、
+  //   而不是留在赋值之后：它一旦抛错，下面的 `task.cron` 已经把活记录改掉了 ——
+  //   那正是本段注释 ② 说的形态。）
+  assertPresetShape({ preset, tool });
 
   if (cron !== undefined) {
     task.cron = cron;

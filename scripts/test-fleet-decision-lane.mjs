@@ -503,6 +503,28 @@ test("routes: escalate + queue ops + execute-now paths", async () => {
     assert.match(clusterExec.body.error, /no manual lane/);
     clusterEsc.server.close();
 
+    // fix-handoff-to-dead-post: a parked post (target gone) gets the 409 BEFORE
+    // either delivery vehicle — a cadence task still exists on a parked post, so
+    // the check cannot wait for the manual branch. ALIVE returns dead for
+    // persona-dead; the ruling must not ride a turn that cannot run.
+    fixtureMember(fleetDb, fleet.id, { title: "停用岗", targetId: "persona-dead", cadence: null });
+    const deadEsc = await startServer({
+      authEnabled: false,
+      cellUserEmail: "owner@test",
+      currentPreset: "persona-dead",
+      fleetTargetResolver: ALIVE,
+    });
+    const dEsc = await deadEsc.call("POST", "/api/fleets/escalate", { question: "停用岗的拍板", options: [{ value: "m", label: "M" }, { value: "n", label: "N" }] });
+    assert.equal(dEsc.status, 201);
+    await deadEsc.call("POST", `/api/fleets/${fleet.id}/decisions/${dEsc.body.itemId}/approve`, { choice: "m" });
+    firedPrompts.length = 0;
+    const deadExec = await deadEsc.call("POST", `/api/fleets/${fleet.id}/decisions/${dEsc.body.itemId}/execute-now`);
+    assert.equal(deadExec.status, 409, "a parked post refuses the ruling instead of minting a doomed turn");
+    assert.match(deadExec.body.error, /persona-dead/);
+    await engine.idle();
+    assert.equal(firedPrompts.length, 0, "no turn fired for the dead target");
+    deadEsc.server.close();
+
     // Cross-owner: the other user cannot even list the queue.
     const cross = await call("GET", `/api/fleets/${fleet.id}/decisions`, undefined, { "x-test-user": "other@test" });
     assert.equal(cross.status, 403 || 404);

@@ -173,6 +173,7 @@ function routeApp() {
   const ctx = {
     app,
     currentPreset: "standard",
+    fleetTargetResolver: () => ({ alive: true, label: "live", clusterName: null }),
     broadcast: () => {},
     sessionVersion: 0,
     sessionCollectors: new Map(),
@@ -239,6 +240,7 @@ function routeAppWithFacade(delegation, currentPreset = "reception") {
   const ctx = {
     app,
     currentPreset,
+    fleetTargetResolver: () => ({ alive: true, label: "live", clusterName: null }),
     broadcast: () => {},
     sessionVersion: 0,
     sessionCollectors: new Map(),
