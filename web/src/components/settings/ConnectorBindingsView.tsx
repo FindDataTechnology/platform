@@ -56,6 +56,17 @@ export interface BindingRow {
   // token still has to be granted.
   granted?: boolean;
   grantedAt?: string | null;
+  // The pack author's own words about this binding (the manifest's human
+  // fields, joined server-side). Absent when the pack wrote none — the row is
+  // then exactly as terse as before. This is the only place a customer learns
+  // WHICH system they are being asked to connect and WHY, so it leads the row.
+  declaration?: {
+    external_system?: string;
+    surface?: string;
+    direction?: string;
+    credential?: string;
+    note?: string;
+  } | null;
 }
 
 export interface BindingSummary {
@@ -94,6 +105,18 @@ const STATE_STYLE: Record<string, string> = {
   unmapped: "bg-primary/15 text-primary",
   undetermined: "bg-muted text-muted-foreground",
 };
+
+// What the pack said about a binding, in the pack's own words, in the order a
+// person reads it: what it is for → which direction → what credential it wants →
+// the caveat. `external_system` is not in here because it becomes the row label;
+// repeating it would be the same sentence twice.
+function declarationCopy(declaration: BindingRow["declaration"]): string {
+  if (!declaration) return "";
+  return [declaration.surface, declaration.direction, declaration.credential, declaration.note]
+    .map((part) => (typeof part === "string" ? part.trim() : ""))
+    .filter(Boolean)
+    .join(" · ");
+}
 
 async function sendJson(method: "POST" | "PUT" | "DELETE", path: string, body?: unknown) {
   const response = await fetch(path, {
@@ -471,6 +494,7 @@ export function ConnectorBindingsView({ className = "" }: { className?: string }
                 // system the user named for it; while nothing is chosen the two
                 // are the same string, so the system half is omitted.
                 const named = row.provider && row.provider !== row.role ? row.provider : null;
+                const declCopy = declarationCopy(row.declaration);
                 return (
                   <li
                     key={`${packId}:${row.key}`}
@@ -483,7 +507,15 @@ export function ConnectorBindingsView({ className = "" }: { className?: string }
                     data-granted={row.granted ? "1" : "0"}
                     className="flex flex-wrap items-center gap-2 rounded-md border border-border/60 px-3 py-1.5"
                   >
-                    <span className="text-sm">{row.role ?? (row.provider || row.key)}</span>
+                    <span className="text-sm" data-testid="connector-binding-label">
+                      {row.declaration?.external_system ?? (row.role ?? (row.provider || row.key))}
+                    </span>
+                    {/* The machine identity stays on the row when the author's
+                        name took the label: an operator still has to map what
+                        they see back to the declaration they wrote. */}
+                    {row.declaration?.external_system && row.role && (
+                      <span className="text-[11px] text-muted-foreground">{row.role}</span>
+                    )}
                     {row.role && named && <span className="text-xs text-muted-foreground">→ {named}</span>}
                     {row.operations.length > 0 && (
                       <span className="flex gap-1">
@@ -521,6 +553,19 @@ export function ConnectorBindingsView({ className = "" }: { className?: string }
                       {t(`settings.connections.bindings.state.${state}`, { defaultValue: state })}
                     </span>
                     {actionFor(row)}
+                    {/* The author's copy, on its own line under the machine
+                        row: what this system is used FOR, which direction, and
+                        what credential it wants. Rendered verbatim — the pack
+                        wrote it for this customer, and a translation layer here
+                        would be a second copy nobody keeps in sync. */}
+                    {declCopy && (
+                      <span
+                        className="basis-full text-[11px] leading-snug text-muted-foreground"
+                        data-testid="connector-binding-declaration"
+                      >
+                        {declCopy}
+                      </span>
+                    )}
                   </li>
                 );
               })}

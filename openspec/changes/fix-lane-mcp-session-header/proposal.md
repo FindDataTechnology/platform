@@ -30,6 +30,11 @@
   理由与既有那行注释一致（整体透传会把调用方身份与网关身份一起带到上游）。
 - 顺带：SSE 分支原先在 `res.end()` 前不记 `outcome:"ok"`，补一条——否则「流式请求成功」
   与「请求根本没进来」在日志里分不出来。
+- **判据固化**：新增 `scripts/verify-lane-session.mjs`——用一把客户 `sk-` 打真实入口，走
+  「`initialize` → 记下会话 id → `tools/call` 一个会碰上游的工具」，只有第三步返回真数据才算通车
+  （`initialize` 200 说明不了任何事：线侧 `/mcp` 门是 presence-only，垃圾 bearer 也 200）。
+  `--self-test` 四条自证：健康必须判通／会话头回不来／会话头没被转发／连不上判不出。
+  这条配方此前只活在手工 shell 里，换个人、隔一周就跑不起来。
 
 ## Capabilities
 
@@ -43,7 +48,8 @@
 
 ## Impact
 
-- 代码：`gateway/line-proxy.js`（请求头构造 + 响应头回抄 + SSE 日志），单测。
+- 代码：`gateway/line-proxy.js`（请求头构造 + 响应头回抄 + SSE 日志）、`scripts/verify-lane-session.mjs`
+  （判据固化）、单测。
 - 不改清单、不改 Secret、不改 `LINE_EXCHANGE_LINES`：**已开通的 lex / wire 自动受益**，
   因为它们本来就发 `mcp-session-id`（wire 实测 `mcp-session-id` 在直连响应头里）。
 - 上产：需要一次平台滚片（`platform` 镜像）。回滚＝把那一笔 revert 后重出片，无数据面影响。

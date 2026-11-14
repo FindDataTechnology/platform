@@ -149,6 +149,28 @@ export interface PackManifestMcp {
   fullSurfaceReason?: string;
 }
 
+/** One declared connector binding (manifest `connector_bindings[]`), as
+ *  published: `key`/`provider`/`allowOperations`/`allowActions`/`optional` are
+ *  the machine contract the publish gate validates, and the rest is the prose
+ *  the pack wrote for the customer. Nothing here is ever parsed for a decision
+ *  beyond the two allowlists — status is the binding ledger's answer, never a
+ *  manifest claim. */
+export interface PackManifestConnectorBinding {
+  key: string;
+  provider: string;
+  providerRole?: boolean;
+  allowOperations?: Array<string | { provider?: string; operationType: string }>;
+  allowActions?: string[];
+  connectionHint?: string;
+  optional?: boolean;
+  alternativeProviders?: string[];
+  external_system?: string;
+  surface?: string;
+  direction?: string;
+  credential?: string;
+  note?: string;
+}
+
 export interface PackManifestAgent {
   id: string;
   name: string;
@@ -233,6 +255,13 @@ export interface PackManifest {
   skills?: PackManifestSkill[];
   mcpServers?: PackManifestMcp[];
   agents?: PackManifestAgent[];
+  // Declared external systems (add-connector-bindings): which of the
+  // customer's own systems this pack needs and at what (provider, operation)
+  // grain. Machine fields (key/provider/allowOperations/allowActions/
+  // optional/connectionHint) are validated at publish; the human fields are
+  // prose the pack wrote for the customer and are shown verbatim on the pack
+  // detail sheet (before install) and beside live state after install.
+  connector_bindings?: PackManifestConnectorBinding[];
   // Bot units (pack-bot-units): generic bot type references with an optional
   // single mounted skill. No credentials, endpoints or platform parameters
   // ever ride the manifest; the cell's operator configures the channel after
