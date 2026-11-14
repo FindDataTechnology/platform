@@ -47,7 +47,14 @@ All tasks with schedule triggers SHALL be persisted atomically with the engine's
 - **THEN** the storage write SHALL be atomic, such that a crash mid-write cannot corrupt previously stored tasks
 
 ### Requirement: Schedules are timezone-aware
+
 A job MAY carry an IANA timezone identifier. When present, its cron schedule SHALL be evaluated in that timezone. When absent, the schedule SHALL be evaluated in the cell's local timezone.
+
+A timezone supplied by a caller SHALL be validated against the zone database that the scheduler itself uses, at the moment it is accepted, and SHALL be rejected with a structured error when it is not resolvable as an IANA identifier. Validation SHALL hold on **every write face** — creating a job and editing an existing job — and SHALL NOT depend on the caller also supplying a cron expression in the same request: an edit that changes only the timezone SHALL be validated exactly like one that changes both, and a rejected value SHALL leave the stored timezone unchanged.
+
+When a write is rejected because the timezone is unresolvable, the error SHALL name the timezone as the cause; it SHALL NOT be reported as an invalid cron expression, because in that case the expression was never the problem.
+
+Existing jobs that already carry an unresolvable timezone SHALL NOT be rewritten by this validation; they remain readable and are repaired only through a subsequent accepted edit.
 
 #### Scenario: User timezone applies
 - **WHEN** a job is created with cron `0 9 * * *` and timezone `Asia/Shanghai` on a cell running in UTC
@@ -56,6 +63,22 @@ A job MAY carry an IANA timezone identifier. When present, its cron schedule SHA
 #### Scenario: Legacy job falls back to cell timezone
 - **WHEN** a persisted job carries no timezone
 - **THEN** its schedule SHALL be evaluated in the cell's local timezone, matching pre-change behavior
+
+#### Scenario: Unresolvable timezone is rejected on create
+- **WHEN** a job is created with a timezone that is not a resolvable IANA identifier (for example `Shanghai`, whose IANA name is `Asia/Shanghai`)
+- **THEN** the request SHALL be rejected, the error SHALL name the timezone as the cause, and no job SHALL be stored
+
+#### Scenario: Timezone-only edit is validated too
+- **WHEN** an existing job is edited with only a timezone and no cron expression, and that timezone is not resolvable
+- **THEN** the request SHALL be rejected and the job's stored timezone SHALL remain unchanged
+
+#### Scenario: Valid timezone-only edit still applies
+- **WHEN** an existing job is edited with only `Asia/Shanghai` and no cron expression
+- **THEN** the job SHALL store that timezone and SHALL keep its existing cron expression unchanged
+
+#### Scenario: A rejected timezone leaves a working schedule working
+- **WHEN** a job whose schedule currently fires is edited with an unresolvable timezone
+- **THEN** the edit SHALL be rejected and the job SHALL keep firing on its existing timezone
 
 ### Requirement: Downtime and expiry lifecycle
 Recurring schedules whose occurrences passed while the runtime was down SHALL follow the catch-up tolerance discipline: occurrences inside the tolerance window (2× period, 6-hour floor; kill switch `PLATFORM_CRON_CATCHUP`) SHALL be made up once with a make-up marker, and occurrences beyond the window SHALL NOT execute — the gap SHALL be recorded on the task as a missed record and surfaced through the explicit missed-beat alert (openspec: task-engine). One-shot schedules whose time passed while down SHALL mark their task expired at load. This discipline is the single authority for catch-up semantics; residency and wake surfaces (openspec: cell-gateway, cell-lifecycle) reference it and SHALL NOT redefine it.
@@ -223,16 +246,34 @@ Once a task reaches its cap, its `completed` status is a designed terminal state
 - **THEN** read surfaces and health judgements report it as a designed terminal state, not as a schedule that failed to run
 
 ### Requirement: Update preserves identity and history
+
 An update changing the schedule SHALL recompute the next occurrence from the new form while keeping the task id, its execution history, and its paused state. An update MAY change name, prompt, schedule form, max-runs, and the target persona/session binding (re-binding detaches the old session attachment and attaches the new target while preserving history). Pause/resume is honored as-is.
+
+An update that changes the schedule form SHALL replace the previous form, never shadow it. A stored task SHALL NOT carry two scheduling forms at once (a cron expression together with an interval rule and its anchor, or either with a one-shot time), because creating such a shape is rejected — and the scheduler consults the interval rule before the cron expression, so a surviving old form keeps firing while the record, and every list view that renders it, reports the new one. The form a task reports SHALL be the form that fires.
 
 #### Scenario: reschedule keeps the record
 - **WHEN** a running-since-weeks daily job is updated to `0 10 * * 1-5`
 - **THEN** the same id keeps its history rows and now fires weekday 10:00, unpaused if it was unpaused
 
 #### Scenario: retarget keeps the record
-
 - **WHEN** a task is updated to a different target persona
 - **THEN** the same id keeps its history rows and future occurrences fire on the new target
+
+#### Scenario: interval task switched to a cron expression fires on the expression
+- **WHEN** a task created as an every-40-days interval is updated to the cron expression `0 9 * * *`
+- **THEN** the stored task carries the cron form only, its next occurrence follows that expression (within a day, not forty), and the dropped interval rule no longer influences firing
+
+#### Scenario: interval task switched to an absolute time becomes a one-shot
+- **WHEN** a task created as an every-N-days interval is updated with an absolute `when`
+- **THEN** the task is a one-shot, the interval rule and its anchor are gone, and the next occurrence is that exact time
+
+#### Scenario: an updated record is a shape creation would accept
+- **WHEN** any in-place update changes the schedule form
+- **THEN** the resulting stored task never carries both a cron expression and an interval rule, matching the exclusivity creation enforces
+
+#### Scenario: an unrelated edit leaves the armed occurrence alone
+- **WHEN** an interval task is updated with only a prompt change
+- **THEN** its interval rule and its already-armed next occurrence are unchanged
 
 ### Requirement: 驻留回合的岗位持有自身 persona 的工具面
 

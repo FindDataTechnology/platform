@@ -31,9 +31,22 @@
       `test-cron-list-view` 4 / `test-cron-decisions` 13 / `test-cron-missed-watermark` 6 /
       `test-cron-round-rotation` 5 / `test-cron-session-rotation` 9 / `test-fleet-scheduler` 12 /
       `test-kf-scheduler` 14 —— 合计 90 条，0 失败。
-- [ ] 3.3 归档并核对 `Totals`（`~ 1` modified，新增 4 个 scenario 在同一 requirement 内）。
-- [ ] 3.4 `openspec validate cron-module --type spec --strict`（本变更触碰的能力）。
+- [x] 3.3 归档并核对 `Totals`（`~ 1` modified，新增 4 个 scenario 在同一 requirement 内）。
+- [x] 3.4 `openspec validate cron-module --type spec --strict`（本变更触碰的能力）。
 - [ ] 3.5（**出片后**） **出片后**才能修那条存量任务：`job_1793545719158_u4ar00` 的 `tz` 改成 `Asia/Shanghai`
       走 app 写路径（`cron.tasks.update` 只改 tz）。**不要在出片前用它试**——那时它会被接受，
       等于用生产数据再制造一次同样的坏值。
 - [ ] 3.6 修完用 `check_platform_cron_health.py` 复判：该条应离开「排期坏掉」档。
+
+## 4. 归档实跑读数（2026-11-14）
+
+- `Totals: + 0, ~ 1, - 0, → 0` —— 与 delta 声明的 1 个 MODIFIED requirement 一致。
+- 归档后正文核对：`Schedules are timezone-aware` 下 **6 个 scenario 全在**（原有 2 个 + 新增 4 个），
+  「every write face」那句在正文里；`cron-module/spec.md` 405 → **428 行**，requirement 数仍 **15**。
+- `openspec validate cron-module --type spec --strict` → **valid**（仅 3 条 >500 字符的 INFO）。
+- 归档前备份：`/tmp/openspec-backup-cronfix-20261114-222917`（**逐个查目录里有没有 `cron-module/spec.md`**，
+  不用 `ls | tail -1` —— 同机有别的会话的备份目录）。
+- 本变更的**代码**在 `3befe1377`（不是在本变更自己的提交里）：这条线是从
+  `converge-trunk-from-ship-20261114` 起、cherry-pick 过来的，所以归档与实现在同一分支上但不同提交。
+- 3.5 / 3.6 **仍未做**，且**必须等出片之后**：出片前那条存量任务的坏 `tz` 会被旧代码接受，
+  修它等于用生产数据再制造一次同样的坏值。
