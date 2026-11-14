@@ -71,6 +71,15 @@ budgetSoftStop=0   softStopRatio=0   ls /app/gateway/zhiyu | grep -c voice → 0
    `make-public-snapshot.mjs` 的闸链（`566efa2a6`）——在役基线从 `BUILD-INFO.json` 取，
    取不到时打印手工命令并明说「这不是通过」，不给静默放行。
    两向自证：正路 `d27299665 ⊆ 08c420927` 通过；`--deployed-tag sha-f01b8b8` 拒切并点名。
+3. **重新上产**（2026-11-14T13:53Z 附近）：滚到 `sha-abc005f` = 在役基线 + 最新 main +
+   软停收尾修复。上片前判据：相对 `sha-8897e9b` **删除文件 0**、24 files / +1778−77（严格增量）；
+   四处同片；镜像内 `budgetSoftStop=4`、`remainingWrapUpMs=3`、`salvageSkipped=2`、`voice=3`、`teamDir=1`。
+
+## 一条可复用的指纹
+
+回退片在役的那段窗口里，`member_turn_events` 出现 **1 条纯 `timeout`（13:50Z）**；
+滚回含软停的片后，下一轮（13:55Z）即 `ok`。「没有软停 → 纯 turn timed out 回来」
+是判断这片到底有没有软停的行为指纹——比看清单可靠，也不需要进镜像 grep。
 3. **顺手修掉一个主干级阻塞**：`scripts/test-pre-push-hook.mjs` 曾写死真实私有仓名，
    使**任何**公开快照都被禁品闸整棵报红（已按文件主人版本对齐，8/8 通过）。
 

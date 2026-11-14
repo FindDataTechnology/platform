@@ -164,3 +164,44 @@ test("worker 车道：中断的回合不补，但要留下跳过原因（不许�
     "an interruption is not the round's fault",
   );
 });
+
+// ── 第三条接缝：`result.error` 分支（attributeFailureAndSalvage）─────────────
+//
+// 上产后第一条软停行（2026-11-14T14:08:52Z）走了这里而不是 throw：`reported`
+// 已是 true，于是被判「不必补」——但它是**静默**地拒的，行上既没有 `wrapUp`
+// 也没有 `salvageSkipped`。于是「已报告、无需补」与「根本没问过」在账本里
+// 长得一模一样，而那正是让这个缺陷躲了一天的形态。
+
+test("第三条接缝：已报告而拒补时，必须留下跳过原因（不许静默）", async () => {
+  const { attributeFailureAndSalvage } = await import("../server/cron-runner.js");
+  const err = new Error("turn stopped early — budget soft stop");
+  err.detail = { kind: "turn_budget_exceeded", budgetSoftStop: true, reported: true, elapsedMs: 480_002, budgetMs: 600_000 };
+  let prompted = 0;
+  const detail = await attributeFailureAndSalvage(
+    { sessionCollectors: new Map() },
+    {
+      error: err,
+      reported: true,
+      text: "本轮已汇报",
+      childSessionId: "s-soft",
+      mirrorSessionId: "s-soft",
+      isFleet: true,
+      prompt: async () => { prompted++; return { text: "x" }; },
+      collectors: new Map(),
+    },
+  );
+  assert.equal(prompted, 0, "已报告的回合不该再被催一次报告");
+  assert.equal(detail?.budgetSoftStop, true, "软停标记必须活下来");
+  assert.equal(detail?.wrapUp, undefined, "没补过就不该有 wrapUp");
+  assert.deepEqual(
+    detail?.salvageSkipped,
+    { isFleet: true, interrupted: false, pressure: false, softStop: true, reported: true },
+    "跳过必须写清是哪一条不成立",
+  );
+});
+
+test("第三条接缝：收尾预算按该轮剩余额度给，不是定值 240s", async () => {
+  const { remainingWrapUpMs } = await import("../server/cron-runner.js");
+  assert.equal(remainingWrapUpMs({ budgetMs: 600_000, elapsedMs: 480_002 }), 119_998);
+  assert.equal(remainingWrapUpMs({}), 240_000, "数不可用时才回退到上限");
+});
