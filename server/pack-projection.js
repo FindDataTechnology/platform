@@ -7,7 +7,8 @@
 //                              │
 //                              ├─► .yizpack      (existing container, unchanged)
 //                              ├─► dsh bundle    (npm package: skills/ + presets/)
-//                              └─► desktop preset manifest ({bundles:[{file, sha256}]})
+//                              ├─► desktop preset manifest ({bundles:[{file, sha256}]})
+//                              └─► Agent Plugins 1.0 package (plugin.json + skills/ + mcp.json)
 //
 // Why an IR at all (design D1): three adapters reading the manifest directly
 // would each carry their own "what may leave" rule, and the safest rule is the
@@ -284,6 +285,9 @@ export function droppedSections(manifest) {
 
 import { createHash } from "node:crypto";
 
+import { skillDirectoryName, slugFromName } from "../lib/pack-identity.js";
+import { isScriptFilePath } from "../lib/skill-files.js";
+
 const sha256 = (buf) => createHash("sha256").update(buf).digest("hex");
 
 /**
@@ -340,11 +344,10 @@ export function toDshBundle(ir) {
       2,
     )}\n`;
   }
-  const slug =
-    String(ir.displayMeta.name || "pack")
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "") || "pack";
+  // One definition of "a pack name as an id" (lib/pack-identity.js): the dsh
+  // envelope and the plugin-package envelope both derive from it, so a change to
+  // the rule lands in both or neither.
+  const slug = slugFromName(ir.displayMeta.name || "pack") || "pack";
   const packageJson = {
     name: `@pack/${slug}`,
     version: `0.${ir.displayMeta.version}.0`,
@@ -357,6 +360,184 @@ export function toDshBundle(ir) {
     files: ["skills", "presets"],
   };
   return { files, packageJson };
+}
+
+/**
+ * Agent Plugins 1.0 envelope (openspec: add-pack-raven-export). A data-only
+ * directory another harness can load: `plugin.json` + `skills/<name>/SKILL.md` +
+ * `mcp.json` + a note saying what this target cannot carry.
+ *
+ * It takes the IR, like `toDshBundle` does, and for the same reason stated at the
+ * top of this file: the boundary is decided once, above. An envelope that read the
+ * raw manifest would re-open the question "what may leave" in a fourth place.
+ *
+ * What it does NOT carry: `personas`. The format has no role layer — a skill is
+ * text, and "which agent runs it with which tool face" belongs to the host. That
+ * is reported (returned and written into the package), never silently dropped:
+ * a user who installs the package and finds no roles must be able to read why.
+ *
+ * @param {object} ir  output of `projectManifestToIR`
+ * @param {{dropped?: string[]}} [options]  sections `droppedSections(manifest)` reported
+ * @returns {{ files: Record<string,string>, packageName: string, notProjected: Array<{field: string, reason: string}> }}
+ */
+export function toAgentPluginsPackage(ir, { dropped = [] } = {}) {
+  const packageName = slugFromName(ir.displayMeta?.name || "pack") || "pack";
+  const notProjected = [
+    {
+      field: "personas",
+      reason:
+        "This format has no role/persona layer: a skill is loaded as text, and the " +
+        "notion of which agent runs it with which tool face lives in the host. " +
+        "Roles stay on the FindData side.",
+    },
+    // Sections the projection IR itself does not carry. The IR's `droppedSections()`
+    // is the one place that knows them; the envelope would otherwise ship "less than
+    // the pack declares" with no record. Both the four other envelopes and this one
+    // share that behaviour — the difference is that this one writes it down.
+    ...dropped
+      .filter((section) => typeof section === "string" && section)
+      .sort()
+      .map((section) => ({
+        field: section,
+        reason:
+          `'${section}' is a deployment-supply / visibility decision, so the projection ` +
+          `IR never carries it into any outbound envelope.`,
+      })),
+  ];
+
+  const files = {};
+  const skillDirs = new Map();
+  const scriptFiles = [];
+  for (const skill of ir.skills) {
+    const dir = skillDirectoryName(skill.name);
+    // `Desk` and `desk` are both legal names and would become one directory on a
+    // case-insensitive filesystem — one body would vanish. Fail with both source
+    // names; a suffixed directory could no longer be mapped back to its skill.
+    if (skillDirs.has(dir)) {
+      throw Object.assign(
+        new Error(
+          `skills '${skillDirs.get(dir)}' and '${skill.name}' both normalize to directory '${dir}'`,
+        ),
+        { code: "projection_skill_dir_collision" },
+      );
+    }
+    skillDirs.set(dir, skill.name);
+
+    files[`skills/${dir}/SKILL.md`] = skillFile(skill);
+    for (const [rel, body] of Object.entries(skill.files ?? {})) {
+      const clean = String(rel).replace(/^\.?\//, "");
+      files[`skills/${dir}/${clean}`] = String(body);
+      // A script under a skill directory is a skill ASSET, not a package entry
+      // point: the platform's own SCRIPT_EXTENSIONS exists for the install
+      // report's disclosure, not for rejection. Refusing it here would refuse
+      // legal packs. It is disclosed instead, so "visible, not silent" holds.
+      if (isScriptFilePath(clean)) scriptFiles.push(`skills/${dir}/${clean}`);
+    }
+  }
+  scriptFiles.sort();
+
+  const mcpServers = {};
+  const reverse = [];
+  for (const ref of ir.mcpRefs) {
+    const name = `${packageName}__${ref.registryName}`;
+    mcpServers[name] = {
+      registryName: ref.registryName,
+      ...(ref.allowTools ? { allowTools: ref.allowTools } : {}),
+      ...(ref.fullSurface ? { fullSurface: true } : {}),
+      ...(ref.fullSurfaceReason ? { fullSurfaceReason: ref.fullSurfaceReason } : {}),
+    };
+    reverse.push({ name, registryName: ref.registryName });
+  }
+  if (reverse.length > 0) {
+    files["mcp.json"] = `${JSON.stringify({ mcpServers }, null, 2)}\n`;
+  }
+
+  // Built once: the manifest and the note must describe the same inventory.
+  const skillInventory = [...skillDirs.entries()]
+    .map(([dir, sourceName]) => ({
+      name: dir,
+      sourceName,
+      description: ir.skills.find((s) => s.name === sourceName)?.description ?? "",
+    }))
+    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+
+  files["plugin.json"] = `${JSON.stringify(
+    {
+      name: packageName,
+      version: String(ir.displayMeta?.version ?? 1),
+      description: ir.displayMeta?.description ?? "",
+      // `skills` is a PATH in every manifest schema of this family (the local
+      // .zcode-plugin form, and the .claude-plugin form it mirrors): the loader
+      // walks the directory and reads each SKILL.md's own frontmatter. An inline
+      // array of objects would be rejected by any schema-validated loader, which
+      // is the one thing we cannot test here — so emit the shape that is attested
+      // rather than the one that is merely convenient.
+      //
+      // Omitted when the package carries no skills: a declared path to a directory
+      // that does not exist is a load failure, and "only declare real resources" is
+      // the rule the reference states in as many words.
+      ...(skillInventory.length > 0 ? { skills: "./skills" } : {}),
+      // Same shape question as `skills`: the attested schema carries the MCP
+      // declaration as a POINTER (`mcpServers: "./mcp.json"`), not as a bare file
+      // that nothing references. Emitting both means a loader that follows the
+      // pointer and one that looks for the conventional filename each find it.
+      ...(reverse.length > 0 ? { mcpServers: "./mcp.json" } : {}),
+      // FindData's own bookkeeping. The format is data-only and defines none of
+      // these; design D5 records the bet that a host ignores unknown keys, and
+      // NOT-PROJECTED.md carries the same information in prose so the bet is
+      // never the only copy.
+      "x-finddata": {
+        sourceFormat: "finddata-pack-projection-ir",
+        packageName,
+        mcpServers: reverse,
+        // The inventory the path form does not spell out: which skill names this
+        // package carries and what each was called before normalization. Kept so a
+        // reader never has to walk the tree to answer "what is in here".
+        ...(skillInventory.length > 0 ? { skills: skillInventory } : {}),
+        notProjected,
+        // Skill assets the host will see as runnable files. Listed so a reader of
+        // the package does not have to discover them by walking the tree.
+        ...(scriptFiles.length > 0 ? { scriptFiles } : {}),
+        ...(ir.displayMeta?.tags ? { tags: ir.displayMeta.tags } : {}),
+        ...(ir.displayMeta?.i18n ? { i18n: ir.displayMeta.i18n } : {}),
+        dshCompat: ir.dshCompat,
+      },
+    },
+    null,
+    2,
+  )}\n`;
+
+  files["NOT-PROJECTED.md"] = renderNotProjected(ir, packageName, notProjected);
+  return { files, packageName, notProjected };
+}
+
+function renderNotProjected(ir, packageName, notProjected) {
+  const roleCount = Array.isArray(ir.personas) ? ir.personas.length : 0;
+  const lines = [
+    `# Not projected: ${ir.displayMeta?.name ?? packageName}`,
+    "",
+    "This package was exported from a FindData pack. The Agent Plugins format is",
+    "data-only, so some of the pack's content has no place to land here.",
+    "",
+  ];
+  for (const entry of notProjected) {
+    lines.push(`## \`${entry.field}\``, "", entry.reason, "");
+    if (entry.field === "personas") {
+      lines.push(
+        roleCount > 0
+          ? `角色在此目标下不投影：本包带有 ${roleCount} 个角色，宿主侧不会出现它们。`
+          : "角色在此目标下不投影：本包没有声明角色，因此这项不产生差异。",
+        "",
+      );
+    }
+  }
+  lines.push(
+    "Machine-readable form of this list: `plugin.json` → `x-finddata.notProjected`.",
+    "",
+    `Package: \`${packageName}\``,
+    "",
+  );
+  return lines.join("\n");
 }
 
 /**

@@ -102,6 +102,39 @@ export async function buildBundle({ packId, version, manifest, files = {}, origi
   return zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE", compressionOptions: { level: 6 } });
 }
 
+// Pack an Agent Plugins 1.0 directory (lib/plugin-package.js output) into a zip
+// for transport. Same epoch pinning as buildBundle: two runs over the same
+// manifest must produce the same bytes, and an unpinned date breaks that at the
+// container level even when every entry is identical.
+export async function zipPluginPackage(files, { packId, version }) {
+  // Record (the envelope's own shape, same as toDshBundle) or Map — see
+  // packageEntries() in server/plugin-package-write.js for why both.
+  const source =
+    files instanceof Map
+      ? [...files.entries()]
+      : files && typeof files === "object" && !Array.isArray(files)
+        ? Object.entries(files)
+        : [];
+  if (source.length === 0) {
+    throw bundleError("plugin package carries no files", "bundle_bad_input");
+  }
+  const entries = source
+    .map(([rawPath, value]) => ({
+      path: assertSafePath(rawPath),
+      buf: Buffer.isBuffer(value) ? value : Buffer.from(String(value), "utf8"),
+    }))
+    .sort((a, b) => a.path.localeCompare(b.path));
+
+  const zip = new JSZip();
+  for (const entry of entries) zip.file(entry.path, entry.buf, { date: ZIP_EPOCH, createFolders: false });
+  const buffer = await zip.generateAsync({
+    type: "nodebuffer",
+    compression: "DEFLATE",
+    compressionOptions: { level: 6 },
+  });
+  return Object.assign(buffer, { files: entries.length, packId, version });
+}
+
 // Read + verify a bundle. Throws a structured error (status 400 + code) on any
 // integrity or shape violation — callers surface it, never repair silently.
 export async function readBundle(buffer, { limits = BUNDLE_LIMITS } = {}) {

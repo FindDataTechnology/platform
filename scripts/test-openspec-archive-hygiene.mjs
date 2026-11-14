@@ -61,8 +61,13 @@ function changeList() {
     const tasksPath = path.join(CHANGES, entry.name, "tasks.md");
     if (!existsSync(tasksPath)) continue;
     const lines = readFileSync(tasksPath, "utf8").split("\n");
-    const total = lines.filter((l) => /^- \[[ xX]\]/.test(l)).length;
-    const done = lines.filter((l) => /^- \[[xX]\]/.test(l)).length;
+    // ANY depth, not just column 0. A tasks.md nests sub-tasks under their parent
+    // ("  - [ ] 2.5.3 …"), and counting only flush-left lines made a change with an
+    // unfinished sub-task read as 8/8 complete — which told the operator to archive
+    // work that is explicitly unverified. Measured 2026-11-14 on
+    // fix-fleet-operator-pause-durability: this gate said 8/8, `openspec` said 11/12.
+    const total = lines.filter((l) => /^\s*- \[[ xX]\]/.test(l)).length;
+    const done = lines.filter((l) => /^\s*- \[[xX]\]/.test(l)).length;
     changes.push({ name: entry.name, completedTasks: done, totalTasks: total });
   }
   return changes;
@@ -142,6 +147,14 @@ test("the check itself fails on a synthetic offender", () => {
     { name: "no-tasks", completedTasks: 0, totalTasks: 0 },
   ];
   assert.deepEqual(completeButOpen(fake).map((c) => c.name), ["done-but-open"]);
+  // The denominator must include indented sub-tasks: a change whose parent task is
+  // ticked but whose sub-task is not has NOT finished, and must not be reported as
+  // an offender (which would instruct an archive of unverified work).
+  assert.deepEqual(
+    completeButOpen([{ name: "parent-done-child-open", completedTasks: 2, totalTasks: 3 }]).map((c) => c.name),
+    [],
+    "a change with an unticked sub-task is incomplete, not complete-but-open",
+  );
 
   // The deferral predicate, pinned directly (not through Map.has — see the
   // note on isActiveDeferral: an earlier version of this check asserted the
