@@ -154,3 +154,20 @@ GitOps f345c98（四份清单 7 处同片，Argo all-services-prod Synced/Succee
 
 **仍未验的那一半**：两路真实音频、两个人、两次「结束一路」→ 房间收到两条消息且各派给本人团队。
 这需要设备与人，CI 与无头浏览器都顶不了。
+
+### 面板的 UI 接线也已生产验证（2026-11-14，补上一节之后）
+
+上一节只证到 API（`fetch`）。「接口回 200」和「按钮接了这个接口」是两种不同的坏法，第二种只存在于客户端，
+所以同一文件里又加了一条**真点击**的用例，连跑两轮全绿（1.3m / 1.8m）：
+
+- 房间页上 `[data-testid="zhiyu-meeting-panel"]` 可见（组件真挂上了，不是只在 bundle 里）；
+- 填标题 → 点「发起」→ 出现「加入」（说明 201 之后状态刷新到位）；
+- `[data-testid="zhiyu-meeting-view"]` 出现，`[data-testid="zhiyu-meeting-order"]` 自报顺序口径；
+- 点「加入」→ 自己的那一行出现在参会名单；点「结束」→ 换成「已结束」，「加入」消失。
+
+**两个踩到的坑**：
+1. **断言不能用中文文案**：`pinLocaleEn` 把界面切成英文，`orderArrival` 渲染成 "Arrival order (not a strict
+   timeline)"，写 `/到达/` 会假红。要守的是「它自报了顺序口径」，所以判据放宽到 `/到达|Arrival order/i`。
+2. **Logto 表单偶发不渲染**：同一账号在几秒内从两个全新上下文连登时，点完 SSO 会停在空白页
+   （`input[name="identifier"]` 30s 不出现）。这是夹具脆弱点而非产品路径，故给 `logtoSignIn` 一次重来；
+   重来后两轮均绿。**别把这类偶发当成产品缺陷**，也别用 `waitForTimeout` 糊过去——要么重试、要么查清。
