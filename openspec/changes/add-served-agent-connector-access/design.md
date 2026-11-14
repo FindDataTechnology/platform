@@ -128,6 +128,38 @@ scope 既能标识「谁」，也能标识「谁没有身份」——门面对�
 
 第 4 条特别写出来：**回落只允许发生在「本来就没有 actor」的人群**（D5 表），不允许在「有 actor 但链路失败」时发生。
 
+## D10 一条必须写明的部署前提：两边的 issuer 得是同一个
+
+actor 能起作用的前提是**门面认的这个人和连接器认的这个人，是同一个 IdP 里的同一个主体**。
+
+两边各自怎么得到它（2026-11-14 核对代码）：
+
+| 侧 | 校验逻辑 | 结论 |
+|---|---|---|
+| 门面 | `services/wanxing-facade/logto-auth.js:108`：`const iss = \`${endpoint}/oidc\`; if (payload.iss !== iss) return null;` 之后取 `payload.sub` | 主体来自 `<LOGTO endpoint>/oidc` 这个 issuer |
+| 连接器 | `tenant-auth.ts` 的 `serviceIdentityOf`：`store.getIdentity(cfg.issuer, actorSub)`，`cfg.issuer` 取 `OOMOL_CONNECT_JWT_ISSUER` | 主体必须在该 issuer 下登记过 |
+
+所以部署上必须是：
+
+```
+OOMOL_CONNECT_JWT_ISSUER(连接器)  ==  <门面登录用的 LOGTO endpoint>/oidc
+```
+
+对不上时不报错、不崩，症状是**每一个访客都得到 `actor_unregistered`**——fail-closed 是对的（不会写错账号），但它会把「部署配错了」伪装成「用户还没登录过」，运维会去查用户而不是查配置。
+
+**判据（可执行，不是「两边一致」这种空话）**：取一个门面签发的 ID token，解出 `iss` 与 `sub`，然后
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' \
+  -H "Authorization: Bearer <该部署的 service_pat>" \
+  -H "x-oo-connector-actor-sub: <上面解出的 sub>" \
+  https://<connector>/api/tenant/service-whoami
+```
+
+200 ＝ 两边同源且该用户已登记；401 `actor_unregistered` ＝ 要么没登录过、要么 issuer 配错——**这时再用同一个 sub 走一遍门面自己的登录态接口**，能过就是 issuer 问题。
+
+这条属于**部署清单的事，不是代码的事**：代码侧已经做到「不确定就拒绝」，本变更不再为配置错误加运行时兜底——兜底会让错配变成「有时能代调」，比全拒更难查。
+
 ## 落点与归属（预估，实施时以 tasks 为准）
 
 | 文件 | 改动 |
