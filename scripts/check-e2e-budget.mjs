@@ -4,9 +4,19 @@
 // The fast e2e lane is a shared-session, load-sensitive suite. It is NOT
 // deterministic: measured 2026-11-13 across four full runs (two CI, two local),
 // every run ended with 5-6 reds and no two runs agreed on WHICH ones —
-// focus-overlay / pack-agent-scoping / pack-usage / copilot-dock / onboarding /
-// delegation / session-open / registry-connect / plugins-supply / websearch all
-// took turns, and every one of them passes when its file runs alone.
+// pack-usage / copilot-dock / onboarding / delegation / session-open /
+// registry-connect / plugins-supply / websearch all took turns, and every one of
+// them passes when its file runs alone.
+//
+// 2026-11-14: focus-overlay and pack-agent-scoping left both the list AND the
+// rotation above. Their red was not a flake at all — it was a preset roster that
+// never reached the child (fix-catalog-preset-roster-convergence, six holes:
+// restart colliding, no spawn budget, restart window read as "no agent modes",
+// declines eating the failure budget, a dropped initializeTimeoutMs, and no way
+// to name who held the child). Measured after the fixes: 713 passed / 3 failed,
+// those two green; the 3 left are session-open (in this list) plus voice:152
+// (reads "playing" 10s after a 0.4s fixture — fails STANDALONE, a real defect)
+// and zhiyu-unread-badge:21 (order-dependent: green standalone).
 //
 // A gate that is red every run carries no information: the red you must not
 // ignore looks exactly like the five you must. So this step keeps the lane
@@ -59,15 +69,18 @@ const FLAKE_BUDGET = 10;
 // on a clean band and says nothing about regressions. Normalise to basenames.
 const baseName = (file) => String(file ?? "").split("/").pop();
 
+// Removed 2026-11-14 (fix-catalog-preset-roster-convergence 4.2): the roster
+// these two waited 90s for now converges. Evidence — full fast lane 713 passed /
+// 3 failed with both files GREEN (`/tmp/full-run-5.log`), and the narrowed pair
+// `delegation + focus-overlay` 8/8 while the delegation turn was live. They go
+// back on this list only with a fresh round of evidence, never as a default.
 const KNOWN_FLAKY = new Set([
   "auth-catalog.spec.js", // spawns its own server; 12/12 three times standalone 2026-11-13
   "copilot-dock.spec.js",
   "delegation.spec.js",
   "fleet-ops-canvas.spec.js", // canvas paint/embed frames: green 4× standalone 2026-11-13
   "fleets.spec.js", // already named as flaky in ci.yml ("session-open, fleets pass on retry")
-  "focus-overlay.spec.js",
   "onboarding.spec.js",
-  "pack-agent-scoping.spec.js",
   "pack-usage.spec.js",
   "plugins-supply.spec.js",
   "session-navigation-streaming.spec.js",

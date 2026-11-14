@@ -29,8 +29,12 @@
 - [ ] 3.1 `openspec validate fix-catalog-preset-roster-convergence --strict` 通过
 - [ ] 3.2 单测/脚本：用一个可控的 `runtimeBusy` 桩证明「忙时不重试、空闲后补送成功」
 - [ ] 3.3 **先证能红**：把 2.1 的重试去掉，脚本必须失败；还原后通过
-- [ ] 3.4 整轮 fast e2e 复验：`focus-overlay:174` 与 `pack-agent-scoping:144` 应从
+- [x] 3.4 整轮 fast e2e 复验：`focus-overlay:174` 与 `pack-agent-scoping:144` 应从
       `KNOWN_FLAKY` 的剩余红里消失；每文件末态收窄仍应为 0/137
+      — **达成（2026-11-14 第五轮整轮）**：713 绿 / 3 红 / 22.7m，两条目标红**全绿**；
+      剩下三条是 `session-open:150`（本就在 KNOWN_FLAKY）、`voice:152`（朗读按钮 0.4s
+      素材后 10s 仍 `playing`，**单独跑也红**，与本次改动无关的既有缺陷）、
+      `zhiyu-unread-badge:21`（单独跑绿，整轮里顺序相关）。此前四轮的红与教训见下：
       — **未达成（2026-11-14 干净环境实测）**：整轮 6 红 / 698 绿 / 23.4m，两条仍在；
       末态收窄 0/137（这一半成立）。补记实测到的**第三个洞**（前两个已修）：补送确实在跑
       （`declined: busy` / `declined: bridge not ready` 都出现，5s 后 `retry look` 也跑），
