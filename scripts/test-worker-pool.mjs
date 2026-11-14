@@ -40,6 +40,14 @@ class FakeBridge {
   isReady() {
     return this.ready && !this.closed;
   }
+  // 同 DshBridge 的只读事实门（fix-fleet-replay-dispatch 2.5）：会话结算时要读
+  // **运行时落定的模型**。假件必须与真件同形，否则那条修复在测试里根本走不到。
+  get runtimeModel() {
+    return this.params?.model ?? null;
+  }
+  get runtimeProvider() {
+    return this.params?.provider ?? null;
+  }
   async prompt(sessionId, blocks) {
     this.prompts.push({ sessionId, blocks });
     this.emit({ method: "session.event", params: { event: { type: "assistant/message", data: { message: { content: [{ type: "text", text: "stub reply" }] } } } } });
@@ -653,6 +661,121 @@ test("a worker turn carries text/tool evidence, not just usage", async () => {
     assert.equal(recorded.length, 1);
     assert.equal(recorded[0].text, "stub reply", "the collected text must ride the outcome");
     assert.notEqual(recorded[0].hollow, true, "a round that answered is not hollow");
+  } finally {
+    releaseAll();
+    engine.setSlotDispatcher(null);
+    for (let i = 0; i < 6; i += 1) { releaseAll(); await settle(); }
+  }
+});
+
+// ── worker 回合必须带上它实际使用的 model（fix-fleet-replay-dispatch 2.5）──
+// Live 2026-11-14（镜像库实测）：kind='turn' 里 1,370 条有用量却没有 model，carrier
+// 众数 worker、连 provider 也全空 —— worker 的 outcome 只报 tokens，不回传模型名，
+// 而 settle 只认 `out?.usage?.model`。价格缝 `pricingFor(null)` 没有费率 ⇒
+// 每一条 worker 回合都不可定价（当日 88% 的有量回合）。
+// 修法与串行链同一语义：结算时读**自己运行时落定的模型**（bridge.runtimeModel，
+// 即 `#model`——spawn 带的、restart 改的），provider 按同一规则对 roster 解析
+// （未知 ⇒ NULL，绝不猜）。tool 任务被池拒收（782 行），settle 的 tool 分支只是防御。
+class UsageBridge extends FakeBridge {
+  constructor(params, usageShape) {
+    super(params);
+    this.usageShape = usageShape; // undefined = 不报用量（基类行为）
+  }
+  async prompt(sessionId, blocks) {
+    this.prompts.push({ sessionId, blocks });
+    const data = { message: { content: [{ type: "text", text: "stub reply" }] } };
+    if (this.usageShape !== undefined) data.usage = this.usageShape;
+    this.emit({ method: "session.event", params: { event: { type: "assistant/message", data } } });
+    await new Promise((resolve, reject) => { this.release = resolve; this.failPrompt = reject; });
+    this.emit({ method: "session.status", params: { status: "idle" } });
+  }
+}
+
+test("usage 不带模型名时，回合记的是它自己运行时落定的模型（不再是 null）", async () => {
+  await bootEngine();
+  const events = [];
+  const ctx = makeCtx(events);
+  ctx.dshModels = [{ id: "stub", provider: "finddata" }];   // roster：landed 模型 → provider
+  const recorded = [];
+  ctx.recordFleetTurnEvent = (_job, outcome, meta) => {
+    recorded.push({ model: meta?.model, metering: outcome?.metering });
+    return null;
+  };
+  // workerSpawnParams.model = "stub"（makeCtx 里那份）——桥上落定的就是它
+  attachWorkerPool(ctx, { spawnBridge: (p) => new UsageBridge(p, { input: 1200, output: 340 }) });
+
+  try {
+    engine.createManualTask({ prompt: "A", persona: "code", initiator: "s1" });
+    await settle(); await settle();
+    FakeBridge.byPersona.get("code").release();
+    await settle(); await settle();
+    assert.equal(recorded.length, 1);
+    assert.equal(recorded[0].model, "stub",
+      "有用量却没有 usage.model ⇒ 必须落到运行时落定的模型——这正是 1,370 条不可定价回合的缺口");
+    assert.equal(recorded[0].metering?.provider, "finddata",
+      "provider 按同一规则对 roster 解析（未知 ⇒ NULL，绝不猜）");
+    assert.equal(recorded[0].metering?.carrier, "worker", "车道标记不回退");
+  } finally {
+    releaseAll();
+    engine.setSlotDispatcher(null);
+    for (let i = 0; i < 6; i += 1) { releaseAll(); await settle(); }
+  }
+});
+
+test("执行器自己报了模型名时，以执行器为准（usage.model 优先）", async () => {
+  await bootEngine();
+  const events = [];
+  const ctx = makeCtx(events);
+  ctx.dshModels = [{ id: "stub", provider: "finddata" }];
+  const recorded = [];
+  ctx.recordFleetTurnEvent = (_job, outcome, meta) => {
+    recorded.push({ model: meta?.model, metering: outcome?.metering });
+    return null;
+  };
+  attachWorkerPool(ctx, {
+    spawnBridge: (p) => new UsageBridge(p, { input: 10, output: 5, model: "echo-model" }),
+  });
+
+  try {
+    engine.createManualTask({ prompt: "A", persona: "code", initiator: "s1" });
+    await settle(); await settle();
+    FakeBridge.byPersona.get("code").release();
+    await settle(); await settle();
+    assert.equal(recorded.length, 1);
+    assert.equal(recorded[0].model, "echo-model",
+      "更具体的来源优先——执行器报的模型名不被 spawn 模型顶掉");
+    assert.equal(recorded[0].metering?.provider, null,
+      "roster 里没有 echo-model ⇒ provider 是 NULL（不是拿别的模型去猜）");
+  } finally {
+    releaseAll();
+    engine.setSlotDispatcher(null);
+    for (let i = 0; i < 6; i += 1) { releaseAll(); await settle(); }
+  }
+});
+
+test("运行时没有模型可落（连 spawn 都没给）⇒ 保持 NULL，不编造", async () => {
+  await bootEngine();
+  const events = [];
+  const ctx = makeCtx(events);
+  const recorded = [];
+  ctx.recordFleetTurnEvent = (_job, outcome, meta) => {
+    recorded.push({ model: meta?.model, metering: outcome?.metering });
+    return null;
+  };
+  // workerSpawnParams.model 显式为空：桥上没有可落的模型，也不许拿别的补
+  attachWorkerPool(ctx, {
+    spawnBridge: (p) => new UsageBridge({ ...p, model: null }, { input: 10, output: 5 }),
+  });
+
+  try {
+    engine.createManualTask({ prompt: "A", persona: "code", initiator: "s1" });
+    await settle(); await settle();
+    FakeBridge.byPersona.get("code").release();
+    await settle(); await settle();
+    assert.equal(recorded.length, 1);
+    assert.equal(recorded[0].model, null,
+      "真不知道就写 NULL（诚实的缺席），绝不是 0 或默认模型");
+    assert.equal(recorded[0].metering?.provider, null);
   } finally {
     releaseAll();
     engine.setSlotDispatcher(null);
