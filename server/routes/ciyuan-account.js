@@ -12,6 +12,7 @@
 
 import { createHash } from "node:crypto";
 import * as ciyuanAccount from "../../ciyuan-account-credentials.js";
+import { fetchCapabilities, offpeakAdvisory } from "../../lib/ciyuan-capabilities.js";
 
 const DEFAULT_API_BASE = "https://token.finddatatech.cloud";
 const DEFAULT_GROUP_ID = 3; // same group as the deployment key (design D3)
@@ -49,6 +50,73 @@ function modelLaneForm(ctx) {
 
 function connectionPayload(ctx, email) {
   return { ...ciyuanAccount.status(email), modelLaneForm: modelLaneForm(ctx) };
+}
+
+// ── 额度与车道的软读（ciyuan-consumer-surface 2.2）──────────────────────────
+//
+// 设置页是低频页面，但**词元抖动不该让页面报错**：读不到就如实说「无数据」并带原因，
+// 绝不把 null 折成 0 元或「全部车道不可用」——契约见
+// openspec/changes/ciyuan-consumer-surface/specs/ciyuan-line-metering/spec.md。
+//
+// 额度只做展示，不做调用前置门（design D3）：真正的硬顶在词元侧（余额耗尽不触上游）。
+const ENTITLEMENT_OK_TTL_MS = 60_000;
+const ENTITLEMENT_FAIL_TTL_MS = 15_000; // 失败缓存短一些：词元恢复后页面很快跟上
+const ENTITLEMENT_CACHE_MAX = 500;
+const entitlementCache = new Map();
+
+/**
+ * 读一次该用户的额度/车道快照。
+ *
+ * 返回的 `unavailableReason` 只有三类，且是**诚实的单一类别**：客户端契约把所有失败
+ * （404 旧版词元 / 超时 / 形状不符）都折成 null，所以这里不去猜是哪一种——猜出来的
+ * 精度是假的。面板只需回答「有没有数据」。
+ */
+async function readEntitlement(email) {
+  const key = ciyuanAccount.liveToken(email) ?? ciyuanAccount.storedKeyForProbe(email);
+  if (!key) {
+    return { readAt: null, limits: null, lanes: null, models: null, unavailableReason: "no_key" };
+  }
+
+  const snap = await fetchCapabilities(`${apiBase()}/v1`, key);
+  if (!snap) {
+    console.warn("[ciyuan-account] entitlement read degraded (capabilities unavailable)");
+    return { readAt: null, limits: null, lanes: null, models: null, unavailableReason: "capabilities_unavailable" };
+  }
+
+  const lanes = Object.keys(snap.lanes).length ? snap.lanes : null;
+  return {
+    readAt: new Date().toISOString(),
+    generatedAt: snap.generatedAt,
+    limits: snap.limits,
+    lanes,
+    models: { serving: snap.serving.length, permittedOnly: snap.permittedOnly.length },
+    // 峰谷价与观测吞吐：同样只做展示，不作准入闸门（ciyuan-pricing-capacity-surface）。
+    // 旧版词元没有这两段 ⇒ null，面板静默省略对应行。
+    pricing: snap.pricing,
+    capacity: snap.capacity,
+    // 「已在低谷」与「下次低谷」的判定放服务端做一次：它要拿服务端时钟判窗口有没有过期，
+    // 而面板只负责选文案——同一规则写两份迟早分叉。
+    offpeak: offpeakAdvisory(snap.pricing),
+    // 有任一项事实就不算「无数据」——只按 limits/lanes 判会把能显示的行一起标成 no_data。
+    unavailableReason: snap.limits || lanes || snap.pricing || snap.capacity ? null : "no_data",
+  };
+}
+
+async function entitlementFor(email) {
+  if (!email) return null;
+  const hit = entitlementCache.get(email);
+  if (hit && Date.now() - hit.at < hit.ttl) return hit.value;
+
+  const value = await readEntitlement(email);
+  const ttl = value.unavailableReason ? ENTITLEMENT_FAIL_TTL_MS : ENTITLEMENT_OK_TTL_MS;
+  if (entitlementCache.size >= ENTITLEMENT_CACHE_MAX) entitlementCache.clear();
+  entitlementCache.set(email, { at: Date.now(), ttl, value });
+  return value;
+}
+
+// 测试接缝：缓存按 email 键控，同一条测试文件会用同一个身份反复请求。
+export function __resetEntitlementCache() {
+  entitlementCache.clear();
 }
 
 // Rewrite the cell's dsh credential store so the override (or its removal)
@@ -119,12 +187,16 @@ async function fetchJson(url, init) {
 export function registerCiyuanAccountRoutes(ctx) {
   const { app, db } = ctx;
 
-  app.get("/api/ciyuan-account/connection", (req, res) => {
+  app.get("/api/ciyuan-account/connection", async (req, res) => {
     if (!requireOwner(req, res, ctx)) return;
     if (!db.isDbReady()) {
       return res.status(503).json({ error: "词元 account binding is disabled (database unavailable)" });
     }
-    res.json(connectionPayload(ctx, identity(req)?.email ?? null));
+    const email = identity(req)?.email ?? null;
+    const payload = connectionPayload(ctx, email);
+    // 只有已绑定（或待重连）才去读额度；未绑定不该触发一次上游调用。
+    const entitlement = payload.connected || payload.stale ? await entitlementFor(email) : null;
+    res.json({ ...payload, entitlement });
   });
 
   app.post("/api/ciyuan-account/connect", async (req, res) => {

@@ -60,6 +60,24 @@ export function registerPackRoutes(ctx) {
     return true;
   };
 
+  // Per-persona MCP patches are composed from the installed pack set and then
+  // cached per persona for the process lifetime (server.js composeMemberMcpPatch
+  // → memberPatchCache). Installing, importing or removing a pack changes which
+  // servers each persona's face declares, so the cache has to go with it —
+  // otherwise a persona composed before this request keeps the old face until
+  // the process restarts, with no error anywhere: the pack carries the tool,
+  // the skill text asks for it, and the post simply never receives it. Live
+  // 2026-11-14: v11 landed at 02:55Z while the composed faces on disk still
+  // dated from 11-13, and only a restart made `fd-quant` reach chief/macro.
+  const invalidateMemberFaces = () => {
+    if (typeof ctx.invalidateMemberPatchCache !== "function") return;
+    try {
+      ctx.invalidateMemberPatchCache();
+    } catch (e) {
+      console.warn(`[packs] member patch cache invalidation failed: ${e?.message || e}`);
+    }
+  };
+
   const respond = (res, fn) => {
     try {
       const result = fn();
@@ -355,6 +373,7 @@ export function registerPackRoutes(ctx) {
       // must list (full mode) — rewrite it; an idle runtime restarts so the
       // watched-dir set takes effect (add-pack-agent-scoping).
       await ctx.dshUpdateSkills?.().catch((e) => console.warn(`[packs] skills patch update failed: ${e.message}`));
+      invalidateMemberFaces();
       res.json({ report, installed });
     } catch (err) {
       res.status(err.status || 500).json({
@@ -442,6 +461,7 @@ export function registerPackRoutes(ctx) {
           },
         });
         await ctx.dshUpdateSkills?.().catch((e) => console.warn(`[packs] skills patch update failed: ${e.message}`));
+        invalidateMemberFaces();
         return res.json({ report, installed, bundle: { packId: meta.packId, version: meta.version, origin: meta.origin ?? null } });
       } catch (err) {
         return res.status(err.status || 500).json({
@@ -474,6 +494,7 @@ export function registerPackRoutes(ctx) {
       // The pack root is gone: rewrite the skills patch so it stops listing
       // the dead root (full mode) — same rewrite/restart contract as install.
       await ctx.dshUpdateSkills?.().catch((e) => console.warn(`[packs] skills patch update failed: ${e.message}`));
+      invalidateMemberFaces();
       // Deployment-scoped connector bindings (add-deployment-binding-grant
       // 2.3): uninstall is not undeploy — a pack can be gone from this cell
       // while agents it published keep serving elsewhere, and revoking their

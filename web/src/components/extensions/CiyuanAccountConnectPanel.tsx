@@ -105,6 +105,11 @@ export function CiyuanAccountConnectPanel({ compact = false, className = "" }: C
 
   const state = stateOf(conn);
   const needsBind = state === "disconnected" || state === "stale";
+  // 额度软读只在 GET /connection 上带；缺数据一律显示「无数据」，绝不渲染成 $0.00
+  // （openspec/changes/ciyuan-consumer-surface/specs/ciyuan-line-metering）。
+  const ent = conn?.entitlement ?? null;
+  const noData = t("settings.ciyuanAccount.noData", "无数据");
+  const usd = (v: number) => `$${v.toFixed(2)}`;
 
   return (
     <div className={className || "rounded-md border border-border p-3"} data-testid="ciyuan-account-card">
@@ -142,6 +147,71 @@ export function CiyuanAccountConnectPanel({ compact = false, className = "" }: C
               ? t("settings.ciyuanAccount.laneCell", "模型车道按你的词元额度计费；断开后回到部署密钥。")
               : t("settings.ciyuanAccount.laneShared", "本部署为单进程形态：账号仅用于运维工具，模型车道仍走部署密钥。")}
           </div>
+          {ent && (
+            <div className="mt-1 flex flex-col gap-0.5" data-testid="ciyuan-account-entitlement" data-unavailable={ent.unavailableReason ?? "none"}>
+              <div>
+                {t("settings.ciyuanAccount.balance", "余额")}{" "}
+                <span className="font-mono" data-testid="ciyuan-account-balance">
+                  {ent.limits ? usd(ent.limits.balanceUsd) : noData}
+                </span>
+                {ent.limits?.keyQuotaUsd != null && (
+                  <span className="ml-2" data-testid="ciyuan-account-quota">
+                    {t("settings.ciyuanAccount.keyQuota", "调用键额度")}{" "}
+                    <span className="font-mono">
+                      {usd(ent.limits.keyQuotaUsedUsd ?? 0)} / {usd(ent.limits.keyQuotaUsd)}
+                    </span>
+                  </span>
+                )}
+                {ent.limits?.quotaUnlimited && (
+                  <span className="ml-2">{t("settings.ciyuanAccount.quotaUnlimited", "调用键额度不限")}</span>
+                )}
+              </div>
+              {ent.lanes && (
+                <div data-testid="ciyuan-account-lanes">
+                  {t("settings.ciyuanAccount.lanes", "车道")}{" "}
+                  {Object.entries(ent.lanes)
+                    .map(([lane, available]) =>
+                      `${lane}=${available === true ? t("settings.ciyuanAccount.laneOn", "可用") : available === false ? t("settings.ciyuanAccount.laneOff", "不可用") : t("settings.ciyuanAccount.laneUnknown", "未知")}`,
+                    )
+                    .join(" · ")}
+                </div>
+              )}
+              {ent.pricing && (
+                <div data-testid="ciyuan-account-pricing" data-state={ent.offpeak?.state ?? "unknown"}>
+                  {t("settings.ciyuanAccount.pricing", "峰谷价")}{" "}
+                  <span className="font-mono">
+                    {ent.offpeak?.state === "offpeak"
+                      ? `${t("settings.ciyuanAccount.pricingOffpeak", "当前处于低谷")} ×${(ent.offpeak.multiplier ?? 1).toFixed(2)}`
+                      : ent.offpeak?.state === "peak"
+                        ? `${t("settings.ciyuanAccount.pricingPeak", "当前为高峰")} ×${(ent.offpeak.multiplier ?? 1).toFixed(2)}`
+                        : noData}
+                  </span>
+                  {ent.offpeak?.state !== "unknown" && ent.offpeak?.until && (
+                    <span className="ml-1">
+                      {t("settings.ciyuanAccount.until", "直到")} {new Date(ent.offpeak.until).toLocaleString()}
+                    </span>
+                  )}
+                </div>
+              )}
+              {ent.capacity && (
+                <div data-testid="ciyuan-account-capacity">
+                  {t("settings.ciyuanAccount.capacity", "观测吞吐")}{" "}
+                  <span className="font-mono">{ent.capacity.model}</span>{" "}
+                  {/* 样本不足 ⇒ 无数据，绝不渲染成 0 rps */}
+                  {ent.capacity.sustainableRps == null
+                    ? noData
+                    : `${ent.capacity.sustainableRps.toFixed(2)} rps`}
+                  {ent.capacity.errorRatio != null && ` · ${(ent.capacity.errorRatio * 100).toFixed(1)}%`}
+                  {` (${ent.capacity.sampleActiveMinutes}min${ent.capacity.confidence ? `, ${ent.capacity.confidence}` : ""})`}
+                </div>
+              )}
+              <div className="text-[10px] opacity-70" data-testid="ciyuan-account-read-at">
+                {ent.readAt
+                  ? `${t("settings.ciyuanAccount.readAt", "读取于")} ${new Date(ent.readAt).toLocaleString()}`
+                  : t("settings.ciyuanAccount.noDataHint", "未取到词元额度（不影响调用，余额硬顶在词元侧）")}
+              </div>
+            </div>
+          )}
         </div>
       )}
 

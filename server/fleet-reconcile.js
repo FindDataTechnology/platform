@@ -164,9 +164,8 @@ export async function reconcileFleet({
   // nobody's cadence object; sweeping them as "orphans" ate queued event
   // wakes on the next fleet PATCH (production walk 2026-11-03, P3).
   const tagged = cronApi.listJobs().filter((j) => j?.sourceTag?.fleetId === fleetId && j.trigger === "schedule");
-  const taskByMember = new Map(tagged.map((j) => [j.sourceTag.memberId, j]));
 
-  const out = { created: [], updated: [], paused: [], resumed: [], removed: [], respectedPause: [] };
+  const out = { created: [], updated: [], paused: [], resumed: [], removed: [], respectedPause: [], deduped: [] };
 
   // Orphans first: members deleted, or cadence withdrawn (passive posts
   // materialize nothing — design D10).
@@ -175,6 +174,54 @@ export async function reconcileFleet({
     if (!member || !member.cadence) {
       await cronApi.removeJob(task.id);
       out.removed.push(task.id);
+    }
+  }
+
+  // ── Duplicate rhythm tasks for one post ──────────────────────────────────
+  // The per-member index below holds ONE task, so a second scheduled task
+  // tagged with the same memberId is invisible to the diff AND spared by the
+  // orphan sweep above (its member and cadence both still exist). It keeps
+  // firing forever while every read surface reports a single cadence — the
+  // post runs twice, the console shows one row, and `deriveMemberStatus` reads
+  // whichever task the map happened to keep.
+  //
+  // Live 2026-11-14 (投研晨会集群): two `trigger=schedule` tasks per post for
+  // 宏观研究员 and 行业研究员, all four unpaused. The same morning produced
+  // two rounds from kfcj84 (01:30Z, 02:57Z) plus one from 8qbad7 (01:25Z) for
+  // ONE member. Nothing in the platform could ever collapse them.
+  //
+  // Collapse deterministically and reversibly: keep the task the post is
+  // actually driven by (newest lastRun, then oldest createdAt, then id) and
+  // PAUSE the rest — removal would throw away the only record of those rounds,
+  // and a pause is an operator-visible, resumable state. `pausedBy` stays
+  // "fleet" (pauseJob's default): this IS the fleet layer parking a row it
+  // does not schedule.
+  const removed = new Set(out.removed);
+  const byMember = new Map();
+  for (const task of tagged) {
+    if (removed.has(task.id)) continue;
+    const key = task.sourceTag.memberId;
+    const list = byMember.get(key);
+    if (list) list.push(task);
+    else byMember.set(key, [task]);
+  }
+  const taskByMember = new Map();
+  for (const [memberId, list] of byMember) {
+    const ranked = [...list].sort((a, b) => {
+      const la = String(a.lastRun ?? "");
+      const lb = String(b.lastRun ?? "");
+      if (la !== lb) return lb.localeCompare(la);
+      const ca = String(a.createdAt ?? "");
+      const cb = String(b.createdAt ?? "");
+      if (ca !== cb) return ca.localeCompare(cb);
+      return String(a.id).localeCompare(String(b.id));
+    });
+    const [keep, ...extra] = ranked;
+    taskByMember.set(memberId, keep);
+    for (const dup of extra) {
+      if (dup.paused) continue;
+      await cronApi.pauseJob(dup.id);
+      out.deduped.push(dup.id);
     }
   }
 
