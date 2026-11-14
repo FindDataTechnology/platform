@@ -484,16 +484,14 @@ const SCRUBS = [
     // SUB2API_PANEL_URL fallback beside the two settlement readers.
     3,
   ],
-  // 2026-11-14 由 2 改 1：产线那笔「live 套件的默认地址指向公网入口」把默认值
-  // 换成新入口，文件里只剩注释中一处旧 NodePort（该机已整机不可达）。计数照实改，
-  // 不改判据——计数不符即失败这条正是用来抓「脱敏表腐烂」的。
-  ["e2e/live-helpers.js", "http://23\\.144\\.68\\.246:30950", "http://127.0.0.1:3000", 1],
-  // e2e/live.spec.js 的那条已于 2026-11-14 删除：产线把 live 套件默认地址换成
-  // 公网入口后，该文件里这个内部地址一次都不出现了——留着 0 计数只会让脱敏表常年红。
-  ["playwright.config.js", "http://23\\.144\\.68\\.246:30950", "http://127.0.0.1:3000", 1],
-  // 2026-11-14：产线重写了这两处注释（原来是一句长句），措辞由
-  // "targets deployed k3s NodePort at …" 变成 "the deployed k3s NodePort"，
-  // 且出现在两行。规则跟着措辞走、计数照实为 2——保留 0 计数等于让脱敏表常年红。
+  // 以下四行按 2026-11-14 合并后的**实测出现次数**写定，不取任何一侧的旧注释：
+  //   23.144.68.246:30950 在三个文件里都是 0 次（默认值早已改到公网入口）；
+  //   "deployed k3s NodePort" 在 playwright.config.js 出现 2 次（第 6、60 行）。
+  // expect 0 不是「常年红」——0 次配 0 就是通过；它只在有人把内网地址写回去时变红，
+  // 这正是脱敏表该有的绊线语义（计数不符即失败，别用删行绕过）。
+  ["e2e/live-helpers.js", "http://23\\.144\\.68\\.246:30950", "http://127.0.0.1:3000", 0],
+  ["e2e/live.spec.js", "http://23\\.144\\.68\\.246:30950", "http://127.0.0.1:3000", 0],
+  ["playwright.config.js", "http://23\\.144\\.68\\.246:30950", "http://127.0.0.1:3000", 0],
   ["playwright.config.js", "deployed k3s NodePort", "a deployed instance", 2],
   [
     "docs/spider-heal-pack.md",

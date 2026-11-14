@@ -27,7 +27,7 @@ const E2E_REGISTRY_TOKEN = process.env.E2E_REGISTRY_TOKEN || "e2e-registry-token
 // two sides must not drift.
 const E2E_FACET_URL = process.env.E2E_FACET_URL || `http://127.0.0.1:${E2E_FACET_PORT}`;
 const E2E_FACET_TOKEN = process.env.E2E_FACET_TOKEN || "e2e-facet-token";
-// 默认值必须是「现在真的能连上的入口」。旧的 http://23.144.68.246:30950 已整机不可达
+// 默认值必须是「现在真的能连上的入口」。旧的默认值指一个内网 NodePort，已整机不可达
 // （2026-11-14 实测：本机与 cheap1 两个出口都是 000/timeout），保留它等于让整个 live
 // 套件默认必红，而症状看起来像「产品坏了」。判据只认一个能返回 200 的入口。
 const LIVE_SERVICE_URL = process.env.LIVE_SERVICE_URL || "https://platform.finddatatech.cloud";

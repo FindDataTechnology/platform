@@ -87,6 +87,21 @@ export async function openMeeting(roomId: string, title: string): Promise<ZhiyuM
   return body.meeting;
 }
 
+/**
+ * What is running in this room right now (add-meeting-discovery).
+ *
+ * Returns the ONE open meeting plus my stream in it (or null for both). Before
+ * this existed, a meeting was only joinable by the person who opened it in the
+ * page where they opened it — the second person in a room could not see that a
+ * meeting was on, so the whole "everyone claims their own stream" model was
+ * unreachable. Read-only; a failure must not block opening a new meeting.
+ */
+export async function getOpenMeeting(
+  roomId: string,
+): Promise<{ meeting: ZhiyuMeeting | null; participant: ZhiyuMeetingParticipant | null }> {
+  return json(`/api/zhiyu/rooms/${encodeURIComponent(roomId)}/meetings/open`);
+}
+
 export async function joinMeeting(meetingId: string): Promise<void> {
   await json(`/api/zhiyu/meetings/${encodeURIComponent(meetingId)}/join`, { method: "POST", body: JSON.stringify({}) });
 }

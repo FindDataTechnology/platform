@@ -3909,7 +3909,9 @@
       "orderArrival": "到着順（厳密な時系列ではありません）",
       "streamJoined": "収録中",
       "streamFinished": "終了",
-      "streamAbandoned": "破棄済み"
+      "streamAbandoned": "破棄済み",
+      "joined": "参加済み（あなたの系統）",
+      "running": "進行中（{{by}} が開始）"
     }
   },
   "plugins": {

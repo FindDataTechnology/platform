@@ -2,8 +2,9 @@
 //
 // The `live` Playwright project targets the *deployed* public entry
 // (https://platform.finddatatech.cloud by default) instead of a locally-launched
-// `node server.js`. The old default (http://23.144.68.246:30950) went dark at
-// some point and made every live run fail as if the product were broken. These tests are read-only: they assert the deployed app
+// `node server.js`. The old default pointed at an internal NodePort that has
+// since gone dark, and keeping it made every live run fail as if the product
+// were broken (2026-11-14). These tests are read-only: they assert the deployed app
 // boots, routes resolve, the WS connects, and the embedded panels mount -
 // without writing chat history, uploading documents, or spending LLM tokens
 // (the @live-smoke chat-turn is gated behind LIVE_SMOKE=1).

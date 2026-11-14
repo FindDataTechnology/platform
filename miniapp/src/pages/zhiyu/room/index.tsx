@@ -45,6 +45,7 @@ import {
   joinMeeting,
   endMeeting,
   getMeeting,
+  getOpenMeeting,
   type ZhiyuMeeting,
   type ZhiyuMeetingView,
   type ZhiyuMemberRow,
@@ -94,6 +95,25 @@ export default function ZhiyuRoomPage() {
     } catch (err) {
       setLoadError((err as Error).message || "读取房间失败");
     }
+  }, [roomId]);
+
+  // 打开页面时先看这间房有没有正在进行的会议（add-meeting-discovery）。
+  // 没有这一步，会议只有「在本页创建它的人」能看见——第二个人进房看不到，
+  // 手机上也就永远点不到「加入」。发现失败不阻塞：仍可发起新会议。
+  useEffect(() => {
+    let alive = true;
+    getOpenMeeting(roomId)
+      .then((out) => {
+        if (!alive || !out.meeting) return;
+        setMeeting(out.meeting);
+        return getMeeting(out.meeting.id).then((v) => {
+          if (alive) setMeetingView(v);
+        });
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
   }, [roomId]);
 
   useEffect(() => {
