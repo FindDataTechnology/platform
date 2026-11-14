@@ -4,12 +4,12 @@
 规定壹座侧如何展示词元的 `pricing`（峰谷价）与 `capacity`（观测吞吐）两个字段。
 前者回答「现在跑贵不贵、什么时候便宜」，后者回答「这把 key 实测能扛多少、失败率多高」。
 
-这两行的**可依赖语义**由 `openspec/changes/add-ciyuan-capability-contract` 的
-`ciyuan-capability-endpoint` 定义（含五条禁止推断），本 spec 只约束**展示行为**，
+这两行的**可依赖语义**由本仓 `openspec/specs/ciyuan-capability-endpoint/spec.md` 定义
+（含五条禁止推断；2026-11-14 由 change `add-ciyuan-capability-contract` 归档落为正式规格），本 spec 只约束**展示行为**，
 不重新定义字段含义、不改动生产者的推导口径。
 
-> 消费者接入义务的归属：`add-ciyuan-capability-contract` 的 tasks 3.2/3.3 明确
-> 「各自在独立 change 内完成」。本条即 3.3 之外的第二类消费面（展示），
+> 消费者接入义务的归属：`openspec/changes/archive/2026-11-14-add-ciyuan-capability-contract/tasks.md`
+> 的 3.2/3.3 明确「各自在独立 change 内完成」。本条即 3.3 之外的第二类消费面（展示），
 > 实现落在 `lib/ciyuan-capabilities.js` 与 `server/routes/ciyuan-account.js`。
 
 ## Requirements
