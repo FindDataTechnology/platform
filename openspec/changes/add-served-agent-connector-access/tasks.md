@@ -38,9 +38,10 @@
 
 ## 5. 使用面如实呈现
 
-- [ ] 5.1 匿名访客回合显示「本次以部署者身份执行」。（工具侧 render 已做：`connector_call` 的返回文案区分 `as the visitor` / `no connector identity` / `no visitor on this turn`；对话面提示未做。）
-- [ ] 5.2 未登记身份显示「先在连接器登录一次」并带入口。（`SERVICE_IDENTITY_HINTS.actor_unregistered` 已是该文案，缺 UI 入口与深链。）
-- [ ] 5.3 五语文案一次做齐（en/es/fr/ja/zh-CN）。验证：`npm run check:locales`。
+- [x] 5.1a **模型侧**已如实：`connector_call` 的返回文案区分三态——`as the visitor` / `as the deployer (this visitor has no connector identity)` / `as the deployer (no visitor on this turn)`。拒绝时第一行是「The connector call was not made: <hint>」，不是成功口吻。验证：`scripts/test-connector-tools.mjs` 2.3/2.4。
+- [ ] 5.1b **访客侧横幅**（未做）：要显示「本次以部署者身份执行」，需要一个回合级的执行方式信号从 runner 回到门面（现在流里只有增量文本与 ask 事件，没有「本回合的连接器调用以谁的身份跑」这一条）。这不是文案问题而是通道问题，属独立一片。
+- [ ] 5.2 未登记身份显示「先在连接器登录一次」并带入口。（`SERVICE_IDENTITY_HINTS.actor_unregistered` 已是该文案，并经 `hint` 字段传到工具结果；缺的是对话页的入口与深链——依赖 5.1b 同一条通道。）
+- [ ] 5.3 五语文案一次做齐（en/es/fr/ja/zh-CN）。**实测不适用本仓**：`fd-wanxing/wanxing-web` 没有 i18n 框架，对话页文案是中文硬编码（如 `约 ${n} 回合` 直接写在 `ChatView.jsx`）。本条原是按壹座（paas，有 5 个 locale）写的；若 5.1b 落在壹座侧才需要它，落在 wanxing-web 则不需要。
 
 ## 6. 验收
 
