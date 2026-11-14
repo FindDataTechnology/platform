@@ -596,6 +596,15 @@ const ALLOWED = [
     paths: ["scripts/test-product-intro-seed.mjs"],
     why: "the file's own FORBIDDEN table spells out the very words it scans for (fd-craw-private / registry_token / corpSecret / session-secret), so the regex literals match themselves. The scanned *text* is clean; exempting the table keeps the gate honest instead of teaching people to bypass it.",
   },
+  {
+    // 2026-11-14: the publisher and the seed step must NAME the things they
+    // refuse/protect (a FORBIDDEN table, an "don't run git here, it pushed
+    // DEPLOY.md to the mirror" explanation). The shipped *code* contains no
+    // internal facts — only the literals it scans for.
+    label: "self-scanning guard tables",
+    paths: ["scripts/publish-image-mirror.mjs", "scripts/seed-mirror-workflows.mjs"],
+    why: "publish-image-mirror.mjs validates a snapshot against FORBIDDEN patterns (tailnet IPs, node names, internal registries, private repo names, DEPLOY.md/Jenkinsfile), and seed-mirror-workflows.mjs explains the 2026-11-14 leak by naming what leaked. The literals are the predicate; exempting the predicate is what makes the gate run at all.",
+  },
 ];
 
 // Any match in any snapshot text file fails the build. Patterns are
