@@ -48,10 +48,14 @@ import {
   getOpenMeeting,
   type ZhiyuMeeting,
   type ZhiyuMeetingView,
+  type ZhiyuMeetingParticipant,
   type ZhiyuMemberRow,
   type ZhiyuRoomSummary,
 } from "@/lib/zhiyu-api";
 import { taroRecorder, uploadTake, type MiniTake } from "@/lib/recorder-taro";
+import { authHeaders } from "@/lib/auth";
+import { baseUrl } from "@/lib/config";
+import { CaptureEntry } from "@/components/CaptureEntry";
 
 /** The web-only surfaces this page hands off instead of implementing (5.1). */
 const HANDOFFS: { purpose: string; label: string }[] = [
@@ -72,6 +76,15 @@ export default function ZhiyuRoomPage() {
   // 看这一场谁在、哪一路还没结束。重交互仍留在 web。
   const [meeting, setMeeting] = useState<ZhiyuMeeting | null>(null);
   const [meetingView, setMeetingView] = useState<ZhiyuMeetingView | null>(null);
+  // 「记录我这一路」(meeting-capture-client-wiring, D4): the card gives the entry,
+  // the capture lane still owns recording. Off by default so the room page does
+  // not grow a recorder nobody asked for.
+  const [showMineRecorder, setShowMineRecorder] = useState(false);
+  const [voiceAvailable, setVoiceAvailable] = useState(false);
+  // 我在这一场里的那一路（null = 我还没加入）。服务端只给「已加入」的人绑定，
+  // 所以入口也据此显示——不拿「会议开着」冒充「我加入了」。
+  const [mine, setMine] = useState<ZhiyuMeetingParticipant | null>(null);
+  const mineBound = mine?.captureId != null;
   const [handoffNote, setHandoffNote] = useState<string | null>(null);
 
   const screenRef = useRef(screen);
@@ -97,6 +110,22 @@ export default function ZhiyuRoomPage() {
     }
   }, [roomId]);
 
+  // The capture lane is gated on the SERVER's answer, exactly like the
+  // composer: a deployment with the lane off must show no 「记录我这一路」entry.
+  useEffect(() => {
+    let alive = true;
+    Taro.request({ url: `${baseUrl()}/api/voice/status`, header: authHeaders() })
+      .then((res) => {
+        if (alive) setVoiceAvailable(Boolean((res.data as { available?: boolean })?.available));
+      })
+      .catch(() => {
+        if (alive) setVoiceAvailable(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
   // 打开页面时先看这间房有没有正在进行的会议（add-meeting-discovery）。
   // 没有这一步，会议只有「在本页创建它的人」能看见——第二个人进房看不到，
   // 手机上也就永远点不到「加入」。发现失败不阻塞：仍可发起新会议。
@@ -106,6 +135,7 @@ export default function ZhiyuRoomPage() {
       .then((out) => {
         if (!alive || !out.meeting) return;
         setMeeting(out.meeting);
+        setMine(out.participant ?? null);
         return getMeeting(out.meeting.id).then((v) => {
           if (alive) setMeetingView(v);
         });
@@ -371,7 +401,9 @@ export default function ZhiyuRoomPage() {
               void (async () => {
                 try {
                   await joinMeeting(meeting.id);
-                  setMeetingView(await getMeeting(meeting.id));
+                  const view = await getMeeting(meeting.id);
+                  setMeetingView(view);
+                  setMine(view.participants.find((p) => p.state !== "abandoned") ?? null);
                 } catch (err) {
                   setLoadError((err as Error).message);
                 }
@@ -380,6 +412,17 @@ export default function ZhiyuRoomPage() {
             style={{ fontSize: "12px", color: "#2563eb" }}
           >
             加入（认领我这一路）
+          </Text>
+        )}
+        {/* 记录我这一路：入口只在「我已加入」时出现——服务端会拒绝给没加入的人绑定
+            （409 not_joined），一个有把握不可点的入口比没有更坏。 */}
+        {meeting && meeting.status === "open" && mine !== null && voiceAvailable && (
+          <Text
+            data-testid="mp-zy-meeting-record-mine"
+            onClick={() => setShowMineRecorder(true)}
+            style={{ fontSize: "12px", color: "#4f46e5" }}
+          >
+            {mineBound ? "本路已绑定 · 继续记录这一路" : "记录我这一路"}
           </Text>
         )}
         {meeting && meeting.status === "open" && (
@@ -401,6 +444,21 @@ export default function ZhiyuRoomPage() {
           </Text>
         )}
       </View>
+      {/* 会议模式下采集车道的挂载点（meeting-capture-client-wiring D4）：
+          面板只给入口，录音/分片/重试仍归采集车道，这里不复制任何录音 UI。 */}
+      {showMineRecorder && meeting && (
+        <View style={{ padding: "0 16px 8px" }}>
+          <CaptureEntry
+            available={voiceAvailable}
+            meetingId={meeting.id}
+            meetingRoomId={meeting.roomId}
+            onActiveChange={(active) => {
+              if (!active) setShowMineRecorder(false);
+            }}
+          />
+        </View>
+      )}
+
       {meetingView && (
         <Text data-testid="mp-zy-meeting-view" style={{ padding: "0 16px 8px", fontSize: "12px", color: "#888" }}>
           在场 {meetingView.participants.length} 人 · 已入房 {meetingView.delivered} 条 · 待确认{" "}

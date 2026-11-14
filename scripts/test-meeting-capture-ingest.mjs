@@ -80,6 +80,45 @@ async function boot() {
 
 const ingestPath = (roomId) => `/api/zhiyu/capture-ingest/rooms/${roomId}/messages`;
 
+// ── the bind face (meeting-capture-client-wiring, 5.3) ──────────────────────
+//
+// The ingest cases above authenticate with the gateway secret; the bind face is
+// a *user* endpoint and goes through `authorize`, so it needs an actor. This is
+// the same room/seat fixture, booted with a header-based resolver.
+async function bootUser() {
+  const app = express();
+  app.use(express.json());
+  const zhiyu = registerZhiyuRoutes(app, {
+    dataRoot: `/tmp/zym-bind-${Date.now()}-${Math.random().toString(16).slice(2)}`,
+    resolveUser: (req) => (req.headers["x-user"] ? { email: String(req.headers["x-user"]), groups: [] } : null),
+    rejectUnauthenticated: (_req, res) => res.status(401).json({ error: "auth" }),
+    env: {},
+    secret: SECRET,
+    webDist: null,
+    callAgent: async () => ({ text: "（答复）" }),
+    settleTurn: null,
+    startTimers: false,
+    voiceRoute: createVoiceRoute(),
+  });
+  const srv = createServer(app);
+  await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  const store = zhiyu.store;
+  const room = store.roomCreate({ title: "会议房", ownerEmail: "a@x" });
+  store.memberAdd({ roomId: room.id, kind: "user", ref: "a@x", display: "张三" });
+  store.memberAdd({ roomId: room.id, kind: "user", ref: "b@x", display: "李四" });
+
+  const call = async (method, path, body, user = "a@x") => {
+    const r = await fetch(`${base}${path}`, {
+      method,
+      headers: { "content-type": "application/json", "x-user": user },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    return { status: r.status, body: await r.json().catch(() => null) };
+  };
+  return { store, room, call, close: () => srv.close() };
+}
+
 // ── 3.1 the four refusals ───────────────────────────────────────────────────
 test("3.1 unknown meeting / ended meeting / non-member / not-joined are refused, and nothing is written", async () => {
   const t = await boot();
@@ -165,6 +204,53 @@ test("3.2 without meetingId the meeting tables are never consulted", async () =>
     assert.equal(ok.status, 200, JSON.stringify(ok.body));
     assert.equal(ok.body.delivered[0].decision.basis, "attribution");
     assert.deepEqual(t.woken, [t.seatA.ref]);
+  } finally {
+    t.close();
+  }
+});
+
+// ── 5.3 bind face: joining is the evidence, and a refusal writes nothing ─────
+test("5.3 an un-joined caller's bind is refused (409 not_joined) and the room gains no row", async () => {
+  const t = await bootUser();
+  try {
+    const opened = await t.call("POST", `/api/zhiyu/rooms/${t.room.id}/meetings`, { title: "双人会议" });
+    assert.equal(opened.status, 201, JSON.stringify(opened.body));
+    const mid = opened.body.meeting.id;
+
+    const joined = await t.call("POST", `/api/zhiyu/meetings/${mid}/join`, {});
+    assert.equal(joined.status, 200, JSON.stringify(joined.body));
+
+    // The green branch first: without it, a route that 409s EVERY caller would
+    // look exactly like a correct refusal (the criteria could be reversed).
+    const okBind = await t.call("POST", `/api/zhiyu/meetings/${mid}/capture`, { captureId: "cap_a" });
+    assert.equal(okBind.status, 200, JSON.stringify(okBind.body));
+    assert.equal(okBind.body.participant.captureId, "cap_a");
+
+    const before = t.store.messagesAfter(t.room.id, 0, { limit: 500 }).length;
+
+    // b@x is a real room member but never joined THIS meeting. Binding says
+    // "this stream is my seat", so the server wants the join, not the room seat.
+    const refused = await t.call("POST", `/api/zhiyu/meetings/${mid}/capture`, { captureId: "cap_b" }, "b@x");
+    assert.equal(refused.status, 409, JSON.stringify(refused.body));
+    assert.equal(refused.body.code, "not_joined");
+
+    // And "refused" means refused: no participant row was invented for b, and
+    // nothing landed in the room.
+    const parts = t.store.meetingParticipants(mid);
+    assert.equal(parts.some((p) => p.memberRef === "b@x"), false, "被拒的调用者不得凭空得到一路");
+    assert.equal(parts.find((p) => p.memberRef === "a@x").captureId, "cap_a", "别人的绑定不受影响");
+    assert.equal(
+      t.store.messagesAfter(t.room.id, 0, { limit: 500 }).length,
+      before,
+      "被拒的绑定一条行都不写",
+    );
+
+    // Rebinding is idempotent (the client retries it on every start): the same
+    // participant row is updated, no second row appears.
+    const rebind = await t.call("POST", `/api/zhiyu/meetings/${mid}/capture`, { captureId: "cap_a2" });
+    assert.equal(rebind.status, 200, JSON.stringify(rebind.body));
+    assert.equal(rebind.body.participant.captureId, "cap_a2");
+    assert.equal(t.store.meetingParticipants(mid).length, parts.length, "重复绑定不新增参与行");
   } finally {
     t.close();
   }

@@ -3934,7 +3934,18 @@
       "streamAbandoned": "Descartado",
       "joined": "Ya estás en tu canal",
       "running": "En curso (abierta por {{by}})"
-    }
+    ,
+      "recordMine": "Grabar mi canal",
+      "recordMineBound": "Canal vinculado · seguir grabando",
+      "boundMine": "Vinculado a esta reunión",
+      "bindFailed": "La grabación empezó, pero este canal no se pudo vincular a la reunión (no se enviará a nadie)",
+      "sendTitle": "Enviar a esta reunión",
+      "sendBody": "¿Enviar esta grabación a la sala de la reunión?",
+      "send": "Enviar",
+      "sendLater": "Ahora no",
+      "sendSkipped": "Se conservó la grabación; no se envió nada a la sala",
+      "sent": "Enviado a esta reunión",
+      "sendFailed": "No se pudo enviar a la sala; puedes enviarla desde la web"}
   },
   "plugins": {
     "title": "Complementos",

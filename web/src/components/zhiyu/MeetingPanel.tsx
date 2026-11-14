@@ -59,7 +59,19 @@ async function jcall<T>(method: string, path: string, body?: unknown): Promise<T
   return data as T;
 }
 
-export function MeetingPanel({ roomId, onError }: { roomId: string; onError?: (msg: string) => void }) {
+export function MeetingPanel({
+  roomId,
+  onError,
+  onRecordMine,
+}: {
+  roomId: string;
+  onError?: (msg: string) => void;
+  /** Opens the capture lane in meeting mode for MY seat
+   *  (openspec: meeting-capture-client-wiring, D4). The panel deliberately does
+   *  not embed a recorder: a second implementation of slicing/retry would drift
+   *  from the capture lane, and the lane already knows how to do it. */
+  onRecordMine?: (ctx: { meetingId: string; roomId: string }) => void;
+}) {
   const { t } = useTranslation();
   const [meeting, setMeeting] = useState<MeetingRow | null>(null);
   const [view, setView] = useState<MeetingView | null>(null);
@@ -196,9 +208,24 @@ export function MeetingPanel({ roomId, onError }: { roomId: string; onError?: (m
               {t("zhiyu.meeting.running", { by: meeting.ownerEmail })}
             </span>
             {mine ? (
-              <span className="text-xs text-muted-foreground" data-testid="zhiyu-meeting-joined">
-                {t("zhiyu.meeting.joined")}
-              </span>
+              <>
+                <span className="text-xs text-muted-foreground" data-testid="zhiyu-meeting-joined">
+                  {t("zhiyu.meeting.joined")}
+                </span>
+                {/* Only after joining: a stream belongs to a participant, and
+                    the server refuses to bind one that never joined (409). */}
+                {onRecordMine && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => onRecordMine({ meetingId: meeting.id, roomId })}
+                    data-testid="zhiyu-meeting-record-mine"
+                  >
+                    {t("zhiyu.meeting.recordMine")}
+                  </Button>
+                )}
+              </>
             ) : (
               <Button size="sm" disabled={busy} onClick={() => void join()} data-testid="zhiyu-meeting-join">
                 {t("zhiyu.meeting.join")}

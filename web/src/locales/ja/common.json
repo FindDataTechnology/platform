@@ -3934,7 +3934,18 @@
       "streamAbandoned": "破棄済み",
       "joined": "参加済み（あなたの系統）",
       "running": "進行中（{{by}} が開始）"
-    }
+    ,
+      "recordMine": "自分の音声を録音",
+      "recordMineBound": "紐付け済み・録音を続ける",
+      "boundMine": "この会議に紐付けました",
+      "bindFailed": "録音は開始しましたが、この音声を会議に紐付けできませんでした（誰にも配信されません）",
+      "sendTitle": "この会議に送る",
+      "sendBody": "この録音を会議ルームに送りますか？",
+      "send": "送る",
+      "sendLater": "今はしない",
+      "sendSkipped": "録音は保持しました。ルームには送っていません",
+      "sent": "この会議に送りました",
+      "sendFailed": "会議ルームに送れませんでした。web から手動で送れます"}
   },
   "plugins": {
     "title": "プラグイン",
