@@ -1615,7 +1615,24 @@ async function runExecutionTurn(t, turnFn) {
     const result = await turnFn(effective, { turnTimeoutMs: resolveBudgetFor(effective) });
     finishExecution(t, startTime, result);
   } catch (err) {
-    finishExecution(t, startTime, { ok: false, error: err?.message || String(err), interrupted: err?.interrupted === true });
+    // Carry the executor's OWN verdict on why it stopped. `collectTurn` rejects a
+    // budget soft stop with `err.earlyStop = true` + `err.detail.budgetSoftStop =
+    // true` and says in as many words that "this round never got its budget" and
+    // "this round was stopped on purpose to salvage it" are different operator
+    // stories — but this catch used to forward only the message, so that verdict
+    // died here and the record could not tell them apart (measured 2026-11-14:
+    // 8 live tasks whose last rounds read as plain failures).
+    finishExecution(t, startTime, {
+      ok: false,
+      error: err?.message || String(err),
+      interrupted: err?.interrupted === true,
+      ...(err?.earlyStop === true ? { earlyStop: true } : {}),
+      ...(err?.detail?.budgetSoftStop === true ? { budgetSoftStop: true } : {}),
+      // 结构化溢出判定（`contextPressureDetail` 产出）。转发它是为了让「下一轮换会话」
+      // 的判据读事实而不是读人话 —— 见 finishExecution 里 overflowed 那段注释。
+      ...(err?.detail?.overflow === true ? { contextOverflow: true } : {}),
+      ...(err?.detail?.contextPressure === true ? { contextPressure: true } : {}),
+    });
   }
 }
 
@@ -1681,7 +1698,15 @@ function finishExecution(t, startTime, result) {
 
   // 溢出 → 下一轮必换会话（sticky，且要持久化：重启后仍然有效）。
   // 不在这里直接换 id，是因为换会话属于"开跑前"的决定（同 shouldRotateSession 的位置）。
-  if (!ok && isContextOverflowError(t.error)) t.rotateNextSession = true;
+  //
+  // 判定优先取**执行器的结构化结论**（`detail.overflow`），正则只作回退：
+  // `isContextOverflowError` 读的是人话，上游/运行时换个措辞（本地化、被包一层、
+  // 改名）换会话就静默失效 —— 而失效的后果是下一轮继续用那个已经撑爆的会话，
+  // 每轮都溢出。回退保留，是因为跨进程/老路径上仍可能只有 message。
+  // 量词要紧：`detail.contextPressure` 对「真溢出」与「压缩次数过多」都为真，
+  // 只有 `detail.overflow` 才是撑爆窗口；拿前者当溢出会多换会话。
+  const overflowed = result?.contextOverflow === true || isContextOverflowError(t.error);
+  if (!ok && overflowed) t.rotateNextSession = true;
 
   t.history.push({
     kind: HISTORY_KIND.EXECUTION,
@@ -1696,6 +1721,14 @@ function finishExecution(t, startTime, result) {
     // 不标原因的话，读面只能看到"跳过了"，分不清"平台主动不跑"还是"额度用完了"
     // ——与 superseded 不报开关是同一个病。只在这一种 skip 上写。
     ...(result?.budgetExhausted ? { skippedReason: "budget_exhausted" } : {}),
+    // 软停同族：这一轮**不是**「跑起来就错」，而是被预算在 80% 处故意停下、让收尾车道
+    // 去要一份 report。不标原因的话它与真失败逐字同形（同样的 state/success/error 形状），
+    // 读面只能对 error 文本做正则——2026-11-14 实测 8 条线上任务就是这么被算进连续失败的。
+    // 状态口径不变（仍是 failed：这轮确实没跑完），本字段只补「为什么停」。
+    ...(result?.budgetSoftStop ? { softStop: true } : {}),
+    // 同族的另一面：因上下文压力早停的轮次也把原因写下来（`detail.contextPressure`，
+    // 真溢出与压缩过多都算压力；判「要不要换会话」用的是更窄的 `detail.overflow`）。
+    ...(result?.contextPressure ? { contextPressure: true } : {}),
     // The collected assistant text (remote a2a turns and cluster digests
     // return it). The report lane reads the last a2a turn's text to build the
     // derived execution summary (agent-fleet-report-lane D4).
