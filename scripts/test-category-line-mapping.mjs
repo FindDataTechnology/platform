@@ -14,7 +14,7 @@
 //   node --test scripts/test-category-line-mapping.mjs
 
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import express from "express";
@@ -22,7 +22,13 @@ import http from "node:http";
 import { test } from "node:test";
 
 const tmp = mkdtempSync(path.join(tmpdir(), "cat-line-"));
-test.after(() => rmSync(tmp, { recursive: true, force: true }));
+// Cleanup must not race the suite: this file has a top-level `await import(...)`
+// below, and node:test runs the root context's `after` hooks when the batch
+// registered BEFORE that await completes — so a top-level `test.after()` deleted
+// `tmp` while four later tests still needed it (`ENOENT … mkdtemp <tmp>/reg-XXXXXX`).
+// Registered on process exit instead, and `seed()` recreates the dir, so the
+// helper is order-independent either way.
+process.on("exit", () => rmSync(tmp, { recursive: true, force: true }));
 
 const {
   lineOf,
@@ -133,6 +139,7 @@ function mount(reg) {
 }
 
 function seed() {
+  mkdirSync(tmp, { recursive: true }); // re-create if an early hook removed it
   const reg = createPackRegistry({ file: path.join(mkdtempSync(path.join(tmp, "reg-")), "packs.db") });
   const ids = {};
   for (const slug of ["daas", "wire", "data", "company", "custom-xyz"]) {
