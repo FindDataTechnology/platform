@@ -646,9 +646,19 @@ function catalogRosterUndelivered() {
 // one behind it.
 function flushCatalogPresetRestart({ inline = false } = {}) {
   if (!ctx.catalogPresetRestartPending) return null;
-  if (!ctx.dshBridge?.isReady?.()) return null;
+  if (!ctx.dshBridge?.isReady?.()) {
+    // Declining is not delivering: look again on our own clock (bounded), so a
+    // cell whose bridge is slow to come back still converges.
+    catalogRestartRetry.noteDeferred("bridge not ready");
+    return null;
+  }
   const busy = () => (ctx.runtimeBusy ? ctx.runtimeBusy() : ctx.isStreaming);
-  if (busy()) return null;
+  if (busy()) {
+    // Same for a busy runtime: the transition we are waiting for may never come
+    // (the measured shape: "declined: busy" twice, then silence).
+    catalogRestartRetry.noteDeferred("busy");
+    return null;
+  }
   ctx.catalogPresetRestartPending = false;
   const reserve = () => ctx.reserveRuntime?.("catalog-presets") ?? (() => {});
   let release = reserve();

@@ -26,13 +26,17 @@ import express from "express";
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "user-questions-host-"));
 process.env.DB_PATH = path.join(tmpRoot, "app.db");
 delete process.env.BOTS_ALLOW_TOOLS;
-// A short ask window keeps the suite fast — but not so short that a loaded CI
-// runner can expire it between two deliveries. At 150ms the retry test
-// ("three unrecognized replies") lost the race on GitHub Actions: the window
-// expired after the second reply, the ask auto-cancelled, and the assertion
-// read answered.length === 1 where it expected 0. The window bounds how long a
-// human may take to answer, so three test replies must all fit inside it.
-process.env.BOTS_ASK_WAIT_MS = "3000";
+// Short ask window so the expiry case runs in about a second — but wide enough
+// that the three-reply case cannot expire it while its own HTTP round trips are
+// still in flight. The window is armed when the ask notification arrives, and
+// every inbound reply costs a full POST + dispatch: measured 2026-11-14, a
+// healthy run puts the third reply at ~90ms, and the failing one spent 124ms on
+// the *second* — at 150ms that left ~55ms of slack, roughly one message of
+// budget, so a loaded machine cancelled the ask mid-retry and the case reported
+// `1 !== 0 re-prompts` (2/12 isolated runs). 900ms is ~10x the measured
+// per-message cost without making the expiry case slow.
+const ASK_WAIT_MS = 900;
+process.env.BOTS_ASK_WAIT_MS = String(ASK_WAIT_MS);
 
 const db = await import("../db.js");
 const bots = await import("../server/bots.js");
@@ -158,6 +162,18 @@ const update = (chatId, text) => ({
 const deliver = async (bot, chatId, text) => {
   await postJson(`/api/bots/webhook/${bot.id}/${bot.secret || bot.webhookUrl.split("/").pop()}`, update(chatId, text));
   await new Promise((r) => setTimeout(r, 25));
+};
+
+// Wait for a condition instead of sleeping a fixed amount. The expiry case has
+// to observe the product's own window timer firing, and a hard-coded sleep
+// turns every slowdown into a red that says nothing about the code.
+const waitFor = async (predicate, label, timeoutMs = 5000) => {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (predicate()) return;
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  assert.fail(`timed out after ${timeoutMs}ms waiting for ${label}`);
 };
 
 const askNotif = (sessionId, askId = "a-1") => ({
@@ -302,12 +318,11 @@ test("wait-window expiry cancels the ask and the turn concludes normally", async
   answered.length = 0;
   const bot = await makeBot("ask-expiry");
   await deliver(bot, 7005, "帮我看下");
-  // No reply at all — the window (BOTS_ASK_WAIT_MS=3000) expires.
-  await new Promise((r) => setTimeout(r, 3300));
-  assert.equal(answered.length, 1);
+  // No reply at all — the product's own window must expire it.
+  await waitFor(() => answered.length === 1, "the wait window to expire", ASK_WAIT_MS + 2000);
   assert.equal(answered[0].cancelled, true);
   assert.ok(sent.some((s) => s.text.includes("等待超时")), "expiry noticed in the chat");
-  assert.equal(ctx.sessionCollectors.size, 0, "turn concluded");
+  await waitFor(() => ctx.sessionCollectors.size === 0, "the turn to conclude", 2000);
 });
 
 test("the no-tools posture does not withhold an ask turn's reply", async () => {

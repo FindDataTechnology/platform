@@ -1181,6 +1181,14 @@ class StormWindowBridge extends FakeBridge {
   constructor(params) {
     super(params);
     this.cancelCalls = [];
+    // The release handshake must exist BEFORE the prompt runs. It used to be armed
+    // at the end of prompt(), and the test releases as soon as it sees the early-stop
+    // cancel — which can arrive while the four-compaction loop is still running.
+    // `this.release?.()` then silently did nothing (optional call on undefined), the
+    // prompt waited forever, the round never settled, and the case failed about half
+    // the time in isolation (measured 2026-11-14: 7/12). A deferred makes the
+    // handshake order-independent: a release that happened early still releases it.
+    this.released = new Promise((resolve) => { this.release = resolve; });
   }
   cancelSession(sessionId) {
     this.cancelCalls.push(sessionId);
@@ -1197,7 +1205,7 @@ class StormWindowBridge extends FakeBridge {
       this.emitFor(sessionId, { type: "compaction/start", data: {} });
       await new Promise((r) => setTimeout(r, 5));
     }
-    await new Promise((resolve) => { this.release = resolve; });
+    await this.released;
     this.emit({ method: "session.status", params: { sessionId, status: "idle" } });
   }
 }
