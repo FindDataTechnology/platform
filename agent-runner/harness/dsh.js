@@ -83,7 +83,11 @@ export class DshHarnessAdapter {
   // runtime's `matterCall/send` notifications — the manager wires it ONLY for
   // facade descriptors, with the deployment identity baked in. Absent → the
   // call is declined not-configured, never silently dropped.
-  constructor({ key, spawnSpec, clientFactory, log = console, onNotify = null, onMatter = null, onExit = null, podMembers = null, budgetCancelGraceMs = 10_000, turnTimeoutMs = 180_000, budgetLabel = null, askGraceMs = Number(process.env.SERVING_ASK_GRACE_MS) || 20_000, initRetries = INIT_RETRIES }) {
+  // `onConnectorCall` (add-served-agent-connector-access D2): the same contract
+  // for `connectorCall/send`. Who the call runs as is the platform's decision,
+  // not this adapter's — the manager forwards the turn's visitor scope and the
+  // platform answers with the outcome or the reason it refused.
+  constructor({ key, spawnSpec, clientFactory, log = console, onNotify = null, onMatter = null, onConnectorCall = null, onExit = null, podMembers = null, budgetCancelGraceMs = 10_000, turnTimeoutMs = 180_000, budgetLabel = null, askGraceMs = Number(process.env.SERVING_ASK_GRACE_MS) || 20_000, initRetries = INIT_RETRIES }) {
     this.name = "dsh";
     this.key = key;
     this.spawnSpec = spawnSpec; // { profile, patchPaths, cwd, env, provider, model, presetId, version }
@@ -91,6 +95,7 @@ export class DshHarnessAdapter {
     this.log = log;
     this.onNotify = onNotify;
     this.onMatter = onMatter;
+    this.onConnectorCall = onConnectorCall;
     this.onExit = onExit;
     this.podMembers = podMembers;
     this.budgetCancelGraceMs = budgetCancelGraceMs;
@@ -287,6 +292,14 @@ export class DshHarnessAdapter {
         this.#handleMatter(notif.params ?? {});
         continue;
       }
+      // Mediated connector access (add-served-agent-connector-access D2): the
+      // facade child's connector_call sends `connectorCall/send` up; the host
+      // forwards it to the platform, which decides who this turn runs as, and
+      // answers with `connectorCall/result` — the same two-direction contract.
+      if (notif?.method === "connectorCall/send") {
+        this.#handleConnectorCall(notif.params ?? {});
+        continue;
+      }
       const sid = notif?.params?.sessionId;
       const collector = sid ? this.#collectors.get(sid) : null;
       if (collector) {
@@ -340,6 +353,28 @@ export class DshHarnessAdapter {
       await this.client?.request?.("matterCall/result", { callId, ...result });
     } catch (e) {
       this.log.warn(`[agent-runner:${this.key}] matter result could not reach the child: ${e?.message || e}`);
+    }
+  }
+
+  // Mediated connector call, same contract as #handleMatter: the host owns the
+  // executor, the child only named a binding and a tool. A refusal is an
+  // ordinary result — it travels back with its code and hint so the model can
+  // tell the visitor who has to fix what, instead of inventing a story.
+  async #handleConnectorCall(params) {
+    let result;
+    try {
+      result = this.onConnectorCall
+        ? await this.onConnectorCall({ op: params.op, args: params.args })
+        : { ok: false, reason: "not-configured", message: "connector access is not configured on this deployment" };
+    } catch (e) {
+      result = { ok: false, reason: "forward-failed", message: `the connector call could not be forwarded: ${e?.message || e}` };
+    }
+    const callId = typeof params.callId === "string" ? params.callId : null;
+    if (!callId) return;
+    try {
+      await this.client?.request?.("connectorCall/result", { callId, ...result });
+    } catch (e) {
+      this.log.warn(`[agent-runner:${this.key}] connector result could not reach the child: ${e?.message || e}`);
     }
   }
 

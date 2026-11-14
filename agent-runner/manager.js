@@ -87,6 +87,7 @@ import { DshHarnessAdapter } from "./harness/dsh.js";
 import { createHarnessRegistry, DEFAULT_HARNESS } from "./harness/registry.js";
 import { createNotifier } from "./notify.js";
 import { createMatters } from "./matters.js";
+import { createConnectorActions } from "./connector-actions.js";
 import { maskSecretRef, resolveAgentPort } from "../lib/agent-serving.js";
 import { createAgentApp } from "./a2a.js";
 
@@ -175,6 +176,11 @@ export class ChildManager {
     // Matters plane (add-matter-threads D3): the facade receptions' escalation
     // executor — per-agent OPEN bucket, facet internal route, len-only audit.
     this.matters = createMatters({ config, log, now });
+    // Connector mediation egress (add-served-agent-connector-access D2): the
+    // facade receptions' connector_call forwarder. The platform — not this
+    // runner — decides who each call runs as; this only carries the turn's
+    // visitor scope and the platform's answer.
+    this.connectorActions = createConnectorActions({ config, log });
     // Billing-gate probe transport (add-billing-failure-parking D1): injected
     // in tests; production uses global fetch.
     this.probeFetchImpl = probeFetchImpl ?? null;
@@ -1458,7 +1464,12 @@ export class ChildManager {
         }
       }
     }
-    const mcpServers = connectorBindingEntries(descriptor.connector_bindings, secretValues).concat(
+    const mcpServers = connectorBindingEntries(descriptor.connector_bindings, secretValues, {
+      // A served agent's turns belong to its visitors, so its connector access is
+      // mediated per turn rather than pinned to the deployer's token
+      // (add-served-agent-connector-access D1/D2).
+      facade: Boolean(descriptor.facade),
+    }).concat(
       (descriptor.mcpServers ?? []).map((name) =>
         mcpEntry(name, { url: this.registryClient.mcpUrlFor(name), token: config.mcpToken }),
       ),
@@ -1586,6 +1597,26 @@ export class ChildManager {
               }
               return out;
             },
+          }
+        : {}),
+      // Connector mediation (add-served-agent-connector-access D2): facade-gated,
+      // same closure contract as onMatter. The turn's visitor scope is read HERE,
+      // at call time, so one child serving many visitors never crosses identities.
+      // The platform decides what that scope means; an unregistered one is
+      // refused there, never quietly downgraded to the deployer.
+      ...(descriptor.facade
+        ? {
+            onConnectorCall: async (payload) =>
+              this.connectorActions.handle({
+                packId: descriptor.packId,
+                agentId: descriptor.agentId,
+                agent: key,
+                agentPath: descriptor.agent_path ?? null,
+                bindings: descriptor.connector_bindings ?? [],
+                op: payload?.op,
+                args: payload?.args,
+                scope: this.activeSessions.get(`${key}\u0000scope`) ?? null,
+              }),
           }
         : {}),
       onExit,
@@ -1756,6 +1787,23 @@ export class ChildManager {
               }
               return out;
             },
+          }
+        : {}),
+      // Connector mediation (add-served-agent-connector-access D2): facade-gated,
+      // same closure contract as the solo spawn site above.
+      ...(descriptor.facade
+        ? {
+            onConnectorCall: async (payload) =>
+              this.connectorActions.handle({
+                packId: descriptor.packId,
+                agentId: descriptor.agentId,
+                agent: key,
+                agentPath: descriptor.agent_path ?? null,
+                bindings: descriptor.connector_bindings ?? [],
+                op: payload?.op,
+                args: payload?.args,
+                scope: this.activeSessions.get(`${key}\u0000scope`) ?? null,
+              }),
           }
         : {}),
       onExit,

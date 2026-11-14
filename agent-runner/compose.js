@@ -38,6 +38,7 @@ import {
   writeToolFilterPatch,
   writeServingQuestionsPatch,
   writeMattersPatch,
+  writeConnectorPatch,
   writeToolFacePatch,
 } from "../dsh-profile.js";
 // The deploy gate's shape definition, re-checked here before pinning
@@ -253,6 +254,16 @@ export async function materializeAgentHome({ homeRoot, agentKey, entry, skillCon
   if (descriptor.facade) {
     const mattersPatchPath = writeMattersPatch({ dirs: { dshHome: home, profileName: "platform" } });
     if (mattersPatchPath) patchPaths.push(mattersPatchPath);
+
+    // 3d'. Connector overlay (add-served-agent-connector-access D2): swaps the
+    //      matters row for its connector subclass, adding connector_bindings /
+    //      connector_call. Same gate and same reason as matters — a served
+    //      agent's connector calls must run as the visitor, so the static MCP
+    //      rows are gone (connectorBindingEntries' facade gate) and this row is
+    //      the only connector surface the child has. LAST, for the same reason
+    //      matters is: it disables the row the previous overlay inserted.
+    const connectorPatchPath = writeConnectorPatch({ dirs: { dshHome: home, profileName: "platform" } });
+    if (connectorPatchPath) patchPaths.push(connectorPatchPath);
   }
 
   // 3e. Tool-face overlay (add-serving-tool-face D1): the contract's declared
@@ -407,8 +418,20 @@ export function applyDeploymentSecrets(home, secrets) {
  * so a binding whose secret is missing is SKIPPED rather than emitted
  * unauthenticated — an unauthenticated connector row would fail at call time,
  * which is worse than an agent simply not offering that tool.
+ *
+ * `facade: true` returns NO rows, always (add-served-agent-connector-access D1).
+ * A static row authenticates the DEPLOYER for every turn, and a served agent's
+ * turns belong to other people — the row would make "the visitor asked" look
+ * like "the deployer did". Facade access is mediated per turn instead
+ * (lib/connector-mediation.js). The gate lives HERE rather than at the call
+ * site so no future caller can reintroduce the row by forgetting a flag.
+ *
+ * Measured at the time of writing: no facade pack declares connector_bindings,
+ * so this branch changes no deployment's output today — it fixes the invariant
+ * before the first one does.
  */
-export function connectorBindingEntries(connectorBindings, secretValues) {
+export function connectorBindingEntries(connectorBindings, secretValues, { facade = false } = {}) {
+  if (facade) return [];
   const rows = Array.isArray(connectorBindings) ? connectorBindings : [];
   const values = secretValues && typeof secretValues === "object" ? secretValues : {};
   const entries = [];

@@ -2561,6 +2561,11 @@ export function registerPackRoutes(app, {
             secretRefs[granted.agentId][granted.name] = `sec_${id}_${granted.agentId}_${granted.name}`;
             connectorBindings[granted.agentId] ??= [];
             connectorBindings[granted.agentId].push({
+              // The declaration's key, carried to the descriptor so a MEDIATED
+              // call can name the binding the agent asked for
+              // (add-served-agent-connector-access D2). The runner never sees
+              // the token for this row on a facade child — the platform holds it.
+              key: granted.bindingKey,
               // Same definition that names the cell-side row (mcp-client's
               // serverName alphabet is [A-Za-z0-9_-]{1,32} — see connector-bindings).
               serverName: connectorBindingsModule.bindingServerName(`${id}:${granted.bindingKey}`),
