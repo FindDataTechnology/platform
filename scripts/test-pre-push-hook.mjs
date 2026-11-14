@@ -117,8 +117,15 @@ check("visibility 'internal': a branch ref is refused", () => {
 });
 
 // ── Scope: only GitHub candidates are judged at all ────────────────────────
+// The fixture is a SYNTHETIC gitee URL on purpose. The hook's `case` only
+// gates the four platform repo URLs; anything else falls straight through to
+// "not gated", so the assertion below depends solely on "this is not one of
+// those repos" — never on which private repo it names. The real name that used
+// to sit here made the public-surface snapshot gate fail
+// (`forbidden patterns: [private repo name]`, 2026-11-14), and the gate is
+// right: this file ships publicly. Do not "restore" the real remote.
 check("a private-source remote is never gated, even with gh broken", () => {
-  const r = runHook({ url: "git@gitee.com:FindDataTechnology/fd-craw-private.git", visibility: null });
+  const r = runHook({ url: "git@gitee.com:example-org/private-mirror.git", visibility: null });
   assert.equal(r.status, 0);
 });
 
