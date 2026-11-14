@@ -36,6 +36,18 @@ import { decideLineExchange, enabledLines, lineSigningKey, verifyLineToken, LINE
 /** 车道的子路径前缀：线自己的 `/mcp`（或任意路径）拼在这后面。 */
 export const LINE_PROXY_SUFFIX = "/proxy";
 
+//: MCP streamable-http 的会话握手头，**双向都要过**。缺任何一个方向，客户端的形状就是
+//: 「initialize 200、之后每个请求 400 Missing session ID」——而车道自己看起来一切正常
+//: （200 + x-fd-line + 完整 initialize 结果），所以这条缺陷一直是静默的。
+//: 2026-11-15 实证：同一枚票直连 wire ClusterIP 的 initialize 带 `mcp-session-id`，
+//: 经车道就没了；`tools/call` 随即 400。
+//:
+//: 刻意是**白名单**而不是整体透传：调用方的 `cookie`、`x-forwarded-*`、网关身份头都不能
+//: 被带到上游（上游只该看到「这条线的票 + 这条请求的正文」）。协议头是自描述的短字符串
+//: （session id / 协议版本 / 事件 id），不含凭据，且不认它们的上游会直接忽略。
+export const LINE_PROXY_REQUEST_HEADERS = ["mcp-session-id", "mcp-protocol-version", "last-event-id"];
+export const LINE_PROXY_RESPONSE_HEADERS = ["mcp-session-id", "mcp-protocol-version"];
+
 //: 单次上游调用的两段超时。学 `lib/http.js` 的 `guardBodyDeadline` 那条教训：
 //: 只在"拿到响应头"时清超时，会让半开的响应体永久挂住——所以首字节与空闲分开算。
 const DEFAULT_FIRST_BYTE_TIMEOUT_MS = 15_000;
@@ -212,14 +224,21 @@ export function registerLineProxy(
       const target = `${upstream}${req.originalUrl.slice(base.length) || "/"}`;
       const controller = new AbortController();
       const firstByte = setTimeout(() => controller.abort(), firstByteTimeoutMs);
+      // 协议头按白名单透传（会话握手靠它们）；其余调用方头一律不带。
+      const protocolHeaders = {};
+      for (const name of LINE_PROXY_REQUEST_HEADERS) {
+        const value = req.headers?.[name];
+        if (value) protocolHeaders[name] = value;
+      }
       try {
         const upstreamRes = await fetchImpl(target, {
           method: req.method,
           headers: {
-            // 只钉这两个头：把调用方的头整体透传会把 Cookie/网关身份一起带到上游。
+            // 只钉这几个头：把调用方的头整体透传会把 Cookie/网关身份一起带到上游。
             "content-type": req.headers?.["content-type"] ?? "application/json",
             accept: req.headers?.accept ?? "application/json, text/event-stream",
             authorization: `Bearer ${credential.token}`,
+            ...protocolHeaders,
           },
           body: ["GET", "HEAD"].includes(req.method) ? undefined : await readBody(req),
           signal: controller.signal,
@@ -232,6 +251,11 @@ export function registerLineProxy(
         res.setHeader("x-fd-line", line);
         const ctype = upstreamRes.headers.get("content-type") ?? "application/json";
         res.setHeader("content-type", ctype);
+        // 会话头必须在开始推事件体之前下发，否则客户端拿到第一帧时还不知道该带哪个 session。
+        for (const name of LINE_PROXY_RESPONSE_HEADERS) {
+          const value = upstreamRes.headers.get(name);
+          if (value) res.setHeader(name, value);
+        }
 
         // SSE / 流式：直接管道，绝不缓冲（MCP 的 streamable http 会挂长连接）。
         if (!upstreamRes.body || /text\/event-stream/i.test(ctype)) {
@@ -250,6 +274,8 @@ export function registerLineProxy(
               } finally {
                 clearTimeout(idle);
                 res.end();
+                // 流式也要留成功行：否则「流跑完了」与「请求压根没进来」在日志里同形。
+                log({ line, outcome: "ok", status: upstreamRes.status, via: credential.via, sse: true, ms: Date.now() - started });
               }
             };
             return await pump();
