@@ -38,12 +38,23 @@
 - [x] 4.2 相关套件全绿：新增 5 条 + 既有 64 条（parity 10 / catchup 11 / decisions 13 /
       tz-validation 6 / missed-watermark 6 / round-rotation 5 / session-rotation 9 / list-view 4），
       合计 69 条，0 失败。
-- [ ] 4.3 归档并核对 `Totals`（本 delta 为 **1** 个 MODIFIED requirement
+- [x] 4.3 归档并核对 `Totals`（本 delta 为 **1** 个 MODIFIED requirement
       「Finite runs close themselves out」，5 个 scenario；**每个操作只能有一个
       `## MODIFIED Requirements` 节**，否则前一个会被静默丢弃）。
-- [ ] 4.4 `openspec validate cron-module --type spec --strict`。
+- [x] 4.4 `openspec validate cron-module --type spec --strict`。
 - [ ] 4.5 出片并上产（与本变更同批带上门禁的 2.1）。
 - [ ] 4.6 **出片后**观察那条存量任务：`job_1793545719158_u4ar00`（`maxRuns: 1 / runs: 0 / history: 5`）。
       它的 `tz` 仍是坏的（另一变更 3.5），所以在 tz 修好之前它不会真的再跑，`runs` 也不会变
       ——这是预期，不是本修复没生效。判「修好没有」要用一条**新建的** cron+maxRuns 任务实跑，
       或等 tz 修复后看它跑一次即退役。
+
+## 5. 归档实跑读数（2026-11-14）
+
+- `Totals: + 0, ~ 1, - 0, → 0` —— 与 delta 声明的 1 个 MODIFIED requirement 一致。
+- 归档后正文核对：`Finite runs close themselves out` 段下 **5 个 scenario 全在**
+  （`task retires at its cap` 原样保留 + 4 条新增），新条款 `for **every recurring form**` 已落入正文；
+  该文件 380 → 405 行。
+- `openspec validate cron-module --type spec --strict` → **valid**（只有几条「文本偏长」的 INFO）。
+- 归档前备份：`/tmp/openspec-backup-20261114-215238`（已确认含 `cron-module/spec.md` 380 行；
+  注意 `/tmp` 下另有别的会话建的 `openspec-backup-paas-…-pre-contract`，`ls | tail -1` 会挑到它，
+  校验备份必须逐个查目录里有没有目标 capability，不能只看最后一项）。
