@@ -138,6 +138,75 @@ if (!process.env.SNAPSHOT_SKIP_FRESHNESS_CHECK && !args.includes("--allow-behind
   }
 }
 
+// ─── Lineage (against what production is RUNNING) ────────────────────────────
+// 2026-11-14 incident: a snapshot whose base was NOT a descendant of the live
+// base was rolled, and it silently removed 169 files / 25.5k lines — the budget
+// soft stop, the whole 智语 meeting-capture lane (voice-attribution / capture-ingest
+// / deeplink) and the team directory — while all three existing gates stayed
+// green: check-release-lines only compares gitee↔origin on one branch name,
+// freshness only asks «is HEAD behind main», and the image-coherence gate only
+// asks «do the four refs agree». None of them compares the CANDIDATE against
+// what production is actually serving.
+//
+// The deployed base lives in exactly one place: the running image's
+// BUILD-INFO.json (the tag is the mirror commit sha). Read it, then refuse a cut
+// that would drop work production is running right now.
+//
+// Unreadable is NOT a pass — it prints the manual command and says so.
+function liveImageTag() {
+  const out = spawnSync(
+    "kubectl",
+    [
+      "--context", process.env.FD_KUBE_CONTEXT ?? "cheap",
+      "-n", process.env.FD_NAMESPACE ?? "fd-prod",
+      "get", "deploy", "platform",
+      "-o", "jsonpath={.spec.template.spec.containers[0].image}",
+    ],
+    { encoding: "utf8", timeout: 15_000 },
+  );
+  const image = (out.stdout ?? "").trim();
+  const m = image.match(/:sha-([0-9a-f]{6,})$/);
+  return m ? `sha-${m[1]}` : null;
+}
+
+function baseCommitOfTag(tag) {
+  const sha = String(tag).replace(/^sha-/, "");
+  const shown = spawnSync("git", ["show", `${sha}:BUILD-INFO.json`], { cwd: REPO_ROOT, encoding: "utf8" });
+  if (shown.status !== 0) return null;
+  try {
+    return JSON.parse(shown.stdout)?.baseCommit ?? null;
+  } catch {
+    return null;
+  }
+}
+
+if (!process.env.SNAPSHOT_SKIP_LINEAGE_CHECK && !args.includes("--allow-lineage-regression")) {
+  const tag = argValue("--deployed-tag", null) ?? liveImageTag();
+  const base = tag ? baseCommitOfTag(tag) : null;
+  if (!base) {
+    console.warn(
+      "\nlineage    ⚠ 判不出在役基线（没有 --deployed-tag，且本地解析不到线上 tag 的 BUILD-INFO）。" +
+        "\n           这不是通过。先核一次：" +
+        `\n             node scripts/check-snapshot-base-lineage.mjs --deployed <在役 base> --candidate ${REF_SHA}` +
+        "\n           或显式给出：--deployed-tag sha-xxxxxxx（线上 deployment 的镜像 tag）。",
+    );
+  } else {
+    const guard = spawnSync(
+      process.execPath,
+      [join(REPO_ROOT, "scripts", "check-snapshot-base-lineage.mjs"), "--deployed", base, "--candidate", REF_SHA],
+      { stdio: "inherit" },
+    );
+    if (guard.status !== 0) {
+      console.error(
+        "\n✗ 切片被拒：本快照不包含线上正在运行的那部分代码（上面点名了会被抹掉的工作）。\n" +
+          "  处置：让本 ref 包含在役基线（merge，而不是重切），或确认那些工作确实该退。\n" +
+          "  有意为之的例外：--allow-lineage-regression（并在提交信息里写明为什么）。",
+      );
+      process.exit(guard.status ?? 1);
+    }
+  }
+}
+
 const outRel = relative(REPO_ROOT, OUT);
 if (outRel.startsWith("..") || !outRel.startsWith("dist-opensource")) {
   // rm -rf safety: this script only ever replaces paths under dist-opensource/.
