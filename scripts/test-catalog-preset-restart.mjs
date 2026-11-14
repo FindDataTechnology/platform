@@ -25,6 +25,9 @@ process.env.PLATFORM_DATA_DIR = path.join(tmpRoot, "data");
 process.env.DSH_HOME = path.join(tmpRoot, "dsh-home");
 process.env.MCP_CONFIG_PATH = path.join(tmpRoot, "mcp.json");
 process.env.SESSIONS_STORE_DIR = path.join(tmpRoot, "sessions-store");
+// The real cadence is 5s (lib/catalog-restart-retry.js); a unit test needs the
+// same behaviour on a runnable clock.
+process.env.CATALOG_RESTART_RETRY_MS = "20";
 fs.mkdirSync(process.env.SESSIONS_STORE_DIR, { recursive: true });
 fs.writeFileSync(process.env.MCP_CONFIG_PATH, JSON.stringify({ mcpServers: {} }));
 
@@ -450,4 +453,50 @@ test("a preset switch colliding with a background restart waits instead of faili
   assert.deepEqual(r, { ok: true }, `the switch succeeded after the owner finished: ${JSON.stringify(r)}`);
   await tick();
   assert.equal(ctx.currentPreset, targetId, "the choice became the deployment default");
+});
+
+// ── A long busy stretch must not consume the delivery budget ────────────────
+// Measured 2026-11-14 (full e2e run, focus-overlay:174 / pack-agent-scoping:144):
+// the pack install wrote the roster while the shared child was busy; three
+// declines landed inside that one stretch, the shared 3-attempt budget expired
+// ("still undelivered after 3/3 attempt(s)"), and the rewrite then waited for an
+// idle transition that the busy stretch itself guaranteed would not arrive
+// before the test's 90s window ran out. A decline is not a failure: it keeps
+// looking on its own cadence, and the roster lands as soon as the child is free
+// — with or without an idle event.
+
+test("a busy stretch longer than the failure budget still delivers once the child frees up", async () => {
+  const ctx = makeCtx();
+  const bridge = ctx.dshBridge;
+  const dshProfile = await import("../dsh-profile.js");
+  const row = addPreset();
+  const wantId = dshProfile.rosterPresetId(row.id);
+
+  // The dispatcher's own definition of busy: an open web turn streaming.
+  const session = "platform-S";
+  ctx.webTurnSessions.add(session);
+  ctx.turnStateFor(session).origin = { user: null, sessionId: session };
+  ctx.setStreaming(session, true);
+
+  await ctx.syncCatalogAgentPresets();
+  assert.equal(bridge.restarts.length, 0, "never restart under an open turn");
+  assert.equal(ctx.catalogPresetRestartPending, true, "the rewrite is remembered");
+
+  // Declines pile up for longer than the FAILURE budget (3). With the old shared
+  // budget this is exactly where the episode died.
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  await sleep(200); // 20ms cadence ⇒ ~10 looks, i.e. > 3
+  assert.equal(bridge.restarts.length, 0, "still busy: still not restarting");
+  assert.equal(ctx.catalogPresetRestartPending, true, "and still pending, not abandoned");
+
+  // The turn ends. NO idle event is sent: the scheduled look alone must converge.
+  ctx.setStreaming(session, false);
+  ctx.webTurnSessions.delete(session);
+  const deadline = Date.now() + 3000;
+  while (bridge.restarts.length === 0 && Date.now() < deadline) await sleep(20);
+  assert.equal(bridge.restarts.length, 1, "the look after the busy stretch restarted the child");
+  bridge.restarts[0].finish();
+  await sleep(50);
+  assert.equal(ctx.catalogPresetRestartPending, false, "delivered — the roster reached the child");
+  assert.ok((ctx.presetRoster ?? []).some((p) => p.id === wantId), "and the child lists it");
 });

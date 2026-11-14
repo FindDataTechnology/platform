@@ -580,6 +580,9 @@ async function syncCatalogAgentPresets() {
 // The bound/reset rules live in lib/catalog-restart-retry.js so they are tested
 // without a runtime (scripts/test-catalog-restart-retry.mjs).
 const catalogRestartRetry = createCatalogRestartRetry({
+  // Cadence override for tests (a 5s look is unrunnable in a unit test); the
+  // real bound lives in lib/catalog-restart-retry.js.
+  delayMs: Number(process.env.CATALOG_RESTART_RETRY_MS) || undefined,
   setTimer: (fn, ms) => {
     const handle = setTimeout(fn, ms);
     handle.unref?.();
@@ -591,10 +594,14 @@ const catalogRestartRetry = createCatalogRestartRetry({
     const inflight = flushCatalogPresetRestart();
     if (inflight) inflight.catch(() => {});
   },
-  onExhausted: ({ attempts, max }) => {
+  onExhausted: ({ attempts, looks, maxAttempts, maxLooks, reason }) => {
+    // Two exhaustions, two meanings: a restart that keeps failing is a fault;
+    // a runtime that never idles is a busy cell. Both stop here rather than spin,
+    // and the log says which one it was.
+    const why = reason === "restart failed" ? `${attempts}/${maxAttempts} failed restarts` : `${looks}/${maxLooks} looks (${reason})`;
     console.warn(
-      `[dsh] catalog preset roster still undelivered after ${attempts}/${max} attempt(s)` +
-        ` (${dshProfile.catalogPresetDefinitions().map((d) => d.id).join(", ") || "none"});` +
+      `[dsh] catalog preset roster still undelivered after ${why}` +
+        ` for (${dshProfile.catalogPresetDefinitions().map((d) => d.id).join(", ") || "none"});` +
         " waiting for the next runtime transition",
     );
   },

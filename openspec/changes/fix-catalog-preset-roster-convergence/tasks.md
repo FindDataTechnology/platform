@@ -46,19 +46,58 @@
       的 strict 校验，并对账 `Totals` 与 delta 条数（本次应为 +1 added）
 - [ ] 4.2 若这两条 e2e 确实转绿，把对应文件从 `KNOWN_FLAKY` 摘掉（附判据与轮次）
 
-## 5. 第三个洞（已定位，未实现）：在飞重启会锁死桥
+## 5. 第三个洞：在飞重启会锁死桥（已修，`6f8aa82fc`）
 
-- [ ] 5.1 病根在 `dsh-bridge.js`：`restart()` 把 `#restarting` 置真、只在 `finally` 清；
+- [x] 5.1 病根在 `dsh-bridge.js`：`restart()` 把 `#restarting` 置真、只在 `finally` 清；
       而 `#spawn()` 里 initialize 的**重试阶梯是 `INIT_RETRIES = 20` × `REQUEST_TIMEOUT_MS = 60s`**
       （"no adapter registered for provider" 这一种才重试，但负载下正好是它）。也就是说
       一次卡住的 spawn 可以让 `#restarting` 真上 20 分钟，期间**任何** restart 都报
       `dsh restart already in progress`，`isReady()` 一直 false ⇒ `getAgentPresets()` 恒 [] ⇒
       用户看到 "No agent modes are available"。这不是"补送不够"，是桥被锁死
-- [ ] 5.2 改法（待做）：给 initialize 阶梯一个**总预算**（如总 90s，超出即放弃并 kill 子进程、
+- [x] 5.2 改法：给 initialize 阶梯一个**总预算**（如总 90s，超出即放弃并 kill 子进程、
       抛出带龄期的错误），保证 `#restarting` 最多真那么久；`restart()` 的
       "already in progress" 错误里带上已进行时长，便于日志里一眼看出是卡住而不是撞车
-- [ ] 5.3 判据：单测里把 `DSH_INIT_RETRIES`/`DSH_REQUEST_TIMEOUT_MS` 压小的风洞（已有 env 开关），
+- [x] 5.3 判据：单测里把 `DSH_INIT_RETRIES`/`DSH_REQUEST_TIMEOUT_MS` 压小的风洞（已有 env 开关），
       断言总预算耗尽后桥仍可再次 restart；e2e 用 focus-overlay:174 / pack-agent-scoping:144
       复验（先证能红：旧实现下必须仍红）
-- [ ] 5.4 风险点先想清：kill 子进程会让当前回合失败——但那一回合本来就在一个卡死的 spawn 上，
+- [x] 5.4 风险点先想清：kill 子进程会让当前回合失败——但那一回合本来就在一个卡死的 spawn 上，
       且现状是**整个 cell 无可用 agent 模式**。要在日志里点名"这是超时放弃，不是撞车"
+
+**实现结果（2026-11-14）**：
+
+- `DSH_SPAWN_BUDGET_MS`（默认 45s）+ `DSH_INIT_TIMEOUT_MS`（默认仍 10s，SDK 缺省同值）；
+  超预算即 `client.close()` 关掉这个子进程、抛 `dsh spawn abandoned after Nms (budget …)`，
+  **任何** spawn 失败都关掉子进程（半初始化的运行时仍占着 dsh home）
+- 能力探针受剩余预算约束（`client.request(method, params, timeoutMs)`），不再各自 60s 把重启吊住
+- `restart already in progress (running Ns)` 带上龄期；`ready` 行打出 spawn 耗时
+- **实测正常 spawn 1.2–6.0s**（整轮 20+ 次），所以 45s ≈ 8–35 倍裕量；抬预算前先看这条日志
+- 测试 `scripts/test-dsh-bridge-spawn-budget.mjs` 用真实桥 + `DSH_BIN` 桩驱动 3/3 通过
+  （不收敛的阶梯在预算内放弃、子进程被杀掉、桥仍可再 restart；正常 spawn 不被预算打断；
+  在飞时第二次 restart 报龄期）；抽掉预算判据即变红
+
+## 6. 第四个洞：重启窗口被当成「没有 agent 模式」（已修，`70e216b44`）
+
+- [x] 6.1 定性：装包触发目录/skills 重启，紧接着发出的**用户切换**落在 spawn 窗口里，
+      `getAgentPresets()` 因 `isReady()` 为假答 `[]`，用户看到
+      "No agent modes are available in this deployment"（focus-overlay:289 实测）
+- [x] 6.2 改法：`getAgentPresets()` 先等在飞重启（有界 30s，`BRIDGE_RESTART_WAIT_MS` 可覆盖）；
+      「什么都没在飞且未就绪」才诚实答空。用户动作的重启（agent 模式 / 模型 / 思考深度 /
+      工作区 / 插件）统一走 `restartWhenFree`：撞上背景重启就等它结束再试，不把
+      `already in progress` 当结果交给用户。目录补送与 mcp-delivery 的失败语义不变
+- [x] 6.3 判据：`test-catalog-preset-restart` 8/8；两条新用例各自注入后能红
+      （去掉等待 ⇒ 「答空」与「restart 数停在 1」）
+- [x] 6.4 定点复验：`custom-presets + focus-overlay` **12/12 通过**（此前同一条 :289 红）
+
+## 7. 第五个洞：推迟吃掉了失败额度（已修）
+
+- [x] 7.1 定性：整轮 e2e（11-14）里 `still undelivered after 3/3 attempt(s)` 出现在
+      **连续三次「忙」推迟**之后 —— 推迟与失败共用一个额度，于是一段忙碌就把这一集的
+      额度用尽，此后补送停摆；而那段忙碌本身就保证「下一次空闲转移」不会在 90 秒窗口内到
+      来（focus-overlay:174 / pack-agent-scoping:144 的 90s 等待即死在这里）
+- [x] 7.2 改法：`lib/catalog-restart-retry.js` 分两张额度 —— 失败仍是 3 次；**推迟**按同一
+      5 秒节拍继续查看，额度独立且大得多（`CATALOG_RESTART_MAX_LOOKS` = 120 ⇒ 10 分钟），
+      两者互不扣减。`onExhausted` 的日志按 reason 区分「重启一直失败」与「runtime 一直忙」
+- [x] 7.3 判据：`test-catalog-restart-retry` 8/8（新增第 8 组：两张额度互不干扰）；
+      `test-catalog-preset-restart` 9/9（新增「忙碌超过失败额度后，仅靠定时的补送即送达，
+      不发 idle 事件」）。把推迟改回共享额度即变红（实测：9→8）
+- [x] 7.4 规格：delta 补「推迟与失败分开计量」+ 两个场景；`openspec validate --strict` 通过
