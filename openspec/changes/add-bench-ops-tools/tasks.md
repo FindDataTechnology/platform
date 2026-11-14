@@ -63,6 +63,21 @@
       **先决定哪一支真实舰队持有 bench 活**：把知验台登记指到 `..._ackgfv` 或 `..._p8pz18`
       （新建一条 `kind=fleet` 登记、签发一枚新凭据——现有那条是原地升级过的幽灵，别在它上面续），
       或在平台里重建那支舰队。这一步要产品判断（哪支舰队该看工单），不是工程能替的。
+      **同笔落成一道可复跑的判据（2026-11-14）**：`scripts/check-bench-fleet-binding.mjs`（只读；
+      17 条测试 + `--self-test` 五档）。它把两面摆在一起判——A 面用 `BENCH_FLEET_TOKEN` 打
+      `GET /api/v1/distribution/<domain>/work-orders`，对端回的 `fleet_ref` 就是这枚凭据**被认证成**
+      的那支（不猜、不读配置）；B 面是平台 `fleets` 表（`--fleets-json -` 从 pod 喂进来，脚本不碰 k8s，
+      可离线复跑）。四档：`ok`（存在且跑过）／`ghost`（不存在）／`dormant`（存在但
+      iterations/reports/runs 全 0——把空转从幽灵换成哑壳）／`undetermined`（缺输入或对端不可达
+      ⇒ **exit 2，不许当通过**）。生产上实跑（真实凭据 + 真实库）拿到的就是那条红：
+      `✗ ghost: 凭据认证成 fleet_1794335712751_wfa3ww，而平台 fleets 里没有这一行`。
+      价值不在这一次读数，而在**接线之后能自己发现塌掉**：任何一侧的登记被换掉都会红，
+      不必等下一次人工盘点（同族于「登记只校验字符串，于是舰队不存在时整条链全绿」）。
+      **顺带查实一个缺口**：`BENCH_PROPOSAL_DOMAIN` 在 `platform-secrets` 里**没有这个键**
+      （现有 `BENCH_CONSUMER_TOKEN`／`BENCH_FLEET_TOKEN`／`LAW_BENCH_MCP_TOKEN`），而 4.4 的
+      `envRefs` 点名要它。缺它时 `resolveOpsConfig` 会正面拒绝（不崩、不静默），所以形态是
+      「接不上」而非「接错」；真要接线时这个键要同笔补，值取该消费者的域：
+      `ontology-fleet-win` 那条登记的 `domains = ['legal']` ⇒ `BENCH_PROPOSAL_DOMAIN=legal`。
 
 ## 4. 测试（`scripts/test-bench-ops-client.mjs`，`node --test`）
 
