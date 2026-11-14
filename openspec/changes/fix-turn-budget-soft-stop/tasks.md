@@ -22,4 +22,10 @@
 
 - [x] 4.1 `test-fleet-context-pressure.mjs`、`test-fleet-turn-attribution.mjs`、`test-worker-pool.mjs`、`test-fleet-runs.mjs`、`test-empty-turn-billing.mjs` 全绿
 - [x] 4.2 出片并上线：快照 `db79088`（源 paas `658a31438`，含 `b304491` 那棵树的全部内容），ccr/hkccr 同 digest `sha256:7f88c50`；四处引用同片（四个清单，闸门 exit 0）；pod 内 `budgetSoftStop`=4、软停纯函数=3、`let settled = false`=1，且上一轮的 effort 修复仍在位（`effort-gate`=2、`lib/retry-policy.js` 在）、`node dsh-profile.js` exit 0、外网 `/api/config` 与 `/` 均 200
-- [ ] 4.3 上线后 24h 观察：`member_turn_events.detail` 里 `budgetSoftStop` 计数、软停轮 `wrapUp.ok` 比例、以及纯 `turn timed out` 是否下降
+- [x] 4.3 上线后观察（2026-11-14 实测，出片时刻 11-13T06:24Z 前后各一窗，三 cell 合一）：**三项判据两项达标、一项不达标，缺口另立 change**
+  - `budgetSoftStop` 计数：pre 0 → post **131**（标记确实落库）
+  - 纯 `turn timed out`：pre **193** → post **0**（软停完全接管了超时口径——这一半按承诺兑现）
+  - 软停轮 `wrapUp.ok`：**0 / 131** ❌；其中 65 条 `reported:false`（按判据该补报）有 **64 条一次都没被问**，且 130 条连 `salvageFacts` / `salvageSkipped` 都没有
+  - 定性（读码，非推断）：软停以 `settle(reject)` 收口 ⇒ 落在 `runOnWorker` 的 catch，而该 catch 只转发 `e.detail` 后直接 settle，从不调用 `shouldSalvageReport` / `runWrapUpReport`；收尾只在 `if (result.error)`（运行时回错误答案）那条路上。串行链有这条线，所以 131 轮里恰好成功 1 次、且那一次走的是串行链。worker 车道承载大部分流量 ⇒ 本特性「存在但几乎不做」
+  - 残余已由 `openspec/changes/fix-worker-softstop-salvage`（代码 `547a3b0cf`）承接：worker catch 接同一条判据、收尾预算改为「让出的剩余预算」（钳制 [15s,240s]）、任何跳过必写 `salvageSkipped`、`runWrapUpReport` 自建 collector 必结算（原先 `send` 抛错会留 4 分钟悬挂定时器）
+  - 判据（出片后复核，写在 `fix-worker-softstop-salvage/tasks.md` 4.3）：软停轮 detail 里 `wrapUp` 或 `salvageSkipped` 任一存在应为 **100%**；`reported:false` 的软停轮 `wrapUp.ok=true` 比例应 **> 0**
