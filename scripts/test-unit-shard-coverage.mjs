@@ -14,7 +14,7 @@
 //     file, and a file that no shard claimed.
 
 import assert from "node:assert/strict";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -23,18 +23,100 @@ import { checkArtifacts, declaresWorkspaceOnly, runnableFiles, shardFiles, unitF
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-test("the shard source of truth is the same glob test:unit runs", () => {
-  const fromDisk = readdirSync(path.join(REPO, "scripts"))
-    .filter((f) => f.startsWith("test-") && f.endsWith(".mjs"))
-    .sort()
-    .map((f) => `scripts/${f}`);
+test("the shard source of truth is the union of every directory that holds unit tests", () => {
+  // 2026-11-15: this used to assert `unitFiles() == ls scripts/test-*.mjs` AND
+  // that every unit file lives under `scripts/`. Both sentences were the defect
+  // written as a contract — 129 green tests in `lib/`, 37 in `agent-runner/test/`
+  // and 84 in `test/` were outside the lane, and this gate would have called a
+  // fix a violation. The direction matters: a NEW file in a listed directory
+  // must join automatically; a directory that holds tests must be declared here.
+  const declared = [
+    { dir: "scripts", match: (f) => f.startsWith("test-") && f.endsWith(".mjs") },
+    { dir: "lib", match: (f) => f.endsWith(".test.js") },
+    { dir: "test", match: (f) => f.endsWith(".test.mjs") },
+    { dir: "agent-runner/test", match: (f) => f.endsWith(".test.mjs") },
+  ];
+  const fromDisk = declared
+    .flatMap(({ dir, match }) =>
+      readdirSync(path.join(REPO, dir))
+        .filter(match)
+        .sort()
+        .map((f) => `${dir}/${f}`),
+    )
+    .sort();
   assert.deepEqual(unitFiles(REPO), fromDisk);
   assert.ok(unitFiles(REPO).length > 400, `expected the whole suite, got ${unitFiles(REPO).length} files`);
-  // `scripts/test-*.mjs` does not recurse: a test file in a subdirectory would
-  // be silently excluded from both the suite and the shards.
-  assert.ok(
-    unitFiles(REPO).every((f) => path.dirname(f) === "scripts"),
-    "unit files live directly under scripts/",
+
+  const dirsUsed = [...new Set(unitFiles(REPO).map((f) => path.dirname(f)))].sort();
+  assert.deepEqual(
+    dirsUsed,
+    declared.map((d) => d.dir).sort(),
+    "every declared directory must contribute files and no unit file may come from elsewhere",
+  );
+});
+
+test("a new test file in a listed directory joins the suite with no list edit", () => {
+  // The whole point of the union: nobody has to remember to add it. Built in a
+  // throwaway tree so the real repo is not touched.
+  const tmp = mkdtempSync(path.join(tmpdir(), "unit-union-"));
+  try {
+    for (const dir of ["scripts", "lib", "test", "agent-runner/test"]) {
+      mkdirSync(path.join(tmp, dir), { recursive: true });
+    }
+    writeFileSync(path.join(tmp, "scripts", "test-existing.mjs"), "// x\n");
+    writeFileSync(path.join(tmp, "lib", "brand-new.test.js"), "// x\n");
+    writeFileSync(path.join(tmp, "test", "brand-new.test.mjs"), "// x\n");
+    writeFileSync(path.join(tmp, "agent-runner", "test", "brand-new.test.mjs"), "// x\n");
+    // non-test neighbours must NOT be pulled in
+    writeFileSync(path.join(tmp, "lib", "console-blocks-spec.js"), "// source module, not a test\n");
+    writeFileSync(path.join(tmp, "lib", "helper.js"), "// x\n");
+
+    assert.deepEqual(unitFiles(tmp), [
+      "agent-runner/test/brand-new.test.mjs",
+      "lib/brand-new.test.js",
+      "scripts/test-existing.mjs",
+      "test/brand-new.test.mjs",
+    ]);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("a *.test.* file outside the lane and outside another lane's directory is a defect", () => {
+  // `app/test/` belongs to app-build.yml + app-e2e.yml; `miniapp/` to
+  // miniapp-ci.yml. Everything else must be enumerated, or it is a test nobody
+  // runs — which is exactly how two files rotted (one had never executed).
+  const OTHER_LANES = [
+    ["app/test/", "app-build.yml + app-e2e.yml (working-directory: app)"],
+    ["miniapp/", "miniapp-ci.yml (npm --prefix miniapp run test:unit)"],
+    ["e2e/", "Playwright fast lane (ci.yml gates job)"],
+    ["web/", "no unit lane yet; web has typecheck only"],
+    ["packages/", "shared package, exercised through app/ and miniapp/ lanes"],
+  ];
+  const inSuite = new Set(unitFiles(REPO));
+  const strays = [];
+  const walk = (rel) => {
+    for (const entry of readdirSync(path.join(REPO, rel), { withFileTypes: true })) {
+      if (entry.name === "node_modules" || entry.name === ".git" || entry.name.startsWith("dist")) continue;
+      const next = rel ? `${rel}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) {
+        walk(next);
+      } else if (/\.test\.(mjs|cjs|js)$/.test(entry.name) && !inSuite.has(next)) {
+        if (!OTHER_LANES.some(([prefix]) => next.startsWith(prefix))) strays.push(next);
+      }
+    }
+  };
+  for (const entry of readdirSync(REPO, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    if (["node_modules", ".git"].includes(entry.name) || entry.name.startsWith("dist")) continue;
+    // A declared directory is already covered by the union assertion above.
+    if (["scripts", "lib", "test", "agent-runner"].includes(entry.name)) continue;
+    walk(entry.name);
+  }
+  assert.deepEqual(
+    strays,
+    [],
+    `test file(s) that no lane runs: ${strays.join(", ")} — add the directory to UNIT_DIRS or name its owning lane`,
   );
 });
 

@@ -30,13 +30,35 @@ import { fileURLToPath } from "node:url";
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const UNIT_GLOB = "scripts/test-*.mjs";
 
-/** The one definition of "the unit suite's file list" — same glob as test:unit. */
+/**
+ * The one definition of "the unit suite's file list". As of 2026-11-15 it is a
+ * UNION, not the old single glob: an audit that day found directories of tests
+ * no lane ran — `lib/*.test.js` (129 tests, all green), `agent-runner/test/`
+ * (37, all green), `test/*.test.mjs` (84 after two repairs). The old glob
+ * answered "which files does the runner take" with "whatever scripts/ happens
+ * to hold", so a test written anywhere else was born orphaned:
+ * `test/supply-instance-report.test.mjs` was authored against vitest (which the
+ * repo does not declare) and had never executed once;
+ * `test/memory-dashboard.test.mjs` had rotted after a page import changed and
+ * nobody could know. New directories must join this union (or their files must
+ * carry the lane-skip marker below); a NEW FILE in a listed directory joins
+ * automatically — that direction is the whole point.
+ */
+const UNIT_DIRS = [
+  { dir: "scripts", test: (f) => f.startsWith("test-") && f.endsWith(".mjs") },
+  { dir: "lib", test: (f) => f.endsWith(".test.js") },
+  { dir: "test", test: (f) => f.endsWith(".test.mjs") },
+  { dir: "agent-runner/test", test: (f) => f.endsWith(".test.mjs") },
+];
+
 export function unitFiles(repo = REPO) {
-  const dir = path.join(repo, "scripts");
-  return readdirSync(dir)
-    .filter((f) => f.startsWith("test-") && f.endsWith(".mjs"))
-    .sort()
-    .map((f) => `scripts/${f}`);
+  const out = [];
+  for (const { dir, test } of UNIT_DIRS) {
+    const base = path.join(repo, dir);
+    if (!existsSync(base)) continue; // e.g. a snapshot crop that dropped the dir
+    for (const f of readdirSync(base)) if (test(f)) out.push(`${dir}/${f}`);
+  }
+  return out.sort();
 }
 
 /**
@@ -55,6 +77,15 @@ export function unitFiles(repo = REPO) {
  */
 const WORKSPACE_MARK = /^\s*\/\/\s*workspace-only:/m;
 
+/**
+ * A test that cannot run under `node --test` must SAY so, in its first lines:
+ *   // lane-skip: <why> (e.g. needs a browser, needs a paid API key)
+ * The skip is printed every run, so "fewer tests ran" is never silent — and a
+ * file WITHOUT a marker that cannot run makes the lane red, which is the point:
+ * silence is how `supply-instance-report.test.mjs` sat unexecuted for weeks.
+ */
+const LANE_SKIP_MARK = /^\s*\/\/\s*lane-skip:/m;
+
 export function workspacePresent(repo = REPO) {
   return existsSync(path.join(repo, "..", "docs")) && existsSync(path.join(repo, "..", "openspec"));
 }
@@ -63,11 +94,16 @@ export function declaresWorkspaceOnly(repo, file) {
   return WORKSPACE_MARK.test(readFileSync(path.join(repo, file), "utf8").slice(0, 4000));
 }
 
-/** unitFiles minus the workspace-only ones that cannot run here. */
+export function declaresLaneSkip(repo, file) {
+  return LANE_SKIP_MARK.test(readFileSync(path.join(repo, file), "utf8").slice(0, 4000));
+}
+
+/** unitFiles minus the ones that cannot run here, each kind of skip named. */
 export function runnableFiles(repo = REPO) {
   const all = unitFiles(repo);
-  if (workspacePresent(repo)) return { files: all, skipped: [] };
-  const skipped = all.filter((f) => declaresWorkspaceOnly(repo, f));
+  const skipped = all.filter(
+    (f) => (declaresLaneSkip(repo, f) || (!workspacePresent(repo) && declaresWorkspaceOnly(repo, f))),
+  );
   return { files: all.filter((f) => !skipped.includes(f)), skipped };
 }
 
@@ -153,7 +189,7 @@ function main(argv) {
   const { files, skipped } = runnableFiles();
   if (skipped.length) {
     console.error(
-      `[unit-shard] 工作区不在场，跳过 ${skipped.length} 个工作区级验收文件（它们比较的是兄弟仓/仓外报告）：\n` +
+      `[unit-shard] 跳过 ${skipped.length} 个文件（workspace-only：仓外兄弟不在场；lane-skip：文件自己声明不能在本车道跑）——跳过必须逐个点名，不许静默：\n` +
         skipped.map((f) => `  · ${f}`).join("\n"),
     );
   }

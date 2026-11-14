@@ -27,6 +27,22 @@ const pkg = JSON.parse(readFileSync(path.join(REPO, "package.json"), "utf8"));
 
 test("test:unit sets concurrency explicitly and bounds every case", () => {
   const script = pkg.scripts?.["test:unit"] ?? "";
+  // 2026-11-15: `test:unit` now DELEGATES to scripts/unit-shard.mjs so the local
+  // suite and the CI shards derive from one enumeration (the union of every
+  // directory that holds tests). The flags therefore live in unit-shard's spawn
+  // args, not in the package.json string — so read the effective command instead
+  // of weakening the assertion. The invariant itself is unchanged.
+  const effective = /unit-shard\.mjs/.test(script)
+    ? `${script}\n${readFileSync(path.join(REPO, "scripts/unit-shard.mjs"), "utf8")}`
+    : script;
+  // Strip line comments BEFORE matching: unit-shard.mjs's header discusses
+  // `--test-concurrency=1` in prose, so matching the raw text let the assertion
+  // pass with the flag deleted from the actual spawn args (verified 2026-11-15 —
+  // a gate reading its own rulebook and calling it green).
+  const code = effective
+    .split("\n")
+    .map((line) => line.replace(/\s*\/\/.*$/, ""))
+    .join("\n");
   // Concurrency must be EXPLICIT — either a literal or the env seam with a
   // numeric default — because node's default (os.availableParallelism()) would
   // silently oversubscribe a 2-core CI runner. Why the value is no longer pinned
@@ -35,11 +51,18 @@ test("test:unit sets concurrency explicitly and bounds every case", () => {
   // SERIALLY reproduced all 27 of those failures — i.e. zero failures were
   // concurrency-induced. Serialization was a blanket safety choice, not a
   // measured requirement; keeping 1 as the DEFAULT still leaves it intact.
-  const m = script.match(/--test-concurrency=(?:\$\{UNIT_TEST_CONCURRENCY:-(\d+)\}|(\d+))/);
-  assert.ok(m, "test:unit must pass --test-concurrency explicitly (a literal, or the UNIT_TEST_CONCURRENCY env seam with a numeric default)");
+  //
+  // Raising it by hand still needs no edit: unit-shard forwards everything after
+  // a bare `--`, e.g. `npm run test:unit:shard -- 1 1 -- --test-concurrency=4`.
+  const m = code.match(/--test-concurrency=(?:\$\{UNIT_TEST_CONCURRENCY(?::-|:=)?(\d+)\}|(\d+))/);
+  assert.ok(
+    m,
+    "the effective test:unit command must pass --test-concurrency explicitly " +
+      "(a literal, or the UNIT_TEST_CONCURRENCY env seam with a numeric default)",
+  );
   const n = Number(m[1] ?? m[2]);
   assert.ok(Number.isInteger(n) && n >= 1, `--test-concurrency must be a positive integer, got ${m[0]}`);
-  assert.match(script, /--test-timeout=\d+/, "a hanging case must fail by name, not eat the job budget");
+  assert.match(code, /--test-timeout=\d+/, "a hanging case must fail by name, not eat the job budget");
 });
 
 test("test:unit does not use --test-shard (it partitions CASES, not files)", () => {

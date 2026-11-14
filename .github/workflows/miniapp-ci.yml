@@ -48,8 +48,13 @@ jobs:
       - name: Typecheck
         run: npm --prefix miniapp run typecheck
 
-      - name: Markdown unit tests
-        run: npm --prefix miniapp run test:markdown
+      # `test:unit`, not `test:markdown`: the singular step ran one hand-picked
+      # file while the package held nine test files (measured 2026-11-15: 107
+      # assertions, all green; `recorder` and `talk-gesture` had never run). The
+      # script now globs its directories, so a new test file joins without an
+      # edit here.
+      - name: Unit tests (whole miniapp suite)
+        run: npm --prefix miniapp run test:unit
 
       # The zhiyu pages must ship, not merely exist (add-zhiyu-mobile-clients
       # 3.1). A page listed in app.config.ts can still be absent from the

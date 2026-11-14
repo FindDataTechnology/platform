@@ -30,6 +30,11 @@ before(async () => {
       "export const useState = () => () => {};",
       "export const useTranslation = () => ({ t: (k) => k });",
       "export const useNavigate = () => () => {};",
+      // MemoryPage 后来的改版给页面加了 `import { Tabs } from "@/components/ui/tabs"`
+      // ——桩没有这个导出，模块装载即 SyntaxError（2026-11-15 实测红 9/9；该文件
+      // 此前不在任何车道里，腐坏静默至今）。桩是多导入共享的 data: URL，多出的
+      // 导出对其他被桩的 specifier 无害。
+      "export const Tabs = () => null;",
       "export const jsx = () => null;",
       "export const jsxs = () => null;",
       "export const Fragment = () => null;",
