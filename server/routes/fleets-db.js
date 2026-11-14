@@ -1651,7 +1651,13 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
           Number.isFinite(pricing?.cacheReadUsd) ? pricing.cacheReadUsd : null,
         );
     } catch (e) {
-      meteringWarnOnce(`metering columns unavailable, legacy event shape (${e.message})`);
+      // 降级只是**事件行**少了计量列；日汇总累加用的是内存里的 metering，不读事件行，
+      // 所以这里**不能** return —— 旧代码在这条路径上早返回，于是 member_turn_daily
+      // 整段被跳过：事件在、永久汇总不在，运行期零信号（2026-11-14 实测
+      // cell 1da519d4c1c0bf89 的 2026-11-03 少 16 个回合）。
+      // 告警文案点名真实原因：旧文案写「metering columns unavailable」，
+      // 把锁竞争/超时/绑值失败一律归因成「列不存在」，追这条缺口时被它带偏过一次。
+      meteringWarnOnce(`extended insert failed, legacy event shape (${e.message})`);
       out = db
         .prepare(`
           INSERT INTO member_turn_events (fleet_id, member_id, source, status, error_kind, error, model, started_at, ended_at, session_id,
@@ -1659,9 +1665,6 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `)
         .run(...base);
-      return deserializeTurnEvent(
-        db.prepare("SELECT * FROM member_turn_events WHERE id = ?").get(out.lastInsertRowid),
-      );
     }
     // Daily rollup (add-turn-metering): same-seam atomic upsert. PERMANENT
     // retention — the prune below never touches this table. NULL metering
