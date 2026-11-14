@@ -70,6 +70,15 @@ export function doorsForManifest(doc) {
   return {
     line,
     publicBaseUrl: typeof doc.public_base_url === "string" ? doc.public_base_url : null,
+    // 内部上游地址（change gateway-line-key-exchange）：网关那条"按请求换票并转发"
+    // 的车道从这里取目标，**不在网关里维护第二张 线→地址 的表**——否则刚拆掉的
+    // 手写表会以另一种形式回来（5.3 的全部意义）。
+    // 三条刻意的约束：① 只认 `internal_base_url` 一个键，非字符串/空串一律 null
+    // （缺地址在网关侧是 503 `upstream_unresolved`，fail closed，绝不猜）；
+    // ② 这个字段会随 `/.well-known/line-manifest.json` **对外可见**（清单本身就是
+    // 公开投影），所以只能是 mesh/ClusterIP 形态，禁止带凭据的 URL；③ 不在平台侧
+    // 反推（公网 `public_base_url` 绕回网关会成环）。
+    internalBaseUrl: normalizeInternalBase(doc.internal_base_url),
     customerKey,
     ownTracks,
     assertion: assertionDeclared
@@ -91,6 +100,23 @@ export function doorsForManifest(doc) {
     standalone: customerKey.concat(ownTracks).some((t) => t.fallback && t.enforced),
     unknownKinds,
   };
+}
+
+/** 内部上游地址规范化：只收 http(s) 且去掉尾部斜杠；其他一律 null。 */
+function normalizeInternalBase(raw) {
+  if (typeof raw !== "string") return null;
+  const text = raw.trim();
+  if (!text) return null;
+  let parsed;
+  try {
+    parsed = new URL(text);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+  // 带凭据的 URL 不许进清单（它会随公开投影对外可见）。
+  if (parsed.username || parsed.password) return null;
+  return text.replace(/\/+$/, "");
 }
 
 //: 扫一个目录下的 `*/line-manifest.json`。返回 {lines, unreadable}——坏文件
