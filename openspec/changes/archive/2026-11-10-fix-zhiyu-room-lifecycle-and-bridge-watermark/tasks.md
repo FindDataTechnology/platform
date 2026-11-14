@@ -28,7 +28,7 @@
 
 - [x] 4.1 `GET /api/zhiyu/rooms/:id/messages` 支持 `before` / `tail` / `limit`（默认 200、上限 500），互斥参数返回 400，裸调用仍等价 `after=0`；验证：路由级用例覆盖三种参数与互斥错误，并断言"`limit=1000` 不再被接受为 1000 行而是被钳到 500"
 - [x] 4.2 先 grep 全部既有调用点（`scripts/test-zhiyu-*.mjs`、`web/src`、`e2e/`）确认无依赖"一次读 >500 行"；验证：grep 清单落进本 change 的 notes，逐点标注"不需改/已改走翻页"
-- [x] 4.3 房间页首屏改 `?tail=200` 立即渲染 + `EventSource('…/events?after=<末 seq>')` 起播，并加"载入更早"入口（向前翻页调 `before`）——**代码已落**（`ZhiyuRoomPage.tsx:259` / `ZhiyuEmbedPage.tsx:125` 均先取 tail 再起播，翻页走 before；`typecheck` + `vite build` 绿），**live 浏览器眼的执行**转入 `verify-zhiyu-live-eyes` 任务 1.1（凭据过期），本单不再挂未勾项
+- [x] 4.3 房间页首屏改 `?tail=200` 立即渲染 + `EventSource('…/events?after=<末 seq>')` 起播，并加"载入更早"入口（向前翻页调 `before`）——**代码已落**（`ZhiyuRoomPage.tsx:259` / `ZhiyuEmbedPage.tsx:125` 均先取 tail 再起播，翻页走 before；`typecheck` + `vite build` 绿），**live 浏览器眼的执行**转入 `verify-zhiyu-live-eyes` 任务 1.1（凭据过期），本单不再挂未勾项　**（2026-11-14 结案：live 浏览器眼已真跑）** 口令恢复有效后实跑 `PW_LIVE=1 LIVE_SERVICE_URL=https://platform.finddatatech.cloud npx playwright test e2e/live-zhiyu-embed.spec.js --project=live` → **1 passed (48.3s)**；两条断言都在无条件下真实执行并成立：首屏命中 `/api/zhiyu/widget/<token>/messages?...tail=200`、实时流命中 `/api/zhiyu/widget/<token>/events?...after=<数字>`（`e2e/live-zhiyu-embed.spec.js:106,108`）。同一轮还断言了欢迎行、`@智库副驾` 席位与真答归属。
 - [x] 4.4 embed 页同源对齐（同样尾部起播、同样翻页口径）；验证：`node scripts/test-zhiyu-widget.mjs` 绿，浏览器眼抽查无回归
 
 ## 5. 保留期 sweep

@@ -18,4 +18,4 @@
 ## 3. 收口
 
 - [x] 3.1 提交并隔离 clone 推送（远端被并发推进会重试）；验证：fetch 后远端 tip 含该提交
-- [x] 3.2 上产后观察——**代码在产已证**（镜像 `sha-ee3e876` 的 `zy_fleet_subs.watermark` 含 `healthPending`/`healthFlaps` 两键，只有新代码会写；单测覆盖抖动合并/持续态/重开清 pending）。**活房抖动样本的观察**转入 `verify-zhiyu-live-eyes` 任务 2.1（现网两间订阅房均已结束，无可观察对象）
+- [x] 3.2 上产后观察——**代码在产已证**（镜像 `sha-ee3e876` 的 `zy_fleet_subs.watermark` 含 `healthPending`/`healthFlaps` 两键，只有新代码会写；单测覆盖抖动合并/持续态/重开清 pending）。**活房抖动样本的观察**转入 `verify-zhiyu-live-eyes` 任务 2.1（现网两间订阅房均已结束，无可观察对象）　**（2026-11-14 结案：活房样本已取得，见 `verify-zhiyu-live-eyes` 2.1/2.3）** 自建观察房订阅真实车队后逐轮实测三段行为与规格一致：首见静默基线零行 → 抖动被抑制（`healthPending:{value:0,since}` 出现、零事件行）→ 房间 idle 自动结束后清 pending 且不补发；同一批还留下保留期删除样本（只删 40 天前的 system 行，human 与新 system 行都在）。
