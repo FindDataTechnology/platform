@@ -148,6 +148,62 @@ test("1.3 export is deterministic (same draft → same bytes)", async () => {
   assert.equal(a.body.bundle, b.body.bundle, "deterministic container");
 });
 
+test("1.4 the plugin-package target goes through the same boundary and IR", async () => {
+  // Wiring, not rules: the envelope is unit-tested on its own, so what is asserted
+  // here is that the ROUTE reaches it with the IR (not the raw manifest) and that
+  // the bytes it returns form a package the independent self-check accepts.
+  const JSZip = (await import("jszip")).default;
+  const { execFileSync } = await import("node:child_process");
+  const draft = packStore.createDraft({ name: FULL_ENTRIES.name, description: "", tags: [], entries: FULL_ENTRIES });
+  const app = makeApp();
+  const manifest = compileManifest(FULL_ENTRIES);
+  const { status, body } = await post(app, `/api/pack-drafts/${draft.id}/export-bundle`, {
+    manifest,
+    target: "plugin-package",
+  });
+  assert.equal(status, 200, JSON.stringify(body).slice(0, 300));
+  assert.equal(body.meta.target, "plugin-package");
+  // personas first (the envelope's own non-projection), then the IR-dropped
+  // sections in sorted order — the fixture carries visibility + bots.
+  assert.deepEqual(body.meta.notProjected, ["personas", "bots", "visibility"]);
+  assert.ok(body.fileName.endsWith(".plugin.zip"), body.fileName);
+
+  const zip = await JSZip.loadAsync(Buffer.from(body.bundle, "base64"));
+  const out = path.join(TMP, "plugin-out");
+  for (const [name, entry] of Object.entries(zip.files)) {
+    if (entry.dir) continue;
+    const dest = path.join(out, name);
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.writeFileSync(dest, await entry.async("nodebuffer"));
+  }
+  // The package's own contract, judged by the reader that does not share code
+  // with the generator.
+  execFileSync(process.execPath, [path.resolve(import.meta.dirname, "..", "scripts/check-plugin-package.mjs"), out], {
+    encoding: "utf8",
+  });
+  const plugin = JSON.parse(fs.readFileSync(path.join(out, "plugin.json"), "utf8"));
+  assert.equal(plugin.name, "authoring-demo");
+  assert.ok(plugin["x-finddata"].mcpServers.some((m) => m.name === "authoring-demo__websearch"));
+  // A skill asset travels and is disclosed (the fixture's skill carries scripts/run.sh).
+  assert.deepEqual(plugin["x-finddata"].scriptFiles, ["skills/authoring-skill/scripts/run.sh"]);
+
+  // RED LINE: still not publish.
+  const after = packStore.getDraft(draft.id);
+  assert.equal(after.publishedPackId, null, "no packId minted");
+  assert.equal(db.listInstalledPacks().length, 0, "nothing installed");
+});
+
+test("1.5 an unknown export target is refused instead of silently defaulting", async () => {
+  const draft = packStore.createDraft({ name: FULL_ENTRIES.name, description: "", tags: [], entries: FULL_ENTRIES });
+  const app = makeApp();
+  const { status, body } = await post(app, `/api/pack-drafts/${draft.id}/export-bundle`, {
+    manifest: compileManifest(FULL_ENTRIES),
+    target: "raven",
+  });
+  assert.equal(status, 400);
+  assert.match(body.error, /unknown export target 'raven'/);
+});
+
 test("2.1 import creates an editable draft and installs NOTHING", async () => {
   const bytes = await buildBundle({ packId: "roundtrip", version: 2, manifest: compileManifest(FULL_ENTRIES), origin: "test" });
   const app = makeApp();

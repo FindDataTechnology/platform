@@ -13,8 +13,15 @@ import * as packStore from "../../pack-store.js";
 import { revokeDeploymentBindingsForPack } from "../../deployment-bindings.js";
 import { fetchMarketManifest, fetchMarketDetail } from "../pack-manifest-source.js";
 import { projectPackList } from "../../lib/pack-locale.js";
-import { buildBundle, bundleFileName, fromBase64, readBundle, toBase64 } from "../offline-bundle.js";
+import { buildBundle, bundleFileName, fromBase64, readBundle, toBase64, zipPluginPackage } from "../offline-bundle.js";
 import { validatePackManifest } from "../../lib/pack-manifest.js";
+import { packIdFromName } from "../../lib/pack-identity.js";
+import {
+  droppedSections,
+  projectManifestToIR,
+  toAgentPluginsPackage,
+  validateProjectionBoundary,
+} from "../pack-projection.js";
 import { defaultBakedRoots, readBakedVersions } from "../../lib/pack-plugins.js";
 import express from "express";
 
@@ -136,8 +143,7 @@ export function registerPackRoutes(ctx) {
       const packId =
         (typeof req.body?.packId === "string" && req.body.packId) ||
         draft.publishedPackId ||
-        String(manifest.name).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") ||
-        "draft-pack";
+        packIdFromName(manifest.name);
       // Version semantics (precedence): an explicit request wins; then — for
       // a draft that has already been published — the version this machine has
       // INSTALLED for that pack (the durable snapshot), so the bundle installs
@@ -150,6 +156,46 @@ export function registerPackRoutes(ctx) {
       if (!Number.isInteger(version) || version < 1) {
         return res.status(400).json({ error: "version must be a positive integer" });
       }
+      // Second target (add-pack-raven-export): the same validated manifest can
+      // leave as an Agent Plugins 1.0 directory instead of a `.yizpack`. Both
+      // targets run the identical validator above - exporting must never be
+      // more permissive than installing.
+      // Second target (add-pack-raven-export): the same snapshot can leave as an
+      // Agent Plugins 1.0 directory instead of a `.yizpack`. It goes through the
+      // same boundary + IR the other three envelopes use - an export that read the
+      // raw manifest would be a fourth answer to "what may leave".
+      const target = typeof req.body?.target === "string" ? req.body.target : "yizpack";
+      if (target === "plugin-package" || target === "agent-plugins") {
+        const boundary = validateProjectionBoundary(manifest);
+        if (boundary.length > 0) {
+          return res.status(400).json({ error: "Manifest is outside the outbound boundary", details: boundary });
+        }
+        let built;
+        try {
+          built = toAgentPluginsPackage(projectManifestToIR(manifest), {
+            dropped: droppedSections(manifest),
+          });
+        } catch (err) {
+          return res.status(400).json({ error: err.message, code: err.code });
+        }
+        const bytes = await zipPluginPackage(built.files, { packId, version });
+        return res.json({
+          bundle: toBase64(bytes),
+          fileName: `${packId}-${version}.plugin.zip`,
+          meta: {
+            packId,
+            version,
+            target: "plugin-package",
+            files: Object.keys(built.files).length,
+            notProjected: built.notProjected.map((entry) => entry.field),
+          },
+        });
+      }
+      if (target !== "yizpack") {
+        return res.status(400).json({
+          error: `unknown export target '${target}' (expected 'yizpack' or 'plugin-package')`,
+        });
+      }
       const bytes = await buildBundle({
         packId,
         version,
@@ -159,7 +205,7 @@ export function registerPackRoutes(ctx) {
       return res.json({
         bundle: toBase64(bytes),
         fileName: bundleFileName(packId, version),
-        meta: { packId, version },
+        meta: { packId, version, target: "yizpack" },
       });
     } catch (err) {
       return res.status(err.status || 500).json({ error: err.message });

@@ -151,13 +151,19 @@
 
 `packs/projections.json`（不可变快照）→ `server/pack-projection.js`（IR + 边界）→ 三个信封：
 
-| 信封 | 内容 | 边界 |
-|---|---|---|
-| `.yizpack` | 完整清单，装到另一台壹座/桌面 | 平台信封，可带 `fleet` 模板 |
-| dsh bundle | `skills/**` + `presets/**` + `package.json`（`dsh.compat` 范围） | **只含能力**：无 patch 层（不接管加载顺序）、无端点、无凭据 |
-| 桌面预置清单 | `{bundles:[{file,sha256}]}` | 只有文件名与摘要 |
+| 信封 | 内容 | 边界 | 谁能读它 |
+|---|---|---|---|
+| `.yizpack` | 完整清单，装到另一台壹座/桌面 | 平台信封，可带 `fleet` 模板 | 只有我们：导入管道是自家的 |
+| dsh bundle | `skills/**` + `presets/**` + `package.json`（`dsh.compat` 范围） | **只含能力**：无 patch 层（不接管加载顺序）、无端点、无凭据 | dsh 运行时 |
+| 桌面预置清单 | `{bundles:[{file,sha256}]}` | 只有文件名与摘要 | 桌面端的烘焙器 |
+| 插件包（Agent Plugins 1.0） | `plugin.json` + `skills/<技能名>/SKILL.md` + `mcp.json` | 纯数据、无代码入口；角色层不投影并在产物里写明；MCP 名带 `<包名>__` 前缀 | 别家 harness（数据格式，不执行包内代码） |
 
 生成器是**唯一来源**：`node scripts/project-pack-bundles.mjs` 重算全部产出，`--check` 只读比对并由 CI 执行（`ci.yml` 的 gates job）。
+
+第四封信封走另一条入口：它吃**同一份 IR**，但按需生成（不是烘进仓的产物）——
+`node scripts/export-plugin-package.mjs <manifest.json> <outdir>`，
+产物自检 `node scripts/check-plugin-package.mjs <outdir>`。
+两份脚本都在 `server/pack-projection.js` 的信封体系之内，不另立边界判据。
 
 - 需要例外时走 `dsh-matrix/route-exceptions.json`：必须写 `name`／`reason`／`approvedBy`／`expiresAt`（epoch ms），**到期自动失效并报复审**，不写到期日等于不放行。
 

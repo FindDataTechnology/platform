@@ -376,6 +376,10 @@ _Avoid_: 仪表盘（泛）、控制台（那是 ops-console）
 pack 内嵌的组织骨架清单：岗位/槽位/节奏默认/prompt 模板与依赖声明，不含凭据与运行时数据；市场安装实例化，现役舰队可导出再上架。
 _Avoid_: 舰队包、组织模板
 
+**插件包（Plugin Package）**:
+把一份 pack 清单投影成的外部格式目录（Agent Plugins 1.0）：根 `plugin.json`、`skills/<技能名>/SKILL.md`、`mcp.json`，纯数据、不含可执行入口。给别家 harness 读的出口，与我们自有的 `.yizpack` 并列，两者由同一份校验过的清单生成。角色层不投影，产物里写明。
+_Avoid_: 插件（本仓的"插件"另指烘进 roster 的 dsh 插件，如 `@acme/pdf-kit`，与本词条无关）、离线包（那是 `.yizpack`）
+
 
 ## 基建事故账（Infra Incident Ledger）
 
