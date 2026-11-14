@@ -87,8 +87,17 @@ test("policy:高风险类别不可委托——写进来也被归一为 owner", (
 test("policy:默认关闭委托，行为与未启用一致", () => {
   const p = normalizeDelegationPolicy(null, null);
   assert.equal(p.enabled, false);
-  assert.equal(routeForItem({ category: "routine-ops", severity: "low" }, { ...p, enabled: false }), "deputy");
-  // enabled=false 时路由字段仍按策略算，但舰队覆写可把 routes.default 设 owner
+  // 2026-11-13 订正（fix-mandate-write-preserves-deputy）：这里原先钉的是
+  // 「enabled=false 时路由字段仍按策略算」⇒ routine-ops 落 deputy。那是缺陷不是契约：
+  // 未启用委托的舰队没有常务岗，落到 deputy 的条目**谁都不能裁**（deputyGuard 403），
+  // 只能等过期。路由必须与授权同源——能不能裁由 enabled 决定，派给谁也由它决定。
+  assert.equal(routeForItem({ category: "routine-ops", severity: "low" }, { ...p, enabled: false }), "owner");
+  assert.equal(
+    routeForItem({ category: "routine-ops", severity: "low" }, { ...p, enabled: true }),
+    "deputy",
+    "启用后同一类别仍按策略路由给常务岗",
+  );
+  // 舰队覆写可把 routes.default 设 owner
   const off = normalizeDelegationPolicy(null, { enabled: false, routes: { default: "owner" } });
   assert.equal(off.enabled, false);
 });
@@ -731,6 +740,372 @@ test("deputy:队列带出 detail，提交方写的证据读得回来", async () 
     assert.equal(hit.detail.cause, "single_round_too_large", "提交方写的 cause 要原样读回");
     assert.equal(hit.detail.contextWindow, 128000);
   } finally {
+    server.close();
+  }
+});
+
+// ── 并发下的岗位身份（fix-deputy-attribution-self-report）─────────────────────
+//
+// 2026-11-13 生产：9 支舰队各一个常务岗，节奏错开在 :05…:55 —— **同时两轮在飞
+// 是常态**。这些路由原先只信「唯一在飞回合」，于是同一时刻有多轮在飞时全部 409，
+// 常务岗一轮读不到队列，整轮烧在退避重试上，全库零裁决。修法不是放宽歧义判据
+// （那会把报数记到别人的岗位上），而是让这些路由与 report_status 走同一条
+// 自报身份通道——身份由服务端写进成员私有 patch，中继逐请求注入。
+const FLEET_B = "fleet_dlg_2";
+const DEPUTY_B = "m_deputy_b";
+
+function twoRoundsInFlight() {
+  // 两个不同舰队的回合同时在飞，正是生产里的常态。
+  ctx.fleetTurnLedger = {
+    openTurns: () => [
+      { fleetId: FLEET, memberId: WORKER },
+      { fleetId: FLEET_B, memberId: DEPUTY_B },
+    ],
+  };
+}
+
+test("deputy: 两轮在飞且不自报身份 → 诚实拒收（不猜）", async () => {
+  const { server, call } = await startServer();
+  try {
+    twoRoundsInFlight();
+    ctx.currentPreset = null; // 运行时全局值，不许拿来兜底
+    const r = await call("POST", "/api/fleets/deputy/queue", {});
+    assert.equal(r.status, 409);
+    assert.match(String(r.body?.error ?? ""), /several rounds are in flight/i);
+  } finally {
+    ctx.fleetTurnLedger = null;
+    server.close();
+  }
+});
+
+test("deputy: 两轮在飞但自报身份 → 读到本舰队队列（并发是常态）", async () => {
+  const { server, call } = await startServer();
+  try {
+    fleetDb.createFleet({ id: FLEET_B, name: "委托舰队B", ownerEmail: OWNER });
+    fleetDb.createMember({
+      id: DEPUTY_B, fleetId: FLEET_B, title: "常务B", targetKind: "persona", targetId: "preset-deputy-b",
+      cadence: { cron: "10 * * * *", tz: "Asia/Shanghai", enabled: true },
+    });
+    fleetDb.setFleetDelegationPolicy(FLEET, {
+      enabled: true, deputyMemberId: DEPUTY, routes: { "routine-ops": "deputy" }, maxSeverity: "high", dailyBudget: 20,
+    });
+    fleetDb.appendDecision({
+      id: "d_concurrent", fleetId: FLEET, memberId: WORKER,
+      question: "并发下这条能不能读到", options: [{ value: "y", label: "读" }, { value: "n", label: "不读" }],
+      severity: "low", itemType: "routine-ops", route: "deputy", category: "routine-ops",
+    });
+
+    twoRoundsInFlight();
+    ctx.currentPreset = null;
+
+    const r = await call("POST", "/api/fleets/deputy/queue", {
+      selfIdentity: { fleetId: FLEET, memberId: DEPUTY, persona: "preset-deputy" },
+    });
+    assert.equal(r.status, 200, `自报身份后应受理，实际 ${r.status} ${JSON.stringify(r.body)}`);
+    assert.equal(r.body?.fleet?.id, FLEET);
+    assert.ok((r.body?.queue ?? []).some((q) => q.id === "d_concurrent"), "队列里应有本舰队的待裁项");
+  } finally {
+    ctx.fleetTurnLedger = null;
+    server.close();
+  }
+});
+
+test("deputy: 自报身份必须真实存在且 persona 一致，否则仍拒收", async () => {
+  const { server, call } = await startServer();
+  try {
+    twoRoundsInFlight();
+    ctx.currentPreset = null;
+    // ① 不存在的 pair ② 存在但 persona 不一致 —— 两关都过不去就不能采信
+    for (const selfIdentity of [
+      { fleetId: FLEET, memberId: "m_ghost", persona: "preset-deputy" },
+      { fleetId: FLEET, memberId: DEPUTY, persona: "someone-else" },
+      { fleetId: "fleet_other", memberId: DEPUTY, persona: "preset-deputy" },
+    ]) {
+      const r = await call("POST", "/api/fleets/deputy/queue", { selfIdentity });
+      assert.equal(r.status, 409, `伪造的身份不得被采纳：${JSON.stringify(selfIdentity)}`);
+    }
+  } finally {
+    ctx.fleetTurnLedger = null;
+    server.close();
+  }
+});
+
+test("deputy: 两轮在飞 + 自报身份时裁决能落库", async () => {
+  const { server, call } = await startServer();
+  try {
+    fleetDb.setFleetDelegationPolicy(FLEET, {
+      enabled: true, deputyMemberId: DEPUTY, routes: { "routine-ops": "deputy" }, maxSeverity: "high", dailyBudget: 20,
+    });
+    fleetDb.appendDecision({
+      id: "d_concurrent_resolve", fleetId: FLEET, memberId: WORKER,
+      question: "并发下这条能不能裁", options: [{ value: "y", label: "裁" }, { value: "n", label: "不裁" }],
+      severity: "low", itemType: "routine-ops", route: "deputy", category: "routine-ops",
+    });
+    twoRoundsInFlight();
+    ctx.currentPreset = null;
+    const r = await call("POST", "/api/fleets/deputy/resolve", {
+      itemId: "d_concurrent_resolve",
+      kind: "approve",
+      choice: "y",
+      evidence: "并发窗口内自报身份后裁决，依据：同类项此前均由主人批准",
+      selfIdentity: { fleetId: FLEET, memberId: DEPUTY, persona: "preset-deputy" },
+    });
+    assert.equal(r.status, 200, `自报身份后应裁决成功，实际 ${r.status} ${JSON.stringify(r.body)}`);
+    assert.equal(r.body?.decision?.resolvedBy, "deputy");
+    const got = fleetDb.getDecision?.("d_concurrent_resolve");
+    assert.equal(got?.state, "approved", "裁决必须真的落库，不是只回了个 200");
+  } finally {
+    ctx.fleetTurnLedger = null;
+    server.close();
+  }
+});
+
+// ── 判例等级：主人裁决不缺声明也必须可引用（fix-precedent-grade-derivation）──
+//
+// 2026-11-13 实测：全库 346 条 decision_items 的 precedent_grade 一律是
+// `deputy-ruled`，含两条主人亲裁（resolution.by = 主人邮箱）。原因是实时路径
+// 只在调用方声明 `sourceKind` 时才判得出可引用等级，而管理面两处拍板 fetch 只发
+// `{choice, note}` —— 又一个「字段只在服务端校验里存在、没人产出」。后果是判例集
+// 永远为空，常务岗只能「无同类判例」自裁，学不到主人口径。
+//
+// 这组用例钉的是：**不带 sourceKind** 时，主人裁决也必须落可引用级。
+test("判例: 主人不带 sourceKind 批准（选推荐值）→ owner-approved 可引用", async () => {
+  const { server, call } = await startServer();
+  try {
+    fleetDb.appendDecision({
+      id: "d_grade_appr", fleetId: FLEET, memberId: WORKER,
+      question: "按推荐值批准的口径问题", options: [{ value: "y", label: "批准" }, { value: "n", label: "驳回" }],
+      severity: "low", itemType: "routine-ops", route: "owner", category: "routine-ops",
+      recommendation: "y",
+    });
+    const r = await call("POST", `/api/fleets/${FLEET}/decisions/d_grade_appr/approve`, {
+      choice: "y", note: "同意",
+    });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    const got = fleetDb.getDecision("d_grade_appr");
+    assert.equal(got.state, "approved");
+    assert.equal(got.precedentGrade, "owner-approved", "选推荐值＝规格定义的『原样发出代理的稿』，必须可引用");
+  } finally {
+    server.close();
+  }
+});
+
+test("判例: 主人不带 sourceKind 选了另一项 → owner-authored 可引用", async () => {
+  const { server, call } = await startServer();
+  try {
+    fleetDb.appendDecision({
+      id: "d_grade_other", fleetId: FLEET, memberId: WORKER,
+      question: "否决代理倾向的口径问题", options: [{ value: "y", label: "批准" }, { value: "n", label: "驳回" }],
+      severity: "low", itemType: "routine-ops", route: "owner", category: "routine-ops",
+      recommendation: "y",
+    });
+    const r = await call("POST", `/api/fleets/${FLEET}/decisions/d_grade_other/approve`, { choice: "n" });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(fleetDb.getDecision("d_grade_other").precedentGrade, "owner-authored");
+  } finally {
+    server.close();
+  }
+});
+
+test("判例: 主人不带 sourceKind 驳回推荐 → owner-authored（驳回即不采纳推荐）", async () => {
+  const { server, call } = await startServer();
+  try {
+    fleetDb.appendDecision({
+      id: "d_grade_rej", fleetId: FLEET, memberId: WORKER,
+      question: "驳回带推荐值的条目", options: [{ value: "y", label: "批准" }, { value: "n", label: "驳回" }],
+      severity: "low", itemType: "routine-ops", route: "owner", category: "routine-ops",
+      recommendation: "y",
+    });
+    const r = await call("POST", `/api/fleets/${FLEET}/decisions/d_grade_rej/reject`, { note: "不同意" });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(
+      fleetDb.getDecision("d_grade_rej").precedentGrade,
+      "owner-authored",
+      "带推荐值却被驳回＝主人独立判断；落 deputy-ruled 会把主人裁决废掉",
+    );
+  } finally {
+    server.close();
+  }
+});
+
+test("判例: 代理自裁仍不可引用（不能借这条通道洗白）", async () => {
+  const { server, call } = await startServer();
+  try {
+    fleetDb.setFleetDelegationPolicy(FLEET, {
+      enabled: true, deputyMemberId: DEPUTY, routes: { "routine-ops": "deputy" }, maxSeverity: "high", dailyBudget: 20,
+    });
+    fleetDb.appendDecision({
+      id: "d_grade_dep", fleetId: FLEET, memberId: WORKER,
+      question: "常务岗自裁项", options: [{ value: "y", label: "批准" }, { value: "n", label: "驳回" }],
+      severity: "low", itemType: "routine-ops", route: "deputy", category: "routine-ops", recommendation: "y",
+    });
+    ctx.currentPreset = "preset-deputy";
+    const r = await call("POST", "/api/fleets/deputy/resolve", {
+      itemId: "d_grade_dep", kind: "approve", choice: "y", evidence: "例行",
+    });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(fleetDb.getDecision("d_grade_dep").precedentGrade, "deputy-ruled");
+  } finally {
+    ctx.currentPreset = null;
+    fleetDb.setCellSetting("delegationPolicy", { enabled: true, routes: { "routine-ops": "deputy" }, maxSeverity: "high" });
+    server.close();
+  }
+});
+
+test("policy: 未启用委托的舰队不产出无人可裁的条目（fix-mandate-write-preserves-deputy）", async () => {
+  const { server, call } = await startServer();
+  try {
+    const OFF = "fleet_dlg_off";
+    // cell 级 delegate 设置是全 cell 共享的，本文件前面的用例把它打开过——这里是
+    // 「从未启用委托的舰队」，必须先把 cell 默认也关掉，否则测的是别人的状态。
+    fleetDb.setCellSetting("delegationPolicy", { enabled: false });
+    fleetDb.createFleet({ id: OFF, name: "未启用委托", ownerEmail: OWNER });
+    fleetDb.createMember({
+      id: "m_off_worker", fleetId: OFF, title: "投稿岗", targetKind: "persona", targetId: "preset-off-worker",
+      cadence: { cron: "0 9 * * *", tz: "Asia/Shanghai", enabled: true },
+    });
+    ctx.currentPreset = "preset-off-worker";
+    const r = await call("POST", "/api/fleets/escalate", {
+      question: "未启用委托的舰队里一条本可委托的例行项",
+      options: [{ value: "y", label: "做" }, { value: "n", label: "不做" }],
+      severity: "low", category: "routine-ops",
+    });
+    assert.ok(r.status === 200 || r.status === 201, JSON.stringify(r.body));
+    const items = fleetDb.listDecisions({ fleetId: OFF, state: "open" });
+    assert.equal(items.length, 1);
+    assert.equal(
+      items[0].route, "owner",
+      "未启用委托就没有常务岗来裁；落 deputy 等于让这条永远过期",
+    );
+  } finally {
+    ctx.currentPreset = null;
+    fleetDb.setCellSetting("delegationPolicy", { enabled: true, routes: { "routine-ops": "deputy" }, maxSeverity: "high" });
+    server.close();
+  }
+});
+
+// ── 分诊档必须有人消费（fix-triage-lane-has-no-consumer）──────────────────────
+//
+// 实测（2026-11-14）：路由词典里有 `deputy-triage`，设置面能选，DEFAULT 更把它设为
+// infra-ticket 的默认——但 decision_queue 只查 route='deputy'，全仓没有第二个读面。
+// 于是 24 条 infra-ticket 横跨 10 支舰队压了三天，既不在主人角标（只计 owner），
+// 也不在常务岗队列，等于「声明有人负责、实际无人可见」。
+test("triage: 分诊档条目出现在常务岗队列里并标明处置方式", async () => {
+  const { server, call } = await startServer();
+  try {
+    fleetDb.setCellSetting("delegationPolicy", { enabled: true, routes: { "routine-ops": "deputy" }, maxSeverity: "high" });
+    fleetDb.setFleetDelegationPolicy(FLEET, {
+      enabled: true, deputyMemberId: DEPUTY, routes: { "routine-ops": "deputy", "infra-ticket": "deputy-triage" },
+      maxSeverity: "high", dailyBudget: 20,
+    });
+    fleetDb.appendDecision({
+      id: "d_triage_1", fleetId: FLEET, memberId: WORKER,
+      question: "分诊档的问题单：取数通道超时", options: [{ value: "y", label: "处理" }],
+      severity: "low", itemType: "infra-ticket", route: "deputy-triage", category: "infra-ticket",
+    });
+    ctx.currentPreset = "preset-deputy";
+    const r = await call("POST", "/api/fleets/deputy/queue", {});
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    const hit = (r.body?.queue ?? []).find((q) => q.id === "d_triage_1");
+    assert.ok(hit, "分诊档条目必须进入队列——否则这条车道无人消费");
+    assert.equal(hit.disposition, "triage");
+    assert.equal(r.body?.triageCount, 1);
+  } finally {
+    ctx.currentPreset = null;
+    server.close();
+  }
+});
+
+test("triage: 对分诊项提交裁决被拒，且话术指向上报而不是「越权」", async () => {
+  const { server, call } = await startServer();
+  try {
+    fleetDb.setFleetDelegationPolicy(FLEET, {
+      enabled: true, deputyMemberId: DEPUTY, routes: { "routine-ops": "deputy", "infra-ticket": "deputy-triage" },
+      maxSeverity: "high", dailyBudget: 20,
+    });
+    fleetDb.appendDecision({
+      id: "d_triage_2", fleetId: FLEET, memberId: WORKER,
+      question: "分诊档条目不可裁决", options: [{ value: "y", label: "处理" }],
+      severity: "low", itemType: "infra-ticket", route: "deputy-triage", category: "infra-ticket",
+    });
+    ctx.currentPreset = "preset-deputy";
+    const r = await call("POST", "/api/fleets/deputy/resolve", {
+      itemId: "d_triage_2", kind: "approve", choice: "y", evidence: "试着裁一下",
+    });
+    assert.equal(r.status, 409, JSON.stringify(r.body));
+    assert.equal(r.body?.code, "TRIAGE_NOT_RULABLE");
+    assert.match(String(r.body?.error ?? ""), /triage lane/i);
+    assert.match(String(r.body?.error ?? ""), /decision_escalate_to_owner/);
+    assert.equal(fleetDb.getDecision("d_triage_2").state, "open", "被拒后条目必须原样保留");
+  } finally {
+    ctx.currentPreset = null;
+    server.close();
+  }
+});
+
+test("triage: 分诊项不消耗当日裁决预算", async () => {
+  const { server, call } = await startServer();
+  try {
+    // 预算按「今日已用 + 1」动态设：本文件前面的用例今天也裁过，写死 1 会被它们吃光，
+    // 测到的就不是「分诊项算不算」而是别人的残留。
+    const dayStart = new Date(); dayStart.setHours(0, 0, 0, 0);
+    const used = fleetDb
+      .listDecisions({ fleetId: FLEET })
+      .filter((d) => d.resolvedBy === "deputy" && (d.resolvedAt ?? 0) > dayStart.getTime() && d.route !== "deputy-triage")
+      .length;
+    fleetDb.setFleetDelegationPolicy(FLEET, {
+      enabled: true, deputyMemberId: DEPUTY, routes: { "routine-ops": "deputy", "infra-ticket": "deputy-triage" },
+      maxSeverity: "high", dailyBudget: used + 1,
+    });
+    // 一条分诊项（resolved_by 手工写成 deputy，模拟带外数据漂移）
+    fleetDb.appendDecision({
+      id: "d_triage_budget", fleetId: FLEET, memberId: WORKER,
+      question: "分诊项不该占预算", options: [{ value: "y", label: "处理" }],
+      severity: "low", itemType: "infra-ticket", route: "deputy-triage", category: "infra-ticket",
+    });
+    fleetDb.transitionDecision?.("d_triage_budget", "open", {
+      state: "approved", resolvedAt: Date.now(), resolvedBy: "deputy", precedentGrade: "deputy-ruled",
+    });
+    // 预算仍应可用：分诊项被排除了
+    fleetDb.appendDecision({
+      id: "d_rule_after", fleetId: FLEET, memberId: WORKER,
+      question: "预算仍应可用", options: [{ value: "y", label: "批准" }, { value: "n", label: "驳回" }],
+      severity: "low", itemType: "routine-ops", route: "deputy", category: "routine-ops",
+    });
+    ctx.currentPreset = "preset-deputy";
+    const r = await call("POST", "/api/fleets/deputy/resolve", {
+      itemId: "d_rule_after", kind: "approve", choice: "y", evidence: "预算内",
+    });
+    assert.equal(r.status, 200, `分诊项不该吃掉预算，实际 ${r.status} ${JSON.stringify(r.body)}`);
+  } finally {
+    ctx.currentPreset = null;
+    server.close();
+  }
+});
+
+test("triage: 分诊项可以上报主人（它没有裁决权，上报是它唯一出口）", async () => {
+  const { server, call } = await startServer();
+  try {
+    fleetDb.setFleetDelegationPolicy(FLEET, {
+      enabled: true, deputyMemberId: DEPUTY, routes: { "routine-ops": "deputy", "infra-ticket": "deputy-triage" },
+      maxSeverity: "high", dailyBudget: 20,
+    });
+    fleetDb.appendDecision({
+      id: "d_triage_esc", fleetId: FLEET, memberId: WORKER,
+      question: "分诊项应能上报主人", options: [{ value: "y", label: "处理" }],
+      severity: "low", itemType: "infra-ticket", route: "deputy-triage", category: "infra-ticket",
+    });
+    ctx.currentPreset = "preset-deputy";
+    const r = await call("POST", "/api/fleets/deputy/escalate-to-owner", {
+      itemId: "d_triage_esc", analysis: "同根因两单已归并，请主人定夺",
+    });
+    assert.equal(r.status, 200, `分诊项的唯一出口必须开着，实际 ${r.status} ${JSON.stringify(r.body)}`);
+    const got = fleetDb.getDecision("d_triage_esc");
+    assert.equal(got.route, "owner", "上报后转回主人队列");
+    assert.equal(got.state, "open", "仍待主人裁，不是已裁决");
+    assert.ok(got.detail?.deputyAnalysis?.analysis, "分析必须随条目保存");
+  } finally {
+    ctx.currentPreset = null;
     server.close();
   }
 });

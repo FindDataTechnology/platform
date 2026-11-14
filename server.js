@@ -23,7 +23,7 @@ import * as catalog from "./catalog.js";
 import { initRegistryBridge, stopRegistryBridge } from "./registry-bridge.js";
 import { resolveBundleSafe } from "./bundle-manifest.js";
 import { createAppContext } from "./server/context.js";
-import { registerAuth, normalizeAuthPath } from "./server/auth.js";
+import { registerAuth, normalizeAuthPath, FLEET_BRIDGE_PATHS } from "./server/auth.js";
 import { createLogtoAuth } from "./server/logto-auth.js";
 import { resolveSessionSecret } from "./server/session.js";
 import { createMpAuth } from "./gateway/mp-auth.js";
@@ -80,8 +80,11 @@ import { maybeStartKfSyncJob } from "./server/archive/kf/scheduler.js";
 import { getKfDatabase } from "./server/archive/kf/db.js";
 import { createSkillEvolutionRoutes } from "./server/skill-evolution-routes.js";
 import { createPersonaEvolutionRoutes } from "./server/persona-evolution-routes.js";
+import { resolvePersistedEffort } from "./server/effort-gate.js";
 import { getFleetDatabase } from "./server/routes/fleets-db.js";
+import { registerTeamCardRoutes } from "./server/routes/team-cards.js";
 import { reconcileAllFleets, deriveMemberStatus } from "./server/fleet-reconcile.js";
+import { bootReconcileFleets } from "./server/fleet-boot-reconcile.js";
 import { buildFleetContext } from "./server/fleet-context.js";
 import { derivedReportFromTask, fleetIdentityFor, fleetModelFor } from "./server/fleet-reports.js";
 import { renderChatFleetContext } from "./server/fleet-chat-context.js";
@@ -361,6 +364,11 @@ startDesiredMergeLoop({ env: ctx.env ?? process.env });
 // Delegation REST bridge (loopback delegation MCP child; manual-trigger tasks).
 registerDelegationRoutes(ctx);
 registerFleetArchitectRoutes(ctx);
+registerFleetArchitectRoutes(ctx, { mount: "/api/runner-fleet/architect", readOnly: true });
+// Team directory, cell side (add-agent-team-directory): the owner's publish /
+// patch / withdraw face plus `GET /api/teams/cards`, the payload the platform
+// gateway samples. Truth stays here in `team_cards`; the gateway holds no copy.
+registerTeamCardRoutes(ctx);
 // Mini-program identity endpoints (bindcode mint / login / login-bindcode /
 // unbind) — mounted with the other /api routes, before the static SPA fallback.
 registerMpRoutes(ctx);
@@ -407,6 +415,24 @@ createClusterRoutes(app, ctx);
 // Agent fleets (agent-fleet-core): fleet/post CRUD + materialization
 // reconcile over the task engine. Same auth semantics as clusters.
 createFleetRoutes(app, ctx);
+// Runner lane (add-fleet-bridge-endpoint-for-agent-runner 2.1): the same two
+// implementations, mounted a second time where a bearer-authenticated runner
+// pod can reach them. Deliberately narrow:
+//   /api/runner-fleet/fleets/*   → ONLY the bridge verbs the fleet MCP child
+//                                  calls (same FLEET_BRIDGE_PATHS set as the
+//                                  loopback bridge — one source of truth, so a
+//                                  new bridge path cannot silently exempt
+//                                  itself from this whitelist),
+//   /api/runner-fleet/architect/* → read-only (fleet_list + roster + turns);
+//                                  draft/apply stay cell-local.
+// Identity is NOT supplied by this door: the bearer authenticates the runner,
+// and the per-turn `turn_token` in the body is what attributes the report.
+const runnerFleetVerbs = (req, res, next) => {
+  const bridged = `/api/fleets${req.path}`;
+  if (!FLEET_BRIDGE_PATHS.has(bridged)) return res.status(404).json({ error: "not found" });
+  return next();
+};
+createFleetRoutes(app, ctx, { mount: "/api/runner-fleet/fleets", guard: runnerFleetVerbs });
 // Blueprint studio routes RETIRED (add-supply-studio-migration 4.6, W2): the
 // creation surface moved to the facet host (facet/studio.js mounts the same
 // modules there). 壹座 keeps only the promotion channel (fleets /promote) and
@@ -935,8 +961,20 @@ async function initDshAgent() {
     if (boundModel) console.log(`[dsh] cell binding: starting on ${provider}/${model}`);
     // Restore the persisted thinking level, but only if this model still
     // declares it (writeLlmProfile already projected it into settings.yaml).
-    const savedEffort = ctx.db.getPreference(`llm.effort.${provider}`) || null;
-    ctx.currentEffort = savedEffort && (pick.reasoningEfforts || []).includes(savedEffort) ? savedEffort : null;
+    // Per-model read with a one-shot migration of the legacy provider-wide row
+    // (fix-effort-is-per-model-not-per-provider). One rule, one implementation:
+    // server/effort-gate.js — the inline copy that used to live here was one of
+    // several places that could drift, and a provider-wide level is what made
+    // one model's choice the default for every model on the route.
+    const restored = resolvePersistedEffort({
+      provider,
+      model,
+      declaredEfforts: pick.reasoningEfforts || [],
+      get: (k) => ctx.db.getPreference(k),
+      set: (k, v) => ctx.db.setPreference(k, v),
+    });
+    ctx.currentEffort = restored.level;
+    if (restored.migrated) console.log(`[dsh] migrated thinking level "${restored.level}" to ${provider}/${model}`);
   } else {
     console.warn("[dsh] no LLM keys configured; chat non-functional (static + REST still served)");
   }
@@ -1324,7 +1362,8 @@ ctx.reenqueueFleetTurn = (id, delayMs) => cron.reenqueueJob(id, delayMs);
 // identity. Same attribution the report lane uses; a persona holding no post,
 // or several (ambiguous), yields null so the turn runs unchanged. Cluster
 // posts are out of scope — the fan-out picks the member after this seam runs.
-ctx.resolveFleetIdentity = (presetId, { turn } = {}) => fleetIdentityFor(getFleetDatabase(), presetId, { rosterPresetId, turn });
+ctx.resolveFleetIdentity = (presetId, { turn, turnToken = null } = {}) =>
+  fleetIdentityFor(getFleetDatabase(), presetId, { rosterPresetId, turn, turnToken });
 
 // Direct member identity for a preset, off the RUNNING task record
 // (trim-mcp-injection-per-post 2.2). A cron fire carries `sourceTag`
@@ -1837,6 +1876,31 @@ await Promise.all([
 // subscribers) — finished manual fan-outs inject the summary turn back into
 // the initiating session; rearm covers groups a restart left pending.
 attachDelegationAggregator(ctx).rearm();
+// ── Boot reconcile (fix-fleet-boot-reconcile) ────────────────────────────────
+// Fleet posts materialize their cron task only through two paths: a write to
+// the fleet (create/edit/archive member) and the catalog onChange hook. A
+// process restart runs neither, so a post created while the platform was down
+// — or created out-of-band — keeps its cadence row and never gets a task: a
+// completely silent dead post (read face normal, panel shows a rhythm, zero
+// rounds forever). Live 2026-11-13: a freshly created deputy post read back
+// perfectly and would never have fired.
+//
+// One converge pass at boot closes that hole. reconcileFleet is idempotent
+// (no-op pass on unchanged state) and never re-materializes an archived fleet,
+// so this is the same work the catalog hook already does — just also at boot.
+// Runs after `Promise.all` (the engine is initialized inside it) and is
+// fire-and-forget: a self-heal must never delay or break boot.
+{
+  void bootReconcileFleets({
+    db: getFleetDatabase(),
+    cronApi: cron,
+    // One catalog snapshot for the whole pass — resolving per member re-merges
+    // it each time (~30ms × members) and blocks the event loop during boot.
+    resolveTarget: (member) => resolveFleetTarget(member, catalog.mergedView()),
+    rosterPresetId,
+    isEngineReady: () => cron.isEngineInitialized(),
+  }).catch((e) => console.warn(`[fleets] boot reconcile failed: ${e?.message || e}`));
+}
 // ── Knowledge profile + document digest providers (add-member-knowledge-
 // profile) ────────────────────────────────────────────────────────────────────
 // The member's EFFECTIVE profile = cell default (cell_settings) ⊕ fleet

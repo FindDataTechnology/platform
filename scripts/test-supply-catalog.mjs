@@ -301,3 +301,180 @@ test("boot pull race: failed first pull retries on 15s backoff until snapshot la
     src.stop();
   }
 });
+
+// ── 契约消费侧的形状校验（retire-wanxing-twin-face 3.2 / 3.3）─────────────────
+//
+// 门面公开面是**借来的上游**：按已发布契约消费，不按好意消费。三种病各一条：
+//   (a) 没有身份字段 → 丢弃并计数，绝不编一个 id 投出去；
+//   (b) 状态类型不符（布尔/数字）→ 丢弃并计数，coerce 会把契约漂移藏起来；
+//   (c) 合规条目的状态原样透传，本面不重写、不塌缩。
+
+test("3.2 (a) 缺 slug 的条目被丢弃且计数，不投影畸形行", async () => {
+  const { base, close } = await listen(app({
+    facadeSource: fakeSource({ snapshot: { agents: [
+      { name: "no-identity", description: "x" },
+      { slug: "  ", name: "blank-identity" },
+      null,
+      { slug: "ok-one", name: "OK", description: "d" },
+    ] } }),
+    anchorSource: fakeSource({ configured: false }),
+  }));
+  try {
+    const { body } = await get(base, "/api/facades-catalog");
+    assert.deepEqual(body.facades.map((f) => f.id), ["ok-one"]);
+    assert.equal(body.dropped, 3, "三个没有身份字段的条目都要计入 dropped");
+    assert.equal(body.coerced, 0);
+  } finally { close(); }
+});
+
+test("3.2 (b) status 类型不符的条目被丢弃（不 coerce 成字符串）", async () => {
+  const { base, close } = await listen(app({
+    facadeSource: fakeSource({ snapshot: { agents: [
+      { slug: "bool-status", name: "B", description: "d", status: true },
+      { slug: "num-status", name: "N", description: "d", status: 3 },
+      { slug: "fine", name: "F", description: "d", status: "serving" },
+    ] } }),
+    anchorSource: fakeSource({ configured: false }),
+  }));
+  try {
+    const { body } = await get(base, "/api/facades-catalog");
+    assert.deepEqual(body.facades.map((f) => f.id), ["fine"]);
+    assert.equal(body.dropped, 2);
+  } finally { close(); }
+});
+
+test("3.2 (c) name/description 缺失回落但计入 coerced（可见降级）", async () => {
+  const { base, close } = await listen(app({
+    facadeSource: fakeSource({ snapshot: { agents: [{ slug: "bare" }] } }),
+    anchorSource: fakeSource({ configured: false }),
+  }));
+  try {
+    const { body } = await get(base, "/api/facades-catalog");
+    assert.equal(body.facades[0].name, "bare", "name 回落 slug");
+    assert.equal(body.facades[0].description, "");
+    assert.equal(body.coerced, 2, "name 与 description 各计一次");
+    assert.equal(body.dropped, 0);
+  } finally { close(); }
+});
+
+test("3.3 状态四态透传：serving/idle/paused 原样，缺失→unknown，无一被抬成 serving", async () => {
+  const { base, close } = await listen(app({
+    facadeSource: fakeSource({ snapshot: { agents: [
+      { slug: "s", name: "S", description: "d", status: "serving" },
+      { slug: "i", name: "I", description: "d", status: "idle" },
+      { slug: "p", name: "P", description: "d", status: "paused" },
+      { slug: "m", name: "M", description: "d" },
+      { slug: "n", name: "N", description: "d", status: null },
+    ] } }),
+    anchorSource: fakeSource({ configured: false }),
+  }));
+  try {
+    const { body } = await get(base, "/api/facades-catalog");
+    const byId = Object.fromEntries(body.facades.map((f) => [f.id, f.status]));
+    // 线上基线（2026-11-13 实测）：GET /api/wanxing/v1/agents 的 18 个条目全部
+    // 没有 status 字段，所以脊柱当前 18/18 走 unknown 兜底——看到"全 unknown"
+    // 是真实状态，不是测试写错。
+    assert.deepEqual(byId, { s: "serving", i: "idle", p: "paused", m: "unknown", n: "unknown" });
+    assert.equal(body.dropped, 0);
+  } finally { close(); }
+});
+
+test("3.3 projectFacadeEntries 是纯函数：不修改入参", () => {
+  const agents = [{ slug: "a", name: "A", description: "d", status: "paused" }];
+  const snap = JSON.stringify(agents);
+  const out = mod.projectFacadeEntries(agents, { asOf: "2026-11-13T00:00:00.000Z" });
+  assert.equal(JSON.stringify(agents), snap);
+  assert.equal(out.facades[0].status, "paused");
+  assert.equal(out.dropped, 0);
+});
+
+test("3.4 attach 钩子把证据摘要挂回投影行（并 C3 时差点被整段覆盖的能力）", () => {
+  // 背景：projectFacadeEntries 来自 C3，其分支点早于 attachEvidenceSummary。
+  // 2026-11-13 把它合进当前发布线时，若照抄 C3 那侧，这个能力会连同两个调用点
+  // 一起消失，而当时的用例没有一条断言过 facade 行的 evidence —— 静默回归。
+  // 这条用例盯的就是钩子的契约：给 attach 就必须被逐行调用，入参是 (row, raw, opts)。
+  const agents = [{ slug: "a", name: "A", description: "d", status: "unknown" }];
+  const seen = [];
+  const out = mod.projectFacadeEntries(agents, {
+    asOf: "2026-11-13T00:00:00.000Z",
+    attach: (row, raw, opts) => {
+      seen.push({ id: row.id, sameRaw: raw === agents[0], species: opts?.species });
+      row.evidence = { state: "missing" };
+    },
+  });
+  assert.equal(seen.length, 1, "attach 必须被逐行调用一次");
+  assert.deepEqual(seen[0], { id: "a", sameRaw: true, species: "facade" });
+  assert.deepEqual(out.facades[0].evidence, { state: "missing" });
+
+  // 不传 attach 时不产生副作用（纯函数默认行为不变）
+  const plain = mod.projectFacadeEntries(agents, { asOf: "2026-11-13T00:00:00.000Z" });
+  assert.equal(plain.facades[0].evidence, undefined);
+});
+
+test("3.5 projectAnchorEntries：坏行被计数而不是消失，好行原样透传，attach 逐行挂证据", () => {
+  // 背景：这段投影原本是 route 里的内联 filter+map，缺 id 的条目被**静默丢弃**、
+  // 非字符串字段被静默放过——上游形状漂移的表现只是"锚目录悄悄变短"，没有任何
+  // 判据会红。3.4 是同一形状的第一处（facade），这是第二处。
+  const good = [
+    { id: "x1", name: "X", kind: "dataset", summary: "s", source: "daas" },
+    { id: " x2 ", name: "Y", kind: "k", summary: "" },
+  ];
+  const seen = [];
+  const out = mod.projectAnchorEntries(good, {
+    asOf: "2026-11-14T00:00:00.000Z",
+    attach: (row, raw, opts) => {
+      seen.push({ id: row.id, rawIsInput: raw === good.find((g) => g.id.trim() === row.id), species: opts?.species });
+    },
+  });
+  assert.equal(out.anchors.length, 2);
+  assert.equal(out.dropped, 0);
+  assert.equal(out.coerced, 0);
+  assert.deepEqual(seen.map((s) => s.id), ["x1", "x2"], "id 两端空白应被裁掉");
+  assert.ok(seen.every((s) => s.species === "data-anchor"), "物种口径必须是 data-anchor");
+  assert.ok(seen.every((s) => s.rawIsInput), "attach 必须收到原始上游行，而不是投影后的行");
+
+  // 坏行：null / 缺 id / 空 id —— 丢弃**并计数**；非字符串字段 —— 计数但**原样透传**
+  const bad = [null, { name: "no-id" }, { id: "", name: "empty-id" },
+    { id: "x3", name: "", kind: null, summary: null }];
+  const b = mod.projectAnchorEntries(bad, { asOf: "2026-11-14T00:00:00.000Z" });
+  assert.deepEqual(b.anchors.map((a) => a.id), ["x3"]);
+  assert.equal(b.dropped, 3, "三条坏行必须被计数，不能只让目录变短");
+  assert.equal(b.coerced, 3, "name/kind/summary 三个非字符串各计一次");
+  // 透传语义：换掉取值会改对外字节，而这个面还没有契约登记
+  assert.equal(b.anchors[0].name, "");
+  assert.equal(b.anchors[0].kind, null);
+  assert.equal(b.anchors[0].summary, "");
+
+  // 纯函数：入参不被修改
+  const snap = JSON.stringify(good);
+  mod.projectAnchorEntries(good, { asOf: "2026-11-14T00:00:00.000Z" });
+  assert.equal(JSON.stringify(good), snap);
+});
+
+test("data-anchors 路由必须报出 dropped/coerced（坏行不能悄悄消失）", async () => {
+  // 守卫为什么在**路由**这一层：3.5 只钉住纯函数。若有人把路由改回内联
+  // filter+map（或忘记把 projectAnchorEntries 的返回值透出去），3.5 仍然全绿，
+  // 而线上又开始"悄悄变短"。这条用例换的是坏 payload、看的是**对外响应**。
+  const dirty = {
+    as_of: "2026-11-14T00:00:00+00:00",
+    anchors: [
+      { id: "ok-1", name: "GDP", kind: "indicator", summary: "GDP（nbs）", source: "nbs" },
+      null,                                   // 非对象
+      { name: "no-id" },                      // 缺 id
+      { id: "", name: "empty-id" },           // 空 id
+      { id: "ok-2", name: "", kind: null, summary: null },  // 字段类型不对
+    ],
+  };
+  const { base, close } = await listen(app({
+    facadeSource: fakeSource({ configured: false }),
+    anchorSource: fakeSource({ snapshot: dirty }),
+  }));
+  try {
+    const { status, body } = await get(base, "/api/data-anchors-catalog");
+    assert.equal(status, 200);
+    assert.deepEqual(body.anchors.map((a) => a.id), ["ok-1", "ok-2"],
+      "坏行不得出现在目录里");
+    assert.equal(body.dropped, 3, "三条坏行必须在响应里被计数");
+    assert.equal(body.coerced, 3, "name/kind/summary 三个非字符串各计一次");
+  } finally { close(); }
+});

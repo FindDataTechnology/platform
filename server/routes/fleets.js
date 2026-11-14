@@ -28,7 +28,7 @@ import { validateFleetDraft, applyFleetDraft } from "../fleet-architect.js";
 import { buildConsoleViewModel } from "../console-blocks/index.js";
 import { splitToolTarget } from "../tool-turn.js";
 import { resolveServerEndpoint, resolveStdioServerConfig } from "../../lib/action-executor.js";
-import { classifyProvenance } from "../../lib/precedent-grade.js";
+import { classifyProvenance, deriveOwnerGrade } from "../../lib/precedent-grade.js";
 import { auditorAllowedFor, validateAuditorToolFace, AUDITOR_VERDICTS, isVerdict } from "../../lib/auditor-tool-face.js";
 import { domainFor } from "../../lib/personal-domain-map.js";
 import { validateRule } from "../../lib/precedent-candidate.js";
@@ -75,6 +75,7 @@ import {
   resolveAttribution,
   floodWindowMs,
   checkFlood,
+  countRoundReports,
   buildLatestView,
   reportTimelineEntry,
 } from "../fleet-reports.js";
@@ -555,7 +556,14 @@ function deriveConsoleSlug(db, fleet) {
 
 // ── Route registration ───────────────────────────────────────────────────────
 
-export function createFleetRoutes(app, ctx = null) {
+// `mount`/`guard` exist for the runner lane (add-fleet-bridge-endpoint-for-agent-runner
+// 2.1): the SAME router is registered a second time under `/api/runner-fleet/fleets`,
+// where a bearer-authenticated runner pod reaches it. Mounting one implementation
+// twice is deliberate — a second copy of the report/decision handlers is exactly
+// the drift this repo keeps paying for. The guard narrows that second mount to the
+// bridge paths, because the router also carries owner-facing routes (create/patch
+// fleet, members, cadence) that a runner token must never reach.
+export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guard = null } = {}) {
   const resolveUser = resolveUserFactory(ctx);
   // Tests inject a fake universe through ctx; production always resolves
   // against the live catalog/clusters store.
@@ -597,6 +605,16 @@ export function createFleetRoutes(app, ctx = null) {
       return ctx?.fleetTurnLedger?.openTurns?.() ?? [];
     } catch {
       return []; // degrade open: attribution must never fail on a ledger hiccup
+    }
+  };
+
+  // 回合令牌 → 在飞回合（attribute-turn-by-session）。与 openTurns 同样 degrade open：
+  // 台账抖动只会让调用落回既有优先级，绝不能让归属解析本身抛。
+  const turnByToken = (token) => {
+    try {
+      return ctx?.fleetTurnLedger?.lookupByToken?.(token) ?? null;
+    } catch {
+      return null;
     }
   };
 
@@ -744,6 +762,8 @@ export function createFleetRoutes(app, ctx = null) {
         // 三关校验在 resolveAttribution 里做：pair 存在 / fleetId 一致 / persona 归一一致；
         // 任一不过就当作没自报，继续走其余优先级（不给"随便指个 memberId 就认"开后门）。
         selfIdentity: req.body?.selfIdentity ?? null,
+        turnToken: req.body?.turnToken ?? null,
+        turnByToken,
       });
       if (attribution.kind === "none" || attribution.kind === "ambiguous") {
       // A refused report is a fact about this turn, exactly like a flood-gate
@@ -790,9 +810,15 @@ export function createFleetRoutes(app, ctx = null) {
       const since = now - windowMs;
       const recent = db.listReports(member.id, { limit: 3 });
       const inWindow = recent.filter((r) => r.createdAt > since && r.source === "self");
-      const roundReports = sessionId
-        ? inWindow.filter((r) => r.sessionId === sessionId).length
-        : 0;
+      // 「同一轮」以**本回合的起点**为界（fix-fleet-report-delivery 2.5）。
+      // 旧法按 sessionId 计数，而 cron 岗的报数行全写在同一个平台会话名下
+      // （platform-<uuid>，跨轮不变），于是 roundReports 一进窗口就恒等于上限、
+      // 首条豁免永不生效——2026-11-13 turn 1631 的首条报数就是这样被拒的。
+      // 回合起点来自 fleet-runs 的 handle（每轮一颗 turnId + startedAt）；
+      // 拿不到起点时退回 session 计数，不退化成无限制。
+      const roundStartedAt =
+        attribution?.turn?.startedAt ?? attribution?.task?.startedAt ?? null;
+      const roundReports = countRoundReports({ inWindow, roundStartedAt, sessionId });
       const flood = checkFlood({
         countSince: inWindow.length,
         roundReports,
@@ -1228,6 +1254,8 @@ export function createFleetRoutes(app, ctx = null) {
         // 08:30 正是多舰队 cadence 齐响的窗口，没有自报就只能靠"唯一在飞回合"，
         // 并发时被拒——那不是安全，是让派活时灵时不灵。
         selfIdentity: req.body?.selfIdentity ?? null,
+        turnToken: req.body?.turnToken ?? null,
+        turnByToken,
       });
       if (attribution.kind === "none" || attribution.kind === "ambiguous") {
         return res.status(409).json({ error: attribution.error });
@@ -2152,6 +2180,11 @@ export function createFleetRoutes(app, ctx = null) {
         runningTasks: cron.listJobs(),
         openTurns: openTurns(),
         personaMembers,
+        // 自报身份是第一优先级（fix-deputy-attribution-self-report）：委托是逐舰队的，
+        // 九支舰队的常务节奏会重叠，「此刻只有一个舰队回合在飞」从来不是这些路由成立的前提。
+        selfIdentity: req.body?.selfIdentity ?? null,
+        turnToken: req.body?.turnToken ?? null,
+        turnByToken,
         rosterPresetId,
       });
       if (attribution.kind === "none" || attribution.kind === "ambiguous") {
@@ -2343,6 +2376,11 @@ export function createFleetRoutes(app, ctx = null) {
         runningTasks: cron.listJobs(),
         openTurns: openTurns(),
         personaMembers,
+        // 自报身份是第一优先级（fix-deputy-attribution-self-report）：委托是逐舰队的，
+        // 九支舰队的常务节奏会重叠，「此刻只有一个舰队回合在飞」从来不是这些路由成立的前提。
+        selfIdentity: req.body?.selfIdentity ?? null,
+        turnToken: req.body?.turnToken ?? null,
+        turnByToken,
         rosterPresetId,
       });
       const guard = auditorGuard({ db, attribution });
@@ -2388,7 +2426,7 @@ export function createFleetRoutes(app, ctx = null) {
 
   // Deputy 队列：route=deputy 的 open 项 + 每项的来源岗位上下文（标题/状态/
   // 近期报数摘要）与主人过往同类判例（resolved_by=owner 的历史裁决）。
-  router.post("/deputy/queue", async (_req, res) => {
+  router.post("/deputy/queue", async (req, res) => {
     try {
       const db = getFleetDatabase();
       const personaMembers = [];
@@ -2403,13 +2441,18 @@ export function createFleetRoutes(app, ctx = null) {
         runningTasks: cron.listJobs(),
         openTurns: openTurns(),
         personaMembers,
+        // 自报身份是第一优先级（fix-deputy-attribution-self-report）：委托是逐舰队的，
+        // 九支舰队的常务节奏会重叠，「此刻只有一个舰队回合在飞」从来不是这些路由成立的前提。
+        selfIdentity: req.body?.selfIdentity ?? null,
+        turnToken: req.body?.turnToken ?? null,
+        turnByToken,
         rosterPresetId,
       });
       const guard = deputyGuard({ db, attribution });
       if (guard.error) return res.status(guard.status).json({ error: guard.error });
       const { fleet, policy } = guard;
       db.expireOpenDecisions(fleet.id, { now: Date.now() });
-      const items = db.listDecisions({ fleetId: fleet.id, state: "open", route: "deputy" });
+      const items = db.listDecisions({ fleetId: fleet.id, state: "open", route: ["deputy", "deputy-triage"] });
       const memberOf = (id) => db.getMember(id);
       const queue = items.map((item) => {
         const m = memberOf(item.memberId);
@@ -2444,12 +2487,18 @@ export function createFleetRoutes(app, ctx = null) {
           // same "write point ≠ read face" gap this project keeps fixing.
           detail: item.detail ?? null,
           precedents,
+          // 处置方式（fix-triage-lane-has-no-consumer）：分诊档只做归并/跟踪/上报，
+          // 不产出裁决。标在每条上，代理就不必靠试错分辨——此前它拿分诊项去
+          // decision_resolve，撞 403 后按纪律退避重试，白烧回合预算。
+          disposition: item.route === "deputy-triage" ? "triage" : "rule",
         };
       });
       res.json({
         fleet: { id: fleet.id, name: fleet.name },
         policy: { maxSeverity: policy.maxSeverity, dailyBudget: policy.dailyBudget, routes: policy.routes },
         queue,
+        ruleCount: queue.filter((q) => q.disposition === "rule").length,
+        triageCount: queue.filter((q) => q.disposition === "triage").length,
       });
     } catch (err) {
       console.error("[fleets] deputy queue error:", err.message);
@@ -2475,6 +2524,11 @@ export function createFleetRoutes(app, ctx = null) {
         runningTasks: cron.listJobs(),
         openTurns: openTurns(),
         personaMembers,
+        // 自报身份是第一优先级（fix-deputy-attribution-self-report）：委托是逐舰队的，
+        // 九支舰队的常务节奏会重叠，「此刻只有一个舰队回合在飞」从来不是这些路由成立的前提。
+        selfIdentity: req.body?.selfIdentity ?? null,
+        turnToken: req.body?.turnToken ?? null,
+        turnByToken,
         rosterPresetId,
       });
       const guard = deputyGuard({ db, attribution });
@@ -2488,6 +2542,16 @@ export function createFleetRoutes(app, ctx = null) {
       const item = db.getDecision(itemId);
       if (!item || item.fleetId !== fleet.id) return res.status(404).json({ error: "Decision not found" });
       if (item.state !== "open") return res.status(409).json({ error: `already ${item.state}` });
+      if (item.route === "deputy-triage") {
+        // 分诊档不可裁决（fix-triage-lane-has-no-consumer）。话术要指向那条真出口：
+        // 复用「beyond delegation mandate」会让模型以为是自己越权，接着换参数重试。
+        return res.status(409).json({
+          error:
+            "this item is on the triage lane (deputy-triage) — it is for merging/tracking, not for a ruling. " +
+            "Use decision_escalate_to_owner to hand it to the owner with your analysis.",
+          code: "TRIAGE_NOT_RULABLE",
+        });
+      }
       if (item.route !== "deputy") {
         return res.status(403).json({ error: "beyond delegation mandate — this item is routed to the owner" });
       }
@@ -2503,7 +2567,15 @@ export function createFleetRoutes(app, ctx = null) {
       dayStart.setHours(0, 0, 0, 0);
       const ruled = db
         .listDecisions({ fleetId: fleet.id })
-        .filter((d) => d.resolvedBy === "deputy" && (d.resolvedAt ?? 0) > dayStart.getTime()).length;
+        .filter(
+          (d) =>
+            d.resolvedBy === "deputy" &&
+            (d.resolvedAt ?? 0) > dayStart.getTime() &&
+            // 分诊不消耗裁决预算（fix-triage-lane-has-no-consumer）。上面那道闸
+            // 已经让分诊项无法被裁，这里再排一次是把不变量写在读处，而不是靠
+            // 另一处的写闸兜着——数据被带外改过时预算口径不会跟着漂。
+            d.route !== "deputy-triage",
+        ).length;
       if (ruled >= policy.dailyBudget) {
         return res.status(429).json({ error: `deputy daily ruling budget reached (${policy.dailyBudget}/day) — remaining items roll to the owner` });
       }
@@ -2572,6 +2644,11 @@ export function createFleetRoutes(app, ctx = null) {
         runningTasks: cron.listJobs(),
         openTurns: openTurns(),
         personaMembers,
+        // 自报身份是第一优先级（fix-deputy-attribution-self-report）：委托是逐舰队的，
+        // 九支舰队的常务节奏会重叠，「此刻只有一个舰队回合在飞」从来不是这些路由成立的前提。
+        selfIdentity: req.body?.selfIdentity ?? null,
+        turnToken: req.body?.turnToken ?? null,
+        turnByToken,
         rosterPresetId,
       });
       const guard = deputyGuard({ db, attribution });
@@ -2580,8 +2657,13 @@ export function createFleetRoutes(app, ctx = null) {
       const { itemId, analysis } = req.body ?? {};
       const item = db.getDecision(itemId);
       if (!item || item.fleetId !== fleet.id) return res.status(404).json({ error: "Decision not found" });
-      if (item.state !== "open" || item.route !== "deputy") {
-        return res.status(409).json({ error: "only open deputy-routed items can be escalated to the owner" });
+      // 分诊档（deputy-triage）的**唯一出口**就是上报（fix-triage-lane-has-no-consumer 后续）：
+      // 它不可裁决，所以「归并/跟踪/上报」里的上报必须对它开放，否则分诊档成了一个
+      // 只能看、不能处置的车道。实测 2026-11-13 17:25 本体建设舰队那一轮：模型正确识别
+      // 了 TRIAGE ONLY、没有硬裁，但两次 escalate 都被这条闸拒（话术是
+      // 「only open deputy-routed items can be escalated」），只能退回报数——两单原地不动。
+      if (item.state !== "open" || (item.route !== "deputy" && item.route !== "deputy-triage")) {
+        return res.status(409).json({ error: "only open deputy-routed or triage items can be escalated to the owner" });
       }
       const detail = {
         ...(item.detail ?? {}),
@@ -3306,16 +3388,24 @@ export function createFleetRoutes(app, ctx = null) {
       resolution.resolution.by = owned.user.email;
       resolution.resolution.at = now;
 
-      // 判例等级：按产生路径判定。`sourceKind`/`amended` 由调用方声明，
-      // 但等级由本函数算——不采信任何「我这是主人原话」的自报；两者缺失
-      // 一律落 deputy-ruled（保守方向与迁移回填一致）。
-      // 已知局限（option A）：只记录「参数改没改」，分辨不出 typo 修正与重写，
-      // 所以改过的稿一律按不可引用处理。
-      const precedentGrade = classifyProvenance({
-        resolvedBy: "owner",
-        sourceKind: req.body?.sourceKind === "agent-draft" ? "agent-draft" : req.body?.sourceKind === "owner-direct" ? "owner-direct" : null,
-        amended: req.body?.amended === true ? true : req.body?.amended === false ? false : undefined,
-      });
+      // 判例等级（fix-precedent-grade-derivation）：**服务端能推就推，声明只作覆盖**。
+      //
+      // 原先这里只在调用方声明 `sourceKind` 时才判得出可引用等级，而管理面从不发
+      // 这个字段 ⇒ 主人每一次亲手裁决都落成 deputy-ruled ⇒ 判例集永远为空 ⇒
+      // 常务岗只能「无同类判例」自裁（2026-11-13 实测：全库 346 条一律 deputy-ruled，
+      // 含两条主人亲裁）。不变式不能挂在「调用方记得发一个字段」上。
+      //
+      // 显式声明仍然优先（不采信「我这是主人原话」的自报，等级由本函数算）；
+      // 没声明时用该项的推荐值与本次选择值推导，二者都是服务端自己写下的东西。
+      const declaredSource =
+        req.body?.sourceKind === "agent-draft" ? "agent-draft" : req.body?.sourceKind === "owner-direct" ? "owner-direct" : null;
+      const precedentGrade = declaredSource
+        ? classifyProvenance({
+            resolvedBy: "owner",
+            sourceKind: declaredSource,
+            amended: req.body?.amended === true ? true : req.body?.amended === false ? false : undefined,
+          })
+        : deriveOwnerGrade({ recommendation: item.recommendation, resolution: resolution.resolution });
       const updated = db.transitionDecision(itemId, "open", {
         state: op === "reject" ? "rejected" : "approved",
         resolution: resolution.resolution,
@@ -3724,19 +3814,23 @@ export function createFleetRoutes(app, ctx = null) {
         }
       }
       const updated = getFleetDatabase().updateFleet(fleet.id, { state: "archived" }, auditMeta(req, `DELETE /api/fleets/${fleet.id}`));
-      // Archive is terminal: the fleet now declares nothing, so a recompute is
-      // the whole removal path (no separate delete-the-row code to drift).
-      syncFleetPlugins(getFleetDatabase());
-      // …and reconcile AFTER archiving, because the pack memory policy release
-      // (add-pack-memory-declaration 4.2) lives inside reconcileFleet and only
-      // fires on an archived fleet whose pack has no other live team. Without
-      // this call the dissolve path archived the fleet and stopped: the policy
-      // root `d-<pack>` kept its document until some unrelated catalog change
-      // happened to sweep every fleet, which in a quiet cell may never come.
-      // Safe to run on an archived fleet — reconcileFleet never (re)materializes
-      // tasks for one ("archive is stop-and-keep") and only sweeps scheduled
-      // rhythm jobs, and the release itself degrades open.
+      // Two removal paths, both needed after the archive (union of f8e595991 on
+      // the ship line and a4f71a2e8 on main — neither is a superset):
+      //
+      // 1) Reconcile carries the pack memory policy release
+      //    (add-pack-memory-declaration 4.2): it only fires on an archived fleet
+      //    whose pack has no other live team. Without this call the dissolve path
+      //    archived the fleet and stopped — the policy root `d-<pack>` kept its
+      //    document until some unrelated catalog change happened to sweep every
+      //    fleet, which in a quiet cell may never come. Safe on an archived fleet:
+      //    reconcileFleet never (re)materializes tasks for one ("archive is
+      //    stop-and-keep") and the release itself degrades open.
+      // 2) syncFleetPlugins recomputes the plugin rows: archive is terminal, the
+      //    fleet now declares nothing, so a recompute is the whole plugin removal
+      //    path (no separate delete-the-row code to drift). It filters archived
+      //    fleets out itself and does NOT touch the memory policy root above.
       const reconcile = await runReconcile(fleet.id);
+      syncFleetPlugins(getFleetDatabase());
       res.json({ fleet: updated, dissolved: true, reconcile });
     } catch (err) {
       console.error("[fleets] delete error:", err.message);
@@ -4138,6 +4232,7 @@ export function createFleetRoutes(app, ctx = null) {
     }
   });
 
-  app.use("/api/fleets", router);
+  if (typeof guard === "function") app.use(mount, guard, router);
+  else app.use(mount, router);
 }
 

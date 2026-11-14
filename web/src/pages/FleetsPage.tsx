@@ -24,6 +24,8 @@ import { useFleetStore } from "@/store/fleet-store";
 import { useListCache } from "@/hooks/useListCache";
 import { TeamsOverviewBoard } from "@/components/fleet/TeamsOverviewBoard";
 import { TeamsManagementView } from "@/components/fleet/TeamsManagementView";
+import { PublishTeamCardDialog } from "@/components/fleet/PublishTeamCardDialog";
+import { TeamApprovalsDialog } from "@/components/fleet/TeamApprovalsDialog";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { OwnerBoardStrip } from "@/components/fleet/OwnerBoardStrip";
@@ -309,6 +311,14 @@ export function FleetsPage() {
   // focus on the safe side, replacing the two native window.confirm calls.
   const [confirmOps, setConfirmOps] = useState<{ kind: "archive" | "dissolve"; id: string; label: string } | null>(null);
   const [composerFor, setComposerFor] = useState<string | null>(null); // fleet id
+  // 目录卡片 (add-agent-team-directory): publishing is a cockpit action on the
+  // selected team, and the dialog is the only write door.
+  const [publishOpen, setPublishOpen] = useState(false);
+  // 待批准调用 (add-team-as-a2a-agent 7.2): the queue a `needs_approval` refusal
+  // pointed the caller at. It needs the published handle, so it opens from the
+  // same cockpit action row as publishing.
+  const [approvalsOpen, setApprovalsOpen] = useState(false);
+  const [publishedHandle, setPublishedHandle] = useState<string | null>(null);
   const [swapFor, setSwapFor] = useState<MemberView | null>(null);
   const [drawerFor, setDrawerFor] = useState<MemberView | null>(null);
   // 萬星 console 部署者记忆浏览（add-unified-memory-and-outputs 4.1）
@@ -339,6 +349,27 @@ export function FleetsPage() {
   const selectedRef = useRef<string | null>(null);
   useEffect(() => {
     selectedRef.current = selectedId;
+  }, [selectedId]);
+
+  // Which card (if any) this team published — the approvals queue needs the
+  // handle, and the owner must not have to open the publish dialog first.
+  useEffect(() => {
+    setPublishedHandle(null);
+    if (!selectedId) return;
+    let alive = true;
+    void (async () => {
+      try {
+        const r = await fetch(`/api/teams/cards/for-fleet/${encodeURIComponent(selectedId)}`);
+        if (!r.ok) return;
+        const body = (await r.json()) as { publication?: { handle?: string } | null };
+        if (alive) setPublishedHandle(body.publication?.handle ?? null);
+      } catch {
+        /* no directory face (single-process deployment) — the queue stays empty */
+      }
+    })();
+    return () => {
+      alive = false;
+    };
   }, [selectedId]);
   const loadDetail = useCallback(async (id: string, attempt = 0) => {
     try {
@@ -745,28 +776,42 @@ export function FleetsPage() {
               source view (a bare deep link highlights nothing) and clicking a
               tab leaves the fleet onto that hub view. */}
           <nav className="flex gap-1" data-testid="teams-view-switch">
+            {/*
+              The third view is the cross-user DIRECTORY (add-agent-team-
+              directory 4.1). It is its own route (/teams/directory) rather than
+              a `?view=` of this hub: it reads a different deployment surface
+              (the gateway) and must keep working when this cell is not the one
+              holding the card. `/fleets/:id` stays exactly as it was, so every
+              existing bookmark still lands on the cockpit.
+            */}
             {(
               [
-                [null, "agentTeams.views.overview", "teams-view-overview"],
-                ["manage", "agentTeams.views.manage", "teams-view-manage"],
-                ["owner", "agentTeams.views.owner", "teams-view-owner"],
+                { key: "overview", view: null, testId: "teams-view-overview", label: "agentTeams.views.overview" },
+                { key: "manage", view: "manage", testId: "teams-view-manage", label: "agentTeams.views.manage" },
+                { key: "owner", view: "owner", testId: "teams-view-owner", label: "agentTeams.views.owner" },
+                { key: "directory", to: "/teams/directory", testId: "teams-view-directory", label: "agentTeams.views.directory" },
               ] as const
-            ).map(([value, key, testId]) => {
+            ).map((entry) => {
               const active = selectedId ? sourceView : hubView;
+              const isActive = entry.key === "directory" ? false : active === entry.view;
               return (
                 <button
-                  key={key}
+                  key={entry.key}
                   type="button"
-                  data-testid={testId}
+                  data-testid={entry.testId}
                   onClick={() => {
-                    if (selectedId) navigate(value ? `/fleets?view=${value}` : "/fleets");
-                    else setHubView(value);
+                    if (entry.key === "directory") {
+                      navigate("/teams/directory");
+                      return;
+                    }
+                    if (selectedId) navigate(entry.view ? `/fleets?view=${entry.view}` : "/fleets");
+                    else setHubView(entry.view);
                   }}
                   className={`rounded-md px-2 py-1 text-xs ${
-                    active === value ? "bg-primary/10 font-medium text-primary" : "text-muted-foreground hover:bg-muted"
+                    isActive ? "bg-primary/10 font-medium text-primary" : "text-muted-foreground hover:bg-muted"
                   }`}
                 >
-                  {t(key)}
+                  {t(entry.label)}
                 </button>
               );
             })}
@@ -888,6 +933,17 @@ export function FleetsPage() {
                       >
                         {t("fleets.addMember")}
                       </Button>
+                      {/* Publishing puts the team in the cross-user directory.
+                          Read-only discovery only — the call path is another
+                          capability, and the dialog says so. */}
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        data-testid="fleet-publish-card"
+                        onClick={() => setPublishOpen(true)}
+                      >
+                        {t("teamCard.open")}
+                      </Button>
                       {/* Team console (add-pack-console): the team's own face —
                           the blocks its pack declared, read-only. Separate from
                           the cockpit: this row manages, the console shows. */}
@@ -898,6 +954,14 @@ export function FleetsPage() {
                         onClick={() => navigate(`/fleets/${encodeURIComponent(selected.id)}/console`)}
                       >
                         {t("console.title")}
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        data-testid="fleet-call-approvals"
+                        onClick={() => setApprovalsOpen(true)}
+                      >
+                        {t("teamApprovals.open")}
                       </Button>
                       <Button
                         variant="outline"
@@ -1491,6 +1555,18 @@ export function FleetsPage() {
           setConfirmOps(null);
         }}
       />
+      {selected ? (
+        <PublishTeamCardDialog
+          open={publishOpen}
+          onOpenChange={setPublishOpen}
+          fleetId={selected.id}
+          fleetName={selected.name ?? selected.id}
+          onChanged={(handle?: string | null) => {
+            if (handle !== undefined) setPublishedHandle(handle);
+            void loadDetail(selected.id);
+          }}
+        />
+      ) : null}
       {composerFor ? (
         <MemberComposerDialog
           fleetId={composerFor}
@@ -1560,6 +1636,14 @@ export function FleetsPage() {
             onClose={() => setEdgeInspectorFor(null)}
           />
         </Suspense>
+      ) : null}
+      {selected ? (
+        <TeamApprovalsDialog
+          open={approvalsOpen}
+          onOpenChange={setApprovalsOpen}
+          handle={publishedHandle}
+          teamName={selected.name ?? selected.id}
+        />
       ) : null}
     </div>
   );

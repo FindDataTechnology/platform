@@ -295,6 +295,13 @@ export function loadConfig(env = process.env) {
     // 只能由部署环境点名——与 input-request 的 x-input-request-owner 同形。
     // 缺它时网关机器门回 400，而不是猜一个 cell（猜就是拿 A 的文本问 B 的策略）。
     mandateVerdictOwner: String(env.MANDATE_VERDICT_OWNER || "").trim().toLowerCase(),
+    // Runner fleet bridge (add-fleet-bridge-endpoint-for-agent-runner 2.1): the
+    // platform base URL the fleet MCP child calls, plus the bearer that the
+    // runner-facing door authenticates. BOTH must be set or the bridge is inert
+    // (no satellite host, no MCP row) — an unconfigured runner keeps behaving
+    // exactly as before, which is also the rollback face.
+    fleetBridgeUrl: (env.AGENT_RUNNER_FLEET_BRIDGE_URL || "").replace(/\/+$/, ""),
+    fleetBridgeToken: String(env.AGENT_RUNNER_FLEET_BRIDGE_TOKEN || "").trim(),
     fleetRunnerId: env.AGENT_RUNNER_FLEET_ID || "runner-1",
     fleetSampleSecs: num(env.AGENT_RUNNER_FLEET_SAMPLE_SECS, 30),
     // Seat mailbox cadence (add-desktop-fleet-runner ④).

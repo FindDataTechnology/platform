@@ -7,6 +7,10 @@ import * as chatHistory from "../chat-history.js";
 import { runA2aTurn, resolveGatewayCredential, outboundDelegationDepth } from "./a2a-client.js";
 import * as catalog from "../catalog.js";
 import * as dshProfile from "../dsh-profile.js";
+// One rule for "may this model take this level", and one for where the choice
+// is stored (`llm.effort.<provider>.<model>`, with a one-shot legacy migration).
+// effort-gate.js imports nothing, so this edge cannot create a cycle.
+import { modelEffortKey, resolvePersistedEffort } from "./effort-gate.js";
 import { createCatalogRestartRetry } from "../lib/catalog-restart-retry.js";
 import path from "node:path";
 import fs, { constants as fsConstants } from "node:fs/promises";
@@ -212,11 +216,15 @@ function effortsForModel(id) {
   return ctx.dshModels.find((m) => m.id === id)?.reasoningEfforts || [];
 }
 
-// Persist a provider's thinking level (null clears it) and reproject the dsh
-// profile. The prefs row is the source of truth; settings.yaml is the projection
-// writeLlmProfile() rebuilds on every boot (design D3).
-function persistEffort(provider, effort) {
-  ctx.db.setPreference(`llm.effort.${provider}`, effort || "");
+// Persist a thinking level FOR one model (null clears it). The prefs row is the
+// source of truth; settings.yaml is a projection rebuilt on every boot.
+// Per-model addressing is load-bearing: a provider-wide row made the level
+// chosen for one model the default for every model on that route
+// (fix-effort-is-per-model-not-per-provider). Anyone who had the old key keeps
+// its value through `resolvePersistedEffort`'s one-shot migration.
+function persistEffort(provider, model, effort) {
+  const key = modelEffortKey(provider, model);
+  if (key) ctx.db.setPreference(key, effort || "");
 }
 
 // Switch the active thinking level. dsh has no effort RPC — the generated
@@ -240,9 +248,11 @@ async function switchEffortToInner(effort) {
   }
   const level = effort || null;
   try {
-    persistEffort(provider, level);
-    if (!dshProfileMod) dshProfileMod = await import("../dsh-profile.js");
-    await dshProfileMod.writeLlmProfile();
+    persistEffort(provider, modelId, level);
+    // The level rides the selection (or the legacy restart handshake) below —
+    // never the generated profile, which no longer carries any route-level
+    // `reasoning`. Rewriting the profile here would be dead work plus a write
+    // race against every other settings writer.
     if (live) {
       await ctx.dshBridge.setModel({
         provider,
@@ -320,17 +330,26 @@ async function switchModelToInner(id, { force = false } = {}) {
   // are the patrols that MUST land their declared model: force bypasses the
   // shortcut so the assertion reaches the child through a real initialize.
   if (!force && ctx.session?.model?.id === id) return { ok: true };
-  // The persisted effort belongs to a provider, but the offered set is the new
-  // model's. An incompatible level falls back to the provider default rather
-  // than reaching dispatch as UNSUPPORTED_REASONING_EFFORT.
-  const carried = ctx.db.getPreference(`llm.effort.${target.provider}`) || null;
-  const effort = carried && (target.reasoningEfforts || []).includes(carried) ? carried : null;
-  if (carried && !effort) persistEffort(target.provider, null);
+  // The persisted level is addressed BY MODEL now, so landing on `target` reads
+  // exactly target's own row (migrating the legacy provider-wide row on first
+  // read, and clearing it when `target` does not declare it). Nothing another
+  // model had chosen is destroyed by landing here — that destruction was the
+  // old per-provider key's whole problem.
+  const resolved = resolvePersistedEffort({
+    provider: target.provider,
+    model: target.id,
+    declaredEfforts: target.reasoningEfforts || [],
+    get: (k) => ctx.db.getPreference(k),
+    set: (k, v) => ctx.db.setPreference(k, v),
+  });
+  const effort = resolved.level;
+  if (resolved.migrated) {
+    console.log(`[dsh] migrated thinking level "${effort}" to ${target.provider}/${target.id}`);
+  }
   try {
-    if (effort !== ctx.currentEffort) {
-      if (!dshProfileMod) dshProfileMod = await import("../dsh-profile.js");
-      await dshProfileMod.writeLlmProfile();
-    }
+    // No profile rewrite here: the level does not travel through the generated
+    // profile any more (it rides the selection below), so rebuilding settings on
+    // an effort change was both dead work and a write race with other writers.
     if (live) {
       await ctx.dshBridge.setModel({
         provider: target.provider,

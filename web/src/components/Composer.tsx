@@ -24,7 +24,9 @@ import { HelpDialog } from "@/components/HelpDialog";
 import { ConnectCta } from "@/components/ConnectCta";
 import { useBranding } from "@/hooks/useAppConfig";
 import { useVoice } from "@/hooks/useVoice";
-import { pickRecordingFormat, recordingSupported, transcribeAudio, VoiceError } from "@/lib/voice";
+import { composeTranscript, VoiceRecorder } from "@platform/core";
+import { isCredentialFailure, transcribeAudio, VoiceError } from "@/lib/voice";
+import { browserRecordingSupported, createBrowserRecorderAdapter, type BlobLike } from "@/lib/voice-adapter";
 import type { ClientMessage } from "@platform/core";
 import { cn } from "@/lib/utils";
 import { showToast } from "@/components/ui/toast";
@@ -107,11 +109,12 @@ export function Composer({ send, value, onChange, focusTick = 0 }: Props) {
 
   // Voice input (voice-lane, design D4): a dedicated path — microphone or an
   // audio file — that ends in TEXT inserted into this box, never a document
-  // attachment (the upload path rejects audio by design). The state machine
-  // is deliberately small; "transcribing" can last seconds (the 词元 side may
-  // poll an async ASR task) and the chip says so.
+  // attachment (the upload path rejects audio by design). The recording itself
+  // is driven by the shared state machine (add-voice-input-mobile): this
+  // component renders its phase and supplies the browser adapter, so web, the
+  // mini-program and the app run the same transitions.
   const voice = useVoice();
-  const canRecord = voice.available && recordingSupported();
+  const canRecord = voice.available && browserRecordingSupported();
   type VoiceState =
     | { kind: "idle" }
     | { kind: "recording" }
@@ -119,103 +122,90 @@ export function Composer({ send, value, onChange, focusTick = 0 }: Props) {
     | { kind: "error"; message: string; connect: { panel: string } | null };
   const [voiceState, setVoiceState] = useState<VoiceState>({ kind: "idle" });
   const audioInputRef = useRef<HTMLInputElement>(null);
-  const recorderRef = useRef<MediaRecorder | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-  const chunksRef = useRef<BlobPart[]>([]);
-  const recordingNameRef = useRef("recording.webm");
+
+  // The latest render's inputs, read through a ref so the recorder instance is
+  // created once instead of being rebuilt (and losing its phase) on every
+  // keystroke.
+  const latest = useRef({ t, refresh: voice.refresh, value, onChange, textareaRef });
+  latest.current = { t, refresh: voice.refresh, value, onChange, textareaRef };
 
   const insertTranscript = (text: string) => {
-    const clean = text.trim();
-    if (!clean) return;
-    const base = value.trimEnd();
-    onChange(base ? `${base} ${clean}` : clean);
-    requestAnimationFrame(() => textareaRef.current?.focus());
+    const { value: current, onChange: write } = latest.current;
+    const next = composeTranscript(current, text);
+    if (next === null) return;
+    write(next);
+    requestAnimationFrame(() => latest.current.textareaRef.current?.focus());
   };
 
-  const transcribe = async (blob: Blob, fileName: string) => {
-    setVoiceState({ kind: "transcribing" });
-    try {
-      const { text } = await transcribeAudio(blob, fileName);
-      insertTranscript(text);
-      setVoiceState({ kind: "idle" });
-    } catch (e) {
-      const err = e instanceof VoiceError ? e : null;
-      setVoiceState({ kind: "error", message: err?.message || t("composer.voice.failed"), connect: err?.connect ?? null });
-      // A credential-shaped failure flipped the server-side binding; re-read
-      // availability so the entries reflect whatever key is left.
-      if (err?.status === 401 || err?.status === 503) void voice.refresh();
-    }
-  };
-
-  const stopTracks = () => {
-    streamRef.current?.getTracks().forEach((track) => {
-      track.stop();
+  const recorderRef = useRef<VoiceRecorder<BlobLike> | null>(null);
+  if (recorderRef.current === null) {
+    recorderRef.current = new VoiceRecorder<BlobLike>({
+      adapter: createBrowserRecorderAdapter(),
+      upload: async (take) => {
+        try {
+          return await transcribeAudio(take.artifact as unknown as Blob, take.fileName);
+        } catch (e) {
+          // A credential-shaped failure flipped the server-side binding; re-read
+          // availability so the entries reflect whatever key is left.
+          if (isCredentialFailure(e)) void latest.current.refresh();
+          throw e;
+        }
+      },
+      insert: (text) => insertTranscript(text),
+      onPhase: (phase, failure) => {
+        if (phase === "error") {
+          const message =
+            failure?.code === "permission_denied"
+              ? latest.current.t("composer.voice.permissionDenied")
+              : failure?.message || latest.current.t("composer.voice.failed");
+          setVoiceState({ kind: "error", message, connect: failure?.connect ?? null });
+          return;
+        }
+        // "requesting" renders as idle: the browser's permission prompt is the
+        // only feedback at that moment, and the machine ignores a second tap.
+        setVoiceState({
+          kind: phase === "recording" ? "recording" : phase === "transcribing" ? "transcribing" : "idle",
+        });
+      },
     });
-    streamRef.current = null;
-  };
-
-  const startRecording = async () => {
-    let stream: MediaStream;
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    } catch {
-      setVoiceState({ kind: "error", message: t("composer.voice.permissionDenied"), connect: null });
-      return;
-    }
-    const { mimeType, fileName } = pickRecordingFormat();
-    recordingNameRef.current = fileName;
-    const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
-    chunksRef.current = [];
-    recorder.ondataavailable = (ev) => {
-      if (ev.data.size > 0) chunksRef.current.push(ev.data);
-    };
-    recorder.onstop = () => {
-      stopTracks();
-      const blob = new Blob(chunksRef.current, { type: recorder.mimeType || mimeType || "audio/webm" });
-      chunksRef.current = [];
-      recorderRef.current = null;
-      if (blob.size === 0) {
-        setVoiceState({ kind: "idle" });
-        return;
-      }
-      void transcribe(blob, recordingNameRef.current);
-    };
-    recorderRef.current = recorder;
-    streamRef.current = stream;
-    recorder.start();
-    setVoiceState({ kind: "recording" });
-  };
-
-  const stopRecording = () => {
-    const recorder = recorderRef.current;
-    if (!recorder) return;
-    if (recorder.state !== "inactive") recorder.stop();
-    else stopTracks();
-  };
+  }
+  const recorder = recorderRef.current;
 
   const toggleRecording = () => {
-    if (voiceState.kind === "recording") stopRecording();
-    else if (voiceState.kind !== "transcribing") void startRecording();
+    if (recorder.phase() === "recording") void recorder.stop();
+    else if (recorder.phase() !== "transcribing") void recorder.start();
   };
 
-  // Unmount mid-recording: release the microphone, drop the take.
+  // Unmount mid-recording: release the microphone and drop the take. This goes
+  // through the MACHINE, not just the adapter — cancel() bumps the generation,
+  // which is what stops an in-flight stop()/upload from landing after teardown.
   useEffect(() => {
     return () => {
-      const recorder = recorderRef.current;
-      if (recorder) {
-        recorder.onstop = null;
-        if (recorder.state !== "inactive") recorder.stop();
-      }
-      streamRef.current?.getTracks().forEach((track) => {
-      track.stop();
-    });
-      streamRef.current = null;
+      void recorderRef.current?.cancel();
     };
   }, []);
 
+  // The audio-file entry keeps its own path on purpose: there is nothing to
+  // record, so it must not drive the recorder machine — but it must look and
+  // behave exactly as before (transcribing chip → text → honest error).
   const transcribeFile = (file: File | undefined) => {
     if (!file) return;
-    void transcribe(file, file.name || "audio");
+    void (async () => {
+      setVoiceState({ kind: "transcribing" });
+      try {
+        const { text } = await transcribeAudio(file, file.name || "audio");
+        insertTranscript(text);
+        setVoiceState({ kind: "idle" });
+      } catch (e) {
+        const err = e instanceof VoiceError ? e : null;
+        setVoiceState({
+          kind: "error",
+          message: err?.message || latest.current.t("composer.voice.failed"),
+          connect: err?.connect ?? null,
+        });
+        if (isCredentialFailure(err)) void latest.current.refresh();
+      }
+    })();
   };
 
   const disabled = status !== "connected";
@@ -616,7 +606,7 @@ export function Composer({ send, value, onChange, focusTick = 0 }: Props) {
                 {voiceState.connect?.panel && <ConnectCta panel={voiceState.connect.panel} testId="composer-voice-connect" />}
                 <button
                   type="button"
-                  onClick={() => setVoiceState({ kind: "idle" })}
+                  onClick={() => recorder.dismissError()}
                   aria-label={t("composer.voice.dismiss")}
                   className="-my-1 rounded p-1 text-muted-foreground hover:text-foreground"
                 >

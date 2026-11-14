@@ -55,6 +55,69 @@ export async function sendMessage(roomId: string, content: string): Promise<void
   });
 }
 
+// ── Meeting capture (openspec: add-meeting-capture, 5.3) ────────────────────
+// The same two calls web makes. Deliberately the SAME shape: a mobile-only
+// variant of a meeting field is how the three clients start to disagree about
+// who attended.
+
+export interface ZhiyuMeeting {
+  id: string;
+  roomId: string;
+  title: string;
+  status: "open" | "ended";
+  createdAt: number;
+  endedAt: number | null;
+}
+
+export interface ZhiyuMeetingParticipant {
+  memberRef: string;
+  captureId: string | null;
+  state: "joined" | "finished" | "abandoned";
+}
+
+export interface ZhiyuMeetingView {
+  meeting: ZhiyuMeeting;
+  participants: ZhiyuMeetingParticipant[];
+  delivered: number;
+  awaitingConfirmation: number;
+  orderBasis: "arrival";
+}
+
+export async function openMeeting(roomId: string, title: string): Promise<ZhiyuMeeting> {
+  const body = await json<{ meeting: ZhiyuMeeting }>(`/api/zhiyu/rooms/${encodeURIComponent(roomId)}/meetings`, {
+    method: "POST",
+    body: JSON.stringify({ title }),
+  });
+  return body.meeting;
+}
+
+/**
+ * What is running in this room right now (add-meeting-discovery).
+ *
+ * Returns the ONE open meeting plus my stream in it (or null for both). Before
+ * this existed, a meeting was only joinable by the person who opened it in the
+ * page where they opened it — the second person in a room could not see that a
+ * meeting was on, so the whole "everyone claims their own stream" model was
+ * unreachable. Read-only; a failure must not block opening a new meeting.
+ */
+export async function getOpenMeeting(
+  roomId: string,
+): Promise<{ meeting: ZhiyuMeeting | null; participant: ZhiyuMeetingParticipant | null }> {
+  return json(`/api/zhiyu/rooms/${encodeURIComponent(roomId)}/meetings/open`);
+}
+
+export async function joinMeeting(meetingId: string): Promise<void> {
+  await json(`/api/zhiyu/meetings/${encodeURIComponent(meetingId)}/join`, { method: "POST", body: JSON.stringify({}) });
+}
+
+export async function endMeeting(meetingId: string): Promise<void> {
+  await json(`/api/zhiyu/meetings/${encodeURIComponent(meetingId)}/end`, { method: "POST", body: JSON.stringify({}) });
+}
+
+export async function getMeeting(meetingId: string): Promise<ZhiyuMeetingView> {
+  return json(`/api/zhiyu/meetings/${encodeURIComponent(meetingId)}`);
+}
+
 export interface HandoffLink {
   url: string;
   path: string;

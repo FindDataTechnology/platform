@@ -16,7 +16,7 @@ import {
   ListToolsRequestSchema,
   CallToolRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
-import { deputyToolErrorText, decisionResolveErrorText, selfIdentityFrom } from "./fleet-mcp-hints.js";
+import { deputyToolErrorText, decisionResolveErrorText, withSelfIdentity, fleetBridgeFrom } from "./fleet-mcp-hints.js";
 import { fetchWithTimeout } from "../lib/fetch-with-timeout.js";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -54,6 +54,7 @@ const TOOLS = [
     inputSchema: {
       type: "object",
       properties: {
+        turn_token: { type: "string", description: "REQUIRED: copy verbatim from the 【集群岗位身份】 line of your own prompt (turn_token=...). Server-written per-turn credential." },
         metrics: {
           type: "object",
           description:
@@ -98,6 +99,7 @@ const TOOLS = [
     inputSchema: {
       type: "object",
       properties: {
+        turn_token: { type: "string", description: "REQUIRED: copy verbatim from the 【集群岗位身份】 line of your own prompt (turn_token=...). Server-written per-turn credential." },
         question: { type: "string", description: "The decision being asked (≤500 chars). Write it so the owner can decide without more context." },
         source: {
           type: "string",
@@ -142,6 +144,7 @@ const TOOLS = [
     inputSchema: {
       type: "object",
       properties: {
+        turn_token: { type: "string", description: "REQUIRED: copy verbatim from the 【集群岗位身份】 line of your own prompt (turn_token=...). Server-written per-turn credential." },
         to: { type: "string", description: "Target post ref (memberId) within the same cluster." },
         brief: { type: "string", description: "Self-contained task brief (≤4000 chars) — the target may know nothing about this conversation." },
       },
@@ -153,7 +156,12 @@ const TOOLS = [
     description:
       "常务岗（决策代理）专用：读取本舰队 route=deputy 的待裁队列。每项带来源岗位、近期报数摘要与主人过往同类判例。" +
       "非本舰队常务岗调用会被服务端拒绝（403）。读之前先看 policy：它给出可委托的类别、严重度上限与今日裁决预算。",
-    inputSchema: { type: "object", properties: {} },
+    inputSchema: {
+      type: "object",
+      properties: {
+        turn_token: { type: "string", description: "REQUIRED: copy verbatim from the 【集群岗位身份】 line of your own prompt (turn_token=...). Server-written per-turn credential." },
+      },
+    },
   },
   {
     name: "decision_resolve",
@@ -164,6 +172,7 @@ const TOOLS = [
     inputSchema: {
       type: "object",
       properties: {
+        turn_token: { type: "string", description: "REQUIRED: copy verbatim from the 【集群岗位身份】 line of your own prompt (turn_token=...). Server-written per-turn credential." },
         itemId: { type: "string", description: "Decision item id from decision_queue." },
         kind: { type: "string", enum: ["approve", "reject"] },
         choice: { type: "string", description: "Required for approve: one of the item's option values." },
@@ -181,6 +190,7 @@ const TOOLS = [
     inputSchema: {
       type: "object",
       properties: {
+        turn_token: { type: "string", description: "REQUIRED: copy verbatim from the 【集群岗位身份】 line of your own prompt (turn_token=...). Server-written per-turn credential." },
         itemId: { type: "string", description: "Decision item id from decision_queue." },
         analysis: { type: "string", description: "What you found, why you can't rule, and what you recommend (≤2000 chars)." },
       },
@@ -196,6 +206,7 @@ const TOOLS = [
     inputSchema: {
       type: "object",
       properties: {
+        turn_token: { type: "string", description: "REQUIRED: copy verbatim from the 【集群岗位身份】 line of your own prompt (turn_token=...). Server-written per-turn credential." },
         itemId: { type: "string", description: "Decision item id to review." },
         verdict: { type: "string", enum: ["agree", "dissent", "block"] },
         note: { type: "string", description: "Required for dissent (your objection). Optional for block/agree." },
@@ -213,22 +224,16 @@ function errOut(message) {
 }
 
 // 岗位身份：解析规则住在 server/fleet-mcp-hints.js（纯函数、可被单测 import——
-// 本模块顶层就 `await server.connect(...)`，测试进不来）。
+// 本模块顶层就 `await server.connect(...)`，测试进不来）。身份注入不在这里做：
+// 唯一出口 `bridgePost` 统一注入，这里只管业务字段。
 export async function toolReport({ metrics, resources, blockers, summary, ...rest }) {
-  const selfIdentity = selfIdentityFrom(rest);
-  const res = await fetchWithTimeout(`${bridgeOrigin()}/api/fleets/report`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      metrics,
-      resources,
-      blockers,
-      summary,
-      ...(selfIdentity ? { selfIdentity } : {}),
-    }),
-  }, { timeoutMs: BRIDGE_TIMEOUT_MS(10_000) });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) return errOut(data.error || `report failed (${res.status})`);
+  const { ok: okRes, status, data } = await bridgePost(
+    "/api/fleets/report",
+    { metrics, resources, blockers, summary },
+    rest,
+    { timeoutMs: BRIDGE_TIMEOUT_MS(10_000) },
+  );
+  if (!okRes) return errOut(data.error || `report failed (${status})`);
 
   const lines = [
     `Report filed for post 「${data.memberTitle}」 (fleet 「${data.fleetName}」).`,
@@ -246,22 +251,22 @@ export async function toolReport({ metrics, resources, blockers, summary, ...res
   return textOut(lines.join("\n"));
 }
 
-async function toolEscalate({ question, options, severity, suggestedDeadline, recommendation, source, category }) {
-  const res = await fetchWithTimeout(`${bridgeOrigin()}/api/fleets/escalate`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    // source 与 category 都必须透传：
-    //   source   → 决定这条事项进哪个个人事务域；
-    //   category → 决定它路由给谁（不给就落 default=owner，deputy 永远看不到）。
-    // 两个字段都曾经只存在于服务端校验里而没人产出，导致对应能力整条空转。
-    body: JSON.stringify({
+async function toolEscalate({ question, options, severity, suggestedDeadline, recommendation, source, category, ...rest }) {
+  // source 与 category 都必须透传：
+  //   source   → 决定这条事项进哪个个人事务域；
+  //   category → 决定它路由给谁（不给就落 default=owner，deputy 永远看不到）。
+  // 两个字段都曾经只存在于服务端校验里而没人产出，导致对应能力整条空转。
+  const { ok, status, data } = await bridgePost(
+    "/api/fleets/escalate",
+    {
       question, options, severity, suggestedDeadline, recommendation,
       ...(source ? { source } : {}),
       ...(category ? { category } : {}),
-    }),
-  }, { timeoutMs: BRIDGE_TIMEOUT_MS(10_000) });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) return errOut(data.error || `escalate failed (${res.status})`);
+    },
+    rest,
+    { timeoutMs: BRIDGE_TIMEOUT_MS(10_000) },
+  );
+  if (!ok) return errOut(data.error || `escalate failed (${status})`);
   return textOut(
     [
       `Decision request queued for the owner of fleet 「${data.fleetName ?? ""}」 from post 「${data.memberTitle}」.`,
@@ -276,24 +281,55 @@ const server = new Server({ name: "fleet", version: "1.0.0" }, { capabilities: {
 
 server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: TOOLS }));
 
-// ── deputy bridge (add-deputy-decision-delegate) ─────────────────────────────
+// ── 回服务端的唯一出口 ───────────────────────────────────────────────────────
 //
-// 委托裁决的授权闸在服务端（/api/fleets/deputy/*）：这里只负责调用与把拒因
-// 原样交回模型——"被服务端拒绝就转主人"是提示词里的行为要求，而权限本身由
-// 服务端的逐项校验保证。
+// 授权闸在服务端（/api/fleets/*）：这里只负责调用与把拒因原样交回模型——
+// "被服务端拒绝就转主人"是提示词里的行为要求，而权限本身由服务端的逐项校验保证。
+//
+// **本文件里除这个函数以外不得直呼 HTTP 客户端**（守卫见
+// scripts/test-fleet-deputy-attribution.mjs）。理由不是风格，而是身份：
+// 岗位坐标要随每个请求带上去，服务端才可能把调用归因到「正调用的这个岗位」。
+// 漏带一次不会报错，只在并发（两个及以上舰队回合同时在飞）时让整条路由 409 ——
+// 2026-11-13 就是这么让 9 个常务岗在错开节奏下**零裁决**的：上一轮并发修复只接到
+// 了 report_status 与 dispatch_post，deputy 三件工具与 auditor/escalate 五条路由
+// 一处没接。收成一个出口后，"新增一条能力忘了带身份"这种写法在这里不存在。
 
-async function bridgePost(path, body) {
-  const res = await fetchWithTimeout(`${bridgeOrigin()}${path}`, {
+// Runner lane (add-fleet-bridge-endpoint-for-agent-runner 2.1): the same child
+// also runs inside an agent-runner pod, where the cell's loopback bridge is not
+// reachable by definition. It gets there through the reserved `__fleetBridge`
+// argument, which the satellite host injects per request from the caller's
+// headers (see server/fleet-mcp-hints.js for why this is NOT env: this file is
+// a SHARED satellite, one per cell, and a secret in its env would be readable
+// by every member's process — the satellite-sharing audit fails the build on
+// exactly that shape). No such argument ⇒ the cell lane, byte-identical to
+// before: loopback origin, /api/… paths, no Authorization header.
+function bridgeRequest(path, rawArgs) {
+  const ctx = fleetBridgeFrom(rawArgs);
+  if (!ctx) return { url: `${bridgeOrigin()}${path}`, headers: {} };
+  const sub = path.startsWith("/api/fleet-architect")
+    ? `/architect${path.slice("/api/fleet-architect".length)}`
+    : path.startsWith("/api/fleets")
+      ? `/fleets${path.slice("/api/fleets".length)}`
+      : path;
+  return {
+    url: `${ctx.base}${sub}`,
+    headers: ctx.token ? { authorization: `Bearer ${ctx.token}` } : {},
+  };
+}
+
+async function bridgePost(path, body, rawArgs, { timeoutMs = BRIDGE_TIMEOUT_MS(20_000) } = {}) {
+  const { url, headers } = bridgeRequest(path, rawArgs);
+  const res = await fetchWithTimeout(url, {
     method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(body ?? {}),
-  }, { timeoutMs: BRIDGE_TIMEOUT_MS(20_000) });
+    headers: { "content-type": "application/json", ...headers },
+    body: JSON.stringify(withSelfIdentity(body, rawArgs)),
+  }, { timeoutMs });
   const data = await res.json().catch(() => ({}));
   return { ok: res.ok, status: res.status, data };
 }
 
-async function toolDecisionQueue() {
-  const { ok, status, data } = await bridgePost("/api/fleets/deputy/queue", {});
+async function toolDecisionQueue(args) {
+  const { ok, status, data } = await bridgePost("/api/fleets/deputy/queue", {}, args);
   if (!ok) {
     const msg = data.error || `decision_queue failed (${status})`;
     return errOut(deputyToolErrorText(msg, status));
@@ -307,12 +343,17 @@ async function toolDecisionQueue() {
     );
   }
   const lines = [
-    `Deputy queue for fleet 「${data.fleet?.name ?? ""}」 — ${q.length} item(s).`,
+    `Deputy queue for fleet 「${data.fleet?.name ?? ""}」 — ${q.length} item(s)` +
+      (data.triageCount ? ` (${data.ruleCount ?? 0} to rule, ${data.triageCount} triage only)` : "") +
+      ".",
     `Policy: max severity ${data.policy?.maxSeverity}; daily budget ${data.policy?.dailyBudget}; routes ${JSON.stringify(data.policy?.routes ?? {})}.`,
     "",
   ];
   for (const it of q) {
-    lines.push(`### ${it.id}  [${it.severity}] ${it.category ?? "(uncategorised)"}${it.escalations ? ` · escalated ×${it.escalations}` : ""}`);
+    // 处置方式写在标题行（fix-triage-lane-has-no-consumer）：分诊项不能裁决，
+    // 代理读到「triage only」就该走上报而不是先试 decision_resolve。
+    const tag = it.disposition === "triage" ? " · TRIAGE ONLY (merge/track/escalate — no ruling)" : "";
+    lines.push(`### ${it.id}  [${it.severity}] ${it.category ?? "(uncategorised)"}${it.escalations ? ` · escalated ×${it.escalations}` : ""}${tag}`);
     lines.push(`Q: ${it.question}`);
     lines.push(`options: ${(it.options ?? []).map((o) => `${o.value}=${o.label}`).join(" | ")}`);
     if (it.member?.title) lines.push(`post: ${it.member.title}${it.member.status ? ` (${it.member.status})` : ""}`);
@@ -330,19 +371,21 @@ async function toolDecisionQueue() {
   }
   lines.push(
     "Rule what the mandate covers (cite a precedent in `evidence`); escalate to the owner what it doesn't. " +
+      "Items marked TRIAGE ONLY cannot be ruled — merge, track, or escalate them. " +
       "A server refusal is the mandate talking — escalate rather than retry.",
   );
   return textOut(lines.join("\n"));
 }
 
-async function toolDecisionResolve({ itemId, kind, choice, note, evidence }) {
+async function toolDecisionResolve(args) {
+  const { itemId, kind, choice, note, evidence } = args;
   const { ok, status, data } = await bridgePost("/api/fleets/deputy/resolve", {
     itemId,
     kind,
     choice,
     note,
     evidence,
-  });
+  }, args);
   if (!ok) {
     const msg = data.error || `decision_resolve failed (${status})`;
     return errOut(decisionResolveErrorText(msg, status));
@@ -356,8 +399,9 @@ async function toolDecisionResolve({ itemId, kind, choice, note, evidence }) {
   );
 }
 
-async function toolDecisionEscalateToOwner({ itemId, analysis }) {
-  const { ok, status, data } = await bridgePost("/api/fleets/deputy/escalate-to-owner", { itemId, analysis });
+async function toolDecisionEscalateToOwner(args) {
+  const { itemId, analysis } = args;
+  const { ok, status, data } = await bridgePost("/api/fleets/deputy/escalate-to-owner", { itemId, analysis }, args);
   if (!ok) {
     const msg = data.error || `decision_escalate_to_owner failed (${status})`;
     return errOut(deputyToolErrorText(msg, status));
@@ -368,8 +412,9 @@ async function toolDecisionEscalateToOwner({ itemId, analysis }) {
   );
 }
 
-async function toolAuditorSubmitVerdict({ itemId, verdict, note }) {
-  const { ok, status, data } = await bridgePost("/api/fleets/auditor/verdict", { itemId, verdict, note });
+async function toolAuditorSubmitVerdict(args) {
+  const { itemId, verdict, note } = args;
+  const { ok, status, data } = await bridgePost("/api/fleets/auditor/verdict", { itemId, verdict, note }, args);
   if (!ok) {
     const msg = data.error || `auditor_submit_verdict failed (${status})`;
     // 「不是本舰队审计官」要让模型停下来，而不是换个措辞重试——同 deputy 的提示词纪律。
@@ -393,15 +438,14 @@ async function toolDispatch({ to, brief, ...rest }) {
   // 派发与报数同一条信任边界（2026-11-13）：岗位坐标必须由服务端写进 patch 的
   // header 里带下来，否则并发时服务端只能按"唯一在飞回合"猜，猜不出就 409
   // attribution_ambiguous——幕僚长每天那一轮正好是多舰队 cadence 齐响的时候，
-  // 少了这一项，派活会时灵时不灵。解析规则与 report_status 共用 selfIdentityFrom。
-  const selfIdentity = selfIdentityFrom(rest);
-  const res = await fetchWithTimeout(`${bridgeOrigin()}/api/fleets/dispatch`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ to, brief, ...(selfIdentity ? { selfIdentity } : {}) }),
-  }, { timeoutMs: BRIDGE_TIMEOUT_MS(10_000) });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) return errOut(data.error || `dispatch failed (${res.status})`);
+  // 少了这一项，派活会时灵时不灵。身份注入统一在 bridgePost 里做。
+  const { ok, status, data } = await bridgePost(
+    "/api/fleets/dispatch",
+    { to, brief },
+    rest,
+    { timeoutMs: BRIDGE_TIMEOUT_MS(10_000) },
+  );
+  if (!ok) return errOut(data.error || `dispatch failed (${status})`);
   return textOut(
     `Dispatched to post 「${data.to.title}」 (${data.to.kind}).\n` +
       `- task id: ${data.taskId}\n` +
@@ -416,7 +460,7 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
       case "report_status": return await toolReport(args);
       case "escalate": return await toolEscalate(args);
       case "dispatch_post": return await toolDispatch(args);
-      case "decision_queue": return await toolDecisionQueue();
+      case "decision_queue": return await toolDecisionQueue(args);
       case "decision_resolve": return await toolDecisionResolve(args);
       case "decision_escalate_to_owner": return await toolDecisionEscalateToOwner(args);
       case "auditor_submit_verdict": return await toolAuditorSubmitVerdict(args);

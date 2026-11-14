@@ -3895,6 +3895,23 @@
       "preview": "Aperçu invitable",
       "summon": "Invoquer",
       "cockpitOnly": "{title} : pas de face de service — voir/agir dans le cockpit"
+    },
+    "meeting": {
+      "titleLabel": "Réunion",
+      "titlePlaceholder": "Nom de la réunion (facultatif)",
+      "open": "Démarrer la réunion",
+      "join": "Rejoindre",
+      "end": "Terminer",
+      "ended": "La réunion est terminée",
+      "participants": "{{count}} dans la salle",
+      "delivered": "{{count}} livrés",
+      "awaiting": "{{count}} en attente de confirmation",
+      "orderArrival": "Ordre d'arrivée (pas une chronologie stricte)",
+      "streamJoined": "Enregistrement",
+      "streamFinished": "Terminé",
+      "streamAbandoned": "Abandonné",
+      "joined": "Vous avez rejoint votre flux",
+      "running": "En cours (ouverte par {{by}})"
     }
   },
   "plugins": {
@@ -3954,6 +3971,12 @@
       },
       "unset": "non défini",
       "notExecuted": "non exécuté"
+    },
+    "declaration": {
+      "title": "Déclaration du pack (ce qu'il demande)",
+      "degraded": "Impossible de lire le manifeste du pack",
+      "hint": "À distinguer du tableau de politique ci-dessous : celui-ci indique ce que le pack demande, le tableau ce qui est réellement stocké. « Non exécuté » : la déclaration existe mais aucun code ne l'applique.",
+      "unexecutedList": "Déclaré mais rien ne l'exécute : {{keys}}"
     }
   },
   "blueprints": {
@@ -4617,7 +4640,7 @@
     "export": "Exporter en texte brut",
     "segmentsTitle": "Segments",
     "roomLabel": "ID de la salle cible",
-    "roomPlaceholder": "ID de session de la salle Zhiyu",
+    "roomPlaceholder": "Un ID de session, ou un ID de salle Zhiyu commençant par zy_",
     "toRoom": "Envoyer dans la salle",
     "roomNeedId": "Saisissez d'abord un ID de salle.",
     "roomConfirmTitle": "Envoyer ce compte rendu dans la salle ?",

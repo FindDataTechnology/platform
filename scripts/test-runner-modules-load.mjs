@@ -25,6 +25,15 @@ const ROOTS = ["agent-runner", "lib", "gateway"];
 // a server). The linker check does not need them in the set, and importing them
 // here would start real work in a unit run.
 const SKIP = new Set(["agent-runner/index.js", "agent-runner/main.js", "gateway/index.js", "server.js"]);
+// NOTE on `*.test.js` under these roots: they are imported too. `test:unit` only
+// globs `scripts/test-*.mjs`, so a `lib/*.test.js` suite runs ONLY when this gate
+// imports it — skipping them here would silently drop ~130 assertions from the
+// lane. They register their suites at module scope, which is why the imports
+// below happen at MODULE scope with top-level await: the suites then belong to
+// the runner's root, not to this file's own test, so a slow suite can no longer
+// be "cancelled" by this test's promise resolving first. (That race was real:
+// deleting a large dead module shortened the loop just enough to expose it —
+// 127 pass / 1 fail / 2 cancelled on an otherwise green tree.)
 
 function jsFiles(dir, out = []) {
   for (const name of readdirSync(dir)) {
@@ -51,15 +60,18 @@ const files = ROOTS.flatMap((root) => {
 // produced 117 pass / 1 fail made entirely of missing packages).
 const hasDeps = existsSync(path.join(REPO_ROOT, "node_modules"));
 
-test("every runner/lib/gateway module links — a missing export cannot reach a pod", { skip: hasDeps ? false : "node_modules not installed" }, async () => {
-  assert.ok(files.length > 20, `expected to find the module trees, found ${files.length}`);
-  const failures = [];
-  for (const file of files) {
-    try {
-      await import(pathToFileURL(file).href);
-    } catch (e) {
-      failures.push(`${path.relative(REPO_ROOT, file)}: ${e.message}`);
-    }
+// Module scope on purpose (see the note above): the imports — and any suites they
+// register — are the runner's root-level work, not this file's test body.
+const linkFailures = [];
+for (const file of files) {
+  try {
+    await import(pathToFileURL(file).href);
+  } catch (e) {
+    linkFailures.push(`${path.relative(REPO_ROOT, file)}: ${e.message}`);
   }
-  assert.deepEqual(failures, [], `modules that fail to load:\n${failures.join("\n")}`);
+}
+
+test("every runner/lib/gateway module links — a missing export cannot reach a pod", { skip: hasDeps ? false : "node_modules not installed" }, () => {
+  assert.ok(files.length > 20, `expected to find the module trees, found ${files.length}`);
+  assert.deepEqual(linkFailures, [], `modules that fail to load:\n${linkFailures.join("\n")}`);
 });

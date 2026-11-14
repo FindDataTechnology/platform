@@ -295,6 +295,12 @@ function attrCtx({ prompts = [] } = {}) {
       return { ok: true };
     },
     switches: [],
+    // The salvage lane's follow-up is a DIFFERENT thing from an attempt: it does
+    // not walk the model chain, it asks the same child for the report it never
+    // filed. Both ride `dshBridge.prompt`, so the fixture has to tell them apart
+    // or "a timeout does not retry" stops meaning anything
+    // (fix-turn-budget-soft-stop).
+    wrapUps: [],
     prompts,
     resolveFleetModel: () => ({
       memberId: "m-1",
@@ -305,7 +311,15 @@ function attrCtx({ prompts = [] } = {}) {
     llmLaneForModel: (modelId) => (modelId ? `lane-for-${modelId}` : null),
     dshBridge: {
       isReady: () => true,
-      prompt: async (sessionId) => {
+      prompt: async (sessionId, blocks = []) => {
+        const text = Array.isArray(blocks) ? blocks.map((b) => b?.text ?? "").join("") : "";
+        if (/report_status/.test(text)) {
+          // The wrap-up: hand the collector an idle so the salvage lane settles.
+          ctx.wrapUps.push(sessionId);
+          ctx.sessionCollectors.get(sessionId)?.({ method: "session.event", params: { event: { type: "assistant/message", data: { message: { content: [{ type: "text", text: "补交：已交报数" }] } } } } });
+          ctx.sessionCollectors.get(sessionId)?.({ method: "session.status", params: { status: "idle" } });
+          return;
+        }
         ctx.prompts.push(sessionId);
         const behavior = ctx.promptBehavior(ctx.prompts.length);
         if (behavior === "upstream") throw new Error("502 upstream service temporarily unavailable");
@@ -395,9 +409,22 @@ test("runPersonaTurn: a timeout does NOT retry (the work's own shape, not the la
   const out = await ctx.runCronJobTurn(fleetJob({ id: "job_a2", sessionId: "cron-attr2" }), { turnTimeoutMs: 60 });
   assert.equal(out.ok, false);
   assert.equal(ctx.prompts.length, 1, "exactly one attempt — timeouts never retry");
-  assert.equal(out.detail?.kind, "stalled", "the timeout carries its attribution");
+  // 2026-11-13 (fix-turn-budget-soft-stop): a fleet round that stops on budget
+  // (this 60ms round soft-stops at 48ms) gets ONE bounded follow-up asking for
+  // the report. That is the salvage lane, not a second attempt — `prompts` stays
+  // at 1 above, so a retry would still fail this test.
+  assert.equal(ctx.wrapUps.length, 1, "the lane asks once for the report it never filed");
+  // Fleet rounds rotate the child session id, so "same session" means the one
+  // the attempt actually prompted — not the mirror row id.
+  assert.equal(ctx.wrapUps[0], ctx.prompts[0], "and asks the SAME child session — the one that did the work");
+  assert.equal(out.detail?.kind, "stalled", "the failure carries its attribution");
   assert.equal(out.detail?.lastTool, "web_fetch");
-  assert.match(out.error, /turn timed out/);
+  // Two honest settlements exist for a fleet round that did not finish, and both
+  // must say WHY: the wall ("turn timed out") and the budget soft stop
+  // (fix-turn-budget-soft-stop — this 60ms round stops at 48ms). What this test
+  // guards is that the round was NOT retried, asserted by `prompts.length` above.
+  assert.match(out.error, /turn (timed out|stopped early — budget soft stop)/);
+  assert.equal(out.detail?.budgetSoftStop, true, "a sub-second budget lands on the soft stop, not the wall");
 });
 
 test("runPersonaTurn: an open lane skips the round — no prompt, skipped outcome", async () => {

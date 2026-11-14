@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ZhiyuRoomClient } from "@platform/core";
+import { MeetingPanel } from "@/components/zhiyu/MeetingPanel";
 import { createEventSourceTransport, type EventSourceLike } from "@/lib/zhiyu-room-transport";
 
 interface MemberRow {
@@ -722,6 +723,8 @@ export function ZhiyuRoomPage() {
           ))}
           <div ref={bottomRef} />
         </div>
+
+        <MeetingPanel roomId={roomId} onError={(m) => setError(m)} />
 
         {privateOpen && (
           <div className="border-t bg-muted/30 px-4 py-3" data-testid="zhiyu-private-panel">

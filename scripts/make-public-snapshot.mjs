@@ -194,6 +194,13 @@ const EXCLUDE_PATHS = new Set([
   "docs/zhiyu-dns-and-edge-request.md",
   "docs/zhiyu-handoff-note.md",
   "docs/zhiyu-site-deploy-requirements.md",
+  // （2026-11-13：曾排除 scripts/test-plugin-child-env-scrub.mjs —— 它的夹具里有个
+  //   形似密钥的字面量。主线把夹具改成 "placeholder" 后 gitleaks 干净，排除已撤销：
+  //   修夹具比排除文件好，排除会让这道门在公开树里根本不存在。）
+  // 个人幕僚团调研底稿（2026-11-12）：逐条市场/基建裁决 + 实测读数，含私有仓名、
+  // cheap3 出口公网 IP、tailnet 地址与主机规格——禁品扫描在本次出片时拦下。
+  // 与上面三份同类：真源在私有仓，属内部运维文档，不入公开快照。
+  "docs/personal-staff-fleet-explore.md",
   "docs/zhiyu-site-supply-order-20261030.md",
   // 素材广场上线材料（add-agent-materials-plaza，2026-11-03 禁品扫描拦下）：雷池
   // 公网 IP、DNSPod 操作细节、generated/snapshot.json 里真实市场邮箱——同 zhiyu/
@@ -242,8 +249,15 @@ const EXCLUDE_PATHS = new Set([
   // spine migration tooling, no product surface, same class as the lane
   // scripts above.
   "scripts/supply-store-skills-backfill.mjs",
-  // internal ops test: fleet board URL (tailnet) + jenkins/harbor/argocd state
+  // internal ops test: fleet board URL (tailnet) + jenkins/harbor/argocd state。
+  // 2026-11-14 追加理由：`services/ops-console/` 本身已整体排除（internal operator
+  // dashboard），测试在公开快照里既没有被测模块也没有意义；而它无条件
+  // `import("../services/ops-console/index.js")`，曾让镜像仓 unit 分片 ENOENT 红。
   "scripts/test-ops-console-board.mjs",
+  // 主机运维脚本（2026-11-14 产线收入仓内的正本）：注释里写着落点
+  // `cheap1:/opt/fd/...`、主机 cron 时刻与私有仓名（fd-infra-deploy），
+  // 属内部拓扑而非产品代码——禁品扫描当天正是这样抓到它的。
+  "scripts/plaza-refresh-host.sh",
   // internal ops test: fleet-scheduler fixtures carry tailnet IPs and cluster
   // node names (add-fleet-scheduler); same class as the board test above.
   "scripts/test-fleet-scheduler.mjs",
@@ -470,16 +484,15 @@ const SCRUBS = [
     // SUB2API_PANEL_URL fallback beside the two settlement readers.
     3,
   ],
-  [
-    "gateway/wanxing/index.js",
-    "https://token\\.finddatatech\\.cloud",
-    "https://your-billing-panel.example",
-    1,
-  ],
-  ["e2e/live-helpers.js", "http://23\\.144\\.68\\.246:30950", "http://127.0.0.1:3000", 2],
-  ["e2e/live.spec.js", "http://23\\.144\\.68\\.246:30950", "http://127.0.0.1:3000", 1],
-  ["playwright.config.js", "http://23\\.144\\.68\\.246:30950", "http://127.0.0.1:3000", 2],
-  ["playwright.config.js", "targets deployed k3s NodePort at", "targets a deployed instance at", 1],
+  // 以下四行按 2026-11-14 合并后的**实测出现次数**写定，不取任何一侧的旧注释：
+  //   23.144.68.246:30950 在三个文件里都是 0 次（默认值早已改到公网入口）；
+  //   "deployed k3s NodePort" 在 playwright.config.js 出现 2 次（第 6、60 行）。
+  // expect 0 不是「常年红」——0 次配 0 就是通过；它只在有人把内网地址写回去时变红，
+  // 这正是脱敏表该有的绊线语义（计数不符即失败，别用删行绕过）。
+  ["e2e/live-helpers.js", "http://23\\.144\\.68\\.246:30950", "http://127.0.0.1:3000", 0],
+  ["e2e/live.spec.js", "http://23\\.144\\.68\\.246:30950", "http://127.0.0.1:3000", 0],
+  ["playwright.config.js", "http://23\\.144\\.68\\.246:30950", "http://127.0.0.1:3000", 0],
+  ["playwright.config.js", "deployed k3s NodePort", "a deployed instance", 2],
   [
     "docs/spider-heal-pack.md",
     "baseURL `token\\.finddatatech\\.cloud/v1`",

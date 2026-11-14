@@ -19,8 +19,37 @@
 // client through /api/voice/status (no key material in the read).
 
 import multer from "multer";
+import { GATEWAY_SECRET_HEADER } from "../auth.js";
+import { fetchWithTimeout } from "../../lib/fetch-with-timeout.js";
 import * as db from "../../db.js";
 import * as ciyuanAccount from "../../ciyuan-account-credentials.js";
+import {
+  deriveCapture,
+  registerSpeakerAttributionRoutes,
+  syncPendingAttribution,
+} from "./speaker-attribution.js";
+import { purgeAttributions, SPEAKER_UNKNOWN } from "../speaker-attribution.js";
+import {
+  CAPTURE_DEFAULTS,
+  abandonCapture,
+  beginChunk,
+  budgetGate,
+  checkTimeline,
+  correctCapture,
+  createCapture,
+  durationOfChunks,
+  ensureVoiceCaptureTables,
+  finishCapture,
+  finishChunk,
+  getCapture,
+  getChunk,
+  insertChunk,
+  listCaptures,
+  listChunks,
+  mergedView,
+  sweepCaptures,
+} from "../voice-capture.js";
+import { captureRoomMessages } from "../capture-room-messages.js";
 
 const DEFAULT_API_BASE = "https://token.finddatatech.cloud";
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
@@ -165,7 +194,7 @@ function rewriteModelLane(ctx) {
     .catch((e) => console.warn(`[voice] credential store rewrite failed: ${e?.message || e}`));
 }
 
-async function failUpstream(ctx, res, upstream, keyInfo, lane) {
+async function failUpstreamResult(ctx, upstream, keyInfo, lane) {
   const code = await upstreamCode(upstream);
   if (upstream.status === 401 || upstream.status === 403) {
     if (keyInfo.source === "user") {
@@ -174,31 +203,103 @@ async function failUpstream(ctx, res, upstream, keyInfo, lane) {
         rewriteModelLane(ctx);
       }
       console.warn(`[voice] upstream ${upstream.status} on ${lane} with the user's 词元 key — binding marked stale`);
-      return res.status(401).json({
-        error: "词元账号凭据已失效，请重新连接",
-        code: "credential_stale",
-        connect: { panel: "ciyuan-account" },
-      });
+      return {
+        ok: false,
+        status: 401,
+        body: { error: "词元账号凭据已失效，请重新连接", code: "credential_stale", connect: { panel: "ciyuan-account" } },
+      };
     }
     console.warn(`[voice] upstream ${upstream.status} on ${lane} with the deployment key${code ? ` (${code})` : ""}`);
-    return res.status(502).json({ error: "语音服务拒绝了部署凭据", code: "upstream_unauthorized" });
+    return { ok: false, status: 502, body: { error: "语音服务拒绝了部署凭据", code: "upstream_unauthorized" } };
   }
   console.warn(`[voice] upstream ${upstream.status} on ${lane}${code ? ` (${code})` : ""}`);
-  return res.status(502).json({
-    error: "语音服务暂不可用",
-    code: "upstream_error",
-    upstreamStatus: upstream.status,
-    ...(code ? { upstreamCode: code } : {}),
-  });
+  return {
+    ok: false,
+    status: 502,
+    body: {
+      error: "语音服务暂不可用",
+      code: "upstream_error",
+      upstreamStatus: upstream.status,
+      ...(code ? { upstreamCode: code } : {}),
+    },
+  };
 }
 
-function failUnreachable(res, lane, err) {
+function failUnreachableResult(lane, err) {
   const aborted = err?.name === "AbortError";
   console.warn(`[voice] upstream ${aborted ? "timeout" : "unreachable"} on ${lane}: ${err?.message || err}`);
-  return res.status(502).json({
-    error: aborted ? "语音服务响应超时" : "语音服务不可达",
-    code: aborted ? "upstream_timeout" : "upstream_unreachable",
-  });
+  return {
+    ok: false,
+    status: 502,
+    body: {
+      error: aborted ? "语音服务响应超时" : "语音服务不可达",
+      code: aborted ? "upstream_timeout" : "upstream_unreachable",
+    },
+  };
+}
+
+/**
+ * The one "this deployment cannot transcribe right now" refusal (openspec:
+ * add-voice-capture-lane 1.4).
+ *
+ * The composer lane and the capture lane are two doors to the same upstream, so
+ * they must refuse with the same words. Kept as a value-returning helper for the
+ * same reason as `transcribeBuffer`: a route writes it, a function returns it.
+ */
+export function voiceUnavailable(config, keyInfo) {
+  if (!config?.enabled) return { status: 503, body: { error: "语音功能已停用", code: "voice_disabled" } };
+  if (!keyInfo?.key) return { status: 503, body: { error: "语音服务未配置凭据", code: "voice_not_configured" } };
+  return null;
+}
+
+/**
+ * The transcription call, reusable (openspec: add-voice-capture-lane 1.2).
+ *
+ * Returns a RESULT instead of writing a response, so the same call can back the
+ * composer's single-shot upload AND the capture lane's per-chunk transcription
+ * without either growing its own copy of the error mapping. Every body/status
+ * below is byte-identical to what the composer route sent before the extraction
+ * — the capture lane must not invent a second error vocabulary.
+ */
+export async function transcribeBuffer({ buffer, mime, filename, config, keyInfo, ctx, wantSegments = false }) {
+  const nope = voiceUnavailable(config, keyInfo);
+  if (nope) return { ok: false, ...nope };
+
+  const form = new FormData();
+  form.append("file", new Blob([buffer], { type: mime || "application/octet-stream" }), filename || "audio");
+  if (config.asrModel) form.append("model", config.asrModel);
+  form.append("response_format", wantSegments ? SEGMENTS_RESPONSE_FORMAT : "json");
+
+  let upstream;
+  try {
+    upstream = await forward(
+      `${apiBase()}/v1/audio/transcriptions`,
+      { method: "POST", headers: { authorization: `Bearer ${keyInfo.key}` }, body: form },
+      ASR_TIMEOUT_MS,
+    );
+  } catch (e) {
+    return failUnreachableResult("transcriptions", e);
+  }
+  if (!upstream.ok) return failUpstreamResult(ctx, upstream, keyInfo, "transcriptions");
+  let payload;
+  try {
+    payload = await upstream.json();
+  } catch {
+    return { ok: false, status: 502, body: { error: "语音服务返回了无法解析的结果", code: "upstream_malformed" } };
+  }
+  const text = typeof payload?.text === "string" ? payload.text : "";
+  // design D10: the switch must be ANSWERED here, not merely accepted at the
+  // route — otherwise `diarize` is passed in and the segments are silently
+  // dropped on the capture path.
+  if (!wantSegments) return { ok: true, text, keySource: keyInfo.source };
+  const normalizedSegments = normalizeSegments(payload, text);
+  return {
+    ok: true,
+    text,
+    segments: normalizedSegments.segments,
+    ...(normalizedSegments.degraded ? { degraded: normalizedSegments.degraded } : {}),
+    keySource: keyInfo.source,
+  };
 }
 
 // ── segments (speaker-attribution): opt-in, and honest when absent ───────────
@@ -211,7 +312,10 @@ function failUnreachable(res, lane, err) {
 // Until the lane grows one, every segment request degrades to a single UNKNOWN
 // speaker with a reason — never an invented label, never a failed request.
 
-export const SPEAKER_UNKNOWN = "UNKNOWN";
+// The sentinel lives in the attribution module (one definition for both the
+// transcription route and the capture store); re-exported here so this route's
+// public shape does not move.
+export { SPEAKER_UNKNOWN };
 export const SEGMENTS_RESPONSE_FORMAT = "verbose_json";
 export const SEGMENT_DEGRADED_NO_DIARIZATION = "upstream_no_diarization";
 export const SEGMENT_DEGRADED_MALFORMED = "upstream_malformed_segments";
@@ -331,48 +435,29 @@ export function registerVoiceRoutes(ctx) {
       }
       if (!req.file?.buffer?.length) return res.status(400).json({ error: "field `file` is required (multipart/form-data)" });
       const config = resolveVoiceConfig();
-      if (!config.enabled) return res.status(503).json({ error: "语音功能已停用", code: "voice_disabled" });
       const keyInfo = resolveVoiceKey(ctx, req);
       if (!keyInfo.key) return res.status(503).json({ error: "语音服务未配置凭据", code: "voice_not_configured" });
 
-      // Opt-in only: an absent switch keeps `response_format=json` and the
-      // single-`text` response byte for byte (task 2.1).
+      // Opt-in only: an absent switch keeps the previous body byte for byte
+      // (task 2.1). The call itself goes through `transcribeBuffer` so this
+      // lane and the capture lane cannot grow two error vocabularies (1.2/D10).
       const wantSegments = wantsSegments(req);
-
-      const form = new FormData();
-      form.append(
-        "file",
-        new Blob([req.file.buffer], { type: req.file.mimetype || "application/octet-stream" }),
-        req.file.originalname || "audio",
-      );
-      if (config.asrModel) form.append("model", config.asrModel);
-      form.append("response_format", wantSegments ? SEGMENTS_RESPONSE_FORMAT : "json");
-
-      let upstream;
-      try {
-        upstream = await forward(
-          `${apiBase()}/v1/audio/transcriptions`,
-          { method: "POST", headers: { authorization: `Bearer ${keyInfo.key}` }, body: form },
-          ASR_TIMEOUT_MS,
-        );
-      } catch (e) {
-        return failUnreachable(res, "transcriptions", e);
-      }
-      if (!upstream.ok) return failUpstream(ctx, res, upstream, keyInfo, "transcriptions");
-      let payload;
-      try {
-        payload = await upstream.json();
-      } catch {
-        return res.status(502).json({ error: "语音服务返回了无法解析的结果", code: "upstream_malformed" });
-      }
-      const text = typeof payload?.text === "string" ? payload.text : "";
-      if (!wantSegments) return res.json({ text, keySource: keyInfo.source });
-      const normalized = normalizeSegments(payload, text);
+      const out = await transcribeBuffer({
+        buffer: req.file.buffer,
+        mime: req.file.mimetype,
+        filename: req.file.originalname,
+        config,
+        keyInfo,
+        ctx,
+        wantSegments,
+      });
+      if (!out.ok) return res.status(out.status).json(out.body);
+      if (!wantSegments) return res.json({ text: out.text, keySource: out.keySource });
       return res.json({
-        text,
-        segments: normalized.segments,
-        ...(normalized.degraded ? { degraded: normalized.degraded } : {}),
-        keySource: keyInfo.source,
+        text: out.text,
+        segments: out.segments,
+        ...(out.degraded ? { degraded: out.degraded } : {}),
+        keySource: out.keySource,
       });
     });
   });
@@ -404,9 +489,13 @@ export function registerVoiceRoutes(ctx) {
         TTS_TIMEOUT_MS,
       );
     } catch (e) {
-      return failUnreachable(res, "speech", e);
+      const f = failUnreachableResult("speech", e);
+      return res.status(f.status).json(f.body);
     }
-    if (!upstream.ok) return failUpstream(ctx, res, upstream, keyInfo, "speech");
+    if (!upstream.ok) {
+      const f = await failUpstreamResult(ctx, upstream, keyInfo, "speech");
+      return res.status(f.status).json(f.body);
+    }
     const audio = Buffer.from(await upstream.arrayBuffer());
     res.setHeader("content-type", upstream.headers.get("content-type") || TTS_MIME[format] || "application/octet-stream");
     res.setHeader("cache-control", "no-store");
@@ -414,4 +503,488 @@ export function registerVoiceRoutes(ctx) {
     if (truncated) res.setHeader("x-voice-truncated", "1");
     res.send(audio);
   });
+
+  // ── captures: long recordings in slices ───────────────────────────────────
+  //
+  // A capture session is the answer to "this meeting is 55 minutes long": the
+  // composer lane's ONE ≤25MB blob cannot carry it, and waiting for the whole
+  // thing before any text appears is not a session anyone would use. The rules
+  // that matter are in voice-capture.js; these routes are the transport.
+
+  const chunkUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: CAPTURE_DEFAULTS.chunkMaxBytes },
+  });
+
+  // The transcription bill is expressed in minutes, but the budget has a USD
+  // ceiling too. This is the conversion, and it is deliberately a knob: the
+  // real price depends on the upstream the account is bound to.
+  const usdPerMinute = () => {
+    const v = Number(process.env.VOICE_ASR_USD_PER_MINUTE);
+    return Number.isFinite(v) && v > 0 ? v : 0.006;
+  };
+
+  const captureOwner = (req) => identity(req)?.email || ctx.cellUserEmail || "local-owner";
+
+  // Feature-owned table, ensured where it is used (same contract as the team
+  // approval queue): idempotent CREATE IF NOT EXISTS, no boot ordering to get
+  // wrong, and a failed ensure surfaces as a 500 instead of a silent empty list.
+  const captureStore = () => {
+    const handle = db.getDb();
+    ensureVoiceCaptureTables(handle);
+    return handle;
+  };
+
+  // Minutes of audio ACTUALLY transcribed (attempts > 0), recomputed from the
+  // chunk rows rather than accumulated: an idempotent retry then cannot charge
+  // twice, and a replayed request cannot inflate the bill.
+  const usageOf = (handle, captureId) => {
+    const rows = handle
+      .prepare(
+        "SELECT seq, start_ms, duration_ms, bytes FROM voice_capture_chunks WHERE capture_id = ? AND attempts > 0 ORDER BY seq",
+      )
+      .all(captureId);
+    const minutes = durationOfChunks(rows) / 60_000;
+    const usd = minutes * usdPerMinute();
+    handle.prepare("UPDATE voice_captures SET minutes_used = ?, usd_used = ? WHERE id = ?").run(minutes, usd, captureId);
+    return { minutes, usd };
+  };
+
+  const budgetReport = (capture, used) => ({
+    minutes: used.minutes,
+    minutesLimit: capture.budget.minutes,
+    usd: used.usd,
+    usdLimit: capture.budget.usd,
+    resetsAt: null,
+  });
+
+  const captureRefusal = (res, r, status = 409) => res.status(status).json({ error: r.code, code: r.code, ...(r.detail ? { detail: r.detail } : {}) });
+
+  // List. Read-only apart from the retention sweep: an expired recording must
+  // stop accepting slices even when nobody runs the sweeper, and a list read is
+  // the one moment a client is guaranteed to look.
+  app.get("/api/voice/captures", (req, res) => {
+    if (!requireUser(req, res, ctx)) return;
+    if (!db.isDbReady()) return res.status(503).json({ error: "Database not ready" });
+    const handle = captureStore();
+    const now = Date.now();
+    try {
+      sweepCaptures(handle, { now });
+    } catch (e) {
+      // A failed sweep must not take the list down: the read-time expiry fact in
+      // getCapture() already protects correctness.
+      console.warn(`[voice] capture sweep failed: ${e?.message || e}`);
+    }
+    res.json({ captures: listCaptures(handle, { owner: captureOwner(req), now }) });
+  });
+
+  app.post("/api/voice/captures", (req, res) => {
+    if (!requireUser(req, res, ctx)) return;
+    if (!db.isDbReady()) return res.status(503).json({ error: "Database not ready" });
+    // Same two refusals as the composer lane, BEFORE any row exists (task 1.4:
+    // a disabled lane must not leave half a capture behind).
+    const nope = voiceUnavailable(resolveVoiceConfig(), resolveVoiceKey(ctx, req));
+    if (nope) return res.status(nope.status).json(nope.body);
+
+    const body = req.body ?? {};
+    const options = {};
+    const num = (v, min, max) => {
+      const n = Number(v);
+      return Number.isFinite(n) && n >= min && n <= max ? n : undefined;
+    };
+    if (num(body.ttlMs, 60_000, 7 * 24 * 60 * 60 * 1000) !== undefined) options.ttlMs = Number(body.ttlMs);
+    if (num(body.minutesBudget, 1, 10_000) !== undefined) options.minutesBudget = Number(body.minutesBudget);
+    if (num(body.usdBudget, 0, 10_000) !== undefined) options.usdBudget = Number(body.usdBudget);
+    if (num(body.retainAudioMs, 0, 7 * 24 * 60 * 60 * 1000) !== undefined) options.retainAudioMs = Number(body.retainAudioMs);
+
+    const capture = createCapture(captureStore(), {
+      owner: captureOwner(req),
+      cellId: ctx.cellId || ctx.cellUserEmail || "local",
+      title: typeof body.title === "string" ? body.title : "",
+      // 'session' = this person recorded alone on their own device. Default
+      // 'shared': a room microphone must never be attributed to its owner.
+      speakerMode: body.speakerMode === "session" ? "session" : "shared",
+      // Which meeting this stream belongs to (add-meeting-capture). Optional and
+      // unvalidated here on purpose: the meeting lives in the gateway's room db,
+      // and the machine face refuses a stream whose meeting is not open in that
+      // room — so the check happens where the meeting is, not where the audio is.
+      meetingId: typeof body.meetingId === "string" && body.meetingId.trim()
+        ? body.meetingId.trim().slice(0, 64)
+        : null,
+      options,
+    });
+    res.status(201).json({ capture });
+  });
+
+  // Chunk upload IS the transcription request: a slice is stored, reserved, sent
+  // upstream and settled inside this one call. That is what keeps a failure
+  // local — there is no batch to roll back and no queue to poison.
+  app.post("/api/voice/captures/:id/chunks", (req, res) => {
+    if (!requireUser(req, res, ctx)) return;
+    if (!db.isDbReady()) return res.status(503).json({ error: "Database not ready" });
+    chunkUpload.single("file")(req, res, async (err) => {
+      if (err) {
+        if (err.code === "LIMIT_FILE_SIZE") {
+          return res.status(413).json({
+            error: `单个分片超过 ${Math.round(CAPTURE_DEFAULTS.chunkMaxBytes / 1024 / 1024)} MB 上限`,
+            code: "chunk_too_large",
+          });
+        }
+        return res.status(400).json({ error: "invalid multipart upload", code: "bad_upload" });
+      }
+
+      const handle = captureStore();
+      const owner = captureOwner(req);
+      const now = Date.now();
+      const capture = getCapture(handle, { id: req.params.id, owner, now });
+      // Not-yours and not-there are the same answer: an id probe must not
+      // distinguish "exists but private" from "does not exist".
+      if (!capture) return res.status(404).json({ error: "采集不存在", code: "not_found" });
+      if (capture.status !== "recording") {
+        return res.status(409).json({ error: "采集已结束，停止接收分片", code: "capture_not_recording", status: capture.status });
+      }
+
+      const seq = Number(req.body?.seq);
+      const startMs = Number(req.body?.start_ms ?? req.body?.startMs);
+      if (!Number.isInteger(seq) || seq < 0) return res.status(400).json({ error: "`seq` must be a non-negative integer", code: "bad_seq" });
+      if (!Number.isFinite(startMs) || startMs < 0) {
+        return res.status(400).json({ error: "`start_ms` must be a non-negative number", code: "bad_start_ms" });
+      }
+      const durationField = req.body?.duration_ms ?? req.body?.durationMs;
+      const durationMs = durationField === undefined || durationField === "" ? null : Number(durationField);
+      if (durationMs !== null && (!Number.isFinite(durationMs) || durationMs < 0)) {
+        return res.status(400).json({ error: "`duration_ms` must be a non-negative number", code: "bad_duration_ms" });
+      }
+
+      const existing = getChunk(handle, { captureId: capture.id, seq });
+      let audio = req.file?.buffer ?? null;
+      let mime = req.file?.mimetype ?? null;
+
+      if (existing) {
+        // Idempotent replay (task 2.1): a slice already transcribed answers with
+        // its stored state — no second upstream call, no second charge, and the
+        // text cannot change under a client that retried because a response was
+        // lost.
+        if (existing.status === "done") {
+          return res.json({
+            chunk: existing,
+            duplicate: true,
+            budget: budgetReport(capture, { minutes: capture.used.minutes, usd: capture.used.usd }),
+          });
+        }
+        if (existing.status === "transcribing") {
+          return res.status(409).json({ error: "分片正在转写中", code: "chunk_busy", chunk: existing });
+        }
+        // pending | failed → this call is the retry. The stored audio is the
+        // authority (a failure keeps it), so a retry needs no re-upload; the
+        // upload is only used if the stored slice somehow lost its audio.
+        if (existing.hasAudio) {
+          const row = handle.prepare("SELECT audio, mime FROM voice_capture_chunks WHERE capture_id = ? AND seq = ?").get(capture.id, seq);
+          audio = row?.audio ?? audio;
+          mime = row?.mime ?? mime;
+        }
+        if (!audio?.length) {
+          return res.status(409).json({ error: "分片音频已清理，请重新上传该片", code: "chunk_audio_gone", chunk: existing });
+        }
+      } else {
+        if (!audio?.length) return res.status(400).json({ error: "field `file` is required (multipart/form-data)", code: "missing_audio" });
+        const timeline = checkTimeline(handle, { captureId: capture.id, seq, startMs });
+        if (!timeline.ok) return captureRefusal(res, timeline);
+        const inserted = insertChunk(handle, { captureId: capture.id, seq, startMs, durationMs, buffer: audio, mime, now });
+        // Storage, not this route, is the idempotency anchor: a lost race lands
+        // here as chunk_exists and is read back below as a duplicate.
+        if (!inserted.ok && inserted.code !== "chunk_exists") return captureRefusal(res, inserted);
+      }
+
+      // Budget gates (task 4.1): at the ceiling we still STORE the slice — the
+      // audio is the user's and dropping it would destroy data — but we do not
+      // spend more. The response says which gate stopped and how far we got.
+      const current = getCapture(handle, { id: capture.id, owner, now });
+      const gate = budgetGate(current);
+      if (gate) {
+        if (!existing) {
+          const stored = getChunk(handle, { captureId: capture.id, seq });
+          return res.status(202).json({
+            chunk: stored,
+            stopped: gate,
+            budget: budgetReport(current, current.used),
+          });
+        }
+        return res.status(202).json({ chunk: existing, stopped: gate, budget: budgetReport(current, current.used) });
+      }
+
+      const begun = beginChunk(handle, { captureId: capture.id, seq, now });
+      if (!begun.ok) {
+        // Transcribed between the read and here, busy, or out of retries.
+        const latest = getChunk(handle, { captureId: capture.id, seq });
+        if (latest?.status === "done") return res.json({ chunk: latest, duplicate: true });
+        if (begun.code === "chunk_busy") {
+          return res.status(409).json({ error: "分片正在转写中", code: "chunk_busy", chunk: latest });
+        }
+        return res.status(409).json({
+          error: `分片重试次数已达上限（${CAPTURE_DEFAULTS.maxAttempts}）`,
+          code: "chunk_retry_exhausted",
+          chunk: latest,
+        });
+      }
+
+      const config = resolveVoiceConfig();
+      const keyInfo = resolveVoiceKey(ctx, req);
+      // The capture lane asks for segments on the same opt-in switch as the
+      // composer lane (D1/D10). Off by default and byte-identical when off — but
+      // when it IS on, the segments have to reach storage here or the route has
+      // computed `wantSegments` for nobody, which is the exact shape of the bug
+      // this change exists to fix.
+      const wantSegments = wantsSegments(req);
+      const out = await transcribeBuffer({
+        buffer: audio,
+        mime,
+        filename: `capture-${capture.id}-${seq}`,
+        config,
+        keyInfo,
+        ctx,
+        wantSegments,
+      });
+
+      if (!out.ok) {
+        // Failure is isolated to this slice (task 2.3): the other 19 keep their
+        // text, and this one keeps its audio so the retry is one request.
+        finishChunk(handle, { captureId: capture.id, seq, ok: false, errorCode: out.body?.code ?? "upstream_error", now });
+        const used = usageOf(handle, capture.id);
+        return res.status(out.status).json({
+          ...out.body,
+          chunk: getChunk(handle, { captureId: capture.id, seq }),
+          retryable: (getChunk(handle, { captureId: capture.id, seq })?.attempts ?? 0) < CAPTURE_DEFAULTS.maxAttempts,
+          budget: budgetReport(current, used),
+        });
+      }
+
+      finishChunk(handle, { captureId: capture.id, seq, ok: true, text: out.text, segments: out.segments ?? null, now });
+      const used = usageOf(handle, capture.id);
+      const after = getCapture(handle, { id: capture.id, owner, now });
+      res.json({
+        chunk: getChunk(handle, { captureId: capture.id, seq }),
+        keySource: out.keySource,
+        budget: budgetReport(after, used),
+        // The gate may have closed on THIS call; saying so here saves the client
+        // one wasted upload before it learns the budget is spent.
+        ...(budgetGate(after) ? { stopped: budgetGate(after) } : {}),
+      });
+    });
+  });
+
+  app.get("/api/voice/captures/:id", (req, res) => {
+    if (!requireUser(req, res, ctx)) return;
+    if (!db.isDbReady()) return res.status(503).json({ error: "Database not ready" });
+    const handle = captureStore();
+    const capture = getCapture(handle, { id: req.params.id, owner: captureOwner(req), now: Date.now() });
+    // Abandoned reads as missing: its audio and text are gone, so returning a
+    // tombstone would only invite a client to render an empty meeting.
+    if (!capture || capture.status === "abandoned") {
+      return res.status(404).json({ error: "采集不存在", code: "not_found" });
+    }
+    res.json({ capture, chunks: listChunks(handle, { captureId: capture.id }) });
+  });
+
+  app.post("/api/voice/captures/:id/finish", (req, res) => {
+    if (!requireUser(req, res, ctx)) return;
+    if (!db.isDbReady()) return res.status(503).json({ error: "Database not ready" });
+    const handle = captureStore();
+    const out = finishCapture(handle, { id: req.params.id, owner: captureOwner(req), now: Date.now() });
+    if (!out.ok) return res.status(404).json({ error: "采集不存在", code: out.code });
+
+    // Attribution is derived once, when the text is complete — a half-recorded
+    // meeting has nothing to attribute yet. Anonymous slices queue a "who said
+    // this?" card in the existing todo surface; nothing is dispatched on a guess.
+    let attribution = null;
+    try {
+      const rows = deriveCapture(handle, out.capture);
+      syncPendingAttribution(ctx, { capture: out.capture, rows });
+      attribution = { rows: rows.length, pending: rows.filter((r) => r.certainty === "anonymous").length };
+    } catch (e) {
+      // A failed derivation must not cost the user their transcript.
+      console.warn(`[voice] attribution derivation failed: ${e?.message || e}`);
+    }
+    res.json({
+      capture: out.capture,
+      segments: out.segments ?? [],
+      already: Boolean(out.already),
+      attribution,
+    });
+  });
+
+  // One human correction, which leaves the machine's own merge readable
+  // (task 3.4). Editing is not an overwrite: the record of what was heard and
+  // the record of what was meant are different facts.
+  app.post("/api/voice/captures/:id/correct", (req, res) => {
+    if (!requireUser(req, res, ctx)) return;
+    if (!db.isDbReady()) return res.status(503).json({ error: "Database not ready" });
+    const text = typeof req.body?.text === "string" ? req.body.text : null;
+    if (text === null) return res.status(400).json({ error: "field `text` is required", code: "bad_text" });
+    const handle = captureStore();
+    const out = correctCapture(handle, { id: req.params.id, owner: captureOwner(req), text, now: Date.now() });
+    if (!out.ok) {
+      return res.status(409).json({
+        error: out.code === "already_corrected" ? "该采集已订正过一次" : "采集尚未结束，无法订正",
+        code: out.code,
+      });
+    }
+    res.json({ capture: out.capture });
+  });
+
+  app.post("/api/voice/captures/:id/abandon", (req, res) => {
+    if (!requireUser(req, res, ctx)) return;
+    if (!db.isDbReady()) return res.status(503).json({ error: "Database not ready" });
+    const handle = captureStore();
+    const out = abandonCapture(handle, { id: req.params.id, owner: captureOwner(req), now: Date.now() });
+    if (!out.ok) return res.status(404).json({ error: "采集不存在", code: out.code });
+    // Attribution dies with the audio and text — no orphan clusters (7.3).
+    purgeAttributions(handle, { captureId: req.params.id });
+    res.json({ ok: true });
+  });
+
+  // Into a room (5.2/5.3, design D7). The capture lands as ONE `system` row
+  // carrying `meta.source = "capture"`: it is a record of a meeting, not a
+  // person speaking, and pretending otherwise would poison member attribution
+  // and — worse — wake every agent in the room with a transcript as if it were
+  // a prompt. A direct mirror write dispatches no turn, so no quota is touched.
+  //
+  // Confirmation is required and explicit (`confirm: true`), because this is the
+  // one step that publishes a recording of a private conversation into a room.
+  app.post("/api/voice/captures/:id/room", (req, res) => {
+    if (!requireUser(req, res, ctx)) return;
+    if (!db.isDbReady()) return res.status(503).json({ error: "Database not ready" });
+    if (req.body?.confirm !== true) {
+      return res.status(409).json({ error: "送入房间需要一次确认", code: "confirmation_required" });
+    }
+    const sessionId = typeof req.body?.sessionId === "string" ? req.body.sessionId.trim() : "";
+    if (!sessionId) return res.status(400).json({ error: "field `sessionId` is required", code: "bad_session" });
+
+    const handle = captureStore();
+    const owner = captureOwner(req);
+    const capture = getCapture(handle, { id: req.params.id, owner, now: Date.now() });
+    if (!capture || capture.status === "abandoned") {
+      return res.status(404).json({ error: "采集不存在", code: "not_found" });
+    }
+    // Idempotent per (capture, room): a second click must not add a second copy
+    // of the same meeting to the transcript.
+    if (capture.roomId === sessionId) {
+      return res.json({ ok: true, sessionId, alreadyInRoom: true });
+    }
+    if (capture.status !== "finished") {
+      return res.status(409).json({ error: "采集尚未结束，没有可送入的文本", code: "not_finished" });
+    }
+    const text = String(capture.mergedText ?? "").trim();
+    if (!text) return res.status(409).json({ error: "采集没有文本", code: "empty_capture" });
+
+    const access = ctx.chatHistory?.accessSession?.(req.user, sessionId, {
+      authEnabled: ctx.authEnabled,
+      isAdmin: ctx.isAdminUser?.(req.user),
+    });
+    if (access && !access.ok) {
+      return res
+        .status(access.reason === "forbidden" ? 403 : 404)
+        .json({ error: access.reason === "forbidden" ? "Session owner required" : "session not found", code: access.reason });
+    }
+    if (typeof ctx.chatHistory?.recordMessage !== "function") {
+      return res.status(503).json({ error: "对话记录不可用", code: "chat_history_unavailable" });
+    }
+
+    // One message per speaker (D9). The split is not cosmetic: the room decides
+    // its route per message, so a single row holding two voices could only be
+    // routed to one of them — and would claim both.
+    const { messages } = captureRoomMessages({ capture, view: mergedView(handle, capture) });
+    if (!messages.length) return res.status(409).json({ error: "采集没有文本", code: "empty_capture" });
+    for (const m of messages) {
+      ctx.chatHistory.recordMessage(sessionId, "system", m.content, [{ type: "event", meta: m.meta }], owner);
+    }
+    handle.prepare("UPDATE voice_captures SET room_id = ? WHERE id = ?").run(sessionId, capture.id);
+    res.json({ ok: true, sessionId, messages: messages.length });
+  });
+
+  // ── Into a VOICE room (add-speaker-attribution 5.2 + D9's transport) ──────
+  // The capture store and the room store are two processes, so the per-speaker
+  // messages travel to the gateway over its machine face. This route owns the
+  // split; the gateway owns the room write and the route decision.
+  app.post("/api/voice/captures/:id/zhiyu-room", async (req, res) => {
+    if (!requireUser(req, res, ctx)) return;
+    if (!db.isDbReady()) return res.status(503).json({ error: "Database not ready" });
+    if (req.body?.confirm !== true) {
+      return res.status(409).json({ error: "送入房间需要一次确认", code: "confirmation_required" });
+    }
+    const roomId = typeof req.body?.roomId === "string" ? req.body.roomId.trim() : "";
+    if (!/^zy_[0-9a-f]+$/.test(roomId)) {
+      return res.status(400).json({ error: "field `roomId` must be a zhiyu room id", code: "bad_room" });
+    }
+
+    const handle = captureStore();
+    const owner = captureOwner(req);
+    const capture = getCapture(handle, { id: req.params.id, owner, now: Date.now() });
+    if (!capture || capture.status === "abandoned") {
+      return res.status(404).json({ error: "采集不存在", code: "not_found" });
+    }
+    if (capture.roomId === roomId) return res.json({ ok: true, roomId, alreadyInRoom: true });
+    if (capture.status !== "finished") {
+      return res.status(409).json({ error: "采集尚未结束，没有可送入的文本", code: "not_finished" });
+    }
+    const { messages } = captureRoomMessages({ capture, view: mergedView(handle, capture) });
+    if (!messages.length) return res.status(409).json({ error: "采集没有文本", code: "empty_capture" });
+
+    const gatewayBase = () =>
+      (process.env.GATEWAY_INTERNAL_URL || `http://127.0.0.1:${process.env.GATEWAY_PORT || 3080}`).replace(/\/+$/, "");
+    let out;
+    try {
+      const r = await fetchWithTimeout(`${gatewayBase()}/api/zhiyu/capture-ingest/rooms/${encodeURIComponent(roomId)}/messages`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          [GATEWAY_SECRET_HEADER]: process.env.CELL_GATEWAY_SECRET || "",
+          "x-actor-email": owner,
+        },
+        body: JSON.stringify({
+          captureId: capture.id,
+          title: capture.title ?? null,
+          // A meeting stream carries its meeting id so the gateway can check
+          // that stream against the meeting it claims (see capture-ingest).
+          ...(capture.meetingId ? { meetingId: capture.meetingId } : {}),
+          messages: messages.map((m) => ({
+            content: m.content,
+            memberRef: m.meta.capture?.seatOwnerMemberId ?? m.meta.capture?.declaredMemberId ?? null,
+            capture: m.meta.capture,
+          })),
+        }),
+      });
+      out = await r.json().catch(() => null);
+      if (!r.ok) {
+        return res.status(r.status === 404 ? 404 : 502).json({
+          error: r.status === 403 ? "无权向该房间投递" : "房间暂不可用",
+          code: out?.code ?? "gateway_refused",
+        });
+      }
+    } catch (err) {
+      return res.status(502).json({ error: `gateway unreachable: ${err.message}`, code: "gateway_unreachable" });
+    }
+
+    handle.prepare("UPDATE voice_captures SET room_id = ? WHERE id = ?").run(roomId, capture.id);
+    res.json({ ok: true, roomId, messages: messages.length, delivered: out?.delivered ?? [] });
+  });
+
+  // Idempotent retention sweep (task 4.2). Exposed so an operator/cron can run
+  // it on a schedule; the counts are the point — "expired 0, purgedAudio 0" is
+  // the proof a second run is a no-op.
+  app.post("/api/voice/captures/sweep", (req, res) => {
+    if (!ctx.requireAdmin(req, res)) return;
+    if (!db.isDbReady()) return res.status(503).json({ error: "Database not ready" });
+    const handle = captureStore();
+    const counts = sweepCaptures(handle, { now: Date.now() });
+    // Retention covers attribution, not only audio: an expired or abandoned
+    // capture must not leave a readable record of who said what (7.3).
+    for (const row of handle.prepare("SELECT id FROM voice_captures WHERE status IN ('expired','abandoned')").all()) {
+      purgeAttributions(handle, { captureId: row.id });
+    }
+    res.json(counts);
+  });
+
+  // The attribution face lives beside its capture (5.x / 6.2).
+  registerSpeakerAttributionRoutes(ctx);
 }

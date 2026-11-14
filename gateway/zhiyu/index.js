@@ -22,6 +22,7 @@ import { chatMemoryBlockFor } from "@finddatatechnology/yongyi-client";
 import { newWidgetToken, newSiteSecret, verifyWidgetToken, hostAllowed, signGuestPass, verifyGuestPass, verifyIdentify, guestRefFor } from "./guest-auth.js";
 import { mintDeeplink, redeemDeeplink, verifyDeeplink, isDeeplinkPurpose, DEEPLINK_PURPOSES } from "./deeplink.js";
 import { registerZhiyuImBridge } from "./im-bridge.js";
+import { registerZhiyuCaptureIngest } from "./capture-ingest.js";
 
 export function registerZhiyuRoutes(app, {
   dataRoot,
@@ -832,6 +833,146 @@ export function registerZhiyuRoutes(app, {
     res.json(out);
   });
 
+  // ── Meeting capture (add-meeting-capture) ──────────────────────────────────
+  // A meeting is the container for several one-person capture streams. These
+  // four routes own its lifecycle; they never touch the capture store (which
+  // lives in the platform) — they only record WHO claimed which stream.
+  //
+  // The one thing these routes must never do is trust a client-supplied
+  // identity: the member is always re-resolved from this room's own member
+  // list, so "joined" cannot become a claim.
+
+  // The room's "is anything on right now" face (add-meeting-discovery).
+  //
+  // A meeting was joinable only by the person who opened it, in the page where
+  // they opened it: the panel started from `meeting = null` and the store's
+  // meetingsOf/meetingOpenForMember had no route at all. So a second person in
+  // the room could not SEE the meeting and therefore could not join — the
+  // capability's whole point. This route is that missing half: read-only, room
+  // members only, and it names the ONE meeting it means.
+  //
+  // Several meetings can be open in one room at the same time (allowed today),
+  // so the pick must be deterministic: newest first, id as the tie-break. Two
+  // clients that disagree about "the open meeting" would walk into two different
+  // meetings while believing they were in one.
+  app.get("/api/zhiyu/rooms/:id/meetings/open", (req, res) => {
+    const auth = authorize(req, res, req.params.id);
+    if (!auth) return;
+    const open = store
+      .meetingsOf(auth.room.id)
+      .filter((m) => m.status === "open")
+      .sort((a, b) => b.createdAt - a.createdAt || String(b.id).localeCompare(String(a.id)));
+    const meeting = open[0] ?? null;
+    if (!meeting) return res.json({ meeting: null, participant: null });
+    // "Am I already in it" is answered from THIS room's membership, never from
+    // a client-supplied ref (same discipline as join itself).
+    const ref = auth.myUser?.ref ?? auth.user?.email ?? null;
+    const mine = ref
+      ? store.meetingParticipants(meeting.id).find((p) => p.memberRef === ref) ?? null
+      : null;
+    res.json({ meeting, participant: mine });
+  });
+
+  app.post("/api/zhiyu/rooms/:id/meetings", express.json({ limit: "8kb" }), (req, res) => {
+    const auth = authorize(req, res, req.params.id);
+    if (!auth) return;
+    if (auth.room.status !== "active") return res.status(409).json({ error: "room ended" });
+    const title = String(req.body?.title ?? "").slice(0, 120);
+    const meeting = store.meetingCreate({ roomId: auth.room.id, title, ownerEmail: auth.user.email });
+    emit(auth.room.id, "system", "", {
+      event: "meeting_opened",
+      meetingId: meeting.id,
+      title: meeting.title,
+      by: auth.user.email,
+    });
+    res.status(201).json({ meeting });
+  });
+
+  app.post("/api/zhiyu/meetings/:id/join", express.json({ limit: "4kb" }), (req, res) => {
+    const meeting = store.meetingGet(req.params.id);
+    if (!meeting) return res.status(404).json({ error: "not found" });
+    const auth = authorize(req, res, meeting.roomId);
+    if (!auth) return;
+    if (meeting.status !== "open") {
+      return res.status(409).json({ error: "meeting ended", code: "meeting_not_open" });
+    }
+    // The joining seat must be a real USER seat in this room: a facade riding
+    // for someone is not that person attending.
+    if (!auth.myUser) return res.status(403).json({ error: "active user seat required" });
+    const { participant, created } = store.meetingJoin({
+      meetingId: meeting.id,
+      member: { id: auth.myUser.id, ref: auth.myUser.ref },
+    });
+    if (created) {
+      emit(auth.room.id, "system", "", {
+        event: "meeting_joined",
+        meetingId: meeting.id,
+        member: { id: auth.myUser.id, display: auth.myUser.display || auth.myUser.ref },
+      });
+    }
+    res.json({ meeting, participant, created });
+  });
+
+  // The stream's audio lives in the platform; this records the link so the
+  // meeting view can say which participant owns which capture.
+  app.post("/api/zhiyu/meetings/:id/capture", express.json({ limit: "4kb" }), (req, res) => {
+    const meeting = store.meetingGet(req.params.id);
+    if (!meeting) return res.status(404).json({ error: "not found" });
+    const auth = authorize(req, res, meeting.roomId);
+    if (!auth) return;
+    if (!auth.myUser) return res.status(403).json({ error: "active user seat required" });
+    const captureId = String(req.body?.captureId ?? "").trim();
+    if (!captureId) return res.status(400).json({ error: "captureId required" });
+    const existing = store.meetingParticipants(meeting.id).find((p) => p.memberRef === auth.myUser.ref);
+    if (!existing) return res.status(409).json({ error: "join the meeting first", code: "not_joined" });
+    const participant = store.meetingSetCapture({
+      meetingId: meeting.id,
+      memberRef: auth.myUser.ref,
+      captureId,
+    });
+    res.json({ participant });
+  });
+
+  app.post("/api/zhiyu/meetings/:id/end", express.json({ limit: "4kb" }), (req, res) => {
+    const meeting = store.meetingGet(req.params.id);
+    if (!meeting) return res.status(404).json({ error: "not found" });
+    const auth = authorize(req, res, meeting.roomId);
+    if (!auth) return;
+    // Ending is the owner's (or a participant's) call: it stops new joins only,
+    // and it never deletes a capture (design D6).
+    const isParticipant = store.meetingParticipants(meeting.id).some((p) => p.memberRef === auth.user.email);
+    if (!auth.isOwner && !isParticipant) {
+      return res.status(403).json({ error: "only the room owner or a participant may end the meeting" });
+    }
+    const ended = store.meetingEnd(meeting.id);
+    if (ended.status === "ended" && meeting.status === "open") {
+      emit(auth.room.id, "system", "", { event: "meeting_ended", meetingId: ended.id, by: auth.user.email });
+    }
+    res.json({ meeting: ended });
+  });
+
+  app.get("/api/zhiyu/meetings/:id", (req, res) => {
+    const meeting = store.meetingGet(req.params.id);
+    if (!meeting) return res.status(404).json({ error: "not found" });
+    const auth = authorize(req, res, meeting.roomId);
+    if (!auth) return;
+    const participants = store.meetingParticipants(meeting.id);
+    const rows = store.messagesAfter(meeting.roomId, 0, { viewerMemberId: auth.myUser?.id ?? null, limit: 5000 });
+    const mine = rows.filter((m) => m?.meta?.capture?.meetingId === meeting.id);
+    res.json({
+      meeting,
+      participants,
+      // Read face: how many messages this meeting produced, and how many are
+      // still waiting for a human to say who spoke. Arrival order, not a strict
+      // cross-device timeline (design D5) — the field name says so.
+      delivered: mine.length,
+      awaitingConfirmation: rows.filter(
+        (m) => m?.meta?.event === "route_decision" && m?.meta?.kind === "needs_confirmation",
+      ).length,
+      orderBasis: "arrival",
+    });
+  });
+
   app.post("/api/zhiyu/rooms/:id/messages", express.json({ limit: "32kb" }), (req, res) => {
     const auth = authorize(req, res, req.params.id);
     if (!auth) return;
@@ -1566,6 +1707,13 @@ export function registerZhiyuRoutes(app, {
   // group messages as room guest rows, and a bot-scoped read-only event
   // subscription face back to the cell. Registered before the 404 catch-all.
   registerZhiyuImBridge(app, { store, humanMessageHook, secret: guestSecret || secret });
+
+  // ── Capture ingest (add-speaker-attribution D9's transport) ───────────────
+  // A finished meeting recording's per-speaker messages carry their own
+  // evidence; this face puts them in the room so the existing voiceRoute seam
+  // can route them. Capture-only by construction (a message without evidence is
+  // refused), so it cannot become a general "post as anyone" door.
+  registerZhiyuCaptureIngest(app, { store, humanMessageHook, secret: guestSecret || secret });
 
   // The prefix is owned: unmatched /api/zhiyu/* paths must 404 here (JSON),
   // never proxy into a cell where a same-named route could answer with a

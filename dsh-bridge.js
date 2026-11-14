@@ -26,6 +26,10 @@ import { existsSync } from "node:fs";
 import { guardProfileRouteExclusivity } from "./lib/profile-route-guard.js";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+// The one answer to "may this model take this level?" (server/effort-gate.js).
+// Every level this bridge dispatches passes through it — constructor's
+// initialize handshake, setModel's selection flip, and restart's handshake.
+import { effortWasDropped, effectiveEffort } from "./server/effort-gate.js";
 
 // Resolve the dsh runtime command (win-install-smoke 2026-10-08: a packaged
 // install ships no global `dsh` on PATH — spawn dsh ENOENT crash-looped the
@@ -122,6 +126,24 @@ export function classifyPresetSetError(err) {
   return { refused: false, error: err instanceof Error ? err : new Error(msg || "preset/set failed") };
 }
 
+// Gate a level against the LANDED model before it can leave the process.
+// `undefined` means "no opinion" (keep / inherit); null and "" mean an explicit
+// clear; anything else must be declared by the target model.
+// `declaredEffortsFor(modelId)` is injected by the host (it owns the catalog);
+// without it no level is trusted — "unknown" is never permission.
+export function gateEffort({ level, model, provider = "?", declaredEffortsFor = null } = {}) {
+  if (level === undefined) return { level: undefined, dropped: false };
+  if (level === null || level === "") return { level: null, dropped: false };
+  const declared = typeof declaredEffortsFor === "function" && model ? declaredEffortsFor(model) : null;
+  const capability = { reasoningEfforts: declared };
+  const gated = effectiveEffort(String(level), capability);
+  const dropped = gated === null && effortWasDropped(String(level), capability);
+  if (dropped) {
+    console.warn(`[dsh-bridge] thinking level "${level}" is not declared by ${provider}/${model} — dropped (never sent)`);
+  }
+  return { level: gated, dropped };
+}
+
 export class DshBridge {
   #client = null;
   #subscription = null;
@@ -129,6 +151,9 @@ export class DshBridge {
   #shuttingDown = false;
   #restarts = 0;
   #onEvent = () => {};
+  // Host-injected capability answer: modelId → declared level list. The host
+  // owns the catalog; the bridge only asks.
+  #declaredEffortsFor = null;
   #provider;
   #model;
   #effort;
@@ -171,14 +196,20 @@ export class DshBridge {
   #restartingSince = 0;
   #generation = 0;
 
-  constructor({ onEvent, provider, model, effort, cwd, mcpPatchPath, skillsPatchPath, presetsPatchPath, permissionsPatchPath, toolSearchPatchPath, chartBindPatchPath, userQuestionsPatchPath, pluginSupplyPatchPath, saveLibraryPatchPath, profilePatchPath, agentPreset, env } = {}) {
+  constructor({ onEvent, provider, model, effort, declaredEffortsFor = null, cwd, mcpPatchPath, skillsPatchPath, presetsPatchPath, permissionsPatchPath, toolSearchPatchPath, chartBindPatchPath, userQuestionsPatchPath, pluginSupplyPatchPath, saveLibraryPatchPath, profilePatchPath, agentPreset, env } = {}) {
     if (onEvent) this.#onEvent = onEvent;
     this.#provider = provider || "deepseek-official";
     this.#model = model || "deepseek-v4-flash";
     // Thinking depth baked into the initialize handshake (add-agent-config-
     // dims): runtimes without the live model/set RPC can only take the effort
     // at initialize, so it must survive restarts like provider/model do.
-    this.#effort = effort || null;
+    //
+    // It is GATED here, not just at the call sites: a level the model does not
+    // declare never reaches the child, and a dropped one becomes an explicit
+    // clear instead of "inherit" (inherit is what silently kept a stale level
+    // on a route whose default used to carry it).
+    if (typeof declaredEffortsFor === "function") this.#declaredEffortsFor = declaredEffortsFor;
+    this.#effort = this.#gateEffort(effort, this.#model);
     this.#cwd = cwd || process.cwd();
     this.#mcpPatchPath = mcpPatchPath || null;
     this.#skillsPatchPath = skillsPatchPath || null;
@@ -230,15 +261,42 @@ export class DshBridge {
     }
   }
 
+  // One choke point for every level this bridge bakes or dispatches.
+  #gateEffort(level, model) {
+    const { level: gated } = gateEffort({
+      level,
+      model: model || this.#model,
+      provider: this.#provider,
+      declaredEffortsFor: this.#declaredEffortsFor,
+    });
+    return gated === undefined ? undefined : gated;
+  }
+
   // Flip the live model selection. `effort`: undefined = keep the selection's
   // current level, null = clear to the provider default, string = the level.
   // `sessionId` optional — omitted means process defaults for new sessions.
-  async setModel({ provider, model, effort = undefined, sessionId = undefined }) {
+  async setModel({ provider, model, effort = undefined, declaredEfforts = null, sessionId = undefined }) {
     this.#requireReady();
+    // The caller's declaration for the TARGET wins; otherwise ask the host.
+    const gated = gateEffort({
+      level: effort,
+      model,
+      provider,
+      declaredEffortsFor: declaredEfforts
+        ? () => declaredEfforts
+        : this.#declaredEffortsFor,
+    });
+    // A level the target does not declare leaves as an explicit CLEAR — sending
+    // it is the live failure this gate exists for, and "leave it alone" would
+    // silently keep whatever the previous model had.
+    const effective = gated.level === undefined ? undefined : (gated.level ?? "");
+    // Cached through the SAME choke point as the other two paths: a second,
+    // ungated assignment is how a bypass appears later.
+    if (effective !== undefined) this.#effort = this.#gateEffort(gated.level ?? null, model);
     return this.#client.request("model/set", {
       provider,
       model,
-      ...(effort !== undefined ? { reasoningEffort: effort ?? "" } : {}),
+      ...(effective !== undefined ? { reasoningEffort: effective } : {}),
       ...(sessionId ? { sessionId } : {}),
     });
   }
@@ -579,7 +637,7 @@ export class DshBridge {
       if (model) this.#model = model;
       // effort rides restarts too (add-agent-config-dims): undefined = keep,
       // null = clear back to the deployment default.
-      if (effort !== undefined) this.#effort = effort || null;
+      if (effort !== undefined) this.#effort = this.#gateEffort(effort, model || this.#model);
       // Stored on the instance, so the unexpected-exit backoff path respawns
       // in the switched directory rather than reverting to the startup one.
       if (cwd) this.#cwd = cwd;

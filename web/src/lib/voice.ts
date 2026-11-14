@@ -68,6 +68,15 @@ export async function transcribeAudio(blob: Blob, fileName: string): Promise<{ t
   return res.json();
 }
 
+// A credential-shaped failure flips the server-side binding (401 on the user's
+// key marks it stale; 503 means nothing resolves at all). Callers re-read
+// availability so the voice entries reflect whatever key is left instead of
+// offering an action that will fail again.
+export function isCredentialFailure(err: unknown): boolean {
+  const status = (err as { status?: number } | null | undefined)?.status;
+  return status === 401 || status === 503;
+}
+
 export async function synthesizeSpeech(input: string): Promise<{ blob: Blob; truncated: boolean }> {
   const res = await fetch("/api/voice/speech", {
     method: "POST",
@@ -92,18 +101,8 @@ export function recordingSupported(): boolean {
 // Opus-in-WebM where the browser has it (Chromium, Firefox), MP4/AAC on
 // Safari. The extension rides on the upload name — the 词元 lane sniffs the
 // container from it.
-export function pickRecordingFormat(): { mimeType: string | undefined; fileName: string } {
-  const candidates: Array<[string, string]> = [
-    ["audio/webm;codecs=opus", "recording.webm"],
-    ["audio/webm", "recording.webm"],
-    ["audio/mp4", "recording.m4a"],
-    ["audio/ogg;codecs=opus", "recording.ogg"],
-  ];
-  for (const [mimeType, fileName] of candidates) {
-    if (MediaRecorder.isTypeSupported(mimeType)) return { mimeType, fileName };
-  }
-  return { mimeType: undefined, fileName: "recording.webm" };
-}
+// The insertion rule lives in @platform/core (shared with the mini-program and
+// the app) — see packages/core/src/voice-recorder.ts composeTranscript.
 
 // ── playback: one player for the whole page (design D5) ─────────────────────
 

@@ -3895,6 +3895,23 @@
       "preview": "预览可召唤",
       "summon": "一键召唤",
       "cockpitOnly": "{title}：无服务面，去驾驶舱查看/行动"
+    },
+    "meeting": {
+      "titleLabel": "会议",
+      "titlePlaceholder": "会议名（可空）",
+      "open": "发起会议",
+      "join": "加入",
+      "end": "结束",
+      "ended": "会议已结束",
+      "participants": "{{count}} 人在场",
+      "delivered": "已入房 {{count}} 条",
+      "awaiting": "{{count}} 条待确认",
+      "orderArrival": "按到达顺序（非严格时间序）",
+      "streamJoined": "采集中",
+      "streamFinished": "已结束",
+      "streamAbandoned": "已放弃",
+      "joined": "已加入这一路",
+      "running": "进行中（{{by}} 发起）"
     }
   },
   "plugins": {
@@ -3954,6 +3971,12 @@
       },
       "unset": "未声明",
       "notExecuted": "未执行"
+    },
+    "declaration": {
+      "title": "pack 声明（要求什么）",
+      "degraded": "读不到该 pack 的清单",
+      "hint": "与下方「记忆声明」分开看：这里回答 pack 要求什么，下方回答记忆服务里存着什么。标「未执行」= 声明了但这一版没有代码执行它。",
+      "unexecutedList": "声明了但无人执行：{{keys}}"
     }
   },
   "blueprints": {
@@ -4617,7 +4640,7 @@
     "export": "导出纯文本",
     "segmentsTitle": "分段文本",
     "roomLabel": "目标房间 ID",
-    "roomPlaceholder": "填写智语房间的会话 ID",
+    "roomPlaceholder": "填写会话 ID，或 zy_ 开头的智语房间 ID",
     "toRoom": "送入房间",
     "roomNeedId": "请先填写房间 ID。",
     "roomConfirmTitle": "把这段会议纪要送入房间？",

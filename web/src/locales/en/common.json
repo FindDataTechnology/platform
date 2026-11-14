@@ -3895,6 +3895,23 @@
       "preview": "Preview summonable",
       "summon": "Summon",
       "cockpitOnly": "{title}: no serving face — see/act in the cockpit"
+    },
+    "meeting": {
+      "titleLabel": "Meeting",
+      "titlePlaceholder": "Meeting name (optional)",
+      "open": "Start meeting",
+      "join": "Join",
+      "end": "End",
+      "ended": "Meeting ended",
+      "participants": "{{count}} in the room",
+      "delivered": "{{count}} delivered",
+      "awaiting": "{{count}} awaiting confirmation",
+      "orderArrival": "Arrival order (not a strict timeline)",
+      "streamJoined": "Recording",
+      "streamFinished": "Finished",
+      "streamAbandoned": "Discarded",
+      "joined": "Joined — this is your stream",
+      "running": "In progress (opened by {{by}})"
     }
   },
   "plugins": {
@@ -3954,6 +3971,12 @@
       },
       "unset": "not set",
       "notExecuted": "not executed"
+    },
+    "declaration": {
+      "title": "Pack declaration (what it asks for)",
+      "degraded": "Could not read this pack's manifest",
+      "hint": "Separate from the policy table below: this answers what the pack asks for; the table answers what is actually stored. “Not executed” means the declaration exists but no code in this version acts on it.",
+      "unexecutedList": "Declared but nothing executes it: {{keys}}"
     }
   },
   "blueprints": {
@@ -4617,7 +4640,7 @@
     "export": "Export plain text",
     "segmentsTitle": "Segments",
     "roomLabel": "Target room ID",
-    "roomPlaceholder": "Session ID of the Zhiyu room",
+    "roomPlaceholder": "A session ID, or a Zhiyu room ID starting with zy_",
     "toRoom": "Send to room",
     "roomNeedId": "Enter a room ID first.",
     "roomConfirmTitle": "Send this meeting note to the room?",

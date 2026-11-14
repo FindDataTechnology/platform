@@ -92,6 +92,38 @@ export function createZhiyuStore({ file }) {
   db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_zy_invites_pending
     ON zy_room_invites(room_id, kind, ref) WHERE state = 'pending'`);
 
+  // ── Meeting capture (add-meeting-capture) ─────────────────────────────────
+  // A meeting is the CONTAINER for several capture streams, one per attending
+  // member. It lives here, not in the platform, because "who is in this room's
+  // meeting" is a ROOM fact: eligibility reads zy_room_members, and the meeting's
+  // life is bounded by the room's. The platform keeps only a nullable
+  // voice_captures.meeting_id, a weak reference (design D1/D3).
+  db.exec(`CREATE TABLE IF NOT EXISTS zy_meetings (
+    id TEXT PRIMARY KEY,
+    room_id TEXT NOT NULL,
+    title TEXT NOT NULL DEFAULT '',
+    owner_email TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'open',
+    created_at INTEGER NOT NULL,
+    ended_at INTEGER
+  )`);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_zy_meetings_room ON zy_meetings(room_id, created_at)`);
+
+  // One row = one attending member's stream. (meeting, member) is unique: a
+  // member has ONE stream per meeting (design D3's explicit non-goal is the
+  // same person on two devices). `capture_id` is the platform's id for that
+  // stream's audio; `state` is joined | finished | abandoned.
+  db.exec(`CREATE TABLE IF NOT EXISTS zy_meeting_participants (
+    meeting_id TEXT NOT NULL,
+    member_id TEXT NOT NULL,
+    member_ref TEXT NOT NULL,
+    capture_id TEXT,
+    state TEXT NOT NULL DEFAULT 'joined',
+    joined_at INTEGER NOT NULL,
+    finished_at INTEGER,
+    PRIMARY KEY (meeting_id, member_ref)
+  )`);
+
   // Per-owner answer policies (design D-D): how an invite aimed at the
   // owner's facade(s) resolves when the owner is away — auto_accept | ask
   // (shipped default) | decline. Keyed by owner email; JSON blob keeps room
@@ -231,6 +263,11 @@ export function createZhiyuStore({ file }) {
       `SELECT * FROM zy_room_invites WHERE room_id = ? AND kind = ? AND ref = ? AND state = 'pending'`,
     ),
     maxSeq: db.prepare(`SELECT COALESCE(MAX(seq), 0) AS m FROM zy_room_messages WHERE room_id = ?`),
+    meetingById: db.prepare(`SELECT * FROM zy_meetings WHERE id = ?`),
+    meetingByRoom: db.prepare(`SELECT * FROM zy_meetings WHERE room_id = ? ORDER BY created_at DESC`),
+    participantByRef: db.prepare(`SELECT * FROM zy_meeting_participants WHERE meeting_id = ? AND member_ref = ?`),
+    participantsByMeeting: db.prepare(`SELECT * FROM zy_meeting_participants WHERE meeting_id = ? ORDER BY joined_at, member_ref`),
+    openMeetingsByRoom: db.prepare(`SELECT * FROM zy_meetings WHERE room_id = ? AND status = 'open'`),
   };
 
   const memberPublic = (m) =>
@@ -247,6 +284,28 @@ export function createZhiyuStore({ file }) {
       invitedBy: m.invited_by,
       joinedAt: m.joined_at,
       state: m.state,
+    };
+
+  const meetingPublic = (m) =>
+    m && {
+      id: m.id,
+      roomId: m.room_id,
+      title: m.title,
+      ownerEmail: m.owner_email,
+      status: m.status,
+      createdAt: m.created_at,
+      endedAt: m.ended_at ?? null,
+    };
+
+  const participantPublic = (p) =>
+    p && {
+      meetingId: p.meeting_id,
+      memberId: p.member_id,
+      memberRef: p.member_ref,
+      captureId: p.capture_id ?? null,
+      state: p.state,
+      joinedAt: p.joined_at,
+      finishedAt: p.finished_at ?? null,
     };
 
   const roomPublic = (r) =>
@@ -450,6 +509,79 @@ export function createZhiyuStore({ file }) {
       );
       return memberPublic(q.memberById.get(memberId));
     },
+    // ── Meeting capture (add-meeting-capture) ────────────────────────────────
+    /** Open a meeting in a room. One room may hold many, in sequence. */
+    meetingCreate({ roomId, title = "", ownerEmail }) {
+      const meetingId = id("zym");
+      db.prepare(
+        `INSERT INTO zy_meetings (id, room_id, title, owner_email, status, created_at)
+         VALUES (?, ?, ?, ?, 'open', ?)`,
+      ).run(meetingId, roomId, title, ownerEmail, now());
+      return meetingPublic(q.meetingById.get(meetingId));
+    },
+    meetingGet(meetingId) {
+      return meetingPublic(q.meetingById.get(meetingId));
+    },
+    meetingsOf(roomId) {
+      return q.meetingByRoom.all(roomId).map(meetingPublic);
+    },
+    /**
+     * Join = claim YOUR stream. Idempotent per (meeting, member): the second
+     * join returns the same row, so a double tap cannot create a second stream
+     * (design D3 — "one person, one stream" is the model, not a UI detail).
+     *
+     * The member is resolved by the CALLER from the room's own membership; this
+     * function must never accept a ref the room does not know, or "joined"
+     * would become a client-side claim.
+     */
+    meetingJoin({ meetingId, member }) {
+      const existing = q.participantByRef.get(meetingId, member.ref);
+      if (existing) return { participant: participantPublic(existing), created: false };
+      db.prepare(
+        `INSERT INTO zy_meeting_participants (meeting_id, member_id, member_ref, capture_id, state, joined_at)
+         VALUES (?, ?, ?, NULL, 'joined', ?)`,
+      ).run(meetingId, member.id, member.ref, now());
+      return { participant: participantPublic(q.participantByRef.get(meetingId, member.ref)), created: true };
+    },
+    /** Attach the platform capture that carries this stream's audio. */
+    meetingSetCapture({ meetingId, memberRef, captureId }) {
+      db.prepare(`UPDATE zy_meeting_participants SET capture_id = ? WHERE meeting_id = ? AND member_ref = ?`).run(
+        captureId,
+        meetingId,
+        memberRef,
+      );
+      return participantPublic(q.participantByRef.get(meetingId, memberRef));
+    },
+    /** joined → finished | abandoned. Terminal states are not undone. */
+    meetingSetStreamState({ meetingId, memberRef, state }) {
+      db.prepare(
+        `UPDATE zy_meeting_participants
+            SET state = ?, finished_at = CASE WHEN ? IN ('finished','abandoned') THEN ? ELSE finished_at END
+          WHERE meeting_id = ? AND member_ref = ?`,
+      ).run(state, state, now(), meetingId, memberRef);
+      return participantPublic(q.participantByRef.get(meetingId, memberRef));
+    },
+    meetingParticipants(meetingId) {
+      return q.participantsByMeeting.all(meetingId).map(participantPublic);
+    },
+    /** End = stop accepting joins. It does NOT cascade into captures (D6). */
+    meetingEnd(meetingId) {
+      db.prepare(`UPDATE zy_meetings SET status = 'ended', ended_at = ? WHERE id = ? AND status = 'open'`).run(
+        now(),
+        meetingId,
+      );
+      return meetingPublic(q.meetingById.get(meetingId));
+    },
+    /** Is there an open meeting in this room that already has this person? */
+    meetingOpenForMember({ roomId, memberRef }) {
+      const open = q.openMeetingsByRoom.all(roomId);
+      for (const m of open) {
+        const p = q.participantByRef.get(m.id, memberRef);
+        if (p) return { meeting: meetingPublic(m), participant: participantPublic(p) };
+      }
+      return null;
+    },
+
     membersOf(roomId) {
       return q.membersByRoom.all(roomId).map(memberPublic);
     },

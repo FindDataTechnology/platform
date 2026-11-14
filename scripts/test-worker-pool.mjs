@@ -943,6 +943,16 @@ class StormBridge extends FakeBridge {
   }
   async prompt(sessionId, blocks) {
     this.prompts.push({ sessionId, blocks });
+    // 收尾询问（同一会话上的第二次 prompt）：worker 车道现在会在早停结算前问一次
+    // 报数（fix-worker-softstop-salvage——早停是 rejection，走 catch，而 catch 原先
+    // 从不问收尾）。真机上这次询问立刻有结论（线上软停轮的 wrapUp 是 ok:false 的
+    // 瞬时失败，不是挂住），所以这里同样立即应答；否则本用例的时间窗量到的是
+    // WRAPUP_TIMEOUT_MS（4 分钟），而不是「压缩到阈值就停」这条事实。
+    if (this.prompts.length > 1) {
+      this.emit({ method: "session.event", params: { event: { type: "tool/call", data: { callId: "wrapup", name: "mcp__fleet__report_status", arguments: "{}" } } } });
+      this.emit({ method: "session.status", params: { status: "idle" } });
+      return;
+    }
     // 4 次压缩 = 达阈值；之后保持静默（线上最常见的形状：前 60 秒连压 4 次）
     for (let i = 0; i < 4; i++) {
       this.emit({ method: "session.event", params: { event: { type: "compaction/start", data: {} } } });

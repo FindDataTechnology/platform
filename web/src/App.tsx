@@ -57,6 +57,10 @@ const FleetsPage = lazy(() => import("@/pages/FleetsPage").then((m) => ({ defaul
 const FleetConsolePage = lazy(() =>
   import("@/pages/FleetConsolePage").then((m) => ({ default: m.FleetConsolePage })),
 );
+// Cross-user team directory (add-agent-team-directory): read-only discovery.
+const TeamDirectoryPage = lazy(() =>
+  import("@/pages/TeamDirectoryPage").then((m) => ({ default: m.TeamDirectoryPage })),
+);
 const MachinesPage = lazy(() => import("@/pages/MachinesPage").then((m) => ({ default: m.MachinesPage })));
 // fold-blueprint-into-studio D2 (two-step retire): the old route redirects
 // to the studio team mode. Step 2 executed 2026-10-31: the dead component is
@@ -424,6 +428,10 @@ export default function App() {
                 its pack declared, read-only. The facet share page mounts the
                 same component with surface="share". */}
             <Route path="/fleets/:fleetId/console" element={<FleetConsolePage />} />
+            {/* Cross-user directory (add-agent-team-directory 4.1): the third
+                view of the teams nav. Path-based so a card is linkable; the
+                cockpit's /fleets/:fleetId deep links are untouched. */}
+            <Route path="/teams/directory" element={<TeamDirectoryPage />} />
 
             {/* Machines console (add-unified-fleet-console): steward-paired
                 machines, derived health, desired-state editing. Read-mostly:

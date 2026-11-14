@@ -73,6 +73,11 @@ export function createFleetTurnLedger({
 } = {}) {
   const open = new Map(); // turnId → handle
   const bySession = new Map(); // sessionId → turnId
+  // turnToken → turnId（attribute-turn-by-session）。为什么需要这张表：worker 车道上
+  // 没有成员私有 patch（home 按 pack 共享、N 个成员跨舰队），header/env 两条身份通道
+  // 都不可用，于是并发时只剩「唯一在飞回合」可判 ⇒ 结构性 409。令牌由服务端起回合时
+  // 生成、随该轮身份行只送到该轮运行时，强度与 header 同级，且与 carrier 无关。
+  const byToken = new Map();
   const byMember = new Map(); // memberId → turnId[] (oldest first)
 
   function emit(type, payload) {
@@ -86,6 +91,7 @@ export function createFleetTurnLedger({
   function register(handle) {
     open.set(handle.turnId, handle);
     for (const s of handle.sessionIds) bySession.set(s, handle.turnId);
+    if (handle.turnToken) byToken.set(handle.turnToken, handle.turnId);
     byMember.set(handle.memberId, [...(byMember.get(handle.memberId) ?? []), handle.turnId]);
   }
 
@@ -94,6 +100,8 @@ export function createFleetTurnLedger({
     for (const s of handle.sessionIds) {
       if (bySession.get(s) === handle.turnId) bySession.delete(s);
     }
+    // 令牌随回合结束失效：留着它等于给一个已收尾的回合留后门。
+    if (handle.turnToken && byToken.get(handle.turnToken) === handle.turnId) byToken.delete(handle.turnToken);
     const stack = (byMember.get(handle.memberId) ?? []).filter((t) => t !== handle.turnId);
     if (stack.length) byMember.set(handle.memberId, stack);
     else byMember.delete(handle.memberId);
@@ -134,6 +142,8 @@ export function createFleetTurnLedger({
     const handle = {
       turnId,
       runId,
+      // 逐轮随机、不可猜；只在内存里，随回合结束清除。
+      turnToken: mintId("tk"),
       fleetId: post.fleetId,
       memberId: post.memberId,
       source: request.source,
@@ -294,6 +304,13 @@ export function createFleetTurnLedger({
     return { runId: handle.runId, parentTurnId: handle.turnId, edgeKind };
   }
 
+  // 回合令牌 → 句柄（仅本进程、仅在飞）。未知/过期返回 null，调用方落回既有优先级。
+  function lookupByToken(token) {
+    if (typeof token !== "string" || !token) return null;
+    const id = byToken.get(token);
+    return id ? open.get(id) ?? null : null;
+  }
+
   function lookupBySession(sessionId) {
     const id = bySession.get(sessionId);
     return id ? open.get(id) ?? null : null;
@@ -390,5 +407,5 @@ export function createFleetTurnLedger({
     return { run, abortedTurns: aborted };
   }
 
-  return { begin, end, settle, sweepOpenRuns, chainFor, admission, lookupBySession, lookupByMember, observedModelFor, tap, openTurns, stopRun, tapEnabled: traceTapEnabled };
+  return { begin, end, settle, sweepOpenRuns, chainFor, admission, lookupBySession, lookupByToken, lookupByMember, observedModelFor, tap, openTurns, stopRun, tapEnabled: traceTapEnabled };
 }

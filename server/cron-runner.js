@@ -177,6 +177,43 @@ const EARLY_STOP_COMPACTIONS = 4;
 // Only fleet rounds stop early: a web chat is the human's turn and keeps its
 // full budget regardless of how often the runtime compacts.
 const EARLY_STOP_MIN_ELAPSED_MS = 60_000;
+
+// ── Budget soft stop (fix-turn-budget-soft-stop) ────────────────────────────
+// A fleet round that is still taking tool steps when it reaches a FRACTION of
+// its budget will almost never finish inside what is left. Measured 2026-11-13
+// (7 days, per-cell member_turn_events): the two busiest cells hold 263 and 32
+// `turn timed out` rows, avg 603-605s, with a MINIMUM equal to the budget
+// itself — nobody is "two seconds short" — and their detail is
+// `kind=turn_budget_exceeded` with 10-28 tool steps and no compactions, against
+// `ok` rounds averaging 163-191s. Two rounds whose budget had been raised to 14
+// minutes still died at 840s, so raising the wall rescues nobody; it only holds
+// the shared child longer.
+//
+// What is actually lost is the tail: the round has gathered a dozen-plus steps
+// of evidence and files nothing, because the salvage lane used to answer only to
+// context pressure. Stopping at the ratio hands the remaining budget to that
+// lane, frees the slot ~120s earlier, and keeps the worst case identical to
+// today's (still failed, still one bounded follow-up asking for the report).
+const SOFT_STOP_DEFAULT_RATIO = 0.8;
+
+export function softStopEnabled() {
+  return process.env.FLEET_BUDGET_SOFT_STOP !== "0";
+}
+
+// The band exists so a mistyped 0 (soft stop immediately) or 1 (no soft stop at
+// all, i.e. a silent disable with no switch) cannot happen by accident.
+export function resolveSoftStopRatio(raw = SOFT_STOP_DEFAULT_RATIO) {
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 0.5 || n > 0.95) return SOFT_STOP_DEFAULT_RATIO;
+  return n;
+}
+
+export function resolveSoftStopMs(budgetMs, ratio = SOFT_STOP_DEFAULT_RATIO) {
+  const budget = Number(budgetMs);
+  if (!Number.isFinite(budget) || budget <= 0) return null;
+  const ms = Math.round(budget * resolveSoftStopRatio(ratio));
+  return ms > 0 ? ms : null;
+}
 // The wrap-up lane's own budget (fix-fleet-output-salvage D2): 90s proved too
 // short — the one live salvage attempt returned nothing. A session that just
 // compacted eight times needs room to emit one short call. Still hard-bounded so
@@ -220,7 +257,7 @@ export function waitForIdle(ctx, timeoutMs) {
 // while the mirror rows land under the stable host session — the fleet round
 // rotation prompts the child under a per-round id and mirrors into `cron-<id>`.
 // Exported for the delegation aggregator and the worker pool.
-export function collectTurn(ctx, sessionId, timeoutMs, activeTurns, collectors = ctx.sessionCollectors, mirrorSessionId = sessionId, { earlyStop = false, earlyStopAfterMs = EARLY_STOP_MIN_ELAPSED_MS, cancelSession = null } = {}) {
+export function collectTurn(ctx, sessionId, timeoutMs, activeTurns, collectors = ctx.sessionCollectors, mirrorSessionId = sessionId, { earlyStop = false, earlyStopAfterMs = EARLY_STOP_MIN_ELAPSED_MS, softStopRatio = null, cancelSession = null } = {}) {
   const collected = new Promise((resolve, reject) => {
     let text = "";
     let error = null;
@@ -249,9 +286,17 @@ export function collectTurn(ctx, sessionId, timeoutMs, activeTurns, collectors =
     let firstInputTokens = null;
     // 早停的"到点复判"定时器（见 maybeEarlyStop）。
     let earlyStopTimer = null;
+    // 预算软停定时器（见 softStop）。与早停同一条骨架：取消 + 失败收口 + 收尾补报。
+    let softStopTimer = null;
+    // Idempotent settlement: the wall timer, the early stop, the soft stop and
+    // an owner abort can all fire for one turn — the first winner decides.
+    let settled = false;
     const settle = (fn, arg) => {
+      if (settled) return;
+      settled = true;
       clearTimeout(timer);
       if (earlyStopTimer) clearTimeout(earlyStopTimer);
+      if (softStopTimer) clearTimeout(softStopTimer);
       collectors.delete(sessionId);
       activeTurns.delete(sessionId);
       // This lane's turn just closed — the shared child may be free now
@@ -283,6 +328,36 @@ export function collectTurn(ctx, sessionId, timeoutMs, activeTurns, collectors =
       () => settle(reject, timeoutError(toolBlocks, startedAtMs, Date.now(), { compactions, hasOutput: Boolean(text), reported, contextWindow, inputTokens: lastInputTokens })),
       timeoutMs,
     );
+    // Budget soft stop (fix-turn-budget-soft-stop): same skeleton as the
+    // compaction early stop — cancel natively, settle as a failure, let the
+    // salvage lane ask for the report — but triggered by the clock instead of a
+    // storm. Fleet rounds only (`earlyStop` is the fleet marker both lanes pass),
+    // so a human turn keeps its whole budget.
+    const softStopMs = earlyStop && softStopEnabled() ? resolveSoftStopMs(timeoutMs, softStopRatio) : null;
+    if (softStopMs) {
+      softStopTimer = setTimeout(() => {
+        if (settled) return;
+        const cancel = typeof cancelSession === "function"
+          ? cancelSession
+          : (sid) => ctx.dshBridge?.cancelSession?.(sid);
+        try { cancel(sessionId)?.catch?.(() => {}); } catch { /* best effort */ }
+        const err = timeoutError(toolBlocks, startedAtMs, Date.now(), { compactions, hasOutput: Boolean(text), reported, contextWindow, inputTokens: lastInputTokens });
+        // Named, because "this round never got its budget" and "this round was
+        // stopped on purpose to salvage it" are different operator stories.
+        err.message = `turn stopped early — budget soft stop (${Math.round((Date.now() - startedAtMs) / 1000)}s of ${Math.round(timeoutMs / 1000)}s)`;
+        err.earlyStop = true;
+        err.detail = {
+          ...err.detail,
+          budgetSoftStop: true,
+          elapsedMs: Date.now() - startedAtMs,
+          steps: toolBlocks.length,
+          budgetMs: timeoutMs,
+          softStopAtMs: softStopMs,
+        };
+        settle(reject, err);
+      }, softStopMs);
+      softStopTimer.unref?.();
+    }
     // 早停判定（唯一入口）。
     //
     // 原实现只在 `compaction/start` 事件里判，且要求「计数到阈值」与「已跑够
@@ -683,8 +758,14 @@ export function markPartialUsage(detail, usage) {
   return { ...detail, usagePartial: true };
 }
 
-export function shouldSalvageReport(detail, { interrupted = false, isFleet = false } = {}) {  // Pressure in EITHER shape: compaction-storm timeout or runtime overflow.
-  return detail?.contextPressure === true
+export function shouldSalvageReport(detail, { interrupted = false, isFleet = false } = {}) {
+  // Two shapes name "the round could not finish": a compaction storm (which
+  // covers overflow too) and, since fix-turn-budget-soft-stop, a budget soft
+  // stop. The lane's real question is "did it file a report?" — `hasOutput` is
+  // NOT the test (live 2026-11-08: five pressure-killed rounds had produced text
+  // and still landed nothing). Pressure was only ever the shape we could detect.
+  const couldNotFinish = detail?.contextPressure === true || detail?.budgetSoftStop === true;
+  return couldNotFinish
     // The round did not file its report. `hasOutput` is NOT the test: live
     // 2026-11-08 showed five pressure-killed rounds that had produced text and
     // still landed nothing — the lane stayed silent exactly where it was needed.
@@ -722,7 +803,19 @@ export async function attributeFailureAndSalvage(ctx, {
   toolResults = null,
   priorCacheRead = null,
 } = {}) {
-  let detail = contextPressureDetail(error, {
+  // A turn that already attributed ITSELF keeps its detail
+  // (fix-turn-budget-soft-stop): a budget soft stop carries no compactions and
+  // no overflow, so `contextPressureDetail` returns null for it — re-deriving
+  // here would both drop the `budgetSoftStop` marker the ledger needs and skip
+  // the salvage lane entirely, i.e. the feature would exist and do nothing.
+  const carried = error?.detail?.budgetSoftStop === true
+    ? {
+        ...error.detail,
+        reported: error.detail.reported === true || reported === true,
+        hasOutput: Boolean(text) || error.detail.hasOutput === true,
+      }
+    : null;
+  let detail = carried ?? contextPressureDetail(error, {
     compactions,
     reported,
     hasOutput: Boolean(text),
@@ -740,6 +833,18 @@ export async function attributeFailureAndSalvage(ctx, {
   return out;
 }
 
+// fix-worker-softstop-salvage (2026-11-14): the wrap-up is paid out of the
+// budget the round gave back, not out of the slot's next round. A soft stop at
+// 80% of a 600s budget returns 120s; a flat WRAPUP_TIMEOUT_MS (240s) would let
+// the wrap-up hold the seat for twice what the stop saved. Clamped so a hostile
+// or nonsense detail can neither skip the lane (floor) nor hold the seat (cap).
+export function remainingWrapUpMs(detail, { capMs = WRAPUP_TIMEOUT_MS, floorMs = 15_000 } = {}) {
+  const budget = Number(detail?.budgetMs);
+  const elapsed = Number(detail?.elapsedMs);
+  if (!Number.isFinite(budget) || !Number.isFinite(elapsed) || budget <= 0) return capMs;
+  return Math.min(capMs, Math.max(floorMs, Math.round(budget - elapsed)));
+}
+
 export async function runWrapUpReport(ctx, { childSessionId, mirrorSessionId, timeoutMs = WRAPUP_TIMEOUT_MS, prompt = null, collectors = null } = {}) {
   // The session belongs to whichever bridge owns it (2026-11-11). On the serial
   // chain that is ctx.dshBridge; on the worker pool it is the worker's own child,
@@ -751,13 +856,27 @@ export async function runWrapUpReport(ctx, { childSessionId, mirrorSessionId, ti
   const wrapPrompt =
     "只做一件事：立刻调用 report_status 提交本轮已有结论（槽位值 + 阻塞项 + 一句摘要）。" +
     "不要调用其他工具，不要解释，不要继续分析，调用完立即结束。没有新数据就报「本轮无新数据」。";
+  // fix-worker-softstop-salvage (2026-11-14): the collector's own budget timer
+  // must be settled on EVERY exit. `send` failing (a cancelled session is the
+  // production shape — the soft stop just cancelled it) used to return from the
+  // catch with the `timeoutMs` timer still armed: the caller's settlement was
+  // fine, but the process kept a 4-minute handle alive, which is what made a
+  // unit-test FILE report `duration_ms: 240917` while its assertions ran in
+  // 50ms. An abort map of our own is the only handle we need.
+  const wrapActive = new Map();
+  let collected = null;
   try {
-    const collected = collectTurn(ctx, childSessionId, timeoutMs, new Map(), collectors ?? ctx.sessionCollectors, mirrorSessionId ?? childSessionId);
+    collected = collectTurn(ctx, childSessionId, timeoutMs, wrapActive, collectors ?? ctx.sessionCollectors, mirrorSessionId ?? childSessionId);
+    collected.catch(() => {}); // settlement below never becomes an unhandled rejection
     await send(childSessionId, [{ type: "text", text: wrapPrompt }]);
     const out = await collected;
     return out ?? null;
   } catch {
     return null; // the wrap-up never becomes the round's outcome
+  } finally {
+    // Idempotent: after a normal close this is a no-op; after a `send` throw it
+    // is what clears the timer.
+    try { wrapActive.get(childSessionId)?.("wrap-up settled"); } catch { /* already closed */ }
   }
 }
 
@@ -1270,8 +1389,20 @@ export async function runPersonaTurn(ctx, job, timeoutMs, activeTurns, { started
   // triple with THIS round's landed child id — cadence rounds rotate it,
   // manual dispatches carry their session id; it is the same value the prompt
   // is dispatched under, so the ledger and the recited source_ref agree.
-  const identity = ctx.resolveFleetIdentity?.(job.preset, { turn: childSessionId }) ?? null;
-  const prompt = identity ? `${identity}\n\n${job.prompt}` : job.prompt;
+  // 回合令牌（attribute-turn-by-session）：本轮的句柄在台账里，令牌随身份行送进
+  // 这一轮的 prompt，模型原样回传给 fleet 工具，服务端据此定位岗位。这是 worker
+  // 车道上唯一可用的归属信号（那侧没有成员私有 patch，header/env 都不成立）。
+  const turnHandle = ctx.fleetTurnLedger?.lookupBySession?.(childSessionId) ?? null;
+  const identity =
+    ctx.resolveFleetIdentity?.(job.preset, { turn: childSessionId, turnToken: turnHandle?.turnToken ?? null }) ?? null;
+  // 令牌要说清怎么用，否则模型只会看见一串 nonce。这句话只在确实带令牌时出现，
+  // 非舰队轮与无令牌轮的 prompt 保持逐字不变（既有用例钉住这一点）。
+  const tokenHint =
+    typeof identity === "string" && identity.includes("turn_token=")
+      ? "（调用舰队工具时，把上面这行里的 turn_token 值原样填进 turn_token 参数——"
+        + "它是服务端为本轮写入的凭据，不要改写、不要自己编；本轮结束后自然失效。）\n"
+      : "";
+  const prompt = identity ? `${identity}\n${tokenHint}\n${job.prompt}` : job.prompt;
 
   // LAST-MOMENT readiness re-check (ledger E34, live 2026-11-10). Everything
   // between this function's opening `awaitRuntimeReadyForJob` and here can

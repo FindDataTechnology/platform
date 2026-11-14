@@ -131,8 +131,32 @@ export function normalizeSelfIdentity(selfIdentity, personaMembers = [], rosterP
 }
 
 // Every branch reads SERVER state; none reads the caller's payload.
-export function resolveAttribution({ currentPreset, runningTasks = [], openTurns = [], personaMembers = [], rosterPresetId = (id) => id, selfIdentity = null }) {
+export function resolveAttribution({
+  currentPreset,
+  runningTasks = [],
+  openTurns = [],
+  personaMembers = [],
+  rosterPresetId = (id) => id,
+  selfIdentity = null,
+  turnToken = null,
+  turnByToken = null,
+}) {
   const openFleetTurns = (Array.isArray(openTurns) ? openTurns : []).filter((t) => t?.fleetId && t?.memberId);
+  // 回合令牌优先（attribute-turn-by-session）：worker 车道上没有成员私有 patch
+  // （home 按 pack 共享、成员跨舰队），header 与 env 两条身份通道都不可用，于是并发时
+  // 只剩「唯一在飞回合」可判 ⇒ 结构性 409。令牌由服务端起回合时生成、随该轮身份行
+  // 只送到该轮运行时，强度与 header 同级且与 carrier 无关。命中不了（未知/已过期/
+  // 非在飞）就静默落回下面既有优先级——这条改动是纯增强，不改变任何既有判据。
+  if (typeof turnByToken === "function" && typeof turnToken === "string" && turnToken) {
+    const turn = turnByToken(turnToken);
+    if (turn?.fleetId && turn?.memberId) {
+      const member = (Array.isArray(personaMembers) ? personaMembers : []).find((m) => m?.id === turn.memberId) ?? null;
+      // 令牌指到的岗位必须仍真实存在且属于同一舰队；否则视为不可用，落回既有优先级。
+      if (member && String(member.fleetId ?? "") === String(turn.fleetId)) {
+        return { kind: "turn-token", fleetId: turn.fleetId, memberId: turn.memberId, member, turn };
+      }
+    }
+  }
   // 自报身份优先（fix-report-attribution-concurrency 2.x）：它是唯一在并发下仍然
   // 指向"这一轮到底是谁"的信号——因为坐标由服务端写进该 worker 的私有 patch，
   // 而不是从任何全局值推出来的。
@@ -207,16 +231,20 @@ export function resolveAttribution({ currentPreset, runningTasks = [], openTurns
 // Attribution decides who (resolveAttribution above); this only formats.
 // Credential-free by construction — ids and a title, nothing else — and never
 // written to the catalog or an AgentCard.
-export function renderFleetIdentity({ fleetId, memberId, title, targetKind, targetId, turn }) {
+export function renderFleetIdentity({ fleetId, memberId, title, targetKind, targetId, turn, turnToken = null }) {
   const base = `【集群岗位身份】fleet=${fleetId}; post=${memberId}; title=${title ?? ""}; target=${targetKind ?? ""}:${targetId ?? ""}`;
-  return turn ? `${base}; turn=${turn}` : base;
+  // 令牌只在本轮确实拿到时追加：缺失时输出与既有形态逐字相同（老调用方零影响）。
+  // 它是服务端写入、只送到这一轮运行时的值，模型原样回传即可让 worker 车道也判得出岗位
+  // （attribute-turn-by-session）——那条车道上没有成员私有 patch，header 通道不成立。
+  const withTurn = turn ? `${base}; turn=${turn}` : base;
+  return turnToken ? `${withTurn}; turn_token=${turnToken}` : withTurn;
 }
 
 // The post a persona is on duty for → its turn identity line, or null.
 // Attribution is the report bridge's own (resolveAttribution): no post or
 // several posts (ambiguous) both yield null, so the turn runs unchanged.
 // `turn` rides through to renderFleetIdentity verbatim.
-export function fleetIdentityFor(db, presetId, { rosterPresetId = (id) => id, turn = null } = {}) {
+export function fleetIdentityFor(db, presetId, { rosterPresetId = (id) => id, turn = null, turnToken = null } = {}) {
   if (!presetId) return null;
   const personaMembers = [];
   for (const f of db.listFleets()) {
@@ -240,6 +268,7 @@ export function fleetIdentityFor(db, presetId, { rosterPresetId = (id) => id, tu
     targetKind: member.targetKind,
     targetId: member.targetId,
     turn,
+    turnToken,
   });
 }
 
@@ -350,6 +379,28 @@ export function floodWindowMs(cadence, cronPeriodMs) {
   const period = cronPeriodMs(cadence.cron, cadence.tz);
   if (!period) return FLOOD_WINDOW_FLOOR_MS;
   return Math.max(Math.floor(period / 2), FLOOD_WINDOW_FLOOR_MS);
+}
+
+/**
+ * 「同一轮已经报过几条」——回合边界的判据是**该回合的起点时刻**。
+ *
+ * 为什么不用 session 判：cron 岗的报数行全部写在同一个平台会话名下
+ * （`platform-<uuid>`，跨轮不变），而回合自己跑在 `cron-job-<jobId>--r<ts>` 里。
+ * 按 session 计数会让 `roundReports` 一进窗口就恒等于上限，`checkFlood` 的
+ * 「首条豁免」随之永不生效——2026-11-13 turn 1631 的首条报数就是这么被拒的
+ * （`report limit reached (3 per 720 minutes)`），而代码与单测都在。
+ *
+ * `fleet-runs` 给每个回合铸一颗 handle，带 `turnId` 与 `startedAt`；落在
+ * `startedAt` 之后的报数就是本轮报的。没有回合边界可依据时（平台会话、非回合
+ * 来源）退回 session 计数——**不得退化成「无限制」**，那是把配额变成摆设。
+ */
+export function countRoundReports({ inWindow, roundStartedAt = null, sessionId = null }) {
+  const rows = Array.isArray(inWindow) ? inWindow : [];
+  if (roundStartedAt != null) {
+    return rows.filter((r) => Number(r?.createdAt) >= Number(roundStartedAt)).length;
+  }
+  if (sessionId) return rows.filter((r) => r?.sessionId === sessionId).length;
+  return 0;
 }
 
 // Returns { ok: true } | { ok: false, error, windowResetsAt }.

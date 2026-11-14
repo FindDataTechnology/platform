@@ -68,7 +68,7 @@ const MISSING_REF = `ws_${"0".repeat(24)}`;
 // Both are known only after publish (the platform mints the pack id).
 let PACK = null;
 let AGENT_PATH = null;
-const agentKeyNow = () => String(AGENT_PATH).replace(/^\/+/, "").replace(/[^A-Za-z0-9._-]+/g, "-");
+const agentKeyNow = () => String(AGENT_PATH).replace(/^\/+/, "").replace(/[^A-Za-z0-9._-]+/g, "-").toLowerCase();
 // When the credentials assertion fails, the turn's own error is the best
 // diagnostic (a runner-side composition failure explains itself there).
 const turnDiagnostic = (turn) => (turn?.body ? `\n    turn said: ${String(turn.body).slice(0, 300)}` : "");

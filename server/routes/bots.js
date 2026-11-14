@@ -35,6 +35,17 @@ const BOOT_REPLAY_WAIT_MS = Number(process.env.BOTS_WEBHOOK_BOOT_WAIT_MS) || 30_
 export function registerBotRoutes(ctx) {
   const { app, db } = ctx;
 
+  // 结构化输入请求投递到 bot 聊天（add-input-request-cards 4.5）：路由层用
+  // 可选钩子调用，避免把 bots.js（连同它对适配器、dsh 的依赖）拽进每个
+  // 只需要输入请求的进程。
+  ctx.deliverInputRequest = (sessionId, request) =>
+    import("../bots.js")
+      .then((m) => m.deliverInputRequestToBotChat(sessionId, request))
+      .catch((err) => {
+        console.warn(`[bots] input-request delivery failed: ${err?.message || err}`);
+        return false;
+      });
+
   const requireDb = (res) => {
     if (db.isDbReady()) return true;
     res.status(503).json({ error: "Bot management is disabled (database unavailable)" });

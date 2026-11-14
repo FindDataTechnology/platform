@@ -36,7 +36,20 @@ import {
 } from "@platform/core";
 import { palette } from "@/components/palette";
 import { useExpoVoiceRecorder } from "@/lib/recorder-expo";
-import { getRoom, mintHandoff, sendMessage, type ZhiyuMemberRow, type ZhiyuRoomSummary } from "@/lib/zhiyu-api";
+import {
+  getRoom,
+  mintHandoff,
+  sendMessage,
+  openMeeting,
+  joinMeeting,
+  endMeeting,
+  getMeeting,
+  getOpenMeeting,
+  type ZhiyuMeeting,
+  type ZhiyuMeetingView,
+  type ZhiyuMemberRow,
+  type ZhiyuRoomSummary,
+} from "@/lib/zhiyu-api";
 
 const HANDOFFS = ["private_window", "invite", "subscription"] as const;
 
@@ -46,6 +59,9 @@ export default function ZhiyuRoomScreen() {
   const { roomId = "" } = useLocalSearchParams<{ roomId?: string }>();
   const [screen, setScreen] = useState<RoomScreenState>(() => initialScreen(roomId));
   const [room, setRoom] = useState<ZhiyuRoomSummary | null>(null);
+  // 会议（add-meeting-capture 5.3）：发起 / 加入（认领自己那一路）/ 结束，以及这一场的状态。
+  const [meeting, setMeeting] = useState<ZhiyuMeeting | null>(null);
+  const [meetingView, setMeetingView] = useState<ZhiyuMeetingView | null>(null);
   const [members, setMembers] = useState<ZhiyuMemberRow[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -70,6 +86,25 @@ export default function ZhiyuRoomScreen() {
       setLoadError((err as Error).message || t("zhiyu.loadFailed"));
     }
   }, [roomId, t]);
+
+  // 打开页面时先看这间房有没有正在进行的会议（add-meeting-discovery）。
+  // 没有这一步，会议只有「在本页创建它的人」能看见——第二个人进房看不到，
+  // 手机上也就永远点不到「加入」。发现失败不阻塞：仍可发起新会议。
+  useEffect(() => {
+    let alive = true;
+    getOpenMeeting(roomId)
+      .then((out) => {
+        if (!alive || !out.meeting) return;
+        setMeeting(out.meeting);
+        return getMeeting(out.meeting.id).then((v) => {
+          if (alive) setMeetingView(v);
+        });
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [roomId]);
 
   useEffect(() => {
     void loadRoom();
@@ -177,6 +212,65 @@ export default function ZhiyuRoomScreen() {
       {connNote ? <Text testID="app-zy-conn-note" style={styles.note}>{t("zhiyu.shortPoll")}</Text> : null}
       {note ? <Text testID="app-zy-handoff-note" style={styles.info}>{note}</Text> : null}
       {loadError ? <Text testID="app-zy-load-error" style={styles.error}>{loadError}</Text> : null}
+
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12, paddingHorizontal: 16, paddingBottom: 6 }}>
+        <Pressable
+          testID="app-zy-meeting-open"
+          onPress={() => {
+            void (async () => {
+              try {
+                setMeeting(await openMeeting(roomId, ""));
+              } catch (err) {
+                setLoadError((err as Error).message);
+              }
+            })();
+          }}
+        >
+          <Text style={{ fontSize: 12, color: palette.primary }}>{t("zhiyu.meeting.open")}</Text>
+        </Pressable>
+        {meeting && meeting.status === "open" ? (
+          <Pressable
+            testID="app-zy-meeting-join"
+            onPress={() => {
+              void (async () => {
+                try {
+                  await joinMeeting(meeting.id);
+                  setMeetingView(await getMeeting(meeting.id));
+                } catch (err) {
+                  setLoadError((err as Error).message);
+                }
+              })();
+            }}
+          >
+            <Text style={{ fontSize: 12, color: palette.primary }}>{t("zhiyu.meeting.join")}</Text>
+          </Pressable>
+        ) : null}
+        {meeting && meeting.status === "open" ? (
+          <Pressable
+            testID="app-zy-meeting-end"
+            onPress={() => {
+              void (async () => {
+                try {
+                  await endMeeting(meeting.id);
+                  setMeeting({ ...meeting, status: "ended" });
+                } catch (err) {
+                  setLoadError((err as Error).message);
+                }
+              })();
+            }}
+          >
+            <Text style={{ fontSize: 12, color: palette.muted }}>{t("zhiyu.meeting.end")}</Text>
+          </Pressable>
+        ) : null}
+      </View>
+      {meetingView ? (
+        <Text testID="app-zy-meeting-view" style={[styles.note, { paddingHorizontal: 16 }]}>
+          {t("zhiyu.meeting.participants", { count: meetingView.participants.length })} ·{" "}
+          {t("zhiyu.meeting.delivered", { count: meetingView.delivered })} ·{" "}
+          {t("zhiyu.meeting.awaiting", { count: meetingView.awaitingConfirmation })} ·{" "}
+          {t("zhiyu.meeting.orderArrival")}
+        </Text>
+      ) : null}
 
       <FlatList
         testID="app-zy-stream"

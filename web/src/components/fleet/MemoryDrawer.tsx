@@ -5,7 +5,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { getPackPolicy, listDeployerMemoryEntries, type MemoryEntry, type PackPolicy } from "@/api/memory";
+import { getPackDeclaration, getPackPolicy, listDeployerMemoryEntries, type MemoryEntry, type PackDeclaration, type PackPolicy } from "@/api/memory";
 
 const LAYERS = ["L0", "L1", "L2"] as const;
 
@@ -27,6 +27,14 @@ export function MemoryDrawer({
   const [policy, setPolicy] = useState<PackPolicy | null>(null);
   const [policyDegraded, setPolicyDegraded] = useState(false);
   const [policyOpen, setPolicyOpen] = useState(false);
+
+  // The pack's own declaration (fix-memory-axes-executed-truth). Deliberately a
+  // SEPARATE load from the policy: this is computed from the installed manifest, so
+  // it still renders while the memory service is down — and it is the only place a
+  // "declared but nothing executes it" row can appear for the author-side axes,
+  // because the service never stores those.
+  const [declaration, setDeclaration] = useState<PackDeclaration | null>(null);
+  const [declarationDegraded, setDeclarationDegraded] = useState(false);
 
   const rootKey = packId ? `d-${packId}` : null;
   const scope = agentId || undefined;
@@ -61,6 +69,9 @@ export function MemoryDrawer({
     void getPackPolicy(packId)
       .then((doc) => { if (alive) setPolicy(doc); })
       .catch(() => { if (alive) { setPolicy(null); setPolicyDegraded(true); } });
+    void getPackDeclaration(packId)
+      .then((doc) => { if (alive) setDeclaration(doc); })
+      .catch(() => { if (alive) { setDeclaration(null); setDeclarationDegraded(true); } });
     return () => { alive = false; };
   }, [packId, policyOpen]);
 
@@ -110,6 +121,61 @@ export function MemoryDrawer({
               <div className="mt-2 text-xs text-muted-foreground">{t("memory.loading")}</div>
             ) : (
               <div className="mt-2 space-y-2">
+                {/* What the pack ASKS FOR (from its installed manifest). Rendered
+                    above the stored policy on purpose: a reader who sees only the
+                    table below would conclude the pack declared nothing, when in
+                    fact the service simply never stores the author-side axes. */}
+                <div className="text-[11px] font-medium text-foreground" data-testid="fleet-memory-declaration-title">
+                  {t("memory.declaration.title")}
+                </div>
+                {declarationDegraded ? (
+                  <div className="text-[11px] text-muted-foreground" data-testid="fleet-memory-declaration-degraded">
+                    {t("memory.declaration.degraded")}
+                  </div>
+                ) : !declaration ? (
+                  <div className="text-[11px] text-muted-foreground">{t("memory.loading")}</div>
+                ) : (
+                  <div className="space-y-1">
+                    <table className="w-full table-fixed text-[11px]" data-testid="fleet-memory-declaration-table">
+                      <thead>
+                        <tr className="text-muted-foreground">
+                          <th className="w-[26%] truncate text-left font-normal">{t("memory.policy.col.key")}</th>
+                          <th className="w-[22%] truncate text-left font-normal">{t("memory.policy.col.declared")}</th>
+                          <th className="w-[24%] truncate text-left font-normal">{t("memory.policy.col.inherited")}</th>
+                          <th className="w-[28%] truncate text-left font-normal">{t("memory.policy.col.effective")}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {Object.entries(declaration.rows ?? {}).map(([key, row]) => (
+                          <tr key={key} className="border-t border-border/60" data-testid={`fleet-memory-declaration-row-${key}`}>
+                            <td className="truncate py-1 pr-1 font-mono">{key}</td>
+                            <td className="truncate py-1 pr-1">
+                              {row.declared === null ? <span className="text-muted-foreground">{t("memory.policy.unset")}</span> : String(row.declared)}
+                            </td>
+                            <td className="truncate py-1 pr-1 text-muted-foreground">{row.inherited_from ?? "—"}</td>
+                            <td className="min-w-0 py-1">
+                              <span className="block truncate">{row.effective === null ? "—" : String(row.effective)}</span>
+                              {row.executed ? null : (
+                                <span className="ml-1 inline-block max-w-[6rem] truncate rounded-sm bg-warning/15 px-1 align-middle text-[10px] text-warning" data-testid={`fleet-memory-declaration-unexecuted-${key}`}>
+                                  {t("memory.policy.notExecuted")}
+                                </span>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                    {declaration.not_executed?.length ? (
+                      <div className="text-[10px] text-muted-foreground" data-testid="fleet-memory-declaration-summary">
+                        {t("memory.declaration.unexecutedList", { keys: declaration.not_executed.join(", ") })}
+                      </div>
+                    ) : null}
+                    <div className="text-[10px] text-muted-foreground" data-testid="fleet-memory-declaration-hint">
+                      {t("memory.declaration.hint")}
+                    </div>
+                  </div>
+                )}
+                <div className="text-[11px] font-medium text-foreground">{t("memory.policy.title")}</div>
                 <div className="text-[11px] text-muted-foreground" data-testid="fleet-memory-policy-scope">
                   {t("memory.policy.scope", { root: policy.policy_root ?? rootKey })}
                 </div>

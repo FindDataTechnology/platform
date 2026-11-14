@@ -14,6 +14,11 @@ import {
   type MemoryEntry, type MemoryQuery, type PromotionProposal,
 } from "@/api/memory";
 import { Tabs } from "@/components/ui/tabs";
+// 语音采集入口（add-voice-capture-lane 5.1）：会议录音切片的产物是「记忆的
+// 上一步」——本页的本周节奏本就数 L0 捕获，入口放在这里与语义一致。入口自身
+// 读 /api/voice/status，车道不可用时整颗按钮不渲染（不留不可用的门）。
+import { VoiceCaptureEntry } from "@/components/voice/CaptureSession";
+import { AttributionSection } from "@/components/voice/AttributionPanel";
 
 const LAYERS = ["L0", "L1", "L2"] as const;
 const TIERS = ["draft", "stable", "canonical"] as const;
@@ -233,6 +238,7 @@ export function MemoryPage() {
           <h1 className="text-lg font-semibold">{t("memory.title")}</h1>
           <span className="text-xs text-muted-foreground">{t("memory.subtitle")}</span>
           <div className="ml-auto flex items-center gap-2">
+            <VoiceCaptureEntry />
             <input
               className="w-40 rounded-md border border-border bg-background px-3 py-1.5 text-sm"
               placeholder={t("memory.scopePlaceholder")}
@@ -241,6 +247,12 @@ export function MemoryPage() {
               data-testid="memory-scope"
             />
           </div>
+        </div>
+        {/* Who said what, for a finished recording (openspec:
+            add-speaker-attribution 7.1). Sits beside the capture entry because
+            the transcript and its attribution are one artifact seen two ways. */}
+        <div className="mt-3 rounded-md border border-border p-3">
+          <AttributionSection />
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-2" data-testid="memory-filters">
           <span className="text-xs text-muted-foreground">{t("memory.layerLabel")}</span>

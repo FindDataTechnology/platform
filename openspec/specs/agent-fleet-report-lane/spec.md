@@ -52,14 +52,19 @@
 
 归属解析的**权威信号 SHALL 是该回合自身的执行上下文**，SHALL NOT 是运行时部署默认 preset——运行时默认 preset 按设计不由定时车道移动，读它会让驻留（parked）回合的归属必然失配。权威信号按优先级为：
 
-1. **调用方随请求自报的岗位身份**（由服务端写入成员私有 patch 的 `fleetId`/`memberId`，非模型可编造的自由文本）：该 pair 真实存在且其 persona 与调用方一致时采纳；
-2. **运行账本的在飞回合**（该回合已在执行、尚未收尾）：其岗位标识即真岗位；
-3. **该回合的运行中任务记录**：其 `sourceTag` 的岗位标识即真岗位（舰队回合逐岗位物化，sourceTag 由服务端自己写入，调用方无法伪造）；
-4. **回合自身的目标 preset**（任务携带值 / 驻留值）：匹配唯一 persona 岗位时采纳。
+1. **本轮专属的回合令牌**（服务端在起回合时生成、随该轮的身份行注入，只送到该轮运行时；调用方回传后由服务端反查回合句柄定位岗位）：该令牌命中一个在飞回合时采纳；
+2. **调用方随请求自报的岗位身份**（由服务端写入成员私有 patch 的 `fleetId`/`memberId`，非模型可编造的自由文本）：该 pair 真实存在且其 persona 与调用方一致时采纳；
+3. **运行账本的在飞回合**（该回合已在执行、尚未收尾）：其岗位标识即真岗位；
+4. **该回合的运行中任务记录**：其 `sourceTag` 的岗位标识即真岗位（舰队回合逐岗位物化，sourceTag 由服务端自己写入，调用方无法伪造）；
+5. **回合自身的目标 preset**（任务携带值 / 驻留值）：匹配唯一 persona 岗位时采纳。
 
 以上均不能唯一命中时，沿既有纪律诚实拒收（多个岗位共用同一 persona ⇒ ambiguous；无命中 ⇒ not-a-member），SHALL NOT 猜测、SHALL NOT 采信调用方指定的岗位 id。
 
-**并发下的收紧**：当同时存在两个及以上的在飞舰队回合或运行中舰队任务时，第 4 级的 preset 值 SHALL 只在其来源可判定为「本回合自身」时使用。运行时的全局当前 preset（cell 级最后一次切换值）SHALL NOT 作为归属依据；来源不可判定时 SHALL 以 `attribution_ambiguous` 拒收并把候选岗位写进原因。
+**并发下的收紧**：当同时存在两个及以上的在飞舰队回合或运行中舰队任务时，第 5 级的 preset 值 SHALL 只在其来源可判定为「本回合自身」时使用。运行时的全局当前 preset（cell 级最后一次切换值）SHALL NOT 作为归属依据；来源不可判定时 SHALL 以 `attribution_ambiguous` 拒收并把候选岗位写进原因。
+
+身份行携带令牌时，SHALL 同时说明其用法（调用舰队工具时把该值原样填进 `turn_token` 参数，且这是服务端为**本轮**写入、不得改写或自编）；不带令牌的轮，身份行与提示 SHALL 与今日逐字相同。用法说明 SHALL 落在起轮的提示组装处，SHALL NOT 依赖各岗位的提示词模板（模板按岗位存在，新建岗位不会自动带上它）。
+
+归属通道 SHALL 独立于执行载体（`cell` 与 `worker` 两种 carrier）：凡由服务端起回合的执行路径，SHALL 都能凭第 1 级或第 2 级信号唯一确定岗位。SHALL NOT 存在「只在某一种 carrier 上成立」的归属通道——成员私有 patch 只在 cell 侧物化，而 worker 侧按 pack 共享一份 home（N 个成员跨舰队共用），因此第 2 级在 worker 上结构上不可用，第 1 级 SHALL 在该路径上承担归属。
 
 #### Scenario: 服务端归属解析
 
@@ -100,6 +105,22 @@
 
 - **WHEN** 调用方自报的 pair 不存在，或其 persona 与调用方不一致
 - **THEN** 该自报被忽略并按其余优先级继续解析（不得凭自报把报数记到任意岗位）
+
+#### Scenario: worker 车道凭回合令牌归属（2026-11-14 生产）
+
+- **WHEN** 一个回合在 `carrier=worker` 上执行（该载体没有成员私有 patch，也没有逐成员的 MCP env），其运行时回传该轮身份行里的回合令牌
+- **THEN** 归属 SHALL 按令牌命中的回合句柄确定岗位，即使同时有多个舰队的回合在飞；SHALL NOT 以 `attribution_ambiguous` 拒收
+
+#### Scenario: 令牌随身份行下发并说明用法
+
+- **WHEN** 服务端起了一个带回合令牌的舰队回合
+- **THEN** 该轮提示里的身份行 SHALL 含 `turn_token=`，且紧随其后说明该值要原样回传给舰队工具的 `turn_token` 参数
+- **AND** 不带令牌的回合，提示 SHALL 与改动前逐字相同
+
+#### Scenario: 令牌过期或未知不影响既有判据
+
+- **WHEN** 调用方回传的令牌不存在或已随回合结束失效
+- **THEN** 该令牌被忽略，归属按其余优先级继续解析，行为与没有令牌时逐字相同
 
 ### Requirement: 巡视上下文注入
 
@@ -323,3 +344,36 @@ a2a 目标与 tool 目标 SHALL NOT 注入：a2a 目标是其他服务的执行�
 
 - **WHEN** 岗位节奏模板含 `{{fleetContext}}`
 - **THEN** 渲染结果与引入本能力前逐字节一致（含巡逻纪律尾段与决策送达段）
+
+### Requirement: 成员回合的运行时必须含舰队桥
+
+同一 cell 内承载舰队岗位的成员回合（成员 preset 车道），其 MCP 工具集合 SHALL 含 `fleet`（报数/上报/派发/裁决）与 `fleet-architect`（读编制与回合），**不依赖 pack 或岗位自建时是否声明**。
+
+理由是不对齐本身就是缺陷：平台在每一轮成员 prompt 里注入岗位身份（`fleet=`/`post=`），却让「能对这份身份做事的工具」变成各 pack 的选配项。实测（2026-11-14，用户本人 cell）：37 个已装 pack 中两者都声明的只有 1 个，32 个两者都没有。
+
+- 该基线 SHALL 对同一 cell 的成员 preset 回合成立，不论该 preset 来自 pack、云端目录还是用户自建；非成员回合不受影响。
+- 该基线 SHALL 可被收窄且顺序明确：公开面（`publicFacing`）按既有公开面规则裁掉内部编排面（**含 `fleet-architect`**，它虽与 `fleet` 共享前缀但属内部读/编排面）；个人/运维层的显式停用优先于基线。豁免只保留合成里已有的行，SHALL NOT 新增行。
+- 基线只加「对自身舰队」的能力：舰队读面在服务端按 cell 归属过滤，SHALL NOT 因暴露该工具而读到别的 cell/主人的舰队。
+- 本要求不对 agent-runner pod 车道生效，且 SHALL NOT 被当作该车道已满足：实测（2026-11-14）该车道在本 cell 内没有可达的舰队端点——卫星只监听环回、platform Service 只暴露 3100、网关注册表 20 台数据面里无 fleet 面且 `POST /<name>/mcp` 一律 405。该车道需要先有可达端点（独立变更承担），在此之前「在清单里加一行」不是达成。
+
+#### Scenario: 成员 preset 未声明舰队桥仍可报数与读面
+
+- **WHEN** 一个 pack（或云端目录项、用户自建 preset）的清单未声明 `fleet`/`fleet-architect`，其岗位在成员 preset 回合执行
+- **THEN** 该回合 SHALL 能调用 `report_status` 与 `escalate`
+- **AND** SHALL 能调用 `fleet_list` / `fleet_spec_read` / `fleet_turns_read` 读到自己的舰队
+
+#### Scenario: 公开面仍然裁掉内部编排面
+
+- **WHEN** 岗位所属 pack 声明 `publicFacing`
+- **THEN** `fleet-architect`（内部编排面）SHALL 被裁掉，`fleet` 按既有公开面规则处理
+- **AND** 访客可见的回答里 SHALL NOT 出现内部舰队拓扑
+
+#### Scenario: 显式停用优先于基线
+
+- **WHEN** 运维层或个人层显式停用了 `fleet` 或 `fleet-architect`
+- **THEN** 该停用 SHALL 生效（基线是默认值，不是不可关闭的强制项）
+
+#### Scenario: 舰队读面不跨 cell
+
+- **WHEN** cell A 的成员回合调用 `fleet_list`
+- **THEN** 返回结果 SHALL 只含 cell A 的舰队，SHALL NOT 含其他 cell 或主人的舰队
