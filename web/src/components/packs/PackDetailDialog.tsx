@@ -709,6 +709,7 @@ export function PackDetailDialog({
                 totalTools:
                   marketCatalog?.mcpServers?.find((s) => s.name === r.registryName)?.toolList?.length ?? null,
               }))}
+              bindings={m.connector_bindings ?? []}
               skillHref={(name) => `/api/packs/${pack.id}/versions/${pack.version}/skills/${encodeURIComponent(name)}.md`}
               lineage={(pack.manifest?.provenance as { forkOf?: { packId: string; version: number } } | undefined)?.forkOf ?? null}
             />

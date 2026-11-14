@@ -841,6 +841,10 @@ async function updateJob(id, changes = {}) {
     throw new Error("a task targets a preset OR a cluster OR a market agent OR a tool, not several");
   }
 
+  // Same shape rule as addJob — a rebind to a `::` preset without `tool` would
+  // otherwise rewrite a healthy job into the shape the executor rejects.
+  assertPresetShape({ preset, tool });
+
   // 换形态必须真的换掉。`addJob` 让三种形态互斥（`interval is exclusive with
   // cron/when`），但 `scheduleJob` 取值时 `task.interval` 排在 `task.cron` 前面 ——
   // 于是「先建成 interval、后改成 cron」若只写 cron，旧 interval 继续生效，新表达式

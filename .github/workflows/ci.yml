@@ -9,7 +9,19 @@ on:
   pull_request:
   push:
     branches: [main]
+  # On-demand knob for a leg the normal runs never reach. The dsh-contracts job
+  # restores actions/cache, and a warm hit returns at the `cached: true` branch
+  # BEFORE the npm ci line — so a green contracts job proves the tree is usable,
+  # not that the install line works. Dispatch with -f contracts_fresh=true to
+  # rebuild the scratch tree from scratch (this is how b5a72f6d7's change to
+  # that line — `{ cwd: tree }`, since npm 11.20 rejects an absolute `--prefix` —
+  # was verified on a runner: run 43634171771). Default false: push/PR unchanged.
   workflow_dispatch:
+    inputs:
+      contracts_fresh:
+        description: "Run dsh contracts with a FRESH scratch tree (cold-cache leg)"
+        type: boolean
+        default: false
 
 # QUEUED, not cancelling (openspec: queue-release-ci-runs).
 # The unit step really runs for ~26 minutes, and this workspace is worked by
@@ -504,4 +516,6 @@ jobs:
 
       - name: Run dsh contracts
         if: steps.matrix.outputs.changed == 'true'
-        run: node scripts/dsh-contracts.mjs
+        # contracts_fresh=true (branch-only input) skips the cached branch and
+        # rebuilds the scratch tree — exercising the npm ci line itself.
+        run: node scripts/dsh-contracts.mjs ${{ inputs.contracts_fresh == true && '--fresh' || '' }}
