@@ -25,7 +25,7 @@
 
 export const FLEET_BRIDGE_SERVERS = Object.freeze(["fleet", "fleet-architect"]);
 
-export function fleetBridgeMcpRows(origin, { token = "" } = {}) {
+export function fleetBridgeMcpRows(origin, { token = "", owner = "" } = {}) {
   if (!origin) return [];
   return FLEET_BRIDGE_SERVERS.map((serverName) => ({
     id: `mcp-${serverName}`,
@@ -40,6 +40,11 @@ export function fleetBridgeMcpRows(origin, { token = "" } = {}) {
         // request; the child never reads a secret from its own environment.
         "x-fleet-bridge-base": String(origin).replace(/\/+$/, ""),
         ...(token ? { "x-fleet-bridge-token": token } : {}),
+        // 主人的坐标（4.4）：一行一套、按 agent 的部署者邮箱生成，所以同一
+        // pod 上别人的 home 拿着自己那一行时读到的是自己的舰队。缺它时网关
+        // 门回 400（宁可报错，也不拿某个默认 cell 顶替——那会把一个人的工
+        // 作记进另一个人的账本）。
+        ...(owner ? { "x-fleet-bridge-owner": String(owner).trim().toLowerCase() } : {}),
       },
     },
   }));

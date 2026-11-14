@@ -18,7 +18,7 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import { fetchWithTimeout } from "../lib/fetch-with-timeout.js";
 import { shapeTurnsPage, shapeFleetRoster, TURNS_PAGE_MAX } from "./fleet-turns-view.js";
-import { fleetBridgeFrom } from "./fleet-mcp-hints.js";
+import { bridgeHeaders, fleetBridgeFrom } from "./fleet-mcp-hints.js";
 
 function bridgeOrigin() {
   if (process.env.FLEET_ARCHITECT_MCP_URL) return process.env.FLEET_ARCHITECT_MCP_URL.replace(/\/$/, "");
@@ -43,7 +43,10 @@ function bridgeRequest(path, rawArgs) {
       : path;
   return {
     url: `${ctx.base}${sub}`,
-    headers: ctx.token ? { authorization: `Bearer ${ctx.token}` } : {},
+    // Bearer + owner — the read face is the one that needs the owner most:
+    // `fleet_list` carries no turn token, so the owner header is its only
+    // coordinate (add-fleet-bridge-endpoint-for-agent-runner 4.4).
+    headers: bridgeHeaders(ctx),
   };
 }
 

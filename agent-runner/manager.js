@@ -1476,6 +1476,9 @@ export class ChildManager {
           mcpEntry(name, { url: this.registryClient.mcpUrlFor(name), token: config.mcpToken }),
         ),
       ),
+      // Owner rides on the bridge rows (4.4): this spawn composes for ONE agent,
+      // so its deployer names the cell the fleet calls must reach.
+      this.#fleetOwnerOf(descriptor),
     );
     let memoryDiscipline = null;
     if (this.memory) {
@@ -1860,23 +1863,63 @@ export class ChildManager {
 
   /**
    * Rows for the runner fleet bridge (add-fleet-bridge-endpoint-for-agent-runner
-   * 2.1). Present only when the pod-local satellite host proved itself at boot
-   * (`fleetBridge.origin`), so a dead endpoint never becomes a silently missing
-   * tool. Identity is NOT in these rows: it arrives per turn as `turn_token`,
-   * because one patch serves every home in the pack.
+   * 2.1, owner per agent by 4.4). Present only when the pod-local satellite host
+   * proved itself at boot (`fleetBridge.origin`), so a dead endpoint never
+   * becomes a silently missing tool.
+   *
+   * Turn identity is still NOT in these rows: it arrives per turn as
+   * `turn_token`, because one patch serves every home in the pack. The OWNER is
+   * in them, and that is not a contradiction: the owner names whose fleets may
+   * be reached at all (the gateway routes the call to that owner's cell, and a
+   * cell answers only with its own owner's fleets), while `turn_token` names
+   * which post is speaking inside that owner's fleet. Without the owner a call
+   * has no destination at all — `fleet_list` carries no turn token to
+   * reverse-resolve, so the gateway would have to guess a cell, and guessing is
+   * how one owner's report lands in another owner's ledger.
+   *
+   * @param {string} owner  deployer email, lowercased; "" = unknown (the door
+   *   then answers 400 rather than defaulting to a cell)
    */
-  #fleetBridgeRows() {
+  #fleetBridgeRows(owner = "") {
     if (!this.fleetBridge?.origin) return [];
-    return fleetBridgeMcpRows(this.fleetBridge.origin, { token: this.fleetBridge.token ?? "" });
+    return fleetBridgeMcpRows(this.fleetBridge.origin, { token: this.fleetBridge.token ?? "", owner });
+  }
+
+  /** The bridge owner for a spawn: same source as the input-request mount —
+   *  the deployer's email stamped at deploy time, with the deployment-level env
+   *  as the old-attitude fallback. Two lanes, one owner; a second derivation
+   *  would eventually disagree with the first. */
+  #fleetOwnerOf(descriptor) {
+    return inputRequestOwnerOf(descriptor, this.config) ?? "";
+  }
+
+  /** The bridge owner for a SHARED pack patch: a row set is one patch for every
+   *  member, so it may only name an owner all members agree on. Mixed owners get
+   *  "" — the door then refuses with `x-fleet-owner is required` instead of
+   *  silently answering with whoever came first. That refusal is the point: a
+   *  borrowed name would sign one member's report as another's. */
+  #podFleetOwner(members) {
+    const owners = new Set();
+    for (const [, entry] of members ?? []) {
+      const owner = this.#fleetOwnerOf(entry?.metadata);
+      if (owner) owners.add(owner);
+    }
+    if (owners.size > 1) {
+      this.log.warn(
+        `[agent-runner] pack shares members from ${owners.size} owners (${[...owners].join(", ")}) — fleet bridge rows carry no owner; fleet tools will refuse until the pack is split`,
+      );
+      return "";
+    }
+    return owners.size === 1 ? [...owners][0] : "";
   }
 
   /** Bridge rows WIN over a descriptor-declared row of the same name: that row
    *  points at the MCP gateway, which serves no fleet face (the 405 the proposal
    *  measured), so keeping it would leave one live row and one dead one under
    *  the same name. */
-  #withFleetBridge(rows) {
-    const bridged = new Set(this.#fleetBridgeRows().map((row) => row.config.serverName));
-    return [...rows.filter((row) => !bridged.has(row.config.serverName)), ...this.#fleetBridgeRows()];
+  #withFleetBridge(rows, owner = "") {
+    const bridged = new Set(this.#fleetBridgeRows(owner).map((row) => row.config.serverName));
+    return [...rows.filter((row) => !bridged.has(row.config.serverName)), ...this.#fleetBridgeRows(owner)];
   }
 
   async #spawnPod(route) {
@@ -1957,6 +2000,9 @@ export class ChildManager {
         podMemoryToken
           ? [...mcpRows.values(), dshMemoryMount(`${config.memoryUrl}/mcp`, podMemoryToken)]
           : [...mcpRows.values()],
+        // One patch, N homes: only an owner every member agrees on can be named
+        // here (see #podFleetOwner). Mixed packs get "" and the door refuses.
+        this.#podFleetOwner(members),
       ),
       memoryDiscipline: podMemoryToken ? MEMORY_DISCIPLINE : null,
       seedHome: config.seedHome,

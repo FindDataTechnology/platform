@@ -22,3 +22,41 @@
 
 - [x] 4.1 `openspec validate add-fleet-bridge-endpoint-for-agent-runner --strict`　**绿**（含新增的 `auth` MODIFIED delta 与 `agent-fleet-report-lane` 四条 scenario）
 - [ ] 4.2 出片后：在 runner 上跑一轮原先缺桥的岗位，`report_status` 成功且 `fleet_list` 有返回
+      **（2026-11-14 18:40–19:05 实测：做不到，且不是「还差一个 env」）** 出片已含实现（`sha-8897e9b`、
+      `BUILD-INFO.baseCommit=d27299665`、pod 内四处符号全命中）、令牌已进 `platform-secrets`、platform 已滚（15s）
+      ——带真令牌打线上 3100 仍 `401 {"error":"Authentication required"}`。
+      **原因**：3100 由网关持有、`server.js` 是它的 cell 子进程；网关兜底 `resolveUser` 无身份即 401
+      ⇒ 门做在 cell 上，runner 到不了。两臂对照：pod 内直连三个 cell 端口带同一令牌**全部 200 并各返回自己的舰队**
+      ⇒ cell 门是好的。所以「再配一次 env」永远修不好这条，必须补 4.3/4.4。
+      **另一条同日实测**：全 pod 17 份 `fleets.db` 里 `carrier='runner'` 只有 2 条（都在 cell
+      `1da519d4c1c0bf89`、owner `aloadtree@gmail.com`），且两个舰队 state 都是 archived ⇒
+      **今天没有任何活着的 runner 承载岗可以跑 4.2**，即使桥通了也验不了；4.5 同样要先真造一个活岗位。
+      口径：`fleets.db` 按 cell 分库，所以「转给谁的 cell」问的就是 `fleets.owner_email`，而这个坐标只有那个 cell 自己知道。
+
+- [x] 4.3 网关侧机器门：`/api/runner-fleet/*` 在 cell-proxy 兜底**之前**注册，`decide → 选 cell → proxyHttp`，
+      带 `machineHeaders(req, SECRET)`；未配置 503 / 错令牌 401，与 cell 侧同一判定语义（两份挂载、一份契约）。
+      **已落**（`gateway/runner-fleet-door.js` + `gateway/index.js` 的 `app.all(RUNNER_FLEET_PATH_RE, …)`，位置在
+      `dispatchToCell` 兜底之前、bot-relay 之后）。判据：`scripts/test-runner-fleet-door.mjs` 12/12
+      ——503/401/400/200 四态、owner 大小写不敏感、两个 owner 不落到同一台、**冷 cell 给 `null` 由 wire 去
+      `registry.ensure`（绝不回落别人的 cell）**、路径正则收 `/api/runner-fleet` 与其子路径且不收相似前缀、
+      以及三条接线钉（门在 catch-all 之前／门里真的调了判定函数／`machineHeaders` 剔 `x-forwarded-email` 但保留 bearer）。
+      **转发为什么不注入身份**：cell 的 `runnerFleetGate` 拒绝任何带 `x-forwarded-email` 的请求——带 bearer 又带身份
+      是「畸形」而不是「双重可信」。所以门只做机器认证，身份由 cell 自己的 `ctx.cellUserEmail` 定。
+
+- [x] 4.4 选路的 owner 来源：`fleet_list` 的 `inputSchema` 是空对象（无 `turn_token`）⇒ 只读面无法用回合令牌反查，
+      网关必须先知道「转给谁的 cell」。
+      **已落，且比原设想更省**：卫星 host 早已把 row header 变成**每请求**的保留参数（`__fleetBridge`），
+      所以 owner 走同一条路——row 带 `x-fleet-bridge-owner` → host 注入 `owner` → child 用
+      `bridgeHeaders()` 统一出站成 `x-fleet-owner`（两个 child 一处实现，不各写一份）。
+      来源只有一个：`inputRequestOwnerOf(descriptor, config)`（`deployer_email` → 部署级 env 兜底），与结构输入面同源。
+      **共享 patch 的处理**：一条 patch 服务整包成员，所以只取「全体成员一致的 owner」；混合 owner 一律传 `""`
+      ⇒ 门回 400 并留一行 warn（宁可报错，也不拿某一个人的名字替所有人签字——那是「借名」）。
+      判据：`rows: the owner rides as a header…`、`rows: a shared pack patch names an owner only when every member agrees`、
+      以及三跳实测里 `seen[0].owner === "owner-a@example.com"`（cell lane 仍 `null`，字节上与改动前一致）。
+      **红证**：把 `bridgeHeaders` 里 owner 那一行改成 `false && …` ⇒ wiring 用例当场倒（14 pass / 1 fail），还原后 15/15。
+
+- [x] 4.5 把 `scripts/test-runner-fleet-bridge.mjs` 扩到「经网关」这条真实路径的一半——**门这一侧已可测，端到端仍欠**：
+      门用自己的契约套件覆盖（4.3），探针改成「400 owner-required = 门活着」并有 401/503/其他 400 三条反向判据
+      （`boot: a bearer-valid but owner-less door counts as alive`、`probe: 401/503 仍然是失败`）。
+      剩下的那一半（真 pod → 真网关 → 真 cell 的 `fleet_list` 非空）需要出片 + 一个活着的 runner 承载岗，
+      与 4.2 是同一个阻塞条件，未做。
