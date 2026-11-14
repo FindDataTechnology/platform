@@ -1,0 +1,43 @@
+# Tasks: fix-lane-mcp-session-header
+
+## 1. 证据（已完成）
+
+- [x] 1.1 现象：经车道 `initialize` 200，`tools/call` 400 `{"code":-32600,"message":"Bad Request: Missing session ID"}`
+- [x] 1.2 对照：同一枚票直连 `wire` ClusterIP，`initialize` 响应头 `mcp-session-id` **PRESENT**；
+      经车道 **ABSENT** ⇒ 差异在车道，不在线侧、不在凭据
+- [x] 1.3 读码定因：请求头只钉 `content-type`/`accept`/`authorization`；响应头只回抄
+      `x-fd-line`/`content-type` ⇒ `mcp-session-id` 两个方向都丢
+
+## 2. 实现
+
+- [x] 2.1 `gateway/line-proxy.js` 增加两份白名单：上行 `mcp-session-id`/`mcp-protocol-version`/
+      `last-event-id`，下行 `mcp-session-id`/`mcp-protocol-version`；构造请求头与回抄响应头各接一处
+- [x] 2.2 SSE 分支补 `outcome:"ok"` 日志（该分支原先 `res.end()` 前不记录）
+- [x] 2.3 保持「不整体透传」：`cookie`/`x-forwarded-*`/网关身份头一律不转发
+
+## 3. 验证
+
+- [x] 3.1 新增用例：假上游在 `initialize` 上发 `mcp-session-id` + 漂移检测（下行必须出现）
+- [x] 3.2 新增用例：调用方带 `mcp-session-id` 与 `cookie`，断言上游收到前者、收不到后者
+- [x] 3.3 回归：既有车道用例全绿（换票 / 跨线 401 / 无票 401 / `503 upstream_unresolved` /
+      `502 upstream_error` / SSE 不缓冲）
+- [x] 3.4 `openspec validate fix-lane-mcp-session-header --strict` exit=0
+
+> 红绿两臂（`scripts/test-line-proxy.mjs`，24 条）：
+> 改后 **24 pass / 0 fail**；把 `gateway/line-proxy.js` 换回 `HEAD` 那版再跑
+> **21 pass / 3 fail**，失败的正好是 3.1/3.2 新增的三条（下行会话头、上行会话头与 cookie 排除、
+> SSE 会话头 + 流式 `ok` 日志）。既有 21 条两臂都绿 ⇒ 判据指向的确实是这次加的那两个方向，
+> 不是别的什么东西顺手变红。
+
+## 4. 上产与线上复验
+
+- [ ] 4.1 平台滚片后，在 pod 内按「真判据」复测：经车道 `initialize` → 记下 `mcp-session-id`
+      → `tools/call`（`wire_datasets_list` / `lex_me`），期望返回真数据而不是 400
+- [ ] 4.2 复测跨线票仍 401、无票仍 401（修头不能把拒绝面带歪）
+
+## 5. 已知边界
+
+- 线侧 `/mcp` 门是 presence-only（垃圾 bearer 也 200），所以**只有 `tools/call` 返回真数据**
+  才算通车；`initialize` 200 在任何一版都证明不了什么。
+- 本变更只修转发面。若某条线的 MCP 实现是 stateless（不发 `mcp-session-id`），
+  它照旧工作——白名单是「有则转发」。

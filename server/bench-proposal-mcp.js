@@ -38,12 +38,30 @@ console.log = (...args) => console.error(...args);
 //: 写成一句「凭据不是专家」会把机器面的岗位引去申请权限，而该改的是 source。
 const PROPOSAL_MODE = String(process.env.BENCH_PROPOSAL_MODE || "session").trim() || "session";
 
+//: 机器面下进程自己就带着 BENCH_FLEET_REF（envRefs 转发）——工具描述把它**原样报出来**，
+//: 岗位不再需要从「fleet:<fleet_id>/<post_id>」这种占位写法里猜自己是谁
+//: （task 3.3：提示词里只有 {{fleetContext}}，岗位不知道自己的 fleet_id）。
+//: 在役舰队的 persona 是建队时浇铸的、改不到，所以这句话必须长在工具描述里——
+//: 它随镜像出片就到达所有挂这个面的岗位，不依赖任何舰队重建。
+const MACHINE_REF = String(process.env.BENCH_FLEET_REF || "").trim();
+const MACHINE_PREFIX = MACHINE_REF ? `fleet:${MACHINE_REF}/` : "fleet:<your fleet_ref>/";
+
 const FORBIDDEN_CLAUSE =
   PROPOSAL_MODE === "machine"
-    ? "403 means your source is not this token's own registration (it must start " +
-      "with `fleet:<your fleet_ref>/`) or that registration was revoked — fix the " +
+    ? `403 means your source is not this token's own registration (it must start ` +
+      `with \`${MACHINE_PREFIX}\`) or that registration was revoked — fix the ` +
       "source, do not ask for more domain scope."
     : "403 means the credential is not an expert of this domain.";
+
+const SOURCE_CLAUSE =
+  PROPOSAL_MODE === "machine"
+    ? `Stable submitter identity — in this process it MUST be exactly ` +
+      `\`${MACHINE_PREFIX}<post_id>\` (your fleet_id is this process's BENCH_FLEET_REF` +
+      `${MACHINE_REF ? `, currently \`${MACHINE_REF}\`` : ", which is not set here"}; ` +
+      "a source that doesn't match is refused locally and NO request is sent — the fix " +
+      "is to correct the source, never to retry). Required: it is half of the idempotency key."
+    : "Stable submitter identity across rounds — 'fleet:<fleet_id>/<post_id>' " +
+      "from your identity line. Required: it is half of the idempotency key.";
 
 const TOOL = {
   name: "bench_proposal_submit",
@@ -85,9 +103,7 @@ const TOOL = {
       },
       source: {
         type: "string",
-        description:
-          "Stable submitter identity across rounds — 'fleet:<fleet_id>/<post_id>' " +
-          "from your identity line. Required: it is half of the idempotency key.",
+        description: SOURCE_CLAUSE,
       },
       submitted_by: {
         type: "string",

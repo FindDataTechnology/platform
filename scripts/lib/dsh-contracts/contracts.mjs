@@ -232,7 +232,13 @@ export function ensureScratchTree({ fresh = false } = {}) {
   for (const f of MATRIX_FILES) copyFileSync(join(MATRIX_DIR, f), join(tree, f));
   if (existsSync(MATRIX_SAMPLE_DIR)) cpSync(MATRIX_SAMPLE_DIR, join(tree, "samples"), { recursive: true });
   console.log(`[dsh-contracts] scratch tree ${key}: npm ci from dsh-matrix (a few minutes on a cold cache)…`);
-  const res = spawnSync("npm", ["ci", "--prefix", tree], { stdio: "inherit" });
+  // `cwd`, not `--prefix`: npm 11.20.0 fails on an ABSOLUTE prefix — it reads the
+  // prefix dir as a root package named after its basename and reports
+  // `Missing: <basename>@0.0.0 from lock file`, which reads like a corrupt lock.
+  // `tree` here is always absolute (CACHE_ROOT is derived from REPO_ROOT), so this
+  // was a cold-cache-only red: a warm actions/cache hit returns above and never
+  // reaches this line (ci.yml's dsh-contracts job caches this tree).
+  const res = spawnSync("npm", ["ci"], { cwd: tree, stdio: "inherit" });
   if (res.error) throw res.error;
   if (res.status !== 0) throw new Error(`npm ci for the scratch tree failed (status ${res.status})`);
   // The scratch tree mirrors what ships: pruned to the same shape as /opt/dsh
