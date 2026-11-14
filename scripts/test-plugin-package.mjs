@@ -33,6 +33,7 @@ import {
   validateProjectionBoundary,
 } from "../server/pack-projection.js";
 import { writePluginPackage } from "../server/plugin-package-write.js";
+import { zipPluginPackage } from "../server/offline-bundle.js";
 
 const PKG_ROOT = path.resolve(import.meta.dirname, "..");
 const tmp = mkdtempSync(path.join(tmpdir(), "plugin-package-"));
@@ -258,6 +259,28 @@ test("a skill directory collision fails and names both skills", () => {
     assert.match(err.message, /'desk'/);
     return true;
   });
+});
+
+// ── 容器层确定性 ─────────────────────────────────────────────────────────
+//
+// The Map comparison above proves the generator is deterministic. This proves the
+// ARTIFACT is: JSZip stamps every entry with the current time unless told
+// otherwise, so an identical file set can still produce different bytes.
+
+test("two zips over the same files are byte-identical", async () => {
+  const { files } = exportPackage();
+  const a = await zipPluginPackage(files, { packId: "crm-desk-suite", version: 3 });
+  const b = await zipPluginPackage(files, { packId: "crm-desk-suite", version: 3 });
+  assert.equal(Buffer.from(a).toString("base64"), Buffer.from(b).toString("base64"));
+});
+
+test("the zip carries every package file and nothing else", async () => {
+  const JSZip = (await import("jszip")).default;
+  const { files } = exportPackage();
+  const buffer = await zipPluginPackage(files, { packId: "p", version: 1 });
+  const zip = await JSZip.loadAsync(Buffer.from(buffer));
+  const entries = Object.keys(zip.files).filter((name) => !zip.files[name].dir).sort();
+  assert.deepEqual(entries, Object.keys(files).sort());
 });
 
 // ── 落盘：不产生半成品 ───────────────────────────────────────────────────
