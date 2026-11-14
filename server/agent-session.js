@@ -7,6 +7,7 @@ import * as chatHistory from "../chat-history.js";
 import { runA2aTurn, resolveGatewayCredential, outboundDelegationDepth } from "./a2a-client.js";
 import * as catalog from "../catalog.js";
 import * as dshProfile from "../dsh-profile.js";
+import { createCatalogRestartRetry } from "../lib/catalog-restart-retry.js";
 import path from "node:path";
 import fs, { constants as fsConstants } from "node:fs/promises";
 
@@ -556,6 +557,9 @@ async function syncCatalogAgentPresets() {
     }
   }
   if (!result.changed) return result;
+  // A new catalog change is a new delivery attempt: the previous episode's
+  // budget must not starve it.
+  catalogRestartRetry.reset();
   ctx.catalogPresetRestartPending = true;
   // Already INSIDE an exclusive mutation (a custom-preset CRUD route awaiting
   // this sync from its own serialized section)? The restart must run inline —
@@ -564,6 +568,47 @@ async function syncCatalogAgentPresets() {
   const restarting = flushCatalogPresetRestart({ inline: ctx.runtimeApplying?.() === true });
   if (restarting) await restarting;
   return result;
+}
+
+// A parked roster restart must CONVERGE (fix-catalog-preset-roster-convergence).
+// Waiting solely for the next ready/idle transition is not enough: two deferred
+// restarts can collide (measured 2026-11-14 — the skills-patch restart spawning
+// generation N vs this one), the loser parks, and the child that DID spawn
+// carries the stale roster, so a catalog agent that exists on disk never appears
+// in the runtime; getAgentPresets() then answers [] and every switch fails with
+// "No agent modes are available in this deployment", built-in standard included.
+// The bound/reset rules live in lib/catalog-restart-retry.js so they are tested
+// without a runtime (scripts/test-catalog-restart-retry.mjs).
+const catalogRestartRetry = createCatalogRestartRetry({
+  setTimer: (fn, ms) => {
+    const handle = setTimeout(fn, ms);
+    handle.unref?.();
+    return handle;
+  },
+  clearTimer: (handle) => clearTimeout(handle),
+  onRetry: () => {
+    if (!ctx.catalogPresetRestartPending) return;
+    const inflight = flushCatalogPresetRestart();
+    if (inflight) inflight.catch(() => {});
+  },
+  onExhausted: ({ attempts, max }) => {
+    console.warn(
+      `[dsh] catalog preset roster still undelivered after ${attempts}/${max} attempt(s)` +
+        ` (${dshProfile.catalogPresetDefinitions().map((d) => d.id).join(", ") || "none"});` +
+        " waiting for the next runtime transition",
+    );
+  },
+});
+
+// The roster we wrote is delivered only if the child that just spawned lists it.
+// `getAgentPresets()` returns [] while the bridge is not ready, so an empty
+// roster after a restart means "not delivered", never "delivered nothing".
+function catalogRosterUndelivered() {
+  const got = new Set((ctx.presetRoster ?? []).map((p) => p.id));
+  return dshProfile
+    .catalogPresetDefinitions()
+    .map((d) => d.id)
+    .filter((id) => !got.has(id));
 }
 
 // Deliver a pending roster rewrite when the runtime can take it: bridge ready
@@ -601,15 +646,24 @@ function flushCatalogPresetRestart({ inline = false } = {}) {
     let delivered = false;
     try {
       await ctx.dshBridge.restart({});
-      delivered = true;
       await getAgentPresets();
+      // A restart that returns is not a delivery: the child composes its roster
+      // from the overlay it read at spawn, so a restart onto a stale file (the
+      // collision case) must be retried rather than counted as done.
+      const undelivered = catalogRosterUndelivered();
+      if (undelivered.length) {
+        throw new Error(`roster missing ${undelivered.join(", ")} after restart`);
+      }
+      delivered = true;
+      catalogRestartRetry.noteSuccess();
       console.log(`[dsh] runtime restarted for ${dshProfile.catalogPresetDefinitions().length} catalog agent preset(s)`);
     } catch (err) {
-      // The rewrite outlives the child on disk: the next ready/idle transition
-      // retries rather than leaving the roster stale for the cell's lifetime.
-      // Never from here — a retry loop on a failing restart would spin.
+      // The rewrite outlives the child on disk, so the next transition retries;
+      // we also retry on our own clock (bounded — a tight loop would spin), so a
+      // cell with no further ready/idle transition still converges.
       ctx.catalogPresetRestartPending = true;
       console.warn(`[dsh] catalog agent preset restart failed: ${err.message}`);
+      catalogRestartRetry.noteFailure();
     } finally {
       release();
       // bridge.ready fired while the reservation was held, so its drain parked
