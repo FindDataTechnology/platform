@@ -18,7 +18,7 @@
 ## 4. 交接
 
 - [ ] 4.1 记录在案但不处理：其它手动入口（`trigger:"manual"` 任务）不在 `reconcileFleet` 扫掠范围，需各自举证
-- [ ] 4.2 随下一次出片上产（本变更小、且被拒的调用今天 100% 失败）
+- [x] 4.2 已上产：镜像 `sha-bb912d4`（digest `sha256:73c2119e…`），快照 base `9fa2f7cf`；`image` run 成功。四件引用同片、`fd-image-coherence-gate.py` 一致；镜像内 `dispatchTargetRunnable` 在 `server/routes/fleets.js:244`、Guard 6 在派发路由第 1324 行；外部 `/api/config` 与 `/` 均 200；会议录音（401 非 404）、团队目录、voice、teamDir 全在片里。
 
 ## 实测记录（2026-11-14）
 
