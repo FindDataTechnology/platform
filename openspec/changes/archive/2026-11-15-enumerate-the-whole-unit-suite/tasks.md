@@ -44,6 +44,7 @@
 ## 6. 验收
 
 - [x] 6.1 `openspec validate enumerate-the-whole-unit-suite --strict` exit=0
-- [ ] 6.2 推送 main 并在镜像发一轮 CI：新文件数进 8 片、`--check-split 8` 绿、e2e 预算闸不假红
-- [ ] 6.3 归档（先备份 `openspec/specs/`），核对 `Totals` 与 delta 的 requirement 数一致（2 modified），
-  归档后 `openspec validate ci-pipeline --type spec --strict`
+- [x] 6.2 推送 main 并在镜像发一轮 CI（run 43637301859，11/11 job 全绿）：8 片各报 87–88/700 个文件
+  （700 = 701 全集 − 1 个 workspace-only），`--check-split 8` 严格划分、e2e 预算闸照常判
+- [x] 6.3 归档（先备份 `/tmp/openspec-backup-20261115-…`）：`Totals: + 0, ~ 2, - 0, → 0` 与 delta 的
+  两个 requirement 一致；归档后 `openspec validate ci-pipeline --type spec --strict` 有效
