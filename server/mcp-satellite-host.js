@@ -113,17 +113,29 @@ export function createMcpSatelliteHost({ satellites = [], host = "127.0.0.1", po
   }
 
   // Per-request bridge coordinates (add-fleet-bridge-endpoint-for-agent-runner
-  // 2.1). Same rule as the identity above, for the same reason: this host serves
-  // one child per cell, so the child cannot hold a per-caller secret in its own
-  // env — the satellite-sharing audit fails the build when a shareable satellite
-  // reads a secret-shaped env. The runner's row carries the mount base + its
-  // bearer in headers, they arrive here, and the reserved key is stripped from
-  // whatever the model supplied before being written back.
+  // 2.1, owner added by 4.4). Same rule as the identity above, for the same
+  // reason: this host serves one child per cell, so the child cannot hold a
+  // per-caller secret in its own env — the satellite-sharing audit fails the
+  // build when a shareable satellite reads a secret-shaped env. The runner's row
+  // carries the mount base, its bearer and the owner in headers, they arrive
+  // here, and the reserved key is stripped from whatever the model supplied
+  // before being written back.
+  //
+  // The owner is what makes one shared child correct for many homes: the row is
+  // built per agent (manager.js `#withFleetBridge`), so `x-fleet-bridge-owner`
+  // names whose fleets this caller may read, and the gateway picks THAT owner's
+  // cell. Without it a single child would answer every home with whichever cell
+  // happened to be first — one owner's report landing in another's ledger.
   function fleetBridgeFromHeaders(headers = {}) {
     const base = headers["x-fleet-bridge-base"];
     if (!base) return null;
     const token = headers["x-fleet-bridge-token"];
-    return { base: String(base), ...(token ? { token: String(token) } : {}) };
+    const owner = headers["x-fleet-bridge-owner"];
+    return {
+      base: String(base),
+      ...(token ? { token: String(token) } : {}),
+      ...(owner ? { owner: String(owner).trim().toLowerCase() } : {}),
+    };
   }
 
   function buildEndpoint(name, fleetIdentity = null, fleetBridge = null) {

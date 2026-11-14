@@ -48,6 +48,69 @@
       cell 的 patch（`config.env` 而非 `envRefs`，凭据随 pack 走＝pass 面变大，需另一条卫生约束）；
       ③ 承认「平台只有一支舰队做 bench 活」并把该前提写死在这里（一旦不成立就必须回到 ①/②）。
       **不要**为了「先把面接上」直接加 envRefs 了事——那会得到一个看起来通了、实则身份混在一起的闭环。
+      **同日更硬的一条（2026-11-14 只读核对）**：`platform-secrets.BENCH_FLEET_TOKEN` 绑定的
+      `fleet_1794335712751_wfa3ww` **在平台里根本不存在**。活实例只有 cheap `fd-prod/platform` 与
+      `fd-prod/platform-demo`（`default/platform` 是 0 副本僵尸，镜像 `platform:llm`；
+      cheap9/xinru/tencent/zihan 都没有 platform）。prod 的 `fleets` 表**只有 2 行**：
+      `fleet_1793217635742_ackgfv`（政策盯梢集群·试跑）、`fleet_1793273000315_p8pz18`（工单分诊集群·试跑），
+      各 2 名成员；demo 的 `fleets` **0 行**。把 `fleets.db` 13 张表的所有文本列按子串
+      `1794335712751` 穷举搜一遍 → **0 命中**（含 `fleet_row_audit`：那支舰队没有删除记录）。
+      而知验台侧，提案里出现过的 fleet_ref 只有两个：`fleet_1794335712751_wfa3ww`（13 行，11-11→11-14）
+      与 `credential-probe`（1 行，11-07）。
+      ⇒ **知验台登记的是一支幽灵舰队**：登记在库、机器面认它、13 条提案署名给它，而平台侧没有任何
+      活舰队对应。所以 §6.3/§6.4 的「同一片跑通」在**机制**上是真的（六个机器面 + 四行证据），
+      在**业务**上是空转——舰队那头没有人。接线的第一步因此不是「加 envRefs」，而是
+      **先决定哪一支真实舰队持有 bench 活**：把知验台登记指到 `..._ackgfv` 或 `..._p8pz18`
+      （新建一条 `kind=fleet` 登记、签发一枚新凭据——现有那条是原地升级过的幽灵，别在它上面续），
+      或在平台里重建那支舰队。这一步要产品判断（哪支舰队该看工单），不是工程能替的。
+      **同笔落成一道可复跑的判据（2026-11-14）**：`scripts/check-bench-fleet-binding.mjs`（只读；
+      17 条测试 + `--self-test` 五档）。它把两面摆在一起判——A 面用 `BENCH_FLEET_TOKEN` 打
+      `GET /api/v1/distribution/<domain>/work-orders`，对端回的 `fleet_ref` 就是这枚凭据**被认证成**
+      的那支（不猜、不读配置）；B 面是平台 `fleets` 表（`--fleets-json -` 从 pod 喂进来，脚本不碰 k8s，
+      可离线复跑）。四档：`ok`（存在且跑过）／`ghost`（不存在）／`dormant`（存在但
+      iterations/reports/runs 全 0——把空转从幽灵换成哑壳）／`undetermined`（缺输入或对端不可达
+      ⇒ **exit 2，不许当通过**）。生产上实跑（真实凭据 + 真实库）拿到的就是那条红：
+      `✗ ghost: 凭据认证成 fleet_1794335712751_wfa3ww，而平台 fleets 里没有这一行`。
+      价值不在这一次读数，而在**接线之后能自己发现塌掉**：任何一侧的登记被换掉都会红，
+      不必等下一次人工盘点（同族于「登记只校验字符串，于是舰队不存在时整条链全绿」）。
+      ~~顺带查实一个缺口：`BENCH_PROPOSAL_DOMAIN` 在 `platform-secrets` 里没有这个键~~
+      **（这条是我判错了，收回）**：它不在 Secret 里，是因为它是**部署清单的字面 env**；pod 内实测
+      `BENCH_URL=35` / `BENCH_PROPOSAL_DOMAIN=5`（`legal`）/ `BENCH_CONSUMER_TOKEN=47` /
+      `BENCH_FLEET_TOKEN=47` 四枚全在。教训与「按清单扫的闸看不见库里的地址」同族：**只查了 Secret
+      就断言「缺配置」**，而 refs 的取值面还有一个 `process.env`。
+
+      **同日订正：上面「平台里没有活舰队／两支真实舰队都零轮次」读的是错的库。** 平台是「每 cell
+      一个数据目录」（`paths.js` 的 `storeDir` 由 `PLATFORM_DATA_DIR` 决定），舰队住在
+      `/data/cells/<cell>/data/data/fleets.db`；`/data/data/fleets.db` 是**主进程自己**那个库。
+      同一时刻实测：全局 2 行，16 个 cell 合计 **86 支 / `member_reports` 2513 / `fleet_runs` 7207**。
+      「没有活舰队」只对那枚 id 成立，对平台不成立——错的方向还恰好是「看起来很严格」。
+      **幽灵 id 的来历**：历史 source 里带着 `m_1794335712751_10rte4` / `m_…_ik4sum` 这样的岗位 id
+      ⇒ 它当时**确实是**一支有两个岗位的舰队，只是活在**一个如今已不存在的 cell** 里（cell 目录随
+      pod 重建换 hash；文档记过 48 个 cell 的时期，现在 16 个）。所以不是笔误，是**身份没跟着实体走**
+      ——这正是这道闸要长期盯的形态，不是一次性的核对。
+      **真实持有者已查明**：`fleet_1793422472811_i28xac`（本体建设舰队，active，10-31 建，cell
+      `1da519d4c1c0bf89`，`source_template` 指 `YT87-2Axuu49I123zVYyhA v2`＝4.1 点名的那份 pack，
+      `default_model=deepseek-v4.1-flash`）：五个日更岗位（盘账 03:10 / 建模 03:40 / 校验 04:10 /
+      提案 04:40 / 主编 05:10 CST）＋常务岗，**120 报数 / 215 轮 / 365 回合**，最近一跑 11-14 13:25Z
+      ok。`声明提案员`（`ob-deployer`）的提示词里**就在调 `bench_proposal_submit`**。
+      **决定性的那一条**：strict 打开后 `resolve_submitter('fleet:fleet_1793422472811_i28xac/…')`
+      返回 `unregistered`（会被拒），而唯一拿到 `ok` 的是幽灵 ⇒ 我那笔 strict 挡住的是**唯一真正会
+      产出提案的舰队**。
+      **已处置（2026-11-14）**：`register_fleet.py --fleet-ref fleet_1793422472811_i28xac --name
+      ontology-fleet-i28xac --domains legal --token-env NEW_FLEET_TOKEN --apply`（新登记 id=3；新
+      `lbc_` 令牌在 pod 内生成，明文没有过一次命令行或输出），令牌写入
+      `platform-secrets.BENCH_FLEET_TOKEN`（23→23 个键，未丢键）；复验 `resolve_submitter` 由
+      `unregistered` → `ok`，绑定闸由 `ghost`（exit 1）→ `ok`（exit 0）。
+      旧登记 id=2 `ontology-fleet-win` **保留未吊销**：13 条历史 source 的解释在它身上，吊销会让重算
+      判定翻成 `revoked`；退役条件＝per-fleet 令牌作用域（本条目开头 ①/②）落地、且确认无任何写者
+      再用那枚 id。
+      **闭环仍然空转，而根因不在两头任何一侧**：`user_line_credentials` 里 `wire-customer`（`ob-*`
+      五岗唯一的取数面，`mcp.json` 的 `wire-ops` 用它）自 **2026-11-10 06:44 起 `stale=1`**（同日
+      `lex` 是 11-14 14:58 刚刷新的），而 `line-credentials.js` 的 `liveToken()` 对 stale 行直接返回
+      `null` ⇒ 那个 MCP 子进程拿不到凭据 ⇒ 盘账员报「wire 四读面在本聚焦模式确认缺位」⇒ 建模师空批
+      ⇒ 提案员零提交（其报数原文：「bench_proposal_submit 出口在工具面但保持零调用」）。恢复是
+      **浏览器重授权**（ID-token 线、PKCE silent），只能由 `aloadtree@gmail.com` 本人做——这是 §5
+      验收与 4.x 接线之前唯一的人工前置，不是工程能替的。
 
 ## 4. 测试（`scripts/test-bench-ops-client.mjs`，`node --test`）
 

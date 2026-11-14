@@ -351,8 +351,74 @@ test("a manual refresh after a scheduled one clears the fingerprint, so the next
   assert.deepEqual(fake.toolCalls(), ["data_stats", "read_series"]);
 });
 
-test("a failed refresh keeps the data, marks stale with a reason, and backs off", async () => {
-  const { resource, binding } = scaffold();
+test("the gate cannot park a binding forever: past the bound a tick reads anyway", async () => {
+  // openspec: fix-binding-gate-permanent-park. The gate trusts `data_stats`, a
+  // signal the source controls; a source that stops updating it (or serves a
+  // cached constant) used to park the chart forever with nothing in the timeline
+  // but "skipped". Measured 2026-11-14 in e2e: the chart stayed at 30 periods
+  // while the source had 31.
+  const { binding } = scaffold();
+  await refresh.refreshBinding(binding.id, { trigger: "scheduled" }); // establishes the fingerprint
+  assert.ok(db.getChartBinding(binding.id).gateFingerprint);
+
+  // Age the last successful read past the bound, one hour for this test.
+  process.env.CHART_GATE_MAX_PARK_HOURS = "1";
+  try {
+    db.updateChartBinding(
+      binding.id,
+      { lastOkAt: new Date(Date.now() - 2 * 3600 * 1000).toISOString() },
+      new Date().toISOString(),
+    );
+    fake.resetCalls();
+    const tick = await refresh.refreshBinding(binding.id, { trigger: "scheduled" });
+    assert.notEqual(tick.outcome, "skipped_fresh", "past the bound the gate must not skip");
+    assert.deepEqual(fake.toolCalls(), ["data_stats", "read_series"], "the series is read even though the signal did not move");
+    const row = db.listChartRefreshes(binding.id).items[0];
+    assert.match(String(row.gate), /^bypassed:2h$/, "the tick says it bypassed the gate, and how long the park was");
+  } finally {
+    delete process.env.CHART_GATE_MAX_PARK_HOURS;
+  }
+});
+
+test("a binding with no successful read on record is never parked", async () => {
+  // The gate must not be able to stop the FIRST read: no `lastOkAt` means there
+  // is no age to compare, which counts as past the bound.
+  const { binding } = scaffold();
+  await refresh.refreshBinding(binding.id, { trigger: "scheduled" });
+  const fingerprint = db.getChartBinding(binding.id).gateFingerprint;
+  assert.ok(fingerprint);
+  db.updateChartBinding(binding.id, { lastOkAt: null }, new Date().toISOString());
+
+  fake.resetCalls();
+  const tick = await refresh.refreshBinding(binding.id, { trigger: "scheduled" });
+  assert.notEqual(tick.outcome, "skipped_fresh");
+  assert.deepEqual(fake.toolCalls(), ["data_stats", "read_series"]);
+  assert.match(String(db.listChartRefreshes(binding.id).items[0].gate), /^bypassed:/);
+});
+
+test("the bound cannot be switched off by configuration", async () => {
+  // 0 / negative / garbage would mean "no bound", i.e. the defect. They fall back
+  // to the default instead, so `CHART_GATE_MAX_PARK_HOURS=0` parks nothing and
+  // unparks nothing.
+  const { binding } = scaffold();
+  await refresh.refreshBinding(binding.id, { trigger: "scheduled" });
+  process.env.CHART_GATE_MAX_PARK_HOURS = "0";
+  try {
+    db.updateChartBinding(
+      binding.id,
+      { lastOkAt: new Date(Date.now() - 2 * 3600 * 1000).toISOString() },
+      new Date().toISOString(),
+    );
+    fake.resetCalls();
+    const tick = await refresh.refreshBinding(binding.id, { trigger: "scheduled" });
+    assert.equal(tick.outcome, "skipped_fresh", "2h is still inside the 24h default");
+    assert.deepEqual(fake.toolCalls(), ["data_stats"]);
+  } finally {
+    delete process.env.CHART_GATE_MAX_PARK_HOURS;
+  }
+});
+
+test("a failed refresh keeps the data, marks stale with a reason, and backs off", async () => {  const { resource, binding } = scaffold();
   await refresh.refreshBinding(binding.id, { trigger: "manual" });
   const good = db.getResource(resource.id);
   const pointCount = db.listSeriesPoints(binding.id).length;

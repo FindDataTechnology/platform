@@ -11,9 +11,28 @@ import { Pencil, Trash2, Lock, Unlock, Globe, ListPlus, RotateCcw } from "lucide
 import { Button } from "@/components/ui/button";
 import { TestConnectionButton } from "./TestConnectionButton";
 import { SyncModelsButton } from "./SyncModelsButton";
-import { ModelList } from "./ModelList";
+import { ModelList, relativeTime } from "./ModelList";
 import { ModelListEditor } from "./ModelListEditor";
 import { updateProvider, clearOverride, type LlmProvider } from "@platform/core";
+
+// 探测年龄摘要（ciyuan-roster-refresh：探测年龄 MUST 可见）。
+// 用**最新**的 probedAt 当「上次探测」：它一旦早于 7 天，说明整批判定都已经过期
+// （部分条目更旧的情形由逐条徽标的 tooltip 承担）。从未探测时给 null，别写成「0 天前」。
+const STALE_AFTER_MS = 7 * 24 * 3600 * 1000;
+function discoverySummary(discovery: LlmProvider["discovery"]) {
+  const entries = Object.values(discovery ?? {});
+  if (entries.length === 0) return null;
+  const times = entries
+    .map((e) => Date.parse(String(e?.probedAt ?? "")))
+    .filter((t) => Number.isFinite(t));
+  const newest = times.length ? Math.max(...times) : null;
+  return {
+    total: entries.length,
+    unavailable: entries.filter((e) => e?.status !== "serving").length,
+    newest,
+    stale: newest !== null && Date.now() - newest > STALE_AFTER_MS,
+  };
+}
 
 interface Props {
   provider: LlmProvider;
@@ -23,20 +42,9 @@ interface Props {
   onModelsChanged: () => void;
 }
 
-function relativeTime(iso?: string) {
-  if (!iso) return "";
-  const ms = Date.now() - new Date(iso).getTime();
-  if (Number.isNaN(ms)) return "";
-  const mins = Math.round(ms / 60000);
-  if (mins < 1) return "just now";
-  if (mins < 60) return `${mins}m ago`;
-  const hrs = Math.round(mins / 60);
-  if (hrs < 24) return `${hrs}d ago`;
-  return `${Math.round(hrs / 24)}d ago`;
-}
-
 export function ProviderCard({ provider, isAdmin, onEdit, onDelete, onModelsChanged }: Props) {
   const { t } = useTranslation();
+  const disc = discoverySummary(provider.discovery);
   const reserved = Boolean(provider.reserved);
   const [editingModels, setEditingModels] = useState(false);
   const [overrideUrl, setOverrideUrl] = useState(provider.override?.baseUrl ?? "");
@@ -164,6 +172,26 @@ export function ProviderCard({ provider, isAdmin, onEdit, onDelete, onModelsChan
             providerId={provider.id}
             onDone={onModelsChanged}
           />
+        )}
+        {disc && (
+          <span
+            className={disc.stale ? "text-xs text-warning" : "text-xs text-muted-foreground"}
+            data-testid="llm-discovery-age"
+            data-stale={disc.stale ? "true" : "false"}
+            data-unavailable={disc.unavailable}
+            title={
+              disc.stale
+                ? t("modelsPage.discoveryStaleHint", "判定会过期：超过 7 天的状态不代表现在还能调用")
+                : undefined
+            }
+          >
+            {disc.newest === null
+              ? t("modelsPage.discoveryNever", "从未探测")
+              : `${t("modelsPage.discoveryAge", "上次探测")} ${relativeTime(new Date(disc.newest).toISOString())}`}
+            {disc.unavailable > 0 &&
+              ` · ${disc.unavailable}/${disc.total} ${t("modelsPage.discoveryUnavailable", "不可用")}`}
+            {disc.stale && ` · ${t("modelsPage.discoveryStale", "可能已过期")}`}
+          </span>
         )}
       </div>
 
