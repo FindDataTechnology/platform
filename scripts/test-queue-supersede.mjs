@@ -28,7 +28,19 @@ async function freshEngine() {
     broadcast: () => {}, runTurn: () => new Promise(() => {}), isBusy: () => false,
   });
   await init();
-  fs.rmSync(process.env.CRON_STORAGE_PATH, { recursive: true, force: true });
+  // Deleting the storage directory while the engine still writes jobs.json makes
+  // rmSync's final rmdir hit ENOTEMPTY: the file reappears between the walk and
+  // the remove (measured 2026-11-14: 3/10 runs red, always here, on whichever
+  // case ran first). Two things matter here, and only the second is load-bearing:
+  //   - drain the write chain first (what `whenTasksPersisted` is for: wait for
+  //     the producer's persistence instead of racing it) — alone it is NOT
+  //     sufficient, a writer can still start after the drain (measured 2/12 red);
+  //   - let rm retry the rmdir while that writer finishes — this is what makes
+  //     it reliable (measured 12/12, then 12/12 again).
+  // Nothing here masks a product defect: saves are deliberately asynchronous and
+  // serialized, and only this test deletes the directory the engine writes to.
+  await engine.whenTasksPersisted();
+  fs.rmSync(process.env.CRON_STORAGE_PATH, { recursive: true, force: true, maxRetries: 10, retryDelay: 20 });
   await init();
 }
 
