@@ -26,8 +26,13 @@ import express from "express";
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "user-questions-host-"));
 process.env.DB_PATH = path.join(tmpRoot, "app.db");
 delete process.env.BOTS_ALLOW_TOOLS;
-// Short ask window so the expiry test runs in milliseconds.
-process.env.BOTS_ASK_WAIT_MS = "150";
+// A short ask window keeps the suite fast — but not so short that a loaded CI
+// runner can expire it between two deliveries. At 150ms the retry test
+// ("three unrecognized replies") lost the race on GitHub Actions: the window
+// expired after the second reply, the ask auto-cancelled, and the assertion
+// read answered.length === 1 where it expected 0. The window bounds how long a
+// human may take to answer, so three test replies must all fit inside it.
+process.env.BOTS_ASK_WAIT_MS = "3000";
 
 const db = await import("../db.js");
 const bots = await import("../server/bots.js");
@@ -297,8 +302,8 @@ test("wait-window expiry cancels the ask and the turn concludes normally", async
   answered.length = 0;
   const bot = await makeBot("ask-expiry");
   await deliver(bot, 7005, "帮我看下");
-  // No reply at all — the window (BOTS_ASK_WAIT_MS=150) expires.
-  await new Promise((r) => setTimeout(r, 260));
+  // No reply at all — the window (BOTS_ASK_WAIT_MS=3000) expires.
+  await new Promise((r) => setTimeout(r, 3300));
   assert.equal(answered.length, 1);
   assert.equal(answered[0].cancelled, true);
   assert.ok(sent.some((s) => s.text.includes("等待超时")), "expiry noticed in the chat");
