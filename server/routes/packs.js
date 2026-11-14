@@ -17,6 +17,7 @@ import { buildBundle, bundleFileName, fromBase64, readBundle, toBase64, zipPlugi
 import { validatePackManifest } from "../../lib/pack-manifest.js";
 import { packIdFromName } from "../../lib/pack-identity.js";
 import {
+  droppedSections,
   projectManifestToIR,
   toAgentPluginsPackage,
   validateProjectionBoundary,
@@ -171,7 +172,9 @@ export function registerPackRoutes(ctx) {
         }
         let built;
         try {
-          built = toAgentPluginsPackage(projectManifestToIR(manifest));
+          built = toAgentPluginsPackage(projectManifestToIR(manifest), {
+            dropped: droppedSections(manifest),
+          });
         } catch (err) {
           return res.status(400).json({ error: err.message, code: err.code });
         }

@@ -27,6 +27,7 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
+  droppedSections,
   projectManifestToIR,
   toAgentPluginsPackage,
   validateProjectionBoundary,
@@ -64,7 +65,7 @@ function manifest(overrides = {}) {
 function exportPackage(subject = manifest()) {
   const boundary = validateProjectionBoundary(subject);
   assert.deepEqual(boundary, [], "boundary refused the fixture");
-  return toAgentPluginsPackage(projectManifestToIR(subject));
+  return toAgentPluginsPackage(projectManifestToIR(subject), { dropped: droppedSections(subject) });
 }
 
 function filesToDisk(files, dir) {
@@ -310,12 +311,56 @@ test("the self-check goes red when a directory disagrees with plugin.json", () =
   assert.match(result.stdout, /skills\/renamed\/SKILL\.md: on disk but not declared/);
 });
 
-test("the self-check goes red on an executable entry", () => {
+test("a script under a skill is an asset: kept, disclosed, and the package still passes", () => {
+  const subject = manifest({
+    skills: [
+      {
+        name: "with-script",
+        description: "带脚本",
+        content: "# 主文件",
+        files: { "scripts/run.sh": "#!/bin/sh\necho hi\n" },
+      },
+    ],
+  });
+  const built = exportPackage(subject);
+  assert.ok("skills/with-script/scripts/run.sh" in built.files, "the asset was dropped");
+  assert.deepEqual(JSON.parse(built.files["plugin.json"])["x-finddata"].scriptFiles, [
+    "skills/with-script/scripts/run.sh",
+  ]);
+  assert.equal(runCheck(filesToDisk(built.files, scratch())).code, 0);
+});
+
+test("an undisclosed skill script is a violation", () => {
   const dir = filesToDisk(exportPackage().files, scratch());
   writeFileSync(path.join(dir, "skills/crm-desk-merchant/run.sh"), "echo hi\n");
   const result = runCheck(dir);
   assert.equal(result.code, 1);
-  assert.match(result.stdout, /executable entry/);
+  assert.match(result.stdout, /script asset not disclosed/);
+});
+
+test("a disclosure that names a missing file is a violation", () => {
+  const dir = filesToDisk(exportPackage().files, scratch());
+  const plugin = JSON.parse(readFileSync(path.join(dir, "plugin.json"), "utf8"));
+  plugin["x-finddata"].scriptFiles = ["skills/crm-desk-merchant/gone.sh"];
+  writeFileSync(path.join(dir, "plugin.json"), JSON.stringify(plugin, null, 2));
+  const result = runCheck(dir);
+  assert.equal(result.code, 1);
+  assert.match(result.stdout, /is listed but not present/);
+});
+
+test("a package-level script is still refused", () => {
+  const dir = filesToDisk(exportPackage().files, scratch());
+  writeFileSync(path.join(dir, "index.js"), "export default {};\n");
+  const result = runCheck(dir);
+  assert.equal(result.code, 1);
+  assert.match(result.stdout, /executable entry .* outside skills\//);
+});
+
+test("sections the IR drops are reported, not silently shipped", () => {
+  const built = exportPackage(manifest({ bots: [{ id: "b", name: "B" }] }));
+  const meta = JSON.parse(built.files["plugin.json"])["x-finddata"].notProjected;
+  assert.ok(meta.some((entry) => entry.field === "bots"), "a dropped section went unreported");
+  assert.match(built.files["NOT-PROJECTED.md"], /bots/);
 });
 
 test("the self-check goes red on an executable bit alone", () => {

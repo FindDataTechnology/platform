@@ -89,15 +89,23 @@ for (const name of declaredNames) {
 for (const name of onDisk) {
   if (!declaredNames.includes(name)) note(`skills/${name}/SKILL.md: on disk but not declared in plugin.json`);
 }
-for (const stray of files.filter((f) => f.startsWith("skills/") && !f.endsWith("/SKILL.md"))) {
-  note(`${stray}: only SKILL.md may live under skills/`);
+for (const stray of files.filter(
+  (f) => f.startsWith("skills/") && !f.includes("/SKILL.md") && f.split("/").length === 2,
+)) {
+  note(`${stray}: a file directly under skills/ belongs to no skill`);
 }
 
-// ── no executable entry ──────────────────────────────────────────────────
+// ── no package-level executable entry ────────────────────────────────────
+// A script under `skills/<name>/` is a skill asset: the platform's own script set
+// exists for the install report's DISCLOSURE, not for rejection, and refusing it
+// would refuse legal packs. Everywhere else a script file has no meaning in a
+// data-only package — there it is an entry point by position.
+const skillScripts = [];
 for (const rel of files) {
   const ext = rel.includes(".") ? rel.split(".").pop().toLowerCase() : "";
   if (SCRIPT_EXTENSIONS.has(ext)) {
-    note(`${rel}: executable entry ('.${ext}') — the format is data-only`);
+    if (rel.startsWith("skills/")) skillScripts.push(rel);
+    else note(`${rel}: executable entry ('.${ext}') outside skills/ — the format is data-only`);
     continue;
   }
   const absolute = path.join(root, rel);
@@ -115,6 +123,16 @@ for (const rel of files) {
       /* binary or unreadable as text: nothing to sniff */
     }
   }
+}
+
+// Disclosure both ways: every script asset is listed, and the list names nothing
+// that is not there. A list that only grew would stop describing the package.
+const disclosed = plugin?.["x-finddata"]?.scriptFiles ?? [];
+for (const rel of skillScripts) {
+  if (!disclosed.includes(rel)) note(`${rel}: script asset not disclosed in x-finddata.scriptFiles`);
+}
+for (const rel of disclosed) {
+  if (!skillScripts.includes(rel)) note(`x-finddata.scriptFiles: '${rel}' is listed but not present`);
 }
 
 // ── mcp.json naming ──────────────────────────────────────────────────────

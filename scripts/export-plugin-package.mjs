@@ -16,6 +16,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import {
+  droppedSections,
   projectManifestToIR,
   toAgentPluginsPackage,
   validateProjectionBoundary,
@@ -48,7 +49,7 @@ if (boundary.length > 0) {
 
 let built;
 try {
-  built = toAgentPluginsPackage(projectManifestToIR(manifest));
+  built = toAgentPluginsPackage(projectManifestToIR(manifest), { dropped: droppedSections(manifest) });
 } catch (err) {
   process.stderr.write(`error: ${err.message}\n`);
   process.exit(1);

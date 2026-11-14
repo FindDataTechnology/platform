@@ -286,6 +286,7 @@ export function droppedSections(manifest) {
 import { createHash } from "node:crypto";
 
 import { skillDirectoryName, slugFromName } from "../lib/pack-identity.js";
+import { isScriptFilePath } from "../lib/skill-files.js";
 
 const sha256 = (buf) => createHash("sha256").update(buf).digest("hex");
 
@@ -376,9 +377,10 @@ export function toDshBundle(ir) {
  * a user who installs the package and finds no roles must be able to read why.
  *
  * @param {object} ir  output of `projectManifestToIR`
+ * @param {{dropped?: string[]}} [options]  sections `droppedSections(manifest)` reported
  * @returns {{ files: Record<string,string>, packageName: string, notProjected: Array<{field: string, reason: string}> }}
  */
-export function toAgentPluginsPackage(ir) {
+export function toAgentPluginsPackage(ir, { dropped = [] } = {}) {
   const packageName = slugFromName(ir.displayMeta?.name || "pack") || "pack";
   const notProjected = [
     {
@@ -388,10 +390,24 @@ export function toAgentPluginsPackage(ir) {
         "notion of which agent runs it with which tool face lives in the host. " +
         "Roles stay on the FindData side.",
     },
+    // Sections the projection IR itself does not carry. The IR's `droppedSections()`
+    // is the one place that knows them; the envelope would otherwise ship "less than
+    // the pack declares" with no record. Both the four other envelopes and this one
+    // share that behaviour — the difference is that this one writes it down.
+    ...dropped
+      .filter((section) => typeof section === "string" && section)
+      .sort()
+      .map((section) => ({
+        field: section,
+        reason:
+          `'${section}' is a deployment-supply / visibility decision, so the projection ` +
+          `IR never carries it into any outbound envelope.`,
+      })),
   ];
 
   const files = {};
   const skillDirs = new Map();
+  const scriptFiles = [];
   for (const skill of ir.skills) {
     const dir = skillDirectoryName(skill.name);
     // `Desk` and `desk` are both legal names and would become one directory on a
@@ -409,9 +425,16 @@ export function toAgentPluginsPackage(ir) {
 
     files[`skills/${dir}/SKILL.md`] = skillFile(skill);
     for (const [rel, body] of Object.entries(skill.files ?? {})) {
-      files[`skills/${dir}/${String(rel).replace(/^\.?\//, "")}`] = String(body);
+      const clean = String(rel).replace(/^\.?\//, "");
+      files[`skills/${dir}/${clean}`] = String(body);
+      // A script under a skill directory is a skill ASSET, not a package entry
+      // point: the platform's own SCRIPT_EXTENSIONS exists for the install
+      // report's disclosure, not for rejection. Refusing it here would refuse
+      // legal packs. It is disclosed instead, so "visible, not silent" holds.
+      if (isScriptFilePath(clean)) scriptFiles.push(`skills/${dir}/${clean}`);
     }
   }
+  scriptFiles.sort();
 
   const mcpServers = {};
   const reverse = [];
@@ -445,6 +468,9 @@ export function toAgentPluginsPackage(ir) {
         packageName,
         mcpServers: reverse,
         notProjected,
+        // Skill assets the host will see as runnable files. Listed so a reader of
+        // the package does not have to discover them by walking the tree.
+        ...(scriptFiles.length > 0 ? { scriptFiles } : {}),
         ...(ir.displayMeta?.tags ? { tags: ir.displayMeta.tags } : {}),
         ...(ir.displayMeta?.i18n ? { i18n: ir.displayMeta.i18n } : {}),
         dshCompat: ir.dshCompat,
