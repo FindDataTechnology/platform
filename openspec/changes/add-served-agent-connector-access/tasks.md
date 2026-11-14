@@ -93,6 +93,12 @@
   - 渲染：`GET /api/connector/bindings` 从**已装清单**把 human 字段 join 成 `declaration`（空或纯空白 ⇒ 不带该键；包已卸载或键改名 ⇒ 行照常、无声明）；`ConnectorBindingsView.tsx` 把 `external_system` 当行标题、其余按「用途 · 方向 · 凭据 · 备注」拼一行副文。
   - 验证：新增 `scripts/test-connector-binding-declaration.mjs` 6 条；**能红已实测**（join 摘成 `null` ⇒ 3 条红，另 3 条「无声明」断言本就该绿）；邻近 5 套 **87/87**；`biome check`（改动 3 文件）EXIT=0；`npm --prefix web run typecheck` EXIT=0；`check:locales` 5 语言 OK；`openspec validate --strict` 通过。
   - **写文档时读出来的两条事实（别按印象写）**：① `connectionHint` **不是**给人看的话术，是**期望连接的名字**——`connector-bindings.js:298` 在客户的多条同名 provider 连接里优先挑名字等于它的那条，对不上取第一条；② 绑定**没有**按角色收窄的通道：`agents[].resources` 只收窄 `skills`/`mcpServers`（+`mcpTools`），而铸造单位是 `(pack, agent, key)`、`mintTargets = [...servingIds]` ⇒ 整包声明的每条绑定会被**每个**被服务角色各拿一份。要按角色收窄只能拆包；现在 0 个部署声明绑定，等真有包需要再提变更，不提前造通道。
+- [x] 6.7 **装之前那一面也补上**（2026-11-15）：`/api/packs/:id` 早就是 `...manifest` 直通（线上实测 `y8gnMHFMze-Mylsd6JXpkA` 带出五条绑定、含 `external_system`/`optional`），但包详情页**一个字都不渲染**——客户在决定安装前只能读散文 description，机器声明的那五条看不见。已补：
+  - `AgentSpecSheet` 第四个块「需要连接的外部系统」（作者系统名当行标题 + mono key 做映射、读/写胶囊复用授权页文案键、`optional` 单列、其余 human 字段拼一行副文）；**没声明就整块不出现**，既有包渲染逐字不变。
+  - `PackManifest` 补 `connector_bindings` 类型（web 侧类型里此前没有，`m.connector_bindings` 报 TS2339；补在 `web/src/lib/packs-api.ts`，与 `SpecBinding` 同形——该文件既有惯例就是 sheet 自带最小形状，`SpecMcpRef` 同样如此）。
+  - 两条 i18n 键五语言齐（`packs.detail.bindings` / `bindingsHint`）。
+  - 验证：`tsc --noEmit` 0 错、`check-locales` 五语言 OK、`biome check` OK；**真渲染验过**（esbuild 打包该组件 + `react-dom/server` 出 HTML：有声明出整块并带作者文案，无声明 `pack-bindings` 不存在）。提交 `eeb8d21c0`。
+  - 顺带量到、**不追**的一处：`pack-store.js:511` 安装期把绑定状态写进 `report.connector`（含 7 个字段），而 `report.connector` **全仓没有消费者**（web 与 server 都 grep 不到）。用户实际看到的是「设置 · 连接器绑定」，同一批事实在那里有面，故不新增一个安装结果弹窗。
 
 ## 发布通道（2026-11-14 实测，出片前必读）
 
