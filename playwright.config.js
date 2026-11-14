@@ -27,7 +27,10 @@ const E2E_REGISTRY_TOKEN = process.env.E2E_REGISTRY_TOKEN || "e2e-registry-token
 // two sides must not drift.
 const E2E_FACET_URL = process.env.E2E_FACET_URL || `http://127.0.0.1:${E2E_FACET_PORT}`;
 const E2E_FACET_TOKEN = process.env.E2E_FACET_TOKEN || "e2e-facet-token";
-const LIVE_SERVICE_URL = process.env.LIVE_SERVICE_URL || "http://23.144.68.246:30950";
+// 默认值必须是「现在真的能连上的入口」。旧的 http://23.144.68.246:30950 已整机不可达
+// （2026-11-14 实测：本机与 cheap1 两个出口都是 000/timeout），保留它等于让整个 live
+// 套件默认必红，而症状看起来像「产品坏了」。判据只认一个能返回 200 的入口。
+const LIVE_SERVICE_URL = process.env.LIVE_SERVICE_URL || "https://platform.finddatatech.cloud";
 
 // Create throwaway store directories before the server boots so the suite never
 // touches the project's real chat-history-store/ or documents-store/. Skipped for
@@ -87,7 +90,7 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"] },
       grep: /@smoke/,
     },
-    // Live project - targets deployed k3s NodePort at http://23.144.68.246:30950
+    // Live project - targets the deployed public entry (default https://platform.finddatatech.cloud)
     // (overridable via LIVE_SERVICE_URL env). Runs only `@live` tagged tests,
     // NEVER spawns a local server (PW_LIVE=1 skips the root webServer), NEVER
     // creates temp store dirs. `--proxy-server=direct://` forces direct
