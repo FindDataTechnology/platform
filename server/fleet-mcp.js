@@ -294,10 +294,32 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: TOOLS }))
 // 了 report_status 与 dispatch_post，deputy 三件工具与 auditor/escalate 五条路由
 // 一处没接。收成一个出口后，"新增一条能力忘了带身份"这种写法在这里不存在。
 
+// Runner lane (add-fleet-bridge-endpoint-for-agent-runner 2.1): the same child
+// runs inside an agent-runner pod, where the cell's loopback bridge is not
+// reachable by definition. Two envs move it onto the runner-facing mount:
+//   FLEET_MCP_BRIDGE_PREFIX=/api/runner-fleet → /api/fleets/x becomes
+//     /api/runner-fleet/fleets/x (ONE prefix for both children, see
+//     fleet-architect-mcp.js; the sub-prefix is this file's business),
+//   FLEET_MCP_BRIDGE_TOKEN → sent as the bearer that door authenticates.
+// Unset = byte-identical to the cell lane (the strings are empty and the
+// Authorization header is absent), so an old deployment cannot regress.
+function bridgePaths(path) {
+  const prefix = String(process.env.FLEET_MCP_BRIDGE_PREFIX || "").replace(/\/+$/, "");
+  if (!prefix) return path;
+  if (path.startsWith("/api/fleets")) return `${prefix}/fleets${path.slice("/api/fleets".length)}`;
+  if (path.startsWith("/api/fleet-architect")) return `${prefix}/architect${path.slice("/api/fleet-architect".length)}`;
+  return path;
+}
+
+function bridgeAuthHeaders() {
+  const token = String(process.env.FLEET_MCP_BRIDGE_TOKEN || "").trim();
+  return token ? { authorization: `Bearer ${token}` } : {};
+}
+
 async function bridgePost(path, body, rawArgs, { timeoutMs = BRIDGE_TIMEOUT_MS(20_000) } = {}) {
-  const res = await fetchWithTimeout(`${bridgeOrigin()}${path}`, {
+  const res = await fetchWithTimeout(`${bridgeOrigin()}${bridgePaths(path)}`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...bridgeAuthHeaders() },
     body: JSON.stringify(withSelfIdentity(body, rawArgs)),
   }, { timeoutMs });
   const data = await res.json().catch(() => ({}));

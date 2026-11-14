@@ -139,8 +139,10 @@ const isInternalChild = (req) =>
   isLoopback(req.socket?.remoteAddress) && !req.headers["x-forwarded-email"];
 
 // The verbs/paths the fleet MCP child drives (agent-fleet-report-lane +
-// agent-fleet-decision-lane + agent-fleet-decision-delegate).
-const FLEET_BRIDGE_PATHS = new Set([
+// agent-fleet-decision-lane + agent-fleet-decision-delegate). Exported so the
+// runner-facing mount filters on the SAME set — a second hand-written list is
+// how a mount ends up exposing more than the bridge it mirrors.
+export const FLEET_BRIDGE_PATHS = new Set([
   "/api/fleets/report",
   "/api/fleets/escalate",
   "/api/fleets/dispatch",
@@ -262,6 +264,55 @@ export function internalBridgeEmail(req) {
   return hit ? hit.email : null;
 }
 
+// ── runner fleet bridge: the runner pod is NOT loopback ──────────────────────
+//
+// The fleet MCP child that runs inside an agent-runner pod cannot use either
+// half of `isInternalChild`: it is a different pod (not loopback) and it is not
+// the cell's own child. Loosening that guard to cover it would create the
+// weakest door in the table — the same reasoning `/api/actions/mandate-verdict`
+// already records for the runner's other channel.
+//
+// So this is a SECOND door with its own credential, not a wider first one: a
+// deployment-injected bearer (`FLEET_RUNNER_BRIDGE_TOKEN`, constant-time
+// compared) that is only consulted for the `/api/runner-fleet/` prefix. What
+// it authenticates is the RUNNER, not a person: the per-turn identity still
+// travels separately as `turn_token` in the body and is verified against the
+// server's own turn table (`resolveAttribution`'s `turnByToken`). That split is
+// deliberate — the runner hosts many homes per pod with ONE shared patch, so
+// anything identity-shaped in its env would be a signature for every home in
+// the pack.
+//
+// Postures, in the order they are decided:
+//   token not configured → 503 "not configured" (inert: a deployment that never
+//                          set the token refuses, it never allows),
+//   prefix but no/bad bearer → 401,
+//   valid bearer → internal identity, request proceeds.
+export const RUNNER_FLEET_PREFIX = "/api/runner-fleet/";
+export const RUNNER_FLEET_EMAIL = "runner-fleet@internal";
+
+export function isRunnerFleetPath(pathname) {
+  const p = String(pathname || "");
+  return p === "/api/runner-fleet" || p.startsWith(RUNNER_FLEET_PREFIX);
+}
+
+/**
+ * Decide the runner-fleet door for one request.
+ * Returns null (not this door), "allow", "unconfigured" (503) or "denied" (401).
+ * Exported so the gate and its test read the SAME decision function.
+ */
+export function runnerFleetGate(req, env = process.env) {
+  if (!isRunnerFleetPath(req.path)) return null;
+  const expected = String(env.FLEET_RUNNER_BRIDGE_TOKEN || "").trim();
+  if (!expected) return "unconfigured";
+  const header = String(req.headers?.authorization || "");
+  const m = /^Bearer\s+(.+)$/i.exec(header.trim());
+  if (!m || !secretMatches(m[1].trim(), expected)) return "denied";
+  // A bearer-authenticated runner never carries proxied user identity; if it
+  // does, the request is malformed rather than doubly trusted.
+  if (req.headers?.["x-forwarded-email"]) return "denied";
+  return "allow";
+}
+
 // The header the gateway injects alongside the identity headers in hosted mode.
 export const GATEWAY_SECRET_HEADER = "x-cloud-gateway-secret";
 
@@ -372,6 +423,21 @@ export function registerAuth(ctx) {  ctx.app.use((req, res, next) => {
     const bridgeEmail = internalBridgeEmail(req);
     if (bridgeEmail) {
       req.user = { email: bridgeEmail, internal: true };
+      return next();
+    }
+    // Runner fleet bridge (add-fleet-bridge-endpoint-for-agent-runner 2.1):
+    // a different pod, so neither half of `isInternalChild` can hold. Its own
+    // bearer decides; identity for the actual report still comes from the
+    // per-turn `turn_token`, never from this door.
+    const runnerDoor = runnerFleetGate(req);
+    if (runnerDoor === "unconfigured") {
+      return res.status(503).json({ error: "runner fleet bridge not configured" });
+    }
+    if (runnerDoor === "denied") {
+      return res.status(401).json({ error: "Authentication required" });
+    }
+    if (runnerDoor === "allow") {
+      req.user = { email: RUNNER_FLEET_EMAIL, internal: true };
       return next();
     }
     const headerUser = userFromHeaders(req.headers, ctx.headerTrust);

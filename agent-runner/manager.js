@@ -90,6 +90,7 @@ import { createMatters } from "./matters.js";
 import { createConnectorActions } from "./connector-actions.js";
 import { maskSecretRef, resolveAgentPort } from "../lib/agent-serving.js";
 import { createAgentApp } from "./a2a.js";
+import { fleetBridgeMcpRows } from "./fleet-bridge-rows.js";
 
 // Never print a credential, but do make two of them distinguishable in a log:
 // a fixed prefix plus the length is enough to tell "same key" from "different
@@ -1464,14 +1465,16 @@ export class ChildManager {
         }
       }
     }
-    const mcpServers = connectorBindingEntries(descriptor.connector_bindings, secretValues, {
-      // A served agent's turns belong to its visitors, so its connector access is
-      // mediated per turn rather than pinned to the deployer's token
-      // (add-served-agent-connector-access D1/D2).
-      facade: Boolean(descriptor.facade),
-    }).concat(
-      (descriptor.mcpServers ?? []).map((name) =>
-        mcpEntry(name, { url: this.registryClient.mcpUrlFor(name), token: config.mcpToken }),
+    const mcpServers = this.#withFleetBridge(
+      connectorBindingEntries(descriptor.connector_bindings, secretValues, {
+        // A served agent's turns belong to its visitors, so its connector access is
+        // mediated per turn rather than pinned to the deployer's token
+        // (add-served-agent-connector-access D1/D2).
+        facade: Boolean(descriptor.facade),
+      }).concat(
+        (descriptor.mcpServers ?? []).map((name) =>
+          mcpEntry(name, { url: this.registryClient.mcpUrlFor(name), token: config.mcpToken }),
+        ),
       ),
     );
     let memoryDiscipline = null;
@@ -1855,6 +1858,26 @@ export class ChildManager {
     return doc.secretValue;
   }
 
+  /**
+   * Rows for the runner fleet bridge (add-fleet-bridge-endpoint-for-agent-runner
+   * 2.1). Present only when the pod-local satellite host proved itself at boot
+   * (`fleetBridge.origin`), so a dead endpoint never becomes a silently missing
+   * tool. Identity is NOT in these rows: it arrives per turn as `turn_token`,
+   * because one patch serves every home in the pack.
+   */
+  #fleetBridgeRows() {
+    return fleetBridgeMcpRows(this.fleetBridge?.origin ?? null);
+  }
+
+  /** Bridge rows WIN over a descriptor-declared row of the same name: that row
+   *  points at the MCP gateway, which serves no fleet face (the 405 the proposal
+   *  measured), so keeping it would leave one live row and one dead one under
+   *  the same name. */
+  #withFleetBridge(rows) {
+    const bridged = new Set(this.#fleetBridgeRows().map((row) => row.config.serverName));
+    return [...rows.filter((row) => !bridged.has(row.config.serverName)), ...this.#fleetBridgeRows()];
+  }
+
   async #spawnPod(route) {
     const { config } = this;
     const members = this.#groupMembersOf(route) ?? route.members;
@@ -1929,9 +1952,11 @@ export class ChildManager {
       homeRoot: config.homeRoot,
       packId: route.packId,
       memberSpecs,
-      mcpServers: podMemoryToken
-        ? [...mcpRows.values(), dshMemoryMount(`${config.memoryUrl}/mcp`, podMemoryToken)]
-        : [...mcpRows.values()],
+      mcpServers: this.#withFleetBridge(
+        podMemoryToken
+          ? [...mcpRows.values(), dshMemoryMount(`${config.memoryUrl}/mcp`, podMemoryToken)]
+          : [...mcpRows.values()],
+      ),
       memoryDiscipline: podMemoryToken ? MEMORY_DISCIPLINE : null,
       seedHome: config.seedHome,
     });

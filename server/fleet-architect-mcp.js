@@ -27,12 +27,29 @@ function bridgeOrigin() {
   return `http://${bracketed}:${process.env.PORT || 3000}`;
 }
 
+// Runner lane: same two envs as fleet-mcp.js (one prefix contract for both
+// children). The runner mount exposes this face READ-ONLY; draft/apply are not
+// registered there, so a model that tries them gets a 404 from the router, not
+// a silent no-op.
+function bridgePaths(path) {
+  const prefix = String(process.env.FLEET_MCP_BRIDGE_PREFIX || "").replace(/\/+$/, "");
+  if (!prefix) return path;
+  if (path.startsWith("/api/fleet-architect")) return `${prefix}/architect${path.slice("/api/fleet-architect".length)}`;
+  if (path.startsWith("/api/fleets")) return `${prefix}/fleets${path.slice("/api/fleets".length)}`;
+  return path;
+}
+
+function bridgeAuthHeaders() {
+  const token = String(process.env.FLEET_MCP_BRIDGE_TOKEN || "").trim();
+  return token ? { authorization: `Bearer ${token}` } : {};
+}
+
 async function call(method, path, body) {
   // Outbound call discipline: shared deadline wrapper — a stalled bridge fails
   // as a structured retryable FetchTimeoutError instead of hanging the tool.
-  const res = await fetchWithTimeout(`${bridgeOrigin()}${path}`, {
+  const res = await fetchWithTimeout(`${bridgeOrigin()}${bridgePaths(path)}`, {
     method,
-    headers: body ? { "content-type": "application/json" } : undefined,
+    headers: { ...(body ? { "content-type": "application/json" } : {}), ...bridgeAuthHeaders() },
     body: body ? JSON.stringify(body) : undefined,
   }, { timeoutMs: 15_000 });
   const data = await res.json().catch(() => ({}));

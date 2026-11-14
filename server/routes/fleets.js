@@ -556,7 +556,14 @@ function deriveConsoleSlug(db, fleet) {
 
 // ── Route registration ───────────────────────────────────────────────────────
 
-export function createFleetRoutes(app, ctx = null) {
+// `mount`/`guard` exist for the runner lane (add-fleet-bridge-endpoint-for-agent-runner
+// 2.1): the SAME router is registered a second time under `/api/runner-fleet/fleets`,
+// where a bearer-authenticated runner pod reaches it. Mounting one implementation
+// twice is deliberate — a second copy of the report/decision handlers is exactly
+// the drift this repo keeps paying for. The guard narrows that second mount to the
+// bridge paths, because the router also carries owner-facing routes (create/patch
+// fleet, members, cadence) that a runner token must never reach.
+export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guard = null } = {}) {
   const resolveUser = resolveUserFactory(ctx);
   // Tests inject a fake universe through ctx; production always resolves
   // against the live catalog/clusters store.
@@ -4225,6 +4232,7 @@ export function createFleetRoutes(app, ctx = null) {
     }
   });
 
-  app.use("/api/fleets", router);
+  if (typeof guard === "function") app.use(mount, guard, router);
+  else app.use(mount, router);
 }
 

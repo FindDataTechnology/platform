@@ -23,7 +23,7 @@ import * as catalog from "./catalog.js";
 import { initRegistryBridge, stopRegistryBridge } from "./registry-bridge.js";
 import { resolveBundleSafe } from "./bundle-manifest.js";
 import { createAppContext } from "./server/context.js";
-import { registerAuth, normalizeAuthPath } from "./server/auth.js";
+import { registerAuth, normalizeAuthPath, FLEET_BRIDGE_PATHS } from "./server/auth.js";
 import { createLogtoAuth } from "./server/logto-auth.js";
 import { resolveSessionSecret } from "./server/session.js";
 import { createMpAuth } from "./gateway/mp-auth.js";
@@ -364,6 +364,7 @@ startDesiredMergeLoop({ env: ctx.env ?? process.env });
 // Delegation REST bridge (loopback delegation MCP child; manual-trigger tasks).
 registerDelegationRoutes(ctx);
 registerFleetArchitectRoutes(ctx);
+registerFleetArchitectRoutes(ctx, { mount: "/api/runner-fleet/architect", readOnly: true });
 // Team directory, cell side (add-agent-team-directory): the owner's publish /
 // patch / withdraw face plus `GET /api/teams/cards`, the payload the platform
 // gateway samples. Truth stays here in `team_cards`; the gateway holds no copy.
@@ -414,6 +415,24 @@ createClusterRoutes(app, ctx);
 // Agent fleets (agent-fleet-core): fleet/post CRUD + materialization
 // reconcile over the task engine. Same auth semantics as clusters.
 createFleetRoutes(app, ctx);
+// Runner lane (add-fleet-bridge-endpoint-for-agent-runner 2.1): the same two
+// implementations, mounted a second time where a bearer-authenticated runner
+// pod can reach them. Deliberately narrow:
+//   /api/runner-fleet/fleets/*   → ONLY the bridge verbs the fleet MCP child
+//                                  calls (same FLEET_BRIDGE_PATHS set as the
+//                                  loopback bridge — one source of truth, so a
+//                                  new bridge path cannot silently exempt
+//                                  itself from this whitelist),
+//   /api/runner-fleet/architect/* → read-only (fleet_list + roster + turns);
+//                                  draft/apply stay cell-local.
+// Identity is NOT supplied by this door: the bearer authenticates the runner,
+// and the per-turn `turn_token` in the body is what attributes the report.
+const runnerFleetVerbs = (req, res, next) => {
+  const bridged = `/api/fleets${req.path}`;
+  if (!FLEET_BRIDGE_PATHS.has(bridged)) return res.status(404).json({ error: "not found" });
+  return next();
+};
+createFleetRoutes(app, ctx, { mount: "/api/runner-fleet/fleets", guard: runnerFleetVerbs });
 // Blueprint studio routes RETIRED (add-supply-studio-migration 4.6, W2): the
 // creation surface moved to the facet host (facet/studio.js mounts the same
 // modules there). 壹座 keeps only the promotion channel (fleets /promote) and
