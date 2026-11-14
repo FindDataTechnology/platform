@@ -401,9 +401,13 @@ export default function ZhiyuRoomPage() {
               void (async () => {
                 try {
                   await joinMeeting(meeting.id);
-                  const view = await getMeeting(meeting.id);
-                  setMeetingView(view);
-                  setMine(view.participants.find((p) => p.state !== "abandoned") ?? null);
+                  setMeetingView(await getMeeting(meeting.id));
+                  // WHO I am in this meeting must come from the server's own
+                  // answer, not from picking the first participant row: that row
+                  // belongs to somebody else as soon as two people have joined
+                  // (meeting-capture-client-wiring, D2 — binding is per subject).
+                  const open = await getOpenMeeting(roomId);
+                  setMine(open.meeting?.id === meeting.id ? open.participant : null);
                 } catch (err) {
                   setLoadError((err as Error).message);
                 }

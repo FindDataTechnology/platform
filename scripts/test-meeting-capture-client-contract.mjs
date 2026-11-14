@@ -174,3 +174,31 @@ test("app: every zhiyu.meeting.* key the app references exists in BOTH app local
     assert.deepEqual(missing, [], `${locale.name}: missing or empty meeting keys`);
   }
 });
+
+// ── "whose seat is this" must come from the server, not from row order ──────
+//
+// The bind route attributes a stream to the AUTHENTICATED subject, so the entry
+// may only appear once the server says "you are a participant of this meeting".
+// Deriving it client-side from the participant list is a different question with
+// a different answer: `participants.find(p => p.state !== "abandoned")` returns
+// whoever joined FIRST, which is somebody else as soon as two people are in —
+// i.e. it would offer "record my stream" to a person who never joined, and the
+// bind would then 409 (or, worse, appear to succeed for the wrong seat).
+//
+// This is a source-level pin: the RN/Taro pages cannot be imported into node.
+test("both room pages take MY seat from the server's answer (getOpenMeeting), never from row order", () => {
+  const pages = [
+    { name: "app", file: "app/src/app/(tabs)/zhiyu/[roomId].tsx" },
+    { name: "miniapp", file: "miniapp/src/pages/zhiyu/room/index.tsx" },
+  ];
+  for (const page of pages) {
+    const src = fs.readFileSync(path.join(ROOT, page.file), "utf8");
+    assert.doesNotMatch(
+      src,
+      /setMine\([^)]*participants\.find/,
+      `${page.name}: "mine" must not be picked out of the participant list`,
+    );
+    assert.match(src, /getOpenMeeting\(roomId\)/, `${page.name}: asks the server for my participant row`);
+    assert.match(src, /setMine\(open\./, `${page.name}: and stores the server's answer`);
+  }
+});
