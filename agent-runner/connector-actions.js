@@ -17,13 +17,48 @@
 // owns the scope→actor registration (lib/visitor-actor-registry.js) and the
 // connector preflight. This module forwards the turn's `scope` — read from
 // `activeSessions` at call time, exactly as matters does — and passes the
-// platform's answer back verbatim, including its `hint`, so the refusal reaches
-// the visitor in words that say who must fix what.
+// platform's answer back, with the refusal's `hint` intact so the visitor is
+// told who must fix what.
+//
+// The answer is passed through a WHITELIST, not verbatim. Two reasons, both
+// load-bearing:
+//   1. the platform's success payload carries `actor` — the raw OIDC subject.
+//      Forwarding it would hand the serving plane exactly the identifier C2
+//      says never travels there; the child needs to know it ran AS A VISITOR,
+//      not who that person is.
+//   2. the payload also carries `result` (the raw MCP reply). The tool's output
+//      schema is closed (`additionalProperties: false`), so an unknown key is a
+//      schema violation, and the model only ever needs `text`.
 //
 // The audit line carries outcome and code only. Never the arguments: they are
 // the visitor's business data (the matters relay's no-content law, mirrored).
 
 const CALL_TIMEOUT_MS = 60_000;
+
+/**
+ * Exactly the keys the child's tool schema declares. Anything else the platform
+ * says stays host-side — see the header for why `actor` and `result` must not
+ * cross this line.
+ */
+export const CHILD_VISIBLE_KEYS = Object.freeze([
+  "ok",
+  "reason",
+  "code",
+  "message",
+  "hint",
+  "executedAs",
+  "text",
+  "httpStatus",
+]);
+
+export function toChildResult(payload) {
+  if (!payload || typeof payload !== "object") return payload;
+  const out = {};
+  for (const key of CHILD_VISIBLE_KEYS) {
+    if (payload[key] !== undefined) out[key] = payload[key];
+  }
+  return out;
+}
 
 export function createConnectorActions({ config, log = console, fetchImpl } = {}) {
   const audit = (agent, op, out) => {
@@ -113,7 +148,9 @@ export function createConnectorActions({ config, log = console, fetchImpl } = {}
         arguments: args?.arguments && typeof args.arguments === "object" ? args.arguments : {},
       });
       audit(agent, op, out);
-      return out;
+      // Hold the line the whole change is about: the child learns HOW the call
+      // ran, never WHO it ran as.
+      return toChildResult(out);
     },
   };
 }

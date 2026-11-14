@@ -15,7 +15,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createConnectorActions } from "../agent-runner/connector-actions.js";
+import { CHILD_VISIBLE_KEYS, createConnectorActions } from "../agent-runner/connector-actions.js";
 
 const BASE = "https://packs.example.test";
 const TOKEN = "runner-service-token";
@@ -114,6 +114,57 @@ test("3.2 the deployer-fallback label survives — the UI must be able to say it
   const { actions } = harness({ body });
   const out = await actions.handle({ ...DEPLOY, scope: SCOPE, op: "call", args: { binding: "s", tool: "t" } });
   assert.deepEqual(out, body);
+});
+
+// ── the C2 boundary at the child edge (D1/D9) ────────────────────────────────
+//
+// The platform's success payload carries `actor` — the visitor's raw OIDC
+// subject — and `result`, the raw MCP reply. Neither may cross into the child:
+// the first is exactly the identifier C2 says never reaches the serving plane,
+// and the second is not in the tool's closed output schema. The child learns
+// HOW the call ran, never WHO it ran as.
+
+test("3.2b the subject and raw payload are stripped before the child sees them", async () => {
+  const body = {
+    ok: true,
+    executedAs: "actor",
+    actor: "oidc-sub-secret",
+    reason: undefined,
+    result: { content: [{ type: "text", text: "raw upstream" }] },
+    text: "42 orders",
+  };
+  const { actions } = harness({ body });
+  const out = await actions.handle({ ...DEPLOY, scope: SCOPE, op: "call", args: { binding: "s", tool: "t" } });
+  assert.equal(out.ok, true);
+  assert.equal(out.text, "42 orders");
+  assert.equal(out.executedAs, "actor");
+  assert.equal(Object.hasOwn(out, "actor"), false, "the subject must not reach the serving plane (C2)");
+  assert.equal(Object.hasOwn(out, "result"), false, "the raw MCP reply is not in the tool schema");
+  assert.doesNotMatch(JSON.stringify(out), /oidc-sub-secret/);
+});
+
+test("3.2c every key handed to the child is one the tool schema declares", async () => {
+  // A whitelist, not a blacklist: a future platform field must not appear here
+  // by default, or the closed schema rejects the whole result and the model
+  // sees a tool failure instead of an answer.
+  const body = { ok: true, executedAs: "actor", actor: "s", text: "t", surprise: "!", serviceTokenId: "tok" };
+  const { actions } = harness({ body });
+  const out = await actions.handle({ ...DEPLOY, scope: SCOPE, op: "call", args: { binding: "s", tool: "t" } });
+  for (const key of Object.keys(out)) {
+    assert.ok(CHILD_VISIBLE_KEYS.includes(key), `key '${key}' is not in the tool's declared output schema`);
+  }
+});
+
+test("3.2d a refusal's diagnostic keys survive the whitelist", async () => {
+  // The whitelist must not be so tight that it eats the reason the visitor
+  // needs. httpStatus/connectorCode are host-side; code/hint/message are not.
+  const body = { ok: false, code: "connector_unreachable", message: "unreachable", httpStatus: 502, connectorCode: "x" };
+  const { actions } = harness({ status: 502, body });
+  const out = await actions.handle({ ...DEPLOY, op: "call", args: { binding: "s", tool: "t" } });
+  assert.equal(out.code, "connector_unreachable");
+  assert.equal(out.message, "unreachable");
+  assert.equal(out.httpStatus, 502);
+  assert.equal(Object.hasOwn(out, "connectorCode"), false, "a connector-internal code is not the child's business");
 });
 
 test("3.3 a payload-less answer (proxy page, gateway 401) never becomes a success", async () => {
