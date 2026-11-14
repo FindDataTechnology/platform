@@ -370,6 +370,49 @@ export interface CiyuanAccountConnection {
   // "shared" = single-process store, the account only serves the ops MCP.
   modelLaneForm: "cell" | "shared";
   probe?: { reachable: boolean; detail: string };
+  // 额度与车道的软读（只有 GET /connection 带；connect/test 的响应没有）。
+  // 缺数据时字段为 null 而不是 0 —— 面板据此渲染「无数据」，不许把读不到读成零。
+  entitlement?: CiyuanAccountEntitlement | null;
+}
+
+export interface CiyuanAccountEntitlement {
+  // 读取时刻（ISO）。null = 这次没读到，界面显示原因而不是 0。
+  readAt: string | null;
+  generatedAt: string | null;
+  limits: {
+    balanceUsd: number;
+    quotaUnlimited: boolean;
+    keyQuotaUsd: number | null;
+    keyQuotaUsedUsd: number | null;
+    windowUsage: number | null;
+  } | null;
+  lanes: Record<string, boolean | null> | null;
+  models: { serving: number; permittedOnly: number } | null;
+  // 峰谷价：只用于「现在发还是等到低谷」的建议（生产者恒发 advisory:true）。
+  // 已在低谷时 nextOffpeakStart 是**当前**窗口起点，nextOffpeakEnd 才是「直到」。
+  pricing: {
+    peak: boolean;
+    multiplier: number;
+    peakEndsAt: string | null;
+    nextOffpeakStart: string | null;
+    nextOffpeakEnd: string | null;
+    timezone: string | null;
+    source: string | null;
+    advisory: boolean;
+  } | null;
+  // 观测吞吐：只描述该 key 近 7 天主跑的那一个模型；样本不足时数值为 null（不是 0）。
+  capacity: {
+    model: string;
+    sustainableRps: number | null;
+    errorRatio: number | null;
+    sampleActiveMinutes: number;
+    confidence: "low" | "medium" | "high" | null;
+    source: string | null;
+    advisory: boolean;
+  } | null;
+  // 服务端算好的峰谷叙述状态：低谷态下 until 取**当前**窗口结束时刻。
+  offpeak: { state: "offpeak" | "peak" | "unknown"; until: string | null; multiplier: number | null };
+  unavailableReason: "no_key" | "capabilities_unavailable" | "no_data" | null;
 }
 
 async function ciyuanAccountResult(res: Awaited<ReturnType<typeof http>>, fallback: string): Promise<CiyuanAccountConnection> {
