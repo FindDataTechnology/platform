@@ -45,9 +45,18 @@
       读成已生效。`BENCH_PROPOSAL_MODE` **故意没给**（见下条），所以这一笔零行为变化：
       线上镜像 `sha-bb912d4` 里 `lib/bench-proposal-client.js` 还没有机器面代码
       （`grep -c x-consumer-token` = 0）。
-- [ ] 3.3 岗位提示词：把「`source` 用岗位身份行 `fleet:<fleet_id>/<post_id>`」补一句
+- [x] 3.3 岗位提示词：把「`source` 用岗位身份行 `fleet:<fleet_id>/<post_id>`」补一句
       「**你的 `fleet_id` 就是 `BENCH_FLEET_REF`**，与令牌不符会被本地拒绝」——提示词里今天只有
       `{{fleetContext}}`，岗位不知道自己是谁。
+      **2026-11-15 已落（`555a274fd`），落点是工具描述而不是只改 persona**：
+      在役舰队的 persona 是建队时浇铸的、改不到，而岗位唯一会读的那段文字是
+      `bench_proposal_submit` 的工具描述。所以 `server/bench-proposal-mcp.js` 在
+      machine 档直接报出本进程的真前缀（`fleet:<BENCH_FLEET_REF>/<post_id>`）并写明
+      「不符会在本地被拒、请求不发出」，403 的解释也带同一前缀；没配 `BENCH_FLEET_REF`
+      时退成占位前缀并明说 `not set here`（不许编一个 ref——照抄错身份比不知道更坏）。
+      session 档逐字不变。pack persona（`ob-deployer`）同步补一句，只影响此后从该 pack
+      建的队。三例测试钉住三个方向（session 不被污染 / machine 报真 ref / machine 无 ref 退占位），
+      随 `test:unit` 的 glob 进 CI。
 
 ## 4. 测试
 
