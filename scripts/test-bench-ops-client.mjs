@@ -99,7 +99,9 @@ test("a list answer without fleet_ref refuses to invent one", async () => {
 
 test("runner_ref is built from the peer's ref and the turn's post, never accepted", async () => {
   const { sent, transport } = recorder((req) =>
-    req.method === "GET" ? jsonResponse(200, LIST_BODY) : jsonResponse(200, { id: 7, created: true }),
+    req.method === "GET"
+      ? jsonResponse(200, LIST_BODY)
+      : taskEnvelope({ id: 7, status: "in_progress" }, true),
   );
   const out = await recordRun(
     { post: "post_deployer", round: 2, role: "concept", outcome: "ok", counts: { drafts: 3 } },
@@ -218,11 +220,25 @@ test("the token never appears in an error message", async () => {
 
 // ── idempotency survives the round trip ─────────────────────────────────────
 
+//: The peer's write answers are ENVELOPED — `{task, created}` for claim/complete,
+//: `{run, created}` for the run report. These fixtures are copied from the routes
+//: (`src/web/routes/distribution.py`), not from what this module would like them
+//: to be: the first version of these tests replied flat, so they happily pinned a
+//: mapping that returned `status: ""` and `id: null` against the real peer.
+function taskEnvelope(task, created, extra = {}) {
+  return jsonResponse(200, { task, created, ...extra });
+}
+function runEnvelope(run, created) {
+  return jsonResponse(200, { run, created });
+}
+
 test("created=false is preserved for repeat claim / complete / report", async () => {
   const { transport } = recorder((req) =>
     req.method === "GET"
       ? jsonResponse(200, LIST_BODY)
-      : jsonResponse(200, { id: 1, status: "in_progress", created: false }),
+      : req.url.endsWith("/runs")
+        ? runEnvelope({ id: 9, runner_ref: "fleet:x/p#1", created: false }, false)
+        : taskEnvelope({ id: 1, status: "in_progress" }, false),
   );
   assert.equal((await claimWorkOrder(12, { env: ENV, transport })).created, false);
   assert.equal((await completeWorkOrder(12, { note: "done" }, { env: ENV, transport })).created, false);
@@ -232,11 +248,49 @@ test("created=false is preserved for repeat claim / complete / report", async ()
   );
 });
 
+test("the envelope is unwrapped: status / id / claimed_by come from the task row", async () => {
+  // A claim that worked but reports `status: ""` is indistinguishable from a
+  // half-applied one, and the fleet's round report has to say which seat holds
+  // the order. So the fields must come from inside `task`, not from the envelope.
+  const { transport } = recorder((req) => {
+    if (req.method === "GET") return jsonResponse(200, LIST_BODY);
+    if (req.url.endsWith("/runs")) {
+      return runEnvelope(
+        { id: 41, runner_ref: "fleet:fleet_1794335712751_wfa3ww/p#1", created_at: "x" },
+        true,
+      );
+    }
+    return taskEnvelope(
+      { id: 3, status: "in_progress", assignee_ref: "fleet_1794335712751_wfa3ww" },
+      true,
+      { claimed_by: "fleet_1794335712751_wfa3ww" },
+    );
+  });
+
+  const claimed = await claimWorkOrder(3, { env: ENV, transport });
+  assert.deepEqual(
+    { id: claimed.id, status: claimed.status, claimedBy: claimed.claimedBy, created: claimed.created },
+    { id: 3, status: "in_progress", claimedBy: "fleet_1794335712751_wfa3ww", created: true },
+  );
+
+  const completed = await completeWorkOrder(3, { note: "ok" }, { env: ENV, transport });
+  assert.equal(completed.id, 3);
+  assert.equal(completed.status, "in_progress");
+  assert.equal(completed.created, true);
+
+  const run = await recordRun({ post: "p", round: 1, role: "r", outcome: "ok" }, { env: ENV, transport });
+  assert.equal(run.id, 41, "the run id lives inside `run`");
+  assert.equal(run.runnerRef, "fleet:fleet_1794335712751_wfa3ww/p#1");
+});
+
+
 // ── the MCP shell ───────────────────────────────────────────────────────────
 
 test("tool list / claim / report shape their answers for a round report", async () => {
   const { transport } = recorder((req) =>
-    req.method === "GET" ? jsonResponse(200, LIST_BODY) : jsonResponse(200, { id: 3, created: true }),
+    req.method === "GET"
+      ? jsonResponse(200, LIST_BODY)
+      : taskEnvelope({ id: 3, status: "in_progress" }, true),
   );
   const listed = await toolList({}, { env: ENV, transport });
   const payload = JSON.parse(listed.content[0].text);

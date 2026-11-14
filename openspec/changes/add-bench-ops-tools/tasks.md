@@ -47,9 +47,21 @@
       清单漂移：`bench-ops` 的 `envRefs` 必须含 `BENCH_FLEET_TOKEN`、且不得含 `BENCH_CONSUMER_TOKEN`。
 - [x] 4.5 `created:false` 在 claim / complete / run 三条路上都保留。
 - [x] 4.6 MCP 壳：列表/认领/报送的输出形状；失败是 `isError` 且带 kind。
+- [x] 4.7 **响应信封**（2026-11-14 生产实跑发现）：`claim`/`complete` 回 `{task, created}`、
+      `runs` 回 `{run, created}`，初版按扁平读 ⇒ `status` 空串、`id` null，19 条测试却全绿，
+      因为夹具回的是这个模块自己假设的形状。现在夹具照 `src/web/routes/distribution.py`
+      的真实返回重写，并加一条专钉映射的用例（status/id/claimed_by 取自 `task`，run 的 id 取自
+      `run`）；把 `unwrapRow` 退回旧行为该条转红（20 → 1 fail）。
 
 ## 5. 验收
 
 - [x] 5.1 `node --test scripts/test-bench-ops-client.mjs` **14 passed**；既有 `scripts/test-bench-proposal-client.mjs` 22 passed、`scripts/test-library-mount-chain.mjs` 2 passed（新增的 `mcp.example.json` 条目没破坏 MCP 挂载链）。
-- [ ] 5.2 与知验台**同片**对跑一次：工单行、运行行（`origin=fleet`）、提案行、单元行四份证据都在
-      （这一步要等 §6.3 的登记完成——没有登记就没有能通过校验的凭据）。
+- [ ] 5.2 与知验台**同片**对跑一次：工单行、运行行（`origin=fleet`）、提案行、单元行四份证据都在。
+      **2026-11-14 实跑：三份已落（生产 `law_bench`）**——工单 `authoring_tasks` id=3
+      （`assignee_kind=fleet`/`assignee_ref=fleet_1794335712751_wfa3ww`，done）、运行
+      `domain_agent_runs` id=18（`origin=fleet`、`runner_ref=fleet:…/post_acceptance#1`）、
+      提案 `domain_proposals` id=95/96（机器面提交、`submitter_verdict=ok`——也是产库第一行
+      非 NULL 判定）。**单元行未落**：`legal` 域的锚定词表只有 `clause`/`law`/`concept`
+      （`company` 会被确认那一步拒），而确认＝把内容写进对外发布的图谱（`fd-wire` 会拉），
+      那是人的内容决定、不是接线验证，故留给负责人：确认 #96（键 `国债`，已存在，确认后仍 1 行、
+      不新增内容）即得单元行；#95 是我用错 kind 留下的草稿，请拒绝。
