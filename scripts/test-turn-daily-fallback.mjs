@@ -15,7 +15,6 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import os from "node:os";
 import fs from "node:fs";
-import Database from "better-sqlite3";
 
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "turn-daily-fallback-"));
 process.env.CRON_STORAGE_PATH = tmpRoot;
