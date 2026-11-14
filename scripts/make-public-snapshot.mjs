@@ -687,8 +687,22 @@ function isExcluded(relPath) {
 function* walk(dir) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const full = join(dir, entry.name);
+    // 只下降真目录、只产出真文件。软链对 git 也「既不是目录也不是文件」，
+    // 而 readFileSync 一条指向目录的软链会抛**不带路径**的 EISDIR —— 2026-11-14
+    // 干线误提交 `node_modules -> /Users/<operator>/...` 时，出片就在禁品扫描
+    // 这一步挂死，报错里没有一个字提到是哪个文件。
     if (entry.isDirectory()) yield* walk(full);
-    else yield full;
+    else if (entry.isFile()) yield full;
+  }
+}
+
+// 软链单独走一遍：快照是给陌生人读的树，链接能把人指回发布者的家目录；而且
+// 它们正是让上一条 readFileSync 崩掉的东西。数出来、报出来、再删掉。
+function* walkLinks(dir) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isSymbolicLink()) yield full;
+    else if (entry.isDirectory()) yield* walkLinks(full);
   }
 }
 
@@ -757,6 +771,14 @@ try {
   };
   pruneEmpty(tmp);
   console.log(`excluded ${excluded} internal file(s)`);
+
+  const links = [...walkLinks(tmp)].map((full) => relative(tmp, full));
+  for (const rel of links) rmSync(join(tmp, rel), { force: true });
+  console.log(
+    links.length
+      ? `symlinks ${links.length} removed（快照不携带软链）: ${links.join(", ")}`
+      : `symlinks ✓ none`,
+  );
 
   // ─── 4. Scrubs ──────────────────────────────────────────────────────────────
 
