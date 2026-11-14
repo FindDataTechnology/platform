@@ -187,7 +187,15 @@ const tmp = mkdtempSync(path.join(os.tmpdir(), "snap-publish-"));
 try {
   execFileSync("git", ["init", "-q", "-b", BRANCH], { cwd: tmp });
   execFileSync("rsync", ["-a", "--exclude=.git", `${SNAPSHOT_DIR}/`, `${tmp}/`]);
-  execFileSync("git", ["add", "-A"], { cwd: tmp });
+  // `-f` because the snapshot legitimately contains TRACKED files that the tree's
+  // own .gitignore matches (measured 2026-11-15: `.DS_Store` + `gui-test-screenshots/`
+  // — 10 files, tracked in the private repo, ignored by pattern). A plain
+  // `git add -A` silently dropped them and tripped this very check with
+  // "暂存 2655 ≠ 校验 2665". The temp repo has no history to protect, so the only
+  // correct target is the tree that was just validated — force-add is that target.
+  // (The other repair — untracking them in the private repo — is a separate call;
+  // the publish path must not quietly publish a tree it did not validate.)
+  execFileSync("git", ["add", "-A", "-f"], { cwd: tmp });
   const staged = execFileSync("git", ["ls-files"], { cwd: tmp, encoding: "utf8" }).trim().split("\n").filter(Boolean).length;
   if (staged !== files.length) {
     console.error(`✗ 提交内容与校验内容不一致：暂存 ${staged} ≠ 校验 ${files.length}。拒绝推送。`);
