@@ -30,9 +30,14 @@ const { REFUSALS, BenchProposalError } = await import("../lib/bench-proposal-cli
 const { toolClaim, toolList, toolRunReport } = await import("../server/bench-ops-mcp.js");
 
 const TOKEN = "bench-consumer-token-value-0123456789";
+//: Both credentials are present on purpose: they belong to two different faces
+//: (machine = X-Consumer-Token, proposal = api key/JWT). The header tests below
+//: prove the client reads the right one rather than the first that exists.
+const PROPOSAL_TOKEN = "lbk_proposal_face_only_0000000000";
 const ENV = {
   BENCH_URL: "http://bench.test",
-  BENCH_CONSUMER_TOKEN: TOKEN,
+  BENCH_FLEET_TOKEN: TOKEN,
+  BENCH_CONSUMER_TOKEN: PROPOSAL_TOKEN,
   BENCH_PROPOSAL_DOMAIN: "legal",
 };
 
@@ -255,4 +260,83 @@ test("a tool failure is isError with the kind spelled out (never a silent empty 
   const out = await toolList({}, { env: ENV, transport });
   assert.equal(out.isError, true);
   assert.match(out.content[0].text, /not_deployed/);
+});
+
+// ── the credential channel (the defect these tests exist for) ───────────────
+//
+// `/api/v1/distribution/*` authenticates on X-Consumer-Token and nothing else.
+// The first version of this client reused the proposal face's `authHeaders()`,
+// so an `lbk_` value rode X-API-Key and anything else rode Bearer — every call
+// 401'd on the wire while all 14 tests were green, because each one injected
+// `transport` and none inspected the headers it was handed.
+
+test("the machine faces ride X-Consumer-Token — and no other auth header", async () => {
+  const { sent, transport } = recorder(jsonResponse(200, LIST_BODY));
+  await listWorkOrders({ env: ENV, transport });
+  await claimWorkOrder(12, { env: ENV, transport });
+  await recordRun({ post: "p", round: 1, role: "r", outcome: "ok" }, { env: ENV, transport });
+
+  for (const req of sent) {
+    assert.equal(req.headers["x-consumer-token"], TOKEN);
+    assert.equal(req.headers["x-api-key"], undefined, "X-API-Key is the proposal face's channel");
+    assert.equal(req.headers.authorization, undefined, "Bearer is the proposal face's channel");
+  }
+});
+
+test("a token that LOOKS like an api key is still sent as X-Consumer-Token", async () => {
+  // The regression guard for re-importing authHeaders(): a prefix branch that
+  // came back would put this value on X-API-Key and 401 every call.
+  const { sent, transport } = recorder(jsonResponse(200, LIST_BODY));
+  await listWorkOrders({ env: { ...ENV, BENCH_FLEET_TOKEN: "lbk_looks_like_a_key" }, transport });
+  assert.equal(sent[0].headers["x-consumer-token"], "lbk_looks_like_a_key");
+  assert.equal(sent[0].headers["x-api-key"], undefined);
+});
+
+test("the proposal credential cannot stand in for the fleet token", async () => {
+  // Only BENCH_CONSUMER_TOKEN is set: a fallback would send the proposal api
+  // key to the machine face, whose 403 「未登记」 reads as "the fleet was
+  // deleted". So this must be a config error that names the missing var, and it
+  // must happen before any socket is opened.
+  const { BENCH_FLEET_TOKEN: _drop, ...noFleetToken } = ENV;
+  const { sent, transport } = recorder(jsonResponse(200, LIST_BODY));
+  await assert.rejects(
+    () => listWorkOrders({ env: noFleetToken, transport }),
+    (err) => {
+      assert.equal(err.kind, REFUSALS.CONFIG);
+      assert.match(err.message, /BENCH_FLEET_TOKEN/);
+      assert.match(err.message, /BENCH_CONSUMER_TOKEN/);
+      return true;
+    },
+  );
+  assert.equal(sent.length, 0, "a config error must not reach the network");
+});
+
+test("the MCP shell reports the missing fleet token as a config error, not a crash", async () => {
+  const { BENCH_FLEET_TOKEN: _drop, ...noFleetToken } = ENV;
+  const out = await toolList({}, { env: noFleetToken, transport: async () => jsonResponse(200, {}) });
+  assert.equal(out.isError, true);
+  assert.match(out.content[0].text, /BENCH_FLEET_TOKEN/);
+});
+
+test("the example row forwards the fleet credential (and never the proposal one)", async () => {
+  // Same failure family as the bench-proposal row's drift test: dsh scrubs
+  // credential-shaped names from MCP children, so a var that is not in envRefs
+  // never arrives and the tools degrade to "target not configured" in
+  // production while the manifest looks correct. The second half is the half
+  // that was wrong: forwarding BENCH_CONSUMER_TOKEN here would hand the machine
+  // face an api key, i.e. a guaranteed 401 dressed as a wiring problem.
+  const { readFileSync } = await import("node:fs");
+  const raw = JSON.parse(readFileSync(new URL("../mcp.example.json", import.meta.url), "utf8"));
+  const row = raw.mcpServers["bench-ops"];
+  assert.ok(row, "mcp.example.json must carry the bench-ops row");
+  assert.deepEqual(row.args, ["server/bench-ops-mcp.js"]);
+  const refs = row.envRefs ?? [];
+  for (const name of ["BENCH_URL", "BENCH_FLEET_TOKEN", "BENCH_PROPOSAL_DOMAIN"]) {
+    assert.ok(refs.includes(name), `${name} must be forwarded via envRefs`);
+  }
+  assert.ok(
+    !refs.includes("BENCH_CONSUMER_TOKEN"),
+    "BENCH_CONSUMER_TOKEN is the proposal face's credential and must not be forwarded here",
+  );
+  assert.ok(!/lbk_[A-Za-z0-9_-]{6,}/.test(JSON.stringify(row)), "no credential in the example");
 });

@@ -73,9 +73,25 @@
 ### Requirement: 凭据不入日志与错误文本
 
 客户端 MUST NOT 把 token 插入任何消息；可能携带对端回声的文本 MUST 先经脱敏。
-认证头 MUST 只发一条：`lbk_` 前缀走 `x-api-key`，其余按 Logto JWT 走 `Bearer`。
+
+机器面（`/api/v1/distribution/*`）MUST 只发 `X-Consumer-Token` 一条认证头，取自
+`BENCH_FLEET_TOKEN`；MUST NOT 发送 `X-API-Key` 或 `Authorization`。
+`BENCH_CONSUMER_TOKEN` 属提案面（`lbk_` api key 走 `X-API-Key`、Logto JWT 走 `Bearer`），
+两者 MUST NOT 互相顶替，MUST NOT 设回退——用错那枚的响应是 403「未登记」，
+读起来像舰队被删了，而真因是接错了面。
 
 #### Scenario: 对端把凭据写进错误正文
 
 - **WHEN** 对端 403 的正文里包含这枚凭据
 - **THEN** 客户端抛出的错误文本里它被替换掉，逐字不再出现
+
+#### Scenario: 只有提案面的凭据时零请求失败
+
+- **WHEN** 环境里有 `BENCH_URL` / `BENCH_PROPOSAL_DOMAIN` / `BENCH_CONSUMER_TOKEN`，但没有 `BENCH_FLEET_TOKEN`
+- **THEN** 抛配置类错误，消息点名 `BENCH_FLEET_TOKEN` 并说明两枚不可互换，
+  且 MUST NOT 发出任何网络请求
+
+#### Scenario: 形似 api key 的值也走机器面
+
+- **WHEN** `BENCH_FLEET_TOKEN` 的值恰好以 `lbk_` 开头
+- **THEN** 仍作为 `X-Consumer-Token` 发出（不按前缀分支到 `X-API-Key`）
