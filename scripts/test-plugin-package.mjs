@@ -111,6 +111,33 @@ test("plugin.json declares skills as a path, not as an inline array", () => {
   assert.ok(Array.isArray(plugin["x-finddata"].skills), "the inventory must still be readable");
 });
 
+test("plugin.json points at mcp.json instead of relying on a bare filename", () => {
+  const plugin = JSON.parse(exportPackage().files["plugin.json"]);
+  assert.equal(plugin.mcpServers, "./mcp.json");
+});
+
+test("a package with no MCP references declares neither the pointer nor the file", () => {
+  const built = exportPackage(manifest({ mcpServers: [] }));
+  const plugin = JSON.parse(built.files["plugin.json"]);
+  assert.equal(plugin.mcpServers, undefined);
+  assert.equal("mcp.json" in built.files, false);
+  assert.equal(runCheck(filesToDisk(built.files, scratch())).code, 0);
+});
+
+test("a pointer without its file is a violation, and so is an undeclared file", () => {
+  const dir = filesToDisk(exportPackage().files, scratch());
+  rmSync(path.join(dir, "mcp.json"));
+  const missing = runCheck(dir);
+  assert.equal(missing.code, 1);
+  assert.match(missing.stdout, /points at '\.\/mcp\.json' but the file is absent/);
+
+  const other = filesToDisk(exportPackage(manifest({ mcpServers: [] })).files, scratch());
+  writeFileSync(path.join(other, "mcp.json"), JSON.stringify({ mcpServers: {} }, null, 2));
+  const stray = runCheck(other);
+  assert.equal(stray.code, 1);
+  assert.match(stray.stdout, /does not declare mcpServers/);
+});
+
 test("the package carries plugin.json, mcp.json and the not-projected note", () => {
   const { files } = exportPackage();
   for (const required of ["plugin.json", "mcp.json", "NOT-PROJECTED.md"]) {

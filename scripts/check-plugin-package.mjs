@@ -152,7 +152,14 @@ for (const rel of disclosed) {
 }
 
 // ── mcp.json naming ──────────────────────────────────────────────────────
-const mcp = readJson("mcp.json");
+// Optional, but the pointer and the file must agree: a package that declares
+// `mcpServers: "./mcp.json"` and does not carry it is a load failure, and a file
+// nothing declares would never be read.
+const declaresMcp = typeof plugin?.mcpServers === "string";
+const hasMcpFile = files.includes("mcp.json");
+if (declaresMcp && !hasMcpFile) note(`plugin.json points at '${plugin.mcpServers}' but the file is absent`);
+if (!declaresMcp && hasMcpFile) note("mcp.json is present but plugin.json does not declare mcpServers");
+const mcp = hasMcpFile ? readJson("mcp.json") : null;
 if (mcp) {
   const servers = mcp.mcpServers ?? {};
   if (typeof servers !== "object" || Array.isArray(servers)) {

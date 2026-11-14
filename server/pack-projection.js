@@ -448,7 +448,9 @@ export function toAgentPluginsPackage(ir, { dropped = [] } = {}) {
     };
     reverse.push({ name, registryName: ref.registryName });
   }
-  files["mcp.json"] = `${JSON.stringify({ mcpServers }, null, 2)}\n`;
+  if (reverse.length > 0) {
+    files["mcp.json"] = `${JSON.stringify({ mcpServers }, null, 2)}\n`;
+  }
 
   // Built once: the manifest and the note must describe the same inventory.
   const skillInventory = [...skillDirs.entries()]
@@ -475,6 +477,11 @@ export function toAgentPluginsPackage(ir, { dropped = [] } = {}) {
       // that does not exist is a load failure, and "only declare real resources" is
       // the rule the reference states in as many words.
       ...(skillInventory.length > 0 ? { skills: "./skills" } : {}),
+      // Same shape question as `skills`: the attested schema carries the MCP
+      // declaration as a POINTER (`mcpServers: "./mcp.json"`), not as a bare file
+      // that nothing references. Emitting both means a loader that follows the
+      // pointer and one that looks for the conventional filename each find it.
+      ...(reverse.length > 0 ? { mcpServers: "./mcp.json" } : {}),
       // FindData's own bookkeeping. The format is data-only and defines none of
       // these; design D5 records the bet that a host ignores unknown keys, and
       // NOT-PROJECTED.md carries the same information in prose so the bet is
