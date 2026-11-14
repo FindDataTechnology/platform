@@ -27,6 +27,10 @@
   "name": "我的小队",
   "skills": [ /* …全员技能，成员按 resources 收窄 */ ],
   "mcpServers": [ /* …全员 MCP 引用（包级声明并集，角色只收窄不越权） */ ],
+  // 成员要读客户自己的外部系统时另加 connector_bindings（包级声明，形状与语义见
+  // creating-packs.md §3.3；它属于「授权」不是「供给」，与 mcpServers 不互相替代）。
+  // 注意它没有按角色收窄的通道：下面的 resources 只能收窄 skills/mcpServers，
+  // 整包声明的绑定会被每个被服务角色各拿一份——只给一个角色用就得拆包。
   "agents": [
     {
       "id": "team-lens-a", "name": "镜头甲", "persona": "…",
