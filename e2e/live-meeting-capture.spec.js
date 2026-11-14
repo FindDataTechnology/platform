@@ -15,12 +15,24 @@ import { LIVE_SERVICE_URL, pinLocaleEn } from "./live-helpers.js";
 const IDENTIFIER = process.env.PAAS_TEST_IDENTIFIER || "";
 const PASSWORD = process.env.PAAS_TEST_PASSWORD || "";
 
+// Logto 的表单不是每次都在：同一个账号在几秒内从两个全新上下文连登时，
+// 点完 SSO 偶发停在空白页（identifier 输入框 30s 不出现）。这不是产品路径，
+// 是夹具的脆弱点，所以给它一次重来——重来仍不出现才让用例红。
 async function logtoSignIn(page) {
   await page.goto(`${LIVE_SERVICE_URL}/`, { waitUntil: "domcontentloaded" });
   const appOrigin = new URL(page.url()).origin;
   const sso = page.getByTestId("sso-login");
   await sso.waitFor({ state: "visible", timeout: 30_000 });
   await sso.click();
+  const identifier = page.locator('input[name="identifier"]').first();
+  try {
+    await identifier.waitFor({ state: "visible", timeout: 20_000 });
+  } catch {
+    await page.goto(`${LIVE_SERVICE_URL}/`, { waitUntil: "domcontentloaded" });
+    await sso.waitFor({ state: "visible", timeout: 30_000 });
+    await sso.click();
+    await identifier.waitFor({ state: "visible", timeout: 30_000 });
+  }
   for (const [field, value] of [["identifier", IDENTIFIER], ["password", PASSWORD]]) {
     const input = page.locator(`input[name="${field}"]`).first();
     await input.waitFor({ state: "visible", timeout: 30_000 });
@@ -109,6 +121,67 @@ test("a real meeting: open → join twice → honest face → ended shuts the do
         .evaluate((id) => fetch(`/api/zhiyu/rooms/${id}/end`, { method: "POST" }), roomId)
         .catch(() => {});
     }
+    await ctx.close();
+  }
+});
+
+// ── The UI half: the panel is wired, not merely present ─────────────────────
+// The API test above goes through fetch(). This one clicks the same affordances
+// a person does, because "the endpoint answers" and "the button is connected to
+// it" are different failures — and the second one only exists on the client.
+test("the meeting panel is clickable end to end (open → view → join → end) @live", async ({ browser }) => {
+  test.skip(!IDENTIFIER || !PASSWORD, "PAAS_TEST_IDENTIFIER/PAAS_TEST_PASSWORD required");
+  test.setTimeout(180_000);
+
+  const ctx = await browser.newContext();
+  const page = await ctx.newPage();
+  await pinLocaleEn(page);
+  await logtoSignIn(page);
+
+  // A room to host the meeting. Created through the API so the test spends its
+  // clicks on the panel rather than on three pages of room setup.
+  const room = await page.evaluate(async () => {
+    const r = await fetch("/api/zhiyu/rooms", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title: "E2E 会议面板（自动清理）" }),
+    });
+    const j = await r.json().catch(() => null);
+    return { status: r.status, id: j?.room?.id ?? null };
+  });
+  expect(room.status, "room created for the UI test").toBeLessThan(300);
+  expect(room.id).toBeTruthy();
+
+  try {
+    await page.goto(`${LIVE_SERVICE_URL}/zhiyu/${room.id}`, { waitUntil: "domcontentloaded" });
+    const panel = page.getByTestId("zhiyu-meeting-panel");
+    await expect(panel, "会议面板挂在房间页上").toBeVisible({ timeout: 30_000 });
+
+    // ① 发起：填标题 → 点开会 → 出现「结束」而不是「发起」
+    await page.getByTestId("zhiyu-meeting-title").fill("E2E 双人会议");
+    await page.getByTestId("zhiyu-meeting-open").click();
+    await expect(page.getByTestId("zhiyu-meeting-join"), "开会后出现「加入」").toBeVisible({ timeout: 20_000 });
+
+    // ② 视图：顺序口径必须自报「按到达」，不是默默省略
+    await expect(page.getByTestId("zhiyu-meeting-view")).toBeVisible({ timeout: 20_000 });
+    // pinLocaleEn 把界面切成英文，所以断言接受两种语言的同一句话——
+    // 要守的是「它自报了顺序口径」，不是「它用中文」。
+    await expect(page.getByTestId("zhiyu-meeting-order")).toContainText(/到达|Arrival order/i);
+
+    // ③ 加入：点一次之后，自己的那一行出现在参会名单里
+    await page.getByTestId("zhiyu-meeting-join").click();
+    await expect(panel.locator('[data-testid^="zhiyu-meeting-participant-"]').first()).toBeVisible({
+      timeout: 20_000,
+    });
+
+    // ④ 结束：按钮消失，换成「已结束」
+    await page.getByTestId("zhiyu-meeting-end").click();
+    await expect(page.getByTestId("zhiyu-meeting-ended"), "结束后标为已结束").toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId("zhiyu-meeting-join")).toHaveCount(0);
+  } finally {
+    await page
+      .evaluate((id) => fetch(`/api/zhiyu/rooms/${id}/end`, { method: "POST" }), room.id)
+      .catch(() => {});
     await ctx.close();
   }
 });
