@@ -65,7 +65,17 @@ export function createFakeMcp({ port = 0, scenario = "monthly", framing = "sse",
     concept: SCENARIOS[scenario]?.concept ?? "M0_YOY",
     frequency: SCENARIOS[scenario]?.frequency ?? "monthly",
     unit: SCENARIOS[scenario]?.unit ?? "%",
-    stats: { rows: 3, latest_date: "2026-03", last_fetch: "2026-04-01T00:00:00Z" },
+    // Explicit stats OVERRIDE (a spec that needs a lying source sets one).
+    // null ⇒ the reported coverage is derived from the series actually served,
+    // which is what a real source does: `data_stats` is the freshness gate's
+    // signal (`last_fetch|latest_date|rows`), so a fixture whose stats never
+    // move while its series does makes every scheduled tick after the first
+    // `skipped_fresh` — the gate reads "nothing upstream moved" from a number
+    // the test forgot to advance, and the chart silently stops following the
+    // source. Measured 2026-11-14: resources-binding:265 red 2 of 6 whole-file
+    // runs for exactly that reason.
+    stats: null,
+    lastFetch: "2026-04-01T00:00:00Z",
     failNext: false,
     failAll: false,
     calls: [],
@@ -75,13 +85,29 @@ export function createFakeMcp({ port = 0, scenario = "monthly", framing = "sse",
   const rpcResult = (id, result) => ({ jsonrpc: "2.0", id, result });
   const rpcError = (id, code, message) => ({ jsonrpc: "2.0", id, error: { code, message } });
 
+  // Coverage as the source itself sees it: the series it would answer with.
+  // `latest_date` is reported at the concept's granularity (a monthly concept
+  // reports "2026-10", not the stored "2026-10-01") — the shape the real
+  // fd-open-data-mcp tool returns.
+  function coverageStats() {
+    const last = state.points[state.points.length - 1]?.date ?? null;
+    let latest = last;
+    if (last != null) {
+      const freq = String(state.frequency ?? "").toLowerCase();
+      if (freq === "monthly" || freq === "month") latest = String(last).slice(0, 7);
+      else if (freq === "yearly" || freq === "annual" || freq === "year") latest = String(last).slice(0, 4);
+    }
+    return { rows: state.points.length, latest_date: latest, last_fetch: state.lastFetch };
+  }
+
   function toolCall(name, args) {
     if (name === "data_stats") {
+      const stats = { ...coverageStats(), ...(state.stats ?? {}) };
       return {
         content: [
           {
             type: "text",
-            text: JSON.stringify({ concepts: [{ concept_id: state.concept, ...state.stats }] }),
+            text: JSON.stringify({ concepts: [{ concept_id: state.concept, ...stats }] }),
           },
         ],
       };

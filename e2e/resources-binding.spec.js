@@ -130,11 +130,26 @@ test.afterAll(async () => {
 });
 
 // Reads the list the page itself is rendering, through the e2e seam.
-async function storedResource(page) {
-  return page.evaluate((id) => {
-    const store = window.__resourcesStore;
-    return store?.getState().items.find((item) => item.id === id) ?? null;
-  }, chartId);
+//
+// It WAITS for the item rather than sampling once: the page replaces `items`
+// from a fresh `/api/resources` response after every broadcast, and the
+// replacement list is momentarily empty (or partial) while that fetch is in
+// flight. A single sample can therefore miss an item whose card is plainly on
+// screen, and the caller then dies far away on `Cannot read properties of null`.
+// Measured 2026-11-14: run 7 of 6 whole-file runs failed at :229 that way, on a
+// test whose subject (the failed refresh keeps the last good render) had nothing
+// to do with it. Every caller in this file needs the item, so waiting here fixes
+// them all; a caller that genuinely expects absence should poll for absence.
+async function storedResource(page, { timeoutMs = 10_000, pollMs = 100 } = {}) {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const found = await page.evaluate((id) => {
+      const store = window.__resourcesStore;
+      return store?.getState().items.find((item) => item.id === id) ?? null;
+    }, chartId);
+    if (found || Date.now() >= deadline) return found;
+    await page.waitForTimeout(pollMs);
+  }
 }
 
 test("an unbound chart offers the confirmation path and shows no binding affordances", async ({ page }) => {
@@ -265,15 +280,14 @@ test("the timeline lists what each refresh did, and as-of view returns in one ac
 test("a scheduled refresh redraws an open chart without a reload", async ({ page, request }) => {
   // Arm the binding from the page's own API (the real path — the rule change
   // resyncs the scheduler), with a seconds-granularity cron the harness can wait
-  // for; the fake's next read carries one period the store has never seen.
-  await control({
-    points: Array.from({ length: 31 }, (_, index) => {
-      const monthIndex = 2026 * 12 + 9 - (30 - index); // 2024-04 .. 2026-10
-      const year = Math.floor(monthIndex / 12);
-      const month = String((monthIndex % 12) + 1).padStart(2, "0");
-      return { date: `${year}-${month}-01`, value: 5 + index / 10, unit: "%", source_used: "pboc" };
-    }),
+  // for.
+  const armed = Array.from({ length: 31 }, (_, index) => {
+    const monthIndex = 2026 * 12 + 9 - (30 - index); // 2024-04 .. 2026-10
+    const year = Math.floor(monthIndex / 12);
+    const month = String((monthIndex % 12) + 1).padStart(2, "0");
+    return { date: `${year}-${month}-01`, value: 5 + index / 10, unit: "%", source_used: "pboc" };
   });
+  await control({ points: armed });
   await request.patch(`http://127.0.0.1:${process.env.E2E_PORT || 3100}/api/resources/${chartId}/bindings/${bindingId}/refresh-rule`, {
     data: { refreshRule: { cron: "*/5 * * * * *" } },
   });
@@ -284,10 +298,39 @@ test("a scheduled refresh redraws an open chart without a reload", async ({ page
   const before = await storedResource(page);
   const beforeCount = before.bindings[0].periods;
 
+  // The source gains a period AFTER the page is open — and after the snapshot.
+  // That ordering is what makes the assertion deterministic: whatever the
+  // on-open refresh happened to read, it cannot have read 2026-11, so the only
+  // way the stored series can grow to it is a refresh the page did not ask for.
+  //
+  // The fixture's coverage statistics follow its series (e2e/fake-mcp.js), which
+  // is what the freshness gate compares (`last_fetch|latest_date|rows`): a
+  // stats block frozen at {rows:3, 2026-03} made every tick after the first read
+  // `skipped_fresh`, and this test then depended on whether the on-open read had
+  // already consumed the armed series — measured 2026-11-14 as 4 green / 2 red
+  // across six whole-file runs.
+  await control({
+    points: [...armed, { date: "2026-11-01", value: 8.2, unit: "%", source_used: "pboc" }],
+  });
+
   // No click, no reload: the timer fires and the broadcast refetches the list.
   await expect
     .poll(async () => (await storedResource(page))?.bindings?.[0]?.periods ?? 0, { timeout: 30_000 })
     .toBeGreaterThan(beforeCount);
+  await expect
+    .poll(
+      async () => {
+        const stored = await storedResource(page);
+        if (!stored?.payload) return null;
+        try {
+          return JSON.parse(stored.payload).xAxis?.data ?? null;
+        } catch {
+          return null;
+        }
+      },
+      { timeout: 30_000 },
+    )
+    .toContain("2026-11");
   const after = await storedResource(page);
   const option = JSON.parse(after.payload);
   expect(option.xAxis.data).toContain("2026-10");
@@ -302,11 +345,24 @@ test("a scheduled refresh redraws an open chart without a reload", async ({ page
 test("an older cell hides the whole bound-chart surface without an error", async ({ page }) => {
   // A cell older than this capability sends resources without `bindings` (and
   // 404s the binding routes). The page must degrade invisibly.
+  //
+  // The handler must also survive its own teardown: the page keeps a background
+  // read of `/api/resources` in flight, and when the assertions finish and the
+  // page closes, Playwright disposes that request's response — `response.json()`
+  // then throws into the handler and is reported as a test failure even though
+  // every assertion already passed. Measured 2026-11-14: run 4 of 6 whole-file
+  // runs died here ("Response has been disposed"), not on a page behaviour. A
+  // request whose requester is gone needs no rewriting; abort it quietly.
   await page.route("**/api/resources?*", async (route) => {
-    const response = await route.fetch();
-    const body = await response.json();
-    const items = (body.items ?? []).map(({ bindings, bindingRefs, ...rest }) => rest);
-    await route.fulfill({ response, json: { ...body, items } });
+    let body;
+    try {
+      const response = await route.fetch();
+      body = await response.json();
+      const items = (body.items ?? []).map(({ bindings, bindingRefs, ...rest }) => rest);
+      await route.fulfill({ response, json: { ...body, items } });
+    } catch {
+      await route.abort().catch(() => {});
+    }
   });
   await page.route("**/api/resources/*/candidates", (route) => route.fulfill({ status: 404, json: { error: "not found" } }));
 
