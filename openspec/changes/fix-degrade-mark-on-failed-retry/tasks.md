@@ -42,3 +42,13 @@
 - [x] 5.1 全树（`release/cell-session-persona`，排除 node_modules）搜 `.ok && !.*\.detail` → **仅 2 处**，均已在本变更内改掉，无第三个同类点
 - [x] 5.2 `modelRectified` 的「仅成功盖章」在 `if (retry.ok)` 内，与 spec 明文一致（「若一次就 recover，结局记 ok 且 detail.modelRectified=true」）——**属有意，勿顺手统一**
 
+
+## 7. 归属与在产状态（2026-11-14 实况）
+
+- [x] 7.1 本修复已落在**两条线**：`release/cell-session-persona`（`1d3518f57`，分支 tip `4d0aa484e`）与 `origin/main`（`908a39004`，主干 tip 之上）。
+      main 是「出片前对齐产线」的汇流点——ship 线每次出片前都 merge main，所以 main 才是它最终被带走的门。
+- [x] 7.2 **现网跑的不是 release、也不是 main**：`platform:sha-d107a43` 取自 `ship/effort-per-model-20261113` 的 `e4440736d`
+      （「merge(origin/main → ship): 出片前对齐产线」），该提交**不含**本修复（镜像内旧写法 2 处、新戳 0）。
+      两条线与 release 的分叉量实测 `release...e4440736d = 4 380`（那 4 笔就是本变更的三笔 + 一条记录）。
+- [ ] 7.3 因此「已合入」三种说法要分清：**合进 release ≠ 合进 main ≠ 上产**。判上产只认镜像内 `grep -c "result.detail ?? {}), ...stamp"`（现 0、应为 1）。
+- [ ] 7.4 出片时若从 ship 线出：先确认它已 merge 含本修复的 main；若从 main/release 出：按 4.1 同片加两个验尸戳。
