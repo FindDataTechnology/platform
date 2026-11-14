@@ -65,7 +65,9 @@ beforeEach(() => {
 // layer with its own suite. Opt out explicitly rather than depend on timing.
 process.env.EVENT_WAKE_COALESCE_MS = "0";
 
-const deps = { engine, roster: (id) => `roster:${id}` };
+// fix-handoff-to-dead-post: the seam now requires the resolver (same predicate the
+// dispatch guard uses). This suite pins wake SHAPE, so every target is live.
+const deps = { engine, roster: (id) => `roster:${id}`, resolveTarget: () => ({ alive: true, label: "live", clusterName: null }) };
 
 test("wake: declared edge creates the post's turn with both origin segments", () => {
   const fleet = fleetDb.createFleet({ id: "f_ev", name: "客服舰", ownerEmail: "owner@test" });

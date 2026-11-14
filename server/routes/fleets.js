@@ -15,6 +15,7 @@ import * as chatHistory from "../../chat-history.js";
 import { rosterPresetId, readFleetPluginRows } from "../../dsh-profile.js";
 import { materializeFleetPlugins, declaredPluginsForFleet, composeFleetPluginView } from "../fleet-plugins.js";
 import { resolveDispatchTarget } from "../../server/fleet-chat-context.js";
+import { targetRunnable } from "../fleet-target-runnable.js";
 import { getClusterDatabase } from "./clusters-db.js";
 import {
   getFleetDatabase,
@@ -241,17 +242,14 @@ export const resolveFleetTarget = resolveTarget;
 // judged at run time (MCP tool surfaces drift, and resolveFleetTarget's tool
 // branch answers "is the SERVER routable", not "does this tool exist").
 // Cluster posts never reach here (Guard 4 rejects them first).
-export function dispatchTargetRunnable(target, resolve = resolveFleetTarget) {
-  if (!target) return { ok: false, error: "the target post no longer exists" };
-  if (target.targetKind === "cluster" || target.targetKind === "tool") return { ok: true };
-  const r = resolve({ targetKind: target.targetKind, targetId: target.targetId });
-  if (r?.alive === true) return { ok: true };
-  return {
-    ok: false,
-    error:
-      `post '${target.title}' is parked: its target ${target.targetKind}/${target.targetId} no longer exists — restaff it before dispatching`,
-  };
-}
+//
+// fix-handoff-to-dead-post: the predicate itself moved to
+// `server/fleet-target-runnable.js` so the four OTHER entrances that mint turns
+// (handoff edges, event wake, decision delivery, delegation) ask the same
+// question instead of growing a second copy. This stays the dispatch face's
+// name and default resolver, so nothing that already imports it changes.
+export const dispatchTargetRunnable = (target, resolve = resolveFleetTarget) =>
+  targetRunnable(target, resolve);
 
 function invalidTargetMessage(kind, id) {
   if (!MEMBER_TARGET_KINDS.includes(kind)) {
@@ -1321,7 +1319,11 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       // request is well-formed, the target is not there; the caller should
       // restaff, not retype.
       {
-        const runnable = dispatchTargetRunnable(target);
+        // Use the resolver this route instance BOUND (ctx.fleetTargetResolver),
+        // not the module default: tests inject a fake universe and the two must
+        // be one resolver, or the guard answers a different question than the
+        // rest of the route.
+        const runnable = dispatchTargetRunnable(target, targetResolver);
         if (!runnable.ok) return res.status(409).json({ error: runnable.error });
       }
       let dispatchPrompt = null;
@@ -3313,6 +3315,19 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         // for persona/a2a posts. A passive CLUSTER post has neither lane —
         // honest refusal; delivery rides its next delegated turn instead.
         const task = taskIndexFor(fleet.id).get(item.memberId) ?? null;
+        // fix-handoff-to-dead-post: both delivery vehicles below mint a turn
+        // (cadence-prompt override, or a manual task), and a parked post still
+        // has its cadence task — `paused` only stops the schedule. Refuse here,
+        // before either vehicle, so the owner's ruling does not ride a turn that
+        // cannot run. Same predicate as the dispatch guard.
+        if (member) {
+          // Same predicate AND same resolver as every other aliveness read in
+          // this route instance (targetResolver), so the delivery guard cannot
+          // disagree with the dispatch guard.
+          const runnable = dispatchTargetRunnable({ title: member.title, targetKind: member.targetKind, targetId: member.targetId }, targetResolver);
+          if (!runnable.ok) return res.status(409).json({ error: runnable.error });
+        }
+
         const deliverable = db.listDecisions({ fleetId: fleet.id, pendingDeliveryFor: item.memberId });
         // 拍板送达即落记忆名份（add-unified-memory-and-outputs 4.2）：交付物是
         // 「做过什么」的最强信号，进 owner 记忆的 reference 页（草稿层，fire-and-forget）。

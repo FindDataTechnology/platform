@@ -99,7 +99,8 @@ beforeEach(() => {
   setFleetDatabase(fleetDb);
 });
 
-const deps = { engine, roster: (id) => `roster:${id}` };
+// fix-handoff-to-dead-post: the wake seam now requires the resolver.
+const deps = { engine, roster: (id) => `roster:${id}`, resolveTarget: () => ({ alive: true, label: "live", clusterName: null }) };
 const wake = (botId, meta) => triggerFleetEventWake({ db: fleetDb, ...deps }, botId, meta);
 
 function makeFleet(id, botId = null) {

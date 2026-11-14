@@ -18,6 +18,7 @@
 
 import { rosterPresetId } from "../dsh-profile.js";
 import { derivedLaneCarrier } from "./fleet-events.js";
+import { targetRunnable } from "./fleet-target-runnable.js";
 import { readSignalPolicy, admitTrigger, buildMandate, recordDisposition } from "./fleet-turn-mandate.js";
 
 const buckets = new Map(); // `${fleetId}:${memberId}` → timestamps[]
@@ -62,7 +63,16 @@ function findRuleTarget(db, memberId) {
   return null;
 }
 
-function createWakeTask(engine, roster, { fleet, target, source, senderName, chatKey, text, mandate, ruleId = null, coalesced = 1 }) {
+// fix-handoff-to-dead-post: the wake lane is the second entrance that mints
+// turns without asking whether the post can run (the fleet layer's `paused`
+// stops cadence fires only). The check lives HERE rather than at the two call
+// sites because both the edge path and the rule path funnel through this
+// builder — one seam, and a third caller cannot forget it.
+// Returns `{ refused }` instead of a task when the target is not runnable; the
+// callers record the honest row (a webhook has no 4xx to answer with).
+export function createWakeTask(engine, roster, resolveTarget, { fleet, target, source, senderName, chatKey, text, mandate, ruleId = null, coalesced = 1 }) {
+  const runnable = targetRunnable({ title: target.title, targetKind: target.targetKind, targetId: target.targetId }, resolveTarget);
+  if (!runnable.ok) return { refused: runnable.error };
   return engine.createManualTask({
     prompt:
       wakePrompt(source, senderName, chatKey, text) +
@@ -84,6 +94,24 @@ function createWakeTask(engine, roster, { fleet, target, source, senderName, cha
       },
       mandate,
     },
+  });
+}
+
+// fix-handoff-to-dead-post: both wake call sites record the SAME row when the
+// post cannot run (a webhook has no 4xx to answer with, so the ledger row IS
+// the report). One function so the two lanes cannot drift in what they record.
+export function recordWakeRefusal(db, { fleet, target }, reason, now = Date.now()) {
+  db.appendTurnEvent({
+    fleetId: fleet.id,
+    memberId: target.id,
+    source: "event",
+    status: "failed",
+    errorKind: "runtime_not_ready",
+    error: reason,
+    startedAt: now,
+    endedAt: now,
+    sessionId: null,
+    metering: { carrier: derivedLaneCarrier({ member: target, fleet, targetKind: target.targetKind }) },
   });
 }
 
@@ -186,7 +214,12 @@ export function triggerFleetEventWake(deps, botId, meta = {}) {
   return []; // nothing is created until the window closes
 }
 
-function deliverFleetEventWake({ db, engine, roster = rosterPresetId }, botId, { chatKey, senderName, text, addressed = false, coalesced = 1 } = {}) {
+function deliverFleetEventWake({ db, engine, roster = rosterPresetId, resolveTarget }, botId, { chatKey, senderName, text, addressed = false, coalesced = 1 } = {}) {
+  // fix-handoff-to-dead-post: required dep, checked before any wake is built —
+  // a forgotten injection must not silently drop the whole wake lane.
+  if (typeof resolveTarget !== "function") {
+    throw new TypeError("deliverFleetEventWake needs resolveTarget — inject resolveFleetTarget (server.js does)");
+  }
   const source = `bot:${botId}`;
   const policy = readSignalPolicy(botId);
   const created = [];
@@ -234,7 +267,12 @@ function deliverFleetEventWake({ db, engine, roster = rosterPresetId }, botId, {
         chatKey,
         senderName,
       });
-      const task = createWakeTask(engine, roster, { fleet, target, source, senderName, chatKey, text, mandate, coalesced });
+      const task = createWakeTask(engine, roster, resolveTarget, { fleet, target, source, senderName, chatKey, text, mandate, coalesced });
+      if (task?.refused) {
+        recordWakeRefusal(db, { fleet, target }, task.refused, now);
+        recordDisposition(botId, { fate: "filtered", reason: "target_not_runnable", chatKey: chatKey ?? null, sender: senderName ?? null, post: target.id });
+        continue;
+      }
       recordDisposition(botId, {
         fate: "admitted",
         reason: "edge_hit",
@@ -279,7 +317,7 @@ function deliverFleetEventWake({ db, engine, roster = rosterPresetId }, botId, {
             chatKey,
             senderName,
           });
-          const task = createWakeTask(engine, roster, {
+          const task = createWakeTask(engine, roster, resolveTarget, {
             ...found,
             source,
             senderName,
@@ -289,19 +327,26 @@ function deliverFleetEventWake({ db, engine, roster = rosterPresetId }, botId, {
             ruleId: gate.ruleId,
             coalesced,
           });
-          recordDisposition(botId, {
-            fate: "admitted",
-            reason: "rule_match",
-        ...(coalesced > 1 ? { coalesced } : {}),
-            ruleId: gate.ruleId ?? null,
-            chatKey: chatKey ?? null,
-            sender: senderName ?? null,
-            post: found.target.id,
-            taskId: task.id,
-            strength: gate.strength,
-            policyVersion: mandate.policyVersion,
-          });
-          created.push({ fleetId: found.fleet.id, memberId: found.target.id, taskId: task.id });
+          // fix-handoff-to-dead-post: the rule path is an if/else branch, not a
+          // loop iteration, so the refusal is an else-arm (no `continue` here).
+          if (task?.refused) {
+            recordWakeRefusal(db, { fleet: found.fleet, target: found.target }, task.refused, now);
+            recordDisposition(botId, { fate: "filtered", reason: "target_not_runnable", ruleId: gate.ruleId ?? null, chatKey: chatKey ?? null, sender: senderName ?? null, post: found.target.id });
+          } else {
+            recordDisposition(botId, {
+              fate: "admitted",
+              reason: "rule_match",
+              ...(coalesced > 1 ? { coalesced } : {}),
+              ruleId: gate.ruleId ?? null,
+              chatKey: chatKey ?? null,
+              sender: senderName ?? null,
+              post: found.target.id,
+              taskId: task.id,
+              strength: gate.strength,
+              policyVersion: mandate.policyVersion,
+            });
+            created.push({ fleetId: found.fleet.id, memberId: found.target.id, taskId: task.id });
+          }
         }
       } else {
         recordDisposition(botId, { fate: "filtered", reason: gate.reason, chatKey: chatKey ?? null, sender: senderName ?? null });
