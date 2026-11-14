@@ -154,6 +154,38 @@ function main(argv) {
     return 0;
   }
 
+  // The split alone, with no artifacts: proves `shardFiles` is an exact
+  // partition for a given shard count. `--check-artifacts` proves something
+  // stronger (what each runner actually OWNED), but it needs the manifests to
+  // survive the trip between jobs — and they do not when the account's artifact
+  // storage is full (measured 2026-11-14: ~575 MB against the 500 MB free cap,
+  // so every shard was green on tests and red on `upload-artifact`, and the
+  // coverage job went red with "no shard manifests"). This mode is the honest
+  // fallback: it still says something true, and it needs no storage.
+  if (argv.includes("--check-split")) {
+    const { count } = parseShard(`1/${arg("--check-split")}`);
+    const assigned = Array.from({ length: count }, (_, i) => shardFiles(files, i + 1, count));
+    const flat = assigned.flat();
+    const problems = [];
+    if (flat.length !== files.length) problems.push(`assigned ${flat.length} file(s), suite is ${files.length}`);
+    const dupes = flat.filter((f, i) => flat.indexOf(f) !== i);
+    if (dupes.length) problems.push(`assigned twice: ${[...new Set(dupes)].slice(0, 5).join(", ")}`);
+    const unassigned = files.filter((f) => !flat.includes(f));
+    if (unassigned.length) problems.push(`assigned to no shard: ${unassigned.slice(0, 5).join(", ")}`);
+    const sizes = assigned.map((a) => a.length);
+    const spread = Math.max(...sizes) - Math.min(...sizes);
+    if (spread > 1) problems.push(`shards differ by ${spread} file(s): ${sizes.join(",")}`);
+    if (problems.length) {
+      console.error(`[unit-shard] 分片划分不是严格划分（${count} 片 / ${files.length} 个文件）：`);
+      for (const p of problems) console.error(`  · ${p}`);
+      return 1;
+    }
+    console.log(
+      `[unit-shard] ✓ ${count} 片是 ${files.length} 个可跑文件的严格划分（无重复、无遗漏，最大差 ${spread} 个文件）`,
+    );
+    return 0;
+  }
+
   const { index, count } = parseShard(arg("--shard"));
   const mine = shardFiles(files, index, count);
 
