@@ -101,3 +101,23 @@
       `test-catalog-preset-restart` 9/9（新增「忙碌超过失败额度后，仅靠定时的补送即送达，
       不发 idle 事件」）。把推迟改回共享额度即变红（实测：9→8）
 - [x] 7.4 规格：delta 补「推迟与失败分开计量」+ 两个场景；`openspec validate --strict` 通过
+
+## 8. 第六个洞：`initializeTimeoutMs` 在 shim 里被静默丢掉（已修）
+
+- [x] 8.1 定性：pair 复现（delegation → focus-overlay）日志里出现
+      `[mcp-delivery] skills patch: restart collided (initialize timed out after 60000ms …)`。
+      `dsh-bridge` 把 `DSH_INIT_TIMEOUT_MS` 传给 `dshClientRuntime()`，而
+      `lib/dsh-client-launch.js` 的签名只解构 `{command,args,cwd,env,requestTimeoutMs,shutdownTimeoutMs}`
+      ⇒ 该键被丢在地上、客户端退回 60s 请求超时。**45s 的 spawn 预算也拦不住它**：
+      预算只在该次失败属于可重试的 adapter 竞态时才查「剩下多少」，纯超时直接上抛
+- [x] 8.2 改法：shim 转发 `initializeTimeoutMs`（与 `requestTimeoutMs`/`shutdownTimeoutMs` 同款写法）
+- [x] 8.3 判据：`test-dsh-bridge-spawn-budget` 新增第 4 例（桩永不答 initialize，断言耗时落在
+      1200ms 档而不是 60s）；抽掉那行即红，实测 **60014ms**
+- [x] 8.4 定点复验：`delegation + focus-overlay` **8/8 通过、EXIT=0**（此前后者 :174 红 1.5m）
+
+## 9. 「谁占着共享子进程」要能点名（已上）
+
+- [x] 9.1 `ctx.describeRuntimeBusy()`：把 reservations / collectors / taskTurns / streaming /
+      workers 连名字一起打出来；`flushCatalogPresetRestart` 的推迟日志（最多每 30s 一条）用它
+- [x] 9.2 首用即定位：放大窗口里那条是 `streaming=[platform-fdea4ec6-…]`——一个**网页回合**
+      未结束，而不是我先猜的委派任务回合。判据纪律：先让日志点名，再照着名字查
