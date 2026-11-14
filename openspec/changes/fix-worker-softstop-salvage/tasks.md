@@ -1,0 +1,25 @@
+## 1. 先证伪（红）
+
+- [x] 1.1 新增 `scripts/test-worker-softstop-salvage.mjs`：把 `collectTurn` 软停产出的 rejection（detail 带 `budgetSoftStop` / `elapsedMs` / `budgetMs` / `steps` / `reported:false`）灌进 worker 车道，断言结算 detail 必须含 `wrapUp` —— 在未改动实现上**必须失败**。实测失败输出：`got keys: kind,steps,lastTool,hasOutput,reported,budgetSoftStop,elapsedMs,budgetMs,softStopAtMs`（与线上 130 行逐字同形）
+- [x] 1.2 同文件钉住判据不变：`budgetSoftStop ∧ reported:false ∧ isFleet` = 该补；`reported:true` / `interrupted:true` / 非舰队 = 不补
+
+## 2. worker 车道接上同一条补数判据
+
+- [x] 2.1 `server/worker-slots.js`：`runOnWorker` 的 catch 在转发 `e.detail` 之后执行 `shouldSalvageReport`，命中则用 **worker 自己的** bridge.prompt 与 collectors 调 `runWrapUpReport`，写 `detail.wrapUp`；抛错也写 `wrapUp{ok:false,error}`（收尾失败是车道的事实，不是回合的结论）——验证：1.1 转绿
+- [x] 2.2 跳过分支写 `detail.salvageSkipped`（`isFleet` / `interrupted` / `pressure` / `softStop` / `reported`），覆盖 `contextPressure` 与 `budgetSoftStop` 两种形状——验证：1.2 的三条反例各走一次
+- [x] 2.3 复用既有 `shouldSalvageReport`，不新增第二套判据、不改其语义——验证：`test-fleet-budget-soft-stop.mjs` 的判据表原样通过
+
+## 3. 收尾预算与定时器
+
+- [x] 3.1 `server/cron-runner.js` 新增导出纯函数 `remainingWrapUpMs(detail, {capMs, floorMs})`：`budgetMs - elapsedMs` 钳制 [15s, 240s]，数不可用回 240s——worker 车道把它当 `timeoutMs` 传下去（600s 预算 / 480s 软停 ⇒ 120s，而不是 240s）
+- [x] 3.2 `runWrapUpReport`：自建 abort map 并在 `finally` 结算自己创建的 collector。修复前 `send` 抛错会留下 4 分钟悬挂定时器——实测单元文件断言 50ms、文件 `duration_ms` 却 240917；修后同文件 5.7s
+
+## 4. 回归与交接
+
+- [x] 4.1 `node --test scripts/test-worker-softstop-salvage.mjs scripts/test-worker-pool.mjs` → **31/31 通过**（其中风暴早停用例原本因收尾挂住而红：假 bridge 第 2 次 prompt 不再无脑等 `release`，改为「收尾会应答」的真实形状）
+- [x] 4.2 `node --test scripts/test-fleet-budget-soft-stop.mjs scripts/test-fleet-turn-attribution.mjs scripts/test-fleet-runs.mjs` → **51/51 通过**
+- [ ] 4.3 出片并在产线上按下述判据复核（**未做**：本 change 只交付代码与用例，出片属发布动作）：
+  - 判据一：新片上线 24h 后，`member_turn_events` 里 `error_kind='timeout'` 且 `detail LIKE '%budgetSoftStop%'` 的行中，`detail.wrapUp` 或 `detail.salvageSkipped` **任一存在**的比例应为 100%（修复前 131 行里只有 1 行有键）；
+  - 判据二：`reported:false` 的软停轮里 `wrapUp.ok=true` 的比例应 > 0（修复前为 0）；
+  - 判据三：软停轮从「取消到结算」的间隔应 ≤ 该轮剩余预算（不是 240s 定值）；
+  - 判据四（不得回退）：纯 `turn timed out` 仍为 0，`member_turn_events` 行数不减少。

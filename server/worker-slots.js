@@ -18,7 +18,7 @@
 import { DshBridge } from "../dsh-bridge.js";
 import * as engine from "../task-engine.js";
 import * as chatHistory from "../chat-history.js";
-import { collectTurn, resolveTurnBudgetMs, roundChildSessionId, fleetTagOf, parkPersonaForTurn, attributeFailureAndSalvage } from "./cron-runner.js";
+import { collectTurn, resolveTurnBudgetMs, roundChildSessionId, fleetTagOf, parkPersonaForTurn, attributeFailureAndSalvage, shouldSalvageReport, runWrapUpReport, remainingWrapUpMs } from "./cron-runner.js";
 
 const REAP_SCAN_MS = 60_000;
 const IDLE_REAP_MS = 5 * 60_000;
@@ -301,11 +301,56 @@ export function attachWorkerPool(ctx, { spawnBridge = null, idleReapMs = IDLE_RE
       // `detail = NULL`, and the worker lane carries most of the traffic. Absent
       // stays absent — forward whatever the error has, invent nothing.
       const failureDetail = e?.detail ?? null;
+      // fix-worker-softstop-salvage (2026-11-14): a budget soft stop settles by
+      // REJECTING, so it lands here — and this catch used to forward `detail`
+      // without ever asking the salvage lane. The serial chain's catch does ask
+      // (cron-runner.js), which is why the feature worked exactly once per 131
+      // production rounds: measured `detail.wrapUp` on 1 of 131 soft stops, and
+      // `salvageFacts` on the same single row, while 65 of the 131 had
+      // `reported:false` — they needed the lane and 64 were never asked. The
+      // worker lane carries most of the traffic, so this seam decides whether
+      // the shipped soft stop returns reports at all.
+      //
+      // Same ownership rule as the `result.error` branch below: the session lives
+      // in THIS worker's child, so BOTH the wrap-up prompt and its collector map
+      // must be the worker's own.
+      let detail = failureDetail;
+      const salvageFacts = {
+        isFleet: Boolean(fleetTagOf(task)),
+        interrupted: e?.interrupted === true,
+        pressure: failureDetail?.contextPressure === true,
+        softStop: failureDetail?.budgetSoftStop === true,
+        reported: failureDetail?.reported === true,
+      };
+      if (shouldSalvageReport(failureDetail, { interrupted: salvageFacts.interrupted, isFleet: salvageFacts.isFleet })) {
+        detail = { ...failureDetail, salvageFacts };
+        try {
+          const salvage = await runWrapUpReport(ctx, {
+            childSessionId,
+            mirrorSessionId: sessionId,
+            // Paid out of the budget the stop gave back (see remainingWrapUpMs).
+            timeoutMs: remainingWrapUpMs(failureDetail),
+            prompt: (sid, blocks) => worker.bridge.prompt(sid, blocks),
+            collectors: worker.collectors,
+          });
+          detail = { ...detail, wrapUp: { ok: Boolean(salvage?.text), chars: (salvage?.text ?? "").length } };
+        } catch (salvageError) {
+          // A wrap-up that throws is a fact about the lane, never the round's
+          // outcome — record it and keep the original failure.
+          detail = { ...detail, wrapUp: { ok: false, chars: 0, error: salvageError?.message || String(salvageError) } };
+        }
+      } else if (salvageFacts.pressure || salvageFacts.softStop) {
+        // Declined: say which of the conditions failed. A silent skip is the
+        // state that hid this defect for a day (130 of 131 rows carried no
+        // `salvageSkipped` either, because the serial chain only writes it for
+        // `contextPressure`).
+        detail = { ...failureDetail, salvageSkipped: salvageFacts };
+      }
       return settle({
         ok: false,
         error: e?.message || String(e),
         interrupted: e?.interrupted === true,
-        ...(failureDetail ? { detail: failureDetail } : {}),
+        ...(detail ? { detail } : {}),
       });
     } finally {
       worker.currentSession = null;

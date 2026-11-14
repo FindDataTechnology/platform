@@ -833,6 +833,18 @@ export async function attributeFailureAndSalvage(ctx, {
   return out;
 }
 
+// fix-worker-softstop-salvage (2026-11-14): the wrap-up is paid out of the
+// budget the round gave back, not out of the slot's next round. A soft stop at
+// 80% of a 600s budget returns 120s; a flat WRAPUP_TIMEOUT_MS (240s) would let
+// the wrap-up hold the seat for twice what the stop saved. Clamped so a hostile
+// or nonsense detail can neither skip the lane (floor) nor hold the seat (cap).
+export function remainingWrapUpMs(detail, { capMs = WRAPUP_TIMEOUT_MS, floorMs = 15_000 } = {}) {
+  const budget = Number(detail?.budgetMs);
+  const elapsed = Number(detail?.elapsedMs);
+  if (!Number.isFinite(budget) || !Number.isFinite(elapsed) || budget <= 0) return capMs;
+  return Math.min(capMs, Math.max(floorMs, Math.round(budget - elapsed)));
+}
+
 export async function runWrapUpReport(ctx, { childSessionId, mirrorSessionId, timeoutMs = WRAPUP_TIMEOUT_MS, prompt = null, collectors = null } = {}) {
   // The session belongs to whichever bridge owns it (2026-11-11). On the serial
   // chain that is ctx.dshBridge; on the worker pool it is the worker's own child,
@@ -844,13 +856,27 @@ export async function runWrapUpReport(ctx, { childSessionId, mirrorSessionId, ti
   const wrapPrompt =
     "只做一件事：立刻调用 report_status 提交本轮已有结论（槽位值 + 阻塞项 + 一句摘要）。" +
     "不要调用其他工具，不要解释，不要继续分析，调用完立即结束。没有新数据就报「本轮无新数据」。";
+  // fix-worker-softstop-salvage (2026-11-14): the collector's own budget timer
+  // must be settled on EVERY exit. `send` failing (a cancelled session is the
+  // production shape — the soft stop just cancelled it) used to return from the
+  // catch with the `timeoutMs` timer still armed: the caller's settlement was
+  // fine, but the process kept a 4-minute handle alive, which is what made a
+  // unit-test FILE report `duration_ms: 240917` while its assertions ran in
+  // 50ms. An abort map of our own is the only handle we need.
+  const wrapActive = new Map();
+  let collected = null;
   try {
-    const collected = collectTurn(ctx, childSessionId, timeoutMs, new Map(), collectors ?? ctx.sessionCollectors, mirrorSessionId ?? childSessionId);
+    collected = collectTurn(ctx, childSessionId, timeoutMs, wrapActive, collectors ?? ctx.sessionCollectors, mirrorSessionId ?? childSessionId);
+    collected.catch(() => {}); // settlement below never becomes an unhandled rejection
     await send(childSessionId, [{ type: "text", text: wrapPrompt }]);
     const out = await collected;
     return out ?? null;
   } catch {
     return null; // the wrap-up never becomes the round's outcome
+  } finally {
+    // Idempotent: after a normal close this is a no-op; after a `send` throw it
+    // is what clears the timer.
+    try { wrapActive.get(childSessionId)?.("wrap-up settled"); } catch { /* already closed */ }
   }
 }
 
