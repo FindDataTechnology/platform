@@ -147,6 +147,15 @@ if (files.length < FILE_COUNT_RANGE[0] || files.length > FILE_COUNT_RANGE[1]) {
 for (const p of MUST_BE_ABSENT) {
   if (existsSync(path.join(tmp, p))) refuse(`不该出现在快照里的路径：${p}`);
 }
+// The publish workflow must be IN the pushed tree. It is seeded after the
+// snapshot export (the exporter excludes it), and re-running the export wipes
+// it — measured 2026-11-14: I exported, seeded, then exported again and pushed
+// 2646 files with no workflow, so the push produced no run at all and looked
+// like a GitHub hiccup. `seed-mirror-workflows.mjs` warns about the missing
+// file, but a warning is not a predicate: refuse instead.
+if (!existsSync(path.join(tmp, ".github/workflows/image-publish.yml"))) {
+  refuse("推的树里没有 .github/workflows/image-publish.yml —— 先跑 node scripts/seed-mirror-workflows.mjs <快照目录>，否则推上去也不会出片。");
+}
 for (const f of files) {
   if (f.split("/").includes("node_modules")) { refuse(`node_modules 进了快照：${f}`); break; }
 }
