@@ -22,17 +22,28 @@
 - [x] 3.3 回归：既有车道用例全绿（换票 / 跨线 401 / 无票 401 / `503 upstream_unresolved` /
       `502 upstream_error` / SSE 不缓冲）
 - [x] 3.4 `openspec validate fix-lane-mcp-session-header --strict` exit=0
+- [x] 3.5 判据固化：`scripts/verify-lane-session.mjs` 把「握手 → 会话 → 真工具调用」三段判成可重跑的体检，
+      `--self-test` 四态自证（健康必须判通／会话头回不来／会话头没转发／连不上判不出）
 
 > 红绿两臂（`scripts/test-line-proxy.mjs`，24 条）：
 > 改后 **24 pass / 0 fail**；把 `gateway/line-proxy.js` 换回 `HEAD` 那版再跑
 > **21 pass / 3 fail**，失败的正好是 3.1/3.2 新增的三条（下行会话头、上行会话头与 cookie 排除、
 > SSE 会话头 + 流式 `ok` 日志）。既有 21 条两臂都绿 ⇒ 判据指向的确实是这次加的那两个方向，
 > 不是别的什么东西顺手变红。
+>
+> 回归范围（如实记）：跑了与车道/网关直接相关的 9 个测试文件
+> （`test-line-proxy` / `test-line-tracks` / `test-line-token-exchange` / `-seam` / `-renewal` /
+> `test-line-credentials` / `test-line-assertion-keys` / `test-gateway-assembly` / `test-gateway-sessionless`）
+> ⇒ **84 pass / 0 fail**。整仓 `npm run test:unit`（约 450 个 `test-*.mjs` 串行）跑过一次但被中断、
+> 没有拿到结论，**不宣称全量通过**——本变更只碰 `gateway/line-proxy.js` 一个模块，上面这 9 个文件是它的
+> 全部近邻。
 
 ## 4. 上产与线上复验
 
 - [ ] 4.1 平台滚片后，在 pod 内按「真判据」复测：经车道 `initialize` → 记下 `mcp-session-id`
       → `tools/call`（`wire_datasets_list` / `lex_me`），期望返回真数据而不是 400
+      （已固化为 `node scripts/verify-lane-session.mjs --base <入口> --line wire --key-file <path>`，
+      exit 0 = 三段全通）
 - [ ] 4.2 复测跨线票仍 401、无票仍 401（修头不能把拒绝面带歪）
 
 ## 5. 已知边界
