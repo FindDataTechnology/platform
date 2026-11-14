@@ -288,7 +288,27 @@ async function runInjection(key) {
       });
     } catch {
       // aborted or failed — the marker is already persisted; the turn is
-      // readable next time the session opens
+      // readable next time the session opens.
+      //
+      // The collector must go WITH it (same three lines cron-runner's own catch
+      // uses): `collectTurn` registered this session in `sessionCollectors` and
+      // `taskTurnRegistry` with a TURN_TIMEOUT_MS (10 min) timer, and BOTH are
+      // inputs to `ctx.runtimeBusy()`. Leaving them behind makes the whole cell
+      // look busy for ten minutes after a turn that never started — every
+      // deferred restart (MCP patch, credential, catalog-preset roster) is then
+      // blocked, and the child keeps serving the stale profile.
+      //
+      // Measured 2026-11-14 (full fast lane, twice): one failed delegation turn
+      // held `collectors=[platform-…] taskTurns=[platform-…]` for the whole
+      // window, and focus-overlay:174 spent its 90s roster wait inside it.
+      // `settle()` also calls onRuntimeIdle, so the deferred restarts drain the
+      // moment this runs.
+      try {
+        ctx.taskTurnRegistry?.get?.(initiator)?.("delegation turn aborted");
+      } catch { /* best-effort settle */ }
+      ctx.sessionCollectors?.delete?.(initiator);
+      ctx.taskTurnRegistry?.delete?.(initiator);
+      ctx.onRuntimeIdle?.();
     }
     void ctx.broadcastSessions?.();
   }
