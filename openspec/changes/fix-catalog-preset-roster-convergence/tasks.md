@@ -2,15 +2,20 @@
 
 ## 1. 先证实成因（未确证前不改行为）
 
-- [ ] 1.1 在 `syncCatalogAgentPresets`（每次调用的 `changed` 与条目数）与
+- [x] 1.1 在 `syncCatalogAgentPresets`（每次调用的 `changed` 与条目数）与
       `flushCatalogPresetRestart` 的两个提前返回分支（bridge 未就绪 / busy）加临时日志，
-      跑一整轮 fast e2e，取失败前后的记录
-- [ ] 1.2 二选一定性：①「pending 已置位但再没有转移」（`flush declined` 出现过、
-      之后无 `runtime restarted`）；②「那次目录同步根本没跑 / `changed=false`」（根本没有
-      新条目进 roster）。两者修法不同，不许凭猜选
-- [ ] 1.3 记录环境前提：整轮要在**磁盘与负载正常**的机器上跑。2026-11-14 有一次整轮塌成
+      取失败前后的记录 —— 用 `custom-presets → focus-overlay` 这一对（真实文件顺序）
+      复现，不必跑整轮
+- [x] 1.2 定性结论：**两者叠加，主因是撞车后输家只挂 pending**。
+      日志链条：`skills patch: deferred restart executing` → `spawn generation=100` →
+      `catalog agent preset restart failed: dsh restart already in progress`（×2）→
+      `pending kept after restart failure`（×2）→ 真正起来的子进程带旧 roster。
+      直接后果：`getAgentPresets()` 在 bridge 未就绪时返回 `[]`，用户/测试看到
+      `No agent modes are available in this deployment`（连内置 standard 都选不了）
+- [x] 1.3 记录环境前提：整轮要在**磁盘与负载正常**的机器上跑。2026-11-14 有一次整轮塌成
       99 红 / 452 did not run —— 首个失败是 `switchPreset` 里 180s 超时，同时宿主盘掉到
       2.9G（别的会话在吃盘），那不是用例问题，数据不可用
+- [x] 1.4 `custom-presets + focus-overlay` 已成为 3.2 分钟的定点复现，后续改动的验证都用它
 
 ## 2. 实现
 

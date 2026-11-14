@@ -20,6 +20,30 @@ roster 的预设**永远送不到子进程**，而宿主这边认为它已经在
 "every prompt on a cloud-merged agent failed for the rest of the cell's life"。也就是说这条
 路径失败时**用户侧的表现是「选了这个角色，它一直不在」**，而不是报错。
 
+### 已证实的成因（2026-11-14，加临时日志的两文件复现）
+
+`custom-presets` → `focus-overlay` 这一对（正是真实文件顺序）稳定复现，日志把链条完整摊开：
+
+```
+[mcp-delivery] skills patch: deferred restart executing (waited 0min)
+[dsh-bridge] spawn generation=100 provider=volces model=…
+[dsh] catalog agent preset restart failed: dsh restart already in progress     ← 两次
+[TEMP-catalog] pending kept after restart failure                              ← 两次
+[mcp-delivery] skills patch: runtime child restarted with the fresh patch (attempt 1)
+```
+
+结论：**两个独立的「延迟重启」机制会撞车** —— skills patch 的延迟重启正在 spawn
+（generation=100），catalog 预设的重启随后发起，被 `dsh restart already in progress`
+挡下；输的那一方只把 `catalogPresetRestartPending` 挂着等下一次转移，而真正起来的
+子进程带的是**旧 roster**，于是目录里的包 agent 从没进过 runtime。
+
+用户/测试侧看到的是这条错误（不是「加载中」）：
+`getAgentPresets()` 在 `dshBridge.isReady()` 为假时直接返回 `[]`，于是
+`switchPresetToInner` 报 **"No agent modes are available in this deployment"** ——
+连内置的 `standard` 都选不了。实测该次失败即由此产生（`focus-overlay:289` 的
+`idleSwitch` 收到这个错误）。
+
+
 ## What Changes
 
 - pending 的重启从「只等下一次 ready/idle 转移」改为**有界自愈**：置位后若在
@@ -29,6 +53,9 @@ roster 的预设**永远送不到子进程**，而宿主这边认为它已经在
   failing restart would spin" 仍然成立，本变更只在「置位之后」补一个延迟重试）。
 - 重试期间 pending 的标志语义不变：置位＝「roster 已写、子进程还没重启到它」；送达即清。
 - 目录再次变更时清空重试计数（新的一次目录变更是新的一次机会，不该被上一次的额度用尽）。
+- **重跑类重启（skills patch / credential / catalog presets）撞车时不再让输家静默作废**：
+  至少要在补送里带上「我等的那次 roster 是否已被后续 spawn 带进去」的判据
+  （比对子进程 spawn 时读到的 roster 与当前 roster），否则补送成功也可能送的是旧内容。
 
 ## Capabilities
 
