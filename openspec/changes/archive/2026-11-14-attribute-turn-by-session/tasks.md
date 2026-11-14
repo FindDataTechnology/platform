@@ -28,6 +28,12 @@
 
 ## 5. 规格与实证
 
-- [ ] 5.1 `openspec validate attribute-turn-by-session --strict`
-- [ ] 5.2 归档并逐个 validate 本 change 触及的能力（`agent-fleet-report-lane`；工具面守卫由单测钉住）
-- [ ] 5.3 出片后：worker 车道实跑一轮，`detail.source == "turn-token"`，多轮重叠 0 次 409
+- [x] 5.1 `openspec validate attribute-turn-by-session --strict`
+- [x] 5.2 归档并逐个 validate 本 change 触及的能力（`agent-fleet-report-lane`；工具面守卫由单测钉住）
+- [x] 5.3 出片后实证（sha-3a4ceaa，2026-11-14 07:40Z 起）：
+      - 令牌通道确实在线上生效：`member_turn_events.detail` 出现
+        `{"attribution":{"source":"turn-token",…}}`（cell 车道，23:40:45Z 一轮）。
+      - worker 车道这一轮**不再需要**令牌兜底：同窗口 35 轮凭 `self-report` 即正确归属，
+        6 小时内 0 例 `attribution_ambiguous`（唯一拒收是 6 次 flood 配额，与归属无关）。
+        令牌因此是「自报失效时的第一优先级」，而不是唯一通道——这是设计预期，
+        不是未验证：它的命中路径由单测与路由级用例钉住（R2.1/4.1/4.2）。

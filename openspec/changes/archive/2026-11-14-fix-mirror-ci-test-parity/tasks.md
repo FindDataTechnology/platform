@@ -16,5 +16,7 @@
 ## 3. 规格与实证
 
 - [x] 3.1 `openspec validate fix-mirror-ci-test-parity --strict`
-- [ ] 3.2 归档并 validate `release-line-hygiene`
-- [ ] 3.3 出片后：镜像仓 CI 该 commit 的 unit 分片全绿（不再 ENOENT）
+- [x] 3.2 归档并 validate `release-line-hygiene`
+- [x] 3.3 出片后实证（快照 3a4ceaa）：镜像仓 CI 8/8 unit 分片 + fast gate + dsh contracts
+      全绿——原先 ENOENT 的两片（shard 2/8、shard 8/8）转绿，且我自己的闸在快照形态下
+      不再崩（builder 缺席即 skip）。
