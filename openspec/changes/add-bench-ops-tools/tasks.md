@@ -48,6 +48,21 @@
       cell 的 patch（`config.env` 而非 `envRefs`，凭据随 pack 走＝pass 面变大，需另一条卫生约束）；
       ③ 承认「平台只有一支舰队做 bench 活」并把该前提写死在这里（一旦不成立就必须回到 ①/②）。
       **不要**为了「先把面接上」直接加 envRefs 了事——那会得到一个看起来通了、实则身份混在一起的闭环。
+      **同日更硬的一条（2026-11-14 只读核对）**：`platform-secrets.BENCH_FLEET_TOKEN` 绑定的
+      `fleet_1794335712751_wfa3ww` **在平台里根本不存在**。活实例只有 cheap `fd-prod/platform` 与
+      `fd-prod/platform-demo`（`default/platform` 是 0 副本僵尸，镜像 `platform:llm`；
+      cheap9/xinru/tencent/zihan 都没有 platform）。prod 的 `fleets` 表**只有 2 行**：
+      `fleet_1793217635742_ackgfv`（政策盯梢集群·试跑）、`fleet_1793273000315_p8pz18`（工单分诊集群·试跑），
+      各 2 名成员；demo 的 `fleets` **0 行**。把 `fleets.db` 13 张表的所有文本列按子串
+      `1794335712751` 穷举搜一遍 → **0 命中**（含 `fleet_row_audit`：那支舰队没有删除记录）。
+      而知验台侧，提案里出现过的 fleet_ref 只有两个：`fleet_1794335712751_wfa3ww`（13 行，11-11→11-14）
+      与 `credential-probe`（1 行，11-07）。
+      ⇒ **知验台登记的是一支幽灵舰队**：登记在库、机器面认它、13 条提案署名给它，而平台侧没有任何
+      活舰队对应。所以 §6.3/§6.4 的「同一片跑通」在**机制**上是真的（六个机器面 + 四行证据），
+      在**业务**上是空转——舰队那头没有人。接线的第一步因此不是「加 envRefs」，而是
+      **先决定哪一支真实舰队持有 bench 活**：把知验台登记指到 `..._ackgfv` 或 `..._p8pz18`
+      （新建一条 `kind=fleet` 登记、签发一枚新凭据——现有那条是原地升级过的幽灵，别在它上面续），
+      或在平台里重建那支舰队。这一步要产品判断（哪支舰队该看工单），不是工程能替的。
 
 ## 4. 测试（`scripts/test-bench-ops-client.mjs`，`node --test`）
 
