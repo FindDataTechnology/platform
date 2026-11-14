@@ -1,10 +1,10 @@
 # Tasks — add-fleet-bridge-endpoint-for-agent-runner
 
-## 1. 选路（先定方案再动手）
+## 1. 选路（先定方案再动手）**结论见 `design.md`：选同实现双前缀 + 回合令牌身份；env 身份被否（共享 patch 会造成错误归属）。**
 
-- [ ] 1.1 量两条方案的代价：集群内 Service + 鉴权 + identity 注入 vs runner 原生客户端（复用 fleetReporter 通道）
-- [ ] 1.2 定 identity 通道：`X-Fleet-*` 由谁写、如何绑定到「这一轮」（cell 车道是成员私有 patch 的 header）
-- [ ] 1.3 定失败可见性：端点不可达时写什么、由谁告警（当前 `failOnStartupError:false` 会静默吞）
+- [x] 1.1 量两条方案的代价：集群内 Service + 鉴权 + identity 注入 vs runner 原生客户端（复用 fleetReporter 通道）
+- [x] 1.2 定 identity 通道：`X-Fleet-*` 由谁写、如何绑定到「这一轮」（cell 车道是成员私有 patch 的 header）
+- [x] 1.3 定失败可见性：端点不可达时写什么、由谁告警（当前 `failOnStartupError:false` 会静默吞）
 
 ## 2. 实现
 
