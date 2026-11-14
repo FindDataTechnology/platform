@@ -61,9 +61,13 @@ const MAX_RESTARTS = Number(process.env.DSH_MAX_RESTARTS) || 5;
 // → "no adapter registered for provider X". Retry with a short backoff until
 // the adapter registers (or this ceiling is hit). 20×500ms = 10s ceiling.
 const INIT_RETRIES = Number(process.env.DSH_INIT_RETRIES) || 20;
-// Per-attempt bound on the initialize handshake (the SDK default is the same
-// 10s; named here because the spawn budget below is measured against it).
-const INIT_TIMEOUT_MS = Number(process.env.DSH_INIT_TIMEOUT_MS) || 10_000;
+// Per-attempt bound on the initialize handshake. NOT the SDK's 10s default:
+// measured 2026-11-14, a cold e2e spawn (nine patch files, loaded host) needs
+// longer than 10s and the whole cell then boots "without the agent runtime"
+// ("agent init failed — initialize timed out after 10000ms"). 30s is ~5× the
+// measured steady-state spawn (1.2–6.0s) while the spawn budget below still
+// bounds the whole thing, so a wedged child cannot hold the bridge either.
+const INIT_TIMEOUT_MS = Number(process.env.DSH_INIT_TIMEOUT_MS) || 30_000;
 // A spawn is bounded in TOTAL wall time, not only per attempt. The ladder above
 // retries the "no adapter" race INIT_RETRIES times (≈210s at 10s a handshake),
 // and `restart()` holds `#restarting` for the whole spawn — so one unlucky
