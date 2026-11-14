@@ -16,6 +16,7 @@
   - **偏差（实现时发现，记录在案）**：手机端 `CaptureEntry` 没有自由输入房间号的输入框（web 的 `CaptureSession` 有，手机端从来没有），所以「入房预填房间号」在这一端落地为**停止后弹确认、确认即送进本场会议的房间**（`meetingRoomId` 直接作为目标，不经过输入框）。语义没变：仍是显式确认之后才发布，`confirm: true`。收到 `meetingRoomId` 与不收到时的差别只有「送不送」这一件事。
 - [x] 3.2 `miniapp/src/pages/zhiyu/room/index.tsx` 在已加入会议的卡片上给入口（`mp-zy-meeting-record-mine`），并接入 3.1。验证=`npx biome check` 两文件零诊断；页面内 `data-testid` 与 web 共用一个命名族。
 - [x] 3.3 `app/src` 同构改造（`app/src/lib/zhiyu-api.ts`、`app/src/app/(tabs)/zhiyu/[roomId].tsx`，`app-zy-meeting-record-mine`）。验证=`npx biome check`、`tsc --noEmit` 无 zhiyu 相关错。
+  - **实现后发现并修掉的缺陷（3.2/3.3 共用逻辑，记录在案）**：入口该不该出现，取决于「我在这一场里有没有那一路」。初版两端都写 `setMine(view.participants.find(p => p.state !== "abandoned"))`——那是**最先加入的人**，两个人一进房就取到别人，于是「记录我这一路」会显示给没加入的人（绑定随即 409），或者绑到错的席位。改成问服务端要 `GET /rooms/:roomId/meetings/open` 的 `participant`（按认证主体算，与发现面同源）。守卫已落进 `scripts/test-meeting-capture-client-contract.mjs`：两页都不得把 `participants.find` 喂给 `setMine`、且必须用 `getOpenMeeting(roomId)`（改回旧写法该例变红，还原 9/9 绿）。
 
 ## 4. 文案（五语种）
 
