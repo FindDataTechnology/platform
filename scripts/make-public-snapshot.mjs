@@ -171,6 +171,12 @@ const EXCLUDE_PATHS = new Set([
   // 滚版记录：每份都写"哪个 tag 滚到哪个集群"，必然带 hkccr/ccr 内网仓库地址。
   // 2026-11-11 出片时正是这份新记录打红了 forbidden-pattern 闸——按类排除，别逐份加。
   "docs/roll-2026-11-11-platform-d35b79b.md",
+  // 上线/激活记录（2026-11-14 禁品扫描拦下，wecom 两条线上产那批）：这类文档的
+  // 价值全在内部坐标上——镜像 tag 与 digest、ccr/hkccr 是否回灌、pod 落在哪个
+  // 节点、hostPath 指向哪。逐条 SCRUB 会把记录本身抹成读不懂的样子（且每加一行
+  // 就烂一次），按类整体排除。同 roll-* / zhiyu-* / yongyi-* 一类。
+  "docs/wecom-two-channels-golive-2026-11-12.md",
+  "docs/archive-sidecar-activate.md",
   // internal deploy plumbing
   "Makefile", // k8s/argocd deploy wrapper + prod live-service URL
   "Jenkinsfile",
@@ -412,6 +418,13 @@ const SCRUBS = [
   ["scripts/test-blueprints.mjs", "cheap-1", "runner-a", 2],
   ["scripts/test-blueprint-trial.mjs", "cheap-1", "runner-a", 2],
   ["scripts/test-blueprint-judge.mjs", "cheap-1", "runner-a", 3],
+  // WeCom 客服夹具把真实出口 IP 抄进了样例错误文案（errcode=60020「not allow to
+  // access from your ip」）。断言要的是"能从 errmsg 里把 IP 抠出来"，与具体哪
+  // 个 IP 无关 ⇒ 抹成 RFC 5737 的文档网段（203.0.113.0/24），保持 IP 形状与
+  // 断言力度不变。仓库里那份仍留真实值（运维照它加白名单），只有公开快照被替换。
+  // 计数不符即败，所以两张表各自钉死本文件的出现次数（2 / 3，实测 2026-11-14）。
+  ["scripts/test-kf-api.mjs", "103\\.236\\.97\\.121", "203.0.113.7", 2],
+  ["scripts/test-kf-doctor.mjs", "103\\.236\\.97\\.121", "203.0.113.7", 3],
   // Same change: the legacy single-runner seed's default id is a node name in
   // our fleet; a self-hosted install should see a neutral default.
   ["gateway/packs.js", 'AGENT_SERVING_DEFAULT_RUNNER_ID \\|\\| "cheap-1"', 'AGENT_SERVING_DEFAULT_RUNNER_ID || "default-runner"', 1],
