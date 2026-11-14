@@ -60,3 +60,8 @@
       （`boot: a bearer-valid but owner-less door counts as alive`、`probe: 401/503 仍然是失败`）。
       剩下的那一半（真 pod → 真网关 → 真 cell 的 `fleet_list` 非空）需要出片 + 一个活着的 runner 承载岗，
       与 4.2 是同一个阻塞条件，未做。
+      **验收还多一个前置（2026-11-15 00:40 实测）**：owner 只能来自 `descriptor.deployer_email`
+      （`lib/agent-serving.js:373`，取自部署动作的授权上下文、且「该键出现前的旧条目保持原形状」），
+      而两台在役 runner 的 `INPUT_REQUEST_OWNER_EMAIL` 兜底**都是空** ⇒ 11-01 那批旧部署没有 owner，
+      桥接上去只会得到 400。所以「真造一个活岗位」不是可选项：**必须先在 runner 上新建一个 agent**
+      （新部署才带 deployer_email），再用它起舰队，4.2 才有东西可验。
