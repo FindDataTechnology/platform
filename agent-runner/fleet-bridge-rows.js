@@ -10,6 +10,13 @@
 // an env-borne member id here would sign other members' work. Identity arrives
 // per turn as `turn_token`.
 //
+// The bridge mount base + the runner's bearer ride in `headers`, not in the
+// satellite's env: `fleet`/`fleet-architect` are SHARED satellites (one child
+// per cell serves every runtime), and a secret in that child's env is readable
+// by every member's process — `scripts/test-mcp-satellite-sharing.mjs` fails on
+// exactly that shape. Headers are per-request, which is also the shape the
+// identity channel already uses.
+//
 // `failOnStartupError: false` matches `mcpEntry()` in compose.js on purpose:
 // visibility does NOT come from making composition fail (that would turn a
 // crash of one loopback host into every home refusing to start). It comes from
@@ -18,7 +25,7 @@
 
 export const FLEET_BRIDGE_SERVERS = Object.freeze(["fleet", "fleet-architect"]);
 
-export function fleetBridgeMcpRows(origin) {
+export function fleetBridgeMcpRows(origin, { token = "" } = {}) {
   if (!origin) return [];
   return FLEET_BRIDGE_SERVERS.map((serverName) => ({
     id: `mcp-${serverName}`,
@@ -28,6 +35,12 @@ export function fleetBridgeMcpRows(origin) {
       failOnStartupError: false,
       transport: "streamable-http",
       url: `${origin}/${serverName}/mcp`,
+      headers: {
+        // The host turns these into the reserved `__fleetBridge` argument per
+        // request; the child never reads a secret from its own environment.
+        "x-fleet-bridge-base": String(origin).replace(/\/+$/, ""),
+        ...(token ? { "x-fleet-bridge-token": token } : {}),
+      },
     },
   }));
 }

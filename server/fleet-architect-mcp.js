@@ -18,6 +18,7 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import { fetchWithTimeout } from "../lib/fetch-with-timeout.js";
 import { shapeTurnsPage, shapeFleetRoster, TURNS_PAGE_MAX } from "./fleet-turns-view.js";
+import { fleetBridgeFrom } from "./fleet-mcp-hints.js";
 
 function bridgeOrigin() {
   if (process.env.FLEET_ARCHITECT_MCP_URL) return process.env.FLEET_ARCHITECT_MCP_URL.replace(/\/$/, "");
@@ -27,29 +28,32 @@ function bridgeOrigin() {
   return `http://${bracketed}:${process.env.PORT || 3000}`;
 }
 
-// Runner lane: same two envs as fleet-mcp.js (one prefix contract for both
-// children). The runner mount exposes this face READ-ONLY; draft/apply are not
-// registered there, so a model that tries them gets a 404 from the router, not
-// a silent no-op.
-function bridgePaths(path) {
-  const prefix = String(process.env.FLEET_MCP_BRIDGE_PREFIX || "").replace(/\/+$/, "");
-  if (!prefix) return path;
-  if (path.startsWith("/api/fleet-architect")) return `${prefix}/architect${path.slice("/api/fleet-architect".length)}`;
-  if (path.startsWith("/api/fleets")) return `${prefix}/fleets${path.slice("/api/fleets".length)}`;
-  return path;
+// Runner lane: same reserved-arg contract as fleet-mcp.js (see
+// server/fleet-mcp-hints.js). No argument ⇒ loopback + /api/… paths, exactly as
+// before. The runner mount exposes this face READ-ONLY; draft/apply are not
+// registered there, so a model that tries them gets a 404 from the router
+// rather than a silent no-op.
+function bridgeRequest(path, rawArgs) {
+  const ctx = fleetBridgeFrom(rawArgs);
+  if (!ctx) return { url: `${bridgeOrigin()}${path}`, headers: {} };
+  const sub = path.startsWith("/api/fleet-architect")
+    ? `/architect${path.slice("/api/fleet-architect".length)}`
+    : path.startsWith("/api/fleets")
+      ? `/fleets${path.slice("/api/fleets".length)}`
+      : path;
+  return {
+    url: `${ctx.base}${sub}`,
+    headers: ctx.token ? { authorization: `Bearer ${ctx.token}` } : {},
+  };
 }
 
-function bridgeAuthHeaders() {
-  const token = String(process.env.FLEET_MCP_BRIDGE_TOKEN || "").trim();
-  return token ? { authorization: `Bearer ${token}` } : {};
-}
-
-async function call(method, path, body) {
+async function call(method, path, body, rawArgs = null) {
   // Outbound call discipline: shared deadline wrapper — a stalled bridge fails
   // as a structured retryable FetchTimeoutError instead of hanging the tool.
-  const res = await fetchWithTimeout(`${bridgeOrigin()}${bridgePaths(path)}`, {
+  const { url, headers } = bridgeRequest(path, rawArgs);
+  const res = await fetchWithTimeout(url, {
     method,
-    headers: { ...(body ? { "content-type": "application/json" } : {}), ...bridgeAuthHeaders() },
+    headers: { ...(body ? { "content-type": "application/json" } : {}), ...headers },
     body: body ? JSON.stringify(body) : undefined,
   }, { timeoutMs: 15_000 });
   const data = await res.json().catch(() => ({}));
@@ -165,13 +169,13 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
         // Compact + projected (fix-tool-result-cost): the roster ships whole —
         // a missing fleet reads as "it does not exist" — the bytes came from
         // pretty-printing, not from the content.
-        return textOut(JSON.stringify(shapeFleetRoster((await call("GET", "/api/fleet-architect/fleets")).fleets)));
+        return textOut(JSON.stringify(shapeFleetRoster((await call("GET", "/api/fleet-architect/fleets", null, args)).fleets)));
       case "fleet_spec_read":
-        return textOut(JSON.stringify(await call("GET", `/api/fleet-architect/fleets/${encodeURIComponent(args.fleetId)}`), null, 2));
+        return textOut(JSON.stringify(await call("GET", `/api/fleet-architect/fleets/${encodeURIComponent(args.fleetId)}`, null, args), null, 2));
       case "fleet_draft":
-        return renderDraft(await call("POST", "/api/fleet-architect/draft", args.draft));
+        return renderDraft(await call("POST", "/api/fleet-architect/draft", args.draft, args));
       case "fleet_apply": {
-        const out = await call("POST", "/api/fleet-architect/apply", args.draft);
+        const out = await call("POST", "/api/fleet-architect/apply", args.draft, args);
         return textOut(
           `Applied (${out.mode}).${out.started === false ? " The new fleet is born all-paused — the owner confirms start in the cockpit." : ""} Members: ${out.members.length}. Reconcile: ${JSON.stringify(out.reconcile ?? {})}`,
         );
@@ -185,7 +189,7 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
         q.set("limit", String(TURNS_PAGE_MAX));
         // Page + projection (fix-tool-result-cost): same view, a fraction of
         // the bytes — see server/fleet-turns-view.js for why.
-        const body = await call("GET", `/api/fleet-architect/fleets/${encodeURIComponent(args.fleetId)}/turns?${q}`);
+        const body = await call("GET", `/api/fleet-architect/fleets/${encodeURIComponent(args.fleetId)}/turns?${q}`, null, args);
         return textOut(JSON.stringify(shapeTurnsPage(body.turns, args.limit)));
       }
       default:

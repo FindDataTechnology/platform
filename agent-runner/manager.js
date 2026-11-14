@@ -1866,7 +1866,8 @@ export class ChildManager {
    * because one patch serves every home in the pack.
    */
   #fleetBridgeRows() {
-    return fleetBridgeMcpRows(this.fleetBridge?.origin ?? null);
+    if (!this.fleetBridge?.origin) return [];
+    return fleetBridgeMcpRows(this.fleetBridge.origin, { token: this.fleetBridge.token ?? "" });
   }
 
   /** Bridge rows WIN over a descriptor-declared row of the same name: that row

@@ -52,8 +52,16 @@
   （`server/auth.js:71-77` 已写明「runner 不是 cell 的 loopback，放宽 internal child 会造出最弱的门」）。
 - 路由挂载改为可传前缀，**同一份 handler 挂两次**（loopback 一次、bearer 一次），
   避免第二份编排实现分叉。
-- runner 侧：`fleet-mcp.js` 加 `FLEET_MCP_BRIDGE_PREFIX` + `FLEET_MCP_BRIDGE_TOKEN`；行仍是
-  **每个 pod 一条**（不需要 per-home，因为身份随回合走，见上）。
+- runner 侧：行仍是**每个 pod 一条**（不需要 per-home，因为身份随回合走，见上）。
+- **凭证走 header → 保留参数，不进卫星的 env（落地时改了）**：`fleet`/`fleet-architect` 在
+  `SHARED_SATELLITE_SERVERS` 里，一个 cell 只有一份子进程服务所有 runtime，而
+  `scripts/test-mcp-satellite-sharing.mjs` 会用 `TOKEN|SECRET|_KEY|…` 扫这些卫星源码的
+  `process.env.*` 读取——第一版把 `FLEET_MCP_BRIDGE_TOKEN` 读在 `fleet-mcp.js` 里，当场把它打红，
+  且它红得有道理：那种 env 在容器里对**每个成员的进程**都可读。改成与 `__fleetIdentity` 同一条
+  既有通道：runner 的行在 `config.headers` 里带 `x-fleet-bridge-base` + `x-fleet-bridge-token`，
+  卫星主机按请求读出并注入保留参数 `__fleetBridge`（调用方在 arguments 里自带的同名键先剥掉），
+  子进程只从参数取值——**共享卫星的 env 里一个 secret 都不读**。cell 车道没有这些 header ⇒
+  保留参数为 null ⇒ 仍走环回与旧路径，逐字节不变。
 
 ## 为什么这一轮只到决策、不动手（留给 2.x 的记录）
 

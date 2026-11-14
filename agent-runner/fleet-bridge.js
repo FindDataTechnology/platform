@@ -152,6 +152,9 @@ export async function startRunnerFleetBridge({
   const origin = `http://127.0.0.1:${host.port}`;
   return {
     origin,
+    // The rows carry this as a header (see fleet-bridge-rows.js); the child
+    // reads it from the request, never from its env.
+    token,
     host,
     status: recordFleetBridgeStatus(homeRoot, { ...base, state: "ok", origin }, log),
   };

@@ -297,8 +297,8 @@ test("attribution: a report through the runner prefix still resolves by turn_tok
 
 // ── the rows the runner composes ────────────────────────────────────────────
 
-test("rows: the bridge contributes both servers and carries no identity", () => {
-  const rows = fleetBridgeMcpRows("http://127.0.0.1:12345");
+test("rows: both servers, a per-request mount, and no identity coordinates", () => {
+  const rows = fleetBridgeMcpRows("http://127.0.0.1:12345", { token: "tok-abc" });
   assert.deepEqual(
     rows.map((r) => r.config.serverName),
     [...FLEET_BRIDGE_SERVERS],
@@ -306,10 +306,21 @@ test("rows: the bridge contributes both servers and carries no identity", () => 
   for (const row of rows) {
     assert.equal(row.config.transport, "streamable-http");
     assert.match(row.config.url, /^http:\/\/127\.0\.0\.1:12345\/[a-z-]+\/mcp$/);
-    // The whole point of 1.2: no member coordinates in the row.
-    assert.equal(row.config.env, undefined);
-    assert.equal(row.config.headers, undefined);
+    // The mount + the runner's bearer ride per request in headers (the host
+    // turns them into the reserved `__fleetBridge` argument). This is NOT an
+    // identity: no fleet/member/persona may appear here, because one patch
+    // serves every home in the pack.
+    assert.equal(row.config.headers["x-fleet-bridge-base"], "http://127.0.0.1:12345");
+    assert.equal(row.config.headers["x-fleet-bridge-token"], "tok-abc");
+    for (const key of Object.keys(row.config.headers)) {
+      assert.doesNotMatch(key, /fleet-id|member|persona/i, `identity-shaped header ${key}`);
+    }
+    // And nothing identity-shaped or secret lives in the child's env.
+    assert.equal(row.config.env, undefined, "a shared satellite must not read its secret from env");
   }
+  // No token configured (a caller that only has a mount) → no token header.
+  const bare = fleetBridgeMcpRows("http://127.0.0.1:1", {});
+  assert.equal(bare[0].config.headers["x-fleet-bridge-token"], undefined);
   assert.deepEqual(fleetBridgeMcpRows(null), [], "no host ⇒ no row (never a dead one)");
 });
 
@@ -349,4 +360,126 @@ test("boot: a failing probe yields NO origin and a judgeable status", async () =
   assert.equal(out.status.state, "missing");
   assert.match(out.status.reason, /401/);
   assert.equal(JSON.parse(fs.readFileSync(fleetBridgeStatusPath(home), "utf8")).state, "missing");
+});
+
+// ── 接线层：header → 主机注入 → 子进程 → 平台 HTTP（三跳实测） ───────────────
+//
+// 规则层（rows 形状、门三态）绿不代表接线绿：`__fleetBridge` 可能没人读、
+// header 可能没被主机读到、或者子进程仍走环回。这条用例真的起一个假平台
+// HTTP 服务 + 真 `server/fleet-mcp.js` 子进程 + 真主机，断言请求**落到了哪里、
+// 带了什么凭据**；同一轮还断言调用方伪造的保留键被剥掉。
+test("wiring: a header-borne mount reaches the platform call, and reserved keys cannot be forged", async () => {
+  const { createServer } = await import("node:http");
+  const { createMcpSatelliteHost } = await import("../server/mcp-satellite-host.js");
+  const { Client } = await import("@modelcontextprotocol/sdk/client/index.js");
+  const { StreamableHTTPClientTransport } = await import("@modelcontextprotocol/sdk/client/streamableHttp.js");
+
+  const seen = [];
+  const platform = createServer((req, res) => {
+    seen.push({ url: req.url, auth: req.headers.authorization ?? null, body: null });
+    const chunks = [];
+    req.on("data", (c) => chunks.push(c));
+    req.on("end", () => {
+      seen[seen.length - 1].body = Buffer.concat(chunks).toString();
+      res.writeHead(201, { "content-type": "application/json" });
+      // The real route's 201 body (verified live 2026-11-14); the child renders
+      // it, so a shape-incomplete stub would fail inside the tool instead of
+      // exercising the transport.
+      res.end(
+        JSON.stringify({
+          ok: true,
+          memberTitle: "值班岗",
+          fleetName: "测试舰队",
+          reportId: "r_wiring",
+          declaredSlots: [],
+          slotsAccepted: [],
+          slotsUnrecognized: [],
+          windowResetsAt: 0,
+        }),
+      );
+    });
+  });
+  await new Promise((r) => platform.listen(0, "127.0.0.1", r));
+  const base = `http://127.0.0.1:${platform.address().port}/api/runner-fleet`;
+
+  const host = createMcpSatelliteHost({
+    satellites: [
+      {
+        name: "fleet",
+        command: process.execPath,
+        // 真子进程，不是桩：只有它能证明 base 与 bearer 真的到了 HTTP 调用。
+        args: [new URL("../server/fleet-mcp.js", import.meta.url).pathname],
+        env: process.env,
+      },
+    ],
+    port: 0,
+    logger: { log() {}, warn() {}, error() {} },
+  });
+
+  const connect = async (headers) => {
+    const client = new Client({ name: "probe", version: "0" }, { capabilities: {} });
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${host.port}/fleet/mcp`), {
+        requestInit: { headers },
+      }),
+    );
+    return client;
+  };
+  const forgedArgs = {
+    summary: "接线实测",
+    turn_token: "tk_wiring", // the schema's real name (server/fleet-mcp-hints.js)
+    // 调用方自带的保留键：两个都必须被剥掉（模型既改不了通道，也改不了归属）。
+    __fleetBridge: { base: "http://127.0.0.1:1/nope", token: "stolen" },
+    __fleetIdentity: { fleetId: "x", memberId: "y" },
+  };
+
+  let runnerShaped = null;
+  let cellShaped = null;
+  try {
+    await host.start();
+
+    // ① runner 形态：只有 mount + bearer，没有任何身份 header —— rows 就是这个形状。
+    runnerShaped = await connect({ "x-fleet-bridge-base": base, "x-fleet-bridge-token": "tok-wiring" });
+    const out = await runnerShaped.callTool({ name: "report_status", arguments: { ...forgedArgs } });
+    assert.ok(!out.isError, JSON.stringify(out).slice(0, 200));
+
+    assert.equal(seen.length, 1, "exactly one platform call");
+    assert.equal(seen[0].url, "/api/runner-fleet/fleets/report", "mounted path, not the cell's own");
+    assert.equal(seen[0].auth, "Bearer tok-wiring", "the runner bearer rides the request");
+    const sent = JSON.parse(seen[0].body);
+    assert.equal(sent.turnToken, "tk_wiring", "the turn token rides the body untouched");
+    assert.equal(sent.__fleetBridge, undefined, "a forged reserved key never reaches the handler");
+    assert.equal(sent.__fleetIdentity, undefined);
+    assert.equal(
+      sent.selfIdentity,
+      undefined,
+      "no identity header ⇒ no self-report; the runner lane attributes by turn_token alone",
+    );
+
+    // ② cell 形态：身份 header 是**规范**通道（不是伪造）。它必须被主机注入，
+    //    并且压过 arguments 里那个伪造的同名键 —— 这正是这条协议要防的形态。
+    cellShaped = await connect({
+      "x-fleet-bridge-base": base,
+      "x-fleet-bridge-token": "tok-wiring",
+      "x-fleet-fleet-id": "fleet_from_header",
+      "x-fleet-member-id": "member_from_header",
+      "x-fleet-persona": "persona_from_header",
+    });
+    const out2 = await cellShaped.callTool({ name: "report_status", arguments: { ...forgedArgs } });
+    assert.ok(!out2.isError, JSON.stringify(out2).slice(0, 200));
+
+    assert.equal(seen.length, 2);
+    const sent2 = JSON.parse(seen[1].body);
+    assert.deepEqual(
+      sent2.selfIdentity,
+      { fleetId: "fleet_from_header", memberId: "member_from_header", persona: "persona_from_header" },
+      "身份只来自 header，arguments 里的伪造值被丢弃",
+    );
+    assert.equal(sent2.turnToken, "tk_wiring");
+  } finally {
+    await runnerShaped?.close().catch(() => {});
+    await cellShaped?.close().catch(() => {});
+    await host.stop().catch(() => {});
+    await new Promise((r) => platform.close(r));
+  }
 });

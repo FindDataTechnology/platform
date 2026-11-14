@@ -63,6 +63,32 @@ export function selfIdentityFrom(args, env = process.env) {
  * 转发前已把 arguments 里自带的同名键剥掉（mcp-satellite-host.js）。
  */
 export const FLEET_TURN_TOKEN_ARG = "turn_token";
+// Runner lane request context (add-fleet-bridge-endpoint-for-agent-runner 2.1).
+//
+// Why a reserved ARG and not env: `fleet` and `fleet-architect` are in
+// SHARED_SATELLITE_SERVERS — one child per cell serves every runtime — so a
+// secret in their env would be readable by every member's process in the
+// container, and `scripts/test-mcp-satellite-sharing.mjs` fails the build when a
+// shareable satellite reads a secret-shaped env at all. The value travels the
+// same road as the identity: the satellite host reads it from the caller's
+// headers per request and injects it here, stripping anything the model put in
+// the same key first.
+//
+// Cell lane: no such header ⇒ null ⇒ the child keeps using its loopback bridge
+// (byte-identical to before). Runner lane: `{ base, token }` where base is the
+// full runner-facing mount (e.g. http://platform:3100/api/runner-fleet) and the
+// child appends `/fleets/...` or `/architect/...`.
+export const FLEET_BRIDGE_ARG = "__fleetBridge";
+
+export function fleetBridgeFrom(args) {
+  const raw = args?.[FLEET_BRIDGE_ARG];
+  if (!raw || typeof raw !== "object") return null;
+  const base = typeof raw.base === "string" ? raw.base.trim().replace(/\/+$/, "") : "";
+  if (!base) return null;
+  const token = typeof raw.token === "string" ? raw.token.trim() : "";
+  return { base, token };
+}
+
 
 /**
  * 本轮专属的回合令牌（attribute-turn-by-session）：平台起回合时生成、随该轮身份行
