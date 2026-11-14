@@ -49,6 +49,9 @@
 - [x] 6.2 无访客路径回归：`connectorBindingEntries` 不传 flag 时产物逐字节相等；`descriptor.connector_bindings` 在行里没有 `key` 时序列化不变（`test-deployment-binding-descriptor.mjs`/`test-connector-role-mapping.mjs`/`test-agent-serving-asks.mjs` 共 32 项全绿）。
 - [x] 6.2b **C2 边界**：平台成功回包里的 `actor`（原始 sub）与 `result`（原始 MCP 负载）不得进入子进程。以白名单收敛（`CHILD_VISIBLE_KEYS` + `toChildResult`），子进程只得到 `executedAs`。**能红已实测**：恢复原样转发，3.2b/3.2c/3.2d 三条立刻红。
 - [ ] 6.2c **部署前提（D10）**：`OOMOL_CONNECT_JWT_ISSUER(连接器) == <门面 LOGTO endpoint>/oidc`，否则每个访客都得到 `actor_unregistered`（fail-closed 正确但会误导排查）。判据是那条 `service-whoami` 的 curl（见 design D10），属部署清单核对，不是代码任务。
-- [ ] 6.3 `npm run lint`、`npm --prefix web run typecheck`、`openspec validate add-served-agent-connector-access --strict` 全过。（biome 已对 14 个改动文件通过；全仓 lint 与 web typecheck 未跑。）
+- [ ] 6.3 `npm run lint`、`npm --prefix web run typecheck`、`openspec validate add-served-agent-connector-access --strict` 全过。
+  - **已验**：`openspec validate --strict` 通过；`biome check` 对全部改动文件（14 个 + 后加的 `connector-actions.js`/`test-connector-actions.mjs`）通过；本变更相关 10 个用例文件 **112/112**。
+  - **未验（环境所致，非遗漏）**：`web` 的 typecheck 在本 worktree 跑不出来——只软链了根 `node_modules`（typescript 7.0.2），而 `web/package.json` 钉 `^5.7.2`；补链主树的 `web/node_modules` 后仍报 7 条，全部在 `InputRequestCard.tsx`/`ProviderCard.tsx`（`settledInputRequests`、`toolCallId`、`modelMeta` 在链过来的 `.d.ts` 里不存在）——即主树比 `origin/main` 落后 475 个提交，依赖类型早于源码。**没有一条落在本变更的文件上**。要在干净安装下跑一次才算数。
+  - 全仓 `npm run lint` 同样未跑：本 worktree 的依赖来自主树，全仓 lint 的结果会混入与本次无关的既有问题，无法归因。
 - [ ] 6.4 归档时对账 totals 与 delta 一致（`+ 4 added`、`~ 1 modified`），并按规矩验证 `connector-bindings` 与本变更新能力两个 spec `--strict`。
 - [ ] 6.5 发布前 smoke：起一个 served agent，两个访客各一回合，打印两侧 `visitor_scope` 与连接器侧 run 的 `patName`/租户，确认 1.1 的实跑那一半与 6.1 的归属同时成立。
