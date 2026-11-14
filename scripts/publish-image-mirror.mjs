@@ -75,10 +75,17 @@ const TEXT_EXT = new Set([".md", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", "
 
 // The publish workflow is SEEDED into the mirror on purpose (see
 // seed-mirror-workflows.mjs): CI needs it there to build and push, and it must
-// name the registry it pushes to. It is the one file whose internal references
-// are by design; everything else must be clean, so this is a named exemption
-// rather than a loosened pattern.
+// name the registry it pushes to. It is the one shipped file whose internal
+// references are by design; everything else must be clean, so this is a named
+// exemption rather than a loosened pattern.
 const PATTERN_EXEMPT = new Set([".github/workflows/image-publish.yml"]);
+
+// This file's own FORBIDDEN table spells out the very strings it refuses, so
+// the predicate matches itself (measured on the first real run, 2026-11-14:
+// "拒绝发布：3 处" — all three on this file). Same class as the snapshot gate's
+// exemption for scripts/test-product-intro-seed.mjs; exempting the predicate is
+// what lets the check run at all.
+const SELF_EXEMPT = new Set(["scripts/publish-image-mirror.mjs"]);
 
 let refused = 0;
 const refuse = (msg) => { refused++; console.error(`  ✗ ${msg}`); };
@@ -145,7 +152,8 @@ for (const f of files) {
 
 let scanned = 0;
 for (const rel of files) {
-  if (PATTERN_EXEMPT.has(rel.split(path.sep).join("/"))) continue;
+  const norm = rel.split(path.sep).join("/");
+  if (PATTERN_EXEMPT.has(norm) || SELF_EXEMPT.has(norm)) continue;
   if (!TEXT_EXT.has(path.extname(rel))) continue;
   let text;
   try { text = readFileSync(path.join(SNAPSHOT_DIR, rel), "utf8"); } catch { continue; }
