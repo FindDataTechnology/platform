@@ -2217,6 +2217,17 @@ export const PLATFORM_BASELINE_MCP = Object.freeze(["input-request"]);
 // is the list the user approved.
 const PUBLIC_FACE_DEFAULT = ["fleet", "market", "marketplace", "market-catalog", "websearch", "fd-official-web"];
 
+// The `fleet` FACE is the team's own report lane; its read/authoring sibling is
+// NOT public even though it shares the prefix. `fleet-architect` exposes the
+// internal roster and turn history (fleet_list / fleet_spec_read /
+// fleet_turns_read) and mutates fleet structure (draft / apply) — exactly the
+// internal vocabulary B3 keeps away from visitors. Pinned here rather than left
+// to the prefix rule: the read-face exemption for member pods
+// (baseline-fleet-bridge-for-member-pods) preserves whatever the composition
+// already holds, so an accidental prefix hit would ship the read face to a
+// public pack's personas.
+const PUBLIC_FACE_INTERNAL = new Set(["fleet-architect"]);
+
 // The built-in tools a public-facing persona may not use. The workspace file
 // tools would let it read the deployment's own project files; the roster
 // discovery tools are how the model enumerates the internal tool names.
@@ -2238,8 +2249,13 @@ function publicFaceNames() {
   return new Set(names);
 }
 
-function isPublicFace(name) {
+// Exported for scripts/test-external-team-chat-lane.mjs (B3): the publicFacing
+// narrowing above is only as good as this predicate, and the read-face
+// exemption (baseline-fleet-bridge-for-member-pods) must NOT widen it — a
+// public pack's personas stay off the internal read face (`fleet-architect`).
+export function isPublicFace(name) {
   if (!name) return false;
+  if (PUBLIC_FACE_INTERNAL.has(name)) return false;
   // Prefix match on the declared list: "market" admits "marketplace" and
   // "market-catalog" — the operator names a FACE, not a server.
   for (const allowed of publicFaceNames()) {

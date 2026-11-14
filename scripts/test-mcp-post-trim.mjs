@@ -187,3 +187,19 @@ test("义务豁免不新增行: insert 里本来没有的服务器，裁完也�
     .map((e) => e.config.serverName);
   assert.ok(!names.includes("fleet-architect"), "上层裁掉的行不许被这里救回来（公开面收窄优先）");
 });
+
+// 3.2 的两条「上游收窄仍然优先」都落在同一个结构上：豁免只保留 insert 已有行。
+// ① publicFacing：公开面的 keep-set 在 dsh-profile 里按 isPublicFace 删名字
+//    （PUBLIC_FACE_DEFAULT 不含 fleet-architect）⇒ insert 里没有它；
+//    行为断言在 scripts/test-external-team-chat-lane.mjs。
+// ② 显式停用：用户/DB 关闭在 availability 过滤阶段就删掉了行 ⇒ insert 里没有它；
+//    compose 层断言见 scripts/test-focus-overlay.mjs「a personal disable still
+//    wins over the platform baseline」。
+test("3.2 显式停用仍生效: 被用户关掉的行不在 insert 里，豁免不会把它带回来", () => {
+  // 用一张「恰好只剩报数面、读面被停用」的 insert，模拟 availability 过滤后的形状。
+  const disabledArch = CELL.filter((e) => e.config.serverName !== "fleet-architect");
+  const names = trimServersToFace(disabledArch, { allowed: new Set(["fleet"]), keepMemory: true })
+    .map((e) => e.config.serverName)
+    .sort();
+  assert.deepEqual(names, ["fd-memory", "fleet"], "显式停用的读面不得因豁免而复活");
+});

@@ -137,6 +137,19 @@ test("B3: the composition denies the workspace + discovery tools for a public-fa
   assert.match(src, /scope\.publicFacing \? PUBLIC_FACING_DENIED_TOOLS : null/, "the list rides the publicFacing flag");
 });
 
+// ── B3 × 读面豁免（baseline-fleet-bridge-for-member-pods 3.2）─────────────────
+// 读面豁免只保「已经在合成里」的行；公开面收窄发生在它上游（keep-set 在
+// `scope.publicFacing` 分支里按 isPublicFace 删名字）。所以公开面必须仍然裁掉
+// `fleet-architect`——否则「给每个成员补读面」那一笔会顺带把内部岗位面暴露给访客。
+// 断言打在真实谓词上（不是源码文本），因为收窄结果只由它决定。
+test("B3 × 读面豁免: 公开面只放 fleet，不放 fleet-architect（内部读面）", async () => {
+  const { isPublicFace } = await import("../dsh-profile.js");
+  assert.equal(isPublicFace("fleet"), true, "队内报数面是公开面（默认清单里就有）");
+  assert.equal(isPublicFace("market"), true, "市场/目录面是公开面");
+  assert.equal(isPublicFace("fleet-architect"), false, "内部读面（fleet_list/spec/turns）不进公开面");
+  assert.equal(isPublicFace("fd-erp-ledger-mcp"), false, "内部业务面不进公开面");
+});
+
 // ── B3 read side: the bridge must actually ENFORCE what the writer declared ──
 // The test above pins the write side only. Here the bridge is loaded against an
 // anchored temp filter file so the guard reason and the roster narrowing are
