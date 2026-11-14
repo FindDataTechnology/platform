@@ -46,6 +46,7 @@ process.stdin.on("data", (chunk) => {
     const id = msg.id;
     if (typeof id !== "number" && typeof id !== "string") continue;
     if (msg.method === "initialize") {
+      if (mode === "silent") continue; // never answers: exercises the per-attempt bound
       const reply = () => {
         if (mode === "no-adapter") {
           write({ jsonrpc: "2.0", id, error: { code: -32603, message: "no adapter registered for provider volces" } });
@@ -95,7 +96,10 @@ const BIN = stubDir();
 process.env.DSH_BIN = BIN;
 process.env.DSH_ROUTE_EXCLUSIVITY = "off";
 process.env.DSH_INIT_RETRIES = "50";
-process.env.DSH_INIT_TIMEOUT_MS = "120";
+// Long enough that the stub's own answer wins the race (a 120ms bound made the
+// attempt time out before the child could reply, which is case 4's subject, not
+// the ladder's), short enough to keep the suite fast.
+process.env.DSH_INIT_TIMEOUT_MS = "1200";
 process.env.DSH_SPAWN_BUDGET_MS = "700";
 const { DshBridge } = await import("../dsh-bridge.js");
 
@@ -172,5 +176,32 @@ const { DshBridge } = await import("../dsh-bridge.js");
   await bridge.shutdown();
 }
 
-console.log("dsh-bridge spawn budget: 3/3 cases passed");
+// 4. The per-attempt handshake bound is OURS, not the client's default.
+//    Regression this pins (2026-11-14): lib/dsh-client-launch.js destructured
+//    only {command,args,cwd,env,requestTimeoutMs,shutdownTimeoutMs}, so the
+//    `initializeTimeoutMs` the bridge passed was dropped on the floor and a
+//    silent child burned the full 60s request timeout — a "restart collided
+//    (initialize timed out after 60000ms …)" that also outlived the 45s spawn
+//    budget because a plain timeout is not the retryable adapter race.
+{
+  process.env.STUB_MODE = "silent";
+  process.env.STUB_INIT_DELAY_MS = "0";
+  process.env.STUB_PID_FILE = path.join(path.dirname(BIN), "pid-4");
+  const bridge = new DshBridge();
+  const startedAt = Date.now();
+  const err = await bridge.restart({ provider: "volces", model: "stub" }).then(
+    () => null,
+    (e) => e,
+  );
+  const elapsed = Date.now() - startedAt;
+  assert.ok(err, "a child that never answers the handshake cannot be a restart");
+  assert.match(String(err.message), /initialize timed out/, `the client's own timeout surfaces: ${err.message}`);
+  assert.ok(
+    elapsed < 3000,
+    `the 1200ms per-attempt bound must reach the client (took ${elapsed}ms; 60s means it was dropped)`,
+  );
+  await bridge.shutdown().catch(() => {});
+}
+
+console.log("dsh-bridge spawn budget: 4/4 cases passed");
 if (!existsSync(BIN)) throw new Error("stub vanished");
