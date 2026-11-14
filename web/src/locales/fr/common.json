@@ -2237,7 +2237,7 @@
         "other": "Échec inattendu ({{code}})"
       },
       "bindings": "Systèmes externes à connecter",
-      "bindingsHint": "Après l'installation, connectez vos comptes dans Paramètres · Liaisons du connecteur ; celles marquées optionnelles peuvent attendre"
+      "bindingsHint": "Après l'installation, connectez vos comptes dans Paramètres → Connexions → « exigences de connecteur des applications installées » ; celles marquées optionnelles peuvent attendre"
     },
     "report": {
       "title": "Résultat d'installation de « {{name}} »",

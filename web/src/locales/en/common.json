@@ -2237,7 +2237,7 @@
         "other": "Unexpected failure ({{code}})"
       },
       "bindings": "External systems to connect",
-      "bindingsHint": "After installing, connect your accounts under Settings · Connector bindings; ones marked optional can wait"
+      "bindingsHint": "After installing, connect your accounts under Settings → Connections → “installed apps' connector requirements”; ones marked optional can wait"
     },
     "report": {
       "title": "Install result for “{{name}}”",

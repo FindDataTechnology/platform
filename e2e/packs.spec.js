@@ -557,6 +557,83 @@ test("detail discloses declared, full-surface, and legacy tool faces", async ({ 
   await expect(legacy.getByTestId("pack-mcp-tool-face-e2e-registry-mcp")).toContainText("全量 5 工具（未声明）");
 });
 
+// ── Detail: declared external systems (connector_bindings), pre-install ─────
+//
+// A connector pack declares which of the CUSTOMER's own systems it needs. The
+// author writes both the contract (key/provider/operations) and the prose
+// (external_system/surface/credential…); before this block existed the prose
+// had no reader anywhere in the app, so a customer could not tell what they
+// would be asked to connect until after installing. The block is also the
+// place where "optional" is visible BEFORE the decision, not only in the grant
+// screen afterwards.
+test("detail shows the external systems a pack needs, and nothing when it declares none", async ({ page }) => {
+  const gw = seedableGateway(page);
+  const bindingManifest = (name, skill) => ({
+    name,
+    description: "外部系统声明",
+    tags: [],
+    skills: [{ name: skill, description: "技能", content: "# c" }],
+    mcpServers: [],
+    agents: [],
+  });
+  seedPack(
+    gw.state,
+    {
+      ...bindingManifest("连接器包", "binding-declared-skill"),
+      connector_bindings: [
+        {
+          key: "kingdee-cloud",
+          provider: "kingdee",
+          allowOperations: [{ operationType: "read" }, { operationType: "write" }],
+          external_system: "金蝶云星空",
+          surface: "凭证/往来推送",
+          direction: "push-via-connector + read-back",
+          credential: "BYOK：ERP_BYOK_KINGDEE_*",
+        },
+        {
+          key: "wms-snapshot",
+          provider: "wms",
+          providerRole: true,
+          optional: true,
+          allowOperations: ["read"],
+          external_system: "客户 WMS（品牌待定）",
+        },
+      ],
+    },
+    "pack-bindings-declared",
+  );
+  // A pack with no declarations must render exactly as it did before: no empty
+  // bucket, no placeholder — absence is the correct state, not a zero state.
+  seedPack(gw.state, bindingManifest("无绑定包", "binding-bare-skill"), "pack-bindings-none");
+  gw.install();
+  await gotoPacksTab(page, "market");
+
+  const open = async (id) => {
+    await page.getByTestId(`pack-card-${id}`).click();
+    const detail = page.getByTestId("pack-detail");
+    await expect(detail).toBeVisible();
+    return detail;
+  };
+
+  const declared = await open("pack-bindings-declared");
+  const block = declared.getByTestId("pack-bindings");
+  await expect(block).toBeVisible();
+  // The author's name leads; the machine identity stays visible beside it.
+  const kingdee = block.getByTestId("pack-binding-kingdee-cloud");
+  await expect(kingdee).toContainText("金蝶云星空");
+  await expect(kingdee).toContainText("kingdee-cloud");
+  await expect(kingdee).toContainText("凭证/往来推送");
+  await expect(kingdee).toContainText("BYOK：ERP_BYOK_KINGDEE_*");
+  // Optionality is visible before installing, on the row that carries it.
+  const wms = block.getByTestId("pack-binding-wms-snapshot");
+  await expect(wms.getByTestId("pack-binding-optional-wms-snapshot")).toBeVisible();
+  await expect(kingdee.getByTestId("pack-binding-optional-kingdee-cloud")).toHaveCount(0);
+  await declared.getByTestId("pack-detail-close").click();
+
+  const bare = await open("pack-bindings-none");
+  await expect(bare.getByTestId("pack-bindings")).toHaveCount(0);
+});
+
 // ── Editor: full-surface marker + publish face gate (4.1–4.3) ───────────────
 test("draft saves without tools, the full-surface marker round-trips, publish requires a face", async ({ page }) => {
   const gw = seedableGateway(page);
