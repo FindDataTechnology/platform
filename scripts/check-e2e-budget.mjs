@@ -35,8 +35,17 @@
 // `describeRuntimeBusy()` first; the retry budgets are rarely the answer.
 //
 // The 3 left in run seven: auth-catalog ×2 (in this list) and
-// resources-binding:265, which is green 7/7 standalone — a 5-second cron that a
-// loaded host does not fire inside the 30s window, i.e. load, not a regression.
+// resources-binding:265. Measured properly afterwards (six independent runs of
+// the whole file, 2026-11-14): 4 green / 2 red — NOT load. The tick log this
+// investigation added to `chart-refresh.js` says why: the timer runs, the
+// freshness gate answers `skipped_fresh`, so the series is never re-read and the
+// page's period count stays at the armed value. The gate asks `data_stats` for a
+// fingerprint (`last_fetch|latest_date|rows`); the spec's fake changes the SERIES
+// but not the STATS, so whether the test passes depends on whether an earlier
+// test in the same file already stored that fingerprint. Two honest fixes, both
+// someone's decision: give the fake a `data_stats.rows` that grows with the
+// series (test-side), or let a binding be force-read every N skips so a lying
+// `data_stats` cannot park it forever (product-side, changes refresh policy).
 // voice:152 stays OUT of this list on purpose: it fails standalone (the speak
 // button reads "playing" 10s after a 0.4s fixture) because this host's headless
 // Chromium has no advancing audio clock — a real environment limit, documented

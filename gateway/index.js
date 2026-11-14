@@ -33,6 +33,8 @@ import { forwardedHeaders, machineHeaders, proxyHttp, proxyUpgrade } from "./pro
 import { decideMandateDoor, MANDATE_OWNER_HEADER, MANDATE_VERDICT_PATH } from "./mandate-door.js";
 import { decideInputRequestDoor, INPUT_REQUEST_MCP_PATH, INPUT_REQUEST_OWNER_HEADER } from "./input-request-door.js";
 import { registerLineExchange } from "./line-token-exchange.js";
+import { registerLineProxy, manifestUpstreamResolver } from "./line-proxy.js";
+import { loadManifests } from "../server/lib/line-tracks.js";
 import { createSub2apiClient } from "../lib/sub2api-admin.js";
 import { createMpAuth } from "./mp-auth.js";
 import { createMpBindings } from "./mp-bindings.js";
@@ -1445,22 +1447,52 @@ app.post(INPUT_REQUEST_MCP_PATH, (req, res) => {
 // 钥匙校验复用 lib/sub2api-admin.js 那份客户端（与萬星 A2A 同一套
 // findUserByKey + probeKeyLiveness）：同一份凭据两个读者必须共用解析。
 const lineExchangeSub2api = createSub2apiClient();
-registerLineExchange(app, {
-  verifyCaller: async (key) => {
-    // 计费面没配 admin key = 没人能回答"这把钥匙是谁"。返回 503 让线走自有轨，
-    // 不能回 401——那会让客户以为钥匙坏了去重贴。
-    if (lineExchangeSub2api.degraded()) return { ok: false, status: 503 };
-    const probe = await lineExchangeSub2api.probeKeyLiveness(key);
-    if (!probe.ok) {
-      // 探活打不通（status 0）= 上游不可达，仍是 503；2xx 之外的上游判定
-      // （INVALID_KEY / INSUFFICIENT_BALANCE / …）是 401，交给调用方对号。
-      return { ok: false, reason: "invalid_credential", status: probe.status === 0 ? 503 : 401 };
-    }
-    const holder = await lineExchangeSub2api.findUserByKey(key);
-    if (!holder) return { ok: false, reason: "unresolved_credential" };
-    return { ok: true, userId: holder.userId, email: holder.email ?? null };
-  },
+
+// 同一把钥匙在这台网关有两条入口（换票 /api/lines/<line>/token 与按请求换票并转发
+// /api/lines/<line>/proxy），判定必须**同源**。抽成具名函数两处共用：分开写迟早
+// 出现"换票说无效、转发说有效"这种谁也说不清的分叉。
+const verifyLineCaller = async (key) => {
+  // 计费面没配 admin key = 没人能回答"这把钥匙是谁"。返回 503 让线走自有轨，
+  // 不能回 401——那会让客户以为钥匙坏了去重贴。
+  if (lineExchangeSub2api.degraded()) return { ok: false, status: 503 };
+  const probe = await lineExchangeSub2api.probeKeyLiveness(key);
+  if (!probe.ok) {
+    // 探活打不通（status 0）= 上游不可达，仍是 503；2xx 之外的上游判定
+    // （INVALID_KEY / INSUFFICIENT_BALANCE / …）是 401，交给调用方对号。
+    return { ok: false, reason: "invalid_credential", status: probe.status === 0 ? 503 : 401 };
+  }
+  const holder = await lineExchangeSub2api.findUserByKey(key);
+  if (!holder) return { ok: false, reason: "unresolved_credential" };
+  return { ok: true, userId: holder.userId, email: holder.email ?? null };
+};
+
+registerLineExchange(app, { verifyCaller: verifyLineCaller });
+
+// ── 门 K 转发（change gateway-line-key-exchange 2.2）────────────────────────
+// 换票只解决"拿到票"。19 条线里 15 条只挂在共享 MCP 网关路径下，而那道网关按设计
+// 剥掉调用方 Authorization，线票进不去；`X-Authorization` 那条中继车道装不下
+// ≤600 秒的票（它是写进 profile 的静态凭据，且非 IdP 令牌会被 /validate 判 401）。
+// 这条车道把"换票 + 转发"合成一次调用，钥匙不出边缘。
+//
+// 目标地址**只从 manifest 投影读**，网关里不维护第二张 线→地址 的表——否则 5.3 刚
+// 拆掉的手写表会以另一种形式回来。缺地址 = 503 `upstream_unresolved`（fail closed），
+// 不回落到 `public_base_url`：那是公网域名，从网关绕回自己会成环。
+//
+// 惰性：`LINE_EXCHANGE_LINES` 里的线若没配 `LINE_EXCHANGE_KEY_<LINE>` 就不挂；今天
+// 也没有任何线声明内部地址 ⇒ 出片后行为与现状一致，直到某条线补上地址。
+const resolveLineUpstream = manifestUpstreamResolver({
+  rootDir: process.env.LINE_MANIFEST_DIR || null,
+  loadManifests,
 });
+
+const lineProxyMounted = registerLineProxy(app, {
+  verifyCaller: verifyLineCaller,
+  resolveUpstream: resolveLineUpstream,
+  // 只记归因事实（线/结果/状态码/耗时）：钥匙、线票一律不进日志。
+  log: ({ line, outcome, status, via, ms }) =>
+    console.log(`[line-proxy] ${line} ${outcome}${via ? ` via=${via}` : ""} ${status ?? "-"} ${ms}ms`),
+});
+if (lineProxyMounted) console.log(`[gateway] line proxy armed on ${lineProxyMounted} line(s)`);
 
 app.use(async (req, res) => {
   const user = resolveUser(req);

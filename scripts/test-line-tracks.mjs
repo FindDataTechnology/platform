@@ -110,6 +110,25 @@ test("jit_policy 非 off 且 member 轨生效，门 A 才算开启", () => {
   assert.equal(off.assertion.enforced, false, "轨显式写 enforced:false 也不能算生效");
 });
 
+test("内部上游地址：只认 http(s)、去尾斜杠、带凭据的一律 null（gateway-line-key-exchange 1.2）", () => {
+  // 网关那条换票转发车道靠它取目标。三条边界都必须硬：缺/坏 ⇒ null（网关回
+  // 503 upstream_unresolved，不猜地址）；尾斜杠去掉（否则拼路径会成 //mcp）；
+  // 带 user:pass 的一律拒——这个字段会随 /.well-known 公开投影对外可见。
+  const base = (value) =>
+    doorsForManifest({ ...LEX_MANIFEST, internal_base_url: value })?.internalBaseUrl;
+
+  assert.equal(base("http://10.43.255.8:8000"), "http://10.43.255.8:8000");
+  assert.equal(base("http://10.43.255.8:8000/"), "http://10.43.255.8:8000", "尾斜杠要去");
+  assert.equal(base("https://fd-wire-api.fd-prod.svc.cluster.local:8000"), "https://fd-wire-api.fd-prod.svc.cluster.local:8000");
+  assert.equal(base(undefined), null, "没声明 = null，不是猜一个默认值");
+  assert.equal(base(""), null);
+  assert.equal(base("   "), null);
+  assert.equal(base("ftp://10.0.0.1"), null, "非 http(s) 拒");
+  assert.equal(base("not-a-url"), null);
+  assert.equal(base("http://user:pw@10.0.0.1:8000"), null, "带凭据的 URL 拒（会公开可见）");
+  assert.equal(base(123), null, "非字符串拒");
+});
+
 test("未知 kind 被看见而不是被悄悄丢掉", () => {
   const info = doorsForManifest({
     ...LEX_MANIFEST,
