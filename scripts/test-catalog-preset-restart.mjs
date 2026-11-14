@@ -74,9 +74,16 @@ const tick = () => new Promise((r) => setImmediate(r));
 function makeBridge(ctx) {
   const bridge = {
     ready: true,
+    // Mirrors dsh-bridge: the flag is true for the WHOLE restart (shutdown →
+    // spawn → initialize), which is exactly the window a caller must not read
+    // "no roster" from.
+    restarting: false,
     restarts: [],
     isReady() {
       return this.ready;
+    },
+    isRestarting() {
+      return this.restarting === true;
     },
     hasLiveMethod: () => true,
     cancelSession: async () => {},
@@ -88,11 +95,17 @@ function makeBridge(ctx) {
     // Assigned below (not inline) so it closes over `bridge`: an arrow in the
     // object literal would see the module scope, not this bridge.
     rosterOverride: null,
-    restart() {
+    restart(args = {}) {
+      if (this.restarting) {
+        // The real bridge's refusal, verbatim enough for the caller's match.
+        return Promise.reject(new Error("dsh restart already in progress (running 0s)"));
+      }
       this.ready = false;
-      const call = {};
+      this.restarting = true;
+      const call = { args };
       call.promise = new Promise((resolve) => {
         call.finish = () => {
+          this.restarting = false;
           this.ready = true;
           ctx.handleDshEvent({ method: "bridge.ready", params: {} });
           resolve({});
@@ -104,6 +117,14 @@ function makeBridge(ctx) {
   };
   bridge.listPresets = async () => {
     if (bridge.rosterOverride) return bridge.rosterOverride;
+    // A case hook: runs AFTER the roster is composed but BEFORE it is returned,
+    // i.e. inside the window a real switch has to survive (a background restart
+    // — skills patch, crash recovery — grabbing the bridge right there).
+    if (bridge.afterListPresets) {
+      const fn = bridge.afterListPresets;
+      bridge.afterListPresets = null;
+      fn();
+    }
     const dshProfile = await import("../dsh-profile.js");
     return [
       { id: "standard", name: "Standard" },
@@ -333,4 +354,100 @@ test("a returning roster entry restores the agent label from local", async () =>
   assert.deepEqual(events2, ["local"], "a departed remote agent falls back to local, never mislabeled as a pack agent");
   for (const call of ctx2.dshBridge.restarts) call.finish?.();
   await sync2;
+});
+
+// ── The restart WINDOW is not "no roster" ───────────────────────────────────
+// Measured 2026-11-14 (focus-overlay:289): the e2e pack install triggers the
+// catalog/skills restart, the switch issued right after it landed inside the
+// spawn, getAgentPresets() answered [] (isReady() is false for the whole
+// restart) and the user got "No agent modes are available in this deployment".
+// A restart in flight is "down and coming back"; only a bridge that is down with
+// NOTHING in flight is honestly empty.
+
+test("a roster read during an in-flight restart waits for it instead of answering empty", async () => {
+  const ctx = makeCtx();
+  const bridge = ctx.dshBridge;
+  const row = addPreset();
+
+  const sync = ctx.syncCatalogAgentPresets();
+  await tick();
+  assert.equal(bridge.restarts.length, 1, "the roster change restarted the child");
+  assert.equal(bridge.isReady(), false, "and the child is not ready while it restarts");
+
+  // A client asks for the roster now: it must not see the empty deployment.
+  let resolved = null;
+  const read = ctx.getAgentPresets().then((r) => {
+    resolved = r;
+    return r;
+  });
+  await new Promise((r) => setTimeout(r, 250));
+  assert.equal(resolved, null, "the read is still waiting on the restart, not answering []");
+
+  bridge.restarts[0].finish();
+  const roster = await read;
+  await sync;
+  const dshProfile = await import("../dsh-profile.js");
+  const wantId = dshProfile.rosterPresetId(row.id);
+  assert.ok(
+    roster.some((p) => p.id === wantId),
+    `the roster the read returns lists the preset written before the restart: ${JSON.stringify(roster.map((p) => p.id))}`,
+  );
+  assert.ok(
+    roster.some((p) => p.id === "standard"),
+    "the built-in agent is selectable (this was the user-visible failure)",
+  );
+
+  // And a bridge that is down with nothing in flight still answers honestly:
+  // no restart to wait for ⇒ no invented wait.
+  bridge.ready = false;
+  bridge.restarting = false;
+  const startedAt = Date.now();
+  assert.deepEqual(await ctx.getAgentPresets(), []);
+  assert.ok(Date.now() - startedAt < 1000, "a genuinely dead bridge is not waited on");
+});
+
+test("a preset switch colliding with a background restart waits instead of failing", async () => {
+  const ctx = makeCtx();
+  const bridge = ctx.dshBridge;
+  const dshProfile = await import("../dsh-profile.js");
+  const row = addPreset();
+  const targetId = dshProfile.rosterPresetId(row.id);
+
+  // Get the preset into the child's roster the ordinary way (a catalog sync
+  // delivers it through its own restart) — then the collision case starts from
+  // a ready bridge, like the real one after the install settled.
+  const sync0 = ctx.syncCatalogAgentPresets();
+  await tick();
+  assert.equal(bridge.restarts.length, 1, "the catalog sync delivered the preset");
+  bridge.restarts[0].finish();
+  await sync0;
+  assert.equal(bridge.isReady(), true);
+
+  // The collision window: a background restart (skills patch, crash recovery)
+  // starts right AFTER the switch read the roster and BEFORE it could restart.
+  let background = null;
+  bridge.afterListPresets = () => {
+    background = bridge.restart({});
+  };
+
+  const switching = ctx.switchPresetTo(targetId);
+  const until = async (pred, ms = 5000) => {
+    const deadline = Date.now() + ms;
+    while (!pred() && Date.now() < deadline) await new Promise((r) => setTimeout(r, 20));
+    return pred();
+  };
+  assert.ok(await until(() => background !== null), "the background restart owns the bridge");
+  // Parked on the owner: no failure, and no second restart stacked on the first.
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(bridge.restarts.length, 2, "the switch waits for the owner instead of racing it");
+
+  bridge.restarts[1].finish();
+  await background.catch(() => {});
+  assert.ok(await until(() => bridge.restarts.length === 3), "the switch runs its restart once the bridge is free");
+  assert.equal(bridge.restarts[2].args.agentPreset, targetId, "and it baked the requested preset into initialize");
+  bridge.restarts[2].finish();
+  const r = await switching;
+  assert.deepEqual(r, { ok: true }, `the switch succeeded after the owner finished: ${JSON.stringify(r)}`);
+  await tick();
+  assert.equal(ctx.currentPreset, targetId, "the choice became the deployment default");
 });
