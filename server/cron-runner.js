@@ -1479,8 +1479,10 @@ export async function runPersonaTurn(ctx, job, timeoutMs, activeTurns, { started
         degradedTo = nextModel;
         result = await attempt(nextModel);
         const stamp = { degradedTo: nextModel, retryReason: retryWhy };
-        if (result.ok && !result.detail) result.detail = stamp;
-        else if (result.detail) result.detail = { ...result.detail, ...stamp };
+        // 结局无论成败都留徽记（fix-degrade-mark-on-failed-retry）：原来只在
+        // 「重试成功」或「原本已有 detail」时盖章，两次都败且原本为空时徽记
+        // 凭空消失，于是「降级发生过」在任何台账上都不可判。
+        result.detail = { ...(result.detail ?? {}), ...stamp };
       }
     } catch { /* switch failure: the original result stands */ }
   }
@@ -1510,8 +1512,8 @@ export async function runPersonaTurn(ctx, job, timeoutMs, activeTurns, { started
         console.warn(`[fleets] post model degraded for ${job.id}: ${modeled?.landed ?? "?"} → ${nextModel} (single-turn budget exceeded)`);
         degradedTo = nextModel;
         result = await attempt(nextModel);
-        if (result.ok && !result.detail) result.detail = { degradedTo: nextModel, singleBudgetExceeded: true };
-        else if (result.detail) result.detail = { ...result.detail, degradedTo: nextModel, singleBudgetExceeded: true };
+        // 同上门：单次超限降级也必须在失败分支留痕。
+        result.detail = { ...(result.detail ?? {}), degradedTo: nextModel, singleBudgetExceeded: true };
       }
     } catch { /* switch failure: the original result stands */ }
   }

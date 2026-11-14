@@ -433,3 +433,31 @@ test("runCronJobTurn records upstream failures against the turn's lane at the se
   await ctx.runCronJobTurn(fleetJob({ id: "job_a6", sessionId: "cron-attr6" }), { turnTimeoutMs: 5000 });
   assert.equal(breakerState(lane).streak, 0, "success closed it");
 });
+
+// fix-degrade-mark-on-failed-retry（2026-11-12）：重试**仍败**时的徽记。
+// 现网实测 13/13 条零产出上游失败行 detail=null —— 盖章分支只在
+// （重试成功）或（原本已有 detail）时执行；两次都败且原本为空时徽记凭空消失，
+// 于是「降级重试发生过」在任何台账上都不可判。spec 既有条款要求
+// 「降级重试 SHALL 在 detail 记 degradedTo」，这是实现与契约不符。
+test("runPersonaTurn: a retry that fails AGAIN still records degradedTo/retryReason (2026-11-12)", async () => {
+  resetLanes();
+  const ctx = attrCtx();
+  process.env.PLATFORM_LLM_RETRY_FAST_MS = "1";
+  try {
+    // 同上一条：快速窗口压到 1ms + 每次上游失败都慢过 1ms，确保走零产出门而非快速门。
+    const inner = ctx.dshBridge.prompt;
+    ctx.dshBridge.prompt = async (sessionId) => {
+      await new Promise((r) => setTimeout(r, 25));
+      return inner(sessionId);
+    };
+    ctx.promptBehavior = () => "upstream"; // 首跳与重试跳**都**失败
+    const out = await ctx.runCronJobTurn(fleetJob({ id: "job_zero_fail", sessionId: "cron-attr-zero-fail" }), { turnTimeoutMs: 800 });
+    assert.equal(out.ok, false, "重试仍败，结局仍是失败（不得因重试过就改判成功）");
+    // 先钉住「重试真的发生过」：否则将来这条会因为「压根没重试」而假绿。
+    assert.ok(ctx.switches.includes("model-b"), `降级必须真的走过下一跳，实际 switches=${JSON.stringify(ctx.switches)}`);
+    assert.equal(out.detail?.degradedTo, "model-b", "重试发生过，就必须留下降级到的档位");
+    assert.equal(out.detail?.retryReason, "zero_output", "并写清是哪道门放行的这次重试");
+  } finally {
+    delete process.env.PLATFORM_LLM_RETRY_FAST_MS;
+  }
+});
