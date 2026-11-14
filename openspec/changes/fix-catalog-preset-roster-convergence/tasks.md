@@ -45,3 +45,20 @@
 - [ ] 4.1 归档（`openspec archive`）前备份 `openspec/specs/`，归档后验证 `agent-catalog`
       的 strict 校验，并对账 `Totals` 与 delta 条数（本次应为 +1 added）
 - [ ] 4.2 若这两条 e2e 确实转绿，把对应文件从 `KNOWN_FLAKY` 摘掉（附判据与轮次）
+
+## 5. 第三个洞（已定位，未实现）：在飞重启会锁死桥
+
+- [ ] 5.1 病根在 `dsh-bridge.js`：`restart()` 把 `#restarting` 置真、只在 `finally` 清；
+      而 `#spawn()` 里 initialize 的**重试阶梯是 `INIT_RETRIES = 20` × `REQUEST_TIMEOUT_MS = 60s`**
+      （"no adapter registered for provider" 这一种才重试，但负载下正好是它）。也就是说
+      一次卡住的 spawn 可以让 `#restarting` 真上 20 分钟，期间**任何** restart 都报
+      `dsh restart already in progress`，`isReady()` 一直 false ⇒ `getAgentPresets()` 恒 [] ⇒
+      用户看到 "No agent modes are available"。这不是"补送不够"，是桥被锁死
+- [ ] 5.2 改法（待做）：给 initialize 阶梯一个**总预算**（如总 90s，超出即放弃并 kill 子进程、
+      抛出带龄期的错误），保证 `#restarting` 最多真那么久；`restart()` 的
+      "already in progress" 错误里带上已进行时长，便于日志里一眼看出是卡住而不是撞车
+- [ ] 5.3 判据：单测里把 `DSH_INIT_RETRIES`/`DSH_REQUEST_TIMEOUT_MS` 压小的风洞（已有 env 开关），
+      断言总预算耗尽后桥仍可再次 restart；e2e 用 focus-overlay:174 / pack-agent-scoping:144
+      复验（先证能红：旧实现下必须仍红）
+- [ ] 5.4 风险点先想清：kill 子进程会让当前回合失败——但那一回合本来就在一个卡死的 spawn 上，
+      且现状是**整个 cell 无可用 agent 模式**。要在日志里点名"这是超时放弃，不是撞车"

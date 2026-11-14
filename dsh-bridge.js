@@ -61,6 +61,19 @@ const MAX_RESTARTS = Number(process.env.DSH_MAX_RESTARTS) || 5;
 // → "no adapter registered for provider X". Retry with a short backoff until
 // the adapter registers (or this ceiling is hit). 20×500ms = 10s ceiling.
 const INIT_RETRIES = Number(process.env.DSH_INIT_RETRIES) || 20;
+// Per-attempt bound on the initialize handshake (the SDK default is the same
+// 10s; named here because the spawn budget below is measured against it).
+const INIT_TIMEOUT_MS = Number(process.env.DSH_INIT_TIMEOUT_MS) || 10_000;
+// A spawn is bounded in TOTAL wall time, not only per attempt. The ladder above
+// retries the "no adapter" race INIT_RETRIES times (≈210s at 10s a handshake),
+// and `restart()` holds `#restarting` for the whole spawn — so one unlucky
+// ladder makes every later restart answer "already in progress" while
+// `isReady()` stays false. That is the "No agent modes are available in this
+// deployment" state (2026-11-14 e2e: focus-overlay:174, pack-agent-scoping:144;
+// openspec/changes/fix-catalog-preset-roster-convergence task 5). Past this
+// budget the child is abandoned — closed, reported as a FAILURE — so the
+// caller's bounded retry gets a turn instead of the bridge wedging for minutes.
+const SPAWN_BUDGET_MS = Number(process.env.DSH_SPAWN_BUDGET_MS) || 45_000;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -148,6 +161,10 @@ export class DshBridge {
   // second restart (e.g. a set_model WS call arriving mid-restart) is rejected
   // with a restart-in-progress error rather than racing the spawn ladder.
   #restarting = false;
+  // When the in-flight restart started (ms epoch, 0 = none). Only used to say
+  // HOW LONG the blocking restart has been running: "already in progress" alone
+  // reads like a collision, and a 3-minute-old one is a wedged spawn instead.
+  #restartingSince = 0;
   #generation = 0;
 
   constructor({ onEvent, provider, model, effort, cwd, mcpPatchPath, skillsPatchPath, presetsPatchPath, permissionsPatchPath, toolSearchPatchPath, chartBindPatchPath, userQuestionsPatchPath, pluginSupplyPatchPath, saveLibraryPatchPath, profilePatchPath, agentPreset, env } = {}) {
@@ -197,10 +214,10 @@ export class DshBridge {
     return this.#liveMethods.has(method);
   }
 
-  async #probeLiveMethods(client) {
+  async #probeLiveMethods(client, timeoutMs) {
     this.#liveMethods = new Set();
     try {
-      const res = await client.request("platform/capabilities");
+      const res = await client.request("platform/capabilities", undefined, timeoutMs);
       if (Array.isArray(res?.methods)) {
         for (const m of res.methods) if (typeof m === "string") this.#liveMethods.add(m);
       }
@@ -280,7 +297,10 @@ export class DshBridge {
     // the values current at spawn time, and a wrong one here is the difference
     // between a working turn and "no API key for provider route" — worth one
     // line in the log rather than a debugging session.
-    console.log(`[dsh-bridge] spawn generation=${this.#generation} provider=${this.#provider} model=${this.#model} cwd=${this.#cwd}`);
+    const startedAt = Date.now();
+    const budgetMs = SPAWN_BUDGET_MS;
+    const remaining = () => budgetMs - (Date.now() - startedAt);
+    console.log(`[dsh-bridge] spawn generation=${this.#generation} provider=${this.#provider} model=${this.#model} cwd=${this.#cwd} budget=${budgetMs}ms`);
     const client = new HarnessClient(
       {},
       dshClientRuntime({
@@ -290,6 +310,7 @@ export class DshBridge {
         env: this.#env,
         requestTimeoutMs: REQUEST_TIMEOUT_MS,
         shutdownTimeoutMs: SHUTDOWN_TIMEOUT_MS,
+        initializeTimeoutMs: INIT_TIMEOUT_MS,
       }),
     );
     client.start();
@@ -297,28 +318,59 @@ export class DshBridge {
     // registration (see INIT_RETRIES). Only the "no adapter" race is retried;
     // other failures throw immediately. The deepseek-official fallback path
     // (no provider route needed) never races.
+    //
+    // The ladder also stops when the wall budget is spent: a child that has not
+    // taken the handshake by then is abandoned rather than retried, because
+    // keeping `#restarting` true is what blocks every later restart.
     let res;
-    for (let attempt = 0; ; attempt++) {
-      try {
-        res = await client.initialize({
-          cwd: this.#cwd,
-          provider: this.#provider,
-          model: this.#model,
-          ...(this.#effort ? { reasoningEffort: this.#effort } : {}),
-          ...(this.#agentPreset ? { agentPreset: this.#agentPreset } : {}),
-          // Session-gated MCP servers (live-runtime-control): default-closed
-          // per-session servers the child's tools/set gate enforces.
-          sessionGatedMcp: ["websearch"],
-        });
-        break;
-      } catch (e) {
-        if (!/no adapter registered for provider/.test(e?.message || "") || attempt >= INIT_RETRIES) throw e;
-        if (attempt === 0)
-          console.warn(`[dsh-bridge] initialize racing adapter registration; retrying...`);
-        await sleep(500);
+    let abandoned = false;
+    try {
+      for (let attempt = 0; ; attempt++) {
+        try {
+          res = await client.initialize({
+            cwd: this.#cwd,
+            provider: this.#provider,
+            model: this.#model,
+            ...(this.#effort ? { reasoningEffort: this.#effort } : {}),
+            ...(this.#agentPreset ? { agentPreset: this.#agentPreset } : {}),
+            // Session-gated MCP servers (live-runtime-control): default-closed
+            // per-session servers the child's tools/set gate enforces.
+            sessionGatedMcp: ["websearch"],
+          });
+          break;
+        } catch (e) {
+          const race = /no adapter registered for provider/.test(e?.message || "");
+          if (!race || attempt >= INIT_RETRIES) throw e;
+          if (remaining() <= 0) {
+            abandoned = true;
+            throw new Error(
+              `dsh spawn abandoned after ${Date.now() - startedAt}ms (budget ${budgetMs}ms): ${e?.message || e}`,
+            );
+          }
+          if (attempt === 0)
+            console.warn(`[dsh-bridge] initialize racing adapter registration; retrying...`);
+          await sleep(500);
+        }
       }
+      // Best-effort capability probe — its own request must not outlive the
+      // budget either (one wedged child would hold the restart open on it).
+      await this.#probeLiveMethods(client, Math.min(REQUEST_TIMEOUT_MS, Math.max(1, remaining())));
+    } catch (e) {
+      // Whatever the failure, this child must not be left running: an unclosed
+      // half-initialized process keeps a lock on the profile/dsh home and the
+      // next spawn races it. Closing is bounded inside the client (protocol
+      // shutdown → EOF → SIGTERM → SIGKILL).
+      if (abandoned) {
+        console.error(
+          `[dsh-bridge] spawn ABANDONED after ${Date.now() - startedAt}ms (budget ${budgetMs}ms) — closing the child so the next restart can run (this is a timeout, NOT a restart collision)`,
+        );
+      }
+      try {
+        await client.close();
+      } catch { /* a dead child is exactly the state we want */ }
+      throw e;
     }
-    await this.#probeLiveMethods(client);
+
     this.#client = client;
     this.#ready = true;
     // Fresh child = fresh roster: the preset cache is per generation.
@@ -329,6 +381,11 @@ export class DshBridge {
     this.#subscription = client.subscribe();
     const generation = ++this.#generation;
     this.#pump(generation);
+    // Spawn duration on the ready line: the budget above is a guess until this
+    // number is measured on a loaded host, and a rollout that starts logging
+    // 20s+ here is the evidence that the budget needs raising (or that the
+    // adapter race is back).
+    console.log(`[dsh-bridge] ready generation=${generation} in ${Date.now() - startedAt}ms`);
     try { this.#onEvent({ method: "bridge.ready", params: {} }); } catch { /* host callback best-effort */ }
     return res;
   }
@@ -421,6 +478,7 @@ export class DshBridge {
     // Own unexpected-exit recovery so an explicit restart cannot race the
     // backoff ladder (or two pump exits cannot start two ladders).
     this.#restarting = true;
+    this.#restartingSince = Date.now();
     try {
       // Signal the host so an in-flight turn (isStreaming wedged true) gets
       // error+done and the UI unwedges; the runtime is gone and won't emit
@@ -445,6 +503,7 @@ export class DshBridge {
       console.error(`[dsh-bridge] gave up after ${MAX_RESTARTS} restarts`);
     } finally {
       this.#restarting = false;
+      this.#restartingSince = 0;
     }
   }
 
@@ -497,9 +556,16 @@ export class DshBridge {
   // non-disruptive switch needs a custom dsh RPC.
   async restart({ provider, model, effort, cwd, mcpPatchPath, agentPreset } = {}) {
     if (this.#restarting) {
-      throw new Error("dsh restart already in progress");
+      // Name the age: "already in progress" alone reads like two callers
+      // colliding, which is normal and self-heals; a restart that has been
+      // running for minutes is a wedged spawn and needs a different response.
+      const heldFor = this.#restartingSince ? Date.now() - this.#restartingSince : 0;
+      throw new Error(
+        `dsh restart already in progress (running ${Math.round(heldFor / 1000)}s)`,
+      );
     }
     this.#restarting = true;
+    this.#restartingSince = Date.now();
     try {
       try { this.#onEvent({ method: "bridge.exit", params: { reason: "restart" } }); } catch { /* host callback best-effort */ }
       await this.shutdown();
@@ -518,6 +584,7 @@ export class DshBridge {
       return await this.#spawn();
     } finally {
       this.#restarting = false;
+      this.#restartingSince = 0;
     }
   }
 
