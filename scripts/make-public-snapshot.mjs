@@ -441,6 +441,9 @@ const EXCLUDE_GLOBS = [
                    // 与 deploy-record / personal-agent-status 同一类（状态与上产记录天然写内部
                    // 路径，作者很难自觉排除）——2026-11-11 由 docs/roll-…-d35b79b.md:69 的
                    // hkccr 行触发禁品扫描拦下，故按前缀整体排除，不再逐个补名单。
+  "docs/incident-*.md", // 事故复盘：与上产记录同一类，且更强——复盘的价值就在点名具体
+                   // 仓、具体镜像 tag、具体文件与提交（2026-11-14 那份被 `fd-infra-deploy`
+                   // 一词打红）。脱敏到能公开就等于抽掉证据，所以按类排除，不逐份清洗。
   "scripts/probe-*.mjs", // live probes against company deployments
   "scripts/verify-*live*.mjs", // live verification against company deployments
   "scripts/push_audit_to_wire.py", // internal metering bridge (tailnet fd-wire endpoint)
