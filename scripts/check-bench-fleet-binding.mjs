@@ -16,6 +16,13 @@
 //     本脚本不碰 k8s，保持可离线复跑）。
 // 判据：A 必须 ∈ B；且 B 那支不能是「零轮次的哑壳」（iterations/reports/runs 全零）。
 //
+// **B 面要读 cell 的库，不是主进程自己那份**（2026-11-14 我在这上面判错过一次）：
+// 平台是「每 cell 一个数据目录」（`paths.js` 的 `storeDir` 由 `PLATFORM_DATA_DIR` 决定），
+// 舰队住在 `/data/cells/<cell>/data/data/fleets.db`；`/data/data/fleets.db` 是**主进程自己**
+// 那个库。同一时刻实测：全局那份 2 行，16 个 cell 合计 86 支/7207 轮 —— 拿全局那份判，
+// 会把所有真实舰队判成「不存在」，而错的方向还恰好是「看起来很严格」。
+// 一个 fleet 只属于一个 cell，所以喂服务它的那个 cell 的库就行。
+//
 // 用法（线上）：
 //   kubectl -n fd-prod exec deploy/platform -- node -e '…导出 fleets json…' \
 //     | node scripts/check-bench-fleet-binding.mjs --fleets-json -
@@ -187,7 +194,12 @@ async function main(argv) {
   const mark = verdict === "ok" ? "✓" : verdict === "undetermined" ? "？" : "✗";
   console.log(`${mark} ${verdict}: ${detail}`);
   console.log(`  凭据侧 domain=${authenticated.domain} fleet_ref=${authenticated.fleetRef || "(空)"}`);
-  console.log(`  实体侧 ${fleets.length} 支：${fleets.map((f) => `${f.id}(${f.state},it=${f.iterations})`).join(" ")}`);
+  const shown = fleets.filter((f) => f.id === authenticated.fleetRef || f.state !== "archived").slice(0, 8);
+  const more = fleets.length - shown.length;
+  console.log(
+    `  实体侧 ${fleets.length} 支（非归档前 8）：${shown.map((f) => `${f.id}(it=${f.iterations})`).join(" ")}` +
+      (more > 0 ? ` …另 ${more} 支` : ""),
+  );
   return EXIT[verdict];
 }
 
