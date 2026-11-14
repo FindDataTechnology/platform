@@ -81,6 +81,7 @@
 // Exit 0 = within budget (names still printed). Exit 1 = regression.
 
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 // Measured over five full runs on 2026-11-13: 4, 5, 6, 6, 8 reds. The band is
 // wide because it tracks runner load, not the code. 10 keeps a little headroom
@@ -121,17 +122,37 @@ const baseName = (file) => String(file ?? "").split("/").pop();
 // 3 failed with both files GREEN (`/tmp/full-run-5.log`), and the narrowed pair
 // `delegation + focus-overlay` 8/8 while the delegation turn was live. They go
 // back on this list only with a fresh round of evidence, never as a default.
+// Per-file history measured across the six consecutive GREEN CI runs of
+// 2026-11-14 on ci/paas-lanes-1114 (retries=2, so a listed red already failed
+// three times). Read the numbers as: "this file's own reds, counted from the
+// gate's own output" — 43599124908 (3 reds), 43602008389 (1), 43607929997 (2),
+// 43611482706 (1), 43618682527 (0, 719 passed), 43624475405 (2).
+//
+// The reason this table is here at all: on 2026-11-15 I annotated six of these
+// entries with "5 consecutive full fast-lane runs green … zero failed attempts"
+// and it was FALSE. Five of those six runs carried 1-3 reds. The mistake was
+// reading "the e2e job is green" as "nothing failed", when this gate is a
+// BUDGET: green means "inside it". A green job says nothing about which listed
+// files ran clean — only this gate's own lines do, which is why it must print
+// them on a red run too (it did not; `ledger()` sat inside the zero-red
+// branch and stayed silent exactly when a red existed).
 const KNOWN_FLAKY = new Set([
-  "auth-catalog.spec.js", // spawns its own server; 12/12 three times standalone 2026-11-13
-  "copilot-dock.spec.js",
-  "fleet-ops-canvas.spec.js", // canvas paint/embed frames: green 4× standalone 2026-11-13
-  "fleets.spec.js", // already named as flaky in ci.yml ("session-open, fleets pass on retry")
-  "onboarding.spec.js",
-  "pack-usage.spec.js",
-  "plugins-supply.spec.js",
-  "session-navigation-streaming.spec.js",
-  "session-open.spec.js",
+  "auth-catalog.spec.js", // spawns its own server; 12/12 three times standalone 2026-11-13; 0 reds in the six runs above
+  "copilot-dock.spec.js", // 1 red (43599124908: market tab / facet line) — measured, not assumed
+  "fleet-ops-canvas.spec.js", // canvas paint/embed frames: green 4× standalone 2026-11-13; 0 reds in the six runs above
+  "fleets.spec.js", // already named as flaky in ci.yml ("session-open, fleets pass on retry"); 0 reds in the six runs above
+  "plugins-supply.spec.js", // 2 reds of 6 (43599124908, 43624475405: "the three supply states render")
+  "session-navigation-streaming.spec.js", // 3 reds of 6 (43599124908, 43607929997, 43611482706: "new chat leaves the live turn running")
+  "session-open.spec.js", // 3 reds of 6 (43602008389, 43607929997, 43624475405: "switch to an unknown session")
 ]);
+
+// Dropped on the same measurement, because a listed file that never reddens is
+// not a tolerance any more — it is a blind spot: a real regression there would
+// be tolerated silently. `onboarding` and `pack-usage` were on this list for
+// pre-fix flakes and ran clean in all six runs, so they come off with the
+// doctrine the list already states ("a fresh round of evidence, never as a
+// default"). If either reddens, this gate fails and says so — that is the
+// intended behaviour, and the fix is to look at the file, not to re-list it.
 
 const file = process.argv[2];
 if (!file) {
@@ -154,9 +175,12 @@ try {
 // collect specs whose last result is not ok, without depending on the (stable
 // but deep) config/suite nesting for anything else.
 const failed = [];
+const observed = new Set();
 const walk = (suite, trail) => {
   const path_ = suite.file ? [suite.file] : trail;
   for (const spec of suite.specs ?? []) {
+    const name = baseName(spec.file ?? path_[0]);
+    if (spec.tests?.length) observed.add(name);
     const bad = (spec.tests ?? []).some((t) =>
       (t.results ?? []).some((r) => r.status !== "passed" && r.status !== "skipped"),
     );
@@ -169,13 +193,76 @@ for (const s of report.suites ?? []) walk(s, []);
 const stats = report.stats ?? {};
 const unexpected = Array.isArray(failed) && failed.length ? failed.length : (stats.unexpected ?? 0);
 
-if (unexpected === 0) {
-  console.log(`✓ e2e lane clean (${stats.expected ?? "?"} passed)`);
-  process.exit(0);
+// A flake allowlist is the one place in this gate that can hide a regression
+// forever: an entry says "a red here is not news", and nothing ever asks the
+// entry to justify itself. So every run — green ones included — reports the
+// ledger: which entries were clean, and which of them carry no evidence
+// comment. A green run that says nothing is indistinguishable from a run that
+// checked nothing (the same shape as every silent gate this repo has had to
+// dig out), and removing an entry needs exactly this per-file history.
+const flakyEntries = [...KNOWN_FLAKY];
+const hit = new Set(failed.map((f) => baseName(f.file)));
+// "clean" only means something for a file that RAN: a report that filtered the
+// lane (or a synthetic one) must not be read as "all nine are fine now".
+const ranClean = flakyEntries.filter((f) => observed.has(f) && !hit.has(f));
+const notObserved = flakyEntries.filter((f) => !observed.has(f) && !hit.has(f));
+const undocumented = (() => {
+  try {
+    const src = readFileSync(fileURLToPath(import.meta.url), "utf8");
+    const block = /const KNOWN_FLAKY = new Set\(\[([\s\S]*?)\]\);/.exec(src)?.[1] ?? "";
+    return block
+      .split("\n")
+      .filter((line) => /^\s*"[^"]+\.spec\.js",?/.test(line))
+      .filter((line) => !line.includes("//"))
+      .map((line) => line.trim().replace(/,$/, "").replace(/"/g, ""));
+  } catch {
+    return [];
+  }
+})();
+
+const ledger = () => {
+  console.log(
+    `known-flaky ledger: ${ranClean.length} ran clean, ${[...hit].filter((f) => KNOWN_FLAKY.has(f)).length} went red,` +
+      ` ${notObserved.length} not exercised by this report`,
+  );
+  if (ranClean.length) {
+    console.log(`  observed & clean (drop after a few more runs like this): ${ranClean.join(", ")}`);
+  }
+  if (undocumented.length) {
+    console.log(
+      `  no evidence comment (an entry nobody has measured is a blanket exception): ${undocumented.join(", ")}`,
+    );
+  }
+};
+
+// A report is only evidence if the lane actually ran. An empty (or filtered)
+// report has zero failed specs and would otherwise read as "clean" — the same
+// "zero objects checked equals undecidable" shape that has produced a silent
+// green elsewhere in this repo. The floor is deliberately coarse (a filtered
+// run is a deliberate act, so it can say `E2E_MIN_SPEC_FILES=1`); what it must
+// catch is the lane dying early and leaving a short report behind.
+const MIN_SPEC_FILES = Number(process.env.E2E_MIN_SPEC_FILES ?? 100);
+if (observed.size < MIN_SPEC_FILES) {
+  console.error(
+    `✗ the report covers ${observed.size} spec file(s); the fast lane runs ~140 ` +
+      `(floor ${MIN_SPEC_FILES}). The lane did not run to completion — a short report is not a clean one.`,
+  );
+  process.exit(1);
 }
 
+// The ledger prints on EVERY evaluated lane — clean, inside budget, or red. It
+// used to sit inside the `unexpected === 0` branch, so the one run that gave a
+// red (43624475405: plugins-supply + session-open) said nothing about which of
+// the other listed files had run clean, which is exactly the evidence needed to
+// decide whether the list is still honest.
+if (unexpected === 0) {
+  console.log(`✓ e2e lane clean (${stats.expected ?? "?"} passed)`);
+  ledger();
+  process.exit(0);
+}
 console.log(`e2e reds this run: ${unexpected} (budget ${FLAKE_BUDGET})`);
 for (const f of failed) console.log(`  · ${f.file} — ${f.title}`);
+ledger();
 
 const unknown = [...new Set(failed.map((f) => baseName(f.file)))].filter((f) => !KNOWN_FLAKY.has(f));
 if (unknown.length) {

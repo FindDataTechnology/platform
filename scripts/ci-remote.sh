@@ -76,6 +76,21 @@ if [ -n "$DIRTY" ]; then
   exit 1
 fi
 
+# Untracked SOURCE files are the same lie in a different costume: a brand-new
+# test that was never `git add`ed simply does not exist in the commit the mirror
+# builds, so "the lane is green" says nothing about it. The dirty check above
+# deliberately excludes untracked files because this worktree collects generated
+# artifacts (site-plaza/, dist/, graphs) — so refuse only the paths CI would
+# actually run, and let scratch files elsewhere through.
+UNTRACKED_SRC=$(git ls-files --others --exclude-standard \
+  | grep -E '^(scripts|e2e|server|lib|web|openspec|dsh-profile-template|gateway|facet|app)/|^[^/]+\.(js|mjs|cjs|ts|tsx|json)$' || true)
+if [ -n "$UNTRACKED_SRC" ]; then
+  echo "ci-remote: these source files are NOT tracked, so they would be absent from the run:" >&2
+  printf '%s\n' "$UNTRACKED_SRC" | sed 's/^/          /' >&2
+  echo "          git add them first — a new test that never reached the commit is a test nobody ran." >&2
+  exit 1
+fi
+
 SHA=$(git rev-parse HEAD)
 SHORT=$(git rev-parse --short HEAD)
 if [ -z "$REF" ]; then

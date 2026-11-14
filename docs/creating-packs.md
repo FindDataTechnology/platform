@@ -74,13 +74,14 @@ JSON 提交给发布端点，校验错误原样返回。适合脚本化/批量�
   "visibility": "public | private（默认 public）",
   "skills": [{ "name": "skill-name", "description": "≤300 字", "content": "SKILL.md 正文" }],
   "mcpServers": [{ "registryName": "fd-open-data-mcp", "allowTools": ["read"], "requiredGroup": "legal" }],
+  "connector_bindings": [{ "key": "wms", "provider": "wms", "providerRole": true, "allowOperations": ["read"], "connectionHint": "在连接器里连上你的仓储系统" }],
   "agents": [{ "id": "agent-id", "name": "角色名", "persona": "人设文本", "serving": { "protocol": "a2a" } }],
   "guide": { "steps": [{ "title": "准备", "body": "..." }, { "title": "提问", "body": "..." }, { "title": "获得", "body": "..." }] }
 }
 ```
 
 约束速查：技能 ≤10（名 `[A-Za-z0-9._-]`，描述 ≤300 字，正文 ≤64KB）；MCP ≤5；
-角色 ≤3（id 不得落在 `user.` 保留命名空间）；标签 ≤10；`notes` ≤500 字。
+角色 ≤3（id 不得落在 `user.` 保留命名空间）；标签 ≤10；`notes` ≤500 字；连接器绑定 ≤32。
 
 ### 3.1 多语言显示（可选，add-pack-locale-tracks）
 
@@ -200,6 +201,77 @@ JSON 提交给发布端点，校验错误原样返回。适合脚本化/批量�
 理解成「只影响我这一个团队」。想改这一份，就是改所有落自该 pack 的团队。
 
 校验器：`lib/pack-memory.js`（发布门与安装门共用同一份，纯函数、零依赖）。
+
+### 3.3 连接器绑定（可选，add-connector-bindings / add-served-agent-connector-access）
+
+**它解决的是另一件事**：`mcpServers` 引用的是**我们的** server（供给），`connector_bindings`
+声明的是**客户自己的**外部系统（授权）。一个被服务出去的分身要在自己的回合里读客户自己的
+仓储 / CRM / 工单系统，就走这条：平台在部署期铸一枚**按绑定收窄的令牌**，调用时经萬星连接器
+（`open-connector-mt`）中介，模型只看到 binding 的名字，看不到令牌——它对外的两个工具是
+`connector_bindings`（有哪些）与 `connector_call`（调哪一个）。
+
+```json
+"connector_bindings": [
+  {
+    "key": "wms",
+    "provider": "wms",
+    "providerRole": true,
+    "allowOperations": ["read"],
+    "connectionHint": "在连接器里连上你的仓储系统",
+    "external_system": "仓储管理系统",
+    "note": "只读：库存与在途"
+  }
+]
+```
+
+**键是闭集**（写错直接是发布错误，不是被忽略）：
+
+| 键 | 必填 | 语义 |
+|---|---|---|
+| `key` | ✔ | 包内唯一，1–64 字 `[A-Za-z0-9._:-]`；运行时按它定位绑定 |
+| `provider` | ✔ | 连接器目录里的服务 id；`providerRole: true` 时改成 kebab-case **角色名**（如 `wms`），实际系统由用户按身份自己选 |
+| `allowOperations` | 二选一 | 非空数组：`"read"` / `"write"`（可写成 `{provider, operationType}`）。**`destructive` 不可授** |
+| `allowActions` | 二选一 | 非空数组，**更精确的**动作级规则串（不含空格）；与 `allowOperations` 一样是授权范围 |
+| `providerRole` | | 布尔。为 `true` 时 `provider` 是角色名，且**不许**带 `alternativeProviders`（映射的角色只有一个答案） |
+| `alternativeProviders` | | 备选服务 id 数组；`allowOperations` 里的 `provider` 必须在本绑定声明过的 provider 里 |
+| `optional` | | 布尔。`true` = 这件事由用户自己决定，**部署期不代铸** |
+| `connectionHint` | | 给用户看的一句话：去哪儿连、连哪个账号 |
+| `external_system` / `surface` / `direction` / `credential` / `note` | | 详情页散文，**从不解析、从不参与判定** |
+
+**`allowOperations` 与 `allowActions` 至少写一项**——没有隐式全权，不写就是发布错误
+（`connector_binding_scope_missing`）。**`status` / `provider_status` 不可写**：绑定到底成没成
+由绑定台账判定，散文声称「已支持」不算数。
+
+**令牌从哪来**：部署完成时，平台用**部署者本人**的连接器账号当父身份，铸一枚
+`deploy:<pack>:<agent>:<binding>` 的 PAT，值存在平台侧 `deployment_secrets`
+（键名 `connector_binding_<key>`），描述符上只挂引用（`secret_refs`）。所以要让一条绑定
+真的能用，三件事得同时成立：① 部署者在连接器里有账号；② 那条绑定状态是 `satisfied`
+（真的连上了，且授权范围覆盖声明）；③ 这行不是 `optional`。`missing` / `unwired` /
+`undetermined` 一律**不铸**——「问不出来」不等于「已授予」。
+
+**铸不出来不阻断部署**，只记一条报告：分身在清单里看得到这个 binding，调用时拿到明确的拒绝。
+`deploy:` 前缀是刻意的：人手授的令牌在 `pack:` 命名空间，卸载/改配时的回收永远够不到它们。
+
+**调用时用的是谁的身份**——这条对客户最要紧，因为令牌是部署者的、回合却属于访客：
+
+| 这一回合的访客 | 连接器收到的东西 |
+|---|---|
+| 有身份、且已在本部署登记过 | 部署者的**绑定令牌** + 一个指明访客的 `x-oo-connector-actor-sub` 头——连接器按这个主体做归属 |
+| 无身份（A2A 调用 / 后台回合） | 只有绑定令牌，**没有** actor 头；回报里写明是部署者代执行 |
+| 有身份但登记通道坏了 | **失败关闭**：不调用、不回落——否则「链接断了」会变成「部署者干的」 |
+
+所以别把这条绑定当成「给访客开了部署者的账号」：令牌只证明「这条绑定被授权」，要按人归属，
+访客得各自登记自己的连接器身份。
+
+校验器：`lib/pack-manifest.js` 的 `validateConnectorBindings`（发布门与安装门共用同一份）。
+
+**绑定不算「有引用」**：只有 `connector_bindings` 的包仍然是 `pack_needs_one_reference`
+——绑定是给某个技能/角色用的，包本身还得有 skill / MCP / agent 之一。
+
+**收窄不在角色上**：`agents[].resources` 只收窄 `skills` / `mcpServers`（`mcpTools` 再细到工具），
+`connector_bindings` 没有对应通道——**部署里每个被服务的角色都会拿到整包声明的每一条绑定**
+（铸造单位是 `(pack, agent, key)`，每个角色一枚）。所以要让某个外部系统只被某一个角色使用，
+现在只能拆包；别在 `persona` 里写「你不许用这条」当约束，那不是判据。
 
 ## 4. 发布纪律
 
