@@ -52,6 +52,7 @@ The bridge table SHALL NOT be the only ledger. Every entry by which a request ca
 | Paired device bearer | device key / bind code | device-auth credentials configured | identity is null |
 | Internal bridges (the table above) | loopback AND no `x-forwarded-email` | always | falls through to the normal gate |
 | Runner fleet bearer (`/api/runner-fleet/`) | bearer (`FLEET_RUNNER_BRIDGE_TOKEN`, constant-time) | the request is on the runner prefix and carries no proxied identity headers | 503 unconfigured, 401 wrong; the prefix reaches only the bridge verbs plus a read-only fleet face |
+| Gateway runner fleet door (`/api/runner-fleet/*` on the public listener) | the same runner bearer, plus `x-fleet-owner` naming the cell's owner | the gateway is the only public listener; the cell's own door sits behind it and is never reached directly | 503 unconfigured, 401 wrong or missing bearer, 400 missing owner; never a default cell |
 | Auth disabled | none — the machine owner | auth explicitly off | admin/manage gates admit everyone (documented, never implicit in hosted mode) |
 | Cell-owner MCP management | `req.user.email` equals the cell's owner email | hosted cell | 403 |
 | Admin gate | admin group membership or the role-admin claim | auth enabled | 403 |
@@ -111,3 +112,12 @@ A shared secret SHALL be compared through one constant-time implementation; a ro
 - **AND** the report's attribution SHALL come from the turn token, not from anything the runner's environment names
 - **AND** the same bearer SHALL NOT reach the cell's owner-facing fleet routes or the architect write verbs
 - **AND** with no token configured the request SHALL be refused 503, and with a wrong bearer 401
+
+#### Scenario: the runner reaches its owner's cell through the gateway
+
+- **WHEN** a runner pod calls the public `/api/runner-fleet/` prefix on the platform's public listener, presenting its deployment bearer and the owner header its composed row carries
+- **THEN** the public listener SHALL verify the bearer before it reads the owner header
+- **AND** it SHALL route the request to a cell whose owner is exactly that header — never a default, first, or last-resort cell, because a substituted cell would answer with another owner's fleets
+- **AND** it SHALL forward the request as a machine call: the bearer preserved, and NO proxied identity headers added (a cell refuses a request that carries both a bearer and proxied identity)
+- **AND** a request naming no owner SHALL be refused 400 rather than served from a guess, and a cold cell for the named owner SHALL be started for that same owner rather than replaced
+- **AND** the same bearer presented without the owner header SHALL still be distinguishable from a bad bearer: the refusal names the missing coordinate

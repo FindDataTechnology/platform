@@ -1,0 +1,70 @@
+## 1. 取证（已完成，2026-11-14）
+
+- [x] 1.1 机器面存在且有身份约束：读 `src/web/routes/distribution.py:596` 的 `submit_proposal`
+      （`_fleet_consumer` → `fleet_ref`、`may_submit_as_source`、`authenticated_as=None`）。
+- [x] 1.2 线上负证（必拒路径，未落库）：无令牌 → 401 `缺少机器凭据：X-Consumer-Token 请求头`；
+      令牌写别家 ref → 403 `source 必须形如 fleet:fleet_1793422472811_i28xac/<post>`。
+- [x] 1.3 现状取证：`lib/bench-proposal-client.js` 打的是会话面 `/api/d/{domain}/proposals`，
+      凭据 `BENCH_CONSUMER_TOKEN`（`lbk_`），`source` 取自请求体。
+- [x] 1.4 令牌作用域取证：`dsh-profile.js` 的 `envRefs` 解析 = `scopedEnv?.[ref] ?? process.env[ref]`，
+      `scopedEnv` 只覆盖 `SEARCH_*`；`bench-proposal` 在 `SHARED_SATELLITE_SERVERS` 里但因带 envRefs
+      被 `isShareableSatellite` 跳过 ⇒ 每个 dsh 自 spawn 一份。
+- [x] 1.5 声明面取证：`docs/fleet-templates/staging/source-snapshot.json` 10 份 pack 中**只有
+      `YT87-2Axuu49I123zVYyhA`** 声明 `bench-proposal`（这是快照，不是判据 —— 见 5.x）。
+- [x] 1.6 前置已就位：登记 `ontology-fleet-i28xac`（id=3，2026-11-14）、
+      `platform-secrets.BENCH_FLEET_TOKEN` 已换为该舰队令牌、机器面复验 200 且 `fleet_ref` 正确。
+
+## 2. 客户端切面
+
+- [ ] 2.1 `lib/bench-proposal-client.js` 增机器面目标（默认仍走会话面，切默认由 2.4 做），
+      请求头只发 `x-consumer-token`；`authHeaders()` 按面分支，MUST NOT 两枚头同时发。
+- [ ] 2.2 `resolveConfig` 增 `BENCH_FLEET_TOKEN`、`BENCH_FLEET_REF`（后者可选）；缺失时报配置类
+      错误且**零请求**，错误文本不得回显令牌。
+- [ ] 2.3 本地前缀校验：`source` 的 `fleet:` 段必须等于 `BENCH_FLEET_REF`；不符即拒、零请求、
+      消息含正确 ref。不做自动纠偏。
+- [ ] 2.4 默认切到机器面；会话面保留为显式开关（供尚未迁移的调用方与回滚）。
+
+## 3. 配置与接线
+
+- [ ] 3.1 `mcp.example.json` 的 `bench-proposal` 条目：`envRefs` 增 `BENCH_FLEET_TOKEN`、
+      `BENCH_FLEET_REF`；`BENCH_CONSUMER_TOKEN` 只在仍有会话面调用方时保留，并在 `comment` 里写明
+      「它代表一个人」。
+- [ ] 3.2 生产 `fd-infra-deploy all-services/prod/platform.yaml` 的 mcp.json 行同批增这两项
+      （`BENCH_FLEET_TOKEN` 来自 `platform-secrets`，`BENCH_FLEET_REF` 是字面值）。
+- [ ] 3.3 岗位提示词：把「`source` 用岗位身份行 `fleet:<fleet_id>/<post_id>`」补一句
+      「**你的 `fleet_id` 就是 `BENCH_FLEET_REF`**，与令牌不符会被本地拒绝」——提示词里今天只有
+      `{{fleetContext}}`，岗位不知道自己是谁。
+
+## 4. 测试
+
+- [ ] 4.1 头集合：机器面只发 `x-consumer-token`，`x-api-key` / `Authorization` 均不出现；
+      形似 `lbk_` 的值也不分支。
+- [ ] 4.2 缺 `BENCH_FLEET_TOKEN` → 配置类错误且传输层计数为 0；错误文本与日志均 grep 不到令牌明文。
+- [ ] 4.3 自称不符 → 本地拒绝且零请求，消息含 `BENCH_FLEET_REF` 与被拒 source。
+- [ ] 4.4 四类失败形状各一条（404/403/422/5xx），断言 kind 与 `retryable`。
+- [ ] 4.5 幂等：同 `external_key` 两次 → `created=true/false`，第二次不得改变计数语义。
+
+## 5. 判据（把「单舰队前提」变成闸）
+
+- [ ] 5.1 `paas/scripts/check-bench-proposal-declaration.mjs`（只读；EXIT 0/1/2）：
+      判据一＝声明 `bench-proposal` 的 pack ≤ 1；判据二＝`BENCH_FLEET_TOKEN` 认证出的 `fleet_ref`
+      与声明方所属舰队一致。判不出退 2。
+- [ ] 5.2 `--self-test` 两臂：造第二份声明 ⇒ 判据一转红；令牌指向别家 ⇒ 判据二转红；
+      读不到快照 ⇒ 退 2。绿路要有一条（指向真实的那一份）。
+
+## 6. 上线与验收
+
+- [ ] 6.1 出片并把 3.2 的配置 apply；pod 内确认四个 `BENCH_*` 都在（含新两项）。
+- [ ] 6.2 **验收点**：本体建设舰队的提案岗跑一轮真回合，提案落到知验台且
+      `submitter_verdict=ok`、`submitted_by` 由凭据派生（与本舰队 `fleet_id` 对得上）。
+- [ ] 6.3 反例：用 `--domain` 指向一个不存在的域，确认 404/403 如实透传而非空成功。
+- [ ] 6.4 回滚演练：把默认目标切回会话面一次，确认行为回到切换前。
+- [ ] 6.5 `openspec validate bind-bench-proposal-identity-to-credential --strict` 绿；
+      全量既有测试零回归。
+
+## 7. 挂账
+
+- [ ] 7.1 D2 ①（fleet 维 scopedEnv + 凭据表 + 轮换）另立 change，本 change 只交付 ③ 的判据。
+- [ ] 7.2 `BENCH_CONSUMER_TOKEN` 的退役：等 5.1 的判据二跑出「没人用会话面」再删。
+- [ ] 7.3 §6.4 治理层（`knowledge_units` id=7576 与 `operator='fleet:probe'`）由负责人裁定，
+      与本 change 无关但同批验收。

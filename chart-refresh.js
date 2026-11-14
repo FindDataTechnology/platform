@@ -38,6 +38,19 @@ const RETENTION_DAYS = Number(process.env.CHART_REFRESH_RETENTION_DAYS || 30);
 // The materialized view's period cap; the point log is unaffected.
 const PERIOD_CAP = Number(process.env.CHART_PERIOD_CAP || 600);
 
+// How long the freshness gate may park a binding without a real read
+// (openspec: fix-binding-gate-permanent-park). The gate trusts a signal the
+// source controls; a stale or cached-constant `data_stats` would otherwise stop
+// the chart following its source forever, silently. Read per call so a test can
+// move the bound, and ignore anything that is not a positive number: setting it
+// to 0/"abc"/negative would restore the defect, which must not be reachable by
+// configuration.
+const DEFAULT_GATE_MAX_PARK_MS = 24 * 60 * 60 * 1000;
+function gateMaxParkMs() {
+  const hours = Number(process.env.CHART_GATE_MAX_PARK_HOURS);
+  return Number.isFinite(hours) && hours > 0 ? hours * 3600 * 1000 : DEFAULT_GATE_MAX_PARK_MS;
+}
+
 let broadcast = () => {};
 let timers = new Map(); // bindingId -> node-schedule Job
 let sweeperTimer = null;
@@ -378,7 +391,19 @@ export async function refreshBinding(bindingId, { trigger = "manual", ownerEmail
   //    statistics first; manual always reads. A gate that cannot be read is not
   //    a refresh failure — we fall through and read (a cache read is cheap, and
   //    skipping on an unreadable fingerprint would be a claim we cannot make).
+  //
+  //    The gate is a SIGNAL from the source, not a fact: a source that stops
+  //    updating its stats (or serves a cached constant) would otherwise park the
+  //    binding forever — no error, no staleness mark, and a timeline full of
+  //    "skipped". Nothing inside a binding can falsify that signal, so skipping
+  //    is bounded in time instead: past the bound the tick reads anyway and says
+  //    so (`gate: "bypassed"`), which is the difference between "the source has
+  //    nothing new" and "we have not asked in a day".
+  //    Measured 2026-11-14 (e2e resources-binding:265): a fixture whose stats
+  //    never moved left the chart at 30 periods while the source had 31, and the
+  //    test's colour depended on whether an earlier on-open read got there first.
   let gateFingerprint = null;
+  let gateBypassed = null; // { ageMs } when the bound forced this read
   if (trigger !== "manual") {
     gateFingerprint = await freshnessFingerprint({
       server: binding.server,
@@ -387,8 +412,20 @@ export async function refreshBinding(bindingId, { trigger = "manual", ownerEmail
       fetchImpl,
     }).catch(() => null);
     if (gateFingerprint && gateFingerprint === binding.gateFingerprint) {
-      writeRefreshRow(binding, { trigger, outcome: "skipped_fresh", gate: gateFingerprint, durationMs: Date.now() - started });
-      return { ok: true, outcome: "skipped_fresh" };
+      const lastOk = Date.parse(binding.lastOkAt ?? "");
+      const ageMs = Number.isFinite(lastOk) ? Date.now() - lastOk : null;
+      const maxParkMs = gateMaxParkMs();
+      // A binding that never read successfully has no age to compare — the gate
+      // must not be able to stop the FIRST read, so that counts as past the bound.
+      if (ageMs === null || ageMs > maxParkMs) {
+        gateBypassed = { ageMs };
+        console.log(
+          `[chart-refresh] tick ${binding.id} gate bypassed (last read ${ageMs === null ? "never" : `${Math.round(ageMs / 3600000)}h ago`})`,
+        );
+      } else {
+        writeRefreshRow(binding, { trigger, outcome: "skipped_fresh", gate: gateFingerprint, durationMs: Date.now() - started });
+        return { ok: true, outcome: "skipped_fresh" };
+      }
     }
   }
 
@@ -501,7 +538,10 @@ export async function refreshBinding(bindingId, { trigger = "manual", ownerEmail
     outcome: changed ? "ok" : "unchanged",
     counts,
     anomalies: evaluated.anomalies,
-    gate: trigger === "manual" ? null : gateFingerprint,
+    // `bypassed` says this read happened DESPITE the gate agreeing with the last
+    // one — the difference between "the source has nothing new" and "we stopped
+    // asking". The age rides along so the timeline can show how long the park was.
+    gate: trigger === "manual" ? null : gateBypassed ? `bypassed:${Math.round((gateBypassed.ageMs ?? 0) / 3600000)}h` : gateFingerprint,
     durationMs: Date.now() - started,
     patch,
     points: rows.map((r) => ({ ...r, observedAt })),

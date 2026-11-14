@@ -66,6 +66,15 @@ export function recordFleetBridgeStatus(homeRoot, status, log = console) {
  * Probe the runner-facing platform route with the SAME bearer the child will
  * use. A probe that only checked reachability would pass while the token is
  * wrong — which is exactly the failure that looks like "tools are missing".
+ *
+ * The gateway door (add-fleet-bridge-endpoint-for-agent-runner 4.3) answers
+ * `400 x-fleet-owner is required` to a caller that presents a VALID bearer but
+ * no owner — and boot-time is exactly such a caller: the owner is a per-agent
+ * coordinate, while this probe runs once per pod before any agent is composed.
+ * So 400-with-that-error is the success signal here: it proves the request got
+ * past the token check, which is the only thing the probe can know at boot.
+ * Treating it as a failure would leave every healthy pod at `state:"missing"`;
+ * treating 401/503 as success would hide the real thing the probe is for.
  */
 export async function probeRunnerFleetBridge({ url, token, fetchImpl = fetch, timeoutMs = 8_000 }) {
   const res = await fetchImpl(`${url}/api/runner-fleet/architect/fleets`, {
@@ -73,11 +82,11 @@ export async function probeRunnerFleetBridge({ url, token, fetchImpl = fetch, ti
     headers: { authorization: `Bearer ${token}` },
     signal: AbortSignal.timeout(timeoutMs),
   });
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error(`HTTP ${res.status}${body?.error ? ` ${body.error}` : ""}`);
-  }
-  return true;
+  if (res.ok) return true;
+  const body = await res.json().catch(() => ({}));
+  const error = String(body?.error ?? "");
+  if (res.status === 400 && /x-fleet-owner/i.test(error)) return true;
+  throw new Error(`HTTP ${res.status}${error ? ` ${error}` : ""}`);
 }
 
 /**

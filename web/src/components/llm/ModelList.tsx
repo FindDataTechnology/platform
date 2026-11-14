@@ -26,7 +26,7 @@ interface Props {
   onChanged: () => void;
 }
 
-function relativeTime(iso?: string) {
+export function relativeTime(iso?: string) {
   if (!iso) return "";
   const ms = Date.now() - new Date(iso).getTime();
   if (Number.isNaN(ms)) return "";
@@ -43,11 +43,10 @@ function StatusChip({ status }: { status?: DiscoveryStatus }) {
   if (!status) return null;
   const serving = status.status === "serving";
   const label = t(`modelsPage.discoveryStatus.${status.status}`);
-  const tooltip = serving
-    ? label
-    : [status.error ? `${label}: ${status.error}` : label, relativeTime(status.probedAt)]
-        .filter(Boolean)
-        .join(" · ");
+  // serving 也要带年龄：43 天前的判定与今天的长得一模一样，那是把旧结论当现状。
+  const tooltip = [status.error ? `${label}: ${status.error}` : label, relativeTime(status.probedAt)]
+    .filter(Boolean)
+    .join(" · ");
   return (
     <span
       role="status"
