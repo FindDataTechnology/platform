@@ -10,13 +10,29 @@
 //
 // 2026-11-14: focus-overlay and pack-agent-scoping left both the list AND the
 // rotation above. Their red was not a flake at all — it was a preset roster that
-// never reached the child (fix-catalog-preset-roster-convergence, six holes:
-// restart colliding, no spawn budget, restart window read as "no agent modes",
+// never reached the child (fix-catalog-preset-roster-convergence: restart
+// colliding, no spawn budget, the restart window read as "no agent modes",
 // declines eating the failure budget, a dropped initializeTimeoutMs, and no way
-// to name who held the child). Measured after the fixes: 713 passed / 3 failed,
-// those two green; the 3 left are session-open (in this list) plus voice:152
-// (reads "playing" 10s after a 0.4s fixture — fails STANDALONE, a real defect)
-// and zhiyu-unread-badge:21 (order-dependent: green standalone).
+// to name who held the child).
+//
+// The last hole was outside that change and worth naming here because it decided
+// a dozen reds: a DELEGATION turn whose prompt failed left its collector in
+// `sessionCollectors` + `taskTurnRegistry` for the full 10-minute turn timeout,
+// and both are inputs to `runtimeBusy()` — so the whole cell counted as busy and
+// every deferred restart (MCP patch, credential, catalog roster) was blocked.
+// Runs measured before/after that one catch-block fix, same tree, same suite:
+// 9 red / 693 green / 33.9m (focus-overlay, pack-agent-scoping, onboarding and
+// both session-solution tests inside the blackout) → 3 red / 715 green / 27.9m
+// with every preset test green. `describeRuntimeBusy()` is what named it; keep
+// that log line when trimming anything here.
+//
+// The 3 left in run seven: auth-catalog ×2 (in this list) and
+// resources-binding:265, which is green 7/7 standalone — a 5-second cron that a
+// loaded host does not fire inside the 30s window, i.e. load, not a regression.
+// voice:152 stays OUT of this list on purpose: it fails standalone (the speak
+// button reads "playing" 10s after a 0.4s fixture) because this host's headless
+// Chromium has no advancing audio clock — a real environment limit, documented
+// at the assertion, not a flake to be blessed.
 //
 // A gate that is red every run carries no information: the red you must not
 // ignore looks exactly like the five you must. So this step keeps the lane
