@@ -20,12 +20,18 @@ import { test } from "node:test";
 
 const {
   BENCH_DOMAIN_ENV,
+  BENCH_FLEET_REF_ENV,
+  BENCH_FLEET_TOKEN_ENV,
+  BENCH_MODE_ENV,
   BENCH_TOKEN_ENV,
   BENCH_URL_ENV,
   BenchProposalError,
+  MODES,
   REFUSALS,
-  redact,
+  authHeaders,
+  proposalsTarget,
   resolveConfig,
+  redact,
   submitProposal,
 } = await import("../lib/bench-proposal-client.js");
 
@@ -61,6 +67,115 @@ function transportOf(status, body) {
   };
   return { transport, seen };
 }
+
+//: 机器面：令牌代表一行登记，`lbk_` 那套头在这里一枚都不该出现。
+const FLEET_TOKEN = "lbc_fleet-registration-token-0123456789";
+const FLEET_REF = "fleet_1793422472811_i28xac";
+const MACHINE_ENV = {
+  [BENCH_URL_ENV]: "http://bench.test",
+  [BENCH_DOMAIN_ENV]: "legal",
+  [BENCH_MODE_ENV]: MODES.MACHINE,
+  [BENCH_FLEET_TOKEN_ENV]: FLEET_TOKEN,
+  [BENCH_FLEET_REF_ENV]: FLEET_REF,
+};
+const MACHINE_DRAFT = { ...DRAFT, source: `fleet:${FLEET_REF}/post_deployer` };
+
+// ── 机器面（change bind-bench-proposal-identity-to-credential）────────────────
+
+test("默认仍是会话面：只给会话凭据时地址与头都不变", async () => {
+  assert.equal(resolveConfig(ENV).mode, MODES.SESSION);
+  assert.equal(proposalsTarget("http://bench.test", "legal"), "http://bench.test/api/d/legal/proposals");
+  const { transport, seen } = transportOf(201, { id: 1, state: "pending", external_key: "k" });
+  await submitProposal(DRAFT, { env: ENV, transport });
+  assert.equal(seen[0].url, "http://bench.test/api/d/legal/proposals");
+  assert.equal(seen[0].mode, MODES.SESSION);
+  // 会话面绝不出 `x-consumer-token`（那是机器面的头）；本夹具的令牌非 `lbk_` 前缀，
+  // 所以它走 Bearer —— 这条同时钉住「模式没有把两套头混起来」。
+  const sessionHeaders = authHeaders(seen[0].token, seen[0].mode);
+  assert.equal(sessionHeaders["x-consumer-token"], undefined);
+  assert.deepEqual(Object.keys(sessionHeaders), ["authorization"]);
+});
+
+test("机器面：只发 X-Consumer-Token，且地址走 /api/v1/distribution", async () => {
+  const { transport, seen } = transportOf(201, { id: 7, state: "pending", external_key: "k" });
+  await submitProposal(MACHINE_DRAFT, { env: MACHINE_ENV, transport });
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].url, "http://bench.test/api/v1/distribution/legal/proposals");
+  assert.equal(seen[0].mode, MODES.MACHINE);
+  // 这一条是判据的核心：两套面不可互换，同时带两枚头会让「是谁」取决于服务端先看哪个。
+  assert.deepEqual(authHeaders(FLEET_TOKEN, MODES.MACHINE), { "x-consumer-token": FLEET_TOKEN });
+  assert.equal(authHeaders(FLEET_TOKEN, MODES.MACHINE)["x-api-key"], undefined);
+  assert.equal(authHeaders(FLEET_TOKEN, MODES.MACHINE).authorization, undefined);
+});
+
+test("机器面缺 BENCH_FLEET_TOKEN：配置类错误且零请求", async () => {
+  const env = { ...MACHINE_ENV };
+  delete env[BENCH_FLEET_TOKEN_ENV];
+  const { transport, seen } = transportOf(201, {});
+  await assert.rejects(submitProposal(MACHINE_DRAFT, { env, transport }), (err) => {
+    assert.equal(err.kind, REFUSALS.CONFIG);
+    assert.match(err.message, /BENCH_FLEET_TOKEN/);
+    return true;
+  });
+  assert.equal(seen.length, 0);
+});
+
+test("模式名拼错是配置错误，不许静默退回会话面", () => {
+  assert.throws(
+    () => resolveConfig({ ...ENV, [BENCH_MODE_ENV]: "machin" }),
+    (err) => err.kind === REFUSALS.CONFIG && /machin/.test(err.message),
+  );
+});
+
+test("自称不是自己：本地拒绝、零请求、消息给出正确的 ref", async () => {
+  const { transport, seen } = transportOf(201, {});
+  await assert.rejects(
+    submitProposal({ ...MACHINE_DRAFT, source: "fleet:fleet_someone_else/post_deployer" }, {
+      env: MACHINE_ENV,
+      transport,
+    }),
+    (err) => {
+      assert.equal(err.kind, REFUSALS.IDENTITY);
+      assert.equal(err.retryable, false);
+      assert.match(err.message, new RegExp(`fleet:${FLEET_REF}/`));
+      assert.match(err.message, /请求未发送/);
+      return true;
+    },
+  );
+  assert.equal(seen.length, 0, "本地判据必须先于网络");
+});
+
+test("没给 BENCH_FLEET_REF 时不本地判（把判定留给对端 403）", async () => {
+  const env = { ...MACHINE_ENV };
+  delete env[BENCH_FLEET_REF_ENV];
+  const { transport, seen } = transportOf(403, { detail: "source 必须形如 fleet:x/<post>" });
+  await assert.rejects(submitProposal(MACHINE_DRAFT, { env, transport }), (err) => {
+    assert.equal(err.kind, REFUSALS.FORBIDDEN);
+    return true;
+  });
+  assert.equal(seen.length, 1);
+});
+
+test("机器面的 403 不说「不是本域专家」——该改的是 source", async () => {
+  const { transport } = transportOf(403, { detail: "source 必须形如 fleet:fleet_A/<post>" });
+  await assert.rejects(submitProposal(MACHINE_DRAFT, { env: MACHINE_ENV, transport }), (err) => {
+    assert.equal(err.kind, REFUSALS.FORBIDDEN);
+    assert.match(err.message, /机器面拒绝/);
+    assert.doesNotMatch(err.message, /expert member/);
+    assert.match(err.message, /fleet_A/);
+    return true;
+  });
+});
+
+test("机器面的令牌不出现在拒绝消息里", async () => {
+  const { transport } = transportOf(403, { detail: `bad token ${FLEET_TOKEN}` });
+  await assert.rejects(submitProposal(MACHINE_DRAFT, { env: MACHINE_ENV, transport }), (err) => {
+    assert.ok(!String(err.message).includes(FLEET_TOKEN));
+    assert.ok(!String(err.detail).includes(FLEET_TOKEN));
+    assert.match(String(err.message), /\[redacted\]/);
+    return true;
+  });
+});
 
 // ── config ───────────────────────────────────────────────────────────────────
 
@@ -308,7 +423,7 @@ test("a non-lbk_ token is treated as a Logto JWT", async () => {
 
 // ── the shipped config row ───────────────────────────────────────────────────
 
-test("the example row forwards all three vars via envRefs", () => {
+test("the example row forwards the session and machine vars via envRefs", () => {
   // dsh scrubs the MCP child env of credential-shaped names (KEY/PASSWORD/
   // SECRET/TOKEN), so an ambient BENCH_CONSUMER_TOKEN never reaches the child.
   // envRefs is the only sanctioned hop; a row that drops it degrades to
@@ -320,7 +435,16 @@ test("the example row forwards all three vars via envRefs", () => {
   assert.ok(row, "mcp.example.json must carry the bench-proposal row");
   assert.deepEqual(row.args, ["server/bench-proposal-mcp.js"]);
   const refs = row.envRefs ?? [];
-  for (const name of [BENCH_URL_ENV, BENCH_TOKEN_ENV, BENCH_DOMAIN_ENV]) {
+  // 两套面各一项凭据：会话面（代表一个人）与机器面（代表一行登记）。少一项就是
+  // 「切到那个模式后子进程拿不到凭据，而仓里看起来完全正确」。
+  for (const name of [
+    BENCH_URL_ENV,
+    BENCH_DOMAIN_ENV,
+    BENCH_TOKEN_ENV,
+    BENCH_FLEET_TOKEN_ENV,
+    BENCH_FLEET_REF_ENV,
+    BENCH_MODE_ENV,
+  ]) {
     assert.ok(refs.includes(name), `${name} must be forwarded via envRefs`);
   }
   // A KEY, not the word: the row's own comment explains that this token is an

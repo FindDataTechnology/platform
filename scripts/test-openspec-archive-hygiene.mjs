@@ -52,7 +52,27 @@ const PENDING = path.join(REPO, "openspec", "archive-pending.json");
 // is installed globally on a developer machine but is deliberately NOT a
 // dependency of this repo, so shelling out to `npx openspec` would fail (or
 // worse, try to download) inside CI's fresh snapshot. The markdown is the
-// source of truth anyway: a task is done iff its line starts with "- [x]".
+// source of truth anyway: a task is done iff its line is a checkbox marked `x`.
+//
+// "A task" includes NESTED sub-tasks. Verification steps are routinely indented
+// under the task they prove, and a column-0-only matcher reads such a change as
+// fully ticked while its own text says otherwise — measured 2026-11-14:
+// `fix-fleet-operator-pause-durability` counted 8/8 and was reported here as
+// "complete but unarchived", while it carries 12 checkbox lines and its
+// indented `2.5.3` is open ("前半通过、后半未验"). Counting only the top level
+// is how a gate certifies work nobody finished, so the matcher is
+// indent-tolerant.
+const TASK_LINE = /^\s*- \[[ xX]\]/;
+const DONE_LINE = /^\s*- \[[xX]\]/;
+
+function countTasks(text) {
+  const lines = text.split("\n");
+  return {
+    total: lines.filter((l) => TASK_LINE.test(l)).length,
+    done: lines.filter((l) => DONE_LINE.test(l)).length,
+  };
+}
+
 function changeList() {
   if (!existsSync(CHANGES)) return [];
   const changes = [];
@@ -60,14 +80,7 @@ function changeList() {
     if (!entry.isDirectory() || entry.name === "archive") continue;
     const tasksPath = path.join(CHANGES, entry.name, "tasks.md");
     if (!existsSync(tasksPath)) continue;
-    const lines = readFileSync(tasksPath, "utf8").split("\n");
-    // ANY depth, not just column 0. A tasks.md nests sub-tasks under their parent
-    // ("  - [ ] 2.5.3 …"), and counting only flush-left lines made a change with an
-    // unfinished sub-task read as 8/8 complete — which told the operator to archive
-    // work that is explicitly unverified. Measured 2026-11-14 on
-    // fix-fleet-operator-pause-durability: this gate said 8/8, `openspec` said 11/12.
-    const total = lines.filter((l) => /^\s*- \[[ xX]\]/.test(l)).length;
-    const done = lines.filter((l) => /^\s*- \[[xX]\]/.test(l)).length;
+    const { total, done } = countTasks(readFileSync(tasksPath, "utf8"));
     changes.push({ name: entry.name, completedTasks: done, totalTasks: total });
   }
   return changes;
@@ -141,6 +154,22 @@ test("the check itself fails on a synthetic offender", () => {
   //
   // This is also where the deferral semantics are pinned: a live deferral
   // suppresses the verdict, an expired one does NOT.
+
+  // The PARSER, pinned directly — a nested unticked step means the change is
+  // unfinished even when every top-level box is ticked. (Before 2026-11-14 the
+  // matcher was column-0-only and this shape read as 8/8 complete.)
+  assert.deepEqual(
+    countTasks("- [x] 2.5 parent\n  - [x] 2.5.2 verified\n  - [ ] 2.5.3 not verified\n"),
+    { total: 3, done: 2 },
+    "an indented unticked sub-task must count as a task",
+  );
+  assert.deepEqual(
+    countTasks("- [x] a\n  - [x] b\n    - [x] c\n"),
+    { total: 3, done: 3 },
+    "indented ticked sub-tasks count as done, at any depth",
+  );
+  assert.deepEqual(countTasks("no checkboxes here\n"), { total: 0, done: 0 });
+
   const fake = [
     { name: "done-but-open", completedTasks: 3, totalTasks: 3 },
     { name: "genuinely-open", completedTasks: 2, totalTasks: 3 },

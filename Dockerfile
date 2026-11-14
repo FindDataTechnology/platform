@@ -132,10 +132,14 @@ COPY dsh-matrix/samples/ ./dsh-matrix/samples/
 # prune.json's contract is "applies everywhere the matrix installs" — the
 # image's /opt/dsh, the contracts scratch tree, and the desktop's predist
 # install; the app tree is the fourth site and was the one missing.
+# `cd`, not `--prefix`: npm 11.20.0 fails on an ABSOLUTE prefix
+# (`Missing: <dir>@0.0.0 from lock file`; relative prefixes and a `cd` both
+# work — three-way measurement in ci.yml's bootstrap note). The subshell keeps
+# the chain's relative paths: prune.mjs runs from WORKDIR, as before.
 RUN mkdir -p /opt/dsh \
     && cp dsh-matrix/package.json dsh-matrix/package-lock.json dsh-matrix/.npmrc /opt/dsh/ \
     && cp -r dsh-matrix/samples /opt/dsh/samples \
-    && NODE_OPTIONS=--max-old-space-size=8192 npm ci --prefix /opt/dsh \
+    && (cd /opt/dsh && NODE_OPTIONS=--max-old-space-size=8192 npm ci) \
     && node dsh-matrix/prune.mjs --tree /opt/dsh \
     && node dsh-matrix/prune.mjs --tree /app \
     && mkdir -p /opt/dsh-home/profiles/platform \

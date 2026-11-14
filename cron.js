@@ -156,12 +156,30 @@ function parseRule(cron, tz) {
   return cronParser.parseExpression(cron, { tz: tz || undefined });
 }
 
+// 时区可解析性。**用 ICU 判,不自建白名单**:`cron-parser` 的 CronDate 走的也是 ICU 时区库,
+// 实测两者对 `"Shanghai"`(IANA 名是 `Asia/Shanghai`)给出同样的拒绝 ⇒ 这一处判据与引擎同源。
+// 自建白名单会与引擎走散:白名单里有的引擎可能不认,反之亦然。
+function validateTimezone(tz) {
+  if (tz === undefined || tz === null || tz === "") return null;
+  if (typeof tz !== "string") return "timezone must be an IANA timezone string (e.g. Asia/Shanghai)";
+  try {
+    new Intl.DateTimeFormat(undefined, { timeZone: tz });
+    return null;
+  } catch {
+    return `invalid timezone: ${tz} — needs an IANA zone name (e.g. Asia/Shanghai)`;
+  }
+}
+
 function validateCron(cron, tz) {
   if (!cron || typeof cron !== "string") return "cron expression is required";
   try {
     parseRule(cron, tz);
     return null;
   } catch {
+    // 解析失败时先问「是不是时区的错」。否则「表达式完全正确、坏的是时区」会被报成
+    // `invalid cron expression: 00 09 * * *` —— 那个文案把人引向错误的方向(实测的存量任务就是这样)。
+    const tzBad = validateTimezone(tz);
+    if (tzBad) return tzBad;
     return `invalid cron expression: ${cron}`;
   }
 }
@@ -578,6 +596,12 @@ async function addJob({
     if (!cron && !interval) throw new Error("maxRuns requires a recurring form (cron or interval)");
   }
 
+  // 时区**一旦提供就校验**,不看这次有没有带 cron。原先只在 `if (cron)` 分支里校,
+  // 于是「只改时区」这条最自然的编辑路径完全绕过它(见 fix-cron-tz-edit-validation)。
+  {
+    const tzInvalid = validateTimezone(tz);
+    if (tzInvalid) throw new Error(tzInvalid);
+  }
   if (cron) {
     const invalid = validateCron(cron, tz);
     if (invalid) throw new Error(invalid);
@@ -650,6 +674,15 @@ async function addJob({
   }
   const policyInvalid = validateClusterPolicy({ executionPolicy, targetAgents });
   if (policyInvalid) throw new Error(policyInvalid);
+
+  // 时区**一旦提供就校验**,且必须发生在下面 `task.tz = …` 落盘之前。
+  // 原先它只在 `if (cron !== undefined)` 分支里被 `validateCron(cron, tz ?? task.tz)` 顺带校到,
+  // 因此「只改时区、不动表达式」会把不可解的值直接写进去,任务随后静默停摆
+  // (线上 job_1793545719158_u4ar00:tz="Shanghai"、末次执行 2026-11-07,此后 7 天一条不跑)。
+  {
+    const tzInvalid = validateTimezone(tz);
+    if (tzInvalid) throw new Error(tzInvalid);
+  }
 
   const id = generateId();
   const taskData = {
@@ -768,6 +801,15 @@ async function updateJob(id, changes = {}) {
   }
   const policyInvalid = validateClusterPolicy({ executionPolicy, targetAgents });
   if (policyInvalid) throw new Error(policyInvalid);
+
+  // 时区**一旦提供就校验**,且必须发生在下面 `task.tz = …` 落盘之前。
+  // 原先它只在 `if (cron !== undefined)` 分支里被 `validateCron(cron, tz ?? task.tz)` 顺带校到,
+  // 因此「只改时区、不动表达式」会把不可解的值直接写进去,任务随后静默停摆
+  // (线上 job_1793545719158_u4ar00:tz="Shanghai"、末次执行 2026-11-07,此后 7 天一条不跑)。
+  {
+    const tzInvalid = validateTimezone(tz);
+    if (tzInvalid) throw new Error(tzInvalid);
+  }
 
   // Target rebinding: at most one flavor among the trio.
   const targets = [preset, agent, tool, clusterId].filter((v) => v !== undefined);
