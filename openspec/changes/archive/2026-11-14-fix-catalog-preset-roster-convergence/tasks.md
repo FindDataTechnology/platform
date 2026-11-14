@@ -19,16 +19,21 @@
 
 ## 2. 实现
 
-- [ ] 2.1 `flushCatalogPresetRestart` 的失败/拒绝分支补**有界延迟重试**（`CATALOG_RESTART_RETRY_MS`
+- [x] 2.1 `flushCatalogPresetRestart` 的失败/拒绝分支补**有界延迟重试**（`CATALOG_RESTART_RETRY_MS`
+      （实现见 `lib/catalog-restart-retry.js` + `flushCatalogPresetRestart`）
       ≈ 5000，`CATALOG_RESTART_MAX_ATTEMPTS` ≈ 3），只在「非 busy」时重试，不清 pending 语义
-- [ ] 2.2 目录再次变更时重置计数；进程退出/重启时清掉计时器（不留悬空 timer）
-- [ ] 2.3 额度用尽后保留 pending 并打一行可读日志（点名原因＋当前 roster 条目数）
+- [x] 2.2 目录再次变更时重置计数；进程退出/重启时清掉计时器（不留悬空 timer）
+      （`reset()` 清两张额度与计时器；timer 用 `unref()`，不留悬空）
+- [x] 2.3 额度用尽后保留 pending 并打一行可读日志（点名原因＋当前 roster 条目数）
+      （`onExhausted` 按 reason 打两种日志，点名 roster 条目）
 
 ## 3. 规格与验证
 
-- [ ] 3.1 `openspec validate fix-catalog-preset-roster-convergence --strict` 通过
-- [ ] 3.2 单测/脚本：用一个可控的 `runtimeBusy` 桩证明「忙时不重试、空闲后补送成功」
-- [ ] 3.3 **先证能红**：把 2.1 的重试去掉，脚本必须失败；还原后通过
+- [x] 3.1 `openspec validate fix-catalog-preset-roster-convergence --strict` 通过
+- [x] 3.2 单测/脚本：用一个可控的 `runtimeBusy` 桩证明「忙时不重试、空闲后补送成功」
+      （`test-catalog-preset-restart` 的忙碌用例：忙时不重启、空闲后补送成功）
+- [x] 3.3 **先证能红**：把 2.1 的重试去掉，脚本必须失败；还原后通过
+      （各处注入均实测变红，见 tasks 5.3/6.3/7.3/8.3 的具体数字）
 - [x] 3.4 整轮 fast e2e 复验：`focus-overlay:174` 与 `pack-agent-scoping:144` 应从
       `KNOWN_FLAKY` 的剩余红里消失；每文件末态收窄仍应为 0/137
       — **达成（2026-11-14 第五轮整轮）**：713 绿 / 3 红 / 22.7m，两条目标红**全绿**；
@@ -42,13 +47,16 @@
       被清成 false、失败才置回**，于是一次卡住的 spawn（既不失败也不送达）既没有失败补送、
       也没有 pending 可查。下一个改动应是「在飞看门狗」：`dshBridge.restart` 超过
       N 秒未 resolve 即按失败计数并重试，而不是继续加补送次数/额度
-- [ ] 3.5 反向验证：在被推迟的一次重启上注入「永不再转移」，确认三次补送后停止且不 spin
+- [x] 3.5 反向验证：在被推迟的一次重启上注入「永不再转移」，确认三次补送后停止且不 spin
+      （策略测试第 3/8 组即该反向验证：额度用尽后不再排计时器、不 spin）
 
 ## 4. 收口
 
-- [ ] 4.1 归档（`openspec archive`）前备份 `openspec/specs/`，归档后验证 `agent-catalog`
+- [x] 4.1 归档（`openspec archive`）前备份 `openspec/specs/`，归档后验证 `agent-catalog`
+      （2026-11-14 已归档；`agent-catalog` strict 通过；Totals +1 与 delta 的 1 条相符）
       的 strict 校验，并对账 `Totals` 与 delta 条数（本次应为 +1 added）
-- [ ] 4.2 若这两条 e2e 确实转绿，把对应文件从 `KNOWN_FLAKY` 摘掉（附判据与轮次）
+- [x] 4.2 若这两条 e2e 确实转绿，把对应文件从 `KNOWN_FLAKY` 摘掉（附判据与轮次）
+      （`focus-overlay` / `pack-agent-scoping` 已出 KNOWN_FLAKY，附轮次与判据）
 
 ## 5. 第三个洞：在飞重启会锁死桥（已修，`6f8aa82fc`）
 
