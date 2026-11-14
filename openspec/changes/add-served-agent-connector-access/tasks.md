@@ -84,3 +84,39 @@
 - **出片后对账**：镜像自带 `/app/BUILD-INFO.json`（`baseRef`/`baseCommit`），
   `fd-infra-deploy/tools/verify-rollout.sh open-connector-mt` 会把它与清单注释里写的提交、以及
   线上实际 tag 三方对齐；判据是脚本退出码，不是 `kubectl rollout status`。
+
+## 上产记录：连接器镜像（2026-11-14）
+
+- **镜像** `ccr.ccs.tencentyun.com/yizuo/open-connector-mt:sha-b22839c`（digest `d7c2288b`），
+  源 = 分支 `ship/catalog-read-identity`，`BUILD-INFO.baseCommit` 与 tag 同串。
+  清单提交 `fd-infra-deploy` `2889ff7`，Argo 已同步，单副本滚动、旧 pod 退出、新 pod Ready。
+- **线上实测**（新 pod 内）：
+  - `GET /health` → 200；
+  - `GET /api/tenant/service-whoami`（admin 令牌）→ **403 `not_a_service_token`** —— 上一片这里是
+    **404**，所以这条正是「面从不存在到存在」的判据，不是拿邻近信号冒充；
+  - 同一端点匿名 → 403（与 admin 同码：非服务令牌一律挡回，符合规格）；
+  - `GET /api/catalog/providers`（admin）→ 404：目录读面**仍然默认关闭**，是设计内状态，见下；
+  - 启动日志出现那一行：`service OBO: allow-all; actors resolve against issuer
+    https://auth.finddatatech.cloud/oidc — a caller signed in under another issuer reads as actor_unregistered`。
+- **滚动安全性**：迁移文件集与旧片逐字节相同（21 个、md5 一致），启动日志 `migrationCount:20
+  appliedCount:20 newlyAppliedCount:0` —— 不引新 schema，不需要「库头跑在钉死基座前面」那类排查。
+- **`verify-rollout.sh open-connector-mt`**：tag-match ✓ / base-ref `ship/catalog-read-identity` /
+  base-commit `b22839cda` / provenance ✓ 与清单行尾注释一致。
+- **`OOMOL_CONNECT_CATALOG_READ` 故意没开**：目录面今天**没有消费方**（谦面接线在 paas 侧另立
+  change，见 add-catalog-read-surface 6.5）。开一个没人读的面对外只是多一处可探测面；等消费方
+  落地时与它的 token 一笔上。
+
+### 出片通道的两个实测坑（都会静默）
+
+1. **`origin/main` 当时构建不出自己的 web 控制台**：`da58a1d8`（范围令牌铸造）漏了三处类型契约
+   —— `ProviderOption` 非导出却被两个文件 import、`patScopeClass` 收全量 `TenantPat` 而测试夹具
+   只给两个白名单、`connector-catalog.tsx` 读 `provider.categories` 而类型里没这个字段。后果不是
+   「某个测试红」，是 `tsc -p web/tsconfig.json` 直接失败、`docker build` 里
+   `npm run build --workspace web` 挂掉 —— 这也解释了线上镜像为何停在 `da58a1d8` 之前的 `ddcf2a9`。
+   修在 `b22839cd`（`tsc` 干净、`user-page.test.tsx` 13/13）。
+2. **cheap9 的 docker 镜像源是坏的**：daemon 只配了 `0nwz19exd5uanr18ev.xuanyuan.run`，拉
+   `node:24-alpine` 直接 401。绕法是 `docker save node:24-alpine | ssh cheap9 docker load` 先喂底座
+   （cheap3 有缓存），之后 build 不再联网取底座。**cheap3 根盘当时只剩 6.6G（76% 已用）**，
+   而它是 11-13 那次 DiskPressure 把 facet 顶成 Evicted 的同一台，所以构建放在 cheap9（17G、8 核）
+   而不是照文档在 cheap3 上做——文档那条线的理由是「US runner 推不动 ccr」，不涉及构建场地。
+
