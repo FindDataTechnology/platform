@@ -33,6 +33,18 @@ import {
 // The stdio channel IS the protocol: stdout carries JSON-RPC and nothing else.
 console.log = (...args) => console.error(...args);
 
+//: 两种模式对同一个 403 的解释不同，而工具描述是岗位唯一会读的那段文字。
+//: session：403＝这枚人的凭据不是本域专家；machine：403＝这次 source 不是本令牌的登记。
+//: 写成一句「凭据不是专家」会把机器面的岗位引去申请权限，而该改的是 source。
+const PROPOSAL_MODE = String(process.env.BENCH_PROPOSAL_MODE || "session").trim() || "session";
+
+const FORBIDDEN_CLAUSE =
+  PROPOSAL_MODE === "machine"
+    ? "403 means your source is not this token's own registration (it must start " +
+      "with `fleet:<your fleet_ref>/`) or that registration was revoked — fix the " +
+      "source, do not ask for more domain scope."
+    : "403 means the credential is not an expert of this domain.";
+
 const TOOL = {
   name: "bench_proposal_submit",
   description:
@@ -42,7 +54,7 @@ const TOOL = {
     "Returns {id, state, created}. created=false means the inbox already held " +
     "this pending key — report it as an idempotent hit, not as new. A refusal " +
     "is final for the round: 400 needs new evidence or a vocabulary-correct " +
-    "kind, 403 means the credential is not an expert of this domain. Evidence " +
+    `kind; ${FORBIDDEN_CLAUSE} Evidence ` +
     "is mandatory: a draft with nothing to check is refused by the peer.",
   inputSchema: {
     type: "object",
@@ -116,7 +128,9 @@ export async function toolSubmit(args = {}, opts = {}) {
   if (!draft.source) {
     return errOut(
       "source is required: pass 'fleet:<fleet_id>/<post_id>' from your identity " +
-        "line — it is half of the idempotency key",
+        "line — it is half of the idempotency key" +
+        (PROPOSAL_MODE === "machine" ? " (in machine mode it must be your own " +
+          "fleet_ref, the one this token is registered for)" : ""),
     );
   }
   if (!/^[^\s]+$/.test(draft.source)) {

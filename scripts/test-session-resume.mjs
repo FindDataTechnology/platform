@@ -47,7 +47,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 //
 // Resolution order — production's, not "whatever PATH has":
 //   1. DSH_BIN (explicit override always wins);
-//   2. this checkout's dsh-matrix install (`npm ci --prefix dsh-matrix`, 8s,
+//   2. this checkout's dsh-matrix install (`cd dsh-matrix && npm ci`, 8s,
 //      gitignored — the same tree the image freezes at /opt/dsh);
 //   3. the CI bootstrap's $HOME/.dsh-matrix (ci.yml installs the matrix there);
 //   4. none of the above → skip LOUDLY with the one command that fixes it.
@@ -73,7 +73,8 @@ if (!PINNED_RUNTIME) {
     "[skip] no pinned dsh matrix runtime found (checked $DSH_BIN, ./dsh-matrix, ~/.dsh-matrix) — the four\n" +
       "       resume cases cannot run on a PATH dsh: the profile's @platform/supply-probe-bundle only\n" +
       "       resolves from the matrix tree. Install it (8s, gitignored) and re-run:\n" +
-      "         NODE_OPTIONS=--max-old-space-size=8192 npm ci --prefix dsh-matrix",
+      "         (cd dsh-matrix && NODE_OPTIONS=--max-old-space-size=8192 npm ci)\n" +
+      "       (cd, not --prefix: npm 11.20.0's --prefix no longer reads the dir's own lock file)",
   );
   process.exit(0);
 }

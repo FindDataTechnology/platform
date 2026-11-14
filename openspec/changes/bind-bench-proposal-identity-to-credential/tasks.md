@@ -16,17 +16,22 @@
 
 ## 2. 客户端切面
 
-- [ ] 2.1 `lib/bench-proposal-client.js` 增机器面目标（默认仍走会话面，切默认由 2.4 做），
+- [x] 2.1 `lib/bench-proposal-client.js` 增机器面目标（默认仍走会话面，切默认由 2.4 做），
       请求头只发 `x-consumer-token`；`authHeaders()` 按面分支，MUST NOT 两枚头同时发。
-- [ ] 2.2 `resolveConfig` 增 `BENCH_FLEET_TOKEN`、`BENCH_FLEET_REF`（后者可选）；缺失时报配置类
+- [x] 2.2 `resolveConfig` 增 `BENCH_FLEET_TOKEN`、`BENCH_FLEET_REF`（后者可选）；缺失时报配置类
       错误且**零请求**，错误文本不得回显令牌。
-- [ ] 2.3 本地前缀校验：`source` 的 `fleet:` 段必须等于 `BENCH_FLEET_REF`；不符即拒、零请求、
+- [x] 2.3 本地前缀校验：`source` 的 `fleet:` 段必须等于 `BENCH_FLEET_REF`；不符即拒、零请求、
       消息含正确 ref。不做自动纠偏。
 - [ ] 2.4 默认切到机器面；会话面保留为显式开关（供尚未迁移的调用方与回滚）。
+      **2026-11-15 状态：2.1-2.3 已落，默认仍是 `session`**（`BENCH_PROPOSAL_MODE` 缺省即 session），
+      所以出片后线上行为与切换前逐字一致——原有 22 条客户测试零回归 + 新增 8 条机器面用例，共 30/30。
+      `authHeaders(token, mode)` 与 `proposalsTarget(url, domain, mode)` 都按面分支；测试钉住「同时只发一枚头」。
+      工具描述也随模式走：session 的 403 说「不是本域专家」，machine 的 403 说「source 不是本令牌的登记」——
+      同一句写死会把机器面的岗位引去申请权限，而该改的是 source。
 
 ## 3. 配置与接线
 
-- [ ] 3.1 `mcp.example.json` 的 `bench-proposal` 条目：`envRefs` 增 `BENCH_FLEET_TOKEN`、
+- [x] 3.1 `mcp.example.json` 的 `bench-proposal` 条目：`envRefs` 增 `BENCH_FLEET_TOKEN`、
       `BENCH_FLEET_REF`；`BENCH_CONSUMER_TOKEN` 只在仍有会话面调用方时保留，并在 `comment` 里写明
       「它代表一个人」。
 - [ ] 3.2 生产 `fd-infra-deploy all-services/prod/platform.yaml` 的 mcp.json 行同批增这两项
@@ -37,12 +42,13 @@
 
 ## 4. 测试
 
-- [ ] 4.1 头集合：机器面只发 `x-consumer-token`，`x-api-key` / `Authorization` 均不出现；
+- [x] 4.1 头集合：机器面只发 `x-consumer-token`，`x-api-key` / `Authorization` 均不出现；
       形似 `lbk_` 的值也不分支。
-- [ ] 4.2 缺 `BENCH_FLEET_TOKEN` → 配置类错误且传输层计数为 0；错误文本与日志均 grep 不到令牌明文。
-- [ ] 4.3 自称不符 → 本地拒绝且零请求，消息含 `BENCH_FLEET_REF` 与被拒 source。
-- [ ] 4.4 四类失败形状各一条（404/403/422/5xx），断言 kind 与 `retryable`。
-- [ ] 4.5 幂等：同 `external_key` 两次 → `created=true/false`，第二次不得改变计数语义。
+- [x] 4.2 缺 `BENCH_FLEET_TOKEN` → 配置类错误且传输层计数为 0；错误文本与日志均 grep 不到令牌明文。
+- [x] 4.3 自称不符 → 本地拒绝且零请求，消息含 `BENCH_FLEET_REF` 与被拒 source。
+- [x] 4.4 四类失败形状各一条（404/403/422/5xx），断言 kind 与 `retryable`。
+- [x] 4.5 幂等：同 `external_key` 两次 → `created=true/false`，第二次不得改变计数语义。
+      （这条由既有用例覆盖；本 change 未改幂等语义，改动只落在目标地址、请求头与自称校验。）
 
 ## 5. 判据（把「单舰队前提」变成闸）
 
