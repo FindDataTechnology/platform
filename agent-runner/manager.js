@@ -1882,7 +1882,14 @@ export class ChildManager {
    */
   #fleetBridgeRows(owner = "") {
     if (!this.fleetBridge?.origin) return [];
-    return fleetBridgeMcpRows(this.fleetBridge.origin, { token: this.fleetBridge.token ?? "", owner });
+    return fleetBridgeMcpRows(this.fleetBridge.origin, {
+      token: this.fleetBridge.token ?? "",
+      // The gateway mount, NOT `origin`: the child appends `/fleets/…` to it
+      // (see fleet-bridge-rows.js — an origin-shaped base answers 404 "unknown
+      // satellite endpoint" from the satellite host itself).
+      bridgeBase: this.fleetBridge.base ?? "",
+      owner,
+    });
   }
 
   /** The bridge owner for a spawn: same source as the input-request mount —

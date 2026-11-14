@@ -35,6 +35,13 @@ export { fleetBridgeMcpRows };
 
 export const FLEET_BRIDGE_STATUS_FILE = ".fleet-bridge-status.json";
 
+// The gateway mount the children call (`/api/runner-fleet/fleets/*` and
+// `/api/runner-fleet/architect/*` — server.js registers both). ONE constant for
+// the child env and the row header: the header is what actually reaches the
+// child per call, so a base derived twice is a base that can drift into
+// `unknown satellite endpoint`.
+export const FLEET_BRIDGE_MOUNT = "/api/runner-fleet";
+
 // The satellites a runner-hosted post needs: the report/decision lane, plus the
 // read-only architect face (fleet_list). Draft/apply are NOT mounted on the
 // runner side, so the child's write verbs cannot be used even if the model asks.
@@ -131,7 +138,7 @@ export async function startRunnerFleetBridge({
   const env = {
     ...process.env,
     FLEET_ARCHITECT_MCP_URL: String(url).replace(/\/+$/, ""),
-    FLEET_MCP_BRIDGE_PREFIX: "/api/runner-fleet",
+    FLEET_MCP_BRIDGE_PREFIX: FLEET_BRIDGE_MOUNT,
     FLEET_MCP_BRIDGE_TOKEN: token,
   };
   const specs = satellites
@@ -159,12 +166,17 @@ export async function startRunnerFleetBridge({
     };
   }
   const origin = `http://127.0.0.1:${host.port}`;
+  // The gateway mount (not `origin`): the rows put THIS in `x-fleet-bridge-base`
+  // and the child appends `/fleets/…`. Recorded in the status file too, so a
+  // `unknown satellite endpoint` report can be diagnosed without a shell.
+  const bridgeBase = `${String(url).replace(/\/+$/, "")}${FLEET_BRIDGE_MOUNT}`;
   return {
     origin,
+    base: bridgeBase,
     // The rows carry this as a header (see fleet-bridge-rows.js); the child
     // reads it from the request, never from its env.
     token,
     host,
-    status: recordFleetBridgeStatus(homeRoot, { ...base, state: "ok", origin }, log),
+    status: recordFleetBridgeStatus(homeRoot, { ...base, base: bridgeBase, state: "ok", origin }, log),
   };
 }
