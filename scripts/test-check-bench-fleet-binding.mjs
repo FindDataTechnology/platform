@@ -40,10 +40,10 @@ test("凭据认证出的舰队不在平台里 → ghost（2026-11-14 的真实�
     { id: "fleet_1793217635742_ackgfv", name: "政策盯梢集群·试跑" },
     { id: "fleet_1793273000315_p8pz18", name: "工单分诊集群·试跑" },
   ]);
-  const got = judge({ authenticatedFleetRef: "fleet_1794335712751_wfa3ww", fleets });
+  const got = judge({ authenticatedFleetRef: "placeholder-ghost", fleets });
   assert.equal(got.verdict, "ghost");
   // 报错必须点名「哪支找不到、现有哪几支」——否则排查要靠人再查一遍库。
-  assert.match(got.detail, /fleet_1794335712751_wfa3ww/);
+  assert.match(got.detail, /placeholder-ghost/);
   assert.match(got.detail, /ackgfv/);
 });
 
@@ -177,7 +177,7 @@ test("端到端 · 绿路：exit 0（没有这条，全红与判据写反分不�
 test("端到端 · 幽灵舰队：exit 1", async () => {
   const { code } = await runAgainst({
     fleets: [{ id: "f_other", name: "B" }],
-    body: JSON.stringify({ fleet_ref: "fleet_1794335712751_wfa3ww", domain: "ontology" }),
+    body: JSON.stringify({ fleet_ref: "placeholder-ghost", domain: "ontology" }),
   });
   assert.equal(code, 1);
 });
