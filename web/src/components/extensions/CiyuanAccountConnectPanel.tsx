@@ -65,6 +65,10 @@ export function CiyuanAccountConnectPanel({ compact = false, className = "" }: C
     setBusy(kind);
     try {
       setConn(await fn());
+      // 写路径（连接/探测/断开/粘贴）的响应不带额度段——它只在 GET /connection 上读，
+      // 免得未绑定也去打上游。所以成功后必须再读一次，否则刚绑完的这一刻
+      // 额度/峰谷/吞吐三行都不出现，要等下次进页面才看得见。
+      void refresh();
       return true;
     } catch (e) {
       setError((e as Error).message);

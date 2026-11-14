@@ -77,6 +77,32 @@ export function createCiyuanStub() {
         if (state.keys === "500") return json(500, { message: "group not allowed" });
         return json(200, { code: 0, data: { id: 4242, key: E2E_CIYUAN_MINTED_KEY, name: body?.name, group_id: body?.group_id } });
       }
+      // 能力快照（ciyuan-pricing-capacity-surface）：设置页的额度/峰谷/吞吐都从这里读。
+      // next_offpeak_end 故意写远期——写死某个近日期会让这条 e2e 到时候自己变红。
+      if (req.url === "/v1/ciyuan/capabilities") {
+        if (String(req.headers.authorization ?? "") !== `Bearer ${E2E_CIYUAN_MINTED_KEY}`) {
+          return json(401, { error: "unauthorized" });
+        }
+        if (state.capabilities && state.capabilities !== 200) return json(state.capabilities, { error: "unavailable" });
+        return json(200, {
+          schema: "ciyuan.capabilities/v1",
+          generated_at: new Date().toISOString(),
+          probed: false,
+          models: { serving: [{ id: "deepseek-v4.1-flash" }], permitted_only: [] },
+          lanes: { rerank: { available: true }, audio: { available: null } },
+          media: {},
+          limits: { balance_usd: 42.5, key_quota_usd: 0, quota_unlimited: true, key_quota_used_usd: 0, window_usage: null },
+          pricing: {
+            peak: false, multiplier: 1, peak_ends_at: null,
+            next_offpeak_start: "2026-01-01T00:00:00Z", next_offpeak_end: "2099-01-01T00:00:00Z",
+            timezone: "UTC", source: "e2e-stub", advisory: true,
+          },
+          capacity: {
+            model: "deepseek-v4.1-flash", sustainable_rps: 0.33, error_ratio: 0.0417,
+            sample_active_minutes: 3969, confidence: "high", source: "e2e-stub", advisory: true,
+          },
+        });
+      }
       if (req.url === "/v1/models") {
         if (String(req.headers.authorization ?? "") !== `Bearer ${E2E_CIYUAN_MINTED_KEY}` || state.models !== 200) {
           return json(state.models === 200 ? 401 : state.models, { error: "unauthorized" });
