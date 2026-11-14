@@ -47,6 +47,15 @@ test("zero-paste bind: form → connected with key metadata; aggregation and app
   // Hermetic runs are single-process (auth off): the card says so honestly.
   await expect(page.getByTestId("ciyuan-account-lane-note")).toContainText("single-process");
 
+  // 峰谷与吞吐两行（ciyuan-pricing-capacity-surface）：stub 里 next_offpeak_end 在远期，
+  // 所以服务端算出的状态必须是 offpeak，而不是被「窗口已过」判成 unknown。
+  const pricing = page.getByTestId("ciyuan-account-pricing");
+  await expect(pricing).toHaveAttribute("data-state", "offpeak");
+  await expect(pricing).toContainText("Off-peak now");
+  const capacity = page.getByTestId("ciyuan-account-capacity");
+  await expect(capacity).toContainText("deepseek-v4.1-flash");
+  await expect(capacity).toContainText("0.33 rps");
+
   const { byId, raw } = await aggregation(request);
   expect(byId["ciyuan-account"].state).toBe("connected");
   expect(byId["line-wanxing-caller"]).toBeUndefined();

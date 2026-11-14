@@ -87,6 +87,32 @@ function parseShard(spec) {
   return { index: Number(m[1]), count: Number(m[2]) };
 }
 
+/**
+ * The split alone, with no artifacts: proves a shard assignment is an exact
+ * partition of `files`. `checkArtifacts` proves something stronger (what each
+ * runner actually OWNED), but it needs the manifests to survive the trip between
+ * jobs — and they do not when the account's artifact storage is full (measured
+ * 2026-11-14: ~575 MB against the free plan's 500 MB, so all eight shards were
+ * green on tests and red on `upload-artifact`). This is the honest fallback: it
+ * still says something true, and it needs no storage at all.
+ *
+ * Takes the assignment rather than computing it so a test can hand it a broken
+ * one — a check whose red path is unreachable is a check nobody has verified.
+ */
+export function checkSplit(assigned, files) {
+  const problems = [];
+  const flat = assigned.flat();
+  if (flat.length !== files.length) problems.push(`assigned ${flat.length} file(s), suite is ${files.length}`);
+  const dupes = flat.filter((f, i) => flat.indexOf(f) !== i);
+  if (dupes.length) problems.push(`assigned twice: ${[...new Set(dupes)].slice(0, 5).join(", ")}`);
+  const unassigned = files.filter((f) => !flat.includes(f));
+  if (unassigned.length) problems.push(`assigned to no shard: ${unassigned.slice(0, 5).join(", ")}`);
+  const sizes = assigned.map((a) => a.length);
+  const spread = sizes.length ? Math.max(...sizes) - Math.min(...sizes) : 0;
+  if (spread > 1) problems.push(`shards differ by ${spread} file(s): ${sizes.join(",")}`);
+  return problems;
+}
+
 /** Assert the published shard manifests together are exactly the suite. */
 export function checkArtifacts(dir, files) {
   const manifests = readdirSync(dir)
@@ -151,6 +177,24 @@ function main(argv) {
   }
   if (argv.includes("--list-runnable")) {
     console.log(files.join("\n"));
+    return 0;
+  }
+
+  // The split alone, with no artifacts — see checkSplit() for why this exists.
+  if (argv.includes("--check-split")) {
+    const { count } = parseShard(`1/${arg("--check-split")}`);
+    const assigned = Array.from({ length: count }, (_, i) => shardFiles(files, i + 1, count));
+    const problems = checkSplit(assigned, files);
+    if (problems.length) {
+      console.error(`[unit-shard] 分片划分不是严格划分（${count} 片 / ${files.length} 个文件）：`);
+      for (const p of problems) console.error(`  · ${p}`);
+      return 1;
+    }
+    const sizes = assigned.map((a) => a.length);
+    const spread = sizes.length ? Math.max(...sizes) - Math.min(...sizes) : 0;
+    console.log(
+      `[unit-shard] ✓ ${count} 片是 ${files.length} 个可跑文件的严格划分（无重复、无遗漏，最大差 ${spread} 个文件）`,
+    );
     return 0;
   }
 

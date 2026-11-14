@@ -103,14 +103,17 @@ async function readEntitlement(email) {
 }
 
 async function entitlementFor(email) {
-  if (!email) return null;
-  const hit = entitlementCache.get(email);
+  // 不因 email 为空就放弃：`status()` 与 `liveToken()` 都把空身份归一到 MACHINE_OWNER_KEY
+  // （auth-off 的单租户部署就是这个形态）。早返 null 会让那种部署里卡片显示「已连接」
+  // 却永远没有额度——e2e 的 hermetic 运行正是这么暴露出来的。
+  const cacheKey = email ?? "__machine__";
+  const hit = entitlementCache.get(cacheKey);
   if (hit && Date.now() - hit.at < hit.ttl) return hit.value;
 
   const value = await readEntitlement(email);
   const ttl = value.unavailableReason ? ENTITLEMENT_FAIL_TTL_MS : ENTITLEMENT_OK_TTL_MS;
   if (entitlementCache.size >= ENTITLEMENT_CACHE_MAX) entitlementCache.clear();
-  entitlementCache.set(email, { at: Date.now(), ttl, value });
+  entitlementCache.set(cacheKey, { at: Date.now(), ttl, value });
   return value;
 }
 

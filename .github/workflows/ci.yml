@@ -124,8 +124,17 @@ jobs:
       - name: Unit shard ${{ matrix.shard }}/8
         run: node scripts/unit-shard.mjs --run --shard ${{ matrix.shard }}/8 --manifest "$RUNNER_TEMP/shard-${{ matrix.shard }}.json"
 
+      # Storage-full is not a test result. Measured 2026-11-14 on the private
+      # mirror: all eight shards ran the suite and passed, then failed HERE with
+      # `Failed to CreateArtifact: Artifact storage quota has been hit` — the
+      # account holds ~575 MB of artifacts against the free plan's 500 MB, and
+      # two image repos own most of it. Reporting that as "the unit suite is red"
+      # misattributes an infrastructure limit to the code, the same mistake as
+      # reading a skipped gate as a pass. The coverage job below turns a missing
+      # manifest into its own named failure instead.
       - uses: actions/upload-artifact@v4
         if: always()
+        continue-on-error: true
         with:
           name: unit-shard-${{ matrix.shard }}
           path: ${{ runner.temp }}/shard-${{ matrix.shard }}.json
@@ -156,8 +165,23 @@ jobs:
 
       # No `npm ci`: the check uses node builtins only, so it cannot be
       # blocked by an install step that already succeeded eight times.
+      #
+      # Two causes, two messages: a manifest that says the wrong thing is a real
+      # defect and stays red; a manifest that never arrived is the artifact
+      # store being full, which is also red — an unverifiable partition must not
+      # report success — but it must SAY which one it is, and it still checks
+      # everything that needs no storage (`--check-split` proves the assignment
+      # is an exact partition).
       - name: Every suite file ran on exactly one shard
-        run: node scripts/unit-shard.mjs --check-artifacts shards
+        run: |
+          if ls shards/*.json >/dev/null 2>&1; then
+            node scripts/unit-shard.mjs --check-artifacts shards
+          else
+            echo "::error::分片清单没有到达这一环。test 全绿而 upload-artifact 失败，通常是账户 artifact 存储配额满（2026-11-14 实测：约 575 MB / 免费版 500 MB，占用最多的是 fd-wire 与 fd-wire-images）。"
+            node scripts/unit-shard.mjs --check-split 8
+            echo "::error::分片划分本身成立，但「每个分片实际跑了哪些文件」无法证明；清出存储后重跑本工作流。"
+            exit 1
+          fi
 
   gates:
     name: lint → typecheck → locales → build → e2e (fast)

@@ -52,3 +52,29 @@ test("test:unit does not use --test-shard (it partitions CASES, not files)", () 
       "and assert the union of executed files equals the full list — never rely on --test-shard.",
   );
 });
+
+// The coverage gate has two halves, and only one of them needs the artifact
+// store. Measured 2026-11-14: the account's artifact storage was full (~575 MB
+// against the 500 MB free cap), so every shard passed its tests and failed at
+// `upload-artifact`, and the coverage job then died with "no shard manifests in
+// shards". The split itself is still checkable — but a check whose red path has
+// never fired is a guess, so the broken assignments below are built by hand.
+test("checkSplit accepts an exact partition and rejects each way it can break", async () => {
+  const { shardFiles, checkSplit } = await import("./unit-shard.mjs");
+  const files = Array.from({ length: 11 }, (_, i) => `scripts/test-f${i}.mjs`);
+  const split = (count) => Array.from({ length: count }, (_, i) => shardFiles(files, i + 1, count));
+
+  // Sizes for 11 files in 4 shards are 3,3,3,2 — a spread of 1 is expected, not a defect.
+  assert.deepEqual(checkSplit(split(4), files), [], "a round-robin split of the file list is exact");
+
+  const dropped = split(4);
+  dropped[3] = dropped[3].slice(1);
+  assert.match(checkSplit(dropped, files).join(" "), /assigned to no shard/);
+
+  const doubled = split(4);
+  doubled[1] = [...doubled[1], files[0]];
+  assert.match(checkSplit(doubled, files).join(" "), /assigned twice/);
+
+  const lopsided = [files.slice(0, 1), files.slice(1)];
+  assert.match(checkSplit(lopsided, files).join(" "), /shards differ by 9 file/);
+});
