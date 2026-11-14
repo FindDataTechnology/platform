@@ -598,12 +598,38 @@ const ALLOWED = [
   },
   {
     // 2026-11-14: the publisher and the seed step must NAME the things they
-    // refuse/protect (a FORBIDDEN table, an "don't run git here, it pushed
-    // DEPLOY.md to the mirror" explanation). The shipped *code* contains no
-    // internal facts — only the literals it scans for.
-    label: "self-scanning guard tables",
+    // refuse/protect (a FORBIDDEN table; a "don't run git here, it pushed
+    // DEPLOY.md + openspec/ to the mirror" explanation). The shipped *code*
+    // contains no internal facts — only the literals it scans for. Matching is
+    // per (label, path), so each label the table carries needs its own row.
+    label: "private repo name",
     paths: ["scripts/publish-image-mirror.mjs", "scripts/seed-mirror-workflows.mjs"],
-    why: "publish-image-mirror.mjs validates a snapshot against FORBIDDEN patterns (tailnet IPs, node names, internal registries, private repo names, DEPLOY.md/Jenkinsfile), and seed-mirror-workflows.mjs explains the 2026-11-14 leak by naming what leaked. The literals are the predicate; exempting the predicate is what makes the gate run at all.",
+    why: "the publisher's FORBIDDEN table spells out the repo names it refuses (fd-craw-private / fd-infra-deploy), and the seed hint quotes the leak it prevents. Exempting the predicate is what lets the gate run at all.",
+  },
+  {
+    label: "internal image registry",
+    paths: ["scripts/publish-image-mirror.mjs"],
+    why: "same FORBIDDEN table: hkccr|tencentcontainers|ccr.cfs are the literals it scans for.",
+  },
+  {
+    label: "internal host name",
+    paths: ["scripts/publish-image-mirror.mjs"],
+    why: "same FORBIDDEN table: the internal host name is a literal it scans for.",
+  },
+  {
+    label: "internal registry",
+    paths: ["scripts/publish-image-mirror.mjs"],
+    why: "same FORBIDDEN table: harbor paths are literals it scans for.",
+  },
+  {
+    label: "internal runbook reference",
+    paths: ["scripts/publish-image-mirror.mjs", "scripts/seed-mirror-workflows.mjs"],
+    why: "the guard's MUST_BE_ABSENT list and the seed hint both name DEPLOY.md as the file that must never ship — naming it is the check.",
+  },
+  {
+    label: "internal CI",
+    paths: ["scripts/publish-image-mirror.mjs"],
+    why: "MUST_BE_ABSENT names Jenkinsfile as a path that must not appear in a snapshot.",
   },
 ];
 
