@@ -485,8 +485,9 @@ const SCRUBS = [
   // 代码里的那一处已经不存在；再出现就是有人把内网 NodePort 写回去了，让构建红并提示更新本表，
   // 而不是静默把它抹成 127.0.0.1。
   ["e2e/live-helpers.js", "http://23\\.144\\.68\\.246:30950", "http://127.0.0.1:3000", 0],
-  ["e2e/live.spec.js", "http://23\\.144\\.68\\.246:30950", "http://127.0.0.1:3000", 1],
-  ["playwright.config.js", "http://23\\.144\\.68\\.246:30950", "http://127.0.0.1:3000", 2],
+  // 同 live-helpers：默认值已改公网入口，这个内网地址不许再出现在该文件里（expect 0）。
+  ["e2e/live.spec.js", "http://23\\.144\\.68\\.246:30950", "http://127.0.0.1:3000", 0],
+  ["playwright.config.js", "http://23\\.144\\.68\\.246:30950", "http://127.0.0.1:3000", 0],
   ["playwright.config.js", "targets deployed k3s NodePort at", "targets a deployed instance at", 1],
   [
     "docs/spider-heal-pack.md",
