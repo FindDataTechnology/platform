@@ -19,7 +19,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -119,8 +119,15 @@ test("3.4 owner cross-line: every byCaller field fleets.js aggregates is declare
     `fleets.js reads byCaller fields the contract does not declare:\n  ${undeclared.join("\n  ")}`);
 });
 
-test("3.4 ops-console: every board field the console renders is declared by the contract", () => {
-  const src = readFileSync(path.join(ROOT, "services", "ops-console", "index.js"), "utf8");
+// `services/ops-console/` 被公开快照整体排除（make-public-snapshot 的
+// EXCLUDE_PREFIXES：internal operator dashboard），镜像仓 CI 里没有这个文件。
+// 缺席时这条判据在此树不可判 —— 跳过并写明原因，绝不静默当成通过。
+// 2026-11-14 实历：这一行原是无条件 readFileSync，镜像仓 unit 分片连续 5 轮红。
+const OPS_CONSOLE_INDEX = path.join(ROOT, "services", "ops-console", "index.js");
+test("3.4 ops-console: every board field the console renders is declared by the contract", {
+  skip: existsSync(OPS_CONSOLE_INDEX) ? false : "services/ops-console is not in the public drop (EXCLUDE_PREFIXES)",
+}, () => {
+  const src = readFileSync(OPS_CONSOLE_INDEX, "utf8");
   const boardFields = new Set(propsOf("fleetBoardResponse"));
   // The board section's own render function: `f` is the board, `s` a runner row.
   const body = functionBodyAround(src, "const states = f.states ?? {}");
