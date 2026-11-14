@@ -22,7 +22,6 @@ import http from "node:http";
 import { test } from "node:test";
 
 const tmp = mkdtempSync(path.join(tmpdir(), "cat-line-"));
-test.after(() => rmSync(tmp, { recursive: true, force: true }));
 
 const {
   lineOf,
@@ -32,6 +31,17 @@ const {
   categoryLines,
   _resetCategoryLinesCache,
 } = await import("../lib/pack-category-lines.js");
+
+// Clean up on process exit, NOT through `test.after`. A file-level after hook
+// does not reliably run at the end of the file: this one, registered at module
+// top, fired in the middle of the run — right after the first async case — and
+// deleted `tmp` from under the four registry cases, which then died with
+// `ENOENT mkdtemp .../cat-line-*/reg-XXXXXX` (measured 2026-11-14: 4/10 red,
+// and the hook's own log line printed between cases 6 and 7). The file has two
+// top-level awaits, so "register it after the awaits" is guesswork about the
+// runner's scheduling; an exit handler cannot fire early. `force` keeps it
+// quiet if the directory is already gone.
+process.on("exit", () => rmSync(tmp, { recursive: true, force: true }));
 
 // ── 1. mapping lib ───────────────────────────────────────────────────────────
 
