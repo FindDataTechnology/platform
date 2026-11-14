@@ -36,14 +36,17 @@ function report({ specs, unexpected = 0 }) {
   return file;
 }
 
-// `n` files, all passing — enough to clear the lane floor.
-function passingLane(n) {
-  return Array.from({ length: n }, (_, i) => ({ file: `lane-${i}.spec.js`, results: [{ status: "passed" }] }));
+// `n` files, all passing — enough to clear the lane floor. `from` offsets the
+// file names so two shard fixtures don't collide on the same basenames
+// (observed is a Set of basenames; two shards writing lane-0.spec.js would
+// silently merge into one file and fake a short union).
+function passingLane(n, from = 0) {
+  return Array.from({ length: n }, (_, i) => ({ file: `lane-${from + i}.spec.js`, results: [{ status: "passed" }] }));
 }
 
 function run(file, env = {}) {
   try {
-    const out = execFileSync(process.execPath, [GATE, file], {
+    const out = execFileSync(process.execPath, [GATE, ...(Array.isArray(file) ? file : [file])], {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
       env: { ...process.env, E2E_MIN_SPEC_FILES: "1", ...env },
@@ -157,6 +160,97 @@ check("a missing report is red (the lane never reached the reporter)", () => {
   const r = run(path.join(tmp, "does-not-exist.json"));
   assert.equal(r.status, 1, r.out);
   assert.match(r.out, /no readable e2e report/);
+});
+
+// ── Shard aggregation (shard-the-e2e-lane) ──────────────────────────────────
+
+// Two shard reports, one red on the second shard: the aggregate must see it,
+// with per-shard attribution — the whole point of keeping N parsers instead of
+// a merged report.
+check("reds are aggregated across shard reports with shard attribution", () => {
+  const shard1 = report({ specs: passingLane(2) });
+  const shard2 = report({
+    specs: [...passingLane(2), { file: "brand-new.spec.js", results: [{ status: "failed" }] }],
+    unexpected: 1,
+  });
+  const r = run([shard1, shard2]);
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.out, /no flake history: brand-new\.spec\.js/);
+  assert.match(r.out, new RegExp(`\\[\\S*${path.basename(shard2)}\\] brand-new\\.spec\\.js`), r.out);
+});
+
+check("aggregate greens read as clean and state the shard count", () => {
+  const shard1 = report({ specs: passingLane(2, 0) });
+  const shard2 = report({ specs: passingLane(2, 2) });
+  const r = run([shard1, shard2]);
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.out, /e2e lane clean \(4 passed, 2 shard reports\)/);
+});
+
+// The floor applies to the aggregate: each shard holds ~1/4 of the lane, so a
+// per-report floor would reject every honest shard set.
+check("the lane floor applies to the aggregate, not per shard", () => {
+  const shard1 = report({ specs: passingLane(1, 0) });
+  const shard2 = report({ specs: passingLane(1, 1) });
+  const r = run([shard1, shard2], { E2E_MIN_SPEC_FILES: "2" });
+  assert.equal(r.status, 0, r.out);
+});
+
+// The completeness rule: a shard report that never arrived must FAIL the gate,
+// not be absorbed. The judgement must never be made from the reports that
+// happened to arrive.
+check("a missing shard report fails the gate naming the missing file", () => {
+  const shard1 = report({ specs: passingLane(3) });
+  const r = run([shard1, path.join(tmp, "shard-3-never-arrived.json")]);
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.out, /no readable e2e report at .*shard-3-never-arrived\.json/);
+  assert.match(r.out, /UNKNOWN without it/, "the message must say why partial aggregation is refused");
+});
+
+// Lane enumeration (rule 2). The expectation comes from `--list`, so a shard
+// split that quietly drops a file is caught in BOTH directions.
+function laneList(files) {
+  const file = path.join(tmp, `lane-${++seq}.json`);
+  const suites = files.map((f) => ({ file: f, specs: [{ file: f, title: "case", tests: [{}] }] }));
+  writeFileSync(file, JSON.stringify({ suites }));
+  return file;
+}
+
+check("union matches when every lane file was observed by some shard", () => {
+  const shard1 = report({ specs: [...passingLane(2, 0), { file: "a.spec.js", results: [{ status: "passed" }] }] });
+  const shard2 = report({ specs: [...passingLane(2, 2), { file: "b.spec.js", results: [{ status: "passed" }] }] });
+  const lane = laneList(["a.spec.js", "b.spec.js", "lane-0.spec.js", "lane-1.spec.js", "lane-2.spec.js", "lane-3.spec.js"]);
+  const r = run([shard1, shard2, "--lane", lane]);
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.out, /shard union matches the lane enumeration \(6 files\)/);
+});
+
+check("a lane file no shard observed is a named failure (dropped by the split)", () => {
+  const shard1 = report({ specs: passingLane(2, 0) });
+  const shard2 = report({ specs: passingLane(2, 2) });
+  const lane = laneList(["a.spec.js", ...passingLane(4).map((s) => s.file)]);
+  const r = run([shard1, shard2, "--lane", lane]);
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.out, /shard union ≠ lane enumeration/);
+  assert.match(r.out, /NO shard observed.*a\.spec\.js/);
+});
+
+check("a file the shards ran but the lane does not know is a named failure (stale --list)", () => {
+  const shard1 = report({ specs: [...passingLane(2, 0), { file: "surprise.spec.js", results: [{ status: "passed" }] }] });
+  const shard2 = report({ specs: passingLane(2, 2) });
+  const lane = laneList(passingLane(4).map((s) => s.file));
+  const r = run([shard1, shard2, "--lane", lane]);
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.out, /not in the lane enumeration.*surprise\.spec\.js/);
+});
+
+// An unreadable enumeration is UNDETERMINED, not green (exit 2 — the same
+// discipline as every other gate in this repo: missing data is not a pass).
+check("an unreadable lane enumeration is undetermined (exit 2), never green", () => {
+  const shard1 = report({ specs: passingLane(3) });
+  const r = run([shard1, "--lane", path.join(tmp, "lane-list-garbage.json")]);
+  assert.equal(r.status, 2, r.out);
+  assert.match(r.out, /UNDETERMINED/);
 });
 
 console.log(`\ne2e red-budget gate: ${passed}/${passed + failed} cases passed`);
