@@ -381,6 +381,14 @@ _Avoid_: 舰队包、组织模板
 _Avoid_: 插件（本仓的"插件"另指烘进 roster 的 dsh 插件，如 `@acme/pdf-kit`，与本词条无关）、离线包（那是 `.yizpack`）
 
 
+## 运行时生命周期（restart / delivery）
+
+**共享 dsh 子进程什么时候重启、写下去的东西到底到没到**，见
+[`docs/agent-runtime-lifecycle.md`](docs/agent-runtime-lifecycle.md)：三张表（部件职责、
+全部环境旋钮与默认值、日志行→结论）、三条要在 review 里守的不变量（**送达以子进程
+roster 为准**、**推迟不是失败**、**在飞的重启是「正在回来」不是「从没起来」**），
+以及「刚装的 agent 不在选人面」的五步分诊。
+
 ## 基建事故账（Infra Incident Ledger）
 
 集群节点的磁盘/驱逐事故记录——判据、修法、预防。新事故追加，不删旧条。
