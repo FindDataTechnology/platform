@@ -35,6 +35,19 @@
       `envRefs: [BENCH_URL, BENCH_FLEET_TOKEN, BENCH_PROPOSAL_DOMAIN]`，`comment` 说明为什么必须走 refs
       （dsh 擦除形似凭据的环境名）**以及为什么不是 `BENCH_CONSUMER_TOKEN`**（见 1.5）。
 - [ ] 3.2 真正启用前确认目标舰队确实在被派单（工具面是能力授予）；未确认前只留条目，不挂进生产 pack。
+      **2026-11-14 查实：拦路的不是「在不在派单」，是「一枚凭据服务几个舰队」。** 生产 `platform.yaml`
+      的 mcp 行若照 `bench-proposal` 的写法加 `BENCH_FLEET_TOKEN`，它是**平台进程级**环境变量
+      （`dsh-profile.js` 的 `envRefs` 解析是 `scopedEnv?.[ref] ?? process.env[ref]`，而 `scopedEnv`
+      目前只覆盖 `SEARCH_*`，见 `relayEnvOverrides`）⇒ **每个 cell 的 bench-ops 子进程拿到的都是同一枚
+      消费者令牌**，于是所有舰队在机器面上是**同一个身份**：谁的活都能领、回写都记在同一支名下，
+      而 `_fleet_consumer` 的 403「不是本舰队的活」永远不会发生——按设计该拦的形态被一个共享值抹平。
+      今天还没咬人（知验台侧只有一条 fleet 登记 `ontology-fleet-win`、提案里也只有一支
+      `fleet_1794335712751_wfa3ww`），但**第二支舰队一出现就会静默共用身份**。
+      三条出路，得选一条再动手（都要改 `dsh-profile`）：① 给 `scopedEnv` 加 fleet 作用域（按 cell 所属
+      fleet 派生那枚令牌，和 `SEARCH_RELAY_SCOPED_MASTER` 同思路）；② 装包时把 fleet 级 env 写进该
+      cell 的 patch（`config.env` 而非 `envRefs`，凭据随 pack 走＝pass 面变大，需另一条卫生约束）；
+      ③ 承认「平台只有一支舰队做 bench 活」并把该前提写死在这里（一旦不成立就必须回到 ①/②）。
+      **不要**为了「先把面接上」直接加 envRefs 了事——那会得到一个看起来通了、实则身份混在一起的闭环。
 
 ## 4. 测试（`scripts/test-bench-ops-client.mjs`，`node --test`）
 

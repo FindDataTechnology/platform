@@ -53,6 +53,26 @@ const fakeServer = createServer((req, res) => {
     if (req.url === "/v1/models") {
       return json(fake.mode.models, fake.mode.models === 200 ? { data: [] } : { error: "unauthorized" });
     }
+    if (req.url === "/v1/ciyuan/capabilities") {
+      // ciyuan-consumer-surface 2.2: 设置页的额度软读打的就是这个端点。
+      const mode = fake.mode.capabilities ?? 200;
+      if (mode !== 200) return json(mode, { error: "unavailable" });
+      return json(200, {
+        schema: "ciyuan.capabilities/v1",
+        generated_at: "2026-11-13T10:00:00Z",
+        probed: false,
+        models: { serving: [{ id: "deepseek-v4.1-flash" }], permitted_only: [] },
+        lanes: fake.mode.lanes ?? { rerank: { available: true }, audio: { available: null } },
+        media: {},
+        // 显式 null 表示「这一版词元不给额度段」；未设置才用默认值（?? 会把 null 当未设置）
+        limits: "limits" in fake.mode ? fake.mode.limits : {
+          balance_usd: 42.5, key_quota_usd: 0, quota_unlimited: true, key_quota_used_usd: 0, window_usage: null,
+        },
+        // ciyuan-pricing-capacity-surface：不设则不返回，等价旧版词元（缺字段）
+        ...(fake.mode.pricing ? { pricing: fake.mode.pricing } : {}),
+        ...(fake.mode.capacity ? { capacity: fake.mode.capacity } : {}),
+      });
+    }
     json(404, { error: "nope" });
   });
 });
@@ -326,7 +346,168 @@ test("ensureCredentialsStore: override only for the owning identity; unbound own
   ca.disconnect("other@x.test");
 });
 
+// ── 额度软读（ciyuan-consumer-surface 2.2）──────────────────────────────────
+//
+// 锁三件事：
+//   1. 未绑定不触发上游调用（设置页每开一次都打词元是不可接受的）
+//   2. 读到就如实透出余额/车道，并带读取时刻
+//   3. 读不到就是「无数据」，绝不是 $0 或「全部车道不可用」
+
+test("connection: unbound account carries no entitlement and never calls 词元", async () => {
+  fake.mode = { login: "ok", keys: "ok", models: 200 };
+  const { __resetEntitlementCache } = await import("../server/routes/ciyuan-account.js");
+  __resetEntitlementCache();
+  const ctx = makeCtx();
+  const before = fake.seen.length;
+
+  const r = await request(ctx.app, "GET", "/api/ciyuan-account/connection", { headers: AS_OWNER });
+
+  assert.equal(r.status, 200);
+  assert.equal(r.body.connected, false);
+  assert.equal(r.body.entitlement, null, "未绑定不产生额度块");
+  assert.equal(
+    fake.seen.slice(before).filter((s) => s.url === "/v1/ciyuan/capabilities").length,
+    0,
+    "未绑定不该触发上游额度调用",
+  );
+});
+
+test("connection: bound account shows balance and lanes from the snapshot", async () => {
+  fake.mode = { login: "ok", keys: "ok", models: 200 };
+  const { __resetEntitlementCache } = await import("../server/routes/ciyuan-account.js");
+  __resetEntitlementCache();
+  const ctx = makeCtx();
+  await request(ctx.app, "POST", "/api/ciyuan-account/connect", {
+    headers: AS_OWNER,
+    body: { email: CIYUAN_EMAIL, password: PASSWORD },
+  });
+
+  const r = await request(ctx.app, "GET", "/api/ciyuan-account/connection", { headers: AS_OWNER });
+
+  assert.equal(r.body.connected, true);
+  assert.equal(r.body.entitlement.limits.balanceUsd, 42.5);
+  assert.equal(r.body.entitlement.limits.quotaUnlimited, true);
+  assert.equal(r.body.entitlement.limits.keyQuotaUsd, null, "不限额度不许报成 0");
+  assert.equal(r.body.entitlement.lanes.rerank, true);
+  assert.equal(r.body.entitlement.lanes.audio, null, "未知车道保持三态，不许折成 false");
+  assert.equal(r.body.entitlement.unavailableReason, null);
+  assert.ok(r.body.entitlement.readAt, "面板要能显示读取时刻");
+
+  await request(ctx.app, "DELETE", "/api/ciyuan-account", { headers: AS_OWNER });
+});
+
+test("connection: unreadable snapshot reports no data instead of zeros", async () => {
+  fake.mode = { login: "ok", keys: "ok", models: 200, capabilities: 503 };
+  const { __resetEntitlementCache } = await import("../server/routes/ciyuan-account.js");
+  __resetEntitlementCache();
+  const ctx = makeCtx();
+  ca.store({ email: EMAIL, token: MINTED, ciyuanEmail: CIYUAN_EMAIL });
+
+  const r = await request(ctx.app, "GET", "/api/ciyuan-account/connection", { headers: AS_OWNER });
+
+  assert.equal(r.body.entitlement.limits, null, "读不到就是 null，不是 $0.00");
+  assert.equal(r.body.entitlement.lanes, null);
+  assert.equal(r.body.entitlement.readAt, null);
+  assert.equal(r.body.entitlement.unavailableReason, "capabilities_unavailable");
+
+  ca.disconnect(EMAIL);
+});
+
+test("connection: second read inside the TTL does not hit 词元 again", async () => {
+  fake.mode = { login: "ok", keys: "ok", models: 200 };
+  const { __resetEntitlementCache } = await import("../server/routes/ciyuan-account.js");
+  __resetEntitlementCache();
+  const ctx = makeCtx();
+  ca.store({ email: EMAIL, token: MINTED, ciyuanEmail: CIYUAN_EMAIL });
+
+  await request(ctx.app, "GET", "/api/ciyuan-account/connection", { headers: AS_OWNER });
+  const afterFirst = fake.seen.filter((s) => s.url === "/v1/ciyuan/capabilities").length;
+  await request(ctx.app, "GET", "/api/ciyuan-account/connection", { headers: AS_OWNER });
+  const afterSecond = fake.seen.filter((s) => s.url === "/v1/ciyuan/capabilities").length;
+
+  assert.equal(afterSecond, afterFirst, "60s 内重复打开设置页不该重复打词元");
+
+  ca.disconnect(EMAIL);
+});
+
 test.after(() => {
   fakeServer.close();
   fs.rmSync(root, { recursive: true, force: true });
+});
+// ── ciyuan-pricing-capacity-surface：两段透出与「无数据」判据 ──────────
+
+const LIVE_PRICING = {
+  peak: false,
+  multiplier: 1,
+  peak_ends_at: null,
+  next_offpeak_start: "2026-11-14T12:05:00Z",
+  next_offpeak_end: "2026-11-16T01:00:00Z",
+  timezone: "UTC",
+  source: "deepseek_peak_multiplier + group_peak_rate",
+  advisory: true,
+};
+const LIVE_CAPACITY = {
+  model: "deepseek-v4.1-flash",
+  sustainable_rps: 0.3475,
+  error_ratio: 0.0417,
+  sample_active_minutes: 3964,
+  confidence: "high",
+  source: "observed_usage_logs_3d",
+  advisory: true,
+};
+
+test("connection: pricing and capacity reach the panel payload", async () => {
+  fake.mode = { login: "ok", keys: "ok", models: 200, pricing: LIVE_PRICING, capacity: LIVE_CAPACITY };
+  const { __resetEntitlementCache } = await import("../server/routes/ciyuan-account.js");
+  __resetEntitlementCache();
+  const ctx = makeCtx();
+  ca.store({ email: EMAIL, token: MINTED, ciyuanEmail: CIYUAN_EMAIL });
+
+  const r = await request(ctx.app, "GET", "/api/ciyuan-account/connection", { headers: AS_OWNER });
+
+  assert.equal(r.body.entitlement.pricing.multiplier, 1);
+  assert.equal(r.body.entitlement.capacity.model, "deepseek-v4.1-flash");
+  assert.equal(r.body.entitlement.capacity.confidence, "high");
+  // 已在低谷：服务端算好的状态里 until 是**当前窗口结束**，不是起点
+  assert.equal(r.body.entitlement.offpeak.state, "offpeak");
+  assert.equal(r.body.entitlement.offpeak.until, "2026-11-16T01:00:00Z");
+  assert.notEqual(r.body.entitlement.offpeak.until, "2026-11-14T12:05:00Z");
+
+  ca.disconnect(EMAIL);
+});
+
+test("connection: pricing alone keeps the card out of no_data", async () => {
+  // limits/lanes 都缺，只有峰谷段 —— 旧判据会把整卡标成 no_data，把能显示的行一起藏掉
+  fake.mode = { login: "ok", keys: "ok", models: 200, limits: null, lanes: {}, pricing: LIVE_PRICING };
+  const { __resetEntitlementCache } = await import("../server/routes/ciyuan-account.js");
+  __resetEntitlementCache();
+  const ctx = makeCtx();
+  ca.store({ email: EMAIL, token: MINTED, ciyuanEmail: CIYUAN_EMAIL });
+
+  const r = await request(ctx.app, "GET", "/api/ciyuan-account/connection", { headers: AS_OWNER });
+
+  assert.equal(r.body.entitlement.limits, null);
+  assert.equal(r.body.entitlement.lanes, null);
+  assert.equal(r.body.entitlement.pricing.multiplier, 1);
+  assert.equal(r.body.entitlement.unavailableReason, null, "有峰谷事实就不算无数据");
+
+  ca.disconnect(EMAIL);
+});
+
+test("connection: old 词元 without these blocks keeps the card usable", async () => {
+  fake.mode = { login: "ok", keys: "ok", models: 200 };
+  const { __resetEntitlementCache } = await import("../server/routes/ciyuan-account.js");
+  __resetEntitlementCache();
+  const ctx = makeCtx();
+  ca.store({ email: EMAIL, token: MINTED, ciyuanEmail: CIYUAN_EMAIL });
+
+  const r = await request(ctx.app, "GET", "/api/ciyuan-account/connection", { headers: AS_OWNER });
+
+  assert.equal(r.body.entitlement.pricing, null, "缺字段 ⇒ null，面板省略该行");
+  assert.equal(r.body.entitlement.capacity, null);
+  assert.equal(r.body.entitlement.offpeak.state, "unknown");
+  assert.equal(r.body.entitlement.limits.balanceUsd, 42.5, "其余部分不受影响");
+  assert.equal(r.body.entitlement.unavailableReason, null);
+
+  ca.disconnect(EMAIL);
 });

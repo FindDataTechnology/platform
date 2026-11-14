@@ -127,7 +127,7 @@ function startFacetStub() {
 // so the route's viewer fallback is the machine owner, and the injector lets a
 // test name a caller the way a forward-auth cell would.
 
-function mountCell({ localMarket = null } = {}) {
+function mountCell({ localMarket = null, extraCtx = {} } = {}) {
   const ctx = {
     db,
     broadcast: () => {},
@@ -135,6 +135,7 @@ function mountCell({ localMarket = null } = {}) {
     cellUserEmail: "owner@local",
     requireMcpManage: () => true,
     localPackMarket: localMarket,
+    ...extraCtx,
   };
   const app = express();
   app.use(express.json());
@@ -152,6 +153,7 @@ function mountCell({ localMarket = null } = {}) {
       resolve({
         post: (p, body) => jsonRequest(server.address().port, "POST", p, body),
         get: (p) => jsonRequest(server.address().port, "GET", p),
+        del: (p) => jsonRequest(server.address().port, "DELETE", p),
         close: () => new Promise((r) => server.close(r)),
       });
     });
@@ -358,5 +360,34 @@ test("1.5 no facet: the in-process market is the source; visibility rules unchan
     }
   } finally {
     await cell.close();
+  }
+});
+// ── Install / uninstall must drop the per-persona MCP face cache ────────────
+//
+// composeMemberMcpPatch caches each persona's composed patch for the process
+// lifetime, keyed by preset, and derives the face from db.listInstalledPacks().
+// A pack install that leaves the cache intact means every already-composed
+// persona keeps its pre-install face until the process restarts — the pack
+// carries the tool, the skill text asks for it, and the post never gets it,
+// with no error anywhere (live 2026-11-14: v11 landed 02:55Z, chief/macro faces
+// on disk were still from 11-13, and only a restart closed the gap).
+test("1.6 install and uninstall invalidate the per-persona face cache", async () => {
+  const stub = await startFacetStub();
+  process.env.FACET_BASE_URL = stub.url;
+  let invalidations = 0;
+  const cell = await mountCell({ extraCtx: { invalidateMemberPatchCache: () => { invalidations += 1; } } });
+  try {
+    stub.put("pack-face", 1, { manifest: MANIFEST({ name: "工具面回归" }) });
+
+    const installed = await cell.post("/api/mypacks/install", { packId: "pack-face", version: 1 });
+    assert.equal(installed.status, 200);
+    assert.equal(invalidations, 1, "install must invalidate the composed member patches");
+
+    const removed = await cell.del("/api/mypacks/pack-face");
+    assert.equal(removed.status, 200);
+    assert.equal(invalidations, 2, "uninstall must invalidate them too — the face shrank");
+  } finally {
+    await cell.close();
+    await stub.close();
   }
 });
