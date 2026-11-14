@@ -970,6 +970,10 @@ test("worker 车道：压缩达阈值即停，且取消打到 worker 自己的 b
   const events = [];
   const ctx = makeCtx(events);
   ctx.earlyStopAfterMs = 0; // 去掉时间下限，只留策略事实
+  // 等「台账落账」这个真事件，而不是猜轮询窗：本机常有别的会话在并行跑构建，
+  // 定长轮询（100×30ms、400×30ms 都试过）会被负载拖红，而这条用例单独跑是 71ms。
+  let settledOut = null;
+  ctx.recordFleetTurnEvent = (_task, out) => { if (out && out.ok === false) settledOut = out; };
   ctx.dshBridge = { cancelSession: () => { throw new Error("must not cancel the primary bridge"); } };
   attachWorkerPool(ctx, { spawnBridge: (p) => new StormBridge(p) });
 
@@ -990,17 +994,12 @@ test("worker 车道：压缩达阈值即停，且取消打到 worker 自己的 b
   assert.ok(bridge.cancelCalls.length >= 1, "会话属于 worker 的子进程：取消必须打到这个 bridge");
   bridge.release?.();
 
-  // 轮询到结算落地，而不是固定等两个 tick：pod 里 CPU 争用时引擎落盘的
-  // 那一拍可能晚到（2026-11-10 实测 1/8 假红，本地不复现）。
-  // 轮询预算再放宽一档（2026-11-14）：早停结算现在还要先问一次收尾
-  // （fix-worker-softstop-salvage），而 `node --test` 默认把多个测试文件**并行**
-  // 跑；三个文件同跑时 3s（100×30ms）这一档会偶发不够，单独跑则必过。
-  // 这是轮询预算，不是行为断言——断言仍是「必须结算成 failed」。
+  // 等到「结算已经写进台账」这个真事件为止，而不是猜一个轮询窗。
+  // 2026-11-14 实测：定长轮询在本机被并行负载拖红（3s 与 12s 两档都试过），
+  // 而这条用例单独跑是 71ms —— 差别在机器负载，不在行为。上限 600 拍（≈18s）
+  // 只是保险丝，断言仍是「必须结算成 failed」。
+  for (let i = 0; i < 600 && !settledOut; i++) await settle();
   let task = engine.getTask(t.id);
-  for (let i = 0; i < 400 && task.state === "running"; i++) {
-    await settle();
-    task = engine.getTask(t.id);
-  }
 
   assert.equal(task.state, "failed", `storm round must settle as failure, got ${task.state}`);
   assert.match(String(task.error || ""), /stopped early/);
