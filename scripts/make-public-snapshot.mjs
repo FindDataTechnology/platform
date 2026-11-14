@@ -441,6 +441,9 @@ const EXCLUDE_GLOBS = [
                    // 与 deploy-record / personal-agent-status 同一类（状态与上产记录天然写内部
                    // 路径，作者很难自觉排除）——2026-11-11 由 docs/roll-…-d35b79b.md:69 的
                    // hkccr 行触发禁品扫描拦下，故按前缀整体排除，不再逐个补名单。
+  "docs/incident-*.md", // 事故复盘：与上产记录同一类，且更强——复盘的价值就在点名具体
+                   // 仓、具体镜像 tag、具体文件与提交（2026-11-14 那份被 `fd-infra-deploy`
+                   // 一词打红）。脱敏到能公开就等于抽掉证据，所以按类排除，不逐份清洗。
   "scripts/probe-*.mjs", // live probes against company deployments
   "scripts/verify-*live*.mjs", // live verification against company deployments
   "scripts/push_audit_to_wire.py", // internal metering bridge (tailnet fd-wire endpoint)
@@ -592,6 +595,41 @@ const ALLOWED = [
     label: "private repo name",
     paths: ["scripts/test-product-intro-seed.mjs"],
     why: "the file's own FORBIDDEN table spells out the very words it scans for (fd-craw-private / registry_token / corpSecret / session-secret), so the regex literals match themselves. The scanned *text* is clean; exempting the table keeps the gate honest instead of teaching people to bypass it.",
+  },
+  {
+    // 2026-11-14: the publisher and the seed step must NAME the things they
+    // refuse/protect (a FORBIDDEN table; a "don't run git here, it pushed
+    // DEPLOY.md + openspec/ to the mirror" explanation). The shipped *code*
+    // contains no internal facts — only the literals it scans for. Matching is
+    // per (label, path), so each label the table carries needs its own row.
+    label: "private repo name",
+    paths: ["scripts/publish-image-mirror.mjs", "scripts/seed-mirror-workflows.mjs"],
+    why: "the publisher's FORBIDDEN table spells out the repo names it refuses (fd-craw-private / fd-infra-deploy), and the seed hint quotes the leak it prevents. Exempting the predicate is what lets the gate run at all.",
+  },
+  {
+    label: "internal image registry",
+    paths: ["scripts/publish-image-mirror.mjs"],
+    why: "same FORBIDDEN table: hkccr|tencentcontainers|ccr.cfs are the literals it scans for.",
+  },
+  {
+    label: "internal host name",
+    paths: ["scripts/publish-image-mirror.mjs"],
+    why: "same FORBIDDEN table: the internal host name is a literal it scans for.",
+  },
+  {
+    label: "internal registry",
+    paths: ["scripts/publish-image-mirror.mjs"],
+    why: "same FORBIDDEN table: harbor paths are literals it scans for.",
+  },
+  {
+    label: "internal runbook reference",
+    paths: ["scripts/publish-image-mirror.mjs", "scripts/seed-mirror-workflows.mjs"],
+    why: "the guard's MUST_BE_ABSENT list and the seed hint both name DEPLOY.md as the file that must never ship — naming it is the check.",
+  },
+  {
+    label: "internal CI",
+    paths: ["scripts/publish-image-mirror.mjs"],
+    why: "MUST_BE_ABSENT names Jenkinsfile as a path that must not appear in a snapshot.",
   },
 ];
 
@@ -860,7 +898,8 @@ try {
       // seed-mirror-workflows). The open-source release destination needs no
       // such step, so the hint names both.
       `  next (open-source release): follow docs/opensource-release.md §发布.\n` +
-      `  next (image mirror):        node scripts/seed-mirror-workflows.mjs ${OUT}  → then push --force mirror main.`,
+      `  next (image mirror):        node scripts/seed-mirror-workflows.mjs ${OUT}\n` +
+      `                              then: node scripts/publish-image-mirror.mjs   (装工作流之后跑它，别在快照目录里 git push)`,
   );
 } catch (err) {
   rmSync(tmp, { recursive: true, force: true });

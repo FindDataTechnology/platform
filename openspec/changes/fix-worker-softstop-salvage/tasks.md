@@ -32,3 +32,12 @@
   - 判据三：软停轮从「取消到结算」的间隔应 ≤ 该轮剩余预算（不是 240s 定值；2.4 起两条接缝都改成按剩余额度）；
   - 判据四（不得回退）：纯 `turn timed out` 仍为 0，`member_turn_events` 行数不减少。
   - 已知基线：上产前最后一段（回退片 `sha-f01b8b8` 在役窗口）观测到 1 条纯 `timeout`，滚回含软停的片后下一轮即 ok——「没有软停 → 超时回来」这个指纹可用来判新片是否真的在跑。
+  - **首段实测（2026-11-14 15:00Z，cell `1da519d4c1c0bf89`，四行逐条）**：
+    | 时间 | 车道 | reported | 结果 | 读作 |
+    |---|---|---|---|---|
+    | 13:50Z | worker | false | 无键 | 上产前基线（正确） |
+    | 14:08Z | **cell** | true | 无键 | 第三处接缝静默拒补 —— `sha-84f11fa` 修掉 |
+    | 14:17Z | **worker** | false | **`wrapUp{ok:true,chars:52}`** | 判据二成立（修复前 0/131），且墙钟 482s vs 软停 480s ⇒ 收尾只花 2s（判据三） |
+    | 14:37Z | **worker** | true | **`salvageSkipped{…reported:true}`** | 判据一（拒补也留痕）在 worker 车道成立 |
+  - **第二段读数（15:5xZ，窗口自 13:53Z，现役 `sha-bb912d4`）**：窗口内 25 行 / 3 条软停——`reported:false` 且**无键 0 条**、`wrapUp.ok` 1 条；`reported:true` 尚无 `salvageSkipped` 1 条（该行落在 84f11fa 之前的窗口，属已知形态）；**纯 `turn timed out` 0 条**。判据一/二/四在该段成立，分母仍小，24h 待满。
+  - **第三段读数（16:16Z）**：窗口内 32 行 / 5 条软停——`reported:false` 无键 **0 条**、`wrapUp.ok` 1 条、纯 `turn timed out` **0 条**；`reported:true` 仍缺 `salvageSkipped` 的 1 条来自 84f11fa 之前的窗口（已知形态）。分母仍是「几个」量级，需要再攒一夜。

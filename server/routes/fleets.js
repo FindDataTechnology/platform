@@ -227,6 +227,32 @@ export { servingPathFromEntryUrl };
 // "vacant post stops firing" pass resolves targets exactly like the routes.
 export const resolveFleetTarget = resolveTarget;
 
+// fix-dispatch-to-parked-post (2026-11-14): a post whose target is gone still
+// ACCEPTED dispatches, and every one of them failed at the executor with
+// `Unknown agent preset: <targetId>` — the fleet layer's `paused` bit only
+// stops cadence fires, not manual work. Measured on
+// `fleet_1794064092202_yz64fb` (简报岗 → `policy-brief`, 336 rounds / 7 days,
+// all failed; 6 manual retries 11-13T03:01 → 11-14T01:43). Refusing here is
+// not a new capability: it is the same question `validateFleetDraft` already
+// answers at the draft surface, asked on the lane that actually mints turns,
+// with the SAME resolver so the two can never disagree.
+//
+// Tool posts are exempt on purpose: `add-tool-posts` decided tool liveness is
+// judged at run time (MCP tool surfaces drift, and resolveFleetTarget's tool
+// branch answers "is the SERVER routable", not "does this tool exist").
+// Cluster posts never reach here (Guard 4 rejects them first).
+export function dispatchTargetRunnable(target, resolve = resolveFleetTarget) {
+  if (!target) return { ok: false, error: "the target post no longer exists" };
+  if (target.targetKind === "cluster" || target.targetKind === "tool") return { ok: true };
+  const r = resolve({ targetKind: target.targetKind, targetId: target.targetId });
+  if (r?.alive === true) return { ok: true };
+  return {
+    ok: false,
+    error:
+      `post '${target.title}' is parked: its target ${target.targetKind}/${target.targetId} no longer exists — restaff it before dispatching`,
+  };
+}
+
 function invalidTargetMessage(kind, id) {
   if (!MEMBER_TARGET_KINDS.includes(kind)) {
     return `targetKind must be one of ${MEMBER_TARGET_KINDS.join(", ")}`;
@@ -1287,6 +1313,16 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       // the brief — it must BE the JSON arguments, deterministically.
       if (target.targetKind === "cluster") {
         return res.status(400).json({ error: `post '${target.title}' runs a cluster — the manual dispatch lane targets persona/a2a/tool posts` });
+      }
+      // Guard 6 (fix-dispatch-to-parked-post): the post must be RUNNABLE. The
+      // fleet layer parks a post whose target disappeared, but `paused` only
+      // stops cadence fires — a dispatch would still mint a turn that cannot
+      // succeed, and record it as an ordinary failure. 409 (not 400): the
+      // request is well-formed, the target is not there; the caller should
+      // restaff, not retype.
+      {
+        const runnable = dispatchTargetRunnable(target);
+        if (!runnable.ok) return res.status(409).json({ error: runnable.error });
       }
       let dispatchPrompt = null;
       if (target.targetKind === "tool") {

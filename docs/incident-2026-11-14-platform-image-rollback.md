@@ -99,3 +99,23 @@ budgetSoftStop=0   softStopRatio=0   ls /app/gateway/zhiyu | grep -c voice → 0
 软停收尾修复，构建成功且在镜像里核到 `remainingWrapUpMs=3`、`budgetSoftStop=4`）。
 **没有在故障恢复的同一窗里滚它**——一次事故一次动作，恢复用已知可用的那片，
 新功能走下一次有意的发布。
+
+## 补记（同日 15:5xZ）：缺口已补在「改清单」这一步
+
+上面「仍然存在的风险」里写的「手工改 tag 仍能把回退片放进去」，现在有一道判据了：
+`scripts/check-deploy-lineage.mjs --tag sha-<目标>`。它是薄壳：只把**镜像 tag** 译成候选基线
+（tag = `sha-<mirror 提交>`，从那个提交树里读 `BUILD-INFO.json` 的 `baseCommit`），判据、丢失清单、
+三态一律由 `check-snapshot-base-lineage.mjs` 出——**两者不是两套判据**。
+在役基线由闸自己去 pod 现取（`--deployed-from-pod platform`）：手抄必错，同一天它变过三次。
+
+同日三态实测（都是真数据，不是构造）：
+
+| 输入 | 结果 |
+|---|---|
+| `--tag sha-bb912d4`（现役） | `lineage ✓ 候选包含在役基线（9fa2f7cfe ⊆ 9fa2f7cfe）`，exit 0 |
+| `--tag sha-f01b8b8`（本次事故片） | `✗ 不是后代：在役独有 463 笔（shipped trees 里 feat/fix 104 笔）`，exit 1，逐条点名到提交标题 |
+| 读不到 pod / 读不到 mirror 树 | `judge ⊘ 判不出`，exit 2（判不出不是通过） |
+
+跑法写在 `fd-infra-deploy tools/README.md`：升 platform tag 之前先跑它。
+它是**人跑**的闸，不是自动闸——这一点是刻意的：这一步本来就发生在人手里，
+而把它做成集群内作业只会多一处凭据面，且拿不到「人正准备改哪份清单」这个信息。
