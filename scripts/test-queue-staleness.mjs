@@ -52,6 +52,16 @@ async function waitFor(predicate, { timeoutMs = 4000, stepMs = 25 } = {}) {
   return false;
 }
 
+// The bound has to sit far above the machinery's own dispatch latency. The two
+// cases that expect a FRESH scheduled fire to still run used 50ms — the same
+// magnitude as the serial hand-off they measure — so under load the fresh fire
+// aged past the bound itself and was dropped: the case then failed with "the
+// newer fire must get the slot" (measured 2026-11-14: 1/8, and 4.1s = the
+// waitFor timeout expiring). The stale fixtures are faked at −60s…−11min, so
+// any bound well under a minute still proves the policy fires; the larger one
+// just cannot be satisfied by ordinary scheduling latency.
+const STALE_BOUND_MS = 2000;
+
 // ── 2.2 Queue staleness ─────────────────────────────────────────────────────
 //
 // One serial slot + a catch-up burst ⇒ an hours-long backlog. A scheduled fire
@@ -69,7 +79,7 @@ function addScheduledTask(id) {
 test("a scheduled fire that waited past the staleness bound is dropped as skipped", async () => {
   const started = [];
   await boot((task) => { started.push(task.id); return Promise.resolve({ ok: true }); });
-  process.env.QUEUE_MAX_AGE_MS = "50";
+  process.env.QUEUE_MAX_AGE_MS = String(STALE_BOUND_MS);
   try {
     addScheduledTask("stale");
     // Simulate a backlog: the fire first asked for a slot long before it got
@@ -161,7 +171,7 @@ test("QUEUE_MAX_AGE_MS=0 restores the pre-policy behaviour", async () => {
 test("a re-stamped wait clock does not refresh the staleness age", async () => {
   const started = [];
   await boot((task) => { started.push(task.id); return Promise.resolve({ ok: true }); });
-  process.env.QUEUE_MAX_AGE_MS = "50";
+  process.env.QUEUE_MAX_AGE_MS = String(STALE_BOUND_MS);
   try {
     addScheduledTask("rebooted-old");
     // Enqueue, then simulate what a restart does: keep the first-queue anchor,

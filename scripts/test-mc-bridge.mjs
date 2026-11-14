@@ -30,6 +30,20 @@ test.after(() => {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// Wait for a condition instead of sleeping a fixed amount. The claim below used
+// a hard `sleep(400)` against a 100ms poll tick — only four ticks of slack, and
+// a loaded machine (or a slow persist between the two enqueues) blew through it,
+// so the task had not been claimed yet when the case asserted it existed
+// (measured 2026-11-14: 1/8, "The expression evaluated to a falsy value").
+const waitFor = async (predicate, label, timeoutMs = 10_000) => {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (predicate()) return true;
+    await sleep(100);
+  }
+  assert.fail(`timed out after ${timeoutMs}ms waiting for ${label}`);
+};
+
 // The stub console: the three pinned endpoints plus call recording.
 async function startStubConsole() {
   const state = { registrations: [], results: [], queue: [], failResults: 0 };
@@ -181,8 +195,9 @@ test("failed result posts retry on a later tick", async () => {
   try {
     await sleep(200);
     console_.state.queue.push({ id: "mc-3", title: "cordis", description: "retry probe" });
-    await sleep(400); // let a tick claim it
-    const t = engine.allRecords().find((x) => x.origin?.mc === "mc-3");
+    const claimed = () => engine.allRecords().find((x) => x.origin?.mc === "mc-3");
+    await waitFor(() => Boolean(claimed()), "a poll tick to claim mc-3");
+    const t = claimed();
     assert.ok(t);
     // At-least-once: two failed posts are retried on later ticks until one
     // lands; the marker flips only on a successful post.
