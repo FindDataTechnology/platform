@@ -1,0 +1,258 @@
+#!/usr/bin/env node
+// ── Bench ops client + MCP tools tests (openspec: add-bench-ops-tools) ──
+//
+// The four hands decide whether a round can be trusted to have DONE the work it
+// claims, so the tests pin what a report can lie about:
+//   • an identity prefix the caller supplies (must be built from the peer's own
+//     answer, never accepted from config or arguments)
+//   • a refusal rendered as success (any 4xx throws, with a usable kind)
+//   • "the route is not deployed" collapsed into "your credential is wrong"
+//     (404 generic vs 404 naming a domain; 403 = ours is not the assignee)
+//   • new vs idempotent hit conflated (created must survive the round trip)
+//   • the token leaking into a message
+//
+// No sockets: both the client and the MCP child take a `transport` seam.
+//
+//   node --test scripts/test-bench-ops-client.mjs
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+const {
+  OPS_REFUSALS,
+  claimWorkOrder,
+  completeWorkOrder,
+  listWorkOrders,
+  recordRun,
+  resolveFleetRef,
+} = await import("../lib/bench-ops-client.js");
+const { REFUSALS, BenchProposalError } = await import("../lib/bench-proposal-client.js");
+const { toolClaim, toolList, toolRunReport } = await import("../server/bench-ops-mcp.js");
+
+const TOKEN = "bench-consumer-token-value-0123456789";
+const ENV = {
+  BENCH_URL: "http://bench.test",
+  BENCH_CONSUMER_TOKEN: TOKEN,
+  BENCH_PROPOSAL_DOMAIN: "legal",
+};
+
+function jsonResponse(status, body) {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    text: async () => JSON.stringify(body),
+  };
+}
+
+function recorder(reply) {
+  const sent = [];
+  const transport = async (req) => {
+    sent.push(req);
+    return typeof reply === "function" ? reply(req) : reply;
+  };
+  return { sent, transport };
+}
+
+const LIST_BODY = {
+  domain: "legal",
+  fleet_ref: "fleet_1794335712751_wfa3ww",
+  count: 1,
+  work_orders: [
+    {
+      id: 12,
+      target_kind: "domain",
+      target_key: "legal",
+      title: "补三条主体",
+      detail: null,
+      status: "pending",
+      created_at: "2026-11-14T00:00:00Z",
+      claimed_by: null,
+    },
+  ],
+};
+
+// ── identity comes from the peer ─────────────────────────────────────────────
+
+test("list reads the fleet's own ref from the peer's answer", async () => {
+  const { sent, transport } = recorder(jsonResponse(200, LIST_BODY));
+  const out = await listWorkOrders({ env: ENV, transport });
+  assert.equal(out.fleetRef, "fleet_1794335712751_wfa3ww");
+  assert.equal(out.count, 1);
+  assert.equal(out.workOrders[0].id, 12);
+  assert.equal(sent[0].method, "GET");
+  assert.equal(sent[0].url, "http://bench.test/api/v1/distribution/legal/work-orders");
+  assert.deepEqual(sent[0].body, undefined, "a list must not send a body");
+});
+
+test("a list answer without fleet_ref refuses to invent one", async () => {
+  const { transport } = recorder(jsonResponse(200, { domain: "legal", work_orders: [] }));
+  await assert.rejects(
+    () => resolveFleetRef({ env: ENV, transport }),
+    (err) => err instanceof BenchProposalError && err.kind === REFUSALS.CONFIG,
+  );
+});
+
+test("runner_ref is built from the peer's ref and the turn's post, never accepted", async () => {
+  const { sent, transport } = recorder((req) =>
+    req.method === "GET" ? jsonResponse(200, LIST_BODY) : jsonResponse(200, { id: 7, created: true }),
+  );
+  const out = await recordRun(
+    { post: "post_deployer", round: 2, role: "concept", outcome: "ok", counts: { drafts: 3 } },
+    { env: ENV, transport },
+  );
+  assert.equal(out.runnerRef, "fleet:fleet_1794335712751_wfa3ww/post_deployer#2");
+  const post = sent.at(-1);
+  assert.equal(post.body.runner_ref, out.runnerRef);
+  assert.equal(post.body.role, "concept");
+  assert.deepEqual(post.body.counts, { drafts: 3 });
+  assert.equal(sent.length, 2, "one list to learn the ref, then the report");
+});
+
+test("a post with whitespace is refused before anything is sent", async () => {
+  const { sent, transport } = recorder(jsonResponse(200, LIST_BODY));
+  await assert.rejects(
+    () => recordRun({ post: "a b", round: 1, role: "r", outcome: "ok" }, { env: ENV, transport }),
+    (err) => err instanceof BenchProposalError && err.kind === REFUSALS.CONFIG,
+  );
+  assert.equal(sent.length, 0, "nothing may be sent for a malformed identity");
+});
+
+// ── 404: "not deployed" vs "that thing is missing" ───────────────────────────
+
+test("a generic 404 is reported as the surface not being deployed", async () => {
+  const { transport } = recorder(jsonResponse(404, { detail: "Not Found" }));
+  await assert.rejects(
+    () => listWorkOrders({ env: ENV, transport }),
+    (err) => {
+      assert.equal(err.kind, OPS_REFUSALS.NOT_DEPLOYED);
+      assert.match(err.message, /not deployed/);
+      assert.match(err.message, /BENCH_URL/, "the remedy must be in the message");
+      assert.equal(err.retryable, false);
+      return true;
+    },
+  );
+});
+
+test("a 404 that names a domain is a missing thing, not a missing route", async () => {
+  const { transport } = recorder(jsonResponse(404, { detail: "域 'nope' 不存在" }));
+  await assert.rejects(
+    () => listWorkOrders({ env: ENV, transport }),
+    (err) => {
+      assert.equal(err.kind, OPS_REFUSALS.NOT_FOUND);
+      assert.ok(!/not deployed/.test(err.message));
+      return true;
+    },
+  );
+});
+
+// ── refusals are usable, and never machine-retried ───────────────────────────
+
+test("409 is a conflict and is not retryable", async () => {
+  const { transport } = recorder(jsonResponse(409, { detail: "该工单已被其它舰队认领" }));
+  await assert.rejects(
+    () => claimWorkOrder(12, { env: ENV, transport }),
+    (err) => {
+      assert.equal(err.kind, OPS_REFUSALS.CONFLICT);
+      assert.equal(err.retryable, false);
+      return true;
+    },
+  );
+});
+
+test("403 keeps the peer's words and is not retryable", async () => {
+  const { transport } = recorder(jsonResponse(403, { detail: "该工单不是派给舰队 'x' 的" }));
+  await assert.rejects(
+    () => claimWorkOrder(12, { env: ENV, transport }),
+    (err) => {
+      assert.equal(err.kind, REFUSALS.FORBIDDEN);
+      assert.match(err.message, /派给舰队/);
+      assert.equal(err.retryable, false);
+      return true;
+    },
+  );
+});
+
+test("422 is an invalid body, 5xx is retryable", async () => {
+  const bad = recorder(jsonResponse(422, { detail: "outcome 不在四态内" }));
+  await assert.rejects(
+    () => recordRun({ post: "p", round: 1, role: "r", outcome: "weird" }, { env: ENV, transport: bad.transport }),
+    (err) => err.kind === OPS_REFUSALS.INVALID && err.retryable === false,
+  );
+
+  const down = recorder((req) =>
+    req.method === "GET" ? jsonResponse(200, LIST_BODY) : jsonResponse(503, { detail: "unavailable" }),
+  );
+  await assert.rejects(
+    () => recordRun({ post: "p", round: 1, role: "r", outcome: "ok" }, { env: ENV, transport: down.transport }),
+    (err) => err.kind === REFUSALS.SERVER && err.retryable === true,
+  );
+});
+
+test("only one auth header is sent, chosen by the token's prefix", async () => {
+  const { sent, transport } = recorder(jsonResponse(200, LIST_BODY));
+  await listWorkOrders({ env: ENV, transport });
+  // The transport receives the bare token; the header choice lives in
+  // authHeaders(), which the proposal client's tests already pin. What matters
+  // here is that we did not send two credentials.
+  assert.equal(sent[0].token, TOKEN);
+  const { authHeaders } = await import("../lib/bench-proposal-client.js");
+  assert.deepEqual(authHeaders("lbk_abc123"), { "x-api-key": "lbk_abc123" });
+  assert.deepEqual(authHeaders("eyJhbGciOi"), { authorization: "Bearer eyJhbGciOi" });
+});
+
+test("the token never appears in an error message", async () => {
+  const { transport } = recorder(jsonResponse(403, { detail: `token ${TOKEN} is not a fleet` }));
+  await assert.rejects(
+    () => listWorkOrders({ env: ENV, transport }),
+    (err) => {
+      assert.ok(!err.message.includes(TOKEN), "the credential leaked into an error");
+      return true;
+    },
+  );
+});
+
+// ── idempotency survives the round trip ─────────────────────────────────────
+
+test("created=false is preserved for repeat claim / complete / report", async () => {
+  const { transport } = recorder((req) =>
+    req.method === "GET"
+      ? jsonResponse(200, LIST_BODY)
+      : jsonResponse(200, { id: 1, status: "in_progress", created: false }),
+  );
+  assert.equal((await claimWorkOrder(12, { env: ENV, transport })).created, false);
+  assert.equal((await completeWorkOrder(12, { note: "done" }, { env: ENV, transport })).created, false);
+  assert.equal(
+    (await recordRun({ post: "p", round: 1, role: "r", outcome: "ok" }, { env: ENV, transport })).created,
+    false,
+  );
+});
+
+// ── the MCP shell ───────────────────────────────────────────────────────────
+
+test("tool list / claim / report shape their answers for a round report", async () => {
+  const { transport } = recorder((req) =>
+    req.method === "GET" ? jsonResponse(200, LIST_BODY) : jsonResponse(200, { id: 3, created: true }),
+  );
+  const listed = await toolList({}, { env: ENV, transport });
+  const payload = JSON.parse(listed.content[0].text);
+  assert.equal(payload.fleet_ref, "fleet_1794335712751_wfa3ww");
+  assert.equal(payload.count, 1);
+
+  const claimed = await toolClaim({ task_id: 12 }, { env: ENV, transport });
+  assert.equal(JSON.parse(claimed.content[0].text).result, "已认领");
+
+  const reported = await toolRunReport(
+    { post: "post_x", round: 1, role: "concept", outcome: "ok" },
+    { env: ENV, transport },
+  );
+  const rep = JSON.parse(reported.content[0].text);
+  assert.equal(rep.runnerRef, "fleet:fleet_1794335712751_wfa3ww/post_x#1");
+  assert.equal(rep.result, "已记入台账");
+});
+
+test("a tool failure is isError with the kind spelled out (never a silent empty list)", async () => {
+  const { transport } = recorder(jsonResponse(404, { detail: "Not Found" }));
+  const out = await toolList({}, { env: ENV, transport });
+  assert.equal(out.isError, true);
+  assert.match(out.content[0].text, /not_deployed/);
+});
