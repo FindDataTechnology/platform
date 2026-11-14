@@ -38,6 +38,6 @@
 
 ## 5. 验收
 
-- [ ] 5.1 `node --test scripts/test-bench-ops-client.mjs` 全绿。
+- [x] 5.1 `node --test scripts/test-bench-ops-client.mjs` **14 passed**；既有 `scripts/test-bench-proposal-client.mjs` 22 passed、`scripts/test-library-mount-chain.mjs` 2 passed（新增的 `mcp.example.json` 条目没破坏 MCP 挂载链）。
 - [ ] 5.2 与知验台**同片**对跑一次：工单行、运行行（`origin=fleet`）、提案行、单元行四份证据都在
       （这一步要等 §6.3 的登记完成——没有登记就没有能通过校验的凭据）。
