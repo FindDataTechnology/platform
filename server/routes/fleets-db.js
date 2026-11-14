@@ -1651,12 +1651,9 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
           Number.isFinite(pricing?.cacheReadUsd) ? pricing.cacheReadUsd : null,
         );
     } catch (e) {
-      // 降级只是**事件行**少了计量列；日汇总累加用的是内存里的 metering，不读事件行，
-      // 所以这里**不能** return —— 旧代码在这条路径上早返回，于是 member_turn_daily
-      // 整段被跳过：事件在、永久汇总不在，运行期零信号（2026-11-14 实测
-      // cell 1da519d4c1c0bf89 的 2026-11-03 少 16 个回合）。
-      // 告警文案点名真实原因：旧文案写「metering columns unavailable」，
-      // 把锁竞争/超时/绑值失败一律归因成「列不存在」，追这条缺口时被它带偏过一次。
+      // 别再猜原因。这句以前写死成「metering columns unavailable」，于是锁竞争、
+      // 超时、绑值失败全被归因成「列不存在」——2026-11-14 追这 16 条回合的缺口时，
+      // 正是这句把方向带偏过一次。现在只陈述事实：扩展插入失败、走了旧形状，附原始错误。
       meteringWarnOnce(`extended insert failed, legacy event shape (${e.message})`);
       out = db
         .prepare(`
@@ -1665,6 +1662,12 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `)
         .run(...base);
+      // **这里不能 return。** 早返回会把下面的日汇总整段跳过：事件行写成功、
+      // 永久汇总不计数，而且除了事后对账没有任何信号。实测 cell
+      // 1da519d4c1c0bf89 的 2026-11-03 有 16 行「所有计量列全 NULL」（正是从这条路
+      // 写进来的），日汇总恰好少 16 个回合。旧形状缺的只是**事件行上**的计量列，
+      // 而日汇总累加用的是内存里的 `m`，不读事件行；即使 member_turn_daily 本身是
+      // 旧表，它自己的 try/catch 也会兜住，不会把主写入带崩。
     }
     // Daily rollup (add-turn-metering): same-seam atomic upsert. PERMANENT
     // retention — the prune below never touches this table. NULL metering
