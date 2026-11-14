@@ -180,3 +180,25 @@ test("守卫: 服务端七处 resolveAttribution 都转发自报身份", () => {
     assert.ok(ok, `第 ${i + 1} 行的 resolveAttribution 没有 selfIdentity —— 并发下这条路由会被 409 拒收`);
   }
 });
+
+test("守卫: 七处 resolveAttribution 也都转发回合令牌", () => {
+  const src = readFileSync(join(ROOT, "server/routes/fleets.js"), "utf8");
+  const lines = src.split("\n");
+  const sites = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i].includes("resolveAttribution({")) sites.push(i);
+  }
+  assert.ok(sites.length >= 7);
+  for (const i of sites) {
+    let token = false;
+    let byToken = false;
+    for (let j = i + 1; j < Math.min(i + 14, lines.length); j++) {
+      const t = lines[j].trim();
+      if (t.startsWith("turnToken:")) token = true;
+      // 简写属性 `turnByToken,` 与 `turnByToken: …` 都算——前者更短，写起来更不容易漏。
+      if (t === "turnByToken," || t.startsWith("turnByToken:")) byToken = true;
+      if (t.startsWith("});")) break;
+    }
+    assert.ok(token && byToken, `第 ${i + 1} 行的 resolveAttribution 缺 turnToken/turnByToken —— worker 车道并发时会退化成 409`);
+  }
+});

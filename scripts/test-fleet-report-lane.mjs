@@ -1474,3 +1474,137 @@ test("selfIdentity: 两处都没有 ⇒ null（不自报，服务端诚实拒收
   assert.equal(selfIdentityFrom({}, {}), null);
   assert.equal(selfIdentityFrom({ [FLEET_IDENTITY_ARG]: { fleetId: "only-fleet" } }, {}), null, "缺 memberId 不成对就不认");
 });
+
+// ── 回合令牌归属（attribute-turn-by-session）───────────────────────────────────
+//
+// 为什么加这条通道：worker 车道（agent-runner）没有成员私有 patch——home 按 pack
+// 共享、成员跨舰队，header 与 env 两条身份通道都不成立；并发时服务端只剩「唯一在飞
+// 回合」可判，于是结构性 409（2026-11-14 实测：近一小时十余轮都在 worker 上）。
+// 令牌由服务端起回合时生成、随该轮身份行只送到该轮运行时，强度与 header 同级。
+test("turnToken: 命中在飞回合即归属，忽略并发歧义", () => {
+  const turn = { turnId: "turn_a", fleetId: "fleet_1", memberId: "m_1", turnToken: "tk_1" };
+  const other = { turnId: "turn_b", fleetId: "fleet_2", memberId: "m_2" };
+  const members = [{ id: "m_1", fleetId: "fleet_1" }, { id: "m_2", fleetId: "fleet_2" }];
+  const got = resolveAttribution({
+    currentPreset: null,
+    openTurns: [turn, other], // 两轮在飞：没有令牌时必然 ambiguous
+    personaMembers: members,
+    turnToken: "tk_1",
+    turnByToken: (t) => (t === "tk_1" ? turn : null),
+  });
+  assert.equal(got.kind, "turn-token");
+  assert.equal(got.memberId, "m_1");
+});
+
+test("turnToken: 未知/过期令牌静默落回既有优先级", () => {
+  const turn = { turnId: "turn_a", fleetId: "fleet_1", memberId: "m_1" };
+  const got = resolveAttribution({
+    currentPreset: null,
+    openTurns: [turn],
+    personaMembers: [{ id: "m_1", fleetId: "fleet_1" }],
+    turnToken: "tk_expired",
+    turnByToken: () => null,
+  });
+  assert.equal(got.kind, "turn");
+  assert.equal(got.memberId, "m_1");
+});
+
+test("turnToken: 令牌指向的岗位已被移出舰队则不采信", () => {
+  const turn = { turnId: "turn_a", fleetId: "fleet_1", memberId: "m_gone" };
+  const got = resolveAttribution({
+    currentPreset: null,
+    openTurns: [turn, { turnId: "turn_b", fleetId: "fleet_2", memberId: "m_2" }],
+    personaMembers: [{ id: "m_2", fleetId: "fleet_2" }],
+    turnToken: "tk_1",
+    turnByToken: () => turn,
+  });
+  assert.equal(got.kind, "ambiguous", "岗位不在了就不能凭令牌硬指");
+});
+
+test("turnToken: 身份行只在有令牌时多出该段", () => {
+  const base = { fleetId: "f", memberId: "m", title: "t", targetKind: "persona", targetId: "p", turn: "turn_1" };
+  assert.equal(renderFleetIdentity(base).includes("turn_token"), false);
+  assert.match(renderFleetIdentity({ ...base, turnToken: "tk_9" }), /turn_token=tk_9$/);
+});
+
+// ── 路由级：worker 形态（无 header、无 env）凭令牌读到队列 ─────────────────────
+//
+// 这是 attribute-turn-by-session 要证明的那一件事：worker 车道上两条既有身份
+// 通道都不存在（无成员私有 patch、无 FLEET_MCP_* env），而多轮重叠是常态。
+// 没有令牌时服务端只剩「唯一在飞回合」可判 ⇒ 409；令牌一到即可归属。
+test("routes: worker 形态下无令牌 409、凭令牌 201", async () => {
+  const fleet = fixtureFleet(fleetDb, "worker 舰队");
+  const member = fixtureMember(fleetDb, fleet.id, { title: "worker 岗" });
+  const otherFleet = fixtureFleet(fleetDb, "别家舰队");
+  const otherMember = fixtureMember(fleetDb, otherFleet.id, { title: "别家岗", targetId: "persona-b" });
+
+  // 两轮在飞，分属不同舰队——正是 worker 并发时的形态。
+  const mine = { turnId: "turn_w1", fleetId: fleet.id, memberId: member.id, turnToken: "tk_worker" };
+  const theirs = { turnId: "turn_w2", fleetId: otherFleet.id, memberId: otherMember.id, turnToken: "tk_other" };
+  const ledger = {
+    openTurns: () => [mine, theirs],
+    lookupByToken: (t) => (t === "tk_worker" ? mine : t === "tk_other" ? theirs : null),
+    lookupBySession: () => null,
+    lookupByMember: () => [],
+  };
+
+  const { server, call } = await startServer({
+    authEnabled: false,
+    cellUserEmail: "owner@test",
+    currentPreset: null, // 模型侧 preset 与岗位无关（worker 上没有私有 patch 能改写它）
+    fleetTurnLedger: ledger,
+    fleetTargetResolver: (m) => ({ alive: true, label: m.targetId, clusterName: null }),
+  });
+
+  try {
+    const denied = await call("POST", "/api/fleets/report", { summary: "无令牌" });
+    assert.equal(denied.status, 409, "两轮重叠且无身份 ⇒ 必须诚实拒收，不能猜");
+
+    const ok = await call("POST", "/api/fleets/report", { summary: "带令牌", turnToken: "tk_worker" });
+    assert.equal(ok.status, 201);
+    assert.equal(ok.body.memberTitle, "worker 岗");
+    assert.equal(fleetDb.listReports(member.id).length, 1);
+    assert.equal(fleetDb.listReports(otherMember.id).length, 0, "别家舰队的回合不能被写上");
+
+    // 伪造/过期令牌不升级成「猜一个」：仍旧拒收。
+    const forged = await call("POST", "/api/fleets/report", { summary: "伪造", turnToken: "tk_forged" });
+    assert.equal(forged.status, 409);
+  } finally {
+    server.close();
+  }
+});
+
+// ── 回合令牌进 prompt（attribute-turn-by-session 3.2）─────────────────────────
+//
+// 令牌只有被模型原样回传才有用。身份行本身只给一串 nonce，所以带令牌的轮要在
+// 身份行后多一句用法；无令牌的轮必须逐字不变（既有用例钉住这一点）。
+test("回合令牌：随身份行送进 prompt，并附一句「原样回传」的用法", async () => {
+  const identity = "【集群岗位身份】fleet=f_1; post=m_1; title=巡线岗; target=persona:persona-a";
+  const render = (turn, turnToken) =>
+    turnToken ? `${identity}; turn=${turn}; turn_token=${turnToken}` : `${identity}; turn=${turn}`;
+
+  const ctx = identityCtx((p, { turn, turnToken } = {}) =>
+    p === "persona-a" ? render(turn, turnToken) : null,
+  );
+  ctx.fleetTurnLedger = { lookupBySession: (s) => (s === "sess_tk" ? { turnToken: "tk_abc123" } : null) };
+
+  await ctx.runCronJobTurn(
+    { id: "job_tk", sessionId: "sess_tk", prompt: "巡视", preset: "persona-a", sessionTitle: "岗" },
+    { turnTimeoutMs: 2000 },
+  );
+  const withToken = ctx.prompts[0];
+  assert.match(withToken, /turn_token=tk_abc123/, "令牌在身份行里");
+  assert.match(withToken, /原样填进 turn_token/, "用法那句话在场——否则模型只会看见一串 nonce");
+  assert.ok(withToken.endsWith("巡视"), "原 prompt 仍在末尾");
+
+  // 台账里没有这一轮 ⇒ 不带令牌、也不带那句话，prompt 与改动前逐字相同。
+  const plain = identityCtx((p, { turn, turnToken } = {}) =>
+    p === "persona-a" ? render(turn, turnToken) : null,
+  );
+  plain.fleetTurnLedger = { lookupBySession: () => null };
+  await plain.runCronJobTurn(
+    { id: "job_nt", sessionId: "sess_nt", prompt: "巡视", preset: "persona-a", sessionTitle: "岗" },
+    { turnTimeoutMs: 2000 },
+  );
+  assert.equal(plain.prompts[0], `${render("sess_nt", null)}\n\n巡视`, "无令牌轮逐字不变");
+});

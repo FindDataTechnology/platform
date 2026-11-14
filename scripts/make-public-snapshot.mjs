@@ -266,6 +266,10 @@ const EXCLUDE_PATHS = new Set([
   "docs/personal-staff-runbook.md",
   "scripts/test-kf-api.mjs",
   "scripts/test-kf-doctor.mjs",
+  // ops-console 自己的测试：`services/ops-console/` 已整体排除（internal operator
+  // dashboard），测试在公开快照里既没有被测模块也没有意义。2026-11-14 实证：
+  // 它无条件 `import("../services/ops-console/index.js")`，镜像仓 unit 分片因此红。
+  "scripts/test-ops-console-board.mjs",
   // internal leak-guard test (add-product-intro-team): its FORBIDDEN list is
   // itself the leak — the regex literals spell out internal repo/credential
   // words so a reader of the public drop could enumerate them. The guard stays

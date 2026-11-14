@@ -601,6 +601,16 @@ export function createFleetRoutes(app, ctx = null) {
     }
   };
 
+  // 回合令牌 → 在飞回合（attribute-turn-by-session）。与 openTurns 同样 degrade open：
+  // 台账抖动只会让调用落回既有优先级，绝不能让归属解析本身抛。
+  const turnByToken = (token) => {
+    try {
+      return ctx?.fleetTurnLedger?.lookupByToken?.(token) ?? null;
+    } catch {
+      return null;
+    }
+  };
+
   // A per-request target resolver: a roster read resolves one target per
   // member across every fleet, and the default resolver re-merges the catalog
   // each time (~30ms × 60 members ≈ 1.8s of blocked event loop — long enough
@@ -745,6 +755,8 @@ export function createFleetRoutes(app, ctx = null) {
         // 三关校验在 resolveAttribution 里做：pair 存在 / fleetId 一致 / persona 归一一致；
         // 任一不过就当作没自报，继续走其余优先级（不给"随便指个 memberId 就认"开后门）。
         selfIdentity: req.body?.selfIdentity ?? null,
+        turnToken: req.body?.turnToken ?? null,
+        turnByToken,
       });
       if (attribution.kind === "none" || attribution.kind === "ambiguous") {
       // A refused report is a fact about this turn, exactly like a flood-gate
@@ -1235,6 +1247,8 @@ export function createFleetRoutes(app, ctx = null) {
         // 08:30 正是多舰队 cadence 齐响的窗口，没有自报就只能靠"唯一在飞回合"，
         // 并发时被拒——那不是安全，是让派活时灵时不灵。
         selfIdentity: req.body?.selfIdentity ?? null,
+        turnToken: req.body?.turnToken ?? null,
+        turnByToken,
       });
       if (attribution.kind === "none" || attribution.kind === "ambiguous") {
         return res.status(409).json({ error: attribution.error });
@@ -2162,6 +2176,8 @@ export function createFleetRoutes(app, ctx = null) {
         // 自报身份是第一优先级（fix-deputy-attribution-self-report）：委托是逐舰队的，
         // 九支舰队的常务节奏会重叠，「此刻只有一个舰队回合在飞」从来不是这些路由成立的前提。
         selfIdentity: req.body?.selfIdentity ?? null,
+        turnToken: req.body?.turnToken ?? null,
+        turnByToken,
         rosterPresetId,
       });
       if (attribution.kind === "none" || attribution.kind === "ambiguous") {
@@ -2356,6 +2372,8 @@ export function createFleetRoutes(app, ctx = null) {
         // 自报身份是第一优先级（fix-deputy-attribution-self-report）：委托是逐舰队的，
         // 九支舰队的常务节奏会重叠，「此刻只有一个舰队回合在飞」从来不是这些路由成立的前提。
         selfIdentity: req.body?.selfIdentity ?? null,
+        turnToken: req.body?.turnToken ?? null,
+        turnByToken,
         rosterPresetId,
       });
       const guard = auditorGuard({ db, attribution });
@@ -2419,6 +2437,8 @@ export function createFleetRoutes(app, ctx = null) {
         // 自报身份是第一优先级（fix-deputy-attribution-self-report）：委托是逐舰队的，
         // 九支舰队的常务节奏会重叠，「此刻只有一个舰队回合在飞」从来不是这些路由成立的前提。
         selfIdentity: req.body?.selfIdentity ?? null,
+        turnToken: req.body?.turnToken ?? null,
+        turnByToken,
         rosterPresetId,
       });
       const guard = deputyGuard({ db, attribution });
@@ -2500,6 +2520,8 @@ export function createFleetRoutes(app, ctx = null) {
         // 自报身份是第一优先级（fix-deputy-attribution-self-report）：委托是逐舰队的，
         // 九支舰队的常务节奏会重叠，「此刻只有一个舰队回合在飞」从来不是这些路由成立的前提。
         selfIdentity: req.body?.selfIdentity ?? null,
+        turnToken: req.body?.turnToken ?? null,
+        turnByToken,
         rosterPresetId,
       });
       const guard = deputyGuard({ db, attribution });
@@ -2618,6 +2640,8 @@ export function createFleetRoutes(app, ctx = null) {
         // 自报身份是第一优先级（fix-deputy-attribution-self-report）：委托是逐舰队的，
         // 九支舰队的常务节奏会重叠，「此刻只有一个舰队回合在飞」从来不是这些路由成立的前提。
         selfIdentity: req.body?.selfIdentity ?? null,
+        turnToken: req.body?.turnToken ?? null,
+        turnByToken,
         rosterPresetId,
       });
       const guard = deputyGuard({ db, attribution });

@@ -54,6 +54,7 @@ const TOOLS = [
     inputSchema: {
       type: "object",
       properties: {
+        turn_token: { type: "string", description: "REQUIRED: copy verbatim from the 【集群岗位身份】 line of your own prompt (turn_token=...). Server-written per-turn credential." },
         metrics: {
           type: "object",
           description:
@@ -98,6 +99,7 @@ const TOOLS = [
     inputSchema: {
       type: "object",
       properties: {
+        turn_token: { type: "string", description: "REQUIRED: copy verbatim from the 【集群岗位身份】 line of your own prompt (turn_token=...). Server-written per-turn credential." },
         question: { type: "string", description: "The decision being asked (≤500 chars). Write it so the owner can decide without more context." },
         source: {
           type: "string",
@@ -142,6 +144,7 @@ const TOOLS = [
     inputSchema: {
       type: "object",
       properties: {
+        turn_token: { type: "string", description: "REQUIRED: copy verbatim from the 【集群岗位身份】 line of your own prompt (turn_token=...). Server-written per-turn credential." },
         to: { type: "string", description: "Target post ref (memberId) within the same cluster." },
         brief: { type: "string", description: "Self-contained task brief (≤4000 chars) — the target may know nothing about this conversation." },
       },
@@ -153,7 +156,12 @@ const TOOLS = [
     description:
       "常务岗（决策代理）专用：读取本舰队 route=deputy 的待裁队列。每项带来源岗位、近期报数摘要与主人过往同类判例。" +
       "非本舰队常务岗调用会被服务端拒绝（403）。读之前先看 policy：它给出可委托的类别、严重度上限与今日裁决预算。",
-    inputSchema: { type: "object", properties: {} },
+    inputSchema: {
+      type: "object",
+      properties: {
+        turn_token: { type: "string", description: "REQUIRED: copy verbatim from the 【集群岗位身份】 line of your own prompt (turn_token=...). Server-written per-turn credential." },
+      },
+    },
   },
   {
     name: "decision_resolve",
@@ -164,6 +172,7 @@ const TOOLS = [
     inputSchema: {
       type: "object",
       properties: {
+        turn_token: { type: "string", description: "REQUIRED: copy verbatim from the 【集群岗位身份】 line of your own prompt (turn_token=...). Server-written per-turn credential." },
         itemId: { type: "string", description: "Decision item id from decision_queue." },
         kind: { type: "string", enum: ["approve", "reject"] },
         choice: { type: "string", description: "Required for approve: one of the item's option values." },
@@ -181,6 +190,7 @@ const TOOLS = [
     inputSchema: {
       type: "object",
       properties: {
+        turn_token: { type: "string", description: "REQUIRED: copy verbatim from the 【集群岗位身份】 line of your own prompt (turn_token=...). Server-written per-turn credential." },
         itemId: { type: "string", description: "Decision item id from decision_queue." },
         analysis: { type: "string", description: "What you found, why you can't rule, and what you recommend (≤2000 chars)." },
       },
@@ -196,6 +206,7 @@ const TOOLS = [
     inputSchema: {
       type: "object",
       properties: {
+        turn_token: { type: "string", description: "REQUIRED: copy verbatim from the 【集群岗位身份】 line of your own prompt (turn_token=...). Server-written per-turn credential." },
         itemId: { type: "string", description: "Decision item id to review." },
         verdict: { type: "string", enum: ["agree", "dissent", "block"] },
         note: { type: "string", description: "Required for dissent (your objection). Optional for block/agree." },

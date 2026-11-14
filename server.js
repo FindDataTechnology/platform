@@ -1343,7 +1343,8 @@ ctx.reenqueueFleetTurn = (id, delayMs) => cron.reenqueueJob(id, delayMs);
 // identity. Same attribution the report lane uses; a persona holding no post,
 // or several (ambiguous), yields null so the turn runs unchanged. Cluster
 // posts are out of scope — the fan-out picks the member after this seam runs.
-ctx.resolveFleetIdentity = (presetId, { turn } = {}) => fleetIdentityFor(getFleetDatabase(), presetId, { rosterPresetId, turn });
+ctx.resolveFleetIdentity = (presetId, { turn, turnToken = null } = {}) =>
+  fleetIdentityFor(getFleetDatabase(), presetId, { rosterPresetId, turn, turnToken });
 
 // Direct member identity for a preset, off the RUNNING task record
 // (trim-mcp-injection-per-post 2.2). A cron fire carries `sourceTag`

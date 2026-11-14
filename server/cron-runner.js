@@ -1363,8 +1363,20 @@ export async function runPersonaTurn(ctx, job, timeoutMs, activeTurns, { started
   // triple with THIS round's landed child id — cadence rounds rotate it,
   // manual dispatches carry their session id; it is the same value the prompt
   // is dispatched under, so the ledger and the recited source_ref agree.
-  const identity = ctx.resolveFleetIdentity?.(job.preset, { turn: childSessionId }) ?? null;
-  const prompt = identity ? `${identity}\n\n${job.prompt}` : job.prompt;
+  // 回合令牌（attribute-turn-by-session）：本轮的句柄在台账里，令牌随身份行送进
+  // 这一轮的 prompt，模型原样回传给 fleet 工具，服务端据此定位岗位。这是 worker
+  // 车道上唯一可用的归属信号（那侧没有成员私有 patch，header/env 都不成立）。
+  const turnHandle = ctx.fleetTurnLedger?.lookupBySession?.(childSessionId) ?? null;
+  const identity =
+    ctx.resolveFleetIdentity?.(job.preset, { turn: childSessionId, turnToken: turnHandle?.turnToken ?? null }) ?? null;
+  // 令牌要说清怎么用，否则模型只会看见一串 nonce。这句话只在确实带令牌时出现，
+  // 非舰队轮与无令牌轮的 prompt 保持逐字不变（既有用例钉住这一点）。
+  const tokenHint =
+    typeof identity === "string" && identity.includes("turn_token=")
+      ? "（调用舰队工具时，把上面这行里的 turn_token 值原样填进 turn_token 参数——"
+        + "它是服务端为本轮写入的凭据，不要改写、不要自己编；本轮结束后自然失效。）\n"
+      : "";
+  const prompt = identity ? `${identity}\n${tokenHint}\n${job.prompt}` : job.prompt;
 
   // LAST-MOMENT readiness re-check (ledger E34, live 2026-11-10). Everything
   // between this function's opening `awaitRuntimeReadyForJob` and here can
