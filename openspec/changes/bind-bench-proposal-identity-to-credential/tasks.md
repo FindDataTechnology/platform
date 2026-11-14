@@ -52,11 +52,25 @@
 
 ## 5. 判据（把「单舰队前提」变成闸）
 
-- [ ] 5.1 `paas/scripts/check-bench-proposal-declaration.mjs`（只读；EXIT 0/1/2）：
+- [x] 5.1 `paas/scripts/check-bench-proposal-declaration.mjs`（只读；EXIT 0/1/2）：
       判据一＝声明 `bench-proposal` 的 pack ≤ 1；判据二＝`BENCH_FLEET_TOKEN` 认证出的 `fleet_ref`
       与声明方所属舰队一致。判不出退 2。
-- [ ] 5.2 `--self-test` 两臂：造第二份声明 ⇒ 判据一转红；令牌指向别家 ⇒ 判据二转红；
+      **2026-11-15 已落（`87baf0496`）**。J2 的归属链只有一条：`fleets.source_template` 的
+      `{packId}` → 声明方 pack。线上三态实测（快照 10 份 pack / cell 库 39 支非归档舰队）：
+      绿 `命中 0 / 判不出 0`（EXIT=0）／J1 红 `命中 1`（EXIT=1，人为给第二份 pack 加 `bench-proposal`
+      后点名 `YT87-2Axuu49I123zVYyhA` 与 `LjTJZWqSr2AOX7WEFTVlpg`）／J2 红 `命中 1`（EXIT=1，
+      注入别家 `fleet_ref=qap1vx`，消息点名属主是 `i28xac`）／舰队表路径不存在 `EXIT=2`。
+      **J1 判不了「某份 pack 该不该挂这个面」**，只判「同时有几份挂」；J2 在声明方 pack 没有
+      任何舰队行时降为判不出（舰队可能在别的 cell 库里，或那份 pack 只是模具从未建队）。
+- [x] 5.2 `--self-test` 两臂：造第二份声明 ⇒ 判据一转红；令牌指向别家 ⇒ 判据二转红；
       读不到快照 ⇒ 退 2。绿路要有一条（指向真实的那一份）。
+      **2026-11-15**：`--self-test` 八臂（绿／J2 红／J1 红／四条判不出／形状兼容），
+      另有 `scripts/test-check-bench-proposal-declaration.mjs` 7 例随 `test:unit` 的
+      `scripts/test-*.mjs` glob 自动进 CI。绿路不只 self-test 有：线上快照 + 真舰队表跑出 EXIT=0。
+      两处坑已钉成用例：① 快照里 `mcpServers` 的元素是 `{registryName, allowTools}`，
+      只认裸字符串会让十份 pack 全判「没声明」⇒ 闸永远绿，现在两形状等价有用例；
+      ② 直给的 `packId` 列是裸 id 不是 JSON 文本，喂 `JSON.parse` 会抛 ⇒ 落进 J2 的「判不出」，
+      与「这支舰队无关」逐字同形，现在分两条分支。
 
 ## 6. 上线与验收
 
