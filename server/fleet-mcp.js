@@ -16,7 +16,7 @@ import {
   ListToolsRequestSchema,
   CallToolRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
-import { deputyToolErrorText, decisionResolveErrorText, withSelfIdentity, fleetBridgeFrom } from "./fleet-mcp-hints.js";
+import { deputyToolErrorText, decisionResolveErrorText, withSelfIdentity, bridgeHeaders, fleetBridgeFrom } from "./fleet-mcp-hints.js";
 import { fetchWithTimeout } from "../lib/fetch-with-timeout.js";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -313,7 +313,10 @@ function bridgeRequest(path, rawArgs) {
       : path;
   return {
     url: `${ctx.base}${sub}`,
-    headers: ctx.token ? { authorization: `Bearer ${ctx.token}` } : {},
+    // Bearer + owner, one place for both faces (fleet-mcp-hints.bridgeHeaders):
+    // the gateway door picks the owner's cell from this header, and a call that
+    // omits it is refused 400 rather than answered from a default cell.
+    headers: bridgeHeaders(ctx),
   };
 }
 

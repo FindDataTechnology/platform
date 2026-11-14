@@ -38,7 +38,7 @@ const { createFleetRoutes } = await import("../server/routes/fleets.js");
 const { registerFleetArchitectRoutes } = await import("../server/fleet-architect.js");
 const { registerAuth, runnerFleetGate, FLEET_BRIDGE_PATHS } = await import("../server/auth.js");
 const { fleetBridgeMcpRows, FLEET_BRIDGE_SERVERS } = await import("../agent-runner/fleet-bridge-rows.js");
-const { startRunnerFleetBridge, fleetBridgeStatusPath } = await import("../agent-runner/fleet-bridge.js");
+const { startRunnerFleetBridge, probeRunnerFleetBridge, fleetBridgeStatusPath } = await import("../agent-runner/fleet-bridge.js");
 
 await initDb();
 await chatHistory.initChatHistory();
@@ -336,6 +336,43 @@ test("rows: the runner composes them at BOTH composition sites", () => {
   );
 });
 
+// ── 4.4 the owner coordinate ────────────────────────────────────────────────
+//
+// The owner is the ONE coordinate these rows carry, and the reason is not
+// attribution but reachability: the gateway fronts every cell, a cell answers
+// only with its own owner's fleets, so "who" IS "which cell". `fleet_list` has
+// an empty inputSchema, so there is no turn token to reverse-resolve — without
+// this header the read face has no destination at all.
+
+test("rows: the owner rides as a header, and only when one is known", () => {
+  const withOwner = fleetBridgeMcpRows("http://127.0.0.1:12345", { token: "tok", owner: " Owner-A@Example.COM " });
+  for (const row of withOwner) {
+    assert.equal(row.config.headers["x-fleet-bridge-owner"], "owner-a@example.com");
+    // Still not a member/persona identity: the owner names the CELL, the turn
+    // token names the post inside it.
+    for (const key of Object.keys(row.config.headers)) {
+      assert.doesNotMatch(key, /fleet-id|member|persona/i, `identity-shaped header ${key}`);
+    }
+  }
+  const noOwner = fleetBridgeMcpRows("http://127.0.0.1:12345", { token: "tok" });
+  assert.equal(
+    noOwner[0].config.headers["x-fleet-bridge-owner"],
+    undefined,
+    "未知 owner 时不许写一个默认值——那正是借名的开始",
+  );
+});
+
+test("rows: a shared pack patch names an owner only when every member agrees", () => {
+  const src = fs.readFileSync(new URL("../agent-runner/manager.js", import.meta.url), "utf8");
+  // Mixed owners must degrade to "" (the door then answers 400) rather than
+  // pick one member's name for everybody.
+  assert.match(src, /#podFleetOwner\(members\)/, "共享 patch 的 owner 必须由全体成员取交集");
+  assert.match(src, /owners\.size > 1/, "混合 owner 必须有显式分支");
+  assert.match(src, /#fleetOwnerOf\(descriptor\)/, "单 agent 路径按它自己的部署者取 owner");
+  // One derivation for two lanes: the same helper the input-request mount uses.
+  assert.match(src, /inputRequestOwnerOf\(descriptor, this\.config\)/, "owner 只能有一个来源");
+});
+
 // ── boot probe + status file (design 1.3) ───────────────────────────────────
 
 test("boot: no config is inert and recorded as such", async () => {
@@ -345,6 +382,48 @@ test("boot: no config is inert and recorded as such", async () => {
   assert.equal(out.status.state, "off");
   const recorded = JSON.parse(fs.readFileSync(fleetBridgeStatusPath(home), "utf8"));
   assert.equal(recorded.state, "off");
+});
+
+test("boot: a bearer-valid but owner-less door counts as alive (4.3 contract)", async () => {
+  // The boot probe runs before any agent is composed, so it has no owner to
+  // send. The gateway door answers `400 x-fleet-owner is required` once the
+  // token checked out — that 400 IS the proof the probe is for. Reading it as
+  // failure would leave every healthy pod at state:"missing" (and it did, in
+  // the shape of "the token must be wrong": two hours on 2026-11-14).
+  const home = fs.mkdtempSync(path.join(tmpRoot, "home-ownerless-"));
+  const out = await startRunnerFleetBridge({
+    url: "http://platform.invalid",
+    token: "t",
+    homeRoot: home,
+    log: { log() {}, warn() {} },
+    fetchImpl: async () => ({
+      ok: false,
+      status: 400,
+      json: async () => ({ error: "x-fleet-owner is required" }),
+    }),
+  });
+  assert.equal(out.status.state, "ok", "门活着就该给 origin，否则桥永远不接线");
+  assert.ok(out.origin, "probe passed ⇒ rows may be composed");
+  await out.host?.stop?.().catch?.(() => {});
+});
+
+test("probe: 401/503 仍然是失败（判据不能宽到把坏钥当活着）", async () => {
+  const cases = [
+    { status: 401, error: "Authentication required" },
+    { status: 503, error: "runner fleet bridge not configured" },
+    { status: 400, error: "something else entirely" },
+  ];
+  for (const c of cases) {
+    await assert.rejects(
+      probeRunnerFleetBridge({
+        url: "http://platform.invalid",
+        token: "t",
+        fetchImpl: async () => ({ ok: false, status: c.status, json: async () => ({ error: c.error }) }),
+      }),
+      new RegExp(String(c.status)),
+      `${c.status} ${c.error} 必须判失败`,
+    );
+  }
 });
 
 test("boot: a failing probe yields NO origin and a judgeable status", async () => {
@@ -376,7 +455,15 @@ test("wiring: a header-borne mount reaches the platform call, and reserved keys 
 
   const seen = [];
   const platform = createServer((req, res) => {
-    seen.push({ url: req.url, auth: req.headers.authorization ?? null, body: null });
+    seen.push({
+      url: req.url,
+      auth: req.headers.authorization ?? null,
+      // 4.4: the owner is what the gateway door routes on — record it or the
+      // three-hop wiring for it is untested (the earlier suite was green while
+      // the production entry point was unreachable, and this is the same shape).
+      owner: req.headers["x-fleet-owner"] ?? null,
+      body: null,
+    });
     const chunks = [];
     req.on("data", (c) => chunks.push(c));
     req.on("end", () => {
@@ -439,13 +526,22 @@ test("wiring: a header-borne mount reaches the platform call, and reserved keys 
     await host.start();
 
     // ① runner 形态：只有 mount + bearer，没有任何身份 header —— rows 就是这个形状。
-    runnerShaped = await connect({ "x-fleet-bridge-base": base, "x-fleet-bridge-token": "tok-wiring" });
+    runnerShaped = await connect({
+      "x-fleet-bridge-base": base,
+      "x-fleet-bridge-token": "tok-wiring",
+      "x-fleet-bridge-owner": "Owner-A@Example.COM",
+    });
     const out = await runnerShaped.callTool({ name: "report_status", arguments: { ...forgedArgs } });
     assert.ok(!out.isError, JSON.stringify(out).slice(0, 200));
 
     assert.equal(seen.length, 1, "exactly one platform call");
     assert.equal(seen[0].url, "/api/runner-fleet/fleets/report", "mounted path, not the cell's own");
     assert.equal(seen[0].auth, "Bearer tok-wiring", "the runner bearer rides the request");
+    assert.equal(
+      seen[0].owner,
+      "owner-a@example.com",
+      "the owner rides row header → host → child and lands normalized on the platform call",
+    );
     const sent = JSON.parse(seen[0].body);
     assert.equal(sent.turnToken, "tk_wiring", "the turn token rides the body untouched");
     assert.equal(sent.__fleetBridge, undefined, "a forged reserved key never reaches the handler");
@@ -469,6 +565,7 @@ test("wiring: a header-borne mount reaches the platform call, and reserved keys 
     assert.ok(!out2.isError, JSON.stringify(out2).slice(0, 200));
 
     assert.equal(seen.length, 2);
+    assert.equal(seen[1].owner, null, "cell lane 不带头——它按环回直连，字节上与改动前一致");
     const sent2 = JSON.parse(seen[1].body);
     assert.deepEqual(
       sent2.selfIdentity,
