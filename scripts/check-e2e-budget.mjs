@@ -26,6 +26,14 @@
 // with every preset test green. `describeRuntimeBusy()` is what named it; keep
 // that log line when trimming anything here.
 //
+// delegation.spec.js came OFF the list on the same evidence: it was the spec
+// whose failed turn leaked, so its own second test waited behind the first one's
+// stuck collector. After the release-on-failure fix: full lane 715/3 with both
+// its tests green, then three consecutive runs of the whole blackout cluster
+// (delegation + focus-overlay + onboarding + pack-agent-scoping +
+// session-solution) at 29/29 — 4.8m, 4.8m, 5.9m. If it goes red again, read
+// `describeRuntimeBusy()` first; the retry budgets are rarely the answer.
+//
 // The 3 left in run seven: auth-catalog ×2 (in this list) and
 // resources-binding:265, which is green 7/7 standalone — a 5-second cron that a
 // loaded host does not fire inside the 30s window, i.e. load, not a regression.
@@ -93,7 +101,6 @@ const baseName = (file) => String(file ?? "").split("/").pop();
 const KNOWN_FLAKY = new Set([
   "auth-catalog.spec.js", // spawns its own server; 12/12 three times standalone 2026-11-13
   "copilot-dock.spec.js",
-  "delegation.spec.js",
   "fleet-ops-canvas.spec.js", // canvas paint/embed frames: green 4× standalone 2026-11-13
   "fleets.spec.js", // already named as flaky in ci.yml ("session-open, fleets pass on retry")
   "onboarding.spec.js",
