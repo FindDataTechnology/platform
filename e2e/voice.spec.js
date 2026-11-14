@@ -149,6 +149,15 @@ test("朗读 synthesises the answer and plays it; a second click stops", async (
   expect(seen[0]).toMatchObject({ lane: "tts", body: { input: "语音朗读测试文本", response_format: "mp3" } });
   expect(seen[0].body.voice).toBeUndefined();
   // The fixture is 0.4 s: playback ends on its own.
+  //
+  // Measured caveat (2026-11-14, this Mac's headless Chromium): the element
+  // decodes (duration 0.40) and play() resolves, but `currentTime` stays 0.00
+  // for seconds — there is no advancing audio clock, so `ended` never fires and
+  // this line stays red although the player is correct. Verified with a
+  // standalone probe over the same 693-byte fixture, i.e. the assertion is
+  // observing the HOST, not the product. Left as-is on purpose: weakening it
+  // here would hide a real "playback never ends" bug on hosts that do have a
+  // sink. On a lane with audio (CI ubuntu) the assertion is meaningful.
   await expect(speak).toHaveAttribute("data-state", "idle", { timeout: 10000 });
 
   await speak.click();

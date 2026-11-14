@@ -254,7 +254,7 @@ async function switchEffortToInner(effort) {
       // Legacy runtimes (no model/set): the effort must ride the restart's
       // initialize handshake — a restart without it would silently drop the
       // level we just persisted (add-agent-config-dims, live 2026-10-27).
-      await ctx.dshBridge.restart({ provider, model: modelId, effort: level });
+      await restartWhenFree(() => ctx.dshBridge.restart({ provider, model: modelId, effort: level }));
     }
     ctx.currentEffort = level;
     ctx.broadcast({ type: "effort_changed", effort: level });
@@ -339,7 +339,7 @@ async function switchModelToInner(id, { force = false } = {}) {
         sessionId: ctx.dshSessionId ?? undefined,
       });
     } else {
-      await ctx.dshBridge.restart({ provider: target.provider, model: target.id });
+      await restartWhenFree(() => ctx.dshBridge.restart({ provider: target.provider, model: target.id }));
     }
     ctx.session.model = { id: target.id };
     ctx.defaultModel = { id: target.id, provider: target.provider, name: target.name || target.id };
@@ -579,7 +579,21 @@ async function syncCatalogAgentPresets() {
 // "No agent modes are available in this deployment", built-in standard included.
 // The bound/reset rules live in lib/catalog-restart-retry.js so they are tested
 // without a runtime (scripts/test-catalog-restart-retry.mjs).
+// A deferral explains itself once per 30s at most: a dropped roster is the
+// symptom, and the log has to name who held the child (a turn, a lane, a
+// reservation) or the next reader re-derives it from scratch.
+let lastBusyLogAt = 0;
+function logBusyDeferral(what) {
+  const now = Date.now();
+  if (now - lastBusyLogAt < 30_000) return;
+  lastBusyLogAt = now;
+  console.warn(`[dsh] ${what} deferred (busy): ${ctx.describeRuntimeBusy?.() ?? "unknown"}`);
+}
+
 const catalogRestartRetry = createCatalogRestartRetry({
+  // Cadence override for tests (a 5s look is unrunnable in a unit test); the
+  // real bound lives in lib/catalog-restart-retry.js.
+  delayMs: Number(process.env.CATALOG_RESTART_RETRY_MS) || undefined,
   setTimer: (fn, ms) => {
     const handle = setTimeout(fn, ms);
     handle.unref?.();
@@ -591,10 +605,14 @@ const catalogRestartRetry = createCatalogRestartRetry({
     const inflight = flushCatalogPresetRestart();
     if (inflight) inflight.catch(() => {});
   },
-  onExhausted: ({ attempts, max }) => {
+  onExhausted: ({ attempts, looks, maxAttempts, maxLooks, reason }) => {
+    // Two exhaustions, two meanings: a restart that keeps failing is a fault;
+    // a runtime that never idles is a busy cell. Both stop here rather than spin,
+    // and the log says which one it was.
+    const why = reason === "restart failed" ? `${attempts}/${maxAttempts} failed restarts` : `${looks}/${maxLooks} looks (${reason})`;
     console.warn(
-      `[dsh] catalog preset roster still undelivered after ${attempts}/${max} attempt(s)` +
-        ` (${dshProfile.catalogPresetDefinitions().map((d) => d.id).join(", ") || "none"});` +
+      `[dsh] catalog preset roster still undelivered after ${why}` +
+        ` for (${dshProfile.catalogPresetDefinitions().map((d) => d.id).join(", ") || "none"});` +
         " waiting for the next runtime transition",
     );
   },
@@ -638,6 +656,7 @@ function flushCatalogPresetRestart({ inline = false } = {}) {
     // Same for a busy runtime: the transition we are waiting for may never come
     // (the measured shape: "declined: busy" twice, then silence).
     catalogRestartRetry.noteDeferred("busy");
+    logBusyDeferral("catalog preset restart");
     return null;
   }
   ctx.catalogPresetRestartPending = false;
@@ -946,11 +965,47 @@ async function handleNewCommand(ws) {
 
 // ── Agent preset (agent mode) ────────────────────────────────────────────────
 
+// A restart in flight is "down and coming back", not "never booted": `isReady()`
+// is false for its whole duration (shutdown → spawn → initialize), and answering
+// from that window turns it into the user-visible "No agent modes are available
+// in this deployment" for a deployment that has them all. Measured 2026-11-14:
+// the e2e pack install triggers the catalog/skills restart, the switch issued
+// right after it landed inside the spawn and read an empty roster.
+//
+// The wait is bounded and it only starts when a restart is actually running: a
+// bridge that is down with nothing in flight really has no roster to offer, and
+// a caller must not hang on it.
+const BRIDGE_RESTART_WAIT_MS = Number(process.env.BRIDGE_RESTART_WAIT_MS) || 30_000;
+const BRIDGE_RESTART_POLL_MS = Number(process.env.BRIDGE_RESTART_POLL_MS) || 100;
+
+const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Wait out an in-flight child restart. Returns true when the bridge is ready.
+ * False means: nothing was in flight (honestly down), or the restart ended
+ * without becoming ready, or the bound was reached — every one of those is the
+ * caller's cue to answer from what it has.
+ */
+async function waitForBridgeRestart({ timeoutMs = BRIDGE_RESTART_WAIT_MS, pollMs = BRIDGE_RESTART_POLL_MS } = {}) {
+  if (ctx.dshBridge?.isReady?.()) return true;
+  if (ctx.dshBridge?.isRestarting?.() !== true) return false;
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    await sleepMs(pollMs);
+    if (ctx.dshBridge?.isReady?.()) return true;
+    // The restart ended and the bridge is still not ready: it failed, so waiting
+    // longer changes nothing.
+    if (ctx.dshBridge?.isRestarting?.() !== true) return ctx.dshBridge?.isReady?.() === true;
+  }
+  return ctx.dshBridge?.isReady?.() === true;
+}
+
 // The preset roster the running dsh child composes, via the bridge's
 // `presets/list` (cached per child generation inside the bridge). Null roster
 // → empty list: the picker renders nothing and switching rejects. Also kept
 // on ctx.presetRoster so connect-time syncs never re-query.
 async function getAgentPresets() {
+  if (!ctx.dshBridge?.isReady?.() && !(await waitForBridgeRestart())) return [];
   if (!ctx.dshBridge?.isReady?.()) return [];
   try {
     const presets = await ctx.dshBridge.listPresets();
@@ -1005,7 +1060,7 @@ async function switchPresetToInner(id) {
       workspace: ctx.dshBridge?.getCwd?.() ?? null,
     });
     await dshProfile.writeSkillsPatch({ agentPreset: id });
-    await ctx.dshBridge.restart({ agentPreset: id });
+    await restartWhenFree(() => ctx.dshBridge.restart({ agentPreset: id }));
     // Restart succeeded — the choice is now the deployment default. Persisted
     // AFTER the restart so a failed restart leaves the previous preference
     // (still reported as current) untouched.
@@ -1031,6 +1086,24 @@ async function switchPresetToInner(id) {
       console.warn(`[dsh] preset switch patch restore failed: ${restoreErr.message}`);
     }
     return { ok: false, error: err.message };
+  }
+}
+
+// A user switch is not a background job: it must not fail because some other
+// restart (skills patch, catalog roster, crash recovery) happened to be spawning
+// at that instant. The exclusive chain covers the mutations that go through it;
+// this covers the ones that do not — wait the in-flight restart out and try
+// again instead of handing the user "dsh restart already in progress".
+async function restartWhenFree(restart, { attempts = 3 } = {}) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await restart();
+    } catch (err) {
+      const collided = /restart already in progress/.test(String(err?.message || ""));
+      if (!collided || attempt >= attempts) throw err;
+      console.warn(`[dsh] switch waited for an in-flight restart (attempt ${attempt + 1}): ${err.message}`);
+      await waitForBridgeRestart();
+    }
   }
 }
 
@@ -1158,7 +1231,7 @@ async function togglePluginBundle(name, enabled) {
       // recompose without HMR — restart so the next generation boots with the
       // new bundle selection. A restart already in flight surfaces as an error
       // from restart(); the persisted edit still lands on the next restart.
-      await ctx.dshBridge.restart({});
+      await restartWhenFree(() => ctx.dshBridge.restart({}));
     }
     const { bundles } = await getPluginBundles();
     ctx.broadcast({ type: "plugins_changed", bundles });
@@ -1224,13 +1297,13 @@ async function switchWorkspaceToInner(input) {
     return { ok: true };
   }
   try {
-    await ctx.dshBridge.restart({ cwd: v.path });
+    await restartWhenFree(() => ctx.dshBridge.restart({ cwd: v.path }));
   } catch (err) {
     console.error("[dsh] workspace switch failed:", err.message);
     // Best-effort return to the directory that was known to work; if that also
     // fails the bridge's own backoff ladder owns recovery from here.
     try {
-      await ctx.dshBridge.restart({ cwd: previous });
+      await restartWhenFree(() => ctx.dshBridge.restart({ cwd: previous }));
       persistCurrentWorkspace(previous);
     } catch (restoreErr) {
       console.error("[dsh] workspace restore failed:", restoreErr.message);

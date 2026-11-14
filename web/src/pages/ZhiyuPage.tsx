@@ -93,16 +93,22 @@ export function ZhiyuPage() {
     }
   }, []);
 
-  useEffect(() => {
-    void refresh();
-  }, [refresh]);
-
   // Viewing this page clears the user's unread lane (openspec:
-  // polish-web-surfaces, zhiyu-room 通知与触达). The fresh count is broadcast so
-  // the nav badge clears at once — not on the sidebar's next 60s poll.
+  // polish-web-surfaces, zhiyu-room 通知与触达), and the fresh count is broadcast
+  // so the nav badge clears at once — not on the sidebar's next 60s poll.
+  //
+  // ORDER IS THE FEATURE (measured 2026-11-14, e2e zhiyu-unread-badge:21 red in
+  // three full runs, green standalone with 5.5s to spare): these used to be two
+  // independent mount effects, so the read-all POST could land BEFORE the list
+  // GET. A read-all marks the lane read, so the GET that followed answered with
+  // no notifications and the page rendered empty — you open 知遇 to read the
+  // notices and they are already gone. Fetch first, mark read after; the badge
+  // still clears in the same tick as before because the broadcast follows.
   useEffect(() => {
     let alive = true;
     void (async () => {
+      await refresh();
+      if (!alive) return;
       try {
         const out = await jcall<{ unread: number }>("POST", "/api/zhiyu/notifications/read-all");
         if (alive) {
@@ -115,7 +121,7 @@ export function ZhiyuPage() {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [refresh]);
 
   const create = async () => {
     setBusy(true);

@@ -73,7 +73,19 @@ export function doorsForManifest(doc) {
     customerKey,
     ownTracks,
     assertion: assertionDeclared
-      ? { jitPolicy, tracks: memberTracks, enforced: memberTracks.some(isEnforced) }
+      ? {
+          jitPolicy,
+          tracks: memberTracks,
+          // 「有没有一条 member-assertion 轨」与「这扇门开没开」是两件事：
+          // 一条 `logto-jwt` 轨说的是"本线自己做成员级鉴权"，而门 A 说的是
+          // "接受平台代为断言成员"，后者**只由 `identity.jit_policy` 表态**。
+          // 把前者当后者，会把「本线明确拒绝代做」读成「代做已开启」——
+          // 2026-11-14 实测：`fd-find-data-business-mcp` 的 `jit_policy=off`、
+          // 它的 member 轨没写 `enforced`（缺省按 `!== false` 算生效），于是
+          // `/api/connections` 的 `memberAssertion.enabled=true`，设置页把那块
+          // 画成已开启。声明可以来自轨，**生效必须同时满足 jit_policy 非 off**。
+          enforced: jitPolicy !== "off" && memberTracks.some(isEnforced),
+        }
       : null,
     // 这条线是否"能被单独消费而不绑平台"：有 fallback 且 enforced 的轨即可。
     standalone: customerKey.concat(ownTracks).some((t) => t.fallback && t.enforced),

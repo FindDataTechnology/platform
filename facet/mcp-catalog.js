@@ -92,6 +92,23 @@ export function registerFacetMcpRoutes(app, {
           endpoint: e.configTemplate?.url ?? "",
           requiredGroups: Array.isArray(e.groups) ? e.groups : [],
         };
+        // converge-line-identity-and-keys 5.3/8.4: carry **which stored credential**
+        // this server needs. Without it the per-line declaration chain dies here —
+        // the registry already exposes `metadata.credential_ref` (registry-bridge
+        // maps it to `credentialRef`, and `mapFacetServer` reads
+        // `r.credentialRef ?? r.metadata?.credentialRef`), but this card projection
+        // dropped the field, so `credentialRefForEntry()` fell through to the ONE
+        // shared `registry` ref for every line. Measured 2026-11-14: 28 market
+        // entries, **0** carrying any credential declaration; 21 lines behind a
+        // single gateway credential; and a hardcoded `WIRE_LINE_SERVERS` set in
+        // credential-refs.js standing in for the declaration that never arrived.
+        //
+        // Absent ⇒ no key at all, so an entry declaring nothing keeps the
+        // byte-identical five-field card (same convention as the annotation
+        // overlay below, and the assertion that pins the default shape).
+        if (typeof e.credentialRef === "string" && e.credentialRef) {
+          row.credentialRef = e.credentialRef;
+        }
         const ann = projected(e.annotations, locale);
         if (ann) row.annotation = ann;
         if (full && e.annotations) row.annotations = e.annotations;

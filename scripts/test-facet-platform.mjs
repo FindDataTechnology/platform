@@ -236,6 +236,54 @@ test("2.5 facet proxy: forwards method/body with identity stamp; 502 when facet 
 
 // ── S2.1 MCP catalog cards ───────────────────────────────────────────────────
 
+test("S2 mcp-catalog: 凭据声明只在声明过时随卡片出（converge-line-identity-and-keys 5.3/8.4）", async () => {
+  // 这条钉的是**中段丢字段**：注册表已经把每台 server 要哪把凭据写在
+  // `metadata.credential_ref` 上（registry-bridge 映射成 `credentialRef`），
+  // 平台侧 `credentialRefForEntry()` 也在读它——但卡片投影若只抄五个字段，
+  // 这条声明就在中途消失，于是全部条目落回同一把 `registry` 网关钥匙
+  // （2026-11-14 实测：28 条市场条目、0 条带凭据声明、21 条线共用一把）。
+  //
+  // 两半必须同时钉住：**声明过就带**（否则链路仍然是断的）、**没声明就不带**
+  // （否则公共面多出一个恒为 undefined 的键，老消费方的键集断言会红）。
+  const { registerFacetMcpRoutes } = await import("../facet/mcp-catalog.js");
+  const entries = [
+    {
+      name: "lex-ops-mcp",
+      displayName: "Lex ops",
+      description: "lex",
+      configTemplate: { url: "https://mcp.x/lex-ops-mcp/mcp" },
+      groups: [],
+      credentialRef: "lex",
+    },
+    {
+      name: "fd-quant",
+      displayName: "Quant",
+      description: "quant",
+      configTemplate: { url: "https://mcp.x/fd-quant/mcp" },
+      groups: [],
+    },
+  ];
+  const app = express();
+  registerFacetMcpRoutes(app, { resolveUser: () => null, entriesFn: () => entries });
+  const server = http.createServer(app);
+  server.listen(0);
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const body = await (await fetch(`${base}/api/mcp-catalog`)).json();
+    const lex = body.servers.find((s) => s.name === "lex-ops-mcp");
+    const quant = body.servers.find((s) => s.name === "fd-quant");
+    assert.equal(lex.credentialRef, "lex", "声明过的凭据必须随卡片出去");
+    assert.equal("credentialRef" in quant, false, "没声明就不该多出这个键");
+    assert.deepEqual(
+      Object.keys(quant).sort(),
+      ["description", "displayName", "endpoint", "name", "requiredGroups"],
+      "未声明的卡片仍是五字段形状（老键集断言不变）",
+    );
+  } finally {
+    await new Promise((r) => server.close(r));
+  }
+});
+
 test("S2 mcp-catalog: anonymous sees group-less servers only; grouped visible to members; shape is card-ready", async () => {
   const { registerFacetMcpRoutes } = await import("../facet/mcp-catalog.js");
   const entries = [

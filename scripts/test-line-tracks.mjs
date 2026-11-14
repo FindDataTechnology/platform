@@ -68,6 +68,48 @@ test("jit_policy 非 off 才算声明门 A", () => {
   assert.equal(on.assertion.enforced, false, "没有 member 轨时不算已生效");
 });
 
+test("jit_policy=off 时，一条 member 轨**不等于**门 A 开启（2026-11-14 线上实历）", () => {
+  // 这条补的是一个真实回归：`fd-find-data-business-mcp` 的清单写着
+  // `jit_policy: "off"`（明确拒绝平台代做），同时声明了一条 `member-assertion /
+  // logto-jwt` 轨（本线自己做 Logto JWT 鉴权）且**没写 `enforced`**。
+  // 旧口径把「有没有 member 轨」当成了「这扇门开没开」，加上 `isEnforced` 是
+  // `!== false`（缺省即生效），于是 `/api/connections` 报
+  // `memberAssertion.enabled = true`、设置页把门 A 画成已开启。
+  // 判据两边都要钉：**声明仍在**（轨是真的，别把它藏起来），**生效必须是假**。
+  const info = doorsForManifest({
+    ...LEX_MANIFEST,
+    line: "finddata-business",
+    identity: { ...LEX_MANIFEST.identity, jit_policy: "off" },
+    auth_tracks: [
+      { kind: "line-native", name: "fdbiz-internal-token", fallback: true },
+      { kind: "member-assertion", name: "logto-jwt", fallback: true },
+    ],
+  });
+  assert.ok(info.assertion, "有 member 轨就该被声明出来（不许静默丢掉）");
+  assert.equal(info.assertion.jitPolicy, "off");
+  assert.equal(info.assertion.tracks.length, 1);
+  assert.equal(
+    info.assertion.enforced,
+    false,
+    "jit_policy=off ⇒ 这扇门没开，哪怕轨自己没写 enforced",
+  );
+});
+
+test("jit_policy 非 off 且 member 轨生效，门 A 才算开启", () => {
+  const info = doorsForManifest({
+    ...LEX_MANIFEST,
+    identity: { ...LEX_MANIFEST.identity, jit_policy: "consent" },
+    auth_tracks: [{ kind: "member-assertion", name: "assertion-jwt" }],
+  });
+  assert.equal(info.assertion.enforced, true, "两半都满足才生效");
+  const off = doorsForManifest({
+    ...LEX_MANIFEST,
+    identity: { ...LEX_MANIFEST.identity, jit_policy: "consent" },
+    auth_tracks: [{ kind: "member-assertion", name: "assertion-jwt", enforced: false }],
+  });
+  assert.equal(off.assertion.enforced, false, "轨显式写 enforced:false 也不能算生效");
+});
+
 test("未知 kind 被看见而不是被悄悄丢掉", () => {
   const info = doorsForManifest({
     ...LEX_MANIFEST,

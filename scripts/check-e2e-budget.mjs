@@ -4,9 +4,43 @@
 // The fast e2e lane is a shared-session, load-sensitive suite. It is NOT
 // deterministic: measured 2026-11-13 across four full runs (two CI, two local),
 // every run ended with 5-6 reds and no two runs agreed on WHICH ones —
-// focus-overlay / pack-agent-scoping / pack-usage / copilot-dock / onboarding /
-// delegation / session-open / registry-connect / plugins-supply / websearch all
-// took turns, and every one of them passes when its file runs alone.
+// pack-usage / copilot-dock / onboarding / delegation / session-open /
+// registry-connect / plugins-supply / websearch all took turns, and every one of
+// them passes when its file runs alone.
+//
+// 2026-11-14: focus-overlay and pack-agent-scoping left both the list AND the
+// rotation above. Their red was not a flake at all — it was a preset roster that
+// never reached the child (fix-catalog-preset-roster-convergence: restart
+// colliding, no spawn budget, the restart window read as "no agent modes",
+// declines eating the failure budget, a dropped initializeTimeoutMs, and no way
+// to name who held the child).
+//
+// The last hole was outside that change and worth naming here because it decided
+// a dozen reds: a DELEGATION turn whose prompt failed left its collector in
+// `sessionCollectors` + `taskTurnRegistry` for the full 10-minute turn timeout,
+// and both are inputs to `runtimeBusy()` — so the whole cell counted as busy and
+// every deferred restart (MCP patch, credential, catalog roster) was blocked.
+// Runs measured before/after that one catch-block fix, same tree, same suite:
+// 9 red / 693 green / 33.9m (focus-overlay, pack-agent-scoping, onboarding and
+// both session-solution tests inside the blackout) → 3 red / 715 green / 27.9m
+// with every preset test green. `describeRuntimeBusy()` is what named it; keep
+// that log line when trimming anything here.
+//
+// delegation.spec.js came OFF the list on the same evidence: it was the spec
+// whose failed turn leaked, so its own second test waited behind the first one's
+// stuck collector. After the release-on-failure fix: full lane 715/3 with both
+// its tests green, then three consecutive runs of the whole blackout cluster
+// (delegation + focus-overlay + onboarding + pack-agent-scoping +
+// session-solution) at 29/29 — 4.8m, 4.8m, 5.9m. If it goes red again, read
+// `describeRuntimeBusy()` first; the retry budgets are rarely the answer.
+//
+// The 3 left in run seven: auth-catalog ×2 (in this list) and
+// resources-binding:265, which is green 7/7 standalone — a 5-second cron that a
+// loaded host does not fire inside the 30s window, i.e. load, not a regression.
+// voice:152 stays OUT of this list on purpose: it fails standalone (the speak
+// button reads "playing" 10s after a 0.4s fixture) because this host's headless
+// Chromium has no advancing audio clock — a real environment limit, documented
+// at the assertion, not a flake to be blessed.
 //
 // A gate that is red every run carries no information: the red you must not
 // ignore looks exactly like the five you must. So this step keeps the lane
@@ -59,15 +93,17 @@ const FLAKE_BUDGET = 10;
 // on a clean band and says nothing about regressions. Normalise to basenames.
 const baseName = (file) => String(file ?? "").split("/").pop();
 
+// Removed 2026-11-14 (fix-catalog-preset-roster-convergence 4.2): the roster
+// these two waited 90s for now converges. Evidence — full fast lane 713 passed /
+// 3 failed with both files GREEN (`/tmp/full-run-5.log`), and the narrowed pair
+// `delegation + focus-overlay` 8/8 while the delegation turn was live. They go
+// back on this list only with a fresh round of evidence, never as a default.
 const KNOWN_FLAKY = new Set([
   "auth-catalog.spec.js", // spawns its own server; 12/12 three times standalone 2026-11-13
   "copilot-dock.spec.js",
-  "delegation.spec.js",
   "fleet-ops-canvas.spec.js", // canvas paint/embed frames: green 4× standalone 2026-11-13
   "fleets.spec.js", // already named as flaky in ci.yml ("session-open, fleets pass on retry")
-  "focus-overlay.spec.js",
   "onboarding.spec.js",
-  "pack-agent-scoping.spec.js",
   "pack-usage.spec.js",
   "plugins-supply.spec.js",
   "session-navigation-streaming.spec.js",
