@@ -340,6 +340,18 @@ test("demo reap: idle demo cells stop and delete their data; the account cell st
 
   const demoDir = path.join(dataRoot, userIdFor(decode(demoAToken).email));
   const aliceDir = path.join(dataRoot, userIdFor("alice@corp.com"));
+  // Bring the demo cell up by THIS case's own action instead of inheriting the
+  // previous case's cell. The idle reaper (MP_DEMO_IDLE_SECS=3, polled every 5s)
+  // can stop and delete the previous case's demo cell between the two tests, and
+  // this case touches nothing demo-side before checking the directory. Measured
+  // 2026-11-14: one shard run failed here after 240ms — too fast to be either
+  // bounded wait below, so it was this assert with the directory already gone —
+  // while 12 standalone runs of the same file passed. The mechanism above is
+  // inferred from that timing (the assertion text was not captured); the
+  // guarantee is unchanged: a live demo cell must have a data root, and the reap
+  // below must delete it.
+  assert.equal((await bearer(demoAToken)).status, 200, "the demo cell is up for this case");
+  for (let i = 0; i < 20 && !existsSync(demoDir); i++) await new Promise((r) => setTimeout(r, 100));
   assert.ok(existsSync(demoDir), "the demo cell's data root exists while running");
 
   // MP_DEMO_IDLE_SECS=3 and the reaper polls every 5s — poll status until the
