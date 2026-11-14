@@ -80,13 +80,40 @@ export const FLEET_TURN_TOKEN_ARG = "turn_token";
 // child appends `/fleets/...` or `/architect/...`.
 export const FLEET_BRIDGE_ARG = "__fleetBridge";
 
+// The owner coordinate (add-fleet-bridge-endpoint-for-agent-runner 4.4).
+//
+// Why the owner must ride along and cannot be derived: a cell answers with ITS
+// OWN owner's fleets (server/fleet-architect.js resolves `ctx.cellUserEmail`),
+// and the gateway fronts many cells — so "which cell" is exactly "which owner".
+// `fleet_list`'s inputSchema is an empty object, so there is no per-call token
+// to reverse-resolve; the caller has to name it.
+//
+// Same road as base/token: the runner row carries `x-fleet-bridge-owner` to its
+// satellite, the host injects it here per request, and the child forwards it as
+// `x-fleet-owner` to the gateway door. A model that puts `__fleetBridge` in its
+// own arguments gets it stripped before the host writes the real one back.
+export const FLEET_OWNER_HEADER = "x-fleet-owner";
+
 export function fleetBridgeFrom(args) {
   const raw = args?.[FLEET_BRIDGE_ARG];
   if (!raw || typeof raw !== "object") return null;
   const base = typeof raw.base === "string" ? raw.base.trim().replace(/\/+$/, "") : "";
   if (!base) return null;
   const token = typeof raw.token === "string" ? raw.token.trim() : "";
-  return { base, token };
+  const owner = typeof raw.owner === "string" ? raw.owner.trim().toLowerCase() : "";
+  return { base, token, owner };
+}
+
+/** Outbound headers for a bridged call. One place for both children
+ *  (fleet-mcp / fleet-architect): a second inlined copy is how "the owner is
+ *  sent on one face and forgotten on the other" happens, and that failure looks
+ *  exactly like a working install until the read face answers 400. */
+export function bridgeHeaders(ctx) {
+  if (!ctx) return {};
+  return {
+    ...(ctx.token ? { authorization: `Bearer ${ctx.token}` } : {}),
+    ...(ctx.owner ? { [FLEET_OWNER_HEADER]: ctx.owner } : {}),
+  };
 }
 
 

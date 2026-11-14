@@ -34,6 +34,7 @@ import { rm } from "node:fs/promises";
 import { forwardedHeaders, machineHeaders, proxyHttp, proxyUpgrade } from "./proxy.js";
 import { decideMandateDoor, MANDATE_OWNER_HEADER, MANDATE_VERDICT_PATH } from "./mandate-door.js";
 import { decideInputRequestDoor, INPUT_REQUEST_MCP_PATH, INPUT_REQUEST_OWNER_HEADER } from "./input-request-door.js";
+import { decideRunnerFleetDoor, FLEET_OWNER_HEADER, RUNNER_FLEET_PATH_RE } from "./runner-fleet-door.js";
 import { registerLineExchange } from "./line-token-exchange.js";
 import { registerLineProxy, manifestUpstreamResolver } from "./line-proxy.js";
 import { loadManifests } from "../server/lib/line-tracks.js";
@@ -1307,6 +1308,56 @@ app.all(/^\/api\/bots\/relay\//, async (req, res) => {
     console.error(`[gateway] relay cell start failed for ${ownerEmail}: ${err.message}`);
     res.status(503).json({ error: "relay owner workspace failed to start" });
   }
+});
+
+// ── Runner-fleet machine door: the bridge reaches the owner's cell ──────────
+// add-fleet-bridge-endpoint-for-agent-runner 4.3. Same wall as the input-request
+// and bot-relay lanes: the cell's `runnerFleetGate` sits BEHIND this process, so
+// a bearer-authenticated runner never reached it — the catch-all answered 401
+// with the identical body, and two hours went into comparing a token that
+// matched byte for byte.
+//
+// The coordinate this door adds is the owner, not a fleet: a cell resolves the
+// fleet owner from its own `ctx.cellUserEmail` (server/fleet-architect.js), so
+// the only decision here is WHICH cell. The runner's row carries the owner
+// (`x-fleet-bridge-owner` → satellite host → `x-fleet-owner` on this request),
+// and the child reads it from a per-request argument the model cannot forge.
+//
+// No body parser and no identity headers: proxyHttp streams both directions
+// (an MCP streamable-HTTP reply is text/event-stream), and `machineHeaders`
+// deliberately drops `x-forwarded-email` — the cell's gate refuses a request
+// that carries BOTH a bearer and proxied user identity.
+const RUNNER_FLEET_BRIDGE_TOKEN = String(process.env.FLEET_RUNNER_BRIDGE_TOKEN || "");
+
+app.all(RUNNER_FLEET_PATH_RE, async (req, res) => {
+  const verdict = decideRunnerFleetDoor({
+    configuredToken: RUNNER_FLEET_BRIDGE_TOKEN,
+    authorization: req.headers.authorization,
+    ownerHeader: req.headers[FLEET_OWNER_HEADER],
+    runningCells: registry.status(),
+  });
+  if (verdict.status !== 200) {
+    // Codes and bodies mirror server/auth.js `runnerFleetGate` so a caller
+    // cannot tell which side refused — one contract, two mounts.
+    return res.status(verdict.status).json({ error: verdict.error });
+  }
+  let cell = verdict.cell;
+  if (!cell) {
+    // A cold cell is not a refusal (webhook/bot-relay rule): start the owner's
+    // cell rather than failing a machine read just because nobody has typed in
+    // a while. `ensure` is idempotent and never targets another owner.
+    try {
+      cell = await registry.ensure({ email: verdict.owner, groups: [] });
+    } catch (err) {
+      console.error(`[gateway] runner-fleet cell start failed for ${verdict.owner}: ${err.message}`);
+      return res.status(503).json({ error: "runner fleet bridge: owner workspace failed to start" });
+    }
+  }
+  proxyHttp(req, res, {
+    host: "127.0.0.1",
+    port: cell.port,
+    headers: machineHeaders(req, SECRET),
+  });
 });
 
 // Everything else belongs to a cell.

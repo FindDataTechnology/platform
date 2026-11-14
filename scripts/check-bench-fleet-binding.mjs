@@ -4,8 +4,10 @@
 // 抓的是「**登记与实体各自成立、而它们是两支不同的舰队**」这一类静默故障。
 //
 // 2026-11-14 实况：知验台 `distribution_consumers` 里 `ontology-fleet-win` 绑的
-// `placeholder-ghost`，在平台 `fleets` 表里**根本不存在**（prod 只有
-// `..._ackgfv`/`..._p8pz18`，demo 0 行，13 张表穷举 0 命中）。而那一整套判据全绿：
+// `fleet_1700000000001_ghost1`（下文与夹具里的舰队 ID 一律是**同形状的合成值**：
+// 真值会随本文件进公开镜像仓，而它是生产实体的标识，不是可公开的证据），在平台
+// `fleets` 表里**根本不存在**（prod 只有 `..._other3`/`..._exist2`，demo 0 行，
+// 13 张表穷举 0 命中）。而那一整套判据全绿：
 // 登记成功、机器面 200、四行证据齐、strict 无红灯——因为**知验台只校验字符串**，
 // 平台只校验它自己的行，没有任何一处问过「这两边说的是同一支舰队吗」。
 //
@@ -139,7 +141,7 @@ async function selfTest() {
   // 两条绿/红路都要证：只证红的话，「判据写反」与「全程命中」长得一模一样。
   const cases = [
     { name: "绑定成立且有轮次", args: { authenticatedFleetRef: "f1", fleets: parseFleets([{ id: "f1", name: "A", iterations: 3 }]) }, want: 0 },
-    { name: "幽灵舰队（真实产库形态）", args: { authenticatedFleetRef: "placeholder-ghost", fleets: parseFleets([{ id: "fleet_1793273000315_p8pz18", name: "工单分诊" }]) }, want: 1 },
+    { name: "幽灵舰队（真实产库形态）", args: { authenticatedFleetRef: "fleet_1700000000001_ghost1", fleets: parseFleets([{ id: "fleet_1700000000002_exist2", name: "工单分诊" }]) }, want: 1 },
     { name: "存在但零轮次", args: { authenticatedFleetRef: "f1", fleets: parseFleets([{ id: "f1", name: "A" }]) }, want: 1 },
     { name: "对端没给 fleet_ref", args: { authenticatedFleetRef: "", fleets: parseFleets([{ id: "f1" }]) }, want: 2 },
     { name: "平台表为空（读错库）", args: { authenticatedFleetRef: "f1", fleets: [] }, want: 2 },
