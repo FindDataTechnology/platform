@@ -20,8 +20,8 @@
 
 ## 4. 交接
 
-- [ ] 4.1 与 `fix-handoff-to-dead-post` 同批上产（两者都是写入面拒绝，同一次滚片带上去代价最低）；上产前跑血缘闸 `node scripts/check-deploy-lineage.mjs --tag <新片>`
-- [ ] 4.2 上产后按 cell 账本复核：`source=cron` 且 `error LIKE '%Unknown agent preset%'` 不再新增（2026-11-13T03:05:45Z 那条至今是最后一条，但它属于已修的池认领缺陷，本变更不为其负责）
+- [x] 4.1 已与 `fix-handoff-to-dead-post` 同批上产（2026-11-15，镜像 `sha-433fe02`，源 `fecfbf198`）：两者都是写入面拒绝，同一次滚片带上去；出片前跑的是 `check-snapshot-base-lineage.mjs --deployed-from-pod platform`（`check-deploy-lineage.mjs` 这个名字在仓里不存在），四份核心同片、`--live` 三个能力标记全 present。
+- [x] 4.2 上产后按 cell 账本复核通过：`member_turn_events` 里 `source='cron' AND error LIKE '%Unknown agent preset%'` 全库 30 行，最后一条仍是 `2026-11-13T03:05:45.148Z`（`websearch::web_search`，属已修的池认领缺陷）；滚片时刻（`2026-11-14T20:29Z`）之后新增 **0** 行。
 - [x] 4.3 **因果订正（2026-11-15）**：账本里那 12 条 `source=cron` 的 `websearch::web_search` 失败是**池认领工具任务**造成的（worker 按工具名 spawn ⇒ 运行期报 unknown preset），已由 `eb378d6e0`（2026-11-13T03:25Z，`fix(pool): 池不再认领工具目标`）修掉且该提交在在役基线 `9fa2f7cfe` 内；提交说明点名的正是 `job_1794224747477_wjg1rw` 与「累计 8 次 / 最后 2026-11-13T03:05:44Z」，与账本末条 03:05:45Z 对得上。另 18 条 persona 类是「目标已不在 roster」的 A 类（2026-11-04T22:35–22:38 一次集中爆发，此后零）。**本变更对应的 C 类（`preset` 带 `::` 而 `tool` 缺省）产线上一条都没有** ⇒ 它是**不变量守卫**，不是事故复盘；proposal 的 Why 已按此重写
 
 ## 实测记录（2026-11-15）
