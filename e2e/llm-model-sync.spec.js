@@ -109,6 +109,12 @@ test.describe("Model sync", () => {
     await expect(deadRow).toBeVisible();
     await expect(deadRow.getByTestId("llm-status-flagged")).toHaveAttribute("data-status", "upstream_down");
 
+    // 探测年龄可见（ciyuan-roster-refresh）：刚同步完 ⇒ 不陈旧，且点名不可用条数。
+    const age = card.getByTestId("llm-discovery-age");
+    await expect(age).toBeVisible();
+    await expect(age).toHaveAttribute("data-stale", "false");
+    await expect(age).toContainText("unavailable");
+
     // The persisted record: discovery map present, roster merged, no key leak.
     const after = await findProvider(page);
     expect(after.models).toEqual(expect.arrayContaining(["e2e-dead-model", "e2e-good-model"]));

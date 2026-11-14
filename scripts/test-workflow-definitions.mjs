@@ -130,6 +130,24 @@ for (const file of files) {
   else ok(`${rel}`);
 }
 
+// ── The shard count is one fact in two places ──────────────────────────────
+// `ci.yml` declares the matrix list AND the literal the artifact-less fallback
+// checks (`--check-split 8`). They can drift silently: the fallback would then
+// verify a split nobody is running. Measured 2026-11-14 while adding that
+// fallback — the two numbers are five hundred lines apart in one file.
+{
+  const ci = parseYaml(readFileSync(path.join(WORKFLOW_DIR, "ci.yml"), "utf8"), { uniqueKeys: false });
+  const matrix = ci?.jobs?.unit?.strategy?.matrix?.shard;
+  const declared = Array.isArray(matrix) ? matrix.length : Number(matrix?.length ?? 0);
+  const scripts = JSON.stringify(ci?.jobs ?? {});
+  const used = [...scripts.matchAll(/--check-split (\d+)/g)].map((m) => Number(m[1]));
+  if (!declared) fail("ci.yml: unit matrix has no shard list");
+  else if (used.length === 0) fail("ci.yml: the coverage fallback does not call --check-split");
+  else if (used.some((n) => n !== declared)) {
+    fail(`ci.yml: --check-split ${used.join("/")} but the matrix declares ${declared} shard(s)`);
+  } else ok(`ci.yml: --check-split ${declared} matches the matrix (${declared} shards)`);
+}
+
 // ── The checker can go red (a gate nobody has seen fail is a guess) ─────────
 function checkSynthetic(name, text, expected) {
   try {
