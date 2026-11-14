@@ -509,14 +509,35 @@ function refreshNextRun(task) {
   }
 }
 
-// Interval + finite-run lifecycle (add-cron-automation-parity, design S2/S4):
-// after each completed execution count it, retire at the cap, otherwise re-arm
-// the next rule occurrence. Cron/once tasks keep their node-schedule arming and
-// simply refresh nextRun (their handles repeat by themselves).
+// Interval + finite-run lifecycle (add-cron-automation-parity, design S2/S4;
+// finite-run cap extended to cron by fix-cron-maxruns-on-recurring).
+//
+// Spec `cron-module` "Finite runs close themselves out" says a recurring task
+// with a maximum run count SHALL count completed scheduled executions and
+// transition to `completed` on reaching the cap — for ANY recurring form.
+// The old guard returned on `!task.interval`, so a cron cap was accepted at
+// creation (validateCron allows maxRuns with cron) and then never counted:
+// live 2026-11-14, job_1793545719158_u4ar00 declared maxRuns:1, had five rounds
+// in its history, and its counter still read 0. An accepted cap that is never
+// enforced is a promise the platform silently drops, so the two forms share one
+// counting path.
+//
+// Counting stays limited to tasks that DECLARE a cap: advancing `runs` on every
+// recurring task would rewrite persisted records for no reader (`saveTasks`
+// only emits maxRuns/runs when maxRuns != null anyway).
+//
+// Re-arming remains the interval path's business. A cron handle repeats by
+// itself, so calling scheduleJob here would arm a SECOND timer for one task —
+// exactly the duplicate-rhythm shape the fleet reconcile now collapses.
 function onIntervalFinished(task) {
-  if (!task || !task.interval) return;
+  if (!task) return;
+  const capped = task.maxRuns != null;
+  if (!task.interval && !capped) return;
+  // Seeding from `history` was rejected: a history row does not establish the
+  // counter's prior value, and seeding it could retire a task that never
+  // actually completed its declared rounds (see the change's 口径决定).
   task.runs = (task.runs ?? 0) + 1;
-  if (task.maxRuns != null && task.runs >= task.maxRuns) {
+  if (capped && task.runs >= task.maxRuns) {
     task.status = "completed";
     if (task.job) {
       try {
@@ -529,7 +550,8 @@ function onIntervalFinished(task) {
     task.nextRun = null;
     return;
   }
-  if (!task.paused && task.status !== "expired") scheduleJob(task);
+  // Only intervals re-arm from the rule; cron keeps its repeating handle.
+  if (task.interval && !task.paused && task.status !== "expired") scheduleJob(task);
 }
 
 async function addJob({
