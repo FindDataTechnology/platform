@@ -65,29 +65,45 @@ const files = walk(root);
 
 // ── shape ────────────────────────────────────────────────────────────────
 if (plugin) {
-  for (const field of ["name", "version", "skills"]) {
+  // `skills` is conditionally required: a package may legitimately carry none, and
+  // declaring a path to a directory that does not exist is worse than omitting it
+  // ("only declare real resources"). What must always hold is that the declaration
+  // and the disk agree — checked below in both directions.
+  for (const field of ["name", "version"]) {
     if (plugin[field] === undefined) note(`plugin.json: missing required field '${field}'`);
   }
   if (plugin.name !== undefined && (typeof plugin.name !== "string" || !plugin.name.trim())) {
     note("plugin.json: name must be a non-empty string");
   }
-  if (plugin.skills !== undefined && !Array.isArray(plugin.skills)) {
-    note("plugin.json: skills must be an array");
+  // The path form, asserted rather than assumed: a manifest that declared skills
+  // as an inline array would be rejected by any schema-validated loader, and this
+  // is the only place that would notice before a host does.
+  if (plugin.skills !== undefined && typeof plugin.skills !== "string") {
+    note("plugin.json: skills must be a path string (e.g. \"./skills\"), not an array");
+  }
+  if (typeof plugin.skills === "string" && !files.some((f) => f.startsWith("skills/"))) {
+    note(`plugin.json: declares skills at '${plugin.skills}' but no skills/ directory exists`);
   }
 }
 
 // ── skill directories ↔ declared skills ──────────────────────────────────
-const declared = Array.isArray(plugin?.skills) ? plugin.skills : [];
+// The inventory lives in the extension block, because the path form does not spell
+// it out. Without it this check would have to trust the directory listing alone and
+// could no longer tell "a skill went missing" from "a skill was never declared".
+const declared = Array.isArray(plugin?.["x-finddata"]?.skills) ? plugin["x-finddata"].skills : [];
 const declaredNames = declared.map((s) => s?.name).filter((n) => typeof n === "string");
+if (declaredNames.length === 0 && files.some((f) => f.startsWith("skills/"))) {
+  note("x-finddata.skills: empty, but skills/ contains entries — the inventory must describe them");
+}
 const onDisk = files
   .filter((f) => f.startsWith("skills/") && f.endsWith("/SKILL.md"))
   .map((f) => f.slice("skills/".length, -"/SKILL.md".length));
 
 for (const name of declaredNames) {
-  if (!onDisk.includes(name)) note(`skills/${name}/SKILL.md: declared in plugin.json but missing on disk`);
+  if (!onDisk.includes(name)) note(`skills/${name}/SKILL.md: declared in x-finddata.skills but missing on disk`);
 }
 for (const name of onDisk) {
-  if (!declaredNames.includes(name)) note(`skills/${name}/SKILL.md: on disk but not declared in plugin.json`);
+  if (!declaredNames.includes(name)) note(`skills/${name}/SKILL.md: on disk but not declared in x-finddata.skills`);
 }
 for (const stray of files.filter(
   (f) => f.startsWith("skills/") && !f.includes("/SKILL.md") && f.split("/").length === 2,

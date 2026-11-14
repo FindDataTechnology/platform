@@ -102,6 +102,15 @@ test("skill content lands byte-for-byte in its own directory", () => {
   assert.equal(files["skills/crm-desk-reception/SKILL.md"].includes(expected.trim()), true);
 });
 
+test("plugin.json declares skills as a path, not as an inline array", () => {
+  // Measured against the one manifest schema in this workspace (.zcode-plugin),
+  // and the .claude-plugin form it mirrors: `"skills": "./skills"`. An inline array
+  // is rejected by a schema-validated loader, and no test here could see that.
+  const plugin = JSON.parse(exportPackage().files["plugin.json"]);
+  assert.equal(plugin.skills, "./skills");
+  assert.ok(Array.isArray(plugin["x-finddata"].skills), "the inventory must still be readable");
+});
+
 test("the package carries plugin.json, mcp.json and the not-projected note", () => {
   const { files } = exportPackage();
   for (const required of ["plugin.json", "mcp.json", "NOT-PROJECTED.md"]) {
@@ -222,10 +231,10 @@ test("a manifest with no roles says so instead of staying silent", () => {
   assert.match(files["NOT-PROJECTED.md"], /没有声明角色/);
 });
 
-test("personas never reach plugin.json's skill list", () => {
+test("personas never reach the skill inventory", () => {
   const { files } = exportPackage();
   const plugin = JSON.parse(files["plugin.json"]);
-  for (const skill of plugin.skills) {
+  for (const skill of plugin["x-finddata"].skills) {
     assert.ok(!["desk", "clerk"].includes(skill.name), `persona '${skill.name}' leaked into skills`);
   }
   assert.ok(!Object.keys(files).some((p) => p.startsWith("presets/")), "a preset file was written");

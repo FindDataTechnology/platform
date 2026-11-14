@@ -450,15 +450,31 @@ export function toAgentPluginsPackage(ir, { dropped = [] } = {}) {
   }
   files["mcp.json"] = `${JSON.stringify({ mcpServers }, null, 2)}\n`;
 
+  // Built once: the manifest and the note must describe the same inventory.
+  const skillInventory = [...skillDirs.entries()]
+    .map(([dir, sourceName]) => ({
+      name: dir,
+      sourceName,
+      description: ir.skills.find((s) => s.name === sourceName)?.description ?? "",
+    }))
+    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+
   files["plugin.json"] = `${JSON.stringify(
     {
       name: packageName,
       version: String(ir.displayMeta?.version ?? 1),
       description: ir.displayMeta?.description ?? "",
-      skills: [...skillDirs.entries()].map(([dir, sourceName]) => {
-        const skill = ir.skills.find((s) => s.name === sourceName);
-        return { name: dir, sourceName, description: skill?.description ?? "" };
-      }),
+      // `skills` is a PATH in every manifest schema of this family (the local
+      // .zcode-plugin form, and the .claude-plugin form it mirrors): the loader
+      // walks the directory and reads each SKILL.md's own frontmatter. An inline
+      // array of objects would be rejected by any schema-validated loader, which
+      // is the one thing we cannot test here — so emit the shape that is attested
+      // rather than the one that is merely convenient.
+      //
+      // Omitted when the package carries no skills: a declared path to a directory
+      // that does not exist is a load failure, and "only declare real resources" is
+      // the rule the reference states in as many words.
+      ...(skillInventory.length > 0 ? { skills: "./skills" } : {}),
       // FindData's own bookkeeping. The format is data-only and defines none of
       // these; design D5 records the bet that a host ignores unknown keys, and
       // NOT-PROJECTED.md carries the same information in prose so the bet is
@@ -467,6 +483,10 @@ export function toAgentPluginsPackage(ir, { dropped = [] } = {}) {
         sourceFormat: "finddata-pack-projection-ir",
         packageName,
         mcpServers: reverse,
+        // The inventory the path form does not spell out: which skill names this
+        // package carries and what each was called before normalization. Kept so a
+        // reader never has to walk the tree to answer "what is in here".
+        ...(skillInventory.length > 0 ? { skills: skillInventory } : {}),
         notProjected,
         // Skill assets the host will see as runnable files. Listed so a reader of
         // the package does not have to discover them by walking the tree.
