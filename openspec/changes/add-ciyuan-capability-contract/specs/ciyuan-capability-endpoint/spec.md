@@ -1,12 +1,17 @@
 ## Purpose
 
 从**消费方**视角规定词元能力快照（`GET /v1/ciyuan/capabilities`）的可依赖语义、禁止推断与降级义务。
-生产者侧的响应形状与推导口径由 fork 仓 change `add-ciyuan-capability-endpoint` 定义，本文件只约束
-「各产品线能据此推出什么、不能推出什么」——这是六条线共用一套推理规则的前提。
+生产者侧的响应形状与推导口径由 fork 仓 change `add-ciyuan-capability-endpoint`（字段与语义）与
+`add-ciyuan-task-lane` 的 `ciyuan-capacity-pricing-visibility`（`pricing` / `capacity`）共同定义，
+本文件只约束「各产品线能据此推出什么、不能推出什么」——这是六条线共用一套推理规则的前提。
 
-> 实现归属：sub2api fork 仓（`backend/internal/lanes/capabilities.go`）——本 spec 为跨仓行为契约，
-> 审计时按文件间一致性核对：本文件与 fork 仓 `openspec/changes/add-ciyuan-capability-endpoint/specs/
-> ciyuan-capability-endpoint/spec.md` 任一侧单独改动即视为漂移。
+> 实现归属：sub2api fork 仓（`backend/internal/lanes/capabilities.go` 与
+> `backend/internal/lanes/capabilities_pricing.go`）——本 spec 为跨仓行为契约，
+> 审计时按文件间一致性核对。生产者侧的形状由 fork 仓**两个** change 定义，缺任一边都会漏字段：
+> `openspec/changes/add-ciyuan-capability-endpoint/specs/ciyuan-capability-endpoint/spec.md`
+> （serving / permitted_only / lanes / media / limits）与
+> `openspec/changes/add-ciyuan-task-lane/specs/ciyuan-capacity-pricing-visibility/spec.md`
+> （`pricing` / `capacity`）。任一侧单独改动即视为漂移。
 
 ## ADDED Requirements
 
@@ -22,6 +27,8 @@
 | `lanes.<lane>.available` | 判断该车道此刻有没有候选上游账号 | 车道上游池候选数 > 0 |
 | `media.*` | 判断该分组的图像/批量图像开关与已配置视频模型 | 认证分组快照 |
 | `limits.*` | 只用于展示「配置限额」，MUST NOT 用于计算剩余可用量 | 认证快照的限额字段 |
+| `pricing.peak` / `pricing.multiplier` / `pricing.next_offpeak_*` | 只用于「现在就发，还是等到低谷」的**建议**；`multiplier` 是**复合**倍率（分组峰率 × 上游峰谷因子），MUST NOT 当成单一上游因子去校准阈值 | 复用既有倍率函数现读现算，不缓存整窗 |
+| `capacity.*` | 只描述**该 key 近 7 天主跑的那一个模型**的观测吞吐与失败占比（`sustainable_rps` / `error_ratio` / `sample_active_minutes` / `confidence`）；样本不足时数值为 `null` | `usage_logs` 近 3 天观测，置信度按有请求的分钟数分档 |
 | `generated_at` / `probed` / `basis` | 决定这份快照的时效与可信度；`probed=false` 时 MUST NOT 据此断言上游健康 | 生产者固定声明 |
 
 #### Scenario: 用 serving 选默认模型
@@ -60,6 +67,10 @@
 4. 把 `key_quota_usd == 0` 当作零额度——必须读 `quota_unlimited`。
 5. 在 `kind == "unknown"` 上按 chat / image / video 分类分发请求——生产者刻意不猜，
    消费方若要分类 MUST 用自己的族表（如 `dsh-profile.js` 的模型元数据），并自担口径。
+6. 把 `capacity` 当**容量映射**或**硬闸门**：`capacity.model` 只有一个模型（该 key 近 7 天主跑的那个），
+   不是 `serving` 全集的映射，也没有平台维度；它 MUST NOT 参与发起前的准入判断——真实闸门在发起时。
+7. 把 `capacity.*` 的 `null` 当 `0`，或把 `pricing.multiplier` 当**结算倍率**：前者是「没观测到」
+   （此时 `confidence == "low"`），后者是 advisory 建议；实扣由请求发起后的既有计价决定，允许两者不等。
 
 #### Scenario: null 被渲染成不支持
 
@@ -70,6 +81,13 @@
 
 - **WHEN** 消费方看到 `key_quota_usd == 0`
 - **THEN** 它 MUST 先读 `quota_unlimited`；为 `true` 时 MUST 显示为「不限」
+
+#### Scenario: 观测吞吐被当成准入闸门
+
+- **WHEN** 某个 key 的 `capacity.error_ratio` 偏高（或 `sustainable_rps` 偏低）且 `confidence != "low"`
+- **THEN** 消费方 MAY 据此调整**建议**（降权、提示、推迟非紧急任务）
+- **THEN** 它 MUST NOT 据此拒绝发起请求，也 MUST NOT 把它当作 `serving` 里其它模型的容量
+  （该段只覆盖 `capacity.model` 一个模型）
 
 ### Requirement: 不可达时的降级义务
 

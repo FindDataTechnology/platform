@@ -10,6 +10,12 @@ else if (result.detail) result.detail = { ...result.detail, ...stamp };
 
 **重试之后仍然失败、且原本没有 `detail` 时，两个分支都不进**，徽记凭空消失。于是「降级重试发生过了」这件事在生产上只剩下一行 `console.warn`，而那一行**不落在平台 pod 的 stdout**（2026-11-12 实测：10 小时 12148 行日志里 `[fleets]` 0 条）。结果是这条行为**在任何可查的账上都不可验证**。
 
+**红→绿已实测（本变更随附代码与用例，尚未出片）**：在 `release/cell-session-persona` 底座上先加用例、后改代码——
+
+- 改前：`AssertionError: 重试发生过，就必须留下降级到的档位 / actual: undefined / expected: 'model-b'`，17 例 16 过 1 败；**同例里 `ctx.switches.includes("model-b")` 通过**，证明重试真的走到了下一跳，不是「压根没重试」的假红
+- 改后：17/17 绿；同族 88 个测试文件 804 例 803 过（唯一红 `test-trading-fleet-consistency.mjs` 把仓路径写死成 `/private/tmp/paas/…`，收走本改动后同样红）
+
+
 2026-11-12 生产实测（只读核查）：
 
 - 本轮「上游账号排队满（429）」类失败中，**13 条**经自动重试处理过的回合，`member_turn_events` 里 `detail` 全为 `null`、`usage_input/usage_output` 全空、`model` 全空；
@@ -49,3 +55,11 @@ else if (result.detail) result.detail = { ...result.detail, ...stamp };
 
 - **不给 12 个未声明模型的岗位配备胎**：那是配置决策（选哪个模型、预算归属），不是代码缺陷；管理面已支持 `model`/`fallback_model`，缺的是人的选择。
 - **不追求「重试过程」的完整轨迹**（每次尝试一条记录）：那会把回合表变成尝试表，代价远大于收益；本次只要「发生过降级」这一个事实可判。
+- **不动 `modelRectified` 那条分支**：spec 明文只要求「一次就 recover 时记」，保持仅成功盖章。
+
+## 落地底座（重要，实测踩过）
+
+这道降级门**只长在 `release/cell-session-persona` 上**。共享工作树当前分支 `feat/ciyuan-capability-contract` 与 release 线**不是同一条**（`git merge-base --is-ancestor gitee/release/cell-session-persona HEAD` = 否），在那条线上 `grep -c retryReason server/cron-runner.js` = **0**，而生产镜像 `sha-9aa0325` 里 = **2**。
+
+第一版测试就红在错误的底座上（「没重试当然没徽记」），看起来一样红、理由完全不同。**实施与出片必须从 release 线起手**；拿工作树分支验证会得到假红。
+

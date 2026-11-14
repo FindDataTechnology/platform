@@ -14,7 +14,7 @@
 //   node --test scripts/test-category-line-mapping.mjs
 
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import express from "express";
@@ -22,13 +22,6 @@ import http from "node:http";
 import { test } from "node:test";
 
 const tmp = mkdtempSync(path.join(tmpdir(), "cat-line-"));
-// Cleanup must not race the suite: this file has a top-level `await import(...)`
-// below, and node:test runs the root context's `after` hooks when the batch
-// registered BEFORE that await completes — so a top-level `test.after()` deleted
-// `tmp` while four later tests still needed it (`ENOENT … mkdtemp <tmp>/reg-XXXXXX`).
-// Registered on process exit instead, and `seed()` recreates the dir, so the
-// helper is order-independent either way.
-process.on("exit", () => rmSync(tmp, { recursive: true, force: true }));
 
 const {
   lineOf,
@@ -38,6 +31,17 @@ const {
   categoryLines,
   _resetCategoryLinesCache,
 } = await import("../lib/pack-category-lines.js");
+
+// Clean up on process exit, NOT through `test.after`. A file-level after hook
+// does not reliably run at the end of the file: this one, registered at module
+// top, fired in the middle of the run — right after the first async case — and
+// deleted `tmp` from under the four registry cases, which then died with
+// `ENOENT mkdtemp .../cat-line-*/reg-XXXXXX` (measured 2026-11-14: 4/10 red,
+// and the hook's own log line printed between cases 6 and 7). The file has two
+// top-level awaits, so "register it after the awaits" is guesswork about the
+// runner's scheduling; an exit handler cannot fire early. `force` keeps it
+// quiet if the directory is already gone.
+process.on("exit", () => rmSync(tmp, { recursive: true, force: true }));
 
 // ── 1. mapping lib ───────────────────────────────────────────────────────────
 
@@ -139,7 +143,6 @@ function mount(reg) {
 }
 
 function seed() {
-  mkdirSync(tmp, { recursive: true }); // re-create if an early hook removed it
   const reg = createPackRegistry({ file: path.join(mkdtempSync(path.join(tmp, "reg-")), "packs.db") });
   const ids = {};
   for (const slug of ["daas", "wire", "data", "company", "custom-xyz"]) {
