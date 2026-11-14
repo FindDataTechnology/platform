@@ -74,7 +74,7 @@ if (!PINNED_RUNTIME) {
       "       resume cases cannot run on a PATH dsh: the profile's @platform/supply-probe-bundle only\n" +
       "       resolves from the matrix tree. Install it (8s, gitignored) and re-run:\n" +
       "         (cd dsh-matrix && NODE_OPTIONS=--max-old-space-size=8192 npm ci)\n" +
-      "       (cd, not --prefix: npm 11.20.0's --prefix no longer reads the dir's own lock file)",
+      "       (cd, not --prefix: an absolute --prefix is broken on npm 11.20.0)",
   );
   process.exit(0);
 }

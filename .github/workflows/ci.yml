@@ -104,13 +104,17 @@ jobs:
           cp dsh-matrix/package.json dsh-matrix/package-lock.json "$HOME/.dsh-matrix/"
           [ -f dsh-matrix/.npmrc ] && cp dsh-matrix/.npmrc "$HOME/.dsh-matrix/" || true
           cp -r dsh-matrix/samples "$HOME/.dsh-matrix/samples"
-          # `cd`, not `--prefix` (measured 2026-11-14 on npm 11.20.0): with
-          # `npm ci --prefix <dir>` npm stops reading <dir>/package-lock.json and
-          # exits 1 with `Missing: <dir-basename>@0.0.0 from lock file`, while the
-          # same install FROM the directory succeeds (539 packages). The
-          # Dockerfile may keep its --prefix because that npm is pinned by the
-          # node image; a runner's npm floats, so this step would go red on a
-          # version bump for a reason that reads like a broken lock file.
+          # `cd`, not `--prefix` (measured 2026-11-15 on npm 11.20.0). The
+          # trigger is the ABSOLUTE path, not the directory: the same tree gives
+          #   --prefix dsh-matrix                → rc=0, added 539 packages
+          #   --prefix paas-pack/dsh-matrix      → rc=0 (relative, outside cwd)
+          #   --prefix /tmp/.../dsh-matrix       → rc=1 `Missing: dsh-matrix@0.0.0
+          #                                        from lock file`
+          # and `--prefix "$HOME/.dsh-matrix"` (absolute) is the shape this step
+          # used to have. Everything else in this repo that uses --prefix (web,
+          # app, facet/web) passes a RELATIVE path and is unaffected. A runner's
+          # npm floats, so the version that introduced this turns the step red
+          # for a reason that reads like a corrupt lock file.
           (cd "$HOME/.dsh-matrix" && NODE_OPTIONS=--max-old-space-size=8192 npm ci)
           mkdir -p "$HOME/.dsh/profiles/platform"
           cp dsh-profile-template/package.json \
@@ -325,8 +329,8 @@ jobs:
           # under npm 11 the flag makes npm ci skip every lock entry marked
           # "peer": true and the dsh rc.2 plugin closure vanishes.
           #
-          # `cd`, not `--prefix`: npm 11.20.0 no longer reads the prefix dir's
-          # lock file (see the unit job's note for the measured error).
+          # `cd`, not `--prefix`: an ABSOLUTE prefix breaks npm 11.20.0's lock
+          # lookup (see the unit job's note for the three-way measurement).
           (cd "$HOME/.dsh-matrix" && NODE_OPTIONS=--max-old-space-size=8192 npm ci)
           # The profile keeps only its scaffold files and borrows the tree —
           # exactly the image's seedHome shape, so the hundreds-of-MB closure is
