@@ -122,6 +122,30 @@ test("the correct tool-post spelling still creates a tool target", async () => {
   assert.equal(record.preset, "websearch::web_search");
 });
 
+test("the EDIT face refuses the same shape (a healthy job cannot be re-pointed into it)", async () => {
+  const job = await cron.addJob({
+    cron: "0 13 * * *",
+    prompt: "prose",
+    preset: "policy-brief",
+    sessionTitle: "edit-face",
+  });
+  assert.ok(job?.id);
+  await assert.rejects(
+    () => cron.updateJob(job.id, { preset: "websearch::web_search" }),
+    (err) => /looks like a tool reference/.test(err.message),
+    "updateJob rebinds targetType to persona with `preset` verbatim — it must ask the same question addJob asks",
+  );
+  // The record must be untouched by the rejected call.
+  const record = (await import(path.join(here, "../task-engine.js"))).getTaskRecord(job.id);
+  assert.equal(record.preset, "policy-brief");
+  assert.equal(record.targetType, "persona");
+  // The legitimate rebind to a tool post still works.
+  const rebound = await cron.updateJob(job.id, { tool: "websearch::web_search", prompt: '{"query":"x"}' });
+  assert.ok(rebound, "rebinding TO a tool post is the correct spelling and must pass");
+  const after = (await import(path.join(here, "../task-engine.js"))).getTaskRecord(job.id);
+  assert.equal(after.targetType, "tool");
+});
+
 test("ordinary ids are not swept up by the `::` rule", async () => {
   const a = await cron.addJob({ cron: "0 12 * * *", prompt: "prose", preset: "policy-brief", sessionTitle: "plain-persona" });
   assert.ok(a?.id, "a plain persona id keeps working");

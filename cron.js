@@ -514,6 +514,22 @@ function onIntervalFinished(task) {
   if (!task.paused && task.status !== "expired") scheduleJob(task);
 }
 
+// fix-cron-preset-shape: ONE predicate, used by BOTH faces that can bind a
+// target (addJob and updateJob). The edit face had the same hole — its rebind
+// branch writes `targetType: "persona"` with `preset` verbatim, so a job could
+// be created correctly and then re-pointed into the shape the executor rejects.
+// (Same class as every other "creation face validates, edit face does not" bug.)
+//
+// The predicate is `::` alone, safe by construction: runtime persona ids are
+// `[a-z0-9-]` only, so no real persona can carry it.
+function assertPresetShape({ preset, tool }) {
+  if (tool === undefined && typeof preset === "string" && preset.includes("::")) {
+    throw new Error(
+      `preset '${preset}' looks like a tool reference — pass it as \`tool\` instead; \`prompt\` is the tool's JSON arguments`,
+    );
+  }
+}
+
 async function addJob({
   cron,
   when,
@@ -613,11 +629,7 @@ async function addJob({
   //
   // The predicate is `::` alone, safe by construction: runtime persona ids are
   // `[a-z0-9-]` only (dsh-profile's roster rule), so no real persona can carry it.
-  if (!tool && typeof preset === "string" && preset.includes("::")) {
-    throw new Error(
-      `preset '${preset}' looks like a tool reference — pass it as \`tool\` instead; \`prompt\` is the tool's JSON arguments`,
-    );
-  }
+  assertPresetShape({ preset, tool });
   // Tool posts: the prompt IS the tool's arguments, so it must parse as a JSON
   // object. Rejected HERE rather than at turn time (fix-cell-turn-throughput
   // 4.1) — 2026-11-08 live had 4 tasks failing every fire with
@@ -762,6 +774,10 @@ async function updateJob(id, changes = {}) {
   if (targets.length > 1) {
     throw new Error("a task targets a preset OR a cluster OR a market agent OR a tool, not several");
   }
+
+  // Same shape rule as addJob — a rebind to a `::` preset without `tool` would
+  // otherwise rewrite a healthy job into the shape the executor rejects.
+  assertPresetShape({ preset, tool });
 
   if (cron !== undefined) task.cron = cron;
   if (when !== undefined) task.when = when;

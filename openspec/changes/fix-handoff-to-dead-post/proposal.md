@@ -36,5 +36,5 @@
 - 不受影响：`validateFleetDraft`（草稿写入面已有校验）、`reconcileFleet`（节奏暂停层不变）、工具岗运行期能力判定、派发 Guard 6 的行为
 - 风险：四处新增拒绝。被拒的调用今天 100% 失败，所以「改成立刻拒绝」不减少任何有效工作，只把失败提前并给出原因。接棒/唤醒两处多写一行 `member_turn_events`，量与它们今天写失败行的量同阶。
 - 遗留（本变更不覆盖）：
-  - `cron` 建作业把 `::` 形式的工具名写成 `preset` 而没带 `tool:` ⇒ `addJob` 归成 `persona`，执行期解析不出（产线 12 条，最近 11-13T03:05Z）。这是**写入面形状**问题，不是存活判据问题，另开 `fix-cron-preset-shape`。
+  - `cron` 建作业把 `::` 形式的工具名写成 `preset` 而没带 `tool:` ⇒ 归成 `persona`，执行期解析不出。**这是写入面形状问题，不是存活判据问题，另开 `fix-cron-preset-shape`。**（订正：原先此处写「产线 12 条，最近 11-13T03:05Z」是把账本里 `source=cron` 的行错记到这条路上——查实那 12 条是池认领工具任务（`eb378d6e0` 已修已上产），另 18 条是目标已死的 persona 类；本形态产线上一条都没有，详见 `fix-cron-preset-shape` 的 Why。）
   - `trigger:"manual"` 任务不经 `reconcileFleet` 扫掠，其余手动入口需各自举证；本变更收口的是已经证实的四条。
