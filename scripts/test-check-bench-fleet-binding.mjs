@@ -36,15 +36,17 @@ test("绑定成立且有轮次 → ok", () => {
 });
 
 test("凭据认证出的舰队不在平台里 → ghost（2026-11-14 的真实形态）", () => {
+  // 舰队 ID 用**同形状的合成值**（真值会随本文件进公开镜像仓，而它是生产实体的
+  // 标识）；形状保持 `fleet_<13位毫秒>_<6位>`，断言因此仍然钉住真实形态。
   const fleets = parseFleets([
-    { id: "fleet_1793217635742_ackgfv", name: "政策盯梢集群·试跑" },
-    { id: "fleet_1793273000315_p8pz18", name: "工单分诊集群·试跑" },
+    { id: "fleet_1700000000003_other3", name: "政策盯梢集群·试跑" },
+    { id: "fleet_1700000000002_exist2", name: "工单分诊集群·试跑" },
   ]);
-  const got = judge({ authenticatedFleetRef: "fleet_1794335712751_wfa3ww", fleets });
+  const got = judge({ authenticatedFleetRef: "fleet_1700000000001_ghost1", fleets });
   assert.equal(got.verdict, "ghost");
   // 报错必须点名「哪支找不到、现有哪几支」——否则排查要靠人再查一遍库。
-  assert.match(got.detail, /fleet_1794335712751_wfa3ww/);
-  assert.match(got.detail, /ackgfv/);
+  assert.match(got.detail, /fleet_1700000000001_ghost1/);
+  assert.match(got.detail, /other3/);
 });
 
 test("舰队存在但零轮次 → dormant（把空转变哑壳，同样算没接上）", () => {
@@ -177,7 +179,7 @@ test("端到端 · 绿路：exit 0（没有这条，全红与判据写反分不�
 test("端到端 · 幽灵舰队：exit 1", async () => {
   const { code } = await runAgainst({
     fleets: [{ id: "f_other", name: "B" }],
-    body: JSON.stringify({ fleet_ref: "fleet_1794335712751_wfa3ww", domain: "ontology" }),
+    body: JSON.stringify({ fleet_ref: "fleet_1700000000001_ghost1", domain: "ontology" }),
   });
   assert.equal(code, 1);
 });
