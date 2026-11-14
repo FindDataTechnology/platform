@@ -49,6 +49,25 @@ export interface SpecMcpRef {
   totalTools?: number | null;
 }
 
+/** One declared connector binding (manifest `connector_bindings[]`), as-is —
+ *  the machine contract plus whatever prose the author wrote. The sheet shows
+ *  this BEFORE install so a customer can see which external systems a pack
+ *  needs and why; the grant screen (settings) shows the same words next to
+ *  live state afterwards. */
+export interface SpecBinding {
+  key: string;
+  provider: string;
+  providerRole?: boolean;
+  allowOperations?: Array<string | { provider?: string; operationType: string }>;
+  allowActions?: string[];
+  optional?: boolean;
+  external_system?: string;
+  surface?: string;
+  direction?: string;
+  credential?: string;
+  note?: string;
+}
+
 export interface SpecGuide {
   steps: { title: string; body: string }[];
 }
@@ -74,6 +93,10 @@ export interface AgentSpecSheetProps {
   persona?: string | null;
   skills?: SpecSkill[] | null;
   mcp?: SpecMcpRef[] | null;
+  /** Declared connector bindings (manifest `connector_bindings`), pre-install.
+   *  Absent/empty ⇒ no block — a pack without bindings renders exactly as
+   *  before, byte-identical surfaces stay byte-identical. */
+  bindings?: SpecBinding[] | null;
   /** Document-sourced guide; absent → no guide block, no client fallback. */
   guide?: SpecGuide | null;
   variant?: "full" | "compact";
@@ -129,6 +152,7 @@ export function AgentSpecSheet({
   persona,
   skills,
   mcp,
+  bindings,
   guide,
   variant = "full",
   testIdPrefix = "spec-sheet",
@@ -357,6 +381,68 @@ export function AgentSpecSheet({
           ))}
         </ul>
       </BucketSection>
+
+      {/* Connector bindings (manifest `connector_bindings`), pre-install: the
+          one place a customer sees WHICH external systems a pack needs and why,
+          before deciding to install. Rendered only when the pack declares
+          bindings — a pack without them renders exactly as before. The copy is
+          the pack's own words, the same fields the grant screen shows next to
+          live state afterwards; operation chips reuse the grant screen's
+          read/write labels so the two faces read as one system. */}
+      {bindings && bindings.length > 0 && (
+        <section
+          className="rounded-md border border-primary/30 bg-primary/5 p-3"
+          data-testid={`${testIdPrefix}-bindings`}
+        >
+          <h4 className="mb-1 font-medium">{t("packs.detail.bindings")}</h4>
+          <p className="mb-2 text-xs text-muted-foreground" data-testid={`${testIdPrefix}-bindings-hint`}>
+            {t("packs.detail.bindingsHint")}
+          </p>
+          <ul className="space-y-2" data-testid={`${testIdPrefix}-binding-list`}>
+            {bindings.map((b) => {
+              const ops = (b.allowOperations ?? [])
+                .map((op) => (typeof op === "string" ? op : op.operationType))
+                .filter(Boolean);
+              const copy = [b.surface, b.direction, b.credential, b.note]
+                .map((part) => (typeof part === "string" ? part.trim() : ""))
+                .filter(Boolean)
+                .join(" · ");
+              return (
+                <li
+                  key={b.key}
+                  className="rounded-md border border-border/60 bg-background/60 px-3 py-1.5"
+                  data-testid={`${testIdPrefix}-binding-${b.key}`}
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    {/* The author's name for the system leads; the machine
+                        identity stays visible beside it (mono), same discipline
+                        as the MCP rows above. */}
+                    <span className="text-sm">{b.external_system ?? (b.provider || b.key)}</span>
+                    <span className="font-mono text-[11px] text-muted-foreground">{b.key}</span>
+                    {ops.map((op) => (
+                      <span
+                        key={op}
+                        className="rounded-sm bg-secondary px-1.5 py-0.5 text-[11px] text-muted-foreground"
+                      >
+                        {t(`settings.connections.bindings.operations.${op}`, { defaultValue: op })}
+                      </span>
+                    ))}
+                    {b.optional && (
+                      <span
+                        className="rounded-sm border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground"
+                        data-testid={`${testIdPrefix}-binding-optional-${b.key}`}
+                      >
+                        {t("settings.connections.bindings.optional")}
+                      </span>
+                    )}
+                  </div>
+                  {copy && <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">{copy}</p>}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
 
       {/* Guide: document-sourced only. No guide data → no block, no copy. */}
       {guide && guide.steps.length > 0 && (
