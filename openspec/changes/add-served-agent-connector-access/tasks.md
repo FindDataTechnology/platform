@@ -99,7 +99,7 @@
   - 两条 i18n 键五语言齐（`packs.detail.bindings` / `bindingsHint`）。
   - 验证：`tsc --noEmit` 0 错、`check-locales` 五语言 OK、`biome check` OK；**真渲染验过**（esbuild 打包该组件 + `react-dom/server` 出 HTML：有声明出整块并带作者文案，无声明 `pack-bindings` 不存在）。提交 `eeb8d21c0`。
   - **e2e 回归已写但未在本地执行**（2026-11-15）：`e2e/packs.spec.js` 新增「详情页显示该包需要的外部系统」用例（声明包看得见系统名/文案/optional；无声明包 `pack-bindings` 整块不存在）。`npm run web:build:e2e` 在本机跑 23 分钟仍停在 transforming、进程 0.2% CPU / 13MB RSS，`uptime` load 69（同机多会话），我 kill 了它，`web/dist` 仍是旧产物 ⇒ **首次运行在 CI**。用例照抄同文件 `detail discloses declared, full-surface, and legacy tool faces` 的夹具与打开路径，断言只落在自己新增的 testid 上。
-  - 顺带量到、**不追**的一处：`pack-store.js:511` 安装期把绑定状态写进 `report.connector`（含 7 个字段），而 `report.connector` **全仓没有消费者**（web 与 server 都 grep 不到）。用户实际看到的是「设置 · 连接器绑定」，同一批事实在那里有面，故不新增一个安装结果弹窗。
+  - 顺带量到、**不追**的一处：`pack-store.js:511` 安装期把绑定状态写进 `report.connector`（含 7 个字段），而 `report.connector` **全仓没有消费者**（web 与 server 都 grep 不到）。用户实际看到的是 设置 → 连接 →「已装应用的连接器需求」，同一批事实在那里有面，故不新增一个安装结果弹窗。
 
 ## 发布通道（2026-11-14 实测，出片前必读）
 

@@ -2237,7 +2237,7 @@
         "other": "Fallo inesperado ({{code}})"
       },
       "bindings": "Sistemas externos a conectar",
-      "bindingsHint": "Tras instalar, conecta tus cuentas en Ajustes · Vinculaciones del conector; las marcadas como opcionales pueden esperar"
+      "bindingsHint": "Tras instalar, conecta tus cuentas en Ajustes → Conexiones → «requisitos de conector de las apps instaladas»; las marcadas como opcionales pueden esperar"
     },
     "report": {
       "title": "Resultado de instalación de «{{name}}»",
