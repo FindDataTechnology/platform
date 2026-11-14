@@ -544,10 +544,28 @@ async function runScheduled(bindingId) {
   if (binding.backoffUntil && Date.parse(binding.backoffUntil) > Date.now()) {
     // Inside the backoff window: this tick is skipped, not queued. Missed ticks
     // are never replayed — a recovery must not become a storm.
+    //
+    // Say so. This branch is the difference between "the timer never fired" and
+    // "it fired and a previous failure parked it", and it used to be silent —
+    // measured 2026-11-14 trying to explain e2e resources-binding:265 (red in
+    // ~1 of 6 runs, periods stuck at the armed value): every run showed ZERO
+    // tick lines, which proves nothing until this branch names itself.
+    console.log(`[chart-refresh] tick ${bindingId} in backoff until ${binding.backoffUntil}`);
     return;
   }
   try {
-    await refreshBinding(bindingId, { trigger: "scheduled" });
+    const out = await refreshBinding(bindingId, { trigger: "scheduled" });
+    // One line per tick, naming the outcome. Without it there is no way to tell
+    // "the timer never fired" from "the tick ran and the gate skipped it" from
+    // the outside — and the measured 2026-11-14 shape (e2e
+    // resources-binding:265, red in 1 of 6 independent runs: the page's periods
+    // count stayed at the armed value for the whole 30s window) is exactly that
+    // ambiguity. `skipped_fresh` without a reason is the case to follow up.
+    if (out?.outcome === "skipped_fresh") {
+      console.log(`[chart-refresh] tick ${bindingId} skipped_fresh (${out.reason ?? "gate"})`);
+    } else if (out && out.ok !== true) {
+      console.warn(`[chart-refresh] tick ${bindingId} ${out.outcome ?? "unknown"}${out.reason ? ` (${out.reason})` : ""}`);
+    }
   } catch (err) {
     console.warn(`[chart-refresh] scheduled refresh of ${bindingId} failed: ${err.message}`);
   }
