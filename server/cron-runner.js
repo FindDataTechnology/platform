@@ -827,8 +827,36 @@ export async function attributeFailureAndSalvage(ctx, {
   if (!detail) return null;
   let out = detail;
   if (shouldSalvageReport(out, { isFleet })) {
-    const salvage = await runWrapUpReport(ctx, { childSessionId, mirrorSessionId, prompt, collectors });
+    // Paid out of the budget the stop gave back — the same rule as the worker
+    // catch. A flat 240s here would let a 80%-of-600s stop hold the seat for
+    // twice what the stop saved.
+    const salvage = await runWrapUpReport(ctx, {
+      childSessionId,
+      mirrorSessionId,
+      prompt,
+      collectors,
+      timeoutMs: remainingWrapUpMs(out),
+    });
     out = { ...out, wrapUp: { ok: Boolean(salvage?.text), chars: (salvage?.text ?? "").length } };
+  } else if (out.contextPressure === true || out.budgetSoftStop === true) {
+    // Same rule as the two catch blocks: a DECLINED salvage is recorded, never
+    // silent. This is the THIRD seam and it stayed silent after the worker
+    // catch was fixed — measured on the first post-ship soft stop
+    // (2026-11-14T14:08:52Z, cell 1da519d4c1c0bf89): `budgetSoftStop:true`,
+    // `reported:true`, no marker at all. Two rows then read identically
+    // ("no wrapUp") while meaning opposite things — "already reported, nothing
+    // to salvage" vs "never asked" — and that ambiguity is what hid the defect
+    // for a day (130 of 131 rows carried no key either way).
+    out = {
+      ...out,
+      salvageSkipped: {
+        isFleet,
+        interrupted: false, // this seam's callers never pass it; the catches do
+        pressure: out.contextPressure === true,
+        softStop: out.budgetSoftStop === true,
+        reported: out.reported === true,
+      },
+    };
   }
   return out;
 }
