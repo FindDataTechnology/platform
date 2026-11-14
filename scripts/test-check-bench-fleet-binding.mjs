@@ -137,7 +137,11 @@ test("对端回 HTML（网关兜底页）时 detail 被截断，不当成 fleet_
 // ── 端到端：真实进程 + 真实退出码 ───────────────────────────────────────────
 
 async function runAgainst({ fleets, status = 200, body = "{}" }) {
+  const seen = [];
   const server = createServer((req, res) => {
+    // 顺手把真实进程打出去的 URL 记下来：路径拼错（漏 `/api/v1`、把 domain 拼错）
+    // 在对端眼里也是 200/404，只断言 body 抓不到。
+    seen.push(`${req.method} ${req.url}`);
     res.writeHead(status, { "content-type": "application/json" });
     res.end(body);
   });
@@ -155,22 +159,23 @@ async function runAgainst({ fleets, status = 200, body = "{}" }) {
       );
       child.on("exit", resolve);
     });
-    return code;
+    return { code, seen };
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
 }
 
 test("端到端 · 绿路：exit 0（没有这条，全红与判据写反分不出来）", async () => {
-  const code = await runAgainst({
+  const { code, seen } = await runAgainst({
     fleets: [{ id: "f1", name: "A", iterations: 2 }],
     body: JSON.stringify({ fleet_ref: "f1", domain: "ontology" }),
   });
   assert.equal(code, 0);
+  assert.deepEqual(seen, ["GET /api/v1/distribution/ontology/work-orders"]);
 });
 
 test("端到端 · 幽灵舰队：exit 1", async () => {
-  const code = await runAgainst({
+  const { code } = await runAgainst({
     fleets: [{ id: "f_other", name: "B" }],
     body: JSON.stringify({ fleet_ref: "fleet_1794335712751_wfa3ww", domain: "ontology" }),
   });
@@ -178,7 +183,7 @@ test("端到端 · 幽灵舰队：exit 1", async () => {
 });
 
 test("端到端 · 哑壳：exit 1", async () => {
-  const code = await runAgainst({
+  const { code } = await runAgainst({
     fleets: [{ id: "f1", name: "A" }],
     body: JSON.stringify({ fleet_ref: "f1", domain: "ontology" }),
   });
@@ -186,7 +191,7 @@ test("端到端 · 哑壳：exit 1", async () => {
 });
 
 test("端到端 · 知验台 500：exit 2（判不出不许退 0）", async () => {
-  const code = await runAgainst({
+  const { code } = await runAgainst({
     fleets: [{ id: "f1", iterations: 1 }],
     status: 500,
     body: JSON.stringify({ detail: "boom" }),
