@@ -266,7 +266,7 @@ test("reconcile: materializes once, second pass is a no-op", async () => {
   assert.equal(task.preset, "r-persona-a", "catalog id → roster preset id");
 
   const second = await reconcileFleet({ fleetId: fleet.id, db: fleetDb, cronApi: cron, resolveTarget: resolver, rosterPresetId: rosterFn });
-  assert.deepEqual(second, { created: [], updated: [], paused: [], resumed: [], removed: [], respectedPause: [] });
+  assert.deepEqual(second, { created: [], updated: [], paused: [], resumed: [], removed: [], respectedPause: [], deduped: [] });
 });
 
 test("reconcile: cadence edit rewrites the SAME task (no orphan); withdrawal removes it", async () => {
@@ -326,8 +326,45 @@ test("reconcile: passive posts never materialize", async () => {
     fleetId: fleet.id, db: fleetDb, cronApi: cron,
     resolveTarget: makeResolver({ "persona-a": {} }), rosterPresetId: rosterFn,
   });
-  assert.deepEqual(out, { created: [], updated: [], paused: [], resumed: [], removed: [], respectedPause: [] });
+  assert.deepEqual(out, { created: [], updated: [], paused: [], resumed: [], removed: [], respectedPause: [], deduped: [] });
   assert.equal(fleetTasks(fleet.id).length, 0);
+});
+
+// A second scheduled task for the same post is invisible to the per-member
+// index (one task per key) and spared by the orphan sweep (member + cadence
+// both exist) — so before this pass nothing in the platform could ever collapse
+// it, and both kept firing. Live 2026-11-14: 宏观研究员 had two such tasks and
+// produced three rounds in one morning from two of them.
+test("reconcile: duplicate rhythm tasks for one post are paused, the live one survives", async () => {
+  const fleet = fixtureFleet(fleetDb);
+  const member = fixtureMember(fleetDb, fleet.id);
+  const resolver = makeResolver({ "persona-a": {} });
+  const run = () => reconcileFleet({ fleetId: fleet.id, db: fleetDb, cronApi: cron, resolveTarget: resolver, rosterPresetId: rosterFn });
+
+  await run();
+  const first = fleetTasks(fleet.id)[0];
+
+  // The duplicate: same materialized shape AND the same sourceTag.
+  const dup = await cron.addJob({
+    cron: "0 * * * *",
+    prompt: HOURLY.promptTemplate,
+    preset: "r-persona-a",
+    sourceTag: { fleetId: fleet.id, memberId: member.id },
+  });
+  assert.equal(fleetTasks(fleet.id).length, 2);
+
+  const out = await run();
+  assert.deepEqual(out.deduped, [dup.id], "the later duplicate is the one parked");
+  assert.equal(out.removed.length, 0, "dedupe pauses, it does not delete round history");
+
+  const live = fleetTasks(fleet.id);
+  assert.equal(live.length, 2, "the row stays on disk (resumable), it just stops firing");
+  assert.equal(live.find((j) => j.id === first.id).paused, false, "the post keeps its original task running");
+  assert.equal(live.find((j) => j.id === dup.id).paused, true);
+
+  // Idempotent: a second pass finds nothing left to do.
+  const again = await run();
+  assert.deepEqual(again.deduped, []);
 });
 
 test("reconcile: two-layer pause — member pause survives fleet resume", async () => {
