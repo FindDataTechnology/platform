@@ -509,14 +509,35 @@ function refreshNextRun(task) {
   }
 }
 
-// Interval + finite-run lifecycle (add-cron-automation-parity, design S2/S4):
-// after each completed execution count it, retire at the cap, otherwise re-arm
-// the next rule occurrence. Cron/once tasks keep their node-schedule arming and
-// simply refresh nextRun (their handles repeat by themselves).
+// Interval + finite-run lifecycle (add-cron-automation-parity, design S2/S4;
+// finite-run cap extended to cron by fix-cron-maxruns-on-recurring).
+//
+// Spec `cron-module` "Finite runs close themselves out" says a recurring task
+// with a maximum run count SHALL count completed scheduled executions and
+// transition to `completed` on reaching the cap — for ANY recurring form.
+// The old guard returned on `!task.interval`, so a cron cap was accepted at
+// creation (validateCron allows maxRuns with cron) and then never counted:
+// live 2026-11-14, job_1793545719158_u4ar00 declared maxRuns:1, had five rounds
+// in its history, and its counter still read 0. An accepted cap that is never
+// enforced is a promise the platform silently drops, so the two forms share one
+// counting path.
+//
+// Counting stays limited to tasks that DECLARE a cap: advancing `runs` on every
+// recurring task would rewrite persisted records for no reader (`saveTasks`
+// only emits maxRuns/runs when maxRuns != null anyway).
+//
+// Re-arming remains the interval path's business. A cron handle repeats by
+// itself, so calling scheduleJob here would arm a SECOND timer for one task —
+// exactly the duplicate-rhythm shape the fleet reconcile now collapses.
 function onIntervalFinished(task) {
-  if (!task || !task.interval) return;
+  if (!task) return;
+  const capped = task.maxRuns != null;
+  if (!task.interval && !capped) return;
+  // Seeding from `history` was rejected: a history row does not establish the
+  // counter's prior value, and seeding it could retire a task that never
+  // actually completed its declared rounds (see the change's 口径决定).
   task.runs = (task.runs ?? 0) + 1;
-  if (task.maxRuns != null && task.runs >= task.maxRuns) {
+  if (capped && task.runs >= task.maxRuns) {
     task.status = "completed";
     if (task.job) {
       try {
@@ -529,7 +550,8 @@ function onIntervalFinished(task) {
     task.nextRun = null;
     return;
   }
-  if (!task.paused && task.status !== "expired") scheduleJob(task);
+  // Only intervals re-arm from the rule; cron keeps its repeating handle.
+  if (task.interval && !task.paused && task.status !== "expired") scheduleJob(task);
 }
 
 // fix-cron-preset-shape: ONE predicate, used by BOTH faces that can bind a
@@ -778,7 +800,9 @@ async function updateJob(id, changes = {}) {
     if (!Number.isInteger(delayMinutes) || delayMinutes < 1 || delayMinutes > 525600) {
       throw new Error("delayMinutes must be an integer between 1 and 525600");
     }
-    if (cron !== undefined || interval !== undefined) throw new Error("delayMinutes is exclusive with cron/interval");
+    if (cron !== undefined || interval !== undefined || when !== undefined) {
+      throw new Error("delayMinutes is exclusive with cron/when/interval");
+    }
   }
   if (interval !== undefined) {
     const bad = validateInterval(interval);
@@ -821,8 +845,77 @@ async function updateJob(id, changes = {}) {
   // otherwise rewrite a healthy job into the shape the executor rejects.
   assertPresetShape({ preset, tool });
 
-  if (cron !== undefined) task.cron = cron;
-  if (when !== undefined) task.when = when;
+  // 换形态必须真的换掉。`addJob` 让三种形态互斥（`interval is exclusive with
+  // cron/when`），但 `scheduleJob` 取值时 `task.interval` 排在 `task.cron` 前面 ——
+  // 于是「先建成 interval、后改成 cron」若只写 cron，旧 interval 继续生效，新表达式
+  // 只留在记录上（列表页读的就是它）⇒ 面板显示新排期、实际按旧间隔跑，两端各自自洽。
+  // 与 maxRuns、tz 同族：入口接受、执行面不认。写面只产出 `addJob` 也会接受的形状。
+  // ── 预检：更新后的记录必须是 `addJob` 会接受的形状 ────────────────────────────
+  // 两件事一起修：
+  // ① 创建面把几条**跨字段**约束校死了，编辑面只校「这次传入的那个字段」，于是同一条
+  //    约束都能靠「先建个合法的、再改成非法的」绕过去。2026-11-14 实测三处：
+  //    · tool 任务的 prompt 必须是 JSON 对象（fix-cell-turn-throughput 4.1：2026-11-08
+  //      线上 4 条任务每次触发都失败在这上面，重试永远救不了）——改成一句普通文字会被接受，
+  //      从下一次触发起每次必败；
+  //    · `maxRuns` 只对循环形态有意义——给单次任务设上限会被接受，而上限永不生效；
+  //    · `delayMinutes` 与 `when` 互斥——两者同时给出时 `when` 被静默覆盖（上面已拦）。
+  // ② **校验必须在改动记录之前**。`updateJob` 拿到的 `task` 就是引擎的活记录本体
+  //    （原地改，不是副本），所以「先 `task.prompt = prompt` 再抛错」会把被拒的编辑留在
+  //    内存里——盘上没写，但那条记录已经变了，别的路径一次 `saveTasks` 就会把它写下去。
+  //    实见：tool 任务被拒的 prompt 编辑之后，`getRecord().prompt` 已是那串非法文本。
+  //    因此这里用**预期值**判，判完才进下面的赋值段。
+  // 每条只在**它相关的那部分被改动**时才判：存量记录不该因为一次无关编辑被拦下
+  // （tz 变更刻意不改写存量坏值，这里同一条纪律）。
+  const prospectiveTargetType =
+    targets.length === 1
+      ? clusterId !== undefined
+        ? "cluster"
+        : agent !== undefined
+          ? "a2a"
+          : tool !== undefined
+            ? "tool"
+            : "persona"
+      : task.targetType;
+  if ((prompt !== undefined || tool !== undefined) && prospectiveTargetType === "tool") {
+    const prospectivePrompt = prompt !== undefined ? prompt : task.prompt;
+    let parsedArgs = null;
+    try {
+      parsedArgs = JSON.parse(prospectivePrompt ?? "");
+    } catch {
+      parsedArgs = null;
+    }
+    if (!parsedArgs || typeof parsedArgs !== "object" || Array.isArray(parsedArgs)) {
+      throw new Error(
+        "tool post prompt must be a JSON object — it is the tool's arguments (e.g. {\"query\":\"…\"})",
+      );
+    }
+  }
+  const prospectiveRecurring =
+    cron !== undefined || interval !== undefined
+      ? true
+      : when !== undefined || delayMinutes !== undefined
+        ? false
+        : Boolean(task.cron || task.interval);
+  if (maxRuns !== undefined && !prospectiveRecurring) {
+    throw new Error("maxRuns requires a recurring form (cron or interval)");
+  }
+  // Same shape rule as addJob — a rebind to a `::` preset without `tool` would
+  // otherwise rewrite a healthy job into the shape the executor rejects.
+  // （干线 `720c8e3fb` 独立发现了同一个洞的 `preset` 那一面。刻意并进这段预检、
+  //   而不是留在赋值之后：它一旦抛错，下面的 `task.cron` 已经把活记录改掉了 ——
+  //   那正是本段注释 ② 说的形态。）
+  assertPresetShape({ preset, tool });
+
+  if (cron !== undefined) {
+    task.cron = cron;
+    task.interval = null;
+    task.anchor = null;
+  }
+  if (when !== undefined) {
+    task.when = when;
+    task.interval = null;
+    task.anchor = null;
+  }
   if (delayMinutes !== undefined) {
     // Resolve NOW, on the server clock — the stored task keeps the absolute
     // time so a restart never re-anchors it (design S3).

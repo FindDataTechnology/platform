@@ -1,4 +1,9 @@
-node_modules/
+# 不带尾斜杠：`node_modules/` 只匹配目录，而本仓有三处 node_modules 是软链
+# （根、packages/core、以及任何被 `git add -A` 扫进来的工作树软链）。软链在 git
+# 眼里不是目录，尾斜杠规则对它不生效 —— 2026-11-14 22:26 与 23:45 两次就是同一
+# 个坑：`node_modules -> /Users/<operator>/...` 被提交进干线，随后**出片脚本整条
+# 挂死**（tar 解出来的是软链，禁品扫描把它当文件 read，报 EISDIR 且不点名路径）。
+node_modules
 .DS_Store
 mcp.json
 registry-groups.json
@@ -20,9 +25,9 @@ web/dist/
 
 # Shared core: `packages/core/node_modules` is a symlink onto web/node_modules
 # (see scripts/postinstall-web.js) so the shared source resolves zustand/react
-# to exactly one instance. A symlink is not a directory to git, so the bare
-# `node_modules/` rule above does not cover it — ignore it explicitly or git
-# would track a dangling link.
+# to exactly one instance. The root `node_modules` rule above (no trailing
+# slash) already covers it; kept explicit as documentation of why it must not
+# be a trailing-slash rule.
 packages/core/node_modules
 
 # WeChat mini-program client (Taro)

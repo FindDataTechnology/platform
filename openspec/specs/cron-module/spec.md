@@ -47,7 +47,14 @@ All tasks with schedule triggers SHALL be persisted atomically with the engine's
 - **THEN** the storage write SHALL be atomic, such that a crash mid-write cannot corrupt previously stored tasks
 
 ### Requirement: Schedules are timezone-aware
+
 A job MAY carry an IANA timezone identifier. When present, its cron schedule SHALL be evaluated in that timezone. When absent, the schedule SHALL be evaluated in the cell's local timezone.
+
+A timezone supplied by a caller SHALL be validated against the zone database that the scheduler itself uses, at the moment it is accepted, and SHALL be rejected with a structured error when it is not resolvable as an IANA identifier. Validation SHALL hold on **every write face** — creating a job and editing an existing job — and SHALL NOT depend on the caller also supplying a cron expression in the same request: an edit that changes only the timezone SHALL be validated exactly like one that changes both, and a rejected value SHALL leave the stored timezone unchanged.
+
+When a write is rejected because the timezone is unresolvable, the error SHALL name the timezone as the cause; it SHALL NOT be reported as an invalid cron expression, because in that case the expression was never the problem.
+
+Existing jobs that already carry an unresolvable timezone SHALL NOT be rewritten by this validation; they remain readable and are repaired only through a subsequent accepted edit.
 
 #### Scenario: User timezone applies
 - **WHEN** a job is created with cron `0 9 * * *` and timezone `Asia/Shanghai` on a cell running in UTC
@@ -56,6 +63,22 @@ A job MAY carry an IANA timezone identifier. When present, its cron schedule SHA
 #### Scenario: Legacy job falls back to cell timezone
 - **WHEN** a persisted job carries no timezone
 - **THEN** its schedule SHALL be evaluated in the cell's local timezone, matching pre-change behavior
+
+#### Scenario: Unresolvable timezone is rejected on create
+- **WHEN** a job is created with a timezone that is not a resolvable IANA identifier (for example `Shanghai`, whose IANA name is `Asia/Shanghai`)
+- **THEN** the request SHALL be rejected, the error SHALL name the timezone as the cause, and no job SHALL be stored
+
+#### Scenario: Timezone-only edit is validated too
+- **WHEN** an existing job is edited with only a timezone and no cron expression, and that timezone is not resolvable
+- **THEN** the request SHALL be rejected and the job's stored timezone SHALL remain unchanged
+
+#### Scenario: Valid timezone-only edit still applies
+- **WHEN** an existing job is edited with only `Asia/Shanghai` and no cron expression
+- **THEN** the job SHALL store that timezone and SHALL keep its existing cron expression unchanged
+
+#### Scenario: A rejected timezone leaves a working schedule working
+- **WHEN** a job whose schedule currently fires is edited with an unresolvable timezone
+- **THEN** the edit SHALL be rejected and the job SHALL keep firing on its existing timezone
 
 ### Requirement: Downtime and expiry lifecycle
 Recurring schedules whose occurrences passed while the runtime was down SHALL follow the catch-up tolerance discipline: occurrences inside the tolerance window (2× period, 6-hour floor; kill switch `PLATFORM_CRON_CATCHUP`) SHALL be made up once with a make-up marker, and occurrences beyond the window SHALL NOT execute — the gap SHALL be recorded on the task as a missed record and surfaced through the explicit missed-beat alert (openspec: task-engine). One-shot schedules whose time passed while down SHALL mark their task expired at load. This discipline is the single authority for catch-up semantics; residency and wake surfaces (openspec: cell-gateway, cell-lifecycle) reference it and SHALL NOT redefine it.
@@ -191,23 +214,94 @@ For a recurring task on an every-N interval, the next occurrence SHALL be comput
 - **THEN** occurrences step 40 days apart from the anchor and the list renders a localized phrase without any cron coercion
 
 ### Requirement: Finite runs close themselves out
+
 A recurring task with a maximum run count SHALL count completed scheduled executions (run-now and re-runs included as completed executions), transition to `completed` on reaching the cap, stop firing, and expose progress (executed/cap) on the task record.
+
+This SHALL hold for **every recurring form** — an every-N interval rule and a cron expression alike. The cap is declared on the task, and creation accepts it for both forms, so an accepted cap that is never counted for one of those forms is a declaration silently ignored; that state SHALL NOT exist. Re-arming after a counted round SHALL remain the interval path's business only: a cron handle repeats by itself, and re-arming it here would create a second timer for one task.
+
+A task that declares no cap SHALL NOT have its run counter advanced, so its persisted shape is unchanged by this rule.
+
+The run counter SHALL NOT be reconstructed from execution history: a history row does not establish the counter's prior value, and seeding it could retire a task that never actually completed its declared number of rounds.
+
+Once a task reaches its cap, its `completed` status is a designed terminal state alongside `expired` — read surfaces and health judgements SHALL treat it as finished rather than as a schedule that failed to run.
 
 #### Scenario: task retires at its cap
 - **WHEN** the third run completes for a max-runs=3 recurring task
 - **THEN** the task shows `completed`, no further occurrences fire, and history retains all three runs
 
+#### Scenario: Capped cron task retires at its cap
+- **WHEN** a cron task declares a maximum of two runs and completes its second round
+- **THEN** its run counter is 2, the task shows `completed`, its timer is cancelled, no next occurrence is exposed, and a further round does not start
+
+#### Scenario: Capped cron task keeps firing below its cap
+- **WHEN** a cron task declares a maximum of two runs and completes its first round
+- **THEN** the task stays armed on its existing handle with exactly one timer, and its run counter is 1
+
+#### Scenario: Uncapped task keeps its counter untouched
+- **WHEN** a recurring task declares no maximum run count and completes a round
+- **THEN** its run counter is not advanced and it remains armed as before
+
+#### Scenario: Completed is not a failing schedule
+- **WHEN** a task holds `completed` after reaching its cap, including when its final round ended in failure
+- **THEN** read surfaces and health judgements report it as a designed terminal state, not as a schedule that failed to run
+
 ### Requirement: Update preserves identity and history
+
 An update changing the schedule SHALL recompute the next occurrence from the new form while keeping the task id, its execution history, and its paused state. An update MAY change name, prompt, schedule form, max-runs, and the target persona/session binding (re-binding detaches the old session attachment and attaches the new target while preserving history). Pause/resume is honored as-is.
+
+An update that changes the schedule form SHALL replace the previous form, never shadow it. A stored task SHALL NOT carry two scheduling forms at once (a cron expression together with an interval rule and its anchor, or either with a one-shot time), because creating such a shape is rejected — and the scheduler consults the interval rule before the cron expression, so a surviving old form keeps firing while the record, and every list view that renders it, reports the new one. The form a task reports SHALL be the form that fires.
+
+An update SHALL produce a record that creation would also accept. Every cross-field constraint creation enforces SHALL hold on the edit face as well, judged on the prospective record rather than on the fields the request happened to carry: a tool target's prompt MUST parse as a JSON object, a run cap MUST sit on a recurring form, and the relative-delay form MUST NOT be combined with an absolute time. A constraint SHALL be judged only when the part it governs is being changed, so an unrelated edit never rejects a legacy record.
+
+All validation SHALL complete before the stored record is touched. A rejected update SHALL leave every stored field at its previous value — not only on disk, but in memory, because the record is mutated in place and a later unrelated save would otherwise persist the rejected value.
 
 #### Scenario: reschedule keeps the record
 - **WHEN** a running-since-weeks daily job is updated to `0 10 * * 1-5`
 - **THEN** the same id keeps its history rows and now fires weekday 10:00, unpaused if it was unpaused
 
 #### Scenario: retarget keeps the record
-
 - **WHEN** a task is updated to a different target persona
 - **THEN** the same id keeps its history rows and future occurrences fire on the new target
+
+#### Scenario: interval task switched to a cron expression fires on the expression
+- **WHEN** a task created as an every-40-days interval is updated to the cron expression `0 9 * * *`
+- **THEN** the stored task carries the cron form only, its next occurrence follows that expression (within a day, not forty), and the dropped interval rule no longer influences firing
+
+#### Scenario: interval task switched to an absolute time becomes a one-shot
+- **WHEN** a task created as an every-N-days interval is updated with an absolute `when`
+- **THEN** the task is a one-shot, the interval rule and its anchor are gone, and the next occurrence is that exact time
+
+#### Scenario: an updated record is a shape creation would accept
+- **WHEN** any in-place update changes the schedule form
+- **THEN** the resulting stored task never carries both a cron expression and an interval rule, matching the exclusivity creation enforces
+
+#### Scenario: an unrelated edit leaves the armed occurrence alone
+- **WHEN** an interval task is updated with only a prompt change
+- **THEN** its interval rule and its already-armed next occurrence are unchanged
+
+#### Scenario: a tool task's prompt cannot be edited into a non-JSON string
+- **WHEN** an existing tool-targeted task is updated with a prompt that is not a JSON object
+- **THEN** the update is rejected with an error naming the JSON object requirement, and the stored prompt keeps its previous value in memory as well as on disk
+
+#### Scenario: a tool task's prompt can still be edited to another JSON object
+- **WHEN** an existing tool-targeted task is updated with a different JSON object as its prompt
+- **THEN** the update is accepted and the new arguments are stored
+
+#### Scenario: a run cap cannot be placed on a non-repeating task
+- **WHEN** a one-shot task is updated with a maximum run count
+- **THEN** the update is rejected because no recurring form is present, and the record keeps no cap
+
+#### Scenario: a recurring task can be given a cap in place
+- **WHEN** a recurring task without a cap is updated with a maximum run count
+- **THEN** the cap is stored and its executed counter starts at zero
+
+#### Scenario: a relative delay cannot be combined with an absolute time
+- **WHEN** an update supplies both a relative delay and an absolute `when`
+- **THEN** the update is rejected as exclusive, rather than silently keeping one and dropping the other
+
+#### Scenario: a rejected update leaves the live record untouched
+- **WHEN** any update is rejected by a cross-field check
+- **THEN** every field of the in-memory record still holds its previous value, so a later unrelated save cannot persist the rejected edit
 
 ### Requirement: 驻留回合的岗位持有自身 persona 的工具面
 
@@ -378,3 +472,47 @@ When the fleet scheduler skips a pass because the registry listing fails, the sk
 
 - **WHEN** 边预算声明为 45 分钟（高于上界）
 - **THEN** 该回合的上界为 30 分钟（上界夹紧）并照常执行
+
+### Requirement: A round stopped early says why it stopped
+
+An execution record SHALL carry the executor's own verdict when a round was stopped before it could finish, whenever the executor declared one. A round stopped by the budget soft stop SHALL be recorded with a machine-readable soft-stop marker beside its failure state and its message; it SHALL NOT be indistinguishable from a round that failed on its own. The same rule applies to any other early stop the executor names (platform-skipped rounds already carry `skippedReason`; a round stopped for context pressure carries its own marker).
+
+The marker SHALL be taken from the executor's structured verdict, not inferred from the human-readable message text, and SHALL survive persistence: the stored record read after a restart SHALL carry it.
+
+Decisions that follow from a stop reason SHALL also read the structured verdict, with text matching only as a fallback for paths that carry no structure. In particular, deciding that the next round must start a fresh session SHALL be driven by the executor's overflow verdict, and SHALL NOT depend on the wording of the error message; a message-only overflow SHALL still be honoured, because some paths report nothing but text.
+
+The two pressure verdicts SHALL NOT be conflated: a round that exhausted its context window and a round that compacted too often both count as pressure, but only the former means the session must be replaced.
+
+Recording a stop reason SHALL NOT change the success/failure verdict of the round: a soft-stopped round is still not a success, because it did not finish.
+
+#### Scenario: a soft-stopped round carries the marker
+- **WHEN** a fleet round is stopped at the budget soft-stop threshold
+- **THEN** its execution record carries the failure state, the message naming the stop, and the soft-stop marker
+
+#### Scenario: the marker survives persistence
+- **WHEN** the task store is written after a soft-stopped round
+- **THEN** the stored execution record carries the marker, so a reader after a restart still knows why the round stopped
+
+#### Scenario: a round that failed on its own carries no marker
+- **WHEN** a round fails with an ordinary error (upstream connection loss, timeout)
+- **THEN** its execution record carries no soft-stop marker
+
+#### Scenario: the marker does not depend on the message wording
+- **WHEN** the executor declares a soft stop but its message text does not name it
+- **THEN** the record still carries the marker
+
+#### Scenario: a successful round carries no marker
+- **WHEN** a round completes normally
+- **THEN** its execution record carries no soft-stop marker and its success verdict is unchanged
+
+#### Scenario: a structured overflow verdict replaces the session even when the text is silent
+- **WHEN** the executor reports an overflow verdict and the error message contains none of the words the text matcher looks for
+- **THEN** the next round starts on a fresh session
+
+#### Scenario: a message-only overflow still replaces the session
+- **WHEN** a failing round reports an overflow only through its message text, with no structured verdict
+- **THEN** the next round still starts on a fresh session
+
+#### Scenario: compaction pressure alone does not replace the session
+- **WHEN** a round stops because it compacted too often without exhausting its context window
+- **THEN** the next round keeps its existing session, while the record still notes the pressure

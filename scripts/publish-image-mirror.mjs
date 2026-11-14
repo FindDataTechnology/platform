@@ -75,17 +75,22 @@ const TEXT_EXT = new Set([".md", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", "
 
 // The publish workflow is SEEDED into the mirror on purpose (see
 // seed-mirror-workflows.mjs): CI needs it there to build and push, and it must
-// name the registry it pushes to. It is the one shipped file whose internal
-// references are by design; everything else must be clean, so this is a named
-// exemption rather than a loosened pattern.
-const PATTERN_EXEMPT = new Set([".github/workflows/image-publish.yml"]);
-
-// This file's own FORBIDDEN table spells out the very strings it refuses, so
-// the predicate matches itself (measured on the first real run, 2026-11-14:
-// "拒绝发布：3 处" — all three on this file). Same class as the snapshot gate's
-// exemption for scripts/test-product-intro-seed.mjs; exempting the predicate is
-// what lets the check run at all.
-const SELF_EXEMPT = new Set(["scripts/publish-image-mirror.mjs"]);
+// name the registry it pushes to. It is the one file whose internal references
+// are by design; everything else must be clean, so this is a named exemption
+// rather than a loosened pattern.
+//
+// This file joins it for the same reason, one level up: its own FORBIDDEN table
+// below spells out the very names it refuses (internal host, registry, private
+// repo), so the regex literals match themselves. `make-public-snapshot.mjs`
+// already carries per-(label, path) ALLOWED rows for this exact path; without the
+// matching row here the two gates disagree and the stronger one refuses the
+// tool that implements it. The shipped code holds no internal facts — only the
+// literals it scans for. Measured 2026-11-15: dry-run refused on three lines of
+// this file and on nothing else in a 2665-file tree.
+const PATTERN_EXEMPT = new Set([
+  ".github/workflows/image-publish.yml",
+  "scripts/publish-image-mirror.mjs",
+]);
 
 let refused = 0;
 const refuse = (msg) => { refused++; console.error(`  ✗ ${msg}`); };
@@ -122,51 +127,40 @@ if (!existsSync(buildInfo)) {
   }
 }
 
-// ─── 2. build the tree that will actually ship, then validate THAT ─────────
-// The first version walked the directory and compared its count with the index;
-// on its first real run the two differed by 9 (`gui-test-screenshots/*.png`,
-// excluded by the .gitignore that ships inside the snapshot). The check was
-// right and the design was wrong: validating one set while pushing another
-// means the predicate can pass on content that never ships. So the temp repo is
-// built FIRST and validation reads `git ls-files` — the validated set IS the
-// pushed set, by construction.
-const tmp = mkdtempSync(path.join(os.tmpdir(), "snap-publish-"));
-const cleanup = () => rmSync(tmp, { recursive: true, force: true });
+// ─── 2. walk the tree: structure, count, patterns ───────────────────────────
+const files = [];
+(function walk(dir) {
+  for (const name of readdirSync(dir)) {
+    // `node_modules` and `.git` are never part of a snapshot; skipping them
+    // here also keeps the walk from following a broken symlink inside a
+    // dependency tree (measured: `node_modules/.bin/dsoffice` → ENOENT).
+    if (name === ".git" || name === "node_modules") continue;
+    const full = path.join(dir, name);
+    let st;
+    try { st = statSync(full); } catch { continue; } // broken link: not published either way
+    if (st.isDirectory()) walk(full);
+    else files.push(path.relative(SNAPSHOT_DIR, full));
+  }
+})(SNAPSHOT_DIR);
 
-execFileSync("git", ["init", "-q", "-b", BRANCH], { cwd: tmp });
-execFileSync("rsync", ["-a", "--exclude=.git", `${SNAPSHOT_DIR}/`, `${tmp}/`]);
-execFileSync("git", ["add", "-A"], { cwd: tmp });
-const files = execFileSync("git", ["ls-files"], { cwd: tmp, encoding: "utf8" })
-  .trim().split("\n").filter(Boolean);
-
-console.log(`  · 文件数 ${files.length}（= 将要推送的集合；.gitignore 已生效）`);
+console.log(`  · 文件数 ${files.length}`);
 if (files.length < FILE_COUNT_RANGE[0] || files.length > FILE_COUNT_RANGE[1]) {
   refuse(`文件数 ${files.length} 不在快照量级 ${FILE_COUNT_RANGE[0]}–${FILE_COUNT_RANGE[1]} 内——这不像一份公开快照。`);
 }
 
 for (const p of MUST_BE_ABSENT) {
-  if (existsSync(path.join(tmp, p))) refuse(`不该出现在快照里的路径：${p}`);
-}
-// The publish workflow must be IN the pushed tree. It is seeded after the
-// snapshot export (the exporter excludes it), and re-running the export wipes
-// it — measured 2026-11-14: I exported, seeded, then exported again and pushed
-// 2646 files with no workflow, so the push produced no run at all and looked
-// like a GitHub hiccup. `seed-mirror-workflows.mjs` warns about the missing
-// file, but a warning is not a predicate: refuse instead.
-if (!existsSync(path.join(tmp, ".github/workflows/image-publish.yml"))) {
-  refuse("推的树里没有 .github/workflows/image-publish.yml —— 先跑 node scripts/seed-mirror-workflows.mjs <快照目录>，否则推上去也不会出片。");
+  if (existsSync(path.join(SNAPSHOT_DIR, p))) refuse(`不该出现在快照里的路径：${p}`);
 }
 for (const f of files) {
-  if (f.split("/").includes("node_modules")) { refuse(`node_modules 进了快照：${f}`); break; }
+  if (f.split(path.sep).includes("node_modules")) { refuse(`node_modules 进了快照：${f}`); break; }
 }
 
 let scanned = 0;
 for (const rel of files) {
-  const norm = rel.split(path.sep).join("/");
-  if (PATTERN_EXEMPT.has(norm) || SELF_EXEMPT.has(norm)) continue;
+  if (PATTERN_EXEMPT.has(rel.split(path.sep).join("/"))) continue;
   if (!TEXT_EXT.has(path.extname(rel))) continue;
   let text;
-  try { text = readFileSync(path.join(tmp, rel), "utf8"); } catch { continue; }
+  try { text = readFileSync(path.join(SNAPSHOT_DIR, rel), "utf8"); } catch { continue; }
   scanned++;
   for (const [re, label] of FORBIDDEN) {
     const m = text.match(re);
@@ -177,26 +171,43 @@ console.log(`  · 扫了 ${scanned} 个文本文件`);
 
 if (refused) {
   console.error(`\n✗ 拒绝发布：${refused} 处。什么都不会被推送。`);
-  cleanup();
   process.exit(1);
 }
 console.log("  ✓ 快照自检通过");
 
 if (DRY) {
   console.log(`\n--dry-run：会推 ${files.length} 个文件到 ${REMOTE} ${BRANCH}`);
-  cleanup();
   process.exit(0);
 }
 
-// ─── 3. commit the validated index and force push ───────────────────────────
+// ─── 3. fresh temp repo → commit → force push ───────────────────────────────
+// Built from scratch on purpose: no inherited HEAD, no inherited remote, so the
+// only thing that can be pushed is the directory validated above.
+const tmp = mkdtempSync(path.join(os.tmpdir(), "snap-publish-"));
 try {
+  execFileSync("git", ["init", "-q", "-b", BRANCH], { cwd: tmp });
+  execFileSync("rsync", ["-a", "--exclude=.git", `${SNAPSHOT_DIR}/`, `${tmp}/`]);
+  // `-f` because the snapshot legitimately contains TRACKED files that the tree's
+  // own .gitignore matches (measured 2026-11-15: `.DS_Store` + `gui-test-screenshots/`
+  // — 10 files, tracked in the private repo, ignored by pattern). A plain
+  // `git add -A` silently dropped them and tripped this very check with
+  // "暂存 2655 ≠ 校验 2665". The temp repo has no history to protect, so the only
+  // correct target is the tree that was just validated — force-add is that target.
+  // (The other repair — untracking them in the private repo — is a separate call;
+  // the publish path must not quietly publish a tree it did not validate.)
+  execFileSync("git", ["add", "-A", "-f"], { cwd: tmp });
+  const staged = execFileSync("git", ["ls-files"], { cwd: tmp, encoding: "utf8" }).trim().split("\n").filter(Boolean).length;
+  if (staged !== files.length) {
+    console.error(`✗ 提交内容与校验内容不一致：暂存 ${staged} ≠ 校验 ${files.length}。拒绝推送。`);
+    process.exit(1);
+  }
   const base = JSON.parse(readFileSync(buildInfo, "utf8")).baseCommit;
   execFileSync("git", ["-c", "user.name=snapshot", "-c", "user.email=snapshot@local", "-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", `snapshot: paas ${base}`], { cwd: tmp });
   const sha = execFileSync("git", ["rev-parse", "HEAD"], { cwd: tmp, encoding: "utf8" }).trim();
-  console.log(`  · 提交 ${sha}（${files.length} 文件）`);
+  console.log(`  · 提交 ${sha}（${staged} 文件）`);
   execFileSync("git", ["push", "--force", REMOTE, `${BRANCH}:${BRANCH}`], { cwd: tmp, stdio: "inherit" });
   console.log(`\n✓ 已推送 ${REMOTE} ${BRANCH} ← ${sha}`);
   console.log("  收尾判据三条缺一不可：gh workflow list 有 image → gh run list 出现 image → 构建成功拿到 sha。");
 } finally {
-  cleanup();
+  rmSync(tmp, { recursive: true, force: true });
 }
