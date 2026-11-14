@@ -25,3 +25,11 @@
 - 1.1–1.2：`scripts/test-dispatch-target-runnable.mjs` 6 例——死 persona / 活 persona / tool 豁免 / cluster 不在判据内 / a2a 双向 / 缺 target 不抛。
 - 1.3 红证：把判据临时改成 `return { ok: true }`，**正好 2 例转红**（死 persona、a2a 死目标），其余 4 例保持绿——证明用例在看判据，不是在「没报错」。
 - 3.1：`node --test` 三个文件 **24/24**（含 `test-fleet-architect.mjs` 的既有死目标用例、`test-team-dispatch.mjs`）。
+
+## 5. 出片过程本身暴露的三处（当日已修，属发布闸）
+
+出片用新脚本时，它连续拦了自己三次——三次都是真缺陷，记在这里以便日后不重犯：
+
+- [x] 5.1 **自扫表**：发布闸的 FORBIDDEN 表写出它要拒的词（内网域名/仓库名），于是拒了自己 3 处。加 `SELF_EXEMPT`；同族问题在快照闸侧用 `ALLOWED`（按 `label + path` 逐条，因为匹配就是按 label 比的）。
+- [x] 5.2 **校验集合 ≠ 推送集合**：先走盘、再比 index，实测差 9 个（`gui-test-screenshots/*.png` 被随快照发布的 `.gitignore` 排除）。改成**先建临时仓 `git add -A`，再对 `git ls-files` 跑校验**——校验的就是要推的。
+- [x] 5.3 **空推**：重跑 `make-public-snapshot.mjs` 会重建目录、冲掉 seed 进去的 `image-publish.yml`，于是推了 2646 个文件却**一条 CI 都没触发**（看起来像 GitHub 抽风）。现在发布闸要求树里必须有该 workflow，红证：临时移走后 `拒绝发布：1 处`。
