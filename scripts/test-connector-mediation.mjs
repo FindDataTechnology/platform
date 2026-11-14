@@ -26,6 +26,8 @@ import {
   ACTOR_HEADER,
   connectorHeaders,
   createConnectorMediation,
+  SERVICE_IDENTITY_HINTS,
+  serviceIdentityHint,
 } from "../lib/connector-mediation.js";
 import { createVisitorActorRegistry } from "../lib/visitor-actor-registry.js";
 
@@ -170,6 +172,10 @@ test("4.2 an expired registration makes NO call either", async () => {
   assert.equal(calls.length, 0);
 });
 
+// 5.2: the two refusals the visitor can fix themselves carry the connector's
+// address; the two the operator must fix must NOT (a link there misdirects).
+const SELF_SERVICE_CODES = new Set(["actor_unregistered", "consent_missing"]);
+
 for (const code of ["actor_unregistered", "obo_disabled", "consent_missing", "actor_disabled"]) {
   test(`5.x a preflight refusal (${code}) makes NO call and carries its own hint`, async () => {
     const h = harness({ preflight: () => ({ status: 401, body: { error: { code } } }) });
@@ -180,8 +186,26 @@ for (const code of ["actor_unregistered", "obo_disabled", "consent_missing", "ac
     assert.equal(typeof out.hint, "string");
     assert.ok(out.hint.length > 0);
     assert.equal(h.calls.length, 0); // refused before any tool call
+    // 5.2: exactly the self-service refusals name where to go, and it is the
+    // same host the refused call went to.
+    if (SELF_SERVICE_CODES.has(code)) {
+      assert.ok(out.hint.includes(ORIGIN), `${code} hint should carry ${ORIGIN}, got: ${out.hint}`);
+    } else {
+      assert.ok(!out.hint.includes(ORIGIN), `${code} hint should NOT carry an address, got: ${out.hint}`);
+    }
   });
 }
+
+test("5.2 with no configured origin the hint stays addressless (never a guessed link)", () => {
+  const hint = serviceIdentityHint("actor_unregistered", null);
+  assert.equal(hint, SERVICE_IDENTITY_HINTS.actor_unregistered);
+  assert.ok(!hint.includes("http"));
+  // trailing slashes must not produce a doubled separator
+  assert.equal(
+    serviceIdentityHint("consent_missing", "https://connector.example.test//"),
+    `${SERVICE_IDENTITY_HINTS.consent_missing} (https://connector.example.test)`,
+  );
+});
 
 test("6.1 an unreachable connector fails closed — no call, no deployer fallback", async () => {
   const h = harness({ preflight: () => new Error("ECONNREFUSED") });

@@ -2235,7 +2235,9 @@
         "empty_scope": "该绑定没有声明任何可授权的读/写范围",
         "connector_not_configured": "本部署未接入连接器",
         "other": "未预料的失败（{{code}}）"
-      }
+      },
+      "bindings": "需要连接的外部系统",
+      "bindingsHint": "安装后到 设置 → 连接 →「已装应用的连接器需求」里连接你的账号并授权；带「可选」的可以先不接"
     },
     "report": {
       "title": "「{{name}}」安装结果",

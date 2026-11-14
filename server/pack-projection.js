@@ -285,7 +285,7 @@ export function droppedSections(manifest) {
 
 import { createHash } from "node:crypto";
 
-import { skillDirectoryName, slugFromName } from "../lib/pack-identity.js";
+import { resolvePackId, skillDirectoryName } from "../lib/pack-identity.js";
 import { isScriptFilePath } from "../lib/skill-files.js";
 
 const sha256 = (buf) => createHash("sha256").update(buf).digest("hex");
@@ -322,9 +322,11 @@ function skillFile(skill) {
  * Deliberately produces NO `cordis.patch.yml`: a patch layer can insert loader
  * entries, i.e. take over a runtime we do not own (design D2).
  *
+ * @param {object} ir  output of `projectManifestToIR`
+ * @param {{packId?: string}} [options]  explicit id (publish route's durable id)
  * @returns {{ files: Record<string,string>, packageJson: object }}
  */
-export function toDshBundle(ir) {
+export function toDshBundle(ir, { packId } = {}) {
   const files = {};
   for (const skill of ir.skills) {
     files[`skills/${skill.name}/SKILL.md`] = skillFile(skill);
@@ -345,9 +347,11 @@ export function toDshBundle(ir) {
     )}\n`;
   }
   // One definition of "a pack name as an id" (lib/pack-identity.js): the dsh
-  // envelope and the plugin-package envelope both derive from it, so a change to
-  // the rule lands in both or neither.
-  const slug = slugFromName(ir.displayMeta.name || "pack") || "pack";
+  // envelope and the plugin-package envelope both call `resolvePackId`, so a
+  // change to the rule lands in both or neither. An explicit id (the publish
+  // route's durable `packId`) wins; otherwise the platform's own derivation
+  // applies — which yields `draft-pack` for a CJK-only name, NOT a literal.
+  const slug = resolvePackId(ir.displayMeta.name, packId);
   const packageJson = {
     name: `@pack/${slug}`,
     version: `0.${ir.displayMeta.version}.0`,
@@ -377,11 +381,15 @@ export function toDshBundle(ir) {
  * a user who installs the package and finds no roles must be able to read why.
  *
  * @param {object} ir  output of `projectManifestToIR`
- * @param {{dropped?: string[]}} [options]  sections `droppedSections(manifest)` reported
+ * @param {{dropped?: string[], packId?: string}} [options]  sections `droppedSections(manifest)` reported,
+ *   and the explicit package id (publish route's durable id / CLI `--pack-id`)
  * @returns {{ files: Record<string,string>, packageName: string, notProjected: Array<{field: string, reason: string}> }}
  */
-export function toAgentPluginsPackage(ir, { dropped = [] } = {}) {
-  const packageName = slugFromName(ir.displayMeta?.name || "pack") || "pack";
+export function toAgentPluginsPackage(ir, { dropped = [], packId } = {}) {
+  // Same rule as `toDshBundle` (see the comment there): explicit id first, else
+  // the platform's derivation. Never a local fallback literal — a CJK-only name
+  // must resolve to `draft-pack` here exactly as it does on the publish route.
+  const packageName = resolvePackId(ir.displayMeta?.name, packId);
   const notProjected = [
     {
       field: "personas",

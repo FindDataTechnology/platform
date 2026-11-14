@@ -1,7 +1,16 @@
 // close-supply-loop-interfaces 2.1 — instance report reporter contract pins.
 // Fire-and-forget is the spec: failures never throw, the deployment path
 // ignores the outcome, and the payload shape is the spine contract.
-import { describe, expect, it, beforeEach } from "vitest";
+//
+// 本文件出生时按 vitest 语法写（import from "vitest"），但仓里没有任何包声明
+// vitest、也没有任何车道跑它 ⇒ 从出生起一次都没执行过（2026-11-15 孤儿测试
+// 审计实测：node --test 一跑即炸在 @vitest/runner）。按仓内惯例（memory-dashboard
+// 头注自陈「无 vitest/testing-library」）改为 node:test + assert/strict。语义
+// 逐一对应：toBe ⇒ assert.equal（assert/strict 下即 Object.is 语义的 strict
+// equal 对标量成立）、toEqual ⇒ assert.deepEqual（strict 模式）、toContain ⇒
+// assert.match。
+import { describe, it, beforeEach } from "node:test";
+import assert from "node:assert/strict";
 import { instancePayloadFromDeployment, reportInstance, reportStats } from "../lib/supply-instance-report.js";
 
 const ENV = {
@@ -15,12 +24,12 @@ describe("instancePayloadFromDeployment", () => {
       { id: "d1", agentPath: "/agents/a", enabled: true, runnerId: "r-9", packId: "pK", packVersion: 3 },
       { seatId: "seat-1", reportedAt: "2026-11-07T00:00:00Z" },
     );
-    expect(p.entry.instance_id).toBe("d1");
-    expect(p.entry.status).toBe("running");
-    expect(p.entry.runner_id).toBe("r-9");
-    expect(p.entry.source_pack_id).toBe("pK");
-    expect(p.entry.source_pack_version).toBe(3);
-    expect(p.entry.provenance).toEqual({
+    assert.equal(p.entry.instance_id, "d1");
+    assert.equal(p.entry.status, "running");
+    assert.equal(p.entry.runner_id, "r-9");
+    assert.equal(p.entry.source_pack_id, "pK");
+    assert.equal(p.entry.source_pack_version, 3);
+    assert.deepEqual(p.entry.provenance, {
       reported_by: "paas-cell",
       seat: "seat-1",
       agent_path: "/agents/a",
@@ -30,9 +39,9 @@ describe("instancePayloadFromDeployment", () => {
 
   it("maps enabled=false to stopped and tolerates missing fields", () => {
     const p = instancePayloadFromDeployment({ id: "d2", enabled: false });
-    expect(p.entry.status).toBe("stopped");
-    expect(p.entry.source_pack_id).toBeNull();
-    expect(p.entry.provenance.seat).toBeNull();
+    assert.equal(p.entry.status, "stopped");
+    assert.equal(p.entry.source_pack_id, null);
+    assert.equal(p.entry.provenance.seat, null);
   });
 });
 
@@ -50,20 +59,20 @@ describe("reportInstance", () => {
       return { ok: true, status: 200 };
     };
     const out = await reportInstance({ id: "d1" }, { env: ENV, fetchImpl, seatId: "s" });
-    expect(out.ok).toBe(true);
-    expect(seen.url).toBe("https://facet.test/api/supply-store/instances/upsert");
-    expect(seen.init.headers.Authorization).toBe("Bearer wt-token");
-    expect(JSON.parse(seen.init.body).actor).toBe("paas-instance-report");
-    expect(reportStats.ok).toBe(1);
-    expect(reportStats.failed).toBe(0);
+    assert.equal(out.ok, true);
+    assert.equal(seen.url, "https://facet.test/api/supply-store/instances/upsert");
+    assert.equal(seen.init.headers.Authorization, "Bearer wt-token");
+    assert.equal(JSON.parse(seen.init.body).actor, "paas-instance-report");
+    assert.equal(reportStats.ok, 1);
+    assert.equal(reportStats.failed, 0);
   });
 
   it("never throws on HTTP failure — counts and degrades", async () => {
     const fetchImpl = async () => ({ ok: false, status: 503 });
     const out = await reportInstance({ id: "d1" }, { env: ENV, fetchImpl });
-    expect(out).toEqual({ ok: false, code: "http_503" });
-    expect(reportStats.failed).toBe(1);
-    expect(reportStats.lastError).toContain("503");
+    assert.deepEqual(out, { ok: false, code: "http_503" });
+    assert.equal(reportStats.failed, 1);
+    assert.match(reportStats.lastError, /503/);
   });
 
   it("never throws on unreachable spine", async () => {
@@ -71,12 +80,12 @@ describe("reportInstance", () => {
       throw new Error("ECONNREFUSED");
     };
     const out = await reportInstance({ id: "d1" }, { env: ENV, fetchImpl });
-    expect(out).toEqual({ ok: false, code: "unreachable" });
-    expect(reportStats.failed).toBe(1);
+    assert.deepEqual(out, { ok: false, code: "unreachable" });
+    assert.equal(reportStats.failed, 1);
   });
 
   it("degrades honestly when the channel is unconfigured", async () => {
     const out = await reportInstance({ id: "d1" }, { env: {}, fetchImpl: async () => { throw new Error("should not fetch"); } });
-    expect(out).toEqual({ ok: false, code: "unconfigured" });
+    assert.deepEqual(out, { ok: false, code: "unconfigured" });
   });
 });

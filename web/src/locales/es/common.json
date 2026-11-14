@@ -2235,7 +2235,9 @@
         "empty_scope": "El enlace no declara ninguna superficie de lectura/escritura autorizable",
         "connector_not_configured": "Este despliegue no tiene conector configurado",
         "other": "Fallo inesperado ({{code}})"
-      }
+      },
+      "bindings": "Sistemas externos a conectar",
+      "bindingsHint": "Tras instalar, conecta tus cuentas en Ajustes → Conexiones → «requisitos de conector de las apps instaladas»; las marcadas como opcionales pueden esperar"
     },
     "report": {
       "title": "Resultado de instalación de «{{name}}»",

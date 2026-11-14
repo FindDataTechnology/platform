@@ -274,7 +274,13 @@ app.delete("/api/packs/internal/visitor-actor/:packId/:agentId", (req, res) => {
   const deps = registry.deployments(packId);
   const dep =
     (agentPath ? deps.find((d) => d.agentPath === agentPath) : null) ?? deps.find((d) => d.agentId === agentId);
-  visitorActors.forget({ packId, agentId, agentPath: dep?.agentPath ?? agentPath, scope });
+  // Same normalization as the POST above (`dep.agentPath ?? ""`), deliberately
+  // NOT the caller's string: for a deployment whose record has no agentPath,
+  // register stores the key under "", so falling back to `agentPath` here would
+  // compute a different key and this "the turn ended" delete would silently
+  // miss — leaving the registration alive for the whole TTL after the turn it
+  // described (the next turn by the same person would then read a stale row).
+  visitorActors.forget({ packId, agentId, agentPath: dep?.agentPath ?? "", scope });
   res.json({ ok: true });
 });
 

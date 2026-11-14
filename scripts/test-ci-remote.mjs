@@ -107,6 +107,30 @@ check("a dirty tree is refused, and the refusal names the files", () => {
   void git;
 });
 
+// The hole this script had on its first day: the dirty check excludes untracked
+// files (generated artifacts make that necessary), which means a NEW test that
+// was never `git add`ed is absent from the commit the mirror builds — and the
+// run comes back green about a tree that does not contain it. Exactly the
+// "the gate cannot see your file" family, in the tool meant to prevent it.
+check("an untracked test file is refused before it can silently not run", () => {
+  const { dir: scratchDir } = scratchRepo();
+  execFileSync("mkdir", ["-p", path.join(scratchDir, "scripts")]);
+  writeFileSync(path.join(scratchDir, "scripts", "test-brand-new.mjs"), "// never added\n");
+  const r = run(scratchDir, ["--dry-run"]);
+  assert.equal(r.status, 1);
+  assert.match(r.out, /NOT tracked/);
+  assert.match(r.out, /test-brand-new\.mjs/);
+});
+
+check("untracked scratch outside the source tree does not block a run", () => {
+  const { dir: scratchDir } = scratchRepo();
+  execFileSync("mkdir", ["-p", path.join(scratchDir, "site-plaza", "generated")]);
+  writeFileSync(path.join(scratchDir, "site-plaza", "generated", "catalog.json"), "{}\n");
+  writeFileSync(path.join(scratchDir, "notes.txt"), "scratch\n");
+  const r = run(scratchDir, ["--dry-run"]);
+  assert.equal(r.status, 0, r.out);
+});
+
 check("a missing mirror remote is refused with the command to add it", () => {
   const { dir: bare } = scratchRepo();
   execFileSync("git", ["remote", "remove", "scs001"], { cwd: bare });

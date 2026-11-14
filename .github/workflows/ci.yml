@@ -9,7 +9,19 @@ on:
   pull_request:
   push:
     branches: [main]
+  # On-demand knob for a leg the normal runs never reach. The dsh-contracts job
+  # restores actions/cache, and a warm hit returns at the `cached: true` branch
+  # BEFORE the npm ci line — so a green contracts job proves the tree is usable,
+  # not that the install line works. Dispatch with -f contracts_fresh=true to
+  # rebuild the scratch tree from scratch (this is how b5a72f6d7's change to
+  # that line — `{ cwd: tree }`, since npm 11.20 rejects an absolute `--prefix` —
+  # was verified on a runner: run 43634171771). Default false: push/PR unchanged.
   workflow_dispatch:
+    inputs:
+      contracts_fresh:
+        description: "Run dsh contracts with a FRESH scratch tree (cold-cache leg)"
+        type: boolean
+        default: false
 
 # QUEUED, not cancelling (openspec: queue-release-ci-runs).
 # The unit step really runs for ~26 minutes, and this workspace is worked by
@@ -104,7 +116,18 @@ jobs:
           cp dsh-matrix/package.json dsh-matrix/package-lock.json "$HOME/.dsh-matrix/"
           [ -f dsh-matrix/.npmrc ] && cp dsh-matrix/.npmrc "$HOME/.dsh-matrix/" || true
           cp -r dsh-matrix/samples "$HOME/.dsh-matrix/samples"
-          NODE_OPTIONS=--max-old-space-size=8192 npm ci --prefix "$HOME/.dsh-matrix"
+          # `cd`, not `--prefix` (measured 2026-11-15 on npm 11.20.0). The
+          # trigger is the ABSOLUTE path, not the directory: the same tree gives
+          #   --prefix dsh-matrix                → rc=0, added 539 packages
+          #   --prefix paas-pack/dsh-matrix      → rc=0 (relative, outside cwd)
+          #   --prefix /tmp/.../dsh-matrix       → rc=1 `Missing: dsh-matrix@0.0.0
+          #                                        from lock file`
+          # and `--prefix "$HOME/.dsh-matrix"` (absolute) is the shape this step
+          # used to have. Everything else in this repo that uses --prefix (web,
+          # app, facet/web) passes a RELATIVE path and is unaffected. A runner's
+          # npm floats, so the version that introduced this turns the step red
+          # for a reason that reads like a corrupt lock file.
+          (cd "$HOME/.dsh-matrix" && NODE_OPTIONS=--max-old-space-size=8192 npm ci)
           mkdir -p "$HOME/.dsh/profiles/platform"
           cp dsh-profile-template/package.json \
              dsh-profile-template/pnpm-workspace.yaml \
@@ -183,15 +206,16 @@ jobs:
           fi
 
   gates:
-    name: lint → typecheck → locales → build → e2e (fast)
+    name: lint → contracts → typecheck → locales → build
     runs-on: ubuntu-latest
-    # Measured, not guessed. Before the split, the UNIT step alone was ~63 min
-    # on a fresh 2-core runner (run 42630983629, 2026-11-09) — every case
-    # serialised by --test-concurrency=1 because the tests share global state.
-    # Unit now runs as the `unit` matrix above; what is left here is lint,
-    # typecheck, locales, a web build and the fast e2e lane, so 120 minutes of
-    # headroom is headroom rather than a stop-gap for one slow test.
-    timeout-minutes: 120
+    # 2026-11-15 (shard-the-e2e-lane): the fast e2e lane moved to the `e2e`
+    # matrix below — it was 1731 s of this job's 1906 s (91%), and sharding by
+    # FILE LIST across runners is the only parallelism this suite admits (the
+    # server hosts ONE shared agent session, so `workers: 1` is load-bearing).
+    # What is left here measured ~175 s (run 43637301859 step timings): lint 7,
+    # contracts ~5, typecheck 17, locales 0, web build 14, plus ~2 min of
+    # checkout/npm ci. 30 minutes is headroom for a cold npm cache.
+    timeout-minutes: 30
 
     steps:
       - uses: actions/checkout@v4
@@ -291,11 +315,94 @@ jobs:
       - name: Typecheck (web)
         run: npm run typecheck
 
-      # The unit suites AND the e2e server spawn the dsh runtime child
-      # (dsh-bridge.js COMMAND), so the shared install has to exist before
-      # unit. This replicates the IMAGE's recipe (Dockerfile) rather than the
-      # retired `dsh plugin add` + pnpm dance: one `npm ci` from the frozen
-      # dsh-matrix lock, then the profile's node_modules is a SYMLINK onto it.
+      # The dsh bootstrap that used to sit here moved to the `e2e` matrix: it
+      # exists only because the e2e server spawns the dsh runtime child
+      # (dsh-bridge.js COMMAND), and nothing else in this job touches it. Its
+      # generation rules are documented there — one `npm ci` from the frozen
+      # dsh-matrix lock, never a hand-pin (ADR-0007/0023).
+
+      # Unit lives in the `unit` matrix above (file-list shards + the
+      # `unit-coverage` completeness gate). It is deliberately NOT repeated
+      # here: two paths running the same suite would let one mask the other.
+
+      - name: Locale parity
+        run: npm run check:locales
+
+      # e2e serves web/dist via express.static; build with the e2e test seam
+      # (window.__chatStore) — release builds never set VITE_E2E_SEAM.
+      #
+      # The shards rebuild this in their own checkout (14 s each). Kept here as
+      # well so a broken build fails a job named "build" instead of four shards
+      # dying inside their boot chain; shipping dist as an artifact instead
+      # would add real bytes to an artifact store that is already over its cap.
+      - name: Build web (e2e seam)
+        run: npm run web:build:e2e
+
+  # ── e2e fast lane, split by FILE LIST across runners ──────────────────────
+  #
+  # 2026-11-15 (shard-the-e2e-lane). Measured on run 43637301859: the lane was
+  # 1731 s of gates' 1906 s — 91% of the job, 750 tests over 148 spec files, one
+  # runner, `workers: 1`.
+  #
+  # Why sharding the FILE LIST is the only safe parallelism here (unlike unit,
+  # it is not enough to say "the cost is per-file work"): the e2e server hosts
+  # ONE shared agent session, so `workers: 1` + `fullyParallel: false` are
+  # load-bearing — two files must never run on the same server at once. But that
+  # constraint is about a PROCESS, not a machine: with `fullyParallel: false`,
+  # Playwright's `--shard` partitions the file list, so each shard keeps one file
+  # at a time in order, and each shard gets its own throwaway server and its own
+  # temp store dirs (the harness already provisions both). Verified locally on
+  # 2026-11-15: 4 shards → 34/29/35/39 files, zero overlap, union 137 = the
+  # lane's own `--list` enumeration.
+  #
+  # The flake budget moved to `e2e-budget` below and judges the AGGREGATE — a
+  # per-shard budget would let a shard absorb a regression the lane as a whole
+  # would have caught. Keep the reports JSON (not blob+merge-reports): the
+  # budget gate's native input is the JSON reporter shape, and blobs bundle
+  # retry traces into an artifact store already over its cap (~575 MB against
+  # the free plan's 500 MB, measured 2026-11-14).
+  e2e:
+    name: e2e (shard ${{ matrix.shard }}/4)
+    runs-on: ubuntu-latest
+    strategy:
+      # One shard's red must not cancel the others: the budget gate needs every
+      # shard's report to distinguish "this file regressed" from "the lane never
+      # finished".
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    # 1731/4 ≈ 433 s of tests + ~130 s of measured prep per shard; 45 minutes
+    # leaves room for one slow shard without turning it into a job kill.
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 25
+          cache: npm
+
+      - name: Install dependencies (skip resource bundling)
+        env:
+          PLATFORM_SKIP_WEB_BUILD: "1"
+          PLATFORM_SKIP_BUNDLE: "1"
+        run: npm ci
+
+      # e2e imports zustand's ESM entry through web node_modules in a couple of
+      # store specs; the web build below also needs web's tsc.
+      - name: Install web dependencies
+        run: npm run web:install
+
+      # The facet shell server (e2e/facet-shell-server.mjs) builds the thin SPA
+      # from src, so its deps must be present before the webServer chain boots.
+      - name: Install facet/web dependencies
+        run: npm --prefix facet/web install --ignore-scripts
+
+      # The e2e server spawns the dsh runtime child (dsh-bridge.js COMMAND), so
+      # the shared install has to exist before the suite boots. This replicates
+      # the IMAGE's recipe (Dockerfile) rather than the retired `dsh plugin add`
+      # + pnpm dance: one `npm ci` from the frozen dsh-matrix lock.
       #
       # Generation matters more than anything else here. The old bootstrap
       # pinned dsh/dsh-base 0.1.1-rc.2 and sdk-jsonrpc-server 0.0.1-rc.5 while
@@ -317,7 +424,10 @@ jobs:
           # needs the same bump). Default peer resolution, NO --legacy-peer-deps:
           # under npm 11 the flag makes npm ci skip every lock entry marked
           # "peer": true and the dsh rc.2 plugin closure vanishes.
-          NODE_OPTIONS=--max-old-space-size=8192 npm ci --prefix "$HOME/.dsh-matrix"
+          #
+          # `cd`, not `--prefix`: an ABSOLUTE prefix breaks npm 11.20.0's lock
+          # lookup (see the unit job's note for the three-way measurement).
+          (cd "$HOME/.dsh-matrix" && NODE_OPTIONS=--max-old-space-size=8192 npm ci)
           # The profile keeps only its scaffold files and borrows the tree —
           # exactly the image's seedHome shape, so the hundreds-of-MB closure is
           # never duplicated per home.
@@ -327,37 +437,18 @@ jobs:
              dsh-profile-template/cordis.yml \
              dsh-profile-template/cordis.patch.yml \
              "$HOME/.dsh/profiles/platform/"
-          # NOTE: the tree is installed but NOT linked into the shared home yet.
-          # A complete home makes dsh-dependent suites spawn a real child, and
-          # that is a separate axis from "can e2e run at all" — this step moves
-          # only the generation (0.1.1 profile → 0.2.0 matrix) so a regression
-          # is attributable. The probe step below links it, after the web build.
-          # The `unit` matrix installs the same tree WITHOUT linking, so its
-          # dsh-dependent suites keep skipping exactly as they did when unit ran
-          # inside this job.
 
-      # Unit lives in the `unit` matrix above (file-list shards + the
-      # `unit-coverage` completeness gate). It is deliberately NOT repeated
-      # here: two paths running the same suite would let one mask the other.
-
-      - name: Locale parity
-        run: npm run check:locales
-
-      # e2e serves web/dist via express.static; build with the e2e test seam
-      # (window.__chatStore) — release builds never set VITE_E2E_SEAM.
-      - name: Build web (e2e seam)
-        run: npm run web:build:e2e
-
+      # e2e serves web/dist via express.static; `npm run test:e2e` builds it with
+      # the e2e test seam (window.__chatStore) as its first step, so each shard
+      # is independent of gates' build.
       - name: Install Playwright chromium
         run: npx playwright install --with-deps chromium
 
-      # The e2e server boots the real dsh runtime; that needs a COMPLETE
-      # shared install (see scripts/lib/dsh-available.mjs). The matrix tree from
-      # the bootstrap becomes the shared home HERE — after unit, so unit keeps
-      # the environment it had before this landing (its dsh-dependent suites
-      # skip; that pre-existing gap is tracked separately). --dump-config
-      # composes the profile first: a broken composition then fails in seconds
-      # with a readable error instead of as a 3-minute Playwright timeout.
+      # The matrix tree from the bootstrap becomes the shared home HERE (the
+      # unit matrix installs the same tree WITHOUT linking, so its dsh-dependent
+      # suites keep skipping). --dump-config composes the profile first: a broken
+      # composition then fails in seconds with a readable error instead of as a
+      # 3-minute Playwright timeout.
       - name: Link the dsh matrix tree into the shared home
         run: |
           mkdir -p "$HOME/.dsh/profiles/platform"
@@ -375,59 +466,107 @@ jobs:
         id: dsh
         run: echo "usable=$(node --input-type=module -e "const { dshRuntimeAvailable } = await import('./scripts/lib/dsh-available.mjs'); process.stdout.write(String(dshRuntimeAvailable()))")" >> "$GITHUB_OUTPUT"
 
-      - name: E2E (fast project, offline)
+      # continue-on-error is NOT advisory here — the `e2e-budget` job fails the
+      # run. It exists because this suite is load-sensitive rather than
+      # deterministic: measured 2026-11-13 over four full runs (two CI, two
+      # local), every run ended with 5-6 reds and no two runs agreed on which,
+      # and every one of them passes when its file runs alone. A binary gate on
+      # that produces a red nobody can act on; the budget gate judges the
+      # aggregate on two signals instead (unfamiliar file ⇒ fail at once, count
+      # ⇒ fail past the measured band). The JSON report is the only
+      # machine-readable record of what failed, and it is what the gate reads.
+      #
+      # The manifest filename MUST carry the shard number: the budget job
+      # downloads every artifact with `merge-multiple`, and four files all called
+      # `e2e-report.json` would merge into one (the unit lane's first run did
+      # exactly that and the completeness gate truthfully reported "7 indexes
+      # for 8 shards").
+      - name: E2E fast lane ${{ matrix.shard }}/4
         id: e2e
-        # continue-on-error is NOT advisory here — the budget step right below
-        # fails the job. It exists because this suite is load-sensitive rather
-        # than deterministic: measured 2026-11-13 over four full runs (two CI,
-        # two local), every run ended with 5-6 reds and no two runs agreed on
-        # which, and every one of them passes when its file runs alone. A binary
-        # gate on that produces a red nobody can act on; the budget step judges
-        # the same report on two signals instead (unfamiliar file ⇒ fail at once,
-        # count ⇒ fail past the measured band). Keep the JSON report: the budget
-        # step reads it, and it is the only machine-readable list of what failed.
         if: steps.dsh.outputs.usable == 'true'
         continue-on-error: true
         env:
-          PLAYWRIGHT_JSON_OUTPUT_NAME: e2e-report.json
-        # ENFORCED (2026-11-08). The suite now runs for real on CI and passes:
-        # run 42471080944 → 653 passed / 2 flaky / 37 skipped / 0 failed (19.0m),
-        # with the gate still advisory, so this green is not the step swallowing
-        # an exit code. Getting here took three separate fixes, recorded so they
-        # are not undone by accident:
-        #   1. the bootstrap installed a 0.1.1-rc.2 profile against a 0.2.0-rc.2
-        #      harness, so every plugin was disabled and /api/ready never
-        #      answered — e2e silently never ran (it was skipped for months);
-        #   2. five specs depended on suite order (projects-automation,
-        #      registry-connect, sso-user-bindings ×2, starter-teams-sequence) —
-        #      each now establishes its own state instead of asserting on a
-        #      global one;
-        #   3. the job's 30-minute ceiling could not fit the chain once e2e ran.
-        # The two flaky specs (session-open, fleets) pass on retry, which is what
-        # `retries: CI ? 2 : 0` exists for. Retries are not enough on this suite:
-        # load reds fail all three attempts too (2026-11-13), which is why the
-        # blocking decision moved to the budget step below.
-        timeout-minutes: 45
-        run: npm run test:e2e -- --reporter=line,json
+          PLAYWRIGHT_JSON_OUTPUT_NAME: e2e-shard-${{ matrix.shard }}.json
+        run: npm run test:e2e -- --shard=${{ matrix.shard }}/4 --reporter=line,json
 
-      - name: E2E flake budget (regressions fail, known flakes are named)
-        if: steps.dsh.outputs.usable == 'true' && steps.e2e.outcome != 'skipped'
-        run: node scripts/check-e2e-budget.mjs e2e-report.json
+      # Report-before-test is deliberate: a shard that dies mid-lane still
+      # proves which shard produced what, and the budget gate turns a MISSING
+      # report into a named failure instead of an aggregate of what arrived.
+      # Storage-full is not a test result (measured 2026-11-14: all eight unit
+      # shards passed, then every upload failed with "Artifact storage quota has
+      # been hit"), so the upload is best-effort and the gate names the absence.
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.dsh.outputs.usable == 'true'
+        continue-on-error: true
+        with:
+          name: e2e-shard-${{ matrix.shard }}
+          path: ${{ github.workspace }}/e2e-shard-${{ matrix.shard }}.json
+          if-no-files-found: warn
+          retention-days: 3
 
-      # The escape hatch is now a FAILURE, not a notice. For months this branch
-      # was a silently-skipped step, so every "green" CI run above it certified a
-      # suite that never executed — the exact false green this landing removed.
-      # The bootstrap composes the profile from dsh-matrix, so on CI the probe
-      # must be true; a `false` here means that step regressed and the gate would
-      # go quiet again. Loud beats green.
+      # The escape hatch is a FAILURE, not a notice. For months this branch was
+      # a silently-skipped step, so every "green" CI run above it certified a
+      # suite that never executed — the exact false green this job removed. The
+      # bootstrap composes the profile from dsh-matrix, so on CI the probe must
+      # be true; a `false` here means that step regressed and the gate would go
+      # quiet again. Loud beats green.
       - name: E2E could not run (runtime unusable)
         if: steps.dsh.outputs.usable != 'true'
         run: |
-          echo "::error::E2E did not run: the shared dsh runtime is not usable on this runner."
+          echo "::error::E2E did not run: the shared dsh runtime is not usable on this runner (shard ${{ matrix.shard }}/4)."
           echo "The bootstrap step composes the profile from dsh-matrix (healProfilesModuleFallback),"
           echo "so 'usable=false' means that step regressed — not that this runner is special."
           echo "See scripts/lib/dsh-available.mjs for the two paths the probe checks."
           exit 1
+
+  # The lane's verdict, judged ONCE over all shards. Two completeness rules are
+  # part of the verdict, both failures rather than warnings (shard-the-e2e-lane):
+  #   1. every shard report must arrive (a shard that never reported means the
+  #      lane did not run to completion — boot failure, timeout, storage quota);
+  #   2. the union of spec files observed across shards must equal the lane's own
+  #      `--list` enumeration, in BOTH directions — enumerated here from the
+  #      config, never derived from the reports, or a truncated lane would define
+  #      its own truncated expectation.
+  e2e-budget:
+    name: e2e (all shards — flake budget + lane coverage)
+    needs: e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 25
+          cache: npm
+
+      # Only the reporting toolchain is needed here: the gate parses JSON and
+      # `--list` collects from the config without booting a server or a browser.
+      - name: Install dependencies (skip resource bundling)
+        env:
+          PLATFORM_SKIP_WEB_BUILD: "1"
+          PLATFORM_SKIP_BUNDLE: "1"
+        run: npm ci
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: e2e-shard-*
+          merge-multiple: true
+          path: shards
+
+      - name: Lane enumeration (what the fast project collects)
+        # `--list` reads the config, applies the project's grepInvert/testIgnore
+        # and reports the file list WITHOUT running anything. Files whose tests
+        # are all @smoke/@live appear on neither side of the comparison, so the
+        # check stays symmetric without a hand-maintained exception list
+        # (measured locally 2026-11-15: 137 of 148 spec files, the 11 excluded
+        # being 7 smoke + 3 live + full-mode-tool-scope which has its own config).
+        run: npx playwright test --project=fast --list --reporter=json > lane-list.json
+
+      - name: Aggregate shard reports, judge the lane
+        run: node scripts/check-e2e-budget.mjs shards/*.json --lane lane-list.json
+
 
   # dsh-contracts gate (add-dsh-contracts, ADR-0007): when a PR touches the
   # dsh install matrix, the six upstream-behavior contracts run against the
@@ -490,4 +629,6 @@ jobs:
 
       - name: Run dsh contracts
         if: steps.matrix.outputs.changed == 'true'
-        run: node scripts/dsh-contracts.mjs
+        # contracts_fresh=true (branch-only input) skips the cached branch and
+        # rebuilds the scratch tree — exercising the npm ci line itself.
+        run: node scripts/dsh-contracts.mjs ${{ inputs.contracts_fresh == true && '--fresh' || '' }}
