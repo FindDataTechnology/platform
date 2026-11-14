@@ -316,6 +316,109 @@ test("端到端：SSE 逐块透传，不是缓冲后一次性返回", async () =
   );
 });
 
+// ── 3b. MCP 会话协议头（任务 3.1 / 3.2）───────────────────────────────────
+//
+// 这两条是 2026-11-15 线上缺陷的回归锚点：车道在上行与下行两个方向都丢了
+// `mcp-session-id`，而车道自己照样 `200 + x-fd-line`、`x-init` 也正常回，
+// 读起来完全健康——客户端的形状却是「initialize 200，之后每个请求 400
+// Missing session ID」。所以断言必须落在「头真的过来了」上，不能落在状态码上。
+
+test("端到端：下行回抄 mcp-session-id / 协议版本，但不回抄未列名的头", async () => {
+  await withUpstream(
+    (_req, res) => {
+      res.setHeader("content-type", "application/json");
+      res.setHeader("mcp-session-id", "sess-abc123");
+      res.setHeader("mcp-protocol-version", "2025-06-18");
+      res.setHeader("set-cookie", "upstream=hidden; Path=/");
+      res.end(JSON.stringify({ ok: true }));
+    },
+    async (upstream) => {
+      await withLane({ resolveUpstream: () => upstream }, async (base) => {
+        const res = await fetch(`${base}/api/lines/wire/proxy/mcp`, {
+          method: "POST",
+          headers: { authorization: "Bearer sk-good", "content-type": "application/json" },
+          body: "{}",
+        });
+        assert.equal(res.status, 200);
+        assert.equal(
+          res.headers.get("mcp-session-id"),
+          "sess-abc123",
+          "会话 id 必须回到调用方，否则第二个请求起全 400",
+        );
+        assert.equal(res.headers.get("mcp-protocol-version"), "2025-06-18");
+        assert.equal(res.headers.get("x-fd-line"), "wire", "协议头不能挤掉车道自己的标记");
+        assert.equal(res.headers.get("set-cookie"), null, "未列名的头不得回抄（白名单不是透传）");
+      });
+    },
+  );
+});
+
+test("端到端：上行转发会话头，但 cookie / x-forwarded-email 到不了上游", async () => {
+  await withUpstream(
+    (_req, res) => {
+      res.setHeader("content-type", "application/json");
+      res.end("{}");
+    },
+    async (upstream, seen) => {
+      await withLane({ resolveUpstream: () => upstream }, async (base) => {
+        const res = await fetch(`${base}/api/lines/wire/proxy/mcp`, {
+          method: "POST",
+          headers: {
+            authorization: "Bearer sk-good",
+            "content-type": "application/json",
+            "mcp-session-id": "sess-abc123",
+            "mcp-protocol-version": "2025-06-18",
+            "last-event-id": "evt-7",
+            cookie: "platform=secret",
+            "x-forwarded-email": "someone@example.com",
+          },
+          body: "{}",
+        });
+        assert.equal(res.status, 200);
+      });
+      const h = seen[0].headers;
+      assert.equal(h["mcp-session-id"], "sess-abc123", "后续请求的会话 id 必须到上游，否则上游只会 400");
+      assert.equal(h["mcp-protocol-version"], "2025-06-18");
+      assert.equal(h["last-event-id"], "evt-7", "SSE 断点续传要靠它");
+      assert.equal(h.cookie, undefined, "调用方 Cookie 不得带到上游");
+      assert.equal(h["x-forwarded-email"], undefined, "网关身份头不得带到上游");
+      assert.ok((h.authorization ?? "").startsWith("Bearer ey"), "上游只该看到线票，不是客户 sk-");
+    },
+  );
+});
+
+test("端到端：SSE 也在推流前下发会话头，且流式分支留 ok 日志", async () => {
+  await withUpstream(
+    (_req, res) => {
+      res.setHeader("content-type", "text/event-stream");
+      res.setHeader("mcp-session-id", "sess-sse");
+      res.write("data: hello\n\n");
+      setTimeout(() => res.end(), 20);
+    },
+    async (upstream) => {
+      const lines = [];
+      await withLane({ resolveUpstream: () => upstream, log: (e) => lines.push(e) }, async (base) => {
+        const res = await fetch(`${base}/api/lines/wire/proxy/mcp`, {
+          method: "POST",
+          headers: { authorization: "Bearer sk-good", accept: "text/event-stream" },
+          body: "{}",
+        });
+        assert.equal(res.status, 200);
+        assert.equal(
+          res.headers.get("mcp-session-id"),
+          "sess-sse",
+          "会话头必须在事件体开始推送前就下发，否则首帧到达时客户端还不知道该带哪个 session",
+        );
+        assert.match(await res.text(), /data: hello/);
+      });
+      await new Promise((r) => setTimeout(r, 20)); // 等 finally 里的日志落地
+      const hit = lines.at(-1);
+      assert.equal(hit?.outcome, "ok", "流式分支也要留成功行，否则「流跑完」与「请求没进来」在日志里同形");
+      assert.equal(hit?.sse, true);
+    },
+  );
+});
+
 test("端到端：上游超时 ⇒ 504 且带 x-fd-line", async () => {
   await withUpstream(
     () => {}, // 永不响应
