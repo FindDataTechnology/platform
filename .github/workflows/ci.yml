@@ -104,7 +104,14 @@ jobs:
           cp dsh-matrix/package.json dsh-matrix/package-lock.json "$HOME/.dsh-matrix/"
           [ -f dsh-matrix/.npmrc ] && cp dsh-matrix/.npmrc "$HOME/.dsh-matrix/" || true
           cp -r dsh-matrix/samples "$HOME/.dsh-matrix/samples"
-          NODE_OPTIONS=--max-old-space-size=8192 npm ci --prefix "$HOME/.dsh-matrix"
+          # `cd`, not `--prefix` (measured 2026-11-14 on npm 11.20.0): with
+          # `npm ci --prefix <dir>` npm stops reading <dir>/package-lock.json and
+          # exits 1 with `Missing: <dir-basename>@0.0.0 from lock file`, while the
+          # same install FROM the directory succeeds (539 packages). The
+          # Dockerfile may keep its --prefix because that npm is pinned by the
+          # node image; a runner's npm floats, so this step would go red on a
+          # version bump for a reason that reads like a broken lock file.
+          (cd "$HOME/.dsh-matrix" && NODE_OPTIONS=--max-old-space-size=8192 npm ci)
           mkdir -p "$HOME/.dsh/profiles/platform"
           cp dsh-profile-template/package.json \
              dsh-profile-template/pnpm-workspace.yaml \
@@ -317,7 +324,10 @@ jobs:
           # needs the same bump). Default peer resolution, NO --legacy-peer-deps:
           # under npm 11 the flag makes npm ci skip every lock entry marked
           # "peer": true and the dsh rc.2 plugin closure vanishes.
-          NODE_OPTIONS=--max-old-space-size=8192 npm ci --prefix "$HOME/.dsh-matrix"
+          #
+          # `cd`, not `--prefix`: npm 11.20.0 no longer reads the prefix dir's
+          # lock file (see the unit job's note for the measured error).
+          (cd "$HOME/.dsh-matrix" && NODE_OPTIONS=--max-old-space-size=8192 npm ci)
           # The profile keeps only its scaffold files and borrows the tree —
           # exactly the image's seedHome shape, so the hundreds-of-MB closure is
           # never duplicated per home.
