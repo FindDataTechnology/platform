@@ -810,8 +810,21 @@ async function updateJob(id, changes = {}) {
     throw new Error("a task targets a preset OR a cluster OR a market agent OR a tool, not several");
   }
 
-  if (cron !== undefined) task.cron = cron;
-  if (when !== undefined) task.when = when;
+  // 换形态必须真的换掉。`addJob` 让三种形态互斥（`interval is exclusive with
+  // cron/when`），但 `scheduleJob` 取值时 `task.interval` 排在 `task.cron` 前面 ——
+  // 于是「先建成 interval、后改成 cron」若只写 cron，旧 interval 继续生效，新表达式
+  // 只留在记录上（列表页读的就是它）⇒ 面板显示新排期、实际按旧间隔跑，两端各自自洽。
+  // 与 maxRuns、tz 同族：入口接受、执行面不认。写面只产出 `addJob` 也会接受的形状。
+  if (cron !== undefined) {
+    task.cron = cron;
+    task.interval = null;
+    task.anchor = null;
+  }
+  if (when !== undefined) {
+    task.when = when;
+    task.interval = null;
+    task.anchor = null;
+  }
   if (delayMinutes !== undefined) {
     // Resolve NOW, on the server clock — the stored task keeps the absolute
     // time so a restart never re-anchors it (design S3).
