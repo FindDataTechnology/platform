@@ -992,8 +992,12 @@ test("worker 车道：压缩达阈值即停，且取消打到 worker 自己的 b
 
   // 轮询到结算落地，而不是固定等两个 tick：pod 里 CPU 争用时引擎落盘的
   // 那一拍可能晚到（2026-11-10 实测 1/8 假红，本地不复现）。
+  // 轮询预算再放宽一档（2026-11-14）：早停结算现在还要先问一次收尾
+  // （fix-worker-softstop-salvage），而 `node --test` 默认把多个测试文件**并行**
+  // 跑；三个文件同跑时 3s（100×30ms）这一档会偶发不够，单独跑则必过。
+  // 这是轮询预算，不是行为断言——断言仍是「必须结算成 failed」。
   let task = engine.getTask(t.id);
-  for (let i = 0; i < 100 && task.state === "running"; i++) {
+  for (let i = 0; i < 400 && task.state === "running"; i++) {
     await settle();
     task = engine.getTask(t.id);
   }
