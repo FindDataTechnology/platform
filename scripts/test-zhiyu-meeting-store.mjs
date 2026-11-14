@@ -185,3 +185,74 @@ test("1.3 a non-member cannot open, read, or end a meeting", async () => {
     t.close();
   }
 });
+
+// ── add-meeting-discovery: the room's "is anything on right now" face ────────
+test("1.1 the open-meeting face is truthful: empty, then the meeting, then me", async () => {
+  const t = await boot();
+  const { room } = seed(t.zhiyu.store);
+  try {
+    // ① 没有开放会议 ⇒ 如实为空（不是「最近一场已结束的」）
+    const empty = await t.call("GET", `/api/zhiyu/rooms/${room.id}/meetings/open`, null);
+    assert.equal(empty.status, 200);
+    assert.equal(empty.body.meeting, null);
+    assert.equal(empty.body.participant, null);
+
+    // ② 开一场之后，另一个成员也能读到（这正是原来缺的那一半）
+    const opened = await t.call("POST", `/api/zhiyu/rooms/${room.id}/meetings`, { title: "双人会议" }, "a@x");
+    const mid = opened.body.meeting.id;
+    const seenByOther = await t.call("GET", `/api/zhiyu/rooms/${room.id}/meetings/open`, null, "b@x");
+    assert.equal(seenByOther.status, 200);
+    assert.equal(seenByOther.body.meeting.id, mid, "第二个成员看得到这场会议");
+    assert.equal(seenByOther.body.participant, null, "他还没加入，所以没有自己那一路");
+
+    // ③ 加入后同一面要如实说「我已经在里面」
+    await t.call("POST", `/api/zhiyu/meetings/${mid}/join`, {}, "b@x");
+    const afterJoin = await t.call("GET", `/api/zhiyu/rooms/${room.id}/meetings/open`, null, "b@x");
+    assert.equal(afterJoin.body.participant?.memberRef, "b@x");
+    assert.equal(afterJoin.body.participant?.state, "joined");
+
+    // ④ 结束后这一面回到空（结束的会议不该还「开着」）
+    await t.call("POST", `/api/zhiyu/meetings/${mid}/end`, {}, "a@x");
+    const afterEnd = await t.call("GET", `/api/zhiyu/rooms/${room.id}/meetings/open`, null);
+    assert.equal(afterEnd.body.meeting, null);
+  } finally {
+    t.close();
+  }
+});
+
+test("1.1 a non-member gets the same answer as a room that does not exist", async () => {
+  const t = await boot();
+  const { room } = seed(t.zhiyu.store);
+  try {
+    await t.call("POST", `/api/zhiyu/rooms/${room.id}/meetings`, { title: "x" }, "a@x");
+    const stranger = await t.call("GET", `/api/zhiyu/rooms/${room.id}/meetings/open`, null, "zz@x");
+    const ghost = await t.call("GET", "/api/zhiyu/rooms/zy_doesnotexist0000/meetings/open", null, "zz@x");
+    assert.equal(stranger.status, 404, "非成员读不到");
+    assert.equal(stranger.status, ghost.status, "与房间不存在的响应无差别");
+    assert.deepEqual(stranger.body, ghost.body, "…连响应体都一样，才不会泄露房间存在性");
+  } finally {
+    t.close();
+  }
+});
+
+test("1.2 with several open meetings the face is deterministic: newest, then fall back", async () => {
+  const t = await boot();
+  const { room } = seed(t.zhiyu.store);
+  try {
+    const first = await t.call("POST", `/api/zhiyu/rooms/${room.id}/meetings`, { title: "早的" }, "a@x");
+    // createdAt 是毫秒时间戳；同一毫秒内连开两场时靠 id 兜底，所以这里只需「后开的更晚」
+    await new Promise((r) => setTimeout(r, 5));
+    const second = await t.call("POST", `/api/zhiyu/rooms/${room.id}/meetings`, { title: "晚的" }, "a@x");
+
+    const a = await t.call("GET", `/api/zhiyu/rooms/${room.id}/meetings/open`, null);
+    const b = await t.call("GET", `/api/zhiyu/rooms/${room.id}/meetings/open`, null);
+    assert.equal(a.body.meeting.id, second.body.meeting.id, "多场并存时取最新发起的那场");
+    assert.equal(a.body.meeting.id, b.body.meeting.id, "两次读必须是同一场（确定性）");
+
+    await t.call("POST", `/api/zhiyu/meetings/${second.body.meeting.id}/end`, {}, "a@x");
+    const fallback = await t.call("GET", `/api/zhiyu/rooms/${room.id}/meetings/open`, null);
+    assert.equal(fallback.body.meeting.id, first.body.meeting.id, "结束后回落到仍开着的那场");
+  } finally {
+    t.close();
+  }
+});

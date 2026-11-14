@@ -3909,7 +3909,9 @@
       "orderArrival": "按到达顺序（非严格时间序）",
       "streamJoined": "采集中",
       "streamFinished": "已结束",
-      "streamAbandoned": "已放弃"
+      "streamAbandoned": "已放弃",
+      "joined": "已加入这一路",
+      "running": "进行中（{{by}} 发起）"
     }
   },
   "plugins": {

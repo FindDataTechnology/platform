@@ -3909,7 +3909,9 @@
       "orderArrival": "Arrival order (not a strict timeline)",
       "streamJoined": "Recording",
       "streamFinished": "Finished",
-      "streamAbandoned": "Discarded"
+      "streamAbandoned": "Discarded",
+      "joined": "Joined — this is your stream",
+      "running": "In progress (opened by {{by}})"
     }
   },
   "plugins": {

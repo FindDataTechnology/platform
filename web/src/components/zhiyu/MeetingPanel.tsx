@@ -63,6 +63,9 @@ export function MeetingPanel({ roomId, onError }: { roomId: string; onError?: (m
   const { t } = useTranslation();
   const [meeting, setMeeting] = useState<MeetingRow | null>(null);
   const [view, setView] = useState<MeetingView | null>(null);
+  // 我在这一场里的那一路（add-meeting-discovery）：null = 我还没加入。
+  // 没有它，「已加入」就无从渲染，刷新一次就会把已经认领的那一路再问一遍。
+  const [mine, setMine] = useState<ParticipantRow | null>(null);
   const [title, setTitle] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -78,14 +81,46 @@ export function MeetingPanel({ roomId, onError }: { roomId: string; onError?: (m
     if (!meeting) return;
     try {
       setView(await jcall<MeetingView>("GET", `/api/zhiyu/meetings/${encodeURIComponent(meeting.id)}`));
+      const open = await jcall<{ meeting: MeetingRow | null; participant: ParticipantRow | null }>(
+        "GET",
+        `/api/zhiyu/rooms/${encodeURIComponent(roomId)}/meetings/open`,
+      );
+      // 只在同一场时采信：另一个标签页可能已经结束了它并开了新的一场。
+      setMine(open.meeting?.id === meeting.id ? open.participant : null);
     } catch (err) {
       fail(err);
     }
-  }, [meeting, fail]);
+  }, [meeting, roomId, fail]);
 
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  // On mount, discover what is already running in this room (add-meeting-discovery).
+  //
+  // Before this, the panel only ever knew about a meeting IT had created in this
+  // page: reload the page — or walk in as the second person — and the meeting was
+  // invisible, so 「加入」could not be clicked at all. Discovery is read-only and
+  // non-blocking: a failure here must not hide the 「发起」affordance.
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        const open = await jcall<{ meeting: MeetingRow | null; participant: ParticipantRow | null }>(
+          "GET",
+          `/api/zhiyu/rooms/${encodeURIComponent(roomId)}/meetings/open`,
+        );
+        if (!alive || !open.meeting) return;
+        setMeeting(open.meeting);
+        setMine(open.participant);
+      } catch {
+        /* 发现失败不阻塞：面板还能发起新会议 */
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [roomId]);
 
   const open = async () => {
     setBusy(true);
@@ -106,7 +141,12 @@ export function MeetingPanel({ roomId, onError }: { roomId: string; onError?: (m
     if (!meeting) return;
     setBusy(true);
     try {
-      await jcall("POST", `/api/zhiyu/meetings/${encodeURIComponent(meeting.id)}/join`, {});
+      const out = await jcall<{ participant: ParticipantRow }>(
+        "POST",
+        `/api/zhiyu/meetings/${encodeURIComponent(meeting.id)}/join`,
+        {},
+      );
+      setMine(out.participant);
       await refresh();
     } catch (err) {
       fail(err);
@@ -152,9 +192,18 @@ export function MeetingPanel({ roomId, onError }: { roomId: string; onError?: (m
         </Button>
         {meeting && meeting.status === "open" && (
           <>
-            <Button size="sm" disabled={busy} onClick={() => void join()} data-testid="zhiyu-meeting-join">
-              {t("zhiyu.meeting.join")}
-            </Button>
+            <span className="text-xs text-muted-foreground" data-testid="zhiyu-meeting-running">
+              {t("zhiyu.meeting.running", { by: meeting.ownerEmail })}
+            </span>
+            {mine ? (
+              <span className="text-xs text-muted-foreground" data-testid="zhiyu-meeting-joined">
+                {t("zhiyu.meeting.joined")}
+              </span>
+            ) : (
+              <Button size="sm" disabled={busy} onClick={() => void join()} data-testid="zhiyu-meeting-join">
+                {t("zhiyu.meeting.join")}
+              </Button>
+            )}
             <Button size="sm" variant="outline" disabled={busy} onClick={() => void end()} data-testid="zhiyu-meeting-end">
               {t("zhiyu.meeting.end")}
             </Button>

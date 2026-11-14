@@ -3909,7 +3909,9 @@
       "orderArrival": "Orden de llegada (no es una línea temporal estricta)",
       "streamJoined": "Grabando",
       "streamFinished": "Terminado",
-      "streamAbandoned": "Descartado"
+      "streamAbandoned": "Descartado",
+      "joined": "Ya estás en tu canal",
+      "running": "En curso (abierta por {{by}})"
     }
   },
   "plugins": {

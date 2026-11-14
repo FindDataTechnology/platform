@@ -842,6 +842,37 @@ export function registerZhiyuRoutes(app, {
   // identity: the member is always re-resolved from this room's own member
   // list, so "joined" cannot become a claim.
 
+  // The room's "is anything on right now" face (add-meeting-discovery).
+  //
+  // A meeting was joinable only by the person who opened it, in the page where
+  // they opened it: the panel started from `meeting = null` and the store's
+  // meetingsOf/meetingOpenForMember had no route at all. So a second person in
+  // the room could not SEE the meeting and therefore could not join — the
+  // capability's whole point. This route is that missing half: read-only, room
+  // members only, and it names the ONE meeting it means.
+  //
+  // Several meetings can be open in one room at the same time (allowed today),
+  // so the pick must be deterministic: newest first, id as the tie-break. Two
+  // clients that disagree about "the open meeting" would walk into two different
+  // meetings while believing they were in one.
+  app.get("/api/zhiyu/rooms/:id/meetings/open", (req, res) => {
+    const auth = authorize(req, res, req.params.id);
+    if (!auth) return;
+    const open = store
+      .meetingsOf(auth.room.id)
+      .filter((m) => m.status === "open")
+      .sort((a, b) => b.createdAt - a.createdAt || String(b.id).localeCompare(String(a.id)));
+    const meeting = open[0] ?? null;
+    if (!meeting) return res.json({ meeting: null, participant: null });
+    // "Am I already in it" is answered from THIS room's membership, never from
+    // a client-supplied ref (same discipline as join itself).
+    const ref = auth.myUser?.ref ?? auth.user?.email ?? null;
+    const mine = ref
+      ? store.meetingParticipants(meeting.id).find((p) => p.memberRef === ref) ?? null
+      : null;
+    res.json({ meeting, participant: mine });
+  });
+
   app.post("/api/zhiyu/rooms/:id/meetings", express.json({ limit: "8kb" }), (req, res) => {
     const auth = authorize(req, res, req.params.id);
     if (!auth) return;

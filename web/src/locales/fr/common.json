@@ -3909,7 +3909,9 @@
       "orderArrival": "Ordre d'arrivée (pas une chronologie stricte)",
       "streamJoined": "Enregistrement",
       "streamFinished": "Terminé",
-      "streamAbandoned": "Abandonné"
+      "streamAbandoned": "Abandonné",
+      "joined": "Vous avez rejoint votre flux",
+      "running": "En cours (ouverte par {{by}})"
     }
   },
   "plugins": {
