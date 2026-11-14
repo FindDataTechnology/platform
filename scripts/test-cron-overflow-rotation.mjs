@@ -110,3 +110,34 @@ test("⑤ control: an ordinary failure records no pressure and rotates nothing",
   const rows = (rec.history ?? []).filter((h) => h.kind === "execution");
   assert.equal(rows[rows.length - 1]?.contextPressure ?? null, null);
 });
+
+// ⑥⑦ REGRESSION（2026-11-15）：**工人车道正常返回，不抛错**。
+// `server/worker-slots.js` 把回合失败 `settle({ ok:false, error, interrupted, detail })`
+// 正常返回（`settle()` 不摊平），所以 `detail.overflow` 留在 `result.detail` 里。
+// ①②③④⑤ 全是 `throw`，只证明抛错路径；只读顶层 `result.contextOverflow` 时，
+// 工人车道的溢出判定到不了这里 ⇒ `rotateNextSession` 不置位 ⇒ 下一轮继续用那个
+// 已经撑爆的会话、每轮都溢出。判据要同时读两层的**不同名**：扁平 `contextOverflow`
+// ↔ 嵌套 `detail.overflow`（这一行改名本身就是「字段在链路中段被改名/丢层」的老形态）。
+test("⑥ REGRESSION: a worker-lane settled overflow rotates the session (nested detail.overflow)", async () => {
+  await boot(async () => ({
+    ok: false,
+    error: "turn stopped early — upstream returned 400",
+    detail: { kind: "context_overflow", contextPressure: true, overflow: true, compactions: 0, reported: false },
+  }));
+  const job = await cron.addJob({ prompt: "worker-overflow", cron: "0 9 * * *" });
+  const rec = await runOnce(job.id);
+  assert.equal(rec.rotateNextSession, true, "the worker lane's structured overflow must rotate");
+  const rows = (rec.history ?? []).filter((h) => h.kind === "execution");
+  assert.equal(rows[rows.length - 1]?.contextPressure, true, "and the row must carry the pressure verdict");
+});
+
+test("⑦ control: worker-lane compaction pressure without overflow does NOT rotate", async () => {
+  await boot(async () => ({
+    ok: false,
+    error: "turn stopped early — compacted too often",
+    detail: { kind: "turn_budget_exceeded", contextPressure: true, compactions: 9, reported: false },
+  }));
+  const job = await cron.addJob({ prompt: "worker-pressure", cron: "0 9 * * *" });
+  const rec = await runOnce(job.id);
+  assert.notEqual(rec.rotateNextSession, true, "pressure without `overflow` must not be read as an overflow");
+});

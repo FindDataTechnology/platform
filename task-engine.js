@@ -1705,7 +1705,23 @@ function finishExecution(t, startTime, result) {
   // 每轮都溢出。回退保留，是因为跨进程/老路径上仍可能只有 message。
   // 量词要紧：`detail.contextPressure` 对「真溢出」与「压缩次数过多」都为真，
   // 只有 `detail.overflow` 才是撑爆窗口；拿前者当溢出会多换会话。
-  const overflowed = result?.contextOverflow === true || isContextOverflowError(t.error);
+  //
+  // **两条接缝的形状不同，只读顶层会静默丢掉工人车道的那一半**（2026-11-15 读码确认）：
+  //   · 抛错路径 —— `runExecutionTurn` 的 catch 把 `err.detail.*` 摊平后传进来，
+  //     原因在顶层（`budgetSoftStop` / `contextOverflow` / `contextPressure`）；
+  //   · 工人车道 —— `server/worker-slots.js` 是**正常返回**一个结算对象
+  //     `{ ok:false, error, interrupted, detail:{…} }`（`settle()` 原样返回、不摊平），
+  //     原因留在 `result.detail` 里。
+  // 只读顶层 ⇒ 工人车道的 `detail.budgetSoftStop` 到不了 history 行、`detail.overflow`
+  // 到不了 `rotateNextSession`。而工人车道自陈承载大部分流量（worker-slots.js 的 salvage
+  // 注释：131 轮软停里 130 轮两边都没键），所以被丢掉的那一半恰是主车道。
+  // **嵌套名与扁平名不是一对一的**：扁平 `contextOverflow` ↔ 嵌套 `detail.overflow`；
+  // 另外两个同名。这一行差异本身就是「字段在链路中段被改名/丢层」的老形态。
+  const turnDetail = result?.detail ?? null;
+  const softStopped = result?.budgetSoftStop === true || turnDetail?.budgetSoftStop === true;
+  const pressured = result?.contextPressure === true || turnDetail?.contextPressure === true;
+  const overflowed = result?.contextOverflow === true || turnDetail?.overflow === true
+    || isContextOverflowError(t.error);
   if (!ok && overflowed) t.rotateNextSession = true;
 
   t.history.push({
@@ -1725,10 +1741,37 @@ function finishExecution(t, startTime, result) {
     // 去要一份 report。不标原因的话它与真失败逐字同形（同样的 state/success/error 形状），
     // 读面只能对 error 文本做正则——2026-11-14 实测 8 条线上任务就是这么被算进连续失败的。
     // 状态口径不变（仍是 failed：这轮确实没跑完），本字段只补「为什么停」。
-    ...(result?.budgetSoftStop ? { softStop: true } : {}),
+    ...(softStopped ? { softStop: true } : {}),
     // 同族的另一面：因上下文压力早停的轮次也把原因写下来（`detail.contextPressure`，
     // 真溢出与压缩过多都算压力；判「要不要换会话」用的是更窄的 `detail.overflow`）。
-    ...(result?.contextPressure ? { contextPressure: true } : {}),
+    ...(pressured ? { contextPressure: true } : {}),
+    // 收尾车道的产出也要落到行上。「软停后交了一份报告」与「软停后什么都没交」是两个
+    // 操作员故事，而 `cron-runner.js` / `worker-slots.js` 早就把答案算成了
+    // `detail.wrapUp` / `detail.salvageSkipped`——只是此前只活在内存里，行上读不到，
+    // 于是读面只能对着 error 文本猜。同一条接缝的注释记过这个歧义的代价：
+    // 「藏了缺陷一整天（131 行里 130 行两边都没键）」。只存结论不存正文（正文在 text 里）。
+    ...(turnDetail?.wrapUp
+      ? {
+          wrapUp: {
+            ok: turnDetail.wrapUp.ok === true,
+            chars: Number(turnDetail.wrapUp.chars) || 0,
+            ...(turnDetail.wrapUp.error
+              ? { error: String(turnDetail.wrapUp.error).slice(0, 200) }
+              : {}),
+          },
+        }
+      : {}),
+    ...(turnDetail?.salvageSkipped
+      ? {
+          salvageSkipped: {
+            isFleet: turnDetail.salvageSkipped.isFleet === true,
+            interrupted: turnDetail.salvageSkipped.interrupted === true,
+            pressure: turnDetail.salvageSkipped.pressure === true,
+            softStop: turnDetail.salvageSkipped.softStop === true,
+            reported: turnDetail.salvageSkipped.reported === true,
+          },
+        }
+      : {}),
     // The collected assistant text (remote a2a turns and cluster digests
     // return it). The report lane reads the last a2a turn's text to build the
     // derived execution summary (agent-fleet-report-lane D4).
