@@ -899,6 +899,12 @@ async function updateJob(id, changes = {}) {
   if (maxRuns !== undefined && !prospectiveRecurring) {
     throw new Error("maxRuns requires a recurring form (cron or interval)");
   }
+  // Same shape rule as addJob — a rebind to a `::` preset without `tool` would
+  // otherwise rewrite a healthy job into the shape the executor rejects.
+  // （干线 `720c8e3fb` 独立发现了同一个洞的 `preset` 那一面。刻意并进这段预检、
+  //   而不是留在赋值之后：它一旦抛错，下面的 `task.cron` 已经把活记录改掉了 ——
+  //   那正是本段注释 ② 说的形态。）
+  assertPresetShape({ preset, tool });
 
   if (cron !== undefined) {
     task.cron = cron;

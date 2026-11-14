@@ -22,6 +22,12 @@
 
 - [x] 4.1 `openspec validate add-fleet-bridge-endpoint-for-agent-runner --strict`　**绿**（含新增的 `auth` MODIFIED delta 与 `agent-fleet-report-lane` 四条 scenario）
 - [ ] 4.2 出片后：在 runner 上跑一轮原先缺桥的岗位，`report_status` 成功且 `fleet_list` 有返回
+      **（2026-11-15 04:0xZ 网关门已上产并实测开门）** bump `1d9e375`（五份清单 image=sha-65834b5）→
+      Argo Synced/Succeeded，四部署 rollout 完成，同片闸 --live 全绿（含 R7 三条能力标记），
+      在役基线 df5891d79 == 快照 HEAD（lineage ✓）。**AFTER 读数**：runner pod 内带真令牌打
+      3100 `/api/runner-fleet/fleets` ⇒ `400 {"error":"x-fleet-owner is required"}`，
+      逐字对照改前 `401 {"error":"Authentication required"}` —— 门活着（boot 时无 agent，
+      发不出 owner），这正是 4.5 定的探针口径。
       **（2026-11-14 18:40–19:05 实测：做不到，且不是「还差一个 env」）** 出片已含实现（`sha-8897e9b`、
       `BUILD-INFO.baseCommit=d27299665`、pod 内四处符号全命中）、令牌已进 `platform-secrets`、platform 已滚（15s）
       ——带真令牌打线上 3100 仍 `401 {"error":"Authentication required"}`。
