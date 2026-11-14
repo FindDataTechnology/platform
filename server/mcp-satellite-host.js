@@ -30,7 +30,7 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { CallToolRequestSchema, ErrorCode, ListToolsRequestSchema, McpError } from "@modelcontextprotocol/sdk/types.js";
-import { FLEET_IDENTITY_ARG } from "./fleet-mcp-hints.js";
+import { FLEET_BRIDGE_ARG, FLEET_IDENTITY_ARG } from "./fleet-mcp-hints.js";
 
 const SERVICE_VERSION = "1.0.0";
 
@@ -112,7 +112,21 @@ export function createMcpSatelliteHost({ satellites = [], host = "127.0.0.1", po
     return { fleetId: String(fleetId), memberId: String(memberId), ...(persona ? { persona: String(persona) } : {}) };
   }
 
-  function buildEndpoint(name, fleetIdentity = null) {
+  // Per-request bridge coordinates (add-fleet-bridge-endpoint-for-agent-runner
+  // 2.1). Same rule as the identity above, for the same reason: this host serves
+  // one child per cell, so the child cannot hold a per-caller secret in its own
+  // env — the satellite-sharing audit fails the build when a shareable satellite
+  // reads a secret-shaped env. The runner's row carries the mount base + its
+  // bearer in headers, they arrive here, and the reserved key is stripped from
+  // whatever the model supplied before being written back.
+  function fleetBridgeFromHeaders(headers = {}) {
+    const base = headers["x-fleet-bridge-base"];
+    if (!base) return null;
+    const token = headers["x-fleet-bridge-token"];
+    return { base: String(base), ...(token ? { token: String(token) } : {}) };
+  }
+
+  function buildEndpoint(name, fleetIdentity = null, fleetBridge = null) {
     const server = new Server({ name, version: SERVICE_VERSION }, { capabilities: { tools: {} } });
     server.setRequestHandler(ListToolsRequestSchema, async () => {
       const client = clients.get(name);
@@ -124,8 +138,16 @@ export function createMcpSatelliteHost({ satellites = [], host = "127.0.0.1", po
       if (!client) throw new McpError(ErrorCode.InternalError, `satellite "${name}" is not running`);
       calls += 1;
       // 先剥掉调用方自带的保留键，再按 header 写回：模型改不了归属坐标。
-      const { [FLEET_IDENTITY_ARG]: _forged, ...args } = request.params.arguments ?? {};
-      const forwarded = fleetIdentity ? { ...args, [FLEET_IDENTITY_ARG]: fleetIdentity } : args;
+      const {
+        [FLEET_IDENTITY_ARG]: _forgedIdentity,
+        [FLEET_BRIDGE_ARG]: _forgedBridge,
+        ...args
+      } = request.params.arguments ?? {};
+      const forwarded = {
+        ...args,
+        ...(fleetIdentity ? { [FLEET_IDENTITY_ARG]: fleetIdentity } : {}),
+        ...(fleetBridge ? { [FLEET_BRIDGE_ARG]: fleetBridge } : {}),
+      };
       try {
         return await client.callTool(
           { name: request.params.name, arguments: forwarded },
@@ -185,7 +207,7 @@ export function createMcpSatelliteHost({ satellites = [], host = "127.0.0.1", po
         return;
       }
     }
-    const server = buildEndpoint(name, fleetIdentityFromHeaders(req.headers));
+    const server = buildEndpoint(name, fleetIdentityFromHeaders(req.headers), fleetBridgeFromHeaders(req.headers));
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
     res.on("close", () => {
       transport.close().catch(() => {});

@@ -161,6 +161,23 @@ const manager = new ChildManager({
   mandateVerdictClient,
 });
 
+// Runner fleet bridge (add-fleet-bridge-endpoint-for-agent-runner 2.1): one
+// satellite host per pod serving the fleet MCP children on loopback, so the
+// homes composed below can carry a `fleet` row that actually resolves. Inert
+// unless both envs are set; when the probe fails we deliberately hand back no
+// origin, so #spawnPod writes NO row (a row pointing at a dead endpoint reads
+// to the model as "this pack has no fleet tools" — the silent failure this
+// change exists to remove) and leaves a status file that can be judged.
+if (config.fleetBridgeUrl && config.fleetBridgeToken) {
+  const { startRunnerFleetBridge } = await import("./fleet-bridge.js");
+  manager.fleetBridge = await startRunnerFleetBridge({
+    url: config.fleetBridgeUrl,
+    token: config.fleetBridgeToken,
+    homeRoot: config.homeRoot,
+    log: console,
+  });
+}
+
 // Fleet observability (add-fleet-event-backbone 3.1): direct-post reporter +
 // state sampler, fully inert without AGENT_RUNNER_FLEET_URL.
 let fleetReporter = null;

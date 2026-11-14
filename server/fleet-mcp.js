@@ -16,7 +16,7 @@ import {
   ListToolsRequestSchema,
   CallToolRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
-import { deputyToolErrorText, decisionResolveErrorText, withSelfIdentity } from "./fleet-mcp-hints.js";
+import { deputyToolErrorText, decisionResolveErrorText, withSelfIdentity, fleetBridgeFrom } from "./fleet-mcp-hints.js";
 import { fetchWithTimeout } from "../lib/fetch-with-timeout.js";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -294,10 +294,34 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: TOOLS }))
 // 了 report_status 与 dispatch_post，deputy 三件工具与 auditor/escalate 五条路由
 // 一处没接。收成一个出口后，"新增一条能力忘了带身份"这种写法在这里不存在。
 
+// Runner lane (add-fleet-bridge-endpoint-for-agent-runner 2.1): the same child
+// also runs inside an agent-runner pod, where the cell's loopback bridge is not
+// reachable by definition. It gets there through the reserved `__fleetBridge`
+// argument, which the satellite host injects per request from the caller's
+// headers (see server/fleet-mcp-hints.js for why this is NOT env: this file is
+// a SHARED satellite, one per cell, and a secret in its env would be readable
+// by every member's process — the satellite-sharing audit fails the build on
+// exactly that shape). No such argument ⇒ the cell lane, byte-identical to
+// before: loopback origin, /api/… paths, no Authorization header.
+function bridgeRequest(path, rawArgs) {
+  const ctx = fleetBridgeFrom(rawArgs);
+  if (!ctx) return { url: `${bridgeOrigin()}${path}`, headers: {} };
+  const sub = path.startsWith("/api/fleet-architect")
+    ? `/architect${path.slice("/api/fleet-architect".length)}`
+    : path.startsWith("/api/fleets")
+      ? `/fleets${path.slice("/api/fleets".length)}`
+      : path;
+  return {
+    url: `${ctx.base}${sub}`,
+    headers: ctx.token ? { authorization: `Bearer ${ctx.token}` } : {},
+  };
+}
+
 async function bridgePost(path, body, rawArgs, { timeoutMs = BRIDGE_TIMEOUT_MS(20_000) } = {}) {
-  const res = await fetchWithTimeout(`${bridgeOrigin()}${path}`, {
+  const { url, headers } = bridgeRequest(path, rawArgs);
+  const res = await fetchWithTimeout(url, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...headers },
     body: JSON.stringify(withSelfIdentity(body, rawArgs)),
   }, { timeoutMs });
   const data = await res.json().catch(() => ({}));

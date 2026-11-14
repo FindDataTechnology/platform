@@ -559,7 +559,12 @@ export async function applyFleetDraft(db, draft, { ownerEmail, resolver = resolv
 
 // ── bridge routes (loopback-only via auth.js; identity = cell owner) ────────
 
-export function registerFleetArchitectRoutes(ctx) {
+// `mount`/`readOnly`: the runner lane (add-fleet-bridge-endpoint-for-agent-runner
+// 2.2) gets a READ-ONLY mount at `/api/runner-fleet/architect` — an agent needs
+// to read its own fleet (fleet_list), but the org-writing verbs (draft/apply)
+// stay behind the cell-local loopback bridge. Narrowing here rather than in the
+// client is the only version the model cannot talk its way past.
+export function registerFleetArchitectRoutes(ctx, { mount = "/api/fleet-architect", readOnly = false } = {}) {
   const router = Router();
   const ownerEmail = () => {
     const email = ctx?.cellUserEmail;
@@ -661,7 +666,7 @@ export function registerFleetArchitectRoutes(ctx) {
   });
 
   // Draft: dry-run — validate + diff + estimate, nothing persisted.
-  router.post("/draft", (req, res) => {
+  if (!readOnly) router.post("/draft", (req, res) => {
     try {
       res.json(validateFleetDraft(getFleetDatabase(), req.body, { resolver: requestResolver() }));
     } catch (err) {
@@ -671,7 +676,7 @@ export function registerFleetArchitectRoutes(ctx) {
   });
 
   // Apply: revalidate first — drift fails honestly.
-  router.post("/apply", async (req, res) => {
+  if (!readOnly) router.post("/apply", async (req, res) => {
     try {
       const out = await applyFleetDraft(getFleetDatabase(), req.body, { ownerEmail: ownerEmail(), resolver: requestResolver() });
       if (!out.ok) return res.status(409).json(out);
@@ -682,5 +687,5 @@ export function registerFleetArchitectRoutes(ctx) {
     }
   });
 
-  ctx.app.use("/api/fleet-architect", router);
+  ctx.app.use(mount, router);
 }
