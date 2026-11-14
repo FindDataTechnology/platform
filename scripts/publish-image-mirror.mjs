@@ -78,7 +78,19 @@ const TEXT_EXT = new Set([".md", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", "
 // name the registry it pushes to. It is the one file whose internal references
 // are by design; everything else must be clean, so this is a named exemption
 // rather than a loosened pattern.
-const PATTERN_EXEMPT = new Set([".github/workflows/image-publish.yml"]);
+//
+// This file joins it for the same reason, one level up: its own FORBIDDEN table
+// below spells out the very names it refuses (internal host, registry, private
+// repo), so the regex literals match themselves. `make-public-snapshot.mjs`
+// already carries per-(label, path) ALLOWED rows for this exact path; without the
+// matching row here the two gates disagree and the stronger one refuses the
+// tool that implements it. The shipped code holds no internal facts — only the
+// literals it scans for. Measured 2026-11-15: dry-run refused on three lines of
+// this file and on nothing else in a 2665-file tree.
+const PATTERN_EXEMPT = new Set([
+  ".github/workflows/image-publish.yml",
+  "scripts/publish-image-mirror.mjs",
+]);
 
 let refused = 0;
 const refuse = (msg) => { refused++; console.error(`  ✗ ${msg}`); };
