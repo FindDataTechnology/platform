@@ -115,4 +115,36 @@ function harness({ maxAttempts = CATALOG_RESTART_MAX_ATTEMPTS } = {}) {
   assert.equal(policy.state.maxAttempts, 3);
 }
 
-console.log("catalog-restart-retry: 6/6 groups passed");
+// 7. A DECLINE (busy / bridge not ready) is not a failed restart, but it must
+//    still converge: it schedules the next look and stays bounded.
+{
+  const { policy, queued, retried, exhausted, fire } = harness();
+  const first = policy.noteDeferred("busy");
+  assert.equal(first.scheduled, true, "a decline schedules the next look");
+  assert.equal(queued.length, 1);
+  // Repeated declines while one is queued must not pile timers up.
+  policy.noteDeferred("busy");
+  policy.noteDeferred("bridge not ready");
+  assert.equal(queued.length, 1, "declines share one queued retry");
+  fire();
+  assert.equal(retried.length, 1, "the look actually happens");
+  // Bounded like the failure path: exhaust and report why.
+  const rounds = policy.state.maxAttempts;
+  for (let i = policy.state.attempts; i < rounds; i++) {
+    policy.noteDeferred("busy");
+    if (policy.state.pending) fire();
+  }
+  policy.noteDeferred("busy");
+  assert.equal(policy.state.attempts, rounds);
+  assert.ok(exhausted.length >= 1, "exhaustion is reported with its reason");
+  assert.equal(exhausted.at(-1).reason, "busy");
+  assert.equal(policy.state.pending, false, "no timer after exhaustion");
+
+  // A delivery after a decline episode still clears everything.
+  policy.reset();
+  policy.noteDeferred("busy");
+  policy.noteSuccess();
+  assert.deepEqual(policy.state, { attempts: 0, pending: false, maxAttempts: rounds });
+}
+
+console.log("catalog-restart-retry: 7/7 groups passed");
