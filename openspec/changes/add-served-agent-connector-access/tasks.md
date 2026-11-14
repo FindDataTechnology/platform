@@ -79,6 +79,7 @@
   - **已验**：`openspec validate --strict` 通过；`biome check` 对全部改动文件（14 个 + 后加的 `connector-actions.js`/`test-connector-actions.mjs`）通过；本变更相关 10 个用例文件 **122/122**（2026-11-15 在主线复跑；含新增 `test-connector-attribution-e2e.mjs` 6 条与 DELETE 键归一化修复后的 `test-connector-mediation` 19 条）。
   - **未验（环境所致，非遗漏）**：`web` 的 typecheck 在本 worktree 跑不出来——只软链了根 `node_modules`（typescript 7.0.2），而 `web/package.json` 钉 `^5.7.2`；补链主树的 `web/node_modules` 后仍报 7 条，全部在 `InputRequestCard.tsx`/`ProviderCard.tsx`（`settledInputRequests`、`toolCallId`、`modelMeta` 在链过来的 `.d.ts` 里不存在）——即主树比 `origin/main` 落后 475 个提交，依赖类型早于源码。**没有一条落在本变更的文件上**。要在干净安装下跑一次才算数。
   - 全仓 `npm run lint` 同样未跑：本 worktree 的依赖来自主树，全仓 lint 的结果会混入与本次无关的既有问题，无法归因。
+- [x] 6.8 **在当前主干上复跑**（2026-11-15，rebase 到 `64a28b89b` 之后）：连接器相关 **11 个套件 126/126 全绿**（`test-connector-binding-declaration` 6 + `-grants` + `-injection` + `role-mapping` + `-resolve` + `mediation` = 89；`attribution-e2e` + `binding-entries` + `deployment-bindings` + `-descriptor` + `connector-tools` = 37）。为什么值得单独记一笔：这期间别的会话往 main 合了多笔（含 `enumerate-the-whole-unit-suite` 的归档，它动的正是**套件枚举口径**），而我的 6.7 新加了一个测试文件——枚举口径变了就可能「新文件没人跑」而无人发现。
 - [ ] 6.4 归档时对账 totals 与 delta 一致（`+ 4 added`、`~ 1 modified`），并按规矩验证 `connector-bindings` 与本变更新能力两个 spec `--strict`。
 - [ ] 6.5 发布前 smoke：起一个 served agent，两个访客各一回合，打印两侧 `visitor_scope` 与连接器侧 run 的 `patName`/租户，确认 1.1 的实跑那一半与 6.1 的归属同时成立。
   - **2026-11-15 实测：现在跑不了，而且原因不是「缺登录」——产线上没有任何一个 facade 部署带连接器绑定。** 没有绑定就没有可归属的调用，两个访客的回合里都不会出现连接器 run。**这是通电但没接负载，不是代码缺陷。**
