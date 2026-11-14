@@ -185,3 +185,97 @@ test("the meeting panel is clickable end to end (open → view → join → end)
     await ctx.close();
   }
 });
+
+// ── The whole point: a second context discovers a meeting it never opened ───
+// Before add-meeting-discovery this could not pass: the panel only knew about a
+// meeting created in THIS page, so the other context rendered nothing at all.
+//
+// Note what "second person" can and cannot mean here. The fixture has one
+// account, and joining is keyed on the person (`zy_meeting_participants` PK is
+// (meeting_id, member_ref)) — so two contexts of the same account are ONE
+// person, exactly as designed (D3, "one person, one stream"). What these two
+// contexts therefore prove, live and against production:
+//   • B, with no local state, discovers the open meeting and gets the
+//     NEW-PERSON branch (`participant: null` → 加入 button, not 已加入);
+//   • clicking 加入 in B succeeds and that person's stream appears;
+//   • A joining afterwards from its own page is idempotent — still one row.
+// The genuinely-two-accounts half lives in scripts/test-zhiyu-meeting-store.mjs
+// ("1.1 the open-meeting face is truthful"), where two distinct members are
+// seeded; a second production account is an ops prerequisite, not a code gap.
+test("a second context discovers the open meeting and claims its stream @live", async ({ browser }) => {
+  test.skip(!IDENTIFIER || !PASSWORD, "PAAS_TEST_IDENTIFIER/PAAS_TEST_PASSWORD required");
+  test.setTimeout(240_000);
+
+  // Context A: open a room and a meeting. Opening a meeting is NOT attending
+  // it — the creator claims a stream only by joining, same as everyone else.
+  const ctxA = await browser.newContext();
+  const a = await ctxA.newPage();
+  await pinLocaleEn(a);
+  await logtoSignIn(a);
+  const setup = await a.evaluate(async () => {
+    const call = async (m, p, b) => {
+      const r = await fetch(p, { method: m, headers: b ? { "Content-Type": "application/json" } : {}, body: b ? JSON.stringify(b) : undefined });
+      return { status: r.status, body: await r.json().catch(() => null) };
+    };
+    const room = await call("POST", "/api/zhiyu/rooms", { title: "E2E 发现（自动清理）" });
+    const roomId = room.body?.room?.id ?? null;
+    if (!roomId) return { failedAt: "room" };
+    const opened = await call("POST", `/api/zhiyu/rooms/${roomId}/meetings`, { title: "E2E 发现会议" });
+    return { roomId, meetingId: opened.body?.meeting?.id ?? null, opened: opened.status };
+  });
+  expect(setup.failedAt, JSON.stringify(setup)).toBeUndefined();
+  expect(setup.opened).toBe(201);
+
+  const ctxB = await browser.newContext();
+  try {
+    // Context B: different session, no local meeting state. Everything it knows
+    // must come from the server.
+    const b = await ctxB.newPage();
+    await pinLocaleEn(b);
+    await logtoSignIn(b);
+    await b.goto(`${LIVE_SERVICE_URL}/zhiyu/${setup.roomId}`, { waitUntil: "domcontentloaded" });
+
+    const panel = b.getByTestId("zhiyu-meeting-panel");
+    await expect(panel).toBeVisible({ timeout: 30_000 });
+    // The discovery itself: B never opened this meeting, yet it sees it running.
+    await expect(b.getByTestId("zhiyu-meeting-running"), "第二个人看得到这场会议").toBeVisible({ timeout: 30_000 });
+    await expect(b.getByTestId("zhiyu-meeting-view")).toBeVisible({ timeout: 20_000 });
+
+    // New-person branch: this person has NOT joined, so the panel must offer
+    // 加入 rather than claim they are already in.
+    await expect(b.getByTestId("zhiyu-meeting-join"), "还没加入的人才看得到加入按钮").toBeVisible({ timeout: 20_000 });
+    await expect(b.getByTestId("zhiyu-meeting-joined")).toHaveCount(0);
+
+    await b.getByTestId("zhiyu-meeting-join").click();
+    await expect(b.getByTestId("zhiyu-meeting-joined"), "加入后显示已加入而非再邀请").toBeVisible({ timeout: 20_000 });
+
+    // B's own stream is now on the read face — one row, owned by this person.
+    const afterB = await a.evaluate(async (id) => {
+      const r = await fetch(`/api/zhiyu/meetings/${id}`);
+      const j = await r.json().catch(() => null);
+      return { status: r.status, rows: (j?.participants ?? []).map((p) => p.memberRef) };
+    }, setup.meetingId);
+    expect(afterB.status).toBe(200);
+    expect(afterB.rows.length, "B 加入后正好一路").toBe(1);
+
+    // One person, one stream: A (the same person, other context) joining again
+    // must be idempotent — no second row, created === false.
+    const aJoin = await a.evaluate(async (id) => {
+      const r = await fetch(`/api/zhiyu/meetings/${id}/join`, { method: "POST" });
+      const j = await r.json().catch(() => null);
+      return { status: r.status, created: j?.created };
+    }, setup.meetingId);
+    expect(aJoin.status).toBe(200);
+    expect(aJoin.created, "同一个人在第二个上下文加入是幂等的").toBe(false);
+    const afterA = await a.evaluate(async (id) => {
+      const r = await fetch(`/api/zhiyu/meetings/${id}`);
+      const j = await r.json().catch(() => null);
+      return (j?.participants ?? []).length;
+    }, setup.meetingId);
+    expect(afterA, "仍然只有一路，不因第二个上下文多出一条").toBe(1);
+  } finally {
+    await a.evaluate((id) => fetch(`/api/zhiyu/rooms/${id}/end`, { method: "POST" }), setup.roomId).catch(() => {});
+    await ctxA.close();
+    await ctxB.close();
+  }
+});
