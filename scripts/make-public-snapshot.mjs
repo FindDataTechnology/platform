@@ -153,22 +153,11 @@ if (!process.env.SNAPSHOT_SKIP_FRESHNESS_CHECK && !args.includes("--allow-behind
 // that would drop work production is running right now.
 //
 // Unreadable is NOT a pass — it prints the manual command and says so.
-function liveImageTag() {
-  const out = spawnSync(
-    "kubectl",
-    [
-      "--context", process.env.FD_KUBE_CONTEXT ?? "cheap",
-      "-n", process.env.FD_NAMESPACE ?? "fd-prod",
-      "get", "deploy", "platform",
-      "-o", "jsonpath={.spec.template.spec.containers[0].image}",
-    ],
-    { encoding: "utf8", timeout: 15_000 },
-  );
-  const image = (out.stdout ?? "").trim();
-  const m = image.match(/:sha-([0-9a-f]{6,})$/);
-  return m ? `sha-${m[1]}` : null;
-}
-
+//
+// （这里原有一个 liveImageTag()：读线上 deployment 的镜像 tag 再 `git show
+//  <tag>:BUILD-INFO.json`。但 tag 属于快照仓，本仓没有那些对象，所以它对任何
+//  真实 tag 都解不出 base —— 每次出片都落到「判不出」那一档，等于这道门前装了个
+//  永远不亮的灯。现在默认直接从在役 pod 取 base（见下面 gateArgs）。）
 function baseCommitOfTag(tag) {
   const sha = String(tag).replace(/^sha-/, "");
   const shown = spawnSync("git", ["show", `${sha}:BUILD-INFO.json`], { cwd: REPO_ROOT, encoding: "utf8" });
@@ -181,29 +170,40 @@ function baseCommitOfTag(tag) {
 }
 
 if (!process.env.SNAPSHOT_SKIP_LINEAGE_CHECK && !args.includes("--allow-lineage-regression")) {
-  const tag = argValue("--deployed-tag", null) ?? liveImageTag();
+  const tag = argValue("--deployed-tag", null);
   const base = tag ? baseCommitOfTag(tag) : null;
-  if (!base) {
-    console.warn(
-      "\nlineage    ⚠ 判不出在役基线（没有 --deployed-tag，且本地解析不到线上 tag 的 BUILD-INFO）。" +
-        "\n           这不是通过。先核一次：" +
-        `\n             node scripts/check-snapshot-base-lineage.mjs --deployed <在役 base> --candidate ${REF_SHA}` +
-        "\n           或显式给出：--deployed-tag sha-xxxxxxx（线上 deployment 的镜像 tag）。",
+  // The image tag names a commit in the SNAPSHOT repo, and this checkout is the
+  // paas repo — `git show sha-xxxxxxx:BUILD-INFO.json` therefore fails for every
+  // tag that was ever published, so this branch used to print "判不出" on every
+  // cut and the guard was decorative. The one口径 that cannot go stale is the
+  // running pod's own /app/BUILD-INFO.json: the gate reads it with
+  // --deployed-from-pod, so default to that instead of giving up.
+  const gate = join(REPO_ROOT, "scripts", "check-snapshot-base-lineage.mjs");
+  const gateArgs = base
+    ? ["--deployed", base, "--candidate", REF_SHA]
+    : ["--deployed-from-pod", process.env.FD_DEPLOY_NAME ?? "platform", "--candidate", REF_SHA];
+  const guard = spawnSync(process.execPath, [gate, ...gateArgs], { stdio: "inherit" });
+  const status = guard.status ?? 2;
+  if (status === 0) {
+    // 闸自己已经打了一行 ✓（在役基线 X ⊆ 候选 Y），这里不重复。
+  } else if (status === 1) {
+    console.error(
+      "\n✗ 切片被拒：本快照不包含线上正在运行的那部分代码（上面点名了会被抹掉的工作）。\n" +
+        "  处置：让本 ref 包含在役基线（merge，而不是重切），或确认那些工作确实该退。\n" +
+        "  有意为之的例外：--allow-lineage-regression（并在提交信息里写明为什么）。",
     );
+    process.exit(1);
   } else {
-    const guard = spawnSync(
-      process.execPath,
-      [join(REPO_ROOT, "scripts", "check-snapshot-base-lineage.mjs"), "--deployed", base, "--candidate", REF_SHA],
-      { stdio: "inherit" },
+    // 判不出 = 拒。切片要 force-push 到镜像仓，不可逆；「不知道线上在跑什么」
+    // 这一档如果放过去，11-14 那次就从「有人看见」退回「没人看得见」。
+    // 两条出口都要求写理由，不能无声跳过。
+    console.error(
+      "\n✗ 谱系判不出，切片被拒（判不出不是通过）。\n" +
+        `  核一次：node scripts/check-snapshot-base-lineage.mjs --deployed-from-pod platform --candidate ${REF_SHA}\n` +
+        "  显式给出基线：--deployed-tag sha-xxxxxxx（手上要有快照仓对象）或用 --deployed <base sha>。\n" +
+        "  确知要跳过：SNAPSHOT_SKIP_LINEAGE_CHECK=1 或 --allow-lineage-regression，并在提交信息里写明为什么。",
     );
-    if (guard.status !== 0) {
-      console.error(
-        "\n✗ 切片被拒：本快照不包含线上正在运行的那部分代码（上面点名了会被抹掉的工作）。\n" +
-          "  处置：让本 ref 包含在役基线（merge，而不是重切），或确认那些工作确实该退。\n" +
-          "  有意为之的例外：--allow-lineage-regression（并在提交信息里写明为什么）。",
-      );
-      process.exit(guard.status ?? 1);
-    }
+    process.exit(2);
   }
 }
 
