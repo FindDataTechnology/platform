@@ -488,7 +488,9 @@ const SCRUBS = [
   // 同 live-helpers：默认值已改公网入口，这个内网地址不许再出现在该文件里（expect 0）。
   ["e2e/live.spec.js", "http://23\\.144\\.68\\.246:30950", "http://127.0.0.1:3000", 0],
   ["playwright.config.js", "http://23\\.144\\.68\\.246:30950", "http://127.0.0.1:3000", 0],
-  ["playwright.config.js", "targets deployed k3s NodePort at", "targets a deployed instance at", 1],
+  // 这一行原本遮的是「targets deployed k3s NodePort at」这句注释；该注释现已改写为
+  // 「targets the deployed public entry」（公网域名，本来就在公开面），不再含内部拓扑，
+  // 所以脱敏项一并删掉——留着一个永不匹配的 find 只会让每次出片都红。
   [
     "docs/spider-heal-pack.md",
     "baseURL `token\\.finddatatech\\.cloud/v1`",
