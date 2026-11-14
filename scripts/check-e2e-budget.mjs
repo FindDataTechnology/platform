@@ -154,21 +154,59 @@ const KNOWN_FLAKY = new Set([
 // default"). If either reddens, this gate fails and says so — that is the
 // intended behaviour, and the fix is to look at the file, not to re-list it.
 
-const file = process.argv[2];
-if (!file) {
-  console.error("usage: node scripts/check-e2e-budget.mjs <playwright-json-report>");
+// 2026-11-15 (shard-the-e2e-lane): the lane is sharded across runners
+// (Playwright --shard on fullyParallel:false partitions the FILE list), so the
+// gate now aggregates N shard reports instead of judging one. Two completeness
+// rules come with it, both failures rather than warnings:
+//   1. every shard report must arrive — a missing report means the lane never
+//      ran to completion (server boot failure, artifact storage quota), and
+//      "green shards plus a missing report" is not a fact about the code;
+//   2. with --lane, the union of spec files observed across the reports must
+//      equal the lane's own `--list` enumeration, in BOTH directions. The
+//      expectation is enumerated from the config in the judging job — never
+//      derived from the reports themselves, or a truncated lane would define
+//      its own truncated expectation.
+// The single-report form is the N=1 case and keeps its old behaviour.
+
+// usage: node scripts/check-e2e-budget.mjs <report.json> [more.json …] [--lane <list.json>]
+const argv = process.argv.slice(2);
+const laneFlag = argv.indexOf("--lane");
+let lanePath = null;
+if (laneFlag !== -1) {
+  lanePath = argv[laneFlag + 1];
+  if (!lanePath) {
+    console.error("--lane requires a path argument");
+    process.exit(2);
+  }
+  argv.splice(laneFlag, 2);
+}
+const reportPaths = argv.filter((a) => a !== "--");
+if (!reportPaths.length) {
+  console.error("usage: node scripts/check-e2e-budget.mjs <report.json> [more.json …] [--lane <list.json>]");
   process.exit(2);
 }
 
-let report;
-try {
-  report = JSON.parse(readFileSync(file, "utf8"));
-} catch (err) {
-  // No report = the run never reached the reporter (build/webserver failure).
-  // That is a real failure, not a flake: say so instead of passing quietly.
-  console.error(`✗ no readable e2e report at ${file}: ${err.message}`);
-  console.error("  (the lane did not get far enough to produce one — treat as failure)");
-  process.exit(1);
+// Each report carries the shard attribution its failures print under. With a
+// single report the label is omitted (the historical output shape).
+const single = reportPaths.length === 1;
+const reports = [];
+for (const p of reportPaths) {
+  let parsed;
+  try {
+    parsed = JSON.parse(readFileSync(p, "utf8"));
+  } catch (err) {
+    // No report = the shard never reached the reporter (server boot failure,
+    // timeout, or the artifact upload dying on storage quota — measured
+    // 2026-11-14: ~575 MB against the free plan's 500 MB). That is a real
+    // failure, not a flake: say so instead of aggregating what arrived.
+    console.error(`✗ no readable e2e report at ${p}: ${err.message}`);
+    console.error("  (this shard never produced one — server boot failure, timeout, or");
+    console.error("   the artifact upload dying on storage quota. The lane's verdict is");
+    console.error("   UNKNOWN without it: judging only the reports that arrived would");
+    console.error("   turn a silently dropped slice of the suite into a green run.)");
+    process.exit(1);
+  }
+  reports.push({ path: p, report: parsed });
 }
 
 // Playwright's JSON reporter puts the suite tree under .suites; walk it and
@@ -176,7 +214,8 @@ try {
 // but deep) config/suite nesting for anything else.
 const failed = [];
 const observed = new Set();
-const walk = (suite, trail) => {
+let expectedTotal = 0;
+const walk = (suite, trail, shard) => {
   const path_ = suite.file ? [suite.file] : trail;
   for (const spec of suite.specs ?? []) {
     const name = baseName(spec.file ?? path_[0]);
@@ -184,14 +223,57 @@ const walk = (suite, trail) => {
     const bad = (spec.tests ?? []).some((t) =>
       (t.results ?? []).some((r) => r.status !== "passed" && r.status !== "skipped"),
     );
-    if (bad) failed.push({ file: spec.file ?? path_[0] ?? "(unknown)", title: spec.title });
+    if (bad) failed.push({ file: spec.file ?? path_[0] ?? "(unknown)", title: spec.title, shard });
   }
-  for (const child of suite.suites ?? []) walk(child, path_);
+  for (const child of suite.suites ?? []) walk(child, path_, shard);
 };
-for (const s of report.suites ?? []) walk(s, []);
+for (const { path: p, report } of reports) {
+  for (const s of report.suites ?? []) walk(s, [], single ? null : p);
+  expectedTotal += report.stats?.expected ?? 0;
+}
 
-const stats = report.stats ?? {};
-const unexpected = Array.isArray(failed) && failed.length ? failed.length : (stats.unexpected ?? 0);
+const stats = { expected: expectedTotal };
+const unexpected = Array.isArray(failed) && failed.length ? failed.length : (reports[0].report.stats?.unexpected ?? 0);
+
+// The union check (rule 2). Files are compared at basename level — the gate
+// already normalizes spec.file to basenames, and Playwright's `--list` reports
+// paths the same way the run reports do. Files whose tests are ALL excluded by
+// the project's grepInvert (@smoke/@live) appear on neither side, so the
+// comparison stays symmetric without a hand-maintained exception list.
+if (lanePath) {
+  let laneReport;
+  try {
+    laneReport = JSON.parse(readFileSync(lanePath, "utf8"));
+  } catch (err) {
+    console.error(`✗ cannot read the lane enumeration at ${lanePath}: ${err.message}`);
+    console.error("  (the expected file list could not be produced — the verdict is");
+    console.error("  UNDETERMINED, not green: a gate that cannot enumerate its lane");
+    console.error("  cannot vouch for what the shards covered.)");
+    process.exit(2);
+  }
+  const laneFiles = new Set();
+  const walkList = (suite, trail) => {
+    const path_ = suite.file ? [suite.file] : trail;
+    for (const spec of suite.specs ?? []) laneFiles.add(baseName(spec.file ?? path_[0]));
+    for (const child of suite.suites ?? []) walkList(child, path_);
+  };
+  for (const s of laneReport.suites ?? []) walkList(s, []);
+  const missing = [...laneFiles].filter((f) => !observed.has(f)).sort();
+  const extra = [...observed].filter((f) => !laneFiles.has(f)).sort();
+  if (missing.length || extra.length) {
+    console.error(`✗ shard union ≠ lane enumeration (${laneFiles.size} files expected, ${observed.size} observed)`);
+    if (missing.length) {
+      console.error(`  in the lane but NO shard observed (dropped by the split?): ${missing.join(", ")}`);
+    }
+    if (extra.length) {
+      console.error(`  observed by shards but not in the lane enumeration (stale --list?): ${extra.join(", ")}`);
+    }
+    console.error("  A partition that quietly drops a file turns 'the suite is green' into");
+    console.error("  a lie that looks exactly like success.");
+    process.exit(1);
+  }
+  console.log(`✓ shard union matches the lane enumeration (${observed.size} files)`);
+}
 
 // A flake allowlist is the one place in this gate that can hide a regression
 // forever: an entry says "a red here is not news", and nothing ever asks the
@@ -240,7 +322,10 @@ const ledger = () => {
 // "zero objects checked equals undecidable" shape that has produced a silent
 // green elsewhere in this repo. The floor is deliberately coarse (a filtered
 // run is a deliberate act, so it can say `E2E_MIN_SPEC_FILES=1`); what it must
-// catch is the lane dying early and leaving a short report behind.
+// catch is the lane dying early and leaving a short report behind. With shard
+// reports the floor applies to the AGGREGATE (each shard holds ~1/4 of the
+// lane), after the missing-report rule has already rejected a short set of
+// files.
 const MIN_SPEC_FILES = Number(process.env.E2E_MIN_SPEC_FILES ?? 100);
 if (observed.size < MIN_SPEC_FILES) {
   console.error(
@@ -250,18 +335,23 @@ if (observed.size < MIN_SPEC_FILES) {
   process.exit(1);
 }
 
+const shardLabel = (f) => (f.shard ? `[${f.shard}] ` : "");
+
 // The ledger prints on EVERY evaluated lane — clean, inside budget, or red. It
 // used to sit inside the `unexpected === 0` branch, so the one run that gave a
 // red (43624475405: plugins-supply + session-open) said nothing about which of
 // the other listed files had run clean, which is exactly the evidence needed to
 // decide whether the list is still honest.
 if (unexpected === 0) {
-  console.log(`✓ e2e lane clean (${stats.expected ?? "?"} passed)`);
+  console.log(
+    `✓ e2e lane clean (${stats.expected ?? "?"} passed` +
+      (single ? "" : `, ${reports.length} shard reports`) + ")",
+  );
   ledger();
   process.exit(0);
 }
 console.log(`e2e reds this run: ${unexpected} (budget ${FLAKE_BUDGET})`);
-for (const f of failed) console.log(`  · ${f.file} — ${f.title}`);
+for (const f of failed) console.log(`  · ${shardLabel(f)}${f.file} — ${f.title}`);
 ledger();
 
 const unknown = [...new Set(failed.map((f) => baseName(f.file)))].filter((f) => !KNOWN_FLAKY.has(f));

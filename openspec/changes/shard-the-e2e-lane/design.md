@@ -1,0 +1,80 @@
+# Design: shard-the-e2e-lane
+
+## Context
+
+- Measured run 43637301859: gates 1906 s, of which `E2E (fast project, offline)` = 1731 s
+  (91%). Everything else in gates is ~175 s. Unit is already 8 file-list shards
+  (145–275 s each).
+- The lane is `workers: 1` + `fullyParallel: false` because the server hosts ONE shared
+  agent session. Parallelism must therefore come from **more servers**, i.e. more runners
+  — Playwright's `--shard=i/N` on `fullyParallel: false` partitions the FILE list (the
+  same invariant as unit's file-list shard: a file's cases stay in order, in one process).
+- Per-shard prep measured from the gates job step timings: checkout 4 + setup-node 8 +
+  npm ci 24 + web install 7 + facet install 3 + web build 14 (inside `test:e2e`) +
+  chromium 66 + dsh bootstrap/link/probe ~30 ≈ **~130 s**, so 4 shards ≈ 4 × (130 +
+  433) ≈ 9.4 min wall vs 31.8 min serial.
+
+## Decisions
+
+### D1 — JSON reports per shard, NOT blob + merge-reports
+
+Playwright's sanctioned merge path is the blob reporter + `merge-reports`. Rejected for
+this repo, deliberately:
+
+- Blob reports bundle attachments/traces; `trace: on-first-retry` means a flaky round
+  ships real traces. The account's artifact storage is ALREADY over the free cap
+  (~575 MB / 500 MB — measured 2026-11-14, it made all eight unit shards fail at
+  upload). JSON reports are the budget gate's native input today and weigh ~200–500 KB.
+- `merge-reports` recomputes a single `stats`; the budget gate's semantics (`observed`,
+  per-file reds, ledger) live in the suite tree, which merging reconstructs. Aggregating
+  N JSON reports in our own gate keeps ONE parser and lets us print **per-shard
+  attribution** ("shard 2: plugins-supply red"), which a merged report cannot.
+
+Cost: a custom aggregator, which is exactly what the two-arm tests pin.
+
+### D2 — The union check reads `--list`, not the reports
+
+The expectation MUST NOT come from the shards themselves (a truncated lane would then
+define its own truncated expectation — the same shape as "放行清单为空＝看起来干净跑完").
+`npx playwright test --project=fast --list --reporter=json` enumerates from the config
+without booting any server; the budget job runs it from the same commit. Both directions
+are compared at basename level (the gate already normalizes `spec.file` to basenames —
+the first version compared repo-relative paths and marked every file unknown).
+
+Files whose tests are ALL excluded by `grepInvert` (`@smoke`/`@live`) appear in neither
+side, so the comparison stays symmetric without a hand-maintained exception list.
+
+### D3 — Shard jobs succeed; the budget job judges
+
+Same shape as today: the e2e step keeps `continue-on-error: true` (reds are judged, not
+propagated), so a shard job is green whenever the harness ran, and `e2e-budget`
+(`needs: e2e`) is the single job whose red/green is the lane's verdict. If the dsh probe
+says the runtime is unusable, the shard fails loudly there (the existing
+"E2E could not run" step moves into the shard) — the budget job then also fails by rule 1
+(no reports arrived), which keeps "could not run" from ever reading as pass from the
+aggregator side either.
+
+### D4 — shard count = 4
+
+1731 s / 4 ≈ 433 s + ~130 s prep ≈ 9.4 min per shard. 8 shards would give 5.8 min wall
+for 46 min of runner-minutes; 4 gives 9.4 min for 37.6. The mirror is metered
+(~2000 min/month, ~58 min/round today), so total minutes matter almost as much as wall
+clock; 4 is the knee. The matrix is a one-line change if evidence moves.
+
+### D5 — What stays in `gates`
+
+Lint, the four drift contracts, typecheck, locale parity, and the web build (attribution:
+a named "Build web (e2e seam)" failure beats a shard dying inside its own boot chain).
+Each shard rebuilds web inside `npm run test:e2e` — 14 s × 4 redundancy accepted for
+independence (no dist artifact transfer, which would add real artifact volume).
+
+## Risks / trade-offs
+
+- **Suite-order residue**: sharding changes cross-file order. Five specs were fixed at
+  their source when the suite was made order-independent (recorded in the budget gate
+  header); if a file reddens on a shard but passes serially, read the file first —
+  the budget count does not change.
+- **Runner-minute increase ~10%** for 3.4× wall clock (D4).
+- The gate now depends on artifacts arriving; rule 1 turns a storage-quota failure into a
+  named failure rather than a warning (unlike `unit-coverage`, whose split check needs no
+  artifacts — there the split is checkable without them; here the verdict is not).
