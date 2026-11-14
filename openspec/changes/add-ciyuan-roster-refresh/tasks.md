@@ -40,3 +40,14 @@
 - 名册刷新只解决「壹座看得见词元的模型」；**用户自己的词元 key 能看到哪些**仍由该 key 的
   分组决定（`serving` 是 key 作用域的，见 memory `serving-is-key-scoped-…`）。
   两者混为一谈会得出「刷新没生效」的错误结论。
+
+## 5. 探测年龄可见（后备项，2026-11-14 已做）
+
+- [x] 5.1 `ProviderCard` 增加摘要行 `llm-discovery-age`：上次探测时间 + 不可用条数；
+      超过 7 天标 `data-stale="true"` 并给「可能已过期」文案；从未探测显示「从未探测」而不是「0 天前」
+      ——验证：`e2e/llm-model-sync.spec.js` 5/5 通过（断言 `data-stale="false"`、含 unavailable）
+- [x] 5.2 `ModelList` 的 serving 徽标 tooltip 也带上年龄（原先只有非 serving 带）——
+      否则 43 天前的判定与今天的长得一模一样（proposal 三次测量里第 ③ 条的成因）
+- [x] 5.3 顺带修掉一处真 bug：`ProviderCard` 里那份 `relativeTime` 把「几小时」渲染成「几天」
+      （`hrs < 24` 那支返回 `${hrs}d ago`）；已删掉这份拷贝、改为从 `ModelList` 引入同一实现，
+      两份拷贝分叉本身也一并消除——验证：`check:locales` / `typecheck` / biome 全绿

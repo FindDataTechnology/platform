@@ -60,3 +60,26 @@ MUST NOT 因「不在本次 serving 里」而移除条目。
 
 - **WHEN** 配置把节奏设为关闭（或等价空值）
 - **THEN** 系统 SHALL 只保留手工同步路径，且不产生任何周期性上游请求
+
+### Requirement: 探测年龄 MUST 可见
+
+`discovery` 里每个条目的 `probedAt` 是那次判定的时刻，而判定会过期：名册与状态都可能几十天没重探。
+消费方 SHALL 把「上次探测多久以前」显示在模型页上，且当它超过 7 天时 MUST 以「陈旧」形态呈现，
+MUST NOT 把陈旧判定渲染成与今天判定无差别。
+
+#### Scenario: 状态是 43 天前的
+
+- **WHEN** 名册里所有条目的 `probedAt` 都早于 7 天
+- **THEN** 模型页 SHALL 显示「上次探测 N 天前」并标注为陈旧
+- **THEN** 它 MUST NOT 让「serving」看起来像是今天的实测结论
+
+#### Scenario: 有条目不可用
+
+- **WHEN** 名册里存在 `status != "serving"` 的条目
+- **THEN** 同一处摘要 SHALL 给出不可用的条数
+- **THEN** 它 MUST NOT 因为摘要存在而隐藏逐条的徽标
+
+#### Scenario: 从未探测过
+
+- **WHEN** `discovery` 为空或没有任何 `probedAt`
+- **THEN** 摘要 SHALL 显示「从未探测」，而不是「0 天前」
