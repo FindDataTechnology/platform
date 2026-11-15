@@ -72,11 +72,30 @@
 
 ## 开通前提（五条，缺一不通）
 
-1. **包在清单里声明 `connector_bindings`**——否则部署期不会铸任何绑定，这条路径一次都不会被
-   走到（当前产线 26 个部署里 0 个声明，所以它是"通电但没接负载"，不是缺陷）。
-2. **部署者在连接器里有账号**——部署期铸 `deploy:<pack>:<agent>:<binding>` 的父身份就是部署者
-   自己。铸失败**不阻断部署**，只在部署结果里如实报告（`no_account` / `empty_scope` /
-   `connector_not_configured` 三种码，各有各的修法）。
+1. **包在清单里声明 `connector_bindings`，而且这个包得有 `agents`**——两条缺一都不铸。铸造的
+   单位是 `(pack, agent, key)`（`mintTargets = [...servingIds]`），**没有 agent 就没有铸造目标**。
+   2026-11-16 实测：模板仓那三个已上架的 connector-pack（`y8gnMHFMze-Mylsd6JXpkA` /
+   `3RZRBdc66rKdLV5I8tuKIg` / `cv0kj9mRHGrz6nNMA7glVg`）的 manifest 里**只有
+   `connector_bindings`，没有 `agents`、没有 `facade`** ⇒ 装它们不会有任何连接器能力：拿它们打
+   `POST /api/gateway/binding-mint-batch` 回 `{"ok":true}`，那是「没有目标于是真空为真」，不是
+   「铸上了」。要跑通得用一个**带 facade agent 的包**，并声明**至少一条非 optional 的**绑定
+   ——`mintableBindings()`（`deployment-bindings.js:133`）的过滤是
+   `.filter(row => !row.optional && row.status === "satisfied")`：**`optional` 的绑定永远不会
+   被铸**，所以"全 optional、未接通也能装"的包装完是「可用但从不代调」，不是「通了」。（今天产线
+   26 个部署里 0 个声明，所以这条路径整体是"通电但没接负载"，不是缺陷。）
+3. **那条非 optional 的绑定要先被 grant 成 `satisfied`**——部署期只铸 `connector_binding_ledger`
+   里 `status:"satisfied"` 的行，那行由**互动授权**写入（`POST /api/connector/bindings/grant`，
+   源码原话是 "That path needs a person present"）。缺这一行时部署**照样成功**，只是没有任何
+   `deploy:` PAT 被铸出来，连接器不会被调。
+2. **部署者在连接器里有账号，而且要在"铸造那一层"看得见**——部署期铸
+   `deploy:<pack>:<agent>:<binding>` 的父身份就是部署者自己。铸失败**不阻断部署**，只在部署结果
+   里如实报告（`no_account` / `empty_scope` / `connector_not_configured` 三种码，各有各的修法）。
+   容易踩的是"账号在哪儿"：服务化部署（`POST /api/packs/:id/versions/:v/deploy`）在
+   `FACET_BASE_URL` 在役时**由 facet 承接**，而 facet 自己没有凭据库，只能经
+   `PLATFORM_INTERNAL_URL` 问平台 ⇒ **账号存在 cell 里不算数**（2026-11-16 实测：平台
+   `user_connector_credentials` **0 行**，35 个 cell 的 app.db 里只有 2 个身份有账号，且 35 个
+   cell 的 `connector_binding_*` 密钥全为 0）。所以在壹座里连一次连接器之后，要连的是"部署时会
+   被问到的那一份"。
 3. **连接器侧开了代调档位**——否则每次都被 `obo_disabled` 拒。
 4. **访客在连接器登录过**（想以本人名义时）——没登录过就是匿名或未登记，落到上表。
 5. **门面（萬星 facade）在役的版本里有"回合开始登记"那一半**——见下一节。这一条最容易漏：
@@ -153,3 +172,26 @@ facet，`gateway/index.js` 里那句 `registerPackRoutes(app, …)` 落在**不�
 
 再加一条静态检查：该部署的运行时 profile 与注入行里**不得**出现原始身份标识，登录访客与
 匿名访客的 profile 必须没有身份差异。
+
+### 已经验到哪一步了（2026-11-16 线上实测，直接用服务凭证打 facet）
+
+不需要真部署就能验的那半边**已经跑过**（pack `Ut_bJMuW5KxAD83KImPmlg` / agent `reception`，
+在 facet pod 内 `Bearer $AGENT_SERVING_REGISTRY_TOKEN` 打 `127.0.0.1:3200`）：
+
+| 探针 | 结果 |
+|---|---|
+| 登记 tenant（`actor: "<sub>"`） | **200** |
+| 登记匿名（`actor: null`） | **200** |
+| 登记时不带 `actor` 键 | **400** `actor is required: a subject, or null for a visitor with no identity` |
+| `actor` 传成对象（`{sub:…}`） | **400** `actor must be null or a non-empty subject of at most 200 characters` |
+| 不存在的 pack | **404** `no such deployment` |
+| 撤销登记（DELETE + scope） | **200** |
+| 带 scope 调连接器动作（该包**没有**绑定） | **409** `binding_unwired` |
+
+**两条读法（否则会误判）**：
+- **`binding_unwired` 在身份判定之前发火**。所以「没有绑定」的包上，`actor_registration_missing`
+  根本轮不到出现——**别拿「我只看到 binding_unwired」证明身份链断了**。要观察身份四种答案，前提是
+  那个部署**真的有非 optional 绑定且已 grant 成 satisfied**（见前提 1/3）。
+- 剩下的**只有一段没验过**：有绑定时的 `executedAs` 与连接器侧租户归属，也就是下面第 1–3 步。
+  它卡在三件人的动作上（连账号 / 写带 agent 且带非 optional 绑定的包 / 有会话地部署），
+  不是代码。

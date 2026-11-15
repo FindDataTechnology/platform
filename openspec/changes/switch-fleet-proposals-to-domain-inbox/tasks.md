@@ -20,6 +20,34 @@
 
 - [x] 3.1 出口函数已建（`server/bench-proposal-mcp.js` 的 `bench_proposal_submit`，按 D2 组装 `source/kind/external_key/evidence/submitted_by`，无目标账号字段；`source` 必填 `fleet:<fleet>/<post>`，不发明任何 env 兜底）。**未落**：岗位提示词仍指旧出口（见 3.3 的前置）
 - [x] 3.2 岗位配置新增 `BENCH_PROPOSAL_DOMAIN`（与岗位 `target` 同源）。**repo**：`mcp.example.json` 增 `bench-proposal` 条目；三项一律 `envRefs` 转发——dsh 子进程会擦除形似凭据的环境名（含 `*TOKEN*`），只写环境变量的 token 过不了这一跳（真缺陷，已加漂移测试）。**生产**：`fd-infra-deploy` `all-services/prod/platform.yaml` 增 mcp.json 行 + `BENCH_URL`/`BENCH_PROPOSAL_DOMAIN` env + `platform-secrets.BENCH_CONSUMER_TOKEN`；聚焦层 keep 集 = `mcp.json` 全部 server，无需改 `PACK_BASELINE_MCP`。**实证**：pod 内 stdio 探针 `initialize`+`tools/list` → `['bench_proposal_submit']`；`tools/call` → `{"id":1,"created":false,"result":"幂等命中"}`（复用探针键，零新增行）
+      **机器面在生产的实证（2026-11-15，`bind-bench-proposal-identity-to-credential` 的 D6 翻转之后）**：pod 内以平台自身 env spawn
+      `node server/bench-proposal-mcp.js`，走 stdio `initialize`+`tools/list`，读回的工具描述是**机器面那一档**——
+      `403 means your source is not this token's own registration (it must start with
+      \`fleet:fleet_1793422472811_i28xac/\`) or that registration was revoked — fix the source, do not ask
+      for more domain scope.`，且探针进程的 `BENCH_PROPOSAL_MODE` 打印为 `machine`。会话面那一句
+      （`403 means the credential is not an expert of this domain`）**不出现**。⇒ 提案员子进程提交时带的是
+      **舰队自己的登记身份**，不是 `BENCH_CONSUMER_TOKEN` 的自述。
+      **一处容易被读反的地方，先记下来省一次重复排查**：共享补丁 `dsh/profiles/platform/mcp.patch.yml`
+      （07:29 重写过，晚于翻转）的 bench-proposal env 块里**没有** `BENCH_PROPOSAL_MODE`，只有
+      `BENCH_URL`/`BENCH_CONSUMER_TOKEN`/`BENCH_PROPOSAL_DOMAIN` 三项 + 凭据路径注入的
+      `BENCH_FLEET_TOKEN`/`BENCH_FLEET_REF`。这**不是**「机器面没生效」：dsh 的子进程抹除只针对
+      KEY/PASSWORD/SECRET/TOKEN 形状的名字（`dsh-profile.js` 1012 行注释、`buildScrubbedEnv()` 与
+      `lib/platform-credential-keys.js` 是那份清单的两个读者），非凭据形状的 MODE 直接继承自平台进程 env；
+      而 TOKEN 形状必须过 `envRefs`/凭据注入才能在子进程里活着——patch 里缺 MODE 与 patch 里有 TOKEN
+      恰好是**同一条规则的两个方向**。判「机器面在不在」只认上面那条 stdio 探针（读描述），不认 patch 的键表。
+      另：当时（2026-11-15 上午）线上描述仍是旧措辞（`Returns {id, state, created}`），因为 3.4 的报告字段落在
+      `f5d48003f`、当刻在役片 base `9fe795404`（07:10Z 构建）早于它——`result`/`draft_kept` 随下一次出片才到舰队。
+      **2026-11-15 09:5xZ 复查（在役片已换一版，而新 base 不在 main 上）**：在役镜像
+      `ccr.ccs.tencentyun.com/law-bench/platform:sha-ff3efda`，`BUILD-INFO` 给
+      baseCommit `ea6ac778cd6b92e6ac162925d887c6307207ef41`、builtAt `2026-11-15T07:42:57Z`；
+      `215a7444f`/`f5d48003f`/`f9b1ffb3d` **均不在**。根因不是我漏推：`ea6ac778 ∉ main`，
+      它只被 `fix/interrupted-turn-event-on-restart` 包含，而该分支相对 main **13 落后 / 22 领先**
+      ⇒ 出片走的是那条线，本 change 的 3.4 与 §8.1 的 budget resolver 修复都**不会**随它到生产。
+      到生产的条件只有两条：该分支合回 main，或一次以 main 为基线的出片。
+      （GitOps 清单注释记：`源 paas ea6ac778c（= 在役 b7f2f965b + 本修两笔）；快照 ff3efda；
+      ccr digest sha256:479de86a；回滚=sha-3b98f9a`。）
+      判据纪律：**「已上产」= 构建记录里的 baseCommit 含该提交**，不是「我推了 main」——在役片
+      可以来自一条未合并分支，而这个差异在 pod、GitOps 注释、仓里三处都各说各话。
 - [x] 3.3 柏讯侧本体类提案写入关停；客户侧域动作语义零变化。**已上产**：pack `YT87-2Axuu49I123zVYyhA` v9（2026-11-08 上架，市场回读确认）——提案员改 `bench_proposal_submit`，`wire-ops` 的 `wire_action_list/propose/status` 三工具摘除（只余 7 个只读），新增 `bench-proposal:["bench_proposal_submit"]`；词表纪律写进岗位（law/clause + cites_law/superseded_by/belongs_to_contract_type），`created=false` 记「幂等命中」，语义拒绝不重试；**出口未接线时停在本岗、不退回客户动作闸**（公开包在未接线的实例上不得悄悄把权威挪回租户）。客户侧内置域动作 `entity-declare`/`entity-relation-declare` 本体未改
 - [x] 3.4 本轮报告字段：每条一条结果（新增 / 幂等命中 / 失败 + 对端语义），失败项标明草案仍保留
       **2026-11-15 完成**：`server/bench-proposal-mcp.js` 的失败输出改成与成功侧同形的
@@ -64,4 +92,24 @@
       提交→确认，而上游建模腿现在空批（wire-customer 凭据 stale，见
       add-bench-ops-tools 3.2 的同一人工前置）——草案出来了这两条就能当场跑。
 - [ ] 5.2 一轮真跑两侧对照：知验台域提案箱 +N 且控制台可见；柏讯队列本体类 +0（与 1.2 基线比）
+      **2026-11-15 两侧都实测，只差「登录后看一眼」那一半**：
+      · **柏讯侧（对照成立）**：`wire_platform.domain_action_instances` 共 **11** 条、
+        **全部 `executed`**、`created_at` 无新增 —— 与 1.2 基线（11 条、全 executed、零 pending）
+        **逐位相同**，切换后七天里没有任何本体类动作写回柏讯。
+      · **知验台侧（+N 成立）**：legal 域提案箱 `submitted_at >= 2026-11-08` 共 **95** 条
+        （全库 legal：6 pending / 35 confirmed / 41 rejected；gov 另有 5/2）。其中
+        **#97 来自真舰队** `fleet:fleet_1793422472811_i28xac/acceptance-probe-20261115`
+        （`kind=clause`、`submitter_verdict=ok`、pending）——这是第一份由**真实在册舰队**经机器面
+        提交的草案（#95/#96 的 source 是那支幽灵舰队）。
+      · **剩下的一半是同一动作**：`控制台可见` 需要一个登录会话，而它恰好与 5.3 的那一跳
+        是同一个界面（负责人在 `/d/legal/inbox` 打开时，会看见这 6 条 pending，其中就有 #97）。
+        所以这两条现在**同生同灭**，不必再单独去验 UI。
 - [ ] 5.3 真确认一跳：域负责人在 `/d/{key}/inbox` 确认一条舰队草案 → `knowledge_units` 出现该键 + `authoring_events` 一行（复用 C5 验收 §5.3 的判据）
+      **形态已经跑通过一次，但操作者身份不对**：`#96`（幽灵舰队的 `concept/国债`）已被确认，
+      产生 `knowledge_units` **#7576**（concept/legal/国债，2026-11-14T12:59:21Z）与
+      `authoring_events` **#9054**（`concept/国债/create`，`via=authoring`），两处判据都成立；
+      但 `domain_proposals.decided_by = "fleet:probe"`、`authoring_events.operator = "fleet:probe"`
+      —— 那是探针身份，不是域负责人的内容决定，所以**不算 5.3 通过**（这正是本 change 当初
+      把确认留给人的原因：确认＝把内容写进对外发布的图谱）。
+      现在等着被确认的是 **#97**（真舰队、`clause`、pending）：负责人确认它一次，5.3 与 5.2 的
+      后半句一起落地，且单元行的 operator 会是一张真身份。

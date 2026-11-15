@@ -511,6 +511,31 @@ jobs:
           if-no-files-found: warn
           retention-days: 1
 
+      # Quota-proof transport (run 43681090511, 2026-11-15): the artifact store
+      # was still refusing uploads after cleanup — "recalculated every 6-12 h"
+      # also left a window where ONE probe upload succeeded and the next four
+      # failed — so artifacts alone cannot carry the verdict. The report is a
+      # few hundred KB of JSON, well under a job-summary's size budget, so each
+      # shard ALSO prints it to STDOUT between sentinels (job log == logs API); the
+      # budget job re-materialises each file from its shard's summary page.
+      # Artifacts stay first choice (structured download, zero parsing); the
+      # summary copy is the fallback the gate can actually rely on.
+      - name: Mirror the shard report into the job log (quota-proof)
+        # run 43683686716 实证：$GITHUB_STEP_SUMMARY 只进 UI 的 summary 页，
+        # logs API 的 job log 里没有它 —— 恢复步骤按 log 找哨兵必落空。改成
+        # 直接把 JSON 打到 stdout：step 输出本身就是 job log，logs API 一定
+        # 有。每片 ~700KB 的日志开销可以接受；artifacts 仍是首选通道。
+        if: always() && steps.dsh.outputs.usable == 'true'
+        run: |
+          if [ -s e2e-shard-${{ matrix.shard }}.json ]; then
+            echo "<<<E2E-SHARD-${{ matrix.shard }}-BEGIN>>>"
+            cat e2e-shard-${{ matrix.shard }}.json
+            echo ""
+            echo "<<<END-E2E-SHARD-${{ matrix.shard }}-END>>>"
+          else
+            echo "<<<E2E-SHARD-${{ matrix.shard }}-BEGIN>>> MISSING <<<END-E2E-SHARD-${{ matrix.shard }}-END>>>"
+          fi
+
       # The escape hatch is a FAILURE, not a notice. For months this branch was
       # a silently-skipped step, so every "green" CI run above it certified a
       # suite that never executed — the exact false green this job removed. The
@@ -539,6 +564,14 @@ jobs:
     needs: e2e
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # The log-fallback fetches job logs via the API; the repo's default
+    # workflow permissions are the restricted "read" (= contents:read only),
+    # and the job-logs endpoint 403s without `actions: read` (run
+    # 43684958536: all four fetches died "Resource not accessible by
+    # integration" while the jobs listing itself passed).
+    permissions:
+      actions: read
+      contents: read
 
     steps:
       - uses: actions/checkout@v4
@@ -561,6 +594,71 @@ jobs:
           pattern: e2e-shard-*
           merge-multiple: true
           path: shards
+
+      # Re-materialise any shard report that never made it into the artifact
+      # store (storage-full window, run 43681090511): each shard mirrors its
+      # JSON into its own job log between sentinels; the log of job
+      # `e2e (shard N/4)` is fetched via the API and the payload extracted.
+      # A MISSING sentinel is left in place — the gate below names it exactly
+      # like a missing report, so the completeness rule is unchanged.
+      - name: Recover shard reports from job logs (quota-proof fallback)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p shards
+          for i in 1 2 3 4; do
+            [ -s "shards/e2e-shard-$i.json" ] && continue
+            # `gh api --jq` runs over the RAW REST body where the field is
+            # `id` — `.databaseId` only exists in `gh run view`'s normalised
+            # output and resolves to nothing here (run 43686746382: all four
+            # lookups came back empty; run 43684958536 got the literal string
+            # "null" and fetched /jobs/null/logs → 403).
+            eid=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
+              --jq ".jobs[] | select(.name == \"e2e (shard $i/4)\") | .id" | head -1)
+            if [ -z "$eid" ]; then
+              echo "::warning::no job named 'e2e (shard $i/4)' found for the summary fallback"
+              continue
+            fi
+            # Fetch with curl, not `gh api`: gh refuses to print a response that
+            # contains ANSI escapes ("the response contains terminal escape
+            # sequences; pass --allow-escape-sequences") and prints NOTHING
+            # with exit 1 — which reads exactly like "the log has no report"
+            # (run 43688118485: all four fetches empty, the flag in `gh api
+            # --help` on the runner being the only clue). curl has no such
+            # filter; `gh api` stays as a fallback for hosts without curl.
+            if ! curl -sSfL -o "summary-$i.txt" \
+                  -H "Authorization: Bearer $GH_TOKEN" \
+                  -H "Accept: application/vnd.github+json" \
+                  "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/jobs/$eid/logs" 2>/dev/null; then
+              gh api --allow-escape-sequences \
+                "repos/$GITHUB_REPOSITORY/actions/jobs/$eid/logs" > "summary-$i.txt" 2>/dev/null || true
+            fi
+            # "fetched but no sentinel" (mirror step broken) and "could not
+            # fetch at all" (token 403, transient) look identical downstream —
+            # name the fetch failure on its own so it isn't misread as the
+            # mirror being absent (run 43684958536 hid a permissions 403 here).
+            if [ ! -s "summary-$i.txt" ]; then
+              echo "::warning::shard $i job log could not be fetched (empty response — token permissions or transient API failure)"
+              continue
+            fi
+            # Logs API prefixes every line with "<UTC ts>Z ", and the step also
+            # echoes its own script (quoted sentinels) into the log — so both
+            # range markers are anchored to end-of-line after a space (matches
+            # real output only, never the echo: unanchored BEGIN started the
+            # range at the echoed command and `^`-anchored END never matched a
+            # timestamp-prefixed line), and the timestamp prefix is stripped
+            # before the JSON lands on disk. Verified against the real 660KB
+            # job log of run 43684958536: shard 1 → 165 expected / 25 skipped,
+            # gate reads it clean.
+            if grep -q " <<<E2E-SHARD-$i-BEGIN>>>$" "summary-$i.txt"; then
+              sed -n "/ <<<E2E-SHARD-$i-BEGIN>>>$/,/ <<<END-E2E-SHARD-$i-END>>>$/p" "summary-$i.txt" \
+                | sed '1d;$d' \
+                | sed -E 's/^[0-9-]+T[0-9:.]+Z //' > "shards/e2e-shard-$i.json"
+              echo "recovered e2e-shard-$i.json from the job log ($(wc -c < shards/e2e-shard-$i.json) bytes)"
+            else
+              echo "::warning::shard $i left no report in either channel (artifact + job log) — the gate will name it"
+            fi
+          done
 
       - name: Lane enumeration (what the fast project collects)
         # `--list` reads the config, applies the project's grepInvert/testIgnore

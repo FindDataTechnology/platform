@@ -15,7 +15,7 @@ import { Router } from "express";
 import * as engine from "../../task-engine.js";
 import * as chatHistory from "../../chat-history.js";
 import * as catalog from "../../catalog.js";
-import { rosterPresetId } from "../../dsh-profile.js";
+import { rosterPresetId, catalogPresetId } from "../../dsh-profile.js";
 import { searchAgentsView } from "../agent-discovery.js";
 // fix-handoff-to-dead-post: one predicate, one resolver — the dispatch face's.
 // No cycle: nothing on the fleet-routes side imports this module.
@@ -163,11 +163,22 @@ export function registerDelegationRoutes(ctx) {
       // `Unknown agent preset` failure from the first millisecond — the same
       // defect the dispatch guard closed, on the lane a chat model drives most.
       // Same predicate, same 4xx class as the a2a branch's "unknown market agent".
-      // Resolve with the id the caller gave, NOT the normalized one: the catalog
-      // keeps user presets under their dotted id (`user.preset-7`) while the runtime
-      // roster only allows dashes (`user-preset-7`). Checking the normalized form
-      // would reject every user-preset delegation — a false red on a live lane.
-      const runnable = targetRunnable({ title: persona, targetKind: "persona", targetId: persona }, targetResolver);
+      // Resolve with the id the caller gave FIRST, then its catalog twin: the
+      // catalog keeps user presets under their dotted id (`user.preset-7`) while
+      // the roster hands the model the dashed form (`user-preset-7`, what
+      // `list_presets` returns). Asking only the dotted form rejects every
+      // roster-spelled delegation; asking only the dashed form rejects the
+      // dotted one. Measured 2026-11-15: e2e delegation/worker-pool red in three
+      // consecutive runs (43681090511 / 43686746382 / 43690738957, every retry)
+      // with exactly this 400 — i.e. "custom presets cannot be delegated to".
+      const personaTarget = { title: persona, targetKind: "persona", targetId: persona };
+      let runnable = targetRunnable(personaTarget, targetResolver);
+      if (!runnable.ok) {
+        const catalogTwin = catalogPresetId(persona);
+        if (catalogTwin !== persona) {
+          runnable = targetRunnable({ ...personaTarget, targetId: catalogTwin }, targetResolver);
+        }
+      }
       if (!runnable.ok) return res.status(400).json({ error: runnable.error });
       const task = engine.createManualTask({
         prompt,

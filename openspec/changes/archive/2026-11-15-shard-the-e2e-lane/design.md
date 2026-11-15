@@ -114,10 +114,32 @@ varies), so the slowest shard, not the mean, sets the e2e wall. Rebalancing
 would mean weighting by historical duration; not worth the machinery while the
 worst shard is under ten minutes.
 
-Note: the "after" run's aggregate job is red for the environmental reason
-documented above (quota recalculation lag), so its 50 s `e2e-budget` step is a
-named failure, not a verdict; the wall-clock and runner-minute figures are
-unaffected (they come from the job durations, not the verdict).
+Note: that "after" run's aggregate job was red for an environmental reason —
+the account-level artifact quota enforces a number it only recomputes every
+6–12 hours, so none of the four shard reports arrived — and its 50 s
+`e2e-budget` step was a named failure, not a verdict. The wall-clock and
+runner-minute figures above come from job durations, so they are unaffected.
+
+### The green round (run 43700648942, `9fce4bc69`)
+
+Reports came back through the quota-proof fallback (all four recovered from
+the shard job logs — 273528 / 255826 / 274646 / 259038 bytes) and the gate read
+all four:
+
+| | before | green round |
+|---|---|---|
+| `lint → contracts → typecheck → locales → build` | 1906 s (e2e ≈ 1731 s of it) | 55 s |
+| e2e wall | serial inside gates | 4 shards: 256 / 582 / 782 / 550 s |
+| round wall clock | 31 m 51 s | 14 m 06 s (≈ 2.3×) |
+| round runner-minutes | 58.4 | 64.8 (≈ +11%) |
+
+Every dimension is worse than the first sharded round (11 m 15 s → 14 m 06 s,
+61.4 → 64.8 min), and that is the honest reading: the earlier rounds were
+leaving the delegation e2e spec after a 400 within seconds, so their shard
+durations were a byproduct of failing fast. `--shard` still splits by file
+count (256 s vs 782 s), so the slowest shard, not the mean, sets the e2e wall;
+weighting by historical duration is not worth the machinery while the worst
+shard stays under 13 minutes.
 
 ### What this does NOT buy: minutes — and where they are not metered at all
 
