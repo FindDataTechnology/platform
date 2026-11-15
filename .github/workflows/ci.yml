@@ -150,11 +150,18 @@ jobs:
       # Storage-full is not a test result. Measured 2026-11-14 on the private
       # mirror: all eight shards ran the suite and passed, then failed HERE with
       # `Failed to CreateArtifact: Artifact storage quota has been hit` — the
-      # account holds ~575 MB of artifacts against the free plan's 500 MB, and
-      # two image repos own most of it. Reporting that as "the unit suite is red"
-      # misattributes an infrastructure limit to the code, the same mistake as
-      # reading a skipped gate as a pass. The coverage job below turns a missing
-      # manifest into its own named failure instead.
+      # account held ~2.5 GB of artifacts against the free plan's 500 MB (not the
+      # ~575 MB this comment used to say), and 1.7 GB of that was one repo
+      # uploading the same five connector builds 86 times over four days; the
+      # enforced quota number recalculates every 6-12 hours, so even after the
+      # cleanup, uploads stay blocked until GitHub catches up. Reporting that as
+      # "the unit suite is red" misattributes an infrastructure limit to the
+      # code, the same mistake as reading a skipped gate as a pass. The coverage
+      # job below turns a missing manifest into its own named failure instead.
+      #
+      # retention-days: 1, not 3 — these manifests are consumed by unit-coverage
+      # minutes after upload. Every retained day is storage against the cap that
+      # once made ALL uploads on the account fail (2026-11-15, measured).
       - uses: actions/upload-artifact@v4
         if: always()
         continue-on-error: true
@@ -162,7 +169,7 @@ jobs:
           name: unit-shard-${{ matrix.shard }}
           path: ${{ runner.temp }}/shard-${{ matrix.shard }}.json
           if-no-files-found: error
-          retention-days: 3
+          retention-days: 1
 
   # The completeness gate. A partition that quietly drops a file turns "the
   # suite is green" into a lie with no symptom: nothing errors, fewer tests
@@ -502,7 +509,7 @@ jobs:
           name: e2e-shard-${{ matrix.shard }}
           path: ${{ github.workspace }}/e2e-shard-${{ matrix.shard }}.json
           if-no-files-found: warn
-          retention-days: 3
+          retention-days: 1
 
       # The escape hatch is a FAILURE, not a notice. For months this branch was
       # a silently-skipped step, so every "green" CI run above it certified a
