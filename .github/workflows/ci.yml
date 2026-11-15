@@ -564,6 +564,14 @@ jobs:
     needs: e2e
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # The log-fallback fetches job logs via the API; the repo's default
+    # workflow permissions are the restricted "read" (= contents:read only),
+    # and the job-logs endpoint 403s without `actions: read` (run
+    # 43684958536: all four fetches died "Resource not accessible by
+    # integration" while the jobs listing itself passed).
+    permissions:
+      actions: read
+      contents: read
 
     steps:
       - uses: actions/checkout@v4
@@ -607,6 +615,14 @@ jobs:
               continue
             fi
             gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$eid/logs" > "summary-$i.txt" 2>/dev/null || true
+            # "fetched but no sentinel" (mirror step broken) and "could not
+            # fetch at all" (token 403, transient) look identical downstream —
+            # name the fetch failure on its own so it isn't misread as the
+            # mirror being absent (run 43684958536 hid a permissions 403 here).
+            if [ ! -s "summary-$i.txt" ]; then
+              echo "::warning::shard $i job log could not be fetched (empty response — token permissions or transient API failure)"
+              continue
+            fi
             if grep -q "<<<E2E-SHARD-$i-BEGIN>>>" "summary-$i.txt"; then
               sed -n "/<<<E2E-SHARD-$i-BEGIN>>>/,/^<<<END-E2E-SHARD-$i-END>>>/p" "summary-$i.txt" \
                 | sed '1d;$d' > "shards/e2e-shard-$i.json"
