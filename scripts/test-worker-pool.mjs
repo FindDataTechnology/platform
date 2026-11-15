@@ -601,11 +601,27 @@ test("a worker turn settles ctx.recordFleetTurnEvent (success path)", async () =
   }
 });
 
-test("a slot claimed while the runtime restarts settles interrupted, never ok", async () => {
+// A slot bridge that reports "down and coming back" — the shape a credential
+// restart leaves for a few seconds.
+class RestartingBridge extends FakeBridge {
+  isReady() {
+    return false;
+  }
+  isRestarting() {
+    return true;
+  }
+}
+
+test("a slot whose OWN bridge is restarting settles interrupted, never ok", async () => {
   // Ledger E28 (live 2026-11-09 23:36): `spawned worker-1 for persona
   // hotel-watch-scout` then `credential change: runtime child restarted` six
   // seconds later — the turn never ran and the row still said ok. The pool must
   // check readiness before prompting, like the serial chain does.
+  //
+  // The subject of that check is the bridge THIS round will prompt, i.e. the
+  // slot's own child (fix-runtime-boot-self-heal-and-slot-gate D5). This arm
+  // pins the failing half and asserts the subject is named, so the ledger can
+  // tell "slot bridge" apart from "shared bridge".
   await bootEngine();
   const events = [];
   const ctx = makeCtx(events);
@@ -614,14 +630,9 @@ test("a slot claimed while the runtime restarts settles interrupted, never ok", 
     recorded.push({ ok: outcome?.ok, interrupted: outcome?.interrupted, error: String(outcome?.error ?? "") });
     return null;
   };
-  attachWorkerPool(ctx, { spawnBridge: (p) => new FakeBridge(p) });
-  // The pool reads readiness off ctx.dshBridge (the shared runtime), exactly
-  // like the serial chain does.
-  ctx.dshBridge = {
-    isReady: () => false,
-    isRestarting: () => true,
-    prompt: async () => { throw new Error("must not prompt while restarting"); },
-  };
+  // The deployment-wide runtime is fine — only the slot's child is restarting.
+  ctx.dshBridge = { isReady: () => true, isRestarting: () => false };
+  attachWorkerPool(ctx, { spawnBridge: (p) => new RestartingBridge(p) });
 
   try {
     engine.createManualTask({ prompt: "A", persona: "code", initiator: "s1" });
@@ -630,11 +641,43 @@ test("a slot claimed while the runtime restarts settles interrupted, never ok", 
     assert.equal(recorded[0].ok, false);
     assert.equal(recorded[0].interrupted, true, "a restart is an interruption, not a success");
     assert.match(recorded[0].error, /restarting/);
+    assert.match(recorded[0].error, /slot bridge/, "the error names which runtime was dead");
+    assert.equal(FakeBridge.byPersona.get("code")?.prompts.length ?? 0, 0, "must not prompt a restarting child");
   } finally {
     releaseAll();
     engine.setSlotDispatcher(null);
     for (let i = 0; i < 6; i += 1) { releaseAll(); await settle(); }
   }
+});
+
+test("a pooled round still runs while the SHARED runtime is down", async () => {
+  // The other half of D5, and the live regression it fixes (2026-11-15): the
+  // shared bridge failed its cold handshake and stayed `isReady() === false` for
+  // 30 minutes. The old gate read that bridge for every slot, so the whole
+  // pooled lane settled `interrupted` although each slot's own child was
+  // healthy. Judging the slot's bridge keeps the pool independent of a
+  // deployment-wide outage — and the primary must NOT be prompted either.
+  await bootEngine();
+  const events = [];
+  const ctx = makeCtx(events);
+  attachWorkerPool(ctx, { spawnBridge: (p) => new FakeBridge(p) });
+  ctx.dshBridge = {
+    isReady: () => false,
+    isRestarting: () => true,
+    prompt: async () => { throw new Error("must not prompt the shared bridge for a worker session"); },
+  };
+
+  const a = engine.createManualTask({ prompt: "A", persona: "code", initiator: "s1" });
+  await settle();
+  await settle();
+  assert.equal(engine.getTask(a.id).state, "running", "the slot bridge is healthy, so the round runs");
+  assert.equal(FakeBridge.byPersona.get("code").prompts.length, 1, "prompted through the slot bridge");
+
+  FakeBridge.byPersona.get("code").release();
+  await settle();
+  assert.equal(engine.getTask(a.id).state, "done");
+  releaseAll();
+  engine.setSlotDispatcher(null);
 });
 
 test("a worker turn carries text/tool evidence, not just usage", async () => {

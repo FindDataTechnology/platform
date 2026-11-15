@@ -294,6 +294,14 @@ export function createAppContext(config) {
     // ── Readiness (listen-first boot; see server.js) ────────────────────────
     // The port listens immediately; agent-dependent features gate on dsh.
     ready: { dsh: false },
+    // Last boot failure, surfaced by /api/ready (503 + the reason). Cleared when
+    // a retry succeeds — see scheduleDshRuntimeRetry in server.js.
+    dshInitError: null,
+    // Handle of the in-flight boot-retry ladder (server/runtime-boot.js), or
+    // null when the runtime is ready / the ladder is off / it gave up. Kept on
+    // the context so a shutdown path can cancel it and so the boot log can name
+    // whether a recovery is still being attempted.
+    dshBootRetry: null,
   };
 
   // ctx.finishTurn is attached by server/dsh-events.js (attachDshEvents).
