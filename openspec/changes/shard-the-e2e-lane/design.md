@@ -93,3 +93,28 @@ independence (no dist artifact transfer, which would add real artifact volume).
   budget gate is deliberately loud about it (`no readable e2e report … UNKNOWN without
   it`) rather than judging the shards that arrived.
 
+
+## Measured before/after (acceptance numbers, 2026-11-15)
+
+From the per-job durations of the two real CI runs — the baseline
+(run 43637301859) and the first sharded round (run 43653648318):
+
+| | before | after |
+|---|---|---|
+| `gates` job | 1906 s (e2e ≈ 1731 s of it) | 77 s |
+| e2e wall | serial inside gates | 4 shards, slowest 617 s |
+| round wall clock | 31 m 51 s | 11 m 15 s (≈ 2.8×) |
+| round runner-minutes | 58.4 | 61.4 (≈ +5%, D4 predicted ~+10%) |
+
+The runner-minute cost is lower than the D4 estimate because unit lanes and
+`dsh contracts` were unchanged and the e2e prep redundancy (npm ci ×4) is
+smaller than the conservative 130 s/shard figure. Shard durations are uneven
+(242 s vs 617 s — `--shard` splits the file list by count, and per-file cost
+varies), so the slowest shard, not the mean, sets the e2e wall. Rebalancing
+would mean weighting by historical duration; not worth the machinery while the
+worst shard is under ten minutes.
+
+Note: the "after" run's aggregate job is red for the environmental reason
+documented above (quota recalculation lag), so its 50 s `e2e-budget` step is a
+named failure, not a verdict; the wall-clock and runner-minute figures are
+unaffected (they come from the job durations, not the verdict).
