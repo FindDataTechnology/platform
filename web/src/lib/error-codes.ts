@@ -59,6 +59,7 @@ export const CODE_SUMMARY_KEYS: Record<string, string> = {
   fleet_member_needs_target: "studio.errors.fleet_member_needs_target",
   fleet_target_kind_invalid: "studio.errors.fleet_target_kind_invalid",
   fleet_tool_target_shape: "studio.errors.fleet_tool_target_shape",
+  fleet_preset_unresolved: "studio.errors.fleet_preset_unresolved",
   handoff_cycle: "studio.errors.handoff_cycle",
   handoff_unknown_parent: "studio.errors.handoff_unknown_parent",
 };

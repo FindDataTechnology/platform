@@ -83,6 +83,12 @@
    `.filter(row => !row.optional && row.status === "satisfied")`：**`optional` 的绑定永远不会
    被铸**，所以"全 optional、未接通也能装"的包装完是「可用但从不代调」，不是「通了」。（今天产线
    26 个部署里 0 个声明，所以这条路径整体是"通电但没接负载"，不是缺陷。）
+   **供给侧现状（2026-11-16 逐个读市场清单）**：三个已上架竖直 connector-pack 里，
+   `仓配分销 v3` 有 2 条必需（`kingdee-cloud` / `payments-merchant`）+ 3 条 optional，
+   能真正代调；**`餐饮连锁 v2`（`pos-sales` / `payments-merchant`）与 `跨境电商 v2`
+   （`shopify-store` / `cn-commerce-store`）的全部绑定都是 optional** ⇒ 这两个包**结构上
+   永远铸不出 `deploy:` PAT**，即使给它们补上 agent 也一样。要拿它们做代调演示，得先由
+   模板仓把至少一条改成必需（或新增一条必需绑定再重发版本）。
 3. **那条非 optional 的绑定要先被 grant 成 `satisfied`**——部署期只铸 `connector_binding_ledger`
    里 `status:"satisfied"` 的行，那行由**互动授权**写入（`POST /api/connector/bindings/grant`，
    源码原话是 "That path needs a person present"）。缺这一行时部署**照样成功**，只是没有任何
