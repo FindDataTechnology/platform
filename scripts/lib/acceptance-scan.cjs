@@ -176,6 +176,15 @@ function judgeRole({ role, memberId, jobId }, ctx) {
   } else {
     out.push(`  ✗ ${role}: ${short(tickMs)} 那个排期 tick 在其后 ${Math.round(MAX_LATE_MS / 60e3)} 分钟内没有任何 history 记录（作业 paused=${job.paused}, state=${job.state}, lastRun=${short(job.lastRun)}）`);
     hit += 1;
+    // "no record" has two readings with opposite fixes: never dispatched (look at
+    // the dispatcher) vs queued out (look at the lane). The job's own recent
+    // non-successes is the evidence that tells them apart — 首席's history shows
+    // three consecutive weekdays skipped for queue staleness, which is why the
+    // missing tick is a symptom rather than its own fault.
+    const misses = (job.history || []).filter((h) => !(h.success === true || h.state === 'done')).slice(-3);
+    if (misses.length) {
+      out.push(`    · 该作业最近 ${misses.length} 条非成功：${misses.map((h) => `${short(h.time)} ${h.state || '无状态'}${h.error ? `(${String(h.error).slice(0, 46)}…)` : ''}`).join(' | ')}`);
+    }
   }
 
   // Turn / report only count as evidence of THIS tick when they fall in the
@@ -648,6 +657,15 @@ function selfTest() {
     job({ id: 'job_b', preset: 'invest-chief', paused: false }),
   ]);
   arm('18 绑活作业而非暂停的重复件', roles.length === 1 && roles[0].jobId === 'job_b', JSON.stringify(roles));
+
+  // 18b. "no record this tick" must also print the job's own recent misses:
+  //      that is what separates "never dispatched" from "queued out".
+  r = judgeRole({ role: 'R', memberId: 'm1', jobId: 'j1' }, {
+    ...base,
+    nowMs: Date.parse('2026-11-16T05:00:00Z'),
+    jobs: [job({ history: [{ time: '2026-11-13T01:40:00Z', state: 'skipped', success: false, error: 'queue staleness: waited 11min' }] })],
+  });
+  arm('18b 缺轮时念出该作业最近的丢轮', r.hit === 1 && /queue staleness/.test(r.lines.join('\n')), JSON.stringify(r.lines));
 
   // 19. lane capacity: an oversubscribed hour is one hit naming the % — the six
   //     dropped fires in it are that one fact, not six faults.
