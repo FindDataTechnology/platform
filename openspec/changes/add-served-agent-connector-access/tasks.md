@@ -135,6 +135,21 @@
       - **facet**：`fd-infra-deploy` `6899274`，`law-bench/platform:sha-9ab29cd → sha-c8af0e8`。Argo `all-services-prod` 同步到该 revision，`deploy/facet` `ready=1`，pod 日志 `[facet] registry at /data/facet/packs.db`（真 PVC，不是演习的空目录）。**判据实测**：pod 内 `POST /api/packs/internal/visitor-actor/probe/probe` 与 `connector-action` 双双 **401 `{"error":"runner service credential required"}`**——这两条在滚之前是 **404 + SPA 兜底**。镜像 884MB 首次拉 1m53s（`IfNotPresent`，我先前以为同节点已缓存，实际仍拉了；不影响判据）。
       - **门面**：`fd-infra-deploy` `efe57e1`，`yizuo/wanxing-facade:sha-3660511 → sha-94ae22d`。pod `1/1 Running`、`[wanxing-facade] listening on 0.0.0.0:3080 data=/data`（真 PVC），pod 内 `routes.js` `visitor-actor` **2**、`chat.js` `registerConnectorActor` **3**（对照 `9760eae` 均为 0）。⇒ 「回合开始登记」这半边从「不在役」变成在役。
       - 两次都是**只改镜像行 + 行尾注记**（`kubectl -n fd-prod diff -f` 实测只出这一行；`-` 单边的 `app.kubernetes.io/instance` 是 Argo 自己注入的标签，不是删除）。
+      - **滚完约 20 分钟 facet 掉过一次可用性，与本次代码无关**（2026-11-16 如实记录）：`deploy/facet`
+        一度 `ready=` 为空，pod 轮番 `Evicted … node was low on resource: ephemeral-storage` 与
+        `Pending … 0/7 nodes … didn't match Pod's node affinity/selector`；节点
+        `liuliangjkiimypbdzxa` `DiskPressure=True`、带 `node.kubernetes.io/disk-pressure:NoSchedule`
+        污点，上面压着约 2400 个 Evicted／ContainerStatusUnknown 残骸 Pod。**判据是「容器每次都
+        起来了、起来之后被驱逐」**——所以不是镜像坏了、不是入口报错，也**不是回滚能救的**：回滚到
+        `sha-9ab29cd` 同样会被驱逐。facet 没有 ephemeral-storage request、也没有 priorityClass
+        ⇒ 节点一进盘压它排在被驱逐的第一档。盘压自行消解后同一 ReplicaSet 直接补上 `1/1 Running`
+        （`facet-54754c9fc6-hrxdn`），**没有为它改动任何清单**。独立佐证：`## 发布通道` 那节已记过
+        「cheap3 是 11-13 那次 DiskPressure 把 facet 顶成 Evicted 的同一台」——同一失效模式第二次
+        出现，下次滚 facet 前先看该节点 disk 水位。
+      - **判据在盘压恢复后复测过**（不沿用滚完那一刻的读数）：pod 内三条路由逐个打，
+        `POST /api/packs/internal/visitor-actor/probe/probe` → **401**
+        `{"error":"runner service credential required"}`、`connector-action` 同码；
+        `service-whoami` → 404（那是**连接器**的面，不归 facet，404 是对的）。
       - **仍缺的第三件**：一次带 `connector_bindings` 的真实部署（6.5 的实跑主体）。
   - **供给侧从「发布记录说已上架」升级为「线上实物实测」（2026-11-15）**：直接打平台 `GET /api/packs/<id>`（pod 内 `curl 127.0.0.1:3100`，只读），拿到的 manifest 与 `templates/<vertical>/connector-pack/pack.json` 逐项比：
     - `y8gnMHFMze-Mylsd6JXpkA`（supply-chain）线上 v3 / manifest `1.1.0` == 源，五条绑定**逐字节相同**，角色三条 `wms-snapshot` / `supplier-portal` / `carrier-portal`；
