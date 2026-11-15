@@ -365,6 +365,51 @@ export type PackPartStatus =
   | "bound"
   | "awaiting-local-binding";
 
+/**
+ * One connector binding as the *install gate* reports it (`report.connector`).
+ * This is the ledger row's machine contract — `provider`/`operations`/`status`
+ * — plus the declaration's `optional` flag; the author-facing prose
+ * (`external_system`/`note`/…) is NOT here, it lives on the manifest and is
+ * joined by the surfaces that have it (see `PackManifestConnectorBinding`).
+ */
+export interface PackConnectorBindingReport {
+  bindingKey: string;
+  provider?: string | null;
+  role?: string | null;
+  operations?: string[] | null;
+  /** `settings.connections.bindings.state.<status>` names this — the same
+   *  vocabulary the settings panel uses, so the two surfaces agree. Absent on
+   *  `pendingGrant` rows: those are already `satisfied`, they just lack the
+   *  one-click grant that makes the token usable. */
+  status?: string;
+  reason?: string | null;
+  optional?: boolean | null;
+  connectionId?: string | null;
+  connectionName?: string | null;
+}
+
+/**
+ * Install-time connector gate (add-connector-bindings D7). Present only for a
+ * pack whose manifest declares `connector_bindings` — a pack without
+ * declarations carries no such key, byte-identical to before.
+ *
+ * `connected` is false when a non-optional binding is unmet **or** when a
+ * satisfied one still has no granted token; the install itself never fails on
+ * this (the gate is advisory), so the report is the only place the customer
+ * learns the pack is not usable yet.
+ */
+export interface PackConnectorReport {
+  connected: boolean;
+  required?: number;
+  unresolved?: PackConnectorBindingReport[];
+  optionalUnmet?: PackConnectorBindingReport[];
+  pendingGrant?: PackConnectorBindingReport[];
+  bindings?: PackConnectorBindingReport[];
+  /** The gate threw (connector outage, DB error). The install still succeeded;
+   *  we do not know the binding states, and must not claim "connected". */
+  error?: string;
+}
+
 export interface PackReport {
   // add-packaged-skills (task 5.2): tree skills disclose their file count and
   // script file names; legacy single-document rows carry neither.
@@ -374,6 +419,8 @@ export interface PackReport {
   // Bot units (pack-bot-units): optional because reports persisted before the
   // primitive carry no bots array — render `report.bots ?? []`.
   bots?: { id: string; name: string; status: PackPartStatus; reason?: string; awaitingCredential?: boolean }[];
+  /** Declared external systems, resolved per identity at install time. */
+  connector?: PackConnectorReport;
 }
 
 export interface InstalledPack {
