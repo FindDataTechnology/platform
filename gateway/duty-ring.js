@@ -8,7 +8,6 @@
 // a mass of simultaneously-due cells from stampeding a roll.
 
 import path from "node:path";
-import fs from "node:fs";
 import {
   cronJobsDue,
   cronJobsLatestFireAt,
