@@ -82,3 +82,34 @@ test("invalid edge budget falls through to the post, not to the default", () => 
     assert.equal(resolveTurnBudgetMs(job, { db }), 20 * 60 * 1000, `edge=${String(bad)} → post budget`);
   }
 });
+
+// ── Legacy shape (law-bench add-domain-first-workbench §8.1, live 2026-11-15) ─
+// The 111 production tasks from the 2026-10-24 era carry `origin.fleet.*` with
+// `sourceTag: null`. The resolver read only `sourceTag`, classified them as
+// non-fleet, and handed every one the 600s default — a member declaring 20min
+// resolved to 600000 (asserted against the live shape before the fix).
+
+test("legacy origin.fleet shape reads the member's declared budget", () => {
+  assert.equal(
+    resolveTurnBudgetMs({ sourceTag: null, origin: { fleet: { fleetId: "f1", memberId: "m_x" } } }, { db: fakeDb({ turnTimeoutMs: 20 * 60 * 1000 }) }),
+    20 * 60 * 1000,
+    "the exact pre-fix reading was 600000 (the hardcoded default)",
+  );
+});
+
+test("legacy shape clamps and falls back the same as sourceTag", () => {
+  const origin = { fleet: { fleetId: "f1", memberId: "m_x" } };
+  assert.equal(resolveTurnBudgetMs({ sourceTag: null, origin }, { db: fakeDb({ turnTimeoutMs: 90_000 }) }), FLOOR);
+  assert.equal(resolveTurnBudgetMs({ sourceTag: null, origin }, { db: fakeDb({ turnTimeoutMs: 3_600_000 }) }), CEILING);
+  assert.equal(resolveTurnBudgetMs({ sourceTag: null, origin }, { db: fakeDb({}) }), DEFAULT);
+});
+
+test("sourceTag wins when both shapes are present", () => {
+  // A job with sourceTag must not be perturbed by a stale origin block.
+  const job = {
+    sourceTag: { fleetId: "f1", memberId: "m_y" },
+    origin: { fleet: { fleetId: "f2", memberId: "m_x" } },
+  };
+  // m_y is unknown in the fake db → default, NOT m_x's declared 20min.
+  assert.equal(resolveTurnBudgetMs(job, { db: fakeDb({ turnTimeoutMs: 20 * 60 * 1000 }) }), DEFAULT);
+});

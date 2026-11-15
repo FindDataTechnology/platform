@@ -33,21 +33,23 @@ const engine = await import("../task-engine.js");
 const cron = await import("../cron.js");
 
 // 存量任务直接写进 store（绕过写路径的 validateTimezone —— 它拦不住已经写坏的历史值）。
+// 每行必须带 `history: []`：loadTasks 能容忍缺省，但 updateJob → broadcastStatus →
+// clientShape 的 `t.history.slice` 会当场 TypeError（与 paas 仓同款坑）。
 const legacyJobs = [
   {
     id: "job_armstall_broken", trigger: "schedule", type: "recurring",
     cron: "0 9 * * *", prompt: "broken-tz", tz: "Shanghai",
-    paused: false, status: "scheduled",
+    paused: false, status: "scheduled", history: [],
   },
   {
     id: "job_armstall_valid", trigger: "schedule", type: "recurring",
     cron: "0 9 * * *", prompt: "valid-tz", tz: "Asia/Shanghai",
-    paused: false, status: "scheduled",
+    paused: false, status: "scheduled", history: [],
   },
   {
     id: "job_armstall_paused", trigger: "schedule", type: "recurring",
     cron: "0 9 * * *", prompt: "paused-bad-tz", tz: "Shanghai",
-    paused: true, status: "paused",
+    paused: true, status: "paused", history: [],
   },
 ];
 fs.writeFileSync(path.join(tmpRoot, "jobs.json"), JSON.stringify(legacyJobs, null, 2));
@@ -100,4 +102,22 @@ test("④ control: a PAUSED bad-tz task is not an error — not running is the o
   const r = rec("job_armstall_paused");
   assert.equal(r.paused, true);
   assert.notEqual(r.status, "error", "paused tasks must not be flagged by the arm check");
+});
+
+test("⑤ ESCAPE: fixing the cause via updateJob must heal the stale error back to scheduled", async () => {
+  // test ① 已让 job_armstall_broken 落在 status:"error"。所有者改好 tz（正是
+  // u4ar00 的修复路径）→ in-place 重 arm 会**成功**；若不清掉陈旧的 error，
+  // 读面对着一个健康的排期永远报错 —— error 状态必须可逃逸。
+  const before = rec("job_armstall_broken");
+  assert.equal(before.status, "error", "precondition: the task is in the broken state from ①");
+  await cron.updateJob("job_armstall_broken", { tz: "Asia/Shanghai" });
+  const after = rec("job_armstall_broken");
+  assert.equal(after.status, "scheduled", "a successful re-arm must clear the stale error");
+  assert.ok(after.nextRun, "the healed task must have a next run again");
+  assert.ok(!after.error, "the stale error message must be cleared, not left dangling");
+  // 且落盘可见：jobs.json 里同一样 healed。
+  await engine.saveTasks();
+  const jobs = JSON.parse(fs.readFileSync(path.join(tmpRoot, "jobs.json"), "utf8"));
+  const healed = jobs.find((j) => j.id === "job_armstall_broken");
+  assert.equal(healed?.status, "scheduled");
 });
