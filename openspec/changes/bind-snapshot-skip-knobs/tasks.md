@@ -19,6 +19,13 @@
 - [x] 3.2 红证两臂（**订正原任务写法**：把 ci.yml 改回旧名并不会被静态闸点名——两个名字都合法，这正是本次缺陷的形状）：
   - 静态：临时加一行 `SNAPSHOT_SKIP_LINEAGE_CHECKS: "1"` ⇒ 闸点名 `.github/workflows/ci.yml:323 设了 … 导出器不读这个名字`，复原后无差异
   - 行为：只设旧名字跑导出器 ⇒ **EXIT=2** + `✗ 谱系判不出，切片被拒（判不出不是通过）`（与 CI 那 55 秒逐字相同）；设对名字 ⇒ **EXIT=0** + 一行 `lineage   ⊘ 跳过：SNAPSHOT_SKIP_LINEAGE_CHECK=1`
+- [x] 3.2b 与并发会话撞车一次，记下来：跳过谱系闸之后这道扫描的下一个红是
+  `docs/served-agent-connector-access.md:135` 写了私有仓名。我先把文档措辞改成中性说法（`e773f79ef`），
+  而 gitee/main 上另一会话给同一处**加了 SCRUBS 规则**（`fd-infra-deploy` → `the deploy repo`，期望 1 次）
+  ⇒ 合并后我的改字让那条规则匹配 0 次，导出实测 `✗ scrub rot … expected 1×`。
+  **保留上游那条路**（文档是内部证据、仓库名要精确；脱敏是导出期的事），本笔把文档恢复成与 gitee/main 逐字节相同。
+  随后导出全绿：`scrubbed 35/38 file(s)` / `scan ✓ no forbidden patterns across 2671 text files` / 快照里 1 处已脱敏
+
 - [ ] 3.3 真 CI 一轮：`lint → …` 作业越过 55 秒那道，lint/typecheck/locales/build 真的跑起来；`unit (shard 7/8)` 转绿
 - [ ] 3.4 `openspec validate bind-snapshot-skip-knobs --strict` 绿后归档（先备份 specs）；归档后 `release-line-hygiene --strict` 复核
 
