@@ -471,13 +471,23 @@ export function collectTurn(ctx, sessionId, timeoutMs, activeTurns, collectors =
           typeof answerQuestion === "function"
             ? answerQuestion
             : (payload) => ctx.dshBridge?.answerUserQuestion?.(payload);
+        // Which bridge carried the cancel is the one fact a postmortem needs and
+        // the code could not state: `accepted:false` was logged, success was not,
+        // so a cancelled ask and an ask that never reached this branch looked
+        // identical afterwards. The 2026-11-15 24h measurement could only INFER
+        // "collector path" from a 0 s latency; with this line it is readable.
+        const via = typeof answerQuestion === "function" ? "turn" : "primary";
         Promise.resolve(answer({ sessionId: params.sessionId, askId: params.askId, cancelled: true }))
           .then((receipt) => {
             if (receipt?.accepted === false) {
               console.warn(
-                `[cron] unattended ask not cancelled (unknown to that child) session=${params.sessionId} askId=${params.askId}`,
+                `[cron] unattended ask not cancelled (unknown to that child) session=${params.sessionId} askId=${params.askId} via=${via}`,
               );
+              return;
             }
+            console.log(
+              `[cron] unattended ask cancelled session=${params.sessionId} askId=${params.askId} via=${via}`,
+            );
           })
           // Never swallow: a cancel that goes nowhere IS the defect, and the
           // ledger cannot show it afterwards (the round just looks slow).
