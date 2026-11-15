@@ -43,6 +43,8 @@ import { Label } from "@/components/ui/label";
 import { StatusPill } from "@/components/ui/status-pill";
 import { Textarea } from "@/components/ui/textarea";
 import type { StatusKind } from "@/lib/statusTokens";
+import { createBrowserPcmCapture, type PcmCapture } from "@/lib/voice-adapter.ts";
+import { encodeWav } from "@/lib/wav-encoder.ts";
 import {
   CaptureRequestError,
   abandonCapture,
@@ -79,7 +81,10 @@ interface Props {
   meetingRoomId?: string;
 }
 
-/** Audio container preference, mirroring the composer lane's adapter. */
+/** FALLBACK container, only reached when the browser has no Web Audio.
+ *  The 词元 lane refuses webm/ogg/fragmented mp4 (measured 2026-11-15: all
+ *  400), so the normal path encodes a complete WAV per slice instead
+ *  (openspec: fix-voice-transcription-container). */
 function pickAudioMime(): string | undefined {
   if (typeof MediaRecorder === "undefined") return undefined;
   const candidates = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"];
@@ -148,6 +153,9 @@ export function CaptureSession({ open, onOpenChange, meetingId, meetingRoomId }:
 
   const streamRef = useRef<MediaStream | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
+  // Per-slice PCM tap. Its lifetime is ONE slice, exactly like the recorder it
+  // replaces, because each slice must be independently decodable.
+  const pcmRef = useRef<PcmCapture | null>(null);
   const piecesRef = useRef<Blob[]>([]);
   const sliceRef = useRef<{ seq: number; startMs: number; startedAt: number } | null>(null);
   const timerRef = useRef<number | null>(null);
@@ -228,7 +236,12 @@ export function CaptureSession({ open, onOpenChange, meetingId, meetingRoomId }:
     }
     const rec = recorderRef.current;
     recorderRef.current = null;
-    if (rec && rec.state !== "inactive") rec.stop(); // onstop → closeSlice
+    if (rec && rec.state !== "inactive") {
+      rec.stop(); // onstop → closeSlice
+      return;
+    }
+    // The PCM path has no onstop event: closing the slice IS the stop.
+    if (pcmRef.current) closeSlice();
   };
 
   const stopRecording = () => {
@@ -274,20 +287,32 @@ export function CaptureSession({ open, onOpenChange, meetingId, meetingRoomId }:
     const id = captureIdRef.current;
     if (!stream || !id || !recordingRef.current) return;
 
-    let rec: MediaRecorder;
-    try {
-      const mime = pickAudioMime();
-      rec = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
-    } catch {
-      setMicError(t("voiceCapture.micUnsupported"));
-      // No recorder means no slice will ever close: release the microphone
-      // here instead of leaving a live stream behind.
-      streamRef.current?.getTracks().forEach((track) => {
-        track.stop();
-      });
-      streamRef.current = null;
-      stopRecording();
-      return;
+    // Normal path: a PCM tap for THIS slice → complete WAV on close. Each
+    // slice is its own tap for the same reason it was its own recorder: a
+    // streaming container's later fragments are not independently decodable,
+    // and the lane refuses that container anyway.
+    const tap = createBrowserPcmCapture(stream);
+    if (tap) {
+      pcmRef.current = tap;
+      tap.start();
+    }
+
+    let rec: MediaRecorder | null = null;
+    if (!tap) {
+      try {
+        const mime = pickAudioMime();
+        rec = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+      } catch {
+        setMicError(t("voiceCapture.micUnsupported"));
+        // No recorder means no slice will ever close: release the microphone
+        // here instead of leaving a live stream behind.
+        streamRef.current?.getTracks().forEach((track) => {
+          track.stop();
+        });
+        streamRef.current = null;
+        stopRecording();
+        return;
+      }
     }
 
     // Slice N starts on the shared 30s grid; duration is measured at close.
@@ -304,11 +329,13 @@ export function CaptureSession({ open, onOpenChange, meetingId, meetingRoomId }:
     sliceRef.current = { seq, startMs, startedAt: Date.now() };
     piecesRef.current = [];
     recorderRef.current = rec;
-    rec.ondataavailable = (ev) => {
-      if (ev.data.size > 0) piecesRef.current.push(ev.data);
-    };
-    rec.onstop = () => closeSlice();
-    rec.start();
+    if (rec) {
+      rec.ondataavailable = (ev) => {
+        if (ev.data.size > 0) piecesRef.current.push(ev.data);
+      };
+      rec.onstop = () => closeSlice();
+      rec.start();
+    }
     setOpenSlice({ seq, startMs });
 
     if (timerRef.current !== null) window.clearTimeout(timerRef.current);
@@ -322,13 +349,34 @@ export function CaptureSession({ open, onOpenChange, meetingId, meetingRoomId }:
     sliceRef.current = null;
     setOpenSlice(null);
 
-    if (discardRef.current) return;
+    const tap = pcmRef.current;
+    pcmRef.current = null;
+
+    if (discardRef.current) {
+      if (tap) {
+        try {
+          tap.stop(); // drain and drop: a discarded slice leaves nothing behind
+        } catch {
+          // Best-effort.
+        }
+      }
+      return;
+    }
 
     const id = captureIdRef.current;
-    if (current && id && pieces.length > 0) {
-      const blob = new Blob(pieces, { type: pieces[0]?.type || "audio/webm" });
+    if (current && id) {
       const durationMs = Math.max(0, Date.now() - current.startedAt);
-      void sendSlice(id, { seq: current.seq, startMs: current.startMs, durationMs }, blob);
+      let blob: Blob | null = null;
+      if (tap) {
+        const captured = tap.stop();
+        const frames = captured.reduce((n, c) => n + c.length, 0);
+        // A 44-byte empty WAV is still a valid file, but uploading silence
+        // would burn a transcription attempt: an empty slice is simply not sent.
+        if (frames > 0) blob = new Blob([encodeWav({ chunks: captured, sampleRate: tap.sampleRate }).bytes], { type: "audio/wav" });
+      } else if (pieces.length > 0) {
+        blob = new Blob(pieces, { type: pieces[0]?.type || "audio/webm" });
+      }
+      if (blob) void sendSlice(id, { seq: current.seq, startMs: current.startMs, durationMs }, blob);
     }
     // Keep the cadence: the next slice starts as soon as this one is closed —
     // the upload above runs in the background.
@@ -539,6 +587,15 @@ export function CaptureSession({ open, onOpenChange, meetingId, meetingRoomId }:
         rec.stop();
       } catch {
         /* already inactive */
+      }
+    }
+    const tap = pcmRef.current;
+    pcmRef.current = null;
+    if (tap) {
+      try {
+        tap.stop(); // drain and drop — an abandoned slice uploads nothing
+      } catch {
+        /* already stopped */
       }
     }
     sliceRef.current = null;

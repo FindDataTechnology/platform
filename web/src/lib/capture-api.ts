@@ -262,8 +262,11 @@ export function sendCaptureToVoiceRoom(
 
 // ── chunk upload ────────────────────────────────────────────────────────────
 
-/** File name drives the extension the server sniffs the container from. */
-function sliceFileName(blob: Blob): string {
+/** File name drives the extension the server sniffs the container from.
+ *  Exported so the contract test can execute it: a slice uploaded under a
+ *  `.webm` name is refused by the lane no matter what the bytes are
+ *  (openspec: fix-voice-transcription-container). */
+export function sliceFileName(blob: Blob): string {
   const type = (blob.type || "audio/webm").split(";")[0] ?? "audio/webm";
   const ext = type === "audio/mp4" ? "m4a" : type === "audio/ogg" ? "ogg" : type === "audio/wav" ? "wav" : "webm";
   return `capture-slice.${ext}`;

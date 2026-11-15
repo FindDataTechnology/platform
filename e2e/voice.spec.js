@@ -86,13 +86,30 @@ test("an audio file transcribes into the composer — not into the document path
   await expect(page.getByTestId("chat-welcome")).toBeVisible();
 });
 
+test("a container the lane refuses is refused here, and the stub never sees it", async ({ page }) => {
+  await voiceReset();
+  await gotoChat(page);
+  // A minimal EBML header is enough for the server's sniffer; the point is that
+  // the request stops at our gate instead of costing the lane a minute.
+  const webm = Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), Buffer.alloc(64, 0)]);
+  await page.getByTestId("composer-audio-input").setInputFiles({ name: "take.webm", mimeType: "audio/webm", buffer: webm });
+  await expect(page.getByTestId("composer-voice-state")).toHaveAttribute("data-state", "error", { timeout: 15000 });
+  // The composer says which formats work, not "语音服务暂不可用".
+  await expect(page.getByTestId("composer-voice-state")).toContainText(/WAV \/ MP3 \/ M4A/);
+  expect(await voiceSeen()).toHaveLength(0);
+});
+
 test("the microphone records (fake device), stops on the second click, and transcribes", async ({ page, context }) => {
   await context.grantPermissions(["microphone"]);
   await voiceReset();
   await gotoChat(page);
   const mic = page.getByTestId("composer-voice-mic");
   await mic.click();
-  await expect(mic).toHaveAttribute("data-state", "recording");
+  // Permission + AudioContext come up asynchronously; the click returns while the
+  // machine is still in "requesting" (which renders as idle on purpose), so this
+  // wait bounds getUserMedia, not our own code — give it the same budget the
+  // transcription waits below use.
+  await expect(mic).toHaveAttribute("data-state", "recording", { timeout: 15000 });
   await expect(page.getByTestId("composer-voice-state")).toHaveAttribute("data-state", "recording");
   await page.waitForTimeout(700);
   await mic.click();
@@ -101,8 +118,11 @@ test("the microphone records (fake device), stops on the second click, and trans
   const seen = await voiceSeen();
   expect(seen).toHaveLength(1);
   expect(seen[0].lane).toBe("asr");
-  expect(seen[0].fileName).toMatch(/^recording\.(webm|m4a|ogg)$/);
-  expect(seen[0].bytes).toBeGreaterThan(100);
+  // The take is a complete WAV now (fix-voice-transcription-container): the
+  // lane refuses webm/ogg/fragmented mp4, so asserting the old set here would
+  // pin the defect instead of the behaviour.
+  expect(seen[0].fileName).toBe("recording.wav");
+  expect(seen[0].bytes).toBeGreaterThan(1000);
 });
 
 test("a bound 词元 account's key rides the forward; an upstream 401 flips it stale with a connect CTA", async ({ page, request }) => {

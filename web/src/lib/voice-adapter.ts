@@ -19,11 +19,18 @@
 // DOM (scripts/test-voice-web-adapter.mjs).
 
 import type { RecorderAdapter, RecordedTake } from "@platform/core";
+import { encodeWav } from "./wav-encoder.ts";
 
 // Container preference: Opus-in-WebM where the browser has it (Chromium,
 // Firefox), MP4/AAC on Safari. The extension rides on the upload name — the
 // 词元 lane sniffs the container from it. Moved here from lib/voice.ts when the
 // recorder became an adapter: nothing but the recorder ever needed it.
+//
+// This is now the FALLBACK list, not the normal path. The lane refuses webm,
+// ogg AND fragmented mp4 (measured 2026-11-15: all three 400), and
+// MediaRecorder can produce nothing else — so the normal path captures PCM and
+// encodes a complete WAV (openspec: fix-voice-transcription-container). The
+// list stays because a browser with no Web Audio still has to record something.
 export function pickRecordingFormat(
   isTypeSupported: (mimeType: string) => boolean = (mimeType) =>
     typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported(mimeType),
@@ -38,6 +45,98 @@ export function pickRecordingFormat(
     if (isTypeSupported(mimeType)) return { mimeType, fileName };
   }
   return { mimeType: undefined, fileName: "recording.webm" };
+}
+
+/** What the normal path always produces: a complete, accepted container. */
+export const WAV_TAKE_FILE_NAME = "recording.wav";
+export const WAV_TAKE_MIME = "audio/wav";
+
+/**
+ * A PCM tap on the microphone stream (fix-voice-transcription-container D1).
+ * Abstracted so the adapter's decisions stay testable in node without a DOM;
+ * the browser implementation is `createBrowserPcmCapture` below.
+ */
+export interface PcmCapture {
+  readonly sampleRate: number;
+  start(): void;
+  /** Stops the graph and returns every captured buffer, in order. */
+  stop(): Float32Array[];
+}
+
+/**
+ * The browser's PCM tap: ScriptProcessor rather than AudioWorklet because a
+ * worklet needs its own module URL (and would be one more thing to break under
+ * a CSP), while this runs everywhere the recorder runs at all. At one mono
+ * channel the main-thread cost is negligible.
+ *
+ * The tap is routed through a zero-gain node on purpose: a ScriptProcessor only
+ * fires while connected to a destination, and connecting it directly would play
+ * the microphone back through the speakers.
+ */
+export function createBrowserPcmCapture(stream: MediaStreamLike): PcmCapture | null {
+  const Ctor =
+    (globalThis as unknown as { AudioContext?: new () => AudioContextLike }).AudioContext ??
+    (globalThis as unknown as { webkitAudioContext?: new () => AudioContextLike }).webkitAudioContext;
+  if (!Ctor) return null;
+  let ctx: AudioContextLike | null = null;
+  let source: { connect(n: unknown): void; disconnect(): void } | null = null;
+  let node: ScriptProcessorLike | null = null;
+  let mute: { gain: { value: number }; connect(n: unknown): void } | null = null;
+  let buffers: Float32Array[] = [];
+
+  return {
+    get sampleRate() {
+      return ctx?.sampleRate ?? 48_000;
+    },
+    start() {
+      ctx = new Ctor();
+      source = ctx.createMediaStreamSource(stream) as unknown as { connect(n: unknown): void; disconnect(): void };
+      node = ctx.createScriptProcessor(4096, 1, 1);
+      node.onaudioprocess = (ev) => {
+        // Copy: the engine reuses the channel buffer after the callback.
+        buffers.push(new Float32Array(ev.inputBuffer.getChannelData(0)));
+      };
+      mute = ctx.createGain();
+      mute.gain.value = 0;
+      source.connect(node);
+      node.connect(mute);
+      mute.connect(ctx.destination);
+    },
+    stop() {
+      try {
+        node?.disconnect();
+        source?.disconnect();
+      } catch {
+        // Tearing down a closed context is best-effort.
+      }
+      node = null;
+      const out = buffers;
+      buffers = [];
+      const closing = ctx;
+      ctx = null;
+      try {
+        void closing?.close?.();
+      } catch {
+        // Same.
+      }
+      return out;
+    },
+  };
+}
+
+interface AudioContextLike {
+  readonly sampleRate: number;
+  createMediaStreamSource(stream: MediaStreamLike): unknown;
+  createScriptProcessor(bufferSize: number, inCh: number, outCh: number): ScriptProcessorLike;
+  createGain(): { gain: { value: number }; connect(n: unknown): void };
+  readonly destination: unknown;
+  close?(): Promise<void> | void;
+}
+
+interface ScriptProcessorLike {
+  onaudioprocess: ((ev: { inputBuffer: { getChannelData(ch: number): Float32Array } }) => void) | null;
+  connect(n: unknown): void;
+  disconnect(): void;
 }
 
 export interface MediaStreamLike {
@@ -63,6 +162,8 @@ export interface BrowserRecorderEnv {
   createRecorder?: (stream: MediaStreamLike, mimeType?: string) => MediaRecorderLike;
   isTypeSupported?: (mimeType: string) => boolean;
   createBlob?: (chunks: unknown[], type: string) => BlobLike;
+  /** The PCM tap. Returning null (no Web Audio) falls back to MediaRecorder. */
+  createPcmCapture?: (stream: MediaStreamLike) => PcmCapture | null;
 }
 
 /** True when this browser can record at all (the mic entry renders on this). */
@@ -108,9 +209,11 @@ export function createBrowserRecorderAdapter(
   const getUserMedia = env.getUserMedia ?? fallback.getUserMedia;
   const createRecorder = env.createRecorder ?? fallback.createRecorder;
   const createBlob = env.createBlob ?? fallback.createBlob;
+  const createPcmCapture = env.createPcmCapture ?? createBrowserPcmCapture;
 
   let stream: MediaStreamLike | null = null;
   let recorder: MediaRecorderLike | null = null;
+  let pcm: PcmCapture | null = null;
   let chunks: unknown[] = [];
   let fileName = "recording.webm";
   let pickedKnown = false;
@@ -145,6 +248,15 @@ export function createBrowserRecorderAdapter(
         }
       }
     }
+    const tap = pcm;
+    pcm = null;
+    if (tap) {
+      try {
+        tap.stop(); // drain and drop: a cancelled take leaves nothing behind
+      } catch {
+        // Best-effort.
+      }
+    }
     chunks = [];
     settle?.(null);
     settle = null;
@@ -169,6 +281,19 @@ export function createBrowserRecorderAdapter(
 
     async start(): Promise<void> {
       if (!stream) throw new Error("microphone is not open");
+      // Normal path: PCM → complete WAV, the one shape the lane accepts from a
+      // browser. MediaRecorder is only reached when the browser has no Web
+      // Audio, and that take is refused server-side with a clear 415.
+      const tap = createPcmCapture(stream);
+      if (tap) {
+        pcm = tap;
+        chunks = [];
+        fileName = WAV_TAKE_FILE_NAME;
+        mimeType = WAV_TAKE_MIME;
+        pickedKnown = true;
+        tap.start();
+        return;
+      }
       const picked = pickRecordingFormat(env.isTypeSupported);
       mimeType = picked.mimeType;
       fileName = picked.fileName;
@@ -201,6 +326,18 @@ export function createBrowserRecorderAdapter(
     },
 
     async stop(): Promise<RecordedTake<BlobLike> | null> {
+      const tap = pcm;
+      if (tap) {
+        pcm = null;
+        const captured = tap.stop();
+        releaseTracks();
+        const frames = captured.reduce((n, c) => n + c.length, 0);
+        const encoded = encodeWav({ chunks: captured, sampleRate: tap.sampleRate });
+        const blob = createBlob([encoded.bytes], WAV_TAKE_MIME);
+        // An empty take still encodes to a valid 44-byte WAV, so `empty` comes
+        // from the captured frames — never from the artifact's size.
+        return { artifact: blob, fileName: WAV_TAKE_FILE_NAME, durationMs: encoded.durationMs, empty: frames === 0 };
+      }
       const rec = recorder;
       if (!rec) {
         releaseTracks();
