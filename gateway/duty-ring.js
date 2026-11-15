@@ -8,7 +8,26 @@
 // a mass of simultaneously-due cells from stampeding a roll.
 
 import path from "node:path";
+import fs from "node:fs";
 import { cronJobsDue, cronJobsLatestFireAt, readCronJobs, cellJobsFile } from "../lib/cell-lifecycle.js";
+
+// A cell that never went through a traffic bind has no ownerEmail in the
+// registry, and "bind once by traffic first" is a dead end for exactly the
+// cells that only ever run schedules (2026-11-15: cell 420a3344's daily
+// patrol sat dead for 21 days — the ring saw due work every minute and could
+// not wake it). The cell's own owner-groups.json records who it belongs to;
+// trusting that one field is enough for ensure({email}) to run, and
+// spawnCell's bindRequested beat then writes the real owner_email, so the
+// fallback is also the self-heal.
+function ownerFromCellData(dataRoot, cellId) {
+  try {
+    const snap = JSON.parse(fs.readFileSync(path.join(dataRoot, cellId, "data", "owner-groups.json"), "utf8"));
+    const email = typeof snap?.email === "string" ? snap.email.trim() : "";
+    return email || null;
+  } catch {
+    return null;
+  }
+}
 
 export function createDutyRing({
   registryDb,           // gateway/cell-registry
@@ -33,7 +52,8 @@ export function createDutyRing({
       // workload.nextDueAt *plus* the jobs-file truth — the registry value is
       // advisory state, the scan is the decision.
       let inFlight = 0;
-      await Promise.all(rows.map(async (row) => {
+      await Promise.all(rows.map(async (origRow) => {
+        let row = origRow;
         if (row.state !== "suspended" || row.policy !== "on_demand") return;
         if (row.destroy) return; // tombstoned cells never wake
         const jobs = readCronJobs(cellJobsFile(path.join(dataRoot, row.cellId)));
@@ -51,8 +71,13 @@ export function createDutyRing({
         const cooldownUntil = lastWakeFailedAt.get(row.cellId);
         if (cooldownUntil && now() < cooldownUntil) { log.log?.(`[duty-ring] ${row.cellId} in wake-failure cooldown`); return; }
         if (!row.ownerEmail) {
-          log.warn?.(`[duty-ring] ${row.cellId} has due work but no ownerEmail on file — it must bind once by traffic first`);
-          return;
+          const recovered = ownerFromCellData(dataRoot, row.cellId);
+          if (!recovered) {
+            log.warn?.(`[duty-ring] ${row.cellId} has due work but no ownerEmail on file — it must bind once by traffic first`);
+            return;
+          }
+          log.log?.(`[duty-ring] ${row.cellId} has no ownerEmail in the registry — falling back to the cell's own owner-groups.json (${recovered})`);
+          row = { ...row, ownerEmail: recovered };
         }
         if (inFlight >= spawnGate) return;
         inFlight += 1;
