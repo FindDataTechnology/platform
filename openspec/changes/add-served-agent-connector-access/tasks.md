@@ -131,6 +131,11 @@
       - 出片：`fd-build-snapshot` → `testaction002/build-pool`（`BUILD_DOCKERFILE=Dockerfile`、`BUILD_CONTEXT=.`；`ARG SERVICE=facade` 是默认值，通用池不需要 build-args），镜像 **`hkccr…/yizuo/wanxing-facade:sha-94ae22d`**（digest `da9e9a89…`），关掉池的 `SMOKE_MODE` 后过闸、用完已恢复成 `boot`。
       - **跳过 runner 侧 boot 冒烟不是放水**：该镜像启动时 fail-closed（实测报 `refusing to start: missing required env: SUB2API_BASE_URL, PACKS_INTERNAL_BASE_URL`），通用池给不了真 env；替代验收更强——要落 ccr、要在集群里真跑起来并 grep 到 `visitor-actor`。
       - **一条要盯的隐患**：`fd-infra-deploy` 的 `tmp/roll33` 上另一会话的在制品是 `facade→sha-d387adb`（源 `53eeb89`）。它若晚于本滚上线，会把这次的四笔连同 11-13 的热修一起退回去。滚完要在那条线上留话。
+    - **两半都已上产（2026-11-16，实做记录）**：
+      - **facet**：`fd-infra-deploy` `6899274`，`law-bench/platform:sha-9ab29cd → sha-c8af0e8`。Argo `all-services-prod` 同步到该 revision，`deploy/facet` `ready=1`，pod 日志 `[facet] registry at /data/facet/packs.db`（真 PVC，不是演习的空目录）。**判据实测**：pod 内 `POST /api/packs/internal/visitor-actor/probe/probe` 与 `connector-action` 双双 **401 `{"error":"runner service credential required"}`**——这两条在滚之前是 **404 + SPA 兜底**。镜像 884MB 首次拉 1m53s（`IfNotPresent`，我先前以为同节点已缓存，实际仍拉了；不影响判据）。
+      - **门面**：`fd-infra-deploy` `efe57e1`，`yizuo/wanxing-facade:sha-3660511 → sha-94ae22d`。pod `1/1 Running`、`[wanxing-facade] listening on 0.0.0.0:3080 data=/data`（真 PVC），pod 内 `routes.js` `visitor-actor` **2**、`chat.js` `registerConnectorActor` **3**（对照 `9760eae` 均为 0）。⇒ 「回合开始登记」这半边从「不在役」变成在役。
+      - 两次都是**只改镜像行 + 行尾注记**（`kubectl -n fd-prod diff -f` 实测只出这一行；`-` 单边的 `app.kubernetes.io/instance` 是 Argo 自己注入的标签，不是删除）。
+      - **仍缺的第三件**：一次带 `connector_bindings` 的真实部署（6.5 的实跑主体）。
   - **供给侧从「发布记录说已上架」升级为「线上实物实测」（2026-11-15）**：直接打平台 `GET /api/packs/<id>`（pod 内 `curl 127.0.0.1:3100`，只读），拿到的 manifest 与 `templates/<vertical>/connector-pack/pack.json` 逐项比：
     - `y8gnMHFMze-Mylsd6JXpkA`（supply-chain）线上 v3 / manifest `1.1.0` == 源，五条绑定**逐字节相同**，角色三条 `wms-snapshot` / `supplier-portal` / `carrier-portal`；
     - `3RZRBdc66rKdLV5I8tuKIg`（restaurant-chain）线上 `1.2.0` == 源，绑定相同，角色一条 `pos-sales`；
