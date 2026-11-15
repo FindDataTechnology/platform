@@ -30,8 +30,10 @@ import {
   droppedSections,
   projectManifestToIR,
   toAgentPluginsPackage,
+  toDshBundle,
   validateProjectionBoundary,
 } from "../server/pack-projection.js";
+import { resolvePackId } from "../lib/pack-identity.js";
 import { writePluginPackage } from "../server/plugin-package-write.js";
 import { zipPluginPackage } from "../server/offline-bundle.js";
 
@@ -63,10 +65,13 @@ function manifest(overrides = {}) {
 }
 
 /** The three steps every caller takes. */
-function exportPackage(subject = manifest()) {
+function exportPackage(subject = manifest(), options = {}) {
   const boundary = validateProjectionBoundary(subject);
   assert.deepEqual(boundary, [], "boundary refused the fixture");
-  return toAgentPluginsPackage(projectManifestToIR(subject), { dropped: droppedSections(subject) });
+  return toAgentPluginsPackage(projectManifestToIR(subject), {
+    dropped: droppedSections(subject),
+    ...options,
+  });
 }
 
 function filesToDisk(files, dir) {
@@ -238,6 +243,78 @@ test("the reverse mapping survives a registryName that itself contains '__'", ()
   assert.equal(recorded.registryName, "acme__tools");
   // Structural, not string-splitting: `__` may appear inside the original.
   assert.equal(name.slice(name.indexOf("__") + 2), recorded.registryName);
+});
+
+// ── 包身份 ───────────────────────────────────────────────────────────────
+//
+// Every fixture above has an ASCII name, which is exactly the blind spot: a name
+// like "CRM Desk Suite" slugs to "crm-desk-suite", so a local fallback literal
+// (the code used to be `slugFromName(name) || "pack"`) never fired in tests while
+// every real official pack — 柏讯助手, 萬星机群助手, 谦面助手 — exported as "pack".
+
+test("a CJK-only name resolves to draft-pack, not a literal", () => {
+  const built = exportPackage(
+    manifest({
+      name: "柏讯助手",
+      mcpServers: [{ registryName: "wire-build-mcp", fullSurface: true, fullSurfaceReason: "全" }],
+    }),
+  );
+  const plugin = JSON.parse(built.files["plugin.json"]);
+  assert.equal(built.packageName, "draft-pack");
+  assert.equal(plugin.name, "draft-pack");
+  assert.equal(plugin["x-finddata"].packageName, "draft-pack");
+  assert.deepEqual(Object.keys(JSON.parse(built.files["mcp.json"]).mcpServers), [
+    "draft-pack__wire-build-mcp",
+  ]);
+});
+
+test("an explicit packId wins over the derived one, in both envelopes", () => {
+  const subject = manifest({ name: "柏讯助手" });
+  const ir = projectManifestToIR(subject);
+  const plugin = toAgentPluginsPackage(ir, {
+    dropped: droppedSections(subject),
+    packId: "wire-assistant",
+  });
+  assert.equal(plugin.packageName, "wire-assistant");
+  assert.equal(JSON.parse(plugin.files["plugin.json"]).name, "wire-assistant");
+
+  const bundle = toDshBundle(ir, { packId: "wire-assistant" });
+  assert.equal(bundle.packageJson.name, "@pack/wire-assistant");
+  assert.deepEqual(bundle.packageJson.dsh.profile.bundles, ["@pack/wire-assistant"]);
+});
+
+test("the dsh envelope derives from the same rule, so neither can drift", () => {
+  // Same CJK name, no explicit id: the two envelopes must agree with each other
+  // AND with the platform. Before this fix each carried its own `|| "pack"`.
+  const subject = manifest({ name: "萬星机群助手" });
+  const ir = projectManifestToIR(subject);
+  const bundle = toDshBundle(ir);
+  const plugin = toAgentPluginsPackage(ir, { dropped: droppedSections(subject) });
+  assert.equal(bundle.packageJson.name, "@pack/draft-pack");
+  assert.equal(plugin.packageName, "draft-pack");
+  assert.equal(resolvePackId(subject.name), "draft-pack");
+  // And an ASCII name is unchanged by the fix: `crm-desk-suite`, as before.
+  assert.equal(resolvePackId("CRM Desk Suite"), "crm-desk-suite");
+});
+
+test("the offline entry's --pack-id reaches plugin.json", () => {
+  const dir = scratch();
+  const manifestPath = path.join(dir, "manifest.json");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(manifestPath, JSON.stringify(manifest({ name: "柏讯助手" })), "utf8");
+  const out = path.join(dir, "out");
+  execFileSync(
+    process.execPath,
+    [
+      path.join(PKG_ROOT, "scripts/export-plugin-package.mjs"),
+      manifestPath,
+      out,
+      "--pack-id",
+      "wire-assistant",
+    ],
+    { encoding: "utf8" },
+  );
+  assert.equal(JSON.parse(readFileSync(path.join(out, "plugin.json"), "utf8")).name, "wire-assistant");
 });
 
 // ── 不投影层 ─────────────────────────────────────────────────────────────

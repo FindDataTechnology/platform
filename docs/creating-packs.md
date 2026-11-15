@@ -236,7 +236,7 @@ JSON 提交给发布端点，校验错误原样返回。适合脚本化/批量�
 | `alternativeProviders` | | 备选服务 id 数组；`allowOperations` 里的 `provider` 必须在本绑定声明过的 provider 里 |
 | `optional` | | 布尔。`true` = 这件事由用户自己决定，**部署期不代铸** |
 | `connectionHint` | | **期望连接的名字**：客户有多个同 provider 的连接时，优先挑名字等于它的那条（对不上就用第一条）。不参与校验 |
-| `external_system` / `surface` / `direction` / `credential` / `note` | | 写给客户看的人读字段，**从不解析、从不参与判定**。会显示在「设置 · 连接器绑定」的授权行上：`external_system` 当行标题，其余按「用途 · 方向 · 凭据 · 备注」拼成一行副文 |
+| `external_system` / `surface` / `direction` / `credential` / `note` | | 写给客户看的人读字段，**从不解析、从不参与判定**。会显示在 设置 → 连接 →「已装应用的连接器需求」的授权行上：`external_system` 当行标题，其余按「用途 · 方向 · 凭据 · 备注」拼成一行副文 |
 
 **`allowOperations` 与 `allowActions` 至少写一项**——没有隐式全权，不写就是发布错误
 （`connector_binding_scope_missing`）。**`status` / `provider_status` 不可写**：绑定到底成没成

@@ -2237,7 +2237,7 @@
         "other": "Échec inattendu ({{code}})"
       },
       "bindings": "Systèmes externes à connecter",
-      "bindingsHint": "Après l'installation, connectez vos comptes dans Paramètres · Liaisons du connecteur ; celles marquées optionnelles peuvent attendre"
+      "bindingsHint": "Après l'installation, connectez vos comptes dans Paramètres → Connexions → « exigences de connecteur des applications installées » ; celles marquées optionnelles peuvent attendre"
     },
     "report": {
       "title": "Résultat d'installation de « {{name}} »",
@@ -2260,7 +2260,16 @@
       "filesWithScripts": "{{count}} fichiers auxiliaires (scripts : {{scripts}})",
       "nextHintCluster": "Installé. Passez au chat avec tout le groupe — le rôle principal est déjà sélectionné.",
       "openChatCluster": "Ouvrir le chat et charger le groupe",
-      "bot": "Bot"
+      "bot": "Bot",
+      "connector": {
+        "title": "Systèmes externes",
+        "ready": "Systèmes requis connectés",
+        "readyOptional": "Rien à connecter",
+        "pending": "{{count}} en attente de connexion",
+        "needsGrant": "Autorisation en un clic requise",
+        "unknown": "État inconnu (installation non affectée)",
+        "hint": "Connectez-les ou autorisez-les dans Paramètres → Connexions → « Exigences de connecteur des applications installées ». D’ici là, tout ce qui utilise ces systèmes est considéré comme non connecté."
+      }
     },
     "mine": {
       "empty": "Aucun abonnement pour l'instant. Parcourez le marché.",

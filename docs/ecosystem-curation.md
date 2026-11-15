@@ -161,9 +161,18 @@
 生成器是**唯一来源**：`node scripts/project-pack-bundles.mjs` 重算全部产出，`--check` 只读比对并由 CI 执行（`ci.yml` 的 gates job）。
 
 第四封信封走另一条入口：它吃**同一份 IR**，但按需生成（不是烘进仓的产物）——
-`node scripts/export-plugin-package.mjs <manifest.json> <outdir>`，
+`node scripts/export-plugin-package.mjs <manifest.json> <outdir> [--pack-id <id>]`，
 产物自检 `node scripts/check-plugin-package.mjs <outdir>`。
 两份脚本都在 `server/pack-projection.js` 的信封体系之内，不另立边界判据。
+
+`--pack-id` 与发布路由的 `req.body.packId` 同义：**已知道 id 的包（已发布的，或两份导出
+需要互相区分的）必须带上它**。不带时包名由清单 `name` 按平台同一条规则派生
+（`lib/pack-identity.js` 的 `packIdFromName`）——纯中文名 slug 化为空 ⇒ `draft-pack`，
+于是**两个中文名的包在不带 `--pack-id` 时会落到同一个包名**；官方三枚的 id 是
+`wire-assistant` / `facet-assistant` / `wanxing-fleet-assistant`
+（见 `docs/official-packs/release-instructions.md`），导出时照抄。
+包内 `plugin.json.name` 必须与发布路由写出的 zip 文件名
+`${packId}-${version}.plugin.zip` 是同一个 id——同一份产物的内外身份不能各说各话。
 
 - 需要例外时走 `dsh-matrix/route-exceptions.json`：必须写 `name`／`reason`／`approvedBy`／`expiresAt`（epoch ms），**到期自动失效并报复审**，不写到期日等于不放行。
 

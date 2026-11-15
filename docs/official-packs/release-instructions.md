@@ -134,3 +134,23 @@ persona、工具白名单、技能都不动。仓库测试 `scripts/test-officia
 `resolvePersona` 的自愈逻辑会回落为完整模式并打一行 warn——与任何 pack 升级相同，不需要手工清理。
 
 **发布记录（待填）**：
+
+## 插件包（Agent Plugins 1.0）导出：三枚都必须带 `--pack-id`
+
+上架走市场（`.yizpack`），**导出给别家 harness 走另一条入口**，它吃同一份 IR：
+
+```bash
+cd docs/official-packs
+node ../../scripts/export-plugin-package.mjs wire-assistant-manifest.json   /tmp/out-wire   --pack-id wire-assistant
+node ../../scripts/export-plugin-package.mjs facet-assistant-manifest.json  /tmp/out-facet  --pack-id facet-assistant
+node ../../scripts/export-plugin-package.mjs wanxing-fleet-assistant-manifest.json /tmp/out-wanxing --pack-id wanxing-fleet-assistant
+node ../../scripts/check-plugin-package.mjs /tmp/out-wire   # 产物自检
+```
+
+**为什么三枚都要带 id**：三份清单的 `name` 都是纯中文，按平台规则（`lib/pack-identity.js`
+的 `packIdFromName`）slug 化后为空 ⇒ 不带 id 时三者**都**得到 `draft-pack`，包名彼此相同、
+MCP server 键都是 `draft-pack__*`，装进同一个宿主会互相覆盖。id 就取 `agents[0].id`
+（三个值见上文 v2 段），与 catalog 的 agent id、市场 pack id 是同一串。
+
+导出后的判据：`plugin.json.name` 与 `x-findata.packageName` 都等于传入的 id，
+`mcp.json` 的键形如 `<id>__<registryName>`，`check-plugin-package.mjs` 全绿。

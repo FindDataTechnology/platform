@@ -131,7 +131,10 @@ async function buildOutputs(packs, { dshCompat }) {
       // the build log is where that fact belongs.
       console.log(`[project-bundles] ${pack.packId}@${version}: dropped ${dropped.join(", ")} (not capability)`);
     }
-    const { files, packageJson } = toDshBundle(ir);
+    // The package's name must be the same id the directory is named after
+    // (`${pack.packId}-v${version}`), or the bundle contradicts itself: a CJK
+    // manifest name used to yield `@pack/pack` inside a `facade-builder-v1/` dir.
+    const { files, packageJson } = toDshBundle(ir, { packId: pack.packId });
     const dir = path.join(DSH_DIR, base);
     dsh.set(path.join(dir, "package.json"), `${JSON.stringify(packageJson, null, 2)}\n`);
     for (const [p, body] of Object.entries(files)) dsh.set(path.join(dir, p), body);

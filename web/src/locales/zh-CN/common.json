@@ -2237,7 +2237,7 @@
         "other": "未预料的失败（{{code}}）"
       },
       "bindings": "需要连接的外部系统",
-      "bindingsHint": "安装后到 设置 · 连接器绑定 里连接你的账号并授权；带「可选」的可以先不接"
+      "bindingsHint": "安装后到 设置 → 连接 →「已装应用的连接器需求」里连接你的账号并授权；带「可选」的可以先不接"
     },
     "report": {
       "title": "「{{name}}」安装结果",
@@ -2260,7 +2260,16 @@
       "filesWithScripts": "{{count}} 个辅助文件（含脚本：{{scripts}}）",
       "nextHintCluster": "装好了。去对话整组开工——已为你自动切换到带头角色。",
       "openChatCluster": "去对话并载入整组",
-      "bot": "机器人"
+      "bot": "机器人",
+      "connector": {
+        "title": "外部系统",
+        "ready": "必需项已接通",
+        "readyOptional": "无需接通即可使用",
+        "pending": "{{count}} 项待接通",
+        "needsGrant": "可一键授权",
+        "unknown": "状态未判定（不影响安装）",
+        "hint": "到「设置 → 连接 → 已装应用的连接器需求」里接通或授权；未接通时，用到这些系统的功能会按未接通处理。"
+      }
     },
     "mine": {
       "empty": "还没有订阅任何智能体。去市场看看。",

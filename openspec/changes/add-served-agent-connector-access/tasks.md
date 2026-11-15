@@ -79,6 +79,7 @@
   - **已验**：`openspec validate --strict` 通过；`biome check` 对全部改动文件（14 个 + 后加的 `connector-actions.js`/`test-connector-actions.mjs`）通过；本变更相关 10 个用例文件 **122/122**（2026-11-15 在主线复跑；含新增 `test-connector-attribution-e2e.mjs` 6 条与 DELETE 键归一化修复后的 `test-connector-mediation` 19 条）。
   - **未验（环境所致，非遗漏）**：`web` 的 typecheck 在本 worktree 跑不出来——只软链了根 `node_modules`（typescript 7.0.2），而 `web/package.json` 钉 `^5.7.2`；补链主树的 `web/node_modules` 后仍报 7 条，全部在 `InputRequestCard.tsx`/`ProviderCard.tsx`（`settledInputRequests`、`toolCallId`、`modelMeta` 在链过来的 `.d.ts` 里不存在）——即主树比 `origin/main` 落后 475 个提交，依赖类型早于源码。**没有一条落在本变更的文件上**。要在干净安装下跑一次才算数。
   - 全仓 `npm run lint` 同样未跑：本 worktree 的依赖来自主树，全仓 lint 的结果会混入与本次无关的既有问题，无法归因。
+- [x] 6.8 **在当前主干上复跑**（2026-11-15，rebase 到 `64a28b89b` 之后）：连接器相关 **11 个套件 126/126 全绿**（`test-connector-binding-declaration` 6 + `-grants` + `-injection` + `role-mapping` + `-resolve` + `mediation` = 89；`attribution-e2e` + `binding-entries` + `deployment-bindings` + `-descriptor` + `connector-tools` = 37）。为什么值得单独记一笔：这期间别的会话往 main 合了多笔（含 `enumerate-the-whole-unit-suite` 的归档，它动的正是**套件枚举口径**），而我的 6.7 新加了一个测试文件——枚举口径变了就可能「新文件没人跑」而无人发现。
 - [ ] 6.4 归档时对账 totals 与 delta 一致（`+ 4 added`、`~ 1 modified`），并按规矩验证 `connector-bindings` 与本变更新能力两个 spec `--strict`。
 - [ ] 6.5 发布前 smoke：起一个 served agent，两个访客各一回合，打印两侧 `visitor_scope` 与连接器侧 run 的 `patName`/租户，确认 1.1 的实跑那一半与 6.1 的归属同时成立。
   - **2026-11-15 实测：现在跑不了，而且原因不是「缺登录」——产线上没有任何一个 facade 部署带连接器绑定。** 没有绑定就没有可归属的调用，两个访客的回合里都不会出现连接器 run。**这是通电但没接负载，不是代码缺陷。**
@@ -98,7 +99,13 @@
   - `PackManifest` 补 `connector_bindings` 类型（web 侧类型里此前没有，`m.connector_bindings` 报 TS2339；补在 `web/src/lib/packs-api.ts`，与 `SpecBinding` 同形——该文件既有惯例就是 sheet 自带最小形状，`SpecMcpRef` 同样如此）。
   - 两条 i18n 键五语言齐（`packs.detail.bindings` / `bindingsHint`）。
   - 验证：`tsc --noEmit` 0 错、`check-locales` 五语言 OK、`biome check` OK；**真渲染验过**（esbuild 打包该组件 + `react-dom/server` 出 HTML：有声明出整块并带作者文案，无声明 `pack-bindings` 不存在）。提交 `eeb8d21c0`。
-  - 顺带量到、**不追**的一处：`pack-store.js:511` 安装期把绑定状态写进 `report.connector`（含 7 个字段），而 `report.connector` **全仓没有消费者**（web 与 server 都 grep 不到）。用户实际看到的是「设置 · 连接器绑定」，同一批事实在那里有面，故不新增一个安装结果弹窗。
+  - **e2e 回归已写、且已在本机实跑通过**（2026-11-15 晚复跑）：`e2e/packs.spec.js` 新增「详情页显示该包需要的外部系统」用例（声明包看得见系统名/文案/optional；无声明包 `pack-bindings` 整块不存在）。当天下午 `npm run web:build:e2e` 曾在本机跑 23 分钟仍停在 transforming、进程 0.2% CPU（`uptime` load 69，同机多会话），我 kill 了它并如实记成「未执行」；**负载降到 14 后同一命令 6m38s 建完**，`npx playwright test e2e/packs.spec.js -g "external systems"` **1 passed (1.1m)**。⇒ 那条「首次运行在 CI」已作废，不要把「机器超配」读成「用例有问题」。
+  - 顺带量到的一处（当时的判断，**已被下面的 6.9 推翻**）：`pack-store.js:511` 安装期把绑定状态写进 `report.connector`，而它全仓没有消费者；当时认为「设置里同一批事实有面」就不必再加，但那等于让客户在装完那一刻**得不到任何「这个包要接通 N 个外部系统」的信号**——见 6.9。
+- [x] 6.9 **安装结果报告接上 `report.connector`**（2026-11-15）。为什么改判：6.7 里我写过「同一批事实在设置里有面，故不加弹窗」，但服务端那句注释本身就写着这份状态是**为了让人逐条给出修法**才带出来的（`pack-store.js`：「the report carries the per-binding state so the surface can render one row per unmet binding with the right fix」）——`report.connector` 从落地起就没有消费者，于是**一个必需绑定没接通也照样「装好了」**，客户在装完那一刻看不到任何信号，这不是「设置里也有」能替代的（他不知道自己该去）。这一块补的正是 D7 声明的那一面。
+  - 落成：`PackMarketView` 的安装报告新增 `ConnectorReportBlock`（`report.connector` 在场才渲染 ⇒ 没声明的包逐字不变）。四档文案按闸的真实语义分：必需项未接通／可一键授权（`pendingGrant`，账本 `satisfied` 但没令牌）／无需接通即可使用（`required === 0`，全 optional 的包）／状态未判定（闸自己抛错）。**待授权行不许借用设置页的「已连接」**——那行的东西客户还用不了。行内复用设置页的同一套词（`settings.connections.bindings.state.<status>` / `.operations.<op>` / `.optional`），两个面描述同一件事不能造两套话；原始错误只进 `title`，不进正文。
+  - 5 语言键齐（`packs.report.connector.*`，含 `README` 那条指路：设置 → 连接 →「已装应用的连接器需求」）；`check:locales` 五语言 OK、`npm run typecheck` exit 0、`biome check` 8 个文件干净。
+  - **验证分三层，且每层都证过能红**（`node --test scripts/test-connector-report-render.mjs`，9 条）：① 源码面——块由 `report.connector &&` 把关（「没声明就什么都不出」这个保证在这一行，块内部看不见）、待授权行走 `needsGrant`、词表复用设置页；② **生产侧形状**——直接跑 `connector-grants.js` 的 `gateFromRows()`，逐字段断言 UI 读的 `bindingKey/provider/operations/status/reason/optional` 真在，且 `pendingGrant` 行**故意没有 `status`**（这就是块要按 kind 分支的原因）；这一层是为了防「我手写的夹具跟服务端漂了，渲染断言照样全绿」；③ 渲染面——esbuild + 真实 zh-CN locale + `react-dom/server` 挂四档夹具，断言计数只数非可选项、行序是必需→待授权→可选、闸抛错时说的是「未判定」而不是「已接通」。红证各一次：去掉 `needsGrant` 分支 ⇒ 2 条红（源码 + 渲染）；把 `provider` 从 `unresolved` 项里拿掉 ⇒ 生产侧那条红。
+  - 覆盖口径说明：`MyPacksView` / `PackDraftsView` / `FleetTemplateWizard` 三处也调 `installPack`，但都丢弃了返回的 report（它们不是「从市场装一个新包」那条主路径），本任务不动它们；主路径（`PackDetailDialog` → `PackMarketView` 报告）已接。
 
 ## 发布通道（2026-11-14 实测，出片前必读）
 

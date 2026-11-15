@@ -2237,7 +2237,7 @@
         "other": "Unexpected failure ({{code}})"
       },
       "bindings": "External systems to connect",
-      "bindingsHint": "After installing, connect your accounts under Settings · Connector bindings; ones marked optional can wait"
+      "bindingsHint": "After installing, connect your accounts under Settings → Connections → “installed apps' connector requirements”; ones marked optional can wait"
     },
     "report": {
       "title": "Install result for “{{name}}”",
@@ -2260,7 +2260,16 @@
       "filesWithScripts": "{{count}} auxiliary files (scripts: {{scripts}})",
       "nextHintCluster": "Installed. Jump into the chat with the whole group — the lead role is already selected for you.",
       "openChatCluster": "Open chat & load group",
-      "bot": "Bot"
+      "bot": "Bot",
+      "connector": {
+        "title": "External systems",
+        "ready": "Required systems connected",
+        "readyOptional": "Nothing to connect",
+        "pending": "{{count}} awaiting connection",
+        "needsGrant": "One-click grant pending",
+        "unknown": "State unknown (install unaffected)",
+        "hint": "Connect or grant them under Settings → Connections → “Connector requirements of installed apps”. Until then, anything that uses those systems is treated as not connected."
+      }
     },
     "mine": {
       "empty": "No agents subscribed yet. Browse the market.",

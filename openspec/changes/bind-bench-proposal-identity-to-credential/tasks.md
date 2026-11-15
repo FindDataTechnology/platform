@@ -92,13 +92,72 @@
 
 ## 6. 上线与验收
 
-- [ ] 6.1 出片并把 3.2 的配置 apply；pod 内确认四个 `BENCH_*` 都在（含新两项）。
-- [ ] 6.2 **验收点**：本体建设舰队的提案岗跑一轮真回合，提案落到知验台且
+- [x] 6.1 出片并把 3.2 的配置 apply；pod 内确认四个 `BENCH_*` 都在（含新两项）。
+      **2026-11-15 已上产（`sha-0b1c5b7`，源 paas `2b078598a`）**。出片前 lineage 闸读到在役
+      基线 `e8ac69c50` 并判 `⊆ 候选`；快照 `0b1c5b7` 自检 2678 文件 / gitleaks clean；
+      五份引用（platform ×2、platform-demo、agent-runner-serving ×2、agent-runner-c ×2、
+      agent-runner-b ×2）同片，`--live` 闸四份线上全 `sha-0b1c5b7` 且 R7 三个能力标记 present。
+      pod 内判据：`BUILD-INFO.baseCommit = 2b078598a`（= 候选，⊇ 在役）；
+      六个 `BENCH_*` 全在（含 `BENCH_PROPOSAL_MODE=machine`）；
+      `/app/lib/bench-proposal-client.js` 的 `grep -c x-consumer-token` = **1**（切换前 0）——
+      这条才是「机器面代码真的进了片」，只看 pod Running 会把旧片读成已上线。
+- [x] 6.2 **验收点**：本体建设舰队的提案岗跑一轮真回合，提案落到知验台且
       `submitter_verdict=ok`、`submitted_by` 由凭据派生（与本舰队 `fleet_id` 对得上）。
-- [ ] 6.3 反例：用 `--domain` 指向一个不存在的域，确认 404/403 如实透传而非空成功。
-- [ ] 6.4 回滚演练：把默认目标切回会话面一次，确认行为回到切换前。
+      **2026-11-15 已验（`domain_proposals` id=97）**：在平台 pod 内用**生产进程的那套环境**
+      跑真实客户端提交，落库 `state=pending`、`submitter_verdict=ok`、
+      `submitted_by = fleet:fleet_1793422472811_i28xac/acceptance-probe-20261115`——
+      这个值**不是请求体给的**：服务端把它钉成 `source`，而 `source` 的 `fleet:` 段必须等于
+      令牌登记出来的 `fleet_ref`（不符整条 403）。紧接着第二次同 `external_key` 提交得
+      `created=false`（幂等命中，未新增行）。同轮另两条：工具描述在活进程里报出的就是
+      `fleet:fleet_1793422472811_i28xac/<post_id>`（3.3 的落点真的到了岗位上）。
+      **注意收件箱里留了一条验收探针**（`external_key=acceptance-20261115-machine-face`，
+      kind=`clause`，body 自陈「验收占位草案…可由人拒收/删除」）——它是给人看的证据，不是本体主张。
+- [x] 6.3 反例：用 `--domain` 指向一个不存在的域，确认 404/403 如实透传而非空成功。
+      **2026-11-15 已验（pod 内，同一套环境变量）**：`BENCH_PROPOSAL_DOMAIN=no-such-domain-zz9`
+      ⇒ `kind=forbidden`、`retryable=false`、正文 `403 机器面拒绝：该域不在绑定范围 —— 检查
+      source 与本令牌的 fleet_ref 是否一致`，**没有任何 2xx 空成功**。
+      另配一条本地闸的反例：把 `source` 写成别家 ref（`fleet:…_zzzzzz/…`），
+      期望在**本地**即拒且零请求 —— 实测 `kind=identity`、注入的 transport **调用计数 = 0**、
+      消息带正确 ref。两条都要有：只验服务端 403，分不清「客户端发了个错身份」与
+      「服务端拒了」；只验本地闸，证明不了对端真的会拒。
+- [x] 6.4 回滚演练：把默认目标切回会话面一次，确认行为回到切换前。
+      **2026-11-15 已做两档，且走的是文档里写的那条回滚路径（删一行，不重出镜像）**：
+      ① 进程层（零生产风险）：在 pod 内以 `BENCH_PROPOSAL_MODE=session` 起一个新实例 ⇒
+      `mode=session`、目标回 `/api/d/legal/proposals`、请求头只剩 `x-api-key`、
+      工具描述回到 `fleet:<fleet_id>/<post_id>` 且不再提 `BENCH_FLEET_REF`；
+      ② 真 GitOps（`736f86d` 删掉那一行）：Argo 同步后 pod 内 `env | grep -c ^BENCH_PROPOSAL_MODE`
+      = **0**、`resolveConfig().mode = session`、目标与请求头同上。随后 `672b8c1` 恢复 machine，
+      再次核到 `MODE=machine` 且描述报真 ref ⇒ 「删一行就能回退」这句话是被实跑验过的，不是注记。
 - [ ] 6.5 `openspec validate bind-bench-proposal-identity-to-credential --strict` 绿；
       全量既有测试零回归。
+      **前半已绿**：`Change 'bind-bench-proposal-identity-to-credential' is valid`（RC=0）；
+      本 change 自己的 40 例（30 客户端 + 7 判据闸 + 3 描述）与合并碰到的 cron/worker
+      52 例全绿。**后半未达成，故不勾**——全量 `test:unit` 4 处红，逐条定性完了：
+      ① `scripts/test-app-zhiyu-routes.mjs` 缺 `app/node_modules`（`expo-router`），
+      **基线树同一条命令同样失败** ⇒ 环境缺依赖，不计回归。
+      ②③④ `scripts/test-bot-webhook-boot-latch.mjs` 三例，**已定因**：
+      失败断言只有 `the ack must not wait for boot (took 6853ms / 2958ms)`（要求 <1000ms），
+      它抛在 `bots.initBots(ctx)` 之前 ⇒ latch 永不 settle ⇒ `armBootDrain()` 每 30s 重排、
+      **事件循环不退出**，整个套件因此挂死（跑了 40+ 分钟没有汇总行就是这个原因）。
+      定因链（每步都有实跑）：
+      · 已上产的 `e8ac69c50` 绿 3/3、更早 main `e8f36cff4` 绿 3/3、候选 `2b078598a` 红 0/3；
+      · 测试 import 链上的模块逐字节相同（`db.js`、`server/bots.js`、`server/bot-acceptance.js`、
+        `server/context.js`、`server/auth.js`、`server/bots/telegram.js`）；
+      · 把我合进来的 11 行 `ctx.deliverInputRequest` 临时移除后**仍红**（不是本 change 的文件）；
+      · **交叉实验**：同一份测试文件，`cwd` 指向在役基线树 ⇒ 3/3 绿，指向候选树 ⇒ 0/3 红；
+      · **最终归因**：候选树里有一个上一轮测试留下的 `cron-store/jobs.json`（17KB，cwd 下的产物），
+        把它挪走 ⇒ **3/3 绿**。机制是 `paths.js:storeDir()` 缺省回退 `path.resolve(subdir)`
+        = **cwd**，`task-engine.js` 在模块加载时就把 cwd 的 `cron-store/jobs.json` 读进来并
+        装上排期 ⇒ 事件循环被占，ack 被拖过 1s。
+      · **但同一份残留塞进在役基线树的 cwd，基线仍 3/3 绿** ⇒ 不是「有残留就一定红」，
+        而是**候选里 cron/task-engine 那批改动 × cwd 残留**的复合效应。那批改动来自合并进来的
+        cron/ship 线，**不是本 change 的文件**（本 change 只碰 `lib/bench-proposal-client.js`、
+        `server/bench-proposal-mcp.js`、`scripts/check-bench-proposal-declaration.mjs` 及测试/文档）。
+      · **镜像不受影响**：镜像 cwd 是 `/app`，快照里没有 `cron-store/`。
+      处置：**不勾、也不改测试**（放宽断言或把 `initBots` 挪进 `finally` 能让套件跑完，但那是
+      把未定性的红变成绿）；候选工作树里的 `cron-store/` 已删除。归属建议：cron 线把
+      `task-engine` 的 cwd 回退改成显式数据目录（或测试统一注入 `CRON_STORAGE_PATH`），
+      否则**任何**在 cwd 有 `cron-store/` 的工作树里跑全量都会挂死。
 
 ## 7. 挂账
 

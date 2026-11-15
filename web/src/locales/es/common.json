@@ -2237,7 +2237,7 @@
         "other": "Fallo inesperado ({{code}})"
       },
       "bindings": "Sistemas externos a conectar",
-      "bindingsHint": "Tras instalar, conecta tus cuentas en Ajustes · Vinculaciones del conector; las marcadas como opcionales pueden esperar"
+      "bindingsHint": "Tras instalar, conecta tus cuentas en Ajustes → Conexiones → «requisitos de conector de las apps instaladas»; las marcadas como opcionales pueden esperar"
     },
     "report": {
       "title": "Resultado de instalación de «{{name}}»",
@@ -2260,7 +2260,16 @@
       "filesWithScripts": "{{count}} archivos auxiliares (scripts: {{scripts}})",
       "nextHintCluster": "Instalado. Ve al chat con todo el grupo: el rol principal ya está seleccionado.",
       "openChatCluster": "Abrir chat y cargar grupo",
-      "bot": "Bot"
+      "bot": "Bot",
+      "connector": {
+        "title": "Sistemas externos",
+        "ready": "Sistemas obligatorios conectados",
+        "readyOptional": "No hay nada que conectar",
+        "pending": "{{count}} pendientes de conexión",
+        "needsGrant": "Falta la autorización de un clic",
+        "unknown": "Estado desconocido (la instalación no se ve afectada)",
+        "hint": "Conéctalos o autorízalos en Ajustes → Conexiones → «Requisitos de conectores de las apps instaladas». Mientras tanto, lo que use esos sistemas se tratará como no conectado."
+      }
     },
     "mine": {
       "empty": "Aún no hay suscripciones. Explora el mercado.",
