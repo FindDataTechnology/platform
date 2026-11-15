@@ -57,8 +57,12 @@ function fakeEnv({ mimeType = "audio/webm;codecs=opus", supported = ["audio/webm
       };
       return rec;
     },
+    // A real Blob counts bytes: MediaRecorder chunks carry `.size`, but the WAV
+    // path hands over a Uint8Array whose length is `.byteLength`. Only counting
+    // `.size` made every WAV artifact weigh 0 bytes here while being correct in
+    // the browser — the WAV test below is what caught it.
     createBlob: (chunks, type) => ({
-      size: chunks.reduce((n, c) => n + (c?.size ?? 0), 0),
+      size: chunks.reduce((n, c) => n + (c?.size ?? c?.byteLength ?? 0), 0),
       type,
     }),
   };
@@ -86,6 +90,73 @@ function wire(opts = {}) {
   });
   return { adapter, recorder, uploads, inserted, phases, state };
 }
+
+// ── 0. the container the lane accepts (fix-voice-transcription-container) ──
+//
+// The lane refuses webm / ogg / fragmented mp4 (measured 2026-11-15) and
+// MediaRecorder can produce nothing else, so the NORMAL path captures PCM and
+// encodes a complete WAV. These two cases are a pair: one proves the normal
+// path is a WAV, the other proves a browser with no Web Audio still records
+// (via the old path) instead of losing its microphone.
+
+function pcmEnv({ sampleRate = 48_000, frames = 480 } = {}) {
+  const { env, state } = fakeEnv({});
+  const calls = { start: 0, stop: 0 };
+  env.createPcmCapture = () => ({
+    sampleRate,
+    start() {
+      calls.start += 1;
+    },
+    stop() {
+      calls.stop += 1;
+      // Half a second of a constant tone, split in two buffers like a real tap.
+      const half = Math.floor(frames / 2);
+      return [new Float32Array(half).fill(0.25), new Float32Array(frames - half).fill(0.25)];
+    },
+  });
+  state.pcmCalls = calls;
+  return { env, state };
+}
+
+test("the normal path records PCM and hands over a complete WAV", async () => {
+  const { env, state } = pcmEnv({ sampleRate: 48_000, frames: 24_000 });
+  const adapter = createBrowserRecorderAdapter(env, () => true);
+  await adapter.requestPermission();
+  await adapter.start();
+  const take = await adapter.stop();
+
+  assert.equal(state.pcmCalls.start, 1, "PCM 采一次");
+  assert.equal(state.recorder, null, "正常路径根本不该创建 MediaRecorder");
+  assert.equal(take.fileName, "recording.wav", "文件名决定服务端嗅探的容器");
+  assert.equal(take.artifact.type, "audio/wav");
+  assert.equal(take.empty, false);
+  assert.ok(Math.abs(take.durationMs - 500) <= 2, `时长应约 500ms，实际 ${take.durationMs}`);
+  // 24k frames @48k → 8k frames @16k → 44 + 16000 字节
+  assert.equal(take.artifact.size, 44 + 8_000 * 2);
+});
+
+test("a browser with no Web Audio still records through the old path", async () => {
+  const { env, state } = fakeEnv({});
+  env.createPcmCapture = () => null; // no AudioContext in this browser
+  const adapter = createBrowserRecorderAdapter(env, () => true);
+  await adapter.requestPermission();
+  await adapter.start();
+  assert.ok(state.recorder, "回流落路径：必须仍有 MediaRecorder 在工作");
+  state.recorder.emit(64);
+  const take = await adapter.stop();
+  assert.equal(take.fileName, "recording.webm", "回落路径的名字与今天逐字相同");
+  assert.equal(take.artifact.type, "audio/webm;codecs=opus");
+});
+
+test("an empty PCM take is empty even though its WAV header is 44 bytes", async () => {
+  const { env } = pcmEnv({ frames: 0 });
+  const adapter = createBrowserRecorderAdapter(env, () => true);
+  await adapter.requestPermission();
+  await adapter.start();
+  const take = await adapter.stop();
+  assert.equal(take.empty, true, "空采集判 empty 要看采到的帧数，不是产物字节数");
+  assert.equal(take.artifact.size, 44, "产物仍是合法的空 WAV");
+});
 
 // ── 1. the insertion rule (shared by both entries) ─────────────────────────
 

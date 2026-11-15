@@ -3942,8 +3942,7 @@
       "streamFinished": "已结束",
       "streamAbandoned": "已放弃",
       "joined": "已加入这一路",
-      "running": "进行中（{{by}} 发起）"
-    ,
+      "running": "进行中（{{by}} 发起）",
       "recordMine": "记录我这一路",
       "recordMineBound": "本路已绑定 · 继续记录",
       "boundMine": "已绑定到本场会议",
@@ -3954,7 +3953,8 @@
       "sendLater": "先不送",
       "sendSkipped": "已保留录音，未送入会议房间",
       "sent": "已送入本场会议",
-      "sendFailed": "没能送入会议房间，可在 web 侧手动送入"}
+      "sendFailed": "没能送入会议房间，可在 web 侧手动送入"
+    }
   },
   "plugins": {
     "title": "插件",
@@ -4735,7 +4735,8 @@
       "forbidden": "没有该房间的权限。",
       "bad_text": "订正文本无效。",
       "bad_session": "房间 ID 无效。",
-      "chat_history_unavailable": "对话记录暂不可用。"
+      "chat_history_unavailable": "对话记录暂不可用。",
+      "unsupported_audio_container": "浏览器录制的格式不被语音服务接受（系统只收完整的 WAV / MP3 / M4A）。请改用文件上传，或使用较新的浏览器。"
     }
   },
   "speakerAttribution": {

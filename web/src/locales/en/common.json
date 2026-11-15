@@ -3942,8 +3942,7 @@
       "streamFinished": "Finished",
       "streamAbandoned": "Discarded",
       "joined": "Joined — this is your stream",
-      "running": "In progress (opened by {{by}})"
-    ,
+      "running": "In progress (opened by {{by}})",
       "recordMine": "Record my stream",
       "recordMineBound": "Stream bound · keep recording",
       "boundMine": "Bound to this meeting",
@@ -3954,7 +3953,8 @@
       "sendLater": "Not now",
       "sendSkipped": "Kept the recording; nothing was sent to the room",
       "sent": "Sent into this meeting",
-      "sendFailed": "Could not send it to the meeting room — you can send it from the web"}
+      "sendFailed": "Could not send it to the meeting room — you can send it from the web"
+    }
   },
   "plugins": {
     "title": "Plugins",
@@ -4735,7 +4735,8 @@
       "forbidden": "You do not have access to this room.",
       "bad_text": "The correction text is invalid.",
       "bad_session": "Invalid room ID.",
-      "chat_history_unavailable": "Conversation history is unavailable."
+      "chat_history_unavailable": "Conversation history is unavailable.",
+      "unsupported_audio_container": "The speech service does not accept the format this browser recorded (it only takes complete WAV / MP3 / M4A files). Upload an audio file instead, or use a newer browser."
     }
   },
   "speakerAttribution": {
