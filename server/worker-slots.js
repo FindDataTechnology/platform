@@ -195,22 +195,41 @@ export function attachWorkerPool(ctx, { spawnBridge = null, idleReapMs = IDLE_RE
     const settle = (out) => {
       if (settled) return out;
       settled = true;
-      // Stamp the lane on EVERY settlement, including the failure paths.
-      // Without this, a worker turn that failed (early stop / prompt error /
-      // restart window) carried `carrier=null` in the ledger — indistinguishable
-      // from "unknown", and it cost a lane-attribution detour on 2026-11-10 when
-      // the three `stopped early` rows could not be attributed from the data.
-      // An absent carrier is not an empty one: name the truth here.
+      // The model this round ACTUALLY ran on. Three sources in specificity
+      // order, mirroring the serial chain's settle-time rule (cron-runner
+      // `out?.usage?.model ?? ctx.session?.model?.id ?? out?.models`):
+      //   1. the executor's own usage stamp (providers that stamp usage win),
+      //   2. the worker bridge's LANDED model — what this child was spawned
+      //      with / restarted onto. Without this fallback EVERY worker turn
+      //      settled `model: null`: measured 2026-11-14 over the mirror, 1,370
+      //      usage-bearing turns carried no model (carrier mode `worker`), so
+      //      the pricing seam priced none of them (88% of one day's usage
+      //      turns unpriceable). Same fact, same caliber as the chain's
+      //      `ctx.session?.model?.id` — the child's landed model, read at
+      //      settlement so a mid-round restart is reflected.
+      //   3. nothing — `null` keeps the ledger honest (never a guess).
+      // A tool task never calls a model; `null` keeps the ledger honest.
+      const landedModel = task.targetType === "tool"
+        ? null
+        : (out?.usage?.model ?? worker.bridge.runtimeModel ?? null);
       const withLane = {
         ...out,
-        metering: { carrier: "worker", carrierInstance: worker.id, ...(out?.metering ?? {}) },
+        metering: {
+          carrier: "worker",
+          carrierInstance: worker.id,
+          // provider resolves the LANDED model against the live roster
+          // (NULL when unknown — never a guess); same rule as the chain.
+          provider: landedModel
+            ? ((ctx.dshModels ?? []).find((m) => m.id === landedModel)?.provider ?? null)
+            : null,
+          ...(out?.metering ?? {}),
+        },
       };
       try {
         ctx.recordFleetTurnEvent?.(task, withLane, {
           startedAt,
           endedAt: Date.now(),
-          // A tool task never calls a model; `null` keeps the ledger honest.
-          model: task.targetType === "tool" ? null : (out?.usage?.model ?? null),
+          model: landedModel,
           // The handle opened above: the recorder writes turnId/runId/chain and
           // the trace key from it — that is what makes a worker round auditable.
           ledgerTurn,

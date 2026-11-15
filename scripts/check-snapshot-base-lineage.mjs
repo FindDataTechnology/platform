@@ -66,6 +66,26 @@ function baseCommitOf(ref) {
   }
 }
 
+// 在役基线从跑着的 pod 现取（2026-11-14 增，AGENTS.md 早已这么写）。两件事促使它必须存在：
+//   ① 镜像 tag 来自快照仓，本仓通常没有那个对象 ⇒ `--deployed-sha <tag>` 一律解析不出；
+//   ② 「在役基线是哪一笔」只有一处真值——容器里的 `/app/BUILD-INFO.json`。手抄必错：
+//      同一天基线变了三次（d27299665 → 08c420927 → 85715e6fa），上午验过的分支 40 分钟后就落后 2 笔。
+// 取不到返回 null ⇒ 一路走到 exit 2（判不出），绝不当成「没有在役工作会丢」——这两种结论
+// 一个字都不能混（见下面 self-test 的第三臂）。
+function baseCommitFromPod(deploy = "platform", { namespace = "fd-prod", context = "cheap" } = {}) {
+  const r = spawnSync(
+    "kubectl",
+    ["--context", context, "-n", namespace, "exec", `deploy/${deploy}`, "-c", deploy, "--", "cat", "/app/BUILD-INFO.json"],
+    { encoding: "utf8" },
+  );
+  if (r.status !== 0 || !r.stdout) return null;
+  try {
+    return JSON.parse(r.stdout)?.baseCommit ?? null;
+  } catch {
+    return null;
+  }
+}
+
 // 「在役有而候选没有」的 feat/fix —— 这就是操作员真正要看的清单，
 // 不是分叉计数（计数里一半是 merge 与 docs，看着吓人、处置方向不同）。
 const SHIPPED_TREES = [
@@ -82,8 +102,16 @@ function wouldLose(deployedSha, candidateSha) {
 }
 
 function check(deployed, candidate) {
-  if (!deployed) return { code: 2, why: "在役基线解析不出（--deployed / --deployed-sha 都没给或不可解析）" };
+  if (!deployed) return { code: 2, why: "在役基线解析不出（--deployed / --deployed-sha / --deployed-from-pod 都没给或不可解析）" };
   if (!candidate) return { code: 2, why: "候选基线解析不出（--candidate <ref> 或 --candidate-mirror 都取不到）" };
+  // 打错一个 sha 必须判「判不出」，不能判「会回退」：`git merge-base --is-ancestor <垃圾> …`
+  // 只是退出非零，于是旧版把「这个对象根本不存在」读成「不是后代」，报出
+  // 「在役独有 ? 笔」——与真分叉逐字同形。一次手滑就被告知「你要把线上抹掉」，
+  // 而假红正是让人开始无视一道闸的方式（2026-11-14 实历，AGENTS.md 的四臂自证就是要钉它）。
+  for (const [label, sha] of [["在役基线", deployed], ["候选基线", candidate]]) {
+    const known = git("cat-file", "-e", `${sha}^{commit}`) !== null;
+    if (!known) return { code: 2, why: `${label} \`${String(sha).slice(0, 12)}\` 在本仓不是一个提交（打错 sha？）——判不出，不是「会回退」` };
+  }
   const isAncestor = spawnSync(
     "git",
     ["merge-base", "--is-ancestor", deployed, candidate],
@@ -123,11 +151,32 @@ if (flag("--self-test")) {
     }
   }
   console.log(`self-test: 同基线→${greenOk ? "绿 ✓" : "未证到 ✗"}   分叉基线→${redOk ? "红 ✓" : "未证到 ✗"}`);
-  process.exit(greenOk && redOk ? 0 : 1);
+
+  // 三、四臂（AGENTS.md 的四臂自证）：打错 sha 必须是「判不出」，不是「会回退」。
+  // 为什么单列：解析不出的输入曾与真分叉逐字同形（都报「在役独有 ? 笔」），一次手滑
+  // 就会被告知「你要把线上抹掉」——假红正是让人开始无视一道闸的方式。
+  const badDeployed = check(`${self ?? "HEAD"}deadbeef`, self ?? "HEAD");
+  const badCandidate = check(self ?? "HEAD", `${self ?? "HEAD"}deadbeef`);
+  const typoOk = badDeployed.code === 2 && badCandidate.code === 2;
+  console.log(`self-test: 在役基线打错→${badDeployed.code === 2 ? "判不出 ✓" : `✗ (${badDeployed.code})`}   候选基线打错→${badCandidate.code === 2 ? "判不出 ✓" : `✗ (${badCandidate.code})`}`);
+
+  process.exit(greenOk && redOk && typoOk ? 0 : 1);
 }
 
 // ── 解析输入 ───────────────────────────────────────────────────────────────
 let deployed = val("--deployed");
+if (!deployed && flag("--deployed-from-pod")) {
+  // 现取（推荐）：tag 来自快照仓、本仓没有那个对象，手抄又会过期。
+  deployed = baseCommitFromPod(val("--deployed-from-pod"), {
+    namespace: val("--namespace", "fd-prod"),
+    context: val("--context", "cheap"),
+  });
+  if (!deployed) {
+    console.error("judge   ⊘ 从 pod 读不到 /app/BUILD-INFO.json 的 baseCommit（pod 名/命名空间/上下文写错，或没有 exec 权限）\n         判不出不是通过。");
+    process.exit(2);
+  }
+  console.log(`  在役基线 ${deployed.slice(0, 9)}   ← deploy/${val("--deployed-from-pod")} 的 /app/BUILD-INFO.json`);
+}
 if (!deployed) {
   const tagSha = val("--deployed-sha");
   if (tagSha) deployed = resolve(tagSha);

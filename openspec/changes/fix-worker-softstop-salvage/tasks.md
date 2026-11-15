@@ -26,7 +26,7 @@
      fd-image-coherence-gate.py → 一致；外部 /api/config 与 / 均 200
      镜像内实测：budgetSoftStop=4、remainingWrapUpMs=3、salvageSkipped=2、voice=3、teamDir=1
      ```
-- [ ] 4.4 **上线后 24h** 按下述判据复核（上产时刻 2026-11-14T13:53Z 附近；注意本片**不含** 2.4，故本窗口内 `reported:true` 的软停行没有 `salvageSkipped` 是已知形态，不是回归）：
+- [ ] 4.4 **上线后 24h** 按下述判据复核（上产时刻 2026-11-14T13:53Z 附近；**本片含 2.4**——`reported:true` 的软停行带 `salvageSkipped{…reported:true}` 已在窗口内两次观测到，见首段 14:37Z 与第四段 15:55Z；原先此处写的「本片不含 2.4、故没有该键是已知形态」是出片前的旧预期，已被实测否掉。唯一没有该键的那条是 14:08Z 的 cell 行，它落在 `sha-84f11fa` 之前）：
   - 判据一：`reported:false` 的软停行 **100%** 带 `detail.wrapUp`（修复前 130/131 行无此键）——**只对 `reported:false` 成立**：已报告的回合按判据本就不该补，把它们算进来会让判据永远红；
   - 判据二：`reported:false` 的软停轮里 `wrapUp.ok=true` 的比例应 > 0（修复前为 0）；
   - 判据三：软停轮从「取消到结算」的间隔应 ≤ 该轮剩余预算（不是 240s 定值；2.4 起两条接缝都改成按剩余额度）；
@@ -39,4 +39,18 @@
     | 14:08Z | **cell** | true | 无键 | 第三处接缝静默拒补 —— `sha-84f11fa` 修掉 |
     | 14:17Z | **worker** | false | **`wrapUp{ok:true,chars:52}`** | 判据二成立（修复前 0/131），且墙钟 482s vs 软停 480s ⇒ 收尾只花 2s（判据三） |
     | 14:37Z | **worker** | true | **`salvageSkipped{…reported:true}`** | 判据一（拒补也留痕）在 worker 车道成立 |
-  - 24h 仍待观察：判据一的分母还小（1 条 `reported:false`），且需确认纯 `turn timed out` 在这 24h 内保持 0。
+  - **第二段读数（15:5xZ，窗口自 13:53Z，现役 `sha-bb912d4`）**：窗口内 25 行 / 3 条软停——`reported:false` 且**无键 0 条**、`wrapUp.ok` 1 条；`reported:true` 尚无 `salvageSkipped` 1 条（该行落在 84f11fa 之前的窗口，属已知形态）；**纯 `turn timed out` 0 条**。判据一/二/四在该段成立，分母仍小，24h 待满。
+  - **第三段读数（16:16Z）**：窗口内 32 行 / 5 条软停——`reported:false` 无键 **0 条**、`wrapUp.ok` 1 条、纯 `turn timed out` **0 条**；`reported:true` 仍缺 `salvageSkipped` 的 1 条来自 84f11fa 之前的窗口（已知形态）。分母仍是「几个」量级，需要再攒一夜。
+  - **第四段读数（2026-11-14T18:11Z，窗口 13:53Z→18:05Z，69 行 / 7 条软停）**：**四条判据首次同时有分母**——
+
+    | 判据 | 实测 | 判定 |
+    |---|---|---|
+    | 一：`reported:false` 100% 带 `wrapUp` | **4/4**（14:17、15:50、17:03、17:50） | ✓ |
+    | 二：`wrapUp.ok=true` 比例 > 0 | **2/4**（14:17 与 17:03 为 ok；15:50、17:50 为 notok） | ✓（修复前 0/131） |
+    | 三：取消→结算 ≤ 剩余额度 | **7/7 通过**，最坏 **1592ms / 120000ms（1.3%）** | ✓（非 240s 定值，按剩余额度） |
+    | 四：纯 `turn timed out` | **0** | ✓（未回退） |
+
+    形态拆分（逐条按 时间｜车道结论）：`reported:true` 三条——14:08 无键（cell 行，早于 `sha-84f11fa`）、14:37 与 15:55 带 `salvageSkipped{isFleet:true, softStop:true, reported:true}`（第三处接缝已修，拒补留痕）；`reported:false` 四条全部带 `salvageFacts{isFleet,interrupted,pressure,softStop,reported}` + `wrapUp{ok,chars}`。
+    两条 `wrapUp.ok=false` 的收尾耗时 433ms / 1530ms，都在剩余额度内——「补了但没成功」与「没补」是两种形态，判据只看覆盖与比例，不把 `ok=false` 读成回归。
+    24h 仍待满（现 4h18m）；但判据四「行数不减少」这一半也满足：窗口内行数 25→32→65→69 单调增。
+

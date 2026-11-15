@@ -39,7 +39,8 @@ fleetDb.createMember({ id: "w_duty", fleetId: fleet.id, title: "值班", targetK
 fleetDb.updateFleet(fleet.id, { orchestration: { mode: "schedule", edges: [{ kind: "event", from: "bot:b-coalesce", to: "w_duty" }] } });
 
 const BOT = "b-coalesce";
-const deps = { db: fleetDb, engine, roster: (id) => `roster:${id}` };
+// fix-handoff-to-dead-post: the wake seam now requires the resolver.
+const deps = { db: fleetDb, engine, roster: (id) => `roster:${id}`, resolveTarget: () => ({ alive: true, label: "live", clusterName: null }) };
 const wakeTasks = () =>
   (engine.allRecords() ?? []).filter((t) => t.origin?.event?.botId === BOT);
 

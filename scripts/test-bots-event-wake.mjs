@@ -74,7 +74,7 @@ before(async () => {
   // The REAL wake wiring (mirror of server.js): bots.js calls this after its
   // inbound guards; the real module scans the fleet DB and creates the task.
   ctx.triggerFleetEventWake = (botId, meta) =>
-    triggerFleetEventWake({ db: fleetDb, engine, roster: (id) => `roster:${id}` }, botId, meta);
+    triggerFleetEventWake({ db: fleetDb, engine, roster: (id) => `roster:${id}`, resolveTarget: () => ({ alive: true, label: "live", clusterName: null }) }, botId, meta);
   ctx.dshBridge = {
     isReady: () => true,
     async prompt(sessionId, blocks) {

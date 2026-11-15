@@ -698,6 +698,7 @@ test("REAL seam: a fanout-ONLY source ignites its wave (the dead-shape regressio
   ], constraints: { maxChainDepth: 2 } } });
 
   const created = await igniteFleetEdges({
+      resolveTarget: () => ({ alive: true, label: "live", clusterName: null }),
     db: fleetDb, engine,
     job: { id: "j-fo2", sessionId: "sess-fo2", sourceTag: { fleetId: fleet.id, memberId: "fo2_src" }, origin: { fleet: { fleetId: fleet.id, memberId: "fo2_src", depth: 0 } } },
     out: { ok: true, text: "上游产出" },
@@ -723,6 +724,7 @@ test("REAL seam: fanout depth bound writes honest rows with the derived-lane car
   // Ignition at depth 1 (a handoff-delegated source): the wave would land at
   // depth 2 > 1 — bound rows, no tasks.
   const created = await igniteFleetEdges({
+      resolveTarget: () => ({ alive: true, label: "live", clusterName: null }),
     db: fleetDb, engine,
     job: { id: "j-fo3", sessionId: "sess-fo3", origin: { fleet: { fleetId: fleet.id, memberId: "fo3_src", depth: 1 } } },
     out: { ok: false, error: "model_upstream 503" },
@@ -759,6 +761,7 @@ test("REAL seam: handoff and fanout prompts carry the edge-context token for per
   ], constraints: { maxChainDepth: 3 } } });
 
   const created = await igniteFleetEdges({
+      resolveTarget: () => ({ alive: true, label: "live", clusterName: null }),
     db: fleetDb, engine,
     job: { id: "j-ctx", sessionId: "sess-ctx", origin: { fleet: { fleetId: fleet.id, memberId: "ctx_src", depth: 0 } } },
     out: { ok: true, text: "上游结果" },
@@ -768,6 +771,7 @@ test("REAL seam: handoff and fanout prompts carry the edge-context token for per
   assert.equal(byTarget.ctx_a2a.prompt.includes("{{fleetEdgeContext}}"), false, "a2a is another service — no token");
 
   const wave = await igniteFleetEdges({
+      resolveTarget: () => ({ alive: true, label: "live", clusterName: null }),
     db: fleetDb, engine,
     job: { id: "j-ctx2", sessionId: "sess-ctx2", origin: { fleet: { fleetId: fleet.id, memberId: "ctx_persona", depth: 0 } } },
     out: { ok: true, text: "上游结果2" },
@@ -779,6 +783,7 @@ test("REAL seam: handoff and fanout prompts carry the edge-context token for per
     { kind: "fanout", from: "ctx_src", targets: ["ctx_persona", "ctx_a2a"], aggregate: { kind: "all" } },
   ], constraints: { maxChainDepth: 3 } } });
   const wave2 = await igniteFleetEdges({
+      resolveTarget: () => ({ alive: true, label: "live", clusterName: null }),
     db: fleetDb, engine,
     job: { id: "j-ctx3", sessionId: "sess-ctx3", origin: { fleet: { fleetId: fleet.id, memberId: "ctx_src", depth: 0 } } },
     out: { ok: true, text: "上游结果3" },
@@ -808,11 +813,11 @@ test("REAL seam: re-entering ignition for the same turn creates nothing the seco
 
   const job = { id: "j_idem", sessionId: "sess-idem", roundSeq: 1, origin: { fleet: { fleetId: fleet.id, memberId: "id_src", depth: 0 } } };
   const ledgerTurn = { turnId: "turn_idem_1" };
-  const first = await igniteFleetEdges({ db: fleetDb, engine, job, ledgerTurn, out: { ok: true, text: "上游产出" } });
+  const first = await igniteFleetEdges({ resolveTarget: () => ({ alive: true, label: "live", clusterName: null }),  db: fleetDb, engine, job, ledgerTurn, out: { ok: true, text: "上游产出" } });
   assert.equal(first.length, 2, "one handoff hop + one fanout hop");
 
   // Same turn, second entry: nothing new.
-  const again = await igniteFleetEdges({ db: fleetDb, engine, job, ledgerTurn, out: { ok: true, text: "上游产出" } });
+  const again = await igniteFleetEdges({ resolveTarget: () => ({ alive: true, label: "live", clusterName: null }),  db: fleetDb, engine, job, ledgerTurn, out: { ok: true, text: "上游产出" } });
   assert.equal(again, null, "a repeated ignition for the same turn creates nothing");
 
   // Provenance: every ignited task names the hop that produced it.
@@ -821,17 +826,17 @@ test("REAL seam: re-entering ignition for the same turn creates nothing the seco
   }
 
   // A genuine new turn (operator re-run / next cadence round) ignites again.
-  const nextTurn = await igniteFleetEdges({ db: fleetDb, engine, job, ledgerTurn: { turnId: "turn_idem_2" }, out: { ok: true, text: "重跑产出" } });
+  const nextTurn = await igniteFleetEdges({ resolveTarget: () => ({ alive: true, label: "live", clusterName: null }),  db: fleetDb, engine, job, ledgerTurn: { turnId: "turn_idem_2" }, out: { ok: true, text: "重跑产出" } });
   assert.equal(nextTurn.length, 2, "a different turn is a different ignition — re-driving a chain stays possible");
 
   // Without a ledger the engine's per-execution sequence is the turn identity,
   // so the same execution still dedupes.
   const bJob = { id: "j_idem2", sessionId: "sess-idem2", roundSeq: 7, origin: { fleet: { fleetId: fleet.id, memberId: "id_src", depth: 0 } } };
-  const a1 = await igniteFleetEdges({ db: fleetDb, engine, job: bJob, out: { ok: true, text: "x" } });
-  const a2 = await igniteFleetEdges({ db: fleetDb, engine, job: bJob, out: { ok: true, text: "x" } });
+  const a1 = await igniteFleetEdges({ resolveTarget: () => ({ alive: true, label: "live", clusterName: null }),  db: fleetDb, engine, job: bJob, out: { ok: true, text: "x" } });
+  const a2 = await igniteFleetEdges({ resolveTarget: () => ({ alive: true, label: "live", clusterName: null }),  db: fleetDb, engine, job: bJob, out: { ok: true, text: "x" } });
   assert.equal(a1.length, 2);
   assert.equal(a2, null, "same execution, no ledger → still one ignition");
-  const a3 = await igniteFleetEdges({ db: fleetDb, engine, job: { ...bJob, roundSeq: 8 }, out: { ok: true, text: "x" } });
+  const a3 = await igniteFleetEdges({ resolveTarget: () => ({ alive: true, label: "live", clusterName: null }),  db: fleetDb, engine, job: { ...bJob, roundSeq: 8 }, out: { ok: true, text: "x" } });
   assert.equal(a3.length, 2, "the next execution is the next turn");
 });
 

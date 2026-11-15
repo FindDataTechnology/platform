@@ -694,6 +694,23 @@ export class DshBridge {
     return this.#ready;
   }
 
+  // The model/provider this runtime LANDED on (spawn params, or the values a
+  // restart carried). Read-only facts about the child, not aspirations: the
+  // worker pool's turn accounting stamps these so a worker round is priced
+  // against the model that actually served it — the serial chain reads the
+  // same fact off its own session (`ctx.session?.model?.id`), the pool had no
+  // door, so EVERY worker turn settled with `model: null` and the pricing seam
+  // (pricingFor(null) → no rates) priced none of them. Getters, not exported
+  // fields: #model is mutable across restarts, and callers must read the
+  // CURRENT value at settlement, not a stale copy taken at spawn.
+  get runtimeModel() {
+    return this.#model ?? null;
+  }
+
+  get runtimeProvider() {
+    return this.#provider ?? null;
+  }
+
   // A restart (credential delivery, preset switch, crash respawn) tears the
   // child down and re-initializes it, so isReady() is false for that whole
   // window even though the runtime is about to come back. A readiness gate that

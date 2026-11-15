@@ -84,6 +84,7 @@ test("edge: a persona successor is handed the upstream's handles; prose still le
     engine,
     job: { id: "j_art", sessionId: "sess_up", preset: "roster:t-a_up", origin: { fleet: { fleetId: fleet.id, memberId: "a_up", depth: 0 } } },
     ledgerTurn: { turnId: "turn_art_1", runId: "run_art", startedAt },
+    resolveTarget: () => ({ alive: true, label: "live", clusterName: null }),
     out: { ok: true, text: "已生成季度图表" },
   });
   assert.equal(created.length, 1);
@@ -104,6 +105,7 @@ test("edge: an a2a successor gets prose only — a library id means nothing to a
     engine,
     job: { id: "j_art2", sessionId: "sess_up", preset: "roster:t-a_up", origin: { fleet: { fleetId: fleet.id, memberId: "a_up", depth: 0 } } },
     ledgerTurn: { turnId: "turn_art_2", runId: "run_art", startedAt: Date.now() - 1000 },
+    resolveTarget: () => ({ alive: true, label: "live", clusterName: null }),
     out: { ok: true, text: "已生成季度图表" },
   });
   const prompt = engine.getTaskRecord(created[0].taskId).prompt;
@@ -117,6 +119,7 @@ test("edge: no artifacts (or an unreadable library) leaves the prompt exactly as
     engine,
     job: { id: "j_art3", sessionId: "sess_empty", preset: "roster:t-a_up", origin: { fleet: { fleetId: fleet.id, memberId: "a_up", depth: 0 } } },
     ledgerTurn: { turnId: "turn_art_3", runId: "run_art", startedAt: Date.now() - 1000 },
+    resolveTarget: () => ({ alive: true, label: "live", clusterName: null }),
     out: { ok: true, text: "没产出文件" },
   });
   const prompt = engine.getTaskRecord(created[0].taskId).prompt;
@@ -136,6 +139,7 @@ test("edge: a fanout wave carries the same handles to each persona target", asyn
     engine,
     job: { id: "j_art4", sessionId: "sess_up", preset: "roster:t-a_up", origin: { fleet: { fleetId: fleet.id, memberId: "a_up", depth: 0 } } },
     ledgerTurn: { turnId: "turn_art_4", runId: "run_art", startedAt: Date.now() - 1000 },
+    resolveTarget: () => ({ alive: true, label: "live", clusterName: null }),
     out: { ok: true, text: "产出两份材料" },
   });
   assert.equal(created.length, 2);

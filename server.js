@@ -1705,7 +1705,7 @@ ctx.recordFleetTurnEvent = (job, outcome, meta) => {
 // guards; optional-chained there, so its absence degrades to nothing.
 ctx.triggerFleetEventWake = (botId, meta) => {
   try {
-    return triggerFleetEventWake({ db: getFleetDatabase(), engine, roster: rosterPresetId }, botId, meta);
+    return triggerFleetEventWake({ db: getFleetDatabase(), engine, roster: rosterPresetId, resolveTarget: resolveFleetTarget }, botId, meta);
   } catch (e) {
     console.warn(`[fleets] event wake failed for bot ${botId}: ${e?.message || e}`);
     return [];
@@ -1729,6 +1729,10 @@ ctx.triggerFleetHandoffs = async (job, out, ledgerTurn = null) => {
       out,
       ledgerTurn,
       rosterPresetId,
+      // fix-handoff-to-dead-post: the same resolver the dispatch guard uses.
+      // Injected here (rather than imported by the seam) so server/fleet-handoffs.js
+      // keeps its one-way dependency and cannot form an import cycle with routes.
+      resolveTarget: resolveFleetTarget,
       chainFor: (edgeKind) => ctx.fleetTurnLedger?.chainFor?.(ledgerTurn, edgeKind) ?? null,
     });
   } catch (e) {
