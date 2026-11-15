@@ -65,7 +65,7 @@
     },
     "knowledge": "Library",
     "resources": "Outputs",
-    "agents": "Materials",
+    "agents": "Agent Market",
     "bots": "Bots",
     "trace": "Trace",
     "openMenu": "Open navigation menu",
@@ -2622,8 +2622,7 @@
           "mcpServers": "Tools (MCP)",
           "skills": "Skills",
           "fleet": "Team structure (fleet)"
-        },
-        "skillsNote": "Skills from AI drafting can't be adopted yet — edit them in the document's skills bucket."
+        }
       },
       "library": {
         "search": "Search documents",

@@ -730,6 +730,18 @@ export function AgentStudioPage({
       for (const m of incoming) if (!merged.some((x) => x.registryName === m.registryName)) merged.push({ registryName: m.registryName, ...(m.allowTools?.length ? { allowTools: m.allowTools } : {}) });
       next.mcpServers = merged;
     }
+    // 3.2: skill drafts land in the SAME bucket the user can already edit.
+    // Merge by name (a re-draft of the same skill overwrites, never duplicates).
+    if (picked.has("skills") && Array.isArray(draft.skills) && draft.skills.length) {
+      const incoming = (draft.skills as PackManifestSkill[]).filter((s) => s && typeof s.name === "string" && s.name.trim());
+      const merged = [...((content.skills ?? []) as PackManifestSkill[])];
+      for (const s of incoming) {
+        const at = merged.findIndex((x) => x.name === s.name);
+        if (at >= 0) merged[at] = { ...merged[at], ...s };
+        else merged.push({ name: s.name, description: s.description ?? "", content: s.content ?? "" });
+      }
+      next.skills = merged;
+    }
     patchContent(next);
     setAiOpen(false);
     setAi({ prompt: "", busy: false, draft: null, error: null });
@@ -815,8 +827,11 @@ export function AgentStudioPage({
           </>
         )}
         {!doc && <div className="flex-1" />}
-        <Button size="sm" variant="outline" onClick={() => void createDoc("agent")} disabled={busy !== null} data-testid="ws-new-agent-entry">
-          <Plus className="h-3.5 w-3.5" /> {t("studio.workspace.library.newAgent")}
+        {/* 3.4: this entry follows what you are already editing. Before, a
+            team document's header 新建 quietly produced an AGENT document. The
+            library below keeps the two explicit per-kind entries. */}
+        <Button size="sm" variant="outline" onClick={() => void createDoc(doc ? docKind : "agent")} disabled={busy !== null} data-testid="ws-new-agent-entry">
+          <Plus className="h-3.5 w-3.5" /> {t(doc && docKind === "team" ? "studio.workspace.library.newTeam" : "studio.workspace.library.newAgent")}
         </Button>
         <Button size="sm" variant="outline" onClick={() => setAiOpen((v) => !v)} data-testid="ws-ai-toggle">
           <Sparkles className="h-3.5 w-3.5" /> {t("studio.aiDraft.title")}
@@ -1203,12 +1218,16 @@ export function AgentStudioPage({
             )}
             {doc && (
               <>
+                {/* 3.1: the skills bucket is editable in this very workspace since
+                    batch 2 — passing null made the sheet render "no skills" for a
+                    document whose skills the user was editing two panes over.
+                    Same document, same buckets, every surface. */}
                 <AgentSpecSheet
                   variant="full"
                   testIdPrefix="ws-spec"
                   lineage={((content?.provenance as { forkOf?: { packId: string; version: number } } | undefined)?.forkOf) ?? null}
                   roles={((content?.agents ?? []) as PackManifestAgent[]).map((a) => ({ id: a.id, name: a.name, persona: a.persona, serving: a.serving != null }))}
-                  skills={null}
+                  skills={((content?.skills ?? []) as PackManifestSkill[]).map((s) => ({ name: s.name, description: s.description, content: s.content }))}
                   mcp={((content?.mcpServers ?? []) as PackManifestMcp[]).map((m) => ({ ...m, totalTools: totalTools(m.registryName) }))}
                 />
                 <ValidationPanel verdict={verdict} verifying={verifying} docId={doc?.id ?? null} />

@@ -65,7 +65,7 @@
     },
     "knowledge": "ライブラリ",
     "resources": "成果",
-    "agents": "マテリアル",
+    "agents": "エージェントマーケット",
     "bots": "ボット",
     "trace": "トレース",
     "openMenu": "ナビゲーションメニューを開く",
@@ -2622,8 +2622,7 @@
           "mcpServers": "ツール（MCP）",
           "skills": "スキル",
           "fleet": "チーム構造（fleet）"
-        },
-        "skillsNote": "AI 起草のスキルはまだ直接採用できません — 文書のスキル欄で編集してください。"
+        }
       },
       "library": {
         "search": "ドキュメント検索",

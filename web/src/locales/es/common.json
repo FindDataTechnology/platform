@@ -65,7 +65,7 @@
     },
     "knowledge": "Biblioteca",
     "resources": "Resultados",
-    "agents": "Materiales",
+    "agents": "Mercado de Agentes",
     "bots": "Bots",
     "trace": "Traza",
     "openMenu": "Abrir menú de navegación",
@@ -2622,8 +2622,7 @@
           "mcpServers": "Herramientas (MCP)",
           "skills": "Habilidades",
           "fleet": "Estructura de equipo (fleet)"
-        },
-        "skillsNote": "Las habilidades del boceto con IA aún no se pueden adoptar: edítalas en el cubo de habilidades del documento."
+        }
       },
       "library": {
         "search": "Buscar documentos",

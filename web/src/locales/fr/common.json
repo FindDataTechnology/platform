@@ -65,7 +65,7 @@
     },
     "knowledge": "Bibliothèque",
     "resources": "Résultats",
-    "agents": "Matériels",
+    "agents": "Marché d'Agents",
     "bots": "Bots",
     "trace": "Traçage",
     "openMenu": "Ouvrir le menu de navigation",
@@ -2622,8 +2622,7 @@
           "mcpServers": "Outils (MCP)",
           "skills": "Compétences",
           "fleet": "Structure d'équipe (fleet)"
-        },
-        "skillsNote": "Les compétences du brouillon IA ne peuvent pas encore être adoptées — éditez-les dans le compartiment compétences du document."
+        }
       },
       "library": {
         "search": "Rechercher des documents",
