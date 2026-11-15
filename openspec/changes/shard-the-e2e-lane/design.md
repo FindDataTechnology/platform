@@ -119,13 +119,21 @@ documented above (quota recalculation lag), so its 50 s `e2e-budget` step is a
 named failure, not a verdict; the wall-clock and runner-minute figures are
 unaffected (they come from the job durations, not the verdict).
 
-### What this does NOT buy: minutes
+### What this does NOT buy: minutes — and where they are not metered at all
 
 Sharding moved time between dimensions; it did not shrink the metered bill.
 At 61.4 runner-minutes per round with the trigger set as-is (every main push +
-every PR), a ~2000 min/month budget is ~32 rounds ≈ 1.5 landings/day — the
-same ceiling as before the split (58.4). If landing volume grows, the levers
-are, in order of value:
+every PR), the **private mirror's** ~2000 min/month budget is ~32 rounds ≈
+1.5 landings/day — the same ceiling as before the split (58.4). But 2026-11-15
+read-only verification shows the **public snapshot repo runs the same CI green
+on every snapshot push (run 43453914005, 25m29s, e2e lane included) where both
+runner minutes and artifact storage are free and unlimited** — so the quota
+ceiling and the artifact-storage gate both bind only the private mirror. That
+revises D4: the 4-shard knee was derived under "minutes are metered"; on the
+public line wall clock is the only cost, and more shards (8 ≈ 5 min wall for
++2.6 min/round) become the right shape there. The metered private mirror
+keeps its role for on-demand gates on un-published work. If landing volume on
+the mirror grows, the levers are, in order of value:
 
 1. **Path filters / doc-only skip** — a `.md`-only landing paying 61 minutes is
    the cheapest waste to remove (`paths-ignore` on the workflow or a cheap
