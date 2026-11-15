@@ -93,10 +93,13 @@
       write ok tail=Zi3E → 按组装器解析器读回 match=true → holderScope=sole）。
       **共享补丁实证**：pod 重启清了内存缓存后，06:10Z 组合的 `mcp.patch.yml` 带
       `BENCH_FLEET_REF: fleet_1793422472811_i28xac` + 令牌行——恰一支判定与盖章在生产生效。
-      **成员补丁的验证留了一个尾巴（见 4.3/后台轮询）**：`member-user-deputy-i28xac@fleet_…`
-      目录已出现（新缓存键形状生效），但其 `mcp.patch.yml` mtime 04:25Z 是**种子前**的陈旧产物，
-      要等该成员下一次自然触发重写——已知无害：缓存无 TTL 但重启已清，磁盘文件只被
-      `writeMemberMcpPatch` 覆盖。
+      **成员补丁盖章（尾巴已闭合）**：`member-user-deputy-i28xac@fleet_1793422472811_i28xac`
+      目录 04:25Z 先出现（新缓存键形状生效），但那时文件还是种子前的陈旧产物；**06:25:47Z 该成员
+      自然触发重写**，mtime 与内容一同更新——第 82/83 行 `BENCH_FLEET_TOKEN` + `BENCH_FLEET_REF:
+      fleet_1793422472811_i28xac` 同时在场，即「成员侧 agent 级补丁」与「共享补丁」两处都盖了章。
+      判定路径也一并验到：该目录在 `dsh/profiles/platform/` 下**不在** `data/data/` 下（memberDir
+      由 dsh home 派生，不是舰队库目录）——按舰队库路径去找会得到「文件不存在」，那是路径判错，
+      不是未生效。
       **三个执行坑**：① **种子脚本没赶上片**——`5f00c631d`（seeder）与 lane 判据
       `39f708556` 在快照合并点之后才落 main，镜像里没有；手册的 node -e 原形态救了场，
       seeder 留给下一次。教训：出片合并点之后落 main 的工具不会自动在役，
