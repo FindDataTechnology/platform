@@ -124,6 +124,13 @@
       - **对照组**：同一探针对在役 facet 打，两条都是 **404 + SPA 兜底 HTML** ⇒ 这一对就是红/绿。
       - 演习件用完即删（`kubectl delete pod`）；它不占端口、不挂 hostPath、不入任何 Service。**顺带量到一条**：该镜像 884,738,255 字节，节点无缓存时拉 1m58s（`IfNotPresent`；`agent-runner-*` 在跑该 tag 的节点上已有缓存）。
       - 结论：**A 不需要出片**，缺的只是一次 GitOps 的一行改动；B 反而要真出片、且出出来比在役 runner 还旧。**取 A。**
+    - **门面那半边：底座订正（2026-11-16，滚之前抓到的回归）**。此前记的「在役源 `53eeb89`」是**错的**，按它滚会把线上修好的东西退回去：
+      - 事实链：`fd-infra-deploy` 门面清单的注释写着「热修片基线=生产在役 `47cc69a`（`release/a2a-turn-budget` `9760eae`，快照 `3660511`，9 文件 +368/−12）」。实测 `53eeb89`（11-10）**是** `47cc69a`（11-13）的祖先、且 `9760eae` **不在 main 上**（只在 release 分支）⇒ 以 `53eeb89` 为底座的滚分支（原 `roll/facade-connector-identity-base53eeb89`，tip `0721521`）**不含** a2a 回合预算修与 statEvent `source` 修。
+      - 处置：新底座 **`9760eae`** + 同四笔按序 cherry-pick（`3664d4a`→`a4906f0`→`26556b1`→`0721521`），零冲突，tip **`92885c0`**，分支 **`roll/facade-connector-identity-base9760eae`**（**已推 origin，旧分支已从 origin 删除**——留着它就是个会回归的陷阱）。
+      - 复核：`test-wanxing-connector-identity` **7/7**、`test-fleet-observer` **26/26**、`npm test` **320/320**、`test-wanxing-facade` **71/72**（唯一红 `retention 2.2` 在**未带我四笔的 `9760eae` 上同样红**，已实跑对照）。
+      - 出片：`fd-build-snapshot` → `testaction002/build-pool`（`BUILD_DOCKERFILE=Dockerfile`、`BUILD_CONTEXT=.`；`ARG SERVICE=facade` 是默认值，通用池不需要 build-args），镜像 **`hkccr…/yizuo/wanxing-facade:sha-94ae22d`**（digest `da9e9a89…`），关掉池的 `SMOKE_MODE` 后过闸、用完已恢复成 `boot`。
+      - **跳过 runner 侧 boot 冒烟不是放水**：该镜像启动时 fail-closed（实测报 `refusing to start: missing required env: SUB2API_BASE_URL, PACKS_INTERNAL_BASE_URL`），通用池给不了真 env；替代验收更强——要落 ccr、要在集群里真跑起来并 grep 到 `visitor-actor`。
+      - **一条要盯的隐患**：`fd-infra-deploy` 的 `tmp/roll33` 上另一会话的在制品是 `facade→sha-d387adb`（源 `53eeb89`）。它若晚于本滚上线，会把这次的四笔连同 11-13 的热修一起退回去。滚完要在那条线上留话。
   - **供给侧从「发布记录说已上架」升级为「线上实物实测」（2026-11-15）**：直接打平台 `GET /api/packs/<id>`（pod 内 `curl 127.0.0.1:3100`，只读），拿到的 manifest 与 `templates/<vertical>/connector-pack/pack.json` 逐项比：
     - `y8gnMHFMze-Mylsd6JXpkA`（supply-chain）线上 v3 / manifest `1.1.0` == 源，五条绑定**逐字节相同**，角色三条 `wms-snapshot` / `supplier-portal` / `carrier-portal`；
     - `3RZRBdc66rKdLV5I8tuKIg`（restaurant-chain）线上 `1.2.0` == 源，绑定相同，角色一条 `pos-sales`；
