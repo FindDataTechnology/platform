@@ -258,6 +258,19 @@ if (lanePath) {
     for (const child of suite.suites ?? []) walkList(child, path_);
   };
   for (const s of laneReport.suites ?? []) walkList(s, []);
+  // A lane with ZERO files is never legitimate — every real lane collects
+  // ~137. An empty enumeration means `--list` produced nothing usable (bad
+  // filter, wrong project, a truncated write), and comparing it against an
+  // equally empty report would print "✓ union matches (0 files)": a vacuous
+  // pass, the same shape as an empty allowlist reading as a clean run. The
+  // floor below would reject it too, but only AFTER this line calls it green.
+  if (laneFiles.size === 0) {
+    console.error(`✗ the lane enumeration at ${lanePath} lists no test files at all.`);
+    console.error("  (the fast project collects ~137 spec files; an empty enumeration means");
+    console.error("  `--list` did not work — wrong project, bad filter, or a truncated write.");
+    console.error("  Comparing nothing against nothing is not coverage.)");
+    process.exit(2);
+  }
   const missing = [...laneFiles].filter((f) => !observed.has(f)).sort();
   const extra = [...observed].filter((f) => !laneFiles.has(f)).sort();
   if (missing.length || extra.length) {

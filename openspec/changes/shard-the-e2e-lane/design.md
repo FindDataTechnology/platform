@@ -78,3 +78,18 @@ independence (no dist artifact transfer, which would add real artifact volume).
 - The gate now depends on artifacts arriving; rule 1 turns a storage-quota failure into a
   named failure rather than a warning (unlike `unit-coverage`, whose split check needs no
   artifacts — there the split is checkable without them; here the verdict is not).
+- **Operational prerequisite, measured 2026-11-15: this account's artifact storage must be
+  under the plan cap, and the quota number GitHub enforces LAGS the real usage by 6–12
+  hours.** The first two acceptance runs of this change each had all four shards PASS and
+  then fail the aggregate with `Found 0 artifact(s)`: the shard logs read
+  `With the provided path, there will be 1 file uploaded` followed by
+  `Failed to CreateArtifact: Artifact storage quota has been hit … Usage is recalculated
+  every 6-12 hours`. The account held ~2.5 GB against the 500 MB free cap — 1.7 GB of it
+  was `fd-wire` uploading the same five connector builds 86 times over a four-day window
+  (2026-10-08..11), plus 528 MB of the same pattern in `fd-wire-images`. Keeping the
+  newest build per artifact name freed 2.23 GB (private usage now ~68 MB), but the
+  enforced number only moves on GitHub's recalculation, so a green run cannot be produced
+  on demand inside that window. This is a property of the account, not of the split: the
+  budget gate is deliberately loud about it (`no readable e2e report … UNKNOWN without
+  it`) rather than judging the shards that arrived.
+
