@@ -67,7 +67,17 @@ function scheduleUnattendedResolve(ctx, sid, pending) {
   // Minimal/legacy contexts (unit-test fakes, desktop) have no viewer registry:
   // they keep today's behaviour rather than guessing nobody is there.
   if (typeof ctx.hasViewerFor !== "function") return;
-  if (ctx.hasViewerFor(sid)) return;
+  if (ctx.hasViewerFor(sid)) {
+    // Log the suppression, not just the resolution: a console tab left open on
+    // this session keeps `viewedSession` pointed at it for as long as the tab
+    // lives, which disables this gate for every ask that arrives meanwhile —
+    // the live 2026-11-15 shape where an unattended round still idled the full
+    // child fallback (900 s) and neither path left a trace. The next ask must
+    // be attributable: viewer-suppressed vs delivery-rejected are opposite
+    // repairs (close the tab / fix the bridge), and only this line can tell.
+    console.log(`[dsh] unattended-ask skipped: viewer attached session=${sid} askId=${pending.askId}`);
+    return;
+  }
   pending.unattendedTimer = setTimeout(() => {
     pending.unattendedTimer = null;
     const live = ctx.pendingQuestionBySession?.get(sid);
@@ -84,7 +94,18 @@ function scheduleUnattendedResolve(ctx, sid, pending) {
     console.log(`[dsh] unattended-ask resolved session=${sid} askId=${pending.askId} graceMs=${graceMs}`);
     Promise.resolve(
       ctx.dshBridge?.answerUserQuestion?.({ sessionId: sid, askId: pending.askId, answers }),
-    ).catch((err) => console.error(`[dsh] unattended-ask answer failed: ${err?.message ?? err}`));
+    )
+      .then((receipt) => {
+        // The child answers `{accepted:false}` for an askId it does not hold —
+        // the silent shape of asking the wrong bridge. Untreated, the ask stays
+        // parked until the child's own fallback timer and NOTHING logs why, so
+        // the two failure modes (rejected delivery vs viewer-suppressed) are
+        // indistinguishable after the fact. Name the rejection.
+        if (receipt && receipt.accepted === false) {
+          console.warn(`[dsh] unattended-ask NOT accepted session=${sid} askId=${pending.askId} reason=${receipt.reason ?? "unknown"}`);
+        }
+      })
+      .catch((err) => console.error(`[dsh] unattended-ask answer failed: ${err?.message ?? err}`));
   }, graceMs);
   pending.unattendedTimer.unref?.();
 }

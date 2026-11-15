@@ -485,3 +485,73 @@ test("grace 0 disables the gate (today's behaviour, opt-out preserved)", async (
   assert.ok(ctx.pendingQuestionBySession.get(sid), "the ask is left alone");
   dropPending(sid);
 });
+
+// Observability arms (fix-unattended-ask-receipt): the 2026-11-15 live ask
+// parked the full 900 s child fallback and NEITHER delivery path left a trace
+// — the pod was gone by the time anyone looked, so "viewer suppressed" and
+// "delivery rejected" were indistinguishable and unrepairable. Both silent
+// branches must name themselves.
+const captureConsole = (fn, lines = []) => {
+  const origLog = console.log;
+  const origWarn = console.warn;
+  console.log = (...a) => lines.push(["log", a.join(" ")]);
+  console.warn = (...a) => lines.push(["warn", a.join(" ")]);
+  const restore = () => {
+    console.log = origLog;
+    console.warn = origWarn;
+  };
+  // Return the array synchronously so in-test waiters can watch it while fn
+  // is still running; restore always happens when fn settles.
+  const task = Promise.resolve()
+    .then(fn)
+    .finally(restore);
+  return { lines, task };
+};
+
+test("a viewer-suppressed ask leaves a skip trace naming the session and ask", async () => {
+  const sid = webSession("cron-viewer-suppressed");
+  const askId = "a-suppressed";
+  const viewer = { readyState: 1, OPEN: 1, viewedSession: sid, send: () => {} };
+  ctx.clients.add(viewer);
+  try {
+    const { lines, task } = captureConsole(async () => {
+      await withGrace(40, async () => {
+        ctx.handleDshEvent(askNotif(sid, askId));
+        await new Promise((r) => setTimeout(r, 120));
+      });
+    });
+    await task;
+    const skip = lines.find(([, t]) => t.includes("unattended-ask skipped"));
+    assert.ok(skip, "the suppression must be logged");
+    assert.match(skip[1], new RegExp(askId), "the skip line names the askId");
+    assert.ok(skip[1].includes(sid), "the skip line names the session");
+  } finally {
+    ctx.clients.delete(viewer);
+    dropPending(sid);
+  }
+});
+
+test("a rejected resolution receipt is named instead of vanishing", async () => {
+  const sid = webSession("cron-rejected");
+  const askId = "a-rejected";
+  const origAnswer = ctx.dshBridge.answerUserQuestion.bind(ctx.dshBridge);
+  ctx.dshBridge.answerUserQuestion = async () => ({ accepted: false, reason: "unknown or already-resolved ask" });
+  try {
+    const { lines, task } = captureConsole(async () => {
+      await withGrace(40, async () => {
+        ctx.handleDshEvent(askNotif(sid, askId));
+        await waitFor(() => lines.some(([, t]) => t.includes("unattended-ask")), "the resolution attempt", 2000);
+        await new Promise((r) => setTimeout(r, 20));
+      });
+    });
+    await task;
+    const warn = lines.find(([, t]) => t.includes("unattended-ask NOT accepted"));
+    assert.ok(warn, "the rejection must be logged");
+    assert.match(warn[1], new RegExp(askId), "the rejection names the askId");
+    assert.match(warn[1], /unknown or already-resolved ask/, "the child's reason rides the line");
+    assert.equal(ctx.pendingQuestionBySession.get(sid), undefined, "pending still cleared (delivery failed, state dropped)");
+  } finally {
+    ctx.dshBridge.answerUserQuestion = origAnswer;
+    dropPending(sid);
+  }
+});
