@@ -282,3 +282,25 @@ test("appCenter.openOrigin + board copy exist in all five locales (7.2)", () => 
     }
   }
 });
+
+// ── Board line agreement (openspec: add-role-landing-board) ─────────────────
+//
+// The board lines are declared in THREE places that must agree: core's
+// BOARD_LINES (the landing validator's authority), the app center's
+// BOARD_CREDENTIAL map (the entry points), and the server adapters (which
+// assert against BOARD_LINES at import). This covers the first two; a line that
+// exists in one and not the other is exactly how `lex` once shipped an adapter,
+// a spec, and no way in.
+
+test("the app center's board lines are exactly core's BOARD_LINES", async () => {
+  const { BOARD_LINES } = await import("../packages/core/src/lib/surfaces.ts");
+  assert.deepEqual([...BOARD_LINES].sort(), Object.keys(BOARD_CREDENTIAL).sort());
+});
+
+test("every board line is offered as a board by the app center", async () => {
+  const { BOARD_LINES } = await import("../packages/core/src/lib/surfaces.ts");
+  for (const line of BOARD_LINES) {
+    assert.equal(hasBoard(line), true, `${line} has an adapter but no app-center board`);
+    assert.equal(boardPathFor(line), `/boards/${line}`);
+  }
+});
