@@ -1165,26 +1165,48 @@ function getDashboardState() {
 // load-time rewrite) and not yet marked gets exactly one `status=interrupted`
 // event through the SAME seam live turns use, then is marked and persisted.
 //
-// Injectable seams (recordEvent / markRecorded / now) exist for the test: the
-// recorder and the engine are module-level, and a test must be able to drive
-// both halves (exactly one row; idempotent on a second pass) without booting a
-// server. A record-event failure leaves the marker unset — the next restart
-// retries — and never throws into boot.
-function sweepInterruptedTurnEvents({ recordEvent, markRecorded, now = Date.now() } = {}) {
+// Injectable seams (recordEvent / markRecorded / now / hasEvent) exist for the
+// test: the recorder and the engine are module-level, and a test must be able
+// to drive both halves (exactly one row; idempotent on a second pass) without
+// booting a server. A record-event failure leaves the marker unset — the next
+// restart retries — and never throws into boot.
+//
+// Legacy records (2026-11-15 生产实证): records interrupted BEFORE this fix
+// shipped were persisted as state=interrupted without `interruptedAt` (the
+// rewrite only fires for records still running at load), so gating on the
+// stamp leaves exactly the backlog we shipped this to make visible invisible.
+// For those: stamp detection now (first boot that can see the record), date
+// the event from the round's own `lastRun` so the daily bucket (keyed on
+// started_at) lands on the day that was actually lost, and end it AT START —
+// the zero-length convention the slot-claim path already writes for
+// interrupted rounds. `hasEvent` guards the other direction: the slot-claim
+// path (worker-slots) may already have written an interrupted row for the
+// same round (±tolerance); skip those rather than double-record (spec:
+// 不重复记账).
+function sweepInterruptedTurnEvents({ recordEvent, markRecorded, hasEvent, now = Date.now() } = {}) {
   if (typeof recordEvent !== "function" || typeof markRecorded !== "function") {
     throw new Error("sweepInterruptedTurnEvents requires recordEvent and markRecorded");
   }
   let recorded = 0;
   let failed = 0;
+  let legacy = 0;
+  let skippedExisting = 0;
   for (const t of engine.allRecords()) {
     if (t?.state !== "interrupted") continue;
-    if (!Number.isFinite(t.interruptedAt)) continue; // not stamped by the load rewrite
     if (t.interruptionRecordedAt != null) continue; // already recorded (idempotent)
-    const startedAt = Number.isFinite(Date.parse(t.lastRun)) ? Date.parse(t.lastRun) : t.interruptedAt;
+    const isLegacy = !Number.isFinite(t.interruptedAt);
+    if (isLegacy) t.interruptedAt = now; // detection = first boot that can see it
+    const startedAt = Number.isFinite(Date.parse(t.lastRun))
+      ? Date.parse(t.lastRun)
+      : (isLegacy ? now : t.interruptedAt);
+    if (typeof hasEvent === "function" && hasEvent(t, startedAt)) {
+      if (markRecorded(t.id, now)) skippedExisting += 1;
+      continue; // same round already has its interrupted row — do not double-record
+    }
     try {
       recordEvent(t, { ok: false, interrupted: true, error: t.error ?? "cell restarted during execution" }, {
         startedAt,
-        endedAt: now,
+        endedAt: isLegacy ? startedAt : now, // legacy: unknown end, zero-length convention
         model: null,
         ledgerTurn: null,
       });
@@ -1193,9 +1215,12 @@ function sweepInterruptedTurnEvents({ recordEvent, markRecorded, now = Date.now(
       console.warn(`[cron] interrupted turn event failed for ${t.id}: ${e?.message || e}`);
       continue; // no marker — the next restart retries this record
     }
-    if (markRecorded(t.id, now)) recorded += 1;
+    if (markRecorded(t.id, now)) {
+      recorded += 1;
+      if (isLegacy) legacy += 1;
+    }
   }
-  return { recorded, failed };
+  return { recorded, failed, legacy, skippedExisting };
 }
 
 // Persist the markers the sweep just set (batched: one write for the whole

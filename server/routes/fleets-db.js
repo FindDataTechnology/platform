@@ -1800,6 +1800,19 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
     return rows.map(deserializeTurnEvent);
   }
 
+  // Boot-sweep dedupe (fix-interrupted-turn-event-on-restart): did the
+  // slot-claim path (worker-slots) already land an interrupted row for the
+  // same round? The two paths write for different restart shapes (claim-time
+  // refusal vs mid-flight kill) and can both fire for one round; a bounded
+  // started_at window identifies the same round without a run-id join.
+  function hasInterruptedTurnNear(memberId, startedAtMs, toleranceMs = 90000) {
+    if (!Number.isFinite(startedAtMs)) return false;
+    const row = db
+      .prepare("SELECT 1 FROM member_turn_events WHERE member_id = ? AND status = 'interrupted' AND started_at BETWEEN ? AND ? LIMIT 1")
+      .get(memberId, startedAtMs - toleranceMs, startedAtMs + toleranceMs);
+    return Boolean(row);
+  }
+
   // Fleet-wide filter (status/source optional, validated by the route).
   function listFleetTurnEvents(fleetId, { status = null, source = null, limit = 50 } = {}) {
     const where = ["fleet_id = ?"];
@@ -2461,6 +2474,7 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
     listReports,
     countReportsSince,
     appendTurnEvent,
+    hasInterruptedTurnNear,
     getTurnEvent,
     listTurnEvents,
     listFleetTurnEvents,
