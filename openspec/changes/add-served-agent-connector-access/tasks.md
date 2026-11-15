@@ -81,6 +81,10 @@
   - 全仓 `npm run lint` 同样未跑：本 worktree 的依赖来自主树，全仓 lint 的结果会混入与本次无关的既有问题，无法归因。
 - [x] 6.8 **在当前主干上复跑**（2026-11-15，rebase 到 `64a28b89b` 之后）：连接器相关 **11 个套件 126/126 全绿**（`test-connector-binding-declaration` 6 + `-grants` + `-injection` + `role-mapping` + `-resolve` + `mediation` = 89；`attribution-e2e` + `binding-entries` + `deployment-bindings` + `-descriptor` + `connector-tools` = 37）。为什么值得单独记一笔：这期间别的会话往 main 合了多笔（含 `enumerate-the-whole-unit-suite` 的归档，它动的正是**套件枚举口径**），而我的 6.7 新加了一个测试文件——枚举口径变了就可能「新文件没人跑」而无人发现。
 - [ ] 6.4 归档时对账 totals 与 delta 一致（`+ 4 added`、`~ 1 modified`），并按规矩验证 `connector-bindings` 与本变更新能力两个 spec `--strict`。
+  - **归档前对账已做完（2026-11-15，只读；归档本身仍等 6.5）**，两条最容易静默出错的都已核过：
+    - **每个 delta 文件只有一节操作**（AGENTS.md 点名的坑：同一份 delta 里出现两节同名操作时只应用**最后一节**，前面的静默丢弃且仍报成功）：`specs/connector-bindings/spec.md` 是 1 节 `## MODIFIED Requirements` / 1 条需求；`specs/served-agent-connector-access/spec.md` 是 1 节 `## ADDED Requirements` / 4 条需求 ⇒ 期望 `Totals: + 4, ~ 1, - 0, → 0`，正好等于 delta 点名的 5 条需求。
+    - **scenario 名字没有漂移**（改名会被当成删除而拒绝）：MODIFIED 那条在主 spec 里有 5 个场景（无人值守岗位拿到绑定 / 不可铸状态不静默变通 / 部署者撤销即失效 / 重新部署不再需要的绑定不留下活令牌 / 卸载只在本单元已无部署时收口），delta 里这 5 个**逐字都在**，另加 3 个新场景（无访客的部署行为逐字节不变 / 有访客的部署不给登录访客发部署者密钥 / 匿名访客回落且回落可见）⇒ 0 删除。
+    - 归档后**必须**手工修 `served-agent-connector-access` 的 `Purpose`：新能力由 archive 写出 `TBD - created by archiving change …`，`--strict` 判它失败；这是 CLI 自己写明的「直接改主 spec」唯一例外。`connector-bindings` 是既有能力，不改 Purpose。
 - [ ] 6.5 发布前 smoke：起一个 served agent，两个访客各一回合，打印两侧 `visitor_scope` 与连接器侧 run 的 `patName`/租户，确认 1.1 的实跑那一半与 6.1 的归属同时成立。
   - **2026-11-15 实测：现在跑不了，而且原因不是「缺登录」——产线上没有任何一个 facade 部署带连接器绑定。** 没有绑定就没有可归属的调用，两个访客的回合里都不会出现连接器 run。**这是通电但没接负载，不是代码缺陷。**
   - **两次自我订正（下一个人别再踩）**：① 两个内部投影 `/api/packs/internal/deployments` 与 `/deployments/:packId` **都只给 6–7 个字段**（`packId,agentId,version,agentPath,skills,deployedBy,deployedAt`），**既不带 `facade` 也不带 `connectorBindings`** ⇒ 按它们数「facade 部署 = 0」是错的（我第一版就这么判过，差点写进结论）。② `descriptor.facade` 的真形状是**清单顶层** `manifest.facade.reception === agent.id`（`lib/agent-serving.js:409`，`stance` 默认 `hosted`），不是 `facade: true`，也不在 `agents[].serving` 里（按后者查同样得 0）。
