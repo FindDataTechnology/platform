@@ -232,3 +232,48 @@ test("web lane: meeting context on create, and the bind is issued from the creat
   assert.match(panel, /data-testid="zhiyu-meeting-record-mine"/, "the entry carries the shared testid");
   assert.match(panel, /onRecordMine\(\{ meetingId: meeting\.id, roomId \}\)/, "it hands over the meeting and its room");
 });
+
+// ── the container both web recorders hand over ──────────────────────────────
+// The 词元 lane refuses webm / ogg / fragmented mp4 (measured 2026-11-15: all
+// 400, and each 400 de-rotates the shared audio account for ~1min). So neither
+// web surface may prefer a streaming container, and both must route through the
+// WAV encoder. This is the guard that keeps the next edit from quietly
+// restoring the old preference order.
+test("neither web recorder prefers a container the lane refuses", () => {
+  const adapter = fs.readFileSync(path.join(ROOT, "web/src/lib/voice-adapter.ts"), "utf8");
+  const session = fs.readFileSync(path.join(ROOT, "web/src/components/voice/CaptureSession.tsx"), "utf8");
+
+  // The normal path is the PCM tap; MediaRecorder is the fallback.
+  assert.match(adapter, /import \{ encodeWav \} from "\.\/wav-encoder\.ts"/, "composer 走 WAV 编码器");
+  assert.match(adapter, /const tap = createPcmCapture\(stream\);/, "composer 先试 PCM 通道");
+  assert.match(adapter, /if \(tap\) \{[\s\S]{0,200}return;/, "PCM 通道成功即返回，不再建 MediaRecorder");
+  assert.match(adapter, /WAV_TAKE_MIME = "audio\/wav"/, "产物 mime 是 audio/wav");
+
+  assert.match(session, /import \{ encodeWav \} from "@\/lib\/wav-encoder\.ts"/, "采集走同一个 WAV 编码器");
+  assert.match(session, /const tap = createBrowserPcmCapture\(stream\);/, "每片先试 PCM 通道");
+  assert.match(session, /encodeWav\(\{ chunks: captured, sampleRate: tap\.sampleRate \}\)/, "每片编码成完整 WAV");
+  assert.match(session, /type: "audio\/wav"/, "切片 mime 是 audio/wav");
+
+  // The old preference must not be reachable as the FIRST choice again: the
+  // candidate list may only appear inside the fallback function.
+  const prefLines = adapter.split("\n").filter((l) => l.includes('"audio/webm;codecs=opus"'));
+  assert.equal(prefLines.length, 1, "webm 只能出现在回落候选表里一次");
+  assert.match(prefLines[0], /\["audio\/webm;codecs=opus", "recording\.webm"\]/, "回落表本身保持不变");
+});
+
+// The upload NAME is what the server sniffs the container from, so the slice
+// name has to follow the bytes we now produce. This executes the real helper
+// instead of reading the source: a `.webm` name on WAV bytes would make the
+// lane refuse a file it accepts.
+test("切片文件名跟着产物走：wav 切片叫 capture-slice.wav", async () => {
+  const { sliceFileName } = await import("../web/src/lib/capture-api.ts");
+  assert.equal(sliceFileName(new Blob([], { type: "audio/wav" })), "capture-slice.wav");
+  // The fallback paths keep the old names, so a browser without Web Audio still
+  // says what it actually produced.
+  assert.equal(sliceFileName(new Blob([], { type: "audio/webm;codecs=opus" })), "capture-slice.webm");
+  assert.equal(sliceFileName(new Blob([], { type: "audio/mp4" })), "capture-slice.m4a");
+  assert.equal(sliceFileName(new Blob([], { type: "audio/ogg;codecs=opus" })), "capture-slice.ogg");
+  // An unknown/absent type must still name a container the server will see as
+  // webm — the old default, not a guess.
+  assert.equal(sliceFileName(new Blob([], { type: "" })), "capture-slice.webm");
+});
