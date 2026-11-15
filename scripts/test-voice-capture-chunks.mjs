@@ -370,6 +370,35 @@ test("one failed slice in twenty leaves the other nineteen done, and the retry i
   assert.equal(fin.body.capture.mergedText, expected);
 });
 
+// A container the lane always refuses must be refused HERE, and it must not
+// burn a retry attempt: retrying the same webm can never succeed, so spending
+// attempts turns "wrong format" into "gave up". The upstream must not see it at
+// all — each rejected-content 400 de-rotates the shared audio account for ~1min
+// (measured 2026-11-15: the next good WAV answered 503 for ~60s).
+test("a webm slice is refused here (415), burns no attempt, and never reaches the lane", async () => {
+  fake.mode = "ok";
+  fake.failSeqs = new Set();
+  const created = await createCapture({ minutesBudget: 100 });
+  const id = created.body.capture.id;
+  const WEBM = Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), Buffer.alloc(32, 0)]);
+
+  const before = fake.seen.length;
+  const res = await putChunk(id, {
+    seq: 0,
+    startMs: 0,
+    durationMs: 5_000,
+    file: { name: "capture-slice.webm", type: "audio/webm", data: WEBM },
+  });
+
+  assert.equal(res.status, 415);
+  assert.equal(res.body.code, "unsupported_audio_container");
+  assert.equal(res.body.retryable, false, "重试同一个 webm 永远不会成功");
+  assert.equal(res.body.chunk.status, "failed");
+  assert.equal(res.body.chunk.errorCode, "unsupported_audio_container", "不是 upstream_error——病在上传前");
+  assert.equal(res.body.chunk.attempts, 0, "被拒收的容器不消耗重试次数");
+  assert.equal(fake.seen.length, before, "被拒收的切片一次上游都不许打");
+});
+
 test("retrying past the attempt ceiling is refused, not retried forever", async () => {
   fake.mode = "down";
   const created = await createCapture({ minutesBudget: 100 });

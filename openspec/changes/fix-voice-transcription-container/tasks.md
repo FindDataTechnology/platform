@@ -1,7 +1,10 @@
 ## 1. 判据先行（先把「车道收什么」变成可复跑的测量）
 
-- [ ] 1.1 新增 `scripts/probe-transcription-containers.mjs`：给定音频文件与端点/凭据，逐个容器（wav / mp3 / 成品 m4a / `empty_moov` 分片 mp4 / webm / ogg）×（带 model / 不带 model）打表，输出 `容器 → HTTP 状态 + 转写文本`；带 `--self-test` 用本地夹具断言「分片 mp4 与 webm 必须判为不收、wav 与 mp3 必须判为收」，不依赖网络。验证=`node scripts/probe-transcription-containers.mjs --self-test` EXIT=0；对它连上真端点跑一次，表与 2026-11-15 的实测一致（收：wav/mp3/成品 m4a；不收：webm/ogg/分片 mp4）。
-- [ ] 1.2 把守卫名单与探针结论绑在一起：`server/routes/voice.js` 的拒收集合由一个具名常量导出（例如 `REJECTED_AUDIO_CONTAINERS`），并在单测里断言「探针自证表里的拒收项 ⊆ 守卫集合」——两侧任一处漂移都会红。验证=`node --test scripts/test-voice-container-gate.mjs` 全绿；故意把 `webm` 从守卫集合里删掉，该例变红。
+- [x] 1.1 新增 `scripts/probe-transcription-containers.mjs`：给定音频文件与端点/凭据，逐个容器（wav / mp3 / 成品 m4a / `empty_moov` 分片 mp4 / webm / ogg）×（带 model / 不带 model）打表，输出 `容器 → HTTP 状态 + 转写文本`；带 `--self-test` 用本地夹具断言「分片 mp4 与 webm 必须判为不收、wav 与 mp3 必须判为收」，不依赖网络。验证=`node scripts/probe-transcription-containers.mjs --self-test` EXIT=0；对它连上真端点跑一次，表与 2026-11-15 的实测一致（收：wav/mp3/成品 m4a；不收：webm/ogg/分片 mp4）。
+  - **实做**：`--self-test` 9 例全绿（含「三个必须拒收的容器缺一即失败」「任何判为收的容器不得落进拒收集合」两向断言）。**真端点实跑**（生产 pod 内，`VOICE_API_KEY` 未设 ⇒ 走 `LLM_API_KEY`）：`wav 200 811ms`、`mp3 200 289ms`、`m4a 200 167ms`（三者文本都是「这是会议测试，请记录这一路。」）、`frag.mp4 400`、`webm 400`、`ogg 400`（均 `invalid_request_error … rejected the request content (status 400)`）——与 2026-11-15 的 curl 手测逐项一致，且这次是脚本产出的表。
+  - **夹具不是想当然**：除自证外，还拿**真产物**（ffmpeg 生成的 wav/mp3/m4a 成品/frag.mp4/webm/ogg）过了一遍嗅探器，`wav→wav / m4a→mp4 / frag.mp4→mp4-fragmented / mp3→mp3 / webm→webm / ogg→ogg`，与车道判定逐项对齐。
+  - **脚本自己的一个坑**：400 之后默认等 70s 再打下一个（`--no-wait` 可关）。因为一次坏内容会把账号摘出轮换约一分钟，不等就会把「上一行的后果（503）」读成「这一行的结论」。
+- [x] 1.2 把守卫名单与探针结论绑在一起：`server/routes/voice.js` 的拒收集合由一个具名常量导出（例如 `REJECTED_AUDIO_CONTAINERS`），并在单测里断言「探针自证表里的拒收项 ⊆ 守卫集合」——两侧任一处漂移都会红。验证=`node --test scripts/test-voice-container-gate.mjs` 全绿；故意把 `webm` 从守卫集合里删掉，该例变红。
 
 ## 2. WAV 编码（客户端产物）
 
@@ -15,8 +18,9 @@
 
 ## 4. 服务端容器守卫
 
-- [ ] 4.1 `server/routes/voice.js` 在 `transcribeBuffer` 转发前嗅探前 4–16 字节：`1A45DFA3`（EBML/webm）、`OggS`（ogg）、`ftyp` 且随后出现 `empty_moov`/`moof`（分片 mp4）⇒ 直接返回 `{ ok:false, status:415, body:{ error, code:"unsupported_audio_container", accepted:[...] } }`，**不发上游**。验证=`node --test scripts/test-voice-container-gate.mjs` 六例全绿（webm/ogg/分片 mp4 ⇒ 415、wav/mp3/成品 m4a ⇒ 透传、未知容器 ⇒ 透传），且断言 415 分支**没有**任何 `fetch` 调用（用 stub 计数）。
-- [ ] 4.2 采集切片路径同样受保护：`POST /api/voice/captures/:id/chunks` 收到被拒收容器时，切片落库为 `failed` + `errorCode:"unsupported_audio_container"`（而不是 `upstream_error`），并且**不**消耗 `attempts`。验证=`node --test scripts/test-meeting-capture-ingest.mjs` 全绿，新增一例「webm 切片 ⇒ failed/unsupported_audio_container，且上游未被调用」。
+- [x] 4.1 `server/routes/voice.js` 在 `transcribeBuffer` 转发前嗅探前 4–16 字节：`1A45DFA3`（EBML/webm）、`OggS`（ogg）、`ftyp` 且随后出现 `empty_moov`/`moof`（分片 mp4）⇒ 直接返回 `{ ok:false, status:415, body:{ error, code:"unsupported_audio_container", accepted:[...] } }`，**不发上游**。验证=`node --test scripts/test-voice-container-gate.mjs` 六例全绿（webm/ogg/分片 mp4 ⇒ 415、wav/mp3/成品 m4a ⇒ 透传、未知容器 ⇒ 透传），且断言 415 分支**没有**任何 `fetch` 调用（用 stub 计数）。
+- [x] 4.2 采集切片路径同样受保护：`POST /api/voice/captures/:id/chunks` 收到被拒收容器时，切片落库为 `failed` + `errorCode:"unsupported_audio_container"`（而不是 `upstream_error`），并且**不**消耗 `attempts`。验证=`node --test scripts/test-meeting-capture-ingest.mjs` 全绿，新增一例「webm 切片 ⇒ failed/unsupported_audio_container，且上游未被调用」。
+  - **实做与一处订正**：任务书点名的 `scripts/test-meeting-capture-ingest.mjs` 是 **gateway 的 zhiyu ingest**（别人写库、我们收），切片上传路由的套件是 `scripts/test-voice-capture-chunks.mjs`（它自带假车道与 `putChunk`）——新例加在后者，前者照常全绿（未改）。新例断言五件：415、`code=unsupported_audio_container`、`retryable=false`、`chunk.status=failed` 且 `errorCode` 就是这个码、`attempts===0`（闸放在 `beginChunk` **之前**，所以重试次数根本不会被消耗），以及 `fake.seen` 计数不变（上游一次都没打）。该套件 18 → **19 tests / 19 pass / 0 fail**。
 
 ## 5. 文案与错误面
 
