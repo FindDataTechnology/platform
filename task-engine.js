@@ -1567,6 +1567,45 @@ async function runQueuedExecution(id) {
   await runExecutionTurn(t, runTurnFn);
 }
 
+// Why THIS fire starts on a fresh session, or null. Single implementation for
+// the execution path and the tests — the three conditions used to be inlined,
+// and the middle one read `success` by SHAPE.
+//
+// That shape rule is exactly what `server/history-kinds.js` exists to stop: an
+// entry whose `success` is not `true` is not necessarily a failed round.
+// `{success:null, missed:N}` means "the schedule came due and nothing ever
+// started" — no dead child to escape, no context worth discarding. Reading it as
+// a failure rotated the session for nothing (measured 2026-11-15: 93 of 1,004
+// rotations across 7 cells followed a `missed` row). `classifyHistoryEntry`
+// already carries the fallback for pre-`kind` rows, so existing stores classify
+// correctly with no migration.
+export function rotationCause(t, { window, ratio } = {}) {
+  if (!t || t.trigger !== "schedule") return null;
+  // Worker-lane overflow (sticky flag set at settle when a round overflowed).
+  if (t.rotateNextSession === true) return "overflow";
+  // Rotate after a failed round too (ledger E35, live 2026-11-10). The token
+  // threshold reads USAGE — and a round that died on an upstream 502/503 records
+  // no tokens at all, so `shouldRotateSession` never fires and the task keeps
+  // re-using the SAME rotated id forever. Once the child that owned that id is
+  // gone (bridge rebuild), every later round opens with `502 upstream_error` at
+  // revision 3 / index 1 — measured: the job's `sessionId` still carried
+  // `--r1794250091371` from 11:41 while rounds ran at 12:19. A failed round
+  // leaves nothing worth resuming, so start clean.
+  const history = Array.isArray(t.history) ? t.history : [];
+  const lastOutcome = history.length > 0 ? history[history.length - 1] : null;
+  if (
+    classifyHistoryEntry(lastOutcome) === HISTORY_KIND.EXECUTION &&
+    lastOutcome.success !== true
+  ) {
+    return "failed_round";
+  }
+  // A cron task's session accumulates every round: once the newest metered round
+  // sits at/over the threshold, start fresh instead of inheriting the near-window
+  // context.
+  if (shouldRotateSession(history, { window, ratio })) return "context_pressure";
+  return null;
+}
+
 // The shared execution body — primary slot and worker slots run the SAME
 // lifecycle transitions; only the turn executor differs (the primary's
 // switchPreset flow vs a worker's pinned-persona prompt).
@@ -1574,31 +1613,23 @@ async function runExecutionTurn(t, turnFn) {
   // Leaving the queue for a real run: the staleness anchor is spent.
   t.firstQueuedAt = null;
   t.queuedBy = null;
-  // Session rotation (rotate-cron-session-on-context-pressure): a cron task's
-  // session accumulates every round. Once the newest metered round sits at or
-  // over the threshold, THIS round starts on a fresh session instead of
-  // inheriting the near-window context. Rotation is per fire and sticky — the
-  // new id is what the runner reads (`job.sessionId || cron-<id>`).
-  const overflowAsked = t.rotateNextSession === true;
-  // Rotate after a failed round too (ledger E35, live 2026-11-10). The
-  // threshold below reads TOKEN USAGE — and a round that died on an upstream
-  // 502/503 records no tokens at all, so `shouldRotateSession` never fires and
-  // the task keeps re-using the SAME rotated id forever. Once the child that
-  // owned that id is gone (bridge rebuild), every later round opens with
-  // `502 upstream_error` at revision 3 / index 1 — measured: the job's
-  // `sessionId` still carried `--r1794250091371` from 11:41 while rounds ran at
-  // 12:19. A failed round leaves nothing worth resuming, so start clean.
-  const lastOutcome = Array.isArray(t.history) ? t.history[t.history.length - 1] : null;
-  const lastFailed = Boolean(lastOutcome) && lastOutcome.success !== true;
-  if (t.trigger === "schedule" && (overflowAsked || lastFailed || shouldRotateSession(t.history))) {
+  // Session rotation: per fire and sticky — the new id is what the runner reads
+  // (`job.sessionId || cron-<id>`). The cause goes on the execution row so
+  // `sessionRotated: true` is attributable without reverse-engineering the
+  // previous row's `success`/`tokens` (2026-11-15: of six rotations that day,
+  // two could not be attributed at all from the row alone).
+  const cause = rotationCause(t);
+  if (cause) {
     const previous = t.sessionId ?? null;
     t.sessionId = nextCronSessionId(t.id);
     t.sessionRotatedAt = Date.now();
     t.sessionRotatedFrom = previous;
     t.sessionRotatedThisTurn = true;
+    t.sessionRotatedCause = cause;
     t.rotateNextSession = false; // 用掉即清：留 true 会让之后每一轮都换会话
   } else {
     t.sessionRotatedThisTurn = false;
+    t.sessionRotatedCause = null;
   }
   const startTime = new Date().toISOString();
   t.lastRun = startTime;
@@ -1803,7 +1834,16 @@ function finishExecution(t, startTime, result) {
     // Session rotation is a round-level fact: the history entry says whether
     // THIS round started on a fresh session, so a later reader can explain a
     // sudden cacheRead drop without guessing (rotate-cron-session-on-context-pressure).
-    ...(t.sessionRotatedThisTurn ? { sessionRotated: true } : {}),
+    // `sessionRotatedCause` says WHICH of the three conditions fired — without it
+    // the flag is a union the reader has to reverse-engineer, and two of the
+    // 2026-11-15 rotations could not be attributed at all. Additive: rows written
+    // before this change simply lack the key.
+    ...(t.sessionRotatedThisTurn
+      ? {
+          sessionRotated: true,
+          ...(t.sessionRotatedCause ? { sessionRotatedCause: t.sessionRotatedCause } : {}),
+        }
+      : {}),
     // Per-member model attribution (agent-cluster-platform 3.15): a cluster
     // fan-out reports the model each member actually ran under. The lane is
     // the deployment's single provider — this records WHAT model id served

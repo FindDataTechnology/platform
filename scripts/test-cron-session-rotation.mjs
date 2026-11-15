@@ -91,13 +91,72 @@ test("5. an overflow round is remembered even though it leaves no tokens", async
 });
 
 test("6. the sticky flag rotates once and then clears (does not stick forever)", async () => {
-  // 直接验 runExecutionTurn 的判定语义：标记为 true 时即便 history 未达阈值也换。
-  // 真实执行链在 test-task-engine 里由假 runTurn 驱动，这里只钉判据组合。
+  // 调真判定（rotationCause），不再在测试里把条件抄一遍——抄一遍的写法只证明
+  // 「这两个布尔量能或起来」，生产代码改了它照样绿。
+  const { rotationCause } = await import(path.join(here, "../task-engine.js"));
   const t = { id: "job_x", trigger: "schedule", sessionId: "cron-job_x",
               history: [ { tokens: { inputTokens: 1_000, cacheReadTokens: 0 } } ],
               rotateNextSession: true };
-  const asked = t.rotateNextSession === true;
-  const byRatio = shouldRotateSession(t.history, { window: WINDOW, ratio: 0.7 });
-  assert.equal(byRatio, false, "history is way under the threshold");
-  assert.equal(asked || byRatio, true, "the overflow flag must be able to rotate on its own");
+  assert.equal(shouldRotateSession(t.history, { window: WINDOW, ratio: 0.7 }), false,
+    "history is way under the threshold");
+  assert.equal(rotationCause(t, { window: WINDOW, ratio: 0.7 }), "overflow",
+    "the overflow flag must be able to rotate on its own");
+});
+
+// ── 8+. 轮换判据按历史行的**类型**分流，不按 success 的形状（fix-rotation-ignores-missed-history）
+//
+// `history[]` 里 `success` 不是 `true` 的有三种形状，而 `server/history-kinds.js`
+// 存在的唯一目的就是让读方别按形状猜。轮换门原来写 `lastOutcome.success !== true`
+// ⇒ `{success:null, missed:N}`（排期到了、从未开始）被当成「上一轮失败」，下一轮
+// 凭空换会话、把累积的上下文扔掉。2026-11-15 实测：7 个 cell 共 1,004 行轮换，
+// 其中 **93 行（9.3%）** 的上一行是 `missed`。
+const { rotationCause } = await import(path.join(here, "../task-engine.js"));
+const task = (history, extra = {}) => ({
+  id: "job_rot", trigger: "schedule", sessionId: "cron-job_rot", history, ...extra,
+});
+const opts = { window: WINDOW, ratio: 0.7 };
+
+test("8. a missed row is not a failed round — the session survives", () => {
+  const t = task([{ kind: "missed", time: "2026-11-15T01:00:00.000Z", success: null, missed: 1 }]);
+  assert.equal(rotationCause(t, opts), null);
+});
+
+test("9. superseded / meta / queued-upgrade do not rotate either", () => {
+  const superseded = { kind: "superseded", state: "skipped", success: false, supersededBy: "job_newer" };
+  const meta = { kind: "meta", success: null, note: "calibration" };
+  const upgrade = { kind: "queued-upgrade", state: "queued", success: null };
+  for (const row of [superseded, meta, upgrade]) {
+    assert.equal(rotationCause(task([row]), opts), null, `row kind=${row.kind} must not rotate`);
+  }
+});
+
+test("10. a failed execution row still rotates, and says why", () => {
+  const t = task([{ kind: "execution", state: "failed", success: false, error: "502 upstream" }]);
+  assert.equal(rotationCause(t, opts), "failed_round");
+});
+
+test("11. the token threshold still rotates, attributed separately", () => {
+  const t = task([{ kind: "execution", state: "done", success: true, tokens: { cacheReadTokens: 157_824, inputTokens: 3_000 } }]);
+  assert.equal(rotationCause(t, opts), "context_pressure");
+});
+
+test("12. pre-kind rows classify by shape, same outcome as new rows", () => {
+  // 存量 store 里这些行没有 kind —— classifyHistoryEntry 的形状回退必须生效，
+  // 否则修法只覆盖「本次改动之后写的行」（同族坑：新路径标记的修法漏掉存量）。
+  assert.equal(rotationCause(task([{ success: null, missed: 3 }]), opts), null, "legacy missed");
+  assert.equal(rotationCause(task([{ success: null, note: "calibration 2026-11-01" }]), opts), null, "legacy meta");
+  assert.equal(rotationCause(task([{ state: "failed", success: false }]), opts), "failed_round", "legacy failed execution");
+  assert.equal(rotationCause(task([{ state: "done", success: true }]), opts), null, "legacy healthy execution");
+});
+
+test("13. a non-schedule trigger never rotates, whatever the history says", () => {
+  const failed = [{ kind: "execution", state: "failed", success: false }];
+  const overflowed = [{ kind: "execution", state: "done", success: true }];
+  assert.equal(rotationCause({ ...task(failed), trigger: "manual" }, opts), null);
+  assert.equal(rotationCause({ ...task(overflowed), trigger: "manual", rotateNextSession: true }, opts), null);
+});
+
+test("14. empty history is no rotation (a fresh task keeps its first session)", () => {
+  assert.equal(rotationCause(task([]), opts), null);
+  assert.equal(rotationCause(null, opts), null);
 });
