@@ -10,6 +10,16 @@
 //   UNPARSEABLE cron/tz 解析不出（正是 tz="Shanghai" 的形态）
 //   未到点      createdAt 起第一个触发点还在未来 —— 不是缺陷，不计命中
 //
+// STALE 判据不能依赖「闸恰好跑在周期的哪一刻」（2026-11-15 实测撞到）：一轮 fire
+// 从 due 到真正起步有排队延迟（cell 串行槽被占），`15 * * * *` 那条实测 12:15 的轮
+// 12:33 才起步 ⇒ 若判据是「lastRun 落后最近一轮触发 30 分钟」，它在 [due, 起步) 这段
+// 每小时都红，而日频闸（05:25 CST＝21:25Z）正好落在该任务 :15 触发后 10 分钟。
+// 所以拆成两条，各自与采样时刻无关：
+//   ① missed-cycle       lastRun 早于「上上轮」触发点（扣抖动余量）⇒ 至少一整个周期没跑
+//   ② fire-never-started  上一轮跑过，但本轮 due 已过 CELL_CRON_START_LATENCY_MIN
+//                        （缺省 45 分钟，实测排队延迟到过 18 分钟）仍未起步
+// 只判 ② 会漏掉「每天只 fire 一次、今天这轮没起」以外的一切；只判 ① 则漏一轮要等两轮才报。
+//
 // 自证（--self-test，离线夹具）：停滞 / 健康 / 坏tz / 暂停 / maxRuns满 / 未到点 /
 // 从未跑且已错过 / interval 停滞 / interval 健康 —— 红绿各路都要有，省掉红路
 // 「所有声明都被判红」与「判据写反」长得一样。
@@ -17,6 +27,7 @@
 // 用法：
 //   node scripts/check_cell_cron_liveness.mjs [--root /data/cells] [--jobs-file f.json]...
 //   node scripts/check_cell_cron_liveness.mjs --self-test
+// 调参：CELL_CRON_START_LATENCY_MIN（缺省 45）＝一轮 fire 允许排队多久才算「没起来」。
 
 import fs from "node:fs";
 import path from "node:path";
@@ -29,7 +40,10 @@ try {
   cronParser = (await import("/app/node_modules/cron-parser/lib/parser.js")).default;
 }
 
-const GRACE_MS = 30 * 60 * 1000; // 排期漂移余量：lastRun 落后最近一轮应触发超过 30 分钟即停滞
+const GRACE_MS = 30 * 60 * 1000; // 抖动余量：lastRun 与触发点比较的容差（触发时刻本身有秒级抖动）
+// 一轮 fire 允许排队多久才算「没起来」。实测排队延迟到过 18 分钟（cell 串行槽被占），
+// 定 45 分钟：既容得下真实延迟，又能当天报出「这一轮确实没起」。
+const START_LATENCY_MS = Number(process.env.CELL_CRON_START_LATENCY_MIN || 45) * 60 * 1000;
 const UNIT_MS = { minute: 60_000, hour: 3_600_000, day: 86_400_000, week: 604_800_000 };
 
 function scanJobs(jobs, nowMs, out) {
@@ -48,20 +62,28 @@ function scanJobs(jobs, nowMs, out) {
         out.unparseable.push({ id: j.id ?? "?", cron: j.cron, tz: j.tz ?? null, where: "parse", msg: String(err.message).slice(0, 80) });
         continue;
       }
-      let prevMs;
+      let prevMs, prev2Ms;
       try {
         prevMs = it.prev().getTime();
+        prev2Ms = it.prev().getTime();
       } catch (err) {
         // parse 过、算触发点抛 —— tz 只在这里显形（CronDate 查表失败）
         out.unparseable.push({ id: j.id ?? "?", cron: j.cron, tz: j.tz ?? null, where: "next", msg: String(err.message).slice(0, 80) });
         continue;
       }
       if (lastRunMs != null) {
-        if (lastRunMs < prevMs - GRACE_MS) {
+        const missedCycle = lastRunMs < prev2Ms - GRACE_MS;            // ① 至少一整个周期没跑
+        const pendingMs = nowMs - prevMs;
+        // ② 上一轮跑过、本轮已 due 过久仍未起步（不把「正在排队/正在跑」判成坏）
+        const neverStarted = !missedCycle && lastRunMs < prevMs && pendingMs > START_LATENCY_MS;
+        if (missedCycle || neverStarted) {
           out.stale.push({
             id: j.id ?? "?", cron: j.cron, tz: j.tz ?? null,
             lastRun: j.lastRun, lastDue: new Date(prevMs).toISOString(),
+            prevDue: new Date(prev2Ms).toISOString(),
             gapH: +((prevMs - lastRunMs) / 3600000).toFixed(1),
+            why: missedCycle ? "missed-cycle" : "fire-never-started",
+            pendingH: neverStarted ? +(pendingMs / 3600000).toFixed(2) : null,
             name: j.name ?? null, error: j.error ?? null,
           });
         }
@@ -69,7 +91,7 @@ function scanJobs(jobs, nowMs, out) {
         // 从未跑过：以 createdAt 起的第一个触发点为准 —— 还在未来就是未到点，不是缺陷
         const createdMs = j.createdAt ? Date.parse(j.createdAt) : null;
         if (!Number.isFinite(createdMs)) {
-          out.stale.push({ id: j.id ?? "?", cron: j.cron, tz: j.tz ?? null, lastRun: null, note: "never-ran-no-anchor", name: j.name ?? null });
+          out.stale.push({ id: j.id ?? "?", cron: j.cron, tz: j.tz ?? null, lastRun: null, note: "never-ran-no-anchor", why: "never-ran-no-anchor", name: j.name ?? null });
           continue;
         }
         let firstMs;
@@ -79,12 +101,12 @@ function scanJobs(jobs, nowMs, out) {
           out.unparseable.push({ id: j.id ?? "?", cron: j.cron, tz: j.tz ?? null, where: "first", msg: String(err.message).slice(0, 80) });
           continue;
         }
-        if (firstMs <= nowMs - GRACE_MS) {
+        if (nowMs - firstMs > START_LATENCY_MS) {
           out.stale.push({
             id: j.id ?? "?", cron: j.cron, tz: j.tz ?? null, lastRun: null,
             firstDue: new Date(firstMs).toISOString(),
             overdueH: +((nowMs - firstMs) / 3600000).toFixed(1),
-            note: "never-ran", name: j.name ?? null, error: j.error ?? null,
+            why: "never-ran", note: "never-ran", name: j.name ?? null, error: j.error ?? null,
           });
         } else {
           out.notDue++;
@@ -135,13 +157,17 @@ function scanRoot(root, nowMs) {
   return out;
 }
 
-function print(out, nowMs) {
+function print(out) {
   console.log(`scanned=${out.scanned} recurring=${out.recurring} stale=${out.stale.length} unparseable=${out.unparseable.length} notDue(skipped)=${out.notDue}`);
   for (const u of out.unparseable) console.log(`  UNPARSEABLE [${u.where}] ${u.id} ${JSON.stringify(u.cron)} tz=${u.tz} | ${u.msg}`);
   for (const s of out.stale.sort((a, b) => (b.gapH ?? b.overdueH ?? 0) - (a.gapH ?? a.overdueH ?? 0))) {
     const gap = s.gapH != null ? `gap=${s.gapH}h` : (s.overdueH != null ? `overdue=${s.overdueH}h` : "");
     const due = s.lastDue ? `lastDue=${s.lastDue}` : (s.firstDue ? `firstDue=${s.firstDue}` : "");
-    console.log(`  STALE ${s.id} ${JSON.stringify(s.cron)} tz=${s.tz} lastRun=${s.lastRun} ${due} ${gap} ${s.note ?? ""} ${s.error ? `| error: ${s.error}` : ""}`);
+    // 判词要点名当事的事实值：哪一档（why）、漏的那一轮在哪、本轮已等多久
+    const why = s.why === "missed-cycle"
+      ? `why=missed-cycle(上上轮 ${s.prevDue} 也没跑)`
+      : (s.why === "fire-never-started" ? `why=fire-never-started(已等 ${s.pendingH}h)` : "");
+    console.log(`  STALE ${s.id} ${JSON.stringify(s.cron)} tz=${s.tz} lastRun=${s.lastRun} ${due} ${gap} ${why} ${s.note === "never-ran" ? "never-ran(从未跑过)" : ""} ${s.error ? `| error: ${s.error}` : ""}`);
   }
   if (out.stale.length === 0 && out.unparseable.length === 0) console.log("✓ 所有在册 recurring 行都在自己的窗口内");
 }
@@ -151,6 +177,16 @@ function selfTest() {
   const nowMs = Date.now();
   const D = 86_400_000;
   const mk = (id, extra) => ({ id, type: "recurring", paused: false, prompt: "x", history: [], ...extra });
+  // 与采样时刻无关的三条（成对，靠 cronParser 自己求 prev1/prev2，不依赖墙上时钟）：
+  // 同一份夹具只换「上一轮跑没跑」与「本轮 due 过了多久」，红绿必须分得开。
+  const occ = (expr, tz) => {
+    const it = cronParser.parseExpression(expr, { tz, currentDate: new Date(nowMs) });
+    const p1 = it.prev().getTime();
+    const p2 = it.prev().getTime();
+    return { p1, p2 };
+  };
+  const hourly = occ("15 * * * *", "UTC");   // 每小时 :15
+  const daily = occ("0 9 * * *", "UTC");     // 每天 09:00Z
   const cases = [
     ["stale-daily", { jobs: [mk("stale1", { cron: "0 9 * * *", tz: "Asia/Shanghai", lastRun: new Date(nowMs - 10 * D).toISOString(), status: "scheduled" })], wantStale: 1, wantUnparseable: 0 }],
     ["healthy-daily", { jobs: [mk("ok1", { cron: "0 9 * * *", tz: "Asia/Shanghai", lastRun: new Date(nowMs - 3600_000).toISOString(), status: "scheduled" })], wantStale: 0, wantUnparseable: 0 }],
@@ -158,10 +194,32 @@ function selfTest() {
     ["paused", { jobs: [mk("p1", { cron: "0 9 * * *", lastRun: new Date(nowMs - 10 * D).toISOString(), paused: true })], wantStale: 0, wantUnparseable: 0 }],
     ["capped", { jobs: [mk("c1", { cron: "0 9 * * *", lastRun: new Date(nowMs - 10 * D).toISOString(), maxRuns: 3, runs: 3 })], wantStale: 0, wantUnparseable: 0 }],
     ["not-due-monthly", { jobs: [mk("m1", { cron: "0 9 1 * *", createdAt: new Date(nowMs - 5 * D).toISOString(), status: "scheduled" })], wantStale: 0, wantUnparseable: 0 }],
-    ["never-ran-missed", { jobs: [mk("n1", { cron: "0 9 * * *", createdAt: new Date(nowMs - 5 * D).toISOString(), status: "scheduled" })], wantStale: 1, wantUnparseable: 0 }],
+    ["never-ran-missed", { jobs: [mk("n1", { cron: "0 9 * * *", createdAt: new Date(nowMs - 5 * D).toISOString(), status: "scheduled" })], wantStale: 1, wantUnparseable: 0, wantWhy: "never-ran" }],
     ["interval-stale", { jobs: [mk("i1", { interval: { number: 6, unit: "hour" }, anchor: new Date(nowMs - 10 * D).toISOString(), createdAt: new Date(nowMs - 10 * D).toISOString(), status: "scheduled" })], wantStale: 1, wantUnparseable: 0 }],
     ["interval-healthy", { jobs: [mk("i2", { interval: { number: 6, unit: "hour" }, anchor: new Date(nowMs - 3600_000).toISOString(), createdAt: new Date(nowMs - 3600_000).toISOString(), status: "scheduled" })], wantStale: 0, wantUnparseable: 0 }],
     ["utc-is-legal", { jobs: [mk("u1", { cron: "00 09 * * *", tz: "UTC", lastRun: new Date(nowMs - 3600_000).toISOString(), status: "scheduled" })], wantStale: 0, wantUnparseable: 0 }],
+    // ↓ 本轮修的形态：闸在「本轮 fire 已 due、还在排队」那一刻采样
+    // 每小时任务，上一轮正常跑过（起步晚 8 秒），本轮 due 后 10 分钟仍在排队 ⇒ 不是缺陷
+    // 旧判据（lastRun < prev1 - 30min）在这里必红：11:15:08 < 12:15-30min
+    ["inflight-hourly", {
+      jobs: [mk("h1", { cron: "15 * * * *", tz: "UTC", lastRun: new Date(hourly.p2 + 8_000).toISOString(), status: "scheduled" })],
+      wantStale: 0, wantUnparseable: 0, nowMs: hourly.p1 + 10 * 60_000,
+    }],
+    // 同一份夹具，只把「上一轮」换成 24h 前 ⇒ 漏了整轮，必须红
+    ["hourly-missed-cycle", {
+      jobs: [mk("h2", { cron: "15 * * * *", tz: "UTC", lastRun: new Date(hourly.p2 - 24 * 3_600_000).toISOString(), status: "scheduled" })],
+      wantStale: 1, wantUnparseable: 0, wantWhy: "missed-cycle", nowMs: hourly.p1 + 10 * 60_000,
+    }],
+    // 日频：上一轮跑过、本轮 due 已过 60 分钟仍没起步 ⇒ 红（why 必须点到这一档）
+    ["daily-fire-never-started", {
+      jobs: [mk("d1", { cron: "0 9 * * *", tz: "UTC", lastRun: new Date(daily.p2).toISOString(), status: "scheduled" })],
+      wantStale: 1, wantUnparseable: 0, wantWhy: "fire-never-started", nowMs: daily.p1 + 60 * 60_000,
+    }],
+    // 同一份夹具，本轮 due 只过了 20 分钟（在 45 分钟排队预算内）⇒ 绿
+    ["daily-within-latency-budget", {
+      jobs: [mk("d2", { cron: "0 9 * * *", tz: "UTC", lastRun: new Date(daily.p2).toISOString(), status: "scheduled" })],
+      wantStale: 0, wantUnparseable: 0, nowMs: daily.p1 + 20 * 60_000,
+    }],
   ];
   let failed = 0;
   for (const [name, c] of cases) {
@@ -169,14 +227,17 @@ function selfTest() {
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, "jobs.json"), JSON.stringify(c.jobs));
     const out = { scanned: 0, recurring: 0, stale: [], unparseable: [], notDue: 0, skippedPaused: 0, skippedCapped: 0, skippedRetired: 0 };
-    scanJobs(c.jobs, nowMs, out);
+    scanJobs(c.jobs, c.nowMs ?? nowMs, out);
     const okStale = out.stale.length === c.wantStale;
     const okUnparseable = out.unparseable.length === c.wantUnparseable;
-    if (okStale && okUnparseable) {
+    // why 必须点对档：只判 0/1 的话，把两条判据合并成一条（就是这次的 bug）也一路绿
+    const okWhy = !c.wantWhy || (out.stale[0] && out.stale[0].why === c.wantWhy);
+    if (okStale && okUnparseable && okWhy) {
       console.log(`  ✓ ${name}`);
     } else {
       failed++;
-      console.log(`  ✗ ${name}: stale=${out.stale.length}(want ${c.wantStale}) unparseable=${out.unparseable.length}(want ${c.wantUnparseable})`);
+      const got = out.stale[0]?.why ?? "(none)";
+      console.log(`  ✗ ${name}: stale=${out.stale.length}(want ${c.wantStale}) unparseable=${out.unparseable.length}(want ${c.wantUnparseable}) why=${got}(want ${c.wantWhy ?? "*"})`);
     }
   }
   fs.rmSync(tmp, { recursive: true, force: true });
@@ -207,5 +268,5 @@ if (jobsFiles.length) {
   }
   out = scanRoot(root, nowMs);
 }
-print(out, nowMs);
+print(out);
 process.exit(out.stale.length || out.unparseable.length ? 1 : 0);
