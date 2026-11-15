@@ -176,6 +176,15 @@ function judgeRole({ role, memberId, jobId }, ctx) {
   } else {
     out.push(`  ✗ ${role}: ${short(tickMs)} 那个排期 tick 在其后 ${Math.round(MAX_LATE_MS / 60e3)} 分钟内没有任何 history 记录（作业 paused=${job.paused}, state=${job.state}, lastRun=${short(job.lastRun)}）`);
     hit += 1;
+    // "no record" has two readings with opposite fixes: never dispatched (look at
+    // the dispatcher) vs queued out (look at the lane). The job's own recent
+    // non-successes is the evidence that tells them apart — 首席's history shows
+    // three consecutive weekdays skipped for queue staleness, which is why the
+    // missing tick is a symptom rather than its own fault.
+    const misses = (job.history || []).filter((h) => !(h.success === true || h.state === 'done')).slice(-3);
+    if (misses.length) {
+      out.push(`    · 该作业最近 ${misses.length} 条非成功：${misses.map((h) => `${short(h.time)} ${h.state || '无状态'}${h.error ? `(${String(h.error).slice(0, 46)}…)` : ''}`).join(' | ')}`);
+    }
   }
 
   // Turn / report only count as evidence of THIS tick when they fall in the
@@ -280,6 +289,67 @@ function judgeSlots(members, ctx) {
 }
 
 // Provenance: a report without `resources` cannot be checked by anyone later.
+// Lane capacity: the cell runs ONE serial slot, so summed turn durations per
+// hour IS the demand on it. Measured on 11-15 (this cell, 6 hours): 147%, 151%,
+// 206%, 213%, 279%, 355%. A serial slot cannot serve 355% of the wall clock, so
+// fires older than the 10-minute staleness line MUST be dropped and long turns
+// MUST be soft-stopped — that is arithmetic, not a per-job fault.
+//
+// This is why the section exists: without it, one oversubscribed lane reads as
+// six independent job failures across six different fleets, and all six get
+// "fixed" one at a time with no effect.
+function judgeLaneCapacity(jobs, { hours = 6, nowMs = Date.now() } = {}) {
+  const out = [];
+  const buckets = new Map(); // hourISO → {secs, runs, skipped, failed, per:Map}
+  const currentHour = new Date(nowMs).toISOString().slice(0, 13);
+  const windowStart = nowMs - hours * 3600e3;
+  // Partial hours at EITHER edge under-report: the current hour has not finished,
+  // and the oldest hour starts before the window. Counting them silently lowers
+  // the demand ratio, which is the direction that hides the problem.
+  const edgeHour = new Date(windowStart).toISOString().slice(0, 13);
+  for (const j of jobs) {
+    for (const h of (j.history || [])) {
+      const t = Date.parse(h.time);
+      if (!t || t < nowMs - hours * 3600e3 || t >= nowMs) continue;
+      const hr = new Date(t).toISOString().slice(0, 13);
+      if (hr === currentHour || hr === edgeHour) continue; // partial hour
+      let b = buckets.get(hr);
+      if (!b) { b = { secs: 0, runs: 0, skipped: 0, failed: 0, per: new Map() }; buckets.set(hr, b); }
+      b.runs += 1;
+      b.secs += Math.round((h.duration || 0) / 1000);
+      const key = String(j.id).slice(-6);
+      b.per.set(key, (b.per.get(key) || 0) + Math.round((h.duration || 0) / 1000));
+      if (h.state === 'skipped') b.skipped += 1;
+      else if (h.state !== 'done') b.failed += 1;
+    }
+  }
+  const rows = [...buckets.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1));
+  if (rows.length < 2) {
+    out.push('  · 串行槽容量：完整小时不足 2 个，判不出');
+    return { lines: out, hit: 0, warn: 0, undet: 1 };
+  }
+  const worst = rows.reduce((a, r) => (r[1].secs > a[1].secs ? r : a), rows[0]);
+  const pct = Math.round((worst[1].secs / 3600) * 100);
+  const avg = Math.round(rows.reduce((a, r) => a + r[1].secs, 0) / rows.length / 36);
+  const detail = rows.map(([hr, b]) => `${hr.slice(11)}Z ${Math.round((b.secs / 3600) * 100)}%`).join(' · ');
+  let hit = 0; let warn = 0;
+  if (pct > 100) {
+    out.push(`  ✗ 串行槽超订：最忙的一小时被要求 ${pct}% 的墙上时间（${detail}）`);
+    out.push(`    ⇒ 这条槽装不下：排队超过 10 分钟的轮次必然被丢、长回合必然被 soft stop。上面每一条「被丢」都是这一个事实，不是各自的故障。`);
+    hit += 1;
+  } else if (avg > 80) {
+    out.push(`  ⚠ 串行槽接近饱和：平均 ${avg}%，最忙 ${pct}%（${detail}）`);
+    warn += 1;
+  } else {
+    out.push(`  ✓ 串行槽有余量：平均 ${avg}%，最忙 ${pct}%（${detail}）`);
+  }
+  const top = [...worst[1].per.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4)
+    .map(([id, secs]) => `${id}(${secs}s)`).join(' ');
+  out.push(`    · 最忙那小时的占用前四：${top}`);
+  out.push(`    · 处置是容量决定（拆 cell / 降频），不是抬排队阈值——抬了只会让更旧的轮次读到过期数据。`);
+  return { lines: out, hit, warn, undet: 0 };
+}
+
 function judgeProvenance(reports) {
   const out = [];
   const cutoff = Date.now() - 7 * 24 * 3600e3;
@@ -430,6 +500,10 @@ function scan({ root = '/data', nowMs = Date.now(), fleetRe = /投研/ } = {}) {
   for (const m of unarmed) {
     lines.push(`  · 未武装：${m.title}（无 cadence，不派发；${/风控/.test(String(m.title)) ? '等 D1 裁决' : '待配置'}）`);
   }
+
+  const laneRes = judgeLaneCapacity(world.jobs, { hours: 6, nowMs });
+  lines.push(...laneRes.lines);
+  hit += laneRes.hit; warn += laneRes.warn; undet += laneRes.undet;
 
   const slotRes = judgeSlots(world.members, { nowMs });
   lines.push(...slotRes.lines);
@@ -584,6 +658,57 @@ function selfTest() {
   ]);
   arm('18 绑活作业而非暂停的重复件', roles.length === 1 && roles[0].jobId === 'job_b', JSON.stringify(roles));
 
+  // 18b. "no record this tick" must also print the job's own recent misses:
+  //      that is what separates "never dispatched" from "queued out".
+  r = judgeRole({ role: 'R', memberId: 'm1', jobId: 'j1' }, {
+    ...base,
+    nowMs: Date.parse('2026-11-16T05:00:00Z'),
+    jobs: [job({ history: [{ time: '2026-11-13T01:40:00Z', state: 'skipped', success: false, error: 'queue staleness: waited 11min' }] })],
+  });
+  arm('18b 缺轮时念出该作业最近的丢轮', r.hit === 1 && /queue staleness/.test(r.lines.join('\n')), JSON.stringify(r.lines));
+
+  // 19. lane capacity: an oversubscribed hour is one hit naming the % — the six
+  //     dropped fires in it are that one fact, not six faults.
+  const fires = (spec) => spec.map(([at, secs, state = 'done']) => ({ time: at, state, success: state === 'done', duration: secs * 1000 }));
+  r = judgeLaneCapacity([{ id: 'job_aaaaaa', history: [
+    ...fires([['2026-11-15T20:05:00Z', 1500], ['2026-11-15T20:15:00Z', 2000], ['2026-11-15T20:35:00Z', 1500]]),
+    ...fires([['2026-11-15T21:05:00Z', 600], ['2026-11-15T21:15:00Z', 500]]),
+  ] }], { hours: 6, nowMs: Date.parse('2026-11-15T22:30:00Z') });
+  arm('19 串行槽超订 ⇒ 命中并点名百分比', r.hit === 1 && /5000|139%|超订/.test(r.lines.join('\n')), JSON.stringify(r.lines));
+
+  // 20. comfortable lane ⇒ green
+  r = judgeLaneCapacity([{ id: 'job_aaaaaa', history: fires([['2026-11-15T20:05:00Z', 600], ['2026-11-15T21:05:00Z', 700]]) }],
+    { hours: 6, nowMs: Date.parse('2026-11-15T22:30:00Z') });
+  arm('20 串行槽有余量 ⇒ 绿', r.hit === 0 && r.warn === 0, JSON.stringify(r.lines));
+
+  // 21. near saturation but under 100% ⇒ ⚠ only (a warn must exist between green and red)
+  r = judgeLaneCapacity([{ id: 'job_aaaaaa', history: fires([
+    ['2026-11-15T20:05:00Z', 3200], ['2026-11-15T21:05:00Z', 3100],
+  ]) }], { hours: 6, nowMs: Date.parse('2026-11-15T22:30:00Z') });
+  arm('21 接近饱和（85%）⇒ ⚠ 不命中', r.hit === 0 && r.warn === 1, JSON.stringify(r.lines));
+
+  // 22. the PARTIAL current hour must not count, or every run of the gate in the
+  //     first minutes of an hour reads as oversubscribed.
+  r = judgeLaneCapacity([{ id: 'job_aaaaaa', history: fires([
+    ['2026-11-15T20:05:00Z', 600], ['2026-11-15T21:05:00Z', 600], ['2026-11-15T22:05:00Z', 9000],
+  ]) }], { hours: 6, nowMs: Date.parse('2026-11-15T22:10:00Z') });
+  arm('22 当前不完整小时不计入', r.hit === 0, JSON.stringify(r.lines));
+
+  // 22b. the OLDEST partial hour must not count either: a 45% reading from a
+  //      half-covered hour would understate the very hour that matters.
+  //      window 3h from 19:30 ⇒ edge hour 16Z; entries at 16:40 (excluded),
+  //      17:05 and 18:05 (both complete), 19:05 (current hour, excluded).
+  r = judgeLaneCapacity([{ id: 'job_aaaaaa', history: fires([
+    ['2026-11-15T16:40:00Z', 9999], ['2026-11-15T17:05:00Z', 1500],
+    ['2026-11-15T18:05:00Z', 4000], ['2026-11-15T19:05:00Z', 9999],
+  ]) }], { hours: 3, nowMs: Date.parse('2026-11-15T19:30:00Z') });
+  arm('22b 两端不完整小时都不计入', r.hit === 1 && /111%/.test(r.lines.join('\n')), JSON.stringify(r.lines));
+
+  // 23. fewer than two complete hours ⇒ 判不出, never a green
+  r = judgeLaneCapacity([{ id: 'job_aaaaaa', history: fires([['2026-11-15T22:05:00Z', 100]]) }],
+    { hours: 6, nowMs: Date.parse('2026-11-15T22:10:00Z') });
+  arm('23 完整小时不足 ⇒ 判不出', r.undet === 1 && r.hit === 0, JSON.stringify(r.lines));
+
   // 19. a job that is not in jobs.json at all is a hit, not a silent skip
   r = judgeRole({ role: 'R', memberId: 'm1', jobId: 'nope' }, { ...base, jobs: [] });
   arm('19 作业不存在 ⇒ 命中', r.hit === 1, JSON.stringify(r.lines));
@@ -615,4 +740,4 @@ function main(argv) {
 
 if (require.main === module) process.exit(main(process.argv.slice(2)));
 
-module.exports = { lastTickMs, nextTickMs, parseCron, judgeRole, judgeHourly, judgeSlots, judgeProvenance, roleBindings, scan };
+module.exports = { lastTickMs, nextTickMs, parseCron, judgeRole, judgeHourly, judgeSlots, judgeProvenance, judgeLaneCapacity, roleBindings, scan };

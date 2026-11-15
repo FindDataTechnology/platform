@@ -102,7 +102,12 @@ export async function assignCallerGroup({ email, token = null, adminFetch, log =
 // The default adminFetch over the market registry bridge.
 export function marketAdminFetch({ registryUrl, token, fetchImpl = null } = {}) {
   const base = String(registryUrl || "").replace(/\/+$/, "");
-  const doFetch = fetchImpl ?? ((p, init = {}) => fetch(base + p, init));
+  // base 只许拼一次：这个函数自己拼（下面 doFetch(base + p)），所以默认实现必须是**裸 fetch**。
+  // 曾经默认实现也写成 `fetch(base + p)` ⇒ 不传 fetchImpl 的调用方（生产唯一的那条
+  // server/routes/registry.js 就没有传）拿到的是 `base + base + path`，线上报
+  // `Failed to parse URL from http://127.0.0.1:4599http://127.0.0.1:4599/api/iam/user-groups`；
+  // 而单测全注入 fetchImpl，正好绕过默认分支，于是这处一路绿到 CI 的 e2e 才露出来。
+  const doFetch = fetchImpl ?? ((p, init = {}) => fetch(p, init));
   return (p, init = {}) =>
     doFetch(base + p, {
       ...init,
