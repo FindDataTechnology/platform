@@ -42,6 +42,9 @@ const {
   resolveSoftStopMs,
   runWrapUpReport,
   attributeFailureAndSalvage,
+  cancelAndWait,
+  awaitCancelSettled,
+  CANCEL_SETTLE_MAX_MS,
 } = await import("../server/cron-runner.js");
 
 test.after(() => fs.rmSync(tmpRoot, { recursive: true, force: true }));
@@ -193,4 +196,164 @@ test("the seam keeps a self-attributed soft stop and still salvages", async () =
   assert.equal(out.steps, 16, "and the step evidence with it");
   assert.equal(prompts.length, 1, "exactly one bounded follow-up");
   assert.equal(out.wrapUp?.ok, true, "and the report came back");
+});
+
+// ── 5. The stop and the ask are one sequence ────────────────────────────────
+// (fix-salvage-report-after-soft-stop) Measured 2026-11-15: of 32 salvage
+// attempts after a soft stop, 25 came back empty and every empty one returned in
+// 0–2 s — refused instantly, never timed out. The stop cancelled the session and
+// the lane immediately asked that same session for its report.
+
+test("cancelAndWait hands back the stop request instead of dropping it", async () => {
+  let waited = false;
+  const settled = await cancelAndWait("s1", {
+    cancelSession: () => new Promise((resolve) => setTimeout(() => { waited = true; resolve({ ok: true }); }, 10)),
+  });
+  assert.equal(settled.ok, true, "a cancel that lands is reported as landed");
+  assert.equal(waited, true, "and the caller waited for it");
+
+  assert.deepEqual(
+    await cancelAndWait("s1", { cancelSession: () => undefined }),
+    { ok: false, reason: "no_cancel_entry" },
+    "a bridge with no canceller must SAY so — 'nobody was asked to stop' is not 'the stop landed'",
+  );
+  assert.equal((await cancelAndWait("s1", { cancelSession: () => { throw new Error("boom"); } })).reason, "cancel_threw");
+  assert.equal(
+    (await cancelAndWait("s1", { cancelSession: () => Promise.reject(new Error("nope")) })).reason,
+    "cancel_failed",
+  );
+});
+
+test("the wait for a cancel is bounded — a cancel that never answers cannot hold the slot", async () => {
+  const never = new Promise(() => {});
+  const t0 = Date.now();
+  const out = await awaitCancelSettled(never, 30);
+  const elapsed = Date.now() - t0;
+  assert.deepEqual(out, { settled: false, reason: "cancel_wait_timeout" }, "the bound is reported, not silently swallowed");
+  assert.ok(elapsed >= 25 && elapsed < CANCEL_SETTLE_MAX_MS, `bounded (took ${elapsed}ms)`);
+
+  const landed = await awaitCancelSettled(Promise.resolve({ ok: true }), 1_000);
+  assert.equal(landed.settled, true, "a cancel that lands is observed, not timed out");
+});
+
+test("the salvage asks only after the stop has landed", async () => {
+  const ctx = makeCtx();
+  const order = [];
+  const soft = new Error("turn stopped early — budget soft stop (480s of 600s)");
+  soft.earlyStop = true;
+  soft.detail = { kind: "turn_budget_exceeded", steps: 9, budgetSoftStop: true, elapsedMs: 480_000, budgetMs: 600_000, reported: false };
+  soft.cancelSettled = new Promise((resolve) => setTimeout(() => { order.push("cancel"); resolve({ ok: true }); }, 20));
+
+  ctx.dshBridge = {
+    prompt: async (sessionId) => {
+      order.push("prompt");
+      const c = ctx.sessionCollectors.get(sessionId);
+      c({ method: "session.event", params: { event: { type: "assistant/message", data: { message: { content: [{ type: "text", text: "补交：9 步" }] } } } } });
+      c({ method: "session.status", params: { status: "idle" } });
+    },
+  };
+  const out = await attributeFailureAndSalvage(ctx, {
+    error: soft, childSessionId: "seq-1", mirrorSessionId: "seq-1", isFleet: true, reported: false, text: "",
+  });
+  assert.deepEqual(order, ["cancel", "prompt"], "the ask must not race its own cancellation");
+  assert.equal(out.wrapUp?.ok, true, "and the report still comes back");
+  assert.equal(out.wrapUp?.reason, undefined, "a successful wrap-up carries no reason key");
+});
+
+test("an unconfirmed stop is only stamped when a stop was actually in flight", async () => {
+  // (a) the bound expires with the cancel still in flight — that IS the fact
+  // that explains a `send_failed`, so it must be recorded. Costs the real 5s
+  // bound: no test hook in production code, and a shortened bound would test a
+  // path the cell never runs.
+  const stuck = makeCtx();
+  const soft = new Error("turn stopped early — budget soft stop (480s of 600s)");
+  soft.earlyStop = true;
+  soft.detail = { kind: "turn_budget_exceeded", steps: 9, budgetSoftStop: true, elapsedMs: 480_000, budgetMs: 600_000, reported: false };
+  soft.cancelSettled = new Promise(() => {}); // never answers
+  stuck.dshBridge = {
+    prompt: async (sessionId) => {
+      const c = stuck.sessionCollectors.get(sessionId);
+      c({ method: "session.event", params: { event: { type: "assistant/message", data: { message: { content: [{ type: "text", text: "补交" }] } } } } });
+      c({ method: "session.status", params: { status: "idle" } });
+    },
+  };
+  const out = await attributeFailureAndSalvage(stuck, {
+    error: soft, childSessionId: "stuck-1", mirrorSessionId: "stuck-1", isFleet: true, reported: false, text: "",
+  });
+  assert.equal(out.wrapUp?.ok, true, "the ask still goes out — the bound does not eat the salvage");
+  assert.equal(out.wrapUp?.cancelUnconfirmed, "cancel_wait_timeout", "and the unconfirmed stop is on the record");
+
+  // (b) nothing was cancelled at all — the common case. Stamping
+  // `no_pending_cancel` here would put the field on almost every row and make
+  // it unreadable, so the key must be absent.
+  const plain = makeCtx();
+  plain.dshBridge = {
+    prompt: async (sessionId) => {
+      const c = plain.sessionCollectors.get(sessionId);
+      c({ method: "session.event", params: { event: { type: "assistant/message", data: { message: { content: [{ type: "text", text: "补交" }] } } } } });
+      c({ method: "session.status", params: { status: "idle" } });
+    },
+  };
+  const noCancel = await attributeFailureAndSalvage(plain, {
+    error: "pi-ai detected context overflow for model \"m\"",
+    childSessionId: "plain-1", mirrorSessionId: "plain-1", isFleet: true,
+  });
+  assert.equal(noCancel.wrapUp?.ok, true);
+  assert.equal("cancelUnconfirmed" in (noCancel.wrapUp ?? {}), false, "no cancel to wait for is not an unconfirmed stop");
+});
+
+test("an empty wrap-up says WHY — three causes, three different fixes", async () => {
+  // (a) the lane is not addressable at all
+  const bare = makeCtx();
+  assert.deepEqual(
+    await runWrapUpReport(bare, { childSessionId: "x", timeoutMs: 50 }),
+    { text: "", reason: "no_send_entry" },
+  );
+
+  // (b) the session refuses the prompt (cancelled / foreign / busy)
+  const refusing = makeCtx();
+  refusing.dshBridge = { prompt: async () => { throw new Error("session is cancelled"); } };
+  const refused = await runWrapUpReport(refusing, { childSessionId: "x", timeoutMs: 50 });
+  assert.equal(refused.text, "");
+  assert.equal(refused.reason, "send_failed", "a refused send is not the same thing as a silent child");
+
+  // (c) delivered, answered nothing
+  const silent = makeCtx();
+  silent.dshBridge = {
+    prompt: async (sessionId) => {
+      const c = silent.sessionCollectors.get(sessionId);
+      c({ method: "session.status", params: { status: "idle" } });
+    },
+  };
+  const empty = await runWrapUpReport(silent, { childSessionId: "x", timeoutMs: 500 });
+  assert.equal(empty.text, "");
+  assert.equal(empty.reason, "empty_reply", "delivered-but-empty is distinguishable from refused");
+
+  // (d) the reply never came inside the bound
+  const quiet = makeCtx();
+  quiet.dshBridge = { prompt: async () => {} };
+  const timedOut = await runWrapUpReport(quiet, { childSessionId: "x", timeoutMs: 60 });
+  assert.equal(timedOut.text, "");
+  assert.equal(timedOut.reason, "collect_timeout", "a deadline is its own cause");
+});
+
+test("a round that already reported is not asked again", async () => {
+  const ctx = makeCtx();
+  const prompts = [];
+  ctx.dshBridge = { prompt: async () => { prompts.push(1); } };
+  const out = await attributeFailureAndSalvage(ctx, {
+    error: Object.assign(new Error("turn stopped early — budget soft stop (480s of 600s)"), {
+      earlyStop: true,
+      detail: { kind: "turn_budget_exceeded", budgetSoftStop: true, elapsedMs: 480_000, budgetMs: 600_000, reported: true, hasOutput: true },
+    }),
+    childSessionId: "reported-1", mirrorSessionId: "reported-1", isFleet: true, reported: true, text: "已经报过了",
+  });
+  assert.equal(prompts.length, 0, "no second ask");
+  assert.equal(out.wrapUp, undefined, "and no wrapUp marker pretending one happened");
+  assert.deepEqual(
+    { ...out.salvageSkipped },
+    { isFleet: true, interrupted: false, pressure: false, softStop: true, reported: true },
+    "the row says 'already reported', which is NOT the same as 'salvage failed'",
+  );
+  assert.equal(out.budgetSoftStop, true, "the failure itself is untouched");
 });

@@ -253,6 +253,60 @@ export function waitForIdle(ctx, timeoutMs) {
   });
 }
 
+// ── Cancellation that can be waited on (fix-salvage-report-after-soft-stop) ──
+// Every "stop this round now" site used to fire `session/cancel` and drop the
+// promise on the floor (`cancel(sid)?.catch(() => {})`). The salvage lane then
+// asked the SAME session for a report, one line later — so the round's only
+// remaining output raced its own cancellation, and won or lost on milliseconds.
+// Measured 2026-11-15 (cell 1da519d4c1c0bf89, 24h): of 32 salvage attempts, 25
+// came back empty, and every empty one returned in 0–2 s — i.e. it was refused
+// instantly, never timed out (the wrap-up budget is ~120 s).
+//
+// Handing the promise to the caller is what makes "cancel, then ask" an order
+// instead of a coin flip. The wait below is bounded: a cancel RPC that never
+// answers must not hold the slot, so the lane proceeds anyway and records that
+// it could not confirm the stop.
+export const CANCEL_SETTLE_MAX_MS = 5_000;
+
+export function cancelAndWait(sessionId, { cancelSession = null, ctx = null } = {}) {
+  const cancel = typeof cancelSession === "function"
+    ? cancelSession
+    : (sid) => ctx?.dshBridge?.cancelSession?.(sid);
+  let pending;
+  try {
+    pending = cancel(sessionId);
+  } catch (err) {
+    return Promise.resolve({ ok: false, reason: "cancel_threw", error: String(err?.message ?? err) });
+  }
+  // No cancel entry on this bridge: nothing to wait FOR, and saying so is the
+  // difference between "the stop landed" and "nobody was asked to stop".
+  if (!pending || typeof pending.then !== "function") {
+    return Promise.resolve({ ok: false, reason: "no_cancel_entry" });
+  }
+  return pending.then(
+    () => ({ ok: true }),
+    (err) => ({ ok: false, reason: "cancel_failed", error: String(err?.message ?? err) }),
+  );
+}
+
+// Bounded wait. Returns { settled, result } — `settled:false` means the bound
+// expired (the caller proceeds; the reason says the stop was unconfirmed).
+export function awaitCancelSettled(pending, maxMs = CANCEL_SETTLE_MAX_MS) {
+  if (!pending || typeof pending.then !== "function") {
+    return Promise.resolve({ settled: false, reason: "no_pending_cancel" });
+  }
+  const bound = Number.isFinite(maxMs) && maxMs > 0 ? maxMs : CANCEL_SETTLE_MAX_MS;
+  let timer = null;
+  const expiry = new Promise((resolve) => {
+    timer = setTimeout(() => resolve({ settled: false, reason: "cancel_wait_timeout" }), bound);
+  });
+  const raced = Promise.resolve(pending).then(
+    (result) => ({ settled: true, result }),
+    () => ({ settled: true, result: { ok: false, reason: "cancel_failed" } }),
+  );
+  return Promise.race([raced, expiry]).finally(() => clearTimeout(timer));
+}
+
 // Collect one turn's outcome for a non-live session, persisting it under that
 // session as it streams. Registered BEFORE prompt() so no early event is
 // missed; always unregistered. `activeTurns` is the abort registry; the
@@ -344,11 +398,12 @@ export function collectTurn(ctx, sessionId, timeoutMs, activeTurns, collectors =
     if (softStopMs) {
       softStopTimer = setTimeout(() => {
         if (settled) return;
-        const cancel = typeof cancelSession === "function"
-          ? cancelSession
-          : (sid) => ctx.dshBridge?.cancelSession?.(sid);
-        try { cancel(sessionId)?.catch?.(() => {}); } catch { /* best effort */ }
+        // Hand the promise to the failure (fix-salvage-report-after-soft-stop):
+        // the salvage lane asks this same session for its report, so it must be
+        // able to wait for the stop to land instead of racing it.
+        const cancelSettled = cancelAndWait(sessionId, { cancelSession, ctx });
         const err = timeoutError(toolBlocks, startedAtMs, Date.now(), { compactions, hasOutput: Boolean(text), reported, contextWindow, inputTokens: lastInputTokens });
+        err.cancelSettled = cancelSettled;
         // Named, because "this round never got its budget" and "this round was
         // stopped on purpose to salvage it" are different operator stories.
         err.message = `turn stopped early — budget soft stop (${Math.round((Date.now() - startedAtMs) / 1000)}s of ${Math.round(timeoutMs / 1000)}s)`;
@@ -394,11 +449,9 @@ export function collectTurn(ctx, sessionId, timeoutMs, activeTurns, collectors =
       // process, so the caller passes its own canceller — sending `session/cancel`
       // to the primary bridge for a worker session is a no-op, and the round keeps
       // burning until its prompt finally resolves (2026-11-10).
-      const cancel = typeof cancelSession === "function"
-        ? cancelSession
-        : (sid) => ctx.dshBridge?.cancelSession?.(sid);
-      try { cancel(sessionId)?.catch?.(() => {}); } catch { /* best effort */ }
+      const cancelSettled = cancelAndWait(sessionId, { cancelSession, ctx });
       const err = timeoutError(toolBlocks, startedAtMs, Date.now(), { compactions, hasOutput: Boolean(text), reported, contextWindow, inputTokens: lastInputTokens });
+      err.cancelSettled = cancelSettled;
       err.message = `turn stopped early — context pressure (${compactions} compactions)`;
       err.earlyStop = true;
       settle(reject, err);
@@ -438,10 +491,8 @@ export function collectTurn(ctx, sessionId, timeoutMs, activeTurns, collectors =
         steps: toolBlocks.length,
         toolResults: toolBlocks.filter((b) => b.result !== undefined).length,
       }) ?? err.detail;
-      const cancel = typeof cancelSession === "function"
-        ? cancelSession
-        : (sid) => ctx.dshBridge?.cancelSession?.(sid);
-      try { cancel(sessionId)?.catch?.(() => {}); } catch { /* best effort */ }
+      const cancelSettled = cancelAndWait(sessionId, { cancelSession, ctx });
+      err.cancelSettled = cancelSettled;
       settle(reject, err);
       return true;
     };
@@ -869,14 +920,42 @@ export async function attributeFailureAndSalvage(ctx, {
     // Paid out of the budget the stop gave back — the same rule as the worker
     // catch. A flat 240s here would let a 80%-of-600s stop hold the seat for
     // twice what the stop saved.
+    const wrapUpMs = remainingWrapUpMs(out);
+    // The stop and the ask are ONE sequence (fix-salvage-report-after-soft-stop):
+    // the round was cancelled a moment ago on this same session, so asking it for
+    // a report before that lands is a race the lane usually loses — measured as
+    // 25 of 32 attempts returning empty in 0–2 s. Bounded, because a cancel RPC
+    // that never answers must not hold the slot.
+    const cancelWait = await awaitCancelSettled(
+      error?.cancelSettled,
+      Math.min(CANCEL_SETTLE_MAX_MS, wrapUpMs),
+    );
     const salvage = await runWrapUpReport(ctx, {
       childSessionId,
       mirrorSessionId,
       prompt,
       collectors,
-      timeoutMs: remainingWrapUpMs(out),
+      timeoutMs: wrapUpMs,
     });
-    out = { ...out, wrapUp: { ok: Boolean(salvage?.text), chars: (salvage?.text ?? "").length } };
+    out = {
+      ...out,
+      wrapUp: {
+        ok: Boolean(salvage?.text),
+        chars: (salvage?.text ?? "").length,
+        // Why it came back empty. Three causes, three fixes — a bare `ok:false`
+        // is what kept this undecidable for a day.
+        ...(salvage?.text ? {} : { reason: salvage?.reason ?? "unknown" }),
+        // Only when a cancel was actually in flight and the bound expired: the
+        // ask went out against a session whose stop could not be confirmed,
+        // which is the one fact that explains a `send_failed` on its own.
+        // "Nothing to wait for" (`no_pending_cancel`) is NOT that fact — most
+        // salvages never cancelled anything, and stamping them all would make
+        // the field unreadable.
+        ...(cancelWait.reason === "cancel_wait_timeout"
+          ? { cancelUnconfirmed: cancelWait.reason }
+          : {}),
+      },
+    };
   } else if (out.contextPressure === true || out.budgetSoftStop === true) {
     // Same rule as the two catch blocks: a DECLINED salvage is recorded, never
     // silent. This is the THIRD seam and it stayed silent after the worker
@@ -918,8 +997,16 @@ export async function runWrapUpReport(ctx, { childSessionId, mirrorSessionId, ti
   // so the caller injects its prompt + collector map. Sending the wrap-up through
   // the primary bridge for a worker session would ask a child that does not own
   // the session — the same ownership mistake the early-stop cancel had.
+  //
+  // Returns `{ text, reason }` and NEVER a bare null (fix-salvage-report-after-
+  // soft-stop): an empty result has three causes with three different fixes —
+  // refused (`send_failed`), never answered (`collect_timeout`), answered nothing
+  // (`empty_reply`) — plus the case where the lane was not addressable at all
+  // (`no_send_entry`). Collapsing them into one falsy value is what made the
+  // 2026-11-15 measurement unreadable: 25 of 32 attempts "returned nothing" and
+  // the rows could not say which nothing.
   const send = typeof prompt === "function" ? prompt : ctx?.dshBridge?.prompt?.bind(ctx.dshBridge);
-  if (!childSessionId || typeof send !== "function") return null;
+  if (!childSessionId || typeof send !== "function") return { text: "", reason: "no_send_entry" };
   const wrapPrompt =
     "只做一件事：立刻调用 report_status 提交本轮已有结论（槽位值 + 阻塞项 + 一句摘要）。" +
     "不要调用其他工具，不要解释，不要继续分析，调用完立即结束。没有新数据就报「本轮无新数据」。";
@@ -931,20 +1018,29 @@ export async function runWrapUpReport(ctx, { childSessionId, mirrorSessionId, ti
   // unit-test FILE report `duration_ms: 240917` while its assertions ran in
   // 50ms. An abort map of our own is the only handle we need.
   const wrapActive = new Map();
-  let collected = null;
+  let text = "";
+  let reason = null;
   try {
-    collected = collectTurn(ctx, childSessionId, timeoutMs, wrapActive, collectors ?? ctx.sessionCollectors, mirrorSessionId ?? childSessionId);
+    const collected = collectTurn(ctx, childSessionId, timeoutMs, wrapActive, collectors ?? ctx.sessionCollectors, mirrorSessionId ?? childSessionId);
     collected.catch(() => {}); // settlement below never becomes an unhandled rejection
-    await send(childSessionId, [{ type: "text", text: wrapPrompt }]);
+    try {
+      await send(childSessionId, [{ type: "text", text: wrapPrompt }]);
+    } catch (err) {
+      // A cancelled / foreign / busy session refuses the prompt outright.
+      return { text: "", reason: "send_failed", error: String(err?.message ?? err) };
+    }
     const out = await collected;
-    return out ?? null;
+    text = String(out?.text ?? "");
+    if (!text) reason = "empty_reply";
   } catch {
-    return null; // the wrap-up never becomes the round's outcome
+    // The collector's own deadline (or a transport error): the reply never came.
+    reason = "collect_timeout";
   } finally {
     // Idempotent: after a normal close this is a no-op; after a `send` throw it
     // is what clears the timer.
     try { wrapActive.get(childSessionId)?.("wrap-up settled"); } catch { /* already closed */ }
   }
+  return { text, reason };
 }
 
 async function switchPresetForJob(ctx, preset, timeoutMs) {
@@ -1598,7 +1694,14 @@ export async function runPersonaTurn(ctx, job, timeoutMs, activeTurns, { started
       if (shouldSalvageReport(detail, { interrupted: salvageFacts.interrupted, isFleet: salvageFacts.isFleet })) {
         if (detail) detail.salvageFacts = salvageFacts;
         const salvage = await runWrapUpReport(ctx, { childSessionId, mirrorSessionId: sessionId });
-        detail = { ...detail, wrapUp: { ok: Boolean(salvage?.text), chars: (salvage?.text ?? "").length } };
+        detail = {
+          ...detail,
+          wrapUp: {
+            ok: Boolean(salvage?.text),
+            chars: (salvage?.text ?? "").length,
+            ...(salvage?.text ? {} : { reason: salvage?.reason ?? "unknown" }),
+          },
+        };
       } else if (detail?.contextPressure === true) {
         // Pressure but no lane: say which of the four conditions failed.
         detail = { ...detail, salvageSkipped: salvageFacts };
