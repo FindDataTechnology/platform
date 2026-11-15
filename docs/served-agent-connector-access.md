@@ -132,7 +132,7 @@ facet，`gateway/index.js` 里那句 `registerPackRoutes(app, …)` 落在**不�
 - **连接器那半个在役**：`sha-b22839c`，`GET /api/tenant/service-whoami` 由 404 变 403
   （403 = 面存在但拒绝了非服务令牌），启动日志有 `service OBO: allow-all` 那行。
 - **门面那半个不在役**：在役 tag `sha-3660511`，其 `services/wanxing-facade/routes.js` 里
-  **没有** `visitor-actor` 这一处调用；当时在 `fd-infra-deploy` 里待滚的 `sha-d387adb`
+  **没有** `visitor-actor` 这一处调用；当时在私有基建仓里待滚的 `sha-d387adb`
   （源 `53eeb89`）同样没有。可滚的底座已备好：`fd-wanxing` 分支
   `roll/facade-connector-identity-base53eeb89`（= 在役源 `53eeb89` + 四笔：登记、登记失败的
   HTTP 状态、匿名横幅、observer 白名单），实跑：身份 7/7、observer 16/16、web 16/16、门面

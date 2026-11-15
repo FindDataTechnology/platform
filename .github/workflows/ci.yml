@@ -304,7 +304,22 @@ jobs:
       - name: Publish surface (snapshot gate)
         if: hashFiles('scripts/make-public-snapshot.mjs') != ''
         env:
+          # Two switches, two different guards, names one letter apart — so this
+          # list is load-bearing:
+          #   LINE_CHECK    → check-release-lines.mjs   (are the release lines whole?)
+          #   LINEAGE_CHECK → check-snapshot-base-lineage.mjs (is the deployed baseline
+          #                   contained in this tree?) A runner has no kubeconfig, so that
+          #                   guard cannot judge here: it reads the base from the running
+          #                   pod and exits 2 on "判不出" (refusal by design).
+          # 2026-11-15: this step set ONLY LINE_CHECK — it believed it was skipping the
+          # lineage guard and was not. Every run of the day therefore died at 55 s on
+          # "✗ 谱系判不出，切片被拒" and lint/typecheck/locales/build never ran at all.
+          # A switch nobody honours still looks like a switch.
+          # The step only builds a throwaway tree under dist-opensource/ci-check for the
+          # forbidden-pattern scan — nothing is pushed, so the lineage question is not
+          # being asked here. Real cuts keep the guard (no switch, no skip).
           SNAPSHOT_SKIP_LINE_CHECK: "1"
+          SNAPSHOT_SKIP_LINEAGE_CHECK: "1"
         run: node scripts/make-public-snapshot.mjs --ref HEAD --out dist-opensource/ci-check --skip-gitleaks
 
       # Must precede typecheck/build: web's tsc (TS 5.7) resolves from
