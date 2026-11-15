@@ -3327,7 +3327,11 @@
       "archive": "Archiver",
       "dissolve": "Dissoudre",
       "confirmArchive": "L'archivage arrête chaque cadence et gèle les écritures ; l'historial reste lisible. Continuer ?",
-      "confirmDissolve": "Dissoudre supprime les tâches matérialisées ; les lignes d'historial restent. Continuer ?"
+      "confirmDissolve": "Dissoudre supprime les tâches matérialisées ; les lignes d'historial restent. Continuer ?",
+      "export": "Exporter le modèle",
+      "exportOk": "Modèle téléchargé",
+      "exportFailed": "Échec de l'export",
+      "promote": "Promouvoir en document"
     },
     "tree": {
       "empty": "Aucun poste — commencez par en créer un",
@@ -3710,7 +3714,17 @@
       "title": "Mes équipes",
       "turnsLine": "{{turns}} tours·{{runs}} exécutions"
     },
-    "sourceBlueprint": "Document source"
+    "sourceBlueprint": "Document source",
+    "promote": {
+      "title": "Promouvoir « {{name}} » en document d'agent",
+      "body": "L'état de configuration actuel de l'équipe est forké en un brouillon de document d'agent du domaine d'approvisionnement (édité dans le Studio).",
+      "forked": "Emporté : presets / configuration / skills",
+      "notForked": "Non emporté : mémoire / historique de sessions",
+      "action": "Promouvoir",
+      "ok": "Brouillon créé",
+      "notConfigured": "Le canal de promotion du domaine d'approvisionnement n'est pas configuré sur ce déploiement — aucun brouillon créé",
+      "noOrigin": "Cette équipe n'a pas d'origine de modèle, il n'y a donc aucun état de configuration à promouvoir"
+    }
   },
   "facetCurate": {
     "title": "Gestion de contenu",

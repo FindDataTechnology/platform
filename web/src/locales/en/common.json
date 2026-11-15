@@ -3327,7 +3327,11 @@
       "archive": "Archive",
       "dissolve": "Dissolve",
       "confirmArchive": "Archiving stops every cadence and freezes writes; history stays readable. Continue?",
-      "confirmDissolve": "Dissolving removes all materialized tasks; history rows stay. Continue?"
+      "confirmDissolve": "Dissolving removes all materialized tasks; history rows stay. Continue?",
+      "export": "Export template",
+      "exportOk": "Template downloaded",
+      "exportFailed": "Export failed",
+      "promote": "Promote to document"
     },
     "tree": {
       "empty": "No posts yet — start staffing one",
@@ -3710,7 +3714,17 @@
       "proposalQueued": "Queued for sign-off — approved ships a new market version",
       "retry": "Retry"
     },
-    "sourceBlueprint": "Source blueprint"
+    "sourceBlueprint": "Source blueprint",
+    "promote": {
+      "title": "Promote “{{name}}” to an agent document",
+      "body": "The team's current configuration state is forked into a supply-domain agent document draft (edited in the Studio).",
+      "forked": "Carried: presets / config / skills",
+      "notForked": "Not carried: memory / session history",
+      "action": "Promote",
+      "ok": "Draft created",
+      "notConfigured": "The supply-domain promotion channel is not configured on this deployment — no draft was created",
+      "noOrigin": "This team has no template origin, so there is no configuration state to promote"
+    }
   },
   "facetCurate": {
     "title": "Content ops",

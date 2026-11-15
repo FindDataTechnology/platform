@@ -3327,7 +3327,11 @@
       "archive": "Archivar",
       "dissolve": "Disolver",
       "confirmArchive": "Archivar detiene todos los ritmos y congela las escrituras; el historial se conserva. ¿Continuar?",
-      "confirmDissolve": "Disolver elimina las tareas materializadas; las filas de historial se conservan. ¿Continuar?"
+      "confirmDissolve": "Disolver elimina las tareas materializadas; las filas de historial se conservan. ¿Continuar?",
+      "export": "Exportar plantilla",
+      "exportOk": "Plantilla descargada",
+      "exportFailed": "Error al exportar",
+      "promote": "Promover a documento"
     },
     "tree": {
       "empty": "Aún no hay puestos: crea el primero",
@@ -3710,7 +3714,17 @@
       "title": "Mis equipos",
       "turnsLine": "{{turns}} turnos·{{runs}} ejecuciones"
     },
-    "sourceBlueprint": "Blueprint de origen"
+    "sourceBlueprint": "Blueprint de origen",
+    "promote": {
+      "title": "Promover «{{name}}» a documento de agente",
+      "body": "El estado de configuración actual del equipo se bifurca en un borrador de documento de agente del dominio de suministro (se edita en el Studio).",
+      "forked": "Se lleva: presets / configuración / skills",
+      "notForked": "No se lleva: memoria / historial de sesiones",
+      "action": "Promover",
+      "ok": "Borrador creado",
+      "notConfigured": "El canal de promoción del dominio de suministro no está configurado en este despliegue: no se creó ningún borrador",
+      "noOrigin": "Este equipo no tiene origen de plantilla, así que no hay estado de configuración que promover"
+    }
   },
   "facetCurate": {
     "title": "Operación de contenido",
