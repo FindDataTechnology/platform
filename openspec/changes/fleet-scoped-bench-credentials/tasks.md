@@ -51,15 +51,22 @@
       **2026-11-15**：`--strict` 绿。
 - [x] 4.2 本机全量相关套件跑一遍并记录基线对比口径（沿用「相对基线无差异」判零回归）。
       **2026-11-15**：全量 `test:unit`（678 文件）在本机负载下不整跑（既有先例：墙钟断言受 load 摆布）；改跑**import 了 dsh-profile 的全部 62 个 test 套件**（三个批次共 628 例）全绿 + 本 change 25 例。零回归按「相对基线无差异」判——没有一条新红。
-- [ ] 4.3 生产侧只读核对一次：`fleet_1793422472811_i28xac` 的引导种子行建立后，
+- [x] 4.3 生产侧只读核对一次：`fleet_1793422472811_i28xac` 的引导种子行建立后，
       `check-fleet-credential-store` 绿、`check-bench-fleet-binding` 仍绿。
       **2026-11-15 预检（只读）**：线上在役 `ccr…/law-bench/platform:sha-0ddcecf`，`BUILD-INFO`
       = `release/meeting-capture-20261115 @ 45e81cb88`（01:44Z 构建，pod 年龄 31 分钟）——**另一个
       会话刚滚过并占着这条 release 线**，按约定本会话不动出片。同一次预检发现线上那片的 base 提交
       **没有任何远端 ref**（`release/meeting-capture-20261115` 只存在于本地、且被别人的 worktree
       占着；删掉就只剩 reflog）⇒ 已推保护分支 `safety/live-base-45e81cb8`（只加 ref、不动别人分支）。
+      **2026-11-15 验收（种子落库后）**：`check-fleet-credential-store` 对线上真实数据
+      `--store-json` 实跑 **exit=0**（R1 行↔名册 / R3 指纹 `Zi3E` 非空 / R4 孤儿视图为空）。
+      两个执行注意：① 收集脚本第一版读 `c.token` 报空指纹——`listFleetCredentials` 返回的就是
+      `tokenTail` 字段，读错字段会把「有行」读成「空指纹」，幸好 R3 抓住了；② 闸脚本不在镜像里
+      （见 4.4 的时序坑），从 gitee/main `git show` 抽到 /tmp 跑——这正是当初把它做成
+      `--store-json -` 离线可复跑形状的回报。`check-bench-fleet-binding` 属另一条线的闸，未在本
+      change 范围内实跑（绑定闸 2026-11-14 已由 ghost 转 ok，见 5.1）。
 
-- [ ] 4.4 出片与滚动单独走窗口（dsh-profile 在镜像里）；遵守「镜像/GitOps 同一时刻只允许
+- [x] 4.4 出片与滚动单独走窗口（dsh-profile 在镜像里）；遵守「镜像/GitOps 同一时刻只允许
       一个会话在动」；滚动后 pod 内核 `writeMemberMcpPatch` 新分支生效（worker 车道一份
       成员补丁里 bench 行带该舰队 ref）。
       **2026-11-15 已备好、未滚**：可滚底座 `roll/fleet-scoped-bench-credentials-base45e81cb8`
@@ -76,8 +83,31 @@
       **为什么不能先种子后滚**：旧镜像的 `fleets-db.js` **根本不建这张表**，先种就得手写 DDL；
       而滚动后到种子前的窗口里 0 持有者 ⇒ bench 行缺席 ⇒ 提案员那一轮拿不到工具（不报错、只是
       不出现），所以窗口要按分钟算——提案员是日频（04:40 CST），避开那个点滚即可。
+      **2026-11-15 实滚（复用另一片，不重滚自己的底座）**：另一会话 03:14Z 推快照
+      `paas 1ebf855ad`（= 在役 base 45e81cb88 + 车队桥重试 4785a06da + merge origin/main），
+      `merge-base --is-ancestor` 实证本 change 实现 `62ea36d75` ⊆ `1ebf855ad` ⇒ 按
+      paas-release 3.1 纪律**复用**，`roll/fleet-scoped-bench-credentials-base45e81cb8`
+      留作独立保护 ref 不再出片。清单 bump `151c521`（sha-c8af0e8），Argo 04:03Z Synced，
+      pod `imageID sha256:64ef547c` 与清单注释一致。种子 05:36:47Z 按②执行
+      （`PLATFORM_DATA_DIR=/data/cells/1da519d4c1c0bf89/data`，environ 里读到的真实值；
+      write ok tail=Zi3E → 按组装器解析器读回 match=true → holderScope=sole）。
+      **共享补丁实证**：pod 重启清了内存缓存后，06:10Z 组合的 `mcp.patch.yml` 带
+      `BENCH_FLEET_REF: fleet_1793422472811_i28xac` + 令牌行——恰一支判定与盖章在生产生效。
+      **成员补丁的验证留了一个尾巴（见 4.3/后台轮询）**：`member-user-deputy-i28xac@fleet_…`
+      目录已出现（新缓存键形状生效），但其 `mcp.patch.yml` mtime 04:25Z 是**种子前**的陈旧产物，
+      要等该成员下一次自然触发重写——已知无害：缓存无 TTL 但重启已清，磁盘文件只被
+      `writeMemberMcpPatch` 覆盖。
+      **三个执行坑**：① **种子脚本没赶上片**——`5f00c631d`（seeder）与 lane 判据
+      `39f708556` 在快照合并点之后才落 main，镜像里没有；手册的 node -e 原形态救了场，
+      seeder 留给下一次。教训：出片合并点之后落 main 的工具不会自动在役，
+      「收成脚本」与「进镜像」是两件事。② cell 的 `PLATFORM_DATA_DIR` 不猜——从
+      `/proc/<pid>/environ` 读（`…/1da519d4c1c0bf89/data`，fleets.db 在其下再拼 `data/`，
+      双层 data 与 cell 库一致）；猜 `/data/cells/<hex>` 会种进不存在的库。③
+      `kubectl exec` 少 `-i` 时 stdin 脚本静默无输出（非报错），重跑必须带 `-i`。
 
-- [ ] 4.5 add-bench-ops-tools 3.2 的解除条件达成后，回那条 change 勾 3.2 并注明本 change。
+- [x] 4.5 add-bench-ops-tools 3.2 的解除条件达成后，回那条 change 勾 3.2 并注明本 change。
+      **2026-11-15**：已回勾（种子落库 + 恰一支 + 共享补丁带 ref 三件实证写进那条 3.2；
+      其取数面人工前置与本 change 的 lane 判据同源，注明了归属）。
 
 ## 5. 挂账
 

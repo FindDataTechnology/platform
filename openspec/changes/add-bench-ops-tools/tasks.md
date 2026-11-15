@@ -34,7 +34,13 @@
 - [x] 3.1 `mcp.example.json` 加 `bench-ops` 条目：`server/bench-ops-mcp.js` +
       `envRefs: [BENCH_URL, BENCH_FLEET_TOKEN, BENCH_PROPOSAL_DOMAIN]`，`comment` 说明为什么必须走 refs
       （dsh 擦除形似凭据的环境名）**以及为什么不是 `BENCH_CONSUMER_TOKEN`**（见 1.5）。
-- [ ] 3.2 真正启用前确认目标舰队确实在被派单（工具面是能力授予）；未确认前只留条目，不挂进生产 pack。
+- [x] 3.2 真正启用前确认目标舰队确实在被派单（工具面是能力授予）；未确认前只留条目，不挂进生产 pack。
+      **2026-11-15 解除（由 fleet-scoped-bench-credentials 4.4/4.5 达成）**：目标舰队
+      `fleet_1793422472811_i28xac` 的 bench 凭据种子已落库（恰一支持有者 `sole`）、
+      在役镜像 sha-c8af0e8（含 62ea36d75）已在产、共享补丁 `mcp.patch.yml` 已带
+      `BENCH_FLEET_REF: fleet_1793422472811_i28xac`——工具面随下一次成员补丁组合出现，
+      派单链上的提案员工具不再是缺席态。取数面（wire-customer 凭据）仍是人工前置：
+      `check-bench-fleet-lane` R2 继续点名，重授权后自动转绿。
       **2026-11-14 查实：拦路的不是「在不在派单」，是「一枚凭据服务几个舰队」。** 生产 `platform.yaml`
       的 mcp 行若照 `bench-proposal` 的写法加 `BENCH_FLEET_TOKEN`，它是**平台进程级**环境变量
       （`dsh-profile.js` 的 `envRefs` 解析是 `scopedEnv?.[ref] ?? process.env[ref]`，而 `scopedEnv`
