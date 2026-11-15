@@ -749,8 +749,11 @@ test("leaked header: a run whose turn finished but never settled is closed by th
 // (lastRun stamped), so the boot downtime pass never sees the gap. The sweep
 // settles the leaked run and hands the decision to makeUpInterruptedBeat —
 // same tolerance rule, same engine fire path.
-async function cadenceTask(memberId) {
-  const rec = await cron.addJob({ cron: "*/5 * * * *", prompt: "p", preset: `p-${memberId}`, sessionTitle: "t", sourceTag: { fleetId: "f_run", memberId } });
+// 节拍取日频：补跑判据里多了一条「下一个槽位马上就到就别补」（superseded，
+// 2026-11-15 生产实证：补跑与常规轮只隔 261 秒）。`*/5` 那种五分钟节拍按设计
+// 一律 superseded，用它当夹具就测不到 makeup 这条路了——那条规则另有用例钉住。
+async function cadenceTask(memberId, { cron: expr = "30 9 * * 1-5" } = {}) {
+  const rec = await cron.addJob({ cron: expr, prompt: "p", preset: `p-${memberId}`, sessionTitle: "t", sourceTag: { fleetId: "f_run", memberId } });
   // The live record — addJob's return is a clientShape copy, and lastRun must
   // land on the record the decision actually reads.
   const live = engine.getRecord(rec.id);
@@ -800,6 +803,15 @@ test("interrupted cron run outside tolerance → honest no-makeup verdict", asyn
   });
   sweeper.sweepOpenRuns({ now: Date.now(), graceMs: 0 });
   assert.equal(task.catchUpPending, undefined, "no makeup past the tolerance window");
+});
+
+test("makeup decision: 高频节拍的下一个槽位就在眼前 ⇒ superseded，不补", async () => {
+  // 五分钟一轮的岗位，补跑只会与下一轮撞在同一分钟窗口上（规格要「不因滚版丢
+  // 节拍」，而这里的节拍本来就不会丢）。
+  fixtureFleet(fleetDb, { members: [member("m_fast")] });
+  const task = await cadenceTask("m_fast", { cron: "*/5 * * * *" });
+  assert.equal(cron.makeUpInterruptedBeat({ fleetId: "f_run", memberId: "m_fast" }), "superseded");
+  assert.equal(task.catchUpPending, undefined, "superseded 不打补跑标记");
 });
 
 test("makeup decision: no task / paused / kill-switch verdicts", async () => {

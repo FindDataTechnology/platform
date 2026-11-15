@@ -26,6 +26,14 @@
 - **WHEN** 挂起请求对应的岗位已暂停、或不存在、或其节拍已超出容差窗
 - **THEN** 载入后裁决 SHALL 分别给出 no-task / no-task / outside-tolerance，SHALL NOT 补拍
 
+#### Scenario: 下一个槽位马上就到时不补拍
+
+- **WHEN** 挂起项对应的岗位存在、未暂停、节拍在容差窗内，但它的**下一个计划槽位**距现在不足一次补跑的时长（缺省 10 分钟，`PLATFORM_CRON_MAKEUP_SUPERSEDE_MIN` 可调）
+- **THEN** 裁决 SHALL 给出 superseded 且 SHALL NOT 触发补跑、SHALL NOT 打补跑标记（补出来的那一轮会当场被即将到来的常规轮覆盖，只多花一份预算）
+
+2026-11-15 实证：`m_1792910486604_bbkafz` 的补跑 12:13:07 起跑、常规轮 12:17:28 起跑，
+同一岗位 261 秒内跑两遍，补跑报告当场被下一轮覆盖。
+
 #### Scenario: 重复 drain 不重复补拍
 
 - **WHEN** 同一批挂起项被裁决过一次后再次 drain
