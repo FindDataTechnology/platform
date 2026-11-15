@@ -608,8 +608,13 @@ jobs:
           mkdir -p shards
           for i in 1 2 3 4; do
             [ -s "shards/e2e-shard-$i.json" ] && continue
-            eid=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" \
-              --jq ".jobs[] | select(.name == \"e2e (shard $i/4)\") | .databaseId" | head -1)
+            # `gh api --jq` runs over the RAW REST body where the field is
+            # `id` — `.databaseId` only exists in `gh run view`'s normalised
+            # output and resolves to nothing here (run 43686746382: all four
+            # lookups came back empty; run 43684958536 got the literal string
+            # "null" and fetched /jobs/null/logs → 403).
+            eid=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
+              --jq ".jobs[] | select(.name == \"e2e (shard $i/4)\") | .id" | head -1)
             if [ -z "$eid" ]; then
               echo "::warning::no job named 'e2e (shard $i/4)' found for the summary fallback"
               continue
