@@ -1,0 +1,15 @@
+# Throwaway 15-second probe: is the account artifact quota unblocked yet?
+# Usage is recalculated every 6-12 hours after cleanup, so the honest way to
+# know is to try uploading one byte. NOT a test lane.
+on: [push, workflow_dispatch]
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: echo probe > probe.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: quota-probe-${{ github.run_id }}
+          path: probe.txt
+          retention-days: 1
