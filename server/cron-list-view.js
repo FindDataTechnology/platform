@@ -21,12 +21,33 @@ export const CRON_LIST_LIMIT = 30;
 export const CRON_LIST_MAX = 200;
 export const CRON_SCOPES = ["user", "fleet", "all"];
 
+import { HISTORY_KIND, classifyHistoryEntry } from "./history-kinds.js";
+
 export function isFleetTask(job) {
   return Boolean(job?.sourceTag?.fleetId);
 }
 
-export function shapeCronList(jobs = [], { scope = "user", limit = null, offset = 0 } = {}) {
-  const all = Array.isArray(jobs) ? jobs : [];
+// What the LAST history row actually says, in the caller's vocabulary.
+//
+// The list used to print `last: ${row.success ? "ok" : "failed: …"}` — a two-way
+// split over a field with three lawful shapes. `{success:null, missed:N}` means
+// "the schedule came due and nothing ever ran"; it rendered as `failed: ?`, and
+// so did a calibration note. That is the exact misread `server/history-kinds.js`
+// was written to end (its header measures a 89.7% false-failure rate from it),
+// resurfacing on the MCP surface — where an agent reads it and goes hunting for
+// a fault that does not exist. Dispatch on the kind; never on the shape.
+export function lastOutcomeLabel(row) {
+  const kind = classifyHistoryEntry(row);
+  if (!row || kind === HISTORY_KIND.META || kind === HISTORY_KIND.QUEUED_UPGRADE) return null;
+  if (kind === HISTORY_KIND.MISSED) {
+    const n = Number(row.missed) || 0;
+    return n > 0 ? `missed ×${n} (due, never started)` : "missed (due, never started)";
+  }
+  if (kind === HISTORY_KIND.SUPERSEDED) return "superseded by a newer round";
+  return row.success === true ? "ok" : `failed: ${row.error || "?"}`;
+}
+
+export function shapeCronList(jobs = [], { scope = "user", limit = null, offset = 0 } = {}) {  const all = Array.isArray(jobs) ? jobs : [];
   const fleet = all.filter(isFleetTask);
   const user = all.filter((j) => !isFleetTask(j));
   const pool = scope === "fleet" ? fleet : scope === "all" ? all : user;

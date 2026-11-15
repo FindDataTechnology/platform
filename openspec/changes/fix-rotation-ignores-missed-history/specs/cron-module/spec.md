@@ -40,3 +40,39 @@
 
 - **WHEN** 任务的 `trigger` 不是 `schedule`
 - **THEN** SHALL NOT 因上述任何条件换会话（原语义不变）
+
+### Requirement: 任务列表的「上次结果」按历史行类型表述
+
+`cron_list` 一类读面在表述任务的「上次结果」时 SHALL 按 `history[]` 末行的**类型**分流，SHALL NOT 用 `success` 的真假二分：
+
+- 末行为 `missed`（到期没跑）SHALL 表述为「到期未执行」并带出累计次数（`missed` 字段），SHALL NOT 表述为失败；
+- 末行为 `meta` / `queued-upgrade`（元数据留痕）SHALL 表述为**无执行**（中性），SHALL NOT 表述为失败；
+- 末行为 `superseded` SHALL 表述为「被新一轮顶替」；
+- 末行为 `execution` 时按 `success` 表述：成功为 ok，失败带出 `error` 文本；
+- 无 `history` SHALL 表述为「从未运行」；
+- 旧数据无 `kind` 时 SHALL 走与写入方同一套形状回退分类（`classifyHistoryEntry`），SHALL NOT 在调用方另写一套判断。
+
+该表述 SHALL 由读面模块（而非 MCP 传输层）提供纯函数实现，使它可以被单测直接驱动。
+
+#### Scenario: 到期没跑的任务不显示成失败
+
+- **WHEN** 某任务末行是 `{kind:"missed", success:null, missed:8}`
+- **THEN** 列表 SHALL 显示「到期未执行 ×8」一类的表述
+- **AND** SHALL NOT 显示 `failed:` 前缀
+
+#### Scenario: 元数据留痕不显示成失败
+
+- **WHEN** 某任务末行是 `{kind:"meta", success:null, note:"…"}`
+- **THEN** 列表 SHALL 显示中性表述或明确说明尚无执行
+- **AND** SHALL NOT 显示 `failed:` 前缀
+
+#### Scenario: 真失败仍带出原因
+
+- **WHEN** 某任务末行是 `{kind:"execution", state:"failed", success:false, error:"502 upstream"}`
+- **THEN** 列表 SHALL 显示失败并带出该 `error` 文本
+
+#### Scenario: 存量行没有 kind 时与写入方同口径
+
+- **WHEN** 末行缺少 `kind`，形如 `{success:null, missed:3}`
+- **THEN** 分类 SHALL 与 `classifyHistoryEntry` 逐字一致（`missed`）
+- **AND** 表述 SHALL 与带 `kind` 的新行相同

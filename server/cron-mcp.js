@@ -19,7 +19,7 @@ import {
   CallToolRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 import { fetchWithTimeout } from "../lib/fetch-with-timeout.js";
-import { shapeCronList, CRON_LIST_LIMIT, CRON_LIST_MAX, CRON_SCOPES } from "./cron-list-view.js";
+import { shapeCronList, lastOutcomeLabel, CRON_LIST_LIMIT, CRON_LIST_MAX, CRON_SCOPES } from "./cron-list-view.js";
 
 // The stdio channel IS the protocol: stdout must carry JSON-RPC and nothing
 // else.
@@ -273,7 +273,11 @@ async function toolList(args = {}) {
             ? `${describeCron(j.cron)} (${tzLabel(j.tz)})`
             : `once at ${j.when}`;
         const cap = j.maxRuns != null ? ` (${j.runs ?? 0}/${j.maxRuns})` : "";
-        const last = j.history?.length ? (j.history.at(-1).success ? "ok" : `failed: ${j.history.at(-1).error || "?"}`) : "never run";
+        // Dispatch on the history row's KIND, not on whether `success` is truthy:
+        // `{success:null, missed:N}` is "due, never started", not a failure, and a
+        // calibration note is not a failure either. See lastOutcomeLabel.
+        const row = j.history?.length ? j.history.at(-1) : null;
+        const last = !row ? "never run" : (lastOutcomeLabel(row) ?? "(no execution yet)");
 
         let line = `- ${j.id} [${j.status}]${j.paused ? " (paused)" : ""}: ${schedule}${cap} — "${j.prompt.slice(0, 80)}" | last: ${last}`;
         

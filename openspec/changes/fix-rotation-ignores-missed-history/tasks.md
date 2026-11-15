@@ -19,6 +19,14 @@
 - [x] 3.5 `trigger !== "schedule"` ⇒ 三种条件都不轮换
 - [x] 3.6 红证：把 1.1 的 ③ 改回 `lastOutcome.success !== true`，3.1 与 3.4 必须转红
 
+## 3b. 同类第二处读方：列表「上次结果」按类型表述
+
+- [x] 3b.1 `server/cron-list-view.js` 新增导出 `lastOutcomeLabel(row)`：missed（带次数）/ meta·queued-upgrade（中性）/ superseded / execution（ok 或 failed+原因）/ 无行；旧数据走 `classifyHistoryEntry` 回退
+- [x] 3b.2 `server/cron-mcp.js` 的 `cron_list` 改用该纯函数（MCP 传输层不再自行判断）
+- [x] 3b.3 `scripts/test-cron-list-view.mjs` 补 6 条：missed×N / missed 0 / meta / superseded / 真失败与成功 / 存量无 kind / 空行
+- [x] 3b.4 红证：把 `lastOutcomeLabel` 改回 `success === true ? "ok" : "failed: …"`，4 条当场转红、真失败与成功两条不动
+- [x] 3b.5 全仓再扫同族写法（`success !== true` / `success === null` / `!h.success` / `success === false`）：除本处与分类器回退外无第三处；两处 delegation 只读 `tokens`/`time`
+
 ## 4. 验收
 
 - [x] 4.1 `openspec validate fix-rotation-ignores-missed-history --strict` 通过
