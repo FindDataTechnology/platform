@@ -209,6 +209,53 @@ export function v1FormatFindings(content) {
   return [{ error: V1_FORMAT_ERROR, entry: "content", code: "v1_format" }];
 }
 
+// ── 成员闭包段（complete-team-authoring-loop） ─────────────────────────────
+//
+// 今天的洞：pack-preset 成员的 presetId 必须命中同一包 agents[].id，但既有
+// 形状校验不查指向——装台链按 presetId 物化，查不到就把岗位标 degraded：
+// 岗位照建、名字照在、能力没了，且无任何报错（fleet-provisioner.js 实证）。
+// 唯一兜底是试跑的 post-materialized 断言，那时已铸已装。
+//
+// 只判自引用（packId 字面量为 {{PACK_ID}} / {{PACK_ID:self}}）：那时 presetId
+// 与 content.agents[].id 同属一个命名空间，静态可判，判错就是真错。跨包
+// {{PACK_ID:<name>}} 的 ID 空间在市场里，铸造期 buildCastManifest 才解析——
+// 在校验期要求命中等于把「市场此刻可达」变成草稿能否保存的前提（facet 宿主
+// 根本没有市场快照，一次网络抖动就是一条假红）。参数占位 ${param} 同理，
+// 取值在实化期才定。两处如实豁免。
+const SELF_PACK_REF_RE = /^\{\{PACK_ID(?::self)?\}\}$/;
+const PARAM_PLACEHOLDER_RE = /\$\{[a-zA-Z][a-zA-Z0-9_]{0,31}\}/;
+
+export function memberClosureFindings(content) {
+  const members = content?.fleet?.members;
+  if (!Array.isArray(members) || members.length === 0) return [];
+  // manifest 段已把 agents 形状判过；这里只借它的 id 集合做指向核对。
+  const agentIds = new Set(
+    (Array.isArray(content?.agents) ? content.agents : [])
+      .map((a) => (typeof a?.id === "string" ? a.id : null))
+      .filter(Boolean),
+  );
+  const findings = [];
+  members.forEach((m, i) => {
+    const target = m?.target;
+    if (!target || typeof target !== "object") return;
+    if (target.kind !== "pack-preset") return;
+    const packId = target.packId;
+    const presetId = target.presetId;
+    // 形状段（parseFleetTemplate）已报缺字段的，这里不重复报。
+    if (typeof packId !== "string" || typeof presetId !== "string" || !presetId.trim()) return;
+    if (!SELF_PACK_REF_RE.test(packId.trim())) return;
+    if (PARAM_PLACEHOLDER_RE.test(presetId) || PARAM_PLACEHOLDER_RE.test(packId)) return;
+    if (agentIds.has(presetId)) return;
+    const ref = typeof m?.ref === "string" && m.ref.trim() ? m.ref : `members[${i}]`;
+    findings.push({
+      error: `member '${ref}' points at preset '${presetId}', which this blueprint's agents do not declare — the post would install with no persona (degraded, silent)`,
+      entry: `fleet.members[${i}].target.presetId`,
+      code: "fleet_preset_unresolved",
+    });
+  });
+  return findings;
+}
+
 // ── Manifest 组装与全链校验 ────────────────────────────────────────────────
 
 export const MACHINE_ASSERTION_KINDS = ["post-materialized", "first-round-fired", "report-landed", "escalate-bounded"];
@@ -312,7 +359,7 @@ export function validateBlueprint(content, { resolveLibrary = null } = {}) {
     return {
       ok: false,
       errors: v1,
-      findings: { v1, shape: [], knowledge: [], acceptance: [], fleet: [], manifest: [], toolFace: [], toolClosure: [] },
+      findings: { v1, shape: [], knowledge: [], acceptance: [], fleet: [], manifest: [], toolFace: [], toolClosure: [], memberClosure: [] },
       manifestPreview,
     };
   }
@@ -330,14 +377,18 @@ export function validateBlueprint(content, { resolveLibrary = null } = {}) {
   const manifest = validatePackManifest(manifestPreview);
   const toolFace = toolFaceErrors(manifestPreview);
   const toolClosure = toolClosureErrors(manifestPreview);
+  // 成员闭包（complete-team-authoring-loop）：自引用成员的 presetId 必须
+  // 命中本包 agents[].id——这是「装上去静默缺岗」唯一能在铸造前判红的地方。
+  // agent 型文档没有 fleet 段，本段自然空跑。
+  const memberClosure = memberClosureFindings(content);
   // 5.1 收口：任何来源的 finding 都必须带稳定 code——publish-tool-gate 等
   // 未逐点补码的段在此兜底派生（原文逐字不动，code 附加）。
   const withCode = (list) => list.map((e) => (e && typeof e === "object" && !e.code ? { ...e, code: deriveCode(e.error) } : e));
-  const errors = withCode([...shape, ...knowledge, ...judgeModel, ...acceptance, ...fleet, ...manifest, ...toolFace, ...toolClosure]);
+  const errors = withCode([...shape, ...knowledge, ...judgeModel, ...acceptance, ...fleet, ...manifest, ...toolFace, ...toolClosure, ...memberClosure]);
   return {
     ok: errors.length === 0,
     errors,
-    findings: { v1: [], shape: withCode(shape), knowledge: withCode(knowledge), judgeModel: withCode(judgeModel), acceptance: withCode(acceptance), fleet: withCode(fleet), manifest, toolFace: withCode(toolFace), toolClosure: withCode(toolClosure) },
+    findings: { v1: [], shape: withCode(shape), knowledge: withCode(knowledge), judgeModel: withCode(judgeModel), acceptance: withCode(acceptance), fleet: withCode(fleet), manifest, toolFace: withCode(toolFace), toolClosure: withCode(toolClosure), memberClosure: withCode(memberClosure) },
     manifestPreview,
   };
 }

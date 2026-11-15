@@ -2739,6 +2739,7 @@
       "fleet_member_needs_target": "成员需声明目标（target）",
       "fleet_target_kind_invalid": "目标类型不在允许集内",
       "fleet_tool_target_shape": "工具型目标须为 server::tool 形态",
+      "fleet_preset_unresolved": "岗位指向的智能体不在本包内——成员指向的 presetId 必须命中本文档声明的智能体，否则装机后该岗位会静默缺岗",
       "handoff_cycle": "成员父子关系成环",
       "handoff_unknown_parent": "成员的父级引用了不存在的成员"
     }
