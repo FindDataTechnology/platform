@@ -27,6 +27,13 @@
 - [x] 3b.4 红证：把 `lastOutcomeLabel` 改回 `success === true ? "ok" : "failed: …"`，4 条当场转红、真失败与成功两条不动
 - [x] 3b.5 全仓再扫同族写法（`success !== true` / `success === null` / `!h.success` / `success === false`）：除本处与分类器回退外无第三处；两处 delegation 只读 `tokens`/`time`
 
+## 3c. 同类第三处读方（反方向）：派生报告别造假成功
+
+- [x] 3c.1 `server/fleet-reports.js` 的 `derivedReportFromTask`：末行必须 `classifyHistoryEntry === execution` 才产报告；`ok` 改 `success === true`（原 `success !== false` 把 missed 读成成功）
+- [x] 3c.2 量了存量：4,103 条无 `kind` 行里 2,316 带执行态 `state`，**0 条**「有布尔 success 却无 state」⇒ 分类器回退覆盖 100% 真实旧行；夹具补 `state`（原夹具那种形状production 产不出来）
+- [x] 3c.3 `scripts/test-fleet-report-lane.mjs` +4 断言：missed（新/旧的两种形状）/ meta / superseded 都不产报告
+- [x] 3c.4 红证：改回 `success !== false`，该用例当场转红；恢复后 56/56
+
 ## 4. 验收
 
 - [x] 4.1 `openspec validate fix-rotation-ignores-missed-history --strict` 通过

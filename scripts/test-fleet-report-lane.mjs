@@ -411,7 +411,10 @@ test("derivedReportFromTask: a2a fires only, text or failure become the summary"
     sourceTag: { fleetId: "f", memberId: "m" },
     targetType: "a2a",
     sessionId: "cron-x",
-    history: [{ time: "2026-10-23T00:00:00.000Z", success: true, text: "外部服务答复正文" }],
+    // A finished round always carries its execution state (measured on the live
+  // store: 0 of 4,103 pre-`kind` rows have a boolean `success` without one), so
+  // a fixture without `state` is not a shape production can produce.
+  history: [{ time: "2026-10-23T00:00:00.000Z", state: "done", success: true, text: "外部服务答复正文" }],
   };
   const derived = derivedReportFromTask(task, { now: 1 });
   assert.equal(derived.source, "derived");
@@ -420,10 +423,28 @@ test("derivedReportFromTask: a2a fires only, text or failure become the summary"
 
   const failed = derivedReportFromTask({
     ...task,
-    history: [{ time: "2026-10-23T00:00:00.000Z", success: false, error: "502" }],
+    history: [{ time: "2026-10-23T00:00:00.000Z", state: "failed", success: false, error: "502" }],
   }, { now: 1 });
   assert.match(failed.summary, /执行失败/);
   assert.deepEqual(failed.blockers, ["502"]);
+
+  // A row that says "due, never started" is not a finished fire: it must NOT
+  // become a derived report saying the round completed (that fabricated a
+  // success row with no blockers into the fleet report lane).
+  const missed = derivedReportFromTask({
+    ...task,
+    history: [{ kind: "missed", time: "2026-11-15T01:00:00.000Z", success: null, missed: 3 }],
+  }, { now: 1 });
+  assert.equal(missed, null, "a missed row is not a finished fire");
+  assert.equal(derivedReportFromTask({
+    ...task, history: [{ success: null, missed: 1, time: "2026-11-15T01:00:00.000Z" }],
+  }, { now: 1 }), null, "pre-kind missed rows classify by shape, same result");
+  assert.equal(derivedReportFromTask({
+    ...task, history: [{ kind: "meta", time: "2026-11-15T00:00:00.000Z", success: null, note: "calibration" }],
+  }, { now: 1 }), null, "a calibration note is not a finished fire");
+  assert.equal(derivedReportFromTask({
+    ...task, history: [{ kind: "superseded", time: "2026-11-15T00:00:00.000Z", success: false, supersededBy: "x" }],
+  }, { now: 1 }), null, "a superseded round is not a finished fire");
 
   assert.equal(derivedReportFromTask({ ...task, targetType: "persona" }), null);
   assert.equal(derivedReportFromTask({ ...task, sourceTag: null }), null);

@@ -76,3 +76,29 @@
 - **WHEN** 末行缺少 `kind`，形如 `{success:null, missed:3}`
 - **THEN** 分类 SHALL 与 `classifyHistoryEntry` 逐字一致（`missed`）
 - **AND** 表述 SHALL 与带 `kind` 的新行相同
+
+### Requirement: 派生报告只在真跑过的回合上产生
+
+由任务历史派生的报告行（a2a 舰队回合的 derived 摘要）SHALL 只对 `history[]` 末行为 `execution`（真跑过的回合）生成，且成功与否 SHALL 按 `success === true` 判定：
+
+- 末行为 `missed`（到期没跑）SHALL NOT 生成派生报告——一轮都没开始，没有「回合完成」可言；
+- 末行为 `meta` / `queued-upgrade` / `superseded` SHALL NOT 生成派生报告（它们都不是已收尾的回合）；
+- 判定 SHALL 走写入方同一套分类（`classifyHistoryEntry`），SHALL NOT 用 `success !== false` 之类把「没有 success」读成成功。
+
+理由：`success !== false` 会把 `{success:null, missed:N}` 读成**成功**，于是车队报告车道里出现一条「回合完成（无文本产出）」、blockers 为空的**假成功**——比标签错更重，因为它进入报告面并被下游当作结论。
+
+#### Scenario: 到期没跑不产出「回合完成」
+
+- **WHEN** 某 a2a 舰队任务末行为 `{kind:"missed", time:"…", success:null, missed:3}`
+- **THEN** 派生报告 SHALL 不生成（返回空）
+- **AND** SHALL NOT 出现 summary「回合完成」或空的 blockers
+
+#### Scenario: 校准留痕与被顶替同样不产出报告
+
+- **WHEN** 末行为 `{kind:"meta", success:null, note:"…"}` 或 `{kind:"superseded", success:false, supersededBy:"…"}`
+- **THEN** 派生报告 SHALL 不生成
+
+#### Scenario: 真失败的回合仍产出带 blockers 的报告
+
+- **WHEN** 末行为 `{kind:"execution", state:"failed", success:false, error:"502"}`
+- **THEN** 派生报告 SHALL 生成，summary 指明执行失败且 blockers 含该 error 文本

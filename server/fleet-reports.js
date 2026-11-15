@@ -10,6 +10,7 @@
 // and server/fleet-mcp.js.
 
 import { resolveModelChain, resolveAgentEffort, pickBudgetFallback } from "./fleet-model.js";
+import { HISTORY_KIND, classifyHistoryEntry } from "./history-kinds.js";
 import { isPersonaBackedTargetKind } from "./routes/fleets-db.js";
 
 const SUMMARY_MAX = 4000;
@@ -462,7 +463,15 @@ export function derivedReportFromTask(task, { now = Date.now() } = {}) {
   if (!task?.sourceTag?.fleetId || task.targetType !== "a2a") return null;
   const last = Array.isArray(task.history) ? task.history[task.history.length - 1] : null;
   if (!last || last.time == null) return null;
-  const ok = last.success !== false;
+  // Only a row that says a round actually RAN can become a derived report.
+  // `last.success !== false` read the absence of `success` as success, so a
+  // `missed` row ("the schedule came due and nothing ever started") produced a
+  // report saying "回合完成（无文本产出）" with no blockers — a fabricated success
+  // in the fleet report lane, not just a mislabel. Meta/superseded rows are not
+  // finished fires either (this function's contract), and the writer already
+  // declares the kind — dispatch on it instead of guessing from the shape.
+  if (classifyHistoryEntry(last) !== HISTORY_KIND.EXECUTION) return null;
+  const ok = last.success === true;
   const text = typeof last.text === "string" && last.text.trim() ? last.text.trim() : "";
   const summary = ok
     ? text.slice(0, SUMMARY_MAX) || "回合完成（无文本产出）"
