@@ -597,11 +597,11 @@ jobs:
 
       # Re-materialise any shard report that never made it into the artifact
       # store (storage-full window, run 43681090511): each shard mirrors its
-      # JSON into its own step summary between sentinels; the summary of job
+      # JSON into its own job log between sentinels; the log of job
       # `e2e (shard N/4)` is fetched via the API and the payload extracted.
       # A MISSING sentinel is left in place — the gate below names it exactly
       # like a missing report, so the completeness rule is unchanged.
-      - name: Recover shard reports from step summaries (quota-proof fallback)
+      - name: Recover shard reports from job logs (quota-proof fallback)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -623,9 +623,19 @@ jobs:
               echo "::warning::shard $i job log could not be fetched (empty response — token permissions or transient API failure)"
               continue
             fi
-            if grep -q "<<<E2E-SHARD-$i-BEGIN>>>" "summary-$i.txt"; then
-              sed -n "/<<<E2E-SHARD-$i-BEGIN>>>/,/^<<<END-E2E-SHARD-$i-END>>>/p" "summary-$i.txt" \
-                | sed '1d;$d' > "shards/e2e-shard-$i.json"
+            # Logs API prefixes every line with "<UTC ts>Z ", and the step also
+            # echoes its own script (quoted sentinels) into the log — so both
+            # range markers are anchored to end-of-line after a space (matches
+            # real output only, never the echo: unanchored BEGIN started the
+            # range at the echoed command and `^`-anchored END never matched a
+            # timestamp-prefixed line), and the timestamp prefix is stripped
+            # before the JSON lands on disk. Verified against the real 660KB
+            # job log of run 43684958536: shard 1 → 165 expected / 25 skipped,
+            # gate reads it clean.
+            if grep -q " <<<E2E-SHARD-$i-BEGIN>>>$" "summary-$i.txt"; then
+              sed -n "/ <<<E2E-SHARD-$i-BEGIN>>>$/,/ <<<END-E2E-SHARD-$i-END>>>$/p" "summary-$i.txt" \
+                | sed '1d;$d' \
+                | sed -E 's/^[0-9-]+T[0-9:.]+Z //' > "shards/e2e-shard-$i.json"
               echo "recovered e2e-shard-$i.json from the job log ($(wc -c < shards/e2e-shard-$i.json) bytes)"
             else
               echo "::warning::shard $i left no report in either channel (artifact + job log) — the gate will name it"
