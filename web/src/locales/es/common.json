@@ -2458,6 +2458,7 @@
       "compactRoles": "Roles {{n}}",
       "compactTools": "Herramientas {{n}}",
       "compactToolsZero": "Sin herramientas",
+      "compactExternalSystems": "Sistemas externos {{n}}",
       "forkedFrom": "Bifurcado de {{packId}} v{{version}}"
     },
     "checklist": {

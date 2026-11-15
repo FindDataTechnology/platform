@@ -2458,6 +2458,7 @@
       "compactRoles": "角色 {{n}}",
       "compactTools": "工具 {{n}}",
       "compactToolsZero": "无工具",
+      "compactExternalSystems": "外部系统 {{n}}",
       "forkedFrom": "克隆自 {{packId}} v{{version}}"
     },
     "checklist": {

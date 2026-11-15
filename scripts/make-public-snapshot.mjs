@@ -169,7 +169,23 @@ function baseCommitOfTag(tag) {
   }
 }
 
-if (!process.env.SNAPSHOT_SKIP_LINEAGE_CHECK && !args.includes("--allow-lineage-regression")) {
+const LINEAGE_SKIP_SWITCH = process.env.SNAPSHOT_SKIP_LINEAGE_CHECK
+  ? "SNAPSHOT_SKIP_LINEAGE_CHECK"
+  : args.includes("--allow-lineage-regression")
+    ? "--allow-lineage-regression"
+    : null;
+if (LINEAGE_SKIP_SWITCH) {
+  // A skipped guard must not read like a passing one. Two facts, on purpose: which
+  // switch did it, and what therefore was NOT compared — `freshness ⊘ …` above is the
+  // same shape. (2026-11-15: ci.yml set SNAPSHOT_SKIP_LINE_CHECK, a name this block does
+  // not read, so the guard ran on a runner with no cluster, exited 2, and killed the job
+  // at 55 s on every run — see openspec/changes/bind-snapshot-skip-knobs.)
+  console.log(
+    `lineage   ⊘ 跳过：${LINEAGE_SKIP_SWITCH}=1 —— 不比对「线上在跑什么」\n` +
+      `            （调用方声明本切片不推送/不具判定条件；真出片请不带开关跑，或走 check-deploy-lineage）`,
+  );
+}
+if (!LINEAGE_SKIP_SWITCH) {
   const tag = argValue("--deployed-tag", null);
   const base = tag ? baseCommitOfTag(tag) : null;
   // The image tag names a commit in the SNAPSHOT repo, and this checkout is the

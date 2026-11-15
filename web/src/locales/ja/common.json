@@ -2458,6 +2458,7 @@
       "compactRoles": "役割 {{n}}",
       "compactTools": "ツール {{n}}",
       "compactToolsZero": "ツールなし",
+      "compactExternalSystems": "外部システム {{n}}",
       "forkedFrom": "{{packId}} v{{version}} からフォーク"
     },
     "checklist": {
