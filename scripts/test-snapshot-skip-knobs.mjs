@@ -33,13 +33,22 @@
 // nothing is UNDETERMINED (not a pass), and every failure names both sides plus the fix.
 
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const EXPORTER = "scripts/make-public-snapshot.mjs";
+
+// The exporter deletes itself from the tree it produces, so in the public snapshot (where
+// CI also runs) there is no definition side to compare against and this gate must say so
+// instead of dying on ENOENT. Same shape as test-snapshot-build-info.mjs — measured
+// 2026-11-15 by exporting a tree and running this gate inside it: ENOENT on
+// `dist-opensource/…/scripts/make-public-snapshot.mjs`.
+const NO_EXPORTER = existsSync(join(REPO_ROOT, EXPORTER))
+  ? false
+  : "the snapshot exporter is not in this tree (it deletes itself from its own output) — nothing to bind to";
 
 // The exporter is the definition side: names it mentions in prose/error text are not
 // "set sites", and scanning it for sets would make this gate compare a file with itself.
@@ -114,7 +123,7 @@ function loadSetSources() {
   return files;
 }
 
-test("every SNAPSHOT_SKIP_* a caller sets is one the exporter reads", () => {
+test("every SNAPSHOT_SKIP_* a caller sets is one the exporter reads", { skip: NO_EXPORTER }, () => {
   const exporter = readFileSync(join(REPO_ROOT, EXPORTER), "utf8");
   const readSet = readNames(exporter);
 
