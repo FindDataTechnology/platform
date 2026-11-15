@@ -29,3 +29,50 @@ export function liveSmokeEnabled() {
 //     ...
 //   });
 export { gotoChat, gotoDashboard, gotoDocuments, pinLocaleEn } from "./helpers.js";
+
+/**
+ * Log in through Logto against the deployed entry, and wait for the app shell.
+ *
+ * This lives here rather than in one spec file because two live specs need it
+ * now (the meeting lane and the client-entry lane), and a fragile fixture that
+ * exists twice drifts silently — one copy gets the retry-on-blank-page fix and
+ * the other keeps failing as if the product were broken.
+ *
+ * Logto's form is not always rendered: two fresh contexts signing in the same
+ * account within seconds can leave the click on a blank page (the identifier
+ * field never appears for 30s). That is a fixture fragility, not a product
+ * path, so it gets exactly one retry.
+ */
+export async function logtoSignIn(page, { identifier, password, baseUrl = LIVE_SERVICE_URL }) {
+  await page.goto(`${baseUrl}/`, { waitUntil: "domcontentloaded" });
+  const appOrigin = new URL(page.url()).origin;
+  const sso = page.getByTestId("sso-login");
+  await sso.waitFor({ state: "visible", timeout: 30_000 });
+  await sso.click();
+  const identifierInput = page.locator('input[name="identifier"]').first();
+  try {
+    await identifierInput.waitFor({ state: "visible", timeout: 20_000 });
+  } catch {
+    await page.goto(`${baseUrl}/`, { waitUntil: "domcontentloaded" });
+    await sso.waitFor({ state: "visible", timeout: 30_000 });
+    await sso.click();
+    await identifierInput.waitFor({ state: "visible", timeout: 30_000 });
+  }
+  for (const [field, value] of [["identifier", identifier], ["password", password]]) {
+    const input = page.locator(`input[name="${field}"]`).first();
+    await input.waitFor({ state: "visible", timeout: 30_000 });
+    await input.fill(value);
+    await page.locator('button[name="submit"]').first().click();
+  }
+  // The consent screen races the app shell: only one of them appears.
+  const status = page.getByTestId("status-text");
+  const consent = page.locator('button[name="submit"]').first();
+  await Promise.race([
+    status.waitFor({ state: "visible", timeout: 60_000 }),
+    consent.waitFor({ state: "visible", timeout: 60_000 }),
+  ]).catch(() => {});
+  if (new URL(page.url()).origin !== appOrigin) {
+    await consent.click({ timeout: 30_000 }).catch(() => {});
+  }
+  await status.waitFor({ state: "visible", timeout: 60_000 });
+}
