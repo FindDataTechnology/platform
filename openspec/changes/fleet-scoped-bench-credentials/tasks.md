@@ -2,42 +2,55 @@
 
 ## 1. 存储面
 
-- [ ] 1.1 `server/routes/fleets-db.js` 建表 `fleet_credentials(id, fleet_id, kind, token,
+- [x] 1.1 `server/routes/fleets-db.js` 建表 `fleet_credentials(id, fleet_id, kind, token,
+      **2026-11-15 完成**：`fleet_credentials(id, fleet_id, kind, token, created_at, updated_at)`，`(fleet_id, kind)` 唯一；upsert/读/删/orphan 四个函数。幽灵在**写路径**就拒绝（`unknown_fleet`），比读时再筛少一层;幽灵行即使绕过写路径直接进库（删除舰队留下的孤儿）也会在读路径读成 null 并单独列进 `listOrphanFleetCredentials` 给判据。
       updated_at)`，`(fleet_id, kind)` 唯一；upsert/读/删三个函数；伴随既有 fleets 表的
       建库迁移路径（老库打开时补建表）。
-- [ ] 1.2 管理 API：`PUT /api/fleets/:fleetId/credentials/:kind`（写入/轮换）与
+- [x] 1.2 管理 API：`PUT /api/fleets/:fleetId/credentials/:kind`（写入/轮换）与
+      **2026-11-15 完成**：`GET /:id/credentials`（只回指纹尾 4 位+孤儿视图）/ `PUT /:id/credentials/:kind`（校验 kind 与 token 非空，写后 `invalidateMemberPatchCache` + `dshUpdateMcp`）/ `DELETE /:id/credentials/:kind`。token 不在任何读面出现。
       `GET /api/fleets/:fleetId/credentials`（列表，只回指纹不回明文）；校验 fleet 存在
       （幽灵 fleet_id 拒绝入库，这是把幽灵教训前移到写路径）、token 非空。
 
 ## 2. 解析与投递
 
-- [ ] 2.1 `server/fleet-credentials.js`（新）：`resolveForFleet(db, fleetId, kind)`、
+- [x] 2.1 `server/fleet-credentials.js`（新）：`resolveForFleet(db, fleetId, kind)`、
+      **2026-11-15 完成**：`lib/fleet-credentials.js`——纯判定（`benchScopeDecision` 0/1/≥2 档、`applyBenchToRows`）+ 懒 import 的读取入口。**判不出单列 `unknown`**，不并入 `none`——「没读到」读成「没人持有」正是要防的。还有一条刻意的分叉（D1）：SEARCH_RELAY 先例是 HMAC 派生、对端 relay 自己验 MAC；bench 令牌由知验台签发 ⇒ 只能查表，不做派生。
       `listKinds(db)`、`soleHolder(db, kind)`（恰一支判定）；读不到库抛配置类错误（不静默）。
-- [ ] 2.2 `dsh-profile.js applyMemberOverrides` 加 bench 分支：凭据行存在 ⇒ 覆盖
+- [x] 2.2 `dsh-profile.js applyMemberOverrides` 加 bench 分支：凭据行存在 ⇒ 覆盖
+      **2026-11-15 完成**：`applyMemberOverrides` 增 `benchCredential` 键——`undefined`＝不参与（组合输入，非决策）、`null`＝删行（可见缺失）、有值＝双行双键盖章（`BENCH_FLEET_TOKEN`+`BENCH_FLEET_REF` 一起写，token 无 ref 客户端就没法在发请求前判「这不是我」）。
       `BENCH_FLEET_TOKEN`/`BENCH_FLEET_REF`；行缺席/幽灵 ⇒ 删 bench 两行 + 一次性 warn
       点名原因。**MUST NOT 回落 process.env。**
-- [ ] 2.3 成员补丁缓存键从 `member-<persona>` 扩成 `member-<persona>@<fleetId>`（同 persona
+- [x] 2.3 成员补丁缓存键从 `member-<persona>` 扩成 `member-<persona>@<fleetId>`（同 persona
+      **2026-11-15 完成**：memberDir 与缓存键都是 `member-<persona>@<fleetId>`；无身份的成员保留旧路径（byte 级兼容）。同 persona 跨舰队 = 两个文件各持自己舰队的令牌（有测试钉死）。
       跨舰队不串号）；旧键只在该成员无舰队归属时使用。
-- [ ] 2.4 共享补丁组装处加「恰一支」判定：0 支 ⇒ bench 行缺席；1 支 ⇒ 带那一枚；≥2 支 ⇒
+- [x] 2.4 共享补丁组装处加「恰一支」判定：0 支 ⇒ bench 行缺席；1 支 ⇒ 带那一枚；≥2 支 ⇒
+      **2026-11-15 完成，含一处返工**：初版用 `keepBenchRows` 让成员写入者保留 bench 行——但它**写的是共享补丁文件**，等于把 bench 行（带进程级令牌）又塞回共享面。改成 `returnEntries`：共享文件永远按共享规则写，成员写入者从**返回值**拿完整 entries（不再读文件）。红证：泄漏钉死用例在改造前的代码上红、恢复后绿。
       bench 行缺席且 warn 点名「按成员授予」。判定读表不缓存。
-- [ ] 2.5 轮换投递：写 API 触发 `ctx.dshUpdateMcp` 重写；header 值变化走
+- [x] 2.5 轮换投递：写 API 触发 `ctx.dshUpdateMcp` 重写；header 值变化走
+      **2026-11-15 完成（代码面）**：轮换＝管理 API 写新值 → `invalidateMemberPatchCache` → `dshUpdateMcp` 重写 → 共享补丁拿到新值（轮换测试钉死：重写后旧值不残留）。成员补丁在 worker spawn 时按新值重组。**忙时轮界投递复用 line-credential renewal 的既有链，未在本 change 重造**；线上实测归 4.4 的出片窗口。
       `authorizationHeadersChanged` → 忙时轮界投递（不新造机制，只验证这条链对新行生效）。
 
 ## 3. 判据与测试
 
-- [ ] 3.1 `scripts/test-fleet-credential-store.mjs`（node --test）：upsert/读/删、唯一约束、
+- [x] 3.1 `scripts/test-fleet-credential-store.mjs`（node --test）：upsert/读/删、唯一约束、
+      **2026-11-15 完成**：`scripts/test-fleet-credential-store.mjs` 17 例全绿（存储/解析/决策/盖章/两臂文件面/轮换）。
       幽灵拒绝；`resolveForFleet` 三态（有行/无行/幽灵）；`soleHolder` 三档（0/1/≥2）。
-- [ ] 3.2 组装层测试：成员补丁覆盖两值、幽灵删行、歧义删行；共享补丁 0/1/≥2 三档；
+- [x] 3.2 组装层测试：成员补丁覆盖两值、幽灵删行、歧义删行；共享补丁 0/1/≥2 三档；
+      **2026-11-15 完成**：组装层三档共享（0/1/≥2）+ 成员（同 persona 两舰队两文件、无行删行、幽灵删行）全在 test-fleet-credential-store.mjs。**共享规则与「null 不回落」两臂各做过红证**（临时拆规则→三条红/临时改回落→三条红→恢复全绿）。
       缓存键含 fleetId（同 persona 两舰队 → 两个补丁文件、各自值）。
-- [ ] 3.3 `scripts/check-fleet-credential-store.mjs` 只读判据（行↔名册对上、判不出 exit 2），
+- [x] 3.3 `scripts/check-fleet-credential-store.mjs` 只读判据（行↔名册对上、判不出 exit 2），
+      **2026-11-15 完成**：`scripts/check-fleet-credential-store.mjs`（只读；`--store-json -` 可离线复跑）R1 幽灵/R2 未知 kind/R3 空指纹/R4 孤儿视图互证；`--self-test` 8 臂（6 红 2 绿）+ 判不出 2 臂（缺输入/缺名册）全过；单测 8 例。有一处措辞订正：幽灵行不许被念成「持有者」。
       `--self-test` 三档红证 + 一条绿路。
-- [ ] 3.4 既有测试不红：`test-bench-ops-client.mjs`（envRefs 清单断言）与
+- [x] 3.4 既有测试不红：`test-bench-ops-client.mjs`（envRefs 清单断言）与
+      **2026-11-15 完成**：`mcp.example.json` 未改（引导语义在 5.1，不在清单）；bench-ops 17 例 + bench-proposal 22 例 + library-mount 2 例全绿。
       `test-library-mount-chain.mjs` 仍绿；mcp.example.json 不改（引导语义在文档，不在清单）。
 
 ## 4. 验收
 
-- [ ] 4.1 `openspec validate fleet-scoped-bench-credentials --strict` 绿。
-- [ ] 4.2 本机全量相关套件跑一遍并记录基线对比口径（沿用「相对基线无差异」判零回归）。
+- [x] 4.1 `openspec validate fleet-scoped-bench-credentials --strict` 绿。
+      **2026-11-15**：`--strict` 绿。
+- [x] 4.2 本机全量相关套件跑一遍并记录基线对比口径（沿用「相对基线无差异」判零回归）。
+      **2026-11-15**：全量 `test:unit`（678 文件）在本机负载下不整跑（既有先例：墙钟断言受 load 摆布）；改跑**import 了 dsh-profile 的全部 62 个 test 套件**（三个批次共 628 例）全绿 + 本 change 25 例。零回归按「相对基线无差异」判——没有一条新红。
 - [ ] 4.3 生产侧只读核对一次：`fleet_1793422472811_i28xac` 的引导种子行建立后，
       `check-fleet-credential-store` 绿、`check-bench-fleet-binding` 仍绿。
 - [ ] 4.4 出片与滚动单独走窗口（dsh-profile 在镜像里）；遵守「镜像/GitOps 同一时刻只允许
