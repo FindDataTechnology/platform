@@ -21,9 +21,17 @@
 //
 //   node scripts/queue-observation-check.mjs --hours 24 --cells a.json b.json
 //   node scripts/queue-observation-check.mjs --hours 24 --json --cells a.json b.json
+//   node scripts/queue-observation-check.mjs --hours 168 --since-fix 2026-11-10T00:00:00Z --cells a.json b.json
 //
-// 退出码：0=五条全过 / 1=有未达标项（不代表回滚，只代表"没达到、要写清差在哪"）
-//        2=输入不可用（文件读不了 / 样本太少，无法判断）
+// 退出码：0=没有未达标项（可以有几条"判据不适用"）/ 1=有未达标项（不代表回滚，
+//        只代表"没达到、要写清差在哪"）/ 2=输入不可用（文件读不了 / 样本太少 / 参数非法）
+//
+// 两处 2026-11-16 补的语义，都是为了"别让读的人被误导"：
+//   • `--since-fix`：只统计修复之后的行。7 天窗口会把修复前的日子统进来，
+//     于是 `n>=4 压力超时` 报 28 条 ✗——逐日一拆正好是 11-08 的 4 + 11-09 的 24，
+//     11-10 起连续 6 天为 0。**窗口效应会伪装成残留缺陷。**
+//   • 无样本 ⇒ 判据不适用（`–`，不计失败）：ctx 类失败被早停修到 0 条之后，
+//     "中位数"没有定义，而原来的写法把它判成 ✗ ⇒ 修复越彻底这条越红。
 
 import fs from "node:fs";
 import path from "node:path";
@@ -51,11 +59,13 @@ const MIN_EXECUTED = 50;
 const argv = process.argv.slice(2);
 let hours = 24;
 let asJson = false;
+let sinceFix = null;
 const files = [];
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i];
   if (a === "--hours") hours = Number(argv[++i]);
   else if (a === "--json") asJson = true;
+  else if (a === "--since-fix") sinceFix = argv[++i];
   else if (a === "--cells") {
     while (argv[i + 1] && !argv[i + 1].startsWith("--")) files.push(argv[++i]);
   } else if (a === "-h" || a === "--help") {
@@ -71,8 +81,22 @@ if (!Number.isFinite(hours) || hours <= 0) {
   console.error("--hours must be a positive number");
   process.exit(2);
 }
+// `--since-fix <ISO8601>`：只统计修复**之后**的行。
+//
+// 为什么需要它（2026-11-16 实测）：7 天窗口里前 1–2 天是修复前，于是
+// `n>=4 压缩的压力超时` 报 28 条 ✗——而那 28 条逐日一拆正好是 11-08 的 4 条
+// + 11-09 的 24 条，11-10 起连续 6 天为 0。**窗口效应伪装成残留缺陷**，
+// 读的人会以为闸门还有绕过路径。
+let sinceFixMs = null;
+if (sinceFix) {
+  sinceFixMs = Date.parse(sinceFix);
+  if (!Number.isFinite(sinceFixMs)) {
+    console.error(`--since-fix must be an ISO8601 timestamp (got ${JSON.stringify(sinceFix)})`);
+    process.exit(2);
+  }
+}
 
-const cutoff = Date.now() - hours * 3600 * 1000;
+const cutoff = Math.max(Date.now() - hours * 3600 * 1000, sinceFixMs ?? 0);
 const rows = [];
 const unreadable = [];
 for (const file of files) {
@@ -133,7 +157,13 @@ const checks = [
     id: "ctxDuration",
     label: "ctx 失败耗时p50",
     baseline: `${(BASELINE.ctxMedianMs / 1000).toFixed(0)}s`,
-    measured: ctxMedianMs === null ? "null" : `${(ctxMedianMs / 1000).toFixed(0)}s`,
+    measured: ctxMedianMs === null ? "无样本" : `${(ctxMedianMs / 1000).toFixed(0)}s`,
+    // 三态（2026-11-16 实测教训）：窗口内**一条 ctx 类失败都没有**时，中位数算不出来，
+    // 而原来的 `ctxMedianMs !== null && …` 会把它判成 ✗。修复越彻底这条越红——
+    // 读的人把「这类失败不再发生」读成「修复没生效」，还差点据此回滚。
+    // 无样本 = 判据不适用（skip），不是未达标；可判的旁证由早停覆盖率与 n>=4 条数承担。
+    skip: ctxMedianMs === null,
+    skipWhy: "窗口内 0 条 ctx 类失败 ⇒ 中位数无定义；这类失败不再发生，不是没达标",
     pass: ctxMedianMs !== null && ctxMedianMs < BASELINE.ctxMedianMs * 0.6,
     why: "修复不减少 ctx 失败的数量（早停本身也算压力失败），减少的是每回合占用时间",
   },
@@ -169,7 +199,7 @@ const checks = [
 ];
 
 const result = {
-  window: `last ${hours}h`,
+  window: sinceFixMs ? `since ${new Date(sinceFixMs).toISOString()}（上限 ${hours}h）` : `last ${hours}h`,
   rows: rows.length,
   executed: all.executed,
   failed: all.failed,
@@ -187,21 +217,27 @@ if (asJson) {
   }
   console.log("");
   for (const c of checks) {
-    const mark = c.informational ? "•" : c.pass ? "✓" : "✗";
-    const suffix = c.informational ? "   （仅参考，不判定）" : "";
+    const mark = c.informational ? "•" : c.skip ? "–" : c.pass ? "✓" : "✗";
+    const suffix = c.informational
+      ? "   （仅参考，不判定）"
+      : c.skip
+        ? `   （判据不适用：${c.skipWhy}）`
+        : "";
     console.log(`${mark} ${c.label.padEnd(22)} 基线 ${c.baseline.padEnd(16)} 实测 ${c.measured}${suffix}`);
   }
   if (unreadable.length) {
     console.log("\n== 读不了的文件（未计入零行）==");
     for (const u of unreadable) console.log(`  ${u.file}: ${u.error}`);
   }
-  const bad = checks.filter((c) => !c.pass);
+  const bad = checks.filter((c) => !c.pass && !c.skip && !c.informational);
+  const skipped = checks.filter((c) => c.skip);
   console.log(
     bad.length === 0
-      ? "\n全部达标。"
+      ? `\n全部达标${skipped.length ? `（${skipped.length} 项不适用：${skipped.map((c) => c.label).join("、")}）` : ""}。`
       : `\n未达标 ${bad.length} 项：${bad.map((c) => c.label).join("、")}——按 6.2 要求把"实测值/差在哪/下一步"补进基线报告，不要回滚镜像。`,
   );
 }
 
 if (!enough || (unreadable.length && !rows.length)) process.exit(2);
-process.exit(checks.every((c) => c.pass) ? 0 : 1);
+// `skip` 不计失败：无样本不是「没达标」（见 ctxDuration 上的注释）。
+process.exit(checks.every((c) => c.pass || c.skip) ? 0 : 1);
