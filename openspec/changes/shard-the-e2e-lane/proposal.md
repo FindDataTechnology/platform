@@ -4,7 +4,7 @@
 
 Measured on run 43637301859 (2026-11-14, scs001/platform), one CI round costs ~58
 runner-minutes, and the `gates` job is 31.8 min of it — of which the e2e fast lane alone
-is **1731 s = 91%** (`E2E (fast project, offline)`: 28.6m, 750 tests over 148 spec files,
+is **1731 s = 91%** (`E2E (fast project, offline)`: 749 tests over 137 spec files,
 `workers: 1` because the server hosts one shared agent session). The unit suite already
 runs as an 8-way file-list shard matrix (2.4–4.6 min per shard); the e2e lane is the last
 big serial block, and it is exactly the block the user's directive targets ("测试越来越多，
