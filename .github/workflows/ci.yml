@@ -511,6 +511,29 @@ jobs:
           if-no-files-found: warn
           retention-days: 1
 
+      # Quota-proof transport (run 43681090511, 2026-11-15): the artifact store
+      # was still refusing uploads after cleanup — "recalculated every 6-12 h"
+      # also left a window where ONE probe upload succeeded and the next four
+      # failed — so artifacts alone cannot carry the verdict. The report is a
+      # few hundred KB of JSON, well under a job-summary's size budget, so each
+      # shard ALSO prints it into $GITHUB_STEP_SUMMARY between sentinels; the
+      # budget job re-materialises each file from its shard's summary page.
+      # Artifacts stay first choice (structured download, zero parsing); the
+      # summary copy is the fallback the gate can actually rely on.
+      - name: Mirror the shard report into the step summary (quota-proof)
+        if: always() && steps.dsh.outputs.usable == 'true'
+        run: |
+          if [ -s e2e-shard-${{ matrix.shard }}.json ]; then
+            {
+              echo "<<<E2E-SHARD-${{ matrix.shard }}-BEGIN>>>"
+              cat e2e-shard-${{ matrix.shard }}.json
+              echo ""
+              echo "<<<END-E2E-SHARD-${{ matrix.shard }}-END>>>"
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "<<<E2E-SHARD-${{ matrix.shard }}-BEGIN>>> MISSING <<<END-E2E-SHARD-${{ matrix.shard }}-END>>>" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       # The escape hatch is a FAILURE, not a notice. For months this branch was
       # a silently-skipped step, so every "green" CI run above it certified a
       # suite that never executed — the exact false green this job removed. The
@@ -561,6 +584,35 @@ jobs:
           pattern: e2e-shard-*
           merge-multiple: true
           path: shards
+
+      # Re-materialise any shard report that never made it into the artifact
+      # store (storage-full window, run 43681090511): each shard mirrors its
+      # JSON into its own step summary between sentinels; the summary of job
+      # `e2e (shard N/4)` is fetched via the API and the payload extracted.
+      # A MISSING sentinel is left in place — the gate below names it exactly
+      # like a missing report, so the completeness rule is unchanged.
+      - name: Recover shard reports from step summaries (quota-proof fallback)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p shards
+          for i in 1 2 3 4; do
+            [ -s "shards/e2e-shard-$i.json" ] && continue
+            eid=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" \
+              --jq ".jobs[] | select(.name == \"e2e (shard $i/4)\") | .databaseId" | head -1)
+            if [ -z "$eid" ]; then
+              echo "::warning::no job named 'e2e (shard $i/4)' found for the summary fallback"
+              continue
+            fi
+            gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$eid/logs" > "summary-$i.txt" 2>/dev/null || true
+            if grep -q "<<<E2E-SHARD-$i-BEGIN>>>" "summary-$i.txt"; then
+              sed -n "/<<<E2E-SHARD-$i-BEGIN>>>/,/^<<<END-E2E-SHARD-$i-END>>>/p" "summary-$i.txt" \
+                | sed '1d;$d' > "shards/e2e-shard-$i.json"
+              echo "recovered e2e-shard-$i.json from the step summary ($(wc -c < shards/e2e-shard-$i.json) bytes)"
+            else
+              echo "::warning::shard $i left no report in either channel (artifact + summary) — the gate will name it"
+            fi
+          done
 
       - name: Lane enumeration (what the fast project collects)
         # `--list` reads the config, applies the project's grepInvert/testIgnore
