@@ -98,12 +98,17 @@ test("wrap-up asks the same session for the report, tool-free and bounded", asyn
   assert.equal(out.text, "已交报数");
 });
 
-test("wrap-up never becomes the outcome: a failing follow-up returns null", async () => {
+test("wrap-up never becomes the outcome: a failing follow-up yields no text, and says why", async () => {
   const ctx = makeCtx();
   ctx.dshBridge = { prompt: async () => { throw new Error("runtime gone"); } };
   // Bounded: the follow-up must not wait out its full ceiling after the
   // prompt already threw (a 90s wait in a unit test is not a test).
-  assert.equal(await runWrapUpReport(ctx, { childSessionId: "child-2", timeoutMs: 100 }), null);
+  // The named result (fix-salvage-report-after-soft-stop) replaced the old
+  // bare `null`: an empty report is not the round's answer either way, but
+  // "why it was empty" is the difference between three different fixes.
+  const out = await runWrapUpReport(ctx, { childSessionId: "child-2", timeoutMs: 100 });
+  assert.equal(out.text, "", "no text means the round keeps its failure");
+  assert.equal(out.reason, "send_failed", "and the cause is named, not left to guess");
 });
 
 test("判据：压力 + 空产出 + 舰队任务，三者同时成立才补收尾", () => {

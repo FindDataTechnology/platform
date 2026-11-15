@@ -65,7 +65,7 @@
     },
     "knowledge": "ライブラリ",
     "resources": "成果",
-    "agents": "マテリアル",
+    "agents": "エージェントマーケット",
     "bots": "ボット",
     "trace": "トレース",
     "openMenu": "ナビゲーションメニューを開く",
@@ -2622,8 +2622,7 @@
           "mcpServers": "ツール（MCP）",
           "skills": "スキル",
           "fleet": "チーム構造（fleet）"
-        },
-        "skillsNote": "AI 起草のスキルはまだ直接採用できません — 文書のスキル欄で編集してください。"
+        }
       },
       "library": {
         "search": "ドキュメント検索",
@@ -2689,6 +2688,39 @@
       "sourceDoc": "ソース文書",
       "softLock": "この文書は別のウィンドウでも開かれています——保存は 409 競合通知で保護されます",
       "softLockDismiss": "了解"
+    },
+    "post": {
+      "title": "ポスト設定",
+      "name": "ポスト名",
+      "parent": "上長ポスト",
+      "noParent": "なし（最上位）",
+      "cadence": "実行間隔",
+      "cadenceNone": "受動（定時なし）",
+      "cadenceHourly": "毎時",
+      "cadenceDaily": "毎日",
+      "cadenceCustom": "カスタム cron",
+      "tzPlaceholder": "タイムゾーン（空欄はプラットフォーム既定）",
+      "promptPlaceholder": "毎回このポストが行うこと（その回の完全な入力）",
+      "kpiSlots": "KPI スロット",
+      "slotKey": "キー",
+      "slotLabel": "ラベル",
+      "slotUnit": "単位",
+      "addSlot": "スロット追加",
+      "save": "ポストを保存",
+      "remove": "ポストを削除",
+      "add": "ポスト追加",
+      "untitled": "新しいポスト",
+      "titleRequired": "ポスト名は必須です",
+      "cadenceInvalid": "カスタム cron は空にできません"
+    },
+    "acceptance": {
+      "title": "受け入れ判定",
+      "id": "ID",
+      "anyPost": "すべてのポスト",
+      "expect": "しきい値（数値）",
+      "rubric": "判定基準の原文（判定モデルがこれを読む）",
+      "add": "判定を追加",
+      "overCap": "モデル判定が {{n}} 件、上限 {{cap}} 件を超えています——1 件ごとにモデル呼び出し"
     },
     "errors": {
       "name_too_long": "名前は空でなく 80 文字以内（全角は 2 文字分）",
@@ -3295,7 +3327,11 @@
       "archive": "アーカイブ",
       "dissolve": "解散",
       "confirmArchive": "アーカイブすると全リズムが停止し書き込みは凍結されます。履歴は残ります。続けますか？",
-      "confirmDissolve": "解散すると実体化タスクを全削除します（履歴行は残ります）。続けますか？"
+      "confirmDissolve": "解散すると実体化タスクを全削除します（履歴行は残ります）。続けますか？",
+      "export": "テンプレート書き出し",
+      "exportOk": "テンプレートをダウンロードしました",
+      "exportFailed": "書き出しに失敗",
+      "promote": "ドキュメントへ昇格"
     },
     "tree": {
       "empty": "ポストがありません。編成を始めましょう",
@@ -3678,7 +3714,17 @@
       "title": "マイエージェントチーム",
       "turnsLine": "{{turns}} ターン·{{runs}} 実行"
     },
-    "sourceBlueprint": "元ブループリント"
+    "sourceBlueprint": "元ブループリント",
+    "promote": {
+      "title": "「{{name}}」をエージェントドキュメントへ昇格",
+      "body": "チームの現在の構成状態を供給ドメインのエージェントドキュメント草案に fork します（草案は Studio で編集）。",
+      "forked": "引き継ぐ：プリセット / 設定 / スキル",
+      "notForked": "引き継がない：記憶 / セッション履歴",
+      "action": "昇格",
+      "ok": "草案を作成しました",
+      "notConfigured": "この配備では供給ドメインの昇格チャネルが未設定です——草案は作成されませんでした",
+      "noOrigin": "このチームにはテンプレート由来がないため、昇格できる構成状態がありません"
+    }
   },
   "facetCurate": {
     "title": "コンテンツ運用",

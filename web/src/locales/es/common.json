@@ -65,7 +65,7 @@
     },
     "knowledge": "Biblioteca",
     "resources": "Resultados",
-    "agents": "Materiales",
+    "agents": "Mercado de Agentes",
     "bots": "Bots",
     "trace": "Traza",
     "openMenu": "Abrir menú de navegación",
@@ -2622,8 +2622,7 @@
           "mcpServers": "Herramientas (MCP)",
           "skills": "Habilidades",
           "fleet": "Estructura de equipo (fleet)"
-        },
-        "skillsNote": "Las habilidades del boceto con IA aún no se pueden adoptar: edítalas en el cubo de habilidades del documento."
+        }
       },
       "library": {
         "search": "Buscar documentos",
@@ -2689,6 +2688,39 @@
       "sourceDoc": "Doc fuente",
       "softLock": "Este documento también está abierto en otra ventana — las guardas siguen protegidas por el aviso de conflicto 409",
       "softLockDismiss": "Entendido"
+    },
+    "post": {
+      "title": "Ajustes del puesto",
+      "name": "Nombre del puesto",
+      "parent": "Reporta a",
+      "noParent": "Ninguno (nivel superior)",
+      "cadence": "Cadencia",
+      "cadenceNone": "Pasivo (sin horario)",
+      "cadenceHourly": "Cada hora",
+      "cadenceDaily": "Diario",
+      "cadenceCustom": "cron personalizado",
+      "tzPlaceholder": "Zona horaria (vacío = predeterminada)",
+      "promptPlaceholder": "Qué hace este puesto en cada ejecución (la entrada completa)",
+      "kpiSlots": "Ranuras KPI",
+      "slotKey": "Clave",
+      "slotLabel": "Etiqueta",
+      "slotUnit": "Unidad",
+      "addSlot": "Añadir ranura",
+      "save": "Guardar puesto",
+      "remove": "Eliminar puesto",
+      "add": "Añadir puesto",
+      "untitled": "Nuevo puesto",
+      "titleRequired": "El nombre del puesto es obligatorio",
+      "cadenceInvalid": "El cron personalizado no puede estar vacío"
+    },
+    "acceptance": {
+      "title": "Aserciones de aceptación",
+      "id": "ID",
+      "anyPost": "Cualquier puesto",
+      "expect": "Umbral (número)",
+      "rubric": "Texto del criterio (lo lee el juez)",
+      "add": "Añadir aserción",
+      "overCap": "{{n}} aserciones juzgadas por modelo, sobre el tope de {{cap}}: cada una es una llamada al modelo"
     },
     "errors": {
       "name_too_long": "El nombre debe ser no vacío y de 80 caracteres como máximo (el CJK cuenta doble)",
@@ -3295,7 +3327,11 @@
       "archive": "Archivar",
       "dissolve": "Disolver",
       "confirmArchive": "Archivar detiene todos los ritmos y congela las escrituras; el historial se conserva. ¿Continuar?",
-      "confirmDissolve": "Disolver elimina las tareas materializadas; las filas de historial se conservan. ¿Continuar?"
+      "confirmDissolve": "Disolver elimina las tareas materializadas; las filas de historial se conservan. ¿Continuar?",
+      "export": "Exportar plantilla",
+      "exportOk": "Plantilla descargada",
+      "exportFailed": "Error al exportar",
+      "promote": "Promover a documento"
     },
     "tree": {
       "empty": "Aún no hay puestos: crea el primero",
@@ -3678,7 +3714,17 @@
       "title": "Mis equipos",
       "turnsLine": "{{turns}} turnos·{{runs}} ejecuciones"
     },
-    "sourceBlueprint": "Blueprint de origen"
+    "sourceBlueprint": "Blueprint de origen",
+    "promote": {
+      "title": "Promover «{{name}}» a documento de agente",
+      "body": "El estado de configuración actual del equipo se bifurca en un borrador de documento de agente del dominio de suministro (se edita en el Studio).",
+      "forked": "Se lleva: presets / configuración / skills",
+      "notForked": "No se lleva: memoria / historial de sesiones",
+      "action": "Promover",
+      "ok": "Borrador creado",
+      "notConfigured": "El canal de promoción del dominio de suministro no está configurado en este despliegue: no se creó ningún borrador",
+      "noOrigin": "Este equipo no tiene origen de plantilla, así que no hay estado de configuración que promover"
+    }
   },
   "facetCurate": {
     "title": "Operación de contenido",

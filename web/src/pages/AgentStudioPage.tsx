@@ -34,6 +34,9 @@ import { DocumentLibrary, DOC_STATUS_TONE } from "@/components/studio/DocumentLi
 import { LifecycleRibbon } from "@/components/studio/LifecycleRibbon";
 import { ValidationPanel } from "@/components/studio/ValidationPanel";
 import { AiDraftOverlay, type DraftField } from "@/components/studio/AiDraftOverlay";
+import { PostDrawer } from "@/components/studio/PostDrawer";
+import { AcceptanceEditor, type AcceptanceRow } from "@/components/studio/AcceptanceEditor";
+import { addPost, removePost, type DocAgent, type DocMember } from "@/lib/member-agents-projection";
 import { FleetGraph } from "@/components/FleetGraph";
 import { teamRibbon } from "@/lib/workspace-lifecycle";
 import { projectFleetDocCanvas, applyDraftEdgesToFleet, edgeKeyOf, type DraftEdgeOp } from "@/lib/workspace-canvas";
@@ -144,6 +147,8 @@ export function AgentStudioPage({
   const [draftAdded, setDraftAdded] = useState<DraftEdgeOp[]>([]);
   const [draftRemovedKeys, setDraftRemovedKeys] = useState<string[]>([]);
   const [designError, setDesignError] = useState<string | null>(null);
+  // 2.3/2.4: the post whose drawer is open (member ref). null = closed.
+  const [selectedPostRef, setSelectedPostRef] = useState<string | null>(null);
   const [graphApplying, setGraphApplying] = useState(false);
 
   // ── AI drafting (overlay) ─────────────────────────────────────────────────
@@ -472,6 +477,52 @@ export function AgentStudioPage({
     return canvasProj.edges.filter((e) => !removed(e));
   }, [canvasProj, graphDesign, draftRemovedKeys]);
 
+  // ── post editing (2.3/2.4) ────────────────────────────────────────────────
+  // A team document's roster lives in TWO lists that must stay paired
+  // (member.target.presetId === agents[].id for a self-reference). Every write
+  // here goes through the same pure projection the server gate mirrors, then
+  // through the ordinary autosave — no new endpoint, no second write path.
+  const posts = useMemo(() => ((content?.fleet?.members ?? []) as DocMember[]), [content]);
+  const selectedPost = useMemo(() => posts.find((m) => m.ref === selectedPostRef) ?? null, [posts, selectedPostRef]);
+
+  const addPostToDoc = useCallback(() => {
+    if (!content) return;
+    const { member, members, agents } = addPost({ members: posts, agents: (content.agents ?? []) as DocAgent[] }, t("studio.post.untitled"));
+    patchContent({ fleet: { ...(content.fleet ?? {}), members }, agents: agents as PackManifestAgent[] });
+    setSelectedPostRef(member.ref);
+    setSelectedAgentId(member.ref);
+  }, [content, posts, patchContent, t]);
+
+  const savePost = useCallback(
+    (patch: { title: string; parentRef: string | null; cadence: unknown; kpiSlots: unknown[] }) => {
+      if (!content || !selectedPostRef) return;
+      const members = posts.map((m) =>
+        m.ref === selectedPostRef
+          ? {
+              ...m,
+              title: patch.title,
+              parentRef: patch.parentRef,
+              ...(patch.cadence ? { cadence: patch.cadence } : { cadence: undefined }),
+              kpiSlots: patch.kpiSlots,
+            }
+          : m,
+      );
+      // An absent cadence must be ABSENT, not `undefined`-valued: the fleet
+      // shape treats a present-but-empty cadence differently from none at all.
+      for (const m of members) if (m.cadence === undefined) delete (m as Record<string, unknown>).cadence;
+      patchContent({ fleet: { ...(content.fleet ?? {}), members } });
+    },
+    [content, posts, selectedPostRef, patchContent],
+  );
+
+  const removePostFromDoc = useCallback(() => {
+    if (!content || !selectedPostRef) return;
+    const out = removePost({ members: posts, agents: (content.agents ?? []) as DocAgent[] }, selectedPostRef);
+    patchContent({ fleet: { ...(content.fleet ?? {}), members: out.members }, agents: out.agents as PackManifestAgent[] });
+    setSelectedPostRef(null);
+    if (out.removedAgentId) setSelectedAgentId(null);
+  }, [content, posts, selectedPostRef, patchContent]);
+
   // ── writable graph confirm/discard (6.2) ──────────────────────────────────
   // Confirm merges the draft into content and rides the ORDINARY autosave +
   // publish-gate chain (D6: dry-run 即 validate 端点). A fleet-section rejection
@@ -679,6 +730,18 @@ export function AgentStudioPage({
       for (const m of incoming) if (!merged.some((x) => x.registryName === m.registryName)) merged.push({ registryName: m.registryName, ...(m.allowTools?.length ? { allowTools: m.allowTools } : {}) });
       next.mcpServers = merged;
     }
+    // 3.2: skill drafts land in the SAME bucket the user can already edit.
+    // Merge by name (a re-draft of the same skill overwrites, never duplicates).
+    if (picked.has("skills") && Array.isArray(draft.skills) && draft.skills.length) {
+      const incoming = (draft.skills as PackManifestSkill[]).filter((s) => s && typeof s.name === "string" && s.name.trim());
+      const merged = [...((content.skills ?? []) as PackManifestSkill[])];
+      for (const s of incoming) {
+        const at = merged.findIndex((x) => x.name === s.name);
+        if (at >= 0) merged[at] = { ...merged[at], ...s };
+        else merged.push({ name: s.name, description: s.description ?? "", content: s.content ?? "" });
+      }
+      next.skills = merged;
+    }
     patchContent(next);
     setAiOpen(false);
     setAi({ prompt: "", busy: false, draft: null, error: null });
@@ -764,8 +827,11 @@ export function AgentStudioPage({
           </>
         )}
         {!doc && <div className="flex-1" />}
-        <Button size="sm" variant="outline" onClick={() => void createDoc("agent")} disabled={busy !== null} data-testid="ws-new-agent-entry">
-          <Plus className="h-3.5 w-3.5" /> {t("studio.workspace.library.newAgent")}
+        {/* 3.4: this entry follows what you are already editing. Before, a
+            team document's header 新建 quietly produced an AGENT document. The
+            library below keeps the two explicit per-kind entries. */}
+        <Button size="sm" variant="outline" onClick={() => void createDoc(doc ? docKind : "agent")} disabled={busy !== null} data-testid="ws-new-agent-entry">
+          <Plus className="h-3.5 w-3.5" /> {t(doc && docKind === "team" ? "studio.workspace.library.newTeam" : "studio.workspace.library.newAgent")}
         </Button>
         <Button size="sm" variant="outline" onClick={() => setAiOpen((v) => !v)} data-testid="ws-ai-toggle">
           <Sparkles className="h-3.5 w-3.5" /> {t("studio.aiDraft.title")}
@@ -930,9 +996,16 @@ export function AgentStudioPage({
                               ) : (
                                 <>
                                   <span className="text-[11px] text-muted-foreground">{t("studio.workspace.graph.readHint")}</span>
-                                  <Button size="sm" variant="outline" onClick={() => setGraphDesign(true)} data-testid="ws-graph-design">
-                                    <Pencil className="h-3.5 w-3.5" /> {t("studio.workspace.graph.edit")}
-                                  </Button>
+                                  <div className="flex shrink-0 gap-1">
+                                    {/* 2.3: 加岗 in the canvas — the one action that makes a
+                                        blank team document satisfiable (fleet_members_empty). */}
+                                    <Button size="sm" variant="outline" onClick={addPostToDoc} data-testid="ws-graph-add-post">
+                                      <Plus className="h-3.5 w-3.5" /> {t("studio.post.add")}
+                                    </Button>
+                                    <Button size="sm" variant="outline" onClick={() => setGraphDesign(true)} data-testid="ws-graph-design">
+                                      <Pencil className="h-3.5 w-3.5" /> {t("studio.workspace.graph.edit")}
+                                    </Button>
+                                  </div>
                                 </>
                               )}
                             </div>
@@ -967,14 +1040,33 @@ export function AgentStudioPage({
                                       setDraftRemovedKeys((prev) => (prev.includes(edgeKeyOf(e)) ? prev : [...prev, edgeKeyOf(e)]));
                                     }
                                   }}
+                                  onNodeSelect={(memberId) => {
+                                    // 2.4: clicking a post opens its drawer (the same
+                                    // gesture the live cockpit uses for its inspector).
+                                    if (graphDesign) return;
+                                    setSelectedPostRef(memberId);
+                                    setSelectedAgentId(memberId);
+                                  }}
                                 />
                               </Suspense>
                             </div>
+                            {selectedPost ? (
+                              <PostDrawer
+                                member={selectedPost}
+                                siblings={posts}
+                                onClose={() => setSelectedPostRef(null)}
+                                onSave={savePost}
+                                onRemove={removePostFromDoc}
+                              />
+                            ) : null}
                           </div>
                         ) : (
                           <>
                             <FleetGraph members={[]} edges={[]} kindLabels={{}} emptyLabel={t("studio.team.empty")} />
                             <p className="mt-2 text-[11px] text-muted-foreground">{t("studio.workspace.graph.emptyHint")}</p>
+                            <Button size="sm" variant="outline" className="mt-2" onClick={addPostToDoc} data-testid="ws-graph-add-post-empty">
+                              <Plus className="h-3.5 w-3.5" /> {t("studio.post.add")}
+                            </Button>
                           </>
                         )}
                       </SectionCard>
@@ -999,6 +1091,17 @@ export function AgentStudioPage({
                         </select>
                       </SectionCard>
                     </>
+                  )}
+
+                  {docKind === "team" && (
+                    <SectionCard title={t("studio.acceptance.title")} testid="ws-acceptance-card" anchor="acceptance">
+                      <AcceptanceEditor
+                        value={((content.acceptance ?? []) as AcceptanceRow[])}
+                        postTitles={posts.map((m) => m.title).filter(Boolean)}
+                        errors={(verdict?.errors ?? []).filter((e) => typeof e.entry === "string" && e.entry.startsWith("acceptance"))}
+                        onChange={(next) => patchContent({ acceptance: next as unknown[] })}
+                      />
+                    </SectionCard>
                   )}
 
                   {docKind === "team" && (
@@ -1115,12 +1218,16 @@ export function AgentStudioPage({
             )}
             {doc && (
               <>
+                {/* 3.1: the skills bucket is editable in this very workspace since
+                    batch 2 — passing null made the sheet render "no skills" for a
+                    document whose skills the user was editing two panes over.
+                    Same document, same buckets, every surface. */}
                 <AgentSpecSheet
                   variant="full"
                   testIdPrefix="ws-spec"
                   lineage={((content?.provenance as { forkOf?: { packId: string; version: number } } | undefined)?.forkOf) ?? null}
                   roles={((content?.agents ?? []) as PackManifestAgent[]).map((a) => ({ id: a.id, name: a.name, persona: a.persona, serving: a.serving != null }))}
-                  skills={null}
+                  skills={((content?.skills ?? []) as PackManifestSkill[]).map((s) => ({ name: s.name, description: s.description, content: s.content }))}
                   mcp={((content?.mcpServers ?? []) as PackManifestMcp[]).map((m) => ({ ...m, totalTools: totalTools(m.registryName) }))}
                 />
                 <ValidationPanel verdict={verdict} verifying={verifying} docId={doc?.id ?? null} />

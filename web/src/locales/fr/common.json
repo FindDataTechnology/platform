@@ -65,7 +65,7 @@
     },
     "knowledge": "Bibliothèque",
     "resources": "Résultats",
-    "agents": "Matériels",
+    "agents": "Marché d'Agents",
     "bots": "Bots",
     "trace": "Traçage",
     "openMenu": "Ouvrir le menu de navigation",
@@ -2622,8 +2622,7 @@
           "mcpServers": "Outils (MCP)",
           "skills": "Compétences",
           "fleet": "Structure d'équipe (fleet)"
-        },
-        "skillsNote": "Les compétences du brouillon IA ne peuvent pas encore être adoptées — éditez-les dans le compartiment compétences du document."
+        }
       },
       "library": {
         "search": "Rechercher des documents",
@@ -2689,6 +2688,39 @@
       "sourceDoc": "Doc source",
       "softLock": "Ce document est aussi ouvert dans une autre fenêtre — les sauvegardes restent protégées par l'avis de conflit 409",
       "softLockDismiss": "Compris"
+    },
+    "post": {
+      "title": "Réglages du poste",
+      "name": "Nom du poste",
+      "parent": "Rattachement",
+      "noParent": "Aucun (niveau supérieur)",
+      "cadence": "Cadence",
+      "cadenceNone": "Passif (sans horaire)",
+      "cadenceHourly": "Toutes les heures",
+      "cadenceDaily": "Quotidien",
+      "cadenceCustom": "cron personnalisé",
+      "tzPlaceholder": "Fuseau horaire (vide = valeur par défaut)",
+      "promptPlaceholder": "Ce que fait ce poste à chaque exécution (l'entrée complète)",
+      "kpiSlots": "Emplacements KPI",
+      "slotKey": "Clé",
+      "slotLabel": "Libellé",
+      "slotUnit": "Unité",
+      "addSlot": "Ajouter un emplacement",
+      "save": "Enregistrer le poste",
+      "remove": "Supprimer le poste",
+      "add": "Ajouter un poste",
+      "untitled": "Nouveau poste",
+      "titleRequired": "Le nom du poste est obligatoire",
+      "cadenceInvalid": "Le cron personnalisé ne peut pas être vide"
+    },
+    "acceptance": {
+      "title": "Assertions d'acceptation",
+      "id": "ID",
+      "anyPost": "Tout poste",
+      "expect": "Seuil (nombre)",
+      "rubric": "Texte du critère (le juge le lit)",
+      "add": "Ajouter une assertion",
+      "overCap": "{{n}} assertions jugées par modèle, au-delà du plafond de {{cap}} — chacune est un appel au modèle"
     },
     "errors": {
       "name_too_long": "Le nom doit être non vide et faire au plus 80 caractères (le CJK compte double)",
@@ -3295,7 +3327,11 @@
       "archive": "Archiver",
       "dissolve": "Dissoudre",
       "confirmArchive": "L'archivage arrête chaque cadence et gèle les écritures ; l'historial reste lisible. Continuer ?",
-      "confirmDissolve": "Dissoudre supprime les tâches matérialisées ; les lignes d'historial restent. Continuer ?"
+      "confirmDissolve": "Dissoudre supprime les tâches matérialisées ; les lignes d'historial restent. Continuer ?",
+      "export": "Exporter le modèle",
+      "exportOk": "Modèle téléchargé",
+      "exportFailed": "Échec de l'export",
+      "promote": "Promouvoir en document"
     },
     "tree": {
       "empty": "Aucun poste — commencez par en créer un",
@@ -3678,7 +3714,17 @@
       "title": "Mes équipes",
       "turnsLine": "{{turns}} tours·{{runs}} exécutions"
     },
-    "sourceBlueprint": "Document source"
+    "sourceBlueprint": "Document source",
+    "promote": {
+      "title": "Promouvoir « {{name}} » en document d'agent",
+      "body": "L'état de configuration actuel de l'équipe est forké en un brouillon de document d'agent du domaine d'approvisionnement (édité dans le Studio).",
+      "forked": "Emporté : presets / configuration / skills",
+      "notForked": "Non emporté : mémoire / historique de sessions",
+      "action": "Promouvoir",
+      "ok": "Brouillon créé",
+      "notConfigured": "Le canal de promotion du domaine d'approvisionnement n'est pas configuré sur ce déploiement — aucun brouillon créé",
+      "noOrigin": "Cette équipe n'a pas d'origine de modèle, il n'y a donc aucun état de configuration à promouvoir"
+    }
   },
   "facetCurate": {
     "title": "Gestion de contenu",

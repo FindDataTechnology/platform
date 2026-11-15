@@ -65,7 +65,7 @@
     },
     "knowledge": "资料库",
     "resources": "成果",
-    "agents": "素材市场",
+    "agents": "智能体市场",
     "bots": "机器人",
     "trace": "调用追踪",
     "openMenu": "打开导航菜单",
@@ -2622,8 +2622,7 @@
           "mcpServers": "工具（MCP）",
           "skills": "技能",
           "fleet": "团队结构（fleet）"
-        },
-        "skillsNote": "AI 起草的技能暂不支持直接采用——请在文档的技能桶里编辑。"
+        }
       },
       "library": {
         "search": "搜索文档",
@@ -2689,6 +2688,39 @@
       "sourceDoc": "来源文档",
       "softLock": "该文档在另一个窗口中也打开了——保存会以服务端 409 冲突提示兜底",
       "softLockDismiss": "知道了"
+    },
+    "post": {
+      "title": "岗位设置",
+      "name": "岗位名",
+      "parent": "上级岗位",
+      "noParent": "无（顶层）",
+      "cadence": "节奏",
+      "cadenceNone": "被动（不定时）",
+      "cadenceHourly": "每小时",
+      "cadenceDaily": "每天",
+      "cadenceCustom": "自定义 cron",
+      "tzPlaceholder": "时区（留空用平台默认）",
+      "promptPlaceholder": "这一轮要它做什么（每轮完整输入）",
+      "kpiSlots": "KPI 槽位",
+      "slotKey": "键",
+      "slotLabel": "标签",
+      "slotUnit": "单位",
+      "addSlot": "加槽位",
+      "save": "保存岗位",
+      "remove": "删除岗位",
+      "add": "加岗",
+      "untitled": "新岗位",
+      "titleRequired": "岗位名不能为空",
+      "cadenceInvalid": "自定义 cron 不能为空"
+    },
+    "acceptance": {
+      "title": "验收断言",
+      "id": "编号",
+      "anyPost": "全部岗位",
+      "expect": "阈值（数字）",
+      "rubric": "判据原文（模型读这段判绿）",
+      "add": "加断言",
+      "overCap": "已声明 {{n}} 条模型判据，超过成本上限 {{cap}} 条——每条都是一次模型调用"
     },
     "errors": {
       "name_too_long": "名称需非空且不超过 80 字符（中文按双倍宽度计）",
@@ -3295,7 +3327,11 @@
       "archive": "归档",
       "dissolve": "解散",
       "confirmArchive": "归档将停止全部节奏并冻结写操作，历史保留。继续？",
-      "confirmDissolve": "解散将移除全部物化任务，历史行保留。继续？"
+      "confirmDissolve": "解散将移除全部物化任务，历史行保留。继续？",
+      "export": "导出模板",
+      "exportOk": "模板已下载",
+      "exportFailed": "导出失败",
+      "promote": "晋升为文档"
     },
     "tree": {
       "empty": "还没有岗位，点「建岗」开始组建",
@@ -3678,7 +3714,17 @@
       "proposalQueued": "已落入拍板队列 — 批准后经市场发新版",
       "retry": "重试"
     },
-    "sourceBlueprint": "来源蓝图"
+    "sourceBlueprint": "来源蓝图",
+    "promote": {
+      "title": "把「{{name}}」晋升为智能体文档",
+      "body": "会把这支团队当前的配置态 fork 成一份供给域智能体文档草稿（草稿在智造间/ Studio 编辑）。",
+      "forked": "带走：预设 / 配置 / 技能",
+      "notForked": "不带走：记忆 / 会话历史",
+      "action": "晋升",
+      "ok": "已生成草稿",
+      "notConfigured": "供给域晋升通道未配置（这条部署没有接 Studio），未生成草稿",
+      "noOrigin": "这支团队没有模板来源，无可晋升的配置态"
+    }
   },
   "facetCurate": {
     "title": "内容运营",

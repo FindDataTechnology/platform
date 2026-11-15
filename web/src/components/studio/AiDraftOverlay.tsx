@@ -80,8 +80,10 @@ export function AiDraftOverlay({
               key: "skills",
               labelKey: "studio.workspace.draft.field.skills",
               preview: (draft.skills as { name?: string }[]).map((s) => s?.name ?? "?").join(", "),
-              enabled: false,
-              disabledReasonKey: "studio.workspace.draft.skillsNote",
+              // 3.2: the skills bucket became writable in batch 2. Leaving the
+              // draft row inert after that made the surface contradict itself —
+              // "you can edit skills" beside "AI may not propose skills".
+              enabled: true,
             }
           : null,
       ].filter((f): f is DraftField => f != null)

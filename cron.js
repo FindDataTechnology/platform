@@ -251,18 +251,71 @@ function withinToleranceWindow(task, now = Date.now()) {
 // decision point, same tolerance rule as the boot pass, same engine fire path
 // (catchUpPending marker + fireTask) — exported so the ledger wiring stays
 // thin and the rule is pinned by tests rather than only exercised at boot.
-// Verdicts: "makeup" | "no-task" | "outside-tolerance" | "kill-switch".
-function makeUpInterruptedBeat({ fleetId, memberId }) {
-  if (process.env.PLATFORM_CRON_CATCHUP === "0") return "kill-switch";
+// Verdicts: "makeup" | "no-task" | "outside-tolerance" | "kill-switch" | "deferred".
+//
+// DEFERRAL (2026-11-15 生产实证): the run-ledger sweep that calls this runs at
+// server.js top level, BEFORE `cron.initCron` (the boot Promise.all at
+// server.js:1779) has loaded any record — so `allRecords()` is empty, the
+// lookup below finds nothing, and every real interrupted cron beat verdicts
+// `no-task`. The sweep then CLOSES those headers, so the hourly follow-up never
+// sees them again: the whole makeup path was dead on the one decision it ever
+// gets. Logs prove it (`[fleet-runs] interrupted cron beat of run … not made up
+// (no-task)`) while the post itself sits in jobs.json. When the engine is not
+// loaded yet the request is PARKED by runId and decided by `drainPendingMakeups()`
+// right after initCron resolves — "engine not ready" and "no such post" must not
+// share a verdict, or the difference is invisible in the only log we keep.
+const pendingMakeupBeats = new Map(); // runId → { fleetId, memberId }
+
+// A makeup is only worth a real turn if it is not about to be superseded by the
+// post's OWN next slot. 2026-11-15 生产实证（`m_1792910486604_bbkafz`，cell
+// 3fdc7b8e）：补跑 12:13:07 起跑、常规轮 12:17:28 起跑 —— 同一岗位 261 秒内跑
+// 两遍，第二遍踩在同一小时的槽位上，补出来的内容当场被覆盖；成本是双份预算。
+// 窗口按「一次补跑大概要跑多久」取（缺省 10 分钟，比一轮实测 86–131s 宽裕），
+// 可用 `PLATFORM_CRON_MAKEUP_SUPERSEDE_MIN` 调；`nextRun` 在 initCron 的排期
+// pass 之后已刷新，所以这里读到的是本次启动真正要用的下一个槽位。
+function makeupSupersedeMs() {
+  const min = Number(process.env.PLATFORM_CRON_MAKEUP_SUPERSEDE_MIN ?? 10);
+  return (Number.isFinite(min) ? min : 10) * 60_000;
+}
+
+function decideMakeupBeat({ fleetId, memberId, now = Date.now() }) {
   const task = engine
     .allRecords()
     .find((t) => t?.type === "recurring" && t?.sourceTag?.fleetId === fleetId && t?.sourceTag?.memberId === memberId);
   if (!task || task.paused) return "no-task";
   if (!withinToleranceWindow(task)) return "outside-tolerance";
+  const nextAt = task.nextRun ? Date.parse(task.nextRun) : NaN;
+  if (Number.isFinite(nextAt) && nextAt - now <= makeupSupersedeMs()) return "superseded";
   task.catchUpPending = true;
   void fireTask(task.id);
   return "makeup";
 }
+
+function makeUpInterruptedBeat({ fleetId, memberId, runId = null }) {
+  if (process.env.PLATFORM_CRON_CATCHUP === "0") return "kill-switch";
+  if (!isEngineInitialized()) {
+    if (runId) pendingMakeupBeats.set(runId, { fleetId, memberId });
+    return "deferred";
+  }
+  return decideMakeupBeat({ fleetId, memberId });
+}
+
+// Decide every parked interruption now that the task list exists. Called once
+// per boot, after initCron; returns per-verdict counts so the caller can log
+// what actually happened instead of "ran without error".
+function drainPendingMakeups() {
+  const counts = { makeup: 0, "no-task": 0, "outside-tolerance": 0, "kill-switch": 0, superseded: 0 };
+  for (const [runId, req] of pendingMakeupBeats) {
+    pendingMakeupBeats.delete(runId);
+    const verdict = makeUpInterruptedBeat(req); // engine is loaded here ⇒ no re-park
+    counts[verdict] = (counts[verdict] ?? 0) + 1;
+    if (verdict !== "makeup") {
+      console.warn(`[cron] interrupted beat of run ${runId} not made up (${verdict})`);
+    }
+  }
+  return counts;
+}
+
 
 // Count occurrences strictly between lastRun and now for a recurring task that
 // was NOT running (load-time gap). Increments the missed counter and appends a
@@ -1266,6 +1319,7 @@ export {
   // the kill switch are pinned by a test rather than only exercised at boot.
   withinToleranceWindow,
   makeUpInterruptedBeat,
+  drainPendingMakeups,
   sweepInterruptedTurnEvents,
   persistInterruptionMarkers,
   shutdown,

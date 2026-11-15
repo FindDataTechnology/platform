@@ -55,10 +55,20 @@ export function projectFleetDocCanvas(content: BlueprintContent | null): DocCanv
   };
 
   const members: CanvasPost[] = rawMembers.map((m) => {
-    const mm = m as { ref?: string; title?: string; target?: { kind?: string; id?: string; presetId?: string } };
+    const mm = m as {
+      ref?: string;
+      title?: string;
+      target?: { kind?: string; id?: string; presetId?: string };
+      cadence?: { cron?: string; enabled?: boolean } | null;
+      kpiSlots?: { key?: string; label?: string; unit?: string; target?: number }[];
+    };
     const ref = typeof mm.ref === "string" ? mm.ref : "";
     const kind = TARGET_KIND_TO_MEMBER_KIND[mm.target?.kind ?? ""] ?? "persona";
     const title = (typeof mm.title === "string" && mm.title.trim()) || agentNameFor(mm) || ref || "?";
+    // 2.5: declared fields ride the node. Before this, every document post
+    // rendered as "no cadence, no slots" even when the author had declared
+    // both — the canvas lied about the document it was drawing.
+    const cadenceDeclared = !!mm.cadence && typeof mm.cadence.cron === "string" && !!mm.cadence.cron.trim();
     return {
       id: ref,
       title,
@@ -68,10 +78,22 @@ export function projectFleetDocCanvas(content: BlueprintContent | null): DocCanv
       // live (no evidence exists to fake).
       status: "paused",
       statusReason: "",
-      slots: [],
+      slots: Array.isArray(mm.kpiSlots)
+        ? mm.kpiSlots
+            .filter((s) => typeof s?.key === "string" && typeof s?.label === "string")
+            .map((s) => ({
+              key: s.key as string,
+              label: s.label as string,
+              // Unborn: the document DECLARES a slot, no round ever reported a
+              // value for it. "—" renders the distinction instead of a fake 0.
+              value: "—",
+              unit: typeof s.unit === "string" ? s.unit : null,
+              trend: null,
+            }))
+        : [],
       lastRunAt: null,
       nextRunAt: null,
-      cadenceEnabled: false,
+      cadenceEnabled: cadenceDeclared,
       effectiveModel: null,
       modelNotice: null,
       lastTurnFailed: false,

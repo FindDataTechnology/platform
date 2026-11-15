@@ -28,6 +28,7 @@ import { PublishTeamCardDialog } from "@/components/fleet/PublishTeamCardDialog"
 import { TeamApprovalsDialog } from "@/components/fleet/TeamApprovalsDialog";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { showToast } from "@/components/ui/toast";
 import { OwnerBoardStrip } from "@/components/fleet/OwnerBoardStrip";
 import { FleetCredentialPack } from "@/components/fleet/FleetCredentialPack";
 import { Input } from "@/components/ui/input";
@@ -319,6 +320,57 @@ export function FleetsPage() {
   // same cockpit action row as publishing.
   const [approvalsOpen, setApprovalsOpen] = useState(false);
   const [publishedHandle, setPublishedHandle] = useState<string | null>(null);
+  // 4.1: export the live fleet as a template manifest (the endpoint has
+  // existed since agent-fleet-templates; nothing in the UI ever called it).
+  const exportTemplate = useCallback(async (fleetId: string) => {
+    try {
+      const r = await fetch(`/api/fleets/${encodeURIComponent(fleetId)}/export`);
+      if (!r.ok) {
+        const body = await r.json().catch(() => ({}));
+        throw new Error(body.error ?? `export failed (${r.status})`);
+      }
+      const manifest = await r.json();
+      const blob = new Blob([JSON.stringify(manifest, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `fleet-${fleetId}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast({ severity: "success", title: t("fleets.ops.exportOk") });
+    } catch (e) {
+      showToast({ severity: "error", title: t("fleets.ops.exportFailed"), description: (e as Error).message });
+    }
+  }, [t]);
+
+  // 4.2: promote the live fleet into a supply-domain Studio draft. The server's
+  // honest boundary codes are surfaced verbatim — a misconfigured channel must
+  // read as "not configured", never as success.
+  const promoteFleet = useCallback(async (fleetId: string) => {
+    setPromoteBusy(true);
+    setPromoteError(null);
+    try {
+      const r = await fetch(`/api/fleets/${encodeURIComponent(fleetId)}/promote`, { method: "POST" });
+      const body = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        const code = body.code as string | undefined;
+        const key = code === "promote_channel_unconfigured" ? "fleets.promote.notConfigured" : code === "promote_no_origin" ? "fleets.promote.noOrigin" : null;
+        setPromoteError(key ? t(key) : (body.error ?? `promote failed (${r.status})`));
+        return;
+      }
+      setPromoteOpen(false);
+      showToast({ severity: "success", title: t("fleets.promote.ok") });
+    } catch (e) {
+      setPromoteError((e as Error).message);
+    } finally {
+      setPromoteBusy(false);
+    }
+  }, [t]);
+
+  // 4.2: promotion confirm dialog (fork scope is shown BEFORE the write).
+  const [promoteOpen, setPromoteOpen] = useState(false);
+  const [promoteBusy, setPromoteBusy] = useState(false);
+  const [promoteError, setPromoteError] = useState<string | null>(null);
   const [swapFor, setSwapFor] = useState<MemberView | null>(null);
   const [drawerFor, setDrawerFor] = useState<MemberView | null>(null);
   // 萬星 console 部署者记忆浏览（add-unified-memory-and-outputs 4.1）
@@ -963,6 +1015,25 @@ export function FleetsPage() {
                       >
                         {t("teamApprovals.open")}
                       </Button>
+                      {/* 4.1/4.2: both endpoints have existed for months with
+                          ZERO callers in web/src — the 用—养—传 loop stopped at
+                          "用". Wiring only: no new endpoint, no new contract. */}
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        data-testid="fleet-export-template"
+                        onClick={() => void exportTemplate(selected.id)}
+                      >
+                        {t("fleets.ops.export")}
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        data-testid="fleet-promote-to-studio"
+                        onClick={() => setPromoteOpen(true)}
+                      >
+                        {t("fleets.ops.promote")}
+                      </Button>
                       <Button
                         variant="outline"
                         size="sm"
@@ -1555,6 +1626,41 @@ export function FleetsPage() {
           setConfirmOps(null);
         }}
       />
+      {promoteOpen && selected ? (
+        <Dialog open onOpenChange={(o) => (!o ? (setPromoteOpen(false), setPromoteError(null)) : undefined)}>
+          <DialogContent className="max-w-md" data-testid="fleet-promote-dialog">
+            <DialogHeader>
+              <DialogTitle>{t("fleets.promote.title", { name: selected.name ?? selected.id })}</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-2 text-sm">
+              <p>{t("fleets.promote.body")}</p>
+              {/* The v1 fork scope, stated as the contract states it — including
+                  what is NOT carried (promotion is not a snapshot). */}
+              <ul className="list-disc space-y-1 pl-5 text-xs text-muted-foreground" data-testid="fleet-promote-scope">
+                <li>{t("fleets.promote.forked")}</li>
+                <li>{t("fleets.promote.notForked")}</li>
+              </ul>
+              {promoteError ? (
+                <p className="text-xs text-destructive" data-testid="fleet-promote-error">
+                  {promoteError}
+                </p>
+              ) : null}
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" onClick={() => (setPromoteOpen(false), setPromoteError(null))}>
+                {t("common.cancel")}
+              </Button>
+              <Button
+                disabled={promoteBusy}
+                data-testid="fleet-promote-confirm"
+                onClick={() => void promoteFleet(selected.id)}
+              >
+                {t("fleets.promote.action")}
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+      ) : null}
       {selected ? (
         <PublishTeamCardDialog
           open={publishOpen}
@@ -2138,25 +2244,9 @@ function useTargets() {
   return targets;
 }
 
-interface CadenceDraft {
-  mode: "none" | "hourly" | "daily" | "custom";
-  time: string;
-  cron: string;
-  tz: string;
-  promptTemplate: string;
-}
-
-function buildCadence(d: CadenceDraft): Cadence | null {
-  if (d.mode === "none") return null;
-  let cron = d.cron.trim();
-  if (d.mode === "hourly") cron = "0 * * * *";
-  if (d.mode === "daily") {
-    const [h, m] = (d.time || "09:00").split(":");
-    cron = `${Number(m) || 0} ${Number(h) || 9} * * *`;
-  }
-  if (!cron) return null;
-  return { cron, tz: d.tz.trim() || null, promptTemplate: d.promptTemplate, enabled: true };
-}
+// 节奏换算与工作区岗位抽屉共用一套（complete-team-authoring-loop 2.1）：
+// 同一份「每天 09:00 到底等于哪条 cron」的语义，两个建岗面不能各写一份。
+import { emptyCadenceDraft, resolveCadence, type CadenceDraft } from "@/lib/cadence-draft";
 
 function MemberComposerDialog({
   fleetId,
@@ -2175,7 +2265,7 @@ function MemberComposerDialog({
   const [kind, setKind] = useState<CatalogTarget["kind"]>("persona");
   const [targetId, setTargetId] = useState("");
   const [parentId, setParentId] = useState("");
-  const [cadence, setCadence] = useState<CadenceDraft>({ mode: "none", time: "09:00", cron: "", tz: "", promptTemplate: "" });
+  const [cadence, setCadence] = useState<CadenceDraft>(emptyCadenceDraft());
   const [denseConfirm, setDenseConfirm] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -2194,7 +2284,7 @@ function MemberComposerDialog({
           targetKind: kind,
           targetId,
           parentId: parentId || null,
-          cadence: buildCadence(cadence),
+          cadence: resolveCadence(cadence),
           ...(confirmed ? { confirmed: true } : {}),
         }),
       });

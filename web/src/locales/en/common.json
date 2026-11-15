@@ -65,7 +65,7 @@
     },
     "knowledge": "Library",
     "resources": "Outputs",
-    "agents": "Materials",
+    "agents": "Agent Market",
     "bots": "Bots",
     "trace": "Trace",
     "openMenu": "Open navigation menu",
@@ -2622,8 +2622,7 @@
           "mcpServers": "Tools (MCP)",
           "skills": "Skills",
           "fleet": "Team structure (fleet)"
-        },
-        "skillsNote": "Skills from AI drafting can't be adopted yet — edit them in the document's skills bucket."
+        }
       },
       "library": {
         "search": "Search documents",
@@ -2689,6 +2688,39 @@
       "sourceDoc": "Source doc",
       "softLock": "This document is also open in another window — saves are still guarded by the 409 conflict notice",
       "softLockDismiss": "Got it"
+    },
+    "post": {
+      "title": "Post settings",
+      "name": "Post name",
+      "parent": "Reports to",
+      "noParent": "None (top level)",
+      "cadence": "Cadence",
+      "cadenceNone": "Passive (unscheduled)",
+      "cadenceHourly": "Hourly",
+      "cadenceDaily": "Daily",
+      "cadenceCustom": "Custom cron",
+      "tzPlaceholder": "Time zone (blank = platform default)",
+      "promptPlaceholder": "What this post does each run (the full input)",
+      "kpiSlots": "KPI slots",
+      "slotKey": "Key",
+      "slotLabel": "Label",
+      "slotUnit": "Unit",
+      "addSlot": "Add slot",
+      "save": "Save post",
+      "remove": "Delete post",
+      "add": "Add post",
+      "untitled": "New post",
+      "titleRequired": "Post name is required",
+      "cadenceInvalid": "Custom cron cannot be empty"
+    },
+    "acceptance": {
+      "title": "Acceptance assertions",
+      "id": "ID",
+      "anyPost": "Any post",
+      "expect": "Threshold (number)",
+      "rubric": "Rubric text (the judge reads this)",
+      "add": "Add assertion",
+      "overCap": "{{n}} model-judged assertions declared, over the cap of {{cap}} — each one is a model call"
     },
     "errors": {
       "name_too_long": "The name must be non-empty and at most 80 characters (CJK counts double)",
@@ -3295,7 +3327,11 @@
       "archive": "Archive",
       "dissolve": "Dissolve",
       "confirmArchive": "Archiving stops every cadence and freezes writes; history stays readable. Continue?",
-      "confirmDissolve": "Dissolving removes all materialized tasks; history rows stay. Continue?"
+      "confirmDissolve": "Dissolving removes all materialized tasks; history rows stay. Continue?",
+      "export": "Export template",
+      "exportOk": "Template downloaded",
+      "exportFailed": "Export failed",
+      "promote": "Promote to document"
     },
     "tree": {
       "empty": "No posts yet — start staffing one",
@@ -3678,7 +3714,17 @@
       "proposalQueued": "Queued for sign-off — approved ships a new market version",
       "retry": "Retry"
     },
-    "sourceBlueprint": "Source blueprint"
+    "sourceBlueprint": "Source blueprint",
+    "promote": {
+      "title": "Promote “{{name}}” to an agent document",
+      "body": "The team's current configuration state is forked into a supply-domain agent document draft (edited in the Studio).",
+      "forked": "Carried: presets / config / skills",
+      "notForked": "Not carried: memory / session history",
+      "action": "Promote",
+      "ok": "Draft created",
+      "notConfigured": "The supply-domain promotion channel is not configured on this deployment — no draft was created",
+      "noOrigin": "This team has no template origin, so there is no configuration state to promote"
+    }
   },
   "facetCurate": {
     "title": "Content ops",
