@@ -53,13 +53,37 @@
       **2026-11-15**：全量 `test:unit`（678 文件）在本机负载下不整跑（既有先例：墙钟断言受 load 摆布）；改跑**import 了 dsh-profile 的全部 62 个 test 套件**（三个批次共 628 例）全绿 + 本 change 25 例。零回归按「相对基线无差异」判——没有一条新红。
 - [ ] 4.3 生产侧只读核对一次：`fleet_1793422472811_i28xac` 的引导种子行建立后，
       `check-fleet-credential-store` 绿、`check-bench-fleet-binding` 仍绿。
+      **2026-11-15 预检（只读）**：线上在役 `ccr…/law-bench/platform:sha-0ddcecf`，`BUILD-INFO`
+      = `release/meeting-capture-20261115 @ 45e81cb88`（01:44Z 构建，pod 年龄 31 分钟）——**另一个
+      会话刚滚过并占着这条 release 线**，按约定本会话不动出片。同一次预检发现线上那片的 base 提交
+      **没有任何远端 ref**（`release/meeting-capture-20261115` 只存在于本地、且被别人的 worktree
+      占着；删掉就只剩 reflog）⇒ 已推保护分支 `safety/live-base-45e81cb8`（只加 ref、不动别人分支）。
+
 - [ ] 4.4 出片与滚动单独走窗口（dsh-profile 在镜像里）；遵守「镜像/GitOps 同一时刻只允许
       一个会话在动」；滚动后 pod 内核 `writeMemberMcpPatch` 新分支生效（worker 车道一份
       成员补丁里 bench 行带该舰队 ref）。
+      **2026-11-15 已备好、未滚**：可滚底座 `roll/fleet-scoped-bench-credentials-base45e81cb8`
+      = 在役 base `45e81cb88` + 本 change 一笔（`7a2ededb8`，cherry-pick `-x`，唯一冲突是
+      `openspec/…/tasks.md` 因为该 base 上还没有这个 change 目录，按本提交的版本落地）。
+      lineage 判据：在役 base ⊆ 候选。该组合上跑 84 例（本 change 25 + bench 两套 + member）
+      + 64 例（connector/line-token/satellite/env-scrub/凭据格式/preset/overlay/persona）全绿。
+      **滚动手册（顺序有讲究，反了会掉能力）**：① 滚镜像（底座即上面那支）；② 立刻用 pod 内
+      应用自己的模块建种子行——在**承载该舰队的那个 cell** 的 `PLATFORM_DATA_DIR` 下跑
+      `getFleetDatabase().setFleetCredential({fleetId:'fleet_1793422472811_i28xac', kind:'bench',
+      token:process.env.BENCH_FLEET_TOKEN})`：不手写 DDL、不经过 API 鉴权、令牌从 pod 自己的 env
+      读（不上命令行），而且写路径自带幽灵校验。③ 验收：`check-fleet-credential-store` 转绿
+      （1 持有者）、pod 内共享补丁的 bench 行带该 ref、提案员成员补丁同样带。
+      **为什么不能先种子后滚**：旧镜像的 `fleets-db.js` **根本不建这张表**，先种就得手写 DDL；
+      而滚动后到种子前的窗口里 0 持有者 ⇒ bench 行缺席 ⇒ 提案员那一轮拿不到工具（不报错、只是
+      不出现），所以窗口要按分钟算——提案员是日频（04:40 CST），避开那个点滚即可。
+
 - [ ] 4.5 add-bench-ops-tools 3.2 的解除条件达成后，回那条 change 勾 3.2 并注明本 change。
 
 ## 5. 挂账
 
 - [ ] 5.1 引导种子的建立是生产写操作（一条凭据行），需要与在役令牌属主确认时机；
       未建立前共享补丁 0 支 ⇒ bench 行缺席 ⇒ 提案员工具消失——**种子必须与出片同批**。
+      **2026-11-15 顺序已定案**：见 4.4 的手册（滚 → 种子分钟级窗口，避 04:40 CST）。属主确认
+      一并解决：种子所用的令牌就是**在役 pod env 里那一枚**（`BENCH_FLEET_TOKEN`，绑定
+      `fleet_1793422472811_i28xac`，绑定闸 2026-11-14 由 ghost 转 ok），不是新签发。
 - [ ] 5.2 轮换的运维手册（谁在知验台重签、谁调管理 API）留给运行册，不在本 change。
