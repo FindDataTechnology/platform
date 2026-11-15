@@ -84,7 +84,14 @@ export function registerFacetProxy(app, {
 
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
-    const body = chunks.length > 0 ? Buffer.concat(chunks) : undefined;
+    // A GET/HEAD body cannot be forwarded at all: undici refuses to send one
+    // ("Request with GET/HEAD method cannot have body"), so a client that sent
+    // one (curl -X GET -d, some Java/ES-style clients) used to become a 502
+    // "facet service unreachable" — our own request construction blamed on the
+    // upstream. The internal GET routes never read a body, so drop it and
+    // forward the request instead of failing it.
+    const mayCarryBody = req.method !== "GET" && req.method !== "HEAD";
+    const body = mayCarryBody && chunks.length > 0 ? Buffer.concat(chunks) : undefined;
 
     let upstream;
     try {
@@ -108,7 +115,11 @@ export function registerFacetProxy(app, {
         timeoutMs,
       });
     } catch (e) {
-      return res.status(502).json({ error: `facet service unreachable: ${e?.message || e}` });
+      // Name the attempt, not just the failure: this message's provenance is
+      // the one layer criterion for "the proxy is down" vs "the proxy broke
+      // its own request" (and query strings stay out of logs).
+      const where = `${req.method} ${String(req.originalUrl || "").split("?")[0]}`;
+      return res.status(502).json({ error: `facet service unreachable: ${where} → ${e?.message || e}` });
     }
     const buf = Buffer.from(await upstream.arrayBuffer());
     res.status(upstream.status);

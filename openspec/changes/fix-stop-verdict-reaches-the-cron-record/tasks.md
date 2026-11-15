@@ -39,8 +39,9 @@
     | `roll/unattended-ask-20261115` | `b8ebb924a` | **0** | 一笔都没有（只领先出片基线 3 笔） |
     | `main` | 变动中 | 15 | 全部（我的分支已合） |
     ⇒「合进 main 就上线」在这里**是错的**：main 有、两条装配线都没有。
-  - 候选二（**推荐给 `roll/unattended-ask-20261115`**，只领先出片基线 3 笔，合并零冲突）：**`fix/stop-verdict-on-roll-20261115`**（tip `a93baa6e9`）；合并 `43caa7bab` 后 4 文件 +410/−3、零冲突，14 个用例全绿。
-  - 候选三（给 `fix/runner-fleet-gateway-door`，那条线已经有前两笔，所以只 pick 最后一笔）：**`fix/stop-verdict-on-door-583ca8a`**（tip `3874edcc1`）= `b6d820aa4` 一笔 + `089f7feb1` 一笔（那条线**三个** polluting 测试全在：实测 `maxruns` / `update-shape` / `tz-validation` 各自会写 `cron-store/jobs.json`，内容分别是 `cap-cron`/`no-cap`/`cap-3` 与 `tz-ok`）。验收：`cron-store/` **absent**、158 条断言全过；`test-fleet-budget-soft-stop` 在并行跑全套时会偶发红（断言墙钟「settled at 789ms of 400ms」），单独跑两次 8/8 —— 属负载敏感，不是本变更。
+  - 候选二（**推荐给 `roll/unattended-ask-20261115`**，只领先出片基线 3 笔，合并零冲突）：**`fix/stop-verdict-on-roll-20261115`**（tip `a93baa6e9`）；合并 `43caa7bab` 后 4 文件 +410/−3、零冲突，14 个用例全绿。**11-15 晚追加 `e72a345e4`**（arm 静默停摆修复，见下）。
+  - 候选三（给 `fix/runner-fleet-gateway-door`，那条线已经有前两笔，所以只 pick 最后一笔）：**`fix/stop-verdict-on-door-583ca8a`**（tip `3874edcc1`）= `b6d820aa4` 一笔 + `089f7feb1` 一笔（那条线**三个** polluting 测试全在：实测 `maxruns` / `update-shape` / `tz-validation` 各自会写 `cron-store/jobs.json`，内容分别是 `cap-cron`/`no-cap`/`cap-3` 与 `tz-ok`）。验收：`cron-store/` **absent**、158 条断言全过；`test-fleet-budget-soft-stop` 在并行跑全套时会偶发红（断言墙钟「settled at 789ms of 400ms」），单独跑两次 8/8 —— 属负载敏感，不是本变更。**11-15 晚追加 `b340e7a19`**（arm 静默停摆修复，见下）。
+  - **11-15 晚追加（两条候选都带上了）**：arm 静默停摆修复 `407cbc5d6`（OpenSpec 独立成卷 `fix-cron-arm-silent-stall`，cron-module +1）。机制：`cronParser.parseExpression` 对坏 tz **不抛**（只 `.next()` 才炸），而 `node-schedule.scheduleJob({rule, tz:"Shanghai"})` **也不抛**——返回 `false`、`nextInvocation()` 为 null ⇒ `scheduleJob` 的 catch 不走，任务停在 `"scheduled"`、arm「成功」却永不触发；写路径的 Intl 闸只拦新写入，**存量坏值每次重启被静默吞掉**（u4ar00 就是这么停了 7 天）。修法：arm 无下一次触发 ⇒ 抛错点名 tz → `status:"error"` 落盘；catch 中 `task.job=null`。两候选上各自 4/4 + 核心回归全绿。
 - [ ] 4.2 上线后复核（判据，读数写进本节）：
   - 判据一：此后新产生的软停行，`cron-store/jobs.json` 的 `history[]` 里 **100%** 带 `softStop: true`（修复前该字段只在抛错路径出现）
   - 判据二：`softStop: true` 的行里，带 `wrapUp` 或 `salvageSkipped` 任一的比例 **100%**（修复前两者皆无）
