@@ -116,6 +116,19 @@ export function PackCard({
           {pack.mcpCount > 0 ? t("packs.specSheet.compactTools", { n: pack.mcpCount }) : t("packs.specSheet.compactToolsZero")}
         </span>
       )}
+      {/* External systems (add-market-card-connector-signal). Deliberately NOT
+          the sibling discipline above ("a real zero renders the explicit zero
+          word"): 0 required bindings means either "this pack never mentions
+          connectors" (the overwhelming majority of the shelf — a zero on every
+          card is noise) or "it declares only optional bindings", where "0
+          external systems" reads as "needs nothing" while the pack does ship
+          connector declarations that a served agent can never use. So only a
+          positive count is a statement here; everything else stays silent. */}
+      {pack.connectorRequiredCount !== undefined && pack.connectorRequiredCount > 0 && (
+        <span data-testid={`pack-signals-${pack.id}-connectors`}>
+          {t("packs.specSheet.compactExternalSystems", { n: pack.connectorRequiredCount })}
+        </span>
+      )}
     </>
   );
 

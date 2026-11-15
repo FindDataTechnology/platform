@@ -9,6 +9,13 @@
 // than packs (economic/financial/stock share two data packs and differ only in
 // the default expert and prompts).
 //
+// NOTE (add-role-landing-board): `prompts` is a RESERVED field. It is built into
+// the provisioning plan and read by nobody: the client's per-pack prompt
+// content module (`web/src/lib/packGuides.ts`) retired to an empty shell, and no
+// surface consumes the plan's `prompts` value. Do not treat it as a contract —
+// reviving role-driven welcome prompts is `chat-welcome-state`'s change, and it
+// owns this field then.
+//
 // `ready` gates the questionnaire: only roles with a complete recipe are
 // offered, so a user can never pick a role that provisions nothing. Roles
 // without a recipe stay assignable by admins (per role-system).
@@ -30,6 +37,16 @@ export interface RoleRecipe {
   prompts: string | null;
   /** The layout preset key this role rides (layout-configuration's space). */
   layoutPreset: string;
+  /**
+   * The surface this role starts on (add-role-landing-board). Same shape a
+   * layout preset's `landing` accepts: a nav registry slug path or
+   * `/boards/<served line>`. Omit it and the role inherits the deployment
+   * default landing and finally `/chat`.
+   *
+   * Setting this does NOT require setting `layoutPreset`, and the two are
+   * never inferred from one another.
+   */
+  landing?: string;
 }
 
 export interface RecipeCatalog {
@@ -52,18 +69,24 @@ export const RECIPE_CATALOG: RecipeCatalog = {
       defaultExpert: "pack-contract-reviewer",
       prompts: "法律-合同",
       layoutPreset: "simple",
+      // 律师的第一屏是识律看板：那是他自己的文书/检索/计费状态，比空对话有用。
+      landing: "/boards/lex",
     },
     stock: {
       packs: ["数据-股票"],
       defaultExpert: "pack-industry-analyst",
       prompts: "数据-股票",
       layoutPreset: "simple",
+      // 数据角色落柏讯看板（数据集/产物/需求单）。凭据未连接时前端静默回落，
+      // 见 line-boards 的落点要求。
+      landing: "/boards/wire",
     },
     economic: {
       packs: ["数据-中国经济"],
       defaultExpert: "pack-industry-analyst-macro",
       prompts: "数据-中国经济",
       layoutPreset: "simple",
+      landing: "/boards/wire",
     },
   },
 };

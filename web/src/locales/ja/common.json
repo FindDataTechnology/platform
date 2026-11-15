@@ -1147,6 +1147,13 @@
     },
     "layout": {
       "intro": "デプロイの既定レイアウトとロール別レイアウトを選び、全員に対して画面を非表示にできます。非表示の画面もルートでは引き続き到達でき、入口だけが消えます。",
+      "defaultLanding": "既定のランディング",
+      "defaultLandingHint": "ロール固有のランディングを持たないユーザーはここから始まります。空欄はチャットです。",
+      "roleLandings": "ロール別ランディング",
+      "roleLandingsHint": "ロールのランディングはデプロイ既定より優先されます。「既定に従う」は変更しません。",
+      "landingChat": "チャット（既定）",
+      "landingInherit": "既定に従う",
+      "landingBoard": "{{line}} ボード",
       "defaultPreset": "デプロイ既定プリセット",
       "defaultPresetHint": "ロール別プリセットを持たないすべてのユーザーに適用されます。",
       "presets": {
@@ -2451,6 +2458,7 @@
       "compactRoles": "役割 {{n}}",
       "compactTools": "ツール {{n}}",
       "compactToolsZero": "ツールなし",
+      "compactExternalSystems": "外部システム {{n}}",
       "forkedFrom": "{{packId}} v{{version}} からフォーク"
     },
     "checklist": {

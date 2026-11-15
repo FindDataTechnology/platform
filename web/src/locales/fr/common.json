@@ -1147,6 +1147,13 @@
     },
     "layout": {
       "intro": "Choisissez la disposition par défaut du déploiement et les dispositions par rôle, et masquez des surfaces pour tous. Les surfaces masquées restent accessibles par leur route ; seule l'entrée disparaît.",
+      "defaultLanding": "Page d’arrivée par défaut",
+      "defaultLandingHint": "Les utilisateurs sans page d’arrivée propre à leur rôle commencent ici. Vide = chat.",
+      "roleLandings": "Page d’arrivée par rôle",
+      "roleLandingsHint": "La page d’arrivée d’un rôle prime sur la valeur par défaut ; « Suivre la valeur par défaut » la laisse inchangée.",
+      "landingChat": "Chat (par défaut)",
+      "landingInherit": "Suivre la valeur par défaut",
+      "landingBoard": "Tableau {{line}}",
       "defaultPreset": "Préréglage par défaut du déploiement",
       "defaultPresetHint": "S'applique à tout utilisateur sans préréglage de rôle.",
       "presets": {
@@ -2451,6 +2458,7 @@
       "compactRoles": "Rôles {{n}}",
       "compactTools": "Outils {{n}}",
       "compactToolsZero": "Aucun outil",
+      "compactExternalSystems": "Systèmes externes {{n}}",
       "forkedFrom": "Dérivé de {{packId}} v{{version}}"
     },
     "checklist": {

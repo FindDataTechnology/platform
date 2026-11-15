@@ -27,9 +27,11 @@ export interface AppConfig {
   // (anonymous read) or an older server without the field.
   roles: { primary: string; secondary: string[] } | null;
   // The server-resolved layout (layout-configuration): per-container ordered
-  // visible slugs. Null = an older server — the web then renders the factory
-  // snapshot's full set, matching the pre-change behavior.
-  resolvedLayout: { nav: string[]; settings: string[]; agentsTabs: string[] } | null;
+  // visible slugs, plus `landing` (add-role-landing-board) — where this user
+  // starts, always `/chat` when nothing declares one. Null = an older server —
+  // the web then renders the factory snapshot's full set and lands on /chat,
+  // matching the pre-change behavior.
+  resolvedLayout: { nav: string[]; settings: string[]; agentsTabs: string[]; landing: string } | null;
   // Voice lane (voice-lane): the deployment switch and TTS container format.
   // Null = an older server without the field (the web then probes
   // /api/voice/status and degrades to "unavailable" on 404).
@@ -94,6 +96,9 @@ export async function loadAppConfig(timeoutMs = 1500): Promise<AppConfig> {
               nav: slugList(layout.nav) ?? [],
               settings: slugList(layout.settings) ?? [],
               agentsTabs: slugList(layout.agentsTabs) ?? [],
+              // An older server omits it; `/chat` is the factory landing, so a
+              // missing field lands exactly where it does today.
+              landing: typeof layout.landing === "string" && layout.landing.startsWith("/") ? layout.landing : "/chat",
             }
           : null,
       voice:

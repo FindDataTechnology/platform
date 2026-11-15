@@ -1147,6 +1147,13 @@
     },
     "layout": {
       "intro": "选择部署默认布局与各业务角色的布局，并为所有人隐藏页面。被隐藏的页面仅入口消失——路由仍可直达。",
+      "defaultLanding": "默认落点",
+      "defaultLandingHint": "没有角色专属落点的用户首次进入落在这一页。留空即对话。",
+      "roleLandings": "按角色指定落点",
+      "roleLandingsHint": "角色落点优先于部署默认落点；「跟随默认」保持默认不变。",
+      "landingChat": "对话（默认）",
+      "landingInherit": "跟随默认",
+      "landingBoard": "{{line}}看板",
       "defaultPreset": "部署默认预设",
       "defaultPresetHint": "应用于没有角色专属预设的所有用户。",
       "presets": {
@@ -2451,6 +2458,7 @@
       "compactRoles": "角色 {{n}}",
       "compactTools": "工具 {{n}}",
       "compactToolsZero": "无工具",
+      "compactExternalSystems": "外部系统 {{n}}",
       "forkedFrom": "克隆自 {{packId}} v{{version}}"
     },
     "checklist": {

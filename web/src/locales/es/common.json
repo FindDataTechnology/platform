@@ -1147,6 +1147,13 @@
     },
     "layout": {
       "intro": "Elige el diseño predeterminado de la implementación y los diseños por rol, y oculta superficies para todos. Las superficies ocultas siguen accesibles por su ruta; solo desaparece la entrada.",
+      "defaultLanding": "Destino inicial predeterminado",
+      "defaultLandingHint": "Los usuarios sin destino inicial propio de su rol empiezan aquí. Vacío = chat.",
+      "roleLandings": "Destino inicial por rol",
+      "roleLandingsHint": "El destino inicial de un rol prevalece sobre el predeterminado; «Seguir predeterminado» lo deja igual.",
+      "landingChat": "Chat (predeterminado)",
+      "landingInherit": "Seguir predeterminado",
+      "landingBoard": "Panel de {{line}}",
       "defaultPreset": "Preajuste predeterminado de la implementación",
       "defaultPresetHint": "Se aplica a todo usuario sin un preajuste de rol.",
       "presets": {
@@ -2451,6 +2458,7 @@
       "compactRoles": "Roles {{n}}",
       "compactTools": "Herramientas {{n}}",
       "compactToolsZero": "Sin herramientas",
+      "compactExternalSystems": "Sistemas externos {{n}}",
       "forkedFrom": "Bifurcado de {{packId}} v{{version}}"
     },
     "checklist": {

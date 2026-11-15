@@ -345,3 +345,100 @@ test("/api/config ships the resolved layout for the requesting user", async () =
   // front page carries the degraded state instead of disappearing.
   assert.deepEqual(res.json.resolvedLayout.agentsTabs, ["agents", "tools", "skills", "plugins", "mine"]);
 });
+
+// ── Role landing (openspec: add-role-landing-board) ─────────────────────────
+//
+// The cell-side halves of the landing: the deployment layer reads both knobs
+// (stored → env), the role layer's two segments (deployment map → recipe), the
+// boards switch gates board landings, and /api/config ships the answer.
+
+test("landing: deployment layer reads stored values, env is the fallback", () => {
+  const stored = deploymentLayer({
+    db: fakeDb({ deployment: { [LAYOUT_CONFIG_KEY]: JSON.stringify({ defaultLanding: "/memory", roleLandings: { legal: "/boards/lex" } }) } }),
+    env: { LAYOUT_DEFAULT_LANDING: "/apps", LAYOUT_ROLE_LANDINGS: '{"legal":"/fleets"}' },
+  });
+  assert.equal(stored.defaultLanding, "/memory");
+  assert.deepEqual(stored.roleLandings, { legal: "/boards/lex" });
+
+  const envOnly = deploymentLayer({ db: fakeDb(), env: { LAYOUT_DEFAULT_LANDING: "/apps", LAYOUT_ROLE_LANDINGS: '{"economic":"/boards/wire"}' } });
+  assert.equal(envOnly.defaultLanding, "/apps");
+  assert.deepEqual(envOnly.roleLandings, { economic: "/boards/wire" });
+});
+
+test("landing: an invalid stored or env value degrades to 'not configured'", () => {
+  const layer = deploymentLayer({
+    db: fakeDb({ deployment: { [LAYOUT_CONFIG_KEY]: JSON.stringify({ defaultLanding: "lex", roleLandings: { legal: "boats/lex", stock: "/boards/lex" } }) } }),
+    env: { LAYOUT_DEFAULT_LANDING: "https://evil.example" },
+  });
+  assert.equal(layer.defaultLanding, null);
+  assert.deepEqual(layer.roleLandings, { stock: "/boards/lex" });
+});
+
+test("landing: the role layer's deployment map outranks the recipe", () => {
+  const db = fakeDb({ deployment: { [LAYOUT_CONFIG_KEY]: JSON.stringify({ roleLandings: { legal: "/apps" } }) } });
+  const env = { LINE_BOARDS_ENABLED: "1" };
+  // legal's recipe says /boards/lex; the deployment overrides to /apps.
+  assert.equal(resolveForUser({ db, env, roles: { primary: "legal", secondary: [] } }).layout.landing, "/apps");
+  // economic has no deployment mapping, so its recipe (/boards/wire) wins.
+  assert.equal(resolveForUser({ db, env, roles: { primary: "economic", secondary: [] } }).layout.landing, "/boards/wire");
+  // stock likewise.
+  assert.equal(resolveForUser({ db, env, roles: { primary: "stock", secondary: [] } }).layout.landing, "/boards/wire");
+});
+
+test("landing: the boards switch gates a board landing", () => {
+  const db = fakeDb();
+  const roles = { primary: "legal", secondary: [] };
+  assert.equal(resolveForUser({ db, env: { LINE_BOARDS_ENABLED: "1" }, roles }).layout.landing, "/boards/lex");
+  // Boards off: the deployment serves no board, so the landing is /chat.
+  assert.equal(resolveForUser({ db, env: {}, roles }).layout.landing, "/chat");
+});
+
+test("landing: a role with no recipe and no mapping lands on chat", () => {
+  const db = fakeDb();
+  assert.equal(resolveForUser({ db, env: { LINE_BOARDS_ENABLED: "1" }, roles: { primary: "technical", secondary: [] } }).layout.landing, "/chat");
+  assert.equal(resolveForUser({ db, env: { LINE_BOARDS_ENABLED: "1" }, roles: null }).layout.landing, "/chat");
+});
+
+test("landing: validateLayoutConfig rejects bad landings and accepts good ones", () => {
+  assert.match(validateLayoutConfig({ defaultLanding: "lex" }).error, /defaultLanding/);
+  assert.match(validateLayoutConfig({ roleLandings: { legal: "nope" } }).error, /roleLandings\.legal/);
+  const ok = validateLayoutConfig({ defaultLanding: "/apps", roleLandings: { legal: "/boards/lex" } });
+  assert.equal(ok.ok, true);
+  assert.equal(ok.config.defaultLanding, "/apps");
+  assert.deepEqual(ok.config.roleLandings, { legal: "/boards/lex" });
+  // null clears.
+  assert.equal(validateLayoutConfig({ defaultLanding: null }).config.defaultLanding, null);
+});
+
+test("landing: mergeLayoutConfig keeps untouched landing fields", () => {
+  const current = { defaultPreset: null, rolePresets: {}, hidden: [], defaultLanding: "/apps", roleLandings: { legal: "/boards/lex" } };
+  const merged = mergeLayoutConfig(current, { hidden: ["tasks"] });
+  assert.equal(merged.defaultLanding, "/apps");
+  assert.deepEqual(merged.roleLandings, { legal: "/boards/lex" });
+});
+
+test("landing: /api/config ships the resolved landing inside resolvedLayout", async () => {
+  const db = fakeDb();
+  const app = makeApp({ db, isAdmin: false });
+  const res = await request(app, "/api/config", { user: { email: "u@e.c", roles: { primary: "legal", secondary: [] } } });
+  assert.equal(res.status, 200);
+  // The recipe's board landing, gated by the boards switch. This harness does
+  // not set LINE_BOARDS_ENABLED, so the deployment serves no board and the
+  // landing is /chat — the honest answer, and the one this test pins.
+  assert.equal(res.json.resolvedLayout.landing, "/chat");
+});
+
+test("landing: /api/config resolves a board landing when boards are switched on", async () => {
+  const db = fakeDb();
+  const app = makeApp({ db, isAdmin: false });
+  const prev = process.env.LINE_BOARDS_ENABLED;
+  process.env.LINE_BOARDS_ENABLED = "1"; // servedBoardLines reads the env per request
+  try {
+    const res = await request(app, "/api/config", { user: { email: "u@e.c", roles: { primary: "legal", secondary: [] } } });
+    assert.equal(res.status, 200);
+    assert.equal(res.json.resolvedLayout.landing, "/boards/lex");
+  } finally {
+    if (prev === undefined) delete process.env.LINE_BOARDS_ENABLED;
+    else process.env.LINE_BOARDS_ENABLED = prev;
+  }
+});
