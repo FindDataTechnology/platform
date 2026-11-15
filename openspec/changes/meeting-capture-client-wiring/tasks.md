@@ -36,7 +36,13 @@
 
 ## 6. 零回归与出片
 
-- [ ] 6.1 全量单测在 `--test-concurrency=1` 下跑完，失败集合与既有基线比对（差集为空）。验证=失败集合与 `add-meeting-capture` 记录的 2 条既有红逐字相同。
+- [x] 6.1 全量单测在 `--test-concurrency=1` 下跑完，失败集合与既有基线比对（差集为空）。验证=失败集合与 `add-meeting-capture` 记录的 2 条既有红逐字相同。
+  - **实际读数与本条字面判据不符，如实记录**：全量套件 727 个测试文件按文件表切 24 片跑完（`node scripts/unit-shard.mjs --run --shard i/24`，内部仍是 `--test-concurrency=1 --test-timeout=180000`；整包单进程会被环境杀掉，故必须切分）。合计 **tests 6712 / pass 6688 / fail 7**，红在 6 个文件。**没有一条出自本变更**，但也不是「与那 2 条逐字相同」——原基线记录本身已经漂移了，逐条证据如下。
+  - **基线那 2 条红的现状**：①「每个任务都勾了却没归档」**仍红，但点名对象换了**——原记录是 `fix-fleet-operator-pause-durability (8/8)`，本次是 `fix-turn-budget-soft-stop (9/9)`，即别人的在途变更；本变更 6.2/6.3/6.4 未勾，不在该名单里。②「deferral 必须带未过期的日期」**已经转绿**（`✔ deferrals carry a reason and an unexpired date; stale ones are reported`）——那时过期的 `fix-supply-machine-faces` deferral 已被后续变更清掉。所以「2 条既有红」这个基线快照本身已经不是今天的事实，逐字相同既做不到也不该要求。
+  - **本变更零新增的三类证据**（每一条都实跑过，不靠推断）：**① 在第二棵基线树里同样红**（`/tmp/wt-ship-converge`，基线 `2b078598a`，自带 node_modules）——`test-cell-containment.mjs`、`test-cell-gateway.mjs`（`gateway: auth, routing, sticky WebSocket, restart resume, idle reap`）、`test-dsh-bridge-spawn-budget.mjs`、`test-public-snapshot-test-parity.mjs`（`快照排除清单与测试读路径不冲突`，点名 `test-openspec-archive-hygiene.mjs:48` 无条件读被快照排除的 `openspec/changes`）四条逐字复现 ⇒ 既有。**② 单跑转绿＝并发负载造成的假红**（4 片并发时 dsh 子进程抢不到 CPU）——`test-migrate-single-to-cell.mjs`（片内 95.3s、撞 `initialize timed out after 30000ms waiting for dsh`；空载单跑 **15.0s 通过**）、`test-kf-sidecar.mjs`（片内报「进程在 1.5s 内退出」；单跑 **3/3 通过**）。**③ 闸在说状态不是在说代码**——`test-snapshot-build-info.mjs` 报本分支「比 origin/main 落后 6 笔（出片树口径）」并列出那 6 笔；这是 6.2 出片前必须还的债（全仓口径落后 189 笔），不是缺陷。
+  - 一处**实跑才知道的坑**（写下来免得下次重踩）：`test-kf-sidecar.mjs` 失败时会**把测试进程自己挂住**——断言在 `h.child.kill("SIGTERM")` 之前抛出，被杀的子进程 stdio 句柄仍 ref 着事件循环，于是 24 片里那一片 16 分钟不返回、日志也不再增长，看上去像卡死。该片首跑无 `S24_12_EXIT` 标记即此形态。
+  - 会议/采集侧的用例在全量里逐条绿，含本变更新加的四条：`5.3 an un-joined caller's bind is refused (409 not_joined)…`、`5.4 客户端形状：create(会议字段) → bind → 结束 → 入房，一条消息且只叫醒我的席位`、`web lane: meeting context on create…`、`app: every zhiyu.meeting.* key…`、`both room pages take MY seat from the server's answer`。
+  - 另附：`app`、`miniapp` 在 `mine` 修复之后重跑 `tsc --noEmit` 均 **RC=0、0 个 error TS**。
 - [ ] 6.2 出片与同片：四份清单同片、`fd-image-coherence-gate.py --live` EXIT=0、能力标记 grep（`zhiyu-meeting-panel`、`capture-ingest`、`captureRoomMessages`）全在。验证=闸绿 + pod 内 grep 命中。
 - [ ] 6.3 生产行为抽验：加入会议 → 从入口录一段短音频 → 结束入房 → 房间消息带 `meta.capture.seatOwnerMemberId` 等于本人。验证=真实账号在生产跑一轮（复用 `e2e/live-meeting-capture.spec.js` 的登录夹具），留日志一行结论。
 - [ ] 6.4 真机验收（人工，本变更落地后才有意义）：两台手机两人各录一段 → 线上房间两条消息各派本人团队；留两份录屏与一行结论。这是归档 change `add-meeting-capture` 唯一未勾的 6.2。验证=人工录屏 + 结论。
