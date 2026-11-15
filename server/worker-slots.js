@@ -248,11 +248,24 @@ export function attachWorkerPool(ctx, { spawnBridge = null, idleReapMs = IDLE_RE
     // did not, so a restart-shaped moment produced an empty success. Settle it
     // as interrupted here instead: the engine then offers a re-run and the
     // ledger stops claiming a round that never happened.
-    if (ctx?.dshBridge?.isReady?.() === false || ctx?.dshBridge?.isRestarting?.() === true) {
+    //
+    // The subject of the gate is the bridge THIS round will prompt: a worker
+    // slot has its own child (`worker.bridge`, constructed per persona in
+    // spawnWorker) and only the deployment-wide serial lane runs on
+    // `ctx.dshBridge`. Judging the shared bridge here marked every pooled round
+    // as interrupted whenever the deployment bridge was down, even though the
+    // slot's own child was healthy — one degraded shared runtime zeroed out the
+    // whole pooled lane (2026-11-15: 30 minutes of interrupted rows while
+    // `/api/ready` said `dshInitError`). Fall back to the shared bridge only
+    // when the slot has none, and name the subject in the error text so the
+    // ledger can tell "slot bridge" apart from "shared bridge".
+    const slotBridge = worker?.bridge ?? ctx?.dshBridge;
+    const slotBridgeSubject = worker?.bridge ? "slot bridge" : "shared bridge";
+    if (slotBridge?.isReady?.() === false || slotBridge?.isRestarting?.() === true) {
       return settle({
         ok: false,
         interrupted: true,
-        error: "the agent runtime was restarting when this slot was claimed — the round did not run",
+        error: `the agent runtime was restarting when this slot was claimed — the round did not run (${slotBridgeSubject})`,
       });
     }
     // Park the turn's persona onto THIS round's child session (ledger E31,

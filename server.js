@@ -14,6 +14,11 @@ import * as resources from "./resources.js";
 import * as db from "./db.js";
 import * as trace from "./server/trace.js";
 import { startUsagePruneTimer } from "./server/usage-telemetry.js";
+import {
+  isTransientRuntimeInitError,
+  resolveBootRetryPolicy,
+  scheduleRuntimeBootRetries,
+} from "./server/runtime-boot.js";
 import * as bots from "./server/bots.js";
 import { attachCronRunner } from "./server/cron-runner.js";
 import * as migrate from "./migrate.js";
@@ -722,6 +727,82 @@ function seedStartupMcpConfigs(mcpJsonServers) {
 // shim to the WS handler/cron so the rest of server.js is runtime-agnostic.
 // Task 2 fills handleDshEvent with the full dsh→WS event-translation map; for
 // now it only emits `done` on turn completion (the 1.5 round-trip placeholder).
+// Start (or restart) the shared agent runtime. Re-entrant on purpose: the bridge
+// object is constructed before `start()` (see the `new DshBridge({...})` above),
+// so a second call re-runs ONLY the three cheap tail steps — spawn the child,
+// warm the preset roster, warm the permission roster. It does not rewrite the
+// nine profile patch files or recompute model/lane bindings; that is the
+// expensive half of `initDshAgent()` and it would race the overlay files of a
+// live round. `DshBridge.start()` is itself idempotent (`if (this.#client &&
+// this.#ready) return`), and its failure path closes the half-spawned child, so
+// a failed attempt leaves no orphan behind and the retry starts from clean.
+// Failure semantics: throws. Readiness (`ctx.ready.dsh`) is NOT touched here —
+// the caller owns the bit, because boot and the retry ladder flip it differently.
+async function startDshRuntime() {
+  await ctx.dshBridge.start();
+  // Warm the preset roster cache so the ready sync can answer list_presets
+  // without a second bridge round-trip (best-effort: empty roster on failure).
+  await ctx.getAgentPresets();
+  // Same for the permission roster — the connect-time current_permission push
+  // needs nothing, but the first list_permissions answer is then immediate.
+  ctx.getPermissionPresets().catch(() => {});
+}
+
+// Boot failed — decide whether this shape is worth another try. A cold-start
+// handshake that timed out under boot contention is "not now"; a route-
+// exclusivity assertion or a missing `dsh` binary is "not ever" (see
+// server/runtime-boot.js for the split and why unknown counts as permanent).
+// The ladder is bounded and `DSH_BOOT_RETRY_MAX=0` disables it entirely, which
+// restores the pre-change behavior (fail once, stay degraded) and serves as the
+// rollback switch. `ctx.dshInitError` stays populated until a retry succeeds —
+// /api/ready keeps answering 503 with the last error while degraded.
+function scheduleDshRuntimeRetry(err) {
+  const policy = resolveBootRetryPolicy();
+  if (policy.max === 0 || !isTransientRuntimeInitError(err)) return;
+  // Fixed three steps (design D4): flip, clear, sync. Guarded so the ladder and
+  // the pre-check below can both call it without double-syncing clients.
+  const flipReady = () => {
+    if (ctx.ready.dsh === true) return;
+    ctx.ready.dsh = true;
+    ctx.dshInitError = null;
+    ctx.onDshReady?.();
+  };
+  // Success is the child's own readiness OR the flipped bit (after a fallback
+  // full init the child is up before anything had a chance to flip the bit), and
+  // observing readiness converges the bit — otherwise the ladder's early check
+  // could finish on a healthy child while /api/ready still answered 503.
+  const runtimeIsReady = () => {
+    const ready = ctx.ready.dsh === true || ctx.dshBridge?.isReady?.() === true;
+    if (ready) flipReady();
+    return ready;
+  };
+  // A racing path can leave the child healthy before this call (a REST restart,
+  // a fallback full init). Flip there and schedule nothing.
+  if (runtimeIsReady()) return;
+  ctx.dshBootRetry = scheduleRuntimeBootRetries({
+    policy,
+    // A failed boot may have died before the bridge existed at all (the dynamic
+    // import or the patch writes happen above the tail), so fall back to a full
+    // init when there is no bridge to re-start.
+    attemptRuntime: async () => {
+      if (!ctx.dshBridge) {
+        await initDshAgent();
+        return;
+      }
+      await startDshRuntime();
+    },
+    isReady: runtimeIsReady,
+    // `onDshReady` only walks the connected clients calling syncReadyClient, so
+    // it is safe at any time, including late boot.
+    onReady: flipReady,
+    // The ladder is spent — the handle no longer describes an attempt in flight.
+    onGiveUp: () => {
+      ctx.dshBootRetry = null;
+    },
+    log: (line) => console.log(line),
+  });
+}
+
 async function initDshAgent() {
   const { DshBridge } = await import("./dsh-bridge.js");
   const { writeLlmProfile, writeMcpPatch, writeSkillsPatch, writePresetsPatch, writePermissionsPatch, writeToolSearchPatch, writeChartBindPatch, writeUserQuestionsPatch, writePluginSupplyPatch, writeSaveLibraryPatch, ensureCredentialsStore, ensureDshHome, buildScrubbedEnv, targetPaths, knownPresetIds, DEFAULT_AGENT_PRESET, readPatchAuthorizations, authorizationHeadersChanged } = await import("./dsh-profile.js");
@@ -1019,13 +1100,7 @@ async function initDshAgent() {
     profilePatchPath,
     env: dshChildEnv,
   };
-  await ctx.dshBridge.start();
-  // Warm the preset roster cache so the ready sync can answer list_presets
-  // without a second bridge round-trip (best-effort: empty roster on failure).
-  await ctx.getAgentPresets();
-  // Same for the permission roster — the connect-time current_permission push
-  // needs nothing, but the first list_permissions answer is then immediate.
-  ctx.getPermissionPresets().catch(() => {});
+  await startDshRuntime();
   // MCP live-reload (design D1): the REST routes mutate the DB then call this to
   // rewrite mcp.patch.yml in place — cordis-plugin-include/hmr watches that file
   // (confirmed by source inspection; see design Open Question 1) and hot-swaps
@@ -1319,6 +1394,12 @@ const dshInit = initDshAgent()
     // fault whose fix lives at the throwing frame) — the message alone left a
     // CI-only failure unfixable from logs (nonweb acceptance, 2026-10-28).
     console.error(`[dsh] agent init failed — server continues without the agent runtime: ${ctx.dshInitError}\n${err?.stack || "(no stack)"}`);
+    // A transient boot failure is not a terminal state (2026-11-15: a 33.8s cold
+    // handshake against a 30s budget left the cell degraded for 30 minutes with
+    // nothing retrying). Schedule the bounded ladder; it flips the readiness bit
+    // itself on success, so `dshReadyOk` stays false here and the flip below is
+    // skipped. Permanent shapes and `DSH_BOOT_RETRY_MAX=0` schedule nothing.
+    scheduleDshRuntimeRetry(err);
   });
 await Promise.all([documentsInit, dshInit]);
 await trace.initTrace();
