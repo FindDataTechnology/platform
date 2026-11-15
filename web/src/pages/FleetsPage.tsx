@@ -2138,25 +2138,9 @@ function useTargets() {
   return targets;
 }
 
-interface CadenceDraft {
-  mode: "none" | "hourly" | "daily" | "custom";
-  time: string;
-  cron: string;
-  tz: string;
-  promptTemplate: string;
-}
-
-function buildCadence(d: CadenceDraft): Cadence | null {
-  if (d.mode === "none") return null;
-  let cron = d.cron.trim();
-  if (d.mode === "hourly") cron = "0 * * * *";
-  if (d.mode === "daily") {
-    const [h, m] = (d.time || "09:00").split(":");
-    cron = `${Number(m) || 0} ${Number(h) || 9} * * *`;
-  }
-  if (!cron) return null;
-  return { cron, tz: d.tz.trim() || null, promptTemplate: d.promptTemplate, enabled: true };
-}
+// 节奏换算与工作区岗位抽屉共用一套（complete-team-authoring-loop 2.1）：
+// 同一份「每天 09:00 到底等于哪条 cron」的语义，两个建岗面不能各写一份。
+import { emptyCadenceDraft, resolveCadence, type CadenceDraft } from "@/lib/cadence-draft";
 
 function MemberComposerDialog({
   fleetId,
@@ -2175,7 +2159,7 @@ function MemberComposerDialog({
   const [kind, setKind] = useState<CatalogTarget["kind"]>("persona");
   const [targetId, setTargetId] = useState("");
   const [parentId, setParentId] = useState("");
-  const [cadence, setCadence] = useState<CadenceDraft>({ mode: "none", time: "09:00", cron: "", tz: "", promptTemplate: "" });
+  const [cadence, setCadence] = useState<CadenceDraft>(emptyCadenceDraft());
   const [denseConfirm, setDenseConfirm] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -2194,7 +2178,7 @@ function MemberComposerDialog({
           targetKind: kind,
           targetId,
           parentId: parentId || null,
-          cadence: buildCadence(cadence),
+          cadence: resolveCadence(cadence),
           ...(confirmed ? { confirmed: true } : {}),
         }),
       });

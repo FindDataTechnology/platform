@@ -34,6 +34,9 @@ import { DocumentLibrary, DOC_STATUS_TONE } from "@/components/studio/DocumentLi
 import { LifecycleRibbon } from "@/components/studio/LifecycleRibbon";
 import { ValidationPanel } from "@/components/studio/ValidationPanel";
 import { AiDraftOverlay, type DraftField } from "@/components/studio/AiDraftOverlay";
+import { PostDrawer } from "@/components/studio/PostDrawer";
+import { AcceptanceEditor, type AcceptanceRow } from "@/components/studio/AcceptanceEditor";
+import { addPost, removePost, type DocAgent, type DocMember } from "@/lib/member-agents-projection";
 import { FleetGraph } from "@/components/FleetGraph";
 import { teamRibbon } from "@/lib/workspace-lifecycle";
 import { projectFleetDocCanvas, applyDraftEdgesToFleet, edgeKeyOf, type DraftEdgeOp } from "@/lib/workspace-canvas";
@@ -144,6 +147,8 @@ export function AgentStudioPage({
   const [draftAdded, setDraftAdded] = useState<DraftEdgeOp[]>([]);
   const [draftRemovedKeys, setDraftRemovedKeys] = useState<string[]>([]);
   const [designError, setDesignError] = useState<string | null>(null);
+  // 2.3/2.4: the post whose drawer is open (member ref). null = closed.
+  const [selectedPostRef, setSelectedPostRef] = useState<string | null>(null);
   const [graphApplying, setGraphApplying] = useState(false);
 
   // ── AI drafting (overlay) ─────────────────────────────────────────────────
@@ -471,6 +476,52 @@ export function AgentStudioPage({
     const removed = (e: { kind?: string; from?: string; to?: string; targets?: string[] }) => draftRemovedKeys.includes(edgeKeyOf(e));
     return canvasProj.edges.filter((e) => !removed(e));
   }, [canvasProj, graphDesign, draftRemovedKeys]);
+
+  // ── post editing (2.3/2.4) ────────────────────────────────────────────────
+  // A team document's roster lives in TWO lists that must stay paired
+  // (member.target.presetId === agents[].id for a self-reference). Every write
+  // here goes through the same pure projection the server gate mirrors, then
+  // through the ordinary autosave — no new endpoint, no second write path.
+  const posts = useMemo(() => ((content?.fleet?.members ?? []) as DocMember[]), [content]);
+  const selectedPost = useMemo(() => posts.find((m) => m.ref === selectedPostRef) ?? null, [posts, selectedPostRef]);
+
+  const addPostToDoc = useCallback(() => {
+    if (!content) return;
+    const { member, members, agents } = addPost({ members: posts, agents: (content.agents ?? []) as DocAgent[] }, t("studio.post.untitled"));
+    patchContent({ fleet: { ...(content.fleet ?? {}), members }, agents: agents as PackManifestAgent[] });
+    setSelectedPostRef(member.ref);
+    setSelectedAgentId(member.ref);
+  }, [content, posts, patchContent, t]);
+
+  const savePost = useCallback(
+    (patch: { title: string; parentRef: string | null; cadence: unknown; kpiSlots: unknown[] }) => {
+      if (!content || !selectedPostRef) return;
+      const members = posts.map((m) =>
+        m.ref === selectedPostRef
+          ? {
+              ...m,
+              title: patch.title,
+              parentRef: patch.parentRef,
+              ...(patch.cadence ? { cadence: patch.cadence } : { cadence: undefined }),
+              kpiSlots: patch.kpiSlots,
+            }
+          : m,
+      );
+      // An absent cadence must be ABSENT, not `undefined`-valued: the fleet
+      // shape treats a present-but-empty cadence differently from none at all.
+      for (const m of members) if (m.cadence === undefined) delete (m as Record<string, unknown>).cadence;
+      patchContent({ fleet: { ...(content.fleet ?? {}), members } });
+    },
+    [content, posts, selectedPostRef, patchContent],
+  );
+
+  const removePostFromDoc = useCallback(() => {
+    if (!content || !selectedPostRef) return;
+    const out = removePost({ members: posts, agents: (content.agents ?? []) as DocAgent[] }, selectedPostRef);
+    patchContent({ fleet: { ...(content.fleet ?? {}), members: out.members }, agents: out.agents as PackManifestAgent[] });
+    setSelectedPostRef(null);
+    if (out.removedAgentId) setSelectedAgentId(null);
+  }, [content, posts, selectedPostRef, patchContent]);
 
   // ── writable graph confirm/discard (6.2) ──────────────────────────────────
   // Confirm merges the draft into content and rides the ORDINARY autosave +
@@ -930,9 +981,16 @@ export function AgentStudioPage({
                               ) : (
                                 <>
                                   <span className="text-[11px] text-muted-foreground">{t("studio.workspace.graph.readHint")}</span>
-                                  <Button size="sm" variant="outline" onClick={() => setGraphDesign(true)} data-testid="ws-graph-design">
-                                    <Pencil className="h-3.5 w-3.5" /> {t("studio.workspace.graph.edit")}
-                                  </Button>
+                                  <div className="flex shrink-0 gap-1">
+                                    {/* 2.3: 加岗 in the canvas — the one action that makes a
+                                        blank team document satisfiable (fleet_members_empty). */}
+                                    <Button size="sm" variant="outline" onClick={addPostToDoc} data-testid="ws-graph-add-post">
+                                      <Plus className="h-3.5 w-3.5" /> {t("studio.post.add")}
+                                    </Button>
+                                    <Button size="sm" variant="outline" onClick={() => setGraphDesign(true)} data-testid="ws-graph-design">
+                                      <Pencil className="h-3.5 w-3.5" /> {t("studio.workspace.graph.edit")}
+                                    </Button>
+                                  </div>
                                 </>
                               )}
                             </div>
@@ -967,14 +1025,33 @@ export function AgentStudioPage({
                                       setDraftRemovedKeys((prev) => (prev.includes(edgeKeyOf(e)) ? prev : [...prev, edgeKeyOf(e)]));
                                     }
                                   }}
+                                  onNodeSelect={(memberId) => {
+                                    // 2.4: clicking a post opens its drawer (the same
+                                    // gesture the live cockpit uses for its inspector).
+                                    if (graphDesign) return;
+                                    setSelectedPostRef(memberId);
+                                    setSelectedAgentId(memberId);
+                                  }}
                                 />
                               </Suspense>
                             </div>
+                            {selectedPost ? (
+                              <PostDrawer
+                                member={selectedPost}
+                                siblings={posts}
+                                onClose={() => setSelectedPostRef(null)}
+                                onSave={savePost}
+                                onRemove={removePostFromDoc}
+                              />
+                            ) : null}
                           </div>
                         ) : (
                           <>
                             <FleetGraph members={[]} edges={[]} kindLabels={{}} emptyLabel={t("studio.team.empty")} />
                             <p className="mt-2 text-[11px] text-muted-foreground">{t("studio.workspace.graph.emptyHint")}</p>
+                            <Button size="sm" variant="outline" className="mt-2" onClick={addPostToDoc} data-testid="ws-graph-add-post-empty">
+                              <Plus className="h-3.5 w-3.5" /> {t("studio.post.add")}
+                            </Button>
                           </>
                         )}
                       </SectionCard>
@@ -999,6 +1076,17 @@ export function AgentStudioPage({
                         </select>
                       </SectionCard>
                     </>
+                  )}
+
+                  {docKind === "team" && (
+                    <SectionCard title={t("studio.acceptance.title")} testid="ws-acceptance-card" anchor="acceptance">
+                      <AcceptanceEditor
+                        value={((content.acceptance ?? []) as AcceptanceRow[])}
+                        postTitles={posts.map((m) => m.title).filter(Boolean)}
+                        errors={(verdict?.errors ?? []).filter((e) => typeof e.entry === "string" && e.entry.startsWith("acceptance"))}
+                        onChange={(next) => patchContent({ acceptance: next as unknown[] })}
+                      />
+                    </SectionCard>
                   )}
 
                   {docKind === "team" && (
