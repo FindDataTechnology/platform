@@ -257,6 +257,29 @@ test("persona 委托：点号形式的预设 id 折成运行期 roster id 再落
   assert.equal(rec.humanPriority, true);
 });
 
+// ── ③b 反方向也要过：模型只会看到 roster 拼法 ────────────────────────────────
+//
+// ③ 只验了「条目按点号拼法给出」那一半。可真机上是 `list_presets` 把
+// `user-preset-9`（短横线）交给模型，模型照原样传回来——而目录/`chatAgentEntries`
+// 收的是点号 id。守卫若只问一种拼法，一条活着的用户预设会被判「目录里没有」：
+// e2e 的 delegation/worker-pool 两个 spec 连跑三轮全红（run 43681090511 /
+// 43686746382 / 43690738957，每次三次尝试都 400），现状等价于「自定义预设不能
+// 委托」。所以这条用例断言的是：**守卫必须问两种拼法**。
+test("persona 委托：roster 拼法（短横线）也能委托到目录里的用户预设", async () => {
+  await freshEngine();
+  await db.initDb();
+  db.createUserPreset({ name: "preset-9", persona: "preset-9" });
+  const app = routeApp();
+  const res = await request(app, {
+    method: "POST",
+    path: "/api/delegation/tasks",
+    body: { persona: "user-preset-9", prompt: "roster 拼法" },
+  });
+  assert.equal(res.status, 201, JSON.stringify(res.body));
+  const rec = engine.getRecord(res.body.task.id);
+  assert.equal(rec.preset, "user-preset-9", "落库同 roster id");
+});
+
 // ── ④ fix-handoff-to-dead-post：目标不存在时创建面直接 400 ──────────────────
 //
 // 与 a2a 分支的「unknown market agent」同档：调用的目标不在目录里，创建那一刻
