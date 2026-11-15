@@ -3756,6 +3756,93 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
     });
   });
 
+  // Fleet credentials (fleet-scoped-bench-credentials 1.2/D2). The token is
+  // write-only from the API's point of view: the list returns a tail
+  // fingerprint, never the value, because the only consumer of the value is
+  // the patch assembler inside this process.
+  const CREDENTIAL_KINDS = new Set(["bench"]);
+  const requireOwnedFleetForCredentials = requireOwnedFleet;
+
+  router.get("/:id/credentials", (req, res) => {
+    try {
+      const owned = requireOwnedFleetForCredentials(req, res);
+      if (!owned) return;
+      const db = getFleetDatabase();
+      res.json({
+        credentials: db.listFleetCredentials({}),
+        // Orphan rows are reported, not hidden: a credential whose fleet is
+        // gone is the ghost shape, and the operator surface is where it should
+        // become visible (the gate points at the same rows).
+        orphaned: db.listOrphanFleetCredentials(),
+      });
+    } catch (err) {
+      console.error("[fleets] credential list failed:", err.message);
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  router.put("/:id/credentials/:kind", async (req, res) => {
+    try {
+      const owned = requireOwnedFleetForCredentials(req, res);
+      if (!owned) return;
+      const kind = String(req.params.kind || "").trim();
+      if (!CREDENTIAL_KINDS.has(kind)) {
+        return res.status(400).json({ error: `Unknown credential kind: ${kind || "(empty)"}` });
+      }
+      const token = typeof req.body?.token === "string" ? req.body.token.trim() : "";
+      if (!token) return res.status(400).json({ error: "token is required" });
+      const db = getFleetDatabase();
+      const result = db.setFleetCredential({ fleetId: req.params.id, kind, token });
+      if (!result.ok) {
+        // unknown_fleet can only happen for a fleet deleted between the owner
+        // check and the write; the store refuses it either way (no ghost rows).
+        return res.status(409).json({ error: `Credential not written: ${result.reason}` });
+      }
+      // A credential change is an effective-profile change: the next patch
+      // write re-resolves it, the member patches are invalidated so the next
+      // worker turn recomposes, and a busy child gets the value at the round
+      // boundary (HMR never delivers credentials — 2026-10-24 production).
+      try {
+        ctx.invalidateMemberPatchCache?.();
+      } catch (e) {
+        console.warn(`[fleets] member patch cache invalidation failed: ${e?.message || e}`);
+      }
+      const user = owned.user;
+      ctx
+        .dshUpdateMcp?.(ctx.runtimeMcpOverlay ?? null, user?.groups ?? null, user?.email ?? null)
+        ?.catch((e) => console.warn(`[fleets] profile update failed: ${e.message}`));
+      res.json({
+        fleetId: result.row.fleetId,
+        kind: result.row.kind,
+        tokenTail: String(result.row.token).slice(-4),
+        updatedAt: result.row.updatedAt,
+      });
+    } catch (err) {
+      console.error("[fleets] credential write failed:", err.message);
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  router.delete("/:id/credentials/:kind", (req, res) => {
+    try {
+      const owned = requireOwnedFleetForCredentials(req, res);
+      if (!owned) return;
+      const kind = String(req.params.kind || "").trim();
+      if (!CREDENTIAL_KINDS.has(kind)) {
+        return res.status(400).json({ error: `Unknown credential kind: ${kind || "(empty)"}` });
+      }
+      const result = getFleetDatabase().deleteFleetCredential(req.params.id, kind);
+      ctx.invalidateMemberPatchCache?.();
+      ctx
+        .dshUpdateMcp?.(ctx.runtimeMcpOverlay ?? null, owned.user?.groups ?? null, owned.user?.email ?? null)
+        ?.catch((e) => console.warn(`[fleets] profile update failed: ${e.message}`));
+      res.json({ deleted: result.deleted });
+    } catch (err) {
+      console.error("[fleets] credential delete failed:", err.message);
+      res.status(500).json({ error: err.message });
+    }
+  });
+
   router.get("/:id", (req, res) => {
     try {
       const owned = requireOwnedFleet(req, res);

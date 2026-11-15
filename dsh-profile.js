@@ -37,6 +37,7 @@ import { OPERATOR_TOOL_FACES } from "./lib/operator-tool-face.js";
 import { describeInjectionSurface } from "./lib/injection-surface.js";
 import { trimServersToFace, serversFromFace, describeTrim } from "./lib/mcp-post-trim.js";
 import { deriveScopedToken, scopeIdForEmail } from "./lib/scoped-relay-token.js";
+import { applyBenchToRows, dropBenchRows, sharedBenchCredential, resolveFleetBenchCredential } from "./lib/fleet-credentials.js";
 import { probeHttpServers } from "./mcp-preflight.js";
 import { cellMemoryMount, cellMemoryConfig, MEMORY_DISCIPLINE } from "@finddatatechnology/yongyi-client";
 import { repoRoot } from "./paths.js";
@@ -1210,7 +1211,7 @@ export function authorizationHeadersChanged(prev, next) {
   return false;
 }
 
-export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail = null, agentPreset = null, noOverlay = false, workspace = null, enrichmentEnabled = true, dirs = null } = {}) {
+export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail = null, agentPreset = null, noOverlay = false, workspace = null, enrichmentEnabled = true, dirs = null, returnEntries = false } = {}) {
   // `dirs` re-aims this writer at a private home — the same contract every
   // other writer here honors through targetPaths (settings/credentials/
   // presets/tool-filter/overlay). It is not cosmetic: without it the path
@@ -1716,19 +1717,48 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
     writeToolDescriptionOverlay(null, { dirs });
   }
 
+  // Fleet-scoped bench credentials (fleet-scoped-bench-credentials D3): the
+  // patch file written here is the SHARED patch — one per cell, serving several
+  // fleets — so it may only carry a bench token while exactly ONE fleet holds
+  // one. With zero holders there is no legitimate value; with two or more, any
+  // single value makes one fleet act as another, which is the defect this
+  // change removes.
+  //
+  // The decision applies to WHAT IS WRITTEN, never to what is RETURNED for a
+  // member composition: `entries` stays whole so the member writer can stamp
+  // its own fleet's credential (the shared file must not, however briefly,
+  // carry a process-level token — a child spawned in that window would read
+  // it). `returnEntries` is how the member writer asks for that whole set.
+  let fileEntries = entries;
+  {
+    const { scope, credential } = await sharedBenchCredential();
+    const before = entries.length;
+    if (credential) {
+      fileEntries = entries.map((entry) => {
+        const [stamped] = applyBenchToRows([entry], credential);
+        return stamped ?? entry;
+      });
+    } else {
+      fileEntries = dropBenchRows(entries);
+      if (before !== fileEntries.length) warnBenchSuppressedOnce(scope);
+    }
+  }
+
   // Preflight health signal (add-mcp-credential-hygiene D5): fire-and-forget
   // probe of every http entry with the exact URL+headers the patch carries —
   // a 401'd server must be VISIBLE instead of silently tool-less. Async on
   // purpose: observation never becomes a new failure mode for the write.
-  if (entries.length > 0) {
-    void probeHttpServers(entries).catch((e) => {
+  // Probed set = what the file carries (a row omitted from the patch is not a
+  // server this cell will start).
+  if (fileEntries.length > 0) {
+    void probeHttpServers(fileEntries).catch((e) => {
       console.warn(`[dsh-profile] MCP preflight failed wholesale: ${e?.message || e}`);
     });
   }
 
-  if (entries.length === 0) {
+  if (fileEntries.length === 0) {
     console.log("[dsh-profile] no MCP servers configured; skipping --patch");
-    return null;
+    return returnEntries ? { patchPath: null, entries } : null;
   }
   mkdirSync(dirname(patchPath), { recursive: true });
   // Wrap entries in an `insert` list — a bare `{id, config}` is treated by
@@ -1740,7 +1770,7 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
   // Mode 0600 is the atomic-write default now — the patch carries resolved
   // credential values (Authorization headers, per-cell env) and is readable
   // by the cell owner alone (add-mcp-credential-hygiene D4).
-  atomicWriteTextSync(patchPath, yaml.dump([{ insert: entries }]));
+  atomicWriteTextSync(patchPath, yaml.dump([{ insert: fileEntries }]));
   // The host's spawn list, written next to the patch (share-mcp-satellites
   // 2.4 / the 2026-11-09 A/B defect): this file — not a re-derivation from the
   // patch — is what the satellite host obeys. It is emitted on EVERY write,
@@ -1755,7 +1785,7 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
     console.warn(`[dsh-profile] could not write mcp.shared.json: ${err?.message || err}`);
   }
   console.log(
-    `[dsh-profile] wrote ${entries.length} MCP server(s): ${entries.map((e) => e.config.serverName).join(", ")} → ${patchPath}`,
+    `[dsh-profile] wrote ${fileEntries.length} MCP server(s): ${fileEntries.map((e) => e.config.serverName).join(", ")} → ${patchPath}`,
   );
   // Injection-surface accounting (trim-mcp-injection-per-post 1.1): the server
   // count above IS every turn's schema bill, because one patch serves all
@@ -1772,7 +1802,7 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
     }
     console.log(
       `[dsh-profile] injection surface: ${describeInjectionSurface({
-        serverNames: entries.map((e) => e.config.serverName),
+        serverNames: fileEntries.map((e) => e.config.serverName),
         skillRoots,
       })}`,
     );
@@ -1782,7 +1812,22 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
     // deliberately not inspected, and naming it made lint read it as an unused
     // variable — the intent was always an empty catch, not a swallowed one.)
   }
-  return patchPath;
+  return returnEntries ? { patchPath, entries } : patchPath;
+}
+
+let benchSuppressedWarned = false;
+function warnBenchSuppressedOnce(scope) {
+  if (benchSuppressedWarned) return;
+  benchSuppressedWarned = true;
+  const why =
+    scope?.mode === "sole"
+      ? "sole holder's credential read failed"
+      : scope?.mode === "multiple"
+        ? `multiple holders (${(scope.holders ?? []).join(", ")}) — bench is granted per member, not per cell`
+        : scope?.mode === "unknown"
+          ? `credential store unreadable (${scope?.error ?? "unknown"})`
+          : "no fleet holds a bench credential";
+  console.warn(`[dsh-profile] bench rows omitted from the shared patch: ${why}`);
 }
 
 // Per-member MCP patch (add-member-knowledge-profile): the fleet member's
@@ -1798,27 +1843,49 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
 //      pre-change whole-account view, byte-for-byte).
 // Dirs reuse targetPaths' { dshHome, profileName } contract (the same
 // parameterization writeToolFilterPatch takes).
-export async function writeMemberMcpPatch({ personaPreset, memoryToken = null, libraryCollections = [], faceForPreset = null, fleetIdentity = null, ...writeOpts } = {}) {
+export async function writeMemberMcpPatch({ personaPreset, memoryToken = null, libraryCollections = [], faceForPreset = null, fleetIdentity = null, benchCredential, ...writeOpts } = {}) {
   // `faceForPreset` is this function's own input, never the base writer's —
   // destructured out above so it cannot leak into writeMcpPatch's options.
-  const patchPath = await writeMcpPatch({ ...writeOpts });
-  if (!patchPath) return null;
+  //
+  // The base composition arrives as `returnEntries` (fleet-scoped-bench-
+  // credentials D3): the shared patch file is always written per the SHARED
+  // rule (bench rows only for a sole holder — a member composition must never
+  // leave a process-level token sitting in that file), while the returned
+  // entries stay whole so the per-member stamp below has rows to scope. The
+  // member reads its base from the returned entries, NOT from the file.
+  const composed = await writeMcpPatch({ ...writeOpts, returnEntries: true });
+  if (!composed?.patchPath) return null;
+  const patchPath = composed.patchPath;
+  // Fleet-scoped credentials (fleet-scoped-bench-credentials D3): a resolvable
+  // fleet credential stamps both bench rows for THIS member; anything else
+  // (no fleet, no row, ghost row) removes them. `undefined` means "resolve it
+  // here from the identity"; an explicit null means the caller already decided
+  // and got nothing.
+  const fleetScopedId = String(fleetIdentity?.fleetId ?? "").trim();
+  let resolvedBench = benchCredential;
+  if (resolvedBench === undefined) {
+    resolvedBench = fleetScopedId ? (await resolveFleetBenchCredential(fleetScopedId)).credential : null;
+  }
   // Per-post trimming (trim-mcp-injection-per-post 2.1): a worker slot is
   // pinned to ONE persona for its life, so its patch only needs the servers
   // that persona's tool face references. The shared patch keeps serving the
   // chat lane unchanged; this narrows the member's private composition.
   // `faceForPreset` arrives as this function's own parameter (destructured
   // above), so this module keeps no catalog knowledge of its own.
-  const memberDir = join(dirname(MCP_PATCH_PATH), `member-${safeProfileSegment(personaPreset)}`);
+  // Per-fleet member dir (fleet-scoped-bench-credentials D3): the same persona
+  // name can be on duty in two fleets, and a persona-keyed dir would make the
+  // second fleet's worker read the first fleet's patch — a cross-fleet identity
+  // mix-up that is worse than a shared token. Keeping the old dir for members
+  // without a resolved fleet preserves today's path byte-for-byte.
+  const memberDir = join(
+    dirname(patchPath),
+    `member-${safeProfileSegment(personaPreset)}${fleetScopedId ? `@${safeProfileSegment(fleetScopedId)}` : ""}`,
+  );
   mkdirSync(memberDir, { recursive: true });
-  let rows;
-  try {
-    rows = yaml.load(readFileSync(patchPath, "utf8"));
-  } catch (e) {
-    console.warn(`[dsh-profile] member patch read failed (fail-open to shared): ${e?.message || e}`);
-    return null;
-  }
-  const insert = Array.isArray(rows?.[0]?.insert) ? rows[0].insert : null;
+  // The base rows are the returned entries (whole composition) — reading the
+  // shared file here would mean composing a member from an ALREADY SCOPED base
+  // (the shared rule may have dropped the bench rows the stamp needs).
+  const insert = Array.isArray(composed.entries) ? composed.entries : null;
   if (!insert) return null;
   // Trim to the persona's declared face BEFORE the member overrides run, so a
   // post that never uses a server does not pay for its schema (and so the
@@ -1844,6 +1911,9 @@ export async function writeMemberMcpPatch({ personaPreset, memoryToken = null, l
     memoryUrl: writeOpts.mcpOverlay?.fd_memory_url ?? null,
     // 2.1：岗位身份写进该成员自己的 patch（persona 也带上，服务端要用它做一致性校验）。
     fleetIdentity: fleetIdentity ? { ...fleetIdentity, persona: fleetIdentity.persona ?? personaPreset } : null,
+    // Fleet-scoped bench credential: `null` DROPS the rows (visible absence),
+    // it is never "leave the shared value in place".
+    benchCredential: resolvedBench ?? null,
   });
   const memberPatch = join(memberDir, "mcp.patch.yml");
   atomicWriteTextSync(memberPatch, yaml.dump([{ insert: out }]));
@@ -1863,7 +1933,7 @@ export async function writeMemberMcpPatch({ personaPreset, memoryToken = null, l
 // is what makes the member patch self-sufficient — the base writer only adds
 // the person row when the person mount resolves, which is orthogonal to
 // whether the member's own memory face exists.
-export function applyMemberOverrides(insert, { memoryToken = null, libraryCollections = [], memoryUrl = null, fleetIdentity = null } = {}) {
+export function applyMemberOverrides(insert, { memoryToken = null, libraryCollections = [], memoryUrl = null, fleetIdentity = null, benchCredential = undefined } = {}) {
   const ids = libraryCollections.map((c) => String(c).replace(/^library:/, "")).filter(Boolean);
   const hasMemoryRow = insert.some((e) => e?.config?.serverName === "fd-memory");
   // 岗位身份随 patch 走（fix-report-attribution-concurrency 2.1）：报数归属需要一个
@@ -1931,6 +2001,13 @@ export function applyMemberOverrides(insert, { memoryToken = null, libraryCollec
         },
       },
     ];
+  }
+  // Fleet-scoped bench rows (fleet-scoped-bench-credentials D3): `undefined`
+  // means this caller does not scope bench at all (composition input, not a
+  // policy) and the rows ride verbatim; `null` is a decision — the rows are
+  // dropped, because the only alternative is the shared process-level token.
+  if (benchCredential !== undefined) {
+    out = applyBenchToRows(out, benchCredential);
   }
   return out;
 }

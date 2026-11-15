@@ -1964,17 +1964,26 @@ attachDelegationAggregator(ctx).rearm();
     memberPatchCache = new Map();
   };
   ctx.composeMemberMcpPatch = async (personaPreset) => {
-    if (!personaPreset || memberPatchCache.has(personaPreset)) return memberPatchCache.get(personaPreset) ?? null;
+    if (!personaPreset) return null;
+    // The cron path already KNOWS the member: `sourceTag` carries
+    // { fleetId, memberId } straight off the task record. Preferring it over
+    // the preset→member scan matters because that scan returns null whenever
+    // attribution is not a unique "preset" match — which is why this whole
+    // branch (and therefore per-post MCP trimming) never ran for fleet cron
+    // fires. Falls back to the scan for the chat lane, where no task exists.
+    //
+    // Identity is resolved BEFORE the cache lookup (fleet-scoped-bench-
+    // credentials D3): the cache key must include the fleet, because the same
+    // persona name can be on duty in two fleets and a persona-keyed cache would
+    // hand the second fleet the first fleet's composed patch — including its
+    // bench credential. A stale entry would survive a fleet change the same way.
+    const taskIdentity = ctx.memberIdentityForPreset?.(personaPreset) ?? null;
+    const identity = taskIdentity ?? ctx.resolveFleetIdentity?.(personaPreset) ?? null;
+    const fleetScopedId = String(identity?.fleetId ?? "").trim();
+    const cacheKey = fleetScopedId ? `${personaPreset}@${fleetScopedId}` : personaPreset;
+    if (memberPatchCache.has(cacheKey)) return memberPatchCache.get(cacheKey) ?? null;
     let out = null;
     try {
-      // The cron path already KNOWS the member: `sourceTag` carries
-      // { fleetId, memberId } straight off the task record. Preferring it over
-      // the preset→member scan matters because that scan returns null whenever
-      // attribution is not a unique "preset" match — which is why this whole
-      // branch (and therefore per-post MCP trimming) never ran for fleet cron
-      // fires. Falls back to the scan for the chat lane, where no task exists.
-      const taskIdentity = ctx.memberIdentityForPreset?.(personaPreset) ?? null;
-      const identity = taskIdentity ?? ctx.resolveFleetIdentity?.(personaPreset) ?? null;
       if (identity?.fleetId && identity?.memberId) {
         const cfg = cellMemoryConfig(process.env);
         const owner = ctx.runtimeOwnerEmail ?? null;
@@ -1984,6 +1993,24 @@ attachDelegationAggregator(ctx).rearm();
           const token = memOn ? await memberTokenFor(cfg, { packId: identity.fleetId, memberId: identity.memberId, ownerEmail: owner }) : null;
           const collections = (kp?.collections ?? []).map((r) => r.slice("library:".length));
           const { writeMemberMcpPatch, faceForPresetFromPacks } = await import("./dsh-profile.js");
+          // Fleet-scoped bench credential (fleet-scoped-bench-credentials D3).
+          // `undefined` here would make the writer resolve it again from the same
+          // identity; resolving once here keeps the failure visible in this log
+          // line (an unreadable store must not silently become "no tool").
+          let benchCredential = null;
+          if (fleetScopedId) {
+            try {
+              const fc = await import("./lib/fleet-credentials.js");
+              const resolved = await fc.resolveFleetBenchCredential(fleetScopedId);
+              benchCredential = resolved.credential;
+              if (!benchCredential && resolved.status !== "no_row") {
+                console.warn(`[member-patch] bench credential unavailable for ${fleetScopedId}: ${resolved.status}`);
+              }
+            } catch (e) {
+              console.warn(`[member-patch] bench credential resolution failed for ${fleetScopedId}: ${e?.message || e}`);
+              benchCredential = null;
+            }
+          }
           // Per-post server trimming (trim-mcp-injection-per-post 2.2): resolve
           // the preset's declared MCP face from the installed packs and hand it
           // in. Without this the writer's safety valve keeps all 34 servers —
@@ -2013,6 +2040,10 @@ attachDelegationAggregator(ctx).rearm();
             // 会把报数记到别人的岗位上（2026-11-12 生产）。identity 在这里已经算好
             // （taskIdentity 优先：sourceTag 是服务端自己写进任务记录的）。
             fleetIdentity: identity,
+            // Fleet-scoped bench credential (fleet-scoped-bench-credentials D3):
+            // resolved here because this is where the fleet is known; the member
+            // writer stamps or drops, and never falls back to the shared value.
+            benchCredential,
           });
         }
       }
@@ -2020,7 +2051,7 @@ attachDelegationAggregator(ctx).rearm();
       console.warn(`[member-patch] compose failed for ${personaPreset} (fail-open): ${e?.message || e}`);
       out = null;
     }
-    memberPatchCache.set(personaPreset, out);
+    memberPatchCache.set(cacheKey, out);
     return out;
   };
 }
