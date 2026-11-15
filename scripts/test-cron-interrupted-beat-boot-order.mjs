@@ -107,6 +107,35 @@ test("超出容差窗口：判 outside-tolerance（不拿今天的库存补几�
   assert.equal(cron.makeUpInterruptedBeat({ fleetId: FLEET, memberId: MEMBER, runId: "run_old" }), "outside-tolerance");
 });
 
+test("下一个槽位马上就到 ⇒ superseded，不补（生产实证：补跑与常规轮相隔 261 秒）", async () => {
+  // 2026-11-15 m_1792910486604_bbkafz：补跑 12:13 起跑、常规轮 12:17 起跑，
+  // 同一岗位 261 秒内两遍，第二遍踩在同一小时槽位上。判据取 nextRun 与现在的差。
+  await bootWith([dailyRecord({ id: "job_soon" })]);
+  // nextRun 必须在 initCron 之后改：排期 pass 会按 cron 重算它，种在 seed 里的
+  // 值当场就被覆盖（第一版测试就是这么造出假绿的——读到的是真槽位、判 makeup）。
+  engine.getRecord("job_soon").nextRun = new Date(Date.now() + 4 * 60_000).toISOString();
+  assert.equal(cron.makeUpInterruptedBeat({ fleetId: FLEET, memberId: MEMBER, runId: "run_soon" }), "superseded");
+  assert.ok(!engine.getRecord("job_soon").catchUpPending, "不补就不打补跑标记");
+});
+
+test("下一个槽位还远 ⇒ 照常补（同一函数，只改 nextRun）", async () => {
+  await bootWith([dailyRecord({ id: "job_later" })]);
+  engine.getRecord("job_later").nextRun = new Date(Date.now() + 6 * 3_600_000).toISOString();
+  assert.equal(cron.makeUpInterruptedBeat({ fleetId: FLEET, memberId: MEMBER, runId: "run_later" }), "makeup");
+  assert.equal(engine.getRecord("job_later").catchUpPending, true);
+});
+
+test("窗口可用环境变量调：把门槛压到 0 分钟，4 分钟后的槽位不再算 superseded", async () => {
+  process.env.PLATFORM_CRON_MAKEUP_SUPERSEDE_MIN = "0";
+  try {
+    await bootWith([dailyRecord({ id: "job_tune" })]);
+    engine.getRecord("job_tune").nextRun = new Date(Date.now() + 4 * 60_000).toISOString();
+    assert.equal(cron.makeUpInterruptedBeat({ fleetId: FLEET, memberId: MEMBER, runId: "run_tune" }), "makeup");
+  } finally {
+    delete process.env.PLATFORM_CRON_MAKEUP_SUPERSEDE_MIN;
+  }
+});
+
 test("kill switch 优先于一切（含未载入）", async () => {
   process.env.PLATFORM_CRON_CATCHUP = "0";
   try {

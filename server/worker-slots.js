@@ -18,7 +18,7 @@
 import { DshBridge } from "../dsh-bridge.js";
 import * as engine from "../task-engine.js";
 import * as chatHistory from "../chat-history.js";
-import { collectTurn, resolveTurnBudgetMs, roundChildSessionId, fleetTagOf, parkPersonaForTurn, attributeFailureAndSalvage, shouldSalvageReport, runWrapUpReport, remainingWrapUpMs } from "./cron-runner.js";
+import { collectTurn, resolveTurnBudgetMs, roundChildSessionId, fleetTagOf, parkPersonaForTurn, attributeFailureAndSalvage, shouldSalvageReport, salvageReportAfterStop } from "./cron-runner.js";
 
 const REAP_SCAN_MS = 60_000;
 const IDLE_REAP_MS = 5 * 60_000;
@@ -363,19 +363,26 @@ export function attachWorkerPool(ctx, { spawnBridge = null, idleReapMs = IDLE_RE
       if (shouldSalvageReport(failureDetail, { interrupted: salvageFacts.interrupted, isFleet: salvageFacts.isFleet })) {
         detail = { ...failureDetail, salvageFacts };
         try {
-          const salvage = await runWrapUpReport(ctx, {
-            childSessionId,
-            mirrorSessionId: sessionId,
-            // Paid out of the budget the stop gave back (see remainingWrapUpMs).
-            timeoutMs: remainingWrapUpMs(failureDetail),
-            prompt: (sid, blocks) => worker.bridge.prompt(sid, blocks),
-            collectors: worker.collectors,
-          });
-          detail = { ...detail, wrapUp: { ok: Boolean(salvage?.text), chars: (salvage?.text ?? "").length } };
+          // The stop and the ask are ONE sequence — the wait, the ask and the
+          // "why was it empty" fields all live in salvageReportAfterStop.
+          // collectTurn cancelled this session a line ago, so the wrap-up must
+          // wait for that to land; the budget comes out of what the stop gave
+          // back (see remainingWrapUpMs).
+          detail = {
+            ...detail,
+            wrapUp: await salvageReportAfterStop(ctx, {
+              childSessionId,
+              mirrorSessionId: sessionId,
+              prompt: (sid, blocks) => worker.bridge.prompt(sid, blocks),
+              collectors: worker.collectors,
+              cancelSettled: e?.cancelSettled,
+              detail: failureDetail,
+            }),
+          };
         } catch (salvageError) {
           // A wrap-up that throws is a fact about the lane, never the round's
           // outcome — record it and keep the original failure.
-          detail = { ...detail, wrapUp: { ok: false, chars: 0, error: salvageError?.message || String(salvageError) } };
+          detail = { ...detail, wrapUp: { ok: false, chars: 0, reason: "threw", error: salvageError?.message || String(salvageError) } };
         }
       } else if (salvageFacts.pressure || salvageFacts.softStop) {
         // Declined: say which of the conditions failed. A silent skip is the

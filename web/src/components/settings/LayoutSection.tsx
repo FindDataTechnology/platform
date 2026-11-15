@@ -11,6 +11,7 @@ import { useTranslation } from "react-i18next";
 import { Loader2, Lock } from "lucide-react";
 import {
   AGENTS_TAB_SURFACES,
+  BOARD_LINES,
   BUSINESS_ROLES,
   NAV_SURFACES,
   SETTINGS_SURFACES,
@@ -22,6 +23,11 @@ interface LayoutConfig {
   defaultPreset: string | null;
   rolePresets: Record<string, string>;
   hidden: string[];
+  // Landings (add-role-landing-board): where users start. Validated server-side
+  // (invalid values are rejected, never silently stored), so this face only has
+  // to offer choices that can validate.
+  defaultLanding: string | null;
+  roleLandings: Record<string, string>;
 }
 
 const FACTORY_PRESETS = ["standard-snapshot", "simple"] as const;
@@ -40,6 +46,15 @@ const NAV_LABEL_KEYS: Record<string, string> = {
   tasks: "nav.tasks",
   fleet: "nav.fleet",
   blueprints: "nav.blueprints",
+};
+
+// Board labels for the landing pickers: the zh product names the boards'
+// adapters already carry, so an operator reads 识律 not `lex`.
+const BOARD_LABELS: Record<string, string> = {
+  facet: "谦面",
+  wanxing: "萬星",
+  wire: "柏讯",
+  lex: "识律",
 };
 
 export function LayoutSection() {
@@ -152,6 +167,72 @@ export function LayoutSection() {
                 {FACTORY_PRESETS.map((slug) => (
                   <option key={slug} value={slug}>
                     {t(`settings.layout.presets.${slug}`)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Delivery landing (add-role-landing-board): where a user who has no
+          role-specific landing starts. Empty = 对话. */}
+      <div className="space-y-2">
+        <label className="text-sm font-medium text-foreground" htmlFor="layout-default-landing">
+          {t("settings.layout.defaultLanding")}
+        </label>
+        <select
+          id="layout-default-landing"
+          className={selectCls}
+          data-testid="layout-default-landing"
+          value={config?.defaultLanding ?? ""}
+          disabled={saving}
+          onChange={(e) => void patch({ defaultLanding: e.target.value || null })}
+        >
+          <option value="">{t("settings.layout.landingChat")}</option>
+          {NAV_SURFACES.map((entry) => (
+            <option key={entry.slug} value={`/${entry.slug}`}>
+              {t(NAV_LABEL_KEYS[entry.slug] ?? `nav.${entry.slug}`, { defaultValue: entry.slug })}
+            </option>
+          ))}
+          {BOARD_LINES.map((line) => (
+            <option key={`board-${line}`} value={`/boards/${line}`}>
+              {t("settings.layout.landingBoard", { line: BOARD_LABELS[line] ?? line })}
+            </option>
+          ))}
+        </select>
+        <p className="text-xs text-muted-foreground">{t("settings.layout.defaultLandingHint")}</p>
+      </div>
+
+      {/* Per-role landing */}
+      <div className="space-y-2">
+        <div className="text-sm font-medium text-foreground">{t("settings.layout.roleLandings")}</div>
+        <p className="text-xs text-muted-foreground">{t("settings.layout.roleLandingsHint")}</p>
+        <div className="divide-y divide-border rounded-md border border-border">
+          {BUSINESS_ROLES.map((role) => (
+            <div key={role} className="flex items-center gap-3 px-3 py-2">
+              <span className="min-w-32 flex-1 text-sm text-foreground">{t(`roles.slug.${role}`)}</span>
+              <select
+                className={selectCls}
+                data-testid={`layout-role-landing-${role}`}
+                value={config?.roleLandings?.[role] ?? ""}
+                disabled={saving}
+                onChange={(e) => {
+                  const next = { ...(config?.roleLandings ?? {}) };
+                  if (e.target.value) next[role] = e.target.value;
+                  else delete next[role];
+                  void patch({ roleLandings: next });
+                }}
+              >
+                <option value="">{t("settings.layout.landingInherit")}</option>
+                {NAV_SURFACES.map((entry) => (
+                  <option key={entry.slug} value={`/${entry.slug}`}>
+                    {t(NAV_LABEL_KEYS[entry.slug] ?? `nav.${entry.slug}`, { defaultValue: entry.slug })}
+                  </option>
+                ))}
+                {BOARD_LINES.map((line) => (
+                  <option key={`board-${line}`} value={`/boards/${line}`}>
+                    {t("settings.layout.landingBoard", { line: BOARD_LABELS[line] ?? line })}
                   </option>
                 ))}
               </select>

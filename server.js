@@ -2037,8 +2037,9 @@ attachDelegationAggregator(ctx).rearm();
   const drained = cron.drainPendingMakeups?.() ?? {};
   const made = drained.makeup ?? 0;
   if (made) console.log(`[cron] ${made} interrupted beat(s) → catch-up enqueued at boot`);
-  const other = (drained["no-task"] ?? 0) + (drained["outside-tolerance"] ?? 0) + (drained["kill-switch"] ?? 0);
-  if (other) console.warn(`[cron] ${other} interrupted beat(s) not made up at boot (${drained["no-task"] ?? 0} no-task / ${drained["outside-tolerance"] ?? 0} outside-tolerance / ${drained["kill-switch"] ?? 0} kill-switch)`);
+  const other = (drained["no-task"] ?? 0) + (drained["outside-tolerance"] ?? 0)
+    + (drained["kill-switch"] ?? 0) + (drained["superseded"] ?? 0);
+  if (other) console.warn(`[cron] ${other} interrupted beat(s) not made up at boot (${drained["no-task"] ?? 0} no-task / ${drained["outside-tolerance"] ?? 0} outside-tolerance / ${drained["superseded"] ?? 0} superseded by the next slot / ${drained["kill-switch"] ?? 0} kill-switch)`);
 }
 // ── Knowledge profile + document digest providers (add-member-knowledge-
 // profile) ────────────────────────────────────────────────────────────────────
