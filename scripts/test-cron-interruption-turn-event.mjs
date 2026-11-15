@@ -166,7 +166,10 @@ test("其他状态一条都不碰", async () => {
     runningRecord({ id: "job_ok", state: "done", status: "done" }),
     runningRecord({ id: "job_failed", state: "failed", status: "failed" }),
     runningRecord({ id: "job_queued", state: "queued", status: "queued" }),
-    runningRecord({ id: "job_paused", state: null, paused: true }),
+    // job_paused 的 state 必须连 status 一起置空：state=null + status="running"
+    // 是引擎既有的一条 legacy 改写（→ interrupted 无戳），会被 sweep 正当地补记
+    // （它就是一次被打断的执行），不属于「其他状态」。
+    runningRecord({ id: "job_paused", state: null, status: "scheduled", paused: true }),
   ]);
   const rows = [];
   const out = cron.sweepInterruptedTurnEvents({
@@ -202,6 +205,53 @@ test("写事件失败：不抛、不打标、下次 sweep 重试", async () => {
   });
   assert.equal(second.recorded, 1, "下次 sweep 重试成功");
   assert.equal(calls, 2);
+});
+
+test("历史记录（无 interruptedAt 的既有 interrupted）也补记：startedAt=lastRun、零时长落回真实那天", async () => {
+  // 2026-11-15 生产实证：216 条历史记录状态早已持久化为 interrupted、无戳，
+  // 旧闸（只认带戳记录）对它们一行不落——恰是最想看见的那批仍然隐形。
+  // 零时长 endedAt=startedAt 是库内既有惯例（槽位认领路径写的 interrupted 行
+  // dur 1–3ms）；startedAt 取该轮 lastRun ⇒ 日聚合按 started_at 分桶落回真实
+  // 那天，不会把 216 条堆到今天。
+  const lastRun = new Date(Date.now() - 5 * 86_400_000).toISOString(); // 5 天前那一轮
+  await bootWith([runningRecord({ id: "job_legacy", state: "interrupted", status: "interrupted", lastRun })]);
+  const t0 = engine.getRecord("job_legacy");
+  assert.ok(!Number.isFinite(t0.interruptedAt), "前置：历史记录无戳");
+  const rows = [];
+  const now = Date.now();
+  const out = cron.sweepInterruptedTurnEvents({
+    recordEvent: (job, outcome, meta) => rows.push({ job: job.id, outcome, meta }),
+    markRecorded: (id) => engine.markInterruptionRecorded(id),
+    now,
+  });
+  assert.equal(out.recorded, 1);
+  assert.equal(out.legacy, 1, "legacy 计数点名补记路径");
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].meta.startedAt, Date.parse(lastRun), "startedAt=该轮真实起点（日聚合落回真实那天）");
+  assert.equal(rows[0].meta.endedAt, rows[0].meta.startedAt, "零时长：endedAt=startedAt（库内惯例）");
+  const after = engine.getRecord("job_legacy");
+  assert.ok(Number.isFinite(after.interruptedAt), "补盖检测戳");
+  assert.ok(Number.isFinite(after.interruptionRecordedAt), "已打标（下次重启不重补）");
+});
+
+test("同轮已有 interrupted 行（槽位认领路径写的）：对账跳过、不双记，但仍打标+计数", async () => {
+  // 不重复记账（规格 scenario）。dedupe 缝在 server.js 侧查 hasInterruptedTurnNear；
+  // 这里钉 sweep 自己的契约：hasEvent=true ⇒ recordEvent 零调用、markRecorded
+  // 照打（否则每次重启都重查一遍）、skippedExisting 单独计数（少了它
+  // 「本来就有行」与「sweep 瞎了」在日志里同形）。
+  await bootWith([runningRecord({ id: "job_dup" })]);
+  const rows = [];
+  const marks = [];
+  const out = cron.sweepInterruptedTurnEvents({
+    recordEvent: (job) => rows.push(job.id),
+    markRecorded: (id, at) => { marks.push(id); engine.markInterruptionRecorded(id, at); return true; },
+    hasEvent: (job, startedAt) => job.id === "job_dup" && Number.isFinite(startedAt),
+    now: Date.now(),
+  });
+  assert.equal(out.recorded, 0, "不落新行");
+  assert.equal(out.skippedExisting, 1, "对账跳过单独计数");
+  assert.equal(rows.length, 0);
+  assert.deepEqual(marks, ["job_dup"], "打标照做（幂等前提）");
 });
 
 test("自证能红：摘掉 sweep 的落行，幂等用例必须失败", async () => {

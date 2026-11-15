@@ -1920,10 +1920,27 @@ attachDelegationAggregator(ctx).rearm();
   const swept = cron.sweepInterruptedTurnEvents({
     recordEvent: (job, outcome, meta) => ctx.recordFleetTurnEvent?.(job, outcome, meta) ?? null,
     markRecorded: (id) => engine.markInterruptionRecorded(id),
+    // 与槽位认领路径（worker-slots）对账：同一轮它可能已落过一行 interrupted，
+    // 有则跳过不双记（规格：不重复记账）。查不到/报错按「没有」处理——宁可
+    // 罕见重复，不可静默缺口。
+    hasEvent: (job, startedAt) => {
+      const memberId = job?.sourceTag?.memberId;
+      if (!memberId) return false;
+      try {
+        return getFleetDatabase().hasInterruptedTurnNear?.(memberId, startedAt) ?? false;
+      } catch (e) {
+        console.warn(`[cron] interrupted turn event dedupe check failed for ${job?.id}: ${e?.message || e}`);
+        return false;
+      }
+    },
     now: Date.now(),
   });
-  if (swept.recorded) {
-    console.log(`[cron] recorded ${swept.recorded} interrupted execution turn event(s) at boot`);
+  // 标记（含历史记录补盖的 interruptedAt）在「全部被对账跳过」时也要落盘，
+  // 否则每次重启都重跑一遍对账查询。
+  if (swept.recorded || swept.skippedExisting) {
+    console.log(`[cron] recorded ${swept.recorded} interrupted execution turn event(s) at boot`
+      + (swept.legacy ? ` (${swept.legacy} legacy backfilled)` : "")
+      + (swept.skippedExisting ? `, skipped ${swept.skippedExisting} already-rowed` : ""));
     void cron.persistInterruptionMarkers();
   }
   if (swept.failed) console.warn(`[cron] ${swept.failed} interrupted turn event(s) failed to record — will retry at next restart`);
