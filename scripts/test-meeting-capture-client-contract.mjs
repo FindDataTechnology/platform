@@ -202,3 +202,33 @@ test("both room pages take MY seat from the server's answer (getOpenMeeting), ne
     assert.match(src, /setMine\(open\./, `${page.name}: and stores the server's answer`);
   }
 });
+
+// ── the web lane (tasks 2.1 / 2.3) — the third client, same two promises ────
+//
+// Web ships in the platform bundle and is a React component, so it cannot be
+// imported here. But its two load-bearing lines are exactly the ones a careless
+// refactor would drop, and before this file nothing checked them at all (the
+// verification for 2.1/2.3 was "read the diff"):
+//
+//   • create declares the meeting shape only when there IS a meeting
+//     (otherwise the loose recorder's request changes);
+//   • the bind happens AFTER the capture exists, and a failure must not stop
+//     the recording — so it is invoked without awaiting the lane's stop.
+test("web lane: meeting context on create, and the bind is issued from the created capture", () => {
+  const src = fs.readFileSync(path.join(ROOT, "web/src/components/voice/CaptureSession.tsx"), "utf8");
+  assert.match(
+    src,
+    /\.\.\.\(meetingId \? \{ speakerMode: "session" as const, meetingId \} : \{\}\)/,
+    "create must declare speakerMode/meetingId only when a meeting is in context",
+  );
+  assert.match(src, /await bindMeetingCapture\(meetingId, captureId\)/, "the bind uses the meeting + capture ids");
+  assert.match(src, /if \(meetingId\) void bindToMeeting\(created\.id\)/, "bind is issued from the created capture, un-awaited");
+  assert.match(src, /useState\(meetingRoomId \?\? ""\)/, "the room field starts from the meeting's room");
+
+  const panel = fs.readFileSync(path.join(ROOT, "web/src/components/zhiyu/MeetingPanel.tsx"), "utf8");
+  // Only offered to someone the server says joined: the handler may not exist
+  // without `mine`, and an unjoined visitor must still get 「加入」instead.
+  assert.match(panel, /mine \? \(/, "the `mine` branch gates the entry");
+  assert.match(panel, /data-testid="zhiyu-meeting-record-mine"/, "the entry carries the shared testid");
+  assert.match(panel, /onRecordMine\(\{ meetingId: meeting\.id, roomId \}\)/, "it hands over the meeting and its room");
+});
