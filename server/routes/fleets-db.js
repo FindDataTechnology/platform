@@ -604,6 +604,24 @@ export function createFleetDatabase({ file } = {}) {
   // scans by target, so index the pair.
   db.exec(`CREATE INDEX IF NOT EXISTS idx_fleet_members_target ON fleet_members(target_kind, target_id)`);
 
+  // Fleet credentials (fleet-scoped-bench-credentials D2): at most one row per
+  // (fleet, kind). It lives in the same per-cell file as the fleet it belongs
+  // to, so a credential can never outlive its fleet — the 2026-11-14 ghost
+  // fleet (`fleet_1794335712751_wfa3ww`: registered on the bench side, 13
+  // proposals signed to it, a row in no live fleets.db) was exactly an identity
+  // that outlived its entity. Refusing the write for an unknown fleet is
+  // cheaper than re-deriving the ghost on every read.
+  db.exec(`CREATE TABLE IF NOT EXISTS fleet_credentials (
+    id TEXT PRIMARY KEY,
+    fleet_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    token TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    UNIQUE(fleet_id, kind)
+  )`);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_fleet_credentials_kind ON fleet_credentials(kind)`);
+
   // ── fleets ────────────────────────────────────────────────────────────────
 
   function createFleet(fleet) {
@@ -2350,6 +2368,75 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
       .run(...(sent ? [t, t, id] : [t, id]));
   }
 
+  // ── fleet credentials ─────────────────────────────────────────────────────
+  // One row per (fleet, kind). The token never leaves the cell except through
+  // `getFleetCredential`, which the patch assembler calls; every list surface
+  // returns a tail fingerprint instead (fleet-scoped-bench-credentials D2).
+
+  function setFleetCredential({ fleetId, kind, token }) {
+    const exists = db.prepare("SELECT 1 AS ok FROM fleets WHERE id = ?").get(fleetId);
+    if (!exists) return { ok: false, reason: "unknown_fleet" };
+    if (!token) return { ok: false, reason: "empty_token" };
+    const now = Date.now();
+    db.prepare(`
+      INSERT INTO fleet_credentials (id, fleet_id, kind, token, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(fleet_id, kind) DO UPDATE SET token = excluded.token, updated_at = excluded.updated_at
+    `).run(`fc_${fleetId}_${kind}`, fleetId, kind, token, now, now);
+    return { ok: true, row: getFleetCredential(fleetId, kind) };
+  }
+
+  function getFleetCredential(fleetId, kind) {
+    const row = db.prepare("SELECT * FROM fleet_credentials WHERE fleet_id = ? AND kind = ?").get(fleetId, kind);
+    if (!row) return null;
+    // A row whose fleet is gone must read as absent, not as a credential: the
+    // whole point of the same-file placement is that "row without fleet" can
+    // never become an identity anyone acts on.
+    const fleet = db.prepare("SELECT 1 AS ok FROM fleets WHERE id = ?").get(row.fleet_id);
+    if (!fleet) return null;
+    return {
+      fleetId: row.fleet_id,
+      kind: row.kind,
+      token: row.token,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    };
+  }
+
+  // List surface: fingerprint only (last 4), never the token. `kind` narrows
+  // to one kind; the assembler's "exactly one holder" test reads this.
+  function listFleetCredentials({ kind = null } = {}) {
+    const rows = kind
+      ? db.prepare(`SELECT c.* FROM fleet_credentials c JOIN fleets f ON f.id = c.fleet_id WHERE c.kind = ? ORDER BY c.fleet_id`).all(kind)
+      : db.prepare(`SELECT c.* FROM fleet_credentials c JOIN fleets f ON f.id = c.fleet_id ORDER BY c.fleet_id`).all();
+    return rows.map((row) => ({
+      fleetId: row.fleet_id,
+      kind: row.kind,
+      tokenTail: String(row.token || "").slice(-4),
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    }));
+  }
+
+  // Orphan rows (credential without a fleet) are reported rather than hidden:
+  // they are the ghost shape, and the gate needs to be able to point at them.
+  function listOrphanFleetCredentials() {
+    return db.prepare(`
+      SELECT c.* FROM fleet_credentials c LEFT JOIN fleets f ON f.id = c.fleet_id
+      WHERE f.id IS NULL ORDER BY c.fleet_id
+    `).all().map((row) => ({
+      fleetId: row.fleet_id,
+      kind: row.kind,
+      tokenTail: String(row.token || "").slice(-4),
+      updatedAt: row.updated_at,
+    }));
+  }
+
+  function deleteFleetCredential(fleetId, kind) {
+    const info = db.prepare("DELETE FROM fleet_credentials WHERE fleet_id = ? AND kind = ?").run(fleetId, kind);
+    return { ok: true, deleted: info.changes };
+  }
+
   function close() {
     db.close();
   }
@@ -2452,6 +2539,11 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
     getPersonalDomainMap,
     setPersonalDomainMap,
     routeForItem,
+    setFleetCredential,
+    getFleetCredential,
+    listFleetCredentials,
+    listOrphanFleetCredentials,
+    deleteFleetCredential,
     close,
   };
 }
