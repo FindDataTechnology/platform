@@ -452,6 +452,19 @@ export function createPackRegistry({ file }) {
       ...(version.mcp_count !== undefined && version.mcp_count !== null
         ? { mcpCount: Number(version.mcp_count) }
         : {}),
+      // Connector-binding counts (add-market-card-connector-signal): the card's
+      // "external systems" signal. `connectorRequiredCount` counts only bindings
+      // whose `optional` is not true — an optional binding is never minted at
+      // deploy time and a served agent can never use it, so counting it as
+      // "needs connecting" would promise something that will not happen.
+      // Same SQL-select convention as skill_count: absent when the caller's row
+      // didn't project the columns, and absent ≠ zero.
+      ...(version.binding_count !== undefined && version.binding_count !== null
+        ? { connectorBindingCount: Number(version.binding_count) }
+        : {}),
+      ...(version.binding_required_count !== undefined && version.binding_required_count !== null
+        ? { connectorRequiredCount: Number(version.binding_required_count) }
+        : {}),
       // Facade flag (add-principal-facade): the latest version carries a
       // `facade` block — the pack is a principal's conversational front door.
       // Same SQL-select convention as agent_count: absent when the caller's
@@ -850,6 +863,15 @@ export function createPackRegistry({ file }) {
                 json_array_length(v.manifest, '$.agents') AS agent_count,
                 json_array_length(v.manifest, '$.skills') AS skill_count,
                 json_array_length(v.manifest, '$.mcpServers') AS mcp_count,
+                json_array_length(v.manifest, '$.connector_bindings') AS binding_count,
+                -- json_each on a missing path yields ZERO rows (count 0) while
+                -- json_array_length yields NULL, so a bare subquery would make
+                -- "this pack never mentions connectors" look like a real zero on
+                -- one key and unknown on the other. Wrap it: an undeclared pack
+                -- says nothing on both keys, an all-optional pack says a real 0.
+                CASE WHEN json_array_length(v.manifest, '$.connector_bindings') IS NULL THEN NULL
+                     ELSE (SELECT COUNT(*) FROM json_each(v.manifest, '$.connector_bindings') cb
+                            WHERE json_extract(cb.value, '$.optional') IS NOT 1) END AS binding_required_count,
                 json_extract(v.manifest, '$.identity') AS display_identity,
                 json_extract(v.manifest, '$.promise') AS display_promise,
                 json_extract(v.manifest, '$.audience') AS display_audience,

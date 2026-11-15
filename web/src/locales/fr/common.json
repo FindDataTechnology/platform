@@ -2451,6 +2451,7 @@
       "compactRoles": "Rôles {{n}}",
       "compactTools": "Outils {{n}}",
       "compactToolsZero": "Aucun outil",
+      "compactExternalSystems": "Systèmes externes {{n}}",
       "forkedFrom": "Dérivé de {{packId}} v{{version}}"
     },
     "checklist": {

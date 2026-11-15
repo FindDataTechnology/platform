@@ -77,6 +77,15 @@ export interface PackSummary {
    *  segment rather than showing zero. */
   skillCount?: number;
   mcpCount?: number;
+  /** Connector bindings declared by the latest version, and how many of them are
+   *  NOT `optional` (add-market-card-connector-signal). Only the required count
+   *  is rendered: an optional binding is never minted at deploy time and a
+   *  served agent can never use it, so counting it as "needs connecting" would
+   *  promise something that will not happen. Same absent-means-unknown
+   *  discipline as skillCount — a row whose SQL didn't project the columns keeps
+   *  its pre-change shape, and absent is never read as zero. */
+  connectorBindingCount?: number;
+  connectorRequiredCount?: number;
   /** Facade flag (add-principal-facade): the latest version carries a facade
    *  block — the pack is a principal's conversational front door. */
   facade?: boolean;
