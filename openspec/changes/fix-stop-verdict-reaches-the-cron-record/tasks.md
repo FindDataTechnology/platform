@@ -24,6 +24,14 @@
 ## 4. 上线与复核（未完成）
 
 - [ ] 4.1 出片：**本变更不自行出片**，等切片会话的下一次出片同批带上（分支 `fix/cron-tz-and-maxruns-on-served-base`，谱系已核对包含在役基线 `e8ac69c50`）
+  - 2026-11-15 补：**在役镜像已滚到 `sha-f6ca3a2`（`BUILD-INFO.baseCommit = 89716e54`，构建 2026-11-14T23:52:49Z），不含本变更**——那条线的 `task-engine.js` 里 `turnDetail` 出现 **0 次**，`salvageSkipped`/`wrapUp` 一处也没有。所以 4.2 的复核不是「等时间」，是**等一次真的带上本变更的出片**。
+  - 最小候选已备好并推上 `gitee`：**`fix/stop-verdict-on-served-base-89716e54`**（tip `43caa7bab`，基于在役 `baseCommit` 89716e54）。
+    它搬的是**三笔**，不是一笔——b6d820aa4 依赖前两笔，只搬最后一笔时 `test-cron-softstop-outcome` 的 ①③ 会红（catch 里没摊平 `err.detail`）：
+    1. `b1d8c3622` ← 68f49197a：catch 转发 `earlyStop` / `detail.budgetSoftStop`，`finishExecution` 写 `softStop`
+    2. `7dd7e931d` ← 1b7ef0211：catch 转发 `detail.overflow` / `detail.contextPressure`
+    3. `984f9b041` ← b6d820aa4：`finishExecution` 补读两层（顶层 + 嵌套 detail）+ `wrapUp`/`salvageSkipped` 落行
+    4. `43caa7bab`：顺手带上同族测试卫生（`test-cron-tz-validation.mjs` 静态 import 早于 env 赋值 ⇒ 在役基线上跑完会把 store 写进工作树 `cron-store/jobs.json`，实测 3939 B / `prompt:"tz-ok"`）
+  - 在役基线上的验收读数：14 个 cron/task-engine 用例 **全 rc=0**（softstop-outcome 6/6、overflow-rotation 7/7、task-engine 36/36、context-overflow-attribution 18/18、其余 9 个），跑完 `cron-store/` **不存在**。
 - [ ] 4.2 上线后复核（判据，读数写进本节）：
   - 判据一：此后新产生的软停行，`cron-store/jobs.json` 的 `history[]` 里 **100%** 带 `softStop: true`（修复前该字段只在抛错路径出现）
   - 判据二：`softStop: true` 的行里，带 `wrapUp` 或 `salvageSkipped` 任一的比例 **100%**（修复前两者皆无）
