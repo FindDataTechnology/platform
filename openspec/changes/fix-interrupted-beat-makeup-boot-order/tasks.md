@@ -28,3 +28,27 @@
   （`platform` / `platform-demo` / `agent-runner-c` / `agent-runner-serving`，与上一片同集）
   → Argo → 实证日志出现 `[cron] N interrupted beat(s) → catch-up enqueued at boot`
   或 `not made up at boot (...)` 分解行。
+
+- [x] 5.4 **上产完成（2026-11-15 19:1xZ，`sha-27c244a`）**，四份核心清单同片
+  （`platform` / `platform-demo` / `agent-runner-c` / `agent-runner-serving`）。
+  pod `platform-6b4449b865-kqngp` 启动日志逐层印证：
+  - 载入前：`[fleet-runs] interrupted cron beat of run run_… not made up (deferred)` ×4
+    ——**判决词从 `no-task` 变成 `deferred`**，这是本修法最直接的那条断言；
+  - 载入后：`[cron] 4 interrupted beat(s) → catch-up enqueued at boot`（成功也留痕）；
+  - 补跑真跑起来：`run_8d4d18e1c34f46b9a214` 11:13:08Z → 11:14:38Z `ok turns=1`、
+    `run_881a34e6ce3f481f935f` `ok turns=1`，另外两个在串行链上排队；
+  - 读面可分辨：最新报告正文写「常务岗**补跑轮**（…，补跑）」⇒ 不会被读成「那一轮正常跑过」；
+  - 同片仍带前两片的能力：`[cron] recorded 2 interrupted execution turn event(s) at boot`；
+  - 外网 `https://platform.finddatatech.cloud/api/config` 200。
+
+## 6. 上产后补：不要补出一轮会被立刻覆盖的执行（2026-11-15 12:2xZ）
+
+- [x] 6.1 上产实测发现一例真实浪费：`m_1792910486604_bbkafz` 的补跑 12:13:07 起跑、
+  常规轮 12:17:28 起跑（同一岗位 261 秒内两遍，补跑报告 r29（补跑）当场被 r30 覆盖）。
+- [x] 6.2 判据：`decideMakeupBeat` 增加 `superseded`——`nextRun - now <=
+  PLATFORM_CRON_MAKEUP_SUPERSEDE_MIN`（缺省 10 分钟）就不补、不打标记。理由：补拍是为了
+  「不因滚版丢节拍」，而节拍马上自己就来时它买不到任何东西。
+- [x] 6.3 既有 `test-fleet-runs` 的夹具节拍从 `*/5 * * * *` 改为日频（五分钟节拍按设计
+  一律 superseded，用它测 makeup 等于测不到），并另加一条钉住「高频节拍 ⇒ superseded」。
+- [x] 6.4 自证：10/10（新增 superseded / 远处槽位仍 makeup / 环境变量可调三条）；
+  突变摘掉该判据 ⇒ 1 红；全量回归 **760/760**。
