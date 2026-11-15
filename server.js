@@ -1617,8 +1617,11 @@ ctx.fleetTurnLedger = createFleetTurnLedger({
   // Interrupted-beat catch-up (add-rollout-gap-durability): a cron run the
   // pod roll killed consumed its cadence beat — the decision (same tolerance
   // rule as the boot downtime pass, same engine fire path) lives in one place
-  // on the cron module.
-  onInterruptedRun: ({ fleetId, memberId }) => cron.makeUpInterruptedBeat({ fleetId, memberId }),
+  // on the cron module. `runId` rides along because this fires BEFORE the
+  // engine has loaded: the decision is parked and drained after initCron
+  // (see cron.drainPendingMakeups — without it the verdict is always
+  // `no-task` and the sweep has already closed the header).
+  onInterruptedRun: ({ fleetId, memberId, runId }) => cron.makeUpInterruptedBeat({ fleetId, memberId, runId }),
 });
 
 // Fleet working memory (add-zhiyu-team-memory 刀A): turn facts captured as
@@ -2025,6 +2028,17 @@ attachDelegationAggregator(ctx).rearm();
     void cron.persistInterruptionMarkers();
   }
   if (swept.failed) console.warn(`[cron] ${swept.failed} interrupted turn event(s) failed to record — will retry at next restart`);
+}
+// 补跑裁决的第二步（add-rollout-gap-durability）：账本清算在 initCron 之前就跑，
+// 那时任务表还空着，所有打断都被判成 `no-task` 并且 header 已被关掉 ⇒ 每小时那轮
+// 再也见不到它们，补跑这条路径一辈子没生效过（2026-11-15 实读日志确认）。现在未载入
+// 的请求按 runId 挂起，这里（initCron 已 resolve）统一裁决并逐档报数。
+{
+  const drained = cron.drainPendingMakeups?.() ?? {};
+  const made = drained.makeup ?? 0;
+  if (made) console.log(`[cron] ${made} interrupted beat(s) → catch-up enqueued at boot`);
+  const other = (drained["no-task"] ?? 0) + (drained["outside-tolerance"] ?? 0) + (drained["kill-switch"] ?? 0);
+  if (other) console.warn(`[cron] ${other} interrupted beat(s) not made up at boot (${drained["no-task"] ?? 0} no-task / ${drained["outside-tolerance"] ?? 0} outside-tolerance / ${drained["kill-switch"] ?? 0} kill-switch)`);
 }
 // ── Knowledge profile + document digest providers (add-member-knowledge-
 // profile) ────────────────────────────────────────────────────────────────────
