@@ -511,7 +511,10 @@ export function registerMiscRoutes(ctx) {
       // layout chain and onboarding consume. Null when no identity is attached
       // (anonymous/public read) — the web treats that as "no role data".
       roles: req.user?.roles ?? null,
-      // The server-computed layout: per-container ordered visible slugs.
+      // The server-computed layout: per-container ordered visible slugs, plus
+      // the resolved landing (add-role-landing-board) — a nav path or
+      // `/boards/<line>`, always `/chat` when no layer declares one. The client
+      // navigates from this and never recomputes precedence.
       resolvedLayout: layout,
       // The deployment's name for the assistant, shown in the sidebar, the turn
       // header and the composer placeholder. Unset (or blank) ⇒ null, and the

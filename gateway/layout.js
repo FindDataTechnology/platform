@@ -18,10 +18,34 @@ import {
   FACTORY_PRESET_SLUG,
   parseHiddenSource,
   presetBySlugOrFactory,
+  validateLanding,
 } from "../packages/core/src/lib/surfaces.ts";
 
+// Read-side degradation for a hand-edited file: an invalid landing reads as
+// "not configured" (warned) rather than erroring. Writing one is rejected at
+// `set()`, so this only covers files edited behind the app's back.
+function validLandingOrNull(value) {
+  if (value === null || value === undefined || value === "") return null;
+  const result = validateLanding(value);
+  if (!result.ok) {
+    console.warn(`[layout] ignoring invalid landing (${result.error})`);
+    return null;
+  }
+  return result.landing;
+}
+
+function parseLandingMap(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const out = {};
+  for (const [role, value] of Object.entries(raw)) {
+    const landing = validLandingOrNull(value);
+    if (landing) out[role] = landing;
+  }
+  return out;
+}
+
 export function createLayoutStore({ file, env = process.env }) {
-  let doc = { defaultPreset: null, rolePresets: {}, hidden: [] };
+  let doc = { defaultPreset: null, rolePresets: {}, hidden: [], defaultLanding: null, roleLandings: {} };
   try {
     const parsed = JSON.parse(readFileSync(file, "utf8"));
     if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
@@ -31,6 +55,8 @@ export function createLayoutStore({ file, env = process.env }) {
       }
       const hidden = parseHiddenSource(parsed.hidden);
       if (hidden) doc.hidden = hidden;
+      doc.defaultLanding = validLandingOrNull(parsed.defaultLanding);
+      doc.roleLandings = parseLandingMap(parsed.roleLandings);
     }
   } catch {
     // Missing or unreadable file = empty store, not an error.
@@ -46,6 +72,8 @@ export function createLayoutStore({ file, env = process.env }) {
       defaultPreset: doc.defaultPreset,
       rolePresets: doc.rolePresets,
       hidden: doc.hidden,
+      defaultLanding: doc.defaultLanding,
+      roleLandings: doc.roleLandings,
     });
   };
 
@@ -56,6 +84,7 @@ export function createLayoutStore({ file, env = process.env }) {
       return {
         preset: presetBySlugOrFactory(doc.defaultPreset),
         hidden: doc.hidden,
+        landing: doc.defaultLanding,
       };
     },
     // The stored document, plus env seeding filled in where nothing is stored
@@ -66,6 +95,8 @@ export function createLayoutStore({ file, env = process.env }) {
         defaultPreset: doc.defaultPreset ?? envDefaults.defaultPreset ?? FACTORY_PRESET_SLUG,
         rolePresets: Object.keys(doc.rolePresets).length ? { ...doc.rolePresets } : envDefaults.rolePresets,
         hidden: doc.hidden.length ? [...doc.hidden] : envDefaults.hidden,
+        defaultLanding: doc.defaultLanding ?? envDefaults.defaultLanding,
+        roleLandings: Object.keys(doc.roleLandings).length ? { ...doc.roleLandings } : envDefaults.roleLandings,
       };
     },
     // Partial patch merged onto the stored document. Validates every field;
@@ -77,6 +108,8 @@ export function createLayoutStore({ file, env = process.env }) {
         defaultPreset: doc.defaultPreset,
         rolePresets: { ...doc.rolePresets },
         hidden: [...doc.hidden],
+        defaultLanding: doc.defaultLanding,
+        roleLandings: { ...doc.roleLandings },
       };
 
       if (body.defaultPreset !== undefined) {
@@ -107,6 +140,28 @@ export function createLayoutStore({ file, env = process.env }) {
         }
       }
 
+      if (body.defaultLanding !== undefined) {
+        if (body.defaultLanding === null) next.defaultLanding = null;
+        else {
+          const result = validateLanding(body.defaultLanding);
+          if (!result.ok) return { error: `defaultLanding: ${result.error}` };
+          next.defaultLanding = result.landing;
+        }
+      }
+
+      if (body.roleLandings !== undefined) {
+        if (body.roleLandings === null) next.roleLandings = {};
+        else if (body.roleLandings && typeof body.roleLandings === "object" && !Array.isArray(body.roleLandings)) {
+          const landings = {};
+          for (const [role, value] of Object.entries(body.roleLandings)) {
+            const result = validateLanding(value);
+            if (!result.ok) return { error: `roleLandings.${role}: ${result.error}` };
+            landings[role] = result.landing;
+          }
+          next.roleLandings = landings;
+        } else return { error: "roleLandings must be an object or null" };
+      }
+
       doc = next;
       persist();
       return { ok: true, config: this.config() };
@@ -118,6 +173,8 @@ export function createLayoutStore({ file, env = process.env }) {
         defaultPreset: (env.LAYOUT_DEFAULT_PRESET || "").trim() || null,
         rolePresets: parseJsonObject(env.LAYOUT_ROLE_PRESETS),
         hidden: parseHiddenSource(env.LAYOUT_HIDDEN) ?? [],
+        defaultLanding: validLandingOrNull(env.LAYOUT_DEFAULT_LANDING),
+        roleLandings: parseLandingMap(parseJsonObject(env.LAYOUT_ROLE_LANDINGS)),
       };
     },
     // The compact wire shape for the signed header a cell reads. Empty
@@ -125,11 +182,19 @@ export function createLayoutStore({ file, env = process.env }) {
     headerValue() {
       const config = this.config();
       const isFactoryDefault = config.defaultPreset === FACTORY_PRESET_SLUG;
-      if (isFactoryDefault && !Object.keys(config.rolePresets).length && !config.hidden.length) return null;
+      // The "nothing configured" test MUST include the landings
+      // (add-role-landing-board D4). A deployment that configures ONLY a landing
+      // — the first, most common way to use this feature — would otherwise be
+      // judged empty, not stamped, and the cell would silently read its own
+      // store and land everyone on /chat, with no error anywhere.
+      const hasLanding = Boolean(config.defaultLanding) || Object.keys(config.roleLandings).length > 0;
+      if (isFactoryDefault && !Object.keys(config.rolePresets).length && !config.hidden.length && !hasLanding) return null;
       return JSON.stringify({
         defaultPreset: config.defaultPreset,
         rolePresets: config.rolePresets,
         hidden: config.hidden,
+        defaultLanding: config.defaultLanding,
+        roleLandings: config.roleLandings,
       });
     },
   };

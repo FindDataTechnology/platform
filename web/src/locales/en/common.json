@@ -1160,6 +1160,13 @@
     },
     "layout": {
       "intro": "Choose the deployment's default layout and per-role layouts, and hide surfaces for everyone. Hidden surfaces stay hidden for every user — their routes keep working, only the entry disappears.",
+      "defaultLanding": "Default landing",
+      "defaultLandingHint": "Users without a role-specific landing start here. Leave empty for chat.",
+      "roleLandings": "Landing by business role",
+      "roleLandingsHint": "A role's landing outranks the deployment default; “Follow default” leaves it unchanged.",
+      "landingChat": "Chat (default)",
+      "landingInherit": "Follow default",
+      "landingBoard": "{{line}} board",
       "defaultPreset": "Deployment default preset",
       "defaultPresetHint": "Applies to every user without a role-specific preset.",
       "presets": {
