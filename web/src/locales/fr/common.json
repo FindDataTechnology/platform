@@ -2739,6 +2739,7 @@
       "fleet_member_needs_target": "Un membre exige une cible",
       "fleet_target_kind_invalid": "Le type de cible n'est pas autorisé",
       "fleet_tool_target_shape": "Les cibles d'outil doivent être 'server::tool'",
+      "fleet_preset_unresolved": "Un post pointe vers un agent que ce pack ne déclare pas — le presetId d'un membre doit correspondre à un agent déclaré dans ce document, sinon le post s'installe silencieusement sans persona",
       "handoff_cycle": "Les relations parent-enfant forment un cycle",
       "handoff_unknown_parent": "Le parent d'un membre n'existe pas"
     }
