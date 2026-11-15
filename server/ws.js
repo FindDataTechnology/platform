@@ -488,6 +488,15 @@ ctx.wss.on("connection", (ws, req) => {
           if (receipt?.accepted === false && process.env.DSH_DEBUG) {
             console.debug("[dsh] answer_question raced a resolved ask; ignored");
           }
+          // An answer is in flight: the unattended gate must not send a second
+          // one behind it (fix-unattended-ask-parks-turn).
+          if (receipt?.accepted !== false) {
+            const settled = ctx.pendingQuestionBySession?.get(target);
+            if (settled?.unattendedTimer) {
+              clearTimeout(settled.unattendedTimer);
+              settled.unattendedTimer = null;
+            }
+          }
         } catch (err) {
           console.error(`[ws] answer_question failed: ${err.message}`);
           ws.send(JSON.stringify({ type: "error", message: `Answer failed: ${err.message}` }));
