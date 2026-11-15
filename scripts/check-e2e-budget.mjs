@@ -258,6 +258,19 @@ if (lanePath) {
     for (const child of suite.suites ?? []) walkList(child, path_);
   };
   for (const s of laneReport.suites ?? []) walkList(s, []);
+  // A lane with ZERO files is never legitimate — every real lane collects
+  // ~137. An empty enumeration means `--list` produced nothing usable (bad
+  // filter, wrong project, a truncated write), and comparing it against an
+  // equally empty report would print "✓ union matches (0 files)": a vacuous
+  // pass, the same shape as an empty allowlist reading as a clean run. The
+  // floor below would reject it too, but only AFTER this line calls it green.
+  if (laneFiles.size === 0) {
+    console.error(`✗ the lane enumeration at ${lanePath} lists no test files at all.`);
+    console.error("  (the fast project collects ~137 spec files; an empty enumeration means");
+    console.error("  `--list` did not work — wrong project, bad filter, or a truncated write.");
+    console.error("  Comparing nothing against nothing is not coverage.)");
+    process.exit(2);
+  }
   const missing = [...laneFiles].filter((f) => !observed.has(f)).sort();
   const extra = [...observed].filter((f) => !laneFiles.has(f)).sort();
   if (missing.length || extra.length) {
@@ -326,7 +339,16 @@ const ledger = () => {
 // reports the floor applies to the AGGREGATE (each shard holds ~1/4 of the
 // lane), after the missing-report rule has already rejected a short set of
 // files.
-const MIN_SPEC_FILES = Number(process.env.E2E_MIN_SPEC_FILES ?? 100);
+//
+// 2026-11-15: when `--lane` is given this fixed number is REDUNDANT and can be
+// wrong in both directions. Redundant because the exact union check below
+// already fails on any file the lane has but the reports lack; wrong because a
+// lane that legitimately shrinks (specs deleted, a subset project) would trip a
+// hardcoded 100 while the union check — the one that actually knows the lane —
+// is satisfied. So with a lane, keep only a sanity floor (a lane below this
+// count is not the fast lane at all), and let the union carry the coverage
+// requirement.
+const MIN_SPEC_FILES = Number(process.env.E2E_MIN_SPEC_FILES ?? (lanePath ? 10 : 100));
 if (observed.size < MIN_SPEC_FILES) {
   console.error(
     `✗ the report covers ${observed.size} spec file(s); the fast lane runs ~140 ` +

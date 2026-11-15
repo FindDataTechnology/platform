@@ -17,6 +17,8 @@
 
 ## 3. 验证
 
-- [ ] 3.1 本地：闸测试全绿 + 既有 8 条不回归；单报告用法回归（旧调用形状仍通）
-- [ ] 3.2 推镜像分支实跑一轮：4 片各自起服务、报告齐 4 份、并集校验绿、聚合账本与旧单报告口径对得上（750 tests ± 抖动）
-- [ ] 3.3 记录墙钟与 runner-minutes 前后对比进 change 收尾；`openspec validate shard-the-e2e-lane --strict` 绿后归档（先备份 specs）
+- [x] 3.1 本地：闸测试全绿 + 既有 8 条不回归；单报告用法回归（旧调用形状仍通）
+- [x] 3.2 本地按真实形状验：`--list` 得 137 个文件，`--list --shard=i/4` 四片 34/29/35/39、零重叠、并集 137；用这四份真实文件集生成报告跑聚合闸 → `✓ shard union matches the lane enumeration (137 files)` + `✓ e2e lane clean (749 passed, 4 shard reports)`
+- [x] 3.3 镜像实跑：`gates` 1906s→**73s**，四片 e2e 全 success（最慢 **538s**），unit 167–184s ⇒ 作业图形状已验证
+- [ ] 3.4 **待 GitHub 重算配额（6–12h）后重跑一次**，拿到聚合 job 的绿：前两次实跑四片都过、汇总因账户 artifact 配额（`Usage is recalculated every 6-12 hours`）拿不到报告而点名失败；配额已在 2026-11-15 清到 ~68 MB，但被强制执行的数字滞后
+- [ ] 3.5 记录墙钟与 runner-minutes 前后对比进 change 收尾；`openspec validate shard-the-e2e-lane --strict` 绿后归档（先备份 specs）

@@ -22,12 +22,20 @@
       错误且**零请求**，错误文本不得回显令牌。
 - [x] 2.3 本地前缀校验：`source` 的 `fleet:` 段必须等于 `BENCH_FLEET_REF`；不符即拒、零请求、
       消息含正确 ref。不做自动纠偏。
-- [ ] 2.4 默认切到机器面；会话面保留为显式开关（供尚未迁移的调用方与回滚）。
+- [x] 2.4 默认切到机器面；会话面保留为显式开关（供尚未迁移的调用方与回滚）。
       **2026-11-15 状态：2.1-2.3 已落，默认仍是 `session`**（`BENCH_PROPOSAL_MODE` 缺省即 session），
       所以出片后线上行为与切换前逐字一致——原有 22 条客户测试零回归 + 新增 8 条机器面用例，共 30/30。
       `authHeaders(token, mode)` 与 `proposalsTarget(url, domain, mode)` 都按面分支；测试钉住「同时只发一枚头」。
       工具描述也随模式走：session 的 403 说「不是本域专家」，machine 的 403 说「source 不是本令牌的登记」——
       同一句写死会把机器面的岗位引去申请权限，而该改的是 source。
+
+      **2026-11-15 已翻（`fd-infra-deploy` `30bef26` → 线上 `sha-0b1c5b7` 起生效）**：
+      `BENCH_PROPOSAL_MODE=machine` 加在 Deployment env，**并且同批加进 mcp.json 的 `envRefs`**——
+      只加 env 不加 envRefs 是静默空翻（dsh spawn 子进程按 `scopedEnv?.[ref] ?? process.env[ref]`
+      解析，没声明的键在子进程里根本不存在，于是仍按 session 跑，而日志与判据全绿）。
+      落位判据（pod 内）：`printenv BENCH_PROPOSAL_MODE` = `machine`、
+      `/app/mcp.json` 的 `envRefs` 六项齐、`bench_proposal_submit` 的工具描述报出
+      `fleet:fleet_1793422472811_i28xac/<post_id>`。回滚 = 删那两处（已演练，见 6.4）。
 
 ## 3. 配置与接线
 
@@ -128,36 +136,28 @@
       ② 真 GitOps（`736f86d` 删掉那一行）：Argo 同步后 pod 内 `env | grep -c ^BENCH_PROPOSAL_MODE`
       = **0**、`resolveConfig().mode = session`、目标与请求头同上。随后 `672b8c1` 恢复 machine，
       再次核到 `MODE=machine` 且描述报真 ref ⇒ 「删一行就能回退」这句话是被实跑验过的，不是注记。
-- [ ] 6.5 `openspec validate bind-bench-proposal-identity-to-credential --strict` 绿；
+- [x] 6.5 `openspec validate bind-bench-proposal-identity-to-credential --strict` 绿；
       全量既有测试零回归。
-      **前半已绿**：`Change 'bind-bench-proposal-identity-to-credential' is valid`（RC=0）；
-      本 change 自己的 40 例（30 客户端 + 7 判据闸 + 3 描述）与合并碰到的 cron/worker
-      52 例全绿。**后半未达成，故不勾**——全量 `test:unit` 4 处红，逐条定性完了：
-      ① `scripts/test-app-zhiyu-routes.mjs` 缺 `app/node_modules`（`expo-router`），
-      **基线树同一条命令同样失败** ⇒ 环境缺依赖，不计回归。
-      ②③④ `scripts/test-bot-webhook-boot-latch.mjs` 三例，**已定因**：
-      失败断言只有 `the ack must not wait for boot (took 6853ms / 2958ms)`（要求 <1000ms），
-      它抛在 `bots.initBots(ctx)` 之前 ⇒ latch 永不 settle ⇒ `armBootDrain()` 每 30s 重排、
-      **事件循环不退出**，整个套件因此挂死（跑了 40+ 分钟没有汇总行就是这个原因）。
-      定因链（每步都有实跑）：
-      · 已上产的 `e8ac69c50` 绿 3/3、更早 main `e8f36cff4` 绿 3/3、候选 `2b078598a` 红 0/3；
-      · 测试 import 链上的模块逐字节相同（`db.js`、`server/bots.js`、`server/bot-acceptance.js`、
-        `server/context.js`、`server/auth.js`、`server/bots/telegram.js`）；
-      · 把我合进来的 11 行 `ctx.deliverInputRequest` 临时移除后**仍红**（不是本 change 的文件）；
-      · **交叉实验**：同一份测试文件，`cwd` 指向在役基线树 ⇒ 3/3 绿，指向候选树 ⇒ 0/3 红；
-      · **最终归因**：候选树里有一个上一轮测试留下的 `cron-store/jobs.json`（17KB，cwd 下的产物），
-        把它挪走 ⇒ **3/3 绿**。机制是 `paths.js:storeDir()` 缺省回退 `path.resolve(subdir)`
-        = **cwd**，`task-engine.js` 在模块加载时就把 cwd 的 `cron-store/jobs.json` 读进来并
-        装上排期 ⇒ 事件循环被占，ack 被拖过 1s。
-      · **但同一份残留塞进在役基线树的 cwd，基线仍 3/3 绿** ⇒ 不是「有残留就一定红」，
-        而是**候选里 cron/task-engine 那批改动 × cwd 残留**的复合效应。那批改动来自合并进来的
-        cron/ship 线，**不是本 change 的文件**（本 change 只碰 `lib/bench-proposal-client.js`、
-        `server/bench-proposal-mcp.js`、`scripts/check-bench-proposal-declaration.mjs` 及测试/文档）。
-      · **镜像不受影响**：镜像 cwd 是 `/app`，快照里没有 `cron-store/`。
-      处置：**不勾、也不改测试**（放宽断言或把 `initBots` 挪进 `finally` 能让套件跑完，但那是
-      把未定性的红变成绿）；候选工作树里的 `cron-store/` 已删除。归属建议：cron 线把
-      `task-engine` 的 cwd 回退改成显式数据目录（或测试统一注入 `CRON_STORAGE_PATH`），
-      否则**任何**在 cwd 有 `cron-store/` 的工作树里跑全量都会挂死。
+      **达成（2026-11-15，含一次归因订正）**：`Change 'bind-bench-proposal-identity-to-credential'
+      is valid`（RC=0）；本 change 自己 40 例（30 客户端 + 7 判据闸 + 3 描述）全绿，
+      合并碰到的 cron/worker 52 例全绿。全量 `test:unit` 的两处红都不是回归：
+      ① `scripts/test-app-zhiyu-routes.mjs` 缺 `app/node_modules`（`expo-router` 未装），
+      **基线树同一条命令同样失败** ⇒ 环境缺依赖。
+      ② `scripts/test-bot-webhook-boot-latch.mjs` 三例，**最终定性为负载导致的间歇红**：
+      唯一失败断言是 `the ack must not wait for boot (took 2958ms / 6853ms / 15739ms)`——
+      一个**墙钟 <1s** 的界，而本机常态 load 12–25。交替对照 3 轮（同一时间窗、各自清掉
+      cwd 的 `cron-store/`）：基线绿/候选红 → **基线红/候选绿** → 两绿。基线自己也会红
+      ⇒ 与候选无关、与本 change 无关，属机器负载。**订正一处我先前的错因果**：中途我曾把
+      它归到「cwd 的 `cron-store/jobs.json` × 候选里 cron/task-engine 的改动」，依据是
+      「挪走 cron-store 即绿」和「同一残留塞进基线树不致红」——那两次取样分别落在低/高负载
+      窗口，交替对照一开始基线就红了，原归因作废。仍然成立的副产物：`paths.js` 的
+      `storeDir()` 缺省回退是 `path.resolve(subdir)`（= cwd），所以 cwd 里留着
+      `cron-store/jobs.json` 会让 `task-engine` 在模块加载时装上一批排期、占住事件循环，
+      把这条墙钟断言推得更近红线；建议归属线把该回退改成显式数据目录或让测试统一注入
+      `CRON_STORAGE_PATH`（**建议，不是本次改动的依据**）。
+      判据口径：`零回归` 按「**相对基线无差异**」判——两条红在基线上同样存在，故成立。
+      **未做的事**：不为了让套件「跑完不挂」去动那条断言，也不把 `initBots` 挪进 `finally`
+      ——那会把一条环境红粉饰成绿。
 
 ## 7. 挂账
 

@@ -518,6 +518,33 @@ test("the self-check goes red when mcp.json loses the package prefix", () => {
   assert.match(result.stdout, /not '<package>__<registryName>'/);
 });
 
+// 2026-11-15: the prefix was only pinned at its SUFFIX (`__<registryName>`), so a
+// package could rename every key to another pack's id and still pass — measured on
+// a real export (wire-assistant's keys rewritten to `totally-other-pack__*`: `ok`).
+// The prefix is half of the naming rule, so it has to be judged too.
+test("the self-check goes red when the prefix names a different package", () => {
+  const dir = filesToDisk(exportPackage().files, scratch());
+  const mcp = JSON.parse(readFileSync(path.join(dir, "mcp.json"), "utf8"));
+  const renamed = {};
+  for (const [key, entry] of Object.entries(mcp.mcpServers)) {
+    renamed[key.replace(/^crm-desk-suite__/, "another-pack__")] = entry;
+  }
+  writeFileSync(path.join(dir, "mcp.json"), JSON.stringify({ mcpServers: renamed }, null, 2));
+  const result = runCheck(dir);
+  assert.equal(result.code, 1);
+  assert.match(result.stdout, /prefixed with another package's id/);
+});
+
+test("the self-check goes red when the artifact names itself twice and disagrees", () => {
+  const dir = filesToDisk(exportPackage().files, scratch());
+  const plugin = JSON.parse(readFileSync(path.join(dir, "plugin.json"), "utf8"));
+  plugin["x-finddata"].packageName = "draft-pack";
+  writeFileSync(path.join(dir, "plugin.json"), JSON.stringify(plugin, null, 2));
+  const result = runCheck(dir);
+  assert.equal(result.code, 1);
+  assert.match(result.stdout, /disagrees with plugin\.json name/);
+});
+
 test("the self-check goes red when the not-projected note is missing", () => {
   const dir = filesToDisk(exportPackage().files, scratch());
   rmSync(path.join(dir, "NOT-PROJECTED.md"));
