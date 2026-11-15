@@ -83,12 +83,22 @@
   - **2026-11-15 晚复跑：126/126 仍然成立，但有两处文件名已变，照旧名跑会静默少跑 3 套。** 现在叫 `test-connector-binding-grants`（19）/ `-binding-injection`（9）/ `-binding-resolve`（18）（原 `test-connector-grants`/`-injection`/`-resolve`），另外 `test-binding-entries` → `test-connector-binding-entries`（7）。**逐条数字与上面记的 89 + 37 完全吻合**，所以这是改名不是覆盖丢失：`declaration` 6 + `binding-grants` 19 + `binding-injection` 9 + `role-mapping` 18 + `binding-resolve` 18 + `mediation` 19 = **89**；`attribution-e2e` 6 + `binding-entries` 7 + `deployment-bindings` 9 + `deployment-binding-descriptor` 4 + `connector-tools` 11 = **37**。
   - **踩到的坑值得单记（同族于「零覆盖看起来是绿」）**：`node --test a.mjs b.mjs …` 里点到一个**不存在的文件**时，它只打一行 `Could not find 'scripts/xxx.mjs'`，其余照跑、汇总里仍然是 `fail 0` ⇒ 我先按旧名跑 6 个文件得到「43 全绿」，**其中 3 个文件一条都没跑**（43 = 6+18+19），而那个数字读起来完全正常。判据是**逐文件点各自的 `ℹ tests` 并加总**，不是看批量汇总的 `fail 0`；批量跑之前先 `ls scripts/` 确认每个名字都在。
   - 可复跑的整组命令（当前名字）：`node --test scripts/test-connector-binding-declaration.mjs scripts/test-connector-binding-grants.mjs scripts/test-connector-binding-injection.mjs scripts/test-connector-role-mapping.mjs scripts/test-connector-binding-resolve.mjs scripts/test-connector-mediation.mjs scripts/test-connector-attribution-e2e.mjs scripts/test-connector-binding-entries.mjs scripts/test-deployment-bindings.mjs scripts/test-deployment-binding-descriptor.mjs scripts/test-connector-tools.mjs` ⇒ `tests 126 / pass 126 / fail 0`。同轮另跑 `openspec validate {add-served-agent-connector-access, connector-bindings, connector-role-mapping, connector-credentials, a2a-agent-serving}` 全部 valid（`--strict`，后两个能力无 INFO 噪声以外的问题）。
-- [ ] 6.4 归档时对账 totals 与 delta 一致（`+ 4 added`、`~ 1 modified`），并按规矩验证 `connector-bindings` 与本变更新能力两个 spec `--strict`。
+- [x] 6.4 归档时对账 totals 与 delta 一致（`+ 4 added`、`~ 1 modified`），并按规矩验证 `connector-bindings` 与本变更新能力两个 spec `--strict`。**已完成（2026-11-16 实跑）**：`openspec archive` 输出 `Totals: + 4, ~ 1, - 0, → 0`，与 delta 点名的 5 条需求逐项对上；合入后 `connector-bindings` 那条需求 8 个场景（原 5 逐字保留 + 新 3）；新能力的 `Purpose` 按 `--strict` 要求改写；归档后 `served-agent-connector-access` 与 `connector-bindings` 各自 `--strict` **is valid**。
   - **归档前对账已做完（2026-11-15，只读；归档本身仍等 6.5）**，两条最容易静默出错的都已核过：
     - **每个 delta 文件只有一节操作**（AGENTS.md 点名的坑：同一份 delta 里出现两节同名操作时只应用**最后一节**，前面的静默丢弃且仍报成功）：`specs/connector-bindings/spec.md` 是 1 节 `## MODIFIED Requirements` / 1 条需求；`specs/served-agent-connector-access/spec.md` 是 1 节 `## ADDED Requirements` / 4 条需求 ⇒ 期望 `Totals: + 4, ~ 1, - 0, → 0`，正好等于 delta 点名的 5 条需求。
     - **scenario 名字没有漂移**（改名会被当成删除而拒绝）：MODIFIED 那条在主 spec 里有 5 个场景（无人值守岗位拿到绑定 / 不可铸状态不静默变通 / 部署者撤销即失效 / 重新部署不再需要的绑定不留下活令牌 / 卸载只在本单元已无部署时收口），delta 里这 5 个**逐字都在**，另加 3 个新场景（无访客的部署行为逐字节不变 / 有访客的部署不给登录访客发部署者密钥 / 匿名访客回落且回落可见）⇒ 0 删除。
     - 归档后**必须**手工修 `served-agent-connector-access` 的 `Purpose`：新能力由 archive 写出 `TBD - created by archiving change …`，`--strict` 判它失败；这是 CLI 自己写明的「直接改主 spec」唯一例外。`connector-bindings` 是既有能力，不改 Purpose。
 - [ ] 6.5 发布前 smoke：起一个 served agent，两个访客各一回合，打印两侧 `visitor_scope` 与连接器侧 run 的 `patName`/租户，确认 1.1 的实跑那一半与 6.1 的归属同时成立。
+  - **归档豁免：2026-11-16 阻碍不在代码，在四件人的动作，且已全部量成数字**：① 平台侧
+    `user_connector_credentials` / `connector_binding_ledger` / `connector_role_mappings` **三表全 0 行**
+    ⇒ 这条链在产线上一次都没被走过；② 35 个 cell 的 app.db 里只有 2 个身份有连接器账号，而铸造发生在
+    **facet 进程**（服务化部署路由由它承接），facet 无凭据库、只能经 `PLATFORM_INTERNAL_URL` 问平台
+    ⇒ **账号存在 cell 里不算数**；③ 带 agent 且声明**非 optional** 绑定的包为 **0 个**（三条模板
+    connector-pack 根本没有 `agents`）；④ 部署路由要**用户会话**（匿名 401，我没有也不该冒用）。
+    代码侧该验的都验了：`scripts/test-connector-attribution-e2e.mjs` 用真路由+真登记表+真中介+记录身份的
+    HTTP 连接器钉住 6.1 的五条（含匿名「无 actor 头=部署者」与红臂）；线上另跑 7 条读数（登记 tenant/
+    匿名 200、缺 `actor` 键 400、对象 actor 400、不存在 pack 404、DELETE 200、无绑定调用 409
+    `binding_unwired`）。**解除步骤与复用的 5 秒判据写在 `docs/served-agent-connector-access.md`。**
   - **开通手册已落（2026-11-15，`docs/served-agent-connector-access.md`）**：6.5 卡住的原因是「没人知道该怎么开、开了该看哪里」，不是缺代码。这份文档把四件必需前提（包声明 `connector_bindings` / 部署者在连接器有账号 / 连接器开代调档位 / 访客在连接器登录过）、四种身份的答案、五条连接器拒收码 + 平台侧码到 HTTP 状态与「这是谁的活」的映射、以及**回落怎么被看见**（不是 UI 横幅，而是工具结果文本 `Connector answered (as the deployer (…)).`）一次写清；并从 `docs/connector-role-bindings.md`（客户自己在连接器里选系统那一半）交叉引用过来。文中的码与文案都是**从代码取的**（`lib/connector-mediation.js` 的 `SERVICE_IDENTITY_HINTS` / `SERVICE_IDENTITY_CODES`、`gateway/packs-internal-routes.js` 的 `MEDIATION_STATUS`、`dsh-profile-template/connector-tools.js` 的 render），不是照散文转述。
   - **文里点明了两处不能合并的口径**：`actor_registration_missing`（409，平台/服务面这一侧的登记链断了，运维问题，fail-closed 不回落）与 `actor_unregistered`（401，访客没在连接器登录过，提示里带连接器地址）——把这两个说成同一句「无法执行」，会让运维故障看起来像访客的操作问题，或让访客反复登录一个永远没有结果的页面。
   - **2026-11-15 实测：现在跑不了，而且原因不是「缺登录」——产线上没有任何一个 facade 部署带连接器绑定。** 没有绑定就没有可归属的调用，两个访客的回合里都不会出现连接器 run。**这是通电但没接负载，不是代码缺陷。**

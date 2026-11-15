@@ -71,7 +71,8 @@ function makeClock() {
   return {
     timers: {
       setTimeout(fn, ms) {
-        const handle = { id: (seq += 1), fireAt: ms, fn };
+        seq += 1;
+        const handle = { id: seq, fireAt: ms, fn };
         queue.push(handle);
         return handle;
       },
