@@ -609,6 +609,14 @@ const SCRUBS = [
   // （facet-mcp 免键 clientId 的脱敏条目已摘——测试改为形状+跨目标一致性断言，
   // 字面量不上板，gitleaks 不再命中；facet.js 的 DEFAULT_OAUTH_CLIENT_ID 是
   // 已随 facet 0.3.0 公开发布的 DCR 客户端标识，本身非机密。）
+  // 2026-11-15：连接器开通手册的「三个仓的铺开顺序」一节要点名私有仓才能说清
+  // 哪半个没在役。换中性说法，文档其余部分照旧公开（这一节讲的是诊断，不是坐标）。
+  [
+    "docs/served-agent-connector-access.md",
+    "fd-infra-deploy",
+    "the deploy repo",
+    1,
+  ],
 ];
 
 // Deliberate exceptions: content that matches a forbidden pattern but is

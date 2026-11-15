@@ -173,6 +173,14 @@ export interface CreateCaptureOptions {
   minutesBudget?: number;
   usdBudget?: number;
   retainAudioMs?: number;
+  /** Declares WHAT this stream is, never WHO the speaker is (openspec:
+   *  meeting-capture-client-wiring, D1). `"session"` = this device records one
+   *  person and the server attributes it to the authenticated subject; the
+   *  client must not send a member id — that is the server's to derive. */
+  speakerMode?: SpeakerMode;
+  /** The meeting this stream belongs to. With `speakerMode: "session"` the
+   *  meeting read face can say which participant owns which capture. */
+  meetingId?: string;
 }
 
 /** POST /api/voice/captures — 503 `voice_disabled` / `voice_not_configured`
@@ -180,6 +188,23 @@ export interface CreateCaptureOptions {
 export async function createCapture(options: CreateCaptureOptions = {}): Promise<VoiceCapture> {
   const out = await requestJson<{ capture: VoiceCapture }>("/api/voice/captures", jsonInit(options));
   return out.capture;
+}
+
+/**
+ * POST /api/zhiyu/meetings/:id/capture — record which participant owns this
+ * stream (openspec: meeting-capture-client-wiring, D2).
+ *
+ * Idempotent on the server (a second bind overwrites the same participant's
+ * captureId), and it refuses `409 not_joined` when this caller never joined the
+ * meeting — a capture must not be attributed to a seat with no evidence of
+ * presence. The caller keeps recording on failure: an unbound stream is
+ * dispatched to nobody, which is the safe direction (never the wrong person).
+ */
+export function bindMeetingCapture(
+  meetingId: string,
+  captureId: string,
+): Promise<{ participant: { memberRef: string; captureId: string | null; state: string } }> {
+  return requestJson(`/api/zhiyu/meetings/${encodeURIComponent(meetingId)}/capture`, jsonInit({ captureId }));
 }
 
 /** POST /finish — merges the finished slices into the readable text. */
@@ -237,8 +262,11 @@ export function sendCaptureToVoiceRoom(
 
 // ── chunk upload ────────────────────────────────────────────────────────────
 
-/** File name drives the extension the server sniffs the container from. */
-function sliceFileName(blob: Blob): string {
+/** File name drives the extension the server sniffs the container from.
+ *  Exported so the contract test can execute it: a slice uploaded under a
+ *  `.webm` name is refused by the lane no matter what the bytes are
+ *  (openspec: fix-voice-transcription-container). */
+export function sliceFileName(blob: Blob): string {
   const type = (blob.type || "audio/webm").split(";")[0] ?? "audio/webm";
   const ext = type === "audio/mp4" ? "m4a" : type === "audio/ogg" ? "ogg" : type === "audio/wav" ? "wav" : "webm";
   return `capture-slice.${ext}`;

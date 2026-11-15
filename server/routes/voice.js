@@ -50,6 +50,7 @@ import {
   sweepCaptures,
 } from "../voice-capture.js";
 import { captureRoomMessages } from "../capture-room-messages.js";
+import { ACCEPTED_AUDIO_LABEL, describeContainer, isRejectedContainer, sniffAudioContainer } from "../voice-containers.js";
 
 const DEFAULT_API_BASE = "https://token.finddatatech.cloud";
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
@@ -253,6 +254,38 @@ export function voiceUnavailable(config, keyInfo) {
 }
 
 /**
+ * The "the lane is measured to refuse this container" gate (openspec:
+ * fix-voice-transcription-container 4.1).
+ *
+ * Refusing HERE is not a nicety. A rejected-content 400 from the lane takes the
+ * shared audio account out of rotation for about a minute — measured
+ * 2026-11-15: the next request with a perfectly good WAV answered 503 for ~60s
+ * — so one caller's streaming container breaks transcription for everyone.
+ * The accepted/rejected table lives in server/voice-containers.js.
+ *
+ * Returns null when the container is fine OR unrecognised: the gate refuses
+ * only the shapes we have measured, because a gate stricter than the lane would
+ * reject audio the lane would have accepted.
+ */
+export function unsupportedContainerResult(buffer) {
+  const container = sniffAudioContainer(buffer);
+  if (!isRejectedContainer(container)) return null;
+  console.warn(
+    `[voice] refused a ${container} upload without calling upstream — the audio lane rejects ${describeContainer(container)} and de-rotates the account for ~1 min after each such 400`,
+  );
+  return {
+    ok: false,
+    status: 415,
+    body: {
+      error: `语音服务不接受 ${describeContainer(container)}，请改用 ${ACCEPTED_AUDIO_LABEL}`,
+      code: "unsupported_audio_container",
+      container,
+      accepted: ACCEPTED_AUDIO_LABEL,
+    },
+  };
+}
+
+/**
  * The transcription call, reusable (openspec: add-voice-capture-lane 1.2).
  *
  * Returns a RESULT instead of writing a response, so the same call can back the
@@ -264,6 +297,11 @@ export function voiceUnavailable(config, keyInfo) {
 export async function transcribeBuffer({ buffer, mime, filename, config, keyInfo, ctx, wantSegments = false }) {
   const nope = voiceUnavailable(config, keyInfo);
   if (nope) return { ok: false, ...nope };
+
+  // Container gate: a shape the lane will always refuse must never reach it,
+  // because each rejected-content 400 costs every caller ~a minute of lane.
+  const blocked = unsupportedContainerResult(buffer);
+  if (blocked) return blocked;
 
   const form = new FormData();
   form.append("file", new Blob([buffer], { type: mime || "application/octet-stream" }), filename || "audio");
@@ -711,6 +749,22 @@ export function registerVoiceRoutes(ctx) {
           });
         }
         return res.status(202).json({ chunk: existing, stopped: gate, budget: budgetReport(current, current.used) });
+      }
+
+      // Same gate as the composer (fix-voice-transcription-container 4.2), but
+      // placed BEFORE beginChunk on purpose: a container the lane always refuses
+      // must not consume a retry attempt — retrying the same bytes cannot ever
+      // succeed, and spending attempts would turn "wrong format" into "gave up".
+      const blocked = audio?.length ? unsupportedContainerResult(audio) : null;
+      if (blocked) {
+        finishChunk(handle, { captureId: capture.id, seq, ok: false, errorCode: blocked.body.code, now });
+        const used = usageOf(handle, capture.id);
+        return res.status(blocked.status).json({
+          ...blocked.body,
+          chunk: getChunk(handle, { captureId: capture.id, seq }),
+          retryable: false,
+          budget: budgetReport(current, used),
+        });
       }
 
       const begun = beginChunk(handle, { captureId: capture.id, seq, now });

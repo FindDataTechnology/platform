@@ -336,3 +336,247 @@ test("the no-tools posture does not withhold an ask turn's reply", async () => {
   await new Promise((r) => setTimeout(r, 30));
   assert.ok(sent.some((s) => s.text.includes("收到，继续。")), "reply delivered despite the tool call");
 });
+
+// ── §5: the unattended gate (fix-unattended-ask-parks-turn) ─────────────────
+//
+// An ask nobody can answer must be resolved BY THE PLATFORM after a grace
+// window, not left to burn the turn's budget. Every case below drives the same
+// `userQuestion/ask` path the runtime uses; only the viewer set and the grace
+// window differ. Teardown removes the session's pending state so one case's
+// timer can never leak into the next.
+
+const withGrace = async (ms, fn) => {
+  const prev = process.env.DSH_UNATTENDED_ASK_GRACE_MS;
+  process.env.DSH_UNATTENDED_ASK_GRACE_MS = String(ms);
+  try {
+    return await fn();
+  } finally {
+    if (prev === undefined) delete process.env.DSH_UNATTENDED_ASK_GRACE_MS;
+    else process.env.DSH_UNATTENDED_ASK_GRACE_MS = prev;
+  }
+};
+
+// A session the WEB path drove. Without this the notification pump treats the
+// session as unclaimed and drops the ask before it ever reaches the ask branch
+// (see "an unclaimed session's ask is dropped silently") — the gate would then
+// look inert for a reason that has nothing to do with the gate.
+const webSession = (sid) => {
+  ctx.webTurnSessions.add(sid);
+  return sid;
+};
+
+const dropPending = (sid) => {
+  const p = ctx.pendingQuestionBySession.get(sid);
+  if (p?.unattendedTimer) clearTimeout(p.unattendedTimer);
+  ctx.pendingQuestionBySession.delete(sid);
+  ctx.webTurnSessions.delete(sid);
+};
+
+test("an ask with no viewer is resolved by the platform after the grace window", async () => {
+  const sid = webSession("cron-unattended");
+  const askId = "a-unattended";
+  answered.length = 0;
+  await withGrace(40, async () => {
+    ctx.handleDshEvent(askNotif(sid, askId));
+    assert.ok(ctx.pendingQuestionBySession.get(sid), "ask parked first");
+    await waitFor(() => answered.length === 1, "the unattended resolution", 2000);
+  });
+  const sentAnswer = answered[0];
+  assert.equal(sentAnswer.sessionId, sid);
+  assert.equal(sentAnswer.askId, askId);
+  assert.equal(sentAnswer.answers.length, 1, "one answer per question");
+  assert.deepEqual(sentAnswer.answers[0].selected, [], "the platform never picks an option");
+  assert.match(sentAnswer.answers[0].custom, /无人值守/);
+  assert.match(sentAnswer.answers[0].custom, /ask_user_question/, "tells the model not to ask again");
+  assert.equal(ctx.pendingQuestionBySession.get(sid), undefined, "pending cleared by the platform");
+  dropPending(sid);
+});
+
+test("a session with a viewer keeps the ask pending past the grace window", async () => {
+  const sid = webSession("cron-watched");
+  const askId = "a-watched";
+  answered.length = 0;
+  const viewer = {
+    readyState: 1,
+    OPEN: 1,
+    viewedSession: sid,
+    send: () => {},
+  };
+  ctx.clients.add(viewer);
+  try {
+    await withGrace(40, async () => {
+      ctx.handleDshEvent(askNotif(sid, askId));
+      await new Promise((r) => setTimeout(r, 160));
+    });
+    assert.equal(answered.length, 0, "a watched ask is never answered by the platform");
+    assert.ok(ctx.pendingQuestionBySession.get(sid), "still pending for the viewer");
+  } finally {
+    ctx.clients.delete(viewer);
+    dropPending(sid);
+  }
+});
+
+test("a viewer arriving inside the grace window keeps the ask pending", async () => {
+  const sid = webSession("cron-late-viewer");
+  const askId = "a-late";
+  answered.length = 0;
+  const viewer = {
+    readyState: 1,
+    OPEN: 1,
+    viewedSession: sid,
+    send: () => {},
+  };
+  try {
+    await withGrace(150, async () => {
+      ctx.handleDshEvent(askNotif(sid, askId));
+      await new Promise((r) => setTimeout(r, 40)); // still inside the window
+      ctx.clients.add(viewer);
+      await new Promise((r) => setTimeout(r, 260)); // window has passed
+    });
+    assert.equal(answered.length, 0, "the timer must re-check viewers at expiry");
+    assert.ok(ctx.pendingQuestionBySession.get(sid), "still pending");
+  } finally {
+    ctx.clients.delete(viewer);
+    dropPending(sid);
+  }
+});
+
+test("an ask resolved by its own tool/result sends no unattended answer", async () => {
+  const sid = webSession("cron-answered");
+  const askId = "a-answered";
+  answered.length = 0;
+  await withGrace(80, async () => {
+    ctx.handleDshEvent({
+      method: "session.event",
+      params: { sessionId: sid, event: { type: "tool/call", data: { callId: "c-1", name: "ask_user_question", arguments: "{}" } } },
+    });
+    ctx.handleDshEvent(askNotif(sid, askId));
+    // Someone (another surface / the bot lane) answered: the tool result lands.
+    ctx.handleDshEvent({
+      method: "session.event",
+      params: {
+        sessionId: sid,
+        event: {
+          type: "tool/result",
+          data: {
+            message: {
+              source: { callId: "c-1" },
+              content: [{ toolCallId: "c-1", content: [{ type: "text", text: '{"answers":[]}' }] }],
+            },
+          },
+        },
+      },
+    });
+    await new Promise((r) => setTimeout(r, 200));
+  });
+  assert.equal(answered.length, 0, "the resolved ask must not be answered twice");
+  dropPending(sid);
+});
+
+test("grace 0 disables the gate (today's behaviour, opt-out preserved)", async () => {
+  const sid = webSession("cron-gate-off");
+  const askId = "a-off";
+  answered.length = 0;
+  await withGrace(0, async () => {
+    ctx.handleDshEvent(askNotif(sid, askId));
+    await new Promise((r) => setTimeout(r, 160));
+  });
+  assert.equal(answered.length, 0, "DSH_UNATTENDED_ASK_GRACE_MS=0 sends nothing");
+  assert.ok(ctx.pendingQuestionBySession.get(sid), "the ask is left alone");
+  dropPending(sid);
+});
+
+// Observability arms (fix-unattended-ask-receipt): the 2026-11-15 live ask
+// parked the full 900 s child fallback and NEITHER delivery path left a trace
+// — the pod was gone by the time anyone looked, so "viewer suppressed" and
+// "delivery rejected" were indistinguishable and unrepairable. Both silent
+// branches must name themselves.
+const captureConsole = (fn, lines = []) => {
+  const origLog = console.log;
+  const origWarn = console.warn;
+  console.log = (...a) => lines.push(["log", a.join(" ")]);
+  console.warn = (...a) => lines.push(["warn", a.join(" ")]);
+  const restore = () => {
+    console.log = origLog;
+    console.warn = origWarn;
+  };
+  // Return the array synchronously so in-test waiters can watch it while fn
+  // is still running; restore always happens when fn settles.
+  const task = Promise.resolve()
+    .then(fn)
+    .finally(restore);
+  return { lines, task };
+};
+
+test("a viewer-suppressed ask leaves a skip trace naming the session and ask", async () => {
+  const sid = webSession("cron-viewer-suppressed");
+  const askId = "a-suppressed";
+  const viewer = { readyState: 1, OPEN: 1, viewedSession: sid, send: () => {} };
+  ctx.clients.add(viewer);
+  try {
+    const { lines, task } = captureConsole(async () => {
+      await withGrace(40, async () => {
+        ctx.handleDshEvent(askNotif(sid, askId));
+        await new Promise((r) => setTimeout(r, 120));
+      });
+    });
+    await task;
+    const skip = lines.find(([, t]) => t.includes("unattended-ask skipped"));
+    assert.ok(skip, "the suppression must be logged");
+    assert.match(skip[1], new RegExp(askId), "the skip line names the askId");
+    assert.ok(skip[1].includes(sid), "the skip line names the session");
+  } finally {
+    ctx.clients.delete(viewer);
+    dropPending(sid);
+  }
+});
+
+test("a rejected resolution receipt is named instead of vanishing", async () => {
+  const sid = webSession("cron-rejected");
+  const askId = "a-rejected";
+  const origAnswer = ctx.dshBridge.answerUserQuestion.bind(ctx.dshBridge);
+  ctx.dshBridge.answerUserQuestion = async () => ({ accepted: false, reason: "unknown or already-resolved ask" });
+  try {
+    const { lines, task } = captureConsole(async () => {
+      await withGrace(40, async () => {
+        ctx.handleDshEvent(askNotif(sid, askId));
+        await waitFor(() => lines.some(([, t]) => t.includes("unattended-ask")), "the resolution attempt", 2000);
+        await new Promise((r) => setTimeout(r, 20));
+      });
+    });
+    await task;
+    const warn = lines.find(([, t]) => t.includes("unattended-ask NOT accepted"));
+    assert.ok(warn, "the rejection must be logged");
+    assert.match(warn[1], new RegExp(askId), "the rejection names the askId");
+    assert.match(warn[1], /unknown or already-resolved ask/, "the child's reason rides the line");
+    assert.equal(ctx.pendingQuestionBySession.get(sid), undefined, "pending still cleared (delivery failed, state dropped)");
+  } finally {
+    ctx.dshBridge.answerUserQuestion = origAnswer;
+    dropPending(sid);
+  }
+});
+
+// The THIRD silent shape (added with the 24 h measurement): a non-web ask whose
+// session has no registered collector. Nothing on this host can answer it — the
+// ask is dropped and the child parks on its own fallback — and until now only
+// DSH_DEBUG said so, so "dropped, nobody claimed it" and "delivered, rejected"
+// left the same evidence (none). One line makes them distinguishable.
+test("a non-web ask with no collector names the drop instead of vanishing", async () => {
+  const sid = "cron-unclaimed-session";
+  const askId = "a-unclaimed";
+  assert.notEqual(sid, ctx.dshSessionId, "precondition: not the web session");
+  assert.equal(ctx.webTurnSessions.has(sid), false, "precondition: not web-scoped");
+  assert.equal(ctx.sessionCollectors.get(sid), undefined, "precondition: no collector claims it");
+
+  const { lines, task } = captureConsole(async () => {
+    ctx.handleDshEvent(askNotif(sid, askId));
+    await new Promise((r) => setTimeout(r, 20));
+  });
+  await task;
+
+  const warn = lines.find(([, t]) => t.includes("unattended-ask unclaimed"));
+  assert.ok(warn, "the drop must be logged");
+  assert.ok(warn[1].includes(sid), "the line names the session");
+  assert.ok(warn[1].includes(askId), "the line names the askId");
+  assert.equal(ctx.pendingQuestionBySession.get(sid), undefined, "no pending card is held for a session nobody owns");
+});

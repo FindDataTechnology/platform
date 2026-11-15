@@ -3943,7 +3943,18 @@
       "streamFinished": "Terminado",
       "streamAbandoned": "Descartado",
       "joined": "Ya estás en tu canal",
-      "running": "En curso (abierta por {{by}})"
+      "running": "En curso (abierta por {{by}})",
+      "recordMine": "Grabar mi canal",
+      "recordMineBound": "Canal vinculado · seguir grabando",
+      "boundMine": "Vinculado a esta reunión",
+      "bindFailed": "La grabación empezó, pero este canal no se pudo vincular a la reunión (no se enviará a nadie)",
+      "sendTitle": "Enviar a esta reunión",
+      "sendBody": "¿Enviar esta grabación a la sala de la reunión?",
+      "send": "Enviar",
+      "sendLater": "Ahora no",
+      "sendSkipped": "Se conservó la grabación; no se envió nada a la sala",
+      "sent": "Enviado a esta reunión",
+      "sendFailed": "No se pudo enviar a la sala; puedes enviarla desde la web"
     }
   },
   "plugins": {
@@ -4725,7 +4736,8 @@
       "forbidden": "No tienes acceso a esta sala.",
       "bad_text": "El texto de corrección no es válido.",
       "bad_session": "ID de sala no válido.",
-      "chat_history_unavailable": "El historial de conversación no está disponible."
+      "chat_history_unavailable": "El historial de conversación no está disponible.",
+      "unsupported_audio_container": "El servicio de voz no acepta el formato que grabó este navegador (solo acepta archivos WAV / MP3 / M4A completos). Sube un archivo de audio o usa un navegador más reciente."
     }
   },
   "speakerAttribution": {

@@ -21,7 +21,29 @@
 ## 4. 规格与实证
 
 - [x] 4.1 `openspec validate add-fleet-bridge-endpoint-for-agent-runner --strict`　**绿**（含新增的 `auth` MODIFIED delta 与 `agent-fleet-report-lane` 四条 scenario）
-- [ ] 4.2 出片后：在 runner 上跑一轮原先缺桥的岗位，`report_status` 成功且 `fleet_list` 有返回
+- [x] 4.2 出片后：在 runner 上跑一轮原先缺桥的岗位，`report_status` 成功且 `fleet_list` 有返回
+      **✅ 2026-11-15 01:25Z 端到端实测通过**（turn `8322`，session `cron-job_1794686209040_nfi2ga--r1794707700527`）：
+      `fleet_list` 返回 **62 个舰队**的真实表格（本验证舰队 1 成员 / 0 待决 / 0 失败岗）；
+      `report_status` 受理成功 —— 报告 `r_1794708368652_6xfmdl`、**`source:"self"`**（agent 经桥自己提交的，
+      不是回合终态派生）、窗口重置于 `2026-11-15T02:16:08Z`；同回合 `detail.attribution =
+      {source:"turn", fleetId, memberId}` 证明归因也走通了。
+      **出片**：`sha-f6ca3a2`（源 `89716e54f` = 在役 `fecfbf198` + 坐标修复；ccr digest `sha256:8ec547ae`，
+      relay 后 skopeo 实测）→ Argo Synced，四部署（platform / agent-runner-serving / agent-runner-c /
+      platform-demo）全部 `sha-f6ca3a2` 且 rollout 完成。
+      **中间那段最长的弯路（必须记住）**：桥 host 起来、`/fleet/mcp` 握手 200、rows 也在 patch 里，
+      但每个 `mcp__fleet__*` 都回 `unknown satellite endpoint` —— 根因是行头 `x-fleet-bridge-base`
+      填了**卫星 origin**，而子进程 `bridgeRequest()` 把它当**网关基址**拼 `${base}/fleets/report`
+      ⇒ 请求回到卫星自己身上、路径不匹配 `/<name>/mcp`。修法 `b206600fa`（base = `<url>/api/runner-fleet`，
+      缺 base 就不产行），红证=把 base 改回 origin ⇒ rows 用例与新加的「row 驱动」用例同时倒。
+      这是「既有单测站在缺陷那边」的又一例：原 rows 用例把 `header === origin` 钉成了期望值，
+      而三跳用例**手写** header 绕过了 rows，两者之间的缝正好放过它。
+      **另一条同日实历（尚未出片）**：`4785a06da` 给 boot 探针加了后台重试 —— 一天内三次
+      （11-14 20:21、11-15 00:43、00:55）runner 在平台滚动窗口内启动，单次探针打空 ⇒ `origin=null`
+      ⇒ 该 pod 所有 home 都不写 fleet 行，而没有任何东西会重试；同一个 pod 几秒后手工发同一请求是 400
+      （门活着）。所以「修代码 → 重启 → 又撞窗口」曾是死循环，判「桥坏了」之前先读
+      `.fleet-bridge-status.json` 的 `state`/`reason`。
+      **一条口径实证（不是缺陷）**：本轮 prompt 里没有【集群岗位身份】行，`turn_token` 为空仍被受理 ——
+      runner 车道按回合归因（`detail.attribution.source === "turn"`），cell 车道那条 turn_token 通道不变。
       **（2026-11-15 04:0xZ 网关门已上产并实测开门）** bump `1d9e375`（五份清单 image=sha-65834b5）→
       Argo Synced/Succeeded，四部署 rollout 完成，同片闸 --live 全绿（含 R7 三条能力标记），
       在役基线 df5891d79 == 快照 HEAD（lineage ✓）。**AFTER 读数**：runner pod 内带真令牌打
@@ -65,7 +87,12 @@
       门用自己的契约套件覆盖（4.3），探针改成「400 owner-required = 门活着」并有 401/503/其他 400 三条反向判据
       （`boot: a bearer-valid but owner-less door counts as alive`、`probe: 401/503 仍然是失败`）。
       剩下的那一半（真 pod → 真网关 → 真 cell 的 `fleet_list` 非空）需要出片 + 一个活着的 runner 承载岗，
-      与 4.2 是同一个阻塞条件，未做。
+      与 4.2 是同一个阻塞条件。**✅ 2026-11-15 01:25Z 已完成**：同 4.2 那一轮，真 pod（`agent-runner-serving`
+      新片 `sha-f6ca3a2`）→ 真网关门（`400 x-fleet-owner`，带 owner 时 200）→ 真 cell（`1da519d4c1c0bf89`）
+      → `fleet_list` 返回 62 个舰队、`report_status` 落成 `source:"self"` 的报告。
+      **补一条只有这一轮才看得见的接线判据**：产出的不是「工具存在」而是「平台收到了」——
+      判据取 `reports` 里 `source === "self"` 那条 + 回合的 `detail.attribution.source === "turn"`，
+      只看工具返回 200/ok 会把「行拼错了但主机没报错」当成通过（那正是 `x-fleet-bridge-base` 的阶段）。
       **验收还多一个前置（2026-11-15 00:40 实测）**：owner 只能来自 `descriptor.deployer_email`
       （`lib/agent-serving.js:373`，取自部署动作的授权上下文、且「该键出现前的旧条目保持原形状」），
       而两台在役 runner 的 `INPUT_REQUEST_OWNER_EMAIL` 兜底**都是空** ⇒ 11-01 那批旧部署没有 owner，

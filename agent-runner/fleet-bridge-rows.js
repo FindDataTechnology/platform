@@ -23,10 +23,26 @@
 // the boot-time probe + `<homeRoot>/.fleet-bridge-status.json`, plus the child
 // returning the door's 401/503 verbatim at call time.
 
+// `x-fleet-bridge-base` is the GATEWAY mount (`<url>/api/runner-fleet`), NOT the
+// satellite origin in `url`: the child composes `${base}${"/fleets/report"}` /
+// `${base}${"/architect/fleets"}`, so an origin-shaped base sends every call to
+// the satellite host with a path no mount matches and the tool answers
+// `unknown satellite endpoint` — while the mount itself stays healthy. Measured
+// live 2026-11-15: rows correct, host up, `/fleet/mcp` handshaking, tool calls
+// failing. With no base there is no honest row to build (a row that looks fine
+// and 404s on first use is exactly what this module exists to prevent).
+
 export const FLEET_BRIDGE_SERVERS = Object.freeze(["fleet", "fleet-architect"]);
 
-export function fleetBridgeMcpRows(origin, { token = "", owner = "" } = {}) {
+export function fleetBridgeMcpRows(origin, { token = "", owner = "", bridgeBase = "" } = {}) {
   if (!origin) return [];
+  const base = String(bridgeBase || "").trim().replace(/\/+$/, "");
+  if (!base) {
+    console.warn(
+      "[fleet-bridge-rows] bridgeBase missing — not composing fleet rows (the base must be the gateway mount, e.g. <url>/api/runner-fleet, never this satellite's origin)",
+    );
+    return [];
+  }
   return FLEET_BRIDGE_SERVERS.map((serverName) => ({
     id: `mcp-${serverName}`,
     name: "@deepseek-ai/dsh-mcp-client",
@@ -38,7 +54,7 @@ export function fleetBridgeMcpRows(origin, { token = "", owner = "" } = {}) {
       headers: {
         // The host turns these into the reserved `__fleetBridge` argument per
         // request; the child never reads a secret from its own environment.
-        "x-fleet-bridge-base": String(origin).replace(/\/+$/, ""),
+        "x-fleet-bridge-base": base,
         ...(token ? { "x-fleet-bridge-token": token } : {}),
         // 主人的坐标（4.4）：一行一套、按 agent 的部署者邮箱生成，所以同一
         // pod 上别人的 home 拿着自己那一行时读到的是自己的舰队。缺它时网关

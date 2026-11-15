@@ -343,6 +343,20 @@ export function createAppContext(config) {
     }
   };
 
+  // Does ANY live connection currently view this session? The unattended-ask
+  // gate (fix-unattended-ask-parks-turn) asks exactly this: an ask nobody can
+  // see must not park a turn until its budget expires. Uses the same predicate
+  // as the fan-out loop above — one definition of "a viewer".
+  ctx.hasViewerFor = (sessionId) => {
+    if (!sessionId) return false;
+    for (const ws of ctx.clients) {
+      if (ws.viewedSession !== sessionId) continue;
+      if (ws.readyState !== ws.OPEN) continue;
+      return true;
+    }
+    return false;
+  };
+
   // ── In-flight turn replay buffer (add-reconnect-resync) ───────────────────
   // A turn's client view is a live event stream; the transcript persists only
   // at turn end, so a client that drops mid-run can never re-fetch the partial

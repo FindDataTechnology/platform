@@ -118,6 +118,38 @@ export async function getMeeting(meetingId: string): Promise<ZhiyuMeetingView> {
   return json(`/api/zhiyu/meetings/${encodeURIComponent(meetingId)}`);
 }
 
+/**
+ * POST /api/zhiyu/meetings/:id/capture — bind this stream to MY seat
+ * (openspec: meeting-capture-client-wiring, 1.3).
+ *
+ * The idempotent bind the meeting read face uses to say which participant owns
+ * which capture. `409 not_joined` means this caller never joined — the server
+ * will not attribute a stream to a seat without that evidence.
+ */
+export async function bindMeetingCapture(meetingId: string, captureId: string): Promise<void> {
+  await json(`/api/zhiyu/meetings/${encodeURIComponent(meetingId)}/capture`, {
+    method: "POST",
+    body: JSON.stringify({ captureId }),
+  });
+}
+
+/**
+ * POST /api/voice/captures/:id/zhiyu-room — publish a finished capture into a
+ * 智语 room (the same confirmation the web makes: `confirm: true`).
+ *
+ * Needed on the phone because the meeting flow only completes when the bound
+ * stream reaches the room: binding says WHO owns it, this says where it goes.
+ */
+export async function sendCaptureToVoiceRoom(
+  captureId: string,
+  roomId: string,
+): Promise<{ ok: true; roomId: string; messages?: number }> {
+  return json(`/api/voice/captures/${encodeURIComponent(captureId)}/zhiyu-room`, {
+    method: "POST",
+    body: JSON.stringify({ roomId, confirm: true }),
+  });
+}
+
 export interface HandoffLink {
   url: string;
   path: string;

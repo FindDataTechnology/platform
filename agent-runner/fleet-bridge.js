@@ -35,6 +35,13 @@ export { fleetBridgeMcpRows };
 
 export const FLEET_BRIDGE_STATUS_FILE = ".fleet-bridge-status.json";
 
+// The gateway mount the children call (`/api/runner-fleet/fleets/*` and
+// `/api/runner-fleet/architect/*` — server.js registers both). ONE constant for
+// the child env and the row header: the header is what actually reaches the
+// child per call, so a base derived twice is a base that can drift into
+// `unknown satellite endpoint`.
+export const FLEET_BRIDGE_MOUNT = "/api/runner-fleet";
+
 // The satellites a runner-hosted post needs: the report/decision lane, plus the
 // read-only architect face (fleet_list). Draft/apply are NOT mounted on the
 // runner side, so the child's write verbs cannot be used even if the model asks.
@@ -90,11 +97,18 @@ export async function probeRunnerFleetBridge({ url, token, fetchImpl = fetch, ti
 }
 
 /**
- * Start the per-pod fleet bridge. Returns `{ origin, host, status }` where
+ * Start the per-pod fleet bridge. Returns `{ origin, base, host, status }` where
  * `origin` is null unless the probe AND the host both succeeded — callers add
  * MCP rows only when `origin` is non-null.
+ *
+ * Boot-time is the WORST moment for a single probe: the pod comes up while the
+ * platform itself may be mid-roll (measured live 2026-11-14/15 — three times a
+ * probe fired inside the rollout window and the pod stayed `missing` for its
+ * whole life, because nothing retries). So a failed probe also arms a recovery
+ * timer (see `scheduleRunnerFleetBridgeRecovery`); `index.js` calls it and the
+ * handle flips in place on the first successful probe.
  */
-export async function startRunnerFleetBridge({
+export async function attachRunnerFleetBridge({
   url,
   token,
   homeRoot,
@@ -108,6 +122,12 @@ export async function startRunnerFleetBridge({
     return {
       origin: null,
       host: null,
+      base: null,
+      url: url ?? null,
+      token: token ?? null,
+      homeRoot,
+      log,
+      fetchImpl,
       status: recordFleetBridgeStatus(
         homeRoot,
         { ...base, state: "off", reason: "AGENT_RUNNER_FLEET_BRIDGE_URL/TOKEN not set" },
@@ -121,6 +141,12 @@ export async function startRunnerFleetBridge({
     return {
       origin: null,
       host: null,
+      base: null,
+      url,
+      token,
+      homeRoot,
+      log,
+      fetchImpl,
       status: recordFleetBridgeStatus(
         homeRoot,
         { ...base, state: "missing", reason: `probe failed: ${err?.message || err}` },
@@ -131,7 +157,7 @@ export async function startRunnerFleetBridge({
   const env = {
     ...process.env,
     FLEET_ARCHITECT_MCP_URL: String(url).replace(/\/+$/, ""),
-    FLEET_MCP_BRIDGE_PREFIX: "/api/runner-fleet",
+    FLEET_MCP_BRIDGE_PREFIX: FLEET_BRIDGE_MOUNT,
     FLEET_MCP_BRIDGE_TOKEN: token,
   };
   const specs = satellites
@@ -151,6 +177,11 @@ export async function startRunnerFleetBridge({
     return {
       origin: null,
       host: null,
+      url,
+      token,
+      homeRoot,
+      log,
+      fetchImpl,
       status: recordFleetBridgeStatus(
         homeRoot,
         { ...base, state: "missing", reason: `satellite host failed to start: ${err?.message || err}` },
@@ -159,12 +190,86 @@ export async function startRunnerFleetBridge({
     };
   }
   const origin = `http://127.0.0.1:${host.port}`;
-  return {
-    origin,
-    // The rows carry this as a header (see fleet-bridge-rows.js); the child
-    // reads it from the request, never from its env.
-    token,
-    host,
-    status: recordFleetBridgeStatus(homeRoot, { ...base, state: "ok", origin }, log),
-  };
+  // The gateway mount (not `origin`): the rows put THIS in `x-fleet-bridge-base`
+  // and the child appends `/fleets/…`. Recorded in the status file too, so a
+  // `unknown satellite endpoint` report can be diagnosed without a shell.
+  const bridgeBase = `${String(url).replace(/\/+$/, "")}${FLEET_BRIDGE_MOUNT}`;
+  const status = recordFleetBridgeStatus(homeRoot, { ...base, base: bridgeBase, state: "ok", origin }, log);
+  return { origin, base: bridgeBase, host, url, token, homeRoot, log, fetchImpl, status };
+}
+
+/**
+ * Historical entry point. Same behavior as `attachRunnerFleetBridge` (one
+ * probe, attach-or-record); recovery is opt-in via the scheduler below.
+ */
+export async function startRunnerFleetBridge(options = {}) {
+  return attachRunnerFleetBridge(options);
+}
+
+/**
+ * Boot-time probe retry, in the background. A single probe raced the platform
+ * rollout window three times in one day (2026-11-14/15): the pod stayed
+ * `missing` for its whole life while the SAME call from the same pod succeeded
+ * seconds later. Retry with a bounded budget; on the first success flip the
+ * handle in place (rows are composed per spawn, so the next agent home picks
+ * the bridge up with no restart) and rewrite the status file.
+ *
+ * Returns the timer (caller owns clearing it on shutdown), or null when there
+ * is nothing to recover (already ok, or off by config — an env-absence is a
+ * decision, not a transient, so it must NOT silently turn itself on).
+ */
+export function scheduleRunnerFleetBridgeRecovery(
+  handle,
+  {
+    intervalMs = 10_000,
+    maxAttempts = 30,
+    fetchImpl = null,
+    attachImpl = attachRunnerFleetBridge,
+    setIntervalImpl = setInterval,
+    clearIntervalImpl = clearInterval,
+  } = {},
+) {
+  if (!handle || handle.origin) return null;
+  if (!handle.url || !handle.token) return null;
+  const fetchFn = fetchImpl ?? handle.fetchImpl ?? fetch;
+  const log = handle.log ?? console;
+  let attempts = 0;
+  const timer = setIntervalImpl(async () => {
+    attempts += 1;
+    let probeError = null;
+    try {
+      await probeRunnerFleetBridge({ url: handle.url, token: handle.token, fetchImpl: fetchFn });
+    } catch (err) {
+      probeError = err?.message || String(err);
+    }
+    if (probeError) {
+      if (attempts >= maxAttempts) {
+        clearIntervalImpl(timer);
+        handle.status = recordFleetBridgeStatus(
+          handle.homeRoot,
+          { url: handle.url, at: new Date().toISOString(), state: "missing", reason: `probe still failing after ${attempts} recovery attempts: ${probeError}` },
+          log,
+        );
+        log.warn?.(`[agent-runner:fleet-bridge] recovery gave up after ${attempts} attempts: ${probeError}`);
+      }
+      return;
+    }
+    clearIntervalImpl(timer);
+    const attached = await attachImpl({
+      url: handle.url,
+      token: handle.token,
+      homeRoot: handle.homeRoot,
+      log,
+      fetchImpl: fetchFn,
+    });
+    if (attached.origin) {
+      handle.origin = attached.origin;
+      handle.base = attached.base;
+      handle.host = attached.host;
+      handle.status = attached.status;
+      log.log?.(`[agent-runner:fleet-bridge] recovered after ${attempts} attempt(s): ${handle.origin}`);
+    }
+  }, intervalMs);
+  if (typeof timer?.unref === "function") timer.unref();
+  return timer;
 }

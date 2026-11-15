@@ -264,7 +264,7 @@ export function waitForIdle(ctx, timeoutMs) {
 // while the mirror rows land under the stable host session — the fleet round
 // rotation prompts the child under a per-round id and mirrors into `cron-<id>`.
 // Exported for the delegation aggregator and the worker pool.
-export function collectTurn(ctx, sessionId, timeoutMs, activeTurns, collectors = ctx.sessionCollectors, mirrorSessionId = sessionId, { earlyStop = false, earlyStopAfterMs = EARLY_STOP_MIN_ELAPSED_MS, softStopRatio = null, cancelSession = null } = {}) {
+export function collectTurn(ctx, sessionId, timeoutMs, activeTurns, collectors = ctx.sessionCollectors, mirrorSessionId = sessionId, { earlyStop = false, earlyStopAfterMs = EARLY_STOP_MIN_ELAPSED_MS, softStopRatio = null, cancelSession = null, answerQuestion = null } = {}) {
   const collected = new Promise((resolve, reject) => {
     let text = "";
     let error = null;
@@ -468,9 +468,41 @@ export function collectTurn(ctx, sessionId, timeoutMs, activeTurns, collectors =
       // instead of parking on the child's fallback window. The serialized
       // task queue must not wait 15 minutes for a timeout nobody will answer.
       if (method === "userQuestion/ask" && params?.askId) {
-        ctx.dshBridge?.answerUserQuestion
-          ?.({ sessionId: params.sessionId, askId: params.askId, cancelled: true })
-          ?.catch(() => {});
+        // The ask lives in the child THIS turn is running on. For the cell lane
+        // that is the primary bridge; for a worker slot it is that worker's own
+        // child — answering through the primary bridge there is a silent no-op
+        // (`accepted:false`; that child has no such askId), which is how nine
+        // worker-carried rounds burned their full 480s soft stop on 2026-11-14
+        // while this branch looked like it had cancelled them.
+        const answer =
+          typeof answerQuestion === "function"
+            ? answerQuestion
+            : (payload) => ctx.dshBridge?.answerUserQuestion?.(payload);
+        // Which bridge carried the cancel is the one fact a postmortem needs and
+        // the code could not state: `accepted:false` was logged, success was not,
+        // so a cancelled ask and an ask that never reached this branch looked
+        // identical afterwards. The 2026-11-15 24h measurement could only INFER
+        // "collector path" from a 0 s latency; with this line it is readable.
+        const via = typeof answerQuestion === "function" ? "turn" : "primary";
+        Promise.resolve(answer({ sessionId: params.sessionId, askId: params.askId, cancelled: true }))
+          .then((receipt) => {
+            if (receipt?.accepted === false) {
+              console.warn(
+                `[cron] unattended ask not cancelled (unknown to that child) session=${params.sessionId} askId=${params.askId} via=${via}`,
+              );
+              return;
+            }
+            console.log(
+              `[cron] unattended ask cancelled session=${params.sessionId} askId=${params.askId} via=${via}`,
+            );
+          })
+          // Never swallow: a cancel that goes nowhere IS the defect, and the
+          // ledger cannot show it afterwards (the round just looks slow).
+          .catch((err) =>
+            console.error(
+              `[cron] unattended ask cancel failed session=${params.sessionId} askId=${params.askId}: ${err?.message ?? err}`,
+            ),
+          );
         return;
       }
       // LLM failure capture rides the bridge-forwarded stream lane's finish

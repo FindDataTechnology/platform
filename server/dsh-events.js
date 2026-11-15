@@ -31,6 +31,85 @@ import { parseToolResult } from "../lib/dsh-tool-result.js";
 
 export { parseToolResult };
 
+// ── Unattended-ask resolution (fix-unattended-ask-parks-turn) ────────────────
+// An ask is only answerable by a connection VIEWING its session. The web lane
+// deliberately has no wait window, so an ask raised while nobody is viewing
+// parks the turn until the budget soft stop kills it (measured 2026-11-14:
+// eight cron-fired deputy turns, ~458s each, all `lastTool=ask_user_question`).
+// The gate below resolves such an ask HOST-side after a grace window, with an
+// explicit "nobody is here" answer — never a synthesized choice among the
+// offered options (that would pass a platform guess off as the owner's pick).
+const UNATTENDED_ASK_GRACE_DEFAULT_MS = 90_000;
+const UNATTENDED_ANSWER_TEXT =
+  "（无人值守）此刻没有人在看这个会话，这不是人类的回答。不要在本轮再调用 ask_user_question；" +
+  "按现有事实与策略自行决定，并把未决问题写进本轮记忆，让主人事后能看到。";
+
+// `0` disables the gate; a typo/negative keeps the default — an env-name
+// mistake must never silently switch a safety gate off.
+function unattendedAskGraceMs() {
+  const raw = process.env.DSH_UNATTENDED_ASK_GRACE_MS;
+  if (raw === undefined || raw === "") return UNATTENDED_ASK_GRACE_DEFAULT_MS;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 0) return UNATTENDED_ASK_GRACE_DEFAULT_MS;
+  return n;
+}
+
+function clearUnattendedTimer(pending) {
+  if (pending?.unattendedTimer) {
+    clearTimeout(pending.unattendedTimer);
+    pending.unattendedTimer = null;
+  }
+}
+
+function scheduleUnattendedResolve(ctx, sid, pending) {
+  const graceMs = unattendedAskGraceMs();
+  if (graceMs <= 0) return;
+  // Minimal/legacy contexts (unit-test fakes, desktop) have no viewer registry:
+  // they keep today's behaviour rather than guessing nobody is there.
+  if (typeof ctx.hasViewerFor !== "function") return;
+  if (ctx.hasViewerFor(sid)) {
+    // Log the suppression, not just the resolution: a console tab left open on
+    // this session keeps `viewedSession` pointed at it for as long as the tab
+    // lives, which disables this gate for every ask that arrives meanwhile —
+    // the live 2026-11-15 shape where an unattended round still idled the full
+    // child fallback (900 s) and neither path left a trace. The next ask must
+    // be attributable: viewer-suppressed vs delivery-rejected are opposite
+    // repairs (close the tab / fix the bridge), and only this line can tell.
+    console.log(`[dsh] unattended-ask skipped: viewer attached session=${sid} askId=${pending.askId}`);
+    return;
+  }
+  pending.unattendedTimer = setTimeout(() => {
+    pending.unattendedTimer = null;
+    const live = ctx.pendingQuestionBySession?.get(sid);
+    // Answered, cancelled, or replaced by a newer ask — nothing to resolve.
+    if (!live || live.askId !== pending.askId) return;
+    // A viewer attached inside the window: the ask is answerable again.
+    if (ctx.hasViewerFor(sid)) return;
+    ctx.pendingQuestionBySession.delete(sid);
+    const answers = (pending.questions ?? []).map((q) => ({
+      id: q?.id,
+      selected: [],
+      custom: UNATTENDED_ANSWER_TEXT,
+    }));
+    console.log(`[dsh] unattended-ask resolved session=${sid} askId=${pending.askId} graceMs=${graceMs}`);
+    Promise.resolve(
+      ctx.dshBridge?.answerUserQuestion?.({ sessionId: sid, askId: pending.askId, answers }),
+    )
+      .then((receipt) => {
+        // The child answers `{accepted:false}` for an askId it does not hold —
+        // the silent shape of asking the wrong bridge. Untreated, the ask stays
+        // parked until the child's own fallback timer and NOTHING logs why, so
+        // the two failure modes (rejected delivery vs viewer-suppressed) are
+        // indistinguishable after the fact. Name the rejection.
+        if (receipt && receipt.accepted === false) {
+          console.warn(`[dsh] unattended-ask NOT accepted session=${sid} askId=${pending.askId} reason=${receipt.reason ?? "unknown"}`);
+        }
+      })
+      .catch((err) => console.error(`[dsh] unattended-ask answer failed: ${err?.message ?? err}`));
+  }, graceMs);
+  pending.unattendedTimer.unref?.();
+}
+
 // Normalize a `todo/write` snapshot for the wire: keep only `content`/`status`,
 // drop entries with no content, coerce an unrecognized status to "pending", and
 // count the three states once here so every client renders its header without
@@ -351,6 +430,7 @@ export function attachDshEvents(ctx) {
       ctx.ready.dsh = false;
       // A dead child releases every pending ask (the provider rejects them
       // in-child); the host's pending cards must not outlive the runtime.
+      for (const p of ctx.pendingQuestionBySession.values()) clearUnattendedTimer(p);
       ctx.pendingQuestionBySession.clear();
       // A restart kills any in-flight scheduled-task turn too: its collector
       // sits on a session that will never report idle, which would wedge the
@@ -394,6 +474,16 @@ export function attachDshEvents(ctx) {
       if (collector) {
         try { collector(notif); }
         catch (e) { console.error(`[dsh] session collector ${notifSid} failed: ${e.message}`); }
+      } else if (method === "userQuestion/ask") {
+        // An ask nobody claims has no answerer on this host: every bridge that
+        // could answer it is keyed to a child we cannot name from here, so the
+        // ask is dropped and the child parks until its own fallback. Silent
+        // until now (DSH_DEBUG only), which is why the one post-fix 900 s park
+        // (2026-11-15T02:59:45Z, cell 2b043ce) could not be attributed: this
+        // shape and "the cancel was rejected" left no distinguishing line.
+        console.warn(
+          `[dsh] unattended-ask unclaimed: session=${notifSid} askId=${notif.params?.askId ?? "?"} — no collector, not web-scoped`,
+        );
       } else if (process.env.DSH_DEBUG) {
         console.debug("[dsh] notification for unclaimed session:", notifSid, notif.method);
       }
@@ -464,13 +554,20 @@ export function attachDshEvents(ctx) {
       for (const [callId, name] of T?.toolNames ?? []) {
         if (name === "ask_user_question") toolCallId = callId;
       }
-      ctx.pendingQuestionBySession.set(sid, { askId, questions, toolCallId });
+      const pending = { askId, questions, toolCallId };
+      ctx.pendingQuestionBySession.set(sid, pending);
       ctx.sendToViewers(sid, {
         type: "agent_question",
         askId,
         ...(toolCallId ? { toolCallId } : {}),
         questions,
       });
+      // Unattended gate (fix-unattended-ask-parks-turn): a session nobody is
+      // looking at cannot answer this ask, and the web lane has NO wait window
+      // by design — without this the ask parks the turn until its budget soft
+      // stop kills it (measured 2026-11-14: 8 cron-fired deputy turns burned
+      // 458s each and failed). Resolve it host-side after a grace window.
+      scheduleUnattendedResolve(ctx, sid, pending);
       return;
     }
     if (method === "session.status") {
@@ -711,6 +808,7 @@ export function attachDshEvents(ctx) {
           (T.toolNames.get(callId) === "ask_user_question" ||
             ctx.pendingQuestionBySession?.get(sid)?.toolCallId === callId)
         ) {
+          clearUnattendedTimer(ctx.pendingQuestionBySession?.get(sid));
           ctx.pendingQuestionBySession?.delete(sid);
         }
         if (isError) markCredentialStaleOn401(ctx, T.toolNames.get(callId), resultText);

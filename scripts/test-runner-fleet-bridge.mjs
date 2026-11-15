@@ -38,7 +38,7 @@ const { createFleetRoutes } = await import("../server/routes/fleets.js");
 const { registerFleetArchitectRoutes } = await import("../server/fleet-architect.js");
 const { registerAuth, runnerFleetGate, FLEET_BRIDGE_PATHS } = await import("../server/auth.js");
 const { fleetBridgeMcpRows, FLEET_BRIDGE_SERVERS } = await import("../agent-runner/fleet-bridge-rows.js");
-const { startRunnerFleetBridge, probeRunnerFleetBridge, fleetBridgeStatusPath } = await import("../agent-runner/fleet-bridge.js");
+const { startRunnerFleetBridge, probeRunnerFleetBridge, fleetBridgeStatusPath, scheduleRunnerFleetBridgeRecovery } = await import("../agent-runner/fleet-bridge.js");
 
 await initDb();
 await chatHistory.initChatHistory();
@@ -298,7 +298,8 @@ test("attribution: a report through the runner prefix still resolves by turn_tok
 // ── the rows the runner composes ────────────────────────────────────────────
 
 test("rows: both servers, a per-request mount, and no identity coordinates", () => {
-  const rows = fleetBridgeMcpRows("http://127.0.0.1:12345", { token: "tok-abc" });
+  const mount = "http://platform.example:3100/api/runner-fleet";
+  const rows = fleetBridgeMcpRows("http://127.0.0.1:12345", { token: "tok-abc", bridgeBase: mount });
   assert.deepEqual(
     rows.map((r) => r.config.serverName),
     [...FLEET_BRIDGE_SERVERS],
@@ -310,7 +311,16 @@ test("rows: both servers, a per-request mount, and no identity coordinates", () 
     // turns them into the reserved `__fleetBridge` argument). This is NOT an
     // identity: no fleet/member/persona may appear here, because one patch
     // serves every home in the pack.
-    assert.equal(row.config.headers["x-fleet-bridge-base"], "http://127.0.0.1:12345");
+    //
+    // The base is the GATEWAY mount, never this satellite's origin: the child
+    // appends `/fleets/…` to it, so an origin-shaped base 404s on the satellite
+    // itself (`unknown satellite endpoint`, live 2026-11-15).
+    assert.equal(row.config.headers["x-fleet-bridge-base"], mount);
+    assert.notEqual(
+      row.config.headers["x-fleet-bridge-base"],
+      "http://127.0.0.1:12345",
+      "origin-shaped base is the live defect — the row must name the gateway mount",
+    );
     assert.equal(row.config.headers["x-fleet-bridge-token"], "tok-abc");
     for (const key of Object.keys(row.config.headers)) {
       assert.doesNotMatch(key, /fleet-id|member|persona/i, `identity-shaped header ${key}`);
@@ -319,9 +329,16 @@ test("rows: both servers, a per-request mount, and no identity coordinates", () 
     assert.equal(row.config.env, undefined, "a shared satellite must not read its secret from env");
   }
   // No token configured (a caller that only has a mount) → no token header.
-  const bare = fleetBridgeMcpRows("http://127.0.0.1:1", {});
+  const bare = fleetBridgeMcpRows("http://127.0.0.1:1", { bridgeBase: mount });
   assert.equal(bare[0].config.headers["x-fleet-bridge-token"], undefined);
   assert.deepEqual(fleetBridgeMcpRows(null), [], "no host ⇒ no row (never a dead one)");
+  // No base ⇒ no row at all. A row that looks fine and 404s on first use is the
+  // bug this module exists to prevent, so the failure has to be visible here.
+  assert.deepEqual(
+    fleetBridgeMcpRows("http://127.0.0.1:12345", { token: "tok" }),
+    [],
+    "a row without the gateway mount is worse than no row",
+  );
 });
 
 test("rows: the runner composes them at BOTH composition sites", () => {
@@ -345,7 +362,8 @@ test("rows: the runner composes them at BOTH composition sites", () => {
 // this header the read face has no destination at all.
 
 test("rows: the owner rides as a header, and only when one is known", () => {
-  const withOwner = fleetBridgeMcpRows("http://127.0.0.1:12345", { token: "tok", owner: " Owner-A@Example.COM " });
+  const mount = "http://platform.example:3100/api/runner-fleet";
+  const withOwner = fleetBridgeMcpRows("http://127.0.0.1:12345", { token: "tok", bridgeBase: mount, owner: " Owner-A@Example.COM " });
   for (const row of withOwner) {
     assert.equal(row.config.headers["x-fleet-bridge-owner"], "owner-a@example.com");
     // Still not a member/persona identity: the owner names the CELL, the turn
@@ -354,7 +372,7 @@ test("rows: the owner rides as a header, and only when one is known", () => {
       assert.doesNotMatch(key, /fleet-id|member|persona/i, `identity-shaped header ${key}`);
     }
   }
-  const noOwner = fleetBridgeMcpRows("http://127.0.0.1:12345", { token: "tok" });
+  const noOwner = fleetBridgeMcpRows("http://127.0.0.1:12345", { token: "tok", bridgeBase: mount });
   assert.equal(
     noOwner[0].config.headers["x-fleet-bridge-owner"],
     undefined,
@@ -439,6 +457,74 @@ test("boot: a failing probe yields NO origin and a judgeable status", async () =
   assert.equal(out.status.state, "missing");
   assert.match(out.status.reason, /401/);
   assert.equal(JSON.parse(fs.readFileSync(fleetBridgeStatusPath(home), "utf8")).state, "missing");
+});
+
+// Recovery: the boot probe raced the platform rollout three times in one day
+// (2026-11-14/15) and the pod stayed `missing` for its whole life. The
+// scheduler retries and flips the handle in place — rows are composed per
+// spawn, so the next home gets the bridge with no restart.
+test("recovery: a failed boot probe retried until the door answers, then flips in place", async () => {
+  const home = fs.mkdtempSync(path.join(tmpRoot, "home-recover-"));
+  let calls = 0;
+  const out = await startRunnerFleetBridge({
+    url: "http://gateway.invalid",
+    token: "t",
+    homeRoot: home,
+    log: { log() {}, warn() {} },
+    fetchImpl: async () => {
+      calls += 1;
+      if (calls === 1) {
+        return { ok: false, status: 400, json: async () => ({ error: "other" }) };
+      }
+      // 400 owner-required = the door is alive (the 4.5 probe contract).
+      return { ok: false, status: 400, json: async () => ({ error: "x-fleet-owner is required" }) };
+    },
+  });
+  assert.equal(out.origin, null, "boot probe failed ⇒ no rows yet");
+  assert.equal(out.url, "http://gateway.invalid", "the handle must carry what recovery needs");
+  assert.equal(out.token, "t");
+
+  // Deterministic timers: drive ticks manually.
+  const ticks = [];
+  const timer = scheduleRunnerFleetBridgeRecovery(out, {
+    homeRoot: home,
+    log: { log() {}, warn() {} },
+    maxAttempts: 5,
+    // No real satellites: the scheduler's job is decide→flip, and a live host
+    // would leave child processes holding this file's event loop.
+    attachImpl: async () => {
+      const status = { url: out.url, state: "ok", origin: "http://127.0.0.1:9" };
+      fs.writeFileSync(fleetBridgeStatusPath(home), `${JSON.stringify(status)}\n`);
+      return { origin: status.origin, base: `${out.url}/api/runner-fleet`, host: null, status };
+    },
+    setIntervalImpl: (fn) => { ticks.push(fn); return { unref() {} }; },
+    clearIntervalImpl: () => {},
+  });
+  assert.ok(timer, "a failed boot must arm recovery");
+  assert.equal(ticks.length, 1);
+  await ticks[0]();
+  assert.ok(out.origin, "first retry: the door answered ⇒ origin appears (boot consumed attempt #1)");
+  assert.ok(out.base?.endsWith("/api/runner-fleet"), "the flipped handle must carry the gateway mount for the rows");
+  const disk = JSON.parse(fs.readFileSync(fleetBridgeStatusPath(home), "utf8"));
+  assert.equal(disk.state, "ok", "the status file must flip too — a judge reads the file, not the process");
+});
+
+test("recovery: index.js wires the scheduler when the boot probe left no origin", () => {
+  // Source-level like the composition-site pin: the function being correct is
+  // worthless if nobody calls it — that is exactly the shape we shipped once
+  // (probe fails, bridge stays off, nothing retries).
+  const src = fs.readFileSync(new URL("../agent-runner/index.js", import.meta.url), "utf8");
+  assert.match(src, /scheduleRunnerFleetBridgeRecovery\(manager\.fleetBridge/, "boot must arm recovery on the manager's handle");
+  assert.match(src, /if \(!manager\.fleetBridge\?\.origin\)/, "only when the probe left no origin (an ok pod must not poll)");
+});
+
+test("recovery: an env-absence bridge must NOT turn itself on", () => {
+  // `off` is a configuration decision; silently enabling it would be the
+  // opposite of the failure-visibility this change exists for.
+  const timer = scheduleRunnerFleetBridgeRecovery({ origin: null, url: null, token: null });
+  assert.equal(timer, null, "no url/token ⇒ nothing to recover");
+  const timer2 = scheduleRunnerFleetBridgeRecovery({ origin: "http://127.0.0.1:1", url: "u", token: "t" });
+  assert.equal(timer2, null, "already ok ⇒ no timer");
 });
 
 // ── 接线层：header → 主机注入 → 子进程 → 平台 HTTP（三跳实测） ───────────────
@@ -576,6 +662,91 @@ test("wiring: a header-borne mount reaches the platform call, and reserved keys 
   } finally {
     await runnerShaped?.close().catch(() => {});
     await cellShaped?.close().catch(() => {});
+    await host.stop().catch(() => {});
+    await new Promise((r) => platform.close(r));
+  }
+});
+
+// 上面那条用例是**手写 header** 的，于是它能绿而线上红：rows 本该给网关 mount，
+// 却给了卫星 origin，孩子把 `/fleets/report` 拼到 origin 上 ⇒ 卫星自己的
+// `unknown satellite endpoint`（2026-11-15 线上实测，host 全程健康）。这条用例
+// 从 `fleetBridgeMcpRows` 出发、只用它产出的 url+headers 去连，把那一缝钉住。
+test("wiring: the ROW the composer builds is what reaches the platform (no hand-written base)", async () => {
+  const { createServer } = await import("node:http");
+  const { createMcpSatelliteHost } = await import("../server/mcp-satellite-host.js");
+  const { Client } = await import("@modelcontextprotocol/sdk/client/index.js");
+  const { StreamableHTTPClientTransport } = await import("@modelcontextprotocol/sdk/client/streamableHttp.js");
+  const { FLEET_BRIDGE_MOUNT } = await import("../agent-runner/fleet-bridge.js");
+
+  const seen = [];
+  const platform = createServer((req, res) => {
+    const chunks = [];
+    req.on("data", (c) => chunks.push(c));
+    req.on("end", () => {
+      seen.push({ url: req.url, auth: req.headers.authorization ?? null });
+      res.writeHead(201, { "content-type": "application/json" });
+      res.end(
+        JSON.stringify({
+          ok: true,
+          memberTitle: "值班岗",
+          fleetName: "测试舰队",
+          reportId: "r_row",
+          declaredSlots: [],
+          slotsAccepted: [],
+          slotsUnrecognized: [],
+          windowResetsAt: 0,
+        }),
+      );
+    });
+  });
+  await new Promise((r) => platform.listen(0, "127.0.0.1", r));
+  const gateway = `http://127.0.0.1:${platform.address().port}`;
+
+  const host = createMcpSatelliteHost({
+    satellites: [
+      {
+        name: "fleet",
+        command: process.execPath,
+        args: [new URL("../server/fleet-mcp.js", import.meta.url).pathname],
+        env: process.env,
+      },
+    ],
+    port: 0,
+    logger: { log() {}, warn() {}, error() {} },
+  });
+
+  let client = null;
+  try {
+    await host.start();
+    const origin = `http://127.0.0.1:${host.port}`;
+    const [row] = fleetBridgeMcpRows(origin, {
+      token: "tok-row",
+      owner: "owner-row@example.com",
+      bridgeBase: `${gateway}${FLEET_BRIDGE_MOUNT}`,
+    });
+    assert.ok(row, "composer produced a row");
+
+    // Exactly what dsh does with a streamable-http row: connect to config.url and
+    // send config.headers on every request.
+    client = new Client({ name: "probe", version: "0" }, { capabilities: {} });
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(row.config.url), {
+        requestInit: { headers: row.config.headers },
+      }),
+    );
+    const out = await client.callTool({
+      name: "report_status",
+      arguments: { summary: "行驱动的接线实测", turn_token: "tk_row" },
+    });
+    assert.ok(
+      !out.isError,
+      `row-driven tool call failed: ${JSON.stringify(out).slice(0, 300)} — the base in the row must be the gateway mount, not this satellite's origin`,
+    );
+    assert.equal(seen.length, 1);
+    assert.equal(seen[0].url, `${FLEET_BRIDGE_MOUNT}/fleets/report`, "the platform saw the mounted path");
+    assert.equal(seen[0].auth, "Bearer tok-row");
+  } finally {
+    await client?.close().catch(() => {});
     await host.stop().catch(() => {});
     await new Promise((r) => platform.close(r));
   }

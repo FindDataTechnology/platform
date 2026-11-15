@@ -35,6 +35,7 @@ import {
   type RoomScreenState,
 } from "@platform/core";
 import { palette } from "@/components/palette";
+import { CaptureEntry } from "@/components/CaptureEntry";
 import { useExpoVoiceRecorder } from "@/lib/recorder-expo";
 import {
   getRoom,
@@ -47,6 +48,7 @@ import {
   getOpenMeeting,
   type ZhiyuMeeting,
   type ZhiyuMeetingView,
+  type ZhiyuMeetingParticipant,
   type ZhiyuMemberRow,
   type ZhiyuRoomSummary,
 } from "@/lib/zhiyu-api";
@@ -62,6 +64,15 @@ export default function ZhiyuRoomScreen() {
   // 会议（add-meeting-capture 5.3）：发起 / 加入（认领自己那一路）/ 结束，以及这一场的状态。
   const [meeting, setMeeting] = useState<ZhiyuMeeting | null>(null);
   const [meetingView, setMeetingView] = useState<ZhiyuMeetingView | null>(null);
+  // 「记录我这一路」(meeting-capture-client-wiring, D4): the card gives the entry,
+  // the capture lane still owns recording. Off by default.
+  const [showMineRecorder, setShowMineRecorder] = useState(false);
+  const [voiceAvailable, setVoiceAvailable] = useState(false);
+  // My stream in this meeting (null = I have not joined): the server refuses to
+  // bind a stream to a non-participant, so the entry follows this, not "a
+  // meeting is open".
+  const [mine, setMine] = useState<ZhiyuMeetingParticipant | null>(null);
+  const mineBound = mine?.captureId != null;
   const [members, setMembers] = useState<ZhiyuMemberRow[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -87,6 +98,22 @@ export default function ZhiyuRoomScreen() {
     }
   }, [roomId, t]);
 
+  // The capture lane is gated on the SERVER's answer, like the composer.
+  useEffect(() => {
+    let alive = true;
+    http("/api/voice/status")
+      .then((r) => r.json())
+      .then((body) => {
+        if (alive) setVoiceAvailable(Boolean((body as { available?: boolean })?.available));
+      })
+      .catch(() => {
+        if (alive) setVoiceAvailable(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
   // 打开页面时先看这间房有没有正在进行的会议（add-meeting-discovery）。
   // 没有这一步，会议只有「在本页创建它的人」能看见——第二个人进房看不到，
   // 手机上也就永远点不到「加入」。发现失败不阻塞：仍可发起新会议。
@@ -96,6 +123,7 @@ export default function ZhiyuRoomScreen() {
       .then((out) => {
         if (!alive || !out.meeting) return;
         setMeeting(out.meeting);
+        setMine(out.participant ?? null);
         return getMeeting(out.meeting.id).then((v) => {
           if (alive) setMeetingView(v);
         });
@@ -236,6 +264,12 @@ export default function ZhiyuRoomScreen() {
                 try {
                   await joinMeeting(meeting.id);
                   setMeetingView(await getMeeting(meeting.id));
+                  // WHO I am in this meeting must come from the server's own
+                  // answer, not from picking the first participant row: that row
+                  // is somebody else's as soon as two people have joined
+                  // (meeting-capture-client-wiring, D2 — the bind is per subject).
+                  const open = await getOpenMeeting(roomId);
+                  setMine(open.meeting?.id === meeting.id ? open.participant : null);
                 } catch (err) {
                   setLoadError((err as Error).message);
                 }
@@ -243,6 +277,13 @@ export default function ZhiyuRoomScreen() {
             }}
           >
             <Text style={{ fontSize: 12, color: palette.primary }}>{t("zhiyu.meeting.join")}</Text>
+          </Pressable>
+        ) : null}
+        {meeting && meeting.status === "open" && mine !== null && voiceAvailable ? (
+          <Pressable testID="app-zy-meeting-record-mine" onPress={() => setShowMineRecorder(true)}>
+            <Text style={{ fontSize: 12, color: palette.primary }}>
+              {mineBound ? t("zhiyu.meeting.recordMineBound") : t("zhiyu.meeting.recordMine")}
+            </Text>
           </Pressable>
         ) : null}
         {meeting && meeting.status === "open" ? (
@@ -263,6 +304,18 @@ export default function ZhiyuRoomScreen() {
           </Pressable>
         ) : null}
       </View>
+      {/* 会议模式下的采集车道挂载点（D4）：面板只给入口，录音/分片/重试归车道。 */}
+      {showMineRecorder && meeting ? (
+        <CaptureEntry
+          available={voiceAvailable}
+          meetingId={meeting.id}
+          meetingRoomId={meeting.roomId}
+          onActiveChange={(active) => {
+            if (!active) setShowMineRecorder(false);
+          }}
+        />
+      ) : null}
+
       {meetingView ? (
         <Text testID="app-zy-meeting-view" style={[styles.note, { paddingHorizontal: 16 }]}>
           {t("zhiyu.meeting.participants", { count: meetingView.participants.length })} ·{" "}

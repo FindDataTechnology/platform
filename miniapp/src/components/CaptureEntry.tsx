@@ -27,6 +27,7 @@ import {
   type CaptureUploadResponse,
 } from "@/lib/capture-upload";
 import { taroRecorder } from "@/lib/recorder-taro";
+import { bindMeetingCapture, sendCaptureToVoiceRoom } from "@/lib/zhiyu-api";
 
 const SLICE_MS = 30_000;
 // A take shorter than this is a stop landing before any audio: dropping it
@@ -80,7 +81,14 @@ function createTaroTransport(): CaptureUpload {
 
   return async (req) => {
     if (req.op === "chunk") return postChunk(req);
-    if (req.op === "create") return postJson("/api/voice/captures", { title: req.title ?? "" });
+    if (req.op === "create")
+      return postJson("/api/voice/captures", {
+        title: req.title ?? "",
+        // Spread-when-present, not `undefined`: the loose capture path's body
+        // must stay byte-identical (meeting-capture-client-wiring, 5.2).
+        ...(req.speakerMode ? { speakerMode: req.speakerMode } : {}),
+        ...(req.meetingId ? { meetingId: req.meetingId } : {}),
+      });
     if (req.op === "finish") return postJson(`/api/voice/captures/${req.captureId}/finish`, {});
     return postJson(`/api/voice/captures/${req.captureId}/abandon`, {});
   };
@@ -99,10 +107,17 @@ const panelStyle = {
 export function CaptureEntry({
   available,
   onActiveChange,
+  meetingId,
+  meetingRoomId,
 }: {
   available: boolean;
   /** Lets the page mute the hold-to-talk mic while a capture owns the recorder. */
   onActiveChange?: (active: boolean) => void;
+  /** Meeting mode (meeting-capture-client-wiring, D4): this phone records ONE
+   *  person's stream for that meeting. Absent = the loose capture path. */
+  meetingId?: string;
+  /** The meeting's 智语 room — the destination offered when the take ends. */
+  meetingRoomId?: string;
 }) {
   const uploader = useMemo(
     () =>
@@ -114,6 +129,10 @@ export function CaptureEntry({
   );
   const [snapshot, setSnapshot] = useState<CaptureState>(() => uploader.getState());
   const [error, setError] = useState("");
+  // Meeting-mode outcome (bound / could not bind / sent to the room). Kept
+  // apart from `error`: failing to bind does not stop the recording, so it must
+  // not render as a red failure of the capture itself.
+  const [notice, setNotice] = useState("");
   const [dismissed, setDismissed] = useState(false);
 
   useEffect(() => uploader.subscribe(setSnapshot), [uploader]);
@@ -183,7 +202,34 @@ export function CaptureEntry({
     }
     running.current = false;
     onActiveChange?.(false);
-    if (seq.current > 0) await uploader.finishCapture();
+    if (seq.current > 0) {
+      await uploader.finishCapture();
+      await offerSendToMeeting();
+    }
+  }
+
+  /** Ask before publishing into the room — the same confirmation the web makes
+   *  (meeting-capture-client-wiring D3): one take, one explicit yes. */
+  async function offerSendToMeeting() {
+    if (!meetingId || !meetingRoomId) return;
+    const captureId = uploader.getState().captureId;
+    if (!captureId) return;
+    try {
+      const answer = await Taro.showModal({
+        title: "送入本场会议",
+        content: "把这段录音送进会议房间？",
+        confirmText: "送入",
+        cancelText: "先不送",
+      });
+      if (!answer.confirm) {
+        setNotice("已保留录音，未送入会议房间");
+        return;
+      }
+      await sendCaptureToVoiceRoom(captureId, meetingRoomId);
+      setNotice("已送入本场会议");
+    } catch (e) {
+      setNotice(`没能送入会议房间：${(e as Error).message || "未知错误"}`);
+    }
   }
 
   async function start() {
@@ -198,10 +244,23 @@ export function CaptureEntry({
         setError("麦克风权限被拒绝，请在设置中允许录音");
         return;
       }
-      const created = await uploader.startCapture({ title: "长录音" });
+      // Meeting mode declares WHAT this stream is; the server derives WHO from
+      // the authenticated subject (D1 — the client must not name a member).
+      const created = await uploader.startCapture({
+        title: "长录音",
+        ...(meetingId ? { speakerMode: "session" as const, meetingId } : {}),
+      });
       if (created.status === "error") {
         setError(created.error || "发起长录音失败");
         return;
+      }
+      setNotice("");
+      if (meetingId && created.captureId) {
+        // Non-blocking: a failed bind must never cost the recording (D2). An
+        // unbound stream is dispatched to nobody, which is the safe direction.
+        void bindMeetingCapture(meetingId, created.captureId)
+          .then(() => setNotice("已绑定到本场会议"))
+          .catch(() => setNotice("已开始录音，但没能绑定到本场会议（本段不会派发给任何人）"));
       }
       running.current = true;
       seq.current = 0;
@@ -268,6 +327,12 @@ export function CaptureEntry({
       {error ? (
         <View style={{ ...panelStyle, background: "#fef2f2" }}>
           <Text style={{ flex: 1, fontSize: "24px", color: "#b91c1c" }}>{error}</Text>
+        </View>
+      ) : null}
+
+      {notice ? (
+        <View style={{ ...panelStyle, background: "#eef2ff" }}>
+          <Text style={{ flex: 1, fontSize: "24px", color: "#3730a3" }}>{notice}</Text>
         </View>
       ) : null}
 
