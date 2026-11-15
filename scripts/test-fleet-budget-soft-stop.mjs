@@ -337,6 +337,27 @@ test("an empty wrap-up says WHY — three causes, three different fixes", async 
   assert.equal(timedOut.reason, "collect_timeout", "a deadline is its own cause");
 });
 
+test("every salvage seam goes through one entry — no seam asks without waiting", () => {
+  // The history of this module is one seam getting a fix the others did not:
+  // the worker pool was fixed, then the chain stayed silent, then the chain
+  // waited while the serial/cell chain (runPersonaTurn) still asked before its
+  // own early-stop cancel landed. A behavioural test cannot see the third seam
+  // (it needs a live runtime), so pin the STRUCTURE: runWrapUpReport is reached
+  // through salvageReportAfterStop and nowhere else.
+  const chain = fs.readFileSync(new URL("../server/cron-runner.js", import.meta.url), "utf8");
+  const pool = fs.readFileSync(new URL("../server/worker-slots.js", import.meta.url), "utf8");
+  const calls = [...`${chain}\n${pool}`.matchAll(/runWrapUpReport\(/g)].length;
+  assert.equal(
+    calls,
+    2,
+    "exactly one definition + ONE call site (inside the shared entry); found " + calls,
+  );
+  // 1 definition + 2 chain seams (attributeFailureAndSalvage, runPersonaTurn).
+  assert.equal([...chain.matchAll(/salvageReportAfterStop\(/g)].length, 3);
+  // The pool seam goes through it too.
+  assert.equal([...pool.matchAll(/salvageReportAfterStop\(/g)].length, 1);
+});
+
 test("a round that already reported is not asked again", async () => {
   const ctx = makeCtx();
   const prompts = [];

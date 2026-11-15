@@ -24,6 +24,7 @@ import { useAuthStore } from "@/hooks/useAuth";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { Sidebar } from "@/components/Sidebar";
 import { ShellErrorBoundary } from "@/components/ShellErrorBoundary";
+import { LandingGate } from "@/components/LandingGate";
 import { ToastHost } from "@/components/Toast";
 import { ToastV2Host } from "@/components/ui/toast";
 import { buildGMap, gKeyStep, type NavTarget } from "@/lib/gNav";
@@ -301,7 +302,11 @@ export default function App() {
       // handoff query rides verbatim — the surface defaults to its market tab.
       return <Navigate to={`/agents?${params.toString()}`} replace />;
     }
-    return <Navigate to="/chat" replace />;
+    // Just-authenticated is a FIRST visit (add-role-landing-board): the
+    // identity is now known, so the role's landing applies. Falling back to
+    // /chat here would defeat the whole feature for every user who signs in
+    // rather than landing on a bookmarked deep link.
+    return <LandingGate />;
   }
 
   // The modal renders over whatever the user was looking at. On a direct load
@@ -381,7 +386,11 @@ export default function App() {
             CONTENT area only — the rail and nav above stay alive. */}
         <ShellErrorBoundary><Suspense fallback={<RouteFallback />}>
           <Routes location={routedLocation}>
-            <Route path="/" element={<Navigate to="/chat" replace />} />
+            {/* Landing (add-role-landing-board): the server resolved WHERE this
+                user starts; the gate adds only the board-credential check it
+                cannot make. Unmatched paths land the same way, so a stale
+                bookmark cannot bypass the role's first screen. */}
+            <Route path="/" element={<LandingGate />} />
             {/* One route with an OPTIONAL session param: navigating /chat ↔
                 /chat/:id must NOT remount ChatPage — a remount re-runs the
                 deep-link effect, which re-sends switch_session and fights the
@@ -473,7 +482,7 @@ export default function App() {
             />
             <Route path="/dashboard" element={<Navigate to={settingsPath("status")} replace />} />
 
-            <Route path="*" element={<Navigate to="/chat" replace />} />
+            <Route path="*" element={<LandingGate />} />
           </Routes>
         </Suspense></ShellErrorBoundary>
         <ToastHost />

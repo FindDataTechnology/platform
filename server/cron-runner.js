@@ -917,44 +917,18 @@ export async function attributeFailureAndSalvage(ctx, {
   if (!detail) return null;
   let out = detail;
   if (shouldSalvageReport(out, { isFleet })) {
-    // Paid out of the budget the stop gave back — the same rule as the worker
-    // catch. A flat 240s here would let a 80%-of-600s stop hold the seat for
-    // twice what the stop saved.
-    const wrapUpMs = remainingWrapUpMs(out);
-    // The stop and the ask are ONE sequence (fix-salvage-report-after-soft-stop):
-    // the round was cancelled a moment ago on this same session, so asking it for
-    // a report before that lands is a race the lane usually loses — measured as
-    // 25 of 32 attempts returning empty in 0–2 s. Bounded, because a cancel RPC
-    // that never answers must not hold the slot.
-    const cancelWait = await awaitCancelSettled(
-      error?.cancelSettled,
-      Math.min(CANCEL_SETTLE_MAX_MS, wrapUpMs),
-    );
-    const salvage = await runWrapUpReport(ctx, {
-      childSessionId,
-      mirrorSessionId,
-      prompt,
-      collectors,
-      timeoutMs: wrapUpMs,
-    });
+    // The stop and the ask are one sequence — the wait, the ask and the "why was
+    // it empty" fields all live in salvageReportAfterStop (see its note).
     out = {
       ...out,
-      wrapUp: {
-        ok: Boolean(salvage?.text),
-        chars: (salvage?.text ?? "").length,
-        // Why it came back empty. Three causes, three fixes — a bare `ok:false`
-        // is what kept this undecidable for a day.
-        ...(salvage?.text ? {} : { reason: salvage?.reason ?? "unknown" }),
-        // Only when a cancel was actually in flight and the bound expired: the
-        // ask went out against a session whose stop could not be confirmed,
-        // which is the one fact that explains a `send_failed` on its own.
-        // "Nothing to wait for" (`no_pending_cancel`) is NOT that fact — most
-        // salvages never cancelled anything, and stamping them all would make
-        // the field unreadable.
-        ...(cancelWait.reason === "cancel_wait_timeout"
-          ? { cancelUnconfirmed: cancelWait.reason }
-          : {}),
-      },
+      wrapUp: await salvageReportAfterStop(ctx, {
+        childSessionId,
+        mirrorSessionId,
+        prompt,
+        collectors,
+        cancelSettled: error?.cancelSettled,
+        detail: out,
+      }),
     };
   } else if (out.contextPressure === true || out.budgetSoftStop === true) {
     // Same rule as the two catch blocks: a DECLINED salvage is recorded, never
@@ -1041,6 +1015,62 @@ export async function runWrapUpReport(ctx, { childSessionId, mirrorSessionId, ti
     try { wrapActive.get(childSessionId)?.("wrap-up settled"); } catch { /* already closed */ }
   }
   return { text, reason };
+}
+
+// One salvage, every seam (fix-salvage-report-after-soft-stop).
+//
+// The stop and the ask are ONE sequence: the round was cancelled a moment ago on
+// this same session, so asking it for a report before that lands is a race the
+// lane usually loses — measured 2026-11-15: of 51 attempted salvages in 24h, 43
+// came back empty (84%) and every empty one landed in 0–2 s, i.e. refused
+// outright rather than timing out.
+//
+// There are THREE callers (serial/cell chain, worker pool, attribute-only
+// callers) and the history of this module is one seam getting a fix the others
+// did not. So the wait, the ask and the "why was it empty" fields live here, in
+// one place, and no caller is allowed to call runWrapUpReport on its own.
+export async function salvageReportAfterStop(ctx, {
+  childSessionId,
+  mirrorSessionId = null,
+  prompt = null,
+  collectors = null,
+  cancelSettled = null,
+  detail = null,
+  timeoutMs = null,
+} = {}) {
+  // Paid out of the budget the stop gave back when the caller has the detail
+  // (an 80%-of-600s stop must not hold the seat for twice what it saved).
+  const wrapUpMs = Number.isFinite(timeoutMs)
+    ? timeoutMs
+    : (detail ? remainingWrapUpMs(detail) : WRAPUP_TIMEOUT_MS);
+  // Bounded: a cancel RPC that never answers must not hold the slot — the lane
+  // proceeds anyway and records that it could not confirm the stop.
+  const cancelWait = await awaitCancelSettled(
+    cancelSettled,
+    Math.min(CANCEL_SETTLE_MAX_MS, wrapUpMs),
+  );
+  const salvage = await runWrapUpReport(ctx, {
+    childSessionId,
+    mirrorSessionId,
+    prompt,
+    collectors,
+    timeoutMs: wrapUpMs,
+  });
+  return {
+    ok: Boolean(salvage?.text),
+    chars: (salvage?.text ?? "").length,
+    // Why it came back empty: three causes, three fixes — a bare `ok:false` is
+    // what kept this undecidable for a day.
+    ...(salvage?.text ? {} : { reason: salvage?.reason ?? "unknown" }),
+    // Only when a cancel was actually in flight and the bound expired: `ask went
+    // out against a session whose stop could not be confirmed` is the one fact
+    // that explains a `send_failed` on its own. "Nothing to wait for"
+    // (`no_pending_cancel`) is not that fact — most salvages never cancelled
+    // anything, and stamping them all would make the field unreadable.
+    ...(cancelWait.reason === "cancel_wait_timeout"
+      ? { cancelUnconfirmed: cancelWait.reason }
+      : {}),
+  };
 }
 
 async function switchPresetForJob(ctx, preset, timeoutMs) {
@@ -1693,14 +1723,18 @@ export async function runPersonaTurn(ctx, job, timeoutMs, activeTurns, { started
       };
       if (shouldSalvageReport(detail, { interrupted: salvageFacts.interrupted, isFleet: salvageFacts.isFleet })) {
         if (detail) detail.salvageFacts = salvageFacts;
-        const salvage = await runWrapUpReport(ctx, { childSessionId, mirrorSessionId: sessionId });
+        // This seam is the serial/cell chain: collectTurn above may have stopped
+        // the round early (context pressure / pre-emptive overflow) and attached
+        // `e.cancelSettled`. It must wait for that stop exactly like the other
+        // two seams — it was the seam that used to ask without waiting, which is
+        // how the same race survived the first two fixes.
         detail = {
           ...detail,
-          wrapUp: {
-            ok: Boolean(salvage?.text),
-            chars: (salvage?.text ?? "").length,
-            ...(salvage?.text ? {} : { reason: salvage?.reason ?? "unknown" }),
-          },
+          wrapUp: await salvageReportAfterStop(ctx, {
+            childSessionId,
+            mirrorSessionId: sessionId,
+            cancelSettled: e?.cancelSettled,
+          }),
         };
       } else if (detail?.contextPressure === true) {
         // Pressure but no lane: say which of the four conditions failed.

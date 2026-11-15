@@ -135,6 +135,25 @@ export const AGENTS_TAB_SURFACES: RegistryEntry[] = [
   { container: "agentsTabs", slug: "mine", i18nKey: "agents.tab.mine", testId: "agents-tab-mine" },
 ];
 
+// ── Board lines (single source of truth) ────────────────────────────────────
+//
+// The lines that ship a board (`/boards/<line>`). This list exists HERE, not
+// next to the server's adapters, because three consumers must agree and only a
+// zero-dependency module can serve all of them: the landing validator (core),
+// the adapter registry (`lib/board-adapters.js`), and the app-center's
+// credential map (`web/src/lib/appCatalog.ts`). Each asserts coverage against
+// this list, so a line can never be added in one place only — which is the
+// failure mode the board work already paid for once (lex had an adapter, a spec
+// and no entry point for want of one shared table).
+//
+// `base` is intentionally absent: it is the host itself, and the board does not
+// exist for it (per the line-boards spec).
+export const BOARD_LINES = ["facet", "wanxing", "wire", "lex"] as const;
+
+export function isBoardLine(line: unknown): line is string {
+  return typeof line === "string" && (BOARD_LINES as readonly string[]).includes(line);
+}
+
 export const SURFACE_REGISTRY: Record<SurfaceContainer, RegistryEntry[]> = {
   nav: NAV_SURFACES,
   settings: SETTINGS_SURFACES,
@@ -229,6 +248,13 @@ export interface PredicateFacts {
   documentsEnabled?: boolean;
   isAdmin?: boolean;
   authOn?: boolean;
+  /**
+   * The boards this deployment actually serves (adapter registry ∩ the boards
+   * switch). Only the caller knows it; absent = every registered line, which
+   * keeps hermetic tests and the desktop shell honest without threading the
+   * deployment's env through core.
+   */
+  boardLines?: readonly string[];
 }
 
 // A predicate is satisfied (surface remains) unless its fact is explicitly
@@ -255,6 +281,19 @@ export interface LayoutPreset {
   nav?: string[];
   settings?: string[];
   agentsTabs?: string[];
+  /**
+   * The surface this preset's holder starts on (add-role-landing-board). Two
+   * accepted shapes: a single nav registry slug path (`/fleets`) or a served
+   * board line (`/boards/lex`). Absent = the layer does not speak to it; the
+   * chain then falls through to a less specific layer and finally `/chat`.
+   *
+   * NOT a container: it is one choice, so its precedence is
+   * most-specific-wins, the opposite of the visibility chain (see
+   * `resolveLanding`). Adding the field does not bump `version` — an optional
+   * field is compatible evolution, and bumping would invalidate every stored
+   * preset for nothing.
+   */
+  landing?: string;
 }
 
 export interface PresetCatalog {
@@ -304,6 +343,43 @@ export function factoryPreset(slug: string | undefined | null): LayoutPreset {
   return FACTORY_PRESETS[FACTORY_PRESET_SLUG]!;
 }
 
+// Validate a landing value (add-role-landing-board). Two shapes only:
+//   `/boards/<board line>`  — a served line from BOARD_LINES
+//   `/<nav slug>`           — a single segment naming a nav registry slug
+// Everything else is rejected, INCLUDING absolute URLs and multi-segment paths:
+// a landing sends the USER somewhere, so `https://lex.…` or `/boards/lex/x` is
+// a code/authoring defect, not something to degrade silently. The `Navigate`
+// layer refuses absolute targets too, but that is the second line of defence —
+// this is the one that stops it being stored.
+export function validateLanding(value: unknown): { ok: true; landing: string } | { ok: false; error: string } {
+  if (typeof value !== "string") return { ok: false, error: "landing must be a string" };
+  const trimmed = value.trim();
+  if (!trimmed) return { ok: false, error: "landing must not be empty" };
+  if (!trimmed.startsWith("/")) return { ok: false, error: `landing must be an in-app path starting with '/': '${trimmed}'` };
+  if (trimmed.includes("//") || trimmed.includes("?") || trimmed.includes("#")) {
+    return { ok: false, error: `landing must be a plain path (no scheme, query or hash): '${trimmed}'` };
+  }
+  const segments = trimmed.slice(1).split("/");
+  if (segments.some((s) => !s)) return { ok: false, error: `landing must not contain empty segments: '${trimmed}'` };
+  if (segments[0] === "boards") {
+    const line = segments[1];
+    if (segments.length !== 2 || !line) return { ok: false, error: `landing must be '/boards/<line>': '${trimmed}'` };
+    if (!isBoardLine(line)) {
+      return { ok: false, error: `landing names a board line the platform does not serve: '${line}' (served: ${BOARD_LINES.join(", ")})` };
+    }
+    return { ok: true, landing: trimmed };
+  }
+  const slug = segments[0];
+  if (segments.length !== 1 || !slug) {
+    return { ok: false, error: `landing must be a single nav path or '/boards/<line>': '${trimmed}'` };
+  }
+  const known = new Set(registryFor("nav").map((e) => e.slug));
+  if (!known.has(slug)) {
+    return { ok: false, error: `landing names an unknown nav surface: '${slug}'` };
+  }
+  return { ok: true, landing: trimmed };
+}
+
 // Validate a stored/edited preset: known slug, correct container, no unknown
 // slugs. A container may be omitted (the layer does not speak to it) — an
 // empty array is allowed too and means "narrow to nothing", which resolution
@@ -329,6 +405,14 @@ export function validatePreset(preset: unknown): { ok: true; preset: LayoutPrese
     }
     out[container] = [...new Set(canonical)];
   }
+  // The landing is all-or-nothing: unlike a stale container slug (ignored),
+  // a malformed landing silently sends EVERY user of this preset to the wrong
+  // first screen — so it rejects the whole preset instead of being dropped.
+  if (p.landing !== undefined) {
+    const result = validateLanding(p.landing);
+    if (!result.ok) return { ok: false, error: result.error };
+    out.landing = result.landing;
+  }
   return { ok: true, preset: out };
 }
 
@@ -339,6 +423,14 @@ export function validatePreset(preset: unknown): { ok: true; preset: LayoutPrese
 export interface LayoutLayer {
   preset?: LayoutPreset | null;
   hidden?: string[] | null;
+  /**
+   * This layer's landing choice (add-role-landing-board). Kept OUT of `preset`
+   * on purpose: a deployment's per-role landing is an operator override that
+   * must outrank whatever landing the preset itself carries, and the two are
+   * authored on different faces. Resolution reads the first layer that declares
+   * one — see `resolveLanding`.
+   */
+  landing?: string | null;
 }
 
 export interface LayoutLayers {
@@ -351,6 +443,70 @@ export interface ResolvedLayout {
   nav: string[];
   settings: string[];
   agentsTabs: string[];
+  /**
+   * Where this user starts (add-role-landing-board). Always a validated path;
+   * `/chat` when nothing declares one, or when the declared one names a surface
+   * this resolution removed. The client navigates from this and never
+   * recomputes precedence.
+   */
+  landing: string;
+}
+
+// The factory landing. Not a preset field: the factory presets declare no
+// landing on purpose, so a deployment with no layout data anywhere behaves
+// exactly as before the field existed.
+export const FACTORY_LANDING = "/chat";
+
+// Which layer's landing wins: user → role preset → role recipe → deployment →
+// the factory default. FIRST DECLARED WINS OUTRIGHT — a landing is one choice,
+// so layers do not narrow it the way they narrow containers (intersecting two
+// different landings is meaningless). Precedence is by SPECIFICITY, so the
+// order is the reverse of the visibility chain's application order.
+function declaredLanding(layers: LayoutLayers): string {
+  // Within one layer the explicit `landing` wins over the preset's own: the
+  // explicit one is the face a human edited most recently (the deployment's
+  // per-role landing, the recipe's), the preset's is the preset author's
+  // default for everyone riding that preset.
+  const candidates = [
+    layers.user?.landing ?? layers.user?.preset?.landing,
+    layers.role?.landing ?? layers.role?.preset?.landing,
+    layers.deployment?.landing ?? layers.deployment?.preset?.landing,
+  ];
+  for (const candidate of candidates) {
+    const result = validateLanding(candidate);
+    if (result.ok) return result.landing;
+  }
+  return FACTORY_LANDING;
+}
+
+/**
+ * Resolve the landing for a set of layers, given the visibility resolution they
+ * produced. The guard is the half that makes the field safe to author: a
+ * landing MUST name a surface this same resolution kept visible, or the user
+ * would be dropped on a page their own preset hides.
+ *
+ * `boardLines` is the deployment's set of SERVED boards — the adapter registry
+ * filtered by the boards switch — because a line can have an adapter and still
+ * be switched off (`LINE_BOARDS_ENABLED`), and landing on a 404 is the exact
+ * failure this guard exists to prevent.
+ */
+export function resolveLanding(
+  layers: LayoutLayers,
+  layout: Pick<ResolvedLayout, "nav">,
+  facts: { boardLines?: readonly string[] } = {},
+): string {
+  const candidate = declaredLanding(layers);
+  if (candidate === FACTORY_LANDING) return FACTORY_LANDING;
+  const segments = candidate.slice(1).split("/");
+  if (segments[0] === "boards") {
+    const served = facts.boardLines ?? BOARD_LINES;
+    const line = segments[1];
+    // A nav-slug board line still has to be reachable as a surface, but boards
+    // are not nav entries: the served list is the whole authority here.
+    return line && served.includes(line) ? candidate : FACTORY_LANDING;
+  }
+  const slug = segments[0];
+  return slug && layout.nav.includes(slug) ? candidate : FACTORY_LANDING;
 }
 
 // Narrow one container: apply each layer in order (deployment → role → user).
@@ -400,8 +556,10 @@ export function resolveLayout(layers: LayoutLayers, facts: PredicateFacts = {}):
   // predicate). Only an affirmative admin answer with auth on counts; auth off
   // keeps narrowing so local role preview and hermetic tests still see it.
   const effective: LayoutLayers =
-    facts.authOn === true && facts.isAdmin === true ? { ...layers, role: undefined } : layers;
-  const out: ResolvedLayout = { nav: [], settings: [], agentsTabs: [] };
+    facts.authOn === true && facts.isAdmin === true
+      ? { ...layers, role: undefined }
+      : layers;
+  const out: ResolvedLayout = { nav: [], settings: [], agentsTabs: [], landing: FACTORY_LANDING };
   for (const container of SURFACE_CONTAINERS) {
     const slugs = resolveContainer(container, effective);
     const allowed = new Set(
@@ -411,6 +569,11 @@ export function resolveLayout(layers: LayoutLayers, facts: PredicateFacts = {}):
     );
     out[container] = slugs.filter((s) => allowed.has(s));
   }
+  // The landing resolves over the SAME effective layers (admins already had
+  // their role layer dropped above) and is guarded against the nav this
+  // resolution just produced. `boardLines` comes from the caller because only
+  // it knows the deployment's boards switch.
+  out.landing = resolveLanding(effective, out, { boardLines: facts.boardLines });
   return out;
 }
 
