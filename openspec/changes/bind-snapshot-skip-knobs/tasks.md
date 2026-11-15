@@ -26,6 +26,19 @@
   **保留上游那条路**（文档是内部证据、仓库名要精确；脱敏是导出期的事），本笔把文档恢复成与 gitee/main 逐字节相同。
   随后导出全绿：`scrubbed 35/38 file(s)` / `scan ✓ no forbidden patterns across 2671 text files` / 快照里 1 处已脱敏
 
-- [ ] 3.3 真 CI 一轮：`lint → …` 作业越过 55 秒那道，lint/typecheck/locales/build 真的跑起来；`unit (shard 7/8)` 转绿
+- [x] 3.3 真 CI 一轮：`lint → …` 作业越过 55 秒那道，lint/typecheck/locales/build 真的跑起来；`unit (shard 7/8)` 转绿
+  - **run 43718027599**（`ci/knobbind` @ `d109f0c95`，`workflow_dispatch`；分支推送不触发——触发器是 `pull_request` / `push: main` / `dispatch`）
+  - `lint → contracts → typecheck → locales → build` = **success，76 秒**（13:17:29→13:18:45）⇒ 那条 55 秒的死法消失，lint/contracts/typecheck/locales/web build 这一轮**真的跑了**（四次全量 CI 里第一次）
+  - `unit (shard 7/8)` = **success**（`test-snapshot-build-info.mjs` 转绿，与 lint 同因同修）
+  - `unit (shard 6/8)` 也 success（原先那条 `test-openspec-archive-hygiene.mjs:48` 随分片重排换到了 shard 5）
+  - 四片 e2e 全 success；`e2e (all shards — flake budget + lane coverage)` = **success**（连续第二轮绿）
+  - 墙钟 **11 m 58 s**（13:15:16Z→13:27:14Z）——比上一轮 14 m 06 s 更短
+  - **run 整体仍 `failure`，但三条残余红全是他人的**（文件分别由 `c62bc218d` / `d69a9c297` / `260be0510` 引入，均不在本 change 的 9 文件改动域内）：
+    ① `unit (shard 5/8)`：`test-public-snapshot-test-parity.mjs`（属在途 change `fix-mirror-ci-test-parity`）新点名三条
+    —— `test-blueprint-member-closure.mjs:106` 读 `../fleet-packs/blueprints`（仓外）、`test-openspec-archive-hygiene.mjs:48` 读 `openspec/changes`、`test-voice-container-gate.mjs:80` 读 `scripts/probe-transcription-containers.mjs`（被快照排除）；
+    ② `unit (shard 3/8)`：同一个蓝图测试在 CI 里 `ENOENT … /home/runner/work/platform/fleet-packs/blueprints`——它**在 GitHub checkout 里根本跑不了**，不只是镜像仓问题；
+    ③ `unit (shard 4/8)`：全勾未归档的 change 从 3 个涨到 **5 个**（新增 `add-fleet-bridge-endpoint-for-agent-runner`、`fix-interrupted-turn-event-on-restart`）
+  - 记在这里的用处：下一个人看到 CI 红时，能一眼分清「这条闸自己的缺陷」与「别人的在途工作」，不必再跑对照
+
 - [ ] 3.4 `openspec validate bind-snapshot-skip-knobs --strict` 绿后归档（先备份 specs）；归档后 `release-line-hygiene --strict` 复核
 
