@@ -25,7 +25,6 @@
 //   node scripts/test-connector-credentials.mjs
 
 import assert from "node:assert/strict";
-import { attachTurnStateModule } from "../server/context.js";
 import { createServer, request as httpRequest } from "node:http";
 import fs from "node:fs";
 import os from "node:os";
@@ -34,7 +33,16 @@ import { test } from "node:test";
 import express from "express";
 import yaml from "js-yaml";
 
-// ── Env before any module import (paths/env are resolved at module load) ────
+// ── Env before any REPO module import (paths/env are resolved at module load) ─
+//
+// Only builtins and npm packages may be statically imported above this block.
+// A static import of a repo module is hoisted above every statement in this
+// file, so a repo module reached that way resolves `DB_PATH` /
+// `PLATFORM_DATA_DIR` at its own evaluation — i.e. before the assignments
+// below — and its store silently lands in the repo working tree instead of
+// `TMP`. `../server/context.js` was exactly that leftover static import (it
+// reaches db.js and paths.js); it is now loaded with the other repo modules
+// after this block. scripts/test-store-override-ordering.mjs guards the rule.
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "connector-cred-"));
 process.env.DB_PATH = path.join(TMP, "platform.db");
 process.env.PLATFORM_DATA_DIR = TMP;
@@ -88,6 +96,7 @@ const { writeMcpPatch } = await import("../dsh-profile.js");
 const { registerAuth } = await import("../server/auth.js");
 const { registerConnectorRoutes } = await import("../server/routes/connector.js");
 const { registerExtensionRoutes } = await import("../server/routes/extensions.js");
+const { attachTurnStateModule } = await import("../server/context.js");
 const { attachDshEvents } = await import("../server/dsh-events.js");
 const { availableMcpNames } = await import("../server/routes/overlay.js");
 const bridge = await import("../registry-bridge.js");
