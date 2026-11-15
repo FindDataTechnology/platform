@@ -39,4 +39,4 @@
 - [x] 4.1 `openspec validate fix-rotation-ignores-missed-history --strict` 通过
 - [x] 4.2 `node --test scripts/test-cron-session-rotation.mjs` 16/16 全绿；`scripts/test-cron-*.mjs` 全批 15 文件 123 例 0 失败；红证＝把 ③ 改回 `lastOutcome.success !== true` 后 8/9/12 三条转红、其余 13 条不动
 - [x] 4.3 候选分支 `fix/rotation-ignores-missed-history`（`378d619d1`）已推 gitee；**镜像仓 `mirror` 是公开仓、分支推送被仓内守卫拦下（`公开仓只收 make-public-snapshot.mjs 裁剪过的 main`）⇒ 按设计留在私有真源**。**出片由出片会话执行**，本 change 不出片
-- [ ] 4.4 归档（待出片后）：`openspec archive` + 归档后 `openspec validate cron-module --type spec --strict`
+- [x] 4.4 已归档（2026-11-16）：`openspec archive` 报 `Totals: + 3, ~ 0, - 0, → 0`（与 delta 的 3 条需求逐条对齐）；归档后 `openspec validate cron-module --type spec --strict` = valid（5 条「正文 >500 字符」INFO 是历史遗留、非本次引入）。**归档 ≠ 出片**：代码在 `fix/rotation-ignores-missed-history` 上，出片仍由出片会话执行
