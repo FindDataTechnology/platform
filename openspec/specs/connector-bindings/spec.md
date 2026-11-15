@@ -285,6 +285,16 @@
 部署者本人的身份铸出，并存储为部署密钥供该部署使用；运行期 SHALL NOT 依赖服务身份铸造
 绑定，因为服务身份不拥有被铸造的凭证。
 
+本要求只适用于**没有访客的部署**（描述符不带 facade 语义：个人助理、定时岗位、内部运行——
+跑的就是部署者本人的延伸）。带 facade 语义的 served agent SHALL 按下表分流，因为对它们
+而言「用部署者账号执行」不是少一层权限，而是**把部署者的账号冒充成来访者的账号**：
+
+- **登录访客的回合**（调用方在共享 IdP 下有真实身份）：SHALL 走按回合代调（见
+  `served-agent-connector-access`），SHALL NOT 使用本要求的部署密钥；
+- **匿名访客与无身份的外部调用者的回合**：SHALL 回落到本要求的部署密钥，且该回落 SHALL
+  在使用面如实可见（MUST NOT 让调用者以为执行的是本人账号）；
+- **无访客的回合**（定时触发、内部调度）：按本要求使用部署密钥。
+
 只有同时满足以下两条的绑定键 SHALL 被铸造：该包 `connector_bindings` 声明中 `optional`
 不为真；解析态为 `satisfied`。`unwired`、`undetermined`、`missing` 的键 SHALL NOT 被铸造
 （与状态面同语义：目录不覆盖、无法询问、尚未连接都不是可铸状态）。
@@ -304,6 +314,24 @@
 - **WHEN** 某绑定的解析态为 `missing`、`unwired` 或 `undetermined`
 - **THEN** 部署 SHALL NOT 为其铸造令牌
 - **AND** 该键在状态面上呈现其原本状态，而不是显示为已授权
+
+#### Scenario: 无访客的部署行为逐字节不变
+
+- **WHEN** 部署一个不含 facade 语义的 agent（个人助理或定时岗位）
+- **THEN** 其部署密钥、注入的 MCP 行与本次变更前逐字节一致
+- **AND** 运行期仍以部署者身份执行
+
+#### Scenario: 有访客的部署不给登录访客发部署者密钥
+
+- **WHEN** 一个带 facade 语义的 served agent 被部署，且某回合的调用方是登录访客
+- **THEN** 该回合的连接器调用 SHALL NOT 使用部署者的部署密钥
+- **AND** SHALL 以该访客被代调的身份执行（或在该身份不可用时 fail-closed）
+
+#### Scenario: 匿名访客回落且回落可见
+
+- **WHEN** 一个匿名访客在带 facade 语义的 served agent 上发起回合
+- **THEN** 该回合 SHALL 回落到部署者的部署密钥执行
+- **AND** 使用面 SHALL 让该访客看到「本次以部署者身份执行」的事实，MUST NOT 静默
 
 #### Scenario: 部署者撤销即失效
 

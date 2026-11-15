@@ -2739,6 +2739,7 @@
       "fleet_member_needs_target": "Un miembro necesita un target",
       "fleet_target_kind_invalid": "El tipo de target no está permitido",
       "fleet_tool_target_shape": "Los targets de herramienta deben ser 'server::tool'",
+      "fleet_preset_unresolved": "Un puesto apunta a un agente que este paquete no declara: el presetId de un miembro debe coincidir con un agente declarado en este documento, o el puesto se instala en silencio sin persona",
       "handoff_cycle": "Las relaciones padre-hijo forman un ciclo",
       "handoff_unknown_parent": "El padre de un miembro no existe"
     }

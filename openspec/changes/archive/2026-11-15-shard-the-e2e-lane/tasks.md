@@ -20,5 +20,11 @@
 - [x] 3.1 本地：闸测试全绿 + 既有 8 条不回归；单报告用法回归（旧调用形状仍通）
 - [x] 3.2 本地按真实形状验：`--list` 得 137 个文件，`--list --shard=i/4` 四片 34/29/35/39、零重叠、并集 137；用这四份真实文件集生成报告跑聚合闸 → `✓ shard union matches the lane enumeration (137 files)` + `✓ e2e lane clean (749 passed, 4 shard reports)`
 - [x] 3.3 镜像实跑：`gates` 1906s→**73s**，四片 e2e 全 success（最慢 **538s**），unit 167–184s ⇒ 作业图形状已验证
-- [ ] 3.4 **待 GitHub 重算配额（6–12h）后重跑一次**，拿到聚合 job 的绿：前两次实跑四片都过、汇总因账户 artifact 配额（`Usage is recalculated every 6-12 hours`）拿不到报告而点名失败；配额已在 2026-11-15 清到 ~68 MB，但被强制执行的数字滞后
-- [ ] 3.5 记录墙钟与 runner-minutes 前后对比进 change 收尾；`openspec validate shard-the-e2e-lane --strict` 绿后归档（先备份 specs）
+- [x] 3.4 **待 GitHub 重算配额（6–12h）后重跑一次**，拿到聚合 job 的绿：前两次实跑四片都过、汇总因账户 artifact 配额（`Usage is recalculated every 6-12 hours`）拿不到报告而点名失败；配额已在 2026-11-15 清到 ~68 MB，但被强制执行的数字滞后
+  - **结案（run 43700648942 @ `9fce4bc69`）**：`e2e (all shards — flake budget + lane coverage)` = **success**。四份报告全部从 job log 兜底恢复（273528 / 255826 / 274646 / 259038 B），闸打出 `✓ shard union matches the lane enumeration (138 files)`、`e2e reds this run: 2 (budget 10)`、`✓ all reds are in files with flake history, and inside the budget`、`known-flaky ledger: 5 ran clean, 2 went red, 0 not exercised`
+  - **该 run 整体仍 `failure`，四条残余红与改前基线 run 43681090511 逐条相同**（同样的 lint＋unit 5/6/7），且全在本 change 的 4 文件改动域（`ci.yml` / `dsh-profile.js` / `routes/delegation.js` / `test-delegation-admission.mjs`）之外：① `lint → …` 与 ② `unit (shard 7/8)` 都是 `check-snapshot-base-lineage.mjs` 在 CI 里读不到 pod ⇒ `✗ 谱系判不出，切片被拒（判不出不是通过）` 退 2（既有独立缺陷，CI 无 kubeconfig）；③ `unit (shard 6/8)` 是 `test-openspec-archive-hygiene.mjs:48` 读 `openspec/changes`、而快照排除该目录（跨面不一致，两份文件都已在 main）；④ `unit (shard 5/8)` 点名 `fix-cron-preset-shape` / `fix-handoff-to-dead-post` / `fix-turn-budget-soft-stop` 三个**别人的** change 全勾未归档。四条都不属于 e2e 车道判据，也不在本 change 的验收面内 —— 记在这里是为了让后来人不必再跑一遍对照就能把「本 change 留下的红」与「本来就红」分开
+
+- [x] 3.5 记录墙钟与 runner-minutes 前后对比进 change 收尾；`openspec validate shard-the-e2e-lane --strict` 绿后归档（先备份 specs）
+  - 数字进了 `design.md`「The green round」：墙钟 31 m 51 s → **14 m 06 s（2.3×）**，runner-minutes 58.4 → **64.8（+11%）**，`gates` 1906 s → **55 s**，四片 256/582/782/550 s
+  - 归档 2026-11-15：specs 备份 `/tmp/openspec-backup-20261115-185447` → `openspec archive shard-the-e2e-lane --yes` 报 `Totals: + 1, ~ 1, - 0, → 0`（与 delta 命名的数量相符：1 ADDED + 1 MODIFIED，各一节）
+

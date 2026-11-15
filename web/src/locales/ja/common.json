@@ -2739,6 +2739,7 @@
       "fleet_member_needs_target": "メンバーには target が必要です",
       "fleet_target_kind_invalid": "target.kind が許可されていません",
       "fleet_tool_target_shape": "ツール型 target は server::tool 形式にしてください",
+      "fleet_preset_unresolved": "ポストが指すエージェントがこのパックに存在しません——メンバーの presetId は本文書で宣言されたエージェントに一致する必要があります。一致しない場合、インストール後にそのポストは人設なしで静かに立ちます",
       "handoff_cycle": "メンバーの親子関係が循環しています",
       "handoff_unknown_parent": "メンバーの親が存在しません"
     }

@@ -2775,6 +2775,20 @@ export function rosterPresetId(catalogId) {
   return typeof catalogId === "string" ? catalogId.toLowerCase().replace(/[^a-z0-9-]+/g, "-") : catalogId;
 }
 
+// `rosterPresetId` 的反向：用户自建预设**只有这一种** id 形状需要折回来
+// （`db.assignUserPresetId` 生成 `user.<slug>`，roster 面则是 `user-<slug>`；
+// 内建/pack 岗的 id 本来就没有点号，折不折都一样）。谁拿 roster 面给出的 id
+// 去问目录，就得双向都问一次——2026-11-15 实测：e2e 的 delegation/worker-pool
+// 两个 spec 连跑三轮全 400（run 43681090511 / 43686746382 / 43690738957，每次
+// 三次尝试都 400），`resolveTarget` 的 persona 支路按 `e.id === targetId`
+// 精确比，点号目录条目对不上短横线请求 ⇒ 一条活着的用户预设被判「目录里没有」，
+// 等价于「自定义预设不能委托」。
+export function catalogPresetId(rosterId) {
+  if (typeof rosterId !== "string") return rosterId;
+  const m = /^user-([a-z0-9-]+)$/.exec(rosterId);
+  return m ? `user.${m[1]}` : rosterId;
+}
+
 // Per-preset MCP face, PURE (trim-mcp-injection-per-post 2.1): given the
 // installed-pack snapshots, return the { mcpTools } face a preset declares.
 // The caller resolves the DB (exactly like packPersonaToolFaces does at
