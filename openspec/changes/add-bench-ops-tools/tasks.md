@@ -34,7 +34,18 @@
 - [x] 3.1 `mcp.example.json` 加 `bench-ops` 条目：`server/bench-ops-mcp.js` +
       `envRefs: [BENCH_URL, BENCH_FLEET_TOKEN, BENCH_PROPOSAL_DOMAIN]`，`comment` 说明为什么必须走 refs
       （dsh 擦除形似凭据的环境名）**以及为什么不是 `BENCH_CONSUMER_TOKEN`**（见 1.5）。
-- [ ] 3.2 真正启用前确认目标舰队确实在被派单（工具面是能力授予）；未确认前只留条目，不挂进生产 pack。
+- [x] 3.2 真正启用前确认目标舰队确实在被派单（工具面是能力授予）；未确认前只留条目，不挂进生产 pack。
+      **2026-11-15 解除（由 fleet-scoped-bench-credentials 4.4/4.5 达成）**：目标舰队
+      `fleet_1793422472811_i28xac` 的 bench 凭据种子已落库（恰一支持有者 `sole`）、
+      在役镜像 sha-c8af0e8（含 62ea36d75）已在产、共享补丁 `mcp.patch.yml` 已带
+      `BENCH_FLEET_REF: fleet_1793422472811_i28xac`——工具面随下一次成员补丁组合出现，
+      派单链上的提案员工具不再是缺席态。
+      **2026-11-15 晚订正：上半句对，下半句（「工具面随下一次成员补丁组合出现」）是错的。**
+      凭据那一半确实闭合了（种子落库、sole 持有者、共享补丁带 `BENCH_FLEET_REF`）；但
+      **`bench-ops` 这个 server 在部署的 `mcp.json`（14 个）与任何补丁里都不存在**（`grep -c`
+      = 0），成员补丁只按声明的 server 做 insert ⇒ 它不会「随下一次组合」自己长出来。
+      真正的启用＝pack 级授予（或部署 `mcp.json` 加一条，代价见 §5.2 的说明）。详见 §5.2 末段。取数面（wire-customer 凭据）仍是人工前置：
+      `check-bench-fleet-lane` R2 继续点名，重授权后自动转绿。
       **2026-11-14 查实：拦路的不是「在不在派单」，是「一枚凭据服务几个舰队」。** 生产 `platform.yaml`
       的 mcp 行若照 `bench-proposal` 的写法加 `BENCH_FLEET_TOKEN`，它是**平台进程级**环境变量
       （`dsh-profile.js` 的 `envRefs` 解析是 `scopedEnv?.[ref] ?? process.env[ref]`，而 `scopedEnv`
@@ -141,3 +152,60 @@
       （`company` 会被确认那一步拒），而确认＝把内容写进对外发布的图谱（`fd-wire` 会拉），
       那是人的内容决定、不是接线验证，故留给负责人：确认 #96（键 `国债`，已存在，确认后仍 1 行、
       不新增内容）即得单元行；#95 是我用错 kind 留下的草稿，请拒绝。
+      **2026-11-15 复查：四份证据现在都在，但逐腿看身份，只有一条腿是「真舰队」跑的。**
+      · 工单行 `authoring_tasks`：**#3、#4 都指向幽灵** `fleet_1794335712751_wfa3ww`
+        （#3 created 11-14 12:07Z、#4 13:34Z，均 done）。**这不是配置里的默认值**——
+        `src/bench/dispatch.py` 的 `dispatch()` 把 `assignee_kind`/`assignee_ref` 当**调用方参数**
+        （`plan()` 只是回显），没有一处兜底到某个 fleet id ⇒ 幽灵指单是 11-14 那两次人工调用的
+        入参，不是「配错了」；下一次派单只要传 `fleet_1793422472811_i28xac` 就落到真舰队。
+        记这一条是为了免得下一个人去仓里找一个并不存在的默认值。
+      · 运行行 `domain_agent_runs` #18：`runner_ref=fleet:…/post_acceptance#1`，同样出自幽灵那次对跑。
+      · 提案行：**#97 是第一条真舰队的机器面草案**——`source=fleet:fleet_1793422472811_i28xac/
+        acceptance-probe-20261115`、`kind=clause`、`submitter_verdict=ok`、state=pending
+        （11-14 21:22Z）。#95/#96 的 source 仍是幽灵 ⇒ 提案腿已经在真身份下走通。
+      · 单元行：`knowledge_units` **#7576**（concept/legal/国债，11-14T12:59:21Z）＋
+        `authoring_events` **#9054**（`concept/国债/create`）—— 由 #96 确认产生。**但 operator 是
+        `fleet:probe`**，即探针身份而非域负责人；判据形态成立、身份不成立（与 5.3 同一条纪律）。
+      **取证过程里发现的一个真缺口（决定 5.2 还不能关）**：`bench-ops` 这个 MCP server
+      **根本不在活舰队的能力面里**——部署的 `mcp.json` 只有 14 个 server（connector、facet-market、
+      paper-trading、wire-ops、lex-ops、wanxing-ops、fd-erp-ledger-mcp、actions、fleet、
+      fleet-architect、bench-proposal、library、cron、delegation，**无 bench-ops**），该 cell 的
+      共享补丁与成员补丁里 `bench-ops` 出现 **0** 次。⇒ 认领/回填/报送四条工具对任何成员都不可达，
+      §5.2 里的 claim→complete→run 只能在「有人手工调 HTTP」的意义上成立。
+      启用路线只有两条，且**都不该由我单方面做**：①**pack 级授予**（该舰队模板发一个新版本，
+      与 §3.2「工具面是能力授予」一致，但改的是市场上的包版本）；② 部署 `mcp.json` 加一条
+      （会把四个恒 403 的工具塞进全部 63 支舰队的工具列表，属污染，不建议）。
+      ⇒ 5.2 剩余条件收窄成一句：**在 ①落地之后，用真舰队身份跑一次 claim→complete→report**。
+
+## 6. 闭环空转的判据（2026-11-15 补，属 5.2 那条根因）
+
+- [x] 6.1 `scripts/check-bench-fleet-lane.mjs`（只读，`--store-json -` 从 pod 喂；8 条单测 +
+      `--self-test` 8 臂含 2 条判不出）。抓的就是 5.2 里那条根因的**可复跑形态**：持有 bench
+      凭据的舰队，其 owner 在**承载它的那个 cell** 里的 line 凭据行是否还活着。
+      判据只打这一个小人口（不是全平台一问，那会变成常年红闸）；R1 一行都没有＝取数面是空的、
+      R2 有 stale 就点名 line 与最后更新时间、判不出退 2。
+      **2026-11-15 实跑（真实数据）**：`fleet_1793422472811_i28xac` @ cell `1da519d4c1c0bf89`，
+      `wire-customer` **stale=1，最后更新 2026-11-10T06:44:08.346Z** ⇒ exit 1，与 11-14 人工
+      盘点一致 —— 闭环至今空转的唯一人工前置仍是这一条（owner 浏览器重授权）。
+      自证时先写错了两条夹具用例（「别的 cell 的行过期不影响」被写成本 cell 一行都没有 ⇒ R1 该红；
+      「非持有者不判」被写成它自己也没行 ⇒ R1 该红），红在夹具而不是判据，已按真实形状改正。
+- [x] 6.2 **三闸同刻读数（2026-11-15，pod 内实跑；三闸同一时刻、同一库、同一枚凭据，令牌不出 pod）**：
+      · 绑定闸 `check-bench-fleet-binding.mjs` → **exit 0**：`ok`（`fleet_1793422472811_i28xac`
+        存在且跑过：`iterations=0 reports=135 runs=247`；凭据侧 `domain=legal`，
+        `fleet_ref` 与名册一致）。`iterations=0` 不是缺陷——`ok` 的判据是「存在且跑过」
+        （reports/runs 任一非 0），三项全 0 才是 `dormant`。
+      · 凭据存储闸 `check-fleet-credential-store.mjs` → **exit 0**：`fleets=63` / 凭据行 **1** /
+        孤儿 **0**；唯一持有者 `sole = fleet_1793422472811_i28xac` ⇒ 共享补丁携带它的令牌
+        （`fleet_credentials` 一行：`id=fc_…_bench`、`kind=bench`；指纹在 pod 内取令牌末 4 位算，
+        明文没有过一次输出）。
+      · lane 闸 `check-bench-fleet-lane.mjs` → **exit 1**：`✗ [R2]` 的 `wire-customer` `stale=1`
+        （最后更新 `2026-11-10T06:44:08.346Z`）⇒ `liveToken()` 返回 null、取数面拿不到凭据；
+        输出同时打出处置行「由该 owner 本人在浏览器里重授权」。
+      ⇒ 三闸并列才说得出这个闭环的形状：**凭据在、身份对、取数面死了**。任一单闸都读不出它——
+      绑定与存储面此刻全绿，而空转的根因只落在 lane 闸那一条 R2 上；这也是 §5.2 三份证据
+      （工单/运行/提案）已落而**第四份（单元行）仍等人工**的同一条前置。
+      复跑要点：库路径是 **`/data/cells/<cell>/data/data/fleets.db`**（舰队住每 cell 一个数据目录），
+      `/data/data/fleets.db` 是**主进程自己**那个库（2 支舰队、`fleet_credentials` 0 行）——
+      拿它跑会得到「凭据存储为空」而看起来像「没有人持有」，与真实人口正好相反。
+      读法是先导出 `fleets` / `fleet_credentials` 两份只读快照，再分别喂绑定闸（`--fleets-json -`）
+      与存储闸、lane 闸（`--store-json -`）。

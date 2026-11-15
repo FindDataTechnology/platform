@@ -72,35 +72,63 @@
 
 ## 开通前提（五条，缺一不通）
 
-1. **包在清单里声明 `connector_bindings`**——否则部署期不会铸任何绑定，这条路径一次都不会被
-   走到（当前产线 26 个部署里 0 个声明，所以它是"通电但没接负载"，不是缺陷）。
-2. **部署者在连接器里有账号**——部署期铸 `deploy:<pack>:<agent>:<binding>` 的父身份就是部署者
-   自己。铸失败**不阻断部署**，只在部署结果里如实报告（`no_account` / `empty_scope` /
-   `connector_not_configured` 三种码，各有各的修法）。
+1. **包在清单里声明 `connector_bindings`，而且这个包得有 `agents`**——两条缺一都不铸。铸造的
+   单位是 `(pack, agent, key)`（`mintTargets = [...servingIds]`），**没有 agent 就没有铸造目标**。
+   2026-11-16 实测：模板仓那三个已上架的 connector-pack（`y8gnMHFMze-Mylsd6JXpkA` /
+   `3RZRBdc66rKdLV5I8tuKIg` / `cv0kj9mRHGrz6nNMA7glVg`）的 manifest 里**只有
+   `connector_bindings`，没有 `agents`、没有 `facade`** ⇒ 装它们不会有任何连接器能力：拿它们打
+   `POST /api/gateway/binding-mint-batch` 回 `{"ok":true}`，那是「没有目标于是真空为真」，不是
+   「铸上了」。要跑通得用一个**带 facade agent 的包**，并声明**至少一条非 optional 的**绑定
+   ——`mintableBindings()`（`deployment-bindings.js:133`）的过滤是
+   `.filter(row => !row.optional && row.status === "satisfied")`：**`optional` 的绑定永远不会
+   被铸**，所以"全 optional、未接通也能装"的包装完是「可用但从不代调」，不是「通了」。（今天产线
+   26 个部署里 0 个声明，所以这条路径整体是"通电但没接负载"，不是缺陷。）
+3. **那条非 optional 的绑定要先被 grant 成 `satisfied`**——部署期只铸 `connector_binding_ledger`
+   里 `status:"satisfied"` 的行，那行由**互动授权**写入（`POST /api/connector/bindings/grant`，
+   源码原话是 "That path needs a person present"）。缺这一行时部署**照样成功**，只是没有任何
+   `deploy:` PAT 被铸出来，连接器不会被调。
+2. **部署者在连接器里有账号，而且要在"铸造那一层"看得见**——部署期铸
+   `deploy:<pack>:<agent>:<binding>` 的父身份就是部署者自己。铸失败**不阻断部署**，只在部署结果
+   里如实报告（`no_account` / `empty_scope` / `connector_not_configured` 三种码，各有各的修法）。
+   容易踩的是"账号在哪儿"：服务化部署（`POST /api/packs/:id/versions/:v/deploy`）在
+   `FACET_BASE_URL` 在役时**由 facet 承接**，而 facet 自己没有凭据库，只能经
+   `PLATFORM_INTERNAL_URL` 问平台 ⇒ **账号存在 cell 里不算数**（2026-11-16 实测：平台
+   `user_connector_credentials` **0 行**，35 个 cell 的 app.db 里只有 2 个身份有账号，且 35 个
+   cell 的 `connector_binding_*` 密钥全为 0）。所以在壹座里连一次连接器之后，要连的是"部署时会
+   被问到的那一份"。
 3. **连接器侧开了代调档位**——否则每次都被 `obo_disabled` 拒。
 4. **访客在连接器登录过**（想以本人名义时）——没登录过就是匿名或未登记，落到上表。
 5. **门面（萬星 facade）在役的版本里有"回合开始登记"那一半**——见下一节。这一条最容易漏：
    它不在平台里，也不在连接器里，而在第三个仓。
 
-## 三个仓的铺开顺序（缺一半长什么样）
+## 四个产物的铺开顺序（缺一半长什么样）
 
-这条能力跨三个仓，任何一半没铺，症状都不在"以为它会在"的地方：
+这条能力跨四个产物（三个仓 + 一个同样吃这套代码的服务），任何一半没铺，症状都不在"以为它会
+在"的地方：
 
-| 仓 | 它负责的那半边 | 缺了会怎样 |
+| 产物 | 它负责的那半边 | 缺了会怎样 |
 |---|---|---|
-| `paas`（壹座 / 谦面） | 登记表、四种身份的判定、代调头、拒绝码 | 连接器动作这条路整个不存在（没人发起调用） |
+| `paas`（壹座网关） | 登记表、四种身份的判定、代调头、拒绝码 | 连接器动作这条路整个不存在（没人发起调用） |
 | `open-connector-mt`（连接器） | 认代调头、把执行归到那个 actor 的租户 | 票换到了而执行还记在服务身份上 |
 | `fd-wanxing`（门面） | **回合开始时把 `visitor_scope → actor` 登记上去** | **所有访问者（含已登录）都收到 `actor_registration_missing`** |
+| `facet`（谦面服务） | **在线上真正接住 `/api/packs/*` 的那一层** | **两条新路由直接 404**（`Cannot POST …`，连接器一次都不被调） |
+
+最后一行为什么是它而不是网关：**`FACET_BASE_URL` 一旦配置，网关就不再自托管 pack 面**——
+`gateway/facet-proxy.js` 用 `app.all("/api/packs")` + `app.all("/api/packs/*")` 把整段转发给
+facet，`gateway/index.js` 里那句 `registerPackRoutes(app, …)` 落在**不代理时才走的分支**里。
+所以"平台片里有这段代码"**不等于**"线上这个路径有这段代码"：要判的是 facet 那一侧的构建。
 
 门面缺了那一半为什么不"回落到部署者"：门面本来就在每个回合的 `metadata.visitor_scope` 里带了
 那个不透明 scope（"我的事项"面板早就用它），平台看到**有 scope 但没有登记**，按设计 fail-closed
 ——"没人说这个访客是谁"不等于"这个访客是匿名"。所以症状是一次都不成功、且提示说的是"登记链
 断了"，而不是悄悄以部署者身份执行。
 
-2026-11-15 实测（要重跑就照这三处查）：
+2026-11-15 实测（要重跑就照这四处查）：
 
-- **平台那半个在役**：产线镜像 `baseCommit = 9fa2f7cfe`，而本变更分支相对它是 0 笔领先 ⇒ 代码在
-  产线片里。
+- **网关那半个在役、但它不在线上接这条路径**：产线平台片 `sha-0ddcecf`（`baseCommit`
+  `45e81cb88`，2026-11-15T01:44Z）的 `/app/gateway/packs-internal-routes.js` 里 11 条 internal
+  路由都在（含 `visitor-actor` 与 `connector-action`）——**这段代码是死的**，因为线上
+  `FACET_BASE_URL=http://10.43.71.119:3200` 让它绕开自托管分支。
 - **连接器那半个在役**：`sha-b22839c`，`GET /api/tenant/service-whoami` 由 404 变 403
   （403 = 面存在但拒绝了非服务令牌），启动日志有 `service OBO: allow-all` 那行。
 - **门面那半个不在役**：在役 tag `sha-3660511`，其 `services/wanxing-facade/routes.js` 里
@@ -109,6 +137,14 @@
   `roll/facade-connector-identity-base53eeb89`（= 在役源 `53eeb89` + 四笔：登记、登记失败的
   HTTP 状态、匿名横幅、observer 白名单），实跑：身份 7/7、observer 16/16、web 16/16、门面
   65/66（那 1 条 `retention 2.2` 在未打这四笔的同一基线上同样红，与本次无关）。
+- **facet 那半个不在役，且它就是线上 404 的直接来源**：`fd-prod/facet` 跑
+  `law-bench/platform:sha-9ab29cd`（与平台**同一个镜像仓、不同 tag**），`BUILD-INFO.baseCommit`
+  `400b3a71`、`builtAt` **2026-11-13T16:32:08Z**；它那份 `packs-internal-routes.js` 只有 8 条
+  internal 路由、`visitor-actor` 计数 **0**。直接打 `http://10.43.71.119:3200` 复现：
+  `matters/…/open` → 401，`visitor-actor` / `connector-action` → 404 `Cannot POST …`。
+  ⇒ 这条路径要么把 facet 滚到含这两条路由的构建（同镜像仓里 `sha-0ddcecf` 那份就有），
+  要么先把 `FACET_BASE_URL` 摘掉让网关自托管——后者会把整个市场面切回网关，是另一个决定。
+
 
 ## 平台刻意不做的事
 
@@ -122,7 +158,9 @@
 ## 怎么验一次（真机）
 
 **先确认第 5 条**：门面在役版本里有登记那一半。否则两个访客都会撞上 409，读起来像身份问题
-而其实是版本问题——这一条一排除，剩下的才是身份。
+而其实是版本问题——这一条一排除，剩下的才是身份。**再确认 facet 那一条**（`FACET_BASE_URL`
+在役时线上 `/api/packs/*` 全归它）：一条 `POST /api/packs/internal/visitor-actor/probe/probe`
+在**线内**返回 404 就说明它还没滚到含这两条路由的构建，此时在网关侧怎么查都没用。
 
 一次真部署 + 两个访客就够，看三处：
 
@@ -134,3 +172,26 @@
 
 再加一条静态检查：该部署的运行时 profile 与注入行里**不得**出现原始身份标识，登录访客与
 匿名访客的 profile 必须没有身份差异。
+
+### 已经验到哪一步了（2026-11-16 线上实测，直接用服务凭证打 facet）
+
+不需要真部署就能验的那半边**已经跑过**（pack `Ut_bJMuW5KxAD83KImPmlg` / agent `reception`，
+在 facet pod 内 `Bearer $AGENT_SERVING_REGISTRY_TOKEN` 打 `127.0.0.1:3200`）：
+
+| 探针 | 结果 |
+|---|---|
+| 登记 tenant（`actor: "<sub>"`） | **200** |
+| 登记匿名（`actor: null`） | **200** |
+| 登记时不带 `actor` 键 | **400** `actor is required: a subject, or null for a visitor with no identity` |
+| `actor` 传成对象（`{sub:…}`） | **400** `actor must be null or a non-empty subject of at most 200 characters` |
+| 不存在的 pack | **404** `no such deployment` |
+| 撤销登记（DELETE + scope） | **200** |
+| 带 scope 调连接器动作（该包**没有**绑定） | **409** `binding_unwired` |
+
+**两条读法（否则会误判）**：
+- **`binding_unwired` 在身份判定之前发火**。所以「没有绑定」的包上，`actor_registration_missing`
+  根本轮不到出现——**别拿「我只看到 binding_unwired」证明身份链断了**。要观察身份四种答案，前提是
+  那个部署**真的有非 optional 绑定且已 grant 成 satisfied**（见前提 1/3）。
+- 剩下的**只有一段没验过**：有绑定时的 `executedAs` 与连接器侧租户归属，也就是下面第 1–3 步。
+  它卡在三件人的动作上（连账号 / 写带 agent 且带非 optional 绑定的包 / 有会话地部署），
+  不是代码。

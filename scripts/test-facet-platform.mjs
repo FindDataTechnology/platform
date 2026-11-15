@@ -234,6 +234,77 @@ test("2.5 facet proxy: forwards method/body with identity stamp; 502 when facet 
   }
 });
 
+// A GET that carries a body must be forwarded without it. Real `fetch` is used
+// on purpose: undici's own "Request with GET/HEAD method cannot have body" is
+// the rule under test — with the bug this returns 502 and blames the upstream,
+// so a stubbed fetchImpl would assert nothing.
+test("2.5b facet proxy: GET carrying a body is forwarded bodyless; POST body still passes", async () => {
+  const seen = [];
+  const raw = express.raw({ type: "*/*" });
+  const upstream = express();
+  upstream.all("/api/packs/internal/runners", raw, (req, res) => {
+    seen.push({ method: req.method, bytes: Buffer.isBuffer(req.body) ? req.body.length : 0 });
+    res.json({ ok: true });
+  });
+  upstream.post("/api/packs", raw, (req, res) => {
+    seen.push({ method: req.method, bytes: Buffer.isBuffer(req.body) ? req.body.length : 0 });
+    res.status(201).json({ ok: true });
+  });
+  const upstreamServer = http.createServer(upstream).listen(0);
+
+  const proxy = express();
+  registerFacetProxy(proxy, {
+    base: `http://127.0.0.1:${upstreamServer.address().port}`,
+    resolveUser: () => null,
+    token: "",
+  });
+  const proxyServer = http.createServer(proxy).listen(0);
+  const proxyBase = `http://127.0.0.1:${proxyServer.address().port}`;
+
+  // `fetch` cannot emit a GET with a body, so the client is a raw http.request —
+  // the shape curl -X GET -d 'x' produces.
+  const getWithBody = () =>
+    new Promise((resolve, reject) => {
+      const r = http.request(
+        {
+          host: "127.0.0.1",
+          port: proxyServer.address().port,
+          path: "/api/packs/internal/runners",
+          method: "GET",
+          headers: { "content-length": "7", "content-type": "text/plain" },
+        },
+        (res) => {
+          const bufs = [];
+          res.on("data", (b) => bufs.push(b));
+          res.on("end", () => resolve({ status: res.statusCode, text: Buffer.concat(bufs).toString("utf8") }));
+        },
+      );
+      r.on("error", reject);
+      r.end("ignored");
+    });
+
+  try {
+    const r = await getWithBody();
+    assert.equal(r.status, 200, `GET with a body must not turn into a proxy failure: ${r.text}`);
+
+    // Paired arm: the fix must not be "drop every body" — a POST still carries one.
+    const post = await fetch(`${proxyBase}/api/packs`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: '{"a":1}',
+    });
+    assert.equal(post.status, 201);
+
+    assert.deepEqual(seen, [
+      { method: "GET", bytes: 0 },
+      { method: "POST", bytes: 7 },
+    ]);
+  } finally {
+    await new Promise((r) => proxyServer.close(r));
+    await new Promise((r) => upstreamServer.close(r));
+  }
+});
+
 // ── S2.1 MCP catalog cards ───────────────────────────────────────────────────
 
 test("S2 mcp-catalog: 凭据声明只在声明过时随卡片出（converge-line-identity-and-keys 5.3/8.4）", async () => {
