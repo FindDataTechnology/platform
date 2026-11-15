@@ -59,5 +59,9 @@
     02:19、无 cron-store 活动），属 cell 懒启动；下次 boot 会自己补，不是缺陷。
 - [x] 6.5 回归与自证（第二片）：新用例 **9/9**；有效突变「legacy 直接跳过」⇒ 1 红、恢复即绿；
   `test-cron-*` + `test-fleet-*` + `test-user-questions*` 合计 **744/744** 绿；`--strict` valid。
-- [ ] 6.6 归档：等本分支并入主线后执行（当前修法只在 `fix/interrupted-turn-event-on-restart`
-  上，main 与在役线在 `e249cd08f` 分叉，采集线尚未回到 main）。
+- [x] 6.6 **归档（2026-11-16 00:5xZ）**：前置条件已由 content 满足——`origin/main` 的树里
+  本修四处俱在（`cron.js` 的 `sweepInterruptedTurnEvents` / `drainPendingMakeups` /
+  `PLATFORM_CRON_MAKEUP_SUPERSEDE_MIN` / `decideMakeupBeat`，`server/routes/fleets-db.js`
+  的 `hasInterruptedTurnNear`），且产线镜像 `sha-af1fcb3` 正在跑（boot 日志
+  `recorded N interrupted execution turn event(s) at boot`）。注：`b2941bbbc` 本身不在
+  main 的谱系（合流取的是等价内容的不同提交），故本条判据按**树**判、不按提交谱系判。
