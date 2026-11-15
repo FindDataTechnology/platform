@@ -555,3 +555,28 @@ test("a rejected resolution receipt is named instead of vanishing", async () => 
     dropPending(sid);
   }
 });
+
+// The THIRD silent shape (added with the 24 h measurement): a non-web ask whose
+// session has no registered collector. Nothing on this host can answer it — the
+// ask is dropped and the child parks on its own fallback — and until now only
+// DSH_DEBUG said so, so "dropped, nobody claimed it" and "delivered, rejected"
+// left the same evidence (none). One line makes them distinguishable.
+test("a non-web ask with no collector names the drop instead of vanishing", async () => {
+  const sid = "cron-unclaimed-session";
+  const askId = "a-unclaimed";
+  assert.notEqual(sid, ctx.dshSessionId, "precondition: not the web session");
+  assert.equal(ctx.webTurnSessions.has(sid), false, "precondition: not web-scoped");
+  assert.equal(ctx.sessionCollectors.get(sid), undefined, "precondition: no collector claims it");
+
+  const { lines, task } = captureConsole(async () => {
+    ctx.handleDshEvent(askNotif(sid, askId));
+    await new Promise((r) => setTimeout(r, 20));
+  });
+  await task;
+
+  const warn = lines.find(([, t]) => t.includes("unattended-ask unclaimed"));
+  assert.ok(warn, "the drop must be logged");
+  assert.ok(warn[1].includes(sid), "the line names the session");
+  assert.ok(warn[1].includes(askId), "the line names the askId");
+  assert.equal(ctx.pendingQuestionBySession.get(sid), undefined, "no pending card is held for a session nobody owns");
+});
