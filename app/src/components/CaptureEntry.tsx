@@ -15,7 +15,7 @@
 // @platform/core); this file only wires expo-audio, core http and i18n.
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import {
   RecordingPresets,
   requestRecordingPermissionsAsync,
@@ -33,6 +33,7 @@ import {
 } from "@/lib/capture-upload";
 import { createExpoRecorderAdapter, type ExpoRecorderLike } from "@/lib/recorder";
 import { runtime } from "@/lib/session";
+import { bindMeetingCapture, sendCaptureToVoiceRoom } from "@/lib/zhiyu-api";
 import { palette } from "@/components/palette";
 
 const SLICE_MS = 30_000;
@@ -83,7 +84,14 @@ function createHttpTransport(): CaptureUpload {
 
   return async (req) => {
     if (req.op === "chunk") return postChunk(req);
-    if (req.op === "create") return postJson("/api/voice/captures", { title: req.title ?? "" });
+    if (req.op === "create")
+      return postJson("/api/voice/captures", {
+        title: req.title ?? "",
+        // Spread-when-present, not `undefined`: the loose capture path's body
+        // must stay byte-identical (meeting-capture-client-wiring, 5.2).
+        ...(req.speakerMode ? { speakerMode: req.speakerMode } : {}),
+        ...(req.meetingId ? { meetingId: req.meetingId } : {}),
+      });
     if (req.op === "finish") return postJson(`/api/voice/captures/${req.captureId}/finish`, {});
     return postJson(`/api/voice/captures/${req.captureId}/abandon`, {});
   };
@@ -92,10 +100,17 @@ function createHttpTransport(): CaptureUpload {
 export function CaptureEntry({
   available,
   onActiveChange,
+  meetingId,
+  meetingRoomId,
 }: {
   available: boolean;
   /** Lets the screen mute the hold-to-talk mic while a capture owns the recorder. */
   onActiveChange?: (active: boolean) => void;
+  /** Meeting mode (meeting-capture-client-wiring, D4): this phone records ONE
+   *  person's stream for that meeting. Absent = the loose capture path. */
+  meetingId?: string;
+  /** The meeting's 智语 room — the destination offered when the take ends. */
+  meetingRoomId?: string;
 }) {
   const { t } = useTranslation();
   const audioRecorder = useAudioRecorder(RecordingPresets.LOW_QUALITY);
@@ -123,6 +138,9 @@ export function CaptureEntry({
   const [snapshot, setSnapshot] = useState<CaptureState>(() => uploader.getState());
   // Error keys, resolved through i18n at render (no CJK literals in app/src).
   const [errorKey, setErrorKey] = useState("");
+  // Meeting-mode outcome (bound / could not bind / sent to the room). Separate
+  // from errorKey: failing to bind does not fail the recording.
+  const [noticeKey, setNoticeKey] = useState("");
   const [dismissed, setDismissed] = useState(false);
 
   useEffect(() => uploader.subscribe(setSnapshot), [uploader]);
@@ -183,7 +201,34 @@ export function CaptureEntry({
     }
     running.current = false;
     onActiveChange?.(false);
-    if (seq.current > 0) await uploader.finishCapture();
+    if (seq.current > 0) {
+      await uploader.finishCapture();
+      await offerSendToMeeting();
+    }
+  }
+
+  /** Ask before publishing into the room — the same confirmation the web makes
+   *  (meeting-capture-client-wiring D3): one take, one explicit yes. */
+  async function offerSendToMeeting() {
+    if (!meetingId || !meetingRoomId) return;
+    const captureId = uploader.getState().captureId;
+    if (!captureId) return;
+    const yes = await new Promise<boolean>((resolve) => {
+      Alert.alert(t("zhiyu.meeting.sendTitle"), t("zhiyu.meeting.sendBody"), [
+        { text: t("zhiyu.meeting.sendLater"), style: "cancel", onPress: () => resolve(false) },
+        { text: t("zhiyu.meeting.send"), onPress: () => resolve(true) },
+      ]);
+    });
+    if (!yes) {
+      setNoticeKey("zhiyu.meeting.sendSkipped");
+      return;
+    }
+    try {
+      await sendCaptureToVoiceRoom(captureId, meetingRoomId);
+      setNoticeKey("zhiyu.meeting.sent");
+    } catch {
+      setNoticeKey("zhiyu.meeting.sendFailed");
+    }
   }
 
   async function start() {
@@ -197,10 +242,22 @@ export function CaptureEntry({
         setErrorKey("voiceCapture.denied");
         return;
       }
-      const created = await uploader.startCapture({ title: t("voiceCapture.title") });
+      // Meeting mode declares WHAT this stream is; the server derives WHO from
+      // the authenticated subject (D1 — the client must not name a member).
+      const created = await uploader.startCapture({
+        title: t("voiceCapture.title"),
+        ...(meetingId ? { speakerMode: "session" as const, meetingId } : {}),
+      });
       if (created.status === "error") {
         setErrorKey("voiceCapture.startFailed");
         return;
+      }
+      setNoticeKey("");
+      if (meetingId && created.captureId) {
+        // Non-blocking: a failed bind must never cost the recording (D2).
+        void bindMeetingCapture(meetingId, created.captureId)
+          .then(() => setNoticeKey("zhiyu.meeting.boundMine"))
+          .catch(() => setNoticeKey("zhiyu.meeting.bindFailed"));
       }
       running.current = true;
       seq.current = 0;
@@ -267,6 +324,14 @@ export function CaptureEntry({
         <View style={[styles.row, styles.errorRow]}>
           <Text style={styles.error} numberOfLines={2}>
             {t(errorKey)}
+          </Text>
+        </View>
+      ) : null}
+
+      {noticeKey ? (
+        <View style={styles.row}>
+          <Text style={styles.progress} numberOfLines={2}>
+            {t(noticeKey)}
           </Text>
         </View>
       ) : null}

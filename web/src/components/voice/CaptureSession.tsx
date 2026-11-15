@@ -46,6 +46,7 @@ import type { StatusKind } from "@/lib/statusTokens";
 import {
   CaptureRequestError,
   abandonCapture,
+  bindMeetingCapture,
   correctCapture,
   createCapture,
   fetchCaptureVoiceStatus,
@@ -68,6 +69,14 @@ const SLICE_MS = 30_000;
 interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Set when this session records ONE person's stream for a meeting
+   *  (openspec: meeting-capture-client-wiring, D4). The panel that opened it
+   *  passes the meeting it belongs to; absent = the loose capture path, which
+   *  must behave exactly as before. */
+  meetingId?: string;
+  /** The meeting's 智语 room (`zy_…`), used to prefill the send-to-room step.
+   *  Prefill only — joining still needs the explicit confirmation (D3). */
+  meetingRoomId?: string;
 }
 
 /** Audio container preference, mirroring the composer lane's adapter. */
@@ -107,7 +116,7 @@ function pillKind(status: ChunkStatus): StatusKind {
   return "waiting";
 }
 
-export function CaptureSession({ open, onOpenChange }: Props) {
+export function CaptureSession({ open, onOpenChange, meetingId, meetingRoomId }: Props) {
   const { t, i18n } = useTranslation();
 
   const [voice, setVoice] = useState<CaptureVoiceStatus | null>(null);
@@ -131,7 +140,7 @@ export function CaptureSession({ open, onOpenChange }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [micError, setMicError] = useState<string | null>(null);
-  const [roomId, setRoomId] = useState("");
+  const [roomId, setRoomId] = useState(meetingRoomId ?? "");
   const [roomOpen, setRoomOpen] = useState(false);
   const [abandonOpen, setAbandonOpen] = useState(false);
   const [elapsedMs, setElapsedMs] = useState(0);
@@ -326,6 +335,19 @@ export function CaptureSession({ open, onOpenChange }: Props) {
     if (recordingRef.current) startSlice();
   };
 
+  const bindToMeeting = async (captureId: string) => {
+    if (!meetingId) return;
+    try {
+      await bindMeetingCapture(meetingId, captureId);
+      setNotice(t("zhiyu.meeting.boundMine"));
+    } catch {
+      // 409 not_joined / transport: the stream keeps recording. Saying so is
+      // the point — a silently unbound stream is the failure this lane exists
+      // to prevent, so the user gets a retryable line instead of silence.
+      setNotice(t("zhiyu.meeting.bindFailed"));
+    }
+  };
+
   const start = async () => {
     if (starting || recording) return;
     if (capture && capture.status === "recording" && !finished) return;
@@ -343,8 +365,11 @@ export function CaptureSession({ open, onOpenChange }: Props) {
       // Permission comes FIRST: a denied microphone must not leave an empty
       // capture row on the server.
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      // Declare WHAT this stream is, not WHO speaks: the server derives the
+      // owner from the authenticated subject (meeting-capture-client-wiring D1).
       const created = await createCapture({
         title: t("voiceCapture.defaultTitle", { time: new Date().toLocaleString(i18n.language) }),
+        ...(meetingId ? { speakerMode: "session" as const, meetingId } : {}),
       });
       captureIdRef.current = created.id;
       setCapture(created);
@@ -353,7 +378,7 @@ export function CaptureSession({ open, onOpenChange }: Props) {
       setSegments([]);
       setDraft("");
       setFinished(false);
-      setRoomId("");
+      setRoomId(meetingRoomId ?? "");
       streamRef.current = stream;
       discardRef.current = false;
       startedAtRef.current = Date.now();
@@ -363,6 +388,9 @@ export function CaptureSession({ open, onOpenChange }: Props) {
       recordingRef.current = true;
       setRecording(true);
       startSlice();
+      // Bind AFTER the mic is live: a bind failure must never cost the
+      // recording, and an unbound stream dispatches to nobody (D2).
+      if (meetingId) void bindToMeeting(created.id);
     } catch (err) {
       stream?.getTracks().forEach((track) => {
         track.stop();

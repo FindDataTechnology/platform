@@ -19,6 +19,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ZhiyuRoomClient } from "@platform/core";
 import { MeetingPanel } from "@/components/zhiyu/MeetingPanel";
+import { CaptureSession } from "@/components/voice/CaptureSession";
 import { createEventSourceTransport, type EventSourceLike } from "@/lib/zhiyu-room-transport";
 
 interface MemberRow {
@@ -114,6 +115,10 @@ export function ZhiyuRoomPage() {
   const navigate = useNavigate();
   const [room, setRoom] = useState<RoomDetail | null>(null);
   const [streamOpen, setStreamOpen] = useState(false);
+  // Which meeting the capture lane was opened for (meeting-capture-client-wiring
+  // D4): null = closed. Both fields travel together, so the lane never starts a
+  // session that belongs to no meeting.
+  const [recordCtx, setRecordCtx] = useState<{ meetingId: string; roomId: string } | null>(null);
   const [endOpen, setEndOpen] = useState(false);
   const [members, setMembers] = useState<MemberRow[]>([]);
   const [myMemberId, setMyMemberId] = useState<string | null>(null);
@@ -724,7 +729,23 @@ export function ZhiyuRoomPage() {
           <div ref={bottomRef} />
         </div>
 
-        <MeetingPanel roomId={roomId} onError={(m) => setError(m)} />
+        <MeetingPanel
+          roomId={roomId}
+          onError={(m) => setError(m)}
+          onRecordMine={(ctx) => setRecordCtx(ctx)}
+        />
+
+        {/* Meeting mode of the capture lane (meeting-capture-client-wiring, D4):
+            the panel gives the entry, the lane still owns recording, slicing and
+            retry. Keyed by meeting so a second meeting starts a fresh session. */}
+        <CaptureSession
+          open={recordCtx !== null}
+          onOpenChange={(o) => {
+            if (!o) setRecordCtx(null);
+          }}
+          meetingId={recordCtx?.meetingId}
+          meetingRoomId={recordCtx?.roomId}
+        />
 
         {privateOpen && (
           <div className="border-t bg-muted/30 px-4 py-3" data-testid="zhiyu-private-panel">

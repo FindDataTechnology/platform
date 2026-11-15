@@ -156,6 +156,26 @@
     "writeText": "Turn these bullets into a concise weekly report:\n- Point one\n- Point two"
   },
   "zhiyu": {
+    "meeting": {
+      "open": "Start meeting",
+      "join": "Join",
+      "end": "End",
+      "participants": "{{count}} in the room",
+      "delivered": "{{count}} delivered",
+      "awaiting": "{{count}} awaiting confirmation",
+      "orderArrival": "Arrival order (not a strict timeline)",
+      "recordMine": "Record my stream",
+      "recordMineBound": "Stream bound · keep recording",
+      "boundMine": "Bound to this meeting",
+      "bindFailed": "Recording started, but this stream could not be bound to the meeting (it will not be dispatched to anyone)",
+      "sendTitle": "Send to this meeting",
+      "sendBody": "Send this recording into the meeting room?",
+      "send": "Send",
+      "sendLater": "Not now",
+      "sendSkipped": "Kept the recording; nothing was sent to the room",
+      "sent": "Sent into this meeting",
+      "sendFailed": "Could not send it to the meeting room — you can send it from the web"
+    },
     "untitled": "Untitled space",
     "active": "Active",
     "ended": "Ended",

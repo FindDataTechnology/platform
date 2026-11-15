@@ -33,6 +33,11 @@ export interface CaptureUploadRequest {
   op: "create" | "chunk" | "finish" | "abandon";
   captureId?: string;
   title?: string;
+  /** WHAT this stream is, never WHO speaks (meeting-capture-client-wiring D1).
+   *  Omitted = the server default `"shared"`; the transport adds no key then. */
+  speakerMode?: "shared" | "session";
+  /** The meeting this stream belongs to; omitted on the loose capture path. */
+  meetingId?: string;
   seq?: number;
   startMs?: number;
   durationMs?: number;
@@ -105,7 +110,12 @@ export interface CaptureUploader {
   getState(): CaptureState;
   subscribe(listener: (state: CaptureState) => void): () => void;
   /** Create the server capture; `totalMs` pre-plans the slices (stub tests). */
-  startCapture(options?: { title?: string; totalMs?: number }): Promise<CaptureState>;
+  startCapture(options?: {
+    title?: string;
+    totalMs?: number;
+    speakerMode?: "shared" | "session";
+    meetingId?: string;
+  }): Promise<CaptureState>;
   uploadSlice(seq: number, startMs: number, durationMs: number, filePath: string): Promise<SliceResult>;
   /** Re-send every retryable slice in seq order; returns the seqs re-sent. */
   retryPending(): Promise<number[]>;
@@ -243,13 +253,23 @@ export function createCaptureUploader(deps: CaptureUploadDeps): CaptureUploader 
     return { seq, ok: false, code };
   }
 
-  async function startCapture(options?: { title?: string; totalMs?: number }): Promise<CaptureState> {
+  async function startCapture(options?: {
+    title?: string;
+    totalMs?: number;
+    speakerMode?: "shared" | "session";
+    meetingId?: string;
+  }): Promise<CaptureState> {
     files.clear();
     state = emptyState();
     const title = options?.title ?? "";
     let res: CaptureUploadResponse;
+    // Only attach the meeting fields when the caller asked for a session
+    // stream: adding them unconditionally would change the loose path's body.
+    const createReq: CaptureUploadRequest = { op: "create", title };
+    if (options?.speakerMode) createReq.speakerMode = options.speakerMode;
+    if (options?.meetingId) createReq.meetingId = options.meetingId;
     try {
-      res = await deps.upload({ op: "create", title });
+      res = await deps.upload(createReq);
     } catch (err) {
       publish({ status: "error", error: errorText(err) });
       return state;

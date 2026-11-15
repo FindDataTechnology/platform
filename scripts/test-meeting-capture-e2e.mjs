@@ -32,6 +32,12 @@ process.env.LLM_PROVIDERS_STORE = path.join(root, "llm-providers.json");
 // release worktree, one `git add -A` away from shipping a wrong owner.
 process.env.PLATFORM_DATA_DIR = path.join(root, "data");
 fs.writeFileSync(process.env.LLM_PROVIDERS_STORE, JSON.stringify({ providers: [] }));
+// 5.4 drives the REAL `POST /api/voice/captures` with the body the two mobile
+// clients now send; that route refuses when no voice credential resolves
+// (voiceUnavailable ⇒ 503). A deployment-level key is all it needs — this file
+// never calls the ASR upstream (the transcript is written straight into the
+// capture store), so no stub transcription server is required.
+process.env.LLM_API_KEY = ["sk-e2e", "meeting"].join("-");
 
 const SECRET = "meeting-e2e-secret";
 const OWNER = "owner@corp.test";
@@ -185,7 +191,11 @@ test("3.3 the platform carries meetingId across the hop, and a standalone payloa
 });
 
 // ── B. 4.1 / 4.2 / 6.1 a real meeting, real routing ─────────────────────────
-async function bootRealGateway() {
+// `resolveUser` stays null by default: the pre-existing cases reach the gateway
+// through the machine face (the shared secret), exactly as production does.
+// 5.4 is the one case that needs a USER identity at the gateway, because the
+// bind is a user endpoint — it passes a resolver in.
+async function bootRealGateway({ resolveUser = () => null } = {}) {
   const dataRoot = fs.mkdtempSync(path.join(os.tmpdir(), "meeting-gw-"));
   const woken = [];
   const settles = [];
@@ -193,7 +203,7 @@ async function bootRealGateway() {
   gwApp.use(express.json());
   const zhiyu = registerZhiyuRoutes(gwApp, {
     dataRoot,
-    resolveUser: () => null,
+    resolveUser,
     rejectUnauthenticated: (_req, res) => res.status(401).json({ error: "auth" }),
     env: process.env,
     secret: SECRET,
@@ -222,8 +232,81 @@ async function bootRealGateway() {
   store.meetingJoin({ meetingId: meeting.id, member: { id: theirs.id, ref: OTHER } });
 
   const p = await listen(platformApp());
-  return { store, room, meeting, mine, theirs, woken, settles, platform: p };
+  return { store, room, meeting, mine, theirs, woken, settles, gateway: gw, platform: p };
 }
+
+// ── 5.4 the client's own shape, end to end ─────────────────────────────────
+//
+// Why this case exists: every case above creates the capture by calling the
+// platform store directly (`makeCapture`), which BORROWS an identity the product
+// never had. That is precisely how the meeting lane could look "complete on the
+// server" while the real-device acceptance could never pass: no client ever
+// created a capture in the meeting shape, so nothing could be attributed.
+//
+// This case drives the bytes a phone actually sends, in order:
+//   1. POST /api/voice/captures  { title, speakerMode, meetingId }   ← the transport
+//   2. POST /api/zhiyu/meetings/:id/capture { captureId }            ← the bind
+//   3. finish the capture (the phone's upload already happened)
+//   4. POST /api/voice/captures/:id/zhiyu-room { roomId, confirm }   ← into the room
+// and it must end as ONE room row naming me, waking only my seat.
+function finishWithText(captureId, text) {
+  const handle = db.getDb();
+  captureStore.insertChunk(handle, {
+    captureId,
+    seq: 0,
+    startMs: 0,
+    durationMs: 3000,
+    buffer: Buffer.from("a"),
+    mime: "audio/webm",
+  });
+  captureStore.beginChunk(handle, { captureId, seq: 0 });
+  captureStore.finishChunk(handle, { captureId, seq: 0, ok: true, text, segments: null });
+  captureStore.finishCapture(handle, { id: captureId, owner: OWNER });
+}
+
+test("5.4 客户端形状：create(会议字段) → bind → 结束 → 入房，一条消息且只叫醒我的席位", async () => {
+  const t = await bootRealGateway({
+    resolveUser: (req) =>
+      req.headers["x-forwarded-email"] ? { email: String(req.headers["x-forwarded-email"]), groups: [] } : null,
+  });
+
+  // 1. Exactly what miniapp/app `capture-upload.ts` + `CaptureEntry.tsx` send.
+  const created = await call(t.platform.base, "POST", "/api/voice/captures", {
+    headers: AS_OWNER,
+    body: { title: "会议记录", speakerMode: "session", meetingId: t.meeting.id },
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  assert.equal(created.body.capture.speakerMode, "session", "会议模式必须真的落到采集行上");
+  assert.equal(created.body.capture.meetingId, t.meeting.id, "会议标识必须真的落到采集行上");
+  const capId = created.body.capture.id;
+
+  // 2. The binding the client makes right after create. Without it the stream has
+  //    a meeting but no owner, and the room hop would land in 待确认.
+  const bound = await call(t.gateway.base, "POST", `/api/zhiyu/meetings/${t.meeting.id}/capture`, {
+    headers: AS_OWNER,
+    body: { captureId: capId },
+  });
+  assert.equal(bound.status, 200, JSON.stringify(bound.body));
+  assert.equal(bound.body.participant.captureId, capId, "读面能把这一路指到本人");
+
+  // 3. The phone finished recording (its upload is not what this file proves).
+  finishWithText(capId, "我这边补充两点");
+
+  // 4. Publishing into the meeting's room, behind the same explicit confirm the
+  //    product uses (a client never auto-publishes).
+  const out = await call(t.platform.base, "POST", `/api/voice/captures/${capId}/zhiyu-room`, {
+    headers: AS_OWNER,
+    body: { roomId: t.room.id, confirm: true },
+  });
+  assert.equal(out.status, 200, JSON.stringify(out.body));
+  assert.equal(out.body.delivered[0].decision.basis, "attribution", "按归属派发，不落待确认");
+  assert.deepEqual(t.woken.map((w) => w.id), [t.mine.id], "只叫醒我自己的席位，不连带同事");
+
+  const rows = t.store.messagesAfter(t.room.id, 0, { limit: 100 }).filter((m) => m.kind === "human");
+  assert.equal(rows.length, 1, "一路一条，不多不少");
+  assert.equal(rows[0].meta?.meetingId, t.meeting.id);
+  assert.equal(rows[0].meta?.capture?.declaredMemberId, OWNER, "这条消息指的就是我");
+});
 
 test("6.1 两人各一路 → 两条消息、各派各的人；未署名的一路落待确认且不连带", async () => {
   const t = await bootRealGateway();

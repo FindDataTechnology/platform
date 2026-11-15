@@ -294,6 +294,12 @@ export function attachWorkerPool(ctx, { spawnBridge = null, idleReapMs = IDLE_RE
         // bridge: cancelling the primary would leave the round running (and the
         // slot blocked on `await bridge.prompt`) until it burned the full budget.
         cancelSession: (sid) => worker.bridge.cancelSession?.(sid),
+        // Same rule for a user-questions ask: it is pending inside THIS child,
+        // so it must be cancelled through this child's bridge. The default
+        // (ctx.dshBridge) silently no-ops here — `accepted:false`, nobody
+        // waiting on that askId — which is how nine worker-carried rounds
+        // burned their full 480s soft stop on 2026-11-14.
+        answerQuestion: (payload) => worker.bridge.answerUserQuestion?.(payload),
       },
     );
     let result;

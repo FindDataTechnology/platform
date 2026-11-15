@@ -3943,7 +3943,18 @@
       "streamAbandoned": "已放弃",
       "joined": "已加入这一路",
       "running": "进行中（{{by}} 发起）"
-    }
+    ,
+      "recordMine": "记录我这一路",
+      "recordMineBound": "本路已绑定 · 继续记录",
+      "boundMine": "已绑定到本场会议",
+      "bindFailed": "已开始录音，但没能绑定到本场会议（这段不会派发给任何人）",
+      "sendTitle": "送入本场会议",
+      "sendBody": "把这段录音送进会议房间？",
+      "send": "送入",
+      "sendLater": "先不送",
+      "sendSkipped": "已保留录音，未送入会议房间",
+      "sent": "已送入本场会议",
+      "sendFailed": "没能送入会议房间，可在 web 侧手动送入"}
   },
   "plugins": {
     "title": "插件",

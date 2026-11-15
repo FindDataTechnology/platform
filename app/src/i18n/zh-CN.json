@@ -156,6 +156,26 @@
     "writeText": "帮我把下面的要点整理成一份简洁的周报：\n- 要点一\n- 要点二"
   },
   "zhiyu": {
+    "meeting": {
+      "open": "发起会议",
+      "join": "加入",
+      "end": "结束",
+      "participants": "{{count}} 人在场",
+      "delivered": "已入房 {{count}} 条",
+      "awaiting": "{{count}} 条待确认",
+      "orderArrival": "按到达顺序（非严格时间序）",
+      "recordMine": "记录我这一路",
+      "recordMineBound": "本路已绑定 · 继续记录",
+      "boundMine": "已绑定到本场会议",
+      "bindFailed": "已开始录音，但没能绑定到本场会议（这段不会派发给任何人）",
+      "sendTitle": "送入本场会议",
+      "sendBody": "把这段录音送进会议房间？",
+      "send": "送入",
+      "sendLater": "先不送",
+      "sendSkipped": "已保留录音，未送入会议房间",
+      "sent": "已送入本场会议",
+      "sendFailed": "没能送入会议房间，可在 web 侧手动送入"
+    },
     "untitled": "未命名空间",
     "active": "进行中",
     "ended": "已结束",

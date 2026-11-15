@@ -3943,7 +3943,18 @@
       "streamAbandoned": "Abandonné",
       "joined": "Vous avez rejoint votre flux",
       "running": "En cours (ouverte par {{by}})"
-    }
+    ,
+      "recordMine": "Enregistrer ma piste",
+      "recordMineBound": "Piste liée · continuer l’enregistrement",
+      "boundMine": "Lié à cette réunion",
+      "bindFailed": "L’enregistrement a démarré, mais cette piste n’a pas pu être liée à la réunion (elle ne sera transmise à personne)",
+      "sendTitle": "Envoyer à cette réunion",
+      "sendBody": "Envoyer cet enregistrement dans la salle de réunion ?",
+      "send": "Envoyer",
+      "sendLater": "Pas maintenant",
+      "sendSkipped": "Enregistrement conservé ; rien n’a été envoyé à la salle",
+      "sent": "Envoyé dans cette réunion",
+      "sendFailed": "Envoi vers la salle impossible ; vous pouvez l’envoyer depuis le web"}
   },
   "plugins": {
     "title": "Extensions",
