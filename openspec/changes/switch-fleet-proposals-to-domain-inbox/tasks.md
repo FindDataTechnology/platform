@@ -92,4 +92,24 @@
       提交→确认，而上游建模腿现在空批（wire-customer 凭据 stale，见
       add-bench-ops-tools 3.2 的同一人工前置）——草案出来了这两条就能当场跑。
 - [ ] 5.2 一轮真跑两侧对照：知验台域提案箱 +N 且控制台可见；柏讯队列本体类 +0（与 1.2 基线比）
+      **2026-11-15 两侧都实测，只差「登录后看一眼」那一半**：
+      · **柏讯侧（对照成立）**：`wire_platform.domain_action_instances` 共 **11** 条、
+        **全部 `executed`**、`created_at` 无新增 —— 与 1.2 基线（11 条、全 executed、零 pending）
+        **逐位相同**，切换后七天里没有任何本体类动作写回柏讯。
+      · **知验台侧（+N 成立）**：legal 域提案箱 `submitted_at >= 2026-11-08` 共 **95** 条
+        （全库 legal：6 pending / 35 confirmed / 41 rejected；gov 另有 5/2）。其中
+        **#97 来自真舰队** `fleet:fleet_1793422472811_i28xac/acceptance-probe-20261115`
+        （`kind=clause`、`submitter_verdict=ok`、pending）——这是第一份由**真实在册舰队**经机器面
+        提交的草案（#95/#96 的 source 是那支幽灵舰队）。
+      · **剩下的一半是同一动作**：`控制台可见` 需要一个登录会话，而它恰好与 5.3 的那一跳
+        是同一个界面（负责人在 `/d/legal/inbox` 打开时，会看见这 6 条 pending，其中就有 #97）。
+        所以这两条现在**同生同灭**，不必再单独去验 UI。
 - [ ] 5.3 真确认一跳：域负责人在 `/d/{key}/inbox` 确认一条舰队草案 → `knowledge_units` 出现该键 + `authoring_events` 一行（复用 C5 验收 §5.3 的判据）
+      **形态已经跑通过一次，但操作者身份不对**：`#96`（幽灵舰队的 `concept/国债`）已被确认，
+      产生 `knowledge_units` **#7576**（concept/legal/国债，2026-11-14T12:59:21Z）与
+      `authoring_events` **#9054**（`concept/国债/create`，`via=authoring`），两处判据都成立；
+      但 `domain_proposals.decided_by = "fleet:probe"`、`authoring_events.operator = "fleet:probe"`
+      —— 那是探针身份，不是域负责人的内容决定，所以**不算 5.3 通过**（这正是本 change 当初
+      把确认留给人的原因：确认＝把内容写进对外发布的图谱）。
+      现在等着被确认的是 **#97**（真舰队、`clause`、pending）：负责人确认它一次，5.3 与 5.2 的
+      后半句一起落地，且单元行的 operator 会是一张真身份。

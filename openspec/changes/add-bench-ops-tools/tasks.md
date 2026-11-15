@@ -39,7 +39,12 @@
       `fleet_1793422472811_i28xac` 的 bench 凭据种子已落库（恰一支持有者 `sole`）、
       在役镜像 sha-c8af0e8（含 62ea36d75）已在产、共享补丁 `mcp.patch.yml` 已带
       `BENCH_FLEET_REF: fleet_1793422472811_i28xac`——工具面随下一次成员补丁组合出现，
-      派单链上的提案员工具不再是缺席态。取数面（wire-customer 凭据）仍是人工前置：
+      派单链上的提案员工具不再是缺席态。
+      **2026-11-15 晚订正：上半句对，下半句（「工具面随下一次成员补丁组合出现」）是错的。**
+      凭据那一半确实闭合了（种子落库、sole 持有者、共享补丁带 `BENCH_FLEET_REF`）；但
+      **`bench-ops` 这个 server 在部署的 `mcp.json`（14 个）与任何补丁里都不存在**（`grep -c`
+      = 0），成员补丁只按声明的 server 做 insert ⇒ 它不会「随下一次组合」自己长出来。
+      真正的启用＝pack 级授予（或部署 `mcp.json` 加一条，代价见 §5.2 的说明）。详见 §5.2 末段。取数面（wire-customer 凭据）仍是人工前置：
       `check-bench-fleet-lane` R2 继续点名，重授权后自动转绿。
       **2026-11-14 查实：拦路的不是「在不在派单」，是「一枚凭据服务几个舰队」。** 生产 `platform.yaml`
       的 mcp 行若照 `bench-proposal` 的写法加 `BENCH_FLEET_TOKEN`，它是**平台进程级**环境变量
@@ -147,6 +152,30 @@
       （`company` 会被确认那一步拒），而确认＝把内容写进对外发布的图谱（`fd-wire` 会拉），
       那是人的内容决定、不是接线验证，故留给负责人：确认 #96（键 `国债`，已存在，确认后仍 1 行、
       不新增内容）即得单元行；#95 是我用错 kind 留下的草稿，请拒绝。
+      **2026-11-15 复查：四份证据现在都在，但逐腿看身份，只有一条腿是「真舰队」跑的。**
+      · 工单行 `authoring_tasks`：**#3、#4 都指向幽灵** `fleet_1794335712751_wfa3ww`
+        （#3 created 11-14 12:07Z、#4 13:34Z，均 done）。**这不是配置里的默认值**——
+        `src/bench/dispatch.py` 的 `dispatch()` 把 `assignee_kind`/`assignee_ref` 当**调用方参数**
+        （`plan()` 只是回显），没有一处兜底到某个 fleet id ⇒ 幽灵指单是 11-14 那两次人工调用的
+        入参，不是「配错了」；下一次派单只要传 `fleet_1793422472811_i28xac` 就落到真舰队。
+        记这一条是为了免得下一个人去仓里找一个并不存在的默认值。
+      · 运行行 `domain_agent_runs` #18：`runner_ref=fleet:…/post_acceptance#1`，同样出自幽灵那次对跑。
+      · 提案行：**#97 是第一条真舰队的机器面草案**——`source=fleet:fleet_1793422472811_i28xac/
+        acceptance-probe-20261115`、`kind=clause`、`submitter_verdict=ok`、state=pending
+        （11-14 21:22Z）。#95/#96 的 source 仍是幽灵 ⇒ 提案腿已经在真身份下走通。
+      · 单元行：`knowledge_units` **#7576**（concept/legal/国债，11-14T12:59:21Z）＋
+        `authoring_events` **#9054**（`concept/国债/create`）—— 由 #96 确认产生。**但 operator 是
+        `fleet:probe`**，即探针身份而非域负责人；判据形态成立、身份不成立（与 5.3 同一条纪律）。
+      **取证过程里发现的一个真缺口（决定 5.2 还不能关）**：`bench-ops` 这个 MCP server
+      **根本不在活舰队的能力面里**——部署的 `mcp.json` 只有 14 个 server（connector、facet-market、
+      paper-trading、wire-ops、lex-ops、wanxing-ops、fd-erp-ledger-mcp、actions、fleet、
+      fleet-architect、bench-proposal、library、cron、delegation，**无 bench-ops**），该 cell 的
+      共享补丁与成员补丁里 `bench-ops` 出现 **0** 次。⇒ 认领/回填/报送四条工具对任何成员都不可达，
+      §5.2 里的 claim→complete→run 只能在「有人手工调 HTTP」的意义上成立。
+      启用路线只有两条，且**都不该由我单方面做**：①**pack 级授予**（该舰队模板发一个新版本，
+      与 §3.2「工具面是能力授予」一致，但改的是市场上的包版本）；② 部署 `mcp.json` 加一条
+      （会把四个恒 403 的工具塞进全部 63 支舰队的工具列表，属污染，不建议）。
+      ⇒ 5.2 剩余条件收窄成一句：**在 ①落地之后，用真舰队身份跑一次 claim→complete→report**。
 
 ## 6. 闭环空转的判据（2026-11-15 补，属 5.2 那条根因）
 
