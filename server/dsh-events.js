@@ -474,6 +474,16 @@ export function attachDshEvents(ctx) {
       if (collector) {
         try { collector(notif); }
         catch (e) { console.error(`[dsh] session collector ${notifSid} failed: ${e.message}`); }
+      } else if (method === "userQuestion/ask") {
+        // An ask nobody claims has no answerer on this host: every bridge that
+        // could answer it is keyed to a child we cannot name from here, so the
+        // ask is dropped and the child parks until its own fallback. Silent
+        // until now (DSH_DEBUG only), which is why the one post-fix 900 s park
+        // (2026-11-15T02:59:45Z, cell 2b043ce) could not be attributed: this
+        // shape and "the cancel was rejected" left no distinguishing line.
+        console.warn(
+          `[dsh] unattended-ask unclaimed: session=${notifSid} askId=${notif.params?.askId ?? "?"} — no collector, not web-scoped`,
+        );
       } else if (process.env.DSH_DEBUG) {
         console.debug("[dsh] notification for unclaimed session:", notifSid, notif.method);
       }
