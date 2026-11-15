@@ -16,12 +16,15 @@ import path from "node:path";
 import os from "node:os";
 import fs from "node:fs";
 import schedule from "node-schedule";
-import * as engine from "../task-engine.js";
 
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "cron-maxruns-"));
 process.env.CRON_STORAGE_PATH = tmpRoot;
 process.env.DB_PATH = path.join(tmpRoot, "app.db");
 
+// 必须**在设好 env 之后**动态导入：`JOBS_FILE` 在 task-engine 模块求值时就由
+// CRON_STORAGE_PATH 定死，静态 import 会被提升到前面，于是 store 落成 CWD 下的
+// `cron-store/jobs.json` —— 测试写进仓库工作树、还与其它用例共用同一份 store。
+const engine = await import("../task-engine.js");
 const cron = await import("../cron.js");
 
 test.after(async () => {
