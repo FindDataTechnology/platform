@@ -169,13 +169,21 @@ const manager = new ChildManager({
 // to the model as "this pack has no fleet tools" — the silent failure this
 // change exists to remove) and leaves a status file that can be judged.
 if (config.fleetBridgeUrl && config.fleetBridgeToken) {
-  const { startRunnerFleetBridge } = await import("./fleet-bridge.js");
+  const { startRunnerFleetBridge, scheduleRunnerFleetBridgeRecovery } = await import("./fleet-bridge.js");
   manager.fleetBridge = await startRunnerFleetBridge({
     url: config.fleetBridgeUrl,
     token: config.fleetBridgeToken,
     homeRoot: config.homeRoot,
     log: console,
   });
+  // The boot probe races the platform rollout window (measured live three
+  // times: the pod boots inside the roll, the probe fails, the bridge stays
+  // off for the pod's whole life). Retry in the background; the first success
+  // flips the handle in place and the next composed home picks the rows up
+  // with no restart.
+  if (!manager.fleetBridge?.origin) {
+    scheduleRunnerFleetBridgeRecovery(manager.fleetBridge, { homeRoot: config.homeRoot, log: console });
+  }
 }
 
 // Fleet observability (add-fleet-event-backbone 3.1): direct-post reporter +

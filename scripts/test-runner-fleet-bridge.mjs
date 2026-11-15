@@ -38,7 +38,7 @@ const { createFleetRoutes } = await import("../server/routes/fleets.js");
 const { registerFleetArchitectRoutes } = await import("../server/fleet-architect.js");
 const { registerAuth, runnerFleetGate, FLEET_BRIDGE_PATHS } = await import("../server/auth.js");
 const { fleetBridgeMcpRows, FLEET_BRIDGE_SERVERS } = await import("../agent-runner/fleet-bridge-rows.js");
-const { startRunnerFleetBridge, probeRunnerFleetBridge, fleetBridgeStatusPath } = await import("../agent-runner/fleet-bridge.js");
+const { startRunnerFleetBridge, probeRunnerFleetBridge, fleetBridgeStatusPath, scheduleRunnerFleetBridgeRecovery } = await import("../agent-runner/fleet-bridge.js");
 
 await initDb();
 await chatHistory.initChatHistory();
@@ -457,6 +457,74 @@ test("boot: a failing probe yields NO origin and a judgeable status", async () =
   assert.equal(out.status.state, "missing");
   assert.match(out.status.reason, /401/);
   assert.equal(JSON.parse(fs.readFileSync(fleetBridgeStatusPath(home), "utf8")).state, "missing");
+});
+
+// Recovery: the boot probe raced the platform rollout three times in one day
+// (2026-11-14/15) and the pod stayed `missing` for its whole life. The
+// scheduler retries and flips the handle in place — rows are composed per
+// spawn, so the next home gets the bridge with no restart.
+test("recovery: a failed boot probe retried until the door answers, then flips in place", async () => {
+  const home = fs.mkdtempSync(path.join(tmpRoot, "home-recover-"));
+  let calls = 0;
+  const out = await startRunnerFleetBridge({
+    url: "http://gateway.invalid",
+    token: "t",
+    homeRoot: home,
+    log: { log() {}, warn() {} },
+    fetchImpl: async () => {
+      calls += 1;
+      if (calls === 1) {
+        return { ok: false, status: 400, json: async () => ({ error: "other" }) };
+      }
+      // 400 owner-required = the door is alive (the 4.5 probe contract).
+      return { ok: false, status: 400, json: async () => ({ error: "x-fleet-owner is required" }) };
+    },
+  });
+  assert.equal(out.origin, null, "boot probe failed ⇒ no rows yet");
+  assert.equal(out.url, "http://gateway.invalid", "the handle must carry what recovery needs");
+  assert.equal(out.token, "t");
+
+  // Deterministic timers: drive ticks manually.
+  const ticks = [];
+  const timer = scheduleRunnerFleetBridgeRecovery(out, {
+    homeRoot: home,
+    log: { log() {}, warn() {} },
+    maxAttempts: 5,
+    // No real satellites: the scheduler's job is decide→flip, and a live host
+    // would leave child processes holding this file's event loop.
+    attachImpl: async () => {
+      const status = { url: out.url, state: "ok", origin: "http://127.0.0.1:9" };
+      fs.writeFileSync(fleetBridgeStatusPath(home), `${JSON.stringify(status)}\n`);
+      return { origin: status.origin, base: `${out.url}/api/runner-fleet`, host: null, status };
+    },
+    setIntervalImpl: (fn) => { ticks.push(fn); return { unref() {} }; },
+    clearIntervalImpl: () => {},
+  });
+  assert.ok(timer, "a failed boot must arm recovery");
+  assert.equal(ticks.length, 1);
+  await ticks[0]();
+  assert.ok(out.origin, "first retry: the door answered ⇒ origin appears (boot consumed attempt #1)");
+  assert.ok(out.base?.endsWith("/api/runner-fleet"), "the flipped handle must carry the gateway mount for the rows");
+  const disk = JSON.parse(fs.readFileSync(fleetBridgeStatusPath(home), "utf8"));
+  assert.equal(disk.state, "ok", "the status file must flip too — a judge reads the file, not the process");
+});
+
+test("recovery: index.js wires the scheduler when the boot probe left no origin", () => {
+  // Source-level like the composition-site pin: the function being correct is
+  // worthless if nobody calls it — that is exactly the shape we shipped once
+  // (probe fails, bridge stays off, nothing retries).
+  const src = fs.readFileSync(new URL("../agent-runner/index.js", import.meta.url), "utf8");
+  assert.match(src, /scheduleRunnerFleetBridgeRecovery\(manager\.fleetBridge/, "boot must arm recovery on the manager's handle");
+  assert.match(src, /if \(!manager\.fleetBridge\?\.origin\)/, "only when the probe left no origin (an ok pod must not poll)");
+});
+
+test("recovery: an env-absence bridge must NOT turn itself on", () => {
+  // `off` is a configuration decision; silently enabling it would be the
+  // opposite of the failure-visibility this change exists for.
+  const timer = scheduleRunnerFleetBridgeRecovery({ origin: null, url: null, token: null });
+  assert.equal(timer, null, "no url/token ⇒ nothing to recover");
+  const timer2 = scheduleRunnerFleetBridgeRecovery({ origin: "http://127.0.0.1:1", url: "u", token: "t" });
+  assert.equal(timer2, null, "already ok ⇒ no timer");
 });
 
 // ── 接线层：header → 主机注入 → 子进程 → 平台 HTTP（三跳实测） ───────────────
