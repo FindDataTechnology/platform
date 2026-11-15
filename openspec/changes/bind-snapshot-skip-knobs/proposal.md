@@ -45,7 +45,9 @@ a switch**.
    **sets** (workflow `env:` blocks and `spawnSync(… env: {…})` in scripts) must be a name
    the exporter **reads**. It prints the read-set and the set-sites so the mapping is
    readable in the log, and it fails when it can see no population at all (a guard that
-   scanned nothing is not a pass).
+   scanned nothing is not a pass). Its blind spot is asserted in the self-test: setting the
+   wrong-but-valid switch — this defect — passes the static check, which is why the skip
+   line and the behavioural assertion below carry that half.
 
 ## Impact
 

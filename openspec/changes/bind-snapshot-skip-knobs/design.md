@@ -8,8 +8,21 @@ still refusing an incomplete release base. Merging them makes the coarse switch 
 one, which is how a guard becomes decorative again — the exact failure this change is about.
 
 What is added instead is a **binding check**: the set of names callers use must be a subset
-of the set of names the exporter reads. That catches the `LINE` / `LINEAGE` shape without
-constraining future switches.
+of the set of names the exporter reads. That catches typos and stale renames.
+
+**It cannot catch this particular defect, and saying it could would repeat the mistake in a
+new place.** `SNAPSHOT_SKIP_LINE_CHECK` and `SNAPSHOT_SKIP_LINEAGE_CHECK` are *both* read by
+the exporter, so a caller that set the wrong-but-valid one satisfies "sets ⊆ reads". Intent
+is not in the text. Two things cover that half instead, and both are behavioural:
+
+- the exporter prints `lineage   ⊘ 跳过：<switch>` whenever the guard is skipped, so a
+  caller that thinks it skipped the guard but did not produces a *different* log — or, as
+  happened, a hard exit 2 at 55 s;
+- `test-snapshot-build-info.mjs` asserts that line appears in the run it drives, so the
+  caller/guard pairing is pinned by behaviour rather than by name equality.
+
+The self-test carries an explicit assertion for the blind spot, so the next reader cannot
+mistake this gate for more than it is.
 
 ## D2 — The skip must print, and print *why*
 
