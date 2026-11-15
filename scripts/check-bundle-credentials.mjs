@@ -89,14 +89,36 @@ export function readDeclaration(file) {
   return { error: "unsupported extension (only .json/.yml/.yaml declarations are scanned)" };
 }
 
+/** Extensions this gate knows how to parse. Anything else is not a declaration. */
+const DECLARATION_EXTENSIONS = new Set([".json", ".yml", ".yaml"]);
+
+/**
+ * Every declaration directly under `dir`. Enumerated rather than listed: the
+ * template directory is where deployment-owned composition layers live, and a
+ * hardcoded name list only covers the layers that existed when it was written.
+ * `standard.agent.cordis.yml` — the file EVERY generated preset composes from,
+ * cell and runner alike (`dsh-profile.js` → `standardCompositionRows()`) — was
+ * outside a three-name list, so a credential key there passed the gate that
+ * claims to scan "the profile template's package.json and patch layers".
+ * Bridge source (.js) stays out: it reads env at runtime by design.
+ */
+export function declarationsIn(dir) {
+  let entries = [];
+  try {
+    entries = readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  return entries
+    .filter((entry) => entry.isFile() && DECLARATION_EXTENSIONS.has(path.extname(entry.name).toLowerCase()))
+    .map((entry) => path.join(dir, entry.name))
+    .sort();
+}
+
 /** Collect the default scan set for a repo root. */
 export function defaultTargets(repoRoot) {
   const targets = [];
-  const templateDir = path.join(repoRoot, "dsh-profile-template");
-  for (const name of ["package.json", "cordis.yml", "cordis.patch.yml"]) {
-    const file = path.join(templateDir, name);
-    if (existsSync(file)) targets.push(file);
-  }
+  targets.push(...declarationsIn(path.join(repoRoot, "dsh-profile-template")));
   const supplyManifest = path.join(repoRoot, "dsh-matrix", "plugin-supply.json");
   if (existsSync(supplyManifest)) targets.push(supplyManifest);
   // The exception ledger is operator-written and can name almost anything, so it

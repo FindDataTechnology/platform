@@ -17,8 +17,10 @@
 // —— 与真正的失败逐字同形（同样的 keys、同样的 state），区分只能靠对 error 文本做正则。
 // 那些「有输出但被预算截断」的轮因此永远计入连续失败。
 //
-// 本文件 ①③ 是回归守卫：把 finishExecution 里那行 softStop 标记撤掉，① 转红；
-// 把 catch 里的 detail 传递撤掉，③ 转红。②④ 是对照（普通失败不被误标、成功轮不标）。
+// 本文件 ①③⑤ 是回归守卫：把 finishExecution 里那行 softStop 标记撤掉，①⑤ 转红
+// （⑤ 是工人车道形状：**正常返回** `{ok:false, detail:{…}}`，不是 throw——见 ⑤ 的注释）；
+// 把 catch 里的 detail 传递撤掉，③ 转红。②④⑥ 是对照（普通失败不被误标、成功轮不标、
+// 工人车道的普通失败既不标 softStop 也不标 contextPressure，但「没问收尾」要留痕）。
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import path from "node:path";
@@ -121,4 +123,63 @@ test("④ control: a successful round carries no marker", async () => {
   const row = lastExecution(await runOnce(job.id));
   assert.equal(row.success, true);
   assert.equal(row.softStop ?? null, null);
+});
+
+// ⑤⑥ REGRESSION（2026-11-15）：**工人车道是另一条形状**。
+// `server/worker-slots.js` 的软停不走抛错，而是被它自己的 catch 接住后
+// `settle({ ok:false, error, interrupted, detail })` **正常返回**；`settle()` 原样返回
+// 不摊平，所以原因留在 `result.detail` 里。①②③④ 全是 `throw`，只证明抛错路径。
+// 只读顶层 `result.budgetSoftStop` 时，工人车道的标记在这里被丢掉——而工人车道自陈
+// 承载大部分流量（worker-slots.js 的 salvage 注释：131 轮软停里 130 轮两边都没键）。
+// 把 ⑤ 转红只需把 finishExecution 里的 `turnDetail?.budgetSoftStop` 那一半删掉。
+function workerSettled(extraDetail = {}, extra = {}) {
+  return {
+    ok: false,
+    error: "turn stopped early — budget soft stop (480s of 600s)",
+    interrupted: false,
+    detail: {
+      budgetSoftStop: true,
+      elapsedMs: 480_000,
+      budgetMs: 600_000,
+      softStopAtMs: 480_000,
+      reported: false,
+      // 收尾车道的结论：这一轮有没有交出一份报告。此前只活在内存里。
+      wrapUp: { ok: true, chars: 137 },
+      ...extraDetail,
+    },
+    ...extra,
+  };
+}
+
+test("⑤ REGRESSION: a worker-lane settled failure keeps its soft-stop reason (nested detail)", async () => {
+  await boot(async () => workerSettled());
+  const job = await cron.addJob({ prompt: "worker-soft-stop", cron: "0 9 * * *" });
+  const rec = await runOnce(job.id);
+  const row = lastExecution(rec);
+
+  assert.equal(row.success, false, "a soft stop is still not a success");
+  assert.equal(row.softStop, true, "the worker lane's nested detail must reach the row");
+  // 收尾结论也必须在行上：读面要能答「软停后交没交东西」，而不是对着 error 文本猜。
+  assert.deepEqual(row.wrapUp, { ok: true, chars: 137 }, "the wrap-up verdict must be on the row");
+  // 而且要在**落盘**之后仍然在（线上读的是 jobs.json，不是内存）。
+  await engine.saveTasks();
+  const raw = fs.readFileSync(path.join(tmpRoot, "jobs.json"), "utf8");
+  assert.match(raw, /"softStop":\s*true/, "the persisted store must carry the soft-stop marker");
+  assert.match(raw, /"wrapUp":\s*\{/, "and the wrap-up verdict must survive to disk");
+});
+
+test("⑥ control: a worker-lane plain failure claims neither marker", async () => {
+  await boot(async () => ({
+    ok: false,
+    error: "Connection error.",
+    detail: { reported: false, salvageSkipped: { isFleet: false, interrupted: false, pressure: false, softStop: false, reported: false } },
+  }));
+  const job = await cron.addJob({ prompt: "worker-plain-failure", cron: "0 9 * * *" });
+  const row = lastExecution(await runOnce(job.id));
+  assert.equal(row.success, false);
+  assert.equal(row.softStop ?? null, null, "a plain failure must not claim to be a soft stop");
+  assert.equal(row.contextPressure ?? null, null);
+  assert.equal(row.wrapUp ?? null, null);
+  // 但「没问过收尾」这件事本身要被记下来（否则与「问过且失败」同形）。
+  assert.equal(row.salvageSkipped?.softStop, false, "declined salvage must be recorded with its reasons");
 });

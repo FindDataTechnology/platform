@@ -160,6 +160,22 @@ const hasMcpFile = files.includes("mcp.json");
 if (declaresMcp && !hasMcpFile) note(`plugin.json points at '${plugin.mcpServers}' but the file is absent`);
 if (!declaresMcp && hasMcpFile) note("mcp.json is present but plugin.json does not declare mcpServers");
 const mcp = hasMcpFile ? readJson("mcp.json") : null;
+// The package's own id, re-derived from the directory rather than trusted from
+// the extension block: `plugin.json.name` is what a loader sees.
+const packageId = typeof plugin?.name === "string" ? plugin.name : "";
+// 2026-11-15: the extension block also records the id. Two places, one fact —
+// so they must agree. They did agree by construction until the exporter was
+// changed to take an explicit `--pack-id`, and "by construction" is exactly the
+// state that stops being true the moment a second writer appears.
+if (plugin) {
+  const recordedId = plugin["x-finddata"]?.packageName;
+  if (recordedId !== undefined && recordedId !== packageId) {
+    note(
+      `x-finddata.packageName '${recordedId}' disagrees with plugin.json name '${packageId}'` +
+        " — the artifact names itself twice and says two different things",
+    );
+  }
+}
 if (mcp) {
   const servers = mcp.mcpServers ?? {};
   if (typeof servers !== "object" || Array.isArray(servers)) {
@@ -169,6 +185,14 @@ if (mcp) {
       if (!name.includes("__")) {
         note(`mcp.json: server '${name}' is not '<package>__<registryName>'`);
         continue;
+      }
+      // The prefix must be THIS package's id, not merely something non-empty.
+      // Before this check a package could rename every key to another pack's id
+      // and still pass: `registryName` only pinned the suffix.
+      if (packageId && !name.startsWith(`${packageId}__`)) {
+        note(
+          `mcp.json: server '${name}' is prefixed with another package's id — expected '${packageId}__<registryName>'`,
+        );
       }
       const original = entry?.registryName;
       if (typeof original !== "string") {

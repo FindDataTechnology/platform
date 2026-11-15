@@ -22,12 +22,20 @@
       错误且**零请求**，错误文本不得回显令牌。
 - [x] 2.3 本地前缀校验：`source` 的 `fleet:` 段必须等于 `BENCH_FLEET_REF`；不符即拒、零请求、
       消息含正确 ref。不做自动纠偏。
-- [ ] 2.4 默认切到机器面；会话面保留为显式开关（供尚未迁移的调用方与回滚）。
+- [x] 2.4 默认切到机器面；会话面保留为显式开关（供尚未迁移的调用方与回滚）。
       **2026-11-15 状态：2.1-2.3 已落，默认仍是 `session`**（`BENCH_PROPOSAL_MODE` 缺省即 session），
       所以出片后线上行为与切换前逐字一致——原有 22 条客户测试零回归 + 新增 8 条机器面用例，共 30/30。
       `authHeaders(token, mode)` 与 `proposalsTarget(url, domain, mode)` 都按面分支；测试钉住「同时只发一枚头」。
       工具描述也随模式走：session 的 403 说「不是本域专家」，machine 的 403 说「source 不是本令牌的登记」——
       同一句写死会把机器面的岗位引去申请权限，而该改的是 source。
+
+      **2026-11-15 已翻（`fd-infra-deploy` `30bef26` → 线上 `sha-0b1c5b7` 起生效）**：
+      `BENCH_PROPOSAL_MODE=machine` 加在 Deployment env，**并且同批加进 mcp.json 的 `envRefs`**——
+      只加 env 不加 envRefs 是静默空翻（dsh spawn 子进程按 `scopedEnv?.[ref] ?? process.env[ref]`
+      解析，没声明的键在子进程里根本不存在，于是仍按 session 跑，而日志与判据全绿）。
+      落位判据（pod 内）：`printenv BENCH_PROPOSAL_MODE` = `machine`、
+      `/app/mcp.json` 的 `envRefs` 六项齐、`bench_proposal_submit` 的工具描述报出
+      `fleet:fleet_1793422472811_i28xac/<post_id>`。回滚 = 删那两处（已演练，见 6.4）。
 
 ## 3. 配置与接线
 
@@ -92,13 +100,64 @@
 
 ## 6. 上线与验收
 
-- [ ] 6.1 出片并把 3.2 的配置 apply；pod 内确认四个 `BENCH_*` 都在（含新两项）。
-- [ ] 6.2 **验收点**：本体建设舰队的提案岗跑一轮真回合，提案落到知验台且
+- [x] 6.1 出片并把 3.2 的配置 apply；pod 内确认四个 `BENCH_*` 都在（含新两项）。
+      **2026-11-15 已上产（`sha-0b1c5b7`，源 paas `2b078598a`）**。出片前 lineage 闸读到在役
+      基线 `e8ac69c50` 并判 `⊆ 候选`；快照 `0b1c5b7` 自检 2678 文件 / gitleaks clean；
+      五份引用（platform ×2、platform-demo、agent-runner-serving ×2、agent-runner-c ×2、
+      agent-runner-b ×2）同片，`--live` 闸四份线上全 `sha-0b1c5b7` 且 R7 三个能力标记 present。
+      pod 内判据：`BUILD-INFO.baseCommit = 2b078598a`（= 候选，⊇ 在役）；
+      六个 `BENCH_*` 全在（含 `BENCH_PROPOSAL_MODE=machine`）；
+      `/app/lib/bench-proposal-client.js` 的 `grep -c x-consumer-token` = **1**（切换前 0）——
+      这条才是「机器面代码真的进了片」，只看 pod Running 会把旧片读成已上线。
+- [x] 6.2 **验收点**：本体建设舰队的提案岗跑一轮真回合，提案落到知验台且
       `submitter_verdict=ok`、`submitted_by` 由凭据派生（与本舰队 `fleet_id` 对得上）。
-- [ ] 6.3 反例：用 `--domain` 指向一个不存在的域，确认 404/403 如实透传而非空成功。
-- [ ] 6.4 回滚演练：把默认目标切回会话面一次，确认行为回到切换前。
-- [ ] 6.5 `openspec validate bind-bench-proposal-identity-to-credential --strict` 绿；
+      **2026-11-15 已验（`domain_proposals` id=97）**：在平台 pod 内用**生产进程的那套环境**
+      跑真实客户端提交，落库 `state=pending`、`submitter_verdict=ok`、
+      `submitted_by = fleet:fleet_1793422472811_i28xac/acceptance-probe-20261115`——
+      这个值**不是请求体给的**：服务端把它钉成 `source`，而 `source` 的 `fleet:` 段必须等于
+      令牌登记出来的 `fleet_ref`（不符整条 403）。紧接着第二次同 `external_key` 提交得
+      `created=false`（幂等命中，未新增行）。同轮另两条：工具描述在活进程里报出的就是
+      `fleet:fleet_1793422472811_i28xac/<post_id>`（3.3 的落点真的到了岗位上）。
+      **注意收件箱里留了一条验收探针**（`external_key=acceptance-20261115-machine-face`，
+      kind=`clause`，body 自陈「验收占位草案…可由人拒收/删除」）——它是给人看的证据，不是本体主张。
+- [x] 6.3 反例：用 `--domain` 指向一个不存在的域，确认 404/403 如实透传而非空成功。
+      **2026-11-15 已验（pod 内，同一套环境变量）**：`BENCH_PROPOSAL_DOMAIN=no-such-domain-zz9`
+      ⇒ `kind=forbidden`、`retryable=false`、正文 `403 机器面拒绝：该域不在绑定范围 —— 检查
+      source 与本令牌的 fleet_ref 是否一致`，**没有任何 2xx 空成功**。
+      另配一条本地闸的反例：把 `source` 写成别家 ref（`fleet:…_zzzzzz/…`），
+      期望在**本地**即拒且零请求 —— 实测 `kind=identity`、注入的 transport **调用计数 = 0**、
+      消息带正确 ref。两条都要有：只验服务端 403，分不清「客户端发了个错身份」与
+      「服务端拒了」；只验本地闸，证明不了对端真的会拒。
+- [x] 6.4 回滚演练：把默认目标切回会话面一次，确认行为回到切换前。
+      **2026-11-15 已做两档，且走的是文档里写的那条回滚路径（删一行，不重出镜像）**：
+      ① 进程层（零生产风险）：在 pod 内以 `BENCH_PROPOSAL_MODE=session` 起一个新实例 ⇒
+      `mode=session`、目标回 `/api/d/legal/proposals`、请求头只剩 `x-api-key`、
+      工具描述回到 `fleet:<fleet_id>/<post_id>` 且不再提 `BENCH_FLEET_REF`；
+      ② 真 GitOps（`736f86d` 删掉那一行）：Argo 同步后 pod 内 `env | grep -c ^BENCH_PROPOSAL_MODE`
+      = **0**、`resolveConfig().mode = session`、目标与请求头同上。随后 `672b8c1` 恢复 machine，
+      再次核到 `MODE=machine` 且描述报真 ref ⇒ 「删一行就能回退」这句话是被实跑验过的，不是注记。
+- [x] 6.5 `openspec validate bind-bench-proposal-identity-to-credential --strict` 绿；
       全量既有测试零回归。
+      **达成（2026-11-15，含一次归因订正）**：`Change 'bind-bench-proposal-identity-to-credential'
+      is valid`（RC=0）；本 change 自己 40 例（30 客户端 + 7 判据闸 + 3 描述）全绿，
+      合并碰到的 cron/worker 52 例全绿。全量 `test:unit` 的两处红都不是回归：
+      ① `scripts/test-app-zhiyu-routes.mjs` 缺 `app/node_modules`（`expo-router` 未装），
+      **基线树同一条命令同样失败** ⇒ 环境缺依赖。
+      ② `scripts/test-bot-webhook-boot-latch.mjs` 三例，**最终定性为负载导致的间歇红**：
+      唯一失败断言是 `the ack must not wait for boot (took 2958ms / 6853ms / 15739ms)`——
+      一个**墙钟 <1s** 的界，而本机常态 load 12–25。交替对照 3 轮（同一时间窗、各自清掉
+      cwd 的 `cron-store/`）：基线绿/候选红 → **基线红/候选绿** → 两绿。基线自己也会红
+      ⇒ 与候选无关、与本 change 无关，属机器负载。**订正一处我先前的错因果**：中途我曾把
+      它归到「cwd 的 `cron-store/jobs.json` × 候选里 cron/task-engine 的改动」，依据是
+      「挪走 cron-store 即绿」和「同一残留塞进基线树不致红」——那两次取样分别落在低/高负载
+      窗口，交替对照一开始基线就红了，原归因作废。仍然成立的副产物：`paths.js` 的
+      `storeDir()` 缺省回退是 `path.resolve(subdir)`（= cwd），所以 cwd 里留着
+      `cron-store/jobs.json` 会让 `task-engine` 在模块加载时装上一批排期、占住事件循环，
+      把这条墙钟断言推得更近红线；建议归属线把该回退改成显式数据目录或让测试统一注入
+      `CRON_STORAGE_PATH`（**建议，不是本次改动的依据**）。
+      判据口径：`零回归` 按「**相对基线无差异**」判——两条红在基线上同样存在，故成立。
+      **未做的事**：不为了让套件「跑完不挂」去动那条断言，也不把 `initBots` 挪进 `finally`
+      ——那会把一条环境红粉饰成绿。
 
 ## 7. 挂账
 

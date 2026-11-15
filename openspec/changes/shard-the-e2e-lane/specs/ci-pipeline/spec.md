@@ -20,8 +20,9 @@ The gates SHALL be organised as jobs whose dependency graph expresses what actua
 
 ### Requirement: e2e 快车道按文件分片并行，预算闸判整体
 
-The fast e2e lane (the offline `fast` Playwright project, ~148 spec files / ~750 tests at
-28.6m serial) SHALL run on CI as a **file-list shard matrix** (Playwright `--shard=i/N`,
+The fast e2e lane (the offline `fast` Playwright project — 137 spec files / 749 tests,
+measured 2026-11-15 by `--project=fast --list`; 28.9 min as one serial step) SHALL run on
+CI as a **file-list shard matrix** (Playwright `--shard=i/N`,
 which partitions the file list when `fullyParallel: false` — never a per-case split), each
 shard on its own runner with its own throwaway server and temp store dirs, so the
 within-file ordering invariant survives and the wall clock drops ~N×. Shards SHALL run

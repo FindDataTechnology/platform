@@ -78,3 +78,75 @@ independence (no dist artifact transfer, which would add real artifact volume).
 - The gate now depends on artifacts arriving; rule 1 turns a storage-quota failure into a
   named failure rather than a warning (unlike `unit-coverage`, whose split check needs no
   artifacts — there the split is checkable without them; here the verdict is not).
+- **Operational prerequisite, measured 2026-11-15: this account's artifact storage must be
+  under the plan cap, and the quota number GitHub enforces LAGS the real usage by 6–12
+  hours.** The first two acceptance runs of this change each had all four shards PASS and
+  then fail the aggregate with `Found 0 artifact(s)`: the shard logs read
+  `With the provided path, there will be 1 file uploaded` followed by
+  `Failed to CreateArtifact: Artifact storage quota has been hit … Usage is recalculated
+  every 6-12 hours`. The account held ~2.5 GB against the 500 MB free cap — 1.7 GB of it
+  was `fd-wire` uploading the same five connector builds 86 times over a four-day window
+  (2026-10-08..11), plus 528 MB of the same pattern in `fd-wire-images`. Keeping the
+  newest build per artifact name freed 2.23 GB (private usage now ~68 MB), but the
+  enforced number only moves on GitHub's recalculation, so a green run cannot be produced
+  on demand inside that window. This is a property of the account, not of the split: the
+  budget gate is deliberately loud about it (`no readable e2e report … UNKNOWN without
+  it`) rather than judging the shards that arrived.
+
+
+## Measured before/after (acceptance numbers, 2026-11-15)
+
+From the per-job durations of the two real CI runs — the baseline
+(run 43637301859) and the first sharded round (run 43653648318):
+
+| | before | after |
+|---|---|---|
+| `gates` job | 1906 s (e2e ≈ 1731 s of it) | 77 s |
+| e2e wall | serial inside gates | 4 shards, slowest 617 s |
+| round wall clock | 31 m 51 s | 11 m 15 s (≈ 2.8×) |
+| round runner-minutes | 58.4 | 61.4 (≈ +5%, D4 predicted ~+10%) |
+
+The runner-minute cost is lower than the D4 estimate because unit lanes and
+`dsh contracts` were unchanged and the e2e prep redundancy (npm ci ×4) is
+smaller than the conservative 130 s/shard figure. Shard durations are uneven
+(242 s vs 617 s — `--shard` splits the file list by count, and per-file cost
+varies), so the slowest shard, not the mean, sets the e2e wall. Rebalancing
+would mean weighting by historical duration; not worth the machinery while the
+worst shard is under ten minutes.
+
+Note: the "after" run's aggregate job is red for the environmental reason
+documented above (quota recalculation lag), so its 50 s `e2e-budget` step is a
+named failure, not a verdict; the wall-clock and runner-minute figures are
+unaffected (they come from the job durations, not the verdict).
+
+### What this does NOT buy: minutes — and where they are not metered at all
+
+Sharding moved time between dimensions; it did not shrink the metered bill.
+At 61.4 runner-minutes per round with the trigger set as-is (every main push +
+every PR), the **private mirror's** ~2000 min/month budget is ~32 rounds ≈
+1.5 landings/day — the same ceiling as before the split (58.4). But 2026-11-15
+read-only verification shows the **public snapshot repo runs the same CI green
+on every snapshot push (run 43453914005, 25m29s, e2e lane included) where both
+runner minutes and artifact storage are free and unlimited** — so the quota
+ceiling and the artifact-storage gate both bind only the private mirror. That
+revises D4: the 4-shard knee was derived under "minutes are metered"; on the
+public line wall clock is the only cost, and more shards (8 ≈ 5 min wall for
++2.6 min/round) become the right shape there. The metered private mirror
+keeps its role for on-demand gates on un-published work. If landing volume on
+the mirror grows, the levers are, in order of value:
+
+1. **Path filters / doc-only skip** — a `.md`-only landing paying 61 minutes is
+   the cheapest waste to remove (`paths-ignore` on the workflow or a cheap
+   early job that the rest `needs`).
+2. **Faster unit shards** — unit is 1556 s of the round's 2008 s of e2e+unit
+   compute; it is already 8-way split, so the lever is flaky-test removal, not
+   more shards.
+3. **More e2e shards** — 8 shards ≈ +2.6 runner-minutes per round for −5 min
+   wall clock; only worth it when the wall clock (not the bill) is the pain.
+
+Not pursued after measuring (2026-11-15): per-shard prep is only 82 s (npm ci
+26 s, dsh bootstrap 6 s warm, Playwright 23 s), so caching prep saves ≤ 2
+runner-minutes per round — below the noise; duration-weighted file lists would
+rebalance the 242 s/617 s shard skew but move zero minutes and add a
+regenerate-on-lane-change tax (the union check would catch a stale map, which
+is exactly the tax).

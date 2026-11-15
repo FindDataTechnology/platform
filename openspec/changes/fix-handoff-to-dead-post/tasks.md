@@ -27,7 +27,7 @@
 ## 5. 交接
 
 - [x] 5.1 记录在案但不处理：`cron` 建作业把 `::` 形式工具名写成 `preset` 而没带 `tool:` ⇒ 另开 `fix-cron-preset-shape`（已立并实现，未上产）。（订正 2026-11-15：此条原先写的「产线 12 条，最近 11-13T03:05Z」归属错误——那 12 条是池认领工具任务、已由 `eb378d6e0` 修复上产，本形态产线零条。）
-- [ ] 5.2 **未上产**（本轮刻意不滚）：按 `paas-release` 走——先跑血缘闸 `node scripts/check-deploy-lineage.mjs --tag <新片>`（在役基线从 pod 现取），出片后用 `--live` 核能力标记。不滚的理由见文末「为什么本轮不上产」
+- [x] 5.2 **已上产 sha-433fe02（2026-11-15）**：按 `paas-release` 走——血缘闸用 `node scripts/check-snapshot-base-lineage.mjs --deployed-from-pod platform --candidate <ref>`（仓里没有 `check-deploy-lineage.mjs`，在役基线从 pod 现取；本轮它一小时内变过三次，出片前那一刻实测 `2b078598a ⊆ fecfbf198`）；四份核心同片（`platform.yaml`×2 / `platform-demo.yaml` / `agent-runner-serving.yaml`×2 / `agent-runner-c.yaml`×2），`--live` 三个能力标记全 present；pod 内 `BUILD-INFO.baseCommit=fecfbf198`、`fleet-target-runnable.js` 在位、`target_not_runnable` 在 `server/fleet-event-wake.js`，且镜像内跑 `scripts/test-target-runnable-entrances.mjs` 10/10。回滚＝四份 image 行改回 `sha-0b1c5b7`。
 
 ## 实测记录（2026-11-14/15）
 

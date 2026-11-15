@@ -2,6 +2,10 @@
 
 > 面向产品 / 售前 / 客户成功。技术细节见 `openspec/specs/connector-bindings/spec.md`
 > 与 `openspec/changes/add-connector-role-mapping/design.md`。
+>
+> 这份讲**客户自己**（或他的分身）在连接器里选系统、授权、修缺口。分身**被别人用**时
+> 「以谁的名义执行」是另一套判断（四种身份、拒绝码、回落怎么被看见）——见
+> [`served-agent-connector-access.md`](./served-agent-connector-access.md)。
 
 ## 一句话
 

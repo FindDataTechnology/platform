@@ -43,6 +43,8 @@
 
 出片（镜像构建与桌面 predist）SHALL 扫描 profile 补丁层与每个白名单 bundle 的声明，命中平台凭据键名（中继令牌、注册表管理令牌、供应商网关密钥）即 SHALL 以非零退出码拒绝出片，并指出命中位置。该检查 SHALL 在产物生成前执行，SHALL NOT 依赖人工审校记录。
 
+「profile 补丁层」SHALL 按**目录枚举**判定（模板目录下所有 `.json`/`.yml`/`.yaml` 声明文件），SHALL NOT 按文件名列举：列举只覆盖写那份清单时已存在的层，而该目录里还有「每个生成 preset 都从它合成」的层（`standard.agent.cordis.yml`，cell 与 runner 共用）——它不叫 patch、却在合成路径上。桥代码（`.js`）仍不扫：它按设计在运行期读 env，扫它只会制造噪声。
+
 #### Scenario: 凭据键命中拒绝出片
 
 - **WHEN** 某 bundle 声明里出现平台中继令牌的环境键名
@@ -52,6 +54,12 @@
 
 - **WHEN** 白名单内所有 bundle 声明与补丁层均不含平台凭据键名
 - **THEN** 出片照常进行，产物与未接入该检查时一致
+
+#### Scenario: 名字不在任何清单里的合成层也被扫到
+
+- **WHEN** 模板目录下某个声明文件的文件名不是 `package.json`/`cordis.yml`/`cordis.patch.yml`
+  （如每个 preset 合成所依据的 `standard.agent.cordis.yml`），而它含平台凭据键名
+- **THEN** 出片被拒并指名该文件与键；「它不在列举清单里」不构成通过
 
 ### Requirement: 贡献类别必须声明且越界即拒
 

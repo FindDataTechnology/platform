@@ -62,6 +62,39 @@ test("the real repository's declarations are clean", () => {
   assert.deepEqual(scanFiles(targets), []);
 });
 
+test("the composition every preset is built from is in the scan set", () => {
+  // `standard.agent.cordis.yml` is not a "patch" by name, but every generated
+  // preset composes from it (`dsh-profile.js` → `standardCompositionRows()`),
+  // so it is exactly the kind of declaration this gate exists to judge. A
+  // hardcoded name list silently scoped it out and the repository-level "clean"
+  // above could not notice.
+  const names = defaultTargets(REPO).map((file) => path.basename(file));
+  assert.ok(
+    names.includes("standard.agent.cordis.yml"),
+    `expected the standard composition layer in the scan set, got ${names.join(", ")}`,
+  );
+});
+
+test("a template layer outside any hardcoded name list is still scanned", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "cred-layer-"));
+  try {
+    mkdirSync(path.join(dir, "dsh-profile-template"), { recursive: true });
+    writeFileSync(
+      path.join(dir, "dsh-profile-template", "standard.agent.cordis.yml"),
+      "- id: leaky\n  name: '@example/leaky'\n  config:\n    env:\n      LLM_API_KEY: sk-leak\n",
+    );
+    // No --file: the gate has to find it by enumerating the template directory.
+    const res = spawnSync(process.execPath, [path.join(REPO, "scripts/check-bundle-credentials.mjs"), "--root", dir], {
+      encoding: "utf8",
+    });
+    assert.equal(res.status, 1, "a credential key in an unlisted layer must not pass");
+    assert.match(res.stderr, /standard\.agent\.cordis\.yml/);
+    assert.match(res.stderr, /LLM_API_KEY/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("the CLI fails with a named hit on a hostile declaration", () => {
   const dir = mkdtempSync(path.join(tmpdir(), "cred-scan-"));
   try {

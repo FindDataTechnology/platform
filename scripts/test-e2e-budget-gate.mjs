@@ -196,6 +196,30 @@ check("the lane floor applies to the aggregate, not per shard", () => {
   assert.equal(r.status, 0, r.out);
 });
 
+// Real scale, generated rather than committed: the fast lane is ~137 files and
+// the 4-way split measures 34/29/35/39 (2026-11-15, `--list --shard`). Asserting
+// only tiny fixtures would leave the shape that actually ships untested — the
+// per-shard floor and the default MIN_SPEC_FILES (100) both bite differently at
+// 1 file per shard than at 35.
+check("four ~35-file shards covering a 140-file lane pass with the default floor", () => {
+  const sizes = [34, 29, 35, 39];
+  let next = 0;
+  const files = [];
+  const shardReports = sizes.map((n) => {
+    const spec = passingLane(n, next);
+    next += n;
+    for (const s of spec) files.push(s.file);
+    return report({ specs: spec });
+  });
+  assert.equal(files.length, 137);
+  const lane = laneList(files);
+  // Default floor (100) — the real one, not the test override.
+  const r = run([...shardReports, "--lane", lane], { E2E_MIN_SPEC_FILES: "100" });
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.out, /shard union matches the lane enumeration \(137 files\)/);
+  assert.match(r.out, /e2e lane clean \(137 passed, 4 shard reports\)/);
+});
+
 // The completeness rule: a shard report that never arrived must FAIL the gate,
 // not be absorbed. The judgement must never be made from the reports that
 // happened to arrive.
@@ -251,6 +275,34 @@ check("an unreadable lane enumeration is undetermined (exit 2), never green", ()
   const r = run([shard1, "--lane", path.join(tmp, "lane-list-garbage.json")]);
   assert.equal(r.status, 2, r.out);
   assert.match(r.out, /UNDETERMINED/);
+});
+
+// An enumeration that parses but lists NOTHING is the same failure wearing a
+// valid JSON shape. Without this rule, an empty lane compared against an empty
+// report prints "✓ union matches (0 files)" — a vacuous pass, the same family
+// as an empty allowlist reading as a clean run.
+check("an empty lane enumeration is refused instead of matching vacuously", () => {
+  const shard1 = report({ specs: passingLane(2, 0) });
+  const emptyLane = path.join(tmp, `lane-empty-${++seq}.json`);
+  writeFileSync(emptyLane, JSON.stringify({ suites: [] }));
+  const r = run([shard1, "--lane", emptyLane]);
+  assert.equal(r.status, 2, r.out);
+  assert.match(r.out, /lists no test files at all/);
+  assert.doesNotMatch(r.out, /shard union matches the lane enumeration \(0 files\)/);
+});
+
+// With `--lane` the fixed floor drops to a sanity floor (10) because the union
+// check is the one that actually knows the lane. That is only safe if a short
+// report still fails under a lane — so prove it: 105 of 300 lane files, which
+// would have passed the old hardcoded floor of 100, must be refused by the
+// union.
+check("a short report fails under --lane even though it clears the old floor", () => {
+  const partial = report({ specs: passingLane(105, 0) });
+  const lane = laneList(passingLane(300, 0).map((s) => s.file));
+  const r = run([partial, "--lane", lane]);
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.out, /shard union ≠ lane enumeration \(300 files expected, 105 observed\)/);
+  assert.match(r.out, /NO shard observed/);
 });
 
 console.log(`\ne2e red-budget gate: ${passed}/${passed + failed} cases passed`);
