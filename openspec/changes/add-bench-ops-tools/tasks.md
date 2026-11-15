@@ -160,3 +160,23 @@
       盘点一致 —— 闭环至今空转的唯一人工前置仍是这一条（owner 浏览器重授权）。
       自证时先写错了两条夹具用例（「别的 cell 的行过期不影响」被写成本 cell 一行都没有 ⇒ R1 该红；
       「非持有者不判」被写成它自己也没行 ⇒ R1 该红），红在夹具而不是判据，已按真实形状改正。
+- [x] 6.2 **三闸同刻读数（2026-11-15，pod 内实跑；三闸同一时刻、同一库、同一枚凭据，令牌不出 pod）**：
+      · 绑定闸 `check-bench-fleet-binding.mjs` → **exit 0**：`ok`（`fleet_1793422472811_i28xac`
+        存在且跑过：`iterations=0 reports=135 runs=247`；凭据侧 `domain=legal`，
+        `fleet_ref` 与名册一致）。`iterations=0` 不是缺陷——`ok` 的判据是「存在且跑过」
+        （reports/runs 任一非 0），三项全 0 才是 `dormant`。
+      · 凭据存储闸 `check-fleet-credential-store.mjs` → **exit 0**：`fleets=63` / 凭据行 **1** /
+        孤儿 **0**；唯一持有者 `sole = fleet_1793422472811_i28xac` ⇒ 共享补丁携带它的令牌
+        （`fleet_credentials` 一行：`id=fc_…_bench`、`kind=bench`；指纹在 pod 内取令牌末 4 位算，
+        明文没有过一次输出）。
+      · lane 闸 `check-bench-fleet-lane.mjs` → **exit 1**：`✗ [R2]` 的 `wire-customer` `stale=1`
+        （最后更新 `2026-11-10T06:44:08.346Z`）⇒ `liveToken()` 返回 null、取数面拿不到凭据；
+        输出同时打出处置行「由该 owner 本人在浏览器里重授权」。
+      ⇒ 三闸并列才说得出这个闭环的形状：**凭据在、身份对、取数面死了**。任一单闸都读不出它——
+      绑定与存储面此刻全绿，而空转的根因只落在 lane 闸那一条 R2 上；这也是 §5.2 三份证据
+      （工单/运行/提案）已落而**第四份（单元行）仍等人工**的同一条前置。
+      复跑要点：库路径是 **`/data/cells/<cell>/data/data/fleets.db`**（舰队住每 cell 一个数据目录），
+      `/data/data/fleets.db` 是**主进程自己**那个库（2 支舰队、`fleet_credentials` 0 行）——
+      拿它跑会得到「凭据存储为空」而看起来像「没有人持有」，与真实人口正好相反。
+      读法是先导出 `fleets` / `fleet_credentials` 两份只读快照，再分别喂绑定闸（`--fleets-json -`）
+      与存储闸、lane 闸（`--store-json -`）。

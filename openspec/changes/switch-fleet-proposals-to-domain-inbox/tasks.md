@@ -35,8 +35,19 @@
       `lib/platform-credential-keys.js` 是那份清单的两个读者），非凭据形状的 MODE 直接继承自平台进程 env；
       而 TOKEN 形状必须过 `envRefs`/凭据注入才能在子进程里活着——patch 里缺 MODE 与 patch 里有 TOKEN
       恰好是**同一条规则的两个方向**。判「机器面在不在」只认上面那条 stdio 探针（读描述），不认 patch 的键表。
-      另：当时线上描述仍是旧措辞（`Returns {id, state, created}`），因为 3.4 的报告字段落在
-      `f5d48003f`、在役片 base `9fe795404`（07:10Z 构建）早于它——`result`/`draft_kept` 随下一次出片才到舰队。
+      另：当时（2026-11-15 上午）线上描述仍是旧措辞（`Returns {id, state, created}`），因为 3.4 的报告字段落在
+      `f5d48003f`、当刻在役片 base `9fe795404`（07:10Z 构建）早于它——`result`/`draft_kept` 随下一次出片才到舰队。
+      **2026-11-15 09:5xZ 复查（在役片已换一版，而新 base 不在 main 上）**：在役镜像
+      `ccr.ccs.tencentyun.com/law-bench/platform:sha-ff3efda`，`BUILD-INFO` 给
+      baseCommit `ea6ac778cd6b92e6ac162925d887c6307207ef41`、builtAt `2026-11-15T07:42:57Z`；
+      `215a7444f`/`f5d48003f`/`f9b1ffb3d` **均不在**。根因不是我漏推：`ea6ac778 ∉ main`，
+      它只被 `fix/interrupted-turn-event-on-restart` 包含，而该分支相对 main **13 落后 / 22 领先**
+      ⇒ 出片走的是那条线，本 change 的 3.4 与 §8.1 的 budget resolver 修复都**不会**随它到生产。
+      到生产的条件只有两条：该分支合回 main，或一次以 main 为基线的出片。
+      （GitOps 清单注释记：`源 paas ea6ac778c（= 在役 b7f2f965b + 本修两笔）；快照 ff3efda；
+      ccr digest sha256:479de86a；回滚=sha-3b98f9a`。）
+      判据纪律：**「已上产」= 构建记录里的 baseCommit 含该提交**，不是「我推了 main」——在役片
+      可以来自一条未合并分支，而这个差异在 pod、GitOps 注释、仓里三处都各说各话。
 - [x] 3.3 柏讯侧本体类提案写入关停；客户侧域动作语义零变化。**已上产**：pack `YT87-2Axuu49I123zVYyhA` v9（2026-11-08 上架，市场回读确认）——提案员改 `bench_proposal_submit`，`wire-ops` 的 `wire_action_list/propose/status` 三工具摘除（只余 7 个只读），新增 `bench-proposal:["bench_proposal_submit"]`；词表纪律写进岗位（law/clause + cites_law/superseded_by/belongs_to_contract_type），`created=false` 记「幂等命中」，语义拒绝不重试；**出口未接线时停在本岗、不退回客户动作闸**（公开包在未接线的实例上不得悄悄把权威挪回租户）。客户侧内置域动作 `entity-declare`/`entity-relation-declare` 本体未改
 - [x] 3.4 本轮报告字段：每条一条结果（新增 / 幂等命中 / 失败 + 对端语义），失败项标明草案仍保留
       **2026-11-15 完成**：`server/bench-proposal-mcp.js` 的失败输出改成与成功侧同形的
