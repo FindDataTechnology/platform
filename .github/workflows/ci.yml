@@ -516,22 +516,24 @@ jobs:
       # also left a window where ONE probe upload succeeded and the next four
       # failed — so artifacts alone cannot carry the verdict. The report is a
       # few hundred KB of JSON, well under a job-summary's size budget, so each
-      # shard ALSO prints it into $GITHUB_STEP_SUMMARY between sentinels; the
+      # shard ALSO prints it to STDOUT between sentinels (job log == logs API); the
       # budget job re-materialises each file from its shard's summary page.
       # Artifacts stay first choice (structured download, zero parsing); the
       # summary copy is the fallback the gate can actually rely on.
-      - name: Mirror the shard report into the step summary (quota-proof)
+      - name: Mirror the shard report into the job log (quota-proof)
+        # run 43683686716 实证：$GITHUB_STEP_SUMMARY 只进 UI 的 summary 页，
+        # logs API 的 job log 里没有它 —— 恢复步骤按 log 找哨兵必落空。改成
+        # 直接把 JSON 打到 stdout：step 输出本身就是 job log，logs API 一定
+        # 有。每片 ~700KB 的日志开销可以接受；artifacts 仍是首选通道。
         if: always() && steps.dsh.outputs.usable == 'true'
         run: |
           if [ -s e2e-shard-${{ matrix.shard }}.json ]; then
-            {
-              echo "<<<E2E-SHARD-${{ matrix.shard }}-BEGIN>>>"
-              cat e2e-shard-${{ matrix.shard }}.json
-              echo ""
-              echo "<<<END-E2E-SHARD-${{ matrix.shard }}-END>>>"
-            } >> "$GITHUB_STEP_SUMMARY"
+            echo "<<<E2E-SHARD-${{ matrix.shard }}-BEGIN>>>"
+            cat e2e-shard-${{ matrix.shard }}.json
+            echo ""
+            echo "<<<END-E2E-SHARD-${{ matrix.shard }}-END>>>"
           else
-            echo "<<<E2E-SHARD-${{ matrix.shard }}-BEGIN>>> MISSING <<<END-E2E-SHARD-${{ matrix.shard }}-END>>>" >> "$GITHUB_STEP_SUMMARY"
+            echo "<<<E2E-SHARD-${{ matrix.shard }}-BEGIN>>> MISSING <<<END-E2E-SHARD-${{ matrix.shard }}-END>>>"
           fi
 
       # The escape hatch is a FAILURE, not a notice. For months this branch was
@@ -608,9 +610,9 @@ jobs:
             if grep -q "<<<E2E-SHARD-$i-BEGIN>>>" "summary-$i.txt"; then
               sed -n "/<<<E2E-SHARD-$i-BEGIN>>>/,/^<<<END-E2E-SHARD-$i-END>>>/p" "summary-$i.txt" \
                 | sed '1d;$d' > "shards/e2e-shard-$i.json"
-              echo "recovered e2e-shard-$i.json from the step summary ($(wc -c < shards/e2e-shard-$i.json) bytes)"
+              echo "recovered e2e-shard-$i.json from the job log ($(wc -c < shards/e2e-shard-$i.json) bytes)"
             else
-              echo "::warning::shard $i left no report in either channel (artifact + summary) — the gate will name it"
+              echo "::warning::shard $i left no report in either channel (artifact + job log) — the gate will name it"
             fi
           done
 
