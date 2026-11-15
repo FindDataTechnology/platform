@@ -148,6 +148,33 @@ export function shouldRotateSession(
   return false;
 }
 
+// 本回合的上下文占用（expose-cron-session-occupancy）。
+//
+// 两个数 collector 早就量到了，但成功回合一路把它丢掉，于是「这个岗位的会话已经 83%」
+// 只有等它溢出/超时之后才第一次出现（失败 detail 里）。而 worker 车道一直写这两个数
+// （worker-slots.js），只有 cron 车道在丢——同一次测量、两条车道、一条静默。
+//
+// 缺失即省略，绝不回落：`0` 会被读成「空会话」（真相是「没量到」），而 128000 常量在
+// 运行时解析出别的窗口的模型上直接是错的（cron-runner 明写 "Never the catalog's
+// declaration"）。`Number(null) === 0` 这个坑在这里表现为「显示 0%」——比不显示更坏。
+//
+// 字段名用 `promptTokens`，不叫 `inputTokens`：后者在 `row.tokens` 里指未命中缓存的那部分，
+// 与「provider 被计费的整个 prompt」相差一个 `cacheReadTokens`。同名字两义正是这类读数
+// 被读反的来源。
+export function occupancyFields(result) {
+  // 两个落点都要看：成功回合由 `runPersonaTurn` 的 `{ ok: true, ...out }` 把两个数
+  // 带到顶层；失败回合只回 `detail`（`timeoutError` / `markPartialUsage` 把同一个
+  // collector 值写在那里）。只看顶层就会漏掉「死在 97%」那一类——而那正是最该记的。
+  const usable = (...vals) =>
+    vals.find((v) => typeof v === "number" && Number.isFinite(v) && v > 0);
+  const out = {};
+  const prompt = usable(result?.lastInputTokens, result?.detail?.lastInputTokens);
+  const window = usable(result?.contextWindow, result?.detail?.contextWindow);
+  if (prompt) out.promptTokens = prompt;
+  if (window) out.contextWindow = window;
+  return out;
+}
+
 // Mint the next session id. Derived from the task id (never from the previous
 // sessionId) so repeated rotations cannot grow a suffix chain.
 function nextCronSessionId(taskId) {
@@ -1800,6 +1827,9 @@ function finishExecution(t, startTime, result) {
     // Token spend when the runtime reports usage on the finish chunk
     // (absent on some providers — the card omits the line, never blocks).
     ...(result?.usage ? { tokens: result.usage } : {}),
+    // 本回合的上下文占用（expose-cron-session-occupancy）：成功回合也记，否则
+    // 「会话快满了」只在它失败之后才看得见。缺一即省略，不用常量顶替。
+    ...occupancyFields(result),
     // Session rotation is a round-level fact: the history entry says whether
     // THIS round started on a fresh session, so a later reader can explain a
     // sudden cacheRead drop without guessing (rotate-cron-session-on-context-pressure).
