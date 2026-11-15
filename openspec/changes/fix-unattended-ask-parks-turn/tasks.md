@@ -32,3 +32,9 @@
   - ① **主因**：worker 车道的排期回合再出现率——`member_turn_events` 里 `carrier='worker' AND error_kind='timeout' AND detail LIKE '%ask_user_question%'` 新增应为 **0**；出现任何一行都说明桥还是没投对
   - ② **次因**：宿主闸生效的正面证据是日志 `[dsh] unattended-ask resolved`（`kubectl logs | grep -c`），以及**没有**新的 `[cron] unattended ask not cancelled` warn
   - 存量 9 行不回填也不计入
+- [ ] 4.4 **首例真实 ask 的读数（2026-11-15，负结果）与本次留痕修补**：
+  - 事实：`02:59:45.799Z` cell `2b043ce050ca134c` 会话 `cron-job_1794152521626_0kn7g5--r1794704438500` askId `48d35584…`，`tool/result` 落在 `03:14:45.803Z` —— **900,011 ms**，正是子侧 `DSH_ASK_FALLBACK_MS`（15 min）兜底，收尾 `Error: the ask window closed before the user answered` ⇒ **没有任何回答到达那座桥**。即时取消（毫秒级）与 90s 闸（成功的无人值守答案）都不曾生效。
+  - 当时在役 `sha-0ddcecf` 源基 `45e81cb88` ⊇ `af065b756`（`fd-infra-deploy 3ae6619` 明注）⇒ 两半都在线上，仍发生了 ⇒ spec「SHALL NOT remain pending」在该路径未兑现。
+  - 归因现场已不可得：两条投递路当时都不打成功日志，而服务该 ask 的 pod 已被三次滚动清掉（`kubectl logs` 只随 pod 存活）。两条候选成因**处置方向相反**：① 控制台标签页一直开着该会话 ⇒ `hasViewerFor` 为真 ⇒ 闸按 spec 让路（`ws.js` 连接即带 `viewedSession=currentSessionId()`，标签页活着就一直占位）；② `answerUserQuestion` 打到不持有该 askId 的桥 ⇒ `accepted:false` 且无人检查（`dsh-events.js:86` 旧形态）。`trace.record` 的 session_id=webSid 证明路由走的是 web 支（非 collector），与①兼容。
+  - 修补（`dc7088b40`，行为零变化）：闸武装时 viewer 在场打 `[dsh] unattended-ask skipped`（session+askId）；resolve 后 `accepted===false` 打 `[dsh] unattended-ask NOT accepted`（带 reason）。cron 路径 receipt 判定已有。测试 17/17 + 2/2。
+  - **4.3 的 ①② 维持不勾**：下一个真实 ask 要靠新日志定死是①还是②，再分别跟进（① 治本=viewer 判据加新鲜度/活跃度，② 治本=投递对象改成该 turn 自己的桥，都是独立变更，不塞进本变更）。
