@@ -69,10 +69,13 @@ const TOOL = {
     "Submit one ontology draft to this domain's proposal inbox in the bench " +
     "platform (知验台). Use it for every entity/relation declaration your round " +
     "produces; do NOT propose ontology drafts through a customer action gate. " +
-    "Returns {id, state, created}. created=false means the inbox already held " +
-    "this pending key — report it as an idempotent hit, not as new. A refusal " +
-    "is final for the round: 400 needs new evidence or a vocabulary-correct " +
-    `kind; ${FORBIDDEN_CLAUSE} Evidence ` +
+    "Returns {id, state, created, result}. created=false means the inbox already " +
+    "held this pending key — report it as an idempotent hit, not as new. On " +
+    "refusal the result is {result:'失败', kind, retryable, draft_kept:true, " +
+    "message}: write ONE report line per draft from `result` (新增 / 幂等命中 / " +
+    "失败+kind) and say the draft is still kept — a failure is never 'nothing " +
+    "happened'. A refusal is final for the round: 400 needs new evidence or a " +
+    `vocabulary-correct kind; ${FORBIDDEN_CLAUSE} Evidence ` +
     "is mandatory: a draft with nothing to check is refused by the peer.",
   inputSchema: {
     type: "object",
@@ -119,6 +122,14 @@ function errOut(text) {
   return { content: [{ type: "text", text }], isError: true };
 }
 
+//: One shape for both halves of a round: the success path carries
+//: `result: 新增|幂等命中`, the failure path carries `result: 失败` plus the
+//: refusal kind and `draft_kept: true`. A report line is then a field read, not
+//: a regex over prose — and "the draft is still here" cannot be forgotten.
+function failOut(kind, message, { retryable = false } = {}) {
+  return errOut(JSON.stringify({ result: "失败", kind, retryable, draft_kept: true, message }));
+}
+
 function okOut(payload) {
   return { content: [{ type: "text", text: JSON.stringify(payload) }] };
 }
@@ -142,7 +153,8 @@ export async function toolSubmit(args = {}, opts = {}) {
     submittedBy: args.submitted_by || source,
   };
   if (!draft.source) {
-    return errOut(
+    return failOut(
+      "config",
       "source is required: pass 'fleet:<fleet_id>/<post_id>' from your identity " +
         "line — it is half of the idempotency key" +
         (PROPOSAL_MODE === "machine" ? " (in machine mode it must be your own " +
@@ -150,7 +162,7 @@ export async function toolSubmit(args = {}, opts = {}) {
     );
   }
   if (!/^[^\s]+$/.test(draft.source)) {
-    return errOut("source must be a single token with no whitespace");
+    return failOut("config", "source must be a single token with no whitespace");
   }
   try {
     const out = await submitProposal(draft, { env, transport: opts.transport });
@@ -165,11 +177,9 @@ export async function toolSubmit(args = {}, opts = {}) {
   } catch (err) {
     if (err instanceof BenchProposalError) {
       // kind + retryable are what the round's reporter needs to stop correctly.
-      return errOut(
-        `${err.kind}${err.retryable ? " (retryable)" : ""}: ${err.message}`,
-      );
+      return failOut(err.kind, err.message, { retryable: err.retryable });
     }
-    return errOut(`submit failed: ${err?.message || err}`);
+    return failOut("unexpected", String(err?.message || err));
   }
 }
 

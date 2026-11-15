@@ -500,6 +500,13 @@ function scheduleJob(task) {
     const nextInvocation = task.job?.nextInvocation();
     if (nextInvocation) {
       task.nextRun = nextInvocation.toISOString();
+      // 可逃逸性：error 是「这次 arm 失败」的状态，不是身份。所有者修好成因
+      // （updateJob 改 tz 等）走的就是这条成功路 ⇒ 陈旧的 error 必须清掉，
+      // 否则读面对着一个健康的排期永远报错（①⑤ 成对守卫）。
+      if (task.status === "error") {
+        task.status = "scheduled";
+        task.error = null;
+      }
     } else {
       const tzBad = validateTimezone(task.tz);
       const tzHint = tzBad ? ` — tz "${task.tz}" ${tzBad}` : "";

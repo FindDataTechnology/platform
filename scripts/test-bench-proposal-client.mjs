@@ -401,6 +401,113 @@ test("the tool surfaces a refusal as an error carrying its kind", async () => {
   assert.match(out.content[0].text, /forbidden/);
 });
 
+// ── 本轮报告字段（§3.4）─────────────────────────────────────────────────────
+//
+// A round writes ONE line per draft. The two halves that must never be lost are
+// (a) which refusal this was and (b) that the draft is still there. Both are
+// asserted as fields, not as prose: a report line is a field read, and a failure
+// that renders as "nothing happened" is how a round drops its own product.
+
+test("a refusal comes back as a report-shaped failure that keeps the draft", async () => {
+  const out = await toolSubmit(
+    { source: DRAFT.source, kind: "company", external_key: "k", body: "b", evidence: { u: 1 } },
+    { env: ENV, transport: async () => jsonResponse(400, { detail: "提案必须携带依据" }) },
+  );
+  assert.equal(out.isError, true, "a refusal must never render as success");
+  const body = JSON.parse(out.content[0].text);
+  assert.equal(body.result, "失败");
+  assert.equal(body.kind, REFUSALS.EVIDENCE);
+  assert.equal(body.retryable, false);
+  assert.equal(body.draft_kept, true, "the draft must be reported as still kept");
+  assert.match(body.message, /依据/);
+});
+
+test("the success and failure report lines share one field set", async () => {
+  const ok = await toolSubmit(
+    { source: DRAFT.source, kind: "company", external_key: "k", body: "b", evidence: { u: 1 } },
+    {
+      env: ENV,
+      transport: async () => jsonResponse(200, { id: 1, state: "pending", created: true }),
+    },
+  );
+  const fail = await toolSubmit(
+    { source: DRAFT.source, kind: "company", external_key: "k", body: "b", evidence: { u: 1 } },
+    { env: ENV, transport: async () => jsonResponse(500, { detail: "boom" }) },
+  );
+  const okBody = JSON.parse(ok.content[0].text);
+  const failBody = JSON.parse(fail.content[0].text);
+  // Both paths parse to an object carrying `result` — a post branches on the
+  // value, never on the shape.
+  assert.equal(okBody.result, "新增");
+  assert.equal(failBody.result, "失败");
+  assert.equal(failBody.retryable, true, "5xx stays retryable; the round may re-run it");
+});
+
+test("a locally rejected source is also a report-shaped failure", async () => {
+  const out = await toolSubmit(
+    { kind: "company", external_key: "k", body: "b", evidence: { u: 1 } },
+    { env: ENV, transport: async () => jsonResponse(200, {}) },
+  );
+  assert.equal(out.isError, true);
+  const body = JSON.parse(out.content[0].text);
+  assert.equal(body.result, "失败");
+  assert.equal(body.kind, "config");
+  assert.equal(body.draft_kept, true);
+});
+
+// ── 失败纪律（§4.2）──────────────────────────────────────────────────────────
+
+test("同键同依据被驳回是 needs_evidence 且不可重试", async () => {
+  // The peer's own words for this case; the round must stop machine-retrying it
+  // (new evidence is a human judgement, not something a loop can discover).
+  const { transport } = transportOf(400, { detail: "同键已驳回，需新证据" });
+  await assert.rejects(
+    () => submitProposal(DRAFT, { env: ENV, transport }),
+    (err) =>
+      err.kind === REFUSALS.NEEDS_EVIDENCE &&
+      err.retryable === false &&
+      err.status === 400,
+  );
+});
+
+test("换依据可重提：客户端不按 evidence 拦第二次", async () => {
+  // Refusal state is the peer's, not ours — so a second round carrying different
+  // evidence must actually reach the network instead of being blocked by a local
+  // cache we do not keep. Remembering a human decision locally is how a draft
+  // gets stuck forever after one bad round.
+  const seen = [];
+  const transport = async (req) => {
+    seen.push(req);
+    return seen.length === 1
+      ? jsonResponse(400, { detail: "同键已驳回，需新证据" })
+      : jsonResponse(201, { id: 2, state: "pending", created: true });
+  };
+  await assert.rejects(
+    () => submitProposal(DRAFT, { env: ENV, transport }),
+    (err) => err.kind === REFUSALS.NEEDS_EVIDENCE,
+  );
+  const out = await submitProposal(
+    { ...DRAFT, evidence: { url: "https://example.test/b" } },
+    { env: ENV, transport },
+  );
+  assert.equal(seen.length, 2, "the second submission must reach the peer");
+  assert.equal(out.created, true);
+  assert.equal(seen[1].body.evidence.url, "https://example.test/b");
+});
+
+test("the failure report line never carries the token", async () => {
+  const out = await toolSubmit(
+    { source: DRAFT.source, kind: "company", external_key: "k", body: "b", evidence: { u: 1 } },
+    {
+      env: ENV,
+      transport: async () => jsonResponse(403, { detail: `无该域权限 (${TOKEN})` }),
+    },
+  );
+  assert.equal(out.isError, true);
+  assert.ok(!out.content[0].text.includes(TOKEN), "token leaked into the report line");
+  assert.match(out.content[0].text, /\[redacted\]/);
+});
+
 // ── credential channel ───────────────────────────────────────────────────────
 
 test("an lbk_ key rides X-API-Key and never Bearer", async () => {
