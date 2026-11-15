@@ -78,8 +78,15 @@
    `3RZRBdc66rKdLV5I8tuKIg` / `cv0kj9mRHGrz6nNMA7glVg`）的 manifest 里**只有
    `connector_bindings`，没有 `agents`、没有 `facade`** ⇒ 装它们不会有任何连接器能力：拿它们打
    `POST /api/gateway/binding-mint-batch` 回 `{"ok":true}`，那是「没有目标于是真空为真」，不是
-   「铸上了」。要跑通得用一个**带 facade agent 的包**再声明一条绑定（今天产线 26 个部署里
-   0 个声明，所以这条路径整体是"通电但没接负载"，不是缺陷）。
+   「铸上了」。要跑通得用一个**带 facade agent 的包**，并声明**至少一条非 optional 的**绑定
+   ——`mintableBindings()`（`deployment-bindings.js:133`）的过滤是
+   `.filter(row => !row.optional && row.status === "satisfied")`：**`optional` 的绑定永远不会
+   被铸**，所以"全 optional、未接通也能装"的包装完是「可用但从不代调」，不是「通了」。（今天产线
+   26 个部署里 0 个声明，所以这条路径整体是"通电但没接负载"，不是缺陷。）
+3. **那条非 optional 的绑定要先被 grant 成 `satisfied`**——部署期只铸 `connector_binding_ledger`
+   里 `status:"satisfied"` 的行，那行由**互动授权**写入（`POST /api/connector/bindings/grant`，
+   源码原话是 "That path needs a person present"）。缺这一行时部署**照样成功**，只是没有任何
+   `deploy:` PAT 被铸出来，连接器不会被调。
 2. **部署者在连接器里有账号，而且要在"铸造那一层"看得见**——部署期铸
    `deploy:<pack>:<agent>:<binding>` 的父身份就是部署者自己。铸失败**不阻断部署**，只在部署结果
    里如实报告（`no_account` / `empty_scope` / `connector_not_configured` 三种码，各有各的修法）。
