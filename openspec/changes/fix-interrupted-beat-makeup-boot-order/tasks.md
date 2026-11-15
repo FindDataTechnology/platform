@@ -16,3 +16,15 @@
 - [ ] 4.3 上产：随后续片出片，实证日志出现 `[cron] N interrupted beat(s) → catch-up
   enqueued at boot`（或 `not made up at boot (...)` 分解行），且不再出现裸
   `[fleet-runs] … not made up (no-task)` 作为唯一痕迹。
+
+## 5. 上产状态（2026-11-15 17:5xZ）
+
+- [x] 5.1 快照已出过一片（`0513455`，源 `5198db9a4` = 在役 `6cea849b1` + 本修），
+  ccr digest `sha256:6d176983…`。**未滚**：出片期间另一会话把在役滚到 `sha-63dd8d7`
+  （源 `e2f99c2ba`），此刻 bump 会退掉他们的「冷启握手自愈 + 池子认领门判自己的桥」。
+- [x] 5.2 分支已迁到最新在役源 `e2f99c2ba` ⇒ `186548fdb`（已推），自证 7/7、
+  `test-fleet-runs` 26/26。**下次滚动前要按新基重出一片**（`0513455` 已过期）。
+- [ ] 5.3 等一个安静窗口：重出片 → relay → 四份核心清单同片
+  （`platform` / `platform-demo` / `agent-runner-c` / `agent-runner-serving`，与上一片同集）
+  → Argo → 实证日志出现 `[cron] N interrupted beat(s) → catch-up enqueued at boot`
+  或 `not made up at boot (...)` 分解行。
