@@ -17,13 +17,24 @@
 //   node --test scripts/test-blueprint-member-closure.mjs
 
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 
 const { memberClosureFindings, validateBlueprint } = await import("../server/blueprint-validate.js");
 
 const ROOT = path.join(import.meta.dirname ?? path.dirname(new URL(import.meta.url).pathname), "..");
+
+// ⑦ 扫的是**另一个仓**的存量蓝图（`fleet-packs`），它在本仓的任何 checkout 里都不存在：
+// 本地工作区靠 `../fleet-packs` 这种兄弟目录巧合能跑，而 CI 的 runner 与公开快照里两条路都没有
+// ⇒ 2026-11-16 实测 `ENOENT … /home/runner/work/platform/fleet-packs/blueprints`，这条用例从落地起
+// 就没在 CI 里成功过一次。缺夹具＝判不出，用带原因的 skip 说出来；**不伪装成通过**。
+// （同类成例：test-snapshot-build-info.mjs 的 NO_SNAPSHOT_SCRIPT、snapshot 排除一致性闸点名的
+//  test-voice-container-gate.mjs。）
+const CROSS_REPO_BLUEPRINTS = path.join(ROOT, "..", "fleet-packs", "blueprints");
+const NO_CROSS_REPO = existsSync(CROSS_REPO_BLUEPRINTS)
+  ? false
+  : "../fleet-packs/blueprints 不在本树（跨仓夹具：CI runner 与公开快照都没有）——判不出，不是通过";
 
 function doc(members, agents = []) {
   return { kind: "team", boundary: { name: "闭包测试" }, fleet: { name: "闭包测试", members }, agents };
@@ -102,8 +113,8 @@ test("⑦ 存量官方种子零新增 finding", () => {
   assert.ok(members > 0, `扫到 ${members} 个成员`);
 });
 
-test("⑦ 存量蓝图零新增 finding（agents:[] 的跨包蓝图落豁免侧）", () => {
-  const dir = path.join(ROOT, "..", "fleet-packs", "blueprints");
+test("⑦ 存量蓝图零新增 finding（agents:[] 的跨包蓝图落豁免侧）", { skip: NO_CROSS_REPO }, () => {
+  const dir = CROSS_REPO_BLUEPRINTS;
   let checked = 0;
   for (const name of readdirSync(dir)) {
     const file = path.join(dir, name, "blueprint.json");

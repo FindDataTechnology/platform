@@ -94,8 +94,7 @@ test("闸自检：排除清单解析得到足够条目", { skip: SKIP_NO_BUILDER
 });
 
 const GUARD_WINDOW = 20;
-const PATH_JOIN = /path\.(?:join|resolve)\(\s*(?:ROOT|REPO|ROOT_DIR|REPO_ROOT)\s*((?:,\s*"[^"]*")+)\s*\)/g;
-const URL_REL = /new URL\(\s*"((?:\.\.?\/)[^"]*)"\s*,\s*import\.meta\.url\s*\)/g;
+const PATH_JOIN = /path\.(?:join|resolve)\(\s*(?:ROOT|REPO|ROOT_DIR|REPO_ROOT)\s*((?:,\s*"[^"]*")+)\s*\)/g;const URL_REL = /new URL\(\s*"((?:\.\.?\/)[^"]*)"\s*,\s*import\.meta\.url\s*\)/g;
 const DYN_IMPORT = /(?:await\s+)?import\(\s*"(\.[^"]*)"\s*\)/g;
 
 function candidates(src) {
@@ -125,8 +124,47 @@ function guarded(src, index) {
   const to = Math.min(lines.length, at + GUARD_WINDOW);
   const window = lines.slice(from, to).join("\n");
   // 两种守卫都算：读之前的 existsSync，或 test(..., { skip: … }, …) 形态。
-  return /existsSync\s*\(/.test(window) || /\bskip:/.test(window);
+  if (/existsSync\s*\(/.test(window) || /\bskip:/.test(window)) return true;
+
+  // 第三种（2026-11-16 补）：**同名常量在别处的守卫**。上面那个 ±20 行窗口是邻近性启发式，
+  // 它把「先声明路径常量、几十行之后在取数函数里守一次」的写法判成无守卫——实历
+  // `test-openspec-archive-hygiene.mjs`：读点在 48 行、守卫在 77 行（`if (!existsSync(CHANGES)) return []`），
+  // 差 29 行落在窗口外，于是这条闸把一份**本来有守卫**的文件报成「镜像仓必红」。
+  // 那是闸自己的假红：它会让一条正确的写法永远红下去，而常年红的闸会被无视。
+  // 判据：读点这一行若在给某个名字赋值（`const X = path.join(…)`），全文件内出现
+  // `existsSync(X` 即算守卫——检查的是同一个名字，不是相邻的行。
+  const declared = /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=/.exec(lines[at] ?? "");
+  if (declared) {
+    const name = declared[1].replace(/\$/g, "\\$");
+    if (new RegExp(`existsSync\\s*\\(\\s*${name}\\b`).test(src)) return true;
+  }
+  return false;
 }
+
+// 自证两臂：这条判据（含上面第三种的放宽）必须能红，也必须不把「远端守卫」判成无守卫。
+// 历史：第一版只认 ±20 行窗口 ⇒ test-openspec-archive-hygiene.mjs 的守卫在 29 行外，
+// 于是把有守卫的写法报成必红（一条让正确写法永远红的假红）。
+test("守卫判据自证：邻近 / 同名常量 / 无守卫 三态", () => {
+  const near = ["const DIR = ROOT + '/x';", "if (!existsSync(DIR)) return;", "for (const f of readdirSync(DIR)) {}"].join("\n");
+  assert.equal(guarded(near, near.indexOf("readdirSync(DIR)")), true, "邻近 existsSync 应算守卫");
+
+  const far = [
+    "const CHANGES = path.join(REPO, 'openspec', 'changes');",
+    ...Array.from({ length: 30 }, (_, i) => `// filler ${i}`),
+    "function list() {",
+    "  if (!existsSync(CHANGES)) return [];",
+    "  return readdirSync(CHANGES);",
+    "}",
+  ].join("\n");
+  assert.equal(
+    guarded(far, far.indexOf("path.join(REPO")),
+    true,
+    "同名常量在 30 行之外被 existsSync 守过，也算守卫（本条是 2026-11-16 的假红来源）",
+  );
+
+  const none = ["const DIR = path.join(ROOT, 'secret');", ...Array.from({ length: 30 }, (_, i) => `// filler ${i}`), "readdirSync(DIR);"].join("\n");
+  assert.equal(guarded(none, none.indexOf("path.join(ROOT")), false, "没有守卫就必须是 false——否则这条闸什么也不挡");
+});
 
 test("快照排除清单与测试读路径不冲突（镜像仓 CI 不得因排除而红）", { skip: SKIP_NO_BUILDER }, () => {
   const files = readdirSync(HERE).filter((f) => f.startsWith("test-") && f.endsWith(".mjs")).sort();
