@@ -339,7 +339,16 @@ const ledger = () => {
 // reports the floor applies to the AGGREGATE (each shard holds ~1/4 of the
 // lane), after the missing-report rule has already rejected a short set of
 // files.
-const MIN_SPEC_FILES = Number(process.env.E2E_MIN_SPEC_FILES ?? 100);
+//
+// 2026-11-15: when `--lane` is given this fixed number is REDUNDANT and can be
+// wrong in both directions. Redundant because the exact union check below
+// already fails on any file the lane has but the reports lack; wrong because a
+// lane that legitimately shrinks (specs deleted, a subset project) would trip a
+// hardcoded 100 while the union check — the one that actually knows the lane —
+// is satisfied. So with a lane, keep only a sanity floor (a lane below this
+// count is not the fast lane at all), and let the union carry the coverage
+// requirement.
+const MIN_SPEC_FILES = Number(process.env.E2E_MIN_SPEC_FILES ?? (lanePath ? 10 : 100));
 if (observed.size < MIN_SPEC_FILES) {
   console.error(
     `✗ the report covers ${observed.size} spec file(s); the fast lane runs ~140 ` +

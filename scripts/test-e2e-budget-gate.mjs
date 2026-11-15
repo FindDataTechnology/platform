@@ -291,5 +291,19 @@ check("an empty lane enumeration is refused instead of matching vacuously", () =
   assert.doesNotMatch(r.out, /shard union matches the lane enumeration \(0 files\)/);
 });
 
+// With `--lane` the fixed floor drops to a sanity floor (10) because the union
+// check is the one that actually knows the lane. That is only safe if a short
+// report still fails under a lane — so prove it: 105 of 300 lane files, which
+// would have passed the old hardcoded floor of 100, must be refused by the
+// union.
+check("a short report fails under --lane even though it clears the old floor", () => {
+  const partial = report({ specs: passingLane(105, 0) });
+  const lane = laneList(passingLane(300, 0).map((s) => s.file));
+  const r = run([partial, "--lane", lane]);
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.out, /shard union ≠ lane enumeration \(300 files expected, 105 observed\)/);
+  assert.match(r.out, /NO shard observed/);
+});
+
 console.log(`\ne2e red-budget gate: ${passed}/${passed + failed} cases passed`);
 if (failed) process.exit(1);
