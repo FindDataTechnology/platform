@@ -47,7 +47,7 @@ function setup({ rows, jobsByCell = {}, ensureImpl }) {
     now: () => NOW_MS,
     log: { log: (...a) => logs.push(a.join(" ")), warn: (...a) => logs.push("W:" + a.join(" ")) },
   });
-  return { ring, wakes, logs, puts };
+  return { ring, wakes, logs, puts, dataRoot };
 }
 
 const suspendedRow = (cellId, over = {}) => ({
@@ -66,7 +66,7 @@ test("due schedule wakes the suspended cell once per fire window", async () => {
   assert.deepEqual(wakes, ["u@x.y"]);
 });
 
-test("no ownerEmail on file → warn + skip (no blind spawn)", async () => {
+test("no ownerEmail and no owner-groups.json → warn + skip (no blind spawn)", async () => {
   const { ring, wakes, logs } = setup({
     rows: [suspendedRow("c2a2b3c4d5e6f702", { ownerEmail: null })],
     jobsByCell: { c2a2b3c4d5e6f702: cronJob(new Date(NOW_MS - HOUR).toISOString()) },
@@ -74,6 +74,22 @@ test("no ownerEmail on file → warn + skip (no blind spawn)", async () => {
   await ring.tick();
   assert.deepEqual(wakes, []);
   assert.ok(logs.some((l) => l.includes("no ownerEmail") || l.includes("ownerEmail")), `warned: ${logs}`);
+});
+
+test("no ownerEmail but the cell's own owner-groups.json names one → wake via it", async () => {
+  // 2026-11-15 实历：cell 420a3344 的日巡检 21 天不跑——注册表无属主、环每次到
+  // 这条死路。cell 自己的 data/owner-groups.json 记着属主；用它走 ensure()
+  // （spawnCell 的 bindRequested 顺带把属主列写回，回退即自愈）。
+  const { ring, wakes, logs, dataRoot } = setup({
+    rows: [suspendedRow("420a3344ecc07204", { ownerEmail: null })],
+    jobsByCell: { "420a3344ecc07204": cronJob(new Date(NOW_MS - HOUR).toISOString()) },
+  });
+  const dir = path.join(dataRoot, "420a3344ecc07204", "data");
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "owner-groups.json"), JSON.stringify({ email: "wire-tester2@findmail.com", groups: ["wire-customers"] }));
+  await ring.tick();
+  assert.deepEqual(wakes, ["wire-tester2@findmail.com"], `woke with fallback: ${logs}`);
+  assert.ok(logs.some((l) => l.includes("owner-groups.json")), "says where the owner came from");
 });
 
 test("failed wake arms cooldown; the next tick does not retry", async () => {

@@ -126,8 +126,15 @@ export function resolveTurnBudgetMs(job, { db = null } = {}) {
   const edgeMs = Number(job?.executionPolicy?.timeoutMinutes) * 60_000;
   if (Number.isFinite(edgeMs) && edgeMs > 0) return clampBudgetMs(edgeMs);
 
-  const fleetId = job?.sourceTag?.fleetId ?? null;
-  const memberId = job?.sourceTag?.memberId ?? null;
+  // Legacy shape (same fallback task-engine's fleetKey already uses): the 111
+  // production tasks from the 2026-10-24 era carry `origin.fleet.*` with
+  // `sourceTag: null`. Reading only `sourceTag` classified them as non-fleet
+  // and handed every one the 600s default — the member's declared
+  // `cadence.turnTimeoutMs` was silently dead for exactly that population
+  // (law-bench add-domain-first-workbench §8.1; live 2026-11-15: a member
+  // declaring 20min resolved to 600000).
+  const fleetId = job?.sourceTag?.fleetId ?? job?.origin?.fleet?.fleetId ?? null;
+  const memberId = job?.sourceTag?.memberId ?? job?.origin?.fleet?.memberId ?? null;
   if (!fleetId || !memberId) return TURN_BUDGET_DEFAULT_MS;
   try {
     const fdb = db ?? getFleetDatabase();

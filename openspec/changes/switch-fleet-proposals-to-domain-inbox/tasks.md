@@ -21,20 +21,47 @@
 - [x] 3.1 出口函数已建（`server/bench-proposal-mcp.js` 的 `bench_proposal_submit`，按 D2 组装 `source/kind/external_key/evidence/submitted_by`，无目标账号字段；`source` 必填 `fleet:<fleet>/<post>`，不发明任何 env 兜底）。**未落**：岗位提示词仍指旧出口（见 3.3 的前置）
 - [x] 3.2 岗位配置新增 `BENCH_PROPOSAL_DOMAIN`（与岗位 `target` 同源）。**repo**：`mcp.example.json` 增 `bench-proposal` 条目；三项一律 `envRefs` 转发——dsh 子进程会擦除形似凭据的环境名（含 `*TOKEN*`），只写环境变量的 token 过不了这一跳（真缺陷，已加漂移测试）。**生产**：`fd-infra-deploy` `all-services/prod/platform.yaml` 增 mcp.json 行 + `BENCH_URL`/`BENCH_PROPOSAL_DOMAIN` env + `platform-secrets.BENCH_CONSUMER_TOKEN`；聚焦层 keep 集 = `mcp.json` 全部 server，无需改 `PACK_BASELINE_MCP`。**实证**：pod 内 stdio 探针 `initialize`+`tools/list` → `['bench_proposal_submit']`；`tools/call` → `{"id":1,"created":false,"result":"幂等命中"}`（复用探针键，零新增行）
 - [x] 3.3 柏讯侧本体类提案写入关停；客户侧域动作语义零变化。**已上产**：pack `YT87-2Axuu49I123zVYyhA` v9（2026-11-08 上架，市场回读确认）——提案员改 `bench_proposal_submit`，`wire-ops` 的 `wire_action_list/propose/status` 三工具摘除（只余 7 个只读），新增 `bench-proposal:["bench_proposal_submit"]`；词表纪律写进岗位（law/clause + cites_law/superseded_by/belongs_to_contract_type），`created=false` 记「幂等命中」，语义拒绝不重试；**出口未接线时停在本岗、不退回客户动作闸**（公开包在未接线的实例上不得悄悄把权威挪回租户）。客户侧内置域动作 `entity-declare`/`entity-relation-declare` 本体未改
-- [ ] 3.4 本轮报告字段：每条一条结果（新增 / 幂等命中 / 失败 + 对端语义），失败项标明草案仍保留
+- [x] 3.4 本轮报告字段：每条一条结果（新增 / 幂等命中 / 失败 + 对端语义），失败项标明草案仍保留
+      **2026-11-15 完成**：`server/bench-proposal-mcp.js` 的失败输出改成与成功侧同形的
+      JSON——`{result:"失败", kind, retryable, draft_kept:true, message}`（`failOut`），
+      本地输入拒绝（缺 source / 带空白）也走同一形状；工具描述写明「每条草案一行，
+      只读 `result` 分支，不读散文」。为什么做成字段而不是句子：报告行是字段读取，
+      「草案仍在」这一半一旦靠人复述就会被吞掉——失败被读成「什么都没发生」正是
+      一轮丢掉自己产物的唯一通道。红证：把 `failOut` 退回旧文本形态，三条报告形状
+      用例当场转红，恢复后全绿。
 
 > 上产顺序提醒：本 change 依赖 law-bench 的提交面返回 `created`（law-bench `525db08`，**需下一次出片才在线上**；
 > 未出片前客户端按「无该字段=新增」保守处理，不会把新增误报成幂等命中）。
 
 ## 4. 测试
 
-- [ ] 4.1 契约测试（注入 transport）：一条成功、四类错误（缺依据 / 出表 kind / 跨域 / 凭据）、幂等命中、超时
-- [ ] 4.2 纪律测试：被驳回后同依据不再自动重试、换依据可重提
-- [ ] 4.3 报告测试：失败不得渲染为成功；token 零出现
-- [ ] 4.4 全量既有测试零回归
+- [x] 4.1 契约测试（注入 transport）：一条成功、四类错误（缺依据 / 出表 kind / 跨域 / 凭据）、幂等命中、超时
+      **2026-11-15 完成**：`test-bench-proposal-client.mjs` 36 例全绿——成功
+      （`created:true` + 载荷形状）/ 幂等命中（`created:false`）/ 对端无 created 字段按新增保守计 /
+      参数化四类拒绝（needs_evidence·401 auth·403 forbidden·503 server，含 retryable 断言）/
+      超时（AbortError ⇒ TIMEOUT 可重试）。全部走 `transport` 注入缝，零 socket。
+- [x] 4.2 纪律测试：被驳回后同依据不再自动重试、换依据可重提
+      **2026-11-15 完成**：两臂——「同键同依据被驳回 ⇒ `needs_evidence` 且
+      `retryable=false`」（轮次机器不可自动重试的机器可执行部分：新证据是人的判断）；
+      「换依据可重提 ⇒ 第二次请求真发出去」（对端 201），钉死客户端**不按 evidence 本地拦第二次**
+      ——本地记住一个人的裁决，一条草案就会永远卡死。红证角度：若哪天加了本地拒绝缓存，第二条当场红。
+- [x] 4.3 报告测试：失败不得渲染为成功；token 零出现
+      **2026-11-15 完成**：`isError:true` + `result:"失败"` 字段双断言（旧形态只有文本 kind，
+      4.3 只断言了前者）；成功/失败行**同字段集**用例钉住「只按值分支、不按形状分支」；
+      失败报告行 token 零出现且带 `[redacted]`（对端回显凭据的最坏情形）。
+- [x] 4.4 全量既有测试零回归
+      **2026-11-15**：bench 相关全量——proposal-client 36 + mcp-description +
+      declaration 闸 + ops-client + satellite-wiring + fleet-credential-store + library-mount-chain
+      合计 **92 例全绿**（0 红）。执行注意：/tmp 下新建的 worktree 没有 `node_modules`，
+      SDK import 错误是**异步 uncaught** 而非 import 失败 ⇒ 24 例「通过」+1 例资源报错，
+      观感像部分通过；symlink 主仓 node_modules 后 36 例齐跑。判据：`pass == tests`，
+      别只看 fail 数。
 
 ## 5. 收口
 
-- [ ] 5.1 `openspec validate switch-fleet-proposals-to-domain-inbox --strict` 绿
+- [x] 5.1 `openspec validate switch-fleet-proposals-to-domain-inbox --strict` 绿
+      **2026-11-15**：`--strict` 绿。5.2/5.3 仍开着：两者都要**一条真实草案**走完
+      提交→确认，而上游建模腿现在空批（wire-customer 凭据 stale，见
+      add-bench-ops-tools 3.2 的同一人工前置）——草案出来了这两条就能当场跑。
 - [ ] 5.2 一轮真跑两侧对照：知验台域提案箱 +N 且控制台可见；柏讯队列本体类 +0（与 1.2 基线比）
 - [ ] 5.3 真确认一跳：域负责人在 `/d/{key}/inbox` 确认一条舰队草案 → `knowledge_units` 出现该键 + `authoring_events` 一行（复用 C5 验收 §5.3 的判据）
