@@ -72,11 +72,23 @@
 
 ## 开通前提（五条，缺一不通）
 
-1. **包在清单里声明 `connector_bindings`**——否则部署期不会铸任何绑定，这条路径一次都不会被
-   走到（当前产线 26 个部署里 0 个声明，所以它是"通电但没接负载"，不是缺陷）。
-2. **部署者在连接器里有账号**——部署期铸 `deploy:<pack>:<agent>:<binding>` 的父身份就是部署者
-   自己。铸失败**不阻断部署**，只在部署结果里如实报告（`no_account` / `empty_scope` /
-   `connector_not_configured` 三种码，各有各的修法）。
+1. **包在清单里声明 `connector_bindings`，而且这个包得有 `agents`**——两条缺一都不铸。铸造的
+   单位是 `(pack, agent, key)`（`mintTargets = [...servingIds]`），**没有 agent 就没有铸造目标**。
+   2026-11-16 实测：模板仓那三个已上架的 connector-pack（`y8gnMHFMze-Mylsd6JXpkA` /
+   `3RZRBdc66rKdLV5I8tuKIg` / `cv0kj9mRHGrz6nNMA7glVg`）的 manifest 里**只有
+   `connector_bindings`，没有 `agents`、没有 `facade`** ⇒ 装它们不会有任何连接器能力：拿它们打
+   `POST /api/gateway/binding-mint-batch` 回 `{"ok":true}`，那是「没有目标于是真空为真」，不是
+   「铸上了」。要跑通得用一个**带 facade agent 的包**再声明一条绑定（今天产线 26 个部署里
+   0 个声明，所以这条路径整体是"通电但没接负载"，不是缺陷）。
+2. **部署者在连接器里有账号，而且要在"铸造那一层"看得见**——部署期铸
+   `deploy:<pack>:<agent>:<binding>` 的父身份就是部署者自己。铸失败**不阻断部署**，只在部署结果
+   里如实报告（`no_account` / `empty_scope` / `connector_not_configured` 三种码，各有各的修法）。
+   容易踩的是"账号在哪儿"：服务化部署（`POST /api/packs/:id/versions/:v/deploy`）在
+   `FACET_BASE_URL` 在役时**由 facet 承接**，而 facet 自己没有凭据库，只能经
+   `PLATFORM_INTERNAL_URL` 问平台 ⇒ **账号存在 cell 里不算数**（2026-11-16 实测：平台
+   `user_connector_credentials` **0 行**，35 个 cell 的 app.db 里只有 2 个身份有账号，且 35 个
+   cell 的 `connector_binding_*` 密钥全为 0）。所以在壹座里连一次连接器之后，要连的是"部署时会
+   被问到的那一份"。
 3. **连接器侧开了代调档位**——否则每次都被 `obo_disabled` 拒。
 4. **访客在连接器登录过**（想以本人名义时）——没登录过就是匿名或未登记，落到上表。
 5. **门面（萬星 facade）在役的版本里有"回合开始登记"那一半**——见下一节。这一条最容易漏：
