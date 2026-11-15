@@ -228,6 +228,11 @@ function saveTasks() {
       status: t.status,
       state: t.state ?? null,
       error: t.error ?? null,
+      // 打断留痕（fix-interrupted-turn-event-on-restart）：不持久化它，第二次重启
+      // 会把同一批记录再当成刚打断的（载入分支只在 running 时进——但若不落盘，
+      // interruptedAt 本身就丢了）；「已补记」标记同理，丢了就重复记账。
+      interruptedAt: t.interruptedAt ?? null,
+      interruptionRecordedAt: t.interruptionRecordedAt ?? null,
       initiator: t.initiator ?? null,
       initiatorPreset: t.initiatorPreset ?? null,
       initiatorGroup: t.initiatorGroup ?? null,
@@ -321,6 +326,12 @@ function loadTasks() {
     } else if (t.state === "running") {
       t.state = "interrupted";
       t.error = "cell restarted during execution";
+      // 打断留痕（fix-interrupted-turn-event-on-restart 1.1）：检测时刻是「这次重启
+      // 打断了一轮」的唯一物证——settle() 不会跑（执行没完成），回合表因此缺一行，
+      // 开机补记要靠它（server.js 的 sweep 只认带 interruptedAt 且未记过的记录）。
+      // 载入即写并随记录持久化（initTaskEngine 在 loadTasks() 返回 dirty 后立刻
+      // saveTasks）；已载过的记录走不到这个分支，所以不会每次载入都刷新。
+      t.interruptedAt = Date.now();
       dirty = true;
     }
     if (t.pausedBy === undefined) {
@@ -441,6 +452,16 @@ function drainRepairQueue() {
 
 function getRecord(id) {
   return tasks.get(id) ?? null;
+}
+
+// 打断补记的幂等标记（fix-interrupted-turn-event-on-restart 1.2）：server 侧 sweep
+// 写完回合事件后调用；返回是否命中（不存在的 id 返回 false，调用方据此忽略）。
+// 落盘由调用方批量做（saveTasks 一次写全量），这里只改内存，避免 N 记录 N 次写盘。
+function markInterruptionRecorded(id, at = Date.now()) {
+  const t = tasks.get(id);
+  if (!t) return false;
+  t.interruptionRecordedAt = at;
+  return true;
 }
 
 function allRecords() {
@@ -2153,6 +2174,7 @@ export {
   saveTasks,
   whenTasksPersisted,
   getRecord,
+  markInterruptionRecorded,
   allRecords,
   insertTask,
   isInitialized,

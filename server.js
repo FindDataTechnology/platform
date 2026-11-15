@@ -1905,6 +1905,29 @@ attachDelegationAggregator(ctx).rearm();
     isEngineReady: () => cron.isEngineInitialized(),
   }).catch((e) => console.warn(`[fleets] boot reconcile failed: ${e?.message || e}`));
 }
+
+// ── Interruption turn events (fix-interrupted-turn-event-on-restart) ─────────
+// 载入时 `running → interrupted` 的执行整条路径不经过 settle()，回合表里一行都
+// 没有——规格（agent-fleet-core「回合结果事件」）说 interrupted 是四值之一且算
+// 真实回合，而实现只在「跑完」时落行。2026-11-15 实测：877 个作业里 103 个处于
+// 该状态（102 个未暂停），日频岗位一次重启丢一整天，且所有以回合表为数据的判据
+// 都看不见。这里在载入后补一条：只认带 `interruptedAt`（载入留痕）且未记过的
+// 记录 → 走既有 `recordFleetTurnEvent` 缝（归属、shaping、表结构全复用）→ 打
+// 「已记录」标记并落盘。幂等：同一条记录只落一次。写失败不阻断启动、不打标记
+// ——下次重启重试（同 cron-runner 三处降级）。无舰队归属的普通定时任务由
+// recordFleetTurnEvent 自己返回 null（规格：非舰队回合不产事件）。
+{
+  const swept = cron.sweepInterruptedTurnEvents({
+    recordEvent: (job, outcome, meta) => ctx.recordFleetTurnEvent?.(job, outcome, meta) ?? null,
+    markRecorded: (id) => engine.markInterruptionRecorded(id),
+    now: Date.now(),
+  });
+  if (swept.recorded) {
+    console.log(`[cron] recorded ${swept.recorded} interrupted execution turn event(s) at boot`);
+    void cron.persistInterruptionMarkers();
+  }
+  if (swept.failed) console.warn(`[cron] ${swept.failed} interrupted turn event(s) failed to record — will retry at next restart`);
+}
 // ── Knowledge profile + document digest providers (add-member-knowledge-
 // profile) ────────────────────────────────────────────────────────────────────
 // The member's EFFECTIVE profile = cell default (cell_settings) ⊕ fleet

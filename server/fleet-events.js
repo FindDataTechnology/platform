@@ -43,6 +43,12 @@ export const ERROR_KINDS = [
 ];
 
 const ERROR_KIND_PATTERNS = [
+  // Cell restart during execution (fix-interrupted-turn-event-on-restart):
+  // the load-time rewrite spells it "cell restarted during execution" on the
+  // task record; without its own kind the row reads `other` and triage cannot
+  // tell "the platform killed it" (re-runnable, not the post's fault) from an
+  // unclassified failure. First — nothing else matches this wording.
+  ["cell_restart", /cell restarted during execution|重启打断|执行中重启/i],
   ["runtime_not_ready", /not ready|still starting|stayed busy|could not switch the agent|runtime.*(busy|idle)|未就绪/i],
   // "stopped early" is the same termination as "timed out", spelled by the
   // early-stop branch (cron-runner rewrites timeoutError's message). Without
