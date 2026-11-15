@@ -2711,7 +2711,8 @@
       "add": "Add post",
       "untitled": "New post",
       "titleRequired": "Post name is required",
-      "cadenceInvalid": "Custom cron cannot be empty"
+      "cadenceInvalid": "Custom cron cannot be empty",
+      "promptRequired": "A scheduled post needs its per-run instruction (the cadence prompt cannot be empty)"
     },
     "acceptance": {
       "title": "Acceptance assertions",

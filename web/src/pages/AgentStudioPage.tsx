@@ -511,6 +511,9 @@ export function AgentStudioPage({
       // shape treats a present-but-empty cadence differently from none at all.
       for (const m of members) if (m.cadence === undefined) delete (m as Record<string, unknown>).cadence;
       patchContent({ fleet: { ...(content.fleet ?? {}), members } });
+      // 2.4: saving a post closes its drawer. Leaving it open made "save" read
+      // as "nothing happened" — the pane looked identical before and after.
+      setSelectedPostRef(null);
     },
     [content, posts, selectedPostRef, patchContent],
   );

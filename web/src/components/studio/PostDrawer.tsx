@@ -81,6 +81,14 @@ export function PostDrawer({
       setError(t("studio.post.cadenceInvalid"));
       return;
     }
+    // A scheduled post needs a prompt: the template validator rejects a
+    // cadence without one (`cadence needs a promptTemplate`), so letting the
+    // drawer save it would hand the author a green-looking form and a red
+    // document.
+    if (cadence && !value.cadence.promptTemplate.trim()) {
+      setError(t("studio.post.promptRequired"));
+      return;
+    }
     // KPI slots: drop rows that name neither a key nor a label — an empty row
     // is an unfinished edit, not a declaration the server should reject.
     const kpiSlots = value.kpiSlots

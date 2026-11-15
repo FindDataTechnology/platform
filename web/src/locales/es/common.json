@@ -2711,7 +2711,8 @@
       "add": "Añadir puesto",
       "untitled": "Nuevo puesto",
       "titleRequired": "El nombre del puesto es obligatorio",
-      "cadenceInvalid": "El cron personalizado no puede estar vacío"
+      "cadenceInvalid": "El cron personalizado no puede estar vacío",
+      "promptRequired": "Un puesto programado necesita su instrucción por ejecución (el prompt de cadencia no puede estar vacío)"
     },
     "acceptance": {
       "title": "Aserciones de aceptación",

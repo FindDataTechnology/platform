@@ -80,7 +80,12 @@ export function addPost(
     ...members.map((m) => m?.ref).filter((x): x is string => typeof x === "string"),
   ]);
   const id = uniqueId(slugify(title), taken);
-  const agent: DocAgent = { id, name: title, persona: "" };
+  // The persona starts as an honest skeleton, not an empty string: pack
+  // validation requires a non-empty persona (agents[i].persona), so a post
+  // added here would otherwise make the document un-passable — the exact
+  // "the GUI can't produce a green document" failure this batch removes.
+  // The author edits this text (the three-bucket card edits the same record).
+  const agent: DocAgent = { id, name: title, persona: `你是${title || id}。` };
   const member: DocMember = {
     ref: id,
     title,

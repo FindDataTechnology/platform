@@ -2711,7 +2711,8 @@
       "add": "Ajouter un poste",
       "untitled": "Nouveau poste",
       "titleRequired": "Le nom du poste est obligatoire",
-      "cadenceInvalid": "Le cron personnalisé ne peut pas être vide"
+      "cadenceInvalid": "Le cron personnalisé ne peut pas être vide",
+      "promptRequired": "Un poste planifié a besoin de son instruction par exécution (le prompt de cadence ne peut pas être vide)"
     },
     "acceptance": {
       "title": "Assertions d'acceptation",

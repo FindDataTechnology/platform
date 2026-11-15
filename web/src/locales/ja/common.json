@@ -2711,7 +2711,8 @@
       "add": "ポスト追加",
       "untitled": "新しいポスト",
       "titleRequired": "ポスト名は必須です",
-      "cadenceInvalid": "カスタム cron は空にできません"
+      "cadenceInvalid": "カスタム cron は空にできません",
+      "promptRequired": "スケジュールされたポストには毎回の指示が必要です（実行間隔のプロンプトは空にできません）"
     },
     "acceptance": {
       "title": "受け入れ判定",

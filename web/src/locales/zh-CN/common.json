@@ -2711,7 +2711,8 @@
       "add": "加岗",
       "untitled": "新岗位",
       "titleRequired": "岗位名不能为空",
-      "cadenceInvalid": "自定义 cron 不能为空"
+      "cadenceInvalid": "自定义 cron 不能为空",
+      "promptRequired": "排定节奏的岗位必须写清这一轮要它做什么（节奏提示词不能为空）"
     },
     "acceptance": {
       "title": "验收断言",
