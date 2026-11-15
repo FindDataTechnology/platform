@@ -619,7 +619,20 @@ jobs:
               echo "::warning::no job named 'e2e (shard $i/4)' found for the summary fallback"
               continue
             fi
-            gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$eid/logs" > "summary-$i.txt" 2>/dev/null || true
+            # Fetch with curl, not `gh api`: gh refuses to print a response that
+            # contains ANSI escapes ("the response contains terminal escape
+            # sequences; pass --allow-escape-sequences") and prints NOTHING
+            # with exit 1 — which reads exactly like "the log has no report"
+            # (run 43688118485: all four fetches empty, the flag in `gh api
+            # --help` on the runner being the only clue). curl has no such
+            # filter; `gh api` stays as a fallback for hosts without curl.
+            if ! curl -sSfL -o "summary-$i.txt" \
+                  -H "Authorization: Bearer $GH_TOKEN" \
+                  -H "Accept: application/vnd.github+json" \
+                  "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/jobs/$eid/logs" 2>/dev/null; then
+              gh api --allow-escape-sequences \
+                "repos/$GITHUB_REPOSITORY/actions/jobs/$eid/logs" > "summary-$i.txt" 2>/dev/null || true
+            fi
             # "fetched but no sentinel" (mirror step broken) and "could not
             # fetch at all" (token 403, transient) look identical downstream —
             # name the fetch failure on its own so it isn't misread as the
