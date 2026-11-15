@@ -21,29 +21,56 @@ let mod;
 
 before(async () => {
   const ts = createRequire(join(ROOT, "web/package.json"))("typescript");
+  // The page is loaded through a single `data:` module shared by every stubbed
+  // specifier, so every name it imports from `@/…`, `react`, `react-i18next` and
+  // `react-router-dom` must be exported here or the module fails to link:
+  //   SyntaxError: The requested module '…' does not provide an export named 'X'
+  // — and that one line takes all nine cases red. It happened twice by hand
+  // (`AttributionSection`, then `Tabs`), which is the signal that this list must
+  // not be maintained by hand: derive the fallbacks from the page's own imports.
+  // Curated stubs keep meaningful shapes; anything the page adds later gets a
+  // inert `() => null`, enough to link (these cases call pure functions only —
+  // nothing here renders a component).
+  const CURATED = [
+    "export default {};",
+    "export const useCallback = () => () => {};",
+    "export const useEffect = () => {};",
+    "export const useMemo = () => () => {};",
+    "export const useState = () => () => {};",
+    "export const useTranslation = () => ({ t: (k) => k });",
+    "export const useNavigate = () => () => {};",
+    "export const jsx = () => null;",
+    "export const jsxs = () => null;",
+    "export const Fragment = () => null;",
+    "export const listMemoryEntries = async () => ({ items: [] });",
+    "export const listDeployerMemoryEntries = async () => ({ items: [] });",
+    "export const listPromotions = async () => ({ proposals: [] });",
+    "export const acceptPromotion = async () => ({});",
+    "export const ignorePromotion = async () => ({});",
+  ];
+  const pageSrc = readFileSync(PAGE_PATH, "utf8");
+  const imported = new Set();
+  for (const match of pageSrc.matchAll(/import\s+(?:[\w$*]+\s*,\s*)?\{([^}]*)\}\s*from\s*["']([^"']+)["']/g)) {
+    const [, names, specifier] = match;
+    const stubbed =
+      specifier.startsWith("@/") ||
+      specifier === "react" ||
+      specifier.startsWith("react/") ||
+      specifier === "react-i18next" ||
+      specifier === "react-router-dom";
+    if (!stubbed) continue;
+    for (const part of names.split(",")) {
+      // `type X` is erased by the transpiler; `X as Y` links against `X`.
+      const name = part.trim().replace(/^type\s+/, "").split(/\s+as\s+/)[0].trim();
+      if (name && name !== "default") imported.add(name);
+    }
+  }
+  const curated = new Set(
+    CURATED.map((line) => /export const ([\w$]+)/.exec(line)?.[1]).filter(Boolean),
+  );
+  const fallbacks = [...imported].filter((name) => !curated.has(name)).sort();
   const STUB = "data:text/javascript," + encodeURIComponent(
-    [
-      "export default {};",
-      "export const useCallback = () => () => {};",
-      "export const useEffect = () => {};",
-      "export const useMemo = () => () => {};",
-      "export const useState = () => () => {};",
-      "export const useTranslation = () => ({ t: (k) => k });",
-      "export const useNavigate = () => () => {};",
-      // MemoryPage 后来的改版给页面加了 `import { Tabs } from "@/components/ui/tabs"`
-      // ——桩没有这个导出，模块装载即 SyntaxError（2026-11-15 实测红 9/9；该文件
-      // 此前不在任何车道里，腐坏静默至今）。桩是多导入共享的 data: URL，多出的
-      // 导出对其他被桩的 specifier 无害。
-      "export const Tabs = () => null;",
-      "export const jsx = () => null;",
-      "export const jsxs = () => null;",
-      "export const Fragment = () => null;",
-      "export const listMemoryEntries = async () => ({ items: [] });",
-      "export const listDeployerMemoryEntries = async () => ({ items: [] });",
-      "export const listPromotions = async () => ({ proposals: [] });",
-      "export const acceptPromotion = async () => ({});",
-      "export const ignorePromotion = async () => ({});",
-    ].join("\n"),
+    [...CURATED, ...fallbacks.map((name) => `export const ${name} = () => null;`)].join("\n"),
   );
   registerHooks({
     resolve(specifier, context, next) {
