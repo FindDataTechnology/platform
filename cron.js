@@ -490,13 +490,32 @@ function scheduleJob(task) {
     task.job = schedule.scheduleJob(spec, () => {
       void fireTask(task.id);
     });
-    if (task.job?.nextInvocation()) {
-      task.nextRun = task.job.nextInvocation().toISOString();
+    // node-schedule 对解不开的 rule/tz **不抛错**：返回 false、nextInvocation()
+    // 为 null（实测 tz="Shanghai" / "GMT+8" / "Z" 全是这个形状）。若只看
+    // `task.job?.nextInvocation()` 跳过，任务就停在 "scheduled"、arm「成功」
+    // 却永不触发 —— 线上 job_1793545719158_u4ar00（tz="Shanghai"，末次执行
+    // 2026-11-07 后 7 天一条不跑）即此形。写路径的 validateTimezone 只拦新
+    // 写入，存量坏值每次重启都会走到这里被静默吞掉 ⇒ arm 出不来下一次触发
+    // 就是坏调度，必须抛给下方的 catch 落成 status:"error"（落盘可见）。
+    const nextInvocation = task.job?.nextInvocation();
+    if (nextInvocation) {
+      task.nextRun = nextInvocation.toISOString();
+    } else {
+      const tzBad = validateTimezone(task.tz);
+      const tzHint = tzBad ? ` — tz "${task.tz}" ${tzBad}` : "";
+      throw new Error(
+        `scheduler armed nothing: no next invocation exists, the task would never fire${tzHint}`,
+      );
     }
   } catch (err) {
     console.error(`[cron] Failed to schedule task ${task.id}:`, err.message);
     task.status = "error";
     task.error = err.message;
+    // scheduleJob 失败时 node-schedule 可能留下一个 falsy 句柄（false）——
+    // refreshNextRun 的 `task.job?.nextInvocation()` 对 false 不会短路
+    // （false 非 nullish），会把 `false.nextInvocation()` 读成 undefined
+    // 再调用而抛 TypeError。清成 null，让所有 `task.job?.` 的读法短路成立。
+    task.job = null;
   }
   return task;
 }
