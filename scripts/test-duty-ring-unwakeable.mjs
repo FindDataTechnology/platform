@@ -88,6 +88,7 @@ test("1: no owner anywhere + due work ⇒ skip is recorded with phase/reason/due
   const rec = puts.filter((p) => p.lastBindFailure).at(-1);
   assert.ok(rec, "the skip must be recorded, not just logged");
   assert.equal(rec.bindFailureCount, 1);
+  assert.equal(rec.lastBindFailure.cellId, "cell-under-test", "spec names the cellId in the record");
   assert.equal(rec.lastBindFailure.phase, "wake");
   assert.equal(rec.lastBindFailure.reason, "no_owner_identity");
   assert.equal(rec.lastBindFailure.dueJobs, 1);

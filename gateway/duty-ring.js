@@ -85,6 +85,7 @@ export function createDutyRing({
                 ...row,
                 bindFailureCount: Number(row.bindFailureCount ?? 0) + 1,
                 lastBindFailure: {
+                  cellId: row.cellId,
                   phase: "wake",
                   reason: "no_owner_identity",
                   at: new Date(now()).toISOString(),
