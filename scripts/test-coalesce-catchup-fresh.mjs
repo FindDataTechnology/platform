@@ -255,7 +255,7 @@ test("queue over width with a fresh round waiting ⇒ catch-ups yield their slot
 });
 
 test("a yielded round is `skipped` with its own reason — visible, attributable, not failed", async () => {
-  const ids = await crowdedQueue();
+  await crowdedQueue();
   engine.yieldCatchUpsForFresh(Date.now());
 
   const victim = engine.getRecord("job_catchup_0");
