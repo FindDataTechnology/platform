@@ -20,6 +20,7 @@ import {
   selfAssignment,
   validateAnswers,
   writeIntent,
+  roleDrift,
   writeSelfAssignment,
 } from "../onboarding.js";
 import { parseStoredAssignments, resolveAssignment } from "../roles.js";
@@ -69,7 +70,27 @@ export function registerOnboardingRoutes(ctx) {
   // Profile read: what the questionnaire should render, plus the ready-role
   // list (the server decides readiness — the client never guesses).
   app.get("/api/onboarding/profile", (req, res) => {
-    const intent = effectiveIntent({ db, email: emailOf(req) });
+    const email = emailOf(req);
+    const intent = effectiveIntent({ db, email });
+    // Divergence probe (2026-11-16). The questionnaire's answer and the
+    // user's business role live in TWO stores — the intent profile is
+    // per-cell, the assignment is the gateway's — and nothing used to compare
+    // them. A gateway write that failed left `answeredAt` set while the role
+    // stayed `standard`, permanently, with no surface able to see it (live
+    // case: aloadtree@gmail.com answered [stock, legal] on 2026-10-16 and was
+    // still `fallback` a month later; the landing feature then could not
+    // explain why a "legal" user landed on /chat).
+    //
+    // This reports the mismatch so an operator can see it and a retry can be
+    // aimed at it. It is deliberately read-only: repairing belongs to the
+    // answers route's own path, which re-asserts both halves.
+    // `req.user.roles` is this request's RESOLVED assignment (server/auth.js
+    // composes it from the gateway's stamped header, else this cell's own
+    // store) — the same value /api/config's layout chain reads. Re-resolving
+    // here with `resolveAssignment` would read the env again and, under the
+    // hosted harness, answer 503; it would also be a second opinion that can
+    // disagree with what the page actually rendered.
+    const assignment = req.user?.roles ?? { primary: "standard", secondary: [] };
     res.json({
       profile: {
         roles: intent.roles,
@@ -78,8 +99,10 @@ export function registerOnboardingRoutes(ctx) {
         answeredAt: intent.answeredAt,
         source: intent.source,
       },
-      needsQuestionnaire: needsQuestionnaire({ db, email: emailOf(req) }),
+      needsQuestionnaire: needsQuestionnaire({ db, email }),
       readyRoles: readyRoles(),
+      // The two stores disagree: the answer never reached the role store.
+      roleDrift: roleDrift({ intent, assignment }),
     });
   });
 
@@ -110,7 +133,18 @@ export function registerOnboardingRoutes(ctx) {
       // exactly the silent breakage this path exists to prevent.
       hosted = await writeSelfAssignment({ email, roles: profile.roles }).catch((e) => ({ error: e?.message || String(e) }));
       if (hosted?.error) {
-        console.warn(`[onboarding] gateway role write failed for ${email}: ${hosted.error}`);
+        // Keep the answer, fail the write (2026-11-16). The previous shape
+        // threw the whole answer away on a gateway hiccup, so a user who
+        // retried later started from an empty questionnaire — and if the
+        // write failed without the browser noticing, the profile said
+        // "answered: legal" while the role stayed `standard` forever (live
+        // case: aloadtree@gmail.com, profile [stock, legal] from 2026-10-16,
+        // role still fallback). Storing the intent makes that divergence
+        // DETECTABLE (the profile route reports it as `roleDrift`) instead of invisible,
+        // and the retry path re-asserts the same roles, so keeping it is
+        // never a wrong answer — just an answer whose role write is pending.
+        writeIntent({ db, email }, profile);
+        console.warn(`[onboarding] gateway role write failed for ${email}: ${hosted.error} (intent kept; role pending)`);
         return res.status(502).json({ error: "Your role selection could not be saved. Please try again." });
       }
       if (!hosted.hosted) {
