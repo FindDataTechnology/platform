@@ -28,6 +28,7 @@ import { fileURLToPath } from "node:url";
 import { createMpBindings, APP_KEY_PREFIX } from "../gateway/mp-bindings.js";
 import { createAppAuth } from "../gateway/app-auth.js";
 import { verifyMpJwt } from "../gateway/mp-auth.js";
+import { waitForHealthy } from "./lib/wait-for-health.mjs";
 import { sessionCookie } from "../server/session.js";
 import { spawnTestServer } from "./lib/test-server.mjs";
 
@@ -352,23 +353,20 @@ gateway.stdout.on("data", (b) => (gatewayLog += b));
 gateway.stderr.on("data", (b) => (gatewayLog += b));
 
 async function waitFor(port, probe) {
-  // 30s, not 15s. What this guards is "the spawned server becomes healthy",
-  // not "within 15 seconds": a cold node boot on a contended 2-core runner
-  // legitimately takes longer, and the same bound is read as a hard failure
-  // when it does (CI run 42477779338: "server on 3659 never became healthy",
-  // with only the gateway lines in the log, while the file passed 15/15 on the
-  // same commit locally). The e2e webServer allows 180s for exactly this
-  // reason; a genuine boot regression still exhausts the window and fails.
-  for (let i = 0; i < 300; i++) {
-    try {
-      const r = await fetch(`http://127.0.0.1:${port}${probe}`);
-      if (r.ok) return;
-    } catch {
-      /* not up yet */
-    }
-    await new Promise((r) => setTimeout(r, 100));
-  }
-  throw new Error(`server on ${port} never became healthy:\n${gatewayLog}`);
+  // 90s, and the reason is a measurement, not caution. This waits on a CELL,
+  // not the gateway: the gateway logs "listening" almost immediately and then
+  // spawns the cell, which boots node + dsh + sqlite. On 2026-11-16 (8 cores,
+  // load avg 7.5, freshly cloned deps) the cell on 4867 was still not answering
+  // at 32s — and the pre-conversion copy of this file, carrying the old inline
+  // 300×100ms loop, failed the identical way at 35s ("server on 4364 never
+  // became healthy"), which is what rules out the shared helper as the cause.
+  // The e2e webServer allows 180s for the same reason; a genuine boot regression
+  // still exhausts 90s and fails.
+  await waitForHealthy(`http://127.0.0.1:${port}`, {
+    path: probe,
+    budgetMs: 90_000,
+    failMessage: (waitedMs) => `server on ${port} never became healthy (waited ${waitedMs}ms):\n${gatewayLog}`,
+  });
 }
 
 function webCookie(email, groups = []) {

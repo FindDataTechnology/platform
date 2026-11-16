@@ -15,6 +15,7 @@ import * as chatHistory from "../../chat-history.js";
 import { rosterPresetId, readFleetPluginRows } from "../../dsh-profile.js";
 import { materializeFleetPlugins, declaredPluginsForFleet, composeFleetPluginView } from "../fleet-plugins.js";
 import { resolveDispatchTarget } from "../../server/fleet-chat-context.js";
+import { contextPressureFace } from "../context-pressure.js";
 import { targetRunnable } from "../fleet-target-runnable.js";
 import { getClusterDatabase } from "./clusters-db.js";
 import {
@@ -1006,6 +1007,29 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ turns: db.listFleetTurnEvents(owned.fleet.id, { status, source, limit }).map(turnTimelineEntry) });
     } catch (err) {
       console.error("[fleets] fleet turns error:", err.message);
+      res.status(500).json({ error: err.message || "internal error" });
+    }
+  });
+
+  // ── 会话占用读面（rotate-cron-session-on-context-pressure 1.2）──────────────
+  //
+  // 按岗位给「当前会话离窗口还有多远」：每岗取**最新一条带读数的回合**（跳过无
+  // usage 的 skipped/失败回合，那些不是「占比 0」而是「本轮没测到」），排序按占比
+  // 降序，`?over=1` 只留判定超阈值的岗位。
+  //
+  // 判据与轮换闸同源：`over` 直接读回合 detail 里 `sessionPressure().overThreshold`
+  // 那个裁决，路由**不自己再比一次阈值**。两处各比一次的话，「读面说该换了、闸没换」
+  // 这种矛盾没有人能判——而它恰恰是本 change 2026-11-10 那次误判的形状。
+  router.get("/:id/context-pressure", (req, res) => {
+    try {
+      const owned = requireOwnedFleet(req, res);
+      if (!owned) return;
+      const over = req.query.over === "1" || req.query.over === "true";
+      const db = getFleetDatabase();
+      const face = contextPressureFace(db.latestTurnContextByFleet(owned.fleet.id), { over });
+      res.json({ fleetId: owned.fleet.id, ...face });
+    } catch (err) {
+      console.error("[fleets] context pressure error:", err.message);
       res.status(500).json({ error: err.message || "internal error" });
     }
   });

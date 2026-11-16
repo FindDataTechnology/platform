@@ -19,10 +19,10 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createPackRegistry } from "../gateway/packs.js";
 import { spawnTestServer } from "./lib/test-server.mjs";
+import { waitForHealthy } from "./lib/wait-for-health.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SECRET = "sessionless-test-secret";
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function freePort() {
   return new Promise((resolve, reject) => {
@@ -139,15 +139,11 @@ async function main() {
 
   const base = `http://127.0.0.1:${gwPort}`;
   try {
-    let healthy = false;
-    for (let i = 0; i < 80 && !healthy; i++) {
-      if (gw.exitCode !== null) throw new Error(`gateway exited early:\n${logs.join("")}`);
-      try {
-        healthy = (await fetch(`${base}/healthz`)).ok;
-      } catch { /* not listening yet */ }
-      if (i === 79) throw new Error(`gateway never became healthy:\n${logs.join("")}`);
-      if (!healthy) await sleep(250);
-    }
+    await waitForHealthy(base, {
+      onDead: () => gw.exitCode !== null,
+      failMessage: (waitedMs, { dead }) =>
+        `${dead ? "gateway exited early" : "gateway never became healthy"} (waited ${waitedMs}ms):\n${logs.join("")}`,
+    });
 
     const noSpawn = () =>
       !existsSync(marker) || failures.push(`a cell WAS spawned (marker ${marker} exists) — the sessionless lane must cost zero cells`);

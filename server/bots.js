@@ -96,7 +96,81 @@ const state = {
   pendingInputs: new Map(),
 };
 
-const allowTools = () => process.env.BOTS_ALLOW_TOOLS === "1";
+// ── Sender allowlist (add-staff-fleet-channels) ─────────────────────────────
+//
+// The bot lane's only boundary used to be "whoever the chat platform lets reach
+// this webhook". That is fine for a canned reply bot and wrong for one that can
+// read memory and act: enabling tools on a bot whose reachable audience is
+// undefined means handing the tool face to an undefined audience.
+//
+// So the allowlist is a per-bot row field, and it is a PREREQUISITE for tools
+// (see botToolPosture). Empty list = no allowlist = pre-change behavior.
+//
+// Discipline: identity travels in the same field the adapter already derives
+// from the platform's own signature-verified payload (`senderName`), so nothing
+// here trusts anything the sender controls.
+export const ALLOWLIST_LIMITS = Object.freeze({ maxEntries: 32, maxChars: 128 });
+
+/**
+ * Normalize an allowlist from whatever the write face received.
+ *
+ * Returns { ok, value } or { ok:false, error }. Accepts an array (the API) or a
+ * JSON array string (a row). Trims, drops blanks, dedupes, caps length — but
+ * NEVER truncates silently: an over-long entry is an error, because a silently
+ * shortened id would match nobody and read as "my allowlist doesn't work".
+ */
+export function normalizeAllowedSenders(input) {
+  if (input === undefined || input === null) return { ok: true, value: [] };
+  let list = input;
+  if (typeof list === "string") {
+    const text = list.trim();
+    if (!text) return { ok: true, value: [] };
+    try {
+      list = JSON.parse(text);
+    } catch {
+      return { ok: false, error: "allowedSenders must be a JSON array" };
+    }
+  }
+  if (!Array.isArray(list)) return { ok: false, error: "allowedSenders must be an array" };
+  if (list.length > ALLOWLIST_LIMITS.maxEntries) {
+    return { ok: false, error: `allowedSenders may hold at most ${ALLOWLIST_LIMITS.maxEntries} entries` };
+  }
+  const out = [];
+  for (const raw of list) {
+    if (raw === null || raw === undefined) continue;
+    if (typeof raw !== "string") return { ok: false, error: "allowedSenders entries must be strings" };
+    const v = raw.trim();
+    if (!v) continue;
+    if (v.length > ALLOWLIST_LIMITS.maxChars) {
+      return { ok: false, error: `allowedSenders entries must be at most ${ALLOWLIST_LIMITS.maxChars} characters` };
+    }
+    if (!out.includes(v)) out.push(v);
+  }
+  return { ok: true, value: out };
+}
+
+/**
+ * May this sender talk to this bot?
+ *
+ * Fails CLOSED when an allowlist exists but no sender id is available: an
+ * inbound path that cannot say who is calling must not inherit access just
+ * because the comparison failed.
+ */
+export function isSenderAllowed(bot, senderId) {
+  const list = normalizeAllowedSenders(bot?.allowedSenders).value ?? [];
+  if (list.length === 0) return true;
+  const id = typeof senderId === "string" ? senderId.trim() : "";
+  if (!id) return false;
+  return list.includes(id);
+}
+
+// Stable, non-reversible label for a rejected sender. Long enough to tell two
+// senders apart in logs, short enough not to be a lookup table.
+function hashSender(senderId) {
+  const id = typeof senderId === "string" ? senderId.trim() : "";
+  if (!id) return "anonymous";
+  return crypto.createHash("sha1").update(id).digest("hex").slice(0, 12);
+}
 
 // Per-bot tool posture (harden-bot-reply-lane, design D3). The deployment env
 // is a CEILING, not the switch: `BOTS_ALLOW_TOOLS` off means no bot runs tools
@@ -106,7 +180,30 @@ const allowTools = () => process.env.BOTS_ALLOW_TOOLS === "1";
 // checks that the same env lifted together, which is how the prod drift
 // (BOTS_ALLOW_TOOLS=1 → every bot answered with fleet-operator tool output)
 // went unnoticed.
-const allowToolsFor = (bot) => allowTools() && Boolean(bot?.allowTools);
+//
+// add-staff-fleet-channels adds the third condition: a non-empty sender
+// allowlist. Tools authorize reading memory and taking actions; that authority
+// cannot hang off an entry point whose audience is undefined.
+//
+// The reason is part of the return value (not a log-only detail) because a
+// tightening that is invisible reads to the operator as "the bot broke": the
+// admin row must be able to say WHY tools are off.
+export const TOOL_POSTURE_REASONS = Object.freeze({
+  ON: "on",
+  CEILING_OFF: "ceiling_off",
+  BOT_SWITCH_OFF: "bot_switch_off",
+  ALLOWLIST_EMPTY: "allowlist_empty",
+});
+
+export function botToolPosture(bot, env = process.env) {
+  if (env.BOTS_ALLOW_TOOLS !== "1") return { toolsOn: false, reason: TOOL_POSTURE_REASONS.CEILING_OFF };
+  if (!bot?.allowTools) return { toolsOn: false, reason: TOOL_POSTURE_REASONS.BOT_SWITCH_OFF };
+  const list = normalizeAllowedSenders(bot?.allowedSenders).value ?? [];
+  if (list.length === 0) return { toolsOn: false, reason: TOOL_POSTURE_REASONS.ALLOWLIST_EMPTY };
+  return { toolsOn: true, reason: TOOL_POSTURE_REASONS.ON };
+}
+
+const allowToolsFor = (bot) => botToolPosture(bot).toolsOn;
 
 // Runtime readiness wait (design D1). The webhook route ACKs the platform
 // BEFORE the turn runs, so waiting here costs the chat platform nothing —
@@ -172,6 +269,12 @@ export function maskBot(bot) {
     // whether this bot is allowed to run tools.
     persona: bot.persona ?? null,
     allowTools: Boolean(bot.allowTools),
+    // Allowlist + the EFFECTIVE tool posture (add-staff-fleet-channels D3).
+    // `toolPosture.reason` is the point: tightening the rule without showing
+    // why turns "tools are off" into an unexplained regression the operator
+    // chases through models and credentials.
+    allowedSenders: normalizeAllowedSenders(bot.allowedSenders).value ?? [],
+    toolPosture: botToolPosture(bot),
   };
   if (meta) {
     mask.pack = { packId: meta.packId, skill: meta.skill ?? null, generic: meta.generic ?? bot.type };
@@ -253,6 +356,22 @@ export function reload(bot) {
   const entry = { bot, adapter, stopPoll: null };
   state.bots.set(bot.id, entry);
   if (!bot.enabled) return;
+  // Tool posture notice (add-staff-fleet-channels 1.3). Only for bots that ASKED
+  // for tools: a bot with the switch off is the normal case and saying anything
+  // about it would bury this line. The three refusal reasons are logged apart,
+  // because the fix differs — and because "tools are off" with no reason reads
+  // as a regression the operator chases through models and credentials.
+  if (bot.allowTools) {
+    const posture = botToolPosture(bot);
+    if (!posture.toolsOn) {
+      const why = {
+        [TOOL_POSTURE_REASONS.CEILING_OFF]: "the deployment ceiling BOTS_ALLOW_TOOLS is not enabled",
+        [TOOL_POSTURE_REASONS.ALLOWLIST_EMPTY]: "its sender allowlist is empty — set at least one sender, or the tool face stays closed",
+        [TOOL_POSTURE_REASONS.BOT_SWITCH_OFF]: "its own tool switch is off",
+      }[posture.reason] ?? posture.reason;
+      console.warn(`[bots] "${bot.name}" asks for tools but runs WITHOUT them: ${why}`);
+    }
+  }
   // Polling fallback: adapters that support it (telegram) run a long-poll loop
   // when the server has no public URL for the platform to call back to.
   if (adapter.start && !publicBaseUrl()) {
@@ -743,6 +862,19 @@ export async function handleMessage(botId, { chatKey, senderName, text }) {
   if (!text || text.length > MAX_MESSAGE_CHARS) {
     console.warn(`[bots] "${bot.name}" dropped an oversized/empty message from a chat`);
     state.ctx?.recordSignalDisposition?.(botId, { fate: "filtered", reason: text ? "size_guard" : "empty_message", chatKey: chatKey ?? null });
+    return;
+  }
+  // Sender allowlist (add-staff-fleet-channels D1): the gate sits BEFORE every
+  // side effect — no chat record, no rate token, no readiness wait, no session,
+  // no model call. Order matters: rejecting after recording/limiting would let
+  // a stranger consume this bot's bookkeeping and its per-chat budget.
+  if (!isSenderAllowed(bot, senderName)) {
+    // Log the fact, never the identity: a plaintext id in the log would turn
+    // "who tried" into something retrievable from disk. The hash is enough to
+    // tell two different senders apart and to count them.
+    const who = hashSender(senderName);
+    console.warn(`[bots] "${bot.name}" rejected a sender outside its allowlist (sender#${who})`);
+    state.ctx?.recordSignalDisposition?.(botId, { fate: "filtered", reason: "sender_not_allowed", chatKey: chatKey ?? null, sender: who });
     return;
   }
   recordChat(bot, botId, chatKey, senderName);

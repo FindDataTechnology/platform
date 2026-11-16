@@ -309,18 +309,39 @@ function judgeSlots(members, ctx) {
 }
 
 // Provenance: a report without `resources` cannot be checked by anyone later.
-// Lane capacity: the cell runs ONE serial slot, so summed turn durations per
-// hour IS the demand on it. Measured on 11-15 (this cell, 6 hours): 147%, 151%,
-// 206%, 213%, 279%, 355%. A serial slot cannot serve 355% of the wall clock, so
-// fires older than the 10-minute staleness line MUST be dropped and long turns
-// MUST be soft-stopped — that is arithmetic, not a per-job fault.
 //
-// This is why the section exists: without it, one oversubscribed lane reads as
-// six independent job failures across six different fleets, and all six get
-// "fixed" one at a time with no effect.
-function judgeLaneCapacity(jobs, { hours = 6, nowMs = Date.now() } = {}) {
+// Lane capacity — THE DENOMINATOR IS THE LANE WIDTH, NOT ONE SLOT.
+// `server/worker-slots.js` runs up to `TASK_WORKER_MAX` turns in parallel
+// (persona-pinned, each worker ≈ one `server.js` child + one dsh child); at
+// `0`/unset the pool never activates and the cell really is serial. Measured in
+// the live cell on 2026-11-16: `TASK_WORKER_MAX=4`, `TURN_DISPATCH=concurrent`,
+// `DSH_MATRIX_CLOSE_INTERLEAVE=1`, and 232/232 real turns went through the pool
+// while the pre-emptive lane served none.
+//
+// The first version of this criterion divided by 3600s flat and reported
+// "355% of one serial slot" for a cell that was at 95% of a 4-wide pool. That is
+// a false verdict in the worst direction: it tells the owner to 拆 cell / 降频
+// (business changes) when the honest reading is "peak hour full, 6h average 71%".
+// A demand ratio above 100% here means the lane genuinely cannot serve it; below
+// 100% the drops are a *scheduling* symptom (persona affinity, per-fleet cap,
+// wasted slot time), not an arithmetic impossibility.
+//
+// Second correction in the same pass: a job with no `preset` cannot enter the
+// pool at all (`scheduleNext`: `if (!persona) return false`), so the two lanes
+// must be judged separately — otherwise wide-pool capacity would mask a serial
+// lane that is truly oversubscribed.
+function laneWidth(env = process.env) {
+  const raw = Number(env.TASK_WORKER_MAX);
+  if (!Number.isFinite(raw) || raw <= 0) return 1; // pool off ⇒ the cell's own lane is serial
+  return Math.floor(raw);
+}
+
+function judgeLaneCapacity(jobs, { hours = 6, nowMs = Date.now(), width = null } = {}) {
   const out = [];
-  const buckets = new Map(); // hourISO → {secs, runs, skipped, failed, per:Map}
+  const poolWidth = Number.isFinite(width) && width > 0 ? Math.floor(width) : laneWidth();
+  const lanes = new Map(); // laneName → {width, buckets:Map}
+  const laneOf = (j) => (j.preset ? 'worker 池' : 'cell 串行');
+  const laneWidthOf = (name, w) => (name === 'worker 池' ? w : 1);
   const currentHour = new Date(nowMs).toISOString().slice(0, 13);
   const windowStart = nowMs - hours * 3600e3;
   // Partial hours at EITHER edge under-report: the current hour has not finished,
@@ -328,46 +349,233 @@ function judgeLaneCapacity(jobs, { hours = 6, nowMs = Date.now() } = {}) {
   // the demand ratio, which is the direction that hides the problem.
   const edgeHour = new Date(windowStart).toISOString().slice(0, 13);
   for (const j of jobs) {
+    const name = laneOf(j);
+    let lane = lanes.get(name);
+    if (!lane) { lane = { width: laneWidthOf(name, poolWidth), buckets: new Map() }; lanes.set(name, lane); }
     for (const h of (j.history || [])) {
       const t = Date.parse(h.time);
       if (!t || t < nowMs - hours * 3600e3 || t >= nowMs) continue;
       const hr = new Date(t).toISOString().slice(0, 13);
       if (hr === currentHour || hr === edgeHour) continue; // partial hour
-      let b = buckets.get(hr);
-      if (!b) { b = { secs: 0, runs: 0, skipped: 0, failed: 0, per: new Map() }; buckets.set(hr, b); }
+      let b = lane.buckets.get(hr);
+      if (!b) { b = { secs: 0, failSecs: 0, runs: 0, skipped: 0, failed: 0, per: new Map(), perFail: new Map() }; lane.buckets.set(hr, b); }
+      const secs = Math.round((h.duration || 0) / 1000);
       b.runs += 1;
-      b.secs += Math.round((h.duration || 0) / 1000);
+      b.secs += secs;
       const key = String(j.id).slice(-6);
-      b.per.set(key, (b.per.get(key) || 0) + Math.round((h.duration || 0) / 1000));
+      b.per.set(key, (b.per.get(key) || 0) + secs);
+      const bad = h.state && h.state !== 'done' && h.state !== 'skipped';
+      if (bad) {
+        let pf = b.perFail.get(key);
+        if (!pf) { pf = { failed: 0, failSecs: 0, softStop: 0 }; b.perFail.set(key, pf); }
+        pf.failed += 1;
+        pf.failSecs += secs;
+        if (/soft stop/i.test(String(h.error || ''))) pf.softStop += 1;
+      }
       if (h.state === 'skipped') b.skipped += 1;
-      else if (h.state !== 'done') b.failed += 1;
+      else if (bad) { b.failed += 1; b.failSecs += secs; }
     }
   }
-  const rows = [...buckets.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1));
-  if (rows.length < 2) {
-    out.push('  · 串行槽容量：完整小时不足 2 个，判不出');
+  const summaries = [];
+  for (const [name, lane] of lanes) {
+    const rows = [...lane.buckets.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1));
+    if (!rows.length) continue;
+    const cap = 3600 * lane.width;
+    const worst = rows.reduce((a, r) => (r[1].secs > a[1].secs ? r : a), rows[0]);
+    summaries.push({
+      name,
+      width: lane.width,
+      rows,
+      worst,
+      pct: Math.round((worst[1].secs / cap) * 100),          // % of this lane's capacity
+      rawPct: Math.round((worst[1].secs / 3600) * 100),        // % of wall clock (the old, wrong denominator)
+      avg: Math.round(rows.reduce((a, r) => a + r[1].secs, 0) / rows.length / (cap / 100)),
+      failShare: worst[1].secs ? Math.round((worst[1].failSecs / worst[1].secs) * 100) : 0,
+      burners: worst[1].perFail,
+    });
+  }
+  const complete = summaries.length ? Math.max(...summaries.map((s) => s.rows.length)) : 0;
+  if (complete < 2) {
+    out.push('  · 回合道容量：完整小时不足 2 个，判不出');
     return { lines: out, hit: 0, warn: 0, undet: 1 };
   }
-  const worst = rows.reduce((a, r) => (r[1].secs > a[1].secs ? r : a), rows[0]);
-  const pct = Math.round((worst[1].secs / 3600) * 100);
-  const avg = Math.round(rows.reduce((a, r) => a + r[1].secs, 0) / rows.length / 36);
-  const detail = rows.map(([hr, b]) => `${hr.slice(11)}Z ${Math.round((b.secs / 3600) * 100)}%`).join(' · ');
+  const detail = summaries.map((s) => `${s.name}（宽 ${s.width}）${s.rows.map(([hr, b]) => `${hr.slice(11)}Z ${Math.round((b.secs / (3600 * s.width)) * 100)}%`).join('/')}`).join('；');
+  const hitLanes = summaries.filter((s) => s.pct > 100);
+  const warnLanes = summaries.filter((s) => s.pct <= 100 && s.avg > 80);
   let hit = 0; let warn = 0;
-  if (pct > 100) {
-    out.push(`  ✗ 串行槽超订：最忙的一小时被要求 ${pct}% 的墙上时间（${detail}）`);
-    out.push(`    ⇒ 这条槽装不下：排队超过 10 分钟的轮次必然被丢、长回合必然被 soft stop。上面每一条「被丢」都是这一个事实，不是各自的故障。`);
+  if (hitLanes.length) {
+    const s = hitLanes[0];
+    out.push(`  ✗ 回合道超订：${s.name} 最忙一小时要 ${s.rawPct}% 的墙上时间，而这条道只有 ${s.width} 条并发 ⇒ ${s.pct}% 容量（${detail}）`);
+    out.push(`    ⇒ 这条道装不下：排队超过 10 分钟的轮次必然被丢、长回合必然被 soft stop。上面每一条「被丢」都是这一个事实，不是各自的故障。`);
     hit += 1;
-  } else if (avg > 80) {
-    out.push(`  ⚠ 串行槽接近饱和：平均 ${avg}%，最忙 ${pct}%（${detail}）`);
+  } else if (warnLanes.length) {
+    const s = warnLanes[0];
+    out.push(`  ⚠ 回合道接近饱和：${s.name}（宽 ${s.width}）平均 ${s.avg}%、最忙 ${s.pct}%（${detail}）`);
     warn += 1;
   } else {
-    out.push(`  ✓ 串行槽有余量：平均 ${avg}%，最忙 ${pct}%（${detail}）`);
+    const s = summaries.reduce((a, b) => (b.avg > a.avg ? b : a), summaries[0]);
+    out.push(`  ✓ 回合道有余量：最紧的是 ${s.name}（宽 ${s.width}）平均 ${s.avg}%、最忙 ${s.pct}%（${detail}）`);
   }
-  const top = [...worst[1].per.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4)
+  const pool = summaries.find((s) => s.name === 'worker 池');
+  const serial = summaries.find((s) => s.name === 'cell 串行');
+  if (serial && serial.width === 1 && serial.pct > 0) {
+    out.push(`    · cell 串行道（无 preset 的作业进不了 worker 池——\`scheduleNext\`: \`if (!persona) return false\`）最忙 ${serial.pct}%`);
+  }
+  const busy = pool || summaries[0];
+  const top = [...busy.worst[1].per.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4)
     .map(([id, secs]) => `${id}(${secs}s)`).join(' ');
   out.push(`    · 最忙那小时的占用前四：${top}`);
-  out.push(`    · 处置是容量决定（拆 cell / 降频），不是抬排队阈值——抬了只会让更旧的轮次读到过期数据。`);
+  // Wasted slot time is recoverable capacity: a turn that runs out its whole
+  // budget and fails still occupies a worker for 8-10 minutes. Reported with the
+  // NAMES, because "55% is wasted" is not actionable and "these 3 members are
+  // the 55%" is (measured 2026-11-16: 9 patrol jobs, each 3-4 soft-stops in 6h,
+  // prompting the same derived 382-char template).
+  if (busy.failShare >= 10) {
+    out.push(`    · 那小时 ${busy.failShare}% 的槽时间花在 failed 回合上（多为 budget soft stop）——这部分是可以立刻收回的容量，先收它再加池。`);
+    const burners = [...busy.burners.entries()]
+      .sort((a, b) => b[1].failSecs - a[1].failSecs)
+      .filter(([, b]) => b.failSecs > 0)
+      .slice(0, 3)
+      .map(([id, b]) => `${id}(${b.failed} 次失败/${Math.round(b.failSecs)}s${b.softStop ? `，soft stop ${b.softStop}` : ''})`);
+    if (burners.length) {
+      out.push(`    · 烧槽的前三：${burners.join(' · ')} —— 处置是改**成员**（prompt/工作范围），改作业行会被 reconcile 覆盖`);
+    }
+  }
+  out.push(`    · 处置顺序：① 收回 failed 回合的槽时间 ② 加池（\`TASK_WORKER_MAX\`，一个 worker 约 400MB）③ 降频。抬排队阈值不在选项里——它只会让更旧的轮次读到过期数据。`);
   return { lines: out, hit, warn, undet: 0 };
+}
+
+// Dropped cadence fires — the loss the capacity numbers above CANNOT show.
+//
+// A `queue staleness` skip means the fire never ran at all. That is a different
+// loss from a failed turn: a failed turn spent its budget and usually still
+// landed (or salvaged) a report, while a dropped fire produces nothing and is
+// never retried (`the next cadence fire supersedes it`). It is also invisible to
+// every duration-based ratio: a drop carries `duration ≈ 0`, so `Σ duration /
+// 3600×width` does not contain it. Measured 2026-11-16 on cell 1da519d4c1c0bf89:
+// occupancy 85–100% on the same 6h window while eight hourly duties were dropped
+// inside one minute (12:22Z, 11min waits) and two had waited 48/53min at 12:12Z.
+//
+// The engine's own wording is misleading, and repeating it silently is how the
+// wrong repair gets chosen: `task-engine.js` says "behind the cell's serial
+// slot", but a job WITH a `preset` cannot use the serial lane at all
+// (`scheduleNext`: `if (!persona) return false`) — it queues behind the worker
+// pool. Reading that sentence literally is what made an earlier pass of this
+// report recommend 拆 cell, which is structurally impossible (`userIdFor(email)`
+// ⇒ one owner, one cell) and the wrong lever regardless.
+//
+// Severity: a drop on its own is BY DESIGN (the bound is a patience limit, not a
+// capacity). What is not by design is losing a third of a job's fires, or one
+// fire waiting 3× the bound — at that point the duty is not happening at its
+// cadence, which is the thing the fleet exists to do.
+const DROP_BOUND_MIN = 10; // QUEUE_MAX_AGE_MS default, used only when a row omits `(>Nmin)`
+
+function judgeDroppedFires(jobs, { hours = 6, nowMs = Date.now(), width = null, laneHit = false } = {}) {
+  const out = [];
+  const poolWidth = Number.isFinite(width) && width > 0 ? Math.floor(width) : laneWidth();
+  const from = nowMs - hours * 3600e3;
+  const all = new Map();   // id → fires in window
+  const drops = new Map(); // id → { dropped, maxWait, boundMin, preset }
+  const perMin = new Map(); // 'HH:MM' (UTC, full stamp) → { presets:Set, crons:Set, fires, dropped }
+  let scanned = 0;
+  for (const j of jobs) {
+    const key = String(j.id).slice(-6);
+    const persona = j.preset || '(none)';
+    for (const h of (j.history || [])) {
+      const t = Date.parse(h.time);
+      if (!t || t < from || t >= nowMs) continue;
+      scanned += 1;
+      all.set(key, (all.get(key) || 0) + 1);
+      const stamp = new Date(Math.floor(t / 60000) * 60000).toISOString().slice(0, 16);
+      let m0 = perMin.get(stamp);
+      if (!m0) { m0 = { presets: new Set(), crons: new Set(), fires: 0, dropped: 0 }; perMin.set(stamp, m0); }
+      m0.presets.add(persona);
+      m0.crons.add(String(j.cron || '?'));
+      m0.fires += 1;
+      const m = /queue staleness: a scheduled fire waited (\d+)min/.exec(String(h.error || ''));
+      if (!m) continue;
+      m0.dropped += 1;
+      let d = drops.get(key);
+      if (!d) { d = { dropped: 0, maxWait: 0, boundMin: DROP_BOUND_MIN, preset: Boolean(j.preset) }; drops.set(key, d); }
+      d.dropped += 1;
+      d.maxWait = Math.max(d.maxWait, Number(m[1]) || 0);
+      const b = /\(>(\d+)min\)/.exec(String(h.error || ''));
+      if (b) d.boundMin = Number(b[1]) || DROP_BOUND_MIN;
+    }
+  }
+  const dropped = [...drops.values()].reduce((s, d) => s + d.dropped, 0);
+  if (!dropped) {
+    out.push(`  ✓ 排期轮次没有在队列里过期作废（窗口 ${hours}h 内 ${scanned} 轮排期，0 轮被丢）`);
+    return { lines: out, hit: 0, warn: 0, undet: 0 };
+  }
+  const ranked = [...drops.entries()]
+    .sort((a, b) => (b[1].dropped - a[1].dropped) || (b[1].maxWait - a[1].maxWait));
+  const severe = ranked.some(([id, d]) => {
+    const fires = all.get(id) || d.dropped;
+    return d.maxWait >= 3 * d.boundMin || d.dropped / fires >= 1 / 3;
+  });
+  const names = ranked.slice(0, 3)
+    .map(([id, d]) => `${id}(丢 ${d.dropped}/${all.get(id) || d.dropped} 轮，最长等 ${d.maxWait}min)`).join(' · ');
+  // Say which lane actually held them. Without this line the reader keeps the
+  // engine's wording ("the cell's serial slot") and reaches for the wrong lever.
+  const pooled = ranked.filter(([, d]) => d.preset).length;
+  const serialOnly = ranked.length - pooled;
+  out.push('    · 引擎文案写的是「排在 cell 的串行槽后面」，但带 preset 的作业排在 worker 池（宽 '
+    + poolWidth + '）后面（' + pooled + ' 个是池里的'
+    + (serialOnly ? ('、' + serialOnly + ' 个确实没 preset 才走串行槽') : '')
+    + '）——照那句字面去拆 cell 是错的方向（结构上也不可行：一个 owner 一个 cell）。');
+  // Demand side, which the occupancy ratio cannot see: the pool is 4 wide, but a
+  // minute can ask for twelve DIFFERENT personas. Measured 2026-11-16 (24h):
+  // minutes with ≥5 distinct personas dropped 57% of their fires (37/65), minutes
+  // with ≤4 dropped 14% (118/870) — while the HOUR averaged 44% occupancy. The
+  // average is the wrong lens for a burst, and the burst is what loses duties.
+  //
+  // And the burst has a signature: 11 hourly jobs whose crons are 0/5/10/15/20/
+  // 25/30/40/45/50/55 all fired inside 12:11Z — minutes that are supposed to be
+  // spread carried every one of them. That is overdue cadence fires released
+  // together after a stall (catch-up), not steady-state concurrency, and the two
+  // have different first moves (find the stall / coalesce the catch-up vs widen
+  // the pool), so they are named separately instead of averaged.
+  const mins = [...perMin.entries()];
+  const peakMin = mins.reduce((a, b) => (b[1].presets.size > a[1].presets.size ? b : a), mins[0]);
+  const overWidth = mins.filter(([k, m]) => m.presets.size > poolWidth);
+  const underWidth = mins.filter(([k, m]) => m.presets.size <= poolWidth);
+  const sumOf = (xs, f) => xs.reduce((s, [, m]) => s + f(m), 0);
+  const demandNotes = [];
+  if (peakMin && peakMin[1].presets.size > poolWidth) {
+    const p = peakMin[1];
+    demandNotes.push('    · 起火最挤的一分钟是 ' + peakMin[0].slice(11) + 'Z：' + p.presets.size
+      + ' 款不同人格（来自 ' + p.crons.size + ' 个不同 cron）同时排队，而池宽只有 ' + poolWidth);
+    const oTot = sumOf(overWidth, (m) => m.fires); const oDrop = sumOf(overWidth, (m) => m.dropped);
+    const uTot = sumOf(underWidth, (m) => m.fires); const uDrop = sumOf(underWidth, (m) => m.dropped);
+    demandNotes.push('    · 同分钟超过池宽的轮次丢 ' + oDrop + '/' + oTot + '（'
+      + Math.round(100 * oDrop / (oTot || 1)) + '%），池宽以内丢 ' + uDrop + '/' + uTot + '（'
+      + Math.round(100 * uDrop / (uTot || 1)) + '%）——平均占用率看不到这个差别。');
+    if (p.crons.size >= 3) {
+      demandNotes.push('    · 那 ' + p.crons.size + ' 个 cron 本该落在不同的分钟，却挤在同一分钟 ⇒ 这是**补跑堆积**'
+        + '（停摆后把逾期轮次一次放出），不是稳态并发；处置先查那段停摆（`pod logs` 里的 watchdog / OOM / 重启），再谈加池。');
+    }
+  }
+  // One problem, one hit: an oversubscribed lane already explains these drops,
+  // so the lane verdict above carries the hit and this stays a ⚠. Counting both
+  // would double the same fact, and a doubled count is what a reader stops trusting.
+  if (severe && laneHit) {
+    out.push(`  ⚠ 排期轮次被丢弃：窗口 ${hours}h 内 ${dropped} 轮从未跑过（${names}）——与上面的超订是同一条事实，不重复计命中`);
+    out.push(...demandNotes);
+    return { lines: out, hit: 0, warn: 1, undet: 0 };
+  }
+  if (severe) {
+    out.push(`  ✗ 排期轮次被丢弃：窗口 ${hours}h 内 ${dropped} 轮排期从未跑过（${names}）`);
+    out.push('    ⇒ 这不是「跑得慢」，是「这一岗那一轮没做」：失败回合至少烧了预算、常有补写，被丢的轮次零产出且不重试。');
+    out.push('    · 处置顺序：① 收回 failed 回合的槽时间（见上）② 加池 ③ 降频；**别抬 `QUEUE_MAX_AGE_MS`**'
+      + '——它是「耐心上限」不是容量，抬了只会让更旧的轮次读到过期数据。');
+    out.push(...demandNotes);
+    return { lines: out, hit: 1, warn: 0, undet: 0 };
+  }
+  out.push(`  ⚠ 排期轮次有丢弃但未失控：窗口 ${hours}h 内 ${dropped} 轮被丢（${names}）`
+    + '——判红线是「某一岗丢了 1/3 以上的轮次」或「有一只等了 3 倍上限」，这里都没到。');
+  out.push(...demandNotes);
+  return { lines: out, hit: 0, warn: 1, undet: 0 };
 }
 
 function judgeProvenance(reports) {
@@ -544,6 +752,12 @@ function scan({ root = '/data', nowMs = Date.now(), fleetRe = /投研/, podStart
   const laneRes = judgeLaneCapacity(world.jobs, { hours: 6, nowMs });
   lines.push(...laneRes.lines);
   hit += laneRes.hit; warn += laneRes.warn; undet += laneRes.undet;
+
+  // Deliberately separate from — and after — the lane verdict: a dropped fire has
+  // no duration, so it is the one loss the occupancy ratios above cannot express.
+  const dropRes = judgeDroppedFires(world.jobs, { hours: 6, nowMs, laneHit: laneRes.hit > 0 });
+  lines.push(...dropRes.lines);
+  hit += dropRes.hit; warn += dropRes.warn; undet += dropRes.undet;
 
   const slotRes = judgeSlots(world.members, { nowMs });
   lines.push(...slotRes.lines);
@@ -756,7 +970,9 @@ function selfTest() {
 
   // 19. lane capacity: an oversubscribed hour is one hit naming the % — the six
   //     dropped fires in it are that one fact, not six faults.
-  const fires = (spec) => spec.map(([at, secs, state = 'done']) => ({ time: at, state, success: state === 'done', duration: secs * 1000 }));
+  const fires = (spec) => spec.map(([at, secs, state = 'done', error = null]) => ({
+    time: at, state, success: state === 'done', duration: secs * 1000, ...(error ? { error } : {}),
+  }));
   r = judgeLaneCapacity([{ id: 'job_aaaaaa', history: [
     ...fires([['2026-11-15T20:05:00Z', 1500], ['2026-11-15T20:15:00Z', 2000], ['2026-11-15T20:35:00Z', 1500]]),
     ...fires([['2026-11-15T21:05:00Z', 600], ['2026-11-15T21:15:00Z', 500]]),
@@ -773,6 +989,135 @@ function selfTest() {
     ['2026-11-15T20:05:00Z', 3200], ['2026-11-15T21:05:00Z', 3100],
   ]) }], { hours: 6, nowMs: Date.parse('2026-11-15T22:30:00Z') });
   arm('21 接近饱和（85%）⇒ ⚠ 不命中', r.hit === 0 && r.warn === 1, JSON.stringify(r.lines));
+
+  // 21a. THE BUG THIS PASS FIXED, pinned as a red-proof: the same 5000s/hour
+  //      that arm 19 calls an oversubscribed serial lane is only 35% of a
+  //      4-wide worker pool. The old criterion reported "139% of one slot" for
+  //      this shape — a false verdict that sends the owner to 拆 cell / 降频.
+  r = judgeLaneCapacity([{ id: 'job_aaaaaa', preset: 'invest-chief', history: [
+    ...fires([['2026-11-15T20:05:00Z', 1500], ['2026-11-15T20:15:00Z', 2000], ['2026-11-15T20:35:00Z', 1500]]),
+    ...fires([['2026-11-15T21:05:00Z', 600], ['2026-11-15T21:15:00Z', 500]]),
+  ] }], { hours: 6, nowMs: Date.parse('2026-11-15T22:30:00Z'), width: 4 });
+  arm('21a 宽 4 的池上 5000s/h 只是 35% ⇒ 不许判超订',
+    r.hit === 0 && /宽 4/.test(r.lines.join('\n')) && !/139%/.test(r.lines.join('\n')),
+    JSON.stringify(r.lines));
+
+  // 21b. …and the lane split must bear weight: a job WITHOUT a preset cannot
+  //      enter the pool (`scheduleNext`: `if (!persona) return false`), so the
+  //      same hour is still an oversubscription on the serial lane even though
+  //      the pool is wide. The assertion names the VERDICT line, not the detail
+  //      list — the detail names every lane, so `/cell 串行/` alone would pass
+  //      even when the verdict blames the pool (caught in the red proof).
+  r = judgeLaneCapacity([
+    { id: 'job_pooled', preset: 'invest-chief', history: fires([['2026-11-15T20:05:00Z', 4300], ['2026-11-15T21:05:00Z', 100]]) },
+    { id: 'job_serial', history: fires([['2026-11-15T20:10:00Z', 4300], ['2026-11-15T21:10:00Z', 100]]) },
+  ], { hours: 6, nowMs: Date.parse('2026-11-15T22:30:00Z'), width: 4 });
+  arm('21b 无 preset 的作业仍在串行道判超订（宽池遮不住它）',
+    r.hit === 1 && /✗ 回合道超订：cell 串行/.test(r.lines.join('\n')), JSON.stringify(r.lines));
+
+  // 21c. laneWidth: only a positive number activates the pool; 0/absent/garbage
+  //      is the serial cell (worker-slots.js falls back to 0 = "serial mode").
+  arm('21c 道宽度解析：4⇒4 / 0⇒1 / 未设⇒1 / 负数⇒1 / 非数⇒1',
+    laneWidth({ TASK_WORKER_MAX: '4' }) === 4 && laneWidth({}) === 1
+    && laneWidth({ TASK_WORKER_MAX: '0' }) === 1 && laneWidth({ TASK_WORKER_MAX: '-2' }) === 1
+    && laneWidth({ TASK_WORKER_MAX: 'abc' }) === 1, '');
+
+  // 21d. wasted slot time is named (two-sided: it must not be claimed when it
+  //      is absent, or the line becomes background noise) — AND it names WHO:
+  //      "55% is wasted" is not actionable, "these members are the 55%" is.
+  const wasteful = judgeLaneCapacity([{ id: 'job_a', preset: 'p', history: [
+    ...fires([['2026-11-15T20:05:00Z', 1200]]),
+    ...fires([['2026-11-15T20:20:00Z', 600, 'failed', 'turn stopped early — budget soft stop (480s of 600s)']]),
+    ...fires([['2026-11-15T21:05:00Z', 1200]]),
+  ] }], { hours: 6, nowMs: Date.parse('2026-11-15T22:30:00Z'), width: 4 });
+  const clean = judgeLaneCapacity([{ id: 'job_a', preset: 'p', history: fires([
+    ['2026-11-15T20:05:00Z', 1200], ['2026-11-15T21:05:00Z', 1200],
+  ]) }], { hours: 6, nowMs: Date.parse('2026-11-15T22:30:00Z'), width: 4 });
+  arm('21d failed 占槽 33% 要点名并点名到作业；全 done 时两行都不许出现',
+    /33% 的槽时间花在 failed/.test(wasteful.lines.join('\n'))
+    && /烧槽的前三：job_a\(1 次失败\/600s，soft stop 1\)/.test(wasteful.lines.join('\n'))
+    && !/花在 failed|烧槽的前三/.test(clean.lines.join('\n')),
+    JSON.stringify([wasteful.lines, clean.lines]));
+
+  // 21e–21i. dropped cadence fires: the loss occupancy cannot express. Two-sided
+  //     throughout — the green arm must not just "lack a ✗", it must not claim a
+  //     loss at all (a gate that says nothing and a gate that says "fine" look
+  //     identical in a log; only one of them is a measurement).
+  const dropMsg = (min, bound = 10) => 'queue staleness: a scheduled fire waited ' + min
+    + "min behind the cell's serial slot (>" + bound + 'min) — dropped without running; the next cadence fire supersedes it';
+  const DROP_NOW = Date.parse('2026-11-15T22:30:00Z');
+  const cleanDrops = judgeDroppedFires([{ id: 'job_a', preset: 'p', history: fires([
+    ['2026-11-15T20:05:00Z', 300, 'skipped'], ['2026-11-15T21:05:00Z', 300],
+  ]) }], { hours: 6, nowMs: DROP_NOW, width: 4 });
+  arm('21e 一轮没丢 ⇒ 绿，且不许出现「丢弃」字样',
+    cleanDrops.hit === 0 && cleanDrops.warn === 0
+    && /0 轮被丢/.test(cleanDrops.lines.join('\n')) && !/丢弃/.test(cleanDrops.lines.join('\n')),
+    JSON.stringify(cleanDrops.lines));
+
+  // The queue-staleness rows carry their numbers in the message; without them the
+  // arm cannot reach the wait/ratio branches at all.
+  const hard = judgeDroppedFires([{ id: 'job_thnsta', preset: 'user-deputy-x', history: fires([
+    ['2026-11-15T20:05:00Z', 60, 'skipped', dropMsg(53)],
+    ['2026-11-15T21:05:00Z', 60, 'skipped', dropMsg(48)],
+    ['2026-11-15T22:05:00Z', 300],
+  ]) }], { hours: 6, nowMs: DROP_NOW, width: 4 });
+  arm('21f 丢了 2/3 轮 ⇒ 命中，点名「丢 2/3 轮，最长等 53min」并把道名纠正到 worker 池',
+    hard.hit === 1
+    && /丢 2\/3 轮，最长等 53min/.test(hard.lines.join('\n'))
+    && /worker 池（宽 4）后面/.test(hard.lines.join('\n'))
+    && /别抬 `QUEUE_MAX_AGE_MS`/.test(hard.lines.join('\n')),
+    JSON.stringify(hard.lines));
+
+  const mild = judgeDroppedFires([{ id: 'job_b', preset: 'p', history: fires([
+    ['2026-11-15T20:05:00Z', 60, 'skipped', dropMsg(11)],
+    ['2026-11-15T20:35:00Z', 300], ['2026-11-15T21:35:00Z', 300], ['2026-11-15T22:05:00Z', 300],
+  ]) }], { hours: 6, nowMs: DROP_NOW, width: 4 });
+  arm('21g 4 轮丢 1 轮、只等 11min ⇒ ⚠ 不命中（上限是耐心线，不是容量线）',
+    mild.hit === 0 && mild.warn === 1 && /未失控/.test(mild.lines.join('\n')),
+    JSON.stringify(mild.lines));
+
+  const dedup = judgeDroppedFires([{ id: 'job_thnsta', preset: 'user-deputy-x', history: fires([
+    ['2026-11-15T20:05:00Z', 60, 'skipped', dropMsg(53)],
+    ['2026-11-15T21:05:00Z', 60, 'skipped', dropMsg(48)],
+    ['2026-11-15T22:05:00Z', 300],
+  ]) }], { hours: 6, nowMs: DROP_NOW, width: 4, laneHit: true });
+  arm('21h 道已判超订时，同一批丢弃只降 ⚠（一处问题只算一次命中）',
+    dedup.hit === 0 && dedup.warn === 1 && /同一条事实，不重复计命中/.test(dedup.lines.join('\n')),
+    JSON.stringify(dedup.lines));
+
+  const serialDrop = judgeDroppedFires([{ id: 'job_serial', history: fires([
+    ['2026-11-15T20:05:00Z', 60, 'skipped', dropMsg(53)],
+    ['2026-11-15T21:05:00Z', 60, 'skipped', dropMsg(48)],
+    ['2026-11-15T22:05:00Z', 300],
+  ]) }], { hours: 6, nowMs: DROP_NOW, width: 4 });
+  arm('21i 没 preset 的作业才点名「确实走串行槽」（两者不许混成一句）',
+    serialDrop.hit === 1 && /1 个确实没 preset 才走串行槽/.test(serialDrop.lines.join('\n'))
+    && !/0 个是池里的（宽/.test(serialDrop.lines.join('\n')),
+    JSON.stringify(serialDrop.lines));
+
+  // 21j–21k. the demand side: five DIFFERENT personas asking in ONE minute against
+  //     a 4-wide pool is a different fault from one persona being slow, and the
+  //     catch-up signature (crons that are supposed to be spread, all in the same
+  //     minute) points at a stall rather than at capacity.
+  const caughtUp = judgeDroppedFires([
+    { id: 'job_a1', preset: 'p1', cron: '0 * * * *', history: fires([['2026-11-15T20:11:00Z', 0, 'skipped', dropMsg(11)]]) },
+    { id: 'job_a2', preset: 'p2', cron: '5 * * * *', history: fires([['2026-11-15T20:11:00Z', 0, 'skipped', dropMsg(11)]]) },
+    { id: 'job_a3', preset: 'p3', cron: '10 * * * *', history: fires([['2026-11-15T20:11:00Z', 0, 'skipped', dropMsg(11)]]) },
+    { id: 'job_a4', preset: 'p4', cron: '15 * * * *', history: fires([['2026-11-15T20:11:00Z', 0, 'skipped', dropMsg(11)]]) },
+    { id: 'job_a5', preset: 'p5', cron: '20 * * * *', history: fires([['2026-11-15T20:11:00Z', 0, 'skipped', dropMsg(11)]]) },
+  ], { hours: 6, nowMs: DROP_NOW, width: 4 });
+  arm('21j 五款人格挤在同一分钟且 cron 各不相同 ⇒ 点名并发需求并判「补跑堆积」',
+    caughtUp.hit === 1
+    && /起火最挤的一分钟是 20:11Z：5 款不同人格（来自 5 个不同 cron）/.test(caughtUp.lines.join('\n'))
+    && /补跑堆积/.test(caughtUp.lines.join('\n')),
+    JSON.stringify(caughtUp.lines));
+
+  const spread = judgeDroppedFires([{ id: 'job_s1', preset: 'p1', cron: '0 * * * *', history: fires([
+    ['2026-11-15T20:05:00Z', 0, 'skipped', dropMsg(11)], ['2026-11-15T21:05:00Z', 0, 'skipped', dropMsg(11)],
+  ]) }], { hours: 6, nowMs: DROP_NOW, width: 4 });
+  arm('21k 只有一款人格、每分钟一款 ⇒ 不许念并发需求或补跑堆积（否则每轮都挂一句无关诊断）',
+    spread.hit === 1 && !/起火最挤|补跑堆积/.test(spread.lines.join('\n')),
+    JSON.stringify(spread.lines));
 
   // 22. the PARTIAL current hour must not count, or every run of the gate in the
   //     first minutes of an hour reads as oversubscribed.
@@ -829,4 +1174,4 @@ function main(argv) {
 
 if (require.main === module) process.exit(main(process.argv.slice(2)));
 
-module.exports = { lastTickMs, nextTickMs, parseCron, judgeRole, judgeHourly, judgeSlots, judgeProvenance, judgeLaneCapacity, roleBindings, scan };
+module.exports = { lastTickMs, nextTickMs, parseCron, judgeRole, judgeHourly, judgeSlots, judgeProvenance, judgeLaneCapacity, judgeDroppedFires, laneWidth, roleBindings, scan };

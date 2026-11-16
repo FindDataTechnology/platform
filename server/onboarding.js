@@ -73,6 +73,39 @@ export function effectiveIntent({ db, email = null, env = process.env }) {
 
 // A user needs the questionnaire when nothing is stored and no deployment
 // preset answered for them.
+/**
+ * Do the two stores disagree? (2026-11-16)
+ *
+ * The questionnaire's answer lives in this cell's intent profile; the user's
+ * business role lives in the GATEWAY's assignment document (or, unhosted, this
+ * cell's copy of it). Those are two stores, and until this function nothing
+ * compared them — so when a gateway write failed the answer sat there saying
+ * "answered: legal" while the role stayed `standard`, permanently, with no
+ * surface able to see it. Live case: aloadtree@gmail.com answered [stock,
+ * legal] on 2026-10-16 and was still `fallback` a month later; the landing
+ * feature could not explain why a "legal" user landed on /chat.
+ *
+ * Returns null when there is nothing to report:
+ *   · unanswered (no answer is not a mismatch — it is "not asked yet"),
+ *   · skipped (an explicit "don't provision me"),
+ *   · or the answer's primary IS the assigned primary.
+ *
+ * Pure: takes the two values, returns the difference. The route decides what
+ * to do with it.
+ */
+export function roleDrift({ intent, assignment }) {
+  if (!intent || intent.skipped) return null;
+  const answeredPrimary = Array.isArray(intent.roles) ? intent.roles[0] : null;
+  if (!intent.answeredAt || !answeredPrimary) return null;
+  const assignedPrimary = assignment?.primary ?? null;
+  if (answeredPrimary === assignedPrimary) return null;
+  return {
+    answeredPrimary,
+    assignedPrimary,
+    assignmentSource: assignment?.source ?? null,
+  };
+}
+
 export function needsQuestionnaire({ db, email = null, env = process.env }) {
   const intent = effectiveIntent({ db, email, env });
   return intent.source === "empty" && !intent.answeredAt && !intent.skipped;

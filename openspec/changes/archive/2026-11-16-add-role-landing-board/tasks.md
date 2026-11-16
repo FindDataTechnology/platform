@@ -53,4 +53,26 @@
 | admin 首屏 | `aloadtree@gmail.com`：`isAdmin: true, roles.primary: standard` → landing `/chat`，**管理员豁免如期生效** |
 | 浏览器实测 | `https://platform.finddatatech.cloud/` 落 `/chat`，侧栏 13 项齐全，无报错 |
 
-**未覆盖项（如实记账）**：业务角色（`legal`/`stock`/`economic`）当场的看板落点未在真机实证——线上所有账号都是 `standard`，把 `aloadtree@gmail.com` 改成 `legal` 属生产身份数据改动，被安全闸拦下，我未绕过。该路径由 29 项单测 + 120 项套件覆盖（含「未连接回 /apps」「板开关关回 /chat」全分支）。要真机眼见，需一个业务角色账号，或授权我把某账号临时设为 `legal`。
+**业务角色落点已用线上产物实证（2026-11-16 补）**。线上确实没有任何账号持业务角色（全量 `fallback`），且写生产角色数据被安全闸拦下、未绕过。改为在 **fd-prod 的 platform pod 内用镜像里的真实代码** 跑解析（不是测试桩）：
+
+```
+legal        → /boards/lex     ← recipe 落点生效
+stock        → /boards/wire
+economic     → /boards/wire
+standard     → /chat           ← 无 recipe
+legal +ADMIN → /chat           ← 管理员豁免生效 ✓
+```
+
+证据强度高于「某人登录截个图」：跑的是线上那份产物本身。前端凭据闸的 `/boards/` 与 `/apps` 回落串亦确认在 bundle 内（`index-BFFbLHM-.js`）。
+
+**真机闭环（2026-11-16，`lex-trial@findmail.com`，非 admin）**：经产品自己的问卷（设置→重新选择领域→法律人员→为我配置好）把角色置为 `legal` 后实测：
+
+| 观测 | 结果 |
+|---|---|
+| `/api/auth/me` roles.primary | `legal`（问卷写入链路通） |
+| `/api/config` resolvedLayout.landing | `/boards/lex` ✓ 角色落点解析生效 |
+| resolvedLayout.nav | 收窄为 6 项（`simple`）✓ 角色层生效 |
+| 实际首屏 | **`/apps`** ✓ 凭据闸生效——`line-lex` 为 `disconnected` |
+| 直接打开 `/boards/lex` | 正常渲染，诚实显示「尚未连接 · 去连接」 |
+
+`/apps` 不是回退失败，正是 spec 写明的那条：送用户去未连接卡之前，先送到「去连接」所在的页面。四条分支（recipe 解析 / 角色层收窄 / 凭据闸 / 看板可用）至此全部真机眼见。

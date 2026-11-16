@@ -128,6 +128,8 @@ The documentation SHALL state that forward-auth identity headers are trusted onl
 
 The server SHALL recognize loopback-only internal bridges: the credential of a bridge caller SHALL be BOTH a loopback source address AND the absence of proxied identity headers (`x-forwarded-email`). The address alone MUST NOT be the credential, because in hosted mode the gateway proxies every real user into their cell from loopback while injecting those headers (`gateway/index.js:1107`, `gateway/proxy.js:59`) — an address-only test cannot tell a cell's child from the cell's owner. Each bridge SHALL be enumerated in one table with the identity it stamps, its verb/path scope, and the route-side attribution that keeps a forged caller from acting as a name it supplies; adding or widening one SHALL be treated as widening the trust boundary. A real user's request forwarded through the loopback gateway SHALL keep its own identity, and SHALL never be stamped with a bridge identity.
 
+A second, deliberately separate door serves callers that are NOT the cell's child: the agent-runner pod. It SHALL NOT be expressed by loosening the loopback test above — a runner pod satisfies neither half of it, and widening `isInternalChild` to cover it would be the weakest door in the table. Instead the server SHALL recognize the `/api/runner-fleet/` prefix only when the request carries a deployment-injected bearer (`FLEET_RUNNER_BRIDGE_TOKEN`, compared in constant time), and that bearer SHALL authenticate the RUNNER, never a person: the per-turn identity of a fleet report continues to arrive as `turn_token` in the body and is verified against the server's own turn table. A request on that prefix SHALL be refused with 503 when no token is configured, with 401 when the bearer is absent, wrong, or accompanied by proxied identity headers, and SHALL be admitted only to the verbs named below — the runner mount exposes the bridge verbs and a read-only fleet face, and SHALL NOT reach the owner-facing fleet routes (create/patch/pause/batch) or the architect write verbs (draft/apply).
+
 The table, as implemented (`INTERNAL_BRIDGES` in `server/auth.js` — every matcher composes the same `isInternalChild` guard, so a new bridge cannot arrive with a weaker caller test):
 
 **Internal bridges.**
@@ -171,6 +173,8 @@ The bridge table SHALL NOT be the only ledger. Every entry by which a request ca
 | Mini-program bearer | platform-issued token, verified server-side | MP credentials configured | identity is null |
 | Paired device bearer | device key / bind code | device-auth credentials configured | identity is null |
 | Internal bridges (the table above) | loopback AND no `x-forwarded-email` | always | falls through to the normal gate |
+| Runner fleet bearer (`/api/runner-fleet/`) | bearer (`FLEET_RUNNER_BRIDGE_TOKEN`, constant-time) | the request is on the runner prefix and carries no proxied identity headers | 503 unconfigured, 401 wrong; the prefix reaches only the bridge verbs plus a read-only fleet face |
+| Gateway runner fleet door (`/api/runner-fleet/*` on the public listener) | the same runner bearer, plus `x-fleet-owner` naming the cell's owner | the gateway is the only public listener; the cell's own door sits behind it and is never reached directly | 503 unconfigured, 401 wrong or missing bearer, 400 missing owner; never a default cell |
 | Auth disabled | none — the machine owner | auth explicitly off | admin/manage gates admit everyone (documented, never implicit in hosted mode) |
 | Cell-owner MCP management | `req.user.email` equals the cell's owner email | hosted cell | 403 |
 | Admin gate | admin group membership or the role-admin claim | auth enabled | 403 |
@@ -222,3 +226,20 @@ A shared secret SHALL be compared through one constant-time implementation; a ro
 - **WHEN** a new auth-exempt prefix, identity door, or internal bridge is added to the code
 - **THEN** the corresponding table in this requirement SHALL be updated in the same landing
 - **AND** a check SHALL fail when the implemented set and the documented set diverge
+
+#### Scenario: a runner pod reports through its own bearer door
+
+- **WHEN** an agent-runner pod calls `/api/runner-fleet/fleets/report` with the deployment's runner bearer and a `turn_token` in the body
+- **THEN** the gate SHALL admit it with the runner's own machine identity (never a person's)
+- **AND** the report's attribution SHALL come from the turn token, not from anything the runner's environment names
+- **AND** the same bearer SHALL NOT reach the cell's owner-facing fleet routes or the architect write verbs
+- **AND** with no token configured the request SHALL be refused 503, and with a wrong bearer 401
+
+#### Scenario: the runner reaches its owner's cell through the gateway
+
+- **WHEN** a runner pod calls the public `/api/runner-fleet/` prefix on the platform's public listener, presenting its deployment bearer and the owner header its composed row carries
+- **THEN** the public listener SHALL verify the bearer before it reads the owner header
+- **AND** it SHALL route the request to a cell whose owner is exactly that header — never a default, first, or last-resort cell, because a substituted cell would answer with another owner's fleets
+- **AND** it SHALL forward the request as a machine call: the bearer preserved, and NO proxied identity headers added (a cell refuses a request that carries both a bearer and proxied identity)
+- **AND** a request naming no owner SHALL be refused 400 rather than served from a guess, and a cold cell for the named owner SHALL be started for that same owner rather than replaced
+- **AND** the same bearer presented without the owner header SHALL still be distinguishable from a bad bearer: the refusal names the missing coordinate

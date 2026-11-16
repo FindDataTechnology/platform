@@ -12,8 +12,10 @@ import express from "express";
 import { WEB_DIST } from "../context.js";
 import { applySpaHeaders, SHELL_CACHE_CONTROL } from "../../lib/spa-static-headers.js";
 import { storeDir } from "../../paths.js";
-import { listProjects, upsertProjectByName, renameProject } from "../../db.js";
+import { listProjects, upsertProjectByName, renameProject, listInstalledPacks } from "../../db.js";
 import * as taskEngine from "../../task-engine.js";
+import { readInjectionSurface } from "../../dsh-profile.js";
+import { mcpBudgetCheck } from "../../lib/cell-mcp-budget.js";
 import { resolveWebsearchRelay, maskToken, getUserKey, setUserKey, clearUserKey } from "../../lib/websearch-relay.js";
 import * as registryCredentials from "../../registry-credentials.js";
 import * as connectorCredentials from "../../connector-credentials.js";
@@ -347,6 +349,51 @@ export function registerMiscRoutes(ctx) {
   // `running` for minutes with 22 `queued` behind it, while this probe kept
   // answering {"ready":true} — that false green turned one stall into hours of
   // misdiagnosis. A degraded queue now answers 503 and carries the numbers.
+  // ── 注入面读面（mcp-injection-budget-residual 1.1/1.2）────────────────────
+  //
+  // 两个数（在册 MCP server 数、技能正文总字节）＋ 装包闸的上限，一处给出。
+  //
+  // **与日志行同源**：数与 `[dsh-profile] injection surface:` 那行走的是同一个
+  // `readInjectionSurface()`，读的是盘上 `mcp.patch.yml` / `skills.patch.yml` ——
+  // 正是 dsh 实际加载的那两份。若读面另算一套，「日志说 34 / 读面说 31」没人能判谁对
+  // （trim-mcp-injection-per-post 1.2 留下的缺口就是这种形态：数落了日志，读面没有）。
+  //
+  // **不缓存**：这是观测面，`patchPresent`/`servers` 必须反映此刻盘上的东西（
+  // 「卸一个包，数值当场下降」是 1.1 的验收）。`sumSkillBytes` 有深度与条目上限，
+  // 最坏情况是几十个 `SKILL.md` 的 stat，探针频率下可以忽略。
+  //
+  // 任何一步失败都不影响 `ready`：注入面是观测，不是存活判据（degrade open）。
+  const injectionSurfaceFace = () => {
+    let surface = null;
+    try {
+      surface = readInjectionSurface();
+    } catch {
+      surface = null;
+    }
+    let budget = null;
+    try {
+      // 上限取**装包闸同一份实现**（lib/cell-mcp-budget.js），不另抄常量：
+      // 读面与拒绝报文各说一个数，运维就会按错的那个去卸包。
+      const check = mcpBudgetCheck({
+        existingManifests: listInstalledPacks().map((p) => p.manifest),
+        incomingManifest: null,
+      });
+      budget = {
+        count: check.count,
+        softLimit: check.softLimit,
+        hardLimit: check.hardLimit,
+        level: check.level,
+        // 关闸（回滚点 `CELL_MCP_BUDGET=off`）在面上必须看得见：读面显示 ok 而闸
+        // 其实已经关掉，正是「闸坏了没人知道」那一族。
+        disabled: check.disabled === true,
+      };
+    } catch {
+      budget = null;
+    }
+    if (!surface && !budget) return null;
+    return { ...(surface ?? {}), budget };
+  };
+
   app.get("/api/ready", (_req, res) => {
     const queue = taskEngine.queueHealth({ budgetOf: taskEngine.resolveBudgetFor });
     const ready = ctx.ready.dsh && !queue.degraded;
@@ -356,6 +403,7 @@ export function registerMiscRoutes(ctx) {
       // (win-install-smoke 2026-10-08) — lets probes distinguish "booting"
       // from "agent runtime unavailable".
       dshInitError: ctx.dshInitError ?? null,
+      injectionSurface: injectionSurfaceFace(),
       queue: {
         ...queue,
         // Fleet fairness (split-meta-team-queue-capacity): who is waiting and how
