@@ -537,3 +537,72 @@ A task that is paused SHALL NOT be flagged by this check: not running is the own
 
 - **WHEN** a recurring task with an unresolvable timezone is paused and the runtime boots
 - **THEN** the task SHALL keep its paused state and SHALL NOT be marked as an error
+
+### Requirement: 工具形状的 preset 在两个绑定入口都被拒
+
+`cron.js` SHALL 在 `tool` 未给出时拒绝形如 `server::tool` 的 `preset`（字符串含 `::`），并 SHALL 对**创建**（`addJob`）与**改绑**（`updateJob`）两个入口施加同一份判据；SHALL NOT 把它静默归成 `persona` 目标。
+
+- 两份判据 SHALL 是同一段代码（一个函数、两处调用），SHALL NOT 各写一份——创建面校死而编辑面绕过，正是这一族缺陷的常态。
+- 判据 SHALL 只依赖 `::` 这一条硬事实：运行期 roster 的 persona id 只允许 `[a-z0-9-]`，`::` 在 persona id 里不是合法字符，因此不会误伤真实岗位（含点号形式的用户预设 id）。
+- 拒绝 SHALL 发生在绑定那一刻，SHALL NOT 留到执行期（执行期只有一条 `Unknown agent preset: <id>`，与「这个岗位被停用了」逐字同形，读不出真因）。
+- 错误文案 SHALL 点名该值并给出修法：工具引用要传 `tool` 而不是 `preset`，`prompt` 是工具的 JSON 参数。
+- `tool` 已给出的路径 SHALL 保持现状：`targetType` 为 `tool`，`prompt` 必须是 JSON 对象；集群岗（`clusterId`）与 a2a（`agent`）SHALL NOT 受本判据影响。
+- 一条已被拒绝的改绑 SHALL NOT 改动既有记录（判据在写入前生效）。
+
+#### Scenario: 创建时 preset 写成工具引用且没带 tool
+
+- **WHEN** 调用方以 `preset: "websearch::web_search"` 创建作业，且未给出 `tool`
+- **THEN** 创建请求以结构化错误被拒
+- **AND** 错误文案点名 `websearch::web_search` 并说明「工具引用应传 `tool`，`prompt` 是它的 JSON 参数」
+- **AND** 平台不创建任何作业
+
+#### Scenario: 改绑时把健康作业改成工具形状
+
+- **WHEN** 对一条既有的 persona 作业调用 `updateJob`，只传 `preset: "websearch::web_search"`（不带 `tool`）
+- **THEN** 改绑被拒，错误与创建面同形
+- **AND** 既有记录保持原样（`preset` 与 `targetType` 都不变）
+- **AND** 正确的改绑写法（传 `tool` 与 JSON `prompt`）照常生效，`targetType` 变为 `tool`
+
+#### Scenario: 普通 id 与非 persona 目标不被误伤
+
+- **WHEN** 调用方用 `preset: "policy-brief"` 或点号形式的 `user.preset-7`，或用 `agent` / `clusterId` 绑定
+- **THEN** 与今天行为逐字相同，不新增任何拒绝
+
+### Requirement: 预算到期前的软停与补交报数
+
+舰队回合 SHALL 在有效预算的一个比例处软停，把剩余预算让给收尾车道，而不是烧满整段预算后空手失败。
+
+- 软停点 SHALL 为 `有效预算 × 软停比率`，比率默认 **0.8**，可由岗位 `cadence.softStopRatio` 覆盖（界内 [0.5, 0.95]，越界/非法取默认）。
+- 软停 SHALL 原生取消该回合（`session/cancel`，与压缩风暴早停同一通道），并以「预算软停」口径收口：该回合记 failed，detail SHALL 含 `budgetSoftStop: true`、`elapsedMs`、`steps`。
+- 收尾询问（salvage）的判据 SHALL 为「舰队回合 ∧ 未交报告（`reported !== true`）∧ 未被中断」，SHALL NOT 再以「上下文压力」为前置条件——软停型与压力型 SHALL 走同一车道。
+- 软停 SHALL 只作用于舰队回合：人类会话与无 fleetId 的普通定时任务 SHALL 保留完整预算。
+- 软停 SHALL 在串行链与 worker 池两条车道同等生效；任一车道缺少软停 SHALL 视为不满足本要求。
+- `FLEET_BUDGET_SOFT_STOP=0` SHALL 关闭软停；关闭后行为 SHALL 与变更前逐字节一致。
+- 有效预算的解析口径 SHALL 不变（`executionPolicy.timeoutMinutes` > `cadence.turnTimeoutMs` > 10 分钟，clamp [2,30] 分钟）；软停比率 SHALL NOT 引入新的预算来源。
+
+#### Scenario: 多步回合在软停点让出槽位并补交报数
+
+- **WHEN** 某舰队回合使用 10 分钟默认预算，已跑 10 步工具调用且仍无收口迹象，到达 480 秒
+- **THEN** 系统原生取消该回合，detail 含 `budgetSoftStop: true` 与 `steps: 10`
+- **AND** 随后向同一子会话追加一次收尾询问（只允许 `report_status`，独立预算）
+- **AND** 该轮结论仍为 failed，`detail.wrapUp` 记录是否补到内容
+
+#### Scenario: 已交报告的回合不补收尾
+
+- **WHEN** 软停发生时该回合已经调用过 `report_status`
+- **THEN** 不追加收尾询问
+
+#### Scenario: 人类会话与普通任务不软停
+
+- **WHEN** 一轮是用户与平台的对话，或不携带 fleetId 的普通定时任务
+- **THEN** 不设软停点，回合按完整预算执行
+
+#### Scenario: 软停可声明可关闭
+
+- **WHEN** 岗位声明 `cadence.softStopRatio = 0.6`，或部署设置 `FLEET_BUDGET_SOFT_STOP=0`
+- **THEN** 前者软停点变为预算的 60%；后者完全不软停，行为与变更前一致
+
+#### Scenario: 越界比率取默认
+
+- **WHEN** 岗位声明 `cadence.softStopRatio = 0.1`（低于下界 0.5）
+- **THEN** 软停比率取默认 0.8
