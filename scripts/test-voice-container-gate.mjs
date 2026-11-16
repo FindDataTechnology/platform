@@ -77,7 +77,16 @@ const db = await import("../db.js");
 await db.initDb();
 const voice = await import("../server/routes/voice.js");
 const containers = await import("../server/voice-containers.js");
-const { PROBE_CASES } = await import("./probe-transcription-containers.mjs");
+
+// The probe table lives in `scripts/probe-transcription-containers.mjs`, which
+// `make-public-snapshot.mjs` EXCLUDES (个人推断的内部探针：它会往真实上游打请求)。
+// 于是公开快照里这一 import 直接 MODULE_NOT_FOUND，整个文件连带那 6 条**不依赖探针表**的
+// 用例一起死——2026-11-16 由 `test-public-snapshot-test-parity.mjs` 点名。
+// 缺表 ⇒ 依赖它的三条判不出（带原因 skip），其余照跑。
+const NO_PROBE_TABLE = fs.existsSync(path.join(import.meta.dirname ?? ".", "probe-transcription-containers.mjs"))
+  ? false
+  : "probe-transcription-containers.mjs 不在本树（被快照排除的内部探针）——夹具缺失，判不出，不是通过";
+const PROBE_CASES = NO_PROBE_TABLE ? [] : (await import("./probe-transcription-containers.mjs")).PROBE_CASES;
 
 const EMAIL = "owner@x.test";
 const AS_OWNER = { "x-forwarded-email": EMAIL, "x-forwarded-groups": "" };
@@ -164,7 +173,7 @@ const ctx = makeCtx();
 
 // ── 1. the two tables cannot drift ──────────────────────────────────────────
 
-test("probe 表里的拒收项与守卫集合逐项相同", () => {
+test("probe 表里的拒收项与守卫集合逐项相同", { skip: NO_PROBE_TABLE }, () => {
   const probeRejected = new Set(PROBE_CASES.filter((c) => !c.accepted).map((c) => c.container));
   const guard = new Set(containers.REJECTED_AUDIO_CONTAINERS);
   assert.deepEqual([...probeRejected].sort(), [...guard].sort(), "探针与守卫的拒收集合不一致");
@@ -174,7 +183,7 @@ test("probe 表里的拒收项与守卫集合逐项相同", () => {
   assert.deepEqual([...guard].sort(), ["mp4-fragmented", "ogg", "webm"]);
 });
 
-test("每个探针样本的嗅探结论与表一致", () => {
+test("每个探针样本的嗅探结论与表一致", { skip: NO_PROBE_TABLE }, () => {
   for (const c of PROBE_CASES) {
     const verdict = containers.sniffAudioContainer(Uint8Array.from(c.build()));
     assert.equal(verdict, c.container, `${c.name} 被嗅探成 ${verdict}`);

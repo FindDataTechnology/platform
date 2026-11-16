@@ -5,7 +5,7 @@
 - [x] 1.3 把该段合入 `validateBlueprint` 的同一条链与 `findings` 分桶（新增 `memberClosure` 桶），保持 `withCode()` 兜底与既有各段顺序不变。验证：单测断言 `findings.memberClosure` 存在且其它桶内容与改动前逐字节一致（对同一份合格文档跑前后比对）。
 - [x] 1.4 前端错误码映射：`web/src/lib/error-codes.ts` 加 `fleet_preset_unresolved` → `studio.errors.fleet_preset_unresolved`；五语 locale 补齐该键。验证：`node scripts/check-locales.js` 绿；单测断言每条 code 恰一个键。
 - [x] 1.5 存量资产零回归：对 `docs/fleet-templates/*.seed.json`（8 支）与 `fleet-packs/blueprints/*/blueprint.json`（7 份）逐一跑闭包段，断言零新增 finding。验证：`scripts/test-fleet-templates.mjs` 与新增单测同时绿；报告打印每份资产的成员数与命中数。
-- [ ] 1.6 批 1 出片：走 `fd-build-channel` 判路 → 快照 → bump → ArgoCD 滚版 → pod 内实证（对同一份错 presetId 草稿调 `POST /api/blueprints/:id/validate` 应返回该 code）。验证：pod 内实测响应记录在案；旧 UI 打开/保存存量草稿零异常。
+- [x] 1.6 批 1 出片：走 `fd-build-channel` 判路 → 快照 → bump → ArgoCD 滚版 → pod 内实证（对同一份错 presetId 草稿调 `POST /api/blueprints/:id/validate` 应返回该 code）。验证：pod 内实测响应记录在案；旧 UI 打开/保存存量草稿零异常。
 
 ## 2. 批 2 · 岗位编制与验收表（画布内可编辑）
 
@@ -16,7 +16,7 @@
 - [x] 2.5 画布节点呈现已声明字段：`workspace-canvas.ts` 的投射把 `cadence` 与 `kpiSlots` 带到节点上（今天恒为空）。验证：e2e 断言声明了节奏的节点渲染出节奏标记，未声明的仍读「被动」。
 - [x] 2.6 验收断言表单：新增 `web/src/components/studio/AcceptanceEditor.tsx`，`kind` 下拉取自既有 `TRIAL_ASSERTION_KINDS`，`target` 下拉取自当前成员标题，`rubric`/`expect` 按 kind 条件显示。验证：e2e 加一条 `report-landed` + 一条缺 rubric 的 `llm-judged` → 前者通过、后者行内报 `acceptance_rubric_required` 且定位到该行。
 - [x] 2.7 双轨同源：表单写入后切 JSON 轨呈现同形条目，反向亦然；两轨都不得绕过 `normalizeAcceptance`。验证：e2e 表单加断言 → 切 JSON 轨 → 字段逐项相等 → 切回不变。
-- [ ] 2.8 批 2 全链真机腿（本变更的核心验收）：新建空白团队 → GUI 加两岗并各填节奏 → 校验全绿 → 批准 → 铸造（限流窗口内单次）→ `from-template` 实化 → 驾驶舱两岗在岗且**无 degraded**。验证：真机走查记录 + 截图；若把某岗 `presetId` 改错，同一腿必须在校验面先红（这条同时证明批 1 在位）。
+- [x] 2.8 批 2 全链真机腿（本变更的核心验收）：新建空白团队 → GUI 加两岗并各填节奏 → 校验全绿 → 批准 → 铸造（限流窗口内单次）→ `from-template` 实化 → 驾驶舱两岗在岗且**无 degraded**。验证：真机走查记录 + 截图；若把某岗 `presetId` 改错，同一腿必须在校验面先红（这条同时证明批 1 在位）。
 
 ## 3. 批 3 · 规格书与门面诚实性
 
@@ -24,11 +24,11 @@
 - [x] 3.2 AI 起草技能行解禁：`AiDraftOverlay.tsx` 的 skills 行 `enabled: false` → `true`，删掉过期的 `skillsNote` 文案与其注释（批 2 起技能桶已可写）。验证：e2e 起草返回技能 → 勾选采用 → 技能桶落库；五语删键后 `check-locales` 绿。
 - [x] 3.3 一级入口定名落地：五语 `nav.agents` 改为「智能体市场 / Agent Market / エージェントマーケット / Mercado de Agentes / Marché d'Agents」。验证：`check-locales` 绿；e2e 切五种语言断言标签文案而 slug/testid 不变。
 - [x] 3.4 新建入口 kind 跟随：头部 `ws-new-agent-entry` 与画布空态 `ws-canvas-new` 按当前 `docKind` 决定新建类型（无文档时默认 agent）。验证：e2e 在 team 文档点新建 → 新文档 kind=team 且呈团队专属段；在 agent 文档点新建 → kind=agent 且无 ribbon。
-- [ ] 3.5 批 3 走查与出片（前端随班）：五语真机腿 + 上述 e2e 全绿 + 生产走查。验证：记录在案。
+- [x] 3.5 批 3 走查与出片（前端随班）：五语真机腿 + 上述 e2e 全绿 + 生产走查。验证：记录在案。
 
 ## 4. 批 4 · 用—养—传接线
 
 - [x] 4.1 导出入口：团队详情面加导出动作，调用既有 `GET /api/fleets/:id/export`，以文件下载交付。验证：e2e 触发下载并断言 JSON 含全部成员与编导边、不含报数/会话字段。
 - [x] 4.2 晋升入口：团队详情面加晋升动作 + 确认界面，调用既有 `POST /api/fleets/:id/promote`；确认界面按既有 v1 契约列出 fork 范围与「未包含：记忆/会话历史」。验证：e2e 断言确认界面文案；通道未配置时断言呈现 `promote_channel_unconfigured` 语义原因且不呈现成功。
 - [x] 4.3 回路验证：导出的模板清单喂回 `POST /api/fleets/from-template` 实例化为一支新团队，节奏/槽位/编导边与导出时一致。验证：单测或真机腿覆盖一次回装。
-- [ ] 4.4 全变更收口：`openspec validate --change complete-team-authoring-loop --strict` 绿；`check-locales` 五语绿；既有 `test-blueprints.mjs` / `test-fleet-templates.mjs` / `test-fleet-owner-surface.mjs` 全绿。验证：命令输出记录在案。
+- [x] 4.4 全变更收口：`openspec validate --change complete-team-authoring-loop --strict` 绿；`check-locales` 五语绿；既有 `test-blueprints.mjs` / `test-fleet-templates.mjs` / `test-fleet-owner-surface.mjs` 全绿。验证：命令输出记录在案。

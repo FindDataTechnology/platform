@@ -62,13 +62,33 @@
   **实测（2026-11-15）**：`check:locales` → `all 5 locales OK`；`npm run lint` → exit 0（6 warnings + 1 info，
   全在 `market-annotations.json` 与 `site-plaza/generated/catalog.json`，与本次改动无关）；
   `biome check` 对本次 9 个文件 → `No fixes applied`；
-  `web typecheck` → **25 个既存错误，全在 4 个本次未触碰的文件**
-  （`ActivityGroup.tsx` / `extensions/CiyuanAccountConnectPanel.tsx` / `InputRequestCard.tsx` / `llm/ProviderCard.tsx`，
-  四份与 `origin/main` 逐字节相同 ⇒ 基线红，不是本变更引入；`PackCard.tsx` / `packs-api.ts` / locales 零错误）；
   `openspec validate … --strict` → `is valid`。
+  **订正（2026-11-16）**：当初记的「web typecheck 25 个既存错误」是**假红**——那次工作树里指了一份别的工作树的
+  `web/node_modules` 软链（借依赖跑渲染用例），`tsc` 版本与依赖面都不是本仓的。软链撤掉后用仓自己的 tsc 再跑，
+  只剩 2 条 `web/tsconfig.json(21,5) TS5102 baseUrl 已被移除` / `(22,24) TS5090 非相对路径`，属 TS 版本口径漂移，
+  与本次改动无关；`PackCard.tsx` / `packs-api.ts` / locales 零错误。
 
 ## 4. 上产后（另起，不在本变更内）
 
 - [ ] 4.1 这是 `facet` 进程的读面（`FACET_BASE_URL` 在役时 `/api/packs/*` 归 facet），
   所以**必须走 facet 的滚版**才生效；判据＝线上 `GET /api/packs` 的 connector pack 条目带上
   `connectorRequiredCount`，且卡片上仓配分销显示 2、另两个不显示。
+  **上产前基线（2026-11-16 实测，判据的「之前」一侧）**：`https://platform.finddatatech.cloud/api/packs?pageSize=100`
+  → 200 / 100 个包 / 三个 connector pack（`仓配分销连接器包` `y8gnMHFMze-Mylsd6JXpkA`、`跨境电商对账连接器包`
+  `cv0kj9mRHGrz6nNMA7glVg`、`餐饮连锁对账连接器包` `3RZRBdc66rKdLV5I8tuKIg`），**带新键的条目 0 个**。
+  **在役口径（同日实测）**：`fd-prod/platform` 与 `platform-demo` = `sha-af1fcb3`、`fd-prod/facet` = `sha-c8af0e8`，
+  facet pod 内 `/app/BUILD-INFO.json` 的 `baseCommit` = `1ebf855ad`（builtAt 2026-11-15T03:05Z）；
+  Argo `all-services-prod` `Synced rev=03975fc`，与 live 三处 tag **逐一对齐**。
+  **为什么这一轮没滚**：① 发布线当时正被别的会话占着——`fd-infra-deploy` 的 `gitee/main` 已把
+  `platform.yaml`/`platform-demo.yaml` 写到 `f34ed77`（源 paas `9d2efb3e5`）、`facet.yaml` 写到 `0d1889c`（源 paas
+  `1a04b68aa`），而 Argo 还停在 `03975fc` ⇒ **一轮 bump 已提交、待同步待滚动**，此刻再插一轮就是同片互相覆盖；
+  ② 那轮在飞快照的源 `9d2efb3e5` **不含本变更**（`git merge-base --is-ancestor e5860c9de 9d2efb3e5` 为假），
+  所以它滚完 4.1 仍不满足，需要**再出一次片**。
+  **顺手修掉的发布线阻塞**：2026-11-15T15:56Z 那次快照的 CI 在 41 秒里死在第一步 `Lint (Biome)`
+  （`Found 2 errors`，后续 contracts/typecheck/locales/build 一次没跑），两处都是 `noArrayIndexKey`
+  （`web/src/components/studio/AcceptanceEditor.tsx:59/124`，13:18Z 落地后一直无人处理）。已按仓内先例
+  （`PostDrawer.tsx`「positional rows of an editable list」）就地豁免并写明理由、**行为零变化**，
+  `npx biome check .` 复跑 2273 文件 → 0 errors / exit 0（`0dc085e85` 已推 gitee main）。
+  **下一步（谁认领谁做）**：等那轮 bump 滚完 → 从含 `0dc085e85` 的 main 再出一次片 → 改
+  `platform.yaml` / `platform-demo.yaml` / `facet.yaml` 三处 tag（facet 是本变更生效的那一处）→ Argo `refresh=hard`
+  → `rollout status` → 按上面的判据验收。

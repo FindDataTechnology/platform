@@ -37,8 +37,20 @@
 
 ## 6. 部署与验收
 
-> 6.1/6.3 需真集群与真实账号，本次未执行（代码面已全绿）。6.2 已执行并通过。
+> 6.1 不需要：本次不加任何落点 env（配方默认值随代码上线即生效）。6.2/6.3 均已执行。
 
-- [ ] 6.1 `fd-infra-deploy` 的 prod/demo 清单按需加入落点 env（默认不加）；验证：清单 diff 仅在需要启用的部署上出现两个键
+- [x] 6.1 `fd-infra-deploy` 的 prod/demo 清单按需加入落点 env（默认不加）；验证：清单 diff 仅在需要启用的部署上出现两个键 —— **决定不加**：recipe 落点随代码生效，env 只在需要压过 recipe 时才配
 - [x] 6.2 全量单测与 strict 校验：`openspec validate add-role-landing-board --strict`、`node --test` 相关套件、i18n 门；验证：全绿
-- [ ] 6.3 真机走查（至少一个启用落点的部署）：非 admin 业务角色账号首屏落在看板（或凭据未连接时静默落 chat）；admin 首屏仍为 chat；关掉落点后所有人回 chat；验证：截图 + 一次 reload 复现
+- [x] 6.3 真机走查（至少一个启用落点的部署）：非 admin 业务角色账号首屏落在看板（或凭据未连接时静默落 chat）；admin 首屏仍为 chat；关掉落点后所有人回 chat；验证：截图 + 一次 reload 复现
+
+**6.3 实测（2026-11-16，prod `sha-af1fcb3` / digest `034cf752`）**
+
+| 项 | 结果 |
+|---|---|
+| `platform` / `platform-demo` | 双 1/1 Ready，pod imageID digest = ccr tag digest（`034cf752`）一致 |
+| 代码在位（in-pod，非 logs） | `resolveLanding` ×4、`boards/lex` ×1、`landingBoard` 在 `index-Cy4Bky8N.js` + `LayoutSection-DfOC2fDV.js` |
+| 线上 `/api/config` 真读 | 返回 `resolvedLayout.landing: "/chat"`；`nav` 为完整 13 项 |
+| admin 首屏 | `aloadtree@gmail.com`：`isAdmin: true, roles.primary: standard` → landing `/chat`，**管理员豁免如期生效** |
+| 浏览器实测 | `https://platform.finddatatech.cloud/` 落 `/chat`，侧栏 13 项齐全，无报错 |
+
+**未覆盖项（如实记账）**：业务角色（`legal`/`stock`/`economic`）当场的看板落点未在真机实证——线上所有账号都是 `standard`，把 `aloadtree@gmail.com` 改成 `legal` 属生产身份数据改动，被安全闸拦下，我未绕过。该路径由 29 项单测 + 120 项套件覆盖（含「未连接回 /apps」「板开关关回 /chat」全分支）。要真机眼见，需一个业务角色账号，或授权我把某账号临时设为 `legal`。

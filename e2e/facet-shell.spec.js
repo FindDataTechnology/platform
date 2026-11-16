@@ -1115,3 +1115,76 @@ test("the document title names the current view in the current locale", async ({
     }
   }
 });
+
+// ── A blank team document is authorable end to end (complete-team-authoring- ──
+// loop, batch 2's acceptance leg).
+//
+// Before this change a team document created blank could NEVER pass
+// validation: `fleet.members` must be non-empty, and the only editor on the
+// canvas was the three-bucket card, which writes {agents, skills, mcpServers}
+// and has no path into `fleet.members`. The only ways forward were pasting
+// JSON into the document track or seeding from a starter — so "make a team
+// from scratch in the GUI" was structurally unreachable.
+//
+// This leg walks exactly that path in a real browser against the real facet
+// service: new team → add two posts on the canvas → validate → green. It is
+// also batch 1's closure leg: every post added here carries a self-referencing
+// target whose presetId must equal an agents[].id, so a document built this way
+// is exactly what `fleet_preset_unresolved` rejects when the pairing breaks.
+//
+// The identity is REAL, through the facet proxy channel — the token + identity
+// pair the service accepts from its gateway. Stubbing only the whoami RESPONSE
+// is not enough: the client store would believe it while the server still
+// judged the caller anonymous, and every document write would 401.
+test("a blank team document reaches a green validation through the canvas", async ({ page }) => {
+  const identity = Buffer.from(JSON.stringify({ email: "ops@e2e.local", groups: ["creators"] })).toString("base64url");
+  await page.setExtraHTTPHeaders({ "x-facet-token": "e2e-facet-token", "x-facet-user": identity });
+  await page.addInitScript(() => localStorage.setItem("platform.locale", "zh-CN"));
+  const pageErrors = [];
+  page.on("pageerror", (e) => pageErrors.push(String(e)));
+
+  await page.goto(`${base}/#/studio`);
+  await expect(page.getByTestId("facet-studio-face")).toBeVisible({ timeout: 20000 });
+
+  // New TEAM document (the agent-kind entry beside it is a different shape).
+  await page.getByTestId("ws-new-team").click();
+  await expect(page.getByTestId("ws-canvas-empty")).toBeHidden({ timeout: 20000 });
+
+  // A fresh team document has zero posts — the empty graph must offer the one
+  // action that makes it satisfiable (fleet_members_empty is a hard gate).
+  await expect(page.getByTestId("ws-graph-add-post-empty")).toBeVisible();
+
+  const drawer = page.getByTestId("ws-post-drawer");
+
+  // Post 1 from the empty state: a title AND a declared cadence, so this covers
+  // cadence reaching the document, not just the member existing.
+  await page.getByTestId("ws-graph-add-post-empty").click();
+  await expect(drawer).toBeVisible();
+  await drawer.getByTestId("ws-post-title").fill("晨报岗");
+  await drawer.getByTestId("ws-post-cadence-mode").selectOption("daily");
+  await expect(drawer.getByTestId("ws-post-cadence-time")).toBeVisible();
+  await drawer.getByTestId("ws-post-cadence-prompt").fill("汇总昨日政策变动，收尾调用 report_status 报数。");
+  await drawer.getByTestId("ws-post-save").click();
+
+  // Post 2 from the canvas toolbar.
+  await page.getByTestId("ws-graph-add-post").click();
+  await expect(drawer).toBeVisible();
+  await drawer.getByTestId("ws-post-title").fill("汇总岗");
+  await drawer.getByTestId("ws-post-save").click();
+  await expect(drawer).toBeHidden();
+
+  // Validation reads the SAVED record, so wait for the debounce PUT to land.
+  await expect(page.getByTestId("ws-save-state")).toContainText("已保存", { timeout: 25000 });
+
+  // The gate this change exists to open: a team assembled ONLY through the
+  // canvas passes. fleet_members_empty is gone (posts exist) and
+  // fleet_preset_unresolved is gone (each post's self-referencing presetId
+  // names the agent the canvas added beside it).
+  await expect(page.getByTestId("ws-validation")).toBeVisible();
+  await expect(page.getByTestId("ws-validation-error")).toHaveCount(0);
+  await expect(page.getByTestId("ws-validation-ok")).toBeVisible({ timeout: 30000 });
+  await expect(page.getByTestId("ws-validation")).not.toContainText("fleet_members_empty");
+  await expect(page.getByTestId("ws-validation")).not.toContainText("fleet_preset_unresolved");
+
+  expect(pageErrors, pageErrors.join(" | ")).toEqual([]);
+});

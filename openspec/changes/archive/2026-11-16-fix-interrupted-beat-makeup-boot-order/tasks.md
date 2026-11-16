@@ -13,9 +13,10 @@
 - [x] 4.1 自证：新用例 7/7；有效突变（把延后改回旧行为）⇒ 2 红、恢复即绿。
 - [x] 4.2 回归：`test-cron-*` + `test-fleet-*` + `test-user-questions*` 全绿（含既有
   `test-fleet-runs` 里三条 makeup 判决臂）。
-- [ ] 4.3 上产：随后续片出片，实证日志出现 `[cron] N interrupted beat(s) → catch-up
-  enqueued at boot`（或 `not made up at boot (...)` 分解行），且不再出现裸
-  `[fleet-runs] … not made up (no-task)` 作为唯一痕迹。
+- [x] 4.3 **上产实证（2026-11-15 19:1xZ，`sha-27c244a`）**：启动日志先 4 条
+  `not made up (deferred)`（载入前），再 `[cron] 4 interrupted beat(s) → catch-up enqueued
+  at boot`，随后 4 次补跑全部 `ok turns=1`（90/86/131/108s）、报告正文写「补跑轮」；
+  **不再出现裸 `not made up (no-task)`**（前两片上线前它才是唯一痕迹）。
 
 ## 5. 上产状态（2026-11-15 17:5xZ）
 
@@ -24,10 +25,11 @@
   （源 `e2f99c2ba`），此刻 bump 会退掉他们的「冷启握手自愈 + 池子认领门判自己的桥」。
 - [x] 5.2 分支已迁到最新在役源 `e2f99c2ba` ⇒ `186548fdb`（已推），自证 7/7、
   `test-fleet-runs` 26/26。**下次滚动前要按新基重出一片**（`0513455` 已过期）。
-- [ ] 5.3 等一个安静窗口：重出片 → relay → 四份核心清单同片
-  （`platform` / `platform-demo` / `agent-runner-c` / `agent-runner-serving`，与上一片同集）
-  → Argo → 实证日志出现 `[cron] N interrupted beat(s) → catch-up enqueued at boot`
-  或 `not made up at boot (...)` 分解行。
+- [x] 5.3 **安静窗口已抓到并滚完（2026-11-15 19:1xZ）**：重出片 → relay OK →
+  四份核心清单同片（`platform` / `platform-demo` / `agent-runner-c` /
+  `agent-runner-serving`）→ Argo → 日志实证见 5.4。后续 supersede 判据经 `sha-34c63aa`
+  出片、并由并行会话的合流片 `sha-af1fcb3` 覆盖上产，产线日志
+  `not made up (superseded)` 与另一 cell 的 `catch-up enqueued at boot` **成对出现**。
 
 - [x] 5.4 **上产完成（2026-11-15 19:1xZ，`sha-27c244a`）**，四份核心清单同片
   （`platform` / `platform-demo` / `agent-runner-c` / `agent-runner-serving`）。
