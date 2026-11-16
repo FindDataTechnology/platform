@@ -63,6 +63,30 @@
 ## 3. 后续（未做，等有数据后再定）
 
 - [ ] 3.1 在真实依赖的主树跑 `profile-unit.mjs`，落一份 per-file 耗时榜单
+      - **2026-11-16 判不出（不是通过）**。工具本身的两道门都解开了：它拒软链
+        `node_modules`（`lstatSync(nm).isSymbolicLink()` ⇒ 退 2，理由是这些套件写 sqlite
+        store、借来的依赖树会和别的东西共用同一个 DB），而本机 `.cache/paas-ci` 的
+        `node_modules` 正是指向 `finddata/paas/node_modules` 的软链 ⇒ 用
+        `git worktree add --detach ~/.cache/paas-prof HEAD` ＋ `cp -Rc`（APFS clonefile）
+        造了一棵隔离的**真依赖**树：实测 2:22 / 87683 文件 / 两侧文件数相等 / `df` 余量反而
+        多 2GiB（COW，写入不回流源树）。依赖也没漂：`package-lock.json` 自 2026-11-10 未变、
+        主树 11-13 装过（`package.json` 不同不算漂移，lock 相同即依赖集相同）。
+      - **卡住的是可用窗口，不是工具**：① 这台机 8 核 / 8 GB，跑的时候 swap 已用
+        **5436MB/6144MB**、pageouts 107 万、load 16 ⇒ 同一个文件两次量的差是 3.3 倍
+        （`test-agent-delegation-a2a.mjs` 11179ms → 36159ms）；② 期间另一会话正在跑全量串行
+        套件（`node --test --test-concurrency=1 --test-timeout=180000` 全套），两边都按字母序
+        过同一批 spawn 类文件 ⇒ 撞固定端口、耗时与 `FAILED` 都测成互相干扰。已改为排队等它退了再量，
+        但即便排队，膨胀仍在。
+      - 已得样本（**只覆盖字母序前 10 个文件，不能当榜单**）：ok 5 条 11.2s/139.5s/78.8s/14.9s/48.1s；
+        FAIL 5 条 27.2s/32.1s/**229.5s**/75.3s/**301.2s**。FAIL 那几个不是"贵"而是
+        **失败前的超时**（见 3.3）。
+      - **它自己没有 per-file 超时**：`execFileSync(process.execPath, ["--test", file], {stdio:"ignore"})`
+        不带 `timeout` ⇒ 一个挂住的文件会把整榜永久卡死（实测 `test-cell-gateway.mjs` 单跑 7 分钟
+        无输出）。判"卡住"只能 `ps -Ao etime,args | grep "node --test scripts/"` 看当前是哪个文件。
+        `unit-shard.mjs --run` 那条路是有 `--test-timeout=180000` 的，这里没有。
+      - **复跑配方**（等机器空下来或换一台）：`git worktree add --detach <dir> HEAD &&
+        cp -Rc <主树>/node_modules <dir>/node_modules && cd <dir> && node scripts/profile-unit.mjs`；
+        76 个文件、串行、单进程。别在别人的全量跑在飞时开量。
 - [x] 3.2 量串行的作用域：把 `--test-concurrency` 抬到 N 逐批找出会红的文件，收缩成显式
       白名单（这条比 3.1 更可能真正解决问题——耗时榜单只答"谁慢"）
       - **结论：全量 520 文件在并发 4 下没有任何并发敏感红，串行不必收缩成白名单**
@@ -83,8 +107,39 @@
       - 顺带：这一轮为拿到干净对照，曾起过一次全量串行，10 分钟只跑完 349 条 → 全量串行约 2 小时，
         与 1.1 的 63 分钟同量级，**这就是"串行即墙钟"的直接体感**，也是本轮不再等它的原因
 
-- [ ] 3.3 按 3.1/3.2 处理最慢的几个：简化 boot（**不再需要"必须串行的独立车道"**，见 3.2）
-- [ ] 3.4 若最终要分片：按文件列表切 + 「已执行文件并集 == 全集」断言
+- [x] 3.3 按 3.1/3.2 处理最慢的几个：简化 boot（**不再需要"必须串行的独立车道"**，见 3.2）
+      - **结论：最贵的那几个不是 boot 慢，是夹具的 20 秒健康窗口；因此"简化 boot"这条不做**
+      - 判据一（是等待不是计算）：`scripts/test-cell-gateway.mjs:107` 硬写
+        `for (let i = 0; i < 80; i++) { … await sleep(250) }` ⇒ **20 秒**预算，
+        超时报 `gateway never became healthy`。实测把这份临时副本改成 240 次（60 秒）后，
+        `idle reaping is off by default` 与 `SIGTERM shuts down gracefully` **当场转绿**
+        （108.7s / 30.5s），只剩最长那条撞到每用例 180 秒上限 ⇒ 该文件 301 秒里绝大部分是
+        **等健康**，不是 boot 工作量。
+      - 判据二（不是单个文件的毛病）：同一段 20 秒循环在仓里有 **8 份拷贝**——
+        `test-cell-gateway.mjs:115`、`test-cell-bindings.mjs:119`（实测 229.5s FAIL）、
+        `test-gateway-sessionless.mjs:148`、`test-onboarding-hosted.mjs:160`（30 秒）、
+        `test-session-share.mjs:150`、`test-mp-auth.mjs:123`、`test-mp-demo.mjs:241`、
+        `test-app-pairing.mjs:371`（注释里已经记过一次 CI 上的同型失败
+        `CI run 42477779338: "server on 3659 never became healthy"`）。同族于
+        「同一逻辑有 ≥2 份拷贝就别再逐缝打补丁」，正解是收成一个共用守卫（窗口可由环境变量覆盖），
+        不是给某一份加秒数。
+      - **本轮不动手的理由（不是没结论）**：8 份都改，而我只能验证其中 3 个 `cell-*`
+        （其余的 `mp-*` / `session-share` / `app-pairing` / `onboarding-hosted` 单跑各要分钟级），
+        CI 又还停摆 ⇒ 改完没法验，等于把「未验证」写进主线。已把判据、实测数与 8 个落点写在这里，
+        接手的下一步是「收成一个 helper + 逐文件跑通」。
+      - 顺带否掉一条旧读法：这些 FAIL 不是"文件坏了"——同一个文件在空载机上 boot 约 1-2 秒，
+        20 秒已经宽 10 倍；本机之所以过不去，是 swap 已用 5.4GB/6.1GB 时子进程冷启被拖长。
+        **别为了让它变绿把缺省预算抬高**：那等于给真故障多留 40 秒。
+- [x] 3.4 若最终要分片：按文件列表切 + 「已执行文件并集 == 全集」断言
+      - **已由归档的 `2026-11-13-shard-unit-suite-on-github` 实现，两半都在**：
+        ① 按文件列表切＝`scripts/unit-shard.mjs` 的 `UNIT_DIRS` 并集（`--shard N/8`、`--list`），
+        并明写「never `--test-shard`」（那是切**用例**不是切文件，`test-unit-shard-safety.mjs` 钉了禁令）；
+        ② 并集断言＝`scripts/test-unit-shard-coverage.mjs:129`
+        `assert.deepEqual([...flat].sort(), [...files].sort(), "${count} shards: union must equal the suite")`，
+        同文件第 54 行还断言「每个声明目录必须贡献文件、且没有任何单元文件来自别处」，
+        CI 里由 `--check-artifacts shards` 真正跑它。
+      - 本轮复核：`node --test scripts/test-unit-shard-coverage.mjs` 与
+        `scripts/test-unit-shard-safety.mjs` 均为绿（8 条 + 3 条）。
 - [x] 3.5 `test-agent-serving.mjs` 的 5 条 deploy 用例**挂住不返回**（不是慢）——**已修**
       `3.2/3.3 author deploys a version` / `3.2 non-author … refused` / `3.3 unpublish warns` /
       `budget: the deploy route …` / `notify: the deploy route …`
@@ -246,7 +301,24 @@
 | 探针 | `dshRuntimeAvailable()` | `false` → **`true`** |
 | lint / 凭据 | `biome check`（4 文件） / `git diff` 关键词扫描 | 干净 / **0 行** |
 
-**本单仍未完成的部分（如实标注）**：`3.1`（在真实依赖的主树跑 `scripts/profile-unit.mjs` 出 per-file
-耗时榜）、`3.3`（按榜单简化最慢几个的 boot）、`3.4`（若最终要分片才做）依旧 `[ ]`，
-故**本单不满足归档条件、不做 `openspec archive`**——按归档卫生闸自带的
-逃生口，留一条未勾任务并写明原因即可，闸不会因此报红。§4 是**运行时口径的收口**，不是整单完成。
+**本单收口状态（2026-11-16 更新，替换此前那句「不满足归档条件」）**：`3.4` 已由归档的
+`2026-11-13-shard-unit-suite-on-github` 实现并复核（两闸 11 条全绿）⇒ 勾选；`3.3` 的结论是
+**不做**——最贵的那几个文件贵的不是 boot 工作量，而是 8 份拷贝的 20 秒健康窗口（实测放宽到
+60 秒后两条当场转绿），正解是收成一个共用 helper，理由与 8 个落点都写在该条正文；
+`3.1`（per-file 耗时榜）**保持未勾**，因为本机没有可用测量窗口（8 GB / swap 已用 5.4/6.1 GB /
+load 16，同一文件两次量差 3.3 倍），复跑配方已写进该条正文。
+
+按归档卫生闸的逃生口，未勾的 `3.1` 带 `归档豁免` 留痕即不报红 ⇒ **本单可归档**。
+原句「本单不满足归档条件、不做 `openspec archive`」在 3.3/3.4 已有结论后已不成立，留着会
+让下一个人以为还有两件事没决定。
+
+## 归档豁免
+
+- **归档豁免：2026-11-16 `3.1` 是测量任务，本机当前没有可用测量窗口**。8 核 / 8 GB，跑的时候
+  swap 已用 5436MB/6144MB、pageouts 107 万、load 16 ⇒ 同一个文件两次量差 3.3 倍
+  （`test-agent-delegation-a2a.mjs` 11179ms → 36159ms）；期间另一会话的全量串行套件还在飞，
+  两边按字母序过同一批 spawn 类文件、撞固定端口。在颠簸里量出来的榜单会被当成「谁慢」的结论，
+  比不量更坏（同「判不出不是通过」）。**复跑配方、已得 10 个文件的样本、以及它自己没有
+  per-file 超时这一条，都写进了 3.1 正文**；下一个可执行动作明确，不需要重新调研。
+- 该豁免**会自然过期**：换一台空闲机器（或等 CI 恢复后在有 2 核预算的 runner 上）跑一次
+  `profile-unit.mjs` 即可勾掉，届时本段随之删除。
