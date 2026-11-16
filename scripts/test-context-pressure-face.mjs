@@ -203,6 +203,73 @@ test("C4. 同一岗位重复出现时，先到的（更新的）赢", () => {
   assert.equal(face.posts[0].ratio, 0.9);
 });
 
+// ── G. 分母：运行时上报的窗口（2026-11-16 生产实测 411/481 条回合报 1,000,000）──
+//
+// 这一段是「同一批读数、换个分母就换个结论」的回归网。修复前分母是常量 128_000，
+// 而生产里主模型上报的是 1,000,000：同一个 90,000 会被算成 70.3%（换会话）而不是 9%（不动）。
+// 三条臂各自钉一个方向：认得上报值 / 上报值真的改变裁决 / 坏分母不许算出 NaN。
+
+const M_WINDOW = 1_000_000;
+
+test("G1. reportedContextWindow 认两个位置（成功回合顶层、失败回合 detail），缺了返回 null", () => {
+  assert.equal(engine.reportedContextWindow({ contextWindow: M_WINDOW }), M_WINDOW,
+    "成功回合：结算对象顶层（cron-runner 的 `{ ok:true, ...out }`、worker 重建的结算对象）");
+  assert.equal(engine.reportedContextWindow({ detail: { contextWindow: M_WINDOW } }), M_WINDOW,
+    "失败回合：溢出归因把窗口写在 detail 里");
+  // 顶层是坏值但 detail 里有好值 ⇒ 用 detail 那个（别因为顶层有个键就放弃回退）
+  assert.equal(engine.reportedContextWindow({ contextWindow: 0, detail: { contextWindow: M_WINDOW } }), M_WINDOW);
+  for (const bad of [0, -1, "x", null, undefined]) {
+    assert.equal(engine.reportedContextWindow({ contextWindow: bad }), null,
+      `坏窗口 ${JSON.stringify(bad)} 必须报「没有」，不许拿来算分母`);
+  }
+  assert.equal(engine.reportedContextWindow(null), null);
+});
+
+test("G2. 历史行带 `promptWindow` 时闸用它自己的分母（这就是修复本体）", () => {
+  // 生产实测的形状：1M 窗口的模型用了 90,000（真实 9%），缺省分母会把它算成 70.3%。
+  const row = { tokens: { inputTokens: 60_000, cacheReadTokens: 30_000 }, promptWindow: M_WINDOW };
+  assert.equal(engine.shouldRotateSession([row], opts), false,
+    "1M 分母下 90k ⇒ 9% ⇒ 不换会话（修复前这里必红：128k 分母 = 70.3% ⇒ 换）");
+  // 同一条行去掉分母 ⇒ 退回调用方的窗口：老数据既有行为不变，且这正是修复前的读数
+  assert.equal(engine.shouldRotateSession([{ tokens: row.tokens }], opts), true,
+    "没有分母的老行仍按 128k 判（不许因为新增字段就把老行的结论改掉）");
+  // 分母在场、真的用到 70% ⇒ 照样换（不是把闸关掉）
+  assert.equal(
+    engine.shouldRotateSession([{ tokens: { inputTokens: 700_000, cacheReadTokens: 0 }, promptWindow: M_WINDOW }], opts),
+    true,
+    "700k/1M = 0.70 ⇒ 抵线即换（`>=`，与阈值口径一致）",
+  );
+});
+
+test("G3. 分母换了，读数与裁决必须一起变（只改一个字段就是假修）", () => {
+  const usage = { inputTokens: 60_000, cacheReadTokens: 30_000 };
+  const small = engine.sessionPressure(usage, { window: 128_000, ratio: 0.7 });
+  const large = engine.sessionPressure(usage, { window: M_WINDOW, ratio: 0.7 });
+  assert.equal(small.contextWindow, 128_000);
+  assert.equal(large.contextWindow, M_WINDOW, "读数要把分母一起报出来，否则 0.09 与 0.70 无从分辨");
+  assert.equal(small.ratio, 0.7031);
+  assert.equal(large.ratio, 0.09);
+  assert.equal(small.overThreshold, true);
+  assert.equal(large.overThreshold, false);
+});
+
+test("G4. 坏分母不许算出 Infinity/NaN；换分母也不许改 `basis`", () => {
+  for (const bad of [0, -1, "x", null]) {
+    assert.equal(
+      engine.shouldRotateSession([{ tokens: { inputTokens: 90_000, cacheReadTokens: 0 }, promptWindow: bad }], opts),
+      true,
+      `坏分母 ${JSON.stringify(bad)} 必须退回调用方的窗口（按缺省 128k 判 ⇒ 换），不许算出 NaN 后静默 false`,
+    );
+  }
+  const p = engine.sessionPressure(
+    { inputTokens: 10, cacheReadTokens: 20 },
+    { window: M_WINDOW, ratio: 0.7, promptTokens: 90_000 },
+  );
+  assert.equal(p.basis, "prompt_high_water", "分母不参与分子选择");
+  assert.equal(p.usedTokens, 90_000);
+  assert.equal(p.contextWindow, M_WINDOW);
+});
+
 // ── D. 取数：每岗位最新**带读数**的回合 ──────────────────────────────────────
 
 test("D1. 无读数的更新回合不得遮掉该岗位已知的占比；跨舰队不串", () => {
@@ -307,20 +374,29 @@ test("E1. GET /api/fleets/:id/context-pressure 给出每岗占比，?over=1 筛�
   }
 });
 
-// ── F. 结构：两处写入缝都走同一个算式 ─────────────────────────────────────────
+// ── F. 结构：两处写入缝都走同一个算式，且分母同源 ────────────────────────────
 //
 // 这条是**结构性**判据，不是行为判据：`finishExecution`（cron history 行）与
 // `recordFleetTurnEvent`（回合事件 detail）各自要接一次 `sessionPressure`，而两处
 // 都在巨型模块的深处，没有能离线驱动的入口。行为面判据「任一 cron 回合的 detail
 // 含两字段」必须等这次改动随镜像出片之后才能真跑（已在 tasks.md 记明）。
 // 在拿到镜像之前，这条至少保证「有人删掉接线」不会静默通过。
-test("F1. 两处写入缝都调用 sessionPressure（结构判据）", () => {
+test("F1. 两处写入缝都调用 sessionPressure，且分母都是运行时上报的那个", () => {
   const read = (rel) => readFileSync(path.join(here, "..", rel), "utf8");
   const engineSrc = read("task-engine.js");
-  assert.match(engineSrc, /const contextUsage = sessionPressure\(result\?\.usage, \{ promptTokens \}\);/,
+  assert.match(engineSrc, /const contextUsage = sessionPressure\(result\?\.usage, \{\s*\n\s*promptTokens,/,
     "cron history 行必须由 result 派生 contextUsage，且带上每请求高水位");
   assert.match(engineSrc, /\.\.\.\(promptTokens !== null \? \{ promptTokens \} : \{\}\),/,
     "高水位必须落到历史行上，否则下一轮的闸仍然只能用单步 usage 那个错口径");
+  // 分母（2026-11-16）：历史行与读面各要一个，且都必须来自运行时上报。
+  assert.match(engineSrc, /const promptWindow = reportedContextWindow\(result\);/,
+    "历史行的分母必须来自运行时上报，常量只是兜底");
+  assert.match(engineSrc, /\.\.\.\(promptWindow !== null \? \{ promptWindow \} : \{\}\),/,
+    "分母必须落到历史行上，否则下一轮的闸只能拿常量当分母");
+  assert.match(engineSrc, /const effectiveWindow = rowWindow !== null && rowWindow > 0 \? rowWindow : window;/,
+    "闸必须优先用那一行自己的分母");
   assert.match(read("server.js"), /engine\.sessionPressure\?\.\(outcome\?\.usage, \{\s*\n?\s*promptTokens: engine\.promptHighWater\?\.\(outcome\)/,
     "回合事件 detail 的 contextUsage 必须由 outcome 派生，且同样带高水位");
+  assert.match(read("server.js"), /engine\.reportedContextWindow\?\.\(outcome\)/,
+    "回合事件 detail 的分母必须与历史行同源（两处各解一次就会出现读面与历史行各报一个）");
 });
