@@ -340,6 +340,39 @@ export function recordDisposition(botId, entry) {
   scheduleFlush();
 }
 
+// Read face over the same ring (add-staff-fleet-channels). Until this existed
+// the dispositions were WRITE-ONLY: recorded faithfully, readable only by
+// shelling into the pod and opening signal-dispositions.json. A rejection count
+// nobody can see is the same as no count — the owner's question is "did my
+// allowlist turn someone away, or is the channel broken?", and both looked
+// identical from outside.
+//
+// Bounded by construction (the ring is capped), and the sender field is the
+// hash the caller already stored — never a plaintext id.
+export function summarizeDispositions(botId) {
+  const ring = loadDispositions(botId);
+  const byFate = {};
+  const byReason = {};
+  for (const e of ring) {
+    if (e?.fate) byFate[e.fate] = (byFate[e.fate] ?? 0) + 1;
+    if (e?.reason) byReason[e.reason] = (byReason[e.reason] ?? 0) + 1;
+  }
+  const blocked = ring.filter((e) => e?.reason === "sender_not_allowed");
+  const lastBlocked = blocked.at(-1) ?? null;
+  return {
+    ringSize: ring.length,
+    byFate,
+    byReason,
+    // The one number this change is about.
+    senderBlocked: {
+      count: blocked.length,
+      lastAt: lastBlocked?.at ?? null,
+      lastSenderHash: lastBlocked?.sender ?? null,
+    },
+    lastAt: ring.at(-1)?.at ?? null,
+  };
+}
+
 // Test seam: drop the cache (the file is the truth on disk).
 export function resetDispositionCacheForTests() {
   dispositionCache.clear();

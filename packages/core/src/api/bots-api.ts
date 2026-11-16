@@ -28,6 +28,18 @@ export interface BotType {
   qr: BotQrCapability | null;
 }
 
+// Effective tool posture (add-staff-fleet-channels). The server decides it and
+// says WHY: three conditions must hold (deployment ceiling, this bot's switch,
+// a non-empty sender allowlist), and an operator staring at "tools are off"
+// needs the reason on the row — inferring it from a turn that did nothing is
+// how a deliberate tightening gets mistaken for a bug.
+export type BotToolPostureReason = "on" | "ceiling_off" | "bot_switch_off" | "allowlist_empty";
+
+export interface BotToolPosture {
+  toolsOn: boolean;
+  reason: BotToolPostureReason;
+}
+
 export interface Bot {
   id: string;
   type: string;
@@ -42,8 +54,12 @@ export interface Bot {
   contextBudget: number | null;
   /** Identity text injected as the turn's leading block (harden-bot-reply-lane); null = neutral default. */
   persona: string | null;
-  /** Per-bot tool switch; only effective when the deployment ceiling is open. */
+  /** Per-bot tool switch; only effective when the ceiling is open AND the allowlist is non-empty. */
   allowTools: boolean;
+  /** Platform-side sender ids allowed to talk to this bot; empty = no allowlist (pre-change behavior). */
+  allowedSenders: string[];
+  /** Server-computed effective posture + reason. */
+  toolPosture: BotToolPosture;
 }
 
 // GET /api/bots/:id/qr — exactly one of the panel states, derived in the UI:
@@ -84,6 +100,8 @@ export async function createBot(input: {
   credentials: Record<string, string>;
   persona?: string | null;
   allowTools?: boolean;
+  /** Empty array = no allowlist (every sender). Non-empty = only these senders. */
+  allowedSenders?: string[];
 }): Promise<Bot> {
   return jsonOrThrow(await send("/api/bots", "POST", input));
 }
@@ -98,6 +116,7 @@ export async function updateBot(
     contextBudget?: number | null;
     persona?: string | null;
     allowTools?: boolean;
+    allowedSenders?: string[];
   },
 ): Promise<Bot> {
   return jsonOrThrow(await send(`/api/bots/${encodeURIComponent(id)}`, "PATCH", patch));
@@ -105,6 +124,30 @@ export async function updateBot(
 
 export async function deleteBot(id: string): Promise<void> {
   await jsonOrThrow(await send(`/api/bots/${encodeURIComponent(id)}`, "DELETE"));
+}
+
+// Inbound disposition summary (add-staff-fleet-channels): how many messages the
+// allowlist turned away, and when the last one was. This is the difference
+// between "my allowlist works" and "my bot is broken" — both otherwise look
+// exactly like silence in the chat.
+export interface BotDispositionSummary {
+  ringSize: number;
+  byFate: Record<string, number>;
+  byReason: Record<string, number>;
+  senderBlocked: {
+    count: number;
+    lastAt: number | null;
+    /** Non-reversible label (the server never stores the plaintext id). */
+    lastSenderHash: string | null;
+  };
+  lastAt: number | null;
+}
+
+export async function getBotDispositions(id: string): Promise<BotDispositionSummary> {
+  const out = await jsonOrThrow<{ summary: BotDispositionSummary }>(
+    await http(`/api/bots/${encodeURIComponent(id)}/dispositions`),
+  );
+  return out.summary;
 }
 
 // Resolve a saved bot's onboarding QR. Server-side only: credentials never

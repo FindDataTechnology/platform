@@ -17,6 +17,7 @@ import { BOT_TYPES, credentialFieldsFor, qrCapabilityFor, adapterForBot } from "
 import { qrSvg } from "../bots/qr.js";
 import { GENERIC_BOT_TYPES } from "../../lib/generic-bot-types.js";
 import { validateConfigDims, effortUnionFrom } from "../fleet-model.js";
+import { summarizeDispositions } from "../fleet-turn-mandate.js";
 
 // The webhook path prefix, shared with the forward-auth exemption in auth.js.
 export const WEBHOOK_PREFIX = "/api/bots/webhook/";
@@ -335,10 +336,15 @@ export function registerBotRoutes(ctx) {
 
   app.post("/api/bots", (req, res) => {
     if (!ctx.requireAdmin(req, res) || !requireDb(res)) return;
-    const { type, name, credentials, enabled = true, persona, allowTools } = req.body || {};
+    const { type, name, credentials, enabled = true, persona, allowTools, allowedSenders } = req.body || {};
     if (!type || !name) return res.status(400).json({ error: "Missing type or name" });
     const invalid = bots.validateCredentials(type, credentials);
     if (invalid) return res.status(400).json({ error: invalid });
+    // Sender allowlist (add-staff-fleet-channels): normalized here, refused
+    // structurally when it cannot be — a silently shortened entry would match
+    // nobody and read to the operator as "my allowlist does nothing".
+    const allow = bots.normalizeAllowedSenders(allowedSenders);
+    if (!allow.ok) return res.status(400).json({ error: allow.error });
     const bot = db.addBot({
       id: crypto.randomUUID(),
       type,
@@ -353,6 +359,7 @@ export function registerBotRoutes(ctx) {
       // restart (reload() below picks them up).
       persona,
       allowTools,
+      allowedSenders: allow.value,
       // Creator identity (fix-gateway-bot-owner): the gateway's webhook router
       // prefers this over session-ownership inference, which is arbitrary on
       // cells with mixed sign-in history.
@@ -366,11 +373,20 @@ export function registerBotRoutes(ctx) {
     if (!ctx.requireAdmin(req, res) || !requireDb(res)) return;
     const existing = db.getBot(req.params.id);
     if (!existing) return res.status(404).json({ error: "Bot not found" });
-    const { name, credentials, enabled, effort, contextBudget, persona, allowTools } = req.body || {};
+    const { name, credentials, enabled, effort, contextBudget, persona, allowTools, allowedSenders } = req.body || {};
     // Config dimensions (add-agent-config-dims D5): the same shape gate the
     // fleet PATCH uses — a bot inherits the same effort/budget semantics.
     const dims = validateConfigDims({ effort, contextBudget }, effortUnionFrom(ctx?.dshModels));
     if (dims.error) return res.status(400).json({ error: dims.error });
+    // Sender allowlist (add-staff-fleet-channels): same gate as create. An
+    // empty array is a deliberate CLEAR (back to no allowlist), so it is only
+    // applied when the field is present at all.
+    let allowPatch;
+    if (allowedSenders !== undefined) {
+      const allow = bots.normalizeAllowedSenders(allowedSenders);
+      if (!allow.ok) return res.status(400).json({ error: allow.error });
+      allowPatch = allow.value;
+    }
     if (credentials !== undefined) {
       // Merge over the stored values so the UI can save a form whose secret
       // fields were left blank without wiping the credentials behind them.
@@ -395,9 +411,23 @@ export function registerBotRoutes(ctx) {
       ...(contextBudget !== undefined ? { contextBudget: dims.contextBudget } : {}),
       ...(persona !== undefined ? { persona } : {}),
       ...(allowTools !== undefined ? { allowTools } : {}),
+      ...(allowPatch !== undefined ? { allowedSenders: allowPatch } : {}),
     });
     bots.reload(bot);
     res.json(bots.maskBot(bot));
+  });
+
+  // Inbound disposition summary (add-staff-fleet-channels): the read half of
+  // the rejection bookkeeping. Without it "my allowlist turned someone away"
+  // and "the channel is broken" are indistinguishable from the admin surface,
+  // which is the whole reason the allowlist records anything at all.
+  //
+  // Admin-gated like the rest of bot management (it names rejected senders by
+  // hash, which is still operational data about who tried).
+  app.get("/api/bots/:id/dispositions", (req, res) => {
+    if (!ctx.requireAdmin(req, res) || !requireDb(res)) return;
+    if (!db.getBot(req.params.id)) return res.status(404).json({ error: "Bot not found" });
+    res.json({ summary: summarizeDispositions(req.params.id) });
   });
 
   app.delete("/api/bots/:id", (req, res) => {
