@@ -23,6 +23,7 @@ import { test } from "node:test";
 import WebSocket from "ws";
 import { signSession } from "../server/session.js";
 import { spawnTestServer } from "./lib/test-server.mjs";
+import { waitForHealthy } from "./lib/wait-for-health.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SECRET = "gateway-test-secret";
@@ -107,14 +108,11 @@ async function startGateway(oidcPort, dataRoot, extraEnv = {}, storeRoot = null)
   proc.stderr.on("data", (b) => logs.push(`[err] ${b}`));
 
   const base = `http://127.0.0.1:${port}`;
-  for (let i = 0; i < 80; i++) {
-    if (proc.exitCode !== null) throw new Error(`gateway exited early:\n${logs.join("")}`);
-    try {
-      if ((await fetch(`${base}/healthz`)).ok) break;
-    } catch { /* not listening yet */ }
-    if (i === 79) throw new Error(`gateway never became healthy:\n${logs.join("")}`);
-    await sleep(250);
-  }
+  await waitForHealthy(base, {
+    onDead: () => proc.exitCode !== null,
+    failMessage: (waitedMs, { dead }) =>
+      `${dead ? "gateway exited early" : "gateway never became healthy"} (waited ${waitedMs}ms):\n${logs.join("")}`,
+  });
 
   return {
     port,

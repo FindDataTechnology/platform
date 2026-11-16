@@ -18,6 +18,7 @@ import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { sessionCookie } from "../server/session.js";
 import { spawnTestServer } from "./lib/test-server.mjs";
+import { waitForHealthy } from "./lib/wait-for-health.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -111,16 +112,9 @@ gateway.stdout.on("data", (b) => (gatewayLog += b));
 gateway.stderr.on("data", (b) => (gatewayLog += b));
 
 async function waitForGateway() {
-  for (let i = 0; i < 100; i++) {
-    try {
-      const r = await fetch(`http://127.0.0.1:${GATEWAY_PORT}/healthz`);
-      if (r.ok) return;
-    } catch {
-      /* not up yet */
-    }
-    await new Promise((r) => setTimeout(r, 100));
-  }
-  throw new Error(`gateway never became healthy:\n${gatewayLog}`);
+  await waitForHealthy(`http://127.0.0.1:${GATEWAY_PORT}`, {
+    failMessage: (waitedMs) => `gateway never became healthy (waited ${waitedMs}ms):\n${gatewayLog}`,
+  });
 }
 await waitForGateway();
 
