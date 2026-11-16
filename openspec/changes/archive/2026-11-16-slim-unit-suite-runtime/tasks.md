@@ -103,6 +103,63 @@
         **34.5s / 37.9s**、`test-agent-runner` **122s / 142s**，两次差 16%——量级可信、
         精确值不可比。所以本轮**仍不勾**这条：工具可用、配方可复跑，但「一份能当决策依据的
         耗时榜单」需要一台空机器，而任务原文要的是榜单本身，不是「工具能跑」。
+      - **2026-11-17：把「机器不空」这个前提拆掉了 —— 量 CPU，不量墙钟**（`3be41ce9c` /
+        `6d979ff13`）。`/usr/bin/time -p -o <tmp>` 包住每个文件取 user+sys（整棵子进程树），
+        它几乎不随负载移动：同一夹具上自旋 2s ⇒ **cpu 1.93s / wall 8.8s**、纯等待 2s ⇒
+        **cpu 0.47s / wall 3.0s**（墙钟被负载吹 4 倍，CPU 没动）。
+      - **第一批可用读数（load 9→18 下跑的前 9 个文件，cpu 列有效）**：
+        `test-agent-runner` cpu **6.94s** / wall **144.5s**（**×21**）、
+        `test-catalog-preset-restart` 5.91 / 145.7（**×25**）、`test-bots-event-wake` 6.25 / 138.8（×22）、
+        `test-app-pairing` 10.46 / 92.2（×9）、`test-cell-containment` 3.28 / 83.5（×25）、
+        `test-cell-bindings` 2.66 / 54.1（×20）、`test-agent-delegation-a2a` 2.5 / 38.3（×15）、
+        `test-agent-studio-validate` 1.49 / 26.2（×18）、`test-archive-mcp` 1.97 / 15.7（×8）
+        ⇒ **九个文件合计 cpu 41.5s、wall 739.8s，放大 17.8 倍**。
+      - **这条读数比任何排序都重要**：这个套件的成本**不是算，是等**（起子进程、轮询就绪）。
+        所以「slim」的正确方向是**少起/更快就绪 + 并行（等待可以重叠，CPU 不能）**，
+        而不是把断言写快——单看墙钟榜单会把人引去优化计算，那几乎改不动任何一个数。
+        工具现在同时打两个榜（`最贵（按墙钟）`／`等待放大最多（wall÷cpu）`），就是因为这两种
+        文件的修法相反。
+      - **那四条 `FAIL` 逐条复核过了，结论不是一个**（都单跑过，也都做了 A/B）：
+        - `test-agent-studio-validate` ⇒ **5/5 通过 / 16.4s**，纯负载假象。
+        - `test-bots-event-wake` ⇒ **pass 3 / fail 0**，同上，清掉。
+        - `test-cell-bindings` ⇒ 单跑仍红，**但改前那份同样红**（`git show d1b975060^:`）
+          ⇒ 不是收编引入的。真因是产品缺省 `DSH_INIT_TIMEOUT_MS=30s` 短于实测冷启
+          （参考机 33.8s，8 核满载更久）：日志 `initialize timed out after 30000ms`、
+          cell 终局降级、模型名册永不出现，而断言文案是「the cell must report its model
+          roster」——一句看起来像产品坏了的红。外围注入 `DSH_INIT_TIMEOUT_MS=240000`
+          后名册立刻到达、测试推进到最后一条断言，成因就此坐实。已把预算钉进夹具
+          （握手 120s、两处轮询 60s/30s → 120s，**断言一条没改**），`f65a30c03`，
+          实跑 pass 1 / fail 0。产品侧「缺省 30s 低于实测冷启」**不是静默故障**：
+          `RequestTimeoutError` 被判 transient（`server/runtime-boot.js:37`），有界重试阶梯
+          （max 6、10s 指数、上限 300s）会把它兜回来——所以这是「慢机要多等一会儿」，
+          不是「冷 cell 必死」。
+        - `test-cell-containment` ⇒ 单跑仍红，而**改前那份 16s 通过**——这条是收编引入的
+          真缺陷：新加的就绪门等 `/api/ready` 的 200，而 200 要求 `ctx.ready.dsh`
+          （`server/routes/misc.js:399`），这份夹具却**故意不给 provider**
+          （`LLM_API_KEY: ""`，注释写着「审计不为用不了的 dsh 初始化付钱」）⇒ 门在等
+          夹具自己刻意不给的信号。已改判「boot 已落定」（200／`503+dshInitError`／
+          `503+queue.degraded`，后两者是端点自己文档化的 settled 形状），并把失败信息
+          补成「最后三次探针的 status + 正文前 160 字」——这次失败时子进程日志是空的，
+          「从没落定」与「探针自己坏了（端口/头/fetch 抛错）」在输出上完全同形。
+          `aaa635e8f`；落定窗口 60s→180s（冷启 ~34s + 重试阶梯会把落定点推过一分钟）
+          `9f9bd3eae`。**两条分支都实跑过，不留「没被行使的判据」**：ready 档默认环境
+          连跑两次 RC=0；degraded 档有一次默认环境实跑就落在降级上（`[note] boot
+          settled DEGRADED …: initialize timed out after 30000ms` 之后
+          `✓ containment: all writes landed under the cell's data roots`）。
+          **一处错推论当场纠掉（同日）**：我先写「`DSH_INIT_TIMEOUT_MS` 在 `server/` 里
+          没人读 ⇒ 设 3000 没缩短握手」——前半句只在我 grep 的那个目录里为真，它在
+          仓库根 `dsh-bridge.js:74`（`Number(process.env.DSH_INIT_TIMEOUT_MS) || 30_000`，
+          `docs/agent-runtime-lifecycle.md` 有档位表）。实测 `DSH_INIT_TIMEOUT_MS=3000`
+          的报文就是 `initialize timed out after 3000ms` ⇒ 它确实生效；那次 60s 窗口里
+          看到 `dshInitError:null` 的原因是**桥自己内部重试还没 reject**，落定点落在
+          60–180s 之间（同一组旋钮换 180s 窗口就落定了）。另记：`DSH_INIT_TIMEOUT_MS=3000
+          + DSH_BOOT_RETRY_MAX=0` 这一臂落定降级后 server 随即不可达（审计打 `fetch
+          failed`）⇒ 它能证明「门会落定」，不能证明「降级态下审计可跑」——后者只有默认
+          环境那一次实测能给。
+      - **一条读法**：同一批 `FAIL` 里「负载假象」「我自己引入的」「早就存在的环境红」
+        三种混在一起，只有 A/B（拿改前那份在同一负载下跑）能分开；而「改前也红」不等于
+        无事——它可能是今天才暴露的环境红（bindings），也可能是真缺陷（containment 那道
+        200 门），得看红在哪一行。
 - [x] 3.2 量串行的作用域：把 `--test-concurrency` 抬到 N 逐批找出会红的文件，收缩成显式
       白名单（这条比 3.1 更可能真正解决问题——耗时榜单只答"谁慢"）
       - **结论：全量 520 文件在并发 4 下没有任何并发敏感红，串行不必收缩成白名单**

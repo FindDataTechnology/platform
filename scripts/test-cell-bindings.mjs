@@ -107,6 +107,16 @@ test("cell-scoped bindings: surface intact, applied at cell start", async () => 
         // Declares the model list; never called.
         LLM_API_KEY: "dummy-key-for-model-declaration",
         LLM_BASE_URL: "http://127.0.0.1:1/v1",
+        // This file asserts things the AGENT RUNTIME must have produced (the
+        // model roster, and a restarted cell booting on the saved binding), so
+        // the handshake budget is load-bearing state, not a detail to inherit.
+        // The default 30s is below the reference box's measured cold start
+        // (33.8s), so on a loaded machine `initialize` times out and the cell
+        // degrades terminally — measured 2026-11-17 on an 8-core box at load
+        // ~10: exactly `initialize timed out after 30000ms`, roster never
+        // arrives, and the failure reads as "the cell must report its model
+        // roster" (a product-looking red) instead of "the box was slow".
+        DSH_INIT_TIMEOUT_MS: "120000",
       },
     });
     proc = server.child;
@@ -137,7 +147,11 @@ test("cell-scoped bindings: surface intact, applied at cell start", async () => 
     });
     await new Promise((resolve, reject) => { ws.on("open", resolve); ws.on("error", reject); });
 
-    for (let i = 0; i < 120 && !frames.some((f) => f.type === "models"); i++) await sleep(500);
+    // 240 x 500ms = 120s: the roster only exists after the agent runtime is up,
+    // and this machine's cold boot alone measured ~34s on a quiet box and >60s
+    // under load (see DSH_INIT_TIMEOUT_MS above). The old 60s budget expired
+    // before the roster could arrive, which reported as a broken cell.
+    for (let i = 0; i < 240 && !frames.some((f) => f.type === "models"); i++) await sleep(500);
     const modelsFrame = frames.find((f) => f.type === "models");
     assert.ok(modelsFrame, `the cell must report its model roster:\n${logs.join("")}`);
     // The connect-time current_model carries a null id while the agent is still
@@ -202,7 +216,9 @@ test("cell-scoped bindings: surface intact, applied at cell start", async () => 
     });
     await new Promise((resolve, reject) => { resumedWs.on("open", resolve); resumedWs.on("error", reject); });
 
-    for (let i = 0; i < 60 && !resumedFrames.some((f) => f.type === "current_model" && f.id); i++) await sleep(500);
+    // The restarted cell pays a full dsh boot again, so this needs the same
+    // budget as the first one — 30s was shorter than a single cold start here.
+    for (let i = 0; i < 240 && !resumedFrames.some((f) => f.type === "current_model" && f.id); i++) await sleep(500);
     // The FIRST model the restarted cell reports is the assertion: it must come
     // from the binding at boot, not from a coordinator applying it afterwards.
     const resumedModel = resumedFrames.find((f) => f.type === "current_model" && f.id);

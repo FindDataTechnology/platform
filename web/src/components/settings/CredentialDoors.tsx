@@ -12,8 +12,13 @@
 //
 // Discipline:
 //   · Additive. Every legacy card below still owns its flow; rows here only
-//     deep-link into them (`?panel=`), so 4.4 can delete the old panels without
-//     this block having duplicated a single mint/store/disconnect path.
+//     deep-link into them (`?panel=`). **这条决定了 4.4 做不了**：旧卡不是被
+//     本块取代的，它们就是唯一的**填写面**（mint / paste / disconnect 都还在
+//     那里）。删掉旧卡 ⇒ 这些行无处可跳、用户也没有任何地方能填。要真删，得先
+//     为每扇门做出自己的填写面——那是另一个产品决定，不在 4.2/4.4 的代码面。
+//     (2026-11-17 记：原先这里写的是"所以 4.4 可以删旧面板"，与上一句自相矛盾。)
+//   · 链接只在**锚点真的存在**时渲染（`hasConnectPanel`，见 `lib/connect-panels`）：
+//     拼出来的 id 没有卡片时给 null，而不是给一个空跳。
 //   · One read face. State comes from GET /api/connections (the connection
 //     projection that already existed); this component re-shapes it and never
 //     re-derives it — a second source of truth drifts, and the drifting side is
@@ -37,6 +42,7 @@ import {
   type ConnectionsPayload,
   type DoorId,
 } from "@/lib/credential-doors-api";
+import { hasConnectPanel } from "@/lib/connect-panels";
 import { settingsPath } from "./sections";
 
 //: UI 三态。服务端另有 `stale`（连过但失效）——它不是"没连"，要分开说。
@@ -171,7 +177,7 @@ export function CredentialDoors() {
         name={t(`settings.connections.doors.refName.${id}`, { defaultValue: c?.name ?? id })}
         detail={purpose || null}
         state={uiState(c)}
-        panel={id}
+        panel={hasConnectPanel(id) ? id : null}
         disabled={opts?.disabled}
       />
     );
@@ -184,6 +190,15 @@ export function CredentialDoors() {
   const memberRows = member?.lines ?? [];
   const memberCount = memberRows.length;
   const memberReady = memberRows.filter((l) => l.enabled).length;
+
+  // 门 K 的「声明面」：哪几条线在 manifest 里声明了接受客户钥匙，以及那份声明
+  // 是否已经生效。它与上面的连接条目不是一回事——条目是「要填的那把钥匙」，
+  // 这里说的是「填了之后哪些线真的认它」。少了这一行，`enforced:false` 的线
+  // （声明了但还没切过来）在界面上与「已经能用」完全同形，属假承诺。
+  const declaredCustomerKey = data?.doors.lines?.customerKey ?? [];
+  const unreadable = data?.doors.unreadableManifests ?? [];
+  const lineLabel = (line: string) =>
+    t(`settings.connections.doors.lineName.${line}`, { defaultValue: line });
 
   return (
     <Card
@@ -202,59 +217,82 @@ export function CredentialDoors() {
           retryLabel={t("common.retry")}
         />
       ) : (
-        <div className="grid grid-cols-1 gap-x-6 gap-y-5 min-[1100px]:grid-cols-3">
-          <DoorBlock
-            title={t("settings.connections.doors.customerKey.title")}
-            subtitle={t("settings.connections.doors.customerKey.subtitle")}
-            count={idsOf("customer-key").length}
-            ready={readyIn(idsOf("customer-key"))}
-          >
-            {idsOf("customer-key").map((id) => row(id))}
-          </DoorBlock>
+        <>
+          {unreadable.length > 0 ? (
+            <div
+              data-testid="credential-doors-unreadable"
+              className="mb-4 flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive"
+            >
+              <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>{t("settings.connections.doors.unreadableManifests", { count: unreadable.length })}</span>
+            </div>
+          ) : null}
+          <div className="grid grid-cols-1 gap-x-6 gap-y-5 min-[1100px]:grid-cols-3">
+            <DoorBlock
+              title={t("settings.connections.doors.customerKey.title")}
+              subtitle={t("settings.connections.doors.customerKey.subtitle")}
+              count={idsOf("customer-key").length}
+              ready={readyIn(idsOf("customer-key"))}
+            >
+              {idsOf("customer-key").map((id) => row(id))}
+              {declaredCustomerKey.length > 0 ? (
+                <li
+                  data-testid="credential-doors-customer-key-declared"
+                  className="border-t border-border/60 px-1 pt-2 text-xs leading-relaxed text-muted-foreground"
+                >
+                  {t("settings.connections.doors.customerKey.declared", {
+                    lines: declaredCustomerKey
+                      .map((l) => (l.effective ? lineLabel(l.line) : `${lineLabel(l.line)}（${t("settings.connections.doors.customerKey.pending")}）`))
+                      .join("、"),
+                  })}
+                </li>
+              ) : null}
+            </DoorBlock>
 
-          <DoorBlock
-            title={t("settings.connections.doors.memberAssertion.title")}
-            subtitle={
-              member?.enabled
-                ? t("settings.connections.doors.memberAssertion.subtitle")
-                : t("settings.connections.doors.memberAssertion.offSubtitle")
-            }
-            count={memberCount}
-            ready={memberReady}
-            muted={!member?.enabled}
-          >
-            {memberCount === 0 ? (
-              <li className="flex items-start gap-2 py-2 text-xs text-muted-foreground">
-                <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>{t("settings.connections.doors.memberAssertion.empty")}</span>
-              </li>
-            ) : (
-              memberRows.map((l) => (
-                <DoorRow
-                  key={l.line}
-                  name={t(`settings.connections.doors.lineName.${l.line}`, { defaultValue: l.line })}
-                  detail={
-                    l.ownTrack
-                      ? t("settings.connections.doors.ownTrack", { track: l.ownTrack })
-                      : t("settings.connections.doors.noOwnTrack")
-                  }
-                  state={l.enabled ? "connected" : "missing"}
-                  panel={`line-${l.line}`}
-                  disabled={!l.enabled}
-                />
-              ))
-            )}
-          </DoorBlock>
+            <DoorBlock
+              title={t("settings.connections.doors.memberAssertion.title")}
+              subtitle={
+                member?.enabled
+                  ? t("settings.connections.doors.memberAssertion.subtitle")
+                  : t("settings.connections.doors.memberAssertion.offSubtitle")
+              }
+              count={memberCount}
+              ready={memberReady}
+              muted={!member?.enabled}
+            >
+              {memberCount === 0 ? (
+                <li className="flex items-start gap-2 py-2 text-xs text-muted-foreground">
+                  <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>{t("settings.connections.doors.memberAssertion.empty")}</span>
+                </li>
+              ) : (
+                memberRows.map((l) => (
+                  <DoorRow
+                    key={l.line}
+                    name={t(`settings.connections.doors.lineName.${l.line}`, { defaultValue: l.line })}
+                    detail={
+                      l.ownTrack
+                        ? t("settings.connections.doors.ownTrack", { track: l.ownTrack })
+                        : t("settings.connections.doors.noOwnTrack")
+                    }
+                    state={l.enabled ? "connected" : "missing"}
+                    panel={hasConnectPanel(`line-${l.line}`) ? `line-${l.line}` : null}
+                    disabled={!l.enabled}
+                  />
+                ))
+              )}
+            </DoorBlock>
 
-          <DoorBlock
-            title={t("settings.connections.doors.thirdParty.title")}
-            subtitle={t("settings.connections.doors.thirdParty.subtitle")}
-            count={idsOf("third-party").length}
-            ready={readyIn(idsOf("third-party"))}
-          >
-            {idsOf("third-party").map((id) => row(id))}
-          </DoorBlock>
-        </div>
+            <DoorBlock
+              title={t("settings.connections.doors.thirdParty.title")}
+              subtitle={t("settings.connections.doors.thirdParty.subtitle")}
+              count={idsOf("third-party").length}
+              ready={readyIn(idsOf("third-party"))}
+            >
+              {idsOf("third-party").map((id) => row(id))}
+            </DoorBlock>
+          </div>
+        </>
       )}
 
       <div className="mt-4 flex items-center justify-between gap-3 border-t border-border/60 pt-3">

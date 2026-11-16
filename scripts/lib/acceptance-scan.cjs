@@ -496,8 +496,20 @@ function judgeDroppedFires(jobs, { hours = 6, nowMs = Date.now(), width = null, 
       if (!m) continue;
       m0.dropped += 1;
       let d = drops.get(key);
-      if (!d) { d = { dropped: 0, maxWait: 0, boundMin: DROP_BOUND_MIN, preset: Boolean(j.preset) }; drops.set(key, d); }
+      if (!d) { d = { dropped: 0, maxWait: 0, boundMin: DROP_BOUND_MIN, preset: Boolean(j.preset), catchUp: 0, fresh: 0, unattributed: 0 }; drops.set(key, d); }
       d.dropped += 1;
+      // Kind, so the two losses are not added together: a dropped CATCH-UP round is a
+      // make-up that never ran (the beat was already missed once), while a dropped
+      // FRESH round means the duty did not happen at its scheduled time. Measured
+      // 2026-11-17 (48h): 205 dropped — 113 carry `catchUp: true`, 92 carry nothing.
+      // `finishExecution` only writes the key when it is TRUE, so "absent" is
+      // ambiguous between "fresh" and "row written by an older build" ⇒ absence is
+      // counted as unattributed and named as such, never silently read as fresh.
+      // (That inference-by-absence is exactly the shape that inverts a verdict once a
+      // writer starts writing explicit falses.)
+      if (h.catchUp === true) d.catchUp += 1;
+      else if (h.catchUp === false) d.fresh += 1;
+      else d.unattributed += 1;
       d.maxWait = Math.max(d.maxWait, Number(m[1]) || 0);
       const b = /\(>(\d+)min\)/.exec(String(h.error || ''));
       if (b) d.boundMin = Number(b[1]) || DROP_BOUND_MIN;
@@ -510,6 +522,12 @@ function judgeDroppedFires(jobs, { hours = 6, nowMs = Date.now(), width = null, 
   }
   const ranked = [...drops.entries()]
     .sort((a, b) => (b[1].dropped - a[1].dropped) || (b[1].maxWait - a[1].maxWait));
+  const kindSum = ranked.reduce((s, [, d]) => ({
+    catchUp: s.catchUp + d.catchUp, fresh: s.fresh + d.fresh, unattributed: s.unattributed + d.unattributed,
+  }), { catchUp: 0, fresh: 0, unattributed: 0 });
+  const kindNote = '    · 按种类分：新鲜轮次 ' + kindSum.fresh + ' 轮、补跑 ' + kindSum.catchUp + ' 轮'
+    + (kindSum.unattributed ? ('、未归因 ' + kindSum.unattributed + ' 轮（该行没有 kind 字段——旧版写的行与新鲜轮次在数据上分不出来）') : '')
+    + '；丢一轮补跑的代价小于丢一轮新鲜轮次（前者那一次本来已经错过了）。';
   const severe = ranked.some(([id, d]) => {
     const fires = all.get(id) || d.dropped;
     return d.maxWait >= 3 * d.boundMin || d.dropped / fires >= 1 / 3;
@@ -561,6 +579,7 @@ function judgeDroppedFires(jobs, { hours = 6, nowMs = Date.now(), width = null, 
   // would double the same fact, and a doubled count is what a reader stops trusting.
   if (severe && laneHit) {
     out.push(`  ⚠ 排期轮次被丢弃：窗口 ${hours}h 内 ${dropped} 轮从未跑过（${names}）——与上面的超订是同一条事实，不重复计命中`);
+    out.push(kindNote);
     out.push(...demandNotes);
     return { lines: out, hit: 0, warn: 1, undet: 0 };
   }
@@ -569,11 +588,13 @@ function judgeDroppedFires(jobs, { hours = 6, nowMs = Date.now(), width = null, 
     out.push('    ⇒ 这不是「跑得慢」，是「这一岗那一轮没做」：失败回合至少烧了预算、常有补写，被丢的轮次零产出且不重试。');
     out.push('    · 处置顺序：① 收回 failed 回合的槽时间（见上）② 加池 ③ 降频；**别抬 `QUEUE_MAX_AGE_MS`**'
       + '——它是「耐心上限」不是容量，抬了只会让更旧的轮次读到过期数据。');
+    out.push(kindNote);
     out.push(...demandNotes);
     return { lines: out, hit: 1, warn: 0, undet: 0 };
   }
   out.push(`  ⚠ 排期轮次有丢弃但未失控：窗口 ${hours}h 内 ${dropped} 轮被丢（${names}）`
     + '——判红线是「某一岗丢了 1/3 以上的轮次」或「有一只等了 3 倍上限」，这里都没到。');
+  out.push(kindNote);
   out.push(...demandNotes);
   return { lines: out, hit: 0, warn: 1, undet: 0 };
 }
@@ -1118,6 +1139,33 @@ function selfTest() {
   arm('21k 只有一款人格、每分钟一款 ⇒ 不许念并发需求或补跑堆积（否则每轮都挂一句无关诊断）',
     spread.hit === 1 && !/起火最挤|补跑堆积/.test(spread.lines.join('\n')),
     JSON.stringify(spread.lines));
+
+  // 21l–21m. the KIND split. The writer only emits `catchUp: true`, so "absent" is
+  //     ambiguous between "fresh round" and "row written by an older build": the gate
+  //     must name absence as 未归因 rather than silently counting it as fresh — reading
+  //     absence as a value is the shape that inverts a verdict once a writer starts
+  //     writing explicit falses.
+  const dropped = (at, extra) => ({ time: at, state: 'skipped', success: false, duration: 0, error: dropMsg(11), ...extra });
+  const kinds = judgeDroppedFires([{ id: 'job_k1', preset: 'p1', cron: '0 * * * *', history: [
+    dropped('2026-11-15T20:05:00Z', { catchUp: true }),
+    dropped('2026-11-15T20:35:00Z', { catchUp: false }),
+    dropped('2026-11-15T21:05:00Z', {}),
+  ] }, { id: 'job_k2', preset: 'p2', cron: '0 * * * *', history: [
+    dropped('2026-11-15T20:15:00Z', { catchUp: true }),
+  ] }], { hours: 6, nowMs: DROP_NOW, width: 4 });
+  arm('21l 三种行各一条 ⇒ 按种类分别计数（补跑 2／新鲜 1／未归因 1），且未归因单独点名',
+    kinds.hit === 1
+    && /新鲜轮次 1 轮、补跑 2 轮、未归因 1 轮/.test(kinds.lines.join('\n')),
+    JSON.stringify(kinds.lines));
+
+  const onlyCatchUp = judgeDroppedFires([{ id: 'job_c1', preset: 'p1', cron: '0 * * * *', history: [
+    dropped('2026-11-15T20:05:00Z', { catchUp: true }),
+  ] }], { hours: 6, nowMs: DROP_NOW, width: 4 });
+  arm('21m 全部是补跑 ⇒ 新鲜计 0，且不许出现「未归因」字样（缺席不当作新鲜，也不虚报未归因）',
+    onlyCatchUp.hit === 1
+    && /新鲜轮次 0 轮、补跑 1 轮/.test(onlyCatchUp.lines.join('\n'))
+    && !/未归因/.test(onlyCatchUp.lines.join('\n')),
+    JSON.stringify(onlyCatchUp.lines));
 
   // 22. the PARTIAL current hour must not count, or every run of the gate in the
   //     first minutes of an hour reads as oversubscribed.

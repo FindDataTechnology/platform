@@ -134,6 +134,40 @@ const REFS = new Map(
       panel: "ciyuan-account",
     },
     {
+      // converge 5.1：词元账户键自己的 ref 名。今天没有 server 配置携带它
+      // ——wanxing-caller 那一行才是它被注入的形状（同一把 key，两个用途）。
+      // 仍然把它做成行，是因为「五条 ref 在表里可读」只有这样才成立：否则一个
+      // 显式声明 credentialRef: "ciyuan-account" 的配置会落到 liveTokenForRef 的
+      // 名字兜底，那条路不带 connected / missingReason / panel，安装闸于是把
+      // 「连了词元」误判成缺凭据（与 connector 旧缺陷同型）。
+      refName: ciyuanAccountCredentials.CIYUAN_ACCOUNT_CREDENTIAL_REF,
+      isRef: (config) => config?.credentialRef === ciyuanAccountCredentials.CIYUAN_ACCOUNT_CREDENTIAL_REF,
+      liveToken: (email) => ciyuanAccountCredentials.liveToken(email),
+      markInvalid: (email) => ciyuanAccountCredentials.markStale(email),
+      staleEvent: "line_credential_stale",
+      connected: (email) => ciyuanAccountCredentials.status(email).connected,
+      missingReason: "connect your Ciyuan account first — no live Ciyuan account key",
+      panel: "ciyuan-account",
+    },
+    {
+      // converge 5.1：部署者钥匙（pasted sub2api `sk-`，只在 target=cloud 的动作
+      // 前置闸用）。它此前**不在表里**，靠 liveTokenForRef 的名字兜底解析——
+      // 那条路能取到 token，但三个查询（connected / missingReason / panel）一律
+      // 落到 registry 缺省，于是前置闸的拒绝话术会把人指去 MCP 市场卡片。
+      //
+      // panel 刻意不声明：这张卡不存在（粘贴入口只有
+      // POST /api/lines/wanxing-deployer，`line-mint.ts` 不给它铸票路径），
+      // 声明一个指向不存在锚点的 panel 会把深链从「指错卡片」变成「空跳」。
+      // 补一张卡是 UI 的事，不是本表能修的。
+      refName: lineCredentials.WANXING_DEPLOYER_CREDENTIAL_REF,
+      isRef: lineCredentials.isWanxingDeployerRef,
+      liveToken: (email) => lineCredentials.liveToken(email, "wanxing-deployer"),
+      markInvalid: (email) => lineCredentials.markInvalid(email, "wanxing-deployer"),
+      staleEvent: "line_credential_stale",
+      connected: (email) => Boolean(lineCredentials.liveToken(email, "wanxing-deployer")),
+      missingReason: "connect your Wanxing deployer key first — no live deployer credential",
+    },
+    {
       // add-crm-desk-pack-embed: the merchant's own Chatwoot token — cell patch
       // env (credentialEnv) and the gated send execution alike. Paste family.
       refName: chatwootCredentials.CHATWOOT_CREDENTIAL_REF,
@@ -297,8 +331,9 @@ export function isCredentialRef(config) {
 // applies per server, for callers that hold a name instead of a server config
 // (action preflight and the action executor, add-line-boards-and-action-gate).
 // A name the table does not list falls back to the line-credentials store so a
-// registered action can name any ref the platform stores (wanxing-deployer is
-// preflight-only today and lives there alone).
+// registered action can name any ref the platform stores. After converge 5.1 no
+// shipped ref depends on that fallback (wanxing-deployer was the last one and is
+// now a row); it survives for names that only exist as action declarations.
 //
 // `config` is optional and only matters for a ref whose token depends on the
 // row it is attached to (connector-binding). Callers that hold a config must

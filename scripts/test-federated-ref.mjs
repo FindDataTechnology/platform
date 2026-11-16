@@ -255,3 +255,47 @@ test("3.2 只开 wire-customer：lex 不跟着参与（按线开关互不牵连�
     wire.enabled = before;
   }
 });
+
+// ── 2026-11-17：按线开关的部署面形式（FEDERATED_REF_LINES）────────────────
+// 上面两条臂靠**给模块对象赋值**开行，那只能活在单测里：线上开一条线要改源码
+// 重出片。以下三臂钉住「有一条真配置可翻」——这是 3.2 真机对比的前提。
+
+test("按线开关可由 FEDERATED_REF_LINES 给出，且不碰模块对象", () => {
+  const env = { FEDERATED_REF_ENABLED: "1", FEDERATED_REF_LINES: "lex" };
+  assert.equal(federated.FEDERATED_LINES.lex.enabled, false, "行内声明应保持 false（未被测试改写）");
+  assert.equal(federated.lineEnabled("lex", env), true);
+  assert.equal(federated.lineEnabled("wire-customer", env), false);
+  assert.deepEqual(federated.entries(env).map((e) => e.refName), ["lex"]);
+  // 名单里换一条，开的就是另一条 —— 同一个部署面能逐线拨
+  const env2 = { FEDERATED_REF_ENABLED: "1", FEDERATED_REF_LINES: "wire-customer" };
+  assert.deepEqual(federated.entries(env2).map((e) => e.refName), ["wire-customer"]);
+  assert.equal(federated.isEnabled("lex", env2), false);
+  assert.equal(federated.degradedReason("lex", env2), "line switch off");
+});
+
+test("按线名单是全量声明：行内写着 true 的行也会被名单关掉", () => {
+  const wire = federated.FEDERATED_LINES["wire-customer"];
+  const before = wire.enabled;
+  wire.enabled = true;
+  try {
+    const env = { FEDERATED_REF_ENABLED: "1", FEDERATED_REF_LINES: "lex" };
+    assert.equal(federated.lineEnabled("wire-customer", env), false, "名单外一律不开");
+    assert.deepEqual(federated.entries(env).map((e) => e.refName), ["lex"]);
+  } finally {
+    wire.enabled = before;
+  }
+});
+
+test("按线开关不能越过全局开关，名单里写错的名字也不生效", () => {
+  // 全局关 ⇒ 名单再全也不参与
+  assert.deepEqual(federated.entries({ FEDERATED_REF_LINES: "lex,wire-customer" }), []);
+  assert.match(federated.degradedReason("lex", { FEDERATED_REF_LINES: "lex" }), /global switch off/);
+  // 名单里写一个不存在的线名：不造幽灵行，两条真线也不被顺手打开
+  const env = { FEDERATED_REF_ENABLED: "1", FEDERATED_REF_LINES: "nope" };
+  assert.deepEqual(federated.entries(env), []);
+  assert.equal(federated.degradedReason("nope", env), "not a federated line");
+  // 设成空串是「显式一个都不开」，与「没设（沿用声明）」区分开
+  assert.equal(federated.enabledLines({ FEDERATED_REF_LINES: "" })?.size, 0);
+  assert.equal(federated.enabledLines({}), null);
+  assert.equal(federated.lineEnabled("lex", { FEDERATED_REF_ENABLED: "1", FEDERATED_REF_LINES: "" }), false);
+});

@@ -37,10 +37,44 @@ export interface MemberLine {
   ownTrack: string | null;
 }
 
+/** One `auth_tracks` entry exactly as the line's manifest declared it. */
+export interface DeclaredTrack {
+  name: string | null;
+  accepts: string;
+  fallback: boolean;
+  enforced: boolean;
+  migrationTask: string | null;
+}
+
+/** One line's declared tracks plus "does this declaration take effect yet". */
+export interface DeclaredLine {
+  line: string;
+  tracks: DeclaredTrack[];
+  effective: boolean;
+}
+
 export interface DoorGroups {
   order: DoorId[];
   doors: { id: DoorId; connections: string[] }[];
   memberAssertion: { declared: boolean; enabled: boolean; lines: MemberLine[] };
+  /**
+   * The line half of the projection (server: `credential-doors.js`, built from
+   * the manifests under `LINE_MANIFEST_DIR`). Optional on purpose: a deployment
+   * with no manifests answers `federated-config` with empty arrays, and a server
+   * predating this field sends nothing at all — neither may crash the panel.
+   */
+  lines?: {
+    source: "manifest" | "federated-config";
+    customerKey: DeclaredLine[];
+    ownTracks: DeclaredLine[];
+    notStandalone: string[];
+  };
+  /**
+   * Manifests that exist but could not be read. The server distinguishes this
+   * from "no manifests at all" (an empty directory is a legal state), so the
+   * panel must not fold the two together either.
+   */
+  unreadableManifests?: string[];
   /** ids the classification table did not cover — surfaced, never swallowed. */
   unclassified: string[];
 }

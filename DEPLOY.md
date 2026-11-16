@@ -1442,6 +1442,63 @@ cohere 车道后一轮回复「收到」；默认指针已恢复（恢复 PUT �
 网关再漂移时，处置从「改代码 → 建镜像 → 滚动」降级为「Models 页点同步 →
 必要时编辑名册」；默认车道暗了自愈，不再等人工发现。
 
+## 平台库诊断纪律：先判活，再下结论（retire-orphan-platform-state）
+
+平台有两类字面完全相同的 SQLite 落点，只有「root 从哪来」能分开：
+
+| 落点 | 是谁的 | 谁写 |
+|---|---|---|
+| `$PLATFORM_DATA_DIR/data/app.db`（生产=`/data/data/app.db`，917MB） | **platform 自己的库**（`db.js` 的 `DEFAULT_DB_PATH`，22 个模块经 `storeDir("data")` 共用） | platform 进程；业务表自 2026-10-01 起基本停写，体积几乎全是 `trace_events`（155 万行） |
+| `<cellRoot>/data/data/app.db` | 该 cell 的活库 | cell 自己的 server.js；**凭据（`user_registry_credentials`）落在这一层** |
+
+hotel 线的 E13 错结论（「凭据过期 40 天」）与 E9（注释门静默退回死快照）是同一族：
+**诊断读了一份长得像平台唯一的库/快照，并据此下了确定结论**。本章是这两课的机制化。
+
+### 规则：读不到活来源，必须报错或标 `degraded=true`
+
+任何诊断脚本，凡「活的来源读不到」时 MUST 报错或在输出里带 `degraded=true`，
+MUST NOT 退回某个快照/旧文件后仍输出确定结论。判定依据（来源文件、mtime、
+是否被进程持有）必须与结论同屏。200/文件存在 ≠ 拿到了活数据。
+
+### 判别法：读到的库是否被进程持有（可复算）
+
+```bash
+# ① 库文件自己的 inode
+stat -Lc 'db ino=%i size=%s mtime=%y' /data/data/app.db
+# ② 逐进程逐 fd 取真实 inode（对 fd 本身 stat -L，不是对 /proc/<pid>/root 里的路径）
+for p in /proc/[0-9]*; do
+  for fd in $p/fd/*; do
+    t=$(readlink "$fd"); case "$t" in */app.db*)
+      echo "pid=$(basename $p) opened=$t ino=$(stat -Lc %i "$fd")";;
+    esac
+  done
+done
+```
+
+- **对 fd 本身 `stat -L` 是唯一正确仪器**。`/proc/<pid>/root/<path>` 在同一 mount
+  namespace 里必然指回同一个文件——它证明不了那个进程打开的是哪个，是**假阳性
+  的来源**（retire-orphan 1.4 实测：三个 cell 进程经 root 视角全「持有」pod 级库，
+  按 fd stat 后各自持有的都是自己 cell 目录下的同名文件，inode 各不同）。
+- **「当前没被持有」≠「没人在用」**：platform 库是偶发打开、用完正常关闭的
+  （WAL 已 checkpoint，`-wal` 0 字节而 `-shm` 新）——不长期持有 ≠ 孤儿。
+- **同名不同物是本陷阱的本体**：按字面 grep `/data/data/app\.db` 出来的清单会把
+  cell 级引用全算成 pod 级（1.3 实扫 8 命中里 5 条是 cell 级）。先问「root 从哪来」。
+
+### storeDir 的退回行为（2026-11-16 起）
+
+`paths.js` 的 `storeDir()` 在 `PLATFORM_DATA_DIR` 与模块 override 都缺席时，
+退回**钉在仓根**（`repoRoot(subdir)`，不随 cwd 走）并向 stderr 打一行警告。
+dev 从仓根跑（`npm start`）路径逐字节不变；cell 由 spawner 显式带
+`PLATFORM_DATA_DIR`（`gateway/spawner.js`），同样不变。变掉的只有一件事：
+从别的目录起的杂进程不再静默在自己 cwd 下拿到另一份 `data/app.db`——
+它会在仓根拿到一份、且 stderr 会说清楚。看到那行 `[paths]` 警告，先补 env
+再继续，别把仓根那份当平台库读。
+
+### 探针命令的落点
+
+`probe-pack-scope.mjs --db /data/data/app.db` 这类显式 `--db` 是**安全的**：
+它明确声明读 pod 级库。危险的是不带 `--db` 的读法——按本章先判活再下结论。
+
 ## Multi-tenant cloud deployment (gateway + cells)
 
 The single-process deployment above serves **one** shared runtime. The hosted
