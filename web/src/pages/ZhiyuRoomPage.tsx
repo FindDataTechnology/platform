@@ -21,6 +21,7 @@ import { ZhiyuRoomClient } from "@platform/core";
 import { MeetingPanel } from "@/components/zhiyu/MeetingPanel";
 import { CaptureSession } from "@/components/voice/CaptureSession";
 import { createEventSourceTransport, type EventSourceLike } from "@/lib/zhiyu-room-transport";
+import { RoomComposer, RoomMessageBody, AttachmentRowCard } from "@/components/zhiyu/RoomComposer";
 
 interface MemberRow {
   id: string;
@@ -481,15 +482,31 @@ export function ZhiyuRoomPage() {
     return t("zhiyu.room.systemLabel");
   };
 
-  const send = async () => {
-    const content = composer.trim();
-    if (!content) return;
-    setComposer("");
+  // One file → the room attachment endpoint. This is the only thing the web
+  // composer injects into the shared upload machine.
+  const uploadOne = async (file: File, signal: AbortSignal) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    const r = await fetch(`/api/zhiyu/rooms/${encodeURIComponent(roomId)}/attachments`, {
+      method: "POST",
+      credentials: "same-origin",
+      body: fd,
+      signal,
+    });
+    const body = await r.json().catch(() => null);
+    if (!r.ok) throw new Error(body?.error || `HTTP ${r.status}`);
+    return body as { attachment: import("@platform/core").ZhiyuAttachment };
+  };
+
+  // Text send. Attachments ride their OWN rows (the composer uploads each file
+  // as a message row server-side before calling this), so this only carries the
+  // human's sentence — the composer has already folded the file names in.
+  const send = async (content: string) => {
     try {
       await jcall("POST", `/api/zhiyu/rooms/${roomId}/messages`, { content });
     } catch (err) {
       setError((err as Error).message);
-      setComposer(content);
+      throw err;
     }
   };
 
@@ -713,7 +730,15 @@ export function ZhiyuRoomPage() {
               <div key={row.seq} className={`group mb-3 flex ${row.kind === "agent" ? "" : "flex-row-reverse"}`} data-testid={`zy-msg-${row.seq}`}>
                 <div className={`max-w-[75%] rounded-2xl px-3.5 py-2 text-sm ${row.kind === "agent" ? "bg-muted" : "bg-primary text-primary-foreground"}`}>
                   <div className={`mb-0.5 text-xs ${row.kind === "agent" ? "text-muted-foreground" : "text-primary-foreground/70"}`}>{label(row)}</div>
-                  <div className="whitespace-pre-wrap break-words">{row.content}</div>
+                  {/* Markdown, not pre-wrap: agents answer in Markdown and the
+                      room used to show its raw syntax (zhiyu-room-attachments). */}
+                  <RoomMessageBody text={row.content} />
+                  {row.meta?.attachment ? (
+                    <AttachmentRowCard
+                      roomId={roomId}
+                      meta={row.meta.attachment as { id: string; name: string; mime?: string; bytes?: number; status?: "ready" | "extracting" | "opaque" | "failed" }}
+                    />
+                  ) : null}
                 </div>
               </div>
             );
@@ -795,24 +820,14 @@ export function ZhiyuRoomPage() {
                 ))}
               </div>
             )}
-            <div className="flex items-end gap-2">
-              <Textarea
-                value={composer}
-                onChange={(e) => setComposer(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
-                    e.preventDefault();
-                    void send();
-                  }
-                }}
-                placeholder={t("zhiyu.room.composerPlaceholder")}
-                className="min-h-[44px] flex-1"
-                data-testid="zhiyu-composer"
-              />
-              <Button onClick={() => void send()} disabled={!composer.trim()} data-testid="zhiyu-send">
-                {t("zhiyu.room.send")}
-              </Button>
-            </div>
+            <RoomComposer
+              roomId={roomId}
+              allowVoice
+              placeholder={t("zhiyu.room.composerPlaceholder")}
+              sendLabel={t("zhiyu.room.send")}
+              onSend={(text) => send(text)}
+              uploadOne={uploadOne}
+            />
           </div>
         )}
       </div>

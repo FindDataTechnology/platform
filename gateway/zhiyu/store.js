@@ -246,6 +246,35 @@ export function createZhiyuStore({ file }) {
     updated_at INTEGER NOT NULL
   )`);
 
+  // Room attachments (zhiyu-room-attachments): the bytes belong to the ROOM,
+  // never to a member's personal library — a room is a cross-user object and
+  // its members' cells are invisible to each other (and absent for guests).
+  // `row_seq` is the message row the attachment rides on, and the row's
+  // `visibility` is the read authority: there is no second access model here.
+  // `location` is relative to the attachment root and is built ONLY from the
+  // server-generated id (the original name is a display field, never a path).
+  // `status`: ready (text available) | extracting (transcribing) | opaque
+  // (this space cannot read that type — NOT a failure) | failed (retryable).
+  db.exec(`CREATE TABLE IF NOT EXISTS zy_room_attachments (
+    id TEXT PRIMARY KEY,
+    room_id TEXT NOT NULL,
+    row_seq INTEGER NOT NULL,
+    owner_member_id TEXT,
+    source_kind TEXT NOT NULL DEFAULT 'member',
+    name TEXT NOT NULL DEFAULT '',
+    mime TEXT NOT NULL DEFAULT '',
+    bytes INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'ready',
+    extract_chars INTEGER NOT NULL DEFAULT 0,
+    extracted_text TEXT,
+    error TEXT,
+    location TEXT NOT NULL DEFAULT '',
+    purged_at INTEGER,
+    created_at INTEGER NOT NULL
+  )`);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_zy_attachments_room_row ON zy_room_attachments (room_id, row_seq)`);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_zy_attachments_room_created ON zy_room_attachments (room_id, created_at)`);
+
   const now = () => Date.now();
 
   const q = {
@@ -461,6 +490,107 @@ export function createZhiyuStore({ file }) {
     // timestamp, but the guard is spelled out anyway: "0 means never" is a
     // documented contract, and a reader must not have to derive it from
     // timestamp arithmetic that happens to work.
+    // ── Attachments (zhiyu-room-attachments) ───────────────────────────────
+    attachmentAdd({ id: aid, roomId, rowSeq, ownerMemberId = null, sourceKind = "member", name = "", mime = "", bytes = 0, status = "ready", location = "", extractedText = null, extractChars = 0 }) {
+      db.prepare(
+        `INSERT INTO zy_room_attachments
+          (id, room_id, row_seq, owner_member_id, source_kind, name, mime, bytes, status, extract_chars, extracted_text, location, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).run(aid, roomId, rowSeq, ownerMemberId, sourceKind, name, mime, bytes, status, extractChars, extractedText, location, now());
+      return this.attachmentGet(aid);
+    },
+    attachmentGet(aid) {
+      const r = db.prepare(`SELECT * FROM zy_room_attachments WHERE id = ?`).get(aid);
+      return r ? this._attachmentPublic(r) : null;
+    },
+    attachmentOfRow(roomId, rowSeq) {
+      const r = db.prepare(`SELECT * FROM zy_room_attachments WHERE room_id = ? AND row_seq = ?`).get(roomId, rowSeq);
+      return r ? this._attachmentPublic(r) : null;
+    },
+    // The ONLY mutation the processing lane needs. Setting a terminal state
+    // carries the text with it, so "text present" and "status ready" can never
+    // disagree (the same one-statement discipline as the capture lane's D6).
+    attachmentSetResult(aid, { status, extractedText = null, error = null }) {
+      db.prepare(`UPDATE zy_room_attachments SET status = ?, extracted_text = ?, extract_chars = ?, error = ? WHERE id = ?`).run(
+        status,
+        extractedText,
+        extractedText ? extractedText.length : 0,
+        error,
+        aid,
+      );
+      return this.attachmentGet(aid);
+    },
+    // Sum of a room's live bytes — the per-room quota reads this, so a purged
+    // attachment stops counting (its row stays, its bytes do not).
+    attachmentRoomBytes(roomId) {
+      return db.prepare(`SELECT COALESCE(SUM(bytes), 0) AS n FROM zy_room_attachments WHERE room_id = ? AND purged_at IS NULL`).get(roomId).n;
+    },
+    attachmentOwnerBytesToday(roomId, ownerMemberId, sinceTs) {
+      return db
+        .prepare(
+          `SELECT COALESCE(SUM(bytes), 0) AS n FROM zy_room_attachments
+           WHERE room_id = ? AND owner_member_id = ? AND created_at >= ? AND purged_at IS NULL`,
+        )
+        .get(roomId, ownerMemberId, sinceTs).n;
+    },
+    // Retention acts on BYTES, never on rows (spec: 空间历史的有界保留 — a
+    // room has no delete-a-message action, so "row gone ⇒ bytes gone" is not
+    // an implementable landing point). Purged rows keep their metadata so the
+    // card can say 已过期 instead of silently vanishing.
+    attachmentsToPurge({ olderThanMs, limit = 200 }) {
+      return db
+        .prepare(
+          `SELECT * FROM zy_room_attachments
+           WHERE purged_at IS NULL AND location <> ''
+             AND room_id IN (SELECT id FROM zy_rooms WHERE status = 'ended')
+             AND created_at < ?
+           ORDER BY created_at LIMIT ?`,
+        )
+        .all(now() - olderThanMs, limit)
+        .map((r) => this._attachmentPublic(r));
+    },
+    attachmentMarkPurged(aid) {
+      db.prepare(`UPDATE zy_room_attachments SET purged_at = ?, extracted_text = NULL WHERE id = ?`).run(now(), aid);
+    },
+    // Orphans: a location whose row is gone entirely (hand-deleted DB, a crash
+    // between write and insert). Reported, never guessed at.
+    attachmentsAllLocations() {
+      return db
+        .prepare(`SELECT id, location, purged_at FROM zy_room_attachments WHERE location <> ''`)
+        .all()
+        .map((r) => ({ id: r.id, location: r.location, purged: Boolean(r.purged_at) }));
+    },
+    _attachmentPublic(r) {
+      return {
+        id: r.id,
+        roomId: r.room_id,
+        rowSeq: r.row_seq,
+        ownerMemberId: r.owner_member_id,
+        sourceKind: r.source_kind,
+        name: r.name,
+        mime: r.mime,
+        bytes: r.bytes,
+        status: r.status,
+        extractChars: r.extract_chars,
+        // The card model needs "is there text to hand the agent", never the
+        // text itself on list reads; the prompt assembler asks for it by id.
+        hasText: Boolean(r.extracted_text),
+        error: r.error,
+        purged: Boolean(r.purged_at),
+        createdAt: r.created_at,
+      };
+    },
+    attachmentText(aid) {
+      const r = db.prepare(`SELECT extracted_text FROM zy_room_attachments WHERE id = ?`).get(aid);
+      return r?.extracted_text ?? null;
+    },
+    // Disk location, kept OUT of the public projection on purpose: a response
+    // body has no business naming a path on the node. Only the byte reader
+    // asks for it, and only for an id it already resolved.
+    attachmentLocation(aid) {
+      const r = db.prepare(`SELECT location, purged_at FROM zy_room_attachments WHERE id = ?`).get(aid);
+      return r && !r.purged_at ? r.location : null;
+    },
     roomsIdleExpired(nowTs) {
       return db
         .prepare(
@@ -985,6 +1115,25 @@ export function createZhiyuStore({ file }) {
     messageAt(roomId, seq) {
       const m = db.prepare(`SELECT * FROM zy_room_messages WHERE room_id = ? AND seq = ?`).get(roomId, seq);
       return m && this._messagePublic(m);
+    },
+    // Merge a patch into the row's `meta` (zhiyu-room-attachments: the
+    // attachment reference lands on the row it rides, so every reader finds it
+    // the same way — no second lookup table to keep in step).
+    messagePatchMeta(roomId, seq, patch) {
+      const m = db.prepare(`SELECT meta FROM zy_room_messages WHERE room_id = ? AND seq = ?`).get(roomId, seq);
+      if (!m) return null;
+      let base = {};
+      try {
+        base = m.meta ? JSON.parse(m.meta) : {};
+      } catch {
+        base = {};
+      }
+      db.prepare(`UPDATE zy_room_messages SET meta = ? WHERE room_id = ? AND seq = ?`).run(
+        JSON.stringify({ ...base, ...patch }),
+        roomId,
+        seq,
+      );
+      return this.messageAt(roomId, seq);
     },
     messagesAfter(roomId, afterSeq = 0, { viewerMemberId = null, limit = 500 } = {}) {
       const rows = db

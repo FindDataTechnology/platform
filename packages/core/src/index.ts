@@ -79,6 +79,27 @@ export type { RoomMessage, RoomTransport, RoomState, ZhiyuRoomClientOptions } fr
 export { createPollingTransport, PollDriver, nextPollDelay, POLL_BACKOFF_MS } from "./zhiyu-poll";
 export type { PollDriverOptions, PollTransportOptions, PollScheduler } from "./zhiyu-poll";
 
+// Room attachments (openspec: zhiyu-room-attachments-and-voice): ONE upload
+// state machine + card model for all four clients. Each client injects a
+// picker and a byte transport; none of them may re-implement the transitions.
+export {
+  applyAttachmentEvent,
+  attachmentCardModel,
+  attachmentContentPath,
+  attachmentPromptRef,
+  canSendWithAttachments,
+  formatBytes,
+  uploadAttachment,
+} from "./zhiyu-attachments";
+export type {
+  AttachmentCardModel,
+  AttachmentDraft,
+  AttachmentEvent,
+  AttachmentStatus,
+  CardTone,
+  ZhiyuAttachment,
+} from "./zhiyu-attachments";
+
 // Where the phone stops and hands over to the web (5.1/5.2), and what a push
 // notification is allowed to carry (6.1). Both are data, so the two mobile
 // clients cannot each grow their own version of the boundary.
