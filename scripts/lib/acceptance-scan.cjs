@@ -309,18 +309,39 @@ function judgeSlots(members, ctx) {
 }
 
 // Provenance: a report without `resources` cannot be checked by anyone later.
-// Lane capacity: the cell runs ONE serial slot, so summed turn durations per
-// hour IS the demand on it. Measured on 11-15 (this cell, 6 hours): 147%, 151%,
-// 206%, 213%, 279%, 355%. A serial slot cannot serve 355% of the wall clock, so
-// fires older than the 10-minute staleness line MUST be dropped and long turns
-// MUST be soft-stopped — that is arithmetic, not a per-job fault.
 //
-// This is why the section exists: without it, one oversubscribed lane reads as
-// six independent job failures across six different fleets, and all six get
-// "fixed" one at a time with no effect.
-function judgeLaneCapacity(jobs, { hours = 6, nowMs = Date.now() } = {}) {
+// Lane capacity — THE DENOMINATOR IS THE LANE WIDTH, NOT ONE SLOT.
+// `server/worker-slots.js` runs up to `TASK_WORKER_MAX` turns in parallel
+// (persona-pinned, each worker ≈ one `server.js` child + one dsh child); at
+// `0`/unset the pool never activates and the cell really is serial. Measured in
+// the live cell on 2026-11-16: `TASK_WORKER_MAX=4`, `TURN_DISPATCH=concurrent`,
+// `DSH_MATRIX_CLOSE_INTERLEAVE=1`, and 232/232 real turns went through the pool
+// while the pre-emptive lane served none.
+//
+// The first version of this criterion divided by 3600s flat and reported
+// "355% of one serial slot" for a cell that was at 95% of a 4-wide pool. That is
+// a false verdict in the worst direction: it tells the owner to 拆 cell / 降频
+// (business changes) when the honest reading is "peak hour full, 6h average 71%".
+// A demand ratio above 100% here means the lane genuinely cannot serve it; below
+// 100% the drops are a *scheduling* symptom (persona affinity, per-fleet cap,
+// wasted slot time), not an arithmetic impossibility.
+//
+// Second correction in the same pass: a job with no `preset` cannot enter the
+// pool at all (`scheduleNext`: `if (!persona) return false`), so the two lanes
+// must be judged separately — otherwise wide-pool capacity would mask a serial
+// lane that is truly oversubscribed.
+function laneWidth(env = process.env) {
+  const raw = Number(env.TASK_WORKER_MAX);
+  if (!Number.isFinite(raw) || raw <= 0) return 1; // pool off ⇒ the cell's own lane is serial
+  return Math.floor(raw);
+}
+
+function judgeLaneCapacity(jobs, { hours = 6, nowMs = Date.now(), width = null } = {}) {
   const out = [];
-  const buckets = new Map(); // hourISO → {secs, runs, skipped, failed, per:Map}
+  const poolWidth = Number.isFinite(width) && width > 0 ? Math.floor(width) : laneWidth();
+  const lanes = new Map(); // laneName → {width, buckets:Map}
+  const laneOf = (j) => (j.preset ? 'worker 池' : 'cell 串行');
+  const laneWidthOf = (name, w) => (name === 'worker 池' ? w : 1);
   const currentHour = new Date(nowMs).toISOString().slice(0, 13);
   const windowStart = nowMs - hours * 3600e3;
   // Partial hours at EITHER edge under-report: the current hour has not finished,
@@ -328,45 +349,79 @@ function judgeLaneCapacity(jobs, { hours = 6, nowMs = Date.now() } = {}) {
   // the demand ratio, which is the direction that hides the problem.
   const edgeHour = new Date(windowStart).toISOString().slice(0, 13);
   for (const j of jobs) {
+    const name = laneOf(j);
+    let lane = lanes.get(name);
+    if (!lane) { lane = { width: laneWidthOf(name, poolWidth), buckets: new Map() }; lanes.set(name, lane); }
     for (const h of (j.history || [])) {
       const t = Date.parse(h.time);
       if (!t || t < nowMs - hours * 3600e3 || t >= nowMs) continue;
       const hr = new Date(t).toISOString().slice(0, 13);
       if (hr === currentHour || hr === edgeHour) continue; // partial hour
-      let b = buckets.get(hr);
-      if (!b) { b = { secs: 0, runs: 0, skipped: 0, failed: 0, per: new Map() }; buckets.set(hr, b); }
+      let b = lane.buckets.get(hr);
+      if (!b) { b = { secs: 0, failSecs: 0, runs: 0, skipped: 0, failed: 0, per: new Map() }; lane.buckets.set(hr, b); }
+      const secs = Math.round((h.duration || 0) / 1000);
       b.runs += 1;
-      b.secs += Math.round((h.duration || 0) / 1000);
+      b.secs += secs;
       const key = String(j.id).slice(-6);
-      b.per.set(key, (b.per.get(key) || 0) + Math.round((h.duration || 0) / 1000));
+      b.per.set(key, (b.per.get(key) || 0) + secs);
       if (h.state === 'skipped') b.skipped += 1;
-      else if (h.state !== 'done') b.failed += 1;
+      else if (h.state !== 'done') { b.failed += 1; b.failSecs += secs; }
     }
   }
-  const rows = [...buckets.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1));
-  if (rows.length < 2) {
-    out.push('  · 串行槽容量：完整小时不足 2 个，判不出');
+  const summaries = [];
+  for (const [name, lane] of lanes) {
+    const rows = [...lane.buckets.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1));
+    if (!rows.length) continue;
+    const cap = 3600 * lane.width;
+    const worst = rows.reduce((a, r) => (r[1].secs > a[1].secs ? r : a), rows[0]);
+    summaries.push({
+      name,
+      width: lane.width,
+      rows,
+      worst,
+      pct: Math.round((worst[1].secs / cap) * 100),          // % of this lane's capacity
+      rawPct: Math.round((worst[1].secs / 3600) * 100),        // % of wall clock (the old, wrong denominator)
+      avg: Math.round(rows.reduce((a, r) => a + r[1].secs, 0) / rows.length / (cap / 100)),
+      failShare: worst[1].secs ? Math.round((worst[1].failSecs / worst[1].secs) * 100) : 0,
+    });
+  }
+  const complete = summaries.length ? Math.max(...summaries.map((s) => s.rows.length)) : 0;
+  if (complete < 2) {
+    out.push('  · 回合道容量：完整小时不足 2 个，判不出');
     return { lines: out, hit: 0, warn: 0, undet: 1 };
   }
-  const worst = rows.reduce((a, r) => (r[1].secs > a[1].secs ? r : a), rows[0]);
-  const pct = Math.round((worst[1].secs / 3600) * 100);
-  const avg = Math.round(rows.reduce((a, r) => a + r[1].secs, 0) / rows.length / 36);
-  const detail = rows.map(([hr, b]) => `${hr.slice(11)}Z ${Math.round((b.secs / 3600) * 100)}%`).join(' · ');
+  const detail = summaries.map((s) => `${s.name}（宽 ${s.width}）${s.rows.map(([hr, b]) => `${hr.slice(11)}Z ${Math.round((b.secs / (3600 * s.width)) * 100)}%`).join('/')}`).join('；');
+  const hitLanes = summaries.filter((s) => s.pct > 100);
+  const warnLanes = summaries.filter((s) => s.pct <= 100 && s.avg > 80);
   let hit = 0; let warn = 0;
-  if (pct > 100) {
-    out.push(`  ✗ 串行槽超订：最忙的一小时被要求 ${pct}% 的墙上时间（${detail}）`);
-    out.push(`    ⇒ 这条槽装不下：排队超过 10 分钟的轮次必然被丢、长回合必然被 soft stop。上面每一条「被丢」都是这一个事实，不是各自的故障。`);
+  if (hitLanes.length) {
+    const s = hitLanes[0];
+    out.push(`  ✗ 回合道超订：${s.name} 最忙一小时要 ${s.rawPct}% 的墙上时间，而这条道只有 ${s.width} 条并发 ⇒ ${s.pct}% 容量（${detail}）`);
+    out.push(`    ⇒ 这条道装不下：排队超过 10 分钟的轮次必然被丢、长回合必然被 soft stop。上面每一条「被丢」都是这一个事实，不是各自的故障。`);
     hit += 1;
-  } else if (avg > 80) {
-    out.push(`  ⚠ 串行槽接近饱和：平均 ${avg}%，最忙 ${pct}%（${detail}）`);
+  } else if (warnLanes.length) {
+    const s = warnLanes[0];
+    out.push(`  ⚠ 回合道接近饱和：${s.name}（宽 ${s.width}）平均 ${s.avg}%、最忙 ${s.pct}%（${detail}）`);
     warn += 1;
   } else {
-    out.push(`  ✓ 串行槽有余量：平均 ${avg}%，最忙 ${pct}%（${detail}）`);
+    const s = summaries.reduce((a, b) => (b.avg > a.avg ? b : a), summaries[0]);
+    out.push(`  ✓ 回合道有余量：最紧的是 ${s.name}（宽 ${s.width}）平均 ${s.avg}%、最忙 ${s.pct}%（${detail}）`);
   }
-  const top = [...worst[1].per.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4)
+  const pool = summaries.find((s) => s.name === 'worker 池');
+  const serial = summaries.find((s) => s.name === 'cell 串行');
+  if (serial && serial.width === 1 && serial.pct > 0) {
+    out.push(`    · cell 串行道（无 preset 的作业进不了 worker 池——\`scheduleNext\`: \`if (!persona) return false\`）最忙 ${serial.pct}%`);
+  }
+  const busy = pool || summaries[0];
+  const top = [...busy.worst[1].per.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4)
     .map(([id, secs]) => `${id}(${secs}s)`).join(' ');
   out.push(`    · 最忙那小时的占用前四：${top}`);
-  out.push(`    · 处置是容量决定（拆 cell / 降频），不是抬排队阈值——抬了只会让更旧的轮次读到过期数据。`);
+  // Wasted slot time is recoverable capacity: a turn that runs out its whole
+  // budget and fails still occupies a worker for 8-10 minutes.
+  if (busy.failShare >= 10) {
+    out.push(`    · 那小时 ${busy.failShare}% 的槽时间花在 failed 回合上（多为 budget soft stop）——这部分是可以立刻收回的容量，先收它再加池。`);
+  }
+  out.push(`    · 处置顺序：① 收回 failed 回合的槽时间 ② 加池（\`TASK_WORKER_MAX\`，一个 worker 约 400MB）③ 降频。抬排队阈值不在选项里——它只会让更旧的轮次读到过期数据。`);
   return { lines: out, hit, warn, undet: 0 };
 }
 
@@ -773,6 +828,53 @@ function selfTest() {
     ['2026-11-15T20:05:00Z', 3200], ['2026-11-15T21:05:00Z', 3100],
   ]) }], { hours: 6, nowMs: Date.parse('2026-11-15T22:30:00Z') });
   arm('21 接近饱和（85%）⇒ ⚠ 不命中', r.hit === 0 && r.warn === 1, JSON.stringify(r.lines));
+
+  // 21a. THE BUG THIS PASS FIXED, pinned as a red-proof: the same 5000s/hour
+  //      that arm 19 calls an oversubscribed serial lane is only 35% of a
+  //      4-wide worker pool. The old criterion reported "139% of one slot" for
+  //      this shape — a false verdict that sends the owner to 拆 cell / 降频.
+  r = judgeLaneCapacity([{ id: 'job_aaaaaa', preset: 'invest-chief', history: [
+    ...fires([['2026-11-15T20:05:00Z', 1500], ['2026-11-15T20:15:00Z', 2000], ['2026-11-15T20:35:00Z', 1500]]),
+    ...fires([['2026-11-15T21:05:00Z', 600], ['2026-11-15T21:15:00Z', 500]]),
+  ] }], { hours: 6, nowMs: Date.parse('2026-11-15T22:30:00Z'), width: 4 });
+  arm('21a 宽 4 的池上 5000s/h 只是 35% ⇒ 不许判超订',
+    r.hit === 0 && /宽 4/.test(r.lines.join('\n')) && !/139%/.test(r.lines.join('\n')),
+    JSON.stringify(r.lines));
+
+  // 21b. …and the lane split must bear weight: a job WITHOUT a preset cannot
+  //      enter the pool (`scheduleNext`: `if (!persona) return false`), so the
+  //      same hour is still an oversubscription on the serial lane even though
+  //      the pool is wide. The assertion names the VERDICT line, not the detail
+  //      list — the detail names every lane, so `/cell 串行/` alone would pass
+  //      even when the verdict blames the pool (caught in the red proof).
+  r = judgeLaneCapacity([
+    { id: 'job_pooled', preset: 'invest-chief', history: fires([['2026-11-15T20:05:00Z', 4300], ['2026-11-15T21:05:00Z', 100]]) },
+    { id: 'job_serial', history: fires([['2026-11-15T20:10:00Z', 4300], ['2026-11-15T21:10:00Z', 100]]) },
+  ], { hours: 6, nowMs: Date.parse('2026-11-15T22:30:00Z'), width: 4 });
+  arm('21b 无 preset 的作业仍在串行道判超订（宽池遮不住它）',
+    r.hit === 1 && /✗ 回合道超订：cell 串行/.test(r.lines.join('\n')), JSON.stringify(r.lines));
+
+  // 21c. laneWidth: only a positive number activates the pool; 0/absent/garbage
+  //      is the serial cell (worker-slots.js falls back to 0 = "serial mode").
+  arm('21c 道宽度解析：4⇒4 / 0⇒1 / 未设⇒1 / 负数⇒1 / 非数⇒1',
+    laneWidth({ TASK_WORKER_MAX: '4' }) === 4 && laneWidth({}) === 1
+    && laneWidth({ TASK_WORKER_MAX: '0' }) === 1 && laneWidth({ TASK_WORKER_MAX: '-2' }) === 1
+    && laneWidth({ TASK_WORKER_MAX: 'abc' }) === 1, '');
+
+  // 21d. wasted slot time is named (two-sided: it must not be claimed when it
+  //      is absent, or the line becomes background noise).
+  const wasteful = judgeLaneCapacity([{ id: 'job_a', preset: 'p', history: [
+    ...fires([['2026-11-15T20:05:00Z', 1200]]),
+    ...fires([['2026-11-15T20:20:00Z', 600, 'failed']]),
+    ...fires([['2026-11-15T21:05:00Z', 1200]]),
+  ] }], { hours: 6, nowMs: Date.parse('2026-11-15T22:30:00Z'), width: 4 });
+  const clean = judgeLaneCapacity([{ id: 'job_a', preset: 'p', history: fires([
+    ['2026-11-15T20:05:00Z', 1200], ['2026-11-15T21:05:00Z', 1200],
+  ]) }], { hours: 6, nowMs: Date.parse('2026-11-15T22:30:00Z'), width: 4 });
+  arm('21d failed 占槽 33% 要点名；全 done 时不许出现该行',
+    /33% 的槽时间花在 failed/.test(wasteful.lines.join('\n'))
+    && !/花在 failed/.test(clean.lines.join('\n')),
+    JSON.stringify([wasteful.lines, clean.lines]));
 
   // 22. the PARTIAL current hour must not count, or every run of the gate in the
   //     first minutes of an hour reads as oversubscribed.
