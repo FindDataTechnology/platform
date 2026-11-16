@@ -75,11 +75,18 @@ else
   # Lexicographic comparison is exact here: same ISO-8601 shape, UTC, zero-padded.
   IN_WINDOW="$(echo "$RS_LIST" | awk -v a="$WINDOW_FROM" -v b="$WINDOW_TO" '{ if ($2 >= a && $2 <= b) print $1 }')"
   if [ -n "$IN_WINDOW" ]; then
-    echo "  ⚠ 有滚动落在三 tick 窗口（$WINDOW_FROM .. ${WINDOW_TO}）里：$IN_WINDOW"
+    echo "  ⚠ 有部署滚版落在三 tick 窗口（$WINDOW_FROM .. ${WINDOW_TO}）里：$IN_WINDOW"
     echo "    ⇒ 未到点的 tick 会随进程消失且不留痕；下面若报「缺轮」，先怀疑这一条。"
   else
-    echo "  · 今天的三 tick 窗口（$WINDOW_FROM .. ${WINDOW_TO}）内没有 RS 创建"
+    echo "  · 三 tick 窗口内没有新的 ReplicaSet（部署没滚版）"
   fi
+fi
+# A pod can also be recreated inside the SAME ReplicaSet (eviction / OOM / node
+# pressure). Then no new RS appears and the check above reads green while the
+# ticks were killed — so the pod's own start time is a separate fact to judge.
+if [ -n "${START:-}" ] && [[ "$START" > "$WINDOW_FROM" && "$START" < "$WINDOW_TO" ]]; then
+  echo "  ⚠ 这个 pod 是刚刚重建的（startTime $START 落在三 tick 窗口里，RS 未变）"
+  echo "    ⇒ 窗口内已起的 tick 会被这次重建打断；下面逐岗报「滚动打断」的即是它们。"
 fi
 echo
 
@@ -88,8 +95,11 @@ echo
 # business opening a 14MB sqlite over a pipe, so the read happens where the
 # data is. `cat >` + `node` keeps it to one round trip and no kubectl cp.
 echo "── 第二屏：投研队读数 ────────────────────────────────────────"
-ENVS=""
-[ -n "$NOW_ARG" ] && ENVS="FD_ACC_NOW='$NOW_ARG' "
+# The pod's own start time separates "still running" from "killed by a restart":
+# task-engine writes the history row at start, so an open row older than the pod
+# was killed mid-flight — §7.40's swallowed tick, whose remedy is a manual catch-up.
+ENVS="FD_ACC_POD_START='${START:-}' "
+[ -n "$NOW_ARG" ] && ENVS="${ENVS}FD_ACC_NOW='$NOW_ARG' "
 [ -n "$FLEET_ARG" ] && ENVS="${ENVS}FD_ACC_FLEET='$FLEET_ARG' "
 SCAN_RC=0
 timeout 180 kubectl -n fd-prod exec -i "$POD" -c platform -- \
