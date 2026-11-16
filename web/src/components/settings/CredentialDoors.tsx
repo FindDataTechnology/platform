@@ -12,8 +12,13 @@
 //
 // Discipline:
 //   · Additive. Every legacy card below still owns its flow; rows here only
-//     deep-link into them (`?panel=`), so 4.4 can delete the old panels without
-//     this block having duplicated a single mint/store/disconnect path.
+//     deep-link into them (`?panel=`). **这条决定了 4.4 做不了**：旧卡不是被
+//     本块取代的，它们就是唯一的**填写面**（mint / paste / disconnect 都还在
+//     那里）。删掉旧卡 ⇒ 这些行无处可跳、用户也没有任何地方能填。要真删，得先
+//     为每扇门做出自己的填写面——那是另一个产品决定，不在 4.2/4.4 的代码面。
+//     (2026-11-17 记：原先这里写的是"所以 4.4 可以删旧面板"，与上一句自相矛盾。)
+//   · 链接只在**锚点真的存在**时渲染（`hasConnectPanel`，见 `lib/connect-panels`）：
+//     拼出来的 id 没有卡片时给 null，而不是给一个空跳。
 //   · One read face. State comes from GET /api/connections (the connection
 //     projection that already existed); this component re-shapes it and never
 //     re-derives it — a second source of truth drifts, and the drifting side is
@@ -37,6 +42,7 @@ import {
   type ConnectionsPayload,
   type DoorId,
 } from "@/lib/credential-doors-api";
+import { hasConnectPanel } from "@/lib/connect-panels";
 import { settingsPath } from "./sections";
 
 //: UI 三态。服务端另有 `stale`（连过但失效）——它不是"没连"，要分开说。
@@ -171,7 +177,7 @@ export function CredentialDoors() {
         name={t(`settings.connections.doors.refName.${id}`, { defaultValue: c?.name ?? id })}
         detail={purpose || null}
         state={uiState(c)}
-        panel={id}
+        panel={hasConnectPanel(id) ? id : null}
         disabled={opts?.disabled}
       />
     );
@@ -270,7 +276,7 @@ export function CredentialDoors() {
                         : t("settings.connections.doors.noOwnTrack")
                     }
                     state={l.enabled ? "connected" : "missing"}
-                    panel={`line-${l.line}`}
+                    panel={hasConnectPanel(`line-${l.line}`) ? `line-${l.line}` : null}
                     disabled={!l.enabled}
                   />
                 ))
