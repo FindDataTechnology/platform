@@ -21,4 +21,17 @@
 - [x] 4.1 `scripts/test-llm-client-family-table.mjs` 3/3、`scripts/test-worker-pool.mjs` 28/28、`scripts/test-fleet-carrier.mjs` 15/15 全绿
 - [x] 4.2 出片并上线：快照 `ae35b44`（源 paas `af210de30`），ccr digest `sha256:835ed4f`（与 hkccr 同 digest）；四处引用同片（platform / platform-demo / agent-runner-serving / agent-runner-c）；pod 内实证 `effort-gate`=2、`#gateEffort(`=4、`lib/retry-policy.js` 在位、`resolvePersistedEffort`=2、`node dsh-profile.js` **exit 0**；目标 cell `2b043ce050ca134c` 的 profile 05:56Z 重建后路由级 `reasoning:` 归零
 - [ ] 4.3 次日观察 `standard` 那两条日更轮：不再出现 `does not support reasoning effort`
+  - **2026-11-17 只读普查（部署已过 4 天，比「次日」覆盖更宽），结论：本平台范围内该类失败部署后为 0，但本项点名的
+    那支舰队定位不到 ⇒ 判不了「那两条轮现在成功」，不勾。**
+  - 读数：`fd-prod/platform-cf867946b-jpczp` 内 `/data/cells/*/data/data/fleets.db` 共 **18 份**（59 个 cell 目录里
+    有库的那些）、`member_turn_events` **12,079 行**（覆盖 2026-10-27→11-16）；`status='failed'` 且报文含
+    `does not support` / `effort` 的：**部署前 3 条 / 部署后 0 条**。3 条全在 cell `1da519d4c1c0bf89`
+    （10-27 23:21Z、10-31 10:41Z、11-07 01:39Z，模型 `glm-5.3-flash`，报文均为
+    `pi-ai provider "volces" model "glm-5.3-flash" does not support reasoning effort "high"`）。
+  - **为什么不能算勾上**：本项写的是 `standard` 岗位的两条日更轮（`0 9 * * *`、`30 7 * * *`），失败报文里的模型是
+    `cohere/north-mini-code:free`。实测：全 18 份库里 `error`/`detail` 对 `north-mini-code` **零命中**；
+    `fleet_members.title` 无 `standard`/`标准`；`fleet_members.cadence` 无这两条排期表达式；平台级
+    `/data/data/fleets.db` 只有 2 支试跑舰队。⇒ 那支舰队要么在别的实例、要么 cell 已被删，**没有分母可判**。
+  - 处置建议：若能指认那支舰队（或其 cell 目录），把它的 `member_turn_events` 按同一口径再数一遍即可结案；
+    若确认舰队已删，按「目标对象已不存在」结案并注明。
 - [x] 4.4 `openspec validate fix-effort-is-per-model-not-per-provider --strict` 通过
