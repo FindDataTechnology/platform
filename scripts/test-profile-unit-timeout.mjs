@@ -24,11 +24,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const PROFILE = path.join(path.dirname(fileURLToPath(import.meta.url)), "profile-unit.mjs");
-// The budget must clear `node --test`'s own boot (~1s measured here), or the
-// quick file gets cut too and the case stops proving anything: at 1s BOTH
-// fixtures came back TIMEOUT — a true statement about that budget, and a
-// useless test of the classification.
-const BUDGET_MS = 4_000;
+// The budget must clear `node --test`'s own boot, or the quick file gets cut too
+// and the case stops proving anything: at 1s BOTH fixtures came back TIMEOUT (a
+// true statement about that budget, and a useless test of the classification).
+// Measured cost of boot+wrapper on a loaded 8-core box: 1s bare, up to ~4s once
+// `/usr/bin/time` wraps the run — so the budget has to clear ~4s with margin.
+const BUDGET_MS = 10_000;
 
 /** A fake checkout: real `node_modules` DIRECTORY (the profiler refuses symlinks). */
 function fixture() {
@@ -83,14 +84,14 @@ test("挂住的文件在预算处被切断，整榜继续跑完（不是永久�
   assert.equal(res.status, 0, `profiler 自己不该失败：${res.stderr}`);
   // 预算 1s ＋ 一个快文件；给足余量但仍远小于「卡死」
   assert.ok(elapsed < 30_000, `跑了 ${elapsed}ms —— 看起来仍然会卡死`);
-  assert.match(res.stdout, /TIMEOUT\s+\d+ms\s+scripts\/test-hangs\.mjs/);
+  assert.match(res.stdout, /TIMEOUT\s+cpu\s+[\d.—]+s\s+wall\s+\d+ms\s+scripts\/test-hangs\.mjs/);
   // 关键：卡住之后的那一个文件仍然被跑了（切断不等于放弃整轮）
-  assert.match(res.stdout, /ok\s+\d+ms\s+scripts\/test-quick\.mjs/, "超时后没继续跑下一个文件");
+  assert.match(res.stdout, /ok\s+cpu\s+[\d.—]+s\s+wall\s+\d+ms\s+scripts\/test-quick\.mjs/, "超时后没继续跑下一个文件");
 });
 
 test("超时与失败分开报：汇总里 timeout 1 / fail 0", () => {
   const { res } = run(["scripts/test-hangs.mjs", "scripts/test-quick.mjs"]);
-  const summary = res.stdout.split("\n").find((l) => l.includes("total ")) ?? "";
+  const summary = res.stdout.split("\n").find((l) => l.includes("total wall")) ?? "";
   assert.match(summary, /ok 1 \/ fail 0 \/ timeout 1/, `汇总不诚实：${summary}`);
   assert.match(res.stdout, /耗时只能给下界/);
 });
@@ -112,8 +113,8 @@ test("broken", () => assert.equal(1, 2));
     encoding: "utf8",
     timeout: 120_000,
   });
-  assert.match(res.stdout, /FAIL\s+\d+ms\s+scripts\/test-broken\.mjs/);
-  assert.doesNotMatch(res.stdout, /TIMEOUT\s+\d+ms\s+scripts\/test-broken\.mjs/);
+  assert.match(res.stdout, /FAIL\s+cpu\s+[\d.—]+s\s+wall\s+\d+ms\s+scripts\/test-broken\.mjs/);
+  assert.doesNotMatch(res.stdout, /TIMEOUT\s+cpu\s+[\d.—]+s\s+wall\s+\d+ms\s+scripts\/test-broken\.mjs/);
   assert.match(res.stdout, /ok 0 \/ fail 1 \/ timeout 0/);
 });
 
@@ -125,4 +126,56 @@ test("被切断的文件不留孙进程（`node --test <file>` 会 fork，只杀
     .split("\n")
     .filter((line) => line.includes(root) && line.includes("test-hangs.mjs"));
   assert.deepEqual(survivors, [], `超时后仍有进程在跑：\n${survivors.join("\n")}`);
+});
+
+// ── CPU seconds: the number that survives a busy machine ────────────────────
+//
+// Wall clock cannot rank files on a box somebody else is using — the reason this
+// leaderboard kept coming back "判不出": the same file measured 34.5s and 37.9s
+// at load 6.6→7.5. CPU (user+sys of the child tree) separates "burns CPU" from
+// "waits", which is the distinction the leaderboard exists to make, so it has to
+// be pinned rather than assumed.
+
+test("CPU 把「烧 CPU」和「在等」分开（墙钟分不开：负载把两者的墙一起吹大）", () => {
+  const root = fixture();
+  writeFileSync(
+    path.join(root, "scripts", "test-spins.mjs"),
+    `import test from "node:test";
+test("burns", () => { const end = Date.now() + 1500; while (Date.now() < end) {} });
+`,
+  );
+  writeFileSync(
+    path.join(root, "scripts", "test-waits.mjs"),
+    `import test from "node:test";
+test("waits", async () => { await new Promise((r) => setTimeout(r, 1500)); });
+`,
+  );
+  const res = spawnSync(process.execPath, [PROFILE, "scripts/test-spins.mjs", "scripts/test-waits.mjs"], {
+    env: profilerEnv(root, 60_000),
+    encoding: "utf8",
+    timeout: 180_000,
+  });
+  const cpuOf = (name) => {
+    const line = res.stdout.split("\n").find((l) => l.includes(name)) ?? "";
+    const m = line.match(/cpu\s+([\d.]+)s/);
+    return m ? Number(m[1]) : null;
+  };
+  const spins = cpuOf("test-spins.mjs");
+  const waits = cpuOf("test-waits.mjs");
+  assert.ok(spins !== null && waits !== null, `没量到 CPU 列：\n${res.stdout}`);
+  // 自旋 1.5s 至少要烧掉 1s CPU；纯等待那条只付启动钱（实测 ~0.5s）
+  assert.ok(spins >= 1.0, `自旋文件的 CPU 只有 ${spins}s —— CPU 列没在量整棵子进程树`);
+  assert.ok(waits < spins, `等待(${waits}s) 与自旋(${spins}s) 的 CPU 没分开 ⇒ 排名会退回墙钟`);
+});
+
+test("量不到 CPU 时明说并按墙钟排（静默回退＝把噪声当信号）", () => {
+  const root = fixture();
+  const res = spawnSync(process.execPath, [PROFILE, "scripts/test-quick.mjs"], {
+    env: { ...profilerEnv(root, 60_000), PROFILE_UNIT_CPU: "0" },
+    encoding: "utf8",
+    timeout: 60_000,
+  });
+  assert.match(res.stdout, /ranking by wall clock, which is load-sensitive/, `降级没说出来：\n${res.stdout}`);
+  assert.match(res.stdout, /ok\s+cpu\s+—s\s+wall\s+\d+ms/, "缺 CPU 时那一列应留占位");
+  assert.doesNotMatch(res.stdout, /heaviest by CPU/, "没有 CPU 却还按 CPU 排名");
 });
