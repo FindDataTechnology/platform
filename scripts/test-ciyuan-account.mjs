@@ -436,12 +436,19 @@ test.after(() => {
 });
 // ── ciyuan-pricing-capacity-surface：两段透出与「无数据」判据 ──────────
 
+// 峰谷窗口**必须相对 now 造**，不能写死日期：`offpeakAdvisory` 的判据是
+// `nextOffpeakEnd <= now ⇒ unknown`（"窗口已过 ⇒ 不声称仍便宜"，lib/ciyuan-capabilities.js:207），
+// 所以写死一个绝对时刻等于给这条用例装了定时炸弹——它会在那一刻之后**每天**变红，
+// 而代码一点没变。实测：原夹具写的 `…11-16T01:00:00Z` 在 2026-11-16T01:00Z 到期，
+// 同日 02:45Z 的 CI 就报 `+ 'unknown' - 'offpeak'`（4e25b5fcc…ac2eab9 之间没有任何代码改动）。
+const OFFPEAK_START = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+const OFFPEAK_END = new Date(Date.now() + 13 * 60 * 60 * 1000).toISOString();
 const LIVE_PRICING = {
   peak: false,
   multiplier: 1,
   peak_ends_at: null,
-  next_offpeak_start: "2026-11-14T12:05:00Z",
-  next_offpeak_end: "2026-11-16T01:00:00Z",
+  next_offpeak_start: OFFPEAK_START,
+  next_offpeak_end: OFFPEAK_END,
   timezone: "UTC",
   source: "deepseek_peak_multiplier + group_peak_rate",
   advisory: true,
@@ -470,8 +477,8 @@ test("connection: pricing and capacity reach the panel payload", async () => {
   assert.equal(r.body.entitlement.capacity.confidence, "high");
   // 已在低谷：服务端算好的状态里 until 是**当前窗口结束**，不是起点
   assert.equal(r.body.entitlement.offpeak.state, "offpeak");
-  assert.equal(r.body.entitlement.offpeak.until, "2026-11-16T01:00:00Z");
-  assert.notEqual(r.body.entitlement.offpeak.until, "2026-11-14T12:05:00Z");
+  assert.equal(r.body.entitlement.offpeak.until, OFFPEAK_END);
+  assert.notEqual(r.body.entitlement.offpeak.until, OFFPEAK_START);
 
   ca.disconnect(EMAIL);
 });
