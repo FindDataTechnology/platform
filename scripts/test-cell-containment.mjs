@@ -158,7 +158,11 @@ async function main() {
     // "never settled" with an empty log is indistinguishable from "the probe
     // itself was broken" (wrong port, wrong headers, fetch rejecting).
     const probeTrail = [];
-    for (let i = 0; i < 120 && !settled; i++) {
+    // 360 x 500ms = 180s: a dsh cold boot on the reference box measures ~34s and
+    // the boot-retry ladder can push the settle point past a minute on a loaded
+    // machine. The old 60s window reported `never became ready` on a cell that
+    // was simply still booting.
+    for (let i = 0; i < 360 && !settled; i++) {
       try {
         const res = await call("GET", "/api/ready");
         let body = null;
