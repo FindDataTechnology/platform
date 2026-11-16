@@ -143,13 +143,19 @@
           「从没落定」与「探针自己坏了（端口/头/fetch 抛错）」在输出上完全同形。
           `aaa635e8f`；落定窗口 60s→180s（冷启 ~34s + 重试阶梯会把落定点推过一分钟）
           `9f9bd3eae`。**两条分支都实跑过，不留「没被行使的判据」**：ready 档默认环境
-          连跑两次 RC=0；degraded 档用 `DSH_INIT_TIMEOUT_MS=3000 DSH_BOOT_RETRY_MAX=0`
-          造出「server 活着、agent 起不来」，打出 `[note] boot settled DEGRADED …:
-          initialize timed out after 30000ms` 后 `✓ containment: all writes landed
-          under the cell's data roots`。顺带实测：`DSH_INIT_TIMEOUT_MS` 在 `server/`
-          里没人读（`grep -rhoE "DSH_[A-Z_]+" server/` 没有它），那次设 3000 并没缩短
-          握手，探针看到的 `503 {ready:false,dshInitError:null}` 是「init 仍在途」——
-          `server.js:1391` 在调度重试**之前**就写 `dshInitError`，null 只能是还没失败。
+          连跑两次 RC=0；degraded 档有一次默认环境实跑就落在降级上（`[note] boot
+          settled DEGRADED …: initialize timed out after 30000ms` 之后
+          `✓ containment: all writes landed under the cell's data roots`）。
+          **一处错推论当场纠掉（同日）**：我先写「`DSH_INIT_TIMEOUT_MS` 在 `server/` 里
+          没人读 ⇒ 设 3000 没缩短握手」——前半句只在我 grep 的那个目录里为真，它在
+          仓库根 `dsh-bridge.js:74`（`Number(process.env.DSH_INIT_TIMEOUT_MS) || 30_000`，
+          `docs/agent-runtime-lifecycle.md` 有档位表）。实测 `DSH_INIT_TIMEOUT_MS=3000`
+          的报文就是 `initialize timed out after 3000ms` ⇒ 它确实生效；那次 60s 窗口里
+          看到 `dshInitError:null` 的原因是**桥自己内部重试还没 reject**，落定点落在
+          60–180s 之间（同一组旋钮换 180s 窗口就落定了）。另记：`DSH_INIT_TIMEOUT_MS=3000
+          + DSH_BOOT_RETRY_MAX=0` 这一臂落定降级后 server 随即不可达（审计打 `fetch
+          failed`）⇒ 它能证明「门会落定」，不能证明「降级态下审计可跑」——后者只有默认
+          环境那一次实测能给。
       - **一条读法**：同一批 `FAIL` 里「负载假象」「我自己引入的」「早就存在的环境红」
         三种混在一起，只有 A/B（拿改前那份在同一负载下跑）能分开；而「改前也红」不等于
         无事——它可能是今天才暴露的环境红（bindings），也可能是真缺陷（containment 那道
