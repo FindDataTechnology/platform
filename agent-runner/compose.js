@@ -40,6 +40,8 @@ import {
   writeMattersPatch,
   writeConnectorPatch,
   writeToolFacePatch,
+  PUBLIC_FACING_DENIED_TOOLS,
+  isPublicFace,
 } from "../dsh-profile.js";
 // The deploy gate's shape definition, re-checked here before pinning
 // (add-deployment-secrets: one definition, two enforcement points — the
@@ -116,6 +118,10 @@ export function withSkillFrontmatter(body, name) {
 
 export async function materializeAgentHome({ homeRoot, agentKey, entry, skillContents, mcpServers, mcpTools = null, memoryDiscipline = null, seedHome }) {
   const descriptor = entry.metadata;
+  // Public face (fix-serving-public-facing D2/D3): hoisted beside the
+  // descriptor because BOTH the MCP narrowing below and the tool deny list
+  // further down read it — one flag, two enforcement points.
+  const publicFacing = descriptor.public_facing === true;
   const home = path.join(homeRoot, agentKey);
   const profileDir = path.join(home, "profiles", "platform");
   ensureHomeOwnership(home);
@@ -213,10 +219,17 @@ export async function materializeAgentHome({ homeRoot, agentKey, entry, skillCon
   );
 
   const patchPaths = [presetsPatchPath, path.join(profileDir, "skills.patch.yml")].filter(Boolean);
-  if (mcpServers.length > 0) {
+  // Public-face MCP narrowing (fix-serving-public-facing D3): drop every server
+  // outside the public face BEFORE the patch is written, so a customer-facing
+  // deployment never even composes the fleet / fleet-architect / owner-memory
+  // clients. This is the same rule the cell path applies to a publicFacing pack
+  // (dsh-profile.js keeps only isPublicFace names) — an unlisted server here
+  // would be a client whose tools the deny list cannot un-declare.
+  const servedMcp = publicFacing ? mcpServers.filter((s) => isPublicFace(s?.config?.serverName ?? s?.id)) : mcpServers;
+  if (servedMcp.length > 0) {
     writeFileSync(
       path.join(profileDir, "mcp.patch.yml"),
-      yaml.dump([{ insert: mcpServers }]),
+      yaml.dump([{ insert: servedMcp }]),
     );
     patchPaths.push(path.join(profileDir, "mcp.patch.yml"));
   }
@@ -226,7 +239,19 @@ export async function materializeAgentHome({ homeRoot, agentKey, entry, skillCon
   // preset bridge the presets overlay already copied, so the deployed role
   // filters tools with the cell's exact mechanism (one composition pipeline,
   // two execution targets). Empty/null = no filtering, legacy deployments.
-  writeToolFilterPatch(mcpTools ?? descriptor.mcpTools ?? null, { dirs: { dshHome: home, profileName: "platform" } });
+  //
+  // Public face (fix-serving-public-facing D2): a customer-facing pack must
+  // lose the workspace/shell tools the cell path already denies plus every MCP
+  // server outside the public face, or the deployed agent keeps `bash`,
+  // `read`(owner files), fleet dispatch, and owner memory while the pack says
+  // it faces visitors. Same definition the cell uses — PUBLIC_FACING_DENIED_TOOLS
+  // and publicFaceNames live in dsh-profile.js; importing beats copying.
+  // (`publicFacing` is hoisted beside the descriptor — the MCP narrowing above
+  // reads the same flag.)
+  writeToolFilterPatch(mcpTools ?? descriptor.mcpTools ?? null, {
+    dirs: { dshHome: home, profileName: "platform" },
+    ...(publicFacing ? { denyTools: PUBLIC_FACING_DENIED_TOOLS } : {}),
+  });
 
   // 3b. Notify overlay (add-agent-notifications D1/D3): swaps the preset
   //     bridge row for its notify subclass, so this child's roster gains the
@@ -662,8 +687,19 @@ export async function materializePackHome({ homeRoot, packId: _packId, memberSpe
   );
 
   const patchPaths = [presetsPatchPath, path.join(profileDir, "skills.patch.yml")].filter(Boolean);
-  if (mcpServers?.length > 0) {
-    writeFileSync(path.join(profileDir, "mcp.patch.yml"), yaml.dump([{ insert: mcpServers }]));
+  // Public-face narrowing on the POD path too (fix-serving-public-facing D3):
+  // a co-habited pack home composes ONE mcp.patch.yml for every member, so the
+  // flag is read per member and the server is dropped when NO member needs it
+  // as an internal face. A pack whose members all declare publicFacing loses
+  // the internal servers exactly as the solo path does; a mixed pack keeps them
+  // (the per-preset tool filter is what bounds those members).
+  const packPublicFacing = memberSpecs.length > 0
+    && memberSpecs.every((s) => s.entry.metadata?.public_facing === true);
+  const servedMcp = packPublicFacing
+    ? (mcpServers ?? []).filter((s) => isPublicFace(s?.config?.serverName ?? s?.id))
+    : mcpServers;
+  if (servedMcp?.length > 0) {
+    writeFileSync(path.join(profileDir, "mcp.patch.yml"), yaml.dump([{ insert: servedMcp }]));
     patchPaths.push(path.join(profileDir, "mcp.patch.yml"));
   }
 
