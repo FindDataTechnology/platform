@@ -60,7 +60,14 @@ async function waitFor(predicate, { timeoutMs = 4000, stepMs = 25 } = {}) {
 // waitFor timeout expiring). The stale fixtures are faked at −60s…−11min, so
 // any bound well under a minute still proves the policy fires; the larger one
 // just cannot be satisfied by ordinary scheduling latency.
-const STALE_BOUND_MS = 2000;
+//
+// 2026-11-17 raised 2_000 → 20_000 for the same reason, measured on the 1.4
+// arm: that arm re-inits the engine to prove the drop count survives a restart,
+// and the whole arm took 4_049ms on a loaded run — **longer than the bound** —
+// so the "waits 1s ⇒ must stay queued" fixture aged out during the restart and
+// the count read 2 instead of 1 (8 runs: 2 red). The stale fixture waits 60s, so
+// 20s still leaves it 3x past the line while the fresh one keeps 20x of margin.
+const STALE_BOUND_MS = 20_000;
 
 // ── 2.2 Queue staleness ─────────────────────────────────────────────────────
 //
@@ -518,6 +525,14 @@ test("1.4 丢弃留结构化原因：skippedReason + waitedMs + queuedAhead，�
   await boot((task) => { started.push(task.id); return Promise.resolve({ ok: true }); });
   process.env.QUEUE_MAX_AGE_MS = String(STALE_BOUND_MS);
   try {
+    // 与上面那条同一个隔离手法（本文件既有写法）：`sweepStaleQueuedFires()` 扫的是
+    // **整份存储**，前面几条用例留下的排队轮次在本臂的小阈值下会被一起丢掉 ⇒
+    // `dropped` 实测在 1 与 3 之间飘（2026-11-17 八跑两红），而那不是这条判据在问的事。
+    // 先清干净，下面那句 `dropped === 1` 才是对**本臂四个夹具**的断言。
+    await engine.idle();
+    for (const t of [...engine.listTasks()]) {
+      try { engine.deleteRecord(t.id); } catch { /* already gone */ }
+    }
     const now = Date.now();
     // 两个**日频**轮次更早入队：它们按周期豁免不会被丢，但仍在 `queued` ⇒ 它们在
     // victim 前面（`queuedAhead` 必须是 2）。豁免是刻意的：否则它们自己也会被丢，
