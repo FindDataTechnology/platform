@@ -1301,8 +1301,11 @@
           "unknown": "読み取り不可",
           "stale": "失効"
         },
+        "unreadableManifests": "{{count}} 件のライン定義を読み取れませんでした。プラットフォームはそのラインが存在しないものとして扱います。マウントを確認してください。",
         "customerKey": {
           "title": "顧客キー",
+          "declared": "顧客キーを受け取ると宣言しているライン：{{lines}}",
+          "pending": "宣言済み・未適用",
           "subtitle": "词元キー 1 本を顧客単位で課金し、それを使う各ラインで共有します。"
         },
         "memberAssertion": {

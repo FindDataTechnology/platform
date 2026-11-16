@@ -8,6 +8,7 @@
 
 import { getClusterDatabase } from "./clusters-db.js";
 import * as engine from "../../task-engine.js";
+import { healthSnapshot } from "../health-snapshot.js";
 
 const clusterDb = getClusterDatabase();
 
@@ -106,21 +107,24 @@ export function createMonitoringRoutes(app) {
   });
 
   // GET /api/monitoring/health - process + cluster-store health
+  //
+  // retire-orphan-platform-state 4.3: this used to hardcode `status: "healthy"`,
+  // so a cluster store that could not be read (wrong DB file / empty store /
+  // reader that degraded to a snapshot) still answered healthy with zeros. The
+  // verdict now comes from healthSnapshot(): unreadable source ⇒ `degraded` +
+  // the reason, and `clusters: null` instead of a fabricated 0.
   app.get("/api/monitoring/health", (_req, res) => {
     try {
-      res.json({
-        status: "healthy",
-        timestamp: Date.now(),
+      const body = healthSnapshot({
+        readClusters: () => ({ total: clusterDb.count(), active: clusterDb.countActive() }),
         uptime: process.uptime(),
         memory: {
           used: Math.round((process.memoryUsage().heapUsed / 1024 / 1024) * 100) / 100 + "MB",
           total: Math.round((process.memoryUsage().heapTotal / 1024 / 1024) * 100) / 100 + "MB",
         },
-        clusters: {
-          total: clusterDb.count(),
-          active: clusterDb.countActive(),
-        },
       });
+      if (body.degraded) console.error("[monitoring] health degraded:", body.degraded.join("; "));
+      res.json(body);
     } catch (err) {
       console.error("[cluster] handler error:", err);
       if (!res.headersSent) res.status(500).json({ error: err.message || "internal error" });

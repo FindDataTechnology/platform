@@ -119,3 +119,122 @@ test("凭据 ref 名与连接条目 id 是两套命名，doorOfRef 负责对齐"
   assert.equal(doorOfRef(""), null);
   assert.equal(doorOfRef(null), null);
 });
+
+// ── manifest 那半（5.3 的接线）：`lines` / `unreadableManifests` 的形状 ─────
+//
+// 为什么这组要单独钉：4.2 的前端（`web/src/components/settings/CredentialDoors.tsx`）
+// 现在逐字段读 `doors.lines.customerKey[].{line, effective, tracks[].accepts}`
+// 与 `doors.unreadableManifests`，而这两处**服务端是现算的**。形状一变，前端不会
+// 报错——它会安静地少显示一行，看起来跟"这条线本来就没声明"完全同形。所以字段名
+// 本身就是契约，必须有断言盯着。
+//
+// 夹具走真实管线（写文件 → loadManifests → groupLinesByDoor），不手搓中间形状：
+// 手搓只能证明"我按自己想的形状能算"，证不到生产那条路。
+
+const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import("node:fs");
+const { tmpdir } = await import("node:os");
+const nodePath = await import("node:path");
+const { loadManifests, groupLinesByDoor } = await import("../server/lib/line-tracks.js");
+
+/** 两条真清单 + 一份坏清单（渲染成 ConfigMap 那种 `<line>/line-manifest.json` 形状）。 */
+function manifestFixture() {
+  const root = mkdtempSync(nodePath.join(tmpdir(), "lm-doors-"));
+  const write = (dir, doc) => {
+    mkdirSync(nodePath.join(root, dir), { recursive: true });
+    writeFileSync(nodePath.join(root, dir, "line-manifest.json"), JSON.stringify(doc));
+  };
+  // alpha：自有轨生效（可独立用），客户钥匙轨**声明了但没生效**。
+  write("alpha", {
+    line: "alpha",
+    auth_tracks: [
+      { kind: "line-native", name: "alpha-pat", accepts: "line-native-key", fallback: true, enforced: true },
+      { kind: "customer-key", name: "ciyuan-sk", accepts: "ciyuan-sk", fallback: false, enforced: false, migration_task: "chg#1" },
+    ],
+    identity: { jit_policy: "off" },
+  });
+  // beta：客户钥匙轨生效，但**没有回退轨** ⇒ 不能独立使用；且声明了代做。
+  write("beta", {
+    line: "beta",
+    auth_tracks: [
+      { kind: "customer-key", accepts: "ciyuan-sk", fallback: false, enforced: true },
+      { kind: "member-assertion", accepts: "platform-assertion", fallback: false, enforced: true },
+    ],
+    identity: { jit_policy: "consent" },
+  });
+  // 坏 JSON：文件在、解析不了 ⇒ 必须进 unreadable，而不是静默当作"没这条线"。
+  mkdirSync(nodePath.join(root, "broken"), { recursive: true });
+  writeFileSync(nodePath.join(root, "broken", "line-manifest.json"), "{ not json");
+  return root;
+}
+
+const fromDir = (root) => {
+  const m = loadManifests(root);
+  return { ...m, ...groupLinesByDoor(m.lines) };
+};
+
+test("有清单时 lines.source=manifest，且 customerKey 带齐界面读的字段", () => {
+  const root = manifestFixture();
+  try {
+    const g = groupDoors(asItems(LIVE_IDS), FEDERATED_LINES, fromDir(root));
+    assert.equal(g.lines.source, "manifest");
+
+    const alpha = g.lines.customerKey.find((l) => l.line === "alpha");
+    const beta = g.lines.customerKey.find((l) => l.line === "beta");
+    assert.ok(alpha && beta, "两条线都声明了客户钥匙轨");
+    assert.equal(alpha.effective, false, "enforced:false = 已声明未生效，不许当可用");
+    assert.equal(beta.effective, true);
+    // 界面逐字段读这几个名字；改名会让它安静地少显示一行。
+    assert.deepEqual(Object.keys(alpha.tracks[0]).sort(), [
+      "accepts",
+      "enforced",
+      "fallback",
+      "migrationTask",
+      "name",
+    ]);
+    assert.equal(alpha.tracks[0].accepts, "ciyuan-sk");
+    assert.equal(alpha.tracks[0].migrationTask, "chg#1");
+    // 只有回退轨生效的线才算"能独立用"；beta 声明了客户钥匙却没有回退轨。
+    assert.deepEqual(g.lines.notStandalone, ["beta"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("门 A 由清单表态：jit_policy 非 off 且轨生效才算开", () => {
+  const root = manifestFixture();
+  try {
+    const g = groupDoors(asItems(LIVE_IDS), FEDERATED_LINES, fromDir(root));
+    assert.equal(g.memberAssertion.declared, true);
+    assert.equal(g.memberAssertion.enabled, true, "beta 的 jit_policy=consent 且轨生效");
+    const beta = g.memberAssertion.lines.find((l) => l.line === "beta");
+    assert.equal(beta.enabled, true);
+    assert.equal(beta.jitPolicy, "consent");
+    assert.equal(
+      g.memberAssertion.lines.some((l) => l.line === "alpha"),
+      false,
+      "jit_policy=off 且无代做轨的线不该出现在门 A 里",
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("坏清单进 unreadableManifests 并被透出（不许静默当作没有这条线）", () => {
+  const root = manifestFixture();
+  try {
+    const g = groupDoors(asItems(LIVE_IDS), FEDERATED_LINES, fromDir(root));
+    assert.deepEqual(g.unreadableManifests, [{ dir: "broken", reason: "unreadable" }]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("没有清单目录 ⇒ federated-config，且三个数组为空（旧部署不炸）", () => {
+  const empty = { lines: new Map(), ...groupLinesByDoor(new Map()), unreadable: [] };
+  const g = groupDoors(asItems(LIVE_IDS), FEDERATED_LINES, empty);
+  assert.equal(g.lines.source, "federated-config");
+  assert.deepEqual(g.lines.customerKey, []);
+  assert.deepEqual(g.lines.ownTracks, []);
+  assert.deepEqual(g.lines.notStandalone, []);
+  assert.deepEqual(g.unreadableManifests, []);
+});

@@ -1314,8 +1314,11 @@
           "unknown": "unreadable",
           "stale": "expired"
         },
+        "unreadableManifests": "{{count}} line manifest(s) could not be read — the platform behaves as if those lines do not exist; check the mount.",
         "customerKey": {
           "title": "Customer key",
+          "declared": "Lines that declared they accept the customer key: {{lines}}",
+          "pending": "declared, not enforced yet",
           "subtitle": "One 词元 key, billed to the customer, shared by every line that consumes it."
         },
         "memberAssertion": {
