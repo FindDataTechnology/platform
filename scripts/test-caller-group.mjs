@@ -122,3 +122,30 @@ test("marketAdminFetch serializes object bodies as JSON with the bearer", async 
   await f("/x", { method: "POST", body: "raw" });
   assert.equal(seen[1].init.body, "raw");
 });
+
+// 上面那条注入 fetchImpl，因此它验的是「调用方给的 fetch 收到什么」——默认分支从没被走过。
+// 生产唯一调用点（server/routes/registry.js 的 C-lite 分支）不传 fetchImpl，所以必须单测
+// 默认分支：否则 `base + base + path` 这种缺陷在单测里天然不可见，只在线上报
+// `Failed to parse URL from http://…:4599http://…:4599/api/iam/user-groups`。
+test("marketAdminFetch 默认分支只拼一次 base（不注入 fetchImpl）", async () => {
+  const seen = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    seen.push({ url, init });
+    return new Response("{}", { status: 200 });
+  };
+  try {
+    const f = marketAdminFetch({ registryUrl: "https://registry.example.test/", token: "svc-token" });
+    await f("/api/iam/user-groups/u1", { method: "GET" });
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].url, "https://registry.example.test/api/iam/user-groups/u1");
+  // 显式断言「没有第二个 base」：只比等号时，写成 base+base 的缺陷会给出明显更长的串，
+  // 但若有人把 registryUrl 也变成相对量，等号仍会过——这条把重复本身点出来。
+  assert.ok(
+    !seen[0].url.includes("registry.example.test" + "https://"),
+    `base 被拼了两次: ${seen[0].url}`,
+  );
+});

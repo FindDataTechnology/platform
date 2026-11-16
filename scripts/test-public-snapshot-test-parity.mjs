@@ -233,6 +233,84 @@ test("CI 安装步骤读的 lockfile 不许被快照排除", { skip: SKIP_NO_BUI
   );
 });
 
+// ── 同族第三处声明：workflow 里的 `cache-dependency-path`（2026-11-16 补）────────
+//
+// `app-build.yml` / `app-e2e.yml` / `miniapp-ci.yml` 都随快照发布，它们用
+// `actions/setup-node` 的 `cache-dependency-path` 指定 lockfile。路径解不出时 setup-node
+// 直接失败（"Some specified paths were not resolved"），那种红看起来像「缓存坏了」，
+// 而真正的原因是排除清单动了。glob（`**/package-lock.json`）不算——解不出具体文件。
+const WORKFLOW_DIR = path.join(ROOT, ".github", "workflows");
+
+function cachePathDeclarations(yamlText) {
+  const out = [];
+  const lines = yamlText.split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const m = /^(\s*)cache-dependency-path:\s*(.*)$/.exec(lines[i]);
+    if (!m) continue;
+    const inline = m[2].trim();
+    if (inline && inline !== "|" && inline !== ">") {
+      out.push(...inline.split(",").map((s) => s.trim().replace(/^["']|["']$/g, "")));
+      continue;
+    }
+    // 块标量（`|` / `>`）：后续比本行更深缩进的行才是值
+    for (let j = i + 1; j < lines.length; j++) {
+      const raw = lines[j];
+      if (!raw.trim()) continue;
+      if (raw.search(/\S/) <= m[1].length) break;
+      out.push(raw.trim().replace(/^["']|["']$/g, ""));
+    }
+  }
+  return out.filter((p) => p && !p.includes("*"));
+}
+
+function cachePathViolations(yamlText, isExcl) {
+  return cachePathDeclarations(yamlText).filter((p) => isExcl(p));
+}
+
+test("cache 路径判据自证：内联 / 块标量 / glob 三态", () => {
+  const yml = [
+    "          cache-dependency-path: miniapp/package-lock.json",
+    "          cache-dependency-path: |",
+    "            app/package-lock.json",
+    "            package-lock.json",
+    "          cache-dependency-path: '**/package-lock.json'",
+    "      - name: next step",
+  ].join("\n");
+  assert.deepEqual(
+    cachePathDeclarations(yml),
+    ["miniapp/package-lock.json", "app/package-lock.json", "package-lock.json"],
+    "块标量要逐行取、glob 要丢掉",
+  );
+  assert.deepEqual(
+    cachePathViolations(yml, (rel) => rel.startsWith("app/")),
+    ["app/package-lock.json"],
+    "只报真的被排除的那一条",
+  );
+  assert.deepEqual(cachePathViolations(yml, () => false), [], "什么都不排除却报红 ⇒ 会常年红");
+});
+
+test("随快照发布的 workflow 里，cache 路径不许被排除", { skip: SKIP_NO_BUILDER }, () => {
+  const files = readdirSync(WORKFLOW_DIR).filter((f) => /\.ya?ml$/.test(f)).sort();
+  assert.ok(files.length >= 10, `只扫到 ${files.length} 个 workflow —— 判不出`);
+
+  const shipped = files.filter((f) => !isExcluded(`.github/workflows/${f}`));
+  assert.ok(shipped.length >= 3, `随快照发布的 workflow 只剩 ${shipped.length} 个 —— 判不出`);
+
+  const bad = [];
+  let declared = 0;
+  for (const f of shipped) {
+    const rel = `.github/workflows/${f}`;
+    const decls = cachePathDeclarations(readFileSync(path.join(WORKFLOW_DIR, f), "utf8"));
+    declared += decls.length;
+    for (const p of decls) {
+      if (isExcluded(p)) bad.push(`${rel} → ${p}（被快照排除）`);
+      else if (!existsSync(path.join(ROOT, p))) bad.push(`${rel} → ${p}（本树里不存在）`);
+    }
+  }
+  assert.ok(declared >= 3, `只解析到 ${declared} 条 cache 路径声明 —— 判不出，不是通过`);
+  assert.deepEqual(bad, [], `这些 cache 路径活不过快照（镜像仓 setup-node 会红）：\n  ${bad.join("\n  ")}`);
+});
+
 test("快照排除清单与测试读路径不冲突（镜像仓 CI 不得因排除而红）", { skip: SKIP_NO_BUILDER }, () => {
   const files = readdirSync(HERE).filter((f) => f.startsWith("test-") && f.endsWith(".mjs")).sort();
   assert.ok(files.length >= 100, `只扫到 ${files.length} 个测试文件 —— 判不出`);
