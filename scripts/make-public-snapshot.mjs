@@ -328,6 +328,15 @@ const EXCLUDE_PATHS = new Set([
   ".github/workflows/release.yml",
   "electron/updater-core.js",
   "scripts/desktop-lane-sync.sh",
+  // public-mirror pusher (2026-11-16): git author fallback carries a personal
+  // name + email; pure private→public ops plumbing a public reader cannot run.
+  "scripts/push-public-mirror.sh",
+  // Platform-state diagnostics (2026-11-17 scan hit): its header cites an
+  // internal runbook chapter by name (DEPLOY.md, which is excluded above).
+  "scripts/diagnose-platform-state.mjs",
+  // progress-feed runner (2026-11-16 lineage merge): its incident comment
+  // quotes a live tailnet IP:port from a production outage log.
+  "scripts/progress-feed-run.sh",
   // desktop lane check (2026-11-07 scan hit, harden-desktop-lane-relay): same
   // internal topology — tailnet RustFS + hkccr docker-login line; same class.
   "scripts/desktop-lane-check.sh",

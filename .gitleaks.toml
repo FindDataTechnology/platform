@@ -20,6 +20,13 @@ useDefault = true
     # in a node:test stub (siblings "lane-static-token" / "standby-key-1" against
     # https://ciyuan.unit.test); the sk- prefix trips generic-api-key.
     '''scripts/test-search-relay-lane\.mjs''',
+    # Credential-vault parity fixtures: oct_/cw_-prefixed dummy tokens against
+    # a node:test stub (parity@example.com) — they name vault ROWS, not secrets.
+    '''scripts/test-credential-vault-parity\.mjs''',
+    # Degrade-composition fixture: the sk- prefix is a BUSINESS requirement here
+    # (the test asserts the token is stored and re-injected verbatim into an
+    # Authorization header), so the shape cannot be renamed away. Dummy value.
+    '''scripts/test-platform-degrade-composition\.mjs''',
     # Steward custody test material (add-cell-lifecycle): the base64 constant
     # decodes to "private-key-material-for-tests" — a fixture, never a key.
     '''scripts/smoke-steward-resident\.mjs''',
