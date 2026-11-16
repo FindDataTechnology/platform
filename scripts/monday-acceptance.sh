@@ -53,9 +53,21 @@ done
 # CST). A roll inside that window is the one fact that makes "no history" mean
 # "the process never got there" instead of "the run failed".
 echo "── 第一屏：进程起点 ──────────────────────────────────────────"
-POD="$(timeout 60 kubectl -n fd-prod get pods --no-headers 2>/dev/null | awk '/^platform-[a-z0-9]+-[a-z0-9]+/{print $1}' | head -1)"
+# Interval expressions `{6,12}` are NOT supported by macOS's BWK awk — the
+# pattern then matches nothing and the gate reports "找不到 pod", which is a
+# measurement failure wearing the shape of a finding. Keep the regex in grep -E.
+POD="$(timeout 60 kubectl -n fd-prod get pods --no-headers 2>/dev/null \
+  | awk '$3=="Running"{print $1}' \
+  | grep -E '^platform-[a-z0-9]{6,12}-[a-z0-9]{4,6}$' | head -1)"
 if [ -z "$POD" ]; then
-  echo "  ✗ 判不出：fd-prod 里找不到 platform pod（kubectl 上下文或命名空间不对）"
+  echo "  ✗ 判不出：fd-prod 里找不到 Running 的 platform 部署 pod"
+  echo "     （严格形状：platform-<rs-hash>-<pod-hash>；CronJob 的 platform-<name>-<epoch>-<rand> 不算）"
+  echo "VERDICT hit=0 warn=0 undet=1"
+  exit 2
+fi
+# the pod can be Running while the container we need is gone/restarting
+if ! timeout 60 kubectl -n fd-prod get pod "$POD" -o jsonpath='{.spec.containers[*].name}' 2>/dev/null | grep -qw platform; then
+  echo "  ✗ 判不出：pod $POD 里没有 platform 容器（容器名变了？）"
   echo "VERDICT hit=0 warn=0 undet=1"
   exit 2
 fi
@@ -102,9 +114,19 @@ ENVS="FD_ACC_POD_START='${START:-}' "
 [ -n "$NOW_ARG" ] && ENVS="${ENVS}FD_ACC_NOW='$NOW_ARG' "
 [ -n "$FLEET_ARG" ] && ENVS="${ENVS}FD_ACC_FLEET='$FLEET_ARG' "
 SCAN_RC=0
-timeout 180 kubectl -n fd-prod exec -i "$POD" -c platform -- \
+SCAN_OUT="$(timeout 180 kubectl -n fd-prod exec -i "$POD" -c platform -- \
   sh -c "cat > /tmp/fd-acc-scan.cjs && ${ENVS}node /tmp/fd-acc-scan.cjs --scan; rc=\$?; rm -f /tmp/fd-acc-scan.cjs; exit \$rc" \
-  < "$SCAN" || SCAN_RC=$?
+  < "$SCAN" 2>&1)" || SCAN_RC=$?
+echo "$SCAN_OUT"
+# The scan always ends with a VERDICT line. Its absence means the read never
+# happened — that is 判不出 (2), and must never be reported as 命中 (1): a
+# transport error must not wear the shape of a mechanism conclusion.
+if ! printf '%s' "$SCAN_OUT" | grep -q '^VERDICT hit='; then
+  echo
+  echo "  ✗ 判不出：扫描没有产出 VERDICT 行（kubectl rc=$SCAN_RC）——这是读不到，不是「全部正常」，也不是「有命中」"
+  echo "VERDICT hit=0 warn=0 undet=1"
+  exit 2
+fi
 
 echo
 case "$SCAN_RC" in
