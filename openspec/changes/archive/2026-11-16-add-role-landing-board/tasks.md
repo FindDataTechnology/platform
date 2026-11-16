@@ -65,4 +65,14 @@ legal +ADMIN → /chat           ← 管理员豁免生效 ✓
 
 证据强度高于「某人登录截个图」：跑的是线上那份产物本身。前端凭据闸的 `/boards/` 与 `/apps` 回落串亦确认在 bundle 内（`index-BFFbLHM-.js`）。
 
-仍然未做的一件：**没人用真实浏览器以 legal 身份登录并眼见首屏**——那需要写一个生产账号的角色，属需你授权的动作。其逻辑分支已由线上产物 + 29 项专用单测双重覆盖。
+**真机闭环（2026-11-16，`lex-trial@findmail.com`，非 admin）**：经产品自己的问卷（设置→重新选择领域→法律人员→为我配置好）把角色置为 `legal` 后实测：
+
+| 观测 | 结果 |
+|---|---|
+| `/api/auth/me` roles.primary | `legal`（问卷写入链路通） |
+| `/api/config` resolvedLayout.landing | `/boards/lex` ✓ 角色落点解析生效 |
+| resolvedLayout.nav | 收窄为 6 项（`simple`）✓ 角色层生效 |
+| 实际首屏 | **`/apps`** ✓ 凭据闸生效——`line-lex` 为 `disconnected` |
+| 直接打开 `/boards/lex` | 正常渲染，诚实显示「尚未连接 · 去连接」 |
+
+`/apps` 不是回退失败，正是 spec 写明的那条：送用户去未连接卡之前，先送到「去连接」所在的页面。四条分支（recipe 解析 / 角色层收窄 / 凭据闸 / 看板可用）至此全部真机眼见。

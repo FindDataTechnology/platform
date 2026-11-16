@@ -1771,8 +1771,12 @@ ctx.recordFleetTurnEvent = (job, outcome, meta) => {
     // `GET /:id/context-pressure` 读的都是这一份。与 task history 行的 `contextUsage`
     // 由**同一个函数**（`engine.sessionPressure`）算出，两处读数因此永远对得上；
     // 什么都没报的回合不写（诚实缺席，不补 0）。
+    // 分母与 task history 行**同一个来源**（运行时上报的窗口，缺了才退回常量）：
+    // 两处各解一次就会出现「读面按 1M 报、历史行按 128k 报」这种无人能判的分歧。
+    const reportedWindow = engine.reportedContextWindow?.(outcome) ?? null;
     const contextUsage = engine.sessionPressure?.(outcome?.usage, {
       promptTokens: engine.promptHighWater?.(outcome) ?? null,
+      ...(reportedWindow != null ? { window: reportedWindow } : {}),
     }) ?? null;
     const detailFacts = {
       ...(attributionFact ? { attribution: attributionFact } : {}),
