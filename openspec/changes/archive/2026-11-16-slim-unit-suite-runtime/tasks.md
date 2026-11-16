@@ -129,7 +129,10 @@
           roster」——一句看起来像产品坏了的红。外围注入 `DSH_INIT_TIMEOUT_MS=240000`
           后名册立刻到达、测试推进到最后一条断言，成因就此坐实。已把预算钉进夹具
           （握手 120s、两处轮询 60s/30s → 120s，**断言一条没改**），`f65a30c03`，
-          实跑 pass 1 / fail 0。产品侧「缺省 30s 低于实测冷启」是平台待议事实，别的线。
+          实跑 pass 1 / fail 0。产品侧「缺省 30s 低于实测冷启」**不是静默故障**：
+          `RequestTimeoutError` 被判 transient（`server/runtime-boot.js:37`），有界重试阶梯
+          （max 6、10s 指数、上限 300s）会把它兜回来——所以这是「慢机要多等一会儿」，
+          不是「冷 cell 必死」。
         - `test-cell-containment` ⇒ 单跑仍红，而**改前那份 16s 通过**——这条是收编引入的
           真缺陷：新加的就绪门等 `/api/ready` 的 200，而 200 要求 `ctx.ready.dsh`
           （`server/routes/misc.js:399`），这份夹具却**故意不给 provider**
@@ -138,7 +141,15 @@
           `503+queue.degraded`，后两者是端点自己文档化的 settled 形状），并把失败信息
           补成「最后三次探针的 status + 正文前 160 字」——这次失败时子进程日志是空的，
           「从没落定」与「探针自己坏了（端口/头/fetch 抛错）」在输出上完全同形。
-          `aaa635e8f`，连跑两次均绿（各 709 B）。
+          `aaa635e8f`；落定窗口 60s→180s（冷启 ~34s + 重试阶梯会把落定点推过一分钟）
+          `9f9bd3eae`。**两条分支都实跑过，不留「没被行使的判据」**：ready 档默认环境
+          连跑两次 RC=0；degraded 档用 `DSH_INIT_TIMEOUT_MS=3000 DSH_BOOT_RETRY_MAX=0`
+          造出「server 活着、agent 起不来」，打出 `[note] boot settled DEGRADED …:
+          initialize timed out after 30000ms` 后 `✓ containment: all writes landed
+          under the cell's data roots`。顺带实测：`DSH_INIT_TIMEOUT_MS` 在 `server/`
+          里没人读（`grep -rhoE "DSH_[A-Z_]+" server/` 没有它），那次设 3000 并没缩短
+          握手，探针看到的 `503 {ready:false,dshInitError:null}` 是「init 仍在途」——
+          `server.js:1391` 在调度重试**之前**就写 `dshInitError`，null 只能是还没失败。
       - **一条读法**：同一批 `FAIL` 里「负载假象」「我自己引入的」「早就存在的环境红」
         三种混在一起，只有 A/B（拿改前那份在同一负载下跑）能分开；而「改前也红」不等于
         无事——它可能是今天才暴露的环境红（bindings），也可能是真缺陷（containment 那道
