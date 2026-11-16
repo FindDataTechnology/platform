@@ -184,12 +184,17 @@
       当日实读：`mcp.json` **14 个 server、无 `bench-ops`**；活 dsh 的 `bench-proposal` 子进程
       **2/6**（参考面，同一形状的 server）⇒ 「加进 `mcp.json` 就等于人人都有」不成立、
       「只给一支」也没被证过，两条路都还差一次实测。因此 5.2 仍等 ①。
-      **2026-11-17 补：① 本身还差最前面一步——`bench-ops` 根本没进 MCP registry。**
+      **2026-11-17 补：① 本身还差最前面一步——登记面里还没有 `bench-ops`。**
       上面把 ① 写成「pack 发新版本」，读起来像只改一处；实测三处落点，缺第一处就无从声明：
-      · `docs/fleet-templates/staging/registry-allowtools.json`（22 个 server 的 allowTools 镜像）
+      · `docs/fleet-templates/staging/registry-allowtools.json`（22 个 server 的 allowTools **staging 镜像**）
         里 bench 侧**只有** `bench-proposal: [bench_proposal_submit]` —— **没有 `bench-ops` 这个 key**。
-        `registryName` 指一个不存在的登记，pack 侧写了也解析不出来（同 `pack-allowtools` 那族：
+        `registryName` 指一个解析不出来的登记，pack 侧写了也白写（同 `pack-allowtools` 那族：
         闸对 registry 里没有的 server 静默跳过）。
+        **口径收窄**：这份文件是 staging 镜像，server 目录的真源在平台 DB 侧——`fd-infra-deploy`
+        的 `mcp-registry/prod/` 只有 registry 服务本身的清单（`auth-server` / `registry` / `mcpgw` /
+        `mongodb` / `namespace` / `landing-config`），**连 `bench-proposal` 都不在其中** ⇒
+        「线上 registry 有没有 `bench-ops`」用仓内文件**判不了**，要读平台 registry（DB/接口）。
+        能证的是「staging 镜像没有」；不能证的是「线上没有」。
       · `docs/fleet-templates/staging/source-snapshot.json` 的 `YT87-2Axuu49I123zVYyhA` 当前 **version 9**，
         `ob-deployer` 声明 `{"registryName":"bench-proposal","allowTools":["bench_proposal_submit"]}`——
         这是给 `bench-ops` 加条目要照抄的形状；`teams/ontology-build.json` 只有 personas/skills，不含 mcp 引用。
