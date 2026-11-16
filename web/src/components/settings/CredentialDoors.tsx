@@ -185,6 +185,15 @@ export function CredentialDoors() {
   const memberCount = memberRows.length;
   const memberReady = memberRows.filter((l) => l.enabled).length;
 
+  // 门 K 的「声明面」：哪几条线在 manifest 里声明了接受客户钥匙，以及那份声明
+  // 是否已经生效。它与上面的连接条目不是一回事——条目是「要填的那把钥匙」，
+  // 这里说的是「填了之后哪些线真的认它」。少了这一行，`enforced:false` 的线
+  // （声明了但还没切过来）在界面上与「已经能用」完全同形，属假承诺。
+  const declaredCustomerKey = data?.doors.lines?.customerKey ?? [];
+  const unreadable = data?.doors.unreadableManifests ?? [];
+  const lineLabel = (line: string) =>
+    t(`settings.connections.doors.lineName.${line}`, { defaultValue: line });
+
   return (
     <Card
       data-testid="credential-doors"
@@ -202,59 +211,82 @@ export function CredentialDoors() {
           retryLabel={t("common.retry")}
         />
       ) : (
-        <div className="grid grid-cols-1 gap-x-6 gap-y-5 min-[1100px]:grid-cols-3">
-          <DoorBlock
-            title={t("settings.connections.doors.customerKey.title")}
-            subtitle={t("settings.connections.doors.customerKey.subtitle")}
-            count={idsOf("customer-key").length}
-            ready={readyIn(idsOf("customer-key"))}
-          >
-            {idsOf("customer-key").map((id) => row(id))}
-          </DoorBlock>
+        <>
+          {unreadable.length > 0 ? (
+            <div
+              data-testid="credential-doors-unreadable"
+              className="mb-4 flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive"
+            >
+              <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>{t("settings.connections.doors.unreadableManifests", { count: unreadable.length })}</span>
+            </div>
+          ) : null}
+          <div className="grid grid-cols-1 gap-x-6 gap-y-5 min-[1100px]:grid-cols-3">
+            <DoorBlock
+              title={t("settings.connections.doors.customerKey.title")}
+              subtitle={t("settings.connections.doors.customerKey.subtitle")}
+              count={idsOf("customer-key").length}
+              ready={readyIn(idsOf("customer-key"))}
+            >
+              {idsOf("customer-key").map((id) => row(id))}
+              {declaredCustomerKey.length > 0 ? (
+                <li
+                  data-testid="credential-doors-customer-key-declared"
+                  className="border-t border-border/60 px-1 pt-2 text-xs leading-relaxed text-muted-foreground"
+                >
+                  {t("settings.connections.doors.customerKey.declared", {
+                    lines: declaredCustomerKey
+                      .map((l) => (l.effective ? lineLabel(l.line) : `${lineLabel(l.line)}（${t("settings.connections.doors.customerKey.pending")}）`))
+                      .join("、"),
+                  })}
+                </li>
+              ) : null}
+            </DoorBlock>
 
-          <DoorBlock
-            title={t("settings.connections.doors.memberAssertion.title")}
-            subtitle={
-              member?.enabled
-                ? t("settings.connections.doors.memberAssertion.subtitle")
-                : t("settings.connections.doors.memberAssertion.offSubtitle")
-            }
-            count={memberCount}
-            ready={memberReady}
-            muted={!member?.enabled}
-          >
-            {memberCount === 0 ? (
-              <li className="flex items-start gap-2 py-2 text-xs text-muted-foreground">
-                <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>{t("settings.connections.doors.memberAssertion.empty")}</span>
-              </li>
-            ) : (
-              memberRows.map((l) => (
-                <DoorRow
-                  key={l.line}
-                  name={t(`settings.connections.doors.lineName.${l.line}`, { defaultValue: l.line })}
-                  detail={
-                    l.ownTrack
-                      ? t("settings.connections.doors.ownTrack", { track: l.ownTrack })
-                      : t("settings.connections.doors.noOwnTrack")
-                  }
-                  state={l.enabled ? "connected" : "missing"}
-                  panel={`line-${l.line}`}
-                  disabled={!l.enabled}
-                />
-              ))
-            )}
-          </DoorBlock>
+            <DoorBlock
+              title={t("settings.connections.doors.memberAssertion.title")}
+              subtitle={
+                member?.enabled
+                  ? t("settings.connections.doors.memberAssertion.subtitle")
+                  : t("settings.connections.doors.memberAssertion.offSubtitle")
+              }
+              count={memberCount}
+              ready={memberReady}
+              muted={!member?.enabled}
+            >
+              {memberCount === 0 ? (
+                <li className="flex items-start gap-2 py-2 text-xs text-muted-foreground">
+                  <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>{t("settings.connections.doors.memberAssertion.empty")}</span>
+                </li>
+              ) : (
+                memberRows.map((l) => (
+                  <DoorRow
+                    key={l.line}
+                    name={t(`settings.connections.doors.lineName.${l.line}`, { defaultValue: l.line })}
+                    detail={
+                      l.ownTrack
+                        ? t("settings.connections.doors.ownTrack", { track: l.ownTrack })
+                        : t("settings.connections.doors.noOwnTrack")
+                    }
+                    state={l.enabled ? "connected" : "missing"}
+                    panel={`line-${l.line}`}
+                    disabled={!l.enabled}
+                  />
+                ))
+              )}
+            </DoorBlock>
 
-          <DoorBlock
-            title={t("settings.connections.doors.thirdParty.title")}
-            subtitle={t("settings.connections.doors.thirdParty.subtitle")}
-            count={idsOf("third-party").length}
-            ready={readyIn(idsOf("third-party"))}
-          >
-            {idsOf("third-party").map((id) => row(id))}
-          </DoorBlock>
-        </div>
+            <DoorBlock
+              title={t("settings.connections.doors.thirdParty.title")}
+              subtitle={t("settings.connections.doors.thirdParty.subtitle")}
+              count={idsOf("third-party").length}
+              ready={readyIn(idsOf("third-party"))}
+            >
+              {idsOf("third-party").map((id) => row(id))}
+            </DoorBlock>
+          </div>
+        </>
       )}
 
       <div className="mt-4 flex items-center justify-between gap-3 border-t border-border/60 pt-3">

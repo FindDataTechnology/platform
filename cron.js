@@ -77,7 +77,10 @@ async function initCron({ broadcast, runJobTurn, isBusy, workerStats, renderFlee
         const missed = countMissedOccurrences(j);
         if (missed > 0) {
           void engine.saveTasks();
-          if (withinToleranceWindow(j)) catchUp.push(j.id);
+          // 记下「这一轮替几个周期代跑」：跨多个周期时这里只 push **一次**（不是每周期
+          // 各一次），`missed` 就是被跳过的那几个周期的数量，随入队一起带给引擎落到
+          // 该轮的 history 详情里（coalesce-catchup-with-fresh-fire 1.3）。
+          if (withinToleranceWindow(j)) catchUp.push({ id: j.id, missed });
           else alertMissedBeats(j, missed);
         }
       }
@@ -104,12 +107,14 @@ async function initCron({ broadcast, runJobTurn, isBusy, workerStats, renderFlee
   // seam): pre-writing promptOverride lost the prefix whenever the injection
   // replaced the prompt wholesale, and lost the context whenever the repair
   // queue raced ahead. `catchUpPending` is the marker the seam reads.
-  for (const id of catchUp) {
+  for (const { id, missed } of catchUp) {
     const t = engine.getRecord(id);
     if (!t) continue;
-    t.catchUpPending = true;
     console.log(`[cron] Task ${id} catch-up run enqueued (downtime gap, still inside the tolerance window)`);
-    void fireTask(id);
+    // 意图随入队一起传下去，**不再**先置 `t.catchUpPending`：marker 先置上的话，引擎
+    // 就分不出「队列里原本那一轮」是补跑还是新鲜（它读到的 marker 已经是本次刚设的），
+    // 合并方向那条判据随之失效。引擎在真正建出这一轮时按 `opts.catchUp` 置 marker。
+    void fireTask(id, { catchUp: true, missed });
   }
   engine.drainRepairQueue();
 }
@@ -286,8 +291,7 @@ function decideMakeupBeat({ fleetId, memberId, now = Date.now() }) {
   if (!withinToleranceWindow(task)) return "outside-tolerance";
   const nextAt = task.nextRun ? Date.parse(task.nextRun) : NaN;
   if (Number.isFinite(nextAt) && nextAt - now <= makeupSupersedeMs()) return "superseded";
-  task.catchUpPending = true;
-  void fireTask(task.id);
+  void fireTask(task.id, { catchUp: true });
   return "makeup";
 }
 
@@ -515,10 +519,10 @@ async function composeFleetPrompt(task) {
 // One trigger of an armed task. Prompt shaping (fleet context, catch-up prefix)
 // no longer happens here — it happens in the engine's pre-turn seam, which this
 // module implements above — so every enqueue path gets it.
-async function fireTask(id) {
+async function fireTask(id, opts = {}) {
   const task = engine.getRecord(id);
   if (!task) return;
-  engine.enqueueExecution(id);
+  engine.enqueueExecution(id, opts);
 }
 
 // Arm the live timer on the engine's shared record (in place — the record IS
