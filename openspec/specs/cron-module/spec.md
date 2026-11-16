@@ -538,6 +538,139 @@ A task that is paused SHALL NOT be flagged by this check: not running is the own
 - **WHEN** a recurring task with an unresolvable timezone is paused and the runtime boots
 - **THEN** the task SHALL keep its paused state and SHALL NOT be marked as an error
 
+### Requirement: 工具形状的 preset 在两个绑定入口都被拒
+
+`cron.js` SHALL 在 `tool` 未给出时拒绝形如 `server::tool` 的 `preset`（字符串含 `::`），并 SHALL 对**创建**（`addJob`）与**改绑**（`updateJob`）两个入口施加同一份判据；SHALL NOT 把它静默归成 `persona` 目标。
+
+- 两份判据 SHALL 是同一段代码（一个函数、两处调用），SHALL NOT 各写一份——创建面校死而编辑面绕过，正是这一族缺陷的常态。
+- 判据 SHALL 只依赖 `::` 这一条硬事实：运行期 roster 的 persona id 只允许 `[a-z0-9-]`，`::` 在 persona id 里不是合法字符，因此不会误伤真实岗位（含点号形式的用户预设 id）。
+- 拒绝 SHALL 发生在绑定那一刻，SHALL NOT 留到执行期（执行期只有一条 `Unknown agent preset: <id>`，与「这个岗位被停用了」逐字同形，读不出真因）。
+- 错误文案 SHALL 点名该值并给出修法：工具引用要传 `tool` 而不是 `preset`，`prompt` 是工具的 JSON 参数。
+- `tool` 已给出的路径 SHALL 保持现状：`targetType` 为 `tool`，`prompt` 必须是 JSON 对象；集群岗（`clusterId`）与 a2a（`agent`）SHALL NOT 受本判据影响。
+- 一条已被拒绝的改绑 SHALL NOT 改动既有记录（判据在写入前生效）。
+
+#### Scenario: 创建时 preset 写成工具引用且没带 tool
+
+- **WHEN** 调用方以 `preset: "websearch::web_search"` 创建作业，且未给出 `tool`
+- **THEN** 创建请求以结构化错误被拒
+- **AND** 错误文案点名 `websearch::web_search` 并说明「工具引用应传 `tool`，`prompt` 是它的 JSON 参数」
+- **AND** 平台不创建任何作业
+
+#### Scenario: 改绑时把健康作业改成工具形状
+
+- **WHEN** 对一条既有的 persona 作业调用 `updateJob`，只传 `preset: "websearch::web_search"`（不带 `tool`）
+- **THEN** 改绑被拒，错误与创建面同形
+- **AND** 既有记录保持原样（`preset` 与 `targetType` 都不变）
+- **AND** 正确的改绑写法（传 `tool` 与 JSON `prompt`）照常生效，`targetType` 变为 `tool`
+
+#### Scenario: 普通 id 与非 persona 目标不被误伤
+
+- **WHEN** 调用方用 `preset: "policy-brief"` 或点号形式的 `user.preset-7`，或用 `agent` / `clusterId` 绑定
+- **THEN** 与今天行为逐字相同，不新增任何拒绝
+
+### Requirement: 预算到期前的软停与补交报数
+
+舰队回合 SHALL 在有效预算的一个比例处软停，把剩余预算让给收尾车道，而不是烧满整段预算后空手失败。
+
+- 软停点 SHALL 为 `有效预算 × 软停比率`，比率默认 **0.8**，可由岗位 `cadence.softStopRatio` 覆盖（界内 [0.5, 0.95]，越界/非法取默认）。
+- 软停 SHALL 原生取消该回合（`session/cancel`，与压缩风暴早停同一通道），并以「预算软停」口径收口：该回合记 failed，detail SHALL 含 `budgetSoftStop: true`、`elapsedMs`、`steps`。
+- 收尾询问（salvage）的判据 SHALL 为「舰队回合 ∧ 未交报告（`reported !== true`）∧ 未被中断」，SHALL NOT 再以「上下文压力」为前置条件——软停型与压力型 SHALL 走同一车道。
+- 软停 SHALL 只作用于舰队回合：人类会话与无 fleetId 的普通定时任务 SHALL 保留完整预算。
+- 软停 SHALL 在串行链与 worker 池两条车道同等生效；任一车道缺少软停 SHALL 视为不满足本要求。
+- `FLEET_BUDGET_SOFT_STOP=0` SHALL 关闭软停；关闭后行为 SHALL 与变更前逐字节一致。
+- 有效预算的解析口径 SHALL 不变（`executionPolicy.timeoutMinutes` > `cadence.turnTimeoutMs` > 10 分钟，clamp [2,30] 分钟）；软停比率 SHALL NOT 引入新的预算来源。
+
+#### Scenario: 多步回合在软停点让出槽位并补交报数
+
+- **WHEN** 某舰队回合使用 10 分钟默认预算，已跑 10 步工具调用且仍无收口迹象，到达 480 秒
+- **THEN** 系统原生取消该回合，detail 含 `budgetSoftStop: true` 与 `steps: 10`
+- **AND** 随后向同一子会话追加一次收尾询问（只允许 `report_status`，独立预算）
+- **AND** 该轮结论仍为 failed，`detail.wrapUp` 记录是否补到内容
+
+#### Scenario: 已交报告的回合不补收尾
+
+- **WHEN** 软停发生时该回合已经调用过 `report_status`
+- **THEN** 不追加收尾询问
+
+#### Scenario: 人类会话与普通任务不软停
+
+- **WHEN** 一轮是用户与平台的对话，或不携带 fleetId 的普通定时任务
+- **THEN** 不设软停点，回合按完整预算执行
+
+#### Scenario: 软停可声明可关闭
+
+- **WHEN** 岗位声明 `cadence.softStopRatio = 0.6`，或部署设置 `FLEET_BUDGET_SOFT_STOP=0`
+- **THEN** 前者软停点变为预算的 60%；后者完全不软停，行为与变更前一致
+
+#### Scenario: 越界比率取默认
+
+- **WHEN** 岗位声明 `cadence.softStopRatio = 0.1`（低于下界 0.5）
+- **THEN** 软停比率取默认 0.8
+### Requirement: 轮换效果与累积人口必须能由一条只读读数复算
+
+系统 SHALL 提供一个只读读数（`scripts/cron-session-metrics.mjs`），一次给出**三项必须一起读**的量，
+使「轮换在防什么、它防的事有没有人口」这个问题不依赖任何人的一次性手工探针：
+
+1. **会话长度分布**——每个 session 的 cron 回合数（p50/p90/max 与分桶直方）；
+2. **会话内累积斜率**——`(末轮 - 首轮) / (轮数 - 1)` 的分位，SHALL 允许为负；
+3. **到线人口**——多轮会话里峰值达到轮换门槛与模型窗口的会话数。
+
+口径 SHALL 固定为：高水位取 `member_turn_events.usage_input_max`（每请求 prompt 高水位，
+与 `contextWindow` 可比的量），单步分量（`usage_input` / `usage_cached_input`）SHALL NOT 相加冒充
+prompt；时间一律按 `started_at`（epoch 毫秒整数）。
+
+读数 SHALL 点名数据覆盖（cell 数、可读行数、时间窗）与每一类跳过（无库 / 无表 / 无 store）；
+读不到任何数据时 SHALL 以「判不出」退出（非零），SHALL NOT 报 0 条或 0%。
+
+轮换归因 SHALL 按在役判定代码的**三条**路径分开计数（上一轮失败 / 上一轮溢出 / 阈值），
+并把事后数据解释不了的轮换**单列**；SHALL NOT 把它并进任何一档。
+
+该读数 SHALL NOT 给出红绿判定：它量的是人口与斜率，判定归具体 change 的解锁条件。
+
+#### Scenario: 三项一起给出，并点名覆盖与窗口
+
+- **WHEN** 对一个含多个 cell 的根目录运行读数
+- **THEN** 输出含会话长度分布、会话内累积斜率、到线人口三节
+- **AND** 同时点名 cell 总数、可读行数、时间窗起止，以及无库 / 无表 / 无 store 各多少
+
+#### Scenario: 读不到数据时判不出，不报 0
+
+- **WHEN** 根目录下没有任何可读的 `member_turn_events` 或 `jobs.json`
+- **THEN** 命令以非零退出并说明「判不出」及各类跳过计数
+- **AND** SHALL NOT 输出「0 个会话」「0 轮」这类会被读成「测过了、确实是空的」的读数
+
+#### Scenario: 到线人口的分母只算多轮会话
+
+- **WHEN** 统计峰值达到门槛的会话数
+- **THEN** 分母只包含回合数 ≥2 的会话
+- **AND** 单轮会话只进长度分布，SHALL NOT 进到线人口的分母（否则占比被稀释成「看起来没事」）
+
+#### Scenario: 累积斜率为负时如实报负
+
+- **WHEN** 某会话的末轮高水位低于首轮
+- **THEN** 该会话的斜率计入样本且为负值
+- **AND** SHALL NOT 抹成 0（抹零会让「不累积」看起来像「缓慢累积」，两者对轮换的结论相反）
+
+#### Scenario: 轮换归因三条路径分开、解释不了的单列
+
+- **WHEN** 归因一批带 `sessionRotated` 的执行行
+- **THEN** 计数分别落到「上一轮失败」「上一轮溢出」「阈值」「首行」四档
+- **AND** 上一轮成功而闸判不用换、却仍发生轮换的行 SHALL 计入「解释不了」并附样例 job 名，
+  而 SHALL NOT 被并进「上一轮失败」或「阈值」
+
+#### Scenario: 分母是执行行，不是任务数也不是全部历史行
+
+- **WHEN** 计算轮换率
+- **THEN** 分子分母都只数 `kind === "execution"` 的行
+- **AND** `missed` / `skipped` 行 SHALL NOT 参与（降载记账与跳过不是回合，没有轮换语义）
+
+#### Scenario: 不出红绿
+
+- **WHEN** 读数的任何一节出现「看起来不妙」的数字
+- **THEN** 命令仍以 0 退出并只打印事实
+- **AND** SHALL NOT 以退出码表达判断（该判断属于具体 change 的解锁条件，不属于这个读数）
+
+
 ### Requirement: 定时回合的历史行必须带出本轮的上下文占用与运行时窗口
 
 每个 cron 回合结束时，其历史行 SHALL 记录该回合出现过的**最大 prompt 占用**（`inputTokens +
@@ -558,12 +691,12 @@ SHALL NOT 以部署常量、`0` 或其它推算值顶替。
 #### Scenario: 成功回合也带出占用
 
 - **WHEN** 一个 cron 回合正常结束（成功），且该回合的 collector 既量到了 prompt 高水位、运行时也发出了 `request/context` 的窗口
-- **THEN** 其历史行同时含 `promptTokens` 与 `contextWindow`，读面可由两者算出比例
+- **THEN** 其历史行同时含 `promptTokens` 与 `promptWindow`，读面可由两者算出比例
 
 #### Scenario: 运行时没解析出窗口时省略，不拿常量顶替
 
 - **WHEN** 某回合的运行时始终没有发出带 `contextWindow` 的 `request/context`
-- **THEN** 该历史行不含 `contextWindow`（也不含由常量推算出的比例），读面显示「未知」而不是一个假的百分比
+- **THEN** 该历史行不含 `promptWindow`（也不含由常量推算出的比例），读面显示「未知」而不是一个假的百分比
 
 #### Scenario: 没有计量时不留 0
 
@@ -573,7 +706,7 @@ SHALL NOT 以部署常量、`0` 或其它推算值顶替。
 #### Scenario: 失败回合也带出占用
 
 - **WHEN** 某回合因上下文溢出被提前中止，两个数只出现在回合结果的 `detail` 里
-- **THEN** 其历史行仍带出 `promptTokens` 与 `contextWindow`——「死在 97%」正是最该留下证据的那一轮
+- **THEN** 其历史行仍带出 `promptTokens` 与 `promptWindow`——「死在 97%」正是最该留下证据的那一轮
 
 #### Scenario: 读面按任务显示占比
 

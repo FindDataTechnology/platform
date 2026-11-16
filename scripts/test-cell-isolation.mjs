@@ -21,6 +21,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import WebSocket from "ws";
 import { spawnTestServer } from "./lib/test-server.mjs";
+import { waitForHealthy } from "./lib/wait-for-health.mjs";
 
 if (!(await import("./lib/dsh-available.mjs")).dshRuntimeAvailable()) {
   console.warn("[skip] shared dsh install unavailable — dsh runtime integration skipped (see scripts/lib/dsh-available.mjs)");
@@ -85,14 +86,17 @@ async function startCell(label, identity) {
     return { status: res.status, body: await res.json().catch(() => null) };
   };
 
-  for (let i = 0; i < 120; i++) {
-    try {
-      const res = await fetch(`${base}/api/ready`, { headers: identity });
-      if (res.status === 200) break;
-    } catch { /* not listening yet */ }
-    if (i === 119) throw new Error(`cell ${label} never became ready:\n${errors.join("")}`);
-    await sleep(500);
-  }
+  // 60s, twice the shared default: what waits here is a whole cell becoming
+  // ready, not just the gateway's /healthz — and the original fixture budgeted
+  // 120 × 500ms, which a loaded machine can also spend entirely on booting.
+  await waitForHealthy(base, {
+    path: "/api/ready",
+    budgetMs: 60_000,
+    intervalMs: 500,
+    init: { headers: identity },
+    accept: (res) => res.status === 200,
+    failMessage: (waitedMs) => `cell ${label} never became ready (waited ${waitedMs}ms):\n${errors.join("")}`,
+  });
 
   // One browser per cell. Every frame it receives is recorded — including the
   // connect-time sync — so "user B saw nothing" is measured, not assumed.

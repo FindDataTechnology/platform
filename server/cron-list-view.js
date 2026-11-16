@@ -27,15 +27,24 @@ export function isFleetTask(job) {
 
 // 本轮会话占窗口多少（expose-cron-session-occupancy）。
 //
-// 两个数都是运行时量出来的：`promptTokens` 是该回合出现过的最大 prompt
-// （input + cacheRead 的高水位），`contextWindow` 是 `request/context` 解析出的真窗口。
+// 两个数都是运行时量出来的，且都由 `task-engine.js` 的**同一个写入方**落在历史行上：
+// `promptTokens` 是该回合出现过的最大 prompt（input + cacheRead 的高水位），
+// `promptWindow` 是 `request/context` 解析出的真窗口。
 // 缺一就没有比例——**返回 null 而不是 0**：`0` 会被读成「空会话」，而真相是「不知道」。
+//
+// 为什么读 `promptWindow` 而不是 `contextUsage.contextWindow`（2026-11-16 合并时的决定）：
+// 后者是轮换闸的口径，运行时没报窗口时**会回落到部署常量**（那是闸该做的事——分母不能空）。
+// 但读面要回答的是「这一轮的真实窗口是多少」，回落到常量就成了假事实：「未知」与「拿 128000
+// 除出来的 43%」会混成同一个数。`promptWindow` 只在运行时真的报了才写，缺席即未知。
+// **同一个量不许两个名字**：我原先在这里写作 `contextWindow`，而另一条线
+// （`fix-context-attribution-window`）已经把同一个量写成 `promptWindow` 并让闸读它——
+// 合并时统一到后者，历史行上只留一个键。
 //
 // `typeof !== "number"` 必须走在 `Number.isFinite` 前面：`Number(null) === 0` 会让
 // 「没有这个字段」算出一个 0%（本仓已经在这条上栽过，见 history-kinds 的 89.7%）。
 export function sessionOccupancy(row) {
   const prompt = row?.promptTokens;
-  const window = row?.contextWindow;
+  const window = row?.promptWindow;
   if (typeof prompt !== "number" || typeof window !== "number") return null;
   if (!Number.isFinite(prompt) || !Number.isFinite(window)) return null;
   if (window <= 0 || prompt <= 0) return null;

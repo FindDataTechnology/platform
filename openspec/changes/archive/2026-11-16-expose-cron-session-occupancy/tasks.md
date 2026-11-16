@@ -1,3 +1,20 @@
+## 0. 合并时的口径订正（2026-11-16，合 `gitee/main` 时做的决定）
+
+本 change 的**写入面那一半被另一条线先做完了**：`fix-context-attribution-window` 已在
+`task-engine.js` 里加了导出纯函数 `reportedContextWindow(source)`，把同一个量以行键
+**`promptWindow`** 写进 execution 行（轮换闸读它当分母），并据此算出 `contextUsage`。
+
+于是本节原先的 1.1／1.2（自带 `occupancyFields()` + 行键 `contextWindow`）成了同一段逻辑的
+第二份拷贝、同一个量的第二个名字。合并时**整块取对方那份**：
+
+- `measuredContextWindow()` / `occupancyFields()` **不再存在**，行上也没有 `contextWindow`；
+- 运行时来源仍是 `request/context` 的 `contextWindow`，落盘时叫 `promptWindow`；
+- 用例改为钉 `reportedContextWindow()`（17 条），并新增一条「行上只认 `promptWindow`」；
+- 本 change 真正新增的代码只剩**读面**（2.1–2.3）与用例。
+
+同一条纪律的两面：「同一行不许有两个写入方」⇔「同一个量不许有两个名字」。
+下面 1.1／1.2 保留为当时的记录，勾选状态不动。
+
 ## 1. 记下来（写入面）
 
 - [x] 1.1 `task-engine.js` 新增导出纯函数 `occupancyFields(result)`：`lastInputTokens` 与

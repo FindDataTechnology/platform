@@ -20,12 +20,12 @@ SHALL NOT 以部署常量、`0` 或其它推算值顶替。
 #### Scenario: 成功回合也带出占用
 
 - **WHEN** 一个 cron 回合正常结束（成功），且该回合的 collector 既量到了 prompt 高水位、运行时也发出了 `request/context` 的窗口
-- **THEN** 其历史行同时含 `promptTokens` 与 `contextWindow`，读面可由两者算出比例
+- **THEN** 其历史行同时含 `promptTokens` 与 `promptWindow`，读面可由两者算出比例
 
 #### Scenario: 运行时没解析出窗口时省略，不拿常量顶替
 
 - **WHEN** 某回合的运行时始终没有发出带 `contextWindow` 的 `request/context`
-- **THEN** 该历史行不含 `contextWindow`（也不含由常量推算出的比例），读面显示「未知」而不是一个假的百分比
+- **THEN** 该历史行不含 `promptWindow`（也不含由常量推算出的比例），读面显示「未知」而不是一个假的百分比
 
 #### Scenario: 没有计量时不留 0
 
@@ -35,7 +35,7 @@ SHALL NOT 以部署常量、`0` 或其它推算值顶替。
 #### Scenario: 失败回合也带出占用
 
 - **WHEN** 某回合因上下文溢出被提前中止，两个数只出现在回合结果的 `detail` 里
-- **THEN** 其历史行仍带出 `promptTokens` 与 `contextWindow`——「死在 97%」正是最该留下证据的那一轮
+- **THEN** 其历史行仍带出 `promptTokens` 与 `promptWindow`——「死在 97%」正是最该留下证据的那一轮
 
 #### Scenario: 读面按任务显示占比
 

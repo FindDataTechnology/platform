@@ -498,8 +498,15 @@ test("tool posture: bot flag on under an open ceiling runs tools and forwards th
       name: "tools-on",
       credentials: { token: "SECRET-BOT-TOKEN" },
       allowTools: true,
+      // add-staff-fleet-channels: a non-empty sender allowlist is now the third
+      // condition for tools. Without it this scenario no longer describes a
+      // real deployment — "tools on, audience undefined" is exactly what the
+      // tightening forbids. The tightening itself is asserted separately below.
+      allowedSenders: ["u"],
     })).json();
     assert.equal(created.allowTools, true, "the API round-trips the flag");
+    assert.deepEqual(created.allowedSenders, ["u"], "the API round-trips the allowlist");
+    assert.equal(created.toolPosture.toolsOn, true, "three conditions met ⇒ tools on");
     const entry = bots.getEntry(created.id);
     entry.adapter = { ...entry.adapter, start: undefined, async sendText(_c, chatKey, text) { sent.push({ chatKey, text }); } };
 
@@ -507,6 +514,38 @@ test("tool posture: bot flag on under an open ceiling runs tools and forwards th
 
     assert.deepEqual(sent, [{ chatKey: "9002", text: "answer built from a tool" }]);
     assert.ok(!ctx.dshBridge.prompts.at(-1).text.startsWith("You are answering a message"), "no no-tools prefix");
+  });
+});
+
+// add-staff-fleet-channels D3: the flag + the ceiling are no longer enough.
+// Tools authorize reading memory and taking actions, so an entry point whose
+// audience is undefined must not carry them — and the operator must be able to
+// read WHY on the row, not infer it from a turn that "did nothing".
+test("tool posture: an open ceiling and a bot flag without an allowlist do NOT run tools", async () => {
+  await withCeiling(true, async () => {
+    sent.length = 0;
+    scriptedTurn = [toolCall(), assistantText("answer built from a tool")];
+    const created = await (await postJson("/api/bots", {
+      type: "telegram",
+      name: "tools-no-allowlist",
+      credentials: { token: "SECRET-BOT-TOKEN" },
+      allowTools: true,
+    })).json();
+    assert.deepEqual(created.toolPosture, { toolsOn: false, reason: "allowlist_empty" });
+    const entry = bots.getEntry(created.id);
+    entry.adapter = { ...entry.adapter, start: undefined, async sendText(_c, chatKey, text) { sent.push({ chatKey, text }); } };
+
+    await deliver(created, secretOf(created), update(9003, "run something"));
+
+    // Same shape as the ceiling-off case, because the effective posture is the
+    // same: the tool-derived answer is withheld and the chat gets the neutral
+    // line instead. What differs is only the recorded reason on the row.
+    assert.equal(sent.length, 1);
+    assert.ok(!sent[0].text.includes("answer built from a tool"), "an empty allowlist means no tools");
+    assert.ok(
+      ctx.dshBridge.prompts.at(-1).text.startsWith("You are answering a message"),
+      "the prompt carries the no-tools prefix, whatever the ceiling and the flag say",
+    );
   });
 });
 

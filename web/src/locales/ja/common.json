@@ -960,7 +960,17 @@
       "bind": "Bind",
       "unbind": "Unbind"
     },
-    "disabled": "無効"
+    "disabled": "無効",
+    "allowedSenders": "許可する送信者のみ",
+    "allowedSendersHint": "プラットフォーム側の送信者 ID（WeCom は userid、Telegram は username）を 1 行に 1 つ。空 = 制限なし。設定した場合、それ以外のメッセージはターンを開始せず返信もしません。",
+    "allowedSendersPlaceholder": "zhangsan\nlisi",
+    "allowedSendersRequiredForTools": "ツールは有効ですが許可リストが空のため、保存しても実行されません。先に送信者を 1 件以上追加してください。",
+    "toolsOffReason": {
+      "ceiling_off": "ツール無効：デプロイ全体の上限が有効になっていません",
+      "bot_switch_off": "ツール無効：このボットのスイッチが切れています",
+      "allowlist_empty": "ツール無効：送信者リストが空です"
+    },
+    "senderBlocked": "リスト外の送信者からのメッセージを {{count}} 件拒否しました（最終: {{when}}）"
   },
   "assistant": {
     "name": "{{brand}} アシスタント",

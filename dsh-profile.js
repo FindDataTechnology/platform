@@ -20,7 +20,7 @@
 // Writes atomically (temp+rename) and returns the declared model list so server.js
 // can source its model selector without a dsh listModels RPC (dsh has none stock;
 // the generator's declared list IS the dsh list — dsh loads exactly this file).
-import { readFileSync, mkdirSync, chmodSync, existsSync, lstatSync, copyFileSync, symlinkSync, readdirSync, realpathSync, rmSync } from "node:fs";
+import { readFileSync, mkdirSync, chmodSync, existsSync, lstatSync, copyFileSync, symlinkSync, readdirSync, realpathSync, rmSync, statSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, dirname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -308,6 +308,124 @@ export function targetPaths(dirs) {
     presetsPatch: join(profileDir, "presets.patch.yml"),
     mcpPatch: join(profileDir, "mcp.patch.yml"),
   };
+}
+
+// ── 注入面读盘（mcp-injection-budget-residual 1.1/1.2）──────────────────────
+//
+// **这是注入面的唯一读者**：profile 写完后的日志行、`/api/ready` 的读面、溢出回合的
+// 归因快照，三处都调它。三处各读一遍的形态最先分叉——2026-11-11 起日志行就是自己算的，
+// 读面若另算一套，「日志说 34、读面说 31」没人能判谁对。
+//
+// 为什么读盘而不是读内存：`dsh` 实际加载的就是这两份 patch。内存里的 `fileEntries` 是
+// **要写的**，盘上的是**已写的**；dsh 崩溃重启后只剩后者。读盘是唯一与 dsh 同源的输入。
+//
+// 技能体量按 `SKILL.md` 的字节数累加（正文就是它），**不读文件内容只取 size**：
+// 这个函数会被 `/api/ready` 频繁调用，读 65 个 SKILL.md 的内容是浪费。同时有深度与
+// 条目上限，防止某个根被指向 `/app/skills` 那种大树时把探针拖慢。
+const SKILL_BYTES_MAX_DEPTH = 3;
+const SKILL_BYTES_MAX_ENTRIES = 4000;
+
+function sumSkillBytes(roots) {
+  let bytes = 0;
+  let seen = 0;
+  let capped = false;
+  const walk = (dir, depth) => {
+    if (capped || depth > SKILL_BYTES_MAX_DEPTH) return;
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return; // 根不存在/无权限：跳过这个根，不让整次读失败
+    }
+    for (const entry of entries) {
+      if (capped) return;
+      seen += 1;
+      if (seen > SKILL_BYTES_MAX_ENTRIES) {
+        capped = true;
+        return;
+      }
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) walk(full, depth + 1);
+      else if (entry.isFile() && entry.name === "SKILL.md") {
+        try {
+          bytes += statSync(full).size;
+        } catch {
+          /* 单个文件取不到 size 就该少算，不该让整次读失败 */
+        }
+      }
+    }
+  };
+  for (const root of roots) walk(root, 1);
+  return { bytes, capped };
+}
+
+/**
+ * 从盘上读 cell 的注入面。三处消费者（日志行 / `/api/ready` / 溢出归因）共用。
+ *
+ * @param {{dshHome?: string, profileName?: string}|null} dirs 同 `targetPaths` 的契约
+ * @returns {{profileDir: string, patchPresent: boolean, servers: number,
+ *            serverNames: string[], skillRoots: number, skillBytes: number,
+ *            skillBytesCapped: boolean}}
+ */
+export function readInjectionSurface(dirs = null) {
+  const profileDir = dirname(targetPaths(dirs).mcpPatch);
+  const out = {
+    profileDir,
+    // 「patch 不在」与「patch 里 0 个 server」是两件事：前者是这台 cell 还没合成过，
+    // 后者是合成过但为空。读面把它们混成一个 0，排障时会往错的方向走。
+    patchPresent: false,
+    servers: 0,
+    serverNames: [],
+    skillRoots: 0,
+    skillBytes: 0,
+    skillBytesCapped: false,
+  };
+  try {
+    const patchPath = join(profileDir, "mcp.patch.yml");
+    if (existsSync(patchPath)) {
+      // 形状照抄写入端（`[{insert: [{id, config:{serverName}}]}]`），两种都认。
+      const doc = yaml.load(readFileSync(patchPath, "utf8"));
+      const names = [];
+      for (const row of Array.isArray(doc) ? doc : []) {
+        const insert = row && typeof row === "object" ? row.insert : null;
+        if (!insert) continue;
+        if (Array.isArray(insert)) {
+          for (const entry of insert) {
+            const name = entry?.config?.serverName
+              ?? (typeof entry?.id === "string" ? entry.id.replace(/^mcp-/, "") : null);
+            if (typeof name === "string" && name) names.push(name);
+          }
+        } else {
+          for (const [key, entry] of Object.entries(insert)) {
+            const name = entry?.config?.serverName ?? key;
+            if (typeof name === "string" && name) names.push(name);
+          }
+        }
+      }
+      out.patchPresent = true;
+      out.serverNames = names;
+      out.servers = names.length;
+    }
+  } catch {
+    // 观测面：坏掉的 patch 不该让读面报错，但 patchPresent 保持 false 以如实反映
+  }
+  try {
+    const skillsPatchPath = join(profileDir, "skills.patch.yml");
+    if (existsSync(skillsPatchPath)) {
+      const doc = yaml.load(readFileSync(skillsPatchPath, "utf8"));
+      const dirsFromPatch = doc?.[0]?.config?.customSkillDirs ?? doc?.[0]?.insert?.[0]?.config?.customSkillDirs;
+      const roots = Array.isArray(dirsFromPatch)
+        ? dirsFromPatch.filter((d) => typeof d === "string" && d)
+        : [];
+      out.skillRoots = roots.length;
+      const scanned = sumSkillBytes(roots);
+      out.skillBytes = scanned.bytes;
+      out.skillBytesCapped = scanned.capped;
+    }
+  } catch {
+    /* 同上：观测面不参与失败判定 */
+  }
+  return out;
 }
 
 // Upsert the llm-pi-ai row in the profile's cordis.patch.yml (0.2.0 D7.1:
@@ -1790,22 +1908,14 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
   // Injection-surface accounting (trim-mcp-injection-per-post 1.1): the server
   // count above IS every turn's schema bill, because one patch serves all
   // personas. Log the two comparable facts so growth is visible before it
-  // costs a diagnosis — and read the skill roots from the patch actually on
-  // disk (never a re-derivation) so the number matches what dsh will load.
+  // costs a diagnosis.
+  //
+  // **读盘、不读内存**（mcp-injection-budget-residual 1.2）：日志行与 `/api/ready`
+  // 的读面必须是同一个函数算出来的，否则「日志说 34 / 读面说 31」没人能判谁对。
+  // 盘上那两份 patch 也正是 dsh 实际加载的东西，所以这是唯一与运行态同源的输入。
   try {
-    let skillRoots = 0;
-    const skillsPatchPath = join(dirname(patchPath), "skills.patch.yml");
-    if (existsSync(skillsPatchPath)) {
-      const doc = yaml.load(readFileSync(skillsPatchPath, "utf8"));
-      const dirs = doc?.[0]?.config?.customSkillDirs;
-      skillRoots = Array.isArray(dirs) ? dirs.length : 0;
-    }
-    console.log(
-      `[dsh-profile] injection surface: ${describeInjectionSurface({
-        serverNames: fileEntries.map((e) => e.config.serverName),
-        skillRoots,
-      })}`,
-    );
+    const surface = readInjectionSurface(dirs);
+    console.log(`[dsh-profile] injection surface: ${describeInjectionSurface(surface)}`);
   } catch {
     // Observation only — a missing/garbled skills patch must never fail the
     // MCP patch write it was measuring. (Optional catch binding: the error is
