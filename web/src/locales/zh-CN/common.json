@@ -960,7 +960,17 @@
       "bind": "绑定",
       "unbind": "解绑"
     },
-    "disabled": "未启用"
+    "disabled": "未启用",
+    "allowedSenders": "只允许这些发送者",
+    "allowedSendersHint": "填平台侧的发送者标识（企微是 userid，Telegram 是 username），每行一个。留空 = 不限制。非空时，名单外的消息不产生回合、也不回复。",
+    "allowedSendersPlaceholder": "zhangsan\nlisi",
+    "allowedSendersRequiredForTools": "已开启工具，但名单为空——保存后工具仍不会生效。请先填写至少一个发送者。",
+    "toolsOffReason": {
+      "ceiling_off": "工具已停用：部署级总开关未开启",
+      "bot_switch_off": "工具已停用：本机器人开关未开启",
+      "allowlist_empty": "工具已停用：发送者名单为空"
+    },
+    "senderBlocked": "已拒绝名单外发送者 {{count}} 次（最近：{{when}}）"
   },
   "assistant": {
     "name": "{{brand}} 助手",

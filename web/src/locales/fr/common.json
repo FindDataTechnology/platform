@@ -960,7 +960,17 @@
       "bind": "Bind",
       "unbind": "Unbind"
     },
-    "disabled": "désactivé"
+    "disabled": "désactivé",
+    "allowedSenders": "Uniquement ces expéditeurs",
+    "allowedSendersHint": "Identifiants de l'expéditeur côté plateforme (WeCom : userid ; Telegram : username), un par ligne. Vide = aucune restriction. Si renseigné, les messages des autres n'ouvrent aucun tour et ne reçoivent pas de réponse.",
+    "allowedSendersPlaceholder": "zhangsan\nlisi",
+    "allowedSendersRequiredForTools": "Les outils sont activés mais la liste est vide : ils ne s'exécuteront toujours pas après l'enregistrement. Ajoutez au moins un expéditeur.",
+    "toolsOffReason": {
+      "ceiling_off": "Outils désactivés : le plafond de déploiement n'est pas activé",
+      "bot_switch_off": "Outils désactivés : l'interrupteur de ce bot est désactivé",
+      "allowlist_empty": "Outils désactivés : la liste des expéditeurs est vide"
+    },
+    "senderBlocked": "{{count}} message(s) d'expéditeurs hors liste refusé(s) (dernier : {{when}})"
   },
   "assistant": {
     "name": "Assistant {{brand}}",
