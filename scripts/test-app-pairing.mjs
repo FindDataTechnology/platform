@@ -353,17 +353,18 @@ gateway.stdout.on("data", (b) => (gatewayLog += b));
 gateway.stderr.on("data", (b) => (gatewayLog += b));
 
 async function waitFor(port, probe) {
-  // 30s, not 15s. What this guards is "the spawned server becomes healthy",
-  // not "within 15 seconds": a cold node boot on a contended 2-core runner
-  // legitimately takes longer, and the same bound is read as a hard failure
-  // when it does (CI run 42477779338: "server on 3659 never became healthy",
-  // with only the gateway lines in the log, while the file passed 15/15 on the
-  // same commit locally). The e2e webServer allows 180s for exactly this
-  // reason; a genuine boot regression still exhausts the window and fails.
-  // The loop lives in scripts/lib/wait-for-health.mjs now; the comment above is
-  // why that module's default budget is 30s and not 15s.
+  // 90s, and the reason is a measurement, not caution. This waits on a CELL,
+  // not the gateway: the gateway logs "listening" almost immediately and then
+  // spawns the cell, which boots node + dsh + sqlite. On 2026-11-16 (8 cores,
+  // load avg 7.5, freshly cloned deps) the cell on 4867 was still not answering
+  // at 32s — and the pre-conversion copy of this file, carrying the old inline
+  // 300×100ms loop, failed the identical way at 35s ("server on 4364 never
+  // became healthy"), which is what rules out the shared helper as the cause.
+  // The e2e webServer allows 180s for the same reason; a genuine boot regression
+  // still exhausts 90s and fails.
   await waitForHealthy(`http://127.0.0.1:${port}`, {
     path: probe,
+    budgetMs: 90_000,
     failMessage: (waitedMs) => `server on ${port} never became healthy (waited ${waitedMs}ms):\n${gatewayLog}`,
   });
 }

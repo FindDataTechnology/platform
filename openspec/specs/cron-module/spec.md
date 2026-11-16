@@ -606,3 +606,110 @@ A task that is paused SHALL NOT be flagged by this check: not running is the own
 
 - **WHEN** 岗位声明 `cadence.softStopRatio = 0.1`（低于下界 0.5）
 - **THEN** 软停比率取默认 0.8
+### Requirement: 轮换效果与累积人口必须能由一条只读读数复算
+
+系统 SHALL 提供一个只读读数（`scripts/cron-session-metrics.mjs`），一次给出**三项必须一起读**的量，
+使「轮换在防什么、它防的事有没有人口」这个问题不依赖任何人的一次性手工探针：
+
+1. **会话长度分布**——每个 session 的 cron 回合数（p50/p90/max 与分桶直方）；
+2. **会话内累积斜率**——`(末轮 - 首轮) / (轮数 - 1)` 的分位，SHALL 允许为负；
+3. **到线人口**——多轮会话里峰值达到轮换门槛与模型窗口的会话数。
+
+口径 SHALL 固定为：高水位取 `member_turn_events.usage_input_max`（每请求 prompt 高水位，
+与 `contextWindow` 可比的量），单步分量（`usage_input` / `usage_cached_input`）SHALL NOT 相加冒充
+prompt；时间一律按 `started_at`（epoch 毫秒整数）。
+
+读数 SHALL 点名数据覆盖（cell 数、可读行数、时间窗）与每一类跳过（无库 / 无表 / 无 store）；
+读不到任何数据时 SHALL 以「判不出」退出（非零），SHALL NOT 报 0 条或 0%。
+
+轮换归因 SHALL 按在役判定代码的**三条**路径分开计数（上一轮失败 / 上一轮溢出 / 阈值），
+并把事后数据解释不了的轮换**单列**；SHALL NOT 把它并进任何一档。
+
+该读数 SHALL NOT 给出红绿判定：它量的是人口与斜率，判定归具体 change 的解锁条件。
+
+#### Scenario: 三项一起给出，并点名覆盖与窗口
+
+- **WHEN** 对一个含多个 cell 的根目录运行读数
+- **THEN** 输出含会话长度分布、会话内累积斜率、到线人口三节
+- **AND** 同时点名 cell 总数、可读行数、时间窗起止，以及无库 / 无表 / 无 store 各多少
+
+#### Scenario: 读不到数据时判不出，不报 0
+
+- **WHEN** 根目录下没有任何可读的 `member_turn_events` 或 `jobs.json`
+- **THEN** 命令以非零退出并说明「判不出」及各类跳过计数
+- **AND** SHALL NOT 输出「0 个会话」「0 轮」这类会被读成「测过了、确实是空的」的读数
+
+#### Scenario: 到线人口的分母只算多轮会话
+
+- **WHEN** 统计峰值达到门槛的会话数
+- **THEN** 分母只包含回合数 ≥2 的会话
+- **AND** 单轮会话只进长度分布，SHALL NOT 进到线人口的分母（否则占比被稀释成「看起来没事」）
+
+#### Scenario: 累积斜率为负时如实报负
+
+- **WHEN** 某会话的末轮高水位低于首轮
+- **THEN** 该会话的斜率计入样本且为负值
+- **AND** SHALL NOT 抹成 0（抹零会让「不累积」看起来像「缓慢累积」，两者对轮换的结论相反）
+
+#### Scenario: 轮换归因三条路径分开、解释不了的单列
+
+- **WHEN** 归因一批带 `sessionRotated` 的执行行
+- **THEN** 计数分别落到「上一轮失败」「上一轮溢出」「阈值」「首行」四档
+- **AND** 上一轮成功而闸判不用换、却仍发生轮换的行 SHALL 计入「解释不了」并附样例 job 名，
+  而 SHALL NOT 被并进「上一轮失败」或「阈值」
+
+#### Scenario: 分母是执行行，不是任务数也不是全部历史行
+
+- **WHEN** 计算轮换率
+- **THEN** 分子分母都只数 `kind === "execution"` 的行
+- **AND** `missed` / `skipped` 行 SHALL NOT 参与（降载记账与跳过不是回合，没有轮换语义）
+
+#### Scenario: 不出红绿
+
+- **WHEN** 读数的任何一节出现「看起来不妙」的数字
+- **THEN** 命令仍以 0 退出并只打印事实
+- **AND** SHALL NOT 以退出码表达判断（该判断属于具体 change 的解锁条件，不属于这个读数）
+
+
+### Requirement: 定时回合的历史行必须带出本轮的上下文占用与运行时窗口
+
+每个 cron 回合结束时，其历史行 SHALL 记录该回合出现过的**最大 prompt 占用**（`inputTokens +
+cacheReadTokens` 的高水位，字段名 `promptTokens`）与**运行时为该请求解析出的模型窗口**
+（`request/context` 的 `contextWindow`）。两者任一不可得时 SHALL 省略该字段，
+SHALL NOT 以部署常量、`0` 或其它推算值顶替。
+
+取值 SHALL 同时覆盖成功与失败两种收尾形态：成功回合这两个数在回合结果的顶层，失败回合只在
+`detail` 里（`timeoutError` / `markPartialUsage` 写入），历史行 SHALL 从两者中取可用的那个；
+顶层可用时 SHALL 以顶层为准，SHALL NOT 混取两个来源拼出一对数。
+
+读面 SHALL 能仅凭这两个数算出「该回合结束时会话占窗口的比例」，使「这个岗位的会话已经
+接近满」在回合失败之前可见——而不是只在溢出/超时的失败 detail 里才第一次出现。
+
+字段语义按此固定：`promptTokens` 是 provider 被计费的**整个** prompt；历史行 `tokens` 内的
+`inputTokens` 是其中**未命中缓存**的那一部分，两者相差 `cacheReadTokens`，不得互相替代。
+
+#### Scenario: 成功回合也带出占用
+
+- **WHEN** 一个 cron 回合正常结束（成功），且该回合的 collector 既量到了 prompt 高水位、运行时也发出了 `request/context` 的窗口
+- **THEN** 其历史行同时含 `promptTokens` 与 `promptWindow`，读面可由两者算出比例
+
+#### Scenario: 运行时没解析出窗口时省略，不拿常量顶替
+
+- **WHEN** 某回合的运行时始终没有发出带 `contextWindow` 的 `request/context`
+- **THEN** 该历史行不含 `promptWindow`（也不含由常量推算出的比例），读面显示「未知」而不是一个假的百分比
+
+#### Scenario: 没有计量时不留 0
+
+- **WHEN** 某回合的 provider 没有报告任何 usage（`promptTokens` 为 0 或缺失）
+- **THEN** 该历史行不含 `promptTokens`，读面 SHALL NOT 显示 `0%`——`0` 会被读成「空会话」，而真相是「不知道」
+
+#### Scenario: 失败回合也带出占用
+
+- **WHEN** 某回合因上下文溢出被提前中止，两个数只出现在回合结果的 `detail` 里
+- **THEN** 其历史行仍带出 `promptTokens` 与 `promptWindow`——「死在 97%」正是最该留下证据的那一轮
+
+#### Scenario: 读面按任务显示占比
+
+- **WHEN** 运维读取任务列表，其中某任务最新回合的历史行两个数齐全
+- **THEN** 该行带出占比读数（形如 `session 83% of 128000`）
+- **AND** 两数不全的任务不带出占比读数，SHALL NOT 显示 `0%` 或 `unknown%`
