@@ -25,6 +25,7 @@ const sessionHelpers = { verifyEmbedToken };
 import { createCellRegistry, userIdFor } from "./spawner.js";
 import { createCellRegistryDb } from "./cell-registry.js";
 import { createDutyRing } from "./duty-ring.js";
+import { unwakeableCells } from "../lib/cell-lifecycle.js";
 import { createCellReportDoor, createDesiredFleetDoor } from "./cell-report.js";
 import { createFleetMachinesStore } from "./fleet-machines-store.js";
 import { registerFleetMachineRoutes } from "./fleet-machines-routes.js";
@@ -513,12 +514,27 @@ app.get("/healthz", async (_req, res) => {
       ? cellRegistryDb.all().reduce((n, r) => n + Number(r.crashCount ?? 0), 0)
       : null;
   } catch { /* ledger unreadable must not take liveness down */ }
+  // Cells that have due work, are suspended, and have no owner identity anywhere:
+  // the ring skips them every tick, so they will never wake on their own.
+  // Reported as a list, not just a count — a count says something is wrong, the
+  // list says which fleet is dead. Display only: it never enters ok/degraded
+  // (spec 4.2/3.2 — a cell waiting for its owner must not take the platform out
+  // of rotation), and it is derived with the same rule the ring uses
+  // (lib/cell-lifecycle.js unwakeableCells) so the surface can never disagree
+  // with the ring about the same cell.
+  let unwakeable = null;
+  try {
+    const rows = cellRegistryDb ? cellRegistryDb.all() : [];
+    const cells = unwakeableCells({ rows, dataRoot: DATA_ROOT, nowMs: Date.now() });
+    unwakeable = { count: cells.length, cells };
+  } catch { /* unreadable registry must not take liveness down */ }
   res.json({
     ok: true,
     uptimeMs: Date.now() - startedAt,
     cells: registry.cells.size,
     ...(crashTotal ? { crashTotal } : {}),
     cellsInError,
+    ...(unwakeable ? { unwakeable } : {}),
     ...(lane ? { browserLane: { reachable: lane.reachable, url: lane.url } } : {}),
   });
 });

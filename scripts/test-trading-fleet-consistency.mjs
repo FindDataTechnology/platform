@@ -17,7 +17,27 @@ import assert from "node:assert/strict";
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const SEED = path.join(ROOT, "paas/docs/fleet-templates/invest-trading-fleet.seed.json");
 const MANIFEST = path.join(ROOT, "docs/wire-presets/pack-manifests/wire-invest-trading.json");
-const SPEC = path.join(ROOT, "openspec/changes/add-investment-trading-fleet/specs/investment-trading-fleet/spec.md");
+// spec 也要能跟着归档走：`openspec archive` 把这份 delta 搬进 `changes/archive/<日期>-<name>/`，
+// 并把正文合并进 `openspec/specs/<cap>/spec.md`。写死活路径的话，"本 change 归档" 这个
+// 正常事件会让脚本读 SPEC 时 ENOENT 栈崩，而那与"舰队是否一致"毫无关系
+// （2026-11-16 实历：归档当天就撞在这一行；上面 TASKS 那处同一会话已加了同样的判断）。
+// 顺序：合并后的活 spec ＞ 归档副本 ＞ 活 change——归档是就地改写，合并后的正文才是在役口径。
+function resolveSpec(capName, changeName) {
+  const merged = path.join(ROOT, "openspec/specs", capName, "spec.md");
+  if (fs.existsSync(merged)) return merged;
+  const live = path.join(ROOT, "openspec/changes", changeName, "specs", capName, "spec.md");
+  if (fs.existsSync(live)) return live;
+  const arch = path.join(ROOT, "openspec/changes/archive");
+  if (fs.existsSync(arch)) {
+    const hit = fs.readdirSync(arch).filter((d) => d.endsWith(`-${changeName}`)).sort().pop();
+    if (hit) {
+      const archived = path.join(arch, hit, "specs", capName, "spec.md");
+      if (fs.existsSync(archived)) return archived;
+    }
+  }
+  return live; // 三处都没有时留原路径，让 readFileSync 点名真正缺的文件
+}
+const SPEC = resolveSpec("investment-trading-fleet", "add-investment-trading-fleet");
 
 const CN = { 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7 };
 
