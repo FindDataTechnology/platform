@@ -20,7 +20,7 @@
 // whatever else is running — the failure looks like a stable ~300s hang, not a
 // lock contention. Copy real deps or run it where they belong.
 
-import { execFileSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -33,6 +33,19 @@ const REPO = process.env.PROFILE_UNIT_ROOT
 const SCRIPTS = path.join(REPO, "scripts");
 
 const SPAWN_MARKERS = /spawnTestServer|initTaskEngine|attachAgentSession|spawn\(/;
+
+// How long one file may take before we kill it and move on. Without this a
+// single hung file stalls the whole leaderboard forever — measured 2026-11-16,
+// `test-cell-gateway.mjs` sat 7 minutes with nothing printed, and the only way
+// to know where it was stuck was `ps -Ao etime,args | grep "node --test"`.
+// `unit-shard.mjs --run` already caps each CASE at 180s; a file total needs its
+// own, larger bound because one file carries many cases. A timeout is NOT a
+// failure: it says "did not finish inside the budget", which is a different
+// verdict with a different follow-up (slim the boot vs fix the assertion).
+const FILE_TIMEOUT_MS = (() => {
+  const raw = Number(process.env.PROFILE_UNIT_TIMEOUT_MS);
+  return Number.isFinite(raw) && raw > 0 ? raw : 300_000;
+})();
 
 function spawnHeavyFiles() {
   return readdirSync(SCRIPTS)
@@ -68,23 +81,56 @@ if (!files.length) {
   process.exit(1);
 }
 
-console.log(`profiling ${files.length} file(s) — each in its own process, serially\n`);
+console.log(`profiling ${files.length} file(s) — each in its own process, serially`);
+console.log(`per-file budget ${Math.round(FILE_TIMEOUT_MS / 1000)}s (PROFILE_UNIT_TIMEOUT_MS)\n`);
 const rows = [];
 for (const file of files) {
   const started = Date.now();
-  let ok = true;
-  try {
-    execFileSync(process.execPath, ["--test", file], { cwd: REPO, stdio: "ignore" });
-  } catch {
-    ok = false;
+  let outcome = "ok";
+  const res = spawnSync(process.execPath, ["--test", file], {
+    cwd: REPO,
+    stdio: "ignore",
+    timeout: FILE_TIMEOUT_MS,
+    killSignal: "SIGKILL",
+    // `node --test <file>` forks the file into its own child process, so killing
+    // the direct child (all spawnSync's timeout can do) would leave the real
+    // work running and burning CPU while we move on to the next file. Detached
+    // puts the child in its own process group; on timeout we kill the group.
+    detached: true,
+  });
+  if (res.error || res.signal) {
+    outcome = res.signal ? "timeout" : "fail";
+    if (res.signal) {
+      try {
+        process.kill(-res.pid, "SIGKILL");
+      } catch {
+        /* group already gone */
+      }
+    }
+  } else if (res.status !== 0) {
+    outcome = "fail";
   }
-  rows.push({ file, ms: Date.now() - started, ok });
-  process.stdout.write(`${ok ? "ok  " : "FAIL"} ${String(rows.at(-1).ms).padStart(7)}ms  ${file}\n`);
+  rows.push({ file, ms: Date.now() - started, outcome });
+  const tag = outcome === "ok" ? "ok     " : outcome === "timeout" ? "TIMEOUT" : "FAIL   ";
+  process.stdout.write(`${tag} ${String(rows.at(-1).ms).padStart(7)}ms  ${file}\n`);
 }
 
 rows.sort((a, b) => b.ms - a.ms);
 const total = rows.reduce((n, r) => n + r.ms, 0);
-console.log(`\ntotal ${(total / 1000).toFixed(1)}s across ${rows.length} file(s); slowest:`);
+const timedOut = rows.filter((r) => r.outcome === "timeout");
+const failed = rows.filter((r) => r.outcome === "fail");
+console.log(
+  `\ntotal ${(total / 1000).toFixed(1)}s across ${rows.length} file(s)` +
+    ` — ok ${rows.length - timedOut.length - failed.length} / fail ${failed.length} / timeout ${timedOut.length}`,
+);
+if (timedOut.length) {
+  console.log(
+    `  ⚠ ${timedOut.length} 个文件没在 ${Math.round(FILE_TIMEOUT_MS / 1000)}s 内跑完：` +
+      `这不是失败，是「没跑完」——它的耗时只能给下界，榜单里要单独看`,
+  );
+}
+console.log("slowest:");
 for (const r of rows.slice(0, 10)) {
-  console.log(`  ${String((r.ms / 1000).toFixed(1)).padStart(7)}s  ${r.file}${r.ok ? "" : "   ← FAILED"}`);
+  const note = r.outcome === "ok" ? "" : r.outcome === "timeout" ? "   ← 超时，耗时只是下界" : "   ← FAILED";
+  console.log(`  ${String((r.ms / 1000).toFixed(1)).padStart(7)}s  ${r.file}${note}`);
 }
