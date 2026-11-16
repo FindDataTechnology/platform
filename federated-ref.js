@@ -7,9 +7,16 @@
 //              这一轨是**异步**的（要打 HTTP），因此不进同步的 liveToken 契约——
 //              兑换入口 `exchangeAssertion()` 单独暴露，由后续任务接上。
 //
-// 两层开关：
-//   FEDERATED_REF_ENABLED  全局（默认关）
-//   每行 enabled           按线（默认 false）
+// 两层开关——**两层都要能在部署面上翻，不用改代码**：
+//   FEDERATED_REF_ENABLED          全局（默认关）
+//   FEDERATED_REF_LINES=<a,b,...>  按线（不设 = 沿用每行声明的 enabled，默认 false）
+// 显式给出名单时它是**全量声明**：名单外的行一律不开，哪怕行内写着 true ——
+// 「回滚一条线」因此只是去掉 env 里那个名字，不必改代码重出片。
+//
+// 2026-11-17 补按线那一层：此前 `enabled` 只有 `keyTrackRow()` 里那个字面量
+// false，`lineConfig()` 也不读任何外部值 ⇒ 文档写着「每行 enabled」而实际
+// **没有任何运行时入口**，唯一开法是改源码（单测里是直接给模块对象赋值）。
+// 3.2 的「配置切换前后结果相同」因此在真机上根本做不了：没有可翻的配置。
 // 「关闭」= 完全不参与：`entries()` 返回空数组，REFS 里不会多出条目，
 // 既有解析路径一个字节都不变。这是「开关关闭时行为与现状逐字节一致」的
 // 实现方式，也是回滚手段（关开关即回到手写模块）。
@@ -87,12 +94,33 @@ export function lineConfig(refName) {
   return cfg && cfg.refName === refName ? cfg : null;
 }
 
+// 按线开关的部署面形式。不设 = null（用行内声明的 enabled）；设了就按名单
+// **全量**算——空字符串也算「设了但一个都不开」，与「没设」区分开：前者是
+// 显式的关闭意图，后者是「沿用声明」，两者的回滚方向不同。
+export function enabledLines(env = process.env) {
+  const raw = env.FEDERATED_REF_LINES;
+  if (raw === undefined) return null;
+  return new Set(
+    String(raw)
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean),
+  );
+}
+
+export function lineEnabled(refName, env = process.env) {
+  const declared = lineConfig(refName)?.enabled === true;
+  const list = enabledLines(env);
+  if (!list) return declared;
+  return list.has(refName);
+}
+
 // 为什么这一行没生效（UI/日志用；关闭不是错误，是配置事实）。
 export function degradedReason(refName, env = process.env) {
   if (!globalEnabled(env)) return "global switch off (FEDERATED_REF_ENABLED)";
   const cfg = lineConfig(refName);
   if (!cfg) return "not a federated line";
-  if (cfg.enabled !== true) return "line switch off";
+  if (!lineEnabled(refName, env)) return "line switch off";
   return null;
 }
 
