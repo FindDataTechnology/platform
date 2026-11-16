@@ -1106,4 +1106,4 @@ function main(argv) {
 
 if (require.main === module) process.exit(main(process.argv.slice(2)));
 
-module.exports = { lastTickMs, nextTickMs, parseCron, judgeRole, judgeHourly, judgeSlots, judgeProvenance, judgeLaneCapacity, roleBindings, scan };
+module.exports = { lastTickMs, nextTickMs, parseCron, judgeRole, judgeHourly, judgeSlots, judgeProvenance, judgeLaneCapacity, judgeDroppedFires, laneWidth, roleBindings, scan };
