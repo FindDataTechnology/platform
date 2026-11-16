@@ -947,7 +947,30 @@ function enqueueExecution(id, opts = {}) {
     // 升级那条理由——重打锚点等于把饥饿洗成刚入队）。
     const incomingKind = opts.catchUp === true ? "catchUp" : "fresh";
     const queuedKind = t.catchUpPending === true ? "catchUp" : "fresh";
-    if (incomingKind !== queuedKind) {
+    // **只改「还在队列里那一轮」的标签**：`state === "running"` 时这一轮的
+    // `catchUpPending` 描述的是**正在跑的那一轮**，而它已经花掉了（补跑先开跑、
+    // 新鲜轮次随后到达是真实形态：一轮 8–10 分钟，cron 每 5 分钟一火）。在跑的时候
+    // 翻转这个标记，`finishExecution` 就会把一轮**补跑**记成 `fireKind: "fresh"`——
+    // 那正好是本 change 要消灭的那种「读闸分不出种类」，只是方向反过来。
+    // 运行中的吸收仍然要留痕（新鲜轮次确实被这一轮吃掉了，不会再排一轮）。
+    if (incomingKind !== queuedKind && t.state === "running") {
+      t.history ||= [];
+      t.history.push({
+        kind: HISTORY_KIND.META,
+        time: new Date().toISOString(),
+        duration: 0,
+        state: "running",
+        success: null,
+        error: null,
+        note: incomingKind === "fresh"
+          ? "fresh cadence fire absorbed by the catch-up round already in flight — one run serves both"
+          : "catch-up fire absorbed by the fresh round already in flight — one run serves both",
+        replacedFireKind: incomingKind,
+        byFireKind: queuedKind,
+        ...(Number.isFinite(t.catchUpMissed) ? { missedPeriods: t.catchUpMissed } : {}),
+      });
+      void saveTasks();
+    } else if (t.state === "queued" && incomingKind !== queuedKind) {
       t.history ||= [];
       t.history.push({
         kind: HISTORY_KIND.META,

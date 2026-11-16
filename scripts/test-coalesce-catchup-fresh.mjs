@@ -312,6 +312,50 @@ test("after the yield the fresh round still runs inside its patience budget", as
   assert.deepEqual(catchUpRuns, [], "no catch-up was dropped for staleness — they yield instead");
 });
 
+// ── 运行中的吸收不得改标签（一轮 8–10 分钟，cron 每 5 分钟一火 ⇒ 真实形态）─────
+
+test("a fresh fire arriving while the catch-up is RUNNING must not relabel that run as fresh", async () => {
+  let release;
+  const gate = new Promise((r) => {
+    release = r;
+  });
+  engine.setSlotDispatcher(null);
+  engine.setQueueCapacity(() => 1);
+  await engine.initTaskEngine({
+    broadcast: () => {},
+    runTurn: async () => {
+      await gate;
+      return { ok: true, text: "caught up" };
+    },
+    isBusy: () => false,
+  });
+  engine.insertTask(task("job_running"));
+  engine.enqueueExecution("job_running", { catchUp: true, missed: 5 });
+  // Wait until the round is actually in flight.
+  for (let i = 0; i < 200 && engine.getRecord("job_running").state !== "running"; i += 1) {
+    await new Promise((r) => setTimeout(r, 5));
+  }
+  assert.equal(engine.getRecord("job_running").state, "running");
+
+  // Its own cron fires mid-run. One residence ⇒ the run absorbs it, but the run
+  // is still the CATCH-UP and must settle as such.
+  engine.enqueueExecution("job_running");
+  assert.equal(engine.getRecord("job_running").catchUpPending, true, "the in-flight round keeps its kind");
+
+  release();
+  await engine.idle();
+
+  const rec = engine.getRecord("job_running");
+  const row = (rec.history || []).filter((h) => h.kind === "execution").at(-1);
+  assert.equal(row.success, true);
+  assert.equal(row.fireKind, "catchUp", "the run that happened IS the catch-up");
+  assert.equal(row.catchUp, true);
+  assert.equal(row.missedPeriods, 5);
+  // And the absorption is still on the record — a silent swallow is unauditable.
+  const absorbed = (rec.history || []).filter((h) => /absorbed by the catch-up round already in flight/.test(String(h.note)));
+  assert.equal(absorbed.length, 1);
+});
+
 // ── 3.1 被 `queue staleness` 丢的轮次同样带种类 ─────────────────────────────
 
 test("a round dropped for staleness still records whether it was a catch-up or a fresh fire", async () => {
