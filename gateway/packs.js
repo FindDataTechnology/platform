@@ -184,12 +184,26 @@ export function createPackRegistry({ file }) {
   // cannot alter a PK, so rebuild when deployed_by is not yet a PK member;
   // legacy rows move over with their deployed_by as ownership (paths stay
   // untouched — the compat promise).
-  for (const [table, basePk] of [["pack_deployments", ["pack_id", "agent_id"]], ["deployment_keys", ["pack_id", "agent_id"]]]) {
+  //
+  // Per-table owner column (fix-packs-tenancy-migration-column D1): the two
+  // tables named their owner differently — `pack_deployments.deployed_by` vs
+  // `deployment_keys.deployer` — and the loop used to look for `deployed_by`
+  // in BOTH. For deployment_keys that lookup always missed, so the migration
+  // `continue`d on every boot: the table kept its two-column primary key while
+  // the writer's ON CONFLICT targeted three columns, and every deploy died with
+  // "ON CONFLICT clause does not match any PRIMARY KEY or UNIQUE constraint"
+  // AFTER the registry push had already succeeded. The key was never persisted,
+  // so the seat answered and settled NO_BILLING_KEY — an unbilled turn that
+  // looked like a missing key in the panel.
+  for (const [table, basePk, ownerCol] of [
+    ["pack_deployments", ["pack_id", "agent_id"], "deployed_by"],
+    ["deployment_keys", ["pack_id", "agent_id"], "deployer"],
+  ]) {
     const info = db.prepare(`PRAGMA table_info(${table})`).all();
-    const deployedBy = info.find((c) => c.name === "deployed_by");
-    if (!deployedBy || deployedBy.pk > 0) continue; // fresh (new PK) or unknown shape
+    const owner = info.find((c) => c.name === ownerCol);
+    if (!owner || owner.pk > 0) continue; // fresh (new PK) or unknown shape
     const colSql = info.map((c) => `${c.name} ${c.type}${c.notnull ? " NOT NULL" : ""}`).join(", ");
-    const newPk = [...basePk, "deployed_by"].join(", ");
+    const newPk = [...basePk, ownerCol].join(", ");
     db.exec(`CREATE TABLE ${table}__tenancy (${colSql}, PRIMARY KEY (${newPk}))`);
     db.exec(`INSERT INTO ${table}__tenancy SELECT ${info.map((c) => c.name).join(", ")} FROM ${table}`);
     db.exec(`DROP TABLE ${table}`);
