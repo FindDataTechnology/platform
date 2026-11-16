@@ -28,6 +28,7 @@ import { fileURLToPath } from "node:url";
 import { createMpBindings, APP_KEY_PREFIX } from "../gateway/mp-bindings.js";
 import { createAppAuth } from "../gateway/app-auth.js";
 import { verifyMpJwt } from "../gateway/mp-auth.js";
+import { waitForHealthy } from "./lib/wait-for-health.mjs";
 import { sessionCookie } from "../server/session.js";
 import { spawnTestServer } from "./lib/test-server.mjs";
 
@@ -359,16 +360,12 @@ async function waitFor(port, probe) {
   // with only the gateway lines in the log, while the file passed 15/15 on the
   // same commit locally). The e2e webServer allows 180s for exactly this
   // reason; a genuine boot regression still exhausts the window and fails.
-  for (let i = 0; i < 300; i++) {
-    try {
-      const r = await fetch(`http://127.0.0.1:${port}${probe}`);
-      if (r.ok) return;
-    } catch {
-      /* not up yet */
-    }
-    await new Promise((r) => setTimeout(r, 100));
-  }
-  throw new Error(`server on ${port} never became healthy:\n${gatewayLog}`);
+  // The loop lives in scripts/lib/wait-for-health.mjs now; the comment above is
+  // why that module's default budget is 30s and not 15s.
+  await waitForHealthy(`http://127.0.0.1:${port}`, {
+    path: probe,
+    failMessage: (waitedMs) => `server on ${port} never became healthy (waited ${waitedMs}ms):\n${gatewayLog}`,
+  });
 }
 
 function webCookie(email, groups = []) {

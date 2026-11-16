@@ -29,6 +29,7 @@ import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { signSession } from "../server/session.js";
 import { spawnTestServer } from "./lib/test-server.mjs";
+import { waitForHealthy } from "./lib/wait-for-health.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SECRET = "onboarding-hosted-secret";
@@ -39,7 +40,6 @@ const SESSION_SECRET = "onboarding-hosted-session";
 // carries the authored NAME and the plan resolves it.
 const LEGAL_PACK_ID = "J9sO_wRCgUVjbYVEqD4Pog";
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function freePort() {
   return new Promise((resolve, reject) => {
@@ -152,14 +152,11 @@ async function bootGateway({ dataRoot, storeRoot, extraEnv = {} }) {
   server.child.stderr.on("data", (b) => logs.push(`[err] ${b}`));
 
   const base = `http://127.0.0.1:${port}`;
-  for (let i = 0; i < 120; i++) {
-    if (server.child.exitCode !== null) throw new Error(`gateway exited early:\n${logs.join("")}`);
-    try {
-      if ((await fetch(`${base}/healthz`)).ok) break;
-    } catch { /* not listening yet */ }
-    if (i === 119) throw new Error(`gateway never became healthy:\n${logs.join("")}`);
-    await sleep(250);
-  }
+  await waitForHealthy(base, {
+    onDead: () => server.child.exitCode !== null,
+    failMessage: (waitedMs, { dead }) =>
+      `${dead ? "gateway exited early" : "gateway never became healthy"} (waited ${waitedMs}ms):\n${logs.join("")}`,
+  });
 
   const call = async (route, { method = "GET", cookie, headers = {}, body } = {}) => {
     const res = await fetch(base + route, {
@@ -196,7 +193,7 @@ test("hosted: self-service role write lands in the gateway store and rides the h
     // The first request boots the user's cell (listen-first: it answers before
     // any agent would be involved).
     const before = await gw.call("/api/auth/me", { cookie: dana });
-    assert.equal(before.status, 200, "the cell must answer for the signed-in user");
+    assert.equal(before.status, 200, "the cell must answer for the signed-in user; body=" + before.text.slice(0,300));
     assert.equal(before.json.roles.primary, "standard", "a fresh user starts on the default role");
 
     // The write the onboarding route performs, with the shared secret — the
@@ -221,6 +218,16 @@ test("hosted: self-service role write lands in the gateway store and rides the h
       cfg.json.resolvedLayout.nav.length < 7,
       `the legal recipe narrows the navigation (got ${JSON.stringify(cfg.json.resolvedLayout.nav)})`,
     );
+
+    // Divergence probe (2026-11-16): the profile endpoint must be able to SEE
+    // a stored answer whose role never reached the store. Without this, that
+    // state was indistinguishable from "never answered" and the live case
+    // (answer [stock, legal] on 2026-10-16, role still fallback a month later)
+    // could not be found by any surface.
+    const prof = await gw.call("/api/onboarding/profile", { cookie: dana });
+    assert.equal(prof.status, 200);
+    // Here the answer and the assignment agree, so there is nothing to report.
+    assert.equal(prof.json.roleDrift, null, "an aligned answer/role pair reports no drift");
 
     // Trust boundary and the escalation invariant.
     const forged = await gw.call("/api/roles/self", {

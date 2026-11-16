@@ -20,6 +20,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { sessionCookie } from "../server/session.js";
 import { spawnTestServer } from "./lib/test-server.mjs";
+import { waitForHealthy } from "./lib/wait-for-health.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -137,18 +138,10 @@ function bootGateway(port, root, extraEnv = {}) {
   let log = "";
   proc.stdout.on("data", (b) => (log += b));
   proc.stderr.on("data", (b) => (log += b));
-  server.waitHealthy = async () => {
-    for (let i = 0; i < 100; i++) {
-      try {
-        const r = await fetch(`http://127.0.0.1:${port}/healthz`);
-        if (r.ok) return;
-      } catch {
-        /* not up yet */
-      }
-      await new Promise((r) => setTimeout(r, 100));
-    }
-    throw new Error(`gateway on ${port} never became healthy:\n${log}`);
-  };
+  server.waitHealthy = () =>
+    waitForHealthy(`http://127.0.0.1:${port}`, {
+      failMessage: (waitedMs) => `gateway on ${port} never became healthy (waited ${waitedMs}ms):\n${log}`,
+    });
   return server;
 }
 

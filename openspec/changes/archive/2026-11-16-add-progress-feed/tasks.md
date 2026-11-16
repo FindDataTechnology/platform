@@ -64,6 +64,15 @@
       —— **未验**：这条只能在真实合盖/唤醒窗口里观察，我不伪造。
       plist 已用 `StartCalendarInterval`（不是 cron），机制上支持补跑，但"机制存在"不等于"实测过"
 
+      归档豁免：2026-11-16 需要真实合盖 2 小时再开盖的观察窗口，agent 无法制造也不该伪造；
+      替代证据只到「机制在场 + 每轮都跑起来」这一层：plist 用 `StartCalendarInterval`（不是
+      cron，launchd 的日历定时器在唤醒后会补跑一次性触发），而 2026-11-16 13:2xZ 实测
+      `launchctl print` 给出 `runs=1 last exit code=1`（当日 09:05 那次排期确实触发过，
+      红因是 pod 侧见下）、修完运行器后手工实跑 `RC=0` 并写出 `progress/notes/016c776b.md`
+      （`as_of=2026-11-16T06:00:33Z`）。**这条豁免会自然过期**：下一次合盖唤醒后看
+      `~/.fd/progress-feed.log` 里有没有一轮 `run start` 的时刻**晚于唤醒时刻**即可判定，
+      届时无论红绿都不再有豁免余地。
+
 ## 4. 消费者接线
 
 - [x] 4.1 书记 persona 增一段：引用进度必须报 `as_of` 与距今；超过 **36 小时**必须声明「进度可能已过期
@@ -130,4 +139,11 @@
 
 - [x] 6.1 `openspec validate add-progress-feed --strict` 绿
       —— 2026-11-12 复核绿（四个 change 同时绿：本 change + staff-fleet + channels + runner）
-- [ ] 6.2 只 `git add` 本 change 的文件 + `scripts/progress-feed.mjs` + 种子改动（不 `-A`）
+- [x] 6.2 只 `git add` 本 change 的文件 + `scripts/progress-feed.mjs` + 种子改动（不 `-A`）
+      —— 2026-11-16 复核：change 四件与 `scripts/progress-feed.mjs` 早在 `b5486a277`
+      （2026-11-12）就已入仓（主工作树当时停在落后 `gitee/main` 的特性分支上，那四个文件
+      在那里显示为 untracked，是**分区差异不是丢失**——已逐字节比过，与 `gitee/main` 上
+      那份完全相同）。本轮补的是**此前任何 ref 上都没有**的两个宿主脚本：
+      `scripts/progress-feed-run.sh`（launchd 调用的运行器）与 `scripts/staff-write.mjs`
+      （pod 侧写入腿）——`git log --all --` 对两者都是零命中，属「只活在宿主上」的孤儿，
+      巡检闸⑧只能对它们报事实、无法比对。只 `git add` 这几个路径 + 本 `tasks.md`，未 `-A`。
