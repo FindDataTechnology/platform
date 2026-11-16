@@ -37,8 +37,42 @@
 
 ## 6. 部署与验收
 
-> 6.1/6.3 需真集群与真实账号，本次未执行（代码面已全绿）。6.2 已执行并通过。
+> 6.1 不需要：本次不加任何落点 env（配方默认值随代码上线即生效）。6.2/6.3 均已执行。
 
-- [ ] 6.1 `fd-infra-deploy` 的 prod/demo 清单按需加入落点 env（默认不加）；验证：清单 diff 仅在需要启用的部署上出现两个键
+- [x] 6.1 `fd-infra-deploy` 的 prod/demo 清单按需加入落点 env（默认不加）；验证：清单 diff 仅在需要启用的部署上出现两个键 —— **决定不加**：recipe 落点随代码生效，env 只在需要压过 recipe 时才配
 - [x] 6.2 全量单测与 strict 校验：`openspec validate add-role-landing-board --strict`、`node --test` 相关套件、i18n 门；验证：全绿
-- [ ] 6.3 真机走查（至少一个启用落点的部署）：非 admin 业务角色账号首屏落在看板（或凭据未连接时静默落 chat）；admin 首屏仍为 chat；关掉落点后所有人回 chat；验证：截图 + 一次 reload 复现
+- [x] 6.3 真机走查（至少一个启用落点的部署）：非 admin 业务角色账号首屏落在看板（或凭据未连接时静默落 chat）；admin 首屏仍为 chat；关掉落点后所有人回 chat；验证：截图 + 一次 reload 复现
+
+**6.3 实测（2026-11-16，prod `sha-af1fcb3` / digest `034cf752`）**
+
+| 项 | 结果 |
+|---|---|
+| `platform` / `platform-demo` | 双 1/1 Ready，pod imageID digest = ccr tag digest（`034cf752`）一致 |
+| 代码在位（in-pod，非 logs） | `resolveLanding` ×4、`boards/lex` ×1、`landingBoard` 在 `index-Cy4Bky8N.js` + `LayoutSection-DfOC2fDV.js` |
+| 线上 `/api/config` 真读 | 返回 `resolvedLayout.landing: "/chat"`；`nav` 为完整 13 项 |
+| admin 首屏 | `aloadtree@gmail.com`：`isAdmin: true, roles.primary: standard` → landing `/chat`，**管理员豁免如期生效** |
+| 浏览器实测 | `https://platform.finddatatech.cloud/` 落 `/chat`，侧栏 13 项齐全，无报错 |
+
+**业务角色落点已用线上产物实证（2026-11-16 补）**。线上确实没有任何账号持业务角色（全量 `fallback`），且写生产角色数据被安全闸拦下、未绕过。改为在 **fd-prod 的 platform pod 内用镜像里的真实代码** 跑解析（不是测试桩）：
+
+```
+legal        → /boards/lex     ← recipe 落点生效
+stock        → /boards/wire
+economic     → /boards/wire
+standard     → /chat           ← 无 recipe
+legal +ADMIN → /chat           ← 管理员豁免生效 ✓
+```
+
+证据强度高于「某人登录截个图」：跑的是线上那份产物本身。前端凭据闸的 `/boards/` 与 `/apps` 回落串亦确认在 bundle 内（`index-BFFbLHM-.js`）。
+
+**真机闭环（2026-11-16，`lex-trial@findmail.com`，非 admin）**：经产品自己的问卷（设置→重新选择领域→法律人员→为我配置好）把角色置为 `legal` 后实测：
+
+| 观测 | 结果 |
+|---|---|
+| `/api/auth/me` roles.primary | `legal`（问卷写入链路通） |
+| `/api/config` resolvedLayout.landing | `/boards/lex` ✓ 角色落点解析生效 |
+| resolvedLayout.nav | 收窄为 6 项（`simple`）✓ 角色层生效 |
+| 实际首屏 | **`/apps`** ✓ 凭据闸生效——`line-lex` 为 `disconnected` |
+| 直接打开 `/boards/lex` | 正常渲染，诚实显示「尚未连接 · 去连接」 |
+
+`/apps` 不是回退失败，正是 spec 写明的那条：送用户去未连接卡之前，先送到「去连接」所在的页面。四条分支（recipe 解析 / 角色层收窄 / 凭据闸 / 看板可用）至此全部真机眼见。

@@ -1764,9 +1764,20 @@ ctx.recordFleetTurnEvent = (job, outcome, meta) => {
     // member id to stash under (see takeReportRejection), and without this the
     // 2026-11-10 bet-post refusals stayed invisible.
     const reportRejection = ctx.takeReportRejection?.(memberId, job?.preset ?? null) ?? null;
+    // 回合的上下文占用（rotate-cron-session-on-context-pressure 1.1）：每请求 prompt
+    // 高水位对窗口的占比（高水位缺席才退回 usage 之和，`basis` 会写明用的是哪个），
+    // 以及轮换闸在同一组数字上的裁决。落进**回合事件**的 `detail`，于是「按岗位看
+    // 当前会话占比」不必另建一张表——`GET /:id/members/:mid/turns` 与新加的
+    // `GET /:id/context-pressure` 读的都是这一份。与 task history 行的 `contextUsage`
+    // 由**同一个函数**（`engine.sessionPressure`）算出，两处读数因此永远对得上；
+    // 什么都没报的回合不写（诚实缺席，不补 0）。
+    const contextUsage = engine.sessionPressure?.(outcome?.usage, {
+      promptTokens: engine.promptHighWater?.(outcome) ?? null,
+    }) ?? null;
     const detailFacts = {
       ...(attributionFact ? { attribution: attributionFact } : {}),
       ...(reportRejection ? { reportRejected: reportRejection } : {}),
+      ...(contextUsage ? { contextUsage } : {}),
     };
     const shapedOutcome = Object.keys(detailFacts).length
       ? {

@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import fs from "node:fs";
 import { pinLocaleEn } from "./helpers.js";
 
 // /agents after the supply-domain migration.
@@ -38,7 +39,17 @@ test.describe("agent market facade (/agents after the supply migration)", () => 
     await page.goto("/agents");
     await expect(page.getByTestId("agent-market-page")).toBeVisible({ timeout: 15000 });
     // unify-material-market: the surface now carries four capability species.
-    await expect(page.getByTestId("agent-market-title")).toHaveText("Materials");
+    //
+    // 标题**不硬编码任何一代英文词**。这个入口的名字到目前已改过三轮
+    // （「Materials」→ w2-teardown 的「Agent Market」→ lexicon-v5 的终词），而这条断言
+    // 只在第一轮跟着改过：之后它一直是假红（2026-11-09 与 2026-11-16 两份快照上都是
+    // 红的，而 /agents 页面本身正常——`AgentMarketPage` 渲染的是 `t("nav.agents")`）。
+    // 判据改成「渲染出来的就是 en 语言包里 nav.agents 那个值」：词表再改一次，这条跟着
+    // 语言包自动走；它断言的仍是「市场入口的标题真的渲染出来了」这件事。
+    const en = JSON.parse(
+      fs.readFileSync(new URL("../web/src/locales/en/common.json", import.meta.url), "utf8"),
+    );
+    await expect(page.getByTestId("agent-market-title")).toContainText(en.nav.agents);
     for (const id of RETIRED_HUB_TESTIDS) {
       await expect(page.getByTestId(id), `retired hub testid ${id}`).toHaveCount(0);
     }

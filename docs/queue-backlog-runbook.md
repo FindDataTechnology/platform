@@ -278,3 +278,92 @@ node scripts/missed-recalibrate.mjs --dir /data/cells --clean-markers --apply
 
 三句里有一句答不上来，就先做一次交叉验证（换一个数据源对同一个事实），再下结论。
 
+## 十、`整预算超时` 红了：先分诊「真跑满」还是「卡在等结果」
+
+> 来源：`openspec/changes/observe-full-budget-timeouts` 任务 2.1。
+> 这条判据由 `scripts/queue-observation-check.mjs` 输出（`fullBudgetTimeouts`）：
+> **跑满 600s/900s 预算、且没有走早停**的失败回合数，判**最近一个完整 UTC 日**，
+> `>10` 判失败、`1..10` 只出 `⚠` 事实行。2026-11-12 那天有 66 条这样的回合
+> （p50 602s，只涉两个 cell、全天十几个小时），而 24h 窗口里是 0 —— 它是**事后翻逐日表**
+> 才被看见的，所以这条判据存在。
+
+### 10.1 第一步：把 `turn timed out` 拆回它自己的原因
+
+**`jobs.json` 的 history 行只有 `"turn timed out"` 六个字**，`detail`（`kind`/`steps`/`lastTool`/
+`lastToolWaitedMs`）**不落 history**——`task-engine.js` 写历史行时只带 `error` 字符串。
+所以别在 `jobs.json` 里找原因，去**回合表**（每个 cell 自己的 `data/data/fleets.db`）：
+
+```bash
+kubectl --context cheap -n fd-prod exec <platform-pod> -c platform -- node -e '
+const Database = require("/app/node_modules/better-sqlite3");
+const fs = require("fs");
+const since = Date.now() - 7*24*3600*1000;
+const kinds = new Map(), tools = new Map(), up = new Map();
+for (const c of fs.readdirSync("/data/cells")) {
+  const f = `/data/cells/${c}/data/data/fleets.db`;
+  if (!fs.existsSync(f)) continue;
+  let db; try { db = new Database(f, {readonly:true}); } catch { continue; }
+  let rows; try { rows = db.prepare("SELECT error_kind, error, detail FROM member_turn_events WHERE status=? AND started_at > ?").all("failed", since); } catch { db.close(); continue; }
+  for (const r of rows) {
+    let d = {}; try { d = JSON.parse(r.detail || "null") || {}; } catch {}
+    const e = String(r.error || "");
+    if (r.error_kind === "model_upstream") { const k = e.slice(0, 30); up.set(k, (up.get(k) || 0) + 1); continue; }
+    if (!/turn timed out/i.test(e) || /stopped early/i.test(e)) continue;
+    const k = d.kind || "（无 detail）";
+    kinds.set(k, (kinds.get(k) || 0) + 1);
+    if (k === "stalled") { const t = `${d.lastTool} 等了 ${Math.round((d.lastToolWaitedMs||0)/1000)}s`; tools.set(t, (tools.get(t) || 0) + 1); }
+  }
+  db.close();
+}
+console.log("== 整预算超时（按 detail.kind）==");
+for (const [k,v] of [...kinds.entries()].sort((a,b)=>b[1]-a[1])) console.log(String(v).padStart(5), k);
+console.log("\n== stalled 点名到工具 ==");
+for (const [k,v] of [...tools.entries()].sort((a,b)=>b[1]-a[1]).slice(0,8)) console.log(String(v).padStart(5), k);
+console.log("\n== 上游侧（不进上面的计数）==");
+for (const [k,v] of [...up.entries()].sort((a,b)=>b[1]-a[1]).slice(0,5)) console.log(String(v).padStart(5), k);
+'
+```
+
+2026-11-16 实跑（7 天窗口）的读数：
+
+```
+== 整预算超时（按 detail.kind）==
+  135 turn_budget_exceeded
+   52 （无 detail）          ← detail 是后来才写的，早期行没有
+    3 stalled
+== stalled 点名到工具 ==
+    1 mcp__fd-open-data-mcp__restaurant_company_events 等了 13s
+    1 bash 等了 35s
+    1 bash 等了 162s
+== 上游侧（不进上面的计数）==
+  100 503: Service temporarily unavailable
+   44 502: Upstream service temporarily unavailable
+   30 429: Upstream account queue full
+```
+
+### 10.2 两种处置（方向相反，别搞反）
+
+| `detail.kind` | 意思 | 处置 |
+|---|---|---|
+| `turn_budget_exceeded` | 所有工具调用**都回来了**，是步骤本身把预算跑完了（`steps` 常 15~36，`lastTool` 是 `bash`/`write` 这类正常工具） | **缩短任务或拆步**（把一轮做不完的活分到两轮/两岗）。**不要先抬预算**：抬到 900s 下一轮照样撞，只是把失败推迟 5 分钟——而它占的仍是整条串行槽 |
+| `stalled` | 有**一个**工具调用在等结果，等到预算耗尽（`lastTool` 点名是哪一个、`lastToolWaitedMs` 是等了多久） | **修那个工具**（超时、代理、鉴权、下游 5xx）。它的问题不在回合预算上，抬预算只会让同一个调用多挂 5 分钟 |
+
+**第三种形态不进这条计数，但要一起读**：`error_kind = 'model_upstream'`（503/502/429/`Upstream request failed`）。
+它的 `error` 字符串不是 `turn timed out`，所以**不会被数进「整预算超时」**——这正是要分诊的理由：
+「整预算超时 66」与「上游 503 一百多条」是两件不同的事，处置也不同（前者改任务、后者等上游/换 provider/看网关）。
+反过来说，如果你在日志里看到上游流卡住（连接建立后长时间没有 chunk 回来），而这条判据的数字是 0，
+**那不是判据漏了**——那种回合的 `error` 是上游给的字符串，本来就落在 `model_upstream` 那一档。
+
+### 10.3 三个不要
+
+1. **不要拿回合表的条数与 `jobs.json` 的条数互相印证**：前者是**每一次回合**（含 a2a/cluster 成员、
+   含 `other` 兜底类），后者是**每一次作业执行**。7 天里「整预算超时」回合表 190 条 vs jobs.json 107 条
+   （24+13+61+5+4），**两个分母本来就不同**。分诊看 `detail.kind` 的**比例**与工具点名，不看绝对数相等。
+2. **不要拿几天前的逐日数当结论**：每个 task 的 `history` 只留最近 100 条
+   （`task-engine.js` 的 `HISTORY_LIMIT`），跑得勤的 task 会把旧日子的行挤掉。
+   同一天两次读数差几条不是口径漂移（2026-11-16 实测：11-12 在报告里 66、次日读到 61，缺的 5 条
+   全是被挤掉的 `turn timed out` 行，「其它」列两边都是 27）。这条判据判**最近一个完整日**，
+   正是被这个上限影响最小的一天。
+3. **不要因为「今天 0 条」就认为判据没用**：它判的是「那天出过事」，所以窗口里旧日子的 0 与
+   判定日的 0 是两回事；`--hours` 不够覆盖上一整天时它会打 `n/a`（不是 0），别把 `n/a` 读成绿。
+

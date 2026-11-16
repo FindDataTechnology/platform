@@ -59,3 +59,35 @@ When the agent document carries a usage guide, the spec sheet SHALL render that 
 #### Scenario: Guide absent
 - **WHEN** the document declares no guide
 - **THEN** the spec sheet renders no guide block and adds no client-side copy
+
+### Requirement: 消费面传真实桶数据，不得传 null 伪造空态
+
+规格书的三个桶 SHALL 由消费面传入**该智能体的真实数据**。消费面 SHALL NOT 以 `null` / 缺省参数把「该智能体确实没有这个桶」与「消费面没有接这个桶的数据」混为一谈——后者 SHALL 由消费面显式不渲染该桶，或补齐数据，SHALL NOT 借空态呈现。
+
+当同一份智能体数据在多个面呈现时，各面 SHALL 呈现相同的桶内容：同一个智能体在市场中显示 N 条技能，在创作面的规格书中 SHALL 同样显示这 N 条技能，SHALL NOT 出现一侧显示、另一侧显示为空。
+
+#### Scenario: 同一智能体两处桶一致
+
+- **WHEN** 同一份声明了 3 条技能、1 条 MCP 引用的智能体分别在市场详情与创作面检查器中呈现
+- **THEN** 两处的技能桶都列出这 3 条技能，MCP 桶都列出这 1 条引用
+
+#### Scenario: 数据可编辑处的规格书同源
+
+- **WHEN** 创作面能编辑技能桶，而检查器同时呈现该文档的规格书
+- **THEN** 检查器的技能桶呈现正在编辑的同一份技能数据，编辑后随之更新
+
+### Requirement: 草拟产物可被采用的范围与其可编辑范围一致
+
+当 AI 起草产出某个字段，而该字段在文档中可编辑时，评审卡 SHALL 允许采用该字段。评审卡 SHALL NOT 把可编辑字段标为不可采用——那会让「能改」与「AI 能帮你改」两个事实互相矛盾。
+
+不可采用 SHALL 仅当该字段在文档侧确实不可写；此时评审卡 SHALL 说明原因并指向真正可编辑的位置。
+
+#### Scenario: 技能桶可编辑则技能草稿可采用
+
+- **WHEN** 文档的技能桶可在画布内编辑，AI 起草返回了技能条目
+- **THEN** 评审卡的技能行可勾选采用，采用后技能桶落库
+
+#### Scenario: 不可采用须说明去向
+
+- **WHEN** 某个 AI 起草字段在文档侧不可写
+- **THEN** 评审卡该行呈不可采用态并说明原因与可编辑位置

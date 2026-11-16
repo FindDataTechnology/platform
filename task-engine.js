@@ -111,6 +111,82 @@ let orphanCandidates = new Set();
 const SESSION_ROTATE_RATIO = Number(process.env.CRON_SESSION_ROTATE_RATIO || 0.7);
 const SESSION_CONTEXT_WINDOW = Number(process.env.CRON_CONTEXT_WINDOW || 128_000);
 
+// 上下文占用的**唯一算式**（轮换闸、history 行、读面三处共用）。
+//
+// 口径 = `inputTokens + cacheReadTokens`，但**取哪一个对象**是关键：`input + cacheRead`
+// 只有在「同一个请求」上相加才等于这一轮的 prompt 大小。系统里有两个候选：
+//   · `usage`（assistant/message 的 TokenUsage，逐 step）—— `history.tokens` 就是它；
+//   · 采集器的**每请求高水位**（`outcome.inputTokens` / `lastInputTokens`，
+//     来自 `platform/stream` 的 usage 帧），`fleet-events.js` 的注释写着它
+//     「是唯一能和 contextWindow 比的量」。
+// 拿前者除窗口会得出 >1 的假占比（`fleet-events.js:272-277` 记过这条教训）。
+// 所以本函数**优先用高水位**，缺了才退回 usage，并用 `basis` 把用的是哪一个报出来——
+// 体面的读数不该让读的人自己猜它是哪个口径。
+//
+// **不知道就不猜**：`Number(null)` 是 0，照搬会得到一个"空会话"的假读数（4.1 那条
+// 归因判据在这里踩过一次）。所以缺 `inputTokens` 直接返回 null —— 口径缺一半就不成立；
+// 缺 `cacheReadTokens` 才视为 0（provider 没报命中＝这轮没有缓存前缀）。
+function tokenComponent(value) {
+  if (value === null || value === undefined) return null;
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
+export function contextUsedTokens(usage) {
+  if (!usage || typeof usage !== "object") return null;
+  const inputTokens = tokenComponent(usage.inputTokens);
+  if (inputTokens === null) return null;
+  const cacheReadTokens = tokenComponent(usage.cacheReadTokens) ?? 0;
+  return { inputTokens, cacheReadTokens, usedTokens: inputTokens + cacheReadTokens };
+}
+
+// 每请求 prompt 高水位：两条车道叫法不同（工人池 `inputTokens`、串行链 `lastInputTokens`），
+// 含义相同。**与 `recordTurnEvent` 读的是同一对字段**，别各写一份。
+export function promptHighWater(source) {
+  const direct = tokenComponent(source?.inputTokens);
+  if (direct !== null) return direct;
+  return tokenComponent(source?.lastInputTokens);
+}
+
+// 回合级的上下文压力读数：轮换闸的输入与读面的输出是**同一个函数**，两边永远对得上
+// （1.1 的验收「detail 与 history 的 tokens 对得上」因此是结构保证，不是两次计算碰巧相等）。
+export function sessionPressure(
+  usage,
+  { window = SESSION_CONTEXT_WINDOW, ratio = SESSION_ROTATE_RATIO, promptTokens = null } = {},
+) {
+  if (!Number.isFinite(window) || window <= 0) return null;
+  const parts = contextUsedTokens(usage);
+  const highWater = tokenComponent(promptTokens);
+  // 高水位在场就以它为准；它缺席才用 usage 之和（两者都在场时**不是**相加——那会把
+  // 同一段 prompt 数两遍，正是 2026-11-10 那批「每轮都轮换」的来源）。
+  let usedTokens;
+  let basis;
+  if (highWater !== null && highWater > 0) {
+    usedTokens = highWater;
+    basis = "prompt_high_water";
+  } else if (parts) {
+    usedTokens = parts.usedTokens;
+    basis = "step_usage";
+  } else {
+    return null;
+  }
+  const fraction = usedTokens / window;
+  return {
+    // usage 侧分量照报（读数/计费用的），但它不参与占比计算——`basis` 说明了这件事。
+    inputTokens: parts ? parts.inputTokens : null,
+    cacheReadTokens: parts ? parts.cacheReadTokens : null,
+    usedTokens,
+    basis,
+    contextWindow: window,
+    threshold: ratio,
+    // 四位小数（0.6123 = 61.23%）：读面按它排序/筛选，日志按它扫趋势。
+    ratio: Math.round(fraction * 10000) / 10000,
+    // 闸自己的裁决。读面要「筛出会被轮换的岗位」，判据必须与 shouldRotateSession
+    // 同源——否则「读面说超了、闸没换」这种矛盾没有人能判。
+    overThreshold: fraction >= ratio,
+  };
+}
+
 // Pure predicate (exported for tests): does the most recent metered round put
 // this task's session at/over the rotate threshold? Only the newest metered
 // entry counts — an old spike that a rotation already cleared must not rotate
@@ -139,11 +215,12 @@ export function shouldRotateSession(
   for (let i = history.length - 1; i >= 0; i -= 1) {
     const tokens = history[i]?.tokens;
     if (!tokens) continue;
-    const cache = Number(tokens.cacheReadTokens) || 0;
-    const input = Number(tokens.inputTokens) || 0;
-    const used = cache + input;
-    if (used <= 0) return false;
-    return used >= window * ratio;
+    // 高水位若记在这条历史行上就优先用它（`finishExecution` 会写 `promptTokens`）；
+    // 老行没有这个键 ⇒ 退回 usage 之和，行为与改动前一致。
+    const pressure = sessionPressure(tokens, { window, ratio, promptTokens: history[i]?.promptTokens ?? null });
+    if (!pressure) return false;
+    // used=0（例如只报了 output）不算压力——与旧口径一致。
+    return pressure.usedTokens > 0 && pressure.overThreshold;
   }
   return false;
 }
@@ -1745,6 +1822,13 @@ function finishExecution(t, startTime, result) {
     || isContextOverflowError(t.error);
   if (!ok && overflowed) t.rotateNextSession = true;
 
+  // 回合级上下文占比（rotate-cron-session-on-context-pressure 1.1）。与下面那一行
+  // `tokens: result.usage` 派生自**同一个**回合结果，且优先用采集器的每请求高水位
+  // （`result.inputTokens` / `result.lastInputTokens`，两条车道的两个名字）——
+  // 那才是与 contextWindow 可比的量。runtime 什么都没报的回合不写（诚实缺席，不补 0）。
+  const promptTokens = promptHighWater(result);
+  const contextUsage = sessionPressure(result?.usage, { promptTokens });
+
   t.history.push({
     kind: HISTORY_KIND.EXECUTION,
     time: startTime,
@@ -1800,6 +1884,14 @@ function finishExecution(t, startTime, result) {
     // Token spend when the runtime reports usage on the finish chunk
     // (absent on some providers — the card omits the line, never blocks).
     ...(result?.usage ? { tokens: result.usage } : {}),
+    // 每请求 prompt 高水位（与 `tokens` 是两个量，别合并）：下一轮的
+    // `shouldRotateSession` 读的就是这个键——它必须落在历史行上，否则闸永远只能用
+    // 「单步 usage 之和」那个错口径（2026-11-10 那批「每轮都轮换」的来源）。
+    ...(promptTokens !== null ? { promptTokens } : {}),
+    // 会话占用的读数（1.1）：用哪个量算的（`basis`）、占比、以及轮换闸在同一组数字上
+    // 的裁决。历史行上能直接看出「这一轮离换会话还有多远」，不必再手动除一遍
+    // （手动除 + 分母选错正是 2026-11-09/11-10 两次误判的来源）。
+    ...(contextUsage ? { contextUsage } : {}),
     // Session rotation is a round-level fact: the history entry says whether
     // THIS round started on a fresh session, so a later reader can explain a
     // sudden cacheRead drop without guessing (rotate-cron-session-on-context-pressure).

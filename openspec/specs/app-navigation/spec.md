@@ -20,7 +20,7 @@ Within a family, render order SHALL equal registry order; family order SHALL equ
 
 The 素材市场 surface at `/agents` SHALL be the product's single material market. Its internal tab set SHALL be exactly five tabs in this order — 智能体 (`agents`) · 工具 (`tools`) · 技能 (`skills`) · 插件 (`plugins`) · 我的 (`mine`) — and that tab contract is governed by `agent-catalog`. A stored tab value `market` SHALL normalize to `agents`, a stored `mine` SHALL stay `mine`, and the retired hub slugs SHALL keep their existing aliases. The entry's label change from 智能体市场 to 素材市场 SHALL NOT change its slug `agents`, its icon, or its testid, because the slug is public API.
 
-Each nav entry SHALL correspond to exactly one main-content panel. The Resources panel is the resources page at `/resources`; the Agents panel is the 素材市场 surface at `/agents`, whose internal tabs are governed by `agent-catalog`; the Tuning panel is the tuning surface at `/tuning` (skill-candidate review plus persona revision); the Channels panel is the channels surface at `/channels`. The routes (`/chat`, `/knowledge`, `/resources`, `/memory`, `/agents`, `/tuning`, `/fleets`, `/machines`, `/fleet`, `/tasks`, `/apps`, `/channels`, `/zhiyu`) SHALL follow the existing rule that the registry slug IS the route segment, and SHALL NOT change as a result of regrouping. On initial load the UI SHALL activate the Chat tab. The sidebar session-list region SHALL remain visible regardless of which nav entry is active, and SHALL carry a visible project switcher above the session list (per `sidebar-workspaces`).
+Each nav entry SHALL correspond to exactly one main-content panel. The Resources panel is the resources page at `/resources`; the Agents panel is the 素材市场 surface at `/agents`, whose internal tabs are governed by `agent-catalog`; the Tuning panel is the tuning surface at `/tuning` (skill-candidate review plus persona revision); the Channels panel is the channels surface at `/channels`. The routes (`/chat`, `/knowledge`, `/resources`, `/memory`, `/agents`, `/tuning`, `/fleets`, `/machines`, `/fleet`, `/tasks`, `/apps`, `/channels`, `/zhiyu`) SHALL follow the existing rule that the registry slug IS the route segment, and SHALL NOT change as a result of regrouping. On initial load the UI SHALL activate the surface named by the resolved landing (per `layout-configuration`), and SHALL activate Chat when no layer declares one. A landing SHALL NOT be honoured for a surface the same resolution removed: when the resolved landing names a surface absent from the resolved primary navigation, the UI SHALL activate Chat instead. The route the browser is on SHALL be the landing route, so a reload, a bookmark, or a shared link reproduces the same first screen; arriving on any registered nav route directly SHALL still open that surface, and the landing SHALL NOT override an explicit deep link. The sidebar SHALL mark the active surface by matching the current route, never by remembering a previously-activated tab. The sidebar session-list region SHALL remain visible regardless of which nav entry is active, and SHALL carry a visible project switcher above the session list (per `sidebar-workspaces`).
 
 The displayed label of each entry SHALL be resolved from the i18n bundle keyed by the registry's stable slug, so the label follows the active locale while the entry's identity, icon, and testid are stable. The zh-CN display names SHALL be user-language — Chat 对话, Knowledge 资料库, Resources 成果, Memory 记忆, Agents 素材市场, Tuning 调优, Fleets 智能体团队, Machines 机器, Fleet 本机运行时, Tasks 自动化, Apps 应用, Channels 渠道, Zhiyu 智语 — with the family names 知识 / 构建 / 运行 / 接入. Preset resolution SHALL be able to hide or reorder entries (per `layout-configuration`), never to add surfaces absent from the registry; platform predicates are absolute, so no preset can conjure the desktop `fleet` entry in a browser. Retired and legacy routes SHALL keep resolving so no stored deep link dead-ends: `/documents` → `/knowledge`, `/bots` → `/channels`, `/settings/channels` → `/channels`, `/trace` → the Settings diagnostics tab (inside the status section), `/dashboard` → `/settings/status`, `/models` → its Settings section, and `/mcp`, `/skills`, `/settings/mcp`, `/settings/skills`, `/settings/plugins`, and `/extensions` → the corresponding tab of the 素材市场 surface (per `settings-surface`, which owns those redirects).
 
@@ -154,6 +154,22 @@ The displayed label of each entry SHALL be resolved from the i18n bundle keyed b
 - **THEN** the 智能体 tab SHALL be active
 - **AND** the surface SHALL NOT render an empty pane or a "market" tab of its own
 - **AND** `/agents?tab=mine` SHALL continue to open the 我的 tab
+
+#### Scenario: initial load honours a role landing
+
+- **WHEN** the page loads for a non-administrator whose resolved landing is `/fleets` and whose resolved navigation still contains `fleets`
+- **THEN** the browser is on `/fleets`, the 智能体团队 nav entry is active, and the Fleets panel is visible while the Chat panel is not
+- **AND** reloading the page reproduces the same screen without a redirect flash to Chat
+
+#### Scenario: a deep link is not overridden by the landing
+
+- **WHEN** a user whose resolved landing is `/fleets` opens `/knowledge` directly or follows a bookmarked link
+- **THEN** the 资料库 panel opens and no redirect to the landing occurs
+
+#### Scenario: landing on a surface the resolution removed falls back to Chat
+
+- **WHEN** a user's resolved landing is `/fleets` while the resolved navigation omits `fleets`
+- **THEN** the UI activates Chat and the sidebar shows no 智能体团队 entry
 
 ### Requirement: Selecting a tab shows its panel and hides the others
 The UI SHALL switch the main content area to the selected tab's panel when the user clicks a sidebar tab. The previously active panel SHALL be hidden. The active tab SHALL be visually distinguished from inactive tabs.
