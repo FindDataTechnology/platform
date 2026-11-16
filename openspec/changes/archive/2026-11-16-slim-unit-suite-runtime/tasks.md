@@ -87,6 +87,22 @@
       - **复跑配方**（等机器空下来或换一台）：`git worktree add --detach <dir> HEAD &&
         cp -Rc <主树>/node_modules <dir>/node_modules && cd <dir> && node scripts/profile-unit.mjs`；
         76 个文件、串行、单进程。别在别人的全量跑在飞时开量。
+      - **2026-11-16 晚：卡住的那个工具缺陷已修，剩下的只是机器**（`scripts/profile-unit.mjs`，
+        提交 `7403db462`）。原实现 `execFileSync(..., {stdio:"ignore"})` **不带 `timeout`**，所以
+        上面那句「判卡住只能 `ps` 看是哪个文件」是当时的唯一办法；现在给了
+        `PROFILE_UNIT_TIMEOUT_MS`（缺省 300s）逐文件切断、**超时记 `TIMEOUT` 而不是 `FAIL`**
+        （前者「没跑完」、后者「跑了并失败」，后续动作相反），并按**进程组**杀
+        （`detached: true` + `process.kill(-pid)`——`node --test <file>` 会把文件 fork 成子进程，
+        只杀直接子进程等于没杀）。自证 4 条 + 两条红证（删 `timeout:` ⇒ 挂到 60s 外层上限才失败；
+        把「信号＝超时」改成恒 `fail` ⇒ 前两条转红）。
+      - **同一轮实测的两条读法**（这次是「真依赖树 + 独占」也逃不掉的）：
+        ① 榜单里的 `FAIL` **不一定是真红**——`scripts/test-agent-studio-validate.mjs` 在连跑里
+        25.0s `FAIL`，单独跑 **5/5 通过 / 16.4s**（前一个重文件 `test-agent-runner` 刚退，
+        端口与负载还没落定）⇒ **榜单里的 FAIL 要单跑复核一次才算结论**；
+        ② 「量一次就算数」仍然不成立：同机 load 6.6–7.5 下 `test-agent-delegation-a2a`
+        **34.5s / 37.9s**、`test-agent-runner` **122s / 142s**，两次差 16%——量级可信、
+        精确值不可比。所以本轮**仍不勾**这条：工具可用、配方可复跑，但「一份能当决策依据的
+        耗时榜单」需要一台空机器，而任务原文要的是榜单本身，不是「工具能跑」。
 - [x] 3.2 量串行的作用域：把 `--test-concurrency` 抬到 N 逐批找出会红的文件，收缩成显式
       白名单（这条比 3.1 更可能真正解决问题——耗时榜单只答"谁慢"）
       - **结论：全量 520 文件在并发 4 下没有任何并发敏感红，串行不必收缩成白名单**
