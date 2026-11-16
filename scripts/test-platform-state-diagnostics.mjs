@@ -41,8 +41,9 @@ function makeCellDb(cellRoot) {
 
 test("诊断入口：活体/孤儿结论相反、零凭据回显、坏库降级、退出码语义", async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "diag-cells-"));
-  // cell-held：本测试进程持有连接
-  const held = makeCellDb(path.join(root, "cellheld"));
+  // cell-held：本测试进程持有连接（故意不引用——它要活到测试结束；`_` 前缀让
+  // biome 的 noUnusedVariables 知道这是有意的，而不是漏改的残留）
+  const _held = makeCellDb(path.join(root, "cellheld"));
   // cell-orphan：建好就关
   const orphan = makeCellDb(path.join(root, "cellorphan"));
   orphan.db.close();
