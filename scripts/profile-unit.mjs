@@ -74,6 +74,36 @@ function spawnHeavyFiles() {
     );
     process.exit(2);
   }
+  // A real directory is not the same as a COMPLETE one. Measured 2026-11-17: a
+  // `cp -Rc` of a 1.7G node_modules was still running when the run started, the
+  // symlink guard above passed (it IS a real dir), and the leaderboard reported
+  // 40+ files as FAIL in 6–8s at ~0.6s CPU — a half-copied tree and a broken
+  // suite are indistinguishable in that output. Every direct dependency must
+  // resolve before any number this tool prints means anything.
+  const pkgPath = path.join(REPO, "package.json");
+  if (existsSync(pkgPath)) {
+    let pkg = {};
+    try {
+      pkg = JSON.parse(readFileSync(pkgPath, "utf8"));
+    } catch {
+      pkg = {};
+    }
+    const wanted = [
+      ...Object.keys(pkg.dependencies ?? {}),
+      ...Object.keys(pkg.devDependencies ?? {}),
+    ];
+    const missing = wanted.filter((name) => !existsSync(path.join(nm, name)));
+    if (missing.length) {
+      console.error(
+        `node_modules looks incomplete: ${missing.length} direct dependenc` +
+          `${missing.length === 1 ? "y is" : "ies are"} missing (${missing.slice(0, 5).join(", ")}` +
+          `${missing.length > 5 ? ", …" : ""}). A half-copied tree makes every spawn-heavy file\n` +
+          "fail in seconds, which reads exactly like a broken suite. Finish the copy/install and\n" +
+          "re-run — a leaderboard measured on partial deps is worse than no leaderboard.",
+      );
+      process.exit(2);
+    }
+  }
 }
 
 // How many files run at once. Default 1 (the historical shape, and the one the
