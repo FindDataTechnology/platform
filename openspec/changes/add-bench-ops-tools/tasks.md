@@ -190,11 +190,14 @@
         里 bench 侧**只有** `bench-proposal: [bench_proposal_submit]` —— **没有 `bench-ops` 这个 key**。
         `registryName` 指一个解析不出来的登记，pack 侧写了也白写（同 `pack-allowtools` 那族：
         闸对 registry 里没有的 server 静默跳过）。
-        **口径收窄**：这份文件是 staging 镜像，server 目录的真源在平台 DB 侧——`fd-infra-deploy`
-        的 `mcp-registry/prod/` 只有 registry 服务本身的清单（`auth-server` / `registry` / `mcpgw` /
-        `mongodb` / `namespace` / `landing-config`），**连 `bench-proposal` 都不在其中** ⇒
-        「线上 registry 有没有 `bench-ops`」用仓内文件**判不了**，要读平台 registry（DB/接口）。
-        能证的是「staging 镜像没有」；不能证的是「线上没有」。
+        **口径收窄**：这份文件是 staging 镜像；而 server 目录**不在平台那四份库里**——
+        2026-11-17 只读实测 `platform` pod 的 `/data/data/*.db`：`app.db` 50 表、其中与 mcp 相关的
+        只有 `user_mcp_bindings`（email/name/enabled）与 `user_registry_credentials`（email/token/…），
+        `packs.db` 4 表、`fleets.db` 15 表、`blueprints.db` 1 表，**没有一张是 server 目录**；
+        `fd-infra-deploy mcp-registry/prod/` 也只有该服务自己的清单（`auth-server` / `registry` /
+        `mcpgw` / `mongodb` / `namespace` / `landing-config`，连 `bench-proposal` 都不在其中）。
+        ⇒ 目录在**独立的 registry 服务**（自带库）里，「线上有没有 `bench-ops`」用仓内文件与平台库
+        **都判不了**；能证的是「staging 镜像没有」，不能证的是「线上没有」。
       · `docs/fleet-templates/staging/source-snapshot.json` 的 `YT87-2Axuu49I123zVYyhA` 当前 **version 9**，
         `ob-deployer` 声明 `{"registryName":"bench-proposal","allowTools":["bench_proposal_submit"]}`——
         这是给 `bench-ops` 加条目要照抄的形状；`teams/ontology-build.json` 只有 personas/skills，不含 mcp 引用。
