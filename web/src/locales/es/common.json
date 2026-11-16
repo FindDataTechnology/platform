@@ -1291,8 +1291,11 @@
           "unknown": "ilegible",
           "stale": "caducada"
         },
+        "unreadableManifests": "{{count}} manifiesto(s) de línea ilegible(s): la plataforma las trata como inexistentes; revisa el montaje.",
         "customerKey": {
           "title": "Clave de cliente",
+          "declared": "Líneas que declaran aceptar la clave de cliente: {{lines}}",
+          "pending": "declarado, aún sin efecto",
           "subtitle": "Una sola clave 词元, facturada al cliente y compartida por todas las líneas que la consumen."
         },
         "memberAssertion": {
