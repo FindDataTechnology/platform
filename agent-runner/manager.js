@@ -1479,9 +1479,16 @@ export class ChildManager {
       // Owner rides on the bridge rows (4.4): this spawn composes for ONE agent,
       // so its deployer names the cell the fleet calls must reach.
       this.#fleetOwnerOf(descriptor),
+      // Public face: skip the bridge entirely (see #withFleetBridge).
+      { publicFacing: descriptor.public_facing === true },
     );
     let memoryDiscipline = null;
-    if (this.memory) {
+    // Public face: never mount the owner's memory (fix-serving-public-facing D4).
+    // The mount is the OWNER's store — for a customer-facing deployment that is
+    // the platform owner's private memory (handoffs, run notes), not the
+    // customer's. compose.js narrows `descriptor.mcpServers`, but this mount is
+    // appended HERE by the runner and would otherwise sail past that filter.
+    if (this.memory && descriptor.public_facing !== true) {
       const memoryToken = await this.#memoryMountToken(entry);
       if (memoryToken) {
         mcpServers.push(dshMemoryMount(`${this.config.memoryUrl}/mcp`, memoryToken));
@@ -1923,8 +1930,18 @@ export class ChildManager {
   /** Bridge rows WIN over a descriptor-declared row of the same name: that row
    *  points at the MCP gateway, which serves no fleet face (the 405 the proposal
    *  measured), so keeping it would leave one live row and one dead one under
-   *  the same name. */
-  #withFleetBridge(rows, owner = "") {
+   *  the same name.
+   *
+   *  Public face (fix-serving-public-facing D4): a customer-facing deployment
+   *  gets NO fleet bridge. The bridge's authority is the DEPLOYER's fleet — for
+   *  a pack deployed by a customer that is their own team (fine), but the two
+   *  servers it mounts are also how an agent dispatches, reads rulings, and
+   *  rewrites a fleet's staffing. A customer advisor has no business calling
+   *  either, and leaving it on made the `publicFacing` MCP narrowing in
+   *  compose.js cosmetic: that filter only sees `descriptor.mcpServers`, while
+   *  these rows are appended HERE, after every descriptor-derived list. */
+  #withFleetBridge(rows, owner = "", { publicFacing = false } = {}) {
+    if (publicFacing) return rows;
     const bridged = new Set(this.#fleetBridgeRows(owner).map((row) => row.config.serverName));
     return [...rows.filter((row) => !bridged.has(row.config.serverName)), ...this.#fleetBridgeRows(owner)];
   }
@@ -1998,7 +2015,12 @@ export class ChildManager {
     // stay attributed to their own agent scopes. Mint failure degrades open —
     // no mount row, no discipline (P0 D5 rule).
     let podMemoryToken = null;
-    if (this.memory) podMemoryToken = await this.#podMemoryMountToken(route.packId, route.childKey);
+    // Public face (fix-serving-public-facing D4): a pod whose members ALL
+    // declare the public face gets neither the owner's memory nor the fleet
+    // bridge — same rule as the solo path above.
+    const podPublicFacing = memberSpecs.length > 0
+      && memberSpecs.every((s) => s.entry.metadata?.public_facing === true);
+    if (this.memory && !podPublicFacing) podMemoryToken = await this.#podMemoryMountToken(route.packId, route.childKey);
     const spec = await materializePackHome({
       homeRoot: config.homeRoot,
       packId: route.packId,
@@ -2010,6 +2032,7 @@ export class ChildManager {
         // One patch, N homes: only an owner every member agrees on can be named
         // here (see #podFleetOwner). Mixed packs get "" and the door refuses.
         this.#podFleetOwner(members),
+        { publicFacing: podPublicFacing },
       ),
       memoryDiscipline: podMemoryToken ? MEMORY_DISCIPLINE : null,
       seedHome: config.seedHome,
