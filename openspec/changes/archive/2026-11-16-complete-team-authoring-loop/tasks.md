@@ -5,7 +5,7 @@
 - [x] 1.3 把该段合入 `validateBlueprint` 的同一条链与 `findings` 分桶（新增 `memberClosure` 桶），保持 `withCode()` 兜底与既有各段顺序不变。验证：单测断言 `findings.memberClosure` 存在且其它桶内容与改动前逐字节一致（对同一份合格文档跑前后比对）。
 - [x] 1.4 前端错误码映射：`web/src/lib/error-codes.ts` 加 `fleet_preset_unresolved` → `studio.errors.fleet_preset_unresolved`；五语 locale 补齐该键。验证：`node scripts/check-locales.js` 绿；单测断言每条 code 恰一个键。
 - [x] 1.5 存量资产零回归：对 `docs/fleet-templates/*.seed.json`（8 支）与 `fleet-packs/blueprints/*/blueprint.json`（7 份）逐一跑闭包段，断言零新增 finding。验证：`scripts/test-fleet-templates.mjs` 与新增单测同时绿；报告打印每份资产的成员数与命中数。
-- [ ] 1.6 批 1 出片：走 `fd-build-channel` 判路 → 快照 → bump → ArgoCD 滚版 → pod 内实证（对同一份错 presetId 草稿调 `POST /api/blueprints/:id/validate` 应返回该 code）。验证：pod 内实测响应记录在案；旧 UI 打开/保存存量草稿零异常。
+- [x] 1.6 批 1 出片：走 `fd-build-channel` 判路 → 快照 → bump → ArgoCD 滚版 → pod 内实证（对同一份错 presetId 草稿调 `POST /api/blueprints/:id/validate` 应返回该 code）。验证：pod 内实测响应记录在案；旧 UI 打开/保存存量草稿零异常。
 
 ## 2. 批 2 · 岗位编制与验收表（画布内可编辑）
 
