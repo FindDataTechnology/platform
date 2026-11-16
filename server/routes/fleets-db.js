@@ -1831,6 +1831,30 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
       .map(deserializeTurnEvent);
   }
 
+  // 每岗位「最新一条带上下文读数的回合」（rotate-cron-session-on-context-pressure 1.2）。
+  //
+  // 为什么要单开一条访问器，而不是让路由拿 `listFleetTurnEvents(fleetId, {limit:100})`
+  // 自己挑：那条上限是**行数**，不是岗位数——一个 20 岗的舰队每岗 5 轮就把它挤满，
+  // 后 10 个岗的读数凭空消失，而读面看起来一切正常（「人口被静默收窄」那一族）。
+  //
+  // 只认**带读数**的回合：一条 skipped/无 usage 的新回合不该把该岗位已知的会话占比
+  // 一起抹掉（那不是「现在是 0」，是「本轮没测到」）。scan 是防御上界，不是人口定义——
+  // 命中即为该岗位最新带读数的那一条。
+  function latestTurnContextByFleet(fleetId, { scan = 2000 } = {}) {
+    const rows = db
+      .prepare("SELECT * FROM member_turn_events WHERE fleet_id = ? ORDER BY id DESC LIMIT ?")
+      .all(fleetId, scan);
+    const latest = new Map();
+    for (const row of rows) {
+      if (latest.has(row.member_id)) continue;
+      const event = deserializeTurnEvent(row);
+      const usage = event?.detail?.contextUsage;
+      if (!usage || typeof usage !== "object") continue;
+      latest.set(row.member_id, event);
+    }
+    return [...latest.values()];
+  }
+
   // Presence cares about REAL rounds only (fix-fleet-turn-veracity D3): a
   // skipped row must never read as "the post just worked". Null when the
   // stream holds only skips (a presence that then rightfully goes stale).
@@ -2478,6 +2502,7 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
     getTurnEvent,
     listTurnEvents,
     listFleetTurnEvents,
+    latestTurnContextByFleet,
     latestTurnFor,
     latestRealTurnFor,
     skippedCount,
