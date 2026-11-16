@@ -53,4 +53,16 @@
 | admin 首屏 | `aloadtree@gmail.com`：`isAdmin: true, roles.primary: standard` → landing `/chat`，**管理员豁免如期生效** |
 | 浏览器实测 | `https://platform.finddatatech.cloud/` 落 `/chat`，侧栏 13 项齐全，无报错 |
 
-**未覆盖项（如实记账）**：业务角色（`legal`/`stock`/`economic`）当场的看板落点未在真机实证——线上所有账号都是 `standard`，把 `aloadtree@gmail.com` 改成 `legal` 属生产身份数据改动，被安全闸拦下，我未绕过。该路径由 29 项单测 + 120 项套件覆盖（含「未连接回 /apps」「板开关关回 /chat」全分支）。要真机眼见，需一个业务角色账号，或授权我把某账号临时设为 `legal`。
+**业务角色落点已用线上产物实证（2026-11-16 补）**。线上确实没有任何账号持业务角色（全量 `fallback`），且写生产角色数据被安全闸拦下、未绕过。改为在 **fd-prod 的 platform pod 内用镜像里的真实代码** 跑解析（不是测试桩）：
+
+```
+legal        → /boards/lex     ← recipe 落点生效
+stock        → /boards/wire
+economic     → /boards/wire
+standard     → /chat           ← 无 recipe
+legal +ADMIN → /chat           ← 管理员豁免生效 ✓
+```
+
+证据强度高于「某人登录截个图」：跑的是线上那份产物本身。前端凭据闸的 `/boards/` 与 `/apps` 回落串亦确认在 bundle 内（`index-BFFbLHM-.js`）。
+
+仍然未做的一件：**没人用真实浏览器以 legal 身份登录并眼见首屏**——那需要写一个生产账号的角色，属需你授权的动作。其逻辑分支已由线上产物 + 29 项专用单测双重覆盖。
