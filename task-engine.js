@@ -1996,13 +1996,16 @@ function finishExecution(t, startTime, result) {
     state: t.state,
     success: ok,
     attempt,
-    // 轮次种类（2026-11-17-coalesce-catchup-with-fresh-fire 3.1）：补跑与新鲜轮次在
+    // 轮次种类（2026-11-17-coalesce-catchup-with-fresh-fire 3.1 + 3.1b）：补跑与新鲜轮次在
     // 同一条 history 行里此前只能靠 `catchUp: true` 的有无去猜——「没有这个键」既可能是
     // 「新鲜轮次」也可能是「本 change 之前写的旧行」，读闸分不开（闸的处置方向相反：
-    // 一个该算进新鲜那一类，一个该单列「未归因」）。所以写入方把种类**显式**写下，
-    // `catchUp: true` 保留是为了不破坏既有读面。
+    // 一个该算进新鲜那一类，一个该单列「未归因」）。2026-11-17 实测 48h 205 条被丢行里
+    // 113 条带标记、92 条不带，把这 92 条当新鲜会把「补跑挤掉新鲜」的严重度虚报一倍。
+    // 所以**双向显式写**：`fireKind` 是给人读的名字，`catchUp` 真/假都写——读闸
+    // `acceptance-scan.cjs` 按 `h.catchUp === true / === false / 缺席` 三分判定，缺席
+    // 于是只可能来自旧版行。两个键同源同一个变量，改口径必须一起改。
     fireKind: wasCatchUp ? "catchUp" : "fresh",
-    ...(wasCatchUp ? { catchUp: true } : {}),
+    catchUp: wasCatchUp,
     // spec：「被跳过的周期数记在该轮次的详情里」——只入队一轮时，这一轮替几个退化周
     // 期代跑是事后核对「是不是又按周期各排了一轮」的唯一凭据。
     ...(wasCatchUp && missedPeriods !== null ? { missedPeriods } : {}),

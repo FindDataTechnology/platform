@@ -143,7 +143,10 @@ test("the round that then runs is attributed `fresh`, not `catchUp`", async () =
   assert.equal(executions.length, 1, "one run, not one per enqueued round");
   assert.equal(executions[0].success, true);
   assert.equal(executions[0].fireKind, "fresh");
-  assert.equal(executions[0].catchUp, undefined, "no stale catchUp marker on a fresh round");
+  // 3.1b: the kind is written BOTH ways. The acceptance gate splits dropped rows on
+  // `catchUp === true / === false / absent`, so a fresh round that wrote nothing
+  // would read as "unattributed" — indistinguishable from a pre-change row.
+  assert.equal(executions[0].catchUp, false, "a fresh round must say so explicitly, not by omission");
   assert.equal(executions[0].missedPeriods, undefined);
 });
 
