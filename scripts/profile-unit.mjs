@@ -172,9 +172,32 @@ if (timedOut.length) {
       `这不是失败，是「没跑完」——它的耗时只能给下界，榜单里要单独看`,
   );
 }
-console.log(canMeasureCpu ? "heaviest by CPU:" : "slowest:");
-for (const r of rows.slice(0, 10)) {
+// Two views, because they point at different fixes. Wall is what the suite costs
+// (so those files are the ones to attack), but on a busy box wall inflates and
+// CPU does not. The ratio separates "burns the machine" from "spends its life
+// waiting on a spawned child" — and those have opposite remedies: make the code
+// cheaper vs remove the waiting. Measured 2026-11-17: test-agent-runner 144.5s
+// wall against 6.94s CPU (21x) — shaving CPU there would change almost nothing.
+const wallTop = [...rows].sort((a, b) => b.ms - a.ms).slice(0, 10);
+console.log("最贵（按墙钟 —— 该修的是这些）:");
+for (const r of wallTop) {
   const note = r.outcome === "ok" ? "" : r.outcome === "timeout" ? "   ← 超时，耗时只是下界" : "   ← FAILED";
   const cpu = r.cpu === null ? "" : `cpu ${String(r.cpu).padStart(6)}s  `;
-  console.log(`  ${cpu}wall ${String((r.ms / 1000).toFixed(1)).padStart(7)}s  ${r.file}${note}`);
+  const amp = r.cpu === null || r.cpu <= 0 ? "" : `  ×${(r.ms / 1000 / r.cpu).toFixed(0)} 等待放大`;
+  console.log(`  ${cpu}wall ${String((r.ms / 1000).toFixed(1)).padStart(7)}s  ${r.file}${amp}${note}`);
+}
+if (canMeasureCpu) {
+  const waited = [...rows]
+    .filter((r) => r.cpu !== null && r.cpu > 0)
+    .map((r) => ({ ...r, amp: r.ms / 1000 / r.cpu }))
+    .sort((a, b) => b.amp - a.amp)
+    .slice(0, 10);
+  if (waited.length) {
+    console.log("等待放大最多（wall÷cpu —— 修法是削等待/少起子进程，不是优化计算）:");
+    for (const r of waited) {
+      console.log(
+        `  ×${String(r.amp.toFixed(0)).padStart(3)}  cpu ${String(r.cpu).padStart(6)}s  wall ${String((r.ms / 1000).toFixed(1)).padStart(7)}s  ${r.file}`,
+      );
+    }
+  }
 }

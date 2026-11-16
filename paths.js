@@ -1,8 +1,10 @@
 // ── Store path resolution ───────────────────────────────────────────────────
 //
 // Centralizes where on-disk state lives. In dev (`npm start`) PLATFORM_DATA_DIR
-// is unset and each store keeps its historical relative location (relative to
-// CWD). When packaged as an Electron app, the supervisor sets PLATFORM_DATA_DIR
+// is unset and each store pins to its historical location under the REPO ROOT
+// — which equals the old cwd-relative resolution when run from the repo root,
+// but no longer scatters `<cwd>/<subdir>` for processes launched elsewhere.
+// When packaged as an Electron app, the supervisor sets PLATFORM_DATA_DIR
 // to app.getPath('userData') so all writable state lands in a per-user,
 // update-safe, writable directory - the macOS app bundle itself is read-only.
 //
@@ -38,10 +40,23 @@ export function bundledJson(name) {
 }
 
 // Resolve a store directory. `override` (from a module-specific env var) wins;
-// otherwise the store lands under PLATFORM_DATA_DIR/<subdir> when packaged, or
-// <subdir> relative to CWD in dev.
+// otherwise the store lands under PLATFORM_DATA_DIR/<subdir> when packaged. In
+// dev — where PLATFORM_DATA_DIR is unset — the store pins to the REPO ROOT, not
+// the process cwd: the two are the same path when you run from the repo root
+// (`npm start`), but a process launched from anywhere else no longer scatters
+// `<cwd>/<subdir>` behind its back. That cwd-relative fallback was the trap in
+// retire-orphan-platform-state 2.1: a stray diagnostic opened whichever
+// `data/app.db` sat next to its own cwd and mistook it for the platform's.
+let warnedUnpinnedStore = false;
 export function storeDir(subdir, override) {
   if (override) return path.resolve(override);
   if (PLATFORM_DATA_DIR) return path.join(PLATFORM_DATA_DIR, subdir);
-  return path.resolve(subdir);
+  const pinned = repoRoot(subdir);
+  if (!warnedUnpinnedStore) {
+    warnedUnpinnedStore = true;
+    console.warn(
+      `[paths] PLATFORM_DATA_DIR and the store override are both unset; '${subdir}' pins to ${pinned} (repo root, not cwd). Set PLATFORM_DATA_DIR to place writable state deliberately.`
+    );
+  }
+  return pinned;
 }

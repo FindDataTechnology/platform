@@ -1301,8 +1301,11 @@
           "unknown": "读不到",
           "stale": "已失效"
         },
+        "unreadableManifests": "{{count}} 份线清单读不出来——平台侧会按「没有这条线」处理，请检查挂载。",
         "customerKey": {
           "title": "客户级钥匙",
+          "declared": "已声明接受客户钥匙的线：{{lines}}",
+          "pending": "已声明未生效",
           "subtitle": "一把词元钥匙，按客户计费，被多条线共用。"
         },
         "memberAssertion": {

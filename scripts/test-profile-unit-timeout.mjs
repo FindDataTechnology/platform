@@ -163,8 +163,9 @@ test("waits", async () => { await new Promise((r) => setTimeout(r, 1500)); });
   const spins = cpuOf("test-spins.mjs");
   const waits = cpuOf("test-waits.mjs");
   assert.ok(spins !== null && waits !== null, `没量到 CPU 列：\n${res.stdout}`);
-  // 自旋 1.5s 至少要烧掉 1s CPU；纯等待那条只付启动钱（实测 ~0.5s）
-  assert.ok(spins >= 1.0, `自旋文件的 CPU 只有 ${spins}s —— CPU 列没在量整棵子进程树`);
+  // 判据是「两者分开」，不是绝对值：忙等 1.5s 在严重饿着的机器上也会烧不满 1.5s
+  // CPU（跑满六条臂时实测就是这样红的），所以门槛只用来排除「根本没量到」。
+  assert.ok(spins >= 0.3, `自旋文件的 CPU 只有 ${spins}s —— CPU 列没在量整棵子进程树`);
   assert.ok(waits < spins, `等待(${waits}s) 与自旋(${spins}s) 的 CPU 没分开 ⇒ 排名会退回墙钟`);
 });
 
@@ -177,5 +178,7 @@ test("量不到 CPU 时明说并按墙钟排（静默回退＝把噪声当信号
   });
   assert.match(res.stdout, /ranking by wall clock, which is load-sensitive/, `降级没说出来：\n${res.stdout}`);
   assert.match(res.stdout, /ok\s+cpu\s+—s\s+wall\s+\d+ms/, "缺 CPU 时那一列应留占位");
-  assert.doesNotMatch(res.stdout, /heaviest by CPU/, "没有 CPU 却还按 CPU 排名");
+  // 没有 CPU 就没有「等待放大」这一视图 —— 断言它缺席，而不是断一个已经改名的旧标题
+  assert.doesNotMatch(res.stdout, /等待放大最多/, "没有 CPU 却还出等待放大榜");
+  assert.match(res.stdout, /最贵（按墙钟/, "墙钟那一视图必须仍在（它是主榜）");
 });
