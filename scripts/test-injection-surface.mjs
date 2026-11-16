@@ -47,15 +47,22 @@ test("3. a non-numeric or negative skill-root count reads as 0, never as NaN", (
 });
 
 test("4. no input at all is a valid, empty surface (composition may run before skills exist)", () => {
-  assert.deepEqual(summarizeInjectionSurface(), { servers: 0, skillRoots: 0 });
+  assert.deepEqual(summarizeInjectionSurface(), { servers: 0, skillRoots: 0, skillBytes: 0 });
 });
 
-test("5. the log line carries both numbers and nothing invented", () => {
-  const line = describeInjectionSurface({ serverNames: ["a", "b", "c"], skillRoots: 7 });
-  assert.equal(line, "3 MCP server(s), 7 skill root(s)");
+test("5. the log line carries all three numbers and nothing invented", () => {
+  const line = describeInjectionSurface({ serverNames: ["a", "b", "c"], skillRoots: 7, skillBytes: 4096 });
+  assert.equal(line, "3 MCP server(s), 7 skill root(s), 4096 skill byte(s)");
+  // 只报实测字节，绝不出现百分比/估算 token —— 这条从 11-09 起就是硬约束。
   assert.ok(!/\d+%|token|estimat/i.test(line), "no fabricated cost estimate rides the line");
 });
 
 test("6. fractional skill roots are floored (a count is an integer)", () => {
   assert.equal(summarizeInjectionSurface({ serverNames: [], skillRoots: 6.9 }).skillRoots, 6);
+});
+
+test("7. skill bytes are floored; non-numeric/negative input reads as 0, never NaN", () => {
+  assert.equal(summarizeInjectionSurface({ skillBytes: 12.9 }).skillBytes, 12);
+  assert.equal(summarizeInjectionSurface({ skillBytes: "many" }).skillBytes, 0);
+  assert.equal(summarizeInjectionSurface({ skillBytes: -5 }).skillBytes, 0);
 });
