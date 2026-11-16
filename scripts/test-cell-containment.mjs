@@ -133,18 +133,56 @@ async function main() {
   const exercised = [];
 
   try {
-    // Wait for the boot to finish: /api/ready answers 503 until dsh init has
-    // settled, so a 200 is the "fully booted" signal.
-    let ready = false;
-    for (let i = 0; i < 120 && !ready; i++) {
+    // Wait for the boot to SETTLE — not for the agent runtime to be up.
+    //
+    // This fixture supplies no provider on purpose (see LLM_API_KEY above), so
+    // /api/ready's 200 branch is unreachable here: it requires `ctx.ready.dsh`
+    // (server/routes/misc.js), and a failed/absent agent init leaves it 503 for
+    // as long as the boot-retry ladder is running. Waiting for 200 therefore
+    // waits for something the fixture deliberately withholds — the earlier
+    // version of this gate threw `cell never became ready` on a cell that had
+    // in fact booted and served every request the audit makes (measured
+    // 2026-11-17: the pre-conversion copy of this file, which waited for
+    // nothing, passed in 16s while this gate failed at 72.6s; the log showed
+    // `initialize timed out after 30000ms` — a loaded 8-core box spends more
+    // than 30s on the dsh handshake).
+    //
+    // The settled state the endpoint documents for exactly this case is
+    // `503 + dshInitError` ("agent runtime unavailable"), and a degraded task
+    // queue is the same kind of settled. Both mean the server finished booting
+    // and is serving; the REST/WS surfaces this audit exercises do not use the
+    // agent, so auditing there is honest.
+    let settled = null;
+    let settleReason = "";
+    // A gate that fails must say what it observed, not just dump the child log:
+    // "never settled" with an empty log is indistinguishable from "the probe
+    // itself was broken" (wrong port, wrong headers, fetch rejecting).
+    const probeTrail = [];
+    for (let i = 0; i < 120 && !settled; i++) {
       try {
         const res = await call("GET", "/api/ready");
-        ready = res.status === 200;
-      } catch { /* not listening yet */ }
-      if (!ready) await sleep(500);
+        let body = null;
+        try { body = JSON.parse(res.text); } catch { /* not json yet */ }
+        probeTrail.push(`${res.status} ${res.text.slice(0, 160)}`);
+        if (res.status === 200) settled = "ready";
+        else if (res.status === 503 && (body?.dshInitError || body?.queue?.degraded)) {
+          settled = "degraded";
+          settleReason = body?.dshInitError ?? "task queue degraded";
+        }
+      } catch (err) {
+        probeTrail.push(`threw ${err.message}`);
+      }
+      if (!settled) await sleep(500);
     }
-    if (!ready) {
-      throw new Error(`cell never became ready:\n${log.join("")}`);
+    if (!settled) {
+      throw new Error(
+        `cell never finished booting\n` +
+          `last probes: ${probeTrail.slice(-3).join(" | ") || "(none)"}\n` +
+          `child log:\n${log.join("")}`,
+      );
+    }
+    if (settled === "degraded") {
+      console.log(`[note] boot settled DEGRADED (agent runtime unavailable) — auditing REST/WS containment only: ${settleReason}`);
     }
 
     // ── Exercise every write path that is reachable without an LLM ──────────
