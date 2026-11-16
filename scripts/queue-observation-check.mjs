@@ -142,6 +142,75 @@ const ctxMedianMs = ctxDurations.length
   : null;
 const enough = all.executed >= MIN_EXECUTED;
 
+// ── 判据 6：整预算超时（`turn timed out` 且**没有**早停）─────────────────────
+//
+// 为什么单独数：上面两条判据都看不见这个形态。一个回合可以不打满压缩阈值、
+// 也不早停，就那么跑满 600s/900s 预算——`n>=4 压缩` 数不到它（压缩数不够），
+// `早停覆盖率` 也数不到它（它没早停，只进分母）。2026-11-12 那天有 66 条这样
+// 的回合（p50 602s，只涉两个 cell、全天十几个小时），而 24h 窗口里是 0——
+// **我是事后翻逐日表才看见的**。
+//
+// 口径三条，缺一条就会把这个数读反：
+//   1. 含 `turn stopped early` 的**必须不计**：那是早停在 80% 处主动收口，
+//      正是修复生效的证据，把它算进来会把「修好了」读成「坏了」。
+//   2. 判定落在**最近一个完整 UTC 日**，不是整个窗口：窗口一滑（今天的 0 条
+//      取代昨天的 66 条）就会「常年绿」，而这条判据的全部意义是「那天出过事」。
+//   3. 窗口没完整覆盖那一天时判 `n/a`，不许拿半天当一天：`--hours 24` 在
+//      21:00Z 跑时，昨天的 00:00–21:00 全在窗外，按窗口数会把 66 读成个位数。
+//
+// 一条读法上的事实（2026-11-16 实测，影响的是**逐日表**、不是判定日）：每个
+// task 的 `history` 只留最近 100 条（`task-engine.js` 的 `HISTORY_LIMIT`），
+// 跑得勤的 task 会把几天前的行挤掉。所以窗口内**旧日子**的计数会随时间变小
+// ——同一天两份读数差几条不是口径漂移。判定日取「最近一个完整日」，正是被这
+// 个上限影响最小的一天。
+const TIMED_OUT_RE = /turn timed out/i;
+const EARLY_STOP_RE = /turn stopped early/i;
+const rowTime = (h) => Date.parse(h.time || h.at || "");
+const utcDay = (ms) => new Date(ms).toISOString().slice(0, 10);
+
+const fullBudgetRows = fails.filter((h) => {
+  const e = String(h.error || "");
+  return TIMED_OUT_RE.test(e) && !EARLY_STOP_RE.test(e);
+});
+const fullBudgetByDay = new Map();
+for (const h of fullBudgetRows) {
+  const at = rowTime(h);
+  if (!Number.isFinite(at)) continue;
+  const d = utcDay(at);
+  fullBudgetByDay.set(d, (fullBudgetByDay.get(d) || 0) + 1);
+}
+const fullBudgetDays = [...fullBudgetByDay.entries()].sort(([a], [b]) => (a < b ? -1 : 1));
+
+// 最近一个**完整**UTC 日 = 今天 UTC 零点往前一天。窗口起点必须不晚于它的零点，
+// 否则这一天在窗口里是残缺的（见口径 3）。
+const todayStartUtc = Date.parse(`${utcDay(Date.now())}T00:00:00Z`);
+const lastCompleteDay = utcDay(todayStartUtc - 24 * 3600 * 1000);
+const lastCompleteCovered = cutoff <= Date.parse(`${lastCompleteDay}T00:00:00Z`);
+const lastCompleteCount = fullBudgetByDay.get(lastCompleteDay) || 0;
+const FULL_BUDGET_FAIL_OVER = 10; // 只决定「要不要人看」，不是 SLA
+
+const fullBudgetCheck = lastCompleteCovered
+  ? {
+      id: "fullBudgetTimeouts",
+      label: `整预算超时(${lastCompleteDay})`,
+      baseline: `0（>${FULL_BUDGET_FAIL_OVER} 判失败）`,
+      measured: String(lastCompleteCount),
+      // >0 只出 ⚠ 事实行：一个跑满预算的回合可能是上游流卡住（`pi-ai stream idle
+      // timeout`），未必是本平台的锅；把它直接判失败会让这条判据变成常年红。
+      pass: lastCompleteCount <= FULL_BUDGET_FAIL_OVER,
+      warn: lastCompleteCount > 0 && lastCompleteCount <= FULL_BUDGET_FAIL_OVER,
+      why: "跑满 600s/900s 且没早停的回合：先分诊「真跑满」vs「上游流卡住」（见 runbook）",
+    }
+  : {
+      id: "fullBudgetTimeouts",
+      label: `整预算超时(${lastCompleteDay})`,
+      baseline: `0（>${FULL_BUDGET_FAIL_OVER} 判失败）`,
+      measured: `n/a（窗口未完整覆盖 ${lastCompleteDay}）`,
+      informational: true,
+      pass: true,
+      why: `窗口起点 ${new Date(cutoff).toISOString()} 晚于该日零点——要判这一天请加大 --hours`,
+    };
+
 const checks = [
   {
     id: "failureRate",
@@ -196,6 +265,7 @@ const checks = [
     pass: trusted.missedOccurrences > 0,
     why: "kind:\"missed\" 开始落盘 = 镜像已更新；仍为 0 说明镜像没上产",
   },
+  fullBudgetCheck,
 ];
 
 const result = {
@@ -205,6 +275,12 @@ const result = {
   failed: all.failed,
   enoughSamples: enough,
   unreadable,
+  fullBudget: {
+    day: lastCompleteDay,
+    dayCovered: lastCompleteCovered,
+    countOnDay: lastCompleteCount,
+    byDay: Object.fromEntries(fullBudgetDays),
+  },
   checks,
 };
 if (asJson) {
@@ -217,13 +293,25 @@ if (asJson) {
   }
   console.log("");
   for (const c of checks) {
-    const mark = c.informational ? "•" : c.skip ? "–" : c.pass ? "✓" : "✗";
+    const mark = c.informational ? "•" : c.skip ? "–" : c.warn ? "⚠" : c.pass ? "✓" : "✗";
     const suffix = c.informational
       ? "   （仅参考，不判定）"
       : c.skip
         ? `   （判据不适用：${c.skipWhy}）`
-        : "";
+        : c.warn
+          ? "   （事实行：有但未过阈值，不判失败）"
+          : "";
     console.log(`${mark} ${c.label.padEnd(22)} 基线 ${c.baseline.padEnd(16)} 实测 ${c.measured}${suffix}`);
+  }
+  // 逐日计数：让「那天是多少」不必再翻第二张表（窗口内出现过的每个 UTC 日）。
+  if (fullBudgetDays.length) {
+    console.log("\n== 整预算超时逐日（窗口内，UTC）==");
+    for (const [d, n] of fullBudgetDays) {
+      const partial = Date.parse(`${d}T00:00:00Z`) < cutoff ? "  ← 窗口只覆盖当天一部分" : "";
+      console.log(`  ${d}  ${String(n).padStart(4)}${partial}`);
+    }
+  } else {
+    console.log("\n== 整预算超时逐日（窗口内，UTC）==\n  （窗口内 0 条）");
   }
   if (unreadable.length) {
     console.log("\n== 读不了的文件（未计入零行）==");
