@@ -453,9 +453,21 @@ export function createZhiyuStore({ file }) {
       const today = new Date(now()).toISOString().slice(0, 10);
       return r.day_stamp === today ? r.day_turns : 0;
     },
+    // Idle auto-close sweep source: active rooms whose inactivity exceeds their
+    // own per-room idle_minutes.
+    //
+    // `idle_minutes = 0` means NEVER (fix-zhiyu-permanent-rooms D1). The
+    // arithmetic below can never satisfy `last_activity + 0 < now` for a real
+    // timestamp, but the guard is spelled out anyway: "0 means never" is a
+    // documented contract, and a reader must not have to derive it from
+    // timestamp arithmetic that happens to work.
     roomsIdleExpired(nowTs) {
       return db
-        .prepare(`SELECT * FROM zy_rooms WHERE status = 'active' AND last_activity_at + idle_minutes * 60000 < ?`)
+        .prepare(
+          `SELECT * FROM zy_rooms
+            WHERE status = 'active' AND idle_minutes > 0
+              AND last_activity_at + idle_minutes * 60000 < ?`,
+        )
         .all(nowTs)
         .map(roomPublic);
     },

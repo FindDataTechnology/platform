@@ -194,6 +194,22 @@ export function registerZhiyuRoutes(app, {
     return Math.min(Math.max(n, lo), hi);
   }
 
+  // Idle auto-close horizon (fix-zhiyu-permanent-rooms D1): `idleMinutes` used
+  // to be capped at 1440 (one day), so no room could outlive a quiet day — a
+  // standing team room died every night. `0` now means NEVER auto-close (the
+  // sweep skips it), and the upper bound moves to a year for the finite values.
+  // The sweep's own arithmetic (`last_activity_at + idle_minutes * 60000`) is
+  // untouched: 0 can never exceed a timestamp, so "never" needs no special case
+  // there, only the schema's NOT NULL stays satisfied.
+  const IDLE_MINUTES_MAX = 525_600; // one year
+  const IDLE_MINUTES_NEVER = 0;
+  function normalizeIdleMinutes(v, dflt = 15) {
+    const n = Number.parseInt(String(v ?? ""), 10);
+    if (!Number.isInteger(n)) return dflt;
+    if (n === IDLE_MINUTES_NEVER) return IDLE_MINUTES_NEVER;
+    return Math.min(Math.max(n, 1), IDLE_MINUTES_MAX);
+  }
+
   // ── Helpers ────────────────────────────────────────────────────────────────
 
   // Authorization: resolve the caller and their seat(s) in one pass. Returns
@@ -357,7 +373,7 @@ export function registerZhiyuRoutes(app, {
     const user = resolveUser(req);
     if (!user) return rejectUnauthenticated(req, res);
     const title = String(req.body?.title ?? "").trim().slice(0, 120);
-    const idleMinutes = req.body?.idleMinutes === undefined ? 15 : clampInt(req.body.idleMinutes, 15, 1, 1440);
+    const idleMinutes = req.body?.idleMinutes === undefined ? 15 : normalizeIdleMinutes(req.body.idleMinutes, 15);
     const replyCapBody = req.body?.replyCap;
     let cap = null;
     if (replyCapBody !== undefined && replyCapBody !== null) {
@@ -469,10 +485,17 @@ export function registerZhiyuRoutes(app, {
     }
     if (req.body?.idleMinutes !== undefined) {
       const n = Number(req.body.idleMinutes);
-      if (!Number.isInteger(n) || n < 1 || n > 1440) {
-        return res.status(400).json({ error: "idleMinutes must be an integer within 1..1440" });
+      // Same horizon as create (fix-zhiyu-permanent-rooms D1): 0 = never close,
+      // otherwise 1..525600. The old 1..1440 wall made a standing room
+      // impossible to keep, which is exactly what a team room needs.
+      if (!Number.isInteger(n) || n < 0 || n > IDLE_MINUTES_MAX) {
+        return res.status(400).json({
+          error: `idleMinutes must be 0 (never auto-close) or an integer within 1..${IDLE_MINUTES_MAX}`,
+          neverValue: IDLE_MINUTES_NEVER,
+          max: IDLE_MINUTES_MAX,
+        });
       }
-      patch.idleMinutes = n;
+      patch.idleMinutes = n === IDLE_MINUTES_NEVER ? IDLE_MINUTES_NEVER : Math.max(n, 1);
     }
     if (req.body?.dailyBudgetTurns !== undefined) {
       if (req.body.dailyBudgetTurns === null) {
