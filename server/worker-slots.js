@@ -674,6 +674,12 @@ export function attachWorkerPool(ctx, { spawnBridge = null, idleReapMs = IDLE_RE
       const placeable = (id) => {
         const t = engine.getRecord(id);
         if (!t || t.paused || t.status === "expired" || t.status === "completed") return false;
+        // 只有仍**在排队**的那一轮才可派（coalesce-catchup-with-fresh-fire 2.1）：
+        // 一条被让位/老化结算成 `skipped` 的轮次，其 id 还留在 `waiting` 里（结算
+        // 不经过池子），而 `paused/expired/completed` 三条都拦不住它 —— 于是池子会
+        // 为它 spawn 一个 worker，把「已判 skip 的轮次」再跑一遍。`state` 由引擎在
+        // 入队时置为 "queued"、结算时就地改掉，是这里唯一权威的判据。
+        if (t.state !== "queued") return false;
         const persona = t.preset;
         if (!persona) return false;
         const fleetId = t.sourceTag?.fleetId ?? null;
@@ -841,6 +847,10 @@ export function attachWorkerPool(ctx, { spawnBridge = null, idleReapMs = IDLE_RE
   // 让引擎的 orphan sweep 能问"这个 id 是不是池已经接了"。
   dispatcher.claims = (id) => claimed.has(id);
   engine.setSlotDispatcher(dispatcher);
+  // 池子的并发宽度（coalesce-catchup-with-fresh-fire 2.1）：引擎问「同时能跑几轮」
+  // 时只有池子知道答案。不注入的话它按主链宽度 1 判，会把宽度 4 的池子当成串行链
+  // ——补跑一条都不让位，新鲜轮次照旧被挤到过期（正是本 change 要治的形态）。
+  engine.setQueueCapacity(() => cap);
 
   return {
     cap,

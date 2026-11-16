@@ -934,6 +934,39 @@ function enqueueExecution(id, opts = {}) {
       void saveTasks();
       upgraded = true;
     }
+    // ── 补跑与新鲜轮次只有一个落脚点 ⇒ 「合并」必须在入队这一刻判方向 ──────
+    // 一个任务只有一份 `state`，所以同一作业不可能真的排两轮；剩下的坑是**留哪一轮**
+    // （以及这一轮怎么记账）。此前留的是「先来的那一轮」：
+    //   · 补跑先入队、新鲜轮次随后到达 ⇒ 被吸收的是新鲜那轮，队列里留的是补跑；
+    //   · 新鲜先入队、补跑随后到达（marker 在 fireTask 之前置上）⇒ 跑完被打成补跑。
+    // 两种都让「新鲜那一轮」在记账上消失，于是读闸分不出一岗到底是补出来的还是正常
+    // 巡逻出来的——而这正是 openspec 2026-11-17-coalesce-catchup-with-fresh-fire 的
+    // 归因要求（spec fleet-queue-fairness「同一作业的多轮待跑必须合并成一轮」）。
+    // 方向按 spec 定：**保留新鲜那轮**，补跑被取代/吸收，两者都留一行可归因记录。
+    // 只换标签、不动队列位置与等待锚点：这一轮确实已经等了这么久（同下面 queuedBy
+    // 升级那条理由——重打锚点等于把饥饿洗成刚入队）。
+    const incomingKind = opts.catchUp === true ? "catchUp" : "fresh";
+    const queuedKind = t.catchUpPending === true ? "catchUp" : "fresh";
+    if (incomingKind !== queuedKind) {
+      t.history ||= [];
+      t.history.push({
+        kind: HISTORY_KIND.META,
+        time: new Date().toISOString(),
+        duration: 0,
+        state: "queued",
+        success: null,
+        error: null,
+        note: incomingKind === "fresh"
+          ? "catch-up superseded by a fresh cadence fire: the queued round now counts as fresh"
+          : "catch-up absorbed into the queued fresh round: one run serves both",
+        replacedFireKind: "catchUp",
+        byFireKind: "fresh",
+        ...(Number.isFinite(t.catchUpMissed) ? { missedPeriods: t.catchUpMissed } : {}),
+      });
+      if (incomingKind === "fresh") t.catchUpPending = false;
+      t.catchUpMissed = null;
+      void saveTasks();
+    }
     // Orphan heal (fix-orphaned-queued-executions). "Already queued" used to be
     // returned unconditionally, which assumed the task is still ON the serial
     // chain. It need not be: a task can carry state="queued" while sitting in no
@@ -1014,6 +1047,15 @@ function enqueueExecution(id, opts = {}) {
   // markExecutionCarrier) overrides before beginExecution; the executor may
   // not invent other values.
   t.executionCarrier = t.targetType === "a2a" ? { carrier: "remote", instance: null } : { carrier: "cell", instance: null };
+  // 这一轮是不是补跑，由**入队方**声明（`opts.catchUp`），不再靠调用方在 fireTask 之前
+  // 预置 marker：marker 一旦先置上，「队列里那一轮本来是什么」就分辨不出来了，上面
+  // 合并方向那条判据随之失效（补跑到达时 queuedKind 会被自己刚置的 marker 骗成 catchUp）。
+  // `missedPeriods` 记「这一轮替几个退化周期代跑」，供事后核对——spec 要求只入队一轮
+  // 时把被跳过的周期数留在详情里。
+  if (opts.catchUp === true) {
+    t.catchUpPending = true;
+    if (Number.isFinite(opts.missed)) t.catchUpMissed = opts.missed;
+  }
   void saveTasks();
   broadcastStatus(id);
   dispatch(id);
@@ -1027,6 +1069,25 @@ function enqueueExecution(id, opts = {}) {
 let slotDispatcherFn = null;
 function setSlotDispatcher(fn) {
   slotDispatcherFn = typeof fn === "function" ? fn : null;
+}
+
+// 并发宽度（2026-11-17-coalesce-catchup-with-fresh-fire 2.1）：让位判据要问
+// 「同时能跑几轮」，而这个数只有派发方知道——主链是一条串行链（1），工人池是
+// `TASK_WORKER_MAX`。**别在这里写死一个数**：写死之后池子改了、让位判据仍然按旧宽度
+// 判，两种错都无声（判太窄 ⇒ 补跑被无谓丢；判太宽 ⇒ 新鲜轮次照旧被挤到过期）。
+// 与 setSlotDispatcher 同一个接缝风格：池子自己在 attach 时注入，未注入即主链。
+let queueCapacityFn = null;
+function setQueueCapacity(fn) {
+  queueCapacityFn = typeof fn === "function" ? fn : null;
+}
+function queueCapacity() {
+  if (!queueCapacityFn) return 1;
+  try {
+    const n = Number(queueCapacityFn());
+    return Number.isFinite(n) && n >= 1 ? Math.floor(n) : 1;
+  } catch {
+    return 1;
+  }
 }
 
 // Mandate revalidation gate (add-turn-mandate-lane): a task carrying an
@@ -1301,16 +1362,83 @@ function dropIfStaleQueued(t, nowMs) {
   return true;
 }
 
+// ── 补跑为新鲜轮次让位（2026-11-17-coalesce-catchup-with-fresh-fire 2.1）──────
+//
+// 停摆恢复时的真实形态（2026-11-16/17 实测，cell 1da519d4c1c0bf89）：补跑波与同一批
+// 作业的新鲜轮次同时在场，同一分钟出现 12 款人格而池宽只有 4，那些分钟的丢弃率是
+// **57%（37/65）**，而 ≤4 款的分钟只有 14%——丢的不是「工作量太大」，是补跑占了本
+// 该给新鲜轮次的槽位。
+//
+// 处置：队列超宽且**有新鲜排期轮次在等**时，补跑只保留剩余槽位里的最新几条，其余
+// 自身判 skip 并留痕（`state: "skipped"`，故不计 failed），理由与 `queue staleness`
+// 分开写——两者的处置方向相反（一个是容量/让位，一个是这轮已经过期）。
+//
+// 三条量词都是判据的一部分：
+//   · **只让补跑**：新鲜轮次永不因为这条规则被丢（`catchUpPending !== true` 直接返回）；
+//   · **只在有新鲜轮次在等时让**：没有新鲜轮次时补跑照旧排队、照旧按年龄老化——否则
+//     停摆期间唯一的产出会被这条规则清空；
+//   · **只在不超宽的部分让**：`inPlay <= width` 时一条都不丢。没有这一条，任何队列里
+//     有两轮就会丢补跑，等于用「让位」实现了一个永不执行的补跑通道。
+// 保留的是**最新**的几条补跑（与合并方向一致：最新一轮承载当前时段），被丢的是最旧的。
+function yieldCatchUpsForFresh(nowMs = Date.now()) {
+  if (!initialized) return 0;
+  const queued = [];
+  let running = 0;
+  for (const t of tasks.values()) {
+    if (t.state === "running") {
+      running += 1;
+      continue;
+    }
+    if (t.state !== "queued") continue;
+    // 只判排期轮次：manual/event 是「有人要求了这一轮」，`run now` 的 queuedBy 也是 human。
+    if (t.trigger !== "schedule" || t.queuedBy === "human") continue;
+    if (scheduleSideBlocked(t)) continue;
+    queued.push(t);
+  }
+  if (queued.length === 0) return 0;
+  const fresh = queued.filter((t) => t.catchUpPending !== true);
+  const catchUps = queued.filter((t) => t.catchUpPending === true);
+  if (fresh.length === 0 || catchUps.length === 0) return 0;
+  const width = queueCapacity();
+  if (queued.length + running <= width) return 0;
+  // 新鲜轮次先占槽：它们最多吃掉全部宽度，剩下的才是补跑的额度。
+  const keep = Math.max(0, width - Math.min(fresh.length, width));
+  if (catchUps.length <= keep) return 0;
+  catchUps.sort((a, b) => (queueAnchorMs(b) ?? 0) - (queueAnchorMs(a) ?? 0));
+  const victims = catchUps.slice(keep);
+  for (const t of victims) {
+    const waitedMin = Math.max(0, Math.round((nowMs - (queueAnchorMs(t) ?? nowMs)) / 60_000));
+    const freshWaitMin = Math.max(0, Math.min(...fresh.map((f) => Math.round((nowMs - (queueAnchorMs(f) ?? nowMs)) / 60_000))));
+    finishExecution(t, new Date(nowMs).toISOString(), {
+      ok: false,
+      skipped: true,
+      error:
+        `yielded to fresh: this catch-up fire gave up its slot to a fresh cadence fire ` +
+        `(queue holds ${queued.length + running} round(s) over a width of ${width}; ` +
+        `a fresh round has been waiting ${freshWaitMin}min, this catch-up ${waitedMin}min) ` +
+        `— skipped on purpose, not dropped for staleness`,
+    });
+    t.firstQueuedAt = null;
+    t.queuedBy = null;
+    console.log(`[task-engine] ${t.id}: catch-up yielded its slot to a fresh cadence fire (queue ${queued.length + running} > width ${width})`);
+  }
+  return victims.length;
+}
+
 // The sweep: drop over-age cadence fires wherever they sit in the queue. Cheap —
 // one pass over the task map on a slow timer, no I/O, no dispatch. Skipped turns
 // spend no budget and leave no ledger instance, so running it often is free.
 export function sweepStaleQueuedFires(nowMs = Date.now()) {
   if (!initialized) return 0;
+  // 先让位、后老化：一条既超龄又该让位的补跑，两档都判得中，而它们的处置方向相反。
+  // 让位是更具体的那一档（它说的是「这轮被更新的一轮取代了」），所以先判它，理由
+  // 也就能分开写——顺序反过来则所有让位都会被记成 `queue staleness`。
+  const yielded = yieldCatchUpsForFresh(nowMs);
   let dropped = 0;
   for (const t of tasks.values()) {
     if (dropIfStaleQueued(t, nowMs)) dropped += 1;
   }
-  if (dropped > 0) void saveTasks();
+  if (yielded > 0 || dropped > 0) void saveTasks();
   // Orphan re-dispatch (fix-orphaned-queued-executions): a task that loses its
   // pending execution while sitting still has nobody to re-fire it — the
   // enqueue-time heal only runs when someone enqueues. Live 2026-11-09: after
@@ -1812,7 +1940,9 @@ function finishExecution(t, startTime, result) {
   t.promptOverride = null;
   // A catch-up run is spent too — the marker must not outlive the make-up (P2).
   const wasCatchUp = t.catchUpPending === true;
+  const missedPeriods = Number.isFinite(t.catchUpMissed) ? t.catchUpMissed : null;
   t.catchUpPending = false;
+  t.catchUpMissed = null;
   // The attempt serial of THIS execution (1 = a fresh cycle; higher = an
   // automatic retry). Recorded on the history entry so every attempt of a
   // retried task is individually visible.
@@ -1866,7 +1996,16 @@ function finishExecution(t, startTime, result) {
     state: t.state,
     success: ok,
     attempt,
+    // 轮次种类（2026-11-17-coalesce-catchup-with-fresh-fire 3.1）：补跑与新鲜轮次在
+    // 同一条 history 行里此前只能靠 `catchUp: true` 的有无去猜——「没有这个键」既可能是
+    // 「新鲜轮次」也可能是「本 change 之前写的旧行」，读闸分不开（闸的处置方向相反：
+    // 一个该算进新鲜那一类，一个该单列「未归因」）。所以写入方把种类**显式**写下，
+    // `catchUp: true` 保留是为了不破坏既有读面。
+    fireKind: wasCatchUp ? "catchUp" : "fresh",
     ...(wasCatchUp ? { catchUp: true } : {}),
+    // spec：「被跳过的周期数记在该轮次的详情里」——只入队一轮时，这一轮替几个退化周
+    // 期代跑是事后核对「是不是又按周期各排了一轮」的唯一凭据。
+    ...(wasCatchUp && missedPeriods !== null ? { missedPeriods } : {}),
     ...(t.error ? { error: t.error } : {}),
     // 4.3：skipped 是个大桶（lane breaker、运行时未就绪、额度耗尽都落这里）。
     // 不标原因的话，读面只能看到"跳过了"，分不清"平台主动不跑"还是"额度用完了"
@@ -2319,6 +2458,10 @@ export {
   chainTurn,
   addOnFinished,
   setSlotDispatcher,
+  // 并发宽度接缝（coalesce-catchup-with-fresh-fire 2.1）：池子在 attach 时注入，
+  // 未注入即主链宽度 1。让位判据与单元测试都读它。
+  setQueueCapacity,
+  yieldCatchUpsForFresh,
   setMandateGate,
   // Fleet fairness (split-meta-team-queue-capacity): the selection policy and
   // its read-only projection. The resolver is injected (the engine must not own
