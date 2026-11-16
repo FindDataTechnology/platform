@@ -148,6 +148,25 @@ export function promptHighWater(source) {
   return tokenComponent(source?.lastInputTokens);
 }
 
+// 运行时**自己上报**的窗口。两条车道、成功/失败两个形状各放一处：
+//   · 成功回合——结算对象顶层 `contextWindow`（`cron-runner.js` 的
+//     `return { ok: true, ...out }`、`worker-slots.js` 重建结算对象时专门保住了它）；
+//   · 失败回合——`detail.contextWindow`（溢出归因那条路）。
+// 一处定义、三处调用（闸的分母 / 历史行 / 回合事件 detail）。**别只在其中一处做回退**：
+// 「同一身份两处读、只有一处做 legacy 回退」正是 `two-readers-of-one-identity-must-share-the-fallback`
+// 记过的形态——读面会报一个闸不认的分母，而两边看起来都正常。
+//
+// 为什么要它（2026-11-16 实测，17 个 cell 的回合事件）：481 条带窗口的回合里
+// **411 条报 1,000,000、71 条报 128,000**（后者带 67 条 contextPressure，是旧一代）。
+// 而缺省常量是 128_000 ⇒ 对主模型低报约 8 倍，闸在 89,600 就换会话，
+// 而真实占用的 p99 才 90,857（7 天 max 226,889，离 0.7×1M=700,000 还很远）。
+export function reportedContextWindow(source) {
+  const direct = tokenComponent(source?.contextWindow);
+  if (direct !== null && direct > 0) return direct;
+  const nested = tokenComponent(source?.detail?.contextWindow);
+  return nested !== null && nested > 0 ? nested : null;
+}
+
 // 回合级的上下文压力读数：轮换闸的输入与读面的输出是**同一个函数**，两边永远对得上
 // （1.1 的验收「detail 与 history 的 tokens 对得上」因此是结构保证，不是两次计算碰巧相等）。
 export function sessionPressure(
@@ -215,9 +234,14 @@ export function shouldRotateSession(
   for (let i = history.length - 1; i >= 0; i -= 1) {
     const tokens = history[i]?.tokens;
     if (!tokens) continue;
+    // 分母：这一轮**运行时自己上报**的窗口优先（`finishExecution` 写 `promptWindow`）。
+    // 拿常量当分母会把 1M 模型的占比高估约 8 倍（2026-11-16 实测 411/481 条报 1,000,000）。
+    // 老行没有这个键 ⇒ 退回调用方/缺省的窗口，老数据的既有行为不变。
+    const rowWindow = tokenComponent(history[i]?.promptWindow);
+    const effectiveWindow = rowWindow !== null && rowWindow > 0 ? rowWindow : window;
     // 高水位若记在这条历史行上就优先用它（`finishExecution` 会写 `promptTokens`）；
     // 老行没有这个键 ⇒ 退回 usage 之和，行为与改动前一致。
-    const pressure = sessionPressure(tokens, { window, ratio, promptTokens: history[i]?.promptTokens ?? null });
+    const pressure = sessionPressure(tokens, { window: effectiveWindow, ratio, promptTokens: history[i]?.promptTokens ?? null });
     if (!pressure) return false;
     // used=0（例如只报了 output）不算压力——与旧口径一致。
     return pressure.usedTokens > 0 && pressure.overThreshold;
@@ -1827,7 +1851,13 @@ function finishExecution(t, startTime, result) {
   // （`result.inputTokens` / `result.lastInputTokens`，两条车道的两个名字）——
   // 那才是与 contextWindow 可比的量。runtime 什么都没报的回合不写（诚实缺席，不补 0）。
   const promptTokens = promptHighWater(result);
-  const contextUsage = sessionPressure(result?.usage, { promptTokens });
+  // 分母只认运行时上报的窗口，缺了才退回常量（`reportedContextWindow` 收了两条车道
+  // 的两个位置）。同一轮的三处读数（history 行 / 回合事件 detail / 闸）因此共用同一个分母。
+  const promptWindow = reportedContextWindow(result);
+  const contextUsage = sessionPressure(result?.usage, {
+    promptTokens,
+    ...(promptWindow !== null ? { window: promptWindow } : {}),
+  });
 
   t.history.push({
     kind: HISTORY_KIND.EXECUTION,
@@ -1888,6 +1918,9 @@ function finishExecution(t, startTime, result) {
     // `shouldRotateSession` 读的就是这个键——它必须落在历史行上，否则闸永远只能用
     // 「单步 usage 之和」那个错口径（2026-11-10 那批「每轮都轮换」的来源）。
     ...(promptTokens !== null ? { promptTokens } : {}),
+    // 这一轮的**分母**（运行时上报的窗口）。与 `promptTokens` 成对：闸要算占比，
+    // 两个量缺一个都算不出来。为此前只有分子（常量分母），于是 1M 模型被按 128k 判。
+    ...(promptWindow !== null ? { promptWindow } : {}),
     // 会话占用的读数（1.1）：用哪个量算的（`basis`）、占比、以及轮换闸在同一组数字上
     // 的裁决。历史行上能直接看出「这一轮离换会话还有多远」，不必再手动除一遍
     // （手动除 + 分母选错正是 2026-11-09/11-10 两次误判的来源）。
