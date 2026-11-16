@@ -444,7 +444,7 @@ function BotForm({
             />
             <p className="text-xs text-muted-foreground">{t("botsPage.allowedSendersHint")}</p>
             {allowTools && allowedSenders.length === 0 ? (
-              <p className="text-xs text-amber-600 dark:text-amber-500" data-testid="bot-allowlist-warning">
+              <p className="text-xs text-warning" data-testid="bot-allowlist-warning">
                 {t("botsPage.allowedSendersRequiredForTools")}
               </p>
             ) : null}
