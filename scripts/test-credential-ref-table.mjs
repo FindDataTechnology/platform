@@ -44,6 +44,7 @@ const EXPECTED = {
   "wire-customer": ["line-wire-customer", "connect your wire line first — no live wire credential"],
   lex: ["line-lex", "connect your lex line first — no live lex credential"],
   "wanxing-caller": ["ciyuan-account", "connect your Wanxing caller key first — no live caller credential"],
+  "ciyuan-account": ["ciyuan-account", "connect your Ciyuan account first — no live Ciyuan account key"],
   chatwoot: ["chatwoot", "connect your Chatwoot account first — no live Chatwoot credential"],
 };
 
@@ -61,11 +62,61 @@ test("每条在册 ref 都在表里，且三个查询返回原值", () => {
 });
 
 test("未在表里的名字仍落 registry 默认（与 KNOWN_CONNECT_PANELS 时代一致）", () => {
+  // wanxing-deployer 现在是一行，但**刻意不声明 panel**（没有那张卡），
+  // 所以它仍落 registry——这是保留现状，不是遗漏，与 "nope" 那种真未知同名不同因。
   assert.equal(refs.connectPanelForRef("wanxing-deployer"), "registry");
   assert.equal(refs.connectPanelForRef("nope"), "registry");
   assert.equal(refs.credentialMissingReason("nope"), REGISTRY_REASON);
   // 未知名字不参与连接判定时也不该抛
   assert.equal(refs.credentialConnected("nope", "nobody@example.com"), false);
+});
+
+// converge 5.1 的验收原话：「每条 ref 在配置表中可读」。五条里三条第一刀已在表，
+// ciyuan-account / wanxing-deployer 是本次补的两行——一条断言钉住全部五条。
+test("5.1 点名的五条 ref 全部在表里可读", () => {
+  for (const refName of ["facet-market", "paper-trading", "ciyuan-account", "wanxing-caller", "wanxing-deployer"]) {
+    assert.equal(refs.knownRef(refName), true, `${refName} 应是表里的一行`);
+  }
+});
+
+test("ciyuan-account 行与模块同源：取到的钥匙就是绑定账户那把", async () => {
+  const ciyuan = await import("../ciyuan-account-credentials.js");
+  const email = "ciyuan@example.com";
+  assert.equal(refs.liveTokenForRef("ciyuan-account", email), null);
+  ciyuan.store({ email, token: "sk-bound-account-key", keyId: 11, keyName: "yizuo-test" });
+  assert.equal(refs.liveTokenForRef("ciyuan-account", email), ciyuan.liveToken(email));
+  assert.equal(refs.credentialConnected("ciyuan-account", email), true);
+  // 401 归因走同一处：markStale 一次翻真，再一次为假（状态没再变）
+  assert.equal(refs.invalidateRef("ciyuan-account", email), true);
+  assert.equal(refs.liveTokenForRef("ciyuan-account", email), null);
+});
+
+test("wanxing-deployer 行与旧兜底逐字等价（这条行替换的是 liveTokenForRef 的名字回退）", async () => {
+  const lineCredentials = await import("../line-credentials.js");
+  const email = "deployer@example.com";
+
+  // 表里读得到（本轮之前它只能靠名字兜底）
+  assert.equal(refs.knownRef("wanxing-deployer"), true);
+  assert.equal(refs.liveTokenForRef("wanxing-deployer", email), null);
+
+  lineCredentials.store({ email, line: "wanxing-deployer", token: "sk-deployer-paste" });
+  const viaTable = refs.liveTokenForRef("wanxing-deployer", email);
+  const viaModule = lineCredentials.liveToken(email, "wanxing-deployer");
+  assert.equal(viaTable, viaModule, "两条路必须取到同一把钥匙");
+  assert.equal(viaTable, "sk-deployer-paste");
+  assert.equal(refs.credentialConnected("wanxing-deployer", email), true);
+
+  // 只认自己的 ref 名：普通配置与相邻的 caller 行都不被它认领
+  const entry = refs.refFor({ credentialRef: "wanxing-deployer" });
+  assert.ok(entry, "refFor 应解出这一行");
+  assert.equal(entry.refName, "wanxing-deployer");
+  assert.equal(entry.isRef({ credentialRef: "wanxing-caller" }), false);
+  assert.equal(entry.isRef({ credentialRef: "registry" }), false);
+
+  // 401 归因落在这一行自己的 store 上
+  assert.equal(refs.invalidateRef("wanxing-deployer", email), true);
+  assert.equal(refs.liveTokenForRef("wanxing-deployer", email), null);
+  assert.equal(lineCredentials.liveToken(email, "wanxing-caller"), null, "不许串到相邻行");
 });
 
 test("connected 走各自 resolver：paper-trading 粘贴后即为真", () => {
