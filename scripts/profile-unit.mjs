@@ -20,8 +20,8 @@
 // whatever else is running — the failure looks like a stable ~300s hang, not a
 // lock contention. Copy real deps or run it where they belong.
 
-import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { existsSync, lstatSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -76,14 +76,33 @@ function spawnHeavyFiles() {
   }
 }
 
+// How many files run at once. Default 1 (the historical shape, and the one the
+// self-tests pin), but the honest measurement of this suite is NOT the serial
+// one: CI runs `node --test` over files in parallel, so a serial leaderboard
+// reports a wall clock nobody ever pays. 76 files serially cost ~2h on the
+// reference box — long enough that the full leaderboard kept not happening.
+// CPU (user+sys) stays comparable across jobs; wall becomes "what this costs
+// with N in flight", which is labelled in the summary so nobody reads it as the
+// serial number.
+const JOBS = (() => {
+  const raw = Number(process.env.PROFILE_UNIT_JOBS);
+  return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 1;
+})();
+
 const files = process.argv.slice(2).length ? process.argv.slice(2) : spawnHeavyFiles();
 if (!files.length) {
   console.error("no test files matched");
   process.exit(1);
 }
 
-console.log(`profiling ${files.length} file(s) — each in its own process, serially`);
+console.log(`profiling ${files.length} file(s) — each in its own process, ${JOBS} at a time`);
 console.log(`per-file budget ${Math.round(FILE_TIMEOUT_MS / 1000)}s (PROFILE_UNIT_TIMEOUT_MS)`);
+if (JOBS > 1) {
+  console.log(
+    `PROFILE_UNIT_JOBS=${JOBS}: wall times below are WITH ${JOBS} files in flight (what CI pays),` +
+      ` not the serial cost — rank by CPU, and compare walls only against runs of the same JOBS`,
+  );
+}
 // Wall clock alone cannot rank files on a machine somebody else is using: the
 // same file measured 34.5s and 37.9s on load 6.6→7.5, and 122s vs 155s for
 // test-agent-runner. CPU seconds (user+sys of the whole child tree) barely move
@@ -99,11 +118,11 @@ console.log(
 );
 const CPU_REPORT = path.join(os.tmpdir(), `profile-unit-cpu-${process.pid}.txt`);
 
-/** user+sys seconds of the whole child tree, from `/usr/bin/time -p -o`. */
-function readCpuSeconds() {
+/** user+sys seconds of the whole child tree, from `/usr/bin/time -p -o <path>`. */
+function readCpuSeconds(report) {
   let txt;
   try {
-    txt = readFileSync(CPU_REPORT, "utf8");
+    txt = readFileSync(report, "utf8");
   } catch {
     return null;
   }
@@ -115,43 +134,72 @@ function readCpuSeconds() {
   return user === null || sys === null ? null : Number((user + sys).toFixed(2));
 }
 
-const rows = [];
-for (const file of files) {
-  const started = Date.now();
-  let outcome = "ok";
-  // `/usr/bin/time -p -o` wraps the run so we get the child tree's CPU (user +
-  // sys), which — unlike wall clock — does not inherit whatever else the machine
-  // is doing. `-o` keeps it out of the test's own stderr.
-  const cmd = canMeasureCpu ? TIME_BIN : process.execPath;
-  const args = canMeasureCpu ? ["-p", "-o", CPU_REPORT, process.execPath, "--test", file] : ["--test", file];
-  const res = spawnSync(cmd, args, {
-    cwd: REPO,
-    stdio: "ignore",
-    timeout: FILE_TIMEOUT_MS,
-    killSignal: "SIGKILL",
-    // `node --test <file>` forks the file into its own child process, so killing
-    // the direct child (all spawnSync's timeout can do) would leave the real
-    // work running and burning CPU while we move on to the next file. Detached
-    // puts the child in its own process group; on timeout we kill the group.
-    detached: true,
-  });
-  if (res.error || res.signal) {
-    outcome = res.signal ? "timeout" : "fail";
-    if (res.signal) {
+/** One file, as a promise, so JOBS of them can be in flight at once. */
+function measure(file, index) {
+  return new Promise((resolve) => {
+    const started = Date.now();
+    // One report file per slot: with several files in flight a shared path
+    // would hand each run whichever numbers landed last.
+    const cpuReport = `${CPU_REPORT}.${index}`;
+    const cmd = canMeasureCpu ? TIME_BIN : process.execPath;
+    const args = canMeasureCpu
+      ? ["-p", "-o", cpuReport, process.execPath, "--test", file]
+      : ["--test", file];
+    const child = spawn(cmd, args, {
+      cwd: REPO,
+      stdio: "ignore",
+      // `node --test <file>` forks the file into its own child process, so killing
+      // the direct child would leave the real work running and burning CPU while
+      // we move on to the next file. Detached puts the child in its own process
+      // group; on timeout we kill the group.
+      detached: true,
+    });
+    let outcome = "ok";
+    const timer = setTimeout(() => {
+      outcome = "timeout";
       try {
-        process.kill(-res.pid, "SIGKILL");
+        process.kill(-child.pid, "SIGKILL");
       } catch {
         /* group already gone */
       }
-    }
-  } else if (res.status !== 0) {
-    outcome = "fail";
-  }
-  rows.push({ file, ms: Date.now() - started, cpu: canMeasureCpu ? readCpuSeconds() : null, outcome });
-const tag = outcome === "ok" ? "ok     " : outcome === "timeout" ? "TIMEOUT" : "FAIL   ";
-const cpuTag = rows.at(-1).cpu === null ? "     —" : `${String(rows.at(-1).cpu).padStart(6)}`;
-process.stdout.write(`${tag} cpu ${cpuTag}s  wall ${String(rows.at(-1).ms).padStart(7)}ms  ${file}\n`);
+    }, FILE_TIMEOUT_MS);
+    child.on("error", () => {
+      clearTimeout(timer);
+      resolve({ file, ms: Date.now() - started, cpu: null, outcome: "fail" });
+    });
+    child.on("exit", (code) => {
+      clearTimeout(timer);
+      // An exit AFTER the kill still says "did not finish in the budget": the
+      // verdict is decided by why we killed it, not by the code the kill produced.
+      if (outcome !== "timeout" && code !== 0) outcome = "fail";
+      const cpu = canMeasureCpu ? readCpuSeconds(cpuReport) : null;
+      if (canMeasureCpu) {
+        try {
+          rmSync(cpuReport, { force: true });
+        } catch {
+          /* best effort */
+        }
+      }
+      resolve({ file, ms: Date.now() - started, cpu, outcome });
+    });
+  });
 }
+
+const rows = [];
+let nextFile = 0;
+async function worker() {
+  while (nextFile < files.length) {
+    const index = nextFile++;
+    const row = await measure(files[index], index);
+    rows.push(row);
+    const tag = row.outcome === "ok" ? "ok     " : row.outcome === "timeout" ? "TIMEOUT" : "FAIL   ";
+    const cpuTag = row.cpu === null ? "     —" : `${String(row.cpu).padStart(6)}`;
+    process.stdout.write(
+      `${tag} cpu ${cpuTag}s  wall ${String(row.ms).padStart(7)}ms  ${row.file}\n`,
+    );
+  }
+}
+await Promise.all(Array.from({ length: Math.min(JOBS, files.length) }, worker));
 
 // Rank by CPU when we have it: it is the load-invariant number, and the whole
 // point of this leaderboard is to survive being run on a busy machine.
@@ -162,6 +210,7 @@ const timedOut = rows.filter((r) => r.outcome === "timeout");
 const failed = rows.filter((r) => r.outcome === "fail");
 console.log(
   `\ntotal wall ${(total / 1000).toFixed(1)}s` +
+    (JOBS > 1 ? ` (${JOBS} in flight)` : "") +
     (canMeasureCpu ? ` / cpu ${totalCpu.toFixed(1)}s` : "") +
     ` across ${rows.length} file(s)` +
     ` — ok ${rows.length - timedOut.length - failed.length} / fail ${failed.length} / timeout ${timedOut.length}`,

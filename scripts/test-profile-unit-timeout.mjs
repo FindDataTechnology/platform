@@ -182,3 +182,53 @@ test("量不到 CPU 时明说并按墙钟排（静默回退＝把噪声当信号
   assert.doesNotMatch(res.stdout, /等待放大最多/, "没有 CPU 却还出等待放大榜");
   assert.match(res.stdout, /最贵（按墙钟/, "墙钟那一视图必须仍在（它是主榜）");
 });
+
+// ── JOBS: the shape CI actually runs ────────────────────────────────────────
+//
+// Serially 76 files cost ~2h on the reference box, which is why the full
+// leaderboard kept not happening. CI runs `node --test` over files in parallel,
+// so the serial wall clock is a number nobody pays. The risk pinned here is
+// specific: with several files in flight, one SHARED `/usr/bin/time -o` path
+// hands every row whichever numbers landed last — two plausible-looking CPU
+// values that are simply wrong, and the ranking built on them with them.
+
+test("并行档：两个文件同时跑，两行都在且 CPU 各自独立（不共用一份报告）", () => {
+  const root = fixture();
+  writeFileSync(
+    path.join(root, "scripts", "test-spin-a.mjs"),
+    `import test from "node:test";
+test("burns a", () => { const end = Date.now() + 1200; while (Date.now() < end) {} });
+`,
+  );
+  writeFileSync(
+    path.join(root, "scripts", "test-spin-b.mjs"),
+    `import test from "node:test";
+test("burns b", () => { const end = Date.now() + 1200; while (Date.now() < end) {} });
+`,
+  );
+  const res = spawnSync(
+    process.execPath,
+    [PROFILE, "scripts/test-spin-a.mjs", "scripts/test-spin-b.mjs", "scripts/test-quick.mjs"],
+    {
+      env: { ...profilerEnv(root, 60_000), PROFILE_UNIT_JOBS: "2" },
+      encoding: "utf8",
+      timeout: 180_000,
+    },
+  );
+  assert.equal(res.status, 0, `profiler 自己不该失败：${res.stderr}`);
+  assert.match(res.stdout, /2 at a time/, `没说是并行档：\n${res.stdout}`);
+  for (const f of ["test-spin-a.mjs", "test-spin-b.mjs", "test-quick.mjs"]) {
+    assert.match(
+      res.stdout,
+      new RegExp(`ok\\s+cpu\\s+[\\d.]+s\\s+wall\\s+\\d+ms\\s+scripts/${f}`),
+      `${f} 没有独立的一行：\n${res.stdout}`,
+    );
+  }
+  // 两个自旋文件同时跑，各自的 CPU 都必须量到（≥0.3s 只用来排除「根本没量到」：
+  // 满载机上忙等会被饿）。共用一份报告时后完成的那个会读到前一个的数字，
+  // 于是「两个都 independent」这条会以不可预测的方式红。
+  const cpus = [...res.stdout.matchAll(/ok\s+cpu\s+([\d.]+)s\s+wall\s+\d+ms\s+scripts\/test-spin-/g)].map((m) => Number(m[1]));
+  assert.equal(cpus.length, 2, `没量到两个自旋文件的 CPU：\n${res.stdout}`);
+  assert.ok(cpus.every((c) => c >= 0.3), `并行时 CPU 列没各自量：${cpus.join(" / ")}`);
+  assert.match(res.stdout, /total wall [\d.]+s \(2 in flight\)/, "汇总没标注并行档");
+});
