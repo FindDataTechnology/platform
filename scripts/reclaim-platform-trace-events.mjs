@@ -53,11 +53,10 @@
 // table readable, /proc unreadable while a holder check is required).
 import { existsSync, mkdtempSync, readdirSync, readlinkSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
+
 import Database from "better-sqlite3";
 
-const HERE = dirname(fileURLToPath(import.meta.url));
 
 function arg(argv, name, fallback) {
   const i = argv.indexOf(name);
