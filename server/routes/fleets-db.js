@@ -1657,6 +1657,7 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
                                           usage_cached_input, usage_input_max, usage_cache_write, usage_reasoning, queue_wait_ms, spin_up_ms, ttft_ms, pricing_at,
                                           cost_input_usd, cost_output_usd, cost_cache_write_usd, cost_cache_read_usd)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(turn_id) DO NOTHING
         `)
         .run(
           ...base,
@@ -1678,6 +1679,7 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
           INSERT INTO member_turn_events (fleet_id, member_id, source, status, error_kind, error, model, started_at, ended_at, session_id,
                                           turn_id, run_id, parent_turn_id, edge_kind, usage_input, usage_output, trace_turn_id, detail)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(turn_id) DO NOTHING
         `)
         .run(...base);
       // **这里不能 return。** 早返回会把下面的日汇总整段跳过：事件行写成功、
@@ -1687,10 +1689,27 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
       // 而日汇总累加用的是内存里的 `m`，不读事件行；即使 member_turn_daily 本身是
       // 旧表，它自己的 try/catch 也会兜住，不会把主写入带崩。
     }
-    // Daily rollup (add-turn-metering): same-seam atomic upsert. PERMANENT
-    // retention — the prune below never touches this table. NULL metering
-    // components contribute nothing to the sums (sums of what was observed);
-    // maxes guard with COALESCE (a NULL never erases an observed max).
+    // 记账幂等（fix-fleet-replay-dispatch-and-turn-accounting 2.3）。
+    //
+    // `turn_id` 上有唯一索引（`idx_turn_events_turn_id`），所以「同一回合被结算两次」
+    // （worker 与串行链双记、或一次重放）**不会再落第二行**——但修复前它是**抛**
+    // UNIQUE 约束错误，异常顺着 `recordTurnEvent` 传给调用方：写侧看到的是一个
+    // 失败，读侧看到的是「行数刚好也对」，两种读数互相矛盾。现在改成
+    // `ON CONFLICT(turn_id) DO NOTHING`（上方两处 INSERT），`changes === 0` 即
+    // 「这一轮已经记过」，于是**幂等地**返回已有的那一行。
+    //
+    // 必须在这里 return：日汇总是**累加**（`turns + 1`），重复结算再走一遍会把
+    // 金额与回合数数两遍——「只落一行」和「只算一次」是同一件事的两半，只做前一半
+    // 会让账本比逐行明细更贵。
+    //
+    // 量词要紧：`turn_id` 为 NULL 的回合（生产实测 773/11,574 ≈ 6.7%）**不受这条
+    // 保护**——SQLite 的唯一约束把 NULL 视为互不相等，`ON CONFLICT` 也不会命中。
+    // 那部分回合没有身份，只能按既有的 prune/对账去看；本条不假装覆盖它们。
+    if (event.turnId != null && (out?.changes ?? 1) === 0) {
+      meteringWarnOnce(`duplicate turn_id ignored (already recorded): ${String(event.turnId)}`);
+      const existing = db.prepare("SELECT * FROM member_turn_events WHERE turn_id = ?").get(event.turnId);
+      return existing ? deserializeTurnEvent(existing) : null;
+    }
     try {
       const day = new Date(event.startedAt).toISOString().slice(0, 10);
       const carrier = m.carrier ?? null;
