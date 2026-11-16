@@ -476,16 +476,25 @@ function judgeDroppedFires(jobs, { hours = 6, nowMs = Date.now(), width = null, 
   const from = nowMs - hours * 3600e3;
   const all = new Map();   // id → fires in window
   const drops = new Map(); // id → { dropped, maxWait, boundMin, preset }
+  const perMin = new Map(); // 'HH:MM' (UTC, full stamp) → { presets:Set, crons:Set, fires, dropped }
   let scanned = 0;
   for (const j of jobs) {
     const key = String(j.id).slice(-6);
+    const persona = j.preset || '(none)';
     for (const h of (j.history || [])) {
       const t = Date.parse(h.time);
       if (!t || t < from || t >= nowMs) continue;
       scanned += 1;
       all.set(key, (all.get(key) || 0) + 1);
+      const stamp = new Date(Math.floor(t / 60000) * 60000).toISOString().slice(0, 16);
+      let m0 = perMin.get(stamp);
+      if (!m0) { m0 = { presets: new Set(), crons: new Set(), fires: 0, dropped: 0 }; perMin.set(stamp, m0); }
+      m0.presets.add(persona);
+      m0.crons.add(String(j.cron || '?'));
+      m0.fires += 1;
       const m = /queue staleness: a scheduled fire waited (\d+)min/.exec(String(h.error || ''));
       if (!m) continue;
+      m0.dropped += 1;
       let d = drops.get(key);
       if (!d) { d = { dropped: 0, maxWait: 0, boundMin: DROP_BOUND_MIN, preset: Boolean(j.preset) }; drops.set(key, d); }
       d.dropped += 1;
@@ -515,11 +524,44 @@ function judgeDroppedFires(jobs, { hours = 6, nowMs = Date.now(), width = null, 
     + poolWidth + '）后面（' + pooled + ' 个是池里的'
     + (serialOnly ? ('、' + serialOnly + ' 个确实没 preset 才走串行槽') : '')
     + '）——照那句字面去拆 cell 是错的方向（结构上也不可行：一个 owner 一个 cell）。');
+  // Demand side, which the occupancy ratio cannot see: the pool is 4 wide, but a
+  // minute can ask for twelve DIFFERENT personas. Measured 2026-11-16 (24h):
+  // minutes with ≥5 distinct personas dropped 57% of their fires (37/65), minutes
+  // with ≤4 dropped 14% (118/870) — while the HOUR averaged 44% occupancy. The
+  // average is the wrong lens for a burst, and the burst is what loses duties.
+  //
+  // And the burst has a signature: 11 hourly jobs whose crons are 0/5/10/15/20/
+  // 25/30/40/45/50/55 all fired inside 12:11Z — minutes that are supposed to be
+  // spread carried every one of them. That is overdue cadence fires released
+  // together after a stall (catch-up), not steady-state concurrency, and the two
+  // have different first moves (find the stall / coalesce the catch-up vs widen
+  // the pool), so they are named separately instead of averaged.
+  const mins = [...perMin.entries()];
+  const peakMin = mins.reduce((a, b) => (b[1].presets.size > a[1].presets.size ? b : a), mins[0]);
+  const overWidth = mins.filter(([k, m]) => m.presets.size > poolWidth);
+  const underWidth = mins.filter(([k, m]) => m.presets.size <= poolWidth);
+  const sumOf = (xs, f) => xs.reduce((s, [, m]) => s + f(m), 0);
+  const demandNotes = [];
+  if (peakMin && peakMin[1].presets.size > poolWidth) {
+    const p = peakMin[1];
+    demandNotes.push('    · 起火最挤的一分钟是 ' + peakMin[0].slice(11) + 'Z：' + p.presets.size
+      + ' 款不同人格（来自 ' + p.crons.size + ' 个不同 cron）同时排队，而池宽只有 ' + poolWidth);
+    const oTot = sumOf(overWidth, (m) => m.fires); const oDrop = sumOf(overWidth, (m) => m.dropped);
+    const uTot = sumOf(underWidth, (m) => m.fires); const uDrop = sumOf(underWidth, (m) => m.dropped);
+    demandNotes.push('    · 同分钟超过池宽的轮次丢 ' + oDrop + '/' + oTot + '（'
+      + Math.round(100 * oDrop / (oTot || 1)) + '%），池宽以内丢 ' + uDrop + '/' + uTot + '（'
+      + Math.round(100 * uDrop / (uTot || 1)) + '%）——平均占用率看不到这个差别。');
+    if (p.crons.size >= 3) {
+      demandNotes.push('    · 那 ' + p.crons.size + ' 个 cron 本该落在不同的分钟，却挤在同一分钟 ⇒ 这是**补跑堆积**'
+        + '（停摆后把逾期轮次一次放出），不是稳态并发；处置先查那段停摆（`pod logs` 里的 watchdog / OOM / 重启），再谈加池。');
+    }
+  }
   // One problem, one hit: an oversubscribed lane already explains these drops,
   // so the lane verdict above carries the hit and this stays a ⚠. Counting both
   // would double the same fact, and a doubled count is what a reader stops trusting.
   if (severe && laneHit) {
     out.push(`  ⚠ 排期轮次被丢弃：窗口 ${hours}h 内 ${dropped} 轮从未跑过（${names}）——与上面的超订是同一条事实，不重复计命中`);
+    out.push(...demandNotes);
     return { lines: out, hit: 0, warn: 1, undet: 0 };
   }
   if (severe) {
@@ -527,10 +569,12 @@ function judgeDroppedFires(jobs, { hours = 6, nowMs = Date.now(), width = null, 
     out.push('    ⇒ 这不是「跑得慢」，是「这一岗那一轮没做」：失败回合至少烧了预算、常有补写，被丢的轮次零产出且不重试。');
     out.push('    · 处置顺序：① 收回 failed 回合的槽时间（见上）② 加池 ③ 降频；**别抬 `QUEUE_MAX_AGE_MS`**'
       + '——它是「耐心上限」不是容量，抬了只会让更旧的轮次读到过期数据。');
+    out.push(...demandNotes);
     return { lines: out, hit: 1, warn: 0, undet: 0 };
   }
   out.push(`  ⚠ 排期轮次有丢弃但未失控：窗口 ${hours}h 内 ${dropped} 轮被丢（${names}）`
     + '——判红线是「某一岗丢了 1/3 以上的轮次」或「有一只等了 3 倍上限」，这里都没到。');
+  out.push(...demandNotes);
   return { lines: out, hit: 0, warn: 1, undet: 0 };
 }
 
@@ -1050,6 +1094,30 @@ function selfTest() {
     serialDrop.hit === 1 && /1 个确实没 preset 才走串行槽/.test(serialDrop.lines.join('\n'))
     && !/0 个是池里的（宽/.test(serialDrop.lines.join('\n')),
     JSON.stringify(serialDrop.lines));
+
+  // 21j–21k. the demand side: five DIFFERENT personas asking in ONE minute against
+  //     a 4-wide pool is a different fault from one persona being slow, and the
+  //     catch-up signature (crons that are supposed to be spread, all in the same
+  //     minute) points at a stall rather than at capacity.
+  const caughtUp = judgeDroppedFires([
+    { id: 'job_a1', preset: 'p1', cron: '0 * * * *', history: fires([['2026-11-15T20:11:00Z', 0, 'skipped', dropMsg(11)]]) },
+    { id: 'job_a2', preset: 'p2', cron: '5 * * * *', history: fires([['2026-11-15T20:11:00Z', 0, 'skipped', dropMsg(11)]]) },
+    { id: 'job_a3', preset: 'p3', cron: '10 * * * *', history: fires([['2026-11-15T20:11:00Z', 0, 'skipped', dropMsg(11)]]) },
+    { id: 'job_a4', preset: 'p4', cron: '15 * * * *', history: fires([['2026-11-15T20:11:00Z', 0, 'skipped', dropMsg(11)]]) },
+    { id: 'job_a5', preset: 'p5', cron: '20 * * * *', history: fires([['2026-11-15T20:11:00Z', 0, 'skipped', dropMsg(11)]]) },
+  ], { hours: 6, nowMs: DROP_NOW, width: 4 });
+  arm('21j 五款人格挤在同一分钟且 cron 各不相同 ⇒ 点名并发需求并判「补跑堆积」',
+    caughtUp.hit === 1
+    && /起火最挤的一分钟是 20:11Z：5 款不同人格（来自 5 个不同 cron）/.test(caughtUp.lines.join('\n'))
+    && /补跑堆积/.test(caughtUp.lines.join('\n')),
+    JSON.stringify(caughtUp.lines));
+
+  const spread = judgeDroppedFires([{ id: 'job_s1', preset: 'p1', cron: '0 * * * *', history: fires([
+    ['2026-11-15T20:05:00Z', 0, 'skipped', dropMsg(11)], ['2026-11-15T21:05:00Z', 0, 'skipped', dropMsg(11)],
+  ]) }], { hours: 6, nowMs: DROP_NOW, width: 4 });
+  arm('21k 只有一款人格、每分钟一款 ⇒ 不许念并发需求或补跑堆积（否则每轮都挂一句无关诊断）',
+    spread.hit === 1 && !/起火最挤|补跑堆积/.test(spread.lines.join('\n')),
+    JSON.stringify(spread.lines));
 
   // 22. the PARTIAL current hour must not count, or every run of the gate in the
   //     first minutes of an hour reads as oversubscribed.
