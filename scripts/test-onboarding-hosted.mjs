@@ -29,6 +29,7 @@ import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { signSession } from "../server/session.js";
 import { spawnTestServer } from "./lib/test-server.mjs";
+import { waitForHealthy } from "./lib/wait-for-health.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SECRET = "onboarding-hosted-secret";
@@ -39,7 +40,6 @@ const SESSION_SECRET = "onboarding-hosted-session";
 // carries the authored NAME and the plan resolves it.
 const LEGAL_PACK_ID = "J9sO_wRCgUVjbYVEqD4Pog";
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function freePort() {
   return new Promise((resolve, reject) => {
@@ -152,14 +152,11 @@ async function bootGateway({ dataRoot, storeRoot, extraEnv = {} }) {
   server.child.stderr.on("data", (b) => logs.push(`[err] ${b}`));
 
   const base = `http://127.0.0.1:${port}`;
-  for (let i = 0; i < 120; i++) {
-    if (server.child.exitCode !== null) throw new Error(`gateway exited early:\n${logs.join("")}`);
-    try {
-      if ((await fetch(`${base}/healthz`)).ok) break;
-    } catch { /* not listening yet */ }
-    if (i === 119) throw new Error(`gateway never became healthy:\n${logs.join("")}`);
-    await sleep(250);
-  }
+  await waitForHealthy(base, {
+    onDead: () => server.child.exitCode !== null,
+    failMessage: (waitedMs, { dead }) =>
+      `${dead ? "gateway exited early" : "gateway never became healthy"} (waited ${waitedMs}ms):\n${logs.join("")}`,
+  });
 
   const call = async (route, { method = "GET", cookie, headers = {}, body } = {}) => {
     const res = await fetch(base + route, {

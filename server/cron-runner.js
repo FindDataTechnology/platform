@@ -490,6 +490,8 @@ export function collectTurn(ctx, sessionId, timeoutMs, activeTurns, collectors =
         facts: { contextWindow, lastInputTokens, usageSteps, firstInputTokens },
         steps: toolBlocks.length,
         toolResults: toolBlocks.filter((b) => b.result !== undefined).length,
+        // 3.1：只在溢出时才会被调用（读盘是有成本的）。
+        injectionSurface: () => dshProfile.readInjectionSurface(),
       }) ?? err.detail;
       const cancelSettled = cancelAndWait(sessionId, { cancelSession, ctx });
       err.cancelSettled = cancelSettled;
@@ -762,7 +764,7 @@ export function timeoutError(toolBlocks, startedAtMs, now = Date.now(), { compac
 // `detail: null`. Both mean "this round could not fit its own work".
 export const OVERFLOW_RE = /context overflow|context_length_exceeded|maximum context/i;
 
-export function contextPressureDetail(error, { compactions = 0, reported = false, hasOutput = false, facts = null, steps = null, toolResults = null, priorCacheRead = null, contextWindow = null, inputTokens = null } = {}) {
+export function contextPressureDetail(error, { compactions = 0, reported = false, hasOutput = false, facts = null, steps = null, toolResults = null, priorCacheRead = null, contextWindow = null, inputTokens = null, injectionSurface = null } = {}) {
   const overflow = OVERFLOW_RE.test(String(error ?? ""));
   const pressured = overflow || compactions >= CONTEXT_PRESSURE_COMPACTIONS;
   if (!pressured) return null;
@@ -792,6 +794,38 @@ export function contextPressureDetail(error, { compactions = 0, reported = false
     // WHY it ran out of room (rotate-cron-session-on-context-pressure 4.1):
     // the numbers above say how full it was; this says which cure applies.
     ...attributionFor({ priorCacheRead, contextWindow: contextWindow ?? facts?.contextWindow ?? null }),
+    // 溢出回合的注入面快照（mcp-injection-budget-residual 3.1）：窗口撑爆时要知道
+    // **起步那一刻已经花了多少**——固定注入面（工具 schema + 技能正文）与「跑太久」
+    // 是两种病、两种处置，而 detail 里原来只有 loans 侧的占用读数。
+    // 只在 **overflow** 时写：普通压缩压力与正常回合的 detail 逐键与改动前相同（3.2）。
+    // 传函数是刻意的——读盘（两份 patch + 技能目录 walk）只在真溢出这一条路上付钱。
+    ...(overflow ? injectionSurfaceFacts(injectionSurface) : {}),
+  };
+}
+
+/**
+ * 注入面快照 → detail 片段。`null`/失败/什么都不认时返回 `{}`（detach 缺失），
+ * 绝不伪造 0：`servers: 0` 与「没读到」在排障时是两个相反的结论。
+ */
+function injectionSurfaceFacts(source) {
+  if (!source) return {};
+  let face = null;
+  try {
+    face = typeof source === "function" ? source() : source;
+  } catch {
+    return {};
+  }
+  if (!face || typeof face !== "object") return {};
+  const num = (value) => {
+    if (value === null || value === undefined) return null;
+    const n = Number(value);
+    return Number.isFinite(n) && n >= 0 ? n : null;
+  };
+  const servers = num(face.servers);
+  const skillBytes = num(face.skillBytes);
+  if (servers === null && skillBytes === null) return {};
+  return {
+    injectionSurface: { servers, skillRoots: num(face.skillRoots), skillBytes },
   };
 }
 
@@ -913,6 +947,8 @@ export async function attributeFailureAndSalvage(ctx, {
     steps,
     toolResults,
     priorCacheRead,
+    // 3.1 同上：`contextPressureDetail` 只在 `overflow` 分支里调它。
+    injectionSurface: () => dshProfile.readInjectionSurface(),
   });
   if (!detail) return null;
   let out = detail;

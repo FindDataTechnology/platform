@@ -23,6 +23,7 @@ import {
   validateProjectionBoundary,
 } from "../pack-projection.js";
 import { defaultBakedRoots, readBakedVersions } from "../../lib/pack-plugins.js";
+import { installBudgetVerdict } from "../../lib/cell-mcp-budget.js";
 import express from "express";
 
 // Locale track (add-pack-locale-tracks B): installed-pack cards render under
@@ -33,6 +34,46 @@ import express from "express";
 // strings + i18n block intact), so a client round-trip stays valid.
 export function registerPackRoutes(ctx) {
   const { app, db, broadcast } = ctx;
+
+  // ── 装包闸：MCP server 上限（mcp-injection-budget-residual 2.2）──────────────
+  //
+  // 为什么有这条闸：2026-11-08，41 个包 → 32 个 MCP server → dsh 串行初始化
+  // 撞破 60s → **整个 cell 起不来**、所有 fleet 的回合被跳过，而唯一的症状是
+  // `initialize timed out`。所以装包面按「本次新增 + 当前在册」判，越线就拒。
+  //
+  // **必须在 `installPack` 之前判**：被拒的包因此一个字节都没落盘（验收口径就是
+  // 「包未被物化」）。放在之后只能事后回滚，而回滚会留下 skills 根与 catalog 行。
+  //
+  // 数字与读面同源：`installBudgetVerdict` 里算的 count / 上限就是
+  // `/api/ready` 的 `injectionSurface.budget`（同一份 `lib/cell-mcp-budget.js`），
+  // 拒绝报文与读面各说一个数，运维就会按错的那个去卸包。
+  //
+  // 闸自己坏掉不拦装包（与购买闸的降级同向：市场不可达时如实降级为既往行为），
+  // 但必须留痕——静默放行会让「上限」这件事再次变成没人知道的事实。
+  const mcpBudgetRefusal = (manifest) => {
+    let verdict;
+    try {
+      verdict = installBudgetVerdict({
+        existingManifests: db.listInstalledPacks().map((p) => p.manifest),
+        incomingManifest: manifest,
+      });
+    } catch (e) {
+      console.warn(`[packs] mcp budget gate degraded (${e?.message || e}); install proceeds`);
+      return null;
+    }
+    if (verdict.level === "soft") console.warn(`[packs] mcp budget: ${verdict.message}`);
+    if (!verdict.refuse) return null;
+    return {
+      error: verdict.message,
+      code: "mcp-budget-exceeded",
+      details: {
+        count: verdict.count,
+        added: verdict.added,
+        softLimit: verdict.softLimit,
+        hardLimit: verdict.hardLimit,
+      },
+    };
+  };
 
   // Team plugin supply proof (add-fleet-plugin-declaration 1.2): the roster is
   // the runtime's own answer to "what is baked here", and the versions come from
@@ -352,6 +393,8 @@ export function registerPackRoutes(ctx) {
           localMarket: ctx.localPackMarket ?? null,
         });
       }
+      const refusal = mcpBudgetRefusal(manifest);
+      if (refusal) return res.status(409).json(refusal);
       const { report, installed } = await packStore.installPack({
         packId,
         version,
@@ -445,6 +488,8 @@ export function registerPackRoutes(ctx) {
           }
         }
 
+        const refusal = mcpBudgetRefusal(manifest);
+        if (refusal) return res.status(409).json(refusal);
         const { report, installed } = await packStore.installPack({
           packId,
           version,

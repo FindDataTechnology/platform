@@ -358,14 +358,22 @@ function judgeLaneCapacity(jobs, { hours = 6, nowMs = Date.now(), width = null }
       const hr = new Date(t).toISOString().slice(0, 13);
       if (hr === currentHour || hr === edgeHour) continue; // partial hour
       let b = lane.buckets.get(hr);
-      if (!b) { b = { secs: 0, failSecs: 0, runs: 0, skipped: 0, failed: 0, per: new Map() }; lane.buckets.set(hr, b); }
+      if (!b) { b = { secs: 0, failSecs: 0, runs: 0, skipped: 0, failed: 0, per: new Map(), perFail: new Map() }; lane.buckets.set(hr, b); }
       const secs = Math.round((h.duration || 0) / 1000);
       b.runs += 1;
       b.secs += secs;
       const key = String(j.id).slice(-6);
       b.per.set(key, (b.per.get(key) || 0) + secs);
+      const bad = h.state && h.state !== 'done' && h.state !== 'skipped';
+      if (bad) {
+        let pf = b.perFail.get(key);
+        if (!pf) { pf = { failed: 0, failSecs: 0, softStop: 0 }; b.perFail.set(key, pf); }
+        pf.failed += 1;
+        pf.failSecs += secs;
+        if (/soft stop/i.test(String(h.error || ''))) pf.softStop += 1;
+      }
       if (h.state === 'skipped') b.skipped += 1;
-      else if (h.state !== 'done') { b.failed += 1; b.failSecs += secs; }
+      else if (bad) { b.failed += 1; b.failSecs += secs; }
     }
   }
   const summaries = [];
@@ -383,6 +391,7 @@ function judgeLaneCapacity(jobs, { hours = 6, nowMs = Date.now(), width = null }
       rawPct: Math.round((worst[1].secs / 3600) * 100),        // % of wall clock (the old, wrong denominator)
       avg: Math.round(rows.reduce((a, r) => a + r[1].secs, 0) / rows.length / (cap / 100)),
       failShare: worst[1].secs ? Math.round((worst[1].failSecs / worst[1].secs) * 100) : 0,
+      burners: worst[1].perFail,
     });
   }
   const complete = summaries.length ? Math.max(...summaries.map((s) => s.rows.length)) : 0;
@@ -417,9 +426,20 @@ function judgeLaneCapacity(jobs, { hours = 6, nowMs = Date.now(), width = null }
     .map(([id, secs]) => `${id}(${secs}s)`).join(' ');
   out.push(`    · 最忙那小时的占用前四：${top}`);
   // Wasted slot time is recoverable capacity: a turn that runs out its whole
-  // budget and fails still occupies a worker for 8-10 minutes.
+  // budget and fails still occupies a worker for 8-10 minutes. Reported with the
+  // NAMES, because "55% is wasted" is not actionable and "these 3 members are
+  // the 55%" is (measured 2026-11-16: 9 patrol jobs, each 3-4 soft-stops in 6h,
+  // prompting the same derived 382-char template).
   if (busy.failShare >= 10) {
     out.push(`    · 那小时 ${busy.failShare}% 的槽时间花在 failed 回合上（多为 budget soft stop）——这部分是可以立刻收回的容量，先收它再加池。`);
+    const burners = [...busy.burners.entries()]
+      .sort((a, b) => b[1].failSecs - a[1].failSecs)
+      .filter(([, b]) => b.failSecs > 0)
+      .slice(0, 3)
+      .map(([id, b]) => `${id}(${b.failed} 次失败/${Math.round(b.failSecs)}s${b.softStop ? `，soft stop ${b.softStop}` : ''})`);
+    if (burners.length) {
+      out.push(`    · 烧槽的前三：${burners.join(' · ')} —— 处置是改**成员**（prompt/工作范围），改作业行会被 reconcile 覆盖`);
+    }
   }
   out.push(`    · 处置顺序：① 收回 failed 回合的槽时间 ② 加池（\`TASK_WORKER_MAX\`，一个 worker 约 400MB）③ 降频。抬排队阈值不在选项里——它只会让更旧的轮次读到过期数据。`);
   return { lines: out, hit, warn, undet: 0 };
@@ -811,7 +831,9 @@ function selfTest() {
 
   // 19. lane capacity: an oversubscribed hour is one hit naming the % — the six
   //     dropped fires in it are that one fact, not six faults.
-  const fires = (spec) => spec.map(([at, secs, state = 'done']) => ({ time: at, state, success: state === 'done', duration: secs * 1000 }));
+  const fires = (spec) => spec.map(([at, secs, state = 'done', error = null]) => ({
+    time: at, state, success: state === 'done', duration: secs * 1000, ...(error ? { error } : {}),
+  }));
   r = judgeLaneCapacity([{ id: 'job_aaaaaa', history: [
     ...fires([['2026-11-15T20:05:00Z', 1500], ['2026-11-15T20:15:00Z', 2000], ['2026-11-15T20:35:00Z', 1500]]),
     ...fires([['2026-11-15T21:05:00Z', 600], ['2026-11-15T21:15:00Z', 500]]),
@@ -862,18 +884,20 @@ function selfTest() {
     && laneWidth({ TASK_WORKER_MAX: 'abc' }) === 1, '');
 
   // 21d. wasted slot time is named (two-sided: it must not be claimed when it
-  //      is absent, or the line becomes background noise).
+  //      is absent, or the line becomes background noise) — AND it names WHO:
+  //      "55% is wasted" is not actionable, "these members are the 55%" is.
   const wasteful = judgeLaneCapacity([{ id: 'job_a', preset: 'p', history: [
     ...fires([['2026-11-15T20:05:00Z', 1200]]),
-    ...fires([['2026-11-15T20:20:00Z', 600, 'failed']]),
+    ...fires([['2026-11-15T20:20:00Z', 600, 'failed', 'turn stopped early — budget soft stop (480s of 600s)']]),
     ...fires([['2026-11-15T21:05:00Z', 1200]]),
   ] }], { hours: 6, nowMs: Date.parse('2026-11-15T22:30:00Z'), width: 4 });
   const clean = judgeLaneCapacity([{ id: 'job_a', preset: 'p', history: fires([
     ['2026-11-15T20:05:00Z', 1200], ['2026-11-15T21:05:00Z', 1200],
   ]) }], { hours: 6, nowMs: Date.parse('2026-11-15T22:30:00Z'), width: 4 });
-  arm('21d failed 占槽 33% 要点名；全 done 时不许出现该行',
+  arm('21d failed 占槽 33% 要点名并点名到作业；全 done 时两行都不许出现',
     /33% 的槽时间花在 failed/.test(wasteful.lines.join('\n'))
-    && !/花在 failed/.test(clean.lines.join('\n')),
+    && /烧槽的前三：job_a\(1 次失败\/600s，soft stop 1\)/.test(wasteful.lines.join('\n'))
+    && !/花在 failed|烧槽的前三/.test(clean.lines.join('\n')),
     JSON.stringify([wasteful.lines, clean.lines]));
 
   // 22. the PARTIAL current hour must not count, or every run of the gate in the
