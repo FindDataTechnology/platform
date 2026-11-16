@@ -45,8 +45,10 @@ test.after(() => rmSync(tmpRoot, { recursive: true, force: true }));
 // db 拿到空键直接拒绝写行，而机器属主那条路是模块层给的。
 const ANON = "";
 const OWNER = "parity@example.com";
-const CONNECTOR_TOKEN = "oct_parity_conn_1";
-const CHATWOOT_TOKEN = "cw_parity_desk_1";
+// Fixture, not a credential: the token-shaped prefixes (oct_/cw_) tripped
+// the public-snapshot gitleaks gate, so it is named as one.
+const CONNECTOR_TOKEN = "parity-connector-fixture-token";
+const CHATWOOT_TOKEN = "parity-chatwoot-fixture-token";
 
 test("1 共用同一把主键推导：匿名档两边都落到机器属主，不是各写各的", () => {
   assert.equal(registry.ownerKey(ANON), registry.MACHINE_OWNER_KEY, "前提：空身份落到机器属主");
