@@ -1301,8 +1301,11 @@
           "unknown": "illisible",
           "stale": "expirée"
         },
+        "unreadableManifests": "{{count}} manifeste(s) de ligne illisible(s) — la plateforme les traite comme inexistantes ; vérifiez le montage.",
         "customerKey": {
           "title": "Clé client",
+          "declared": "Lignes déclarant accepter la clé client : {{lines}}",
+          "pending": "déclaré, pas encore appliqué",
           "subtitle": "Une seule clé 词元, facturée au client et partagée par toutes les lignes qui la consomment."
         },
         "memberAssertion": {
