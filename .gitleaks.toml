@@ -49,6 +49,16 @@ useDefault = true
     # 两份都是"必须长得像凭据"才能测的东西，删了等于不测；按既有模式 allowlist。
     '''scripts/test-archive-credential-redaction\.mjs''',
     '''scripts/test-archive-rsa\.mjs''',
+    # 2026-11-17 公开快照闸门命中（2 处，都是夹具字面量、不是凭据）：
+    #   · test-credential-vault-parity 的 CHATWOOT_TOKEN = "cw_parity_desk_1" 是
+    #     「两套落库共用同一套主键推导」那条的夹具值，断言比的是**两边一致**，
+    #     不是某个真 token；同文件的 CONNECTOR_TOKEN 也是同款。
+    #   · test-platform-degrade-composition 的 token = "sk-degrade-composition-0001"
+    #     是「平台凭据可用时不许降级」那条臂注入的票，`sk-` 前缀撞 generic-api-key
+    #     的熵启发式（与上面 lane-probe / studio 两个夹具同形）。
+    # 两处都是「必须像凭据」才能测的行为，删了等于不测。
+    '''scripts/test-credential-vault-parity\.mjs''',
+    '''scripts/test-platform-degrade-composition\.mjs''',
   ]
   # Docker rollback tag in the registry-fork patch README — tag-shaped, not a
   # credential (its entropy trips the generic-api-key rule).

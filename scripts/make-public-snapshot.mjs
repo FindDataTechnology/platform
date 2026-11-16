@@ -617,6 +617,28 @@ const SCRUBS = [
     "the deploy repo",
     1,
   ],
+  // 2026-11-17：main 第一次包含「平台库诊断」这批文件（在役基线是从 feature 分支切的，
+  // 那支比 main 落后 54 笔，没有它们）⇒ 三处内部坐标第一次进切片，被禁品扫描逐个拦下。
+  // 两条是**指向内部档案的引用**（DEPLOY.md 同名章），公开面读不到那本档案，改中性说法；
+  // 一条是取证时抄下的一条 tailnet IP（另一会话的脚本，内部留证据、公开面只留形状）。
+  [
+    "server/health-snapshot.js",
+    "paas/DEPLOY\\.md 「平台库诊断纪律：先判活，再下结论」",
+    "the platform diagnostic discipline",
+    1,
+  ],
+  [
+    "scripts/diagnose-platform-state.mjs",
+    "「平台库诊断纪律」（DEPLOY\\.md 同名章）",
+    "「平台库诊断纪律」",
+    1,
+  ],
+  [
+    "scripts/progress-feed-run.sh",
+    "100\\.64\\.0\\.14:10250",
+    "<tailnet-node>:10250",
+    1,
+  ],
 ];
 
 // Deliberate exceptions: content that matches a forbidden pattern but is
