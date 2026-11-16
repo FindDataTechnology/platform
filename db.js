@@ -1295,6 +1295,26 @@ const MIGRATIONS = [
       db.exec(`CREATE INDEX IF NOT EXISTS idx_dcv_model ON document_chunk_vectors(model, dim)`);
     },
   },
+  {
+    version: 120,
+    // add-staff-fleet-channels: the inbound sender allowlist for chat bots.
+    //
+    // Why a row column and not an env: the allowlist is a per-bot fact (which
+    // human may talk to THIS bot), while the tool ceiling is a deployment fact.
+    // Mixing them would make "只认主人" impossible to express for one bot
+    // without gating every bot.
+    //
+    // Why TEXT/JSON rather than a join table: the list is small (tens of ids),
+    // read once per inbound message, never queried by value. A table would add
+    // a migration, an index and a cascade for zero read benefit.
+    //
+    // Empty/NULL means "no allowlist" — the pre-change behavior byte for byte,
+    // so every existing bot keeps working exactly as it did.
+    apply: (db) => {
+      const cols = new Set(db.prepare(`PRAGMA table_info(bots)`).all().map((c) => c.name));
+      if (!cols.has("allowed_senders")) db.exec("ALTER TABLE bots ADD COLUMN allowed_senders TEXT");
+    },
+  },
 ];
 
 function nowIso() {
@@ -3746,13 +3766,23 @@ export function deleteUserPreset(id) {
 // server/bots.js — never hand a row straight to res.json().
 
 const BOT_COLS =
-  "id, type, name, enabled, secret, credentials, effort, context_budget AS contextBudget, zhi_room_id AS zhiRoomId, zhi_bridge_cursor AS zhiBridgeCursor, owner_email AS ownerEmail, persona, allow_tools AS allowTools, created_at AS createdAt";
+  "id, type, name, enabled, secret, credentials, effort, context_budget AS contextBudget, zhi_room_id AS zhiRoomId, zhi_bridge_cursor AS zhiBridgeCursor, owner_email AS ownerEmail, persona, allow_tools AS allowTools, allowed_senders AS allowedSenders, created_at AS createdAt";
 
 function hydrateBot(row) {
   if (!row) return null;
   let credentials = {};
   try { credentials = JSON.parse(row.credentials); } catch { /* corrupt row → no creds */ }
-  return { ...row, enabled: !!row.enabled, allowTools: !!row.allowTools, credentials };
+  // Allowlist rides the row as JSON text. A corrupt/absent column hydrates to
+  // an empty array — which means "no allowlist", i.e. exactly the pre-change
+  // behavior. Never let a bad row silently become "deny everyone".
+  let allowedSenders = [];
+  if (typeof row.allowedSenders === "string") {
+    try {
+      const parsed = JSON.parse(row.allowedSenders);
+      if (Array.isArray(parsed)) allowedSenders = parsed.filter((v) => typeof v === "string");
+    } catch { /* corrupt JSON → empty (no allowlist) */ }
+  }
+  return { ...row, enabled: !!row.enabled, allowTools: !!row.allowTools, allowedSenders, credentials };
 }
 
 export function listBots() {
@@ -3765,11 +3795,11 @@ export function getBot(id) {
   return hydrateBot(stmt(`SELECT ${BOT_COLS} FROM bots WHERE id = ?`).get(id));
 }
 
-export function addBot({ id, type, name, credentials, secret, enabled = true, ownerEmail = null, effort = null, contextBudget = null, persona = null, allowTools = false }) {
+export function addBot({ id, type, name, credentials, secret, enabled = true, ownerEmail = null, effort = null, contextBudget = null, persona = null, allowTools = false, allowedSenders = [] }) {
   if (!dbReady) return null;
   stmt(
-    `INSERT INTO bots (id, type, name, enabled, secret, credentials, effort, context_budget, created_at, owner_email, persona, allow_tools)
-     VALUES (@id, @type, @name, @enabled, @secret, @credentials, @effort, @context_budget, @created_at, @owner_email, @persona, @allow_tools)`
+    `INSERT INTO bots (id, type, name, enabled, secret, credentials, effort, context_budget, created_at, owner_email, persona, allow_tools, allowed_senders)
+     VALUES (@id, @type, @name, @enabled, @secret, @credentials, @effort, @context_budget, @created_at, @owner_email, @persona, @allow_tools, @allowed_senders)`
   ).run({
     id,
     type,
@@ -3783,11 +3813,14 @@ export function addBot({ id, type, name, credentials, secret, enabled = true, ow
     owner_email: ownerEmail ?? null,
     persona: String(persona ?? "").trim() || null,
     allow_tools: allowTools ? 1 : 0,
+    // Empty list is stored as NULL, so "never configured" and "explicitly
+    // cleared" are the same state — both mean no allowlist.
+    allowed_senders: Array.isArray(allowedSenders) && allowedSenders.length ? JSON.stringify(allowedSenders) : null,
   });
   return getBot(id);
 }
 
-export function updateBot(id, { name, credentials, enabled, effort, contextBudget, zhiRoomId, persona, allowTools }) {
+export function updateBot(id, { name, credentials, enabled, effort, contextBudget, zhiRoomId, persona, allowTools, allowedSenders }) {
   if (!dbReady) return null;
   const updates = [];
   const params = { id };
@@ -3805,6 +3838,11 @@ export function updateBot(id, { name, credentials, enabled, effort, contextBudge
     params.persona = String(persona ?? "").trim() || null;
   }
   if (allowTools !== undefined) { updates.push("allow_tools = @allow_tools"); params.allow_tools = allowTools ? 1 : 0; }
+  if (allowedSenders !== undefined) {
+    // Same normalization as addBot: empty list clears to NULL (no allowlist).
+    updates.push("allowed_senders = @allowed_senders");
+    params.allowed_senders = Array.isArray(allowedSenders) && allowedSenders.length ? JSON.stringify(allowedSenders) : null;
+  }
   if (contextBudget !== undefined) {
     updates.push("context_budget = @context_budget");
     params.context_budget = Number.isFinite(contextBudget) ? contextBudget : null;

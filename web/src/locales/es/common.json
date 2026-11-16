@@ -960,7 +960,17 @@
       "bind": "Bind",
       "unbind": "Unbind"
     },
-    "disabled": "deshabilitado"
+    "disabled": "deshabilitado",
+    "allowedSenders": "Solo estos remitentes",
+    "allowedSendersHint": "Identificadores del remitente en la plataforma (WeCom: userid; Telegram: username), uno por línea. Vacío = sin restricción. Si se define, los mensajes de otros no generan turno ni respuesta.",
+    "allowedSendersPlaceholder": "zhangsan\nlisi",
+    "allowedSendersRequiredForTools": "Las herramientas están activas pero la lista está vacía: seguirán sin ejecutarse tras guardar. Añade al menos un remitente.",
+    "toolsOffReason": {
+      "ceiling_off": "Herramientas desactivadas: el límite de despliegue no está activo",
+      "bot_switch_off": "Herramientas desactivadas: el interruptor de este bot está apagado",
+      "allowlist_empty": "Herramientas desactivadas: la lista de remitentes está vacía"
+    },
+    "senderBlocked": "Se rechazaron {{count}} mensaje(s) de remitentes fuera de la lista (último: {{when}})"
   },
   "assistant": {
     "name": "Asistente de {{brand}}",

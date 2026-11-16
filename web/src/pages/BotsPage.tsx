@@ -35,14 +35,30 @@ import {
   createBot,
   updateBot,
   deleteBot,
+  getBotDispositions,
   type Bot,
   type BotType,
+  type BotDispositionSummary,
 } from "@platform/core";
 
 type FormState =
   | { mode: "closed" }
   | { mode: "add"; fixedType?: string }
   | { mode: "edit"; bot: Bot };
+
+// Split a pasted/typed sender list into ids. Accepts newlines and commas (and
+// the CJK comma, which is what a Chinese IME produces). Duplicates and blanks
+// are dropped here so the textarea can stay forgiving while the request stays
+// clean — the server also normalizes, but sending a tidy array keeps the
+// round-trip stable (the field must not "reformat itself" after a save).
+function parseSenderList(text: string): string[] {
+  const out: string[] = [];
+  for (const raw of text.split(/[\n,，;；]+/)) {
+    const v = raw.trim();
+    if (v && !out.includes(v)) out.push(v);
+  }
+  return out;
+}
 
 export function BotsPage() {
   const { t } = useTranslation();
@@ -259,6 +275,16 @@ function BotForm({
   const [contextBudget, setContextBudget] = useState(bot?.contextBudget != null ? String(bot.contextBudget) : "");
   const [persona, setPersona] = useState(bot?.persona ?? "");
   const [allowTools, setAllowTools] = useState(bot?.allowTools ?? false);
+  // Rejection bookkeeping (add-staff-fleet-channels): fetched for a saved bot so
+  // the operator can tell "my allowlist turned someone away" from "the channel
+  // is broken". Absent/failed fetch = show nothing (this is an observation
+  // surface; it must never block editing).
+  const [dispositions, setDispositions] = useState<BotDispositionSummary | null>(null);
+  // Sender allowlist (add-staff-fleet-channels): edited as free text, one id per
+  // line. Newline OR comma separates, because operators paste both shapes and a
+  // rejected paste that "looks fine" is the worst failure mode here.
+  const [allowedSendersText, setAllowedSendersText] = useState((bot?.allowedSenders ?? []).join("\n"));
+  const allowedSenders = parseSenderList(allowedSendersText);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // A bot's effective model varies turn to turn — the dropdown offers the
@@ -267,6 +293,18 @@ function BotForm({
   const effortUnion = [...new Set(modelRoster.flatMap((m) => m.reasoningEfforts ?? []))];
 
   const fields = types.find((x) => x.type === type)?.credentialFields ?? [];
+
+  // Fetch the disposal summary for a saved bot (and refresh after a save, since
+  // the block above may have just changed who can talk to it). Swallow errors:
+  // an observation surface that throws would take the edit form with it.
+  useEffect(() => {
+    if (!savedBot?.id) return;
+    let alive = true;
+    void getBotDispositions(savedBot.id)
+      .then((s) => { if (alive) setDispositions(s); })
+      .catch(() => { if (alive) setDispositions(null); });
+    return () => { alive = false; };
+  }, [savedBot?.id]);
 
   const submit = async () => {
     setSaving(true);
@@ -279,8 +317,9 @@ function BotForm({
             ...(savedBot ? { effort: effort || null, contextBudget: contextBudget.trim() === "" ? null : Number(contextBudget.trim()) } : {}),
             persona: persona.trim() || null,
             allowTools,
+            allowedSenders,
           })
-        : await createBot({ type, name, credentials, persona: persona.trim() || null, allowTools });
+        : await createBot({ type, name, credentials, persona: persona.trim() || null, allowTools, allowedSenders });
       setSavedBot(saved);
       // Stored server-side now; blanks must mean "keep" on any further save.
       setCredentials({});
@@ -386,6 +425,52 @@ function BotForm({
               aria-label={t("botsPage.allowTools")}
               data-testid="bot-allow-tools"
             />
+          </div>
+
+          {/* Sender allowlist (add-staff-fleet-channels). It sits next to the
+              tool switch on purpose: the two are one decision. Its own reason
+              line is a live warning BEFORE saving (the server's verdict only
+              exists after a save, and "saved fine, tools still off" is exactly
+              the confusion this pairs of lines must prevent). */}
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="bot-allowed-senders">{t("botsPage.allowedSenders")}</Label>
+            <Textarea
+              id="bot-allowed-senders"
+              value={allowedSendersText}
+              placeholder={t("botsPage.allowedSendersPlaceholder")}
+              onChange={(e) => setAllowedSendersText(e.target.value)}
+              rows={3}
+              data-testid="bot-allowed-senders"
+            />
+            <p className="text-xs text-muted-foreground">{t("botsPage.allowedSendersHint")}</p>
+            {allowTools && allowedSenders.length === 0 ? (
+              <p className="text-xs text-amber-600 dark:text-amber-500" data-testid="bot-allowlist-warning">
+                {t("botsPage.allowedSendersRequiredForTools")}
+              </p>
+            ) : null}
+            {/* All three reasons are shown, including the deployment-wide one:
+                the spec's point is that "tools are off" must never be an
+                unexplained state. Hiding the ceiling case because it repeats
+                across rows would save one line and cost the only explanation
+                an operator gets. */}
+            {savedBot && !savedBot.toolPosture?.toolsOn ? (
+              <p className="text-xs text-muted-foreground" data-testid="bot-tool-posture-reason">
+                {t(`botsPage.toolsOffReason.${savedBot.toolPosture?.reason ?? "bot_switch_off"}`)}
+              </p>
+            ) : null}
+            {/* The other half of "silent outward, countable inward": this is
+                where the owner learns the allowlist is doing its job. Without
+                it a rejected sender and a broken channel are the same silence. */}
+            {dispositions && dispositions.senderBlocked.count > 0 ? (
+              <p className="text-xs text-muted-foreground" data-testid="bot-sender-blocked">
+                {t("botsPage.senderBlocked", {
+                  count: dispositions.senderBlocked.count,
+                  when: dispositions.senderBlocked.lastAt
+                    ? new Date(dispositions.senderBlocked.lastAt).toLocaleString()
+                    : "—",
+                })}
+              </p>
+            ) : null}
           </div>
 
           {fields.map((f) => (

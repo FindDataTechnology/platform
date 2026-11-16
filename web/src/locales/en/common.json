@@ -960,7 +960,17 @@
       "bind": "Bind",
       "unbind": "Unbind"
     },
-    "disabled": "disabled"
+    "disabled": "disabled",
+    "allowedSenders": "Only these senders",
+    "allowedSendersHint": "Platform-side sender ids (WeCom: userid; Telegram: username), one per line. Empty = no restriction. When set, messages from anyone else start no turn and get no reply.",
+    "allowedSendersPlaceholder": "zhangsan\nlisi",
+    "allowedSendersRequiredForTools": "Tools are on but the list is empty — tools will still not run after saving. Add at least one sender first.",
+    "toolsOffReason": {
+      "ceiling_off": "Tools are off: the deployment ceiling is not enabled",
+      "bot_switch_off": "Tools are off: this bot's switch is disabled",
+      "allowlist_empty": "Tools are off: the sender list is empty"
+    },
+    "senderBlocked": "{{count}} message(s) from senders outside the list were refused (last: {{when}})"
   },
   "assistant": {
     "name": "{{brand}} Assistant",
