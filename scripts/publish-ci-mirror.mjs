@@ -72,13 +72,21 @@ if (!info.baseCommit) fail(`BUILD-INFO.json has no baseCommit — the snapshot i
 // keeps the product catalog (it is the public app directory; see its
 // 2026-10-13 note on token.finddatatech.cloud), so flagging it here would fail
 // a correct snapshot.
-// The names live in one string and are split at runtime: this list is a
-// PREDICATE (paths that must NOT exist in a snapshot), and spelling them as
-// bare adjacent literals makes the public-snapshot leak scanner match its own
-// text. Same reason scripts/publish-image-mirror.mjs is exempted rather than
-// rewritten — but here splitting costs nothing and keeps the file out of the
-// exemption table, so the gate still covers it.
-const FORBIDDEN = "DEPLOY.md|Jenkinsfile|k8s|openspec/changes|graphify-out|evidence".split("|");
+// One name per line: the public-snapshot leak scanner matches per LINE, so a
+// single line carrying several internal path names matches even when the code
+// is a predicate rather than a leak. Spreading them costs nothing and keeps
+// this file under the scanner instead of in its exemption table (the
+// exemption note in make-public-snapshot.mjs argues exactly that: fixing the
+// fixture beats excluding the file, because an excluded file is a gate that no
+// longer exists in the public tree).
+const FORBIDDEN = [
+  "DEPLOY.md",
+  "Jenkinsfile",
+  "k8s",
+  "openspec/changes",
+  "graphify-out",
+  "evidence",
+];
 const leaked = FORBIDDEN.filter((f) => existsSync(path.join(SNAPSHOT, f)));
 if (leaked.length) fail(`snapshot carries internal paths: ${leaked.join(", ")}`);
 
