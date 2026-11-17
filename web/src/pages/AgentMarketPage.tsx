@@ -31,6 +31,7 @@ import { useChatStore } from "@platform/core";
 import { useAppConfig } from "@/hooks/useAppConfig";
 import { hasBridgeHandoff } from "@/lib/pack-draft-bridge";
 import { PackMarketView } from "@/components/packs/PackMarketView";
+import { CopilotDockTrigger } from "@/components/CopilotDock";
 import { CustomPresetsPage } from "@/pages/CustomPresetsPage";
 import { ExtensionsPage } from "@/pages/ExtensionsPage";
 import { PluginCatalogView } from "@/components/plugins/PluginCatalogView";
@@ -120,6 +121,14 @@ export function AgentMarketPage() {
       title={t("nav.agents")}
       titleTestId="agent-market-title"
       subtitle={t("agents.market.subtitle")}
+      actions={
+        /* The market surface resolves the facet line, so it carries the dock's
+           entry (scope-copilot-dock-to-line-surfaces). Only the market tab —
+           tools/skills/mine have no line. Mounted HERE and not inside
+           PackMarketView because the facet shell also renders that view with
+           no Router ancestor and no dock. */
+        active === "agents" ? <CopilotDockTrigger /> : undefined
+      }
       filters={
         <div className="border-b border-border pb-1">
           {/* The foundation tab bar, not a hand-rolled one (polish-material-

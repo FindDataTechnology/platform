@@ -259,3 +259,29 @@ test("market tab without the assistant pack: honest hint, no preset", async ({ p
   expect(frame.url()).not.toContain("preset=");
   await expect(frame.getByTestId("copilot-focus")).toHaveAttribute("data-state", "unfocused", { timeout: 15000 });
 });
+
+test("no line context, no dock entry: /chat and /knowledge render no trigger", async ({ page }) => {
+  // scope-copilot-dock-to-line-surfaces D1: the trigger is page-held, and only
+  // surfaces that resolve a line mount it. Those pages used to grow a global
+  // FAB that opened a context-free second conversation — the thing the change
+  // removes. The 萬星 copilot owns the conversation entry there.
+  await page.goto("/chat");
+  await expect(page.getByTestId("copilot-fab")).toHaveCount(0);
+
+  await page.goto("/knowledge");
+  await expect(page.getByTestId("copilot-fab")).toHaveCount(0);
+});
+
+test("the open dock does not cover the nav rail", async ({ page }) => {
+  // scope-copilot-dock-to-line-surfaces: the panel sits to the RIGHT of the
+  // 240px rail. Before this, it opened at left:0 and swallowed 70% of the
+  // sidebar — opening a copilot lost you the navigation.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openDockOn(page, ASSISTANT);
+  const dock = await page.getByTestId("copilot-dock").boundingBox();
+  expect(dock.x).toBeGreaterThanOrEqual(240);
+  // The rail is still there and still clickable (not just present).
+  await expect(page.getByTestId("sidebar")).toBeVisible();
+  await page.getByTestId("settings-btn").click();
+  await expect(page.getByTestId("settings-btn")).toBeVisible();
+});

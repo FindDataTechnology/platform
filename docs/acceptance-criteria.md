@@ -65,8 +65,11 @@
 ### D. 副驾 dock
 
 1. **打开副驾**
-   - 从任意页面点击右下角 FAB（机器人图标）
-   - 预期：右侧出现 dock，内含 iframe 加载 `/chat?embed=copilot&board=facet`
+   - 在带产品线上下文的页面上点头部「副驾」按钮：线看板（`/boards/:line`）、
+     pack 市场（`/packs` 或 `/agents?tab=agents`）、团队页（`/fleets`）
+   - 预期：dock 出现在导航侧栏右侧（不遮挡侧栏），内含 iframe 加载
+     `/chat?embed=copilot&board=facet`
+   - 预期：`/chat`、`/knowledge` 等无线上下文的页面上不出现该按钮
 
 2. **上下文条**
    - 预期：dock 顶部显示「正在看：facet」和「清除」按钮

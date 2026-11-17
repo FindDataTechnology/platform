@@ -67,8 +67,24 @@ export default defineConfig({
         // voice-lane: a fake microphone (a real audio track, so MediaRecorder
         // produces bytes without a device or a permission prompt) and no
         // autoplay gate (so the 朗读 player's play() resolves headlessly).
+        //
+        // Third-party resolution is refused outright: web/index.html and
+        // facet/web/index.html both carry the LIVE 萬星 copilot loader, whose
+        // cross-site iframe is `position:fixed; bottom:0; right:0` with a
+        // protocol-owned z-index — in a headless run it covers the bottom-right
+        // corner of EVERY page and swallows clicks there ("<iframe title="助手">
+        // intercepts pointer events": 15 specs across external-sources /
+        // facet-shell / agent-serving / chat-polish / composer-stop /
+        // agent-permission). A hermetic suite must not let a production widget
+        // decide whether it passes, and blocking it per-spec would have to be
+        // repeated in every file that ever clicks a corner.
         launchOptions: {
-          args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--autoplay-policy=no-user-gesture-required"],
+          args: [
+            "--use-fake-device-for-media-stream",
+            "--use-fake-ui-for-media-stream",
+            "--autoplay-policy=no-user-gesture-required",
+            "--host-resolver-rules=MAP wanxing.finddatatech.cloud ~NOTFOUND",
+          ],
         },
       },
       // Exclude @smoke (real LLM call) AND @live (deployed-service tests that

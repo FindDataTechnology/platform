@@ -498,11 +498,14 @@ export default function App() {
           与下面的 CopilotDock 并存，职责不同——那个管 preset 切换与 pack 检查。 */}
       <WanxingCopilotHost />
 
-      {/* Copilot dock (add-line-boards-and-action-gate): FAB + iframe dock.
+      {/* Copilot dock (add-line-boards-and-action-gate): iframe dock.
+          Its entry is now page-held (scope-copilot-dock-to-line-surfaces) —
+          only line-context surfaces mount <CopilotDockTrigger />, so there is
+          no global floating button competing with the 萬星 copilot.
           `send` restores the main chat's agent when the dock closes
           (copilot-dock-focused-preset). */}
       <Suspense fallback={null}>
-        <CopilotDock send={send} />
+        <CopilotDock send={send} navCollapsed={navCollapsed} />
       </Suspense>
 
       {/* File preview overlays the shell instead of replacing a region, so the

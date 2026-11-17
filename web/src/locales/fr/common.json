@@ -2111,7 +2111,7 @@
       "agentSize": "Filtrer par nombre d'agents",
       "agentSizeAny": "Tous",
       "agentSizeValue": "{{value}} agents",
-      "assistantHint": "Guide du marché : le copilote (en bas à droite) répond avec 谦面助手 en focus. L'agent assistant n'est pas installé sur cette cellule — installez-le pour focaliser le guide.",
+      "assistantHint": "Guide du marché : le bouton « Copilote » de l'en-tête de cette page répond avec 谦面助手 en focus. L'agent assistant n'est pas installé sur cette cellule — installez-le pour focaliser le guide.",
       "official": "Officiel",
       "officialBadge": "Officiel",
       "officialAdoptedBadge": "Sélection officielle · Vérifié",
@@ -3272,7 +3272,8 @@
     "focusRejected": "La conversation principale répond ; pas encore ciblé",
     "focusRetry": "Réessayer",
     "unfocused": "Non ciblé : l'agent assistant de cette ligne n'est pas installé",
-    "pack": "Inspection"
+    "pack": "Inspection",
+    "open": "Copilote"
   },
   "action": {
     "pending": "Proposition...",

@@ -2111,7 +2111,7 @@
       "agentSize": "Filter by agent count",
       "agentSizeAny": "Any count",
       "agentSizeValue": "{{value}} agents",
-      "assistantHint": "Market guide: the copilot (bottom-right) answers with 谦面助手 focused. The assistant agent is not installed on this cell — install it to focus the guide.",
+      "assistantHint": "Market guide: the “Copilot” button in this page's header answers with 谦面助手 focused. The assistant agent is not installed on this cell — install it to focus the guide.",
       "official": "Official",
       "officialBadge": "Official",
       "officialAdoptedBadge": "Official Pick · Reviewed",
@@ -3115,7 +3115,8 @@
     "focusRejected": "Main chat is answering; not focused yet",
     "focusRetry": "Retry",
     "unfocused": "Unfocused: this line's assistant agent is not installed",
-    "pack": "Inspecting"
+    "pack": "Inspecting",
+    "open": "Copilot"
   },
   "action": {
     "pending": "Proposing...",

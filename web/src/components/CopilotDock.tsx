@@ -1,7 +1,14 @@
 // ── Copilot dock (add-line-boards-and-action-gate, tasks 14-15) ─────────────
 //
-// A global floating entry (bottom-right) that opens a right-side dock holding
-// a same-origin iframe of /chat?embed=copilot&board=<line>&preset=<agentId>.
+// A dock holding a same-origin iframe of
+// /chat?embed=copilot&board=<line>&preset=<agentId>.
+//
+// Entry point (scope-copilot-dock-to-line-surfaces): the dock is NO LONGER a
+// global floating button. Only surfaces that resolve a line context mount
+// `<CopilotDockTrigger />` in their own header — the line boards, the pack
+// market, the fleets hub. Everywhere else the dock has nothing to add: with no
+// board line its iframe is just a second conversation beside the main one, and
+// the 萬星 cross-line copilot already owns the conversation entry there.
 //
 // Why an iframe: useChatStore is a module singleton. A second conversation
 // panel in the same document would fight the main chat for its state. A
@@ -19,6 +26,7 @@
 // unless the user picked something else meanwhile, which then stands.
 
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useLocation } from "react-router-dom";
 import { Bot, X } from "lucide-react";
 import { useChatStore } from "@platform/core";
@@ -36,25 +44,82 @@ export interface CopilotPreset {
 
 interface Props {
   send: (m: ClientMessage) => void;
+  /** The shell's rail state. The dock panel sits to the right of the 240px rail
+   *  so opening it never covers navigation; collapsed, it takes the corner. */
+  navCollapsed?: boolean;
 }
 
-/**
- * Whether an `/agents` `?tab=` value addresses the pack market — the surface
- * whose focused assistant is the 谦面 line.
+/** Page-header triggers announce themselves here; the dock is a singleton, so
+ *  every trigger opens the same panel on whatever line the route resolves. */
+const OPEN_EVENT = "copilot-dock:open";
+
+/** Whether an `/agents` `?tab=` value addresses the pack market — the surface
+ *  whose focused assistant is the 谦面 line.
  *
- * Three values qualify, and the old check only accepted the middle one: the
- * market page normalizes its own slug (`LEGACY_TAB.market → agents`) and writes
- * the normalized value back to the URL, so by the time the dock reads it the
- * string is `agents`. With only `"market"` accepted, opening the dock on the
- * market surface produced a context-free frame — no `board=facet`, no focused
- * preset (caught by e2e/copilot-dock.spec.js). An absent tab is the same
- * surface too: `agents` is the first tab, i.e. the default.
+ *  Three values qualify, and the old check only accepted the middle one: the
+ *  market page normalizes its own slug (`LEGACY_TAB.market → agents`) and writes
+ *  the normalized value back to the URL, so by the time the dock reads it the
+ *  string is `agents`. With only `"market"` accepted, opening the dock on the
+ *  market surface produced a context-free frame — no `board=facet`, no focused
+ *  preset (caught by e2e/copilot-dock.spec.js). An absent tab is the same
+ *  surface too: `agents` is the first tab, i.e. the default.
  */
 function isMarketTab(tab: string | null): boolean {
   return tab === null || tab === "" || tab === "market" || tab === "agents";
 }
 
-export function CopilotDock({ send }: Props) {
+/** Route → line, the same mapping the dock itself uses. The trigger needs it
+ *  too: it only exists where the dock would carry a line. */
+function lineForLocation(pathname: string, search: string): string | null {
+  const match = pathname.match(/^\/boards\/([^/]+)/);
+  if (match?.[1]) return match[1];
+  if (pathname === "/packs" || (pathname === "/agents" && isMarketTab(new URLSearchParams(search).get("tab")))) {
+    return "facet";
+  }
+  if (pathname === "/fleets" || pathname.startsWith("/fleets/")) return "fleets";
+  return null;
+}
+
+/**
+ * The dock's page-held entry (scope-copilot-dock-to-line-surfaces).
+ *
+ * Deliberately router-free: the pack market also mounts inside the facet shell,
+ * which has no Router ancestor (same trap that made PackMarketView read
+ * `window.location` instead of useSearchParams). Whether the surface carries a
+ * line is decided by WHERE this is mounted — the line boards, the market, the
+ * fleets hub — not by a hook inside it.
+ *
+ * Keeps `data-testid="copilot-fab"` — the name predates this change (it was a
+ * floating action button) and four e2e assertions anchor on it, so renaming
+ * buys nothing but churn. Renders nothing inside the embed (a framed document
+ * is a guest, never a host).
+ */
+export function CopilotDockTrigger({ className = "" }: { className?: string }) {
+  const { t } = useTranslation();
+  const { copilotEnabled } = useAppConfig();
+  const embedded =
+    (typeof window !== "undefined" && window.self !== window.top) ||
+    (typeof window !== "undefined" &&
+      new URLSearchParams(window.location.search).get("embed") === "copilot");
+  if (!copilotEnabled || embedded) return null;
+  const label = t("copilot.open");
+  return (
+    <button
+      type="button"
+      data-testid="copilot-fab"
+      data-dock-trigger=""
+      aria-label={label}
+      title={label}
+      onClick={() => window.dispatchEvent(new Event(OPEN_EVENT))}
+      className={`inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-sm text-foreground hover:bg-muted ${className}`}
+    >
+      <Bot className="h-4 w-4" aria-hidden="true" />
+      {label}
+    </button>
+  );
+}
+
+export function CopilotDock({ send, navCollapsed = false }: Props) {
   const location = useLocation();
   const { copilotEnabled, lineBoardsEnabled } = useAppConfig();
   const [open, setOpen] = useState(false);
@@ -74,30 +139,12 @@ export function CopilotDock({ send }: Props) {
   // assistant line. The legacy /agents?tab=market URL stays mapped so old
   // bookmarks keep behaving. Other routes open context-free.
   useEffect(() => {
-    const match = location.pathname.match(/^\/boards\/([^/]+)/);    if (match?.[1]) {
-      setBoardLine(match[1]);
-      return;
-    }
-    if (
-      location.pathname === "/packs" ||
-      (location.pathname === "/agents" && isMarketTab(new URLSearchParams(location.search).get("tab")))
-    ) {
-      setBoardLine("facet");
-      return;
-    }
-    // Teams hub (add-teams-hub-formation-board 3.1): /fleets and /fleets/:id
-    // open the dock with the fleets line — the focused preset resolves to the
-    // fleet architect when one is installed (honest null otherwise), and the
-    // hub's roster/selection rides the fleets:selection event as context.
-    if (location.pathname === "/fleets" || location.pathname.startsWith("/fleets/")) {
-      setBoardLine("fleets");
-      return;
-    }
-    setBoardLine(null);
+    const line = lineForLocation(location.pathname, location.search);
+    setBoardLine(line);
   }, [location.pathname, location.search]);
 
   // Resolve the line's focused assistant as soon as the line is known (before
-  // the FAB is clicked), so opening the dock does not wait on the request.
+  // the trigger is clicked), so opening the dock does not wait on the request.
   useEffect(() => {
     if (!boardLine) {
       setPreset(null);
@@ -193,8 +240,6 @@ export function CopilotDock({ send }: Props) {
   }, [fleetCtx, open, boardLine]);
 
   // The preset answer for THIS line; still in flight → hold the iframe (a
-  // reload after the first frame would re-run the switch for nothing).
-  // The preset answer for THIS line; still in flight → hold the iframe (a
   // reload after the first frame would re-run the switch for nothing). The
   // fleets line waits the same way — its answer comes from /api/fleets/copilot.
   const resolved = !boardLine || (boardLine !== "fleets" && !lineBoardsEnabled) || preset?.line === boardLine;
@@ -207,21 +252,30 @@ export function CopilotDock({ send }: Props) {
   }, [open, resolved, copilot]);
 
   // The dock's own iframe runs this same App: without this guard the embed
-  // would grow a second FAB inside the dock. Any framed document is a guest,
+  // would grow a second dock inside the dock. Any framed document is a guest,
   // never a host.
   const embedded =
     new URLSearchParams(location.search).get("embed") === "copilot" ||
     (typeof window !== "undefined" && window.self !== window.top);
+
+  // Page-held triggers open the dock (scope-copilot-dock-to-line-surfaces).
+  // Capture the main chat's agent here rather than in the trigger so the
+  // restore-on-close contract keeps exactly one writer.
+  useEffect(() => {
+    if (!copilotEnabled || embedded) return;
+    const onOpen = () => {
+      agentBeforeOpenRef.current = useChatStore.getState().currentAgent;
+      setOpen(true);
+    };
+    window.addEventListener(OPEN_EVENT, onOpen);
+    return () => window.removeEventListener(OPEN_EVENT, onOpen);
+  }, [copilotEnabled, embedded]);
+
   if (!copilotEnabled || embedded) return null;
 
   const src = `/chat?embed=copilot${boardLine ? `&board=${encodeURIComponent(boardLine)}` : ""}${
     copilot ? `&preset=${encodeURIComponent(copilot.agentId)}` : ""
   }`;
-
-  const openDock = () => {
-    agentBeforeOpenRef.current = useChatStore.getState().currentAgent;
-    setOpen(true);
-  };
 
   const closeDock = () => {
     setOpen(false);
@@ -237,58 +291,44 @@ export function CopilotDock({ send }: Props) {
     }
   };
 
+  if (!open) return null;
+
   return (
-    <>
-      {!open && (
+    <aside
+      data-testid="copilot-dock"
+      // Right of the 240px rail so opening the dock never covers nav; the
+      // rail collapsing (md:left-0) takes it back to the corner.
+      className={`fixed bottom-0 left-0 z-40 flex h-[70vh] w-[min(420px,92vw)] flex-col overflow-hidden rounded-tr-lg border border-border bg-background shadow-2xl ${
+        navCollapsed ? "md:left-0" : "md:left-[240px]"
+      }`}
+    >
+      <div className="flex items-center justify-between border-b border-border bg-card px-3 py-2">
+        <span className="text-sm font-medium">副驾</span>
         <button
           type="button"
-          data-testid="copilot-fab"
-          aria-label="打开副驾"
-          onClick={openDock}
-          // 左下角，不是右下：万星跨线副驾（adopt-wanxing-copilot-in-paas）占着右下
-          // 浮窗，且它的 z-index 是协议定的 2147483000 —— 两个都在右下时这枚按钮被
-          // iframe 盖住、点不动（e2e 实测 "intercepts pointer events"）。
-          // 两者职责不同（这里管 preset 切换与 pack 检查，那边是对话），错开即可。
-          className="fixed bottom-5 left-5 z-40 grid h-12 w-12 place-items-center rounded-full bg-primary text-primary-foreground shadow-lg hover:opacity-90"
+          data-testid="copilot-close"
+          aria-label="关闭副驾"
+          onClick={closeDock}
+          className="grid h-7 w-7 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
         >
-          <Bot className="h-5 w-5" aria-hidden="true" />
+          <X className="h-4 w-4" aria-hidden="true" />
         </button>
-      )}
-
-      {open && (
-        <aside
-          data-testid="copilot-dock"
-          className="fixed bottom-0 left-0 z-40 flex h-[70vh] w-[min(420px,92vw)] flex-col overflow-hidden rounded-tr-lg border border-border bg-background shadow-2xl"
+      </div>
+      {resolved ? (
+        <iframe
+          data-testid="copilot-frame"
+          title="副驾"
+          src={src}
+          className="min-h-0 flex-1 border-0"
+        />
+      ) : (
+        <div
+          data-testid="copilot-frame-pending"
+          className="grid min-h-0 flex-1 place-items-center text-xs text-muted-foreground"
         >
-          <div className="flex items-center justify-between border-b border-border bg-card px-3 py-2">
-            <span className="text-sm font-medium">副驾</span>
-            <button
-              type="button"
-              data-testid="copilot-close"
-              aria-label="关闭副驾"
-              onClick={closeDock}
-              className="grid h-7 w-7 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-            >
-              <X className="h-4 w-4" aria-hidden="true" />
-            </button>
-          </div>
-          {resolved ? (
-            <iframe
-              data-testid="copilot-frame"
-              title="副驾"
-              src={src}
-              className="min-h-0 flex-1 border-0"
-            />
-          ) : (
-            <div
-              data-testid="copilot-frame-pending"
-              className="grid min-h-0 flex-1 place-items-center text-xs text-muted-foreground"
-            >
-              正在加载副驾…
-            </div>
-          )}
-        </aside>
+          正在加载副驾…
+        </div>
       )}
-    </>
+    </aside>
   );
 }

@@ -2111,7 +2111,7 @@
       "agentSize": "按 agent 数筛选",
       "agentSizeAny": "任意数量",
       "agentSizeValue": "{{value}} 个 agent",
-      "assistantHint": "市场向导：右下角副驾以「谦面助手」聚焦应答。当前 cell 未安装助手智能体——安装后向导自动聚焦。",
+      "assistantHint": "市场向导：本页头部的「副驾」按钮以「谦面助手」聚焦应答。当前 cell 未安装助手智能体——安装后向导自动聚焦。",
       "official": "官方",
       "officialBadge": "官方",
       "officialAdoptedBadge": "官方精选 · 已审校",
@@ -3115,7 +3115,8 @@
     "focusRejected": "主对话正在回答，暂未聚焦",
     "focusRetry": "重试",
     "unfocused": "未聚焦：该线助手 pack 未安装",
-    "pack": "在看包"
+    "pack": "在看包",
+    "open": "副驾"
   },
   "action": {
     "pending": "提议中...",

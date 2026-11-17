@@ -30,6 +30,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Button } from "@/components/ui/button";
 import { showToast } from "@/components/ui/toast";
 import { OwnerBoardStrip } from "@/components/fleet/OwnerBoardStrip";
+import { CopilotDockTrigger } from "@/components/CopilotDock";
 import { FleetCredentialPack } from "@/components/fleet/FleetCredentialPack";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -869,9 +870,14 @@ export function FleetsPage() {
             })}
           </nav>
         </div>
-        <Button variant="outline" size="sm" data-testid="fleet-create" onClick={() => setCreateOpen(true)}>
-          {t("fleets.create")}
-        </Button>
+        <div className="flex items-center gap-2">
+          {/* The fleets hub resolves the fleets line, so it carries the dock's
+              entry (scope-copilot-dock-to-line-surfaces). */}
+          <CopilotDockTrigger />
+          <Button variant="outline" size="sm" data-testid="fleet-create" onClick={() => setCreateOpen(true)}>
+            {t("fleets.create")}
+          </Button>
+        </div>
       </div>
       {listError ? (
         <p className="px-4 py-2 text-sm text-destructive" data-testid="fleets-error">

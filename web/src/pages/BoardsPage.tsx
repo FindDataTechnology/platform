@@ -21,6 +21,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { ExternalLink, Loader2, AlertCircle, Plug, Clock } from "lucide-react";
 import { useAppConfig } from "@/hooks/useAppConfig";
 import { ActionCard, type ActionProposal } from "@/components/ActionCard";
+import { CopilotDockTrigger } from "@/components/CopilotDock";
 import { PageShell } from "@/components/ui/page-shell";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/states-kit";
@@ -214,6 +215,9 @@ export function BoardsPage() {
       subtitle={t("board.subtitle", { line: data.line })}
       actions={
         <>
+          {/* The dock's entry is page-held (scope-copilot-dock-to-line-surfaces):
+              this surface resolves a line, so it carries the trigger. */}
+          <CopilotDockTrigger />
           {/* Return path the hash-tab trap used to steal (D1): an explicit
               control back to the discovery surface that opened this board. */}
           <Button
