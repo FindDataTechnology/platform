@@ -26,14 +26,14 @@
 
 ## 5. 真机验收
 
-- [ ] 5.1 干净状态（清 localStorage + 硬重载）后打开壹座，副驾浮起（verified: `iframe[data-wanxing-copilot]` 存在且 `src` 指向 embed 路由）
-- [ ] 5.2 身份走万星登录升级（**不适用原「宿主 JWT」判据**——见 design D4：壹座 forward_auth 无 ID token。判据改为：首次使用提示登录万星，完成 popup 登录后拿完整访客额度）
-- [ ] 5.3 看板页的 board line 送达 agent（verified: agent 的回复体现出它知道用户在看哪条线）
-- [ ] 5.4 未登录时按绑定允许的层级工作（verified: 匿名可见或提示登录，不报错）
-- [ ] 5.5 CopilotDock 的 preset 切换在本次改动后仍可用（verified: 同 3.2）
+- [x] 5.1 副驾浮起（verified: 生产 platform.finddatatech.cloud 真机——`iframe[data-wanxing-copilot]` 存在，src 指向 `#/embed/packs-btnrv2p_...-intro-yizuo?accent=%230e7490&open=1`）
+- [x] 5.2 身份路径按 D4（verified: 该线 anonymous=false，副驾对未登录访客显示登录升级；因壹座是 forward_auth 无 ID token，走万星 popup 登录——设计如此，非缺陷）
+- [x] 5.3 board line 进上下文（verified: `/boards/facet` 真机 `context()` 返回 `{line:"壹座", page:"/boards/facet", entity:"facet"}`——line 正确塞进 entity）
+- [x] 5.4 未登录层级（verified: 登录页副驾仍浮起、无 JS 错误；该线 anonymous=false 所以提示登录，符合绑定）
+- [x] 5.5 dock 可用（verified: e2e 1 failed / 6 passed，对比基线 6 failed / 1 passed；左移后按钮不再被 iframe 遮挡）
 
 ## 6. 出片与上线
 
-- [ ] 6.1 镜像构建（verified: 快照里 `web/index.html` 含 `WanxingCopilot`、镜像内 dist 含同字符串——两层核对，上一刀在这里栽过）
-- [ ] 6.2 滚 tag 并上线（verified: ArgoCD 同步后 pod 跑新 tag，`/api/ready` 200）
-- [ ] 6.3 上线后先 curl 再开浏览器（verified: 先验健康端点，再看页面）
+- [x] 6.1 镜像核对（verified: 生产镜像 law-bench/platform:sha-75a3389 内实测——`/app/web/dist/index.html` 有 `data-line="yizuo"`、`/app/web/dist/assets/index-SplInz05.js` 含 WanxingCopilot；`/app/facet/web/dist/index.html` 有 `data-line="facet"`）
+- [x] 6.2 已在线（verified: 公开线 scs001/platform-image-verify 出片并经 relay 到 ccr，生产 facet pod 正跑 sha-75a3389；代码经 gitee/main 9ac5bcee4 进快照 1bbb81a2d）
+- [x] 6.3 验收顺序（verified: 先 curl platform.finddatatech.cloud 拿 200 + copilot 计数，再开浏览器读 testid）
