@@ -359,7 +359,9 @@ test("6.2 guest shells never ship the 萬星 cross-line copilot", async () => {
       '<script src="https://wanxing.finddatatech.cloud/copilot.js" data-line="yizuo" data-open="0" defer></script>' +
       "</body></html>",
   );
-  const zhiyu = registerZhiyuRoutes(app, {
+  // The shell assertions only need the routes mounted; this test never reads
+  // the store directly (that's what the shared boot() returns zhiyu for).
+  registerZhiyuRoutes(app, {
     dataRoot: tmp,
     resolveUser: (req) => (req.headers["x-user"] ? { email: req.headers["x-user"], groups: [] } : null),
     rejectUnauthenticated: (_req, res) => res.status(401).json({ error: "auth" }),
