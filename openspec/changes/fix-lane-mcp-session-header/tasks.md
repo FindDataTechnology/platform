@@ -44,7 +44,18 @@
       → `tools/call`（`wire_datasets_list` / `lex_me`），期望返回真数据而不是 400
       （已固化为 `node scripts/verify-lane-session.mjs --base <入口> --line wire --key-file <path>`，
       exit 0 = 三段全通）
+  - **2026-11-17 复核：修复在役，但真判据跑不了 —— 缺一把 `wire` 的客户 `sk-`。**
+    ① 在役实证：`fd-prod/platform-…` 的 `/app/gateway/line-proxy.js` 里
+    `LINE_PROXY_REQUEST_HEADERS` 在位（48 行）且在 229 行被逐名转发 ⇒ 代码面没丢。
+    ② 平台侧没有可借的线票：`/data/data/app.db` 的 `user_line_credentials` **0 行**；
+    wire 的票由线自己签发，不在平台库里。
+    ③ 想用垃圾票走通三段不成立：`http://127.0.0.1:3100/api/lines/wire/proxy/mcp` 带
+    `Authorization: Bearer sk-junk-header-probe` → **401 `invalid_credential`**（车道先做票交换，
+    不是 presence-only）——所以**拿不到会话 id，第三段无从观察**。
+    ⇒ 本项**判不出**，不是失败；解开只需一把真票，跑一次 `--key-file` 即可。
 - [ ] 4.2 复测跨线票仍 401、无票仍 401（修头不能把拒绝面带歪）
+  - **2026-11-17：两半里的「无票」这半已证** —— 同一路径不带票 GET/POST 均 **401**（pod 内实测）。
+    「跨线票」这半仍需另一条线的真票（同样缺凭据），未测。
 
 ## 5. 已知边界
 
