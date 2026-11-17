@@ -48,6 +48,16 @@
       归档后 `openspec validate pack-memory-declaration --type spec --strict`。
 - [ ] 4.6 出片上产（公开快照线）+ 线上实测：`GET /api/memory/declaration?packId=…` 返回七行四列，
       未登录 401、非法 packId 400。
+  - **2026-11-17 线上实测（部分成立，不勾）**：
+    ① **端点已在役**：`fd-prod/platform-…` 的 `/app/server/routes/memory.js` 含该路由
+    （`app.get("/api/memory/declaration", …)`）⇒ 4.6 的「出片上产」这半已由别处完成，不必再出片。
+    ② **「未登录 401」已实测通过**：pod 内 `GET http://127.0.0.1:3100/api/memory/declaration?packId=bad`
+    与 `?packId=000000000000000000000000` → 两条都 **401** `{"error":"Authentication required"}`。
+    ③ **「七行四列」与「非法 packId 400」判不了**：路由第一句是
+    `if (!req.user?.email) return 401`（`server/routes/memory.js:251`），**只认用户会话、没有内部令牌旁路**
+    ⇒ 没登录态时 packId 校验分支根本走不到（`?packId=000000000000000000000000` 也是 401 而不是 400）。
+    ⇒ 本项按「缺登录凭据」判不出，不勾；解开只需用测试账号登录后跑两条（真 packId 看七行四列、
+    非法 packId 看 400），无需任何代码改动。
 
 ## 后续（不属本条，另开 change）
 
