@@ -20,13 +20,6 @@ useDefault = true
     # in a node:test stub (siblings "lane-static-token" / "standby-key-1" against
     # https://ciyuan.unit.test); the sk- prefix trips generic-api-key.
     '''scripts/test-search-relay-lane\.mjs''',
-    # Credential-vault parity fixtures: oct_/cw_-prefixed dummy tokens against
-    # a node:test stub (parity@example.com) — they name vault ROWS, not secrets.
-    '''scripts/test-credential-vault-parity\.mjs''',
-    # Degrade-composition fixture: the sk- prefix is a BUSINESS requirement here
-    # (the test asserts the token is stored and re-injected verbatim into an
-    # Authorization header), so the shape cannot be renamed away. Dummy value.
-    '''scripts/test-platform-degrade-composition\.mjs''',
     # Steward custody test material (add-cell-lifecycle): the base64 constant
     # decodes to "private-key-material-for-tests" — a fixture, never a key.
     '''scripts/smoke-steward-resident\.mjs''',
@@ -46,26 +39,14 @@ useDefault = true
     # asserts redact() shreds a token-shaped STRING, so the literal has to look
     # like a token — "abcdefgh1234" is a placeholder, never a credential.
     '''scripts/test-bench-proposal-client\.mjs''',
-    # 会话存档的两份夹具（2026-11-13 公开快照闸门命中，3 处）：
-    #   · test-archive-credential-redaction 的 CANARY_SECRET_<hex> 是**故意**做成
-    #     凭据形状的 canary —— 该用例断言 redactSecrets() 把它擦成 ***；值是四段
-    #     随机拼接、只可能来自那次注入，任何企业都不可能持有。
-    #   · test-archive-rsa 里是一把固定的 2048 位**测试**密钥对与用它加密的已知
-    #     密文（验 RSA 解密路径），注释已写明"不是任何真实企业的密钥"；私钥只写进
-    #     本地临时目录（mode 0600），不进任何部署。
-    # 两份都是"必须长得像凭据"才能测的东西，删了等于不测；按既有模式 allowlist。
-    '''scripts/test-archive-credential-redaction\.mjs''',
-    '''scripts/test-archive-rsa\.mjs''',
-    # 2026-11-17 公开快照闸门命中（2 处，都是夹具字面量、不是凭据）：
-    #   · test-credential-vault-parity 的 CHATWOOT_TOKEN = "cw_parity_desk_1" 是
-    #     「两套落库共用同一套主键推导」那条的夹具值，断言比的是**两边一致**，
-    #     不是某个真 token；同文件的 CONNECTOR_TOKEN 也是同款。
-    #   · test-platform-degrade-composition 的 token = "sk-degrade-composition-0001"
-    #     是「平台凭据可用时不许降级」那条臂注入的票，`sk-` 前缀撞 generic-api-key
-    #     的熵启发式（与上面 lane-probe / studio 两个夹具同形）。
-    # 两处都是「必须像凭据」才能测的行为，删了等于不测。
-    '''scripts/test-credential-vault-parity\.mjs''',
-    '''scripts/test-platform-degrade-composition\.mjs''',
+    # Redaction tests (2026-11-17 public-snapshot gate hit). These three EXIST to
+    # prove a secret never reaches an error body or a log line, so their fixtures
+    # must be shaped like credentials — that is the assertion. Same class as the
+    # redaction-helper fixture above. Excluding the files would delete the tests
+    # that guard the very leak this scan is for, so they are allowlisted instead.
+    '''scripts/test-archive-credential-redaction\.mjs''', # canary secret, asserts redact() shreds it
+    '''scripts/test-archive-rsa\.mjs''',                   # canary RSA private key, asserts it is never echoed
+    '''scripts/test-platform-degrade-composition\.mjs''',  # "sk-…" placeholder in a degrade-path stub
   ]
   # Docker rollback tag in the registry-fork patch README — tag-shaped, not a
   # credential (its entropy trips the generic-api-key rule).
