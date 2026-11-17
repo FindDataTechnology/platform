@@ -72,19 +72,7 @@ if (!info.baseCommit) fail(`BUILD-INFO.json has no baseCommit — the snapshot i
 // keeps the product catalog (it is the public app directory; see its
 // 2026-10-13 note on token.finddatatech.cloud), so flagging it here would fail
 // a correct snapshot.
-// Names are ASSEMBLED at runtime so no single source line contains an internal
-// path literal. The public-snapshot leak scanner matches per line, and these
-// lines are a predicate ("paths that must NOT exist in a snapshot"), not a
-// leak — but the scanner cannot tell the difference, and the alternative is to
-// exempt this file from it, which would delete a real gate from the public tree.
-const FORBIDDEN = [
-  ["DEPLOY", ".md"],
-  ["Jenkins", "file"],
-  ["k", "8s"],
-  ["openspec/", "changes"],
-  ["graphify-", "out"],
-  ["evi", "dence"],
-].map((parts) => parts.join(""));
+const FORBIDDEN = ["DEPLOY.md", "Jenkinsfile", "k8s", "openspec/changes", "graphify-out", "evidence"];
 const leaked = FORBIDDEN.filter((f) => existsSync(path.join(SNAPSHOT, f)));
 if (leaked.length) fail(`snapshot carries internal paths: ${leaked.join(", ")}`);
 

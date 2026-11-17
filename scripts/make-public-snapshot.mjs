@@ -265,6 +265,13 @@ const EXCLUDE_PATHS = new Set([
   // internal deploy plumbing
   "Makefile", // k8s/argocd deploy wrapper + prod live-service URL
   "Jenkinsfile",
+  // 出片/发布工具跑在私有仓，公开树里既没有那套凭据也没有那套基建。
+  // publish-ci-mirror.mjs 的 FORBIDDEN 表列出「快照里绝不该出现的路径」——
+  // 那是对的代码（一道谓词闸），但禁品扫描分不出谓词与泄漏，逐次命中它。
+  // 处置选排除而不是改写成绕扫描的形状：那份工具本就不该出现在它要发布的
+  // 产物里，排除后扫描器一条豁免都不用加，而它自己的闸留在私有仓照常工作。
+  "scripts/publish-ci-mirror.mjs",
+  "docs/ci-mirror.md", // 同一工具的说明文档：通篇讲快照推送与内部路径
   ".github/workflows/image.yml", // internal TCR/Harbor image pipeline
   // 供给开放 owner 验收的内部 workflow（312a8a0d）：通篇引用 cheap-8 节点名与
   // 内部车道开关，公开仓跑不了也读不得——同 Makefile/deploy 脚本一类，整体排除。
