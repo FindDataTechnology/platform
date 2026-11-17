@@ -203,10 +203,12 @@ export function ZhiyuEmbedPage() {
   }, [rows]);
 
   // @mention completion on the last @ fragment — names come from the widget
-  // meta lineup (guests should never have to guess who answers).
+  // meta lineup (guests should never have to guess who answers). No leading
+  // space required: Chinese has no word separators, so people type
+  // 「帮我看看@产品顾问」.
   const mentionFragment = useMemo(() => {
-    const m = /(^|\s)@([^\s@]{0,30})$/.exec(composer);
-    return m?.[2] ?? null;
+    const m = /@([^\s@]{0,30})$/.exec(composer);
+    return m?.[1] ?? null;
   }, [composer]);
   const mentionCandidates = useMemo(() => {
     if (mentionFragment === null) return [];

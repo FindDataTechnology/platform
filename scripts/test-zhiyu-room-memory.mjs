@@ -27,12 +27,13 @@ const realFetch = globalThis.fetch;
 // The fd-memory stand-in: mints a person token, answers /digest with a
 // recognizable block, and records every memory request so the guest and
 // kill-switch cases can assert ZERO traffic (not merely "no visible block").
-function stubMemory({ digest = "【工作记忆】此前会话的沉淀，供参考：\n〔L2〕组合周报口径已定：每周五 17:00。", fail = false } = {}) {
+function stubMemory({ digest = "【工作记忆】此前会话的沉淀，供参考：\n〔L2〕组合周报口径已定：每周五 17:00。", fail = false, delayMs = 0 } = {}) {
   const seen = [];
   globalThis.fetch = async (url, init = {}) => {
     const u = String(url);
     if (!u.includes("memory.stub")) return realFetch(url, init);
     seen.push({ url: u, method: init.method ?? "GET", body: init.body ? JSON.parse(init.body) : null });
+    if (delayMs) await new Promise((r) => setTimeout(r, delayMs));
     if (fail) throw new Error("stub memory down");
     const json = (status, payload) => new Response(JSON.stringify(payload), { status, headers: { "content-type": "application/json" } });
     if (u.endsWith("/admin/mint")) return json(200, { token: "person-token" });
@@ -180,6 +181,40 @@ test("an fd-memory failure degrades open: the turn still answers", async () => {
     await waitFor(() => calls.length === 1);
     assert.ok(!calls[0].text.includes("【工作记忆】"), "no block when memory is down");
     await waitFor(() => zhiyu.store.messagesAfter(roomId, 0, {}).some((m) => m.kind === "agent" && m.content.includes("回答")));
+  } finally {
+    await close();
+    mem.restore();
+  }
+});
+
+test("a slow fd-memory never delays the turn past the room deadline", async () => {
+  // prod: /digest measured 5–14s (embed lane). The turn must not inherit that.
+  const mem = stubMemory({ digest: DIGEST, delayMs: 5000 });
+  const { cli, zhiyu, calls, close } = await boot({ env: { ZHIYU_MEMORY_DEADLINE_MS: "150" } });
+  try {
+    const roomId = await seedRoom(cli, zhiyu, "erin@x", [{ ref: "deep", display: "DeepResearch" }]);
+    const t0 = Date.now();
+    await cli("erin@x").post(`/api/zhiyu/rooms/${roomId}/messages`, { content: "@DeepResearch 你好" });
+    await waitFor(() => calls.length === 1);
+    const elapsed = Date.now() - t0;
+    assert.ok(elapsed < 1500, `turn dispatched in ${elapsed}ms — the 5s digest did not gate it`);
+    assert.ok(!calls[0].text.includes("【工作记忆】"), "the late block is dropped, not partially applied");
+    await waitFor(() => zhiyu.store.messagesAfter(roomId, 0, {}).some((m) => m.kind === "agent" && m.content.includes("回答")));
+  } finally {
+    await close();
+    mem.restore();
+  }
+});
+
+test("ZHIYU_MEMORY_DEADLINE_MS=0 skips the memory read entirely", async () => {
+  const mem = stubMemory({ digest: DIGEST });
+  const { cli, zhiyu, calls, close } = await boot({ env: { ZHIYU_MEMORY_DEADLINE_MS: "0" } });
+  try {
+    const roomId = await seedRoom(cli, zhiyu, "fay@x", [{ ref: "deep", display: "DeepResearch" }]);
+    await cli("fay@x").post(`/api/zhiyu/rooms/${roomId}/messages`, { content: "@DeepResearch 你好" });
+    await waitFor(() => calls.length === 1);
+    assert.ok(!calls[0].text.includes("【工作记忆】"));
+    assert.equal(mem.seen.length, 0, "deadline 0 means zero fd-memory traffic");
   } finally {
     await close();
     mem.restore();

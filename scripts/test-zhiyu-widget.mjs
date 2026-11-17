@@ -143,6 +143,14 @@ test("3.1 guest mint → reuse via tty; fresh visitor does not collide", async (
   // Reuse via tty: same ref, no second seat.
   const v2 = await a.post(`/zhiyu/widget/${token}/visit?tty=${encodeURIComponent(v1.json.tty)}`, undefined, { referer: "https://shop.example.com/" });
   assert.equal(v2.json.ref, v1.json.ref);
+  // The fresh-tab path: the BROWSER has the cookie but the page has no
+  // sessionStorage tty, so the visit carries no ?tty at all. That used to
+  // answer `tty: null` and the guest composer rendered disabled — a returning
+  // visitor could not send anything ("点发送没反应").
+  const cookie = v1.headers.get("set-cookie")?.split(";")[0] ?? "";
+  const v2b = await a.post(`/zhiyu/widget/${token}/visit`, undefined, { referer: "https://shop.example.com/", cookie });
+  assert.equal(v2b.json.ref, v1.json.ref, "the cookie identifies the same seat");
+  assert.ok(v2b.json.tty, "a cookie-only visit must still answer a tty, or the guest cannot send");
   // A stranger with no pass gets a different seat.
   const v3 = await a.post(`/zhiyu/widget/${token}/visit`, undefined, { referer: "https://shop.example.com/" });
   assert.notEqual(v3.json.ref, v1.json.ref);

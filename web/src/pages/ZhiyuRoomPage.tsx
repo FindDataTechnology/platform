@@ -134,6 +134,16 @@ export function ZhiyuRoomPage() {
   // The shared room state machine for the CURRENT room (one per mount).
   const clientRef = useRef<ZhiyuRoomClient | null>(null);
   const [overlays, setOverlays] = useState<Record<string, Overlay>>({});
+  // Ticking clock for the answering bubble's elapsed counter. The guest surface
+  // has shown elapsed seconds all along; a member staring at "…" for 30s on a
+  // 5–30s seat reads it as broken.
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const hasOverlays = Object.keys(overlays).length > 0;
+  useEffect(() => {
+    if (!hasOverlays) return;
+    const id = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [hasOverlays]);
   const [privateOpen, setPrivateOpen] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -528,10 +538,13 @@ export function ZhiyuRoomPage() {
     }
   };
 
-  // @mention completion on the last @ fragment.
+  // @mention completion on the last @ fragment. Chinese has no word
+  // separator, so `@` lands straight after a character
+  // （「帮我看看@产品顾问」）— requiring a leading space or line start disabled
+  // the picker in exactly the way room members write.
   const mentionFragment = useMemo(() => {
-    const m = /(^|\s)@([^\s@]{0,30})$/.exec(composer);
-    return m?.[2] ?? null;
+    const m = /@([^\s@]{0,30})$/.exec(composer);
+    return m?.[1] ?? null;
   }, [composer]);
   const mentionCandidates = useMemo(() => {
     if (mentionFragment === null) return [];
@@ -746,7 +759,15 @@ export function ZhiyuRoomPage() {
           {Object.values(overlays).map((o) => (
             <div key={o.memberId} className="mb-3 flex" data-testid="zy-overlay">
               <div className="max-w-[75%] rounded-2xl bg-muted px-3.5 py-2 text-sm opacity-80">
-                <div className="mb-0.5 text-xs text-muted-foreground">{o.display} · {t("zhiyu.room.answering")}</div>
+                <div className="mb-0.5 text-xs text-muted-foreground">
+                  {o.display} · {t("zhiyu.room.answering")}
+                  {/* A room seat can take 5–30s; silence reads as broken. */}
+                  {(() => {
+                    const waited = Math.max(0, Math.round((nowMs - o.startedAt) / 1000));
+                    if (waited < 3) return null;
+                    return waited >= 15 ? `（已等 ${waited} 秒，上游较慢，仍在等）` : `（已等 ${waited} 秒）`;
+                  })()}
+                </div>
                 <div className="whitespace-pre-wrap break-words">{o.text || "…"}</div>
               </div>
             </div>
@@ -823,6 +844,12 @@ export function ZhiyuRoomPage() {
             <RoomComposer
               roomId={roomId}
               allowVoice
+              // Controlled: the mention picker above reads `composer`, and
+              // inserting a candidate only lands if the composer renders it.
+              // Left uncontrolled, `composer` stays "" forever — the picker
+              // never opens and @ is type-only.
+              value={composer}
+              onChange={setComposer}
               placeholder={t("zhiyu.room.composerPlaceholder")}
               sendLabel={t("zhiyu.room.send")}
               onSend={(text) => send(text)}

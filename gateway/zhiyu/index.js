@@ -103,11 +103,24 @@ export function registerZhiyuRoutes(app, {
   // memory rides the chat lane's seam and switch — a signed-in member answers
   // as their owner (kind=user, ref=email), a guest never injects. Env-off or
   // any failure returns "" and the turn proceeds byte-identically.
+  // 记忆块是锦上添花，不是回合的前置条件。prod 实测 fd-memory /digest 5–14s
+  // （embed 面慢，见 fd-memory 日志 `[digest] … ms=5xxx..14117`），串在 agent
+  // 调用前等于每条房间回复白等一个数量级。超时即当没有——沿用阶梯自己的
+  // degrade-open 哲学，不新增降级档位。ZHIYU_MEMORY_DEADLINE_MS 可调，0 关闭等待。
+  const memoryDeadlineMs = clampInt(env.ZHIYU_MEMORY_DEADLINE_MS, 2500, 0, 30_000);
   const wiredMemoryBlock =
     memoryBlock ??
     (async ({ sender, query }) => {
       if (!sender || sender.kind !== "user" || !sender.ref) return "";
-      const { block } = await chatMemoryBlockFor(sender.ref, query, env);
+      if (memoryDeadlineMs === 0) return "";
+      let timer = null;
+      const read = chatMemoryBlockFor(sender.ref, query, env).finally(() => clearTimeout(timer));
+      const { block } = await Promise.race([
+        read,
+        new Promise((resolve) => {
+          timer = setTimeout(() => resolve({ block: "" }), memoryDeadlineMs);
+        }),
+      ]);
       return block;
     });
   const router = createRoomRouter({
@@ -1599,7 +1612,11 @@ export function registerZhiyuRoutes(app, {
       res.setHeader("Set-Cookie", issued.setCookie);
       ttyOut = issued.tty;
     }
-    res.json({ ok: true, ref: seat.member.ref, display: seat.member.display, memberId: seat.member.id, tty: ttyOut ?? req.query.tty ?? null, roomId: row.roomId, title: room.title });
+    // A REUSED seat (cookie hit) must still hand back a usable pass. The mint
+    // branch above only sets ttyOut; a returning visitor in a fresh tab has the
+    // cookie but no sessionStorage tty, got `tty: null`, and the composer
+    // renders `disabled` — "点发送没反应" was exactly this.
+    res.json({ ok: true, ref: seat.member.ref, display: seat.member.display, memberId: seat.member.id, tty: ttyOut ?? seat.tty ?? req.query.tty ?? null, roomId: row.roomId, title: room.title });
   });
 
   // Widget message enrichment: rows carry enough attribution for the visitor
