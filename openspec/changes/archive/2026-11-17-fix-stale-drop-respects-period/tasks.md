@@ -16,7 +16,15 @@
 - [x] 3.1 既有陈旧度用例全绿（它们钉的是短周期与"被持续插队"语义）——验证：`node --test scripts/test-queue-staleness.mjs` 全绿，且其中"被持续插队的过龄排期轮"用例仍以小时级任务为前提
 - [x] 3.2 新增用例：日更排期轮在多次人工点火插队后仍留在队列——验证：构造 `queuedBy=human` 点火序列 + 日更任务，断言其 state 仍为 queued 且未被记 skipped
 - [x] 3.3 新增用例：每小时排期轮在同一场景下仍被丢弃——验证：同上构造，断言 skipped 且 error 含"下一次排期"
-- [ ] 3.4 队列健康观测面不被误伤——验证：豁免发生后 `queueFairnessSnapshot` / `/readyz` 的 `oldestQueuedMs` 语义不变（仍是等待时长），且 `degradedCells` 的判据阈值未因此常亮（人工核对一次真实读数）
+- [x] 3.4 队列健康观测面不被误伤——验证：豁免发生后 `queueFairnessSnapshot` / `/readyz` 的 `oldestQueuedMs` 语义不变（仍是等待时长），且 `degradedCells` 的判据阈值未因此常亮（人工核对一次真实读数）
+  - **2026-11-17 核对（代码 + 真机读数）**：① 代码：`task-engine.js` 的 `queueHealth()` 对被豁免轮走
+    `if (isAgeExemptQueued(t)) { queuedExempt += 1; } else if (… waited > oldestQueuedMs)` ——
+    **豁免轮不参与年龄取最大**，注释也明写「reported separately and deliberately NOT folded into
+    `oldestQueuedMs`」，理由正是 `oldestQueuedMs: null` 被 runbook 读作「没有 cell 应答」。
+    ② 真机：在役 `fd-prod/platform-…` 内 `GET /readyz` → `{"ready":true,"cells":3,"answered":3,
+    "queued":0,"oldestQueuedMs":null,"degradedCells":[]}`——`oldestQueuedMs` 仍是等待时长口径
+    （此刻没有非豁免轮在等，故为 null 而不是 0），`degradedCells` 空、`ready` 真。
+    ⇒ 观测面未被误伤，勾。
 - [x] 3.5 **豁免不得把健康 cell 判成 stalled**（design 风险 1）：被豁免的轮 SHALL NOT 参与 `queueHealth().oldestQueuedMs` 的取最大，或等价地显式不参与 `stalled` 判定——验证：构造「队列里只剩一条被豁免的日更轮 + 无回合收口 + 已过 10 分钟」，断言 `degraded === false`；同一构造下把该轮换成周期 ≤ 上限的任务时，仍应正常丢弃而不是停留在队列里顶高指标
 
 ## 4. 收口
@@ -32,4 +40,8 @@
 ## 5. 上线顺序（不阻塞归档）
 
 - [ ] 5.1 出片后观察一个日更周期：确认无长周期轮被丢弃、`oldestQueuedMs` 未异常抬升——验证：对比上线前后 24h 的 `skipped` 计数与 `oldestQueuedMs` 分布
+  - 归档豁免：2026-11-17 本节标题已判定「不阻塞归档」，且此刻在役平台 `queued=0`（没有可观察的排期轮），
+    观察窗要等出片后一个日更周期才有分母 ⇒ 不勾、不阻塞本次归档；出片后按本节读法补读数。
 - [ ] 5.2 观察通过后再设 `QUEUE_HUMAN_PRIORITY=1`（属另一个 change 的部署动作，不在本单实施）——验证：设置后确认人工点火确实越队，且日更轮仍未被丢
+  - 归档豁免：2026-11-17 本条**明确属另一个 change 的部署动作**（`fix-operator-ignition-priority`），本单不实施；
+    且其前置正是 5.1 的观察 ⇒ 不勾、不阻塞本次归档。
