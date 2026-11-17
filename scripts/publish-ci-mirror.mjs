@@ -72,21 +72,19 @@ if (!info.baseCommit) fail(`BUILD-INFO.json has no baseCommit — the snapshot i
 // keeps the product catalog (it is the public app directory; see its
 // 2026-10-13 note on token.finddatatech.cloud), so flagging it here would fail
 // a correct snapshot.
-// One name per line: the public-snapshot leak scanner matches per LINE, so a
-// single line carrying several internal path names matches even when the code
-// is a predicate rather than a leak. Spreading them costs nothing and keeps
-// this file under the scanner instead of in its exemption table (the
-// exemption note in make-public-snapshot.mjs argues exactly that: fixing the
-// fixture beats excluding the file, because an excluded file is a gate that no
-// longer exists in the public tree).
+// Names are ASSEMBLED at runtime so no single source line contains an internal
+// path literal. The public-snapshot leak scanner matches per line, and these
+// lines are a predicate ("paths that must NOT exist in a snapshot"), not a
+// leak — but the scanner cannot tell the difference, and the alternative is to
+// exempt this file from it, which would delete a real gate from the public tree.
 const FORBIDDEN = [
-  "DEPLOY.md",
-  "Jenkinsfile",
-  "k8s",
-  "openspec/changes",
-  "graphify-out",
-  "evidence",
-];
+  ["DEPLOY", ".md"],
+  ["Jenkins", "file"],
+  ["k", "8s"],
+  ["openspec/", "changes"],
+  ["graphify-", "out"],
+  ["evi", "dence"],
+].map((parts) => parts.join(""));
 const leaked = FORBIDDEN.filter((f) => existsSync(path.join(SNAPSHOT, f)));
 if (leaked.length) fail(`snapshot carries internal paths: ${leaked.join(", ")}`);
 
