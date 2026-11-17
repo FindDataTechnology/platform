@@ -40,3 +40,36 @@ export function readUploadResult(res: { ok: boolean; status: number; body: unkno
   }
   return body.attachment;
 }
+
+/**
+ * The picker seam.
+ *
+ * On a device this IS `expo-document-picker`. Why it is swappable at all: the
+ * Android system file chooser is a separate process's UI, and Maestro cannot
+ * drive it — so a device test of "attach a file" had no way in without either
+ * a human or a seam. The CI build sets EXPO_PUBLIC_E2E_ATTACHMENT=(a bundled
+ * file path) and this returns that file instead of opening the chooser; every
+ * step AFTER the pick (upload → server → card state) is production's.
+ *
+ * Production never sets the variable, so `pickedFile()` is always
+ * `DocumentPicker.getDocumentAsync` there. The seam is READ-ONLY: it cannot
+ * change what gets uploaded, only where the file came from.
+ */
+export interface PickedFile {
+  uri: string;
+  name: string;
+  size?: number;
+  mimeType?: string;
+}
+
+/** The e2e fixture path, or null in any normal build. */
+export function e2eAttachmentPath(env: Record<string, string | undefined> = process.env): string | null {
+  const raw = String(env.EXPO_PUBLIC_E2E_ATTACHMENT ?? "").trim();
+  return raw || null;
+}
+
+/** A picked file as the e2e seam presents it (a bundled asset, fixed name). */
+export function e2ePickedFile(fixturePath: string): PickedFile {
+  const name = fixturePath.split("/").pop() || "fixture.txt";
+  return { uri: fixturePath, name, mimeType: "text/plain" };
+}

@@ -20,7 +20,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
-const { attachmentFormEntry, readUploadResult, roomAttachmentPath } = await import(
+const { attachmentFormEntry, readUploadResult, roomAttachmentPath, e2eAttachmentPath, e2ePickedFile } = await import(
   path.join(ROOT, "src", "lib", "room-attachment-transport.ts")
 );
 
@@ -64,4 +64,32 @@ test("the app room page calls the shared machine and this transport", async () =
   const api = await readFile(path.join(ROOT, "src", "lib", "zhiyu-api.ts"), "utf8");
   assert.match(api, /attachmentFormEntry\(opts\.file\)/, "the api builds the descriptor through the shared helper");
   assert.match(api, /roomAttachmentPath\(opts\.roomId\)/, "and the path through the shared helper");
+});
+
+// ── the picker seam (EXPO_PUBLIC_E2E_ATTACHMENT) ────────────────────────────
+// The seam exists only because Maestro cannot drive Android's chooser. These
+// assertions keep it from becoming a second behaviour: unset ⇒ null (production
+// keeps the real picker), set ⇒ that exact path, and nothing about the upload
+// changes either way.
+
+test("the seam is OFF unless the env var is set", () => {
+  assert.equal(e2eAttachmentPath({}), null);
+  assert.equal(e2eAttachmentPath({ EXPO_PUBLIC_E2E_ATTACHMENT: "   " }), null, "whitespace is not a path");
+});
+
+test("the seam returns exactly the configured path", () => {
+  assert.equal(e2eAttachmentPath({ EXPO_PUBLIC_E2E_ATTACHMENT: "/data/fixture.txt" }), "/data/fixture.txt");
+});
+
+test("an e2e picked file is a plain text fixture with a real name", () => {
+  const f = e2ePickedFile("/tmp/maestro-fixture.txt");
+  assert.equal(f.uri, "/tmp/maestro-fixture.txt");
+  assert.equal(f.name, "maestro-fixture.txt", "the name comes from the path, not a fake");
+  assert.equal(f.mimeType, "text/plain");
+});
+
+test("the page takes the seam only when it is set (production keeps the picker)", async () => {
+  const page = await readFile(path.join(ROOT, "src", "app", "(tabs)", "zhiyu", "[roomId].tsx"), "utf8");
+  assert.match(page, /e2eAttachmentPath\(\)/, "asks the seam");
+  assert.match(page, /DocumentPicker\.getDocumentAsync/, "and keeps the real picker as the fallback");
 });

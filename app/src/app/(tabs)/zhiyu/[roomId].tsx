@@ -7,6 +7,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import * as DocumentPicker from "expo-document-picker";
 import { useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
@@ -40,26 +41,10 @@ import {
   type AttachmentDraft,
   type RoomScreenState,
 } from "@platform/core";
-import * as DocumentPicker from "expo-document-picker";
 import { palette } from "@/components/palette";
-import { CaptureEntry } from "@/components/CaptureEntry";
 import { useExpoVoiceRecorder } from "@/lib/recorder-expo";
-import {
-  getRoom,
-  mintHandoff,
-  sendMessage,
-  openMeeting,
-  joinMeeting,
-  endMeeting,
-  getMeeting,
-  getOpenMeeting,
-  uploadRoomAttachment,
-  type ZhiyuMeeting,
-  type ZhiyuMeetingView,
-  type ZhiyuMeetingParticipant,
-  type ZhiyuMemberRow,
-  type ZhiyuRoomSummary,
-} from "@/lib/zhiyu-api";
+import { e2eAttachmentPath, e2ePickedFile } from "@/lib/room-attachment-transport";
+import { getRoom, mintHandoff, sendMessage, uploadRoomAttachment, type ZhiyuMemberRow, type ZhiyuRoomSummary } from "@/lib/zhiyu-api";
 
 const HANDOFFS = ["private_window", "invite", "subscription"] as const;
 
@@ -69,23 +54,11 @@ export default function ZhiyuRoomScreen() {
   const { roomId = "" } = useLocalSearchParams<{ roomId?: string }>();
   const [screen, setScreen] = useState<RoomScreenState>(() => initialScreen(roomId));
   const [room, setRoom] = useState<ZhiyuRoomSummary | null>(null);
-  // 会议（add-meeting-capture 5.3）：发起 / 加入（认领自己那一路）/ 结束，以及这一场的状态。
-  const [meeting, setMeeting] = useState<ZhiyuMeeting | null>(null);
-  const [meetingView, setMeetingView] = useState<ZhiyuMeetingView | null>(null);
-  // 「记录我这一路」(meeting-capture-client-wiring, D4): the card gives the entry,
-  // the capture lane still owns recording. Off by default.
-  const [showMineRecorder, setShowMineRecorder] = useState(false);
-  const [voiceAvailable, setVoiceAvailable] = useState(false);
-  // My stream in this meeting (null = I have not joined): the server refuses to
-  // bind a stream to a non-participant, so the entry follows this, not "a
-  // meeting is open".
-  const [mine, setMine] = useState<ZhiyuMeetingParticipant | null>(null);
-  const mineBound = mine?.captureId != null;
-  const [drafts, setDrafts] = useState<AttachmentDraft[]>([]);
   const [members, setMembers] = useState<ZhiyuMemberRow[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [voicePhase, setVoicePhase] = useState("idle");
+  const [drafts, setDrafts] = useState<AttachmentDraft[]>([]);
 
   const screenRef = useRef(screen);
   screenRef.current = screen;
@@ -106,42 +79,6 @@ export default function ZhiyuRoomScreen() {
       setLoadError((err as Error).message || t("zhiyu.loadFailed"));
     }
   }, [roomId, t]);
-
-  // The capture lane is gated on the SERVER's answer, like the composer.
-  useEffect(() => {
-    let alive = true;
-    http("/api/voice/status")
-      .then((r) => r.json())
-      .then((body) => {
-        if (alive) setVoiceAvailable(Boolean((body as { available?: boolean })?.available));
-      })
-      .catch(() => {
-        if (alive) setVoiceAvailable(false);
-      });
-    return () => {
-      alive = false;
-    };
-  }, []);
-
-  // 打开页面时先看这间房有没有正在进行的会议（add-meeting-discovery）。
-  // 没有这一步，会议只有「在本页创建它的人」能看见——第二个人进房看不到，
-  // 手机上也就永远点不到「加入」。发现失败不阻塞：仍可发起新会议。
-  useEffect(() => {
-    let alive = true;
-    getOpenMeeting(roomId)
-      .then((out) => {
-        if (!alive || !out.meeting) return;
-        setMeeting(out.meeting);
-        setMine(out.participant ?? null);
-        return getMeeting(out.meeting.id).then((v) => {
-          if (alive) setMeetingView(v);
-        });
-      })
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, [roomId]);
 
   useEffect(() => {
     void loadRoom();
@@ -196,9 +133,16 @@ export default function ZhiyuRoomScreen() {
   // Attach one file (zhiyu-room-attachments). expo-document-picker is already a
   // dependency; the state machine and card model are the shared ones.
   const pickFile = useCallback(async () => {
-    const picked = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true, multiple: false });
-    if (picked.canceled || !picked.assets?.[0]) return;
-    const asset = picked.assets[0];
+    // The Android chooser is a separate process's UI, which Maestro cannot
+    // drive — so the CI build points the seam at a bundled file. Production
+    // never sets EXPO_PUBLIC_E2E_ATTACHMENT and takes the real picker.
+    const fixture = e2eAttachmentPath();
+    const asset = fixture
+      ? e2ePickedFile(fixture)
+      : await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true, multiple: false }).then((p) =>
+          p.canceled || !p.assets?.[0] ? null : { uri: p.assets[0].uri, name: p.assets[0].name, size: p.assets[0].size ?? undefined, mimeType: p.assets[0].mimeType ?? undefined },
+        );
+    if (!asset) return;
     const key = `att-${Date.now()}`;
     const name = asset.name || t("zhiyu.attachmentFile");
     setDrafts((prev) => [...prev, { key, name, bytes: asset.size ?? 0, state: "uploading" }]);
@@ -272,91 +216,6 @@ export default function ZhiyuRoomScreen() {
       {connNote ? <Text testID="app-zy-conn-note" style={styles.note}>{t("zhiyu.shortPoll")}</Text> : null}
       {note ? <Text testID="app-zy-handoff-note" style={styles.info}>{note}</Text> : null}
       {loadError ? <Text testID="app-zy-load-error" style={styles.error}>{loadError}</Text> : null}
-
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12, paddingHorizontal: 16, paddingBottom: 6 }}>
-        <Pressable
-          testID="app-zy-meeting-open"
-          onPress={() => {
-            void (async () => {
-              try {
-                setMeeting(await openMeeting(roomId, ""));
-              } catch (err) {
-                setLoadError((err as Error).message);
-              }
-            })();
-          }}
-        >
-          <Text style={{ fontSize: 12, color: palette.primary }}>{t("zhiyu.meeting.open")}</Text>
-        </Pressable>
-        {meeting && meeting.status === "open" ? (
-          <Pressable
-            testID="app-zy-meeting-join"
-            onPress={() => {
-              void (async () => {
-                try {
-                  await joinMeeting(meeting.id);
-                  setMeetingView(await getMeeting(meeting.id));
-                  // WHO I am in this meeting must come from the server's own
-                  // answer, not from picking the first participant row: that row
-                  // is somebody else's as soon as two people have joined
-                  // (meeting-capture-client-wiring, D2 — the bind is per subject).
-                  const open = await getOpenMeeting(roomId);
-                  setMine(open.meeting?.id === meeting.id ? open.participant : null);
-                } catch (err) {
-                  setLoadError((err as Error).message);
-                }
-              })();
-            }}
-          >
-            <Text style={{ fontSize: 12, color: palette.primary }}>{t("zhiyu.meeting.join")}</Text>
-          </Pressable>
-        ) : null}
-        {meeting && meeting.status === "open" && mine !== null && voiceAvailable ? (
-          <Pressable testID="app-zy-meeting-record-mine" onPress={() => setShowMineRecorder(true)}>
-            <Text style={{ fontSize: 12, color: palette.primary }}>
-              {mineBound ? t("zhiyu.meeting.recordMineBound") : t("zhiyu.meeting.recordMine")}
-            </Text>
-          </Pressable>
-        ) : null}
-        {meeting && meeting.status === "open" ? (
-          <Pressable
-            testID="app-zy-meeting-end"
-            onPress={() => {
-              void (async () => {
-                try {
-                  await endMeeting(meeting.id);
-                  setMeeting({ ...meeting, status: "ended" });
-                } catch (err) {
-                  setLoadError((err as Error).message);
-                }
-              })();
-            }}
-          >
-            <Text style={{ fontSize: 12, color: palette.muted }}>{t("zhiyu.meeting.end")}</Text>
-          </Pressable>
-        ) : null}
-      </View>
-      {/* Capture-lane mount point in meeting mode (D4): the panel gives the entry;
-          recording/slicing/retry belong to the lane. */}
-      {showMineRecorder && meeting ? (
-        <CaptureEntry
-          available={voiceAvailable}
-          meetingId={meeting.id}
-          meetingRoomId={meeting.roomId}
-          onActiveChange={(active) => {
-            if (!active) setShowMineRecorder(false);
-          }}
-        />
-      ) : null}
-
-      {meetingView ? (
-        <Text testID="app-zy-meeting-view" style={[styles.note, { paddingHorizontal: 16 }]}>
-          {t("zhiyu.meeting.participants", { count: meetingView.participants.length })} ·{" "}
-          {t("zhiyu.meeting.delivered", { count: meetingView.delivered })} ·{" "}
-          {t("zhiyu.meeting.awaiting", { count: meetingView.awaitingConfirmation })} ·{" "}
-          {t("zhiyu.meeting.orderArrival")}
-        </Text>
-      ) : null}
 
       <FlatList
         testID="app-zy-stream"
