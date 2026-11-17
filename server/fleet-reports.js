@@ -19,7 +19,16 @@ const RESOURCES_MAX = 50;
 const BLOCKERS_MAX = 20;
 const REPORT_BODY_LIMIT = 8 * 1024; // design D7: one report ≤ 8KB
 const FLOOD_WINDOW_FLOOR_MS = 10 * 60 * 1000;
-const FLOOD_MAX_PER_WINDOW = 3;
+// Ops-policy ceiling, not a structural fact — same posture as PACK_LIMITS.
+// Raising it is a deployment decision (a busy acceptance lane legitimately
+// files more rounds per window than a settled team); lowering it is not,
+// because a ceiling below 1 would silence honest reports. Unset/invalid keeps
+// the shipped default byte-for-byte, so an existing deployment is unaffected.
+const FLOOD_MAX_PER_WINDOW_DEFAULT = 3;
+const FLOOD_MAX_PER_WINDOW = (() => {
+  const raw = Number(process.env.FLEET_REPORT_MAX_PER_WINDOW);
+  return Number.isInteger(raw) && raw >= 1 ? raw : FLOOD_MAX_PER_WINDOW_DEFAULT;
+})();
 
 // ── Validation (lenient write, strict presentation) ─────────────────────────
 

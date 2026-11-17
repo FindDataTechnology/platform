@@ -198,6 +198,34 @@ test("flood window math + rejection carries windowResetsAt", () => {
   assert.equal(fail.windowResetsAt, now - 60_000 + 600_000, "resets one window after the oldest in-window report");
 });
 
+// The ceiling is an ops policy, so a deployment may raise it (an acceptance
+// lane legitimately files more rounds per window than a settled team). Both
+// halves are proven below: unset keeps the shipped default, and a raised value
+// actually widens the gate. Proving only the override would let "the default
+// silently became 40" ship unnoticed.
+test("FLEET_REPORT_MAX_PER_WINDOW: unset keeps 3, raised value widens the gate, 0 falls back", async () => {
+  const saved = process.env.FLEET_REPORT_MAX_PER_WINDOW;
+  try {
+    delete process.env.FLEET_REPORT_MAX_PER_WINDOW;
+    const base = await import(`../server/fleet-reports.js?default=${Date.now()}`);
+    assert.equal(base.checkFlood({ countSince: 3, windowMs: 600_000 }).ok, false, "default stays 3");
+
+    process.env.FLEET_REPORT_MAX_PER_WINDOW = "40";
+    const raised = await import(`../server/fleet-reports.js?raised=${Date.now()}`);
+    assert.equal(raised.checkFlood({ countSince: 3, windowMs: 600_000 }).ok, true, "40 permits the 4th");
+    assert.equal(raised.checkFlood({ countSince: 40, windowMs: 600_000 }).ok, false, "40 is still a ceiling");
+
+    // Below 1 is refused rather than honoured — a 0 ceiling would silence every
+    // honest report, the one direction this knob must not go.
+    process.env.FLEET_REPORT_MAX_PER_WINDOW = "0";
+    const zero = await import(`../server/fleet-reports.js?zero=${Date.now()}`);
+    assert.equal(zero.checkFlood({ countSince: 3, windowMs: 600_000 }).ok, false, "0 falls back to 3");
+  } finally {
+    if (saved === undefined) delete process.env.FLEET_REPORT_MAX_PER_WINDOW;
+    else process.env.FLEET_REPORT_MAX_PER_WINDOW = saved;
+  }
+});
+
 // ── 1.3 attribution ─────────────────────────────────────────────────────────
 
 test("attribution: running cluster task wins; preset resolves uniquely; ambiguity and none rejected", () => {
