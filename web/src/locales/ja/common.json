@@ -3202,6 +3202,8 @@
     }
   },
   "copilot": {
+    "maximize": "副操縦士を拡大",
+    "restore": "副操縦士を元に戻す",
     "context": "表示中",
     "clearContext": "コンテキストをクリア",
     "focused": "フォーカスプリセット",

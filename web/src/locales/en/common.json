@@ -3045,6 +3045,8 @@
     }
   },
   "copilot": {
+    "maximize": "Enlarge copilot",
+    "restore": "Restore copilot",
     "context": "Viewing",
     "clearContext": "Clear Context",
     "focused": "Focused preset",

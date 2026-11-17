@@ -28,7 +28,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation } from "react-router-dom";
-import { Bot, X } from "lucide-react";
+import { Bot, Maximize2, Minimize2, X } from "lucide-react";
 import { useChatStore } from "@platform/core";
 import type { ClientMessage } from "@platform/core";
 import { useAppConfig } from "@/hooks/useAppConfig";
@@ -64,6 +64,18 @@ const OPEN_EVENT = "copilot-dock:open";
  *  preset (caught by e2e/copilot-dock.spec.js). An absent tab is the same
  *  surface too: `agents` is the first tab, i.e. the default.
  */
+/** Maximized-state memory for the dock panel (unify-yizuo-copilot-surface 3.x).
+ *  localStorage: a viewer preference has no business riding the profile API. */
+const DOCK_SIZE_KEY = "platform.copilotDock.maximized";
+
+function readDockMaximized(): boolean {
+  try {
+    return localStorage.getItem(DOCK_SIZE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
 function isMarketTab(tab: string | null): boolean {
   return tab === null || tab === "" || tab === "market" || tab === "agents";
 }
@@ -121,6 +133,8 @@ export function CopilotDockTrigger({ className = "" }: { className?: string }) {
 
 export function CopilotDock({ send, navCollapsed = false }: Props) {
   const location = useLocation();
+  const { t } = useTranslation();
+  const [maximized, setMaximized] = useState(readDockMaximized);
   const { copilotEnabled, lineBoardsEnabled } = useAppConfig();
   const [open, setOpen] = useState(false);
   const [boardLine, setBoardLine] = useState<string | null>(null);
@@ -296,23 +310,61 @@ export function CopilotDock({ send, navCollapsed = false }: Props) {
   return (
     <aside
       data-testid="copilot-dock"
+      data-maximized={maximized ? "on" : "off"}
       // Right of the 240px rail so opening the dock never covers nav; the
       // rail collapsing (md:left-0) takes it back to the corner.
-      className={`fixed bottom-0 left-0 z-40 flex h-[70vh] w-[min(420px,92vw)] flex-col overflow-hidden rounded-tr-lg border border-border bg-background shadow-2xl ${
-        navCollapsed ? "md:left-0" : "md:left-[240px]"
-      }`}
+      //
+      // Resize (unify-yizuo-copilot-surface 3.x): the browser's own handle
+      // instead of a hand-written drag — same result, a tenth of the code.
+      // The max-* caps keep the panel inside the viewport on narrow screens.
+      className={`fixed bottom-0 left-0 z-40 flex flex-col overflow-hidden rounded-tr-lg border border-border bg-background shadow-2xl ${
+        maximized ? "h-[92dvh] w-[min(720px,92vw)]" : "h-[70vh] w-[min(420px,92vw)]"
+      } ${navCollapsed ? "md:left-0" : "md:left-[240px]"}`}
+      style={{
+        resize: "both",
+        maxWidth: "92vw",
+        maxHeight: "92dvh",
+        minWidth: "320px",
+        minHeight: "240px",
+      }}
     >
       <div className="flex items-center justify-between border-b border-border bg-card px-3 py-2">
         <span className="text-sm font-medium">副驾</span>
-        <button
-          type="button"
-          data-testid="copilot-close"
-          aria-label="关闭副驾"
-          onClick={closeDock}
-          className="grid h-7 w-7 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-        >
-          <X className="h-4 w-4" aria-hidden="true" />
-        </button>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            data-testid="copilot-maximize"
+            aria-label={maximized ? t("copilot.restore") : t("copilot.maximize")}
+            title={maximized ? t("copilot.restore") : t("copilot.maximize")}
+            onClick={() => {
+              setMaximized((value) => {
+                const next = !value;
+                try {
+                  localStorage.setItem(DOCK_SIZE_KEY, next ? "1" : "0");
+                } catch {
+                  /* private mode: no memory, no breakage */
+                }
+                return next;
+              });
+            }}
+            className="grid h-7 w-7 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            {maximized ? (
+              <Minimize2 className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <Maximize2 className="h-4 w-4" aria-hidden="true" />
+            )}
+          </button>
+          <button
+            type="button"
+            data-testid="copilot-close"
+            aria-label="关闭副驾"
+            onClick={closeDock}
+            className="grid h-7 w-7 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
       </div>
       {resolved ? (
         <iframe

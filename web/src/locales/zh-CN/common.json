@@ -3045,6 +3045,8 @@
     }
   },
   "copilot": {
+    "maximize": "放大副驾",
+    "restore": "还原副驾",
     "context": "正在看",
     "clearContext": "清除上下文",
     "focused": "聚焦预设",
