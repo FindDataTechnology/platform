@@ -115,11 +115,27 @@ export function registerOnboardingRoutes(ctx) {
     const email = emailOf(req);
     if (!email) return res.status(400).json({ error: "No identity on the request" });
 
+    // The build path records intent and NO roles (add-team-building-first-run
+    // 4.2). It must not write an assignment, re-resolve the layout, or mark the
+    // profile skipped — the door (team-building-first-run) takes over from here.
+    if (result.value.wantsTeam) {
+      const wantsTeamProfile = {
+        roles: [],
+        note: result.value.note,
+        skipped: false,
+        answeredAt: new Date().toISOString(),
+        wantsTeam: true,
+      };
+      writeIntent({ db, email }, wantsTeamProfile);
+      return res.json({ role: null, wantsTeam: true, plan: null, layoutPreset: null });
+    }
+
     const profile = {
       roles: result.value.roles,
       note: result.value.note,
       skipped: result.value.skipped,
       answeredAt: new Date().toISOString(),
+      wantsTeam: false,
     };
 
     // Set on the non-skip path; read again when reporting the assignment.
@@ -249,26 +265,55 @@ export function registerOnboardingRoutes(ctx) {
     // Default expert last: the packs' personas must exist before the selection
     // names one. `switchAgent` owns the restart + persistence; a failure here
     // is reported, never fatal to the installs that already landed.
+    //
+    // Four states, and they MUST NOT be collapsed (add-team-building-first-run
+    // 1.5): "this deployment has no such expert" is a DEPLOYMENT SHAPE (a
+    // self-hosted cell with no cloud catalog), while "the switch threw" is a
+    // FAULT. Reporting both as `failed` leaves a newcomer unable to tell "what
+    // should I do" from "the platform is broken". A missing expert substitutes
+    // the built-in local agent and says so with both ids.
     let expert = { status: "skipped" };
     if (plan.defaultExpert) {
-      try {
-        // No websocket on this channel: the switch applies through the return
-        // value and the catalog broadcast (switchAgentTo's `user` option is the
-        // actor for the visibility check the socket would otherwise supply;
-        // `onError` recovers the reason so a failure is reported, not guessed).
-        let reason = null;
-        const switched = await ctx.switchAgentTo?.(plan.defaultExpert, null, {
-          user: viewer,
-          onError: (m) => {
-            reason = m;
-          },
-        });
-        expert =
-          switched === false
-            ? { status: "failed", ...(reason ? { error: reason } : {}) }
-            : { status: "selected", id: plan.defaultExpert };
-      } catch (err) {
-        expert = { status: "failed", error: err?.message || String(err) };
+      const catalogIds = ctx.catalogChatAgentIds?.() ?? null;
+      const present = catalogIds ? catalogIds.has(plan.defaultExpert) : null;
+      if (present === false && plan.defaultExpert !== "local") {
+        // Not in this deployment's merged catalog ⇒ cannot be selected at all.
+        // Selecting `local` is the honest substitute (it is always present).
+        expert = { status: "substituted", requested: plan.defaultExpert, selected: "local", reason: "expert-not-in-catalog" };
+        try {
+          let reason = null;
+          const switched = await ctx.switchAgentTo?.("local", null, {
+            user: viewer,
+            onError: (m) => {
+              reason = m;
+            },
+          });
+          if (switched === false) {
+            expert = { status: "failed", requested: plan.defaultExpert, ...(reason ? { error: reason } : {}) };
+          }
+        } catch (err) {
+          expert = { status: "failed", requested: plan.defaultExpert, error: err?.message || String(err) };
+        }
+      } else {
+        try {
+          // No websocket on this channel: the switch applies through the return
+          // value and the catalog broadcast (switchAgentTo's `user` option is the
+          // actor for the visibility check the socket would otherwise supply;
+          // `onError` recovers the reason so a failure is reported, not guessed).
+          let reason = null;
+          const switched = await ctx.switchAgentTo?.(plan.defaultExpert, null, {
+            user: viewer,
+            onError: (m) => {
+              reason = m;
+            },
+          });
+          expert =
+            switched === false
+              ? { status: "failed", ...(reason ? { error: reason } : {}) }
+              : { status: "selected", id: plan.defaultExpert };
+        } catch (err) {
+          expert = { status: "failed", error: err?.message || String(err) };
+        }
       }
     }
 

@@ -64,8 +64,12 @@ export interface StarterTeam {
   packId: string;
   /** Display name — byte-identical to the market listing. */
   name: string;
-  /** Sequence role. */
-  role: "preferred" | "secondary" | "advanced";
+  /**
+   * Sequence role. `builder` is the fourth slot (add-team-building-first-run):
+   * the Builder crew is not a domain team — it is the "make something" path —
+   * so the sequence labels it separately rather than ranking it among products.
+   */
+  role: "preferred" | "secondary" | "advanced" | "builder";
   /** One-line positioning shown in the sequence. */
   oneLine: string;
   /** The seed manifest this team is cast from (test alignment source). */
@@ -79,6 +83,16 @@ export const STARTER_TEAMS: StarterTeam[] = [
     role: "preferred",
     oneLine: "三岗客服班组：组长巡检、一线处理、质检抽检——最小满编，节奏最直观",
     seedFile: "service-desk-fleet.seed.json",
+  },
+  // add-team-building-first-run: the "make something" path, labelled 造队
+  // rather than ranked among products. Sits after the 首选 so a newcomer sees
+  // "a minimal ready team" and "build your own" side by side.
+  {
+    packId: "kuWH4NFfPZxswNkKcBlvMA",
+    name: "Builder 建队队",
+    role: "builder",
+    oneLine: "分诊台 + 四岗：造常驻团队 / 可上架模板 / 会话专家 / 对外分身——只产草稿，批准才生效",
+    seedFile: "team-builder-fleet.seed.json",
   },
   {
     packId: "aofNf6o2LR61lPK8IVVkJw",

@@ -25,7 +25,14 @@ export function intentKeyFor(email) {
 
 // ── Intent profile ──────────────────────────────────────────────────────────
 
-const EMPTY_PROFILE = { roles: [], note: "", skipped: false, answeredAt: null };
+// `wantsTeam` is an INTENT, not a business role (add-team-building-first-run
+// 4.1). "I want to build a team" is a different axis from "which domain am I
+// in": roles drive which packs install and which landing a user starts on,
+// while this intent only routes the user into the building door. Keeping it out
+// of BUSINESS_ROLES is deliberate — that slug set is public contract (layout
+// presets, admission groups, headers) and a non-business value in it would
+// poison layout resolution.
+const EMPTY_PROFILE = { roles: [], note: "", skipped: false, answeredAt: null, wantsTeam: false };
 
 export function readIntent({ db, email = null }) {
   if (!db?.isDbReady?.()) return { ...EMPTY_PROFILE };
@@ -39,6 +46,7 @@ export function readIntent({ db, email = null }) {
       note: typeof parsed.note === "string" ? parsed.note : "",
       skipped: parsed.skipped === true,
       answeredAt: typeof parsed.answeredAt === "string" ? parsed.answeredAt : null,
+      wantsTeam: parsed.wantsTeam === true,
     };
   } catch {
     console.warn("[onboarding] stored intent profile is not valid JSON; ignoring");
@@ -65,14 +73,13 @@ export function effectiveIntent({ db, email = null, env = process.env }) {
       note: String(env.ONBOARDING_DEFAULT_NOTE || ""),
       skipped: false,
       answeredAt: null,
+      wantsTeam: false,
       source: "env-preset",
     };
   }
   return { ...stored, source: "empty" };
 }
 
-// A user needs the questionnaire when nothing is stored and no deployment
-// preset answered for them.
 /**
  * Do the two stores disagree? (2026-11-16)
  *
@@ -106,9 +113,14 @@ export function roleDrift({ intent, assignment }) {
   };
 }
 
+// A user needs the questionnaire when nothing is stored and no deployment
+// preset answered for them. An answered "wants a team" sets answeredAt, so it
+// is already treated as answered; `wantsTeam` is checked explicitly too, so a
+// profile carrying only the intent (no answeredAt, e.g. an older row) still
+// never re-prompts.
 export function needsQuestionnaire({ db, email = null, env = process.env }) {
   const intent = effectiveIntent({ db, email, env });
-  return intent.source === "empty" && !intent.answeredAt && !intent.skipped;
+  return intent.source === "empty" && !intent.answeredAt && !intent.skipped && !intent.wantsTeam;
 }
 
 // ── Provisioning plan ───────────────────────────────────────────────────────
@@ -164,10 +176,22 @@ export { roleAdmissionGroups };
 
 // Validate an answers payload: 1..3 roles, all ready, note bounded. Returns
 // { ok, value } or { error } — the route maps errors to 4xx.
+//
+// The `wantsTeam` path is its own branch (add-team-building-first-run 4.2): it
+// records the build intent and NO roles. It is not a skip (the user did answer)
+// and it never touches the role assignment, so a user who later picks a domain
+// still lands on that domain's layout.
 export function validateAnswers(body) {
   const roles = Array.isArray(body?.roles) ? body.roles : [];
   if (body?.skipped === true) {
-    return { ok: true, value: { roles: [], note: "", skipped: true } };
+    return { ok: true, value: { roles: [], note: "", skipped: true, wantsTeam: false } };
+  }
+  if (body?.wantsTeam === true) {
+    // Roles are IGNORED on this path, not merged: the door routes the user into
+    // a building conversation, and a half-role would install packs they did not
+    // ask for. A note is still collected (it seeds the first prompt).
+    const note = typeof body?.note === "string" ? body.note.trim().slice(0, 500) : "";
+    return { ok: true, value: { roles: [], note, skipped: false, wantsTeam: true } };
   }
   if (!roles.length) return { error: "select at least one role" };
   if (roles.length > 3) return { error: "select at most three roles" };
@@ -176,7 +200,7 @@ export function validateAnswers(body) {
   const notReady = roles.filter((r) => !isRoleReady(r));
   if (notReady.length) return { error: `roles without a recipe: ${notReady.join(", ")}` };
   const note = typeof body?.note === "string" ? body.note.trim().slice(0, 500) : "";
-  return { ok: true, value: { roles: [...new Set(roles)], note, skipped: false } };
+  return { ok: true, value: { roles: [...new Set(roles)], note, skipped: false, wantsTeam: false } };
 }
 
 // ── Role writes (self channel) ──────────────────────────────────────────────

@@ -14,11 +14,7 @@ import * as resources from "./resources.js";
 import * as db from "./db.js";
 import * as trace from "./server/trace.js";
 import { startUsagePruneTimer } from "./server/usage-telemetry.js";
-import {
-  isTransientRuntimeInitError,
-  resolveBootRetryPolicy,
-  scheduleRuntimeBootRetries,
-} from "./server/runtime-boot.js";
+import { matchPackListing } from "./server/pack-manifest-source.js";
 import * as bots from "./server/bots.js";
 import { attachCronRunner } from "./server/cron-runner.js";
 import * as migrate from "./migrate.js";
@@ -28,7 +24,7 @@ import * as catalog from "./catalog.js";
 import { initRegistryBridge, stopRegistryBridge } from "./registry-bridge.js";
 import { resolveBundleSafe } from "./bundle-manifest.js";
 import { createAppContext } from "./server/context.js";
-import { registerAuth, normalizeAuthPath, FLEET_BRIDGE_PATHS } from "./server/auth.js";
+import { registerAuth, normalizeAuthPath } from "./server/auth.js";
 import { createLogtoAuth } from "./server/logto-auth.js";
 import { resolveSessionSecret } from "./server/session.js";
 import { createMpAuth } from "./gateway/mp-auth.js";
@@ -63,9 +59,6 @@ import { registerConnectorRoutes } from "./server/routes/connector.js";
 import { registerConnectorBindingRoutes } from "./server/routes/connector-bindings.js";
 import { registerFacetMarketRoutes } from "./server/routes/facet-market.js";
 import { registerLineCredentialRoutes } from "./server/routes/line-credentials.js";
-import { registerCredentialDegradationRoutes } from "./server/routes/credential-degradation.js";
-// 舰队级凭据包（converge-line-identity-and-keys 4.1）：建舰队时算一次"要填几次、填哪几处"。
-import { registerFleetCredentialPackRoutes } from "./server/routes/fleet-credential-pack.js";
 import { registerChatwootCredentialRoutes } from "./server/routes/chatwoot-credentials.js";
 import { registerDeskEmbedRoutes } from "./server/routes/desk-embed.js";
 import { registerPaperTradingRoutes } from "./server/routes/paper-trading.js";
@@ -80,16 +73,10 @@ import { registerBotRelayRoutes, RELAY_PREFIX } from "./server/routes/bot-relay.
 import { createClusterRoutes, startAutoTerminationJob } from "./server/routes/clusters.js";
 import { createFleetRoutes, resolveFleetTarget } from "./server/routes/fleets.js";
 import { registerPackAuthorRoutes } from "./server/pack-author.js";
-import { createKfRoutes } from "./server/archive/kf/routes.js";
-import { maybeStartKfSyncJob } from "./server/archive/kf/scheduler.js";
-import { getKfDatabase } from "./server/archive/kf/db.js";
 import { createSkillEvolutionRoutes } from "./server/skill-evolution-routes.js";
 import { createPersonaEvolutionRoutes } from "./server/persona-evolution-routes.js";
-import { resolvePersistedEffort } from "./server/effort-gate.js";
 import { getFleetDatabase } from "./server/routes/fleets-db.js";
-import { registerTeamCardRoutes } from "./server/routes/team-cards.js";
 import { reconcileAllFleets, deriveMemberStatus } from "./server/fleet-reconcile.js";
-import { bootReconcileFleets } from "./server/fleet-boot-reconcile.js";
 import { buildFleetContext } from "./server/fleet-context.js";
 import { derivedReportFromTask, fleetIdentityFor, fleetModelFor } from "./server/fleet-reports.js";
 import { renderChatFleetContext } from "./server/fleet-chat-context.js";
@@ -129,11 +116,6 @@ import { attachWebSocket } from "./server/ws.js";
 import { matrixGate } from "./lib/dsh-matrix-verify.js";
 import { registerActionsRoutes } from "./server/routes/actions.js";
 import { startActionExpiryJob } from "./lib/action-expiry.js";
-import {
-  registerInputRequestRoutes,
-  startInputRequestExpiryJob,
-} from "./server/routes/input-requests.js";
-import { mountInputRequestMcp } from "./server/input-request-http.js";
 import { recordRejection, prune, summarizeRejections } from "./lib/report-rejection-log.js";
 import { pickMemberIdentity, describeCandidates } from "./lib/member-identity.js";
 import { registerBoardRoutes } from "./server/routes/boards.js";
@@ -327,13 +309,6 @@ registerCronRoutes(ctx);
 registerActionsRoutes(ctx);
 // Action expiry sweeper (24h fail-closed, broadcast action_expired).
 startActionExpiryJob(ctx);
-// Input-request lane (add-input-request-cards): create/read/wait/answer/cancel
-// + the TTL sweeper that applies the unattended policy.
-registerInputRequestRoutes(ctx);
-startInputRequestExpiryJob(ctx);
-// The same tool over streamable HTTP, for harnesses whose MCPs are mounted as
-// http rows (ACP). Inert unless INPUT_REQUEST_MCP_TOKEN is set.
-mountInputRequestMcp(ctx.app);
 // Board routes (add-line-boards-and-action-gate): GET /api/boards/:line.
 registerBoardRoutes(ctx);
 // Task stats lane (unify-wanxing-management-plane): read-only counts for the
@@ -349,13 +324,7 @@ registerWanxingFleetRoutes(ctx);
 // gate never sees it (see AUTH_EXEMPT_PREFIXES).
 ctx.app.use(
   LOCAL_FEED_BASE,
-  createLocalAgentFeed({
-    env: ctx.env ?? process.env,
-    runnerId: process.env.WANXING_PLUGIN_RUNNER_ID ?? null,
-    // 这个 cell 的主人 —— 裁决通道的路由键（fix-disclosure-gate-reachability D2 修订）。
-    // 本 cell 自己的事实，由读面报出，runner 不再靠 env 猜。
-    ownerEmail: ctx.cellUserEmail ?? null,
-  }),
+  createLocalAgentFeed({ env: ctx.env ?? process.env, runnerId: process.env.WANXING_PLUGIN_RUNNER_ID ?? null }),
 );
 // Convergence on boot (add-desktop-residency-hardening 4.x): the cell is what
 // the resident steward starts, so a login / wake / post-update restart lands
@@ -369,11 +338,6 @@ startDesiredMergeLoop({ env: ctx.env ?? process.env });
 // Delegation REST bridge (loopback delegation MCP child; manual-trigger tasks).
 registerDelegationRoutes(ctx);
 registerFleetArchitectRoutes(ctx);
-registerFleetArchitectRoutes(ctx, { mount: "/api/runner-fleet/architect", readOnly: true });
-// Team directory, cell side (add-agent-team-directory): the owner's publish /
-// patch / withdraw face plus `GET /api/teams/cards`, the payload the platform
-// gateway samples. Truth stays here in `team_cards`; the gateway holds no copy.
-registerTeamCardRoutes(ctx);
 // Mini-program identity endpoints (bindcode mint / login / login-bindcode /
 // unbind) — mounted with the other /api routes, before the static SPA fallback.
 registerMpRoutes(ctx);
@@ -420,34 +384,12 @@ createClusterRoutes(app, ctx);
 // Agent fleets (agent-fleet-core): fleet/post CRUD + materialization
 // reconcile over the task engine. Same auth semantics as clusters.
 createFleetRoutes(app, ctx);
-// Runner lane (add-fleet-bridge-endpoint-for-agent-runner 2.1): the same two
-// implementations, mounted a second time where a bearer-authenticated runner
-// pod can reach them. Deliberately narrow:
-//   /api/runner-fleet/fleets/*   → ONLY the bridge verbs the fleet MCP child
-//                                  calls (same FLEET_BRIDGE_PATHS set as the
-//                                  loopback bridge — one source of truth, so a
-//                                  new bridge path cannot silently exempt
-//                                  itself from this whitelist),
-//   /api/runner-fleet/architect/* → read-only (fleet_list + roster + turns);
-//                                  draft/apply stay cell-local.
-// Identity is NOT supplied by this door: the bearer authenticates the runner,
-// and the per-turn `turn_token` in the body is what attributes the report.
-const runnerFleetVerbs = (req, res, next) => {
-  const bridged = `/api/fleets${req.path}`;
-  if (!FLEET_BRIDGE_PATHS.has(bridged)) return res.status(404).json({ error: "not found" });
-  return next();
-};
-createFleetRoutes(app, ctx, { mount: "/api/runner-fleet/fleets", guard: runnerFleetVerbs });
 // Blueprint studio routes RETIRED (add-supply-studio-migration 4.6, W2): the
 // creation surface moved to the facet host (facet/studio.js mounts the same
 // modules there). 壹座 keeps only the promotion channel (fleets /promote) and
 // the fleet-detail source chip; the blueprint-author bridge retired with the
 // endpoints (the pack-author bridge is unmounted separately per d5784e8e).
 registerPackAuthorRoutes(app, ctx);
-// 微信客服通道（add-wecom-kf-ingest）：只读查询面 —— 会话、消息、检索、待回复队列、
-// 附件完成率。**只有 GET**：拉取会打外部接口、回复会真发给客户，两者都必须显式
-// （CLI 的 sync / reply --confirm），不能挂在这条读路径上。库是独立的 data/kf.db。
-createKfRoutes(app, ctx);
 // Skill self-evolution (add-skill-self-evolution): the propose face for the
 // in-cell MCP child (loopback bridge) + the owner's evaluate/promote/reject
 // REST face. Candidates live outside custom_skills; promotion is the only
@@ -476,11 +418,6 @@ registerFacetMarketRoutes(ctx);
 // 各线操作 MCP 凭据 (line-credentials): wire-customer / lex (browser silent
 // mint ID tokens) + wanxing-caller (pasted sk-) — same family.
 registerLineCredentialRoutes(ctx);
-// 凭据降级读面（converge-line-identity-and-keys 4.2）：只读、按人；
-// 数据源是 profile 写入时落的 federated.degraded.<owner>.<ref>。
-registerCredentialDegradationRoutes(ctx);
-// 舰队级凭据包（4.1）：只读规划，不写库、不新增状态读面。
-registerFleetCredentialPackRoutes(ctx);
 // 商家 Chatwoot BYOK 凭据（add-crm-desk-pack-embed）：粘贴 token(+嵌入用登录对)。
 registerChatwootCredentialRoutes(ctx);
 // CRM 客服台嵌入反代（add-crm-desk-pack-embed 6.x）：go 铸发 + 同源代理。
@@ -569,6 +506,11 @@ if (process.env.PACK_MARKETPLACE === "1") {
   // same posture), so the fetch admits exactly who the listing admits. With
   // FACET_BASE_URL set (gateway topology) the install fetch goes to facet
   // over the shared proxy channel instead, and this injection stays unused.
+  // Chat-mode catalog agent ids THIS deployment can select — the provisioning
+  // action reads it to tell "this deployment has no such expert" (a shape) from
+  // "the switch failed" (a fault). Same source the agent picker uses, so the two
+  // faces can never disagree (add-team-building-first-run 1.5).
+  ctx.catalogChatAgentIds = () => new Set(catalog.getChatAgentEntries().map((e) => e.id));
   ctx.localPackMarket = {
     getVersion: (packId, version, viewer) =>
       packRegistry.getVersionVisible(packId, version, viewer, { admin: false }),
@@ -601,9 +543,18 @@ if (process.env.PACK_MARKETPLACE === "1") {
     // randomly per deployment. Goes through the registry's own listing, so the
     // viewer's visibility rules (private ⇒ owner only) answer exactly as the
     // market surface does.
+    // A renamed reference (spacing / `·` drift) keeps its distinctive tokens, so
+    // the search term is the reference with separators folded — otherwise the
+    // exact-name filter below would only ever see listings whose name is
+    // already identical, and the normalization in matchPackListing could never
+    // fire (add-team-building-first-run 1.2).
     findByName: (name, viewer) => {
-      const listed = packRegistry.list?.({ search: String(name), pageSize: 50, viewer })?.packs ?? [];
-      return listed.filter((p) => p?.name === name).map((p) => ({ id: p.id, name: p.name }));
+      const term = String(name);
+      const search = term.replace(/[·\s]+/g, " ").trim() || term;
+      const listed = packRegistry.list?.({ search, pageSize: 50, viewer })?.packs ?? [];
+      return listed
+        .map((p) => ({ id: p.id, name: p.name }))
+        .filter((p) => matchPackListing(term, [p]));
     },
   };
 }
@@ -624,13 +575,6 @@ attachWebSocket(ctx);
 
 // Dynamic cluster auto-termination (agent-cluster-platform)
 startAutoTerminationJob(ctx);
-
-// WeChat kf pull loop (add-wecom-kf-ingest). kf only keeps 3 days of messages, so a
-// missing puller is a permanent gap, not a delay. Off unless KF_SYNC_ENABLED=1 and
-// credentials are present; the db handle is opened lazily so an unused channel
-// leaves no empty data/kf.db behind. Status face: /api/archive/kf/sync-status.
-const kfSync = maybeStartKfSyncJob({ getDb: getKfDatabase });
-ctx.kfSyncStatus = () => (kfSync ? kfSync.status() : { running: false, disabledReason: "未启动" });
 
 // Demo sandbox only (openspec: mp-demo-sandbox): periodically wipe the shared
 // conversation state so visitors never see each other's sessions. The timer
@@ -727,85 +671,9 @@ function seedStartupMcpConfigs(mcpJsonServers) {
 // shim to the WS handler/cron so the rest of server.js is runtime-agnostic.
 // Task 2 fills handleDshEvent with the full dsh→WS event-translation map; for
 // now it only emits `done` on turn completion (the 1.5 round-trip placeholder).
-// Start (or restart) the shared agent runtime. Re-entrant on purpose: the bridge
-// object is constructed before `start()` (see the `new DshBridge({...})` above),
-// so a second call re-runs ONLY the three cheap tail steps — spawn the child,
-// warm the preset roster, warm the permission roster. It does not rewrite the
-// nine profile patch files or recompute model/lane bindings; that is the
-// expensive half of `initDshAgent()` and it would race the overlay files of a
-// live round. `DshBridge.start()` is itself idempotent (`if (this.#client &&
-// this.#ready) return`), and its failure path closes the half-spawned child, so
-// a failed attempt leaves no orphan behind and the retry starts from clean.
-// Failure semantics: throws. Readiness (`ctx.ready.dsh`) is NOT touched here —
-// the caller owns the bit, because boot and the retry ladder flip it differently.
-async function startDshRuntime() {
-  await ctx.dshBridge.start();
-  // Warm the preset roster cache so the ready sync can answer list_presets
-  // without a second bridge round-trip (best-effort: empty roster on failure).
-  await ctx.getAgentPresets();
-  // Same for the permission roster — the connect-time current_permission push
-  // needs nothing, but the first list_permissions answer is then immediate.
-  ctx.getPermissionPresets().catch(() => {});
-}
-
-// Boot failed — decide whether this shape is worth another try. A cold-start
-// handshake that timed out under boot contention is "not now"; a route-
-// exclusivity assertion or a missing `dsh` binary is "not ever" (see
-// server/runtime-boot.js for the split and why unknown counts as permanent).
-// The ladder is bounded and `DSH_BOOT_RETRY_MAX=0` disables it entirely, which
-// restores the pre-change behavior (fail once, stay degraded) and serves as the
-// rollback switch. `ctx.dshInitError` stays populated until a retry succeeds —
-// /api/ready keeps answering 503 with the last error while degraded.
-function scheduleDshRuntimeRetry(err) {
-  const policy = resolveBootRetryPolicy();
-  if (policy.max === 0 || !isTransientRuntimeInitError(err)) return;
-  // Fixed three steps (design D4): flip, clear, sync. Guarded so the ladder and
-  // the pre-check below can both call it without double-syncing clients.
-  const flipReady = () => {
-    if (ctx.ready.dsh === true) return;
-    ctx.ready.dsh = true;
-    ctx.dshInitError = null;
-    ctx.onDshReady?.();
-  };
-  // Success is the child's own readiness OR the flipped bit (after a fallback
-  // full init the child is up before anything had a chance to flip the bit), and
-  // observing readiness converges the bit — otherwise the ladder's early check
-  // could finish on a healthy child while /api/ready still answered 503.
-  const runtimeIsReady = () => {
-    const ready = ctx.ready.dsh === true || ctx.dshBridge?.isReady?.() === true;
-    if (ready) flipReady();
-    return ready;
-  };
-  // A racing path can leave the child healthy before this call (a REST restart,
-  // a fallback full init). Flip there and schedule nothing.
-  if (runtimeIsReady()) return;
-  ctx.dshBootRetry = scheduleRuntimeBootRetries({
-    policy,
-    // A failed boot may have died before the bridge existed at all (the dynamic
-    // import or the patch writes happen above the tail), so fall back to a full
-    // init when there is no bridge to re-start.
-    attemptRuntime: async () => {
-      if (!ctx.dshBridge) {
-        await initDshAgent();
-        return;
-      }
-      await startDshRuntime();
-    },
-    isReady: runtimeIsReady,
-    // `onDshReady` only walks the connected clients calling syncReadyClient, so
-    // it is safe at any time, including late boot.
-    onReady: flipReady,
-    // The ladder is spent — the handle no longer describes an attempt in flight.
-    onGiveUp: () => {
-      ctx.dshBootRetry = null;
-    },
-    log: (line) => console.log(line),
-  });
-}
-
 async function initDshAgent() {
   const { DshBridge } = await import("./dsh-bridge.js");
-  const { writeLlmProfile, writeMcpPatch, writeSkillsPatch, writePresetsPatch, writePermissionsPatch, writeToolSearchPatch, writeChartBindPatch, writeUserQuestionsPatch, writePluginSupplyPatch, writeSaveLibraryPatch, ensureCredentialsStore, ensureDshHome, buildScrubbedEnv, targetPaths, knownPresetIds, DEFAULT_AGENT_PRESET, readPatchAuthorizations, authorizationHeadersChanged } = await import("./dsh-profile.js");
+  const { writeLlmProfile, writeMcpPatch, writeSkillsPatch, writePresetsPatch, writePermissionsPatch, writeToolSearchPatch, writeChartBindPatch, writeUserQuestionsPatch, writePluginSupplyPatch, writeSaveLibraryPatch, ensureCredentialsStore, ensureDshHome, buildScrubbedEnv, knownPresetIds, DEFAULT_AGENT_PRESET, readPatchAuthorizations, authorizationHeadersChanged } = await import("./dsh-profile.js");
 
   // Scaffold $DSH_HOME if it is fresh — a hosted cell's per-user home always
   // is, and dsh refuses to boot a profile that was never materialized.
@@ -992,11 +860,6 @@ async function initDshAgent() {
   // "no bundles supplied", chat unaffected).
   const pluginSupplyPatchPath = writePluginSupplyPatch();
 
-  // The profile's own patch layer: passed to the bridge so it can assert route
-  // exclusivity on disk before spawning (harden-plugin-supply-gates D5). Read
-  // from the same module that writes it — never re-derived here.
-  const profilePatchPath = targetPaths().settings;
-
   // Default model: in a cell the user's saved binding wins (it IS this
   // runtime's configuration); otherwise the persisted Models-page pointer,
   // else DEFAULT_MODEL env if declared, else the first declared model.
@@ -1042,20 +905,8 @@ async function initDshAgent() {
     if (boundModel) console.log(`[dsh] cell binding: starting on ${provider}/${model}`);
     // Restore the persisted thinking level, but only if this model still
     // declares it (writeLlmProfile already projected it into settings.yaml).
-    // Per-model read with a one-shot migration of the legacy provider-wide row
-    // (fix-effort-is-per-model-not-per-provider). One rule, one implementation:
-    // server/effort-gate.js — the inline copy that used to live here was one of
-    // several places that could drift, and a provider-wide level is what made
-    // one model's choice the default for every model on the route.
-    const restored = resolvePersistedEffort({
-      provider,
-      model,
-      declaredEfforts: pick.reasoningEfforts || [],
-      get: (k) => ctx.db.getPreference(k),
-      set: (k, v) => ctx.db.setPreference(k, v),
-    });
-    ctx.currentEffort = restored.level;
-    if (restored.migrated) console.log(`[dsh] migrated thinking level "${restored.level}" to ${provider}/${model}`);
+    const savedEffort = ctx.db.getPreference(`llm.effort.${provider}`) || null;
+    ctx.currentEffort = savedEffort && (pick.reasoningEfforts || []).includes(savedEffort) ? savedEffort : null;
   } else {
     console.warn("[dsh] no LLM keys configured; chat non-functional (static + REST still served)");
   }
@@ -1078,7 +929,6 @@ async function initDshAgent() {
     userQuestionsPatchPath,
     pluginSupplyPatchPath,
     saveLibraryPatchPath,
-    profilePatchPath,
     agentPreset: ctx.currentPreset,
     env: dshChildEnv,
   });
@@ -1097,10 +947,15 @@ async function initDshAgent() {
     userQuestionsPatchPath,
     pluginSupplyPatchPath,
     saveLibraryPatchPath,
-    profilePatchPath,
     env: dshChildEnv,
   };
-  await startDshRuntime();
+  await ctx.dshBridge.start();
+  // Warm the preset roster cache so the ready sync can answer list_presets
+  // without a second bridge round-trip (best-effort: empty roster on failure).
+  await ctx.getAgentPresets();
+  // Same for the permission roster — the connect-time current_permission push
+  // needs nothing, but the first list_permissions answer is then immediate.
+  ctx.getPermissionPresets().catch(() => {});
   // MCP live-reload (design D1): the REST routes mutate the DB then call this to
   // rewrite mcp.patch.yml in place — cordis-plugin-include/hmr watches that file
   // (confirmed by source inspection; see design Open Question 1) and hot-swaps
@@ -1394,12 +1249,6 @@ const dshInit = initDshAgent()
     // fault whose fix lives at the throwing frame) — the message alone left a
     // CI-only failure unfixable from logs (nonweb acceptance, 2026-10-28).
     console.error(`[dsh] agent init failed — server continues without the agent runtime: ${ctx.dshInitError}\n${err?.stack || "(no stack)"}`);
-    // A transient boot failure is not a terminal state (2026-11-15: a 33.8s cold
-    // handshake against a 30s budget left the cell degraded for 30 minutes with
-    // nothing retrying). Schedule the bounded ladder; it flips the readiness bit
-    // itself on success, so `dshReadyOk` stays false here and the flip below is
-    // skipped. Permanent shapes and `DSH_BOOT_RETRY_MAX=0` schedule nothing.
-    scheduleDshRuntimeRetry(err);
   });
 await Promise.all([documentsInit, dshInit]);
 await trace.initTrace();
@@ -1443,8 +1292,7 @@ ctx.reenqueueFleetTurn = (id, delayMs) => cron.reenqueueJob(id, delayMs);
 // identity. Same attribution the report lane uses; a persona holding no post,
 // or several (ambiguous), yields null so the turn runs unchanged. Cluster
 // posts are out of scope — the fan-out picks the member after this seam runs.
-ctx.resolveFleetIdentity = (presetId, { turn, turnToken = null } = {}) =>
-  fleetIdentityFor(getFleetDatabase(), presetId, { rosterPresetId, turn, turnToken });
+ctx.resolveFleetIdentity = (presetId, { turn } = {}) => fleetIdentityFor(getFleetDatabase(), presetId, { rosterPresetId, turn });
 
 // Direct member identity for a preset, off the RUNNING task record
 // (trim-mcp-injection-per-post 2.2). A cron fire carries `sourceTag`
@@ -1617,11 +1465,8 @@ ctx.fleetTurnLedger = createFleetTurnLedger({
   // Interrupted-beat catch-up (add-rollout-gap-durability): a cron run the
   // pod roll killed consumed its cadence beat — the decision (same tolerance
   // rule as the boot downtime pass, same engine fire path) lives in one place
-  // on the cron module. `runId` rides along because this fires BEFORE the
-  // engine has loaded: the decision is parked and drained after initCron
-  // (see cron.drainPendingMakeups — without it the verdict is always
-  // `no-task` and the sweep has already closed the header).
-  onInterruptedRun: ({ fleetId, memberId, runId }) => cron.makeUpInterruptedBeat({ fleetId, memberId, runId }),
+  // on the cron module.
+  onInterruptedRun: ({ fleetId, memberId }) => cron.makeUpInterruptedBeat({ fleetId, memberId }),
 });
 
 // Fleet working memory (add-zhiyu-team-memory 刀A): turn facts captured as
@@ -1764,24 +1609,9 @@ ctx.recordFleetTurnEvent = (job, outcome, meta) => {
     // member id to stash under (see takeReportRejection), and without this the
     // 2026-11-10 bet-post refusals stayed invisible.
     const reportRejection = ctx.takeReportRejection?.(memberId, job?.preset ?? null) ?? null;
-    // 回合的上下文占用（rotate-cron-session-on-context-pressure 1.1）：每请求 prompt
-    // 高水位对窗口的占比（高水位缺席才退回 usage 之和，`basis` 会写明用的是哪个），
-    // 以及轮换闸在同一组数字上的裁决。落进**回合事件**的 `detail`，于是「按岗位看
-    // 当前会话占比」不必另建一张表——`GET /:id/members/:mid/turns` 与新加的
-    // `GET /:id/context-pressure` 读的都是这一份。与 task history 行的 `contextUsage`
-    // 由**同一个函数**（`engine.sessionPressure`）算出，两处读数因此永远对得上；
-    // 什么都没报的回合不写（诚实缺席，不补 0）。
-    // 分母与 task history 行**同一个来源**（运行时上报的窗口，缺了才退回常量）：
-    // 两处各解一次就会出现「读面按 1M 报、历史行按 128k 报」这种无人能判的分歧。
-    const reportedWindow = engine.reportedContextWindow?.(outcome) ?? null;
-    const contextUsage = engine.sessionPressure?.(outcome?.usage, {
-      promptTokens: engine.promptHighWater?.(outcome) ?? null,
-      ...(reportedWindow != null ? { window: reportedWindow } : {}),
-    }) ?? null;
     const detailFacts = {
       ...(attributionFact ? { attribution: attributionFact } : {}),
       ...(reportRejection ? { reportRejected: reportRejection } : {}),
-      ...(contextUsage ? { contextUsage } : {}),
     };
     const shapedOutcome = Object.keys(detailFacts).length
       ? {
@@ -1804,7 +1634,7 @@ ctx.recordFleetTurnEvent = (job, outcome, meta) => {
 // guards; optional-chained there, so its absence degrades to nothing.
 ctx.triggerFleetEventWake = (botId, meta) => {
   try {
-    return triggerFleetEventWake({ db: getFleetDatabase(), engine, roster: rosterPresetId, resolveTarget: resolveFleetTarget }, botId, meta);
+    return triggerFleetEventWake({ db: getFleetDatabase(), engine, roster: rosterPresetId }, botId, meta);
   } catch (e) {
     console.warn(`[fleets] event wake failed for bot ${botId}: ${e?.message || e}`);
     return [];
@@ -1828,10 +1658,6 @@ ctx.triggerFleetHandoffs = async (job, out, ledgerTurn = null) => {
       out,
       ledgerTurn,
       rosterPresetId,
-      // fix-handoff-to-dead-post: the same resolver the dispatch guard uses.
-      // Injected here (rather than imported by the seam) so server/fleet-handoffs.js
-      // keeps its one-way dependency and cannot form an import cycle with routes.
-      resolveTarget: resolveFleetTarget,
       chainFor: (edgeKind) => ctx.fleetTurnLedger?.chainFor?.(ledgerTurn, edgeKind) ?? null,
     });
   } catch (e) {
@@ -1979,83 +1805,6 @@ await Promise.all([
 // subscribers) — finished manual fan-outs inject the summary turn back into
 // the initiating session; rearm covers groups a restart left pending.
 attachDelegationAggregator(ctx).rearm();
-// ── Boot reconcile (fix-fleet-boot-reconcile) ────────────────────────────────
-// Fleet posts materialize their cron task only through two paths: a write to
-// the fleet (create/edit/archive member) and the catalog onChange hook. A
-// process restart runs neither, so a post created while the platform was down
-// — or created out-of-band — keeps its cadence row and never gets a task: a
-// completely silent dead post (read face normal, panel shows a rhythm, zero
-// rounds forever). Live 2026-11-13: a freshly created deputy post read back
-// perfectly and would never have fired.
-//
-// One converge pass at boot closes that hole. reconcileFleet is idempotent
-// (no-op pass on unchanged state) and never re-materializes an archived fleet,
-// so this is the same work the catalog hook already does — just also at boot.
-// Runs after `Promise.all` (the engine is initialized inside it) and is
-// fire-and-forget: a self-heal must never delay or break boot.
-{
-  void bootReconcileFleets({
-    db: getFleetDatabase(),
-    cronApi: cron,
-    // One catalog snapshot for the whole pass — resolving per member re-merges
-    // it each time (~30ms × members) and blocks the event loop during boot.
-    resolveTarget: (member) => resolveFleetTarget(member, catalog.mergedView()),
-    rosterPresetId,
-    isEngineReady: () => cron.isEngineInitialized(),
-  }).catch((e) => console.warn(`[fleets] boot reconcile failed: ${e?.message || e}`));
-}
-
-// ── Interruption turn events (fix-interrupted-turn-event-on-restart) ─────────
-// 载入时 `running → interrupted` 的执行整条路径不经过 settle()，回合表里一行都
-// 没有——规格（agent-fleet-core「回合结果事件」）说 interrupted 是四值之一且算
-// 真实回合，而实现只在「跑完」时落行。2026-11-15 实测：877 个作业里 103 个处于
-// 该状态（102 个未暂停），日频岗位一次重启丢一整天，且所有以回合表为数据的判据
-// 都看不见。这里在载入后补一条：只认带 `interruptedAt`（载入留痕）且未记过的
-// 记录 → 走既有 `recordFleetTurnEvent` 缝（归属、shaping、表结构全复用）→ 打
-// 「已记录」标记并落盘。幂等：同一条记录只落一次。写失败不阻断启动、不打标记
-// ——下次重启重试（同 cron-runner 三处降级）。无舰队归属的普通定时任务由
-// recordFleetTurnEvent 自己返回 null（规格：非舰队回合不产事件）。
-{
-  const swept = cron.sweepInterruptedTurnEvents({
-    recordEvent: (job, outcome, meta) => ctx.recordFleetTurnEvent?.(job, outcome, meta) ?? null,
-    markRecorded: (id) => engine.markInterruptionRecorded(id),
-    // 与槽位认领路径（worker-slots）对账：同一轮它可能已落过一行 interrupted，
-    // 有则跳过不双记（规格：不重复记账）。查不到/报错按「没有」处理——宁可
-    // 罕见重复，不可静默缺口。
-    hasEvent: (job, startedAt) => {
-      const memberId = job?.sourceTag?.memberId;
-      if (!memberId) return false;
-      try {
-        return getFleetDatabase().hasInterruptedTurnNear?.(memberId, startedAt) ?? false;
-      } catch (e) {
-        console.warn(`[cron] interrupted turn event dedupe check failed for ${job?.id}: ${e?.message || e}`);
-        return false;
-      }
-    },
-    now: Date.now(),
-  });
-  // 标记（含历史记录补盖的 interruptedAt）在「全部被对账跳过」时也要落盘，
-  // 否则每次重启都重跑一遍对账查询。
-  if (swept.recorded || swept.skippedExisting) {
-    console.log(`[cron] recorded ${swept.recorded} interrupted execution turn event(s) at boot`
-      + (swept.legacy ? ` (${swept.legacy} legacy backfilled)` : "")
-      + (swept.skippedExisting ? `, skipped ${swept.skippedExisting} already-rowed` : ""));
-    void cron.persistInterruptionMarkers();
-  }
-  if (swept.failed) console.warn(`[cron] ${swept.failed} interrupted turn event(s) failed to record — will retry at next restart`);
-}
-// 补跑裁决的第二步（add-rollout-gap-durability）：账本清算在 initCron 之前就跑，
-// 那时任务表还空着，所有打断都被判成 `no-task` 并且 header 已被关掉 ⇒ 每小时那轮
-// 再也见不到它们，补跑这条路径一辈子没生效过（2026-11-15 实读日志确认）。现在未载入
-// 的请求按 runId 挂起，这里（initCron 已 resolve）统一裁决并逐档报数。
-{
-  const drained = cron.drainPendingMakeups?.() ?? {};
-  const made = drained.makeup ?? 0;
-  if (made) console.log(`[cron] ${made} interrupted beat(s) → catch-up enqueued at boot`);
-  const other = (drained["no-task"] ?? 0) + (drained["outside-tolerance"] ?? 0)
-    + (drained["kill-switch"] ?? 0) + (drained["superseded"] ?? 0);
-  if (other) console.warn(`[cron] ${other} interrupted beat(s) not made up at boot (${drained["no-task"] ?? 0} no-task / ${drained["outside-tolerance"] ?? 0} outside-tolerance / ${drained["superseded"] ?? 0} superseded by the next slot / ${drained["kill-switch"] ?? 0} kill-switch)`);
-}
 // ── Knowledge profile + document digest providers (add-member-knowledge-
 // profile) ────────────────────────────────────────────────────────────────────
 // The member's EFFECTIVE profile = cell default (cell_settings) ⊕ fleet
@@ -2115,26 +1864,17 @@ attachDelegationAggregator(ctx).rearm();
     memberPatchCache = new Map();
   };
   ctx.composeMemberMcpPatch = async (personaPreset) => {
-    if (!personaPreset) return null;
-    // The cron path already KNOWS the member: `sourceTag` carries
-    // { fleetId, memberId } straight off the task record. Preferring it over
-    // the preset→member scan matters because that scan returns null whenever
-    // attribution is not a unique "preset" match — which is why this whole
-    // branch (and therefore per-post MCP trimming) never ran for fleet cron
-    // fires. Falls back to the scan for the chat lane, where no task exists.
-    //
-    // Identity is resolved BEFORE the cache lookup (fleet-scoped-bench-
-    // credentials D3): the cache key must include the fleet, because the same
-    // persona name can be on duty in two fleets and a persona-keyed cache would
-    // hand the second fleet the first fleet's composed patch — including its
-    // bench credential. A stale entry would survive a fleet change the same way.
-    const taskIdentity = ctx.memberIdentityForPreset?.(personaPreset) ?? null;
-    const identity = taskIdentity ?? ctx.resolveFleetIdentity?.(personaPreset) ?? null;
-    const fleetScopedId = String(identity?.fleetId ?? "").trim();
-    const cacheKey = fleetScopedId ? `${personaPreset}@${fleetScopedId}` : personaPreset;
-    if (memberPatchCache.has(cacheKey)) return memberPatchCache.get(cacheKey) ?? null;
+    if (!personaPreset || memberPatchCache.has(personaPreset)) return memberPatchCache.get(personaPreset) ?? null;
     let out = null;
     try {
+      // The cron path already KNOWS the member: `sourceTag` carries
+      // { fleetId, memberId } straight off the task record. Preferring it over
+      // the preset→member scan matters because that scan returns null whenever
+      // attribution is not a unique "preset" match — which is why this whole
+      // branch (and therefore per-post MCP trimming) never ran for fleet cron
+      // fires. Falls back to the scan for the chat lane, where no task exists.
+      const taskIdentity = ctx.memberIdentityForPreset?.(personaPreset) ?? null;
+      const identity = taskIdentity ?? ctx.resolveFleetIdentity?.(personaPreset) ?? null;
       if (identity?.fleetId && identity?.memberId) {
         const cfg = cellMemoryConfig(process.env);
         const owner = ctx.runtimeOwnerEmail ?? null;
@@ -2144,24 +1884,6 @@ attachDelegationAggregator(ctx).rearm();
           const token = memOn ? await memberTokenFor(cfg, { packId: identity.fleetId, memberId: identity.memberId, ownerEmail: owner }) : null;
           const collections = (kp?.collections ?? []).map((r) => r.slice("library:".length));
           const { writeMemberMcpPatch, faceForPresetFromPacks } = await import("./dsh-profile.js");
-          // Fleet-scoped bench credential (fleet-scoped-bench-credentials D3).
-          // `undefined` here would make the writer resolve it again from the same
-          // identity; resolving once here keeps the failure visible in this log
-          // line (an unreadable store must not silently become "no tool").
-          let benchCredential = null;
-          if (fleetScopedId) {
-            try {
-              const fc = await import("./lib/fleet-credentials.js");
-              const resolved = await fc.resolveFleetBenchCredential(fleetScopedId);
-              benchCredential = resolved.credential;
-              if (!benchCredential && resolved.status !== "no_row") {
-                console.warn(`[member-patch] bench credential unavailable for ${fleetScopedId}: ${resolved.status}`);
-              }
-            } catch (e) {
-              console.warn(`[member-patch] bench credential resolution failed for ${fleetScopedId}: ${e?.message || e}`);
-              benchCredential = null;
-            }
-          }
           // Per-post server trimming (trim-mcp-injection-per-post 2.2): resolve
           // the preset's declared MCP face from the installed packs and hand it
           // in. Without this the writer's safety valve keeps all 34 servers —
@@ -2186,15 +1908,6 @@ attachDelegationAggregator(ctx).rearm();
             userGroups: null,
             agentPreset: personaPreset,
             faceForPreset,
-            // 岗位身份写进这个 worker 的私有 patch（fix-report-attribution-concurrency 2.1）：
-            // 报数归属需要一个**服务端写入**的坐标——并发（双 worker）时按全局 preset 猜
-            // 会把报数记到别人的岗位上（2026-11-12 生产）。identity 在这里已经算好
-            // （taskIdentity 优先：sourceTag 是服务端自己写进任务记录的）。
-            fleetIdentity: identity,
-            // Fleet-scoped bench credential (fleet-scoped-bench-credentials D3):
-            // resolved here because this is where the fleet is known; the member
-            // writer stamps or drops, and never falls back to the shared value.
-            benchCredential,
           });
         }
       }
@@ -2202,7 +1915,7 @@ attachDelegationAggregator(ctx).rearm();
       console.warn(`[member-patch] compose failed for ${personaPreset} (fail-open): ${e?.message || e}`);
       out = null;
     }
-    memberPatchCache.set(cacheKey, out);
+    memberPatchCache.set(personaPreset, out);
     return out;
   };
 }

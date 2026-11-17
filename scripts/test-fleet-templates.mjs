@@ -497,16 +497,9 @@ const SEED_ORCHESTRATION_NARRATIVE = {
   "invest-trading-fleet.seed.json": { trigger: 4, handoff: 2, dispatch: 1 },
   "service-desk-fleet.seed.json": { trigger: 1, event: 1 }, // inbound bot wake
   "product-intro-fleet.seed.json": { dispatch: 5 }, // receptionist star: guide→5 line experts (add-product-intro-team)
-  // add-personal-staff-fleet: 幕僚长分诊到三个执行岗（评审/侦查/书记）。审计官**不在**
-  // 任何边上——它不进工作图（auditor_not_orchestratable）：盯拍板队列里的判断，
-  // 裁决经 auditor_submit_verdict 回到主人，不靠编导边驱动。
-  //
-  // 该种子的表目要随种子一起落地，所以这里先不写：
-  // `personal-staff-fleet.seed.json`（连同 openspec/changes/add-personal-staff-fleet/）
-  // 目前只存在于 fix/fleet-attribution-admission 那条线上、尚未进本分支。
-  // 提前把表目写进来会让「表 == 盘上种子」这条断言对本分支永远红——而这句红话
-  // （"every official fleet seed has a narrative entry"）指向的是本分支根本没有的文件。
-  // 等那条线并进来时把这一行恢复即可：{ dispatch: 3 }（幕僚长→评审/侦查/书记）。
+  // add-team-building-first-run: 架构师分诊到三条造物通道（模板/专家/分身）。
+  // 四岗都是被动岗（无 cadence）：建队是被叫醒的动作，不是定时动作。
+  "team-builder-fleet.seed.json": { dispatch: 3 },
 };
 
 test("official seed library: every manifest passes the fleet-section gate", async () => {
@@ -937,14 +930,10 @@ test("template: a member may target an auditor (round-trips through export)", as
     ],
     members: [
       { ref: "chief", title: "幕僚长", parentRef: null,
-        // biome-ignore lint/suspicious/noTemplateCurlyInString: the template's own ${...} placeholder — mint substitutes it, JS never does
         target: { kind: "existing-persona", id: "${chiefPersona}" },
-        // biome-ignore lint/suspicious/noTemplateCurlyInString: the template's own ${...} placeholder — mint substitutes it, JS never does
         cadence: { cron: "${chiefCron}", tz: "Asia/Shanghai", promptTemplate: "分诊" } },
       { ref: "auditor", title: "审计官", parentRef: "chief",
-        // biome-ignore lint/suspicious/noTemplateCurlyInString: the template's own ${...} placeholder — mint substitutes it, JS never does
         target: { kind: "auditor", id: "${auditorPersona}" },
-        // biome-ignore lint/suspicious/noTemplateCurlyInString: the template's own ${...} placeholder — mint substitutes it, JS never does
         cadence: { cron: "${auditorCron}", tz: "Asia/Shanghai", promptTemplate: "复核" } },
     ],
   };

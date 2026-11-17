@@ -65,7 +65,7 @@
     },
     "knowledge": "ライブラリ",
     "resources": "成果",
-    "agents": "エージェントマーケット",
+    "agents": "マテリアル",
     "bots": "ボット",
     "trace": "トレース",
     "openMenu": "ナビゲーションメニューを開く",
@@ -226,12 +226,7 @@
     "modelFallbackToast": "既定モデル {{from}} が応答しないため {{to}} に切替えました",
     "localPresets": "ローカル推論サーバー：",
     "localAuthHint": "ローカルサーバーにキーは不要",
-    "keyNotNeeded": "ローカル推論サーバーに API キーは不要です。",
-    "discoveryAge": "最終プローブ",
-    "discoveryNever": "未プローブ",
-    "discoveryUnavailable": "利用不可",
-    "discoveryStale": "古い可能性",
-    "discoveryStaleHint": "プローブ結果は失効します：7 日以上前の状態は現在も使えることを意味しません"
+    "keyNotNeeded": "ローカル推論サーバーに API キーは不要です。"
   },
   "status": {
     "connected": "接続済み",
@@ -376,6 +371,39 @@
         "4": {
           "title": "成果を文書に",
           "text": "先ほどの結果を正式な文書にまとめ、成果に保存してください。"
+        }
+      },
+      "door": {
+        "title": "AI に仕事を任せたい？どんな形が欲しいか伝えてください",
+        "body": "定期的に動くチームか、必要なときに呼べるエキスパートか。どちらもここから始まります。",
+        "open": "始める",
+        "cancel": "閉じる",
+        "team": {
+          "title": "チームが欲しい",
+          "body": "常駐し、決まったリズムで動く",
+          "expertName": "チームアーキテクト"
+        },
+        "expert": {
+          "title": "エキスパートが欲しい",
+          "body": "会話ですぐ使える専任アシスタント",
+          "expertName": "パック作者"
+        },
+        "unsure": {
+          "title": "わからない",
+          "body": "まず二つ質問します"
+        },
+        "clarify": {
+          "intro": "一つだけ：これは一度きりの答えですか、それとも見張り続けるものですか？",
+          "keepRunning": "見張り続ける",
+          "keepRunningBody": "ならば定期的に動くチームへ",
+          "oneOff": "一度きりの答え",
+          "oneOffBody": "ならば会話で使うエキスパートへ"
+        },
+        "missing": "この配備には{{name}}がまだ入っていません。",
+        "gotoMarket": "エージェントマーケットで入れる",
+        "prefill": {
+          "team": "次の仕事を担当するチームを作ってください：",
+          "expert": "次の仕事を担当するエキスパートを作ってください："
         }
       }
     },
@@ -893,7 +921,8 @@
       "starterRole": {
         "preferred": "最初にこれ",
         "secondary": "次のデモ",
-        "advanced": "領域別の深掘り"
+        "advanced": "領域別の深掘り",
+        "builder": "作成"
       },
       "starterNote": "インストールはパックごとの明示的操作です——エージェント素材広場で名前を検索して購読し、実体化後、コックピットで確認してから点火します。"
     },
@@ -960,17 +989,7 @@
       "bind": "Bind",
       "unbind": "Unbind"
     },
-    "disabled": "無効",
-    "allowedSenders": "許可する送信者のみ",
-    "allowedSendersHint": "プラットフォーム側の送信者 ID（WeCom は userid、Telegram は username）を 1 行に 1 つ。空 = 制限なし。設定した場合、それ以外のメッセージはターンを開始せず返信もしません。",
-    "allowedSendersPlaceholder": "zhangsan\nlisi",
-    "allowedSendersRequiredForTools": "ツールは有効ですが許可リストが空のため、保存しても実行されません。先に送信者を 1 件以上追加してください。",
-    "toolsOffReason": {
-      "ceiling_off": "ツール無効：デプロイ全体の上限が有効になっていません",
-      "bot_switch_off": "ツール無効：このボットのスイッチが切れています",
-      "allowlist_empty": "ツール無効：送信者リストが空です"
-    },
-    "senderBlocked": "リスト外の送信者からのメッセージを {{count}} 件拒否しました（最終: {{when}}）"
+    "disabled": "無効"
   },
   "assistant": {
     "name": "{{brand}} アシスタント",
@@ -1283,70 +1302,7 @@
         "summaryUnmapped": "{{count}} 件が選択待ち",
         "browseCatalog": "アプリディレクトリを見る"
       },
-      "filterPlaceholder": "接続を絞り込む…",
-      "doors": {
-        "title": "この鍵は何本必要か",
-        "lead": "ブランド別ではなく扉別",
-        "goConnect": "接続する",
-        "refresh": "更新",
-        "missingCount": "{count} 件中 {missing} 件が未接続",
-        "allReady": "{count} 件すべて準備完了",
-        "footnote": "顧客キーは 1 本で複数のラインを賄い、顧客単位で課金されます。第三者資格情報は各社のもの。下のカードは廃止まで各自の手順を保ちます。",
-        "loadFailed": "資格情報の状態を読めません：{detail}",
-        "ownTrack": "ライン固有の資格情報：{track}",
-        "noOwnTrack": "固有のフォールバックなし",
-        "state": {
-          "connected": "接続済み",
-          "missing": "未接続",
-          "unknown": "読み取り不可",
-          "stale": "失効"
-        },
-        "unreadableManifests": "{{count}} 件のライン定義を読み取れませんでした。プラットフォームはそのラインが存在しないものとして扱います。マウントを確認してください。",
-        "customerKey": {
-          "title": "顧客キー",
-          "declared": "顧客キーを受け取ると宣言しているライン：{{lines}}",
-          "pending": "宣言済み・未適用",
-          "subtitle": "词元キー 1 本を顧客単位で課金し、それを使う各ラインで共有します。"
-        },
-        "memberAssertion": {
-          "title": "メンバー委任",
-          "subtitle": "短命な署名アサーションで、あなたの代わりにそのラインで作業します。ログイン状態は保持しません。",
-          "offSubtitle": "既定は無効：委任を受け入れるラインはまだありません。各ラインは自前の資格情報を使います。",
-          "empty": "委任を宣言したラインはまだありません。"
-        },
-        "thirdParty": {
-          "title": "第三者資格情報",
-          "subtitle": "他システム自身の資格情報：マーケットログイン、コネクタ、Chatwoot、検索。統合する筋合いのものではありません。"
-        },
-        "refName": {
-          "ciyuan-account": "词元アカウント",
-          "registry": "ツールマーケットのログイン",
-          "facet-market": "マーケット端末ペアリング",
-          "connector": "コネクタアカウント",
-          "connector-bindings": "コネクタの紐付け",
-          "chatwoot": "Chatwoot テナント",
-          "search": "ウェブ検索",
-          "paper-trading": "模擬取引",
-          "line-wire-customer": "柏讯ラインの資格情報",
-          "line-lex": "识律ラインの資格情報"
-        },
-        "refPurpose": {
-          "ciyuan-account": "モデルと萬星の運用ツール",
-          "registry": "マーケットのツールを導入",
-          "facet-market": "谦面マーケット MCP を有効化",
-          "connector": "ホスト型 SaaS 資格情報",
-          "connector-bindings": "導入済みパックごとの供給",
-          "chatwoot": "自社テナント",
-          "search": "個人の検索キー",
-          "paper-trading": "模擬取引ツールを解放",
-          "line-wire-customer": "柏讯ラインの操作",
-          "line-lex": "识律ラインの操作"
-        },
-        "lineName": {
-          "lex": "识律",
-          "wire-customer": "柏讯"
-        }
-      }
+      "filterPlaceholder": "接続を絞り込む…"
     },
     "lines": {
       "title": "ライン操作",
@@ -1414,12 +1370,7 @@
       "revokeHint": "ローカルの資格情報を削除しました。词元側のキーはまだ有効です。token.finddatatech.cloud で無効化できます。",
       "pasteInstead": "キーをお持ちですか？直接貼り付け",
       "probe": "プローブ",
-      "footnote": "401 で再接続が必要と表示され、再連携すると新しいキーが発行されます。連携アカウントは貼り付けたキーより優先されます。",
-      "pricing": "ピーク/オフピーク",
-      "pricingOffpeak": "現在オフピーク",
-      "pricingPeak": "現在ピーク",
-      "until": "まで",
-      "capacity": "実測スループット"
+      "footnote": "401 で再接続が必要と表示され、再連携すると新しいキーが発行されます。連携アカウントは貼り付けたキーより優先されます。"
     },
     "delegation": {
       "hint": "キューの一部をエージェントチームの常務に委任します。それ以外はあなたが処理します。高リスクのカテゴリは常にあなたが決裁します。",
@@ -2255,9 +2206,7 @@
         "empty_scope": "このバインディングは許可できる読み取り・書き込み範囲を宣言していません",
         "connector_not_configured": "このデプロイにはコネクタが接続されていません",
         "other": "想定外の失敗（{{code}}）"
-      },
-      "bindings": "接続が必要な外部システム",
-      "bindingsHint": "インストール後、設定 → 接続 →「インストール済みアプリのコネクタ要件」でアカウントを接続して承認します。「任意」のものは後回しで構いません"
+      }
     },
     "report": {
       "title": "「{{name}}」のインストール結果",
@@ -2280,16 +2229,7 @@
       "filesWithScripts": "補助ファイル {{count}} 件（スクリプト：{{scripts}}）",
       "nextHintCluster": "インストール完了。グループ全体でチャットへ——リード役が自動選択済みです。",
       "openChatCluster": "チャットを開いてグループを読み込む",
-      "bot": "ボット",
-      "connector": {
-        "title": "外部システム",
-        "ready": "必須項目は接続済み",
-        "readyOptional": "接続不要",
-        "pending": "{{count}} 件が未接続",
-        "needsGrant": "ワンクリック承認待ち",
-        "unknown": "状態未判定（インストールには影響しません）",
-        "hint": "「設定 → 接続 → インストール済みアプリのコネクタ要件」で接続または承認してください。未接続の間、それらのシステムを使う機能は未接続として扱われます。"
-      }
+      "bot": "ボット"
     },
     "mine": {
       "empty": "まだ購読していません。市場をのぞいてみましょう。",
@@ -2471,7 +2411,6 @@
       "compactRoles": "役割 {{n}}",
       "compactTools": "ツール {{n}}",
       "compactToolsZero": "ツールなし",
-      "compactExternalSystems": "外部システム {{n}}",
       "forkedFrom": "{{packId}} v{{version}} からフォーク"
     },
     "checklist": {
@@ -2643,7 +2582,8 @@
           "mcpServers": "ツール（MCP）",
           "skills": "スキル",
           "fleet": "チーム構造（fleet）"
-        }
+        },
+        "skillsNote": "AI 起草のスキルはまだ直接採用できません — 文書のスキル欄で編集してください。"
       },
       "library": {
         "search": "ドキュメント検索",
@@ -2710,40 +2650,6 @@
       "softLock": "この文書は別のウィンドウでも開かれています——保存は 409 競合通知で保護されます",
       "softLockDismiss": "了解"
     },
-    "post": {
-      "title": "ポスト設定",
-      "name": "ポスト名",
-      "parent": "上長ポスト",
-      "noParent": "なし（最上位）",
-      "cadence": "実行間隔",
-      "cadenceNone": "受動（定時なし）",
-      "cadenceHourly": "毎時",
-      "cadenceDaily": "毎日",
-      "cadenceCustom": "カスタム cron",
-      "tzPlaceholder": "タイムゾーン（空欄はプラットフォーム既定）",
-      "promptPlaceholder": "毎回このポストが行うこと（その回の完全な入力）",
-      "kpiSlots": "KPI スロット",
-      "slotKey": "キー",
-      "slotLabel": "ラベル",
-      "slotUnit": "単位",
-      "addSlot": "スロット追加",
-      "save": "ポストを保存",
-      "remove": "ポストを削除",
-      "add": "ポスト追加",
-      "untitled": "新しいポスト",
-      "titleRequired": "ポスト名は必須です",
-      "cadenceInvalid": "カスタム cron は空にできません",
-      "promptRequired": "スケジュールされたポストには毎回の指示が必要です（実行間隔のプロンプトは空にできません）"
-    },
-    "acceptance": {
-      "title": "受け入れ判定",
-      "id": "ID",
-      "anyPost": "すべてのポスト",
-      "expect": "しきい値（数値）",
-      "rubric": "判定基準の原文（判定モデルがこれを読む）",
-      "add": "判定を追加",
-      "overCap": "モデル判定が {{n}} 件、上限 {{cap}} 件を超えています——1 件ごとにモデル呼び出し"
-    },
     "errors": {
       "name_too_long": "名前は空でなく 80 文字以内（全角は 2 文字分）",
       "description_too_long": "説明は 2000 文字以内のテキストにしてください",
@@ -2793,7 +2699,6 @@
       "fleet_member_needs_target": "メンバーには target が必要です",
       "fleet_target_kind_invalid": "target.kind が許可されていません",
       "fleet_tool_target_shape": "ツール型 target は server::tool 形式にしてください",
-      "fleet_preset_unresolved": "ポストが指すエージェントがこのパックに存在しません——メンバーの presetId は本文書で宣言されたエージェントに一致する必要があります。一致しない場合、インストール後にそのポストは人設なしで静かに立ちます",
       "handoff_cycle": "メンバーの親子関係が循環しています",
       "handoff_unknown_parent": "メンバーの親が存在しません"
     }
@@ -2889,29 +2794,6 @@
     "cancelled": "質問をキャンセルしました",
     "customAnswer": "自由回答"
   },
-  "inputRequest": {
-    "title": "入力が必要です",
-    "waitingHint": "送信後に会話が続きます",
-    "submit": "送信",
-    "cancel": "リクエストを取消",
-    "answered": "送信済み",
-    "cancelled": "取消済み",
-    "expired": "期限切れ（無応答）",
-    "escalated": "エスカレーション済み",
-    "expiresIn": "残り {{minutes}} 分",
-    "fillRequired": "次を入力してください：{{fields}}",
-    "filePlaceholder": "リソース参照またはリンク",
-    "yes": "はい",
-    "no": "いいえ",
-    "pending": "入力待ち（リクエスト一覧から回答できます）"
-  },
-  "inputInbox": {
-    "title": "記入待ち",
-    "count": "{{count}} 件",
-    "empty": "記入待ちはありません",
-    "refresh": "更新",
-    "error": "読み込み失敗：{{message}}"
-  },
   "auth": {
     "login": "ログイン",
     "logout": "ログアウト"
@@ -2964,7 +2846,10 @@
         "installed": "インストール済み — Runner クラスターのコンソールを開こう",
         "failed": "インストールに失敗 — Runner クラスターのコンソールから再試行"
       }
-    }
+    },
+    "buildPathIntro": "何か作りたい？",
+    "buildPathCta": "チームが欲しい",
+    "doneExpertSubstituted": "この配備には {{requested}} がないため、内蔵アシスタント {{selected}} を使用します。"
   },
   "mcp": {
     "narrative": {
@@ -3312,23 +3197,6 @@
     }
   },
   "fleets": {
-    "credentialPack": {
-      "title": "認証情報",
-      "needFills": "あと {{count}} 件入力",
-      "ready": "準備完了",
-      "connect": "接続する",
-      "doorCustomerKey": "ドア K · 顧客キー",
-      "doorMemberAssertion": "ドア A · 本人として実行",
-      "doorThirdParty": "サードパーティ",
-      "doorUnclassified": "未分類",
-      "reasonFallback": "先に接続が必要",
-      "unknown": "{{count}} 件のサービスがレジストリに見つからず判定できません",
-      "noCredential": "{{count}} 件のサービスは認証情報が不要",
-      "missingPacks": "{{count}} 件のパックがこの端末にありません",
-      "unreadable": "読み取り不可",
-      "loadFailed": "認証情報プランを読めません：{{message}}",
-      "loading": "このチームに必要な認証情報を計算しています…"
-    },
     "title": "エージェントチーム",
     "create": "エージェントチームを作成",
     "empty": "エージェントチームがありません。右上から作成してください",
@@ -3349,11 +3217,7 @@
       "archive": "アーカイブ",
       "dissolve": "解散",
       "confirmArchive": "アーカイブすると全リズムが停止し書き込みは凍結されます。履歴は残ります。続けますか？",
-      "confirmDissolve": "解散すると実体化タスクを全削除します（履歴行は残ります）。続けますか？",
-      "export": "テンプレート書き出し",
-      "exportOk": "テンプレートをダウンロードしました",
-      "exportFailed": "書き出しに失敗",
-      "promote": "ドキュメントへ昇格"
+      "confirmDissolve": "解散すると実体化タスクを全削除します（履歴行は残ります）。続けますか？"
     },
     "tree": {
       "empty": "ポストがありません。編成を始めましょう",
@@ -3736,17 +3600,7 @@
       "title": "マイエージェントチーム",
       "turnsLine": "{{turns}} ターン·{{runs}} 実行"
     },
-    "sourceBlueprint": "元ブループリント",
-    "promote": {
-      "title": "「{{name}}」をエージェントドキュメントへ昇格",
-      "body": "チームの現在の構成状態を供給ドメインのエージェントドキュメント草案に fork します（草案は Studio で編集）。",
-      "forked": "引き継ぐ：プリセット / 設定 / スキル",
-      "notForked": "引き継がない：記憶 / セッション履歴",
-      "action": "昇格",
-      "ok": "草案を作成しました",
-      "notConfigured": "この配備では供給ドメインの昇格チャネルが未設定です——草案は作成されませんでした",
-      "noOrigin": "このチームにはテンプレート由来がないため、昇格できる構成状態がありません"
-    }
+    "sourceBlueprint": "元ブループリント"
   },
   "facetCurate": {
     "title": "コンテンツ運用",
@@ -3995,34 +3849,6 @@
       "preview": "召喚可能を確認",
       "summon": "一括召喚",
       "cockpitOnly": "{title}：サービス面なし——コックピットで確認/行動"
-    },
-    "meeting": {
-      "titleLabel": "会議",
-      "titlePlaceholder": "会議名（任意）",
-      "open": "会議を開始",
-      "join": "参加",
-      "end": "終了",
-      "ended": "会議は終了しました",
-      "participants": "参加者 {{count}} 名",
-      "delivered": "{{count}} 件を配信済み",
-      "awaiting": "{{count}} 件が確認待ち",
-      "orderArrival": "到着順（厳密な時系列ではありません）",
-      "streamJoined": "収録中",
-      "streamFinished": "終了",
-      "streamAbandoned": "破棄済み",
-      "joined": "参加済み（あなたの系統）",
-      "running": "進行中（{{by}} が開始）",
-      "recordMine": "自分の音声を録音",
-      "recordMineBound": "紐付け済み・録音を続ける",
-      "boundMine": "この会議に紐付けました",
-      "bindFailed": "録音は開始しましたが、この音声を会議に紐付けできませんでした（誰にも配信されません）",
-      "sendTitle": "この会議に送る",
-      "sendBody": "この録音を会議ルームに送りますか？",
-      "send": "送る",
-      "sendLater": "今はしない",
-      "sendSkipped": "録音は保持しました。ルームには送っていません",
-      "sent": "この会議に送りました",
-      "sendFailed": "会議ルームに送れませんでした。web から手動で送れます"
     }
   },
   "plugins": {
@@ -4082,12 +3908,6 @@
       },
       "unset": "未設定",
       "notExecuted": "未実行"
-    },
-    "declaration": {
-      "title": "pack の宣言（何を求めているか）",
-      "degraded": "この pack のマニフェストを読めませんでした",
-      "hint": "下のポリシー表とは別物です。こちらは pack が何を求めているか、表は実際に保存されている内容を示します。「未実行」＝宣言はあるが、このバージョンで実行するコードがない状態です。",
-      "unexecutedList": "宣言済みだが実行主体なし：{{keys}}"
     }
   },
   "blueprints": {
@@ -4475,7 +4295,7 @@
     "market": {
       "subtitle": "能力の取得と管理：エージェント・ツール・スキル・プラグイン",
       "openStudio": "作成スタジオを開く",
-      "installed": "このマシンのインストール済みエージェント"
+      "installed": "このマシンのインストール済みパック"
     }
   },
   "hub": {
@@ -4529,12 +4349,6 @@
         "enabled": "有効",
         "unsupplied": "未供給"
       },
-      "evidence": {
-        "complete": "審査済み",
-        "stale": "再審査待ち",
-        "missing": "未審査",
-        "until": "{{date}} まで審査有効"
-      },
       "request": "供給を申請",
       "requested": "供給を申請しました：{{name}}",
       "requestPending": "申請済み・次回供給待ち",
@@ -4546,8 +4360,30 @@
     },
     "agents": {
       "unavailableTitle": "この配備ではエージェント市場が無効です",
-      "unavailableBody": "市場が接続されていません。導入済みのエージェントは「マイ」にあり、そのまま利用できます。"
+      "unavailableBody": "市場が接続されていません。導入済みのパックは「マイ」にあり、そのまま利用できます。"
     }
+  },
+  "inputInbox": {
+    "title": "記入待ち",
+    "count": "{{count}} 件",
+    "empty": "記入待ちはありません",
+    "refresh": "更新",
+    "error": "読み込み失敗：{{message}}"
+  },
+  "inputRequest": {
+    "title": "入力が必要です",
+    "waitingHint": "送信後に会話が続きます",
+    "submit": "送信",
+    "cancel": "リクエストを取消",
+    "answered": "送信済み",
+    "cancelled": "取消済み",
+    "expired": "期限切れ（無応答）",
+    "escalated": "エスカレーション済み",
+    "expiresIn": "残り {{minutes}} 分",
+    "fillRequired": "次を入力してください：{{fields}}",
+    "filePlaceholder": "リソース参照またはリンク",
+    "yes": "はい",
+    "no": "いいえ"
   },
   "teamDirectory": {
     "title": "チームディレクトリ",
@@ -4751,7 +4587,7 @@
     "export": "プレーンテキストを書き出す",
     "segmentsTitle": "セグメント",
     "roomLabel": "送信先ルーム ID",
-    "roomPlaceholder": "セッション ID、または zy_ で始まる智語ルーム ID",
+    "roomPlaceholder": "智語ルームのセッション ID",
     "toRoom": "ルームへ送信",
     "roomNeedId": "先にルーム ID を入力してください。",
     "roomConfirmTitle": "この会議メモをルームへ送信しますか？",
@@ -4804,8 +4640,7 @@
       "forbidden": "このルームへの権限がありません。",
       "bad_text": "訂正テキストが無効です。",
       "bad_session": "ルーム ID が無効です。",
-      "chat_history_unavailable": "会話履歴を利用できません。",
-      "unsupported_audio_container": "このブラウザが録音した形式は音声サービスで受け付けられません（完全な WAV / MP3 / M4A のみ）。音声ファイルをアップロードするか、新しいブラウザをご利用ください。"
+      "chat_history_unavailable": "会話履歴を利用できません。"
     }
   },
   "speakerAttribution": {

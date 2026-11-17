@@ -124,11 +124,15 @@ export function HelpDialog({ open, onOpenChange }: Props) {
             <section className="flex flex-col gap-2" data-testid="help-starter-teams">
               <h3 className="text-sm font-medium text-foreground">{t("help.start.starterTitle")}</h3>
               <ul className="flex flex-col gap-1.5">
-                {STARTER_TEAMS.map((team: { packId: string; name: string; role: "preferred" | "secondary" | "advanced"; oneLine: string }) => (
+                {STARTER_TEAMS.map((team: { packId: string; name: string; role: "preferred" | "secondary" | "advanced" | "builder"; oneLine: string }) => (
                   <li key={team.packId} className="flex items-start gap-2 text-xs" data-testid={`help-starter-${team.role}`}>
                     <span
                       className={`mt-px shrink-0 rounded-full px-2 py-0.5 text-[10px] ${
-                        team.role === "preferred" ? "bg-primary/15 font-medium text-primary" : "bg-muted text-muted-foreground"
+                        team.role === "builder"
+                          ? "border border-primary/40 bg-background font-medium text-primary"
+                          : team.role === "preferred"
+                            ? "bg-primary/15 font-medium text-primary"
+                            : "bg-muted text-muted-foreground"
                       }`}
                     >
                       {t(`help.start.starterRole.${team.role}`)}

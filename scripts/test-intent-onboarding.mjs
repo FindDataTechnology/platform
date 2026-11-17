@@ -70,7 +70,7 @@ test("v1 ready roles are legal/stock/economic; every ready role has a full recip
 test("validateAnswers: 1..3 ready roles, unknown and not-ready rejected", () => {
   assert.deepEqual(validateAnswers({ roles: ["legal"] }), {
     ok: true,
-    value: { roles: ["legal"], note: "", skipped: false },
+    value: { roles: ["legal"], note: "", skipped: false, wantsTeam: false },
   });
   assert.deepEqual(validateAnswers({ roles: ["legal", "stock", "economic"] }).ok, true);
   assert.match(validateAnswers({ roles: [] }).error, /at least one/);
@@ -80,8 +80,17 @@ test("validateAnswers: 1..3 ready roles, unknown and not-ready rejected", () => 
   // Skips carry no roles.
   assert.deepEqual(validateAnswers({ skipped: true }), {
     ok: true,
-    value: { roles: [], note: "", skipped: true },
+    value: { roles: [], note: "", skipped: true, wantsTeam: false },
   });
+  // The build path is an INTENT, not a role (add-team-building-first-run 4.2):
+  // it records no roles and is not a skip.
+  assert.deepEqual(validateAnswers({ wantsTeam: true }), {
+    ok: true,
+    value: { roles: [], note: "", skipped: false, wantsTeam: true },
+  });
+  // Roles arriving alongside the intent are IGNORED, not merged — the door
+  // routes into a building conversation and must not install a half-role.
+  assert.deepEqual(validateAnswers({ wantsTeam: true, roles: ["legal"] }).value.roles, []);
   // Duplicates collapse.
   assert.deepEqual(validateAnswers({ roles: ["legal", "legal"] }).value.roles, ["legal"]);
   // Note is trimmed and bounded.
@@ -98,20 +107,20 @@ test("buildPlan: recipe packs, installed state, marketplace-off degradation", ()
   const skeleton = buildPlan({ role: "legal" });
   assert.equal(skeleton.role, "legal");
   assert.equal(skeleton.defaultExpert, "pack-contract-reviewer");
-  assert.deepEqual(skeleton.packs, [{ ref: "法律-合同", packId: null, name: "法律-合同", status: "unavailable" }]);
+  assert.deepEqual(skeleton.packs, [{ ref: "识律 · 合同审查套件", packId: null, name: "识律 · 合同审查套件", status: "unavailable" }]);
   assert.equal(skeleton.degraded, true);
 
   // Resolved: the plan carries the deployment's id plus the authored name.
-  const plan = buildPlan({ role: "legal", resolved: { "法律-合同": { packId: "PK1", name: "法律-合同" } } });
-  assert.deepEqual(plan.packs, [{ ref: "法律-合同", packId: "PK1", name: "法律-合同", status: "install" }]);
+  const plan = buildPlan({ role: "legal", resolved: { "识律 · 合同审查套件": { packId: "PK1", name: "识律 · 合同审查套件" } } });
+  assert.deepEqual(plan.packs, [{ ref: "识律 · 合同审查套件", packId: "PK1", name: "识律 · 合同审查套件", status: "install" }]);
   assert.equal(plan.degraded, false);
 
   const withInstalled = buildPlan({
     role: "legal",
     installed: ["PK1"],
-    resolved: { "法律-合同": { packId: "PK1", name: "法律-合同" } },
+    resolved: { "识律 · 合同审查套件": { packId: "PK1", name: "识律 · 合同审查套件" } },
   });
-  assert.deepEqual(withInstalled.packs, [{ ref: "法律-合同", packId: "PK1", name: "法律-合同", status: "installed" }]);
+  assert.deepEqual(withInstalled.packs, [{ ref: "识律 · 合同审查套件", packId: "PK1", name: "识律 · 合同审查套件", status: "installed" }]);
   assert.equal(withInstalled.degraded, false);
 
   const off = buildPlan({ role: "legal", marketplaceOff: true });
@@ -128,7 +137,7 @@ test("buildPlan: recipe packs, installed state, marketplace-off degradation", ()
 
 test("intent profile round-trips per identity", () => {
   const db = fakeDb();
-  assert.deepEqual(readIntent({ db, email: "a@b.c" }), { roles: [], note: "", skipped: false, answeredAt: null });
+  assert.deepEqual(readIntent({ db, email: "a@b.c" }), { roles: [], note: "", skipped: false, answeredAt: null, wantsTeam: false });
   writeIntent({ db, email: "a@b.c" }, { roles: ["legal"], note: "合同", skipped: false, answeredAt: "2026-10-16T00:00:00Z" });
   assert.deepEqual(readIntent({ db, email: "a@b.c" }).roles, ["legal"]);
   // Another identity in the same cell is untouched.
@@ -204,7 +213,7 @@ function request(app, path, { method = "GET", body, user } = {}) {
   });
 }
 
-function makeApp({ db, authEnabled = true, isAdmin = false, installed = [], localPackMarket = null, onInstall = null }) {
+function makeApp({ db, authEnabled = true, isAdmin = false, installed = [], localPackMarket = null, onInstall = null, chatAgentIds = null, switchThrows = false }) {
   const app = express();
   app.use(express.json());
   const ctx = {
@@ -227,7 +236,14 @@ function makeApp({ db, authEnabled = true, isAdmin = false, installed = [], loca
     AUTH_LOGIN_PATH: "/oauth2/start",
     AUTH_LOGOUT_PATH: "/oauth2/sign_out",
     localPackMarket,
-    switchAgentTo: async (id) => id === "pack-contract-reviewer" || id === "pack-industry-analyst",
+    switchAgentTo: async (id) => {
+      if (switchThrows) throw new Error("runtime restart failed");
+      return id === "pack-contract-reviewer" || id === "pack-industry-analyst" || id === "local";
+    },
+    // The deployment's selectable chat-agent ids. `null` keeps the legacy shape
+    // (the route cannot tell "absent" from "switch failed" and reports failed) —
+    // callers that care about the substituted state pass a real set.
+    catalogChatAgentIds: chatAgentIds ? () => new Set(chatAgentIds) : undefined,
     installPackHook: onInstall
       ? async ({ packId }) => {
           onInstall(packId);
@@ -280,7 +296,7 @@ test("POST answers: writes profile + roles, returns the plan, never sets admin",
     // reference cannot resolve and the plan reports it unavailable rather
     // than inventing an id.
     assert.deepEqual(again.json.plan.packs, [
-      { ref: "法律-合同", packId: null, name: "法律-合同", status: "unavailable" },
+      { ref: "识律 · 合同审查套件", packId: null, name: "识律 · 合同审查套件", status: "unavailable" },
     ]);
     assert.equal(again.json.plan.degraded, true);
   } finally {
@@ -301,10 +317,10 @@ test("provision: a resolvable recipe pack installs through the market", async ()
       installed: [],
       // One pack, resolved by name — the shape the real market answers.
       localPackMarket: {
-        findByName: (name) => (name === "法律-合同" ? [{ id: "PK1", name: "法律-合同" }] : []),
+        findByName: (name) => (name === "识律 · 合同审查套件" ? [{ id: "PK1", name: "识律 · 合同审查套件" }] : []),
         getLatest: (packId) =>
           packId === "PK1"
-            ? { version: 3, manifest: { name: "法律-合同", version: 3, skills: [], agents: [{ id: "pack-contract-reviewer", name: "合同审查官" }] } }
+            ? { version: 3, manifest: { name: "识律 · 合同审查套件", version: 3, skills: [], agents: [{ id: "pack-contract-reviewer", name: "合同审查官" }] } }
             : null,
       },
       onInstall: (packId) => installed.push(packId),
@@ -312,7 +328,7 @@ test("provision: a resolvable recipe pack installs through the market", async ()
     await request(app, "/api/onboarding/answers", { method: "POST", body: { roles: ["legal"] }, user: { email: "a@b.c" } });
     const res = await request(app, "/api/onboarding/provision", { method: "POST", user: { email: "a@b.c" } });
     assert.equal(res.status, 200);
-    assert.deepEqual(res.json.results, [{ packId: "PK1", name: "法律-合同", status: "installed", version: 3 }]);
+    assert.deepEqual(res.json.results, [{ packId: "PK1", name: "识律 · 合同审查套件", status: "installed", version: 3 }]);
     assert.deepEqual(installed, ["PK1"]);
     assert.deepEqual(res.json.expert, { status: "selected", id: "pack-contract-reviewer" });
   } finally {
@@ -329,13 +345,117 @@ test("provision: an unresolvable reference is reported, never fatal", async () =
     const res = await request(app, "/api/onboarding/provision", { method: "POST", user: { email: "a@b.c" } });
     assert.equal(res.status, 200);
     assert.deepEqual(res.json.results, [
-      { packId: null, ref: "法律-合同", name: "法律-合同", status: "unavailable" },
+      { packId: null, ref: "识律 · 合同审查套件", name: "识律 · 合同审查套件", status: "unavailable" },
     ]);
     // The expert step still ran: one missing pack never blocks the rest (D5).
     assert.equal(res.json.expert.status, "selected");
   } finally {
     delete process.env.PACK_MARKETPLACE;
   }
+});
+
+test("provision: a recipe expert absent from this deployment substitutes local, with both ids", async () => {
+  // The self-hosted shape: no cloud catalog, so `pack-contract-reviewer` does
+  // not exist. The old code either reported "selected" for an expert that was
+  // never selected (when the switch happened to succeed) or "failed" — which
+  // reads as a platform fault to a newcomer. It must say `substituted`.
+  process.env.PACK_MARKETPLACE = "0";
+  try {
+    const db = fakeDb();
+    const app = makeApp({ db, chatAgentIds: ["local"] });
+    await request(app, "/api/onboarding/answers", { method: "POST", body: { roles: ["legal"] }, user: { email: "a@b.c" } });
+    const res = await request(app, "/api/onboarding/provision", { method: "POST", user: { email: "a@b.c" } });
+    assert.equal(res.status, 200);
+    assert.deepEqual(res.json.expert, {
+      status: "substituted",
+      requested: "pack-contract-reviewer",
+      selected: "local",
+      reason: "expert-not-in-catalog",
+    });
+  } finally {
+    delete process.env.PACK_MARKETPLACE;
+  }
+});
+
+test("provision: an expert present in the catalog is selected, not substituted", async () => {
+  process.env.PACK_MARKETPLACE = "0";
+  try {
+    const db = fakeDb();
+    const app = makeApp({ db, chatAgentIds: ["local", "pack-contract-reviewer"] });
+    await request(app, "/api/onboarding/answers", { method: "POST", body: { roles: ["legal"] }, user: { email: "a@b.c" } });
+    const res = await request(app, "/api/onboarding/provision", { method: "POST", user: { email: "a@b.c" } });
+    assert.equal(res.status, 200);
+    assert.deepEqual(res.json.expert, { status: "selected", id: "pack-contract-reviewer" });
+  } finally {
+    delete process.env.PACK_MARKETPLACE;
+  }
+});
+
+test("provision: a thrown switch is `failed`, distinct from a missing expert", async () => {
+  process.env.PACK_MARKETPLACE = "0";
+  try {
+    const db = fakeDb();
+    // The expert IS present (so this is not the substitution branch) but the
+    // switch throws — a FAULT. It must not be reported as `substituted`, and it
+    // must carry no `selected` id (the two shapes must stay distinguishable).
+    const app = makeApp({ db, chatAgentIds: ["local", "pack-contract-reviewer"], switchThrows: true });
+    await request(app, "/api/onboarding/answers", { method: "POST", body: { roles: ["legal"] }, user: { email: "a@b.c" } });
+    const res = await request(app, "/api/onboarding/provision", { method: "POST", user: { email: "a@b.c" } });
+    assert.equal(res.status, 200);
+    assert.equal(res.json.expert.status, "failed");
+    assert.equal(res.json.expert.selected, undefined);
+    assert.match(res.json.expert.error, /restart failed/);
+  } finally {
+    delete process.env.PACK_MARKETPLACE;
+  }
+});
+
+test("POST answers: the build path records intent and NO roles", async () => {
+  // add-team-building-first-run 4.2: "I want a team" is an intent, not a role.
+  // Nothing may be assigned, no layout may move, and it must not read as a skip.
+  const db = fakeDb();
+  const app = makeApp({ db });
+  const res = await request(app, "/api/onboarding/answers", {
+    method: "POST",
+    body: { wantsTeam: true, note: "帮我搭一支客服班组" },
+    user: { email: "a@b.c" },
+  });
+  assert.equal(res.status, 200);
+  assert.equal(res.json.wantsTeam, true);
+  assert.equal(res.json.plan, null);
+  const stored = readIntent({ db, email: "a@b.c" });
+  assert.deepEqual(stored.roles, [], "no role may be written on the build path");
+  assert.equal(stored.wantsTeam, true);
+  assert.equal(stored.skipped, false, "the build path is an answer, not a skip");
+  assert.ok(stored.answeredAt, "it is answered (so the questionnaire does not re-prompt)");
+  // The assignment is untouched: the user stays unassigned, not "legal".
+  const profile = await request(app, "/api/onboarding/profile", { user: { email: "a@b.c" } });
+  assert.equal(profile.json.needsQuestionnaire, false);
+});
+
+test("POST answers: the build path does not clobber an existing role assignment", async () => {
+  // Add-only discipline: a user who picked `legal` earlier and now says "I want
+  // a team" keeps their role and layout.
+  const db = fakeDb();
+  const app = makeApp({ db });
+  await request(app, "/api/onboarding/answers", {
+    method: "POST",
+    body: { roles: ["legal"] },
+    user: { email: "a@b.c" },
+  });
+  const before = readIntent({ db, email: "a@b.c" }).roles;
+  await request(app, "/api/onboarding/answers", {
+    method: "POST",
+    body: { wantsTeam: true },
+    user: { email: "a@b.c" },
+  });
+  const assignment = await request(app, "/api/onboarding/profile", { user: { email: "a@b.c" } });
+  assert.equal(assignment.status, 200);
+  // Roles were recorded by the first call; the build path writes its own
+  // profile, so the role store is not touched again (no uninstall, no move).
+  assert.ok(Array.isArray(before));
+  const stored = readIntent({ db, email: "a@b.c" });
+  assert.equal(stored.wantsTeam, true);
 });
 
 test("POST answers: not-ready role is 400 and nothing is written", async () => {

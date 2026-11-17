@@ -65,7 +65,7 @@
     },
     "knowledge": "Bibliothèque",
     "resources": "Résultats",
-    "agents": "Marché d'Agents",
+    "agents": "Matériels",
     "bots": "Bots",
     "trace": "Traçage",
     "openMenu": "Ouvrir le menu de navigation",
@@ -226,12 +226,7 @@
     "modelFallbackToast": "Le modèle par défaut {{from}} est éteint ; basculé sur {{to}}",
     "localPresets": "Serveurs locaux :",
     "localAuthHint": "les serveurs locaux n'ont pas besoin de clé",
-    "keyNotNeeded": "Les serveurs locaux n'ont pas besoin de clé API.",
-    "discoveryAge": "Dernière sonde",
-    "discoveryNever": "Jamais sondé",
-    "discoveryUnavailable": "indisponibles",
-    "discoveryStale": "peut être obsolète",
-    "discoveryStaleHint": "Les résultats de sonde expirent : un état de plus de 7 jours ne garantit pas que cela fonctionne encore"
+    "keyNotNeeded": "Les serveurs locaux n'ont pas besoin de clé API."
   },
   "status": {
     "connected": "Connecté",
@@ -376,6 +371,39 @@
         "4": {
           "title": "Mettre en document",
           "text": "Mets les résultats ci-dessus en document formel et enregistre-le dans Résultats."
+        }
+      },
+      "door": {
+        "title": "Vous voulez que l'IA fasse le travail ? Décrivez ce qu'il vous faut",
+        "body": "Une équipe qui tourne selon un rythme, ou un expert que vous appelez au besoin. Les deux commencent ici.",
+        "open": "Commencer",
+        "cancel": "Fermer",
+        "team": {
+          "title": "Je veux une équipe",
+          "body": "Permanente, avec rythme et rôles",
+          "expertName": "Architecte d'Équipe"
+        },
+        "expert": {
+          "title": "Je veux un expert",
+          "body": "Utilisable dans le chat, dédié à une tâche",
+          "expertName": "Auteur de Packs"
+        },
+        "unsure": {
+          "title": "Je ne sais pas",
+          "body": "Je vous pose d'abord deux questions"
+        },
+        "clarify": {
+          "intro": "Une seule question suffit : est-ce une réponse ponctuelle, ou quelque chose qui doit surveiller en continu ?",
+          "keepRunning": "Cela doit surveiller en continu",
+          "keepRunningBody": "Alors une équipe qui tourne selon un rythme",
+          "oneOff": "Une réponse ponctuelle",
+          "oneOffBody": "Alors un expert dans le chat"
+        },
+        "missing": "Ce déploiement n'a pas encore {{name}}.",
+        "gotoMarket": "Installer depuis le Marché d'Agents",
+        "prefill": {
+          "team": "Aide-moi à monter une équipe qui s'occupe de ",
+          "expert": "Aide-moi à créer un expert qui s'occupe de "
         }
       }
     },
@@ -893,7 +921,8 @@
       "starterRole": {
         "preferred": "Commencez ici",
         "secondary": "Démos suivantes",
-        "advanced": "Approfondissements"
+        "advanced": "Approfondissements",
+        "builder": "Constructeur"
       },
       "starterNote": "L'installation est une action explicite par pack — abonnez-vous par nom dans la Place des Matériaux d'Agents, provisionnez, puis confirmez dans le cockpit avant d'allumer."
     },
@@ -960,17 +989,7 @@
       "bind": "Bind",
       "unbind": "Unbind"
     },
-    "disabled": "désactivé",
-    "allowedSenders": "Uniquement ces expéditeurs",
-    "allowedSendersHint": "Identifiants de l'expéditeur côté plateforme (WeCom : userid ; Telegram : username), un par ligne. Vide = aucune restriction. Si renseigné, les messages des autres n'ouvrent aucun tour et ne reçoivent pas de réponse.",
-    "allowedSendersPlaceholder": "zhangsan\nlisi",
-    "allowedSendersRequiredForTools": "Les outils sont activés mais la liste est vide : ils ne s'exécuteront toujours pas après l'enregistrement. Ajoutez au moins un expéditeur.",
-    "toolsOffReason": {
-      "ceiling_off": "Outils désactivés : le plafond de déploiement n'est pas activé",
-      "bot_switch_off": "Outils désactivés : l'interrupteur de ce bot est désactivé",
-      "allowlist_empty": "Outils désactivés : la liste des expéditeurs est vide"
-    },
-    "senderBlocked": "{{count}} message(s) d'expéditeurs hors liste refusé(s) (dernier : {{when}})"
+    "disabled": "désactivé"
   },
   "assistant": {
     "name": "Assistant {{brand}}",
@@ -1283,70 +1302,7 @@
         "summaryUnmapped": "{{count}} en attente de votre choix",
         "browseCatalog": "Parcourir le répertoire des applications"
       },
-      "filterPlaceholder": "Filtrer les connexions…",
-      "doors": {
-        "title": "Combien de clés cela coûte",
-        "lead": "par porte, pas par marque",
-        "goConnect": "Connecter",
-        "refresh": "Rafraîchir",
-        "missingCount": "{missing} sur {count} manquantes",
-        "allReady": "{count} prêtes",
-        "footnote": "Une clé client sert plusieurs lignes et est facturée au client ; les identifiants tiers restent les leurs. Les cartes ci-dessous gardent leurs propres parcours.",
-        "loadFailed": "Impossible de lire l'état : {detail}",
-        "ownTrack": "identifiant propre à la ligne : {track}",
-        "noOwnTrack": "aucun identifiant propre de secours",
-        "state": {
-          "connected": "connecté",
-          "missing": "non connecté",
-          "unknown": "illisible",
-          "stale": "expirée"
-        },
-        "unreadableManifests": "{{count}} manifeste(s) de ligne illisible(s) — la plateforme les traite comme inexistantes ; vérifiez le montage.",
-        "customerKey": {
-          "title": "Clé client",
-          "declared": "Lignes déclarant accepter la clé client : {{lines}}",
-          "pending": "déclaré, pas encore appliqué",
-          "subtitle": "Une seule clé 词元, facturée au client et partagée par toutes les lignes qui la consomment."
-        },
-        "memberAssertion": {
-          "title": "Délégation de membre",
-          "subtitle": "La plateforme agit en votre nom sur cette ligne via une assertion signée de courte durée ; elle ne détient jamais votre session.",
-          "offSubtitle": "Désactivée par défaut : aucune ligne n'accepte encore la délégation. Elles utilisent leur propre identifiant.",
-          "empty": "Aucune ligne ne déclare de délégation pour l'instant."
-        },
-        "thirdParty": {
-          "title": "Identifiants tiers",
-          "subtitle": "Les identifiants d'autres systèmes : accès au marché, connecteurs, Chatwoot, recherche. Ce n'est pas à nous de les fusionner."
-        },
-        "refName": {
-          "ciyuan-account": "Compte 词元",
-          "registry": "Accès au marché",
-          "facet-market": "Appairage du marché",
-          "connector": "Compte connecteur",
-          "connector-bindings": "Liaisons de connecteurs",
-          "chatwoot": "Locataire Chatwoot",
-          "search": "Recherche web",
-          "paper-trading": "Trading simulé",
-          "line-wire-customer": "Identifiant ligne 柏讯",
-          "line-lex": "Identifiant ligne 识律"
-        },
-        "refPurpose": {
-          "ciyuan-account": "modèles et outils 萬星",
-          "registry": "installer des outils du marché",
-          "facet-market": "activer le MCP du marché 谦面",
-          "connector": "identifiants SaaS hébergés",
-          "connector-bindings": "fourniture par pack installé",
-          "chatwoot": "votre propre locataire",
-          "search": "clé de recherche personnelle",
-          "paper-trading": "débloquer les outils de simulation",
-          "line-wire-customer": "actions de la ligne 柏讯",
-          "line-lex": "actions de la ligne 识律"
-        },
-        "lineName": {
-          "lex": "识律",
-          "wire-customer": "柏讯"
-        }
-      }
+      "filterPlaceholder": "Filtrer les connexions…"
     },
     "lines": {
       "title": "Opérations par ligne",
@@ -1414,12 +1370,7 @@
       "revokeHint": "Identifiant local supprimé. La clé existe toujours dans 词元 : révoquez-la sur token.finddatatech.cloud.",
       "pasteInstead": "Vous avez déjà une clé ? Collez-la",
       "probe": "Sonde",
-      "footnote": "Un 401 marque la clé comme à reconnecter ; relier émet une nouvelle clé. Le compte lié prime sur une clé collée.",
-      "pricing": "Tarif plein/creux",
-      "pricingOffpeak": "Heures creuses",
-      "pricingPeak": "Heures pleines",
-      "until": "jusqu'à",
-      "capacity": "Débit observé"
+      "footnote": "Un 401 marque la clé comme à reconnecter ; relier émet une nouvelle clé. Le compte lié prime sur une clé collée."
     },
     "delegation": {
       "hint": "Déléguez une partie de la file à l'adjoint de l'équipe d'agents ; le reste reste pour vous. Les catégories à haut risque (config, personnel, dépenses) restent toujours votre décision.",
@@ -2255,9 +2206,7 @@
         "empty_scope": "La liaison ne déclare aucune surface de lecture/écriture autorisable",
         "connector_not_configured": "Ce déploiement n’a aucun connecteur configuré",
         "other": "Échec inattendu ({{code}})"
-      },
-      "bindings": "Systèmes externes à connecter",
-      "bindingsHint": "Après l'installation, connectez vos comptes dans Paramètres → Connexions → « exigences de connecteur des applications installées » ; celles marquées optionnelles peuvent attendre"
+      }
     },
     "report": {
       "title": "Résultat d'installation de « {{name}} »",
@@ -2280,16 +2229,7 @@
       "filesWithScripts": "{{count}} fichiers auxiliaires (scripts : {{scripts}})",
       "nextHintCluster": "Installé. Passez au chat avec tout le groupe — le rôle principal est déjà sélectionné.",
       "openChatCluster": "Ouvrir le chat et charger le groupe",
-      "bot": "Bot",
-      "connector": {
-        "title": "Systèmes externes",
-        "ready": "Systèmes requis connectés",
-        "readyOptional": "Rien à connecter",
-        "pending": "{{count}} en attente de connexion",
-        "needsGrant": "Autorisation en un clic requise",
-        "unknown": "État inconnu (installation non affectée)",
-        "hint": "Connectez-les ou autorisez-les dans Paramètres → Connexions → « Exigences de connecteur des applications installées ». D’ici là, tout ce qui utilise ces systèmes est considéré comme non connecté."
-      }
+      "bot": "Bot"
     },
     "mine": {
       "empty": "Aucun abonnement pour l'instant. Parcourez le marché.",
@@ -2471,7 +2411,6 @@
       "compactRoles": "Rôles {{n}}",
       "compactTools": "Outils {{n}}",
       "compactToolsZero": "Aucun outil",
-      "compactExternalSystems": "Systèmes externes {{n}}",
       "forkedFrom": "Dérivé de {{packId}} v{{version}}"
     },
     "checklist": {
@@ -2643,7 +2582,8 @@
           "mcpServers": "Outils (MCP)",
           "skills": "Compétences",
           "fleet": "Structure d'équipe (fleet)"
-        }
+        },
+        "skillsNote": "Les compétences du brouillon IA ne peuvent pas encore être adoptées — éditez-les dans le compartiment compétences du document."
       },
       "library": {
         "search": "Rechercher des documents",
@@ -2710,40 +2650,6 @@
       "softLock": "Ce document est aussi ouvert dans une autre fenêtre — les sauvegardes restent protégées par l'avis de conflit 409",
       "softLockDismiss": "Compris"
     },
-    "post": {
-      "title": "Réglages du poste",
-      "name": "Nom du poste",
-      "parent": "Rattachement",
-      "noParent": "Aucun (niveau supérieur)",
-      "cadence": "Cadence",
-      "cadenceNone": "Passif (sans horaire)",
-      "cadenceHourly": "Toutes les heures",
-      "cadenceDaily": "Quotidien",
-      "cadenceCustom": "cron personnalisé",
-      "tzPlaceholder": "Fuseau horaire (vide = valeur par défaut)",
-      "promptPlaceholder": "Ce que fait ce poste à chaque exécution (l'entrée complète)",
-      "kpiSlots": "Emplacements KPI",
-      "slotKey": "Clé",
-      "slotLabel": "Libellé",
-      "slotUnit": "Unité",
-      "addSlot": "Ajouter un emplacement",
-      "save": "Enregistrer le poste",
-      "remove": "Supprimer le poste",
-      "add": "Ajouter un poste",
-      "untitled": "Nouveau poste",
-      "titleRequired": "Le nom du poste est obligatoire",
-      "cadenceInvalid": "Le cron personnalisé ne peut pas être vide",
-      "promptRequired": "Un poste planifié a besoin de son instruction par exécution (le prompt de cadence ne peut pas être vide)"
-    },
-    "acceptance": {
-      "title": "Assertions d'acceptation",
-      "id": "ID",
-      "anyPost": "Tout poste",
-      "expect": "Seuil (nombre)",
-      "rubric": "Texte du critère (le juge le lit)",
-      "add": "Ajouter une assertion",
-      "overCap": "{{n}} assertions jugées par modèle, au-delà du plafond de {{cap}} — chacune est un appel au modèle"
-    },
     "errors": {
       "name_too_long": "Le nom doit être non vide et faire au plus 80 caractères (le CJK compte double)",
       "description_too_long": "La description doit être un texte de 2000 caractères au plus",
@@ -2793,7 +2699,6 @@
       "fleet_member_needs_target": "Un membre exige une cible",
       "fleet_target_kind_invalid": "Le type de cible n'est pas autorisé",
       "fleet_tool_target_shape": "Les cibles d'outil doivent être 'server::tool'",
-      "fleet_preset_unresolved": "Un post pointe vers un agent que ce pack ne déclare pas — le presetId d'un membre doit correspondre à un agent déclaré dans ce document, sinon le post s'installe silencieusement sans persona",
       "handoff_cycle": "Les relations parent-enfant forment un cycle",
       "handoff_unknown_parent": "Le parent d'un membre n'existe pas"
     }
@@ -2889,29 +2794,6 @@
     "cancelled": "Question annulée",
     "customAnswer": "Réponse libre"
   },
-  "inputRequest": {
-    "title": "Informations requises",
-    "waitingHint": "La conversation reprend après envoi",
-    "submit": "Envoyer",
-    "cancel": "Annuler la demande",
-    "answered": "Envoyé",
-    "cancelled": "Annulé",
-    "expired": "Expiré (sans réponse)",
-    "escalated": "Escaladé pour revue",
-    "expiresIn": "{{minutes}} min restantes",
-    "fillRequired": "Veuillez renseigner : {{fields}}",
-    "filePlaceholder": "Référence de ressource ou lien",
-    "yes": "Oui",
-    "no": "Non",
-    "pending": "En attente de votre saisie (répondez depuis la liste des demandes)"
-  },
-  "inputInbox": {
-    "title": "Formulaires à remplir",
-    "count": "{{count}}",
-    "empty": "Rien en attente",
-    "refresh": "Actualiser",
-    "error": "Échec du chargement : {{message}}"
-  },
   "auth": {
     "login": "Se connecter",
     "logout": "Se déconnecter"
@@ -2964,7 +2846,10 @@
         "installed": "Installé — ouvrez la console de runners",
         "failed": "Échec de l'installation — réessayez depuis la console de runners"
       }
-    }
+    },
+    "buildPathIntro": "Vous voulez construire quelque chose ?",
+    "buildPathCta": "Je veux une équipe",
+    "doneExpertSubstituted": "Ce déploiement ne dispose pas de {{requested}} ; l'assistant intégré {{selected}} a été sélectionné."
   },
   "mcp": {
     "narrative": {
@@ -3312,23 +3197,6 @@
     }
   },
   "fleets": {
-    "credentialPack": {
-      "title": "Identifiants",
-      "needFills": "{{count}} à renseigner",
-      "ready": "Tout est prêt",
-      "connect": "Connecter",
-      "doorCustomerKey": "Porte K · clé client",
-      "doorMemberAssertion": "Porte A · agit pour vous",
-      "doorThirdParty": "Tiers",
-      "doorUnclassified": "Non classé",
-      "reasonFallback": "À connecter d'abord",
-      "unknown": "{{count}} service(s) introuvable(s) dans le registre — impossible de juger",
-      "noCredential": "{{count}} service(s) sans identifiant",
-      "missingPacks": "{{count}} paquet(s) ne sont plus installés ici",
-      "unreadable": "Illisible",
-      "loadFailed": "Plan d'identifiants illisible : {{message}}",
-      "loading": "Calcul du nombre d'identifiants nécessaires…"
-    },
     "title": "Équipes d'agents",
     "create": "Créer une équipe",
     "empty": "Aucune équipe d'agents — créez la première",
@@ -3349,11 +3217,7 @@
       "archive": "Archiver",
       "dissolve": "Dissoudre",
       "confirmArchive": "L'archivage arrête chaque cadence et gèle les écritures ; l'historial reste lisible. Continuer ?",
-      "confirmDissolve": "Dissoudre supprime les tâches matérialisées ; les lignes d'historial restent. Continuer ?",
-      "export": "Exporter le modèle",
-      "exportOk": "Modèle téléchargé",
-      "exportFailed": "Échec de l'export",
-      "promote": "Promouvoir en document"
+      "confirmDissolve": "Dissoudre supprime les tâches matérialisées ; les lignes d'historial restent. Continuer ?"
     },
     "tree": {
       "empty": "Aucun poste — commencez par en créer un",
@@ -3736,17 +3600,7 @@
       "title": "Mes équipes",
       "turnsLine": "{{turns}} tours·{{runs}} exécutions"
     },
-    "sourceBlueprint": "Document source",
-    "promote": {
-      "title": "Promouvoir « {{name}} » en document d'agent",
-      "body": "L'état de configuration actuel de l'équipe est forké en un brouillon de document d'agent du domaine d'approvisionnement (édité dans le Studio).",
-      "forked": "Emporté : presets / configuration / skills",
-      "notForked": "Non emporté : mémoire / historique de sessions",
-      "action": "Promouvoir",
-      "ok": "Brouillon créé",
-      "notConfigured": "Le canal de promotion du domaine d'approvisionnement n'est pas configuré sur ce déploiement — aucun brouillon créé",
-      "noOrigin": "Cette équipe n'a pas d'origine de modèle, il n'y a donc aucun état de configuration à promouvoir"
-    }
+    "sourceBlueprint": "Document source"
   },
   "facetCurate": {
     "title": "Gestion de contenu",
@@ -3995,34 +3849,6 @@
       "preview": "Aperçu invitable",
       "summon": "Invoquer",
       "cockpitOnly": "{title} : pas de face de service — voir/agir dans le cockpit"
-    },
-    "meeting": {
-      "titleLabel": "Réunion",
-      "titlePlaceholder": "Nom de la réunion (facultatif)",
-      "open": "Démarrer la réunion",
-      "join": "Rejoindre",
-      "end": "Terminer",
-      "ended": "La réunion est terminée",
-      "participants": "{{count}} dans la salle",
-      "delivered": "{{count}} livrés",
-      "awaiting": "{{count}} en attente de confirmation",
-      "orderArrival": "Ordre d'arrivée (pas une chronologie stricte)",
-      "streamJoined": "Enregistrement",
-      "streamFinished": "Terminé",
-      "streamAbandoned": "Abandonné",
-      "joined": "Vous avez rejoint votre flux",
-      "running": "En cours (ouverte par {{by}})",
-      "recordMine": "Enregistrer ma piste",
-      "recordMineBound": "Piste liée · continuer l’enregistrement",
-      "boundMine": "Lié à cette réunion",
-      "bindFailed": "L’enregistrement a démarré, mais cette piste n’a pas pu être liée à la réunion (elle ne sera transmise à personne)",
-      "sendTitle": "Envoyer à cette réunion",
-      "sendBody": "Envoyer cet enregistrement dans la salle de réunion ?",
-      "send": "Envoyer",
-      "sendLater": "Pas maintenant",
-      "sendSkipped": "Enregistrement conservé ; rien n’a été envoyé à la salle",
-      "sent": "Envoyé dans cette réunion",
-      "sendFailed": "Envoi vers la salle impossible ; vous pouvez l’envoyer depuis le web"
     }
   },
   "plugins": {
@@ -4082,12 +3908,6 @@
       },
       "unset": "non défini",
       "notExecuted": "non exécuté"
-    },
-    "declaration": {
-      "title": "Déclaration du pack (ce qu'il demande)",
-      "degraded": "Impossible de lire le manifeste du pack",
-      "hint": "À distinguer du tableau de politique ci-dessous : celui-ci indique ce que le pack demande, le tableau ce qui est réellement stocké. « Non exécuté » : la déclaration existe mais aucun code ne l'applique.",
-      "unexecutedList": "Déclaré mais rien ne l'exécute : {{keys}}"
     }
   },
   "blueprints": {
@@ -4475,7 +4295,7 @@
     "market": {
       "subtitle": "Acquérir et gérer des capacités : agents, outils, compétences, plugins",
       "openStudio": "Ouvrir l'atelier de création",
-      "installed": "Agents installés sur cette machine"
+      "installed": "Packs installés sur cette machine"
     }
   },
   "hub": {
@@ -4529,12 +4349,6 @@
         "enabled": "Activé",
         "unsupplied": "Non fourni"
       },
-      "evidence": {
-        "complete": "Vérifié",
-        "stale": "À revérifier",
-        "missing": "Non vérifié",
-        "until": "vérifié jusqu'au {{date}}"
-      },
       "request": "Demander la fourniture",
       "requested": "Fourniture demandée : {{name}}",
       "requestPending": "Demandé — en attente du prochain approvisionnement",
@@ -4546,8 +4360,30 @@
     },
     "agents": {
       "unavailableTitle": "Ce déploiement n'a pas de marché d'agents",
-      "unavailableBody": "Aucun marché n'est branché ici. Les agents déjà installés restent sous « Les miens » et fonctionnent comme avant."
+      "unavailableBody": "Aucun marché n'est branché ici. Les paquets déjà installés restent sous « Les miens » et fonctionnent comme avant."
     }
+  },
+  "inputInbox": {
+    "title": "Formulaires à remplir",
+    "count": "{{count}}",
+    "empty": "Rien en attente",
+    "refresh": "Actualiser",
+    "error": "Échec du chargement : {{message}}"
+  },
+  "inputRequest": {
+    "title": "Informations requises",
+    "waitingHint": "La conversation reprend après envoi",
+    "submit": "Envoyer",
+    "cancel": "Annuler la demande",
+    "answered": "Envoyé",
+    "cancelled": "Annulé",
+    "expired": "Expiré (sans réponse)",
+    "escalated": "Escaladé pour revue",
+    "expiresIn": "{{minutes}} min restantes",
+    "fillRequired": "Veuillez renseigner : {{fields}}",
+    "filePlaceholder": "Référence de ressource ou lien",
+    "yes": "Oui",
+    "no": "Non"
   },
   "teamDirectory": {
     "title": "Annuaire des équipes",
@@ -4751,7 +4587,7 @@
     "export": "Exporter en texte brut",
     "segmentsTitle": "Segments",
     "roomLabel": "ID de la salle cible",
-    "roomPlaceholder": "Un ID de session, ou un ID de salle Zhiyu commençant par zy_",
+    "roomPlaceholder": "ID de session de la salle Zhiyu",
     "toRoom": "Envoyer dans la salle",
     "roomNeedId": "Saisissez d'abord un ID de salle.",
     "roomConfirmTitle": "Envoyer ce compte rendu dans la salle ?",
@@ -4804,8 +4640,7 @@
       "forbidden": "Vous n'avez pas accès à cette salle.",
       "bad_text": "Le texte de correction est invalide.",
       "bad_session": "ID de salle invalide.",
-      "chat_history_unavailable": "L'historique de conversation est indisponible.",
-      "unsupported_audio_container": "Le service vocal n'accepte pas le format enregistré par ce navigateur (uniquement des fichiers WAV / MP3 / M4A complets). Importez un fichier audio ou utilisez un navigateur plus récent."
+      "chat_history_unavailable": "L'historique de conversation est indisponible."
     }
   },
   "speakerAttribution": {

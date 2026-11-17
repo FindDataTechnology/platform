@@ -19,7 +19,47 @@
         }
       },
       "notes": "v1: same pool and chain as the Studio paste channel (fleet-blueprint-studio direct lane); narrow toolset — no approve/cast/trial/delete."
+    },
+    "ja": {
+      "name": "ブループリントコンストラクター（公式シード）",
+      "description": "チャット内の垂直ブループリント起草面：シナリオの説明をブループリント JSON の草稿にコンパイルし、既存の検証チェーンで指摘を一つずつ提示、承認後に草稿プールへ落とします。批准・鋳造・試走は主人が行います。",
+      "agents": {
+        "blueprint-architect": {
+          "name": "Blueprint Architect"
+        }
+      },
+      "notes": "v1: same pool and chain as the Studio paste channel (fleet-blueprint-studio direct lane); narrow toolset — no approve/cast/trial/delete."
+    },
+    "es": {
+      "name": "Constructor de Planos (semilla oficial)",
+      "description": "Superficie de redacción de planos verticales dentro del chat: compila una descripción de escenario en un borrador JSON de plano, valida con la cadena existente mostrando cada hallazgo, y lo deposita en el pool de borradores tras la aprobación. Aprobar, fundir y probar es del propietario.",
+      "agents": {
+        "blueprint-architect": {
+          "name": "Blueprint Architect"
+        }
+      },
+      "notes": "v1: same pool and chain as the Studio paste channel (fleet-blueprint-studio direct lane); narrow toolset — no approve/cast/trial/delete."
+    },
+    "fr": {
+      "name": "Constructeur de Blueprints (graine officielle)",
+      "description": "Surface de rédaction de blueprints verticaux dans le chat : compile une description de scénario en un brouillon JSON de blueprint, le valide via la chaîne existante en listant chaque constat, et le dépose dans le pool après approbation. Approbation, forge et essais restent au propriétaire.",
+      "agents": {
+        "blueprint-architect": {
+          "name": "Blueprint Architect"
+        }
+      },
+      "notes": "v1: same pool and chain as the Studio paste channel (fleet-blueprint-studio direct lane); narrow toolset — no approve/cast/trial/delete."
     }
   },
-  "notes": "v1：与蓝图构造间的粘贴通道同池同链（fleet-blueprint-studio 直通通道）；工具面窄化——无 approve/cast/trial/delete。"
+  "notes": "v1：与蓝图构造间的粘贴通道同池同链（fleet-blueprint-studio 直通通道）；工具面窄化——无 approve/cast/trial/delete。",
+  "mcpServers": [
+    {
+      "registryName": "blueprint-author",
+      "allowTools": [
+        "blueprint_drafts_list",
+        "blueprint_validate",
+        "blueprint_save"
+      ]
+    }
+  ]
 }

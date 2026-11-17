@@ -19,6 +19,7 @@ import { Database, Sparkles, Search, PenLine, Wand2, type LucideIcon } from "luc
 import { useChatStore } from "@platform/core";
 import { AssistantPicker } from "@/components/AssistantPicker";
 import { IntentOnboarding } from "@/components/IntentOnboarding";
+import { TeamBuildingDoor } from "@/components/TeamBuildingDoor";
 import { LocalFileButton } from "@/components/preview/LocalFileButton";
 import { promptsFor } from "@/lib/packGuides";
 import type { ClientMessage } from "@platform/core";
@@ -123,6 +124,13 @@ export function ChatWelcome({ onPrefill, send }: Props) {
             whose profile is empty and unskipped — the server decides. The
             composer below stays usable throughout. */}
         <IntentOnboarding />
+
+        {/* The build door (add-team-building-first-run): one card above the
+            suggested prompts. It occupies its own slot — it never displaces or
+            replaces any of the 4 prompt cards below (spec:
+            chat-welcome-state). Clicking a choice switches the expert and
+            prefills; nothing installs or starts. */}
+        <TeamBuildingDoor onPrefill={onPrefill} send={send} />
 
         {/* The unified assistant picker (simplify-chat-and-agents-ia): who
             this conversation runs with — standard, pack roles, clusters, and

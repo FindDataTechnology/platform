@@ -82,7 +82,53 @@ async function runPublishToolGate(manifest) {
 }
 
 //
-// The publish route's gate sequence — manifest presence, structural limits,
+// Builder packs must declare a face (add-team-building-first-run 5.4). The
+// tool-face gate above only inspects DECLARED references — a manifest with zero
+// `mcpServers` entries passes it silently, and at runtime "declares nothing"
+// means "do not narrow" (dsh-profile faceForPresetFromPacks → trimServersToFace
+// safety valve). For a Builder that is the opposite of the product intent: the
+// four official Builders are supposed to draft and stop, so shipping one with a
+// full tool surface is exactly the failure `builder-team-templates` forbids.
+//
+// Scoped narrowly on purpose: only an OFFICIAL author's manifest is checked
+// (the deployment roster is the authority — authors cannot self-declare), so
+// every existing community pack keeps its behavior byte-for-byte.
+const BUILDER_PACK_NAMES = new Set(["团队架构师", "蓝图构造师", "智能体作者"]);
+
+// 分身工坊 is deliberately NOT in this set: it is a pure skill guide with no MCP
+// surface of its own (its output is manifest text), so "declare a narrow face"
+// does not apply — its guarantee is "introduce no tool surface at all". A gate
+// that demanded a declaration here would push an author to invent one.
+
+// The authored seeds carry a display suffix ("团队架构师（官方种子）"), so the
+// match strips a trailing parenthetical before comparing — exact on the base
+// name, never a prefix match (a community pack called "团队架构师助手" must not
+// be swept in, though the officialAuthor scope already bounds the blast radius).
+const builderBaseName = (raw) =>
+  String(raw ?? "")
+    .trim()
+    .replace(/[（(][^（()）]*[)）]\s*$/, "")
+    .trim();
+
+export function builderFaceErrors(manifest, { officialAuthor = false } = {}) {
+  if (!officialAuthor) return [];
+  const name = builderBaseName(manifest?.name);
+  if (!BUILDER_PACK_NAMES.has(name)) return [];
+  const servers = Array.isArray(manifest?.mcpServers) ? manifest.mcpServers : [];
+  if (servers.length > 0) return [];
+  return [
+    {
+      error:
+        `pack '${name}' is an official Builder and declares no MCP servers — ` +
+        `at runtime an empty declaration means NO narrowing, which hands the full tool surface ` +
+        `to a role that must only draft. Declare the server it builds with and its allowTools.`,
+      entry: "mcpServers",
+      code: "builder_face_empty",
+    },
+  ];
+}
+
+
 // the files gate, the tool-declaration gate — collected as ordered verdict
 // items instead of early returns. Publish answers the FIRST item (its status
 // and body are byte-identical to the pre-extraction route); the validate
@@ -162,6 +208,13 @@ export async function collectPublishVerdict(manifest, { shortCircuit = false, pr
         );
       }
     }
+  }
+  // Builder face gate (add-team-building-first-run 5.4): unscoped when the
+  // publisher is an official author — see builderFaceErrors.
+  const builderFace = builderFaceErrors(manifest, { officialAuthor });
+  if (builderFace.length > 0) {
+    push("builderFace", 400, { error: "Invalid manifest", errors: builderFace, builderFace: true });
+    if (shortCircuit) return items;
   }
   // Fleet-template gate (agent-fleet-templates D2): a manifest that carries a
   // fleet section must pass the shared template parser — cycles, bad crons,
