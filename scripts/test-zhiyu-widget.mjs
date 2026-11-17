@@ -345,6 +345,55 @@ test("6.1 share-link lane: issue → guest entry → independent revoke", async 
   close();
 });
 
+test("6.2 guest shells never ship the 萬星 cross-line copilot", async () => {
+  // The copilot is a static <script> in web/index.html, and the guest pages are
+  // that SAME file through an SPA route — so a visitor used to get a floating
+  // 「壹座」 button on a link they were handed. The shell strips the tag.
+  const express = (await import("express")).default;
+  const app = express();
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "zhiyu-shell-"));
+  const dist = fs.mkdtempSync(path.join(os.tmpdir(), "zhiyu-dist-copilot-"));
+  fs.writeFileSync(
+    path.join(dist, "index.html"),
+    '<!doctype html><html><body><div id="root"></div>' +
+      '<script src="https://wanxing.finddatatech.cloud/copilot.js" data-line="yizuo" data-open="0" defer></script>' +
+      "</body></html>",
+  );
+  const zhiyu = registerZhiyuRoutes(app, {
+    dataRoot: tmp,
+    resolveUser: (req) => (req.headers["x-user"] ? { email: req.headers["x-user"], groups: [] } : null),
+    rejectUnauthenticated: (_req, res) => res.status(401).json({ error: "auth" }),
+    env: { ZHIYU_WIDGET: "1", PAAS_BASE_URL: "https://platform.test" },
+    secret: SECRET,
+    webDist: dist,
+    callAgent: async () => ({ text: "ok" }),
+    ssePollMs: 60,
+    startTimers: false,
+  });
+  const srv = await new Promise((r) => { const s = app.listen(0, () => r(s)); });
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  try {
+    const call = async (method, p, body) => {
+      const r = await fetch(`${base}${p}`, {
+        method,
+        headers: { "x-user": "a@x", ...(body !== undefined ? { "Content-Type": "application/json" } : {}) },
+        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+      });
+      return { status: r.status, text: await r.text() };
+    };
+    const roomId = (await call("POST", "/api/zhiyu/rooms", { title: "壳" })).text;
+    const rid = JSON.parse(roomId).room.id;
+    const share = JSON.parse((await call("POST", `/api/zhiyu/rooms/${rid}/share-link`)).text);
+    const linkToken = share.url.split("/zhiyu/join/")[1];
+    const join = await call("GET", `/zhiyu/join/${linkToken}`);
+    assert.equal(join.status, 200);
+    assert.ok(!join.text.includes("copilot.js"), "the join shell must not mount the cross-line copilot");
+    assert.ok(join.text.includes('id="root"'), "...and it is still the app shell");
+  } finally {
+    srv.close();
+  }
+});
+
 test("4.2 daily budget gates guests honestly; 4.3 80% nudge lands in the in-app inbox", async () => {
   const { cli, zhiyu, close } = await boot();
   const { roomId, token } = await seed(cli, zhiyu);

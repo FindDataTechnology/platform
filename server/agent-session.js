@@ -880,7 +880,10 @@ async function streamA2aChat(entry, text, explicitSessionId = null) {
       agentToken,
       signal: abort.signal,
       timeoutMs: A2A_HUMAN_TURN_MS,
-      onDelta: (delta) => {
+      onDelta: (delta, thinking) => {
+        // Thinking heartbeat carries no text (delta === null); it exists so a
+        // long reasoning pause is a visible wait, not dead air.
+        if (thinking || typeof delta !== "string") return;
         sent += delta.length;
         assistantText += delta;
         ctx.sendToViewers(sessionId, { type: "text", delta });

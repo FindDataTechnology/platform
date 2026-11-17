@@ -235,8 +235,12 @@ export function createRoomRouter({
         // The asking party's visitor scope (design D-C): matters a facade
         // opens from this turn bind to (room, asker).
         scopeSeed: `room:${room.id}:${sender.ref}`,
-        onDelta: (delta) =>
-          overlay.emit(room.id, { type: "agent_delta", roomId: room.id, memberId: target.id, display, delta, visibility }),
+        onDelta: (delta, thinking) =>
+          // Thinking heartbeat: pulse only, never the model's draft. The room
+          // surfaces render it as "还在思考" instead of a frozen "…".
+          thinking
+            ? overlay.emit(room.id, { type: "agent_thinking", roomId: room.id, memberId: target.id, display, visibility })
+            : overlay.emit(room.id, { type: "agent_delta", roomId: room.id, memberId: target.id, display, delta, visibility }),
       });
       const trimmed = String(text ?? "").trim();
       if (!trimmed || trimmed.startsWith(PASS_MARK)) {

@@ -58,6 +58,20 @@ function sseServer(text) {
   return server;
 }
 
+// A reasoning-then-answering remote: thinking pulses first, then the text.
+function thinkingServer(text) {
+  const server = createServer((req, res) => {
+    req.resume();
+    res.writeHead(200, { "Content-Type": "text/event-stream" });
+    res.write(`event: thinking\ndata: {}\n\n`);
+    res.write(`event: thinking\ndata: {}\n\n`);
+    res.write(`event: delta\ndata: ${JSON.stringify({ parts: [{ kind: "text", text }] })}\n\n`);
+    res.write(`event: message\ndata: ${JSON.stringify({ parts: [{ kind: "text", text }] })}\n\n`);
+    res.end();
+  });
+  return server;
+}
+
 async function listen(server) {
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   return `http://127.0.0.1:${server.address().port}/agent/probe/`;
@@ -227,6 +241,33 @@ test("depth header contract untouched: delegated carries 1, human sends none", a
     await runA2aTurn(url, "a", { ...TOKENS, timeoutMs: 5_000 });
     await runA2aTurn(url, "b", { ...TOKENS, depth: 1, timeoutMs: 5_000 });
     assert.deepEqual(seen, [null, "1"]);
+  } finally {
+    await close(server);
+  }
+});
+
+test("thinking pulses reach onDelta as a flag, never as text", async () => {
+  // 2026-11-17: the seat reasons for 3.5–13s before its first text byte and
+  // dsh emitted that as reasoning-delta, which the lane dropped — the caller
+  // saw pure silence and read it as hung. The pulse now rides onDelta(null,
+  // true): liveness without the model's unedited draft.
+  const server = thinkingServer("答案");
+  const url = await listen(server);
+  const seen = [];
+  try {
+    const out = await runA2aTurn(url, "问", {
+      ...TOKENS,
+      timeoutMs: 5_000,
+      onDelta: (delta, thinking) => seen.push({ delta, thinking: thinking === true }),
+    });
+    assert.deepEqual(
+      seen.map((s) => s.thinking),
+      [true, true, false],
+      "two thinking pulses then one text delta",
+    );
+    assert.equal(seen[0].delta, null, "a pulse carries no text");
+    assert.equal(seen[2].delta, "答案", "the text delta is unchanged");
+    assert.equal(out.text, "答案", "the final text still lands");
   } finally {
     await close(server);
   }

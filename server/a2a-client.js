@@ -173,6 +173,13 @@ export async function runA2aTurn(url, text, {
         } catch {
           continue;
         }
+        if (event === "thinking") {
+          // Liveness only: the model is reasoning, no text yet. Rides the same
+          // onDelta lane with a null delta + the heartbeat flag so callers that
+          // only append text are unchanged.
+          onDelta?.(null, true);
+          continue;
+        }
         if (event === "delta") {
           const parts = doc?.parts ?? [];
           const t = parts.map((p) => (typeof p?.text === "string" ? p.text : "")).join("");

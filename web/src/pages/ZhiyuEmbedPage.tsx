@@ -58,6 +58,25 @@ const EVENT_LABEL: Record<string, string> = {
   budget_changed: "每日预算已调整",
 };
 
+/** Three dots that keep moving while the seat is thinking. The seat spends
+ *  3.5–13s in reasoning before its first text byte; a static "…" is
+ *  indistinguishable from a hung page. CSS-only (no timer, no state). */
+function BouncingDots() {
+  return (
+    <span className="text-muted-foreground">
+      {[0, 1, 2].map((i) => (
+        <span
+          key={i}
+          className="inline-block animate-bounce"
+          style={{ animationDelay: `${i * 120}ms`, animationDuration: "1s" }}
+        >
+          ·
+        </span>
+      ))}
+    </span>
+  );
+}
+
 export function ZhiyuEmbedPage() {
   // Mounted from App's standalone branch (like SharePage), NOT under a
   // <Route path>: the token comes from the URL path, not useParams.
@@ -77,7 +96,7 @@ export function ZhiyuEmbedPage() {
   const [busy, setBusy] = useState(false);
   const [metaBanner, setMetaBanner] = useState<string>("");
   const [agents, setAgents] = useState<{ kind: string; display: string }[]>([]);
-  const [overlays, setOverlays] = useState<Record<string, { display: string; text: string; startedAt: number }>>({});
+  const [overlays, setOverlays] = useState<Record<string, { display: string; text: string; startedAt: number; thinking?: boolean }>>({});
   const bottomRef = useRef<HTMLDivElement>(null);
 
   const ttyKey = useMemo(() => `zy-tty:${token}`, [token]);
@@ -167,6 +186,14 @@ export function ZhiyuEmbedPage() {
           const o = JSON.parse((ev as MessageEvent).data) as { type: string; memberId: string; display?: string; delta?: string };
           if (o.type === "agent_start") {
             setOverlays((prev) => ({ ...prev, [o.memberId]: { display: o.display ?? "", text: "", startedAt: Date.now() } }));
+          } else if (o.type === "agent_thinking") {
+            // The model is reasoning (3.5–13s before any text). Keeps the bubble
+            // clock honest so the animation never reads as frozen.
+            setOverlays((prev) => {
+              const cur = prev[o.memberId];
+              if (!cur) return prev;
+              return { ...prev, [o.memberId]: { ...cur, thinking: true, startedAt: cur.text ? cur.startedAt : Date.now() } };
+            });
           } else if (o.type === "agent_delta") {
             setOverlays((prev) => {
               const cur = prev[o.memberId];
@@ -351,15 +378,20 @@ export function ZhiyuEmbedPage() {
           <div key={memberId} className="mb-3 flex">
             <div className="max-w-[85%] rounded-2xl bg-muted px-3.5 py-2 text-sm opacity-80">
               <div className="mb-0.5 text-xs text-muted-foreground">
-                {o.display} · 正在作答
+                {o.display} · {o.text ? "正在作答" : "正在思考"}
                 {(() => {
                   const now = nowMs || Date.now();
                   const waited = Math.max(0, Math.round((now - (o.startedAt ?? now)) / 1000));
-                  if (waited < 3) return null;
-                  return waited >= 15 ? `（已等 ${waited} 秒，上游较慢，仍在等）` : `（已等 ${waited} 秒）`;
+                  // 从第 1 秒就给反馈：模型先思考再出字（实测 3.5–13s 全是
+                  // reasoning、正文一个字节都没有），这段静默必须说出来，否则
+                  // 访客会以为页面死了。
+                  if (waited < 1) return null;
+                  return waited >= 15 ? `（已等 ${waited} 秒，还在思考，继续等）` : `（已等 ${waited} 秒）`;
                 })()}
               </div>
-              <div className="whitespace-pre-wrap break-words">{o.text || "…"}</div>
+              <div className="whitespace-pre-wrap break-words">
+                {o.text || <BouncingDots />}
+              </div>
             </div>
           </div>
         ))}

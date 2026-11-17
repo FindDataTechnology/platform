@@ -62,6 +62,8 @@ interface Overlay {
   display: string;
   text: string;
   startedAt: number;
+  /** True while the model is reasoning (a pulse arrived, no text yet). */
+  thinking?: boolean;
 }
 
 async function jcall<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -302,6 +304,14 @@ export function ZhiyuRoomPage() {
         const o = payload as { type?: string; memberId?: string; display?: string; delta?: string };
         if (o.type === "agent_start" && o.memberId) {
           setOverlays((prev) => ({ ...prev, [o.memberId!]: { memberId: o.memberId!, display: o.display ?? "", text: "", startedAt: Date.now() } }));
+        } else if (o.type === "agent_thinking" && o.memberId) {
+          // Reasoning pulse (no text rides it). Keeps the clock honest while
+          // the model thinks for several seconds before its first byte.
+          setOverlays((prev) => {
+            const cur = prev[o.memberId!];
+            if (!cur) return prev;
+            return { ...prev, [o.memberId!]: { ...cur, thinking: true, startedAt: cur.text ? cur.startedAt : Date.now() } };
+          });
         } else if (o.type === "agent_delta" && o.memberId) {
           setOverlays((prev) => {
             const cur = prev[o.memberId!];

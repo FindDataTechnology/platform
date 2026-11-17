@@ -1429,14 +1429,29 @@ export function registerZhiyuRoutes(app, {
     res.setHeader("Content-Security-Policy", "frame-ancestors 'self'");
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("Content-Type", "text/html; charset=utf-8");
-    try {
-      res.end(readFileSync(path.join(webDist, "index.html"), "utf8"));
-    } catch {
-      res.status(502).end("page unavailable");
-    }
+    const dlHtml = guestShellHtml();
+    if (dlHtml === null) return res.status(502).end("page unavailable");
+    res.end(dlHtml);
   });
 
   // ── Widget public lanes ────────────────────────────────────────────────────
+
+  // Guest lanes must not ship the 萬星 cross-line copilot. It is mounted from a
+  // static <script> in web/index.html, and every guest page is the SAME
+  // index.html delivered through an SPA route — so a visitor (no 壹座 account,
+  // no business seeing a product-line entry) got a floating 「壹座」 button on a
+  // link they were handed. The loader reads no route state, so the gate belongs
+  // here, at the one place that knows "this HTML is a visitor shell".
+  const guestShellHtml = () => {
+    try {
+      return readFileSync(path.join(webDist, "index.html"), "utf8").replace(
+        /\s*<script[^>]*wanxing\.finddatatech\.cloud\/copilot\.js[^>]*>\s*<\/script>/g,
+        "",
+      );
+    } catch {
+      return null;
+    }
+  };
 
   // Loader meta: the script's allowlist double-check + room banner data +
   // the callable seat lineup (displays power the visitor's @ completion).
@@ -1517,11 +1532,9 @@ export function registerZhiyuRoutes(app, {
     const allow = ["'self'", ...row.allowlist.flatMap((h) => (h.startsWith("*.") ? [`https://${h}`, `https://*.${h.slice(2)}`] : [`https://${h}`]))];
     res.setHeader("Content-Security-Policy", `frame-ancestors ${allow.join(" ")}`);
     res.setHeader("Content-Type", "text/html; charset=utf-8");
-    try {
-      res.end(readFileSync(path.join(webDist, "index.html"), "utf8"));
-    } catch {
-      res.status(502).end("widget shell unavailable");
-    }
+    const embHtml = guestShellHtml();
+    if (embHtml === null) return res.status(502).end("widget shell unavailable");
+    res.end(embHtml);
   });
 
   // Join-link shell (group 6): top-level full page; same token lane, no
@@ -1533,11 +1546,9 @@ export function registerZhiyuRoutes(app, {
     if (!room || !webDist) return res.status(404).json({ error: "not found" });
     res.setHeader("Content-Security-Policy", "frame-ancestors 'self'");
     res.setHeader("Content-Type", "text/html; charset=utf-8");
-    try {
-      res.end(readFileSync(path.join(webDist, "index.html"), "utf8"));
-    } catch {
-      res.status(502).end("page unavailable");
-    }
+    const joinHtml = guestShellHtml();
+    if (joinHtml === null) return res.status(502).end("page unavailable");
+    res.end(joinHtml);
   });
 
   // visit: mint/reuse a guest seat on this room's token.

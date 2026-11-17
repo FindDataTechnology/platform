@@ -386,7 +386,10 @@ export class DshHarnessAdapter {
   }
 
   // Run one turn. `onDelta` (optional) receives incremental text — the SSE
-  // bridge for message/stream. `onAsk` (optional, add-serving-ask-bridge D3)
+  // bridge for message/stream. Its SECOND argument is the thinking heartbeat
+  // (2026-11-17): `onDelta(null, true)` means "the model is reasoning right
+  // now, no text yet" — the pulse without the draft. Callers that read only
+  // the first argument are unaffected. `onAsk` (optional, add-serving-ask-bridge D3)
   // receives each in-flight ask `{askId, sessionId, questions, deadlineAt}` —
   // the same mid-turn, session-bound lane deltas ride. A turn WITHOUT an
   // answerer declines every ask itself: the tool must fail fast with a
@@ -561,6 +564,15 @@ export class DshHarnessAdapter {
           const chunk = params?.frame?.chunk;
           if (chunk?.type === "text-delta" && chunk.text) {
             onDelta?.(chunk.text);
+          } else if (chunk?.type === "reasoning-delta") {
+            // Thinking heartbeat (2026-11-17). The seat spends 3.5–13s in
+            // reasoning before its first text byte, and dsh emits that as
+            // reasoning-delta — which this lane used to DROP, so a caller saw
+            // total silence and read it as a hang. We forward the PULSE only:
+            // the reasoning TEXT never leaves the runtime (it is unedited
+            // model draft, and this lane feeds guest-facing rooms). Callers
+            // that ignore the second argument are byte-identical to before.
+            onDelta?.(null, true);
           } else if (chunk?.type === "finish" && chunk.reason?.kind === "error") {
             settle(false, Object.assign(new Error(chunk.reason.failure?.message || "LLM request failed"), { code: -32003 }));
           }

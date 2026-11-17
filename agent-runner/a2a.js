@@ -195,7 +195,14 @@ export function createAgentApp({ entry, getEntry, manager, config, log = console
         out = await manager.turn(entry, sessionId, text, {
           delegationDepth: depth,
           visitorScope: visitorScopeOf(message),
-          onDelta: (delta) => {
+          onDelta: (delta, thinking) => {
+            // Thinking heartbeat: no text to accumulate, just a liveness frame
+            // so a caller can tell "reasoning" from "hung". The draft never
+            // rides the wire — guest-facing rooms must not leak it.
+            if (thinking) {
+              send("thinking", { context_id: contextId ?? sessionId });
+              return;
+            }
             acc += delta;
             send("delta", { context_id: contextId ?? sessionId, kind: "message", parts: [{ kind: "text", text: acc }] });
           },
