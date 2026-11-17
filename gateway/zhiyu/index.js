@@ -16,8 +16,11 @@ import path from "node:path";
 import { readFileSync } from "node:fs";
 import express from "express";
 import { EventEmitter } from "node:events";
+import multer from "multer";
 import { createZhiyuStore } from "./store.js";
 import { createRoomRouter } from "./room-router.js";
+import { createAttachmentStore, buildAttachmentBlock, isAudio, canExtract } from "./attachments.js";
+import { createVoiceForwarder } from "./voice-forward.js";
 import { chatMemoryBlockFor } from "@finddatatechnology/yongyi-client";
 import { newWidgetToken, newSiteSecret, verifyWidgetToken, hostAllowed, signGuestPass, verifyGuestPass, verifyIdentify, guestRefFor } from "./guest-auth.js";
 import { mintDeeplink, redeemDeeplink, verifyDeeplink, isDeeplinkPurpose, DEEPLINK_PURPOSES } from "./deeplink.js";
@@ -53,6 +56,31 @@ export function registerZhiyuRoutes(app, {
   deferNotFound = false,
 }) {
   const store = storeOpt ?? createZhiyuStore({ file: path.join(dataRoot, "zhiyu.db") });
+
+  // Room attachments (zhiyu-room-attachments): bytes belong to the room, on the
+  // same data root as zhiyu.db. The transcription lane is gateway-side and
+  // deployment-keyed (voice-forward.js) because a room has no member cell.
+  const attachmentRoot = path.join(dataRoot, "zhiyu-attachments");
+  const voiceForward = createVoiceForwarder({ env });
+  const attachments = createAttachmentStore({
+    store,
+    root: attachmentRoot,
+    env,
+    // Settled-audio trace row: readable, no turn, no quota (spec requirement).
+    onSettled: (att) => {
+      try {
+        store.messageAppend({
+          roomId: att.roomId,
+          kind: "event",
+          content: "",
+          meta: { event: "attachment_ready", attachmentId: att.id, name: att.name, chars: att.extractChars },
+        });
+      } catch (err) {
+        console.warn(`[zhiyu-attach] ready trace failed: ${err?.message || err}`);
+      }
+    },
+    transcribe: (args) => voiceForward.transcribe(args),
+  });
 
   // Two-level reply-cap config (spec: 回合协议与熔断): deployment default from
   // env (shipped 3) with a deployment-wide bounds range (shipped 1–20).
@@ -98,6 +126,7 @@ export function registerZhiyuRoutes(app, {
         budget,
       }),
     bus,
+    attachmentBlock: ({ rows }) => buildAttachmentBlock({ rows, store, limits: attachments.limits }),
   });
   const humanMessageHook = onHumanMessage ?? router.onHumanMessage;
 
@@ -192,6 +221,22 @@ export function registerZhiyuRoutes(app, {
     const n = Number.parseInt(String(v ?? ""), 10);
     if (!Number.isInteger(n)) return dflt;
     return Math.min(Math.max(n, lo), hi);
+  }
+
+  // Idle auto-close horizon (fix-zhiyu-permanent-rooms D1): `idleMinutes` used
+  // to be capped at 1440 (one day), so no room could outlive a quiet day — a
+  // standing team room died every night. `0` now means NEVER auto-close (the
+  // sweep skips it), and the upper bound moves to a year for the finite values.
+  // The sweep's own arithmetic (`last_activity_at + idle_minutes * 60000`) is
+  // untouched: 0 can never exceed a timestamp, so "never" needs no special case
+  // there, only the schema's NOT NULL stays satisfied.
+  const IDLE_MINUTES_MAX = 525_600; // one year
+  const IDLE_MINUTES_NEVER = 0;
+  function normalizeIdleMinutes(v, dflt = 15) {
+    const n = Number.parseInt(String(v ?? ""), 10);
+    if (!Number.isInteger(n)) return dflt;
+    if (n === IDLE_MINUTES_NEVER) return IDLE_MINUTES_NEVER;
+    return Math.min(Math.max(n, 1), IDLE_MINUTES_MAX);
   }
 
   // ── Helpers ────────────────────────────────────────────────────────────────
@@ -357,7 +402,7 @@ export function registerZhiyuRoutes(app, {
     const user = resolveUser(req);
     if (!user) return rejectUnauthenticated(req, res);
     const title = String(req.body?.title ?? "").trim().slice(0, 120);
-    const idleMinutes = req.body?.idleMinutes === undefined ? 15 : clampInt(req.body.idleMinutes, 15, 1, 1440);
+    const idleMinutes = req.body?.idleMinutes === undefined ? 15 : normalizeIdleMinutes(req.body.idleMinutes, 15);
     const replyCapBody = req.body?.replyCap;
     let cap = null;
     if (replyCapBody !== undefined && replyCapBody !== null) {
@@ -469,10 +514,17 @@ export function registerZhiyuRoutes(app, {
     }
     if (req.body?.idleMinutes !== undefined) {
       const n = Number(req.body.idleMinutes);
-      if (!Number.isInteger(n) || n < 1 || n > 1440) {
-        return res.status(400).json({ error: "idleMinutes must be an integer within 1..1440" });
+      // Same horizon as create (fix-zhiyu-permanent-rooms D1): 0 = never close,
+      // otherwise 1..525600. The old 1..1440 wall made a standing room
+      // impossible to keep, which is exactly what a team room needs.
+      if (!Number.isInteger(n) || n < 0 || n > IDLE_MINUTES_MAX) {
+        return res.status(400).json({
+          error: `idleMinutes must be 0 (never auto-close) or an integer within 1..${IDLE_MINUTES_MAX}`,
+          neverValue: IDLE_MINUTES_NEVER,
+          max: IDLE_MINUTES_MAX,
+        });
       }
-      patch.idleMinutes = n;
+      patch.idleMinutes = n === IDLE_MINUTES_NEVER ? IDLE_MINUTES_NEVER : Math.max(n, 1);
     }
     if (req.body?.dailyBudgetTurns !== undefined) {
       if (req.body.dailyBudgetTurns === null) {
@@ -1700,6 +1752,188 @@ export function registerZhiyuRoutes(app, {
     emit(room.id, "system", "", { event: "guest_identified", member: { id: member.id, display: member.display } });
     res.setHeader("Set-Cookie", `zy_guest=; Path=/; Max-Age=0; SameSite=None; Secure; HttpOnly`);
     res.json({ ok: true, member });
+  });
+
+  // ── Room attachments (zhiyu-room-attachments) ──────────────────────────────
+  // Bytes belong to the ROOM (see attachments.js). The attachment rides a
+  // normal human message row — no new row kind, so cursors, visibility, the
+  // round router and reasing all keep their existing meaning.
+  //
+  // Read authority is the ROW's visibility, and it is enforced by resolving the
+  // row the same way the message windows do: never by trusting the attachment
+  // id alone.
+  const attachmentUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 60 * 1024 * 1024 } });
+
+  // multer's size ceiling must answer 413, not surface as a 500. Both upload
+  // doors need this: an oversized file is a REFUSAL, and the client's copy
+  // depends on being able to tell it apart from a server fault.
+  const uploadSizeGate = (mw) => (req, res, next) =>
+    mw(req, res, (err) => {
+      if (!err) return next();
+      if (err.code === "LIMIT_FILE_SIZE") {
+        return res.status(413).json({ error: "文件超过上传上限", code: "file_too_large" });
+      }
+      return res.status(400).json({ error: "invalid multipart upload", code: "bad_upload" });
+    });
+
+
+  const rowVisibleTo = ({ roomId, rowSeq, viewerMemberId }) => {
+    const row = store.messageAt(roomId, rowSeq);
+    if (!row) return null;
+    if (row.visibility === "shared") return row;
+    if (viewerMemberId && row.visibility === `private:${viewerMemberId}`) return row;
+    return null;
+  };
+
+  const contentDisposition = (att) => {
+    // inline only for types the browser cannot execute against our origin;
+    // everything else is a forced download with an opaque type — the same
+    // posture as server/routes/files.js.
+    const name = String(att.name || "file").replace(/["\\\r\n]/g, "_");
+    const safe = /^(image\/(png|jpeg|gif|webp|bmp|avif)|application\/pdf|text\/plain|audio\/|video\/)/i.test(att.mime || "");
+    return safe
+      ? { type: att.mime || "application/octet-stream", disposition: `inline; filename*=UTF-8''${encodeURIComponent(name)}` }
+      : { type: "application/octet-stream", disposition: `attachment; filename*=UTF-8''${encodeURIComponent(name)}` };
+  };
+
+  // Shared body of both upload doors: quota → bytes → row → attachment → settle.
+  async function acceptUpload({ req, res, room, ownerMemberId, sourceKind }) {
+    const file = req.file;
+    if (!file) return res.status(400).json({ error: "file required", code: "file_required" });
+    const guest = sourceKind === "guest";
+    const audio = isAudio(file.originalname, file.mimetype);
+    const max = guest ? attachments.limits.guestFileBytes : audio ? attachments.limits.audioMaxBytes : attachments.limits.docMaxBytes;
+    if (file.size > max) {
+      // An oversized RECORDING gets a pointer to the lane that CAN take it:
+      // the capture lane slices and transcribes long audio, this one door does
+      // not. A bare "too large" would leave the user with nowhere to go.
+      return res.status(413).json({
+        error: audio
+          ? `录音超过 ${Math.round(max / 1024 / 1024)} MB 上限；长录音请用会话记忆页的「记录一段会议」分段转写`
+          : `文件超过 ${Math.round(max / 1024 / 1024)} MB 上限`,
+        code: "file_too_large",
+        limit: max,
+        ...(audio ? { hint: "voice_capture_lane" } : {}),
+      });
+    }
+    const since = Date.now() - 24 * 60 * 60 * 1000;
+    const dailyCap = guest ? attachments.limits.guestDailyBytes : attachments.limits.memberDailyBytes;
+    if (ownerMemberId && store.attachmentOwnerBytesToday(room.id, ownerMemberId, since) + file.size > dailyCap) {
+      return res.status(413).json({ error: "今日上传总量已达上限", code: "daily_quota_exceeded", limit: dailyCap });
+    }
+    if (store.attachmentRoomBytes(room.id) + file.size > attachments.limits.roomMaxBytes) {
+      return res.status(413).json({ error: "房间附件总量已达上限", code: "room_quota_exceeded", limit: attachments.limits.roomMaxBytes });
+    }
+    const content = String(req.body?.content ?? "").trim() || `发了 ${String(file.originalname ?? "文件").slice(0, 120)}`;
+    const { row } = store.messageAppend({ roomId: room.id, kind: "human", senderMemberId: ownerMemberId, content });
+    const { attachment, buffer } = await attachments.accept({
+      roomId: room.id,
+      rowSeq: row.seq,
+      ownerMemberId,
+      sourceKind,
+      name: file.originalname,
+      mime: file.mimetype,
+      buffer: file.buffer,
+    });
+    // Reflect the reference on the row it rides, so every reader (prompt
+    // assembler, card model, retention) finds it the same way.
+    store.messagePatchMeta(room.id, row.seq, { attachment: { id: attachment.id, name: attachment.name, mime: attachment.mime, bytes: attachment.bytes, status: attachment.status } });
+    // Text files settle through the bounded queue; the response carries the
+    // state the client will see when it re-reads (queued extraction is fast,
+    // but the queue must not hold the event loop — design D12).
+    let settled = attachment;
+    if (audio) {
+      attachments.enqueue(() => attachments.settleAudio(attachment, buffer));
+    } else if (canExtract(file.originalname)) {
+      settled = await attachments.settleText(attachment, buffer, { name: file.originalname });
+    }
+    return res.status(201).json({ message: store.messageAt(room.id, row.seq), attachment: settled });
+  }
+
+  app.post("/api/zhiyu/rooms/:id/attachments", uploadSizeGate(attachmentUpload.single("file")), async (req, res) => {
+    const auth = authorize(req, res, req.params.id);
+    if (!auth) return;
+    if (auth.room.status !== "active") return res.status(409).json({ error: "room ended" });
+    if (!auth.myUser) return res.status(403).json({ error: "active user seat required" });
+    applyTakeOver(auth);
+    try {
+      await acceptUpload({ req, res, room: auth.room, ownerMemberId: auth.myUser.id, sourceKind: "member" });
+    } catch (err) {
+      console.error(`[zhiyu-attach] member upload failed: ${err?.message || err}`);
+      if (!res.headersSent) res.status(500).json({ error: "附件保存失败", code: "attachment_store_failed" });
+    }
+  });
+
+  app.get("/api/zhiyu/rooms/:id/attachments/:aid/content", (req, res) => {
+    const auth = authorize(req, res, req.params.id);
+    if (!auth) return;
+    const att = store.attachmentGet(req.params.aid);
+    if (!att || att.roomId !== auth.room.id) return res.status(404).json({ error: "not found" });
+    const row = rowVisibleTo({ roomId: auth.room.id, rowSeq: att.rowSeq, viewerMemberId: auth.myUser?.id ?? null });
+    if (!row) return res.status(404).json({ error: "not found" });
+    if (att.purged) return res.status(410).json({ error: "附件已过期", code: "attachment_expired" });
+    attachments.readBytes(att).then((bytes) => {
+      if (!bytes) return res.status(404).json({ error: "not found" });
+      const { type, disposition } = contentDisposition(att);
+      res.setHeader("Content-Type", type);
+      res.setHeader("Content-Disposition", disposition);
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.end(bytes);
+    });
+  });
+
+  // Guest upload door (zhiyu-widget): same bytes, own quota, own rate bucket.
+  app.post("/api/zhiyu/widget/:token/attachments", uploadSizeGate(attachmentUpload.single("file")), async (req, res) => {
+    const ctx = authorizeWidget(req, res);
+    if (!ctx) return;
+    const { row, room } = ctx;
+    if (room.status !== "active") return res.status(409).json({ error: "room ended" });
+    const seat = guestSeat(req, row);
+    if (!seat) return res.status(401).json({ error: "guest pass required" });
+    if (!takeToken(`att:${seat.member.id}`, 6, 60_000)) return res.status(429).json({ error: "rate limited, slow down" });
+    try {
+      await acceptUpload({ req, res, room, ownerMemberId: seat.member.id, sourceKind: "guest" });
+    } catch (err) {
+      console.error(`[zhiyu-attach] guest upload failed: ${err?.message || err}`);
+      if (!res.headersSent) res.status(500).json({ error: "附件保存失败", code: "attachment_store_failed" });
+    }
+  });
+
+  // Guest transcription door (voice-lane's new requirement): same protocol,
+  // deployment credential, guest seat's own throttle. Nothing is stored.
+  const guestAudio = multer({ storage: multer.memoryStorage(), limits: { fileSize: voiceUploadMaxBytes() } });
+  function voiceUploadMaxBytes() {
+    const n = Number(env.ZHIYU_VOICE_MAX_BYTES);
+    return Number.isFinite(n) && n > 0 ? n : 25 * 1024 * 1024;
+  }
+  app.post("/api/zhiyu/widget/:token/transcriptions", uploadSizeGate(guestAudio.single("file")), async (req, res) => {
+    const ctx = authorizeWidget(req, res);
+    if (!ctx) return;
+    const { row } = ctx;
+    const seat = guestSeat(req, row);
+    if (!seat) return res.status(401).json({ error: "guest pass required" });
+    if (!takeToken(`asr:${seat.member.id}`, 6, 60_000)) return res.status(429).json({ error: "rate limited, slow down" });
+    if (!req.file) return res.status(400).json({ error: "file required", code: "file_required" });
+    const out = await voiceForward.transcribe({ buffer: req.file.buffer, mime: req.file.mimetype, filename: req.file.originalname });
+    if (!out.ok) return res.status(out.status).json(out.body);
+    res.json({ text: out.text });
+  });
+
+  // "Can this room accept an attachment / a transcript right now?" — the four
+  // clients render entries from this instead of guessing from build flags.
+  app.get("/api/zhiyu/rooms/:id/attachments/status", (req, res) => {
+    const auth = authorize(req, res, req.params.id);
+    if (!auth) return;
+    res.json({
+      enabled: true,
+      voice: voiceForward.available(),
+      limits: {
+        file: attachments.limits.docMaxBytes,
+        audio: attachments.limits.audioMaxBytes,
+        roomBytes: attachments.limits.roomMaxBytes,
+        roomBytesUsed: store.attachmentRoomBytes(auth.room.id),
+      },
+    });
   });
 
   // ── IM bridge machine lanes (add-zhiyu-im-bridge) ──────────────────────────

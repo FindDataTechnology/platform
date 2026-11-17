@@ -40,7 +40,14 @@
 - [x] 4.2 产线回放：拿 `/wire-build-mcp` 的真实 metadata（六个键）做一次 dry-run 合并，确认结果与「全量发送」等价
   - 实证：从脊柱投影取该行真实 metadata（`surface_report_token_hash` 脱敏为 `<redacted>`）→ `/tmp/replay_metadata_merge.mjs`
     起真库、先用真实行 upsert、再只发 `{surface_source:"self_report"}`，与「发全量」对照 → **键集合相同、逐字节相等 → PASS**
-- [ ] 4.3 挂账转正：本 change 生效后，`MCP-REGISTRY.md` 里「必须发全量 metadata」的运维纪律降级为「建议」，
+- [x] 4.3 挂账转正：本 change 生效后，`MCP-REGISTRY.md` 里「必须发全量 metadata」的运维纪律降级为「建议」，
       并注明仍有两条例外（整行 upsert 路径；`metadata` 整列置空）
-  - **未勾原因**：本条以「本 change 上产」为前提。代码现在只在工作区（未提交、未出片），产线仍跑旧合并语义；
-    此时降级运维纪律会让下一次部分补丁再次抹键。出片滚版后补勾。
+  - **补勾（2026-11-17）**：原未勾理由是「代码只在工作区、产线仍跑旧合并语义」，那个前提**已经不成立**——
+    ① 修复在 main（`1a31dd312`）；② 在役 `fd-prod/platform-cf867946b-jpczp` 的
+    `/app/gateway/supply-store.js` 实测 `grep -c mergeMetadataPatch` = **2**，`sed -n '294,330p'` 读到的就是
+    按键合并实现（null/非对象 `return incoming`、`Object.hasOwn(fields,"metadata")` 才走合并分支），
+    该 pod 启动即 require 本文件；③ 文档侧 `MCP-REGISTRY.md:593` 已写成「故本条从『必须』降为**建议**」，
+    两条例外逐字在册。
+  - **两条例外逐条对码核过**：① 整行 upsert 仍是整列覆盖——在役文件 `275` / `363` 行 SQL 均为
+    `metadata=excluded.metadata`；② `metadata` 传 `null`/非对象时 `mergeMetadataPatch` 直接 `return incoming`，
+    不合并（同段代码）。

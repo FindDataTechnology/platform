@@ -33,6 +33,7 @@ import { LoginPage } from "@/pages/LoginPage";
 import { SettingsDialog } from "@/components/settings/SettingsDialog";
 import { useSearchParams } from "react-router-dom";
 import { settingsPath } from "@/components/settings/sections";
+import { WanxingCopilotHost } from "@/components/WanxingCopilotHost";
 
 const DocumentsPage = lazy(() =>
   import("@/pages/DocumentsPage").then((m) => ({ default: m.DocumentsPage })),
@@ -491,6 +492,11 @@ export default function App() {
             closeLabel is locale-supplied so the primitive carries no strings. */}
         <ToastV2Host closeLabel={t("common.close")} />
       </div>
+
+      {/* 万星跨线副驾的宿主上下文（adopt-wanxing-copilot-in-paas 2.2/2.4）：
+          只负责挂 context() 与路由变化时 pushContext，不渲染任何节点。
+          与下面的 CopilotDock 并存，职责不同——那个管 preset 切换与 pack 检查。 */}
+      <WanxingCopilotHost />
 
       {/* Copilot dock (add-line-boards-and-action-gate): FAB + iframe dock.
           `send` restores the main chat's agent when the dock closes

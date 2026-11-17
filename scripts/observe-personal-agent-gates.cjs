@@ -32,6 +32,11 @@ const DATA = process.env.CELLS_ROOT || "/data/cells";
 // 首次上产时刻（累计口径基准）。env 可覆盖，便于换基线重算。
 const DEPLOY = Number(process.env.DEPLOY_MS || Date.parse("2026-11-10T05:25:00+08:00"));
 const TURN_WINDOW_H = Number(process.env.TURN_WINDOW_H || 6);
+// `detail.cause` 的出现时刻基线（fix-context-attribution-window 5.2）。
+// 缺省＝把 `detail.cause` 写进产线的那一笔落 main 的时刻（`3e59fbe29`，2026-11-10
+// 03:03+08＝11-09T19:03Z）。它**早于**实际上产，所以这条分母偏宽、只会少算非空率，
+// 不会把没上产的行算成已上产——判决方向是保守的那一侧。env 可覆盖。
+const CAUSE_SINCE = Number(process.env.CAUSE_SINCE_MS || Date.parse("2026-11-09T19:03:13Z"));
 
 let Database;
 try {
@@ -63,6 +68,21 @@ let turns = 0,
   reportedCut = 0;
 let toolPresetErrors = 0; // 单独一行：tool 岗指向的 server 不存在
 const realErrs = {};
+
+// ── 上下文压力归因口径（`detail.cause`，fix-context-attribution-window 5.2）──
+// 「压力失败行」的定义照 spec：`detail.contextPressure === true` 的失败行。
+// 这一节独立于上面的 6h 回合窗口——cause 是全历史台账，只在 6h 窗口里数是数不到的
+// （实测 2026-11-17：141 行压力失败、55 行带 cause，全部落在 11-10→11-11）。
+// 分母为 0 时打「判不出」而不是 ✗：没有压力失败行 ≠ 归因坏了（同族于
+// 「零活人口让『没人装载』与『没有东西可装载』同形」）。
+let pressRows = 0,
+  pressWithCause = 0,
+  pressPost = 0,
+  pressPostWithCause = 0;
+const causeDist = {};
+const pressureKeys = {};
+let causeFirst = null,
+  causeLast = null;
 
 const cells = fs.existsSync(DATA) ? fs.readdirSync(DATA) : [];
 
@@ -151,6 +171,37 @@ for (const c of cells) {
     /* 无 member_turn_events */
   }
 
+  // 上下文压力归因：**不带 6h 时间过滤**（cause 是历史台账，窗口一收就永远是 0）
+  try {
+    for (const r of db
+      .prepare(
+        "SELECT started_at, detail FROM member_turn_events WHERE status = 'failed' AND instr(coalesce(detail,''), 'contextPressure') > 0",
+      )
+      .all()) {
+      let d;
+      try {
+        d = JSON.parse(r.detail || "{}");
+      } catch {
+        continue; // detail 不是 JSON ⇒ 不是归因行，不计入分母
+      }
+      if (d.contextPressure !== true) continue; // 串里出现字样但字段不是 true，不算压力失败行
+      pressRows += 1;
+      const ts = Number(r.started_at);
+      if (ts >= CAUSE_SINCE) pressPost += 1;
+      if (d.cause) {
+        pressWithCause += 1;
+        causeDist[d.cause] = (causeDist[d.cause] || 0) + 1;
+        if (ts >= CAUSE_SINCE) pressPostWithCause += 1;
+        if (causeFirst === null || ts < causeFirst) causeFirst = ts;
+        if (causeLast === null || ts > causeLast) causeLast = ts;
+      } else {
+        for (const k of Object.keys(d)) pressureKeys[k] = (pressureKeys[k] || 0) + 1;
+      }
+    }
+  } catch {
+    /* 无 member_turn_events */
+  }
+
   db.close();
 }
 
@@ -178,6 +229,33 @@ console.log(
 console.log(`DEPUTY_CUM  ${deputyItems.length} ${deputyItems.join(" , ")}`);
 console.log(`DEPUTY_24H  ${deputyItems24.length} ${deputyItems24.join(" , ")}`);
 console.log(`ALL         全库 ${totAll} 条，带 category ${catAll} 条`);
+
+// ── 上下文压力归因（`detail.cause`）────────────────────────────────────────
+{
+  const iso = (t) => (t ? new Date(t).toISOString().slice(5, 16).replace("T", " ") + "Z" : "-");
+  const dist = Object.entries(causeDist)
+    .sort((a, b) => b[1] - a[1])
+    .map(([k, v]) => `${k}(${v})`)
+    .join(" | ");
+  console.log(
+    `CAUSE       压力失败行 ${pressRows}，带 cause ${pressWithCause}（${pct(pressWithCause, pressRows)}）；` +
+      `基线(${iso(CAUSE_SINCE)}，早于上产)后 ${pressPost} 行里 ${pressPostWithCause} 行带 cause` +
+      (dist ? `；分布 ${dist}` : ""),
+  );
+  if (pressWithCause > 0) {
+    console.log(`CAUSE_RANGE 首个带 cause ${iso(causeFirst)} → 末个 ${iso(causeLast)}`);
+  }
+  if (pressRows === 0) {
+    console.log("CAUSE_VERDICT 判不出：全库没有压力失败行（分母 0）——这与「归因坏了」在 0/0 上同形");
+  } else if (pressWithCause === 0) {
+    const keys = Object.keys(pressureKeys).slice(0, 8).join(",") || "(detail 里没有键)";
+    console.log(
+      `CAUSE_VERDICT ✗ 压力失败行 ${pressRows} 行、带 cause 0 行——归因没有落库（缺 cause 的行现有键：${keys}）`,
+    );
+  } else {
+    console.log(`CAUSE_VERDICT ✓ 归因在落库（${pressWithCause}/${pressRows}）`);
+  }
+}
 
 // 三条闸门（判达标只看累计口径）
 const g1 = post >= 20;

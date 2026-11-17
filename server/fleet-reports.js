@@ -10,6 +10,7 @@
 // and server/fleet-mcp.js.
 
 import { resolveModelChain, resolveAgentEffort, pickBudgetFallback } from "./fleet-model.js";
+import { HISTORY_KIND, classifyHistoryEntry } from "./history-kinds.js";
 import { isPersonaBackedTargetKind } from "./routes/fleets-db.js";
 
 const SUMMARY_MAX = 4000;
@@ -18,7 +19,16 @@ const RESOURCES_MAX = 50;
 const BLOCKERS_MAX = 20;
 const REPORT_BODY_LIMIT = 8 * 1024; // design D7: one report ≤ 8KB
 const FLOOD_WINDOW_FLOOR_MS = 10 * 60 * 1000;
-const FLOOD_MAX_PER_WINDOW = 3;
+// Ops-policy ceiling, not a structural fact — same posture as PACK_LIMITS.
+// Raising it is a deployment decision (a busy acceptance lane legitimately
+// files more rounds per window than a settled team); lowering it is not,
+// because a ceiling below 1 would silence honest reports. Unset/invalid keeps
+// the shipped default byte-for-byte, so an existing deployment is unaffected.
+const FLOOD_MAX_PER_WINDOW_DEFAULT = 3;
+const FLOOD_MAX_PER_WINDOW = (() => {
+  const raw = Number(process.env.FLEET_REPORT_MAX_PER_WINDOW);
+  return Number.isInteger(raw) && raw >= 1 ? raw : FLOOD_MAX_PER_WINDOW_DEFAULT;
+})();
 
 // ── Validation (lenient write, strict presentation) ─────────────────────────
 
@@ -462,7 +472,15 @@ export function derivedReportFromTask(task, { now = Date.now() } = {}) {
   if (!task?.sourceTag?.fleetId || task.targetType !== "a2a") return null;
   const last = Array.isArray(task.history) ? task.history[task.history.length - 1] : null;
   if (!last || last.time == null) return null;
-  const ok = last.success !== false;
+  // Only a row that says a round actually RAN can become a derived report.
+  // `last.success !== false` read the absence of `success` as success, so a
+  // `missed` row ("the schedule came due and nothing ever started") produced a
+  // report saying "回合完成（无文本产出）" with no blockers — a fabricated success
+  // in the fleet report lane, not just a mislabel. Meta/superseded rows are not
+  // finished fires either (this function's contract), and the writer already
+  // declares the kind — dispatch on it instead of guessing from the shape.
+  if (classifyHistoryEntry(last) !== HISTORY_KIND.EXECUTION) return null;
+  const ok = last.success === true;
   const text = typeof last.text === "string" && last.text.trim() ? last.text.trim() : "";
   const summary = ok
     ? text.slice(0, SUMMARY_MAX) || "回合完成（无文本产出）"

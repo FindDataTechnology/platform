@@ -2418,7 +2418,11 @@ const PUBLIC_FACE_INTERNAL = new Set(["fleet-architect"]);
 // The built-in tools a public-facing persona may not use. The workspace file
 // tools would let it read the deployment's own project files; the roster
 // discovery tools are how the model enumerates the internal tool names.
-const PUBLIC_FACING_DENIED_TOOLS = [
+//
+// Exported (fix-serving-public-facing D2): the a2a deploy path composes its own
+// private home and must apply the SAME list — importing one definition is what
+// keeps the two execution targets from drifting apart.
+export const PUBLIC_FACING_DENIED_TOOLS = [
   "glob",
   "grep",
   "read",
@@ -2436,10 +2440,14 @@ function publicFaceNames() {
   return new Set(names);
 }
 
-// Exported for scripts/test-external-team-chat-lane.mjs (B3): the publicFacing
-// narrowing above is only as good as this predicate, and the read-face
-// exemption (baseline-fleet-bridge-for-member-pods) must NOT widen it — a
-// public pack's personas stay off the internal read face (`fleet-architect`).
+// Exported for scripts/test-external-team-chat-lane.mjs (B3) AND for the a2a
+// deploy path (fix-serving-public-facing D2): the publicFacing narrowing above
+// is only as good as this predicate, and the read-face exemption
+// (baseline-fleet-bridge-for-member-pods) must NOT widen it — a public pack's
+// personas stay off the internal read face (`fleet-architect`). The runner's
+// compose needs the same test to drop non-public MCP servers from a
+// customer-facing deployment's home; importing one definition is what keeps the
+// two execution targets from drifting apart.
 export function isPublicFace(name) {
   if (!name) return false;
   if (PUBLIC_FACE_INTERNAL.has(name)) return false;

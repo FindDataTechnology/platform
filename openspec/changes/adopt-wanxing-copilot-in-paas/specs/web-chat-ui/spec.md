@@ -9,29 +9,34 @@ SHALL NOT 自行实现 postMessage 协议。
 在看板页 SHALL 额外带 board line，在 pack 检查页 SHALL 额外带该 pack 的标识。
 上下文形状 SHALL 为 `{ line?, page?, entity?, intent? }`，与萬星宿主协议一致。
 
-宿主 SHALL 提供 `identify()` 钩子，返回本站当前登录用户的 Logto ID token，
-使访客的副驾回合以**本人身份**计费，而不是落到匿名层级。未登录时 SHALL 返回 null，
-由萬星按绑定允许的访客层级处理。
+壹座的宿主身份模型是 `forward_auth`（身份由代理头注入，浏览器侧无 ID token），
+与萬星 `identify()` 契约要求的 ID token 不兼容。壹座 SHALL NOT 实现 `identify()`；
+副驾的身份升级 SHALL 由萬星自身的登录流程承担——访客首次使用时经萬星 popup 登录一次，
+此后该浏览器内免登录，额度为完整访客额度而非匿名日额。
+
+这是明确的体验折中（壹座用户需单独登录一次萬星），SHALL NOT 被当作缺陷修复，
+除非将来改为「宿主服务端身份断言」形态。
 
 #### Scenario: 副驾在壹座页面上浮起
 
 - **WHEN** 用户打开壹座任一页面
 - **THEN** 萬星副驾按绑定解析结果挂载，未绑定或已暂停时不注入（页面不留死卡）
 
-#### Scenario: 登录用户以本人身份计费
+#### Scenario: 首次使用经万星登录升级
 
-- **WHEN** 已登录用户在壹座打开副驾并发起回合
-- **THEN** 该回合携带宿主自己的 Logto 票，partner 面按本人身份计费，而非匿名层级
+- **WHEN** 已登录壹座的用户首次打开副驾并发起回合
+- **THEN** 副驾提示登录萬星；用户完成万星 popup 登录后即以完整访客额度对话，
+  此后同一浏览器内免再登录
 
 #### Scenario: 看板页带 board line
 
 - **WHEN** 用户在 `/boards/facet` 打开副驾并提问
 - **THEN** 首轮消息带标记前缀，其中含该看板的 line 标识，agent 能据此理解用户在看的哪条线
 
-#### Scenario: 未登录时回落绑定允许的层级
+#### Scenario: 未登录时按绑定层级工作
 
 - **WHEN** 未登录访客在壹座打开副驾
-- **THEN** `identify()` 返回 null，副驾按万星侧该线绑定允许的访客层级工作
+- **THEN** 副驾按万星侧该线绑定的访客层级工作（该线当前配置为需登录），不报错也不留死卡
 
 ### Requirement: 跨线副驾与 CopilotDock 的职责边界
 

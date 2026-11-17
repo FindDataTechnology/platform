@@ -328,6 +328,15 @@ const EXCLUDE_PATHS = new Set([
   ".github/workflows/release.yml",
   "electron/updater-core.js",
   "scripts/desktop-lane-sync.sh",
+  // public-mirror pusher (2026-11-16): git author fallback carries a personal
+  // name + email; pure private→public ops plumbing a public reader cannot run.
+  "scripts/push-public-mirror.sh",
+  // Platform-state diagnostics (2026-11-17 scan hit): its header cites an
+  // internal runbook chapter by name (DEPLOY.md, which is excluded above).
+  "scripts/diagnose-platform-state.mjs",
+  // progress-feed runner (2026-11-16 lineage merge): its incident comment
+  // quotes a live tailnet IP:port from a production outage log.
+  "scripts/progress-feed-run.sh",
   // desktop lane check (2026-11-07 scan hit, harden-desktop-lane-relay): same
   // internal topology — tailnet RustFS + hkccr docker-login line; same class.
   "scripts/desktop-lane-check.sh",
@@ -615,6 +624,24 @@ const SCRUBS = [
     "docs/served-agent-connector-access.md",
     "fd-infra-deploy",
     "the deploy repo",
+    1,
+  ],
+  // 2026-11-17：main 第一次包含「平台库诊断」这批文件（在役基线是从 feature 分支切的，
+  // 那支比 main 落后 54 笔，没有它们）⇒ 三处内部坐标第一次进切片，被禁品扫描逐个拦下。
+  // 原两条是**指向内部档案的引用**（DEPLOY.md 同名章）。health-snapshot.js 那条已作废：
+  // 2026-11-17 手工改了文件注释（它是 server.js import 的运行时模块，不能排除），
+  // scrub 目标随之消失——规则表不能留「期望匹配 1 次却匹配 0 次」的死条目。
+  // 一条是取证时抄下的一条 tailnet IP（另一会话的脚本，内部留证据、公开面只留形状）。
+  [
+    "scripts/diagnose-platform-state.mjs",
+    "「平台库诊断纪律」（DEPLOY\\.md 同名章）",
+    "「平台库诊断纪律」",
+    1,
+  ],
+  [
+    "scripts/progress-feed-run.sh",
+    "100\\.64\\.0\\.14:10250",
+    "<tailnet-node>:10250",
     1,
   ],
 ];

@@ -398,7 +398,19 @@ function loadTasks() {
   if (!Array.isArray(saved)) return false;
   let dirty = false;
   for (const data of saved) {
-    const t = { missed: 0, state: null, error: null, ...data };
+    const t = { missed: 0, state: null, error: null, history: [], ...data };
+    // `history` 必须是数组（2026-11-16 实历）：旧存储里没有这个键的记录被载入后，
+    // `getTask()` 的 `t.history.slice(-20)` 会在**开跑后的第一秒**抛
+    // `Cannot read properties of undefined (reading 'slice')` —— 而那一句是
+    // `broadcastStatus()` 里的，抛在 `runExecutionTurn` 的 `t.state="running"` 之后、
+    // `await turnFn(...)` 之前，被 `chainExecution` 的 `.then(done, done)` 吞掉。
+    // 形态：任务永远停在 `running`、回合一次都没开始、日志与退出码都没有痕迹。
+    // `insertTask` 自己会补 `history: []`，所以只有「磁盘上比自己更老的记录」会踩到，
+    // 而这恰恰是重放（restart 后恢复 queued 记录）唯一会遇到的形态。
+    if (!Array.isArray(t.history)) {
+      t.history = [];
+      dirty = true;
+    }
     if (!t.trigger) {
       t.trigger = "schedule";
       dirty = true;
@@ -947,7 +959,30 @@ function enqueueExecution(id, opts = {}) {
     // 升级那条理由——重打锚点等于把饥饿洗成刚入队）。
     const incomingKind = opts.catchUp === true ? "catchUp" : "fresh";
     const queuedKind = t.catchUpPending === true ? "catchUp" : "fresh";
-    if (incomingKind !== queuedKind) {
+    // **只改「还在队列里那一轮」的标签**：`state === "running"` 时这一轮的
+    // `catchUpPending` 描述的是**正在跑的那一轮**，而它已经花掉了（补跑先开跑、
+    // 新鲜轮次随后到达是真实形态：一轮 8–10 分钟，cron 每 5 分钟一火）。在跑的时候
+    // 翻转这个标记，`finishExecution` 就会把一轮**补跑**记成 `fireKind: "fresh"`——
+    // 那正好是本 change 要消灭的那种「读闸分不出种类」，只是方向反过来。
+    // 运行中的吸收仍然要留痕（新鲜轮次确实被这一轮吃掉了，不会再排一轮）。
+    if (incomingKind !== queuedKind && t.state === "running") {
+      t.history ||= [];
+      t.history.push({
+        kind: HISTORY_KIND.META,
+        time: new Date().toISOString(),
+        duration: 0,
+        state: "running",
+        success: null,
+        error: null,
+        note: incomingKind === "fresh"
+          ? "fresh cadence fire absorbed by the catch-up round already in flight — one run serves both"
+          : "catch-up fire absorbed by the fresh round already in flight — one run serves both",
+        replacedFireKind: incomingKind,
+        byFireKind: queuedKind,
+        ...(Number.isFinite(t.catchUpMissed) ? { missedPeriods: t.catchUpMissed } : {}),
+      });
+      void saveTasks();
+    } else if (t.state === "queued" && incomingKind !== queuedKind) {
       t.history ||= [];
       t.history.push({
         kind: HISTORY_KIND.META,
@@ -1349,16 +1384,26 @@ function dropIfStaleQueued(t, nowMs) {
   if (isAgeExemptQueued(t)) return false;
   const anchor = queueAnchorMs(t);
   if (!Number.isFinite(anchor) || nowMs - anchor <= maxAgeMs) return false;
-  const waitedMin = Math.round((nowMs - anchor) / 60_000);
+  const waitedMs = Math.max(0, nowMs - anchor);
+  const waitedMin = Math.round(waitedMs / 60_000);
   const boundMin = Math.round(maxAgeMs / 60_000);
+  // 队前任务数（1.4）：丢弃是个决定，读的人必须能回答「它到底卡在谁后面」。
+  // 顺序与 `drainRepairQueue` 的排序同源（按 anchor 升序），所以「比我早入队的还在排队」
+  // 就是「在我前面」。取不到锚的对方不计入（不知道就不编，同 `queueAnchorMs` 的口径）。
+  const queuedAhead = queuedAheadOf(t);
   finishExecution(t, new Date(nowMs).toISOString(), {
     ok: false,
     skipped: true,
-    error: `queue staleness: a scheduled fire waited ${waitedMin}min behind the cell's serial slot (>${boundMin}min) — dropped without running; the next cadence fire supersedes it`,
+    // 结构化三件套：原因 / 等待时长 / 队前任务数。文案是给人读的，字段是给读面算的——
+    // 只写文案时，「丢弃了 3 次」与「丢弃发生了但没人能统计」在 /api/ready 上同形。
+    skippedReason: "queue_stale",
+    waitedMs,
+    ...(queuedAhead !== null ? { queuedAhead } : {}),
+    error: `queue staleness: a scheduled fire waited ${waitedMin}min behind the cell's serial slot (>${boundMin}min)${queuedAhead !== null ? `, ${queuedAhead} round(s) queued ahead of it` : ""} — dropped without running; the next cadence fire supersedes it`,
   });
   t.firstQueuedAt = null;
   t.queuedBy = null;
-  console.log(`[task-engine] ${t.id}: dropped stale queued fire (waited ${waitedMin}min > ${boundMin}min)`);
+  console.log(`[task-engine] ${t.id}: dropped stale queued fire (waited ${waitedMin}min > ${boundMin}min${queuedAhead !== null ? `, ${queuedAhead} ahead` : ""})`);
   return true;
 }
 
@@ -1423,6 +1468,22 @@ function yieldCatchUpsForFresh(nowMs = Date.now()) {
     console.log(`[task-engine] ${t.id}: catch-up yielded its slot to a fresh cadence fire (queue ${queued.length + running} > width ${width})`);
   }
   return victims.length;
+}
+
+// How many queued rounds are ahead of `t` in drain order? `null` when t has no
+// anchor (then the question is unanswerable, and a 0 would read as "it was next").
+function queuedAheadOf(t) {
+  const anchor = queueAnchorMs(t);
+  if (!Number.isFinite(anchor)) return null;
+  let ahead = 0;
+  for (const other of tasks.values()) {
+    if (other === t || other.state !== "queued") continue;
+    const a = queueAnchorMs(other);
+    // Ties keep the pre-existing drain behaviour (stable sort) — they are not
+    // "ahead" of us, so `<` (not `<=`) is deliberate.
+    if (Number.isFinite(a) && a < anchor) ahead += 1;
+  }
+  return ahead;
 }
 
 // The sweep: drop over-age cadence fires wherever they sit in the queue. Cheap —
@@ -1796,6 +1857,45 @@ async function runQueuedExecution(id) {
   await runExecutionTurn(t, runTurnFn);
 }
 
+// Why THIS fire starts on a fresh session, or null. Single implementation for
+// the execution path and the tests — the three conditions used to be inlined,
+// and the middle one read `success` by SHAPE.
+//
+// That shape rule is exactly what `server/history-kinds.js` exists to stop: an
+// entry whose `success` is not `true` is not necessarily a failed round.
+// `{success:null, missed:N}` means "the schedule came due and nothing ever
+// started" — no dead child to escape, no context worth discarding. Reading it as
+// a failure rotated the session for nothing (measured 2026-11-15: 93 of 1,004
+// rotations across 7 cells followed a `missed` row). `classifyHistoryEntry`
+// already carries the fallback for pre-`kind` rows, so existing stores classify
+// correctly with no migration.
+export function rotationCause(t, { window, ratio } = {}) {
+  if (!t || t.trigger !== "schedule") return null;
+  // Worker-lane overflow (sticky flag set at settle when a round overflowed).
+  if (t.rotateNextSession === true) return "overflow";
+  // Rotate after a failed round too (ledger E35, live 2026-11-10). The token
+  // threshold reads USAGE — and a round that died on an upstream 502/503 records
+  // no tokens at all, so `shouldRotateSession` never fires and the task keeps
+  // re-using the SAME rotated id forever. Once the child that owned that id is
+  // gone (bridge rebuild), every later round opens with `502 upstream_error` at
+  // revision 3 / index 1 — measured: the job's `sessionId` still carried
+  // `--r1794250091371` from 11:41 while rounds ran at 12:19. A failed round
+  // leaves nothing worth resuming, so start clean.
+  const history = Array.isArray(t.history) ? t.history : [];
+  const lastOutcome = history.length > 0 ? history[history.length - 1] : null;
+  if (
+    classifyHistoryEntry(lastOutcome) === HISTORY_KIND.EXECUTION &&
+    lastOutcome.success !== true
+  ) {
+    return "failed_round";
+  }
+  // A cron task's session accumulates every round: once the newest metered round
+  // sits at/over the threshold, start fresh instead of inheriting the near-window
+  // context.
+  if (shouldRotateSession(history, { window, ratio })) return "context_pressure";
+  return null;
+}
+
 // The shared execution body — primary slot and worker slots run the SAME
 // lifecycle transitions; only the turn executor differs (the primary's
 // switchPreset flow vs a worker's pinned-persona prompt).
@@ -1803,31 +1903,23 @@ async function runExecutionTurn(t, turnFn) {
   // Leaving the queue for a real run: the staleness anchor is spent.
   t.firstQueuedAt = null;
   t.queuedBy = null;
-  // Session rotation (rotate-cron-session-on-context-pressure): a cron task's
-  // session accumulates every round. Once the newest metered round sits at or
-  // over the threshold, THIS round starts on a fresh session instead of
-  // inheriting the near-window context. Rotation is per fire and sticky — the
-  // new id is what the runner reads (`job.sessionId || cron-<id>`).
-  const overflowAsked = t.rotateNextSession === true;
-  // Rotate after a failed round too (ledger E35, live 2026-11-10). The
-  // threshold below reads TOKEN USAGE — and a round that died on an upstream
-  // 502/503 records no tokens at all, so `shouldRotateSession` never fires and
-  // the task keeps re-using the SAME rotated id forever. Once the child that
-  // owned that id is gone (bridge rebuild), every later round opens with
-  // `502 upstream_error` at revision 3 / index 1 — measured: the job's
-  // `sessionId` still carried `--r1794250091371` from 11:41 while rounds ran at
-  // 12:19. A failed round leaves nothing worth resuming, so start clean.
-  const lastOutcome = Array.isArray(t.history) ? t.history[t.history.length - 1] : null;
-  const lastFailed = Boolean(lastOutcome) && lastOutcome.success !== true;
-  if (t.trigger === "schedule" && (overflowAsked || lastFailed || shouldRotateSession(t.history))) {
+  // Session rotation: per fire and sticky — the new id is what the runner reads
+  // (`job.sessionId || cron-<id>`). The cause goes on the execution row so
+  // `sessionRotated: true` is attributable without reverse-engineering the
+  // previous row's `success`/`tokens` (2026-11-15: of six rotations that day,
+  // two could not be attributed at all from the row alone).
+  const cause = rotationCause(t);
+  if (cause) {
     const previous = t.sessionId ?? null;
     t.sessionId = nextCronSessionId(t.id);
     t.sessionRotatedAt = Date.now();
     t.sessionRotatedFrom = previous;
     t.sessionRotatedThisTurn = true;
+    t.sessionRotatedCause = cause;
     t.rotateNextSession = false; // 用掉即清：留 true 会让之后每一轮都换会话
   } else {
     t.sessionRotatedThisTurn = false;
+    t.sessionRotatedCause = null;
   }
   const startTime = new Date().toISOString();
   t.lastRun = startTime;
@@ -2012,8 +2104,15 @@ function finishExecution(t, startTime, result) {
     ...(t.error ? { error: t.error } : {}),
     // 4.3：skipped 是个大桶（lane breaker、运行时未就绪、额度耗尽都落这里）。
     // 不标原因的话，读面只能看到"跳过了"，分不清"平台主动不跑"还是"额度用完了"
-    // ——与 superseded 不报开关是同一个病。只在这一种 skip 上写。
-    ...(result?.budgetExhausted ? { skippedReason: "budget_exhausted" } : {}),
+    // ——与 superseded 不报开关是同一个病。
+    // 1.4：`queue_stale` 是第三种，且它比前两种更需要结构化——被丢弃的轮次
+    // **不会重试也不会算 missed**，事后唯一能查的就是这一行。
+    ...(result?.skippedReason ? { skippedReason: String(result.skippedReason) } : {}),
+    ...(result?.budgetExhausted && !result?.skippedReason ? { skippedReason: "budget_exhausted" } : {}),
+    // 等待时长与队前任务数：只在写入方真的量过时才写（`Number.isFinite` 守卫）。
+    // 编一个 0 会让「它本来就在队首」与「没人量过」同形。
+    ...(Number.isFinite(result?.waitedMs) ? { waitedMs: Math.max(0, Math.round(result.waitedMs)) } : {}),
+    ...(Number.isFinite(result?.queuedAhead) ? { queuedAhead: Math.max(0, Math.round(result.queuedAhead)) } : {}),
     // 软停同族：这一轮**不是**「跑起来就错」，而是被预算在 80% 处故意停下、让收尾车道
     // 去要一份 report。不标原因的话它与真失败逐字同形（同样的 state/success/error 形状），
     // 读面只能对 error 文本做正则——2026-11-14 实测 8 条线上任务就是这么被算进连续失败的。
@@ -2070,7 +2169,16 @@ function finishExecution(t, startTime, result) {
     // Session rotation is a round-level fact: the history entry says whether
     // THIS round started on a fresh session, so a later reader can explain a
     // sudden cacheRead drop without guessing (rotate-cron-session-on-context-pressure).
-    ...(t.sessionRotatedThisTurn ? { sessionRotated: true } : {}),
+    // `sessionRotatedCause` says WHICH of the three conditions fired — without it
+    // the flag is a union the reader has to reverse-engineer, and two of the
+    // 2026-11-15 rotations could not be attributed at all. Additive: rows written
+    // before this change simply lack the key.
+    ...(t.sessionRotatedThisTurn
+      ? {
+          sessionRotated: true,
+          ...(t.sessionRotatedCause ? { sessionRotatedCause: t.sessionRotatedCause } : {}),
+        }
+      : {}),
     // Per-member model attribution (agent-cluster-platform 3.15): a cluster
     // fan-out reports the model each member actually ran under. The lane is
     // the deployment's single provider — this records WHAT model id served
@@ -2315,9 +2423,18 @@ function queueHealth({ now = Date.now(), budgetOf = null, graceMs = null } = {})
   // 整段不生效，这个数就恒为 0。只报计数不报开关，读的人会把"功能没开"
   // 读成"从来没发生过顶替"——那正是本 change 一直在消灭的那类读数。
   let superseded = 0;
+  // 被老化丢弃的轮次（1.4 的读面半边）。**从 history 数，不用"自本次启动以来"的
+  // 内存计数器**：那种计数器在重启后归零，而「0 次丢弃」与「刚重启过」在探针上
+  // 完全同形——本仓已经为同一个形状付过代价（闸的「0 命中」＝假绿）。
+  // 有界：history 按 HISTORY_LIMIT 轮换 ⇒ 这是「当前还能读到的丢弃行数」，
+  // 不是永久总数；读它时按这个口径读。
+  let droppedStale = 0;
 
   for (const t of tasks.values()) {
     if (t.supersededBy) superseded += 1;
+    if (Array.isArray(t.history)) {
+      for (const h of t.history) if (h?.skippedReason === "queue_stale") droppedStale += 1;
+    }
     if (t.state === "queued") {
       queued += 1;
       const anchor = queueAnchorMs(t);
@@ -2413,6 +2530,10 @@ function queueHealth({ now = Date.now(), budgetOf = null, graceMs = null } = {})
     // 读数时不该据此判断"没有发生过顶替"。
     superseded,
     supersedeEnabled: supersedeManualEnabled(),
+    // 1.4：老化丢弃的可见计数（由 history 的 `skippedReason:"queue_stale"` 行数得，
+    // 跨重启仍在、受 HISTORY_LIMIT 轮换约束）。没有这个键时，「丢弃在发生」只能靠
+    // 日志里那行 console.log 被发现，而 /api/ready 会一直报健康。
+    droppedStale,
     lastSettledAt: lastSettledAt || null,
     degraded: stalled || overBudget > 0 || orphaned > 0,
   };

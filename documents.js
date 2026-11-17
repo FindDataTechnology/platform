@@ -139,7 +139,11 @@ export async function removeDocument(id) {
 // Extract plain text for any supported document type. Pure-local: file buffers
 // are parsed in-process, URLs are fetched (SSRF-protected). Throws with a
 // specific message on failure; addDocument turns that into an `error` row.
-async function extractSourceText({ type, buffer, content, url }) {
+//
+// Exported for the 智语 room attachment lane (zhiyu-room-attachments): a room
+// attachment needs the same extraction the library uses, and a second copy of
+// "what counts as a readable file" is exactly how the two would drift.
+export async function extractSourceText({ type, buffer, content, url }) {
   if (url || type === "url") {
     return fetchUrlAsText(url);
   }

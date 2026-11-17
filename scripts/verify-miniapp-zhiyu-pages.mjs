@@ -45,6 +45,12 @@ const MARKERS = {
     "mp-zy-presence",
     "mp-zy-connection-note",
     "mp-zy-handoff-",
+    // Room attachments (zhiyu-room-attachments-and-voice): the entry and the
+    // per-state chip. Their ABSENCE is the failure mode this gate exists for —
+    // a picker that compiles but never reaches the package looks identical to
+    // one that works, on every machine except a phone.
+    "mp-zy-attach",
+    "mp-zy-attachment-",
   ],
 };
 

@@ -76,7 +76,19 @@ export function createZhiyuAgentLane({ bookings, packsInternalBase, packsInterna
       {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${registryToken()}` },
-        body: JSON.stringify({ usage_id: usageId, minutes }),
+        body: JSON.stringify({
+          usage_id: usageId,
+          minutes,
+          // Deployer identity (fix-zhiyu-seat-settle-deployer D1): deployment
+          // billing keys are stored per (pack, agent, DEPLOYER), and an omitted
+          // deployer resolves to the legacy unsuffixed row — which a normal
+          // (non-author) deploy never has. Without this every answer settled
+          // NO_BILLING_KEY and the room ran free while the event read
+          // "unbilled", i.e. the meter silently skipped the charge. `dep` is
+          // the row resolveDeployment already picked, so its deployer IS the
+          // one whose key paid for this seat.
+          ...(dep.deployedBy ? { deployed_by: dep.deployedBy } : {}),
+        }),
       },
     );
     if (!r.ok) {

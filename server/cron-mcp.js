@@ -19,7 +19,7 @@ import {
   CallToolRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 import { fetchWithTimeout } from "../lib/fetch-with-timeout.js";
-import { shapeCronList, sessionOccupancyLabel, CRON_LIST_LIMIT, CRON_LIST_MAX, CRON_SCOPES } from "./cron-list-view.js";
+import { shapeCronList, lastOutcomeLabel, sessionOccupancyLabel, CRON_LIST_LIMIT, CRON_LIST_MAX, CRON_SCOPES } from "./cron-list-view.js";
 
 // The stdio channel IS the protocol: stdout must carry JSON-RPC and nothing
 // else.
@@ -273,10 +273,14 @@ async function toolList(args = {}) {
             ? `${describeCron(j.cron)} (${tzLabel(j.tz)})`
             : `once at ${j.when}`;
         const cap = j.maxRuns != null ? ` (${j.runs ?? 0}/${j.maxRuns})` : "";
-        const last = j.history?.length ? (j.history.at(-1).success ? "ok" : `failed: ${j.history.at(-1).error || "?"}`) : "never run";
+        // Dispatch on the history row's KIND, not on whether `success` is truthy:
+        // `{success:null, missed:N}` is "due, never started", not a failure, and a
+        // calibration note is not a failure either. See lastOutcomeLabel.
+        const row = j.history?.length ? j.history.at(-1) : null;
+        const last = !row ? "never run" : (lastOutcomeLabel(row) ?? "(no execution yet)");
         // 「它的会话快满了」属于「我的任务现在怎么样」的答案之一，所以跟着这一版走
         // （expose-cron-session-occupancy）。两数不全时整段不出现——不打 0%。
-        const sess = j.history?.length ? sessionOccupancyLabel(j.history.at(-1)) : null;
+        const sess = row ? sessionOccupancyLabel(row) : null;
 
         let line = `- ${j.id} [${j.status}]${j.paused ? " (paused)" : ""}: ${schedule}${cap} — "${j.prompt.slice(0, 80)}" | last: ${last}${sess ? ` | ${sess}` : ""}`;
         

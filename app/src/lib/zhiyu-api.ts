@@ -8,6 +8,8 @@
 // settings. Those are handed to the web as one-time links (5.1).
 
 import { http } from "@platform/core";
+import type { ZhiyuAttachment } from "@platform/core";
+import { attachmentFormEntry, readUploadResult, roomAttachmentPath, type RoomAttachmentFile } from "./room-attachment-transport";
 
 export interface ZhiyuRoomSummary {
   id: string;
@@ -131,7 +133,7 @@ export async function bindMeetingCapture(meetingId: string, captureId: string): 
 
 /**
  * POST /api/voice/captures/:id/zhiyu-room — publish a finished capture into a
- * 智语 room (the same confirmation the web makes: `confirm: true`).
+ * Zhiyu room (the same confirmation the web makes: `confirm: true`).
  *
  * Needed on the phone because the meeting flow only completes when the bound
  * stream reaches the room: binding says WHO owns it, this says where it goes.
@@ -159,4 +161,22 @@ export async function mintHandoff(roomId: string, purpose: string): Promise<Hand
     method: "POST",
     body: JSON.stringify({ purpose }),
   });
+}
+
+/**
+ * Attach one file to a room (zhiyu-room-attachments).
+ *
+ * RN has fetch + FormData, so the byte transport is plain — but it still goes
+ * through THIS one function rather than each screen rolling its own, and the
+ * state machine/card model come from @platform/core. Only the picker differs.
+ */
+export async function uploadRoomAttachment(opts: { roomId: string; file: RoomAttachmentFile }): Promise<{ attachment: ZhiyuAttachment }> {
+  const fd = new FormData();
+  // RN's FormData takes the descriptor triple, never a Blob — see
+  // room-attachment-transport.ts, which is where that rule is TESTED.
+  // Inlining it here meant no test could reach it.
+  fd.append("file", attachmentFormEntry(opts.file) as unknown as Blob);
+  const res = await http(roomAttachmentPath(opts.roomId), { method: "POST", body: fd });
+  const body = (await res.json().catch(() => null)) as unknown;
+  return { attachment: readUploadResult({ ok: res.ok, status: res.status, body }) as ZhiyuAttachment };
 }

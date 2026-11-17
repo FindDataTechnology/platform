@@ -73,3 +73,48 @@ test("与现状对比：默认输出不再随舰队物化线性膨胀", () => {
   assert.ok(v.jobs.length * 5 < oldLines, `${v.jobs.length} rows vs ${oldLines} before`);
   assert.deepEqual(CRON_SCOPES, ["user", "fleet", "all"]);
 });
+
+// ── 上次结果的表述按历史行**类型**分流（fix-rotation-ignores-missed-history）──
+//
+// 原实现是 `row.success ? "ok" : \`failed: ${row.error || "?"}\``：对
+// `{success:null, missed:N}`（到期没跑）与校准留痕都印成 `failed: ?`。这正是
+// server/history-kinds.js 开头记的那个「被读成失败 89.7%」的形状，只是搬到了
+// MCP 读面上——agent 读到它会去追一个并不存在的故障。
+const { lastOutcomeLabel } = await import("../server/cron-list-view.js");
+
+test("last: a missed row is 'due, never started', never a failure", () => {
+  assert.equal(lastOutcomeLabel({ kind: "missed", success: null, missed: 8 }), "missed ×8 (due, never started)");
+  assert.equal(lastOutcomeLabel({ kind: "missed", success: null }), "missed (due, never started)");
+  for (const row of [{ kind: "missed", success: null, missed: 8 }, { kind: "missed", success: null }]) {
+    assert.ok(!String(lastOutcomeLabel(row)).startsWith("failed"), "must not read as failed");
+  }
+});
+
+test("last: metadata rows are neutral, not failures", () => {
+  assert.equal(lastOutcomeLabel({ kind: "meta", success: null, note: "calibration" }), null);
+  assert.equal(lastOutcomeLabel({ kind: "queued-upgrade", state: "queued", success: null }), null);
+});
+
+test("last: a superseded row says so instead of 'failed: ?'", () => {
+  assert.equal(lastOutcomeLabel({ kind: "superseded", success: false, supersededBy: "job_newer" }),
+    "superseded by a newer round");
+});
+
+test("last: real executions keep the ok / failed+reason split", () => {
+  assert.equal(lastOutcomeLabel({ kind: "execution", state: "done", success: true }), "ok");
+  assert.equal(lastOutcomeLabel({ kind: "execution", state: "failed", success: false, error: "502 upstream" }),
+    "failed: 502 upstream");
+  assert.equal(lastOutcomeLabel({ kind: "execution", state: "failed", success: false }), "failed: ?");
+});
+
+test("last: pre-kind rows classify exactly like the writer's own fallback", () => {
+  assert.equal(lastOutcomeLabel({ success: null, missed: 3 }), "missed ×3 (due, never started)");
+  assert.equal(lastOutcomeLabel({ success: null, note: "calibration 2026-11-01" }), null);
+  assert.equal(lastOutcomeLabel({ state: "failed", success: false, error: "boom" }), "failed: boom");
+  assert.equal(lastOutcomeLabel({ state: "done", success: true }), "ok");
+});
+
+test("last: no row at all is no label (the caller says 'never run')", () => {
+  assert.equal(lastOutcomeLabel(null), null);
+  assert.equal(lastOutcomeLabel(undefined), null);
+});

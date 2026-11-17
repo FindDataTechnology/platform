@@ -60,7 +60,14 @@ async function waitFor(predicate, { timeoutMs = 4000, stepMs = 25 } = {}) {
 // waitFor timeout expiring). The stale fixtures are faked at −60s…−11min, so
 // any bound well under a minute still proves the policy fires; the larger one
 // just cannot be satisfied by ordinary scheduling latency.
-const STALE_BOUND_MS = 2000;
+//
+// 2026-11-17 raised 2_000 → 20_000 for the same reason, measured on the 1.4
+// arm: that arm re-inits the engine to prove the drop count survives a restart,
+// and the whole arm took 4_049ms on a loaded run — **longer than the bound** —
+// so the "waits 1s ⇒ must stay queued" fixture aged out during the restart and
+// the count read 2 instead of 1 (8 runs: 2 red). The stale fixture waits 60s, so
+// 20s still leaves it 3x past the line while the fresh one keeps 20x of margin.
+const STALE_BOUND_MS = 20_000;
 
 // ── 2.2 Queue staleness ─────────────────────────────────────────────────────
 //
@@ -503,5 +510,82 @@ test("an age-exempt round alone must not report the cell as stalled", async () =
     try { engine.deleteRecord("lonely-daily"); } catch { /* gone */ }
     try { engine.deleteRecord("slot-holder"); } catch { /* gone */ }
     await engine.idle();
+  }
+});
+
+// ── 1.4 丢弃必须可追溯（fix-fleet-replay-dispatch-and-turn-accounting 1.4）─────
+//
+// 丢弃是**不可逆**的决定：`skipped` 既不重试、也不算 `missed`，事后唯一能查的就是
+// history 里那一行。此前它只有一句人话（"waited 42min …"），于是三件事都答不出来：
+// ① 等了多久（要正则抠数字）② 卡在谁后面（完全没有）③ 一共丢了几次（/api/ready 上
+// 无此数）。这一条把三样都钉住，并且故意让两个**更早入队**的轮次留在队里：
+// 「队前任务数」若写成 0 或省略，本条必红。
+test("1.4 丢弃留结构化原因：skippedReason + waitedMs + queuedAhead，且 queueHealth 数得出来", async () => {
+  const started = [];
+  await boot((task) => { started.push(task.id); return Promise.resolve({ ok: true }); });
+  process.env.QUEUE_MAX_AGE_MS = String(STALE_BOUND_MS);
+  try {
+    // 与上面那条同一个隔离手法（本文件既有写法）：`sweepStaleQueuedFires()` 扫的是
+    // **整份存储**，前面几条用例留下的排队轮次在本臂的小阈值下会被一起丢掉 ⇒
+    // `dropped` 实测在 1 与 3 之间飘（2026-11-17 八跑两红），而那不是这条判据在问的事。
+    // 先清干净，下面那句 `dropped === 1` 才是对**本臂四个夹具**的断言。
+    await engine.idle();
+    for (const t of [...engine.listTasks()]) {
+      try { engine.deleteRecord(t.id); } catch { /* already gone */ }
+    }
+    const now = Date.now();
+    // 两个**日频**轮次更早入队：它们按周期豁免不会被丢，但仍在 `queued` ⇒ 它们在
+    // victim 前面（`queuedAhead` 必须是 2）。豁免是刻意的：否则它们自己也会被丢，
+    // 就测不出「前面还有别人」这件事。
+    for (const [id, ago] of [["ahead-1", 120_000], ["ahead-2", 100_000]]) {
+      engine.insertTask({ id, name: id, prompt: "p", trigger: "schedule", cron: "30 8 * * *", tz: "Asia/Shanghai", targetType: "persona", state: "queued" });
+      const r = engine.getRecord(id);
+      r.firstQueuedAt = now - ago;
+      r.queuedAt = now - ago;
+    }
+    engine.insertTask({ id: "victim", name: "victim", prompt: "p", trigger: "schedule", targetType: "persona", state: "queued" });
+    const victim = engine.getRecord("victim");
+    victim.firstQueuedAt = now - 60_000;
+    victim.queuedAt = now - 60_000;
+    // 一个更晚入队的轮次：它必须**不被**算进「队前」（`<` 而不是 `<=` 的边界）。
+    engine.insertTask({ id: "behind", name: "behind", prompt: "p", trigger: "schedule", targetType: "persona", state: "queued" });
+    const behind = engine.getRecord("behind");
+    behind.firstQueuedAt = now - 1_000;
+    behind.queuedAt = now - 1_000;
+
+    const before = engine.queueHealth({ now }).droppedStale;
+    const dropped = engine.sweepStaleQueuedFires(now);
+    assert.equal(dropped, 1, "只该丢 victim 一个（两个 ahead 是日频豁免、behind 太新）");
+
+    const rec = engine.getRecord("victim");
+    assert.equal(rec.state, "skipped", "被丢弃的轮次状态是 skipped");
+    const last = rec.history.at(-1);
+    assert.equal(last.kind, "execution", "它仍是一条执行类 history 行（不是 meta）");
+    assert.equal(last.state, "skipped");
+    assert.equal(last.skippedReason, "queue_stale",
+      "原因必须结构化 —— 读面不能靠正则抠 error 文案来分「老化丢弃」与「额度跳过」");
+    assert.ok(Number.isFinite(last.waitedMs) && last.waitedMs >= 60_000,
+      `等待时长必须是字段（实测 ${last.waitedMs}ms），不是文案里的一个数字`);
+    assert.equal(last.queuedAhead, 2, "队前任务数：两个更早入队的轮次还在排队 ⇒ 2（写成 0/省略即假绿）");
+    assert.match(last.error ?? "", /queued ahead of it/, "人话里也要带上，日志里才读得出「卡在谁后面」");
+
+    // 读面：/api/ready 的 queue 投影直接读这个数（misc.js 是 `...queue` 展开）。
+    // 断言用**增量**：这个数按整份存储里的 history 行数算，同一进程里前面几条用例
+    // 丢弃过的轮次也在里面（实测 4+1=5）。写成 `=== 1` 会变成「别人丢过就红」。
+    const after = engine.queueHealth({ now }).droppedStale;
+    assert.equal(after - before, 1, "queueHealth 必须能数出本次这次丢弃（增量 +1）");
+
+    // 跨重启仍在：它是从 history 数出来的，不是「自本次启动以来」的内存计数器。
+    // 这里用一次 re-init 模拟重启（同一份存储目录）。
+    // 落盘是刻意的 fire-and-forget（`void saveTasks()`，sweep 不该被 IO 拖住），
+    // 所以先等**已排队的写入**落地再重启 —— 用 `whenTasksPersisted()`（它只等、不
+    // 自己发起写入，所以 producer 根本没保存时这条会真的失败），不要用 sleep：
+    // 固定睡眠在满载机上就是「偶发红」，而那会让这条判据被当成 flake 忽略。
+    await engine.whenTasksPersisted();
+    await boot((task) => { started.push(task.id); return Promise.resolve({ ok: true }); });
+    assert.equal(engine.queueHealth({ now }).droppedStale, after,
+      "重启后仍读得到（内存计数器在此会归零，而「0 次丢弃」与「刚重启过」同形）");
+  } finally {
+    delete process.env.QUEUE_MAX_AGE_MS;
   }
 });

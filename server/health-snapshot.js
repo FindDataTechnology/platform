@@ -9,9 +9,10 @@
 // clusters configured", so the red/green of every monitor on top of it was
 // untrustworthy.
 //
-// The rule this encodes (paas/DEPLOY.md 「平台库诊断纪律：先判活，再下结论」):
-// a diagnostic that cannot read its live source must say `degraded` and name the
-// source, and must never substitute a plausible-looking number.
+// The rule this encodes (the platform diagnostics discipline: judge liveness
+// first, conclude second): a diagnostic that cannot read its live source must
+// say `degraded` and name the source, and must never substitute a
+// plausible-looking number.
 //
 // What counts as DEGRADED: the reader throws, returns nothing, or returns
 // something that is not two finite counts. What does NOT: a genuine `0` — an

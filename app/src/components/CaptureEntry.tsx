@@ -109,7 +109,7 @@ export function CaptureEntry({
   /** Meeting mode (meeting-capture-client-wiring, D4): this phone records ONE
    *  person's stream for that meeting. Absent = the loose capture path. */
   meetingId?: string;
-  /** The meeting's 智语 room — the destination offered when the take ends. */
+  /** The meeting's Zhiyu room — the destination offered when the take ends. */
   meetingRoomId?: string;
 }) {
   const { t } = useTranslation();

@@ -34,6 +34,13 @@ import {
   VoiceRecorder,
   ZhiyuRoomClient,
   http,
+  // Room attachments (zhiyu-room-attachments): the SAME state machine and card
+  // model the web room uses. Only the picker and the byte transport are
+  // mini-program-shaped.
+  applyAttachmentEvent,
+  attachmentCardModel,
+  formatBytes,
+  type AttachmentDraft,
   type RoomScreenState,
 } from "@platform/core";
 import PageHeader from "@/components/PageHeader";
@@ -41,6 +48,8 @@ import {
   mintHandoff,
   getRoom,
   sendMessage,
+  uploadRoomAttachment,
+  pickRoomFile,
   openMeeting,
   joinMeeting,
   endMeeting,
@@ -86,6 +95,10 @@ export default function ZhiyuRoomPage() {
   const [mine, setMine] = useState<ZhiyuMeetingParticipant | null>(null);
   const mineBound = mine?.captureId != null;
   const [handoffNote, setHandoffNote] = useState<string | null>(null);
+  // Pending attachments, in the SAME draft shape the shared contract uses.
+  // They upload on pick (not on send), so a failed file never surprises the
+  // user at the moment they thought they were done.
+  const [drafts, setDrafts] = useState<AttachmentDraft[]>([]);
 
   const screenRef = useRef(screen);
   screenRef.current = screen;
@@ -221,20 +234,42 @@ export default function ZhiyuRoomPage() {
     }
   }, [roomId, patch]);
 
+  // ── attachments (zhiyu-room-attachments) ────────────────────────────────
+  // Pick → uploading chip → the server's terminal state. The card model decides
+  // how it reads; `opaque` is NOT a failure and must not be painted red.
+  const pickFile = useCallback(async () => {
+    const picked = await pickRoomFile();
+    if (!picked) return;
+    const key = `att-${Date.now()}`;
+    setDrafts((prev) => [...prev, { key, name: picked.name, bytes: picked.size, state: "uploading" }]);
+    try {
+      const out = await uploadRoomAttachment({ roomId, filePath: picked.path, name: picked.name });
+      setDrafts((prev) => applyAttachmentEvent(prev, { kind: "uploaded", key, attachment: out.attachment }));
+    } catch (err) {
+      setDrafts((prev) => applyAttachmentEvent(prev, { kind: "failed", key, error: String((err as Error)?.message ?? err).slice(0, 120) }));
+    }
+  }, [roomId]);
+
   const send = useCallback(async () => {
     const current = screenRef.current;
-    if (!canSend(current)) return;
+    // A pending upload blocks the send: "files + what I said about them" must
+    // not land as two separate thoughts.
+    if (drafts.some((d) => d.state === "uploading")) return;
+    if (!canSend(current) && drafts.length === 0) return;
     const text = current.draft.trim();
+    const names = drafts.map((d) => d.name);
+    const composed = [names.length ? `（附件：${names.join("、")}）` : "", text].filter(Boolean).join(" ");
     patch((s) => ({ ...s, sending: true }));
     try {
-      await sendMessage(roomId, text);
+      await sendMessage(roomId, composed);
       patch(applySent);
+      setDrafts([]);
     } catch (err) {
       // The text stays: losing a sentence to a network blip is worse than a
       // duplicate the user can see.
       patch((s) => applySendFailed(s, (err as Error).message || "发送失败"));
     }
-  }, [roomId, patch]);
+  }, [roomId, patch, drafts]);
 
   // ── hold-to-talk (reuses the same adapter as the chat page) ──────────────
   const voiceRef = useRef<VoiceRecorder<MiniTake> | null>(null);
@@ -345,7 +380,45 @@ export default function ZhiyuRoomPage() {
         {presence}
       </Text>
 
+      {drafts.length > 0 && (
+        <View style={{ display: "flex", flexWrap: "wrap", gap: "6px", padding: "0 16px 8px" }}>
+          {drafts.map((d) => {
+            const card = attachmentCardModel(d);
+            const label =
+              card.labelKey === "readable" ? "可读"
+              : card.labelKey === "uploading" ? "上传中"
+              : card.labelKey === "processing" ? "处理中"
+              : card.labelKey === "unreadable" ? "不可读"
+              : card.labelKey === "expired" ? "已过期"
+              : "失败";
+            return (
+              <Text
+                key={d.key}
+                data-testid={`mp-zy-attachment-${d.state}`}
+                onClick={() => setDrafts((prev) => applyAttachmentEvent(prev, { kind: "removed", key: d.key }))}
+                style={{
+                  fontSize: "12px",
+                  padding: "4px 8px",
+                  borderRadius: "6px",
+                  border: "1px solid var(--border, #ddd)",
+                  color: card.tone === "error" ? "#c0392b" : card.tone === "warn" ? "#a15c00" : "inherit",
+                }}
+              >
+                {d.name} · {formatBytes(d.bytes)} · {label} ×
+              </Text>
+            );
+          })}
+        </View>
+      )}
+
       <View style={{ display: "flex", gap: "8px", padding: "8px 16px 16px", alignItems: "center" }}>
+        <Text
+          data-testid="mp-zy-attach"
+          onClick={() => void pickFile()}
+          style={{ padding: "8px 10px", borderRadius: "8px", background: "var(--muted, #f3f3f3)" }}
+        >
+          ＋
+        </Text>
         <Input
           data-testid="mp-zy-composer"
           value={screen.draft}

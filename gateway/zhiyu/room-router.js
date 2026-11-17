@@ -36,6 +36,11 @@ export function createRoomRouter({
   // Null is the DEFAULT and it is the whole safety property: with no seam, or a
   // room that has not opted in, the room behaves exactly as it does today.
   voiceRoute = null,
+  // Attachment seam (zhiyu-room-attachments): ({ rows }) → the bounded
+  // attachment block appended to the prompt, or "" for none. Absent = the
+  // prompt is byte-identical to before this change, which is exactly what the
+  // no-attachment guard pins (tasks 3.4 / 7.4).
+  attachmentBlock = null,
 }) {
   const overlay = bus ?? new EventEmitter();
   const inFlight = new Set(); // `${roomId}:${memberId}`
@@ -145,11 +150,26 @@ export function createRoomRouter({
           ? `本次是空间系统指令，照做即可，简短执行，不要回答其他内容。`
           : `本次你是被征询的（未点名），有贡献就答，无贡献就过。`,
       transcript ? `\n空间对话：\n${transcript}` : "\n空间对话尚为空。",
+      // Bounded inline (design D5): only the newest attachment's text, capped;
+      // older ones degrade to a pointer. "" when nothing to say — so a room
+      // without attachments assembles exactly the prompt it did before.
+      (attachmentBlock ? safeAttachmentBlock(rows) : ""),
       privateWindow,
       `\n最新一条来自 ${sender.display || sender.ref}：\n${message.content}`,
     ]
       .filter(Boolean)
       .join("\n");
+  }
+
+  // Attachment injection degrades open: a broken attachment store must cost the
+  // turn its attachment, never the turn itself (same posture as memoryBlock).
+  function safeAttachmentBlock(rows) {
+    try {
+      return attachmentBlock({ rows }) ?? "";
+    } catch (e) {
+      console.warn(`[zhiyu-attach] prompt injection failed (degrade open): ${e?.message || e}`);
+      return "";
+    }
   }
 
   function roomContextId(roomId, member) {

@@ -32,8 +32,15 @@ import {
   syncFailures,
   transcriptIntoDraft,
   ZhiyuRoomClient,
+  // Room attachments (zhiyu-room-attachments): same machine + card model as
+  // web and the mini program; only the picker and transport are app-shaped.
+  applyAttachmentEvent,
+  attachmentCardModel,
+  formatBytes,
+  type AttachmentDraft,
   type RoomScreenState,
 } from "@platform/core";
+import * as DocumentPicker from "expo-document-picker";
 import { palette } from "@/components/palette";
 import { CaptureEntry } from "@/components/CaptureEntry";
 import { useExpoVoiceRecorder } from "@/lib/recorder-expo";
@@ -46,6 +53,7 @@ import {
   endMeeting,
   getMeeting,
   getOpenMeeting,
+  uploadRoomAttachment,
   type ZhiyuMeeting,
   type ZhiyuMeetingView,
   type ZhiyuMeetingParticipant,
@@ -73,6 +81,7 @@ export default function ZhiyuRoomScreen() {
   // meeting is open".
   const [mine, setMine] = useState<ZhiyuMeetingParticipant | null>(null);
   const mineBound = mine?.captureId != null;
+  const [drafts, setDrafts] = useState<AttachmentDraft[]>([]);
   const [members, setMembers] = useState<ZhiyuMemberRow[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -184,19 +193,42 @@ export default function ZhiyuRoomScreen() {
     }
   }, [roomId, patch]);
 
+  // Attach one file (zhiyu-room-attachments). expo-document-picker is already a
+  // dependency; the state machine and card model are the shared ones.
+  const pickFile = useCallback(async () => {
+    const picked = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true, multiple: false });
+    if (picked.canceled || !picked.assets?.[0]) return;
+    const asset = picked.assets[0];
+    const key = `att-${Date.now()}`;
+    const name = asset.name || t("zhiyu.attachmentFile");
+    setDrafts((prev) => [...prev, { key, name, bytes: asset.size ?? 0, state: "uploading" }]);
+    try {
+      const out = await uploadRoomAttachment({ roomId, file: { uri: asset.uri, name, mimeType: asset.mimeType ?? undefined } });
+      setDrafts((prev) => applyAttachmentEvent(prev, { kind: "uploaded", key, attachment: out.attachment }));
+    } catch (err) {
+      setDrafts((prev) => applyAttachmentEvent(prev, { kind: "failed", key, error: String((err as Error)?.message ?? err).slice(0, 120) }));
+    }
+  }, [roomId, t]);
+
   const send = useCallback(async () => {
     const current = screenRef.current;
-    if (!canSend(current)) return;
+    // A pending upload blocks the send (files and the sentence describing them
+    // must land together).
+    if (drafts.some((d) => d.state === "uploading")) return;
+    if (!canSend(current) && drafts.length === 0) return;
     const text = current.draft.trim();
+    const names = drafts.map((d) => d.name);
+    const composed = [names.length ? t("zhiyu.attachment", { names: names.join(", ") }) : "", text].filter(Boolean).join(" ");
     patch((s) => ({ ...s, sending: true }));
     try {
-      await sendMessage(roomId, text);
+      await sendMessage(roomId, composed);
       patch(applySent);
+      setDrafts([]);
     } catch (err) {
       // The text stays: losing a sentence to a blip is worse than a duplicate.
       patch((s) => applySendFailed(s, (err as Error).message || t("zhiyu.sendFailed")));
     }
-  }, [roomId, patch, t]);
+  }, [roomId, patch, t, drafts]);
 
   const voice = useExpoVoiceRecorder({
     insert: (text) => {
@@ -304,7 +336,8 @@ export default function ZhiyuRoomScreen() {
           </Pressable>
         ) : null}
       </View>
-      {/* 会议模式下的采集车道挂载点（D4）：面板只给入口，录音/分片/重试归车道。 */}
+      {/* Capture-lane mount point in meeting mode (D4): the panel gives the entry;
+          recording/slicing/retry belong to the lane. */}
       {showMineRecorder && meeting ? (
         <CaptureEntry
           available={voiceAvailable}
@@ -361,7 +394,36 @@ export default function ZhiyuRoomScreen() {
         {presence}
       </Text>
 
+      {drafts.length > 0 && (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, paddingHorizontal: 16, paddingBottom: 8 }}>
+          {drafts.map((d) => {
+            const card = attachmentCardModel(d);
+            return (
+              <Text
+                key={d.key}
+                testID={`app-zy-attachment-${d.state}`}
+                onPress={() => setDrafts((prev) => applyAttachmentEvent(prev, { kind: "removed", key: d.key }))}
+                style={{
+                  fontSize: 12,
+                  paddingHorizontal: 8,
+                  paddingVertical: 4,
+                  borderRadius: 6,
+                  borderWidth: 1,
+                  borderColor: palette.line,
+                  color: card.tone === "error" ? palette.danger : card.tone === "warn" ? "#a15c00" : palette.ink,
+                }}
+              >
+                {d.name} · {formatBytes(d.bytes)} ×
+              </Text>
+            );
+          })}
+        </View>
+      )}
+
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16, paddingBottom: 12 }}>
+        <Pressable testID="app-zy-attach" onPress={() => void pickFile()} style={styles.talk}>
+          <Text style={{ color: palette.ink, fontSize: 14 }}>＋</Text>
+        </Pressable>
         <TextInput
           testID="app-zy-composer"
           value={screen.draft}

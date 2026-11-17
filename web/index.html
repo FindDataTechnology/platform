@@ -26,5 +26,11 @@
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
+    <!-- 万星跨线副驾（adopt-wanxing-copilot-in-paas）：一行 loader，本站不写 postMessage 协议。
+         绑定与来源白名单在万星侧（line=yizuo → 壹座专家）。
+         不实现 identify()：本站身份是 forward_auth（代理头注入，浏览器无 ID token），
+         与万星 identify 契约不兼容；副驾的身份升级走万星自己的 popup 登录，见 design D4。
+         context() 递本站路径与 board line，由 main.tsx 注入（需要读 router 状态）。 -->
+    <script src="https://wanxing.finddatatech.cloud/copilot.js" data-line="yizuo" defer></script>
   </body>
 </html>

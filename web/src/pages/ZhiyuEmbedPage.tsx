@@ -9,6 +9,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
+import { RoomComposer } from "@/components/zhiyu/RoomComposer";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 
 interface EmbedSender {
   kind: "user" | "facade" | "agent" | "guest";
@@ -215,8 +217,8 @@ export function ZhiyuEmbedPage() {
     setComposer((prev) => prev.replace(/@([^\s@]{0,30})$/, `@${display} `));
   };
 
-  const send = async () => {
-    const content = composer.trim();
+  const send = async (text: string) => {
+    const content = text.trim();
     if (!content || !tty || busy) return;
     setBusy(true);
     try {
@@ -238,6 +240,52 @@ export function ZhiyuEmbedPage() {
     } finally {
       setBusy(false);
     }
+  };
+
+  // Guest upload: same bytes, guest pass instead of a cookie session, and its
+  // own quota server-side. The "对全房可见 + 主办付费" disclosure is a ONE-TIME
+  // confirm before the first upload in this tab — a guest must know what they
+  // are doing before their file lands in someone else's room.
+  const [uploadConsent, setUploadConsent] = useState(() => {
+    try {
+      return sessionStorage.getItem(`zy-att-consent:${token}`) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const [consentOpen, setConsentOpen] = useState(false);
+  const consentRef = useRef<(() => void) | null>(null);
+  const guestUploadOne = async (file: File, signal: AbortSignal) => {
+    if (!uploadConsent) {
+      // Park the upload behind the disclosure, then replay it on confirm.
+      setConsentOpen(true);
+      await new Promise<void>((resolve, reject) => {
+        consentRef.current = resolve;
+        signal.addEventListener("abort", () => reject(Object.assign(new Error("aborted"), { name: "AbortError" })), { once: true });
+      });
+    }
+    const fd = new FormData();
+    fd.append("file", file);
+    const r = await fetch(withTty(`/api/zhiyu/widget/${encodeURIComponent(token)}/attachments`), {
+      method: "POST",
+      credentials: "same-origin",
+      body: fd,
+      signal,
+    });
+    const body = await r.json().catch(() => null);
+    if (!r.ok) throw new Error(body?.error || `HTTP ${r.status}`);
+    return body as { attachment: import("@platform/core").ZhiyuAttachment };
+  };
+  const acceptConsent = () => {
+    setUploadConsent(true);
+    try {
+      sessionStorage.setItem(`zy-att-consent:${token}`, "1");
+    } catch {
+      /* private mode: consent is per-session anyway */
+    }
+    setConsentOpen(false);
+    consentRef.current?.();
+    consentRef.current = null;
   };
 
   if (error && !visit) {
@@ -334,26 +382,17 @@ export function ZhiyuEmbedPage() {
               ))}
             </div>
           )}
-          <textarea
+          <RoomComposer
+            roomId={visit?.roomId ?? ""}
             value={composer}
-            onChange={(e) => setComposer(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                void send();
-              }
-            }}
-            placeholder="输入消息…可直接 @接待分身"
-            className="min-h-[44px] flex-1 rounded-md border bg-background px-3 py-2 text-sm"
+            onChange={setComposer}
+            placeholder="输入消息…可直接 @接待分身，或上传文件"
+            sendLabel="发送"
+            onSend={(text) => send(text)}
+            uploadOne={(file, signal) => guestUploadOne(file, signal)}
+            disabled={!tty || busy}
+            testId="zy-guest-composer"
           />
-          <button
-            type="button"
-            disabled={!composer.trim() || busy}
-            onClick={() => void send()}
-            className="rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground disabled:opacity-50"
-          >
-            发送
-          </button>
         </div>
       ) : (
         <div className="border-t px-4 py-3 text-center text-xs text-muted-foreground">本次会话已结束 — 感谢你的到访</div>
@@ -361,6 +400,20 @@ export function ZhiyuEmbedPage() {
       <footer className="px-4 py-1.5 text-center text-[11px] text-muted-foreground/60">
         由 壹座·萬星智语 提供
       </footer>
+      <ConfirmDialog
+        open={consentOpen}
+        onOpenChange={(open) => {
+          setConsentOpen(open);
+          if (!open) {
+            consentRef.current = null;
+          }
+        }}
+        title="把文件发到这个会话？"
+        description="你上传的文件对会话中的所有人可见；语音转写的费用由主办方承担。"
+        confirmLabel="同意并上传"
+        cancelLabel="取消"
+        onConfirm={acceptConsent}
+      />
     </div>
   );
 }
