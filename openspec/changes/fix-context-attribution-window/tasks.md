@@ -30,7 +30,18 @@
 ## 5. 未完成
 
 - [x] 5.1 worker 车道**拒绝路径**的断言已补（`scripts/test-worker-pool.mjs`「worker 早停的拒绝结算带 detail」）：压力标记 / 压缩数 / 运行时窗口三项；反向验证把 catch 换回旧版时该条必红（pass 24 / fail 1）
-- [ ] 5.2 上产后复核：`scripts/observe-personal-agent-gates.cjs` 应读出 `detail.cause` 非零；判据是**上产后新增**的压力失败行里 `cause` 非空，存量 106 行不回填也不计入
+- [x] 5.2 上产后复核：`scripts/observe-personal-agent-gates.cjs` 应读出 `detail.cause` 非零；判据是**上产后新增**的压力失败行里 `cause` 非空，存量 106 行不回填也不计入
+  - **脚本先补齐（2026-11-17）**：原脚本**从不读 `detail.cause`**（`grep -c cause` = 0），本项此前只能靠手写
+    `/tmp` 探针复核。现已加 `CAUSE` / `CAUSE_RANGE` / `CAUSE_VERDICT` 三行：绕开 6h 回合窗口**全历史**扫
+    `detail.contextPressure === true` 的失败行（cause 是台账，窗口一收永远是 0），分母为 0 时打「判不出」
+    而不是 ✗（同族于「零活人口让『没人装载』与『没有东西可装载』同形」）。基线 `CAUSE_SINCE_MS` 缺省取
+    `3e59fbe29` 落 main 的时刻（11-09T19:03Z，**早于**上产 ⇒ 分母偏宽、判决方向保守）。
+  - **实读（pod `platform-bc74c589d-rxcvg`，只读）**：压力失败行 **141**，带 cause **55**（39%）；分布
+    `single_round_too_large` 41 / `history_accumulation` 14；`CAUSE_VERDICT ✓ 归因在落库（55/141）`。
+  - **按时刻切开看滚动完成度**：无 cause 86 行（11-08 11:03Z→11-10 19:50Z），有 cause 55 行
+    （11-10 12:56Z→11-11 14:17Z）；「首个带 cause 之后仍无 cause」**只有 3 行**，全落在 11-10 19:50Z 之前的
+    滚动混合期 ⇒ **滚动完成后压力失败行 100% 带 cause**；11-11 14:17Z 之后没有新的压力失败行。
+  - 存量不回填：无 cause 的 86 行一律留原样，判据只认新增。
 
 ## 6. 量纲修正（上产后第二轮，2026-11-11）
 
