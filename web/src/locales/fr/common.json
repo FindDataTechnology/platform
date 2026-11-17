@@ -2447,7 +2447,22 @@
       "compactRoles": "Rôles {{n}}",
       "compactTools": "Outils {{n}}",
       "compactToolsZero": "Aucun outil",
-      "forkedFrom": "Dérivé de {{packId}} v{{version}}"
+      "forkedFrom": "Dérivé de {{packId}} v{{version}}",
+      "roleNarrowed": "restreint à {{count}} outils",
+      "roleFullSurface": "non restreint — hérite de la surface du pack",
+      "roleNoTools": "aucun outil",
+      "memoryTitle": "Mémoire",
+      "memoryUndeclared": "Ce pack ne déclare pas de mémoire : l'équipe n'a ni charte ni espace de stockage",
+      "memoryFrom": "depuis {{from}}",
+      "memoryDiverged": "déclaré {{declared}} — diffère de la valeur effective",
+      "memoryUnexecuted": "aucun exécuteur dans cette version",
+      "memoryCharterTitle": "Charte de mémoire",
+      "dashboardTitle": "Tableau de bord",
+      "dashboardUndeclared": "Ce pack ne déclare pas de tableau de bord",
+      "dashboardHeadline": "Champ principal : {{field}}",
+      "dashboardNotInstantiated": "Déclaré, non instancié : créez une équipe à partir de ce pack et le tableau s'ouvrira ici",
+      "dashboardOpen": "Ouvrir le tableau de bord de l'équipe →",
+      "invalidTitle": "Déclaration malformée (le contrôle de publication aurait dû l'arrêter) :"
     },
     "checklist": {
       "title": "Contrôle avant publication",

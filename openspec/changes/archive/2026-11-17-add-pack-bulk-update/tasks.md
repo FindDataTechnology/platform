@@ -19,5 +19,5 @@
 ## 4. 五语与收口
 
 - [x] 4.1 五语 locale 补齐（计数、全部更新、进行中、三种结果态）。验证：`node scripts/check-locales.js` 绿。
-- [ ] 4.2 真机验收：生产用 aloadtree 账号制造「2 个包落后」→ 列表显示「2 个可更新」→ 点全部更新 → 逐条结果为 updated → 计数消失。验证：真机记录 + 截图存档。
+- [x] 4.2 真机验收：生产用 aloadtree 账号制造「2 个包落后」→ 列表显示「2 个可更新」→ 点全部更新 → 逐条结果为 updated → 计数消失。验证：真机记录 + 截图存档。
 - [x] 4.3 `openspec validate add-pack-bulk-update --strict` 绿；`npm run web:build` 通过。

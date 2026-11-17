@@ -2447,7 +2447,22 @@
       "compactRoles": "役割 {{n}}",
       "compactTools": "ツール {{n}}",
       "compactToolsZero": "ツールなし",
-      "forkedFrom": "{{packId}} v{{version}} からフォーク"
+      "forkedFrom": "{{packId}} v{{version}} からフォーク",
+      "roleNarrowed": "{{count}} ツールに絞り込み",
+      "roleFullSurface": "絞り込みなし — パッケージのツール面を継承",
+      "roleNoTools": "ツールなし",
+      "memoryTitle": "メモリ",
+      "memoryUndeclared": "このパッケージはメモリを宣言していません：チームは記憶憲章も保存先も持ちません",
+      "memoryFrom": "{{from}} 由来",
+      "memoryDiverged": "宣言 {{declared}} — 実効値と不一致",
+      "memoryUnexecuted": "このバージョンには実行者がいません",
+      "memoryCharterTitle": "記憶憲章",
+      "dashboardTitle": "ダッシュボード",
+      "dashboardUndeclared": "このパッケージはダッシュボードを宣言していません",
+      "dashboardHeadline": "見出しフィールド：{{field}}",
+      "dashboardNotInstantiated": "宣言済み・未インスタンス化：このパッケージからチームを作るとライブボードが開けます",
+      "dashboardOpen": "チームのダッシュボードを開く →",
+      "invalidTitle": "宣言に誤り（公開ゲートで止まるべきもの）："
     },
     "checklist": {
       "title": "公開前チェック",

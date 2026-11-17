@@ -2447,7 +2447,22 @@
       "compactRoles": "Roles {{n}}",
       "compactTools": "Tools {{n}}",
       "compactToolsZero": "No tools",
-      "forkedFrom": "Forked from {{packId}} v{{version}}"
+      "forkedFrom": "Forked from {{packId}} v{{version}}",
+      "roleNarrowed": "narrowed to {{count}} tools",
+      "roleFullSurface": "not narrowed — inherits the pack tool face",
+      "roleNoTools": "no tools",
+      "memoryTitle": "Memory",
+      "memoryUndeclared": "This pack declares no memory: the team carries no charter and names no store",
+      "memoryFrom": "from {{from}}",
+      "memoryDiverged": "declared {{declared}} — differs from the effective value",
+      "memoryUnexecuted": "no executor in this version",
+      "memoryCharterTitle": "Memory charter",
+      "dashboardTitle": "Dashboard",
+      "dashboardUndeclared": "This pack declares no dashboard: the team has no agreed view",
+      "dashboardHeadline": "Headline field: {{field}}",
+      "dashboardNotInstantiated": "Declared, not instantiated: create a team from this pack and the live board opens here",
+      "dashboardOpen": "Open the team dashboard →",
+      "invalidTitle": "Malformed declaration (the publish gate should have caught this):"
     },
     "checklist": {
       "title": "Publish check",

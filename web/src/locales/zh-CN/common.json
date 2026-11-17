@@ -2447,7 +2447,22 @@
       "compactRoles": "角色 {{n}}",
       "compactTools": "工具 {{n}}",
       "compactToolsZero": "无工具",
-      "forkedFrom": "克隆自 {{packId}} v{{version}}"
+      "forkedFrom": "克隆自 {{packId}} v{{version}}",
+      "roleNarrowed": "收窄至 {{count}} 个工具",
+      "roleFullSurface": "未收窄：继承包级工具面",
+      "roleNoTools": "无工具",
+      "memoryTitle": "记忆",
+      "memoryUndeclared": "本包未声明记忆：团队不携带记忆章程，也不规定记忆归属",
+      "memoryFrom": "来自 {{from}}",
+      "memoryDiverged": "声明 {{declared}} · 与生效值不一致",
+      "memoryUnexecuted": "当前版本无执行者",
+      "memoryCharterTitle": "记忆章程",
+      "dashboardTitle": "看板",
+      "dashboardUndeclared": "本包未声明看板：团队没有约定的可见面",
+      "dashboardHeadline": "头条字段：{{field}}",
+      "dashboardNotInstantiated": "已声明 · 尚未实例化：用本包建一支团队后，这里给出可打开的看板",
+      "dashboardOpen": "打开团队看板 →",
+      "invalidTitle": "声明有误（发布面应已拦下）："
     },
     "checklist": {
       "title": "发布体检",

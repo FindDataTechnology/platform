@@ -2447,7 +2447,22 @@
       "compactRoles": "Roles {{n}}",
       "compactTools": "Herramientas {{n}}",
       "compactToolsZero": "Sin herramientas",
-      "forkedFrom": "Bifurcado de {{packId}} v{{version}}"
+      "forkedFrom": "Bifurcado de {{packId}} v{{version}}",
+      "roleNarrowed": "restringido a {{count}} herramientas",
+      "roleFullSurface": "sin restricción — hereda la superficie del paquete",
+      "roleNoTools": "sin herramientas",
+      "memoryTitle": "Memoria",
+      "memoryUndeclared": "Este paquete no declara memoria: el equipo no lleva carta ni almacén",
+      "memoryFrom": "de {{from}}",
+      "memoryDiverged": "declarado {{declared}}: difiere del valor efectivo",
+      "memoryUnexecuted": "sin ejecutor en esta versión",
+      "memoryCharterTitle": "Carta de memoria",
+      "dashboardTitle": "Panel",
+      "dashboardUndeclared": "Este paquete no declara panel: el equipo no tiene vista acordada",
+      "dashboardHeadline": "Campo titular: {{field}}",
+      "dashboardNotInstantiated": "Declarado, sin instanciar: crea un equipo con este paquete y el panel en vivo aparece aquí",
+      "dashboardOpen": "Abrir el panel del equipo →",
+      "invalidTitle": "Declaración malformada (el control de publicación debería haberlo bloqueado):"
     },
     "checklist": {
       "title": "Revisión de publicación",
