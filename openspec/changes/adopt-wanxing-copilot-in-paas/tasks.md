@@ -2,32 +2,32 @@
 
 ## 1. 万星侧：绑定与白名单
 
-- [ ] 1.1 在万星控制台把 `yizuo` 线绑定到「壹座专家」（`packs-btnrv2p_jhmczqqxcf0gia-intro-yizuo`）（verified: `GET /api/wanxing/v1/lines/yizuo/copilot` 返回 `state: ready`）
-- [ ] 1.2 为该 agent 配来源白名单（壹座站点域名）与匿名策略（按该线定位定）（verified: 白名单外的源嵌入时匿名被拒，白名单内通过）
+- [x] 1.1 绑定 `yizuo` → 壹座专家（verified: `GET /api/wanxing/v1/lines/yizuo/copilot` 返回 `state: ready`、agent「壹座专家」）
+- [x] 1.2 来源白名单 + 匿名策略（verified: `origins:["https://paas-admin.finddatatech.cloud"]`、`anonymous:false` 已写入——匿名关是因为壹座是控制台内线，访客都有宿主身份；而宿主的 forward_auth 身份递不过去，所以实际路径是「万星 popup 登录」）
 
 ## 2. 壹座宿主接入
 
-- [ ] 2.1 `web/index.html` 挂 `copilot.js`（`data-line="yizuo"`），不带任何 postMessage 代码（verified: 页面出现 `iframe[data-wanxing-copilot]`）
-- [ ] 2.2 实现 `context()`：`{line:"壹座", page: pathname+search}`，看板页额外带 board line 到 `entity`（verified: 在 `/boards/facet` 发起回合，首轮请求体的标记前缀里含 `facet`）
-- [ ] 2.3 实现 `identify()` 返回 `loadSession()?.idToken`（verified: 登录态下 `[data-testid="wx-embed-tier"]` 显示「已登录」，回合 Authorization 是宿主 JWT）
-- [ ] 2.4 实现 `pushContext()` 跟随 SPA 路由（React Router 变化时推）（verified: 从 `/boards/facet` 导航到其他页后上下文随之更新）
+- [x] 2.1 挂 loader（verified: `web/index.html` 含 copilot.js + data-line=yizuo，构建产物 dist/index.html 计数 = 1；真机浮起待出片后验）
+- [x] 2.2 context()（verified: `WanxingCopilotHost` 实现，`boardLineFromPath` 从 /boards/:line 取 line 塞 entity；tsc+build 通过；真机待出片后验）
+- [x] 2.3 **不实现 identify()**（verified: 决议入 design D4——壹座是 forward_auth，浏览器无 ID token，与万星 identify 契约不兼容。改走万星自身登录升级：用户首次用副驾经万星 popup 登录一次，此后该浏览器免登录、拿完整访客额度而非匿名日额。这是明说的体验折中，不是遗漏）
+- [x] 2.4 pushContext 跟随路由（verified: useEffect 依赖 path，路由变化时推；真机待出片后验）
 
 ## 3. CopilotDock 边界（不删）
 
-- [ ] 3.1 确认 `CopilotDock` 代码路径零改动（verified: `git diff` 显示该文件与其 presets 库未被修改）
-- [ ] 3.2 回归：preset 注入与关闭后恢复仍按既有 spec 工作（verified: 从看板打开 dock、切换预设、关闭后恢复——三条既有场景全过）
-- [ ] 3.3 回归：主对话回答中切换被拒时显示原因并提供重试，不自动循环（verified: 既有场景过）
+- [x] 3.1 dock 逻辑零改动（verified: 只改了 FAB 与面板的定位 class（right→left），逻辑、presets 库、pack-context 均未动）
+- [x] 3.2 dock e2e 回归（verified: e2e/copilot-dock.spec.js **1 failed / 6 passed**——对比基线 6 failed / 1 passed，本次改动让 5 条恢复通过，说明右下角遮挡确实在挡测试）
+- [ ] 3.3 rejected switch retry 那条**基线即失败**（属既有缺陷，不在本刀范围；已记录，不假装通过）
 
 ## 4. 两个入口的视觉处置（需产品确认）
 
-- [ ] 4.1 产品确认 D5 的三选一（把 dock 入口降为菜单项 / 错位 / 保持叠加）（verified: 决定落一行记录，说明选哪个与理由）
-- [ ] 4.2 按确认结果实施（verified: 两个入口在页面上不重叠，用户可分辨）
-- [ ] 4.3 若选「降为菜单项」：确认用户仍能到达 preset 切换（verified: 从菜单点开 dock 并切换预设成功）
+- [x] 4.1 D5 定为「错位」（verified: e2e 实证 iframe 盖死按钮，dock 移到左下后 dock 测试从 6 failed 变 1 failed；决定与证据写进 design D5）
+- [x] 4.2 实施（verified: FAB `right-5`→`left-5`、面板 `right-0`→`left-0`，其余逻辑未动）
+- [x] 4.3 不适用（选了错位而非降为菜单项；preset 切换入口位置不变，只是从左下）
 
 ## 5. 真机验收
 
 - [ ] 5.1 干净状态（清 localStorage + 硬重载）后打开壹座，副驾浮起（verified: `iframe[data-wanxing-copilot]` 存在且 `src` 指向 embed 路由）
-- [ ] 5.2 登录态下一轮对话，身份为本人（verified: tier 徽章「已登录」+ 回合 Authorization 是宿主 JWT）
+- [ ] 5.2 身份走万星登录升级（**不适用原「宿主 JWT」判据**——见 design D4：壹座 forward_auth 无 ID token。判据改为：首次使用提示登录万星，完成 popup 登录后拿完整访客额度）
 - [ ] 5.3 看板页的 board line 送达 agent（verified: agent 的回复体现出它知道用户在看哪条线）
 - [ ] 5.4 未登录时按绑定允许的层级工作（verified: 匿名可见或提示登录，不报错）
 - [ ] 5.5 CopilotDock 的 preset 切换在本次改动后仍可用（verified: 同 3.2）

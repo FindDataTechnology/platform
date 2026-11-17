@@ -245,7 +245,11 @@ export function CopilotDock({ send }: Props) {
           data-testid="copilot-fab"
           aria-label="打开副驾"
           onClick={openDock}
-          className="fixed bottom-5 right-5 z-40 grid h-12 w-12 place-items-center rounded-full bg-primary text-primary-foreground shadow-lg hover:opacity-90"
+          // 左下角，不是右下：万星跨线副驾（adopt-wanxing-copilot-in-paas）占着右下
+          // 浮窗，且它的 z-index 是协议定的 2147483000 —— 两个都在右下时这枚按钮被
+          // iframe 盖住、点不动（e2e 实测 "intercepts pointer events"）。
+          // 两者职责不同（这里管 preset 切换与 pack 检查，那边是对话），错开即可。
+          className="fixed bottom-5 left-5 z-40 grid h-12 w-12 place-items-center rounded-full bg-primary text-primary-foreground shadow-lg hover:opacity-90"
         >
           <Bot className="h-5 w-5" aria-hidden="true" />
         </button>
@@ -254,7 +258,7 @@ export function CopilotDock({ send }: Props) {
       {open && (
         <aside
           data-testid="copilot-dock"
-          className="fixed bottom-0 right-0 z-40 flex h-[70vh] w-[min(420px,92vw)] flex-col overflow-hidden rounded-tl-lg border border-border bg-background shadow-2xl"
+          className="fixed bottom-0 left-0 z-40 flex h-[70vh] w-[min(420px,92vw)] flex-col overflow-hidden rounded-tr-lg border border-border bg-background shadow-2xl"
         >
           <div className="flex items-center justify-between border-b border-border bg-card px-3 py-2">
             <span className="text-sm font-medium">副驾</span>
