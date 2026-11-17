@@ -187,8 +187,32 @@ export async function fetchLatestPackVersion({
 // viewer cannot see never appears in the listing, so an invisible or absent
 // reference resolves to nothing and the plan reports it unavailable.
 //
-// Returns { [ref]: { packId, name } } — resolved references only. Resolution
-// failure is never terminal: the caller degrades the individual item.
+// Display-name matching for curated references (add-team-building-first-run 1.2).
+// Recipes are static data while market names are authored and change: the
+// pre-2026-11-05 names (法律-合同 / 数据-股票 / 数据-中国经济) matched nothing and
+// every recipe silently degraded to "unavailable". An exact match stays the
+// primary path; a miss retries with the `·` separator and whitespace folded —
+// which absorbs the spacing half of a rename WITHOUT introducing a second
+// source of truth (an alias table drifts and then both copies are wrong).
+// Pure and exported: the local market's listing filter and the remote path
+// must agree, and a unit test pins both halves.
+export function normalizePackRefName(value) {
+  return String(value ?? "").replace(/[·\s]+/g, "").toLowerCase();
+}
+
+// Pick the listing a reference means: exact name first, then normalized.
+// Returns the listing (carrying its AUTHORED name) or null.
+export function matchPackListing(ref, entries) {
+  const list = Array.isArray(entries) ? entries.filter((p) => p?.id) : [];
+  const exact = list.find((p) => p?.name === ref);
+  if (exact) return exact;
+  const want = normalizePackRefName(ref);
+  if (!want) return null;
+  return list.find((p) => normalizePackRefName(p?.name) === want) ?? null;
+}
+
+// Returns { [ref]: { packId, name, ref } } — resolved references only.
+// Resolution failure is never terminal: the caller degrades the individual item.
 export async function resolvePackReferences({
   refs,
   viewer,
@@ -202,9 +226,12 @@ export async function resolvePackReferences({
   if (!wanted.length) return out;
 
   const base = (env.FACET_BASE_URL || "").replace(/\/+$/, "");
+  // `name` is the listing's authored name (what was matched), `ref` the input —
+  // so a rename shows up in the回执 as "requested X → matched Y" instead of a
+  // silent success on a stale key.
   const pick = (ref, entries) => {
-    const hit = entries.find((p) => p?.name === ref);
-    if (hit?.id) out[ref] = { packId: hit.id, name: hit.name };
+    const hit = matchPackListing(ref, entries);
+    if (hit?.id) out[ref] = { packId: hit.id, name: hit.name, ref };
   };
 
   for (const ref of wanted) {

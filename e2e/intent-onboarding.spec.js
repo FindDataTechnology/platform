@@ -193,6 +193,54 @@ test.describe("intent onboarding", () => {
     await expect(page.getByTestId("composer-input")).toBeVisible();
   });
 
+  test("the build door sits above the prompts and does not consume a prompt slot", async ({ page, context }) => {
+    // add-team-building-first-run 3.1 / 3.3: the door is its own card; the four
+    // suggested prompts must still render, and opening + cancelling it must
+    // leave the welcome state (and the stored intent) untouched.
+    await context.addCookies([{ name: "paas_session", value: newUserCookie, url: BASE, httpOnly: true, sameSite: "Lax" }]);
+    await pinLocaleEn(page);
+    await page.goto(`${BASE}/chat`);
+    await expect(page.getByTestId("chat-welcome")).toBeVisible({ timeout: 20_000 });
+
+    await expect(page.getByTestId("chat-welcome-door")).toBeVisible();
+    await expect(page.locator('[data-testid="welcome-prompt-card"]')).toHaveCount(4);
+    // DOM order: the door renders before the prompt section.
+    const order = await page.evaluate(() => {
+      const door = document.querySelector('[data-testid="chat-welcome-door"]');
+      const prompts = document.querySelector('[data-testid="welcome-prompt-card"]');
+      if (!door || !prompts) return null;
+      return door.compareDocumentPosition(prompts) & Node.DOCUMENT_POSITION_FOLLOWING ? "door-first" : "prompts-first";
+    });
+    expect(order).toBe("door-first");
+
+    // Open + cancel: zero side effects.
+    const before = await api("/api/onboarding/profile", { cookie: newUserCookie });
+    await page.getByTestId("chat-welcome-door-open").click();
+    await expect(page.getByTestId("chat-welcome-door-choices")).toBeVisible();
+    await page.getByTestId("chat-welcome-door-cancel").click();
+    await expect(page.getByTestId("chat-welcome-door-choices")).toHaveCount(0);
+    await expect(page.locator('[data-testid="welcome-prompt-card"]')).toHaveCount(4);
+    const after = await api("/api/onboarding/profile", { cookie: newUserCookie });
+    expect(after.json.profile).toEqual(before.json.profile);
+  });
+
+  test("a door choice with no installed expert says so instead of pretending", async ({ page, context }) => {
+    // This deployment installs no Builder packs, so `fleet-architect` /
+    // `pack-author` are not roster entries. The door must name the gap and
+    // point at the market — never silently fall back to the generic assistant
+    // (spec team-building-first-run: 每一步如实回执).
+    await context.addCookies([{ name: "paas_session", value: newUserCookie, url: BASE, httpOnly: true, sameSite: "Lax" }]);
+    await pinLocaleEn(page);
+    await page.goto(`${BASE}/chat`);
+    await expect(page.getByTestId("chat-welcome")).toBeVisible({ timeout: 20_000 });
+    await page.getByTestId("chat-welcome-door-open").click();
+    await page.getByTestId("chat-welcome-door-team").click();
+    await expect(page.getByTestId("chat-welcome-door-missing")).toBeVisible();
+    await expect(page.getByTestId("chat-welcome-door-market")).toBeVisible();
+    // No expert switch was reported: the composer carries no prefill.
+    await expect(page.getByTestId("composer-input")).toHaveValue("");
+  });
+
   test("submitting answers assigns the primary role and shows the confirmation list", async ({ page, context }) => {
     await context.addCookies([{ name: "paas_session", value: newUserCookie, url: BASE, httpOnly: true, sameSite: "Lax" }]);
     await pinLocaleEn(page);

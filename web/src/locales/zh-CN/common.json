@@ -65,7 +65,7 @@
     },
     "knowledge": "资料库",
     "resources": "成果",
-    "agents": "智能体市场",
+    "agents": "素材市场",
     "bots": "机器人",
     "trace": "调用追踪",
     "openMenu": "打开导航菜单",
@@ -226,12 +226,7 @@
     "modelFallbackToast": "默认模型 {{from}} 当前不可用，已自动切换到 {{to}}",
     "localPresets": "本机推理服务：",
     "localAuthHint": "本机服务无需密钥",
-    "keyNotNeeded": "本机推理服务不需要 API key。",
-    "discoveryAge": "上次探测",
-    "discoveryNever": "从未探测",
-    "discoveryUnavailable": "不可用",
-    "discoveryStale": "可能已过期",
-    "discoveryStaleHint": "判定会过期：超过 7 天的状态不代表现在还能调用"
+    "keyNotNeeded": "本机推理服务不需要 API key。"
   },
   "status": {
     "connected": "已连接",
@@ -376,6 +371,39 @@
         "4": {
           "title": "结果整理成文档",
           "text": "把刚才的结果整理成一份正式文档，保存到成果里。"
+        }
+      },
+      "door": {
+        "title": "想让 AI 替你做事？先告诉它做成什么样",
+        "body": "可以是一支按节奏自己跑的团队，也可以是一个随叫随到的专家。两条路都从这里开始。",
+        "open": "开始",
+        "cancel": "关闭",
+        "team": {
+          "title": "要一支团队",
+          "body": "常驻、按节奏运行，有岗位分工",
+          "expertName": "团队架构师"
+        },
+        "expert": {
+          "title": "要一个专家",
+          "body": "会话里即用，专门干一类活",
+          "expertName": "智能体作者"
+        },
+        "unsure": {
+          "title": "不确定",
+          "body": "我先问你两个问题"
+        },
+        "clarify": {
+          "intro": "一个问题就够：这件事是一次性的答案，还是要一直盯着？",
+          "keepRunning": "要一直盯着",
+          "keepRunningBody": "那就用一支按节奏跑的团队",
+          "oneOff": "一次性给我答案",
+          "oneOffBody": "那就用一个会话里的专家"
+        },
+        "missing": "本部署还没装{{name}}。",
+        "gotoMarket": "去智能体市场安装",
+        "prefill": {
+          "team": "帮我搭一支团队，负责",
+          "expert": "帮我做一个专家，专门处理"
         }
       }
     },
@@ -893,7 +921,8 @@
       "starterRole": {
         "preferred": "首选",
         "secondary": "进阶示范",
-        "advanced": "领域进阶"
+        "advanced": "领域进阶",
+        "builder": "造队"
       },
       "starterNote": "安装是逐包的显式动作——从智能体素材广场搜索包名订阅安装，实化后先在驾驶舱确认再点燃。"
     },
@@ -960,17 +989,7 @@
       "bind": "绑定",
       "unbind": "解绑"
     },
-    "disabled": "未启用",
-    "allowedSenders": "只允许这些发送者",
-    "allowedSendersHint": "填平台侧的发送者标识（企微是 userid，Telegram 是 username），每行一个。留空 = 不限制。非空时，名单外的消息不产生回合、也不回复。",
-    "allowedSendersPlaceholder": "zhangsan\nlisi",
-    "allowedSendersRequiredForTools": "已开启工具，但名单为空——保存后工具仍不会生效。请先填写至少一个发送者。",
-    "toolsOffReason": {
-      "ceiling_off": "工具已停用：部署级总开关未开启",
-      "bot_switch_off": "工具已停用：本机器人开关未开启",
-      "allowlist_empty": "工具已停用：发送者名单为空"
-    },
-    "senderBlocked": "已拒绝名单外发送者 {{count}} 次（最近：{{when}}）"
+    "disabled": "未启用"
   },
   "assistant": {
     "name": "{{brand}} 助手",
@@ -1283,70 +1302,7 @@
         "summaryUnmapped": "{{count}} 项待你选定系统",
         "browseCatalog": "浏览应用目录"
       },
-      "filterPlaceholder": "筛选连接…",
-      "doors": {
-        "title": "这些钥匙一共要几把",
-        "lead": "按门看，不按品牌看",
-        "goConnect": "去连接",
-        "refresh": "刷新",
-        "missingCount": "{count} 项里缺 {missing} 项",
-        "allReady": "{count} 项都已就绪",
-        "footnote": "客户级钥匙一把喂多条线，按客户计费；第三方凭据仍归各家。下面的旧卡片各有自己的流程，等它们退休前保持原样。",
-        "loadFailed": "读不到凭据状态：{detail}",
-        "ownTrack": "该线自有凭据：{track}",
-        "noOwnTrack": "没有自有回退轨",
-        "state": {
-          "connected": "已连接",
-          "missing": "未连接",
-          "unknown": "读不到",
-          "stale": "已失效"
-        },
-        "unreadableManifests": "{{count}} 份线清单读不出来——平台侧会按「没有这条线」处理，请检查挂载。",
-        "customerKey": {
-          "title": "客户级钥匙",
-          "declared": "已声明接受客户钥匙的线：{{lines}}",
-          "pending": "已声明未生效",
-          "subtitle": "一把词元钥匙，按客户计费，被多条线共用。"
-        },
-        "memberAssertion": {
-          "title": "成员级代做",
-          "subtitle": "平台用一份短时签名断言，以你的名义在该线做事——不持有你的登录态。",
-          "offSubtitle": "默认关闭：目前没有线接受平台代做，各线仍用自己的凭据。",
-          "empty": "还没有线声明代做。"
-        },
-        "thirdParty": {
-          "title": "第三方凭据",
-          "subtitle": "别家系统自己的凭据——市场登录、连接器、Chatwoot、搜索。它们不该被我们合并。"
-        },
-        "refName": {
-          "ciyuan-account": "词元账号",
-          "registry": "工具市场登录",
-          "facet-market": "市场设备配对",
-          "connector": "连接器账号",
-          "connector-bindings": "连接器绑定",
-          "chatwoot": "Chatwoot 租户",
-          "search": "网络搜索",
-          "paper-trading": "模拟交易",
-          "line-wire-customer": "柏讯线凭据",
-          "line-lex": "识律线凭据"
-        },
-        "refPurpose": {
-          "ciyuan-account": "模型与萬星运维工具",
-          "registry": "装市场工具",
-          "facet-market": "启用谦面市场 MCP",
-          "connector": "托管 SaaS 凭据",
-          "connector-bindings": "逐个已装套件的供给",
-          "chatwoot": "你自己的租户",
-          "search": "个人搜索密钥",
-          "paper-trading": "解锁模拟盘工具",
-          "line-wire-customer": "柏讯线动作",
-          "line-lex": "识律线动作"
-        },
-        "lineName": {
-          "lex": "识律",
-          "wire-customer": "柏讯"
-        }
-      }
+      "filterPlaceholder": "筛选连接…"
     },
     "lines": {
       "title": "产品线操作",
@@ -1414,12 +1370,7 @@
       "revokeHint": "本地凭据已删除。词元侧的调用键仍有效，可到 token.finddatatech.cloud 吊销。",
       "pasteInstead": "已有调用键？直接粘贴",
       "probe": "探测",
-      "footnote": "调用键 401 时标记为需重连，重新绑定即铸新键；绑定的账号优先于手动粘贴的键。",
-      "pricing": "峰谷价",
-      "pricingOffpeak": "当前处于低谷",
-      "pricingPeak": "当前为高峰",
-      "until": "直到",
-      "capacity": "观测吞吐"
+      "footnote": "调用键 401 时标记为需重连，重新绑定即铸新键；绑定的账号优先于手动粘贴的键。"
     },
     "delegation": {
       "hint": "把部分拍板项委托给智能体团队的常务岗裁决；其余仍由你处理。高风险类别（配置改动/人事/花费）永远由你裁决。",
@@ -2255,9 +2206,7 @@
         "empty_scope": "该绑定没有声明任何可授权的读/写范围",
         "connector_not_configured": "本部署未接入连接器",
         "other": "未预料的失败（{{code}}）"
-      },
-      "bindings": "需要连接的外部系统",
-      "bindingsHint": "安装后到 设置 → 连接 →「已装应用的连接器需求」里连接你的账号并授权；带「可选」的可以先不接"
+      }
     },
     "report": {
       "title": "「{{name}}」安装结果",
@@ -2280,16 +2229,7 @@
       "filesWithScripts": "{{count}} 个辅助文件（含脚本：{{scripts}}）",
       "nextHintCluster": "装好了。去对话整组开工——已为你自动切换到带头角色。",
       "openChatCluster": "去对话并载入整组",
-      "bot": "机器人",
-      "connector": {
-        "title": "外部系统",
-        "ready": "必需项已接通",
-        "readyOptional": "无需接通即可使用",
-        "pending": "{{count}} 项待接通",
-        "needsGrant": "可一键授权",
-        "unknown": "状态未判定（不影响安装）",
-        "hint": "到「设置 → 连接 → 已装应用的连接器需求」里接通或授权；未接通时，用到这些系统的功能会按未接通处理。"
-      }
+      "bot": "机器人"
     },
     "mine": {
       "empty": "还没有订阅任何智能体。去市场看看。",
@@ -2471,7 +2411,6 @@
       "compactRoles": "角色 {{n}}",
       "compactTools": "工具 {{n}}",
       "compactToolsZero": "无工具",
-      "compactExternalSystems": "外部系统 {{n}}",
       "forkedFrom": "克隆自 {{packId}} v{{version}}"
     },
     "checklist": {
@@ -2643,7 +2582,8 @@
           "mcpServers": "工具（MCP）",
           "skills": "技能",
           "fleet": "团队结构（fleet）"
-        }
+        },
+        "skillsNote": "AI 起草的技能暂不支持直接采用——请在文档的技能桶里编辑。"
       },
       "library": {
         "search": "搜索文档",
@@ -2710,40 +2650,6 @@
       "softLock": "该文档在另一个窗口中也打开了——保存会以服务端 409 冲突提示兜底",
       "softLockDismiss": "知道了"
     },
-    "post": {
-      "title": "岗位设置",
-      "name": "岗位名",
-      "parent": "上级岗位",
-      "noParent": "无（顶层）",
-      "cadence": "节奏",
-      "cadenceNone": "被动（不定时）",
-      "cadenceHourly": "每小时",
-      "cadenceDaily": "每天",
-      "cadenceCustom": "自定义 cron",
-      "tzPlaceholder": "时区（留空用平台默认）",
-      "promptPlaceholder": "这一轮要它做什么（每轮完整输入）",
-      "kpiSlots": "KPI 槽位",
-      "slotKey": "键",
-      "slotLabel": "标签",
-      "slotUnit": "单位",
-      "addSlot": "加槽位",
-      "save": "保存岗位",
-      "remove": "删除岗位",
-      "add": "加岗",
-      "untitled": "新岗位",
-      "titleRequired": "岗位名不能为空",
-      "cadenceInvalid": "自定义 cron 不能为空",
-      "promptRequired": "排定节奏的岗位必须写清这一轮要它做什么（节奏提示词不能为空）"
-    },
-    "acceptance": {
-      "title": "验收断言",
-      "id": "编号",
-      "anyPost": "全部岗位",
-      "expect": "阈值（数字）",
-      "rubric": "判据原文（模型读这段判绿）",
-      "add": "加断言",
-      "overCap": "已声明 {{n}} 条模型判据，超过成本上限 {{cap}} 条——每条都是一次模型调用"
-    },
     "errors": {
       "name_too_long": "名称需非空且不超过 80 字符（中文按双倍宽度计）",
       "description_too_long": "一句话描述需为文本，不超过 2000 字符",
@@ -2793,7 +2699,6 @@
       "fleet_member_needs_target": "成员需声明目标（target）",
       "fleet_target_kind_invalid": "目标类型不在允许集内",
       "fleet_tool_target_shape": "工具型目标须为 server::tool 形态",
-      "fleet_preset_unresolved": "岗位指向的智能体不在本包内——成员指向的 presetId 必须命中本文档声明的智能体，否则装机后该岗位会静默缺岗",
       "handoff_cycle": "成员父子关系成环",
       "handoff_unknown_parent": "成员的父级引用了不存在的成员"
     }
@@ -2889,29 +2794,6 @@
     "cancelled": "问询已取消",
     "customAnswer": "自定义回答"
   },
-  "inputRequest": {
-    "title": "需要你补充信息",
-    "waitingHint": "填好后对话继续",
-    "submit": "提交",
-    "cancel": "取消请求",
-    "answered": "已提交",
-    "cancelled": "已取消",
-    "expired": "已过期（无人应答）",
-    "escalated": "已升级待人工处理",
-    "expiresIn": "剩余 {{minutes}} 分钟",
-    "fillRequired": "请先填写：{{fields}}",
-    "filePlaceholder": "资源引用或链接",
-    "yes": "是",
-    "no": "否",
-    "pending": "等待填写（可在输入请求列表作答）"
-  },
-  "inputInbox": {
-    "title": "待填表",
-    "count": "{{count}} 项",
-    "empty": "没有待填的表单",
-    "refresh": "刷新",
-    "error": "读取失败：{{message}}"
-  },
   "auth": {
     "login": "登录",
     "logout": "退出登录"
@@ -2964,7 +2846,10 @@
         "installed": "已安装——去机群面板看看",
         "failed": "安装失败——去机群面板重试"
       }
-    }
+    },
+    "buildPathIntro": "想造点什么？",
+    "buildPathCta": "我要一支团队",
+    "doneExpertSubstituted": "本部署没有 {{requested}}，已改用内置助手 {{selected}}。"
   },
   "mcp": {
     "narrative": {
@@ -3313,23 +3198,6 @@
     }
   },
   "fleets": {
-    "credentialPack": {
-      "title": "凭据包",
-      "needFills": "还要填 {{count}} 处",
-      "ready": "凭据齐了",
-      "connect": "去连接",
-      "doorCustomerKey": "门 K · 客户级钥匙",
-      "doorMemberAssertion": "门 A · 成员级代做",
-      "doorThirdParty": "第三方凭据",
-      "doorUnclassified": "未归类",
-      "reasonFallback": "需要先连接",
-      "unknown": "{{count}} 个服务在注册表里查不到，无法判断",
-      "noCredential": "{{count}} 个服务不需要凭据",
-      "missingPacks": "{{count}} 个智能体已不在本机",
-      "unreadable": "读不到",
-      "loadFailed": "凭据计划读不到：{{message}}",
-      "loading": "正在算这个团队要填几次…"
-    },
     "title": "智能体团队",
     "create": "创建智能体团队",
     "empty": "还没有智能体团队，点右上角创建第一个",
@@ -3350,11 +3218,7 @@
       "archive": "归档",
       "dissolve": "解散",
       "confirmArchive": "归档将停止全部节奏并冻结写操作，历史保留。继续？",
-      "confirmDissolve": "解散将移除全部物化任务，历史行保留。继续？",
-      "export": "导出模板",
-      "exportOk": "模板已下载",
-      "exportFailed": "导出失败",
-      "promote": "晋升为文档"
+      "confirmDissolve": "解散将移除全部物化任务，历史行保留。继续？"
     },
     "tree": {
       "empty": "还没有岗位，点「建岗」开始组建",
@@ -3737,17 +3601,7 @@
       "proposalQueued": "已落入拍板队列 — 批准后经市场发新版",
       "retry": "重试"
     },
-    "sourceBlueprint": "来源蓝图",
-    "promote": {
-      "title": "把「{{name}}」晋升为智能体文档",
-      "body": "会把这支团队当前的配置态 fork 成一份供给域智能体文档草稿（草稿在智造间/ Studio 编辑）。",
-      "forked": "带走：预设 / 配置 / 技能",
-      "notForked": "不带走：记忆 / 会话历史",
-      "action": "晋升",
-      "ok": "已生成草稿",
-      "notConfigured": "供给域晋升通道未配置（这条部署没有接 Studio），未生成草稿",
-      "noOrigin": "这支团队没有模板来源，无可晋升的配置态"
-    }
+    "sourceBlueprint": "来源蓝图"
   },
   "facetCurate": {
     "title": "内容运营",
@@ -3996,34 +3850,6 @@
       "preview": "预览可召唤",
       "summon": "一键召唤",
       "cockpitOnly": "{title}：无服务面，去驾驶舱查看/行动"
-    },
-    "meeting": {
-      "titleLabel": "会议",
-      "titlePlaceholder": "会议名（可空）",
-      "open": "发起会议",
-      "join": "加入",
-      "end": "结束",
-      "ended": "会议已结束",
-      "participants": "{{count}} 人在场",
-      "delivered": "已入房 {{count}} 条",
-      "awaiting": "{{count}} 条待确认",
-      "orderArrival": "按到达顺序（非严格时间序）",
-      "streamJoined": "采集中",
-      "streamFinished": "已结束",
-      "streamAbandoned": "已放弃",
-      "joined": "已加入这一路",
-      "running": "进行中（{{by}} 发起）",
-      "recordMine": "记录我这一路",
-      "recordMineBound": "本路已绑定 · 继续记录",
-      "boundMine": "已绑定到本场会议",
-      "bindFailed": "已开始录音，但没能绑定到本场会议（这段不会派发给任何人）",
-      "sendTitle": "送入本场会议",
-      "sendBody": "把这段录音送进会议房间？",
-      "send": "送入",
-      "sendLater": "先不送",
-      "sendSkipped": "已保留录音，未送入会议房间",
-      "sent": "已送入本场会议",
-      "sendFailed": "没能送入会议房间，可在 web 侧手动送入"
     }
   },
   "plugins": {
@@ -4083,12 +3909,6 @@
       },
       "unset": "未声明",
       "notExecuted": "未执行"
-    },
-    "declaration": {
-      "title": "pack 声明（要求什么）",
-      "degraded": "读不到该 pack 的清单",
-      "hint": "与下方「记忆声明」分开看：这里回答 pack 要求什么，下方回答记忆服务里存着什么。标「未执行」= 声明了但这一版没有代码执行它。",
-      "unexecutedList": "声明了但无人执行：{{keys}}"
     }
   },
   "blueprints": {
@@ -4476,7 +4296,7 @@
     "market": {
       "subtitle": "获取与管理能力：智能体、工具、技能、插件",
       "openStudio": "打开创作台",
-      "installed": "本机已装智能体"
+      "installed": "本机已装功能集"
     }
   },
   "hub": {
@@ -4530,12 +4350,6 @@
         "enabled": "已启用",
         "unsupplied": "未供应"
       },
-      "evidence": {
-        "complete": "审校完整",
-        "stale": "待复审",
-        "missing": "未审校",
-        "until": "复审至 {{date}}"
-      },
       "request": "申请供应",
       "requested": "已申请供应：{{name}}",
       "requestPending": "已申请，等待下一次供应",
@@ -4547,8 +4361,30 @@
     },
     "agents": {
       "unavailableTitle": "本部署未启用智能体市场",
-      "unavailableBody": "这份部署没有接市场；已装的智能体仍在「我的」里，可以正常启用与卸载。"
+      "unavailableBody": "这份部署没有接市场；已装的功能集仍在「我的」里，可以正常启用与卸载。"
     }
+  },
+  "inputInbox": {
+    "title": "待填表",
+    "count": "{{count}} 项",
+    "empty": "没有待填的表单",
+    "refresh": "刷新",
+    "error": "读取失败：{{message}}"
+  },
+  "inputRequest": {
+    "title": "需要你补充信息",
+    "waitingHint": "填好后对话继续",
+    "submit": "提交",
+    "cancel": "取消请求",
+    "answered": "已提交",
+    "cancelled": "已取消",
+    "expired": "已过期（无人应答）",
+    "escalated": "已升级待人工处理",
+    "expiresIn": "剩余 {{minutes}} 分钟",
+    "fillRequired": "请先填写：{{fields}}",
+    "filePlaceholder": "资源引用或链接",
+    "yes": "是",
+    "no": "否"
   },
   "teamDirectory": {
     "title": "团队目录",
@@ -4752,7 +4588,7 @@
     "export": "导出纯文本",
     "segmentsTitle": "分段文本",
     "roomLabel": "目标房间 ID",
-    "roomPlaceholder": "填写会话 ID，或 zy_ 开头的智语房间 ID",
+    "roomPlaceholder": "填写智语房间的会话 ID",
     "toRoom": "送入房间",
     "roomNeedId": "请先填写房间 ID。",
     "roomConfirmTitle": "把这段会议纪要送入房间？",
@@ -4805,8 +4641,7 @@
       "forbidden": "没有该房间的权限。",
       "bad_text": "订正文本无效。",
       "bad_session": "房间 ID 无效。",
-      "chat_history_unavailable": "对话记录暂不可用。",
-      "unsupported_audio_container": "浏览器录制的格式不被语音服务接受（系统只收完整的 WAV / MP3 / M4A）。请改用文件上传，或使用较新的浏览器。"
+      "chat_history_unavailable": "对话记录暂不可用。"
     }
   },
   "speakerAttribution": {

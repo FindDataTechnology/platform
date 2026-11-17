@@ -56,35 +56,43 @@ export interface RecipeCatalog {
 }
 
 // v1 recipes. Pack references are the vertical packs' market display names
-// (docs/vertical-packs.md: 法律-合同 / 数据-股票 / 数据-中国经济); the expert ids
-// are the personas those packs publish in their manifests. A reference that
-// resolves to nothing at provision time degrades to "unavailable" rather than
-// failing the run (design D3).
+// (add-team-building-first-run 1.1: the pre-2026-11-05 names 法律-合同 /
+// 数据-股票 / 数据-中国经济 had all been renamed in the market, and resolution
+// is an exact display-name match — so every recipe silently degraded to
+// "unavailable"). A reference that resolves to nothing at provision time still
+// degrades to "unavailable" rather than failing the run (design D3); the
+// resolution now also retries after normalizing the `·` separator.
+//
+// The expert ids are the personas those packs publish — they live in the
+// deployment's cloud agent catalog, so a self-hosted deployment that has no
+// cloud catalog cannot select them. Provisioning substitutes the built-in
+// local agent and reports the substitution (add-team-building-first-run 1.5);
+// it MUST NOT report an expert it never selected.
 export const RECIPE_CATALOG: RecipeCatalog = {
   version: 1,
   ready: ["legal", "stock", "economic"],
   recipes: {
     legal: {
-      packs: ["法律-合同"],
+      packs: ["识律 · 合同审查套件"],
       defaultExpert: "pack-contract-reviewer",
-      prompts: "法律-合同",
+      prompts: "识律 · 合同审查套件",
       layoutPreset: "simple",
       // 律师的第一屏是识律看板：那是他自己的文书/检索/计费状态，比空对话有用。
       landing: "/boards/lex",
     },
     stock: {
-      packs: ["数据-股票"],
+      packs: ["柏讯 · 估值套件"],
       defaultExpert: "pack-industry-analyst",
-      prompts: "数据-股票",
+      prompts: "柏讯 · 估值套件",
       layoutPreset: "simple",
       // 数据角色落柏讯看板（数据集/产物/需求单）。凭据未连接时前端静默回落，
       // 见 line-boards 的落点要求。
       landing: "/boards/wire",
     },
     economic: {
-      packs: ["数据-中国经济"],
+      packs: ["柏讯 · 宏观研究套件"],
       defaultExpert: "pack-industry-analyst-macro",
-      prompts: "数据-中国经济",
+      prompts: "柏讯 · 宏观研究套件",
       layoutPreset: "simple",
       landing: "/boards/wire",
     },

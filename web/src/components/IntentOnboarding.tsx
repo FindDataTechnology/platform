@@ -35,7 +35,13 @@ interface ProvisionResult {
 interface ProvisionResponse {
   role: string;
   results: ProvisionResult[];
-  expert: { status: string; id?: string; error?: string };
+  // The expert step's outcome — four DISTINCT states (add-team-building-first-run
+  // 1.5/1.6): `skipped` (no recipe expert), `selected`, `substituted` (this
+  // deployment has no such expert; the built-in local agent was selected
+  // instead, carrying both ids), `failed` (the switch itself faulted).
+  // Collapsing the middle two into "failed" is what made a deployment-shape
+  // difference read as a platform fault.
+  expert: { status: string; id?: string; requested?: string; selected?: string; reason?: string; error?: string };
   layoutPreset: string | null;
 }
 
@@ -126,7 +132,7 @@ export function IntentOnboarding({ onProvisioned }: { onProvisioned?: () => void
   }, []);
 
   const submitAnswers = useCallback(
-    async (payload: { roles?: string[]; note?: string; skipped?: boolean }) => {
+    async (payload: { roles?: string[]; note?: string; skipped?: boolean; wantsTeam?: boolean }) => {
       setBusy(true);
       setError("");
       try {
@@ -138,6 +144,14 @@ export function IntentOnboarding({ onProvisioned }: { onProvisioned?: () => void
         const body = await res.json().catch(() => null);
         if (!res.ok) throw new Error(body?.error || `HTTP ${res.status}`);
         if (payload.skipped) {
+          setVisible(false);
+          return;
+        }
+        // The build path has no provisioning plan (add-team-building-first-run
+        // 4.3): it records the intent and hands over to the build door, which
+        // owns the three-way choice. Showing a "ready to provision" list here
+        // would ask the same question twice.
+        if (payload.wantsTeam) {
           setVisible(false);
           return;
         }
@@ -233,6 +247,22 @@ export function IntentOnboarding({ onProvisioned }: { onProvisioned?: () => void
               {error}
             </p>
           ) : null}
+          {/* The build path (add-team-building-first-run 4.3): an INTENT, not a
+              business role. It converges on the build door's three choices
+              instead of asking again here — choosing it records the intent,
+              hides this panel, and leaves the door in charge. */}
+          <div className="flex flex-wrap items-center gap-2" data-testid="intent-build-path">
+            <span className="text-xs text-muted-foreground">{t("onboarding.buildPathIntro")}</span>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void submitAnswers({ wantsTeam: true, note })}
+              data-testid="intent-wants-team"
+              className="rounded-md border border-primary/40 bg-background px-3 py-1.5 text-xs text-foreground hover:border-primary"
+            >
+              {t("onboarding.buildPathCta")}
+            </button>
+          </div>
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -327,6 +357,18 @@ export function IntentOnboarding({ onProvisioned }: { onProvisioned?: () => void
           {outcome?.expert?.status === "failed" ? (
             <p className="text-xs text-muted-foreground" data-testid="intent-outcome-expert">
               {t("onboarding.doneExpertUnavailable")}
+            </p>
+          ) : null}
+          {outcome?.expert?.status === "substituted" ? (
+            // A deployment-shape difference, stated as one: this cell has no
+            // such expert, so the built-in assistant was selected. Naming both
+            // ids is the point — "expert X isn't here, you got Y" tells the user
+            // what to do; "failed" told them the platform was broken.
+            <p className="text-xs text-muted-foreground" data-testid="intent-outcome-expert-substituted">
+              {t("onboarding.doneExpertSubstituted", {
+                requested: outcome.expert.requested ?? "",
+                selected: outcome.expert.selected ?? "local",
+              })}
             </p>
           ) : null}
           <button
