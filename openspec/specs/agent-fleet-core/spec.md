@@ -354,7 +354,7 @@ web 应用 SHALL 提供舰队管理面：舰队列表（名称、状态、成员
 
 **skipped 语义（两源同形，presence 统一不推进——2026-10-27 仲裁）**：「本轮未执行」有两个如实来源，记录形态完全一致：① **运行时未就绪短路**——persona 回合经就绪等待仍不就绪（见「回合触发前的运行时就绪等待」）；② **车道熔断开窗**——模型车道处于熔断开窗期的回合被平台主动跳过（见 cron-module 熔断要求）。skipped 的回合未消耗预算、未产出、无副作用，SHALL 记 status=skipped、errorKind 如实（runtime_not_ready / model_upstream），SHALL NOT 计入岗位连续失败（不是岗位的错），SHALL NOT 使岗位判「需关注」，也 SHALL NOT 中断或重置其连败链（透明跨过，连败起始时刻与最近失败类别不被 skipped 行触碰）。skipped SHALL NOT 推进 presence/在岗派生的「最近一次执行」时钟（全来源统一规则，见「在岗与健康状态为派生视图」）——持续不可用超过容忍窗的岗位派生失联并在判定依据写明未执行轮数，这不是假失联而是真相，与停机 missed（未触发）语义同构但文案分列。运行时短路的 skipped SHALL 不开执行实例（runId/parentTurnId/edgeKind 为空），同一触发时刻同一岗位同一来源 SHALL 最多产生一条 skipped（同一秒批量不得放大为 N 条）。skipped 与 failed、interrupted 三者 SHALL 在管理面可区分。
 
-**超时归因**：timeout 事件 SHALL 在写时携带归因摘要——最后成功/挂起调用的工具名、该调用已等待时长、已执行步数，并 SHALL 区分 `turn_budget_exceeded`（工具正常返回但步数耗尽）与 `stalled`（某次调用长时间无返回）；无工具调用史的超时 SHALL 以诚实空缺而非估算值填充。降级重试 SHALL 在 detail 记 `degradedTo`（实际接棒的模型档）。
+**超时归因**：timeout 事件 SHALL 在写时携带归因摘要——最后成功/挂起调用的工具名、该调用已等待时长、已执行步数，并 SHALL 区分 `turn_budget_exceeded`（工具正常返回但步数耗尽）与 `stalled`（某次调用长时间无返回）；无工具调用史的超时 SHALL 以诚实空缺而非估算值填充。降级重试 SHALL 在 detail 记 `degradedTo`（实际接棒的模型档）与 `retryReason`（放行该次重试的门：`fast_upstream` 快速失败 / `zero_output` 零产出）。
 
 errorKind SHALL 在写时从错误文本与形状归类为有限枚举:模型/上游(model_upstream)、工具/权限(tool_permission)、运行时未就绪(runtime_not_ready)、超时(timeout)、业务拒绝(business_refused)、上下文预算(context_budget)、其余(other);归类 SHALL 为纯函数可测,未识别错误 SHALL 落 other 而非丢弃。
 
@@ -423,8 +423,23 @@ errorKind SHALL 在写时从错误文本与形状归类为有限枚举:模型/�
 
 #### Scenario: 降级重试留痕
 
-- **WHEN** 岗位主档模型上游 5xx 快速失败且解析链存在下一档
-- **THEN** 本回合以下一档模型重试一次,detail.degradedTo 记录接棒档;成功则回合 status=ok
+- **WHEN** 岗位主档模型遇上游 5xx 失败且解析链存在下一档，且满足下列任一条件：该失败在快速窗口内返回；**或**该回合零产出（无文本、无工具结果、无输出 tokens）
+- **THEN** 本回合以下一档模型重试一次,detail.degradedTo 记录接棒档，detail.retryReason 记录放行该次重试的门（fast_upstream / zero_output）;成功则回合 status=ok
+
+#### Scenario: 有产出就不为零产出重试
+
+- **WHEN** 上游失败发生在快速窗口之后，且该回合已产出文本、工具结果或输出 tokens 之一
+- **THEN** SHALL NOT 重试——慢失败的活干了一半，换模型会把半程作废并双倍花费；回合按失败结算
+
+#### Scenario: 零产出门的关闭闸
+
+- **WHEN** 部署置 `FLEET_RETRY_ZERO_OUTPUT=0`
+- **THEN** 零产出的上游失败 SHALL NOT 重试，行为退回只保留快速门的状态；快速门路径 SHALL 不受影响
+
+#### Scenario: 中断与无结果不重试
+
+- **WHEN** 回合被标记为中断，或调用方拿不到结果对象
+- **THEN** SHALL NOT 重试——中断不是岗位的活的问题，拿不到结果属于「不知道」而不是「零产出」
 
 #### Scenario: 桩输出不得结算为成功
 
