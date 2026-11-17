@@ -85,3 +85,27 @@
     （未武装软停 + detail 形状异常）。要结案需先答一句：`fleetTagOf(task)` 对这种 cron 轮为什么为空；
     若是「该舰队任务缺 `sourceTag.fleetId`／`origin.fleet`」，那是打标缺口，不是本 change 的软停逻辑坏了。
 
+  - **同日补测（2026-11-17，把「车道级缺口」这个猜想否掉）**：按 `carrier × source` 分组数窗口内
+    `kind=turn_budget_exceeded` 的行，看 soft stop 到底武装了多少——
+
+    | carrier | source | armed | unarmed |
+    |---|---|---|---|
+    | worker | cron | **229** | 0 |
+    | worker | manual | **59** | 1 |
+    | cell | cron | **34** | 4 |
+    | worker | delegation | **10** | 2 |
+    | cell | delegation | 1 | 0 |
+
+    ⇒ **337/344 = 98% 武装**，未武装的 7 条零散分布、**不是某条车道整体没接**（原先「cell 车道完全没武装」
+    的猜想被这张表否掉：cell+cron 有 34 条 armed）。同一舰队内部也一样：工厂集群 29 条 budget 行里
+    28 条 armed（常务岗 13 / 优化岗 10 / 巡检岗 5 / 报班岗 1），只有那条 `{attribution}` 行例外。
+
+  - **那条 600s 行的来源改判（推翻本段初稿的「软停没武装」）**：`timeoutError()`
+    （`server/cron-runner.js:705-720`）**无论哪个分支都必写 `err.detail.kind`**（`stalled` / `turn_budget_exceeded`），
+    而这条行 `detail` 里连 `kind` 都没有 ⇒ **它不来自 budget 定时器**。全仓另一处会抛同一句
+    `"turn timed out"` 的是 **`server/bots.js:20` 那份独立 `collectTurn`**——第 745 行
+    `setTimeout(() => settle(reject, new Error("turn timed out")), ms)`，**不写 detail**，时长取
+    `TURN_TIMEOUT_MS`（600s）。所以它是 bot/chat collector 的硬超时被外层补了个 attribution，
+    与本 change 的软停臂无关。**判据四剩下的 3 条（2 delegation + 1 manual）属未武装例外**，
+    才是真需要 owner 回答的那 3 条。
+
