@@ -54,3 +54,34 @@
     两条 `wrapUp.ok=false` 的收尾耗时 433ms / 1530ms，都在剩余额度内——「补了但没成功」与「没补」是两种形态，判据只看覆盖与比例，不把 `ok=false` 读成回归。
     24h 仍待满（现 4h18m）；但判据四「行数不减少」这一半也满足：窗口内行数 25→32→65→69 单调增。
 
+  - **第五段读数（2026-11-17，24h 已过 —— 窗口 11-14T13:53Z → 11-17T10:3xZ，约 68h；`platform-544d9b7846-ktqmx` 只读）**：
+    窗口内 **2206 行**、软停 **331 条**（`reported:false` 211 / `reported:true` 120）。四条判据逐条：
+
+    | 判据 | 实测 | 判定 |
+    |---|---|---|
+    | 一：`reported:false` 100% 带 `wrapUp` | **211/211** | ✓ |
+    | 二：`wrapUp.ok=true` 比例 > 0 | **149/211（71%）**，其余 62 条 `ok=false` | ✓ |
+    | 三：取消→结算 ≤ 剩余额度 | **329/331**；2 条越界，见下 | ✓（2 条为定时器迟到） |
+    | 四：纯 `turn timed out` 为 0 | **4 条**（见下） | **✗ 未满足** |
+
+    判据三那 2 条：`11-16 11:22:55Z`（`elapsedMs` 1275502 / `budgetMs` 600000 / `softStopAtMs` 480000）与
+    `11-16 11:25:05Z`（1166306 / 720000 / 576000），同属 cell `1da519d4c1c0bf89`。**不是收尾花了 795s**——
+    `elapsedMs` 是在软停回调里取的（`Date.now() - startedAtMs`），480s 的定时器在 1275s 才触发只能是
+    事件循环被卡住 ⇒ 属负载事实，不改判据三的判决，但要留痕。
+
+    判据四的 4 条逐条定性：
+    | 时刻 | source | 定性 |
+    |---|---|---|
+    | 11-16 00:53:56Z | delegation | 结构上不武装：`server/delegation-aggregator.js:279` 调 `collectTurn(...)` **不传 `earlyStop`** ⇒ 全额预算 |
+    | 11-16 00:58:08Z | manual | 人类回合按设计保留全额预算（`earlyStop = Boolean(fleetTagOf(task))`） |
+    | 11-16 09:28:17Z | delegation | 同第一条 |
+    | 11-17 01:24:50Z | **cron** | **真舰队轮**：`优化岗`（`m_1793411839219_ld494z`）@「工厂集群」`fleet_1793411839219_jv6bm9`，cadence `17 9,21 * * *`，preset `if-optimizer`；600s 走满、`detail` **只有 `{attribution}`** —— 既无 `budgetSoftStop`/`elapsedMs`，也不是 `timeoutError` 的形状（无 `kind/steps/hasOutput`）⇒ `contextPressureDetail` 返回 null、`attributeFailureAndSalvage` 直接 `return null`，只剩外层补的 attribution。**软停这一轮没有武装**，根因落在 `fleetTagOf(task)` 对该轮为空，未定。 |
+
+    另：`reported:true` 120 条里有 **21 条没有 `salvageSkipped`**（且一条都没带 `wrapUp`/`salvageFacts`），
+    时间铺满 11-14 14:08Z→11-17 00:29Z ⇒ 与「第三处接缝早修完」不矛盾，但**这 21 条为什么没进补写分支**未逐条定性。
+    行数不减少：按日 250 / 718 / 1147 / 91（11-17 只到 10:3xZ）单调累积。
+
+    **结论：本项不勾。** 判据一/二/三在比前四段大两个数量级的分母上成立，判据四有 1 条舰队轮反例
+    （未武装软停 + detail 形状异常）。要结案需先答一句：`fleetTagOf(task)` 对这种 cron 轮为什么为空；
+    若是「该舰队任务缺 `sourceTag.fleetId`／`origin.fleet`」，那是打标缺口，不是本 change 的软停逻辑坏了。
+
