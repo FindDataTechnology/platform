@@ -62,6 +62,12 @@
   `starter-teams-sequence` 1（并发会话未提交的 `packGuides.ts` 加了第 6 条 starter team）。
   另有 4 条顺序敏感（fleets / session-open / session-navigation-streaming / session-ownership）
   单独复跑全绿。每一条都做了「移除本刀改动后复跑仍失败」或「单独跑通过」的反证
-- [ ] 5.5 出片线上真机：`iframe[data-wanxing-copilot]` 收起态存在（无 `wx-embed-panel`）、
+- [x] 5.5 出片线上真机：`iframe[data-wanxing-copilot]` 收起态存在（无 `wx-embed-panel`）、
   `copilot-fab` 只在三个线上下文面出现、dock 打开不遮侧栏。验证：生产域名浏览器实测 +
-  testid 断言，记录镜像 tag。**未做**：需要出片 + 滚 tag，属独立发布动作
+  testid 断言，记录镜像 tag。**已完成**：镜像 `law-bench/platform:sha-816ff0f`
+  （ccr digest `sha256:7eb73091`，与 hkccr 同 digest）；四份同片 rollout 全绿；
+  真机实测——首屏 widget 高 80px 且 URL 无 `open=1`、无展开面板；`/chat` 与 `/knowledge`
+  无按钮，`/boards/facet`、`/agents?tab=agents`、`/fleets` 有「副驾」按钮且 `position:static`
+  （非浮动）；看板页点开后 dock `x=240` 与 240px 侧栏相接不重叠，iframe 载入
+  `board=facet&preset=facet-assistant`；`context()` 递 `{line:"壹座",page:"/boards/facet",entity:"facet"}`；
+  控制台零 JS 错误
