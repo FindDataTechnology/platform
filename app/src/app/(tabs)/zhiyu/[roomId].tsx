@@ -200,7 +200,7 @@ export default function ZhiyuRoomScreen() {
     if (picked.canceled || !picked.assets?.[0]) return;
     const asset = picked.assets[0];
     const key = `att-${Date.now()}`;
-    const name = asset.name || "文件";
+    const name = asset.name || t("zhiyu.attachmentFile");
     setDrafts((prev) => [...prev, { key, name, bytes: asset.size ?? 0, state: "uploading" }]);
     try {
       const out = await uploadRoomAttachment({ roomId, file: { uri: asset.uri, name, mimeType: asset.mimeType ?? undefined } });
@@ -208,7 +208,7 @@ export default function ZhiyuRoomScreen() {
     } catch (err) {
       setDrafts((prev) => applyAttachmentEvent(prev, { kind: "failed", key, error: String((err as Error)?.message ?? err).slice(0, 120) }));
     }
-  }, [roomId]);
+  }, [roomId, t]);
 
   const send = useCallback(async () => {
     const current = screenRef.current;
@@ -218,7 +218,7 @@ export default function ZhiyuRoomScreen() {
     if (!canSend(current) && drafts.length === 0) return;
     const text = current.draft.trim();
     const names = drafts.map((d) => d.name);
-    const composed = [names.length ? `（附件：${names.join("、")}）` : "", text].filter(Boolean).join(" ");
+    const composed = [names.length ? t("zhiyu.attachment", { names: names.join(", ") }) : "", text].filter(Boolean).join(" ");
     patch((s) => ({ ...s, sending: true }));
     try {
       await sendMessage(roomId, composed);
@@ -336,7 +336,8 @@ export default function ZhiyuRoomScreen() {
           </Pressable>
         ) : null}
       </View>
-      {/* 会议模式下的采集车道挂载点（D4）：面板只给入口，录音/分片/重试归车道。 */}
+      {/* Capture-lane mount point in meeting mode (D4): the panel gives the entry;
+          recording/slicing/retry belong to the lane. */}
       {showMineRecorder && meeting ? (
         <CaptureEntry
           available={voiceAvailable}

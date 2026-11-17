@@ -201,6 +201,9 @@
     "minutesAgo": "{{count}} 分钟前",
     "hoursAgo": "{{count}} 小时前",
     "daysAgo": "{{count}} 天前",
-    "presenceNone": "暂无人在场"
+    "presenceNone": "暂无人在场",
+    "attachment": "（附件：{{names}}）",
+    "attach": "添加附件",
+    "attachmentFile": "文件"
   }
 }

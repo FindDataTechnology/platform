@@ -9,6 +9,7 @@
 
 import { http } from "@platform/core";
 import type { ZhiyuAttachment } from "@platform/core";
+import { attachmentFormEntry, readUploadResult, roomAttachmentPath, type RoomAttachmentFile } from "./room-attachment-transport";
 
 export interface ZhiyuRoomSummary {
   id: string;
@@ -132,7 +133,7 @@ export async function bindMeetingCapture(meetingId: string, captureId: string): 
 
 /**
  * POST /api/voice/captures/:id/zhiyu-room — publish a finished capture into a
- * 智语 room (the same confirmation the web makes: `confirm: true`).
+ * Zhiyu room (the same confirmation the web makes: `confirm: true`).
  *
  * Needed on the phone because the meeting flow only completes when the bound
  * stream reaches the room: binding says WHO owns it, this says where it goes.
@@ -169,20 +170,13 @@ export async function mintHandoff(roomId: string, purpose: string): Promise<Hand
  * through THIS one function rather than each screen rolling its own, and the
  * state machine/card model come from @platform/core. Only the picker differs.
  */
-export async function uploadRoomAttachment(opts: { roomId: string; file: { uri: string; name: string; mimeType?: string } }): Promise<{ attachment: ZhiyuAttachment }> {
+export async function uploadRoomAttachment(opts: { roomId: string; file: RoomAttachmentFile }): Promise<{ attachment: ZhiyuAttachment }> {
   const fd = new FormData();
-  // RN's FormData accepts this file descriptor shape; the cast is the standard
-  // RN/TS mismatch, not a type escape hatch for real data.
-  fd.append("file", {
-    uri: opts.file.uri,
-    name: opts.file.name,
-    type: opts.file.mimeType || "application/octet-stream",
-  } as unknown as Blob);
-  const res = await http(`/api/zhiyu/rooms/${encodeURIComponent(opts.roomId)}/attachments`, {
-    method: "POST",
-    body: fd,
-  });
-  const body = (await res.json().catch(() => null)) as { attachment?: ZhiyuAttachment; error?: string } | null;
-  if (!res.ok || !body?.attachment) throw new Error(String(body?.error || `HTTP ${res.status}`).slice(0, 120));
-  return { attachment: body.attachment };
+  // RN's FormData takes the descriptor triple, never a Blob — see
+  // room-attachment-transport.ts, which is where that rule is TESTED.
+  // Inlining it here meant no test could reach it.
+  fd.append("file", attachmentFormEntry(opts.file) as unknown as Blob);
+  const res = await http(roomAttachmentPath(opts.roomId), { method: "POST", body: fd });
+  const body = (await res.json().catch(() => null)) as unknown;
+  return { attachment: readUploadResult({ ok: res.ok, status: res.status, body }) as ZhiyuAttachment };
 }
