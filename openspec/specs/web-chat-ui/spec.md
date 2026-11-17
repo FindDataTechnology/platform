@@ -284,3 +284,131 @@ WHEN another surface resolves the pending ask first, a client's card SHALL conve
 
 - **WHEN** 深链切换完成（或明确失败）后用户刷新页面
 - **THEN** URL 已不含 `preset` 参数，不发生重复切换
+
+### Requirement: 超长用户回合可折叠
+
+用户回合 SHALL 在正文超过阈值时默认截断展示，并提供一个展开/收起入口。截断 SHALL 保持首行语义（第一行始终可见），收起态 SHALL 明确指示还有内容未展示。
+
+用户回合的折叠状态 SHALL 是查看行为，SHALL NOT 影响会话内容、编辑、重发或镜像记录——折叠后用户仍能取到全文。
+
+#### Scenario: 超长提示词默认截断
+
+- **WHEN** 用户回合的正文长度超过阈值
+- **THEN** 该回合 SHALL 默认以折叠态展示
+- **AND** SHALL 提供展开入口
+
+#### Scenario: 短回合不出现折叠控件
+
+- **WHEN** 用户回合的正文未超过阈值
+- **THEN** 该回合 SHALL 完整展示且不出现折叠控件
+
+#### Scenario: 折叠不影响内容
+
+- **WHEN** 用户回合处于折叠态
+- **THEN** 该回合记录的原文 SHALL 保持完整
+- **AND** 编辑/重发与模型收到的内容 SHALL 不受折叠影响
+
+### Requirement: 离开转录底部时提供回到底部入口
+
+转录 SHALL 在用户向上滚动离开底部时呈现一个"回到底部"入口，激活后回到转录末尾。入口 SHALL 在用户已处于底部时隐藏。
+
+当有回合正在流式输出且用户停留在上方阅读时，入口 SHALL 保持可达，SHALL NOT 因新内容到达而强制把视图拽回底部。
+
+#### Scenario: 向上滚动后出现入口
+
+- **WHEN** 用户在长转录中向上滚动离开底部
+- **THEN** "回到底部"入口 SHALL 出现
+
+#### Scenario: 回到底部后入口消失
+
+- **WHEN** 用户激活入口并到达转录末尾
+- **THEN** 该入口 SHALL 隐藏
+
+#### Scenario: 阅读上方时不被打断
+
+- **WHEN** 用户停留在转录上方阅读，而新回合内容正在流式到达
+- **THEN** 视图 SHALL NOT 被强制拽回底部
+- **AND** "回到底部"入口 SHALL 保持可达
+
+### Requirement: 大纲标注当前所在回合
+
+对话大纲 SHALL 指示当前视口所在的回合，使用户在长会话中既能看到全貌也能定位当前位置。指示 SHALL 随滚动更新，并且 SHALL 在用户点击某条目跳转后立即反映该条目。
+
+#### Scenario: 滚动时当前位置更新
+
+- **WHEN** 用户滚动长转录
+- **THEN** 大纲 SHALL 标出当前视口所在的回合
+
+#### Scenario: 跳转后立即定位
+
+- **WHEN** 用户点击大纲中的一个条目
+- **THEN** 视图 SHALL 滚动到该回合
+- **AND** 大纲 SHALL 立即把该条目标为当前位置
+
+#### Scenario: 短会话不出现大纲
+
+- **WHEN** 会话的用户回合数未达到大纲阈值
+- **THEN** 大纲 SHALL NOT 渲染（阈值行为不变）
+
+### Requirement: 壹座页面挂载萬星跨线副驾并递送本站特有上下文
+
+壹座 web SHALL 以 `copilot.js` loader 单标签挂载萬星跨线副驾（`data-line="yizuo"`），
+SHALL NOT 自行实现 postMessage 协议。
+
+宿主 SHALL 提供 `context()` 钩子，返回本站特有的页面上下文，至少包含当前路径；
+在看板页 SHALL 额外带 board line，在 pack 检查页 SHALL 额外带该 pack 的标识。
+上下文形状 SHALL 为 `{ line?, page?, entity?, intent? }`，与萬星宿主协议一致。
+
+壹座的宿主身份模型是 `forward_auth`（身份由代理头注入，浏览器侧无 ID token），
+与萬星 `identify()` 契约要求的 ID token 不兼容。壹座 SHALL NOT 实现 `identify()`；
+副驾的身份升级 SHALL 由萬星自身的登录流程承担——访客首次使用时经萬星 popup 登录一次，
+此后该浏览器内免登录，额度为完整访客额度而非匿名日额。
+
+这是明确的体验折中（壹座用户需单独登录一次萬星），SHALL NOT 被当作缺陷修复，
+除非将来改为「宿主服务端身份断言」形态。
+
+#### Scenario: 副驾在壹座页面上浮起
+
+- **WHEN** 用户打开壹座任一页面
+- **THEN** 萬星副驾按绑定解析结果挂载，未绑定或已暂停时不注入（页面不留死卡）
+
+#### Scenario: 首次使用经万星登录升级
+
+- **WHEN** 已登录壹座的用户首次打开副驾并发起回合
+- **THEN** 副驾提示登录萬星；用户完成万星 popup 登录后即以完整访客额度对话，
+  此后同一浏览器内免再登录
+
+#### Scenario: 看板页带 board line
+
+- **WHEN** 用户在 `/boards/facet` 打开副驾并提问
+- **THEN** 首轮消息带标记前缀，其中含该看板的 line 标识，agent 能据此理解用户在看的哪条线
+
+#### Scenario: 未登录时按绑定层级工作
+
+- **WHEN** 未登录访客在壹座打开副驾
+- **THEN** 副驾按万星侧该线绑定的访客层级工作（该线当前配置为需登录），不报错也不留死卡
+
+### Requirement: 跨线副驾与 CopilotDock 的职责边界
+
+壹座的 `CopilotDock` SHALL 保留，职责收窄为**运行时操作**：切换该 cell 使用哪个 pack
+作为助手（`preset`，会重启运行时）、以及 pack 的深度检查交互。
+
+「这条产品线的对外副驾」这个角色 SHALL 归萬星跨线副驾承担，四条线统一身份、额度与协议。
+
+`CopilotDock` 的 preset 注入与关闭后恢复行为 SHALL 保持不变。
+两个入口并存时，页面 SHALL 让用户能分辨哪个是对话、哪个是设置。
+
+#### Scenario: dock 的 preset 切换照旧可用
+
+- **WHEN** 用户从看板打开 CopilotDock 并切换聚焦预设
+- **THEN** 运行时切换生效，主对话 agent 选择器同步反映，关闭时按既有规则恢复
+
+#### Scenario: 跨线副驾不承担 preset 切换
+
+- **WHEN** 用户在萬星副驾里要求「换一个助手」
+- **THEN** 副驾不执行 preset 切换（那是运行时操作，跨站协议不支持），只作说明或引导到 dock
+
+#### Scenario: 两个入口并存不混淆
+
+- **WHEN** 壹座页面同时存在萬星副驾浮窗与 CopilotDock 入口
+- **THEN** 两者的入口在视觉或文案上可区分——一个用于对话、一个用于切换助手与检查 pack
