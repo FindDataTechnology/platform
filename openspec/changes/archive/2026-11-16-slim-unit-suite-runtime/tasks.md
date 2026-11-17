@@ -160,6 +160,35 @@
         三种混在一起，只有 A/B（拿改前那份在同一负载下跑）能分开；而「改前也红」不等于
         无事——它可能是今天才暴露的环境红（bindings），也可能是真缺陷（containment 那道
         200 门），得看红在哪一行。
+      - **2026-11-17（续）：全量 77 个 spawn 重文件首次量完**（`PROFILE_UNIT_JOBS=3`
+        `d84573587`，真依赖树 `/tmp/wt-prof-full` @ `origin/main`）：
+        **wall 9578.7s（3 并发）/ cpu 344.4s ⇒ 放大 27.8 倍**，ok 62 / fail 12 / timeout 3。
+        CPU 分布：**≥10s 只有 6 个，1–10s 58 个，<1s 10 个**；而**墙钟 ≥300s 的有 8 个**
+        （`cell-bindings` 400.7s、`facet-marketplace-repo` 403.4s、`mp-demo` 375.8s、
+        `tool-posts` 352.8s、`turn-dispatch-navigation` 459.4s，加三个撞 900s 预算的
+        `cell-isolation` / `test-server` / `workspace-boot`）——**这 8 个全是「起真 cell 或
+        真服务」那一族**。所以靶子不是「算得慢」的文件，而是「起一次完整 cell/服务」的次数；
+        优化断言在整份榜单上几乎改不动任何一个数。
+      - **15 条未通过逐条串行复核（`PROFILE_UNIT_JOBS=1`，同一工具、同一棵树）= 10 条是
+        并行争用假红、5 条真红**：`test-cell-isolation` 并行 909s 超时 → 串行 **46.31s cpu /
+        100.1s 通过**；`test-agent-studio-validate`、`test-fleet-core`、`test-fleet-report-lane`、
+        `test-fleet-turn-mandate`、`test-gateway-sessionless`、`test-mc-bridge`、
+        `test-onboarding-hosted`、`test-pack-marketplace`、`test-mp-demo` 同理全部转绿。
+        真红 5 条：`test-cell-gateway`（23.98s cpu / 115.5s FAIL）、
+        `test-migrate-single-to-cell`（12.71s / 118.0s FAIL）、`test-mp-single-auth`
+        （2.16s / 18.9s FAIL）、`test-test-server`（**串行仍 1007.1s 撞 900s 预算**）、
+        `test-workspace-boot`（**串行仍 936.6s**）——后两条是**无人值守下会挂死的文件**，
+        与「并行争用」无关，值得单独立项（本轮只点名，不修）。
+      - **首次那轮读数整份作废，原因值得单记**：`cp -Rc` 拷 1.7G `node_modules` 还没拷完
+        就开了跑，而当时的守卫只判「`node_modules` 不是软链」——那时它是个**真目录、只是
+        半份**，守卫照过；77 个文件里 40+ 个在 6–8s 内 FAIL、CPU 0.6–0.9s，读起来完全像
+        「套件坏了」。拷完（480 条 / 1.7G，与源一致）后 `test-archive-mcp` 单跑 11/11 通过 /
+        20.7s。已把守卫改成「**依赖是否完整**」：逐条核 `package.json` 的
+        `dependencies` + `devDependencies` 能否解析，缺一个就退 2 并点名（`88ca9f911`；
+        红证＝只放 `package.json` 的空 `node_modules` 立刻报「36 direct dependencies are
+        missing」）。**读数字先看 CPU 有没有量到**：整轮 CPU 全是零点几秒就是进程在 import
+        阶段就死了，那不是性能数据。
+
 - [x] 3.2 量串行的作用域：把 `--test-concurrency` 抬到 N 逐批找出会红的文件，收缩成显式
       白名单（这条比 3.1 更可能真正解决问题——耗时榜单只答"谁慢"）
       - **结论：全量 520 文件在并发 4 下没有任何并发敏感红，串行不必收缩成白名单**
