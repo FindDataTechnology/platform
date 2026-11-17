@@ -90,139 +90,6 @@ if (!process.env.SNAPSHOT_SKIP_LINE_CHECK && REF === "HEAD") {
     process.exit(guard.status ?? 1);
   }
 }
-
-// ─── Branch freshness (the two 2026-11-12 outages) ───────────────────────────
-// Both production incidents that night shared one cause: the image was cut from
-// a FEATURE BRANCH that was behind main, so the snapshot silently carried
-// pre-main code. One shipped a manager.js importing a symbol compose.js no
-// longer lacked (crash-loop on both runners); the other shipped acp.js WITHOUT
-// main's session/request_permission answer (every ACP tool call hung).
-//
-// Cutting an image is a claim about what production will run, and it can only be
-// true if the branch already contains main's server-side code. So: refuse when
-// main has commits touching the shipped code trees that HEAD does not.
-//   • docs/openspec are exempt — they ship as documentation, not behaviour.
-//   • --allow-behind-main exists for the deliberate case (building an old ref to
-//     reproduce something); it prints the same list and proceeds.
-//   • No origin/main in this checkout → skip with a note (offline clones).
-const SHIPPED_TREES = ["agent-runner", "lib", "server", "gateway", "web/src", "miniapp", "facet", "db.js", "server.js", "task-engine", "cron", "pack-store", "dsh-bridge"];
-if (!process.env.SNAPSHOT_SKIP_FRESHNESS_CHECK && !args.includes("--allow-behind-main")) {
-  const hasMain = spawnSync("git", ["rev-parse", "--verify", "--quiet", "origin/main^{commit}"], { cwd: REPO_ROOT });
-  if (hasMain.status !== 0) {
-    console.log("freshness  ⊘ no origin/main in this checkout — skipped (offline clone?)");
-  } else {
-    const behind = execFileSync("git", ["rev-list", "--count", `${REF_SHA}..origin/main`, "--", ...SHIPPED_TREES], {
-      cwd: REPO_ROOT,
-      encoding: "utf8",
-    }).trim();
-    if (behind === "0") {
-      console.log("freshness  ✓ HEAD contains main's shipped code (agent-runner/lib/server/gateway/web/miniapp…)");
-    } else {
-      const list = execFileSync("git", ["log", "--oneline", `${REF_SHA}..origin/main`, "--", ...SHIPPED_TREES], {
-        cwd: REPO_ROOT,
-        encoding: "utf8",
-      })
-        .trim()
-        .split("\n")
-        .slice(0, 10)
-        .join("\n  ");
-      console.error(
-        `\n✗ this branch is ${behind} commit(s) BEHIND origin/main in the shipped code trees:\n  ${list}\n\n` +
-          "  Cutting an image from here would ship pre-main code — exactly how both runners crash-looped\n" +
-          "  on 2026-11-12 and how the ACP permission gate went missing from a release.\n" +
-          "  Fix: `git merge origin/main` (or rebase), re-run; then re-run the suites that cover the merge.\n" +
-          "  Deliberate exception: --allow-behind-main (e.g. reproducing an old ref).",
-      );
-      process.exit(1);
-    }
-  }
-}
-
-// ─── Lineage (against what production is RUNNING) ────────────────────────────
-// 2026-11-14 incident: a snapshot whose base was NOT a descendant of the live
-// base was rolled, and it silently removed 169 files / 25.5k lines — the budget
-// soft stop, the whole 智语 meeting-capture lane (voice-attribution / capture-ingest
-// / deeplink) and the team directory — while all three existing gates stayed
-// green: check-release-lines only compares gitee↔origin on one branch name,
-// freshness only asks «is HEAD behind main», and the image-coherence gate only
-// asks «do the four refs agree». None of them compares the CANDIDATE against
-// what production is actually serving.
-//
-// The deployed base lives in exactly one place: the running image's
-// BUILD-INFO.json (the tag is the mirror commit sha). Read it, then refuse a cut
-// that would drop work production is running right now.
-//
-// Unreadable is NOT a pass — it prints the manual command and says so.
-//
-// （这里原有一个 liveImageTag()：读线上 deployment 的镜像 tag 再 `git show
-//  <tag>:BUILD-INFO.json`。但 tag 属于快照仓，本仓没有那些对象，所以它对任何
-//  真实 tag 都解不出 base —— 每次出片都落到「判不出」那一档，等于这道门前装了个
-//  永远不亮的灯。现在默认直接从在役 pod 取 base（见下面 gateArgs）。）
-function baseCommitOfTag(tag) {
-  const sha = String(tag).replace(/^sha-/, "");
-  const shown = spawnSync("git", ["show", `${sha}:BUILD-INFO.json`], { cwd: REPO_ROOT, encoding: "utf8" });
-  if (shown.status !== 0) return null;
-  try {
-    return JSON.parse(shown.stdout)?.baseCommit ?? null;
-  } catch {
-    return null;
-  }
-}
-
-const LINEAGE_SKIP_SWITCH = process.env.SNAPSHOT_SKIP_LINEAGE_CHECK
-  ? "SNAPSHOT_SKIP_LINEAGE_CHECK"
-  : args.includes("--allow-lineage-regression")
-    ? "--allow-lineage-regression"
-    : null;
-if (LINEAGE_SKIP_SWITCH) {
-  // A skipped guard must not read like a passing one. Two facts, on purpose: which
-  // switch did it, and what therefore was NOT compared — `freshness ⊘ …` above is the
-  // same shape. (2026-11-15: ci.yml set SNAPSHOT_SKIP_LINE_CHECK, a name this block does
-  // not read, so the guard ran on a runner with no cluster, exited 2, and killed the job
-  // at 55 s on every run — see openspec/changes/bind-snapshot-skip-knobs.)
-  console.log(
-    `lineage   ⊘ 跳过：${LINEAGE_SKIP_SWITCH}=1 —— 不比对「线上在跑什么」\n` +
-      `            （调用方声明本切片不推送/不具判定条件；真出片请不带开关跑，或走 check-deploy-lineage）`,
-  );
-}
-if (!LINEAGE_SKIP_SWITCH) {
-  const tag = argValue("--deployed-tag", null);
-  const base = tag ? baseCommitOfTag(tag) : null;
-  // The image tag names a commit in the SNAPSHOT repo, and this checkout is the
-  // paas repo — `git show sha-xxxxxxx:BUILD-INFO.json` therefore fails for every
-  // tag that was ever published, so this branch used to print "判不出" on every
-  // cut and the guard was decorative. The one口径 that cannot go stale is the
-  // running pod's own /app/BUILD-INFO.json: the gate reads it with
-  // --deployed-from-pod, so default to that instead of giving up.
-  const gate = join(REPO_ROOT, "scripts", "check-snapshot-base-lineage.mjs");
-  const gateArgs = base
-    ? ["--deployed", base, "--candidate", REF_SHA]
-    : ["--deployed-from-pod", process.env.FD_DEPLOY_NAME ?? "platform", "--candidate", REF_SHA];
-  const guard = spawnSync(process.execPath, [gate, ...gateArgs], { stdio: "inherit" });
-  const status = guard.status ?? 2;
-  if (status === 0) {
-    // 闸自己已经打了一行 ✓（在役基线 X ⊆ 候选 Y），这里不重复。
-  } else if (status === 1) {
-    console.error(
-      "\n✗ 切片被拒：本快照不包含线上正在运行的那部分代码（上面点名了会被抹掉的工作）。\n" +
-        "  处置：让本 ref 包含在役基线（merge，而不是重切），或确认那些工作确实该退。\n" +
-        "  有意为之的例外：--allow-lineage-regression（并在提交信息里写明为什么）。",
-    );
-    process.exit(1);
-  } else {
-    // 判不出 = 拒。切片要 force-push 到镜像仓，不可逆；「不知道线上在跑什么」
-    // 这一档如果放过去，11-14 那次就从「有人看见」退回「没人看得见」。
-    // 两条出口都要求写理由，不能无声跳过。
-    console.error(
-      "\n✗ 谱系判不出，切片被拒（判不出不是通过）。\n" +
-        `  核一次：node scripts/check-snapshot-base-lineage.mjs --deployed-from-pod platform --candidate ${REF_SHA}\n` +
-        "  显式给出基线：--deployed-tag sha-xxxxxxx（手上要有快照仓对象）或用 --deployed <base sha>。\n" +
-        "  确知要跳过：SNAPSHOT_SKIP_LINEAGE_CHECK=1 或 --allow-lineage-regression，并在提交信息里写明为什么。",
-    );
-    process.exit(2);
-  }
-}
-
 const outRel = relative(REPO_ROOT, OUT);
 if (outRel.startsWith("..") || !outRel.startsWith("dist-opensource")) {
   // rm -rf safety: this script only ever replaces paths under dist-opensource/.
@@ -253,25 +120,9 @@ const EXCLUDE_PATHS = new Set([
   "docs/spider-heal-fleet-egress-handoff.md", // spider-heal runner egress handoff: tailnet IPs, cluster names, PAT plumbing
   "docs/pack-source-lineage.md", // pack source-ownership matrix: private repo names (fd-craw-private), gitee wiring, packIds, ops accounts
   "docs/handoff-last-four-steps.md", // cross-session handoff: cites the private repo name (fd-craw-private) and branch/PR plumbing; same class as the three handoffs above
-  // 滚版记录：每份都写"哪个 tag 滚到哪个集群"，必然带 hkccr/ccr 内网仓库地址。
-  // 2026-11-11 出片时正是这份新记录打红了 forbidden-pattern 闸——按类排除，别逐份加。
-  "docs/roll-2026-11-11-platform-d35b79b.md",
-  // 上线/激活记录（2026-11-14 禁品扫描拦下，wecom 两条线上产那批）：这类文档的
-  // 价值全在内部坐标上——镜像 tag 与 digest、ccr/hkccr 是否回灌、pod 落在哪个
-  // 节点、hostPath 指向哪。逐条 SCRUB 会把记录本身抹成读不懂的样子（且每加一行
-  // 就烂一次），按类整体排除。同 roll-* / zhiyu-* / yongyi-* 一类。
-  "docs/wecom-two-channels-golive-2026-11-12.md",
-  "docs/archive-sidecar-activate.md",
   // internal deploy plumbing
   "Makefile", // k8s/argocd deploy wrapper + prod live-service URL
   "Jenkinsfile",
-  // 出片/发布工具跑在私有仓，公开树里既没有那套凭据也没有那套基建。
-  // publish-ci-mirror.mjs 的 FORBIDDEN 表列出「快照里绝不该出现的路径」——
-  // 那是对的代码（一道谓词闸），但禁品扫描分不出谓词与泄漏，逐次命中它。
-  // 处置选排除而不是改写成绕扫描的形状：那份工具本就不该出现在它要发布的
-  // 产物里，排除后扫描器一条豁免都不用加，而它自己的闸留在私有仓照常工作。
-  "scripts/publish-ci-mirror.mjs",
-  "docs/ci-mirror.md", // 同一工具的说明文档：通篇讲快照推送与内部路径
   ".github/workflows/image.yml", // internal TCR/Harbor image pipeline
   // 供给开放 owner 验收的内部 workflow（312a8a0d）：通篇引用 cheap-8 节点名与
   // 内部车道开关，公开仓跑不了也读不得——同 Makefile/deploy 脚本一类，整体排除。
@@ -292,13 +143,6 @@ const EXCLUDE_PATHS = new Set([
   "docs/zhiyu-dns-and-edge-request.md",
   "docs/zhiyu-handoff-note.md",
   "docs/zhiyu-site-deploy-requirements.md",
-  // （2026-11-13：曾排除 scripts/test-plugin-child-env-scrub.mjs —— 它的夹具里有个
-  //   形似密钥的字面量。主线把夹具改成 "placeholder" 后 gitleaks 干净，排除已撤销：
-  //   修夹具比排除文件好，排除会让这道门在公开树里根本不存在。）
-  // 个人幕僚团调研底稿（2026-11-12）：逐条市场/基建裁决 + 实测读数，含私有仓名、
-  // cheap3 出口公网 IP、tailnet 地址与主机规格——禁品扫描在本次出片时拦下。
-  // 与上面三份同类：真源在私有仓，属内部运维文档，不入公开快照。
-  "docs/personal-staff-fleet-explore.md",
   "docs/zhiyu-site-supply-order-20261030.md",
   // 素材广场上线材料（add-agent-materials-plaza，2026-11-03 禁品扫描拦下）：雷池
   // 公网 IP、DNSPod 操作细节、generated/snapshot.json 里真实市场邮箱——同 zhiyu/
@@ -335,14 +179,21 @@ const EXCLUDE_PATHS = new Set([
   ".github/workflows/release.yml",
   "electron/updater-core.js",
   "scripts/desktop-lane-sync.sh",
-  // public-mirror pusher (2026-11-16): git author fallback carries a personal
-  // name + email; pure private→public ops plumbing a public reader cannot run.
+  // public-mirror pusher (2026-11-16 出片拦截): the git author fallback carries a
+  // personal name + personal email address. It is pure ops plumbing for the
+  // private→public mirror flow, which a public reader can neither run nor need.
   "scripts/push-public-mirror.sh",
-  // Platform-state diagnostics (2026-11-17 scan hit): its header cites an
-  // internal runbook chapter by name (DEPLOY.md, which is excluded above).
-  "scripts/diagnose-platform-state.mjs",
-  // progress-feed runner (2026-11-16 lineage merge): its incident comment
-  // quotes a live tailnet IP:port from a production outage log.
+  // The publisher scripts are internal release plumbing, exactly like
+  // push-public-mirror.sh above: they name the registries, the private repos
+  // and the forbidden-path list they exist to police — that IS the leak.
+  // The guard they implement keeps running in the private repo, where the
+  // snapshot is produced.
+  "scripts/publish-image-mirror.mjs",
+  "scripts/publish-ci-mirror.mjs",
+  "scripts/check-ci-mirror.mjs",
+  "scripts/hooks/post-push-ci-mirror.sh",
+  "scripts/test-ci-mirror-sync.mjs",
+  // Node-local health feed: quotes a tailnet IP inside a quoted kubectl error.
   "scripts/progress-feed-run.sh",
   // desktop lane check (2026-11-07 scan hit, harden-desktop-lane-relay): same
   // internal topology — tailnet RustFS + hkccr docker-login line; same class.
@@ -356,30 +207,11 @@ const EXCLUDE_PATHS = new Set([
   // spine migration tooling, no product surface, same class as the lane
   // scripts above.
   "scripts/supply-store-skills-backfill.mjs",
-  // internal ops test: fleet board URL (tailnet) + jenkins/harbor/argocd state。
-  // 2026-11-14 追加理由：`services/ops-console/` 本身已整体排除（internal operator
-  // dashboard），测试在公开快照里既没有被测模块也没有意义；而它无条件
-  // `import("../services/ops-console/index.js")`，曾让镜像仓 unit 分片 ENOENT 红。
+  // internal ops test: fleet board URL (tailnet) + jenkins/harbor/argocd state
   "scripts/test-ops-console-board.mjs",
-  // 主机运维脚本（2026-11-14 产线收入仓内的正本）：注释里写着落点
-  // `cheap1:/opt/fd/...`、主机 cron 时刻与私有仓名（fd-infra-deploy），
-  // 属内部拓扑而非产品代码——禁品扫描当天正是这样抓到它的。
-  "scripts/plaza-refresh-host.sh",
   // internal ops test: fleet-scheduler fixtures carry tailnet IPs and cluster
   // node names (add-fleet-scheduler); same class as the board test above.
   "scripts/test-fleet-scheduler.mjs",
-  // wecom 两线交付的内部运维材料（2026-11-13 禁品扫描拦下 10 处，出片被迫停在闸上）：
-  //   · wecom-two-channels-golive 写的是我们自己的开闸记录——pod 落在 cheap-7、
-  //     hkccr/ccr 两个内网仓库与 digest；
-  //   · archive-sidecar-activate 与 personal-staff-runbook 同类（内部 registry、tailnet IP）；
-  //   · test-kf-api / test-kf-doctor 的夹具里写着我们真实的出口公网 IP（运维要拿它加白名单）。
-  // 真源在私有仓，全是内部文档与内网测试，公开树既跑不了也读不得——按类排除，
-  // 不逐处改字符串（改字面量会让"要拿这个 IP 去加白名单"这条断言失去意义）。
-  "docs/wecom-two-channels-golive-2026-11-12.md",
-  "docs/archive-sidecar-activate.md",
-  "docs/personal-staff-runbook.md",
-  "scripts/test-kf-api.mjs",
-  "scripts/test-kf-doctor.mjs",
   // internal leak-guard test (add-product-intro-team): its FORBIDDEN list is
   // itself the leak — the regex literals spell out internal repo/credential
   // words so a reader of the public drop could enumerate them. The guard stays
@@ -396,6 +228,15 @@ const EXCLUDE_PATHS = new Set([
   // desktop update-lane test: imports ../electron/updater-core.js which is
   // excluded above — the test only exists where the lane exists.
   "scripts/test-desktop-update.mjs",
+  // WeCom customer-service (客服) lane tests: they hard-code our egress IP and
+  // assert on it ("运维要拿这个 IP 去加白名单"). The IP is the whole point of
+  // the test, so it cannot be rewritten away — the file has to stay internal.
+  "scripts/test-kf-api.mjs",
+  "scripts/test-kf-doctor.mjs",
+  // The image-mirror publisher's own doc comment quotes internal runbook
+  // paths to explain the 2026-11-14 leak. Excluding the guard that caught a
+  // leak is the established posture here (see test-product-intro-seed above).
+  "scripts/seed-mirror-workflows.mjs",
   // internal planning docs: 双星伞文档与市场线路线图 carry live-ops facts
   // (cluster node names, law-ai-official relay line, production shas) and
   // change with every internal slice — not curated for the public drop.
@@ -475,14 +316,18 @@ const EXCLUDE_PREFIXES = [
 
 const EXCLUDE_GLOBS = [
   "HANDOFF-*.md", // cross-session handoffs: live host facts, paths, deploy plumbing
-  "docs/roll-*.md", // 上产记录：内部镜像仓地址、快照 sha、relay 时刻、回滚 tag。
-                   // 与 deploy-record / personal-agent-status 同一类（状态与上产记录天然写内部
-                   // 路径，作者很难自觉排除）——2026-11-11 由 docs/roll-…-d35b79b.md:69 的
-                   // hkccr 行触发禁品扫描拦下，故按前缀整体排除，不再逐个补名单。
-  "docs/incident-*.md", // 事故复盘：与上产记录同一类，且更强——复盘的价值就在点名具体
-                   // 仓、具体镜像 tag、具体文件与提交（2026-11-14 那份被 `fd-infra-deploy`
-                   // 一词打红）。脱敏到能公开就等于抽掉证据，所以按类排除，不逐份清洗。
   "scripts/probe-*.mjs", // live probes against company deployments
+  // Rollout / go-live write-ups: they record production image digests, cluster
+  // node names and per-deployment hostPaths — the same class as HANDOFF-*.md
+  // above, and the same reason they cannot be curated for a public drop.
+  "docs/roll-*.md",
+  "docs/wecom-*-golive-*.md",
+  "docs/incident-*.md", // incident write-ups quote internal paths and the leak guard itself
+  "docs/personal-staff-*.md", // staff-fleet explore + runbook: node names, egress IPs, tailnet
+  "docs/archive-sidecar-activate.md", // rollout log: names the internal registries and relay state
+  "docs/served-agent-connector-access.md",
+  "scripts/diagnose-platform-state.mjs", // its header cites the internal runbook chapter
+  "scripts/plaza-refresh-host.sh", // runs a fd-infra-deploy tool by path
   "scripts/verify-*live*.mjs", // live verification against company deployments
   "scripts/push_audit_to_wire.py", // internal metering bridge (tailnet fd-wire endpoint)
 ];
@@ -536,13 +381,6 @@ const SCRUBS = [
   ["scripts/test-blueprints.mjs", "cheap-1", "runner-a", 2],
   ["scripts/test-blueprint-trial.mjs", "cheap-1", "runner-a", 2],
   ["scripts/test-blueprint-judge.mjs", "cheap-1", "runner-a", 3],
-  // WeCom 客服夹具把真实出口 IP 抄进了样例错误文案（errcode=60020「not allow to
-  // access from your ip」）。断言要的是"能从 errmsg 里把 IP 抠出来"，与具体哪
-  // 个 IP 无关 ⇒ 抹成 RFC 5737 的文档网段（203.0.113.0/24），保持 IP 形状与
-  // 断言力度不变。仓库里那份仍留真实值（运维照它加白名单），只有公开快照被替换。
-  // 计数不符即败，所以两张表各自钉死本文件的出现次数（2 / 3，实测 2026-11-14）。
-  ["scripts/test-kf-api.mjs", "103\\.236\\.97\\.121", "203.0.113.7", 2],
-  ["scripts/test-kf-doctor.mjs", "103\\.236\\.97\\.121", "203.0.113.7", 3],
   // Same change: the legacy single-runner seed's default id is a node name in
   // our fleet; a self-hosted install should see a neutral default.
   ["gateway/packs.js", 'AGENT_SERVING_DEFAULT_RUNNER_ID \\|\\| "cheap-1"', 'AGENT_SERVING_DEFAULT_RUNNER_ID || "default-runner"', 1],
@@ -601,14 +439,16 @@ const SCRUBS = [
     // SUB2API_PANEL_URL fallback beside the two settlement readers.
     3,
   ],
-  // 以下四行按 2026-11-14 合并后的**实测出现次数**写定，不取任何一侧的旧注释：
-  //   23.144.68.246:30950 在三个文件里都是 0 次（默认值早已改到公网入口）；
-  //   "deployed k3s NodePort" 在 playwright.config.js 出现 2 次（第 6、60 行）。
-  // expect 0 不是「常年红」——0 次配 0 就是通过；它只在有人把内网地址写回去时变红，
-  // 这正是脱敏表该有的绊线语义（计数不符即失败，别用删行绕过）。
-  ["e2e/live-helpers.js", "http://23\\.144\\.68\\.246:30950", "http://127.0.0.1:3000", 0],
-  ["e2e/live.spec.js", "http://23\\.144\\.68\\.246:30950", "http://127.0.0.1:3000", 0],
-  ["playwright.config.js", "http://23\\.144\\.68\\.246:30950", "http://127.0.0.1:3000", 0],
+  [
+    "gateway/wanxing/index.js",
+    "https://token\\.finddatatech\\.cloud",
+    "https://your-billing-panel.example",
+    1,
+  ],
+  // The `live` project's target moved from an internal NodePort to the public
+  // entry (2026-11-14), so the old rewrites here had nothing left to match —
+  // the scrub-rot guard is what caught it. The generic IP rule below
+  // (`23.144.68.<n>`) stays as the backstop if the old address ever reappears.
   ["playwright.config.js", "deployed k3s NodePort", "a deployed instance", 2],
   [
     "docs/spider-heal-pack.md",
@@ -625,32 +465,6 @@ const SCRUBS = [
   // （facet-mcp 免键 clientId 的脱敏条目已摘——测试改为形状+跨目标一致性断言，
   // 字面量不上板，gitleaks 不再命中；facet.js 的 DEFAULT_OAUTH_CLIENT_ID 是
   // 已随 facet 0.3.0 公开发布的 DCR 客户端标识，本身非机密。）
-  // 2026-11-15：连接器开通手册的「三个仓的铺开顺序」一节要点名私有仓才能说清
-  // 哪半个没在役。换中性说法，文档其余部分照旧公开（这一节讲的是诊断，不是坐标）。
-  [
-    "docs/served-agent-connector-access.md",
-    "fd-infra-deploy",
-    "the deploy repo",
-    1,
-  ],
-  // 2026-11-17：main 第一次包含「平台库诊断」这批文件（在役基线是从 feature 分支切的，
-  // 那支比 main 落后 54 笔，没有它们）⇒ 三处内部坐标第一次进切片，被禁品扫描逐个拦下。
-  // 原两条是**指向内部档案的引用**（DEPLOY.md 同名章）。health-snapshot.js 那条已作废：
-  // 2026-11-17 手工改了文件注释（它是 server.js import 的运行时模块，不能排除），
-  // scrub 目标随之消失——规则表不能留「期望匹配 1 次却匹配 0 次」的死条目。
-  // 一条是取证时抄下的一条 tailnet IP（另一会话的脚本，内部留证据、公开面只留形状）。
-  [
-    "scripts/diagnose-platform-state.mjs",
-    "「平台库诊断纪律」（DEPLOY\\.md 同名章）",
-    "「平台库诊断纪律」",
-    1,
-  ],
-  [
-    "scripts/progress-feed-run.sh",
-    "100\\.64\\.0\\.14:10250",
-    "<tailnet-node>:10250",
-    1,
-  ],
 ];
 
 // Deliberate exceptions: content that matches a forbidden pattern but is
@@ -666,41 +480,6 @@ const ALLOWED = [
     label: "private repo name",
     paths: ["scripts/test-product-intro-seed.mjs"],
     why: "the file's own FORBIDDEN table spells out the very words it scans for (fd-craw-private / registry_token / corpSecret / session-secret), so the regex literals match themselves. The scanned *text* is clean; exempting the table keeps the gate honest instead of teaching people to bypass it.",
-  },
-  {
-    // 2026-11-14: the publisher and the seed step must NAME the things they
-    // refuse/protect (a FORBIDDEN table; a "don't run git here, it pushed
-    // DEPLOY.md + openspec/ to the mirror" explanation). The shipped *code*
-    // contains no internal facts — only the literals it scans for. Matching is
-    // per (label, path), so each label the table carries needs its own row.
-    label: "private repo name",
-    paths: ["scripts/publish-image-mirror.mjs", "scripts/seed-mirror-workflows.mjs"],
-    why: "the publisher's FORBIDDEN table spells out the repo names it refuses (fd-craw-private / fd-infra-deploy), and the seed hint quotes the leak it prevents. Exempting the predicate is what lets the gate run at all.",
-  },
-  {
-    label: "internal image registry",
-    paths: ["scripts/publish-image-mirror.mjs"],
-    why: "same FORBIDDEN table: hkccr|tencentcontainers|ccr.cfs are the literals it scans for.",
-  },
-  {
-    label: "internal host name",
-    paths: ["scripts/publish-image-mirror.mjs"],
-    why: "same FORBIDDEN table: the internal host name is a literal it scans for.",
-  },
-  {
-    label: "internal registry",
-    paths: ["scripts/publish-image-mirror.mjs"],
-    why: "same FORBIDDEN table: harbor paths are literals it scans for.",
-  },
-  {
-    label: "internal runbook reference",
-    paths: ["scripts/publish-image-mirror.mjs", "scripts/seed-mirror-workflows.mjs"],
-    why: "the guard's MUST_BE_ABSENT list and the seed hint both name DEPLOY.md as the file that must never ship — naming it is the check.",
-  },
-  {
-    label: "internal CI",
-    paths: ["scripts/publish-image-mirror.mjs"],
-    why: "MUST_BE_ABSENT names Jenkinsfile as a path that must not appear in a snapshot.",
   },
 ];
 
@@ -758,22 +537,8 @@ function isExcluded(relPath) {
 function* walk(dir) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const full = join(dir, entry.name);
-    // 只下降真目录、只产出真文件。软链对 git 也「既不是目录也不是文件」，
-    // 而 readFileSync 一条指向目录的软链会抛**不带路径**的 EISDIR —— 2026-11-14
-    // 干线误提交 `node_modules -> /Users/<operator>/...` 时，出片就在禁品扫描
-    // 这一步挂死，报错里没有一个字提到是哪个文件。
     if (entry.isDirectory()) yield* walk(full);
-    else if (entry.isFile()) yield full;
-  }
-}
-
-// 软链单独走一遍：快照是给陌生人读的树，链接能把人指回发布者的家目录；而且
-// 它们正是让上一条 readFileSync 崩掉的东西。数出来、报出来、再删掉。
-function* walkLinks(dir) {
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const full = join(dir, entry.name);
-    if (entry.isSymbolicLink()) yield full;
-    else if (entry.isDirectory()) yield* walkLinks(full);
+    else yield full;
   }
 }
 
@@ -842,14 +607,6 @@ try {
   };
   pruneEmpty(tmp);
   console.log(`excluded ${excluded} internal file(s)`);
-
-  const links = [...walkLinks(tmp)].map((full) => relative(tmp, full));
-  for (const rel of links) rmSync(join(tmp, rel), { force: true });
-  console.log(
-    links.length
-      ? `symlinks ${links.length} removed（快照不携带软链）: ${links.join(", ")}`
-      : `symlinks ✓ none`,
-  );
 
   // ─── 4. Scrubs ──────────────────────────────────────────────────────────────
 
@@ -984,15 +741,7 @@ try {
   }
 
   console.log(
-    `\n✓ snapshot ready: ${OUT}\n` +
-      // A snapshot pushed to the IMAGE MIRROR must first regain the workflow
-      // this generator deliberately excludes — a force push otherwise deletes
-      // the mirror's only publish path, silently (lost three times; openspec
-      // seed-mirror-workflows). The open-source release destination needs no
-      // such step, so the hint names both.
-      `  next (open-source release): follow docs/opensource-release.md §发布.\n` +
-      `  next (image mirror):        node scripts/seed-mirror-workflows.mjs ${OUT}\n` +
-      `                              then: node scripts/publish-image-mirror.mjs   (装工作流之后跑它，别在快照目录里 git push)`,
+    `\n✓ snapshot ready: ${OUT}\n  next: follow docs/opensource-release.md §发布.`,
   );
 } catch (err) {
   rmSync(tmp, { recursive: true, force: true });

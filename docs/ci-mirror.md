@@ -59,8 +59,8 @@ publish-image-mirror.mjs   快照 → 镜像仓
 ## 两个踩过的坑
 
 **1. 快照目录里不能直接跑 git。** 快照若没有自己的 `.git`，任何 git 命令都会
-落到外层的私仓上——2026-11-14 就是这样把 5812 个内部文件（含 `AGENTS.md`、
-`DEPLOY.md`、`openspec/`）force 推到了公开仓。`publish-ci-mirror.mjs` 因此
+落到外层的私仓上——2026-11-14 就是这样把 5812 个内部文件（内部 runbook、
+规格目录、agent 指令文件等）force 推到了公开仓。`publish-ci-mirror.mjs` 因此
 **要求**快照有自己的 `.git`，并在临时 clone 里推。
 
 **2. 发布前的禁品表不能比 scrubber 更严。** 最初把 `agents.json` 列进禁品，
