@@ -8,6 +8,7 @@
 // settings. Those are handed to the web as one-time links (5.1).
 
 import { http } from "@platform/core";
+import type { ZhiyuAttachment } from "@platform/core";
 
 export interface ZhiyuRoomSummary {
   id: string;
@@ -159,4 +160,29 @@ export async function mintHandoff(roomId: string, purpose: string): Promise<Hand
     method: "POST",
     body: JSON.stringify({ purpose }),
   });
+}
+
+/**
+ * Attach one file to a room (zhiyu-room-attachments).
+ *
+ * RN has fetch + FormData, so the byte transport is plain — but it still goes
+ * through THIS one function rather than each screen rolling its own, and the
+ * state machine/card model come from @platform/core. Only the picker differs.
+ */
+export async function uploadRoomAttachment(opts: { roomId: string; file: { uri: string; name: string; mimeType?: string } }): Promise<{ attachment: ZhiyuAttachment }> {
+  const fd = new FormData();
+  // RN's FormData accepts this file descriptor shape; the cast is the standard
+  // RN/TS mismatch, not a type escape hatch for real data.
+  fd.append("file", {
+    uri: opts.file.uri,
+    name: opts.file.name,
+    type: opts.file.mimeType || "application/octet-stream",
+  } as unknown as Blob);
+  const res = await http(`/api/zhiyu/rooms/${encodeURIComponent(opts.roomId)}/attachments`, {
+    method: "POST",
+    body: fd,
+  });
+  const body = (await res.json().catch(() => null)) as { attachment?: ZhiyuAttachment; error?: string } | null;
+  if (!res.ok || !body?.attachment) throw new Error(String(body?.error || `HTTP ${res.status}`).slice(0, 120));
+  return { attachment: body.attachment };
 }

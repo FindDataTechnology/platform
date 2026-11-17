@@ -12,6 +12,10 @@
 // phone is a second permission model (5.1).
 
 import { http } from "@platform/core";
+import type { ZhiyuAttachment } from "@platform/core";
+import Taro from "@tarojs/taro";
+import { authHeaders } from "./auth";
+import { baseUrl } from "./config";
 
 export interface ZhiyuRoomSummary {
   id: string;
@@ -169,4 +173,42 @@ export async function mintHandoff(roomId: string, purpose: string): Promise<Hand
     method: "POST",
     body: JSON.stringify({ purpose }),
   });
+}
+
+/**
+ * Attach one file to a room (zhiyu-room-attachments).
+ *
+ * A mini program has no fetch/FormData, so this is the one place the room's
+ * attachment lane goes through Taro's own uploader. The STATE MACHINE and the
+ * card model still come from @platform/core — only the byte transport differs,
+ * which is exactly the contract the shared module promises.
+ */
+export async function uploadRoomAttachment(opts: { roomId: string; filePath: string; name: string }): Promise<{ attachment: ZhiyuAttachment }> {
+  const res = await Taro.uploadFile({
+    url: `${baseUrl()}/api/zhiyu/rooms/${encodeURIComponent(opts.roomId)}/attachments`,
+    filePath: opts.filePath,
+    name: "file",
+    header: authHeaders(),
+  });
+  let body: { attachment?: ZhiyuAttachment; error?: string } = {};
+  try {
+    body = JSON.parse(res.data || "{}");
+  } catch {
+    /* non-JSON error body */
+  }
+  if (res.statusCode < 200 || res.statusCode >= 300 || !body.attachment) {
+    throw new Error(String(body.error || `HTTP ${res.statusCode}`).slice(0, 120));
+  }
+  return { attachment: body.attachment };
+}
+
+/** The room's file picker — WeChat's only file source is "choose from chat". */
+export async function pickRoomFile(): Promise<{ path: string; name: string; size: number } | null> {
+  try {
+    const picked = await Taro.chooseMessageFile({ count: 1, type: "file" });
+    const f = picked.tempFiles?.[0];
+    return f ? { path: f.path, name: f.name || "文件", size: f.size ?? 0 } : null;
+  } catch {
+    return null; // picker cancelled
+  }
 }
