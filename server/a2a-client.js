@@ -124,26 +124,72 @@ export async function runA2aTurn(url, text, {
     timedOut = true;
     controller.abort();
   }, timeoutMs);
+  const requestBody = JSON.stringify({
+    jsonrpc: "2.0",
+    id: 1,
+    method: "message/stream",
+    params: {
+      message: {
+        role: "user",
+        parts: [{ kind: "text", text }],
+        context_id: contextId,
+        ...(metadata && typeof metadata === "object" ? { metadata } : {}),
+      },
+    },
+  });
+
+  // Transient-upstream retry (2026-11-18). Production measured bursts of
+  // 502/503 out of the gateway between stretches of 10/10 clean answers — a
+  // momentary wobble, not an outage. One retry turns that into a normal answer
+  // instead of a guest-facing 「接待席位暂时出了点问题」.
+  //
+  // The window is deliberately narrow: we retry ONLY the connection +
+  // response-headers step. Once a byte of the stream has been handed to the
+  // caller, a retry would duplicate text and re-run the model — a stream that
+  // dies mid-flight keeps its existing honest failure. Retries also share the
+  // SAME deadline, so a wedged upstream still fails at timeoutMs rather than
+  // 2x the budget.
+  const RETRY_STATUS = new Set([502, 503, 504]);
+  const MAX_ATTEMPTS = 2;
+  let r = null;
+  let lastErr = null;
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    try {
+      r = await fetch(url, { method: "POST", headers, body: requestBody, signal: controller.signal });
+    } catch (e) {
+      // The deadline is final — and MUST leave here as the structured
+      // a2a_timeout error (the outer catch is downstream of this loop, so
+      // rethrowing the raw AbortError would lose the code the turn ledger and
+      // the timeout tests key on).
+      if (timedOut) {
+        let host = url;
+        try { host = new URL(url).host; } catch { /* keep the raw url */ }
+        const err = new Error(`A2A call timeout after ${timeoutMs}ms — no complete response from ${host}`);
+        err.code = "a2a_timeout";
+        err.timeoutMs = timeoutMs;
+        err.cause = e;
+        throw err;
+      }
+      if (signal?.aborted) throw e;
+      lastErr = e;
+      if (attempt < MAX_ATTEMPTS) {
+        await new Promise((res) => setTimeout(res, 250 * attempt));
+        continue;
+      }
+      throw e;
+    }
+    if (r.ok || !RETRY_STATUS.has(r.status)) break;
+    // Drain the failed body so the socket can be reused, then decide.
+    const detail = (await r.text().catch(() => "")).slice(0, 200);
+    lastErr = new Error(`A2A HTTP ${r.status}: ${detail}`);
+    if (attempt < MAX_ATTEMPTS) {
+      await new Promise((res) => setTimeout(res, 250 * attempt));
+      continue;
+    }
+  }
   try {
-    const r = await fetch(url, {
-      method: "POST",
-      headers,
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: 1,
-        method: "message/stream",
-        params: {
-          message: {
-            role: "user",
-            parts: [{ kind: "text", text }],
-            context_id: contextId,
-            ...(metadata && typeof metadata === "object" ? { metadata } : {}),
-          },
-        },
-      }),
-      signal: controller.signal,
-    });
-    if (!r.ok) throw new Error(`A2A HTTP ${r.status}: ${(await r.text()).slice(0, 200)}`);
+    if (!r) throw lastErr ?? new Error("A2A: no response");
+    if (!r.ok) throw lastErr ?? new Error(`A2A HTTP ${r.status}`);
     const ctype = r.headers.get("content-type") || "";
     if (!ctype.includes("text/event-stream")) {
       // A JSON body answers with a JSON-RPC error object (auth/agent failures).

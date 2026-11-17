@@ -272,3 +272,90 @@ test("thinking pulses reach onDelta as a flag, never as text", async () => {
     await close(server);
   }
 });
+
+// ── Transient-upstream retry (2026-11-18) ────────────────────────────────────
+// Production measured bursts of 502/503 out of the gateway between stretches of
+// 10/10 clean answers. One retry converts that wobble into a normal answer.
+
+test("a 503 burst is retried once and then succeeds", async () => {
+  let hits = 0;
+  const server = createServer((req, res) => {
+    req.resume();
+    hits += 1;
+    if (hits === 1) {
+      res.writeHead(503, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ error: { message: "Service temporarily unavailable" } }));
+      return;
+    }
+    res.writeHead(200, { "Content-Type": "text/event-stream" });
+    res.write(`event: message\ndata: ${JSON.stringify({ parts: [{ kind: "text", text: "好了" }] })}\n\n`);
+    res.end();
+  });
+  const url = await listen(server);
+  try {
+    const out = await runA2aTurn(url, "问", { ...TOKENS, timeoutMs: 5_000 });
+    assert.equal(out.text, "好了");
+    assert.equal(hits, 2, "exactly one retry");
+  } finally {
+    await close(server);
+  }
+});
+
+test("a non-retryable status still fails on the first attempt", async () => {
+  // 401/404-class answers are not transient; retrying them just doubles the
+  // wait before the same honest error.
+  let hits = 0;
+  const server = createServer((req, res) => {
+    req.resume();
+    hits += 1;
+    res.writeHead(404, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ error: { message: "not found" } }));
+  });
+  const url = await listen(server);
+  try {
+    await assert.rejects(() => runA2aTurn(url, "问", { ...TOKENS, timeoutMs: 5_000 }), /A2A HTTP 404/);
+    assert.equal(hits, 1, "no retry for a 4xx");
+  } finally {
+    await close(server);
+  }
+});
+
+test("a stream that dies mid-flight is NOT retried", async () => {
+  // Once bytes reached the caller a retry would duplicate text and re-run the
+  // model — the turn keeps its existing honest failure instead.
+  let hits = 0;
+  const server = createServer((req, res) => {
+    req.resume();
+    hits += 1;
+    res.writeHead(200, { "Content-Type": "text/event-stream" });
+    res.write(`event: delta\ndata: ${JSON.stringify({ parts: [{ kind: "text", text: "半句" }] })}\n\n`);
+    res.write(`event: error\ndata: ${JSON.stringify({ message: "upstream died" })}\n\n`);
+    res.end();
+  });
+  const url = await listen(server);
+  try {
+    await assert.rejects(() => runA2aTurn(url, "问", { ...TOKENS, timeoutMs: 5_000 }), /upstream died/);
+    assert.equal(hits, 1, "mid-flight failure is final");
+  } finally {
+    await close(server);
+  }
+});
+
+test("permanent 503 fails after exactly two attempts, sharing one deadline", async () => {
+  let hits = 0;
+  const server = createServer((req, res) => {
+    req.resume();
+    hits += 1;
+    res.writeHead(503, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ error: { message: "down" } }));
+  });
+  const url = await listen(server);
+  const t0 = Date.now();
+  try {
+    await assert.rejects(() => runA2aTurn(url, "问", { ...TOKENS, timeoutMs: 5_000 }), /A2A HTTP 503/);
+    assert.equal(hits, 2, "two attempts then give up");
+    assert.ok(Date.now() - t0 < 1_000, "the single retry costs ~250ms, not a second budget");
+  } finally {
+    await close(server);
+  }
+});
