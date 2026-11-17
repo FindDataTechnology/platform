@@ -81,7 +81,6 @@ export function attachmentDir(root, roomId, aid) {
 
 export function createAttachmentStore({ store, root, env = process.env, log = console, transcribe = null, onSettled = null }) {
   const limits = attachmentLimits(env);
-  const lane = { limits };
 
   // Bounded extraction queue (design D12): the gateway is one process serving
   // every room, so a 20MB PPTX must not block the event loop for everyone.

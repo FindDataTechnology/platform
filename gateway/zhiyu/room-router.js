@@ -236,7 +236,7 @@ export function createRoomRouter({
         // opens from this turn bind to (room, asker).
         scopeSeed: `room:${room.id}:${sender.ref}`,
         onDelta: (delta, thinking) =>
-          // Thinking heartbeat: pulse only, never the model's draft. The room
+          // Thinking heartbeat: pulse only, never the model's draft. The guest
           // surfaces render it as "还在思考" instead of a frozen "…".
           thinking
             ? overlay.emit(room.id, { type: "agent_thinking", roomId: room.id, memberId: target.id, display, visibility })
@@ -583,21 +583,8 @@ export function createRoomRouter({
         basis: decision?.basis ?? "manual",
       },
     });
-    // 人工确认之后发出去的必须是**被确认的那句话**，不是改派的理由。
-    // 早先这里送的是 `reason`，席位收到的「最新一条来自」是「由房间所有者手动改派」——
-    // 它去回答一条关于改派的说明，而规格要的是「等一次人工选择后才发送」。
-    // 同时把 seq 传下去，让计费键仍指向原消息；reason 只留在 route_reassigned 事件里。
-    const seqNum = Number(triggerSeq);
-    const trigger = Number.isInteger(seqNum) && seqNum > 0 ? store.messageAt(room.id, seqNum) : null;
-    const utterance = String(trigger?.content ?? "").trim();
     for (const target of seats) {
-      await runTurn({
-        room: fresh,
-        target,
-        sender: { ref: by ?? "router" },
-        message: utterance ? { seq: trigger.seq, content: utterance } : { content: reason },
-        mode: "direct",
-      });
+      await runTurn({ room: fresh, target, sender: { ref: by ?? "router" }, message: { content: reason }, mode: "direct" });
     }
     return { ok: true, count: seats.length };
   }
