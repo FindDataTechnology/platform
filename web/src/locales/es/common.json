@@ -251,7 +251,8 @@
       "model": "cambiar o mostrar el modelo activo",
       "new": "iniciar una nueva sesión de chat",
       "clear": "borrar la vista del chat",
-      "help": "Abrir el centro de ayuda"
+      "help": "Abrir el centro de ayuda",
+      "compact": "Compactar el contexto: resume el historial antiguo para liberar ventana"
     },
     "stop": "Detener",
     "uploading": "Subiendo…",
@@ -301,7 +302,8 @@
       "clusterLoad": "Cargar grupo",
       "clusterLoading": "Cargando…",
       "clusterLoadHint": "Vincula este grupo a la sesión actual: cambia al primer miembro predeterminado; el fan-out va por tareas de grupo.",
-      "workspaceAdvanced": "Avanzado"
+      "workspaceAdvanced": "Avanzado",
+      "ctxOpen": "Detalle del contexto"
     },
     "sending": "Enviando…",
     "voice": {
@@ -469,7 +471,8 @@
       "otherSection": "Otros asistentes",
       "composeLocked": "Esta sesión ya comenzó y su modo está fijado; abre un chat nuevo para cambiar."
     },
-    "loadingEarlier": "Cargando…"
+    "loadingEarlier": "Cargando…",
+    "backToBottom": "Volver abajo"
   },
   "turn": {
     "assistantName": "{{assistant}}",
@@ -503,7 +506,23 @@
     "speak": "Leer en voz alta",
     "speakStop": "Detener lectura",
     "speakTruncated": "La respuesta es larga; solo se leen los primeros 4000 caracteres",
-    "speakFailed": "La lectura falló"
+    "speakFailed": "La lectura falló",
+    "compactionAuto": "automático · Contexto compactado",
+    "compactionManual": "Contexto compactado",
+    "compactionAmount": "Compactados {{n}} tokens",
+    "compactionShadowed": "Descartado",
+    "compactionPressure": "Ocupación",
+    "compactionModel": "Resumido por",
+    "compactionDetached": "Nivel de sesión (entre turnos)",
+    "expand": "Ver el texto completo",
+    "collapse": "Contraer",
+    "injection": {
+      "label": "Contexto añadido este turno: {{kinds}} · {{chars}} caracteres",
+      "chars": "{{n}} caracteres",
+      "memory": "Resumen de memoria",
+      "team": "Contexto de equipo",
+      "documents": "Documentos adjuntos"
+    }
   },
   "markdown": {
     "copy": "Copiar",
@@ -1300,7 +1319,18 @@
           "gapsMissing": "falta {{gaps}}"
         },
         "summaryUnmapped": "{{count}} esperando tu elección",
-        "browseCatalog": "Ver el directorio de aplicaciones"
+        "browseCatalog": "Ver el directorio de aplicaciones",
+        "usage": {
+          "summary": "{{count}} llamadas en {{days}} d · {{failed}} fallidas",
+          "atLeast": "al menos {{count}} llamadas en {{days}} d · {{failed}} fallidas",
+          "unavailable": "Sin datos de uso",
+          "details": "Detalle",
+          "lastError": "Último fallo: {{code}}",
+          "channels": "{{interactive}} en sesión / {{deployment}} desplegadas",
+          "code": {
+            "unknown": "sin motivo registrado"
+          }
+        }
       },
       "filterPlaceholder": "Filtrar conexiones…"
     },
@@ -2236,7 +2266,13 @@
       "updateAvailable": "actualizar a v{{version}}",
       "upgrade": "Actualizar",
       "uninstall": "Cancelar suscripción",
-      "sourceBundle": "instalado sin conexión"
+      "sourceBundle": "instalado sin conexión",
+      "updateCount": "{{count}} actualización(es) disponible(s)",
+      "updateAll": "Actualizar todo",
+      "updatingProgress": "Actualizando {{done}}/{{total}}",
+      "resultUpdated": "Actualizado",
+      "resultAlreadyLatest": "Ya está al día",
+      "resultFailed": "Falló: {{reason}}"
     },
     "uninstall": {
       "title": "Cancelar suscripción de «{{name}}»",
@@ -2699,6 +2735,7 @@
       "fleet_member_needs_target": "Un miembro necesita un target",
       "fleet_target_kind_invalid": "El tipo de target no está permitido",
       "fleet_tool_target_shape": "Los targets de herramienta deben ser 'server::tool'",
+      "fleet_preset_unresolved": "Un puesto apunta a un agente que este paquete no declara: el presetId de un miembro debe coincidir con un agente declarado en este documento, o el puesto se instala en silencio sin persona",
       "handoff_cycle": "Las relaciones padre-hijo forman un ciclo",
       "handoff_unknown_parent": "El padre de un miembro no existe"
     }
@@ -2821,6 +2858,7 @@
     "reopen": "Elegir áreas de nuevo",
     "doneIssues": "No se configuró esta vez: {{items}}. Puedes añadirlo más tarde desde el mercado.",
     "doneExpertUnavailable": "El asistente predeterminado de este ámbito aún no está disponible en este despliegue.",
+    "doneExpertSubstituted": "Este despliegue no tiene {{requested}}, así que se usará el asistente integrado {{selected}}.",
     "tour": {
       "stepLabel": "Paso {{n}}",
       "skip": "Omitir",
@@ -2848,8 +2886,7 @@
       }
     },
     "buildPathIntro": "¿Quieres construir algo?",
-    "buildPathCta": "Quiero un equipo",
-    "doneExpertSubstituted": "Este despliegue no tiene {{requested}}, así que se usará el asistente integrado {{selected}}."
+    "buildPathCta": "Quiero un equipo"
   },
   "mcp": {
     "narrative": {
@@ -3744,7 +3781,18 @@
         "turnBadge": "Captura de turno"
       },
       "loadEarlier": "Cargar mensajes anteriores",
-      "loadingEarlier": "Cargando…"
+      "loadingEarlier": "Cargando…",
+      "attachment": {
+        "uploading": "Subiendo",
+        "readable": "Legible",
+        "processing": "Procesando",
+        "unreadable": "Esta sala no puede leer este tipo",
+        "failed": "Error al procesar",
+        "expired": "Caducado",
+        "consentTitle": "¿Enviar este archivo a la sala?",
+        "consentBody": "Todos en la sala podrán ver el archivo que subas; el anfitrión paga la transcripción de voz.",
+        "consentAccept": "Aceptar y subir"
+      }
     },
     "invite": {
       "title": "Invitar a la sala",
@@ -4587,10 +4635,10 @@
     "correctionSpent": "Corrección guardada: ya no se puede modificar",
     "export": "Exportar texto plano",
     "segmentsTitle": "Segmentos",
-    "roomLabel": "ID de la sala destino",
-    "roomPlaceholder": "ID de sesión de la sala Zhiyu",
+    "roomLabel": "ID de la conversación destino",
+    "roomPlaceholder": "ID de una conversación 1:1 (no un ID de sala zy_)",
     "toRoom": "Enviar a la sala",
-    "roomNeedId": "Escribe primero un ID de sala.",
+    "roomNeedId": "Escribe primero un ID de conversación.",
     "roomConfirmTitle": "¿Enviar esta nota de reunión a la sala?",
     "roomConfirmDescription": "Se escribe una línea de sistema en la sala. No se despierta a ningún agente ni se consume cuota de turnos.",
     "roomConfirm": "Enviar",
@@ -4741,5 +4789,22 @@
       "unpublish": "Retirar",
       "failed": "No se pudo cambiar el estado de publicación."
     }
+  },
+  "context": {
+    "title": "Contexto",
+    "occupancy": "{{used}} / {{total}} tokens",
+    "capacityCatalog": "La ventana es el valor del catálogo (el runtime no informó)",
+    "capacityUnknown": "Capacidad desconocida: ni el runtime ni el catálogo la aportaron",
+    "projected": "Próxima petición (estimada)",
+    "composition": "Composición (aproximada)",
+    "system": "Sistema",
+    "tools": "Herramientas",
+    "messages": "Mensajes",
+    "compositionApprox": "Composición aproximada: las tres no suman el total",
+    "compositionUnavailable": "El runtime no ofrece composición: se muestran ocupación y capacidad",
+    "compactionHistory": "Compactaciones",
+    "noCompaction": "Aún no hay compactaciones en esta sesión",
+    "compactionAuto": "Automática",
+    "compactionManual": "Manual"
   }
 }

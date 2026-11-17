@@ -29,10 +29,19 @@ export function MyPacksView() {
   const { t } = useTranslation();
   const [packs, setPacks] = useState<InstalledPack[]>([]);
   const [latest, setLatest] = useState<Record<string, number>>({});
+  // 市场列表读不到时 `latest` 是空的。空 != 「都已是最新」——必须能区分，
+  // 否则会把「不知道」渲染成「最新」，用户因此错过升级（design D4）。
+  const [latestKnown, setLatestKnown] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [preview, setPreview] = useState<UninstallPreview | null>(null);
+  // Bulk update (add-pack-bulk-update): progress + per-pack results. Serially
+  // executed so each row can be reported honestly (design D1/D3).
+  const [bulk, setBulk] = useState<{ index: number; total: number } | null>(null);
+  const [bulkResults, setBulkResults] = useState<
+    { packId: string; name: string; status: "updated" | "already-latest" | "failed"; error?: string }[] | null
+  >(null);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -41,6 +50,7 @@ export function MyPacksView() {
       const [mine, market] = await Promise.all([api.listInstalledPacks(), api.listPacks()]);
       setPacks(mine.packs);
       setLatest(Object.fromEntries(market.packs.map((p) => [p.id, p.version])));
+      setLatestKnown(true);
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -51,6 +61,42 @@ export function MyPacksView() {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  // The ONE derivation behind every update affordance (design D2): the count
+  // badge, the per-pack badge/button, and the bulk set all read this. Two
+  // independent computations is how "one place says there's an update, the
+  // other doesn't" happens.
+  const updatables = packs.filter((p) => (latest[p.packId] ?? p.version) > p.version);
+
+  // Bulk update: serial over the SAME install chain the single-pack action uses
+  // (design D1 — no second install path, no new server semantics). One failure
+  // never aborts the rest, and each outcome is reported as itself (D3:
+  // `already-latest` is not a failure).
+  const updateAll = async () => {
+    if (bulk || updatables.length === 0) return;
+    setError(null);
+    setBulkResults(null);
+    const results: { packId: string; name: string; status: "updated" | "already-latest" | "failed"; error?: string }[] = [];
+    for (const pack of updatables) {
+      setBulk({ index: results.length + 1, total: updatables.length });
+      try {
+        const sub = await api.subscribePack(pack.packId);
+        // Already current by the time we got here (another path upgraded it):
+        // report it as such instead of installing the same version again.
+        if (!sub || (sub.version ?? 0) <= pack.version) {
+          results.push({ packId: pack.packId, name: pack.name, status: "already-latest" });
+          continue;
+        }
+        await api.installPack(sub.packId, sub.version);
+        results.push({ packId: pack.packId, name: pack.name, status: "updated" });
+      } catch (err) {
+        results.push({ packId: pack.packId, name: pack.name, status: "failed", error: (err as Error).message });
+      }
+    }
+    setBulk(null);
+    setBulkResults(results);
+    await refresh();
+  };
 
   const upgrade = async (pack: InstalledPack) => {
     setBusy(pack.packId);
@@ -124,9 +170,51 @@ export function MyPacksView() {
       {/* 供应结算（add-market-revenue-share 4.3）：无 vendor 绑定的作者整段
           不渲染 — 市场面对免费创作者的既有视觉合同零变更。 */}
       <VendorEarningsPanel />
+      {/* Bulk update strip (add-pack-bulk-update): the count is the same
+          derivation the per-pack badges use, and it renders ONLY when there is
+          work — no noise on a fully current list, and nothing at all when the
+          market could not be read (unknown != up-to-date, design D4). */}
+      {latestKnown && updatables.length > 0 && (
+        <div
+          className="flex flex-wrap items-center gap-3 rounded-md border border-primary/30 bg-primary/5 px-4 py-3"
+          data-testid="my-packs-updates-strip"
+        >
+          <span className="text-sm text-foreground" data-testid="my-packs-update-count">
+            {t("packs.mine.updateCount", { count: updatables.length })}
+          </span>
+          <Button
+            size="sm"
+            onClick={() => void updateAll()}
+            disabled={bulk !== null}
+            data-testid="my-packs-update-all"
+            className="ml-auto"
+          >
+            {bulk
+              ? t("packs.mine.updatingProgress", { done: bulk.index, total: bulk.total })
+              : t("packs.mine.updateAll")}
+          </Button>
+        </div>
+      )}
+      {/* Per-pack results, each named with its own outcome (design D3): a
+          partial failure must never read as a generic "some packs failed". */}
+      {bulkResults && bulkResults.length > 0 && (
+        <ul className="flex flex-col gap-1 rounded-md border border-border bg-muted/30 px-4 py-3" data-testid="my-packs-update-results">
+          {bulkResults.map((r) => (
+            <li key={r.packId} className="text-xs text-foreground" data-testid={`my-packs-update-result-${r.packId}`}>
+              <span className="font-medium">{r.name}</span>
+              {" · "}
+              {r.status === "updated"
+                ? t("packs.mine.resultUpdated")
+                : r.status === "already-latest"
+                  ? t("packs.mine.resultAlreadyLatest")
+                  : t("packs.mine.resultFailed", { reason: r.error ?? "" })}
+            </li>
+          ))}
+        </ul>
+      )}
       {packs.length === 0 && <p className="text-sm text-muted-foreground">{t("packs.mine.empty")}</p>}
       {packs.map((pack) => {
-        const hasUpdate = (latest[pack.packId] ?? pack.version) > pack.version;
+        const hasUpdate = updatables.includes(pack);
         return (
           <div key={pack.packId} className="border border-border rounded-lg p-4" data-testid={`my-pack-${pack.packId}`}>
             <div className="flex items-center gap-2">

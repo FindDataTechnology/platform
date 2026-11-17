@@ -251,7 +251,8 @@
       "model": "切换或显示当前模型",
       "new": "开始新对话",
       "clear": "清空对话视图",
-      "help": "打开帮助中心"
+      "help": "打开帮助中心",
+      "compact": "压缩上下文：把较早的历史压成摘要，腾出窗口"
     },
     "stop": "停止",
     "uploading": "上传中…",
@@ -301,7 +302,8 @@
       "clusterLoad": "载入小组",
       "clusterLoading": "载入中…",
       "clusterLoadHint": "把该小组绑定为当前会话：切到首个默认成员，成员间可随时切换；扇出执行走小组任务。",
-      "workspaceAdvanced": "高级"
+      "workspaceAdvanced": "高级",
+      "ctxOpen": "上下文详情"
     },
     "sending": "发送中…",
     "voice": {
@@ -469,7 +471,8 @@
       "otherSection": "其他助手",
       "composeLocked": "会话已开始，运行模式固定；新建对话可换。"
     },
-    "loadingEarlier": "载入中…"
+    "loadingEarlier": "载入中…",
+    "backToBottom": "回到底部"
   },
   "turn": {
     "assistantName": "{{assistant}}",
@@ -503,7 +506,23 @@
     "speak": "朗读",
     "speakStop": "停止朗读",
     "speakTruncated": "回复过长，只朗读前 4000 字",
-    "speakFailed": "朗读失败"
+    "speakFailed": "朗读失败",
+    "compactionAuto": "自动 · 上下文已压缩",
+    "compactionManual": "上下文已压缩",
+    "compactionAmount": "已压缩 {{n}} tokens",
+    "compactionShadowed": "压缩量",
+    "compactionPressure": "水位",
+    "compactionModel": "摘要模型",
+    "compactionDetached": "会话级压缩（发生在两轮之间）",
+    "expand": "展开全文",
+    "collapse": "收起",
+    "injection": {
+      "label": "本轮附加上下文：{{kinds}} · 共 {{chars}} 字符",
+      "chars": "{{n}} 字符",
+      "memory": "记忆摘要",
+      "team": "团队上下文",
+      "documents": "附件文档"
+    }
   },
   "markdown": {
     "copy": "复制",
@@ -1300,7 +1319,18 @@
           "gapsMissing": "缺 {{gaps}}"
         },
         "summaryUnmapped": "{{count}} 项待你选定系统",
-        "browseCatalog": "浏览应用目录"
+        "browseCatalog": "浏览应用目录",
+        "usage": {
+          "summary": "近 {{days}} 天 {{count}} 次 · 失败 {{failed}}",
+          "atLeast": "近 {{days}} 天至少 {{count}} 次 · 失败 {{failed}}",
+          "unavailable": "无使用数据",
+          "details": "详情",
+          "lastError": "最近一次失败：{{code}}",
+          "channels": "会话 {{interactive}} 次 / 已部署 {{deployment}} 次",
+          "code": {
+            "unknown": "未记录原因"
+          }
+        }
       },
       "filterPlaceholder": "筛选连接…"
     },
@@ -2236,7 +2266,13 @@
       "updateAvailable": "可更新到 v{{version}}",
       "upgrade": "升级",
       "uninstall": "退订",
-      "sourceBundle": "离线安装"
+      "sourceBundle": "离线安装",
+      "updateCount": "{{count}} 个可更新",
+      "updateAll": "全部更新",
+      "updatingProgress": "正在更新 {{done}}/{{total}}",
+      "resultUpdated": "已更新",
+      "resultAlreadyLatest": "已是最新",
+      "resultFailed": "失败：{{reason}}"
     },
     "uninstall": {
       "title": "退订「{{name}}」",
@@ -2699,6 +2735,7 @@
       "fleet_member_needs_target": "成员需声明目标（target）",
       "fleet_target_kind_invalid": "目标类型不在允许集内",
       "fleet_tool_target_shape": "工具型目标须为 server::tool 形态",
+      "fleet_preset_unresolved": "岗位指向的智能体不在本包内——成员指向的 presetId 必须命中本文档声明的智能体，否则装机后该岗位会静默缺岗",
       "handoff_cycle": "成员父子关系成环",
       "handoff_unknown_parent": "成员的父级引用了不存在的成员"
     }
@@ -2821,6 +2858,7 @@
     "reopen": "重新选择领域",
     "doneIssues": "这次没能装上：{{items}}。之后可以在市场中添加。",
     "doneExpertUnavailable": "该领域的默认助手在本部署上暂不可用。",
+    "doneExpertSubstituted": "本部署没有 {{requested}}，已改用内置助手 {{selected}}。",
     "tour": {
       "stepLabel": "第 {{n}} 步",
       "skip": "跳过",
@@ -2848,8 +2886,7 @@
       }
     },
     "buildPathIntro": "想造点什么？",
-    "buildPathCta": "我要一支团队",
-    "doneExpertSubstituted": "本部署没有 {{requested}}，已改用内置助手 {{selected}}。"
+    "buildPathCta": "我要一支团队"
   },
   "mcp": {
     "narrative": {
@@ -3744,7 +3781,18 @@
         "turnBadge": "回合捕获"
       },
       "loadEarlier": "加载更早的消息",
-      "loadingEarlier": "载入中…"
+      "loadingEarlier": "载入中…",
+      "attachment": {
+        "uploading": "上传中",
+        "readable": "可读",
+        "processing": "处理中",
+        "unreadable": "本会话不能读取该类型",
+        "failed": "处理失败",
+        "expired": "已过期",
+        "consentTitle": "把文件发到这个会话？",
+        "consentBody": "你上传的文件对会话中的所有人可见；语音转写的费用由主办方承担。",
+        "consentAccept": "同意并上传"
+      }
     },
     "invite": {
       "title": "邀请进空间",
@@ -4587,10 +4635,10 @@
     "correctionSpent": "订正已保存，不能再修改",
     "export": "导出纯文本",
     "segmentsTitle": "分段文本",
-    "roomLabel": "目标房间 ID",
-    "roomPlaceholder": "填写智语房间的会话 ID",
+    "roomLabel": "目标会话 ID",
+    "roomPlaceholder": "填写 1:1 会话 ID（不是 zy_ 房间号）",
     "toRoom": "送入房间",
-    "roomNeedId": "请先填写房间 ID。",
+    "roomNeedId": "请先填写会话 ID。",
     "roomConfirmTitle": "把这段会议纪要送入房间？",
     "roomConfirmDescription": "将在房间中写入一行系统消息，不会唤醒任何智能体，也不占回合配额。",
     "roomConfirm": "确认送入",
@@ -4741,5 +4789,22 @@
       "unpublish": "撤回",
       "failed": "没能改变公开状态。"
     }
+  },
+  "context": {
+    "title": "上下文",
+    "occupancy": "{{used}} / {{total}} tokens",
+    "capacityCatalog": "窗口为模型目录声明值（运行时未上报）",
+    "capacityUnknown": "容量未知：运行时与目录都未提供",
+    "projected": "下一次请求预计",
+    "composition": "构成（近似）",
+    "system": "系统提示",
+    "tools": "工具模式",
+    "messages": "消息正文",
+    "compositionApprox": "三项为近似估算，不相加等于总量",
+    "compositionUnavailable": "运行时不提供构成：仅显示占用与容量",
+    "compactionHistory": "压缩记录",
+    "noCompaction": "本会话尚未压缩",
+    "compactionAuto": "自动压缩",
+    "compactionManual": "人工压缩"
   }
 }

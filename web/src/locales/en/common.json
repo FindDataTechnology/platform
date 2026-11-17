@@ -251,7 +251,8 @@
       "model": "switch or show the active model",
       "new": "start a new chat session",
       "clear": "clear the chat view",
-      "help": "Open the help center"
+      "help": "Open the help center",
+      "compact": "Compact the context: summarize older history to free window space"
     },
     "stop": "Stop",
     "uploading": "Uploading…",
@@ -301,7 +302,8 @@
       "clusterLoad": "Load group",
       "clusterLoading": "Loading…",
       "clusterLoadHint": "Bind this group to the current session: switches to the lead default member; use group tasks for fan-out.",
-      "workspaceAdvanced": "Advanced"
+      "workspaceAdvanced": "Advanced",
+      "ctxOpen": "Context details"
     },
     "sending": "Sending…",
     "voice": {
@@ -469,7 +471,8 @@
       "otherSection": "Other assistants",
       "composeLocked": "This session already started, so its mode is fixed; start a new chat to switch."
     },
-    "loadingEarlier": "Loading…"
+    "loadingEarlier": "Loading…",
+    "backToBottom": "Back to bottom"
   },
   "turn": {
     "assistantName": "{{assistant}}",
@@ -503,7 +506,23 @@
     "speak": "Read aloud",
     "speakStop": "Stop reading",
     "speakTruncated": "Reply is long; only the first 4000 characters are read",
-    "speakFailed": "Read aloud failed"
+    "speakFailed": "Read aloud failed",
+    "compactionAuto": "automatic · Context compacted",
+    "compactionManual": "Context compacted",
+    "compactionAmount": "Compacted {{n}} tokens",
+    "compactionShadowed": "Shadowed",
+    "compactionPressure": "Pressure",
+    "compactionModel": "Summarized by",
+    "compactionDetached": "Session-level (between turns)",
+    "expand": "Show full text",
+    "collapse": "Collapse",
+    "injection": {
+      "label": "Context added this turn: {{kinds}} · {{chars}} chars",
+      "chars": "{{n}} chars",
+      "memory": "Memory digest",
+      "team": "Team context",
+      "documents": "Attached documents"
+    }
   },
   "markdown": {
     "copy": "Copy",
@@ -1313,7 +1332,18 @@
           "gapsMissing": "missing {{gaps}}"
         },
         "summaryUnmapped": "{{count}} waiting for your choice",
-        "browseCatalog": "Browse the app directory"
+        "browseCatalog": "Browse the app directory",
+        "usage": {
+          "summary": "{{count}} calls in {{days}}d · {{failed}} failed",
+          "atLeast": "at least {{count}} calls in {{days}}d · {{failed}} failed",
+          "unavailable": "No usage data",
+          "details": "Details",
+          "lastError": "Last failure: {{code}}",
+          "channels": "{{interactive}} in session / {{deployment}} deployed",
+          "code": {
+            "unknown": "no reason recorded"
+          }
+        }
       },
       "filterPlaceholder": "Filter connections…"
     },
@@ -2236,7 +2266,13 @@
       "updateAvailable": "update to v{{version}}",
       "upgrade": "Upgrade",
       "uninstall": "Unsubscribe",
-      "sourceBundle": "offline"
+      "sourceBundle": "offline",
+      "updateCount": "{{count}} update(s) available",
+      "updateAll": "Update all",
+      "updatingProgress": "Updating {{done}}/{{total}}",
+      "resultUpdated": "Updated",
+      "resultAlreadyLatest": "Already up to date",
+      "resultFailed": "Failed: {{reason}}"
     },
     "uninstall": {
       "title": "Unsubscribe “{{name}}”",
@@ -2699,6 +2735,7 @@
       "fleet_member_needs_target": "A member needs a target",
       "fleet_target_kind_invalid": "The target kind is not in the allowed set",
       "fleet_tool_target_shape": "Tool targets must be 'server::tool'",
+      "fleet_preset_unresolved": "A post points at an agent this pack does not declare — a member's presetId must match an agent declared in this document, or the post installs silently with no persona",
       "handoff_cycle": "Member parent relations form a cycle",
       "handoff_unknown_parent": "A member's parent names no existing member"
     }
@@ -2821,6 +2858,7 @@
     "reopen": "Choose areas again",
     "doneIssues": "Not set up this time: {{items}}. You can add these from the marketplace later.",
     "doneExpertUnavailable": "The default assistant for this domain is not available on this deployment yet.",
+    "doneExpertSubstituted": "This deployment has no {{requested}}, so the built-in assistant {{selected}} was selected instead.",
     "tour": {
       "stepLabel": "Step {{n}}",
       "skip": "Skip",
@@ -2848,8 +2886,7 @@
       }
     },
     "buildPathIntro": "Want to build something?",
-    "buildPathCta": "I want a team",
-    "doneExpertSubstituted": "This deployment has no {{requested}}, so the built-in assistant {{selected}} was selected instead."
+    "buildPathCta": "I want a team"
   },
   "mcp": {
     "narrative": {
@@ -3744,7 +3781,18 @@
         "turnBadge": "Turn capture"
       },
       "loadEarlier": "Load earlier messages",
-      "loadingEarlier": "Loading…"
+      "loadingEarlier": "Loading…",
+      "attachment": {
+        "uploading": "Uploading",
+        "readable": "Readable",
+        "processing": "Processing",
+        "unreadable": "This room cannot read this type",
+        "failed": "Processing failed",
+        "expired": "Expired",
+        "consentTitle": "Send this file to the room?",
+        "consentBody": "Everyone in the room will be able to see the file you upload; the host pays for voice transcription.",
+        "consentAccept": "Agree and upload"
+      }
     },
     "invite": {
       "title": "Invite into room",
@@ -4587,10 +4635,10 @@
     "correctionSpent": "Correction saved — it cannot be changed again",
     "export": "Export plain text",
     "segmentsTitle": "Segments",
-    "roomLabel": "Target room ID",
-    "roomPlaceholder": "Session ID of the Zhiyu room",
+    "roomLabel": "Target conversation ID",
+    "roomPlaceholder": "A 1:1 conversation ID (not a zy_ room id)",
     "toRoom": "Send to room",
-    "roomNeedId": "Enter a room ID first.",
+    "roomNeedId": "Enter a conversation ID first.",
     "roomConfirmTitle": "Send this meeting note to the room?",
     "roomConfirmDescription": "One system message is written to the room. No agent is woken and no turn quota is used.",
     "roomConfirm": "Send",
@@ -4741,5 +4789,22 @@
       "unpublish": "Withdraw",
       "failed": "Could not change the publication state."
     }
+  },
+  "context": {
+    "title": "Context",
+    "occupancy": "{{used}} / {{total}} tokens",
+    "capacityCatalog": "Window is the model catalog value (runtime reported none)",
+    "capacityUnknown": "Capacity unknown: neither the runtime nor the catalog provided one",
+    "projected": "Next request (projected)",
+    "composition": "Composition (approximate)",
+    "system": "System",
+    "tools": "Tools",
+    "messages": "Messages",
+    "compositionApprox": "Approximate composition — these three do not sum to the total",
+    "compositionUnavailable": "The runtime provides no composition: showing occupancy and capacity only",
+    "compactionHistory": "Compactions",
+    "noCompaction": "No compaction in this session yet",
+    "compactionAuto": "Automatic",
+    "compactionManual": "Manual"
   }
 }

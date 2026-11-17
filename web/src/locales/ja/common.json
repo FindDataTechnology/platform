@@ -251,7 +251,8 @@
       "model": "アクティブなモデルを切り替えまたは表示",
       "new": "新しいチャットセッションを開始",
       "clear": "チャットビューを消去",
-      "help": "ヘルプセンターを開く"
+      "help": "ヘルプセンターを開く",
+      "compact": "コンテキストを圧縮：古い履歴を要約してウィンドウを空けます"
     },
     "stop": "停止",
     "uploading": "アップロード中…",
@@ -301,7 +302,8 @@
       "clusterLoad": "グループを読み込む",
       "clusterLoading": "読み込み中…",
       "clusterLoadHint": "このグループを現在のセッションにバインドし、先頭の既定メンバーへ切り替えます。ファンアウトはグループタスクで。",
-      "workspaceAdvanced": "詳細"
+      "workspaceAdvanced": "詳細",
+      "ctxOpen": "コンテキスト詳細"
     },
     "sending": "送信中…",
     "voice": {
@@ -469,7 +471,8 @@
       "otherSection": "その他のアシスタント",
       "composeLocked": "このセッションは既に開始済みのためモードは固定です。新しいチャットで切り替えられます。"
     },
-    "loadingEarlier": "読み込み中…"
+    "loadingEarlier": "読み込み中…",
+    "backToBottom": "最下部へ"
   },
   "turn": {
     "assistantName": "{{assistant}}",
@@ -503,7 +506,23 @@
     "speak": "読み上げ",
     "speakStop": "読み上げを停止",
     "speakTruncated": "返答が長いため先頭 4000 文字のみ読み上げます",
-    "speakFailed": "読み上げに失敗しました"
+    "speakFailed": "読み上げに失敗しました",
+    "compactionAuto": "自動 · コンテキストを圧縮しました",
+    "compactionManual": "コンテキストを圧縮しました",
+    "compactionAmount": "{{n}} トークンを圧縮",
+    "compactionShadowed": "圧縮対象",
+    "compactionPressure": "使用量",
+    "compactionModel": "要約モデル",
+    "compactionDetached": "セッション単位（ターン間）",
+    "expand": "全文を表示",
+    "collapse": "折りたたむ",
+    "injection": {
+      "label": "このターンの追加コンテキスト：{{kinds}} · 計 {{chars}} 文字",
+      "chars": "{{n}} 文字",
+      "memory": "記憶ダイジェスト",
+      "team": "チームコンテキスト",
+      "documents": "添付ドキュメント"
+    }
   },
   "markdown": {
     "copy": "コピー",
@@ -1300,7 +1319,18 @@
           "gapsMissing": "{{gaps}} が不足"
         },
         "summaryUnmapped": "{{count}} 件が選択待ち",
-        "browseCatalog": "アプリディレクトリを見る"
+        "browseCatalog": "アプリディレクトリを見る",
+        "usage": {
+          "summary": "直近 {{days}} 日 {{count}} 回 · 失敗 {{failed}}",
+          "atLeast": "直近 {{days}} 日 少なくとも {{count}} 回 · 失敗 {{failed}}",
+          "unavailable": "使用データなし",
+          "details": "詳細",
+          "lastError": "直近の失敗：{{code}}",
+          "channels": "セッション {{interactive}} 回 / デプロイ済み {{deployment}} 回",
+          "code": {
+            "unknown": "理由の記録なし"
+          }
+        }
       },
       "filterPlaceholder": "接続を絞り込む…"
     },
@@ -2236,7 +2266,13 @@
       "updateAvailable": "v{{version}} に更新可能",
       "upgrade": "更新",
       "uninstall": "購読解除",
-      "sourceBundle": "オフライン導入"
+      "sourceBundle": "オフライン導入",
+      "updateCount": "{{count}} 件更新可能",
+      "updateAll": "すべて更新",
+      "updatingProgress": "更新中 {{done}}/{{total}}",
+      "resultUpdated": "更新済み",
+      "resultAlreadyLatest": "最新です",
+      "resultFailed": "失敗：{{reason}}"
     },
     "uninstall": {
       "title": "「{{name}}」を購読解除",
@@ -2699,6 +2735,7 @@
       "fleet_member_needs_target": "メンバーには target が必要です",
       "fleet_target_kind_invalid": "target.kind が許可されていません",
       "fleet_tool_target_shape": "ツール型 target は server::tool 形式にしてください",
+      "fleet_preset_unresolved": "ポストが指すエージェントがこのパックに存在しません——メンバーの presetId は本文書で宣言されたエージェントに一致する必要があります。一致しない場合、インストール後にそのポストは人設なしで静かに立ちます",
       "handoff_cycle": "メンバーの親子関係が循環しています",
       "handoff_unknown_parent": "メンバーの親が存在しません"
     }
@@ -2821,6 +2858,7 @@
     "reopen": "分野を選び直す",
     "doneIssues": "今回は設定できませんでした：{{items}}。後でマーケットから追加できます。",
     "doneExpertUnavailable": "この分野の既定アシスタントは、この配備ではまだ利用できません。",
+    "doneExpertSubstituted": "この配備には {{requested}} がないため、内蔵アシスタント {{selected}} を使用します。",
     "tour": {
       "stepLabel": "ステップ {{n}}",
       "skip": "スキップ",
@@ -2848,8 +2886,7 @@
       }
     },
     "buildPathIntro": "何か作りたい？",
-    "buildPathCta": "チームが欲しい",
-    "doneExpertSubstituted": "この配備には {{requested}} がないため、内蔵アシスタント {{selected}} を使用します。"
+    "buildPathCta": "チームが欲しい"
   },
   "mcp": {
     "narrative": {
@@ -3744,7 +3781,18 @@
         "turnBadge": "ターン記録"
       },
       "loadEarlier": "以前のメッセージを読み込む",
-      "loadingEarlier": "読み込み中…"
+      "loadingEarlier": "読み込み中…",
+      "attachment": {
+        "uploading": "アップロード中",
+        "readable": "読み取り可能",
+        "processing": "処理中",
+        "unreadable": "このルームではこの形式を読み取れません",
+        "failed": "処理に失敗しました",
+        "expired": "期限切れ",
+        "consentTitle": "このファイルをルームに送りますか？",
+        "consentBody": "アップロードしたファイルはルーム内の全員が閲覧できます。音声の文字起こし費用は主催者が負担します。",
+        "consentAccept": "同意してアップロード"
+      }
     },
     "invite": {
       "title": "ルームへ招待",
@@ -4587,10 +4635,10 @@
     "correctionSpent": "訂正は保存済みのため変更できません",
     "export": "プレーンテキストを書き出す",
     "segmentsTitle": "セグメント",
-    "roomLabel": "送信先ルーム ID",
-    "roomPlaceholder": "智語ルームのセッション ID",
+    "roomLabel": "送信先の会話 ID",
+    "roomPlaceholder": "1:1 会話の ID（zy_ ルーム ID ではありません）",
     "toRoom": "ルームへ送信",
-    "roomNeedId": "先にルーム ID を入力してください。",
+    "roomNeedId": "先に会話 ID を入力してください。",
     "roomConfirmTitle": "この会議メモをルームへ送信しますか？",
     "roomConfirmDescription": "ルームにシステムメッセージを 1 行書き込みます。エージェントは起動せず、ターン枠も消費しません。",
     "roomConfirm": "送信する",
@@ -4741,5 +4789,22 @@
       "unpublish": "公開を停止",
       "failed": "公開状態を変更できませんでした。"
     }
+  },
+  "context": {
+    "title": "コンテキスト",
+    "occupancy": "{{used}} / {{total}} トークン",
+    "capacityCatalog": "ウィンドウはモデルカタログ値（ランタイム未報告）",
+    "capacityUnknown": "容量不明：ランタイムもカタログも提供していません",
+    "projected": "次回リクエスト（推定）",
+    "composition": "構成（概算）",
+    "system": "システム",
+    "tools": "ツール",
+    "messages": "メッセージ",
+    "compositionApprox": "概算値のため、3 項目の合計は総量と一致しません",
+    "compositionUnavailable": "ランタイムが構成を提供していません：使用量と容量のみ表示",
+    "compactionHistory": "圧縮履歴",
+    "noCompaction": "このセッションではまだ圧縮されていません",
+    "compactionAuto": "自動",
+    "compactionManual": "手動"
   }
 }

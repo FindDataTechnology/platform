@@ -251,7 +251,8 @@
       "model": "changer ou afficher le modèle actif",
       "new": "démarrer une nouvelle session de discussion",
       "clear": "effacer la vue de discussion",
-      "help": "Ouvrir le centre d’aide"
+      "help": "Ouvrir le centre d’aide",
+      "compact": "Compacter le contexte : résumer l’historique ancien pour libérer de la fenêtre"
     },
     "stop": "Arrêter",
     "uploading": "Envoi en cours…",
@@ -301,7 +302,8 @@
       "clusterLoad": "Charger le groupe",
       "clusterLoading": "Chargement…",
       "clusterLoadHint": "Lie cet groupe à la session active : bascule sur le premier membre par défaut ; le fan-out passe par les tâches d'groupe.",
-      "workspaceAdvanced": "Avancé"
+      "workspaceAdvanced": "Avancé",
+      "ctxOpen": "Détails du contexte"
     },
     "sending": "Envoi…",
     "voice": {
@@ -469,7 +471,8 @@
       "otherSection": "Autres assistants",
       "composeLocked": "Cette session a déjà commencé, son mode est fixé ; ouvrez un nouveau chat pour changer."
     },
-    "loadingEarlier": "Chargement…"
+    "loadingEarlier": "Chargement…",
+    "backToBottom": "Revenir en bas"
   },
   "turn": {
     "assistantName": "{{assistant}}",
@@ -503,7 +506,23 @@
     "speak": "Lire à voix haute",
     "speakStop": "Arrêter la lecture",
     "speakTruncated": "Réponse longue ; seuls les 4000 premiers caractères sont lus",
-    "speakFailed": "Échec de la lecture"
+    "speakFailed": "Échec de la lecture",
+    "compactionAuto": "automatique · Contexte compacté",
+    "compactionManual": "Contexte compacté",
+    "compactionAmount": "{{n}} tokens compactés",
+    "compactionShadowed": "Écarté",
+    "compactionPressure": "Occupation",
+    "compactionModel": "Résumé par",
+    "compactionDetached": "Niveau session (entre tours)",
+    "expand": "Afficher tout le texte",
+    "collapse": "Réduire",
+    "injection": {
+      "label": "Contexte ajouté ce tour : {{kinds}} · {{chars}} caractères",
+      "chars": "{{n}} caractères",
+      "memory": "Résumé mémoire",
+      "team": "Contexte d’équipe",
+      "documents": "Documents joints"
+    }
   },
   "markdown": {
     "copy": "Copier",
@@ -1300,7 +1319,18 @@
           "gapsMissing": "manque {{gaps}}"
         },
         "summaryUnmapped": "{{count}} en attente de votre choix",
-        "browseCatalog": "Parcourir le répertoire des applications"
+        "browseCatalog": "Parcourir le répertoire des applications",
+        "usage": {
+          "summary": "{{count}} appels en {{days}} j · {{failed}} échoués",
+          "atLeast": "au moins {{count}} appels en {{days}} j · {{failed}} échoués",
+          "unavailable": "Aucune donnée d'usage",
+          "details": "Détail",
+          "lastError": "Dernier échec : {{code}}",
+          "channels": "{{interactive}} en session / {{deployment}} déployés",
+          "code": {
+            "unknown": "aucun motif enregistré"
+          }
+        }
       },
       "filterPlaceholder": "Filtrer les connexions…"
     },
@@ -2236,7 +2266,13 @@
       "updateAvailable": "mise à jour vers v{{version}}",
       "upgrade": "Mettre à jour",
       "uninstall": "Se désabonner",
-      "sourceBundle": "installé hors ligne"
+      "sourceBundle": "installé hors ligne",
+      "updateCount": "{{count}} mise(s) à jour disponible(s)",
+      "updateAll": "Tout mettre à jour",
+      "updatingProgress": "Mise à jour {{done}}/{{total}}",
+      "resultUpdated": "Mis à jour",
+      "resultAlreadyLatest": "Déjà à jour",
+      "resultFailed": "Échec : {{reason}}"
     },
     "uninstall": {
       "title": "Se désabonner de « {{name}} »",
@@ -2699,6 +2735,7 @@
       "fleet_member_needs_target": "Un membre exige une cible",
       "fleet_target_kind_invalid": "Le type de cible n'est pas autorisé",
       "fleet_tool_target_shape": "Les cibles d'outil doivent être 'server::tool'",
+      "fleet_preset_unresolved": "Un post pointe vers un agent que ce pack ne déclare pas — le presetId d'un membre doit correspondre à un agent déclaré dans ce document, sinon le post s'installe silencieusement sans persona",
       "handoff_cycle": "Les relations parent-enfant forment un cycle",
       "handoff_unknown_parent": "Le parent d'un membre n'existe pas"
     }
@@ -2821,6 +2858,7 @@
     "reopen": "Choisir à nouveau",
     "doneIssues": "Non installé cette fois : {{items}}. Vous pourrez l'ajouter plus tard depuis le marché.",
     "doneExpertUnavailable": "L'assistant par défaut de ce domaine n'est pas encore disponible sur ce déploiement.",
+    "doneExpertSubstituted": "Ce déploiement ne dispose pas de {{requested}} ; l'assistant intégré {{selected}} a été sélectionné.",
     "tour": {
       "stepLabel": "Étape {{n}}",
       "skip": "Passer",
@@ -2848,8 +2886,7 @@
       }
     },
     "buildPathIntro": "Vous voulez construire quelque chose ?",
-    "buildPathCta": "Je veux une équipe",
-    "doneExpertSubstituted": "Ce déploiement ne dispose pas de {{requested}} ; l'assistant intégré {{selected}} a été sélectionné."
+    "buildPathCta": "Je veux une équipe"
   },
   "mcp": {
     "narrative": {
@@ -3744,7 +3781,18 @@
         "turnBadge": "Capture de tour"
       },
       "loadEarlier": "Charger les messages précédents",
-      "loadingEarlier": "Chargement…"
+      "loadingEarlier": "Chargement…",
+      "attachment": {
+        "uploading": "Envoi en cours",
+        "readable": "Lisible",
+        "processing": "Traitement",
+        "unreadable": "Cette salle ne peut pas lire ce type",
+        "failed": "Échec du traitement",
+        "expired": "Expiré",
+        "consentTitle": "Envoyer ce fichier dans la salle ?",
+        "consentBody": "Tous les membres de la salle pourront voir le fichier envoyé ; l'hôte paie la transcription vocale.",
+        "consentAccept": "Accepter et envoyer"
+      }
     },
     "invite": {
       "title": "Inviter dans le salon",
@@ -4587,10 +4635,10 @@
     "correctionSpent": "Correction enregistrée — elle ne peut plus être modifiée",
     "export": "Exporter en texte brut",
     "segmentsTitle": "Segments",
-    "roomLabel": "ID de la salle cible",
-    "roomPlaceholder": "ID de session de la salle Zhiyu",
+    "roomLabel": "ID de la conversation cible",
+    "roomPlaceholder": "ID d'une conversation 1:1 (pas un ID de salle zy_)",
     "toRoom": "Envoyer dans la salle",
-    "roomNeedId": "Saisissez d'abord un ID de salle.",
+    "roomNeedId": "Saisissez d'abord un ID de conversation.",
     "roomConfirmTitle": "Envoyer ce compte rendu dans la salle ?",
     "roomConfirmDescription": "Une ligne système est écrite dans la salle. Aucun agent n'est réveillé et aucun quota de tour n'est consommé.",
     "roomConfirm": "Envoyer",
@@ -4741,5 +4789,22 @@
       "unpublish": "Retirer",
       "failed": "Impossible de modifier l'état de publication."
     }
+  },
+  "context": {
+    "title": "Contexte",
+    "occupancy": "{{used}} / {{total}} tokens",
+    "capacityCatalog": "La fenêtre est la valeur du catalogue (le runtime n’a rien signalé)",
+    "capacityUnknown": "Capacité inconnue : ni le runtime ni le catalogue ne l’ont fournie",
+    "projected": "Prochaine requête (estimée)",
+    "composition": "Composition (approximative)",
+    "system": "Système",
+    "tools": "Outils",
+    "messages": "Messages",
+    "compositionApprox": "Composition approximative : ces trois valeurs ne totalisent pas le total",
+    "compositionUnavailable": "Le runtime ne fournit pas la composition : seules occupation et capacité sont affichées",
+    "compactionHistory": "Compactages",
+    "noCompaction": "Aucun compactage dans cette session",
+    "compactionAuto": "Automatique",
+    "compactionManual": "Manuel"
   }
 }
