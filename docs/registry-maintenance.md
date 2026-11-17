@@ -8605,3 +8605,26 @@ stamp `2026-11-09T14:05Z-satellite-share-all` → ArgoCD 硬刷新 → 滚完（
 
 **口径提醒**：单 dsh 的 cell 共享前后进程数相同（8 颗从 dsh 子进程挪到 cell-server 名下），
 不亏不赚；收益只随 dsh 数增长，所以真正的兑现面是「开了 worker 槽的 cell」。
+
+---
+
+## §15.20 命名统一：「舰队架构师」→「团队架构师」（2026-11-17）
+
+**口径**：v4 词表把「舰队」退役为「团队」（常驻组织）。`fleet-architect` 这个 agent 在
+市场 manifest 里一直叫「团队架构师」，但**已装 cell 的旧快照里仍是「舰队架构师」**——
+于是首屏门卡写「团队架构师」、用户点开后看到的助手名却是「舰队架构师」，两个名字指同一个人。
+
+**修法（不是改名，是让已装版本追上市场）**：市场 v9 的 `agents[0].name` 已是
+「团队架构师」，问题在 cell 里装的是旧版。用 aloadtree 身份执行
+`POST /api/mypacks/install {packId: NoBBXkvxZnJNHlCrAwWp-w, version: 9}` 重装 →
+catalog 刷新后 `fleet-architect` 的 `name` 变「团队架构师」。
+
+**验证（生产，platform.finddatatech.cloud）**：市场 v9 `manifest.agents[0].name`
+= 团队架构师；重装后 `/api/catalog` 同字段一致；全站扫「舰队架构」命中 0
+（市场列表 / 目录 / 门卡文案三处）。
+
+**留档说明**：本文档 §15.19、§15.17/18 等处出现「舰队架构师」是**当时的历史记录**
+（彼时确实叫这个名字），不改写；以本条为当前口径。
+
+**未做**：其它 cell（非 aloadtree 的）若也装了旧版，各自重装即可 —— 这不是代码缺陷，
+是已装快照的自然滞后。
