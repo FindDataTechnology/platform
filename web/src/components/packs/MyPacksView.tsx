@@ -10,6 +10,7 @@ import type { InstalledPack } from "@/lib/packs-api";
 import { Button } from "@/components/ui/button";
 import { Badge } from "./Badge";
 import { VendorEarningsPanel } from "./VendorEarningsPanel";
+import { updatablesFrom, runBulkUpdate, type BulkResult } from "@/lib/pack-bulk-update";
 
 interface UninstallPreview {
   packId: string;
@@ -39,9 +40,7 @@ export function MyPacksView() {
   // Bulk update (add-pack-bulk-update): progress + per-pack results. Serially
   // executed so each row can be reported honestly (design D1/D3).
   const [bulk, setBulk] = useState<{ index: number; total: number } | null>(null);
-  const [bulkResults, setBulkResults] = useState<
-    { packId: string; name: string; status: "updated" | "already-latest" | "failed"; error?: string }[] | null
-  >(null);
+  const [bulkResults, setBulkResults] = useState<BulkResult[] | null>(null);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -63,36 +62,22 @@ export function MyPacksView() {
   }, [refresh]);
 
   // The ONE derivation behind every update affordance (design D2): the count
-  // badge, the per-pack badge/button, and the bulk set all read this. Two
-  // independent computations is how "one place says there's an update, the
-  // other doesn't" happens.
-  const updatables = packs.filter((p) => (latest[p.packId] ?? p.version) > p.version);
+  // badge, the per-pack badge/button, and the bulk set all read this.
+  const updatables = updatablesFrom(packs, latest);
 
   // Bulk update: serial over the SAME install chain the single-pack action uses
-  // (design D1 — no second install path, no new server semantics). One failure
-  // never aborts the rest, and each outcome is reported as itself (D3:
-  // `already-latest` is not a failure).
+  // (design D1 — no second install path, no new server semantics). The outcome
+  // rules live in lib/pack-bulk-update.ts so the `already-latest` / `failed`
+  // branches are covered by real tests (the web package has no test runner).
   const updateAll = async () => {
     if (bulk || updatables.length === 0) return;
     setError(null);
     setBulkResults(null);
-    const results: { packId: string; name: string; status: "updated" | "already-latest" | "failed"; error?: string }[] = [];
-    for (const pack of updatables) {
-      setBulk({ index: results.length + 1, total: updatables.length });
-      try {
-        const sub = await api.subscribePack(pack.packId);
-        // Already current by the time we got here (another path upgraded it):
-        // report it as such instead of installing the same version again.
-        if (!sub || (sub.version ?? 0) <= pack.version) {
-          results.push({ packId: pack.packId, name: pack.name, status: "already-latest" });
-          continue;
-        }
-        await api.installPack(sub.packId, sub.version);
-        results.push({ packId: pack.packId, name: pack.name, status: "updated" });
-      } catch (err) {
-        results.push({ packId: pack.packId, name: pack.name, status: "failed", error: (err as Error).message });
-      }
-    }
+    const results = await runBulkUpdate(updatables, {
+      subscribe: (packId) => api.subscribePack(packId),
+      install: (packId, version) => api.installPack(packId, version),
+      onProgress: (done, total) => setBulk({ index: done, total }),
+    });
     setBulk(null);
     setBulkResults(results);
     await refresh();
