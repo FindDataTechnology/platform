@@ -1,5 +1,4 @@
 import { test, expect } from "@playwright/test";
-import path from "node:path";
 import { gotoChat } from "./helpers.js";
 
 // Room attachments on web (openspec: zhiyu-room-attachments-and-voice, 6.1).

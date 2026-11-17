@@ -44,7 +44,7 @@ function makePdf(text) {
   return Buffer.from(pdf, "latin1");
 }
 
-async function boot({ transcribe } = {}) {
+async function boot() {
   const dataRoot = await mkdtemp(path.join(os.tmpdir(), "zy-e2e-"));
   const app = express();
   app.use(express.json());
