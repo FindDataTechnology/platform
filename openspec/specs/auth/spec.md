@@ -164,6 +164,14 @@ The bridge table SHALL NOT be the only ledger. Every entry by which a request ca
 | `/api/trial-exec` | `x-facet-token` (internal service credential) | 401 |
 | `/api/actions/mandate-verdict` | bearer (`MANDATE_VERDICT_TOKEN`, constant-time) | 503 unconfigured, 401 wrong |
 
+**Gateway machine doors.** A caller that holds no user identity but must still reach a cell SHALL be admitted by a route registered in the gateway BEFORE the cell-proxy catch-all, because the catch-all resolves a user before it can route and therefore refuses every machine caller. Each such door SHALL be listed here with its credential, how it names its target cell, and its failure posture. The credential SHALL be verified before the target header is read; an absent or wrong credential SHALL be refused identically, and a target that does not resolve to an existing cell SHALL be refused rather than falling back to any default cell.
+
+| Door | Its own credential | Target cell resolved from | Fail posture |
+| --- | --- | --- | --- |
+| `POST /api/actions/mandate-verdict` at the gateway | bearer (`MANDATE_VERDICT_TOKEN`, constant-time) | the deployment-named owner header, read only after the bearer passes | 503 unconfigured, 401 wrong, 404 unknown target — never a default cell |
+
+A door in this table SHALL NOT be replaced by widening `AUTH_EXEMPT_PREFIXES`: that table is a cell-process gate and never runs for a request the gateway has already refused.
+
 **Identity doors.** Every way an identity enters, or a request is admitted without one, SHALL be listed with its credential, the condition under which it counts, and what happens when it fails:
 
 | Door | Credential | Counts when | On failure |
@@ -243,3 +251,16 @@ A shared secret SHALL be compared through one constant-time implementation; a ro
 - **AND** it SHALL forward the request as a machine call: the bearer preserved, and NO proxied identity headers added (a cell refuses a request that carries both a bearer and proxied identity)
 - **AND** a request naming no owner SHALL be refused 400 rather than served from a guess, and a cold cell for the named owner SHALL be started for that same owner rather than replaced
 - **AND** the same bearer presented without the owner header SHALL still be distinguishable from a bad bearer: the refusal names the missing coordinate
+
+#### Scenario: 凭据配齐也过不去的那种失败要能在体检里被看见
+
+- **WHEN** `MANDATE_VERDICT_TOKEN` 已注入，但网关未为该路径注册机器门（或 runner 缺 URL）
+- **THEN** 体检 SHALL 把披露通道判为 `blocked`，detail 指名是哪一段失败（未配置 / 401 / 超时 / 非 JSON）
+- **AND** 体检 SHALL NOT 仅凭环境变量非空就判为可用——「配了凭据」与「通道能答」是两件事
+
+#### Scenario: 机器门的 owner 头只在凭据通过后生效
+
+- **WHEN** 一个不带有效 bearer 的调用在 owner 头上点名某个 cell
+- **THEN** 该请求 SHALL 得到 401，且点名不产生任何影响
+- **AND** 带有效 bearer 但点名一个不存在的 cell 时 SHALL 得到 404，SHALL NOT 回落到任何默认 cell
+- **AND** 两条 cell 各有一条不同策略时，点名 A 的请求 SHALL NOT 拿到 B 的裁决
