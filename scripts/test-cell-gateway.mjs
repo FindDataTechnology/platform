@@ -297,7 +297,13 @@ test("gateway: auth, routing, sticky WebSocket, restart resume, idle reap", asyn
     const resumed = await gw.waitForCell("alice@cell.test", "running");
     assert.notEqual(resumed.port, aliceCell.port, "the restart must be a new cell process");
 
-    for (let i = 0; i < 40 && !resumedFrames.some((f) => f.type === "sessions"); i++) await sleep(250);
+    // The restarted cell owes a FULL boot before it can sync anything: the 10s
+    // this used to allow (40 x 250ms) is shorter than one cold dsh handshake on
+    // the reference box (~34s, >60s under load), so the assertion depended on
+    // the machine being fast. Wait for the cell to be READY first — `running`
+    // only means the process exists — then poll for the frame.
+    assert.ok(await waitForCellReady(gw, alice), "the restarted cell's agent must become ready");
+    for (let i = 0; i < 240 && !resumedFrames.some((f) => f.type === "sessions"); i++) await sleep(250);
     const sessionFrame = resumedFrames.find((f) => f.type === "sessions");
     assert.ok(sessionFrame, "the restarted cell must sync its session list over the proxied WebSocket");
     assert.ok(
