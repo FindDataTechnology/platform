@@ -110,6 +110,22 @@ v1 全落地+故障口径统一**+**§5.2 车道入口页**（rerank 3.1 / audio
 - 窗延迟 8 天（上游 10-28 → 合流 11-05）尚未定性：是「当月窗触发晚」还是「合流工作量大」，
   下窗需要用同一口径再测一次才能判分，暂不据此改口径。
 
+**2026-11-18 新增挂账（v0.2.23 合流 + 仓库开源时发现）**：
+
+- **上游单测存在自带红灯**（不是 fork 引入）。上游 `f1013f177 fix(openai): SSE errors after
+  keepalive, passthrough rules on exhaustion` 改了 Messages 错误处理，但未同步更新
+  `openai_gateway_messages_pre_content_failover_test.go` 的期望（期望透传 418，实际 500）。
+  同类还有 `TestOpenAINativeAnthropicEndpointDiagnostics`。**根因**：上游 CI 从未真正执行——
+  `gh run list --repo Wei-Shaw/sub2api` 全部为 `action_required`（首次贡献者待批准），
+  只有 release 构建在跑。判别证据：`git diff v0.2.23..HEAD` 在这些测试相关路径上无交集。
+  **处置**：不影响词元运行（未触这些路径），但公开仓 CI 会一直红；修法二选一——按上游新行为
+  改断言，或等上游自己修。倾向等上游，避免我们改动上游测试造成下次合并冲突。
+- **fork 的凭据加密与上游新增集成测试不兼容**（已在 `merge-upstream-v0-2-23` 修复）：
+  上游写测试时假设 `accounts.credentials` / `api_keys.key` 明文列存在，而 fork 迁移 251 已 drop。
+  私有仓从未跑过 `make test-integration`，所以这层不兼容直到开公开仓跑 CI 才暴露。
+  **教训**：集成测试是「合流后才能发现的债务」，月度窗的任务清单应含一次 `go vet -tags=integration ./...`。
+
+
 ## 四、CI / 出片挂账
 
 - **org GHA 账单阻断（持续）**：FDT 私有仓 Actions 不可用（2026-10-14 复验：私有额度
