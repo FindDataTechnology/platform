@@ -1011,7 +1011,24 @@
       "unbind": "Unbind",
       "stale": "La salle liée n’existe plus — les messages repassent par l’ancien chemin de session du bot.",
       "rebind": "Relier à nouveau",
-      "unknown": "État de la salle indisponible (passerelle injoignable)"
+      "unknown": "État de la salle indisponible (passerelle injoignable)",
+      "outbound": {
+        "url-keyed": "Envoi : aucune restriction d'adresse de sortie",
+        "proactive-ip-gated": "Envoi : uniquement depuis une IP autorisée",
+        "passive-window": "Envoi : uniquement dans la fenêtre de réponse",
+        "none": "Envoi : cette plateforme ne peut pas envoyer"
+      },
+      "outboundDetail": {
+        "egress-must-be-allowlisted": "un changement d'IP sortante casse l'envoi",
+        "reply-window-open": "une fenêtre est ouverte",
+        "reply-window-closed": "aucune fenêtre — attendez le prochain message du groupe",
+        "no-outbound-path": "basculez vers un bot capable d’envoyer"
+      },
+      "outboundOnly": "Ce canal n'émet que — les messages du groupe n'arrivent pas ici.",
+      "outboundLeg": {
+        "same": "Envoyer via ce même bot (par défaut)",
+        "save": "Définir le canal d'envoi"
+      }
     },
     "disabled": "désactivé"
   },
@@ -1383,7 +1400,6 @@
       "pastedSource": "Source : clé collée manuellement",
       "laneCell": "La voie modèles est facturée sur votre quota 词元 ; la déconnexion revient à la clé du déploiement.",
       "laneShared": "Ce déploiement est mono-processus : le compte ne sert qu'aux outils d'exploitation ; la voie modèles garde la clé du déploiement.",
-
       "laneSingleTenant": "Ce déploiement est une instance dédiée mono-locataire : la voie modèles est facturée sur votre propre quota 词元. Il n'y a pas de clé de plateforme de repli — si 词元 est injoignable, le chat est indisponible et le dit.",
       "balance": "Solde",
       "keyQuota": "Quota de la clé",

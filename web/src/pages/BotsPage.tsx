@@ -222,6 +222,7 @@ export function BotsPage() {
         <BotForm
           types={types}
           bot={form.mode === "edit" ? form.bot : null}
+          candidates={bots}
           fixedType={form.mode === "add" ? form.fixedType : undefined}
           onClose={() => setForm({ mode: "closed" })}
           onSaved={refresh}
@@ -253,12 +254,15 @@ export function BotsPage() {
 function BotForm({
   types,
   bot,
+  candidates,
   fixedType,
   onClose,
   onSaved,
 }: {
   types: BotType[];
   bot: Bot | null;
+  /** Every bot this operator owns — the legal outbound legs (make-im-lane-outbound-capable). */
+  candidates: Bot[];
   fixedType?: string;
   onClose: () => void;
   onSaved: () => void;
@@ -489,7 +493,7 @@ function BotForm({
             </div>
           ))}
 
-          {savedBot && <RoomBindingSection bot={savedBot} onChanged={onSaved} />}
+          {savedBot && <RoomBindingSection bot={savedBot} onChanged={onSaved} candidates={candidates} />}
 
           {savedBot && <BotQrPanel bot={savedBot} onSaved={onSaved} />}
 
@@ -522,18 +526,35 @@ function BotForm({
 // bot that is actually fine is the worse failure.
 type RoomLive = boolean | "unknown" | null;
 
+// Outbound capability (make-im-lane-outbound-capable 1.3). "Is it bound?" and
+// "can it DELIVER?" are different questions — production ran 19 undelivered
+// answers from a bot whose panel showed a healthy binding. These modes come
+// from the adapter itself (server/bots/adapter.js), never from a guess here.
+type OutboundMode = "url-keyed" | "proactive-ip-gated" | "passive-window" | "none";
+interface OutboundState {
+  mode: OutboundMode;
+  inbound: boolean;
+  canSendNow: boolean;
+  detail: string | null;
+}
+
 function RoomBindingSection({
   bot,
   onChanged,
+  candidates = [],
 }: {
-  bot: { id: string; zhiRoomId?: string | null };
+  bot: { id: string; zhiRoomId?: string | null; zhiOutboundBotId?: string | null };
   onChanged: () => void;
+  /** This operator's other bots — the only legal outbound legs (3.2). */
+  candidates?: Array<{ id: string; name: string; type: string }>;
 }) {
   const { t } = useTranslation();
   const [roomInput, setRoomInput] = useState(bot.zhiRoomId ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [roomLive, setRoomLive] = useState<RoomLive>(null);
+  const [outbound, setOutbound] = useState<OutboundState | null>(null);
+  const [outboundLeg, setOutboundLeg] = useState(bot.zhiOutboundBotId ?? "");
   const bound = Boolean(bot.zhiRoomId);
 
   // Ask whether the bound room still exists. Separate from `call` so a failed
@@ -541,14 +562,18 @@ function RoomBindingSection({
   useEffect(() => {
     if (!bound) {
       setRoomLive(null);
+      setOutbound(null);
       return;
     }
     let alive = true;
     void (async () => {
       try {
         const r = await fetch(`/api/zhiyu-im-bridge/bots/${encodeURIComponent(bot.id)}/room`);
-        const data = (await r.json().catch(() => null)) as { roomLive?: RoomLive } | null;
-        if (alive) setRoomLive(data?.roomLive ?? "unknown");
+        const data = (await r.json().catch(() => null)) as { roomLive?: RoomLive; outbound?: OutboundState } | null;
+        if (alive) {
+          setRoomLive(data?.roomLive ?? "unknown");
+          setOutbound(data?.outbound ?? null);
+        }
       } catch {
         /* unknown keeps the controls usable; it is not a verdict */
       }
@@ -586,6 +611,61 @@ function RoomBindingSection({
             <code className="truncate text-xs">{bot.zhiRoomId}</code>
             <Button size="sm" variant="outline" disabled={busy} onClick={() => void call("DELETE")}>
               {t("botsPage.roomBinding.unbind")}
+            </Button>
+          </div>
+          {/* Capability FIRST, liveness second (make-im-lane-outbound-capable 1.3).
+              A live room on an undeliverable leg is precisely the 2026-11-18
+              shape: 19 answers died while the panel read "bound, room fine".
+              Each mode names its own fix, because the fixes differ. */}
+          {outbound ? (
+            <div className="flex flex-col gap-0.5" data-testid="bot-room-outbound">
+              <p
+                className={`text-xs ${outbound.canSendNow ? "text-muted-foreground" : "text-status-failed"}`}
+                data-testid={`bot-room-outbound-${outbound.mode}`}
+              >
+                {t(`botsPage.roomBinding.outbound.${outbound.mode}`, {
+                  defaultValue: t("botsPage.roomBinding.outbound.none"),
+                })}
+                {outbound.detail
+                  ? ` · ${t(`botsPage.roomBinding.outboundDetail.${outbound.detail}`, { defaultValue: "" })}`
+                  : ""}
+              </p>
+              {!outbound.inbound ? (
+                <p className="text-xs text-muted-foreground" data-testid="bot-room-outbound-out-only">
+                  {t("botsPage.roomBinding.outboundOnly")}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+          {/* Split legs (3.2/3.4): inbound on the bot that receives, outbound
+              optionally on a pure-push channel. This is the answer to "the egress
+              moved" — it stops being fatal. Only bots with a real outbound path
+              are offered; the server refuses anything else anyway. */}
+          <div className="flex items-center gap-2" data-testid="bot-room-outbound-leg">
+            <select
+              className="h-8 min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-xs"
+              value={outboundLeg}
+              onChange={(e) => setOutboundLeg(e.target.value)}
+              data-testid="bot-room-outbound-leg-select"
+            >
+              <option value="">{t("botsPage.roomBinding.outboundLeg.same")}</option>
+              {candidates
+                .filter((c) => c.id !== bot.id)
+                .map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}（{c.type}）
+                  </option>
+                ))}
+            </select>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy || outboundLeg === (bot.zhiOutboundBotId ?? "")}
+              onClick={() => void call("PUT", { zhiRoomId: bot.zhiRoomId, outboundBotId: outboundLeg || null })}
+              data-testid="bot-room-outbound-leg-save"
+              className="shrink-0"
+            >
+              {t("botsPage.roomBinding.outboundLeg.save")}
             </Button>
           </div>
           {roomLive === false ? (

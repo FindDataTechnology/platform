@@ -1011,7 +1011,24 @@
       "unbind": "Unbind",
       "stale": "The bound room no longer exists — messages fall back to the legacy bot session path.",
       "rebind": "Re-bind",
-      "unknown": "Room status unavailable (gateway unreachable)"
+      "unknown": "Room status unavailable (gateway unreachable)",
+      "outbound": {
+        "url-keyed": "Outbound: works from any network egress",
+        "proactive-ip-gated": "Outbound: only from an IP on the platform allowlist",
+        "passive-window": "Outbound: reply window only — no proactive send",
+        "none": "Outbound: this platform cannot send at all"
+      },
+      "outboundDetail": {
+        "egress-must-be-allowlisted": "an egress change breaks delivery",
+        "reply-window-open": "a window is open now",
+        "reply-window-closed": "no window open — wait for the next group message",
+        "no-outbound-path": "switch to a bot that can send"
+      },
+      "outboundOnly": "This leg only sends — messages posted in the group do not arrive here.",
+      "outboundLeg": {
+        "same": "Deliver through this same bot (default)",
+        "save": "Set delivery leg"
+      }
     },
     "disabled": "disabled"
   },
@@ -1396,7 +1413,6 @@
       "pastedSource": "Source: a pasted key",
       "laneCell": "The model lane bills your own 词元 quota; disconnecting falls back to the deployment key.",
       "laneShared": "This deployment runs single-process: the account only serves the operations tools; the model lane keeps the deployment key.",
-
       "laneSingleTenant": "This deployment is a dedicated single-tenant instance: the model lane bills your own 词元 quota. There is no platform key to fall back to — if 词元 is unreachable, chat is unavailable and says so.",
       "balance": "Balance",
       "keyQuota": "Key quota",

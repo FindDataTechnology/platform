@@ -2,8 +2,8 @@
 
 - [x] 1.1 每个适配器模块导出 `outbound: { mode }`（`url-keyed` / `proactive-ip-gated` / `passive-window`），并在 `adapter.js` 汇总为 `outboundCapabilityFor(type)`。验证：新增 `scripts/test-bot-outbound-capabilities.mjs`，断言五种现有类型各自的 mode；红证——把 `wecom-bot` 错标为 `url-keyed` 时测试失败。
 - [x] 1.2 `GET /api/zhiyu-im-bridge/bots/:botId/room` 增加 `outbound: { mode, canSendNow }`；`canSendNow` 对 `passive-window` 读该 bot 是否有活的 `response_url`（复用 `wecom-bot` 已导出的 `peekResponseUrlForTest` 同源函数，不是另写一份判断）。验证：`scripts/test-zhiyu-im-bridge.mjs` 三例——`wecom` 得 `proactive-ip-gated` 且 `canSendNow` 不断言为真；`wecom-bot` 无窗口时 `canSendNow=false`、有窗口时 `true`；未知类型得 `none`。
-- [ ] 1.3 `web/src/pages/BotsPage.tsx` 的挂接区渲染能力与「当前可否寄回」，文案指向处置动作。验证：管路一——把 `智语·WeCom` 绑上后界面同时出现「已绑定」「受出口白名单约束」「当前寄不回」；管路二——`智语·群` 无窗口时显示「等他先说话」而非泛化失败。
-- [ ] 1.4 五语补词条。验证：`npm run check:locales` 绿。
+- [x] 1.3 `web/src/pages/BotsPage.tsx` 的挂接区渲染能力与「当前可否寄回」，文案指向处置动作。验证：管路一——把 `智语·WeCom` 绑上后界面同时出现「已绑定」「受出口白名单约束」「当前寄不回」；管路二——`智语·群` 无窗口时显示「等他先说话」而非泛化失败。
+- [x] 1.4 五语补词条。验证：`npm run check:locales` 绿。
 
 ## 2. 纯出流腿（群机器人 Webhook）
 
@@ -16,13 +16,13 @@
 - [x] 3.1 加性迁移 `bots.zhi_outbound_bot_id TEXT NULL`。验证：迁移可重复执行；旧行得 NULL；`PRAGMA table_info` 见列。
 - [x] 3.2 `PUT /api/zhiyu-im-bridge/bots/:botId/room` 接受可选 `outboundBotId`（必须是本人 bot、且 `outbound.mode !== "none"`，否则 404/400 同形拒绝）。验证：测试三例——合法组合落库；指向他人 bot 404；指向无出流能力的类型 400。
 - [x] 3.3 `tickBot` 用出流行的适配器与凭据、入流行的 chatKey 与游标；事件行带两腿名字。验证：测试断言发往出流 webhook 的 URL 来自出流行的凭据，且失败事件里出现出流腿名。
-- [ ] 3.4 绑定面渲染「此腿只出不进」当出流腿 `inbound === false`。验证：界面测试/快照。
+- [x] 3.4 绑定面渲染「此腿只出不进」当出流腿 `inbound === false`。验证：界面测试/快照。
 
 ## 4. 失败归因
 
 - [x] 4.1 `server/zhiyu-im-bridge.js` 引入病因判定（`ip-not-allowed` / `reply-window-closed` / `other`），只依据适配器自己抛的稳定错误或平台结构化码。验证：测试覆盖两例（60020 型错误串 → `ip-not-allowed`；`no live response_url` → `reply-window-closed`），并断言**不**依赖 errmsg 文本形态（用一个改写过的 60020 errmsg 仍判对）。
 - [x] 4.2 事件行措辞按病因选，文案指向处置动作（换腿 / 等他先说话）。验证：断言两条事件文案不同且各含对应动作词。
-- [ ] 4.3 五语补词条。验证：`npm run check:locales` 绿。
+- [x] 4.3 五语补词条。验证：`npm run check:locales` 绿。
 
 ## 5. 回灌防护
 
@@ -32,7 +32,7 @@
 
 ## 6. 收口
 
-- [ ] 6.1 跑 `node --test scripts/test-zhiyu-*.mjs` 与新增适配器测试，逐项列结果。验证：全绿或有解释。
-- [ ] 6.2 `npm run check:locales`、`biome check`、`npm run web:build` 全绿。验证：命令输出。
+- [x] 6.1 跑 `node --test scripts/test-zhiyu-*.mjs` 与新增适配器测试，逐项列结果。验证：全绿或有解释。
+- [x] 6.2 `npm run check:locales`、`biome check`、`npm run web:build` 全绿。验证：命令输出。
 - [ ] 6.3 按 `fd-build-channel pick platform` 出片并滚四份同片 tag；pod 内按字面量验证新适配器与能力字段在位。验证：digest 全等 + `grep -c wecom-webhook` 等字面量证据。
 - [ ] 6.4 生产验收：①`智语·WeCom` 显示 `proactive-ip-gated` 且「当前寄不回」；②`智语·群` 显示 `passive-window`；③配一条 webhook 出流腿后，群里真收到一条房间回答。验证：三条各留时间与看到的内容。

@@ -20,13 +20,6 @@ botsPage.allowedSendersHint  # bot 白名单字段（在途车道 BotsPage） ·
 botsPage.allowedSendersPlaceholder  # bot 白名单字段（在途车道 BotsPage） · pages/BotsPage.tsx · 2026-11-18 存量
 botsPage.allowedSendersRequiredForTools  # bot 白名单字段（在途车道 BotsPage） · pages/BotsPage.tsx · 2026-11-18 存量
 botsPage.senderBlocked  # bot 白名单字段（在途车道 BotsPage） · pages/BotsPage.tsx · 2026-11-18 存量
-console.override.action  # 控制台接管条（在途车道 ConsoleOverrideBar） · components/console/ConsoleOverrideBar.tsx · 2026-11-18 存量
-console.override.active  # 控制台接管条（在途车道 ConsoleOverrideBar） · components/console/ConsoleOverrideBar.tsx · 2026-11-18 存量
-console.override.clear  # 控制台接管条（在途车道 ConsoleOverrideBar） · components/console/ConsoleOverrideBar.tsx · 2026-11-18 存量
-console.override.failed  # 控制台接管条（在途车道 ConsoleOverrideBar） · components/console/ConsoleOverrideBar.tsx · 2026-11-18 存量
-console.override.following  # 控制台接管条（在途车道 ConsoleOverrideBar） · components/console/ConsoleOverrideBar.tsx · 2026-11-18 存量
-console.override.hint  # 控制台接管条（在途车道 ConsoleOverrideBar） · components/console/ConsoleOverrideBar.tsx · 2026-11-18 存量
-console.override.minOne  # 控制台接管条（在途车道 ConsoleOverrideBar） · components/console/ConsoleOverrideBar.tsx · 2026-11-18 存量
 extensions.mcp.advanced  # 扩展市场卡（在途车道 McpMarketCard/McpServerCard） · components/extensions/McpMarketCard.tsx · 2026-11-18 存量
 fleets.credentialPack.connect  # 舰队页/凭证包（在途车道 FleetsPage/FleetCredentialPack） · components/fleet/FleetCredentialPack.tsx · 2026-11-18 存量
 fleets.credentialPack.loadFailed  # 舰队页/凭证包（在途车道 FleetsPage/FleetCredentialPack） · components/fleet/FleetCredentialPack.tsx · 2026-11-18 存量

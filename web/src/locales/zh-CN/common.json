@@ -1011,7 +1011,24 @@
       "unbind": "解绑",
       "stale": "绑定房间已不存在——消息会退回旧的机器人会话路径。",
       "rebind": "重新绑定",
-      "unknown": "无法确认房间状态（网关暂不可达）"
+      "unknown": "无法确认房间状态（网关暂不可达）",
+      "outbound": {
+        "url-keyed": "出流：不受出口网络限制",
+        "proactive-ip-gated": "出流：仅限平台白名单内的出口",
+        "passive-window": "出流：仅被动回复窗口内可发",
+        "none": "出流：该平台无法发送"
+      },
+      "outboundDetail": {
+        "egress-must-be-allowlisted": "出口一变就寄不出去",
+        "reply-window-open": "当前有可用窗口",
+        "reply-window-closed": "当前无窗口——等群里再说一句",
+        "no-outbound-path": "请换成能发送的通道"
+      },
+      "outboundOnly": "此腿只出不进——在群里发的消息不会进到这里。",
+      "outboundLeg": {
+        "same": "用本 bot 自己寄回（默认）",
+        "save": "设置出流腿"
+      }
     },
     "disabled": "未启用"
   },
@@ -1383,7 +1400,6 @@
       "pastedSource": "来源：手动粘贴的调用键",
       "laneCell": "模型车道按你的词元额度计费；断开后回到部署密钥。",
       "laneShared": "本部署为单进程形态：账号仅用于运维工具，模型车道仍走部署密钥。",
-
       "laneSingleTenant": "本部署为专属单租户实例：模型车道按你自己的词元额度计费。没有可回落的平台密钥——词元不可达时对话不可用，并如实说明原因。",
       "balance": "余额",
       "keyQuota": "调用键额度",

@@ -1011,7 +1011,24 @@
       "unbind": "Unbind",
       "stale": "La sala vinculada ya no existe: los mensajes vuelven a la ruta antigua de sesión del bot.",
       "rebind": "Volver a vincular",
-      "unknown": "Estado de la sala no disponible (pasarela inaccesible)"
+      "unknown": "Estado de la sala no disponible (pasarela inaccesible)",
+      "outbound": {
+        "url-keyed": "Envío: sin restricción de IP de salida",
+        "proactive-ip-gated": "Envío: solo desde una IP permitida",
+        "passive-window": "Envío: solo dentro de la ventana de respuesta",
+        "none": "Envío: esta plataforma no puede enviar"
+      },
+      "outboundDetail": {
+        "egress-must-be-allowlisted": "si cambia la IP de salida deja de enviar",
+        "reply-window-open": "hay una ventana abierta",
+        "reply-window-closed": "sin ventana: espera el próximo mensaje del grupo",
+        "no-outbound-path": "cambia a un bot que pueda enviar"
+      },
+      "outboundOnly": "Este canal solo envía: los mensajes del grupo no llegan aquí.",
+      "outboundLeg": {
+        "same": "Enviar con este mismo bot (por defecto)",
+        "save": "Definir canal de envío"
+      }
     },
     "disabled": "deshabilitado"
   },
@@ -1383,7 +1400,6 @@
       "pastedSource": "Origen: clave pegada manualmente",
       "laneCell": "El carril de modelos se factura a tu cuota de 词元; al desconectar vuelve a la clave del despliegue.",
       "laneShared": "Este despliegue es de proceso único: la cuenta solo sirve a las herramientas de operación; el carril de modelos mantiene la clave del despliegue.",
-
       "laneSingleTenant": "Este despliegue es una instancia dedicada de un solo inquilino: el carril de modelos factura a tu propia cuota de 词元. No hay clave de plataforma a la que recurrir: si 词元 no está disponible, el chat no está disponible y lo indica.",
       "balance": "Saldo",
       "keyQuota": "Cuota de la clave",
