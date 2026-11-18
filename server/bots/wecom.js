@@ -79,6 +79,11 @@ function tokenFor(cred) {
 }
 
 export const registry = {
+  // Outbound capability (make-im-lane-outbound-capable): `message/send` is a
+  // business API under 企业可信IP. 2026-11-18 production: the egress moved and
+  // every send failed with 60020 while gettoken kept working — which is why
+  // "has credentials" never implies "can send".
+  outbound: { mode: "proactive-ip-gated" },
   credentialFields: [
     { key: "corpId", label: "CorpID" },
     { key: "corpSecret", label: "App Secret", secret: true },

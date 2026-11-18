@@ -48,6 +48,10 @@ function tokenFor(cred) {
 }
 
 export const registry = {
+  // Outbound capability (make-im-lane-outbound-capable): WeChat Official Account
+  // message APIs enforce an IP allowlist exactly like WeCom — an egress change
+  // breaks sending while the credentials stay valid.
+  outbound: { mode: "proactive-ip-gated" },
   credentialFields: [
     { key: "appId", label: "AppID" },
     { key: "appSecret", label: "AppSecret", secret: true },

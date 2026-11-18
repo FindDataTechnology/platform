@@ -60,6 +60,9 @@ function tokenFor(cred) {
 }
 
 export const registry = {
+  // Outbound capability (make-im-lane-outbound-capable): tenant_access_token in
+  // the body, no caller-IP allowlist — same shape as telegram.
+  outbound: { mode: "url-keyed" },
   credentialFields: [
     { key: "appId", label: "App ID" },
     { key: "appSecret", label: "App Secret", secret: true },

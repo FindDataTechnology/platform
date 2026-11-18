@@ -50,6 +50,9 @@ function toMessage(update) {
 }
 
 export const registry = {
+  // Outbound capability (make-im-lane-outbound-capable): the bot token rides the
+  // request URL, so no caller-IP allowlist applies — this leg works from any egress.
+  outbound: { mode: "url-keyed" },
   credentialFields: [
     { key: "token", label: "Bot token (BotFather)", secret: true },
     { key: "secretToken", label: "Webhook secret token (optional)", required: false, secret: true },
