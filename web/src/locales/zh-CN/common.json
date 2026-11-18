@@ -37,7 +37,7 @@
       "current": "现行 persona",
       "amended": "修订后 persona",
       "viewDiff": "查看修订对照",
-      "evidence": "依据：{source} · 修复：{fixed}",
+      "evidence": "依据：{{source}} · 修复：{{fixed}}",
       "evaluate": "跑 A/B 评测",
       "promote": "接受并物化",
       "promoteFork": "接受并开 fork 草稿",
@@ -1006,7 +1006,10 @@
       "hint": "把群消息接到这个房间，房间的回答署名寄回群里。",
       "placeholder": "zy_ 开头的房间 ID",
       "bind": "绑定",
-      "unbind": "解绑"
+      "unbind": "解绑",
+      "stale": "绑定房间已不存在——消息会退回旧的机器人会话路径。",
+      "rebind": "重新绑定",
+      "unknown": "无法确认房间状态（网关暂不可达）"
     },
     "disabled": "未启用"
   },
@@ -2657,7 +2660,7 @@
         "starters": "从官方模板开始",
         "startersEmpty": "货架暂无官方模板",
         "starterUnavailable": "该模板暂不可用",
-        "starterCreated": "已从「{name}」模板创建文档"
+        "starterCreated": "已从「{{name}}」模板创建文档"
       },
       "ribbon": {
         "stage": {
@@ -3597,13 +3600,13 @@
       "removed": "标记移除 {{n}} 条边"
     },
     "failure": {
-      "streak": "连续失败 {n} 次",
+      "streak": "连续失败 {{n}} 次",
       "lastKind": "最近原因",
       "since": "自"
     },
     "turnDetail": {
-      "stalled": "卡在 {tool} 已等 {wait} 秒",
-      "budget": "步数耗尽（{n} 次工具调用）",
+      "stalled": "卡在 {{tool}} 已等 {{wait}} 秒",
+      "budget": "步数耗尽（{{n}} 次工具调用）",
       "degradedTo": "降级接棒",
       "skipped": "本轮被平台跳过（模型车道熔断开窗）——不计入失败，节奏不受影响"
     },
@@ -3917,7 +3920,13 @@
       "rotate": "轮换站点密钥",
       "revoke": "吊销嵌入",
       "makeLink": "生成进房链接",
-      "onceOnly": "下面两样只显示这一次，复制收好："
+      "onceOnly": "下面两样只显示这一次，复制收好：",
+      "linkReplaced": "已生成新链接——上一条链接已作废。",
+      "linkMinted": "进房链接已生成。",
+      "linkRevoked": "进房链接已吊销",
+      "linkStatusOn": "当前链接：{{fp}} · {{at}} 生成",
+      "linkStatusNone": "尚无进房链接",
+      "linkSecretHint": "链接只在生成时显示一次，平台只存指纹，丢失无法找回——请复制收好。"
     },
     "fleet": {
       "title": "团队订阅",
@@ -3926,7 +3935,7 @@
       "fleetIdPlaceholder": "团队 id（从驾驶舱复制）",
       "preview": "预览可召唤",
       "summon": "一键召唤",
-      "cockpitOnly": "{title}：无服务面，去驾驶舱查看/行动"
+      "cockpitOnly": "{{title}}：无服务面，去驾驶舱查看/行动"
     }
   },
   "plugins": {
@@ -4344,8 +4353,8 @@
   "skillEvo": {
     "title": "技能候选（AI 提议）",
     "subtitle": "智能体在回合后提议的可复用路径——先过 A/B 评测门（匿名盲评），你接受才生效。评测没跑成不算过。",
-    "evidence": "依据：{source}（解决：{solved}）",
-    "verdict": "盲评：{best} 胜",
+    "evidence": "依据：{{source}}（解决：{{solved}}）",
+    "verdict": "盲评：{{best}} 胜",
     "evaluate": "跑评测",
     "promote": "接受并生效",
     "reject": "驳回",
@@ -4863,5 +4872,27 @@
     "rowProvisionalShort": "判官未校准",
     "legacyOnlyTitle": "知验台有 {{peer}} 条结论，但没有一条带对象身份",
     "legacyOnlyHint": "这些是结论台账上线前写的（没有 subject/ruler），因此无法归到你名下的对象。新评测会带身份，届时会出现在这里。"
+  },
+  "personaEvo": {
+    "title": "Persona 修订",
+    "subtitle": "智能体在回合后提议的 persona 修订——过 A/B 评测门后由你终审。",
+    "empty": "暂无修订。智能体只在回合真正暴露了可复现的问题时才会提议。",
+    "viewDiff": "看修订前后",
+    "current": "现行 persona",
+    "amended": "修订后 persona",
+    "evidence": "依据",
+    "evaluate": "跑评测",
+    "promote": "采纳",
+    "promoteFork": "采纳并 fork",
+    "target": {
+      "preset": "自建预设",
+      "pack": "pack 自带"
+    },
+    "status": {
+      "candidate": "待评测",
+      "evaluated": "已过门",
+      "promoted": "已生效",
+      "rejected": "已驳回"
+    }
   }
 }

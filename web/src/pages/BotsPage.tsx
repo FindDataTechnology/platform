@@ -512,12 +512,51 @@ function BotForm({
 // Zhiyu IM bridge binding panel (add-zhiyu-im-bridge): bind this bot to a
 // room or clear it. Separate from the main save flow — the binding lives in
 // its own REST on the cell (it depends only on the bot row, not credentials).
-function RoomBindingSection({ bot, onChanged }: { bot: { id: string; zhiRoomId?: string | null }; onChanged: () => void }) {
+//
+// Liveness is shown, not assumed (harden-zhiyu-outbound-lanes 3.3). A binding
+// survives its room: production ran with `智语·WeCom` pointing at a room that
+// had been deleted straight out of sqlite, and the panel drew it exactly like a
+// working binding while every group message quietly fell back to the legacy
+// session path. `roomLive` is a TRI-state — true / false / "unknown" — and
+// "unknown" must never be rendered as "失效": prompting an operator to unbind a
+// bot that is actually fine is the worse failure.
+type RoomLive = boolean | "unknown" | null;
+
+function RoomBindingSection({
+  bot,
+  onChanged,
+}: {
+  bot: { id: string; zhiRoomId?: string | null };
+  onChanged: () => void;
+}) {
   const { t } = useTranslation();
   const [roomInput, setRoomInput] = useState(bot.zhiRoomId ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [roomLive, setRoomLive] = useState<RoomLive>(null);
   const bound = Boolean(bot.zhiRoomId);
+
+  // Ask whether the bound room still exists. Separate from `call` so a failed
+  // liveness read never blocks the binding controls.
+  useEffect(() => {
+    if (!bound) {
+      setRoomLive(null);
+      return;
+    }
+    let alive = true;
+    void (async () => {
+      try {
+        const r = await fetch(`/api/zhiyu-im-bridge/bots/${encodeURIComponent(bot.id)}/room`);
+        const data = (await r.json().catch(() => null)) as { roomLive?: RoomLive } | null;
+        if (alive) setRoomLive(data?.roomLive ?? "unknown");
+      } catch {
+        /* unknown keeps the controls usable; it is not a verdict */
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [bot.id, bound]);
 
   const call = async (method: string, body?: unknown) => {
     setBusy(true);
@@ -542,11 +581,47 @@ function RoomBindingSection({ bot, onChanged }: { bot: { id: string; zhiRoomId?:
     <div className="flex flex-col gap-1.5 rounded-md border border-border p-3">
       <Label>{t("botsPage.roomBinding.label")}</Label>
       {bound ? (
-        <div className="flex items-center justify-between gap-2 text-sm">
-          <code className="truncate text-xs">{bot.zhiRoomId}</code>
-          <Button size="sm" variant="outline" disabled={busy} onClick={() => void call("DELETE")}>
-            {t("botsPage.roomBinding.unbind")}
-          </Button>
+        <div className="flex flex-col gap-1.5">
+          <div className="flex items-center justify-between gap-2 text-sm">
+            <code className="truncate text-xs">{bot.zhiRoomId}</code>
+            <Button size="sm" variant="outline" disabled={busy} onClick={() => void call("DELETE")}>
+              {t("botsPage.roomBinding.unbind")}
+            </Button>
+          </div>
+          {roomLive === false ? (
+            <>
+              <p className="text-xs text-status-failed" data-testid="bot-room-binding-stale">
+                {t("botsPage.roomBinding.stale")}
+              </p>
+              {/* Both ways out, in the same breath: an operator who just learned
+                  the binding is dead needs to either drop it or point it
+                  somewhere real, and hunting for the control would be the
+                  second failure. */}
+              <div className="flex items-center gap-2">
+                <Input
+                  value={roomInput}
+                  onChange={(e) => setRoomInput(e.target.value)}
+                  placeholder={t("botsPage.roomBinding.placeholder")}
+                  className="flex-1"
+                  data-testid="bot-room-binding-rebind-input"
+                />
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={busy || !/^zy_[0-9a-f]+$/.test(roomInput.trim())}
+                  onClick={() => void call("PUT", { zhiRoomId: roomInput.trim() })}
+                  data-testid="bot-room-binding-rebind"
+                  className="shrink-0"
+                >
+                  {t("botsPage.roomBinding.rebind")}
+                </Button>
+              </div>
+            </>
+          ) : roomLive === "unknown" ? (
+            <p className="text-xs text-muted-foreground" data-testid="bot-room-binding-unknown">
+              {t("botsPage.roomBinding.unknown")}
+            </p>
+          ) : null}
         </div>
       ) : (
         <div className="flex items-center gap-2">

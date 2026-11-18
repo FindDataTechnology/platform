@@ -1369,6 +1369,13 @@ export function registerZhiyuRoutes(app, {
   });
 
   // Share-link weak lane (group 6): same token model, kind='link', no iframe.
+  //
+  // Minting REPLACES: a room holds at most one live link token, so asking for
+  // another one kills the previous URL. That is deliberate (one link per room
+  // keeps "which token is current" answerable), but it used to happen silently —
+  // an operator who minted twice had no way to learn the URL they sent last week
+  // was dead, and no way to find out it existed at all: the plaintext is never
+  // stored, only sha256(sec). `replaced` is what makes the swap sayable.
   app.post("/api/zhiyu/rooms/:id/share-link", express.json({ limit: "4kb" }), (req, res) => {
     const auth = authorize(req, res, req.params.id);
     if (!auth) return;
@@ -1378,7 +1385,7 @@ export function registerZhiyuRoutes(app, {
     const t = newWidgetToken();
     const sk = newSiteSecret();
     store.widgetTokenCreate({ rowId: t.id, roomId: auth.room.id, secHash: t.secHash, fingerprint: t.fingerprint, allowlist: [], siteSecretHash: sk.secretHash, kind: "link" });
-    res.json({ url: `${siteBase()}/zhiyu/join/${t.token}`, token: t.token, fingerprint: t.fingerprint });
+    res.json({ url: `${siteBase()}/zhiyu/join/${t.token}`, token: t.token, fingerprint: t.fingerprint, replaced: Boolean(existing) });
   });
 
   app.post("/api/zhiyu/rooms/:id/share-link/revoke", (req, res) => {
@@ -1550,13 +1557,57 @@ export function registerZhiyuRoutes(app, {
     res.end(embHtml);
   });
 
+  // A dead join link, in words.
+  //
+  // Three causes — the token never existed, it was revoked (minting a new link
+  // replaces the old one as of harden-zhiyu-outbound-lanes), or it names an
+  // embed token instead of a link token — all answer the SAME bytes, so the
+  // page can never be used to probe whether a given token once existed. It is
+  // hand-served rather than SPA-routed because the SPA has no notion of "this
+  // token is invalid": shipping the bad token into it only moves the confusion
+  // one layer down. It also must not depend on web/dist — a live join link and
+  // a dead one differ by a token, not by whether this deployment ships a web
+  // bundle.
+  const deadJoinHtml = () => {
+    const title = "进房链接已失效";
+    return `<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${title}</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
+         font: 15px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif;
+         background:#fafafa; color:#1a1a1a; padding:24px; }
+  @media (prefers-color-scheme: dark) { body { background:#141414; color:#e8e8e8; } }
+  main { max-width: 26rem; }
+  h1 { font-size: 1.15rem; margin: 0 0 .6rem; }
+  p { margin: 0 0 .5rem; color:#666; }
+  @media (prefers-color-scheme: dark) { p { color:#9a9a9a; } }
+</style></head>
+<body><main>
+  <h1>${title}</h1>
+  <p>这条进房链接已失效或被收回。</p>
+  <p>请向邀请你的人索取一条新的链接。</p>
+</main></body></html>`;
+  };
+
   // Join-link shell (group 6): top-level full page; same token lane, no
   // frame-ancestors requirement (these links are opened, never embedded).
   app.get("/zhiyu/join/:token", (req, res) => {
     const row = widgetEnabled ? verifyWidgetToken(store, req.params.token) : null;
-    if (!row || row.kind !== "link") return res.status(404).json({ error: "not found" });
+    if (!row || row.kind !== "link") {
+      res.setHeader("Content-Security-Policy", "frame-ancestors 'self'");
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      return res.status(404).end(deadJoinHtml());
+    }
     const room = store.roomGet(row.roomId);
-    if (!room || !webDist) return res.status(404).json({ error: "not found" });
+    if (!room) {
+      res.setHeader("Content-Security-Policy", "frame-ancestors 'self'");
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      return res.status(404).end(deadJoinHtml());
+    }
+    if (!webDist) return res.status(502).end("page unavailable");
     res.setHeader("Content-Security-Policy", "frame-ancestors 'self'");
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     const joinHtml = guestShellHtml();

@@ -275,6 +275,14 @@ export function maskBot(bot) {
     // chases through models and credentials.
     allowedSenders: normalizeAllowedSenders(bot.allowedSenders).value ?? [],
     toolPosture: botToolPosture(bot),
+    // The binding id, so the edit panel can tell "bound" from "unbound" and ask
+    // the liveness face about it (harden-zhiyu-outbound-lanes 3.3). It was
+    // `savedBot.zhiRoomId` in the panel all along, but this projection never
+    // carried it — so a bound bot rendered exactly like an unbound one, and the
+    // stale binding in production was invisible in the very panel built to
+    // show it. Not a secret: it is a room id, which the owner can already see
+    // everywhere else in the product.
+    zhiRoomId: bot.zhiRoomId ?? null,
   };
   if (meta) {
     mask.pack = { packId: meta.packId, skill: meta.skill ?? null, generic: meta.generic ?? bot.type };

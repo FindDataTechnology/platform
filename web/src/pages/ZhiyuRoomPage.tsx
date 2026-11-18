@@ -252,12 +252,17 @@ export function ZhiyuRoomPage() {
         const st = await jcall<typeof widgetStatus>("GET", `/api/zhiyu/rooms/${roomId}/widget`);
         setWidgetStatus(st);
       } else if (action === "share-link") {
-        const out = await jcall<{ url: string }>("POST", `/api/zhiyu/rooms/${roomId}/share-link`);
+        const out = await jcall<{ url: string; replaced?: boolean }>("POST", `/api/zhiyu/rooms/${roomId}/share-link`);
         setShareUrl(out.url);
+        // Minting replaces: the previous URL is dead the moment this returns,
+        // and its plaintext is gone for good (only sha256 reaches the store).
+        // Saying so is the whole point — an operator who re-mints without
+        // knowing has silently broken whatever they sent last week.
+        setWidgetNote(out.replaced ? t("zhiyu.widget.linkReplaced") : t("zhiyu.widget.linkMinted"));
       } else if (action === "share-link/revoke") {
         await jcall("POST", `/api/zhiyu/rooms/${roomId}/share-link/revoke`);
         setShareUrl(null);
-        setWidgetNote("进房链接已吊销");
+        setWidgetNote(t("zhiyu.widget.linkRevoked"));
       }
       if (action !== "revoke" && action !== "share-link/revoke") {
         const st = await jcall<typeof widgetStatus>("GET", `/api/zhiyu/rooms/${roomId}/widget`);
@@ -1230,6 +1235,19 @@ export function ZhiyuRoomPage() {
                     <code className="mt-1 block break-all">site-secret: {widgetIssued.siteSecret}</code>
                   </div>
                 )}
+                {/* Current link status (harden-zhiyu-outbound-lanes 1.2). The
+                    status was already being fetched into widgetStatus and then
+                    never rendered, so re-opening this panel told an operator
+                    nothing about whether a link exists or how old it is — the
+                    only way to know was to remember the last session. */}
+                <p className="text-xs text-muted-foreground" data-testid="zy-link-status">
+                  {widgetStatus?.linkToken
+                    ? t("zhiyu.widget.linkStatusOn", {
+                        fp: widgetStatus.linkToken.fingerprint,
+                        at: new Date(widgetStatus.linkToken.createdAt).toLocaleString(),
+                      })
+                    : t("zhiyu.widget.linkStatusNone")}
+                </p>
                 <div className="flex items-center gap-2">
                   <Button size="sm" variant="outline" disabled={widgetBusy} onClick={() => void widgetAction("share-link")}>
                     {t("zhiyu.widget.makeLink")}
@@ -1240,6 +1258,8 @@ export function ZhiyuRoomPage() {
                     </button>
                   )}
                 </div>
+                {/* The one fact that cannot be discovered after the fact. */}
+                <p className="text-xs text-muted-foreground">{t("zhiyu.widget.linkSecretHint")}</p>
                 {widgetNote && <p className="text-xs text-muted-foreground">{widgetNote}</p>}
                 <p className="border-t pt-3 text-xs text-muted-foreground">
                   老客服台（Chatwoot）商家两条线可并行：既有会话继续走{" "}
