@@ -457,6 +457,14 @@ export function createPackRegistry({ file }) {
       ...(version.agent_count !== undefined && version.agent_count !== null
         ? { agentCount: Number(version.agent_count) }
         : {}),
+      // Team roster size. Separate from agentCount on purpose: agentCount counts
+      // agents[] (the role preset library a pack carries), memberCount counts
+      // fleet.members (the posts a TEAM is staffed with). A template pack can
+      // carry 6 role presets and staff 3 posts; collapsing them would tell the
+      // reader the wrong thing about what they are installing.
+      ...(version.member_count !== undefined && version.member_count !== null
+        ? { memberCount: Number(version.member_count) }
+        : {}),
       // Skill/MCP counts (overhaul-market-catalog-presentation P2 3.2): the
       // card's obtainable-signals slot — same SQL-projection convention as
       // agent_count (absent when the caller's row didn't select it, unknown ≠
@@ -876,6 +884,12 @@ export function createPackRegistry({ file }) {
         `SELECT p.*, v.version, v.name, v.description, v.tags, v.published_at, v.vendor,
                 ${wantLocale ? "v.manifest AS manifest," : ""}
                 json_array_length(v.manifest, '$.agents') AS agent_count,
+                -- Team roster size (openspec: team-derivation 2.3). Same SQL
+                -- projection convention as agent_count: computed here, absent
+                -- when the caller's row didn't select it, and the renderer omits
+                -- the segment rather than showing 0 (unknown ≠ zero). A pack with
+                -- no fleet block yields NULL, which is exactly "not a team".
+                json_array_length(v.manifest, '$.fleet.members') AS member_count,
                 json_array_length(v.manifest, '$.skills') AS skill_count,
                 json_array_length(v.manifest, '$.mcpServers') AS mcp_count,
                 json_array_length(v.manifest, '$.connector_bindings') AS binding_count,

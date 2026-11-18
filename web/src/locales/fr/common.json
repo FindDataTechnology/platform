@@ -2462,7 +2462,8 @@
       "dashboardHeadline": "Champ principal : {{field}}",
       "dashboardNotInstantiated": "Déclaré, non instancié : créez une équipe à partir de ce pack et le tableau s'ouvrira ici",
       "dashboardOpen": "Ouvrir le tableau de bord de l'équipe →",
-      "invalidTitle": "Déclaration malformée (le contrôle de publication aurait dû l'arrêter) :"
+      "invalidTitle": "Déclaration malformée (le contrôle de publication aurait dû l'arrêter) :",
+      "compactMembers": "{{n}} postes"
     },
     "checklist": {
       "title": "Contrôle avant publication",

@@ -116,6 +116,16 @@ export function PackCard({
           {pack.mcpCount > 0 ? t("packs.specSheet.compactTools", { n: pack.mcpCount }) : t("packs.specSheet.compactToolsZero")}
         </span>
       )}
+      {/* Team roster size (openspec: team-derivation 2.3). Distinct from the
+          roles chip above: roles counts agents[] (the preset library), this
+          counts fleet.members (the posts a team is staffed with). Absent when
+          the pack is not a team — unknown ≠ zero, and a non-team pack should not
+          grow a "0 posts" chip that reads like a defect. */}
+      {pack.memberCount !== undefined && pack.memberCount > 0 && (
+        <span data-testid={`pack-signals-${pack.id}-members`}>
+          {t("packs.specSheet.compactMembers", { n: pack.memberCount })}
+        </span>
+      )}
       {/* External systems (add-market-card-connector-signal). Deliberately NOT
           the sibling discipline above ("a real zero renders the explicit zero
           word"): 0 required bindings means either "this pack never mentions

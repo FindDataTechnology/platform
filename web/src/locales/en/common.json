@@ -2462,7 +2462,8 @@
       "dashboardHeadline": "Headline field: {{field}}",
       "dashboardNotInstantiated": "Declared, not instantiated: create a team from this pack and the live board opens here",
       "dashboardOpen": "Open the team dashboard →",
-      "invalidTitle": "Malformed declaration (the publish gate should have caught this):"
+      "invalidTitle": "Malformed declaration (the publish gate should have caught this):",
+      "compactMembers": "{{n}} posts"
     },
     "checklist": {
       "title": "Publish check",

@@ -70,6 +70,11 @@ export interface PackSummary {
   featured?: boolean;
   /** Agents in the latest version's manifest (marketplace agent-size filter). */
   agentCount?: number;
+  /** Team posts (fleet.members) in the latest version's manifest — how many
+   *  posts this pack STAFFS, as opposed to agentCount which counts the role
+   *  preset library it carries. Absent for a pack with no fleet block (not a
+   *  team), which is why the card omits the chip instead of showing 0. */
+  memberCount?: number;
   /** Skills / MCP references in the latest version's manifest — the card's
    *  obtainable-signals slot (overhaul-market-catalog-presentation P2). Same
    *  absent-means-unknown discipline as agentCount: a row whose SQL didn't

@@ -2462,7 +2462,8 @@
       "dashboardHeadline": "見出しフィールド：{{field}}",
       "dashboardNotInstantiated": "宣言済み・未インスタンス化：このパッケージからチームを作るとライブボードが開けます",
       "dashboardOpen": "チームのダッシュボードを開く →",
-      "invalidTitle": "宣言に誤り（公開ゲートで止まるべきもの）："
+      "invalidTitle": "宣言に誤り（公開ゲートで止まるべきもの）：",
+      "compactMembers": "{{n}} ポジション"
     },
     "checklist": {
       "title": "公開前チェック",

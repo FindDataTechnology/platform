@@ -2462,7 +2462,8 @@
       "dashboardHeadline": "Campo titular: {{field}}",
       "dashboardNotInstantiated": "Declarado, sin instanciar: crea un equipo con este paquete y el panel en vivo aparece aquí",
       "dashboardOpen": "Abrir el panel del equipo →",
-      "invalidTitle": "Declaración malformada (el control de publicación debería haberlo bloqueado):"
+      "invalidTitle": "Declaración malformada (el control de publicación debería haberlo bloqueado):",
+      "compactMembers": "{{n}} puestos"
     },
     "checklist": {
       "title": "Revisión de publicación",
