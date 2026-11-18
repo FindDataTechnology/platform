@@ -19,7 +19,14 @@ Non-Goals：不做跨门连续身份；不做号的公开目录；不合并 room
 
 ## Decisions
 
-### D1 · 令牌加三列而非加一张表
+### D1 · 令牌加一列 `account_id` 而非三列，也不加一张表
+
+> **实施后订正**：本节原写「加 target_kind / target_id / target_pick 三列」，落地时改为
+> **一列 `account_id`**。target 只有两种（房 / 号），房间那一侧的键（`room_id`）本来就存在，
+> 再加一个 kind 列等于把二值状态编码成字符串再做判断。一列的语义是「有号就是号的，没有就是房的」。
+> `target_pick:"serving"` 也没成为列：团队内谁可接待由 serving 面在解析时问 cell，不是令牌属性。
+> 下面保留原始论证，其中「为什么不加一张表」的推理仍然成立。
+
 
 `zy_widget_tokens` 增 `target_kind TEXT NOT NULL DEFAULT 'room'`、`target_id TEXT`、
 `target_pick TEXT`，回填 `target_id = room_id`。
