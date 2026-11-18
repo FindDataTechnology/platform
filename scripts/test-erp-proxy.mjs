@@ -19,7 +19,9 @@ import {
   loadIdentityBindings,
   registerErpProxyRoutes,
   resolveIdentityHeaders,
+  parseUpstreamMap,
   resolveTenant,
+  upstreamFor,
 } from "../server/routes/erp-proxy.js";
 
 // ── 假上游：把收到的请求原样回显（method/path/headers/body） ───────────────
@@ -333,5 +335,136 @@ test("端到端：有会话但无租户归属 ⇒ 403 tenant-unbound，且不转
   } finally {
     server.close();
     upstream.close();
+  }
+});
+
+// ── 按租户选上游（openspec: erp-tenant-upstream-routing） ────────────────────
+
+test("parseUpstreamMap: 非法输入降级为空映射，不抛错", () => {
+  const warn = () => {};
+  assert.deepEqual(parseUpstreamMap('{"a":"http://x:1"}', warn), { a: "http://x:1" });
+  assert.deepEqual(parseUpstreamMap("", warn), {});
+  assert.deepEqual(parseUpstreamMap("{ not json", warn), {}, "非法 JSON 不能让入口起不来");
+  assert.deepEqual(parseUpstreamMap("[1,2]", warn), {}, "数组不是映射表");
+  assert.deepEqual(parseUpstreamMap('{"a":42}', warn), {}, "值非字符串被忽略");
+});
+
+test("upstreamFor: 命中 > 回落 > null", () => {
+  const map = { a: "http://ua:1", b: "http://ub:1/" };
+  assert.equal(upstreamFor("a", map, "http://fallback:1"), "http://ua:1");
+  assert.equal(upstreamFor("b", map, ""), "http://ub:1", "尾斜杠被裁掉");
+  assert.equal(upstreamFor("c", map, "http://fallback:1"), "http://fallback:1", "未命中回落缺省");
+  assert.equal(upstreamFor("c", map, ""), null, "两者皆无 ⇒ null（调用方须拒绝）");
+  assert.equal(upstreamFor(null, map, "http://fb:1"), "http://fb:1");
+});
+
+test("端到端：两个租户各发各的上游，互不串", async () => {
+  const mk = () => {
+    const box = { hits: 0, tenants: [] };
+    const srv = http.createServer((req, res) => {
+      box.hits += 1;
+      box.tenants.push(req.headers["x-erp-tenant"]);
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ from: box.hits }));
+    });
+    return { srv, box };
+  };
+  const A = mk();
+  const B = mk();
+  await new Promise((r) => A.srv.listen(0, "127.0.0.1", r));
+  await new Promise((r) => B.srv.listen(0, "127.0.0.1", r));
+  const upstreamMap = {
+    a: `http://127.0.0.1:${A.srv.address().port}`,
+    b: `http://127.0.0.1:${B.srv.address().port}`,
+  };
+  const bindings = { "a@x.com": { tenant: "a" }, "b@x.com": { tenant: "b" } };
+  const app = express();
+  app.use((req, _res, next) => {
+    req.user = { email: req.headers["x-test-who"] };
+    next();
+  });
+  app.use(
+    ERP_PROXY_PREFIX,
+    createErpProxy({
+      upstreamFor: (t) => upstreamFor(t, upstreamMap, ""),
+      tenantId: "",
+      bindings,
+      defaultCustomer: "",
+      authEnabled: true,
+      fetchImpl: fetch,
+    }),
+  );
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((r) => server.once("listening", r));
+  const base = `http://127.0.0.1:${server.address().port}${ERP_PROXY_PREFIX}/pagesets`;
+  try {
+    await fetch(base, { headers: { "x-test-who": "a@x.com" } });
+    await fetch(base, { headers: { "x-test-who": "b@x.com" } });
+    assert.equal(A.box.hits, 1, "a 的上游只该收到 1 次");
+    assert.equal(B.box.hits, 1, "b 的上游只该收到 1 次");
+    assert.deepEqual(A.box.tenants, ["a"], "a 的实例只该看到租户 a");
+    assert.deepEqual(B.box.tenants, ["b"], "b 的实例只该看到租户 b");
+  } finally {
+    server.close();
+    A.srv.close();
+    B.srv.close();
+  }
+});
+
+test("端到端：该租户没配上游 ⇒ 503 且不转发任何实例", async () => {
+  let hits = 0;
+  const other = http.createServer((_req, res) => { hits += 1; res.end("{}"); });
+  await new Promise((r) => other.listen(0, "127.0.0.1", r));
+  const app = express();
+  app.use((req, _res, next) => { req.user = { email: "lonely@x.com" }; next(); });
+  app.use(
+    ERP_PROXY_PREFIX,
+    createErpProxy({
+      // 映射表里只有 a，没有 lonely 的租户；也没有缺省
+      upstreamFor: (t) => upstreamFor(t, { a: `http://127.0.0.1:${other.address().port}` }, ""),
+      tenantId: "",
+      bindings: { "lonely@x.com": { tenant: "unmapped" } },
+      defaultCustomer: "",
+      authEnabled: true,
+      fetchImpl: fetch,
+    }),
+  );
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((r) => server.once("listening", r));
+  try {
+    const res = await fetch(`http://127.0.0.1:${server.address().port}${ERP_PROXY_PREFIX}/pagesets`);
+    assert.equal(res.status, 503);
+    const body = await res.json();
+    assert.equal(body.error.code, "UPSTREAM_NOT_CONFIGURED");
+    assert.match(body.error.message, /unmapped/, "必须点名是哪个租户没配上游");
+    assert.equal(hits, 0, "MUST NOT 借用别的租户的上游");
+  } finally {
+    server.close();
+    other.close();
+  }
+});
+
+test("顺序：无租户归属（403）先于无上游（503）", async () => {
+  const app = express();
+  app.use((req, _res, next) => { req.user = { email: "nobody@x.com" }; next(); });
+  app.use(
+    ERP_PROXY_PREFIX,
+    createErpProxy({
+      upstreamFor: () => null,   // 上游也没有
+      tenantId: "",
+      bindings: {},
+      defaultCustomer: "",
+      authEnabled: true,
+      fetchImpl: fetch,
+    }),
+  );
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((r) => server.once("listening", r));
+  try {
+    const res = await fetch(`http://127.0.0.1:${server.address().port}${ERP_PROXY_PREFIX}/pagesets`);
+    assert.equal(res.status, 403, "没有租户就谈不上该租户的上游");
+    assert.equal((await res.json()).error.code, "tenant-unbound");
+  } finally {
+    server.close();
   }
 });
