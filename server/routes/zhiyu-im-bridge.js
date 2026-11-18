@@ -172,6 +172,30 @@ export function registerZhiyuImBridgeRoutes(ctx) {
         }
       }
       const updated = ctx.db.updateBot(bot.id, { zhiRoomId: roomId, zhiAccountId: null, zhiOutboundBotId: outboundBotId });
+      // Bind starts at "now" (make-im-lane-outbound-capable 5.1). Without this,
+      // the outbound tick resumes from whatever cursor this bot last held and
+      // replays the room's ENTIRE history into the group — observed 2026-11-18
+      // on a rebind (cursor 41, room tail 94: 53 answers vomited at the group,
+      // each one failing).
+      //
+      // Aligning to the tail (a fact) rather than to a timestamp (a guess) keeps
+      // this correct across clock skew. Best-effort: if the tail cannot be read,
+      // the monotonic write guard in tickBot is the second line of defence.
+      try {
+        const tailRes = await fetchWithTimeout(
+          `${gatewayBase()}/api/zhiyu/im-bridge/rooms/${encodeURIComponent(roomId)}/events?after=0`,
+          { headers: machineHeaders(email) },
+        );
+        if (tailRes.ok) {
+          const { rows: tailRows = [] } = await tailRes.json().catch(() => ({ rows: [] }));
+          const tailSeq = tailRows.reduce((m, r) => Math.max(m, Number(r.seq) || 0), 0);
+          if (tailSeq > 0 && typeof ctx.db.setBotBridgeCursor === "function") {
+            ctx.db.setBotBridgeCursor(bot.id, tailSeq);
+          }
+        }
+      } catch (err) {
+        console.warn(`[zhiyu-im-bridge] could not align cursor for "${bot.name}" to the room tail: ${err.message}`);
+      }
       // The inbound hook reads the binding off the RUNNING bot entry, not the
       // row: without the reload a fresh binding would only take effect at the
       // next boot (the runtime entry is built there).

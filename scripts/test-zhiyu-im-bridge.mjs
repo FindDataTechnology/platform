@@ -704,3 +704,75 @@ test("7.x a bot binds a TEAM ACCOUNT: gateway face, mutual exclusivity, inbound 
 
   srv.close();
 });
+
+test("5.x-d failure CLASS drives the wording, and it is not a prose match (4.1)", async () => {
+  // Two crippling causes, two different fixes. If they shared one sentence the
+  // reader would land on the wrong settings page half the time.
+  const seen = [];
+  const bot = { id: "bK", name: "群桥", credentials: {}, type: "wecom", ownerEmail: "alice@x", zhiRoomId: "zy_k", enabled: true, zhiBridgeCursor: 0 };
+  let seqNo = 10;
+  let failure = new Error("wecom send failed: 60020 not allow to access from your ip");
+  const bridge = createZhiyuImBridge({
+    db: { setBotBridgeCursor: (_id, s) => { bot.zhiBridgeCursor = s; return true; }, getBot: () => null },
+    env: { ZHIYU_IM_BRIDGE_ON: "1", CELL_GATEWAY_SECRET: SECRET, GATEWAY_INTERNAL_URL: "http://gw.local", ZHIYU_IM_BRIDGE_POLL_MS: 999_999 },
+    log: { warn: () => {}, info: () => {}, error: () => {} },
+    fetchImpl: async (url, init = {}) => {
+      if (String(url).endsWith("/delivery-failed")) {
+        seen.push(JSON.parse(init.body));
+        return new Response(JSON.stringify({ seq: 1 }), { status: 200 });
+      }
+      if (bot.zhiBridgeCursor >= seqNo) seqNo += 1;
+      return new Response(JSON.stringify({ rows: [{ seq: seqNo, kind: "agent", content: "答", sender: { display: "x", kind: "agent", onBehalfOf: null } }] }), { status: 200 });
+    },
+    adapterForBotFn: () => ({ sendText: async () => { throw failure; } }),
+  });
+  bridge.noteInboundChat(bot.id, "chat-k");
+  const exhaust = async () => { await bridge.tickBot(bot); await bridge.tickBot(bot); await bridge.tickBot(bot); };
+
+  await exhaust();
+  assert.equal(seen[0].cause, "ip-not-allowed");
+  assert.match(seen[0].reason, /出口/);
+
+  // Same code, vendor sentence reworded entirely: the class must not change.
+  // This is what "not a prose match" buys — WeCom can reword its errmsg any day.
+  failure = new Error("errcode 60020: source address is not trusted for this application");
+  await exhaust();
+  assert.equal(seen[seen.length - 1].cause, "ip-not-allowed", "the numeric code decides, not the sentence");
+
+  // The other crippling cause gets its OWN wording and its own class.
+  failure = new Error("wecom-bot: no live response_url for wrX (passive-reply window closed)");
+  await exhaust();
+  const last = seen[seen.length - 1];
+  assert.equal(last.cause, "reply-window-closed");
+  assert.match(last.reason, /窗口/);
+  assert.notEqual(last.reason, seen[0].reason, "the two causes must not share a sentence");
+});
+
+test("5.z a cursor written from outside is never rolled back by a running tick (5.2)", async () => {
+  // Observed 2026-11-18: a rebind aligned the cursor to the room tail (94) while
+  // a tick was mid-flight; the tick wrote its snapshot value (57) back and the
+  // room's history began replaying into the group. The guard is "never move
+  // backwards", not "write what I computed".
+  const writes = [];
+  const bot = { id: "bM", name: "群桥", credentials: {}, type: "telegram", ownerEmail: "a@x", zhiRoomId: "zy_m", enabled: true, zhiBridgeCursor: 5 };
+  const row = { zhiBridgeCursor: 5 }; // the durable row, which an outside actor can move
+  const bridge = createZhiyuImBridge({
+    db: {
+      getBot: () => ({ ...bot, zhiBridgeCursor: row.zhiBridgeCursor }),
+      setBotBridgeCursor: (_id, s) => { row.zhiBridgeCursor = s; writes.push(s); return true; },
+    },
+    env: { ZHIYU_IM_BRIDGE_ON: "1", CELL_GATEWAY_SECRET: SECRET, GATEWAY_INTERNAL_URL: "http://gw.local", ZHIYU_IM_BRIDGE_POLL_MS: 999_999 },
+    log: { warn: () => {}, info: () => {}, error: () => {} },
+    fetchImpl: async (url, init = {}) => {
+      if (String(url).endsWith("/delivery-failed")) return new Response("{}", { status: 200 });
+      // While this tick is in flight, someone rebinds and aligns to 94.
+      row.zhiBridgeCursor = 94;
+      return new Response(JSON.stringify({ rows: [{ seq: 10, kind: "agent", content: "答", sender: { display: "x", kind: "agent", onBehalfOf: null } }] }), { status: 200 });
+    },
+    adapterForBotFn: () => ({ sendText: async () => {} }),
+  });
+  bridge.noteInboundChat(bot.id, "c");
+  await bridge.tickBot(bot); // snapshot says 5, would write 10, but row is now 94
+  assert.deepEqual(writes, [], "must not write a cursor below the row's current value");
+  assert.equal(row.zhiBridgeCursor, 94, "the outside alignment stands");
+});

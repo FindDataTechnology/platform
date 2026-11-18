@@ -59,6 +59,29 @@ export function createZhiyuImBridge({ db, env = process.env, fetchImpl = null, l
       .replace(/\d{10,}/g, "")
       .slice(0, 120)
       .trim();
+  // Failure CLASS (make-im-lane-outbound-capable 4.1). The two crippling causes
+  // need different actions, so they must not share a sentence:
+  //   ip-not-allowed      → change the egress, or move outbound to a URL-keyed leg
+  //   reply-window-closed → wait for the next inbound, or move outbound
+  //
+  // Deliberately NOT a substring match on the vendor's prose ("not allow to
+  // access from your ip" is a sentence WeCom can reword any day). Only two
+  // sources are trusted: the stable error OUR adapter throws, and the numeric
+  // platform codes that are part of the API contract.
+  const IP_GATED_CODES = new Set([60020, 40164, 45009]); // WeCom/WeChat IP + freq families
+  function failureClassOf(message) {
+    const text = String(message ?? "");
+    if (/no live response_url/i.test(text)) return "reply-window-closed"; // our adapter's own signal
+    for (const m of text.matchAll(/\b(\d{4,5})\b/g)) {
+      if (IP_GATED_CODES.has(Number(m[1]))) return "ip-not-allowed";
+    }
+    return "other";
+  }
+  const CLASS_REASON = {
+    "ip-not-allowed": "出口地址不被平台接受（企业可信IP）——换出口或改用不受出口约束的出流通道",
+    "reply-window-closed": "被动回复窗口已关闭——等群里再说一句，或改用可主动发送的出流通道",
+    other: null, // fall through to the cleaned vendor text
+  };
   // Returns the reason string to POST, or null when this failure is already
   // covered by a recent notice of the same cause.
   function shouldSurfaceFailure(botId, message) {
@@ -181,8 +204,36 @@ export function createZhiyuImBridge({ db, env = process.env, fetchImpl = null, l
   let ticking = false;
   async function tickBot(bot) {
     if (!secret()) return;
-    const adapter = selectAdapter(bot);
-    if (!adapter) return;
+    // Outbound leg (make-im-lane-outbound-capable 3.3): the room's answers may be
+    // delivered through a DIFFERENT bot than the one carrying inbound — every
+    // WeCom inbound leg is crippled on outbound (self-built app: allowlisted
+    // egress; intelligent robot: passive window only), while a group webhook has
+    // neither constraint.
+    //
+    // Cursor and chatKey stay on the INBOUND row: the cursor is "this room's
+    // delivery progress" (the room is bound to the inbound bot) and the chat is
+    // where the message came from. Only adapter + credentials come from the
+    // outbound row.
+    let outboundBot = bot;
+    if (bot.zhiOutboundBotId) {
+      let row = null;
+      try {
+        row = db.getBot(bot.zhiOutboundBotId);
+      } catch {
+        row = null;
+      }
+      if (!row) {
+        // A binding that half-exists must not look like a quiet room.
+        log.warn(`[zhiyu-im-bridge] bot "${bot.name}" points at outbound bot ${bot.zhiOutboundBotId}, which no longer exists; falling back to its own leg`);
+      } else {
+        outboundBot = row;
+      }
+    }
+    const adapter = selectAdapter(outboundBot);
+    if (!adapter) {
+      log.warn(`[zhiyu-im-bridge] outbound bot "${outboundBot.name}" has no adapter; skipping this tick`);
+      return;
+    }
     const chatKey = sendChatFor(bot);
     if (!chatKey) return; // no known destination yet; wait for a first inbound
     let r;
@@ -220,7 +271,7 @@ export function createZhiyuImBridge({ db, env = process.env, fetchImpl = null, l
       }
       try {
         for (const chunk of chunksFor(row.sender?.display, text)) {
-          await adapter.sendText(bot.credentials, chatKey, chunk);
+          await adapter.sendText(outboundBot.credentials, chatKey, chunk);
         }
       } catch (err) {
         failed = err;
@@ -249,18 +300,32 @@ export function createZhiyuImBridge({ db, env = process.env, fetchImpl = null, l
         // reached the group. Best-effort — the stream is already unblocked.
         // Coalesced by cause: the first failure of a cause surfaces, repeats
         // within the window do not (they are the same fact, not new ones).
-        const surfaced = shouldSurfaceFailure(bot.id, failed.message);
+        //
+        // The CLASS decides the wording (4.2): "egress not accepted" and "reply
+        // window closed" have different fixes, so one generic sentence would
+        // send the reader to the wrong settings page half the time.
+        const klass = failureClassOf(failed.message);
+        const surfaced = shouldSurfaceFailure(bot.id, `${klass}|${failed.message}`);
         if (surfaced) {
+          const base = CLASS_REASON[klass] ?? surfaced.reason;
           void doFetch(
             `${gatewayBase()}/api/zhiyu/im-bridge/rooms/${encodeURIComponent(bot.zhiRoomId)}/delivery-failed`,
             {
               method: "POST",
               headers: { ...machineHeaders(actorFor(bot)), "Content-Type": "application/json" },
               body: JSON.stringify({
-                platform: bot.type,
+                // The platform of the leg that actually TRIED to deliver. With a
+                // separate outbound leg, naming the inbound bot's platform would
+                // point the operator at the wrong settings page.
+                platform: outboundBot.type,
                 chatKey,
                 seq: failedSeq,
-                reason: surfaced.count > 1 ? `${surfaced.reason}（已连续 ${surfaced.count} 条）` : surfaced.reason,
+                // Which legs were involved. A combined binding has two, and
+                // "delivery failed" without saying WHICH one is the ambiguity
+                // this change exists to remove.
+                via: outboundBot.id === bot.id ? "same-leg" : `inbound:${bot.type}/${bot.name} outbound:${outboundBot.type}/${outboundBot.name}`,
+                cause: klass,
+                reason: surfaced.count > 1 ? `${base}（已连续 ${surfaced.count} 条）` : base,
               }),
             },
           ).catch((err) => log.warn(`[zhiyu-im-bridge] delivery-failed event POST failed for bot "${bot.name}": ${err.message}`));
@@ -276,9 +341,16 @@ export function createZhiyuImBridge({ db, env = process.env, fetchImpl = null, l
     // lastSeq only ever covers rows that were actually SENT (or deliberately
     // skipped), so persisting it here is duplicate-safe: the failed row keeps
     // seq > lastSeq and stays queued for the next poll.
+    // Cursor write (make-im-lane-outbound-capable 5.2): never move BACKWARDS.
+    // `bot` is a snapshot taken at tick start, so a cursor written from outside
+    // during this tick (a rebind aligning to the room tail) would be clobbered by
+    // our older value — observed 2026-11-18: rebind set 94, the running tick wrote
+    // 57 back, and the room's history started replaying into the group.
     if (lastSeq !== Number(bot.zhiBridgeCursor || 0)) {
       try {
-        db.setBotBridgeCursor(bot.id, lastSeq);
+        const fresh = typeof db.getBot === "function" ? db.getBot(bot.id) : null;
+        const current = Number(fresh?.zhiBridgeCursor ?? bot.zhiBridgeCursor ?? 0);
+        if (lastSeq > current) db.setBotBridgeCursor(bot.id, lastSeq);
       } catch (e) {
         log.warn(`[zhiyu-im-bridge] cursor write failed for bot "${bot.name}": ${e.message}`);
       }
