@@ -37,7 +37,7 @@
       "current": "Persona actuelle",
       "amended": "Persona révisée",
       "viewDiff": "Voir le diff",
-      "evidence": "Preuve : {source} · corrige : {fixed}",
+      "evidence": "Preuve : {{source}} · corrige : {{fixed}}",
       "evaluate": "Lancer l'évaluation A/B",
       "promote": "Accepter et matérialiser",
       "promoteFork": "Accepter et ouvrir un brouillon de fork",
@@ -1006,7 +1006,10 @@
       "hint": "Route this bot's group messages into the room; the room's answers come back with seat attribution.",
       "placeholder": "room id starting with zy_",
       "bind": "Bind",
-      "unbind": "Unbind"
+      "unbind": "Unbind",
+      "stale": "La salle liée n’existe plus — les messages repassent par l’ancien chemin de session du bot.",
+      "rebind": "Relier à nouveau",
+      "unknown": "État de la salle indisponible (passerelle injoignable)"
     },
     "disabled": "désactivé"
   },
@@ -2657,7 +2660,7 @@
         "starters": "Partir d'un modèle officiel",
         "startersEmpty": "Aucun modèle officiel au catalogue",
         "starterUnavailable": "Modèle indisponible",
-        "starterCreated": "Document créé depuis « {name} »"
+        "starterCreated": "Document créé depuis « {{name}} »"
       },
       "ribbon": {
         "stage": {
@@ -3597,13 +3600,13 @@
       "removed": "{{n}} arête(s) à retirer"
     },
     "failure": {
-      "streak": "{n} tours échoués d'affilée",
+      "streak": "{{n}} tours échoués d'affilée",
       "lastKind": "dernière cause",
       "since": "depuis"
     },
     "turnDetail": {
-      "stalled": "Bloqué sur {tool} pendant {wait}s",
-      "budget": "Budget épuisé ({n} appels d'outil)",
+      "stalled": "Bloqué sur {{tool}} pendant {{wait}}s",
+      "budget": "Budget épuisé ({{n}} appels d'outil)",
       "degradedTo": "Dégradé vers",
       "skipped": "Ce tour a été ignoré par la plateforme (disjoncteur du couloir de modèle ouvert) — pas un échec, la cadence est inchangée"
     },
@@ -3869,7 +3872,13 @@
       "rotate": "Rotation du secret du site",
       "revoke": "Révoquer l'intégration",
       "makeLink": "Créer le lien d'accès",
-      "onceOnly": "Affiché une seule fois — copiez et conservez :"
+      "onceOnly": "Affiché une seule fois — copiez et conservez :",
+      "linkReplaced": "Nouveau lien généré — le précédent est désormais invalide.",
+      "linkMinted": "Lien d’accès créé.",
+      "linkRevoked": "Lien d’accès révoqué",
+      "linkStatusOn": "Lien actuel : {{fp}} · créé le {{at}}",
+      "linkStatusNone": "Aucun lien d’accès pour l’instant",
+      "linkSecretHint": "L’URL n’est affichée qu’une fois. Seule une empreinte est conservée : un lien perdu est irrécupérable — copiez-le maintenant."
     },
     "event": {
       "member_joined": "{{name}} est entré dans le salon",
@@ -3926,7 +3935,7 @@
       "fleetIdPlaceholder": "Id d'équipe (copiez-le du cockpit)",
       "preview": "Aperçu invitable",
       "summon": "Invoquer",
-      "cockpitOnly": "{title} : pas de face de service — voir/agir dans le cockpit"
+      "cockpitOnly": "{{title}} : pas de face de service — voir/agir dans le cockpit"
     }
   },
   "plugins": {
@@ -4344,8 +4353,8 @@
   "skillEvo": {
     "title": "Candidats de compétences (proposés par l'IA)",
     "subtitle": "Des chemins réutilisables proposés après les tours — porte A/B anonyme ; seule votre acceptation les active. Un échec d'éval n'est pas un passage.",
-    "evidence": "Preuve : {source} (résolu : {solved})",
-    "verdict": "Aveugle : {best} gagne",
+    "evidence": "Preuve : {{source}} (résolu : {{solved}})",
+    "verdict": "Aveugle : {{best}} gagne",
     "evaluate": "Lancer l'éval",
     "promote": "Accepter & activer",
     "reject": "Rejeter",
@@ -4863,5 +4872,27 @@
     "rowProvisionalShort": "judge uncalibrated",
     "legacyOnlyTitle": "The bench has {{peer}} verdict(s), but none carry an object identity",
     "legacyOnlyHint": "These predate the verdict ledger (no subject/ruler), so they cannot be attributed to your objects. New evaluations carry identity and will appear here."
+  },
+  "personaEvo": {
+    "title": "Persona amendments",
+    "subtitle": "Persona revisions proposed by agents after a turn — they pass an A/B gate first, then you sign off.",
+    "empty": "No amendments. Agents only propose when a turn exposed a repeatable problem.",
+    "viewDiff": "Show before / after",
+    "current": "Current persona",
+    "amended": "Amended persona",
+    "evidence": "Evidence",
+    "evaluate": "Evaluate",
+    "promote": "Accept",
+    "promoteFork": "Accept as fork",
+    "target": {
+      "preset": "custom preset",
+      "pack": "pack-owned"
+    },
+    "status": {
+      "candidate": "pending",
+      "evaluated": "passed gate",
+      "promoted": "live",
+      "rejected": "rejected"
+    }
   }
 }

@@ -112,7 +112,17 @@ export function createZhiyuImBridge({ db, env = process.env, fetchImpl = null, l
       });
       if (!r.ok) {
         const body = await r.text().catch(() => "");
-        log.warn(`[zhiyu-im-bridge] gateway ${r.status} for bot "${bot.name}": ${body.slice(0, 160)}`);
+        // A 404 here is not "the gateway is having a bad day" — it is "this
+        // binding points at a room that no longer exists". Production ran with
+        // exactly that: `智语·WeCom` bound to a room deleted straight out of
+        // sqlite, every group message falling back to the legacy session path
+        // while the panel still showed a healthy binding. The stable tag is
+        // what makes that greppable/alertable instead of a reworded warn.
+        if (r.status === 404) {
+          log.warn(`[zhiyu-im-bridge][binding-stale] bot "${bot.name}" (${bot.id}) is bound to room ${bot.zhiRoomId}, which the gateway does not have; inbound falls back to the legacy session path`);
+        } else {
+          log.warn(`[zhiyu-im-bridge] gateway ${r.status} for bot "${bot.name}": ${body.slice(0, 160)}`);
+        }
         return false;
       }
       return true;

@@ -345,6 +345,73 @@ test("6.1 share-link lane: issue → guest entry → independent revoke", async 
   close();
 });
 
+test("6.1b re-minting a join link REPLACES the old one and says so", async () => {
+  // A room holds at most one live link token, so minting again kills the URL
+  // the operator sent last week. That was always true and always silent: the
+  // plaintext is never stored, so a replaced URL cannot be recovered OR
+  // rediscovered. `replaced` is the only thing that makes the swap sayable.
+  const { cli, zhiyu, close } = await boot();
+  await seed(cli, zhiyu);
+  const a = cli("a@x");
+  const rid = (await a.get("/api/zhiyu/rooms")).json.rooms[0].id;
+
+  const first = await a.post(`/api/zhiyu/rooms/${rid}/share-link`);
+  assert.equal(first.status, 200);
+  assert.equal(first.json.replaced, false, "the first link replaces nothing");
+
+  const second = await a.post(`/api/zhiyu/rooms/${rid}/share-link`);
+  assert.equal(second.status, 200);
+  assert.equal(second.json.replaced, true, "minting again replaced a live link");
+
+  // …and the replaced token is dead immediately, not at the next sweep.
+  const oldToken = first.json.url.split("/zhiyu/join/")[1];
+  assert.equal((await a.post(`/zhiyu/widget/${oldToken}/visit`)).status, 404);
+  const newToken = second.json.url.split("/zhiyu/join/")[1];
+  assert.equal((await a.post(`/zhiyu/widget/${newToken}/visit`)).status, 200);
+  close();
+});
+
+test("6.1c a dead join link answers a human page, identically for every cause", async () => {
+  // Three causes — never existed, revoked, wrong kind — must be one response,
+  // or the page becomes a probe for whether a given token ever existed. And it
+  // must be HTML: a bare JSON 404 told the person holding the link nothing.
+  const express = (await import("express")).default;
+  const app = express();
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "zhiyu-deadjoin-"));
+  registerZhiyuRoutes(app, {
+    dataRoot: tmp,
+    resolveUser: (req) => (req.headers["x-user"] ? { email: req.headers["x-user"], groups: [] } : null),
+    rejectUnauthenticated: (_req, res) => res.status(401).json({ error: "auth" }),
+    env: { ZHIYU_WIDGET: "1", PAAS_BASE_URL: "https://platform.test" },
+    secret: SECRET,
+    // No webDist on purpose: a dead link must answer even where no bundle ships.
+    webDist: null,
+    callAgent: async () => ({ text: "ok" }),
+    ssePollMs: 60,
+    startTimers: false,
+  });
+  const srv = await new Promise((r) => { const s = app.listen(0, () => r(s)); });
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  const get = (p) => fetch(`${base}${p}`);
+  try {
+    const bodies = [];
+    for (const tok of [
+      "wtr_deadbeefdead.deadbeefdeadbeefdeadbeefdeadbeef", // never existed
+      "not-a-token-at-all", // unparseable
+    ]) {
+      const r = await get(`/zhiyu/join/${tok}`);
+      assert.equal(r.status, 404);
+      assert.match(r.headers.get("content-type") ?? "", /text\/html/);
+      bodies.push(await r.text());
+    }
+    assert.equal(bodies[0], bodies[1], "every failure cause answers the same bytes");
+    assert.ok(bodies[0].includes("失效"), "the page says the link is dead");
+    assert.ok(!bodies[0].includes("not found"), "…and never the raw api error");
+  } finally {
+    srv.close();
+  }
+});
+
 test("6.2 guest shells never ship the 萬星 cross-line copilot", async () => {
   // The copilot is a static <script> in web/index.html, and the guest pages are
   // that SAME file through an SPA route — so a visitor used to get a floating
