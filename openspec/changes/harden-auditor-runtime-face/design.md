@@ -83,3 +83,17 @@ See `proposal.md` — Why. The mechanism facts the design builds on (all verifie
 ## Open Questions
 
 - Whether `decision_queue` should stay on the auditor face while `deputyGuard` rejects non-deputy posts (3b.2). Deferrable: keeping it costs nothing, and removing it is a one-line change in the same map once the product decision is made.
+
+## D6 — 两层必须同一时刻写（2026-11-18 真机暴露，原设计漏了）
+
+**发现**：`writeMemberMcpPatch` 在组合岗位的服务器级 patch 时，会**顺带重写 filter 文档**（它内部先调 `writeMcpPatch`，再基于产出的 patch 做 trim）。原实现在这条路里只传了 `faceForPreset`，没传 `auditorFaces`。
+
+**后果**：auditor 的 `byPreset` 条目落回 pack 声明——评测舰队 pack 写的是 `{fleet:["report_status","auditor_submit_verdict"]}`，而面里有 `decision_queue`。于是服务器层是对的（trim 到 3 个）、工具层是错的（少一个工具），两层互相打架，且各自都"成功"，没有任何报错。线上 `mg-audit` 那条旧条目就是这么来的。
+
+**改法**：岗位回合路径也传 `auditorFaces`，且 `member` / `auditorFace` 必须提到 `try` 外（`writeMemberMcpPatch` 调用点在 try 之后）。
+
+**为什么不重构成"单次派生"**：看起来更优雅，但会把「服务器集合」与「工具集合」两个生命周期绑死——服务器层按**成员**（member targetKind）派生，工具层按**预设**（filter 文档的键）派生，合并成一个会有意丢掉"同一预设在一个舰队当审计官、在另一个舰队当普通岗"的能力。正确的做法是**同一个面在同一时刻喂给两条写路径**，而不是把两条路径合并成一条。
+
+**测试**：`scripts/test-auditor-runtime-face.mjs` 9/10 钉住不变量——两层必须拿到同一个面；pack 声明不得盖回 auditor 的工具层。这两条读的是合成函数而非 `server.js` 的调用字符串（后者易漂）。
+
+**同时修正**：搬 hunk 时丢了 `fleetIdentity`（回执归属靠它）。这是既有功能，不是本 change 引入的，但同一条调用，一并补回。
