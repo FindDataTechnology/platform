@@ -1329,7 +1329,7 @@ export function authorizationHeadersChanged(prev, next) {
   return false;
 }
 
-export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail = null, agentPreset = null, noOverlay = false, workspace = null, enrichmentEnabled = true, dirs = null, returnEntries = false } = {}) {
+export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail = null, agentPreset = null, noOverlay = false, workspace = null, enrichmentEnabled = true, dirs = null, returnEntries = false, auditorFaces = null } = {}) {
   // `dirs` re-aims this writer at a private home — the same contract every
   // other writer here honors through targetPaths (settings/credentials/
   // presets/tool-filter/overlay). It is not cosmetic: without it the path
@@ -1761,27 +1761,37 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
   // map — i.e. the default persona's face. Same shape the pod adapter already
   // writes (agent-runner/compose.js), so the reader is unchanged.
   async function packPersonaToolFaces() {
-    let faces = null;
+    const byPreset = {};
     try {
       const db = await import("./db.js");
-      if (!db.isDbReady()) return null;
-      const byPreset = {};
-      for (const installed of db.listInstalledPacks()) {
-        for (const agent of installed.manifest?.agents ?? []) {
-          if (!agent?.id) continue;
-          const tools = effectiveMcpTools(installed.manifest, agent);
-          if (!Object.keys(tools).length) continue;
-          const presetId = rosterPresetId(agent.id);
-          byPreset[presetId] = { mcpTools: { ...(byPreset[presetId]?.mcpTools ?? {}), ...tools } };
+      if (db.isDbReady()) {
+        for (const installed of db.listInstalledPacks()) {
+          for (const agent of installed.manifest?.agents ?? []) {
+            if (!agent?.id) continue;
+            const tools = effectiveMcpTools(installed.manifest, agent);
+            if (!Object.keys(tools).length) continue;
+            const presetId = rosterPresetId(agent.id);
+            byPreset[presetId] = { mcpTools: { ...(byPreset[presetId]?.mcpTools ?? {}), ...tools } };
+          }
         }
       }
-      if (Object.keys(byPreset).length) faces = { byPreset };
     } catch (e) {
-      // Degrade open: an unreadable installed-pack set leaves the doc as it was
-      // (no per-preset sections ⇒ every preset reads the whole-home map).
+      // Degrade open: an unreadable installed-pack set contributes no sections
+      // (those presets keep reading the whole-home map). The auditor sections
+      // below are independent of this database and must survive its failure —
+      // an auditor's face is the LAST thing that may be dropped for convenience.
       console.warn(`[dsh-profile] per-preset tool faces unavailable: ${e?.message || e}`);
     }
-    return faces;
+    // Auditor posts (harden-auditor-runtime-face 3.1): the caller extracts them
+    // from the FLEET database and hands the map in, because this module keeps no
+    // fleet knowledge. Applied LAST so an auditor's face is never merged with a
+    // pack declaration of the same preset — an auditor that can execute is not
+    // an auditor. Empty/absent => nothing added.
+    for (const [presetId, face] of Object.entries(auditorFaces ?? {})) {
+      if (!presetId || !face || !Object.keys(face).length) continue;
+      byPreset[rosterPresetId(presetId)] = { mcpTools: { ...face } };
+    }
+    return Object.keys(byPreset).length ? { byPreset } : null;
   }
 
 
@@ -2935,6 +2945,61 @@ export function faceForPresetFromPacks(installedPacks, presetId) {
     }
   }
   return Object.keys(merged).length ? merged : null;
+}
+
+// Every auditor post's face, keyed by the roster preset id a session composes
+// under (harden-auditor-runtime-face 3.2). PURE: the caller hands in the fleet
+// member rows (this module keeps no fleet knowledge) and the one face every
+// auditor shares.
+//
+// Why a map and not a function: the tool-filter document is keyed by preset, so
+// this is exactly the shape its `byPreset` section wants. The "is this post an
+// auditor" question was already answered by the caller when it built `members`.
+//
+// A preset that holds BOTH an auditor post and an ordinary post lands here as
+// narrow: the tool layer cannot tell the two apart (it reads one doc per
+// preset). The direction of that error is narrow-not-wide, which is the right
+// way to be wrong for a watchdog.
+export function auditorFacesByPreset(members = [], face = null) {
+  if (!Array.isArray(members) || !face || !Object.keys(face).length) return {};
+  const out = {};
+  for (const member of members) {
+    if (member?.targetKind !== "auditor") continue;
+    const presetId = rosterPresetId(member.targetId);
+    if (!presetId) continue;
+    // Per-preset deep copy: every section is its own object with its own
+    // arrays. A shallow copy would share one array across sections, so a
+    // consumer touching one auditor's face would silently change every other's
+    // (and the map it came from).
+    const section = {};
+    for (const [server, tools] of Object.entries(face)) section[server] = [...tools];
+    out[presetId] = section;
+  }
+  return out;
+}
+
+// Which face a MEMBER's composition uses, PURE (harden-auditor-runtime-face 2.1).
+// An auditor post's face is the derived auditor map; every other post keeps the
+// installed-pack derivation unchanged. The caller resolves the member row (this
+// module keeps no fleet knowledge) and hands the kind in.
+//
+// Returns a `faceForPreset(presetId)` callable or null — the writer's own
+// contract — so the branch lives here where it can be read next to the packs
+// derivation it overrides, instead of buried in a call site.
+//
+// `auditorFace` is passed in (not imported) for the same reason `faceForPreset`
+// is a parameter of writeMemberMcpPatch: dsh-profile.js is also loaded by the
+// desktop supervisor, which has no fleet database and no auditor concept.
+export function memberFaceFor({ targetKind, auditorFace = null, installedPacks = null } = {}) {
+  if (targetKind === "auditor") {
+    // An undelivered/empty derived face must NOT invert into "narrow to nothing"
+    // or "grant everything": return null so the caller's safety valve keeps the
+    // pre-change composition, and the fallback stays visible in the log.
+    if (!auditorFace || typeof auditorFace !== "object" || Object.keys(auditorFace).length === 0) return null;
+    return () => auditorFace;
+  }
+  if (!Array.isArray(installedPacks)) return null;
+  return (preset) => faceForPresetFromPacks(installedPacks, preset);
 }
 
 // The persona text for one catalog entry: the entry's own `persona` when the

@@ -772,6 +772,19 @@ export function createFleetDatabase({ file } = {}) {
       .map(deserializeMember);
   }
 
+  // Every auditor post across every fleet (harden-auditor-runtime-face 3.2).
+  // The tool-filter document needs one section per auditor preset, and that is a
+  // cell-wide question — listing fleet by fleet would be N+1 for no reason.
+  // Archived fleets are included on purpose: their auditor's patch may still be
+  // composed for a resumed round, and a face that disappears with the fleet's
+  // state is a face that forgets to narrow.
+  function listAuditorMembers() {
+    return db
+      .prepare("SELECT * FROM fleet_members WHERE target_kind = 'auditor'")
+      .all()
+      .map(deserializeMember);
+  }
+
   function updateMember(id, updates) {
     const JSON_COLUMNS = { kpiSlots: "kpi_slots", cadence: "cadence", inputPolicy: "input_policy" };
     const PLAIN_COLUMNS = {
@@ -2506,6 +2519,7 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
     createMember,
     getMember,
     listMembers,
+    listAuditorMembers,
     updateMember,
     deleteMember,
     findPostByTarget,
