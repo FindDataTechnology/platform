@@ -50,6 +50,13 @@ export function createZhiyuStore({ file }) {
   if (!db.prepare(`SELECT 1 FROM pragma_table_info('zy_rooms') WHERE name = 'billing_mode'`).get()) {
     db.exec(`ALTER TABLE zy_rooms ADD COLUMN billing_mode TEXT NOT NULL DEFAULT 'billed'`);
   }
+  // Team-account provenance (add-zhiyu-team-account): rooms a team account
+  // opened remember which account, so a returning visitor can be sent back to
+  // the room they were already in, and an owner can see what their account has
+  // spawned. NULL = every room created before accounts existed (unchanged).
+  if (!db.prepare(`SELECT 1 FROM pragma_table_info('zy_rooms') WHERE name = 'account_id'`).get()) {
+    db.exec(`ALTER TABLE zy_rooms ADD COLUMN account_id TEXT`);
+  }
 
   // Members: the authorization carrier (D-D). kind user|facade|agent; ref is
   // the email (user), deployment ref pack:agent:deployer (facade), or
@@ -168,6 +175,41 @@ export function createZhiyuStore({ file }) {
     token_id TEXT NOT NULL,
     created_at INTEGER NOT NULL
   )`);
+
+  // Team accounts (add-zhiyu-team-account): the address a TEAM answers at, one
+  // level above a room. Token verification, allowlists and revocation are
+  // untouched — a team account is just ANOTHER TARGET a widget token can point
+  // at (`zy_widget_tokens.account_id` below). This table holds the account
+  // itself: who owns it, which fleet it stands for, whether it is revoked, and
+  // the defaults for the rooms it opens.
+  //
+  // `fleet_id` is deliberately opaque here: the gateway cannot enumerate a
+  // cell's fleets (they live in the owner's cell), so the account stores the
+  // id the owner named and every fleet resolution goes through the same
+  // `sampleFleets(ownerEmail)` seam the summon plan already uses. "Is this
+  // fleet real and mine" is a question asked of the cell, never of a stale
+  // copy in the gateway's DB.
+  db.exec(`CREATE TABLE IF NOT EXISTS zy_team_accounts (
+    id TEXT PRIMARY KEY,
+    fleet_id TEXT NOT NULL,
+    fleet_name TEXT NOT NULL DEFAULT '',
+    owner_email TEXT NOT NULL,
+    idle_minutes INTEGER,
+    reply_cap INTEGER,
+    created_at INTEGER NOT NULL,
+    revoked_at INTEGER
+  )`);
+  db.exec(`CREATE INDEX IF NOT EXISTS zy_team_accounts_owner ON zy_team_accounts (owner_email)`);
+
+  // Token → target (add-zhiyu-team-account D1): a widget token points at EITHER
+  // a room (pre-existing behavior) or a team account. `account_id` NULL is
+  // every row that existed before this column — which is why the migration is
+  // one nullable ADD: no backfill, no behavior change, and an older gateway
+  // reading the table sees exactly the rows it always did.
+  if (!db.prepare(`SELECT 1 FROM pragma_table_info('zy_widget_tokens') WHERE name = 'account_id'`).get()) {
+    db.exec(`ALTER TABLE zy_widget_tokens ADD COLUMN account_id TEXT`);
+  }
+  db.exec(`CREATE INDEX IF NOT EXISTS zy_widget_tokens_account ON zy_widget_tokens (account_id)`);
 
   // Mobile→web hand-off links (openspec: add-zhiyu-mobile-clients 5.1/5.2).
   // The mobile clients do not implement private windows, invites or
@@ -370,6 +412,10 @@ export function createZhiyuStore({ file }) {
       dayTurns: r.day_turns,
       proactiveGreeting: Boolean(r.proactive_greeting),
       billingMode: r.billing_mode === "showcase" ? "showcase" : "billed",
+      // add-zhiyu-team-account: which team account opened this room (null for
+      // every room created through the pre-existing paths). Provenance, not an
+      // authority gate — authorization still runs over membership rows.
+      accountId: r.account_id ?? null,
       lastActivityAt: r.last_activity_at,
       createdAt: r.created_at,
       endedAt: r.ended_at,
@@ -418,14 +464,14 @@ export function createZhiyuStore({ file }) {
     },
 
     // ── Rooms ────────────────────────────────────────────────────────────────
-    roomCreate({ title, ownerEmail, idleMinutes = 15, sourceSession = null, replyCap = null }) {
+    roomCreate({ title, ownerEmail, idleMinutes = 15, sourceSession = null, replyCap = null, accountId = null }) {
       const roomId = id("zy");
       const ts = now();
       db.prepare(
         `INSERT INTO zy_rooms
-          (id, title, owner_email, status, reply_cap, idle_minutes, source_session, last_activity_at, created_at)
-         VALUES (?, ?, ?, 'active', ?, ?, ?, ?, ?)`,
-      ).run(roomId, title ?? "", ownerEmail, replyCap, idleMinutes, sourceSession, ts, ts);
+          (id, title, owner_email, status, reply_cap, idle_minutes, source_session, account_id, last_activity_at, created_at)
+         VALUES (?, ?, ?, 'active', ?, ?, ?, ?, ?, ?)`,
+      ).run(roomId, title ?? "", ownerEmail, replyCap, idleMinutes, sourceSession, accountId, ts, ts);
       return roomPublic(q.roomById.get(roomId));
     },
     roomGet(roomId) {
@@ -875,12 +921,12 @@ export function createZhiyuStore({ file }) {
     },
 
     // ── Widget tokens (website embed) ────────────────────────────────────────
-    widgetTokenCreate({ rowId = null, roomId, secHash, fingerprint, allowlist = [], siteSecretHash, kind = "embed" }) {
+    widgetTokenCreate({ rowId = null, roomId = "", accountId = null, secHash, fingerprint, allowlist = [], siteSecretHash, kind = "embed" }) {
       const tid = rowId ?? id("wti");
       db.prepare(
-        `INSERT INTO zy_widget_tokens (id, room_id, sec_hash, fingerprint, allowlist, site_secret_hash, kind, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      ).run(tid, roomId, secHash, fingerprint, JSON.stringify(allowlist), siteSecretHash, kind, now());
+        `INSERT INTO zy_widget_tokens (id, room_id, account_id, sec_hash, fingerprint, allowlist, site_secret_hash, kind, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).run(tid, roomId, accountId, secHash, fingerprint, JSON.stringify(allowlist), siteSecretHash, kind, now());
       return this.widgetTokenGet(tid);
     },
     widgetTokenGet(tid) {
@@ -888,6 +934,7 @@ export function createZhiyuStore({ file }) {
       return r && {
         id: r.id,
         roomId: r.room_id,
+        accountId: r.account_id ?? null,
         secHash: r.sec_hash,
         fingerprint: r.fingerprint,
         allowlist: JSON.parse(r.allowlist),
@@ -904,6 +951,24 @@ export function createZhiyuStore({ file }) {
         .map((r) => ({
           id: r.id,
           roomId: r.room_id,
+          accountId: r.account_id ?? null,
+          secHash: r.sec_hash,
+          fingerprint: r.fingerprint,
+          allowlist: JSON.parse(r.allowlist),
+          siteSecretHash: r.site_secret_hash,
+          kind: r.kind,
+          createdAt: r.created_at,
+          revokedAt: r.revoked_at,
+        }));
+    },
+    widgetTokensForAccount(accountId) {
+      return db
+        .prepare(`SELECT * FROM zy_widget_tokens WHERE account_id = ? ORDER BY created_at DESC`)
+        .all(accountId)
+        .map((r) => ({
+          id: r.id,
+          roomId: r.room_id,
+          accountId: r.account_id,
           secHash: r.sec_hash,
           fingerprint: r.fingerprint,
           allowlist: JSON.parse(r.allowlist),
@@ -935,6 +1000,73 @@ export function createZhiyuStore({ file }) {
     },
     widgetNoncePurgeOlderThan(thresholdTs) {
       db.prepare(`DELETE FROM zy_widget_nonces WHERE created_at < ?`).run(thresholdTs);
+    },
+
+    // ── Team accounts (add-zhiyu-team-account) ───────────────────────────────
+    teamAccountCreate({ id: aid = null, fleetId, fleetName = "", ownerEmail, idleMinutes = null, replyCap = null }) {
+      const accId = aid ?? id("fd");
+      db.prepare(
+        `INSERT INTO zy_team_accounts (id, fleet_id, fleet_name, owner_email, idle_minutes, reply_cap, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      ).run(accId, fleetId, fleetName, ownerEmail, idleMinutes, replyCap, now());
+      return this.teamAccountGet(accId);
+    },
+    teamAccountGet(aid) {
+      const r = db.prepare(`SELECT * FROM zy_team_accounts WHERE id = ?`).get(aid);
+      return r && this._teamAccountPublic(r);
+    },
+    teamAccountsForOwner(email) {
+      return db
+        .prepare(`SELECT * FROM zy_team_accounts WHERE owner_email = ? ORDER BY created_at DESC`)
+        .all(email)
+        .map((r) => this._teamAccountPublic(r));
+    },
+    // Idempotent: revoking an already-revoked account is a no-op, not an error
+    // (a management face may double-fire on a slow double-click).
+    teamAccountRevoke(aid) {
+      db.prepare(`UPDATE zy_team_accounts SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL`).run(now(), aid);
+      return this.teamAccountGet(aid);
+    },
+    teamAccountPatch(aid, { idleMinutes, replyCap, fleetName }) {
+      if (idleMinutes !== undefined) db.prepare(`UPDATE zy_team_accounts SET idle_minutes = ? WHERE id = ?`).run(idleMinutes, aid);
+      if (replyCap !== undefined) db.prepare(`UPDATE zy_team_accounts SET reply_cap = ? WHERE id = ?`).run(replyCap, aid);
+      if (fleetName !== undefined) db.prepare(`UPDATE zy_team_accounts SET fleet_name = ? WHERE id = ?`).run(fleetName, aid);
+      return this.teamAccountGet(aid);
+    },
+    // Which room did this account most recently open for this visitor? The
+    // guest pass carries (accountId, ref); on a return visit we look for the
+    // member row that pass already created inside an account-opened room, so a
+    // conversation is not restarted in a fresh room on every page load.
+    accountRoomForVisitor(accountId, ref) {
+      const r = db
+        .prepare(
+          `SELECT room_id FROM zy_room_members
+            WHERE kind = 'guest' AND ref = ? AND room_id IN (SELECT id FROM zy_rooms WHERE account_id = ?)
+            ORDER BY joined_at DESC LIMIT 1`,
+        )
+        .get(ref, accountId);
+      return r?.room_id ?? null;
+    },
+    // Every room this account opened (newest first). The IM lane uses it to
+    // find the room a given group already lives in — one chat is one room, and
+    // the derived title is the key (no join table needed).
+    roomsOfAccount(accountId) {
+      return db
+        .prepare(`SELECT * FROM zy_rooms WHERE account_id = ? ORDER BY last_activity_at DESC`)
+        .all(accountId)
+        .map(roomPublic);
+    },
+    _teamAccountPublic(r) {
+      return {
+        id: r.id,
+        fleetId: r.fleet_id,
+        fleetName: r.fleet_name,
+        ownerEmail: r.owner_email,
+        idleMinutes: r.idle_minutes,
+        replyCap: r.reply_cap,
+        createdAt: r.created_at,
+        revokedAt: r.revoked_at ?? null,
+      };
     },
 
     // ── Mobile→web hand-off links (add-zhiyu-mobile-clients 5.1/5.2) ────────
