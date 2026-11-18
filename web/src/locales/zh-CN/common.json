@@ -990,7 +990,8 @@
       "feishu": "飞书",
       "wecom": "企业微信",
       "wechat-oa": "微信公众号",
-      "wecom-bot": "企业微信·智能机器人"
+      "wecom-bot": "企业微信·智能机器人",
+      "slack": "Slack"
     },
     "effort": "思考深度",
     "effortInherit": "继承（部署默认）",

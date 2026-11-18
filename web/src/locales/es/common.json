@@ -990,7 +990,8 @@
       "feishu": "Feishu / Lark",
       "wecom": "WeCom",
       "wechat-oa": "Cuenta Oficial de WeChat",
-      "wecom-bot": "Bot de WeCom (grupos)"
+      "wecom-bot": "Bot de WeCom (grupos)",
+      "slack": "Slack"
     },
     "effort": "Profundidad de razonamiento",
     "effortInherit": "Heredar (predeterminado)",
