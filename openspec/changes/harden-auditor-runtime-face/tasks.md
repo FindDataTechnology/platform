@@ -99,3 +99,14 @@
          工具层落回 pack 声明（缺 decision_queue）。已修（D6），第二片验证。
       佐证：手动在 pod 里跑 `writeMemberMcpPatch(faceForPreset: () => face)` →
       `trimmed 8 → 3`，带令牌时三服务器齐（fleet / fleet-architect / fd-memory）。
+
+      **最终判据（sha-85f6146，2026-11-18 12:5x 生产实测，cell 1da519d4c1c0bf89）**：
+
+      | 审计岗 | filter 有条目 | filter 服务器 | 含 decision_queue | patch 服务器数 | 泄漏写工具 |
+      |---|---|---|---|---|---|
+      | 审计岗 `mg-audit` | ✅ | fleet, fleet-architect, fd-memory | ✅ | ✅ 3（= 面） | **0** |
+      | 审计官 `user-preset-8` | ✅ | 同左 | ✅ | 尚无（自 11-12 未跑回合） | **0** |
+
+      两层完全一致（此前 filter 是 `facet-market-mcp` 且缺 `decision_queue`）。
+      `user-preset-8` 的 patch 未生成是「岗位没跑过回合」，非缺陷；
+      filter 条目已在，工具层对它同样生效。
