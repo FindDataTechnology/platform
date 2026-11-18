@@ -788,7 +788,15 @@ async function initDshAgent() {
   // the pre-change document shape, byte for byte.
   const computeAuditorFaces = () => {
     try {
-      return auditorFacesByPreset(getFleetDatabase().listAuditorMembers(), auditorMcpFace());
+      const members = getFleetDatabase().listAuditorMembers();
+      const faces = auditorFacesByPreset(members, auditorMcpFace());
+      // 可观测性（2026-11-18 真机踩到）：静默返回 {} 与"没有审计官"长得一模一样，
+      // 收窄失效时无迹可查。这一行让两种情况可分辨——有审计官就必须看到它。
+      console.log(
+        `[dsh-profile] auditor faces: ${Object.keys(faces).length} preset(s) ` +
+          `[${Object.keys(faces).join(", ") || "none"}] from ${members.length} auditor post(s)`,
+      );
+      return faces;
     } catch (e) {
       console.warn(`[dsh-profile] auditor faces unavailable (tool filter keeps its pre-change shape): ${e?.message || e}`);
       return {};
