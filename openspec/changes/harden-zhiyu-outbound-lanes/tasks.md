@@ -25,3 +25,7 @@
 - [ ] 5.1 `npm run web:build`、biome、`check:locales` 通过；按 `fd-build-channel pick platform` 打印的真实脚本发四份同片镜像并滚 tag。验证：ArgoCD 同步后另查 `kubectl get deploy platform -o jsonpath='{.spec.template.spec.containers[0].image}'` 确认 tag 变更。
 - [ ] 5.2 生产验收三条：①打开一条已作废的 `/zhiyu/join/...` → 人话 HTML；②设置面板 → 显示现行链接状态（有或「尚无」）；③打开 `智语·WeCom` 的挂接区 → 显示「绑定房间已不存在」，并在日志里找到同一次降级的 `[binding-stale]` 行。验证：三条各留一句实测记录（时间 + 看到的内容）。
 - [ ] 5.3 数据处置（手工，非代码）：把 `智语·WeCom` 的悬空绑定解绑或重绑到现存房间（`zy_0abf5f80d114d07a42`「我的幕僚团（常驻）」），并确认下一条群消息确实落房。验证：房间内新增一条 guest 行，`zhi_room_id` 指向现存房间。
+
+## 6. 实施中发现（超出原任务清单）
+
+- [x] 6.1 `GET /api/bots` 的公开投影从不携带 `zhiRoomId`，而编辑面板读的正是它——**已绑定的 bot 渲染成「未绑定」**，三态 roomLive 因此永远问不到。修复：投影补上 `zhiRoomId`（非秘密，房间 id 产品别处到处可见）+ `test-bots` 的掩码断言。红证：删掉该行变红。
