@@ -35,17 +35,29 @@ test("baseline skill description names every hard rule (the catalog line)", () =
   assert.ok(/资源库/.test(description), "description must name the resource library");
 });
 
-test("remote-fork system message carries the contract line", () => {
+test("remote-fork system message carries the contract line", async () => {
+  // Changed 2026-11-18 (openspec: add-caas-delivery-contract 6.1): the sentence
+  // is no longer a literal in agent-session.js — it is DERIVED from the CaaS
+  // authority so the form vocabulary has one source. Asserting on the source
+  // text would now assert on the import line, which proves nothing.
+  //
+  // So this asserts the two things that actually matter:
+  //   (a) the runtime still calls the composer at the fork site, and
+  //   (b) the composer really produces a contract carrying the hard rules.
   const source = readFileSync(path.join(repo, "server", "agent-session.js"), "utf8");
-  // The message is one template-literal line; the contract keywords ride the
-  // same line as the identity message (escaped backticks would defeat a
-  // backtick-delimited capture, so match by line).
-  const line = source.split("\n").find((l) => l.includes("平台产物契约"));
-  assert.ok(line, "fork system message must carry the contract line");
-  assert.ok(line.includes('role: "system"'), "the contract must ride the fork's system message");
+  assert.ok(
+    source.includes("composeArtifactContract("),
+    "the remote-fork system message must call composeArtifactContract",
+  );
+  const callLine = source.split("\n").find((l) => l.includes("composeArtifactContract("));
+  assert.ok(callLine.includes('role: "system"'), "the contract must ride the fork's system message");
+
+  const { composeArtifactContract } = await import("../lib/artifact-contract.js");
+  const text = composeArtifactContract({ agentName: "x", agentDescription: "y" });
   for (const keyword of ["echarts", "相对路径", "data:"]) {
-    assert.ok(line.includes(keyword), `fork system message must mention "${keyword}"`);
+    assert.ok(text.includes(keyword), `the composed contract must mention "${keyword}"`);
   }
+  assert.match(text, /你是「x」——y/, "the composed contract must carry the persona identity");
 });
 
 test("sample pack skills no longer steer toward Mermaid", (t) => {

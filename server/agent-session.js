@@ -12,6 +12,7 @@ import * as dshProfile from "../dsh-profile.js";
 // effort-gate.js imports nothing, so this edge cannot create a cycle.
 import { modelEffortKey, resolvePersistedEffort } from "./effort-gate.js";
 import { createCatalogRestartRetry } from "../lib/catalog-restart-retry.js";
+import { composeArtifactContract } from "../lib/artifact-contract.js";
 import path from "node:path";
 import fs, { constants as fsConstants } from "node:fs/promises";
 
@@ -777,7 +778,7 @@ async function streamRemoteChat(entry, text, explicitSessionId = null) {
   // so it answers as the named agent rather than as a bare model.
   const messages = [
     ...(entry.description
-      ? [{ role: "system", content: `你是「${entry.name || entry.id}」——${entry.description}。回答用中文（除非用户使用其他语言），结论先行；没有工具可用时如实说明，不要编造数据或结论。平台产物契约：图表一律用 \`\`\`echarts 围栏输出 JSON option（不用 mermaid），平台会渲染并自动存入资源库；如引用产出文件，用工作区相对路径 markdown 链接；禁用 data: URI 链接；不要声称平台无法渲染或交付你的产物。` }]
+      ? [{ role: "system", content: composeArtifactContract({ agentName: entry.name || entry.id, agentDescription: entry.description }) }]
       : []),
     ...(remoteForkMessages() || [{ role: "user", content: text }]),
   ];
