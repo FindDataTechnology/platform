@@ -100,13 +100,36 @@
       佐证：手动在 pod 里跑 `writeMemberMcpPatch(faceForPreset: () => face)` →
       `trimmed 8 → 3`，带令牌时三服务器齐（fleet / fleet-architect / fd-memory）。
 
-      **最终判据（sha-85f6146，2026-11-18 12:5x 生产实测，cell 1da519d4c1c0bf89）**：
+      **最终判据 —— 修正版（2026-11-18 13:3x，推翻 12:5x 那次）**
 
-      | 审计岗 | filter 有条目 | filter 服务器 | 含 decision_queue | patch 服务器数 | 泄漏写工具 |
-      |---|---|---|---|---|---|
-      | 审计岗 `mg-audit` | ✅ | fleet, fleet-architect, fd-memory | ✅ | ✅ 3（= 面） | **0** |
-      | 审计官 `user-preset-8` | ✅ | 同左 | ✅ | 尚无（自 11-12 未跑回合） | **0** |
+      ⚠️ **前一版判据有一个时间上的错误，已作废。** 12:5x 我在 `sha-85f6146` 的 pod 里读到
+      `member-mg-audit/mcp.patch.yml` 含 3 个服务器，据此宣称「服务器层已验证」。复查发现：
+      那个文件的 mtime 是 **03:37**，而当时 pod 是 **05:17** 才起的 —— 它是**上一个 pod 时代**
+      留下的旧文件，**不是被验证的代码产出的**。且该 patch 的 `fleet` 段没有
+      `FLEET_MCP_MEMBER_ID` 头，而正确实现会写 —— 直接证明它不是新代码的产物。
 
-      两层完全一致（此前 filter 是 `facet-market-mcp` 且缺 `decision_queue`）。
-      `user-preset-8` 的 patch 未生成是「岗位没跑过回合」，非缺陷；
-      filter 条目已在，工具层对它同样生效。
+      **真实结论（按层分开）**：
+
+      | 层 | 判据 | 状态 |
+      |---|---|---|
+      | 工具层（`tool-filter.json`） | boot 时写，文件 mtime 在 pod 启动之后 | ✅ **真验过**：两个审计岗条目均为 fleet / fleet-architect / fd-memory，含 `decision_queue`，零泄漏写面 |
+      | 服务器层（`member-*/mcp.patch.yml`） | 需岗位回合触发重组 | ⚠️ **从未被验证过** |
+
+      **为什么服务器层没验到**：`computeAuditorFaces()` 与整条 member patch 组合路径
+      **只在岗位回合时执行**。两个审计岗都不跑回合：
+      - `user-preset-8`：cadence = null，自 2026-11-12 零回合 ⇒ member 目录**一个 cell 都没有**
+      - `mg-audit`：cadence 每天 11:37，太稀疏 ⇒ 当前 pod 内未触发，只剩上一个 pod 的旧文件
+
+      对照：`user-deputy-*` / `if-sentinel` 等每小时 cadence 的岗位，其 member patch
+      每小时都在重组（实测 mtime 连续）—— 说明这条代码路径本身可用，只是**审计岗没机会走它**。
+
+      **这是已知盲区，不是已验证的正确行为。** 两条未被任何测试覆盖的路径：
+      ① `writeMemberMcpPatch` 带 `auditorFaces` 的分支；② `memberFaceFor` 的 auditor 分支。
+      单元测试覆盖了纯函数（`memberFaceFor` / `auditorFacesByPreset`），但**端到端一次没跑过**。
+
+      **如何真正验证**（不改产品行为）：等 `mg-audit` 下一次 11:37 的自然回合，或在
+      cell 进程环境里直接调一次 `writeMemberMcpPatch({ faceForPreset: () => auditorMcpFace(),
+      auditorFaces: computeAuditorFaces() })` 到临时 DSH_HOME（我在修 D6 时这样做过一次，
+      结果 `trimmed 8 → 3`，但那用的是 /tmp，不是生产 profile）。
+
+      遗留处置交 pack 线：审计官是否本就该休眠，决定这条是「待触发」还是「本就无需」。
