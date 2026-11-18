@@ -62,8 +62,13 @@ function unifiedError(res, status, code, message, hint = "") {
 }
 
 /**
- * 读身份绑定表：{ "<email>": { customer?, staff?, supplier?, carrier? } }。
+ * 读身份绑定表：{ "<email>": { tenant?, customer?, staff?, supplier?, carrier? } }。
  * 缺失/损坏 → 空表（fail-closed：谁都拿不到角色身份，服务侧如实 401/404）。
+ *
+ * `tenant` 与四个角色是**同一类事实**（这个会话是谁、属于谁），所以同表同源
+ * （erp-tenant-from-session D1）。租户标识是**不带前缀的 slug**（`acme`），
+ * schema 名（`tenant_acme`）由内核侧的 `schema_for` 派生——两侧对「标识」的取值
+ * 必须同一个直觉，见该 change 的 design D5。
  */
 export function loadIdentityBindings(filePath) {
   if (!filePath) return {};
@@ -71,10 +76,14 @@ export function loadIdentityBindings(filePath) {
     const raw = JSON.parse(fs.readFileSync(filePath, "utf8"));
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
     const out = {};
+    //: 保留一条绑定的判据是「tenant 或任一角色在场」。**不能只看角色**：
+    //: 只绑租户不绑角色的条目（`{tenant:"acme"}`）此前会被整条丢弃，于是该会话
+    //: 静默回落到部署缺省、拿到别人的租户（2026-11-17 实测发现）。
+    const FIELDS = ["tenant", "customer", "staff", "supplier", "carrier"];
     for (const [email, roles] of Object.entries(raw)) {
       if (!roles || typeof roles !== "object" || Array.isArray(roles)) continue;
       const clean = {};
-      for (const key of ["customer", "staff", "supplier", "carrier"]) {
+      for (const key of FIELDS) {
         const value = roles[key];
         if (typeof value === "string" && value.trim()) clean[key] = value.trim();
       }
@@ -87,15 +96,39 @@ export function loadIdentityBindings(filePath) {
 }
 
 /**
+ * 一次请求该解析出哪个租户：绑定表 → 部署缺省 → `null`（调用方必须拒绝）。
+ *
+ * 三级顺序各自的作用：
+ *   1. 绑定表 —— 让一套部署服务 N 个租户（多租户成立的唯一前提）
+ *   2. 部署缺省 —— 让现有单租户部署**零行为变化**（绑定表没 `tenant` 字段时，
+ *      解析结果恒等于 `ERP_TENANT_ID`，与本次变更前逐字节相同）
+ *   3. `null` —— 让「配错了」表现为响亮的拒绝，而不是静默串租户
+ *
+ * 纯函数，便于单测六臂（见 tasks 1.2）。
+ */
+export function resolveTenant(email, bindings, deploymentTenantId) {
+  const key = typeof email === "string" ? email.trim().toLowerCase() : "";
+  const bound = key ? bindings?.[key]?.tenant : undefined;
+  if (typeof bound === "string" && bound.trim()) return bound.trim();
+  const fallback = typeof deploymentTenantId === "string" ? deploymentTenantId.trim() : "";
+  return fallback || null;
+}
+
+/**
  * 一次请求该注入哪些身份头。
  *
- * - 租户：部署级常量（一进程一租户；跨租户由服务侧 403 TENANT_DENIED 兜底）
+ * - 租户：**按会话解析**（绑定表 → 部署缺省 `ERP_TENANT_ID` → 拒绝）。
+ *   部署缺省只是兜底，不是真源——多租户共用一套部署时它必须让位于绑定表。
  * - SE 的 staff：会话账号本身（业务员就是登录人）——可用绑定表覆盖
  * - UE/SP/CP：只认绑定表（客户/供应商/承运商是**组织**，不是登录人，猜不得）
+ *
+ * 解析不出租户时**不注入** `x-erp-tenant`（而不是注入空值）——由调用方据此拒绝
+ * （见 createErpProxy 里的 `tenant-unbound`）。
  */
-export function resolveIdentityHeaders(user, { tenantId, bindings, defaultCustomer }) {
+export function resolveIdentityHeaders(user, { deploymentTenantId, bindings, defaultCustomer }) {
   const headers = {};
-  if (tenantId) headers["x-erp-tenant"] = tenantId;
+  const tenant = resolveTenant(user?.email, bindings, deploymentTenantId);
+  if (tenant) headers["x-erp-tenant"] = tenant;
   if (!user?.email) return headers;
   const roles = bindings[String(user.email).trim().toLowerCase()] || {};
   headers["x-erp-staff"] = roles.staff || user.email;
@@ -107,11 +140,57 @@ export function resolveIdentityHeaders(user, { tenantId, bindings, defaultCustom
 }
 
 /**
+ * 解析 `ERP_API_UPSTREAM_MAP`（JSON：租户标识 → 上游基址）。
+ *
+ * 非法 JSON / 非对象 → 空映射并 warn，**不抛错**：一张配错的映射表不该让整个
+ * ERP 入口起不来。空映射的语义是「没配按租户分流」，回落到单上游，行为不变。
+ */
+export function parseUpstreamMap(raw, warn = () => {}) {
+  const text = typeof raw === "string" ? raw.trim() : "";
+  if (!text) return {};
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch (err) {
+    warn(`[erp-proxy] ERP_API_UPSTREAM_MAP 不是合法 JSON（${err?.message || err}）；按未配置处理`);
+    return {};
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    warn("[erp-proxy] ERP_API_UPSTREAM_MAP 必须是对象（租户标识 → 上游基址）；按未配置处理");
+    return {};
+  }
+  const out = {};
+  for (const [tenant, url] of Object.entries(parsed)) {
+    if (typeof url === "string" && url.trim()) out[String(tenant).trim()] = url.trim();
+    else warn(`[erp-proxy] ERP_API_UPSTREAM_MAP['${tenant}'] 不是非空字符串，已忽略`);
+  }
+  return out;
+}
+
+/**
+ * 该租户该发往哪个上游：命中映射则用它，否则回落部署缺省，两者皆无返回 `null`。
+ *
+ * 返回 `null` 时调用方 MUST 拒绝（503），MUST NOT 回落到「别人的」上游——
+ * 那会把 A 的请求发给 B 的实例，而上游的租户闸只会回一个语义完全不同的
+ * `TENANT_DENIED`，把「这个租户没配上游」这件真事藏起来。
+ */
+export function upstreamFor(tenant, map = {}, fallback = "") {
+  const key = typeof tenant === "string" ? tenant.trim() : "";
+  const hit = key ? map?.[key] : undefined;
+  if (typeof hit === "string" && hit.trim()) return hit.trim().replace(/\/+$/, "");
+  const fb = typeof fallback === "string" ? fallback.trim() : "";
+  return fb ? fb.replace(/\/+$/, "") : null;
+}
+
+/**
  * 构造代理中间件。挂在 app.use(ERP_PROXY_PREFIX, ...)，因此 req.url 只剩子路径。
  *
  * @param {object} opts
- * @param {string} opts.upstream    上游基址，如 http://fd-erp-vertical-api.fd-prod.svc.cluster.local
- * @param {string} opts.tenantId    ERP_TENANT_ID（部署级常量）
+ * @param {string} [opts.upstream]   单上游基址（所有租户共用；缺省形态）
+ * @param {function} [opts.upstreamFor] 按租户返回上游：`(tenant) => url | null`。
+ *   与 `upstream` 互斥，同时给出时本函数优先（design D2：两个名字让调用点一眼
+ *   看出走哪条路，不必猜一个参数的类型）。
+ * @param {string} opts.tenantId    ERP_TENANT_ID（部署级缺省，不是真源）
  * @param {object} opts.bindings    会话邮箱 → 角色标识（见 loadIdentityBindings）
  * @param {string} [opts.defaultCustomer] 单客户部署的默认客户（演示形态；不设则不注入）
  * @param {boolean|function} opts.authEnabled 平台是否开启了会话鉴权
@@ -121,6 +200,7 @@ export function resolveIdentityHeaders(user, { tenantId, bindings, defaultCustom
 export function createErpProxy(opts) {
   const {
     upstream,
+    upstreamFor: upstreamResolver,
     tenantId = "",
     bindings = {},
     defaultCustomer = "",
@@ -129,7 +209,7 @@ export function createErpProxy(opts) {
     fetchImpl = globalThis.fetch,
   } = opts;
 
-  const base = String(upstream || "").replace(/\/+$/, "");
+  const fixedBase = String(upstream || "").replace(/\/+$/, "");
 
   return async function erpProxy(req, res) {
     const isAuthOn = typeof authEnabled === "function" ? !!authEnabled() : !!authEnabled;
@@ -137,15 +217,6 @@ export function createErpProxy(opts) {
     // 而漏过——全局闸对 /erp 的 GET 是放行的，所以这一道必须在本文件里）。
     if (isAuthOn && !req.user?.email) {
       return unifiedError(res, 401, "AUTH_REQUIRED", "需要登录会话", "请先登录后再访问业务接口。");
-    }
-    if (!base) {
-      return unifiedError(
-        res,
-        503,
-        "UPSTREAM_NOT_CONFIGURED",
-        "ERP 服务地址未配置",
-        "部署侧需设置 ERP_API_UPSTREAM（集群内 Service 地址）。",
-      );
     }
 
     // 1) 转发头：一律丢掉客户端自带的身份头与逐跳头
@@ -157,8 +228,44 @@ export function createErpProxy(opts) {
       headers[name] = Array.isArray(value) ? value.join(", ") : value;
     }
     // 2) 服务端注入
-    const injected = resolveIdentityHeaders(req.user, { tenantId, bindings, defaultCustomer });
+    const injected = resolveIdentityHeaders(req.user, {
+      deploymentTenantId: tenantId,
+      bindings,
+      defaultCustomer,
+    });
+    // 2a) 租户是**必需的**上下文：解析不出就拒绝，不放行到上游。
+    //   403 而不是 401：调用方身份有效，缺的是租户**归属**——这是授权问题不是认证
+    //   问题。`tenant-unbound` 让客户端与运维一眼分辨「配错了」与「没登录」。
+    //   无会话时上面已 401，所以这里只覆盖「有会话但绑不出来」。
+    if (!injected["x-erp-tenant"]) {
+      return unifiedError(
+        res,
+        403,
+        "tenant-unbound",
+        "该会话没有租户归属",
+        "请让管理员把此邮箱绑到一个租户（ERP_IDENTITY_BINDINGS_FILE 的 tenant 字段），"
+          + "或给部署设置 ERP_TENANT_ID 作为缺省。",
+      );
+    }
     for (const [name, value] of Object.entries(injected)) headers[name] = value;
+
+    // 2b) 选上游：用**同一个**租户变量（design D4 的不变量——头里写的租户与
+    //   请求实际发往的实例必须是同一个租户）。没有对应上游就拒绝，绝不回落到
+    //   别人的实例：那会让 A 的请求打到 B 的进程，而 B 的租户闸只会回一个语义
+    //   完全不同的 TENANT_DENIED，把「这个租户没配上游」这件真事藏起来。
+    const tenant = injected["x-erp-tenant"];
+    const base = typeof upstreamResolver === "function"
+      ? upstreamResolver(tenant)
+      : fixedBase;
+    if (!base) {
+      return unifiedError(
+        res,
+        503,
+        "UPSTREAM_NOT_CONFIGURED",
+        `租户 ${tenant} 没有配置上游`,
+        "部署侧需为该租户设置 ERP_API_UPSTREAM_MAP 条目，或设置 ERP_API_UPSTREAM 作缺省。",
+      );
+    }
     // 3) 客户端 IP 透传（审计用；服务侧不据此授权）
     const remote = req.socket?.remoteAddress;
     if (remote) headers["x-forwarded-for"] = headers["x-forwarded-for"] || remote;
@@ -225,6 +332,10 @@ export function registerErpProxyRoutes(ctx) {
   if (enabled === "0" || enabled === "false") return; // 显式关掉（其它部署形态）
 
   const upstream = env.ERP_API_UPSTREAM || "http://fd-erp-vertical-api.fd-prod.svc.cluster.local";
+  // 按租户分流（erp-tenant-upstream-routing）：配了映射表就用它，否则保持单上游。
+  // 单上游路径与本次变更前**逐字节相同**——这是能安全上产的前提。
+  const upstreamMap = parseUpstreamMap(env.ERP_API_UPSTREAM_MAP, (m) => console.warn(m));
+  const hasMap = Object.keys(upstreamMap).length > 0;
   const bindingsPath =
     env.ERP_IDENTITY_BINDINGS_FILE || path.join(process.env.FD_DATA_DIR || "data", "erp-identities.json");
 
@@ -239,7 +350,8 @@ export function registerErpProxyRoutes(ctx) {
   app.use(
     ERP_PROXY_PREFIX,
     createErpProxy({
-      upstream,
+      // 两条互斥的路，代码里一眼能看出走哪条（design D2）。
+      ...(hasMap ? { upstreamFor: (tenant) => upstreamFor(tenant, upstreamMap, upstream) } : { upstream }),
       tenantId: env.ERP_TENANT_ID || "acme",
       bindings: loadIdentityBindings(bindingsPath),
       defaultCustomer: env.ERP_DEFAULT_CUSTOMER || "",
