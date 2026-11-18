@@ -79,6 +79,10 @@ if (!upstream) → 503
 
 **这一步不在本 change 的代码里**——它是部署动作。写在这里是为了让「代码做完了但还不能用」这件事有据可查。
 
+**接合点（↔ `erp-tenant-from-session` D5、`erp-tenant-schema-isolation` D2）**：三个 change 共用同一个字符串——`erp-tenant-from-session` 从会话算出它，本 change 用它选上游实例，`erp-tenant-schema-isolation` 用它派生 schema。`ERP_API_UPSTREAM_MAP` 的键、绑定表里的 `tenant` 字段、`X-ERP-Tenant` 头、`schema_for()` 的入参**必须是同一个 slug**（不带前缀）。
+
+这一致性不是靠人记：平台侧在本 change 里加了 `isValidTenantSlug`（与本 change 之前的 `resolveTenant` 一起用），形状不合白名单的值在平台侧就判 400 `invalid-tenant`，不会作为头飘到上游被内核以 `TENANT_DENIED`/`INVALID_ARGUMENT` 冒出来——那种错误码会把「配错了」伪装成「上游业务拒绝」，运维照着查数据永远查不出来。跨侧判据见 `scripts/check_erp_tenant_slug_contract.py`。
+
 ## Risks / Trade-offs
 
 | 风险 | 处置 |

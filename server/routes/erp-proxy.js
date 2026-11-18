@@ -21,6 +21,28 @@ import path from "node:path";
 
 export const ERP_PROXY_PREFIX = "/erp/supply-chain/v1";
 
+// 租户标识的白名单，**必须与内核侧 `fd_erp_ledger_mcp/tenancy.py` 逐字一致**：
+// `SLUG_PATTERN = ^[a-z0-9_]+$`、`MAX_SLUG_LEN = 32`、租户 0 的名字 `default`
+// 映射到 `public`。两侧不一致的最坏形态不是报错，而是同一个标识在两侧被判成
+// 不同租户（或一侧接受、另一侧拒绝），那才是隔离失效。
+//
+// 平台侧校验的目的是**把配置错误在本侧就判成配置错误**（400 invalid-tenant），
+// 而不是让它作为 x-erp-tenant 头飘到上游、由一个业务语义完全不同的
+// TENANT_DENIED / INVALID_ARGUMENT 冒出来。这不是内核白名单的替代品——
+// 内核仍然自己校验（纵深防御，哪一侧被改坏都不能单独放行）。
+export const TENANT_SLUG_PATTERN = /^[a-z0-9_]+$/;
+export const TENANT_MAX_LEN = 32;
+export const TENANT_DEFAULT = "default";
+
+/** 租户标识是否为本侧与内核侧共同接受的形状。`false` 时调用方必须拒绝。 */
+export function isValidTenantSlug(value) {
+  if (typeof value !== "string") return false;
+  const slug = value.trim();
+  if (!slug) return false;
+  if (slug === TENANT_DEFAULT) return true; // 租户 0：内核映射到 public
+  return slug.length <= TENANT_MAX_LEN && TENANT_SLUG_PATTERN.test(slug);
+}
+
 // 客户端可自带、服务端必须重算的身份头（全部小写，Node 的 headers 是小写键）
 const CLIENT_IDENTITY_HEADERS = [
   "x-erp-tenant",
@@ -245,6 +267,19 @@ export function createErpProxy(opts) {
         "该会话没有租户归属",
         "请让管理员把此邮箱绑到一个租户（ERP_IDENTITY_BINDINGS_FILE 的 tenant 字段），"
           + "或给部署设置 ERP_TENANT_ID 作为缺省。",
+      );
+    }
+    // 2a-bis) 租户标识的形状必须两侧一致（6.1）。不在这里判，就会把「配置写错」
+    //   伪装成上游的业务错误（TENANT_DENIED / INVALID_ARGUMENT），运维去查上游
+    //   数据却查不出原因。400 而不是 403：这不是「没权限」，是「这个值不合法」。
+    if (!isValidTenantSlug(injected["x-erp-tenant"])) {
+      return unifiedError(
+        res,
+        400,
+        "invalid-tenant",
+        "租户标识不合法",
+        `租户标识只允许小写字母、数字与下划线，长度 1-${TENANT_MAX_LEN}（或 ${TENANT_DEFAULT}）；`
+          + "中文与连字符会被内核侧拒绝，请在绑定表或 ERP_TENANT_ID 里改正。",
       );
     }
     for (const [name, value] of Object.entries(injected)) headers[name] = value;

@@ -99,6 +99,10 @@ resolveIdentityHeaders(user, { deploymentTenantId, bindings, defaultCustomer })
 
 契约就是**租户标识这个字符串在两处必须一致**。本 change 不约束它怎么生成（白名单在内核侧的 `schema_for`），只保证「从会话算出来的那个值」会出现在 `X-ERP-Tenant` 头里，并且一个会话永远是同一个值。
 
+**接合点的另一半在 `erp-tenant-upstream-routing`**：那个 change 让同一个标识再决定「请求发往哪个上游实例」。三者（会话→标识、标识→schema、标识→上游）共用的都是这同一个字符串，所以 `erp-tenant-schema-isolation` 的 D2 与 `erp-tenant-upstream-routing` 的 D5 都反向引用了本 change。
+
+判据不是靠人记：两侧各有一份取值清单（本仓 `scripts/erp-tenant-slug-cases.json`、内核仓 `tests/erp-tenant-slug-cases.json`），各自 CI 断言自己的实现与清单一致；「两份清单是否相同」由工作区脚本 `scripts/check_erp_tenant_slug_contract.py` 判（两个仓的 CI 互相看不见，只能在都可见的地方判）。
+
 **字面形式别搞混**（实测 `schema_for('tenant_a')` 返回的正是 `tenant_tenant_a`——双前缀）：
 
 | 概念 | 形式 | 例子 |

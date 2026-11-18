@@ -19,6 +19,7 @@ import {
   loadIdentityBindings,
   registerErpProxyRoutes,
   resolveIdentityHeaders,
+  isValidTenantSlug,
   parseUpstreamMap,
   resolveTenant,
   upstreamFor,
@@ -464,6 +465,79 @@ test("顺序：无租户归属（403）先于无上游（503）", async () => {
     const res = await fetch(`http://127.0.0.1:${server.address().port}${ERP_PROXY_PREFIX}/pagesets`);
     assert.equal(res.status, 403, "没有租户就谈不上该租户的上游");
     assert.equal((await res.json()).error.code, "tenant-unbound");
+  } finally {
+    server.close();
+  }
+});
+
+// ── 6.1 租户标识白名单：与内核侧共用同一份判据文件 ────────────────────────
+// 两侧各自读 contracts/erp-tenant-slug-cases.json，断言自己在同一组值上给出
+// 与 accept 相同的判定。任何一侧改了白名单而没改另一侧，这里就红。
+test("6.1 租户标识白名单逐值正确（契约清单在仓内）", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { fileURLToPath } = await import("node:url");
+  const { dirname, join } = await import("node:path");
+  const here = dirname(fileURLToPath(import.meta.url));
+  // 清单在本仓内：CI 只 checkout 本仓，读不到内核仓的文件。
+  // 与内核侧「同一组值」由工作区脚本 scripts/check_erp_tenant_slug_contract.py 核对。
+  const contractPath = join(here, "erp-tenant-slug-cases.json");
+  const { cases } = JSON.parse(readFileSync(contractPath, "utf8"));
+  assert.ok(cases.length > 0, "契约文件不能是空的（空集合会让本断言无条件通过）");
+  const wrong = [];
+  for (const c of cases) {
+    const got = isValidTenantSlug(c.value);
+    if (got !== c.accept) wrong.push(`${JSON.stringify(c.value)} 期望 ${c.accept} 实际 ${got}（${c.why}）`);
+  }
+  assert.deepEqual(wrong, [], "平台侧与内核侧对租户标识的判定不一致");
+});
+
+test("6.1 非法租户不进上游：400 invalid-tenant，且上游一次都没被调用", async () => {
+  let hit = false;
+  const app = express();
+  app.use((req, _res, next) => { req.user = { email: "a@x.com" }; next(); });
+  app.use(
+    ERP_PROXY_PREFIX,
+    createErpProxy({
+      upstream: "http://127.0.0.1:1/never",
+      tenantId: "acme",
+      bindings: { "a@x.com": { tenant: "百度" } },  // 中文：配置写错
+      defaultCustomer: "",
+      authEnabled: true,
+      fetchImpl: () => { hit = true; throw new Error("不该被调用"); },
+    }),
+  );
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((r) => server.once("listening", r));
+  try {
+    const res = await fetch(`http://127.0.0.1:${server.address().port}${ERP_PROXY_PREFIX}/pagesets`);
+    assert.equal(res.status, 400);
+    assert.equal((await res.json()).error.code, "invalid-tenant");
+    assert.equal(hit, false, "配置错误不能变成一次上游调用");
+  } finally {
+    server.close();
+  }
+});
+
+test("6.1 缺省值 default 是合法租户（内核映射到 public）", async () => {
+  const app = express();
+  app.use((req, _res, next) => { req.user = { email: "a@x.com" }; next(); });
+  app.use(
+    ERP_PROXY_PREFIX,
+    createErpProxy({
+      upstream: upstreamBase,
+      tenantId: "default",
+      bindings: {},
+      defaultCustomer: "",
+      authEnabled: true,
+    }),
+  );
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((r) => server.once("listening", r));
+  try {
+    const res = await fetch(`http://127.0.0.1:${server.address().port}${ERP_PROXY_PREFIX}/pagesets`);
+    assert.equal(res.status, 200);
+    const { seen } = await res.json();
+    assert.equal(seen.headers["x-erp-tenant"], "default");
   } finally {
     server.close();
   }

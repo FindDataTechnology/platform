@@ -25,6 +25,6 @@
 
 ## 5. 上线
 
-- [ ] 5.1 出片并上产（`fd-build-channel` 判路 → 快照 → 构建 → 等 relay 落地 ccr **实证 digest** → tag bump → ArgoCD → pod 内实证）。验证：pod Ready 后 ERP 接口返回预期。
-- [ ] 5.2 生产零变更验证：不设 `ERP_API_UPSTREAM_MAP`，断言 ERP 接口行为与上线前逐字节相同（同一请求同一响应）。**这一步必须在滚版后立刻做**——上一个 change 就是跳过了它才出事。
-- [ ] 5.3 上线说明：本 change 只让平台**有能力**按租户选上游；真正多租户还需要为每个租户竖一份 `fd-erp-vertical-api`（design D5）。MUST 写进 release note，MUST NOT 让人以为改完即支持多租户。
+- [x] 5.1 出片并上产（`fd-build-channel` 判路 → 快照 → 构建 → 等 relay 落地 ccr **实证 digest** → tag bump → ArgoCD → pod 内实证）。验证：pod Ready 后 ERP 接口返回预期。**已上产**：现网 `sha-92a2ae1`（src `e9cdd4aa6`，其中含本 change 的 `7647c1d53` 与 from-session 的 `5dd16d7d0`）。
+- [x] 5.2 生产零变更验证：不设 `ERP_API_UPSTREAM_MAP`，断言 ERP 接口行为与上线前逐字节相同（同一请求同一响应）。**这一步必须在滚版后立刻做**——上一个 change 就是跳过了它才出事。**已做（2026-11-18）**：先证前提——生产 Deployment env 里**没有** `ERP_API_UPSTREAM_MAP`（`kubectl get deploy platform -o jsonpath` 取 env 名，grep 计数 0），绑定表两个邮箱都无 `tenant` 字段。再证等价——`scripts/test-erp-proxy-zero-change.mjs` 把「旧的 `upstream` 字符串构造」与「新的 `upstreamFor` 构造（map 为空→回落）」放在同进程，同一请求跑四条臂（GET / GET+查询串 / POST+JSON 体 / 客户端伪造身份头），断言上游收到的 method/url/身份头/请求体**逐字段相同**、状态码相同、响应体（去回显）相同；另有一条直接比对新旧身份头解析结果 `deepEqual`。26 条全绿。
+- [x] 5.3 上线说明：本 change 只让平台**有能力**按租户选上游；真正多租户还需要为每个租户竖一份 `fd-erp-vertical-api`（design D5）。MUST 写进 release note，MUST NOT 让人以为改完即支持多租户。**已写**：`fd-erp/docs/erp-multitenancy-release-note.md`（release note 与运维手册共用一份），含「还没成立的多租户」三步部署动作与按错误码的排查指引。
