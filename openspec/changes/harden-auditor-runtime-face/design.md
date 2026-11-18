@@ -97,3 +97,13 @@ See `proposal.md` — Why. The mechanism facts the design builds on (all verifie
 **测试**：`scripts/test-auditor-runtime-face.mjs` 9/10 钉住不变量——两层必须拿到同一个面；pack 声明不得盖回 auditor 的工具层。这两条读的是合成函数而非 `server.js` 的调用字符串（后者易漂）。
 
 **同时修正**：搬 hunk 时丢了 `fleetIdentity`（回执归属靠它）。这是既有功能，不是本 change 引入的，但同一条调用，一并补回。
+
+### D6 后续（2026-11-18 第二片真机，两个追加缺陷）
+
+**缺陷 2 — 闭包不可见**。`composeMemberMcpPatch` 是**模块级**的 `ctx` 赋值（boot 之后），而 `computeAuditorFaces` 被定义在 `initDshAgent` 内部。两者看似相邻（同文件），实则不同作用域 —— `initDshAgent` 在 1173 行结束，`ctx.composeMemberMcpPatch` 在 1899 行。所以岗位回合路径**根本调不到**那个函数。改为模块级 `function` 声明。
+
+**缺陷 3 — 传自己的还是传全部**。修 D6 初版时传的是 `{ [personaPreset]: auditorFace }`（只有自己那条），且非审计官传 `undefined`。后果：**任何别的岗位**跑一回合都会把 boot 写进去的**全部** auditor 条抹掉，因为 `writeMcpPatch` 是整体重写 `byPreset`。正确语义是：每个岗位回合都传**完整的** `computeAuditorFaces()`。
+
+**验证顺序（这次学到的）**：真机判据要**分层看**——服务器层（`member-*/mcp.patch.yml` 的 serverName 数）与工具层（`tool-filter.json` 的 byPreset 条）是两条独立的写路径，一层对不代表另一层对。第一片只有服务器层对，工具层被抹；不看两层就会误判"已生效"。
+
+**形态测试**（`test-auditor-runtime-face.mjs` 11/12）：作用域缺陷调不到函数，只能读源码钉——`computeAuditorFaces` 必须模块级、每个 `writeMcpPatch` 调用点必须带 `auditorFaces`。
