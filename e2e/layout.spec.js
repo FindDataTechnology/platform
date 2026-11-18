@@ -59,7 +59,7 @@ let userCookie;
 // chat · 知识 · 构建 · 运行 · 自动化 · 接入). `tuning` and `channels` gained
 // doors; `channels` left Settings for the nav container.
 const ALL_NAV = [
-  "chat", "knowledge", "resources", "memory", "agents", "tuning",
+  "inbox", "chat", "knowledge", "resources", "memory", "agents", "tuning",
   "fleets", "machines", "fleet", "tasks", "apps", "channels", "zhiyu",
 ];
 const BROWSER_NAV = ALL_NAV.filter((slug) => slug !== "fleet");

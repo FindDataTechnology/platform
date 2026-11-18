@@ -56,6 +56,7 @@
     }
   },
   "nav": {
+    "inbox": "Inbox",
     "chat": "Chat",
     "family": {
       "knowledge": "Knowledge",
@@ -1395,6 +1396,8 @@
       "pastedSource": "Source: a pasted key",
       "laneCell": "The model lane bills your own 词元 quota; disconnecting falls back to the deployment key.",
       "laneShared": "This deployment runs single-process: the account only serves the operations tools; the model lane keeps the deployment key.",
+
+      "laneSingleTenant": "This deployment is a dedicated single-tenant instance: the model lane bills your own 词元 quota. There is no platform key to fall back to — if 词元 is unreachable, chat is unavailable and says so.",
       "balance": "Balance",
       "keyQuota": "Key quota",
       "quotaUnlimited": "Key quota unlimited",
@@ -4375,15 +4378,16 @@
     "subtitle": "Repeatable paths the agent proposed after turns — gated by an anonymous A/B eval; only your acceptance makes one live. A failed eval is not a pass.",
     "evidence": "Evidence: {{source}} (solved: {{solved}})",
     "verdict": "Blind rank: {{best}} won",
-    "evaluate": "Run eval",
+    "evaluate": "Re-run evaluation",
     "promote": "Accept & enable",
     "reject": "Reject",
     "status": {
-      "candidate": "pending eval",
+      "candidate": "Queued for evaluation",
       "evaluated": "evaluated, awaiting you",
       "promoted": "live",
       "rejected": "rejected"
-    }
+    },
+    "unevaluatedHint": "Not evaluated: accepting is unavailable (a missing verdict is never a pass)"
   },
   "agents": {
     "tab": {
@@ -4901,7 +4905,7 @@
     "current": "Current persona",
     "amended": "Amended persona",
     "evidence": "Evidence",
-    "evaluate": "Evaluate",
+    "evaluate": "Re-run evaluation",
     "promote": "Accept",
     "promoteFork": "Accept as fork",
     "target": {
@@ -4909,10 +4913,59 @@
       "pack": "pack-owned"
     },
     "status": {
-      "candidate": "pending",
+      "candidate": "Queued for evaluation",
       "evaluated": "passed gate",
       "promoted": "live",
       "rejected": "rejected"
+    },
+    "unevaluatedHint": "Not evaluated: accepting is unavailable (a missing verdict is never a pass)"
+  },
+  "inbox": {
+    "badge": "{{count}} waiting",
+    "title": "Inbox",
+    "subtitle": "Everything waiting on you, in one place. Each row states what approving it does before offering the action.",
+    "refresh": "Refresh",
+    "segment": {
+      "waiting": "Waiting",
+      "inflight": "In flight"
+    },
+    "severity": {
+      "low": "Low",
+      "normal": "Normal",
+      "high": "High"
+    },
+    "type": {
+      "decision": "Decision",
+      "config-change": "Config change",
+      "carrier-change": "Carrier change",
+      "iteration-chain": "Cast chain",
+      "input-request": "Form",
+      "skill-candidate": "Skill candidate",
+      "persona-candidate": "Persona revision",
+      "team-approval": "Team call"
+    },
+    "eval": {
+      "passed": "Evaluated · passed",
+      "failed": "Evaluated · not passed",
+      "unevaluated": "Not evaluated (never counts as passed)"
+    },
+    "rerunEval": "Re-run evaluation",
+    "evidence": "Evidence (change summary / diff / card)",
+    "laneError": "{{lane}} could not be read: {{message}}",
+    "loadError": "Could not load: {{message}}",
+    "empty": {
+      "waiting": "Nothing is waiting on you",
+      "inflight": "Nothing ruled-but-unclosed",
+      "hint": "This is a read-only aggregation. Items are shown here; acting still goes through each lane's own endpoint."
+    },
+    "batch": {
+      "selected": "{{count}} selected",
+      "approve": "Approve each",
+      "reject": "Reject each"
+    },
+    "receipt": {
+      "ok": "{{ref}} ✓ done",
+      "failed": "{{ref}} ✗ {{error}}"
     }
   }
 }

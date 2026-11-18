@@ -56,6 +56,7 @@
     }
   },
   "nav": {
+    "inbox": "受信箱",
     "chat": "チャット",
     "family": {
       "knowledge": "ナレッジ",
@@ -1233,7 +1234,7 @@
       "glossary": {
         "title": "ブランド早見表（クリックで展開）",
         "ciyuan": {
-          "name": "萬星・詞元",
+          "name": "萬星・词元",
           "desc": "AI 能力ゲートウェイ——モデル・検索・音声をレーンごとに提供し、従量課金；アカウントを連携すると自分の枠で課金されます。"
         },
         "facet": {
@@ -1382,6 +1383,8 @@
       "pastedSource": "由来：手動で貼り付けたキー",
       "laneCell": "モデルレーンはあなたの词元の枠で課金されます。解除するとデプロイのキーに戻ります。",
       "laneShared": "このデプロイは単一プロセス構成です：アカウントは運用ツールにのみ使われ、モデルレーンはデプロイのキーのままです。",
+
+      "laneSingleTenant": "このデプロイは専用の単一テナントインスタンスです。モデルレーンはあなた自身の词元の枠で課金されます。フォールバックするプラットフォームのキーはありません — 词元に到達できない場合、チャットは利用不可となり、その旨を表示します。",
       "balance": "残高",
       "keyQuota": "キーの上限",
       "quotaUnlimited": "キーの上限なし",
@@ -4375,7 +4378,7 @@
     "subtitle": "ターン後にエージェントが提案した再利用可能な手順——匿名 A/B 評価のゲート付き。あなたの承認で初めて有効になります。評価失敗は合格ではありません。",
     "evidence": "根拠：{{source}}（解決：{{solved}}）",
     "verdict": "ブラインド：{{best}} が勝ち",
-    "evaluate": "評価を実行",
+    "evaluate": "評価を再実行",
     "promote": "承認して有効化",
     "reject": "却下",
     "status": {
@@ -4383,7 +4386,8 @@
       "evaluated": "評価済み・確認待ち",
       "promoted": "有効",
       "rejected": "却下"
-    }
+    },
+    "unevaluatedHint": "未評価：受け入れはできません（評価できていない＝合格ではありません）"
   },
   "agents": {
     "tab": {
@@ -4901,7 +4905,7 @@
     "current": "Current persona",
     "amended": "Amended persona",
     "evidence": "Evidence",
-    "evaluate": "Evaluate",
+    "evaluate": "評価を再実行",
     "promote": "Accept",
     "promoteFork": "Accept as fork",
     "target": {
@@ -4909,10 +4913,59 @@
       "pack": "pack-owned"
     },
     "status": {
-      "candidate": "pending",
+      "candidate": "評価待ち",
       "evaluated": "passed gate",
       "promoted": "live",
       "rejected": "rejected"
+    },
+    "unevaluatedHint": "未評価：受け入れはできません（評価できていない＝合格ではありません）"
+  },
+  "inbox": {
+    "badge": "{{count}} 件待ち",
+    "title": "受信箱",
+    "subtitle": "あなたの判断を待つ項目を一か所に。各行は「承認すると何が起きるか」を先に示してから操作を出します。",
+    "refresh": "更新",
+    "segment": {
+      "waiting": "待ち",
+      "inflight": "進行中"
+    },
+    "severity": {
+      "low": "低",
+      "normal": "通常",
+      "high": "高"
+    },
+    "type": {
+      "decision": "裁定",
+      "config-change": "設定変更",
+      "carrier-change": "実行基盤の変更",
+      "iteration-chain": "ビルド連鎖",
+      "input-request": "入力待ち",
+      "skill-candidate": "スキル候補",
+      "persona-candidate": "ペルソナ改訂",
+      "team-approval": "チーム呼び出し"
+    },
+    "eval": {
+      "passed": "評価済み・合格",
+      "failed": "評価済み・不合格",
+      "unevaluated": "未評価（合格扱いしません）"
+    },
+    "rerunEval": "評価を再実行",
+    "evidence": "根拠（変更概要 / diff / カード）",
+    "laneError": "{{lane}} を読めませんでした：{{message}}",
+    "loadError": "読み込み失敗：{{message}}",
+    "empty": {
+      "waiting": "対応待ちの項目はありません",
+      "inflight": "裁定済みで未完了の項目はありません",
+      "hint": "ここは読み取り専用の集約面です。実行は各レーンの既存エンドポイント経由です。"
+    },
+    "batch": {
+      "selected": "{{count}} 件選択",
+      "approve": "個別に承認",
+      "reject": "個別に却下"
+    },
+    "receipt": {
+      "ok": "{{ref}} ✓ 完了",
+      "failed": "{{ref}} ✗ {{error}}"
     }
   }
 }

@@ -56,6 +56,7 @@
     }
   },
   "nav": {
+    "inbox": "Bandeja",
     "chat": "Chat",
     "family": {
       "knowledge": "Conocimiento",
@@ -1382,6 +1383,8 @@
       "pastedSource": "Origen: clave pegada manualmente",
       "laneCell": "El carril de modelos se factura a tu cuota de 词元; al desconectar vuelve a la clave del despliegue.",
       "laneShared": "Este despliegue es de proceso único: la cuenta solo sirve a las herramientas de operación; el carril de modelos mantiene la clave del despliegue.",
+
+      "laneSingleTenant": "Este despliegue es una instancia dedicada de un solo inquilino: el carril de modelos factura a tu propia cuota de 词元. No hay clave de plataforma a la que recurrir: si 词元 no está disponible, el chat no está disponible y lo indica.",
       "balance": "Saldo",
       "keyQuota": "Cuota de la clave",
       "quotaUnlimited": "Cuota de la clave ilimitada",
@@ -4375,15 +4378,16 @@
     "subtitle": "Rutas reutilizables propuestas tras turnos — con puerta A/B anónima; solo tu aceptación las activa. Una evaluación fallida no es un pase.",
     "evidence": "Evidencia: {{source}} (resolvió: {{solved}})",
     "verdict": "Ciego: ganó {{best}}",
-    "evaluate": "Ejecutar evaluación",
+    "evaluate": "Reevaluar",
     "promote": "Aceptar y activar",
     "reject": "Rechazar",
     "status": {
-      "candidate": "pendiente",
+      "candidate": "En cola de evaluación",
       "evaluated": "evaluada, espera",
       "promoted": "activa",
       "rejected": "rechazada"
-    }
+    },
+    "unevaluatedHint": "Sin evaluar: aceptar no está disponible (no evaluado nunca es aprobado)"
   },
   "agents": {
     "tab": {
@@ -4901,7 +4905,7 @@
     "current": "Current persona",
     "amended": "Amended persona",
     "evidence": "Evidence",
-    "evaluate": "Evaluate",
+    "evaluate": "Reevaluar",
     "promote": "Accept",
     "promoteFork": "Accept as fork",
     "target": {
@@ -4909,10 +4913,59 @@
       "pack": "pack-owned"
     },
     "status": {
-      "candidate": "pending",
+      "candidate": "En cola de evaluación",
       "evaluated": "passed gate",
       "promoted": "live",
       "rejected": "rejected"
+    },
+    "unevaluatedHint": "Sin evaluar: aceptar no está disponible (no evaluado nunca es aprobado)"
+  },
+  "inbox": {
+    "badge": "{{count}} pendientes",
+    "title": "Bandeja",
+    "subtitle": "Todo lo que espera por ti, en un solo lugar. Cada fila dice qué hará aprobarla antes de ofrecer la acción.",
+    "refresh": "Actualizar",
+    "segment": {
+      "waiting": "Pendientes",
+      "inflight": "En curso"
+    },
+    "severity": {
+      "low": "Baja",
+      "normal": "Normal",
+      "high": "Alta"
+    },
+    "type": {
+      "decision": "Decisión",
+      "config-change": "Cambio de config.",
+      "carrier-change": "Cambio de ejecución",
+      "iteration-chain": "Cadena de versión",
+      "input-request": "Formulario",
+      "skill-candidate": "Candidato de skill",
+      "persona-candidate": "Revisión de persona",
+      "team-approval": "Llamada de equipo"
+    },
+    "eval": {
+      "passed": "Evaluado · aprobado",
+      "failed": "Evaluado · no aprobado",
+      "unevaluated": "Sin evaluar (nunca cuenta como aprobado)"
+    },
+    "rerunEval": "Reevaluar",
+    "evidence": "Evidencia (resumen / diff / tarjeta)",
+    "laneError": "No se pudo leer {{lane}}: {{message}}",
+    "loadError": "Error al cargar: {{message}}",
+    "empty": {
+      "waiting": "Nada espera por ti",
+      "inflight": "Nada decidido sin cerrar",
+      "hint": "Esta superficie es solo de lectura; actuar sigue pasando por el endpoint de cada carril."
+    },
+    "batch": {
+      "selected": "{{count}} seleccionados",
+      "approve": "Aprobar cada uno",
+      "reject": "Rechazar cada uno"
+    },
+    "receipt": {
+      "ok": "{{ref}} ✓ hecho",
+      "failed": "{{ref}} ✗ {{error}}"
     }
   }
 }

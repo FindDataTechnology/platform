@@ -56,6 +56,7 @@
     }
   },
   "nav": {
+    "inbox": "待办",
     "chat": "对话",
     "family": {
       "knowledge": "知识",
@@ -1382,6 +1383,8 @@
       "pastedSource": "来源：手动粘贴的调用键",
       "laneCell": "模型车道按你的词元额度计费；断开后回到部署密钥。",
       "laneShared": "本部署为单进程形态：账号仅用于运维工具，模型车道仍走部署密钥。",
+
+      "laneSingleTenant": "本部署为专属单租户实例：模型车道按你自己的词元额度计费。没有可回落的平台密钥——词元不可达时对话不可用，并如实说明原因。",
       "balance": "余额",
       "keyQuota": "调用键额度",
       "quotaUnlimited": "调用键额度不限",
@@ -4375,15 +4378,16 @@
     "subtitle": "智能体在回合后提议的可复用路径——先过 A/B 评测门（匿名盲评），你接受才生效。评测没跑成不算过。",
     "evidence": "依据：{{source}}（解决：{{solved}}）",
     "verdict": "盲评：{{best}} 胜",
-    "evaluate": "跑评测",
+    "evaluate": "重跑评测",
     "promote": "接受并生效",
     "reject": "驳回",
     "status": {
-      "candidate": "待评测",
+      "candidate": "评测排队中",
       "evaluated": "评测通过待确认",
       "promoted": "已生效",
       "rejected": "已驳回"
-    }
+    },
+    "unevaluatedHint": "未评测：接受入口不可用（评测没跑成 ≠ 通过）"
   },
   "agents": {
     "tab": {
@@ -4901,7 +4905,7 @@
     "current": "现行 persona",
     "amended": "修订后 persona",
     "evidence": "依据",
-    "evaluate": "跑评测",
+    "evaluate": "重跑评测",
     "promote": "采纳",
     "promoteFork": "采纳并 fork",
     "target": {
@@ -4909,10 +4913,59 @@
       "pack": "pack 自带"
     },
     "status": {
-      "candidate": "待评测",
+      "candidate": "评测排队中",
       "evaluated": "已过门",
       "promoted": "已生效",
       "rejected": "已驳回"
+    },
+    "unevaluatedHint": "未评测：接受入口不可用（评测没跑成 ≠ 通过）"
+  },
+  "inbox": {
+    "badge": "等你 {{count}} 件",
+    "title": "待办",
+    "subtitle": "所有等你处置的事项收在一处：每条都先说明「批准后会发生什么」，再给动作。",
+    "refresh": "刷新",
+    "segment": {
+      "waiting": "等你",
+      "inflight": "在途"
+    },
+    "severity": {
+      "low": "提示",
+      "normal": "常规",
+      "high": "高危"
+    },
+    "type": {
+      "decision": "拍板",
+      "config-change": "配置改动",
+      "carrier-change": "承载变更",
+      "iteration-chain": "铸版链",
+      "input-request": "待填表",
+      "skill-candidate": "技能候选",
+      "persona-candidate": "人格修订",
+      "team-approval": "团队调用"
+    },
+    "eval": {
+      "passed": "已评测 · 通过",
+      "failed": "已评测 · 未通过",
+      "unevaluated": "未评测（不视为通过）"
+    },
+    "rerunEval": "重跑评测",
+    "evidence": "证据（改动摘要 / diff / 卡片）",
+    "laneError": "{{lane}} 读取失败：{{message}}",
+    "loadError": "读取失败：{{message}}",
+    "empty": {
+      "waiting": "现在没有等你处置的事项",
+      "inflight": "没有已裁定但未闭环的事项",
+      "hint": "这里是各条车道的聚合读面：事项只在这里呈现，处置仍走各自车道。"
+    },
+    "batch": {
+      "selected": "已选 {{count}} 条",
+      "approve": "逐条批准",
+      "reject": "逐条驳回"
+    },
+    "receipt": {
+      "ok": "{{ref}} ✓ 已处置",
+      "failed": "{{ref}} ✗ {{error}}"
     }
   }
 }

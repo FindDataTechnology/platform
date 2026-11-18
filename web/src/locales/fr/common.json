@@ -56,6 +56,7 @@
     }
   },
   "nav": {
+    "inbox": "Boîte",
     "chat": "Discussion",
     "family": {
       "knowledge": "Connaissances",
@@ -1382,6 +1383,8 @@
       "pastedSource": "Source : clé collée manuellement",
       "laneCell": "La voie modèles est facturée sur votre quota 词元 ; la déconnexion revient à la clé du déploiement.",
       "laneShared": "Ce déploiement est mono-processus : le compte ne sert qu'aux outils d'exploitation ; la voie modèles garde la clé du déploiement.",
+
+      "laneSingleTenant": "Ce déploiement est une instance dédiée mono-locataire : la voie modèles est facturée sur votre propre quota 词元. Il n'y a pas de clé de plateforme de repli — si 词元 est injoignable, le chat est indisponible et le dit.",
       "balance": "Solde",
       "keyQuota": "Quota de la clé",
       "quotaUnlimited": "Quota de la clé illimité",
@@ -4375,15 +4378,16 @@
     "subtitle": "Des chemins réutilisables proposés après les tours — porte A/B anonyme ; seule votre acceptation les active. Un échec d'éval n'est pas un passage.",
     "evidence": "Preuve : {{source}} (résolu : {{solved}})",
     "verdict": "Aveugle : {{best}} gagne",
-    "evaluate": "Lancer l'éval",
+    "evaluate": "Relancer l'évaluation",
     "promote": "Accepter & activer",
     "reject": "Rejeter",
     "status": {
-      "candidate": "en attente",
+      "candidate": "En attente d'évaluation",
       "evaluated": "évaluée, à confirmer",
       "promoted": "active",
       "rejected": "rejetée"
-    }
+    },
+    "unevaluatedHint": "Non évalué : l'acceptation est indisponible (non évalué n'est jamais réussi)"
   },
   "agents": {
     "tab": {
@@ -4901,7 +4905,7 @@
     "current": "Current persona",
     "amended": "Amended persona",
     "evidence": "Evidence",
-    "evaluate": "Evaluate",
+    "evaluate": "Relancer l'évaluation",
     "promote": "Accept",
     "promoteFork": "Accept as fork",
     "target": {
@@ -4909,10 +4913,59 @@
       "pack": "pack-owned"
     },
     "status": {
-      "candidate": "pending",
+      "candidate": "En attente d'évaluation",
       "evaluated": "passed gate",
       "promoted": "live",
       "rejected": "rejected"
+    },
+    "unevaluatedHint": "Non évalué : l'acceptation est indisponible (non évalué n'est jamais réussi)"
+  },
+  "inbox": {
+    "badge": "{{count}} en attente",
+    "title": "Boîte",
+    "subtitle": "Tout ce qui vous attend, au même endroit. Chaque ligne indique l'effet d'une approbation avant de proposer l'action.",
+    "refresh": "Actualiser",
+    "segment": {
+      "waiting": "En attente",
+      "inflight": "En cours"
+    },
+    "severity": {
+      "low": "Faible",
+      "normal": "Normale",
+      "high": "Élevée"
+    },
+    "type": {
+      "decision": "Décision",
+      "config-change": "Changement de config.",
+      "carrier-change": "Changement d'exécution",
+      "iteration-chain": "Chaîne de version",
+      "input-request": "Formulaire",
+      "skill-candidate": "Candidat de compétence",
+      "persona-candidate": "Révision de persona",
+      "team-approval": "Appel d'équipe"
+    },
+    "eval": {
+      "passed": "Évalué · réussi",
+      "failed": "Évalué · non réussi",
+      "unevaluated": "Non évalué (jamais considéré comme réussi)"
+    },
+    "rerunEval": "Relancer l'évaluation",
+    "evidence": "Preuves (résumé / diff / carte)",
+    "laneError": "Lecture impossible de {{lane}} : {{message}}",
+    "loadError": "Échec du chargement : {{message}}",
+    "empty": {
+      "waiting": "Rien ne vous attend",
+      "inflight": "Rien de décidé mais non clos",
+      "hint": "Cette surface est en lecture seule ; agir passe toujours par le point d'entrée du couloir concerné."
+    },
+    "batch": {
+      "selected": "{{count}} sélectionnés",
+      "approve": "Approuver chacun",
+      "reject": "Rejeter chacun"
+    },
+    "receipt": {
+      "ok": "{{ref}} ✓ traité",
+      "failed": "{{ref}} ✗ {{error}}"
     }
   }
 }

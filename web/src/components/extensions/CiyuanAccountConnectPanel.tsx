@@ -146,10 +146,15 @@ export function CiyuanAccountConnectPanel({ compact = false, className = "" }: C
             </div>
           )}
           {conn.source === "pasted-key" && <div>{t("settings.ciyuanAccount.pastedSource", "来源：手动粘贴的调用键")}</div>}
-          <div data-testid="ciyuan-account-lane-note">
+          <div data-testid="ciyuan-account-lane-note" data-lane-form={conn.modelLaneForm ?? "shared"}>
+            {/* 三态，不是二态：cell 与 single-tenant 都能让模型走自己的额度，差别在
+                断了之后 —— cell 回落部署 key，single-tenant 没有可回落的（那正是它
+                被买的意义）。shared 是「绑了也不影响计费」的诚实说明。 */}
             {conn.modelLaneForm === "cell"
               ? t("settings.ciyuanAccount.laneCell", "模型车道按你的词元额度计费；断开后回到部署密钥。")
-              : t("settings.ciyuanAccount.laneShared", "本部署为单进程形态：账号仅用于运维工具，模型车道仍走部署密钥。")}
+              : conn.modelLaneForm === "single-tenant"
+                ? t("settings.ciyuanAccount.laneSingleTenant", "本部署为专属单租户实例：模型车道按你自己的词元额度计费。没有可回落的平台密钥——词元不可达时对话不可用，并如实说明原因。")
+                : t("settings.ciyuanAccount.laneShared", "本部署为单进程形态：账号仅用于运维工具，模型车道仍走部署密钥。")}
           </div>
           {ent && (
             <div className="mt-1 flex flex-col gap-0.5" data-testid="ciyuan-account-entitlement" data-unavailable={ent.unavailableReason ?? "none"}>

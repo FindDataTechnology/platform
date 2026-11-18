@@ -368,7 +368,10 @@ export interface CiyuanAccountConnection {
   ciyuanEmailMasked: string | null;
   // "cell" = hosted per-user cell, the bound key drives the model lane;
   // "shared" = single-process store, the account only serves the ops MCP.
-  modelLaneForm: "cell" | "shared";
+  // 三值（single-tenant-model-lane）：判据是部署归属而非宿主形态。
+  // cell 与 single-tenant 都让模型走客户自己的额度，差别在断了之后：
+  // cell 回落部署 key，single-tenant 没有可回落的。
+  modelLaneForm: "cell" | "single-tenant" | "shared";
   probe?: { reachable: boolean; detail: string };
   // 额度与车道的软读（只有 GET /connection 带；connect/test 的响应没有）。
   // 缺数据时字段为 null 而不是 0 —— 面板据此渲染「无数据」，不许把读不到读成零。
