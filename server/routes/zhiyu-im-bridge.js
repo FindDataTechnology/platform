@@ -9,6 +9,8 @@
 import express from "express";
 import { GATEWAY_SECRET_HEADER } from "../auth.js";
 import { reload as reloadBot } from "../bots.js";
+import { outboundCapabilityOfBot } from "../bots/adapter.js";
+import { hasLiveResponseWindow } from "../bots/wecom-bot.js";
 import { fetchWithTimeout } from "../../lib/fetch-with-timeout.js";
 
 export function registerZhiyuImBridgeRoutes(ctx) {
@@ -38,6 +40,36 @@ export function registerZhiyuImBridgeRoutes(ctx) {
   // cannot be reached we do not know, and reporting "失效" there would prompt an
   // operator to unbind a bot that is working fine. A false invalidation is
   // worse than an honest unknown.
+  //
+  // `outbound` answers a DIFFERENT question (make-im-lane-outbound-capable):
+  // can this leg deliver at all, right now? 2026-11-18 production had a bound
+  // room, a live room, and 19 undelivered answers — "bound and alive" never
+  // implied "can deliver", and the panel never said so.
+  const outboundStateFor = (bot) => {
+    const cap = outboundCapabilityOfBot(bot);
+    let canSendNow = cap.mode === "url-keyed" || cap.mode === "proactive-ip-gated";
+    let detail = null;
+    if (cap.mode === "passive-window") {
+      // Ask the SAME window table the sender consults — a second opinion here
+      // would drift from what sendText actually does.
+      const chats = (() => {
+        try {
+          return ctx.db.listBotChats().filter((c) => c.botId === bot.id && c.chatKey);
+        } catch {
+          return [];
+        }
+      })();
+      canSendNow = chats.some((c) => hasLiveResponseWindow(String(c.chatKey)));
+      detail = canSendNow ? "reply-window-open" : "reply-window-closed";
+    } else if (cap.mode === "proactive-ip-gated") {
+      detail = "egress-must-be-allowlisted";
+    } else if (cap.mode === "none") {
+      canSendNow = false;
+      detail = "no-outbound-path";
+    }
+    return { mode: cap.mode, inbound: cap.inbound, canSendNow, detail };
+  };
+
   app.get("/api/zhiyu-im-bridge/bots/:botId/room", async (req, res) => {
     const email = emailOf(req);
     if (!email) return res.status(401).json({ error: "sign-in required" });
@@ -57,7 +89,14 @@ export function registerZhiyuImBridgeRoutes(ctx) {
         roomLive = "unknown";
       }
     }
-    res.json({ botId: bot.id, name: bot.name, zhiRoomId, enabled: bot.enabled, roomLive });
+    res.json({
+      botId: bot.id,
+      name: bot.name,
+      zhiRoomId,
+      enabled: bot.enabled,
+      roomLive,
+      outbound: outboundStateFor(bot),
+    });
   });
 
   app.put("/api/zhiyu-im-bridge/bots/:botId/room", express.json({ limit: "8kb" }), async (req, res) => {
@@ -66,6 +105,36 @@ export function registerZhiyuImBridgeRoutes(ctx) {
     const bot = botKnown(req.params.botId);
     if (!bot) return res.status(404).json({ error: "not found" });
     const roomId = String(req.body?.zhiRoomId ?? "").trim();
+    const accountId = String(req.body?.zhiAccountId ?? "").trim();
+    // Two bindings, one meaning (add-zhiyu-team-account). Sending both is a
+    // client error, not "last one wins": silently picking one would leave the
+    // operator believing the other took effect.
+    if (roomId && accountId) {
+      return res.status(400).json({ error: "bind either a room or a team account, not both" });
+    }
+    if (accountId) {
+      if (!/^fd_[0-9a-f]+$/.test(accountId) || accountId.length > 64) {
+        return res.status(400).json({ error: "zhiAccountId must look like a team account id" });
+      }
+      try {
+        // Ownership + liveness are proven at the gateway (the account table
+        // lives there, and so does the actor check).
+        const r = await fetchWithTimeout(`${gatewayBase()}/api/zhiyu/im-bridge/team-accounts/${encodeURIComponent(accountId)}`, {
+          headers: machineHeaders(email),
+        });
+        if (!r.ok) return res.status(r.status === 404 || r.status === 401 ? 404 : 502).json({ error: "team account unavailable" });
+        const account = await r.json();
+        // Binding an account CLEARS any room binding — they are mutually
+        // exclusive in the row, and a leftover room id would make the inbound
+        // hook take the wrong branch.
+        const updated = ctx.db.updateBot(bot.id, { zhiAccountId: accountId, zhiRoomId: null });
+        if (updated) reloadBot(updated);
+        console.log(`[zhiyu-im-bridge] bot "${bot.name}" bound to team account ${accountId} by ${email}`);
+        return res.json({ botId: bot.id, zhiAccountId: accountId, zhiRoomId: null, account });
+      } catch (err) {
+        return res.status(502).json({ error: `gateway unreachable: ${err.message}` });
+      }
+    }
     if (!roomId || roomId.length > 64 || !/^zy_[0-9a-f]+$/.test(roomId)) {
       return res.status(400).json({ error: "zhiRoomId must look like a room id" });
     }
@@ -76,13 +145,15 @@ export function registerZhiyuImBridgeRoutes(ctx) {
       const r = await fetchWithTimeout(`${gatewayBase()}/api/zhiyu/im-bridge/rooms/${encodeURIComponent(roomId)}`, { headers: machineHeaders(email) });
       if (!r.ok) return res.status(r.status === 404 || r.status === 401 ? 404 : 502).json({ error: "room unavailable" });
       const room = await r.json();
-      const updated = ctx.db.updateBot(bot.id, { zhiRoomId: roomId });
+      // Binding a room clears any account binding (mutual exclusivity, same
+      // reason in reverse).
+      const updated = ctx.db.updateBot(bot.id, { zhiRoomId: roomId, zhiAccountId: null });
       // The inbound hook reads the binding off the RUNNING bot entry, not the
       // row: without the reload a fresh binding would only take effect at the
       // next boot (the runtime entry is built there).
       if (updated) reloadBot(updated);
       console.log(`[zhiyu-im-bridge] bot "${bot.name}" bound to room ${roomId} by ${email}`);
-      res.json({ botId: bot.id, zhiRoomId: roomId, room });
+      res.json({ botId: bot.id, zhiRoomId: roomId, zhiAccountId: null, room });
     } catch (err) {
       return res.status(502).json({ error: `gateway unreachable: ${err.message}` });
     }
@@ -93,7 +164,7 @@ export function registerZhiyuImBridgeRoutes(ctx) {
     if (!email) return res.status(401).json({ error: "sign-in required" });
     const bot = botKnown(req.params.botId);
     if (!bot) return res.status(404).json({ error: "not found" });
-    const updated = ctx.db.updateBot(bot.id, { zhiRoomId: null });
+    const updated = ctx.db.updateBot(bot.id, { zhiRoomId: null, zhiAccountId: null });
     if (updated) reloadBot(updated);
     console.log(`[zhiyu-im-bridge] bot "${bot.name}" unbound by ${email}`);
     res.json({ ok: true });

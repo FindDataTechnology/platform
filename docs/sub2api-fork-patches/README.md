@@ -110,6 +110,22 @@ v1 全落地+故障口径统一**+**§5.2 车道入口页**（rerank 3.1 / audio
 - 窗延迟 8 天（上游 10-28 → 合流 11-05）尚未定性：是「当月窗触发晚」还是「合流工作量大」，
   下窗需要用同一口径再测一次才能判分，暂不据此改口径。
 
+**2026-11-18 新增（v0.2.23 合流 + 仓库开源时发现）**：
+
+- **上游单测存在自带红灯**（非 fork 引入）。上游 `f1013f177`（SSE errors after keepalive）
+  与 `7f2876def`（GPT Image 2.6 原生链路）改了生产行为但未同步测试期望，涉及 6 个测试：
+  `TestOpenAIMessages*`×4、`TestOpenAINativeAnthropicEndpointDiagnostics`、
+  `TestNativeImagesRoutesDelayedResponse`。根因是**上游 CI 从未真正执行单测**——
+  `gh run list --repo Wei-Shaw/sub2api` 全部 `action_required`，只有 release 构建在跑。
+  判别证据：`git diff v0.2.23..HEAD` 在这些路径零改动。处置（用户裁决）：不修等上游，
+  清单与判别三步法见 fork 仓 `docs/KNOWN-UPSTREAM-FAILURES.md`。
+- **fork 的凭据加密与上游新增集成测试不兼容**（已修）：上游测试假设 `accounts.credentials` /
+  `api_keys.key` 明文列存在，而迁移 251 已 drop。私有仓从未跑过 `make test-integration`，
+  开公开仓跑 CI 才暴露。**月度窗任务清单应加一条 `go vet -tags=integration ./...`**。
+- **CI 偏离上游一行**：`backend-ci.yml` 的 `shell` job 从 `macos-15` 改为 `ubuntu-latest`。
+  公开仓 macOS runner 并发槽位极少且 10 倍计费，占着它让整条 CI 排队 5–15 分钟（实测三轮）；
+  该 job 只做 `/bin/bash -n` + bash 测试套，核实无 macOS 专有命令。合流时保留 fork 这一行。
+
 ## 四、CI / 出片挂账
 
 - **org GHA 账单阻断（持续）**：FDT 私有仓 Actions 不可用（2026-10-14 复验：私有额度
