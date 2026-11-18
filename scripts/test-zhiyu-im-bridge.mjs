@@ -379,6 +379,40 @@ test("5.x-b delivery-failed: the gateway lands a shared system event; cell POSTs
   assert.equal(ev.meta.platform, "wechat-oa");
   assert.equal(ev.meta.seq, 7);
   assert.ok(String(ev.meta.reason).includes("40003"));
+
+  // The row's CONTENT is what a member/visitor reads: an actionable sentence,
+  // never the raw provider error (which carries egress IPs and vendor codes).
+  assert.ok(String(ev.content).trim().length > 0, "the row carries its own human sentence");
+  assert.ok(String(ev.content).includes("IM"), "the sentence names where the answer was going");
+  assert.ok(!/\b\d{1,3}(\.\d{1,3}){3}\b/.test(String(ev.content)), "no internal address in the readable text");
+  assert.ok(!String(ev.content).includes("40003"), "no raw vendor code in the readable text");
+
+  // Same cause + same chat within the dedupe window ⇒ acknowledged, not repeated.
+  const again = await fetch(`${base}/api/zhiyu/im-bridge/rooms/${roomId}/delivery-failed`, {
+    method: "POST",
+    headers: { "x-cloud-gateway-secret": SECRET, "x-actor-email": "alice@x", "Content-Type": "application/json" },
+    body: JSON.stringify({ platform: "wechat-oa", chatKey: "wxid_1", seq: 8, reason: "40003 invalid openid" }),
+  });
+  assert.equal(again.status, 200);
+  assert.equal((await again.json()).deduped, true, "a repeat of the same cause is deduped");
+  assert.equal(
+    zhiyu.store.messagesAfter(roomId, 0, { viewerMemberId: null }).filter((m) => m.meta?.event === "im_delivery_failed").length,
+    1,
+    "exactly one row for the same cause",
+  );
+
+  // A DIFFERENT cause is a different fact and must surface immediately.
+  const other = await fetch(`${base}/api/zhiyu/im-bridge/rooms/${roomId}/delivery-failed`, {
+    method: "POST",
+    headers: { "x-cloud-gateway-secret": SECRET, "x-actor-email": "alice@x", "Content-Type": "application/json" },
+    body: JSON.stringify({ platform: "wechat-oa", chatKey: "wxid_1", seq: 9, reason: "45009 api freq out of limit" }),
+  });
+  assert.equal(other.status, 200);
+  assert.equal(
+    zhiyu.store.messagesAfter(roomId, 0, { viewerMemberId: null }).filter((m) => m.meta?.event === "im_delivery_failed").length,
+    2,
+    "a new cause lands its own row",
+  );
   srv.close();
 
   // Cell leg: after the third failed attempt the bridge POSTs the event (best-effort).
@@ -407,4 +441,53 @@ test("5.x-b delivery-failed: the gateway lands a shared system event; cell POSTs
   assert.equal(posts[0].body.seq, 7);
   assert.equal(posts[0].body.platform, "wechat-oa");
   assert.ok(String(posts[0].headers["x-actor-email"]).length > 0, "machine actor rides the POST");
+});
+
+test("5.x-c same-cause failures coalesce; a changed cause surfaces at once (Req5, 11-18)", async () => {
+  // Production context: a WeCom egress-IP misconfiguration made EVERY answer
+  // fail with the same cause, and the room got 19 rows carrying the internal IP.
+  // The room needs the cause once; a different cause is a different fact.
+  const posts = [];
+  let seqNo = 10;
+  let failure = new Error("wecom send failed: 60020 not allow to access from your ip, hint: [1794988131], from ip: 103.236.97.121");
+  const bot = { id: "bC", name: "群桥", credentials: {}, type: "wecom", ownerEmail: "alice@x", zhiRoomId: "zy_c", enabled: true, zhiBridgeCursor: 0 };
+  const bridge = createZhiyuImBridge({
+    db: { setBotBridgeCursor: (_id, seq) => { bot.zhiBridgeCursor = seq; return true; } },
+    env: {
+      ZHIYU_IM_BRIDGE_ON: "1",
+      CELL_GATEWAY_SECRET: SECRET,
+      GATEWAY_INTERNAL_URL: "http://gw.local",
+      ZHIYU_IM_BRIDGE_POLL_MS: 999_999,
+      ZHIYU_IM_FAIL_COALESCE_MS: "600000", // long window: every repeat must be suppressed
+    },
+    log: { warn: () => {}, info: () => {}, error: () => {} },
+    fetchImpl: async (url, init = {}) => {
+      if (String(url).endsWith("/delivery-failed")) {
+        posts.push(JSON.parse(init.body));
+        return new Response(JSON.stringify({ seq: 99 }), { status: 200 });
+      }
+      // The failed row STAYS queued (its seq remains above the cursor) until the
+      // bridge gives up on it — that is what makes the 3-attempt path reachable.
+      if (bot.zhiBridgeCursor >= seqNo) seqNo += 1;
+      return new Response(
+        JSON.stringify({ rows: [{ seq: seqNo, kind: "agent", content: "答", sender: { display: "分身", kind: "agent", onBehalfOf: null } }] }),
+        { status: 200 },
+      );
+    },
+    adapterForBotFn: () => ({ sendText: async () => { throw failure; } }),
+  });
+  bridge.noteInboundChat(bot.id, "chat-1");
+  const exhaustOneRow = async () => { await bridge.tickBot(bot); await bridge.tickBot(bot); await bridge.tickBot(bot); };
+
+  await exhaustOneRow(); // seq 10 → surface #1
+  await exhaustOneRow(); // seq 11, same cause → suppressed
+  await exhaustOneRow(); // seq 12, same cause → suppressed
+  assert.equal(posts.length, 1, "repeats of the same cause are coalesced");
+  assert.ok(!/\d{1,3}(\.\d{1,3}){3}/.test(posts[0].reason), "the surfaced reason carries no internal address");
+  assert.ok(!/hint: \[/.test(posts[0].reason), "vendor hint tokens are stripped");
+
+  failure = new Error("wecom send failed: 40001 invalid credential");
+  await exhaustOneRow(); // seq 13, NEW cause → surfaces immediately
+  assert.equal(posts.length, 2, "a changed cause surfaces immediately");
+  assert.ok(posts[1].reason.includes("40001"), "the new cause is described");
 });

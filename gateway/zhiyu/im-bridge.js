@@ -110,6 +110,24 @@ export function registerZhiyuImBridge(app, { store, humanMessageHook, secret, ma
   // exhausts its bounded retries, the failure lands as a system event row in
   // the room's shared stream — the room sees WHY an answer never arrived in
   // the group, not a silent void. Machine credential, rate-bucketed.
+  //
+  // The row's CONTENT is a sentence a member or visitor can act on; the raw
+  // provider error (which carries egress IPs and vendor codes) stays in
+  // meta.reason for the ops surface only. Reason: 2026-11-18, 19 rows of
+  // `wecom send failed: 60020 … from ip: 103.236.97.121` rendered as bare
+  // i18n keys in a production room, leaking internal addressing.
+  const failureSentence = (platform, seq) => {
+    const where = platform ? `（${platform}）` : "";
+    const which = seq ? `第 ${seq} 条回答` : "一条回答";
+    return `${which}没能送到 IM 群${where}——请检查该 bot 的平台配置后重试`;
+  };
+  // Same cause, same chat, within a minute ⇒ one row. A cell restart clears its
+  // own coalescer; this is the backstop so a restart cannot replay the stream.
+  const recentFailures = new Map(); // `${chatKey}:${fingerprint}` → timestamp
+  const FAILURE_DEDUPE_MS = 60_000;
+  const fingerprintOf = (platform, reason) =>
+    sha1(`${platform}|${String(reason ?? "").replace(/hint: \[[^\]]*\]/g, "").replace(/\d{10,}/g, "")}`).slice(0, 12);
+
   app.post("/api/zhiyu/im-bridge/rooms/:id/delivery-failed", express.json({ limit: "4kb" }), (req, res) => {
     const actor = actorFor(req);
     if (!actor) return res.status(401).json({ error: "machine credential required" });
@@ -121,10 +139,18 @@ export function registerZhiyuImBridge(app, { store, humanMessageHook, secret, ma
     const chatKey = String(req.body?.chatKey ?? "").slice(0, 200);
     const reason = String(req.body?.reason ?? "unknown").slice(0, 200);
     const seq = Number(req.body?.seq) || null;
+    const dedupeKey = `${room.id}:${chatKey}:${fingerprintOf(platform, reason)}`;
+    const now = Date.now();
+    for (const [k, at] of recentFailures) if (now - at > FAILURE_DEDUPE_MS) recentFailures.delete(k);
+    if ((recentFailures.get(dedupeKey) ?? 0) + FAILURE_DEDUPE_MS > now) {
+      // Already surfaced this cause moments ago — acknowledged, not repeated.
+      return res.json({ seq: null, deduped: true });
+    }
+    recentFailures.set(dedupeKey, now);
     const { row } = store.messageAppend({
       roomId: room.id,
       kind: "system",
-      content: "",
+      content: failureSentence(platform, seq),
       meta: { event: "im_delivery_failed", platform, chatKey, seq, reason },
     });
     res.json({ seq: row.seq });

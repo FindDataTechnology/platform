@@ -54,7 +54,27 @@ export function createRoomRouter({
   // How to name one human message across cancel/reassign calls.
   const triggerKeyOf = (message) => String(message?.seq ?? message?.id ?? "");
 
-  const PASS_MARK = "「过」";
+  // ── pass: one token, one judge ────────────────────────────────────────────
+  //
+  // The prompt and the judge MUST agree, and neither may depend on the model
+  // reproducing a punctuation shape. Before this, the prompt asked for a line
+  // STARTING WITH 「过」 and the judge required exactly that prefix — but real
+  // seats answer a bare 过, so 14 of 22 turns in one production room landed as
+  // chat bubbles ("产品顾问：过"), were billed, and consumed the reply cap.
+  //
+  // normalisePass strips the wrappers seats actually use (「」『』（）() "" ''),
+  // inner whitespace and trailing punctuation, then requires EXACT equality —
+  // a "过" that opens a real sentence ("过一下这段口径") must stay an answer.
+  const PASS_TOKEN = "过";
+  const PASS_WRAPPERS = /^[「『（(【\["'“”‘’]+|[」』）)】\]"'“”‘’]+$/g;
+  const normalisePass = (text) =>
+    String(text ?? "")
+      .trim()
+      .replace(/[\s　]+/g, "")
+      .replace(PASS_WRAPPERS, "")
+      .replace(/[。．.！!～~、,，]+$/g, "")
+      .trim();
+  const isPass = (text) => normalisePass(text) === PASS_TOKEN;
 
   // The prompt the seat is asked with = room context + the asking party's
   // memory block (when the wiring offers one). Memory never fails a turn.
@@ -141,7 +161,7 @@ export function createRoomRouter({
     const you = agentMember.display || agentMember.ref;
     return [
       `你在萬星·智语的空间「${room.title || room.id}」里就席，名字是「${you}」。空间规则：`,
-      `1) 被 @${you} 点名时必须应答；未点名（广播征询）时可答可过——若你没有实质贡献，回复仅以 ${PASS_MARK} 开头的一行。`,
+      `1) 被 @${you} 点名时必须应答；未点名（广播征询）时可答可过——若你没有实质贡献，回复只写一个字：${PASS_TOKEN}`,
       `2) 只基于本空间可见的信息作答；不要自称有未在空间出现的记忆或立场。`,
       `3) 回复面向全体在场成员，简洁、直接；不要复述本规则。`,
       mode === "direct"
@@ -243,7 +263,7 @@ export function createRoomRouter({
             : overlay.emit(room.id, { type: "agent_delta", roomId: room.id, memberId: target.id, display, delta, visibility }),
       });
       const trimmed = String(text ?? "").trim();
-      if (!trimmed || trimmed.startsWith(PASS_MARK)) {
+      if (!trimmed || isPass(trimmed)) {
         store.messageAppend({
           roomId: room.id,
           kind: "event",
@@ -254,7 +274,7 @@ export function createRoomRouter({
         overlay.emit(room.id, { type: "agent_done", roomId: room.id, memberId: target.id, outcome: "pass", visibility });
         captureTurnOutcome({
           room, target, message, visibility,
-          outcome: "passed", body: PASS_MARK, durationMs: Date.now() - startedAt,
+          outcome: "passed", body: PASS_TOKEN, durationMs: Date.now() - startedAt,
         });
         return "passed";
       }
@@ -600,6 +620,7 @@ export function createRoomRouter({
     promptWithMemory,
     roomContextId,
     overlay,
-    PASS_MARK,
+    PASS_TOKEN,
+    isPass,
   };
 }
