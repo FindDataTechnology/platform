@@ -65,7 +65,7 @@
     },
     "knowledge": "Library",
     "resources": "Outputs",
-    "agents": "Materials",
+    "agents": "Agent Market",
     "bots": "Bots",
     "trace": "Trace",
     "openMenu": "Open navigation menu",
@@ -4362,7 +4362,7 @@
     "market": {
       "subtitle": "Acquire and manage capability: agents, tools, skills, plugins",
       "openStudio": "Open Creator studio",
-      "installed": "Installed packs on this machine"
+      "installed": "Agents installed on this machine"
     }
   },
   "hub": {
@@ -4427,7 +4427,7 @@
     },
     "agents": {
       "unavailableTitle": "This deployment has no agent marketplace",
-      "unavailableBody": "No market is wired up here. Packs you already installed are still under Mine, and they work as before."
+      "unavailableBody": "No market is wired up here. Agents you already installed are still available under \"Mine\"."
     }
   },
   "inputInbox": {

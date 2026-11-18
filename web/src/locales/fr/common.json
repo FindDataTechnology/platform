@@ -65,7 +65,7 @@
     },
     "knowledge": "Bibliothèque",
     "resources": "Résultats",
-    "agents": "Matériels",
+    "agents": "Marché des agents",
     "bots": "Bots",
     "trace": "Traçage",
     "openMenu": "Ouvrir le menu de navigation",
@@ -4362,7 +4362,7 @@
     "market": {
       "subtitle": "Acquérir et gérer des capacités : agents, outils, compétences, plugins",
       "openStudio": "Ouvrir l'atelier de création",
-      "installed": "Packs installés sur cette machine"
+      "installed": "Agents installés sur cette machine"
     }
   },
   "hub": {
@@ -4427,7 +4427,7 @@
     },
     "agents": {
       "unavailableTitle": "Ce déploiement n'a pas de marché d'agents",
-      "unavailableBody": "Aucun marché n'est branché ici. Les paquets déjà installés restent sous « Les miens » et fonctionnent comme avant."
+      "unavailableBody": "Aucun marché n'est branché ici. Les agents déjà installés restent disponibles dans « Les miens »."
     }
   },
   "inputInbox": {
