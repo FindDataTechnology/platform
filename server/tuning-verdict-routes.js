@@ -221,10 +221,23 @@ export function createTuningVerdictRoutes(app, ctx = null) {
       if (o in counts) counts[o] += 1;
     }
 
+    // Separates two very different "nothing to show" states, both measured on
+    // production 2026-11-18: the peer held 6 rows and ALL of them were legacy —
+    // written before verdicts carried a subject/ruler identity. Reporting that
+    // as "you have no verdicts" is technically true and practically misleading:
+    // "no evaluations ever ran" and "evaluations ran, but before they had
+    // identities" lead the owner to different next steps.
+    const peerRows = Array.isArray(listed?.verdicts) ? listed.verdicts : [];
+    const unattributed = peerRows.filter(
+      (v) => !v?.subject_kind || !v?.subject_key,
+    ).length;
+
     res.json({
       available: true,
       asOf: new Date().toISOString(),
       owned: ownedCount,
+      peerRows: peerRows.length,
+      unattributed,
       verdicts: mine,
       counts,
       provisionalCount: mine.filter((v) => v?.provisional === true).length,

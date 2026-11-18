@@ -218,3 +218,34 @@ test("same ruler digest yields a comparable delta", async () => {
   assert.equal(s.latestId, 5);
   assert.equal(s.baselineId, 4);
 });
+
+// ── legacy-only rows (measured on production 2026-11-18) ────────────────────
+
+test("rows with no identity are reported as unattributed, not as absent", async () => {
+  // Production held 6 rows, all legacy (subject_kind null). "You have no
+  // verdicts" and "the bench has 6 verdicts that predate object identity" lead
+  // the owner to different places; the payload must distinguish them.
+  const res = await callRoute({
+    env: ENV_OK,
+    tables: { user_presets: ["builder"] },
+    listed: [
+      v({ id: 9, subject_kind: null, subject_key: null, outcome: null }),
+      v({ id: 8, subject_kind: null, subject_key: null, outcome: null }),
+    ],
+  });
+  assert.equal(res.body.available, true);
+  assert.equal(res.body.peerRows, 2);
+  assert.equal(res.body.unattributed, 2);
+  assert.deepEqual(res.body.verdicts, []);
+});
+
+test("a ledger row is not counted as unattributed", async () => {
+  const res = await callRoute({
+    env: ENV_OK,
+    tables: { user_presets: ["builder"] },
+    listed: [v({ id: 30, subject_kind: "preset", subject_key: "builder", outcome: "pass" })],
+  });
+  assert.equal(res.body.peerRows, 1);
+  assert.equal(res.body.unattributed, 0);
+  assert.equal(res.body.verdicts.length, 1);
+});

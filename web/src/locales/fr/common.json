@@ -4847,6 +4847,8 @@
       "no-baseline": "first evaluation: establishes the baseline",
       "ruler-migrated": "ruler changed: not comparable"
     },
-    "rowProvisionalShort": "judge uncalibrated"
+    "rowProvisionalShort": "judge uncalibrated",
+    "legacyOnlyTitle": "The bench has {{peer}} verdict(s), but none carry an object identity",
+    "legacyOnlyHint": "These predate the verdict ledger (no subject/ruler), so they cannot be attributed to your objects. New evaluations carry identity and will appear here."
   }
 }

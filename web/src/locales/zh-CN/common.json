@@ -4847,6 +4847,8 @@
       "no-baseline": "首次评测：立基线，不构成进步",
       "ruler-migrated": "口径已迁移：与基线不可比"
     },
-    "rowProvisionalShort": "判官未校准"
+    "rowProvisionalShort": "判官未校准",
+    "legacyOnlyTitle": "知验台有 {{peer}} 条结论，但没有一条带对象身份",
+    "legacyOnlyHint": "这些是结论台账上线前写的（没有 subject/ruler），因此无法归到你名下的对象。新评测会带身份，届时会出现在这里。"
   }
 }

@@ -57,6 +57,10 @@ interface Payload {
   counts: { pass: number; fail: number; inconclusive: number };
   provisionalCount?: number;
   subjects?: Subject[];
+  /** Rows the peer returned at all (including legacy rows with no identity). */
+  peerRows?: number;
+  /** How many of those carry no subject/ruler identity. */
+  unattributed?: number;
 }
 
 const OUTCOME_STYLE: Record<string, string> = {
@@ -121,10 +125,26 @@ export function VerdictScorecard() {
   }
 
   if (data.verdicts.length === 0) {
+    // Third state, measured live 2026-11-18: the peer HAD rows, but all of them
+    // predate the verdict ledger and carry no subject. Saying "no verdicts"
+    // here would send the owner looking for a missing integration when the
+    // integration works and the history simply has no identity.
+    const legacyOnly = (data.peerRows ?? 0) > 0 && (data.unattributed ?? 0) > 0;
     return (
       <div className="rounded-md border border-dashed border-border p-4" data-testid="verdict-scorecard-no-verdicts">
-        <p className="text-sm font-medium">{t("verdictScorecard.noVerdictsTitle", { owned: data.owned })}</p>
-        <p className="mt-1 text-xs text-muted-foreground">{t("verdictScorecard.noVerdictsHint")}</p>
+        <p className="text-sm font-medium">
+          {legacyOnly
+            ? t("verdictScorecard.legacyOnlyTitle", {
+                peer: data.peerRows ?? 0,
+                owned: data.owned,
+              })
+            : t("verdictScorecard.noVerdictsTitle", { owned: data.owned })}
+        </p>
+        <p className="mt-1 text-xs text-muted-foreground">
+          {legacyOnly
+            ? t("verdictScorecard.legacyOnlyHint")
+            : t("verdictScorecard.noVerdictsHint")}
+        </p>
       </div>
     );
   }
