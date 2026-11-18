@@ -193,6 +193,15 @@ test("6.3 no guest-only endpoint exists that web does not have", () => {
       "GET /api/zhiyu/widget/:token/stream",
       "POST /api/zhiyu/widget/:token/identify",
       "POST /api/zhiyu/widget/:token/messages",
+      // Guest upload door (zhiyu-widget attachments). Added to this list
+      // deliberately: the web embed page uses it too (ZhiyuEmbedPage posts to
+      // the same route), so it is a seat capability, not a guest-only surface.
+      "POST /api/zhiyu/widget/:token/attachments",
+      // Guest voice input (add-voice-capture-lane / zhiyu-guest-voice): the
+      // embed page has no mic today, but the mobile guest lane does — a visitor
+      // speaks and gets text, same lane members use, no new capability. It is
+      // listed here because the list is about being a SEAT, and speaking is one.
+      "POST /api/zhiyu/widget/:token/transcriptions",
       "POST /zhiyu/widget/:token/visit",
     ].sort(),
     "the guest lane is a seat, not a second surface area",
