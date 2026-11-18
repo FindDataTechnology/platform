@@ -3202,6 +3202,8 @@
     }
   },
   "copilot": {
+    "maximize": "Agrandir le copilote",
+    "restore": "Restaurer le copilote",
     "context": "Affichage",
     "clearContext": "Effacer le contexte",
     "focused": "Préréglage ciblé",
