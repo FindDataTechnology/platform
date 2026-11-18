@@ -28,11 +28,79 @@
 
 import express from "express";
 import { randomUUID } from "node:crypto";
+import {
+  capsFor,
+  resolveForm,
+  validateEnvelope,
+  ackProjection,
+  idemKeyFor,
+} from "../lib/caas-envelope.js";
 
 const RATE_WINDOW_MS = 60 * 60 * 1000; // dense-window merge window (1h,防洪同款)
 const MAX_PER_WINDOW = 10; // beyond this, merge into one count+sample line
 const MAX_SUBS_PER_ROOM = 5;
 const DROPS_NOTE_MIN = 1;
+
+// ── CaaS delivery envelope (openspec: add-caas-delivery-contract) ────────────
+//
+// A report line is now composed as a DELIVERY, not as a free-form room row:
+// an envelope (to/forms/ack/correlation) picks the form the recipient can read,
+// and the row carries the receipt projection so "delivered" vs "consumed" is a
+// queryable fact rather than an assumption.
+//
+// The form is chosen against the ROOM-SEAT capability row in caas-forms.json —
+// not hard-coded here. If a fleet report ever needs to reach a recipient that
+// cannot read charts (e.g. an A2A seat), resolveForm degrades it to text on its
+// own and the downgrade is recorded, instead of the caller guessing.
+//
+// Why the ack starts at `delivered`, never `consumed`: the bridge can prove the
+// row landed, nothing more. Consumption is proven later, by the seat advancing
+// its read position (zy_seat_reads) — see markSeatRead. Claiming `consumed`
+// here would be the exact fake-green this contract exists to prevent.
+const REPORT_FORMS = ["chart", "link", "text"];
+
+/** Build the envelope for one report fact. Pure; exported for tests. */
+export function reportEnvelope({ sub, item, ownerEmail }) {
+  const seatId = String(sub.ownerSeatId ?? sub.roomId);
+  const env = {
+    to: { seatId },
+    forms: [...REPORT_FORMS],
+    ack: "read",
+    correlation: {
+      idem: idemKeyFor({
+        to: seatId,
+        form: "report",
+        body: { fleetId: sub.fleetId, at: item.at ?? 0, title: item.memberTitle ?? "" },
+      }),
+      parent: null,
+    },
+    recipientKind: "room-seat",
+  };
+  return { env, ownerEmail };
+}
+
+/**
+ * Project a landed report row onto the tri-value receipt.
+ *
+ * `chartPresent` is the fact that decides the form: a report with chart data
+ * delivers `chart`; one without degrades to `text` + `link` and says so, rather
+ * than shipping an empty chart (an empty chart reads as "no data" when the
+ * truth is "no chart spec").
+ */
+export function reportReceipt({ env, chartPresent }) {
+  // Order matters for the degradation: with a chart, `chart` is the richest
+  // form and comes first; without one, `text` (the summary) must lead — a
+  // bare link would make the reader click to learn what happened.
+  const available = chartPresent ? env.forms : ["text", "link", ...env.forms.filter((f) => f !== "chart" && f !== "text" && f !== "link")];
+  const chosen = resolveForm(available, capsFor(env.recipientKind ?? "room-seat"));
+  if (!chosen) {
+    return { form: null, receipt: ackProjection({ failed: true, retryable: false, reason: "no form the recipient can read" }) };
+  }
+  return {
+    form: chosen,
+    receipt: ackProjection({ ackDeclared: env.ack, ackActual: "delivered" }),
+  };
+}
 
 function systemRow(store, roomId, content, meta) {
   return store.messageAppend({
@@ -298,11 +366,39 @@ export function registerFleetRoomBridge(app, {
     item.kind === "system"
       ? { kind: "system", content: item.content, meta: item.meta }
       : item.kind === "report"
-        ? {
-            kind: "system",
-            content: `「${sub.fleetName}」${item.memberTitle} 报数：${item.summary || "(无摘要)"}${drops}`,
-            meta: { fleetId: sub.fleetId, bridge: "report", at: item.at, deepLink: `${cockpitBase}/fleets/${sub.fleetId}` },
-          }
+        ? (() => {
+            // CaaS: a report is a DELIVERY. Compose the envelope, pick the form
+            // the recipient reads, and stamp the receipt on the row so
+            // "delivered" is a fact rather than an assumption.
+            const { env } = reportEnvelope({ sub, item, ownerEmail: sub.ownerEmail });
+            const chartOpt = item.chart ?? null;
+            const { form, receipt } = reportReceipt({ env, chartPresent: Boolean(chartOpt) });
+            const meta = {
+              fleetId: sub.fleetId,
+              bridge: "report",
+              at: item.at,
+              deepLink: `${cockpitBase}/fleets/${sub.fleetId}`,
+              ...(chartOpt ? { chart: chartOpt } : {}),
+              delivery: {
+                form,
+                ok: form !== null,
+                ...(form === null ? { reason: receipt.reason } : {}),
+                ack_declared: env.ack,
+                ack_actual: receipt.state,
+                downgraded: receipt.downgraded,
+                idem: env.correlation.idem,
+                to: env.to,
+              },
+            };
+            // No readable form still lands the row (the fact happened) but says
+            // why the delivery failed — never a silent drop.
+            const suffix = form === null ? `｜投递失败：${receipt.reason}` : "";
+            return {
+              kind: "system",
+              content: `「${sub.fleetName}」${item.memberTitle} 报数：${item.summary || "(无摘要)"}${drops}${suffix}`,
+              meta,
+            };
+          })()
         : item.kind === "decision"
           ? {
               kind: "system",

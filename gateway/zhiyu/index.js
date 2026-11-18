@@ -1116,6 +1116,19 @@ export function registerZhiyuRoutes(app, {
       ...(has("after") ? { after: req.query.after } : {}),
       limit,
     });
+    // CaaS read position (add-caas-delivery-contract): pulling messages IS the
+    // server-side fact that proves consumption. It advances for the SEAT, not
+    // the message, and never regresses — see store.seatReadAdvance. Deliberately
+    // here rather than in a render callback: "consumed" must not depend on a
+    // page being live (web rooms have not been live since 11-17).
+    if (auth.myUser?.id && messages.length > 0) {
+      const maxSeq = messages[messages.length - 1].seq;
+      try {
+        store.seatReadAdvance(auth.room.id, auth.myUser.id, maxSeq);
+      } catch {
+        // A read-position write must never fail the read it accompanies.
+      }
+    }
     res.json({ messages });
   });
 
