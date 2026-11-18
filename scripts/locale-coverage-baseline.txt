@@ -87,16 +87,6 @@ packs.report.connector.readyOptional  # pack 编辑器/市场（在途车道 Pac
 packs.report.connector.title  # pack 编辑器/市场（在途车道 PackPillarsEditor/PackDraftsView/PackMarketView/AgentSpecSheet/PackCard） · components/packs/PackMarketView.tsx · 2026-11-18 存量
 packs.report.connector.unknown  # pack 编辑器/市场（在途车道 PackPillarsEditor/PackDraftsView/PackMarketView/AgentSpecSheet/PackCard） · components/packs/PackMarketView.tsx · 2026-11-18 存量
 packs.specSheet.compactExternalSystems  # pack 编辑器/市场（在途车道 PackPillarsEditor/PackDraftsView/PackMarketView/AgentSpecSheet/PackCard） · components/packs/PackCard.tsx · 2026-11-18 存量
-personaEvo.amended  # persona amendments（在途车道 PersonaAmendmentsView） · components/persona/PersonaAmendmentsView.tsx · 2026-11-18 存量
-personaEvo.current  # persona amendments（在途车道 PersonaAmendmentsView） · components/persona/PersonaAmendmentsView.tsx · 2026-11-18 存量
-personaEvo.empty  # persona amendments（在途车道 PersonaAmendmentsView） · components/persona/PersonaAmendmentsView.tsx · 2026-11-18 存量
-personaEvo.evaluate  # persona amendments（在途车道 PersonaAmendmentsView） · components/persona/PersonaAmendmentsView.tsx · 2026-11-18 存量
-personaEvo.evidence  # persona amendments（在途车道 PersonaAmendmentsView） · components/persona/PersonaAmendmentsView.tsx · 2026-11-18 存量
-personaEvo.promote  # persona amendments（在途车道 PersonaAmendmentsView） · components/persona/PersonaAmendmentsView.tsx · 2026-11-18 存量
-personaEvo.promoteFork  # persona amendments（在途车道 PersonaAmendmentsView） · components/persona/PersonaAmendmentsView.tsx · 2026-11-18 存量
-personaEvo.subtitle  # persona amendments（在途车道 PersonaAmendmentsView） · components/persona/PersonaAmendmentsView.tsx · 2026-11-18 存量
-personaEvo.title  # persona amendments（在途车道 PersonaAmendmentsView） · components/persona/PersonaAmendmentsView.tsx · 2026-11-18 存量
-personaEvo.viewDiff  # persona amendments（在途车道 PersonaAmendmentsView） · components/persona/PersonaAmendmentsView.tsx · 2026-11-18 存量
 settings.ciyuanAccount.capacity  # 词元账户面板（在途车道 CiyuanAccountConnectPanel） · components/extensions/CiyuanAccountConnectPanel.tsx · 2026-11-18 存量
 settings.ciyuanAccount.pricing  # 词元账户面板（在途车道 CiyuanAccountConnectPanel） · components/extensions/CiyuanAccountConnectPanel.tsx · 2026-11-18 存量
 settings.ciyuanAccount.pricingOffpeak  # 词元账户面板（在途车道 CiyuanAccountConnectPanel） · components/extensions/CiyuanAccountConnectPanel.tsx · 2026-11-18 存量
