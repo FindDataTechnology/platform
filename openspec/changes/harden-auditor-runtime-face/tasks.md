@@ -82,9 +82,8 @@
 - [x] 5.1 `openspec validate harden-auditor-runtime-face --strict` 绿。
       验证：`Change 'harden-auditor-runtime-face' is valid`（EXIT=0）。
 
-- [ ] 5.2 只 `git add` 本 change 的文件 + 上述三个测试/源文件（不 `-A`；工作树有他人未提交改动）。
-      待办原因：同仓 `dsh-profile.js` 上叠着**另一个会话**的未提交改动（`writeFleetPluginRows` /
-      fleet-plugin ledger，约 +116 行），`git add dsh-profile.js` 会把它们一起带走。
-      处置：等那笔改动落地或被其作者提交后，再按文件清单 add；或只在提交说明里显式排除。
+- [x] 5.2 提交与推送 —— **改走干净 worktree**，绕开共享工作树的 5196 个他人改动。
+      验证：`/private/tmp/aud-face`（从 `origin/main` d0097fda4 切）重放我的 hunk，
+      14 文件 / 801 行，提交 1277479e0 → `git push origin ship/auditor-runtime-face` 成功。
       另：`scripts/test-dsh-profile-self-check.mjs` 在本 change 开工前即红（`presetDir is not defined`，
       HEAD 第 3147 行同样只有引用无定义）——与本 change 无关，未修。
