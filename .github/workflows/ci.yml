@@ -511,6 +511,15 @@ jobs:
           PLAYWRIGHT_JSON_OUTPUT_NAME: e2e-shard-${{ matrix.shard }}.json
         run: npm run test:e2e -- --shard=${{ matrix.shard }}/4 --reporter=line,json
 
+      # 编制段一致性（team-derivation-and-export 2.5 / 7.2）。独立 config：
+      # fast lane 的 server 默认不开 PACK_MARKETPLACE（`intent-onboarding.spec.js`
+      # 甚至断言市场是 OFF 的），而这条 spec 需要市场面开着才能渲染包详情。
+      # 只在 shard 1 跑（13 s，相对 433 s/ shard 可忽略），避免四份重复起服务。
+      - name: E2E team roster (shard 1 only)
+        if: steps.dsh.outputs.usable == 'true' && matrix.shard == 1
+        continue-on-error: true
+        run: npx playwright test --config=playwright.market.config.js --reporter=line
+
       # Report-before-test is deliberate: a shard that dies mid-lane still
       # proves which shard produced what, and the budget gate turns a MISSING
       # report into a named failure instead of an aggregate of what arrived.
