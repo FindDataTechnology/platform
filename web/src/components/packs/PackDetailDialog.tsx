@@ -20,7 +20,7 @@ import {
 import { Skeleton } from "@/components/ui/states-kit";
 import { Button } from "@/components/ui/button";
 import { Badge } from "./Badge";
-import { AgentSpecSheet } from "./AgentSpecSheet";
+import { AgentSpecSheet, type SpecPillars, type SpecTeam } from "./AgentSpecSheet";
 import { FacadeMattersPanel } from "./FacadeMattersPanel";
 import { RhythmEditor, rhythmEntryValid } from "./RhythmEditor";
 import { PackVersionList } from "./PackVersionList";
@@ -710,6 +710,12 @@ export function PackDetailDialog({
                   marketCatalog?.mcpServers?.find((s) => s.name === r.registryName)?.toolList?.length ?? null,
               }))}
               bindings={m.connector_bindings ?? []}
+              // 三支柱与编制（pillar-surfaces / team-derivation）：服务端已派生
+              // （GET /api/packs/:id 返回 `pillars` / `team`），这里原样透传。
+              // 不透传的话，六段只会在编辑器预览里出现、在市场详情里消失——
+              // 那正是 pillar-surfaces 要消灭的「同一个包在两个面长得不一样」。
+              pillars={(pack as { pillars?: SpecPillars | null }).pillars ?? null}
+              team={(pack as { team?: SpecTeam | null }).team ?? null}
               skillHref={(name) => `/api/packs/${pack.id}/versions/${pack.version}/skills/${encodeURIComponent(name)}.md`}
               lineage={(pack.manifest?.provenance as { forkOf?: { packId: string; version: number } } | undefined)?.forkOf ?? null}
             />
