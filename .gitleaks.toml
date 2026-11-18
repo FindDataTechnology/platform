@@ -11,6 +11,14 @@ useDefault = true
 [allowlist]
   description = "Non-secrets: e2e fixtures, kubectl placeholder docs, docker rollback tags"
   paths = [
+    # wecom-webhook fixtures (2026-11-19 public-snapshot gate hit): the group
+    # robot's credential IS a URL query parameter, so the adapter and its test
+    # necessarily spell out `.../webhook/send?key=12345678-abcd-efgh` to prove
+    # the shape gate accepts the real form and refuses lookalikes. That key is a
+    # placeholder — a real one would be rotated, never committed. Excluding the
+    # files would delete the tests that keep the shape gate honest.
+    '''server/bots/wecom-webhook\.js''',
+    '''scripts/test-wecom-webhook-adapter\.mjs''',
     '''e2e/branding\.spec\.js''',
     '''k8s/deployment\.yaml''',
     # SecureStore KEY NAMES in the mobile app (handle constants, not values):
