@@ -92,7 +92,8 @@ import { renderDecisionSegment } from "./server/fleet-decisions.js";
 import { runDueDeputyDigests } from "./server/fleet-delegation-digest.js";
 import { runDueDigests } from "./server/fleet-digest.js";
 import { memoryRefClientFor } from "./server/memory-refs.js";
-import { rosterPresetId } from "./dsh-profile.js";
+import { rosterPresetId, auditorFacesByPreset } from "./dsh-profile.js";
+import { auditorMcpFace } from "./lib/auditor-tool-face.js";
 import * as lineTokenRenewal from "./server/line-token-renewal.js";
 import * as lineCredentialsLib from "./line-credentials.js";
 import { createCredentialDelivery } from "./server/dsh-mcp-delivery.js";
@@ -770,7 +771,26 @@ async function initDshAgent() {
   for (const r of bootWorkspace.rejected) console.warn(`[workspace] ${r}; falling back`);
   console.log(`[workspace] boot workspace: ${bootWorkspace.path} (source=${bootWorkspace.source})`);
 
-  let mcpPatchPath = await writeMcpPatch({ mcpOverlay: cellMcpOverlay, userGroups: cellOwnerGroups, ownerEmail: ctx.runtimeOwnerEmail, agentPreset: ctx.currentPreset, workspace: bootWorkspace.path, enrichmentEnabled: db.getPreference("tool.description.enrichment") !== "false" });
+  // Auditor tool faces, keyed by roster preset (harden-auditor-runtime-face
+  // 3.2): the tool-filter document's per-preset sections are what
+  // `applyMcpToolRestrict(agentCtx, presetId)` narrows the roster with, so an
+  // auditor must have a section or it falls back to the whole-home map — which
+  // is `{}` => zero filtering. Server-level trimming alone cannot cover this:
+  // `keepMemory: true` always keeps the fd-memory row, so `memory_write_page`
+  // has to be denied HERE.
+  //
+  // Recomputed on every write (called from each writeMcpPatch site) so a newly
+  // created auditor post is picked up without a restart. Any failure yields {} —
+  // the pre-change document shape, byte for byte.
+  const computeAuditorFaces = () => {
+    try {
+      return auditorFacesByPreset(getFleetDatabase().listAuditorMembers(), auditorMcpFace());
+    } catch (e) {
+      console.warn(`[dsh-profile] auditor faces unavailable (tool filter keeps its pre-change shape): ${e?.message || e}`);
+      return {};
+    }
+  };
+  let mcpPatchPath = await writeMcpPatch({ mcpOverlay: cellMcpOverlay, userGroups: cellOwnerGroups, ownerEmail: ctx.runtimeOwnerEmail, agentPreset: ctx.currentPreset, workspace: bootWorkspace.path, auditorFaces: computeAuditorFaces(), enrichmentEnabled: db.getPreference("tool.description.enrichment") !== "false" });
 
   // Shared MCP satellites (share-mcp-satellites-per-cell 2.1): with a worker
   // pool this cell runs MORE than one dsh runtime, and every runtime used to
@@ -788,7 +808,7 @@ async function initDshAgent() {
     if (started.host && started.url) {
       process.env.MCP_SATELLITE_HOST_URL = started.url;
       ctx.mcpSatelliteHost = started.host;
-      mcpPatchPath = await writeMcpPatch({ mcpOverlay: cellMcpOverlay, userGroups: cellOwnerGroups, ownerEmail: ctx.runtimeOwnerEmail, agentPreset: ctx.currentPreset, workspace: bootWorkspace.path, enrichmentEnabled: db.getPreference("tool.description.enrichment") !== "false" });
+      mcpPatchPath = await writeMcpPatch({ mcpOverlay: cellMcpOverlay, userGroups: cellOwnerGroups, ownerEmail: ctx.runtimeOwnerEmail, agentPreset: ctx.currentPreset, workspace: bootWorkspace.path, auditorFaces: computeAuditorFaces(), enrichmentEnabled: db.getPreference("tool.description.enrichment") !== "false" });
     } else {
       console.log(`[satellite-host] not sharing satellite processes (${started.reason})`);
     }
@@ -1014,7 +1034,7 @@ async function initDshAgent() {
       // so CRUD while focused (add/disable a server, a pack upgrade adding an
       // MCP ref) rewrites the patch focused — the focus survives every
       // mutation without extra bookkeeping (add-pack-agent-scoping D1).
-      const patchPath = await writeMcpPatch({ mcpOverlay, userGroups, ownerEmail: ctx.runtimeOwnerEmail, agentPreset: ctx.currentPreset, workspace: ctx.dshBridge?.getCwd?.() ?? null, enrichmentEnabled: db.getPreference("tool.description.enrichment") !== "false" });
+      const patchPath = await writeMcpPatch({ mcpOverlay, userGroups, ownerEmail: ctx.runtimeOwnerEmail, agentPreset: ctx.currentPreset, workspace: ctx.dshBridge?.getCwd?.() ?? null, auditorFaces: computeAuditorFaces(), enrichmentEnabled: db.getPreference("tool.description.enrichment") !== "false" });
       const credentialChanged = Boolean(
         prevAuth && patchPath && authorizationHeadersChanged(prevAuth, readPatchAuthorizations(patchPath)),
       );
@@ -1883,7 +1903,7 @@ attachDelegationAggregator(ctx).rearm();
           const memOn = kp?.memory?.enabled ?? true;
           const token = memOn ? await memberTokenFor(cfg, { packId: identity.fleetId, memberId: identity.memberId, ownerEmail: owner }) : null;
           const collections = (kp?.collections ?? []).map((r) => r.slice("library:".length));
-          const { writeMemberMcpPatch, faceForPresetFromPacks } = await import("./dsh-profile.js");
+          const { writeMemberMcpPatch } = await import("./dsh-profile.js");
           // Per-post server trimming (trim-mcp-injection-per-post 2.2): resolve
           // the preset's declared MCP face from the installed packs and hand it
           // in. Without this the writer's safety valve keeps all 34 servers —
@@ -1891,10 +1911,34 @@ attachDelegationAggregator(ctx).rearm();
           // server(s)" with no trim, because this call site passed nothing.
           let faceForPreset = null;
           try {
-            const db = await import("./db.js");
-            if (db.isDbReady()) {
-              const packs = db.listInstalledPacks();
-              faceForPreset = (preset) => faceForPresetFromPacks(packs, preset);
+            const { memberFaceFor } = await import("./dsh-profile.js");
+            // Auditor override (harden-auditor-runtime-face 2.1): an auditor
+            // post's face is the server-derived MAP, not the additive custom-
+            // preset derivation. Without it every auditor ran with the full
+            // baseline (12 servers live on 2026-11-12, including cron / publish
+            // / delegation / ledger writes): a custom preset is not an installed
+            // pack, so faceForPresetFromPacks returned null and the writer's
+            // safety valve kept everything.
+            //
+            // Member-scoped on purpose — the same preset may be an auditor in
+            // one fleet and an ordinary post in another; only the post marked
+            // auditor narrows.
+            const member = getFleetDatabase().getMember(identity.memberId);
+            let auditorFace = null;
+            let installedPacks = null;
+            if (member?.targetKind === "auditor") {
+              auditorFace = auditorMcpFace();
+            } else {
+              const db = await import("./db.js");
+              if (db.isDbReady()) installedPacks = db.listInstalledPacks();
+            }
+            faceForPreset = memberFaceFor({ targetKind: member?.targetKind, auditorFace, installedPacks });
+            if (member?.targetKind === "auditor") {
+              console.log(
+                `[member-patch] ${personaPreset}: auditor post — composing with the derived face ` +
+                  `[${Object.keys(auditorFace ?? {}).join(", ")}]` +
+                  (faceForPreset ? "" : " (empty face => falling back to the full composition)"),
+              );
             }
           } catch (e) {
             console.warn(`[member-patch] face derivation failed for ${personaPreset} (keeping full composition): ${e?.message || e}`);
