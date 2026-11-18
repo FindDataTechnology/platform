@@ -3375,6 +3375,27 @@ export function registerPackRoutes(app, {
   // identically (the revoke pattern — probing teaches nothing). Deployed
   // Agent Services are NOT cascaded (spec: undeploy is independent) — the
   // response names them so the UI can warn.
+  // 发布前三支柱预览（openspec: pillar-surfaces「发布前即可见」）。
+  //
+  // 编辑器在发布**之前**要看到「我将要交出去的东西长什么样」，用的必须是市场页
+  // 同一份派生——所以这里调的是 `derivePillars()` 本身，不是另写一套字段投影。
+  //
+  // 纯函数、不落库、不读安装态：传什么 manifest 就算什么。这也让它能验一份
+  // **还没发布的草稿**——`GET /api/packs/:id` 做不到这件事（草稿没有 id）。
+  //
+  // 鉴权用与其它写面同一个 `auth()`：预览要消耗服务端 CPU，不该对匿名开放。
+  app.post("/api/packs/preview-pillars", express.json({ limit: "1mb" }), (req, res) => {
+    const user = auth(req, res);
+    if (!user) return;
+    const manifest = req.body?.manifest ?? req.body;
+    if (!manifest || typeof manifest !== "object") {
+      return res.status(400).json({ error: "manifest required" });
+    }
+    // 形状不合法时 derivePillars 自己会给出 invalid 态与 errors，这里不预判——
+    // 预判会让「编辑器看到的原因」与「市场门拒绝的原因」成为两个说法。
+    res.json({ pillars: derivePillars(manifest), team: deriveTeam(manifest) });
+  });
+
   app.post("/api/packs/:id/unpublish", (req, res) => {
     const user = auth(req, res);
     if (!user) return;

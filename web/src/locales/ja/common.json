@@ -2452,18 +2452,27 @@
       "roleFullSurface": "絞り込みなし — パッケージのツール面を継承",
       "roleNoTools": "ツールなし",
       "memoryTitle": "メモリ",
-      "memoryUndeclared": "このパッケージはメモリを宣言していません：チームは記憶憲章も保存先も持ちません",
+      "memoryUndeclared": "このパッケージは記憶を宣言していません。",
       "memoryFrom": "{{from}} 由来",
       "memoryDiverged": "宣言 {{declared}} — 実効値と不一致",
       "memoryUnexecuted": "このバージョンには実行者がいません",
       "memoryCharterTitle": "記憶憲章",
       "dashboardTitle": "ダッシュボード",
-      "dashboardUndeclared": "このパッケージはダッシュボードを宣言していません",
+      "dashboardUndeclared": "このパッケージはボードを宣言していません。",
       "dashboardHeadline": "見出しフィールド：{{field}}",
       "dashboardNotInstantiated": "宣言済み・未インスタンス化：このパッケージからチームを作るとライブボードが開けます",
       "dashboardOpen": "チームのダッシュボードを開く →",
       "invalidTitle": "宣言に誤り（公開ゲートで止まるべきもの）：",
-      "compactMembers": "{{n}} ポジション"
+      "compactMembers": "{{n}} ポジション",
+      "roster": "チーム編成",
+      "rosterUndeclared": "このパッケージはチーム編成を宣言していません（チームテンプレートではありません）。",
+      "rosterNotInstantiated": "{{n}} ポジションを宣言済み · チーム未作成",
+      "rosterReportsTo": "{{ref}} へ報告",
+      "rosterCadence": "リズム {{cron}}（この画面では実行されません）",
+      "rosterOnDemand": "オンデマンド実行",
+      "rosterEdges": "編成エッジ {{n}} 本",
+      "memoryDeclaredWas": "（宣言値 {{v}}）",
+      "dashboardBlocks": "{{n}} ブロック"
     },
     "checklist": {
       "title": "公開前チェック",
@@ -3907,7 +3916,8 @@
         "reassign": "再配信",
         "pickTarget": "席を選択…",
         "reassignReason": "ルーム所有者による手動の再配信"
-      }
+      },
+      "im_delivery_failed": "IM グループに回答を配信できませんでした（{{platform}}）— その bot のプラットフォーム設定を確認してから再試行してください"
     },
     "fleet": {
       "title": "チーム購読",

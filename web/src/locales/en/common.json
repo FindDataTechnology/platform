@@ -2452,18 +2452,27 @@
       "roleFullSurface": "not narrowed — inherits the pack tool face",
       "roleNoTools": "no tools",
       "memoryTitle": "Memory",
-      "memoryUndeclared": "This pack declares no memory: the team carries no charter and names no store",
+      "memoryUndeclared": "This pack declares no memory.",
       "memoryFrom": "from {{from}}",
       "memoryDiverged": "declared {{declared}} — differs from the effective value",
       "memoryUnexecuted": "no executor in this version",
       "memoryCharterTitle": "Memory charter",
       "dashboardTitle": "Dashboard",
-      "dashboardUndeclared": "This pack declares no dashboard: the team has no agreed view",
+      "dashboardUndeclared": "This pack declares no dashboard.",
       "dashboardHeadline": "Headline field: {{field}}",
       "dashboardNotInstantiated": "Declared, not instantiated: create a team from this pack and the live board opens here",
       "dashboardOpen": "Open the team dashboard →",
       "invalidTitle": "Malformed declaration (the publish gate should have caught this):",
-      "compactMembers": "{{n}} posts"
+      "compactMembers": "{{n}} posts",
+      "roster": "Team composition",
+      "rosterUndeclared": "This pack declares no team composition (it is not a team template).",
+      "rosterNotInstantiated": "{{n}} posts declared · no team built yet",
+      "rosterReportsTo": "reports to {{ref}}",
+      "rosterCadence": "cadence {{cron}} (not run from this page)",
+      "rosterOnDemand": "triggered on demand",
+      "rosterEdges": "{{n}} orchestration edges",
+      "memoryDeclaredWas": "(declared {{v}})",
+      "dashboardBlocks": "{{n}} blocks"
     },
     "checklist": {
       "title": "Publish check",
@@ -3885,7 +3894,8 @@
         "reassign": "Reassign",
         "pickTarget": "Pick a seat…",
         "reassignReason": "Reassigned manually by the room owner"
-      }
+      },
+      "im_delivery_failed": "A reply could not be delivered to the IM group ({{platform}}) — check that bot's platform settings, then try again"
     },
     "hatch": {
       "menuItem": "Hatch into a room…",

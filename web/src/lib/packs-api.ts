@@ -313,9 +313,44 @@ export interface PackManifest {
   fleet?: {
     name?: string;
     nameKey?: string;
-    members?: { ref: string; title?: string; titleKey?: string }[];
+    // 成员形状与 `lib/team-derivation.js` 的 deriveTeam 一致。此前这里只声明了
+    // ref/title，于是编辑器与读面拿到 cadence/kpiSlots/target 时类型上是「不存在」的
+    // ——而它们在 manifest 里一直是合法字段。类型窄化也是一种「声明丢失」。
+    members?: {
+      ref: string;
+      title?: string;
+      titleKey?: string;
+      parentRef?: string | null;
+      target?: { kind?: string; presetId?: string; packId?: string; id?: string };
+      cadence?: { cron?: string; tz?: string; promptTemplate?: string; turnTimeoutMs?: number };
+      kpiSlots?: { key: string; label?: string; unit?: string }[];
+    }[];
+    orchestration?: { mode?: string; edges?: { kind?: string; from?: string; to?: string }[] };
     i18n?: Record<string, FleetLocaleOverrides>;
   };
+  // 记忆四轴（openspec: agent-memory-declaration / pillar-surfaces）。一直是合法
+  // manifest 字段，类型里从来没有——所以编辑器往返丢它时，TypeScript 一句话都不说。
+  // 记忆四轴的真实形状（实测自 fleet-packs 的 7 份声明）：
+  //   {"store":{"home":"member"},"read":{"scope":"own+shared"},
+  //    "write":{"authority":"private"},"process":{"distill":"on"}}
+  // 是**嵌套对象**，不是点号键。`derivePillars` 输出里把它们摊成 `store.home`
+  // 这样的点号键，那是派生结果的形状，不是 manifest 的形状——两者不能混。
+  memory?: {
+    store?: { home?: string; [k: string]: unknown };
+    read?: { scope?: string; budget?: number; [k: string]: unknown };
+    write?: { authority?: string; [k: string]: unknown };
+    process?: { distill?: string; promote_after?: number; cold_after_days?: number; [k: string]: unknown };
+    guidance?: string;
+    [axis: string]: unknown;
+  };
+  // 看板声明（pillar-surfaces）。同上：字段一直合法，类型缺失让丢失无声。
+  console?: {
+    headline?: string;
+    blocks?: { id?: string; kind?: string; [k: string]: unknown }[];
+    [k: string]: unknown;
+  };
+  // 验收断言（fleet-team-release）：与 deriveTeam 的 acceptance 投影同源。
+  acceptance?: { id?: string; kind?: string; target?: string; expect?: number; rubric?: string }[];
   // Adopted provenance (add-official-adopted-agents D1): present only on a pack
   // whose content was adopted from an upstream third-party skill. A SOURCE
   // annotation, not an authority claim — it never grants official status (the
@@ -723,6 +758,59 @@ export function publishPack(body: { packId?: string | null; manifest: PackManife
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
   }).then(json) as Promise<{ id: string; version: number }>;
+}
+
+/** 发布前三支柱 + 编制预览（openspec: pillar-surfaces「发布前即可见」）。
+ *  服务端调的是 `derivePillars()` / `deriveTeam()` 本身，所以草稿预览与市场详情
+ *  是同一份派生——这正是「预览」有意义的前提。传草稿的 manifest，不需要 packId。 */
+/** Mirror of `deriveTeam()`'s output shape (server: lib/team-derivation.js).
+ *  Kept structural rather than imported: the web bundle must not pull a Node
+ *  module, and these are contract-level facts with no behaviour. */
+export interface SpecTeam {
+  state: "present" | "undeclared" | "not-instantiated" | "invalid";
+  roster?: {
+    ref: string;
+    title: string;
+    parentRef: string | null;
+    target: { kind: string | null; presetId: string | null; packId: string | null };
+    cadence: { declared: boolean; cron?: string; tz?: string };
+    kpiSlots: { key: string | null; label: string | null; unit: string | null }[];
+  }[];
+  edges?: { kind: string | null; from: string | null; to: string | null }[];
+  errors?: string[];
+}
+/** Mirror of `derivePillars()` 的输出（server: lib/pack-pillars.js）。
+ *  与 SpecTeam 同一条理由保持结构化而不 import：web bundle 不该拉 Node 模块，
+ *  而这些是契约级事实、没有行为。 */
+export interface SpecPillars {
+  memory: {
+    state: string;
+    rows?: Record<string, { declared: unknown; inherited_from?: string; effective: unknown; executed?: boolean }>;
+    guidance?: string | null;
+    errors?: string[];
+  };
+  toolkit: {
+    state: string;
+    servers?: { registryName: string; allowTools?: string[]; fullSurface?: boolean; totalTools?: number | null }[];
+    roles?: unknown[];
+    errors?: string[];
+  };
+  dashboard: {
+    state: string;
+    headline?: string | null;
+    blocks?: { id?: string; kind?: string }[];
+    errors?: string[];
+  };
+}
+export function previewPackPillars(manifest: PackManifest): Promise<{
+  pillars: SpecPillars;
+  team: SpecTeam;
+}> {
+  return fetch("/api/packs/preview-pillars", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ manifest }),
+  }).then(json) as Promise<{ pillars: SpecPillars; team: SpecTeam }>;
 }
 
 // ── Creator console + curation (add-facet-content-management) ────────────────

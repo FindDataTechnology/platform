@@ -20,9 +20,13 @@
 // `pack-mcp-tool-face-*`, `pack-guide-card`, `pack-agent-serving-*`) stay
 // byte-identical with the pre-sheet e2e suite.
 
+import { Fragment } from "react";
 import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/packs/Badge";
 import { cn } from "@/lib/utils";
+import type { SpecPillars, SpecTeam } from "@/lib/packs-api";
+// 重新导出：PackPillarsEditor 一直从这里取这两个类型（它们原本就定义在本文件里）。
+export type { SpecPillars, SpecTeam };
 
 export type SpecBadgeKind = "blueprint" | "facade" | "assistant" | "toolkit";
 
@@ -114,6 +118,215 @@ export interface AgentSpecSheetProps {
   skillCount?: number;
   mcpCount?: number;
   personaPresent?: boolean;
+  /** Team composition (openspec: team-derivation). The DERIVED result from the
+   *  server (`deriveTeam`), passed through untouched — this component renders
+   *  it, it never re-derives from the manifest. Absent ⇒ the roster section is
+   *  not rendered at all (a caller that has no team data says nothing, rather
+   *  than rendering an empty table that reads like a defect). A `state` of
+   *  `undeclared` DOES render — "this pack is not a team" is an answer worth
+   *  showing on a detail page, and it is different from "we didn't load it". */
+  team?: SpecTeam | null;
+  /** 三支柱派生（openspec: pillar-surfaces）。服务端 `derivePillars()` 的结果原样
+   *  传入——本组件只渲染，不二次派生。Absent ⇒ 记忆/看板段不渲染（调用方没有数据
+   *  时保持沉默，而不是画一个空表让人以为「查过了是空的」）。 */
+  pillars?: SpecPillars | null;
+}
+
+
+
+/**
+ * 记忆段（openspec: pillar-surfaces）。
+ *
+ * 三态各有不同文案，绝不合并成「空」：`undeclared` 是「本包没声明记忆」，
+ * `present` 才有轴值，坏声明列 errors。**不显示「0 条记忆」**——未声明与确有
+ * 零条是两件事，前者是产品选择、后者是运行态事实。
+ */
+function PillarMemorySection({
+  memory,
+  testId,
+}: {
+  memory: SpecPillars["memory"];
+  testId: string;
+}) {
+  const { t } = useTranslation();
+  if (memory.state === "undeclared") {
+    return (
+      <section data-testid={testId}>
+        <h4 className="mb-2 font-medium">{t("packs.specSheet.memoryTitle")}</h4>
+        <p className="text-xs italic text-muted-foreground" data-testid={`${testId}-undeclared`}>
+          {t("packs.specSheet.memoryUndeclared")}
+        </p>
+      </section>
+    );
+  }
+  if (memory.state === "invalid") {
+    return (
+      <section data-testid={testId}>
+        <h4 className="mb-2 font-medium">{t("packs.specSheet.memoryTitle")}</h4>
+        <ul className="space-y-1 text-xs text-destructive" data-testid={`${testId}-invalid`}>
+          {(memory.errors ?? []).map((e, i) => <li key={i}>{e}</li>)}
+        </ul>
+      </section>
+    );
+  }
+  const rows = Object.entries(memory.rows ?? {});
+  return (
+    <section data-testid={testId}>
+      <h4 className="mb-2 font-medium">{t("packs.specSheet.memoryTitle")}</h4>
+      {/* 声明值与生效值并排（pillar-surfaces：不一致必须是可见态，不能静默取一）。 */}
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs" data-testid={`${testId}-axes`}>
+        {rows.map(([axis, row]) => {
+          const differs = String(row.declared) !== String(row.effective);
+          return (
+            <Fragment key={axis}>
+              <dt className="font-mono text-muted-foreground">{axis}</dt>
+              <dd className={cn(differs && "text-amber-600 dark:text-amber-500")}>
+                {String(row.effective)}
+                {differs && (
+                  <span className="ml-1 text-muted-foreground">
+                    {t("packs.specSheet.memoryDeclaredWas", { v: String(row.declared) })}
+                  </span>
+                )}
+              </dd>
+            </Fragment>
+          );
+        })}
+      </dl>
+    </section>
+  );
+}
+
+/**
+ * 看板段（openspec: pillar-surfaces）。
+ *
+ * `declared-not-instantiated` 与 `undeclared` 必须分开：前者是「声明了 N 块但还没
+ * 实例化」，后者是「本包没有看板」。合成一句会让人以为这个包没有看板设计。
+ */
+function PillarDashboardSection({
+  dashboard,
+  testId,
+}: {
+  dashboard: SpecPillars["dashboard"];
+  testId: string;
+}) {
+  const { t } = useTranslation();
+  if (dashboard.state === "undeclared") {
+    return (
+      <section data-testid={testId}>
+        <h4 className="mb-2 font-medium">{t("packs.specSheet.dashboardTitle")}</h4>
+        <p className="text-xs italic text-muted-foreground" data-testid={`${testId}-undeclared`}>
+          {t("packs.specSheet.dashboardUndeclared")}
+        </p>
+      </section>
+    );
+  }
+  const blocks = dashboard.blocks ?? [];
+  return (
+    <section data-testid={testId}>
+      <h4 className="mb-2 font-medium">{t("packs.specSheet.dashboardTitle")}</h4>
+      {dashboard.headline && (
+        <p className="mb-1 text-sm" data-testid={`${testId}-headline`}>{dashboard.headline}</p>
+      )}
+      <p className="text-xs text-muted-foreground" data-testid={`${testId}-blocks`}>
+        {t("packs.specSheet.dashboardBlocks", { n: blocks.length })}
+      </p>
+    </section>
+  );
+}
+
+/**
+ * 团队编制段（openspec: team-derivation）。
+ *
+ * 四态各自渲染不同文案，**不合并**：
+ *   present             → 岗位表 + 编排边 + 报数槽位
+ *   undeclared          → 「本包不声明团队编制」（这是答案，不是缺失）
+ *   not-instantiated    → 「已声明 N 岗 · 尚未建队」
+ *   invalid             → 逐条列出 errors（判不了 ≠ 没有）
+ *
+ * 节奏列必须带「未在本宿主注册」的含义：这一段的读者会以为装完就按那个 cron 跑，
+ * 而市场详情页不是执行面。
+ */
+function RosterSection({ team, testId }: { team: SpecTeam; testId: string }) {
+  const { t } = useTranslation();
+
+  if (team.state === "undeclared") {
+    return (
+      <section data-testid={testId}>
+        <h4 className="mb-2 font-medium">{t("packs.specSheet.roster")}</h4>
+        <p className="text-xs italic text-muted-foreground" data-testid={`${testId}-undeclared`}>
+          {t("packs.specSheet.rosterUndeclared")}
+        </p>
+      </section>
+    );
+  }
+
+  if (team.state === "invalid") {
+    return (
+      <section data-testid={testId}>
+        <h4 className="mb-2 font-medium">{t("packs.specSheet.roster")}</h4>
+        <ul className="space-y-1 text-xs text-destructive" data-testid={`${testId}-invalid`}>
+          {(team.errors ?? []).map((e, i) => (
+            <li key={i}>{e}</li>
+          ))}
+        </ul>
+      </section>
+    );
+  }
+
+  const roster = team.roster ?? [];
+  const edges = team.edges ?? [];
+  const notInstantiated = team.state === "not-instantiated";
+
+  return (
+    <section data-testid={testId}>
+      <h4 className="mb-2 font-medium">{t("packs.specSheet.roster")}</h4>
+      {notInstantiated && (
+        <p className="mb-2 text-xs text-muted-foreground" data-testid={`${testId}-not-instantiated`}>
+          {t("packs.specSheet.rosterNotInstantiated", { n: roster.length })}
+        </p>
+      )}
+      <ul className="space-y-2" data-testid={`${testId}-list`}>
+        {roster.map((r) => {
+          const slots = r.kpiSlots.map((s) => s.key).filter(Boolean);
+          return (
+            <li
+              key={r.ref}
+              className="rounded-md border border-border/60 bg-background/60 px-3 py-1.5"
+              data-testid={`${testId}-post-${r.ref}`}
+            >
+              <div className="flex flex-wrap items-baseline gap-2">
+                <span className="text-sm">{r.title}</span>
+                {r.parentRef && (
+                  <span className="text-[11px] text-muted-foreground">
+                    {t("packs.specSheet.rosterReportsTo", { ref: r.parentRef })}
+                  </span>
+                )}
+                <span className="text-[11px] text-muted-foreground">
+                  {r.cadence.declared
+                    ? t("packs.specSheet.rosterCadence", { cron: r.cadence.cron })
+                    : t("packs.specSheet.rosterOnDemand")}
+                </span>
+              </div>
+              {slots.length > 0 && (
+                <div className="mt-1 flex flex-wrap gap-1.5" data-testid={`${testId}-post-${r.ref}-slots`}>
+                  {slots.map((s) => (
+                    <span key={s} className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px]">
+                      {s}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {edges.length > 0 && (
+        <p className="mt-2 text-xs text-muted-foreground" data-testid={`${testId}-edges`}>
+          {t("packs.specSheet.rosterEdges", { n: edges.length })}
+        </p>
+      )}
+    </section>
+  );
 }
 
 function BucketSection({
@@ -162,6 +375,8 @@ export function AgentSpecSheet({
   skillCount,
   mcpCount,
   personaPresent,
+  team,
+  pillars,
 }: AgentSpecSheetProps) {
   const { t } = useTranslation();
 
@@ -381,6 +596,17 @@ export function AgentSpecSheet({
           ))}
         </ul>
       </BucketSection>
+
+      {/* 三支柱（openspec: pillar-surfaces）：记忆 / 看板。工具面已由上面的
+          mcp 桶承担，这里只补两个读者在别处看不到的柱。段序与
+          `PILLAR_ORDER`（memory / toolkit / dashboard）一致——工具面在前，
+          记忆与看板依次在后。 */}
+      {pillars && <PillarMemorySection memory={pillars.memory} testId={`${testIdPrefix}-memory`} />}
+      {pillars && <PillarDashboardSection dashboard={pillars.dashboard} testId={`${testIdPrefix}-dashboard`} />}
+
+      {/* 团队编制（openspec: team-derivation）。渲染服务端 `deriveTeam()` 的结果，
+          不在这一层重新派生——「编制只在一处派生」是本模块存在的理由。 */}
+      {team && <RosterSection team={team} testId={`${testIdPrefix}-roster`} />}
 
       {/* Connector bindings (manifest `connector_bindings`), pre-install: the
           one place a customer sees WHICH external systems a pack needs and why,

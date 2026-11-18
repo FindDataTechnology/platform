@@ -2452,18 +2452,27 @@
       "roleFullSurface": "non restreint — hérite de la surface du pack",
       "roleNoTools": "aucun outil",
       "memoryTitle": "Mémoire",
-      "memoryUndeclared": "Ce pack ne déclare pas de mémoire : l'équipe n'a ni charte ni espace de stockage",
+      "memoryUndeclared": "Ce paquet ne déclare aucune mémoire.",
       "memoryFrom": "depuis {{from}}",
       "memoryDiverged": "déclaré {{declared}} — diffère de la valeur effective",
       "memoryUnexecuted": "aucun exécuteur dans cette version",
       "memoryCharterTitle": "Charte de mémoire",
       "dashboardTitle": "Tableau de bord",
-      "dashboardUndeclared": "Ce pack ne déclare pas de tableau de bord",
+      "dashboardUndeclared": "Ce paquet ne déclare aucun tableau de bord.",
       "dashboardHeadline": "Champ principal : {{field}}",
       "dashboardNotInstantiated": "Déclaré, non instancié : créez une équipe à partir de ce pack et le tableau s'ouvrira ici",
       "dashboardOpen": "Ouvrir le tableau de bord de l'équipe →",
       "invalidTitle": "Déclaration malformée (le contrôle de publication aurait dû l'arrêter) :",
-      "compactMembers": "{{n}} postes"
+      "compactMembers": "{{n}} postes",
+      "roster": "Composition de l'équipe",
+      "rosterUndeclared": "Ce paquet ne déclare aucune composition d'équipe (ce n'est pas un modèle d'équipe).",
+      "rosterNotInstantiated": "{{n}} postes déclarés · équipe pas encore créée",
+      "rosterReportsTo": "rend compte à {{ref}}",
+      "rosterCadence": "rythme {{cron}} (non exécuté depuis cette page)",
+      "rosterOnDemand": "déclenché à la demande",
+      "rosterEdges": "{{n}} arêtes d'orchestration",
+      "memoryDeclaredWas": "(déclaré {{v}})",
+      "dashboardBlocks": "{{n}} blocs"
     },
     "checklist": {
       "title": "Contrôle avant publication",
@@ -3907,7 +3916,8 @@
         "reassign": "Réacheminer",
         "pickTarget": "Choisir un siège…",
         "reassignReason": "Réacheminé manuellement par le propriétaire"
-      }
+      },
+      "im_delivery_failed": "Une réponse n'a pas pu être livrée au groupe IM ({{platform}}) — vérifiez la configuration de plateforme de ce bot, puis réessayez"
     },
     "fleet": {
       "title": "Abonnements d'équipes",

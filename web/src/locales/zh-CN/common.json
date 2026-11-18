@@ -2452,18 +2452,27 @@
       "roleFullSurface": "未收窄：继承包级工具面",
       "roleNoTools": "无工具",
       "memoryTitle": "记忆",
-      "memoryUndeclared": "本包未声明记忆：团队不携带记忆章程，也不规定记忆归属",
+      "memoryUndeclared": "本包未声明记忆",
       "memoryFrom": "来自 {{from}}",
       "memoryDiverged": "声明 {{declared}} · 与生效值不一致",
       "memoryUnexecuted": "当前版本无执行者",
       "memoryCharterTitle": "记忆章程",
       "dashboardTitle": "看板",
-      "dashboardUndeclared": "本包未声明看板：团队没有约定的可见面",
+      "dashboardUndeclared": "本包未声明看板",
       "dashboardHeadline": "头条字段：{{field}}",
       "dashboardNotInstantiated": "已声明 · 尚未实例化：用本包建一支团队后，这里给出可打开的看板",
       "dashboardOpen": "打开团队看板 →",
       "invalidTitle": "声明有误（发布面应已拦下）：",
-      "compactMembers": "{{n}} 岗"
+      "compactMembers": "{{n}} 岗",
+      "roster": "团队编制",
+      "rosterUndeclared": "本包不声明团队编制（它不是团队模板）",
+      "rosterNotInstantiated": "已声明 {{n}} 岗 · 尚未建队",
+      "rosterReportsTo": "向 {{ref}} 汇报",
+      "rosterCadence": "节奏 {{cron}}（本页不执行）",
+      "rosterOnDemand": "按需触发",
+      "rosterEdges": "编排边 {{n}} 条",
+      "memoryDeclaredWas": "（声明值 {{v}}）",
+      "dashboardBlocks": "{{n}} 块"
     },
     "checklist": {
       "title": "发布体检",
@@ -3885,7 +3894,8 @@
         "reassign": "改派",
         "pickTarget": "选择一个席位…",
         "reassignReason": "由房间所有者手动改派"
-      }
+      },
+      "im_delivery_failed": "有一条回答没能送到 IM 群（{{platform}}）——请检查该 bot 的平台配置后重试"
     },
     "hatch": {
       "menuItem": "升为空间…",
