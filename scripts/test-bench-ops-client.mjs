@@ -27,7 +27,11 @@ const {
   resolveFleetRef,
 } = await import("../lib/bench-ops-client.js");
 const { REFUSALS, BenchProposalError } = await import("../lib/bench-proposal-client.js");
-const { toolClaim, toolList, toolRunReport } = await import("../server/bench-ops-mcp.js");
+const {
+  toolClaim, toolList, toolRunReport, toolVerdictList, toolVerdictGet, toolRulerList,
+} = await import("../server/bench-ops-mcp.js");
+const { listVerdicts, getVerdict, listRulers, VERDICT_GATES, VERDICT_OUTCOMES } =
+  await import("../lib/bench-ops-client.js");
 
 const TOKEN = "bench-consumer-token-value-0123456789";
 //: Both credentials are present on purpose: they belong to two different faces
@@ -314,6 +318,171 @@ test("a tool failure is isError with the kind spelled out (never a silent empty 
   const out = await toolList({}, { env: ENV, transport });
   assert.equal(out.isError, true);
   assert.match(out.content[0].text, /not_deployed/);
+});
+
+// ── verdict ledger reads (add-bench-verdict-read-face) ──────────────────────
+
+const VERDICT_ROW = {
+  id: 41,
+  subject_kind: "pack",
+  subject_key: "ontology-builder",
+  subject_version: "v4",
+  ruler_kind: "rubric",
+  ruler_key: "contract_sale_v1",
+  ruler_digest: "a".repeat(64),
+  gate: "all-pass",
+  outcome: "pass",
+  provisional: true,
+  baseline_run_id: null,
+};
+
+const VERDICT_BODY = { domain: "legal", count: 1, verdicts: [VERDICT_ROW] };
+
+test("verdict list passes outcome and provisional through untouched", async () => {
+  const { sent, transport } = recorder(jsonResponse(200, VERDICT_BODY));
+  const out = await listVerdicts({}, { env: ENV, transport });
+  assert.equal(out.count, 1);
+  assert.equal(out.verdicts[0].outcome, "pass");
+  assert.equal(out.verdicts[0].provisional, true, "provisional is the peer's call, not ours");
+  assert.equal(sent[0].url, "http://bench.test/api/v1/distribution/legal/verdicts");
+});
+
+test("inconclusive is never folded into pass or fail", async () => {
+  const body = { ...VERDICT_BODY, verdicts: [{ ...VERDICT_ROW, outcome: "inconclusive" }] };
+  const { transport } = recorder(jsonResponse(200, body));
+  const out = await listVerdicts({}, { env: ENV, transport });
+  assert.equal(out.verdicts[0].outcome, "inconclusive");
+});
+
+test("filters reach the peer as query params, unknown gate refused locally", async () => {
+  const { sent, transport } = recorder(jsonResponse(200, VERDICT_BODY));
+  await listVerdicts(
+    { subjectKind: "pack", subjectKey: "ontology-builder", gate: "calibrated", outcome: "pass" },
+    { env: ENV, transport },
+  );
+  const url = new URL(sent[0].url);
+  assert.equal(url.searchParams.get("subject_kind"), "pack");
+  assert.equal(url.searchParams.get("subject_key"), "ontology-builder");
+  assert.equal(url.searchParams.get("gate"), "calibrated");
+  assert.equal(url.searchParams.get("outcome"), "pass");
+
+  await assert.rejects(
+    () => listVerdicts({ gate: "better-than" }, { env: ENV, transport: async () => { throw new Error("must not reach the socket"); } }),
+    /better-than/,
+  );
+});
+
+test("a 404 on the verdict route is not_deployed, never an empty list", async () => {
+  const { transport } = recorder(jsonResponse(404, {}));
+  await assert.rejects(
+    () => listVerdicts({}, { env: ENV, transport }),
+    (e) => e.kind === OPS_REFUSALS.NOT_DEPLOYED,
+  );
+});
+
+test("an empty ledger is a real, distinct answer", async () => {
+  const { transport } = recorder(jsonResponse(200, { domain: "legal", count: 0, verdicts: [] }));
+  const out = await listVerdicts({}, { env: ENV, transport });
+  assert.equal(out.count, 0);
+  assert.deepEqual(out.verdicts, []);
+});
+
+test("verdict get returns the per-criterion evidence", async () => {
+  const detail = {
+    ...VERDICT_ROW,
+    criteria_results: [{ criterion_id: "c1", verdict: "pass", reasoning: "ok" }],
+  };
+  const { sent, transport } = recorder(jsonResponse(200, { verdict: detail }));
+  const v = await getVerdict(41, { env: ENV, transport });
+  assert.equal(v.criteria_results.length, 1);
+  assert.equal(sent[0].url, "http://bench.test/api/v1/distribution/legal/verdicts/41");
+});
+
+test("rulers list answers with digests", async () => {
+  const rulers = [{ kind: "rubric", key: "contract_sale_v1", digest: "b".repeat(64) }];
+  const { transport } = recorder(jsonResponse(200, { domain: "legal", count: 1, rulers }));
+  const out = await listRulers({ env: ENV, transport });
+  assert.equal(out.rulers[0].digest.length, 64);
+});
+
+test("the run outcome and the verdict outcome are different vocabularies", async () => {
+  // This is the bug the first draft of the read face introduced: both payloads
+  // had a field called `outcome`, so a run's "ok" was validated against the
+  // ledger's pass/fail/inconclusive set and every plain report started failing.
+  const { sent, transport } = recorder(
+    (req) =>
+      req.url.endsWith("/work-orders")
+        ? jsonResponse(200, LIST_BODY)
+        : jsonResponse(200, { id: 7, created: true }),
+  );
+  await recordRun({ post: "builder", round: 1, role: "builder", outcome: "ok" }, { env: ENV, transport });
+  const body = sent.find((r) => r.url.endsWith("/runs")).body;
+  assert.equal(body.outcome, "ok", "run outcome keeps its own four-state vocabulary");
+  assert.equal(body.verdict, undefined, "no verdict was reported, so none is sent");
+});
+
+test("verdict identity under recordRun is all-or-nothing", async () => {
+  const { transport } = recorder(jsonResponse(200, LIST_BODY));
+  await assert.rejects(
+    () =>
+      recordRun(
+        {
+          post: "builder", round: 1, role: "builder", outcome: "ok",
+          verdict: { ruler_kind: "rubric", ruler_key: "r", ruler_digest: "d".repeat(64), gate: "all-pass" },
+        },
+        { env: ENV, transport },
+      ),
+    /outcome/,
+  );
+});
+
+test("a complete verdict rides the run report under its own key", async () => {
+  const { sent, transport } = recorder(
+    (req) =>
+      req.url.endsWith("/work-orders")
+        ? jsonResponse(200, LIST_BODY)
+        : jsonResponse(200, { id: 8, created: true }),
+  );
+  await recordRun(
+    {
+      post: "builder", round: 2, role: "builder", outcome: "ok",
+      verdict: {
+        ruler_kind: "rubric", ruler_key: "contract_sale_v1",
+        ruler_digest: "c".repeat(64), gate: "all-pass", outcome: "inconclusive",
+      },
+    },
+    { env: ENV, transport },
+  );
+  const body = sent.find((r) => r.url.endsWith("/runs")).body;
+  assert.equal(body.verdict.outcome, "inconclusive");
+  assert.equal(body.verdict.gate, "all-pass");
+  assert.equal(body.outcome, "ok", "the two vocabularies never merge");
+});
+
+test("the three read tools answer with JSON, not an error", async () => {
+  const listOut = await toolVerdictList(
+    {}, { env: ENV, transport: recorder(jsonResponse(200, VERDICT_BODY)).transport },
+  );
+  assert.equal(listOut.isError, undefined);
+  assert.equal(JSON.parse(listOut.content[0].text).count, 1);
+
+  const getOut = await toolVerdictGet(
+    { run_id: 41 }, { env: ENV, transport: recorder(jsonResponse(200, { verdict: VERDICT_ROW })).transport },
+  );
+  assert.equal(getOut.isError, undefined);
+  assert.equal(JSON.parse(getOut.content[0].text).verdict.id, 41);
+
+  const rulers = [{ kind: "rubric", key: "r", digest: "b".repeat(64) }];
+  const rulerOut = await toolRulerList(
+    {}, { env: ENV, transport: recorder(jsonResponse(200, { count: 1, rulers })).transport },
+  );
+  assert.equal(rulerOut.isError, undefined);
+});
+
+test("a config error surfaces the missing env var, never an empty list", async () => {
+  const out = await toolVerdictList({}, { env: {}, transport: async () => jsonResponse(200, VERDICT_BODY) });
+  assert.equal(out.isError, true);
+  assert.match(out.content[0].text, /config|BENCH/i);
 });
 
 // ── the credential channel (the defect these tests exist for) ───────────────

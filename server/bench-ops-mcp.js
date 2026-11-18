@@ -33,8 +33,13 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   BenchProposalError,
+  VERDICT_GATES,
+  VERDICT_OUTCOMES,
   claimWorkOrder,
   completeWorkOrder,
+  getVerdict,
+  listRulers,
+  listVerdicts,
   listWorkOrders,
   recordRun,
 } from "../lib/bench-ops-client.js";
@@ -109,8 +114,10 @@ const TOOLS = [
       "own answer for this credential plus the turn's identity line — it is " +
       "never passed in, so a report cannot be attributed to a fleet that did " +
       "not run it. Replaying the same round is an idempotent hit (created=false) " +
-      "and changes nothing. `outcome` must be one of the peer's four states; " +
-      "anything else is refused 422.",
+      "and changes nothing. `outcome` must be one of the peer's four run states; " +
+      "anything else is refused 422. To record what this round was JUDGED to be, " +
+      "pass `verdict` — a separate vocabulary (verdict.outcome is pass/fail/" +
+      "inconclusive), never merged with the run outcome above.",
     inputSchema: {
       type: "object",
       required: ["post", "round", "role", "outcome"],
@@ -144,8 +151,83 @@ const TOOLS = [
         remaining: { type: "string", description: "What is left, in the round's own words." },
         detail: { type: "string", description: "Free-form note for the ledger." },
         task_id: { type: "integer", description: "The work order this round served, if any." },
+        verdict: {
+          type: "object",
+          description:
+            "Optional evaluation identity: what judged this round's output, against " +
+            "which ruler version, and what came out. Omit it to report a plain run. " +
+            "When given, all five fields are required (a half-populated verdict is " +
+            "unusable on the peer).",
+          required: ["ruler_kind", "ruler_key", "ruler_digest", "gate", "outcome"],
+          properties: {
+            ruler_kind: { type: "string", description: "e.g. rubric / gold-set / checker-set." },
+            ruler_key: { type: "string", description: "The ruler's stable key." },
+            ruler_digest: {
+              type: "string",
+              description:
+                "The ruler's canonical digest. Two scores are comparable ONLY when " +
+                "their digests match; a different digest is a different ruler.",
+            },
+            gate: {
+              type: "string",
+              enum: [...VERDICT_GATES],
+              description: "Which gate this verdict was judged under.",
+            },
+            outcome: {
+              type: "string",
+              enum: [...VERDICT_OUTCOMES],
+              description:
+                "pass / fail / inconclusive. `inconclusive` means the evaluation " +
+                "could not decide (too little evidence, lane down) — it is NOT a " +
+                "failure and MUST NOT be reported as one.",
+            },
+          },
+        },
       },
     },
+  },
+  {
+    name: "bench_verdict_list",
+    description:
+      "Read the bench's verdict ledger (知验台's unified evaluation record) for " +
+      "this domain. Each row names WHAT was evaluated (subject), WITH WHICH ruler " +
+      "(and its digest), under which gate, and what came out. Filter by subject to " +
+      "see one object's trend. `outcome` is three-state and includes " +
+      "`inconclusive`; `provisional=true` means the judge behind it has not passed " +
+      "calibration, so it is evidence, not a promotion reason. Read-only.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        subject_kind: { type: "string", description: "Narrow to one subject kind (e.g. pack, contract, judge)." },
+        subject_key: { type: "string", description: "Narrow to one subject key." },
+        gate: { type: "string", enum: [...VERDICT_GATES], description: "Narrow to one gate." },
+        outcome: { type: "string", enum: [...VERDICT_OUTCOMES], description: "Narrow to one outcome." },
+        limit: { type: "integer", description: "Max rows (peer caps it)." },
+      },
+    },
+  },
+  {
+    name: "bench_verdict_get",
+    description:
+      "One verdict with its per-criterion evidence and artifact references. Use " +
+      "it instead of trusting a summary score: the summarized number is a " +
+      "diagnostic, the individual criterion verdicts are the evidence.",
+    inputSchema: {
+      type: "object",
+      required: ["run_id"],
+      properties: {
+        run_id: { type: "integer", description: "The verdict id from bench_verdict_list." },
+      },
+    },
+  },
+  {
+    name: "bench_ruler_list",
+    description:
+      "The rulers (rubrics / gold sets / checker sets) this domain can be judged " +
+      "by, with their digests. Call it before self-evaluating: a verdict that " +
+      "names no digest cannot be compared with anything, and picking the wrong " +
+      "ruler key produces a score nobody can reproduce.",
+    inputSchema: { type: "object", properties: {} },
   },
 ];
 
@@ -214,10 +296,47 @@ export async function toolRunReport(args = {}, opts = {}) {
         remaining: args.remaining,
         detail: args.detail,
         taskId: args.task_id,
+        verdict: args.verdict,
       },
       { env: opts.env, transport: opts.transport },
     );
     return okOut({ ...out, result: out.created ? "已记入台账" : "幂等命中（同一 runner_ref）" });
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+export async function toolVerdictList(args = {}, opts = {}) {
+  try {
+    const out = await listVerdicts(
+      {
+        subjectKind: args.subject_kind,
+        subjectKey: args.subject_key,
+        gate: args.gate,
+        outcome: args.outcome,
+        limit: args.limit,
+      },
+      { env: opts.env, transport: opts.transport },
+    );
+    return okOut({ count: out.count, verdicts: out.verdicts });
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+export async function toolVerdictGet(args = {}, opts = {}) {
+  try {
+    const verdict = await getVerdict(args.run_id, { env: opts.env, transport: opts.transport });
+    return okOut({ verdict });
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+export async function toolRulerList(_args = {}, opts = {}) {
+  try {
+    const out = await listRulers({ env: opts.env, transport: opts.transport });
+    return okOut({ count: out.count, rulers: out.rulers });
   } catch (err) {
     return fail(err);
   }
@@ -228,6 +347,9 @@ const HANDLERS = {
   bench_work_order_claim: toolClaim,
   bench_work_order_complete: toolComplete,
   bench_run_report: toolRunReport,
+  bench_verdict_list: toolVerdictList,
+  bench_verdict_get: toolVerdictGet,
+  bench_ruler_list: toolRulerList,
 };
 
 export const server = new Server(
