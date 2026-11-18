@@ -29,6 +29,34 @@ test("每天 16:10 → 10 16 * * *", () => {
   assert.equal(resolveCadence(d)?.cron, "10 16 * * *");
 });
 
+// 0 点与 0 分是真值，不是「没填」。
+// 旧实现是 `Number(m) || 0, Number(h) || 9`，而 0 是 falsy —— 「每天 00:05」
+// 被静默编译成 `5 9 * * *`（09:05），且反函数读回来就是 09:05，用户原来填的
+// 那个时间永久消失、无从发现。上面几条用例全用非零时/分，正好落在这个缝里。
+test("每天 00:05 → 5 0 * * *（0 点是真值，不回落）", () => {
+  const d = { ...emptyCadenceDraft(), mode: "daily", time: "00:05", promptTemplate: "夜巡" };
+  assert.equal(resolveCadence(d)?.cron, "5 0 * * *");
+});
+
+test("每天 00:00 → 0 0 * * *", () => {
+  const d = { ...emptyCadenceDraft(), mode: "daily", time: "00:00", promptTemplate: "零点" };
+  assert.equal(resolveCadence(d)?.cron, "0 0 * * *");
+});
+
+test("每天 00:30 / 23:00 → 分与小时都按真值编译", () => {
+  const a = { ...emptyCadenceDraft(), mode: "daily", time: "00:30", promptTemplate: "x" };
+  assert.equal(resolveCadence(a)?.cron, "30 0 * * *");
+  const b = { ...emptyCadenceDraft(), mode: "daily", time: "23:00", promptTemplate: "x" };
+  assert.equal(resolveCadence(b)?.cron, "0 23 * * *");
+});
+
+test("午夜往返不漂移（编译再读回，仍是 00:05）", () => {
+  const d = { ...emptyCadenceDraft(), mode: "daily", time: "00:05", promptTemplate: "夜巡" };
+  const back = cadenceToDraft(resolveCadence(d));
+  assert.equal(back.time, "00:05");
+  assert.equal(resolveCadence(back)?.cron, "5 0 * * *");
+});
+
 test("每天 坏时间回落 09:00，不产非法 cron", () => {
   const d = { ...emptyCadenceDraft(), mode: "daily", time: "not-a-time", promptTemplate: "x" };
   assert.equal(resolveCadence(d)?.cron, "0 9 * * *");

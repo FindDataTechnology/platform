@@ -52,8 +52,15 @@ export function resolveCadence(d: CadenceDraft): ResolvedCadence | null {
   let cron = d.cron.trim();
   if (d.mode === "hourly") cron = "0 * * * *";
   if (d.mode === "daily") {
+    // `Number(x) || default` is WRONG here: 0 is a valid hour and a valid
+    // minute, and it is falsy. "00:05" compiled to "5 9 * * *" — a schedule
+    // silently moved nine hours, and the inverse reads it back as 09:05, so
+    // the user's original value is gone with nothing to notice. Only NaN may
+    // take the fallback.
     const [h, m] = (d.time || "09:00").split(":");
-    cron = `${Number(m) || 0} ${Number(h) || 9} * * *`;
+    const hh = Number(h);
+    const mm = Number(m);
+    cron = `${Number.isFinite(mm) ? mm : 0} ${Number.isFinite(hh) ? hh : 9} * * *`;
   }
   if (!cron) return null;
   return { cron, tz: d.tz.trim() || null, promptTemplate: d.promptTemplate, enabled: true };
