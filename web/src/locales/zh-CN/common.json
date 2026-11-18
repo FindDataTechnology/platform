@@ -3797,6 +3797,7 @@
       },
       "loadEarlier": "加载更早的消息",
       "loadingEarlier": "载入中…",
+      "streamOffline": "实时连接未就绪 · 新消息可能不会自动出现（正在重连）",
       "attachment": {
         "uploading": "上传中",
         "readable": "可读",

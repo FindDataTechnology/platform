@@ -36,6 +36,29 @@ const TRANSPORT_ONLY = [
 ];
 
 /**
+ * A UI clock is not a poll. `setInterval(() => setNowMs(Date.now()), 1000)`
+ * re-renders an elapsed counter and never asks the server anything, so it
+ * cannot grow a second cursor. Screens say so on the line itself, which keeps
+ * the exemption visible in review instead of hiding it in a file-level list.
+ */
+const CLOCK_ALLOWANCE = /gate-allow:\s*ui-clock/;
+
+/**
+ * A screen that is WIRED but not DRIVEN.
+ *
+ * This is the assertion whose absence shipped the 2026-11-17 regression: the
+ * gate only forbade the wrong things, so a page that imported the shared
+ * machine, built the shared transport and then never moved the cursor passed
+ * every check — and showed a single snapshot forever. Forbidding things is
+ * half a gate; the other half is requiring that the right path runs.
+ */
+const DRIVEN = [
+  { re: /\bnew\s+PollDriver\s*\(/, why: "build the shared driver (packages/core/src/zhiyu-poll.ts)" },
+  { re: /\bdriver\s*\.\s*start\s*\(/, why: "start the driver — a client that is never asked for increments shows one snapshot" },
+  { re: /\bdriver\s*\.\s*stop\s*\(/, why: "stop the driver on unmount, or a remount leaves a second reader behind" },
+];
+
+/**
  * `screen` = "web" renders the client's own state; the two mobile screens keep a
  * UI state of their own and therefore use the shared transitions too. That is
  * the one legitimate asymmetry, so it is a parameter rather than a rule.
@@ -50,8 +73,12 @@ function inspect(file, { usesModel }) {
   if (usesModel && (!/applyIncoming/.test(src) || !/applyOlder/.test(src))) {
     problems.push("does not use the shared transitions (applyIncoming / applyOlder)");
   }
-  // Strip comments first: these files DISCUSS the rule they follow.
+  // Strip comments first: these files DISCUSS the rule they follow. A comment
+  // naming PollDriver must not satisfy "is driven" — only code counts.
   const code = src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  for (const { re, why } of DRIVEN) {
+    if (!re.test(code)) problems.push(`is not driven: ${why}`);
+  }
   for (const { re, why } of TRANSPORT_ONLY) {
     for (const line of code.split("\n")) {
       if (!re.test(line)) continue;
@@ -59,6 +86,7 @@ function inspect(file, { usesModel }) {
       // job: it hands the global to the adapter as a factory. Anywhere else it
       // is a hand-rolled stream.
       if (/new\s+EventSource\s*\(/.test(line) && /eventSource\s*:/.test(line)) continue;
+      if (CLOCK_ALLOWANCE.test(line)) continue;
       problems.push(`does transport work: ${why}`);
     }
   }
@@ -89,6 +117,52 @@ export default function Room() {
   assert.ok(problems.some((p) => p.includes("opening a stream")));
   // The gate reports WHY, not the matched token — assert on the prose.
   assert.ok(problems.some((p) => p.includes("timer")));
+});
+
+test("the gate catches a WIRED BUT NEVER DRIVEN screen (the 2026-11-17 regression)", () => {
+  // Exactly what production ran for four days: every shared piece imported,
+  // the client constructed, `start()` awaited — and nothing ever asked for an
+  // increment, so the stream never opened. Every prohibition-only gate passes
+  // this. The driver assertions are what make it red.
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "machine-undriven-"));
+  const file = path.join(tmp, "RoomPage.tsx");
+  fs.writeFileSync(
+    file,
+    `import { useEffect } from "react";
+import { ZhiyuRoomClient } from "@platform/core";
+import { createEventSourceTransport } from "@/lib/zhiyu-room-transport";
+export default function Room({ roomId }) {
+  useEffect(() => {
+    const transport = createEventSourceTransport({ roomId, eventSource: (u) => new EventSource(u) });
+    const client = new ZhiyuRoomClient({ transport, roomId });
+    client.subscribe((state) => setRows(state.messages));
+    void client.start();
+    return () => transport.close();
+  }, [roomId]);
+  return null;
+}
+`,
+  );
+  const problems = inspect(file, { usesModel: false });
+  assert.ok(
+    problems.some((p) => p.includes("is not driven") && p.includes("start the driver")),
+    `a screen that never drives its client must fail, got ${JSON.stringify(problems)}`,
+  );
+  assert.equal(problems.some((p) => p.includes("does transport work")), false, "it uses the shared transport correctly");
+});
+
+test("a UI clock may use setInterval when it says so on the line", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "machine-clock-"));
+  const file = path.join(tmp, "RoomPage.tsx");
+  fs.writeFileSync(
+    file,
+    `const id = setInterval(() => setNowMs(Date.now()), 1000); // gate-allow: ui-clock
+const bad = setInterval(() => {}, 1000);
+`,
+  );
+  const problems = inspect(file, { usesModel: false });
+  const timerProblems = problems.filter((p) => p.includes("timer"));
+  assert.equal(timerProblems.length, 1, "only the unmarked timer is a poll");
 });
 
 test("4.2 all three room screens drive the shared machine", () => {

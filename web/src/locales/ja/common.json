@@ -3797,6 +3797,7 @@
       },
       "loadEarlier": "以前のメッセージを読み込む",
       "loadingEarlier": "読み込み中…",
+      "streamOffline": "リアルタイム接続が未確立です · 新しいメッセージが自動で表示されない可能性があります（再接続中）",
       "attachment": {
         "uploading": "アップロード中",
         "readable": "読み取り可能",

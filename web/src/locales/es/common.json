@@ -3797,6 +3797,7 @@
       },
       "loadEarlier": "Cargar mensajes anteriores",
       "loadingEarlier": "Cargando…",
+      "streamOffline": "Conexión en vivo no establecida · puede que los mensajes no aparezcan automáticamente (reconectando)",
       "attachment": {
         "uploading": "Subiendo",
         "readable": "Legible",

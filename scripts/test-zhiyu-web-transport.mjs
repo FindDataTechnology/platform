@@ -24,6 +24,7 @@ import path from "node:path";
 
 const { createEventSourceTransport } = await import("../web/src/lib/zhiyu-room-transport.ts");
 const { ZhiyuRoomClient } = await import("../packages/core/src/zhiyu-room-client.ts");
+const { PollDriver } = await import("../packages/core/src/zhiyu-poll.ts");
 
 const row = (seq, content = `第 ${seq} 行`) => ({ seq, kind: "human", content });
 
@@ -41,9 +42,6 @@ function fakeEventSource() {
       onerror: null,
       closed: false,
       addEventListener(type, fn) {
-        // Expanded on purpose: `(listeners[type] ??= []).push(fn)` is the same
-        // thing, but biome's noAssignInExpressions is right that a read that
-        // also writes is a place a reader has to stop and think.
         if (!listeners[type]) listeners[type] = [];
         listeners[type].push(fn);
       },
@@ -242,6 +240,49 @@ test("the state machine pages back over this transport", async () => {
   while (state.hasOlder) state = await client.loadOlder();
   assert.equal(state.messages[0].seq, 1);
   assert.equal(state.cursor, 120);
+  transport.close();
+});
+
+// The regression this suite did not catch (fix-zhiyu-room-live-stream): a page
+// can build the client and call `start()` and still never open the stream,
+// because only `increment()` opens it. Driving the client with `PollDriver` at
+// `holdMs: 0` is what makes a stream-backed room live. Pinned here, against the
+// real transport + real client + real driver, because the wiring gate can only
+// see the page's text.
+test("driving the client with PollDriver at holdMs 0 keeps the stream open and delivers rows", async () => {
+  const log = [row(1), row(2)];
+  const es = fakeEventSource();
+  const transport = createEventSourceTransport({ roomId: "r1", request: fakeRequest(log).request, eventSource: es.factory });
+  const client = new ZhiyuRoomClient({ transport, roomId: "r1", tailCount: 10, pageSize: 10 });
+  const seen = [];
+  const timers = [];
+  const driver = new PollDriver({
+    client,
+    holdMs: 0,
+    // A fake scheduler so the test drives ticks instead of racing real timers.
+    scheduler: (fn) => {
+      timers.push(fn);
+      return () => {};
+    },
+  });
+  client.subscribe((state) => seen.push(state.messages.length));
+  await driver.start();
+  // start() reads the tail; the EventSource does not exist yet — this is the
+  // shape that shipped the bug, and it is asserted so nobody "simplifies" the
+  // driver away again claiming start() is enough.
+  assert.equal(es.opened.length, 0, "start() alone never opens the stream");
+
+  while (timers.length) {
+    const tick = timers.shift();
+    tick();
+    await new Promise((r) => setImmediate(r));
+  }
+  assert.equal(es.opened.length, 1, "the first driven tick opens the stream");
+  es.instances[0].emit(row(3));
+  await new Promise((r) => setImmediate(r));
+  const last = seen[seen.length - 1];
+  assert.equal(last, 3, "a row delivered on the stream reaches the subscriber");
+  driver.stop();
   transport.close();
 });
 

@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { ZhiyuRoomClient } from "@platform/core";
+import { PollDriver, ZhiyuRoomClient } from "@platform/core";
 import { MeetingPanel } from "@/components/zhiyu/MeetingPanel";
 import { CaptureSession } from "@/components/voice/CaptureSession";
 import { createEventSourceTransport, type EventSourceLike } from "@/lib/zhiyu-room-transport";
@@ -135,6 +135,9 @@ export function ZhiyuRoomPage() {
   const skipScrollRef = useRef(false);
   // The shared room state machine for the CURRENT room (one per mount).
   const clientRef = useRef<ZhiyuRoomClient | null>(null);
+  // Its driver (fix-zhiyu-room-live-stream): the thing that actually asks for
+  // increments. Held so it can be stopped before the transport closes.
+  const driverRef = useRef<PollDriver | null>(null);
   const [overlays, setOverlays] = useState<Record<string, Overlay>>({});
   // Ticking clock for the answering bubble's elapsed counter. The guest surface
   // has shown elapsed seconds all along; a member staring at "…" for 30s on a
@@ -143,7 +146,7 @@ export function ZhiyuRoomPage() {
   const hasOverlays = Object.keys(overlays).length > 0;
   useEffect(() => {
     if (!hasOverlays) return;
-    const id = setInterval(() => setNowMs(Date.now()), 1000);
+    const id = setInterval(() => setNowMs(Date.now()), 1000); // gate-allow: ui-clock
     return () => clearInterval(id);
   }, [hasOverlays]);
   const [privateOpen, setPrivateOpen] = useState(false);
@@ -331,6 +334,18 @@ export function ZhiyuRoomPage() {
     // and this change is not the place to alter that.
     const client = new ZhiyuRoomClient({ transport, roomId, tailCount: 200, pageSize: 200 });
     clientRef.current = client;
+    // DRIVE it (fix-zhiyu-room-live-stream). `client.start()` alone reads one
+    // tail window and stops — the EventSource only opens inside
+    // `transport.increment()`, which only `poll()`/`catchUp()` call. Between
+    // 2026-11-17 and this fix the page called start() and nothing else, so the
+    // room showed a single snapshot until a manual reload.
+    //
+    // `holdMs: 0` because this transport is a real stream, not a long poll:
+    // `increment()` resolves from its in-memory buffer the moment SSE delivers
+    // a row, so a zero wait means "hand me anything buffered, then ask again" —
+    // no added latency and no second backoff ladder.
+    const driver = new PollDriver({ client, holdMs: 0 });
+    driverRef.current = driver;
     // Membership/system rows are not rendered, they are TRIGGERS: they mean the
     // room object changed (a join, a take-over, an end). Fired once per seq.
     let lastSeenSeq = 0;
@@ -349,9 +364,13 @@ export function ZhiyuRoomPage() {
         }
       }
     });
-    void client.start();
+    void driver.start();
     return () => {
       unsubscribe();
+      // Order matters: the driver cancels its timer BEFORE the transport tears
+      // the stream down, or a tick can fire into a closed connection.
+      driver.stop();
+      driverRef.current = null;
       transport.close();
       clientRef.current = null;
       setStreamOpen(false);
@@ -641,6 +660,16 @@ export function ZhiyuRoomPage() {
         </header>
 
         {error && <div className="mx-4 mt-2 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</div>}
+
+        {/* Connection honesty (fix-zhiyu-room-live-stream 3.1). A room that
+            silently stops receiving looks exactly like a room where nobody is
+            talking — that ambiguity is what turned a stream bug into "my
+            message didn't arrive". Say it, quietly, above the flow. */}
+        {active && !streamOpen && (
+          <div className="mx-4 mt-2 rounded-md border border-border bg-muted px-3 py-1.5 text-xs text-muted-foreground" data-testid="zhiyu-stream-offline">
+            {t("zhiyu.room.streamOffline")}
+          </div>
+        )}
 
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3" data-testid="zhiyu-stream">
           {hasOlder && (

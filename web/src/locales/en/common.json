@@ -3797,6 +3797,7 @@
       },
       "loadEarlier": "Load earlier messages",
       "loadingEarlier": "Loading…",
+      "streamOffline": "Live connection not established · new messages may not appear automatically (reconnecting)",
       "attachment": {
         "uploading": "Uploading",
         "readable": "Readable",

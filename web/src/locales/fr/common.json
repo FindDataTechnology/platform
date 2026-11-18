@@ -3797,6 +3797,7 @@
       },
       "loadEarlier": "Charger les messages précédents",
       "loadingEarlier": "Chargement…",
+      "streamOffline": "Connexion en direct non établie · des messages peuvent ne pas apparaître automatiquement (reconnexion en cours)",
       "attachment": {
         "uploading": "Envoi en cours",
         "readable": "Lisible",
