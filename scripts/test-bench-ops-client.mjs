@@ -30,7 +30,7 @@ const { REFUSALS, BenchProposalError } = await import("../lib/bench-proposal-cli
 const {
   toolClaim, toolList, toolRunReport, toolVerdictList, toolVerdictGet, toolRulerList,
 } = await import("../server/bench-ops-mcp.js");
-const { listVerdicts, getVerdict, listRulers, VERDICT_GATES, VERDICT_OUTCOMES } =
+const { listVerdicts, getVerdict, listRulers } =
   await import("../lib/bench-ops-client.js");
 
 const TOKEN = "bench-consumer-token-value-0123456789";

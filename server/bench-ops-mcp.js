@@ -247,7 +247,7 @@ function fail(err) {
   return errOut(`${err?.name || "Error"}: ${err?.message || err}`);
 }
 
-export async function toolList(args = {}, opts = {}) {
+export async function toolList(_args = {}, opts = {}) {
   try {
     const out = await listWorkOrders({ env: opts.env, transport: opts.transport });
     return okOut({
