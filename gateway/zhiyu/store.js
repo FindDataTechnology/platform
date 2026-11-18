@@ -235,6 +235,26 @@ export function createZhiyuStore({ file }) {
   // rows older than N days". The primary key already covers (room_id, seq);
   // this one keeps the age filter off a full scan.
   db.exec(`CREATE INDEX IF NOT EXISTS idx_zy_room_messages_kind_created ON zy_room_messages (kind, created_at)`);
+  // Per-seat read position (openspec: add-caas-delivery-contract).
+  //
+  // WHY A SECOND TABLE and not a column on zy_room_messages: read state is
+  // per (room, member), not per row — one member reading a message must not
+  // mark it read for another. A nullable `read_at` column on the message would
+  // encode exactly that wrong model, and it would also require touching the
+  // primary key the whole transport depends on. A watermark table keeps the
+  // message table immutable.
+  //
+  // This is a SERVER-SIDE fact: it advances when a seat pulls messages over
+  // any transport (SSE increment, polling, guest join), never because a page
+  // rendered. `/zhiyu/:roomId` has been non-live on web since 11-17 — tying
+  // "consumed" to it would make every receipt lie.
+  db.exec(`CREATE TABLE IF NOT EXISTS zy_seat_reads (
+    room_id TEXT NOT NULL,
+    member_id TEXT NOT NULL,
+    last_seq INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (room_id, member_id)
+  )`);
   // Small key/value scratch space for "when did the last housekeeping run"
   // markers. It exists so periodic jobs survive pod restarts: production pods
   // here live 20–35 minutes, so any "run N minutes after boot" schedule may
@@ -1145,6 +1165,52 @@ export function createZhiyuStore({ file }) {
         )
         .all(roomId, afterSeq, viewerMemberId ? `private:${viewerMemberId}` : "\u0000", limit);
       return rows.map((m) => this._messagePublic(m));
+    },
+    // ── Per-seat read position (add-caas-delivery-contract) ──────────────────
+    //
+    // `last_seq` only ever moves forward (monotonic): a client that replays an
+    // older window must not rewind the position, or a delivery marked consumed
+    // would flip back. The UPDATE ... WHERE last_seq < ? does that in one
+    // statement, so concurrent pulls cannot regress it either.
+    seatReadAdvance(roomId, memberId, seq) {
+      if (!roomId || !memberId || !Number.isFinite(Number(seq))) return 0;
+      const n = Number(seq);
+      db.prepare(
+        `INSERT INTO zy_seat_reads (room_id, member_id, last_seq, updated_at)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(room_id, member_id) DO UPDATE
+           SET last_seq = MAX(last_seq, excluded.last_seq),
+               updated_at = excluded.updated_at`,
+      ).run(roomId, memberId, n, now());
+      return db.prepare(`SELECT last_seq FROM zy_seat_reads WHERE room_id = ? AND member_id = ?`).get(roomId, memberId)?.last_seq ?? 0;
+    },
+    seatReadPosition(roomId, memberId) {
+      return db.prepare(`SELECT last_seq FROM zy_seat_reads WHERE room_id = ? AND member_id = ?`).get(roomId, memberId)?.last_seq ?? 0;
+    },
+    // Which delivery rows (bridge report lines) a seat has already consumed?
+    // Reads the seq of every system row carrying a delivery receipt and compares
+    // it to the seat's position. Used by the receipt reconciler, not by the
+    // transport — the transport only advances the position.
+    seatConsumedDeliveries(roomId, memberId) {
+      const pos = db.prepare(`SELECT last_seq FROM zy_seat_reads WHERE room_id = ? AND member_id = ?`).get(roomId, memberId)?.last_seq ?? -1;
+      const rows = db
+        .prepare(
+          `SELECT seq, meta FROM zy_room_messages
+           WHERE room_id = ? AND json_extract(meta, '$.delivery') IS NOT NULL`,
+        )
+        .all(roomId);
+      const out = [];
+      for (const r of rows) {
+        let meta = null;
+        try {
+          meta = r.meta ? JSON.parse(r.meta) : null;
+        } catch {
+          meta = null;
+        }
+        if (!meta?.delivery) continue;
+        out.push({ seq: r.seq, idem: meta.delivery.idem, consumed: r.seq <= pos, delivery: meta.delivery });
+      }
+      return out;
     },
     // Backward window (fix-…-bridge-watermark D6): `seq < beforeSeq`, newest
     // last. Visibility filtering is identical to messagesAfter, so paging can
