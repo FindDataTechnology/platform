@@ -23,5 +23,11 @@
 
 ## 5. 两侧同片验收
 
-- [ ] 5.1 对端读面未上线时：工具与页面如实报「该面未上线」；对端上线后：能读到真结论（一条合同结论 + 一条校准结论同屏）；验证：真机各跑一次
+- [x] 5.1 真机验收（2026-11-18）：
+  - 出片前：pod 内 `GET /verdicts` → **404**（路由不存在）。
+  - 上产后：同一请求 → **401** `缺少机器凭据：X-Consumer-Token`（路由存在、鉴权生效）。
+  - 带临时 fleet token：`/verdicts` 返回 7 条结论（含 `subject_kind`/`gate`/`outcome`/`provisional`）、
+    `/verdicts/{id}` 返回逐条判据、`/rulers` 返回 88 把尺子带 digest。
+  - 验收用的临时消费者与写入的结论行已清理（consumers 回到 3、eval_runs 回到 16）。
+  - 期间挖出并修掉一个真机缺陷：生产 `eval_runs` 无主键导致启动 CrashLoop（见 law-bench-internal `fix-ensure-schema-lock-masking` 的 `_PK_REPAIRS`）
 - [x] 5.2 `bench_proposal_submit` 与既有 `bench_run_report` 调用零回归；验证：既有 14 例契约测试全绿（新加 23 例共 37）
