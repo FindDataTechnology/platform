@@ -1331,6 +1331,23 @@ const MIGRATIONS = [
       if (!cols.has("zhi_account_id")) db.exec("ALTER TABLE bots ADD COLUMN zhi_account_id TEXT");
     },
   },
+  {
+    version: 122,
+    // make-im-lane-outbound-capable: a room's IM OUTBOUND leg may be a different
+    // bot than the one carrying inbound. Concatenation of a real production
+    // failure — every WeCom leg is crippled on outbound in a way the operator
+    // cannot see until answers vanish (self-built app: allowlisted egress;
+    // intelligent robot: passive reply window only). A pure-outbound group
+    // webhook has no such constraint, so pointing outbound at one closes the gap.
+    //
+    // NULL = same leg as inbound, i.e. the pre-change behaviour byte for byte.
+    // Nothing is backfilled: an existing binding keeps sending through its own
+    // adapter, exactly as before.
+    apply: (db) => {
+      const cols = new Set(db.prepare(`PRAGMA table_info(bots)`).all().map((c) => c.name));
+      if (!cols.has("zhi_outbound_bot_id")) db.exec("ALTER TABLE bots ADD COLUMN zhi_outbound_bot_id TEXT");
+    },
+  },
 ];
 
 function nowIso() {
@@ -3782,7 +3799,7 @@ export function deleteUserPreset(id) {
 // server/bots.js — never hand a row straight to res.json().
 
 const BOT_COLS =
-  "id, type, name, enabled, secret, credentials, effort, context_budget AS contextBudget, zhi_room_id AS zhiRoomId, zhi_account_id AS zhiAccountId, zhi_bridge_cursor AS zhiBridgeCursor, owner_email AS ownerEmail, persona, allow_tools AS allowTools, allowed_senders AS allowedSenders, created_at AS createdAt";
+  "id, type, name, enabled, secret, credentials, effort, context_budget AS contextBudget, zhi_room_id AS zhiRoomId, zhi_account_id AS zhiAccountId, zhi_bridge_cursor AS zhiBridgeCursor, zhi_outbound_bot_id AS zhiOutboundBotId, owner_email AS ownerEmail, persona, allow_tools AS allowTools, allowed_senders AS allowedSenders, created_at AS createdAt";
 
 function hydrateBot(row) {
   if (!row) return null;
@@ -3836,7 +3853,7 @@ export function addBot({ id, type, name, credentials, secret, enabled = true, ow
   return getBot(id);
 }
 
-export function updateBot(id, { name, credentials, enabled, effort, contextBudget, zhiRoomId, zhiAccountId, persona, allowTools, allowedSenders }) {
+export function updateBot(id, { name, credentials, enabled, effort, contextBudget, zhiRoomId, zhiAccountId, zhiOutboundBotId, persona, allowTools, allowedSenders }) {
   if (!dbReady) return null;
   const updates = [];
   const params = { id };
@@ -3865,6 +3882,11 @@ export function updateBot(id, { name, credentials, enabled, effort, contextBudge
   }
   if (zhiRoomId !== undefined) { updates.push("zhi_room_id = @zhiRoomId"); params.zhiRoomId = zhiRoomId || null; }
   if (zhiAccountId !== undefined) { updates.push("zhi_account_id = @zhiAccountId"); params.zhiAccountId = zhiAccountId || null; }
+  if (zhiOutboundBotId !== undefined) {
+    // Empty string clears to NULL = "same leg as inbound" (the pre-change default).
+    updates.push("zhi_outbound_bot_id = @zhiOutboundBotId");
+    params.zhiOutboundBotId = zhiOutboundBotId || null;
+  }
   if (updates.length) stmt(`UPDATE bots SET ${updates.join(", ")} WHERE id = @id`).run(params);
   return getBot(id);
 }

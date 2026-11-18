@@ -352,6 +352,32 @@ test("single-tenant form: bound account DOES override the store (single-tenant-m
   assert.equal(readRefs().LLM_PROVIDER_KEY_FINDDATA, SEED_KEY, "断开回到种子");
 });
 
+test("single-tenant form: stale key does NOT fall back to the deployment seed (D3)", async () => {
+  // 单租户：绑定后如果在词元侧失效，绝不能静默用回部署 key —— 那等于把计费方
+  // 悄悄换回我方，正是客户买机房版要消灭的模糊。
+  fake.mode = { login: "ok", keys: "ok", models: 200 };
+  const ctx = makeCtx({ CLOUD_MODE: false, cellUserEmail: "", env: { SINGLE_TENANT: "1" } });
+  await request(ctx.app, "POST", "/api/ciyuan-account/connect", { headers: AS_OWNER, body: { email: CIYUAN_EMAIL, password: PASSWORD } });
+  assert.equal(readRefs().LLM_PROVIDER_KEY_FINDDATA, MINTED);
+  // 词元侧拒了这把 key（401）→ 标记 stale 并重写凭据
+  fake.mode.models = 401;
+  await request(ctx.app, "POST", "/api/ciyuan-account/test", { headers: AS_OWNER });
+  assert.notEqual(readRefs().LLM_PROVIDER_KEY_FINDDATA, SEED_KEY, "单租户不得回落部署 key");
+  assert.equal(readRefs().LLM_PROVIDER_KEY_FINDDATA, undefined, "词元 ref 被移除，模型车道如实报无 key");
+  await request(ctx.app, "DELETE", "/api/ciyuan-account", { headers: AS_OWNER });
+});
+
+test("cell form: stale key falls back to the deployment seed (既有 D8 语义不变)", async () => {
+  fake.mode = { login: "ok", keys: "ok", models: 200 };
+  const ctx = makeCtx({ CLOUD_MODE: true });
+  await request(ctx.app, "POST", "/api/ciyuan-account/connect", { headers: AS_OWNER, body: { email: CIYUAN_EMAIL, password: PASSWORD } });
+  assert.equal(readRefs().LLM_PROVIDER_KEY_FINDDATA, MINTED);
+  fake.mode.models = 401;
+  await request(ctx.app, "POST", "/api/ciyuan-account/test", { headers: AS_OWNER });
+  assert.equal(readRefs().LLM_PROVIDER_KEY_FINDDATA, SEED_KEY, "cell 形态保持回落（可用性优先）");
+  await request(ctx.app, "DELETE", "/api/ciyuan-account", { headers: AS_OWNER });
+});
+
 test("single-tenant form: NO SINGLE_TENANT ⇒ identical to shared (反证判据真在起作用)", async () => {
   fake.mode = { login: "ok", keys: "ok", models: 200 };
   const ctx = makeCtx({ CLOUD_MODE: false, cellUserEmail: "", env: {} });

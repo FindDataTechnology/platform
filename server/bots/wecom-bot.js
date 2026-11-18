@@ -39,6 +39,12 @@ const responseUrls = new Map();
 export function resetResponseUrlsForTest() {
   responseUrls.clear();
 }
+/** Whether a live passive-reply window exists for this chat. Chat-keyed because
+ *  the URL arrives with a message — a window is a fact about a chat, not a bot. */
+export function hasLiveResponseWindow(chatKey) {
+  const entry = responseUrls.get(chatKey);
+  return Boolean(entry && Date.now() - entry.at <= RESPONSE_URL_TTL_MS);
+}
 export function peekResponseUrlForTest(chatKey) {
   return responseUrls.get(chatKey) ?? null;
 }
@@ -104,6 +110,11 @@ function debugLog(stage, payload) {
 }
 
 export const registry = {
+  // Outbound capability (make-im-lane-outbound-capable): replies go to the
+  // per-callback `response_url`, which expires. Beyond the window there is NO
+  // proactive path on this leg — the binding face must say so instead of
+  // showing a healthy binding that silently cannot deliver.
+  outbound: { mode: "passive-window", inbound: true },
   credentialFields: [
     // The WeCom admin console issues Token + EncodingAESKey for the callback;
     // corpId is the ReceiveId inside the decrypted envelope (verified when

@@ -12,9 +12,16 @@ import * as dbModule from "../db.js";
 import { skillEvolutionStore } from "./skill-evolution.js";
 import { runSkillEval } from "./skill-eval.js";
 import { resolveJudgeLane } from "./blueprint-judge.js";
+import { createEvalQueue } from "./eval-queue.js";
 
 export function createSkillEvolutionRoutes(app, ctx = null) {
   const store = skillEvolutionStore();
+  // 自动取证 (openspec: owner-inbox)：候选落库即排队评测，人只做终审。
+  const evalQueue = createEvalQueue({
+    log: (m) => console.log(m),
+    store,
+    runEval: (args) => runSkillEval({ ...args, lane: resolveJudgeLane() }),
+  });
   const resolveUser = (req) =>
     req.user ?? (ctx?.authEnabled ? null : { email: ctx?.cellUserEmail || "owner@local", groups: [] });
   const requireUser = (req, res) => {
@@ -73,7 +80,11 @@ export function createSkillEvolutionRoutes(app, ctx = null) {
     if (!gate.ok) return res.status(429).json({ error: gate.error, code: gate.code });
     const out = store.createCandidate({ name, description, body, evidence, supersedes, proposedBy: user.email, sourceDocId });
     if (out.error) return res.status(400).json({ error: out.error });
-    res.status(201).json({ ok: true, candidate: out.candidate });
+    // 落库即排队取证 (openspec: owner-inbox)。响应不等评测——取证是几分钟的
+    // 判定调用，把 propose 变成同步等待会让 agent 回合被它拖住；超预算时候选
+    // 如实停在「未评测」，不是被丢弃。
+    const queued = evalQueue.enqueueSkill(out.candidate);
+    res.status(201).json({ ok: true, candidate: out.candidate, evaluation: queued });
   });
 
   // The owner's gesture. Runs the A/B harness synchronously (a judge-lane

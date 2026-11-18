@@ -22,9 +22,16 @@ import * as dbModule from "../db.js";
 import { personaEvolutionStore, currentPersonaFor, PERSONA_MAX_CHARS } from "./persona-evolution.js";
 import { runPersonaEval } from "./persona-eval.js";
 import { resolveJudgeLane } from "./blueprint-judge.js";
+import { createEvalQueue } from "./eval-queue.js";
 
 export function createPersonaEvolutionRoutes(app, ctx = null) {
   const store = personaEvolutionStore();
+  // 自动取证 (openspec: owner-inbox)：与技能候选同形——落库即排队，人只终审。
+  const evalQueue = createEvalQueue({
+    log: (m) => console.log(m),
+    store,
+    runEval: (args) => runPersonaEval({ ...args, lane: resolveJudgeLane() }),
+  });
   const resolveUser = (req) =>
     req.user ?? (ctx?.authEnabled ? null : { email: ctx?.cellUserEmail || "owner@local", groups: [] });
   const requireUser = (req, res) => {
@@ -90,7 +97,9 @@ export function createPersonaEvolutionRoutes(app, ctx = null) {
     if (!gate.ok) return res.status(429).json({ error: gate.error, code: gate.code });
     const out = store.createCandidate({ targetKind, targetRef, agentId, amendedPersona, evidence, proposedBy: user.email, sourceDocId });
     if (out.error) return res.status(400).json({ error: out.error });
-    res.status(201).json({ ok: true, candidate: out.candidate });
+    // 落库即排队取证 (openspec: owner-inbox)：响应不等评测。
+    const queued = evalQueue.enqueuePersona(out.candidate);
+    res.status(201).json({ ok: true, candidate: out.candidate, evaluation: queued });
   });
 
   // The owner's gesture. Runs the persona A/B harness synchronously (a

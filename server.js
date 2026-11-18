@@ -76,6 +76,7 @@ import { registerPackAuthorRoutes } from "./server/pack-author.js";
 import { createSkillEvolutionRoutes } from "./server/skill-evolution-routes.js";
 import { createTuningVerdictRoutes } from "./server/tuning-verdict-routes.js";
 import { createPersonaEvolutionRoutes } from "./server/persona-evolution-routes.js";
+import { registerOwnerInboxRoutes } from "./server/routes/owner-inbox.js";
 import { getFleetDatabase } from "./server/routes/fleets-db.js";
 import { reconcileAllFleets, deriveMemberStatus } from "./server/fleet-reconcile.js";
 import { buildFleetContext } from "./server/fleet-context.js";
@@ -404,6 +405,10 @@ createTuningVerdictRoutes(app, ctx);
 // persona_amend lands candidates; promotion SPLITS (preset materializes, pack
 // persona forks); sessions never hot-touch (D4).
 createPersonaEvolutionRoutes(app, ctx);
+// Owner inbox (openspec: owner-inbox): one read-only aggregation over every
+// lane that parks work for a human. Actions ride back as data pointing at each
+// lane's own endpoint — this route adds no write path.
+registerOwnerInboxRoutes(app, ctx);
 // Cluster monitoring (agent-cluster-platform). The Phase 4/5/8/10 siblings
 // this shipped with (model-binding provider routes, the hardcoded template
 // "marketplace", the optimization endpoints with fabricated cache metrics)

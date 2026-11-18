@@ -120,13 +120,21 @@ export function SkillCandidatesView() {
                 {c.evalReport.lane?.model ? ` (${c.evalReport.lane.model})` : ""}
               </p>
             )}
+            {/* 未评测 = 接受入口不可用 (openspec: owner-inbox 7.4)。评测现在
+                在候选落库时自动排队，人不需要为「取证」点一次；这个按钮退化为
+                「重跑」，是失败重试与证据过期的出口。 */}
+            {c.status === "candidate" ? (
+              <p className="mt-1 text-xs text-status-waiting" data-testid={`skill-candidate-unevaluated-${c.id}`}>
+                {t("skillEvo.unevaluatedHint")}
+              </p>
+            ) : null}
             {c.status !== "promoted" && c.status !== "rejected" && (
               <div className="mt-2 flex flex-wrap gap-2">
-                {c.status === "candidate" && (
+                {c.status === "candidate" && c.evalReport ? (
                   <Button size="sm" variant="outline" disabled={busy === c.id} onClick={() => void act(c.id, "evaluate")} data-testid={`skill-candidate-evaluate-${c.id}`}>
                     {t("skillEvo.evaluate")}
                   </Button>
-                )}
+                ) : null}
                 {c.status === "evaluated" && (
                   <Button size="sm" disabled={busy === c.id} onClick={() => void act(c.id, "promote")} data-testid={`skill-candidate-promote-${c.id}`}>
                     {t("skillEvo.promote")}

@@ -38,6 +38,11 @@ export interface RegistryEntry {
 }
 
 export const NAV_SURFACES: RegistryEntry[] = [
+  // 待办 (openspec: owner-inbox): the cross-lane inbox. It sits FIRST because it
+  // is the one surface whose whole job is "what needs you now" — a hub fed by
+  // every other lane, not a member of any work family (chat and tasks are the
+  // other standalone entries).
+  { container: "nav", slug: "inbox", i18nKey: "nav.inbox", testId: "nav-inbox" },
   { container: "nav", slug: "chat", i18nKey: "nav.chat", testId: "nav-chat" },
   { container: "nav", slug: "knowledge", i18nKey: "nav.knowledge", testId: "nav-knowledge" },
   { container: "nav", slug: "resources", i18nKey: "nav.resources", testId: "nav-resources" },

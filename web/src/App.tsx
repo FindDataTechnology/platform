@@ -47,6 +47,8 @@ const AgentMarketPage = lazy(() => import("@/pages/AgentMarketPage").then((m) =>
 // 公众号 is an outbound-communication work surface, not configuration.
 const BotsPage = lazy(() => import("@/pages/BotsPage").then((m) => ({ default: m.BotsPage })));
 const TuningPage = lazy(() => import("@/pages/TuningPage").then((m) => ({ default: m.TuningPage })));
+// 待办 (openspec: owner-inbox): the cross-lane aggregation surface.
+const InboxPage = lazy(() => import("@/pages/InboxPage").then((m) => ({ default: m.InboxPage })));
 // 智能体工作室 (add-agent-studio): the visual agent builder — one surface,
 // four emit targets (D8 additive: entry from the agents page, v1).
 const TraceDetailPage = lazy(() =>
@@ -424,6 +426,7 @@ export default function App() {
                 Settings sections (channels / diagnostics); the former page
                 routes redirect so bookmarks keep resolving. /trace/:turnId
                 stays a top-level page — chat turn deep links land on it. */}
+            <Route path="/inbox" element={<InboxPage />} />
             <Route path="/knowledge" element={<DocumentsPage send={send} />} />
             <Route path="/resources" element={<ResourcesPage send={send} />} />
             <Route path="/memory" element={<MemoryPage />} />

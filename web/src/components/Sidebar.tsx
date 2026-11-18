@@ -31,6 +31,7 @@ import {
   FolderOpen,
   FolderPlus,
   Brain,
+  Inbox,
   LayoutGrid,
   Loader2,
   MessageSquare,
@@ -72,6 +73,7 @@ interface Props {
 // registry knows but this map lacks renders without an icon rather than
 // dropping the tab.
 const NAV_ICONS: Record<string, typeof MessageSquare> = {
+  inbox: Inbox,
   chat: MessageSquare,
   knowledge: BookOpen,
   resources: FolderOpen,
@@ -564,6 +566,34 @@ export function Sidebar({ send, onNavigate, onCollapse }: Props) {
     if (picked) submitWorkspacePath(picked, close);
   };
 
+  // ── Inbox badge (openspec: owner-inbox) ───────────────────────────────────
+  // 「等你 N 件」 over the 待办 entry: the server's own `counts.waiting`, which
+  // already excludes deputy-routed and expired rows. Same light-poll posture as
+  // the fleet badge below — and deliberately the SAME number the inbox page's
+  // 等你 tab shows, because both read one envelope; that is the whole point of
+  // unifying the count.
+  const [inboxWaiting, setInboxWaiting] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: location.pathname re-arms the poll on navigation — an intentional trigger, not a value this effect reads
+  useEffect(() => {
+    let alive = true;
+    const fetchWaiting = async () => {
+      try {
+        const r = await fetch("/api/inbox?lanes=input-request,skill-candidate,persona-candidate,fleet-decision");
+        if (!r.ok) return;
+        const body = await r.json();
+        if (alive && typeof body?.counts?.waiting === "number") setInboxWaiting(body.counts.waiting);
+      } catch {
+        /* an unreachable server keeps the last count */
+      }
+    };
+    void fetchWaiting();
+    const timer = setInterval(fetchWaiting, 60_000);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, [location.pathname]);
+
   // ── Fleet decision badge (agent-fleet-decision-lane) ──────────────────────
   // 「等你 N 件」 over the fleets nav item: the sum of every fleet's OPEN
   // decisions (expired never counts). A light poll — the lane's server side is
@@ -705,6 +735,15 @@ export function Sidebar({ send, onNavigate, onCollapse }: Props) {
               >
                 {Icon ? <Icon className="h-4 w-4 shrink-0" aria-hidden="true" /> : null}
                 {t(n.key)}
+                {n.to === "/inbox" && inboxWaiting > 0 ? (
+                  <span
+                    className="ml-auto rounded-full bg-primary/15 px-2 py-0.5 text-xs font-medium text-primary"
+                    data-testid="nav-inbox-badge"
+                    title={t("inbox.badge", { count: inboxWaiting })}
+                  >
+                    {inboxWaiting}
+                  </span>
+                ) : null}
                 {n.to === "/fleets" && fleetOpenDecisions > 0 ? (
                   <span
                     className="ml-auto rounded-full bg-destructive/15 px-2 py-0.5 text-xs font-medium text-destructive"

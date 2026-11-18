@@ -36,14 +36,23 @@ import { registry as feishu } from "./feishu.js";
 import { registry as wecom } from "./wecom.js";
 import { registry as wechatOa } from "./wechat-oa.js";
 import { registry as wecomBot } from "./wecom-bot.js";
+import { registry as wecomWebhook } from "./wecom-webhook.js";
 import { registry as slack } from "./slack.js";
 import { fetchWithTimeout } from "../../lib/fetch-with-timeout.js";
 
-export const BOT_TYPES = ["telegram", "feishu", "wecom", "wechat-oa", "wecom-bot", "slack"];
+export const BOT_TYPES = ["telegram", "feishu", "wecom", "wechat-oa", "wecom-bot", "slack", "wecom-webhook"];
+
+// Types that cannot receive a callback (make-im-lane-outbound-capable). Only
+// `wecom-webhook` today: a group robot is push-only by platform design. The
+// inbound route layer consults this so the absence of a receive path is
+// structural, not a convention someone can forget.
+export function isOutboundOnly(type) {
+  return getAdapter(type)?.outbound?.inbound === false;
+}
 
 let registry = null;
 function adapters() {
-  if (!registry) registry = { telegram, feishu, wecom, "wechat-oa": wechatOa, "wecom-bot": wecomBot, slack };
+  if (!registry) registry = { telegram, feishu, wecom, "wechat-oa": wechatOa, "wecom-bot": wecomBot, slack, "wecom-webhook": wecomWebhook };
   return registry;
 }
 
@@ -65,6 +74,39 @@ export function adapterForBot(bot) {
 // Adapter-declared credential fields, for the config form and save validation.
 export function credentialFieldsFor(type) {
   return getAdapter(type)?.credentialFields ?? [];
+}
+
+// ── Outbound capability (make-im-lane-outbound-capable) ─────────────────────
+//
+// "Is this bot bound?" and "can this bot actually DELIVER?" are different
+// questions, and 2026-11-18 production answered them differently for every send:
+// a bound WeCom app answered with 60020 for half an hour while the panel showed
+// a healthy binding. The capability is declared by each adapter (next to the
+// code that implements the sending) rather than inferred here, so adding a
+// platform forces the author to state its outbound shape.
+//
+//   url-keyed           credentials ride the URL/body and no caller-IP allowlist
+//                       applies — survives an egress change
+//   proactive-ip-gated  can send unprompted, but only from an allowlisted IP
+//   passive-window      can only reply inside the window a recent inbound opened
+//   none                no outbound path at all
+export const OUTBOUND_MODES = ["url-keyed", "proactive-ip-gated", "passive-window", "none"];
+
+/** The declared outbound capability of a bot TYPE. Unknown types answer "none". */
+export function outboundCapabilityFor(type) {
+  const adapter = getAdapter(type);
+  const declared = adapter?.outbound;
+  if (!declared || !OUTBOUND_MODES.includes(declared.mode)) return { mode: "none", inbound: false };
+  return { mode: declared.mode, inbound: declared.inbound !== false };
+}
+
+/**
+ * The same answer for a bot ROW (generic `channel` rows defer to the platform
+ * they were bound to — the row's own type says nothing about sending).
+ */
+export function outboundCapabilityOfBot(bot) {
+  if (bot?.type === "channel") return outboundCapabilityFor(bot.credentials?.platform);
+  return outboundCapabilityFor(bot?.type);
 }
 
 // Browser-safe QR capability descriptor (no resolve function crosses over).
@@ -93,7 +135,18 @@ export function validateCredentials(type, credentials) {
   const missing = adapter.credentialFields
     .filter((f) => f.required !== false && !String(credentials?.[f.key] ?? "").trim())
     .map((f) => f.key);
-  return missing.length ? `Missing credentials: ${missing.join(", ")}` : null;
+  if (missing.length) return `Missing credentials: ${missing.join(", ")}`;
+  // Field-level shape checks (make-im-lane-outbound-capable 2.1): a credential
+  // that is PRESENT but unusable is the worse failure — it saves cleanly and
+  // only fails at send time, when someone is waiting for an answer.
+  for (const f of adapter.credentialFields) {
+    if (typeof f.validate !== "function") continue;
+    const value = String(credentials?.[f.key] ?? "").trim();
+    if (!value) continue;
+    const problem = f.validate(value);
+    if (problem) return problem;
+  }
+  return null;
 }
 
 // ── Shared plumbing ──────────────────────────────────────────────────────────

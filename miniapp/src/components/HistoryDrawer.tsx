@@ -292,6 +292,16 @@ export default function HistoryDrawer({
                 </View>
               </Group>
 
+              <Group title="☑ 待办">
+                <View
+                  className="grp-sec-link"
+                  data-testid="mp-inbox-entry"
+                  onClick={() => Taro.navigateTo({ url: "/pages/inbox/index" })}
+                >
+                  <Text>等你处置 · 在途 ›</Text>
+                </View>
+              </Group>
+
               <Group title="🧭 指挥台">
                 <View
                   className="grp-sec-link"

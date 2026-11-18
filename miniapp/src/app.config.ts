@@ -7,6 +7,8 @@ export default defineAppConfig({
     "pages/cron/index",
     "pages/resources/index",
     "pages/command/index",
+    // 待办（openspec: owner-inbox）：与 web / 原生客户端同一聚合端点。
+    "pages/inbox/index",
     // UE 订货台页面集（add-erp-miniapp-pagesets P1；docs/pageset-base-v1.md
     // §4 静态注册模式：页面随包编译，授权可见性落在入口渲染 + PagesetGate
     // 路由守卫，永不动态装载。路径 = registry pages/ue/* 一一对应）。

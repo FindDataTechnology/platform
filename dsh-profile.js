@@ -697,12 +697,21 @@ export async function ensureCredentialsStore(opts = {}) {
   } catch (e) {
     console.warn(`[dsh-profile] user credential refs unavailable: ${e?.message || e}`);
   }
-  // Third layer (ciyuan-account-lane, design D1/D6): in a hosted cell — one
-  // identity per store — a bound 词元 account key overrides the deployment seed
-  // the loop above just (re)asserted for the 词元 provider ref, so the next LLM
-  // request bills the user's own account. No owner (shared single-process
-  // store) or no live key (unbound / stale) leaves the seed in place: that is
-  // the fallback, not a special case.
+  // Third layer (ciyuan-account-lane, design D1/D6): when the store has exactly
+  // one owner — a hosted cell, or a single-tenant appliance — a bound 词元
+  // account key overrides the deployment seed the loop above just (re)asserted
+  // for the 词元 provider ref, so the next LLM request bills the user's own
+  // account. No owner (shared single-process store) or no live key (unbound /
+  // stale) leaves the seed in place: that is the fallback, not a special case.
+  //
+  // `denySeedFallback` (single-tenant-model-lane D3) flips that last part for
+  // single-tenant deployments: there, "fall back to the deployment seed" would
+  // silently move the billing party back to us — exactly the ambiguity the
+  // appliance is bought to remove — and an appliance usually ships no deployment
+  // key at all, so the fallback would degrade into an unexplained error. So when
+  // the owner has no live key we REMOVE the 词元 refs instead of leaving the
+  // seed, and the model lane honestly reports "no key" rather than quietly
+  // serving on our account.
   if (opts.cellOwnerEmail) {
     try {
       const [{ envRefForProvider }, ciyuanAccount] = await Promise.all([
@@ -710,6 +719,16 @@ export async function ensureCredentialsStore(opts = {}) {
         import("./ciyuan-account-credentials.js"),
       ]);
       const userKey = ciyuanAccount.liveToken(opts.cellOwnerEmail);
+      if (!userKey && opts.denySeedFallback) {
+        // 单租户：没有可用的客户 key 就不该有任何可用的 key —— 移除而不是留种子。
+        const refs = ["LLM_API_KEY", ...CIYUAN_PROVIDER_IDS.map((id) => envRefForProvider(id))];
+        for (const ref of refs) {
+          if (Object.hasOwn(doc.refs, ref)) {
+            delete doc.refs[ref];
+            changed = true;
+          }
+        }
+      }
       if (userKey) {
         // The reserved env route (LLM_API_KEY) is where production actually
         // serves models (the volces route over LLM_BASE_URL), so the override

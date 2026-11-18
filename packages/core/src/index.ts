@@ -156,6 +156,11 @@ export * from "./api/trace-api";
 // The path/href → file-reference rule (web preview drawer + MP file chip).
 export * from "./lib/file-ref";
 
+// Owner inbox read model + action dispatch (openspec: owner-inbox). Pure shapes
+// and a plain http() dispatcher — shared by web, the Expo app and the mini
+// program so the three clients cannot invent three inboxes.
+export * from "./inbox";
+
 // Surface registry + layout presets (openspec: layout-configuration).
 export * from "./lib/surfaces";
 

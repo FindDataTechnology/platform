@@ -40,6 +40,13 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
+        name="inbox"
+        options={{
+          title: t("tabs.inbox"),
+          tabBarIcon: ({ focused }) => <TabIcon glyph="☑" focused={focused} />,
+        }}
+      />
+      <Tabs.Screen
         name="cron"
         options={{
           title: t("tabs.cron"),

@@ -147,13 +147,37 @@ export function registerZhiyuImBridgeRoutes(ctx) {
       const room = await r.json();
       // Binding a room clears any account binding (mutual exclusivity, same
       // reason in reverse).
-      const updated = ctx.db.updateBot(bot.id, { zhiRoomId: roomId, zhiAccountId: null });
+      // Outbound leg (make-im-lane-outbound-capable 3.2): optional, and it MUST be
+      // one of the caller's own bots with a real outbound path. Sending through
+      // someone else's bot would attribute answers to a credential the caller
+      // does not own; a leg with mode "none" would bind a room to a bot that
+      // cannot deliver — the exact silent failure this change exists for.
+      let outboundBotId = bot.zhiOutboundBotId ?? null;
+      if (req.body && Object.prototype.hasOwnProperty.call(req.body, "outboundBotId")) {
+        const requested = String(req.body.outboundBotId ?? "").trim();
+        if (!requested) {
+          outboundBotId = null; // explicit clear: back to "same leg as inbound"
+        } else {
+          const out = botKnown(requested);
+          // Foreign and unknown are the same 404 — never leak what exists.
+          if (!out || (out.ownerEmail && email && out.ownerEmail.toLowerCase() !== email.toLowerCase())) {
+            return res.status(404).json({ error: "not found" });
+          }
+          if (out.id === bot.id) {
+            return res.status(400).json({ error: "outbound leg must be a different bot (omit it to use the same leg)" });
+          }
+          const cap = outboundCapabilityOfBot(out);
+          if (cap.mode === "none") return res.status(400).json({ error: "that bot has no outbound path" });
+          outboundBotId = out.id;
+        }
+      }
+      const updated = ctx.db.updateBot(bot.id, { zhiRoomId: roomId, zhiAccountId: null, zhiOutboundBotId: outboundBotId });
       // The inbound hook reads the binding off the RUNNING bot entry, not the
       // row: without the reload a fresh binding would only take effect at the
       // next boot (the runtime entry is built there).
       if (updated) reloadBot(updated);
-      console.log(`[zhiyu-im-bridge] bot "${bot.name}" bound to room ${roomId} by ${email}`);
-      res.json({ botId: bot.id, zhiRoomId: roomId, zhiAccountId: null, room });
+      console.log(`[zhiyu-im-bridge] bot "${bot.name}" bound to room ${roomId}${outboundBotId ? ` (outbound via ${outboundBotId})` : ""} by ${email}`);
+      res.json({ botId: bot.id, zhiRoomId: roomId, zhiAccountId: null, zhiOutboundBotId: outboundBotId, room });
     } catch (err) {
       return res.status(502).json({ error: `gateway unreachable: ${err.message}` });
     }

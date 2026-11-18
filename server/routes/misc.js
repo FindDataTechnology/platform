@@ -576,7 +576,7 @@ export function registerMiscRoutes(ctx) {
       // absent on older deployments, which clients read as "unsupported".
       // devicePairing rides the same MP_TOKEN_SECRET gate as the
       // mini-program path.
-      capabilities: { devicePairing: Boolean(process.env.MP_TOKEN_SECRET) },
+      capabilities: { devicePairing: Boolean(process.env.MP_TOKEN_SECRET), ownerInbox: true },
       // Voice lane (voice-lane): the deployment-level switch and the TTS
       // container format, enough for the composer to decide at boot whether
       // to render voice entries at all. Key availability is per-user and

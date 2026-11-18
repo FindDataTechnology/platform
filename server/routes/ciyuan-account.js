@@ -13,7 +13,7 @@
 import { createHash } from "node:crypto";
 import * as ciyuanAccount from "../../ciyuan-account-credentials.js";
 import { fetchCapabilities, offpeakAdvisory } from "../../lib/ciyuan-capabilities.js";
-import { FORM_SHARED, deploymentForm, modelLaneOwner } from "../../lib/deployment-form.js";
+import { FORM_SHARED, deploymentForm, fallsBackOnStale, modelLaneOwner } from "../../lib/deployment-form.js";
 
 const DEFAULT_API_BASE = "https://token.finddatatech.cloud";
 const DEFAULT_GROUP_ID = 3; // same group as the deployment key (design D3)
@@ -130,7 +130,7 @@ export function __resetEntitlementCache() {
 // Rewrite the cell's dsh credential store so the override (or its removal)
 // reaches the next LLM request. Failure here must not undo a stored binding —
 // the card still reports the truth and the next store write catches up.
-async function rewriteModelLane(ctx, bindingEmail = null) {
+async function rewriteModelLane(ctx, bindingEmail = null, { explicitDisconnect = false } = {}) {
   try {
     const form = modelLaneForm(ctx);
     // 共享形态不碰共享凭据文件（D6 的守卫，本 change 未放松）
@@ -138,7 +138,13 @@ async function rewriteModelLane(ctx, bindingEmail = null) {
     // 谁是这个实例的「主人」：cell 取 CELL_USER_EMAIL，单租户按 D2 三级解析
     const owner = modelLaneOwner(envOf(ctx), form, bindingEmail);
     const dshProfile = await import("../../dsh-profile.js");
-    await dshProfile.ensureCredentialsStore({ cellOwnerEmail: owner });
+    await dshProfile.ensureCredentialsStore({
+      cellOwnerEmail: owner,
+      // 单租户：客户 key **被动失效**时移除词元 refs，不回落部署 key（design D3）。
+      // 但**主动断开**是用户意图，不是故障——那时候恢复种子是对的，否则客户断开后
+      // 会得到一个既没有自己 key、也没有任何 key 的实例。
+      denySeedFallback: !fallsBackOnStale(form) && !explicitDisconnect,
+    });
   } catch (e) {
     console.warn(`[ciyuan-account] credential store rewrite failed: ${e?.message || e}`);
   }
@@ -340,7 +346,7 @@ export function registerCiyuanAccountRoutes(ctx) {
     if (!requireOwner(req, res, ctx)) return;
     const user = identity(req);
     ciyuanAccount.disconnect(user?.email ?? null);
-    await rewriteModelLane(ctx, user?.email ?? null);
+    await rewriteModelLane(ctx, user?.email ?? null, { explicitDisconnect: true });
     reapplyMcp(ctx, user);
     res.json(connectionPayload(ctx, user?.email ?? null));
   });

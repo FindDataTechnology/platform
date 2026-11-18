@@ -95,6 +95,10 @@ export function skillEvolutionStore() {
     saveEvalReport(id, report) {
       D().prepare(`UPDATE skill_candidates SET eval_report = ? WHERE id = ?`).run(JSON.stringify(report), id);
     },
+    /** The OLD skill's body, for a supersedes candidate's third arm. */
+    oldSkillContent(name) {
+      return D().prepare(`SELECT content FROM custom_skills WHERE name = ?`).get(String(name))?.content ?? null;
+    },
 
     // ── decisions (human-only; the routes gate identity) ──────────────────────
     markEvaluated(id) {

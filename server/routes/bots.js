@@ -13,7 +13,7 @@ import express from "express";
 import crypto from "node:crypto";
 import * as bots from "../bots.js";
 import { createBotAcceptance } from "../bot-acceptance.js";
-import { BOT_TYPES, credentialFieldsFor, qrCapabilityFor, adapterForBot } from "../bots/adapter.js";
+import { BOT_TYPES, credentialFieldsFor, qrCapabilityFor, adapterForBot, isOutboundOnly } from "../bots/adapter.js";
 import { qrSvg } from "../bots/qr.js";
 import { GENERIC_BOT_TYPES } from "../../lib/generic-bot-types.js";
 import { validateConfigDims, effortUnionFrom } from "../fleet-model.js";
@@ -120,6 +120,19 @@ export function registerBotRoutes(ctx) {
       const botId = req.params.botId;
       const given = req.params.secret;
 
+      // Outbound-only platforms have no callback at all (make-im-lane-outbound-capable):
+      // a group robot is push-only by platform design. This gate sits FIRST, before
+      // the boot-acceptance branch, because otherwise such a request would be
+      // accepted to disk during boot and replayed through the full pipeline later —
+      // a receive path through the back door for a type that must not have one.
+      {
+        const row = typeof ctx?.db?.getBot === "function" ? ctx.db.getBot(botId) : null;
+        if (row && isOutboundOnly(row.type)) {
+          console.warn(`[bots] "${row.name}" (${row.type}) is outbound-only; webhook refused`);
+          return res.sendStatus(403);
+        }
+      }
+
       // Boot window: registry not loaded yet and the bot is not in it. Accept
       // to disk and ack — the drain replays through the full pipeline once
       // the registry is up (a forged request earns a bare 200 and no
@@ -208,6 +221,15 @@ export function registerBotRoutes(ctx) {
 
     // Platform verification. A throw here means the request is forged or
     // undecryptable — 403, and the content is never logged (design D3.1).
+    //
+    // Outbound-only platforms (wecom-webhook) have no verification path at all:
+    // a group robot has no callback, so ANY request to this route is either a
+    // misconfiguration or a probe. Refuse it as an unknown bot would be refused
+    // — the same 403, no extra signal — instead of letting it throw a stack.
+    if (entry.adapter.outbound?.inbound === false) {
+      console.warn(`[bots] "${entry.bot.name}" (${entry.bot.type}) is outbound-only; webhook ignored`);
+      return done(403, "Forbidden");
+    }
     let challenge;
     try {
       challenge = await entry.adapter.verifyWebhook(adapterReq, entry.bot.credentials);

@@ -3263,7 +3263,9 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       });
       res.json({
         decisions: items,
-        openCount: db.countOpenDecisions(owned.fleet.id),
+        // 角标口径统一 (openspec: owner-inbox)：标题/按钮读到的未决数只计
+        // route=owner——委托给常务岗的不算主人头上，与入口徽标同源。
+        openCount: db.countOwnerOpenDecisions(owned.fleet.id),
         // 委托分视 (add-deputy-decision-delegate)：主人视图与常务岗视图各自
         // 计数——角标口径是 route=owner，deputy 队列另计。
         ownerOpenCount: db.countOwnerOpenDecisions(owned.fleet.id),
@@ -3884,7 +3886,9 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         fleet: owned.fleet,
         members: views,
         statusCounts,
-        openDecisions: db.countOpenDecisions(owned.fleet.id),
+        // 同一口径 (openspec: owner-inbox)：舰队详情页的拍板按钮与抽屉标题
+        // 都读这个数，必须与入口徽标一致；deputy 的数在 deputyOpenCount。
+        openDecisions: db.countOwnerOpenDecisions(owned.fleet.id),
         decisionPolicy: owned.fleet.decisionPolicy,
         // add-agent-builder-workspace 7.2（D7 回链）：来源蓝图 id 从已装包的
         // 铸造追溯读出——只读投影，非新数据形状；无来源包时缺席。

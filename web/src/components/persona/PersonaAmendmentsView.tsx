@@ -144,13 +144,20 @@ export function PersonaAmendmentsView() {
                   {c.evalReport.lane?.model ? ` (${c.evalReport.lane.model})` : ""}
                 </p>
               )}
+              {/* 未评测 = 晋升入口不可用 (openspec: owner-inbox 7.4)。评测落库即
+                  排队，人不需要点它取证；按钮保留为失败重试/证据过期的出口。 */}
+              {c.status === "candidate" ? (
+                <p className="mt-1 text-xs text-status-waiting" data-testid={`persona-amendment-unevaluated-${c.id}`}>
+                  {t("personaEvo.unevaluatedHint")}
+                </p>
+              ) : null}
               {c.status !== "promoted" && c.status !== "rejected" && (
                 <div className="mt-2 flex flex-wrap gap-2">
-                  {c.status === "candidate" && (
+                  {c.status === "candidate" && c.evalReport ? (
                     <Button size="sm" variant="outline" disabled={busy === c.id} onClick={() => void act(c.id, "evaluate")} data-testid={`persona-amendment-evaluate-${c.id}`}>
                       {t("personaEvo.evaluate")}
                     </Button>
-                  )}
+                  ) : null}
                   {c.status === "evaluated" && (
                     <Button size="sm" disabled={busy === c.id} onClick={() => void act(c.id, "promote")} data-testid={`persona-amendment-promote-${c.id}`}>
                       {c.target_kind === "pack" ? t("personaEvo.promoteFork") : t("personaEvo.promote")}

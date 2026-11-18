@@ -217,6 +217,11 @@ interface DecisionItem {
   rulingEvidence?: string | null;
   escalations?: number;
   executedAt?: number | null;
+  // 迭代回路 / 自迭代扩展 (openspec: owner-inbox 3.1)：这两列服务端一直在存、
+  // 一直在返回（fleets-db 的 deserializeDecision），但类型里没有 ⇒ 任何界面都
+  // 读不到 ⇒ 配置改动与承载变更等于盲批。补上即消掉那个盲区。
+  itemType?: string;
+  detail?: Record<string, unknown> | null;
 }
 
 interface CatalogTarget {
@@ -1769,6 +1774,36 @@ const SEVERITY_STYLES: Record<DecisionItem["severity"], string> = {
   high: "bg-destructive/15 text-destructive",
 };
 
+// 改动证据块 (openspec: owner-inbox 3.2)。`detail.changes` 是结构化改动摘要，
+// `detail.diff` 是 dry-run diff；两者都可能缺席。渲染纪律：有就渲染，都无则
+// 整块不出现——不留一个空的可展开块假装「已展示证据」。
+function renderDecisionDetail(item: DecisionItem) {
+  const detail = (item.detail ?? null) as { changes?: unknown; diff?: unknown } | null;
+  const changes = detail?.changes ?? null;
+  const diff = detail?.diff ?? null;
+  if (!changes && !diff) return null;
+  const asText = (v: unknown) => (typeof v === "string" ? v : JSON.stringify(v, null, 2));
+  return (
+    <details className="mt-1" data-testid={`decision-detail-${item.id}`}>
+      <summary className="cursor-pointer select-none text-xs text-muted-foreground">
+        {item.itemType ? `${item.itemType} · ` : ""}改动摘要与 diff
+      </summary>
+      <div className="mt-1 space-y-1">
+        {changes ? (
+          <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded bg-muted p-2 text-[11px]" data-testid={`decision-changes-${item.id}`}>
+            {asText(changes)}
+          </pre>
+        ) : null}
+        {diff ? (
+          <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded bg-muted p-2 text-[11px]" data-testid={`decision-diff-${item.id}`}>
+            {asText(diff)}
+          </pre>
+        ) : null}
+      </div>
+    </details>
+  );
+}
+
 function DecisionsDrawer({
   fleetId,
   onClose,
@@ -1933,6 +1968,10 @@ function DecisionsDrawer({
                     </div>
                   ) : null}
                   <p className="mt-2 text-sm font-medium" data-testid={`decision-question-${item.id}`}>{item.question}</p>
+                  {/* 改动证据 (openspec: owner-inbox 3.2)：配置改动与承载变更的
+                      detail 一直跟着响应回来，此前没有任何界面渲染它——等于让主人
+                      盲批。有证据才渲染，无证据不留空块。 */}
+                  {renderDecisionDetail(item)}
                   {item.rulingEvidence ? (
                     <p className="mt-1 text-xs text-muted-foreground" data-testid={`decision-evidence-${item.id}`}>
                       {t("fleets.decisions.evidence")}: {item.rulingEvidence}
