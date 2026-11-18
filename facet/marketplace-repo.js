@@ -117,7 +117,64 @@ function renderAgentMd(agent) {
   return lines.join("\n");
 }
 
-// ── Per-client connect blocks (add-universal-keyless-mcp-auth D5 / tasks 4.1-4.2)
+// ── Team composition (openspec: team-export-projection) ────────────────────
+//
+// Render `TEAM.md` from the roster, or null when the pack declares no team.
+//
+// Two rules this file exists to keep:
+//
+//  1. **The cadence is marked as NOT running here.** An export lands in Claude
+//     Code / WorkBuddy, which have no scheduler for a team's posts. A file that
+//     lists `cron: 7 9 * * *` without saying so invites the reader to believe
+//     the team runs itself after install. The marker is part of the product,
+//     not a footnote in a repo doc that does not travel with the artifact.
+//  2. **Plain text only.** No executable entry point, no script, no hook — the
+//     target format is data. `assertNoCredential` already runs over every file;
+//     this renderer emits nothing but Markdown so it cannot introduce one.
+function renderTeamMd(manifest) {
+  const members = Array.isArray(manifest?.fleet?.members) ? manifest.fleet.members : [];
+  if (members.length === 0) return null;
+
+  const lines = [`# ${manifest.fleet?.name || manifest.name || "Team"}`, ""];
+
+  lines.push("## 岗位表", "");
+  lines.push("| 岗位 | 上级 | 类型 | 节奏 |");
+  lines.push("|---|---|---|---|");
+  for (const m of members) {
+    const cad = m?.cadence && typeof m.cadence === "object" ? m.cadence.cron : null;
+    // The cadence column states the declaration AND that it does not run here.
+    const cadText = cad ? `\`${cad}\`（未在本宿主注册）` : "按需触发（无常驻节奏）";
+    lines.push(`| ${m?.title || m?.ref || "?"} | ${m?.parentRef || "—"} | ${m?.target?.kind || "—"} | ${cadText} |`);
+  }
+
+  const slots = members.filter((m) => Array.isArray(m?.kpiSlots) && m.kpiSlots.length > 0);
+  if (slots.length > 0) {
+    lines.push("", "## 报数槽位", "", "| 岗位 | 槽位 |", "|---|---|");
+    for (const m of slots) {
+      const keys = m.kpiSlots.map((s) => `${s.key}${s.unit ? `（${s.unit}）` : ""}`).join("、");
+      lines.push(`| ${m?.title || m?.ref || "?"} | ${keys} |`);
+    }
+  }
+
+  const edges = Array.isArray(manifest?.fleet?.orchestration?.edges) ? manifest.fleet.orchestration.edges : [];
+  if (edges.length > 0) {
+    lines.push("", "## 编排边", "", "| 类型 | 从 | 到 |", "|---|---|---|");
+    for (const e of edges) lines.push(`| ${e?.kind || "?"} | ${e?.from || "—"} | ${e?.to || "—"} |`);
+  }
+
+  lines.push(
+    "",
+    "## 运行边界（重要）",
+    "",
+    "本文件描述的是**团队的编制**，不是可执行规格。",
+    "",
+    "- 上表的节奏**未在本宿主注册**，安装后不会有任何定时任务自动运行。",
+    "- 要真正运行这支团队：回到壹座的 cell 建队，或经团队级 a2a 端点调用。",
+    "- 这里的岗位说明（`agents/*.md`）可以直接作为子代理定义使用，但它们是**按需**被调用的。",
+  );
+  return lines.join("\n") + "\n";
+}
+
 //
 // The same pack needs a different connection block per client, because the
 // connection lane differs per client and NOT because the pack differs. The lane
@@ -334,6 +391,18 @@ function pluginFiles(pack, row, { registry }) {
     const id = safeSegment(agent.id, "agent id");
     files.set(`agents/${id}.md`, renderAgentMd(agent));
   }
+
+  // Team composition (openspec: team-export-projection). A `category: fleet`
+  // pack exported to an external harness delivered its skills, MCP entries and
+  // memory wiring but the roster vanished — the user installed a pile of roles.
+  // `agents/*.md` above already exists (one per declared agent), so what was
+  // missing is the COMPOSITION: who reports to whom, on what cadence, reporting
+  // which counters, plus the honest boundary that the cadence does not run here.
+  //
+  // Omitted entirely for packs with no roster — "同时存在或同时缺席" is the
+  // existing byte-identical rule for every optional file in this exporter.
+  const teamMd = renderTeamMd(manifest);
+  if (teamMd) files.set("TEAM.md", teamMd);
 
   files.set("README.md", renderReadme(pack, { registry, manifest }));
   // Per-client connect blocks. Emitted only when the pack declares MCP
