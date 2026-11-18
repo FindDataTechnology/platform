@@ -261,6 +261,14 @@ export default function App() {
     );
   }
 
+  // 副驾退场闸的挂载点必须在任何早返回之前（2026-11-18 生产实测）：
+  // WanxingCopilotHost 只读 location、无 props/context/登录态依赖，但原先挂在下
+  // 面的主布局里——而 `loginRequired` 分支（下一条 if）会提前 return <LoginPage />，
+  // 组件根本不渲染 ⇒ 闸不跑 ⇒ /login 上万星圆钮仍可见。
+  // 提在这里是纯位置调整：零逻辑改动，且对 /share、/zhiyu 访客车道同样生效
+  // （那两个分支也应退场，判定在 shouldMountWanxingCopilot 里）。
+  const copilotHost = <WanxingCopilotHost />;
+
   // The public share view is exempt from EVERY auth posture: an anonymous
   // recipient opening /share/:token must land on the shared session whether
   // the deployment gates logins or not (openspec: add-session-share). It
@@ -268,9 +276,12 @@ export default function App() {
   // gateway's public share endpoint.
   if (authReady && location.pathname.startsWith("/share/")) {
     return (
-      <Suspense fallback={<RouteFallback />}>
-        <SharePage />
-      </Suspense>
+      <>
+        {copilotHost}
+        <Suspense fallback={<RouteFallback />}>
+          <SharePage />
+        </Suspense>
+      </>
     );
   }
 
@@ -279,15 +290,23 @@ export default function App() {
   // and the host-page rail would be nonsense inside an iframe.
   if (location.pathname.startsWith("/zhiyu/embed/") || location.pathname.startsWith("/zhiyu/join/")) {
     return (
-      <Suspense fallback={<RouteFallback />}>
-        <ZhiyuEmbedPage />
-      </Suspense>
+      <>
+        {copilotHost}
+        <Suspense fallback={<RouteFallback />}>
+          <ZhiyuEmbedPage />
+        </Suspense>
+      </>
     );
   }
 
   if (loginRequired) {
     if (location.pathname !== "/login") return <Navigate to={`/login${location.search}`} replace />;
-    return <LoginPage />;
+    return (
+      <>
+        {copilotHost}
+        <LoginPage />
+      </>
+    );
   }
 
   if (location.pathname === "/login") {
@@ -493,10 +512,9 @@ export default function App() {
         <ToastV2Host closeLabel={t("common.close")} />
       </div>
 
-      {/* 万星跨线副驾的宿主上下文（adopt-wanxing-copilot-in-paas 2.2/2.4）：
-          只负责挂 context() 与路由变化时 pushContext，不渲染任何节点。
-          与下面的 CopilotDock 并存，职责不同——那个管 preset 切换与 pack 检查。 */}
-      <WanxingCopilotHost />
+      {/* 万星跨线副驾的宿主已上移到任何早返回之前（见 loginRequired 分支上方的
+          `copilotHost`）——它必须在 /login、/share、/zhiyu 访客车道也能渲染，
+          否则「未登录早返回」会让退场闸整条不跑。 */}
 
       {/* Copilot dock (add-line-boards-and-action-gate): iframe dock.
           Its entry is now page-held (scope-copilot-dock-to-line-surfaces) —

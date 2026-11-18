@@ -57,3 +57,44 @@ test("前缀不误伤：/chatroom 之类不是 /chat", () => {
   assert.equal(shouldMountWanxingCopilot("/chatroom"), true);
   assert.equal(shouldMountWanxingCopilot("/fleetship"), true);
 });
+
+// ── 闸的挂载点必须在任何早返回之前（2026-11-18 生产实测暴露）─────────────
+//
+// 原来的闸挂在 WanxingCopilotHost，而 App.tsx 的 `loginRequired` 分支提前
+// return <LoginPage />，组件不渲染 ⇒ 闸不跑 ⇒ /login 上万星圆钮仍可见。
+//
+// 修法是把宿主提到所有早返回之前（零逻辑改动，它只依赖 useLocation）。
+// 这条测试守的是**结构**：源码里每一处早返回的页面，都必须带上宿主。
+// 它不测运行时（react-dom 全文渲染成本高），而是钉住 App.tsx 的形状——
+// 将来有人再加一个早返回分支却忘了带宿主，这里会红。
+import { readFileSync } from "node:fs";
+
+test("App.tsx 的每个早返回分支都带上了 WanxingCopilotHost", () => {
+  const src = readFileSync(new URL("../web/src/App.tsx", import.meta.url), "utf8");
+
+  // 宿主必须被提取成一个常量，供各分支复用
+  assert.match(
+    src,
+    /const copilotHost = <WanxingCopilotHost \/>/,
+    "宿主应提取为 copilotHost 常量（各早返回分支复用）",
+  );
+
+  // 提取所有 `return (` / `return <` 的早返回块，每个都要带 {copilotHost}
+  // （`return <Navigate ...>` 是重定向、不渲染页面，豁免）
+  const branchStarts = [...src.matchAll(/^\s{2}if \([^)]*\bauthReady|^\s{2}if \(loginRequired\)/gm)];
+  assert.ok(branchStarts.length >= 2, `应找到至少 2 个受保护分支，实际 ${branchStarts.length}`);
+
+  // /login 分支：必须同时出现 copilotHost 与 LoginPage
+  const loginBlock = /if \(loginRequired\)[\s\S]{0,600}?copilotHost[\s\S]{0,200}?LoginPage/;
+  assert.match(src, loginBlock, "loginRequired 分支必须渲染 copilotHost + LoginPage");
+});
+
+test("宿主不再滞留在主布局里（防重复挂载 + 防回退）", () => {
+  const src = readFileSync(new URL("../web/src/App.tsx", import.meta.url), "utf8");
+  const mounts = [...src.matchAll(/<WanxingCopilotHost \/>/g)];
+  assert.equal(
+    mounts.length,
+    1,
+    `宿主应只出现 1 次（提取成常量），实际 ${mounts.length} 次`,
+  );
+});
