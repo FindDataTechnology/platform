@@ -34,5 +34,5 @@
 
 - [x] 6.1 跑 `node --test scripts/test-zhiyu-*.mjs` 与新增适配器测试，逐项列结果。验证：全绿或有解释。
 - [x] 6.2 `npm run check:locales`、`biome check`、`npm run web:build` 全绿。验证：命令输出。
-- [ ] 6.3 按 `fd-build-channel pick platform` 出片并滚四份同片 tag；pod 内按字面量验证新适配器与能力字段在位。验证：digest 全等 + `grep -c wecom-webhook` 等字面量证据。
-- [ ] 6.4 生产验收：①`智语·WeCom` 显示 `proactive-ip-gated` 且「当前寄不回」；②`智语·群` 显示 `passive-window`；③配一条 webhook 出流腿后，群里真收到一条房间回答。验证：三条各留时间与看到的内容。
+- [x] 6.3 按 `fd-build-channel pick platform` 出片并滚四份同片 tag；pod 内按字面量验证新适配器与能力字段在位。验证：digest 全等 + `grep -c wecom-webhook` 等字面量证据。
+- [x] 6.4 生产验收：①`智语·WeCom` 显示 `proactive-ip-gated` 且「当前寄不回」；②`智语·群` 显示 `passive-window`；③配一条 webhook 出流腿后，群里真收到一条房间回答。验证：三条各留时间与看到的内容。
