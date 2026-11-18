@@ -62,8 +62,13 @@ function unifiedError(res, status, code, message, hint = "") {
 }
 
 /**
- * 读身份绑定表：{ "<email>": { customer?, staff?, supplier?, carrier? } }。
+ * 读身份绑定表：{ "<email>": { tenant?, customer?, staff?, supplier?, carrier? } }。
  * 缺失/损坏 → 空表（fail-closed：谁都拿不到角色身份，服务侧如实 401/404）。
+ *
+ * `tenant` 与四个角色是**同一类事实**（这个会话是谁、属于谁），所以同表同源
+ * （erp-tenant-from-session D1）。租户标识是**不带前缀的 slug**（`acme`），
+ * schema 名（`tenant_acme`）由内核侧的 `schema_for` 派生——两侧对「标识」的取值
+ * 必须同一个直觉，见该 change 的 design D5。
  */
 export function loadIdentityBindings(filePath) {
   if (!filePath) return {};
@@ -71,10 +76,14 @@ export function loadIdentityBindings(filePath) {
     const raw = JSON.parse(fs.readFileSync(filePath, "utf8"));
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
     const out = {};
+    //: 保留一条绑定的判据是「tenant 或任一角色在场」。**不能只看角色**：
+    //: 只绑租户不绑角色的条目（`{tenant:"acme"}`）此前会被整条丢弃，于是该会话
+    //: 静默回落到部署缺省、拿到别人的租户（2026-11-17 实测发现）。
+    const FIELDS = ["tenant", "customer", "staff", "supplier", "carrier"];
     for (const [email, roles] of Object.entries(raw)) {
       if (!roles || typeof roles !== "object" || Array.isArray(roles)) continue;
       const clean = {};
-      for (const key of ["customer", "staff", "supplier", "carrier"]) {
+      for (const key of FIELDS) {
         const value = roles[key];
         if (typeof value === "string" && value.trim()) clean[key] = value.trim();
       }
@@ -87,15 +96,39 @@ export function loadIdentityBindings(filePath) {
 }
 
 /**
+ * 一次请求该解析出哪个租户：绑定表 → 部署缺省 → `null`（调用方必须拒绝）。
+ *
+ * 三级顺序各自的作用：
+ *   1. 绑定表 —— 让一套部署服务 N 个租户（多租户成立的唯一前提）
+ *   2. 部署缺省 —— 让现有单租户部署**零行为变化**（绑定表没 `tenant` 字段时，
+ *      解析结果恒等于 `ERP_TENANT_ID`，与本次变更前逐字节相同）
+ *   3. `null` —— 让「配错了」表现为响亮的拒绝，而不是静默串租户
+ *
+ * 纯函数，便于单测六臂（见 tasks 1.2）。
+ */
+export function resolveTenant(email, bindings, deploymentTenantId) {
+  const key = typeof email === "string" ? email.trim().toLowerCase() : "";
+  const bound = key ? bindings?.[key]?.tenant : undefined;
+  if (typeof bound === "string" && bound.trim()) return bound.trim();
+  const fallback = typeof deploymentTenantId === "string" ? deploymentTenantId.trim() : "";
+  return fallback || null;
+}
+
+/**
  * 一次请求该注入哪些身份头。
  *
- * - 租户：部署级常量（一进程一租户；跨租户由服务侧 403 TENANT_DENIED 兜底）
+ * - 租户：**按会话解析**（绑定表 → 部署缺省 `ERP_TENANT_ID` → 拒绝）。
+ *   部署缺省只是兜底，不是真源——多租户共用一套部署时它必须让位于绑定表。
  * - SE 的 staff：会话账号本身（业务员就是登录人）——可用绑定表覆盖
  * - UE/SP/CP：只认绑定表（客户/供应商/承运商是**组织**，不是登录人，猜不得）
+ *
+ * 解析不出租户时**不注入** `x-erp-tenant`（而不是注入空值）——由调用方据此拒绝
+ * （见 createErpProxy 里的 `tenant-unbound`）。
  */
-export function resolveIdentityHeaders(user, { tenantId, bindings, defaultCustomer }) {
+export function resolveIdentityHeaders(user, { deploymentTenantId, bindings, defaultCustomer }) {
   const headers = {};
-  if (tenantId) headers["x-erp-tenant"] = tenantId;
+  const tenant = resolveTenant(user?.email, bindings, deploymentTenantId);
+  if (tenant) headers["x-erp-tenant"] = tenant;
   if (!user?.email) return headers;
   const roles = bindings[String(user.email).trim().toLowerCase()] || {};
   headers["x-erp-staff"] = roles.staff || user.email;
@@ -157,7 +190,25 @@ export function createErpProxy(opts) {
       headers[name] = Array.isArray(value) ? value.join(", ") : value;
     }
     // 2) 服务端注入
-    const injected = resolveIdentityHeaders(req.user, { tenantId, bindings, defaultCustomer });
+    const injected = resolveIdentityHeaders(req.user, {
+      deploymentTenantId: tenantId,
+      bindings,
+      defaultCustomer,
+    });
+    // 2a) 租户是**必需的**上下文：解析不出就拒绝，不放行到上游。
+    //   403 而不是 401：调用方身份有效，缺的是租户**归属**——这是授权问题不是认证
+    //   问题。`tenant-unbound` 让客户端与运维一眼分辨「配错了」与「没登录」。
+    //   无会话时上面已 401，所以这里只覆盖「有会话但绑不出来」。
+    if (!injected["x-erp-tenant"]) {
+      return unifiedError(
+        res,
+        403,
+        "tenant-unbound",
+        "该会话没有租户归属",
+        "请让管理员把此邮箱绑到一个租户（ERP_IDENTITY_BINDINGS_FILE 的 tenant 字段），"
+          + "或给部署设置 ERP_TENANT_ID 作为缺省。",
+      );
+    }
     for (const [name, value] of Object.entries(injected)) headers[name] = value;
     // 3) 客户端 IP 透传（审计用；服务侧不据此授权）
     const remote = req.socket?.remoteAddress;
