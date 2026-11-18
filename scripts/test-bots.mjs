@@ -507,6 +507,11 @@ test("tool posture: bot flag on under an open ceiling runs tools and forwards th
     assert.equal(created.allowTools, true, "the API round-trips the flag");
     assert.deepEqual(created.allowedSenders, ["u"], "the API round-trips the allowlist");
     assert.equal(created.toolPosture.toolsOn, true, "three conditions met ⇒ tools on");
+    // The binding id must survive the mask (harden-zhiyu-outbound-lanes 3.3):
+    // without it the edit panel cannot tell a bound bot from an unbound one,
+    // which is how a dangling production binding stayed invisible.
+    assert.equal(Object.hasOwn(created, "zhiRoomId"), true, "the mask carries the binding id");
+    assert.equal(created.zhiRoomId, null, "…null while unbound");
     const entry = bots.getEntry(created.id);
     entry.adapter = { ...entry.adapter, start: undefined, async sendText(_c, chatKey, text) { sent.push({ chatKey, text }); } };
 
