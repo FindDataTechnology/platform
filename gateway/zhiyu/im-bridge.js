@@ -114,8 +114,8 @@ export function registerZhiyuImBridge(app, { store, humanMessageHook, secret, ma
   // The row's CONTENT is a sentence a member or visitor can act on; the raw
   // provider error (which carries egress IPs and vendor codes) stays in
   // meta.reason for the ops surface only. Reason: 2026-11-18, 19 rows of
-  // `wecom send failed: 60020 … from ip: 103.236.97.121` rendered as bare
-  // i18n keys in a production room, leaking internal addressing.
+  // `wecom send failed: 60020 … from ip: <egress>` rendered as bare i18n keys
+  // in a production room, leaking internal addressing.
   const failureSentence = (platform, seq) => {
     const where = platform ? `（${platform}）` : "";
     const which = seq ? `第 ${seq} 条回答` : "一条回答";

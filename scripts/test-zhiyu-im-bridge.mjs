@@ -532,7 +532,7 @@ test("5.x-c same-cause failures coalesce; a changed cause surfaces at once (Req5
   // The room needs the cause once; a different cause is a different fact.
   const posts = [];
   let seqNo = 10;
-  let failure = new Error("wecom send failed: 60020 not allow to access from your ip, hint: [1794988131], from ip: 103.236.97.121");
+  let failure = new Error("wecom send failed: 60020 not allow to access from your ip, hint: [1794988131], from ip: 198.51.100.7"); // TEST-NET-2, never a real host
   const bot = { id: "bC", name: "群桥", credentials: {}, type: "wecom", ownerEmail: "alice@x", zhiRoomId: "zy_c", enabled: true, zhiBridgeCursor: 0 };
   const bridge = createZhiyuImBridge({
     db: { setBotBridgeCursor: (_id, seq) => { bot.zhiBridgeCursor = seq; return true; } },
