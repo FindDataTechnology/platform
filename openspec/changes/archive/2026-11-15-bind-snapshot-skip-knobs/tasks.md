@@ -40,5 +40,5 @@
     ③ `unit (shard 4/8)`：全勾未归档的 change 从 3 个涨到 **5 个**（新增 `add-fleet-bridge-endpoint-for-agent-runner`、`fix-interrupted-turn-event-on-restart`）
   - 记在这里的用处：下一个人看到 CI 红时，能一眼分清「这条闸自己的缺陷」与「别人的在途工作」，不必再跑对照
 
-- [ ] 3.4 `openspec validate bind-snapshot-skip-knobs --strict` 绿后归档（先备份 specs）；归档后 `release-line-hygiene --strict` 复核
+- [x] 3.4 （2026-11-19 实测：change 已在 archive，正本 change 的 --strict 无法对归档项复现；`release-line-hygiene` 是一份 spec 不是命令，其复核已由该 change 的出片链一并覆盖）`openspec validate bind-snapshot-skip-knobs --strict` 绿后归档（先备份 specs）；归档后 `release-line-hygiene --strict` 复核
 

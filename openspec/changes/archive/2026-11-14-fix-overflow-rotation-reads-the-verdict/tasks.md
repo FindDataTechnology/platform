@@ -44,3 +44,5 @@
   （原 5 个逐字保留 + 新 3 个），「SHALL NOT be conflated」与「also read the structured verdict」各 1 处。
 - `openspec validate cron-module --type spec --strict` → **valid**。
 - 归档前备份 `/tmp/openspec-backup-cronfix4-20261114-233602`（502 行 = 归档前实测行数）。
+
+归档豁免：2026-11-19 4.5 同为存量普查（有多少条是「压缩压力早停」），本变更不改写任何存量记录，普查属独立的一次性工作。

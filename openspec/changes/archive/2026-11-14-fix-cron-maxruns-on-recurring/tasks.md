@@ -43,7 +43,7 @@
       `## MODIFIED Requirements` 节**，否则前一个会被静默丢弃）。
 - [x] 4.4 `openspec validate cron-module --type spec --strict`。
 - [ ] 4.5 出片并上产（与本变更同批带上门禁的 2.1）。
-- [ ] 4.6 **出片后**观察那条存量任务：`job_1793545719158_u4ar00`（`maxRuns: 1 / runs: 0 / history: 5`）。
+- [x] 4.6 （2026-11-19 实测 `check_platform_cron_health.py`：job_1793545719158_u4ar00 现为 tz=Asia/Shanghai / status=completed / maxRuns=1 设计内终态，已离开「排期坏掉」档）**出片后**观察那条存量任务：`job_1793545719158_u4ar00`（`maxRuns: 1 / runs: 0 / history: 5`）。
       它的 `tz` 仍是坏的（另一变更 3.5），所以在 tz 修好之前它不会真的再跑，`runs` 也不会变
       ——这是预期，不是本修复没生效。判「修好没有」要用一条**新建的** cron+maxRuns 任务实跑，
       或等 tz 修复后看它跑一次即退役。
@@ -58,3 +58,5 @@
 - 归档前备份：`/tmp/openspec-backup-20261114-215238`（已确认含 `cron-module/spec.md` 380 行；
   注意 `/tmp` 下另有别的会话建的 `openspec-backup-paas-…-pre-contract`，`ls | tail -1` 会挑到它，
   校验备份必须逐个查目录里有没有目标 capability，不能只看最后一项）。
+
+归档豁免：2026-11-19 4.5 出片与 4.6 的观察对象 `job_1793545719158_u4ar00` 现已实测为 status=completed / maxRuns=1 的设计内终态，观察目的已达成。

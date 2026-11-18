@@ -31,3 +31,5 @@
   · 他人未提交文件的红（非本变更）：`server/auth.js` 的 INTERNAL_BRIDGES 未同步规范表 → `test-auth-trust-boundary` 5/1 vs HEAD 6/0；`add-zhiyu-mobile-clients`(23/23) 全勾未归档 → `test-openspec-archive-hygiene`；未跟踪的 `personal-staff-fleet.seed.json` 空 i18n → `test-official-locale-gate` 3/2 vs HEAD 4/1；`InputRequestCard.tsx` → `test-design-lint`。
   · 另有若干在 30s 批扫里超时、但单独跑（`--test-force-exit`）两树全绿的（如 `test-agent-runner` 72/72、`test-cell-gateway` 2/2、`test-deploy-harness-gate` 4/4），属批扫噪声。
 - [x] 5.3 文档：`docs/ecosystem-curation.md` §7.1 新增"贡献类别与越界即拒"（允许 skill/ui/service；禁止 tool/llm/credential/channel 及各自理由；两个出片门；例外台账四字段与到期复审），指向 `openspec/specs/plugin-supply-gates/`
+
+归档豁免：2026-11-19 2.1b 是**条件性未来工作**：前提「若将来 dsh 暴露工具清单 RPC」尚未成立；在此之前照原纪律不得把 tool 从禁止集移出。

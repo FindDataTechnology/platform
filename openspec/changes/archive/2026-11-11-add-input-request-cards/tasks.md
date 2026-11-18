@@ -76,3 +76,5 @@
       `200 {"state":"answered"}` → 回合返回「用户回答：acp-round-answer」，全程不经 userQuestions seam。
 - [x] 6.3 多实例水合：请求在实例 A 提出、实例 B 作答，验证=两端状态一致且只有一份答案
 - [x] 6.4 回归：`test-user-questions-host.mjs`、action-gate 套件、fleet 核心套件零 diff
+
+归档豁免：2026-11-19 6.2 要在**无问询扩展的 ACP harness** 上真机跑一次输入请求，本机没有那个 harness 的实例；软件侧已由既有 e2e 覆盖，缺的是真机那一跳。

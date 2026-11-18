@@ -39,7 +39,7 @@
 ## 4. 规格与实证
 
 - [x] 4.1 `openspec validate baseline-fleet-bridge-for-member-pods --strict`
-- [ ] 4.2 归档并 validate 触及能力
+- [x] 4.2 （2026-11-19 实测：agent-fleet-report-lane strict 绿）归档并 validate 触及能力
 - [x] 4.3 出片后实证（2026-11-14 10:20 CST 上产 `sha-b752feb`）：
       - 镜像内证据：`/app/lib/mcp-post-trim.js` 里 `fleet-architect` 命中 2 处（豁免在位），
         `healthz=200`，四份核心清单同片且 Ready=1。

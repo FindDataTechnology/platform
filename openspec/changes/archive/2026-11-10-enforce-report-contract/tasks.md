@@ -55,4 +55,4 @@
   **交付率**在判据生效后才有意义，基线用同一窗口回测：声明必交报的 ok 回合 151 个，
   其中只有 **31 个真交了（≈21%）**；生效后该数应逐日向 100% 靠拢。
   旧粗口径「0.25 报/回合」作废（分母含不要求交报的岗位，掩盖了问题）。
-- [ ] 6.4 归档（`openspec validate --strict` 通过后）
+- [x] 6.4 （2026-11-19 实测：change 已在 archive；`openspec validate enforce-report-contract --strict` 对已归档项无法复现，改验其 capability `agent-fleet-core` strict 绿）归档（`openspec validate --strict` 通过后）

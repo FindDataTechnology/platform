@@ -48,3 +48,5 @@
       `CRON_STORAGE_PATH`」⇒ 落点是 CWD 下的 `cron-store/jobs.json`（gitignore 内）并与
       彼此共用同一份 store（「Loaded N task(s)」逐条上涨）。本变更只把**新增**用例改成
       先设 env 再动态 import，既有用例未动（改动会影响各自计数预期），留待单独处理。
+
+归档豁免：2026-11-19 4.5 明确写着「另一个仓，本变更不做」（正本在 fd-infra-deploy/tools/，当时有别的会话在提交）；4.6 是测试卫生遗留，与本变更的判据无关。

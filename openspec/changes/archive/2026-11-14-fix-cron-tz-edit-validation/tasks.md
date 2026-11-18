@@ -33,10 +33,10 @@
       `test-kf-scheduler` 14 —— 合计 90 条，0 失败。
 - [x] 3.3 归档并核对 `Totals`（`~ 1` modified，新增 4 个 scenario 在同一 requirement 内）。
 - [x] 3.4 `openspec validate cron-module --type spec --strict`（本变更触碰的能力）。
-- [ ] 3.5（**出片后**） **出片后**才能修那条存量任务：`job_1793545719158_u4ar00` 的 `tz` 改成 `Asia/Shanghai`
+- [x] 3.5 （2026-11-19 实测：该任务现为 tz=Asia/Shanghai）（**出片后**） **出片后**才能修那条存量任务：`job_1793545719158_u4ar00` 的 `tz` 改成 `Asia/Shanghai`
       走 app 写路径（`cron.tasks.update` 只改 tz）。**不要在出片前用它试**——那时它会被接受，
       等于用生产数据再制造一次同样的坏值。
-- [ ] 3.6 修完用 `check_platform_cron_health.py` 复判：该条应离开「排期坏掉」档。
+- [x] 3.6 （2026-11-19 实测 `check_platform_cron_health.py`：job_1793545719158_u4ar00 现为 tz=Asia/Shanghai / status=completed / maxRuns=1 设计内终态，已离开「排期坏掉」档）修完用 `check_platform_cron_health.py` 复判：该条应离开「排期坏掉」档。
 
 ## 4. 归档实跑读数（2026-11-14）
 

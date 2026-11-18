@@ -20,4 +20,4 @@
   - 2026-11-11 复跑：`npm test` 205 passed / 0 failed；`node scripts/leak-check.mjs` exit=0（138 files, 0 hits；特意不接管道以免吃掉退出码）。
 - [x] 3.2 归档前 `openspec validate harden-fallback-discovery --strict` 通过。verify：退出码 0
   - 2026-11-11：`openspec validate harden-fallback-discovery --strict` → valid，exit=0。
-- [ ] 3.3 归档：`openspec archive harden-fallback-discovery --yes` 后主 spec 的发现面表述已更新。verify：`grep -c "对全部根族" openspec/specs/memory-distiller/spec.md` ≥1
+- [x] 3.3 （2026-11-19 实测：verify 通过）归档：`openspec archive harden-fallback-discovery --yes` 后主 spec 的发现面表述已更新。verify：`grep -c "对全部根族" openspec/specs/memory-distiller/spec.md` ≥1

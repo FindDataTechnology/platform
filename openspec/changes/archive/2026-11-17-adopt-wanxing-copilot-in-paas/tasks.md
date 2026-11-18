@@ -37,3 +37,5 @@
 - [x] 6.1 镜像核对（verified: 生产镜像 law-bench/platform:sha-75a3389 内实测——`/app/web/dist/index.html` 有 `data-line="yizuo"`、`/app/web/dist/assets/index-SplInz05.js` 含 WanxingCopilot；`/app/facet/web/dist/index.html` 有 `data-line="facet"`）
 - [x] 6.2 已在线（verified: 公开线 scs001/platform-image-verify 出片并经 relay 到 ccr，生产 facet pod 正跑 sha-75a3389；代码经 gitee/main 9ac5bcee4 进快照 1bbb81a2d）
 - [x] 6.3 验收顺序（verified: 先 curl platform.finddatatech.cloud 拿 200 + copilot 计数，再开浏览器读 testid）
+
+归档豁免：2026-11-19 3.3 已明写「基线即失败，属既有缺陷，不在本刀范围，不假装通过」——把它勾掉才是撒谎。

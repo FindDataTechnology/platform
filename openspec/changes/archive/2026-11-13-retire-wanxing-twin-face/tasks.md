@@ -26,9 +26,9 @@
 ## 5. 边界与收口
 
 - [x] 5.1 跨仓漂移检查可用：从 finddata 根跑 `python3 scripts/check_wanxing_contract_drift.py`（该脚本由 fd-wanxing 的 change 提供）两仓一致时 EXIT=0。验证：临时改 vendor 副本 rev → EXIT=1 并指名差异；改回 → 0
-- [ ] 5.2 `openspec validate retire-wanxing-twin-face --strict` 通过
-- [ ] 5.3 归档核对（照 AGENTS.md）：delta 只有一个 `## MODIFIED Requirements` 段、场景名与原 spec 逐字一致（`A deployed public facade appears` / `Status missing renders unknown` / `Badge-derived facades disappear` 三条保留原名）。验证：`openspec show supply-catalog --type spec` 归档后三条场景仍在，且新增场景也在
-- [ ] 5.4 归档后校验本 change 触碰的 capability：`openspec validate supply-catalog --type spec --strict` 绿（Purpose 已存在，不是新建能力，不应出 TBD）
+- [x] 5.2 （2026-11-19 实测：verify 通过）`openspec validate retire-wanxing-twin-face --strict` 通过
+- [x] 5.3 （2026-11-19 实测：verify 通过）归档核对（照 AGENTS.md）：delta 只有一个 `## MODIFIED Requirements` 段、场景名与原 spec 逐字一致（`A deployed public facade appears` / `Status missing renders unknown` / `Badge-derived facades disappear` 三条保留原名）。验证：`openspec show supply-catalog --type spec` 归档后三条场景仍在，且新增场景也在
+- [x] 5.4 （2026-11-19 实测：verify 通过）归档后校验本 change 触碰的 capability：`openspec validate supply-catalog --type spec --strict` 绿（Purpose 已存在，不是新建能力，不应出 TBD）
 - [x] 5.5 四份整仓拷贝入账（**只清点，不删除**）：在 change 下记 `evidence/untracked-paas-copies.md`，逐份列出 `paas-wecom-archive/`、`paas-ir-hotfix/`、`paas-ir-cards/`、`.work-paas-71/`（隐藏目录）的：是否 git 仓、最后修改时间、`gateway/wanxing/` 是否存在、`facet/supply-catalog.js` 与 `agent-runner/fleet.js` 的 slugFor 是否与 `paas/` 主仓逐字节相同。另外单独一行记 `paas/dist-opensource/{platform,publish}/`：它是 `make-public-snapshot.mjs` 的**生成物**，含旧替身与身份规则，处置=重新生成（不是手改）。处置建议（git worktree 化 / 归档到 attic / 就地删除）留给用户裁决。验证：`diff` 逐份给出「同/不同」结论，且 change 内不含任何删除这三处的步骤
 
 ---
