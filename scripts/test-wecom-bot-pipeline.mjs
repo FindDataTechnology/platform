@@ -190,11 +190,9 @@ test("group chats enjoy the SAME guards as private chats — no exemption", asyn
 // That is exactly what happened when a room's outbound leg was pointed at the
 // self-built app: the answer was produced, the room recorded it, and the group
 // never received it.
-import test2 from "node:test";
-import assert2 from "node:assert/strict";
 import { registry as selfBuilt } from "../server/bots/wecom.js";
 
-test2("self-built app: group ids go to appchat/send, member ids to message/send", async () => {
+test("self-built app: group ids go to appchat/send, member ids to message/send", async () => {
   const calls = [];
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (url, init = {}) => {

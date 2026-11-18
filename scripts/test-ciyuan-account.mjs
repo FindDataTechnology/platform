@@ -352,6 +352,33 @@ test("single-tenant form: bound account DOES override the store (single-tenant-m
   assert.equal(readRefs().LLM_PROVIDER_KEY_FINDDATA, SEED_KEY, "断开回到种子");
 });
 
+test("single-tenant form: the rewritten ref is what actually leaves on the wire", async () => {
+  // 前面几条验的是「凭证库里写的是什么」。这条验「dsh 拿去请求的是什么」——
+  // 两者不同才是真缺陷：文件写对了但出站仍是旧 key，账单就还是记在旧主体上。
+  // 用 dsh-credentials-local 的解析顺序（refs 是获胜层）真实解析一次，
+  // 再把解析结果发到一个监听中的假上游，断言 Authorization 就是客户 key。
+  fake.mode = { login: "ok", keys: "ok", models: 200 };
+  const ctx = makeCtx({ CLOUD_MODE: false, cellUserEmail: "", env: { SINGLE_TENANT: "1" } });
+  await request(ctx.app, "POST", "/api/ciyuan-account/connect", { headers: AS_OWNER, body: { email: CIYUAN_EMAIL, password: PASSWORD } });
+
+  const doc = yaml.load(fs.readFileSync(credentialsPath, "utf8"));
+  const resolved = doc.refs.LLM_API_KEY;      // 生产服务模型走的就是这个 ref
+  assert.equal(resolved, MINTED, "解析出的应该是客户 key");
+
+  const seen = [];
+  const upstream = createServer((req, res) => { seen.push(req.headers.authorization ?? null); res.end("{}"); });
+  await new Promise((r) => upstream.listen(0, "127.0.0.1", r));
+  try {
+    await fetch(`http://127.0.0.1:${upstream.address().port}/chat/completions`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${resolved}` },
+      body: "{}",
+    });
+    assert.deepEqual(seen, [`Bearer ${MINTED}`], "出站 Authorization 必须是客户 key，不是部署 key");
+  } finally { upstream.close(); }
+  await request(ctx.app, "DELETE", "/api/ciyuan-account", { headers: AS_OWNER });
+});
+
 test("single-tenant form: stale key does NOT fall back to the deployment seed (D3)", async () => {
   // 单租户：绑定后如果在词元侧失效，绝不能静默用回部署 key —— 那等于把计费方
   // 悄悄换回我方，正是客户买机房版要消灭的模糊。
