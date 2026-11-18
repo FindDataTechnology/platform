@@ -32,6 +32,7 @@ import { mintDeploymentBindings, mintableBindings, pruneDeploymentBindings } fro
 import { fetchWithTimeout } from "../lib/fetch-with-timeout.js";
 import { resolveLocale, projectManifestForLocale, applyLocaleToSummary } from "../lib/pack-locale.js";
 import { safePackagePath } from "../lib/skill-files.js";
+import { deriveTeam } from "../lib/team-derivation.js";
 import { deriveBadge, badgeFromFlags } from "../lib/pack-badge.js";
 import { describeProvenance, PROVENANCE_SOURCE } from "../lib/pack-provenance.js";
 import { localeCoverage } from "../lib/pack-locale-coverage.js";
@@ -1791,6 +1792,16 @@ export function registerPackRoutes(app, {
     // per-file route below serves each body on demand.
     pack.manifest = projectManifestForDetail(pack.manifest);
     pack.official = isOfficial(pack.authorEmail);
+    // Team composition (openspec: team-derivation 3.1). Additive: consumers that
+    // do not know `team` ignore it. Derived from the DETAIL-projected manifest on
+    // purpose — the roster is contract-level facts (refs, titles, cron, slot
+    // keys), none of which the locale overlay or the file-inventory projection
+    // strip, so the scoped read and the published manifest agree.
+    //
+    // `instantiated` stays unstated (null): whether THIS host has a team built
+    // from the pack is install state, and this route reads the market, not the
+    // registry of live fleets. A surface that has both pairs them itself.
+    pack.team = deriveTeam(pack.manifest);
     // Adopted provenance (add-official-adopted-agents D1): the SOURCE axis,
     // synthesized through the one projection so no surface can invent
     // "official-adopted" independently. `official` comes from the roster
