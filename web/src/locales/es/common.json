@@ -990,7 +990,8 @@
       "feishu": "Feishu / Lark",
       "wecom": "WeCom",
       "wechat-oa": "Cuenta Oficial de WeChat",
-      "wecom-bot": "Bot de WeCom (grupos)"
+      "wecom-bot": "Bot de WeCom (grupos)",
+      "slack": "Slack"
     },
     "effort": "Profundidad de razonamiento",
     "effortInherit": "Heredar (predeterminado)",
@@ -3936,6 +3937,25 @@
       "preview": "Ver invocables",
       "summon": "Invocar",
       "cockpitOnly": "{{title}}: sin cara de servicio — consulta/actúa en la cabina"
+    },
+    "teamAccounts": {
+      "title": "Cuenta de equipo",
+      "hint": "Una dirección exterior por equipo. La misma cuenta puede colgar detrás de cualquier puerta — web, grupos, reuniones — así cambiar de equipo nunca exige reemitir un token.",
+      "empty": "Aún no hay cuentas de equipo. Elige uno de tus equipos abajo y dale una dirección exterior.",
+      "fleetLabel": "Qué equipo",
+      "fleetPlaceholder": "Elige un equipo",
+      "create": "Crear cuenta de equipo",
+      "allowlistLabel": "Lista de dominios permitidos (uno por línea)",
+      "allowlistPlaceholder": "shop.example.com",
+      "mintDoor": "Generar puerta de inserción web",
+      "allowlistRequired": "Introduce al menos un dominio",
+      "snippetOnce": "Fragmento de inserción (se muestra una vez)",
+      "noDoor": "Aún no hay puerta de inserción web.",
+      "doorLive": "Puerta activa · huella {{fp}} · lista {{domains}}",
+      "revoke": "Revocar",
+      "revoked": "Revocada",
+      "revokedNote": "Cuenta revocada; todas sus puertas quedan inactivas.",
+      "live": "Activa"
     }
   },
   "plugins": {

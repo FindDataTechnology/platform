@@ -990,7 +990,8 @@
       "feishu": "Feishu / Lark",
       "wecom": "WeCom",
       "wechat-oa": "WeChat 公式アカウント",
-      "wecom-bot": "WeCom ボット（グループ）"
+      "wecom-bot": "WeCom ボット（グループ）",
+      "slack": "Slack"
     },
     "effort": "思考深度",
     "effortInherit": "継承（既定）",
@@ -3936,6 +3937,25 @@
       "preview": "召喚可能を確認",
       "summon": "一括召喚",
       "cockpitOnly": "{{title}}：サービス面なし——コックピットで確認/行動"
+    },
+    "teamAccounts": {
+      "title": "チームアカウント",
+      "hint": "チームごとに 1 つの対外アドレス。同じアカウントをウェブ埋め込み・グループ・会議など、どの入口の後ろにも置けるので、チームを替えてもトークンを再発行する必要はありません。",
+      "empty": "チームアカウントはまだありません。下から自分のチームを選び、対外アドレスを付けてください。",
+      "fleetLabel": "どのチームか",
+      "fleetPlaceholder": "チームを選択",
+      "create": "チームアカウントを作成",
+      "allowlistLabel": "許可ドメイン（1 行に 1 つ）",
+      "allowlistPlaceholder": "shop.example.com",
+      "mintDoor": "ウェブ埋め込みの入口を発行",
+      "allowlistRequired": "ドメインを 1 つ以上入力してください",
+      "snippetOnce": "埋め込みコード（表示は今回だけ）",
+      "noDoor": "ウェブ埋め込みの入口はまだありません。",
+      "doorLive": "有効な入口 · 指紋 {{fp}} · 許可 {{domains}}",
+      "revoke": "取り消す",
+      "revoked": "取消済み",
+      "revokedNote": "アカウントを取り消しました。配下の入口はすべて無効です。",
+      "live": "有効"
     }
   },
   "plugins": {

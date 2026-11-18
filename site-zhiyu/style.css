@@ -323,3 +323,67 @@ a{color:var(--cyan)}
   .pulse{display:none}
   .stage{background:var(--ground)}
 }
+
+/* ---------- 路线图页（roadmap.html）----------
+   第二世界的唯一一页：不上活桌、不做时间轴。它不是首页的第七章，是首页的注脚。 */
+.rm-wrap{max-width:860px;margin:0 auto;padding:48px 28px 24px}
+
+.rm-hero{padding:8px 0 30px;border-bottom:1px solid var(--hair);margin-bottom:34px}
+.rm-kicker{margin:0 0 10px;font-size:12px;color:var(--ink-faint);letter-spacing:.08em;text-transform:uppercase}
+.rm-title{
+  margin:0 0 18px;font-size:clamp(1.7rem,4.4vw,2.7rem);line-height:1.22;
+  font-weight:700;letter-spacing:-.018em;color:var(--ember);
+}
+.rm-lead{margin:0 0 12px;max-width:72ch;color:var(--ink-dim);font-size:15.5px}
+.rm-lead strong{color:var(--ink);font-weight:600}
+
+.rm-legend{list-style:none;margin:22px 0 0;padding:16px 18px;display:grid;gap:9px;
+  background:var(--surface);border:1px solid var(--hair);border-radius:8px;font-size:12.5px;color:var(--ink-dim)}
+.rm-legend li{display:flex;align-items:baseline;gap:10px}
+
+/* 状态标记：三值枚举，与测试里的白名单一一对应 */
+.rm-status{
+  flex:none;display:inline-block;padding:2px 9px;border-radius:4px;font-size:11.5px;
+  font-family:var(--mono);letter-spacing:.04em;white-space:nowrap;
+  border:1px solid var(--hair-strong);color:var(--ink-dim);
+}
+.rm-status[data-status="shipped"]{border-color:var(--cyan-dim);color:var(--cyan)}
+.rm-status[data-status="in-flight"]{border-color:var(--ember-dim);color:var(--ember)}
+.rm-status[data-status="direction"]{border-color:var(--hair-strong);color:var(--ink-faint)}
+
+.rm-card{
+  margin:0 0 30px;padding:24px 26px 26px;
+  background:var(--surface);border:1px solid var(--hair-strong);border-radius:10px;
+}
+.rm-card-head{display:flex;align-items:flex-start;gap:16px;justify-content:space-between;
+  padding-bottom:16px;margin-bottom:18px;border-bottom:1px solid var(--hair)}
+.rm-card-title{margin:0;font-size:clamp(1.15rem,2.6vw,1.5rem);line-height:1.32;letter-spacing:-.012em}
+
+.rm-block{margin:0 0 20px}
+.rm-block:last-child{margin-bottom:0}
+.rm-h{margin:0 0 8px;font-size:12px;color:var(--ink-faint);letter-spacing:.09em;text-transform:uppercase}
+.rm-block p{margin:0 0 9px;max-width:70ch;color:var(--ink-dim);font-size:15px}
+.rm-block p strong{color:var(--ink);font-weight:600}
+
+.rm-steps,.rm-gaps{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.rm-steps li,.rm-gaps li{position:relative;padding-left:20px;font-size:14.5px;color:var(--ink-dim);max-width:70ch}
+.rm-steps li::before,.rm-gaps li::before{position:absolute;left:0;top:0;font-family:var(--mono);font-size:13px}
+.rm-steps li.done::before{content:"✓";color:var(--cyan)}
+.rm-steps li.partial::before{content:"◐";color:var(--ember)}
+.rm-steps li.todo::before{content:"·";color:var(--ink-faint)}
+.rm-steps li.todo{color:var(--ink-faint)}
+.rm-gaps li::before{content:"—";color:var(--ember-dim)}
+.rm-steps strong,.rm-gaps strong{color:var(--ink);font-weight:600}
+
+.rm-foot{margin:38px 0 10px;padding-top:20px;border-top:1px solid var(--hair);
+  font-size:12.5px;line-height:2;color:var(--ink-faint)}
+
+/* 顶栏里指向本页的入口：与别的导航项同色，不喧宾夺主 */
+.topnav a[href="roadmap.html"]{color:var(--ink-faint)}
+
+@media (max-width:860px){
+  .rm-wrap{padding:30px 18px 18px}
+  .rm-card{padding:20px 18px 22px}
+  .rm-card-head{flex-direction:column;gap:10px;align-items:flex-start}
+  .rm-block p,.rm-steps li,.rm-gaps li{font-size:14.5px}
+}

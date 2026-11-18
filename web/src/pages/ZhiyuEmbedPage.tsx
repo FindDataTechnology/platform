@@ -8,7 +8,9 @@
 // and a composer capped by the same room's honesty system-events.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useLocation } from "react-router-dom";
+import { isNonChatRow, nonChatLabelKey, nonChatLabelParams, nonChatVisible } from "@/lib/zhiyu-events";
 import { RoomComposer } from "@/components/zhiyu/RoomComposer";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 
@@ -39,24 +41,9 @@ interface VisitState {
   title: string;
 }
 
-const EVENT_LABEL: Record<string, string> = {
-  room_ended: "本次会话已结束",
-  budget_exhausted: "今日接待额度已用完，请稍后再来或留言等真人",
-  reply_cap_hit: "本轮席位已满员作答，其余席位保持静默",
-  agent_failed: "接待席位暂时出了点问题",
-  // Busy is not broken (clarify-zhiyu-guest-failure-copy): the server marks
-  // 429/5xx/connection failures retryable, and telling a visitor "出了点问题"
-  // when asking again would have worked pushes them away for nothing.
-  agent_failed_retryable: "接待席位正忙，请稍后再问一次",
-  agent_declined_insolvent: "接待席位暂时无法应答",
-  agent_busy: "接待席位正在回答，请稍候",
-  needs_you: "已为你呼叫真人",
-  member_joined: "有人来到了会话",
-  guest_joined: "一位访客进入了会话",
-  guest_identified: "访客身份已确认",
-  reply_cap_changed: "应答上限已调整",
-  budget_changed: "每日预算已调整",
-};
+// Non-chat rows render through the SAME catalog as the in-app room page
+// (lib/zhiyu-events.ts). They used to keep a second, hand-maintained label map
+// here, which is how a raw `zhiyu.event.im_delivery_failed` reached visitors.
 
 /** Three dots that keep moving while the seat is thinking. The seat spends
  *  3.5–13s in reasoning before its first text byte; a static "…" is
@@ -81,6 +68,7 @@ export function ZhiyuEmbedPage() {
   // Mounted from App's standalone branch (like SharePage), NOT under a
   // <Route path>: the token comes from the URL path, not useParams.
   const { pathname } = useLocation();
+  const { t } = useTranslation();
   const token = pathname.split("/")[3] ?? "";
   const fullPage = pathname.startsWith("/zhiyu/join/");
   const [visit, setVisit] = useState<VisitState | null>(null);
@@ -321,14 +309,10 @@ export function ZhiyuEmbedPage() {
     return <div className="flex h-dvh items-center justify-center bg-background p-8 text-sm text-muted-foreground">{error}</div>;
   }
 
-  // Busy-vs-broken (clarify-zhiyu-guest-failure-copy): a retryable failure reads
-  // as a different label; both stay in the whitelist so neither is hidden.
-  const labelFor = (meta: Record<string, unknown> | null): string | null => {
-    const key = String(meta?.event ?? "");
-    if (key === "agent_failed" && meta?.retryable === true) return "agent_failed_retryable";
-    return EVENT_LABEL[key] ? key : null;
-  };
-  const visible = rows.filter((r) => r.kind !== "event" || labelFor(r.meta) !== null);
+  // Non-chat rows: same visibility rule and same label catalog as the in-app
+  // room page, so a system row can never show a visitor a raw i18n key (or an
+  // unregistered internal event name) that the room page would hide.
+  const visible = rows.filter(nonChatVisible);
   // This visitor's own seat id — the only thing that may render as "我".
   const myMemberId = visit?.memberId ?? null;
 
@@ -341,13 +325,14 @@ export function ZhiyuEmbedPage() {
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
         {visible.map((row) => {
-          if (row.kind === "system" || row.kind === "event") {
-            const key = String(row.meta?.event ?? "");
-            // A system row whose content IS the message (the greeting is the
-            // flagship case) renders its text; meta-only rows keep their label.
+          if (isNonChatRow(row)) {
+            const key = nonChatLabelKey(row);
+            // A non-chat row whose content IS the message (the greeting, the IM
+            // delivery-failure sentence) renders its text; meta-only rows keep
+            // the catalog label. Rows with neither never get here.
             return (
               <div key={row.seq} className="my-1.5 text-center text-xs text-muted-foreground">
-                {row.content?.trim() ? row.content : (EVENT_LABEL[labelFor(row.meta) ?? key] ?? key)}
+                {row.content?.trim() ? row.content : t(`zhiyu.event.${key}`, nonChatLabelParams(row))}
               </div>
             );
           }

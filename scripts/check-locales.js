@@ -108,16 +108,34 @@ if (errors) {
 // `blueprints.model.*` 下（无人引用的孤儿块），于是评审模型下拉的标签与提示
 // 全渲染成原始键名，而 locale 门五语「OK (2456 keys)」照过。
 //
-// 分级处置：
-//   · 本清单覆盖的界面（ENFORCED_PREFIXES）——缺键即失败，因为那是我改的，
-//     必须当场补齐；
-//   · 其余界面——只列报告警，不判红。它们属并行会话在途的车道，替人补文案
-//     会与其改动抢同一份资源文件（仓律：别 -A、别扫走别人的改动）。
+// 分级处置（fix-zhiyu-pass-mark-and-delivery-failure-surface 2026-11-18 改版）：
+//   · 存量缺口进 scripts/locale-coverage-baseline.txt（一行一键，带车道与日期）；
+//   · 覆盖门只对**基线之外**的缺键判红——存量按各自车道的节奏清，新代码再也进不来裸键；
+//   · ENFORCED_PREFIXES 保留：本 change 直属的界面（zhiyu）连存量都不许有。
+//
+// 旧版是「白名单前缀判红 + 其余只告警（156 条长年告警）」。告警没人看，等于没有门：
+// 11-18 的 `zhiyu.event.im_delivery_failed` 就是这么漏到生产屏幕上的。棘轮把
+// 「永远绿的告警」换成「一次记账、之后一步不许退」。
 const webSrc = path.join(root, "web", "src");
 const LITERAL_T_RE = /\bt\(\s*["'`]([A-Za-z0-9_$][A-Za-z0-9_$.\-]*)["'`]/g;
 const KEY_ALLOWLIST = new Set();
-// 本 change（蓝图构造间）负责的界面键前缀。
-const ENFORCED_PREFIXES = ["blueprints."];
+// 本 change 直属的界面：连存量都不豁免。
+const ENFORCED_PREFIXES = ["blueprints.", "zhiyu."];
+// ...但 zhiyu 下有一个前缀不属于本 change：会议采集（MeetingPanel /
+// CaptureSession）是 meeting-capture 那条在途车道的界面，它自己缺 18 个键，
+// 归它自己清。把它划出去而不是替它补文案，理由同基线文件的开头。
+const ENFORCED_EXEMPT = ["zhiyu.meeting."];
+const BASELINE_FILE = path.join(root, "scripts", "locale-coverage-baseline.txt");
+
+const baselineKeys = new Set();
+let baselineStale = 0;
+if (fs.existsSync(BASELINE_FILE)) {
+  for (const raw of fs.readFileSync(BASELINE_FILE, "utf8").split("\n")) {
+    const line = raw.trim();
+    if (!line || line.startsWith("#")) continue;
+    baselineKeys.add(line.split(/\s+#/)[0].trim());
+  }
+}
 
 // i18next 把 `t("x.y", { count })` 解析成 `x.y_one` / `x.y_other`（以及
 // `_zero`/`_two`/`_few`/`_many`）。代码写的是不带后缀的基名，资源里只有带后缀
@@ -154,20 +172,43 @@ if (fs.existsSync(webSrc)) {
   }
 }
 
-const enforced = [...unknownKeys.entries()].filter(([k]) => ENFORCED_PREFIXES.some((p) => k.startsWith(p)));
-const others = [...unknownKeys.entries()].filter(([k]) => !ENFORCED_PREFIXES.some((p) => k.startsWith(p)));
+const isEnforced = (k) =>
+  ENFORCED_PREFIXES.some((p) => k.startsWith(p)) && !ENFORCED_EXEMPT.some((p) => k.startsWith(p));
+const enforced = [...unknownKeys.entries()].filter(([k]) => isEnforced(k));
+const baselined = [...unknownKeys.entries()].filter(([k]) => !isEnforced(k) && baselineKeys.has(k));
+const fresh = [...unknownKeys.entries()].filter(([k]) => !isEnforced(k) && !baselineKeys.has(k));
 
-if (others.length) {
-  console.warn(`\n[check-locales] warning: ${others.length} key(s) referenced in code but absent from '${SOURCE}' (outside this change's scope — not failing):`);
-  for (const [key, files] of others) console.warn(`  - ${key}  ← ${[...files].join(", ")}`);
+// 基线缩水的两种情形都只是提示，不判红：键被补上了（好事，删基线行跟上）、
+// 或那处 t() 被删了（也是好事）。基线**长期**不缩水才是该被问的问题。
+const stillMissing = new Set([...enforced.map(([k]) => k), ...baselined.map(([k]) => k)]);
+for (const k of baselineKeys) if (!stillMissing.has(k)) baselineStale++;
+
+if (baselined.length) {
+  console.log(
+    `[check-locales] ${baselined.length} key(s) still missing but baselined (see scripts/locale-coverage-baseline.txt).`,
+  );
+}
+if (baselineStale) {
+  console.log(
+    `[check-locales] ${baselineStale} baseline line(s) no longer needed — delete them from scripts/locale-coverage-baseline.txt.`,
+  );
 }
 
 if (enforced.length) {
   console.error(`\n[check-locales] ${enforced.length} key(s) referenced in code but absent from '${SOURCE}':`);
   for (const [key, files] of enforced) console.error(`  - ${key}  ← ${[...files].join(", ")}`);
-  console.error("\nThese would render as raw key strings at runtime.");
-  process.exit(1);
+  console.error(`\nThese are in ${ENFORCED_PREFIXES.join(" / ")} — this change owns them and they cannot be baselined.`);
 }
-console.log(`[check-locales] code-side key references OK (${ENFORCED_PREFIXES.join(", ")}).`);
+
+if (fresh.length) {
+  console.error(`\n[check-locales] ${fresh.length} NEW key(s) referenced in code but absent from '${SOURCE}':`);
+  for (const [key, files] of fresh) console.error(`  - ${key}  ← ${[...files].join(", ")}`);
+  console.error("\nThese would render as raw key strings at runtime. Add the string to every locale,");
+  console.error("or (rarely) record it in scripts/locale-coverage-baseline.txt with a lane and a date.");
+}
+
+// One exit, after both lists — a run that trips both must show both.
+if (enforced.length || fresh.length) process.exit(1);
+console.log(`[check-locales] code-side key references OK (${ENFORCED_PREFIXES.join(", ")}; baseline ${baselineKeys.size}).`);
 
 console.log(`[check-locales] all ${locales.length} locales OK.`);

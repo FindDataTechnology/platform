@@ -45,6 +45,35 @@ export function createZhiyuImBridge({ db, env = process.env, fetchImpl = null, l
 
   const buckets = new Map();
   const sendFailures = new Map(); // "botId:seq" → consecutive failed attempts
+  // Same-cause coalescing (fix-zhiyu-pass-mark-and-delivery-failure-surface):
+  // a global misconfiguration used to surface one failure row PER answer (19 in
+  // one production room in half an hour, each carrying the egress IP). The room
+  // needs to learn the cause ONCE; more rows of the same cause add noise, not
+  // information. A changed cause is a different fact and surfaces immediately.
+  const failureRuns = new Map(); // botId → { cause, count, lastNotifiedAt }
+  const COALESCE_MS = Number(env.ZHIYU_IM_FAIL_COALESCE_MS || 300_000);
+  const causeOf = (message) =>
+    String(message ?? "unknown")
+      .replace(/hint: \[[^\]]*\]/g, "")
+      .replace(/\b\d{1,3}(?:\.\d{1,3}){3}\b/g, "<ip>") // egress address is ops detail, not room content
+      .replace(/\d{10,}/g, "")
+      .slice(0, 120)
+      .trim();
+  // Returns the reason string to POST, or null when this failure is already
+  // covered by a recent notice of the same cause.
+  function shouldSurfaceFailure(botId, message) {
+    const cause = causeOf(message);
+    const now = Date.now();
+    const run = failureRuns.get(botId);
+    if (!run || run.cause !== cause) {
+      failureRuns.set(botId, { cause, count: 1, lastNotifiedAt: now });
+      return { reason: cause, count: 1 };
+    }
+    run.count += 1;
+    if (now - run.lastNotifiedAt < COALESCE_MS) return null;
+    run.lastNotifiedAt = now;
+    return { reason: cause, count: run.count };
+  }
   const take = (key, limit, windowMs) => {
     const now = Date.now();
     const b = buckets.get(key) ?? { n: limit, at: now };
@@ -61,10 +90,17 @@ export function createZhiyuImBridge({ db, env = process.env, fetchImpl = null, l
   // Inbound: attempt the bridge ingest. Returns true when the gateway
   // accepted the message; any failure returns false (legacy path takes it).
   async function handleInbound({ bot, chatKey, senderName, text, imUserId = null }) {
-    if (!bot.zhiRoomId) return false;
+    // A bot names EITHER a room or a team account (add-zhiyu-team-account);
+    // neither → this bot was never bound and the legacy session path is right.
+    const bound = bot.zhiAccountId
+      ? { kind: "account", id: bot.zhiAccountId }
+      : bot.zhiRoomId
+        ? { kind: "room", id: bot.zhiRoomId }
+        : null;
+    if (!bound) return false;
     if (!bot.enabled) return false;
     if (!enabled()) {
-      log.warn(`[zhiyu-im-bridge] bot "${bot.name}" has zhiRoomId but the bridge gate is off; legacy path continues`);
+      log.warn(`[zhiyu-im-bridge] bot "${bot.name}" has a ${bound.kind} binding but the bridge gate is off; legacy path continues`);
       return false;
     }
     if (!secret()) {
@@ -76,7 +112,8 @@ export function createZhiyuImBridge({ db, env = process.env, fetchImpl = null, l
       return true; // do NOT fall back on our own rate guard — that would double-answer
     }
     try {
-      const r = await doFetch(`${gatewayBase()}/api/zhiyu/im-bridge/rooms/${encodeURIComponent(bot.zhiRoomId)}/messages`, {
+      const lane = bound.kind === "account" ? "team-accounts" : "rooms";
+      const r = await doFetch(`${gatewayBase()}/api/zhiyu/im-bridge/${lane}/${encodeURIComponent(bound.id)}/messages`, {
         method: "POST",
         headers: machineHeaders(actorFor(bot)),
         body: JSON.stringify({ content: text, chatKey, senderName, imUserId: imUserId ?? senderName }),
@@ -90,7 +127,7 @@ export function createZhiyuImBridge({ db, env = process.env, fetchImpl = null, l
         // while the panel still showed a healthy binding. The stable tag is
         // what makes that greppable/alertable instead of a reworded warn.
         if (r.status === 404) {
-          log.warn(`[zhiyu-im-bridge][binding-stale] bot "${bot.name}" (${bot.id}) is bound to room ${bot.zhiRoomId}, which the gateway does not have; inbound falls back to the legacy session path`);
+          log.warn(`[zhiyu-im-bridge][binding-stale] bot "${bot.name}" (${bot.id}) is bound to ${bound.kind} ${bound.id}, which the gateway does not have; inbound falls back to the legacy session path`);
         } else {
           log.warn(`[zhiyu-im-bridge] gateway ${r.status} for bot "${bot.name}": ${body.slice(0, 160)}`);
         }
@@ -210,23 +247,31 @@ export function createZhiyuImBridge({ db, env = process.env, fetchImpl = null, l
         log.warn(`[zhiyu-im-bridge] send failed 3x for bot "${bot.name}" at seq ${failedSeq}; SKIPPING that answer to unblock the stream: ${failed.message}`);
         // Honest surfacing (spec Req5): the room sees WHY the answer never
         // reached the group. Best-effort — the stream is already unblocked.
-        void doFetch(
-          `${gatewayBase()}/api/zhiyu/im-bridge/rooms/${encodeURIComponent(bot.zhiRoomId)}/delivery-failed`,
-          {
-            method: "POST",
-            headers: { ...machineHeaders(actorFor(bot)), "Content-Type": "application/json" },
-            body: JSON.stringify({
-              platform: bot.type,
-              chatKey,
-              seq: failedSeq,
-              reason: String(failed.message ?? "unknown").slice(0, 200),
-            }),
-          },
-        ).catch((err) => log.warn(`[zhiyu-im-bridge] delivery-failed event POST failed for bot "${bot.name}": ${err.message}`));
+        // Coalesced by cause: the first failure of a cause surfaces, repeats
+        // within the window do not (they are the same fact, not new ones).
+        const surfaced = shouldSurfaceFailure(bot.id, failed.message);
+        if (surfaced) {
+          void doFetch(
+            `${gatewayBase()}/api/zhiyu/im-bridge/rooms/${encodeURIComponent(bot.zhiRoomId)}/delivery-failed`,
+            {
+              method: "POST",
+              headers: { ...machineHeaders(actorFor(bot)), "Content-Type": "application/json" },
+              body: JSON.stringify({
+                platform: bot.type,
+                chatKey,
+                seq: failedSeq,
+                reason: surfaced.count > 1 ? `${surfaced.reason}（已连续 ${surfaced.count} 条）` : surfaced.reason,
+              }),
+            },
+          ).catch((err) => log.warn(`[zhiyu-im-bridge] delivery-failed event POST failed for bot "${bot.name}": ${err.message}`));
+        }
       }
     } else if (failedSeq === null) {
-      // A clean pass clears any stale counters for this bot.
+      // A clean pass clears any stale counters for this bot — including the
+      // same-cause run, so the NEXT failure (whenever it comes) surfaces again
+      // as a first-of-cause rather than being suppressed by a stale window.
       for (const k of sendFailures.keys()) if (k.startsWith(`${bot.id}:`)) sendFailures.delete(k);
+      failureRuns.delete(bot.id);
     }
     // lastSeq only ever covers rows that were actually SENT (or deliberately
     // skipped), so persisting it here is duplicate-safe: the failed row keeps

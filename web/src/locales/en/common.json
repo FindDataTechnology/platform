@@ -990,7 +990,8 @@
       "feishu": "Feishu / Lark",
       "wecom": "WeCom",
       "wechat-oa": "WeChat Official Account",
-      "wecom-bot": "WeCom Bot (groups)"
+      "wecom-bot": "WeCom Bot (groups)",
+      "slack": "Slack"
     },
     "effort": "Thinking depth",
     "effortInherit": "Inherit (deployment default)",
@@ -3936,6 +3937,25 @@
       "preview": "Preview summonable",
       "summon": "Summon",
       "cockpitOnly": "{{title}}: no serving face — see/act in the cockpit"
+    },
+    "teamAccounts": {
+      "title": "Team Account",
+      "hint": "One outward address per team. The same account can hang behind any door — website embed, groups, meetings — so switching teams never means re-issuing a token.",
+      "empty": "No team accounts yet. Pick one of your own teams below and give it an outward address.",
+      "fleetLabel": "Which team",
+      "fleetPlaceholder": "Choose a team",
+      "create": "Create team account",
+      "allowlistLabel": "Site domain allowlist (one per line)",
+      "allowlistPlaceholder": "shop.example.com",
+      "mintDoor": "Mint website embed door",
+      "allowlistRequired": "Enter at least one domain first",
+      "snippetOnce": "Embed snippet (shown once — copy it now)",
+      "noDoor": "No website embed door yet.",
+      "doorLive": "Live embed door · fingerprint {{fp}} · allowlist {{domains}}",
+      "revoke": "Revoke",
+      "revoked": "Revoked",
+      "revokedNote": "Account revoked; every door it minted is now dead.",
+      "live": "Live"
     }
   },
   "plugins": {

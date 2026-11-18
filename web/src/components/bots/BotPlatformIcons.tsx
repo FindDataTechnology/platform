@@ -76,12 +76,30 @@ export function WechatOaIcon({ className }: Props) {
   );
 }
 
+// Slack: four rounded bars meeting at a center — the platform's own mark
+// family (aubergine #4A154B + the four accent colors). Distinguishable at
+// 36px from the blue WeCom pair and the green WeChat bubble beside it.
+export function SlackIcon({ className }: Props) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+      <rect x="3" y="3" width="18" height="18" rx="4" fill="#4A154B" />
+      <g strokeWidth="2.1" strokeLinecap="round">
+        <path d="M9.1 7.2v6.2" stroke="#36C5F0" />
+        <path d="M7.2 14.9h6.2" stroke="#2EB67D" />
+        <path d="M14.9 16.8V10.6" stroke="#ECB22E" />
+        <path d="M16.8 9.1H10.6" stroke="#E01E5A" />
+      </g>
+    </svg>
+  );
+}
+
 const ICONS = {
   telegram: TelegramIcon,
   feishu: FeishuIcon,
   wecom: WecomIcon,
   "wechat-oa": WechatOaIcon,
   "wecom-bot": WecomBotIcon,
+  slack: SlackIcon,
 } as const;
 
 // The one component the page uses; an unknown type falls back to a neutral dot.

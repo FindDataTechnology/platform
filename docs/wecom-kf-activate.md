@@ -70,6 +70,32 @@ curl -s "https://qyapi.weixin.qq.com/cgi-bin/kf/account/list?access_token=$TOKEN
 curl -s https://ifconfig.me/ip     # 与后台「企业可信 IP」逐字比对
 ```
 
+### 1.3.1 智语 IM 群桥也是同一个坑（2026-11-18 实证）
+
+`智语·WeCom`（自建应用型 bot，网关 `platform` pod 里出网）栽过一次，形态值得记住：
+
+- 房间 `zy_0abf5f80d114d07a42` 绑上 bot 后，**每一条回答**投递都失败，
+  半小时内往房间落了 19 行失败事件，每行都带着实际出口地址（errmsg 的 `from ip:`）
+  ——该地址在企业可信IP 之外。
+- 那时失败行还只写原始 errmsg，房间与访客页把它渲染成了裸 i18n key。现在已修
+  （失败行写人话，原始串只留 `meta.reason`；同因失败按窗口收敛）。
+
+**加白时要知道的两件事**：
+
+1. 出口是**机房的 NAT**，不是某台机器的固定地址：节点公网 IP 与实际出网 IP
+   并不相同（本例同一机房内差最后一段）。换节点、换 NAT 池、或 pod 调度到别的
+   机房，白名单立刻失效——症状就是满房间的 `im_delivery_failed`。
+2. 判据不要只看「群里有反应」：`gettoken` 不受 IP 限制，所以机器人能收到消息
+   （入流走 webhook，不校验出口）却在**回寄时**失败。要确认出口就按上面的
+   `ifconfig.me` 在**同一个 pod 里**跑：
+
+   ```bash
+   kubectl -n fd-prod exec deploy/platform -c platform -- \
+     curl -s https://ifconfig.me; echo
+   ```
+
+   然后与后台「企业可信 IP」逐字比对。
+
 ---
 
 ## 2. 环境变量一览

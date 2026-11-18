@@ -21,6 +21,7 @@ import { PollDriver, ZhiyuRoomClient } from "@platform/core";
 import { MeetingPanel } from "@/components/zhiyu/MeetingPanel";
 import { CaptureSession } from "@/components/voice/CaptureSession";
 import { createEventSourceTransport, type EventSourceLike } from "@/lib/zhiyu-room-transport";
+import { isNonChatRow, nonChatLabelKey, nonChatLabelParams, nonChatVisible } from "@/lib/zhiyu-events";
 import { RoomComposer, RoomMessageBody, AttachmentRowCard } from "@/components/zhiyu/RoomComposer";
 
 interface MemberRow {
@@ -77,40 +78,9 @@ async function jcall<T>(method: string, path: string, body?: unknown): Promise<T
   return data as T;
 }
 
-const EVENT_LABEL_KEYS = new Set([
-  "member_joined",
-  "member_left",
-  "member_removed",
-  "invite_sent",
-  "invite_accepted",
-  "invite_declined",
-  "invite_auto_declined",
-  "room_ended",
-  "room_hatched",
-  "reply_cap_changed",
-  "budget_changed",
-  "reply_cap_hit",
-  "budget_exhausted",
-  "agent_busy",
-  "agent_failed",
-  "agent_failed_retryable",
-  "settle_unbilled",
-  "settle_unbilled_expected",
-  "agent_declined_insolvent",
-  "pass",
-  "all_passed",
-  "needs_you",
-  "take_over",
-  "hand_back",
-  "owner_transferred",
-  "room_renamed",
-  // Routing trail (openspec: add-voice-routing 6.1). Without these keys the
-  // router's decision rows are written and then dropped by the filter below —
-  // a trail nobody can read is not a trail.
-  "route_decision",
-  "route_cancelled",
-  "route_reassigned",
-]);
+// Non-chat rows (event AND system) share one catalog with the visitor page —
+// see lib/zhiyu-events.ts for why keeping two lists silently leaked a raw
+// i18n key into a production room.
 
 export function ZhiyuRoomPage() {
   const { t } = useTranslation();
@@ -634,7 +604,7 @@ export function ZhiyuRoomPage() {
     );
   }
 
-  const visibleRows = rows.filter((r) => !(r.kind === "event" && !EVENT_LABEL_KEYS.has(String(r.meta?.event ?? ""))));
+  const visibleRows = rows.filter(nonChatVisible);
   const privateRows = rows.filter((r) => myMemberId && r.visibility === `private:${myMemberId}`);
 
   return (
@@ -698,17 +668,11 @@ export function ZhiyuRoomPage() {
             </div>
           )}
           {visibleRows.map((row) => {
-            if (row.kind === "system" || row.kind === "event") {
-              // Busy-vs-broken (clarify-zhiyu-guest-failure-copy): the server
-              // marks 429/5xx/connection failures retryable, and the room should
-              // say "正忙，稍后再点" instead of a flat failure.
-              const baseKey = String(row.meta?.event ?? "");
-              const key =
-                baseKey === "agent_failed" && row.meta?.retryable === true
-                  ? "agent_failed_retryable"
-                  : baseKey === "settle_unbilled" && row.meta?.expected === true
-                    ? "settle_unbilled_expected"
-                    : baseKey;
+            if (isNonChatRow(row)) {
+              // Busy-vs-broken (clarify-zhiyu-guest-failure-copy) and the
+              // showcase-room split both live in the shared catalog now, so
+              // this page and the visitor page cannot drift apart.
+              const key = nonChatLabelKey(row);
               // The routing decision is the one event row that carries ACTIONS:
               // who it went to, why, and the two ways to correct it (6.1).
               if (key === "route_decision") {
@@ -768,18 +732,15 @@ export function ZhiyuRoomPage() {
                   </div>
                 );
               }
-              // A system row whose content IS the message (e.g. the guest
-              // greeting) renders its text; meta-only rows keep the label.
+              // A non-chat row whose content IS the message (the guest
+              // greeting, a fleet report, the IM delivery-failure sentence)
+              // renders its text; meta-only rows keep the catalog label. A row
+              // with neither never reaches here (nonChatVisible keeps it out).
               return (
-                <div key={row.seq} className="my-1.5 text-center text-xs text-muted-foreground" data-testid={`zy-event-${key}`}>
+                <div key={row.seq} className="my-1.5 text-center text-xs text-muted-foreground" data-testid={`zy-event-${key ?? String(row.meta?.event ?? "")}`}>
                   {row.content?.trim()
                     ? row.content
-                    : t(`zhiyu.event.${key}`, {
-                        name: String(
-                          row.meta?.display ?? (row.meta?.member as { display?: string } | undefined)?.display ?? row.meta?.by ?? row.meta?.to ?? "",
-                        ),
-                        value: String(row.meta?.effective ?? row.meta?.replyCap ?? row.meta?.dailyBudgetTurns ?? ""),
-                      })}
+                    : t(`zhiyu.event.${key}`, nonChatLabelParams(row))}
                 </div>
               );
             }

@@ -36,13 +36,14 @@ import { registry as feishu } from "./feishu.js";
 import { registry as wecom } from "./wecom.js";
 import { registry as wechatOa } from "./wechat-oa.js";
 import { registry as wecomBot } from "./wecom-bot.js";
+import { registry as slack } from "./slack.js";
 import { fetchWithTimeout } from "../../lib/fetch-with-timeout.js";
 
-export const BOT_TYPES = ["telegram", "feishu", "wecom", "wechat-oa", "wecom-bot"];
+export const BOT_TYPES = ["telegram", "feishu", "wecom", "wechat-oa", "wecom-bot", "slack"];
 
 let registry = null;
 function adapters() {
-  if (!registry) registry = { telegram, feishu, wecom, "wechat-oa": wechatOa, "wecom-bot": wecomBot };
+  if (!registry) registry = { telegram, feishu, wecom, "wechat-oa": wechatOa, "wecom-bot": wecomBot, slack };
   return registry;
 }
 

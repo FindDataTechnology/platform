@@ -17,6 +17,7 @@ import { Card } from "@/components/ui/card";
 import { PageShell } from "@/components/ui/page-shell";
 import { StatusPill } from "@/components/ui/status-pill";
 import { EmptyState, ErrorState } from "@/components/ui/states-kit";
+import { TeamAccountsCard } from "@/components/zhiyu/TeamAccountsCard";
 import type { StatusKind } from "@/lib/statusTokens"
 
 interface RoomRow {
@@ -262,6 +263,10 @@ export function ZhiyuPage() {
             </ul>
           </Card>
         )}
+
+        {/* A team's own outward address (add-zhiyu-team-account). Sits with
+            the rooms because that is where "who can reach us" is decided. */}
+        <TeamAccountsCard />
       </div>
 
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>

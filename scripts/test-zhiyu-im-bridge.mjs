@@ -462,6 +462,40 @@ test("5.x-b delivery-failed: the gateway lands a shared system event; cell POSTs
   assert.equal(ev.meta.platform, "wechat-oa");
   assert.equal(ev.meta.seq, 7);
   assert.ok(String(ev.meta.reason).includes("40003"));
+
+  // The row's CONTENT is what a member/visitor reads: an actionable sentence,
+  // never the raw provider error (which carries egress IPs and vendor codes).
+  assert.ok(String(ev.content).trim().length > 0, "the row carries its own human sentence");
+  assert.ok(String(ev.content).includes("IM"), "the sentence names where the answer was going");
+  assert.ok(!/\b\d{1,3}(\.\d{1,3}){3}\b/.test(String(ev.content)), "no internal address in the readable text");
+  assert.ok(!String(ev.content).includes("40003"), "no raw vendor code in the readable text");
+
+  // Same cause + same chat within the dedupe window ⇒ acknowledged, not repeated.
+  const again = await fetch(`${base}/api/zhiyu/im-bridge/rooms/${roomId}/delivery-failed`, {
+    method: "POST",
+    headers: { "x-cloud-gateway-secret": SECRET, "x-actor-email": "alice@x", "Content-Type": "application/json" },
+    body: JSON.stringify({ platform: "wechat-oa", chatKey: "wxid_1", seq: 8, reason: "40003 invalid openid" }),
+  });
+  assert.equal(again.status, 200);
+  assert.equal((await again.json()).deduped, true, "a repeat of the same cause is deduped");
+  assert.equal(
+    zhiyu.store.messagesAfter(roomId, 0, { viewerMemberId: null }).filter((m) => m.meta?.event === "im_delivery_failed").length,
+    1,
+    "exactly one row for the same cause",
+  );
+
+  // A DIFFERENT cause is a different fact and must surface immediately.
+  const other = await fetch(`${base}/api/zhiyu/im-bridge/rooms/${roomId}/delivery-failed`, {
+    method: "POST",
+    headers: { "x-cloud-gateway-secret": SECRET, "x-actor-email": "alice@x", "Content-Type": "application/json" },
+    body: JSON.stringify({ platform: "wechat-oa", chatKey: "wxid_1", seq: 9, reason: "45009 api freq out of limit" }),
+  });
+  assert.equal(other.status, 200);
+  assert.equal(
+    zhiyu.store.messagesAfter(roomId, 0, { viewerMemberId: null }).filter((m) => m.meta?.event === "im_delivery_failed").length,
+    2,
+    "a new cause lands its own row",
+  );
   srv.close();
 
   // Cell leg: after the third failed attempt the bridge POSTs the event (best-effort).
@@ -490,4 +524,183 @@ test("5.x-b delivery-failed: the gateway lands a shared system event; cell POSTs
   assert.equal(posts[0].body.seq, 7);
   assert.equal(posts[0].body.platform, "wechat-oa");
   assert.ok(String(posts[0].headers["x-actor-email"]).length > 0, "machine actor rides the POST");
+});
+
+test("5.x-c same-cause failures coalesce; a changed cause surfaces at once (Req5, 11-18)", async () => {
+  // Production context: a WeCom egress-IP misconfiguration made EVERY answer
+  // fail with the same cause, and the room got 19 rows carrying the internal IP.
+  // The room needs the cause once; a different cause is a different fact.
+  const posts = [];
+  let seqNo = 10;
+  let failure = new Error("wecom send failed: 60020 not allow to access from your ip, hint: [1794988131], from ip: 198.51.100.7"); // TEST-NET-2, never a real host
+  const bot = { id: "bC", name: "群桥", credentials: {}, type: "wecom", ownerEmail: "alice@x", zhiRoomId: "zy_c", enabled: true, zhiBridgeCursor: 0 };
+  const bridge = createZhiyuImBridge({
+    db: { setBotBridgeCursor: (_id, seq) => { bot.zhiBridgeCursor = seq; return true; } },
+    env: {
+      ZHIYU_IM_BRIDGE_ON: "1",
+      CELL_GATEWAY_SECRET: SECRET,
+      GATEWAY_INTERNAL_URL: "http://gw.local",
+      ZHIYU_IM_BRIDGE_POLL_MS: 999_999,
+      ZHIYU_IM_FAIL_COALESCE_MS: "600000", // long window: every repeat must be suppressed
+    },
+    log: { warn: () => {}, info: () => {}, error: () => {} },
+    fetchImpl: async (url, init = {}) => {
+      if (String(url).endsWith("/delivery-failed")) {
+        posts.push(JSON.parse(init.body));
+        return new Response(JSON.stringify({ seq: 99 }), { status: 200 });
+      }
+      // The failed row STAYS queued (its seq remains above the cursor) until the
+      // bridge gives up on it — that is what makes the 3-attempt path reachable.
+      if (bot.zhiBridgeCursor >= seqNo) seqNo += 1;
+      return new Response(
+        JSON.stringify({ rows: [{ seq: seqNo, kind: "agent", content: "答", sender: { display: "分身", kind: "agent", onBehalfOf: null } }] }),
+        { status: 200 },
+      );
+    },
+    adapterForBotFn: () => ({ sendText: async () => { throw failure; } }),
+  });
+  bridge.noteInboundChat(bot.id, "chat-1");
+  const exhaustOneRow = async () => { await bridge.tickBot(bot); await bridge.tickBot(bot); await bridge.tickBot(bot); };
+
+  await exhaustOneRow(); // seq 10 → surface #1
+  await exhaustOneRow(); // seq 11, same cause → suppressed
+  await exhaustOneRow(); // seq 12, same cause → suppressed
+  assert.equal(posts.length, 1, "repeats of the same cause are coalesced");
+  assert.ok(!/\d{1,3}(\.\d{1,3}){3}/.test(posts[0].reason), "the surfaced reason carries no internal address");
+  assert.ok(!/hint: \[/.test(posts[0].reason), "vendor hint tokens are stripped");
+
+  failure = new Error("wecom send failed: 40001 invalid credential");
+  await exhaustOneRow(); // seq 13, NEW cause → surfaces immediately
+  assert.equal(posts.length, 2, "a changed cause surfaces immediately");
+  assert.ok(posts[1].reason.includes("40001"), "the new cause is described");
+});
+
+test("6.y binding face answers outbound capability, not just room liveness (1.2)", async () => {
+  // 2026-11-18: a bound bot with a live room delivered 19 answers nowhere and the
+  // panel said "bound, room alive". The face now answers the OTHER question too.
+  const express = (await import("express")).default;
+  const app = express();
+  const bots = new Map([
+    ["w1", { id: "w1", name: "自建应用", ownerEmail: "alice@x", enabled: true, type: "wecom", zhiRoomId: "zy_abc", credentials: {} }],
+    ["g1", { id: "g1", name: "智能机器人", ownerEmail: "alice@x", enabled: true, type: "wecom-bot", zhiRoomId: "zy_abc", credentials: {} }],
+    ["x1", { id: "x1", name: "未知类型", ownerEmail: "alice@x", enabled: true, type: "whatever", zhiRoomId: "zy_abc", credentials: {} }],
+  ]);
+  app.use((req, _res, next) => {
+    req.user = req.headers["x-user"] ? { email: req.headers["x-user"], groups: [] } : undefined;
+    next();
+  });
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    if (!/\/api\/zhiyu\/im-bridge\/rooms\//.test(String(url))) return originalFetch(url, init);
+    return new Response(JSON.stringify({ id: "zy_abc", title: "t", status: "active" }), { status: 200 });
+  };
+  registerZhiyuImBridgeRoutes({
+    app,
+    db: {
+      getBot: (id) => bots.get(id) ?? null,
+      listBotChats: () => [],
+      updateBot: () => null,
+    },
+    authEnabled: false,
+  });
+  const srv = await new Promise((r) => { const s = app.listen(0, () => r(s)); });
+  const b = `http://127.0.0.1:${srv.address().port}`;
+  const h = { "x-user": "alice@x" };
+
+  const wecom = await (await fetch(`${b}/api/zhiyu-im-bridge/bots/w1/room`, { headers: h })).json();
+  assert.equal(wecom.roomLive, true, "the room is alive");
+  assert.equal(wecom.outbound.mode, "proactive-ip-gated");
+  assert.equal(wecom.outbound.detail, "egress-must-be-allowlisted");
+  assert.equal(wecom.outbound.canSendNow, true, "it CAN send — from an allowlisted egress");
+
+  const grp = await (await fetch(`${b}/api/zhiyu-im-bridge/bots/g1/room`, { headers: h })).json();
+  assert.equal(grp.outbound.mode, "passive-window");
+  assert.equal(grp.outbound.canSendNow, false, "no inbound has opened a reply window");
+  assert.equal(grp.outbound.detail, "reply-window-closed");
+  assert.equal(grp.roomLive, true, "room alive and undeliverable are two separate facts");
+
+  const unknown = await (await fetch(`${b}/api/zhiyu-im-bridge/bots/x1/room`, { headers: h })).json();
+  assert.equal(unknown.outbound.mode, "none");
+  assert.equal(unknown.outbound.canSendNow, false);
+
+  globalThis.fetch = originalFetch;
+  srv.close();
+});
+
+test("7.x a bot binds a TEAM ACCOUNT: gateway face, mutual exclusivity, inbound lane", async () => {
+  const express = (await import("express")).default;
+  const { registerZhiyuImBridgeRoutes } = await import("../server/routes/zhiyu-im-bridge.js");
+
+  // ── gateway half: account face + account inbound lane ────────────────────
+  const gw = await bootGateway();
+  const zhiyu = gw.zhiyu;
+  // Seed an account owned by owner@x (the machine actor the test client uses).
+  const account = zhiyu.store.teamAccountCreate({ fleetId: "f1", fleetName: "客服团", ownerEmail: "owner@x" });
+
+  const face = await gw.get(`/api/zhiyu/im-bridge/team-accounts/${account.id}`);
+  assert.equal(face.status, 200);
+  assert.equal(face.json.fleetName, "客服团");
+  // A stranger (different actor email) is 404, identical to a missing account.
+  const strangerFace = await gw.get(`/api/zhiyu/im-bridge/team-accounts/${account.id}`, {
+    "x-cloud-gateway-secret": SECRET, "x-actor-email": "other@x", "Content-Type": "application/json",
+  });
+  assert.equal(strangerFace.status, 404);
+  const missingFace = await gw.get(`/api/zhiyu/im-bridge/team-accounts/fd_deadbeef`);
+  assert.equal(missingFace.status, 404);
+  assert.equal(JSON.stringify(strangerFace.json), JSON.stringify(missingFace.json), "no oracle");
+
+  // Inbound lane: one group = one room, reused across messages.
+  const ingest = async (chatKey, who) =>
+    gw.post(`/api/zhiyu/im-bridge/team-accounts/${account.id}/messages`, {
+      content: `@客服团 你好 ${who}`, chatKey, senderName: who, platform: "slack", imUserId: `u-${who}`,
+    });
+  const m1 = await ingest("C1:111.1", "alice");
+  const m2 = await ingest("C1:111.1", "bob");
+  assert.equal(m1.status, 200);
+  assert.equal(m2.json.roomId, m1.json.roomId, "the same group chat stays in one room");
+  const m3 = await ingest("C2", "carol");
+  assert.notEqual(m3.json.roomId, m1.json.roomId, "a different chat opens its own room");
+  // Guests carry stable per-sender seats inside that room.
+  assert.notEqual(m1.json.member.ref, m2.json.member.ref, "different senders, different seats");
+  const roomsOfAcc = zhiyu.store.roomsOfAccount(account.id);
+  assert.equal(roomsOfAcc.length, 2, "two chats → two rooms under the account");
+
+  // A revoked account refuses ingest exactly like an unknown one.
+  zhiyu.store.teamAccountRevoke(account.id);
+  const afterRevoke = await ingest("C1:111.1", "alice");
+  assert.equal(afterRevoke.status, 404);
+  gw.close();
+
+  // ── cell half: binding REST enforces mutual exclusivity ──────────────────
+  const app = express();
+  const bots = new Map([["b1", { id: "b1", name: "群桥", ownerEmail: "alice@x", zhiRoomId: null, zhiAccountId: null, enabled: true }]]);
+  app.use((req, _res, next) => { req.user = req.headers["x-user"] ? { email: req.headers["x-user"], groups: [] } : undefined; next(); });
+  registerZhiyuImBridgeRoutes({
+    app,
+    db: {
+      getBot: (id) => bots.get(id) ?? null,
+      updateBot: (id, patch) => { Object.assign(bots.get(id), patch); return bots.get(id); },
+      listBotChats: () => [],
+    },
+    authEnabled: false,
+  });
+  const srv = await new Promise((r) => { const s = app.listen(0, () => r(s)); });
+  const b = `http://127.0.0.1:${srv.address().port}`;
+  const put = async (body) => {
+    const r = await fetch(`${b}/api/zhiyu-im-bridge/bots/b1/room`, {
+      method: "PUT", headers: { "x-user": "alice@x", "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+    return { status: r.status, json: await r.json().catch(() => null) };
+  };
+
+  // Both targets at once is a client error, never "last one wins".
+  const both = await put({ zhiRoomId: "zy_abc123", zhiAccountId: "fd_abc123" });
+  assert.equal(both.status, 400);
+  assert.match(both.json.error, /not both/);
+
+  // A malformed account id is refused before any network call.
+  const badShape = await put({ zhiAccountId: "not-an-account" });
+  assert.equal(badShape.status, 400);
+
+  srv.close();
 });

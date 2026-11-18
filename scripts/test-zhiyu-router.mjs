@@ -93,15 +93,88 @@ test("5.1 @mention wakes only the addressed seat", async () => {
 });
 
 test("5.2 broadcast: pass settles as event, never a chat row", async () => {
-  const { cli, zhiyu, calls, close } = await boot({ agentScript: { pundit: { answer: "「过」" } } });
+  // The BARE mark is the case production actually produced (2026-11-18: 14 of
+  // 22 turns). The bracketed form stays as a second case so the historical
+  // shape does not regress. Red proof: make the judge an identity function and
+  // the bare case fails — the seat lands a chat bubble reading 过.
+  for (const mark of ["过", "「过」", "（过）"]) {
+    const { cli, zhiyu, calls, close } = await boot({ agentScript: { pundit: { answer: mark } } });
+    const a = cli("a@x");
+    const roomId = await seedRoom(cli, zhiyu, "a@x", [{ ref: "deep", display: "DeepResearch" }, { ref: "pundit", display: "Pundit" }]);
+    await a.post(`/api/zhiyu/rooms/${roomId}/messages`, { content: "大家都看看这个" });
+    await waitFor(() => zhiyu.store.messagesAfter(roomId, 0, {}).some((m) => m.meta?.event === "pass"));
+    assert.equal(calls.length, 2); // both solicited once
+    const rows = zhiyu.store.messagesAfter(roomId, 0, {});
+    assert.ok(
+      !rows.some((m) => m.kind === "agent" && m.senderMemberId && m.content.trim() === mark),
+      `pass (${mark}) must not land as a chat row`,
+    );
+    assert.ok(rows.some((m) => m.kind === "agent"), "the answering seat settled a chat row");
+    close();
+  }
+});
+
+test("5.2b a pass that opens a real sentence is still an answer", async () => {
+  // Exact-equality normalisation, not a prefix test: 过 is also a common
+  // sentence opener. A seat that says something must be heard.
+  const prose = "过一下这段口径，我建议先按季度聚合";
+  const { cli, zhiyu, close } = await boot({ agentScript: { pundit: { answer: prose } } });
   const a = cli("a@x");
-  const roomId = await seedRoom(cli, zhiyu, "a@x", [{ ref: "deep", display: "DeepResearch" }, { ref: "pundit", display: "Pundit" }]);
-  await a.post(`/api/zhiyu/rooms/${roomId}/messages`, { content: "大家都看看这个" });
-  await waitFor(() => zhiyu.store.messagesAfter(roomId, 0, {}).some((m) => m.meta?.event === "pass"));
-  assert.equal(calls.length, 2); // both solicited once
+  const roomId = await seedRoom(cli, zhiyu, "a@x", [{ ref: "pundit", display: "Pundit" }]);
+  await a.post(`/api/zhiyu/rooms/${roomId}/messages`, { content: "你怎么看" });
+  await waitFor(() => zhiyu.store.messagesAfter(roomId, 0, {}).some((m) => m.kind === "agent"));
   const rows = zhiyu.store.messagesAfter(roomId, 0, {});
-  assert.ok(!rows.some((m) => m.kind === "agent" && m.content.startsWith("「过」")), "pass must not land as a chat row");
-  assert.ok(rows.some((m) => m.kind === "agent"), "the answering seat settled a chat row");
+  assert.ok(rows.some((m) => m.kind === "agent" && m.content === prose), "prose starting with 过 must land as an answer");
+  assert.ok(!rows.some((m) => m.meta?.event === "pass"), "it must not be judged a pass");
+  close();
+});
+
+test("5.2c pass does not consume the reply cap", async () => {
+  // Cap 2, four seats: two pass and two answer, in an order the router picks.
+  // The property is order-independent: BOTH answerers must land. Pre-fix a
+  // bare 过 counted as an answer, so a passer that ran early ate a cap slot
+  // and one real answer was starved (only 1 agent row).
+  const { cli, zhiyu, close } = await boot({
+    agentScript: {
+      p1: { answer: "过" },
+      p2: { answer: "过" },
+      t1: { answer: "我的看法是甲" },
+      t2: { answer: "我的看法是乙" },
+    },
+  });
+  const a = cli("a@x");
+  const roomId = await seedRoom(cli, zhiyu, "a@x", [
+    { ref: "p1", display: "P1" },
+    { ref: "p2", display: "P2" },
+    { ref: "t1", display: "T1" },
+    { ref: "t2", display: "T2" },
+  ]);
+  await a.patch(`/api/zhiyu/rooms/${roomId}`, { replyCap: 2 });
+  await a.post(`/api/zhiyu/rooms/${roomId}/messages`, { content: "都说说" });
+  await waitFor(() => {
+    const r = zhiyu.store.messagesAfter(roomId, 0, {});
+    return r.filter((x) => x.kind === "agent").length >= 2 ? r : null;
+  });
+  await new Promise((r) => setTimeout(r, 100)); // let the round drain
+  const rows = zhiyu.store.messagesAfter(roomId, 0, {});
+  const agentRows = rows.filter((m) => m.kind === "agent");
+  assert.equal(agentRows.length, 2, "both real answers land under cap 2");
+  // No pass mark may ever surface as a chat row, whichever order ran.
+  for (const m of agentRows) {
+    assert.ok(!["过", "「过」", "（过）"].includes(String(m.content).trim()), "a pass never lands as a chat row");
+  }
+  close();
+});
+
+test("5.2d a pass-only round is not silent", async () => {
+  const { cli, zhiyu, close } = await boot({ agentScript: { p1: { answer: "过" }, p2: { answer: "「过」" } } });
+  const a = cli("a@x");
+  const roomId = await seedRoom(cli, zhiyu, "a@x", [{ ref: "p1", display: "P1" }, { ref: "p2", display: "P2" }]);
+  await a.post(`/api/zhiyu/rooms/${roomId}/messages`, { content: "随便聊聊" });
+  await waitFor(() => zhiyu.store.messagesAfter(roomId, 0, {}).some((m) => m.meta?.event === "all_passed"));
+  const rows = zhiyu.store.messagesAfter(roomId, 0, {});
+  assert.equal(rows.filter((m) => m.meta?.event === "pass").length, 2, "both passes recorded");
+  assert.ok(!rows.some((m) => m.kind === "agent"), "no chat row from a pass");
   close();
 });
 

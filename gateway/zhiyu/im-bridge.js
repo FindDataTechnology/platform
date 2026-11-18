@@ -110,6 +110,24 @@ export function registerZhiyuImBridge(app, { store, humanMessageHook, secret, ma
   // exhausts its bounded retries, the failure lands as a system event row in
   // the room's shared stream — the room sees WHY an answer never arrived in
   // the group, not a silent void. Machine credential, rate-bucketed.
+  //
+  // The row's CONTENT is a sentence a member or visitor can act on; the raw
+  // provider error (which carries egress IPs and vendor codes) stays in
+  // meta.reason for the ops surface only. Reason: 2026-11-18, 19 rows of
+  // `wecom send failed: 60020 … from ip: <egress>` rendered as bare i18n keys
+  // in a production room, leaking internal addressing.
+  const failureSentence = (platform, seq) => {
+    const where = platform ? `（${platform}）` : "";
+    const which = seq ? `第 ${seq} 条回答` : "一条回答";
+    return `${which}没能送到 IM 群${where}——请检查该 bot 的平台配置后重试`;
+  };
+  // Same cause, same chat, within a minute ⇒ one row. A cell restart clears its
+  // own coalescer; this is the backstop so a restart cannot replay the stream.
+  const recentFailures = new Map(); // `${chatKey}:${fingerprint}` → timestamp
+  const FAILURE_DEDUPE_MS = 60_000;
+  const fingerprintOf = (platform, reason) =>
+    sha1(`${platform}|${String(reason ?? "").replace(/hint: \[[^\]]*\]/g, "").replace(/\d{10,}/g, "")}`).slice(0, 12);
+
   app.post("/api/zhiyu/im-bridge/rooms/:id/delivery-failed", express.json({ limit: "4kb" }), (req, res) => {
     const actor = actorFor(req);
     if (!actor) return res.status(401).json({ error: "machine credential required" });
@@ -121,10 +139,18 @@ export function registerZhiyuImBridge(app, { store, humanMessageHook, secret, ma
     const chatKey = String(req.body?.chatKey ?? "").slice(0, 200);
     const reason = String(req.body?.reason ?? "unknown").slice(0, 200);
     const seq = Number(req.body?.seq) || null;
+    const dedupeKey = `${room.id}:${chatKey}:${fingerprintOf(platform, reason)}`;
+    const now = Date.now();
+    for (const [k, at] of recentFailures) if (now - at > FAILURE_DEDUPE_MS) recentFailures.delete(k);
+    if ((recentFailures.get(dedupeKey) ?? 0) + FAILURE_DEDUPE_MS > now) {
+      // Already surfaced this cause moments ago — acknowledged, not repeated.
+      return res.json({ seq: null, deduped: true });
+    }
+    recentFailures.set(dedupeKey, now);
     const { row } = store.messageAppend({
       roomId: room.id,
       kind: "system",
-      content: "",
+      content: failureSentence(platform, seq),
       meta: { event: "im_delivery_failed", platform, chatKey, seq, reason },
     });
     res.json({ seq: row.seq });
@@ -145,4 +171,83 @@ export function registerZhiyuImBridge(app, { store, humanMessageHook, secret, ma
     if (!allowed) return res.status(404).json({ error: "not found" });
     res.json({ id: room.id, title: room.title, status: room.status });
   });
+
+  // Team-account binding face (add-zhiyu-team-account): the same machine+actor
+  // trust as the room face, but the answer is about an ACCOUNT. Ownership is
+  // the only thing that matters here — the cell is asking "may this actor hang
+  // this team's address behind a bot?", not "what is in this room".
+  app.get("/api/zhiyu/im-bridge/team-accounts/:accountId", (req, res) => {
+    const actor = actorFor(req);
+    if (!actor) return res.status(401).json({ error: "machine credential required" });
+    const account = store.teamAccountGet(req.params.accountId);
+    // Someone else's account answers exactly like a missing one.
+    if (!account || account.ownerEmail !== actor.email) return res.status(404).json({ error: "not found" });
+    if (account.revokedAt) return res.status(404).json({ error: "not found" });
+    res.json({ id: account.id, fleetId: account.fleetId, fleetName: account.fleetName });
+  });
+
+  // Inbound ingest for an ACCOUNT-bound bot: same seat contract as the room
+  // lane, but the room is resolved by the account (open-or-reuse for this IM
+  // sender, exactly as the widget lane does for a web visitor). The cell sends
+  // platform fields only; the seat ref and the room choice are decided here.
+  app.post("/api/zhiyu/im-bridge/team-accounts/:accountId/messages", express.json({ limit: "24kb" }), (req, res) => {
+    const actor = actorFor(req);
+    if (!actor) return res.status(401).json({ error: "machine credential required" });
+    const account = store.teamAccountGet(req.params.accountId);
+    if (!account || account.ownerEmail !== actor.email || account.revokedAt) return res.status(404).json({ error: "not found" });
+    const content = String(req.body?.content ?? "").trim();
+    if (!content) return res.status(400).json({ error: "content required" });
+    if (content.length > maxChars) return res.status(400).json({ error: "content too long" });
+    const chatKey = String(req.body?.chatKey ?? "").slice(0, 200);
+    const senderName = String(req.body?.senderName ?? "群友").slice(0, 120) || "群友";
+    const platform = String(req.body?.platform ?? "").slice(0, 20);
+    const imUserId = String(req.body?.imUserId ?? req.body?.senderName ?? chatKey).slice(0, 200) || senderName;
+    if (!take(`ingest:${account.id}:${chatKey}`, 30, 60_000)) return res.status(429).json({ error: "rate limited" });
+    // One room per (account, IM chat): a group is one conversation, so the
+    // chatKey is the room's identity — unlike a web visitor, whose identity is
+    // a pass. Reuse a live room for this chat, else open one.
+    const room = reuseOrOpen(account, `im:${chatKey}`);
+    if (!room) return res.status(409).json({ error: "room unavailable" });
+    const ref = seatRefFor(chatKey, imUserId);
+    const member = store.memberEnsure({
+      roomId: room.id,
+      kind: "guest",
+      ref,
+      display: senderName,
+      historyGrant: "join_from",
+      invitedBy: `im:${platform}`,
+    });
+    if (member.state !== "active") store.memberSetState(member.id, "active");
+    const { row } = store.messageAppend({
+      roomId: room.id,
+      kind: "human",
+      senderMemberId: member.id,
+      content,
+      meta: { im: { platform, chatKey, senderName }, accountId: account.id },
+    });
+    void Promise.resolve(humanMessageHook({ room, member: store.memberById(member.id), message: row })).catch((err) =>
+      console.error(`[zhiyu:im-bridge] router failed for ${room.id}:`, err),
+    );
+    res.json({ seq: row.seq, roomId: room.id, member: { ref, display: senderName } });
+  });
+
+  // Open-or-reuse for an account: a live room this account opened that already
+  // carries the calling conversation's key. `key` is the chatKey namespaced by
+  // kind so a web visitor and an IM group can never collide on one room.
+  function reuseOrOpen(account, key) {
+    const rooms = store.roomsOfAccount?.(account.id) ?? [];
+    const live = rooms.find((r) => r.status === "active" && r.title === accountTitle(account, key));
+    if (live) return live;
+    return store.roomCreate({
+      title: accountTitle(account, key),
+      ownerEmail: account.ownerEmail,
+      idleMinutes: account.idleMinutes ?? 15,
+      replyCap: account.replyCap ?? null,
+      accountId: account.id,
+    });
+  }
+  // The title doubles as the lookup key. It is derived, never typed, so the
+  // same conversation always lands on the same room without a join table.
+  const accountTitle = (account, key) => `${account.fleetName || account.fleetId} · ${key}`.slice(0, 200);
+
 }
