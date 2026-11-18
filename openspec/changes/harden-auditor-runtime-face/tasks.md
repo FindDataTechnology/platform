@@ -87,3 +87,15 @@
       14 文件 / 801 行，提交 1277479e0 → `git push origin ship/auditor-runtime-face` 成功。
       另：`scripts/test-dsh-profile-self-check.mjs` 在本 change 开工前即红（`presetDir is not defined`，
       HEAD 第 3147 行同样只有引用无定义）——与本 change 无关，未修。
+
+      **第一片（sha-17b8110）真机结论 —— 三个发现**：
+      ① 探针必须在 **cell 进程环境**里跑（`PLATFORM_DATA_DIR=/data/cells/<id>/data`），
+         网关进程读到的是 `/data/data/fleets.db`（空壳，0 审计官）。第一次判据是假阴性。
+      ② `auditorMcpFace()` / `auditorFacesByPreset()` 在 cell 环境下**正确**：
+         两个审计岗都派生出完整三服务器面，含 `decision_queue`。
+      ③ 但生产未激活，且暴露真缺陷：auditor 岗**无 cadence** → 不跑回合 →
+         `member-*/mcp.patch.yml` 不重组（`mg-audit` 停在 11-15，`user-preset-8` 不存在）；
+         而 `writeMemberMcpPatch` 会顺带重写 filter，那条路**没传 auditorFaces** →
+         工具层落回 pack 声明（缺 decision_queue）。已修（D6），第二片验证。
+      佐证：手动在 pod 里跑 `writeMemberMcpPatch(faceForPreset: () => face)` →
+      `trimmed 8 → 3`，带令牌时三服务器齐（fleet / fleet-architect / fd-memory）。
