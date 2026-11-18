@@ -59,6 +59,15 @@ esac
 # exercise. Never set this on a real push.
 if [ "${PRE_PUSH_TEST_MODE:-0}" = "1" ]; then exit 0; fi
 
+# ── ② 落后提示（advisory，永不阻断）─────────────────────────────────────────
+# 本仓的常规做法是从「当前分支」开新分支。当前分支若落后 origin/main 上千笔，
+# 新分支一出生就是旧的：它上面的 change 清单、测试、源码全是旧状态，会有人据此
+# 认为「这项工作还没开始」并把已经上产的东西重做一遍（2026-11-18 一天两次）。
+#
+# 只提示、不阻断、不自动 rebase：阻断会让发布卡在无关的 rebase 后面，而替别人
+# 自动 rebase 他的分支比提示更糟。脚本自身永远 exit 0。
+node scripts/stale-branch-notice.mjs
+
 # ── ② 只检查这次推送改动的文件 ─────────────────────────────────────────────
 # Judges ONLY the files this push changes: pre-existing debt in untouched files
 # is not the pusher's to clear, and blocking on it would teach people to bypass
