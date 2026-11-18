@@ -3937,6 +3937,25 @@
       "preview": "Aperçu invitable",
       "summon": "Invoquer",
       "cockpitOnly": "{{title}} : pas de face de service — voir/agir dans le cockpit"
+    },
+    "teamAccounts": {
+      "title": "Compte d'équipe",
+      "hint": "Une adresse extérieure par équipe. Le même compte peut se placer derrière n'importe quelle porte — site web, groupes, réunions — changer d'équipe n'exige donc jamais de réémettre un jeton.",
+      "empty": "Aucun compte d'équipe pour l'instant. Choisissez l'une de vos équipes ci-dessous et donnez-lui une adresse extérieure.",
+      "fleetLabel": "Quelle équipe",
+      "fleetPlaceholder": "Choisir une équipe",
+      "create": "Créer le compte d'équipe",
+      "allowlistLabel": "Domaines autorisés (un par ligne)",
+      "allowlistPlaceholder": "shop.example.com",
+      "mintDoor": "Générer la porte d'intégration web",
+      "allowlistRequired": "Saisissez au moins un domaine",
+      "snippetOnce": "Extrait d'intégration (affiché une seule fois)",
+      "noDoor": "Pas encore de porte d'intégration web.",
+      "doorLive": "Porte active · empreinte {{fp}} · liste {{domains}}",
+      "revoke": "Révoquer",
+      "revoked": "Révoqué",
+      "revokedNote": "Compte révoqué ; toutes ses portes sont désormais inactives.",
+      "live": "Active"
     }
   },
   "plugins": {
