@@ -304,6 +304,12 @@ export function registerPackRoutes(ctx) {
           // an adopted pack be re-published with attribution silently gone.
           // Absent on ordinary packs, so their drafts stay byte-identical.
           ...(manifest.provenance ? { provenance: manifest.provenance } : {}),
+          // 三支柱与编制（openspec: pillar-surfaces / team-derivation）。与上游
+          // `compileDraftManifest` 成对：那边带出去、这边读回来，缺一半就是
+          // 「存一次丢一段、导入一次丢另一段」。同样是 abs-ent ⇒ 老包的草稿逐字节不变。
+          ...(manifest.memory ? { memory: manifest.memory } : {}),
+          ...(manifest.console ? { console: manifest.console } : {}),
+          ...(manifest.fleet ? { fleet: manifest.fleet } : {}),
         };
         const draft = packStore.createDraft({
           name: String(manifest.name),

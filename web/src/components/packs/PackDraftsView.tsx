@@ -226,6 +226,15 @@ export function compileDraftManifest(
     // byte-identical.
     ...(Array.isArray(entries.domain) && entries.domain.length > 0 ? { domain: entries.domain } : {}),
     ...(Array.isArray(entries.audience) && entries.audience.length > 0 ? { audience: entries.audience } : {}),
+    // 三支柱与编制（openspec: pillar-surfaces / team-derivation）。
+    //
+    // 这三段一直是合法 manifest 字段，只是这条搬运路径从没带它们——作者在编辑器里
+    // 存一次，memory/console 声明就蒸发了；`fleet`（团队编制）掉得更彻底，市场
+    // 详情页与导出物都读不到它。与上面 i18n/provenance 同一条纪律：有才带，
+    // 无则不带（老草稿的 manifest 逐字节不变），合法性由服务端校验器判。
+    ...(entries.memory && typeof entries.memory === "object" ? { memory: entries.memory } : {}),
+    ...(entries.console && typeof entries.console === "object" ? { console: entries.console } : {}),
+    ...(entries.fleet && typeof entries.fleet === "object" ? { fleet: entries.fleet } : {}),
   };
 }
 
