@@ -1093,6 +1093,22 @@ const zhiyu = registerZhiyuRoutes(app, {
   // message answers null and keeps the legacy broadcast, so mounting this is a
   // no-op until the capture lane starts writing that field.
   voiceRoute: createVoiceRoute(),
+  // Team accounts (add-zhiyu-team-account): a fleet id in a create request is
+  // verified against the OWNER'S OWN cell, never trusted from the body. Same
+  // seam the summon plan and the fleet-room bridge already use.
+  sampleFleets: async (ownerEmail) => {
+    try {
+      const cell = await registry.ensure({ email: ownerEmail, groups: [] });
+      const res = await fetch(`http://127.0.0.1:${cell.port}/api/fleets/overview`, {
+        headers: forwardedHeaders({ headers: {} }, { email: ownerEmail, groups: [] }, SECRET),
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (!res.ok) return null;
+      return await res.json();
+    } catch {
+      return null;
+    }
+  },
   // The /api/zhiyu/* 404 guard is deferred: fleet-room-bridge below mounts
   // more routes under this prefix. zhiyu.registerNotFound() seals the prefix
   // once all of them are mounted (before the cell-proxy catch-all).

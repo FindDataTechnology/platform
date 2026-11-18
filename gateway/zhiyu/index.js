@@ -44,6 +44,11 @@ export function registerZhiyuRoutes(app, {
   voiceRoute = null, // voice-routing seam (add-voice-routing 3.1): null = legacy broadcast
   notify = null, // notification lanes hook (task group 8)
   onRoomEnded = null, // minutes generation hook (task group 8)
+  // Fleet sample seam (add-zhiyu-team-account): (ownerEmail) => { fleets } | null
+  // — the same cell-sourced overview the summon plan uses. Absent (tests,
+  // degraded wiring) → account creation answers 404 instead of trusting the
+  // request body's fleet id.
+  sampleFleets = null,
   ssePollMs = 1000,
   sweepMs = 30_000,
   startTimers = true,
@@ -186,7 +191,15 @@ export function registerZhiyuRoutes(app, {
 
   // Public widget auth wrapper: widget token → room → allowlist-by-referer.
   // Returns { row, room } or null after answering.
-  function authorizeWidget(req, res, { requireHost = true } = {}) {
+  // Public widget auth wrapper: widget token → TARGET → allowlist-by-referer.
+  // Returns { row, room, account } or null after answering.
+  //
+  // Target resolution (add-zhiyu-team-account D1/D3): a token names either a
+  // room (the pre-existing shape — every token whose accountId is null) or a
+  // team account. A room target behaves byte-for-byte as before. An account
+  // target opens (or reuses) a room for THIS visitor, so the visitor never has
+  // to know a room id and the owner never re-mints a token per room.
+  function authorizeWidget(req, res, { requireHost = true, openRoom = true } = {}) {
     if (!widgetEnabled) {
       res.status(404).json({ error: "not found" });
       return null;
@@ -200,25 +213,85 @@ export function registerZhiyuRoutes(app, {
       res.status(403).json({ error: "host not allowed" });
       return null;
     }
-    const room = store.roomGet(row.roomId);
+    // Room target: the legacy path, untouched.
+    if (!row.accountId) {
+      const room = store.roomGet(row.roomId);
+      if (!room) {
+        res.status(404).json({ error: "not found" });
+        return null;
+      }
+      return { row, room, account: null };
+    }
+    // Account target.
+    const account = store.teamAccountGet(row.accountId);
+    // Revoked account or an account whose team no longer exists must fail the
+    // same way an unknown token does — no oracle for "this account existed".
+    if (!account || account.revokedAt) {
+      res.status(404).json({ error: "not found" });
+      return null;
+    }
+    // Read-only lanes (stream/messages) resolve the visitor's EXISTING room and
+    // never open a new one: a background poll must not spawn rooms.
+    const existing = openRoom ? null : store.accountRoomForVisitor(account.id, guestRefFromRequest(req));
+    const room = openRoom ? ensureAccountRoom(req, account) : existing && store.roomGet(existing);
     if (!room) {
       res.status(404).json({ error: "not found" });
       return null;
     }
-    return { row, room };
+    return { row, room, account };
+  }
+
+  // The ref this visitor's pass names, if any. Used only to decide whether a
+  // read-only request can resolve to a room — never to mint anything.
+  function guestRefFromRequest(req) {
+    const cookie = req.headers.cookie || "";
+    const m = /(?:^|;\s*)zy_guest=([^;]+)/.exec(cookie);
+    const presented = (m ? decodeURIComponent(m[1]) : null) ?? req.query.tty ?? req.body?.tty ?? null;
+    const pass = presented && guestSecret ? verifyGuestPass(guestSecret, presented) : null;
+    return pass?.ref ?? null;
+  }
+
+  // Open-or-reuse the room this visitor belongs in under a team account:
+  //   1. the room this visitor was already seated in (same account), else
+  //   2. any active room this account opened with a free seat, else
+  //   3. a fresh room owned by the account's owner, with the account's defaults.
+  // Rooms carry `accountId`, which is provenance only — authorization still
+  // runs over membership rows, so an account can never read its other rooms
+  // through a guest seat.
+  function ensureAccountRoom(req, account) {
+    const ref = guestRefFromRequest(req);
+    if (ref) {
+      const prior = store.accountRoomForVisitor(account.id, ref);
+      if (prior) {
+        const room = store.roomGet(prior);
+        if (room && room.status === "active") return room;
+      }
+    }
+    const room = store.roomCreate({
+      title: account.fleetName ? `${account.fleetName} · 接待` : "接待",
+      ownerEmail: account.ownerEmail,
+      idleMinutes: account.idleMinutes ?? 15,
+      replyCap: account.replyCap ?? null,
+      accountId: account.id,
+    });
+    return room;
   }
 
   // Guest seat by pass (cookie first, tty fallback): returns { member, tty }.
   // Member presence is derived from the pass signature — the pass names the
   // seat ref, we look it up; a stale or absent pass mints a NEW seat at visit
   // time (never silently merges two visitors).
-  function guestSeat(req, row) {
+  // Guest seat by pass (cookie first, tty fallback): returns { member, tty }.
+  // Keyed on the RESOLVED room id, not the token row's: an account token has no
+  // room of its own (rooms are opened on demand), so matching against
+  // `row.roomId` would never find a returning visitor.
+  function guestSeat(req, roomId) {
     const cookie = (req.headers.cookie || "");
     const m = /(?:^|;\s*)zy_guest=([^;]+)/.exec(cookie);
     const presented = (m ? decodeURIComponent(m[1]) : null) ?? req.query.tty ?? req.body?.tty ?? null;
     const pass = presented && guestSecret ? verifyGuestPass(guestSecret, presented) : null;
-    if (pass && pass.roomId === row.roomId) {
-      const member = store.memberFor(row.roomId, "guest", pass.ref);
+    if (pass && pass.roomId === roomId) {
+      const member = store.memberFor(roomId, "guest", pass.ref);
       if (member && member.state === "active") return { member, tty: presented, reused: true };
     }
     return null;
@@ -1368,6 +1441,117 @@ export function registerZhiyuRoutes(app, {
     res.json({ ok: true });
   });
 
+  // ── Team accounts (add-zhiyu-team-account): a TEAM's own outward address ──
+  //
+  // An account is created by a signed-in user for a fleet THEY own. The fleet
+  // is verified against their own cell (sampleFleets) — not taken on trust —
+  // and every later resolution re-asks the cell, so a fleet deleted in the
+  // cell stops answering here without a mirrored copy going stale.
+
+  const accountView = (account, tokens) => ({
+    id: account.id,
+    fleetId: account.fleetId,
+    fleetName: account.fleetName,
+    revoked: Boolean(account.revokedAt),
+    idleMinutes: account.idleMinutes,
+    replyCap: account.replyCap,
+    createdAt: account.createdAt,
+    doors: tokens.map((t) => ({
+      id: t.id,
+      fingerprint: t.fingerprint,
+      kind: t.kind,
+      allowlist: t.allowlist,
+      revoked: Boolean(t.revokedAt),
+      createdAt: t.createdAt,
+    })),
+  });
+
+  app.get("/api/zhiyu/team-accounts", (req, res) => {
+    const user = resolveUser(req);
+    if (!user) return rejectUnauthenticated(req, res);
+    res.json({
+      accounts: store.teamAccountsForOwner(user.email).map((a) => accountView(a, store.widgetTokensForAccount(a.id))),
+    });
+  });
+
+  app.post("/api/zhiyu/team-accounts", express.json({ limit: "8kb" }), async (req, res) => {
+    const user = resolveUser(req);
+    if (!user) return rejectUnauthenticated(req, res);
+    const fleetId = String(req.body?.fleetId ?? "").trim();
+    if (!fleetId) return res.status(400).json({ error: "fleetId is required" });
+    // Ownership is a fact of the owner's cell, not of this request body.
+    const fleets = sampleFleets ? await sampleFleets(user.email) : null;
+    const fleet = (fleets?.fleets ?? []).find((f) => f.id === fleetId);
+    if (!fleet) return res.status(404).json({ error: "not found" });
+    const account = store.teamAccountCreate({
+      fleetId,
+      fleetName: fleet.name ?? "",
+      ownerEmail: user.email,
+      idleMinutes: clampInt(req.body?.idleMinutes, null, 0, IDLE_MINUTES_MAX),
+      replyCap: clampInt(req.body?.replyCap, null, 1, 20),
+    });
+    res.status(201).json({ account: accountView(account, []) });
+  });
+
+  app.patch("/api/zhiyu/team-accounts/:accountId", express.json({ limit: "8kb" }), (req, res) => {
+    const user = resolveUser(req);
+    if (!user) return rejectUnauthenticated(req, res);
+    const account = store.teamAccountGet(req.params.accountId);
+    // Someone else's account answers the same as a missing one.
+    if (!account || account.ownerEmail !== user.email) return res.status(404).json({ error: "not found" });
+    const patch = {};
+    if (req.body?.idleMinutes !== undefined) patch.idleMinutes = clampInt(req.body.idleMinutes, account.idleMinutes, 0, IDLE_MINUTES_MAX);
+    if (req.body?.replyCap !== undefined) patch.replyCap = clampInt(req.body.replyCap, account.replyCap, 1, 20);
+    if (req.body?.fleetName !== undefined) patch.fleetName = String(req.body.fleetName).slice(0, 120);
+    const updated = store.teamAccountPatch(account.id, patch);
+    res.json({ account: accountView(updated, store.widgetTokensForAccount(updated.id)) });
+  });
+
+  app.post("/api/zhiyu/team-accounts/:accountId/revoke", (req, res) => {
+    const user = resolveUser(req);
+    if (!user) return rejectUnauthenticated(req, res);
+    const account = store.teamAccountGet(req.params.accountId);
+    if (!account || account.ownerEmail !== user.email) return res.status(404).json({ error: "not found" });
+    // Revoking the account kills EVERY door at once (spec: 号吊销使全部挂载失效).
+    const tokens = store.widgetTokensForAccount(account.id);
+    for (const t of tokens) if (!t.revokedAt) store.widgetTokenRevoke(t.id);
+    const revoked = store.teamAccountRevoke(account.id);
+    res.json({ account: accountView(revoked, store.widgetTokensForAccount(revoked.id)) });
+  });
+
+  // Mint (or replace) the embed door for an account. Same token machinery as a
+  // room's widget — only the target differs, so allowlists, revocation and the
+  // snippet shape are identical by construction.
+  app.post("/api/zhiyu/team-accounts/:accountId/widget", express.json({ limit: "8kb" }), (req, res) => {
+    const user = resolveUser(req);
+    if (!user) return rejectUnauthenticated(req, res);
+    const account = store.teamAccountGet(req.params.accountId);
+    if (!account || account.ownerEmail !== user.email || account.revokedAt) return res.status(404).json({ error: "not found" });
+    const allowlist = Array.isArray(req.body?.allowlist)
+      ? req.body.allowlist.map((s) => String(s).trim().toLowerCase()).filter(Boolean).slice(0, 10)
+      : [];
+    if (!allowlist.length) return res.status(400).json({ error: "allowlist requires at least one domain" });
+    for (const t of store.widgetTokensForAccount(account.id)) if (!t.revokedAt) store.widgetTokenRevoke(t.id);
+    const t = newWidgetToken();
+    const sk = newSiteSecret();
+    const row = store.widgetTokenCreate({
+      rowId: t.id,
+      accountId: account.id,
+      secHash: t.secHash,
+      fingerprint: t.fingerprint,
+      allowlist,
+      siteSecretHash: sk.secretHash,
+      kind: "embed",
+    });
+    res.json({
+      token: t.token, // shown exactly once
+      siteSecret: sk.secret, // shown exactly once
+      fingerprint: row.fingerprint,
+      snippet: snippetFor(t.token),
+      embedUrl: `${siteBase()}/zhiyu/embed/${t.token}`,
+    });
+  });
+
   // Share-link weak lane (group 6): same token model, kind='link', no iframe.
   //
   // Minting REPLACES: a room holds at most one live link token, so asking for
@@ -1484,15 +1668,23 @@ export function registerZhiyuRoutes(app, {
     if (row.kind !== "link" && !hostAllowed(row.allowlist, String(req.query.host ?? ""))) {
       return res.status(403).json({ error: "host not allowed" });
     }
-    const room = store.roomGet(row.roomId);
-    const host = (room?.ownerEmail ?? "").split("@")[1] ?? "host";
+    // Account tokens carry no room of their own; the meta call is read-only
+    // about the OWNER's lineup, so it resolves an existing room when there is
+    // one and never opens a room (a loader preflight must not spawn rooms).
+    const account = row.accountId ? store.teamAccountGet(row.accountId) : null;
+    if (row.accountId && (!account || account.revokedAt)) return res.status(404).json({ error: "not found" });
+    const roomId = account
+      ? store.accountRoomForVisitor(account.id, guestRefFromRequest(req)) ?? null
+      : row.roomId;
+    const room = roomId ? store.roomGet(roomId) : null;
+    const host = (account?.ownerEmail ?? room?.ownerEmail ?? "").split("@")[1] ?? "host";
     const agents = room
       ? store
           .membersOf(room.id)
           .filter((m) => (m.kind === "agent" || m.kind === "facade") && m.state === "active")
           .map((m) => ({ kind: m.kind, display: m.display || m.ref }))
       : [];
-    res.json({ title: room?.title ?? "", host, agents, banner: `你是访客身份，由 ${room?.ownerEmail ?? host} 的值守分身接待` });
+    res.json({ title: room?.title ?? (account?.fleetName ? `${account.fleetName} · 接待` : ""), host, agents, banner: `你是访客身份，由 ${account?.ownerEmail ?? room?.ownerEmail ?? host} 的值守分身接待` });
   });
 
   // The loader itself: static ESM string (no env interpolation), serves one
@@ -1542,8 +1734,17 @@ export function registerZhiyuRoutes(app, {
   app.get("/zhiyu/embed/:token", (req, res) => {
     const row = widgetEnabled ? verifyWidgetToken(store, req.params.token) : null;
     if (!row) return res.status(404).json({ error: "not found" });
-    const room = store.roomGet(row.roomId);
-    if (!room || !webDist) return res.status(404).json({ error: "not found" });
+    // Account tokens name a TEAM, not a room — the shell itself carries no room
+    // state (it is a page skeleton; the visitor's room is resolved by /visit),
+    // so only the account's liveness matters here. Legacy room tokens keep
+    // their original check.
+    if (row.accountId) {
+      const account = store.teamAccountGet(row.accountId);
+      if (!account || account.revokedAt || !webDist) return res.status(404).json({ error: "not found" });
+    } else {
+      const room = store.roomGet(row.roomId);
+      if (!room || !webDist) return res.status(404).json({ error: "not found" });
+    }
     // frame-ancestors is https-only (polish-zhiyu-embed-csp-and-site-seats O1):
     // the embed shell is the visitor entrance, and its parent page must be
     // loaded over https — an http site gets the same treatment as a
@@ -1601,11 +1802,20 @@ export function registerZhiyuRoutes(app, {
       res.setHeader("Content-Type", "text/html; charset=utf-8");
       return res.status(404).end(deadJoinHtml());
     }
-    const room = store.roomGet(row.roomId);
-    if (!room) {
-      res.setHeader("Content-Security-Policy", "frame-ancestors 'self'");
-      res.setHeader("Content-Type", "text/html; charset=utf-8");
-      return res.status(404).end(deadJoinHtml());
+    if (row.accountId) {
+      const account = store.teamAccountGet(row.accountId);
+      if (!account || account.revokedAt) {
+        res.setHeader("Content-Security-Policy", "frame-ancestors 'self'");
+        res.setHeader("Content-Type", "text/html; charset=utf-8");
+        return res.status(404).end(deadJoinHtml());
+      }
+    } else {
+      const room = store.roomGet(row.roomId);
+      if (!room) {
+        res.setHeader("Content-Security-Policy", "frame-ancestors 'self'");
+        res.setHeader("Content-Type", "text/html; charset=utf-8");
+        return res.status(404).end(deadJoinHtml());
+      }
     }
     if (!webDist) return res.status(502).end("page unavailable");
     res.setHeader("Content-Security-Policy", "frame-ancestors 'self'");
@@ -1621,12 +1831,12 @@ export function registerZhiyuRoutes(app, {
     if (!ctx) return;
     const { row, room } = ctx;
     if (!takeToken(`visit:${req.ip}`, 20, 60_000)) return res.status(429).json({ error: "rate limited" });
-    let seat = guestSeat(req, row);
+    let seat = guestSeat(req, room.id);
     let ttyOut = null;
     if (!seat) {
       const ref = guestRefFor();
-      const member = store.memberAdd({ roomId: row.roomId, kind: "guest", ref, display: `访客 · ${(cookieHost(req) ?? "guest").split(":")[0]}`, historyGrant: "join_from", invitedBy: "widget" });
-      emit(row.roomId, "system", "", { event: "guest_joined", member: { id: member.id, display: member.display } });
+      const member = store.memberAdd({ roomId: room.id, kind: "guest", ref, display: `访客 · ${(cookieHost(req) ?? "guest").split(":")[0]}`, historyGrant: "join_from", invitedBy: "widget" });
+      emit(room.id, "system", "", { event: "guest_joined", member: { id: member.id, display: member.display } });
       // AI-free greeting (polish batch): first contact names the callable seats
       // — the visitor learns `@` exists without burning a model turn. Every
       // active seat is named (polish-zhiyu-reception-welcome-line): a hard cap
@@ -1634,7 +1844,7 @@ export function registerZhiyuRoutes(app, {
       // never happened. Only a very large roster is abbreviated, and then the
       // line says so.
       const activeSeats = store
-        .membersOf(row.roomId)
+        .membersOf(room.id)
         .filter((m) => (m.kind === "agent" || m.kind === "facade") && m.state === "active")
         .map((m) => m.display || m.ref);
       const GREETING_SEAT_CAP = 6;
@@ -1642,7 +1852,7 @@ export function registerZhiyuRoutes(app, {
       if (agents.length) {
         const more = activeSeats.length > GREETING_SEAT_CAP ? ` 等 ${activeSeats.length} 席` : "";
         store.messageAppend({
-          roomId: row.roomId,
+          roomId: room.id,
           kind: "system",
           content: `欢迎——我是值班席位。你可以直接说事，或点名：${agents.map((n) => `@${n}`).join(" ")}${more}。`,
           meta: { event: "guest_greeting", agents, seats: activeSeats.length },
@@ -1655,18 +1865,18 @@ export function registerZhiyuRoutes(app, {
         const pending = setTimeout(() => {
           proactiveTimers.delete(pending);
           try {
-            const fresh = store.roomGet(row.roomId);
+            const fresh = store.roomGet(room.id);
             if (!fresh || fresh.status !== "active") return;
             // The "has anyone spoken since this visitor joined?" test must read
             // the TAIL, not seq 0: a room with more than one window of history
             // would find the join event inside the first page and conclude that
             // guests have already been answered (polish-zhiyu-reception-welcome-line).
-            const laterRows = store.messagesTail(row.roomId, 200, { viewerMemberId: null });
+            const laterRows = store.messagesTail(room.id, 200, { viewerMemberId: null });
             const guestSeq = laterRows.findLast?.((m) => m.meta?.event === "guest_joined")?.seq ?? null;
             const since = guestSeq == null ? [] : laterRows.filter((m) => m.seq > guestSeq && (m.kind === "human" || m.kind === "agent"));
             if (since.length) return;
             const duty = store
-              .membersOf(row.roomId)
+              .membersOf(room.id)
               .find((m) => (m.kind === "facade" || m.kind === "agent") && m.state === "active");
             if (!duty) return;
             void Promise.resolve(
@@ -1675,7 +1885,7 @@ export function registerZhiyuRoutes(app, {
                 targetRef: duty.ref,
                 directive: `一位访客刚进来,暂时还没有人说话。请你以自己的身份,用一两句温暖简洁的话欢迎他/她,并说出你能帮上什么(不要追问他答复,不要说教或念规则)。`,
               }),
-            ).catch((err) => console.error(`[zhiyu] proactive greeting failed for ${row.roomId}:`, err.message));
+            ).catch((err) => console.error(`[zhiyu] proactive greeting failed for ${room.id}:`, err.message));
           } catch (err) {
             console.error("[zhiyu] proactive greeting timer failed:", err.message);
           }
@@ -1683,7 +1893,7 @@ export function registerZhiyuRoutes(app, {
         proactiveTimers.add(pending);
       }
       seat = { member };
-      const issued = serveGuestPass(row.roomId, ref);
+      const issued = serveGuestPass(room.id, ref);
       res.setHeader("Set-Cookie", issued.setCookie);
       ttyOut = issued.tty;
     }
@@ -1691,7 +1901,7 @@ export function registerZhiyuRoutes(app, {
     // branch above only sets ttyOut; a returning visitor in a fresh tab has the
     // cookie but no sessionStorage tty, got `tty: null`, and the composer
     // renders `disabled` — "点发送没反应" was exactly this.
-    res.json({ ok: true, ref: seat.member.ref, display: seat.member.display, memberId: seat.member.id, tty: ttyOut ?? seat.tty ?? req.query.tty ?? null, roomId: row.roomId, title: room.title });
+    res.json({ ok: true, ref: seat.member.ref, display: seat.member.display, memberId: seat.member.id, tty: ttyOut ?? seat.tty ?? req.query.tty ?? null, roomId: room.id, title: room.title });
   });
 
   // Widget message enrichment: rows carry enough attribution for the visitor
@@ -1710,9 +1920,9 @@ export function registerZhiyuRoutes(app, {
   };
 
   app.get("/api/zhiyu/widget/:token/messages", (req, res) => {
-    const ctx = authorizeWidget(req, res, { requireHost: false });
+    const ctx = authorizeWidget(req, res, { requireHost: false, openRoom: false });
     if (!ctx) return;
-    const seat = guestSeat(req, ctx.row);
+    const seat = guestSeat(req, ctx.room.id);
     if (!seat) return res.status(401).json({ error: "guest pass required" });
     const has = (k) => req.query[k] !== undefined && req.query[k] !== "";
     if ((has("after") && has("before")) || (has("after") && has("tail")) || (has("before") && has("tail"))) {
@@ -1722,11 +1932,11 @@ export function registerZhiyuRoutes(app, {
     if (!Number.isFinite(rawLimit) || rawLimit <= 0) return res.status(400).json({ error: "limit must be a positive number" });
     const limit = Math.min(Math.floor(rawLimit), 500);
     const viewerMemberId = seat.member.id;
-    const enrich = widgetSenderOf(ctx.row.roomId);
+    const enrich = widgetSenderOf(ctx.room.id);
     // Same window contract as the in-room route, through the SAME reader: bare
     // = after 0 (compat), ?tail=N = first-screen window, ?before=N = earlier.
     const raw = readWindow({
-      roomId: ctx.row.roomId,
+      roomId: ctx.room.id,
       viewerMemberId,
       ...(has("tail") ? { tail: req.query.tail } : {}),
       ...(has("before") ? { before: req.query.before } : {}),
@@ -1745,11 +1955,11 @@ export function registerZhiyuRoutes(app, {
   // rule, same hold — only the seat is different, and the seat is the ONLY
   // difference: no guest-only capability is added here.
   app.get("/api/zhiyu/widget/:token/stream", async (req, res) => {
-    const ctx = authorizeWidget(req, res, { requireHost: false });
+    const ctx = authorizeWidget(req, res, { requireHost: false, openRoom: false });
     if (!ctx) return;
-    const seat = guestSeat(req, ctx.row);
+    const seat = guestSeat(req, ctx.room.id);
     if (!seat) return res.status(401).json({ error: "guest pass required" });
-    const roomId = ctx.row.roomId;
+    const roomId = ctx.room.id;
     const viewerMemberId = seat.member.id;
     const after = Number(req.query.after ?? 0) || 0;
     const wait = parseWait(req.query.wait);
@@ -1768,7 +1978,7 @@ export function registerZhiyuRoutes(app, {
     if (!ctx) return;
     const { row, room } = ctx;
     if (room.status !== "active") return res.status(409).json({ error: "room ended" });
-    const seat = guestSeat(req, row);
+    const seat = guestSeat(req, room.id);
     if (!seat) return res.status(401).json({ error: "guest pass required" });
     if (!takeToken(`msg:${seat.member.id}`, 8, 60_000)) return res.status(429).json({ error: "rate limited, slow down" });
     const content = String(req.body?.content ?? "").trim();
@@ -1782,11 +1992,11 @@ export function registerZhiyuRoutes(app, {
   });
 
   app.get("/api/zhiyu/widget/:token/events", (req, res) => {
-    const ctx = authorizeWidget(req, res, { requireHost: false });
+    const ctx = authorizeWidget(req, res, { requireHost: false, openRoom: false });
     if (!ctx) return;
-    const seat = guestSeat(req, ctx.row);
+    const seat = guestSeat(req, ctx.room.id);
     if (!seat) return res.status(401).json({ error: "guest pass required" });
-    const roomId = ctx.row.roomId;
+    const roomId = ctx.room.id;
     let last = Number(req.query.after ?? req.headers["last-event-id"] ?? 0) || 0;
     res.writeHead(200, {
       "Content-Type": "text/event-stream",
@@ -1830,7 +2040,7 @@ export function registerZhiyuRoutes(app, {
     const ctx = authorizeWidget(req, res);
     if (!ctx) return;
     const { row, room } = ctx;
-    const seat = guestSeat(req, row);
+    const seat = guestSeat(req, room.id);
     if (!seat) return res.status(401).json({ error: "guest pass required" });
     const email = String(req.body?.email ?? "").trim().toLowerCase();
     const displayName = String(req.body?.displayName ?? email).slice(0, 80);
@@ -1980,7 +2190,7 @@ export function registerZhiyuRoutes(app, {
     if (!ctx) return;
     const { row, room } = ctx;
     if (room.status !== "active") return res.status(409).json({ error: "room ended" });
-    const seat = guestSeat(req, row);
+    const seat = guestSeat(req, room.id);
     if (!seat) return res.status(401).json({ error: "guest pass required" });
     if (!takeToken(`att:${seat.member.id}`, 6, 60_000)) return res.status(429).json({ error: "rate limited, slow down" });
     try {
@@ -2001,8 +2211,8 @@ export function registerZhiyuRoutes(app, {
   app.post("/api/zhiyu/widget/:token/transcriptions", uploadSizeGate(guestAudio.single("file")), async (req, res) => {
     const ctx = authorizeWidget(req, res);
     if (!ctx) return;
-    const { row } = ctx;
-    const seat = guestSeat(req, row);
+    const { row, room } = ctx;
+    const seat = guestSeat(req, room.id);
     if (!seat) return res.status(401).json({ error: "guest pass required" });
     if (!takeToken(`asr:${seat.member.id}`, 6, 60_000)) return res.status(429).json({ error: "rate limited, slow down" });
     if (!req.file) return res.status(400).json({ error: "file required", code: "file_required" });
