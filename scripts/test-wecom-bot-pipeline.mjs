@@ -181,3 +181,40 @@ test("group chats enjoy the SAME guards as private chats — no exemption", asyn
   const leaked = replies.some((r) => r.body?.markdown?.content === "带工具的回答");
   assert.equal(leaked, false, "tool-derived answer must be withheld in groups too");
 });
+
+// ── group vs member routing (2026-11-19 production: 81013) ───────────────────
+//
+// A WeCom SELF-BUILT APP has two send APIs and they take different recipients.
+// Shipping a group id to message/send answers `81013 user & party & tag all
+// invalid` — which reads like a permissions problem but is a wrong-API problem.
+// That is exactly what happened when a room's outbound leg was pointed at the
+// self-built app: the answer was produced, the room recorded it, and the group
+// never received it.
+import test2 from "node:test";
+import assert2 from "node:assert/strict";
+import { registry as selfBuilt } from "../server/bots/wecom.js";
+
+test2("self-built app: group ids go to appchat/send, member ids to message/send", async () => {
+  const calls = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    const u = String(url);
+    if (u.includes("gettoken")) {
+      return new Response(JSON.stringify({ errcode: 0, access_token: "T", expires_in: 7200 }), { status: 200 });
+    }
+    calls.push({ path: u.split("/cgi-bin/")[1].split("?")[0], body: JSON.parse(init.body) });
+    return new Response(JSON.stringify({ errcode: 0, errmsg: "ok" }), { status: 200 });
+  };
+  const cred = { corpId: "c", agentId: "1000002", corpSecret: "s" };
+  await selfBuilt.sendText(cred, "wrqmGucgAAVV-jld74M1414TYymX8ZUw", "群回答");
+  await selfBuilt.sendText(cred, "zhangsan", "私聊回答");
+  globalThis.fetch = originalFetch;
+
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].path, "appchat/send", "a group id must not go to message/send");
+  assert.equal(calls[0].body.chatid, "wrqmGucgAAVV-jld74M1414TYymX8ZUw");
+  assert.equal(calls[0].body.touser, undefined, "appchat/send takes chatid, never touser");
+  assert.equal(calls[1].path, "message/send", "member ids keep the previous behaviour");
+  assert.equal(calls[1].body.touser, "zhangsan");
+  assert.equal(calls[1].body.chatid, undefined);
+});

@@ -140,18 +140,26 @@ export const registry = {
   },
 
   async sendText(cred, chatKey, text) {
+    // Two recipients, two APIs — and sending a group id to the wrong one is the
+    // 81013 production failure (2026-11-19: `user & party & tag all invalid`).
+    //   member id  → message/send  with `touser`
+    //   group id   → appchat/send  with `chatid`
+    // A WeCom app-chat id starts `wr`; everything else is treated as a member id
+    // (its previous behaviour, unchanged).
+    const isGroup = /^wr[A-Za-z0-9_-]{8,}$/.test(String(chatKey ?? ""));
     const send = async () => {
-      const url = `${BASE}/cgi-bin/message/send?access_token=${await tokenFor(cred).get()}`;
+      const token = await tokenFor(cred).get();
+      const url = isGroup
+        ? `${BASE}/cgi-bin/appchat/send?access_token=${token}`
+        : `${BASE}/cgi-bin/message/send?access_token=${token}`;
+      const body = isGroup
+        ? { chatid: chatKey, msgtype: "text", text: { content: text }, safe: 0 }
+        : { touser: chatKey, msgtype: "text", agentid: Number(cred.agentId), text: { content: text } };
       // Outbound call discipline: shared deadline wrapper (default env bound).
       const res = await fetchWithTimeout(url, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          touser: chatKey,
-          msgtype: "text",
-          agentid: Number(cred.agentId),
-          text: { content: text },
-        }),
+        body: JSON.stringify(body),
       });
       return res.json();
     };
