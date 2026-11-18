@@ -15,9 +15,23 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-import { MIRROR_ONLY_WORKFLOWS, seedMirrorWorkflows } from "./seed-mirror-workflows.mjs";
+// The implementation file carries internal publish topology, so the public
+// snapshot scrubber removes it — while this test stays. In the image mirror
+// that made every CI run red on a module that is *supposed* to be absent
+// (ERR_MODULE_NOT_FOUND at import time, before any assertion could skip).
+//
+// Load it conditionally and skip the cases that need it. The absence is
+// expected in the snapshot, not a defect there.
+const IMPL = new URL("./seed-mirror-workflows.mjs", import.meta.url);
+const HAS_IMPL = existsSync(IMPL);
+const { MIRROR_ONLY_WORKFLOWS, seedMirrorWorkflows } = HAS_IMPL
+  ? await import("./seed-mirror-workflows.mjs")
+  : { MIRROR_ONLY_WORKFLOWS: [], seedMirrorWorkflows: null };
+const NEEDS_IMPL = HAS_IMPL
+  ? {}
+  : { skip: "seed-mirror-workflows.mjs is scrubbed from the public snapshot — nothing to exercise here" };
 
-const WF = MIRROR_ONLY_WORKFLOWS[0];
+const WF = MIRROR_ONLY_WORKFLOWS[0] ?? null;
 
 function sandbox() {
   const root = mkdtempSync(path.join(os.tmpdir(), "seedwf-"));
@@ -29,7 +43,7 @@ function sandbox() {
   return { root, repo, dist, cleanup: () => rmSync(root, { recursive: true, force: true }) };
 }
 
-test("a fresh snapshot gains the publish workflow", () => {
+test("a fresh snapshot gains the publish workflow", NEEDS_IMPL, () => {
   const s = sandbox();
   try {
     const r = seedMirrorWorkflows({ repoRoot: s.repo, distDir: s.dist });
@@ -42,7 +56,7 @@ test("a fresh snapshot gains the publish workflow", () => {
   }
 });
 
-test("a second run changes nothing", () => {
+test("a second run changes nothing", NEEDS_IMPL, () => {
   const s = sandbox();
   try {
     seedMirrorWorkflows({ repoRoot: s.repo, distDir: s.dist });
@@ -62,7 +76,7 @@ test("a second run changes nothing", () => {
   }
 });
 
-test("a missing source is an error that names the path, not a silent skip", () => {
+test("a missing source is an error that names the path, not a silent skip", NEEDS_IMPL, () => {
   const s = sandbox();
   try {
     rmSync(path.join(s.repo, WF));
@@ -79,7 +93,7 @@ test("a missing source is an error that names the path, not a silent skip", () =
   }
 });
 
-test("an unwritable destination is an error that names the path", () => {
+test("an unwritable destination is an error that names the path", NEEDS_IMPL, () => {
   const s = sandbox();
   try {
     // A file where the directory should be: the copy cannot succeed, and the
@@ -95,13 +109,13 @@ test("an unwritable destination is an error that names the path", () => {
   }
 });
 
-test("a missing dist argument is refused rather than guessed", () => {
+test("a missing dist argument is refused rather than guessed", NEEDS_IMPL, () => {
   const r = seedMirrorWorkflows({ distDir: "" });
   assert.equal(r.ok, false);
   assert.equal(r.errors[0].reason, "missing_argument");
 });
 
-test("the real repository has every listed workflow", (t) => {
+test("the real repository has every listed workflow", NEEDS_IMPL, (t) => {
   // The list is a literal; this pins it to reality so a rename cannot turn the
   // seeding step into a no-op that reports success.
   //
