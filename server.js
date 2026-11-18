@@ -676,6 +676,40 @@ function seedStartupMcpConfigs(mcpJsonServers) {
 // shim to the WS handler/cron so the rest of server.js is runtime-agnostic.
 // Task 2 fills handleDshEvent with the full dsh→WS event-translation map; for
 // now it only emits `done` on turn completion (the 1.5 round-trip placeholder).
+// Auditor tool faces, keyed by roster preset (harden-auditor-runtime-face 3.2).
+// MODULE-LEVEL on purpose: both the cell boot writes (inside initDshAgent) and
+// the per-post composition (`ctx.composeMemberMcpPatch`, which lives at module
+// scope after boot) need it — a closure inside initDshAgent is invisible to the
+// latter, which is exactly how the first ship silently lost the auditor
+// sections: boot wrote them, then any other post's turn rewrote the doc
+// without them.
+//
+// The tool-filter document's per-preset sections are what
+// `applyMcpToolRestrict(agentCtx, presetId)` narrows the roster with, so an
+// auditor must have a section or it falls back to the whole-home map — which
+// is `{}` => zero filtering. Server-level trimming alone cannot cover this:
+// `keepMemory: true` always keeps the fd-memory row, so `memory_write_page`
+// has to be denied at the tool layer.
+//
+// Recomputed on every write so a newly created auditor post is picked up
+// without a restart. Any failure yields {} — the pre-change document shape.
+function computeAuditorFaces() {
+  try {
+    const members = getFleetDatabase().listAuditorMembers();
+    const faces = auditorFacesByPreset(members, auditorMcpFace());
+    // 可观测性（2026-11-18 真机踩到）：静默返回 {} 与「没有审计官」长得一模一样，
+    // 收窄失效时无迹可查。这一行让两种情况可分辨——有审计官就必须看到它。
+    console.log(
+      `[dsh-profile] auditor faces: ${Object.keys(faces).length} preset(s) ` +
+        `[${Object.keys(faces).join(", ") || "none"}] from ${members.length} auditor post(s)`,
+    );
+    return faces;
+  } catch (e) {
+    console.warn(`[dsh-profile] auditor faces unavailable (tool filter keeps its pre-change shape): ${e?.message || e}`);
+    return {};
+  }
+}
+
 async function initDshAgent() {
   const { DshBridge } = await import("./dsh-bridge.js");
   const { writeLlmProfile, writeMcpPatch, writeSkillsPatch, writePresetsPatch, writePermissionsPatch, writeToolSearchPatch, writeChartBindPatch, writeUserQuestionsPatch, writePluginSupplyPatch, writeSaveLibraryPatch, ensureCredentialsStore, ensureDshHome, buildScrubbedEnv, knownPresetIds, DEFAULT_AGENT_PRESET, readPatchAuthorizations, authorizationHeadersChanged } = await import("./dsh-profile.js");
@@ -775,33 +809,6 @@ async function initDshAgent() {
   for (const r of bootWorkspace.rejected) console.warn(`[workspace] ${r}; falling back`);
   console.log(`[workspace] boot workspace: ${bootWorkspace.path} (source=${bootWorkspace.source})`);
 
-  // Auditor tool faces, keyed by roster preset (harden-auditor-runtime-face
-  // 3.2): the tool-filter document's per-preset sections are what
-  // `applyMcpToolRestrict(agentCtx, presetId)` narrows the roster with, so an
-  // auditor must have a section or it falls back to the whole-home map — which
-  // is `{}` => zero filtering. Server-level trimming alone cannot cover this:
-  // `keepMemory: true` always keeps the fd-memory row, so `memory_write_page`
-  // has to be denied HERE.
-  //
-  // Recomputed on every write (called from each writeMcpPatch site) so a newly
-  // created auditor post is picked up without a restart. Any failure yields {} —
-  // the pre-change document shape, byte for byte.
-  const computeAuditorFaces = () => {
-    try {
-      const members = getFleetDatabase().listAuditorMembers();
-      const faces = auditorFacesByPreset(members, auditorMcpFace());
-      // 可观测性（2026-11-18 真机踩到）：静默返回 {} 与"没有审计官"长得一模一样，
-      // 收窄失效时无迹可查。这一行让两种情况可分辨——有审计官就必须看到它。
-      console.log(
-        `[dsh-profile] auditor faces: ${Object.keys(faces).length} preset(s) ` +
-          `[${Object.keys(faces).join(", ") || "none"}] from ${members.length} auditor post(s)`,
-      );
-      return faces;
-    } catch (e) {
-      console.warn(`[dsh-profile] auditor faces unavailable (tool filter keeps its pre-change shape): ${e?.message || e}`);
-      return {};
-    }
-  };
   let mcpPatchPath = await writeMcpPatch({ mcpOverlay: cellMcpOverlay, userGroups: cellOwnerGroups, ownerEmail: ctx.runtimeOwnerEmail, agentPreset: ctx.currentPreset, workspace: bootWorkspace.path, auditorFaces: computeAuditorFaces(), enrichmentEnabled: db.getPreference("tool.description.enrichment") !== "false" });
 
   // Shared MCP satellites (share-mcp-satellites-per-cell 2.1): with a worker
@@ -1970,7 +1977,12 @@ attachDelegationAggregator(ctx).rearm();
             // 的话，auditor 的 byPreset 条目就落回 pack 声明（评测舰队 pack
             // 只有 report_status + auditor_submit_verdict，缺 decision_queue），
             // 而 patch 本身是对的 —— 两层互相打架且各自都"成功"。
-            auditorFaces: isAuditorPost ? { [personaPreset]: auditorFace } : undefined,
+            // 任何岗位回合都必须带上**完整的** auditorFaces，不是只有自己的那一条。
+            // 这条路径内部会重写 filter 文档的 byPreset 段；传 undefined 时
+            // byPreset 只剩 pack 条目 —— boot 时写进去的 auditor 条会被一个
+            // **别的岗位**的回合整段抹掉（2026-11-18 真机实测：mg-audit 的
+            // filter 条目就这样退回 pack 声明，缺 decision_queue）。
+            auditorFaces: computeAuditorFaces(),
             // 岗位身份写进这个 worker 的私有 patch（fix-report-attribution-concurrency 2.1）：
             // 报数归属需要一个**服务端写入**的坐标——并发（双 worker）时按全局 preset 猜
             // 会把报数记到别人的岗位上（2026-11-12 生产）。identity 在这里已经算好

@@ -144,3 +144,34 @@ test("10. a pack declaration for the same preset cannot leak into an auditor's t
   assert.notDeepEqual(toolLayer, packFace, "auditor 条目被 pack 声明盖回去了");
   assert.ok(toolLayer.fleet.includes("decision_queue"), "decision_queue 必须在");
 });
+
+// ── 11. computeAuditorFaces 必须是模块级（2026-11-18 真机踩到的第二个缺陷） ──
+//
+// 它被 initDshAgent 的闭包包着时，`ctx.composeMemberMcpPatch`（模块级）看不见它。
+// 后果是：boot 写了 auditor 条，然后**任何别的岗位**跑回合都会调
+// writeMemberMcpPatch → 内部 writeMcpPatch → 不带 auditorFaces → 把 auditor 条整段
+// 抹掉。两层各自都"成功"，线上看到的是被抹掉后的版本。
+//
+// 这条不能靠跑函数测（作用域错了根本调不到），只能读源码钉形态。
+
+import { readFileSync } from "node:fs";
+
+test("11. computeAuditorFaces is module-level, not a closure inside initDshAgent", () => {
+  const src = readFileSync(path.join(here, "../server.js"), "utf8");
+  // 模块级：行首无缩进的 function 声明
+  assert.match(src, /^function computeAuditorFaces\(\)/m, "必须是模块级 function 声明");
+  // 闭包形态（缩进的 const = () => {...}）不允许再出现
+  assert.equal(
+    /^\s+const computeAuditorFaces = \(\) =>/m.test(src),
+    false,
+    "不能是 initDshAgent 内的闭包——composeMemberMcpPatch 在模块级，看不见它",
+  );
+});
+
+test("12. every writeMcpPatch site passes auditorFaces", () => {
+  const src = readFileSync(path.join(here, "../server.js"), "utf8");
+  const sites = [...src.matchAll(/writeMcpPatch\(\{[^}]*\}/gs)].map((m) => m[0]);
+  assert.ok(sites.length >= 3, `只找到 ${sites.length} 处 writeMcpPatch，预期 ≥3`);
+  const missing = sites.filter((s) => !s.includes("auditorFaces"));
+  assert.deepEqual(missing, [], `这些调用点没带 auditorFaces，会抹掉 auditor 条：\n${missing.join("\n---\n")}`);
+});
