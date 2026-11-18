@@ -88,6 +88,16 @@ export function reportEnvelope({ sub, item, ownerEmail }) {
  * truth is "no chart spec").
  */
 export function reportReceipt({ env, chartPresent }) {
+  // Validate the envelope BEFORE choosing a form: a malformed envelope (missing
+  // to/forms/ack/correlation) must fail as a delivery error naming the missing
+  // field, not silently pick a form and land a row whose receipt means nothing.
+  const check = validateEnvelope(env);
+  if (!check.ok) {
+    const reason = check.missing.length
+      ? `envelope missing ${check.missing.join(", ")}`
+      : check.reason;
+    return { form: null, receipt: ackProjection({ failed: true, retryable: false, reason }) };
+  }
   // Order matters for the degradation: with a chart, `chart` is the richest
   // form and comes first; without one, `text` (the summary) must lead — a
   // bare link would make the reader click to learn what happened.
