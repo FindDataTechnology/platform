@@ -74,6 +74,7 @@ import { createClusterRoutes, startAutoTerminationJob } from "./server/routes/cl
 import { createFleetRoutes, resolveFleetTarget } from "./server/routes/fleets.js";
 import { registerPackAuthorRoutes } from "./server/pack-author.js";
 import { createSkillEvolutionRoutes } from "./server/skill-evolution-routes.js";
+import { createTuningVerdictRoutes } from "./server/tuning-verdict-routes.js";
 import { createPersonaEvolutionRoutes } from "./server/persona-evolution-routes.js";
 import { getFleetDatabase } from "./server/routes/fleets-db.js";
 import { reconcileAllFleets, deriveMemberStatus } from "./server/fleet-reconcile.js";
@@ -395,6 +396,9 @@ registerPackAuthorRoutes(app, ctx);
 // REST face. Candidates live outside custom_skills; promotion is the only
 // bridge and it is human-only.
 createSkillEvolutionRoutes(app, ctx);
+// Verdict-ledger scorecard for the tuning page (add-bench-verdict-read-face).
+// Read-only; behind the same identity gate as the skill-evolution routes above.
+createTuningVerdictRoutes(app, ctx);
 // Persona self-evolution (add-persona-self-evolution): the role-bucket twin —
 // persona_amend lands candidates; promotion SPLITS (preset materializes, pack
 // persona forks); sessions never hot-touch (D4).

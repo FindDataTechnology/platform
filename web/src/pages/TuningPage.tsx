@@ -9,6 +9,7 @@
 import { useTranslation } from "react-i18next";
 import { SkillCandidatesView } from "@/components/skills/SkillCandidatesView";
 import { PersonaAmendmentsView } from "@/components/persona/PersonaAmendmentsView";
+import { VerdictScorecard } from "@/components/tuning/VerdictScorecard";
 
 export function TuningPage() {
   const { t } = useTranslation();
@@ -21,7 +22,14 @@ export function TuningPage() {
         <p className="mt-0.5 text-xs text-muted-foreground">{t("tuning.subtitle")}</p>
       </div>
       <div className="flex-1 overflow-auto p-6">
-        <section data-testid="tuning-skill-candidates">
+        {/* The bench's verdict ledger for this owner's objects
+            (add-bench-verdict-read-face). Read-only: opening the page runs no
+            evaluation. Placed above the review queue because "how is it doing"
+            is the question you ask before "what do I need to act on". */}
+        <section data-testid="tuning-verdict-scorecard">
+          <VerdictScorecard />
+        </section>
+        <section className="mt-8" data-testid="tuning-skill-candidates">
           <h2 className="mb-3 text-sm font-medium text-muted-foreground">{t("tuning.skillCandidates")}</h2>
           <SkillCandidatesView />
         </section>

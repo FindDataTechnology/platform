@@ -4822,5 +4822,31 @@
     "noCompaction": "本会话尚未压缩",
     "compactionAuto": "自动压缩",
     "compactionManual": "人工压缩"
+  },
+  "verdictScorecard": {
+    "title": "评测记分卡",
+    "unavailableTitle": "评测台账暂不可用",
+    "notDeployedHint": "对端尚未上线该读面；这不是「没有结论」，重试或修正 BENCH_URL 后再看。",
+    "noObjectsTitle": "你还没有可评测的对象",
+    "noObjectsHint": "先创建一个预设或技能，评测台账才有东西可记。",
+    "noVerdictsTitle": "你有 {{owned}} 个对象，但还没有评测结论",
+    "noVerdictsHint": "评测在知验台侧执行；本页只读结论，不触发评测。",
+    "pass": "通过",
+    "fail": "失败",
+    "inconclusive": "无结论",
+    "provisional": "其中 {{count}} 条来自未过校准门的判官，只能作为证据、不足以单独晋升。",
+    "rowProvisional": "判官未过校准门：此结论不足以单独构成晋升依据。",
+    "rulerLine": "尺子 {{key}} · 门 {{gate}} · digest",
+    "outcome": {
+      "pass": "通过",
+      "fail": "失败",
+      "inconclusive": "无结论"
+    },
+    "delta": "比基线 {{delta}} 条判据",
+    "comparison": {
+      "no-baseline": "首次评测：立基线，不构成进步",
+      "ruler-migrated": "口径已迁移：与基线不可比"
+    },
+    "rowProvisionalShort": "判官未校准"
   }
 }

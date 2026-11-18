@@ -4822,5 +4822,31 @@
     "noCompaction": "No compaction in this session yet",
     "compactionAuto": "Automatic",
     "compactionManual": "Manual"
+  },
+  "verdictScorecard": {
+    "title": "Evaluation scorecard",
+    "unavailableTitle": "The verdict ledger is unavailable",
+    "notDeployedHint": "The peer has not deployed this read surface; this is not \"no verdicts\". Retry, or fix BENCH_URL.",
+    "noObjectsTitle": "You have no objects to evaluate yet",
+    "noObjectsHint": "Create a preset or a skill first — the ledger needs something to record.",
+    "noVerdictsTitle": "You have {{owned}} object(s) but no verdicts yet",
+    "noVerdictsHint": "Evaluations run on the bench side; this page only reads their verdicts and never starts one.",
+    "pass": "pass",
+    "fail": "fail",
+    "inconclusive": "inconclusive",
+    "provisional": "{{count}} came from a judge that has not passed calibration — evidence only, not a promotion reason.",
+    "rowProvisional": "Judge not calibrated: this verdict cannot justify a promotion on its own.",
+    "rulerLine": "Ruler {{key}} · gate {{gate}} · digest",
+    "outcome": {
+      "pass": "pass",
+      "fail": "fail",
+      "inconclusive": "inconclusive"
+    },
+    "delta": "{{delta}} criteria vs baseline",
+    "comparison": {
+      "no-baseline": "first evaluation: establishes the baseline",
+      "ruler-migrated": "ruler changed: not comparable"
+    },
+    "rowProvisionalShort": "judge uncalibrated"
   }
 }
