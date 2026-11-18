@@ -13,6 +13,7 @@
 import { createHash } from "node:crypto";
 import * as ciyuanAccount from "../../ciyuan-account-credentials.js";
 import { fetchCapabilities, offpeakAdvisory } from "../../lib/ciyuan-capabilities.js";
+import { FORM_SHARED, deploymentForm, modelLaneOwner } from "../../lib/deployment-form.js";
 
 const DEFAULT_API_BASE = "https://token.finddatatech.cloud";
 const DEFAULT_GROUP_ID = 3; // same group as the deployment key (design D3)
@@ -41,11 +42,15 @@ function requireOwner(req, res, ctx) {
   return true;
 }
 
-// Which form this process runs in decides whether a bound key can drive the
-// model lane: a hosted cell serves exactly one identity (override allowed), a
-// shared single-process store serves many (never override — design D6).
+// 模型车道的形态判定。**判据是部署归属，不是宿主形态**——同一进程形态在两种产品里
+// 含义不同：桌面版单进程 = 安装方自己用（不该被覆盖），机房版单进程 = 一客户一实例
+// （该覆盖）。见 lib/deployment-form.js 与 openspec/changes/single-tenant-model-lane。
 function modelLaneForm(ctx) {
-  return ctx.cellUserEmail ? "cell" : "shared";
+  return deploymentForm(envOf(ctx));
+}
+
+function envOf(ctx) {
+  return ctx.env ?? process.env;
 }
 
 function connectionPayload(ctx, email) {
@@ -125,10 +130,15 @@ export function __resetEntitlementCache() {
 // Rewrite the cell's dsh credential store so the override (or its removal)
 // reaches the next LLM request. Failure here must not undo a stored binding —
 // the card still reports the truth and the next store write catches up.
-async function rewriteModelLane(ctx) {
+async function rewriteModelLane(ctx, bindingEmail = null) {
   try {
+    const form = modelLaneForm(ctx);
+    // 共享形态不碰共享凭据文件（D6 的守卫，本 change 未放松）
+    if (form === FORM_SHARED) return;
+    // 谁是这个实例的「主人」：cell 取 CELL_USER_EMAIL，单租户按 D2 三级解析
+    const owner = modelLaneOwner(envOf(ctx), form, bindingEmail);
     const dshProfile = await import("../../dsh-profile.js");
-    await dshProfile.ensureCredentialsStore({ cellOwnerEmail: ctx.cellUserEmail || null });
+    await dshProfile.ensureCredentialsStore({ cellOwnerEmail: owner });
   } catch (e) {
     console.warn(`[ciyuan-account] credential store rewrite failed: ${e?.message || e}`);
   }
@@ -278,7 +288,7 @@ export function registerCiyuanAccountRoutes(ctx) {
       return res.status(500).json({ error: "Failed to store the credential" });
     }
     console.log(`[ciyuan-account] bound (key ${keyName}, group ${groupId}) — value redacted`);
-    await rewriteModelLane(ctx);
+    await rewriteModelLane(ctx, user?.email ?? null);
     reapplyMcp(ctx, user);
     res.json(connectionPayload(ctx, user?.email ?? null));
   });
@@ -307,13 +317,13 @@ export function registerCiyuanAccountRoutes(ctx) {
       });
       if (r.ok) {
         if (ciyuanAccount.markHealthy(email)) {
-          await rewriteModelLane(ctx);
+          await rewriteModelLane(ctx, email);
           reapplyMcp(ctx, user);
         }
         outcome = { reachable: true, detail: "HTTP 200" };
       } else if (r.status === 401 || r.status === 403) {
         if (ciyuanAccount.markStale(email)) {
-          await rewriteModelLane(ctx);
+          await rewriteModelLane(ctx, email);
           reapplyMcp(ctx, user);
         }
         outcome = { reachable: true, detail: `HTTP ${r.status} — key rejected` };
@@ -330,7 +340,7 @@ export function registerCiyuanAccountRoutes(ctx) {
     if (!requireOwner(req, res, ctx)) return;
     const user = identity(req);
     ciyuanAccount.disconnect(user?.email ?? null);
-    await rewriteModelLane(ctx);
+    await rewriteModelLane(ctx, user?.email ?? null);
     reapplyMcp(ctx, user);
     res.json(connectionPayload(ctx, user?.email ?? null));
   });

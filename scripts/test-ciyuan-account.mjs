@@ -338,6 +338,30 @@ test("single-process form: bound account never overrides the shared store (D6)",
   await request(ctx.app, "DELETE", "/api/ciyuan-account", { headers: AS_OWNER });
 });
 
+test("single-tenant form: bound account DOES override the store (single-tenant-model-lane)", async () => {
+  // 机房版：单进程但一客户一实例。此前判据是「是不是 cell」，于是它被当成共享形态，
+  // 绑了账号也不生效、前端还显示「仅用于运维工具」—— 那是错的形态判断。
+  fake.mode = { login: "ok", keys: "ok", models: 200 };
+  const ctx = makeCtx({ CLOUD_MODE: false, cellUserEmail: "", env: { SINGLE_TENANT: "1" } });
+  const r = await request(ctx.app, "POST", "/api/ciyuan-account/connect", { headers: AS_OWNER, body: { email: CIYUAN_EMAIL, password: PASSWORD } });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.modelLaneForm, "single-tenant");
+  // 覆盖层以「绑定时使用的平台身份」为键
+  assert.equal(readRefs().LLM_PROVIDER_KEY_FINDDATA, MINTED, "单租户下客户的 key 进入模型车道");
+  await request(ctx.app, "DELETE", "/api/ciyuan-account", { headers: AS_OWNER });
+  assert.equal(readRefs().LLM_PROVIDER_KEY_FINDDATA, SEED_KEY, "断开回到种子");
+});
+
+test("single-tenant form: NO SINGLE_TENANT ⇒ identical to shared (反证判据真在起作用)", async () => {
+  fake.mode = { login: "ok", keys: "ok", models: 200 };
+  const ctx = makeCtx({ CLOUD_MODE: false, cellUserEmail: "", env: {} });
+  const r = await request(ctx.app, "POST", "/api/ciyuan-account/connect", { headers: AS_OWNER, body: { email: CIYUAN_EMAIL, password: PASSWORD } });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.modelLaneForm, "shared");
+  assert.equal(readRefs().LLM_PROVIDER_KEY_FINDDATA, SEED_KEY, "未声明 = 不覆盖（缺省在安全侧）");
+  await request(ctx.app, "DELETE", "/api/ciyuan-account", { headers: AS_OWNER });
+});
+
 test("ensureCredentialsStore: override only for the owning identity; unbound owner keeps the seed", async () => {
   ca.store({ email: "other@x.test", token: `sk-other-${"o".repeat(20)}`, ciyuanEmail: "o@x.test" });
   await dshProfile.ensureCredentialsStore({ cellOwnerEmail: EMAIL });
