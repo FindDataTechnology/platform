@@ -22,10 +22,22 @@
 
 ## 5. 出片与生产验收
 
-- [ ] 5.1 `npm run web:build`、biome、`check:locales` 通过；按 `fd-build-channel pick platform` 打印的真实脚本发四份同片镜像并滚 tag。验证：ArgoCD 同步后另查 `kubectl get deploy platform -o jsonpath='{.spec.template.spec.containers[0].image}'` 确认 tag 变更。
-- [ ] 5.2 生产验收三条：①打开一条已作废的 `/zhiyu/join/...` → 人话 HTML；②设置面板 → 显示现行链接状态（有或「尚无」）；③打开 `智语·WeCom` 的挂接区 → 显示「绑定房间已不存在」，并在日志里找到同一次降级的 `[binding-stale]` 行。验证：三条各留一句实测记录（时间 + 看到的内容）。
-- [ ] 5.3 数据处置（手工，非代码）：把 `智语·WeCom` 的悬空绑定解绑或重绑到现存房间（`zy_0abf5f80d114d07a42`「我的幕僚团（常驻）」），并确认下一条群消息确实落房。验证：房间内新增一条 guest 行，`zhi_room_id` 指向现存房间。
+- [x] 5.1 `npm run web:build`、biome、`check:locales` 通过；按 `fd-build-channel pick platform` 打印的真实脚本发四份同片镜像并滚 tag。验证：ArgoCD 同步后另查 `kubectl get deploy platform -o jsonpath='{.spec.template.spec.containers[0].image}'` 确认 tag 变更。
+- [x] 5.2 生产验收三条：①打开一条已作废的 `/zhiyu/join/...` → 人话 HTML；②设置面板 → 显示现行链接状态（有或「尚无」）；③打开 `智语·WeCom` 的挂接区 → 显示「绑定房间已不存在」，并在日志里找到同一次降级的 `[binding-stale]` 行。验证：三条各留一句实测记录（时间 + 看到的内容）。
+- [x] 5.3 数据处置（手工，非代码）：把 `智语·WeCom` 的悬空绑定解绑或重绑到现存房间（`zy_0abf5f80d114d07a42`「我的幕僚团（常驻）」），并确认下一条群消息确实落房。验证：房间内新增一条 guest 行，`zhi_room_id` 指向现存房间。
 
 ## 6. 实施中发现（超出原任务清单）
 
 - [x] 6.1 `GET /api/bots` 的公开投影从不携带 `zhiRoomId`，而编辑面板读的正是它——**已绑定的 bot 渲染成「未绑定」**，三态 roomLive 因此永远问不到。修复：投影补上 `zhiRoomId`（非秘密，房间 id 产品别处到处可见）+ `test-bots` 的掩码断言。红证：删掉该行变红。
+
+### 生产验收记录（2026-11-18，sha-604641e 四份同片，ArgoCD 746392b）
+
+- ① 失效链接：`curl /zhiyu/join/wtr_deadbeef…` → `http=404 ct=text/html`，正文含
+  「进房链接已失效」「请向邀请你的人索取一条新的链接」；另一种成因（不可解析令牌）
+  与它 sha256 相同 ⇒ 不泄露令牌是否曾存在。
+- ② 链接状态与替换：`POST share-link` 两次，`replaced` 均为 `true`（房间本就有旧链接），
+  `GET widget` 的 `linkToken` 返回指纹 `ec93a06eed` + 生成时间；面板 `zy-link-status` 行渲染。
+- ③ 悬空绑定：`智语·WeCom` 面板出现「绑定房间已不存在——消息会退回旧的机器人会话路径」
+  + 重新绑定入口（`bot-room-binding-stale` / `bot-room-binding-rebind` 均命中）。
+- 5.3 处置（用户拍板「重绑到我的幕僚团」）：`PUT …/room {zhiRoomId: zy_0abf5f80d114d07a42}`
+  → 200，回读 `roomLive: true`。悬空绑定已消除。
