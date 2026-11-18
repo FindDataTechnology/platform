@@ -37,7 +37,7 @@
       "current": "Persona actual",
       "amended": "Persona revisada",
       "viewDiff": "Ver el diff",
-      "evidence": "Evidencia: {source} · corrige: {fixed}",
+      "evidence": "Evidencia: {{source}} · corrige: {{fixed}}",
       "evaluate": "Ejecutar evaluación A/B",
       "promote": "Aceptar y materializar",
       "promoteFork": "Aceptar y abrir borrador de fork",
@@ -65,7 +65,7 @@
     },
     "knowledge": "Biblioteca",
     "resources": "Resultados",
-    "agents": "Materiales",
+    "agents": "Mercado de agentes",
     "bots": "Bots",
     "trace": "Traza",
     "openMenu": "Abrir menú de navegación",
@@ -2650,7 +2650,7 @@
         "starters": "Empezar de una plantilla oficial",
         "startersEmpty": "Aún no hay plantillas oficiales",
         "starterUnavailable": "Esa plantilla no está disponible",
-        "starterCreated": "Documento creado desde «{name}»"
+        "starterCreated": "Documento creado desde «{{name}}»"
       },
       "ribbon": {
         "stage": {
@@ -3590,13 +3590,13 @@
       "removed": "{{n}} arista(s) marcadas para quitar"
     },
     "failure": {
-      "streak": "{n} rondas fallidas seguidas",
+      "streak": "{{n}} rondas fallidas seguidas",
       "lastKind": "última causa",
       "since": "desde"
     },
     "turnDetail": {
-      "stalled": "Atascado en {tool} durante {wait}s",
-      "budget": "Presupuesto agotado ({n} llamadas de herramienta)",
+      "stalled": "Atascado en {{tool}} durante {{wait}}s",
+      "budget": "Presupuesto agotado ({{n}} llamadas de herramienta)",
       "degradedTo": "Degradado a",
       "skipped": "Esta ronda fue omitida por la plataforma (cortecircuito del carril de modelo) — no cuenta como fallo, la cadencia no se ve afectada"
     },
@@ -3924,7 +3924,7 @@
       "fleetIdPlaceholder": "Id del equipo (cópialo de la cabina)",
       "preview": "Ver invocables",
       "summon": "Invocar",
-      "cockpitOnly": "{title}: sin cara de servicio — consulta/actúa en la cabina"
+      "cockpitOnly": "{{title}}: sin cara de servicio — consulta/actúa en la cabina"
     }
   },
   "plugins": {
@@ -4342,8 +4342,8 @@
   "skillEvo": {
     "title": "Candidatas de habilidades (propuestas por IA)",
     "subtitle": "Rutas reutilizables propuestas tras turnos — con puerta A/B anónima; solo tu aceptación las activa. Una evaluación fallida no es un pase.",
-    "evidence": "Evidencia: {source} (resolvió: {solved})",
-    "verdict": "Ciego: ganó {best}",
+    "evidence": "Evidencia: {{source}} (resolvió: {{solved}})",
+    "verdict": "Ciego: ganó {{best}}",
     "evaluate": "Ejecutar evaluación",
     "promote": "Aceptar y activar",
     "reject": "Rechazar",
@@ -4371,7 +4371,7 @@
     "market": {
       "subtitle": "Adquiere y gestiona capacidades: agentes, herramientas, habilidades, complementos",
       "openStudio": "Abrir el estudio de creación",
-      "installed": "Packs instalados en esta máquina"
+      "installed": "Agentes instalados en esta máquina"
     }
   },
   "hub": {
@@ -4436,7 +4436,7 @@
     },
     "agents": {
       "unavailableTitle": "Este despliegue no tiene mercado de agentes",
-      "unavailableBody": "No hay mercado conectado. Los paquetes ya instalados siguen en «Míos» y funcionan igual."
+      "unavailableBody": "No hay mercado conectado. Los agentes ya instalados siguen disponibles en «Míos»."
     }
   },
   "inputInbox": {
@@ -4861,5 +4861,27 @@
     "rowProvisionalShort": "judge uncalibrated",
     "legacyOnlyTitle": "The bench has {{peer}} verdict(s), but none carry an object identity",
     "legacyOnlyHint": "These predate the verdict ledger (no subject/ruler), so they cannot be attributed to your objects. New evaluations carry identity and will appear here."
+  },
+  "personaEvo": {
+    "title": "Persona amendments",
+    "subtitle": "Persona revisions proposed by agents after a turn — they pass an A/B gate first, then you sign off.",
+    "empty": "No amendments. Agents only propose when a turn exposed a repeatable problem.",
+    "viewDiff": "Show before / after",
+    "current": "Current persona",
+    "amended": "Amended persona",
+    "evidence": "Evidence",
+    "evaluate": "Evaluate",
+    "promote": "Accept",
+    "promoteFork": "Accept as fork",
+    "target": {
+      "preset": "custom preset",
+      "pack": "pack-owned"
+    },
+    "status": {
+      "candidate": "pending",
+      "evaluated": "passed gate",
+      "promoted": "live",
+      "rejected": "rejected"
+    }
   }
 }

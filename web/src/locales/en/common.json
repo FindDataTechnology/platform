@@ -37,7 +37,7 @@
       "current": "Current persona",
       "amended": "Amended persona",
       "viewDiff": "View the diff",
-      "evidence": "Evidence: {source} · fixes: {fixed}",
+      "evidence": "Evidence: {{source}} · fixes: {{fixed}}",
       "evaluate": "Run A/B evaluation",
       "promote": "Accept & materialize",
       "promoteFork": "Accept & open fork draft",
@@ -65,7 +65,7 @@
     },
     "knowledge": "Library",
     "resources": "Outputs",
-    "agents": "Materials",
+    "agents": "Agent Market",
     "bots": "Bots",
     "trace": "Trace",
     "openMenu": "Open navigation menu",
@@ -2650,7 +2650,7 @@
         "starters": "Start from an official template",
         "startersEmpty": "No official templates on the shelf yet",
         "starterUnavailable": "That template is unavailable",
-        "starterCreated": "Document created from “{name}”"
+        "starterCreated": "Document created from “{{name}}”"
       },
       "ribbon": {
         "stage": {
@@ -3590,13 +3590,13 @@
       "removed": "{{n}} edge(s) marked removed"
     },
     "failure": {
-      "streak": "{n} consecutive failed rounds",
+      "streak": "{{n}} consecutive failed rounds",
       "lastKind": "last cause",
       "since": "since"
     },
     "turnDetail": {
-      "stalled": "Stalled on {tool} for {wait}s",
-      "budget": "Budget exhausted ({n} tool calls)",
+      "stalled": "Stalled on {{tool}} for {{wait}}s",
+      "budget": "Budget exhausted ({{n}} tool calls)",
       "degradedTo": "Degraded to",
       "skipped": "This round was skipped by the platform (model-lane breaker open) — not a failure, cadence unaffected"
     },
@@ -3924,7 +3924,7 @@
       "fleetIdPlaceholder": "Fleet id (copy from the cockpit)",
       "preview": "Preview summonable",
       "summon": "Summon",
-      "cockpitOnly": "{title}: no serving face — see/act in the cockpit"
+      "cockpitOnly": "{{title}}: no serving face — see/act in the cockpit"
     }
   },
   "plugins": {
@@ -4342,8 +4342,8 @@
   "skillEvo": {
     "title": "Skill candidates (AI-proposed)",
     "subtitle": "Repeatable paths the agent proposed after turns — gated by an anonymous A/B eval; only your acceptance makes one live. A failed eval is not a pass.",
-    "evidence": "Evidence: {source} (solved: {solved})",
-    "verdict": "Blind rank: {best} won",
+    "evidence": "Evidence: {{source}} (solved: {{solved}})",
+    "verdict": "Blind rank: {{best}} won",
     "evaluate": "Run eval",
     "promote": "Accept & enable",
     "reject": "Reject",
@@ -4371,7 +4371,7 @@
     "market": {
       "subtitle": "Acquire and manage capability: agents, tools, skills, plugins",
       "openStudio": "Open Creator studio",
-      "installed": "Installed packs on this machine"
+      "installed": "Agents installed on this machine"
     }
   },
   "hub": {
@@ -4436,7 +4436,7 @@
     },
     "agents": {
       "unavailableTitle": "This deployment has no agent marketplace",
-      "unavailableBody": "No market is wired up here. Packs you already installed are still under Mine, and they work as before."
+      "unavailableBody": "No market is wired up here. Agents you already installed are still available under \"Mine\"."
     }
   },
   "inputInbox": {
@@ -4861,5 +4861,27 @@
     "rowProvisionalShort": "judge uncalibrated",
     "legacyOnlyTitle": "The bench has {{peer}} verdict(s), but none carry an object identity",
     "legacyOnlyHint": "These predate the verdict ledger (no subject/ruler), so they cannot be attributed to your objects. New evaluations carry identity and will appear here."
+  },
+  "personaEvo": {
+    "title": "Persona amendments",
+    "subtitle": "Persona revisions proposed by agents after a turn — they pass an A/B gate first, then you sign off.",
+    "empty": "No amendments. Agents only propose when a turn exposed a repeatable problem.",
+    "viewDiff": "Show before / after",
+    "current": "Current persona",
+    "amended": "Amended persona",
+    "evidence": "Evidence",
+    "evaluate": "Evaluate",
+    "promote": "Accept",
+    "promoteFork": "Accept as fork",
+    "target": {
+      "preset": "custom preset",
+      "pack": "pack-owned"
+    },
+    "status": {
+      "candidate": "pending",
+      "evaluated": "passed gate",
+      "promoted": "live",
+      "rejected": "rejected"
+    }
   }
 }

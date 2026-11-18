@@ -37,7 +37,7 @@
       "current": "Persona actuelle",
       "amended": "Persona révisée",
       "viewDiff": "Voir le diff",
-      "evidence": "Preuve : {source} · corrige : {fixed}",
+      "evidence": "Preuve : {{source}} · corrige : {{fixed}}",
       "evaluate": "Lancer l'évaluation A/B",
       "promote": "Accepter et matérialiser",
       "promoteFork": "Accepter et ouvrir un brouillon de fork",
@@ -65,7 +65,7 @@
     },
     "knowledge": "Bibliothèque",
     "resources": "Résultats",
-    "agents": "Matériels",
+    "agents": "Marché des agents",
     "bots": "Bots",
     "trace": "Traçage",
     "openMenu": "Ouvrir le menu de navigation",
@@ -2650,7 +2650,7 @@
         "starters": "Partir d'un modèle officiel",
         "startersEmpty": "Aucun modèle officiel au catalogue",
         "starterUnavailable": "Modèle indisponible",
-        "starterCreated": "Document créé depuis « {name} »"
+        "starterCreated": "Document créé depuis « {{name}} »"
       },
       "ribbon": {
         "stage": {
@@ -3590,13 +3590,13 @@
       "removed": "{{n}} arête(s) à retirer"
     },
     "failure": {
-      "streak": "{n} tours échoués d'affilée",
+      "streak": "{{n}} tours échoués d'affilée",
       "lastKind": "dernière cause",
       "since": "depuis"
     },
     "turnDetail": {
-      "stalled": "Bloqué sur {tool} pendant {wait}s",
-      "budget": "Budget épuisé ({n} appels d'outil)",
+      "stalled": "Bloqué sur {{tool}} pendant {{wait}}s",
+      "budget": "Budget épuisé ({{n}} appels d'outil)",
       "degradedTo": "Dégradé vers",
       "skipped": "Ce tour a été ignoré par la plateforme (disjoncteur du couloir de modèle ouvert) — pas un échec, la cadence est inchangée"
     },
@@ -3924,7 +3924,7 @@
       "fleetIdPlaceholder": "Id d'équipe (copiez-le du cockpit)",
       "preview": "Aperçu invitable",
       "summon": "Invoquer",
-      "cockpitOnly": "{title} : pas de face de service — voir/agir dans le cockpit"
+      "cockpitOnly": "{{title}} : pas de face de service — voir/agir dans le cockpit"
     }
   },
   "plugins": {
@@ -4342,8 +4342,8 @@
   "skillEvo": {
     "title": "Candidats de compétences (proposés par l'IA)",
     "subtitle": "Des chemins réutilisables proposés après les tours — porte A/B anonyme ; seule votre acceptation les active. Un échec d'éval n'est pas un passage.",
-    "evidence": "Preuve : {source} (résolu : {solved})",
-    "verdict": "Aveugle : {best} gagne",
+    "evidence": "Preuve : {{source}} (résolu : {{solved}})",
+    "verdict": "Aveugle : {{best}} gagne",
     "evaluate": "Lancer l'éval",
     "promote": "Accepter & activer",
     "reject": "Rejeter",
@@ -4371,7 +4371,7 @@
     "market": {
       "subtitle": "Acquérir et gérer des capacités : agents, outils, compétences, plugins",
       "openStudio": "Ouvrir l'atelier de création",
-      "installed": "Packs installés sur cette machine"
+      "installed": "Agents installés sur cette machine"
     }
   },
   "hub": {
@@ -4436,7 +4436,7 @@
     },
     "agents": {
       "unavailableTitle": "Ce déploiement n'a pas de marché d'agents",
-      "unavailableBody": "Aucun marché n'est branché ici. Les paquets déjà installés restent sous « Les miens » et fonctionnent comme avant."
+      "unavailableBody": "Aucun marché n'est branché ici. Les agents déjà installés restent disponibles dans « Les miens »."
     }
   },
   "inputInbox": {
@@ -4861,5 +4861,27 @@
     "rowProvisionalShort": "judge uncalibrated",
     "legacyOnlyTitle": "The bench has {{peer}} verdict(s), but none carry an object identity",
     "legacyOnlyHint": "These predate the verdict ledger (no subject/ruler), so they cannot be attributed to your objects. New evaluations carry identity and will appear here."
+  },
+  "personaEvo": {
+    "title": "Persona amendments",
+    "subtitle": "Persona revisions proposed by agents after a turn — they pass an A/B gate first, then you sign off.",
+    "empty": "No amendments. Agents only propose when a turn exposed a repeatable problem.",
+    "viewDiff": "Show before / after",
+    "current": "Current persona",
+    "amended": "Amended persona",
+    "evidence": "Evidence",
+    "evaluate": "Evaluate",
+    "promote": "Accept",
+    "promoteFork": "Accept as fork",
+    "target": {
+      "preset": "custom preset",
+      "pack": "pack-owned"
+    },
+    "status": {
+      "candidate": "pending",
+      "evaluated": "passed gate",
+      "promoted": "live",
+      "rejected": "rejected"
+    }
   }
 }

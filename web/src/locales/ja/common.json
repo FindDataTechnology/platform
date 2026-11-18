@@ -37,7 +37,7 @@
       "current": "現行 persona",
       "amended": "改訂後 persona",
       "viewDiff": "差分を見る",
-      "evidence": "根拠：{source} · 修正：{fixed}",
+      "evidence": "根拠：{{source}} · 修正：{{fixed}}",
       "evaluate": "A/B 評価を実行",
       "promote": "承認して反映",
       "promoteFork": "承認してフォーク草稿を作成",
@@ -65,7 +65,7 @@
     },
     "knowledge": "ライブラリ",
     "resources": "成果",
-    "agents": "マテリアル",
+    "agents": "エージェントマーケット",
     "bots": "ボット",
     "trace": "トレース",
     "openMenu": "ナビゲーションメニューを開く",
@@ -2650,7 +2650,7 @@
         "starters": "公式テンプレートから開始",
         "startersEmpty": "公式テンプレートはまだありません",
         "starterUnavailable": "このテンプレートは利用できません",
-        "starterCreated": "「{name}」から文書を作成しました"
+        "starterCreated": "「{{name}}」から文書を作成しました"
       },
       "ribbon": {
         "stage": {
@@ -3590,13 +3590,13 @@
       "removed": "{{n}} 本の辺を削除指定"
     },
     "failure": {
-      "streak": "{n} 回連続で失敗",
+      "streak": "{{n}} 回連続で失敗",
       "lastKind": "直近の原因",
       "since": "開始"
     },
     "turnDetail": {
-      "stalled": "{tool} で {wait} 秒停止",
-      "budget": "ステップ使い切り（ツール呼び出し {n} 回）",
+      "stalled": "{{tool}} で {{wait}} 秒停止",
+      "budget": "ステップ使い切り（ツール呼び出し {{n}} 回）",
       "degradedTo": "縮退先",
       "skipped": "この回はプラットフォームがスキップ（モデル経路ブレーカ作動）— 失敗に含まれず、周期は影響なし"
     },
@@ -3924,7 +3924,7 @@
       "fleetIdPlaceholder": "チーム ID（コックピットからコピー）",
       "preview": "召喚可能を確認",
       "summon": "一括召喚",
-      "cockpitOnly": "{title}：サービス面なし——コックピットで確認/行動"
+      "cockpitOnly": "{{title}}：サービス面なし——コックピットで確認/行動"
     }
   },
   "plugins": {
@@ -4342,8 +4342,8 @@
   "skillEvo": {
     "title": "スキル候補（AI 提案）",
     "subtitle": "ターン後にエージェントが提案した再利用可能な手順——匿名 A/B 評価のゲート付き。あなたの承認で初めて有効になります。評価失敗は合格ではありません。",
-    "evidence": "根拠：{source}（解決：{solved}）",
-    "verdict": "ブラインド：{best} が勝ち",
+    "evidence": "根拠：{{source}}（解決：{{solved}}）",
+    "verdict": "ブラインド：{{best}} が勝ち",
     "evaluate": "評価を実行",
     "promote": "承認して有効化",
     "reject": "却下",
@@ -4371,7 +4371,7 @@
     "market": {
       "subtitle": "能力の取得と管理：エージェント・ツール・スキル・プラグイン",
       "openStudio": "作成スタジオを開く",
-      "installed": "このマシンのインストール済みパック"
+      "installed": "このマシンのインストール済みエージェント"
     }
   },
   "hub": {
@@ -4436,7 +4436,7 @@
     },
     "agents": {
       "unavailableTitle": "この配備ではエージェント市場が無効です",
-      "unavailableBody": "市場が接続されていません。導入済みのパックは「マイ」にあり、そのまま利用できます。"
+      "unavailableBody": "市場が接続されていません。導入済みのエージェントは「マイ」にあり、そのまま利用できます。"
     }
   },
   "inputInbox": {
@@ -4861,5 +4861,27 @@
     "rowProvisionalShort": "judge uncalibrated",
     "legacyOnlyTitle": "The bench has {{peer}} verdict(s), but none carry an object identity",
     "legacyOnlyHint": "These predate the verdict ledger (no subject/ruler), so they cannot be attributed to your objects. New evaluations carry identity and will appear here."
+  },
+  "personaEvo": {
+    "title": "Persona amendments",
+    "subtitle": "Persona revisions proposed by agents after a turn — they pass an A/B gate first, then you sign off.",
+    "empty": "No amendments. Agents only propose when a turn exposed a repeatable problem.",
+    "viewDiff": "Show before / after",
+    "current": "Current persona",
+    "amended": "Amended persona",
+    "evidence": "Evidence",
+    "evaluate": "Evaluate",
+    "promote": "Accept",
+    "promoteFork": "Accept as fork",
+    "target": {
+      "preset": "custom preset",
+      "pack": "pack-owned"
+    },
+    "status": {
+      "candidate": "pending",
+      "evaluated": "passed gate",
+      "promoted": "live",
+      "rejected": "rejected"
+    }
   }
 }

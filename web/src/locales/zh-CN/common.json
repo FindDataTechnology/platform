@@ -37,7 +37,7 @@
       "current": "现行 persona",
       "amended": "修订后 persona",
       "viewDiff": "查看修订对照",
-      "evidence": "依据：{source} · 修复：{fixed}",
+      "evidence": "依据：{{source}} · 修复：{{fixed}}",
       "evaluate": "跑 A/B 评测",
       "promote": "接受并物化",
       "promoteFork": "接受并开 fork 草稿",
@@ -65,7 +65,7 @@
     },
     "knowledge": "资料库",
     "resources": "成果",
-    "agents": "素材市场",
+    "agents": "智能体市场",
     "bots": "机器人",
     "trace": "调用追踪",
     "openMenu": "打开导航菜单",
@@ -2650,7 +2650,7 @@
         "starters": "从官方模板开始",
         "startersEmpty": "货架暂无官方模板",
         "starterUnavailable": "该模板暂不可用",
-        "starterCreated": "已从「{name}」模板创建文档"
+        "starterCreated": "已从「{{name}}」模板创建文档"
       },
       "ribbon": {
         "stage": {
@@ -2745,8 +2745,8 @@
       "acceptance_expect_invalid": "escalate-bounded 断言的 expect 需为数字",
       "acceptance_rubric_required": "llm-judged 断言需填写非空判据",
       "acceptance_judge_cap": "llm-judged 断言超出预算上限，请合并或删减",
-      "fleet_name_invalid": "集群名需为非空文本",
-      "fleet_missing": "团队文档需要集群结构（fleet 段）",
+      "fleet_name_invalid": "团队名需为非空文本",
+      "fleet_missing": "团队文档需要团队结构（fleet 段）",
       "fleet_members_empty": "团队至少需要一个成员",
       "fleet_member_needs_ref": "成员需声明 ref",
       "fleet_member_needs_title": "成员需声明标题",
@@ -3000,7 +3000,7 @@
       "overview": "概览",
       "my-packs": "我的智能体",
       "publish-history": "发布记录",
-      "fleet-summary": "集群概况",
+      "fleet-summary": "团队概况",
       "missions": "任务",
       "deployments": "部署",
       "datasets": "我的数据",
@@ -3160,7 +3160,7 @@
         "unreachable": "目录服务暂不可达"
       },
       "idle": "需要时再加载云目录（只读）",
-      "readOnlyNote": "云目录是只读桥——部署发生在上方的本机集群。"
+      "readOnlyNote": "云目录是只读桥——部署发生在上方的本机团队。"
     },
     "local": {
       "capacity": "运行时组：{{used}} / {{cap}}",
@@ -3170,7 +3170,7 @@
       "candidatesTitle": "从已安装的包部署",
       "candidatesEmpty": "已安装的智能体里还没有可服务的 agent——请先安装一个智能体",
       "candidatesNote": "部署只在本机运行。运行时组 = 一个子进程；pod 模式下同一个智能体的所有 agent 共宿一个。",
-      "unavailable": "本地集群存储不可用",
+      "unavailable": "本地团队存储不可用",
       "stateRunning": "运行中",
       "stateStopped": "已停用",
       "stateNotDeployed": "未部署",
@@ -3590,13 +3590,13 @@
       "removed": "标记移除 {{n}} 条边"
     },
     "failure": {
-      "streak": "连续失败 {n} 次",
+      "streak": "连续失败 {{n}} 次",
       "lastKind": "最近原因",
       "since": "自"
     },
     "turnDetail": {
-      "stalled": "卡在 {tool} 已等 {wait} 秒",
-      "budget": "步数耗尽（{n} 次工具调用）",
+      "stalled": "卡在 {{tool}} 已等 {{wait}} 秒",
+      "budget": "步数耗尽（{{n}} 次工具调用）",
       "degradedTo": "降级接棒",
       "skipped": "本轮被平台跳过（模型车道熔断开窗）——不计入失败，节奏不受影响"
     },
@@ -3924,7 +3924,7 @@
       "fleetIdPlaceholder": "团队 id（从驾驶舱复制）",
       "preview": "预览可召唤",
       "summon": "一键召唤",
-      "cockpitOnly": "{title}：无服务面，去驾驶舱查看/行动"
+      "cockpitOnly": "{{title}}：无服务面，去驾驶舱查看/行动"
     }
   },
   "plugins": {
@@ -4342,8 +4342,8 @@
   "skillEvo": {
     "title": "技能候选（AI 提议）",
     "subtitle": "智能体在回合后提议的可复用路径——先过 A/B 评测门（匿名盲评），你接受才生效。评测没跑成不算过。",
-    "evidence": "依据：{source}（解决：{solved}）",
-    "verdict": "盲评：{best} 胜",
+    "evidence": "依据：{{source}}（解决：{{solved}}）",
+    "verdict": "盲评：{{best}} 胜",
     "evaluate": "跑评测",
     "promote": "接受并生效",
     "reject": "驳回",
@@ -4371,7 +4371,7 @@
     "market": {
       "subtitle": "获取与管理能力：智能体、工具、技能、插件",
       "openStudio": "打开创作台",
-      "installed": "本机已装功能集"
+      "installed": "本机已装智能体"
     }
   },
   "hub": {
@@ -4436,7 +4436,7 @@
     },
     "agents": {
       "unavailableTitle": "本部署未启用智能体市场",
-      "unavailableBody": "这份部署没有接市场；已装的功能集仍在「我的」里，可以正常启用与卸载。"
+      "unavailableBody": "这份部署没有接市场；已装的智能体仍在「我的」里，可以正常启用与卸载。"
     }
   },
   "inputInbox": {
@@ -4861,5 +4861,27 @@
     "rowProvisionalShort": "判官未校准",
     "legacyOnlyTitle": "知验台有 {{peer}} 条结论，但没有一条带对象身份",
     "legacyOnlyHint": "这些是结论台账上线前写的（没有 subject/ruler），因此无法归到你名下的对象。新评测会带身份，届时会出现在这里。"
+  },
+  "personaEvo": {
+    "title": "Persona 修订",
+    "subtitle": "智能体在回合后提议的 persona 修订——过 A/B 评测门后由你终审。",
+    "empty": "暂无修订。智能体只在回合真正暴露了可复现的问题时才会提议。",
+    "viewDiff": "看修订前后",
+    "current": "现行 persona",
+    "amended": "修订后 persona",
+    "evidence": "依据",
+    "evaluate": "跑评测",
+    "promote": "采纳",
+    "promoteFork": "采纳并 fork",
+    "target": {
+      "preset": "自建预设",
+      "pack": "pack 自带"
+    },
+    "status": {
+      "candidate": "待评测",
+      "evaluated": "已过门",
+      "promoted": "已生效",
+      "rejected": "已驳回"
+    }
   }
 }
