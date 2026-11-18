@@ -1047,6 +1047,15 @@ export function createZhiyuStore({ file }) {
         .get(ref, accountId);
       return r?.room_id ?? null;
     },
+    // Every room this account opened (newest first). The IM lane uses it to
+    // find the room a given group already lives in — one chat is one room, and
+    // the derived title is the key (no join table needed).
+    roomsOfAccount(accountId) {
+      return db
+        .prepare(`SELECT * FROM zy_rooms WHERE account_id = ? ORDER BY last_activity_at DESC`)
+        .all(accountId)
+        .map(roomPublic);
+    },
     _teamAccountPublic(r) {
       return {
         id: r.id,

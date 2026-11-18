@@ -911,7 +911,7 @@ export async function handleMessage(botId, { chatKey, senderName, text }) {
   // instead of founding a bot session. When the bridge declines (gate off,
   // outbound fetch failure), the legacy session path continues — the message
   // degrades honestly instead of vanishing.
-  if (bot.zhiRoomId) {
+  if (bot.zhiRoomId || bot.zhiAccountId) {
     let bridged = false;
     try {
       state.ctx?.zhiyuImBridge?.noteInboundChat(bot.id, chatKey);

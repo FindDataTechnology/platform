@@ -171,4 +171,83 @@ export function registerZhiyuImBridge(app, { store, humanMessageHook, secret, ma
     if (!allowed) return res.status(404).json({ error: "not found" });
     res.json({ id: room.id, title: room.title, status: room.status });
   });
+
+  // Team-account binding face (add-zhiyu-team-account): the same machine+actor
+  // trust as the room face, but the answer is about an ACCOUNT. Ownership is
+  // the only thing that matters here — the cell is asking "may this actor hang
+  // this team's address behind a bot?", not "what is in this room".
+  app.get("/api/zhiyu/im-bridge/team-accounts/:accountId", (req, res) => {
+    const actor = actorFor(req);
+    if (!actor) return res.status(401).json({ error: "machine credential required" });
+    const account = store.teamAccountGet(req.params.accountId);
+    // Someone else's account answers exactly like a missing one.
+    if (!account || account.ownerEmail !== actor.email) return res.status(404).json({ error: "not found" });
+    if (account.revokedAt) return res.status(404).json({ error: "not found" });
+    res.json({ id: account.id, fleetId: account.fleetId, fleetName: account.fleetName });
+  });
+
+  // Inbound ingest for an ACCOUNT-bound bot: same seat contract as the room
+  // lane, but the room is resolved by the account (open-or-reuse for this IM
+  // sender, exactly as the widget lane does for a web visitor). The cell sends
+  // platform fields only; the seat ref and the room choice are decided here.
+  app.post("/api/zhiyu/im-bridge/team-accounts/:accountId/messages", express.json({ limit: "24kb" }), (req, res) => {
+    const actor = actorFor(req);
+    if (!actor) return res.status(401).json({ error: "machine credential required" });
+    const account = store.teamAccountGet(req.params.accountId);
+    if (!account || account.ownerEmail !== actor.email || account.revokedAt) return res.status(404).json({ error: "not found" });
+    const content = String(req.body?.content ?? "").trim();
+    if (!content) return res.status(400).json({ error: "content required" });
+    if (content.length > maxChars) return res.status(400).json({ error: "content too long" });
+    const chatKey = String(req.body?.chatKey ?? "").slice(0, 200);
+    const senderName = String(req.body?.senderName ?? "群友").slice(0, 120) || "群友";
+    const platform = String(req.body?.platform ?? "").slice(0, 20);
+    const imUserId = String(req.body?.imUserId ?? req.body?.senderName ?? chatKey).slice(0, 200) || senderName;
+    if (!take(`ingest:${account.id}:${chatKey}`, 30, 60_000)) return res.status(429).json({ error: "rate limited" });
+    // One room per (account, IM chat): a group is one conversation, so the
+    // chatKey is the room's identity — unlike a web visitor, whose identity is
+    // a pass. Reuse a live room for this chat, else open one.
+    const room = reuseOrOpen(account, `im:${chatKey}`);
+    if (!room) return res.status(409).json({ error: "room unavailable" });
+    const ref = seatRefFor(chatKey, imUserId);
+    const member = store.memberEnsure({
+      roomId: room.id,
+      kind: "guest",
+      ref,
+      display: senderName,
+      historyGrant: "join_from",
+      invitedBy: `im:${platform}`,
+    });
+    if (member.state !== "active") store.memberSetState(member.id, "active");
+    const { row } = store.messageAppend({
+      roomId: room.id,
+      kind: "human",
+      senderMemberId: member.id,
+      content,
+      meta: { im: { platform, chatKey, senderName }, accountId: account.id },
+    });
+    void Promise.resolve(humanMessageHook({ room, member: store.memberById(member.id), message: row })).catch((err) =>
+      console.error(`[zhiyu:im-bridge] router failed for ${room.id}:`, err),
+    );
+    res.json({ seq: row.seq, roomId: room.id, member: { ref, display: senderName } });
+  });
+
+  // Open-or-reuse for an account: a live room this account opened that already
+  // carries the calling conversation's key. `key` is the chatKey namespaced by
+  // kind so a web visitor and an IM group can never collide on one room.
+  function reuseOrOpen(account, key) {
+    const rooms = store.roomsOfAccount?.(account.id) ?? [];
+    const live = rooms.find((r) => r.status === "active" && r.title === accountTitle(account, key));
+    if (live) return live;
+    return store.roomCreate({
+      title: accountTitle(account, key),
+      ownerEmail: account.ownerEmail,
+      idleMinutes: account.idleMinutes ?? 15,
+      replyCap: account.replyCap ?? null,
+      accountId: account.id,
+    });
+  }
+  // The title doubles as the lookup key. It is derived, never typed, so the
+  // same conversation always lands on the same room without a join table.
+  const accountTitle = (account, key) => `${account.fleetName || account.fleetId} · ${key}`.slice(0, 200);
+
 }

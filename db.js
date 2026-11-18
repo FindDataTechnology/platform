@@ -1315,6 +1315,22 @@ const MIGRATIONS = [
       if (!cols.has("allowed_senders")) db.exec("ALTER TABLE bots ADD COLUMN allowed_senders TEXT");
     },
   },
+  {
+    version: 121,
+    // add-zhiyu-team-account: a bot may be bound to a TEAM ACCOUNT instead of a
+    // single room, so one group can be one of the team's doors rather than a
+    // pointer at one room that has to be re-pointed when the team changes.
+    //
+    // The two bindings are mutually exclusive, and "both null" is the
+    // pre-change behavior byte for byte (a bot with neither column keeps its
+    // legacy per-(bot, chat) agent session). The exclusivity is enforced at the
+    // write route, not by a DB constraint: SQLite cannot add one to an existing
+    // table, and a CHECK would have to be re-created by a table rebuild.
+    apply: (db) => {
+      const cols = new Set(db.prepare(`PRAGMA table_info(bots)`).all().map((c) => c.name));
+      if (!cols.has("zhi_account_id")) db.exec("ALTER TABLE bots ADD COLUMN zhi_account_id TEXT");
+    },
+  },
 ];
 
 function nowIso() {
@@ -3766,7 +3782,7 @@ export function deleteUserPreset(id) {
 // server/bots.js — never hand a row straight to res.json().
 
 const BOT_COLS =
-  "id, type, name, enabled, secret, credentials, effort, context_budget AS contextBudget, zhi_room_id AS zhiRoomId, zhi_bridge_cursor AS zhiBridgeCursor, owner_email AS ownerEmail, persona, allow_tools AS allowTools, allowed_senders AS allowedSenders, created_at AS createdAt";
+  "id, type, name, enabled, secret, credentials, effort, context_budget AS contextBudget, zhi_room_id AS zhiRoomId, zhi_account_id AS zhiAccountId, zhi_bridge_cursor AS zhiBridgeCursor, owner_email AS ownerEmail, persona, allow_tools AS allowTools, allowed_senders AS allowedSenders, created_at AS createdAt";
 
 function hydrateBot(row) {
   if (!row) return null;
@@ -3820,7 +3836,7 @@ export function addBot({ id, type, name, credentials, secret, enabled = true, ow
   return getBot(id);
 }
 
-export function updateBot(id, { name, credentials, enabled, effort, contextBudget, zhiRoomId, persona, allowTools, allowedSenders }) {
+export function updateBot(id, { name, credentials, enabled, effort, contextBudget, zhiRoomId, zhiAccountId, persona, allowTools, allowedSenders }) {
   if (!dbReady) return null;
   const updates = [];
   const params = { id };
@@ -3848,6 +3864,7 @@ export function updateBot(id, { name, credentials, enabled, effort, contextBudge
     params.context_budget = Number.isFinite(contextBudget) ? contextBudget : null;
   }
   if (zhiRoomId !== undefined) { updates.push("zhi_room_id = @zhiRoomId"); params.zhiRoomId = zhiRoomId || null; }
+  if (zhiAccountId !== undefined) { updates.push("zhi_account_id = @zhiAccountId"); params.zhiAccountId = zhiAccountId || null; }
   if (updates.length) stmt(`UPDATE bots SET ${updates.join(", ")} WHERE id = @id`).run(params);
   return getBot(id);
 }

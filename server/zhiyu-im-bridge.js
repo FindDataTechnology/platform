@@ -90,10 +90,17 @@ export function createZhiyuImBridge({ db, env = process.env, fetchImpl = null, l
   // Inbound: attempt the bridge ingest. Returns true when the gateway
   // accepted the message; any failure returns false (legacy path takes it).
   async function handleInbound({ bot, chatKey, senderName, text, imUserId = null }) {
-    if (!bot.zhiRoomId) return false;
+    // A bot names EITHER a room or a team account (add-zhiyu-team-account);
+    // neither → this bot was never bound and the legacy session path is right.
+    const bound = bot.zhiAccountId
+      ? { kind: "account", id: bot.zhiAccountId }
+      : bot.zhiRoomId
+        ? { kind: "room", id: bot.zhiRoomId }
+        : null;
+    if (!bound) return false;
     if (!bot.enabled) return false;
     if (!enabled()) {
-      log.warn(`[zhiyu-im-bridge] bot "${bot.name}" has zhiRoomId but the bridge gate is off; legacy path continues`);
+      log.warn(`[zhiyu-im-bridge] bot "${bot.name}" has a ${bound.kind} binding but the bridge gate is off; legacy path continues`);
       return false;
     }
     if (!secret()) {
@@ -105,7 +112,8 @@ export function createZhiyuImBridge({ db, env = process.env, fetchImpl = null, l
       return true; // do NOT fall back on our own rate guard — that would double-answer
     }
     try {
-      const r = await doFetch(`${gatewayBase()}/api/zhiyu/im-bridge/rooms/${encodeURIComponent(bot.zhiRoomId)}/messages`, {
+      const lane = bound.kind === "account" ? "team-accounts" : "rooms";
+      const r = await doFetch(`${gatewayBase()}/api/zhiyu/im-bridge/${lane}/${encodeURIComponent(bound.id)}/messages`, {
         method: "POST",
         headers: machineHeaders(actorFor(bot)),
         body: JSON.stringify({ content: text, chatKey, senderName, imUserId: imUserId ?? senderName }),
@@ -119,7 +127,7 @@ export function createZhiyuImBridge({ db, env = process.env, fetchImpl = null, l
         // while the panel still showed a healthy binding. The stable tag is
         // what makes that greppable/alertable instead of a reworded warn.
         if (r.status === 404) {
-          log.warn(`[zhiyu-im-bridge][binding-stale] bot "${bot.name}" (${bot.id}) is bound to room ${bot.zhiRoomId}, which the gateway does not have; inbound falls back to the legacy session path`);
+          log.warn(`[zhiyu-im-bridge][binding-stale] bot "${bot.name}" (${bot.id}) is bound to ${bound.kind} ${bound.id}, which the gateway does not have; inbound falls back to the legacy session path`);
         } else {
           log.warn(`[zhiyu-im-bridge] gateway ${r.status} for bot "${bot.name}": ${body.slice(0, 160)}`);
         }

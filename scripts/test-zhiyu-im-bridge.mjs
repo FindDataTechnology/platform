@@ -574,3 +574,133 @@ test("5.x-c same-cause failures coalesce; a changed cause surfaces at once (Req5
   assert.equal(posts.length, 2, "a changed cause surfaces immediately");
   assert.ok(posts[1].reason.includes("40001"), "the new cause is described");
 });
+
+test("6.y binding face answers outbound capability, not just room liveness (1.2)", async () => {
+  // 2026-11-18: a bound bot with a live room delivered 19 answers nowhere and the
+  // panel said "bound, room alive". The face now answers the OTHER question too.
+  const express = (await import("express")).default;
+  const app = express();
+  const bots = new Map([
+    ["w1", { id: "w1", name: "自建应用", ownerEmail: "alice@x", enabled: true, type: "wecom", zhiRoomId: "zy_abc", credentials: {} }],
+    ["g1", { id: "g1", name: "智能机器人", ownerEmail: "alice@x", enabled: true, type: "wecom-bot", zhiRoomId: "zy_abc", credentials: {} }],
+    ["x1", { id: "x1", name: "未知类型", ownerEmail: "alice@x", enabled: true, type: "whatever", zhiRoomId: "zy_abc", credentials: {} }],
+  ]);
+  app.use((req, _res, next) => {
+    req.user = req.headers["x-user"] ? { email: req.headers["x-user"], groups: [] } : undefined;
+    next();
+  });
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    if (!/\/api\/zhiyu\/im-bridge\/rooms\//.test(String(url))) return originalFetch(url, init);
+    return new Response(JSON.stringify({ id: "zy_abc", title: "t", status: "active" }), { status: 200 });
+  };
+  registerZhiyuImBridgeRoutes({
+    app,
+    db: {
+      getBot: (id) => bots.get(id) ?? null,
+      listBotChats: () => [],
+      updateBot: () => null,
+    },
+    authEnabled: false,
+  });
+  const srv = await new Promise((r) => { const s = app.listen(0, () => r(s)); });
+  const b = `http://127.0.0.1:${srv.address().port}`;
+  const h = { "x-user": "alice@x" };
+
+  const wecom = await (await fetch(`${b}/api/zhiyu-im-bridge/bots/w1/room`, { headers: h })).json();
+  assert.equal(wecom.roomLive, true, "the room is alive");
+  assert.equal(wecom.outbound.mode, "proactive-ip-gated");
+  assert.equal(wecom.outbound.detail, "egress-must-be-allowlisted");
+  assert.equal(wecom.outbound.canSendNow, true, "it CAN send — from an allowlisted egress");
+
+  const grp = await (await fetch(`${b}/api/zhiyu-im-bridge/bots/g1/room`, { headers: h })).json();
+  assert.equal(grp.outbound.mode, "passive-window");
+  assert.equal(grp.outbound.canSendNow, false, "no inbound has opened a reply window");
+  assert.equal(grp.outbound.detail, "reply-window-closed");
+  assert.equal(grp.roomLive, true, "room alive and undeliverable are two separate facts");
+
+  const unknown = await (await fetch(`${b}/api/zhiyu-im-bridge/bots/x1/room`, { headers: h })).json();
+  assert.equal(unknown.outbound.mode, "none");
+  assert.equal(unknown.outbound.canSendNow, false);
+
+  globalThis.fetch = originalFetch;
+  srv.close();
+});
+
+test("7.x a bot binds a TEAM ACCOUNT: gateway face, mutual exclusivity, inbound lane", async () => {
+  const express = (await import("express")).default;
+  const { registerZhiyuImBridgeRoutes } = await import("../server/routes/zhiyu-im-bridge.js");
+
+  // ── gateway half: account face + account inbound lane ────────────────────
+  const gw = await bootGateway();
+  const zhiyu = gw.zhiyu;
+  // Seed an account owned by owner@x (the machine actor the test client uses).
+  const account = zhiyu.store.teamAccountCreate({ fleetId: "f1", fleetName: "客服团", ownerEmail: "owner@x" });
+
+  const face = await gw.get(`/api/zhiyu/im-bridge/team-accounts/${account.id}`);
+  assert.equal(face.status, 200);
+  assert.equal(face.json.fleetName, "客服团");
+  // A stranger (different actor email) is 404, identical to a missing account.
+  const strangerFace = await gw.get(`/api/zhiyu/im-bridge/team-accounts/${account.id}`, {
+    "x-cloud-gateway-secret": SECRET, "x-actor-email": "other@x", "Content-Type": "application/json",
+  });
+  assert.equal(strangerFace.status, 404);
+  const missingFace = await gw.get(`/api/zhiyu/im-bridge/team-accounts/fd_deadbeef`);
+  assert.equal(missingFace.status, 404);
+  assert.equal(JSON.stringify(strangerFace.json), JSON.stringify(missingFace.json), "no oracle");
+
+  // Inbound lane: one group = one room, reused across messages.
+  const ingest = async (chatKey, who) =>
+    gw.post(`/api/zhiyu/im-bridge/team-accounts/${account.id}/messages`, {
+      content: `@客服团 你好 ${who}`, chatKey, senderName: who, platform: "slack", imUserId: `u-${who}`,
+    });
+  const m1 = await ingest("C1:111.1", "alice");
+  const m2 = await ingest("C1:111.1", "bob");
+  assert.equal(m1.status, 200);
+  assert.equal(m2.json.roomId, m1.json.roomId, "the same group chat stays in one room");
+  const m3 = await ingest("C2", "carol");
+  assert.notEqual(m3.json.roomId, m1.json.roomId, "a different chat opens its own room");
+  // Guests carry stable per-sender seats inside that room.
+  assert.notEqual(m1.json.member.ref, m2.json.member.ref, "different senders, different seats");
+  const roomsOfAcc = zhiyu.store.roomsOfAccount(account.id);
+  assert.equal(roomsOfAcc.length, 2, "two chats → two rooms under the account");
+
+  // A revoked account refuses ingest exactly like an unknown one.
+  zhiyu.store.teamAccountRevoke(account.id);
+  const afterRevoke = await ingest("C1:111.1", "alice");
+  assert.equal(afterRevoke.status, 404);
+  gw.close();
+
+  // ── cell half: binding REST enforces mutual exclusivity ──────────────────
+  const app = express();
+  const bots = new Map([["b1", { id: "b1", name: "群桥", ownerEmail: "alice@x", zhiRoomId: null, zhiAccountId: null, enabled: true }]]);
+  app.use((req, _res, next) => { req.user = req.headers["x-user"] ? { email: req.headers["x-user"], groups: [] } : undefined; next(); });
+  registerZhiyuImBridgeRoutes({
+    app,
+    db: {
+      getBot: (id) => bots.get(id) ?? null,
+      updateBot: (id, patch) => { Object.assign(bots.get(id), patch); return bots.get(id); },
+      listBotChats: () => [],
+    },
+    authEnabled: false,
+  });
+  const srv = await new Promise((r) => { const s = app.listen(0, () => r(s)); });
+  const b = `http://127.0.0.1:${srv.address().port}`;
+  const put = async (body) => {
+    const r = await fetch(`${b}/api/zhiyu-im-bridge/bots/b1/room`, {
+      method: "PUT", headers: { "x-user": "alice@x", "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+    return { status: r.status, json: await r.json().catch(() => null) };
+  };
+
+  // Both targets at once is a client error, never "last one wins".
+  const both = await put({ zhiRoomId: "zy_abc123", zhiAccountId: "fd_abc123" });
+  assert.equal(both.status, 400);
+  assert.match(both.json.error, /not both/);
+
+  // A malformed account id is refused before any network call.
+  const badShape = await put({ zhiAccountId: "not-an-account" });
+  assert.equal(badShape.status, 400);
+
+  srv.close();
+});
