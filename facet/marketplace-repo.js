@@ -404,6 +404,24 @@ function pluginFiles(pack, row, { registry }) {
   const teamMd = renderTeamMd(manifest);
   if (teamMd) files.set("TEAM.md", teamMd);
 
+  // Persona 前提与开关（openspec: team-export-projection 4.6）。
+  //
+  // `agents/*.md` 里的 persona 正文来自**已发布版本**的 manifest——上面那段循环
+  // 用的是 `row.manifest`，而 `row` 是 registry 里的一次版本行，草稿根本到不了这里。
+  // 所以「未发布草稿不产 persona」是由数据路径保证的，不是靠一个判断。
+  //
+  // 开关是给「已发布但不想把 persona 落进用户 git 仓」的作者用的：
+  //   fleet.exportProjection === false ⇒ 保留 TEAM.md 的编制表与槽位键（那是
+  //   契约级事实），但不产 agents/*.md 的 persona 正文。默认 true，因此所有存量包
+  //   的导出逐字节不变。
+  const suppressPersonas = manifest?.fleet?.exportProjection === false;
+  if (suppressPersonas) {
+    for (const agent of manifest.agents ?? []) {
+      const id = safeSegment(agent.id, "agent id");
+      files.delete(`agents/${id}.md`);
+    }
+  }
+
   files.set("README.md", renderReadme(pack, { registry, manifest }));
   // Per-client connect blocks. Emitted only when the pack declares MCP
   // references — a pack with none must not grow an empty `connect/` tree that

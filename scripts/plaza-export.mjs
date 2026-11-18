@@ -132,10 +132,55 @@ export function annotatePack(listingsByLocale, generatedAt, source) {
     // Network path: fetchPackContents stamps anchor.contents from the detail
     // face. Fixture path: the raw listing may carry manifest directly — same
     // derivation, one code path.
-    const contents = anchor.contents ?? (anchor.manifest
+    // 团队编制的契约级投影。刻意的窄：只有「谁是什么、什么节奏、报哪几个数、
+// 谁连谁」。任何作者写的散文（persona / promptTemplate / 技能正文）都不进来。
+// 返回 null 表示「这不是团队」，调用方据此不产 `team` 键。
+function teamFactsOf(manifest) {
+  const members = manifest?.fleet?.members;
+  if (!Array.isArray(members) || members.length === 0) return null;
+  const edges = manifest?.fleet?.orchestration?.edges;
+  return {
+    team: {
+      posts: members.map((m) => ({
+        ref: typeof m?.ref === "string" ? m.ref : null,
+        title: typeof m?.title === "string" ? m.title : null,
+        parentRef: typeof m?.parentRef === "string" ? m.parentRef : null,
+        kind: typeof m?.target?.kind === "string" ? m.target.kind : null,
+        // 节奏只带 cron/tz（它们是对外可读的契约）；promptTemplate 不带。
+        cron: typeof m?.cadence?.cron === "string" ? m.cadence.cron : null,
+        tz: typeof m?.cadence?.tz === "string" ? m.cadence.tz : null,
+        kpiSlots: Array.isArray(m?.kpiSlots) ? m.kpiSlots.map((k) => k?.key).filter((k) => typeof k === "string") : [],
+      })),
+      edges: Array.isArray(edges)
+        ? edges.map((e) => ({
+            kind: typeof e?.kind === "string" ? e.kind : null,
+            from: typeof e?.from === "string" ? e.from : null,
+            to: typeof e?.to === "string" ? e.to : null,
+          }))
+        : [],
+      acceptance: Array.isArray(manifest?.acceptance)
+        ? manifest.acceptance.map((a) => ({
+            kind: typeof a?.kind === "string" ? a.kind : null,
+            target: typeof a?.target === "string" ? a.target : null,
+          })).filter((a) => a.kind)
+        : [],
+    },
+  };
+}
+
+const contents = anchor.contents ?? (anchor.manifest
       ? {
           skills: (anchor.manifest.skills ?? []).map((x) => ({ name: x.name, description: x.description ?? "" })),
           mcpServers: (anchor.manifest.mcpServers ?? []).map((x) => ({ registryName: x.registryName ?? x.name ?? String(x) })),
+          // 团队编制的**契约级事实**（openspec: team-derivation / pillar-surfaces
+          // 「机器面只带契约级事实，不带作者散文」）。带的是：岗位 ref 与标题、
+          // 节奏 cron/tz、KPI 槽位键、编排边的 kind/from/to、验收断言的 kind/target。
+          //
+          // **不带**：persona 正文、promptTemplate 原文、技能正文。那三样是散文，
+          // plaza 是匿名可读的机器面——`test-team-export` 有一条断言扫这里，
+          // 出现 promptTemplate 即红。非团队包不产这个键（absence 保持 payload
+          // 对存量包逐字节不变）。
+          ...(teamFactsOf(anchor.manifest) ?? {}),
         }
       : null);
     materials.push({

@@ -151,3 +151,29 @@ test("agents/*.md 仍按既有规则产出（不因 TEAM.md 改变）", async ()
     assert.match(files.get("agents/w.md"), /^---\nname: "巡检岗"/);
   } finally { await cleanup(); }
 });
+
+test("exportProjection:false 保留 TEAM.md 编制表，但不产 persona 正文", async () => {
+  const { registry, cleanup } = await boot();
+  try {
+    const over = teamPack();
+    over.fleet.exportProjection = false;
+    const p = publishTeam(registry, over);
+    const files = repoMod.buildMarketplaceRepo(registry, { env: {} }).plugins.get(p.id);
+    const md = files.get("TEAM.md");
+    assert.ok(md, "TEAM.md 仍要产出（编制表是契约级事实）");
+    assert.match(md, /## 岗位表/);
+    assert.match(md, /invoices_matched（条）/);
+    assert.equal(files.has("agents/w.md"), false, "关掉开关后不产 persona 正文");
+    assert.equal(files.has("agents/c.md"), false);
+  } finally { await cleanup(); }
+});
+
+test("exportProjection 缺省为 true：存量包导出逐字节不变", async () => {
+  const { registry, cleanup } = await boot();
+  try {
+    const p = publishTeam(registry);           // 不声明开关
+    const files = repoMod.buildMarketplaceRepo(registry, { env: {} }).plugins.get(p.id);
+    assert.ok(files.has("agents/w.md"), "缺省必须产 persona（存量行为不变）");
+    assert.ok(files.has("TEAM.md"));
+  } finally { await cleanup(); }
+});
