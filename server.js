@@ -1914,6 +1914,11 @@ attachDelegationAggregator(ctx).rearm();
           // live 2026-11-10 the cell logged "injection surface: 34 MCP
           // server(s)" with no trim, because this call site passed nothing.
           let faceForPreset = null;
+          // 外层持有：auditorFaces 在下面的 writeMemberMcpPatch 里还要用
+          // （两层同一时刻写），不能只活在 try 里。
+          const member = getFleetDatabase().getMember(identity.memberId);
+          const isAuditorPost = member?.targetKind === "auditor";
+          const auditorFace = isAuditorPost ? auditorMcpFace() : null;
           try {
             const { memberFaceFor } = await import("./dsh-profile.js");
             // Auditor override (harden-auditor-runtime-face 2.1): an auditor
@@ -1927,17 +1932,13 @@ attachDelegationAggregator(ctx).rearm();
             // Member-scoped on purpose — the same preset may be an auditor in
             // one fleet and an ordinary post in another; only the post marked
             // auditor narrows.
-            const member = getFleetDatabase().getMember(identity.memberId);
-            let auditorFace = null;
             let installedPacks = null;
-            if (member?.targetKind === "auditor") {
-              auditorFace = auditorMcpFace();
-            } else {
+            if (!isAuditorPost) {
               const db = await import("./db.js");
               if (db.isDbReady()) installedPacks = db.listInstalledPacks();
             }
             faceForPreset = memberFaceFor({ targetKind: member?.targetKind, auditorFace, installedPacks });
-            if (member?.targetKind === "auditor") {
+            if (isAuditorPost) {
               console.log(
                 `[member-patch] ${personaPreset}: auditor post — composing with the derived face ` +
                   `[${Object.keys(auditorFace ?? {}).join(", ")}]` +
@@ -1956,6 +1957,17 @@ attachDelegationAggregator(ctx).rearm();
             userGroups: null,
             agentPreset: personaPreset,
             faceForPreset,
+            // 两层必须同一时刻写（2026-11-18 真机踩到）：本函数组合岗位的
+            // 服务器级 patch 时会**顺带重写 filter 文档**；不带 auditorFaces
+            // 的话，auditor 的 byPreset 条目就落回 pack 声明（评测舰队 pack
+            // 只有 report_status + auditor_submit_verdict，缺 decision_queue），
+            // 而 patch 本身是对的 —— 两层互相打架且各自都"成功"。
+            auditorFaces: isAuditorPost ? { [personaPreset]: auditorFace } : undefined,
+            // 岗位身份写进这个 worker 的私有 patch（fix-report-attribution-concurrency 2.1）：
+            // 报数归属需要一个**服务端写入**的坐标——并发（双 worker）时按全局 preset 猜
+            // 会把报数记到别人的岗位上（2026-11-12 生产）。identity 在这里已经算好
+            // （taskIdentity 优先：sourceTag 是服务端自己写进任务记录的）。
+            fleetIdentity: identity,
           });
         }
       }

@@ -24,7 +24,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const { memberFaceFor } = await import(path.join(here, "../dsh-profile.js"));
+const { memberFaceFor, auditorFacesByPreset } = await import(path.join(here, "../dsh-profile.js"));
 const { auditorMcpFace, AUDITOR_TOOL_FACE, AUDITOR_IN_SERVICE_TOOLS } = await import(
   path.join(here, "../lib/auditor-tool-face.js")
 );
@@ -116,4 +116,31 @@ test("8. the same preset narrows as an auditor and does not as an ordinary post"
   assert.deepEqual(Object.keys(asAuditor("user-preset-8")).sort(), Object.keys(AUDITOR_TOOL_FACE).sort());
   assert.deepEqual(asPersona("user-preset-8"), { "fd-quant": ["list_pending_decisions"] });
   assert.notDeepEqual(asAuditor("user-preset-8"), asPersona("user-preset-8"));
+});
+
+// ── 9-10. 两层必须同一时刻写（2026-11-18 真机踩到的缺陷） ─────────────────────
+//
+// writeMemberMcpPatch 组合岗位的服务器级 patch 时会**顺带重写 filter 文档**。
+// 若那条路不带 auditorFaces，auditor 的 byPreset 条目就落回 pack 声明
+// （评测舰队 pack 只有 report_status + auditor_submit_verdict，缺 decision_queue），
+// 而 patch 本身是对的 —— 两层互相打架且各自都"成功"。
+//
+// 这条不能靠读 server.js 的调用来测（那是易漂的字符串），而是钉住合成函数的
+// 不变量：一个 face 传进去，服务器层与工具层必须得到**同一个集合**。
+
+test("9. the server layer and the tool layer derive from one face", () => {
+  // 服务器层：faceForPreset 返回什么，trim 就用什么
+  const serverLayer = memberFaceFor({ targetKind: "auditor", auditorFace: FACE })("mg-audit");
+  // 工具层：同一个 face 进 byPreset
+  const toolLayer = auditorFacesByPreset([{ targetKind: "auditor", targetId: "mg-audit" }], FACE)["mg-audit"];
+  assert.deepEqual(serverLayer, toolLayer, "两层拿到不同的面 = 线上会互相覆盖");
+  assert.deepEqual(Object.keys(serverLayer).sort(), Object.keys(AUDITOR_TOOL_FACE).sort());
+});
+
+test("10. a pack declaration for the same preset cannot leak into an auditor's tool layer", () => {
+  // 评测舰队 pack 的真实声明（缺 decision_queue，多亏它只是 pack 声明）
+  const packFace = { fleet: ["report_status", "auditor_submit_verdict"] };
+  const toolLayer = auditorFacesByPreset([{ targetKind: "auditor", targetId: "mg-audit" }], FACE)["mg-audit"];
+  assert.notDeepEqual(toolLayer, packFace, "auditor 条目被 pack 声明盖回去了");
+  assert.ok(toolLayer.fleet.includes("decision_queue"), "decision_queue 必须在");
 });
