@@ -30,12 +30,34 @@ export function registerZhiyuImBridgeRoutes(ctx) {
     }
   };
 
-  app.get("/api/zhiyu-im-bridge/bots/:botId/room", (req, res) => {
+  // Binding status. `roomLive` is asked, never inferred: a room can be deleted
+  // out from under a binding (there is no delete API; production did it by
+  // editing sqlite), and a binding that points at nothing still LOOKS bound.
+  //
+  // Tri-state on purpose. "unknown" is a first-class answer: when the gateway
+  // cannot be reached we do not know, and reporting "失效" there would prompt an
+  // operator to unbind a bot that is working fine. A false invalidation is
+  // worse than an honest unknown.
+  app.get("/api/zhiyu-im-bridge/bots/:botId/room", async (req, res) => {
     const email = emailOf(req);
     if (!email) return res.status(401).json({ error: "sign-in required" });
     const bot = botKnown(req.params.botId);
     if (!bot) return res.status(404).json({ error: "not found" });
-    res.json({ botId: bot.id, name: bot.name, zhiRoomId: bot.zhiRoomId ?? null, enabled: bot.enabled });
+    const zhiRoomId = bot.zhiRoomId ?? null;
+    let roomLive = null;
+    if (zhiRoomId) {
+      try {
+        const r = await fetchWithTimeout(`${gatewayBase()}/api/zhiyu/im-bridge/rooms/${encodeURIComponent(zhiRoomId)}`, {
+          headers: machineHeaders(email),
+        });
+        if (r.ok) roomLive = true;
+        else if (r.status === 404 || r.status === 401) roomLive = false;
+        else roomLive = "unknown";
+      } catch {
+        roomLive = "unknown";
+      }
+    }
+    res.json({ botId: bot.id, name: bot.name, zhiRoomId, enabled: bot.enabled, roomLive });
   });
 
   app.put("/api/zhiyu-im-bridge/bots/:botId/room", express.json({ limit: "8kb" }), async (req, res) => {

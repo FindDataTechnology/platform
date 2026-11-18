@@ -1006,7 +1006,10 @@
       "hint": "Route this bot's group messages into the room; the room's answers come back with seat attribution.",
       "placeholder": "room id starting with zy_",
       "bind": "Bind",
-      "unbind": "Unbind"
+      "unbind": "Unbind",
+      "stale": "La sala vinculada ya no existe: los mensajes vuelven a la ruta antigua de sesión del bot.",
+      "rebind": "Volver a vincular",
+      "unknown": "Estado de la sala no disponible (pasarela inaccesible)"
     },
     "disabled": "deshabilitado"
   },
@@ -3859,7 +3862,13 @@
       "rotate": "Rotar secreto del sitio",
       "revoke": "Revocar incrustación",
       "makeLink": "Crear enlace de entrada",
-      "onceOnly": "Se muestra solo una vez — copia y guarda:"
+      "onceOnly": "Se muestra solo una vez — copia y guarda:",
+      "linkReplaced": "Nuevo enlace generado: el anterior ya no es válido.",
+      "linkMinted": "Enlace de acceso creado.",
+      "linkRevoked": "Enlace de acceso revocado",
+      "linkStatusOn": "Enlace actual: {{fp}} · creado el {{at}}",
+      "linkStatusNone": "Aún no hay enlace de acceso",
+      "linkSecretHint": "La URL se muestra una sola vez. Solo se guarda una huella, así que un enlace perdido no se puede recuperar: cópialo ahora."
     },
     "event": {
       "member_joined": "{{name}} entró en la sala",

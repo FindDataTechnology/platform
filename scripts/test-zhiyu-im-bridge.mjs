@@ -308,6 +308,89 @@ test("5.y cell outbound: a rejected poll drains the error body and keeps the act
   assert.ok(logs.some((l) => l.includes("machine credential required")), "the error body is drained and reported");
 });
 
+test("6.x-b binding liveness is TRI-state: live / dead / unknown, never a guess", async () => {
+  // A binding outlives its room (production: the room row was deleted straight
+  // out of sqlite), and the panel drew it exactly like a healthy one while every
+  // group message fell back to the legacy path. The status face must SAY so —
+  // and must never turn "we could not reach the gateway" into "失效": prompting
+  // an operator to unbind a bot that is fine is the worse failure.
+  const express = (await import("express")).default;
+  const bots = new Map([["b1", { id: "b1", name: "智语·群", ownerEmail: "alice@x", zhiRoomId: "zy_live", enabled: true }]]);
+  const originalFetch = globalThis.fetch;
+
+  const boot = async (respond) => {
+    const app = express();
+    app.use((req, _res, next) => {
+      req.user = req.headers["x-user"] ? { email: req.headers["x-user"], groups: [] } : undefined;
+      next();
+    });
+    globalThis.fetch = async (url, init) => {
+      if (/\/api\/zhiyu\/im-bridge\/rooms\//.test(String(url))) return respond(String(url), init);
+      return originalFetch(url, init);
+    };
+    registerZhiyuImBridgeRoutes({
+      app,
+      db: { getBot: (id) => bots.get(id) ?? null, updateBot: () => null },
+      authEnabled: false,
+    });
+    const srv = await new Promise((r) => { const s = app.listen(0, () => r(s)); });
+    return {
+      read: async () => {
+        const r = await fetch(`http://127.0.0.1:${srv.address().port}/api/zhiyu-im-bridge/bots/b1/room`, { headers: { "x-user": "alice@x" } });
+        return (await r.json()).roomLive;
+      },
+      close: () => srv.close(),
+    };
+  };
+
+  try {
+    const live = await boot(async () => new Response(JSON.stringify({ id: "zy_live" }), { status: 200 }));
+    assert.equal(await live.read(), true, "the gateway has the room ⇒ live");
+    live.close();
+
+    const dead = await boot(async () => new Response(JSON.stringify({ error: "not found" }), { status: 404 }));
+    assert.equal(await dead.read(), false, "the gateway 404s the room ⇒ stale binding");
+    dead.close();
+
+    const broken = await boot(async () => { throw new Error("ECONNREFUSED"); });
+    assert.equal(await broken.read(), "unknown", "unreachable gateway is UNKNOWN, never a false 失效");
+    broken.close();
+
+    const serverErr = await boot(async () => new Response("boom", { status: 503 }));
+    assert.equal(await serverErr.read(), "unknown", "a 5xx is no evidence about the room either");
+    serverErr.close();
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("6.x-c a stale binding leaves a greppable tag; other failures do not", async () => {
+  // The degradation itself is silent by design (legacy path continues), so the
+  // only trace an operator has is the log. A reworded warn is unfalsifiable
+  // later; a stable tag can be asserted here and alerted on in prod.
+  const mk = async (status) => {
+    const logs = [];
+    const bridge = createZhiyuImBridge({
+      db: { listBotChats: () => [] },
+      log: { warn: (m) => logs.push(String(m)), info: () => {}, error: () => {} },
+      fetchImpl: async () => new Response(status === 404 ? '{"error":"not found"}' : "boom", { status }),
+      adapterForBotFn: () => ({ sendText: async () => {} }),
+      env: { ZHIYU_IM_BRIDGE_ON: "1", CELL_GATEWAY_SECRET: "s" },
+    });
+    const bot = { id: "b9", name: "智语·WeCom", credentials: {}, type: "wecom", zhiRoomId: "zy_gone", enabled: true, zhiBridgeCursor: 0 };
+    const bridged = await bridge.handleInbound({ bot, chatKey: "k", senderName: "甲", text: "在吗" });
+    return { bridged, logs };
+  };
+  const stale = await mk(404);
+  assert.equal(stale.bridged, false, "a stale binding still falls back (messages must not vanish)");
+  assert.ok(stale.logs.some((l) => l.includes("[zhiyu-im-bridge][binding-stale]")), "404 ⇒ the stable tag");
+  assert.ok(stale.logs.some((l) => l.includes("b9") && l.includes("zy_gone")), "…carrying bot id and room id");
+
+  const other = await mk(503);
+  assert.equal(other.bridged, false);
+  assert.equal(other.logs.some((l) => l.includes("[binding-stale]")), false, "a 5xx is not a stale binding");
+});
+
 test("6.x management REST: 404-shapes, PUT validates room through gateway, DELETE clears", async () => {
   const express = (await import("express")).default;
   const app = express();

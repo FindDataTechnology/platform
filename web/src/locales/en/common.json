@@ -1006,7 +1006,10 @@
       "hint": "Route this bot's group messages into the room; the room's answers come back with seat attribution.",
       "placeholder": "room id starting with zy_",
       "bind": "Bind",
-      "unbind": "Unbind"
+      "unbind": "Unbind",
+      "stale": "The bound room no longer exists — messages fall back to the legacy bot session path.",
+      "rebind": "Re-bind",
+      "unknown": "Room status unavailable (gateway unreachable)"
     },
     "disabled": "disabled"
   },
@@ -3906,7 +3909,13 @@
       "rotate": "Rotate site secret",
       "revoke": "Revoke embed",
       "makeLink": "Create join link",
-      "onceOnly": "Shown only once — copy and keep these:"
+      "onceOnly": "Shown only once — copy and keep these:",
+      "linkReplaced": "New link minted — the previous link is now void.",
+      "linkMinted": "Join link created.",
+      "linkRevoked": "Join link revoked",
+      "linkStatusOn": "Current link: {{fp}} · created {{at}}",
+      "linkStatusNone": "No join link yet",
+      "linkSecretHint": "The URL is shown only once. Only a fingerprint is stored, so a lost link cannot be recovered — copy it now."
     },
     "fleet": {
       "title": "Team subscriptions",

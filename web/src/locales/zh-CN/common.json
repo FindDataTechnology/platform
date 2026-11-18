@@ -1006,7 +1006,10 @@
       "hint": "把群消息接到这个房间，房间的回答署名寄回群里。",
       "placeholder": "zy_ 开头的房间 ID",
       "bind": "绑定",
-      "unbind": "解绑"
+      "unbind": "解绑",
+      "stale": "绑定房间已不存在——消息会退回旧的机器人会话路径。",
+      "rebind": "重新绑定",
+      "unknown": "无法确认房间状态（网关暂不可达）"
     },
     "disabled": "未启用"
   },
@@ -3906,7 +3909,13 @@
       "rotate": "轮换站点密钥",
       "revoke": "吊销嵌入",
       "makeLink": "生成进房链接",
-      "onceOnly": "下面两样只显示这一次，复制收好："
+      "onceOnly": "下面两样只显示这一次，复制收好：",
+      "linkReplaced": "已生成新链接——上一条链接已作废。",
+      "linkMinted": "进房链接已生成。",
+      "linkRevoked": "进房链接已吊销",
+      "linkStatusOn": "当前链接：{{fp}} · {{at}} 生成",
+      "linkStatusNone": "尚无进房链接",
+      "linkSecretHint": "链接只在生成时显示一次，平台只存指纹，丢失无法找回——请复制收好。"
     },
     "fleet": {
       "title": "团队订阅",

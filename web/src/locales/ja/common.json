@@ -1006,7 +1006,10 @@
       "hint": "Route this bot's group messages into the room; the room's answers come back with seat attribution.",
       "placeholder": "room id starting with zy_",
       "bind": "Bind",
-      "unbind": "Unbind"
+      "unbind": "Unbind",
+      "stale": "紐付け先のルームは既に存在しません。メッセージは従来のボット会話経路に戻ります。",
+      "rebind": "再紐付け",
+      "unknown": "ルームの状態を確認できません（ゲートウェイに到達不可）"
     },
     "disabled": "無効"
   },
@@ -3859,7 +3862,13 @@
       "rotate": "サイト秘密鍵をローテート",
       "revoke": "埋め込みを取り消す",
       "makeLink": "参加リンクを作る",
-      "onceOnly": "一度だけ表示されます——コピーして保管してください："
+      "onceOnly": "一度だけ表示されます——コピーして保管してください：",
+      "linkReplaced": "新しいリンクを発行しました。以前のリンクは無効になりました。",
+      "linkMinted": "入室リンクを発行しました。",
+      "linkRevoked": "入室リンクを失効させました",
+      "linkStatusOn": "現在のリンク：{{fp}} · {{at}} 作成",
+      "linkStatusNone": "入室リンクはまだありません",
+      "linkSecretHint": "URL は発行時に一度だけ表示されます。保存されるのは指紋のみで、紛失すると復元できません。必ずコピーしてください。"
     },
     "event": {
       "member_joined": "{{name}} がルームに入りました",
