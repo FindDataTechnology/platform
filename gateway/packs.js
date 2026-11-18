@@ -33,6 +33,7 @@ import { fetchWithTimeout } from "../lib/fetch-with-timeout.js";
 import { resolveLocale, projectManifestForLocale, applyLocaleToSummary } from "../lib/pack-locale.js";
 import { safePackagePath } from "../lib/skill-files.js";
 import { deriveTeam } from "../lib/team-derivation.js";
+import { derivePillars } from "../lib/pack-pillars.js";
 import { deriveBadge, badgeFromFlags } from "../lib/pack-badge.js";
 import { describeProvenance, PROVENANCE_SOURCE } from "../lib/pack-provenance.js";
 import { localeCoverage } from "../lib/pack-locale-coverage.js";
@@ -1816,6 +1817,14 @@ export function registerPackRoutes(app, {
     // from the pack is install state, and this route reads the market, not the
     // registry of live fleets. A surface that has both pairs them itself.
     pack.team = deriveTeam(pack.manifest);
+    // 三支柱（openspec: pillar-surfaces 的唯一派生）。与 `team` 并列而不是嵌套：
+    // 前者回答「这个 agent 记得什么/能动用什么/展示什么」，后者回答「这支团队怎么
+    // 编制」，两者的消费者不同，任何一个都不该为了另一个多解析一层。
+    //
+    // 只算**无作用域**的全量投影。按岗位作用域的那一份由详情面在需要时自行传
+    // agentId 重算——把 N 个岗位的投影塞进 payload，会让一个 6 岗模板的响应里
+    // 多出 6 份几乎相同的记忆块，而多数读者只关心合计。
+    pack.pillars = derivePillars(pack.manifest);
     // Adopted provenance (add-official-adopted-agents D1): the SOURCE axis,
     // synthesized through the one projection so no surface can invent
     // "official-adopted" independently. `official` comes from the roster
