@@ -41,11 +41,11 @@
 
 - [x] 4.1 真机三条：`/chat` 无萬星圆钮；`/boards/facet` 只有 dock 入口；`/knowledge`
       有萬星圆钮且可展开对话。验证：三条各留截图到 change 目录 `evidence/`。
-- [ ] 4.2 出片并在生产域名复验同样三条（`platform.finddatatech.cloud`）。验证：
+- [x] 4.2 出片并在生产域名复验同样三条（`platform.finddatatech.cloud`）。验证：
       生产截图与本地一致。
 
 ## 5. 规格
 
-- [ ] 5.1 `openspec validate unify-yizuo-copilot-surface --strict` 通过；
+- [x] 5.1 `openspec validate unify-yizuo-copilot-surface --strict` 通过；
       `openspec sync --change unify-yizuo-copilot-surface` 把三个改写后的要求并入
       `openspec/specs/web-chat-ui/spec.md`。
