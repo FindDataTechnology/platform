@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Publish the IMAGE MIRROR: `dist-opensource/platform` → scs001/platform-image-verify.
+// Publish the IMAGE MIRROR: `dist-opensource/platform` → FindDataTechnology/platform.
 //
 // Why this file exists (2026-11-14, a leak):
 // the publish step used to be three shell lines — `cd dist-opensource/platform`,
@@ -37,7 +37,7 @@ const flag = (n) => args.includes(n);
 const val = (n, d) => { const i = args.indexOf(n); return i >= 0 && args[i + 1] ? args[i + 1] : d; };
 
 const SNAPSHOT_DIR = path.resolve(val("--dir", path.join(REPO_ROOT, "dist-opensource", "platform")));
-const REMOTE = val("--remote", "git@github.com:scs001/platform-image-verify.git");
+const REMOTE = val("--remote", "git@github.com:FindDataTechnology/platform.git");
 const BRANCH = val("--branch", "main");
 const DRY = flag("--dry-run");
 

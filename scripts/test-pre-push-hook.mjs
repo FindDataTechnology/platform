@@ -83,7 +83,7 @@ check("private repo, URL without .git: still recognised", () => {
 
 // ── The property the guard exists for ──────────────────────────────────────
 check("public repo: a branch ref is refused", () => {
-  const r = runHook({ url: "git@github.com:scs001/platform-image-verify.git", visibility: "public" });
+  const r = runHook({ url: "git@github.com:FindDataTechnology/platform.git", visibility: "public" });
   assert.equal(r.status, 1);
   assert.match(r.stderr, /拒绝把 refs\/heads\/probe\/x/);
   assert.match(r.stderr, /可见性 = public/);

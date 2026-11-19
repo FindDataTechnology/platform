@@ -14,7 +14,7 @@
 // ------------------------------------
 //   make-public-snapshot.mjs   private tree → dist-opensource/platform  (the scrubber)
 //   this script               snapshot → PUBLIC CI REPO                  (gates run here)
-//   publish-image-mirror.mjs  snapshot → scs001/platform-image-verify    (images)
+//   publish-image-mirror.mjs  snapshot → FindDataTechnology/platform      (images)
 //
 // The CI repo and the snapshot share NO history (the snapshot is one synthesized
 // commit), so a publish is a whole-tree force update — the documented mode, not

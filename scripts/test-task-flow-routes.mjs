@@ -287,3 +287,44 @@ test("declaration: an invalid PUT writes nothing", async () => {
   assert.equal(list.body.flows.length, 0, "a refused declaration leaves no partial row");
   h.close();
 });
+
+// ── assembly: the OTHER defect this suite's fake resolver could hide ────────
+//
+// Every case above injects `flowExists`, so none of them can notice that the
+// PRODUCTION wiring forgot to pass a persona resolver — the station would read
+// "vacant" for every real persona and the board would be quietly unusable
+// (found by driving the real server in a browser, 2026-11-19).
+//
+// This case exercises the production shape: no injected `exists`, a
+// `fleetTargetResolver`, and a roster persona. It must resolve.
+test("assembly: production wiring resolves a roster persona (no injected exists)", async () => {
+  const { registerFlowRoutes: register } = await import("../server/routes/flows.js");
+  await engine.initTaskEngine({ broadcast: () => {}, isBusy: () => false, runTurn: async () => ({ ok: true }) });
+
+  const app = express();
+  app.use(express.json());
+  const taskFlowDatabase = createTaskFlowDatabase({ file: path.join(tmpRoot, `asm-${Math.random().toString(36).slice(2)}.db`) });
+  // Exactly what server.js now passes: the fleet dispatch face's resolver.
+  register(
+    {
+      app,
+      taskFlowDatabase,
+      authEnabled: false,
+      fleetTargetResolver: ({ targetId }) => ({ alive: targetId === "writer", label: "writer" }),
+    },
+    {}, // no flowExists — production passes none
+  );
+  const server = app.listen(0, "127.0.0.1");
+  openServers.add(server);
+  await new Promise((r) => server.once("listening", r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+
+  await call(base, "PUT", "/api/flows/content", {
+    flowId: "content",
+    name: "内容生产",
+    stations: [{ stationId: "draft", target: { kind: "persona", ref: "writer" }, acceptance: [] }],
+  });
+  const created = await call(base, "POST", "/api/flows/content/cards", { prompt: "x", stationId: "draft" });
+  const dispatch = await call(base, "POST", `/api/flows/cards/${created.body.card.id}/dispatch`, {});
+  assert.equal(dispatch.status, 200, `a roster persona must resolve in production: ${JSON.stringify(dispatch.body)}`);
+});

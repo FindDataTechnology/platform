@@ -24,7 +24,7 @@ import { fileURLToPath } from "node:url";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const GATE = path.join(HERE, "check-snapshot-base-lineage.mjs");
-const MIRROR_REPO = "scs001/platform-image-verify";
+const MIRROR_REPO = "FindDataTechnology/platform";
 const args = process.argv.slice(2);
 const val = (n, d = null) => {
   const i = args.indexOf(n);
