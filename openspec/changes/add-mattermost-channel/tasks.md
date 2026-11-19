@@ -32,20 +32,35 @@
 
 - [ ] 5.1 全量单测：`npm run test:unit`。验证：输出全绿（含新增四个测试文件）。
 
-  **状态（2026-11-19）：未勾，等待 GitHub Actions 出结论。** 本机跑过一次并在 2217 pass / 12 fail 处中断，
-  但按用户明令（记忆 `no-local-testing-use-github-ci`：本机跑绿不构成证据）**本机结果不作数**。
-  已核实的事实留档：那 12 条失败分布在 8 个文件（`test-agent-spec-sheet` ×2、`test-app-zhiyu-routes`、
-  `test-archive-db-path`、`test-connector-report-render` ×4、`test-context-pressure-face`、
-  `test-cron-interrupted-beat-boot-order`、`test-cron-interruption-turn-event`、`test-delegation-depth-hop`），
-  **8 个文件无一 import `bots/` / `BOT_TYPES` / `adapter.js`，且全部未在本 change 中被修改**；
-  其中前 3 个做过 stash 基线对照（stash 掉本 change 全部改动后单跑，同样红）⇒ 与本次改动无关的既有红。
-  本 change 的两个新测试（`test-bot-outbound-capabilities` 6 条、`test-mattermost-bot-pipeline` 9 条）
-  已确认在 `scripts/unit-shard.mjs --list` 的 815 个文件清单里，会被 CI 跑到。
+  **状态（2026-11-19）：未勾 —— 已推 GitHub CI，全量套件红，但红在既有缺陷。**
+  公开仓 run `44478113558`（快照 `00c7db173`，base `b5d9b9016` = 本 change 的 commit）。
+
+  **本 change 的两个测试在真 runner 上跑到了且全绿**（这是唯一有效的证据）：
+  - shard 6：`scripts/test-bot-outbound-capabilities.mjs` 6/6 通过
+  - shard 5：`scripts/test-mattermost-bot-pipeline.mjs` 9/9 通过
+
+  **整体红的三类，逐一核实与本 change 无关**：
+  1. `lint (Biome)` 第 5 步失败 ⇒ 后续 typecheck / locales / build **全部 skipped**。
+     失败点全在未改动文件（`test-blueprint-member-closure` / `test-fleet-templates` /
+     `AgentSpecSheet.tsx` / `server/routes/zhiyu-im-bridge.js` 等），
+     **与 11-17 那次 CI（run `44125875578`，早于本 change）的 lint 失败清单逐条重合**。
+  2. 8 个 unit shard 全红。24 条失败名与 11-17 基线比对：21 条当时就在列，
+     新增 23 条里有两条是**快照机制的结构性假红**——`scripts/test-zhiyu-site.mjs` 的
+     「'in-flight' markers name work that really exists in the repo」会去找
+     `openspec/changes/<name>` 目录，而公开快照**整体排除了 `openspec/changes/`**
+     （`make-public-snapshot` 的排除项）。其余新增项落在 `test-pack-pillars` /
+     `test-packs-route-surface` / `test-delegation-depth-hop` 等**零 `bots/` 引用**的文件。
+  3. 本机曾跑过一次并在 2217 pass / 12 fail 处中断——按用户明令
+     （记忆 `no-local-testing-use-github-ci`）那次结果**不作数**，仅作参考。
+
 - [ ] 5.2 静态与构建：`npm run lint`、`npm run check:locales`、`npm run web:build`。验证：三条命令都成功。
 
-  **状态（2026-11-19）：未勾，同 5.1 的理由（本地结果不作数）。** 已本地跑过的三条命令结果供参考：
-  `biome check` 改动 6 个文件全绿、`check:locales` 五语全 OK（3832 keys）、`web:build` 7.34s 成功。
-  以 CI 的 lint / build 步骤为准。
+  **状态（2026-11-19）：未勾 —— CI 只跑到 lint 就停了，后两项没有 CI 证据。**
+  - lint：CI 红，但红在未改动文件（见 5.1 第 1 点）。本 change 的 6 个改动文件在 CI 的
+    biome 输出里**零命中**（逐个 grep 验证）。本地对相同 6 个文件跑 `biome check` 是绿的
+    （但本机结果按规则不作数）。
+  - locales / build：CI 被 skip。本地跑过（五语 OK 3832 keys、web build 7.34s 成功），
+    同样不作数。**这两项确实缺 CI 证据，不应算完成。**
 - [x] 5.3 在 `openspec/changes/externalize-im-platform-adapters/tasks.md` 的 1.1 附近补一句「mattermost 的 defaults 已就位待合并」。验证：该 change 的 tasks 里能搜到 mattermost。
 - [x] 5.4 更新 `paas/docs/registry-maintenance.md` 的运行表，登记第八个 bot 类型与它的两种入站形态。验证：文档里能查到该类型，且写明形态判据。
 
