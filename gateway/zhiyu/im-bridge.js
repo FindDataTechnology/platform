@@ -10,6 +10,11 @@
 import crypto from "node:crypto";
 import express from "express";
 import { GATEWAY_SECRET_HEADER, secretMatches } from "../../server/auth.js";
+import { createLaneConfig } from "./lane-config.js";
+
+// IM lane data layer (externalize-im-platform-adapters): copy, whitelists and
+// timeouts live in im-lanes.json so changing them costs no image and no restart.
+const laneCfg = createLaneConfig();
 
 const sha1 = (s) => crypto.createHash("sha1").update(s, "utf8").digest("hex");
 const seatRefFor = (chatKey, imUserId) => `im_${sha1(`${chatKey}:${imUserId}`).slice(0, 12)}`;
@@ -19,19 +24,9 @@ const seatRefFor = (chatKey, imUserId) => `im_${sha1(`${chatKey}:${imUserId}`).s
 // seconds of silence in the group and then NOTHING — the room knew ("本轮无人
 // 作答") but the group did not, so the sender could not tell "nobody could help"
 // from "the bot is broken". Silence is not an answer.
-const ECHO_EVENTS = new Set([
-  "room_ended",
-  "budget_exhausted",
-  "needs_you",
-  "all_passed",
-  "pass",
-  "reply_cap_hit",
-  // Commander lines (add-room-commander): the receipt is the group's proof of
-  // life while seats work, and commander_none is why nobody answered.
-  "commander_receipt",
-  "commander_none",
-  "commander_degraded",
-]);
+// Read per call, not once at import: the overlay is re-read on each turn, so a
+// changed whitelist must take effect without a restart (externalize 2.1).
+const echoEvents = () => new Set(laneCfg.get().echo.events);
 
 export function registerZhiyuImBridge(app, { store, humanMessageHook, secret, maxChars = 16_000 }) {
   const actorFor = (req) => {
@@ -122,7 +117,7 @@ export function registerZhiyuImBridge(app, { store, humanMessageHook, secret, ma
       .filter(
         (m) =>
           m.kind === "agent" ||
-          ((m.kind === "system" || m.kind === "event") && ECHO_EVENTS.has(String(m.meta?.event ?? ""))),
+          ((m.kind === "system" || m.kind === "event") && echoEvents().has(String(m.meta?.event ?? ""))),
       )
       .filter((m) => !(m.meta && typeof m.meta === "object" && m.meta.im))
       .map((m) => {

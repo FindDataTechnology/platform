@@ -13,8 +13,10 @@
 import crypto from "node:crypto";
 import { xmlField, tokenCache } from "./adapter.js";
 import { fetchWithTimeout } from "../../lib/fetch-with-timeout.js";
+import { createLaneConfig } from "../../gateway/zhiyu/lane-config.js";
 
 const BASE = process.env.WECOM_BASE_URL || "https://qyapi.weixin.qq.com";
+const laneCfg = createLaneConfig();
 
 function aesKey(encodingAesKey) {
   const key = Buffer.from(encodingAesKey + "=", "base64");
@@ -146,15 +148,17 @@ export const registry = {
     //   group id   → appchat/send  with `chatid`
     // A WeCom app-chat id starts `wr`; everything else is treated as a member id
     // (its previous behaviour, unchanged).
-    const isGroup = /^wr[A-Za-z0-9_-]{8,}$/.test(String(chatKey ?? ""));
+    // The routing rule is DATA, not protocol (externalize-im-platform-adapters):
+    // which recipient shape goes to which API is an operator-editable fact, and
+    // adding a platform must not mean adding a branch here.
+    const route = laneCfg.get().dispatch?.wecom ?? {};
+    const isGroup = new RegExp(route.groupPattern ?? "^wr[A-Za-z0-9_-]{8,}$").test(String(chatKey ?? ""));
     const send = async () => {
       const token = await tokenFor(cred).get();
-      const url = isGroup
-        ? `${BASE}/cgi-bin/appchat/send?access_token=${token}`
-        : `${BASE}/cgi-bin/message/send?access_token=${token}`;
+      const url = `${BASE}/${isGroup ? route.groupApi ?? "cgi-bin/appchat/send" : route.memberApi ?? "cgi-bin/message/send"}?access_token=${token}`;
       const body = isGroup
-        ? { chatid: chatKey, msgtype: "text", text: { content: text }, safe: 0 }
-        : { touser: chatKey, msgtype: "text", agentid: Number(cred.agentId), text: { content: text } };
+        ? { [route.groupField ?? "chatid"]: chatKey, msgtype: "text", text: { content: text }, safe: 0 }
+        : { [route.memberField ?? "touser"]: chatKey, msgtype: "text", agentid: Number(cred.agentId), text: { content: text } };
       // Outbound call discipline: shared deadline wrapper (default env bound).
       const res = await fetchWithTimeout(url, {
         method: "POST",

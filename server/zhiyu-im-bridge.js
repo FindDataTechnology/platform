@@ -11,6 +11,11 @@
 import { GATEWAY_SECRET_HEADER } from "./auth.js";
 import { adapterForBot as defaultAdapterForBot } from "./bots/adapter.js";
 import { fetchWithTimeout } from "../lib/fetch-with-timeout.js";
+import { createLaneConfig, copyForEvent } from "../gateway/zhiyu/lane-config.js";
+
+// IM lane data layer: copy, whitelists, dispatch rules and timeouts ship as
+// configuration, not code (externalize-im-platform-adapters).
+const laneCfg = createLaneConfig();
 
 const RELAY_MAX_CHARS = 3800; // below every target platform's hard cap, once and for all
 const OUTBOUND_PER_MIN = 60;
@@ -200,37 +205,19 @@ export function createZhiyuImBridge({ db, env = process.env, fetchImpl = null, l
   // (2026-11-19): a round where every seat passed produced 32s of dead air in
   // the group, and the sender could not tell "nobody could help" from "the bot
   // is broken".
-  const SYSTEM_SAY = {
-    all_passed: "本轮无人作答——在座的席位都判断没有需要补充的内容。你可以 @ 某一位点名提问，或把问题说得更具体些。",
-    pass: null, // per-seat passes are noise in a group; the round-level line covers it
-    reply_cap_hit: "已达本轮应答上限，其余席位保持静默。",
-    // Commander lines (add-room-commander): the wait gets a receipt, and "nobody
-    // suitable" gets a reason — neither existed before, which is why a live group
-    // once stared at 44 seconds of nothing.
-    commander_receipt: (row) => {
-      // Two phases share this event name: "thinking" fires the instant routing
-      // starts (no seat known yet), the dispatch receipt names who is on it.
-      if (row.meta?.phase === "thinking") return "已收到，正在确认由谁处理…";
-      return `已收到，正在处理${row.meta?.seats?.length ? `（${row.meta.seats.join("、")}）` : ""}…`;
-    },
-    commander_none: "本轮无人作答——在场的席位都判断没有需要补充的内容。你可以 @ 某一位点名提问，或把问题说得更具体些。",
-    room_ended: "本次会话已结束。",
-    budget_exhausted: "今日额度已用完。",
-    needs_you: "已为你呼叫真人。",
-  };
+  // Copy comes from the IM lane data layer (externalize-im-platform-adapters),
+  // re-read per call so a changed sentence needs no image and no restart. A row
+  // whose event has no sentence falls back to the generic line — never to its
+  // internal name.
+  const sayFor = (row) => copyForEvent(laneCfg.get(), String(row.meta?.event ?? ""), row);
   const formatRow = (row) => {
     if (row.kind === "agent" && row.sender) {
       const pxk = row.sender.kind === "facade" && row.sender.onBehalfOf ? `${row.sender.display || "分身"}(代 ${row.sender.onBehalfOf} 出席): ` : `${row.sender.display || "智能体"}: `;
       return pxk + row.content;
     }
     if (row.kind === "system" || row.kind === "event") {
-      const event = String(row.meta?.event ?? "");
       if (row.content?.trim()) return row.content;
-      const said = SYSTEM_SAY[event];
-      if (typeof said === "function") return said(row);
-      if (said === null) return ""; // deliberately silent
-      if (said) return said;
-      return ""; // an event we have no sentence for is worse said internally
+      return sayFor(row);
     }
     return String(row.content ?? "");
   };
