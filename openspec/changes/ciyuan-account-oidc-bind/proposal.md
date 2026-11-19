@@ -29,29 +29,44 @@ agent 去做。有 OIDC 之后，绑定可以在一台**有浏览器的机器**�
 
 ## What Changes
 
-**前置实测改写了方案**（design D2）。实测
-`GET /api/v1/auth/oauth/oidc/start` 返回 302 到 `auth.finddatatech.cloud`，其中：
+**实施过程中推翻了两版方案，最终结论是「几乎不用改代码」。**
 
-- `redirect_uri` **由词元写死**回它自己的 callback，不接受我们指定
-- `state` 由词元生成并校验
+### 第一版被实测否定：一键 OIDC 授权不可能
 
-于是授权码在词元自己的前端里就被消费掉了，**平台拿不到**——「一键 OIDC 授权、
-平台自动铸 key」在当前离线实现下不可能。要求词元开放第三方可兑换流或允许自定义
-`redirect_uri`，都属于**词元侧改动**，超出本仓。
+`GET /api/v1/auth/oauth/oidc/start` → 302 到 `auth.finddatatech.cloud`，其中
+`redirect_uri` **写死**回词元自己的 callback，`state` 由词元生成并校验。
+授权码在词元自己的前端（`OidcCallbackView`）里就被 `pending/exchange` 消费掉了，
+**平台拿不到**。要改这一点需要词元侧配合，超出本仓。
 
-所以本 change 做的是**能立刻成立的替代路径**：
+### 第二版被实测否定：粘贴入口早就存在
 
-- 恢复**粘贴 key** 入口：客户在词元控制台（用他自己的 OIDC 或密码登录）建一把 key，
-  粘贴回平台。平台全程不接触密码，也不接触客户的 OIDC 会话。
-- 卡面按来源三分：OIDC 授权 / 手贴 key / 密码，承诺各不相同，MUST NOT 合并成一句。
-- 把「一键授权需要词元侧配合」登记为外部依赖，附实测证据。
+我据此准备「恢复粘贴 key 入口」，实现完才发现整条链**三层都在**：
 
-**不做**：不改 `AUTH_MODE`（design D1 论证过：`logto` 让进程启动就依赖外网，
-违反交付包的断网登录要求）；不改词元的 OIDC 配置（那是别人的仓）。
+```
+设置页「已有调用键？直接粘贴」（CiyuanAccountConnectPanel）
+  → POST /api/lines/wanxing-caller/credential（line-credentials.js，带形状校验）
+  → lineCredentials.store(...)
+  → status() 投影成 source: "pasted-key"
+```
+
+我加的第二条 `/api/ciyuan-account/paste` 已删除（提交 `c009acdfb`）——
+两套存储入口意味着两套断开/失效语义，迟早漂移。
+
+### 本 change 真正剩下的
+
+**只做两件小事 + 一份证据**：
+
+1. 卡面按来源三分的文案（粘贴 / 平台代铸 / 未来 OIDC）——现有实现只区分了
+   `pasted-key` 与其它，没有把「我们从未见过你的密码」这句话说出来。
+2. 把两条实测结论写进 design 与调用点注释，附可复现的证据，
+   让下一个想「加个 OIDC 就行」的人不必再撞一遍。
+
+**不做**：不改 `AUTH_MODE`（design D1：`logto` 让进程启动就依赖外网，违反断网登录要求）；
+不改词元；不重造粘贴入口；不实现假的一键授权按钮。
 
 ## Capabilities
 
 ### Modified Capabilities
 
-- `ciyuan-account`: 恢复**粘贴 key** 入口作为「平台不接触密码」的可行路径；
-  绑定来源从二值扩为三值（OIDC 授权 / 手贴 key / 密码），三者的客户承诺各不相同。
+- `ciyuan-account`: 绑定来源必须可辨——卡面按「粘贴 key / 平台代铸 / OIDC」分别表述，
+  MUST NOT 用一句「已绑定」盖过差异。这是本 change 唯一的代码改动面。

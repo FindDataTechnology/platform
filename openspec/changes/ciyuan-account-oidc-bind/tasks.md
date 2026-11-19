@@ -1,59 +1,40 @@
 # Tasks — ciyuan-account-oidc-bind
 
-> 第一组是**前置实测**：词元侧允不允许我们指定的 `redirect_uri`。答案会改变回跳方案
-> （见 design 的 Open Question），所以未验之前不动路由。
+> 这个 change 在实施中被实测推翻了两次（见 proposal「What Changes」）。
+> 剩下的工作很小：一句文案 + 一份证据。已完成的实测项如实勾上。
 
-## 1. 前置实测：授权入口与回跳
+## 1. 前置实测（已完成）
 
-- [ ] 1.1 实测 `/api/v1/auth/oauth/oidc` 的入参与 `redirect_uri` 约束：发起一次授权，
-      记录它重定向到哪、是否接受我们想要的回跳地址、`state` 是否原样带回。
-      **验证**：把实测的 URL 形状与「接受/拒绝的 redirect_uri」写回 design 的 Open Question。
-- [ ] 1.2 实测 `/api/v1/auth/oauth/pending/exchange` 的请求形状与响应：用 1.1 拿到的
-      授权码换一次，确认返回里的 access token 字段名（复用既有
-      `extractAccessToken()` 的四个候选字段还是需要新增）。
-      **验证**：记录实际的请求字段与响应字段名；若与既有候选不符，写进 tasks 2.2。
-- [ ] 1.3 若 1.1 显示 `redirect_uri` 必须预注册且不含我们的地址：判断是走
-      「让客户把回跳贴回来（手动粘贴授权码）」还是「词元侧加白名单」。
-      **验证**：结论写回 design D2；若需改词元配置，本 change 范围扩大，须先与用户确认。
+- [x] 1.1 实测 `/api/v1/auth/oauth/oidc/start` 的入参与 `redirect_uri` 约束。
+      **结论**：302 到 `auth.finddatatech.cloud/oidc/auth`，
+      `redirect_uri` 写死为 `token.finddatatech.cloud/api/v1/auth/oauth/oidc/callback`，
+      `state` 由词元生成并校验。**平台无法取得授权码。**
+- [x] 1.2 实测兑换端点：`/api/v1/auth/oauth/pending/exchange`，由词元自己的前端
+      `OidcCallbackView` 消费（fragment 里带 code，会话落词元域名）。
+      **结论**：即使拿到 code 也没有用——它在该页面的上下文里就被换掉了。
+- [x] 1.3 `redirect_uri` 是否可自定义。**结论**：不可，需词元侧改配置。已登记为外部依赖。
+- [x] 1.4 词元侧 OIDC 是否开启：`GET /api/v1/settings/public` →
+      `oidc_oauth_enabled: true`，且它是这台词元上唯一开着的第三方登录。
+- [x] 1.5 粘贴入口是否已存在：**已存在**（前端按钮 + `POST /api/lines/wanxing-caller/credential`
+      + `source: "pasted-key"` 投影）。我重复实现的那条已删除（`c009acdfb`）。
 
-## 2. 粘贴 key 入口（设计改向后的主路径，见 design D2）
+## 2. 卡面来源可辨（本 change 唯一的代码改动）
 
-- [ ] 2.1 `POST /api/ciyuan-account/paste`：收 `{key}`，校验形状（`sk-` 前缀、最小长度），
-      存进与铸出 key **同一套**存储与凭证库写法。**验证**：单测断言存储后
-      `/api/ciyuan-account/connection` 报 `source: "pasted-key"`，且凭证库里的值就是它。
-- [ ] 2.2 形状非法即拒且**不回显**该值。**验证**：单测断言 400 且响应体与日志都不含原值。
-- [ ] 2.3 断开、失效、覆盖等语义与既有路径完全一致（不新造一套）。
-      **验证**：既有 disconnect / test 用例在 `pasted-key` 来源下各跑一遍。
+- [ ] 2.1 卡面按来源三分表述：粘贴 key「我们从未见过你的密码」/ 平台代铸
+      「密码已立即丢弃，未落库未记日志」/ OIDC（未实现，不展示）。五语补全。
+      **验证**：断言两种已实现来源渲染出**不同**文案；MUST NOT 都用「已绑定」一句。
+- [ ] 2.2 「一键授权」MUST NOT 出现在产品面上（当前实现不支持，展示了就是假按钮）。
+      **验证**：e2e/组件断言页面无该按钮。
 
-## 3. 平台侧无密码取证
+## 3. 证据落点
 
-- [ ] 3.1 粘贴路径**不接受也不要** password 字段。**验证**：单测「请求体带 password 也 MUST 被忽略且不落任何地方」+「抓全部 console 输出断言不含该值」。
-- [ ] 3.2 既有密码路径的 `secrets never logged` 断言保持原位不动。**验证**：既有测试不改一行仍全绿。
+- [x] 3.1 实测证据写进 design 的 Context 与 D2（含 302 URL 原文）。
+- [ ] 3.2 在 `server/routes/ciyuan-account.js` 的 connect 注释里加一句指针：
+      「词元 OIDC 的 redirect_uri 写死，平台取不到授权码——详见
+      openspec/changes/ciyuan-account-oidc-bind」。**验证**：注释存在且指向该 change。
 
-## 4. 产品面
+## 4. 回到被阻塞的两条
 
-- [ ] 4.1 卡面给「到词元控制台建 key（附链接）→ 回来粘贴」的引导；密码入口收在次要位置。
-      **验证**：组件/e2e 断言默认可见的是引导 + 粘贴框。
-- [ ] 4.2 卡面按来源三分文案（design D3 的表），MUST NOT 合并。**验证**：断言三种来源
-      渲染出不同文案；五语补全。
-- [ ] 4.3 断网时绑定不可用的如实说明（invoke 一次联网动作）。**验证**：文案含该说明。
-
-## 4b. 外部依赖登记（不是本仓能解决的）
-
-- [ ] 4b.1 把「一键 OIDC 授权需要词元侧配合」写进 design 的 Context（已写）并在归档说明里
-      留一条指针，附实测证据（`/api/v1/auth/oauth/oidc/start` 的 302 参数）。
-      **验证**：后来者能凭这段复现结论，不必重测。
-
-## 5. 真机验收
-
-- [ ] 5.1 真机走通 OIDC 绑定：起栈 → 点授权 → 在词元页登录 → 回跳 → 已绑定。
-      **验证**：卡面显示 OIDC 来源；词元侧出现一把新 key。
-- [ ] 5.2 **平台侧无密码取证**：绑定后检索平台日志、数据库、凭证文件、trace，
-      断言客户密码一次都不出现。**验证**：这条是整件事的判据——比「代码里没写」强。
-- [ ] 5.3 回到 `single-tenant-model-lane` 的 6.1：用 OIDC 绑定后发一次模型请求，
-      到词元侧对账确认计费主体。**验证**：那两条因此可以收口。
-
-## 6. 归档
-
-- [ ] 6.1 归档进 `ciyuan-account` 主规格；确认与 `single-tenant-model-lane` 的
-      「Model-lane override」要求不冲突（一个管**怎么绑**，一个管**绑了之后走哪个车道**）。
+- [ ] 4.1 `single-tenant-model-lane` 的 6.1/6.2 现在可以走**粘贴 key** 完成：
+      在词元控制台自建 key → 粘贴到设置页 → 发一次模型请求 → 词元侧对账计费主体。
+      **验证**：账单归属客户账号；反证（不设 `SINGLE_TENANT`）归属部署 key。
