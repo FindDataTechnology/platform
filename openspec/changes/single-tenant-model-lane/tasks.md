@@ -81,7 +81,13 @@
 
 ## 7. 归档
 
-- [ ] 7.1 归档时把「单租户形态允许覆盖」写进 `ciyuan-account` 主规格的
+- [x] 7.1 归档时把「单租户形态允许覆盖」写进 `ciyuan-account` 主规格的
+  `Model-lane override` 要求（本 change 的 delta 已含），并确认
+  `openspec/specs/ciyuan-account/spec.md` 里「单进程多用户形态 SHALL NOT 覆盖」
+  这句被限定为「未声明为单租户的」。
+  **已做**：主规格该要求改名为「按部署归属判定」，正文三档（cell / 单租户 / 共享）+
+  断线行为随形态分叉 + 缺省落安全侧；新增三条场景（单租户允许覆盖 / 单租户不静默回落 /
+  共享仍绝不覆盖）。`openspec validate ciyuan-account` 通过。
   `Model-lane override` 要求（本 change 的 delta 已含），并确认
   `openspec/specs/ciyuan-account/spec.md` 里「单进程多用户形态 SHALL NOT 覆盖」
   这句被限定为「未声明为单租户的」。

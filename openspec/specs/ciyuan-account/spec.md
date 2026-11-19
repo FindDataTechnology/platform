@@ -40,9 +40,17 @@
 - **WHEN** 用户 A 已绑定词元账号、用户 B 未绑定
 - **THEN** B 的投影为未连接，且无 A 的任何痕迹
 
-### Requirement: Model-lane override in hosted cells
+### Requirement: Model-lane override 按部署归属判定
 
-托管 cell 形态（每 cell 单一身份）下，已绑定的词元 key SHALL 覆盖该 cell 凭据存储中词元 provider 的 env ref（`LLM_PROVIDER_KEY_FINDDATA`），使**下一次**模型请求即以用户 key 计费——热加载语义与既有凭据存储要求一致，无需重启 dsh。断开或置 stale 后的凭据重写 SHALL 移除覆盖，回落 `llm-providers.json` 的部署种子 key（模型车道保持可用）。单进程多用户形态（无 per-user cell）SHALL NOT 覆盖共享凭据文件，且卡面 SHALL 如实说明该形态下账号仅用于运维工具。
+模型车道的覆盖判据 SHALL 是**部署归属**（本实例属于一个客户还是多个），MUST NOT 由宿主进程形态（是否 per-user cell）反推——同一进程形态在两种产品里含义不同：桌面版是共享（安装方不该被覆盖），私有化交付是单租户（一客户一实例，不存在替他人计费）。
+
+- 托管 cell 形态（每 cell 单一身份）：已绑定的词元 key SHALL 覆盖该 cell 凭据存储中词元 provider 的 env ref（`LLM_PROVIDER_KEY_FINDDATA`），使**下一次**模型请求即以用户 key 计费——热加载语义与既有凭据存储要求一致，无需重启 dsh。
+- **显式声明为单租户的部署**（`SINGLE_TENANT=1`）：SHALL 同样允许覆盖。归属身份解析顺序：`CELL_USER_EMAIL` → 绑定时使用的平台身份 → 部署级占位 `owner@local`（与 `AUTH_MODE=none` 下建团队时 `ownerEmail` 的既有约定一致）。
+- 未声明为单租户的单进程部署（含桌面版与多用户共享单进程）：SHALL NOT 覆盖共享凭据文件，且卡面 SHALL 如实说明该形态下账号仅用于运维工具。
+
+判定缺失或无法判定时 MUST 走「不覆盖」一侧：判反的代价不对称——该生效没生效是可解释、可修复的；不该生效却生效会让一套共享部署里的所有人悄悄替某个人计费。
+
+断开或置 stale 后的凭据重写行为**随形态分叉**：托管 cell 移除覆盖、回落 `llm-providers.json` 的部署种子 key（模型车道保持可用）；**单租户形态不回落到可用种子**——那里没有部署额度可言，静默回落等于把计费方悄悄换回平台，MUST 如实报不可用。
 
 #### Scenario: bound key takes effect on the next request
 
@@ -58,6 +66,24 @@
 
 - **WHEN** 部署形态为单进程多用户（非 per-user cell）
 - **THEN** 绑定不改动共享凭据文件，卡面明示模型车道仍走部署 key
+
+#### Scenario: 单租户部署（机房版）允许覆盖
+
+- **WHEN** 部署显式声明 `SINGLE_TENANT=1`（一客户一实例），客户完成绑定
+- **THEN** 凭据覆盖 SHALL 生效，下一次模型请求记在客户自己的词元账号上
+- **THEN** 卡面 SHALL 显示「模型车道按你的词元额度计费」，MUST NOT 显示「仅用于运维工具」
+
+#### Scenario: 单租户下词元不可达时不静默回落
+
+- **WHEN** 单租户部署中客户已绑定词元 key，而词元不可达或该 key 失效
+- **THEN** 模型车道 SHALL 如实报「词元不可达 / 凭证失效」，对话不可用
+- **THEN** MUST NOT 静默回落——在机房版里那等于把计费方悄悄换成我方
+
+#### Scenario: 共享形态仍然绝不覆盖
+
+- **WHEN** 部署既非 cell 也未声明为单租户
+- **THEN** 绑定 MUST NOT 改动共享凭据文件
+- **THEN** 缺省行为落在「不覆盖」一侧，且 MUST NOT 被视为配置错误而拒绝启动
 
 ### Requirement: One key serves the wanxing-caller MCP ref
 
