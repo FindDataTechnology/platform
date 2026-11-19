@@ -230,7 +230,13 @@ export async function buildLlmProfile({
     return meta ? { ...m, ...meta } : m;
   };
 
-  if (llmApiKey) {
+  // 有 base URL 就声明 provider，即使 key 此刻为空。
+  //
+  // 机房版是「客户自己提供 key」，部署里没有 LLM_API_KEY —— 以前这条 if 会让
+  // provider 根本不生成，客户后来绑的 key 无处可落。2026-11-19 真机实测：
+  // 配上 LLM_BASE_URL 但无 key 时，dsh 仍走内置 deepseek-official，
+  // 客户的词元 key 被 DeepSeek 官方拒（api key is invalid）。
+  if (llmApiKey || llmBaseUrl) {
     const route = "volces";
     const effective = await effectiveVolcesRoute();
     // An operator base-URL override outranks everything; without one the
