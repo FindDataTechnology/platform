@@ -1615,6 +1615,36 @@ const lineProxyMounted = registerLineProxy(app, {
 });
 if (lineProxyMounted) console.log(`[gateway] line proxy armed on ${lineProxyMounted} line(s)`);
 
+// ── Marketing conversion collector (close-marketing-funnel) ─────────────────
+// A stranger's browser on the marketing site POSTs page_view / cta_click and
+// holds no identity. The cell-proxy catch-all below refuses anything without
+// one, so the cell-side AUTH_EXEMPT_PREFIXES never runs for this path — same
+// dead-door shape the mandate door above documents (measured 2026-11-11).
+//
+// This door runs BEFORE the catch-all, forwards to the machine-owned cell
+// (MARKETING_EVENTS_CELL, or the default owner when unset), and lets the cell
+// route be the only gate: it holds the two-name closed set and the origin
+// allowlist, appends one counter row, and reads nothing back. No body parser
+// here — the request is piped through unchanged so the cell parses once.
+const MARKETING_COLLECT_PATH = "/api/marketing/collect";
+app.all(MARKETING_COLLECT_PATH, (req, res) => {
+  const owner = String(process.env.MARKETING_EVENTS_CELL || "").trim();
+  const target = owner
+    ? registry.status().find((c) => c.email === owner)
+    : registry.status()[0];
+  if (!target) {
+    // 无可用 cell：如实报未采集，不假装收下（读数侧据此区分「未采集」与「零转化」）
+    return res
+      .status(503)
+      .json({ accepted: false, reason: "no cell available for marketing collection" });
+  }
+  proxyHttp(req, res, {
+    host: "127.0.0.1",
+    port: target.port,
+    headers: forwardedHeaders(req, { email: target.email, groups: [] }, SECRET),
+  });
+});
+
 app.use(async (req, res) => {
   const user = resolveUser(req);
   if (!user) return rejectUnauthenticated(req, res);
