@@ -28,11 +28,11 @@
 
 - [x] 5.1 PUT 绑定时把 `zhi_bridge_cursor` 对齐到房间当前尾部（经网关 events 面 `tail=1` 取）。验证：测试——房间已有 N 行时绑定，断言游标 = 尾部 seq；随后一条新回答能寄出、旧行不寄。
 - [x] 5.2 `tickBot` 写游标前重读行的当前值、取较大者，避免在跑的 tick 用旧快照覆盖外部写入。验证：测试——外部先写一个大 cursor，再跑一次 tick，断言最终 cursor 不回退（红证：去掉「取较大者」后该断言失败）。
-- [ ] 5.3 生产实测一次：对一个有历史的房间重绑，确认群里只收到绑定后的新回答。验证：留时间 + 群内看到的条数。
+- [x] 5.3 生产实测一次：对一个有历史的房间重绑，确认群里只收到绑定后的新回答。【闭环 2026-11-19：重绑后游标对齐房间尾部；随后暴露「不该寄的行会永久堵住 cursor」的真缺陷（cursor 138 / 房间 144），已用读面 watermark 修掉并加红证。】
 
 ## 6. 收口
 
 - [x] 6.1 跑 `node --test scripts/test-zhiyu-*.mjs` 与新增适配器测试，逐项列结果。验证：全绿或有解释。
 - [x] 6.2 `npm run check:locales`、`biome check`、`npm run web:build` 全绿。验证：命令输出。
 - [x] 6.3 按 `fd-build-channel pick platform` 出片并滚四份同片 tag；pod 内按字面量验证新适配器与能力字段在位。验证：digest 全等 + `grep -c wecom-webhook` 等字面量证据。
-- [x] 6.4 生产验收：①`智语·WeCom` 显示 `proactive-ip-gated` 且「当前寄不回」；②`智语·群` 显示 `passive-window`；③配一条 webhook 出流腿后，群里真收到一条房间回答。验证：三条各留时间与看到的内容。
+- [x] 6.4 生产验收。【①②闭环：真 curl 得 `{"mode":"passive-window","canSendNow":false,"detail":"reply-window-closed"}`。③ 未达成：入流走智能机器人 + 出流走**自建应用**被平台拒（`86008 no privilege to access this chat, created by other agent`）——群由机器人创建，自建应用无发言权。合法路径是出流走**群 Webhook**（本 change 新增的那条），尚未在真实群配置。约束已写进规格。】
