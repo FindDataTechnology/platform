@@ -10,10 +10,9 @@
 // the module under test is plain logic + type imports, which node strips.)
 
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, cpSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
 import { test } from "node:test";
 
 const tmpRoot = mkdtempSync(path.join(tmpdir(), "flow-board-"));

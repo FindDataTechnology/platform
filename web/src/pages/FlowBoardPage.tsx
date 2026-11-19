@@ -94,7 +94,7 @@ export function FlowBoardPage() {
         setBusy(null);
       }
     },
-    [load],
+    [load, t],
   );
 
   const dispatch = (c: BoardCard) => run(`dispatch:${c.id}`, () => api("POST", `/api/flows/cards/${c.id}/dispatch`, {}));
