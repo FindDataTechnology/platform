@@ -110,7 +110,13 @@ async function rewriteCredentials(ctx, email, { explicitDisconnect = false } = {
     const env = ctx.env ?? process.env;
     const form = deploymentForm(env);
     if (form === FORM_SHARED) return;      // 共享形态绝不改共享凭据文件
-    const owner = modelLaneOwner(env, form, email);
+    // **必须用存储侧的键**，不是展示侧的。`lineCredentials.store` 按
+    // `ownerKey(email)` 写（无身份时落到 MACHINE_OWNER_KEY = "machine-owner"），
+    // 而 `modelLaneOwner` 在无身份时返回展示用的 "owner@local" —— 两者不一致时
+    // `liveToken` 查不到刚存的那条，凭证库恒为 `refs: {}`。
+    // 2026-11-19 真机实测：绑定 200、卡面已连接、文件 20 字节两个 ref 都没有。
+    const { ownerKey } = await import("../../registry-credentials.js");
+    const owner = ownerKey(email);
     await dshProfile.ensureCredentialsStore({
       cellOwnerEmail: owner,
       denySeedFallback: !fallsBackOnStale(form) && !explicitDisconnect,
