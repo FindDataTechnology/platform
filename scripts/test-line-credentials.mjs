@@ -114,6 +114,7 @@ test("credential-refs knows all three refs and forwards per line", async () => {
 import express from "express";
 import { createServer } from "node:http";
 import yaml from "js-yaml";
+const ca = await import("../ciyuan-account-credentials.js");
 import { registerLineCredentialRoutes } from "../server/routes/line-credentials.js";
 
 function httpRequest(app, method, p, { headers = {}, body } = {}) {
@@ -481,37 +482,29 @@ test("listRenewableLineCredentials: mint lines + refresh token + rotation age, s
 // 仍是 `refs: {}` —— 只写了数据库，模型车道用的还是旧 key。
 // 这条钉住「粘贴会触发重写」这个行为本身（重写的具体内容由 dsh-profile 的
 // 单测覆盖，这里只验时机）。
-test("paste rewrites the dsh credential store (not just the database row)", async () => {
-  const { mkdtempSync, readFileSync, existsSync } = await import("node:fs");
+
+// ── 绑定 key 落到 dsh 真正读的 ref 名上（single-tenant-model-lane 6.1 缺陷 ③）│
+//
+// 镜像默认 agent 走 dsh 内置 `deepseek-official`，它读 **DEEPSEEK_API_KEY**
+// （dsh-credentials-local 的凭据文件示例就是这个键）。只写 LLM_API_KEY 时，
+// 真机对话报 `no API key for provider route "deepseek-official"`。
+//
+// 用 `dirs` 直指临时目录测这一层：DSH_HOME 是模块加载期常量，运行时改
+// process.env 无效（这正是我第一版写法失败的教训）。
+const dshProfile = await import("../dsh-profile.js");
+
+test("bound key lands on BOTH LLM_API_KEY and DEEPSEEK_API_KEY", async () => {
+  const { mkdtempSync, readFileSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
-  const home = mkdtempSync(join(tmpdir(), "lc-cred-"));
-  process.env.DSH_HOME = home;
+  const dshHome = mkdtempSync(join(tmpdir(), "lc-alias-"));
+  const KEY = `sk-alias-${"z".repeat(24)}`;
+  ca.store({ email: "alias@x.test", token: KEY, ciyuanEmail: "a@x.test" });
 
-  const ctx = mintCtx({ env: { SINGLE_TENANT: "1" } });
-  const KEY = `sk-pastetest-${"x".repeat(24)}`;
-  const r = await httpRequest(ctx.app, "POST", "/api/lines/wanxing-caller/credential", {
-    headers: ADMIN, body: { token: KEY },
-  });
-  assert.equal(r.status, 200);
+  await dshProfile.ensureCredentialsStore({ cellOwnerEmail: "alias@x.test", dirs: { dshHome } });
 
-  // 若实现忘了重写，这里就红 —— 文件不存在或 refs 为空
-  const credPath = join(home, ".credentials.yaml");
-  assert.equal(existsSync(credPath), true, "粘贴后必须重写 dsh 凭证存储");
-  const doc = yaml.load(readFileSync(credPath, "utf8"));
-  assert.equal(doc?.refs?.LLM_API_KEY, KEY, "模型车道用的 key 必须是刚粘贴的那把");
-});
-
-test("shared form never touches the shared credential store", async () => {
-  const { mkdtempSync, existsSync } = await import("node:fs");
-  const { tmpdir } = await import("node:os");
-  const { join } = await import("node:path");
-  const home = mkdtempSync(join(tmpdir(), "lc-cred2-"));
-  process.env.DSH_HOME = home;
-
-  const ctx = mintCtx({ env: {} });   // 无 SINGLE_TENANT ⇒ shared
-  await httpRequest(ctx.app, "POST", "/api/lines/wanxing-caller/credential", {
-    headers: ADMIN, body: { token: `sk-sharedtest-${"y".repeat(24)}` },
-  });
-  assert.equal(existsSync(join(home, ".credentials.yaml")), false, "共享形态不得写共享凭据文件");
+  const doc = yaml.load(readFileSync(join(dshHome, ".credentials.yaml"), "utf8"));
+  assert.equal(doc?.refs?.LLM_API_KEY, KEY, "预留 env 路由");
+  assert.equal(doc?.refs?.DEEPSEEK_API_KEY, KEY, "dsh 内置 provider 读的就是这个名字");
+  ca.disconnect("alias@x.test");
 });

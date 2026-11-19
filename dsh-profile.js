@@ -650,6 +650,17 @@ const CREDENTIAL_REFS = ["LLM_API_KEY"];
 const CIYUAN_PROVIDER_IDS = (process.env.CIYUAN_PROVIDER_IDS || "finddata,finddata-token")
   .split(",").map((s) => s.trim()).filter(Boolean);
 
+// dsh 内置 provider（`deepseek-official`）不经过我们的 llm-providers.json ——
+// dsh-credentials-local 直接读 `DEEPSEEK_API_KEY` 这个 ref（该包 README 的凭据
+// 文件示例就是它）。镜像默认 agent 走的正是这个 provider，所以**绑定的词元 key
+// 必须也写到这个名字上**，否则客户绑了 key、卡面显示已连接，一对话却报
+// `no API key for provider route "deepseek-official"`（2026-11-19 真机实测）。
+//
+// 别名而不是新增机制：它和 LLM_API_KEY 是同一把 key 的两个引用名，两个都写，
+// 哪个 provider 在跑就用哪个。可用 `CIYUAN_EXTRA_KEY_REFS` 追加（逗号分隔）。
+const CIYUAN_EXTRA_KEY_REFS = (process.env.CIYUAN_EXTRA_KEY_REFS || "DEEPSEEK_API_KEY")
+  .split(",").map((s) => s.trim()).filter(Boolean);
+
 // The credential-format invariant a file on disk must satisfy: no block
 // scalars. See the write site for why (line-oriented readers, the 2026-10-12
 // PAT leak). Checked on the RAW text, not the parsed doc — a folded scalar
@@ -721,7 +732,7 @@ export async function ensureCredentialsStore(opts = {}) {
       const userKey = ciyuanAccount.liveToken(opts.cellOwnerEmail);
       if (!userKey && opts.denySeedFallback) {
         // 单租户：没有可用的客户 key 就不该有任何可用的 key —— 移除而不是留种子。
-        const refs = ["LLM_API_KEY", ...CIYUAN_PROVIDER_IDS.map((id) => envRefForProvider(id))];
+        const refs = ["LLM_API_KEY", ...CIYUAN_EXTRA_KEY_REFS, ...CIYUAN_PROVIDER_IDS.map((id) => envRefForProvider(id))];
         for (const ref of refs) {
           if (Object.hasOwn(doc.refs, ref)) {
             delete doc.refs[ref];
@@ -733,16 +744,20 @@ export async function ensureCredentialsStore(opts = {}) {
         // The reserved env route (LLM_API_KEY) is where production actually
         // serves models (the volces route over LLM_BASE_URL), so the override
         // must carry it too — the env seed loop above restores it on unbind.
-        const refs = ["LLM_API_KEY", ...CIYUAN_PROVIDER_IDS.map((id) => envRefForProvider(id))];
+        const refs = ["LLM_API_KEY", ...CIYUAN_EXTRA_KEY_REFS, ...CIYUAN_PROVIDER_IDS.map((id) => envRefForProvider(id))];
         for (const ref of refs) {
-          // 只有 LLM_API_KEY 是「预留 env 路由」，它**可以凭空创建**：没有部署 key 的
-          // 部署（机房版正是这种：LLM 是 cloud_locked 不随包）里，第 677 行的种子循环
-          // 什么都不写，所以 `Object.hasOwn` 恒假 —— 客户的 key 永远进不来。
-          // 真机实测（single-tenant-model-lane 6.1）：粘贴返回 200、卡面说已连接，
-          // 而 `.credentials.yaml` 仍是 `refs: {}`。
-          // provider 的 ref 则仍要求已存在：它们是 llm-providers.json 声明出来的，
+          // 两类 ref 可以凭空创建：
+          //   · LLM_API_KEY —— 预留 env 路由
+          //   · CIYUAN_EXTRA_KEY_REFS（默认 DEEPSEEK_API_KEY）—— dsh 内置 provider
+          //     直接读的名字，不经过我们的 llm-providers.json
+          // 没有部署 key 的部署（机房版：LLM 是 cloud_locked 不随包）里，上面的种子
+          // 循环什么都不写，所以 `Object.hasOwn` 恒假 —— 客户的 key 永远进不来。
+          // 真机实测（single-tenant-model-lane 6.1）：粘贴 200、卡面已连接，
+          // 而 `.credentials.yaml` 仍是 `refs: {}`；修好后仍报
+          // `no API key for provider route "deepseek-official"`，因为名字对不上。
+          // 我们自己在 llm-providers.json 里声明的 provider 仍要求 ref 已存在：
           // 凭空造一个会指向一个不存在的 provider。
-          const creatable = ref === "LLM_API_KEY";
+          const creatable = ref === "LLM_API_KEY" || CIYUAN_EXTRA_KEY_REFS.includes(ref);
           if ((creatable || Object.hasOwn(doc.refs, ref)) && doc.refs[ref] !== userKey) {
             doc.refs[ref] = userKey;
             changed = true;
