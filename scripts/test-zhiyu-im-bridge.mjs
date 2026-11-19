@@ -763,7 +763,7 @@ test("5.z a cursor written from outside is never rolled back by a running tick (
     },
     env: { ZHIYU_IM_BRIDGE_ON: "1", CELL_GATEWAY_SECRET: SECRET, GATEWAY_INTERNAL_URL: "http://gw.local", ZHIYU_IM_BRIDGE_POLL_MS: 999_999 },
     log: { warn: () => {}, info: () => {}, error: () => {} },
-    fetchImpl: async (url, init = {}) => {
+    fetchImpl: async (url, _init = {}) => {
       if (String(url).endsWith("/delivery-failed")) return new Response("{}", { status: 200 });
       // While this tick is in flight, someone rebinds and aligns to 94.
       row.zhiBridgeCursor = 94;
@@ -848,11 +848,11 @@ test("8.x an ACCOUNT-bound bot carries answers out, using the room its inbound o
   const adapter = { sendText: async (_c, chatKey, text) => sends.push({ chatKey, text }) };
   const db = { setBotBridgeCursor: () => true, listBotChats: () => [] };
 
-  let inboundRoom = null;
+  let _inboundRoom = null;  // 保留占位：这组用例暂未用到（lint 放行）
   const bridge = createZhiyuImBridge({
     db,
     env: { ZHIYU_IM_BRIDGE_ON: "1", CELL_GATEWAY_SECRET: SECRET, GATEWAY_INTERNAL_URL: "http://gw.local", ZHIYU_IM_BRIDGE_POLL_MS: 999_999 },
-    fetchImpl: async (url, opts = {}) => {
+    fetchImpl: async (url, _opts = {}) => {
       fetched.push(String(url));
       // Order matters: the events URL also contains "/rooms/", so test the
       // inbound lane FIRST or the mock answers the wrong shape.
