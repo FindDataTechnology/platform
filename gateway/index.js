@@ -61,6 +61,7 @@ import { isBusinessRole } from "../server/roles.js";
 import { registerZhiyuRoutes } from "./zhiyu/index.js";
 import { createServingResolver } from "./serving-resolver.js";
 import { createAccountRoomSeeder } from "./account-room-seeder.js";
+import { installProcessGuards } from "./process-guards.js";
 import { createVoiceRoute } from "./zhiyu/voice-route.js";
 import { registerFleetRoomBridge } from "./fleet-room-bridge.js";
 import { createZhiyuAgentLane } from "./zhiyu/agent-lane.js";
@@ -1717,6 +1718,10 @@ server.on("upgrade", async (req, socket, head) => {
 // smoke test can import this module and read the route registry without
 // binding a port. Unset — the production default (`node gateway/index.js`) —
 // runtime behavior is unchanged.
+// 连接中断不该打死整个 gateway（2026-11-19 一次 ECONNRESET 崩了进程，
+// 所有用户的 cell 一起断）。见 gateway/process-guards.js 的取舍说明。
+installProcessGuards();
+
 if (process.env.GATEWAY_ASSEMBLY_ONLY !== "1") {
   server.listen(PORT, HOST, () => {
     console.log(`[gateway] listening on http://${HOST}:${PORT} (cells under ${DATA_ROOT})`);
