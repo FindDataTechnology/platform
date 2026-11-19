@@ -415,6 +415,46 @@ test("single-tenant form: NO SINGLE_TENANT ⇒ identical to shared (反证判据
   await request(ctx.app, "DELETE", "/api/ciyuan-account", { headers: AS_OWNER });
 });
 
+// ── 粘贴 key 绑定（ciyuan-account-oidc-bind）────────────────────────────────
+
+test("paste: valid sk- key binds and reports source=pasted-key", async () => {
+  const ctx = makeCtx({ CLOUD_MODE: false, cellUserEmail: "", env: { SINGLE_TENANT: "1" } });
+  const KEY = `sk-pasted-${"p".repeat(24)}`;
+  const r = await request(ctx.app, "POST", "/api/ciyuan-account/paste", { headers: AS_OWNER, body: { key: KEY } });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.source, "pasted-key", "卡面要能说出这是粘贴来的");
+  assert.equal(r.body.connected, true);
+  // 与铸出 key 同一套存储：凭证库里的值就是它
+  assert.equal(readRefs().LLM_PROVIDER_KEY_FINDDATA, KEY);
+  await request(ctx.app, "DELETE", "/api/ciyuan-account", { headers: AS_OWNER });
+});
+
+test("paste: bad shape is rejected and the value never echoes", async () => {
+  const ctx = makeCtx({ CLOUD_MODE: false, cellUserEmail: "" });
+  for (const bad of ["short", "pk-not-sk", `sk-${"x".repeat(300)} tail`, ""]) {
+    const { r, lines } = await captureConsole(() =>
+      request(ctx.app, "POST", "/api/ciyuan-account/paste", { headers: AS_OWNER, body: { key: bad } }));
+    assert.equal(r.status, 400, `应拒：${JSON.stringify(bad).slice(0, 20)}`);
+    const echoed = JSON.stringify(r.body) + lines.join("\n");
+    if (bad) assert.equal(echoed.includes(bad), false, "拒绝时不得回显原值");
+  }
+});
+
+test("paste: password in the body is ignored and never stored or logged", async () => {
+  // 判据不是「代码里没写 password」，是「给了也不用、且哪儿都找不到」。
+  const ctx = makeCtx({ CLOUD_MODE: false, cellUserEmail: "", env: { SINGLE_TENANT: "1" } });
+  const SECRET = "should-never-appear-anywhere";
+  const KEY = `sk-paste2-${"q".repeat(24)}`;
+  const { r, lines } = await captureConsole(() =>
+    request(ctx.app, "POST", "/api/ciyuan-account/paste", {
+      headers: AS_OWNER, body: { key: KEY, password: SECRET },
+    }));
+  assert.equal(r.status, 200);
+  assert.equal((JSON.stringify(r.body) + lines.join("\n")).includes(SECRET), false);
+  assert.equal(readRefs().LLM_PROVIDER_KEY_FINDDATA, KEY, "存的只能是 key");
+  await request(ctx.app, "DELETE", "/api/ciyuan-account", { headers: AS_OWNER });
+});
+
 test("ensureCredentialsStore: override only for the owning identity; unbound owner keeps the seed", async () => {
   ca.store({ email: "other@x.test", token: `sk-other-${"o".repeat(20)}`, ciyuanEmail: "o@x.test" });
   await dshProfile.ensureCredentialsStore({ cellOwnerEmail: EMAIL });

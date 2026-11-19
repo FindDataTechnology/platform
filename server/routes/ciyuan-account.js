@@ -12,6 +12,7 @@
 
 import { createHash } from "node:crypto";
 import * as ciyuanAccount from "../../ciyuan-account-credentials.js";
+import * as lineCredentials from "../../line-credentials.js";
 import { fetchCapabilities, offpeakAdvisory } from "../../lib/ciyuan-capabilities.js";
 import { FORM_SHARED, deploymentForm, fallsBackOnStale, modelLaneOwner } from "../../lib/deployment-form.js";
 
@@ -185,6 +186,15 @@ function extractAccessToken(body) {
   return null;
 }
 
+// 粘贴 key 的形状判据：词元密钥是 `sk-` 开头、至少 20 字符。
+// 只判形状、**不打上游验证**：验证会多一次调用，且失败原因（key 无效 vs 网络）
+// 难分辨。有效性由「测试连接」显式触发，那是既有语义。
+function validPastedKeyShape(value) {
+  if (typeof value !== "string") return false;
+  const key = value.trim();
+  return key.startsWith("sk-") && key.length >= 20 && !/\s/.test(key);
+}
+
 // Upstream error text for the user: short, never echoes request material.
 function upstreamReason(body, fallback) {
   const msg = body && typeof body === "object" ? body.message || body.error || body.msg : null;
@@ -340,6 +350,39 @@ export function registerCiyuanAccountRoutes(ctx) {
       outcome = { reachable: false, detail: e?.name === "TimeoutError" ? "timed out" : "network error" };
     }
     res.json({ ...connectionPayload(ctx, email), probe: outcome });
+  });
+
+  // 粘贴 key 绑定（ciyuan-account-oidc-bind，design D2/D2b）。
+  //
+  // 为什么要有这条：客户在词元控制台自建 key 再粘回来，是当前唯一**平台永不
+  // 接触密码**的路径。一键 OIDC 授权做不到——词元的 redirect_uri 写死回它自己的
+  // callback，授权码在它自己的前端就被消费了（实测见该 change 的 design Context）。
+  //
+  // 与铸出 key 的路径**完全同一套**存储与凭证库写法：走 lineCredentials 的
+  // wanxing-caller 引用，正是 status() 里已经认作 `source: "pasted-key"` 的那一条。
+  // 不新造一套存储——两套存储意味着两套断开/失效语义，迟早漂移。
+  app.post("/api/ciyuan-account/paste", async (req, res) => {
+    if (!requireOwner(req, res, ctx)) return;
+    const user = identity(req);
+    const raw = req.body?.key;
+    if (!validPastedKeyShape(raw)) {
+      // 形状不合就说形状，且**不回显**原值：粘贴框里的东西可能只是一次误粘贴
+      return res.status(400).json({
+        error: "key 形状不对：需要词元的 sk- 开头的密钥",
+        expected: "sk-…",
+      });
+    }
+    const stored = lineCredentials.store({
+      email: user?.email ?? null,
+      line: "wanxing-caller",
+      token: raw.trim(),
+      // 手动粘贴没有刷新链：undefined 表示「保持该行已有的刷新链」
+    });
+    if (!stored) return res.status(500).json({ error: "存储失败" });
+    console.log("[ciyuan-account] pasted key stored (value redacted)");
+    await rewriteModelLane(ctx, user?.email ?? null);
+    reapplyMcp(ctx, user);
+    res.json(connectionPayload(ctx, user?.email ?? null));
   });
 
   app.delete("/api/ciyuan-account", async (req, res) => {
