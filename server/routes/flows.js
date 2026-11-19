@@ -13,6 +13,8 @@
 
 import { Router } from "express";
 import * as engine from "../../task-engine.js";
+import { catalogPresetId, rosterPresetId, knownPresetIds } from "../../dsh-profile.js";
+import { targetRunnable } from "../fleet-target-runnable.js";
 import {
   validateFlowDeclaration,
   normalizeFlowDeclaration,
@@ -32,21 +34,73 @@ const ACTOR_OF = (req) => req.user?.email ?? null;
 // inbox lane would be empty on exactly the deployment type most people run.
 const OWNER_OF = (req, ctx) => req.user?.email ?? ctx?.cellUserEmail ?? (ctx?.authEnabled ? null : "owner@local");
 
+// The four existence checkers the flow layer asks about a station's target.
+//
+// persona has TWO legitimate spellings and they live in two different stores —
+// asking only one is how a station ends up "vacant" for every persona a real
+// cell actually runs:
+//
+//   1. a ROSTER preset (standard / code / a user preset). This is what a
+//      session can actually run as, and it is the built-in path.
+//   2. a CATALOG agent-remote chat entry — the fleet `resolveTarget` view,
+//      which is what a fleet post targets.
+//
+// The delegation face learned this the same way (2026-11-15: asking only the
+// dotted form rejected every roster-spelled delegation). So the checker asks
+// both, and a station is resolvable if EITHER answers.
+//
+// a2a / cluster / tool: the catalog / cluster store / tool registry when the
+// hosting server injects them. Absent those the checker returns false, and
+// resolveStationTarget turns that into an honest "unresolved" — never a
+// fallback to whatever runtime happens to be live.
+function existCheckers(ctx = {}) {
+  const onRoster = (ref) => {
+    try {
+      const ids = knownPresetIds();
+      if (ids.has(ref)) return true;
+      const dashed = rosterPresetId(ref);
+      return dashed !== ref && ids.has(dashed);
+    } catch {
+      return false;
+    }
+  };
+  const inCatalog = (ref) => {
+    const resolve = ctx?.fleetTargetResolver;
+    if (typeof resolve !== "function") return false;
+    const runs = (id) => targetRunnable({ title: ref, targetKind: "persona", targetId: id }, resolve).ok;
+    if (runs(ref)) return true;
+    const dashed = catalogPresetId(ref);
+    return dashed !== ref && runs(dashed);
+  };
+  const persona = (ref) => onRoster(ref) || inCatalog(ref);
+  return {
+    persona,
+    // An auditor post is persona-backed (the fleet layer's fifth kind); it must
+    // not read as "unknown kind" — the 2026-11-10 incident where a dozen
+    // scattered `=== "persona"` comparisons each degraded silently.
+    auditor: persona,
+    a2a: (ref) => Boolean(ctx.resolveA2a?.(ref)),
+    cluster: (ref) => Boolean(ctx.resolveCluster?.(ref)),
+    tool: (ref) => Boolean(ctx.resolveTool?.(ref)),
+  };
+}
+
 export function registerFlowRoutes(ctx, deps = {}) {
   const { app } = ctx;
   const router = Router();
   const flowDb = () => ctx.taskFlowDatabase ?? getTaskFlowDatabase();
 
-  // Existence checkers, per target kind. Injected in tests; production defaults
-  // to the live surface. An unknown kind has no checker, and resolveStationTarget
-  // refuses rather than assuming — that is the intended shape.
-  const defaultExists = {
-    persona: (ref) => Boolean(ctx.resolvePersona?.(ref)),
-    a2a: (ref) => Boolean(ctx.resolveA2a?.(ref)),
-    cluster: (ref) => Boolean(ctx.resolveCluster?.(ref)),
-    tool: (ref) => Boolean(ctx.resolveTool?.(ref)),
-  };
-  const exists = deps.exists ?? ctx.flowExists ?? defaultExists;
+  // Existence checkers, per target kind. Production wires these to the SAME
+  // resolvers the delegation and fleet-dispatch faces use; a test injects its
+  // own. There is deliberately NO fallback: a missing checker makes
+  // resolveStationTarget refuse, because "we could not prove it exists" must
+  // never become "run it anyway" (the shape fix-dispatch-to-parked-post fixed).
+  //
+  // persona resolution goes through `targetRunnable` — the ONE "can this post
+  // produce a turn" predicate — rather than a private `=== "persona"` check,
+  // and it tries both the dashed and dotted preset spellings (measured
+  // 2026-11-15: asking only one form rejects every roster-spelled delegation).
+  const exists = deps.exists ?? ctx?.flowExists ?? existCheckers(ctx);
   const judge = deps.judge ?? ctx.flowJudge ?? null;
   const getFlow = deps.getFlow ?? ((id) => flowDb().getFlow(id));
   const stationOf = (flow, stationId) => (flow?.stations ?? []).find((s) => s.stationId === stationId) ?? null;

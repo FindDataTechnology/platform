@@ -323,8 +323,10 @@ registerBoardRoutes(ctx);
 registerTaskRoutes(ctx);
 // Task flow (add-task-flow): flow declarations + the four card verbs + the
 // board read. Its data lives in its own sqlite file beside fleets.db, not in
-// app.db's migration chain (design D6).
-registerFlowRoutes(ctx);
+// app.db's migration chain (design D6). The persona resolver is the fleet
+// dispatch face's own — the live catalog lookup — so a station naming a roster
+// persona resolves here exactly as it does from /api/fleets/:id/dispatch.
+registerFlowRoutes({ ...ctx, fleetTargetResolver: resolveFleetTarget });
 // Desktop fleet console lane (add-desktop-fleet-console): local runner live
 // snapshot + public registry catalog, both proxied behind standard cell auth.
 registerWanxingFleetRoutes(ctx);
