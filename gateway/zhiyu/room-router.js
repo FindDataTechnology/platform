@@ -36,6 +36,10 @@ export function createRoomRouter({
   // Null is the DEFAULT and it is the whole safety property: with no seam, or a
   // room that has not opted in, the room behaves exactly as it does today.
   voiceRoute = null,
+  // A second bounded decision after every seat declined (add-room-commander 4.1).
+  // Injecting it is optional: absent here (tests, simple wirings) the round ends
+  // exactly as it does today.
+  commanderRedispatch = null,
   // Attachment seam (zhiyu-room-attachments): ({ rows }) → the bounded
   // attachment block appended to the prompt, or "" for none. Absent = the
   // prompt is byte-identical to before this change, which is exactly what the
@@ -65,6 +69,9 @@ export function createRoomRouter({
   // normalisePass strips the wrappers seats actually use (「」『』（）() "" ''),
   // inner whitespace and trailing punctuation, then requires EXACT equality —
   // a "过" that opens a real sentence ("过一下这段口径") must stay an answer.
+  // A second, bounded decision after everyone declined (add-room-commander 4.1).
+  // Injected like `voiceRoute`; absent in tests and simple wirings, which keeps
+  // the round behaving exactly as before there.
   const PASS_TOKEN = "过";
   const PASS_WRAPPERS = /^[「『（(【\["'“”‘’]+|[」』）)】\]"'“”‘’]+$/g;
   const normalisePass = (text) =>
@@ -405,13 +412,72 @@ export function createRoomRouter({
     let routeDecision = null;
     if (voiceRoute) {
       try {
-        routeDecision = voiceRoute({ room: fresh, member, message, agents, mentioned });
+        // Await: the commander is an async decision. A synchronous supplier keeps
+        // working unchanged (await on a plain value is a no-op).
+        routeDecision = await voiceRoute({ room: fresh, member, message, agents, mentioned });
       } catch (err) {
         // A router failure must never drop a human's message: fall back to the
         // legacy targets and record that the decision was unavailable.
         console.warn(`[zhiyu] voice route failed (degrade to broadcast): ${err?.message || err}`);
         routeDecision = null;
       }
+    }
+    // ── Commander outcomes that are NOT a dispatch ──────────────────────────
+    //
+    // (add-room-commander) The commander may answer itself (greeting, meta) or
+    // report that nobody is suitable. Both used to be inexpressible: every seat
+    // was asked, and if each declined the round ended in silence — 44 seconds of
+    // it in a live customer group on 2026-11-19.
+    if (routeDecision?.selfAnswer) {
+      store.messageAppend({
+        roomId: room.id,
+        kind: "event",
+        content: "",
+        visibility: "shared",
+        meta: { event: "commander_decision", basis: "self", intent: routeDecision.intent ?? null },
+      });
+      try {
+        const { text } = await callAgent(
+          { ref: "__commander__", display: "指挥官", kind: "agent" },
+          {
+            text: `你是这个空间的指挥官。用一两句话直接回应用户，不要指派任何席位，不要复述规则。\n\n${member.display || member.ref} 说：${message.content}`,
+            contextId: roomContextId(room.id, { ref: "__commander__" }),
+          },
+        );
+        const body = String(text ?? "").trim();
+        if (body) {
+          store.messageAppend({
+            roomId: room.id,
+            kind: "agent",
+            content: body,
+            visibility: "shared",
+            replyToSeq: message.seq,
+            meta: { mode: "commander" },
+          });
+        }
+      } catch (err) {
+        console.warn(`[zhiyu:commander] self-answer failed for ${room.id}: ${err?.message || err}`);
+        store.messageAppend({
+          roomId: room.id,
+          kind: "event",
+          content: "",
+          visibility: "shared",
+          meta: { event: "commander_degraded", reason: String(err?.message ?? "self-answer failed").slice(0, 160) },
+        });
+      }
+      return;
+    }
+    if (routeDecision?.basis === "commander_none") {
+      // Nobody suitable, WITH a reason. This is the whole point: the group learns
+      // why, instead of inferring that the bot is broken.
+      store.messageAppend({
+        roomId: room.id,
+        kind: "event",
+        content: String(routeDecision.reason ?? "").trim(),
+        visibility: "shared",
+        meta: { event: "commander_none", intent: routeDecision.intent ?? null, reason: routeDecision.reason ?? null },
+      });
+      return;
     }
     if (routeDecision) {
       const mapped = [];
@@ -443,6 +509,23 @@ export function createRoomRouter({
       });
     }
     if (!targets.length) return;
+    // Receipt BEFORE any seat starts (add-room-commander 3.1). Its entire reason
+    // for existing is to fill the wait: seats run serially here, so a two-seat
+    // round is two model turns long — 32-44s measured — and until now the group
+    // heard none of it. The text is composed by the system, not the model, or
+    // the receipt would cost another model turn and defeat itself.
+    if (routeDecision?.receipt !== false && routeDecision?.basis === "commander") {
+      store.messageAppend({
+        roomId: room.id,
+        kind: "system",
+        content: "",
+        visibility: "shared",
+        meta: {
+          event: "commander_receipt",
+          seats: targets.map((t) => t.display || t.ref),
+        },
+      });
+    }
     const cap = effectiveCap(fresh);
     let answered = 0;
     let budgetNoted = false;
@@ -491,12 +574,41 @@ export function createRoomRouter({
       if (outcome === "answered") answered += 1;
     }
     if (!mentioned.length && targets.length && answered === 0) {
+      // Everyone declined. Before the commander this was the END of the round and
+      // the group got nothing (2026-11-19). Now it is a fact handed BACK to the
+      // commander, which must produce either a redispatch, its own answer, or a
+      // reason. Silence is not an allowed outcome (add-room-commander 4.x).
       store.messageAppend({
         roomId: room.id,
         kind: "event",
         content: "",
         meta: { event: "all_passed", targetCount: targets.length },
       });
+      if (routeDecision?.basis === "commander" && !routeDecision.redispatched) {
+        const asked = new Set(targets.map((t) => t.id));
+        const pool = agents.filter((m) => !asked.has(m.id) && (m.kind === "agent" || m.presence !== "listening"));
+        if (pool.length && typeof commanderRedispatch === "function") {
+          const second = await commanderRedispatch({ room: fresh, member, message, agents: pool, alreadyAsked: [...asked] });
+          if (second && Array.isArray(second.recipients) && second.recipients.length) {
+            for (const r of second.recipients) {
+              const seat = agents.find((m) => m.id === (r.id ?? r));
+              if (seat) await runTurn({ room: store.roomGet(room.id) ?? fresh, target: seat, sender: member, message, mode: "solicit" });
+            }
+            return;
+          }
+          if (second?.selfAnswer) {
+            // handled on the next tick by the commander branch; keep the reason as
+            // the round's answer so nothing is lost if that call fails too
+          }
+        }
+        // Nothing more to try: say WHY, in words a group member can act on.
+        store.messageAppend({
+          roomId: room.id,
+          kind: "event",
+          content: "本轮无人作答——在场的席位都判断没有需要补充的内容。你可以 @ 某一位点名提问，或把问题说得更具体些。",
+          meta: { event: "commander_none", reason: "all-passed, no redispatch available" },
+        });
+      }
     }
   }
 

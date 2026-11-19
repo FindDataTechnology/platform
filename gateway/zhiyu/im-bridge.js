@@ -19,7 +19,19 @@ const seatRefFor = (chatKey, imUserId) => `im_${sha1(`${chatKey}:${imUserId}`).s
 // seconds of silence in the group and then NOTHING — the room knew ("本轮无人
 // 作答") but the group did not, so the sender could not tell "nobody could help"
 // from "the bot is broken". Silence is not an answer.
-const ECHO_EVENTS = new Set(["room_ended", "budget_exhausted", "needs_you", "all_passed", "pass", "reply_cap_hit"]);
+const ECHO_EVENTS = new Set([
+  "room_ended",
+  "budget_exhausted",
+  "needs_you",
+  "all_passed",
+  "pass",
+  "reply_cap_hit",
+  // Commander lines (add-room-commander): the receipt is the group's proof of
+  // life while seats work, and commander_none is why nobody answered.
+  "commander_receipt",
+  "commander_none",
+  "commander_degraded",
+]);
 
 export function registerZhiyuImBridge(app, { store, humanMessageHook, secret, maxChars = 16_000 }) {
   const actorFor = (req) => {

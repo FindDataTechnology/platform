@@ -204,6 +204,11 @@ export function createZhiyuImBridge({ db, env = process.env, fetchImpl = null, l
     all_passed: "本轮无人作答——在座的席位都判断没有需要补充的内容。你可以 @ 某一位点名提问，或把问题说得更具体些。",
     pass: null, // per-seat passes are noise in a group; the round-level line covers it
     reply_cap_hit: "已达本轮应答上限，其余席位保持静默。",
+    // Commander lines (add-room-commander): the wait gets a receipt, and "nobody
+    // suitable" gets a reason — neither existed before, which is why a live group
+    // once stared at 44 seconds of nothing.
+    commander_receipt: (row) => `已收到，正在处理${row.meta?.seats?.length ? `（${row.meta.seats.join("、")}）` : ""}…`,
+    commander_none: "本轮无人作答——在场的席位都判断没有需要补充的内容。你可以 @ 某一位点名提问，或把问题说得更具体些。",
     room_ended: "本次会话已结束。",
     budget_exhausted: "今日额度已用完。",
     needs_you: "已为你呼叫真人。",
@@ -217,6 +222,7 @@ export function createZhiyuImBridge({ db, env = process.env, fetchImpl = null, l
       const event = String(row.meta?.event ?? "");
       if (row.content?.trim()) return row.content;
       const said = SYSTEM_SAY[event];
+      if (typeof said === "function") return said(row);
       if (said === null) return ""; // deliberately silent
       if (said) return said;
       return ""; // an event we have no sentence for is worse said internally

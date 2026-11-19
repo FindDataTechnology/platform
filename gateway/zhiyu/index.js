@@ -19,6 +19,7 @@ import { EventEmitter } from "node:events";
 import multer from "multer";
 import { createZhiyuStore } from "./store.js";
 import { createRoomRouter } from "./room-router.js";
+import { createCommander } from "./commander.js";
 import { createAttachmentStore, buildAttachmentBlock, isAudio, canExtract } from "./attachments.js";
 import { createVoiceForwarder } from "./voice-forward.js";
 import { chatMemoryBlockFor } from "@finddatatechnology/yongyi-client";
@@ -128,13 +129,54 @@ export function registerZhiyuRoutes(app, {
       ]);
       return block;
     });
+  // ── The room commander (add-room-commander) ────────────────────────────────
+  //
+  // Supplied through the SAME `voiceRoute` seam the router has carried since
+  // add-voice-routing 3.1 — which until now had no supplier, so every room
+  // broadcast ("each may reply or pass") and a round where everyone declined
+  // produced nothing (2026-11-19: 44s of dead air in a customer group).
+  //
+  // Off by default: without the switch, `voiceRoute` stays exactly as injected
+  // and the router behaves byte-for-byte as before.
+  const commanderOn = () => ["1", "true", "yes"].includes(String(env.ZHIYU_ROOM_COMMANDER || "").toLowerCase());
+  const commander = createCommander({
+    enabled: commanderOn,
+    log: console,
+    callCommander: async (prompt) => {
+      // The commander borrows the room's own agent lane — no new model
+      // configuration, no second billing key.
+      const { text } = await (callAgent ?? missingLane)(
+        { ref: "__commander__", display: "指挥官", kind: "agent" },
+        { text: prompt, contextId: `room:commander` },
+      );
+      return text;
+    },
+  });
+  const wiredVoiceRoute = async (ctx) => {
+    if (!commanderOn()) return typeof voiceRoute === "function" ? voiceRoute(ctx) : null;
+    const decided = await commander(ctx);
+    if (decided) return decided;
+    // Commander failed → today's behaviour, with the degradation recorded so an
+    // operator can tell "no commander" from "commander said nobody".
+    try {
+      store.messageAppend({
+        roomId: ctx.room.id,
+        kind: "event",
+        content: "",
+        visibility: "shared",
+        meta: { event: "commander_degraded", reason: "decision unavailable" },
+      });
+    } catch { /* a trace row must never break the round */ }
+    return typeof voiceRoute === "function" ? voiceRoute(ctx) : null;
+  };
+
   const router = createRoomRouter({
     store,
     effectiveCap,
     callAgent: callAgent ?? missingLane,
     settleTurn,
     memoryBlock: wiredMemoryBlock,
-    voiceRoute,
+    voiceRoute: wiredVoiceRoute,
     onBudgetWarning: (room, dayTurns, budget) =>
       notifyUser("budget_warning", {
         to: room.ownerEmail,
