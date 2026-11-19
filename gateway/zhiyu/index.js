@@ -2321,7 +2321,7 @@ export function registerZhiyuRoutes(app, {
     secret: guestSecret || secret,
     // A team account opens a room on demand; that room must arrive with the
     // team's seats in it or it is an address nobody answers at.
-    seeder: accountRoomSeeder?.current ?? null,
+    seeder: accountRoomSeeder,
   });
 
   // ── Capture ingest (add-speaker-attribution D9's transport) ───────────────

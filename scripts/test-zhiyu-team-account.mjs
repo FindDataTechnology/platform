@@ -358,3 +358,28 @@ test("5.3 seating is idempotent: a returning visitor does not re-seat the team",
   assert.equal(calls, 1, "serving resolved exactly once across both visits");
   close();
 });
+
+test("5.4 the seeder is resolved at CALL time, not at registration time", async () => {
+  // Production bug (2026-11-19, caught by end-to-end Slack): the IM bridge
+  // captured `seederHolder.current` while it was still null (the seeder needs
+  // the store, which only exists after registerZhiyuRoutes returns), so
+  // `seeder` was permanently null and account rooms opened empty — the exact
+  // silence the seeder exists to prevent. Tests passed because the harness
+  // filled the holder BEFORE boot() assembled the routes.
+  //
+  // The fix: hand over the HOLDER, resolve `.current` at call time.
+  const serving = { fleet: { id: "f1", name: "客服团" }, serving: [{ ref: "pk1:advisor", title: "产品顾问", onBehalfOf: "owner@x" }], cockpitOnly: [] };
+  const holder = { current: null }; // empty at registration, filled after
+  const { base, cli, zhiyu, close } = await boot({
+    fleets: roster("f1", "客服团"),
+    moduleOpts: { servingResolver: { resolve: async () => serving }, accountRoomSeeder: holder },
+  });
+  // boot() filled it — but the important part is that the ROUTES saw the fill.
+  const { token } = await seedAccount(cli);
+  const j = await (await fetch(`${base}/zhiyu/widget/${token}/visit`, {
+    method: "POST", headers: { "content-type": "application/json", referer: "https://shop.example.com/" }, body: "{}",
+  })).json();
+  const agents = zhiyu.store.membersOf(j.roomId).filter((m) => m.kind === "agent");
+  assert.equal(agents.length, 1, "a seeder filled after registration still seats seats");
+  close();
+});

@@ -239,7 +239,7 @@ export function registerZhiyuImBridge(app, { store, humanMessageHook, secret, se
     // turn router sees them as present. Awaited deliberately: a message that
     // arrives before its seats would be routed to nobody and answered by
     // nobody — the exact silence this is here to prevent.
-    await seeder?.seat(account, room);
+    await seeder?.current?.seat(account, room);
     const ref = seatRefFor(chatKey, imUserId);
     const member = store.memberEnsure({
       roomId: room.id,
