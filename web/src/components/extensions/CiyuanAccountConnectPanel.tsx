@@ -145,7 +145,19 @@ export function CiyuanAccountConnectPanel({ compact = false, className = "" }: C
               {conn.ciyuanEmailMasked ? ` · ${conn.ciyuanEmailMasked}` : ""}
             </div>
           )}
-          {conn.source === "pasted-key" && <div>{t("settings.ciyuanAccount.pastedSource", "来源：手动粘贴的调用键")}</div>}
+          {/* 来源必须可辨：三种来源是对客户的**不同承诺**，不能合并成一句「已绑定」。
+              粘贴 = 我们从未见过你的密码；代铸 = 密码已立即丢弃。
+              这两句话的分量不同，客户有权知道自己属于哪一种。 */}
+          {conn.source === "pasted-key" && (
+            <div data-testid="ciyuan-account-source" data-source="pasted-key">
+              {t("settings.ciyuanAccount.pastedSource", "来源：你自建的调用键（我们在整个过程中没有接触过你的密码）")}
+            </div>
+          )}
+          {conn.source === "account" && (
+            <div data-testid="ciyuan-account-source" data-source="account">
+              {t("settings.ciyuanAccount.mintedSource", "来源：由平台代为创建（密码在绑定后立即丢弃，未落库、未记日志）")}
+            </div>
+          )}
           <div data-testid="ciyuan-account-lane-note" data-lane-form={conn.modelLaneForm ?? "shared"}>
             {/* 三态，不是二态：cell 与 single-tenant 都能让模型走自己的额度，差别在
                 断了之后 —— cell 回落部署 key，single-tenant 没有可回落的（那正是它

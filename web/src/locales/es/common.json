@@ -1398,6 +1398,10 @@
       "notConnected": "Sin conectar",
       "keyLine": "Clave",
       "pastedSource": "Origen: clave pegada manualmente",
+
+      "pastedSource": "Origen: tu propia clave (nunca vimos tu contraseña en ningún momento)",
+
+      "mintedSource": "Origen: creada por la plataforma por ti (la contraseña se descartó justo después de vincular; nunca se guardó ni se registró)",
       "laneCell": "El carril de modelos se factura a tu cuota de 词元; al desconectar vuelve a la clave del despliegue.",
       "laneShared": "Este despliegue es de proceso único: la cuenta solo sirve a las herramientas de operación; el carril de modelos mantiene la clave del despliegue.",
       "laneSingleTenant": "Este despliegue es una instancia dedicada de un solo inquilino: el carril de modelos factura a tu propia cuota de 词元. No hay clave de plataforma a la que recurrir: si 词元 no está disponible, el chat no está disponible y lo indica.",

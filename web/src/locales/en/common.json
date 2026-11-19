@@ -1411,6 +1411,10 @@
       "notConnected": "Not connected",
       "keyLine": "Key",
       "pastedSource": "Source: a pasted key",
+
+      "pastedSource": "Source: your own key (we never saw your password at any point)",
+
+      "mintedSource": "Source: created for you by the platform (the password was discarded right after binding — never stored, never logged)",
       "laneCell": "The model lane bills your own 词元 quota; disconnecting falls back to the deployment key.",
       "laneShared": "This deployment runs single-process: the account only serves the operations tools; the model lane keeps the deployment key.",
       "laneSingleTenant": "This deployment is a dedicated single-tenant instance: the model lane bills your own 词元 quota. There is no platform key to fall back to — if 词元 is unreachable, chat is unavailable and says so.",

@@ -9,6 +9,13 @@
 // user's own account (hosted cells only; see dsh-profile ensureCredentialsStore).
 // test: probes 词元 with the stored key (200 heals / 401 flips stale).
 // disconnect: drops the local key (the 词元-side key stays; the card says so).
+//
+// ⚠️ 为什么这里没有「一键 OIDC 授权」：词元的 OIDC 把 redirect_uri **写死**回它
+// 自己的 callback（/api/v1/auth/oauth/oidc/callback），授权码在它自己的前端
+// （OidcCallbackView）里就被 pending/exchange 消费掉了，平台拿不到。
+// 要改这一点需要词元侧开放第三方可兑换流或允许自定义 redirect_uri。
+// 实测证据（含 302 URL 原文）见 openspec/changes/ciyuan-account-oidc-bind 的 design。
+// 客户想「不给密码」时走设置页的「已有调用键？直接粘贴」——那条路平台全程不接触密码。
 
 import { createHash } from "node:crypto";
 import * as ciyuanAccount from "../../ciyuan-account-credentials.js";
