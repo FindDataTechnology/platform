@@ -14,9 +14,8 @@
     "Templates use {{name}} placeholders; a value of null means 'stay silent'."
   ],
   "version": 1,
-
   "echo": {
-    "$comment": "Room events a group may see. Anything not listed is internal-only.",
+    "$comment": "Room events a group may see. Anything not listed is internal-only. `commander_receipt` is deliberately ABSENT: a WeCom response_code is single-use (one inbound = one send), so a group gets exactly one message per inbound. The receipt would spend it and the real answer would fail with 60140 'invalid response code' (2026-11-19). The in-app room still shows the receipt — it streams over SSE and has no such limit. Re-add it here only for channels that can send more than one message per inbound (e.g. a group webhook).",
     "events": [
       "room_ended",
       "budget_exhausted",
@@ -24,12 +23,10 @@
       "all_passed",
       "pass",
       "reply_cap_hit",
-      "commander_receipt",
       "commander_none",
       "commander_degraded"
     ]
   },
-
   "copy": {
     "$comment": [
       "What the GROUP reads for an event row that has no content of its own.",
@@ -54,7 +51,6 @@
     "seatsSeparator": "、",
     "seatsWrapper": "（{{seats}}）"
   },
-
   "dispatch": {
     "$comment": [
       "How an outbound recipient is routed to an API. Pure data: adding a",
@@ -70,7 +66,6 @@
       "memberField": "touser"
     }
   },
-
   "timeouts": {
     "$comment": "Milliseconds. Overridable per deployment without an image.",
     "commanderDecisionMs": 45000,
