@@ -3987,6 +3987,26 @@
       "revoked": "已吊销",
       "revokedNote": "号已吊销，它名下的所有门同时失效。",
       "live": "在用"
+    },
+    "meeting": {
+      "titleLabel": "会议标题",
+      "titlePlaceholder": "给这场会起个名字",
+      "open": "开始会议",
+      "running": "{{by}} 正在会议中",
+      "joined": "你已在会议中",
+      "recordMine": "录制我的声音",
+      "join": "加入会议",
+      "end": "结束会议",
+      "ended": "会议已结束",
+      "participants": "参会 {{count}} 人",
+      "delivered": "已转写 {{count}} 条",
+      "awaiting": "待确认 {{count}} 条",
+      "orderArrival": "按到场顺序",
+      "streamFinished": "已结束采集",
+      "streamAbandoned": "采集中断",
+      "streamJoined": "正在采集",
+      "boundMine": "已绑定你的录音通道",
+      "bindFailed": "录音通道绑定失败，可重试"
     }
   },
   "plugins": {

@@ -3987,6 +3987,26 @@
       "revoked": "Revocada",
       "revokedNote": "Cuenta revocada; todas sus puertas quedan inactivas.",
       "live": "Activa"
+    },
+    "meeting": {
+      "titleLabel": "Título de la reunión",
+      "titlePlaceholder": "Ponle nombre a esta reunión",
+      "open": "Iniciar una reunión",
+      "running": "{{by}} está en una reunión",
+      "joined": "Estás en esta reunión",
+      "recordMine": "Grabar mi voz",
+      "join": "Unirse",
+      "end": "Finalizar la reunión",
+      "ended": "Reunión finalizada",
+      "participants": "{{count}} participantes",
+      "delivered": "{{count}} transcritos",
+      "awaiting": "{{count}} pendientes de confirmar",
+      "orderArrival": "Por orden de llegada",
+      "streamFinished": "Captura finalizada",
+      "streamAbandoned": "Captura interrumpida",
+      "streamJoined": "Capturando",
+      "boundMine": "Tu canal de grabación está vinculado",
+      "bindFailed": "No se pudo vincular tu canal de grabación — puedes reintentar"
     }
   },
   "plugins": {

@@ -136,21 +136,3 @@ studio.post.title  # agent studio（在途车道 AgentStudioPage/AcceptanceEdito
 studio.post.titleRequired  # agent studio（在途车道 AgentStudioPage/AcceptanceEditor/PostDrawer） · components/studio/PostDrawer.tsx · 2026-11-18 存量
 studio.post.tzPlaceholder  # agent studio（在途车道 AgentStudioPage/AcceptanceEditor/PostDrawer） · components/studio/PostDrawer.tsx · 2026-11-18 存量
 studio.post.untitled  # agent studio（在途车道 AgentStudioPage/AcceptanceEditor/PostDrawer） · pages/AgentStudioPage.tsx · 2026-11-18 存量
-zhiyu.meeting.awaiting  # 智语会议采集（在途车道 MeetingPanel/CaptureSession —— 与本源同线，但属另一 change） · components/zhiyu/MeetingPanel.tsx · 2026-11-18 存量
-zhiyu.meeting.bindFailed  # 智语会议采集（在途车道 MeetingPanel/CaptureSession —— 与本源同线，但属另一 change） · components/voice/CaptureSession.tsx · 2026-11-18 存量
-zhiyu.meeting.boundMine  # 智语会议采集（在途车道 MeetingPanel/CaptureSession —— 与本源同线，但属另一 change） · components/voice/CaptureSession.tsx · 2026-11-18 存量
-zhiyu.meeting.delivered  # 智语会议采集（在途车道 MeetingPanel/CaptureSession —— 与本源同线，但属另一 change） · components/zhiyu/MeetingPanel.tsx · 2026-11-18 存量
-zhiyu.meeting.end  # 智语会议采集（在途车道 MeetingPanel/CaptureSession —— 与本源同线，但属另一 change） · components/zhiyu/MeetingPanel.tsx · 2026-11-18 存量
-zhiyu.meeting.ended  # 智语会议采集（在途车道 MeetingPanel/CaptureSession —— 与本源同线，但属另一 change） · components/zhiyu/MeetingPanel.tsx · 2026-11-18 存量
-zhiyu.meeting.join  # 智语会议采集（在途车道 MeetingPanel/CaptureSession —— 与本源同线，但属另一 change） · components/zhiyu/MeetingPanel.tsx · 2026-11-18 存量
-zhiyu.meeting.joined  # 智语会议采集（在途车道 MeetingPanel/CaptureSession —— 与本源同线，但属另一 change） · components/zhiyu/MeetingPanel.tsx · 2026-11-18 存量
-zhiyu.meeting.open  # 智语会议采集（在途车道 MeetingPanel/CaptureSession —— 与本源同线，但属另一 change） · components/zhiyu/MeetingPanel.tsx · 2026-11-18 存量
-zhiyu.meeting.orderArrival  # 智语会议采集（在途车道 MeetingPanel/CaptureSession —— 与本源同线，但属另一 change） · components/zhiyu/MeetingPanel.tsx · 2026-11-18 存量
-zhiyu.meeting.participants  # 智语会议采集（在途车道 MeetingPanel/CaptureSession —— 与本源同线，但属另一 change） · components/zhiyu/MeetingPanel.tsx · 2026-11-18 存量
-zhiyu.meeting.recordMine  # 智语会议采集（在途车道 MeetingPanel/CaptureSession —— 与本源同线，但属另一 change） · components/zhiyu/MeetingPanel.tsx · 2026-11-18 存量
-zhiyu.meeting.running  # 智语会议采集（在途车道 MeetingPanel/CaptureSession —— 与本源同线，但属另一 change） · components/zhiyu/MeetingPanel.tsx · 2026-11-18 存量
-zhiyu.meeting.streamAbandoned  # 智语会议采集（在途车道 MeetingPanel/CaptureSession —— 与本源同线，但属另一 change） · components/zhiyu/MeetingPanel.tsx · 2026-11-18 存量
-zhiyu.meeting.streamFinished  # 智语会议采集（在途车道 MeetingPanel/CaptureSession —— 与本源同线，但属另一 change） · components/zhiyu/MeetingPanel.tsx · 2026-11-18 存量
-zhiyu.meeting.streamJoined  # 智语会议采集（在途车道 MeetingPanel/CaptureSession —— 与本源同线，但属另一 change） · components/zhiyu/MeetingPanel.tsx · 2026-11-18 存量
-zhiyu.meeting.titleLabel  # 智语会议采集（在途车道 MeetingPanel/CaptureSession —— 与本源同线，但属另一 change） · components/zhiyu/MeetingPanel.tsx · 2026-11-18 存量
-zhiyu.meeting.titlePlaceholder  # 智语会议采集（在途车道 MeetingPanel/CaptureSession —— 与本源同线，但属另一 change） · components/zhiyu/MeetingPanel.tsx · 2026-11-18 存量

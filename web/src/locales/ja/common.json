@@ -3987,6 +3987,26 @@
       "revoked": "取消済み",
       "revokedNote": "アカウントを取り消しました。配下の入口はすべて無効です。",
       "live": "有効"
+    },
+    "meeting": {
+      "titleLabel": "会議タイトル",
+      "titlePlaceholder": "この会議に名前を付ける",
+      "open": "会議を開始",
+      "running": "{{by}} は会議中です",
+      "joined": "あなたはこの会議に参加しています",
+      "recordMine": "自分の音声を録音",
+      "join": "会議に参加",
+      "end": "会議を終了",
+      "ended": "会議は終了しました",
+      "participants": "参加者 {{count}} 人",
+      "delivered": "{{count}} 件を文字起こし済み",
+      "awaiting": "{{count}} 件が確認待ち",
+      "orderArrival": "到着順",
+      "streamFinished": "収集を終了しました",
+      "streamAbandoned": "収集が中断されました",
+      "streamJoined": "収集中",
+      "boundMine": "録音経路を紐付けました",
+      "bindFailed": "録音経路の紐付けに失敗しました（再試行できます）"
     }
   },
   "plugins": {

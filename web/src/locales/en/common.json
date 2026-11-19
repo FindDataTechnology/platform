@@ -3987,6 +3987,26 @@
       "revoked": "Revoked",
       "revokedNote": "Account revoked; every door it minted is now dead.",
       "live": "Live"
+    },
+    "meeting": {
+      "titleLabel": "Meeting title",
+      "titlePlaceholder": "Name this meeting",
+      "open": "Start a meeting",
+      "running": "{{by}} is in a meeting",
+      "joined": "You are in this meeting",
+      "recordMine": "Record my voice",
+      "join": "Join meeting",
+      "end": "End meeting",
+      "ended": "Meeting ended",
+      "participants": "{{count}} participants",
+      "delivered": "{{count}} transcribed",
+      "awaiting": "{{count}} awaiting confirmation",
+      "orderArrival": "In arrival order",
+      "streamFinished": "Capture finished",
+      "streamAbandoned": "Capture interrupted",
+      "streamJoined": "Capturing",
+      "boundMine": "Your recording lane is bound",
+      "bindFailed": "Could not bind your recording lane — you can retry"
     }
   },
   "plugins": {
