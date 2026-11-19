@@ -20,6 +20,7 @@
 // An unknown item type says so; it never borrows a generic sentence.
 
 import * as dbModule from "../db.js";
+import * as engine from "../task-engine.js";
 import { getFleetDatabase } from "./routes/fleets-db.js";
 import { listPendingForOwner } from "./input-requests.js";
 import { skillEvolutionStore } from "./skill-evolution.js";
@@ -36,6 +37,7 @@ export const LANE_IDS = Object.freeze([
   "skill-candidate",
   "persona-candidate",
   "team-approval",
+  "flow-acceptance",
 ]);
 
 const BUCKETS = Object.freeze({ WAITING: "waiting", INFLIGHT: "inflight", CONTEXT: "context" });
@@ -414,6 +416,7 @@ export function laneTable(user) {
     "skill-candidate": () => readSkillCandidates(),
     "persona-candidate": () => readPersonaCandidates(),
     "team-approval": () => readTeamApprovals(user),
+    "flow-acceptance": () => readFlowAcceptance(user),
   };
 }
 
@@ -424,7 +427,71 @@ const LANE_LABELS = {
   "skill-candidate": "技能候选",
   "persona-candidate": "人格修订",
   "team-approval": "团队调用授权",
+  "flow-acceptance": "待签收",
 };
+
+// ── Flow acceptance lane (add-task-flow task 7.1) ───────────────────────────
+//
+// Cards whose execution ended without a ruling. Read-only, like every lane: the
+// action points at the flow route's own accept endpoint, so this file adds no
+// second write path into signing off.
+//
+// The consequence sentence is derived from the SAME fields the accept endpoint
+// reads (`flow.acceptance`), so the copy cannot promise a check the callback
+// does not run — the owner-inbox spec's rule, applied here.
+function readFlowAcceptance(user) {
+  const email = user?.email ?? null;
+  const out = [];
+  for (const task of engine.listTasks()) {
+    const flow = task.flow;
+    if (!flow || !flow.flowId) continue;
+    // Owner-scoped: a card with no owner belongs to nobody and must not leak
+    // into whoever happens to open the inbox.
+    if ((flow.owner ?? null) !== email) continue;
+    if (flow.verdict?.outcome === "pass") continue;
+    // Only cards that actually ran: a backlog card is not waiting on a
+    // signature, it is waiting on a dispatch, and that is the board's business.
+    const settled = task.state === "done";
+    if (!settled) continue;
+
+    const criteria = Array.isArray(flow.acceptance) ? flow.acceptance : [];
+    const judged = criteria.filter((c) => c.kind === "llm-judged").length;
+    const machine = criteria.length - judged;
+    const consequence =
+      criteria.length === 0
+        ? "签收后：卡片进入已完成。该站点未声明验收判据，本次签收以你的名义记录，可被审计。"
+        : `签收后：按 ${machine} 条机器判据${judged ? ` + ${judged} 条判据型断言` : ""}求值，全部通过进入已完成。`;
+
+    out.push({
+      laneId: "flow-acceptance",
+      itemRef: task.id,
+      subjectKind: "flow-card",
+      originLabel: flow.flowId,
+      originRefs: { flowId: flow.flowId, stationId: flow.stationId ?? null },
+      title: task.sessionTitle || task.prompt?.slice(0, 80) || task.id,
+      severity: criteria.length === 0 ? "normal" : "high",
+      itemType: "flow-acceptance",
+      state: task.state,
+      bucket: BUCKETS.WAITING,
+      submittedAt: task.lastRun ?? null,
+      consequence,
+      // Evidence rides verbatim from the lane's own record — never recomputed
+      // here (owner-inbox spec: 读面 MUST NOT 重新计算).
+      evidence: { acceptance: criteria, stakedAt: flow.stakedAt ?? null },
+      actions: [
+        {
+          op: "accept",
+          label: "签收",
+          endpoint: `/api/flows/cards/${encodeURIComponent(task.id)}/accept`,
+          method: "POST",
+          bodyShape: {},
+          safe: false,
+        },
+      ],
+    });
+  }
+  return out;
+}
 
 /**
  * Build the inbox payload for one user.

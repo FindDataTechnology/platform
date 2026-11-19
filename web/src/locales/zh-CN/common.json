@@ -4992,5 +4992,42 @@
       "ok": "{{ref}} ✓ 已处置",
       "failed": "{{ref}} ✗ {{error}}"
     }
-  }
+  },
+  "flows": {
+      "title": "任务流转",
+      "columns": {
+        "backlog": "待安排",
+        "ready": "就绪",
+        "running": "执行中",
+        "review": "待签收",
+        "done": "已完成"
+      },
+      "bypass": {
+        "failed": "失败（可重跑）",
+        "not_executed": "未执行（带原因）"
+      },
+      "queue": {
+        "label": "队列深度",
+        "unknown": "未知"
+      },
+      "actions": {
+        "dispatch": "派单",
+        "accept": "签收",
+        "return": "退卡"
+      },
+      "empty": {
+        "title": "还没有卡片",
+        "hint": "新建一张卡片安排工作；派单之前它不会启动。"
+      },
+      "error": {
+        "read": "流转面读取失败",
+        "cancelNoReason": "已取消：没有理由不能越过判据",
+        "cancelNoReturn": "已取消：退卡必须写明理由",
+        "overrridePrompt": "签收理由（人工越过会以你的名义留痕）：",
+        "returnPrompt": "退卡理由：",
+        "blocked": "被以下卡片挡住："
+      },
+      "blockedBy": "被 {names} 挡住",
+      "noReason": "未执行（未记录原因）"
+    }
 }

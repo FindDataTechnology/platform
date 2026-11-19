@@ -56,6 +56,7 @@ const TraceDetailPage = lazy(() =>
 );
 const SharePage = lazy(() => import("@/pages/SharePage").then((m) => ({ default: m.SharePage })));
 const TasksPage = lazy(() => import("@/pages/TasksPage").then((m) => ({ default: m.TasksPage })));
+const FlowBoardPage = lazy(() => import("@/pages/FlowBoardPage").then((m) => ({ default: m.FlowBoardPage })));
 const FleetPage = lazy(() => import("@/pages/FleetPage").then((m) => ({ default: m.FleetPage })));
 const FleetsPage = lazy(() => import("@/pages/FleetsPage").then((m) => ({ default: m.FleetsPage })));
 const FleetConsolePage = lazy(() =>
@@ -447,6 +448,10 @@ export default function App() {
             <Route path="/trace" element={<Navigate to={settingsPath("diagnostics")} replace />} />
             <Route path="/trace/:turnId" element={<TraceDetailPage />} />
             <Route path="/tasks" element={<TasksPage send={send} />} />
+            {/* Task flow (add-task-flow): the arrange-and-sign-off board. A
+                SEPARATE surface from /tasks on purpose — /tasks manages
+                schedules, this decides what counts as done. */}
+            <Route path="/flows" element={<FlowBoardPage />} />
             {/* Desktop Wanxing fleet console (add-desktop-fleet-console): the
                 seat's live snapshot + the public catalog, read-only via the
                 cell's proxy lane. */}

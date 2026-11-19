@@ -356,6 +356,11 @@ function saveTasks() {
       // The engine never interprets it — list filtering is the read surface's
       // job, exactly like sourceTag.
       projectId: t.projectId ?? null,
+      // Flow attribution (add-task-flow): same passthrough discipline as
+      // projectId. `{ flowId, stationId, sortKey, verdict? }` — the flow layer
+      // is the only writer and the only interpreter; the engine persists and
+      // re-emits it verbatim, and MUST NOT use it in scheduling decisions.
+      flow: t.flow ?? null,
       aggregated: t.aggregated ?? false,
       paused: t.paused,
       // Pause SOURCE (fix-fleet-operator-pause-durability): "operator" vs
@@ -567,6 +572,23 @@ function getRecord(id) {
   return tasks.get(id) ?? null;
 }
 
+// The ONE controlled write of the flow-attribution field (add-task-flow).
+//
+// The field is passthrough (see saveTasks/clientShape), but "passthrough" is
+// not "anyone edits the raw record": every other field in this file changes
+// through a named seam (pauseJob, markExecutionCarrier, …) so that persistence
+// and the status broadcast cannot be forgotten. Reassigning flow is the same
+// shape — a card moving stations must reach disk and must reach the client, or
+// it silently snaps back on the next boot.
+//
+// `flow == null` clears the attribution (card returned to no flow).
+function setTaskFlow(id, flow) {
+  const t = tasks.get(id);
+  if (!t) return null;
+  t.flow = flow ?? null;
+  return t;
+}
+
 // 打断补记的幂等标记（fix-interrupted-turn-event-on-restart 1.2）：server 侧 sweep
 // 写完回合事件后调用；返回是否命中（不存在的 id 返回 false，调用方据此忽略）。
 // 落盘由调用方批量做（saveTasks 一次写全量），这里只改内存，避免 N 记录 N 次写盘。
@@ -607,7 +629,7 @@ function insertTask(record) {
 // immediately enqueue — no schedule is attached, so no schedule-side
 // lifecycle ever applies. `origin` tags the creating front-end (e.g.
 // { mc: <consoleTaskId> }) and persists with the record.
-function createManualTask({ prompt, persona, agent, tool, sessionTitle, initiator, initiatorPreset, initiatorGroup, origin, executionPolicy = null, carrier = null, packId = null, humanPriority = false }) {
+function createManualTask({ prompt, persona, agent, tool, sessionTitle, initiator, initiatorPreset, initiatorGroup, origin, executionPolicy = null, carrier = null, packId = null, humanPriority = false, flow = null }) {
   if (!prompt || typeof prompt !== "string") throw new Error("prompt is required");
   const id = `task_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   // Exactly one target flavor: a cell persona, a market a2a agent, or a tool
@@ -655,6 +677,9 @@ function createManualTask({ prompt, persona, agent, tool, sessionTitle, initiato
     // Creating front-end tag (the MC bridge's idempotency key); persisted,
     // never exposed on the wire.
     origin: origin ?? null,
+    // Flow attribution (add-task-flow) — passthrough; the flow layer owns the
+    // shape and is the only interpreter.
+    flow: flow ?? null,
     // Human-priority wake (add-turn-mandate-lane): the worker pool's extra
     // slot serves these; absent (false) is every pre-existing lane.
     humanPriority: humanPriority === true,
@@ -705,6 +730,8 @@ function clientShape(t) {
     // Project attribution (add-web-project-container) — passthrough; NULL =
     // the 默认项目 bucket. Read surfaces filter on it; the engine does not.
     projectId: t.projectId ?? null,
+    // Flow attribution (add-task-flow) — passthrough, never interpreted here.
+    flow: t.flow ?? null,
     paused: t.paused,
     // Pause source rides the client shape too (fix-fleet-operator-pause-durability):
     // the fleet reconcile reads jobs through this projection, so without it the
@@ -2562,6 +2589,9 @@ export {
   saveTasks,
   whenTasksPersisted,
   getRecord,
+  // Flow attribution write seam (add-task-flow): the only way a caller changes
+  // the passthrough field, so persistence + broadcast are never skipped.
+  setTaskFlow,
   markInterruptionRecorded,
   allRecords,
   insertTask,

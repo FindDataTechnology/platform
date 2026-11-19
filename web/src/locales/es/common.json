@@ -4992,5 +4992,42 @@
       "ok": "{{ref}} ✓ hecho",
       "failed": "{{ref}} ✗ {{error}}"
     }
-  }
+  },
+  "flows": {
+      "title": "Flujo de tareas",
+      "columns": {
+        "backlog": "Pendiente",
+        "ready": "Listo",
+        "running": "En ejecución",
+        "review": "Por aceptar",
+        "done": "Hecho"
+      },
+      "bypass": {
+        "failed": "Fallido (reintentable)",
+        "not_executed": "No ejecutado (con motivo)"
+      },
+      "queue": {
+        "label": "Profundidad de cola",
+        "unknown": "desconocida"
+      },
+      "actions": {
+        "dispatch": "Enviar",
+        "accept": "Aceptar",
+        "return": "Devolver"
+      },
+      "empty": {
+        "title": "Aún no hay tarjetas",
+        "hint": "Crea una tarjeta para organizar el trabajo; no empieza hasta enviarla."
+      },
+      "error": {
+        "read": "No se pudo leer el tablero",
+        "cancelNoReason": "Cancelado: se requiere un motivo para omitir los criterios",
+        "cancelNoReturn": "Cancelado: devolver una tarjeta requiere un motivo",
+        "overrridePrompt": "Nota de aceptación (la omisión se registra a tu nombre):",
+        "returnPrompt": "Motivo de la devolución:",
+        "blocked": "Bloqueada por:"
+      },
+      "blockedBy": "Bloqueada por {names}",
+      "noReason": "No ejecutado (sin motivo registrado)"
+    }
 }

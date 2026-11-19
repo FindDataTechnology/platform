@@ -4992,5 +4992,42 @@
       "ok": "{{ref}} ✓ 完了",
       "failed": "{{ref}} ✗ {{error}}"
     }
-  }
+  },
+  "flows": {
+      "title": "タスクフロー",
+      "columns": {
+        "backlog": "未着手",
+        "ready": "準備完了",
+        "running": "実行中",
+        "review": "承認待ち",
+        "done": "完了"
+      },
+      "bypass": {
+        "failed": "失敗（再実行可）",
+        "not_executed": "未実行（理由あり）"
+      },
+      "queue": {
+        "label": "キューの深さ",
+        "unknown": "不明"
+      },
+      "actions": {
+        "dispatch": "割り当て",
+        "accept": "承認",
+        "return": "差し戻し"
+      },
+      "empty": {
+        "title": "カードはまだありません",
+        "hint": "カードを作成して作業を配置します。割り当てるまで実行されません。"
+      },
+      "error": {
+        "read": "ボードを読み込めませんでした",
+        "cancelNoReason": "キャンセル：基準を飛ばすには理由が必要です",
+        "cancelNoReturn": "キャンセル：差し戻しには理由が必要です",
+        "overrridePrompt": "承認メモ（上書きはあなたの名前で記録されます）：",
+        "returnPrompt": "差し戻しの理由：",
+        "blocked": "次のカードにブロックされています："
+      },
+      "blockedBy": "{names} にブロックされています",
+      "noReason": "未実行（理由の記録なし）"
+    }
 }

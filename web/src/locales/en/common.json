@@ -4992,5 +4992,42 @@
       "ok": "{{ref}} ✓ done",
       "failed": "{{ref}} ✗ {{error}}"
     }
-  }
+  },
+  "flows": {
+      "title": "Task Flow",
+      "columns": {
+        "backlog": "Backlog",
+        "ready": "Ready",
+        "running": "Running",
+        "review": "Review",
+        "done": "Done"
+      },
+      "bypass": {
+        "failed": "Failed (retryable)",
+        "not_executed": "Not executed (with reason)"
+      },
+      "queue": {
+        "label": "Queue depth",
+        "unknown": "unknown"
+      },
+      "actions": {
+        "dispatch": "Dispatch",
+        "accept": "Accept",
+        "return": "Return"
+      },
+      "empty": {
+        "title": "No cards yet",
+        "hint": "Create a card to arrange work; it will not start until dispatched."
+      },
+      "error": {
+        "read": "Could not read the board",
+        "cancelNoReason": "Cancelled: a reason is required to override criteria",
+        "cancelNoReturn": "Cancelled: returning a card requires a reason",
+        "overrridePrompt": "Acceptance note (an override is recorded in your name):",
+        "returnPrompt": "Reason for returning:",
+        "blocked": "Blocked by:"
+      },
+      "blockedBy": "Blocked by {names}",
+      "noReason": "Not executed (no reason recorded)"
+    }
 }

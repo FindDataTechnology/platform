@@ -123,6 +123,7 @@ import { startActionExpiryJob } from "./lib/action-expiry.js";
 import { recordRejection, prune, summarizeRejections } from "./lib/report-rejection-log.js";
 import { pickMemberIdentity, describeCandidates } from "./lib/member-identity.js";
 import { registerBoardRoutes } from "./server/routes/boards.js";
+import { registerFlowRoutes } from "./server/routes/flows.js";
 // ERP 纵向 REST 服务面同源代理（add-erp-supply-chain-gateway-proxy）：
 // 客户端 X-ERP-* 一律剥离、服务端按会话注入、无会话 401（fail-closed）。
 import { ERP_PROXY_PREFIX, registerErpProxyRoutes } from "./server/routes/erp-proxy.js";
@@ -320,6 +321,10 @@ registerBoardRoutes(ctx);
 // Task stats lane (unify-wanxing-management-plane): read-only counts for the
 // gateway's fleet relay; standard cell auth, no loopback exemption.
 registerTaskRoutes(ctx);
+// Task flow (add-task-flow): flow declarations + the four card verbs + the
+// board read. Its data lives in its own sqlite file beside fleets.db, not in
+// app.db's migration chain (design D6).
+registerFlowRoutes(ctx);
 // Desktop fleet console lane (add-desktop-fleet-console): local runner live
 // snapshot + public registry catalog, both proxied behind standard cell auth.
 registerWanxingFleetRoutes(ctx);

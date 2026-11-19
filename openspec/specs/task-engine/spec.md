@@ -172,3 +172,35 @@ When the task engine determines a scheduled beat was missed outside the catch-up
 
 - **WHEN** a cell is stopped longer than the catch-up tolerance window and a recurring task misses beats
 - **THEN** on boot the missed beats are recorded as today AND an alert event naming the task and count is emitted
+
+### Requirement: 任务记录携带不解释的流程归属字段
+
+每条任务记录 SHALL 可携带一个可选的流程归属字段：所属流程、当前站点、站内排序键、
+以及最近一次签收结论（若有）。
+
+该字段对引擎 SHALL 是**不解释的透传数据**，与既有的项目归属、来源标签、承载位同范式：
+引擎 SHALL 原样持久化、原样透出、在重启后原样恢复；MUST NOT 用它参与调度决策、
+MUST NOT 校验其内部形状、MUST NOT 因未知子字段拒绝该记录。
+
+字段缺席 SHALL 与「不属于任何流程」等价，且缺席时任务的全部既有行为 SHALL 与
+本字段引入前逐字节一致。
+
+#### Scenario: 缺席等于无流程归属
+
+- **WHEN** 一条任务记录不带流程归属字段
+- **THEN** 该任务的调度、执行与历史行为与本字段引入前完全一致
+
+#### Scenario: 原样透传
+
+- **WHEN** 任务记录携带的流程归属含引擎不认识的子字段
+- **THEN** 引擎原样持久化并在读取时原样返回
+
+#### Scenario: 重启后恢复
+
+- **WHEN** 执行进程重启后读取任务记录
+- **THEN** 流程归属字段与重启前一致
+
+#### Scenario: 透传不改变调度
+
+- **WHEN** 两条除流程归属外完全相同的任务同时到期
+- **THEN** 它们的出队顺序与流程归属无关

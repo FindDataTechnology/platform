@@ -4992,5 +4992,42 @@
       "ok": "{{ref}} ✓ traité",
       "failed": "{{ref}} ✗ {{error}}"
     }
-  }
+  },
+  "flows": {
+      "title": "Flux de tâches",
+      "columns": {
+        "backlog": "En attente",
+        "ready": "Prêt",
+        "running": "En cours",
+        "review": "À accepter",
+        "done": "Terminé"
+      },
+      "bypass": {
+        "failed": "Échec (relançable)",
+        "not_executed": "Non exécuté (avec motif)"
+      },
+      "queue": {
+        "label": "Profondeur de file",
+        "unknown": "inconnue"
+      },
+      "actions": {
+        "dispatch": "Envoyer",
+        "accept": "Accepter",
+        "return": "Renvoyer"
+      },
+      "empty": {
+        "title": "Aucune carte",
+        "hint": "Créez une carte pour organiser le travail ; elle ne démarre qu'après envoi."
+      },
+      "error": {
+        "read": "Impossible de lire le tableau",
+        "cancelNoReason": "Annulé : un motif est requis pour passer outre les critères",
+        "cancelNoReturn": "Annulé : renvoyer une carte exige un motif",
+        "overrridePrompt": "Note d'acceptation (la dérogation est enregistrée à votre nom) :",
+        "returnPrompt": "Motif du renvoi :",
+        "blocked": "Bloquée par :"
+      },
+      "blockedBy": "Bloquée par {names}",
+      "noReason": "Non exécuté (aucun motif enregistré)"
+    }
 }
