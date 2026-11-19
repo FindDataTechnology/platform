@@ -835,3 +835,81 @@ test("a row the group should not see must not pin the cursor forever (watermark)
   assert.deepEqual(posts, [144], "the cursor advances past rows the group was never shown");
   assert.equal(bot.zhiBridgeCursor, 144);
 });
+
+test("8.x an ACCOUNT-bound bot carries answers out, using the room its inbound opened", async () => {
+  // Regression for a defect found by testing Slack end to end on 2026-11-19:
+  // inbound learned `zhiAccountId` and opened a room, but the outbound tick
+  // only ever enumerated `zhiRoomId` — so an account-bound bot carried
+  // messages IN and never carried answers OUT. The room filled up while the
+  // group stayed silent.
+  const sends = [];
+  const fetched = [];
+  const key = "C038:111.1";
+  const adapter = { sendText: async (_c, chatKey, text) => sends.push({ chatKey, text }) };
+  const db = { setBotBridgeCursor: () => true, listBotChats: () => [] };
+
+  let inboundRoom = null;
+  const bridge = createZhiyuImBridge({
+    db,
+    env: { ZHIYU_IM_BRIDGE_ON: "1", CELL_GATEWAY_SECRET: SECRET, GATEWAY_INTERNAL_URL: "http://gw.local", ZHIYU_IM_BRIDGE_POLL_MS: 999_999 },
+    fetchImpl: async (url, opts = {}) => {
+      fetched.push(String(url));
+      // Order matters: the events URL also contains "/rooms/", so test the
+      // inbound lane FIRST or the mock answers the wrong shape.
+      if (!String(url).includes("/events") && String(url).includes("/team-accounts/")) {
+        // The gateway opened a room for this chat and says which one.
+        return new Response(JSON.stringify({ seq: 1, roomId: "zy_from_account", member: { ref: "im_x", display: "甲" } }), { status: 200 });
+      }
+      if (String(url).includes("/events")) {
+        return new Response(JSON.stringify({ rows: [{ seq: 1, kind: "agent", content: "在的。", sender: { display: "产品顾问", kind: "agent" } }] }), { status: 200 });
+      }
+      return new Response("{}", { status: 200 });
+    },
+    adapterForBotFn: () => adapter,
+  });
+
+  const bot = { id: "b9", name: "智语·Slack", credentials: {}, type: "slack", ownerEmail: "alice@x", zhiAccountId: "fd_abc", zhiRoomId: null, enabled: true, zhiBridgeCursor: 0 };
+
+  // Production calls this from bots.js before every inbound; it is what gives
+  // the outbound tick a destination chat.
+  bridge.noteInboundChat(bot.id, key);
+
+  // 1) Inbound learns the room.
+  const bridged = await bridge.handleInbound({ bot, chatKey: key, senderName: "甲", text: "在吗" });
+  assert.equal(bridged, true, "inbound accepted");
+
+  // 2) Outbound must use THAT room — not the (absent) row room id.
+  await bridge.tickBot(bot);
+  assert.ok(fetched.some((u) => u.includes("/rooms/zy_from_account/events")), `outbound polls the account's room; fetched=${JSON.stringify(fetched)}`);
+  assert.equal(sends.length, 1, "the answer was delivered back to the group");
+  assert.equal(sends[0].chatKey, key, "delivered to the chat the inbound came from");
+});
+
+test("8.y startOutbounds enumerates account-bound bots too", async () => {
+  // The tick loop's own filter is the other half of the same defect.
+  const seen = [];
+  const db = {
+    listBots: () => [
+      { id: "room-bot", name: "房绑", type: "slack", credentials: {}, zhiRoomId: "zy_a", zhiAccountId: null, enabled: true },
+      { id: "acct-bot", name: "号绑", type: "slack", credentials: {}, zhiAccountId: "fd_a", zhiRoomId: null, enabled: true },
+      { id: "unbound", name: "未绑", type: "slack", credentials: {}, zhiRoomId: null, zhiAccountId: null, enabled: true },
+    ],
+    setBotBridgeCursor: () => true,
+    listBotChats: () => [],
+  };
+  const bridge = createZhiyuImBridge({
+    db,
+    env: { ZHIYU_IM_BRIDGE_ON: "1", CELL_GATEWAY_SECRET: SECRET, GATEWAY_INTERNAL_URL: "http://gw.local", ZHIYU_IM_BRIDGE_POLL_MS: 999_999 },
+    fetchImpl: async (url) => { seen.push(String(url)); return new Response(JSON.stringify({ rows: [] }), { status: 200 }); },
+    adapterForBotFn: () => ({ sendText: async () => {} }),
+  });
+  bridge.noteInboundChat("room-bot", "k1");
+  bridge.noteInboundChat("acct-bot", "k2");
+  await bridge.tickBot(db.listBots()[0]).catch(() => {});
+  await bridge.tickBot(db.listBots()[1]).catch(() => {});
+  // direct tick proves the account bot is tickable; the enumeration filter is
+  // asserted by reading the source (startOutbounds has no injectable surface).
+  assert.ok(seen.some((u) => u.includes("/rooms/zy_a/events")), "room-bound bot polls");
+  const src = fs.readFileSync(path.resolve(import.meta.dirname, "..", "server/zhiyu-im-bridge.js"), "utf8");
+  assert.match(src, /bot\.zhiRoomId \|\| bot\.zhiAccountId/, "startOutbounds admits account-bound bots");
+});

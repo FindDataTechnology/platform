@@ -115,6 +115,13 @@ export function createZhiyuImBridge({ db, env = process.env, fetchImpl = null, l
     return true;
   };
 
+  // Account-bound bots have no room id of their own (add-zhiyu-team-account:
+  // the room is opened on demand), so the INBOUND response tells us which room
+  // this chat lives in. Kept beside the chat key because both are "where this
+  // conversation currently is", learned from the same inbound message, and
+  // both die with the process (the next inbound re-learns them).
+  const activeRoomFor = new Map(); // botId → roomId
+
   // Inbound: attempt the bridge ingest. Returns true when the gateway
   // accepted the message; any failure returns false (legacy path takes it).
   async function handleInbound({ bot, chatKey, senderName, text, imUserId = null }) {
@@ -160,6 +167,14 @@ export function createZhiyuImBridge({ db, env = process.env, fetchImpl = null, l
           log.warn(`[zhiyu-im-bridge] gateway ${r.status} for bot "${bot.name}": ${body.slice(0, 160)}`);
         }
         return false;
+      }
+      // Account-bound bots: the gateway opened (or reused) a room for this
+      // chat and answers with its id. Record it so the OUTBOUND tick knows
+      // which room's stream this bot speaks for — the room id is not on the
+      // bot row, because the account decides it per chat.
+      if (bound.kind === "account") {
+        const payload = await r.json().catch(() => null);
+        if (payload?.roomId) activeRoomFor.set(bot.id, payload.roomId);
       }
       return true;
     } catch (err) {
@@ -257,10 +272,18 @@ export function createZhiyuImBridge({ db, env = process.env, fetchImpl = null, l
     }
     const chatKey = sendChatFor(bot);
     if (!chatKey) return; // no known destination yet; wait for a first inbound
+    // Which room's answers does this bot carry back out?
+    //   room binding    → the row's own room id (unchanged).
+    //   account binding → the room the account opened for THIS chat, learned
+    //                     from the last inbound response. Before the first
+    //                     inbound there is nothing to deliver, which is correct:
+    //                     an account bot only speaks after someone spoke to it.
+    const roomId = bot.zhiAccountId ? activeRoomFor.get(bot.id) : bot.zhiRoomId;
+    if (!roomId) return;
     let r;
     try {
       r = await doFetch(
-        `${gatewayBase()}/api/zhiyu/im-bridge/rooms/${encodeURIComponent(bot.zhiRoomId)}/events?after=${Number(bot.zhiBridgeCursor || 0)}`,
+        `${gatewayBase()}/api/zhiyu/im-bridge/rooms/${encodeURIComponent(roomId)}/events?after=${Number(bot.zhiBridgeCursor || 0)}`,
         { headers: machineHeaders(actorFor(bot)) },
       );
     } catch (err) {
@@ -404,7 +427,12 @@ export function createZhiyuImBridge({ db, env = process.env, fetchImpl = null, l
       try {
         if (!enabled()) return;
         for (const bot of db.listBots()) {
-          if (!bot.zhiRoomId || !bot.enabled) continue;
+          // A bot speaks back out when it is bound EITHER to a room or to a
+          // team account (add-zhiyu-team-account). This test used to name only
+          // `zhiRoomId`, so an account-bound bot carried messages IN and never
+          // carried answers OUT — the room filled up and the group stayed
+          // silent (2026-11-19, found by testing Slack end to end).
+          if (!(bot.zhiRoomId || bot.zhiAccountId) || !bot.enabled) continue;
           await tickBot(bot);
         }
       } catch (e) {
