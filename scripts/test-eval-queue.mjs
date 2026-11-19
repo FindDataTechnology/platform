@@ -86,7 +86,10 @@ test("a candidate with no scenario is skipped, stays unevaluated, and burns no b
   process.env.AUTO_EVAL = "1";
   const store = makeStore([{ ...withScenario("n1"), evidence: { source: "turn-1" } }]);
   let called = 0;
-  const q = createEvalQueue({ store, runEval: async () => (called += 1, { passed: true }), log: () => {} });
+  const q = createEvalQueue({ store, runEval: async () => {
+      called += 1;
+      return { passed: true };
+    }, log: () => {} });
   const before = q.budgetLeft();
   q.enqueueSkill(store.getCandidate("n1"));
   await q.drain();
@@ -101,7 +104,10 @@ test("budget exhaustion refuses to queue and deletes nothing", async () => {
   assert.equal(dailyEvalBudget(), 1);
   const store = makeStore([withScenario("b1"), withScenario("b2")]);
   let calls = 0;
-  const q = createEvalQueue({ store, runEval: async () => (calls += 1, { passed: true }), log: () => {} });
+  const q = createEvalQueue({ store, runEval: async () => {
+      calls += 1;
+      return { passed: true };
+    }, log: () => {} });
   assert.equal(q.enqueueSkill(store.getCandidate("b1")).queued, true);
   await q.drain();
   const second = q.enqueueSkill(store.getCandidate("b2"));
