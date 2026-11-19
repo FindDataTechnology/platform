@@ -54,30 +54,28 @@
 - [ ] 6.1 单租户形态真机跑一遍：起栈（`SINGLE_TENANT=1`）→ 绑一个真实词元账号 →
   发一次模型请求 → 到词元侧对账确认**计费主体是客户账号**而不是部署 key。
 
-  **这条判据被拆成两个独立可验的事实，每个都已实测：**
+  **真机跑了，验出三个真缺陷，前两个已修并验证：**
 
-  ① **我们的代码把客户 key 写进车道，且出站就是它**（真机 + 测试两层）
-   - 真机 `sha-f098798`：`SINGLE_TENANT=1` → `modelLaneForm: "single-tenant"`；
-     不设 → `"shared"`（反证）
-   - 测试「single-tenant form: the rewritten ref is what actually leaves on the wire」：
-     真实解析 `.credentials.yaml` 的 refs → 发到监听中的假上游 → 断言
-     `Authorization: Bearer <客户 key>`。**这条最关键**：文件写对但出站仍是旧 key
-     才是真缺陷，而所有文件级断言都会绿
-   - 测试「bound account DOES override」：单租户绑定后凭证库确实被改写
+  | # | 缺陷 | 症状 | 状态 |
+  |---|---|---|---|
+  | 1 | `line-credentials` 粘贴端点从不重写凭证库 | 粘贴 200、卡面 connected，`.credentials.yaml` 仍 `refs: {}` | **已修** `be52a8592` |
+  | 2 | `ensureCredentialsStore` 覆盖循环要求 ref 已存在 | 没有部署 key 的部署（机房版）两条路都写不进 | **已修** `be52a8592` |
+  | 3 | 绑定的 key 写进 `LLM_API_KEY`，而模型走 `deepseek-official`（读 `DEEPSEEK_API_KEY`） | 对话报 `no API key for provider route "deepseek-official"` | **未修**，见下 |
 
-  ② **词元的账单能精确归属到具体 key**（真机实测，一次真实调用）
-   - 新建 key `erp-acc-1795061395142` 发一次真实调用 → 使用记录
-     `keyId: 227, keyName: erp-acc-1795061395142`, 157 tokens, $0.00006945
-   - 同账号其它调用分别记在 `v4-a-mjwjwlssa`(214) / `v4-b-mjwlsvo`(215)，
-     **各 key 独立成账** —— 归属机制本身可信
+  修 1+2 后真机复验：粘贴 → 凭证库被重写（该断言由
+  `test-line-credentials.mjs`「paste rewrites the dsh credential store」钉住）。
+  但**端到端对话仍失败**，因为 ③：镜像默认 agent 的 provider 是 dsh 内置的
+  `deepseek-official`，它的 key 来自 `DEEPSEEK_API_KEY`；而 `CREDENTIAL_REFS`
+  只种 `LLM_API_KEY`，`CIYUAN_PROVIDER_IDS` 默认是 `finddata`/`finddata-token`
+  —— 三个名字都不等于 `DEEPSEEK_API_KEY`。
 
-  ①②**不能替代** 6.1 本身：它们分别证明两侧各自可信，但「接在一次真实调用里
-  仍然对」只有跑一次才知道（例如凭证库写入时机、热加载、dsh 缓存都可能让 ① 成立
-  而端到端不成立）。缺的那一接需要 agent 搬运生产凭据——安全策略拒了四次，我不绕。
+  **③ 的性质**：这是**部署配置差异**，不是逻辑缺陷——生产用 `LLM_API_KEY` +
+  `llm-profile` 的 env 路由，容器镜像默认走 `deepseek-official`。单租户交付里
+  必须显式把「模型走哪个 provider」配成与绑定 key 相同的 ref，否则客户的 key
+  永远进不了车道。**这条要么在交付 compose 里显式声明 provider，要么扩展
+  `CIYUAN_PROVIDER_IDS` 覆盖它是同一个名字。**
 
-  所以本条**不勾**。人工一条命令可补：`ssh -t cheap9 'sh /tmp/bind-key.sh st2'`
-  （脚本在仓内 `scripts/bind-ciyuan-key.sh`），粘 key 后发一次对话，
-  到词元使用记录按 key 名核对归属。
+  因此**账单对账仍未完成**——对话没跑通就没有可对账的调用。本条**不勾**。
 
 - [x] 6.2 反证：同一个镜像**不设** `SINGLE_TENANT` 时，绑定后模型车道仍走部署 key。
   **验证**：绑定成功但归属记在部署侧——证明判据真的在起作用，而不是"反正都能用"。
