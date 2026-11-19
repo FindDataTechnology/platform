@@ -55,6 +55,16 @@ function checkSignature(req, cred) {
 }
 
 export const registry = {
+  // Outbound capability (make-im-lane-outbound-capable): the bot token rides
+  // an `Authorization: Bearer` header and Slack applies no caller-IP allowlist,
+  // so this leg keeps delivering when our egress address changes — the exact
+  // failure mode that broke the WeCom self-built app in production on 11-18.
+  // Declared here, next to the sending code, because an undeclared platform
+  // answers "none" and the binding surface would then report a working bot as
+  // undeliverable (add-mattermost-channel 1.1; Slack landed one day before the
+  // declaration contract existed).
+  outbound: { mode: "url-keyed" },
+
   credentialFields: [
     { key: "botToken", label: "Bot User OAuth Token (xoxb-…)", secret: true },
     { key: "signingSecret", label: "Signing Secret", secret: true },

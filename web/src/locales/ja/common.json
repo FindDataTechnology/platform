@@ -992,7 +992,8 @@
       "wecom": "WeCom",
       "wechat-oa": "WeChat 公式アカウント",
       "wecom-bot": "WeCom ボット（グループ）",
-      "slack": "Slack"
+      "slack": "Slack",
+      "mattermost": "Mattermost"
     },
     "effort": "思考深度",
     "effortInherit": "継承（既定）",

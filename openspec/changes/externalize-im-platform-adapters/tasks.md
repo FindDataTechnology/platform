@@ -10,7 +10,7 @@
 - [x] 2.1 `gateway/zhiyu/im-bridge.js` 的 `ECHO_EVENTS` 改读配置。验证：改配置里的白名单能让某事件重新可见/不可见（测试用临时目录）。
 - [x] 2.2 `server/zhiyu-im-bridge.js` 的 `SYSTEM_SAY` 改读配置，函数型条目保持可调用的形状。验证：改配置能换掉群文案；缺省回退到通用文案并留痕。
 - [x] 2.3 `server/bots/wecom.js` 的 `isGroup` 分流规则改读配置（默认值 = 今天的正则）。验证：配置写成恒 false 时群 ID 走 message/send，行为可被测试观察到。
-- [ ] 2.4 适配器契约扩展：允许模块导出 `defaults`。【**本次不做，有理由**：当前只有一个平台的默认值需要放（wecom 的分流规则），而它已在 `im-lanes.json` 的 `dispatch.wecom` 里。为「以后可能有第二个」先造一层合并机制，正是本仓反对的「被假定存在」。真到接第二个平台时再做，那时才知道默认值的形状。】
+- [ ] 2.4 适配器契约扩展：允许模块导出 `defaults`。【**本次不做，有理由**：当前只有一个平台的默认值需要放（wecom 的分流规则），而它已在 `im-lanes.json` 的 `dispatch.wecom` 里。为「以后可能有第二个」先造一层合并机制，正是本仓反对的「被假定存在」。真到接第二个平台时再做，那时才知道默认值的形状。】【**条件已到（2026-11-19）**：`add-mattermost-channel` 落地的 `server/bots/mattermost.js` 已导出 `registry.defaults`（copy / timeouts / dispatch 三组），且业务层零消费（`grep '\.defaults' server/ gateway/` 无命中）——正是本条要的那个「第二份形状」。合并机制可以照它来做。】
 
 ## 3. 部署形态
 

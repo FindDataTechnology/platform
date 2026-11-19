@@ -992,7 +992,8 @@
       "wecom": "WeCom",
       "wechat-oa": "WeChat Official Account",
       "wecom-bot": "WeCom Bot (groups)",
-      "slack": "Slack"
+      "slack": "Slack",
+      "mattermost": "Mattermost"
     },
     "effort": "Thinking depth",
     "effortInherit": "Inherit (deployment default)",

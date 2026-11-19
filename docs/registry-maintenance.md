@@ -8628,3 +8628,49 @@ catalog 刷新后 `fleet-architect` 的 `name` 变「团队架构师」。
 
 **未做**：其它 cell（非 aloadtree 的）若也装了旧版，各自重装即可 —— 这不是代码缺陷，
 是已装快照的自然滞后。
+
+## §15.21 第八个 bot 类型：Mattermost（双入站形态，add-mattermost-channel，2026-11-19）
+
+**新增类型**：`mattermost`（`server/bots/mattermost.js`）。`BOT_TYPES` 现为 8 个：
+
+| 类型 | 出流能力 | 入站 |
+|---|---|---|
+| `telegram` / `feishu` | `url-keyed` | ✅ |
+| `wecom` / `wechat-oa` | `proactive-ip-gated` | ✅ |
+| `wecom-bot` | `passive-window` | ✅ |
+| `slack` | `url-keyed` | ✅ |
+| **`mattermost`** | **`url-keyed`** | **✅（两种形态）** |
+| `wecom-webhook` | `url-keyed` | ❌ 纯出流 |
+
+**两种入站形态，判据是 `PUBLIC_BASE_URL`**（不是新开关，复用 `server/bots.js:385` 既有的
+`adapter.start && !publicBaseUrl()` 分支）：
+
+| 形态 | 何时 | 机制 |
+|---|---|---|
+| **subscribe** | 部署无公网地址（**当前生产状态**，`platform.yaml` 里 `PUBLIC_BASE_URL` 零命中） | 进程主动连 `wss://<site>/api/v4/websocket`，认证后收 `posted` 事件 |
+| **callback** | 部署有公网地址 | 实例 POST 到 `/api/bots/webhook/:botId/:secret`，校验 payload 里的 `token` |
+
+**两者互斥**——同一消息走两条路会产生重复回合。
+
+**超时纪律（易踩）**：Mattermost 的 `OutgoingIntegrationRequestsTimeout` **默认 30 秒**，
+而房间回合常是分钟级。所以回调形态**收到即 200**，回答在回合结束后经
+`POST /api/v4/posts` 发回。MUST NOT 在响应体里返回 `{"text":…}`（必然超时），
+也 MUST NOT 把平台超时调到分钟级（那会挂住实例的 HTTP worker，拖慢其他集成）。
+
+**会话键**：`<channel_id>:<root_id 或 post_id>`，与 Slack 的 `<channel>:<thread_ts>` 同形。
+线程内对话自成一间；频道级消息以自身 post 为根，其回复并入它。
+
+**可见面 fail-closed**：凭据里的 `allowedChannels`（逗号分隔）为空时**不处理任何频道**，
+不是「全部频道」。理由是回调形态会收到 bot 未加入的频道（outgoing webhook 按频道配置，
+与成员关系无关），而这个实例同时承载告警与运维作业面。
+
+**凭据字段**：`siteUrl`（必填，http(s):// 开头）、`botToken`（加密）、
+`webhookToken`（可选，仅回调形态需要）、`allowedChannels`（可选）、`qrUrl`（可选）。
+
+**单测**：`node server/bots/mattermost.js`（15 条自检，含本地假 ws 服务的三条）、
+`node --test scripts/test-mattermost-bot-pipeline.mjs`（9 条，走真实路由）。
+
+**真机验收缺口（必须点名）**：以上证明协议实现正确，**证明不了真机连通**。
+端到端待自托管实例可用后由运营者完成（根 change `add-mattermost-infrastructure` 的
+任务 3.4 产出 webhook URL 之后）。沿用飞书/Telegram/公众号的「同径待验收」口径，
+**不得把单测绿灯写成「Mattermost 已跑通」**。

@@ -93,6 +93,25 @@ export function SlackIcon({ className }: Props) {
   );
 }
 
+// Mattermost's mark: the "M" formed by two overlapping rounded bars on the
+// brand navy (#1E325C). Drawn as paths rather than the official wordmark so it
+// stays legible at the 12-14px the platform grid uses.
+function MattermostIcon({ className }: Props) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+      <rect x="3" y="3" width="18" height="18" rx="4" fill="#1E325C" />
+      <path
+        d="M7.4 16.6V9.2c0-.5.6-.8 1-.5l3.6 2.6 3.6-2.6c.4-.3 1 0 1 .5v7.4"
+        fill="none"
+        stroke="#FFFFFF"
+        strokeWidth="2.1"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 const ICONS = {
   telegram: TelegramIcon,
   feishu: FeishuIcon,
@@ -100,6 +119,7 @@ const ICONS = {
   "wechat-oa": WechatOaIcon,
   "wecom-bot": WecomBotIcon,
   slack: SlackIcon,
+  mattermost: MattermostIcon,
 } as const;
 
 // The one component the page uses; an unknown type falls back to a neutral dot.
