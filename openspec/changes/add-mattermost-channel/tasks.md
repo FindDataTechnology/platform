@@ -68,3 +68,28 @@
 
 - 真机端到端验收待自托管实例可用后由运营者完成（根 change `add-mattermost-infrastructure` 的 3.4 产出 webhook URL 之后）。上产检查单必须点名「单测绿灯 ≠ Mattermost 已跑通」。
 - 归档前把 `social-bot-channels` 的 delta 同步进主 spec。
+
+## 实施补记：加平台时被漏掉的那条闸（2026-11-19）
+
+第一次推 CI（run `44478113558`）后，除 unit/lint 的既有红外，**e2e 也红了一条**，
+而那条是**本 change 引起的**：
+
+```
+e2e/bots-surface.spec.js:53
+  "renders one tile per platform the adapter registry declares"
+  → expect(...).toHaveCount(5)    ← 硬编码五个
+```
+
+讽刺的是这段的注释自己写着「Assert every declared type rather than a magic number,
+so the next adapter only has to land in one list」——**实现是魔数，注释是意图**。
+它已经因为这同一个原因漂移过两次（`wecom-bot` 落地后、`slack` 落地后），
+每次都是对着一个正常工作的产品报红，然后被当成「已知 flake」放过去。
+
+**根本教训**：本 change 修了 `test-bot-outbound-capabilities.mjs` 的「手写子集」问题（任务 1.2），
+但**同一个仓库里还有第二处手写子集，在 e2e 层**。只修一处等于只堵了一半——这条值得记住：
+「把平台清单写死」这个模式有多个落点，改的时候要全仓搜一遍 `toHaveCount(数字)` 与平台名列表。
+
+**修法**（commit `5c98dc60e`）：改为读 `/api/bots` 返回的 `types`（即 `BOT_TYPES`，
+与格子渲染同源），断言「格子数 == 服务端声明数」。加一条守卫：声明数为 0 时
+`toHaveCount(0)` 会假绿，所以先断言声明数 ≥ 5。这样加适配器只会在
+「格子与服务端不一致」时红——那才是真正值得抓的缺陷。
