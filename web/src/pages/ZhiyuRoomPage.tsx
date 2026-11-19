@@ -26,7 +26,11 @@ import { RoomComposer, RoomMessageBody, AttachmentRowCard } from "@/components/z
 
 interface MemberRow {
   id: string;
-  kind: "user" | "facade" | "agent";
+  // `guest` is a real seat kind (IM group members and widget visitors) and was
+  // missing from this union — which is exactly why the roster rendered the raw
+  // key `zhiyu.kind.guest` for six visitors: the template literal bypassed the
+  // type check, and the locale bundle had no `guest` entry either.
+  kind: "user" | "facade" | "agent" | "guest";
   ref: string;
   onBehalfOf: string | null;
   display: string;

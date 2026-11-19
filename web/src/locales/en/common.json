@@ -3775,7 +3775,8 @@
     "kind": {
       "user": "Member",
       "facade": "Proxy",
-      "agent": "Agent"
+      "agent": "Agent",
+      "guest": "Visitor"
     },
     "invites": {
       "title": "Pending invites",

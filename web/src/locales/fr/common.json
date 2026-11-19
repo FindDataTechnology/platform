@@ -3775,7 +3775,8 @@
     "kind": {
       "user": "Membre",
       "facade": "Mandataire",
-      "agent": "Agent"
+      "agent": "Agent",
+      "guest": "Visiteur"
     },
     "invites": {
       "title": "Invitations en attente",

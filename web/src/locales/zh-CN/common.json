@@ -3775,7 +3775,8 @@
     "kind": {
       "user": "成员",
       "facade": "分身",
-      "agent": "智能体"
+      "agent": "智能体",
+      "guest": "访客"
     },
     "invites": {
       "title": "待处理邀请",

@@ -211,4 +211,32 @@ if (fresh.length) {
 if (enforced.length || fresh.length) process.exit(1);
 console.log(`[check-locales] code-side key references OK (${ENFORCED_PREFIXES.join(", ")}; baseline ${baselineKeys.size}).`);
 
+// ── 动态键的枚举完整性（redesign-zhiyu-surfaces 实证） ─────────────────────
+//
+// 上面的字面量扫描看不见 `t(\`a.b.${x}\`)` 这种动态键——而漏配恰恰发生在这里：
+// 房间花名册对六个访客席位渲染出了裸键 `zhiyu.kind.guest`，因为 `zhiyu.kind`
+// 只有 user/facade/agent 三档，而 `m.kind` 的联合类型里也没有 guest，
+// **类型检查因此也拦不住**。
+//
+// 这里枚举那些「值域是有限集合、且被拼进键里」的前缀：每个已知取值都必须在
+// en 词表里存在。加一个新 seat kind 而不加词条，这条立刻红。
+const DYNAMIC_KEY_PREFIXES = ["zhiyu.kind."];
+const DYNAMIC_KEY_VALUES = {
+  // 与 ZhiyuRoomPage 的 MemberRow.kind 联合类型保持一致。
+  "zhiyu.kind.": ["user", "facade", "agent", "guest"],
+};
+let dynErrors = 0;
+for (const prefix of DYNAMIC_KEY_PREFIXES) {
+  for (const value of DYNAMIC_KEY_VALUES[prefix] ?? []) {
+    if (!sourceKeys.has(prefix + value)) {
+      console.error(`[check-locales] dynamic key ${prefix}${value} is referenced in code but missing from '${SOURCE}'`);
+      dynErrors++;
+    }
+  }
+}
+if (dynErrors) {
+  console.error("\nA value the code can produce has no translation — it would render as a raw key.");
+  process.exit(1);
+}
+
 console.log(`[check-locales] all ${locales.length} locales OK.`);

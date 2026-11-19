@@ -3775,7 +3775,8 @@
     "kind": {
       "user": "メンバー",
       "facade": "代理",
-      "agent": "エージェント"
+      "agent": "エージェント",
+      "guest": "ゲスト"
     },
     "invites": {
       "title": "保留中の招待",
