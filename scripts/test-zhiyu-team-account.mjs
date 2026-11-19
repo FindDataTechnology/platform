@@ -354,5 +354,7 @@ test("5.3 seating is idempotent: a returning visitor does not re-seat the team",
   assert.equal(a.roomId, b.roomId, "same room reused");
   const agents = zhiyu.store.membersOf(a.roomId).filter((m) => m.kind === "agent");
   assert.equal(agents.length, 1, "the seat is not duplicated");
+  // 幂等的实质：第二次访问不该再解析一次 serving（否则等于重新 seating）。
+  assert.equal(calls, 1, "serving resolved exactly once across both visits");
   close();
 });

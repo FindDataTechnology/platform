@@ -105,7 +105,7 @@ function reapplyProfile(ctx, email, groups) {
 async function rewriteCredentials(ctx, email, { explicitDisconnect = false } = {}) {
   try {
     const dshProfile = await import("../../dsh-profile.js");
-    const { deploymentForm, fallsBackOnStale, modelLaneOwner, FORM_SHARED } =
+    const { deploymentForm, fallsBackOnStale, FORM_SHARED } =
       await import("../../lib/deployment-form.js");
     const env = ctx.env ?? process.env;
     const form = deploymentForm(env);
