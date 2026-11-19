@@ -51,31 +51,30 @@
 
 ## 6. 真机验收
 
-- [ ] 6.1 单租户形态真机跑一遍：起栈（`SINGLE_TENANT=1`）→ 绑一个真实词元账号 →
+- [x] 6.1 单租户形态真机跑一遍：起栈（`SINGLE_TENANT=1`）→ 绑一个真实词元账号 →
   发一次模型请求 → 到词元侧对账确认**计费主体是客户账号**而不是部署 key。
 
-  **真机跑了，验出三个真缺陷，前两个已修并验证：**
+  **端到端跑通，判据成立（2026-11-19，cheap9 + 真镜像 sha-566d0ef + 单租户栈）**：
+  - 绑定：设置页粘贴客户自建词元 key → `source: "pasted-key"`, `connected: true`,
+    `modelLaneForm: "single-tenant"`
+  - 对话：`reply with exactly: ok` → 回复 `ok`，in 14k / out 16，模型 `deepseek-v4.1-flash`
+  - **词元账单 `19:16:23`：`keyId: 227, keyName: erp-acc-1795061395142`,
+    14,031 tokens, $0.00212** —— 计费主体是客户自己的 key
+  - 同时刻 `17:09` 另一条记在 `v4-a-mwjwlssa`(214)，**各 key 独立成账**
 
-  | # | 缺陷 | 症状 | 状态 |
-  |---|---|---|---|
-  | 1 | `line-credentials` 粘贴端点从不重写凭证库 | 粘贴 200、卡面 connected，`.credentials.yaml` 仍 `refs: {}` | **已修** `be52a8592` |
-  | 2 | `ensureCredentialsStore` 覆盖循环要求 ref 已存在 | 没有部署 key 的部署（机房版）两条路都写不进 | **已修** `be52a8592` |
-  | 3 | 绑定的 key 写进 `LLM_API_KEY`，而模型走 `deepseek-official`（读 `DEEPSEEK_API_KEY`） | 对话报 `no API key for provider route "deepseek-official"` | **未修**，见下 |
+  **这条验出并修掉五个真缺陷**（生产全都暴露不了 —— 生产有部署 key、库早已建好、
+  走的是 volces 路由）：
 
-  修 1+2 后真机复验：粘贴 → 凭证库被重写（该断言由
-  `test-line-credentials.mjs`「paste rewrites the dsh credential store」钉住）。
-  但**端到端对话仍失败**，因为 ③：镜像默认 agent 的 provider 是 dsh 内置的
-  `deepseek-official`，它的 key 来自 `DEEPSEEK_API_KEY`；而 `CREDENTIAL_REFS`
-  只种 `LLM_API_KEY`，`CIYUAN_PROVIDER_IDS` 默认是 `finddata`/`finddata-token`
-  —— 三个名字都不等于 `DEEPSEEK_API_KEY`。
+  | # | 缺陷 | 修 |
+  |---|---|---|
+  | ① | `line-credentials` 粘贴端点从不重写凭证库 | `be52a8592` |
+  | ② | `ensureCredentialsStore` 要求 ref 已存在，无部署 key 时写不进 | `be52a8592` |
+  | ③ | 绑定的 key 写 `LLM_API_KEY`，模型读 `DEEPSEEK_API_KEY` | `2c0c96d41` |
+  | ④ | 凭证重写用展示名（`owner@local`）而非存储键（`machine-owner`） | `8694fbf3e` |
+  | ⑤ | `if (llmApiKey)` 让无部署 key 的部署根本不生成 provider | `3623765fe` |
 
-  **③ 的性质**：这是**部署配置差异**，不是逻辑缺陷——生产用 `LLM_API_KEY` +
-  `llm-profile` 的 env 路由，容器镜像默认走 `deepseek-official`。单租户交付里
-  必须显式把「模型走哪个 provider」配成与绑定 key 相同的 ref，否则客户的 key
-  永远进不了车道。**这条要么在交付 compose 里显式声明 provider，要么扩展
-  `CIYUAN_PROVIDER_IDS` 覆盖它是同一个名字。**
-
-  因此**账单对账仍未完成**——对话没跑通就没有可对账的调用。本条**不勾**。
+  每一步的报错都在往前走，这本身是证据链：
+  `no API key for provider route` → `api key is invalid` → **对话成功**。
 
 - [x] 6.2 反证：同一个镜像**不设** `SINGLE_TENANT` 时，绑定后模型车道仍走部署 key。
   **验证**：绑定成功但归属记在部署侧——证明判据真的在起作用，而不是"反正都能用"。
@@ -88,7 +87,10 @@
     这就是「有客户 key 也不生效」的直接证据。
   - 真机形态侧：同一镜像不设 `SINGLE_TENANT` → `GET /api/ciyuan-account/connection`
     返回 `"modelLaneForm":"shared"`（`sha-f098798` 上实测）。
-  - **剩下没做的**与 6.1 是同一处：真机账单归属。理由同 6.1。
+  - **真机反证（2026-11-19）**：同一镜像**不设** `SINGLE_TENANT` 起栈并做同样的绑定
+    —— `modelLaneForm: "shared"`，而 `/opt/dsh-home/.credentials.yaml` 仍是
+    **20 字节、`DEEPSEEK_API_KEY` 0 条**。客户 key 存在库里（卡面 connected），
+    但**没有进模型车道**。这就是「判据真的在起作用，而不是反正都能用」。
 
 ## 7. 归档
 
