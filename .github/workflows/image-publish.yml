@@ -254,5 +254,5 @@ jobs:
             echo "## image → hkccr"
             echo "Pushed \`${{ env.REGISTRY }}/${{ env.NAMESPACE }}/${{ env.IMAGE_NAME }}:${TAG}\` (+ :main)"
             echo ""
-            echo "Deploy: relay lands it on ccr within ≤5 min; then set \`${{ env.CCR_IMAGE }}:${TAG}\` in fd-infra-deploy/all-services/prod/platform.yaml (see DEPLOY.md → Image pipeline)."
+            echo "Deploy: relay lands it on ccr within ≤5 min; then set \`${{ env.CCR_IMAGE }}:${TAG}\` in this deployment's own manifests (see the image pipeline section of the ops runbook)."
           } >> "$GITHUB_STEP_SUMMARY"

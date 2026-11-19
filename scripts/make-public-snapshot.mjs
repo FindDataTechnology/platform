@@ -127,10 +127,13 @@ const EXCLUDE_PATHS = new Set([
   // 供给开放 owner 验收的内部 workflow（312a8a0d）：通篇引用 cheap-8 节点名与
   // 内部车道开关，公开仓跑不了也读不得——同 Makefile/deploy 脚本一类，整体排除。
   ".github/workflows/live-supply-owner-acceptance.yml",
-  // The hkccr publish pipeline lives in the paas tree so the verify repo can
-  // always re-seed it (d3721f3b), but its internal registry references must
-  // never ship — the release flow copies it back in after the export.
-  ".github/workflows/image-publish.yml",
+  // image-publish.yml 现在**随快照出货**（2026-11-19）。此前它被排除，出片由
+  // scs001/platform-image-verify 承担；那个镜像仓要消除，快照仓就得自己会出片。
+  //
+  // 公开前核过：文件里没有内网地址、没有凭据字面值，唯一的节点名 cheap-3 在注释里
+  // 说明中继跑在哪；registry 是 hkccr/ccr 这两个腾讯云对外域名。它与镜像仓实际
+  // 在跑的那份**逐字节相同**（diff 为空），所以这一条不是"放开"，是"把已经在公开面
+  // 上跑的那份放回快照"。
   // internal ops artifacts
   "docs/vertical-packs.md", // market-registration runbook (internal registry)
   // yongyi 公开面脱敏善后（820cfc9d）：真源在私有仓，这两份仍带 tailnet/公网 IP
