@@ -480,6 +480,16 @@ const ALLOWED = [
     why: "facet footer contact (email/phone) is mandated by the facet-platform spec and already live on facet.finddatatech.cloud",
   },
   {
+    label: "internal image registry",
+    paths: [".github/workflows/image-publish.yml"],
+    why: "hkccr.ccs.tencentyun.com / ccr.ccs.tencentyun.com are Tencent Cloud's public registry endpoints, not our internal addresses. This file ships in the snapshot as of 2026-11-19 so the public repo can publish its own images; the registry name is the destination of that publish and cannot be scrubbed without breaking it.",
+  },
+  {
+    label: "internal CI",
+    paths: [".github/workflows/image-publish.yml"],
+    why: "the two Jenkins mentions describe it as the historical fallback channel ('Jenkins→Harbor remains the fallback') — no Jenkins host, URL or credential appears. Same reason as the registry entry: this file is the publish workflow now, and those sentences are its comments.",
+  },
+  {
     label: "private repo name",
     paths: ["scripts/test-product-intro-seed.mjs"],
     why: "the file's own FORBIDDEN table spells out the very words it scans for (fd-craw-private / registry_token / corpSecret / session-secret), so the regex literals match themselves. The scanned *text* is clean; exempting the table keeps the gate honest instead of teaching people to bypass it.",

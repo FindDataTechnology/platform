@@ -1,6 +1,6 @@
 # Container image publish — GitHub Actions → Tencent TCR personal edition.
 # Standard channel per openspec tcr-image-pipeline (2026-10-01 org directive):
-# GH(US) pushes to hkccr (Hong Kong, ~11.6MB/s), cheap-3's tcr-relay re-syncs
+# GH(US) pushes to hkccr (Hong Kong, ~11.6MB/s), the tcr-relay service re-syncs
 # hkccr → ccr (Guangzhou) every 5 min (skopeo, digest-stable), nodes pull from
 # ccr.ccs.tencentyun.com with node-level registries.yaml auth (no
 # imagePullSecret needed). Replaces this repo's 2026-09-30 image-tcr.yml,
