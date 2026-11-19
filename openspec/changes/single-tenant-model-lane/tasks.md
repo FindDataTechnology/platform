@@ -55,8 +55,26 @@
   发一次模型请求 → 到词元侧对账确认**计费主体是客户账号**而不是部署 key。
   **验证**：词元 `usage_logs`（或等价账本）里该次调用归属客户账号；这条是整件事的判据，
   前面的单测都只是它的必要条件。
+
+  **已做到哪一步（2026-11-19，出片 + 真机）**：
+  - 出片：`ccr.ccs.tencentyun.com/law-bench/platform:sha-f098798`（digest `sha256:b688a358…`），
+    快照基线 `af681a4e7`，`8ecba863d` / `4a5f8d82d` 均经 `merge-base --is-ancestor` 确认是祖先。
+  - 真机形态：cheap9 起容器 `SINGLE_TENANT=1` → `GET /api/ciyuan-account/connection` 返回
+    `"modelLaneForm":"single-tenant"`；同一镜像不设该变量 → `"shared"`（**反证成立**，
+    证明判据真在起作用）。`lib/deployment-form.js` 确实在镜像里。
+  - 机制层：`scripts/test-ciyuan-account.mjs` 24 条全绿，含一条**出站断言**——
+    真实解析 `.credentials.yaml` 的 refs 并发到监听中的假上游，断言
+    `Authorization: Bearer <客户 key>`（文件写对但出站仍是旧 key 才是真缺陷，
+    而所有文件级断言都会绿）。
+
+  **卡在哪**：最后一步要给 `POST /api/ciyuan-account/connect` 一个真实的词元账号密码
+  （代码走 `/api/v1/auth/login` 的邮箱+密码，不是 OIDC）。密码无法在不落明文的前提下
+  交给容器；安全策略也正确地拦了。这一步必须由人跑一次，或明确授权传密码。
 - [ ] 6.2 反证：同一个镜像**不设** `SINGLE_TENANT` 时，绑定后模型车道仍走部署 key。
   **验证**：绑定成功但 `usage_logs` 记在部署账号上——证明判据真的在起作用，而不是"反正都能用"。
+  **已做过形态那一半**：同一镜像不设 `SINGLE_TENANT` ⇒ `modelLaneForm === "shared"`，
+  且单测断言该形态下 `rewriteModelLane` 提前 return（不碰共享凭据文件）。剩的是
+  「绑定后账单仍记部署 key」这一步，与 6.1 同一个阻塞。
 
 ## 7. 归档
 
