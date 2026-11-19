@@ -54,7 +54,7 @@ const sampleFleetsWithServing = async () => ({
   ],
 });
 
-async function boot({ deferNotFound, guardBeforeBridge = false, servingDeployments } = {}) {
+async function boot({ deferNotFound, guardBeforeBridge = false, servingDeployments, resolveServing } = {}) {
   const app = express();
   app.use(express.json({ limit: "1mb" }));
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "zhiyu-assembly-"));
@@ -79,6 +79,7 @@ async function boot({ deferNotFound, guardBeforeBridge = false, servingDeploymen
     resolveUser: (req) => (req.headers["x-user"] ? { email: req.headers["x-user"], groups: [] } : null),
     rejectUnauthenticated: (_req, res) => res.status(401).json({ error: "auth" }),
     sampleFleets: servingDeployments === undefined ? sampleFleets : sampleFleetsWithServing,
+    ...(resolveServing === undefined ? {} : { resolveServing }),
     ...(servingDeployments === undefined ? {} : { servingDeployments }),
   });
 
@@ -232,4 +233,32 @@ test("production assembly: summon plan degrades to empty summonable when the led
   assert.equal(plan.status, 200);
   assert.deepEqual(plan.body.plan.summonable, []);
   assert.deepEqual(plan.body.plan.cockpitOnly, ["萬星机群席"], "cockpitOnly stays honest");
+});
+
+// ── 注入形 resolver 的正路径（2026-11-19 生产三连崩的回归） ────────────────────
+// 生产把 `servingResolver.resolve`（函数）注入给 fleet-room-bridge，而那时候
+// 桥里写的是 `resolveServing(...)` 之前的 `resolver.resolve(...)`——于是变成
+// `.resolve.resolve`，每次召唤都 TypeError，进程直接退出（pod 重启 3 次）。
+//
+// 上面两条测的都是「不注入 → 本地降级」，注入形一条没测，所以全绿。
+// 这条补上：注入一条函数，断言 summon 计划真的用上了它。
+test("production assembly: an INJECTED resolver function is actually called", async (t) => {
+  let called = 0;
+  const h = await boot({
+    deferNotFound: true,
+    resolveServing: async (email, fleetId) => {
+      called += 1;
+      return {
+        fleet: { id: fleetId, name: "門面团", stream: [{ title: "值班岗" }] },
+        serving: [{ ref: "px:ax", title: "值班岗", onBehalfOf: email }],
+        cockpitOnly: ["值班岗"],
+      };
+    },
+  });
+  t.after(h.close);
+  const P = `/api/zhiyu/rooms/${h.room.id}`;
+  const plan = await h.call("POST", `${P}/fleet-summon`, { fleetId: OWNED_FLEET, dryRun: true });
+  assert.equal(plan.status, 200, JSON.stringify(plan.body));
+  assert.equal(called, 1, "the injected resolver was called exactly once");
+  assert.deepEqual(plan.body.plan.summonable, [{ ref: "px:ax", title: "值班岗", onBehalfOf: "owner@test" }]);
 });

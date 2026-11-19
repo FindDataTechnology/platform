@@ -159,7 +159,8 @@ export function registerFleetRoomBridge(app, {
   // answer. Composed by the caller from the same two seams below; injected so
   // this module keeps its "never does HTTP itself" property.
   //
-  // The default composes locally from the two seams this function already
+  // SHAPE: a FUNCTION (ownerEmail, fleetId) => { fleet, serving, cockpitOnly }.
+  // The default composes locally from the two seams this module already
   // receives, so an assembly that predates the shared resolver (and every test
   // that injects only sampleFleets/servingDeployments) keeps working unchanged.
   resolveServing = null,
@@ -255,8 +256,14 @@ export function registerFleetRoomBridge(app, {
     // One resolver, two callers (this button and a team account opening a room
     // on demand). The join logic lives in gateway/serving-resolver.js so the two
     // can never disagree about who is actually seatable.
-    const resolver = resolveServing ?? createServingResolver({ sampleFleets, servingDeployments });
-    const { fleet, serving, cockpitOnly } = await resolver.resolve(user.email, fleetId);
+    // Call shape, not object shape: production injected `servingResolver.resolve`
+    // while this line did `resolver.resolve(...)`, so the injected route called
+    // `.resolve.resolve` and crashed the process on every summon (2026-11-19,
+    // three pod restarts). Tests missed it because they only exercised the
+    // local-fallback branch. Accept either shape and normalise here.
+    const resolverFn = resolveServing ?? createServingResolver({ sampleFleets, servingDeployments }).resolve;
+    const resolve = typeof resolverFn === "function" ? resolverFn : resolverFn.resolve.bind(resolverFn);
+    const { fleet, serving, cockpitOnly } = await resolve(user.email, fleetId);
     if (!fleet) return res.status(404).json({ error: "not found" });
 
     const plan = {
