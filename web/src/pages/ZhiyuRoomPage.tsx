@@ -693,7 +693,7 @@ export function ZhiyuRoomPage() {
                 const basis = String(row.meta?.kind ?? "");
                 const recipients = Array.isArray(row.meta?.recipients) ? row.meta.recipients : [];
                 return (
-                  <div key={row.seq} className="my-1.5 rounded-md border border-border px-3 py-2 text-xs text-muted-foreground" data-testid={`zy-event-route_decision-${row.seq}`}>
+                  <div key={row.seq} className="my-2 rounded-md border border-border/70 bg-muted/30 px-3 py-2 text-xs text-muted-foreground" data-testid={`zy-event-route_decision-${row.seq}`}>
                     <div className="text-foreground">
                       {t(`zhiyu.event.route_decision.${basis}`, {
                         defaultValue: t("zhiyu.event.route_decision.fallback"),
@@ -709,16 +709,17 @@ export function ZhiyuRoomPage() {
                     )}
                     {isOwner && active && (
                       <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                        <button
-                          type="button"
-                          className="rounded border border-border px-2 py-0.5 hover:bg-muted"
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-6 px-2 text-xs"
                           data-testid={`zy-route-cancel-${row.seq}`}
                           onClick={() => void cancelDispatch(row.seq)}
                         >
                           {t("zhiyu.event.route_action.cancel")}
-                        </button>
+                        </Button>
                         <select
-                          className="rounded border border-border bg-background px-2 py-0.5"
+                          className="rounded-md border border-border bg-background px-2 py-0.5"
                           data-testid={`zy-route-target-${row.seq}`}
                           value={reassignTo}
                           onChange={(e) => setReassignTo(e.target.value)}
@@ -732,15 +733,16 @@ export function ZhiyuRoomPage() {
                               </option>
                             ))}
                         </select>
-                        <button
-                          type="button"
-                          className="rounded border border-border px-2 py-0.5 hover:bg-muted disabled:opacity-50"
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-6 px-2 text-xs"
                           disabled={!reassignTo}
                           data-testid={`zy-route-reassign-${row.seq}`}
                           onClick={() => void reassignDispatch(row.seq, reassignTo)}
                         >
                           {t("zhiyu.event.route_action.reassign")}
-                        </button>
+                        </Button>
                       </div>
                     )}
                   </div>
@@ -750,8 +752,26 @@ export function ZhiyuRoomPage() {
               // greeting, a fleet report, the IM delivery-failure sentence)
               // renders its text; meta-only rows keep the catalog label. A row
               // with neither never reaches here (nonChatVisible keeps it out).
+              // Six classes must be tellable apart at a glance (design D3). The
+              // receipt is deliberately LIGHTER than a system event: it is
+              // process noise ("on it"), while a system event ("the room ended")
+              // is a fact. Same for the pass marks — they are the quietest thing
+              // in the stream on purpose.
+              const isReceipt = key === "commander_receipt";
+              const isQuiet = key === "pass" || key === "all_passed";
               return (
-                <div key={row.seq} className="my-1.5 text-center text-xs text-muted-foreground" data-testid={`zy-event-${key ?? String(row.meta?.event ?? "")}`}>
+                <div
+                  key={row.seq}
+                  className={
+                    isReceipt
+                      ? "my-1 text-center text-xs text-muted-foreground/70"
+                      : isQuiet
+                        ? "my-1 text-center text-xs text-muted-foreground/60"
+                        : "my-1.5 text-center text-xs text-muted-foreground"
+                  }
+                  data-testid={`zy-event-${key ?? String(row.meta?.event ?? "")}`}
+                >
+                  {isReceipt ? <span aria-hidden="true" className="mr-1">·</span> : null}
                   {row.content?.trim()
                     ? row.content
                     : t(`zhiyu.event.${key}`, nonChatLabelParams(row))}
@@ -854,7 +874,7 @@ export function ZhiyuRoomPage() {
             {mentionCandidates.length > 0 && (
               <div className="absolute bottom-full left-3 mb-1 w-64 rounded-md border bg-popover p-1 shadow-md" data-testid="zy-mentions">
                 {mentionCandidates.map((m) => (
-                  <button key={m.id} type="button" className="block w-full rounded px-2 py-1 text-left text-sm hover:bg-muted" onClick={() => completeMention(m.display)}>
+                  <button key={m.id} type="button" className="block w-full rounded-md px-2 py-1 text-left text-sm hover:bg-muted" onClick={() => completeMention(m.display)}>
                     @{m.display} <span className="text-xs text-muted-foreground">{m.kind === "facade" ? `(${m.onBehalfOf})` : m.ref}</span>
                   </button>
                 ))}
@@ -891,23 +911,23 @@ export function ZhiyuRoomPage() {
                 <span className="text-xs text-muted-foreground">{presenceLabel(m)}</span>
                 <span className="flex gap-1">
                   {m.kind === "user" && me && m.ref !== me.ref && active && (
-                    <button type="button" className="text-xs text-primary hover:underline" onClick={() => void act(`/api/zhiyu/rooms/${roomId}/call`, { target: m.ref })} data-testid={`zy-call-${m.ref}`}>
+                    <button type="button" className="inline-action text-primary" onClick={() => void act(`/api/zhiyu/rooms/${roomId}/call`, { target: m.ref })} data-testid={`zy-call-${m.ref}`}>
                       {t("zhiyu.room.call")}
                     </button>
                   )}
                   {m.kind === "facade" && me && m.onBehalfOf === me.ref && active && (
                     m.presence === "on_duty" ? (
-                      <button type="button" className="text-xs text-primary hover:underline" onClick={() => void act(`/api/zhiyu/rooms/${roomId}/takeover`)} data-testid="zy-takeover">
+                      <button type="button" className="inline-action text-primary" onClick={() => void act(`/api/zhiyu/rooms/${roomId}/takeover`)} data-testid="zy-takeover">
                         {t("zhiyu.room.takeOver")}
                       </button>
                     ) : (
-                      <button type="button" className="text-xs text-primary hover:underline" onClick={() => void act(`/api/zhiyu/rooms/${roomId}/handback`)} data-testid="zy-handback">
+                      <button type="button" className="inline-action text-primary" onClick={() => void act(`/api/zhiyu/rooms/${roomId}/handback`)} data-testid="zy-handback">
                         {t("zhiyu.room.handBack")}
                       </button>
                     )
                   )}
                   {isOwner && m.id !== myMemberId && active && (
-                    <button type="button" className="text-xs text-destructive hover:underline" onClick={() => void act(`/api/zhiyu/rooms/${roomId}/remove`, { memberId: m.id })}>
+                    <button type="button" className="inline-action text-destructive" onClick={() => void act(`/api/zhiyu/rooms/${roomId}/remove`, { memberId: m.id })}>
                       {t("zhiyu.room.remove")}
                     </button>
                   )}
@@ -929,7 +949,7 @@ export function ZhiyuRoomPage() {
                   <span className="min-w-0 truncate">{s.fleetName}</span>
                   <button
                     type="button"
-                    className="shrink-0 text-xs text-destructive hover:underline"
+                    className="inline-action shrink-0 text-destructive"
                     onClick={async () => {
                       await jcall("DELETE", `/api/zhiyu/rooms/${roomId}/fleet-subscriptions/${s.id}`);
                       await reloadFleetSubs();
@@ -951,9 +971,10 @@ export function ZhiyuRoomPage() {
                 data-testid="zy-fleet-id-input"
               />
               <div className="mt-1 flex gap-2">
-                <button
-                  type="button"
-                  className="flex-1 rounded-md border border-border px-2 py-1 text-xs hover:bg-muted"
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-7 flex-1 px-2 text-xs"
                   onClick={async () => {
                     setSummonPlan(null);
                     const r = await jcall<{ plan: SummonPlan }>("POST", `/api/zhiyu/rooms/${roomId}/fleet-summon`, { fleetId: fleetIdDraft, dryRun: true });
@@ -962,10 +983,10 @@ export function ZhiyuRoomPage() {
                   data-testid="zy-fleet-preview"
                 >
                   {t("zhiyu.fleet.preview")}
-                </button>
-                <button
-                  type="button"
-                  className="flex-1 rounded-md bg-primary px-2 py-1 text-xs text-primary-foreground disabled:opacity-50"
+                </Button>
+                <Button
+                  size="sm"
+                  className="h-7 flex-1 px-2 text-xs"
                   disabled={!summonPlan || !summonPlan.summonable.length}
                   onClick={async () => {
                     const r = await jcall<{ results: { ref: string; ok: boolean; error?: string }[] }>("POST", `/api/zhiyu/rooms/${roomId}/fleet-summon`, { fleetId: fleetIdDraft });
@@ -976,7 +997,7 @@ export function ZhiyuRoomPage() {
                   data-testid="zy-fleet-summon"
                 >
                   {t("zhiyu.fleet.summon")}
-                </button>
+                </Button>
               </div>
               {summonPlan && (
                 <div className="mt-1.5 space-y-0.5 text-xs text-muted-foreground" data-testid="zy-fleet-plan">
@@ -984,7 +1005,7 @@ export function ZhiyuRoomPage() {
                     <div key={m.ref}>✓ {m.title ?? m.ref}</div>
                   ))}
                   {summonPlan.cockpitOnly.map((title) => (
-                    <div key={title} className="text-amber-600">• {t("zhiyu.fleet.cockpitOnly", { title })}</div>
+                    <div key={title} className="text-warning">• {t("zhiyu.fleet.cockpitOnly", { title })}</div>
                   ))}
                 </div>
               )}
@@ -1033,7 +1054,7 @@ export function ZhiyuRoomPage() {
                           <span className="shrink-0 text-muted-foreground">{String(e.ts ?? "").slice(0, 10)}</span>
                         </div>
                         {e.metadata?.lane === "zhiyu" && (
-                          <span className="mt-0.5 inline-block rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground">
+                          <span className="mt-0.5 inline-block rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
                             {t("zhiyu.room.memory.turnBadge")}
                           </span>
                         )}
@@ -1222,7 +1243,7 @@ export function ZhiyuRoomPage() {
                   )}
                 </div>
                 {widgetIssued?.token && (
-                  <div className="rounded-md bg-amber-50 px-2.5 py-2 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+                  <div className="rounded-md border border-warning/40 bg-warning/10 px-2.5 py-2 text-xs text-warning">
                     <div className="font-medium">{t("zhiyu.widget.onceOnly")}</div>
                     <code className="mt-1 block break-all">{widgetIssued.snippet}</code>
                     <code className="mt-1 block break-all">site-secret: {widgetIssued.siteSecret}</code>

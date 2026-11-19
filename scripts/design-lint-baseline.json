@@ -5,9 +5,6 @@
   "web/src/pages/TracePage.tsx": {
     "named-color": 4
   },
-  "web/src/pages/ZhiyuRoomPage.tsx": {
-    "named-color": 5
-  },
   "web/src/components/ActionCard.tsx": {
     "named-color": 15,
     "side-tab-border": 1

@@ -265,7 +265,7 @@ export function RoomComposer({
                 className={cn(
                   "inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs",
                   card.tone === "error" && "border-destructive/40 text-destructive",
-                  card.tone === "warn" && "border-amber-500/40 text-amber-600",
+                  card.tone === "warn" && "border-warning/40 text-warning",
                   card.tone === "neutral" && "text-muted-foreground",
                 )}
               >
@@ -281,7 +281,7 @@ export function RoomComposer({
                 <button
                   type="button"
                   aria-label={draft.state === "uploading" ? t("composer.cancelUpload") : t("composer.removeAttachment")}
-                  className="-my-1 rounded p-1 text-muted-foreground hover:text-foreground"
+                  className="-my-1 rounded-md p-1 text-muted-foreground hover:text-foreground"
                   onClick={() => removeRow(draft.key)}
                 >
                   ×
@@ -325,7 +325,7 @@ export function RoomComposer({
           type="button"
           aria-label={t("composer.attach")}
           data-testid="zhiyu-attach"
-          className="mb-1.5 rounded p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+          className="mb-1.5 rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
           onClick={() => fileInputRef.current?.click()}
         >
           +
@@ -336,7 +336,7 @@ export function RoomComposer({
             aria-label={t("composer.voice.record")}
             data-testid="zhiyu-record"
             data-state={voiceState}
-            className={cn("mb-1.5 rounded p-1.5 text-muted-foreground hover:bg-muted", voiceState === "recording" && "text-destructive")}
+            className={cn("mb-1.5 rounded-md p-1.5 text-muted-foreground hover:bg-muted", voiceState === "recording" && "text-destructive")}
             onClick={() => void toggleRecord()}
           >
             ●
@@ -347,7 +347,7 @@ export function RoomComposer({
             type="button"
             aria-label={t("composer.voice.file")}
             data-testid="zhiyu-audio"
-            className="mb-1.5 rounded p-1.5 text-muted-foreground hover:bg-muted"
+            className="mb-1.5 rounded-md p-1.5 text-muted-foreground hover:bg-muted"
             onClick={() => audioInputRef.current?.click()}
           >
             ♪
@@ -394,7 +394,7 @@ export function AttachmentRowCard({
       data-tone={card.tone}
       className={cn(
         "mt-1.5 flex items-center gap-2 rounded-md border border-current/20 px-2 py-1 text-xs",
-        card.tone === "warn" && "text-amber-600",
+        card.tone === "warn" && "text-warning",
         card.tone === "error" && "text-destructive",
       )}
     >

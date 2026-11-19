@@ -393,7 +393,7 @@ export function ZhiyuEmbedPage() {
                 <button
                   key={a.display}
                   type="button"
-                  className="block w-full rounded px-2 py-1 text-left text-sm hover:bg-muted"
+                  className="block w-full rounded-md px-2 py-1 text-left text-sm hover:bg-muted"
                   onClick={() => completeMention(a.display)}
                 >
                   @{a.display} <span className="text-xs text-muted-foreground">{a.kind === "facade" ? "（分身）" : ""}</span>

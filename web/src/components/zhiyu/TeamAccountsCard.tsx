@@ -196,7 +196,7 @@ export function TeamAccountsCard() {
                     {issued?.accountId === a.id && (
                       <div className="space-y-1">
                         <p className="text-xs text-muted-foreground">{t("zhiyu.teamAccounts.snippetOnce")}</p>
-                        <pre className="overflow-x-auto rounded bg-muted p-2 text-[11px]">{issued.snippet}</pre>
+                        <pre className="overflow-x-auto rounded-md bg-muted p-2 text-[11px]">{issued.snippet}</pre>
                       </div>
                     )}
                   </div>

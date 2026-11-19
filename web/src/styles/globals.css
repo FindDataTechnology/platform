@@ -260,3 +260,25 @@
     text-transform: none;
   }
 }
+
+/* Inline action: a button that reads as a text link (Call / Take over / Remove
+ * in a roster row). Shared so the five places that hand-rolled it stop drifting
+ * apart on size and hover treatment (redesign-zhiyu-surfaces 3.2).
+ * Colour comes from the caller (`text-primary` / `text-destructive`); this only
+ * fixes the geometry and the affordance. */
+@layer components {
+  .inline-action {
+    font-size: 12px;
+    line-height: 1.2;
+    cursor: pointer;
+    text-underline-offset: 2px;
+  }
+  .inline-action:hover {
+    text-decoration: underline;
+  }
+  .inline-action:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    text-decoration: none;
+  }
+}
