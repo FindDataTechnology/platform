@@ -28,7 +28,15 @@ import { parseStoredAssignments, resolveAssignment } from "../roles.js";
 export function registerOnboardingRoutes(ctx) {
   const { app, db, broadcast } = ctx;
 
-  const emailOf = (req) => req.user?.email ?? null;
+  // 无会话形态（`AUTH_MODE=none`，机房版/桌面版的**唯一**形态）没有 req.user。
+  // 以前这里返回 null，于是 `POST /api/onboarding/answers` 一律 400
+  // "No identity on the request"，而 `needsQuestionnaire` 只看「答过没有」——
+  // 结果：引导页永远跳过不了，**所有设置页被永久挡住**（2026-11-19 真机实测）。
+  //
+  // 用「本机唯一的主人」这个既有约定补齐：与 `AUTH_MODE=none` 下建团队落
+  // `ownerEmail: "owner@local"` 是同一口径，系统里因此只有一套「谁是主人」的直觉。
+  // 有会话时行为不变。
+  const emailOf = (req) => req.user?.email ?? (ctx.authEnabled ? null : "owner@local");
 
   // The assignment document writer (single-process deployments only; hosted
   // cells write through the gateway — see writeSelfAssignment).

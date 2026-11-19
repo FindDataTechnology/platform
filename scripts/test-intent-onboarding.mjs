@@ -556,3 +556,29 @@ test("provision reports a failed default-expert selection without failing the ru
   assert.equal(res.status, 200);
   assert.deepEqual(res.json.expert, { status: "failed" });
 });
+
+// ── 无会话形态也能作答（机房版/桌面版，2026-11-19 真机实测）──────────────
+//
+// AUTH_MODE=none 是没有 req.user 的，而那正是机房版的**唯一**形态。以前
+// `emailOf` 返回 null → 一律 400 "No identity on the request"，而
+// needsQuestionnaire 只看「答过没有」→ 引导页永远跳过不了，所有设置页被挡住。
+test("no-auth deployment: answers accepted with the machine owner identity", async () => {
+  const app = makeApp({ db: fakeDb(), authEnabled: false });
+  const r = await request(app, "/api/onboarding/answers", {
+    method: "POST",
+    body: { roles: [], note: "", skipped: true },
+  });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  // 答完之后不该再要求问卷
+  const g = await request(app, "/api/onboarding/profile");
+  assert.equal(g.json.needsQuestionnaire, false);
+});
+
+test("auth-enabled deployment still refuses an anonymous answers call", async () => {
+  const app = makeApp({ db: fakeDb(), authEnabled: true });
+  const r = await request(app, "/api/onboarding/answers", {
+    method: "POST",
+    body: { roles: [], note: "", skipped: true },
+  });
+  assert.equal(r.status, 400, "有会话形态下缺身份仍然拒绝");
+});
