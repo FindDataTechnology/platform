@@ -207,7 +207,12 @@ export function createZhiyuImBridge({ db, env = process.env, fetchImpl = null, l
     // Commander lines (add-room-commander): the wait gets a receipt, and "nobody
     // suitable" gets a reason — neither existed before, which is why a live group
     // once stared at 44 seconds of nothing.
-    commander_receipt: (row) => `已收到，正在处理${row.meta?.seats?.length ? `（${row.meta.seats.join("、")}）` : ""}…`,
+    commander_receipt: (row) => {
+      // Two phases share this event name: "thinking" fires the instant routing
+      // starts (no seat known yet), the dispatch receipt names who is on it.
+      if (row.meta?.phase === "thinking") return "已收到，正在确认由谁处理…";
+      return `已收到，正在处理${row.meta?.seats?.length ? `（${row.meta.seats.join("、")}）` : ""}…`;
+    },
     commander_none: "本轮无人作答——在场的席位都判断没有需要补充的内容。你可以 @ 某一位点名提问，或把问题说得更具体些。",
     room_ended: "本次会话已结束。",
     budget_exhausted: "今日额度已用完。",

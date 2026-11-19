@@ -139,9 +139,28 @@ export function registerZhiyuRoutes(app, {
   // Off by default: without the switch, `voiceRoute` stays exactly as injected
   // and the router behaves byte-for-byte as before.
   const commanderOn = () => ["1", "true", "yes"].includes(String(env.ZHIYU_ROOM_COMMANDER || "").toLowerCase());
+  // 12s was measured against the WRONG baseline: a full seat turn takes 16-32s on
+  // this deployment, and the commander shares the same ACP lane — connection setup
+  // plus first token alone eats most of 12s. Every live turn hit `commander
+  // timeout`, so the 12s bound made the commander a no-op in production while
+  // passing every test (2026-11-19). 45s is above the observed ceiling and still
+  // far below the platform's 5-minute turn cap.
+  const commanderTimeoutMs = Number(env.ZHIYU_COMMANDER_TIMEOUT_MS || 45_000);
   const commander = createCommander({
     enabled: commanderOn,
     log: console,
+    timeoutMs: commanderTimeoutMs,
+    // The group hears "received" the moment routing starts — not after the model
+    // answers. This is the one part of the wait that can be eliminated outright.
+    onThinking: ({ room }) => {
+      store.messageAppend({
+        roomId: room.id,
+        kind: "system",
+        content: "",
+        visibility: "shared",
+        meta: { event: "commander_receipt", phase: "thinking" },
+      });
+    },
     callCommander: async (prompt, { seats = [] } = {}) => {
       // The commander must run on a DEPLOYMENT that actually exists. An invented
       // ref (`__commander__`) has no deployment behind it, so the lane refuses

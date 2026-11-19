@@ -109,13 +109,37 @@ export function buildCommanderPrompt({ room, sender, message, seats }) {
  * policy"), or null when the commander itself failed, which the router records
  * as a degradation and handles with the legacy broadcast.
  */
-export function createCommander({ callCommander, log = console, timeoutMs = DECISION_TIMEOUT_MS, enabled = () => false }) {
+export function createCommander({
+  callCommander,
+  log = console,
+  timeoutMs = DECISION_TIMEOUT_MS,
+  enabled = () => false,
+  /**
+   * Called the moment the commander starts thinking, BEFORE the model answers.
+   * The decision takes as long as any model call; without this the group waits
+   * that whole time in silence — which is the exact complaint this whole module
+   * exists to answer (2026-11-19: 44 seconds of nothing). Best-effort: a failure
+   * here must never stop the decision.
+   */
+  onThinking = null,
+} = {}) {
   return async function commanderRoute({ room, member, message, agents }) {
     if (!enabled()) return null;
     const seats = (Array.isArray(agents) ? agents : []).filter(
       (m) => (m.kind === "agent" || m.kind === "facade") && m.state === "active",
     );
     if (!seats.length) return null; // nobody to route to; the router's own no-target path is clearer
+
+    // Say "on it" immediately, then think. Whoever is waiting in the group learns
+    // that the message LANDED within a second or two, instead of inferring
+    // "broken" from silence.
+    if (typeof onThinking === "function") {
+      try {
+        onThinking({ room, member, message });
+      } catch (err) {
+        log.warn(`[zhiyu:commander] thinking marker failed for ${room.id}: ${err?.message || err}`);
+      }
+    }
 
     const prompt = buildCommanderPrompt({ room, sender: member, message, seats });
     let raw;

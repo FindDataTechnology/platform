@@ -249,3 +249,31 @@ test("with the commander OFF, behaviour is the legacy broadcast (no receipt, no 
   assert.ok(!rows.some((r) => r.meta?.event === "commander_decision"), "no decision without the switch");
   close();
 });
+
+test("the receipt fires BEFORE the model answers, not after (2026-11-19)", async () => {
+  // The whole point of the receipt is to fill the wait. A version that emitted it
+  // after the decision would pass a "receipt exists" test and still leave the
+  // group staring at silence — which is the bug we were fixing.
+  const order = [];
+  const route = createCommander({
+    enabled: () => true,
+    onThinking: () => order.push("receipt"),
+    callCommander: async () => {
+      order.push("model");
+      return JSON.stringify({ intent: "task", dispatch: [{ seatId: "mem_a", points: "x" }] });
+    },
+  });
+  await route({ room: { id: "zy_1" }, member: { ref: "g@x" }, message: { content: "本周进展" }, agents: SEATS });
+  assert.deepEqual(order, ["receipt", "model"], "receipt first, model second");
+});
+
+test("a failing thinking marker does not stop the decision", async () => {
+  const route = createCommander({
+    enabled: () => true,
+    log: { warn() {} },
+    onThinking: () => { throw new Error("store down"); },
+    callCommander: async () => JSON.stringify({ intent: "task", dispatch: [{ seatId: "mem_a", points: "x" }] }),
+  });
+  const out = await route({ room: { id: "zy_1" }, member: { ref: "g@x" }, message: { content: "x" }, agents: SEATS });
+  assert.equal(out.basis, "commander", "the round still routes");
+});
