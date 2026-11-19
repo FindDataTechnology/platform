@@ -55,13 +55,22 @@ test.describe("bots platform grid", () => {
     await page.goto("/settings/channels");
     await expect(page.getByTestId("bots-page")).toBeVisible({ timeout: 15000 });
 
-    // The grid mirrors server/bots/adapter.js's BOT_TYPES, which grew a fifth
-    // platform (wecom-bot, a group-robot adapter) after this spec pinned four —
-    // so the count drifted red against a product that was working. Assert every
-    // declared type rather than a magic number, so the next adapter only has to
-    // land in one list.
-    await expect(page.getByTestId("bot-platform-tile")).toHaveCount(5);
-    for (const platform of ["telegram", "feishu", "wecom", "wechat-oa", "wecom-bot"]) {
+    // Derived, never a magic number. This spec pinned five platforms and drifted
+    // red twice (wecom-bot landed after it, then slack/mattermost) — each time
+    // against a product that was working. `/api/bots` already reports the
+    // authoritative `types` list (BOT_TYPES), so the assertion reads the same
+    // source the grid renders from: adding an adapter can only fail here if the
+    // grid disagrees with the server, which is the real defect worth catching.
+    const res = await page.request.get(`${baseURL}/api/bots`);
+    const { types } = await res.json();
+    const declared = types.map((x) => x.type);
+    // A guard against a silently empty list passing vacuously: if the endpoint
+    // ever returned no types, `toHaveCount(0)` would be green and this test
+    // would stop testing anything.
+    expect(declared.length, "server declared no platform types").toBeGreaterThanOrEqual(5);
+
+    await expect(page.getByTestId("bot-platform-tile")).toHaveCount(declared.length);
+    for (const platform of declared) {
       await expect(
         page.locator(`[data-testid="bot-platform-tile"][data-platform="${platform}"]`),
       ).toBeVisible();
@@ -72,8 +81,10 @@ test.describe("bots platform grid", () => {
 
   test("clicking a tile opens the add dialog with that type fixed", async ({ page }) => {
     await pinLocaleEn(page);
+    const res = await page.request.get(`${baseURL}/api/bots`);
+    const { types } = await res.json();
     await page.goto("/settings/channels");
-    await expect(page.getByTestId("bot-platform-tile")).toHaveCount(5, { timeout: 15000 });
+    await expect(page.getByTestId("bot-platform-tile")).toHaveCount(types.length, { timeout: 15000 });
 
     await page.locator('[data-testid="bot-platform-tile"][data-platform="telegram"]').click();
     await expect(page.getByTestId("bot-type")).toHaveValue("telegram");
