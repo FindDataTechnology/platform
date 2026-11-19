@@ -2,7 +2,7 @@
 
 ## MODIFIED Requirements
 
-### Requirement: Model-lane override in hosted cells
+### Requirement: Model-lane override 按部署归属判定
 
 模型车道的覆盖判据 SHALL 是**部署归属**（本实例属于一个客户还是多个），MUST NOT 由
 宿主进程形态（是否 per-user cell）反推——同一进程形态在两种产品里含义不同：桌面版是
@@ -47,6 +47,12 @@
 - **THEN** 模型车道 SHALL 如实报「词元不可达 / 凭证失效」，对话不可用
 - **THEN** MUST NOT 静默回落到部署级 key——在机房版里那等于把计费方悄悄换成我方
   （托管 cell 形态仍可按既有语义回落；两种形态的正确行为本就不同，判据随形态分叉）
+
+#### Scenario: 共享形态仍然绝不覆盖
+
+- **WHEN** 部署既非 cell 也未声明为单租户
+- **THEN** 绑定 MUST NOT 改动共享凭据文件
+- **THEN** 缺省行为落在「不覆盖」一侧，且 MUST NOT 被视为配置错误而拒绝启动
 
 ## ADDED Requirements
 
