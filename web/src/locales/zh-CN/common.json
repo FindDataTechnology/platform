@@ -3918,7 +3918,11 @@
         "pickTarget": "选择一个席位…",
         "reassignReason": "由房间所有者手动改派"
       },
-      "im_delivery_failed": "有一条回答没能送到 IM 群（{{platform}}）——请检查该 bot 的平台配置后重试"
+      "im_delivery_failed": "有一条回答没能送到 IM 群（{{platform}}）——请检查该 bot 的平台配置后重试",
+      "commander_decision": "指挥官已分派本轮",
+      "commander_receipt": "已收到——{{name}} 正在处理…",
+      "commander_none": "本轮无人作答——在场的席位都判断没有需要补充的内容。你可以 @ 某一位点名提问，或把问题说得更具体些。",
+      "commander_degraded": "本轮未经指挥官分派（已回退到逐席征询）"
     },
     "hatch": {
       "menuItem": "升为空间…",

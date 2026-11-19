@@ -50,6 +50,14 @@ export const NON_CHAT_EVENT_KEYS = [
   "route_decision",
   "route_cancelled",
   "route_reassigned",
+  // Room commander (add-room-commander). The receipt is the room's proof of life
+  // while seats work; commander_none is why nobody answered. Without these the
+  // rows would be invisible here while the group saw them — the exact
+  // two-lists-drift failure this catalog exists to prevent.
+  "commander_decision",
+  "commander_receipt",
+  "commander_none",
+  "commander_degraded",
 ] as const;
 
 const KNOWN = new Set<string>(NON_CHAT_EVENT_KEYS);
@@ -92,8 +100,10 @@ export function nonChatVisible(row: NonChatRow): boolean {
 export function nonChatLabelParams(row: NonChatRow): Record<string, string> {
   const m = (row.meta ?? {}) as Record<string, unknown>;
   const member = m.member as { display?: string } | undefined;
+  // `commander_receipt` carries the seats it dispatched to, not a single name.
+  const seats = Array.isArray(m.seats) ? m.seats.map(String).filter(Boolean) : [];
   return {
-    name: String(m.display ?? member?.display ?? m.by ?? m.to ?? ""),
+    name: String(m.display ?? member?.display ?? m.by ?? m.to ?? (seats.length ? seats.join("、") : "")),
     value: String(m.effective ?? m.replyCap ?? m.dailyBudgetTurns ?? ""),
   };
 }

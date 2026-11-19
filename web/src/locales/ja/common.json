@@ -3946,7 +3946,11 @@
         "pickTarget": "席を選択…",
         "reassignReason": "ルーム所有者による手動の再配信"
       },
-      "im_delivery_failed": "IM グループに回答を配信できませんでした（{{platform}}）— その bot のプラットフォーム設定を確認してから再試行してください"
+      "im_delivery_failed": "IM グループに回答を配信できませんでした（{{platform}}）— その bot のプラットフォーム設定を確認してから再試行してください",
+      "commander_decision": "指揮官がこのラウンドを割り当てました",
+      "commander_receipt": "受け取りました——{{name}} が対応中です…",
+      "commander_none": "今回は誰も回答しませんでした——各席が付け加えることはないと判断しました。名前で指名するか、質問を具体的にしてください。",
+      "commander_degraded": "このラウンドは指揮官を経由していません（各席への順次確認に戻しました）"
     },
     "fleet": {
       "title": "チーム購読",

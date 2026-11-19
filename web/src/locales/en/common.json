@@ -3918,7 +3918,11 @@
         "pickTarget": "Pick a seat…",
         "reassignReason": "Reassigned manually by the room owner"
       },
-      "im_delivery_failed": "A reply could not be delivered to the IM group ({{platform}}) — check that bot's platform settings, then try again"
+      "im_delivery_failed": "A reply could not be delivered to the IM group ({{platform}}) — check that bot's platform settings, then try again",
+      "commander_decision": "The commander routed this round",
+      "commander_receipt": "Received — {{name}} is on it…",
+      "commander_none": "Nobody answered — every seat judged it had nothing to add. Mention a seat by name, or make the question more specific.",
+      "commander_degraded": "This round was not routed by the commander (falling back to asking every seat)"
     },
     "hatch": {
       "menuItem": "Hatch into a room…",

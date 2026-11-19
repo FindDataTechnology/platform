@@ -3946,7 +3946,11 @@
         "pickTarget": "Elige un asiento…",
         "reassignReason": "Reenviado manualmente por el propietario"
       },
-      "im_delivery_failed": "Una respuesta no se pudo entregar al grupo de IM ({{platform}}): revisa la configuración de plataforma de ese bot y vuelve a intentarlo"
+      "im_delivery_failed": "Una respuesta no se pudo entregar al grupo de IM ({{platform}}): revisa la configuración de plataforma de ese bot y vuelve a intentarlo",
+      "commander_decision": "El comandante asignó esta ronda",
+      "commander_receipt": "Recibido — {{name}} se está ocupando…",
+      "commander_none": "Nadie respondió — cada asiento consideró que no tenía nada que añadir. Menciona a un asiento o concreta más la pregunta.",
+      "commander_degraded": "Esta ronda no fue enrutada por el comandante (se volvió a preguntar a cada asiento)"
     },
     "fleet": {
       "title": "Suscripciones de equipos",

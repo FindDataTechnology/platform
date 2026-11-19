@@ -429,6 +429,7 @@ export function createRoomRouter({
     // was asked, and if each declined the round ended in silence — 44 seconds of
     // it in a live customer group on 2026-11-19.
     if (routeDecision?.selfAnswer) {
+      const startedAt = Date.now();
       store.messageAppend({
         roomId: room.id,
         kind: "event",
@@ -446,7 +447,7 @@ export function createRoomRouter({
         );
         const body = String(text ?? "").trim();
         if (body) {
-          store.messageAppend({
+          const { row } = store.messageAppend({
             roomId: room.id,
             kind: "agent",
             content: body,
@@ -454,6 +455,28 @@ export function createRoomRouter({
             replyToSeq: message.seq,
             meta: { mode: "commander" },
           });
+          // Speech is billed (spec: 计费与配额挂钩) — the commander's own answer is
+          // speech. The `-commander` suffix keeps "spent on deciding" separable
+          // from "spent on a seat answering" when someone later asks where the
+          // money went (design D5).
+          if (settleTurn) {
+            const minutes = Math.max(1, Math.ceil((Date.now() - startedAt) / 60_000));
+            const guestTag = member?.kind === "guest" ? "-guest" : "";
+            try {
+              await settleTurn(
+                { ref: "__commander__", display: "指挥官", kind: "agent" },
+                { usageId: `zyr-${room.id}-${row.seq}-commander${guestTag}`, minutes },
+              );
+            } catch (err) {
+              store.messageAppend({
+                roomId: room.id,
+                kind: "event",
+                content: "",
+                visibility: "shared",
+                meta: { event: "settle_unbilled", display: "指挥官", reason: String(err?.message ?? "").slice(0, 160) },
+              });
+            }
+          }
         }
       } catch (err) {
         console.warn(`[zhiyu:commander] self-answer failed for ${room.id}: ${err?.message || err}`);

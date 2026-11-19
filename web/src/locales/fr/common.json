@@ -3946,7 +3946,11 @@
         "pickTarget": "Choisir un siège…",
         "reassignReason": "Réacheminé manuellement par le propriétaire"
       },
-      "im_delivery_failed": "Une réponse n'a pas pu être livrée au groupe IM ({{platform}}) — vérifiez la configuration de plateforme de ce bot, puis réessayez"
+      "im_delivery_failed": "Une réponse n'a pas pu être livrée au groupe IM ({{platform}}) — vérifiez la configuration de plateforme de ce bot, puis réessayez",
+      "commander_decision": "Le commandant a réparti ce tour",
+      "commander_receipt": "Bien reçu — {{name}} s’en occupe…",
+      "commander_none": "Personne n'a répondu — chaque siège a jugé n'avoir rien à ajouter. Nommez un siège ou précisez la question.",
+      "commander_degraded": "Ce tour n'a pas été routé par le commandant (retour à l'interrogation de chaque siège)"
     },
     "fleet": {
       "title": "Abonnements d'équipes",
