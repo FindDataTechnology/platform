@@ -378,3 +378,33 @@ The mini-program chat SHALL render a pending ask as an interactive question card
 
 - **WHEN** the pending ask is resolved from another surface
 - **THEN** the mini-program card converges to the resolved summary without error
+
+### Requirement: 小程序提供待办页承载主人拍板
+
+小程序 SHALL 提供待办页，读与 web、原生客户端同一聚合端点（openspec: owner-inbox），呈现 等你 / 在途 两段：等你段列出待本人裁定的项，每项带批准后果文本与可用动作；在途段列出已裁定未闭环的项及其当前形态（待岗位恢复 / 已送达未执行）。
+
+就地动作 SHALL 调该车道既有端点，小程序 MUST NOT 新增第二条裁定路径，也 MUST NOT 自建一套聚合。动作提交 SHALL 复用既有确认门语义（提交后续待服务器确认、失败原样回显、超时不冒充成功）。
+
+小程序无 diff 结构化渲染能力时，SHALL 以可读文本呈现改动摘要与 diff 内容，动作集合不变；无法就地执行的动作 SHALL 给出明确指引而非渲染无反应按钮。
+
+该端点在尚未升级的实例上缺席时，待办页 SHALL 呈现「该实例暂无待办面」的诚实状态，MUST NOT 呈现为空队列，其余页面不受影响。
+
+#### Scenario: 一屏看到待裁事项
+
+- **WHEN** 用户打开待办页且该实例提供聚合端点
+- **THEN** 等你段列出待其裁定的项，每项带批准后果文本；在途段列出已裁定未闭环的项
+
+#### Scenario: 就地裁定走既有车道
+
+- **WHEN** 用户在待办页批准一条舰队拍板项
+- **THEN** 该动作调舰队拍板既有端点，落一条带裁定人与时刻的独立裁定，并返回该条的处置结果
+
+#### Scenario: 老实例诚实缺席
+
+- **WHEN** 实例没有该聚合端点（404）
+- **THEN** 待办页显示该实例暂无此能力，而不是「没有待你处理的事项」
+
+#### Scenario: 无图形化 diff 时不丢证据
+
+- **WHEN** 某事项携带 dry-run diff 而小程序无法结构化渲染
+- **THEN** 它以可读文本呈现改动摘要与 diff 内容，可用动作不变

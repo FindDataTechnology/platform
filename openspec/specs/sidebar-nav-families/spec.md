@@ -7,7 +7,7 @@ Gives the left navigation a family grouping with collapse/expand (Codex-style) s
 
 ### Requirement: Nav entries render inside collapsible families
 
-The sidebar's upper tab region SHALL render registry-resolved nav entries grouped into labeled families, each with a collapse/expand control. There SHALL be exactly four families, ordered: the "知识" family containing the knowledge, resources, and memory surfaces; the "构建" family containing the agent-builder (agents) and tuning (tuning) surfaces — the author→tune pair, i.e. the builder market and the surface where candidates and personas are revised; the "运行" family containing the agent-teams (fleets), machines (machines), and local-runtime (fleet) surfaces — the organization, paired-device, and local-runtime layers of one concept, where fleet is desktop-only by predicate; and the "接入" family containing the apps (apps), channels (channels), and zhiyu (zhiyu) surfaces — the discovery directory, outbound chat channels, and multi-human rooms. The chat and tasks surfaces SHALL render as standalone entries with no family. The blueprint-studio (blueprints) surface SHALL NOT be a family member (its nav entry is retired; the route remains a redirect into the workspace).
+The sidebar's upper tab region SHALL render registry-resolved nav entries grouped into labeled families, each with a collapse/expand control. There SHALL be exactly four families, ordered: the "知识" family containing the knowledge, resources, and memory surfaces; the "构建" family containing the agent-builder (agents) and tuning (tuning) surfaces — the author→tune pair, i.e. the builder market and the surface where candidates and personas are revised; the "运行" family containing the agent-teams (fleets), machines (machines), and local-runtime (fleet) surfaces — the organization, paired-device, and local-runtime layers of one concept, where fleet is desktop-only by predicate; and the "接入" family containing the apps (apps), channels (channels), and zhiyu (zhiyu) surfaces — the discovery directory, outbound chat channels, and multi-human rooms. The inbox, chat, and tasks surfaces SHALL render as standalone entries with no family, ordered as registry order places them. The blueprint-studio (blueprints) surface SHALL NOT be a family member (its nav entry is retired; the route remains a redirect into the workspace).
 
 The fleets surface SHALL leave the 构建 family and join 运行: 构建 no longer pairs author with run, it pairs author with tune. A stored collapse state for 构建 SHALL NOT implicitly collapse 运行 — 运行 is a fresh family and defaults to expanded.
 
@@ -58,6 +58,12 @@ Family membership is presentation metadata layered on the surface registry: pres
 
 - **WHEN** the layout resolves in a browser context where fleet is desktopOnly
 - **THEN** the 运行 family renders fleets and machines only, and the 接入 family is unaffected
+
+#### Scenario: 待办 renders as a standalone entry beside chat
+
+- **WHEN** the resolver includes the inbox, chat, and tasks surfaces
+- **THEN** all three render as standalone entries, and the inbox entry renders at its registry position ahead of chat
+- **AND** the family count remains four
 
 ### Requirement: The active surface is always visible
 
