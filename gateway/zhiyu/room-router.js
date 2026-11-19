@@ -26,7 +26,9 @@ export function createRoomRouter({
   settleTurn = null, // (member, { usageId, minutes }) → void — per-DEPLOYMENT billing (group 7)
   onBudgetWarning = null, // (room, dayTurns, budget) → void — 80% daily-budget nudge (website-embed)
   bus = null, // EventEmitter for ephemeral overlay events (deltas/lifecycle)
-  contextWindow = 40,
+  // The window size is now resolved per room (zhiyu-room-session-scope D4):
+  // room override > ZHIYU_ROOM_CONTEXT_WINDOW > 40. The old flat default lived
+  // here and silently won over any room setting.
   // Memory seam (unified-memory-and-outputs D7): ({ sender, query, room, target })
   // → the block to append, or "" for none. The wiring decides identity (guests
   // never inject); this file only appends, and any failure degrades open.
@@ -137,11 +139,27 @@ export function createRoomRouter({
   // partition LIVES here already: shared transcript window + the facade's own
   // private window with its principal — and nothing else, no private memory).
   function buildPrompt({ room, agentMember, sender, message, mode }) {
-    const rows = store.messagesAfter(room.id, 0, { viewerMemberId: null, limit: 10_000 })
+    const all = store.messagesAfter(room.id, 0, { viewerMemberId: null, limit: 10_000 })
       .filter((m) => m.visibility === "shared" && (m.kind === "human" || m.kind === "agent" || m.kind === "system"))
-      .filter((m) => m.kind !== "system" || m.meta?.event === "hatched_history" || m.meta?.event === "room_hatched")
-      .slice(-contextWindow);
-    const members = new Map(store.membersOf(room.id).map((m) => [m.id, m]));
+      .filter((m) => m.kind !== "system" || m.meta?.event === "hatched_history" || m.meta?.event === "room_hatched");
+    // Window (zhiyu-room-session-scope D3). Bounded is unavoidable; SILENT
+    // truncation is not. Two rules:
+    //   1. the speaker's own recent turns stay in, even if others' rows get
+    //      pushed out — otherwise the agent cannot remember what the person in
+    //      front of it just said, which is the sharpest failure users notice;
+    //   2. if anything was dropped, the prompt SAYS SO, so the model never
+    //      mistakes a fragment for the whole history.
+    const win = windowSizeFor(room);
+    const recent = all.slice(-win);
+    const byId = new Map(store.membersOf(room.id).map((m) => [m.id, m]));
+    const mine = sender?.ref
+      ? all.filter((m) => isSpeakerRow(m, sender, byId)).slice(-Math.max(4, Math.ceil(win / 4)))
+      : [];
+    const keep = new Map();
+    for (const r of [...recent, ...mine]) keep.set(r.seq, r);
+    const rows = [...keep.values()].sort((a, b) => a.seq - b.seq);
+    const truncated = rows.length < all.length;
+    const members = byId;
     const label = (m) => {
       if (m.provenance) return "（升房历史）";
       const senderMember = m.senderMemberId ? members.get(m.senderMemberId) : null;
@@ -176,7 +194,14 @@ export function createRoomRouter({
         : mode === "directive"
           ? `本次是空间系统指令，照做即可，简短执行，不要回答其他内容。`
           : `本次你是被征询的（未点名），有贡献就答，无贡献就过。`,
-      transcript ? `\n空间对话：\n${transcript}` : "\n空间对话尚为空。",
+      // Honest window (3.3): when part of the history was dropped, say so. A
+      // model handed a fragment without a marker treats it as the whole story —
+      // then answers "I don't have that" for reasons it invents itself.
+      truncated
+        ? `\n空间对话（注意：这里有更早的对话，不在你的上下文中——需要时如实说明看不到，不要编造）：\n${transcript}`
+        : transcript
+          ? `\n空间对话：\n${transcript}`
+          : "\n空间对话尚为空。",
       // Bounded inline (design D5): only the newest attachment's text, capped;
       // older ones degrade to a pointer. "" when nothing to say — so a room
       // without attachments assembles exactly the prompt it did before.
@@ -199,9 +224,43 @@ export function createRoomRouter({
     }
   }
 
-  function roomContextId(roomId, member) {
-    return `room:${roomId}:${member.ref}`;
+  // The agent's SESSION identity. One string = one conversation (the runner
+  // hashes it into a sessionId), so this is where a memory boundary is drawn.
+  //
+  // Shared rooms keep the EXACT pre-change string. That is not tidiness: the
+  // string is hashed, so changing it would wipe every existing room's agent
+  // memory on upgrade. The speaker segment is appended ONLY for per-sender.
+  //
+  //   shared      room:<roomId>:<seatRef>
+  //   per-sender  room:<roomId>:<seatRef>:<senderRef>
+  // Window size: room override > deployment default > 40 (zhiyu-room-session-scope
+  // D4). A room-level value of 0 or garbage falls back rather than blinding the
+  // agent — "see nothing" produces confident nonsense.
+  const DEFAULT_WINDOW = clampWindow(process.env.ZHIYU_ROOM_CONTEXT_WINDOW) ?? 40;
+  function clampWindow(v) {
+    const n = Number(v);
+    return Number.isInteger(n) && n >= 4 && n <= 500 ? n : null;
   }
+  function windowSizeFor(room) {
+    return clampWindow(room?.contextWindow) ?? DEFAULT_WINDOW;
+  }
+
+  /** Is this row something the given speaker said (or an answer to them)? Used
+   *  to guarantee the speaker's own thread survives the window. */
+  function isSpeakerRow(row, sender, membersByRef) {
+    if (!sender?.ref) return false;
+    const m = row.senderMemberId ? membersByRef.get(row.senderMemberId) : null;
+    return Boolean(m && m.ref === sender.ref);
+  }
+
+  function roomContextId(roomId, member, senderRef = null) {
+    const base = `room:${roomId}:${member.ref}`;
+    return senderRef ? `${base}:${senderRef}` : base;
+  }
+
+  /** The speaker dimension for a turn, or null when the room shares one memory. */
+  const speakerFor = (room, sender) =>
+    room?.sessionScope === "per-sender" && sender?.ref ? String(sender.ref) : null;
 
   // Platform-guaranteed capture (add-platform-guaranteed-capture): every
   // CONCLUDED seat turn lands one L0 turn_outcome through the shared tap —
@@ -217,12 +276,12 @@ export function createRoomRouter({
   // passed→"passed" (process narrative kept distinct from a plain ok; the
   // closed set is on the event type — metadata is free-form scalars),
   // failed→error.
-  function captureTurnOutcome({ room, target, message, visibility, outcome, body, durationMs, detail = null }) {
+  function captureTurnOutcome({ room, target, message, sender = null, visibility, outcome, body, durationMs, detail = null }) {
     if (visibility !== "shared") return;
     observeTurnTap({
       ownerEmail: room.ownerEmail,
       lane: "zhiyu",
-      sessionId: roomContextId(room.id, target),
+      sessionId: roomContextId(room.id, target, speakerFor(room, sender)),
       agentId: target.ref,
       outcome,
       durationMs,
@@ -258,7 +317,10 @@ export function createRoomRouter({
     try {
       const { text } = await callAgent(target, {
         text: await promptWithMemory({ room, target, sender, message, mode }),
-        contextId: roomContextId(room.id, target),
+        // The memory boundary (zhiyu-room-session-scope): a per-sender room
+        // draws one context per speaker; a shared room keeps the single string
+        // it has always used.
+        contextId: roomContextId(room.id, target, speakerFor(room, sender)),
         // The asking party's visitor scope (design D-C): matters a facade
         // opens from this turn bind to (room, asker).
         scopeSeed: `room:${room.id}:${sender.ref}`,
@@ -280,7 +342,7 @@ export function createRoomRouter({
         });
         overlay.emit(room.id, { type: "agent_done", roomId: room.id, memberId: target.id, outcome: "pass", visibility });
         captureTurnOutcome({
-          room, target, message, visibility,
+          room, target, message, sender, visibility,
           outcome: "passed", body: PASS_TOKEN, durationMs: Date.now() - startedAt,
         });
         return "passed";
@@ -341,7 +403,7 @@ export function createRoomRouter({
               `[zhiyu] settle unbilled (no billing key, ${expected ? "expected: showcase room" : "CONFIG GAP"}) for ${target.ref} in ${room.id} (seq ${row.seq})`,
             );
             captureTurnOutcome({
-              room, target, message, visibility,
+              room, target, message, sender, visibility,
               outcome: "ok", body: trimmed, durationMs: Date.now() - startedAt,
               detail: { unbilled: "no_billing_key", settleCode: err.code },
             });
@@ -352,7 +414,7 @@ export function createRoomRouter({
       }
       overlay.emit(room.id, { type: "agent_done", roomId: room.id, memberId: target.id, outcome: "answered", seq: row.seq, visibility });
       captureTurnOutcome({
-        room, target, message, visibility,
+        room, target, message, sender, visibility,
         outcome: "ok", body: trimmed, durationMs: Date.now() - startedAt,
       });
       return "answered";
@@ -383,7 +445,7 @@ export function createRoomRouter({
       });
       overlay.emit(room.id, { type: "agent_done", roomId: room.id, memberId: target.id, outcome: "failed", visibility });
       captureTurnOutcome({
-        room, target, message, visibility,
+        room, target, message, sender, visibility,
         outcome: "error",
         body: String(err?.message ?? "unknown").trim().slice(0, 200) || "unknown",
         durationMs: Date.now() - startedAt,
@@ -449,7 +511,10 @@ export function createRoomRouter({
           { ref: host.ref, display: host.display || "指挥官", kind: host.kind ?? "agent" },
           {
             text: `你是这个空间的指挥官。用一两句话直接回应用户，不要指派任何席位，不要复述规则。\n\n${member.display || member.ref} 说：${message.content}`,
-            contextId: `room-commander:${host.ref}`,
+            // The commander follows the room's memory boundary too: a shared
+            // commander would carry甲's intent judgement into乙's round and
+            // silently defeat the isolation (design Open Question, resolved).
+            contextId: `room-commander:${host.ref}${speakerFor(room, member) ? `:${speakerFor(room, member)}` : ""}`,
           },
         );
         const body = String(text ?? "").trim();

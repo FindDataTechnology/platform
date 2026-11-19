@@ -50,6 +50,25 @@ export function createZhiyuStore({ file }) {
   if (!db.prepare(`SELECT 1 FROM pragma_table_info('zy_rooms') WHERE name = 'billing_mode'`).get()) {
     db.exec(`ALTER TABLE zy_rooms ADD COLUMN billing_mode TEXT NOT NULL DEFAULT 'billed'`);
   }
+  // Session scope (zhiyu-room-session-scope): does one seat keep ONE memory for
+  // the whole room, or one per speaker?
+  //   NULL / 'shared'  — everyone's words accumulate in one context (the
+  //                      pre-change behaviour, byte for byte).
+  //   'per-sender'     — each speaker gets its own context; the room's message
+  //                      stream stays shared (this is NOT a private chat, it is
+  //                      a memory boundary).
+  // Why it matters: the room opens per CHAT while seats are keyed per PERSON, so
+  // without this a customer's words land in the same memory as the next
+  // customer's — measured shape on 2026-11-19: `room:<id>:<seat>` had no
+  // speaker dimension at all.
+  if (!db.prepare(`SELECT 1 FROM pragma_table_info('zy_rooms') WHERE name = 'session_scope'`).get()) {
+    db.exec(`ALTER TABLE zy_rooms ADD COLUMN session_scope TEXT`);
+  }
+  // Context window (zhiyu-room-session-scope D4): how many history rows a turn
+  // sees. NULL = inherit the deployment default. It was a hardcoded 40.
+  if (!db.prepare(`SELECT 1 FROM pragma_table_info('zy_rooms') WHERE name = 'context_window'`).get()) {
+    db.exec(`ALTER TABLE zy_rooms ADD COLUMN context_window INTEGER`);
+  }
   // Team-account provenance (add-zhiyu-team-account): rooms a team account
   // opened remember which account, so a returning visitor can be sent back to
   // the room they were already in, and an owner can see what their account has
@@ -416,6 +435,12 @@ export function createZhiyuStore({ file }) {
       // every room created through the pre-existing paths). Provenance, not an
       // authority gate — authorization still runs over membership rows.
       accountId: r.account_id ?? null,
+      // zhiyu-room-session-scope: NULL and "shared" are the same thing — the
+      // pre-change behaviour. Only the literal "per-sender" switches memory
+      // partitioning, so an unrecognised value degrades to shared rather than
+      // silently isolating people.
+      sessionScope: r.session_scope === "per-sender" ? "per-sender" : "shared",
+      contextWindow: r.context_window ?? null,
       lastActivityAt: r.last_activity_at,
       createdAt: r.created_at,
       endedAt: r.ended_at,
@@ -503,12 +528,24 @@ export function createZhiyuStore({ file }) {
       );
       return roomPublic(q.roomById.get(roomId));
     },
-    roomPatch(roomId, { title, replyCap, idleMinutes, billingMode }) {
+    roomPatch(roomId, { title, replyCap, idleMinutes, billingMode, sessionScope, contextWindow }) {
       if (title !== undefined) db.prepare(`UPDATE zy_rooms SET title = ? WHERE id = ?`).run(title, roomId);
       if (replyCap !== undefined) db.prepare(`UPDATE zy_rooms SET reply_cap = ? WHERE id = ?`).run(replyCap, roomId);
       if (idleMinutes !== undefined) db.prepare(`UPDATE zy_rooms SET idle_minutes = ? WHERE id = ?`).run(idleMinutes, roomId);
       if (billingMode !== undefined) {
         db.prepare(`UPDATE zy_rooms SET billing_mode = ? WHERE id = ?`).run(billingMode === "showcase" ? "showcase" : "billed", roomId);
+      }
+      // Session scope (zhiyu-room-session-scope): stored as NULL when shared so
+      // "never touched" and "explicitly shared" are the same row shape — the
+      // reader treats both identically, and a rollback leaves no trace.
+      if (sessionScope !== undefined) {
+        db.prepare(`UPDATE zy_rooms SET session_scope = ? WHERE id = ?`).run(
+          sessionScope === "per-sender" ? "per-sender" : null,
+          roomId,
+        );
+      }
+      if (contextWindow !== undefined) {
+        db.prepare(`UPDATE zy_rooms SET context_window = ? WHERE id = ?`).run(contextWindow, roomId);
       }
       return roomPublic(q.roomById.get(roomId));
     },

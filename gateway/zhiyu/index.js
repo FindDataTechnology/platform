@@ -671,6 +671,31 @@ export function registerZhiyuRoutes(app, {
         events.push({ event: "reply_cap_changed", replyCap: n, effective: n });
       }
     }
+    // Session scope (zhiyu-room-session-scope 1.4). An unrecognised value is
+    // REFUSED rather than coerced: a typo must not silently partition people's
+    // memories, and it must not silently keep sharing them either — the owner
+    // needs to know the setting did not take.
+    if (req.body?.sessionScope !== undefined) {
+      const scope = req.body.sessionScope;
+      if (scope !== null && scope !== "shared" && scope !== "per-sender") {
+        return res.status(400).json({ error: 'sessionScope must be "shared", "per-sender", or null' });
+      }
+      patch.sessionScope = scope;
+      events.push({ event: "session_scope_changed", scope: scope ?? "shared" });
+    }
+    if (req.body?.contextWindow !== undefined) {
+      const raw = req.body.contextWindow;
+      if (raw === null) patch.contextWindow = null;
+      else {
+        const n = Number(raw);
+        // A window of 0 would mean "see nothing", which produces confident
+        // answers with no context — the worst possible failure mode.
+        if (!Number.isInteger(n) || n < 4 || n > 500) {
+          return res.status(400).json({ error: "contextWindow must be an integer within 4..500, or null" });
+        }
+        patch.contextWindow = n;
+      }
+    }
     if (req.body?.idleMinutes !== undefined) {
       const n = Number(req.body.idleMinutes);
       // Same horizon as create (fix-zhiyu-permanent-rooms D1): 0 = never close,
