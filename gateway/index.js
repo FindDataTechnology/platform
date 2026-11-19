@@ -36,6 +36,7 @@ import { forwardedHeaders, machineHeaders, proxyHttp, proxyUpgrade } from "./pro
 import { decideMandateDoor, MANDATE_OWNER_HEADER, MANDATE_VERDICT_PATH } from "./mandate-door.js";
 import { decideInputRequestDoor, INPUT_REQUEST_MCP_PATH, INPUT_REQUEST_OWNER_HEADER } from "./input-request-door.js";
 import { decideRunnerFleetDoor, FLEET_OWNER_HEADER, RUNNER_FLEET_PATH_RE } from "./runner-fleet-door.js";
+import { decideMarketingCollectDoor, MARKETING_COLLECT_PATH as MARKETING_COLLECT_DOOR_PATH } from "./marketing-collect-door.js";
 import { registerLineExchange } from "./line-token-exchange.js";
 import { registerLineProxy, manifestUpstreamResolver } from "./line-proxy.js";
 import { loadManifests } from "../server/lib/line-tracks.js";
@@ -58,6 +59,8 @@ import { isBusinessRole } from "../server/roles.js";
 // wanxing mount 摘挂（unify-wanxing-a2a-face 4.x）：卡片/目录/管理路由的唯一出面
 // 是萬星 facade（wanxing.finddatatech.cloud，fd-wanxing 仓）；platform 域不再挂载。
 import { registerZhiyuRoutes } from "./zhiyu/index.js";
+import { createServingResolver } from "./serving-resolver.js";
+import { createAccountRoomSeeder } from "./account-room-seeder.js";
 import { createVoiceRoute } from "./zhiyu/voice-route.js";
 import { registerFleetRoomBridge } from "./fleet-room-bridge.js";
 import { createZhiyuAgentLane } from "./zhiyu/agent-lane.js";
@@ -1085,6 +1088,52 @@ const zhiyuLane = createZhiyuAgentLane({
   registryToken: () => process.env.AGENT_SERVING_REGISTRY_TOKEN || process.env.MARKET_REGISTRY_TOKEN || "",
   backendToken: () => process.env.AGENT_SERVING_BACKEND_TOKEN || "",
 });
+  // The two seams that answer "who can answer for this team". Named once and
+  // shared by the summon button and a team account opening a room on demand —
+  // two copies of this join would drift, and the failure is silent (a room that
+  // opens empty looks exactly like a room that is thinking).
+  const sampleFleets = async (ownerEmail, path = "/api/fleets/overview") => {
+      // The owner's OWN cell, over the same forged-identity channel the
+      // projection lane uses (owner email + the shared secret). A dead or
+      // erroring cell reports nothing — absence this tick, never an error.
+      try {
+        const cell = await registry.ensure({ email: ownerEmail, groups: [] });
+        const res = await fetch(`http://127.0.0.1:${cell.port}${path}`, {
+          headers: forwardedHeaders({ headers: {} }, { email: ownerEmail, groups: [] }, SECRET),
+          signal: AbortSignal.timeout(15_000),
+        });
+        if (!res.ok) return null;
+        return await res.json();
+      } catch {
+        return null;
+      }
+  };
+  // Deployment ledger seam (fix-zhiyu-summon-serving-face 2.1): joins the
+  // cell's a2a posts (servingPath) against the packs internal deployments — the
+  // same fetch the zhiyu agent-lane resolves seats with (same env pair, same 8s
+  // discipline). null/throw = face unavailable; callers degrade honestly.
+  const servingDeployments = async () => {
+      try {
+        const base = (process.env.PACKS_INTERNAL_BASE_URL || `http://127.0.0.1:${process.env.GATEWAY_PORT || 3080}`).replace(/\/+$/, "");
+        const token = process.env.AGENT_SERVING_REGISTRY_TOKEN || process.env.MARKET_REGISTRY_TOKEN || "";
+        if (!token) return null;
+        const res = await fetch(`${base}/api/packs/internal/deployments`, {
+          headers: { Authorization: `Bearer ${token}` },
+          signal: AbortSignal.timeout(8000),
+        });
+        if (!res.ok) return null;
+        return (await res.json())?.deployments ?? null;
+      } catch {
+        return null;
+      }
+  };
+  // One resolver, composed from the two seams above.
+  const servingResolver = createServingResolver({ sampleFleets, servingDeployments });
+  // Filled immediately after registerZhiyuRoutes returns (it needs the store the
+  // kernel creates). The routes hold this holder, not a snapshot, so they see
+  // the seeder as soon as it exists.
+  const seederHolder = { current: null };
+
 const zhiyu = registerZhiyuRoutes(app, {
   dataRoot: DATA_ROOT,
   resolveUser,
@@ -1100,27 +1149,21 @@ const zhiyu = registerZhiyuRoutes(app, {
   // message answers null and keeps the legacy broadcast, so mounting this is a
   // no-op until the capture lane starts writing that field.
   voiceRoute: createVoiceRoute(),
-  // Team accounts (add-zhiyu-team-account): a fleet id in a create request is
-  // verified against the OWNER'S OWN cell, never trusted from the body. Same
-  // seam the summon plan and the fleet-room bridge already use.
-  sampleFleets: async (ownerEmail) => {
-    try {
-      const cell = await registry.ensure({ email: ownerEmail, groups: [] });
-      const res = await fetch(`http://127.0.0.1:${cell.port}/api/fleets/overview`, {
-        headers: forwardedHeaders({ headers: {} }, { email: ownerEmail, groups: [] }, SECRET),
-        signal: AbortSignal.timeout(15_000),
-      });
-      if (!res.ok) return null;
-      return await res.json();
-    } catch {
-      return null;
-    }
-  },
+  // Team accounts need to know who can answer for a team (add-zhiyu-team-account).
+  servingResolver,
+  accountRoomSeeder: seederHolder,
+  // Same seam the summon plan and the fleet-room bridge use (one definition,
+  // above) — a create request's fleet id is verified against the OWNER'S OWN
+  // cell, never trusted from the body.
+  sampleFleets,
   // The /api/zhiyu/* 404 guard is deferred: fleet-room-bridge below mounts
   // more routes under this prefix. zhiyu.registerNotFound() seals the prefix
   // once all of them are mounted (before the cell-proxy catch-all).
   deferNotFound: true,
 });
+
+// The seeder needs the kernel's store, which exists only after the call above.
+seederHolder.current = createAccountRoomSeeder({ store: zhiyu.store, resolveServing: servingResolver.resolve });
 
 // Fleet ↔ room bridge (add-zhiyu-team-memory 刀B): rooms subscribe to their
 // principal's fleets; a pull tick samples the OWNER'S OWN cell overview over
@@ -1133,42 +1176,9 @@ const zhiyu = registerZhiyuRoutes(app, {
     store: zhiyu.store,
     resolveUser,
     rejectUnauthenticated,
-    sampleFleets: async (ownerEmail, path = "/api/fleets/overview") => {
-      // The owner's OWN cell, over the same forged-identity channel the
-      // projection lane uses (owner email + the shared secret). A dead or
-      // erroring cell reports nothing — absence this tick, never an error.
-      try {
-        const cell = await registry.ensure({ email: ownerEmail, groups: [] });
-        const res = await fetch(`http://127.0.0.1:${cell.port}${path}`, {
-          headers: forwardedHeaders({ headers: {} }, { email: ownerEmail, groups: [] }, SECRET),
-          signal: AbortSignal.timeout(15_000),
-        });
-        if (!res.ok) return null;
-        return await res.json();
-      } catch {
-        return null;
-      }
-    },
-    // Deployment ledger seam (fix-zhiyu-summon-serving-face 2.1): the summon
-    // plan joins the cell's a2a posts (servingPath) against the packs internal
-    // deployments — the same fetch the zhiyu agent-lane resolves seats with
-    // (same env pair, same 8s discipline). null/throw = face unavailable;
-    // the bridge degrades to an empty summonable honestly, never an error.
-    servingDeployments: async () => {
-      try {
-        const base = (process.env.PACKS_INTERNAL_BASE_URL || `http://127.0.0.1:${process.env.GATEWAY_PORT || 3080}`).replace(/\/+$/, "");
-        const token = process.env.AGENT_SERVING_REGISTRY_TOKEN || process.env.MARKET_REGISTRY_TOKEN || "";
-        if (!token) return null;
-        const res = await fetch(`${base}/api/packs/internal/deployments`, {
-          headers: { Authorization: `Bearer ${token}` },
-          signal: AbortSignal.timeout(8000),
-        });
-        if (!res.ok) return null;
-        return (await res.json())?.deployments ?? null;
-      } catch {
-        return null;
-      }
-    },
+    sampleFleets,
+    servingDeployments,
+    resolveServing: servingResolver.resolve,
   });
   // Self-scheduling loop (fix-zhiyu-room-lifecycle-and-bridge-watermark D3):
   // the tick awaits a cell sample (up to 15s), so a fixed 60s interval could
@@ -1626,22 +1636,23 @@ if (lineProxyMounted) console.log(`[gateway] line proxy armed on ${lineProxyMoun
 // route be the only gate: it holds the two-name closed set and the origin
 // allowlist, appends one counter row, and reads nothing back. No body parser
 // here — the request is piped through unchanged so the cell parses once.
-const MARKETING_COLLECT_PATH = "/api/marketing/collect";
+const MARKETING_COLLECT_PATH = MARKETING_COLLECT_DOOR_PATH;
 app.all(MARKETING_COLLECT_PATH, (req, res) => {
-  const owner = String(process.env.MARKETING_EVENTS_CELL || "").trim();
-  const target = owner
-    ? registry.status().find((c) => c.email === owner)
-    : registry.status()[0];
-  if (!target) {
+  // 判定在 gateway/marketing-collect-door.js（纯函数，有单测钉住三条规则）。
+  // 2026-11-19 教训：第一版在这行读了 cell.email，而 registry.status() 的
+  // 投影字段叫 user —— 静默传 undefined 进 forwardedHeaders，每个请求 500。
+  const decision = decideMarketingCollectDoor({
+    owner: process.env.MARKETING_EVENTS_CELL,
+    cells: registry.status(),
+  });
+  if (!decision.ok) {
     // 无可用 cell：如实报未采集，不假装收下（读数侧据此区分「未采集」与「零转化」）
-    return res
-      .status(503)
-      .json({ accepted: false, reason: "no cell available for marketing collection" });
+    return res.status(decision.status).json({ accepted: false, reason: decision.reason });
   }
   proxyHttp(req, res, {
     host: "127.0.0.1",
-    port: target.port,
-    headers: forwardedHeaders(req, { email: target.email, groups: [] }, SECRET),
+    port: decision.cell.port,
+    headers: forwardedHeaders(req, { email: decision.cell.user, groups: [] }, SECRET),
   });
 });
 
