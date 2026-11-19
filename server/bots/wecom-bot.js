@@ -34,6 +34,20 @@ const RESPONSE_URL_TTL_MS = 60 * 60_000;
 
 // chatKey → { url, at }. Latest callback wins: a group reply always goes to
 // the same chat, so a slightly mismatched url still lands in the right place.
+// An in-process cache over the durable table (persist-passive-reply-windows).
+// The memory copy is a fast path only; the SQLite row is the truth, because the
+// window must survive a pod roll — losing it means the next answer cannot be
+// delivered at all (measured repeatedly on 2026-11-19).
+// Optional durable backing. Adapters are also loaded in tests and in processes
+// without a database, so this is resolved leniently: absent → memory-only, which
+// is exactly the pre-change behaviour.
+let db = {};
+try {
+  db = await import("../../db.js");
+} catch {
+  db = {};
+}
+
 const responseUrls = new Map();
 
 export function resetResponseUrlsForTest() {
@@ -42,16 +56,41 @@ export function resetResponseUrlsForTest() {
 /** Whether a live passive-reply window exists for this chat. Chat-keyed because
  *  the URL arrives with a message — a window is a fact about a chat, not a bot. */
 export function hasLiveResponseWindow(chatKey) {
-  const entry = responseUrls.get(chatKey);
-  return Boolean(entry && Date.now() - entry.at <= RESPONSE_URL_TTL_MS);
+  return Boolean(liveWindow(chatKey));
 }
 export function peekResponseUrlForTest(chatKey) {
-  return responseUrls.get(chatKey) ?? null;
+  return liveWindow(chatKey);
+}
+
+/** Memory first, then the durable row (a roll emptied the map, not the window). */
+function liveWindow(chatKey) {
+  if (!chatKey) return null;
+  const key = String(chatKey);
+  const cached = responseUrls.get(key);
+  if (cached && Date.now() - cached.at <= RESPONSE_URL_TTL_MS) return cached;
+  if (cached) responseUrls.delete(key);
+  let row = null;
+  try {
+    const { getBotReplyWindow } = db;
+    row = getBotReplyWindow?.(key, RESPONSE_URL_TTL_MS) ?? null;
+  } catch {
+    row = null; // a DB hiccup must not turn "no window" into a crash
+  }
+  if (!row) return null;
+  responseUrls.set(key, row); // warm the cache
+  return row;
 }
 
 function noteResponseUrl(chatKey, url) {
   if (!chatKey || !url || !/^https?:\/\//.test(String(url))) return;
-  responseUrls.set(chatKey, { url: String(url), at: Date.now() });
+  const entry = { url: String(url), at: Date.now() };
+  responseUrls.set(chatKey, entry);
+  try {
+    db.noteBotReplyWindow?.(chatKey, entry.url, entry.at);
+  } catch {
+    // Persistence is a durability upgrade, not a precondition: the window still
+    // works for this process life if the write fails.
+  }
 }
 
 // The decrypted plaintext: JSON first (this API generation), XML fallback.

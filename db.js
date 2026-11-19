@@ -1348,6 +1348,49 @@ const MIGRATIONS = [
       if (!cols.has("zhi_outbound_bot_id")) db.exec("ALTER TABLE bots ADD COLUMN zhi_outbound_bot_id TEXT");
     },
   },
+  {
+    version: 123,
+    // persist-passive-reply-windows: the WeCom intelligent robot can only reply
+    // inside the window a recent inbound opened (~60min, per chat). That table
+    // lived in process memory, so every pod roll silently destroyed every open
+    // window — and the next answer failed with `no live response_url`, which the
+    // room could only report as "没能送到". Measured 2026-11-19: several rolls in
+    // one afternoon, each one killing delivery until a human spoke again.
+    //
+    // One row per chat; `url` is a per-callback credential, so this table is as
+    // sensitive as bot credentials and never leaves the cell.
+    statements: [
+      `CREATE TABLE IF NOT EXISTS bot_reply_windows (
+        chat_key TEXT PRIMARY KEY,
+        url TEXT NOT NULL,
+        noted_at INTEGER NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_bot_reply_windows_at ON bot_reply_windows(noted_at)`,
+    ],
+  },
+  {
+    version: 124,
+    // close-marketing-funnel（marketing-lead-capture「转化埋点是最小闭集」）：
+    // 承接面只记两个转化事件 —— page_view / cta_click。事件名闭集与线索属性
+    // 闭集同源（paas/lib/lead-attributes.json），路由只接受闭集内的事件名。
+    //
+    // 为什么单独一张表而不是塞进 pack_usage_events：那张表的语义是「包被用了
+    // 多少次」，混进访问事件会让按包的读数失真。同库不同表，读面各自独立。
+    //
+    // at_ms 用整数毫秒：按天聚合要能算，ISO 字符串排序在混合时区下不可靠。
+    statements: [
+      `CREATE TABLE IF NOT EXISTS marketing_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        path TEXT,
+        source TEXT,
+        at_ms INTEGER NOT NULL,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_marketing_events_at ON marketing_events(at_ms)`,
+      `CREATE INDEX IF NOT EXISTS idx_marketing_events_name ON marketing_events(name)`,
+    ],
+  },
 ];
 
 function nowIso() {
@@ -3896,6 +3939,42 @@ export function updateBot(id, { name, credentials, enabled, effort, contextBudge
 export function setBotBridgeCursor(botId, seq) {
   if (!dbReady) return false;
   return stmt("UPDATE bots SET zhi_bridge_cursor = ? WHERE id = ?").run(Number(seq) || 0, botId).changes > 0;
+}
+
+// ── Passive-reply windows (persist-passive-reply-windows) ────────────────────
+//
+// The WeCom intelligent robot answers through a per-callback `response_url` that
+// expires (~60 min). Keeping that table in process memory meant every pod roll
+// destroyed the open windows and the next answer could not be delivered at all.
+// Persisted per chat; reads prune anything past its window so a stale URL can
+// never be used.
+
+export function noteBotReplyWindow(chatKey, url, notedAt = Date.now()) {
+  if (!dbReady || !chatKey || !url) return false;
+  return (
+    stmt(
+      `INSERT INTO bot_reply_windows (chat_key, url, noted_at) VALUES (@chat_key, @url, @noted_at)
+       ON CONFLICT(chat_key) DO UPDATE SET url = @url, noted_at = @noted_at`,
+    ).run({ chat_key: String(chatKey), url: String(url), noted_at: Number(notedAt) }) .changes > 0
+  );
+}
+
+/** The live window for a chat, or null. `ttlMs` prunes on read — a caller never
+ *  sees an expired URL, and the row is cleaned up opportunistically. */
+export function getBotReplyWindow(chatKey, ttlMs) {
+  if (!dbReady || !chatKey) return null;
+  const row = stmt(`SELECT url, noted_at AS notedAt FROM bot_reply_windows WHERE chat_key = ?`).get(String(chatKey));
+  if (!row) return null;
+  if (Number.isFinite(ttlMs) && Date.now() - Number(row.notedAt) > ttlMs) {
+    stmt(`DELETE FROM bot_reply_windows WHERE chat_key = ?`).run(String(chatKey));
+    return null;
+  }
+  return { url: row.url, at: Number(row.notedAt) };
+}
+
+export function pruneBotReplyWindows(ttlMs) {
+  if (!dbReady || !Number.isFinite(ttlMs)) return 0;
+  return stmt(`DELETE FROM bot_reply_windows WHERE noted_at < ?`).run(Date.now() - ttlMs).changes;
 }
 
 export function deleteBot(id) {
