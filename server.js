@@ -1681,7 +1681,13 @@ ctx.recordFleetTurnEvent = (job, outcome, meta) => {
 // guards; optional-chained there, so its absence degrades to nothing.
 ctx.triggerFleetEventWake = (botId, meta) => {
   try {
-    return triggerFleetEventWake({ db: getFleetDatabase(), engine, roster: rosterPresetId }, botId, meta);
+    // `resolveFleetTarget` is REQUIRED by the wake lane and the lane throws
+    // without it. It used to be omitted here, and because the throw happens in a
+    // deferred coalescing timer, the try/catch below never saw it — the process
+    // exited (code=1) four seconds after every eligible bot message. Measured
+    // 2026-11-19: a group message killed the cell 44s in, three times in a row,
+    // and the user saw "no reply" with no error anywhere.
+    return triggerFleetEventWake({ db: getFleetDatabase(), engine, roster: rosterPresetId, resolveFleetTarget }, botId, meta);
   } catch (e) {
     console.warn(`[fleets] event wake failed for bot ${botId}: ${e?.message || e}`);
     return [];

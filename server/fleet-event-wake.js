@@ -185,7 +185,17 @@ function flushWakeKey(key) {
   pendingWakes.delete(key);
   if (slot.timer) clearTimeout(slot.timer);
   const merged = mergeWakeMessages(slot.messages);
-  return deliverFleetEventWake(slot.deps, slot.botId, { chatKey: slot.chatKey, ...merged });
+  // This runs from a setTimeout, OUTSIDE any caller's try/catch. A dependency
+  // guard that throws here takes the whole process down with it — and it did:
+  // `resolveTarget` was omitted at the wiring, the throw fired four seconds after
+  // a bot message, and the cell exited code=1 three times in a row (2026-11-19).
+  // A deferred wake is an optimisation; it must never be fatal.
+  try {
+    return deliverFleetEventWake(slot.deps, slot.botId, { chatKey: slot.chatKey, ...merged });
+  } catch (err) {
+    console.error(`[fleets] deferred event wake failed for ${slot.botId}: ${err?.message || err}`);
+    return [];
+  }
 }
 
 export function triggerFleetEventWake(deps, botId, meta = {}) {
