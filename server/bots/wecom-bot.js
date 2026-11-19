@@ -53,6 +53,13 @@ const responseUrls = new Map();
 export function resetResponseUrlsForTest() {
   responseUrls.clear();
 }
+/** Test seams for the one-shot property (see retireWindow). */
+export function noteResponseUrlForTest(chatKey, url) {
+  noteResponseUrl(chatKey, url);
+}
+export function spendWindowForTest(chatKey) {
+  retireWindow(chatKey);
+}
 /** Whether a live passive-reply window exists for this chat. Chat-keyed because
  *  the URL arrives with a message — a window is a fact about a chat, not a bot. */
 export function hasLiveResponseWindow(chatKey) {
@@ -79,6 +86,19 @@ function liveWindow(chatKey) {
   if (!row) return null;
   responseUrls.set(key, row); // warm the cache
   return row;
+}
+
+/** Drop a window that has been (or is about to be) spent. Both layers. */
+function retireWindow(chatKey) {
+  if (!chatKey) return;
+  const key = String(chatKey);
+  responseUrls.delete(key);
+  try {
+    db.deleteBotReplyWindow?.(key);
+  } catch {
+    // A failed cleanup leaves a stale row that the next send would burn on a
+    // 60140 — logged, never fatal.
+  }
 }
 
 function noteResponseUrl(chatKey, url) {
@@ -282,15 +302,28 @@ export const registry = {
   },
 
   async sendText(_cred, chatKey, text) {
-    const entry = responseUrls.get(chatKey);
-    if (!entry || Date.now() - entry.at > RESPONSE_URL_TTL_MS) {
-      if (entry) responseUrls.delete(chatKey);
+    // Through `liveWindow`, not the raw map: the map is a cache and empties on
+    // every restart, while the durable row is the window (measured 2026-11-19 —
+    // reading the map directly made a persisted window invisible to the sender).
+    const entry = liveWindow(chatKey);
+    if (!entry) {
       throw new Error(
         `wecom-bot: no live response_url for ${chatKey} ` +
         `(passive-reply window ~${Math.round(RESPONSE_URL_TTL_MS / 60000)}min since the last inbound; ` +
         "proactive sends to this channel are not supported)",
       );
     }
+    // ONE SHOT (see the const comment above): the response_code is consumed by
+    // the first successful post, so it must be retired immediately. The room
+    // commander made this observable — it sends a receipt and then an answer from
+    // the SAME inbound, and the second send failed with 60140 "invalid response
+    // code" even though the code was 7 minutes young (2026-11-19).
+    //
+    // We retire before posting, not after: if the post fails for a transient
+    // reason the code is already spent anyway (the platform consumed it), so
+    // holding it back only risks a second confusing 60140.
+    retireWindow(chatKey);
+
     // 主动回复 only accepts markdown / template_card — a "text" msgtype is
     // rejected with 40008 invalid message type (prod-verified). Plain text is
     // valid markdown, so text rides the markdown channel; in groups the reply

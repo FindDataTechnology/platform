@@ -3972,6 +3972,13 @@ export function getBotReplyWindow(chatKey, ttlMs) {
   return { url: row.url, at: Number(row.notedAt) };
 }
 
+/** Retire a window the platform has consumed (DELETE). The response_code is
+ *  single-use, so a spent window left behind only produces a confusing 60140. */
+export function deleteBotReplyWindow(chatKey) {
+  if (!dbReady || !chatKey) return false;
+  return stmt(`DELETE FROM bot_reply_windows WHERE chat_key = ?`).run(String(chatKey)).changes > 0;
+}
+
 export function pruneBotReplyWindows(ttlMs) {
   if (!dbReady || !Number.isFinite(ttlMs)) return 0;
   return stmt(`DELETE FROM bot_reply_windows WHERE noted_at < ?`).run(Date.now() - ttlMs).changes;
