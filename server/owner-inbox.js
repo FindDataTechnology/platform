@@ -25,7 +25,7 @@ import { listPendingForOwner } from "./input-requests.js";
 import { skillEvolutionStore } from "./skill-evolution.js";
 import { personaEvolutionStore } from "./persona-evolution.js";
 import { listPendingApprovals, ensureTeamApprovalsTable } from "./team-approvals.js";
-import { listPublications, cellIdFor } from "./team-card.js";
+import { listPublications, cellIdFor, ensureTeamCardsTable } from "./team-card.js";
 
 // Lanes are declared as data so the read/classify/consequence trio for each one
 // sits together and a new lane cannot be half-added.
@@ -367,6 +367,11 @@ function readPersonaCandidates() {
 function readTeamApprovals(user) {
   const db = getFleetDatabase();
   const raw = db.db ?? db;
+  // A cell that never published a team has no card tables yet. The inbox is a
+  // read face, but creating an EMPTY table is not a write of user data — and
+  // the alternative (reporting "no such table") would make a fresh deploy look
+  // broken. Same idempotent DDL the publish route runs at boot.
+  ensureTeamCardsTable(raw);
   ensureTeamApprovalsTable(raw);
   const cellId = cellIdFor(user?.email);
   const handles = listPublications(raw)

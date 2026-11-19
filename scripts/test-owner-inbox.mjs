@@ -232,3 +232,13 @@ test("inbox only reads the caller's own fleets", () => {
   assert.equal(items.length, 1, "the foreign fleet contributes nothing");
   assert.equal(items[0].originRefs.fleetId, mine.id);
 });
+
+test("team-approval lane degrades to an EMPTY lane, not an error, on a fresh cell", () => {
+  // A cell that never published a team has no card tables. Reporting "no such
+  // table" would make a fresh deploy's inbox look broken; the lane must create
+  // its (empty) tables and answer honestly with zero items.
+  const out = buildInbox({ email: "fresh-cell@test" });
+  const lane = out.lanes.find((l) => l.id === "team-approval");
+  assert.equal(lane.status, "ok", `expected ok, got: ${lane.error ?? ""}`);
+  assert.equal(lane.items.length, 0);
+});

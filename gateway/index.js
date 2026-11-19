@@ -306,7 +306,14 @@ app.get("/api/config", (req, res, next) => {
     // absent on older deployments, which clients read as "unsupported" and
     // degrade. devicePairing rides the same MP_TOKEN_SECRET gate as the
     // mini-program path — one secret, two client kinds.
-    capabilities: { devicePairing: Boolean(process.env.MP_TOKEN_SECRET) },
+    //
+    // ownerInbox (openspec: owner-inbox) MUST be declared HERE as well as in the
+    // cell's own /api/config: every client reads its capabilities from the
+    // GATEWAY (that is the config an unauthenticated client gets, before any
+    // cell exists). Adding it only on the cell left the three clients unable to
+    // see the inbox on a hosted deployment — the same multi-entrypoint trap that
+    // made `facet` the "fifth manifest".
+    capabilities: { devicePairing: Boolean(process.env.MP_TOKEN_SECRET), ownerInbox: true },
   });
 });
 
