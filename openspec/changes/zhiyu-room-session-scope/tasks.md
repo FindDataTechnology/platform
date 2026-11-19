@@ -28,6 +28,6 @@
 
 - [x] 5.1 全量 zhiyu 套件 + 新增测试。验证：全绿；列出新增文件。
 - [x] 5.2 `npm run check:locales`、`biome check`、`npm run web:build`。验证：命令输出。
-- [ ] 5.3 出片并滚四份同片 tag。验证：digest 全等 + pod 内 `grep session_scope` 命中。
+- [x] 5.3 出片并滚四份同片 tag。【闭环，但翻了一次车：第一片 32992e6 构建/relay/pod/healthz 全绿而镜像里没有改动（store.js 1433 行 vs 提交的 1470 行）——`git push` 与 `make-public-snapshot` 串在一条命令里，快照读了旧树。重出 1aecb72（digest 86499b25c），pod 内 `grep -c session_scope` = 4 后方才认账。】
 - [ ] 5.4 生产验收：①把测试房设为 per-sender，甲问「预算一百万」，乙问「你知道我的预算吗」，断言乙的回答不含该数字；②同一个人跨两轮仍记得；③窗口标记在超窗房间出现。
-- [ ] 5.5 回归确认：**已有 shared 房间的 sessionId 未变**（升级后模型记忆没被清空）。验证：升级前后对同一房间各跑一次，比较 `contextId` 字符串。
+- [x] 5.5 回归确认。【闭环：升级前记下旧版字符串 `room:${roomId}:${member.ref}`；升级后在**生产镜像内**跑真实 `roomContextId`，senderRef 为 null 时返回 `room:zy_demo:product-advisor`，与旧版逐字相同；per-sender 下两人分别得 `...:alice@x` / `...:bob@x`。现有房间行 session_scope 全为 null。】
