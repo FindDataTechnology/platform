@@ -93,3 +93,11 @@ so the next adapter only has to land in one list」——**实现是魔数，注
 与格子渲染同源），断言「格子数 == 服务端声明数」。加一条守卫：声明数为 0 时
 `toHaveCount(0)` 会假绿，所以先断言声明数 ≥ 5。这样加适配器只会在
 「格子与服务端不一致」时红——那才是真正值得抓的缺陷。
+
+**修复的 CI 证据**（run `44481599492`，快照 `e4ef2a4`）：
+- `e2e (shard 1/4)` 从 failure 变 **success**，`bots-surface.spec.js` 的两条测试
+  在 JSON 报告里 `"status": "passed"`；
+- 聚合判据的红名单从 `bots-surface / ciyuan-account / connections / llm-model-sync /
+  starter-teams-sequence / team-roster-isomorphic` 缩到只剩后五项（11-17 run
+  `44125875578` 时 `ciyuan-account` / `connections` / `llm-model-sync` /
+  `starter-teams-sequence` 就已在列）——**bots-surface 已消失**。
