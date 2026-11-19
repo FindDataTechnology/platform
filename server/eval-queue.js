@@ -34,7 +34,7 @@ export function dailyEvalBudget(env = process.env) {
  * A serialized queue. `run(spec)` never throws: the caller's propose response
  * must not depend on an evaluation that has not happened yet.
  */
-export function createEvalQueue({ log = NOOP, store = null, runEval = null, lane = null } = {}) {
+export function createEvalQueue({ log = NOOP, store = null, runEval = null } = {}) {
   let chain = Promise.resolve();
   let inFlight = 0;
   const counters = new Map(); // dayKey -> count
