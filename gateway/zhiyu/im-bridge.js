@@ -14,7 +14,12 @@ import { GATEWAY_SECRET_HEADER, secretMatches } from "../../server/auth.js";
 const sha1 = (s) => crypto.createHash("sha1").update(s, "utf8").digest("hex");
 const seatRefFor = (chatKey, imUserId) => `im_${sha1(`${chatKey}:${imUserId}`).slice(0, 12)}`;
 
-const ECHO_EVENTS = new Set(["room_ended", "budget_exhausted", "needs_you"]);
+// Rows the group is allowed to hear about. `all_passed` is here for a hard-won
+// reason (2026-11-19): a broadcast round where every seat passes produced 32
+// seconds of silence in the group and then NOTHING — the room knew ("本轮无人
+// 作答") but the group did not, so the sender could not tell "nobody could help"
+// from "the bot is broken". Silence is not an answer.
+const ECHO_EVENTS = new Set(["room_ended", "budget_exhausted", "needs_you", "all_passed", "pass", "reply_cap_hit"]);
 
 export function registerZhiyuImBridge(app, { store, humanMessageHook, secret, maxChars = 16_000 }) {
   const actorFor = (req) => {
@@ -91,7 +96,15 @@ export function registerZhiyuImBridge(app, { store, humanMessageHook, secret, ma
     const rows = store
       .messagesAfter(room.id, after, { viewerMemberId: null, limit: 1000 })
       .filter((m) => m.visibility === "shared")
-      .filter((m) => m.kind === "agent" || (m.kind === "system" && ECHO_EVENTS.has(String(m.meta?.event ?? ""))))
+      // Both non-chat kinds reach a group: the router writes round outcomes as
+      // `event` rows while the bridge writes failures as `system` rows. Filtering
+      // on `kind === "system"` alone is why `all_passed` never left the gateway
+      // (2026-11-19: 32s of dead air in the group).
+      .filter(
+        (m) =>
+          m.kind === "agent" ||
+          ((m.kind === "system" || m.kind === "event") && ECHO_EVENTS.has(String(m.meta?.event ?? ""))),
+      )
       .filter((m) => !(m.meta && typeof m.meta === "object" && m.meta.im))
       .map((m) => {
         const sender = m.senderMemberId ? members.get(m.senderMemberId) : null;

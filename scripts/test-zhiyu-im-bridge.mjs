@@ -776,3 +776,38 @@ test("5.z a cursor written from outside is never rolled back by a running tick (
   assert.deepEqual(writes, [], "must not write a cursor below the row's current value");
   assert.equal(row.zhiBridgeCursor, 94, "the outside alignment stands");
 });
+
+test("6.z a round where everyone passes still says something in the group", async () => {
+  // 2026-11-19: a broadcast round where both seats passed produced 32 seconds of
+  // dead air in the group and then NOTHING. The room said 「本轮无人作答」; the
+  // group heard a bot that might as well have been offline. Silence is not an
+  // answer — and the group must never be shown the internal event NAME.
+  const { srv, base, zhiyu } = await bootGateway({});
+  const roomId = zhiyu.store.roomCreate({ title: "g", ownerEmail: "owner@x" }).id;
+  zhiyu.store.messageAppend({
+    roomId,
+    kind: "event",
+    content: "",
+    meta: { event: "all_passed", targetCount: 2 },
+  });
+  zhiyu.store.messageAppend({
+    roomId,
+    kind: "event",
+    content: "",
+    meta: { event: "pass", memberId: "m1", display: "产品顾问" },
+  });
+
+  const r = await fetch(`${base}/api/zhiyu/im-bridge/rooms/${roomId}/events?after=0`, {
+    headers: { "x-cloud-gateway-secret": SECRET, "x-actor-email": "alice@x" },
+  });
+  const { rows } = await r.json();
+  const allPassed = rows.find((x) => x.meta?.event === "all_passed");
+  assert.ok(allPassed, "the round-level outcome reaches the group's read face");
+
+  // The group must never learn our internal vocabulary.
+  const painted = rows.map((x) => String(x.content ?? "")).join("\n");
+  assert.ok(!painted.includes("all_passed"), "never render the event name to a group");
+  assert.ok(!painted.includes("pass"), "never render a bare internal event name");
+
+  srv.close();
+});

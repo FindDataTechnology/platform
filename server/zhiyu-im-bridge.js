@@ -192,12 +192,35 @@ export function createZhiyuImBridge({ db, env = process.env, fetchImpl = null, l
     return parts;
   }
 
+  // What the GROUP reads for each room row. Event rows carry no content of their
+  // own, so they need a sentence here — and never the internal event name: a
+  // group of customers must not learn that our rooms speak in `all_passed`.
+  //
+  // `all_passed` / `pass` are here because silence is not an answer
+  // (2026-11-19): a round where every seat passed produced 32s of dead air in
+  // the group, and the sender could not tell "nobody could help" from "the bot
+  // is broken".
+  const SYSTEM_SAY = {
+    all_passed: "本轮无人作答——在座的席位都判断没有需要补充的内容。你可以 @ 某一位点名提问，或把问题说得更具体些。",
+    pass: null, // per-seat passes are noise in a group; the round-level line covers it
+    reply_cap_hit: "已达本轮应答上限，其余席位保持静默。",
+    room_ended: "本次会话已结束。",
+    budget_exhausted: "今日额度已用完。",
+    needs_you: "已为你呼叫真人。",
+  };
   const formatRow = (row) => {
     if (row.kind === "agent" && row.sender) {
       const pxk = row.sender.kind === "facade" && row.sender.onBehalfOf ? `${row.sender.display || "分身"}(代 ${row.sender.onBehalfOf} 出席): ` : `${row.sender.display || "智能体"}: `;
       return pxk + row.content;
     }
-    if (row.kind === "system") return `（会话事件）${row.content || (row.meta?.event ?? "")}`;
+    if (row.kind === "system" || row.kind === "event") {
+      const event = String(row.meta?.event ?? "");
+      if (row.content?.trim()) return row.content;
+      const said = SYSTEM_SAY[event];
+      if (said === null) return ""; // deliberately silent
+      if (said) return said;
+      return ""; // an event we have no sentence for is worse said internally
+    }
     return String(row.content ?? "");
   };
 
