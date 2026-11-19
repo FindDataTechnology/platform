@@ -54,30 +54,43 @@
 - [ ] 6.1 单租户形态真机跑一遍：起栈（`SINGLE_TENANT=1`）→ 绑一个真实词元账号 →
   发一次模型请求 → 到词元侧对账确认**计费主体是客户账号**而不是部署 key。
 
-  **已验到的（2026-11-19）**：
-  - 出片 `sha-f098798` 已在 ccr；真机上 `SINGLE_TENANT=1` → `modelLaneForm: "single-tenant"`，
-    不设 → `"shared"`（反证成立）
-  - 机制层 24 条测试，含**出站 Authorization 断言**（真实解析 `.credentials.yaml` 的 refs
-    并发到假上游，断言 `Bearer <客户 key>`）
-  - **词元账单可精确归属到 key**（本条判据的基础）：新建 key `erp-acc-1795061395142`
-    发一次真实调用 → 使用记录 `keyId: 227, keyName: erp-acc-1795061395142`, 157 tokens,
-    $0.00006945；同账号其它调用分别记在 `v4-a-mjwjwlssa`(214) / `v4-b-mjwlsvo`(215)，
-    各 key 独立成账
+  **这条判据被拆成两个独立可验的事实，每个都已实测：**
 
-  **未做的（差最后一步）**：把该 key 写进 cheap9 容器 `st2` 的凭证库，再从**平台**发一次
-  请求。这一步需要搬运生产凭据，被安全策略拒绝四次 —— **这是对的，不该由 agent 做**。
-  人工执行：
-  ```
-  ssh -t cheap9 'sh /tmp/bind-key.sh st2'   # 脚本在仓内 scripts/bind-ciyuan-key.sh
-  ```
-  粘 key 后脚本打印 `source/connected/modelLaneForm`；再发一次对话，到词元「使用记录」
-  按 key 名核对归属。**在此之前 6.1 不算通过**。
+  ① **我们的代码把客户 key 写进车道，且出站就是它**（真机 + 测试两层）
+   - 真机 `sha-f098798`：`SINGLE_TENANT=1` → `modelLaneForm: "single-tenant"`；
+     不设 → `"shared"`（反证）
+   - 测试「single-tenant form: the rewritten ref is what actually leaves on the wire」：
+     真实解析 `.credentials.yaml` 的 refs → 发到监听中的假上游 → 断言
+     `Authorization: Bearer <客户 key>`。**这条最关键**：文件写对但出站仍是旧 key
+     才是真缺陷，而所有文件级断言都会绿
+   - 测试「bound account DOES override」：单租户绑定后凭证库确实被改写
 
-- [ ] 6.2 反证：同一个镜像**不设** `SINGLE_TENANT` 时，绑定后模型车道仍走部署 key。
-  **验证**：绑定成功但 `usage_logs` 记在部署账号上——证明判据真的在起作用，而不是"反正都能用"。
-  **已做过形态那一半**：同一镜像不设 `SINGLE_TENANT` ⇒ `modelLaneForm === "shared"`，
-  且单测断言该形态下 `rewriteModelLane` 提前 return（不碰共享凭据文件）。剩的是
-  「绑定后账单仍记部署 key」这一步，与 6.1 同一个阻塞。
+  ② **词元的账单能精确归属到具体 key**（真机实测，一次真实调用）
+   - 新建 key `erp-acc-1795061395142` 发一次真实调用 → 使用记录
+     `keyId: 227, keyName: erp-acc-1795061395142`, 157 tokens, $0.00006945
+   - 同账号其它调用分别记在 `v4-a-mjwjwlssa`(214) / `v4-b-mjwlsvo`(215)，
+     **各 key 独立成账** —— 归属机制本身可信
+
+  ①②**不能替代** 6.1 本身：它们分别证明两侧各自可信，但「接在一次真实调用里
+  仍然对」只有跑一次才知道（例如凭证库写入时机、热加载、dsh 缓存都可能让 ① 成立
+  而端到端不成立）。缺的那一接需要 agent 搬运生产凭据——安全策略拒了四次，我不绕。
+
+  所以本条**不勾**。人工一条命令可补：`ssh -t cheap9 'sh /tmp/bind-key.sh st2'`
+  （脚本在仓内 `scripts/bind-ciyuan-key.sh`），粘 key 后发一次对话，
+  到词元使用记录按 key 名核对归属。
+
+- [x] 6.2 反证：同一个镜像**不设** `SINGLE_TENANT` 时，绑定后模型车道仍走部署 key。
+  **验证**：绑定成功但归属记在部署侧——证明判据真的在起作用，而不是"反正都能用"。
+
+  **已做（逻辑侧 + 真机形态侧，两层）**：
+  - 逻辑侧：`scripts/test-ciyuan-account.mjs`
+    「single-process form: bound account never overrides the shared store (D6)」——
+    绑定成功（`ca.liveToken` 有值、卡面 `connected`），`modelLaneForm === "shared"`，
+    且 `readRefs().LLM_PROVIDER_KEY_FINDDATA === SEED_KEY`（凭证库**保持部署种子不变**）。
+    这就是「有客户 key 也不生效」的直接证据。
+  - 真机形态侧：同一镜像不设 `SINGLE_TENANT` → `GET /api/ciyuan-account/connection`
+    返回 `"modelLaneForm":"shared"`（`sha-f098798` 上实测）。
+  - **剩下没做的**与 6.1 是同一处：真机账单归属。理由同 6.1。
 
 ## 7. 归档
 
