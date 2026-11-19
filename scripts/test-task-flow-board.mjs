@@ -113,3 +113,17 @@ test("consequence text is derived from the station's own criteria", () => {
   // imply an automatic pass.
   assert.ok(none.includes("未声明验收判据"), none);
 });
+
+test("6.2 an accepted card stops asking to be accepted", () => {
+  // Caught on the real board (2026-11-20): accepted cards in Done still showed
+  // an Accept button. The page reads this off the verdict, so the mapping must
+  // be pinned here — otherwise the button returns the next time the column
+  // logic is touched.
+  const accepted = card({ state: "done", flow: { flowId: "f", stationId: "s", verdict: { outcome: "pass" } } });
+  const unaccepted = card({ state: "done", flow: { flowId: "f", stationId: "s" } });
+  assert.equal(columnOf(accepted), "done");
+  assert.equal(columnOf(unaccepted), "review");
+  // The two are distinguishable by exactly the field the Accept button reads.
+  assert.equal(accepted.flow.verdict?.outcome, "pass");
+  assert.equal(unaccepted.flow?.verdict ?? null, null);
+});

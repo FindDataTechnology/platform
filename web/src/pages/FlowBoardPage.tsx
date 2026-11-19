@@ -131,7 +131,12 @@ export function FlowBoardPage() {
         {!c.flow?.dispatchedAt && !c.blocked ? (
           <Button size="sm" variant="outline" disabled={busy === `dispatch:${c.id}`} onClick={() => dispatch(c)}>{t("flows.actions.dispatch")}</Button>
         ) : null}
-        {c.state === "done" || c.state === "running" ? (
+        {/* Accept belongs to the REVIEW state only. Rendering it on a card
+            that already carries a passing verdict invites a second signature
+            on a closed card, and on an in-flight one it offers a button the
+            server will refuse anyway. Caught on the real board (2026-11-20):
+            two accepted cards in Done still showed "Accept". */}
+        {c.state === "done" && c.flow?.verdict?.outcome !== "pass" ? (
           <Button size="sm" variant="outline" disabled={busy === `accept:${c.id}`} onClick={() => accept(c)}>{t("flows.actions.accept")}</Button>
         ) : null}
         {c.flow?.dispatchedAt ? (
