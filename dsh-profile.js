@@ -735,7 +735,15 @@ export async function ensureCredentialsStore(opts = {}) {
         // must carry it too — the env seed loop above restores it on unbind.
         const refs = ["LLM_API_KEY", ...CIYUAN_PROVIDER_IDS.map((id) => envRefForProvider(id))];
         for (const ref of refs) {
-          if (Object.hasOwn(doc.refs, ref) && doc.refs[ref] !== userKey) {
+          // 只有 LLM_API_KEY 是「预留 env 路由」，它**可以凭空创建**：没有部署 key 的
+          // 部署（机房版正是这种：LLM 是 cloud_locked 不随包）里，第 677 行的种子循环
+          // 什么都不写，所以 `Object.hasOwn` 恒假 —— 客户的 key 永远进不来。
+          // 真机实测（single-tenant-model-lane 6.1）：粘贴返回 200、卡面说已连接，
+          // 而 `.credentials.yaml` 仍是 `refs: {}`。
+          // provider 的 ref 则仍要求已存在：它们是 llm-providers.json 声明出来的，
+          // 凭空造一个会指向一个不存在的 provider。
+          const creatable = ref === "LLM_API_KEY";
+          if ((creatable || Object.hasOwn(doc.refs, ref)) && doc.refs[ref] !== userKey) {
             doc.refs[ref] = userKey;
             changed = true;
           }

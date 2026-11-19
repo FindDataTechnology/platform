@@ -113,6 +113,7 @@ test("credential-refs knows all three refs and forwards per line", async () => {
 
 import express from "express";
 import { createServer } from "node:http";
+import yaml from "js-yaml";
 import { registerLineCredentialRoutes } from "../server/routes/line-credentials.js";
 
 function httpRequest(app, method, p, { headers = {}, body } = {}) {
@@ -176,6 +177,7 @@ function mintCtx(overrides = {}) {
 }
 
 const ADMIN = { "x-forwarded-email": "admin@x.test", "x-forwarded-groups": "admin" };
+
 
 test("mint/start redirects to Logto with PKCE + prompt=none and a signed state cookie", async () => {
   let sawConfig = null;
@@ -471,4 +473,45 @@ test("listRenewableLineCredentials: mint lines + refresh token + rotation age, s
   const rows = db.listRenewableLineCredentials(Date.now(), 15 * 60_000);
   const hits = rows.map((r) => `${r.email}:${r.line}`).sort();
   assert.deepEqual(hits, [`${E2}:wire-customer`, `${E}:wire-customer`], "only aged mint lines with a live chain");
+});
+
+// ── 粘贴 key 必须重写 dsh 凭证存储（single-tenant-model-lane 6.1 真机实测）│
+//
+// 真机发现：粘贴返回 200、卡面说已连接，而 `/opt/dsh-home/.credentials.yaml`
+// 仍是 `refs: {}` —— 只写了数据库，模型车道用的还是旧 key。
+// 这条钉住「粘贴会触发重写」这个行为本身（重写的具体内容由 dsh-profile 的
+// 单测覆盖，这里只验时机）。
+test("paste rewrites the dsh credential store (not just the database row)", async () => {
+  const { mkdtempSync, readFileSync, existsSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const home = mkdtempSync(join(tmpdir(), "lc-cred-"));
+  process.env.DSH_HOME = home;
+
+  const ctx = mintCtx({ env: { SINGLE_TENANT: "1" } });
+  const KEY = `sk-pastetest-${"x".repeat(24)}`;
+  const r = await httpRequest(ctx.app, "POST", "/api/lines/wanxing-caller/credential", {
+    headers: ADMIN, body: { token: KEY },
+  });
+  assert.equal(r.status, 200);
+
+  // 若实现忘了重写，这里就红 —— 文件不存在或 refs 为空
+  const credPath = join(home, ".credentials.yaml");
+  assert.equal(existsSync(credPath), true, "粘贴后必须重写 dsh 凭证存储");
+  const doc = yaml.load(readFileSync(credPath, "utf8"));
+  assert.equal(doc?.refs?.LLM_API_KEY, KEY, "模型车道用的 key 必须是刚粘贴的那把");
+});
+
+test("shared form never touches the shared credential store", async () => {
+  const { mkdtempSync, existsSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const home = mkdtempSync(join(tmpdir(), "lc-cred2-"));
+  process.env.DSH_HOME = home;
+
+  const ctx = mintCtx({ env: {} });   // 无 SINGLE_TENANT ⇒ shared
+  await httpRequest(ctx.app, "POST", "/api/lines/wanxing-caller/credential", {
+    headers: ADMIN, body: { token: `sk-sharedtest-${"y".repeat(24)}` },
+  });
+  assert.equal(existsSync(join(home, ".credentials.yaml")), false, "共享形态不得写共享凭据文件");
 });

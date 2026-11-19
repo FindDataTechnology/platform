@@ -93,6 +93,33 @@ function reapplyProfile(ctx, email, groups) {
     ?.catch((e) => console.warn(`[line-credentials] profile update failed: ${e.message}`));
 }
 
+/**
+ * 凭据变了要重写 dsh 的凭证存储 —— 否则「粘贴成功」只改了数据库，
+ * 模型车道用的还是旧 key（单租户 6.1 真机实测发现：粘贴返回 200、卡面说已连接，
+ * 而 `/opt/dsh-home/.credentials.yaml` 仍是 `refs: {}`）。
+ *
+ * 形态判定交给 dsh-profile（它自己读 SINGLE_TENANT / CELL_USER_EMAIL），
+ * 这里只负责在正确的时机触发。`explicitDisconnect` 区分「用户主动断开」与
+ * 「被动失效」——前者该恢复可用凭证，后者在单租户下不该留下可用的部署种子。
+ */
+async function rewriteCredentials(ctx, email, { explicitDisconnect = false } = {}) {
+  try {
+    const dshProfile = await import("../../dsh-profile.js");
+    const { deploymentForm, fallsBackOnStale, modelLaneOwner, FORM_SHARED } =
+      await import("../../lib/deployment-form.js");
+    const env = ctx.env ?? process.env;
+    const form = deploymentForm(env);
+    if (form === FORM_SHARED) return;      // 共享形态绝不改共享凭据文件
+    const owner = modelLaneOwner(env, form, email);
+    await dshProfile.ensureCredentialsStore({
+      cellOwnerEmail: owner,
+      denySeedFallback: !fallsBackOnStale(form) && !explicitDisconnect,
+    });
+  } catch (e) {
+    console.warn(`[line-credentials] credential store rewrite failed: ${e?.message || e}`);
+  }
+}
+
 export function registerLineCredentialRoutes(ctx) {
   const { app, db } = ctx;
 
@@ -307,10 +334,11 @@ export function registerLineCredentialRoutes(ctx) {
       return res.status(500).json({ error: "Failed to store the credential" });
     }
     res.json(connectionPayload(user?.email ?? null, line));
+    await rewriteCredentials(ctx, user?.email ?? null);
     reapplyProfile(ctx, user?.email ?? null, user?.groups ?? null);
   });
 
-  app.delete("/api/lines/:line/connection", (req, res) => {
+  app.delete("/api/lines/:line/connection", async (req, res) => {
     const line = req.params.line;
     if (!LINES.has(line)) return res.status(404).json({ error: "Unknown line" });
     if (!requireOwner(req, res, ctx)) return;
@@ -320,6 +348,7 @@ export function registerLineCredentialRoutes(ctx) {
     const user = identity(req);
     lineCredentials.disconnect(user?.email ?? null, line);
     res.json({ ok: true, ...connectionPayload(user?.email ?? null, line) });
+    await rewriteCredentials(ctx, user?.email ?? null, { explicitDisconnect: true });
     reapplyProfile(ctx, user?.email ?? null, user?.groups ?? null);
   });
 }
