@@ -37,6 +37,7 @@ import { registerMiscRoutes, registerStaticAndFallback } from "./server/routes/m
 import { registerLlmRoutes } from "./server/routes/llm.js";
 import { registerExtensionRoutes } from "./server/routes/extensions.js";
 import { registerChatHistoryRoutes } from "./server/routes/chat-history.js";
+import { registerMarketingEventRoutes } from "./server/routes/marketing-events.js";
 import { registerTraceRoutes } from "./server/routes/trace.js";
 import { registerUserBindingRoutes } from "./server/routes/user-bindings.js";
 import { registerCronRoutes } from "./server/routes/cron.js";
@@ -304,6 +305,8 @@ registerBindingMintRoutes(app);
 registerLlmRoutes(ctx);
 registerExtensionRoutes(ctx);
 registerChatHistoryRoutes(ctx);
+// 营销转化埋点（close-marketing-funnel）：两个事件 + 一个内部读数面。
+registerMarketingEventRoutes(ctx);
 registerTraceRoutes(ctx);
 registerUserBindingRoutes(ctx);
 // Cron REST bridge (loopback MCP child; clients use the WS cron_* messages).

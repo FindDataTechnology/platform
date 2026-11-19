@@ -75,6 +75,12 @@ export const AUTH_EXEMPT_PREFIXES = [
   // cover it would create the weakest door in that table. Inert (503) with no
   // token configured — an unconfigured deployment refuses, never allows.
   "/api/actions/mandate-verdict",
+  // Marketing conversion collector (close-marketing-funnel): a stranger's
+  // browser POSTs page_view / cta_click from the marketing site and has no
+  // session. The route is its own gate — origin allowlist + a two-name closed
+  // set — and it writes one counter row, never reads anything back. The
+  // READ side (/api/marketing/events/summary) is deliberately NOT exempt.
+  "/api/marketing/collect",
 ];
 
 export function normalizeAuthPath(value, fallback) {

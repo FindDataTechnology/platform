@@ -163,6 +163,7 @@ The bridge table SHALL NOT be the only ledger. Every entry by which a request ca
 | `/local-registry/` | bearer (`WANXING_LOCAL_FEED_TOKEN`); loopback-only when never minted | 401 |
 | `/api/trial-exec` | `x-facet-token` (internal service credential) | 401 |
 | `/api/actions/mandate-verdict` | bearer (`MANDATE_VERDICT_TOKEN`, constant-time) | 503 unconfigured, 401 wrong |
+| `/api/marketing/collect` | none — its own gate is an origin allowlist plus a two-name closed set (`page_view`/`cta_click`); it appends one counter row and reads nothing back | 400 on an out-of-set event name, 403 on a foreign origin, 503 when collection is switched off |
 
 **Gateway machine doors.** A caller that holds no user identity but must still reach a cell SHALL be admitted by a route registered in the gateway BEFORE the cell-proxy catch-all, because the catch-all resolves a user before it can route and therefore refuses every machine caller. Each such door SHALL be listed here with its credential, how it names its target cell, and its failure posture. The credential SHALL be verified before the target header is read; an absent or wrong credential SHALL be refused identically, and a target that does not resolve to an existing cell SHALL be refused rather than falling back to any default cell.
 
