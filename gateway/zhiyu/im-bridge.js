@@ -105,8 +105,15 @@ export function registerZhiyuImBridge(app, { store, humanMessageHook, secret, ma
     if (!room) return res.status(404).json({ error: "not found" });
     const after = Number(req.query.after ?? 0) || 0;
     const members = new Map(store.membersOf(room.id).map((m) => [m.id, m]));
-    const rows = store
-      .messagesAfter(room.id, after, { viewerMemberId: null, limit: 1000 })
+    // `watermark` is the room's tail as of this read, INDEPENDENT of what the
+    // filters below keep (2026-11-19). Without it the cell's cursor can only
+    // advance to the last row it was SHOWN, so one unshowable row (a fleet
+    // report, a filtered event) pins the cursor forever and every answer behind
+    // it is stuck — observed live: cursor 138 while the room was at 144, with the
+    // outbound tick silently believing there was nothing to send.
+    const window = store.messagesAfter(room.id, after, { viewerMemberId: null, limit: 1000 });
+    const watermark = window.reduce((m, r) => Math.max(m, Number(r.seq) || 0), after);
+    const rows = window
       .filter((m) => m.visibility === "shared")
       // Both non-chat kinds reach a group: the router writes round outcomes as
       // `event` rows while the bridge writes failures as `system` rows. Filtering
@@ -128,7 +135,7 @@ export function registerZhiyuImBridge(app, { store, humanMessageHook, secret, ma
           sender: sender ? { display: sender.display || sender.ref, kind: sender.kind, onBehalfOf: sender.onBehalfOf ?? null } : null,
         };
       });
-    res.json({ rows });
+    res.json({ rows, watermark });
   });
 
   // Delivery-failure surfacing (zhiyu-im-bridge Req5): when the cell side

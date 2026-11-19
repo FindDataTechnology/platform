@@ -811,3 +811,27 @@ test("6.z a round where everyone passes still says something in the group", asyn
 
   srv.close();
 });
+
+test("a row the group should not see must not pin the cursor forever (watermark)", async () => {
+  // 2026-11-19 live: the room sat at seq 144 while the cursor was stuck at 138.
+  // Rows 139-143 were fleet reports (not echoable) and 144 was a delivery-failure
+  // event; the read face correctly hid all six, so the cell never learned their
+  // seqs and every later answer would have queued behind them forever.
+  const posts = [];
+  const bot = { id: "w1", name: "群", credentials: {}, type: "telegram", ownerEmail: "a@x", zhiRoomId: "zy_w", enabled: true, zhiBridgeCursor: 138 };
+  const bridge = createZhiyuImBridge({
+    db: {
+      getBot: () => ({ ...bot }),
+      setBotBridgeCursor: (_id, s) => { bot.zhiBridgeCursor = s; posts.push(s); return true; },
+    },
+    env: { ZHIYU_IM_BRIDGE_ON: "1", CELL_GATEWAY_SECRET: SECRET, GATEWAY_INTERNAL_URL: "http://gw.local", ZHIYU_IM_BRIDGE_POLL_MS: 999_999 },
+    log: { warn: () => {}, info: () => {}, error: () => {} },
+    fetchImpl: async () =>
+      new Response(JSON.stringify({ rows: [], watermark: 144 }), { status: 200 }),
+    adapterForBotFn: () => ({ sendText: async () => {} }),
+  });
+  bridge.noteInboundChat(bot.id, "c");
+  await bridge.tickBot(bot);
+  assert.deepEqual(posts, [144], "the cursor advances past rows the group was never shown");
+  assert.equal(bot.zhiBridgeCursor, 144);
+});

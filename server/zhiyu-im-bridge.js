@@ -283,8 +283,25 @@ export function createZhiyuImBridge({ db, env = process.env, fetchImpl = null, l
       log.warn(`[zhiyu-im-bridge] events ${r.status} for bot "${bot.name}": ${body.slice(0, 160)}`);
       return;
     }
-    const { rows = [] } = await r.json().catch(() => ({ rows: [] }));
-    if (!rows.length) return;
+    const payload = await r.json().catch(() => ({ rows: [] }));
+    const { rows = [] } = payload;
+    // Advance past rows the gateway deliberately did not show this room's group
+    // (fleet reports, internal events). Without this the cursor pins at the first
+    // unshowable row and every later answer is stuck behind it — 2026-11-19:
+    // cursor 138, room at 144, and the tick quietly believed there was nothing
+    // to deliver.
+    const watermark = Number(payload.watermark ?? 0);
+    if (!rows.length) {
+      const floor = Number(bot.zhiBridgeCursor || 0);
+      if (watermark > floor && typeof db.setBotBridgeCursor === "function") {
+        try {
+          db.setBotBridgeCursor(bot.id, watermark);
+        } catch (e) {
+          log.warn(`[zhiyu-im-bridge] watermark write failed for bot "${bot.name}": ${e.message}`);
+        }
+      }
+      return;
+    }
     if (!take(`out:${bot.id}`, OUTBOUND_PER_MIN, 60_000)) {
       log.warn(`[zhiyu-im-bridge] outbound bucket for bot "${bot.name}" exhausted; batch deferred`);
       return;
