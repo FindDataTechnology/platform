@@ -20,10 +20,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 
-const HERE = path.dirname(fileURLToPath(import.meta.url));
-const REPO = path.resolve(HERE, "..");
 // The deployment manifest lives in a SEPARATE, private repo. This checker ships
 // publicly, so it must not name that repo or assume a sibling checkout: supply
 // the path explicitly (--manifest) or via env, and refuse to guess.
@@ -119,6 +116,21 @@ if (bad) process.exit(1);
 const volume = blocks.find((b) => b.block.some((l) => /configMap:/.test(l)));
 if (!volume) {
   console.error(`✗ "${MOUNT_NAME}" volume is not a ConfigMap — an emptyDir here would be silently empty`);
+  process.exit(1);
+}
+
+// `items` is the OTHER way this silently breaks. An items list maps named keys to
+// paths; if the im-lanes volume inherits someone else's list (a copy-paste from
+// line-manifests is the real case, 2026-11-19), the mount directory exists but the
+// file the app reads never appears — and nothing errors. The config layer then
+// reports source:"default" forever, which is indistinguishable from "not mounted".
+if (volume.block.some((l) => /^\s*items:/.test(l))) {
+  console.error(`✗ "${MOUNT_NAME}" volume carries an items: list`);
+  console.error("    An items list maps specific ConfigMap keys to paths; the app reads");
+  console.error(`    ${MOUNT_PATH}/im-lanes.json. In practice this means the volume inherited`);
+  console.error("    another ConfigMap's generated items block, so the file never appears and the");
+  console.error('    config layer reports source:"default" forever — silently.');
+  console.error("    Fix: drop items (the whole ConfigMap is mounted by key name).");
   process.exit(1);
 }
 
