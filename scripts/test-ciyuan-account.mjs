@@ -84,6 +84,7 @@ const { registerAuth } = await import("../server/auth.js");
 const db = await import("../db.js");
 await db.initDb();
 const ca = await import("../ciyuan-account-credentials.js");
+const lineCredentials = await import("../line-credentials.js");
 const lc = await import("../line-credentials.js");
 const refs = await import("../credential-refs.js");
 const { registerCiyuanAccountRoutes, keyNameFor, extractMintedKey } = await import("../server/routes/ciyuan-account.js");
@@ -415,44 +416,20 @@ test("single-tenant form: NO SINGLE_TENANT ⇒ identical to shared (反证判据
   await request(ctx.app, "DELETE", "/api/ciyuan-account", { headers: AS_OWNER });
 });
 
-// ── 粘贴 key 绑定（ciyuan-account-oidc-bind）────────────────────────────────
-
-test("paste: valid sk- key binds and reports source=pasted-key", async () => {
-  const ctx = makeCtx({ CLOUD_MODE: false, cellUserEmail: "", env: { SINGLE_TENANT: "1" } });
-  const KEY = `sk-pasted-${"p".repeat(24)}`;
-  const r = await request(ctx.app, "POST", "/api/ciyuan-account/paste", { headers: AS_OWNER, body: { key: KEY } });
-  assert.equal(r.status, 200);
-  assert.equal(r.body.source, "pasted-key", "卡面要能说出这是粘贴来的");
-  assert.equal(r.body.connected, true);
-  // 与铸出 key 同一套存储：凭证库里的值就是它
-  assert.equal(readRefs().LLM_PROVIDER_KEY_FINDDATA, KEY);
-  await request(ctx.app, "DELETE", "/api/ciyuan-account", { headers: AS_OWNER });
-});
-
-test("paste: bad shape is rejected and the value never echoes", async () => {
-  const ctx = makeCtx({ CLOUD_MODE: false, cellUserEmail: "" });
-  for (const bad of ["short", "pk-not-sk", `sk-${"x".repeat(300)} tail`, ""]) {
-    const { r, lines } = await captureConsole(() =>
-      request(ctx.app, "POST", "/api/ciyuan-account/paste", { headers: AS_OWNER, body: { key: bad } }));
-    assert.equal(r.status, 400, `应拒：${JSON.stringify(bad).slice(0, 20)}`);
-    const echoed = JSON.stringify(r.body) + lines.join("\n");
-    if (bad) assert.equal(echoed.includes(bad), false, "拒绝时不得回显原值");
-  }
-});
-
-test("paste: password in the body is ignored and never stored or logged", async () => {
-  // 判据不是「代码里没写 password」，是「给了也不用、且哪儿都找不到」。
-  const ctx = makeCtx({ CLOUD_MODE: false, cellUserEmail: "", env: { SINGLE_TENANT: "1" } });
-  const SECRET = "should-never-appear-anywhere";
-  const KEY = `sk-paste2-${"q".repeat(24)}`;
-  const { r, lines } = await captureConsole(() =>
-    request(ctx.app, "POST", "/api/ciyuan-account/paste", {
-      headers: AS_OWNER, body: { key: KEY, password: SECRET },
-    }));
-  assert.equal(r.status, 200);
-  assert.equal((JSON.stringify(r.body) + lines.join("\n")).includes(SECRET), false);
-  assert.equal(readRefs().LLM_PROVIDER_KEY_FINDDATA, KEY, "存的只能是 key");
-  await request(ctx.app, "DELETE", "/api/ciyuan-account", { headers: AS_OWNER });
+// ── 粘贴 key 来源投影（ciyuan-account-oidc-bind）──────────────────────────
+//
+// 粘贴入口本身早就存在（设置页「已有调用键？直接粘贴」→
+// POST /api/lines/wanxing-caller/credential），本 change 不重造它。
+// 这里钉的是「粘贴来的 key 会被认作 pasted-key 来源」这条投影契约——
+// 卡面靠它说出「我们从未见过你的密码」。
+test("pasted key projects as source=pasted-key, not as an account binding", () => {
+  const KEY = `sk-proj-${"z".repeat(24)}`;
+  lineCredentials.store({ email: EMAIL, line: "wanxing-caller", token: KEY });
+  const st = ca.status(EMAIL);
+  assert.equal(st.source, "pasted-key");
+  assert.equal(st.connected, true);
+  lineCredentials.disconnect(EMAIL, "wanxing-caller");
+  assert.equal(ca.status(EMAIL).source, null, "断开后回到未连接");
 });
 
 test("ensureCredentialsStore: override only for the owning identity; unbound owner keeps the seed", async () => {
