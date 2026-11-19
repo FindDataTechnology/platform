@@ -110,7 +110,7 @@ test("eval: one failing assertion fails the station even when others pass", () =
     { id: "ok", kind: "command-succeeds", target: "true" },
     { id: "no", kind: "output-contains", expect: "MISSING" },
   ];
-  const r = flow.evaluateAcceptance(acceptance, { exitCode: 0, output: "all good" });
+  const r = flow.evaluateAcceptance(acceptance, { success: true, output: "all good" });
   assert.equal(r.outcome, "fail");
   assert.deepEqual(r.failed.map((f) => f.id), ["no"]);
 });
@@ -131,17 +131,34 @@ test("cap: more judge assertions than the cap is refused at declaration time", (
 
 // ── evidence collection ──────────────────────────────────────────────────────
 
-test("evidence: reads observable output only, and null is not zero", () => {
+test("evidence: reads the ENGINE's own history shape, not an invented one", () => {
+  // Measured on a real turn (2026-11-19): {state, success, text, duration}.
+  // An earlier version of this function read `exitCode`/`output` — fields the
+  // engine never writes — which made `command-succeeds` unpassable forever.
   const ev = flow.evidenceFromExecution({
-    history: [{ success: true, output: "built ok" }],
+    history: [{ state: "done", success: true, text: "Documents (4): ..." }],
     artifacts: [{ path: "out.md", bytes: 10 }],
-    facts: { postMaterialized: true },
   });
-  assert.equal(ev.output, "built ok");
+  assert.equal(ev.success, true);
+  assert.equal(ev.state, "done");
+  assert.equal(ev.output, "Documents (4): ...");
   assert.equal(ev.artifacts.length, 1);
+});
 
-  // A turn that reported no exit code must read null, not 0 — `0` means "the
-  // command ran and succeeded", and inventing it fabricates a success.
-  const noCode = flow.evidenceFromExecution({ history: [{ success: true }] });
-  assert.equal(noCode.exitCode, null);
+test("evidence: a failed turn is not evidence of success", () => {
+  const ev = flow.evidenceFromExecution({ history: [{ state: "failed", success: false, error: "boom" }] });
+  assert.equal(ev.success, false);
+  // And the predicate agrees.
+  const r = flow.evaluateAcceptance([{ id: "ok", kind: "command-succeeds", target: "x" }], ev);
+  assert.equal(r.outcome, "fail");
+});
+
+test("predicate: command-succeeds passes on a successful turn (the real shape)", () => {
+  // The card this was found on: a tool round that ran and succeeded. Before the
+  // fix this永远 failed because there is no exit code to read.
+  const r = flow.evaluateAcceptance(
+    [{ id: "ran", kind: "command-succeeds", target: "list_library" }],
+    { success: true, state: "done", output: "Documents (4)" },
+  );
+  assert.equal(r.outcome, "pass", JSON.stringify(r));
 });

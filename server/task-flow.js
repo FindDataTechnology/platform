@@ -309,17 +309,24 @@ export function reassignCard({ current, station, resolve = null }) {
 /**
  * Collect the evidence a station's predicates are judged against.
  *
- * Deliberately narrow: this reads the executor's OBSERVABLE output (files with
- * sizes, the last command's exit code and output, and the card's own facts),
- * never its prose. A caller that wants a narrative read must go through
- * `llm-judged`, which is a separate, cost-capped, separately-labelled tier.
+ * Deliberately narrow: this reads the executor's OBSERVABLE output, never its
+ * prose. The shape is the engine's OWN history entry, not an invented one —
+ * measured on a real turn (2026-11-19): `{state, success, text, duration}`.
+ * A predicate that read a field the engine does not write (an `exitCode` that
+ * never exists) would be a check nobody can ever pass, which is worse than no
+ * check at all — it reads as "the work failed" forever.
  */
 export function evidenceFromExecution({ history = [], artifacts = [], facts = {} } = {}) {
   const last = Array.isArray(history) ? history[history.length - 1] : null;
   return {
     artifacts: Array.isArray(artifacts) ? artifacts : [],
-    exitCode: Number.isFinite(last?.exitCode) ? last.exitCode : null,
-    output: typeof last?.output === "string" ? last.output : "",
+    // The engine's own verdict on the turn. `success` is what a `done` entry
+    // carries; a failed/interrupted entry carries false.
+    success: last?.success === true,
+    state: typeof last?.state === "string" ? last.state : null,
+    // The turn's output text — what a tool round returns, what a persona turn
+    // said. `output-contains` reads this.
+    output: typeof last?.text === "string" ? last.text : "",
     facts: facts ?? {},
   };
 }
@@ -396,7 +403,9 @@ function machineAssertionPasses(assertion, evidence) {
       return artifacts.some((a) => a?.path === path && (a?.bytes ?? 0) > 0);
     }
     case "command-succeeds":
-      return ev.exitCode === 0;
+      // "The turn ran and ended successfully." The engine records exactly this
+      // as `success` on the history entry; there is no shell and no exit code.
+      return ev.success === true;
     case "output-contains": {
       const needle = assertion.expect;
       return typeof needle === "string" && typeof ev.output === "string" && ev.output.includes(needle);
