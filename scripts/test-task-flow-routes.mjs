@@ -65,7 +65,10 @@ async function harness({ turns = [] } = {}) {
     app,
     taskFlowDatabase,
     // a "missing-agent" ref resolves to nothing — the vacant post.
-    flowExists: { persona: () => true, a2a: (r) => r !== "missing-agent", cluster: () => true, tool: () => true },
+    // No tool checker is injected: the production wiring resolves a tool
+    // station by asking whether its MCP server is configured, which is the
+    // question this platform already answers in one place.
+    flowExists: { persona: () => true, a2a: (r) => r !== "missing-agent", cluster: () => true },
   };
   registerFlowRoutes(ctx, {});
   const server = app.listen(0, "127.0.0.1");
@@ -327,4 +330,45 @@ test("assembly: production wiring resolves a roster persona (no injected exists)
   const created = await call(base, "POST", "/api/flows/content/cards", { prompt: "x", stationId: "draft" });
   const dispatch = await call(base, "POST", `/api/flows/cards/${created.body.card.id}/dispatch`, {});
   assert.equal(dispatch.status, 200, `a roster persona must resolve in production: ${JSON.stringify(dispatch.body)}`);
+});
+
+// ── assembly: a tool station resolves against the real MCP config ───────────
+//
+// Same shape as the persona case above: no injected checker. The tool station
+// must resolve iff its MCP server is configured, because that is the question
+// the tool-turn executor itself asks before it runs (add-tool-posts). A third,
+// private answer here would drift from it.
+test("assembly: a tool station resolves against the configured MCP servers", async () => {
+  const { registerFlowRoutes: register, } = await import("../server/routes/flows.js");
+  await engine.initTaskEngine({ broadcast: () => {}, isBusy: () => false, runTurn: async () => ({ ok: true }) });
+  const app = express();
+  app.use(express.json());
+  const taskFlowDatabase = createTaskFlowDatabase({ file: path.join(tmpRoot, `tool-${Math.random().toString(36).slice(2)}.db`) });
+  register({ app, taskFlowDatabase, authEnabled: false }, {});
+  const server = app.listen(0, "127.0.0.1");
+  openServers.add(server);
+  await new Promise((r) => server.once("listening", r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+
+  await call(base, "PUT", "/api/flows/toolcheck", {
+    flowId: "toolcheck",
+    name: "工具流",
+    stations: [
+      { stationId: "real", target: { kind: "tool", ref: "library::list_library" }, acceptance: [] },
+      { stationId: "fake", target: { kind: "tool", ref: "no-such-server::some_tool" }, acceptance: [] },
+    ],
+  });
+  const mk = async (stationId) =>
+    (await call(base, "POST", "/api/flows/toolcheck/cards", { prompt: "{}", stationId })).body.card;
+
+  // `library` is a bundled server (mcp.json / bundle manifest) → resolves.
+  const real = await mk("real");
+  const ok = await call(base, "POST", `/api/flows/cards/${real.id}/dispatch`, {});
+  assert.equal(ok.status, 200, `a configured MCP server must resolve: ${JSON.stringify(ok.body)}`);
+
+  // An unknown server is a vacant post, not a fallback.
+  const fake = await mk("fake");
+  const bad = await call(base, "POST", `/api/flows/cards/${fake.id}/dispatch`, {});
+  assert.equal(bad.status, 409);
+  assert.equal(bad.body.error, "station_unresolved");
 });

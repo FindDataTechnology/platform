@@ -15,6 +15,8 @@ import { Router } from "express";
 import * as engine from "../../task-engine.js";
 import { catalogPresetId, rosterPresetId, knownPresetIds } from "../../dsh-profile.js";
 import { targetRunnable } from "../fleet-target-runnable.js";
+import { splitToolTarget } from "../tool-turn.js";
+import { resolveStdioServerConfig } from "../../lib/action-executor.js";
 import {
   validateFlowDeclaration,
   normalizeFlowDeclaration,
@@ -81,7 +83,20 @@ function existCheckers(ctx = {}) {
     auditor: persona,
     a2a: (ref) => Boolean(ctx.resolveA2a?.(ref)),
     cluster: (ref) => Boolean(ctx.resolveCluster?.(ref)),
-    tool: (ref) => Boolean(ctx.resolveTool?.(ref)),
+    // tool: "server::tool" — resolvable when the named MCP server is actually
+    // configured (bundle manifest or mcp.json). The TOOL itself is judged at
+    // run time, honestly, because MCP tool surfaces drift (the fleet dispatch
+    // face makes the same split). Asking an injected resolver here would be the
+    // third copy of a question this platform already answers in one place.
+    tool: (ref) => {
+      const split = splitToolTarget(ref);
+      if (!split) return false;
+      try {
+        return Boolean(resolveStdioServerConfig(split.server));
+      } catch {
+        return false;
+      }
+    },
   };
 }
 
