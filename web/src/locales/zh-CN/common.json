@@ -1398,10 +1398,7 @@
       "stale": "需重连",
       "notConnected": "未连接",
       "keyLine": "调用键",
-      "pastedSource": "来源：手动粘贴的调用键",
-
       "pastedSource": "来源：你自建的调用键（我们在整个过程中没有接触过你的密码）",
-
       "mintedSource": "来源：由平台代为创建（密码在绑定后立即丢弃，未落库、未记日志）",
       "laneCell": "模型车道按你的词元额度计费；断开后回到部署密钥。",
       "laneShared": "本部署为单进程形态：账号仅用于运维工具，模型车道仍走部署密钥。",
@@ -3848,7 +3845,8 @@
         "consentTitle": "把文件发到这个会话？",
         "consentBody": "你上传的文件对会话中的所有人可见；语音转写的费用由主办方承担。",
         "consentAccept": "同意并上传"
-      }
+      },
+      "windowTruncated": "智能体只看到本房间最近一段历史。"
     },
     "invite": {
       "title": "邀请进空间",
@@ -3875,7 +3873,11 @@
       "budgetPlaceholder": "留空不限",
       "save": "保存",
       "end": "结束空间",
-      "endConfirm": "结束后空间只读，纪要会推给在场成员。确认结束？"
+      "endConfirm": "结束后空间只读，纪要会推给在场成员。确认结束？",
+      "sessionScope": "谁共享智能体的记忆",
+      "sessionScopeShared": "所有人共享一份记忆（幕僚团）",
+      "sessionScopePerSender": "每个人各自一份记忆（接待台）",
+      "sessionScopeHint": "两种模式下，房间的消息流对所有成员同样可见。这里只决定：一个智能体是记得所有人说过的话，还是只记得正在跟它说话的那个人。计费仍按房间计算。"
     },
     "event": {
       "member_joined": "{{name}} 进入了空间",
@@ -4994,40 +4996,40 @@
     }
   },
   "flows": {
-      "title": "任务流转",
-      "columns": {
-        "backlog": "待安排",
-        "ready": "就绪",
-        "running": "执行中",
-        "review": "待签收",
-        "done": "已完成"
-      },
-      "bypass": {
-        "failed": "失败（可重跑）",
-        "not_executed": "未执行（带原因）"
-      },
-      "queue": {
-        "label": "队列深度",
-        "unknown": "未知"
-      },
-      "actions": {
-        "dispatch": "派单",
-        "accept": "签收",
-        "return": "退卡"
-      },
-      "empty": {
-        "title": "还没有卡片",
-        "hint": "新建一张卡片安排工作；派单之前它不会启动。"
-      },
-      "error": {
-        "read": "流转面读取失败",
-        "cancelNoReason": "已取消：没有理由不能越过判据",
-        "cancelNoReturn": "已取消：退卡必须写明理由",
-        "overrridePrompt": "签收理由（人工越过会以你的名义留痕）：",
-        "returnPrompt": "退卡理由：",
-        "blocked": "被以下卡片挡住："
-      },
-      "blockedBy": "被 {names} 挡住",
-      "noReason": "未执行（未记录原因）"
-    }
+    "title": "任务流转",
+    "columns": {
+      "backlog": "待安排",
+      "ready": "就绪",
+      "running": "执行中",
+      "review": "待签收",
+      "done": "已完成"
+    },
+    "bypass": {
+      "failed": "失败（可重跑）",
+      "not_executed": "未执行（带原因）"
+    },
+    "queue": {
+      "label": "队列深度",
+      "unknown": "未知"
+    },
+    "actions": {
+      "dispatch": "派单",
+      "accept": "签收",
+      "return": "退卡"
+    },
+    "empty": {
+      "title": "还没有卡片",
+      "hint": "新建一张卡片安排工作；派单之前它不会启动。"
+    },
+    "error": {
+      "read": "流转面读取失败",
+      "cancelNoReason": "已取消：没有理由不能越过判据",
+      "cancelNoReturn": "已取消：退卡必须写明理由",
+      "overrridePrompt": "签收理由（人工越过会以你的名义留痕）：",
+      "returnPrompt": "退卡理由：",
+      "blocked": "被以下卡片挡住："
+    },
+    "blockedBy": "被 {names} 挡住",
+    "noReason": "未执行（未记录原因）"
+  }
 }

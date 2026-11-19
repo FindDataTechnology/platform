@@ -1411,10 +1411,7 @@
       "stale": "Re-connect needed",
       "notConnected": "Not connected",
       "keyLine": "Key",
-      "pastedSource": "Source: a pasted key",
-
       "pastedSource": "Source: your own key (we never saw your password at any point)",
-
       "mintedSource": "Source: created for you by the platform (the password was discarded right after binding — never stored, never logged)",
       "laneCell": "The model lane bills your own 词元 quota; disconnecting falls back to the deployment key.",
       "laneShared": "This deployment runs single-process: the account only serves the operations tools; the model lane keeps the deployment key.",
@@ -3848,7 +3845,8 @@
         "consentTitle": "Send this file to the room?",
         "consentBody": "Everyone in the room will be able to see the file you upload; the host pays for voice transcription.",
         "consentAccept": "Agree and upload"
-      }
+      },
+      "windowTruncated": "The agent only sees the most recent part of this room's history."
     },
     "invite": {
       "title": "Invite into room",
@@ -3875,7 +3873,11 @@
       "budgetPlaceholder": "empty = unlimited",
       "save": "Save",
       "end": "End room",
-      "endConfirm": "The room becomes read-only and minutes go to all members. End it?"
+      "endConfirm": "The room becomes read-only and minutes go to all members. End it?",
+      "sessionScope": "Who shares the agent's memory",
+      "sessionScopeShared": "Everyone shares one memory (a team room)",
+      "sessionScopePerSender": "Each person gets their own memory (a reception desk)",
+      "sessionScopeHint": "The message stream stays visible to everyone either way. This only decides whether one agent remembers what everyone said, or only what the person in front of it said. Billing stays room-wide."
     },
     "event": {
       "member_joined": "{{name}} joined the room",
@@ -4994,40 +4996,40 @@
     }
   },
   "flows": {
-      "title": "Task Flow",
-      "columns": {
-        "backlog": "Backlog",
-        "ready": "Ready",
-        "running": "Running",
-        "review": "Review",
-        "done": "Done"
-      },
-      "bypass": {
-        "failed": "Failed (retryable)",
-        "not_executed": "Not executed (with reason)"
-      },
-      "queue": {
-        "label": "Queue depth",
-        "unknown": "unknown"
-      },
-      "actions": {
-        "dispatch": "Dispatch",
-        "accept": "Accept",
-        "return": "Return"
-      },
-      "empty": {
-        "title": "No cards yet",
-        "hint": "Create a card to arrange work; it will not start until dispatched."
-      },
-      "error": {
-        "read": "Could not read the board",
-        "cancelNoReason": "Cancelled: a reason is required to override criteria",
-        "cancelNoReturn": "Cancelled: returning a card requires a reason",
-        "overrridePrompt": "Acceptance note (an override is recorded in your name):",
-        "returnPrompt": "Reason for returning:",
-        "blocked": "Blocked by:"
-      },
-      "blockedBy": "Blocked by {names}",
-      "noReason": "Not executed (no reason recorded)"
-    }
+    "title": "Task Flow",
+    "columns": {
+      "backlog": "Backlog",
+      "ready": "Ready",
+      "running": "Running",
+      "review": "Review",
+      "done": "Done"
+    },
+    "bypass": {
+      "failed": "Failed (retryable)",
+      "not_executed": "Not executed (with reason)"
+    },
+    "queue": {
+      "label": "Queue depth",
+      "unknown": "unknown"
+    },
+    "actions": {
+      "dispatch": "Dispatch",
+      "accept": "Accept",
+      "return": "Return"
+    },
+    "empty": {
+      "title": "No cards yet",
+      "hint": "Create a card to arrange work; it will not start until dispatched."
+    },
+    "error": {
+      "read": "Could not read the board",
+      "cancelNoReason": "Cancelled: a reason is required to override criteria",
+      "cancelNoReturn": "Cancelled: returning a card requires a reason",
+      "overrridePrompt": "Acceptance note (an override is recorded in your name):",
+      "returnPrompt": "Reason for returning:",
+      "blocked": "Blocked by:"
+    },
+    "blockedBy": "Blocked by {names}",
+    "noReason": "Not executed (no reason recorded)"
+  }
 }

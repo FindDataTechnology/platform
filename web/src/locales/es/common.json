@@ -1398,10 +1398,7 @@
       "stale": "Requiere reconexión",
       "notConnected": "Sin conectar",
       "keyLine": "Clave",
-      "pastedSource": "Origen: clave pegada manualmente",
-
       "pastedSource": "Origen: tu propia clave (nunca vimos tu contraseña en ningún momento)",
-
       "mintedSource": "Origen: creada por la plataforma por ti (la contraseña se descartó justo después de vincular; nunca se guardó ni se registró)",
       "laneCell": "El carril de modelos se factura a tu cuota de 词元; al desconectar vuelve a la clave del despliegue.",
       "laneShared": "Este despliegue es de proceso único: la cuenta solo sirve a las herramientas de operación; el carril de modelos mantiene la clave del despliegue.",
@@ -3848,7 +3845,8 @@
         "consentTitle": "¿Enviar este archivo a la sala?",
         "consentBody": "Todos en la sala podrán ver el archivo que subas; el anfitrión paga la transcripción de voz.",
         "consentAccept": "Aceptar y subir"
-      }
+      },
+      "windowTruncated": "El agente solo ve la parte más reciente del historial de esta sala."
     },
     "invite": {
       "title": "Invitar a la sala",
@@ -3875,7 +3873,11 @@
       "budgetPlaceholder": "vacío = ilimitado",
       "save": "Guardar",
       "end": "Terminar sala",
-      "endConfirm": "La sala quedará de solo lectura y las minutas irán a los miembros. ¿Terminar?"
+      "endConfirm": "La sala quedará de solo lectura y las minutas irán a los miembros. ¿Terminar?",
+      "sessionScope": "Quién comparte la memoria del agente",
+      "sessionScopeShared": "Todos comparten una memoria (sala de equipo)",
+      "sessionScopePerSender": "Cada persona tiene la suya (recepción)",
+      "sessionScopeHint": "La secuencia de mensajes sigue siendo visible para todos en ambos modos. Solo cambia lo que el agente recuerda: lo que dijo todo el mundo, o solo lo que dijo su interlocutor. La facturación sigue siendo por sala."
     },
     "hatch": {
       "menuItem": "Convertir en sala…",
@@ -4994,40 +4996,40 @@
     }
   },
   "flows": {
-      "title": "Flujo de tareas",
-      "columns": {
-        "backlog": "Pendiente",
-        "ready": "Listo",
-        "running": "En ejecución",
-        "review": "Por aceptar",
-        "done": "Hecho"
-      },
-      "bypass": {
-        "failed": "Fallido (reintentable)",
-        "not_executed": "No ejecutado (con motivo)"
-      },
-      "queue": {
-        "label": "Profundidad de cola",
-        "unknown": "desconocida"
-      },
-      "actions": {
-        "dispatch": "Enviar",
-        "accept": "Aceptar",
-        "return": "Devolver"
-      },
-      "empty": {
-        "title": "Aún no hay tarjetas",
-        "hint": "Crea una tarjeta para organizar el trabajo; no empieza hasta enviarla."
-      },
-      "error": {
-        "read": "No se pudo leer el tablero",
-        "cancelNoReason": "Cancelado: se requiere un motivo para omitir los criterios",
-        "cancelNoReturn": "Cancelado: devolver una tarjeta requiere un motivo",
-        "overrridePrompt": "Nota de aceptación (la omisión se registra a tu nombre):",
-        "returnPrompt": "Motivo de la devolución:",
-        "blocked": "Bloqueada por:"
-      },
-      "blockedBy": "Bloqueada por {names}",
-      "noReason": "No ejecutado (sin motivo registrado)"
-    }
+    "title": "Flujo de tareas",
+    "columns": {
+      "backlog": "Pendiente",
+      "ready": "Listo",
+      "running": "En ejecución",
+      "review": "Por aceptar",
+      "done": "Hecho"
+    },
+    "bypass": {
+      "failed": "Fallido (reintentable)",
+      "not_executed": "No ejecutado (con motivo)"
+    },
+    "queue": {
+      "label": "Profundidad de cola",
+      "unknown": "desconocida"
+    },
+    "actions": {
+      "dispatch": "Enviar",
+      "accept": "Aceptar",
+      "return": "Devolver"
+    },
+    "empty": {
+      "title": "Aún no hay tarjetas",
+      "hint": "Crea una tarjeta para organizar el trabajo; no empieza hasta enviarla."
+    },
+    "error": {
+      "read": "No se pudo leer el tablero",
+      "cancelNoReason": "Cancelado: se requiere un motivo para omitir los criterios",
+      "cancelNoReturn": "Cancelado: devolver una tarjeta requiere un motivo",
+      "overrridePrompt": "Nota de aceptación (la omisión se registra a tu nombre):",
+      "returnPrompt": "Motivo de la devolución:",
+      "blocked": "Bloqueada por:"
+    },
+    "blockedBy": "Bloqueada por {names}",
+    "noReason": "No ejecutado (sin motivo registrado)"
+  }
 }

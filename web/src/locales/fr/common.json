@@ -1398,10 +1398,7 @@
       "stale": "Reconnexion requise",
       "notConnected": "Non connecté",
       "keyLine": "Clé",
-      "pastedSource": "Source : clé collée manuellement",
-
       "pastedSource": "Source : votre propre clé (nous n'avons jamais vu votre mot de passe)",
-
       "mintedSource": "Source : créée pour vous par la plateforme (le mot de passe a été écarté juste après l'association ; jamais stocké, jamais journalisé)",
       "laneCell": "La voie modèles est facturée sur votre quota 词元 ; la déconnexion revient à la clé du déploiement.",
       "laneShared": "Ce déploiement est mono-processus : le compte ne sert qu'aux outils d'exploitation ; la voie modèles garde la clé du déploiement.",
@@ -3848,7 +3845,8 @@
         "consentTitle": "Envoyer ce fichier dans la salle ?",
         "consentBody": "Tous les membres de la salle pourront voir le fichier envoyé ; l'hôte paie la transcription vocale.",
         "consentAccept": "Accepter et envoyer"
-      }
+      },
+      "windowTruncated": "L'agent ne voit que la partie la plus récente de l'historique de cette salle."
     },
     "invite": {
       "title": "Inviter dans le salon",
@@ -3875,7 +3873,11 @@
       "budgetPlaceholder": "vide = illimité",
       "save": "Enregistrer",
       "end": "Terminer le salon",
-      "endConfirm": "Le salon deviendra en lecture seule et le compte rendu ira aux membres. Terminer ?"
+      "endConfirm": "Le salon deviendra en lecture seule et le compte rendu ira aux membres. Terminer ?",
+      "sessionScope": "Qui partage la mémoire de l'agent",
+      "sessionScopeShared": "Tous partagent une mémoire (salle d'équipe)",
+      "sessionScopePerSender": "Chaque personne a sa mémoire (accueil)",
+      "sessionScopeHint": "Le fil des messages reste visible par tous dans les deux cas. Seul change ce que l'agent retient : les propos de tout le monde, ou seulement ceux de son interlocuteur. La facturation reste par salle."
     },
     "hatch": {
       "menuItem": "Transformer en salon…",
@@ -4994,40 +4996,40 @@
     }
   },
   "flows": {
-      "title": "Flux de tâches",
-      "columns": {
-        "backlog": "En attente",
-        "ready": "Prêt",
-        "running": "En cours",
-        "review": "À accepter",
-        "done": "Terminé"
-      },
-      "bypass": {
-        "failed": "Échec (relançable)",
-        "not_executed": "Non exécuté (avec motif)"
-      },
-      "queue": {
-        "label": "Profondeur de file",
-        "unknown": "inconnue"
-      },
-      "actions": {
-        "dispatch": "Envoyer",
-        "accept": "Accepter",
-        "return": "Renvoyer"
-      },
-      "empty": {
-        "title": "Aucune carte",
-        "hint": "Créez une carte pour organiser le travail ; elle ne démarre qu'après envoi."
-      },
-      "error": {
-        "read": "Impossible de lire le tableau",
-        "cancelNoReason": "Annulé : un motif est requis pour passer outre les critères",
-        "cancelNoReturn": "Annulé : renvoyer une carte exige un motif",
-        "overrridePrompt": "Note d'acceptation (la dérogation est enregistrée à votre nom) :",
-        "returnPrompt": "Motif du renvoi :",
-        "blocked": "Bloquée par :"
-      },
-      "blockedBy": "Bloquée par {names}",
-      "noReason": "Non exécuté (aucun motif enregistré)"
-    }
+    "title": "Flux de tâches",
+    "columns": {
+      "backlog": "En attente",
+      "ready": "Prêt",
+      "running": "En cours",
+      "review": "À accepter",
+      "done": "Terminé"
+    },
+    "bypass": {
+      "failed": "Échec (relançable)",
+      "not_executed": "Non exécuté (avec motif)"
+    },
+    "queue": {
+      "label": "Profondeur de file",
+      "unknown": "inconnue"
+    },
+    "actions": {
+      "dispatch": "Envoyer",
+      "accept": "Accepter",
+      "return": "Renvoyer"
+    },
+    "empty": {
+      "title": "Aucune carte",
+      "hint": "Créez une carte pour organiser le travail ; elle ne démarre qu'après envoi."
+    },
+    "error": {
+      "read": "Impossible de lire le tableau",
+      "cancelNoReason": "Annulé : un motif est requis pour passer outre les critères",
+      "cancelNoReturn": "Annulé : renvoyer une carte exige un motif",
+      "overrridePrompt": "Note d'acceptation (la dérogation est enregistrée à votre nom) :",
+      "returnPrompt": "Motif du renvoi :",
+      "blocked": "Bloquée par :"
+    },
+    "blockedBy": "Bloquée par {names}",
+    "noReason": "Non exécuté (aucun motif enregistré)"
+  }
 }

@@ -44,6 +44,8 @@ interface RoomDetail {
   replyCap: number | null;
   dailyBudgetTurns: number | null;
   billingMode?: "billed" | "showcase";
+  sessionScope?: "shared" | "per-sender";
+  contextWindow?: number | null;
 }
 
 interface StreamRow {
@@ -128,6 +130,7 @@ export function ZhiyuRoomPage() {
   const [capForm, setCapForm] = useState("");
   const [budgetForm, setBudgetForm] = useState("");
   const [billingModeForm, setBillingModeForm] = useState<"billed" | "showcase">("billed");
+  const [sessionScopeForm, setSessionScopeForm] = useState<"shared" | "per-sender">("shared");
   // Website-embed management (add-zhiyu-website-embed group 5, owner only).
   const [widgetStatus, setWidgetStatus] = useState<{
     enabled: boolean;
@@ -153,6 +156,7 @@ export function ZhiyuRoomPage() {
       setCapForm(d.room.replyCap != null ? String(d.room.replyCap) : "");
       setBudgetForm(d.room.dailyBudgetTurns != null ? String(d.room.dailyBudgetTurns) : "");
       setBillingModeForm(d.room.billingMode === "showcase" ? "showcase" : "billed");
+      setSessionScopeForm(d.room.sessionScope === "per-sender" ? "per-sender" : "shared");
       setError(null);
     } catch (err) {
       setError((err as Error).message);
@@ -646,6 +650,16 @@ export function ZhiyuRoomPage() {
           </div>
         )}
 
+        {/* The window is bounded (zhiyu-room-session-scope 3.4). Saying so is the
+            difference between "the agent forgot" and "the agent was never given
+            that part" — the reader deserves to know which. Quiet, above the
+            flow: it is a fact about the room, not an error. */}
+        {rows.length > (room?.contextWindow ?? 40) && (
+          <div className="mx-4 mt-2 text-center text-xs text-muted-foreground" data-testid="zhiyu-window-hint">
+            {t("zhiyu.room.windowTruncated")}
+          </div>
+        )}
+
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3" data-testid="zhiyu-stream">
           {hasOlder && (
             <div className="mb-2 flex justify-center">
@@ -1106,6 +1120,23 @@ export function ZhiyuRoomPage() {
               </select>
               <p className="text-xs text-muted-foreground">{t("zhiyu.settings.billingModeHint")}</p>
             </div>
+            {/* Who shares the agent's memory (zhiyu-room-session-scope). The
+                message stream stays shared either way — this only decides
+                whether one seat remembers everyone's words or just its
+                interlocutor's. */}
+            <div className="space-y-1.5">
+              <Label>{t("zhiyu.settings.sessionScope")}</Label>
+              <select
+                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                value={sessionScopeForm}
+                onChange={(e) => setSessionScopeForm(e.target.value as "shared" | "per-sender")}
+                data-testid="zhiyu-settings-session-scope"
+              >
+                <option value="shared">{t("zhiyu.settings.sessionScopeShared")}</option>
+                <option value="per-sender">{t("zhiyu.settings.sessionScopePerSender")}</option>
+              </select>
+              <p className="text-xs text-muted-foreground">{t("zhiyu.settings.sessionScopeHint")}</p>
+            </div>
             <div className="flex gap-2">
               <Button
                 variant="outline"
@@ -1116,6 +1147,7 @@ export function ZhiyuRoomPage() {
                         ...(capForm.trim() ? { replyCap: Number(capForm) } : { replyCap: null }),
                         ...(budgetForm.trim() ? { dailyBudgetTurns: Number(budgetForm) } : { dailyBudgetTurns: null }),
                         ...(billingModeForm ? { billingMode: billingModeForm } : {}),
+                        sessionScope: sessionScopeForm,
                       });
                       await load();
                     } catch (err) {
