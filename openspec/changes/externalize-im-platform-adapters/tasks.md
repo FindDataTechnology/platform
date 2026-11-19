@@ -1,22 +1,22 @@
 ## 1. 配置层（默认值与读取）
 
-- [ ] 1.1 新增 `gateway/zhiyu/im-lanes.json`：把今天的 `ECHO_EVENTS`、`SYSTEM_SAY`、`isGroup` 分流规则、各超时**逐字搬进**默认值。验证：一个夹具测试断言加载后的值与今天代码里的值逐项相等（红证：故意改一个默认值，测试红）。
-- [ ] 1.2 新增 `gateway/zhiyu/lane-config.js`：`loadLaneConfig()` 按 D2 读取（`statSync` mtime 比对 + 缓存），外部目录由 `IM_LANES_DIR` 指定（默认 `/etc/im-lanes`）。验证：单测覆盖「目录不存在 → 默认」「文件更新 → 新值」「mtime 未变 → 命中缓存」。
-- [ ] 1.3 逐字段合并与校验（D3）：类型不对的字段回退并记录，其余生效。验证：三例（坏 JSON → 全默认+一条日志；一个字段类型错 → 仅该字段回退；缺字段 → 回退）。
-- [ ] 1.4 坏配置降级要有痕：结构化日志 + 一个可被读到的状态（`configSource: "default" | "merged"`）。验证：断言坏配置时状态是 `default` 且日志含文件名。
+- [x] 1.1 新增 `gateway/zhiyu/im-lanes.json`：把今天的 `ECHO_EVENTS`、`SYSTEM_SAY`、`isGroup` 分流规则、各超时**逐字搬进**默认值。验证：一个夹具测试断言加载后的值与今天代码里的值逐项相等（红证：故意改一个默认值，测试红）。
+- [x] 1.2 新增 `gateway/zhiyu/lane-config.js`：`loadLaneConfig()` 按 D2 读取（`statSync` mtime 比对 + 缓存），外部目录由 `IM_LANES_DIR` 指定（默认 `/etc/im-lanes`）。验证：单测覆盖「目录不存在 → 默认」「文件更新 → 新值」「mtime 未变 → 命中缓存」。
+- [x] 1.3 逐字段合并与校验（D3）：类型不对的字段回退并记录，其余生效。验证：三例（坏 JSON → 全默认+一条日志；一个字段类型错 → 仅该字段回退；缺字段 → 回退）。
+- [x] 1.4 坏配置降级要有痕：结构化日志 + 一个可被读到的状态（`configSource: "default" | "merged"`）。验证：断言坏配置时状态是 `default` 且日志含文件名。
 
 ## 2. 消费点改造
 
-- [ ] 2.1 `gateway/zhiyu/im-bridge.js` 的 `ECHO_EVENTS` 改读配置。验证：改配置里的白名单能让某事件重新可见/不可见（测试用临时目录）。
-- [ ] 2.2 `server/zhiyu-im-bridge.js` 的 `SYSTEM_SAY` 改读配置，函数型条目保持可调用的形状。验证：改配置能换掉群文案；缺省回退到通用文案并留痕。
-- [ ] 2.3 `server/bots/wecom.js` 的 `isGroup` 分流规则改读配置（默认值 = 今天的正则）。验证：配置写成恒 false 时群 ID 走 message/send，行为可被测试观察到。
+- [x] 2.1 `gateway/zhiyu/im-bridge.js` 的 `ECHO_EVENTS` 改读配置。验证：改配置里的白名单能让某事件重新可见/不可见（测试用临时目录）。
+- [x] 2.2 `server/zhiyu-im-bridge.js` 的 `SYSTEM_SAY` 改读配置，函数型条目保持可调用的形状。验证：改配置能换掉群文案；缺省回退到通用文案并留痕。
+- [x] 2.3 `server/bots/wecom.js` 的 `isGroup` 分流规则改读配置（默认值 = 今天的正则）。验证：配置写成恒 false 时群 ID 走 message/send，行为可被测试观察到。
 - [ ] 2.4 适配器契约扩展：允许模块导出 `defaults`（出厂文案/分流/超时），由配置层合并；业务层不认识平台名。验证：加一个假平台适配器，不改业务代码即可出现在配置的默认层里。
 
 ## 3. 部署形态
 
-- [ ] 3.1 `fd-infra-deploy` 新增 ConfigMap `im-lanes-config` + 到 `/etc/im-lanes` 的**整目录**挂载（MUST NOT 用 `subPath`）。验证：`kubectl get deploy -o jsonpath` 里该挂载没有 `subPath`。
-- [ ] 3.2 新增判据：读 Deployment，若 `im-lanes` 挂载带 `subPath` 则红。验证：对当前部署跑一次应为绿；人为加 `subPath` 后该判据红。
-- [ ] 3.3 运维文档写清「为什么不能 subPath」与「改完下一次回合生效，不出片不重启」。验证：文档段落存在，且被 3.2 的判据引用。
+- [x] 3.1 `fd-infra-deploy` 新增 ConfigMap `im-lanes-config` + 到 `/etc/im-lanes` 的**整目录**挂载（MUST NOT 用 `subPath`）。验证：`kubectl get deploy -o jsonpath` 里该挂载没有 `subPath`。
+- [x] 3.2 新增判据：读 Deployment，若 `im-lanes` 挂载带 `subPath` 则红。验证：对当前部署跑一次应为绿；人为加 `subPath` 后该判据红。
+- [x] 3.3 运维文档写清「为什么不能 subPath」与「改完下一次回合生效，不出片不重启」。验证：文档段落存在，且被 3.2 的判据引用。
 
 ## 4. 热更实证
 
@@ -26,7 +26,7 @@
 
 ## 5. 收口
 
-- [ ] 5.1 全量 zhiyu 套件 + 新增配置测试。验证：全绿。
-- [ ] 5.2 `npm run check:locales`、`biome check`、`npm run web:build`。验证：命令输出。
+- [x] 5.1 全量 zhiyu 套件 + 新增配置测试。验证：全绿。
+- [x] 5.2 `npm run check:locales`、`biome check`、`npm run web:build`。验证：命令输出。
 - [ ] 5.3 出片并滚四份同片（这是本 change 的最后一次「为了流程」出片；此后改数据层不再需要）。验证：digest 全等。
 - [ ] 5.4 更新 `make-im-lane-outbound-capable` 与相关文档，注明「平台数据层已外置，后续改文案走配置」。
