@@ -21,6 +21,7 @@ import path from "node:path";
 import express from "express";
 
 import { registerZhiyuRoutes } from "../gateway/zhiyu/index.js";
+import { createAccountRoomSeeder } from "../gateway/account-room-seeder.js";
 
 const SECRET = "test-gateway-secret";
 
@@ -44,6 +45,9 @@ async function boot({ fleets = null, moduleOpts = {} } = {}) {
     // The cell-sourced fleet sample: the ONLY authority on "is this fleet real
     // and mine". A test passes a fixed roster; the default is "cell says none".
     sampleFleets: async (email) => (fleets ? fleets(email) : null),
+    // The room seeder: seats the team's serving members into an account's room.
+    // Injected here exactly as gateway/index.js composes it.
+    accountRoomSeeder: moduleOpts.accountRoomSeeder ?? null,
     ...moduleOpts,
   });
   const srv = await new Promise((resolve) => { const s = app.listen(0, () => resolve(s)); });
@@ -62,6 +66,15 @@ async function boot({ fleets = null, moduleOpts = {} } = {}) {
     };
     return { get: (p) => call("GET", p), post: (p, b) => call("POST", p, b ?? {}), patch: (p, b) => call("PATCH", p, b) };
   };
+  // Compose the REAL seeder against the live store (as gateway/index.js does),
+  // so these tests exercise the production seating path, not a stub of it.
+  const holder = moduleOpts.accountRoomSeeder;
+  if (holder && typeof holder === "object" && "current" in holder) {
+    holder.current = createAccountRoomSeeder({
+      store: zhiyu.store,
+      resolveServing: moduleOpts.servingResolver?.resolve ?? null,
+    });
+  }
   return { base, cli, zhiyu, calls, close: () => srv.close() };
 }
 
@@ -272,5 +285,74 @@ test("4.2 concurrent visitors get separate rooms; each returns to its own", asyn
   assert.notEqual(v1.roomId, v2.roomId, "two fresh visitors do not share a room seat");
   const back1 = await visit(v1.tty);
   assert.equal(back1.roomId, v1.roomId, "visitor 1 resumes their own room");
+  close();
+});
+
+// ── 5.x a team account's room arrives WITH its seats ────────────────────────
+//
+// The end-to-end gap this pins (found by testing Slack on 2026-11-19): the
+// account opened a room, the group message landed, and nobody answered —
+// because nobody was IN the room. "The team's outward address" must not be an
+// address that no one answers at.
+
+test("5.1 a new account room is seeded with the team's serving seats", async () => {
+  const serving = {
+    fleet: { id: "f1", name: "客服团" },
+    serving: [
+      { ref: "pk1:advisor", title: "产品顾问", onBehalfOf: "owner@x" },
+      { ref: "pk1:assessor", title: "项目评估师", onBehalfOf: "owner@x" },
+    ],
+    cockpitOnly: [],
+  };
+  const { base, cli, zhiyu, close } = await boot({ fleets: roster("f1", "客服团"), moduleOpts: { servingResolver: { resolve: async () => serving }, accountRoomSeeder: { current: null } } });
+  const { token } = await seedAccount(cli);
+  const r = await fetch(`${base}/zhiyu/widget/${token}/visit`, {
+    method: "POST", headers: { "content-type": "application/json", referer: "https://shop.example.com/" }, body: "{}",
+  });
+  const j = await r.json();
+  assert.equal(r.status, 200);
+  const kinds = zhiyu.store.membersOf(j.roomId).map((m) => `${m.kind}:${m.display}`).sort();
+  assert.deepEqual(kinds, ["agent:产品顾问", "agent:项目评估师", "guest:" + kinds.find((k) => k.startsWith("guest:")).split(":")[1]], "both seats seated alongside the visitor");
+  close();
+});
+
+test("5.2 a team with no serving seats says so in the room instead of staying silent", async () => {
+  const serving = { fleet: { id: "f1", name: "客服团" }, serving: [], cockpitOnly: ["产品向导", "壹座专家"] };
+  const { base, cli, zhiyu, close } = await boot({ fleets: roster("f1", "客服团"), moduleOpts: { servingResolver: { resolve: async () => serving }, accountRoomSeeder: { current: null } } });
+  const { token } = await seedAccount(cli);
+  const r = await fetch(`${base}/zhiyu/widget/${token}/visit`, {
+    method: "POST", headers: { "content-type": "application/json", referer: "https://shop.example.com/" }, body: "{}",
+  });
+  const j = await r.json();
+  const rows = zhiyu.store.messagesAfter(j.roomId, 0, {});
+  const notice = rows.find((m) => m.meta?.event === "no_serving_seats");
+  assert.ok(notice, "a system row names the emptiness");
+  assert.match(notice.content, /没有可接待的席位/);
+  assert.match(notice.content, /产品向导/, "names what the team does have");
+  close();
+});
+
+test("5.3 seating is idempotent: a returning visitor does not re-seat the team", async () => {
+  let calls = 0;
+  const serving = {
+    fleet: { id: "f1", name: "客服团" },
+    get serving() { calls += 1; return [{ ref: "pk1:advisor", title: "产品顾问", onBehalfOf: "owner@x" }]; },
+    cockpitOnly: [],
+  };
+  const { base, cli, zhiyu, close } = await boot({ fleets: roster("f1", "客服团"), moduleOpts: { servingResolver: { resolve: async () => serving }, accountRoomSeeder: { current: null } } });
+  const { token } = await seedAccount(cli);
+  // Carry the pass back: without it the second visit is a DIFFERENT visitor
+  // and a fresh room is correct (asserted in 4.2). Idempotency here is about
+  // the same visitor coming back to the same room.
+  const visit = async (tty) => (await (await fetch(`${base}/zhiyu/widget/${token}/visit`, {
+    method: "POST",
+    headers: { "content-type": "application/json", referer: "https://shop.example.com/", ...(tty ? { cookie: `zy_guest=${encodeURIComponent(tty)}` } : {}) },
+    body: "{}",
+  })).json());
+  const a = await visit(null);
+  const b = await visit(a.tty);
+  assert.equal(a.roomId, b.roomId, "same room reused");
+  const agents = zhiyu.store.membersOf(a.roomId).filter((m) => m.kind === "agent");
+  assert.equal(agents.length, 1, "the seat is not duplicated");
   close();
 });

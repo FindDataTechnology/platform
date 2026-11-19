@@ -27,6 +27,7 @@
 // is the existing one.
 
 import express from "express";
+import { createServingResolver } from "./serving-resolver.js";
 import { randomUUID } from "node:crypto";
 import {
   capsFor,
@@ -154,6 +155,14 @@ export function registerFleetRoomBridge(app, {
   // The pull channel: (ownerEmail) => { fleets } — the wired default samples
   // the owner's own cell over the forged-identity channel; tests inject.
   sampleFleets,
+  // Serving resolver (add-zhiyu-team-account): who on this team can actually
+  // answer. Composed by the caller from the same two seams below; injected so
+  // this module keeps its "never does HTTP itself" property.
+  //
+  // The default composes locally from the two seams this function already
+  // receives, so an assembly that predates the shared resolver (and every test
+  // that injects only sampleFleets/servingDeployments) keeps working unchanged.
+  resolveServing = null,
   // The deployment ledger seam (fix-zhiyu-summon-serving-face 2.1):
   // async () => [{ packId, agentId, agentPath, deployedBy }] | null — the packs
   // internal deployments rows, same source the zhiyu agent-lane resolves seats
@@ -243,42 +252,18 @@ export function registerFleetRoomBridge(app, {
     const authz = authzFor(req.params.id, user.email);
     if (!authz.ok) return res.status(authz.status).json({ error: "not found" });
     const fleetId = String(req.body?.fleetId ?? "").trim();
-    const overview = await sampleFleets(user.email);
-    const fleet = (overview?.fleets ?? []).find((f) => f.id === fleetId);
+    // One resolver, two callers (this button and a team account opening a room
+    // on demand). The join logic lives in gateway/serving-resolver.js so the two
+    // can never disagree about who is actually seatable.
+    const resolver = resolveServing ?? createServingResolver({ sampleFleets, servingDeployments });
+    const { fleet, serving, cockpitOnly } = await resolver.resolve(user.email, fleetId);
     if (!fleet) return res.status(404).json({ error: "not found" });
 
-    // Serving members (fix-zhiyu-summon-serving-face 2.2): a2a posts from the
-    // overview's formation, joined to REAL pack deployments on the registry
-    // agent path (cell reports servingPath; the ledger carries agentPath —
-    // the same string minted at deploy time). The seat ref the zhiyu agent
-    // lane resolves is `${packId}:${agentId}` with onBehalfOf = the deployer.
-    // No aligned row (external a2a url, undeployed post) → honestly excluded;
-    // ledger face unavailable (null/throw) → summonable empty, plan still 200.
-    // (The old wiring called `.servingMembers?.(fleetId)` on the overview JSON
-    // — a function that never existed on any HTTP payload, so summonable was
-    // permanently empty in production while tests only asserted the degraded
-    // shape. Same "tests green, production unreachable" class as O0.)
-    let serving = [];
-    const servingCandidates = (fleet.formation?.members ?? []).filter(
-      (m) => m.targetKind === "a2a" && m.servingPath,
-    );
-    if (servingCandidates.length > 0) {
-      try {
-        const rows = (await servingDeployments?.()) ?? null;
-        const byPath = new Map((rows ?? []).map((d) => [d.agentPath, d]));
-        serving = servingCandidates.flatMap((m) => {
-          const d = byPath.get(m.servingPath);
-          return d ? [{ ref: `${d.packId}:${d.agentId}`, title: m.title, targetId: m.targetId ?? null, onBehalfOf: d.deployedBy }] : [];
-        });
-      } catch {
-        serving = []; // ledger face unavailable → degrade honestly
-      }
-    }
     const plan = {
       fleetId,
       fleetName: fleet.name,
       summonable: serving,
-      cockpitOnly: (fleet.stream ?? []).map((s) => s.title),
+      cockpitOnly,
     };
     if (req.body?.dryRun) return res.json({ plan });
 

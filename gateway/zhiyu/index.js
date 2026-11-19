@@ -50,6 +50,9 @@ export function registerZhiyuRoutes(app, {
   // degraded wiring) → account creation answers 404 instead of trusting the
   // request body's fleet id.
   sampleFleets = null,
+  // Seats a team account's serving members into the room it opens. One module
+  // for the widget lane and the IM bridge — two copies would drift silently.
+  accountRoomSeeder = null,
   ssePollMs = 1000,
   sweepMs = 30_000,
   startTimers = true,
@@ -265,7 +268,7 @@ export function registerZhiyuRoutes(app, {
   // team account. A room target behaves byte-for-byte as before. An account
   // target opens (or reuses) a room for THIS visitor, so the visitor never has
   // to know a room id and the owner never re-mints a token per room.
-  function authorizeWidget(req, res, { requireHost = true, openRoom = true } = {}) {
+  async function authorizeWidget(req, res, { requireHost = true, openRoom = true } = {}) {
     if (!widgetEnabled) {
       res.status(404).json({ error: "not found" });
       return null;
@@ -299,7 +302,7 @@ export function registerZhiyuRoutes(app, {
     // Read-only lanes (stream/messages) resolve the visitor's EXISTING room and
     // never open a new one: a background poll must not spawn rooms.
     const existing = openRoom ? null : store.accountRoomForVisitor(account.id, guestRefFromRequest(req));
-    const room = openRoom ? ensureAccountRoom(req, account) : existing && store.roomGet(existing);
+    const room = openRoom ? await ensureAccountRoom(req, account) : existing && store.roomGet(existing);
     if (!room) {
       res.status(404).json({ error: "not found" });
       return null;
@@ -324,7 +327,7 @@ export function registerZhiyuRoutes(app, {
   // Rooms carry `accountId`, which is provenance only — authorization still
   // runs over membership rows, so an account can never read its other rooms
   // through a guest seat.
-  function ensureAccountRoom(req, account) {
+  async function ensureAccountRoom(req, account) {
     const ref = guestRefFromRequest(req);
     if (ref) {
       const prior = store.accountRoomForVisitor(account.id, ref);
@@ -340,6 +343,10 @@ export function registerZhiyuRoutes(app, {
       replyCap: account.replyCap ?? null,
       accountId: account.id,
     });
+    // The room must arrive with the team's seats in it: an address nobody
+    // answers at is worse than no address (the visitor cannot tell it apart
+    // from an agent that is simply slow).
+    await accountRoomSeeder?.current?.seat(account, room);
     return room;
   }
 
@@ -1892,8 +1899,8 @@ export function registerZhiyuRoutes(app, {
   });
 
   // visit: mint/reuse a guest seat on this room's token.
-  app.post("/zhiyu/widget/:token/visit", express.json({ limit: "8kb" }), (req, res) => {
-    const ctx = authorizeWidget(req, res);
+  app.post("/zhiyu/widget/:token/visit", express.json({ limit: "8kb" }), async (req, res) => {
+    const ctx = await authorizeWidget(req, res);
     if (!ctx) return;
     const { room } = ctx;
     if (!takeToken(`visit:${req.ip}`, 20, 60_000)) return res.status(429).json({ error: "rate limited" });
@@ -1985,8 +1992,8 @@ export function registerZhiyuRoutes(app, {
     };
   };
 
-  app.get("/api/zhiyu/widget/:token/messages", (req, res) => {
-    const ctx = authorizeWidget(req, res, { requireHost: false, openRoom: false });
+  app.get("/api/zhiyu/widget/:token/messages", async (req, res) => {
+    const ctx = await authorizeWidget(req, res, { requireHost: false, openRoom: false });
     if (!ctx) return;
     const seat = guestSeat(req, ctx.room.id);
     if (!seat) return res.status(401).json({ error: "guest pass required" });
@@ -2021,7 +2028,7 @@ export function registerZhiyuRoutes(app, {
   // rule, same hold — only the seat is different, and the seat is the ONLY
   // difference: no guest-only capability is added here.
   app.get("/api/zhiyu/widget/:token/stream", async (req, res) => {
-    const ctx = authorizeWidget(req, res, { requireHost: false, openRoom: false });
+    const ctx = await authorizeWidget(req, res, { requireHost: false, openRoom: false });
     if (!ctx) return;
     const seat = guestSeat(req, ctx.room.id);
     if (!seat) return res.status(401).json({ error: "guest pass required" });
@@ -2039,8 +2046,8 @@ export function registerZhiyuRoutes(app, {
     res.json({ messages, cursor });
   });
 
-  app.post("/api/zhiyu/widget/:token/messages", express.json({ limit: "16kb" }), (req, res) => {
-    const ctx = authorizeWidget(req, res);
+  app.post("/api/zhiyu/widget/:token/messages", express.json({ limit: "16kb" }), async (req, res) => {
+    const ctx = await authorizeWidget(req, res);
     if (!ctx) return;
     const { room } = ctx;
     if (room.status !== "active") return res.status(409).json({ error: "room ended" });
@@ -2057,8 +2064,8 @@ export function registerZhiyuRoutes(app, {
     res.json({ message: appended });
   });
 
-  app.get("/api/zhiyu/widget/:token/events", (req, res) => {
-    const ctx = authorizeWidget(req, res, { requireHost: false, openRoom: false });
+  app.get("/api/zhiyu/widget/:token/events", async (req, res) => {
+    const ctx = await authorizeWidget(req, res, { requireHost: false, openRoom: false });
     if (!ctx) return;
     const seat = guestSeat(req, ctx.room.id);
     if (!seat) return res.status(401).json({ error: "guest pass required" });
@@ -2102,8 +2109,8 @@ export function registerZhiyuRoutes(app, {
     });
   });
 
-  app.post("/api/zhiyu/widget/:token/identify", express.json({ limit: "8kb" }), (req, res) => {
-    const ctx = authorizeWidget(req, res);
+  app.post("/api/zhiyu/widget/:token/identify", express.json({ limit: "8kb" }), async (req, res) => {
+    const ctx = await authorizeWidget(req, res);
     if (!ctx) return;
     const { row, room } = ctx;
     const seat = guestSeat(req, room.id);
@@ -2252,7 +2259,7 @@ export function registerZhiyuRoutes(app, {
 
   // Guest upload door (zhiyu-widget): same bytes, own quota, own rate bucket.
   app.post("/api/zhiyu/widget/:token/attachments", uploadSizeGate(attachmentUpload.single("file")), async (req, res) => {
-    const ctx = authorizeWidget(req, res);
+    const ctx = await authorizeWidget(req, res);
     if (!ctx) return;
     const { room } = ctx;
     if (room.status !== "active") return res.status(409).json({ error: "room ended" });
@@ -2275,7 +2282,7 @@ export function registerZhiyuRoutes(app, {
     return Number.isFinite(n) && n > 0 ? n : 25 * 1024 * 1024;
   }
   app.post("/api/zhiyu/widget/:token/transcriptions", uploadSizeGate(guestAudio.single("file")), async (req, res) => {
-    const ctx = authorizeWidget(req, res);
+    const ctx = await authorizeWidget(req, res);
     if (!ctx) return;
     const { room } = ctx;
     const seat = guestSeat(req, room.id);
@@ -2308,7 +2315,14 @@ export function registerZhiyuRoutes(app, {
   // The cell-side bridge calls these with the gateway secret: ingest of IM
   // group messages as room guest rows, and a bot-scoped read-only event
   // subscription face back to the cell. Registered before the 404 catch-all.
-  registerZhiyuImBridge(app, { store, humanMessageHook, secret: guestSecret || secret });
+  registerZhiyuImBridge(app, {
+    store,
+    humanMessageHook,
+    secret: guestSecret || secret,
+    // A team account opens a room on demand; that room must arrive with the
+    // team's seats in it or it is an address nobody answers at.
+    seeder: accountRoomSeeder?.current ?? null,
+  });
 
   // ── Capture ingest (add-speaker-attribution D9's transport) ───────────────
   // A finished meeting recording's per-speaker messages carry their own

@@ -69,3 +69,24 @@
 没有就是房的"，读取端一行 if，回滚时旧版 gateway 看到的还是它认识的行。
 `target_pick:"serving"` 也未作为列落地：团队内谁可接待由 serving 面在解析时问 cell，
 不是令牌的属性。
+
+## 追加（2026-11-19，真机验收后补的两块）
+
+真机跑 Slack 端到端时撞出两个缺口，都已补上并上产验证：
+
+- [x] 7.1 **号绑 bot 的出站从未被轮询**（`startOutbounds` 与 `tickBot` 只认
+      `zhiRoomId`）。修在 `server/zhiyu-im-bridge.js`，回归 `test-zhiyu-im-bridge.mjs`
+      8.x/8.y。这是「入站能进、回答出不去」的唯一阻断点。
+- [x] 7.2 **号开出的房间是空房**——号只实现了「能开房」，没实现「房里有人」。
+      新增 `gateway/account-room-seeder.js`（widget 与 IM 两条路共用同一个 seeder），
+      新增 `gateway/serving-resolver.js`（把 summon 计划里的 serving 解析抽出来，
+      与号共用，避免两份会漂移的判定）。
+      没有 serving 席时在房间落一条如实的系统行，而不是让访客看到沉默。
+      回归 `test-zhiyu-team-account.mjs` 5.1/5.2/5.3。
+
+**真机验收记录（2026-11-19）**：Slack 群里 @ 机器人 → 服务端验签 → adapter 解析 →
+团队号开房 → 消息落房 → 指挥官回执「已收到，正在确认由谁处理…」→ agent 回答
+「壹座产品顾问，帮你评估与接入壹座。」→ **回写群里**。整条链打通。
+
+**仍未做**：`summonable` 对「壹座产品介绍」仍是 `[]`（这支队六个岗没有 serving 部署）。
+自动 seating 的代码已就位，等部署完成即生效——这也是「可持续」与「一次性通过」的分界。

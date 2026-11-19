@@ -28,7 +28,7 @@ const seatRefFor = (chatKey, imUserId) => `im_${sha1(`${chatKey}:${imUserId}`).s
 // changed whitelist must take effect without a restart (externalize 2.1).
 const echoEvents = () => new Set(laneCfg.get().echo.events);
 
-export function registerZhiyuImBridge(app, { store, humanMessageHook, secret, maxChars = 16_000 }) {
+export function registerZhiyuImBridge(app, { store, humanMessageHook, secret, seeder = null, maxChars = 16_000 }) {
   const actorFor = (req) => {
     const provided = req.headers[GATEWAY_SECRET_HEADER];
     if (!secretMatches(provided, secret)) return null;
@@ -217,7 +217,7 @@ export function registerZhiyuImBridge(app, { store, humanMessageHook, secret, ma
   // lane, but the room is resolved by the account (open-or-reuse for this IM
   // sender, exactly as the widget lane does for a web visitor). The cell sends
   // platform fields only; the seat ref and the room choice are decided here.
-  app.post("/api/zhiyu/im-bridge/team-accounts/:accountId/messages", express.json({ limit: "24kb" }), (req, res) => {
+  app.post("/api/zhiyu/im-bridge/team-accounts/:accountId/messages", express.json({ limit: "24kb" }), async (req, res) => {
     const actor = actorFor(req);
     if (!actor) return res.status(401).json({ error: "machine credential required" });
     const account = store.teamAccountGet(req.params.accountId);
@@ -235,6 +235,11 @@ export function registerZhiyuImBridge(app, { store, humanMessageHook, secret, ma
     // a pass. Reuse a live room for this chat, else open one.
     const room = reuseOrOpen(account, `im:${chatKey}`);
     if (!room) return res.status(409).json({ error: "room unavailable" });
+    // Seat the team's serving members BEFORE the human message lands, so the
+    // turn router sees them as present. Awaited deliberately: a message that
+    // arrives before its seats would be routed to nobody and answered by
+    // nobody — the exact silence this is here to prevent.
+    await seeder?.seat(account, room);
     const ref = seatRefFor(chatKey, imUserId);
     const member = store.memberEnsure({
       roomId: room.id,
@@ -273,6 +278,7 @@ export function registerZhiyuImBridge(app, { store, humanMessageHook, secret, ma
       accountId: account.id,
     });
   }
+
   // The title doubles as the lookup key. It is derived, never typed, so the
   // same conversation always lands on the same room without a join table.
   const accountTitle = (account, key) => `${account.fleetName || account.fleetId} · ${key}`.slice(0, 200);
