@@ -3,8 +3,10 @@
 **一句话**：IM 平台的文案、事件白名单、超时、收件人分流规则都在一份 JSON 里，
 改完**下一次回合生效**——不出镜像、不重启 pod。
 
-判据：`node scripts/check-im-lanes-mount.mjs`（跑在 `fd-infra-deploy` 的
-`all-services/prod/platform.yaml` 上；挂载形态不对就红）。
+判据：`node scripts/check-im-lanes-mount.mjs --manifest <platform.yaml>`（或设
+`IM_LANES_MANIFEST`）。它吃一份清单文件——部署清单，或
+`kubectl -n <ns> get deploy platform -o yaml` 的输出——所以 CI 里没有集群也能跑。
+挂载形态不对就红。
 
 ---
 

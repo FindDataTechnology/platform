@@ -15,8 +15,8 @@
 // Usage: node scripts/check-im-lanes-mount.mjs [--manifest <path>]
 // Exit:  0 ok / 1 violation / 2 cannot judge
 //
-// It reads the GitOps manifest by default (works in CI without a cluster), and
-// can be pointed at `kubectl get deploy -o yaml` output instead.
+// It works on a file — the deployment manifest, or `kubectl get deploy -o yaml`
+// output — so it runs in CI without a cluster.
 
 import fs from "node:fs";
 import path from "node:path";
@@ -24,7 +24,13 @@ import { fileURLToPath } from "node:url";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, "..");
-const DEFAULT_MANIFEST = path.resolve(REPO, "../fd-infra-deploy/all-services/prod/platform.yaml");
+// The deployment manifest lives in a SEPARATE, private repo. This checker ships
+// publicly, so it must not name that repo or assume a sibling checkout: supply
+// the path explicitly (--manifest) or via env, and refuse to guess.
+//
+//   node scripts/check-im-lanes-mount.mjs --manifest <platform.yaml>
+//   IM_LANES_MANIFEST=<platform.yaml> node scripts/check-im-lanes-mount.mjs
+const DEFAULT_MANIFEST = process.env.IM_LANES_MANIFEST || null;
 
 const MOUNT_NAME = "im-lanes";
 const MOUNT_PATH = "/etc/im-lanes";
@@ -33,9 +39,15 @@ const args = process.argv.slice(2);
 const manifestIdx = args.indexOf("--manifest");
 const manifestPath = manifestIdx >= 0 ? args[manifestIdx + 1] : DEFAULT_MANIFEST;
 
+if (!manifestPath) {
+  console.error("cannot judge: no manifest given.");
+  console.error("  pass --manifest <path> or set IM_LANES_MANIFEST (the platform Deployment");
+  console.error("  manifest, or `kubectl -n <ns> get deploy platform -o yaml` output).");
+  process.exit(2);
+}
+
 if (!fs.existsSync(manifestPath)) {
   console.error(`cannot judge: manifest not found at ${manifestPath}`);
-  console.error("  pass --manifest <path> (the GitOps platform.yaml, or kubectl get deploy -o yaml output)");
   process.exit(2);
 }
 
