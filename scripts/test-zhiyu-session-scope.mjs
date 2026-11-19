@@ -83,6 +83,7 @@ test("a per-sender room gives different speakers different contexts", async () =
   assert.equal(ids.length, 2);
   assert.notEqual(ids[0], ids[1], "two speakers must not share one memory");
   assert.ok(ids.every((id) => id.startsWith(`room:${roomId}:advisor:`)), "and both keep the room+seat prefix");
+  close();
 });
 
 test("the same speaker keeps one context across turns", async () => {
@@ -95,6 +96,7 @@ test("the same speaker keeps one context across turns", async () => {
   const ids = ctxFor(calls, "advisor");
   assert.equal(ids.length, 2);
   assert.equal(ids[0], ids[1], "one speaker, one memory — that is the point");
+  close();
 });
 
 test("an unrecognised scope degrades to shared, never to isolation", async () => {
