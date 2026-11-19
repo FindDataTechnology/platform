@@ -41,6 +41,13 @@ export function createAccountRoomSeeder({ store, resolveServing }) {
       // nothing here is pretending to think, and nothing will answer later
       // unless someone deploys a seat.
       const names = (resolved?.cockpitOnly ?? []).filter(Boolean).slice(0, 6);
+      // Say it once per room, not once per process: a pod restart re-seeds,
+      // and repeating "nobody can answer" on every restart is noise in a
+      // transcript whose whole job is to be trustworthy.
+      const alreadySaid = (store.messagesAfter?.(room.id, 0, {}) ?? []).some(
+        (m) => m.meta?.event === "no_serving_seats",
+      );
+      if (alreadySaid) return { seated: 0, empty: true };
       try {
         store.messageAppend({
           roomId: room.id,

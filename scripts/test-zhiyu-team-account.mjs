@@ -383,3 +383,22 @@ test("5.4 the seeder is resolved at CALL time, not at registration time", async 
   assert.equal(agents.length, 1, "a seeder filled after registration still seats seats");
   close();
 });
+
+test("5.5 the no-seat notice is said once per room, not once per process", async () => {
+  // The `seeded` guard is in-process; a pod restart re-seeds. The transcript
+  // must not accumulate repeated "nobody can answer" rows — a room whose whole
+  // job is to be trustworthy cannot afford noise that looks like a new event.
+  const serving = { fleet: { id: "f1", name: "客服团" }, serving: [], cockpitOnly: ["产品向导"] };
+  const { base, cli, zhiyu, close } = await boot({ fleets: roster("f1", "客服团"), moduleOpts: { servingResolver: { resolve: async () => serving }, accountRoomSeeder: { current: null } } });
+  const { token } = await seedAccount(cli);
+  const j = await (await fetch(`${base}/zhiyu/widget/${token}/visit`, {
+    method: "POST", headers: { "content-type": "application/json", referer: "https://shop.example.com/" }, body: "{}",
+  })).json();
+  // Simulate a fresh process: a NEW seeder over the same room.
+  const { createAccountRoomSeeder } = await import("../gateway/account-room-seeder.js");
+  const fresh = createAccountRoomSeeder({ store: zhiyu.store, resolveServing: async () => serving });
+  await fresh.seat({ ownerEmail: "a@x", fleetId: "f1" }, zhiyu.store.roomGet(j.roomId));
+  const rows = zhiyu.store.messagesAfter(j.roomId, 0, {}).filter((m) => m.meta?.event === "no_serving_seats");
+  assert.equal(rows.length, 1, "one notice, even after a re-seed");
+  close();
+});
