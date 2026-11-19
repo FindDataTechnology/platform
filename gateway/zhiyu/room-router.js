@@ -438,11 +438,18 @@ export function createRoomRouter({
         meta: { event: "commander_decision", basis: "self", intent: routeDecision.intent ?? null },
       });
       try {
+        // Same deployment rule as the decision call: an invented ref has no
+        // deployment behind it, so the lane would refuse ("agent seat has no live
+        // deployment"). The commander runs on the first present seat's deployment
+        // under its own contextId, and the row it writes is attributed to the
+        // commander — not to that seat.
+        const host = agents[0];
+        if (!host) throw new Error("no seat available to host the commander");
         const { text } = await callAgent(
-          { ref: "__commander__", display: "指挥官", kind: "agent" },
+          { ref: host.ref, display: host.display || "指挥官", kind: host.kind ?? "agent" },
           {
             text: `你是这个空间的指挥官。用一两句话直接回应用户，不要指派任何席位，不要复述规则。\n\n${member.display || member.ref} 说：${message.content}`,
-            contextId: roomContextId(room.id, { ref: "__commander__" }),
+            contextId: `room-commander:${host.ref}`,
           },
         );
         const body = String(text ?? "").trim();

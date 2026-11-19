@@ -121,7 +121,7 @@ export function createCommander({ callCommander, log = console, timeoutMs = DECI
     let raw;
     try {
       raw = await Promise.race([
-        callCommander(prompt),
+        callCommander(prompt, { seats }),
         new Promise((_, reject) => setTimeout(() => reject(new Error("commander timeout")), timeoutMs)),
       ]);
     } catch (err) {

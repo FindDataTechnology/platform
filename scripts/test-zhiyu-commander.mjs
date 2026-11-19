@@ -156,9 +156,12 @@ async function boot({ commanderOn }) {
     env: { ...process.env, ZHIYU_ROOM_COMMANDER: commanderOn ? "1" : "" },
     resolveUser: (req) => (req.headers["x-user"] ? { email: req.headers["x-user"], groups: [] } : null),
     rejectUnauthenticated: (_q, res) => res.status(401).json({ error: "auth" }),
-    callAgent: async (member, { text }) => {
-      calls.push({ ref: member.ref, text });
-      if (member.ref === "__commander__") {
+    callAgent: async (member, { text, contextId }) => {
+      calls.push({ ref: member.ref, text, contextId });
+      // The commander borrows a real seat's deployment (an invented ref has no
+      // deployment behind it — production taught us that on the first live turn),
+      // so it is recognised by its contextId, not by its ref.
+      if (String(contextId ?? "").startsWith("room-commander:")) {
         // The commander sees the roster and picks the first seat for a task,
         // answers greetings itself, and declines when told nobody fits.
         // Match the USER'S line only — the prompt template itself contains the
@@ -204,7 +207,7 @@ test("with the commander on, a task message reaches exactly the seat it chose", 
   await j("POST", `/api/zhiyu/rooms/${roomId}/messages`, { content: "本周产品线进展" });
   await new Promise((r) => setTimeout(r, 600));
 
-  const seatCalls = calls.filter((c) => c.ref !== "__commander__");
+  const seatCalls = calls.filter((c) => !String(c.contextId ?? "").startsWith("room-commander:"));
   assert.equal(seatCalls.length, 1, "one dispatch, one seat woken — not a broadcast");
 
   const rows = zhiyu.store.messagesAfter(roomId, 0, {});
@@ -223,10 +226,16 @@ test("with the commander on, a greeting is answered by the commander, not by wak
   await j("POST", `/api/zhiyu/rooms/${roomId}/messages`, { content: "你好" });
   await new Promise((r) => setTimeout(r, 600));
 
-  const seatCalls = calls.filter((c) => c.ref !== "__commander__");
-  assert.equal(seatCalls.length, 0, "no seat should burn a turn on a greeting");
+  // The commander runs ON a seat's deployment, so exactly one model call happens
+  // (the commander's own). What must NOT happen is a SEAT TURN — no agent row
+  // attributed to a seat, and no all-passed round.
+  const seatTurns = calls.filter((c) => !String(c.contextId ?? "").startsWith("room-commander:"));
+  assert.equal(seatTurns.length, 0, "no seat gets a turn of its own on a greeting");
   const rows = zhiyu.store.messagesAfter(roomId, 0, {});
   assert.ok(!rows.some((r) => r.meta?.event === "all_passed"), "and the round never reaches all-passed");
+  const answered = rows.find((r) => r.kind === "agent");
+  assert.ok(answered, "the commander answered the greeting itself");
+  assert.equal(answered.meta?.mode, "commander", "and the row says so");
   close();
 });
 

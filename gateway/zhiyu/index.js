@@ -142,12 +142,17 @@ export function registerZhiyuRoutes(app, {
   const commander = createCommander({
     enabled: commanderOn,
     log: console,
-    callCommander: async (prompt) => {
-      // The commander borrows the room's own agent lane — no new model
-      // configuration, no second billing key.
+    callCommander: async (prompt, { seats = [] } = {}) => {
+      // The commander must run on a DEPLOYMENT that actually exists. An invented
+      // ref (`__commander__`) has no deployment behind it, so the lane refuses
+      // with "agent seat has no live deployment" — measured on the first live
+      // turn, 2026-11-19. It borrows the first present seat's deployment and the
+      // prompt says it is acting as commander; the seat gets no turn of its own.
+      const host = seats[0];
+      if (!host) throw new Error("no seat available to host the commander");
       const { text } = await (callAgent ?? missingLane)(
-        { ref: "__commander__", display: "指挥官", kind: "agent" },
-        { text: prompt, contextId: `room:commander` },
+        { ref: host.ref, display: host.display || "指挥官", kind: host.kind ?? "agent" },
+        { text: prompt, contextId: `room-commander:${host.ref}` },
       );
       return text;
     },
@@ -1871,7 +1876,7 @@ export function registerZhiyuRoutes(app, {
   app.post("/zhiyu/widget/:token/visit", express.json({ limit: "8kb" }), (req, res) => {
     const ctx = authorizeWidget(req, res);
     if (!ctx) return;
-    const { row, room } = ctx;
+    const { room } = ctx;
     if (!takeToken(`visit:${req.ip}`, 20, 60_000)) return res.status(429).json({ error: "rate limited" });
     let seat = guestSeat(req, room.id);
     let ttyOut = null;
@@ -2018,7 +2023,7 @@ export function registerZhiyuRoutes(app, {
   app.post("/api/zhiyu/widget/:token/messages", express.json({ limit: "16kb" }), (req, res) => {
     const ctx = authorizeWidget(req, res);
     if (!ctx) return;
-    const { row, room } = ctx;
+    const { room } = ctx;
     if (room.status !== "active") return res.status(409).json({ error: "room ended" });
     const seat = guestSeat(req, room.id);
     if (!seat) return res.status(401).json({ error: "guest pass required" });
@@ -2230,7 +2235,7 @@ export function registerZhiyuRoutes(app, {
   app.post("/api/zhiyu/widget/:token/attachments", uploadSizeGate(attachmentUpload.single("file")), async (req, res) => {
     const ctx = authorizeWidget(req, res);
     if (!ctx) return;
-    const { row, room } = ctx;
+    const { room } = ctx;
     if (room.status !== "active") return res.status(409).json({ error: "room ended" });
     const seat = guestSeat(req, room.id);
     if (!seat) return res.status(401).json({ error: "guest pass required" });
@@ -2253,7 +2258,7 @@ export function registerZhiyuRoutes(app, {
   app.post("/api/zhiyu/widget/:token/transcriptions", uploadSizeGate(guestAudio.single("file")), async (req, res) => {
     const ctx = authorizeWidget(req, res);
     if (!ctx) return;
-    const { row, room } = ctx;
+    const { room } = ctx;
     const seat = guestSeat(req, room.id);
     if (!seat) return res.status(401).json({ error: "guest pass required" });
     if (!takeToken(`asr:${seat.member.id}`, 6, 60_000)) return res.status(429).json({ error: "rate limited, slow down" });
