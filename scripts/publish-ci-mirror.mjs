@@ -82,12 +82,18 @@ const FORBIDDEN = ["DEPLOY.md", "Jenkinsfile", "k8s", "openspec/changes", "graph
 const leaked = FORBIDDEN.filter((f) => existsSync(path.join(SNAPSHOT, f)));
 if (leaked.length) fail(`snapshot carries internal paths: ${leaked.join(", ")}`);
 
+// Two legal shapes since `--stack` (2026-11-20): a `--init` snapshot is a
+// single synthesized root (push needs --force), a `--stack` snapshot is one
+// new commit ON TOP of the published main (a fast-forward). What must hold in
+// both is that the snapshot's own history is TINY — a snapshot that somehow
+// carries the private repo's commit log is the 2026-11-14 leak shape, and that
+// is what this guard is actually for, not the number 1.
 const count = Number(run("git", ["-C", SNAPSHOT, "rev-list", "--count", "HEAD"]));
-if (count !== 1) fail(`expected a single-commit snapshot, got ${count} commits — this is not what make-public-snapshot --init produces`);
+if (count > 50) fail(`snapshot carries ${count} commits — that is private history, not a snapshot (expected 1 for --init, few for --stack)`);
 
 console.log(`  snapshot   ${SNAPSHOT}`);
 console.log(`  base       ${info.baseCommit}`);
-console.log(`  commits    1 (synthesized snapshot, no shared history)`);
+console.log(`  commits    ${count} (${count === 1 ? "synthesized root — publish force-updates" : "stacked on published main — fast-forward"})`);
 console.log(`  target     ${REPO} (public — free Actions minutes)`);
 
 if (DRY) {
@@ -114,9 +120,27 @@ try {
   run("git", ["-C", tmp, "fetch", "-q", "origin", "main"]);
   const head = run("git", ["-C", tmp, "rev-parse", "HEAD"]);
   console.log(`\n→ pushing ${head.slice(0, 9)} to ${REPO}…`);
-  // force is the documented mode (no common ancestor); --force-with-lease keeps
-  // it safe against a concurrent publish that landed in between.
-  run("git", ["-C", tmp, "push", "--force-with-lease", "origin", "HEAD:main"], { stdio: ["ignore", "inherit", "inherit"] });
+  // The push mode follows the snapshot's shape:
+  //   · --init  → no common ancestor, so a force update is the documented mode;
+  //   · --stack → one commit on top of the fetched main, so a plain push is a
+  //     fast-forward. Using --force here would hide a broken stack (a stack
+  //     that silently rebuilt a new root would "succeed" by force again, which
+  //     is the exact trap --stack exists to remove).
+  // `--is-ancestor` answers with an EXIT CODE and no output, so it cannot go
+  // through `run()` (which trims stdout and would always read as "no").
+  const stacked = (() => {
+    try {
+      execFileSync("git", ["-C", tmp, "merge-base", "--is-ancestor", "origin/main", "HEAD"], { stdio: "ignore" });
+      return true;
+    } catch {
+      return false;
+    }
+  })();
+  const pushArgs = stacked
+    ? ["-C", tmp, "push", "origin", "HEAD:main"]
+    : ["-C", tmp, "push", "--force-with-lease", "origin", "HEAD:main"];
+  console.log(`  mode       ${stacked ? "fast-forward (stacked)" : "force (synthesized root)"}`);
+  run("git", pushArgs, { stdio: ["ignore", "inherit", "inherit"] });
 } finally {
   try {
     execFileSync("rm", ["-rf", tmp]);
