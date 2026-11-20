@@ -40,8 +40,14 @@ const DRY = argv.includes("--dry-run");
 const snapArg = argv.indexOf("--snapshot");
 const SNAPSHOT = path.resolve(snapArg >= 0 ? argv[snapArg + 1] : path.join(ROOT, "dist-opensource", "platform"));
 
-const run = (cmd, args, opts = {}) =>
-  execFileSync(cmd, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], ...opts }).trim();
+// `opts` may replace stdio with an inheriting variant (the push does, so the
+// operator sees git's progress). In that case stdout is NOT captured and
+// execFileSync returns null — `.trim()` on it crashed the run right after a
+// SUCCESSFUL push (2026-11-20), skipping every post-push assertion.
+const run = (cmd, args, opts = {}) => {
+  const out = execFileSync(cmd, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], ...opts });
+  return typeof out === "string" ? out.trim() : "";
+};
 
 const fail = (msg) => {
   console.error(`\n✗ ${msg}`);
@@ -99,6 +105,13 @@ const tmp = run("mktemp", ["-d"]);
 try {
   run("git", ["clone", "-q", "--no-hardlinks", SNAPSHOT, tmp]);
   run("git", ["-C", tmp, "remote", "set-url", "origin", REMOTE_URL]);
+  // Fetch the mirror's main FIRST: `--force-with-lease` needs a remote-tracking
+  // ref to compare against, and this clone's origin was the local snapshot
+  // until the set-url a line above. Without the fetch the lease has no
+  // expectation to check and git rejects the push outright ("stale info") —
+  // observed 2026-11-20. Fetching keeps the concurrency guard intact: a publish
+  // that landed in between still moves origin/main and fails the lease.
+  run("git", ["-C", tmp, "fetch", "-q", "origin", "main"]);
   const head = run("git", ["-C", tmp, "rev-parse", "HEAD"]);
   console.log(`\n→ pushing ${head.slice(0, 9)} to ${REPO}…`);
   // force is the documented mode (no common ancestor); --force-with-lease keeps
