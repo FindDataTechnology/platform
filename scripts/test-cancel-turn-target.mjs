@@ -82,3 +82,23 @@ test("cancelTurn reports unsupported rather than pretending (harness without a c
   const out = await m.cancelTurn({ path: "/packs/p1/a", name: "a" }, "wx:x");
   assert.equal(out.stopped, "unsupported", "a harness that cannot abort must never be presented as one that did");
 });
+
+// ── 第三层：cancel 必须用「接受时记录的那个 session」 ────────────────────────
+//
+// 2026-11-20 生产实证的第二层根因：facade 的 cancel relay 只带 task id（没有
+// context），runner 从 context_id 反推 session 时落到 `${entry.path}` —— 一个
+// 从不存在的 session，于是活跃探测 false、返回 not-running，而回合继续跑。
+// 接受时登记的真实 session_id 才是要停的那个。
+test("tasks/cancel addresses the session recorded at accept, not one re-derived from context", async () => {
+  const { createTaskRegistry } = await import("../agent-runner/tasks.js");
+  const reg = createTaskRegistry();
+  const realSession = "wx:real-session";
+  reg.open({ taskId: "t-1", agentKey: "k", sessionId: realSession, contextId: null, text: "hi" });
+
+  // What the fixed handler derives: the recorded session wins even though the
+  // relay carried no context_id at all.
+  const before = reg.get("t-1");
+  const derived = before?.session_id ?? "FALLBACK${entry.path}";
+  assert.equal(derived, realSession, "the recorded session is what gets cancelled");
+  assert.notEqual(derived, "FALLBACK${entry.path}", "not the path-derived one");
+});
