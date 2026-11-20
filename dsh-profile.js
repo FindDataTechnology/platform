@@ -1679,6 +1679,19 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
     };
   }
 
+  // Reader identity for the board tool (unify-copilot-workbench 1.6): the
+  // board adapter reads the USER's own line credentials, so the child must know
+  // whose board it is looking at. Same discipline as the actions bridge above —
+  // a stdio child has no session, the per-user profile names the user. Without
+  // an owner the tool still mounts and answers honestly ("no line given"),
+  // rather than reading someone else's board with a machine credential.
+  if (servers["board-read"]?.command && ownerEmail) {
+    servers["board-read"] = {
+      ...servers["board-read"],
+      env: { ...(servers["board-read"].env || {}), BOARD_MCP_USER_EMAIL: String(ownerEmail).trim().toLowerCase() },
+    };
+  }
+
   // Owner identity for the input-request bridge (add-input-request-cards): 同一
   // 条纪律——子进程没有会话，owner 由 per-user profile 注入。没有 owner 的
   // 输入请求永远没人能答（owner-only），所以机器 owner 的 profile 宁可让工具

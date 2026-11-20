@@ -19,9 +19,10 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router-dom";
 import { ExternalLink, Loader2, AlertCircle, Plug, Clock } from "lucide-react";
+import { EChart } from "@/components/EChart";
 import { useAppConfig } from "@/hooks/useAppConfig";
 import { ActionCard, type ActionProposal } from "@/components/ActionCard";
-import { CopilotDockTrigger } from "@/components/CopilotDock";
+import { CopilotDockTrigger, BOARD_VIEW_EVENT } from "@/components/CopilotDock";
 import { PageShell } from "@/components/ui/page-shell";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/states-kit";
@@ -69,9 +70,17 @@ interface BoardData {
   line: string;
   title: string;
   originUrl: string;
-  /** Tab set declared by the adapter's own blocks (unify-line-board-tabs D1).
+  /** Tab set declared by the rendered blocks (unify-line-board-tabs D1; the
+   *  server derives it from blocks, so it never contains an empty tab).
    *  The page renders exactly this — it keeps no table of its own. */
   tabs?: string[];
+  /** What the adapter offered (unify-copilot-workbench 2.4). Reference set for
+   *  any future view editor; the page renders `blocks`, not this. */
+  catalog?: Block[];
+  /** The user's ordered selection, or null when never configured. */
+  view?: { blockId: string; tab: string | null; order: number }[] | null;
+  /** Block ids the stored view names that the line no longer has. */
+  droppedBlocks?: string[];
   blocks: Block[];
   connected?: boolean;
   reason?: "not_connected" | "expired" | "host_line";
@@ -112,6 +121,28 @@ export function BoardsPage() {
     window.addEventListener("hashchange", handleHashChange);
     return () => window.removeEventListener("hashchange", handleHashChange);
   }, [data]);
+
+  // Publish what this board is currently showing, for the copilot dock (B1).
+  // The dock cannot read this page's state (it is a sibling in the router
+  // outlet), and the model needs it to answer "这块板现在是什么" without a
+  // second fetch. Content: the visible block titles + the active tab. Cleared
+  // on unmount so a stale summary never rides into another surface's prompt.
+  useEffect(() => {
+    if (!data) return;
+    const visible = data.blocks
+      .filter((b) => !currentTab || b.tab === currentTab || (!b.tab && b.id.includes(currentTab)))
+      .map((b) => b.title)
+      .filter(Boolean);
+    const summary = visible.length
+      ? `${visible.length} 块（${visible.slice(0, 6).join(" / ")}${visible.length > 6 ? " 等" : ""}）`
+      : "空";
+    window.dispatchEvent(
+      new CustomEvent(BOARD_VIEW_EVENT, { detail: { line: data.line, summary } }),
+    );
+    return () => {
+      window.dispatchEvent(new CustomEvent(BOARD_VIEW_EVENT, { detail: { line: data.line, summary: "" } }));
+    };
+  }, [data, currentTab]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: refreshTick is a deliberate refetch trigger
   useEffect(() => {
@@ -271,6 +302,21 @@ export function BoardsPage() {
         </div>
       ) : (
         <>
+          {/* A stored view referenced blocks this line no longer has
+              (unify-copilot-workbench 2.4). The server dropped them so the board
+              still renders; this line is the "loud at the surface" half — without
+              it blocks appear to vanish on their own. */}
+          {(data.droppedBlocks?.length ?? 0) > 0 && (
+            <div
+              data-testid="board-dropped-blocks"
+              className="rounded-md border border-border bg-muted px-4 py-2 text-xs text-muted-foreground"
+            >
+              {t("board.view.dropped", {
+                count: data.droppedBlocks!.length,
+                defaultValue: "{{count}} 个块已不可用（该线已不再提供），其余照常显示",
+              })}
+            </div>
+          )}
           {/* Tabs */}
           {tabsOf(data).length > 1 && (
             // The foundation tab bar, same as the materials market: ONE tab
@@ -609,6 +655,37 @@ function BlockCard({ block, onChanged }: { block: Block; onChanged: () => void }
   if (block.type === "timeline") {
     return <TimelineBlock block={block as TimelineBlockProps["block"]} />;
   }
+  if (block.type === "chart") {
+    return <ChartBlock block={block} />;
+  }
 
   return <div className="text-xs text-muted-foreground">{block.title}</div>;
+}
+
+/** A chart block (unify-copilot-workbench 2.6). The server already hydrated the
+ *  option from the saved chart resource and turned a missing one into a
+ *  per-block error (so the generic error card above catches it). This renders
+ *  the option through the SAME EChart the markdown fence uses — one chart
+ *  renderer in the product, not two. */
+function ChartBlock({ block }: { block: Block }) {
+  const { t } = useTranslation();
+  const option = block.data && typeof block.data === "object" ? (block.data as Record<string, unknown>) : null;
+  if (!option || !Array.isArray(option.series)) {
+    return (
+      <div data-testid={`block-${block.id}-chart-empty`} className="rounded-md border border-border bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
+        {block.title}
+      </div>
+    );
+  }
+  return (
+    <div data-testid={`block-${block.id}`} className="rounded-md border border-border bg-background">
+      <div className="flex items-center justify-between border-b border-border px-4 py-2 text-sm font-medium">
+        <span>{block.title}</span>
+        {block.href && <OriginLink href={block.href} label={t("board.openOrigin")} small />}
+      </div>
+      <div className="px-2 py-2">
+        <EChart option={option} />
+      </div>
+    </div>
+  );
 }

@@ -31,6 +31,21 @@ export type { ActivityGroup, AssistantTurn } from "./store/activity-groups";
 // Chart-fence contract (capture ⇄ badge correlation, add-artifact-delivery).
 export { extractChartFences, canonicalChartHash, chartHashesInText } from "./lib/chart-fence";
 // Tool-call path extraction (preview affordance + turn artifact strip).
+export {
+  resolveCopilotCard,
+  mergeCopilotCard,
+  parseCopilotCardsEnv,
+  surfaceMountsDock,
+  BUILTIN_COPILOT_CARD,
+  COPILOT_SURFACES,
+} from "./lib/copilot-card";
+export type {
+  CopilotCard,
+  CopilotCardPatch,
+  CopilotSurface,
+  CopilotShell,
+  CopilotTools,
+} from "./lib/copilot-card";
 export { producedFilePaths } from "./lib/file-tool-paths";
 export { fileLinkRef, fileRefPath } from "./lib/file-ref";
 export type { FileRef } from "./lib/file-ref";

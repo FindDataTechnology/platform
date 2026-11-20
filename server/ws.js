@@ -6,6 +6,7 @@ import * as chatHistory from "../chat-history.js";
 import * as cron from "../cron.js";
 import * as catalog from "../catalog.js";
 import * as skills from "./skills.js";
+import { withCopilotContext } from "../lib/copilot-context.js";
 import { chatPromptWithMemory, chatMemoryBlockFor } from "@finddatatechnology/yongyi-client";
 import { getClusterDatabase } from "./routes/clusters-db.js";
 import { userFromHeaders, mpUserFromToken, normalizeSsoEmail, withRoles } from "./auth.js";
@@ -512,6 +513,13 @@ ctx.wss.on("connection", (ws, req) => {
         const text = data.text?.trim();
         if (!text) return;
 
+        // Host page context (unify-copilot-workbench B1). The copilot embed's
+        // board/page context rides the prompt as an additive optional field —
+        // it cannot ride postMessage, that channel never leaves the browser.
+        // Untrusted: lib/copilot-context.js flattens and caps every value, and
+        // the deployment switch defaults OFF so absence is byte-identical.
+        const hostContext = data.context && typeof data.context === "object" ? data.context : null;
+
         // Parse a leading slash-command (/skill, /model, /new, …) if present.
         const cmd = skills.parseCommand(text);
 
@@ -567,6 +575,9 @@ ctx.wss.on("connection", (ws, req) => {
               }
               // Expand @doc:<id> attachment references (design D4).
               promptText = await skills.expandDocRefs(ctx, promptText);
+              // Host page context rides the same seam (B1), after the skill body
+              // and doc refs: the prefix frames everything below it as data.
+              promptText = withCopilotContext(promptText, hostContext);
               // Explicit sid (concurrent-chat-sessions D6): the target was
               // resolved before this turn was queued, so a session switch while
               // the prompt waited can never re-attribute it.
@@ -651,8 +662,8 @@ ctx.wss.on("connection", (ws, req) => {
                 // route (a2a mode, add-a2a-agent-serving 5.3).
                 const promptText = await skills.expandDocRefs(ctx, text);
                 await (entry.mode === "a2a"
-                  ? ctx.streamA2aChat(entry, promptText, sid)
-                  : ctx.streamRemoteChat(entry, promptText, sid));
+                  ? ctx.streamA2aChat(entry, withCopilotContext(promptText, hostContext), sid)
+                  : ctx.streamRemoteChat(entry, withCopilotContext(promptText, hostContext), sid));
               } else {
                 // Mirror the user prompt into the SQLite project database at
                 // DISPATCH (not acceptance): a cancelled queued prompt leaves
@@ -674,6 +685,10 @@ ctx.wss.on("connection", (ws, req) => {
                 // server-side; no team ⇒ null ⇒ the prompt is byte-identical.
                 const teamContext = ctx.resolveFleetChatContext?.(ctx.currentPreset) ?? null;
                 const finalPrompt = teamContext ? `${teamContext}\n\n${promptOut}` : promptOut;
+                // Host page context wraps the fully-composed body LAST (B1): its
+                // closing "用户消息：" must immediately precede what the user
+                // typed, not the team roster or memory digest above it.
+                const turnPrompt = withCopilotContext(finalPrompt, hostContext);
                 // First-use wait (fix-external-team-chat-lane B6): switching to
                 // a pack persona restarts the runtime, and a prompt that lands
                 // while the child is still coming up used to fail the turn
@@ -687,14 +702,14 @@ ctx.wss.on("connection", (ws, req) => {
                   return;
                 }
                 try {
-                  await ctx.session.prompt(finalPrompt, sid);
+                  await ctx.session.prompt(turnPrompt, sid);
                 } catch (err) {
                   // A restart that lands between the readiness check and the
                   // dispatch still costs the turn — retry ONCE after the
                   // runtime settles. A second failure surfaces honestly.
                   if (!/still initializing|runtime not ready/i.test(err?.message ?? "")) throw err;
                   await waitForRuntimeReady(ctx);
-                  await ctx.session.prompt(finalPrompt, sid);
+                  await ctx.session.prompt(turnPrompt, sid);
                 }
               }
             } catch (err) {

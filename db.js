@@ -2308,8 +2308,16 @@ export function listReadyDocumentsInCollection(collectionId) {
 
 // ── User preferences (single-user, key/value) ────────────────────────────────
 
+// `null` DELETES the key rather than storing the string "null" (unify-
+// copilot-workbench 2.3 calls this to clear a board view / a card override).
+// Storing String(null) was the old behaviour and made "cleared" indistinguishable
+// from "set to the four characters n-u-l-l".
 export function setPreference(key, value) {
   if (!dbReady) return;
+  if (value === null || value === undefined) {
+    stmt("DELETE FROM user_preferences WHERE key = ?").run(key);
+    return;
+  }
   stmt(
     `INSERT INTO user_preferences (key, value, updated_at)
      VALUES (@key, @value, @updated_at)

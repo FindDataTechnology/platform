@@ -526,8 +526,31 @@ export interface ChatMessage {
 
 // ── Client → server ─────────────────────────────────────────────────────────
 
+/**
+ * The host-page context a copilot surface submits with a turn
+ * (unify-copilot-workbench B1). Every field is untrusted display data: the
+ * server flattens and caps it before it enters a prompt (lib/copilot-context.js).
+ */
+export interface CopilotHostContext {
+  /** The product line name, e.g. 壹座. */
+  line?: string;
+  /** Current in-app page, e.g. /boards/facet. */
+  page?: string;
+  /** Board line when the surface is a line board. */
+  board?: string;
+  /** Human-readable summary of the visible board view (block count / names). */
+  viewSummary?: string;
+  /** The object the user is looking at, e.g. a pack id. */
+  selection?: string;
+}
+
 export type ClientMessage =
-  | { type: "prompt"; text: string }
+  // `context` (unify-copilot-workbench B1): the copilot embed's host-page
+  // context. Additive and optional — absent means the prompt is exactly what
+  // it was before this field existed. The server renders it into a marked
+  // "non-instruction" prefix (lib/copilot-context.js); a deployment switch
+  // decides whether it is honoured.
+  | { type: "prompt"; text: string; context?: CopilotHostContext }
   | { type: "list_bindings" }
   | { type: "list_models" }
   | { type: "set_model"; id: string }

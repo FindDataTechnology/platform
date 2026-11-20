@@ -3234,6 +3234,9 @@
       "title": "Yizuo es el anfitrión: no tiene panel de línea",
       "body": "Un panel es la vista nativa de Yizuo sobre una línea de producto externa. Yizuo en sí está aquí mismo: empiece a usarlo.",
       "action": "Iniciar una conversación"
+    },
+    "view": {
+      "dropped": "{{count}} bloque(s) ya no están disponibles (esta línea los retiró); el resto se muestra igual"
     }
   },
   "copilot": {
@@ -3247,7 +3250,10 @@
     "focusRetry": "Reintentar",
     "unfocused": "Sin enfocar: el agente de asistente de esta línea no está instalado",
     "pack": "Inspeccionando",
-    "open": "Copiloto"
+    "open": "Copiloto",
+    "title": "Copiloto",
+    "closeLabel": "Cerrar copiloto",
+    "loading": "Cargando copiloto…"
   },
   "action": {
     "pending": "Proponiendo...",

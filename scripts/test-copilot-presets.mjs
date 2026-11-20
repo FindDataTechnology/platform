@@ -207,3 +207,198 @@ test("2.3 installed facet assistant → its agent for facet, null for wanxing; a
     db.deleteInstalledPack(row.packId);
   }
 });
+
+// ── 1.6/1.7 (unify-copilot-workbench): a READ action is admissible ───────────
+//
+// The face invariant is "no WRITE tool", and the first read action lands in
+// this change (board.read). If gatedWriteTools counted it, every pack that
+// lists board_read would be disqualified — the tool would ship unusable AND
+// nothing would say so. These two assertions are the tripwire.
+
+test("1.6 board.read is registered at the read tier and nothing else", () => {
+  const action = listActions().find((a) => a.id === "board.read");
+  assert.ok(action, "board.read must be registered");
+  assert.equal(action.risk, "read");
+  assert.equal(action.tool, "board_read");
+  assert.equal(action.line, null, "a line-parameterized tool must not join any line's server set");
+});
+
+test("1.7 a pack whose allowlist includes board_read is still a valid focused face", () => {
+  const writeTools = gatedWriteTools();
+  assert.equal(writeTools.has("board_read"), false, "board_read is a READ tool, not a gated write");
+  // Every other registered tool still counts — the exclusion is by risk, not
+  // by name, so no write action slipped through with it.
+  for (const a of listActions()) {
+    if (a.risk === "read") continue;
+    if (typeof a.tool !== "string" || !a.tool) continue;
+    assert.ok(writeTools.has(a.tool), `${a.id}'s tool ${a.tool} must still be gated`);
+  }
+});
+
+test("1.7 the resolver still rejects a pack that lists a real write tool alongside a read one", () => {
+  // The mixed case is the one that matters: adding a read tool must not make
+  // the resolver blind to the write tool sitting next to it.
+  const mixed = {
+    ...FACET,
+    mcpServers: FACET.mcpServers.map((ref, i) =>
+      i === 0 ? { ...ref, allowTools: [...ref.allowTools, "board_read", "facet_market_pack_visibility"] } : ref,
+    ),
+  };
+  assert.equal(resolveCopilotPreset("facet", [installed("p-mixed", mixed)], quiet), null);
+});
+
+// ── 2.4 catalog × view route (unify-copilot-workbench B2) ────────────────────
+//
+// The compatibility contract: with no stored view, `blocks` is what the adapter
+// returned — same order, same content. A view then reorders/filters without the
+// catalog changing underneath.
+
+const boardRoute = routes["/api/boards/:line"];
+assert.ok(boardRoute, "board route registered");
+
+const CATALOG = [
+  { id: "overview_metrics", type: "metrics", tab: "overview", title: "概览" },
+  { id: "my_packs", type: "list", tab: "mine", title: "我的包" },
+  { id: "publish_history", type: "timeline", tab: "mine", title: "发布记录" },
+];
+
+async function withFakeAdapter(line, blocks, fn) {
+  const adapter = getBoardAdapter(line);
+  const orig = adapter.fetchBlocks;
+  adapter.fetchBlocks = async () => ({ connected: true, blocks });
+  try {
+    return await fn();
+  } finally {
+    adapter.fetchBlocks = orig;
+  }
+}
+
+test("2.4 no stored view → blocks/tabs identical to the adapter's catalog", async () => {
+  process.env.LINE_BOARDS_ENABLED = "1";
+  db.setPreference("board.view.facet", null);
+  await withFakeAdapter("facet", CATALOG, async () => {
+    const res = mockRes();
+    await boardRoute({ params: { line: "facet" }, user: { email: "o@test.example" } }, res);
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(res.body.blocks.map((b) => b.id), CATALOG.map((b) => b.id));
+    assert.deepEqual(res.body.tabs, ["overview", "mine"]);
+    assert.deepEqual(res.body.catalog.map((b) => b.id), CATALOG.map((b) => b.id));
+    assert.equal(res.body.view, null, "never configured reports null, not an empty list");
+    assert.equal("droppedBlocks" in res.body, false);
+  });
+});
+
+test("2.4 a stored view reorders and filters; tabs follow what is rendered", async () => {
+  process.env.LINE_BOARDS_ENABLED = "1";
+  db.setPreference(
+    "board.view.facet",
+    JSON.stringify([
+      { blockId: "publish_history", tab: "mine", order: 0 },
+      { blockId: "retired_block", order: 1 },
+      { blockId: "my_packs", tab: "mine", order: 2 },
+    ]),
+  );
+  await withFakeAdapter("facet", CATALOG, async () => {
+    const res = mockRes();
+    await boardRoute({ params: { line: "facet" }, user: { email: "o@test.example" } }, res);
+    assert.deepEqual(res.body.blocks.map((b) => b.id), ["publish_history", "my_packs"]);
+    // `overview` had exactly one block and the view dropped it → the tab goes
+    // with it rather than lingering as an empty strip.
+    assert.deepEqual(res.body.tabs, ["mine"]);
+    assert.deepEqual(res.body.droppedBlocks, ["retired_block"]);
+    // The catalog still lists everything — the view is a selection, not a delete.
+    assert.equal(res.body.catalog.length, CATALOG.length);
+  });
+  db.setPreference("board.view.facet", null);
+});
+
+test("2.4 an unconnected board ignores any stored view (there is nothing to arrange)", async () => {
+  process.env.LINE_BOARDS_ENABLED = "1";
+  db.setPreference("board.view.facet", JSON.stringify([{ blockId: "my_packs", order: 0 }]));
+  const adapter = getBoardAdapter("facet");
+  const orig = adapter.fetchBlocks;
+  adapter.fetchBlocks = async () => ({
+    connected: false,
+    reason: "not_connected",
+    connectPath: "/settings/connections",
+    blocks: [{ id: "connection", type: "metrics", tab: "overview", title: "连接状态", error: "未连接" }],
+  });
+  try {
+    const res = mockRes();
+    await boardRoute({ params: { line: "facet" }, user: { email: "o@test.example" } }, res);
+    // The not-connected card is the ONLY thing that may render here: a view
+    // pointing elsewhere must not hide the one block telling the user to connect.
+    assert.deepEqual(res.body.blocks.map((b) => b.id), ["connection"]);
+  } finally {
+    adapter.fetchBlocks = orig;
+    db.setPreference("board.view.facet", null);
+  }
+});
+
+// ── 2.6 chart block hydration (unify-copilot-workbench B2) ──────────────────
+
+test("2.6 a chart view entry is not 'dropped' — it has no catalog block by design", () => {
+  const view = [
+    { blockId: "chart:r1", order: 0, tab: "overview", resourceId: "r1", title: "华南销量" },
+    { blockId: "my_packs", order: 1, tab: "mine" },
+  ];
+  const { blocks, dropped } = resolveView({ userView: view, catalog: CATALOG });
+  assert.deepEqual(dropped, [], "a chart reference is legitimate, not a retired id");
+  assert.equal(blocks[0].id, "chart:r1");
+  assert.equal(blocks[0].type, "chart");
+  assert.equal(blocks[0].resourceId, "r1");
+  assert.equal(blocks[1].id, "my_packs");
+});
+
+test("2.6 a chart whose resource vanished degrades per-block, board still renders", async () => {
+  process.env.LINE_BOARDS_ENABLED = "1";
+  db.setPreference(
+    "board.view.facet",
+    JSON.stringify([
+      { blockId: "chart:missing", order: 0, tab: "overview", resourceId: "no-such-resource" },
+      { blockId: "my_packs", order: 1, tab: "mine" },
+    ]),
+  );
+  await withFakeAdapter("facet", CATALOG, async () => {
+    const res = mockRes();
+    await boardRoute({ params: { line: "facet" }, user: { email: "o@test.example" } }, res);
+    assert.equal(res.statusCode, 200);
+    const chartBlock = res.body.blocks.find((b) => b.type === "chart");
+    assert.ok(chartBlock, "the chart block is still present");
+    assert.ok(chartBlock.error, "…but carries a per-block error");
+    assert.equal(chartBlock.data, null, "never an empty chart's option");
+    // The neighbour is untouched — one bad chart does not take the board down.
+    assert.ok(res.body.blocks.some((b) => b.id === "my_packs" && !b.error));
+  });
+  db.setPreference("board.view.facet", null);
+});
+
+test("2.6 a live chart resource is hydrated to an option by the server", async () => {
+  process.env.LINE_BOARDS_ENABLED = "1";
+  const option = { xAxis: { type: "category", data: ["a", "b"] }, series: [{ type: "line", data: [1, 2] }] };
+  const inserted = db.insertResource({
+    id: "chart-live-1",
+    type: "chart",
+    title: "销量趋势",
+    source: "manual",
+    payload: JSON.stringify(option),
+    contentHash: "hash-live-1",
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    lastSeenAt: new Date().toISOString(),
+  });
+  assert.equal(inserted.inserted, true, "fixture resource inserted");
+  db.setPreference(
+    "board.view.facet",
+    JSON.stringify([{ blockId: "chart:chart-live-1", order: 0, tab: "overview", resourceId: "chart-live-1" }]),
+  );
+  await withFakeAdapter("facet", CATALOG, async () => {
+    const res = mockRes();
+    await boardRoute({ params: { line: "facet" }, user: { email: "o@test.example" } }, res);
+    const chartBlock = res.body.blocks.find((b) => b.type === "chart");
+    assert.equal(chartBlock.error, undefined);
+    assert.deepEqual(chartBlock.data, option);
+    assert.equal(chartBlock.title, "销量趋势", "falls back to the resource title");
+  });
+  db.setPreference("board.view.facet", null);
+});

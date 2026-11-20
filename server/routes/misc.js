@@ -29,6 +29,7 @@ import { doorOf, groupDoors } from "../lib/credential-doors.js";
 import { groupLinesByDoor, loadManifests } from "../lib/line-tracks.js";
 import { resolveVoiceConfig } from "./voice.js";
 import { copilotEnabled, lineBoardsEnabled } from "../../lib/board-adapters.js";
+import { parseCopilotCardsEnv, resolveCopilotCard, COPILOT_SURFACES } from "../../packages/core/src/lib/copilot-card.ts";
 import { BUSINESS_ROLES, parseStoredAssignments, resolveAssignment } from "../roles.js";
 import { registerOnboardingRoutes } from "./onboarding.js";
 import {
@@ -592,6 +593,17 @@ export function registerMiscRoutes(ctx) {
       // Copilot dock kill switch (add-line-boards-and-action-gate 8.3). Absent
       // on older servers ⇒ the web treats it as on (the dock predates it).
       copilotEnabled: copilotEnabled(),
+      // Copilot cards (unify-copilot-workbench 3.4): the resolved shell/context/
+      // tools per surface, deployment layer only — role and user overlays are
+      // applied where the identity is known (the web resolver), because this
+      // route must stay identity-agnostic for old clients. Additive: absent ⇒
+      // the web reads it as {} ⇒ builtin behaviour.
+      copilotCards: (() => {
+        const deployment = parseCopilotCardsEnv(process.env.COPILOT_CARDS);
+        const out = {};
+        for (const surface of COPILOT_SURFACES) out[surface] = resolveCopilotCard(surface, { deployment });
+        return out;
+      })(),
     });
   });
 

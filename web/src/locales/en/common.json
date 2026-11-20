@@ -3077,6 +3077,9 @@
       "title": "Yizuo is the host — it has no line board",
       "body": "A board is Yizuo's native view onto an external product line. Yizuo itself is right here — just start using it.",
       "action": "Start a conversation"
+    },
+    "view": {
+      "dropped": "{{count}} block(s) are no longer available (this line retired them); the rest still show"
     }
   },
   "copilot": {
@@ -3090,7 +3093,10 @@
     "focusRetry": "Retry",
     "unfocused": "Unfocused: this line's assistant agent is not installed",
     "pack": "Inspecting",
-    "open": "Copilot"
+    "open": "Copilot",
+    "title": "Copilot",
+    "closeLabel": "Close copilot",
+    "loading": "Loading copilot…"
   },
   "action": {
     "pending": "Proposing...",

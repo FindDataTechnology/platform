@@ -559,7 +559,13 @@ export async function executeAction(proposalId, { email = null, ctx = null, deps
       UPDATE action_proposals SET state = 'executed', result_summary = ?, updated_at = ?
       WHERE proposal_id = ?
     `).run(summary ?? `executed ${action.id}`, now, proposalId);
-    ctx?.broadcast?.({ type: "board_changed", line: row.line, resources: [row.action_id.split(".")[1] ?? row.action_id] });
+    // Which board changed (unify-copilot-workbench 2.8): `row.line` is the
+    // PROPOSAL's line, which is null for an in-cell action like board.view.set
+    // — the line it touched is in the args. Without this the page's filter
+    // (`detail.line !== line`) would treat it as another board's change and the
+    // user would have to reload to see their own edit.
+    const changedLine = args?.line ?? row.line ?? null;
+    ctx?.broadcast?.({ type: "board_changed", line: changedLine, resources: [row.action_id.split(".")[1] ?? row.action_id] });
     return { ok: true, summary: summary ?? `executed ${action.id}` };
   }
 

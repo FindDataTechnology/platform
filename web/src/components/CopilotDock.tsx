@@ -25,7 +25,7 @@
 // dock remembers the agent the main chat was on and restores it on close —
 // unless the user picked something else meanwhile, which then stands.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation } from "react-router-dom";
 import { Bot, Maximize2, Minimize2, X } from "lucide-react";
@@ -33,6 +33,7 @@ import { useChatStore } from "@platform/core";
 import type { ClientMessage } from "@platform/core";
 import { useAppConfig } from "@/hooks/useAppConfig";
 import { subscribePackInspection, type CopilotPackContext } from "@/lib/copilot-pack-context";
+import { resolveCopilotCard, type CopilotCardPatch } from "@platform/core";
 
 export interface CopilotPreset {
   line: string;
@@ -53,6 +54,11 @@ interface Props {
  *  every trigger opens the same panel on whatever line the route resolves. */
 const OPEN_EVENT = "copilot-dock:open";
 
+/** The mounted board page publishes its current view summary here (B1). The
+ *  dock is a singleton in App and the board lives in the router outlet, so a
+ *  window event is the only shared seam without a new context provider. */
+export const BOARD_VIEW_EVENT = "copilot-dock:view-summary";
+
 /** Whether an `/agents` `?tab=` value addresses the pack market — the surface
  *  whose focused assistant is the 谦面 line.
  *
@@ -64,15 +70,32 @@ const OPEN_EVENT = "copilot-dock:open";
  *  preset (caught by e2e/copilot-dock.spec.js). An absent tab is the same
  *  surface too: `agents` is the first tab, i.e. the default.
  */
-/** Maximized-state memory for the dock panel (unify-yizuo-copilot-surface 3.x).
- *  localStorage: a viewer preference has no business riding the profile API. */
-const DOCK_SIZE_KEY = "platform.copilotDock.maximized";
+// ── Dock shell config (unify-copilot-workbench 3.3) ─────────────────────────
+//
+// The panel's placement/size/defaultOpen now come from the surface's copilot
+// card (deployment → role → user, per axis). Two things survive from the old
+// 1-bit design because they are still the right answer:
+//   · the maximize toggle (a one-click jump to the large size), and
+//   · USER SIZE as a per-axis override, which now rides `user_preferences`
+//     (`copilot.card.dock`) instead of localStorage — the change's design says
+//     the user layer is stored per axis, and a size the user dragged is exactly
+//     one axis. Writing only `shell.size` is deliberate: a whole-card snapshot
+//     would freeze the deployment's future changes to every other axis.
+const USER_SIZE_KEY = "copilot.card.dock";
 
-function readDockMaximized(): boolean {
+type ShellSize = { width: number; height: number; minWidth: number; minHeight: number };
+
+/** A user size override, or null. Stored as a partial card; only `shell.size`
+ *  is read here — any other key is somebody else's axis. */
+function readUserSize(prefs: Record<string, string> | null): Partial<ShellSize> | null {
+  const raw = prefs?.[USER_SIZE_KEY];
+  if (!raw) return null;
   try {
-    return localStorage.getItem(DOCK_SIZE_KEY) === "1";
+    const parsed = JSON.parse(raw);
+    const size = parsed?.shell?.size;
+    return size && typeof size === "object" ? size : null;
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -134,15 +157,48 @@ export function CopilotDockTrigger({ className = "" }: { className?: string }) {
 export function CopilotDock({ send, navCollapsed = false }: Props) {
   const location = useLocation();
   const { t } = useTranslation();
-  const [maximized, setMaximized] = useState(readDockMaximized);
-  const { copilotEnabled, lineBoardsEnabled } = useAppConfig();
+  const { copilotEnabled, lineBoardsEnabled, copilotCards } = useAppConfig();
+  // The dock's shell: deployment card, then this user's size override (per
+  // axis). `maximized` is the builtin one-click large state, kept separate from
+  // the resolved size so neither overwrites the other.
+  const [userSize, setUserSize] = useState<Partial<ShellSize> | null>(null);
+  const [maximized, setMaximized] = useState(false);
+  const shell = useMemo(() => {
+    const deployment = copilotCards?.dock as CopilotCardPatch | undefined;
+    const card = resolveCopilotCard("dock", { deployment: deployment ? { dock: deployment } : null });
+    const size = { ...card.shell.size, ...(userSize ?? {}) };
+    return { ...card.shell, size };
+  }, [copilotCards, userSize]);
   const [open, setOpen] = useState(false);
   const [boardLine, setBoardLine] = useState<string | null>(null);
+  // A one-line summary of what the board surface is showing, so the embed can
+  // tell the model "what you see here" without a second fetch (B1). The board
+  // page publishes it; nothing publishes → undefined, and the prefix omits the
+  // line rather than inventing one.
+  const [boardViewSummary, setBoardViewSummary] = useState<string | undefined>(undefined);
   // The resolved preset for `boardLine`, keyed on the line it was fetched for
   // so a stale answer from a previous board never rides into the iframe URL.
   const [preset, setPreset] = useState<{ line: string; copilot: CopilotPreset | null } | null>(null);
   const agentBeforeOpenRef = useRef<string | null>(null);
   const injectedAgentRef = useRef<string | null>(null);
+
+  // Load this user's stored shell size once (unify-copilot-workbench 3.3). A
+  // failure is silent: the deployment card's size is a perfectly good answer,
+  // and a preference read must never block the panel.
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/preferences")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((body) => {
+        if (cancelled) return;
+        const size = readUserSize(body?.preferences ?? null);
+        if (size) setUserSize(size);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Derive the dock's line context from the route. /boards/:line is the
   // board path; the 壹座 pack market carries the facet line (add-facet-copilot
@@ -156,6 +212,20 @@ export function CopilotDock({ send, navCollapsed = false }: Props) {
     const line = lineForLocation(location.pathname, location.search);
     setBoardLine(line);
   }, [location.pathname, location.search]);
+
+  // The board surface publishes a human summary of its current view here (B1).
+  // A custom event, not a prop: the dock is a singleton mounted in App while
+  // the board renders inside the router outlet, so there is no shared parent
+  // to own the value.
+  useEffect(() => {
+    const onSummary = (e: Event) => {
+      const detail = (e as CustomEvent<{ line?: string; summary?: string }>).detail;
+      if (detail?.line && detail.line !== boardLine) return;
+      setBoardViewSummary(typeof detail?.summary === "string" && detail.summary ? detail.summary : undefined);
+    };
+    window.addEventListener(BOARD_VIEW_EVENT, onSummary);
+    return () => window.removeEventListener(BOARD_VIEW_EVENT, onSummary);
+  }, [boardLine]);
 
   // Resolve the line's focused assistant as soon as the line is known (before
   // the trigger is clicked), so opening the dock does not wait on the request.
@@ -201,13 +271,30 @@ export function CopilotDock({ send, navCollapsed = false }: Props) {
 
   // Keep the iframe's context in sync when the user navigates between boards
   // while the dock is open. Same-origin, so postMessage is safe and direct.
+  //
+  // This channel is UI-ONLY (unify-copilot-workbench B1/D2): a same-document
+  // postMessage cannot reach the model process, which runs on the server. The
+  // embed renders it into the context bar AND re-submits it as the `context`
+  // field of every prompt; anything that needs the model to know must take
+  // that route. Do not "fix" a missing model-side context here.
+  //
+  // Sent on every line change (not just on open) — a bar frozen at the frame
+  // that first opened is the bug this payload shape exists to fix.
   useEffect(() => {
-    if (!open || !boardLine) return;
+    if (!open) return;
     const frame = document.querySelector<HTMLIFrameElement>("[data-testid=copilot-frame]");
     if (frame && frame.contentWindow) {
-      frame.contentWindow.postMessage({ type: "copilot_context", board: boardLine }, window.location.origin);
+      frame.contentWindow.postMessage(
+        {
+          type: "copilot_context",
+          board: boardLine,
+          page: location.pathname,
+          viewSummary: boardViewSummary,
+        },
+        window.location.origin,
+      );
     }
-  }, [boardLine, open]);
+  }, [boardLine, open, location.pathname, boardViewSummary]);
 
   // The market tab's inspected pack (add-facet-copilot D2): subscribe while
   // the dock is open on the facet line and forward it into the embed. The
@@ -307,46 +394,63 @@ export function CopilotDock({ send, navCollapsed = false }: Props) {
 
   if (!open) return null;
 
+  // Geometry from the resolved shell (unify-copilot-workbench 3.3). The
+  // browser's own resize handle stays — a hand-written drag buys nothing — but
+  // its result now persists through the user layer instead of localStorage,
+  // and the starting size comes from the card.
+  const placementClass =
+    shell.placement === "right"
+      ? navCollapsed
+        ? "right-0 md:right-0"
+        : "right-0 md:right-0"
+      : "left-0";
+  const widthPx = maximized ? Math.max(shell.size.width, 720) : shell.size.width;
+  const heightVh = maximized ? 92 : shell.size.height ? Math.round((shell.size.height / 900) * 100) : 70;
+
   return (
     <aside
       data-testid="copilot-dock"
       data-maximized={maximized ? "on" : "off"}
-      // Right of the 240px rail so opening the dock never covers nav; the
-      // rail collapsing (md:left-0) takes it back to the corner.
-      //
-      // Resize (unify-yizuo-copilot-surface 3.x): the browser's own handle
-      // instead of a hand-written drag — same result, a tenth of the code.
-      // The max-* caps keep the panel inside the viewport on narrow screens.
-      className={`fixed bottom-0 left-0 z-40 flex flex-col overflow-hidden rounded-tr-lg border border-border bg-background shadow-2xl ${
-        maximized ? "h-[92dvh] w-[min(720px,92vw)]" : "h-[70vh] w-[min(420px,92vw)]"
-      } ${navCollapsed ? "md:left-0" : "md:left-[240px]"}`}
+      data-placement={shell.placement}
+      // Sits beside the 240px rail so opening the dock never covers nav.
+      className={`fixed bottom-0 ${placementClass} z-40 flex flex-col overflow-hidden rounded-tr-lg border border-border bg-background shadow-2xl ${
+        shell.placement === "left" && !navCollapsed ? "md:left-[240px]" : ""
+      }`}
       style={{
         resize: "both",
+        width: `min(${widthPx}px, 92vw)`,
+        height: `${heightVh}dvh`,
+        minWidth: `${shell.size.minWidth}px`,
+        minHeight: `${shell.size.minHeight}px`,
         maxWidth: "92vw",
         maxHeight: "92dvh",
-        minWidth: "320px",
-        minHeight: "240px",
+      }}
+      // A resize the user performed is an override of ONE axis; store it as
+      // exactly that, and never let it clobber the card's other axes.
+      onPointerUp={(e) => {
+        const el = e.currentTarget;
+        const size = { width: Math.round(el.offsetWidth), height: Math.round(el.offsetHeight) };
+        setUserSize(size);
+        void fetch("/api/preferences", {
+          method: "PUT",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ key: USER_SIZE_KEY, value: JSON.stringify({ shell: { size } }) }),
+        }).catch(() => {});
       }}
     >
       <div className="flex items-center justify-between border-b border-border bg-card px-3 py-2">
-        <span className="text-sm font-medium">副驾</span>
+        <span className="text-sm font-medium">{t("copilot.title", { defaultValue: "副驾" })}</span>
         <div className="flex items-center gap-1">
           <button
             type="button"
             data-testid="copilot-maximize"
             aria-label={maximized ? t("copilot.restore") : t("copilot.maximize")}
             title={maximized ? t("copilot.restore") : t("copilot.maximize")}
-            onClick={() => {
-              setMaximized((value) => {
-                const next = !value;
-                try {
-                  localStorage.setItem(DOCK_SIZE_KEY, next ? "1" : "0");
-                } catch {
-                  /* private mode: no memory, no breakage */
-                }
-                return next;
-              });
-            }}
+            // A transient gesture, not a stored preference: the persisted
+            // geometry is the user's drag (USER_SIZE_KEY). Maximize is the
+            // one-click jump, so it resets when the dock closes rather than
+            // silently overriding the size the user chose next time.
+            onClick={() => setMaximized((value) => !value)}
             className="grid h-7 w-7 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
           >
             {maximized ? (
@@ -358,7 +462,7 @@ export function CopilotDock({ send, navCollapsed = false }: Props) {
           <button
             type="button"
             data-testid="copilot-close"
-            aria-label="关闭副驾"
+            aria-label={t("copilot.closeLabel", { defaultValue: "关闭副驾" })}
             onClick={closeDock}
             className="grid h-7 w-7 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
           >
@@ -369,7 +473,7 @@ export function CopilotDock({ send, navCollapsed = false }: Props) {
       {resolved ? (
         <iframe
           data-testid="copilot-frame"
-          title="副驾"
+          title={t("copilot.title", { defaultValue: "副驾" })}
           src={src}
           className="min-h-0 flex-1 border-0"
         />
@@ -378,7 +482,7 @@ export function CopilotDock({ send, navCollapsed = false }: Props) {
           data-testid="copilot-frame-pending"
           className="grid min-h-0 flex-1 place-items-center text-xs text-muted-foreground"
         >
-          正在加载副驾…
+          {t("copilot.loading", { defaultValue: "正在加载副驾…" })}
         </div>
       )}
     </aside>

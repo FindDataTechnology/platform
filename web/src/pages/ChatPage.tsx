@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Menu } from "lucide-react";
@@ -41,7 +41,8 @@ export function ChatPage({ send, onToggleNav }: Props) {
   // page inside a same-origin iframe. It hides the sidebar/header chrome but
   // keeps the transcript, composer and action cards.
   const embedMode = searchParams.get("embed") === "copilot";
-  const boardLine = searchParams.get("board") || null;
+  // First-frame fallback only; the dock's postMessage supersedes it below.
+  const urlBoardLine = searchParams.get("board") || null;
   // Deep-link intent (copilot-dock-focused-preset + simplify-chat-and-agents-ia):
   // the dock puts the line's focused assistant on the URL (embed), and the
   // pack-install guidance lands here the same way in NORMAL navigation
@@ -67,15 +68,77 @@ export function ChatPage({ send, onToggleNav }: Props) {
   // (add-facet-copilot D2). Same-origin only; a message from any other
   // origin is dropped. Read-only context: nothing here can act on the host.
   const [packCtx, setPackCtx] = useState<{ id: string; name: string; version: number } | null>(null);
+  // Host page context from the dock (unify-copilot-workbench B1). The dock
+  // knows what the USER is looking at — its own route, its line, the inspected
+  // pack — and the embed cannot derive any of that from its own URL (which is
+  // just /chat?embed=copilot). This state is the single source for BOTH the
+  // context bar below and the `context` field on every outgoing prompt, so the
+  // two can never disagree. A `copilot_context` message REPLACES it (the dock
+  // re-sends on every open / line change), matching what the host shows.
+  const [hostCtx, setHostCtx] = useState<{
+    board?: string;
+    page?: string;
+    viewSummary?: string;
+    selection?: string;
+  } | null>(null);
   useEffect(() => {
     if (!embedMode) return;
     const onMessage = (e: MessageEvent) => {
       if (e.origin !== window.location.origin) return;
       if (e.data?.type === "copilot_pack") setPackCtx(e.data.pack ?? null);
+      if (e.data?.type === "copilot_context") {
+        const d = e.data ?? {};
+        const next = {
+          board: typeof d.board === "string" && d.board ? d.board : undefined,
+          page: typeof d.page === "string" && d.page ? d.page : undefined,
+          viewSummary: typeof d.viewSummary === "string" && d.viewSummary ? d.viewSummary : undefined,
+          selection: typeof d.selection === "string" && d.selection ? d.selection : undefined,
+        };
+        setHostCtx(next.board || next.page || next.selection ? next : null);
+      }
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
   }, [embedMode]);
+  // The board the host reports wins; the URL's `board` param is the first-frame
+  // fallback (it is what the dock put on the iframe URL before any message).
+  const boardLine = hostCtx?.board ?? urlBoardLine;
+  // What rides every prompt in embed mode. `line` is 壹座 itself — the embed
+  // only ever runs inside 壹座, so there is nothing to infer.
+  // packCtx folds into the SAME selection slot rather than adding a field: the
+  // wire contract has one "what is the user looking at" field, and two keys
+  // meaning the same thing is how the surface drifts. Cleared pack (market tab
+  // toggled off) falls back to whatever the dock reported.
+  const selection = packCtx
+    ? `功能包 ${packCtx.name} v${packCtx.version}`
+    : hostCtx?.selection;
+  const promptHostContext = embedMode
+    ? {
+        line: "壹座",
+        page: hostCtx?.page,
+        board: hostCtx?.board ?? urlBoardLine ?? undefined,
+        viewSummary: hostCtx?.viewSummary,
+        selection,
+      }
+    : null;
+  const hostContextRef = useRef(promptHostContext);
+  hostContextRef.current = promptHostContext;
+  // Every prompt leaving this page carries the current host context (B1). One
+  // wrapper instead of threading context through Composer / ChatWelcome / Chat
+  // — those components also send non-prompt messages, which pass through
+  // unchanged. A regeneration re-sends through the same path, so it keeps the
+  // context the user is still looking at.
+  const sendWithContext = useCallback(
+    (m: ClientMessage) => {
+      if (m.type === "prompt" && hostContextRef.current) {
+        const ctx = hostContextRef.current;
+        const hasAny = Object.values(ctx).some((v) => typeof v === "string" && v);
+        if (hasAny) return send({ ...m, context: ctx as never });
+      }
+      return send(m);
+    },
+    [send],
+  );
   // The attempt the switch was sent for, and the refusal count seen then: a
   // refusal is "the count moved since", never "pendingConfig went back to
   // null" (the connect burst clears that too).
@@ -370,7 +433,15 @@ export function ChatPage({ send, onToggleNav }: Props) {
           {boardLine && (
             <button
               type="button"
+              data-testid="copilot-clear-context"
               onClick={() => {
+                // Clear BOTH sources of the board context (B1): the dock's
+                // message already landed in state, so deleting the URL alone
+                // would leave the bar and the outgoing prefix unchanged —
+                // exactly the "hides the UI but keeps sending" failure the
+                // spec forbids. The preset segment is untouched.
+                setHostCtx(null);
+                setPackCtx(null);
                 const url = new URL(window.location.href);
                 url.searchParams.delete("board");
                 window.history.replaceState({}, "", url.toString());
@@ -414,13 +485,13 @@ export function ChatPage({ send, onToggleNav }: Props) {
               {recall && recall.sessionId === currentSessionId && (
                 <MemoryRecallCard key={currentSessionId} block={recall.block} />
               )}
-              <ChatWelcome onPrefill={prefillComposer} send={send} />
-              <Composer send={send} value={draft} onChange={setDraft} focusTick={focusTick} />
+              <ChatWelcome onPrefill={prefillComposer} send={sendWithContext} />
+              <Composer send={sendWithContext} value={draft} onChange={setDraft} focusTick={focusTick} />
               {tourOpen && <OnboardingTour onFinish={() => setTourOpen(false)} />}
             </>
           ) : (
             <>
-              <ChatHeader send={send} />
+              <ChatHeader send={sendWithContext} />
               {clusterTerminatedNotice && (
                 <div
                   data-testid="cluster-terminated-banner"
@@ -447,8 +518,8 @@ export function ChatPage({ send, onToggleNav }: Props) {
               {recall && recall.sessionId === currentSessionId && (
                 <MemoryRecallCard key={currentSessionId} block={recall.block} />
               )}
-              <Chat send={send} onPrefill={prefillComposer} />
-              <Composer send={send} value={draft} onChange={setDraft} focusTick={focusTick} />
+              <Chat send={sendWithContext} onPrefill={prefillComposer} />
+              <Composer send={sendWithContext} value={draft} onChange={setDraft} focusTick={focusTick} />
             </>
           )}
         </div>

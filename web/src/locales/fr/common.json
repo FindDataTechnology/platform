@@ -3234,6 +3234,9 @@
       "title": "Yizuo est l'hôte : pas de panneau de ligne",
       "body": "Un panneau est la vue native de Yizuo sur une ligne de produit externe. Yizuo lui-même est ici — commencez simplement à l'utiliser.",
       "action": "Démarrer une conversation"
+    },
+    "view": {
+      "dropped": "{{count}} bloc(s) ne sont plus disponibles (cette ligne les a retirés) ; le reste s'affiche normalement"
     }
   },
   "copilot": {
@@ -3247,7 +3250,10 @@
     "focusRetry": "Réessayer",
     "unfocused": "Non ciblé : l'agent assistant de cette ligne n'est pas installé",
     "pack": "Inspection",
-    "open": "Copilote"
+    "open": "Copilote",
+    "title": "Copilote",
+    "closeLabel": "Fermer le copilote",
+    "loading": "Chargement du copilote…"
   },
   "action": {
     "pending": "Proposition...",

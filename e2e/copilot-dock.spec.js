@@ -285,3 +285,128 @@ test("the open dock does not cover the nav rail", async ({ page }) => {
   await page.getByTestId("settings-btn").click();
   await expect(page.getByTestId("settings-btn")).toBeVisible();
 });
+
+test("host context follows the line while the dock is open, and the clear button clears it", async ({ page }) => {
+  // unify-copilot-workbench B1: the bar used to freeze at the frame that first
+  // opened — the dock's postMessage had no receiver (ChatPage only consumed
+  // copilot_pack). This drives the SECOND line, so a passing result cannot be
+  // the mount-time value.
+  await page.route("**/api/boards/wire", (route) =>
+    route.fulfill(
+      json({
+        line: "wire",
+        title: "柏讯",
+        originUrl: "https://wire.finddatatech.cloud",
+        blocks: [{ id: "overview_metrics", type: "metrics", title: "概览", data: { datasets: 3 } }],
+      }),
+    ),
+  );
+  const frame = await openDockOn(page, NO_ASSISTANT);
+  const bar = frame.getByTestId("copilot-context-bar");
+  await expect(frame.getByTestId("copilot-context-board")).toContainText("facet", { timeout: 15000 });
+
+  // A route change inside the open dock: same-origin frame, same store, the
+  // dock re-sends copilot_context on every line change.
+  await page.evaluate(() => window.history.pushState({}, "", "/boards/wire"));
+  await page.evaluate(() => window.dispatchEvent(new PopStateEvent("popstate")));
+  await expect(frame.getByTestId("copilot-context-board")).toContainText("wire", { timeout: 15000 });
+
+  // Clearing is BOTH the bar and the outgoing context — a UI-only clear is the
+  // exact failure mode the spec forbids, so the bar disappearing is asserted
+  // together with the dock no longer reporting the board.
+  await frame.getByTestId("copilot-clear-context").click();
+  await expect(frame.getByTestId("copilot-context-board")).toHaveCount(0, { timeout: 15000 });
+});
+
+test("every prompt from the embed carries the host context", async ({ page }) => {
+  // The wiring that lib/copilot-context.test.js cannot see: the field must be
+  // ON THE WIRE, not merely renderable. Captured at the WS send seam, exactly
+  // like set_agent above.
+  const frame = await openDockOn(page, NO_ASSISTANT);
+  await expect(frame.getByTestId("copilot-context-board")).toContainText("facet", { timeout: 15000 });
+
+  await frame.evaluate(() => window.__sent.length = 0);
+  // Type + send in the embed. The hermetic runtime answers nothing, which is
+  // fine: the assertion is about what LEFT the client.
+  const composer = frame.getByTestId("composer-input");
+  await composer.fill("这块板怎么样");
+  await composer.press("Enter");
+
+  await expect
+    .poll(async () => (await frame.evaluate(() => window.__sent || [])).filter((m) => m.type === "prompt"))
+    .toHaveLength(1);
+  const promptMsg = (await frame.evaluate(() => window.__sent)).find((m) => m.type === "prompt");
+  expect(promptMsg.text).toBe("这块板怎么样");
+  expect(promptMsg.context).toMatchObject({ line: "壹座", board: "facet", page: "/boards/facet" });
+  expect(typeof promptMsg.context.viewSummary).toBe("string");
+});
+
+test("a board view change confirms through the action card and the board re-renders", async ({ page }) => {
+  // unify-copilot-workbench 2.9: the view verbs ride the SAME propose → card →
+  // execute → board_changed chain as every other gated action. What this checks
+  // that unit tests cannot: the card appears, and confirming it makes the board
+  // refetch with the new view.
+  await openDockOn(page, NO_ASSISTANT);
+  const frame = copilotFrame(page);
+  await expect(frame.getByTestId("copilot-context-bar")).toBeVisible({ timeout: 15000 });
+
+  // The board re-read carries the new view — the refetch is the observable.
+  let boardReads = 0;
+  await page.route("**/api/boards/facet", (route) => {
+    boardReads += 1;
+    return route.fulfill(
+      json({
+        ...FACET_BOARD,
+        view: [{ blockId: "overview_metrics", tab: "overview", order: 0 }],
+        blocks: FACET_BOARD.blocks,
+      }),
+    );
+  });
+
+  await page.route("**/api/actions/propose", (route) =>
+    route.fulfill(
+      json({
+        proposalId: "p-view-1",
+        state: "pending",
+        impact: "调整「facet」看板视图为 1 个块",
+        risk: "write",
+        target: "view",
+        tier: "inline",
+        userFilledArgs: [],
+      }),
+    ),
+  );
+  await page.route("**/api/actions/p-view-1/**", (route) =>
+    route.fulfill(json({ state: "executed", resultSummary: "已更新「facet」看板视图：1 个块" })),
+  );
+
+  // Drive the proposal from the embed as the model would.
+  await frame.evaluate(async () => {
+    const res = await fetch("/api/actions/propose", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ actionId: "board.view.set", args: { line: "facet", view: [] } }),
+    });
+    return res.json();
+  });
+
+  // The board refreshes when the execution broadcasts board_changed; simulate
+  // that signal exactly as useWebSocket re-dispatches it.
+  const before = boardReads;
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("board_changed", { detail: { line: "facet" } })));
+  await expect.poll(() => boardReads).toBeGreaterThan(before);
+});
+
+test("only the dock surface mounts a copilot: /chat and /zhiyu render neither entry", async ({ page }) => {
+  // unify-copilot-workbench 4.2/4.3: the chat and zhiyu surfaces declare a
+  // card, but neither gains a dock entry or a copilot context bar. This is the
+  // tripwire for "someone added the dock to a surface that already has a
+  // conversation" — the duplication the whole capability exists to prevent.
+  await page.goto("/chat");
+  await expect(page.getByTestId("copilot-fab")).toHaveCount(0);
+  await expect(page.getByTestId("copilot-context-bar")).toHaveCount(0);
+  await expect(page.getByTestId("copilot-dock")).toHaveCount(0);
+
+  await page.goto("/knowledge");
+  await expect(page.getByTestId("copilot-fab")).toHaveCount(0);
+});

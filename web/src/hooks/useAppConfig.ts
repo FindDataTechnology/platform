@@ -48,9 +48,13 @@ export interface AppConfig {
   // D1): shipped modes other than `standard` stay off the「与谁对话」selector
   // unless the deployment layout opts in. Absent/older server = hidden.
   compositionModesVisible: boolean;
+  // Copilot cards (unify-copilot-workbench 3.3/3.4): the deployment-resolved
+  // three-axis config per surface. Absent on older servers ⇒ {} ⇒ the dock
+  // falls back to its builtin card, which is byte-identical to pre-change.
+  copilotCards: Partial<Record<"chat" | "dock" | "zhiyu" | "wanxing", unknown>>;
 }
 
-let config: AppConfig = { documentsEnabled: true, assistantName: null, companyName: null, brandIconUrl: null, loginFooterText: null, loginHero: null, packMarketplace: false, roles: null, resolvedLayout: null, voice: null, lineBoardsEnabled: false, copilotEnabled: true, compositionModesVisible: false };
+let config: AppConfig = { documentsEnabled: true, assistantName: null, companyName: null, brandIconUrl: null, loginFooterText: null, loginHero: null, packMarketplace: false, roles: null, resolvedLayout: null, voice: null, lineBoardsEnabled: false, copilotEnabled: true, compositionModesVisible: false, copilotCards: {} };
 const listeners = new Set<() => void>();
 
 function emit(next: AppConfig) {
@@ -108,6 +112,8 @@ export async function loadAppConfig(timeoutMs = 1500): Promise<AppConfig> {
       lineBoardsEnabled: body?.lineBoardsEnabled === true,
       copilotEnabled: body?.copilotEnabled !== false,
       compositionModesVisible: body?.compositionModesVisible === true,
+      copilotCards:
+        body?.copilotCards && typeof body.copilotCards === "object" ? body.copilotCards : {},
     });
   } catch {
     /* keep defaults */
