@@ -24,7 +24,13 @@ import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const SCRIPTS_DIR = path.dirname(fileURLToPath(import.meta.url));
+// `--root` lets a caller judge a DIFFERENT checkout than the one this script
+// lives in. Tests need it: the red proof for "forked off an old point" checks
+// out a commit from before this gate existed, so the script is not in that tree
+// at all. Defaulting to the script's own repo keeps normal use one command.
+const rootArg = process.argv.indexOf("--root");
+const ROOT = rootArg > -1 ? path.resolve(process.argv[rootArg + 1]) : path.resolve(SCRIPTS_DIR, "..");
 const args = new Set(process.argv.slice(2));
 const OFFLINE = args.has("--offline");
 const JSON_OUT = args.has("--json");

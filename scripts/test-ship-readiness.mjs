@@ -20,9 +20,25 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
+/**
+ * Run the gate AS IT EXISTS IN THIS REPO, but with `cwd` pointed at the tree
+ * under test.
+ *
+ * Not `node scripts/check-ship-readiness.mjs` from inside the fixture: the red
+ * proof for "a branch forked off an old point" deliberately checks out a commit
+ * from BEFORE the gate existed, so the script would not be there and the run
+ * would die with MODULE_NOT_FOUND instead of exercising the check. (Caught on
+ * 2026-11-20: the suite was green on the branch where it was written and red on
+ * main, because main had moved far enough that HEAD~40 predated the script.)
+ *
+ * The gate reads only git state relative to cwd, so running its code from
+ * elsewhere and judging a different tree is exactly what the tests need.
+ */
+const GATE = path.join(ROOT, "scripts", "check-ship-readiness.mjs");
+
 function runGate(cwd, extraArgs = []) {
   try {
-    const out = execFileSync("node", ["scripts/check-ship-readiness.mjs", "--offline", ...extraArgs], {
+    const out = execFileSync("node", [GATE, "--offline", "--root", cwd, ...extraArgs], {
       cwd,
       encoding: "utf8",
       stdio: "pipe",
