@@ -30,7 +30,7 @@ provenance 与物种计数）。不保留 `/api/public/summary`，不为其补�
 
 ## MODIFIED Requirements
 
-### Requirement: 客户可达面品牌为壹座·智能体素材广场
+### Requirement: 客户可达面品牌为壹座·Packs
 
 控制台客户可达面（登录页、壳、页头、标签页标题、页面描述）SHALL 以
 「壹座·智能体素材广场」/ "Yizuo Agent Materials Plaza" 作为产品品牌串，与
