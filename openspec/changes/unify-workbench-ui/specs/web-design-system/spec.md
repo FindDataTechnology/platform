@@ -18,6 +18,11 @@
 - WHEN 在 `web/src/pages/**` 检索携带 `bg-primary`/`bg-destructive`/`border border-input` 且带 `px-` 类名的原生 `<button`
 - THEN 命中数为 0（此类元素一律经 `ui/button`）
 
+#### Scenario: 源码里的欠高控件即红
+
+- WHEN 任一文件新增一处 `py-0.5` / `h-5` / `h-6` / `text-[10px]` 的硬编码控件尺寸
+- THEN `design-lint` 的 `tiny-control` 规则判红并指名文件（28px 地板进机器判据，不只靠人看）
+
 #### Scenario: 小尺寸仍在标度内
 
 - WHEN 一个表单或工具栏需要比 `sm` 更小的确定态按钮
