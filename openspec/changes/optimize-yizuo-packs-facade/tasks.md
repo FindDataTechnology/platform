@@ -9,13 +9,13 @@
 
 - [x] 2.1 `registry/static/index.html` 的 `<title>` 与 `<meta name="description">` 改为素材广场品牌串。验证：构建后抓 `GET /login` 的 HTML，`grep -c "AI Gateway & Registry"` 为 0 且标题含品牌串。（改在**出片线** `FindDataTechnology/fd-mcp-registry` 的 `fd-brand-v5` 分支；重建产物 title 已是「壹座·智能体素材广场 — Yizuo Agent Materials Plaza」。原先改在 `~/code/mcp-gateway-registry` 是错的——那是上游谱系的工作副本，不是出片源，见 ledger §17）
 - [x] 2.2 五语 i18n 里客户可达面的品牌键改为对应译名（zh 主轨 + en/es/fr/ja 副轨）。验证：`grep -rn "壹座·Packs"` 在客户可达面文案文件中命中 0（历史文档除外）。（该树只有 zh 副轨 `shell.zh.json`（原译「AI 网关与注册处」）与 en 源串；二者已改。源码全树 `AI Gateway & Registry` 命中 0。另改 `effective_ui_title` 的两档默认值、前端两处兜底、SPA 外壳，共 8 处源码 + 6 条测试断言）
-- [ ] 2.3 走 registry 自己的出片线滚镜像，现网复核。验证：`curl -s https://mcp.finddatatech.cloud/login | grep -o "<title>[^<]*</title>"` 显示素材广场品牌串；`curl -sI https://mcp.finddatatech.cloud/` 仍是 302 到 `agent.finddatatech.cloud/?species=mcp`**且**该 302 在本变更前后行为逐字节一致。
-  **阻塞（2026-11-20）**：出片前必须先决定 `fix/backend-auth-both-halves`（8 笔功能修复，生产在跑）是否合进 `main`。不合就直接从 main 出片 = 回退那 8 笔。技术上是快进（behind=0），但是谱系治理决策，见 ledger §17。品牌改动已推 `fd-brand-v5` 分支待命。
+- [x] 2.3 走 registry 自己的出片线滚镜像，现网复核。验证：`curl -s https://mcp.finddatatech.cloud/login | grep -o "<title>[^<]*</title>"` 显示素材广场品牌串；`curl -sI https://mcp.finddatatech.cloud/` 仍是 302 到 `agent.finddatatech.cloud/?species=mcp`**且**该 302 在本变更前后行为逐字节一致。
+  **2026-11-20 已上线**：先合流（main ab9b55e→1a78ace，那 8 笔功能修复本就在生产跑），再叠品牌改动 → `5a668e2`，镜像 `mcp-registry:sha-5a668e2` 滚上生产。验收：`/login` 标题 = 壹座·智能体素材广场 — Yizuo Agent Materials Plaza，上游串命中 0；`/api/version` 的 ui_title 亦是新品牌（这个值来自 out-of-band Secret `mcp-registry-env` 的 `UI_TITLE`，已 patch，见 ledger §17.6）。
 
 ## 3. 门面行为回归（防改标题时碰坏分流）
 
-- [ ] 3.1 三个态各验一次：匿名根 `302`；带 `mcp_gateway_session` cookie 的根 `200` 控制台；协议端点 `/<server>/mcp` 的鉴权结论与改前一致。验证：三条 `curl` 的状态码逐一记录，与前一日基线相同。
-- [ ] 3.2 确认 WAF 的 `sl-session` cookie 不参与判定：带 `sl-session` 但不带 registry 会话仍 302。验证：`curl -H 'Cookie: sl-session=x' -o /dev/null -w '%{http_code}'` = 302。
+- [x] 3.1 三个态各验一次：匿名根 `302`；带 `mcp_gateway_session` cookie 的根 `200` 控制台；协议端点 `/<server>/mcp` 的鉴权结论与改前一致。验证：三条 `curl` 的状态码逐一记录，与前一日基线相同。（实测与基线逐字一致：匿名根 302→agent/?species=mcp、带 mcp_gateway_session 200、/law-bench/mcp 401、health 200）
+- [x] 3.2 确认 WAF 的 `sl-session` cookie 不参与判定：带 `sl-session` 但不带 registry 会话仍 302。验证：`curl -H 'Cookie: sl-session=x' -o /dev/null -w '%{http_code}'` = 302。（实测 302）
 
 ## Workflow follow-up
 
