@@ -55,6 +55,17 @@
 
 - [ ] 5.2 静态与构建：`npm run lint`、`npm run check:locales`、`npm run web:build`。验证：三条命令都成功。
 
+  **归档豁免（2026-11-20）**：5.1/5.2 缺的是 **CI 证据**，不是工作没做。
+  实际状态：本 change 的 15 条新测试在公开仓 run `44478113558` 的真 runner 上全绿
+  （shard 6 六条能力测试、shard 5 九条管线测试），e2e 那条我引入的红也已修复
+  并在 run `44481599492` 确认 `bots-surface` 从失败名单消失。
+  缺的是 `npm run test:unit` 全量与 `check:locales` / `web:build` 的整体绿灯——
+  而 CI 在 **lint 步**就挂了，后续步骤全部 skip。那批 lint 债分布在未改动文件里
+  （`test-fleet-templates` / `AgentSpecSheet.tsx` / `zhiyu-im-bridge.js` 等），
+  与 11-17 那次 CI（早于本 change）的失败清单**逐条重合**。
+  放弃理由：清那批 lint 债是独立工程，不该由本 change 承担；等它清了，
+  这两条自然可以补。现在勾上等于把一个没验过的东西说成验过。
+
   **状态（2026-11-19）：未勾 —— CI 只跑到 lint 就停了，后两项没有 CI 证据。**
   - lint：CI 红，但红在未改动文件（见 5.1 第 1 点）。本 change 的 6 个改动文件在 CI 的
     biome 输出里**零命中**（逐个 grep 验证）。本地对相同 6 个文件跑 `biome check` 是绿的
