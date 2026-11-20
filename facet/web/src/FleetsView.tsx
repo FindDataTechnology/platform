@@ -50,7 +50,6 @@ export function FleetsView({ initialFleetId = null }: { initialFleetId?: string 
   const [detail, setDetail] = useState<FleetDetailPayload | null>(null);
   const [consoleView, setConsoleView] = useState<ConsoleViewModel | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
-  const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
 
   const loadList = useCallback(async () => {
@@ -92,7 +91,6 @@ export function FleetsView({ initialFleetId = null }: { initialFleetId?: string 
       }
       const d = (await detailRes.json()) as FleetDetailPayload;
       setDetail(d);
-      setName(d.fleet.name);
       if (consoleRes.ok) setConsoleView((await consoleRes.json()) as ConsoleViewModel);
     } catch {
       setDetailError("unavailable");
