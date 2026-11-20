@@ -50,6 +50,20 @@ jobs:
     timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The readiness gate below needs history: it resolves HEAD against the
+          # upstream line and can look tens of commits back. A shallow clone
+          # would make every one of those checks answer "unknown".
+          fetch-depth: 0
+
+      # 出片前事实核对 (scripts/check-ship-readiness.mjs). Runs OFFLINE: the
+      # three local checks — is HEAD on the release line, does HEAD only import
+      # files that are IN HEAD, are the entry gates present — are exactly the
+      # three ways a green-looking tree ships a broken image. The two network
+      # checks (mirror base, production routes) are skipped here on purpose:
+      # this job judges the tree it is about to build, not the world.
+      - name: Ship readiness (offline)
+        run: node scripts/check-ship-readiness.mjs --offline
 
       - uses: docker/setup-buildx-action@v3
 
