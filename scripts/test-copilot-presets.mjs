@@ -125,7 +125,18 @@ test("1.6 line → servers and the write-tool set are derived from the registry 
   assert.deepEqual([...byLine.get("wire")].sort(), [...wireServers].sort());
   const write = gatedWriteTools();
   for (const t of WIRE_WRITE_TOOLS) assert.ok(write.has(t), `wire write tool ${t} gated`);
-  for (const a of listActions()) if (a.tool) assert.ok(write.has(a.tool), `registry tool ${a.tool} gated`);
+  // Only WRITE-tier actions belong in the gated set (unify-copilot-workbench
+  // 1.6): `read` actions are the copilot's admissible tools, so asserting they
+  // are gated would re-introduce the very bug that made board_read unusable.
+  for (const a of listActions()) {
+    if (!a.tool) continue;
+    if (a.risk === "read") assert.ok(!write.has(a.tool), `read tool ${a.tool} must NOT be gated`);
+    else assert.ok(write.has(a.tool), `registry tool ${a.tool} gated`);
+  }
+  assert.ok(
+    listActions().some((a) => a.risk === "read"),
+    "the registry must carry at least one read action, or the copilot has no evidence tool",
+  );
   // No official assistant's read face collides with the blocklist (the publish
   // lint's invariant, re-asserted here because the resolver depends on it).
   for (const m of [FACET, WANXING, WIRE]) {
