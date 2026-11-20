@@ -8827,3 +8827,22 @@ gh api "repos/FindDataTechnology/fd-mcp-registry/compare/main...fix/backend-auth
 #   → 8（不是 0 就说明主干落后生产）
 kubectl --context cheap -n mcp-registry get deploy registry -o jsonpath='{.spec.template.spec.containers[0].image}'
 ```
+
+### 17.6 品牌源第五处：out-of-band Secret 里的 `UI_TITLE`（2026-11-20 上线时发现）
+
+镜像滚上去后 `/login` 的标题已是新品牌，但 `/api/version` 的 `ui_title` 仍是
+**「壹座·Packs」**——因为 `registry/core/config.py:effective_ui_title` 的第一分支是
+「env 有值就用 env」，而这个部署的 Secret `mcp-registry-env` 里钉着：
+
+```
+UI_TITLE = 壹座·Packs
+```
+
+**这个 Secret 是 out-of-band 创建的（`registry.yaml` 的 envFrom 引用了它，但内容不在 GitOps 里）**，
+所以改代码默认值、改 spec、改前端都碰不到它。它是「客户面品牌串」这条链上的第五个源，
+也是最容易漏的一个——前四个（config 默认值、前端两处兜底、zh 字典、SPA 外壳）都在仓里。
+
+处置：`kubectl patch secret` 只改 `UI_TITLE` 一个键（306 个键的数量前后一致），
+再 `rollout restart`。**注意**：这个 Secret 不在 GitOps，所以它是「下一次重建集群会丢」
+的状态；要长期可靠，应把 `UI_TITLE` 迁进 `registry.yaml` 的 env 段（有出处、可审）。
+本次未迁，只做了值修正——迁是独立的一件事。
