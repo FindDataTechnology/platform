@@ -19,8 +19,6 @@
 // Exit codes: 0 identical · 1 differences (printed) · 2 could not run
 // (missing config / bot / binding). 2 is "judged nothing", never "passed".
 
-import path from "node:path";
-import fs from "node:fs";
 
 const botId = process.argv[2];
 const asJson = process.argv.includes("--json");

@@ -15,7 +15,6 @@ const quiet = () => {
   return { lines, log: { log: push, warn: push, error: push } };
 };
 
-const okFetch = async () => new Response("{}", { status: 200 });
 const failFetch = async () => {
   throw new Error("ECONNREFUSED");
 };
