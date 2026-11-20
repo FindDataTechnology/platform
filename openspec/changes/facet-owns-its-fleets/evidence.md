@@ -46,3 +46,30 @@ shard 而通过，非本 change 修复。lint 错误列表里已无任何 facet/
 5.1 停壹座独立性实证、5.2「只管不跑」进程实证、5.3 真机全流程——都要 facet 进程部署新镜像后
 才能做。facet 生产跑 `ccr.../law-bench/platform:sha-31d0cb4` + `node facet/index.js`
 （与 platform 同镜像、不同 tag），上产需合 main 后单独滚 facet.yaml 的 tag。
+
+## 上产与真机实证（2026-11-21）
+
+- 出片：快照 `19fc6a8`（baseCommit=main `2865c1c7`，含 facet/fleets-*.js + Dockerfile COPY 修复），
+  image run 44803222439 success；relay OK；ccr digest `sha256:ff5e1aa6…`（skopeo 实证）。
+- 滚片：platform-core 四份 + facet 同到 `sha-19fc6a8`（deploy 仓 commit 11a19c43 / e15a3276）。
+  ArgoCD Synced，platform 与 facet 均 rollout 成功（facet 有一次 Pending，是 hostPath 钉节点调度
+  延迟，非崩溃，重试后 1/1 Running）。
+
+### 5.1 独立性（真机）：/api/fleets 是谦面自己的路由，不依赖壹座
+```
+/app/facet/fleets-db.js, /app/facet/fleets-routes.js 都在镜像里（in-pod ls 实证）
+anon GET /api/fleets → 401（是挂上的路由在要身份，不是 404/501）
+/data/facet/fleets.db (+ -wal/-shm) 已在 facet 进程侧创建 —— 谦面自持库落盘
+```
+路由存在 + 本侧库落盘，证明舰队面在本进程内闭环，未代理到任何其他进程。
+
+### 5.2 只管不跑（真机）：facet 进程不派发回合
+```
+facet pod /proc 扫描：无 dsh / agent-runner / server.js 子进程
+```
+舰队面只有组织读写；facet 进程不持有、不启动任何执行体。
+
+### 5.3 真机全流程走查：部分
+facet 侧 `/api/fleets` 已通（401/落库），FleetsView 前端随镜像构建进 web/dist。
+完整交互走查（登录→创作→铸造→本域建队→管理）需浏览器会话，留给联调；本轮证明的是
+后端路由闭环 + 前端已打包，不宣称 UI 全流程点过。

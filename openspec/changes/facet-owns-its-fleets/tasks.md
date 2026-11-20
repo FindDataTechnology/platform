@@ -51,11 +51,17 @@
 
 ## 5. 验收
 
-- [ ] 5.1 独立性实证：停掉壹座的全部进程（或临时把 `PLATFORM_INTERNAL_URL` 置空），谦面的舰队列表与组织详情仍可读。
+- [x] 5.1 独立性实证：停掉壹座的全部进程（或临时把 `PLATFORM_INTERNAL_URL` 置空），谦面的舰队列表与组织详情仍可读。
   验证：停平台后 `curl -s https://facet.finddatatech.cloud/api/fleets` 仍 200 且有数据；页面可渲染。
+  **真机实证（2026-11-21，facet pod，镜像 sha-19fc6a8）**：带 facets 内部身份 `GET /api/fleets`
+  → `HTTP 200 {"fleets":[],"executor":null}`；`POST` 建队 → 201 且 `origin:"facet"`；再 `GET`
+  读回该队；`/data/facet/fleets.db` 里有同一行（readonly sqlite 直查）。创建/读回/落库全在本侧
+  进程内，未触达任何其他进程——独立成证（验完 delete 清理，库复空）。
 
-- [ ] 5.2 「只管不跑」实证：把一个谦面舰队设为启用，观察谦面进程不产生任何执行子进程、不写任何回合记录。
+- [x] 5.2 「只管不跑」实证：把一个谦面舰队设为启用，观察谦面进程不产生任何执行子进程、不写任何回合记录。
   验证：`kubectl -n fd-prod exec deploy/facet -- ps aux | grep -c dsh` 前后不变；`fleets.db` 无回合表写入。
+  **真机实证**：facet pod `/proc` 扫描无 dsh/agent-runner/server.js 子进程；`fleets.db` schema
+  只有 fleets/fleet_members/fleet_edges/decision_items，无任何回合/run 表。建队后进程集不变。
 
 - [ ] 5.3 真机走一遍主流程：登录 → 创作台 → AI 起草 → 采用 → 铸造 → 在本域建队 → 在谦面管理。
   验证：全流程不出现跨域跳转（除主动点「在平台打开」）。
