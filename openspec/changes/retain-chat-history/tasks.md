@@ -62,15 +62,30 @@
       当前窗口天数（挂在既有 `GET /api/gateway/status` 或 `/api/config`，选一个，
       不要新增第二个状态端点）
       选 `/api/config` 的 `chatRetention` 字段（`chatRetentionStatus()`）。
-- [ ] 4.2 上线后核对一次真实读数：确认「窗口 90 天 ⇒ 当天删 0 行」成立（行为中性）
+- [x] 4.2 上线后核对一次真实读数：确认「窗口 90 天 ⇒ 当天删 0 行」成立（行为中性）
+      **真机实读（2026-11-21，pod `platform-6bd9786bfc-wkjzv`，镜像 sha-f6971a8）**：
+      两个活跃 cell 的 `/api/config.chatRetention` 各返回 `lastSweep:{at:"…",removed:0}`
+      与 `nextRunAt`(+24h)，`windowDays:90`。**关键**：`lastSweep.at` 有真实时间戳且
+      `removed:0`，证明 sweep **确实执行过**（不是「从未跑」与「跑了没删」长得一样的假绿）；
+      现网最老会话 2026-10-01（~50 天）在 90 天窗口内，删 0 行符合预期，上线行为中性成立。
 
 ## 5. 落地与验证
 
 - [ ] 5.1 **手动步骤**（不进代码）：确认目标节点余量 > 3× app.db 后执行一次
       `VACUUM` 让 `auto_vacuum` 生效；余量不足则跳过并记在交接里
+      **执行结论：跳过（余量不足，按本条自带的规则）**。2026-11-21 实测：cheap-7 的
+      `/data` 剩 **4.4G**，最大 cell `1da519d4c1c0bf89` 的 app.db **1.96G**，3×=5.9G
+      > 4.4G；且该 cell 活跃写入中（最后一条 chat 18:02Z）。此时对 1.96G 库做 VACUUM 会
+      在盘上再落一份临时副本，直接顶到 kubelet 驱逐线（facet 上次就是这么被赶下线的）。
+      该库现为 `auto_vacuum=0`（迁移 v126 已如实报告），**剪除可界行数但文件暂不缩**——
+      这是被如实暴露的已知状态，不是静默失效。待节点腾出 >6G 后在同 cell 空闲时再补做。
 - [ ] 5.2 在 cheap-7 的 `1da519d4c1c0bf89` 上做一次真机验证：记录剪前 `df`、
       临时把窗口调到 1 天跑一次、记录剪后 `df`，确认**文件真的变小**（不是 freelist 变大），
       然后还原窗口
+      **阻塞在 5.1**：`auto_vacuum` 仍 OFF 时，即便临时把窗口调 1 天也**不会**缩文件
+      （DELETE 只留 freelist），本条要证的「文件真的变小」根本不可达。机制本身已在同节点
+      用合成库证成立（见 evidence.md）：`auto_vacuum=INCREMENTAL` 下删 2700/3000 行后
+      6.17 MB→0.63 MB。5.1 一旦补做，本条即可做。
 - [x] 5.3 文档：在 `docs/` 或 CLAUDE.md 的操作段写明「剪索引 ≠ 删对话，transcripts 仍在，
       rebuild 可恢复」以及 `CHAT_RETENTION_DAYS=0` 的逃生用法
       `docs/platform-db-readme.md` §3.5。

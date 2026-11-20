@@ -45,3 +45,35 @@ shard 而通过了（shard 编号因新增 2 个测试文件而重排，属正�
 
 1.3 干跑、4.2 「90 天当天删 0 行」读数、5.1 一次性 VACUUM、5.2 窗口调 1 天切真数据的
 文件缩小验证——都要求进生产 cell 的 app.db，按用户裁决留到上产阶段单独执行。
+
+## 上产与真机实证（2026-11-21）
+
+- 出片：快照 `f6971a8`（baseCommit = 合并提交 `95d6b73d`，含 `server/chat-retention.js`），
+  公开仓 `FindDataTechnology/platform` image run 44783464796 success；relay 回灌
+  `law-bench/platform:sha-f6971a8 OK`；ccr digest `sha256:5dbcfdd1…`（skopeo 实证）。
+- 滚片：`fd-infra-deploy` 四份同片（platform / platform-demo / agent-runner-c /
+  agent-runner-serving）→ `sha-f6971a8`，闸报「4 份同片」。ArgoCD Synced，rollout ok。
+- **in-pod 实证**（pod `platform-6bd9786bfc-wkjzv`，新 rs）：`/app/server/chat-retention.js`
+  在位（6197 B）；`/app/db.js` 含 `auto_vacuum = INCREMENTAL` + v126；misc 路由含
+  `chatRetention`。
+- **迁移 v126 在两个 cell 都跑了**，且都如实打印
+  `auto_vacuum is OFF on this file — … until one VACUUM runs`（生产库确为 OFF，
+  代码没假装切换成功——任务 2.2 的验收就是这个诚实报告）。
+- **sweep 真跑、删 0 行**（任务 4.2）：两 cell `/api/config.chatRetention` 各返回
+  `lastSweep:{at,removed:0}` + `nextRunAt(+24h)` + `windowDays:90`。`at` 是真实时间戳，
+  证明 sweep 已执行（排除了「从未跑」的假绿）；最老会话 2026-10-01 在窗口内，删 0 行。
+
+## 剪除→缩文件的机制证（同节点合成库，非破坏性）
+
+生产 1.96G 库因节点余量不足不做 VACUUM（见 tasks 5.1），但「INCREMENTAL 真能缩文件」
+这一条在 cheap-7 上用一个合成库实测成立：
+
+```
+auto_vacuum=INCREMENTAL, journal WAL, 3000 行 × ~1.8KB
+删 2700/3000 行（大量整页变空） → incremental_vacuum + checkpoint：
+  before 6,172,672 B → after 626,688 B（page_count 1507→153）shrank=true
+```
+
+对照：同一库删一半（1500/3000）时文件**不缩**——因为每页仍留行、无整页空闲，
+freelist=0 是正确的数据行为，不是缺陷。这说明剪除后能否缩取决于是否腾出整页，
+而 `data/data/app.db` 里 assistant 行 `blocks` 单条达 0.5 MiB，跨窗口剪除会腾出整页。
