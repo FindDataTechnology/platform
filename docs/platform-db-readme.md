@@ -61,7 +61,7 @@ platform 自己那份就只剩账目与配置类表在慢慢变。
 - **读数**：`GET /api/config` 的 `chatRetention` 给出窗口、索引里会话/消息数、
   上次剪了多少、下次何时跑。
 
-采集时刻 2026-11-19：cheap-7 最大的 cell `data/data/app.db` **1.7 GiB**，其中
+采集时刻 2026-11-19：生产最重的那个 cell `data/data/app.db` **1.7 GiB**，其中
 `chat_messages` **1.31 GiB / 61,089 行**（assistant 行的 `blocks` 占 1.30 GiB，单条最大
 0.5 MiB）；同 cell `dsh/sessions` 951 MiB / 7,149 个 `.jsonl.zstd`。**索引比它索引的
 原始数据还大**——这就是本策略要修的东西。

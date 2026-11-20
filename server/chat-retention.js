@@ -1,7 +1,7 @@
 // server/chat-retention.js — keep the SQLite session index bounded.
 //
 // 2026-11-19 实测: `chat_messages` 是全代码库唯一没有保留策略的增长表
-// (pack_usage_events 180 天、trace_events 7 天都有)。cheap-7 最大的 cell 上
+// (pack_usage_events 180 天、trace_events 7 天都有)。生产最重的那个 cell 上
 // app.db 1.7 GiB，其中 chat_messages 1.31 GiB / 61,089 行 — 比它索引的
 // 951 MiB transcripts 还大，因为 `blocks` 存的是未压缩 JSON。
 //
