@@ -112,3 +112,11 @@ so the next adapter only has to land in one list」——**实现是魔数，注
   starter-teams-sequence / team-roster-isomorphic` 缩到只剩后五项（11-17 run
   `44125875578` 时 `ciyuan-account` / `connections` / `llm-model-sync` /
   `starter-teams-sequence` 就已在列）——**bots-surface 已消失**。
+
+## 归档说明
+
+归档 commit `f731ba4e9` 里除了本 change，还混进了工作区中其他未提交的 change 目录
+（`git add -A openspec/` 的后果，233 个文件）。**内容没有丢**——那些改动本来就在
+工作树里未被提交，这次只是跟着一起进了历史。
+
+留此说明以免后来人按 commit 大小误判范围：那个 commit 的标题只说 mattermost。
