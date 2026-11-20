@@ -3926,7 +3926,7 @@ export function addBot({ id, type, name, credentials, secret, enabled = true, ow
   return getBot(id);
 }
 
-export function updateBot(id, { name, credentials, enabled, effort, contextBudget, zhiRoomId, zhiAccountId, zhiOutboundBotId, persona, allowTools, allowedSenders, transport, fdBotBindingId }) {
+export function updateBot(id, { name, credentials, enabled, effort, contextBudget, zhiRoomId, zhiAccountId, zhiOutboundBotId, persona, allowTools, allowedSenders }) {
   if (!dbReady) return null;
   const updates = [];
   const params = { id };

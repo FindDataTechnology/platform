@@ -194,7 +194,7 @@ export function registerZhiyuImBridgeRoutes(ctx) {
       // does not own; a leg with mode "none" would bind a room to a bot that
       // cannot deliver — the exact silent failure this change exists for.
       let outboundBotId = bot.zhiOutboundBotId ?? null;
-      if (req.body && Object.prototype.hasOwnProperty.call(req.body, "outboundBotId")) {
+      if (req.body && Object.hasOwn(req.body, "outboundBotId")) {
         const requested = String(req.body.outboundBotId ?? "").trim();
         if (!requested) {
           outboundBotId = null; // explicit clear: back to "same leg as inbound"
