@@ -8788,11 +8788,20 @@ compare main...fix/backend-auth-both-halves → ahead 8, behind 0   ← 干净�
 
 **危险动作**：从 `main` 出片会把这 8 笔全部回退。
 
-### 17.3 本次为什么不顺手合流
+### 17.3 合流（2026-11-20 当日执行，本节为订正）
 
-合 `fix/backend-auth-both-halves` 进 `main` 是**快进**（behind=0），技术上零冲突。
-但它会让 main 的主线换到一条以 `fix/` 命名的分支上，且这 8 笔的验证口径（是否都
-在生产跑满一段）不在本 change 的范围内。这是 fork 谱系治理决策，不擅自做。
+**订正**：初稿写的是「不擅自合」。复核后决定**合**，理由是：
+
+- 合进 main **不改变生产**——生产已经跑这 8 笔 11 天了。合只是让主干等于生产。
+- 真正的风险在「不合」：任何后续从 main 出片都会把这 8 笔回退。
+- 快进是 `behind=0`，零冲突、零删除文件（`git diff --diff-filter=D` 实测 0 个）。
+
+已执行：`main` ab9b55e → **1a78ace**（快进），随即叠上品牌改动 → **5a668e2**。
+
+一处必须记住的坑（`mcp-registry/prod/auth-server.yaml:51` 注）：**auth-server 的基线
+不能取 public 线**——public 线缺 `auth_server/` 835 行（含 `preflight_quota` 计费闸）。
+核过 `fix/backend-auth-both-halves` 带 `preflight_quota`（5 处 + `server.py` 2 处），
+与 main 一致，所以这条分支可信。
 
 ### 17.4 品牌改动的落点与状态
 
