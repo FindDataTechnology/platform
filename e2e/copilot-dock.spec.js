@@ -302,7 +302,6 @@ test("host context follows the line while the dock is open, and the clear button
     ),
   );
   const frame = await openDockOn(page, NO_ASSISTANT);
-  const bar = frame.getByTestId("copilot-context-bar");
   await expect(frame.getByTestId("copilot-context-board")).toContainText("facet", { timeout: 15000 });
 
   // A route change inside the open dock: same-origin frame, same store, the

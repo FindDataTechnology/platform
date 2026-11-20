@@ -29,7 +29,7 @@ await db.initDb();
 const { resolveCopilotPreset, lineServersFromRegistry, gatedWriteTools, copilotPresetForLine } = await import("../lib/copilot-presets.js");
 const { listActions } = await import("../lib/action-registry.js");
 const { WIRE_TOOL_RISK, WIRE_WRITE_TOOLS } = await import("../lib/wire-tool-risk.js");
-const { getBoardAdapter } = await import("../lib/board-adapters.js");
+const { getBoardAdapter, resolveView } = await import("../lib/board-adapters.js");
 const { registerBoardRoutes } = await import("../server/routes/boards.js");
 
 const OFFICIAL = path.join(process.cwd(), "docs", "official-packs");
