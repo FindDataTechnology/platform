@@ -164,7 +164,7 @@ function PillarMemorySection({
       <section data-testid={testId}>
         <h4 className="mb-2 font-medium">{t("packs.specSheet.memoryTitle")}</h4>
         <ul className="space-y-1 text-xs text-destructive" data-testid={`${testId}-invalid`}>
-          {(memory.errors ?? []).map((e, i) => <li key={i}>{e}</li>)}
+          {(memory.errors ?? []).map((e) => <li key={e}>{e}</li>)}
         </ul>
       </section>
     );
@@ -265,8 +265,8 @@ function RosterSection({ team, testId }: { team: SpecTeam; testId: string }) {
       <section data-testid={testId}>
         <h4 className="mb-2 font-medium">{t("packs.specSheet.roster")}</h4>
         <ul className="space-y-1 text-xs text-destructive" data-testid={`${testId}-invalid`}>
-          {(team.errors ?? []).map((e, i) => (
-            <li key={i}>{e}</li>
+          {(team.errors ?? []).map((e) => (
+            <li key={e}>{e}</li>
           ))}
         </ul>
       </section>
