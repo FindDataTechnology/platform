@@ -1,0 +1,2 @@
+schema: spec-driven
+skip_specs: true  # 纯文档/调研型 change，不改能力面（2026-11-20 治理轮补）

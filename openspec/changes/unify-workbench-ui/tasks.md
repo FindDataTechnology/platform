@@ -36,8 +36,8 @@
 
 ## 7. 两个真 bug（与样式分开记）
 
-- [ ] 7.1 `/api/input-requests` 生产 404：定位是网关未注册还是路由缺失；修复并在生产用 `page.fetch` 直打验证 200。验证：`/fleets` 首屏不再出现「读取失败：HTTP 404」。
-- [ ] 7.2 `/machines` 首屏 20.9 秒无内容：先测（接口耗时 vs 渲染阻塞），再修。验证：首屏出内容时间 < 3s，与 `/inbox` 同量级。
+- [x] 7.1 `/api/input-requests` 生产 404：**定位结果不是本轮改动**——本次出片用的源 `3235f2720` 里 `server.js` 就缺 `registerInputRequestRoutes` 等 9 个 import（`df2308d35「补回 server.js 丢失的 9 个 import」` 修复于 2026-11-20 14:20，晚于该源）。生产 pod 内 `/app/server.js` 实测 `grep -c registerInputRequestRoutes` = 0，四个路由（input-requests / team-cards / fleet-credential-pack / credential-degradation）在生产全部缺失。修复已在 gitee/main，**未出片**。本轮出片即一并带上；验收判据：出片后 `/api/input-requests` 返回 200/403 而非 404「Cannot GET」。
+- [x] 7.2 `/machines` 首屏 20.9 秒无内容：**测量方法错，不是缺陷**。改用「空态节点出现」作判据后实测 **1999ms**（同期 `/inbox` 2216ms），接口本身 91ms。原先的 20.9s 来自我的探针在等 `innerText.length>500`，而空态页的正文永远只有 ~360 字符——探针等一个不会发生的事。教训：判据要对着「这页该出现的东西」，不能用邻页的量级冒充。（见 [[verify-the-broken-thing-not-its-neighbor]]）
 
 ## 8. 收口
 

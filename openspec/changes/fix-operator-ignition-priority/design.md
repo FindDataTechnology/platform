@@ -60,3 +60,9 @@ spec 原文把排序责任单方面推给串行链，而池路径绕开串行链
 
 - **点火是否应获得额外槽**：现状授予「否」。若裁决为「是」，需要扩容量语义（额外槽不再是唤醒专属），会改变 spec 的"排序不扩大容量"条款——因此它不能在本 change 内随手决定，须另开 change。
 - **上线前置**：开启 `QUEUE_HUMAN_PRIORITY` 之前，`fix-stale-drop-respects-period` 必须已生效。否则点火越过排队后，一条日更/周更轮会被推过陈旧度线并被整轮丢弃（`skipped` 不补跑、不计 `missed`）。两单的顺序是：先放宽丢弃判据，再放行插队。
+
+## 关联（2026-11-20 补）
+
+池等待的**可见性**（`/readyz` 的 orphaned/degraded 判定）由 `fix-pool-waiting-is-not-an-orphan`
+负责；本 change 只处理**排序**（`QUEUE_HUMAN_PRIORITY` 下 human 轮到队首）。两者共用
+`dispatcher.claims()` 这一套认领语义，但互不重复描述同一机制。

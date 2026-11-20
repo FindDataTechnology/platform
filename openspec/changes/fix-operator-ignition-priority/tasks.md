@@ -1,5 +1,18 @@
 ## 1. Spec 对齐
 
+> **2026-11-20 状态盘点（治理轮）**
+>
+> **排序部分已上产**：`QUEUE_HUMAN_PRIORITY` 在 `server/worker-slots.js:702` 生效，三张用例
+> （outranks / keep FIFO / does not widen extra slot）在 `scripts/test-worker-pool.mjs:928/962/991`，
+> 且 `e95542457`（池回收）与 `b5486a277`（human 优先）都已进部署源 `8ecba863d`（镜像 `sha-9364018`）。
+> 第 2/3/4 组与第 1 组（spec 对齐，归档时应用 MODIFIED Requirement 即自证）可按此追认。
+>
+> **本 change 仍不归档的唯一原因：第 1b 组（老化豁免要有前提）未实现。**
+> 仓库里没有"等待超限 = max(老化上限×3, 回合预算, 60 分钟)"的判据，也没有
+> 超限后 human 轮 `skipped` / `/readyz` 停滞标识的代码（`task-engine.js` 只有
+> `queueMaxAgeMs` 与 `stalled` 两个既有概念，没有 1b.1 那三条输入取 max 的实现）。
+> 1b 是 2026-11-09 实测「57 分钟不丢也不跑」补进来的，是真缺口不是记账。
+
 - [ ] 1.1 应用 `specs/worker-pool/spec.md` 的 MODIFIED Requirement，覆盖 `openspec/specs/worker-pool/spec.md` 中「人的唤醒在人满时仍有通道」那条——验证：`openspec validate fix-operator-ignition-priority --strict` 通过，且归档后 `grep -c "由主槽串行链按"` 在正式 spec 里为 0
 - [ ] 1.2 确认正式 spec 里不再出现「由串行链自行保证排队优先级」的表述，且新增的「排序不扩大容量」「两个标记不可互替」两条在正文可检索——验证：`grep -n "SHALL NOT 互相替代\|SHALL NOT 扩大" openspec/specs/worker-pool/spec.md` 两条都有命中
 
