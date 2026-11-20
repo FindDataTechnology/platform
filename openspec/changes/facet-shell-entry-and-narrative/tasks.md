@@ -45,10 +45,10 @@
   验证：`npm --prefix facet/web run build` 通过；用 ego-browser 分别以匿名与已登录会话打开 `#/` 截图，匿名无 studio 入口、已登录有。
 
 - [x] 4.2 登录落地实测：点页头「登录」并完成登录，落在 `#/studio`；从 pack 详情触发订阅并登录，回到该详情。
-  验证：真机走一遍，记录两条落地地址。
+  验证：**主动登录已真机闭环**（2026-11-20 生产）：匿名打开 facet → 点「登录」→ Logto（aloadtree@gmail.com）→ 落 `https://facet.finddatatech.cloud/#/studio`，title「创作台 · 谦面 Facet」，studio face 已挂载。服务端侧亦实证：`GET /auth/login?rd=%2F%23%2Fstudio` 的 `paas_oauth_state` cookie 解出 `"rd":"/#/studio"`。订阅入口（被动登录）保持传 `window.location.href`，bundle 内两处并存已核。
 
 - [x] 4.3 出片上产并在线上复核三项：新段渲染、登录落创作台、无计数。
-  验证：`curl` 线上 bundle grep 到 `intro-team-templates` 与 `intro-creation-path`；浏览器走一遍登录；`grep` 线上 bundle 无包数。
+  验证：生产 sha-fffb8ac（pod imageID `sha256:2aa4e9be…` = ccr 硬门）。线上 bundle 含 intro-team-templates / intro-creation-path / intro-cta-studio / intro-targets / intro-creation-gate 各 1；whoami.loginEnabled=true；已登录访客打开根地址：停在介绍页（未强制跳走）且 studio CTA 出现；匿名时 CTA 不出现。target 名单渲染为 `claude-code · cursor · zcode · codex · gemini-cli · workbuddy`（源自 FACET_TARGETS）。
 
 ## Workflow follow-up
 
