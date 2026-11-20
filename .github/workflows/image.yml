@@ -166,6 +166,16 @@ jobs:
       - name: Smoke test (browser lane — MCP handshake)
         run: docker exec platform-smoke node /app/scripts/browser-lane-smoke.mjs
 
+      # Runtime-fingerprint determinism (harden-agent-runtime-spine 3.4): the
+      # digest that identifies a run's configuration must be identical across
+      # two materializations of the same image, AND must move when a skill body
+      # changes. A hash that drifts turns every version comparison into
+      # "run 1 vs run 2"; a hash that never moves turns it into nothing at all,
+      # and only the second half of this gate catches that. Runs inside the
+      # image so the check judges the code that actually ships.
+      - name: Smoke test (runtime fingerprint — determinism + sensitivity)
+        run: docker exec platform-smoke node /app/scripts/check-fingerprint-determinism.mjs
+
       # Shared browser lane gate (slim-browser-lane-footprint 3.3): the pod-level
       # service must spawn the pinned CLI, accept a cell session over
       # streamable-http, ACTUALLY navigate, and route the screenshot into the
