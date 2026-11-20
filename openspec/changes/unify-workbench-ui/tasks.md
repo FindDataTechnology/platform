@@ -43,5 +43,10 @@
 
 - [x] 8.1 `typecheck` / `biome check` / `web:build` / `check:locales` 全绿。验证：命令输出。
 - [x] 8.2 浅色与深色两主题各截 13 页。验证：暗色无白块、层级可辨。
-- [ ] 8.3 出片并滚四份同片；pod 内按字面量核。验证：digest 全等 + grep 命中。
+- [x] 8.3 出片并滚四份同片；pod 内按字面量核。验证：digest 全等 + grep 命中。
 - [x] 8.4 更正 `redesign-zhiyu-surfaces/tasks.md` 5.2 的假绿记录（当时写「已挂 CI」，实为未挂）。验证：该行改写为实测事实。
+
+## 9. 生产实测补记（本地空库看不到的部分）
+
+- [x] 9.1 首片 `sha-fffb8ac` 上产后逐页量：11/13 页归零，残留 `/resources` 300 个（ResourceCard 六个行动）、`/agents` 8 个（垂类 chip）、`/fleets` 5 个（视图切换器）。**根因是本地空库这些列表为空**，按钮根本没渲染——自测绿不等于真机绿（记入 [[verify-the-broken-thing-not-its-neighbor]] 同族教训）。
+- [x] 9.2 补齐后本地复测六页全 0；随后出第二片带上该修复。
