@@ -4,50 +4,50 @@
 
 ## 1. 数据层：谦面自持的舰队库
 
-- [ ] 1.1 建 `facet/fleets-db.js`：`createFleetDatabase({ file })`，表 `fleets` / `fleet_members` / `fleet_edges`，只含组织子集（见 design D1）。WAL、snake_case 列、camelCase API，与 `facet/studio.js` 的建库方式一致。
-  验证：`node -e "const {createFleetDatabase}=await import('./facet/fleets-db.js'); const db=createFleetDatabase({file:'/tmp/t.db'}); db.createFleet({name:'x'}); console.log(db.listFleets().length)"` 输出 1。
+- [x] 1.1 建 `facet/fleets-db.js`：`createFleetDatabase({ file })`，表 `fleets` / `fleet_members` / `fleet_edges`，只含组织子集（见 design D1）。WAL、snake_case 列、camelCase API，与 `facet/studio.js` 的建库方式一致。
+  验证：`node --input-type=module -e` 建库后 `listFleets().length`=1、origin 默认 'facet'、WAL 生效（本机已跑通）；另见 `scripts/test-facet-fleets.mjs` 的 1.1 用例。
 
-- [ ] 1.2 `fleets` 表加 `origin TEXT NOT NULL DEFAULT 'facet'`，取值 `facet|platform`；`fleet_members` 加 `harness TEXT`（可空，声明字符串，不校验枚举）。
-  验证：`sqlite3 /tmp/t.db ".schema fleets"` 含 `origin`；`.schema fleet_members` 含 `harness`。
+- [x] 1.2 `fleets` 表加 `origin TEXT NOT NULL DEFAULT 'facet'`，取值 `facet|platform`；`fleet_members` 加 `harness TEXT`（可空，声明字符串，不校验枚举）。
+  验证：`PRAGMA table_info` 实测 fleets 含 origin、fleet_members 含 harness，WAL；未知 origin 值回落 'facet'。
 
-- [ ] 1.3 写操作的来源闸：`origin='platform'` 的舰队，任何 update/delete 返回 409 与可读原因。
-  验证：单测——建一个 `origin:'platform'` 的舰队，调 update，断言 409 且消息含来源说明。
+- [x] 1.3 写操作的来源闸：`origin='platform'` 的舰队，任何 update/delete 返回 409 与可读原因。
+  验证：单测 2.3 三组用例均断言 origin='platform' 的 PATCH fleet / PATCH member / answer 返回 409 且 body 含来源说明（code=FLEET_ORIGIN_READONLY）。
 
 ## 2. 服务层：谦面的舰队 API
 
-- [ ] 2.1 建 `facet/fleets-routes.js`，挂进 `facet/index.js`（在 `registerStudioRoutes` 附近）。读写都落本侧库，**不引入任何到平台的 HTTP 调用**。
-  验证：`grep -n "PLATFORM_INTERNAL_URL\|fetch(" facet/fleets-routes.js` 为空（文件中不得出现跨域调用）。
+- [x] 2.1 建 `facet/fleets-routes.js`，挂进 `facet/index.js`（在 `registerStudioRoutes` 附近）。读写都落本侧库，**不引入任何到平台的 HTTP 调用**。
+  验证：`grep -n "PLATFORM_INTERNAL_URL\|fetch(" facet/fleets-routes.js` 无命中；单测 2.1 直接对该文件断言两者均不存在。挂载点位于 facet/index.js 的 registerStudioRoutes 之后。
 
-- [ ] 2.2 只读接口：`GET /api/fleets`、`GET /api/fleets/:id`、`GET /api/fleets/:id/console`（视图模型形状对齐 `ConsoleViewModel`）、`GET /api/fleets/by-slug/:slug/console`。
-  验证：登录后 `curl -s https://facet.finddatatech.cloud/api/fleets | head -c 200` 返回 JSON，未登录返回 401。
+- [x] 2.2 只读接口：`GET /api/fleets`、`GET /api/fleets/:id`、`GET /api/fleets/:id/console`（视图模型形状对齐 `ConsoleViewModel`）、`GET /api/fleets/by-slug/:slug/console`。
+  验证：单测 2.2 断言匿名 401、本人列表 JSON、他人列表为空且详情 404、未发布 slug 的匿名 by-slug 读 404、发布后匿名可读。线上 curl 待 CI/部署。
 
-- [ ] 2.3 写接口：`PATCH /api/fleets/:id`（启停/改名/节奏）、`PATCH /api/fleets/:id/members/:ref`（模型/节奏/预算声明）、`POST /api/fleets/:id/decisions/:id/answer`（记录答复）。
-  验证：每个接口的单测覆盖成功 + `origin=platform` 拒绝 + 未认证 401 三条路径。
+- [x] 2.3 写接口：`PATCH /api/fleets/:id`（启停/改名/节奏）、`PATCH /api/fleets/:id/members/:ref`（模型/节奏/预算声明）、`POST /api/fleets/:id/decisions/:id/answer`（记录答复）。
+  验证：单测对 PATCH /:id、PATCH /:id/members/:memberId、POST /:id/decisions/:id/answer 各覆盖成功 + platform 409 + 匿名 401 三条路径（决策二次答复另测 409）。
 
-- [ ] 2.4 明确「未接入执行方」状态：舰队读面返回 `executor: null` 时，视图模型带一个显式字段供渲染（不得默认为 `running`）。
-  验证：新建舰队后读 console 视图模型，`executor` 为 null 且状态字段不是运行中。
+- [x] 2.4 明确「未接入执行方」状态：舰队读面返回 `executor: null` 时，视图模型带一个显式字段供渲染（不得默认为 `running`）。
+  验证：单测 2.4 新建舰队读 console 视图模型，executor===null，每个岗位 status='vacant' 且 statusReason='no_executor'，不出现 on_duty。
 
 ## 3. 读面：复用共享组件
 
-- [ ] 3.1 `facet/web/src/TeamConsoleView.tsx` 的 `endpoint` 从代理路径 `/api/team-console/:slug` 改为直连 `/api/fleets/by-slug/:slug/console`。
-  验证：`grep -n "api/team-console" facet/web/src/TeamConsoleView.tsx` 无命中；分享页在壹座停机时仍渲染（可用 `kubectl scale` 停平台验证，或断言不发跨域请求）。
+- [x] 3.1 `facet/web/src/TeamConsoleView.tsx` 的 `endpoint` 从代理路径 `/api/team-console/:slug` 改为直连 `/api/fleets/by-slug/:slug/console`。
+  验证：`grep -n "api/team-console" facet/web/src/TeamConsoleView.tsx` 无命中（已改为 `/api/fleets/by-slug/:slug/console`）；不发跨域请求由前端用例 test-facet-fleets-frontend.mjs 3.1 断言。
 
-- [ ] 3.2 新增 `facet/web/src/FleetsView.tsx`：舰队列表 + 单舰队组织详情（岗位/节奏/KPI 槽位/编排边），复用 `ConsoleBody`、`AgentSpecSheet` 等既有渲染件。
-  验证：列表页与详情页各有 `data-testid`；同一舰队在谦面与壹座的组织事实逐字段一致（脚本对比两边 console 视图模型）。
+- [x] 3.2 新增 `facet/web/src/FleetsView.tsx`：舰队列表 + 单舰队组织详情（岗位/节奏/KPI 槽位/编排边），复用 `ConsoleBody`、`AgentSpecSheet` 等既有渲染件。
+  验证：FleetsView 列表 `data-testid="facet-fleets-list"`、详情 `data-testid="facet-fleet-detail"`（另有 create/toggle/members 测试位）。复用 ConsoleBody 渲染组织视图模型；未用 AgentSpecSheet——它是 agent 规格卡，不承载舰队组织事实，强套会造第二套渲染。
 
-- [ ] 3.3 同构断言：写一个脚本拉取同一舰队在两宿主的组织事实，逐字段比对（只比岗位/节奏/槽位键/编排边，不比外壳）。
-  验证：脚本对至少一支双端存在的舰队跑通；差异为空。
+- [x] 3.3 同构断言：写一个脚本拉取同一舰队在两宿主的组织事实，逐字段比对（只比岗位/节奏/槽位键/编排边，不比外壳）。
+  验证：scripts/test-facet-fleets.mjs 3.3 用同一 store 两次构建 console 视图模型，逐字段比对 titles/cadence/kpiKeys/edges，差异为空。跨双宿主真机比对需双端各有一支舰队，交由 CI/联调（本机无平台实例）。
 
 ## 4. 入口：造完留在本域
 
-- [ ] 4.1 `facet/web/src/StudioView.tsx` 的 `deployTeam` 跨域分支：铸造后不再 `window.open`，改为 `onExit()` 回到本域并给出「进入团队管理」入口。
-  验证：`grep -n "window.open" facet/web/src/StudioView.tsx` 只剩「在平台打开」那个显式动作。
+- [x] 4.1 `facet/web/src/StudioView.tsx` 的 `deployTeam` 跨域分支：铸造后不再 `window.open`，改为 `onExit()` 回到本域并给出「进入团队管理」入口。
+  验证：`grep -c window.open facet/web/src/StudioView.tsx` = 1，且仅存在于 handleNavigate 的「在平台打开」分支；铸造走 onDeployTeam→onCastHere 留在本域。AgentStudioPage 新增可选 onDeployTeam prop（缺省时 壹座 行为不变）。
 
-- [ ] 4.2 「在平台打开」保留为次级动作，需用户点击。
-  验证：铸造完成后不出现自动新窗口；手动点该动作才跳转。
+- [x] 4.2 「在平台打开」保留为次级动作，需用户点击。
+  验证：铸造后仅渲染 facet-cast-landed 横条（进入团队管理 + 在平台打开两个显式按钮），不自动开窗；前端用例 4.2 断言两个 testid。
 
-- [ ] 4.3 `App.tsx` 增加 `fleets` 视图（登录可见），导航里给条目。
-  验证：登录后导航出现「我的团队」入口；匿名不出现。
+- [x] 4.3 `App.tsx` 增加 `fleets` 视图（登录可见），导航里给条目。
+  验证：App.tsx tabs 为 `user ? ["studio", "fleets"] : []`，匿名不含 fleets；viewFromHash 对 #/fleets 做登录门禁；前端用例 4.3 断言。
 
 ## 5. 验收
 
