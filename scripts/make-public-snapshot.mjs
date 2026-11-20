@@ -86,6 +86,35 @@ if (!/^[A-Za-z0-9._/-]+$/.test(REF)) {
   process.exit(2);
 }
 
+// ─── HEAD-from-a-branch gate (2026-11-20, twice in 20 minutes) ──────────────
+//
+// `--ref HEAD` cuts whatever the operator happens to have checked out. Twice
+// that was a feature branch, and both snapshots carried files main does not
+// have into the PUBLIC repo (e2e/chat-cold-open.spec.js + three test files from
+// `ci-chat-fixes`, published under `snapshot: paas HEAD <sha>`). One of those
+// publishes also replaced a release that had already shipped a fix.
+//
+// The publish contract is "the public tree is main's tree". A branch ref must
+// therefore be named explicitly (`--ref <branch>`), which is a deliberate act;
+// inheriting it from the checkout is not. Escape hatch for a real one-off: set
+// SNAPSHOT_ALLOW_BRANCH_HEAD=1 and accept the consequence.
+if (REF === "HEAD" && !process.env.SNAPSHOT_ALLOW_BRANCH_HEAD) {
+  const branch = execFileSync("git", ["rev-parse", "--abbrev-ref", "HEAD"], {
+    cwd: REPO_ROOT,
+    encoding: "utf8",
+  }).trim();
+  if (branch !== "main" && branch !== "master" && branch !== "HEAD") {
+    console.error(
+      `refusing to cut a public snapshot from branch '${branch}' via --ref HEAD.\n` +
+        "The public tree must be main's tree; a branch tree carries work that is not merged\n" +
+        "and would land in the public repo (this happened twice on 2026-11-20).\n" +
+        "  fix: --ref origin/main   (or gitee/main)\n" +
+        "  or : SNAPSHOT_ALLOW_BRANCH_HEAD=1 <same command>, if the branch IS the intent.",
+    );
+    process.exit(2);
+  }
+}
+
 // ─── Base completeness (release lines) ───────────────────────────────────────
 // Skipped when the caller exports an arbitrary ref (a docs snapshot from an old
 // tag has no business failing on today's line state).
