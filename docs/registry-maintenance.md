@@ -8674,3 +8674,79 @@ catalog 刷新后 `fleet-architect` 的 `name` 变「团队架构师」。
 端到端待自托管实例可用后由运营者完成（根 change `add-mattermost-infrastructure` 的
 任务 3.4 产出 webhook URL 之后）。沿用飞书/Telegram/公众号的「同径待验收」口径，
 **不得把单测绿灯写成「Mattermost 已跑通」**。
+
+## §16 广场停更七天与十条告警线同时失声（2026-11-20，optimize-yizuo-packs）
+
+一条线上的两个**独立**出口同时断了，互相掩盖了一个星期。
+
+### 16.1 断面一：主机刷新脚本丢了执行位
+
+`cheap1:/opt/fd/plaza-refresh.sh` 在 2026-11-14 那次编辑里变成 `-rw-r--r--`
+（`.bak-20261114` 还是 755，说明是覆盖时丢的，不是有人 chmod）。cron `17 4 * * *`
+每天执行它，`/tmp/plaza-refresh.cron.log` 里十天都是同一行：
+
+```
+/bin/sh: 1: /opt/fd/plaza-refresh.sh: Permission denied
+```
+
+后果：`catalog.json` 停在 `generatedAt 2026-11-13`（实测 149h），而市场从 100 涨到 141。
+AI 客户端读的是两周前的目录。
+
+**为什么闸没拦住**：`fd-infra-deploy/tools/check_plaza_export_copy.py` 只比 `sha256`。
+字节一致、mode 不一致的脚本在它眼里是「一致」——**它看不见「能不能跑」**。
+
+**修法**：闸加 mode 判据（`--self-test` 两组负向对照：字节不一致 / mode 644）；
+主机脚本恢复执行位。判与修分开：闸只判，不自动 chmod——自动修会隐藏「是谁丢的」。
+
+### 16.2 断面二：十条告警线全部返回 skipped
+
+十条在产告警线（`FD_ALERT_SMTP_HOST` 注入者）的 cronjob **无一注入 `FD_ALERT_SMTP_TO`**，
+而 `notify.dispatch_any` 的 smtp 分支调 `smtp_config_from_env()`，那个函数把 TO 当必需项：
+
+```
+resolve_target(线路配置 delivery.to=["…"]) → 校验通过
+dispatch_any(同一个 target)                → {"sent":0,"skipped":true,"reason":"no-smtp-config"}
+```
+
+接收人明明写在版本化的线路配置里，分派器却只认 env。判据全对、出口全断。
+广场那条线是唯一有 firing 的，所以只有它露出来了——**另外九条同样哑，只是没响过**。
+
+**修法**（`fd-industry-data` `6fb49fd`）：`dispatch_any` 把 `target.to` 传给
+`smtp_config_from_env(recipients=…)`，env 只作兜底；两处都空时抛
+`DeliveryNotConfigured`（配置错误），不再降级成「跳过」——后者把缺陷伪装成常态。
+
+**验活**（`fd-infra-deploy/tools/verify_alert_delivery.py`）：走与真实运行相同的两个入口，
+发送实现换记录型替身，不出网。env 形状按**每条清单实际注入的变量名**生成（写死一份会让
+声明 webhook 的 node-health-alerts 永远假红）。首批：8/8 判「会发」。
+**结论措辞固定为「会发」，不是「已送达」**——后者要真机取证。
+
+### 16.3 断面三（同日查出）：入列判据用策展替代可见性
+
+`facet/marketplace-json.js` 的 `loadListedPacks` 与 `scripts/plaza-export.mjs` 的
+`admissionPredicate` 都判 `category || featured`，于是 16 个 `public`、可安装、但分类为空
+的包（含 13 个 facade：Anthropic 品牌规范 / Claude 课程导航 / 技能创作 …）从机器面消失。
+**G1 对账门拿两个用同一错判据的实现互相比，永远相等**，所以常年绿。
+
+**修法**：判据改为「未 unlisted 且 `visibility=public`」（pack-marketplace spec：策展状态
+SHALL 只作用于呈现）。两侧各写注释指向同一份定义。
+
+**这条改动的依赖是硬的**：导出器（主机跑）与 facet 服务（`law-bench/platform` 镜像）是两个
+发布面、共用一条判据。只滚一侧 → 导出被 G1 门拦住 → 每日刷新永久红。处置：先把主机导出器
+**回退**到旧判据（保刷新），再让 facet 与导出器同批滚（`facet` tag → `sha-31d0cb4`）。
+复导后 `filtered listing=141` == `marketplace.json plugins=141`，广场 `counts.packs` 125→141。
+
+### 16.4 滚动期的插曲（不是本 change 的缺陷）
+
+facet 被 nodeSelector 钉在 `liuliangjkiimypbdzxa`（cheap3）。滚 tag 时该节点被 kubelet 打了
+`node.kubernetes.io/disk-pressure` taint（11:02Z），Recreate 策略下旧 pod 已销毁、新 pod
+Pending 约 3 分钟——**facet 短暂完全不可用**。节点实际磁盘 69%、inode 3%，taint 是 kubelet
+上一轮评估留下的；评估周期过后自动摘除，pod 自行起来。既有约束（spec: facet-hostpath-pins-node），
+不是本次改动引入。
+
+### 16.5 复现判据
+
+```bash
+python3 fd-infra-deploy/tools/check_plaza_export_copy.py          # 退出 0；--self-test 两臂
+python3 fd-infra-deploy/tools/verify_alert_delivery.py            # 8/8 会发；--self-test 判红
+curl -s https://agent.finddatatech.cloud/catalog.json | jq .counts # packs=141
+```
