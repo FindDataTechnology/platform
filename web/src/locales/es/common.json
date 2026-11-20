@@ -2041,14 +2041,14 @@
   },
   "facetIntro": {
     "title": "Mil facetas — la Plaza de Materiales para Agentes",
-    "subtitle": "Un agente reúne habilidades, referencias MCP y personas — explora, suscríbete, publica e instala en Claude Code / Cursor con una sola línea",
+    "subtitle": "Un agente reúne habilidades, referencias MCP y personas — las plantillas de equipo también pueden declarar memoria, un panel y una plantilla de puestos; explora, suscríbete, publica e instala en Claude Code / Cursor con una sola línea",
     "factRow": "Navegación anónima; inicia sesión para publicar y suscribirte (la misma identidad que Platform)",
     "ctaPacks": "Explorar agentes",
     "ctaMcp": "Ver servicios MCP",
     "card": {
       "contents": {
         "title": "Qué contiene un agente",
-        "body": "Habilidades, referencias MCP y personas de agentes, además de versión, etiquetas y autor. La vista de detalle muestra el texto completo de cada habilidad y el historial de versiones."
+        "body": "Habilidades, referencias MCP y personas de agentes, además de versión, etiquetas y autor. Una plantilla de equipo también puede declarar los ejes de memoria, los bloques del panel y la plantilla de puestos — cada uno se muestra como su propia sección cuando se declara, y se indica explícitamente como no declarado cuando no lo está. La vista de detalle muestra el texto completo de cada habilidad y el historial de versiones."
       },
       "install": {
         "title": "Suscribirse e instalar son dos actos",

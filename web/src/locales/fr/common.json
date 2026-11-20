@@ -2041,14 +2041,14 @@
   },
   "facetIntro": {
     "title": "Mille facettes — la Place des Matériaux d'Agents",
-    "subtitle": "Un agent réunit compétences, références MCP et personas — parcourir, s'abonner, publier, et installer dans Claude Code / Cursor en une ligne",
+    "subtitle": "Un agent réunit compétences, références MCP et personas — les modèles d'équipe peuvent aussi déclarer la mémoire, un panneau et un organigramme ; parcourir, s'abonner, publier, et installer dans Claude Code / Cursor en une ligne",
     "factRow": "Navigation anonyme ; connectez-vous pour publier et vous abonner (même identité que Platform)",
     "ctaPacks": "Parcourir les agents",
     "ctaMcp": "Voir les services MCP",
     "card": {
       "contents": {
         "title": "Ce que contient un agent",
-        "body": "Compétences, références MCP et personas d'agents, plus la version, les étiquettes et l'auteur. La vue détaillée expose le texte intégral de chaque compétence et l'historique des versions."
+        "body": "Compétences, références MCP et personas d'agents, plus la version, les étiquettes et l'auteur. Un modèle d'équipe peut aussi déclarer les axes de mémoire, les blocs du panneau et l'organigramme — chacun rendu comme sa propre section lorsqu'il est déclaré, et indiqué explicitement comme non déclaré sinon. La vue détaillée expose le texte intégral de chaque compétence et l'historique des versions."
       },
       "install": {
         "title": "S'abonner et installer sont deux actes",

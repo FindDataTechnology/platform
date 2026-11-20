@@ -2041,14 +2041,14 @@
   },
   "facetIntro": {
     "title": "A thousand facets — the Agent Materials Plaza",
-    "subtitle": "An Agent bundles skills, MCP references, and personas — browse, subscribe, publish, and install into Claude Code / Cursor in one line",
+    "subtitle": "An Agent bundles skills, MCP references, and personas — team templates may also declare memory, a console, and a roster; browse, subscribe, publish, and install into Claude Code / Cursor in one line",
     "factRow": "Anonymous browsing; sign in to publish and subscribe (same identity as Platform)",
     "ctaPacks": "Browse agents",
     "ctaMcp": "View MCP services",
     "card": {
       "contents": {
         "title": "What an agent holds",
-        "body": "Skill sources, MCP references, and agent personas, plus version, tags, and author. The detail view exposes every skill's full text and the version history."
+        "body": "Skill sources, MCP references, and agent personas, plus version, tags, and author. A team template may also declare the memory axes, console blocks, and roster — each rendered as its own section when declared, and stated explicitly as undeclared when not. The detail view exposes every skill's full text and the version history."
       },
       "install": {
         "title": "Subscribing and installing are two acts",
