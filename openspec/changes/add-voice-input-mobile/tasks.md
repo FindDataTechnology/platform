@@ -1,3 +1,5 @@
+> **延后（2026-11-21）**：delta 已于本日合入主 spec voice-lane（此前 main 上缺 delta 却标 skip_specs）。剩 5.1–5.3 需真机走查（微信/iOS/Android 授权、切后台、弱网），非 CI 可覆盖。
+
 ## 1. 共用状态机（先钉住 web）
 
 - [x] 1.1 新增 `packages/core/src/voice-recorder.ts`：状态 `idle/requesting/recording/transcribing/error` + 事件 `start/stop/cancel/result/fail` + 取消与超时，验证=单测覆盖全部合法迁移、全部非法迁移被拒（非法迁移不产生副作用）

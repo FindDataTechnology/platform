@@ -1,3 +1,5 @@
+> **延后（2026-11-21）**：阻塞在人工复核 12 条场景的 `review` 字段（脱敏复核不能由 agent 代签），复核完成后 4.1–4.3 一次跑完。
+
 ## 1. 场景集扩出 shared 分区
 
 - [x] 1.1 `ContinueScene` 增 `history.sharedPages` / `history.sharedNotes`，并在 `validateScenes` 里校验：至少一个场景三类前史分布达标（两分区 / 只 own / 只 shared）。verify：`npm test` 覆盖 `validateScenes` 的用例对三类场景各一条，缺 shared 分区的旧场景仍通过

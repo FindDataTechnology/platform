@@ -1,2 +1,4 @@
 schema: spec-driven
-skip_specs: true  # 纯文档/调研型 change，不改能力面（2026-11-20 治理轮补）
+skip_specs: true  # 2026-11-21 订正：原注「纯文档/调研型，不改能力面」是错的——5 条能力要求
+# （social-bot-channels 3 条白名单 + staff-fleet-channels 2 条入口分工）已于本日
+# 直接合入主 specs，delta 目录不再保留；归档时必须 skip_specs，否则会重复追加。

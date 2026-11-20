@@ -1,3 +1,5 @@
+> **延后（2026-11-21）**：排序部分已上产可追认（`server/worker-slots.js:702` + 三条用例），但 1b「老化豁免要有前提」未实现——`task-engine.js:1304` 的 `queueMaxAgeMs` 只读单个 env，没有 max(老化×3, 回合预算, 60min) 判据与 `stalledIgnition` 就绪面。**补 1b 前不得归档**，否则 spec 会声明不存在的降级行为。
+
 ## 1. Spec 对齐
 
 > **2026-11-20 状态盘点（治理轮）**

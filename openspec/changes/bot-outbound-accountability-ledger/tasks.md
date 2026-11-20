@@ -1,3 +1,5 @@
+> **延后（2026-11-21）**：卡在 2.1 的路线裁决（A 新建 `outbound_ledger` 表 / B 放宽 `action_audit` 的 NOT NULL），披露面所有者未定；`server/bots.js:35` 的 `recordOutboundLedger = null` 仍在，bot 出站台账至今为空。
+
 # Tasks — bot-outbound-accountability-ledger
 
 ## 1. 已确认的事实（2026-11-10）

@@ -1,3 +1,5 @@
+> **延后（2026-11-21）**：2.1 第六支「投研交易舱」尚未进 `web/src/lib/packGuides.ts` 与市场集合面，4.1 需匿名走查；种子与教程已就绪，剩 2 条。
+
 # Tasks: add-trading-starter-and-entry-paths
 
 > 只做发现与解释。任何一条若开始改动安装/实化语义，就已越界。

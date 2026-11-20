@@ -1,3 +1,5 @@
+> **延后（2026-11-21）**：两侧数据面已实测（柏讯本体类 +0 / 知验台 +95，含真舰队草案 #97）；5.2「控制台可见」与 5.3「域负责人确认」同生同灭，卡在一个登录会话——5.3 唯一一次跑通的 `decided_by` 是 `fleet:probe` 而非域负责人。
+
 # 任务：switch-fleet-proposals-to-domain-inbox
 
 > 依赖：law-bench `add-domain-first-workbench`（C5）已验收（2026-11-08）。本 change 在 paas 根。
