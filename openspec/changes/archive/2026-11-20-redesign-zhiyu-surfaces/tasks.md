@@ -22,7 +22,7 @@
 ## 5. 判据（挡住回潮）
 
 - [x] 5.1 **不新增脚本** —— 仓库已有 `scripts/design-lint.mjs`（7 条规则、棘轮语义），它已经覆盖硬编码调色板（`named-color`）与脱标度字号（`hardcoded-micro-label`）。本轮只需把智语的旧债还清并从基线里删掉豁免。验证：`node scripts/design-lint.mjs` 对智语相关文件零违规；基线里不再有 `Zhiyu*` 条目。
-- [x] 5.2 确认 `design-lint.mjs` 已在 CI/构建链里；若未挂，挂上。验证：门红时构建失败（`node scripts/design-lint.mjs; echo $?` 为 1）。
+- [x] 5.2 **更正（2026-11-20，由 unify-workbench-ui 查出）**：本行原先记的是「已挂 CI」，**那是假绿**——当时只跑了 `node scripts/design-lint.mjs` 看它非零退出，没有核实任何调用点。实查：`.github/workflows/*.yml` 0 命中、`.githooks/pre-push` 0 命中、`package.json` 无条目，闸**从未在 CI 上跑过**。真实接线在 `unify-workbench-ui` 6.1–6.3 完成（`npm run design:lint(:changed)` + `ci.yml` lint 作业），红证：写入 `#ff0000` → exit 1 并指名文件。
 
 ## 6. 收口
 
