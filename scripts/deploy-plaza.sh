@@ -20,7 +20,12 @@ echo "① 导出（G1 对账/G2 形状/G3 六 lint 全绿才发车；facet 断�
 node scripts/plaza-export.mjs --out site-plaza/generated --allow-stale
 
 echo "② 打包..."
-COPYFILE_DISABLE=1 tar --no-xattrs -czf "$BUNDLE" -C site-plaza index.html style.css script.js locales generated deploy
+# 图标与社交卡图必须进包：它们是 index.html 里 rel="icon" / og:image 的落点，
+# 漏掉时页面声明了一个线上不存在的文件（2026-11-20 实测：打包清单只列举了
+# index/style/script/locales/generated/deploy，favicon.svg 与 og.png 都漏了）。
+COPYFILE_DISABLE=1 tar --no-xattrs -czf "$BUNDLE" -C site-plaza \
+  index.html style.css script.js locales generated deploy \
+  favicon.svg og.png
 echo "   包: $BUNDLE ($(du -h "$BUNDLE" | cut -f1 | tr -d '\t'))"
 
 [ "$TARGET" = "bundle" ] && { echo "（bundle 模式到此为止）"; exit 0; }
