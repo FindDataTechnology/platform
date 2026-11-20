@@ -1,4 +1,4 @@
-> **延后（2026-11-21）**：0/16 未开工；三条前置事实 2026-11-20 实测仍复现（谦面 `/api/fleets` 404、`StudioView.tsx:65` 跨域 `window.open`、无舰队视图文件）。
+> **已实施（2026-11-21）**：1.x–4.3 共 13 项完成并经公开仓 CI 实跑（run 44795226832，见 evidence.md）；5.1–5.3 真机验收待 facet 上产。原「延后：0/16 未开工」的治理标注作废——那三条前置事实已由本 change 修掉：`/api/fleets` 现返回本侧 JSON、`StudioView` 的 `window.open` 只剩显式「在平台打开」一处、`FleetsView.tsx` 已建。
 
 # Tasks
 
