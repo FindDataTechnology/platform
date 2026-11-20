@@ -37,6 +37,12 @@
 ## 4. 收口
 
 - [x] 4.1 `biome check` 0 issue、`web` 的 tsc 0 error（本地装好依赖后跑过；CI 里同样会跑）、`openspec validate --strict` 通过。
-- [ ] 4.2 真机：设置 → 连接 → 连接器卡片显示已连 SaaS；点深链落在连接器 `/me?add=<service>` 并预填
-      （判据，不是印象）。
-- [ ] 4.3 真机反证：停掉连接器 / 删掉 active 账号，卡片显示「无法读取」而**不是**「还没有连接」。
+- [x] 4.2 真机（2026-11-20 ego，生产）：卡片列出 **26 行**已连 SaaS（alpha_vantage / nasa 等），
+      每行带「前往连接器 ↗」；点 `alpha_vantage` 那行的深链 → 连接器 `/me?add=alpha_vantage`
+      表单预填「Alpha Vantage」。判据是页面读数，不是印象。
+- [x] 4.3 真机反证（2026-11-20，两条臂都验）：
+      ① **无账号**（测试账号 platform-test 的视图）→ 卡片显示「无法读取：你还没有连接器账号」
+         `data-code="no_credential"`，不是「还没有连接」；
+      ② **连接器不可达**（生产 pod 内以 `http://127.0.0.1:1/mcp` 起真实 `tenantClient`）→
+         `{ok:false, code:"unavailable"}`，路由映射成 `state:"unknown"`，**不是**空数组。
+      未做：真删 active 账号（那会写用户的连接器租户，破坏性，未取得许可）。
