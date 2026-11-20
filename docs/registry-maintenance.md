@@ -8750,3 +8750,71 @@ python3 fd-infra-deploy/tools/check_plaza_export_copy.py          # 退出 0；-
 python3 fd-infra-deploy/tools/verify_alert_delivery.py            # 8/8 会发；--self-test 判红
 curl -s https://agent.finddatatech.cloud/catalog.json | jq .counts # packs=141
 ```
+
+## §17 registry 主干落后生产 8 笔，生产分支未合流（2026-11-20 查出）
+
+做 `optimize-yizuo-packs-facade` 的品牌改动时发现的谱系事实，与品牌本身无关。
+
+### 17.1 生产在哪
+
+```
+生产 registry     ccr…/yizuo/mcp-registry:sha-1a78ace
+生产 auth-server  ccr…/yizuo/mcp-auth-server:sha-c58ca13
+                  ↑ 同一次 workflow_dispatch（2026-11-09 14:25Z）出的两个 tag
+```
+
+`sha-1a78ace` 来自 `fix/backend-auth-both-halves` 分支的 HEAD，`workflow_dispatch`
+触发（不是 push）。镜像 Created 14:27:12Z，比提交晚 2 分钟，无 label。
+
+### 17.2 主干落后 8 笔
+
+```
+main (ab9b55e, 2026-11-05) ──8 笔──> 1a78ace (= fix/backend-auth-both-halves HEAD = 生产)
+compare main...fix/backend-auth-both-halves → ahead 8, behind 0   ← 干净快进线
+```
+
+那 8 笔全是功能性修复，**生产在跑、main 没有**：
+
+| sha | 内容 |
+|---|---|
+| 1398162 | fix(probe): supported_transports 读取侧归一 —— key-present-null 要诚实降级 |
+| 036d806 | feat(surface): 服务自报工具面 —— 内部路由 + surface_source 巡检分派 |
+| 8ca9c0a | fix(surface): 路由移出 /api/internal/ 并被 nginx 显式放行 |
+| 781b329 | test(call-grant): 拆掉计数器语义测试里的月炸弹 |
+| b179e9b | fix(spine): self-report 三件套加入 MCP_METADATA_PROMOTIONS |
+| 78832a7 | fix(nginx): 自报条目改路由而非注释掉 |
+| 3c313df | fix(egress): 自报路由线上恢复 server 级 Backend Auth 兜底 |
+| 1a78ace | fix(spine): per-user egress 配置穿过 mapping —— 200-with-empty-write |
+
+**危险动作**：从 `main` 出片会把这 8 笔全部回退。
+
+### 17.3 本次为什么不顺手合流
+
+合 `fix/backend-auth-both-halves` 进 `main` 是**快进**（behind=0），技术上零冲突。
+但它会让 main 的主线换到一条以 `fix/` 命名的分支上，且这 8 笔的验证口径（是否都
+在生产跑满一段）不在本 change 的范围内。这是 fork 谱系治理决策，不擅自做。
+
+### 17.4 品牌改动的落点与状态
+
+品牌改动（`optimize-yizuo-packs-facade` 2.1/2.2）已做在**正确的那棵树**上：
+`FindDataTechnology/fd-mcp-registry` 分支 `fd-brand-v5`（2 笔，19 文件），
+基线 `ab9b55e`。**尚未出片**，因为出片要先决定 17.3。
+
+本树的品牌源与私有上游树不同构，逐处改：
+`registry/core/config.py` 的 `effective_ui_title` 原来分两档
+（REGISTRY_ONLY→"AI Registry" / 否则→"AI Gateway & Registry"），统一为
+"Yizuo Agent Materials Plaza"；前端 `useUiTitle.ts`/`t.ts` 兜底；
+`shell.zh.json` 的中文轨（原来译成「AI 网关与注册处」）；SPA 外壳 title/description。
+
+`registry_name`（默认 "AI Registry"）**不动**——它是组织配置数据，
+`registry_routes.py:384` 等逻辑依赖它，不属于展示品牌。
+
+### 17.5 复现判据
+
+```bash
+gh api repos/FindDataTechnology/fd-mcp-registry/branches/fix/backend-auth-both-halves --jq .commit.sha
+#   → 应与生产 tag 的 sha 相同
+gh api "repos/FindDataTechnology/fd-mcp-registry/compare/main...fix/backend-auth-both-halves" --jq .ahead_by
+#   → 8（不是 0 就说明主干落后生产）
+kubectl --context cheap -n mcp-registry get deploy registry -o jsonpath='{.spec.template.spec.containers[0].image}'
+```
