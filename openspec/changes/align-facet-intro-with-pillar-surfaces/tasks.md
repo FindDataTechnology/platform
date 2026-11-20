@@ -32,14 +32,14 @@
 
 ## 4. 文案出片与上线
 
-- [ ] 4.1 从 gitee/main 切快照出片（不走 cherry-pick），镜像进 ccr 后核 tag 存在。
-  验证：`fd-build-channel pick paas` 先判路；出片完成后 `skopeo inspect` 新 tag 成功。
+- [x] 4.1 从 gitee/main 切快照出片（不走 cherry-pick），镜像进 ccr 后核 tag 存在。
+  验证：`fd-build-channel pick paas` 先判路；出片完成后 `skopeo inspect` 新 tag 成功。（实测：判路指向公开免费线 `FindDataTechnology/platform`；该仓 5be789c1c 的 baseCommit = paas gitee/main 8b8b77d7e（含 a0ad2ba3c），image run success @03:44Z；ccr `sha-5be789c` digest `sha256:e187e307923d1` created 03:47Z。**注**：`scs001/platform-image-verify` 已归档只读，旧 skill 记载的该路线已失效）
 
-- [ ] 4.2 `facet.yaml` 滚到新 tag，注释写明含介绍页文案，回滚值记为 `sha-9364018`。
-  验证：进 pod 核 digest；`curl -s https://facet.finddatatech.cloud/assets/index-*.js`（按实际文件名）里 grep 到新措辞的关键片段。
+- [x] 4.2 `facet.yaml` 滚到新 tag，注释写明含介绍页文案，回滚值记为 `sha-9364018`。
+  验证：进 pod 核 digest；`curl -s https://facet.finddatatech.cloud/assets/index-*.js` 里 grep 到新措辞的关键片段。（实测：commit 6d05bea9 推 gitee；ArgoCD refresh 后 spec=sha-5be789c；pod facet-5b5d779bc7-9c4r5 imageID `sha256:e187e307923d1d2d650eeca4b9615408c64400fb6894fcb8303ec24d70c482b9` = ccr digest，ready=true restarts=0）
 
-- [ ] 4.3 线上验收：谦面 `#/` 显示新文案，且详情页仍显示三支柱（防止「文案上了、跟片被回滚」的组合态）。
-  验证：两件事同一次检查——`#/` 的 subtitle 含新词，且任一团队包详情页有「记忆」「团队编制」段。
+- [x] 4.3 线上验收：谦面 `#/` 显示新文案，且详情页仍显示三支柱（防止「文案上了、跟片被回滚」的组合态）。
+  验证：两件事同一次检查——`#/` 的 subtitle 含新词，且任一团队包详情页有「记忆」「团队编制」段。（实测：线上 bundle `index-ZbvGjv6R.js` 含「团队模板还可声明记忆」×2、「声明了的逐段呈现」×1、旧文案 0 次；同时含「本包未声明记忆」「本包不声明团队编制」；`/api/packs/<id>` 仍返回 pillars=true team=true）
 
 ## Workflow follow-up
 

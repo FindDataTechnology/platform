@@ -47,14 +47,29 @@ node scripts/make-public-snapshot.mjs --init
 
 - 想把在途代码（如 cells 迁移）带进快照：先在私仓提交，再重跑脚本。
 - 脚本失败 = 验证不通过（清洗表失效/新泄漏/结构缺失），按输出修表或修文件后重跑；失败时输出目录会被删除。
-- `--init` 会在快照里 `git init` + 单条 release commit。**注意：每次 `--init` 都是新目录，remote 需重加**——重发完整命令：
+- `--init` 会在快照里 `git init` + 单条 release commit。它造的是**无父提交**的新仓，
+  直接推已有历史的公开仓才需要 force——**别这么做**，用下面的叠提交法。
+
+- **推快照：叠提交，不 force（2026-11-20 用户指出「老是 force 很奇怪」后改）**
 
 ```bash
-node scripts/make-public-snapshot.mjs --init
-cd dist-opensource/platform
-git remote add origin https://github.com/FindDataTechnology/platform.git
-git push --force origin main   # 快照仓无共同历史，force 是常态
+node scripts/make-public-snapshot.mjs --init --ref gitee/main   # 先出树（--init 只为了拿到干净的 dist）
+cd /tmp && rm -rf snap && git clone git@github.com:FindDataTechnology/platform.git snap
+cd snap
+gh api repos/FindDataTechnology/platform --jq .archived   # 必须是 false；true=只读，push 必被拒
+git log --oneline -1                                     # 记下基座（并发会话可能刚推过）
+rsync -a --delete --exclude '.git' ~/finddata/paas/dist-opensource/platform/ ./
+git status --short | grep -c '^ D'                       # 必须是 0：纯增量，没有文件被裁掉
+git add -A && git commit -m "snapshot: paas <真sha> — <说明>"
+git push origin main                                     # ← 不带 --force，快进
 ```
+
+  两条硬门：删除数必须为 0（否则先查快照为什么裁掉了东西）；基座必须是镜像仓当前 HEAD。
+  force 唯一合理的场景是**公开仓历史被彻底重写**（例如首次开源、去敏），那属一次性事件，
+  应在 commit message 里写明原因，不能当日常做法。
+
+- ⚠️ `scs001/platform-image-verify` **已归档只读**，push 报 `archived so it is read-only`，
+  force 也不行。此前本文把它当发布仓，是错的。
 
 ## 3. 发布（人工）
 
@@ -70,7 +85,7 @@ git push --force origin main   # 快照仓无共同历史，force 是常态
 ## 4. 发布后维护
 
 - **CI 现状（2026-10-02，run 6 起）**：**强制门全绿**（lint ✓ typecheck ✓ dsh-contracts ✓ unit ✓（614 测试 + 环境门控跳过）locales ✓ build ✓）；e2e **咨询态**（continue-on-error：约 4 条确定性失败在 dev 机同样失败——composer overflow / session-navigation streaming-stop / chat-outline hover / message-actions，属并行会话活跃赛道既有债，清零后翻转回强制）；CI 侧 dsh 自举钉了 cordis-plugin-hmr@1.0.16（dsh-matrix 同款）。**badge 门槛=run 全绿**（咨询态下即强制门全绿）。
-- 私仓继续是开发主场；想同步公开仓时：私仓提交 → 重跑脚本 → 快照仓 `git pull` 不适用（无共同历史），用 `--init` 产出的单 commit 仓库可 `git remote add + git push --force` 或改为在公开仓上打 tag 重发。**建议节奏**：按版本 tag 发快照（v1.3.1、v1.4.0…），不发滚动 main。
+- 私仓继续是开发主场；想同步公开仓时：私仓提交 → 重跑脚本 → **按 §2 的叠提交法推**（clone 公开仓、铺树、正常 commit、`git push`），**不要 force**。**建议节奏**：按版本 tag 发快照（v1.3.1、v1.4.0…），不发滚动 main。
 - five-lines-public-surface 战役的 3.x 任务（描述/topics/横幅映射表）补登这个仓（base 线）。
 - 新增文件若含内网信息，靠脚本验证兜底：禁忌模式扫描会 fail；清洗表要同步维护（scrub rot 会硬失败提示）。
 

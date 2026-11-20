@@ -2,7 +2,7 @@
 // Build the open-source snapshot of this private repository.
 //
 //   node scripts/make-public-snapshot.mjs [--ref HEAD] [--out dist-opensource/platform]
-//        [--skip-gitleaks] [--init]
+//        [--skip-gitleaks] [--init | --stack <publish-repo-url-or-path>]
 //
 // Pipeline:
 //   1. Export the committed tree via `git archive <ref>` — gitignored secrets
@@ -69,6 +69,17 @@ const SKIP_GITLEAKS = args.includes("--skip-gitleaks");
 // local branch.
 const REF_SHA = execFileSync("git", ["rev-parse", `${REF}^{commit}`], { cwd: REPO_ROOT, encoding: "utf8" }).trim();
 const DO_INIT = args.includes("--init");
+// --stack <repo>: commit ON TOP of that repo's main instead of creating a new
+// root. A routine re-publish wants this — it pushes as a fast-forward, so no
+// `--force` is needed and the published history stays traceable.
+const DO_STACK = argValue("--stack", null);
+// Refuse the two together: one produces a new root, the other deliberately
+// builds on an existing one; silently letting --init win would surprise the
+// caller at push time (exactly the "why do I always need --force" trap).
+if (DO_STACK && DO_INIT) {
+  console.error("--stack and --init are mutually exclusive (--stack already creates the repo).");
+  process.exit(2);
+}
 
 if (!/^[A-Za-z0-9._/-]+$/.test(REF)) {
   console.error(`invalid --ref: ${REF}`);
@@ -732,6 +743,57 @@ try {
   }
 
   // ─── 6. Optional: make it a push-ready git repo ─────────────────────────────
+  //
+  // Two shapes, and picking the wrong one is what forces a `git push --force`:
+  //
+  //   --init            a NEW root commit (no parent). Right for a first
+  //                     open-sourcing or a deliberate history rewrite; wrong
+  //                     for a routine re-publish, because the published repo
+  //                     already has history and Git sees two unrelated roots.
+  //   --stack <base>    one commit ON TOP of an existing ref (default branch of
+  //                     the publish repo). A routine re-publish wants THIS: the
+  //                     push is a fast-forward, history stays traceable, and
+  //                     no force is ever needed.
+  //
+  // Both refuse to run when the working tree has deletions relative to the
+  // base — a snapshot that silently drops files is how a release loses code.
+
+  if (DO_STACK) {
+    execFileSync("git", ["init", "-q", "-b", "main"], { cwd: OUT });
+    execFileSync("git", ["fetch", "--depth", "1", DO_STACK, "main"], { cwd: OUT, stdio: "inherit" });
+    execFileSync("git", ["reset", "--soft", "FETCH_HEAD"], { cwd: OUT });
+    execFileSync("git", ["add", "-A"], { cwd: OUT });
+
+    const dels = execFileSync("git", ["diff", "--cached", "--diff-filter=D", "--name-only"], {
+      cwd: OUT,
+      encoding: "utf8",
+    })
+      .split("\n")
+      .filter(Boolean);
+    if (dels.length > 0) {
+      fail(
+        `snapshot deletes ${dels.length} file(s) relative to ${DO_STACK}:\n  ${dels.slice(0, 10).join("\n  ")}\n` +
+          "A routine re-publish must be additive. Check EXCLUDE_PATHS before overriding.",
+      );
+    }
+
+    execFileSync(
+      "git",
+      [
+        "-c",
+        "user.name=Platform Release",
+        "-c",
+        "user.email=release@localhost",
+        "commit",
+        "-q",
+        "-m",
+        `snapshot: paas ${REF} ${commit}`,
+      ],
+      { cwd: OUT },
+    );
+    const base = execFileSync("git", ["rev-parse", "--short", "HEAD^"], { cwd: OUT, encoding: "utf8" }).trim();
+    console.log(`git      ✓ stacked on ${base} — push without --force`);
+  }
 
   if (DO_INIT) {
     execFileSync("git", ["init", "-q", "-b", "main"], { cwd: OUT });
@@ -750,7 +812,11 @@ try {
       ],
       { cwd: OUT },
     );
-    console.log("git      ✓ initialized, single release commit");
+    console.log(
+      "git      ✓ initialized, single release commit" +
+        "\n           ⚠ this is a NEW root commit: pushing it to a repo with existing history needs --force." +
+        "\n             For a routine re-publish use --stack <repo-url-or-path> instead.",
+    );
   }
 
   console.log(
