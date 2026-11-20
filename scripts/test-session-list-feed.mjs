@@ -35,9 +35,9 @@ const AUTOMATED = [
 ];
 const ids = [...HUMAN, ...AUTOMATED];
 for (const id of ids) chatHistory.createSession(id);
-ids.forEach((id, i) =>
-  chatHistory.recordMessage(id, "user", `message ${i}`),
-);
+ids.forEach((id, i) => {
+  chatHistory.recordMessage(id, "user", `message ${i}`);
+});
 
 const listIds = (scope) =>
   db.listChatSessions(scope).map((s) => s.id);
