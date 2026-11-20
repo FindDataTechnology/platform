@@ -61,28 +61,17 @@ before(async () => {
     },
   };
 
-  // The seam: replace the module's own handleMessage with a recorder. The route
-  // imports the module namespace, so this is the same binding it calls.
+  // The route's turn seam (registerBotEventRoutes reads ctx.botTurnRunner).
   turnCalls = [];
+  ctx.botTurnRunner = async (botId, args) => {
+    turnCalls.push({ botId, ...args });
+  };
   bots.initBots(ctx);
   server = app.listen(0);
   base = `http://127.0.0.1:${server.address().port}`;
-
-  // Record turns by watching the DB-visible effect: a bot with no session row
-  // would otherwise start a real turn against the stub bridge. Simplest honest
-  // seam: wrap the exported function on the namespace object.
-  const original = bots.handleMessage;
-  bots.handleMessage = async (botId, args) => {
-    turnCalls.push({ botId, ...args });
-    return undefined;
-  };
-  // The route captured the namespace binding at import time, so patch the
-  // object it holds (ESM namespace objects are live).
-  globalThis.__originalHandleMessage = original;
 });
 
 after(() => {
-  if (globalThis.__originalHandleMessage) bots.handleMessage = globalThis.__originalHandleMessage;
   bots.stopAll();
   server?.close();
   fs.rmSync(tmpRoot, { recursive: true, force: true });

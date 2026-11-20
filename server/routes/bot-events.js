@@ -40,6 +40,10 @@ function botForBinding(db, bindingId) {
 
 export function registerBotEventRoutes(ctx) {
   const { app } = ctx;
+  // Injectable for tests. Defaulting here (not at import time) keeps the
+  // production binding and gives the suite a seam that does not need to reach
+  // into a frozen ESM namespace.
+  const runTurn = (botId, args) => (ctx.botTurnRunner ?? bots.handleMessage)(botId, args);
 
   app.post(EVENTS_PREFIX, express.json({ limit: "64kb" }), async (req, res) => {
     const expected = eventsToken();
@@ -99,13 +103,11 @@ export function registerBotEventRoutes(ctx) {
     // that takes minutes must not hold the delivery confirmation open. A failed
     // turn is THIS cell's problem to log, not a reason to redeliver a message
     // that already reached us.
-    void bots
-      .handleMessage(bot.id, {
-        chatKey: String(envelope.chatKey ?? ""),
-        senderName: envelope.senderName ?? envelope.senderId ?? null,
-        text,
-      })
-      .catch((err) => console.warn(`[bot-events] turn failed for bot "${bot.name}": ${err.message}`));
+    void runTurn(bot.id, {
+      chatKey: String(envelope.chatKey ?? ""),
+      senderName: envelope.senderName ?? envelope.senderId ?? null,
+      text,
+    }).catch((err) => console.warn(`[bot-events] turn failed for bot "${bot.name}": ${err.message}`));
 
     return res.status(200).json({ ok: true });
   });
