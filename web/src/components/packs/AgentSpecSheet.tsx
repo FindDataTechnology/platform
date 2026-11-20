@@ -180,7 +180,7 @@ function PillarMemorySection({
           return (
             <Fragment key={axis}>
               <dt className="font-mono text-muted-foreground">{axis}</dt>
-              <dd className={cn(differs && "text-amber-600 dark:text-amber-500")}>
+              <dd className={cn(differs && "text-warning")}>
                 {String(row.effective)}
                 {differs && (
                   <span className="ml-1 text-muted-foreground">
