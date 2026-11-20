@@ -37,6 +37,7 @@ const mkPack = (id, over = {}) => ({
   featured: false,
   official: false,
   badge: null,
+  visibility: "public",
   ...over,
 });
 
@@ -44,7 +45,7 @@ const mkFixture = () => {
   const packs = [
     mkPack("alpha-suite", { featured: true, official: true, manifest: { skills: [{ name: "alpha-skill", description: "bundled skill" }], mcpServers: [{ registryName: "eco-mcp-fetch" }] } }),
     mkPack("beta-facade", { badge: "facade", category: "company" }),
-    mkPack("gamma-private", { category: null, featured: false }), // fails the predicate
+    mkPack("gamma-private", { category: null, featured: false, visibility: "private" }), // fails the predicate: not visible, not curation
   ];
   const listingsByLocale = Object.fromEntries(
     ["zh-CN", "en", "es", "fr", "ja"].map((l) => [
@@ -79,11 +80,21 @@ const mkFixture = () => {
 
 const listFromFixture = (fx) => fx.listingsByLocale;
 
-test("admission predicate mirrors loadListedPacks: public+non-unlisted+curated, whitelist replaces", () => {
-  assert.equal(admissionPredicate(mkPack("a", { category: "x" })), true);
-  assert.equal(admissionPredicate(mkPack("a", { featured: true })), true);
-  assert.equal(admissionPredicate(mkPack("a", { category: null, featured: false })), false);
-  assert.equal(admissionPredicate(mkPack("a", { category: null, featured: false }), ["a"]), true);
+test("admission predicate is visibility, not curation; whitelist replaces", () => {
+  // Curation must NOT gate admission (pack-marketplace spec: presentation-level only).
+  assert.equal(admissionPredicate(mkPack("a", { category: null, featured: false })), true,
+    "uncategorised + unfeatured + public is still admitted");
+  assert.equal(admissionPredicate(mkPack("a", { category: "x", featured: true })), true);
+  // Curation cannot admit what visibility excludes.
+  assert.equal(admissionPredicate(mkPack("a", { category: "x", featured: true, visibility: "private" })), false,
+    "curation must not override visibility");
+  assert.equal(admissionPredicate(mkPack("a", { unlisted: true })), false);
+  assert.equal(admissionPredicate(mkPack("a", { visibility: "private" })), false);
+  // Missing visibility means public (the market's own default).
+  assert.equal(admissionPredicate({ id: "bare" }), true);
+  // An explicit whitelist replaces the rule entirely.
+  assert.equal(admissionPredicate(mkPack("a", { visibility: "private" }), ["a"]), true);
+  assert.equal(admissionPredicate(mkPack("a"), ["other"]), false);
 });
 
 test("slug is species-namespaced and stable across content updates", () => {
