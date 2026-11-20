@@ -214,7 +214,7 @@
     "tiny-control": 4
   },
   "web/src/components/fleet/TeamsOverviewBoard.tsx": {
-    "tiny-control": 10
+    "tiny-control": 6
   },
   "web/src/components/llm/ModelList.tsx": {
     "tiny-control": 2
@@ -247,7 +247,7 @@
     "tiny-control": 7
   },
   "web/src/components/packs/PackMarketView.tsx": {
-    "tiny-control": 8
+    "tiny-control": 4
   },
   "web/src/components/packs/PackPillarsEditor.tsx": {
     "tiny-control": 1
