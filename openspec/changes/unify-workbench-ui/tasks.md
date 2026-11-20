@@ -50,3 +50,8 @@
 
 - [x] 9.1 首片 `sha-fffb8ac` 上产后逐页量：11/13 页归零，残留 `/resources` 300 个（ResourceCard 六个行动）、`/agents` 8 个（垂类 chip）、`/fleets` 5 个（视图切换器）。**根因是本地空库这些列表为空**，按钮根本没渲染——自测绿不等于真机绿（记入 [[verify-the-broken-thing-not-its-neighbor]] 同族教训）。
 - [x] 9.2 补齐后本地复测六页全 0；随后出第二片带上该修复。
+
+## 10. 生产登录后逐页实测（2026-11-20，aloadtree 账号）
+
+- [x] 10.1 13 页实测：`/resources` 0/400、`/tasks` 0/6460、`/inbox` 0/46、`/knowledge` 0/35、`/memory` 0/36、`/channels` 0/28、`/apps` 0/27、`/machines` 0/21、`/zhiyu` 0/24、`/flows` 0/19、`/tuning` 0/12 **全归零**；`/agents` 8/39、`/fleets` 5/73 两处残留已定位（PackMarketView 垂类 chip、TeamsOverviewBoard 视图切换 h-6）并修掉（`b46ce415e`），待第三片生效。
+- [x] 10.2 **发现并记下**：本地「改对了」不等于生产改对了——第二片 `sha-3f57e81` 从没滚到生产（被别人的片顶掉），所以我此前「已修好」的结论在生产上是不成立的。判据只能是**生产 pod 内的 bundle 字面量**，不是我的本地测量。
