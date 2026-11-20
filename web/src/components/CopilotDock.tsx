@@ -331,6 +331,25 @@ export function CopilotDock({ send, navCollapsed = false }: Props) {
       window.location.origin,
     );
   }, []);
+
+  // The embed asks for context once its listener is registered
+  // (`copilot-context-hello`). Everything else here is best-effort timing:
+  // however the load/commit/interaction ordering falls, the frame's own request
+  // is the one delivery that CANNOT be too early — the listener exists by
+  // definition when the message comes from it. 2026-11-20: without this the
+  // first send raced the embed's own effect and page/view were dropped, while
+  // `board` survived only because it also rides the iframe URL.
+  useEffect(() => {
+    if (!open) return;
+    const onHello = (e: MessageEvent) => {
+      if (e.origin !== window.location.origin) return;
+      if (e.data?.type !== "copilot-context-hello") return;
+      if (e.source !== frameRef.current?.contentWindow) return;
+      sendContext();
+    };
+    window.addEventListener("message", onHello);
+    return () => window.removeEventListener("message", onHello);
+  }, [open, sendContext]);
   // Re-send whenever the payload changes. Keyed on a derived string rather than
   // the individual values: `sendContext` reads a ref, so the linter is right
   // that those values are not dependencies OF THE CALLBACK — but a change in
