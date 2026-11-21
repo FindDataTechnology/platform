@@ -201,7 +201,8 @@ test("seedFrontHall copies the page assets, never generated/ or deploy/", () => 
   fs.mkdirSync(path.join(src, "generated"));
   fs.writeFileSync(path.join(src, "generated", "snapshot.json"), '{"mail":"x@y.com"}');
   fs.mkdirSync(path.join(src, "deploy"));
-  fs.writeFileSync(path.join(src, "deploy", "README.md"), "103.236.89.212");
+  // 用明显的假内容，不用真实地址——本文件会进公开快照，泄漏门会（正确地）拦它。
+  fs.writeFileSync(path.join(src, "deploy", "README.md"), "placeholder deploy notes");
 
   const copied = seedFrontHall({ siteRoot: dst, from: src });
   assert.ok(copied.includes("index.html"));
