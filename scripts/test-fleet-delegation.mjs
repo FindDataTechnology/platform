@@ -1314,3 +1314,35 @@ test("写入口:代理（内部桥接身份）不得修改自己的授权边界"
     server.close();
   }
 });
+
+// ── owner decision path still grades (regression: the two-tier rewrite
+// removed classifyProvenance from the import while a call site remained) ────
+test("主人裁决路径仍能判级（declaredSource 分支不留悬空引用）", async () => {
+  const { server, call } = await startServer();
+  try {
+    const F = "fleet_owner_grade";
+    fleetDb.createFleet({ id: F, name: "主人判级队", ownerEmail: OWNER });
+    fleetDb.createMember({
+      id: "m_og", fleetId: F, title: "岗", targetKind: "persona", targetId: "preset-og",
+      cadence: { cron: "0 * * * *", tz: null, enabled: true },
+    });
+    fleetDb.appendDecision({
+      id: "d_og", fleetId: F, memberId: "m_og", question: "主人亲判",
+      options: [{ value: "y", label: "批" }], severity: "low", route: "owner", category: "routine-ops",
+    });
+    // Declared source path → classifyProvenance; undeclared path → deriveOwnerGrade.
+    const withDecl = await call("POST", `/api/fleets/${F}/decisions/d_og/approve`, { choice: "y", sourceKind: "owner-direct" });
+    assert.equal(withDecl.status, 200, JSON.stringify(withDecl.body));
+    assert.equal(fleetDb.getDecision("d_og").precedentGrade, "owner-authored");
+
+    fleetDb.appendDecision({
+      id: "d_og2", fleetId: F, memberId: "m_og", question: "主人亲判2",
+      options: [{ value: "y", label: "批" }], severity: "low", route: "owner", category: "routine-ops",
+    });
+    const noDecl = await call("POST", `/api/fleets/${F}/decisions/d_og2/approve`, { choice: "y" });
+    assert.equal(noDecl.status, 200, JSON.stringify(noDecl.body));
+    assert.equal(fleetDb.getDecision("d_og2").precedentGrade, "owner-authored");
+  } finally {
+    server.close();
+  }
+});
