@@ -65,12 +65,20 @@
 
 - [x] 5.3 真机走一遍主流程：登录 → 创作台 → AI 起草 → 采用 → 铸造 → 在本域建队 → 在谦面管理。
   验证：全流程不出现跨域跳转（除主动点「在平台打开」）。
-  **服务端闭环已验（2026-11-21，facet 生产 pod）**：用真实内部身份打 facet `/api/fleets*`：
-  建队 201(`origin=facet`,`state=paused`) → PATCH 起队 200(`state=active`) → 读详情 200 → 删除 200。
-  全程命中 `/data/facet/fleets.db`，`fleets-routes.js` 无任何 `fetch`/`PLATFORM_INTERNAL_URL`/跨域调用
-  （grep 实证）。**UI 逐屏点查（登录→创作台→AI 起草→采用→铸造 这一串浏览器交互）未在本轮做**——
-  需浏览器会话；前端已随镜像进 web/dist、grep 契约（3.1/4.1/4.3）CI 绿。这部分留浏览器联调，不宣称已点。
-
+  **ego-browser 真机走查（2026-11-21，https://facet.finddatatech.cloud，登录 aloadtree 官方号）**：
+  - 已真点验通过：登录态 whoami 正确；「我的团队」tab 仅登录态出现（匿名不出现，`user?["studio","fleets"]:[]`
+    经 grep 与匿名 401 双证）；`/fleets` 页「新建团队」→ 本域建队成功（列表出现、`本域创建`徽标）→
+    「全队恢复」状态 已暂停→运行中 → 删除；管理页显式「未接入执行方——本部署只组织团队，不运行团队」
+    （只管不跑的 UI 呈现）。全程 URL 未离开 facet 域、无新窗口。
+  - **铸造这一步被一个与本 change 无关的既有产品门挡住**：`aloadtree` 在 `OFFICIAL_AUTHOR_EMAILS`，
+    官方账号铸团队模板要求 manifest 带全 en 覆盖；而 `assembleManifest(content)` **不读 `content.i18n`**，
+    蓝图铸造产物无法携带 i18n ⇒ 官方作者从 IDE 铸造团队模板恒 422 `official_en_coverage_incomplete`。
+    这是 blueprint→pack 的 i18n 断链（既有缺陷，非本 change 引入），故「铸造后点『进入团队管理』」
+    这一段本轮无法用真实铸造触发。
+  - 「铸造后不跨域」这段 UI 逻辑仍有静态证据：`StudioView` 的 `onDeployTeam` 分支 `return`、不 `window.open`；
+    `window.open` 全文件仅 `handleNavigate` 一处（显式「在平台打开」）。前端 grep 契约 CI 绿。
+  - **结论**：登录/建队/管理/只管不跑/不跨域（管理面）真机成立；「铸造→进入团队管理」一跳因上述既有
+    i18n 断链未能在官方账号下真实走到，如实记为受环境阻塞，不宣称已点。
 ## Workflow follow-up
 
 - 归档时同步 `facet-platform` 与新建的 `facet-fleet-plane` 到主 specs。
