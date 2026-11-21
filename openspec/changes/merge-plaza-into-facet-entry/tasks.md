@@ -41,6 +41,7 @@
       · 交互正常：全部 787 → 技能页签 **108**（正是技能总数）→ 搜索「合同」**13**；
       · **发现缺陷**：`intro-team-templates` / `intro-creation-path` / `intro-creation-gate` / `intro-cta-studio` 各渲染**两次**——`ProductIntroSection` 内部已含这两段，`EntryView` 又单独调了一遍。已修（入口页只排序、不复制内容），本地复验四项各为 1。
       · 匿名访问 `#/studio` `#/fleets` `#/mine` `#/curate` 回落入口页，是 `App.tsx` 的既有身份门（spec 要求 denied view 渲染入口页而非空壳），非缺陷。
+      · **修复后二次验收（镜像 sha-547f4eb，2026-11-21）**：四项重复全部变 1；12 章节按序；画廊 822 卡片实时刷新、技能页签 108；`#/packs`/`#/mcp`/`#/docs` 三个公开视图标题正确；`/llms.txt` `/catalog.json` `/robots.txt` 全 200。
 
 ## Workflow follow-up
 
