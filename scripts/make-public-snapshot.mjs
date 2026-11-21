@@ -160,6 +160,12 @@ const EXCLUDE_PATHS = new Set([
   "docs/spider-heal-fleet-egress-handoff.md", // spider-heal runner egress handoff: tailnet IPs, cluster names, PAT plumbing
   "docs/pack-source-lineage.md", // pack source-ownership matrix: private repo names (fd-craw-private), gitee wiring, packIds, ops accounts
   "docs/handoff-last-four-steps.md", // cross-session handoff: cites the private repo name (fd-craw-private) and branch/PR plumbing; same class as the three handoffs above
+  // 谱系闸（unify-supply-spine-lineage D1，2026-11-21）：判据本身就是「部署清单里的
+  // image tag ↔ 台账 ↔ 出片仓」三方的路径，注释里必须写出 fd-infra-deploy 的清单位置。
+  // 它是**私有仓内部的运维闸**，公开快照里既没有 fd-infra-deploy 也没有那份清单，
+  // 带过去只会是一段跑不起来的死代码——同 docs/registry-maintenance.md 一类。
+  "scripts/check_registry_image_lineage.py",
+  "docs/registry-lineage.json", // 同一台账：tag↔commit↔出片仓，本仓路径与集群事实
   // internal deploy plumbing
   "Makefile", // k8s/argocd deploy wrapper + prod live-service URL
   "Jenkinsfile",
@@ -335,7 +341,13 @@ const EXCLUDE_PREFIXES_EXTRA = ["servers/fd-health-mcp/", "docs/sub2api-fork-pat
 const EXCLUDE_PREFIXES = [
   // 广场站点生成产物与部署跑本（2026-11-03 禁品扫描拦下：雷池 IP、真实市场邮箱）：
   // 真源私有仓，站点经 rsync 上机、不靠公开快照分发；其测试随 EXCLUDE_PATHS 排除。
-  "site-plaza/",
+  // site-plaza/ 2026-11-21 起**只排两个文件**，不再整目录排除：
+  // 逐文件扫过——index.html / style.css / script.js / locales/五语 全部零命中，
+  // 禁品只在 `generated/snapshot.json`（真实市场邮箱）与 `deploy/README.md`
+  // （雷池主机与部署路径）。整目录排除会让「门厅进 facet 进程」这条唯一正道
+  // 走不通（C2 的前提），而它要挡的东西只有这两个文件。
+  "site-plaza/generated/snapshot.json",
+  "site-plaza/deploy/",
   "k8s/",
   "argocd/",
   "openspec/changes/", // change archives carry live-ops notes (IPs, builds)
