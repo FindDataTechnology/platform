@@ -50,3 +50,17 @@
   - 加测试钉住这个洞：构造 12 条未复核场景，断言**覆盖门绿、形状门红**——「只调一个校验器」的写法会立刻变红。（初版该测试只造 9 条，形状门先报「场景数 <12」把 review 拒绝盖住，会假绿；改 12 条才对得准。）
 - [ ] 4.2 出裁决并回填本 change。verify：裁决为通过/存疑/回归之一，且写明平局占比与两臂分差
 - [ ] 4.3 若判回归：删 `FD_MEMORY_DIGEST_MERGE_OWN_SHARED` 并重建 platform，记录停机窗与恢复形状。verify：`tools/yongyi-digest-turn-cost.mjs` 显示请求/回合回到 ~3
+
+> **2026-11-21 12:00 复核：数据侧已机检通过，只差人签 review**
+> 12 条场景在 `fd-memory/fixtures/eval/merge-scenes.json`，分三组各 4 条
+> （`mx-*` 自有经验 / `mo-*` 自有+共享 / `ms-*` 纯共享），全部 `merge_only: true`。
+>
+> **机检结果：0 问题**。判据（我跑的，可复现）：
+> - 每条的 `expected_background` 都能在 `history.pages` / `sharedPages` / `notes` /
+>   `sharedNotes` 里找到出处；
+> - 每条的 `shared_expected_background` 都能在 `sharedPages` / `sharedNotes` 里找到出处；
+> - 12 条都有 `task`、`expected_background` 非空。
+>
+> ⇒ **卡的确实只是 `review` 字段**（`src/continue-scenes.ts:103` 硬门：
+> `review !== "reviewed"` 即拒跑），不是数据不全。人签时不必重做数据核对，
+> 只需逐条读 `task` + `expected_background` 判断「这个期望是否合理且不涉密」。
