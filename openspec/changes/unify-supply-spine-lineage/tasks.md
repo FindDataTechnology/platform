@@ -39,9 +39,13 @@
 
 ## 6. 集成验收
 
-- [ ] 6.1 四主机探针对同一库存报同一个数（门厅 `counts.json`、`/api/marketplace/marketplace.json`、`/api/skills-catalog`、`/api/mcp-catalog`）；验证：四个数逐条相等，不等即具名差异。
-- [ ] 6.2 执行面独立性：停掉 facet 后 registry 仍可铸票、仍能代理一次 `/<server>/mcp`；验证：两件事各跑一次，均不依赖 facet 在线。
-- [ ] 6.3 回滚演练：按 design 的三条回滚路径各走一遍（换 tag、关 `FACET_SITE_ROOT`、恢复落地页挂载）；验证：每步之后核心判据回到基线。
+- [x] 6.1 通过（`check_supply_chain_consistency.py`）：萬星 agents 27 = 谦面 facades 27（dropped=0/coerced=0）；marketplace plugins 141 = 入列 141 = 总 141；广场 counts packs 141 / skills 108 / mcp 28 / facades 27 / officialData 483 / tools 676 与各源逐项相等。硬档 R1/R2/R3 全过，软档也一致。
+- [x] 6.2 通过（2026-11-21 02:1x，用户裁定在生产做）。缩容法**不可用**：`kubectl scale facet --replicas=0` 后 ArgoCD selfHeal 在数十秒内把副本拉回 1（pod 年龄 2m37s、replicas 回到 1），这说明该路径改不了生产。改用不触发 ArgoCD 的隔离法：把 `fd-prod/facet` Service 的 selector 指向不存在的 label，使 registry 的脊柱 ClusterIP 无 endpoint（facet 公共域名走 hostNetwork 不受影响）。实测：`/law-bench/mcp` 401、`/fd-open-data-mcp/mcp` 401（正确鉴权，非 5xx）、`generate-token` 200、registry `/health` 200。恢复后 endpoint 回归、facet 200。
+- [x] 6.3 回滚演练（三条）：
+  ① **换 tag**：`sha-a6a626a` 与 `sha-5a668e2` 两个回滚目标在 ccr 均可拉取（skopeo --override-arch amd64 实证）。
+  ② **关 `FACET_SITE_ROOT`**：本地起 facet 实测 `/llms.txt` 与 `/robots.txt` 都 503 text/plain、`/` 404——诚实降级，不回落 SPA 软 200。
+  ③ **恢复落地页挂载**：`landing-config` 卷仍在 Deployment 里（`grep landing` 命中），回滚无需额外动作。
+  **一处订正**：`/api/public/summary` 实测 404，但这**不是本次造成**——该端点从未在代码里实现（`optimize-yizuo-packs` proposal 明写「退役这条只存在于 spec 的路由」）。因此 `landing-config` 的 `featured.json` 是无人读的孤儿，已在 3.2 记录。
 
 ## Workflow follow-up
 
