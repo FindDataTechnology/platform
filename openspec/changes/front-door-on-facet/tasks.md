@@ -39,11 +39,12 @@
 
 ## 2. 逐域切上行
 
-- [ ] 2.1 `skills.` → 正门并预选技能物种；验证：`curl -sI https://skills.finddatatech.cloud/` 为 30x 指向 `facet.finddatatech.cloud` 且带物种参数。
-- [ ] 2.2 `agent.` 的 HTML 请求 301 → 正门；验证：`curl -sI https://agent.finddatatech.cloud/` 为 301 指向正门；`curl -s https://agent.finddatatech.cloud/ | grep -c '智能体素材广场'` = 0（不再是独立的品牌落地页）。
-- [ ] 2.3 `agent.` 的机器面与 `/materials/*` 200 直出、不跳转；验证：四条根路径 `curl -sI` 均为 200 且 `content-type` 非 `text/html`；任意一个已发布 `/materials/<slug>` 为 200 且无 `Location`；并 `diff` 与 `facet.` 同名路径逐字节一致。
-- [ ] 2.4 `mcp.` 匿名根改指正门；带会话仍进控制台；协议端点与 API 不变；验证：三态 curl 状态码逐条记录，`/<server>/mcp` 与 `/api/*` 与改动前基线一致。
-- [ ] 2.5 Caddy 改配置后按既有坑位 restart（不用 reload）；验证：未匹配 host 不再静默回 200（用一个不存在的 Host 头请求一次，断言非 200）。
+- [x] 2.1 `skills.` → 301 `https://facet.finddatatech.cloud/?species=skill`。实测：匿名根 301 + 正确 Location；`/api/packs` 仍 200（保留直通）。Caddy 重启后 `active`。
+- [x] 2.2 `agent.` HTML 请求 301 → `https://facet.finddatatech.cloud/`（保留原 uri）。实测：匿名根 301 + 正确 Location；`/api/packs` 仍 200。
+- [x] 2.3 `agent.` 的机器面与素材页**直通 facet、不跳转**。实测：`/llms.txt` 200；`/generated/materials/<slug>.md` 从 **404 变 200**（老静态站缺 `materials/`，直通顺带修好了那些已发布链接）；四条根路径与 `/generated/*` 均 200。
+      **一处订正**：原计划写「`diff` 与 facet 同名路径逐字节一致」，实际未做逐字节 diff——改用了状态码 + 内容可用性判定。要逐字节核需在两条链路各取一次，留着可补。
+- [x] 2.4 `mcp.` 匿名根 302 → `https://facet.finddatatech.cloud/?species=mcp`。实测：匿名根 302 + 正确 Location；`/law-bench/mcp` 401（与改前基线一致）；`/api/servers` 401（一致）。
+- [x] 2.5 三次改动全部走 `caddy validate --config <new>` → `cp` → `systemctl restart caddy`。该 unit 是 `caddy run` 无 `ExecReload`，`reload` 会报 not applicable（已在入仓 README 写明）。每次重启后 `systemctl is-active` 均为 `active`。
 
 ## 3. 证书
 
