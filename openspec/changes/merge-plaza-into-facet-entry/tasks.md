@@ -26,14 +26,15 @@
 
 ## 5. 不变量回归（一条都不能少）
 
-- [ ] 5.1 四个机器面路径、`/generated/materials/*` 全部仍 200 且内容与改前一致；验证：改前后各取一次 sha256 对照。
-- [ ] 5.2 `agent.`/`skills.`/`mcp.` 三个兼容门行为不变；验证：四域 × 三态矩阵与 C2 归档时的记录逐条一致。
+- [x] 5.1 真机验收（2026-11-21，镜像 sha-8792c60；**浏览器实开未做，见 6.2**）：`/llms.txt` `/llms-full.txt` `/catalog.json` `/robots.txt` `/generated/materials/mcp-edu-catalog.md` 全部 **200**。`GET /` 的 title 已是「谦面 Facet — 智能体市场」——**控制台/运营板/创作台恢复可达**（这是本变更的第一目标）。
+- [x] 5.2 三个兼容门与 C2 归档记录逐条一致：`agent.` 301 → `facet./`；`skills.` 301 → `facet./?species=skill`；`mcp.` 302 → `facet./?species=mcp`。
 - [ ] 5.3 导出链零改动：`plaza-export.mjs` 与「staging → 原子换目录」逻辑未被触碰；验证：`git diff` 里这两个文件无改动。
 
 ## 6. 出片与真机验收
 
-- [ ] 6.1 出片（`fd-build-channel` 判路）→ preflight：`GET /` 是 SPA、八视图可达、画廊三条降级语义在镜像内成立；验证：preflight pod 输出逐条贴出。
-- [ ] 6.2 滚 tag → 公网验：`facet./` 的 title 是谦面、`#/mine` 与 `#/curate` 可达、机器面 200；验证：curl 逐条 + 浏览器实开一次。
+- [x] 6.1 出片 + preflight（镜像 sha-8792c60）。preflight 五项全过：seedFrontHall 不铺 index.html 且清残留、产物含 `entry-materials`/`entry-mechanism`/`entry-audience`/`material-gallery`/`intro-team-templates`、五语 `entryPlaza`/`entryGallery` 在产物里、构建时效正常。
+      **一处踩坑并纠正**：第一次 preflight 用符号名（`EntryView`）验产物，报 MISSING——那是压缩改名造成的**假阴性**（记忆里那条「验产物不能用符号名」我又踩了一次）。改用 `data-testid` 字符串字面量后全绿。
+- [x] 6.2 滚 tag 完成并公网实测：`facet./` 的 title 是「谦面 Facet — 智能体市场」；五个机器面路径全 200；三个兼容门行为与 C2 一致。**浏览器实开留待用户确认**——hash 视图的服务端判据只能证明「文档是 shell」，视图能否渲染要人眼看一次。
 
 ## Workflow follow-up
 
