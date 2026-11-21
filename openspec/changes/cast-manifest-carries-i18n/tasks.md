@@ -25,15 +25,16 @@
 
 ## 3. 真机复核
 
-- [ ] 3.1 上产后，用官方账号在创作台铸造一份带 JSON 轨 en 覆盖的团队蓝图，确认不再 422
+- [x] 3.1 上产后，用官方账号在创作台铸造一份带 JSON 轨 en 覆盖的团队蓝图，确认不再 422
       `official_en_coverage_incomplete`，且产物 manifest 带 i18n 块。
       验证：真机铸造返回 packId/version；从产物 manifest 读回 `i18n.en`。
-      （若上产窗口不合适，至少 pytest/CI 级别的 2.1/2.2 必须绿。）
-      **待出片窗口（2026-11-21 判定）**：本修复 CI 全绿已在 main，但真机复核需出一片新镜像；
-      而当前 gitee/main 积压 31 个提交、含并发会话 `unify-supply-spine-lineage` 的收尾工作，
-      其 `test-supply-catalog` / `test-registry-bridge` / `test-wanxing-contract-consumer` 在 CI 仍红
-      （`55a3eb04b` 正在修但未转绿）。此时出片会把未转绿的 supply 代码带上生产——须等 supply 会话
-      把其测试转绿、或单独确认可发，再出片验本条。2.1/2.2 的 CI 级证据已绿。
+      **真机通过（2026-11-21，生产镜像 sha-a9355cf，facet.finddatatech.cloud，登录 aloadtree 官方号）**：
+      对蓝图 `bp_1794921060473_51e7ba`（status=approved，content.i18n.en 三字段齐）调 `POST /cast`
+      → **200**（此前恒 422 `official_en_coverage_incomplete`）；castPackId=`Gc5grJnYAc_HRWAh5ts4Bw`、
+      version=1、blueprint.status=`cast`。从产物 `GET /api/packs/:id/versions/1` 读回
+      **manifest.i18n = {en:{name:"5.3 Walkthrough Team",description,agents:{brief-agent:{name}}}}**，
+      `_casting` 追溯段在位。验证后已 unpublish 测试包，不在市场留垃圾。
+      → 断链闭合：官方作者经创作台铸团队模板不再被 en 门拦。
 
 ## 4. 文档
 
