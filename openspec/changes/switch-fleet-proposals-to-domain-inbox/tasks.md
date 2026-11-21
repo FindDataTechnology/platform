@@ -221,3 +221,30 @@
 > 柏讯侧 +0 与知验台 +N 早前已证。**5.2 三件齐了**，5.3 还差「真点确认」那一跳。
 >
 > 我不会替域负责人点那个按钮 —— 确认＝把内容写进对外发布的图谱，不可逆。
+
+> **2026-11-21 17:55 一条真缺陷：`crosswalk` 单元落在模板词表之外，浏览页 404**
+>
+> 复现（登录 `aloadtree`，`/d/legal/ontology`）：
+> ```
+> 策展层 knowledge_units  共 5546 个（含已删除 402）
+>   clause 5386 / law 92 / concept 42 / defines 25 / crosswalk 1   <-- 这一行
+>
+> 点 crosswalk 的「浏览」-> GET /d/legal/browse/crosswalk
+>   -> 404 {"detail":"kind 'crosswalk' is not in this domain's template"}
+> ```
+>
+> 该域模板是 `legal-domain v2`（发布层记 `v2 5897354d… 2026-11-12 chengsishi:legal-v2-2026-1`），
+> 实体类型词表只有 `clause law concept`、关系种类只有
+> `cites_law superseded_by belongs_to_contract_type defines` —— **没有 `crosswalk`**。
+>
+> ⇒ 台账把它算进了 `knowledge_units`（可数），但**任何浏览/编辑入口都到不了它**
+> （404）。这是「确认后的产物进了库，却不在模板契约内」的形态。
+>
+> **两种可能，需要人判**：
+> ① 模板 v2 该升到 v3（台账顶部已经在提示 `legal-domain v2 锚定版本落后于最新 v3`），
+>    `crosswalk` 是 v3 才引入的种类 ⇒ 升级后这条就合法了；
+> ② 这条 crosswalk 是确认流程写错了 kind ⇒ 该修数据。
+>
+> 与 `switch-fleet-proposals` 的关系：那条 `clause:合同法#第70条` 提案确认后产出的
+> 就是这条 crosswalk。所以**提案箱 → 图谱这条链的终点落在了一个模板没声明的位置**。
+> 这不阻塞 5.2/5.3 的判据（那两条要的是「确认发生了、产物进库」），但**值得单独跟**。
