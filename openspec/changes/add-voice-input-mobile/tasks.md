@@ -31,3 +31,13 @@
 - [ ] 5.2 iOS/Android 真机：同上四项 + 转写中切后台再回前台，验证=转写结果不丢、控件不悬挂
 - [ ] 5.3 弱网：转写 10s 以上仍如实显示 transcribing 并在结果到达后插入，验证=限速条件下走通一条
 - [x] 5.4 `openspec validate add-voice-input-mobile --strict` 绿
+
+> **2026-11-21 11:50 登录态实测（不是真机走查，是前置条件）**
+> 用 `aloadtree@gmail.com` 登进 platform 后调 `GET /api/voice/status`：
+> ```json
+> {"available": true, "reason": null, "keySource": "deployment",
+>  "config": {"enabled": true, "asrModel": "", "ttsModel": "", "ttsVoice": "", "ttsFormat": "mp3"}}
+> ```
+> ⇒ **语音服务在生产是可用且已启用的**（`keySource: deployment` 说明凭据来自部署而非用户自填）。
+> 5.1–5.3 要验的是三端录音器行为，不是服务可用性；但这条排除了「跑不通是因为服务没开」这一解释——
+> 之后若真机上入口不出现，问题必在客户端，不在服务端。
