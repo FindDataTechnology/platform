@@ -25,7 +25,7 @@
 
 ## 4. 脊柱备份与副本陈旧度（D6、D7）
 
-- [x] 4.1 `facet-packs-backup` 补门厅目录 + WAL 可读性判据（`bindings.json` 2026-11-14 已在内）。三处改动：① 读挂 `/opt/platform/facet-site` 并打成 `facet-site.<stamp>.tar.gz`（7.4MB，按份数保留）；② 有 `sqlite3` 时把快照抓到临时目录真开一次读 `packs` 计数——「三件齐全」不等于「打得开」，截断的主库同样三件齐全；③ 镜像里没 `sqlite3` 时退化为结构性判据（SQLite 文件头 hex + 大小 + WAL 魔数 `377f0682/83`），并**明说**未做 SQL 级验证。四分支（有效/截断/坏 WAL/无 WAL）已在夹具上逐条跑过。
+- [x] 4.1 `facet-packs-backup` 补门厅目录 + WAL 可读性判据（`bindings.json` 2026-11-14 已在内）。三处改动：① 读挂 `/opt/platform/facet-site` 并打成 `facet-site.<stamp>.tar.gz`（7.4MB，按份数保留）；② 有 `sqlite3` 时把快照抓到临时目录真开一次读 `packs` 计数——「三件齐全」不等于「打得开」，截断的主库同样三件齐全；③ 镜像里没 `sqlite3` 时退化为结构性判据（SQLite 文件头 hex + 大小 + WAL 魔数 `377f0682/83`），并**明说**未做 SQL 级验证。四分支（有效/截断/坏 WAL/无 WAL）已在夹具上逐条跑过。**上产实证（2026-11-21 手动触发 `facet-backup-verify`）**：`facet-site.20261121-042826.tar.gz` 1.37MB / 809 条目，含 `llms.txt`/`llms-full.txt`/`catalog.json`/`robots.txt`，同时 `packs.db.20261121-042826` 在库。
 - [x] 4.2 恢复演练（2026-11-21 01:49 UTC，`fd-prod/facet-backup-drill`，已清理）：从 `facet-backup` PVC 取最新一份 `packs.db.20261120-191702`（28.6MB）连两本边车恢复到干净临时目录——SQLite 头 hex 校验通过、`bindings.json.20261120-191702`（1885B）在库。门厅快照为空属预期（4.1 落地后作业未再跑）。**演练局限要写明**：alpine 无 `sqlite3`，只做了结构性判据；SQL 级 `select count(*) from packs` 未在此次执行。
 - [x] 4.3 副本陈旧度——**生产已具备，无需新增字段**（2026-11-21 实测订正）：`spine_sync_state` 有 `as_of / pulled_at / stale / consecutive_failures / last_error / mcp_count / skill_count` 七字段，`replica.status()` 经 `/api/stats.spine_replica_status` 对外（`settings.spine_replica_mode` 时），失败时 `mark_pull_failed` 置 stale=1 且保留 last-good 行。**但一处设计事实要记下**：副本库在容器可写层、无持久卷，每次 pod 重启从零重拉（新 pod 建于 01:47、库 1.8MB 自建）。所以「重启后仍报 stale」这条判据**不成立也不该成立**——重启后 stale=0 是因为真重新拉成功了，不是谎报健康。原判据改为：断网时 `/api/stats` 报 `stale=1` 与 `consecutive_failures>0`。
 - [x] 4.4 覆盖面台账已更新（`fd-infra-deploy/tools/check_hostpath_state_backups.py` 的 PENDING 表登记 `/opt/platform/facet-site`，写明「可重建但未验证」+ 复判命令）。逐项对照 4.1 产物：`packs.db`+两本边车 ✅、`bindings.json` ✅（2026-11-14 起）、`facet-site` 目录 ✅（本次新增）；`/opt/platform/facet` 下的 `.bak-*` 为历史手工快照，刻意不备（不是活状态，原条目已注明）。无未解释缺项。
@@ -53,3 +53,14 @@
 
 - 归档前跑 `openspec validate` 与 `openspec sync`，把五份 delta 合入主 spec。
 - C2 `front-door-on-facet` 的域名切换在本变更全部组完成后开始。
+
+## Workflow follow-up
+
+- **已交棒给 C2 `front-door-on-facet`**：本变更让 facet 具备并实测了直供能力
+  （`/llms.txt` 等四路径 200 真字节、`/api/facades-catalog` 62 条带两字段），
+  但**外部流量仍走 `agent.finddatatech.cloud` 上的旧静态站**。真正的门面切换
+  （边缘 upline、重定向、证书、`skills.`/`mcp.` 的语义）是 C2 的整条内容，
+  本变更不碰域名。
+- 备份作业已手动跑过一次实证（site 快照 1.37MB/809 条目 + packs.db 同批），
+  此后按 `17 3 * * *` 排期。
+- 归档时 `openspec sync` 会把五份 delta 合入主 spec。
