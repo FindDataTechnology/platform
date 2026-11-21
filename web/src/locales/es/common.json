@@ -1446,7 +1446,7 @@
       "footnote": "Un 401 marca la clave como pendiente de reconexión; volver a vincular emite una clave nueva. La cuenta vinculada tiene prioridad sobre una clave pegada."
     },
     "delegation": {
-      "hint": "Delegue parte de la cola al adjunto del equipo de agentes; el resto sigue con usted. Las categorías de alto riesgo (cambios de configuración, personal, gasto) siempre las decide usted.",
+      "hint": "Delegue algunas decisiones al diputado del equipo. Las categorías de alto impacto (cambios de configuración / RR. HH. / gasto) siguen siendo suyas por defecto: puede desbloquear cada una, y sus dictámenes tendrán una ventana de revocación.",
       "enabled": "Activar delegación",
       "routes": "Enrutado por categoría",
       "category": {
@@ -1470,7 +1470,10 @@
       "digestOff": "Desactivado",
       "model": "Modelo para decidir",
       "modelInherit": "Vacío = heredar",
-      "modelHint": "Vacío sigue el modelo por defecto del equipo/celda; un valor se aplica al puesto de adjunto desde su próxima ronda."
+      "modelHint": "Vacío sigue el modelo por defecto del equipo/celda; un valor se aplica al puesto de adjunto desde su próxima ronda.",
+      "unlock": "Desbloquear",
+      "revokeWindow": "Ventana de revocación (minutos)",
+      "revokeWindowHint": "Tras aplicarse un dictamen sobre una categoría desbloqueada, puede revocarlo dentro de esta ventana."
     },
     "searchPlaceholder": "Buscar ajustes…",
     "searchEmpty": "Ningún ajuste coincide",
@@ -3520,7 +3523,9 @@
       "evidence": "Fundamento",
       "recall": "Reclamar (decido yo)",
       "executed": "Ejecutado",
-      "notExecuted": "Resuelto pero no ejecutado"
+      "notExecuted": "Resuelto pero no ejecutado",
+      "revoke": "Revocar",
+      "revoked": "Revocado"
     },
     "tpl": {
       "awaitStart": "Equipo de agentes montado desde la plantilla (todo en pausa) — revisa y arranca",
