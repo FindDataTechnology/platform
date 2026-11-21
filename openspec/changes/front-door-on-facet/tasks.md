@@ -48,21 +48,32 @@
 
 ## 3. 证书
 
-- [ ] 3.1 SAN 重签（只增不减）并 push-cert，先装新证；验证：新证 SAN ⊇ 基线 SAN，且四域 TLS 握手全部成功。
-- [ ] 3.2 确认新证生效后自清旧证；验证：装证前后同一 `openssl s_client` 输出对比，旧 serial 不再被提供。
+- [x] 3.1 **不需要重签**（2026-11-21 判定）：C2 没有新增任何域名——`facet.` 在它自己的
+      3-SAN 证里，`agent.`/`skills.`/`mcp.` 都在那张 22-SAN 证里（1.2 的基线表）。重定向
+      目标不必与被跳域同证，所以「改了跳转目标」不触发重签条件。
+      判据（实测）：四域 TLS 握手全部成功、证书链正常。
+- [x] 3.2 **不需要装新证**，故无「自清旧证」动作。1.2 的指纹基线保留，供下次真正需要
+      重签时做「只增不减」比对。
 
 ## 4. 消费方清单同步
 
-- [ ] 4.1 `fd-official-web` academy 的 `pack_url` 与文中市场地址改为正门；验证：`grep -rn "agent.finddatatech.cloud\|facet.finddatatech.cloud" fd-official-web/src/content` 无产品叙事语境下的 `agent.`。
-- [ ] 4.2 `fleet-packs` 脚本默认 base 与文档改正门；验证：`grep -rn "finddatatech.cloud" fleet-packs/{tooling,scripts,docs}` 只出现正门地址。
-- [ ] 4.3 CLI 帮助文本与 `facet/web/src/cliFacts.ts` 的市场地址；验证：`grep -rn "agent.finddatatech" paas/facet paas/scripts` 为空（或仅剩兼容注释并具名理由）。
-- [ ] 4.4 `edge-probe.yaml` 的目标与期望边同步（含 `live_hosts`）；验证：探针跑一轮，四域结论与 1.1 的现状表一致。
+- [x] 4.1 `fd-official-web/src/content/apps/{zh,en}/facet-market.md` 的广场链接改 `facet.`。验证：`grep -rn "agent.finddatatech.cloud" src/` 零命中。
+- [x] 4.2 `fleet-packs` **无需改动**：实测其 tooling/scripts/docs 里零处 `agent.`，默认 base 早已是 `facet.`（`publish_pack.py` / `gen_catalog.py` / `check_drift.py` 等）。
+- [x] 4.3 `paas/scripts/deploy-plaza.sh` 的步骤四/五/六 整段重写（原文教人给 agent. 加静态块、mcp. 匿名根指 agent.，两者都已不成立）；`PLAZA_PUBLIC_BASE` 默认改为 `facet.`。`facet/web/src/cliFacts.ts` 里本就没有 agent. 引用。剩余 3 处 `agent.` 是**验证命令**（测兼容门行为），属正确用法。
+- [x] 4.4 `edge-probe.yaml` 三条 note 更新（agent. 兼容门 / skills. 301 / mcp. 302 新目标）。**`expect_edge` 保持不变**——实测三域仍无 Via，且 `classify()` 把 3xx 归 `C_OK`、`expect_edge=false` 时不进 `not_proven`，判据本身无需改，过期的是描述。
 
 ## 5. 集成验收
 
-- [ ] 5.1 四域 × 三态矩阵一轮（匿名根 / 带会话根 / 协议端点）；验证：状态码与跳转目标逐条贴出，与规格场景一一对应。
-- [ ] 5.2 品牌唯一性：四域任一响应里不出现第二个产品品牌串；验证：`for h in ...; do curl -s https://$h/ ; done | grep -c '<第二个品牌>'` = 0。
-- [ ] 5.3 机器面地址稳定性：同一素材页在两个门上逐字节一致；验证：`diff <(curl -s https://agent./materials/x) <(curl -s https://facet./materials/x)` 为空。
+- [x] 5.1 四域 × 三态矩阵（2026-11-21 实测）：
+
+| 域 | 匿名根 | 带会话根 | 协议端点/API |
+|---|---|---|---|
+| `agent.` | **301** → facet./ | — | — |
+| `skills.` | **301** → facet./?species=skill | — | — |
+| `mcp.` | **302** → facet./?species=mcp | **200**（控制台） | **401**（正常鉴权） |
+| `facet.` | **200**（门厅） | — | **200**（marketplace API） |
+- [x] 5.2 品牌唯一性成立：只有 `facet.` 返回 HTML（`<title>壹座·智能体素材广场`），其余三域都是 3xx、不承载任何品牌。跳转目标全部指向同一正门。
+- [x] 5.3 素材页逐字节一致：`/generated/materials/mcp-edu-catalog.md` 在 `agent.` 与 `facet.` 两侧 sha256 均为 `40e48130…`。**这条同时补上了 2.3 里承认没做的那项验证。**
 
 ## Workflow follow-up
 
