@@ -1,0 +1,23 @@
+{
+  "schema": "registry-lineage/v1",
+  "_comment": "生产在跑哪个 registry 镜像的唯一机器可读记录（unify-supply-spine-lineage 1.2）。docs/registry-maintenance.md §17.1 是它的散文版；两者不一致以本文件为准并由 scripts/check_registry_image_lineage.py 判红。",
+  "release_repo": "FindDataTechnology/fd-mcp-registry",
+  "fork_repo_do_not_use_for_lineage": "~/code/mcp-gateway-registry",
+  "production": {
+    "registry": {
+      "image": "ccr.ccs.tencentyun.com/yizuo/mcp-registry",
+      "tag": "sha-0ee0609",
+      "commit": "0ee06095ea460846977e17fc1e5c5339cb420251",
+      "subject": "feat(a2a): 写侧拒绝自环 + 读面契约测试 + 运维文档 + 生产 dry-run",
+      "recorded_at": "2026-11-21",
+      "evidence": "GHA image workflow success on 0ee0609 (2026-11-21); ccr digest sha256:739a67db (skopeo --override-arch amd64). Lineage: 5a668e2 -> 7d6fdb1 (operator brand) -> 6cf61ba (catalog banner) -> 9f0e1d6 (test contract) -> fc229d73 + 0ee06095 (A2A self-loop cherry-picks from fork fix/a2a-backend-self-loop)."
+    },
+    "auth_server": {
+      "image": "ccr.ccs.tencentyun.com/yizuo/mcp-auth-server",
+      "tag": "sha-c58ca13",
+      "commit": null,
+      "recorded_at": "2026-11-09",
+      "evidence": "same workflow_dispatch as the previous registry tag; unchanged"
+    }
+  }
+}

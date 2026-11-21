@@ -8758,13 +8758,36 @@ curl -s https://agent.finddatatech.cloud/catalog.json | jq .counts # packs=141
 ### 17.1 生产在哪
 
 ```
-生产 registry     ccr…/yizuo/mcp-registry:sha-1a78ace
+生产 registry     ccr…/yizuo/mcp-registry:sha-0ee0609      ← 2026-11-21（见下方三次订正）
 生产 auth-server  ccr…/yizuo/mcp-auth-server:sha-c58ca13
-                  ↑ 同一次 workflow_dispatch（2026-11-09 14:25Z）出的两个 tag
 ```
 
-`sha-1a78ace` 来自 `fix/backend-auth-both-halves` 分支的 HEAD，`workflow_dispatch`
-触发（不是 push）。镜像 Created 14:27:12Z，比提交晚 2 分钟，无 label。
+**订正三（2026-11-21 晚，`unify-supply-spine-lineage` 3.x）**：本节一天之内被订正了三次，
+每次都是「台账落后于事实」，值得把过程留下来说明这类表为什么会 rot：
+
+| 时刻 | 台账写的 | 生产实际 | 差在哪 |
+|---|---|---|---|
+| 当日晨 | `sha-1a78ace` | `sha-5a668e2` | 落后一次出片（品牌改动那一版） |
+| 当日午后 | `sha-5a668e2` | `sha-a6a626a` | 另一会话从 fork 分支 `fix/a2a-backend-self-loop` 出片后**直接改部署清单**，未合回出片仓主线 |
+| 当晚（本行） | `sha-0ee0609` | 同 | 把 A2A 两笔 cherry-pick 进 `fd-mcp-registry/main`（`fc229d73`+`0ee06095`），与操作员命名同出一版 |
+
+第三行的关键：**A2A 那版不在主线**意味着任何「按主线滚 tag」都会静默回退它——那天我在
+滚自己的 tag 前查了祖先关系才发现。判据已固化成卫生链第 32 项（见 `docs/registry-lineage.json`）。
+
+**订正一（2026-11-21，`unify-supply-spine-lineage` 1.1/1.2）**：本节此前写的是
+`sha-1a78ace`（2026-11-09 那次 `workflow_dispatch`），已过期。三点实查结论：
+
+1. `fd-infra-deploy/mcp-registry/prod/registry.yaml:72` 与在役 pod
+   （`kubectl -n mcp-registry get deploy registry -o jsonpath='{...image}'`）**都是 `sha-5a668e2`**。
+2. `5a668e2` 出自**出片仓 `FindDataTechnology/fd-mcp-registry` 的 `main`**（默认分支即 `main`），
+   2026-11-20T15:27Z 由 GHA `image` workflow 成功构建并推送；其树内
+   `registry/repositories/spine/` 十个文件齐全，`1a78ace` 是它的祖先。
+3. **本地 `~/code/mcp-gateway-registry` 不是出片仓**——那是上游 `agentic-community` fork 的
+   私有开发谱系（ADR-0017）。拿它核生产 sha 会得出「commit 不存在」的**假阴性**：本变更初稿
+   就是这么误判成「脊柱能力只在分支上」的。核对生产 tag 一律用 `fd-mcp-registry`。
+
+`sha-c58ca13`（auth-server）仍是 2026-11-09 那次 dispatch 的产物，未变。
+registry 侧此后又多出品牌两笔 + 脊柱修复若干，见 §17.3。
 
 ### 17.2 主干落后 8 笔
 
@@ -8821,12 +8844,19 @@ compare main...fix/backend-auth-both-halves → ahead 8, behind 0   ← 干净�
 ### 17.5 复现判据
 
 ```bash
-gh api repos/FindDataTechnology/fd-mcp-registry/branches/fix/backend-auth-both-halves --jq .commit.sha
-#   → 应与生产 tag 的 sha 相同
-gh api "repos/FindDataTechnology/fd-mcp-registry/compare/main...fix/backend-auth-both-halves" --jq .ahead_by
-#   → 8（不是 0 就说明主干落后生产）
+# 在役 tag（唯一权威：部署清单与 pod 必须一致）
+grep -o 'mcp-registry:sha-[0-9a-f]*' fd-infra-deploy/mcp-registry/prod/registry.yaml
 kubectl --context cheap -n mcp-registry get deploy registry -o jsonpath='{.spec.template.spec.containers[0].image}'
+
+# 该 tag 必须能在出片仓（fd-mcp-registry，不是本地 fork）里解析到提交
+gh api repos/FindDataTechnology/fd-mcp-registry/commits/<sha> --jq '.sha, (.commit.message|split("\n")[0])'
+gh api repos/FindDataTechnology/fd-mcp-registry/actions/runs?per_page=20 \
+  --jq '.workflow_runs[] | select(.head_sha|startswith("<sha>")) | [.name,.conclusion] | @tsv'
+#   → 应有一次 image 构建 success（否则 tag 存在但镜像可能是手工/旁路产物）
 ```
+
+⚠ 别用 `~/code/mcp-gateway-registry` 核这个 sha：那是上游 fork 的私有谱系（ADR-0017），
+它对 `fd-mcp-registry` 的提交一无所知，必然报「commit not found」。
 
 ### 17.6 品牌源第五处：out-of-band Secret 里的 `UI_TITLE`（2026-11-20 上线时发现）
 

@@ -32,6 +32,43 @@ trap 'rm -rf "$OUT" "$TAR" "${STAGE:-}"' EXIT
 
 log() { printf '%s plaza-refresh: %s\n' "$(date -u +%FT%TZ)" "$*"; }
 
+# 0) 退场守卫（unify-supply-spine-lineage D2，2026-11-21）
+#
+# 导出执行者已移进 `facet` 进程（启动一次 + 每日 + 发布事件去抖）。这条链留着
+# 不是为了继续生产，而是为了**可回滚**：facet 那边一旦不产出，把本脚本的守卫
+# 关掉就能立刻接管回来，不必重新 scp 一份脚本。
+#
+# 判据不是"cron 删没删"，而是"正门自己现在答不答"：facet 直供的机器面带
+# `Cache-Control`/`ETag` 且内容与市场同代；主机的 file_server 那份没有。更硬的
+# 判据是 facet 自己写进 site root 的 `export-owner` 标记文件——它只由进程内导出写。
+# 用 PUBLIC_BASE 打一次 `/llms.txt` 不够（两个落点同一个域名），所以直接问 facet：
+# 它的 `/api/health` 之外，`/llms.txt` 是否已由它自己回答（facet 直供时该路径在
+# facet 进程内，不是 302/503）。
+#
+# `FACET_TOOK_OVER=0` 强制接管（回滚路径）；缺省自动检测。
+if [ "${FACET_TOOK_OVER:-auto}" != "0" ]; then
+  FCT_BASE="${FACET_BASE:-https://facet.finddatatech.cloud}"
+  owner=$(curl -sS --max-time 20 "$FCT_BASE/api/supply-export-owner" 2>/dev/null || true)
+  # 两个条件都要成立才算接管：进程自称 owner=facet（不是 404/HTML/空），且它声明
+  # 站点根已配置。只有 owner 没有 siteRoot 是"配了但没接线"，那时撤手会留下一段
+  # 没人产出的空窗——继续由主机链接管才是安全的。
+  if printf '%s' "$owner" | grep -q '"owner":"facet"' && printf '%s' "$owner" | grep -q '"siteRoot":"configured"'; then
+    log "已由 facet 进程接管（owner=facet, siteRoot=configured），本主机链跳过导出与落位。"
+    log "回滚：FACET_TOOK_OVER=0（本脚本立即接管），或撤掉 facet 的 FACET_SITE_ROOT。"
+    exit 0
+  fi
+  # 日志里只留一行判据，不把完整应答打进去：未部署时它是 express 的 404 HTML
+  # 页（实测 2026-11-21 把半张页面写进了 cron 日志），既读不懂也污染日志。
+  if printf '%s' "$owner" | grep -q 'Cannot GET'; then
+    owner_note="未部署（404：该镜像还没有这个端点）"
+  elif [ -z "$owner" ]; then
+    owner_note="不可达（无应答）"
+  else
+    owner_note=$(printf '%s' "$owner" | tr -d '\n' | cut -c1-80)
+  fi
+  log "facet 未接管（$owner_note），本次仍由主机链导出。主板不可达/未部署时这是正确行为。"
+fi
+
 # 1) 导出（--allow-stale：上游不可达时回放上份快照并标 stale，不落半套）
 if ! docker run --rm -v "$WORK/scripts":/w:ro -v "$OUT":/out -w /w node:22-alpine \
       node plaza-export.mjs --out /out --allow-stale >>/tmp/plaza-refresh.log 2>&1; then
