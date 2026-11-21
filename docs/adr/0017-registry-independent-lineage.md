@@ -16,7 +16,7 @@ ADR-0015 把自部署 mcp-gateway-registry 归屋为谦面组件时，采用了�
 - **生态漂移被接受**：MCP 语义冻结在 1.32 时代——可接受，因为六个注册 server 皆我方自有、随自家 agent 演进；若未来对外生态互操作收紧，重估。
 - **对冲**：patch ①（per-user 长命 key）PR 上游以缩小分歧面、降低未来安全摘取成本；PR #1791（logto）继续养。
 - **supersede**：取代 ADR-0015「继续 OSS + fork 补丁模式」条款；归屋结论与 runtime-source / 消费契约不变。wire-platform-v1 的 3.2/4.4 随收敛落地解堵。
-- **CI 门槛（2026-10-05 修订原「不建 CI」决定）**：GitHub 侧归 **FindDataTechnology/mcp-gateway-registry**（私有仓，自 law-ai-official 转移而来，默认分支 fd-1.0.0）；GitHub Actions 保留两个测试套 workflow（auth-server / registry，`fd-*` 分支 push 自动触发），换镜像前以两套绿为门槛，本地全量运行为可选项。上游其余 CI（release/build/helm/terraform/metrics/docs/dependabot）随瘦身删除。
+- **CI 门槛（2026-10-05 修订原「不建 CI」决定）**：GitHub 侧归 **FindDataTechnology/fd-mcp-registry**（**2026-11-22 更正**：原文写 `mcp-gateway-registry`（私有仓，默认分支 fd-1.0.0），该仓已删除；现役实现仓是 `fd-mcp-registry`，公开仓，默认分支 `main`，台账见 `fd-infra-deploy/docs/repo-retirement-ledger.md`）；GitHub Actions 保留两个测试套 workflow（auth-server / registry，`fd-*` 分支 push 自动触发），换镜像前以两套绿为门槛，本地全量运行为可选项。上游其余 CI（release/build/helm/terraform/metrics/docs/dependabot）随瘦身删除。
 
 ## 修订（2026-10-07）：「生态互操作收紧」条款首次触发，复核通过
 

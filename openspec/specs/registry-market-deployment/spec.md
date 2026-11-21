@@ -1,7 +1,7 @@
 # registry-market-deployment Specification
 
 ## Purpose
-生产部署接线 registry 市场数据源：manifest 与 Secret 提供启用 `extension-marketplace` registry 合并所需的连接配置，使线上 Store 与 Agents 目录呈现 mcp-gateway-registry 上注册的业务内容，并给出可复核的部署后验证口径。
+生产部署接线 registry 市场数据源：manifest 与 Secret 提供启用 `extension-marketplace` registry 合并所需的连接配置，使线上 Store 与 Agents 目录呈现注册处（`fd-mcp-registry`）上注册的业务内容，并给出可复核的部署后验证口径。
 
 ## Requirements
 

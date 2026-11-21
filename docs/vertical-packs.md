@@ -141,7 +141,7 @@ fd-prod 平台容器 CWD 下的 `registry-groups.json`：
 FindData 商业数据 MCP（zihan 机 `100.64.0.4:30803`，Tailscale 可达），9 工具：`law_search`/`law_read`（中国法律法规）、`yearbook_search_indicators`/`yearbook_read`（统计年鉴）、`read`/`read_range`/`list_concepts`/`ai_search`/`graph_search`（FindData 指标）。接入要点（复现时参考）：
 
 - **鉴权**：该服务器只接受 Logto JWT（`FDBIZ_ISSUER=auth.finddatatech.cloud`，aud=`https://api.finddatatech.cloud/mcp`，ES384）。gateway 的 obo_exchange 不支持 Logto，走 **egress pat**：用 registry 的 M2M client（`LOGTO_M2M_CLIENT_ID/SECRET`）client_credentials 换该 audience 的 JWT，存为 per-user PAT（注册时 `auth_scheme=bearer` → 注入头 `Authorization: Bearer`，与后端校验完全匹配）。
-- **PAT 续期**：Logto token 约 1h 有效。cheap1 上 `/opt/mcp-gateway-registry/refresh-fdbiz-pat.sh`（cron 每小时 :14/:44）自动换新并 PUT 到 egress-pat；依赖 `.admin-jwt` 文件（168h 有效，**每周需在 registry UI 重签并更新该文件**，与 MARKET_REGISTRY_TOKEN 同节奏）。
+- **PAT 续期**（**已退役**：脚本所在的 `/opt/mcp-gateway-registry/` 于 2026-11-22 删除；crontab 那行早在 2026-11-04 就注释掉了，标 `egress_auth_mode=none on live`，下面这段是历史）：Logto token 约 1h 有效。cheap1 上 `/opt/mcp-gateway-registry/refresh-fdbiz-pat.sh`（cron 每小时 :14/:44）自动换新并 PUT 到 egress-pat；依赖 `.admin-jwt` 文件（168h 有效，**每周需在 registry UI 重签并更新该文件**，与 MARKET_REGISTRY_TOKEN 同节奏）。
 - **SSRF 允许清单**：`SSRF_ALLOWED_CIDRS=100.64.0.8/32,100.64.0.4/32`（zihan 已加，.env 已备份）。
 - **端到端验证**：公网网关 `law_search(title_query=劳动合同)` 返回真实法规（劳动合同法/实施条例/上海条例 + 效力状态）。
 - **边界**：类案（裁判文书）检索无数据源；该服务器的法规库不含司法案例。

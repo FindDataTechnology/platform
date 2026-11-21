@@ -1,4 +1,8 @@
-# Registry fork 谱系账本（cheap1 `/opt/mcp-gateway-registry`）
+# Registry fork 谱系账本
+
+> **2026-11-22：** 实现仓已收敛为 `FindDataTechnology/fd-mcp-registry`；
+> `mcp-gateway-registry` 与 cheap1 `/opt/mcp-gateway-registry` 均已删除。
+> 下面是补丁历史，早期条目里的旧仓名与路径是当时事实。
 
 > 自 2026-10-05 起，registry 跑**独立谱系 fd-1.0.0**（ADR-0017）：上游收敛到 1.32.0 一次后切断，
 > 功能永不再追；上游关系 = **安全单行道**（发版 notes 一周内评估、仅安全提交摘取）。

@@ -8,6 +8,16 @@ cheap-1 上周期读增量、POST 到 fd-wire 的 /internal/metering/events
 水位：本地 state 文件记最后推送的 timestamp；重叠窗 5 分钟，fd-wire 侧
 幂等键去重（同 request_id 不双记）。
 
+## ⚠️ 本脚本当前不可运行（2026-11-22）
+
+它读的是 cheap-1 `/opt/mcp-gateway-registry/` 下的 `.env` 与 `.wire-ingest-token`，
+而该目录已随 `mcp-gateway-registry` 仓一起删除（openspec: retire-duplicate-repos）。
+cheap-1 上也没有 cron 在跑它（实测无对应 crontab 项）。
+
+保留脚本是为了留证——它记录的是「审计流怎么进 wire 计量」这条管道。要复活：
+先把 STATE/ENV_FILE/TOKEN_FILE 三个路径改到新落点，再确认 wire 摄取端点仍在。
+`.wire-ingest-token` 的备份在 `secrets/mcp-registry-cheap1-20261122/`。
+
 用法：
   python3 push_audit_to_wire.py            # 推送一轮
   python3 push_audit_to_wire.py --dry-run  # 只看会推多少

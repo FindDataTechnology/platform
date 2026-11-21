@@ -1,6 +1,6 @@
 ---
 name: deploy-registry-image
-description: Use when building, releasing, rolling out, verifying, or rolling back the MCP registry (谦面, mcp.finddatatech.cloud) image — any task touching mcp-gateway-registry's release pipeline, TCR image flow (GHA→hkccr→cheap-3 relay→ccr), cheap-1 compose cutover, or registry version bumps (fd-x.y.z). **出片前先跑 `fd-build-channel` 判路**（公开仓=免费无限 / 私有池=2000 分钟每月每账号；含额度与成本陷阱）。Also covers diagnosing why a build run went red (quota vs real defect), relay backfill, embeddings/ONNX weight placement, and the full verification evidence chain.
+description: Use when building, releasing, rolling out, verifying, or rolling back the MCP registry (谦面, mcp.finddatatech.cloud) image — any task touching the registry image release pipeline (repo: fd-mcp-registry), TCR image flow (GHA→hkccr→cheap-3 relay→ccr), cheap-1 compose cutover, or registry version bumps (fd-x.y.z). **出片前先跑 `fd-build-channel` 判路**（公开仓=免费无限 / 私有池=2000 分钟每月每账号；含额度与成本陷阱）。Also covers diagnosing why a build run went red (quota vs real defect), relay backfill, embeddings/ONNX weight placement, and the full verification evidence chain.
 metadata:
   version: 1.0.0
 ---
@@ -13,8 +13,8 @@ metadata:
 
 | 项 | 值 |
 |---|---|
-| fork 仓 | `/Users/chengsishi/code/mcp-gateway-registry`（remotes: origin=github org / gitee / scs001 / upstream） |
-| **生产栈** | **cheap-8 k8s**（`kubectl --context cheap -n mcp-registry`：deploy `registry`/`auth-server`/`mcpgw`/`mongodb`，hostNetwork）。**2026-10-25 双宿主更正**：公网 mcp.finddatatech.cloud → Caddy → 100.64.0.15:18080 = cheap-8；cheap-1 compose 栈（`/opt/mcp-gateway-registry/`）**已退役、无公网流量**——别再对它取证/修复（2026-10-25 §15.36 教训：同名容器，ssh 可达，误入歧途半天） |
+| 真源仓 | **`FindDataTechnology/fd-mcp-registry`**（2026-11-22 起唯一写者；`mcp-gateway-registry` 已删除，它和本仓推同一镜像名而本仓才是生产来源 —— 见 `fd-infra-deploy/docs/repo-retirement-ledger.md`） |
+| **生产栈** | **cheap-8 k8s**（`kubectl --context cheap -n mcp-registry`：deploy `registry`/`auth-server`/`mcpgw`/`mongodb`，hostNetwork）。**2026-10-25 双宿主更正**：公网 mcp.finddatatech.cloud → Caddy → 100.64.0.15:18080 = cheap-8；cheap-1 compose 栈（`/opt/mcp-gateway-registry/`）**已于 2026-11-22 整体删除**（实测一个容器都没在跑）——别再找它 |
 | GitOps | `~/finddata/fd-infra-deploy/mcp-registry/prod/`（registry.yaml/auth-server.yaml/mongodb.yaml/mcpgw.yaml/landing-config.yaml）+ `argocd/app-mcp-registry.yaml`；registry 镜像按 **digest 钉**（防 IfNotPresent 吃缓存），注释写真 sha |
 | 镜像仓库 | `hkccr.ccs.tencentyun.com/yizuo/{mcp-registry,mcp-auth-server}`（构建推此）→ relay → `ccr.ccs.tencentyun.com/yizuo/...`（部署拉此） |
 | relay | cheap-3 `（ssh 别名 cheap3）` `/usr/local/bin/tcr-relay-sync.sh`，cron */5，清单 `/etc/tcr-relay/repos.conf`，日志 `/var/log/tcr-relay.log` |
@@ -29,7 +29,7 @@ metadata:
 
 ```bash
 fd-build-channel          # 现状 + 现在用哪条 + 各账号额度余额 + 成本陷阱（吃 24h 缓存）
-fd-build-channel pick mcp-gateway-registry
+fd-build-channel pick platform  # registry 本身公开自出片，不需要池
 ```
 
 > **2026-10-14 更正（旧版此处的"账单阻断绕行梯"已被证伪）**：run 里那句
@@ -44,8 +44,8 @@ fd-build-channel pick mcp-gateway-registry
 ├─ T1 公开仓线（免费无限，首选）：
 │    · 仓库公开且有 image.yml → push main 直接触发
 │    · 私有源码 → 公开快照仓（如 scs001/platform-image-verify，免费无限）
-│    · registry 的正统公开线：FindDataTechnology/mcp-gateway-registry 是 private，
-│      故走快照仓或下面的通用池
+│    · registry 自己就是公开仓：FindDataTechnology/fd-mcp-registry 自带 image.yml，
+│      push main 直接出片（免费无限，不需要快照仓也不需要池）
 ├─ T2 通用构建池（私有线，各账号独立 2000 min/月）：
 │    fd-build-snapshot <源码仓URL> -R <org>/build-pool --namespace yizuo --image mcp-registry
 │    现役池：testaction001..005/build-pool（~10,300 分钟）；fd-build-channel 会推荐余额最多的
@@ -166,7 +166,7 @@ kubectl --context cheap -n mcp-registry rollout status deploy/registry --timeout
 ## 7. 本地测试配方（fork 仓）
 
 ```bash
-cd /Users/chengsishi/code/mcp-gateway-registry
+gh repo clone FindDataTechnology/fd-mcp-registry && cd fd-mcp-registry  # 匿名可克隆（公开仓）
 uv sync --frozen --extra dev            # yara-python 无 macOS cp314 wheel 时加 --no-install-package yara-python
 # ⚠️ scripts/test.py 裸调 PATH 里的 pytest——必须锚定 venv，否则串到 micromamba 环境（假结果）
 PATH="$PWD/.venv/bin:$PATH" .venv/bin/python scripts/test.py unit -n 8
