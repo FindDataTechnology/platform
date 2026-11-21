@@ -65,7 +65,8 @@
 ## 4. 归档前
 
 - [x] 4.1 `openspec validate add-staff-fleet-channels --strict` 绿
-- [ ] 4.2 上产检查单补两条：① 白名单收紧会让已开工具的 bot 失能（预期行为，别当故障）
+- [x] 4.2 上产检查单补两条：① 白名单收紧会让已开工具的 bot 失能（预期行为，别当故障）…
+      —— 2026-11-21 已补：`docs/personal-agent-status-2026-11-10.md` 的表加 #7/#8 两行（59eab7010）
       ② 企微可见范围是入口边界的一部分，查一次记一次
 - [ ] 4.3 只 `git add` 本 change 的文件 + 相关代码（不 `-A`）
 - [ ] 4.4 **浏览器走查未做**（如实记）：`web` 的 typecheck 在本机坏着（root 装 TS 7，web 期待 5.7，
