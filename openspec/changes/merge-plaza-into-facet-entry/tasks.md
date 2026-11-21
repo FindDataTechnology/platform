@@ -34,7 +34,13 @@
 
 - [x] 6.1 出片 + preflight（镜像 sha-8792c60）。preflight 五项全过：seedFrontHall 不铺 index.html 且清残留、产物含 `entry-materials`/`entry-mechanism`/`entry-audience`/`material-gallery`/`intro-team-templates`、五语 `entryPlaza`/`entryGallery` 在产物里、构建时效正常。
       **一处踩坑并纠正**：第一次 preflight 用符号名（`EntryView`）验产物，报 MISSING——那是压缩改名造成的**假阴性**（记忆里那条「验产物不能用符号名」我又踩了一次）。改用 `data-testid` 字符串字面量后全绿。
-- [x] 6.2 滚 tag 完成并公网实测：`facet./` 的 title 是「谦面 Facet — 智能体市场」；五个机器面路径全 200；三个兼容门行为与 C2 一致。**浏览器实开留待用户确认**——hash 视图的服务端判据只能证明「文档是 shell」，视图能否渲染要人眼看一次。
+- [x] 6.2 滚 tag 完成并公网实测：`facet./` 的 title 是「谦面 Facet — 智能体市场」；五个机器面路径全 200；三个兼容门行为与 C2 一致。
+- [x] 6.3 **真浏览器验收（ego，2026-11-21）**——这一条抓到了 curl 与全部测试都抓不到的东西：
+      · 入口页 12 个章节按序渲染（素材有什么 → 素材目录 → 怎么供给 → 产品介绍 → 团队 → 创作 → 给谁用）；
+      · 画廊 **787 张卡片**、状态「已实时刷新（市场在线）」、四个页签正确；
+      · 交互正常：全部 787 → 技能页签 **108**（正是技能总数）→ 搜索「合同」**13**；
+      · **发现缺陷**：`intro-team-templates` / `intro-creation-path` / `intro-creation-gate` / `intro-cta-studio` 各渲染**两次**——`ProductIntroSection` 内部已含这两段，`EntryView` 又单独调了一遍。已修（入口页只排序、不复制内容），本地复验四项各为 1。
+      · 匿名访问 `#/studio` `#/fleets` `#/mine` `#/curate` 回落入口页，是 `App.tsx` 的既有身份门（spec 要求 denied view 渲染入口页而非空壳），非缺陷。
 
 ## Workflow follow-up
 
