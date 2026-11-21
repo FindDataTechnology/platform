@@ -1,4 +1,11 @@
 > **延后（2026-11-21）**：卡在 2.1 的路线裁决（A 新建 `outbound_ledger` 表 / B 放宽 `action_audit` 的 NOT NULL），披露面所有者未定；`server/bots.js:35` 的 `recordOutboundLedger = null` 仍在，bot 出站台账至今为空。
+>
+> **2026-11-21 复核补充（比原任务描述更严重）**：这里曾经有一个**真实的 ReferenceError 被吞掉**。
+> 调用点写 `recordOutboundLedger?.(…)`，而这个名字**从未声明过** —— `?.` 只防 nullish 值、
+> 不防未声明标识符，所以每次带 `gate.ledger` 的 bot 发送都抛 `ReferenceError`，被 try/catch 静默吞掉。
+> 后果不只是「台账为空」，而是「**台账为空且每次都在抛异常**」。
+> 该缝在 `2e87a8dee`（2026-11-10 开 `noUndeclaredVariables`）补了 `const = null`，异常消失，
+> 但**账仍然是空的** —— 11-10 之后是「安静地不记」，之前是「抛着异常地不记」，合规面结论相同。
 
 # Tasks — bot-outbound-accountability-ledger
 
