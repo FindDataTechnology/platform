@@ -28,7 +28,7 @@
 
 - [x] 5.1 真机验收（2026-11-21，镜像 sha-8792c60；**浏览器实开未做，见 6.2**）：`/llms.txt` `/llms-full.txt` `/catalog.json` `/robots.txt` `/generated/materials/mcp-edu-catalog.md` 全部 **200**。`GET /` 的 title 已是「谦面 Facet — 智能体市场」——**控制台/运营板/创作台恢复可达**（这是本变更的第一目标）。
 - [x] 5.2 三个兼容门与 C2 归档记录逐条一致：`agent.` 301 → `facet./`；`skills.` 301 → `facet./?species=skill`；`mcp.` 302 → `facet./?species=mcp`。
-- [ ] 5.3 导出链零改动：`plaza-export.mjs` 与「staging → 原子换目录」逻辑未被触碰；验证：`git diff` 里这两个文件无改动。
+- [x] 5.3 导出链零改动：`plaza-export.mjs` 与「staging → 原子换目录」逻辑未被触碰；验证：`git diff` 里这两个文件无改动。
 
 ## 6. 出片与真机验收
 
