@@ -115,3 +115,23 @@
       把确认留给人的原因：确认＝把内容写进对外发布的图谱）。
       现在等着被确认的是 **#97**（真舰队、`clause`、pending）：负责人确认它一次，5.3 与 5.2 的
       后半句一起落地，且单元行的 operator 会是一张真身份。
+
+> **2026-11-21 10:30 复核（两份证据相左，未归档）**
+>
+> - **支持「5.3 已满足」**（`Explore` 代理，直查生产库）：提案 **#99**
+>   `source=fleet:fleet_1794335712751_wfa3ww/smoke2`、`external_key=clause:合同法#第70条`、
+>   **`decided_by=aloadtree@gmail.com`**（真人）、`decided_at 2026-11-19 17:23Z`；
+>   产物 `knowledge_units #7606` + `authoring_events #9084` 双落地。
+>   `legal` 域 `submitted_at >= 2026-11-08` 共 97 条（confirmed 41 / rejected 43 / pending 13）。
+>
+> - **反对**（`law-bench-internal` 仓内 11-21 新增的
+>   `openspec/changes/add-finance-erp-domain-slices/verdict-data-ontology-proposals.md`）：
+>   该文件调研的是 **`data-ontology` 域**，结论是「域里唯一成员是 `fleet:ontology-builder`
+>   （机器身份），**没有任何人类 lead**，7 条 pending 提案全部等真人签字」。
+>   两个域不同，因此**不构成矛盾**；但同一天出现「某个域有真人确认」与「某个域一个真人都没有」，
+>   说明「域负责人确认」这件事**按域而异**，不能一刀切判定整条 change 已满足。
+>
+> **本轮无法自验的部分**：我在 `law-bench` / `law-bench-mcp` 两个 pod 里都只找到
+> `evaluation_rules.db`（180KB，无提案表），也**没有 sqlite3 可执行文件**，
+> 提案库不在我能进的 pod 里 ⇒ #99 的那组读数**未复核**，只有代理的报告。
+> 归档需要一条可复现的查法，不是一份转述。
