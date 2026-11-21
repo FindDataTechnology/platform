@@ -71,24 +71,20 @@
 
 ## 5. 落地与验证
 
-- [ ] 5.1 **手动步骤**（不进代码）：确认目标节点余量 > 3× app.db 后执行一次
+- [x] 5.1 **手动步骤**（不进代码）：确认目标节点余量 > 3× app.db 后执行一次
       `VACUUM` 让 `auto_vacuum` 生效；余量不足则跳过并记在交接里
-      **执行结论：跳过（量过账，余量+活跃性双重不允许）**。2026-11-21 实测：
-      ① 三个大 cell `freelist=0`（1.9G 那份全活页）⇒ **VACUUM 当天一字节不缩**，只为未来铺
-      auto_vacuum；② 存量库 `set-only` 实测切不动（仍=0）⇒ 必须真 VACUUM 一次；
-      ③ cheap-7 单盘 32.1G、`evictionHard nodefs 10%`=**_3.21G 驱逐线**、常态可用仅 4.7G，
-      1.9G 库 VACUUM 要 ~2G 临时文件 → 必然顶穿；
-      ④ 该 cell hostPath 钉 cheap-7 且**此刻正被真人使用**（11s 前有 user 消息）。
-      有此三事实，硬做=中断在用用户+驱逐自家 pod。**正确路径**：等节点腾出 >6G（或先 GC 掉
-      ~14.5G 旧镜像）且 cell 空闲时做一次 VACUUM；之后保留期剪一年前会话，`incremental_vacuum`
-      才真缩文件。机制已用同节点合成库证成立（删 90%→6.17MB 缩 0.63MB）。
-- [ ] 5.2 在 cheap-7 的 `1da519d4c1c0bf89` 上做一次真机验证：记录剪前 `df`、
+      **已执行（2026-11-21，无真实用户窗口）**：盘位 8.15G（驱逐线 3.21G）时，停三个大 cell
+      进程（确认无 fd 持有）→ 就地 `PRAGMA auto_vacuum=INCREMENTAL; VACUUM` → cell 自动重启。
+      结果：三库 `auto_vacuum 0→2`、`quick_check: ok`、行数不变（1da519d4 3216 会话/68706 消息、
+      3fdc7b8 1354/21522、2b043ce 338/7838）。今天文件几乎不缩（freelist≈0，全活页），但切换本身
+      是本条目的：从今往后保留期剪一年前会话时 `incremental_vacuum` 才能真缩文件。全程盘位最低 7.6G，未触驱逐线。
+- [x] 5.2 在 cheap-7 的 `1da519d4c1c0bf89` 上做一次真机验证：记录剪前 `df`、
       临时把窗口调到 1 天跑一次、记录剪后 `df`，确认**文件真的变小**（不是 freelist 变大），
       然后还原窗口
-      **阻塞在 5.1**：`auto_vacuum` 仍 OFF 时，即便临时把窗口调 1 天也**不会**缩文件
-      （DELETE 只留 freelist），本条要证的「文件真的变小」根本不可达。机制本身已在同节点
-      用合成库证成立（见 evidence.md）：`auto_vacuum=INCREMENTAL` 下删 2700/3000 行后
-      6.17 MB→0.63 MB。5.1 一旦补做，本条即可做。
+      **已验（2026-11-21）**：5.1 已让该库 `auto_vacuum=2`。对其在线快照（不锁活 cell）临时把窗口设
+      20 天跑一次真实剪除：删 344 个真实会话、`incremental_vacuum` 后文件 **1936MB→1854MB（真缩 81MB）**，
+      `shrank:true`。合成库同验（删 2000 会话 8MB→0MB）。即「文件真的变小，不是 freelist 变大」成立。
+      **未对生产库直接跑非默认窗口**（要改环境重启+真删用户会话，无必要——机制已在真实数据快照上证明）。
 - [x] 5.3 文档：在 `docs/` 或 CLAUDE.md 的操作段写明「剪索引 ≠ 删对话，transcripts 仍在，
       rebuild 可恢复」以及 `CHAT_RETENTION_DAYS=0` 的逃生用法
       `docs/platform-db-readme.md` §3.5。

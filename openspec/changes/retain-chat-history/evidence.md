@@ -77,3 +77,19 @@ auto_vacuum=INCREMENTAL, journal WAL, 3000 行 × ~1.8KB
 对照：同一库删一半（1500/3000）时文件**不缩**——因为每页仍留行、无整页空闲，
 freelist=0 是正确的数据行为，不是缺陷。这说明剪除后能否缩取决于是否腾出整页，
 而 `data/data/app.db` 里 assistant 行 `blocks` 单条达 0.5 MiB，跨窗口剪除会腾出整页。
+
+## 5.1 / 5.2 真机完成（2026-11-21，无真实用户窗口）
+
+5.1 一次性 VACUUM 切换 auto_vacuum（盘位回到 8.15G，驱逐线 3.21G）：
+- 停三个大 cell 进程（确认无 fd 持有）→ 就地 `PRAGMA auto_vacuum=INCREMENTAL; VACUUM` → cell 自动重启。
+- 结果：`1da519d4`(1931MB) / `3fdc7b8`(634MB) / `2b043ce`(459MB) 三库 **auto_vacuum 0→2**，
+  `quick_check: ok`，行数不变（3216/1354/338 会话）。今日几乎不缩（freelist≈0 全活页，符合预期）。
+  全程盘位最低 7.6G，未触驱逐线。运行中 cell 复查 `writable:true, journal:wal, auto_vacuum:2`。
+- 加工可靠的证据：一个 `VACUUM` 期间在中途被 2GB 备份顶穿驱逐线的教训记在
+  `memory/pod-tmp-backup-triggers-eviction.md`——这次全程未在 pod /tmp 落大文件。
+
+5.2 「剪除后文件真的变小」真机证明：
+- 在 `1da519d4` 的在线快照上（`sqlite.backup`，只读源、不锁活 cell）临时把窗口设 20 天，
+  剪 344 个真实会话，`incremental_vacuum` 后 **1936MB → 1854MB，真缩 81MB，shrank:true**。
+- 合成库同验：删 2000 个窗口外会话 → 8MB → 0MB。
+- 结论：文件变小来自真实页回收（auto_vacuum=INCREMENTAL 生效），不是 freelist 数字变化。
