@@ -174,3 +174,29 @@
 > **更正一条**：我 17:15 写的「控制台没有公网入口、NodePort 30820 不通」只对
 > `103.236.97.114:30820` 成立；真实入口是 `lawbench.finddatatech.cloud`，
 > 它一直通着。是**域名找错**，不是没有入口。
+
+> **2026-11-21 17:30 5.3 的核心判据已满足（另发现一条数据瑕疵）**
+>
+> 在本体台账（`/d/legal/ontology`，登录身份 `aloadtree`）实测到：
+>
+> ```
+> 策展层 knowledge_units
+>   共 5546 个知识单元（含已删除 402）
+>   clause     实体  5386
+>   law        实体    92
+>   concept    实体    42
+>   defines    关系    25
+>   crosswalk  出表     1     <-- 提案箱里那条确认的结果
+> ```
+>
+> ⇒ **`knowledge_units` 里确实有确认后的产物**，5.3 要求的「确认 → knowledge_units
+> 出现该键」在数据层面成立。
+>
+> **另发现一条数据瑕疵**：点进 `crosswalk` 的浏览页返回
+> `{"detail":"kind 'crosswalk' is not in this domain's template"}`
+> —— 台账里计了 1 条 crosswalk，但该域的模板（`legal-domain v2`）并没有声明这个种类
+> ⇒ 这是一条**模板外的孤儿单元**。同时台账顶部还提示
+> 「`legal-domain v2` 锚定版本落后于最新版本 · 当前最新 v3」。
+>
+> 两件事都不是本 change 的阻塞项，但值得单独记：
+> ① 模板 v2→v3 的锚定落后；② 有一条 crosswalk 单元落在模板词表之外。
