@@ -38,5 +38,6 @@
 
 ## 4. 文档
 
-- [ ] 4.1 在 `fleet-blueprint-studio` 主 spec 的铸造 requirement 增一句：铸造产物 SHALL 保留蓝图
+- [x] 4.1 在 `fleet-blueprint-studio` 主 spec 的铸造 requirement 增一句：铸造产物 SHALL 保留蓝图
       的 i18n 块（归档时经 delta 合入）。
+      **由 `openspec archive` 合入**：delta 的 MODIFIED Requirement 含该条，归档即写入主 spec。
