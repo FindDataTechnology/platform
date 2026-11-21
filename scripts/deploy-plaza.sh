@@ -40,7 +40,9 @@ ssh "$TARGET" 'bash -s' -- "'/tmp/agent-plaza-site.tar.gz'" "'$PLAZA_DIR'" < scr
 
 # 2.2 发布后自检：四个根路径必须 200 且类型正确；任何一条不符即非零退出并点名。
 # 这一步是「根路径真的存在」的判据本体——脚本自报成功而线上 404，正是本次要修的坏。
-PLAZA_PUBLIC_BASE="${PLAZA_PUBLIC_BASE:-https://agent.finddatatech.cloud}"
+# 2026-11-21 C2：机器面归 facet 进程，自检打正门。agent. 仍可用（兼容门直出机器面），
+# 但正门才是权威——它挂了 agent. 也挂。
+PLAZA_PUBLIC_BASE="${PLAZA_PUBLIC_BASE:-https://facet.finddatatech.cloud}"
 echo "③b 机器面自检 $PLAZA_PUBLIC_BASE ..."
 check_machine_face() {
   local path="$1" want_type="$2" out code type body
@@ -63,28 +65,32 @@ check_machine_face "/robots.txt"    "text/plain"      || failed=1
 
 cat <<EOF
 
-④ 服务器上给本机 Caddyfile 追加一块（2026-11-03 已落位过一次：块已存在则跳过本步；重载用 caddy reload——该 unit 无 ExecReload，systemctl reload 会拒）：
+④ 门面归属（2026-11-21 C2 之后，**这段变了**）：
+   供给域正门已归 facet 进程（`facet.finddatatech.cloud`）——门厅、四个根机器面、
+   每素材页都由它直供。**不要再往 agent. 或 skills. 加静态块**：
+   · `agent.` 是兼容门：HTML 301 到正门，机器面与素材页直通不跳转；
+   · `skills.` 301 到 `facet./?species=skill`。
+   边缘配置在仓内 `fd-infra-deploy/tools/host/edge/Caddyfile`（含改法与三个陷阱）。
 
-   agent.finddatatech.cloud {
-       root * $PLAZA_DIR
-       encode gzip zstd
-       header Cache-Control "public, max-age=300"
-       file_server
-   }
+   若这座站是**新环境**（还没有 facet），临时静态块仍可照旧：
+       <你的域名> {
+           root * $PLAZA_DIR
+           encode gzip zstd
+           header Cache-Control "public, max-age=300"
+           file_server
+       }
+   改配置必须 `caddy validate --config <new>` 再 `systemctl restart caddy`
+   ——该 unit 是 `caddy run`，**没有 ExecReload**，`systemctl reload` 会报 not applicable。
 
-   重载：caddy reload --config /etc/caddy/Caddyfile（零停机；unit 无 ExecReload）
+⑤ 雷池侧（仅新站/新域时才走本步）：域名与源站按现状照抄同域条目
+   （源站 http://127.0.0.1:8080），证书按 zhiyu 同法签发（Safeline 证书管理）。
+   既有域的证书 SAN **只增不减**——重签掉了旧域是失败。
 
-⑤ 雷池侧（2026-11-03 已并域进 site 31——API /api/open/site PUT + acme 17-SAN 重签 + push-cert，实操链见台账 §9 本条；仅新站/新域时才走本步）：
-   域名:  agent.finddatatech.cloud
-   源站:  http://127.0.0.1:8080（与 zhiyu/yongyi 域同上游，照抄其网站条目）
-   证书:  按 zhiyu 同法签发（Safeline 证书管理）
-   （DNS A 记录已生效：agent → 103.236.89.212）
-
-⑥ 验证三域验单（v2，DNS 生效后）：
-   curl -s  https://agent.finddatatech.cloud/generated/counts.json   # packs/skills/mcpServers/tools 四计数
-   curl -s  https://skills.finddatatech.cloud/generated/counts.json  # 同上（skills 门同源）
-   curl -sI https://mcp.finddatatech.cloud/ | head -1                # 匿名根 302 -> agent/?species=mcp
-   curl -sI -H "Cookie: mcp_gateway_session=probe" https://mcp.finddatatech.cloud/ | head -1   # 带会话 200（控制台）
-   curl -s  -o /dev/null -w "%{http_code}\n" https://mcp.finddatatech.cloud/<server>/mcp       # 协议端点非 302（401/200）
-   curl -s  https://agent.finddatatech.cloud/generated/llms.txt | head -5
+⑥ 验证（2026-11-21 之后的正确形态）：
+   curl -sI https://agent.finddatatech.cloud/            # 301 -> facet./（HTML）
+   curl -sI https://agent.finddatatech.cloud/llms.txt    # 200 直出，不跳转
+   curl -sI https://skills.finddatatech.cloud/           # 301 -> facet./?species=skill
+   curl -sI https://mcp.finddatatech.cloud/              # 302 -> facet./?species=mcp
+   curl -s  https://facet.finddatatech.cloud/generated/counts.json   # 六类计数
+   curl -s  https://facet.finddatatech.cloud/llms.txt | head -5
 EOF
