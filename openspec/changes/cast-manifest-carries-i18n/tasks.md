@@ -2,24 +2,26 @@
 
 ## 1. 修生产者的断链
 
-- [ ] 1.1 `server/blueprint-validate.js` 的 `assembleManifest` 增加透传：
+- [x] 1.1 `server/blueprint-validate.js` 的 `assembleManifest` 增加透传：
       `content.i18n` 为非数组对象时 `manifest.i18n = content.i18n`；否则不加键。
       验证：单测——含合法 i18n 的 content 产出 manifest 带同一对象；无 i18n / 非对象 的 content
       产出的 manifest 无 `i18n` 键（逐字节等于旧产物）。
 
-- [ ] 1.2 `buildCastManifest` 自动受益（它调 `assembleManifest`），确认无额外改动需要。
+- [x] 1.2 `buildCastManifest` 自动受益（它调 `assembleManifest`），确认无额外改动需要。
       验证：单测——`buildCastManifest({content:{...带 i18n...}})` 的 `manifest.i18n` 在位。
 
 ## 2. 门处闭环
 
-- [ ] 2.1 回归证明：透传前官方 en 门拒绝、透传后放行。
+- [x] 2.1 回归证明：透传前官方 en 门拒绝、透传后放行。
       验证：单测构造 orgSurface 三字段（name/description/agents[x].name）的 content，
       ① 不带 i18n → `officialEnGateBody(assembleManifest(c))` 非 null（拒）；
       ② 带正确 en 覆盖的 i18n → `officialEnGateBody(...)` 为 null（放行）。
 
-- [ ] 2.2 反向证明门仍生效（不是被放松）：带**不完整** en 覆盖（缺 agents 项）的 i18n，
+- [x] 2.2 反向证明门仍生效（不是被放松）：带**不完整** en 覆盖（缺 agents 项）的 i18n，
       门仍返回非 null 且 `missing` 点名那条路径。
       验证：单测——`coverage.missing` 含 `agents['x'].name`。
+      **CI 实跑（run 44862063572，公开仓 ci-i18n 分支）**：`scripts/test-cast-manifest-i18n.mjs`
+      7 条全 `✔`（透传/不加键/守卫/buildCast/门闭环/门未放松）。该 change 零新增红。
 
 ## 3. 真机复核
 
