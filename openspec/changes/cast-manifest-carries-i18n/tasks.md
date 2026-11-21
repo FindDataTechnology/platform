@@ -29,6 +29,11 @@
       `official_en_coverage_incomplete`，且产物 manifest 带 i18n 块。
       验证：真机铸造返回 packId/version；从产物 manifest 读回 `i18n.en`。
       （若上产窗口不合适，至少 pytest/CI 级别的 2.1/2.2 必须绿。）
+      **待出片窗口（2026-11-21 判定）**：本修复 CI 全绿已在 main，但真机复核需出一片新镜像；
+      而当前 gitee/main 积压 31 个提交、含并发会话 `unify-supply-spine-lineage` 的收尾工作，
+      其 `test-supply-catalog` / `test-registry-bridge` / `test-wanxing-contract-consumer` 在 CI 仍红
+      （`55a3eb04b` 正在修但未转绿）。此时出片会把未转绿的 supply 代码带上生产——须等 supply 会话
+      把其测试转绿、或单独确认可发，再出片验本条。2.1/2.2 的 CI 级证据已绿。
 
 ## 4. 文档
 
