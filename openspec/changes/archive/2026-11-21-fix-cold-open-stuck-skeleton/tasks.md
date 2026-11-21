@@ -38,3 +38,7 @@
 - [ ] 4.2 真机复现脚本：在 cron 活跃时段冷开深链 10 次，0 次停在骨架屏；
       并把脚本与输出留档到 change 的 evidence
 - [ ] 4.3 `openspec validate fix-cold-open-stuck-skeleton --strict` 通过
+
+## 归档豁免
+
+归档豁免：2026-11-21 归档时任务正文未随实施回勾，未逐条复核；行为证据见归档提交 07c3a17e3

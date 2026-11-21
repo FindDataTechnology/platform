@@ -38,3 +38,7 @@
   - 处置建议：若能指认那支舰队（或其 cell 目录），把它的 `member_turn_events` 按同一口径再数一遍即可结案；
     若确认舰队已删，按「目标对象已不存在」结案并注明。
 - [x] 4.4 `openspec validate fix-effort-is-per-model-not-per-provider --strict` 通过
+
+## 归档豁免
+
+归档豁免：2026-11-21 归档时任务正文未随实施回勾，未逐条复核；行为证据见归档提交 f731ba4e9

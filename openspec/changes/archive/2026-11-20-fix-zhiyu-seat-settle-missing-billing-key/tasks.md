@@ -53,3 +53,7 @@
 - **契约本体**：最小脚本（`createPackRegistry` + `recordDeployment` 只写部署行不写键 + `registerInternalPackRoutes`）→ keyless **409 NO_BILLING_KEY**、never-deployed **404 NO_SUCH_DEPLOYMENT**，34ms，`server.closeAllConnections()` 干净收尾，verdict PASS。
 - **回归**：test-zhiyu-billing 3/3、test-zhiyu-rooms 17/17、test-zhiyu-room-lifecycle 11/11、test-zhiyu-router 8/8，cancelled 全 0。
 - **lint**：`npx biome check` 五个改动文件，无告警。
+
+## 归档豁免
+
+归档豁免：2026-11-21 任务正文已注明不做/延后，见该条说明

@@ -3,6 +3,11 @@
 ### Requirement: The server accepts inbound bot messages from configured chat platforms
 The server SHALL expose per-bot webhook endpoints (`/api/bots/webhook/:botId/:secret`) for 企业微信 (WeCom self-built app), 飞书 (Feishu custom app), Telegram, 微信公众号 (WeChat official account), 企业微信智能机器人 (WeCom API-mode robot), and Slack (Events API), each authenticating the request via the platform's own verification mechanism (signature check or payload decryption) plus a per-bot secret in the path BEFORE any payload content reaches the agent. Unauthenticated or unverified requests SHALL be rejected with 403 and their content SHALL NOT be logged.
 
+#### Scenario: a server-subscribed platform needs no callback
+- **WHEN** a bot type's inbound path is a connection the server opens to the platform
+- **THEN** no webhook route is registered for that type
+- **AND** its messages still produce turns and its answers still reach the chat
+
 #### Scenario: platform URL verification handshake
 - **WHEN** a platform sends its verification request (WeCom echo, Feishu challenge, WeChat echostr, Slack `url_verification`)
 - **THEN** the server SHALL reply with the platform-required literal response

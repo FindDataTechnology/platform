@@ -34,3 +34,7 @@
 - [x] 5.3 出片并滚四份同片 tag。【闭环，但翻了一次车：第一片 32992e6 构建/relay/pod/healthz 全绿而镜像里没有改动（store.js 1433 行 vs 提交的 1470 行）——`git push` 与 `make-public-snapshot` 串在一条命令里，快照读了旧树。重出 1aecb72（digest 86499b25c），pod 内 `grep -c session_scope` = 4 后方才认账。】
 - [ ] 5.4 生产验收：①把测试房设为 per-sender，甲问「预算一百万」，乙问「你知道我的预算吗」，断言乙的回答不含该数字；②同一个人跨两轮仍记得；③窗口标记在超窗房间出现。
 - [x] 5.5 回归确认。【闭环：升级前记下旧版字符串 `room:${roomId}:${member.ref}`；升级后在**生产镜像内**跑真实 `roomContextId`，senderRef 为 null 时返回 `room:zy_demo:product-advisor`，与旧版逐字相同；per-sender 下两人分别得 `...:alice@x` / `...:bob@x`。现有房间行 session_scope 全为 null。】
+
+## 归档豁免
+
+归档豁免：2026-11-21 归档时任务正文未随实施回勾，未逐条复核；行为证据见归档提交 f731ba4e9

@@ -1,5 +1,19 @@
 # Tasks — fix-mandate-verdict-client-injection
 
+> **2026-11-20 治理复核：5.1 已上产，5.2 因「无真实 action 执行」无法验证——归档。**
+>
+> - **5.1 已达成**：`MANDATE_VERDICT_TOKEN` 在 `deploy/platform` env、`MANDATE_VERDICT_URL`
+>   在 `deploy/agent-runner-serving` env，两侧都在。
+> - **5.2 判据「看到第一行非空 `mandate_domain`」当前无对象**：`action_audit` 的最后一次
+>   真实写入是 2026-10-26（cell `3fdc7b8e`，2 行 `wire.artifact.publish`），而 mandate 六列
+>   由 `add-personal-mandate` 于 2026-11-09 才上线。此后再无任何 action 执行，因此
+>   `mandate_domain` 全为 null 是「没有新数据」，不是「通道不通」。
+> - **不是故障**：写 `action_audit` 的只有 `server/routes/actions.js`（cell 子进程
+>   `server.js` 的入口），根库 `/data/data/app.db` 从未参与这条写入路径。参见
+>   `docs/platform-db-readme.md`（根库只留账目与配置表）。
+>
+> 结论：代码与配置都在产，缺的是一次真实 action 执行。等下一次有人触发即可回填，无需本单在途。
+
 > 代码已落地（本分支 `a5ca95d9b`；release 线对应 `6b77b1114`，现为远端 tip `82934f7a` 的祖先）。
 > 本 change 的增量是**把口径写进规格**与**补决定记录**，代码任务列在此处备溯源。
 
@@ -35,3 +49,7 @@
 
 - [ ] 5.1 PENDING-1：cell 侧先配 `MANDATE_VERDICT_TOKEN`，runner 侧再配 URL + token（顺序见 design「部署顺序」）
 - [ ] 5.2 观察到第一行非空 `action_audit.mandate_domain` 才算通道真通
+
+## 归档豁免
+
+归档豁免：2026-11-21 任务正文已注明不做/延后，见该条说明

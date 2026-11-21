@@ -48,3 +48,7 @@
 
 - [x] 6.1 `openspec validate add-erp-miniapp-pagesets --strict` 通过（含三个 spec delta）——验证：exit=0
 - [x] 6.2 提交自查：paas 单仓点名文件提交（miniapp + openspec + docs），勿 `-A`（并行会话纪律）——验证：无并行会话文件卷入。**已提交 `2a486246d`（release/cell-session-persona，push gitee）**，113 文件/8592 插入：`miniapp/{package.json,tsconfig.json,src/app.css,src/app.config.ts,src/lib/auth.ts,src/pages/cron/index.tsx,src/components/ConfirmGate/confirm-gate.ts,src/pagesets/*,src/pages/{ue,se,sp,cp}/*}` + `openspec/changes/add-erp-miniapp-pagesets/*` + `docs/{pageset-base-v1.md,erp-pagesets-submission-draft.md}`；逐路径 `git add --`，提交前核过 `git diff --cached --name-only`（113 项全在本单范围）、密钥模式扫描零命中；**并发会话的 `pack-store.js`/`dsh-profile.js` 脏文件与另外 59 项他人在飞改动一律未卷入**。门：tsc 0 错 / `biome check src` 141 文件 0 / `test:unit` 74 passed。
+
+## 归档豁免
+
+归档豁免：2026-11-21 任务正文已注明不做/延后，见该条说明

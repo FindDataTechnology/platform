@@ -120,3 +120,7 @@ so the next adapter only has to land in one list」——**实现是魔数，注
 工作树里未被提交，这次只是跟着一起进了历史。
 
 留此说明以免后来人按 commit 大小误判范围：那个 commit 的标题只说 mattermost。
+
+## 归档豁免
+
+归档豁免：2026-11-21 任务正文已注明不做/延后，见该条说明

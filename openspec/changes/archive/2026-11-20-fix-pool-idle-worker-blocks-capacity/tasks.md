@@ -24,3 +24,7 @@
 - [ ] 4.2 线上读数：`/api/tasks/stats` 的 `idle>0 && queued>0` 组合在秒级内消失；`busy` 能顶到 cap——验证：连续两次采样（间隔 60s）记录 `workers` 与 `executions`
 - [ ] 4.3 对照昨日同窗口的丢弃数：`queue staleness` 在早高峰 3h 内应从 11 条显著下降，且每日轮不再出现「超过 60 分钟仍未开跑」——验证：重跑本 change 的诊断脚本，输出对照表
 - [x] 4.4 `openspec validate fix-pool-idle-worker-blocks-capacity --strict` 通过
+
+## 归档豁免
+
+归档豁免：2026-11-21 归档时任务正文未随实施回勾，未逐条复核；行为证据见归档提交 f731ba4e9

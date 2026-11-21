@@ -95,3 +95,7 @@
   **下一步（谁认领谁做）**：等那轮 bump 滚完 → 从含 `0dc085e85` 的 main 再出一次片 → 改
   `platform.yaml` / `platform-demo.yaml` / `facet.yaml` 三处 tag（facet 是本变更生效的那一处）→ Argo `refresh=hard`
   → `rollout status` → 按上面的判据验收。
+
+## 归档豁免
+
+归档豁免：2026-11-21 任务正文已注明不做/延后，见该条说明

@@ -62,3 +62,7 @@
 - 前半：`POST /resume` → 200，`paused=false, pausedBy=null, status="scheduled"`。**通过**。
 - 后半（舰队置 paused → 收敛应给 `pausedBy="fleet"`）**未验**：`GET /api/fleets` 从 loopback 返回 **401**（fleet 面不在 `INTERNAL_BRIDGES` 豁免表里），改舰队状态需 owner 会话。冒用 `x-forwarded-email` 属伪造身份，不做。
 - 现场收尾：已再发一次 `POST /pause`，任务停在 `paused=true, pausedBy="operator"`（即主人意图），`nextRun 2026-11-11T02:41Z`。
+
+## 归档豁免
+
+归档豁免：2026-11-21 任务正文已注明不做/延后，见该条说明
