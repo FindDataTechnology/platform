@@ -408,3 +408,23 @@
       `test-fleet-turn-mandate.mjs`、`test-personal-mandate-policy.mjs`
       —— 实测 24/24 通过（另跑 `test-progress-feed` + `test-fleet-templates` 共 31/31）
 - [ ] 5.3 只 `git add` 本 change 的文件 + 种子 + 测试（不 `-A`，工作树有他人未提交改动）
+
+## 2026-11-21 11:00 逐条复核（三条已由别的 change 解决，本单没回头收口）
+
+- **0.4 已满足**：`fix-mandate-verdict-client-injection` 已于 2026-11-20 归档；
+  `agent-runner/config.js:290-292` 与 `manager.js:1193-1198` 就位（注入缝与 `no_verdict_client` 都在）。
+- **3b.4 代码侧已满足**：`lib/auditor-tool-face.js:43-47` 的 `AUDITOR_TOOL_FACE` 只有
+  `fleet` / `fleet-architect` / `fd-memory` **三个**服务器（不再是 12 个写/定时/派活），
+  经 `server.js:814` `auditorFacesByPreset` + `memberFaceFor` + `dsh-profile.js:1851`
+  两层收窄后写入 `tool-filter.json`。`harden-auditor-runtime-face` 已归档，
+  `1277479e0` 经 `merge-base --is-ancestor` 确认在产 base `2865c1c7` 内。
+  **残余（真机）**：工具层验过，但两个审计岗都不跑回合，`member-*/mcp.patch.yml`
+  从未被新代码产出 ⇒ 服务器层没有真机证据（harden 那条 change 的 4.4 仍开着）。
+- **3c.1 两个病因已在产**：委托轮带 `humanPriority: true`（`server/routes/delegation.js:129,198`）、
+  生产 `QUEUE_HUMAN_PRIORITY=1` 且 `TASK_WORKER_MAX=4`、`fix-delegated-round-admission`
+  已归档（0 未勾）。**残余（真机）**：满负荷下一条真委托轮能开工的复验没有。
+
+⇒ **真正待裁决的只剩 3b.2**（审计官该不该读常务队列：`auditor-tool-face.js:44` 列了
+`decision_queue`，而 `fleets.js:2404/2525` 的 `deputyGuard` 必 403，两条口径冲突）
+**与 4.1**（智语召唤 vs 共席二选一）。
+
