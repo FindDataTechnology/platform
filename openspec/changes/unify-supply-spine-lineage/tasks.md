@@ -35,7 +35,9 @@
 - [x] 5.1 facade 投影加 `runnable`（installable|reachable）与 `deployment.state`；状态优先级=本方台账 > 服务面报告 > `undeployed`。**过程中修掉一个真缺陷**：初版只读台账 join，导致已部署的 agent 在台账无行时报 `undeployed`；改为以服务面报告的 status 为准。测试 5 条覆盖「仅注册」「已部署」「两者都有」。
 - [x] 5.2 去重：`projectFacadeEntries` 新增 `registrations` 参数，部署面优先、AgentCard 只补缺。`mapAgent` 不再丢弃无 URL 的条目（改标 `deploymentState=undeployed`）——丢弃会把「有什么」与「跑什么」变成同一集合。测试钉住「同一 slug 只有 1 条」且名字取部署面。
 - [x] 5.3 对账门未放宽：`plaza-export` 跑通，787 素材（packs 141 / skills 108 / mcp 28 / tools 676），六类计数与源一致。
-- [x] 5.4 `annotateFacade` 输出 `runnable` 与 `deployment`（按源如实透传，**不在这里给默认值**——缺失就说明源没给，补默认值会掩盖本物种要暴露的漂移）。单函数验证通过；**线上仍是旧镜像所以 catalog.json 暂为空值**，新镜像上产后复验。
+- [x] 5.4 `annotateFacade` 输出 `runnable` 与 `deployment`，**线上已实证**（2026-11-21 第四版 sha-79e9f1a）：`catalog.json` 62 条 facade，`runnable` 全 `reachable`，`deployment.state` = serving 11 / idle 15 / paused 1 / **undeployed 35**（正是吸收进来的「仅注册未部署」AgentCard），缺失 0。
+      **过程中定位并修掉一个静默缺陷**：`buildCatalog` 的 `materials.map` 是**解构白名单**，不在列表里的键被丢弃——`annotateFacade` 产出了、API 返回了，catalog.json 里连键都没有。按物种条件补回 + 回归测试钉住（这类坑的失败形态是「导出成功、计数正确、只有目标字段消失」）。
+      另：`check_supply_chain_consistency` 的 R1 随之改为比「已部署子集」而非物种总数（拿总数比会把 35 条 undeployed 记成漂移）；`--self-test` 注入 28≠27 仍判红，判据未改弱。
 
 ## 6. 集成验收
 
