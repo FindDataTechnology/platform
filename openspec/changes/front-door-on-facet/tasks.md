@@ -5,6 +5,11 @@
 > 本地实测 `/` 的 title 已是「壹座·智能体素材广场」。**产品上不做妥协：不是"先跳介绍页
 > 以后再说"，而是把门厅真正搬到 facet 上再切。**
 >
+> **门厅已上产（2026-11-21，镜像 sha-6cd4416）**：`facet.finddatatech.cloud/` 的
+> title 已是「壹座·智能体素材广场」，`style.css`/`script.js`/五语 `locales` 全 200，
+> 四个机器面与 `/api/facades-catalog`（62 条 facade，35 条 undeployed）同时正常。
+> **C2 的 2.x 不再被阻塞。**
+>
 > **仍待窗口**：边缘改动（改 Caddy 块、逐域 curl 验）需人在旁边，无人值守时段不做。
 
 # Tasks
