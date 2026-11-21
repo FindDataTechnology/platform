@@ -1,4 +1,10 @@
-> **延后（2026-11-21）**：卡在四项产品/安全裁决（3b.2 白名单越权、3b.4 审计官运行时工具面、3c.1 委托自锁），非工程可自决。**3b.4 应单独升级给用户**：审计官运行时仍挂 12 个写/定时/派活服务器，`toolFace` 在 `dsh-profile.js` 与 worker 侧零读者。
+> **延后（2026-11-21）**：卡在四项产品/安全裁决（3b.2 白名单越权、3b.4 审计官运行时工具面、3c.1 委托自锁），非工程可自决。**3b.4 的顶层结论已过期（2026-11-21 10:30 复核）**：那句话写的是「审计官运行时仍挂 12 个
+> 写/定时/派活服务器，`toolFace` 零读者」，但 `archive/2026-11-18-harden-auditor-runtime-face`
+> 已把面改成运行期下发的白名单，且 `1277479e0` 经 `git merge-base --is-ancestor` 确认在
+> 生产 base `2865c1c75` 内；`dsh-profile.js` / `server.js` 里 `auditorFacesByPreset` /
+> `memberFaceFor` 都有读者。**本条不应再「单独升级给用户」**。
+> 但「生产上的审计官 patch 确实只有三个服务器」这半我**未能自验**
+> （`platform` pod 内找不到 member 级 `mcp.patch.yml`）⇒ 留待一次可复现的运行时核查。
 
 # Tasks — add-personal-staff-fleet
 
