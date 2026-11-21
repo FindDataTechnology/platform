@@ -65,3 +65,16 @@
 ① 本 change 的每个 `- [ ] N.M` 必须出现在上表（漏一条即红）；
 ② 手册里两条待裁决（`packId` / 隧道）各自必须带 `→` 解锁链条与"未裁决期间的替代路径"。
 判据不在这里复制，避免两处漂移；跑一次这个脚本即覆盖。
+
+> **2026-11-21 11:15 复核（卡点定位 + 两处新发现）**
+> - 唯一外部输入是 **`packId`**：清单 `docs/wire-presets/pack-manifests/wire-invest-trading.json`
+>   已过 `validatePackManifest`（返回 `[]`），4 个 agent 与种子一一对上，`visibility: public`，
+>   但**没有 `packId`** —— 只有市场 `facet publish` 才发得出来，需设备配对。
+> - **新发现 1（解锁链条已过期）**：`scripts/test-official-starter-teams.mjs:53` 现在断言
+>   `STARTER_TEAMS.length === 6`（已核实），而 `packGuides.ts` 的 6 条里有 1 条是 Builder，
+>   所以真加第六支应是 **6→7**、advanced **2→3**，而 runbook A3 仍写着旧的「5→6 / 2→3」。
+> - **新发现 2（文档先跑、产品面没跟上）**：`docs/from-zero-to-first-team.md:26,74`
+>   已经把「投研交易舱」写成第六支，而客户端 `web/src/lib/packGuides.ts` 里
+>   `grep -c invest-trading` = **0**。这是现存的文档/产品漂移，正是 4.1 走查会抓到的矛盾。
+> - 另：「首次引导」面（`OnboardingTour.tsx` / `IntentOnboarding.tsx`）**不消费** `STARTER_TEAMS`，
+>   所以 2.1 说的「三处呈现面」实际只有两个有载体。
