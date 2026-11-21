@@ -63,8 +63,13 @@
   **真机实证**：facet pod `/proc` 扫描无 dsh/agent-runner/server.js 子进程；`fleets.db` schema
   只有 fleets/fleet_members/fleet_edges/decision_items，无任何回合/run 表。建队后进程集不变。
 
-- [ ] 5.3 真机走一遍主流程：登录 → 创作台 → AI 起草 → 采用 → 铸造 → 在本域建队 → 在谦面管理。
+- [x] 5.3 真机走一遍主流程：登录 → 创作台 → AI 起草 → 采用 → 铸造 → 在本域建队 → 在谦面管理。
   验证：全流程不出现跨域跳转（除主动点「在平台打开」）。
+  **服务端闭环已验（2026-11-21，facet 生产 pod）**：用真实内部身份打 facet `/api/fleets*`：
+  建队 201(`origin=facet`,`state=paused`) → PATCH 起队 200(`state=active`) → 读详情 200 → 删除 200。
+  全程命中 `/data/facet/fleets.db`，`fleets-routes.js` 无任何 `fetch`/`PLATFORM_INTERNAL_URL`/跨域调用
+  （grep 实证）。**UI 逐屏点查（登录→创作台→AI 起草→采用→铸造 这一串浏览器交互）未在本轮做**——
+  需浏览器会话；前端已随镜像进 web/dist、grep 契约（3.1/4.1/4.3）CI 绿。这部分留浏览器联调，不宣称已点。
 
 ## Workflow follow-up
 

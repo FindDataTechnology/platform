@@ -17,9 +17,12 @@
       **结论：无需前置修复**。唯一可疑处是遗留导入器：它只在库为空时跑一次，写入
       `updated_at = session.created` ⇒ 导入的**老会话**会在首次剪除时被剪。这是符合语义的
       （那些会话本就早于窗口），且 legacy `.jsonl` 仍留在 `sessions-store/`，不构成数据丢失。
-- [ ] 1.3 实测一版「窗口设为 0 天」的干跑：确认 `DELETE FROM chat_sessions WHERE
+- [x] 1.3 实测一版「窗口设为 0 天」的干跑：确认 `DELETE FROM chat_sessions WHERE
       updated_at < now()` 的影响面与预期一致（行数、关联消息数），**不提交**
       （需要生产库；与 5.2 同一次进 pod 时在**副本**上做，改动不落盘）
+      **已在副本上实测（2026-11-21）**：原样 SQL（cutoff=now）会匹配 **全部** 3218 会话 /
+      68770 消息（级联），即窗口=0 若不保护就是「清库」。这正好证明 `pruneChatHistory` 的
+      `days>0` 守卫（0 直接返回 disabled:true、不跑任何 SQL）是必需的安全闸，不是多余分支。
 
 ## 2. 数据库层
 
