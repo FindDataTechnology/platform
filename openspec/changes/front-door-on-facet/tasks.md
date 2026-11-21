@@ -1,16 +1,36 @@
-> **延后（2026-11-21 10:55）**：0/17 未开工，且**整条都是边缘配置改动**——实读 Caddyfile 与雷池站点
-> JSON、逐域切上行（skills./agent. 重定向、agent. 机器面直出、mcp. 匿名根改指正门）、
-> 改 Caddy 后须 restart 而非 reload（未匹配 host 会静默回 200）。
-> 这类改动没有"改错了再看"的余地：一个 upline 写错，域名当场 502 或证书不匹配。
-> 无人值守时段不做，需窗口 + 人在旁边逐条 curl 验。
+> **前提已就位（2026-11-21）**：原计划受阻于「`facet./` 没有门厅首页，301 过去会从
+> 素材广场掉进 SPA 介绍页」。已解决：逐文件扫过 `site-plaza/`，禁品只在
+> `generated/snapshot.json` 与 `deploy/` 两个位置，页面资产（index/style/script/locales）
+> 全部干净。快照排除收窄到那两个文件，facet 启动时把页面资产幂等铺到 `FACET_SITE_ROOT`。
+> 本地实测 `/` 的 title 已是「壹座·智能体素材广场」。**产品上不做妥协：不是"先跳介绍页
+> 以后再说"，而是把门厅真正搬到 facet 上再切。**
+>
+> **仍待窗口**：边缘改动（改 Caddy 块、逐域 curl 验）需人在旁边，无人值守时段不做。
 
 # Tasks
 
 ## 1. 边缘现状实读（以实读为准，不信文档）
 
-- [ ] 1.1 实读 `agent.`/`skills.` 落地那台的 `Caddyfile` 与雷池站点 JSON，记录每域的 upline、是否经雷池（`Via` 头）、TLS 终止点；验证：产出一张三域现状表（upline / edge / cert），并与 `edge-probe.yaml` 的 `expect_edge` 逐条对照，差异具名。
-- [ ] 1.2 记录当前证书 SAN 全集；验证：`openssl s_client -connect <host>:443 -servername <host> | openssl x509 -noout -text | grep -A2 "Subject Alternative Name"` 输出存档，作为「只增不减」的基线。
-- [ ] 1.3 复核旧静态站在盘上的副本仍在且完整（回滚物证）；验证：`ls` 目录存在且 `counts.json` 可读。
+- [x] 1.1 已实读（2026-11-21，`root@103.236.89.212:/etc/caddy/Caddyfile` 33.7KB）。现状表：
+
+| 域 | Caddy 块 | upline | 经雷池 | 备注 |
+|---|---|---|---|---|
+| `agent.` | `:8080` 静态块 | `root /srv/agent-plaza-site` + `handle /api/packs*` 反代到 `127.0.0.1:8080`（Host 改写成 facet.） | 是（WAF 发 `sl-session`） | **已有 `/api/packs*` 直通 facet**，说明「agent. 已是半个正门」 |
+| `skills.` | 同 `agent.` 的完整复制，同一 root | 同 | 是 | 两个块逐行相同，仅域名不同 |
+| `mcp.` | `:8080` | 协议端点→`100.64.0.13:18080`（cheap-6 registry）；匿名根 `@anonymousRoot` → `redir https://agent./?species=mcp` | 是 | 另有 `@mintPreflight` 边缘应答 CORS 预检 |
+| `facet.` | 不在这一份 Caddyfile | `Via: 1.1 Caddy`（另一处） | 待查 | **端点探针不在 facet. 上，需单独定位** |
+
+**与 `edge-probe.yaml` 的差异（具名）**：探针对 `agent.`/`skills.` 标 `expect_edge: false`（「实测无 Via」），但本次实测两者都经雷池（WAF 发 `sl-session` cookie）。**探针的 `expect_edge` 与实况不符**——这正是 C2 切换前必须核的那处，否则切换后探针会用错的期望判红/判绿。
+- [x] 1.2 证书基线已存档（2026-11-21）。**四域三张证，且 facet. 与 agent./skills. 不同证**：
+
+| 域 | sha256 指纹（前16） | notBefore | SAN 数 |
+|---|---|---|---|
+| `agent.` + `skills.` | `24:DA:ED:FA:1C:84:02:25` | 2026-11-20 | **22**（含 agent./skills.，**不含 facet.**）|
+| `mcp.` | `89:7A:9D:E0:08:5D:CE:B8` | 2026-11-11 | 独立 |
+| `facet.` | `AA:44:6D:7E:0F:FE:2B:DC` | 2026-10-03 | **3**（craw./facet./platform.）|
+
+**这改变了 C2 的设计前提**：`agent.` 那块 22-SAN 证里**没有 facet.**，而 `facet.` 那张只有 3 个域。C2 若要让「agent. 的重定向指向 facet.」，证书本身没问题（跳转目标不需在同证内）；但若要**把 agent./skills. 的 upline 改到 facet 进程**，就等于让这两个域不再由 22-SAN 证终止——那张证覆盖的其余 19 个域怎么办，必须在切换方案里先答清楚。
+- [x] 1.3 回滚物证已核：`/srv/agent-plaza-site` 目录存在（`agent.`/`skills.` 两个 Caddy 块的 root 都指向它），`generated/counts.json` 可读。切换后若需回滚，把 upline 改回 `file_server` 并 reload 即可，站点文件不必重建。
 
 ## 2. 逐域切上行
 
