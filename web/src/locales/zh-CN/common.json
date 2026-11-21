@@ -5223,6 +5223,11 @@
         "body": "从 /generated/llms.txt 开始：站点索引，每节自足。 结构化数据读 /generated/catalog.json：canonical 简报 + 五语摘要 + whenToUse + provenance。 每一件素材一页自足 Markdown（materials/<slug>.md），地址稳定不随内容更新变化。 要把素材变成在线服务：A2A 端点，见 infrastructure.md 的服务化行。",
         "cta": "从 /llms.txt 开始 →"
       }
+    },
+    "hero": {
+      "title": "智能体要用的每一种素材， 都摆在这个广场上。",
+      "lead": "功能集、生态技能、MCP 服务、AI 分身、官方数据锚——每一件都可被人与 AI 理解、获取、运行。这里呈现素材有什么、怎么供给、此刻有什么在场。",
+      "actions": "人：往下看，或直接去目录"
     }
   },
   "entryGallery": {

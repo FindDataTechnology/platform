@@ -5223,6 +5223,11 @@
         "body": "Start at /generated/llms.txt: the site index, every section self-contained. Structured data at /generated/catalog.json: canonical brief + five-locale summaries + whenToUse + provenance. One self-contained Markdown page per material (materials/<slug>.md), addresses stable across content updates. To turn a material into a live service: the A2A endpoint — see the Serve row in infrastructure.md.",
         "cta": "Start at /llms.txt →"
       }
+    },
+    "hero": {
+      "title": "Every material an agent needs, laid out in one plaza.",
+      "lead": "Packs, ecosystem skills, MCP servers, AI facades, official data anchors — every one of them something a human or an AI agent can understand, obtain, and run. This site shows what exists, how it is supplied, and what is here right now.",
+      "actions": "Human: read on, or jump to the inventory"
     }
   },
   "entryGallery": {

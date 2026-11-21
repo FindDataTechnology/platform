@@ -5223,6 +5223,11 @@
         "body": "/generated/llms.txt から始めてください：サイト索引。各節は自足しています。 構造化データは /generated/catalog.json：canonical ブリーフ + 五言語要約 + whenToUse + 出所（provenance）。 素材ごとに自足する Markdown ページ（materials/<slug>.md）。アドレスは内容更新でも不変です。 素材を稼働するサービスに変えるには：A2A エンドポイント。infrastructure.md のサービス化の行を参照。",
         "cta": "/llms.txt から始める →"
       }
+    },
+    "hero": {
+      "title": "エージェントが必要なすべての素材が、 この広場に並んでいます。",
+      "lead": "パック、エコシステムスキル、MCP サーバー、AI ファサード、公式データアンカー——その一つひとつが、人にも AI エージェントにも理解・取得・実行できるものです。ここでは何があるか、どう供給されるか、今何が揃っているかを示します。",
+      "actions": "人へ：このまま読み進めるか、カタログへ"
     }
   },
   "entryGallery": {

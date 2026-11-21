@@ -5223,6 +5223,11 @@
         "body": "Commencez à /generated/llms.txt : l'index du site, chaque section autosuffisante. Données structurées à /generated/catalog.json : brief canonique + résumés en cinq langues + whenToUse + provenance. Une page Markdown autosuffisante par matériau (materials/<slug>.md), adresses stables malgré les mises à jour. Pour transformer un matériau en service en ligne : le point d'accès A2A — voir la ligne Servir dans infrastructure.md.",
         "cta": "Commencer à /llms.txt →"
       }
+    },
+    "hero": {
+      "title": "Chaque matériau dont un agent a besoin, est posé sur cette place.",
+      "lead": "Packs, compétences de l'écosystème, serveurs MCP, façades IA et ancres de données officielles — chacun est quelque chose qu'un humain ou un agent IA peut comprendre, obtenir et exécuter. Ce site montre ce qui existe, comment c'est fourni, et ce qui est présent maintenant.",
+      "actions": "Humain : continuez la lecture, ou allez au catalogue"
     }
   },
   "entryGallery": {
