@@ -261,6 +261,11 @@ export function annotateFacade(f, generatedAt, source) {
     marketCategory: null,
     tags: Array.isArray(f.tags) ? f.tags.slice(0, 8) : [],
     status: f.status ?? "unknown",
+    // unify-supply-spine-lineage 5.4: the two fields that tell "what can I do
+    // with this" from "is anything running it". Reported as-is from the catalog
+    // (never defaulted here — a missing value means the source omitted it, and
+    // inventing one would hide exactly the drift this species exists to show).
+    runnable: f.runnable ?? null,
     deployment: f.deployment ?? null,
     canonical: { brief: (f.annotation?.canonical?.brief ?? summary).slice(0, 300) },
     human: Object.fromEntries(LOCALES.map((l) => [l, slot(l)])),
