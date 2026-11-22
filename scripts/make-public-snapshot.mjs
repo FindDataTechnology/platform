@@ -261,6 +261,12 @@ const EXCLUDE_PATHS = new Set([
   // internal ops test: fleet-scheduler fixtures carry tailnet IPs and cluster
   // node names (add-fleet-scheduler); same class as the board test above.
   "scripts/test-fleet-scheduler.mjs",
+  // internal IM ops script (2026-11-21 a9ad1e548): creates the owner's own
+  // bot binding and flips the bot transport — its header quotes a tailnet
+  // FD_BOT_URL example. Internal plumbing with no product surface, same class
+  // as the lane scripts above. Found by this scan on 2026-11-23 while cutting
+  // the fitness-plane image; the file had shipped unexcluded since 11-21.
+  "scripts/switch-bots-to-fd-bot.mjs",
   // internal leak-guard test (add-product-intro-team): its FORBIDDEN list is
   // itself the leak — the regex literals spell out internal repo/credential
   // words so a reader of the public drop could enumerate them. The guard stays
