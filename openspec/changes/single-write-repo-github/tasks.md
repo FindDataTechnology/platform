@@ -63,3 +63,6 @@
 - [x] 4.4 修 `paas.finddatatech.cloud` 的 Caddy 端口错配（指向 lawcraw 31500 而非 platform 31870）。验证：公网 `/api/config` 返回完整 Platform JSON；`/auth/callback` 是应用层 302 而非 lawcraw 的 400；真浏览器 SSO 登录进得去。
 - [x] 4.5 ego 真浏览器验收：生产市场页渲染 400 张卡片 + 四个 tab；本地 e2e `market-card-relation` 2/2 通过、`facet-shell` 23/24（唯一失败由我预启动 facet server 的端口占用造成，非代码）。
 - [ ] 4.6 CI 转绿（等 §4.2/4.3 的修复随快照发布后重判）。这是「CI 绿可作判据」的最终验证。
+  - 查法：`gh api 'repos/FindDataTechnology/platform/actions/runs?per_page=20' --jq '[.workflow_runs[]|select(.name=="CI")][0]|\"\(.status)/\(.conclusion//\"-\") \(.head_sha[0:9])\"'`
+  - 2026-11-23 夜已修：biome 清零 / PackDraft 类型 / bridge 账本 / 九处过期测试 / registry-bridge 判据 / FleetsPage 28px / facet toolCount / voice 共享目录。
+  - 若仍有 unit 红：用干净 worktree 复现（`git worktree add --detach /tmp/wt gitee/main`），先判「测试过期 or 实现错了」，改对的那一侧；主工作树有并行会话 ~800 个未提交改动，别在那上面跑。
