@@ -316,7 +316,11 @@ export function scanCells({ cellsRoot, windowStart, windowEnd, thresholds = THRE
   }
 
   const reds = fleets.flatMap((f) => f.readings.reds.map((red) => ({ ...red, fleetId: f.fleetId })));
-  const verdict = undecidable.length && !reds.length ? "undet" : reds.length ? "red" : fleets.length ? "green" : "undet";
+  // 判词合成：红优先；没有红但有「判不出」的舰队（样本不足 / cell 读不到）⇒ 整体
+  // 也是判不出。**不能因为其余舰队判绿就说整体绿**——「没判出问题」与「判不了」
+  // 混成一个绿，正是这条读数存在的意义所在。
+  const undetFleets = fleets.filter((f) => f.readings.verdict !== "green").length;
+  const verdict = reds.length ? "red" : undetFleets || undecidable.length ? "undet" : fleets.length ? "green" : "undet";
   return {
     ok: true,
     cellsRoot,
@@ -361,7 +365,9 @@ function renderHuman(result) {
     `判定: ${result.verdict}  有回合的舰队 ${result.fleets.length}  窗口内无回合 ${result.idleFleets}  判不出 ${result.undecidable.length}`,
   ];
   for (const f of result.fleets) {
-    lines.push(`  ${f.fleetId}: ${f.readings.verdict} 回合 ${f.readings.totals.turns} 成本 $${f.readings.cost.usd}（${f.cell}）`);
+    lines.push(
+      `  ${f.fleetId}: ${f.readings.verdict}${f.readings.reason ? `(${f.readings.reason})` : ""} 回合 ${f.readings.totals.turns} 成本 $${f.readings.cost.usd}（${f.cell}）`,
+    );
   }
   for (const u of result.undecidable) lines.push(`  UNDET ${u.fleetId ?? ""} ${u.cell}: ${u.reason}`);
   for (const red of result.reds) lines.push(`  RED ${red.fleetId} ${red.memberId} ${red.criterion}=${red.value} > ${red.limit}`);
@@ -485,6 +491,17 @@ export function selfTest() {
   const gap = runRoot("redgap");
   check("红：六轮零报数 ⇒ exit 1", exitCodeFor(gap), EXIT.RED);
   check("红：点名缺报率", gap.reds.some((x) => x.criterion === "report-gap-rate") ? "yes" : "no", "yes");
+
+  // 绿舰队 + 样本不足舰队混在同一根 ⇒ 整体判不出（「没判出问题」≠「判得了」）
+  mkCell("mixedSmall", { fleets: ["f_small"], turns: [{ fleetId: "f_small", startedAt: W0 + 5 }], reports: [] });
+  {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fitness-mixed-"));
+    fs.cpSync(path.join(root, "green"), path.join(dir, "cell-green"), { recursive: true });
+    fs.cpSync(path.join(root, "mixedSmall"), path.join(dir, "cell-small"), { recursive: true });
+    const mixed = scanCells({ cellsRoot: dir, windowStart: W0, windowEnd: W1 });
+    fs.rmSync(dir, { recursive: true, force: true });
+    check("绿 + 样本不足混在一根 ⇒ 整体判不出（不报绿）", exitCodeFor(mixed), EXIT.UNDET);
+  }
 
   // 只有一个 idle 舰队 ⇒ 判不出（没轮到它 ≠ 健康）
   const idle = runRoot("idle");
