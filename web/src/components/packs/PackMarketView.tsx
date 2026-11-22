@@ -245,7 +245,8 @@ export function PackMarketView({
 
   // Facets from the declared taxonomy (P1 2.5). Re-runs on language change so
   // the labels follow the request; the SET and its order never move.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `language` is the TRIGGER, not an input — getPackFacets stamps the current i18n.language itself
+  // `language` is the TRIGGER, not an input — getPackFacets stamps the current
+  // i18n.language itself.
   useEffect(() => {
     let live = true;
     api

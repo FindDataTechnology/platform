@@ -501,7 +501,6 @@ test("the pack detail page is a real address; anonymous subscribe gets the login
   // 详情是页面（pack-detail-as-page 1.1）：点卡片后地址变成 `#/packs/<id>`，
   // 刷新仍在同一详情，而不是回到列表。
   await expect(page).toHaveURL(/#\/packs\/.+/);
-  const detailUrl = page.url();
   await page.reload();
   await expect(page.getByTestId("pack-page")).toBeVisible();
 

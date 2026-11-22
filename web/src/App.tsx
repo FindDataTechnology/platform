@@ -175,7 +175,8 @@ export default function App() {
   // clear it whenever the authenticated identity changes. window-focus
   // revalidation lives in the hook itself.
   const catalogVersion = useChatStore((s) => s.catalogVersion);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `identityKey` is the deliberate trigger — an identity switch invalidates everything cached for the previous one
+  // `identityKey` is the deliberate trigger — an identity switch invalidates
+  // everything cached for the previous one.
   useEffect(() => {
     listCacheClear();
   }, [identityKey]);
