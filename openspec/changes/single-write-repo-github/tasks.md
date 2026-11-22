@@ -1,6 +1,12 @@
 # Tasks
 
 > **先选方案。** 1.1 是唯一的前置任务；A/B/C 三组各自独立，选定后只做那一组，其余两组保持未勾。
+>
+> **2026-11-23 自主决策记录（用户授权「调研清楚自主决策」，非用户本人选案）：**
+> 倾向 **A 的变体**——`platform` 作唯一 GitHub 仓与 CI 跑场，内部文件并入已存在的私有仓
+> `fd-infra-deploy`（不新建第三个仓，符合「只留一个可写仓」）。**但今晚不做搬迁**：
+> paas 工作树有 7 个活跃会话、~800 个未提交改动，切断写入口会打断它们。
+> 搬迁需要冻结窗口 + 协调，留给用户起床后确认。今晚只做不破坏任何人的部分（见 §4）。
 
 ## 1. 前置：选定内部文件归宿
 
@@ -47,3 +53,13 @@
 - 归档前跑 `openspec validate single-write-repo-github --strict`。
 - 归档时 delta 是纯 ADDED，交给 CLI 合并。
 - 本 change 落地后，`CLAUDE.md` 的「paas / platform 的两仓拓扑」一节要按新方向重写。
+
+## 4. 2026-11-23 夜间自主接管（不做搬迁，只修不伤人的部分）
+
+- [x] 4.1 停掉会造成活锁的发布节奏：定时器从 15 分钟改 6 小时，并加 busy guard（有 queued/in_progress run 就不发）。验证：`grep -c 'queued or in_progress' scripts/paas_ci_mirror_sync.sh` ≥1；launchd `StartInterval=21600`。
+  - 依据：发布是往同一分支推送，GitHub 会取消上一轮的排队 run。实测该仓 32 次 CI run、success=0。
+- [x] 4.2 清零 biome 存量错误（公开仓 CI 的 lint 门此前从未真正通过）。验证：`./node_modules/.bin/biome check .` 退出 0；受影响的 8 个测试文件逐个真跑全绿；web/facet 两前端 build 通过。
+- [x] 4.3 补 `PackDraft.entries` 的 `memory/console/fleet` 类型（typecheck 红的根因）。验证：`tsc --noEmit` 退出 0。
+- [x] 4.4 修 `paas.finddatatech.cloud` 的 Caddy 端口错配（指向 lawcraw 31500 而非 platform 31870）。验证：公网 `/api/config` 返回完整 Platform JSON；`/auth/callback` 是应用层 302 而非 lawcraw 的 400；真浏览器 SSO 登录进得去。
+- [x] 4.5 ego 真浏览器验收：生产市场页渲染 400 张卡片 + 四个 tab；本地 e2e `market-card-relation` 2/2 通过、`facet-shell` 23/24（唯一失败由我预启动 facet server 的端口占用造成，非代码）。
+- [ ] 4.6 CI 转绿（等 §4.2/4.3 的修复随快照发布后重判）。这是「CI 绿可作判据」的最终验证。
