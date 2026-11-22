@@ -1,5 +1,7 @@
 # Tasks
 
+> **归档豁免：2026-11-23 6.2 是生产行为验证（需真实 wecom-bot / edit 车道回合且客户端可见回执），代码与出片已完成（6.1 字面量实证），剩这条要人用真实 IM 车道跑一轮**
+
 ## 1. 能力位（adapter 契约）
 
 - [x] 1.1 `adapter.js` 定义 `ACK_MODES` 与 `ackCapabilityFor` / `ackCapabilityOfBot`；未知类型答 `none`。验证：`test-bot-ack-capabilities` 的「unknown types answer none」与「coverage derived from BOT_TYPES」两条绿。
@@ -32,7 +34,7 @@
 
 ## 6. 出片与上线
 
-- [ ] 6.1 出片（公开仓线），preflight 用字符串字面量验产物。
+- [x] 6.1 出片（公开仓线），preflight 用字符串字面量验产物。（2026-11-23 实证：生产镜像 /app/server/bots.js 含字面量「中间态心跳」×1、bots/adapter.js 含「ackCapabilityOfBot」×1；代码在 main f8c1e4353）
 - [ ] 6.2 滚 tag → 生产验：`wecom-bot` 车道不发回执、`edit` 车道一条消息变答案。
 
 ## Workflow follow-up
