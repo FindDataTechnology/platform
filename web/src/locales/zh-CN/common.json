@@ -5312,6 +5312,29 @@
       "memory": "记忆",
       "versions": "版本历史",
       "board": "看板"
+    },
+    "versions": {
+      "error": "版本列表读取失败：{{message}}",
+      "empty": "这个包还没有历史版本",
+      "current": "当前",
+      "compare": "与当前版对比",
+      "hideCompare": "收起对比",
+      "compareNote": "按 manifest 声明对比——manifest 没声明的，两版之间比不出来。",
+      "noDiff": "与当前版 v{{version}} 相比没有结构变化",
+      "field": "字段",
+      "fields": {
+        "name": "名称",
+        "description": "描述",
+        "roles": "角色数",
+        "skills": "技能数",
+        "mcpServers": "工具引用数",
+        "connectorBindings": "外部系统数",
+        "bots": "机器人单元数",
+        "hasMemory": "记忆声明",
+        "hasConsole": "看板声明",
+        "hasCluster": "集群声明",
+        "hasFacade": "分身声明"
+      }
     }
   }
 }

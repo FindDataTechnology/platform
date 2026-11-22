@@ -14,11 +14,11 @@ import { useTranslation } from "react-i18next";
 
 import * as api from "@/lib/packs-api";
 import { sectionsFor, type DetailSection } from "./pack-sections";
-import type { PackDetail } from "@/lib/packs-api";
+import type { PackDetail, PackManifest } from "@/lib/packs-api";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/packs/Badge";
 import { AgentSpecSheet, type SpecPillars, type SpecTeam } from "@/components/packs/AgentSpecSheet";
-import { PackVersionList } from "@/components/packs/PackVersionList";
+import { PackVersionSection } from "./PackVersionSection";
 import { FleetTemplateWizard } from "@/components/packs/FleetTemplateWizard";
 
 export { sectionsFor } from "./pack-sections";
@@ -203,7 +203,13 @@ export function PackDetailPage({
 
         <section data-section="versions" className="mt-8" data-testid="pack-page-versions">
           <h2 className="mb-3 text-lg font-semibold">{t("packPage.sections.versions")}</h2>
-          <PackVersionList packId={pack.id} />
+          {/* 常驻 + 快照对比（pack-page 3.x）：把当前版 manifest 传进去，
+              对比才有另一侧。 */}
+          <PackVersionSection
+            packId={pack.id}
+            currentVersion={pack.version}
+            currentManifest={(pack.manifest ?? null) as PackManifest | null}
+          />
         </section>
       </div>
 

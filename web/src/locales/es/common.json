@@ -5312,6 +5312,29 @@
       "memory": "Memoria",
       "versions": "Historial de versiones",
       "board": "Panel"
+    },
+    "versions": {
+      "error": "Error al cargar versiones: {{message}}",
+      "empty": "Aún no hay versiones anteriores",
+      "current": "actual",
+      "compare": "Comparar con la actual",
+      "hideCompare": "Ocultar comparación",
+      "compareNote": "Comparado por lo declarado en el manifiesto: lo que el manifiesto no declara no se puede comparar.",
+      "noDiff": "Sin cambios estructurales frente a la v{{version}} actual",
+      "field": "Campo",
+      "fields": {
+        "name": "Nombre",
+        "description": "Descripción",
+        "roles": "Roles",
+        "skills": "Habilidades",
+        "mcpServers": "Refs MCP",
+        "connectorBindings": "Sistemas externos",
+        "bots": "Unidades bot",
+        "hasMemory": "Memoria",
+        "hasConsole": "Panel",
+        "hasCluster": "Clúster",
+        "hasFacade": "Fachada"
+      }
     }
   }
 }

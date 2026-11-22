@@ -5312,6 +5312,29 @@
       "memory": "Memory",
       "versions": "Version history",
       "board": "Board"
+    },
+    "versions": {
+      "error": "Failed to load versions: {{message}}",
+      "empty": "No earlier versions yet",
+      "current": "current",
+      "compare": "Compare with current",
+      "hideCompare": "Hide comparison",
+      "compareNote": "Compared by manifest declaration — anything the manifest does not declare cannot be compared.",
+      "noDiff": "No structural change against current v{{version}}",
+      "field": "Field",
+      "fields": {
+        "name": "Name",
+        "description": "Description",
+        "roles": "Roles",
+        "skills": "Skills",
+        "mcpServers": "MCP refs",
+        "connectorBindings": "External systems",
+        "bots": "Bot units",
+        "hasMemory": "Memory",
+        "hasConsole": "Board",
+        "hasCluster": "Cluster",
+        "hasFacade": "Facade"
+      }
     }
   }
 }
