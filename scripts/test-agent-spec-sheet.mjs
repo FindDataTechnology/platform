@@ -77,16 +77,19 @@ test("both consumer surfaces consume the SAME component", () => {
 test("prefix 'pack' reproduces the legacy e2e anchors", () => {
   // The anchors e2e/packs.spec.js, e2e/onboarding.spec.js rely on, derived
   // from the sheet's own testid scheme with prefix "pack":
+  // 用正则而非字面量：要找的是「这份源码里以模板串写出的 testid 形状」，
+  // 正则同时避开 lint/suspicious/noTemplateCurlyInString（它把这种字面量当成
+  // 写错的模板串）。
   const anchors = [
-    ["`${testIdPrefix}-skill-${s.name}`", "pack-skill-<name>"],
-    ["`${testIdPrefix}-skill-download-${s.name}`", "pack-skill-download-<name>"],
-    ["`${testIdPrefix}-mcp-tool-face-${r.registryName}`", "pack-mcp-tool-face-<registry>"],
-    ["`${testIdPrefix}-guide-card`", "pack-guide-card"],
-    ["`${testIdPrefix}-agent-serving-${a.id}`", "pack-agent-serving-<id>"],
-    ["`${testIdPrefix}-agent-rhythm-default-${a.id}`", "pack-agent-rhythm-default-<id>"],
+    [/\$\{testIdPrefix\}-skill-\$\{s\.name\}/, "pack-skill-<name>"],
+    [/\$\{testIdPrefix\}-skill-download-\$\{s\.name\}/, "pack-skill-download-<name>"],
+    [/\$\{testIdPrefix\}-mcp-tool-face-\$\{r\.registryName\}/, "pack-mcp-tool-face-<registry>"],
+    [/\$\{testIdPrefix\}-guide-card/, "pack-guide-card"],
+    [/\$\{testIdPrefix\}-agent-serving-\$\{a\.id\}/, "pack-agent-serving-<id>"],
+    [/\$\{testIdPrefix\}-agent-rhythm-default-\$\{a\.id\}/, "pack-agent-rhythm-default-<id>"],
   ];
-  for (const [expr] of anchors) {
-    assert.ok(sheet.includes(expr), `sheet emits ${expr}`);
+  for (const [re, label] of anchors) {
+    assert.ok(re.test(sheet), `sheet emits the ${label} testid`);
   }
 });
 
