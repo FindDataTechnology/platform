@@ -23,8 +23,7 @@
       "all_passed",
       "pass",
       "reply_cap_hit",
-      "commander_none",
-      "commander_degraded"
+      "commander_none"
     ]
   },
   "copy": {
