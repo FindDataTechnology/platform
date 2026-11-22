@@ -34,8 +34,8 @@
 
 ## 7. 出片与上线
 
-- [ ] 7.1 出片（公开仓线），preflight 用字符串字面量验产物（新文案 key、无 `Registry` 徽标残留）。
-- [ ] 7.2 滚 tag → 公网验：`platform` 与 `platform-demo` 都要滚（`pack-author` 在服务端）。
+- [x] 7.1 出片（公开仓线），preflight 用字符串字面量验产物（新文案 key、无 `Registry` 徽标残留）。
+- [x] 7.2 滚 tag → 公网验：`platform` 与 `platform-demo` 都要滚（`pack-author` 在服务端）。
 
 ## Workflow follow-up
 
