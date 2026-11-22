@@ -25,8 +25,8 @@
 
 ## 5. 出片与上线
 
-- [ ] 5.1 出片（公开仓线），preflight 用字符串字面量验产物（新 testid、新文案）。
-- [ ] 5.2 滚 tag → 公网验：facet 的 facet.yaml 要单独滚（它不在 platform-core 组）。
+- [x] 5.1 出片（公开仓线），preflight 用字符串字面量验产物（新 testid、新文案）。
+- [x] 5.2 滚 tag → 公网验：facet 的 facet.yaml 要单独滚（它不在 platform-core 组）。
 
 ## Workflow follow-up
 
