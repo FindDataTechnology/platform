@@ -6,11 +6,11 @@
   "production": {
     "registry": {
       "image": "ccr.ccs.tencentyun.com/yizuo/mcp-registry",
-      "tag": "sha-0ee0609",
-      "commit": "0ee06095ea460846977e17fc1e5c5339cb420251",
-      "subject": "feat(a2a): 写侧拒绝自环 + 读面契约测试 + 运维文档 + 生产 dry-run",
-      "recorded_at": "2026-11-21",
-      "evidence": "GHA image workflow success on 0ee0609 (2026-11-21); ccr digest sha256:739a67db (skopeo --override-arch amd64). Lineage: 5a668e2 -> 7d6fdb1 (operator brand) -> 6cf61ba (catalog banner) -> 9f0e1d6 (test contract) -> fc229d73 + 0ee06095 (A2A self-loop cherry-picks from fork fix/a2a-backend-self-loop)."
+      "tag": "sha-71f227e",
+      "commit": "244b59fff35397934859d69b796d7403a9372cf7",
+      "subject": "feat(auth): logto provider accepts the gateway's own advertised resource as bearer audience",
+      "recorded_at": "2026-11-22",
+      "evidence": "委托平面上产（establish-agent-principal-plane）：Principal/Tenant 登记、Grant 签发+JWKS+离线验签、统一调用账本（JSONL+shipper→PG+Mongo）、/validate Grant 分支、budget 闸、tenant→上游覆写；全部由 GRANT_PLANE_ENABLED 守门，默认 false=线上行为逐字节不变。同 tag 并入生产在用的 logto-audience 免键 MCP 补丁（c216f479）。Lineage（2026-11-22 gh api compare 实查）：0ee0609 -> 244b59f ahead_by=3 / behind_by=0 ⇒ 新 tag 完整包含旧 tag 的 A2A 两笔 cherry-pick，无静默回退。在役 digest sha256:8ecbfed3（pod registry-784f47bbb5 的 imageID）。回滚=sha-0ee0609。"
     },
     "auth_server": {
       "image": "ccr.ccs.tencentyun.com/yizuo/mcp-auth-server",
