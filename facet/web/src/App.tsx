@@ -19,7 +19,7 @@ import { DocsView } from "./DocsView";
 import { FleetsView } from "./FleetsView";
 import { EntryView } from "./EntryView";
 import { CatalogView } from "./CatalogView";
-import { PackDetailPage } from "./PackDetailPage";
+import { PackDetailPage } from "@/components/packs/PackDetailPage";
 import { MineView } from "./MineView";
 import { StudioView } from "./StudioView";
 import { TeamConsoleView, slugFromPath } from "./TeamConsoleView";
@@ -48,6 +48,9 @@ type WhoamiUser = { email: string; groups: string[]; creator?: boolean; admin?: 
 const VIEW_HASH: Record<View, string> = {
   intro: "#/",
   packs: "#/packs",
+  // 详情页是 `<id>` 的地址，没有单一 hash；`go("packDetail")` 不该被调用
+  // （两个入口都直接写 `#/packs/<id>`）。放进表里只为满足 Record 的完备性。
+  packDetail: "#/packs",
   catalog: "#/catalog",
   docs: "#/docs",
   mine: "#/mine",
@@ -506,25 +509,14 @@ export function App() {
                   user's 壹座 cell after SSO. */}
               <PackMarketView
                 studioOrigin="https://platform.finddatatech.cloud"
-                onSubscribed={() => {}}
-                onOpenChat={null}
                 // A wide viewport gets tiles and a filter rail
                 // (overhaul-facet-shell-ia-and-space D2/D5); 壹座 keeps the
                 // row-card defaults it has always rendered.
                 layout="tile"
                 filters="rail"
-                // No install plane on this host (overhaul-market-catalog-
-                // presentation P0 1.7): the detail dialog skips its deployments/
-                // billing probes — requests that can never carry data here.
-                installSurface={false}
-                // Only a signed-out viewer gets the gated path: after login
-                // these must be undefined so the buttons fire for real (the
-                // earlier unconditional wiring sent signed-in users to login).
-                onRequireLogin={user ? undefined : goLogin}
-                // goto-mine: signed-out the dialog flips the guidance row
-                // itself; signed-in facet has no installed-packs surface, so
-                // the button is omitted entirely.
-                onGotoMine={user ? undefined : () => {}}
+                // 详情是独立地址（pack-detail-as-page 5.3）：市场只列表，
+                // 打开详情 = 写 hash，与目录页指向同一个地址、无来源参数。
+                onOpenDetail={(id) => { window.location.hash = `#/packs/${encodeURIComponent(id)}`; }}
               />
               <p className="text-xs text-muted-foreground">
                 {t("facetShell.packsFootnote")} <code className="font-mono">{FACET_HELP_COMMAND}</code>
@@ -550,7 +542,10 @@ export function App() {
                   不由来源决定——两个入口指向同一个地址，无来源参数。 */}
               <PackDetailPage
                 packId={packDetailId}
-                signedIn={Boolean(user)}
+                canTrade={Boolean(user)}
+                // facet 匿名壳没有安装面：部署/计费探测不在这里发。
+                installSurface={false}
+                studioOrigin="https://platform.finddatatech.cloud"
                 onBack={() => go("packs")}
                 onRequireLogin={() => { window.location.href = `/auth/login?rd=${encodeURIComponent(location.pathname + "#/packs/" + (packDetailId ?? ""))}`; }}
               />

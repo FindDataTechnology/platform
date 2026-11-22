@@ -5311,7 +5311,11 @@
       "mcp": "工具",
       "memory": "记忆",
       "versions": "版本历史",
-      "board": "看板"
+      "board": "看板",
+      "cluster": "团队成员",
+      "facade": "分身归属",
+      "deploy": "部署到本机",
+      "boundary": "边界与声明"
     },
     "versions": {
       "error": "版本列表读取失败：{{message}}",

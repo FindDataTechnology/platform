@@ -5311,7 +5311,11 @@
       "mcp": "Tools",
       "memory": "Memory",
       "versions": "Version history",
-      "board": "Board"
+      "board": "Board",
+      "cluster": "Team members",
+      "facade": "Facade",
+      "deploy": "Deploy here",
+      "boundary": "Scope & disclosures"
     },
     "versions": {
       "error": "Failed to load versions: {{message}}",

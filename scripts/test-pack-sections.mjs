@@ -11,7 +11,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { sectionsFor } from "../facet/web/src/pack-sections.ts";
+import { sectionsFor } from "../web/src/components/packs/pack-sections.ts";
 
 const wrap = (manifest) => ({ id: "p", name: "n", version: 1, manifest });
 

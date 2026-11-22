@@ -5311,7 +5311,11 @@
       "mcp": "ツール",
       "memory": "メモリ",
       "versions": "バージョン履歴",
-      "board": "ボード"
+      "board": "ボード",
+      "cluster": "チームメンバー",
+      "facade": "ファサード",
+      "deploy": "ここに配備",
+      "boundary": "範囲と表明"
     },
     "versions": {
       "error": "バージョンの読み込みに失敗：{{message}}",

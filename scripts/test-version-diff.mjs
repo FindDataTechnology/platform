@@ -5,7 +5,7 @@
 // 比的是 **manifest 声明的结构**，不是文本。判据：改了的才列出来，没改的不占位。
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { shapeOf, diffShape, changedOnly } from "../facet/web/src/version-diff.ts";
+import { shapeOf, diffShape, changedOnly } from "../web/src/components/packs/version-diff.ts";
 
 test("shapeOf counts what is declared, missing is missing", () => {
   const s = shapeOf({ agents: [{}, {}], skills: [{}], mcpServers: [], memory: {}, console: {} });

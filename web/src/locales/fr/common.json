@@ -5311,7 +5311,11 @@
       "mcp": "Outils",
       "memory": "Mémoire",
       "versions": "Historique des versions",
-      "board": "Tableau"
+      "board": "Tableau",
+      "cluster": "Membres de l'équipe",
+      "facade": "Façade",
+      "deploy": "Déployer ici",
+      "boundary": "Périmètre et mentions"
     },
     "versions": {
       "error": "Échec du chargement des versions : {{message}}",

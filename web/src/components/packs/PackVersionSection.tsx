@@ -13,7 +13,6 @@ import { useTranslation } from "react-i18next";
 
 import * as api from "@/lib/packs-api";
 import type { PackManifest, PackVersionRow } from "@/lib/packs-api";
-import { Button } from "@/components/ui/button";
 import { shapeOf, diffShape, changedOnly, type ShapeDiffRow } from "./version-diff";
 
 export function PackVersionSection({

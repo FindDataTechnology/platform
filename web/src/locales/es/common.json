@@ -5311,7 +5311,11 @@
       "mcp": "Herramientas",
       "memory": "Memoria",
       "versions": "Historial de versiones",
-      "board": "Panel"
+      "board": "Panel",
+      "cluster": "Miembros del equipo",
+      "facade": "Fachada",
+      "deploy": "Desplegar aquí",
+      "boundary": "Alcance y avisos"
     },
     "versions": {
       "error": "Error al cargar versiones: {{message}}",
