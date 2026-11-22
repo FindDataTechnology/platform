@@ -1,0 +1,142 @@
+# Design
+
+## Context
+
+动机见 `proposal.md` — Why。这里只记实现所需的现状与约束。
+
+**Chatwoot 4.19.0 的真实状态机**（读源码 + 真实库行得出，2026-11-23）：
+
+```
+访客首条消息
+     |
+     v
++-------------------------+
+| status=pending          |   conversation.rb:316
+| ai_assignee=AgentBot    |   set_active_bot_conversation（源码带 TODO）
++-----------+-------------+
+            |
+   +--------+---------+
+   |                  |
+人「Assign to me」  人「Resolve」
+   |                  |
+   v                  v
++----------------+  +------------------+
+| status=open    |  | status=resolved  |
+| assignee_id=5  |  | assignee_id=5    |  ← 不清 assignee
+| ai_assignee=nil|  +--------+---------+
++----------------+           |
+                     访客又发消息
+                             |
+                   reopen_resolved_conversation (message.rb:435)
+                             |
+                             v
+                   pending!（只改 status，保留 assignee_id=5）
+```
+
+由此，`conversation.rb:224` 的 `assignee_type` 恰好把所有「人已接手」的情形收敛成一个可判定的值：
+
+```ruby
+def assignee_type
+  return ai_assignee_type if ai_assignee_type.present?   # "AgentBot"
+  return 'User' if assignee_id.present?                  # 人
+  nil
+end
+```
+
+**字面量陷阱（已核验，不要改错）**：
+
+| 来源 | 字段 | 值 |
+|---|---|---|
+| `Conversation#assignee_type` | `meta.assignee_type` | `'User'` / `'AgentBot'`（大写） |
+| `User#push_event_data` | `meta.assignee.type` | `'user'`（小写） |
+| `AgentBot#push_event_data` | `meta.assignee.type` | `'agent_bot'`（小写） |
+
+`fd-bot/src/adapters/chatwoot.js` 取的是 `meta.assignee_type`，因此现有 `assignee.type === "User"` 判据**是正确的**，本次不改。
+
+**身份字段现成可用**：`contacts.identifier` 上有 `UNIQUE (identifier, account_id)`，是 Chatwoot 专为外部系统身份定义的字段；`conversations.additional_attributes` 是 jsonb，可任意挂键。
+
+## Goals / Non-Goals
+
+**Goals**
+
+- 让「AI 接待中」与「人已接手」在两端都可判定，且判定只有一个真源。
+- 交人动作产生平台可发现的结果。
+- 同一个访客跨入口是一段会话，转人工时上下文不丢。
+
+**Non-Goals**
+
+- 不追求两个入口体验相同。Copilot 的流式/图表/工具卡片在客服台侧不可得，接受这是分工。
+- 不合并客服台与富交互前端。
+- 不改 Chatwoot 自身代码或数据库结构。
+- 不做多客服台的抽象层。当前只有 Chatwoot 一个实现面；`outward-bot-handoff` 的契约保持平台无关，但不预先建适配器框架。
+
+## Decisions
+
+### D1 归属判据取「指派对象」，不取状态字面量
+
+`assignee_type === "User"` 是唯一静音条件。删除 `conversationStatus === "pending"`。
+
+**为什么不是「pending 且无 assignee「这种折中**：`reopen_resolved_conversation` 只回退 status 而保留 assignee_id，折中写法会在「人工接手后被关闭、访客又来问」这个真实场景里把会话判成 AI 态——正是最不该让 AI 抢答的时候。`assignee_type` 已经把这个情形覆盖了。
+
+**为什么不引入自己的状态映射表**：多一份真源就多一处漂移；Chatwoot 的 `assignee_type` 已经完备。
+
+### D2 交人 = 指派真人，不是置状态
+
+`POST /api/v1/accounts/:id/conversations/:cid/assignments`。备选 `toggle_status {status:"open"}` 被否：它让会话变成「无人指派的 open」，落进公共队列而不是某个人的待办，且没有触发 `bot_handoff!` 的语义。
+
+保留 `toggle_status` 的用途是「标记已解决/重开」，与交人分开。
+
+### D3 AI 主动交人复用同一份实现
+
+`lib/escalate.js::escalateToHuman` 从「设定状态」改为「指派真人」，运维端点与 agent 工具都调它。备选「给 agent 单独写一个工具实现」被否：两套语义迟早分叉。
+
+触发时机放在回合**结束后**（拿到最终文本、已发送）而非回合中，避免部分输出后断裂。
+
+### D4 共享身份用 Chatwoot 的 `identifier`，不新建映射表
+
+`contacts.identifier` 有唯一约束，是按账号作用域的。备选「建一张 `visitor_crosswalk` 表」被否：Chatwoot 已经提供了这个字段，再建一层等于在两份真源之间做同步。
+
+标识铸造在**富交互侧**（第一个接触访客的通常是它），客服台侧建 contact 时带上同一个值。
+
+### D5 转人工时上下文经 `additional_attributes` 携带
+
+在发起交人时把 Copilot 侧的近期对话摘要写入 `conversations.additional_attributes`。备选「让客服点开一个链接去看 Copilot 的会话」被否：多一步跳转，人就不会看。
+
+**摘要而非全文**：全文会撑大 payload 并在客服台里制造噪音；摘要 + 指向完整会话的引用是够用的。
+
+### D6 富交互侧不存在的能力明确降级为纯文本
+
+客服台入口只发一条文本。富交互侧的内容（图表、工具卡片）在一个文本通道里没有等价物，因此不尝试模拟。这一条写入 spec 的 Non-Goals 而非作为缺陷记录。
+
+## Risks / Trade-offs
+
+- **[`assignee_id` 有值但那个人早已离职/失活]** → 机器人会永久静音。Mitigation：交人失败分类里区分「指派目标不可用」；运维面提供手动解除指派。当前不做自动回收（自动解除会带来抢答风险，比静音更糟）。
+- **[两个入口同时活跃，访客在两边各说一句]** → 同一会话出现交错上下文。Mitigation：以 chatKey 为序合并，时间戳排序；不做互斥锁（访客会感到被阻断）。第一版接受交错。
+- **[`additional_attributes` 被其他集成同时写入]** → 键冲突。Mitigation：使用带前缀的命名空间键（如 `paas_handoff`），不写裸键。
+- **[匿名标识被滥用为关联手段]** → 隐私。Mitigation：标识不含 PII，且 spec 明确它不构成读取授权；清存储即重置。
+- **[`pending` 判据删除后，若某平台真的用 pending 表示「等人接」]** → 误答。Mitigation：判据按平台适配器的 `assignee` 表达，而非全局读状态字面量；没有指派信息的平台按 AI 态处理，这在 spec 里已写明。
+
+## Migration Plan
+
+分两次上线，因为第一步是缺陷修复，独立于身份统一：
+
+**第一步（缺陷修复，独立可回滚）**
+
+1. 改 `server/routes/bot-events.js`：删 `pending` 判据。
+2. 改 `lib/escalate.js` + `server/routes/bots.js`：交人改正为 assignments。
+3. 真机验收：建一条 chatwoot binding → Chatwoot 侧真发一条消息 → 确认 AI 应答且只在指派给人后静音。
+4. 回滚：两处判断 revert 回旧实现即可，无数据迁移。
+
+**第二步（身份统一与主动交人）**
+
+5. agent 侧交人工具。
+6. Copilot 匿名标识 + Chatwoot `identifier` 双写。
+7. 交人时写 `additional_attributes` 上下文。
+8. 真机验收：Copilot 里对话 → 触发作人 → 客服台看到同一 contact 且能看到上下文。
+
+**回滚**：第二步的标识是纯增量写入（新建 contact 才带 identifier，旧 contact 不动），回滚只需停写。
+
+## Open Questions
+
+- 客服台的「需人工处理」视图当前是人工点 Resolve/Assign 驱动；若要在没有客服在线时也让人收到通知，需要另一条通知腿（IM 或邮件）。这不改变本 change 的任何 spec 或任务，可后续单独立项。
+- 摘要由哪个模型生成、要不要落库，属于实现选择，不影响契约。
