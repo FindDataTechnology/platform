@@ -12,12 +12,27 @@
 
 ## 0. 硬前置：披露闸真的通
 
-- [ ] 0.1 真探一次裁决通道：平台侧 `MANDATE_VERDICT_TOKEN` 与 runner 侧 token 是同一值，
+- [x] 0.1 真探一次裁决通道：平台侧 `MANDATE_VERDICT_TOKEN` 与 runner 侧 token 是同一值，
       `MANDATE_VERDICT_URL` 两侧都指向可寻址入口（依次核 `fd-infra-deploy/all-services/prod/platform.yaml:339`、
       `agent-runner-serving.yaml:91`）
+  - **2026-11-22 14:20 真探完成**（在生产 pod 内读 env，不是读清单）：
+    | 侧 | token | URL |
+    |---|---|---|
+    | `platform-79b7d6465f-fl92g` / platform | len=48, `b480306b…` | `http://127.0.0.1:3100`（pod 内实测 **200**） |
+    | `agent-runner-serving-75944fc764-5cm6x` / runner | **len=48, `b480306b…`（同值）** | `http://10.43.207.210:3100` |
+  - ⚠ 另有一类 runner **刻意不配**：`agent-runner-c` 的 `MANDATE_VERDICT_TOKEN` 为空、
+    URL 为空。那是成对缺失（`agent-runner/index.js:113`「两个 env 齐才注入」），
+    结果是 `mandateVerdictClient = null` ⇒ 闸门以 `no_verdict_client` **失败关闭**，
+    对外车道不敢发。**这是安全默认值，不是缺陷**，不要当成「配置漏了」去补。
+    本条目只对 serving runner 取判（那是要对外的那些）。
 - [ ] 0.2 判据不是"配了"而是"裁决过"：`action_audit` 出现至少一行 `mandate_domain` 非空
 - [ ] 0.3 失败关闭演练：故意给错 token，确认表现为"不发 + 记裁决失败"，而不是"照发"
-- [ ] 0.4 `openspec/changes/fix-mandate-verdict-client-injection` 已落（递裁决侧不再恒 `no_verdict_client`）
+- [x] 0.4 `openspec/changes/fix-mandate-verdict-client-injection` 已落（递裁决侧不再恒 `no_verdict_client`）
+  - **2026-11-22 已核**：该 change 归档在 `openspec/changes/archive/2026-11-20-fix-mandate-verdict-client-injection`。
+    代码侧确认「不再恒返回」：`agent-runner/manager.js:1199-1204` 的
+    `no_verdict_client` 是**条件性**的（`typeof client !== "function"` 才触发），
+    而 `agent-runner/index.js:120` 在 URL+TOKEN 齐时把 client 建出来并传入
+    （`manager.js:147/159`）。所以「配齐的 runner 会真去问」这条成立。
 
 ## 1. 现场核实（决定种子真值，不靠文档断言）
 
