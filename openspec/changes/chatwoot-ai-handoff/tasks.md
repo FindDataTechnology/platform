@@ -35,8 +35,8 @@
 
 ## 6. 上下文携带
 
-- [ ] 6.1 交人时把富交互侧的近期对话摘要写入 `conversations.additional_attributes`，使用带前缀的命名空间键（`paas_handoff`），不写裸键
-- [ ] 6.2 摘要正文不得包含访客未主动提供的 PII；长度设上限
+- [x] 6.1 交人时把富交互侧的近期对话摘要写入 `conversations.additional_attributes`，使用带前缀的命名空间键（`paas_handoff`），不写裸键
+- [x] 6.2 摘要正文不得包含访客未主动提供的 PII；长度设上限
 - [ ] 6.3 真机验收：Copilot 里对话若干轮 → 交人 → 客服台会话里能看到摘要，且 contact 与富交互侧为同一个
 
 ## Workflow follow-up
