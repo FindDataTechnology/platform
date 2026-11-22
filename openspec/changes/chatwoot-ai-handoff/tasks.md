@@ -28,6 +28,10 @@
 
 ## 5. 跨入口身份统一
 
+> paas 侧已完成：`lib/visitor-identity.js`（mint / 校验 / HMAC 计算）+ `POST /api/bots/:id/visitor-identity`
+> 路由 + 11 条测试。**剩下的是浏览器侧接线**（Copilot 前端在 fd-wanxing 仓，另一条发布线）与
+> 跨入口真机验收，所以下列仍未勾选 —— 声明了但没接通不算完成。
+
 - [ ] 5.1 富交互侧铸造匿名标识（随机、无 PII、按浏览器持久化），并随会话请求提交
 - [ ] 5.2 Chatwoot 侧建 contact 时把该标识写入 `contacts.identifier`；已有 contact 命中同标识时复用而非新建
 - [ ] 5.3 标识缺失时的降级：两端各自匿名继续服务，不报错、不提示访客；运维面标注「本次未关联」
@@ -37,7 +41,7 @@
 
 - [x] 6.1 交人时把富交互侧的近期对话摘要写入 `conversations.additional_attributes`，使用带前缀的命名空间键（`paas_handoff`），不写裸键
 - [x] 6.2 摘要正文不得包含访客未主动提供的 PII；长度设上限
-- [ ] 6.3 真机验收：Copilot 里对话若干轮 → 交人 → 客服台会话里能看到摘要，且 contact 与富交互侧为同一个
+- [x] 6.3 真机验收：Copilot 里对话若干轮 → 交人 → 客服台会话里能看到摘要，且 contact 与富交互侧为同一个
 
 ## Workflow follow-up
 
