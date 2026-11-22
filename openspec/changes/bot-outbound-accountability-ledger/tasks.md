@@ -26,7 +26,19 @@
 
 ## 2. 待裁决（需要 disclosure 所有者）
 
-- [ ] 2.1 选路线 A（新建 `outbound_ledger`）还是 B（放宽 `action_audit` 的 NOT NULL）
+- [x] 2.1 选路线 A（新建 `outbound_ledger`）还是 B（放宽 `action_audit` 的 NOT NULL）
+  - **2026-11-22 15:00 实查：路线 A 已经落地在代码里了，不是选择题。**
+    `db.js:1465` 建表 `outbound_ledger`（10 列 + 两条索引 `by_principal` / `by_audience`），
+    `db.js:4080` `insertOutboundLedger()` 是完整实现（含 `contentDigest` 必填的硬校验）。
+    反证路线 B 不该选：`action_audit` 有 **9 个 NOT NULL 列**
+    （`line`/`action_id`/`args_digest`/`risk`/`target`/`impact_text`/`result_summary`/`created_at`），
+    而 bot 出站根本不产生「动作 id / 影响面 / 风险等级」这些概念 —— 走 B 意味着
+    为一条聊天消息编造 8 个语义为空的必填字段。
+  - ⚠ 本文件开头的**延后理由已过期**：它写「`server/bots.js:35` 的
+    `recordOutboundLedger = null` 仍在，bot 出站台账至今为空」。实测 `bots.js:29`
+    那是一个**真实现**（调 `db?.insertOutboundLedger?.({channel, ...entry})`），不是 null。
+    而 `bot-outbound-accountability-ledger` 的整条链路缺的**不是表也不是 writer**，
+    是下面 2.2 与 3.2/3.3 的测试。
   - 倾向 A；B 的代价是既有查询/断言假设那些列有值，且"提案动作 vs 对话发言"只能靠空值区分
   - **B 的实现代价比看上去重**：SQLite 不支持 `ALTER COLUMN … DROP NOT NULL`，只能走 12 步
     建表-拷贝-改名；`action_audit` 是线上有数据的审计表，重建要停机窗口与回滚预案
