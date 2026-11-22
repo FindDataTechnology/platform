@@ -18,7 +18,7 @@ const { computeReadings, readFleet, exitCodeFor, THRESHOLDS, EXIT, selfTest } = 
 
 const W0 = 1_700_000_000_000;
 const W1 = W0 + 24 * 3_600_000;
-const turn = (over) => ({ member_id: "m1", source: "schedule", status: "ok", started_at: W0 + 1000, queue_wait_ms: null, ...over });
+const turn = (over) => ({ member_id: "m1", source: "cron", status: "ok", started_at: W0 + 1000, queue_wait_ms: null, ...over });
 
 test("判不出：窗口内没有回合时是 undet，不是绿", () => {
   const r = computeReadings({ turns: [], reports: [], daily: [], windowStart: W0, windowEnd: W1 });
@@ -103,7 +103,7 @@ test("端到端：读一份真 fleets.db，缺表时是 undet 而不是绿", asy
   const fleet = fleetDb.createFleet({ id: "f_fit", name: "判定舰", ownerEmail: "o@test" });
   fleetDb.createMember({ id: "m_fit", fleetId: fleet.id, title: "岗", targetKind: "persona", targetId: "p-fit", kpiSlots: [] });
   for (let i = 0; i < 6; i += 1) {
-    fleetDb.appendTurnEvent({ fleetId: fleet.id, memberId: "m_fit", source: "schedule", status: "ok", startedAt: W0 + 1000 + i, endedAt: W0 + 1500 + i, turnId: `t${i}` });
+    fleetDb.appendTurnEvent({ fleetId: fleet.id, memberId: "m_fit", source: "cron", status: "ok", startedAt: W0 + 1000 + i, endedAt: W0 + 1500 + i, turnId: `t${i}` });
     fleetDb.appendReport({ id: `r${i}`, fleetId: fleet.id, memberId: "m_fit", summary: "ok", metrics: {}, source: "self", createdAt: W0 + 1200 + i });
   }
 

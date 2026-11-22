@@ -32,19 +32,42 @@ export const EXIT = Object.freeze({ GREEN: 0, RED: 1, UNDET: 2 });
 
 // 越线阈值。故意只有两条，且都在读数里写明用的是什么数——判据越多越像在
 // 找一个能过的数，而不是在描述健康。
+//
+// **这两个 0.25 是在真实数据上验过的**（constraints/criterion-must-fire-on-real-data）：
+// 2026-11-22 在生产的 20 片 cell / 7 天窗口上实测（138 岗、4439 回合）——
+//
+//   失败率  n=120  p50 18.8%  p90 42.9%  分布 0:19 / <10%:12 / 10-25%:45 / 25-50%:34 / >=50%:10
+//   缺报率  n=118  p50 20.0%  p90 61.5%  分布 0:31 / <10%:6  / 10-25%:28 / 25-50%:35 / >=50%:18
+//
+// 即：信号会产生（不是恒 0/恒 1）、有区分度（跨五个桶）、对象与信号相交
+// （被评估的岗正是产生回合与报数的那批）。0.25 落在 p50 与 p90 之间，命中
+// 38/120 与 49/118——足够有告警量，也不至于全红。
 export const THRESHOLDS = Object.freeze({
-  // 失败率（failed / turns）。0.25 与 fleet-acceptance-readings 的既有读数同源。
+  // 失败率（failed / turns）。
   failureRate: 0.25,
-  // 缺报率（max(0, turns - reports) / turns）。一轮一条是纪律；缺 1/4 说明
+  // 缺报率（max(0, 应报 - 实报) / 应报）。一轮一条是纪律；缺 1/4 说明
   // 报数车道在用"能跑完"冒充"做完"（report-contract.js 头部的 0.23/轮实测）。
   reportGapRate: 0.25,
   // 低于这个回合数不判（样本太小，比例没有意义）。如实报 undet，不报绿。
   minTurns: 5,
 });
 
-// 哪些回合算「该报一条」：定时/编排边/派发都是岗位主动开跑的回合。
-// 手工补跑与回复不算——它们本来就不带报数义务。
-export const OWING_SOURCES = Object.freeze(["schedule", "edge", "handoff", "fanout", "event", "delegate"]);
+// 哪些回合算「该报一条」。
+//
+// **这份词表必须与真实写入口一致**——第一版我写的是
+// `schedule/edge/handoff/fanout/event/delegate`，而 `server/turn-request.js`
+// 的 `SOURCES` 只产出 `cron|manual|delegation|event`，两者**交集只有 event**。
+// 于是 209 个真实回合的「应报」全是 0，缺报率判据恒不触发（
+// constraints/criterion-must-fire-on-real-data 那一族：测试绿、逻辑对、真实数据上无效）。
+//
+// 生产实测分布（2026-11-22，20 片 cell / 15241 回合）：
+//   cron 12849 · manual 2148 · delegation 241 · event 3
+// 所以「该报」= cron + delegation + event；**manual 不算**——run-now / execute-now
+// 是人手动点的一次补跑，本来就不带报数义务（`server/turn-request.js` 的注释：
+// 「a manual fleet task (run-now / execute-now) reads manual」）。
+export const OWING_SOURCES = Object.freeze(["cron", "delegation", "event"]);
+// 曾经的错误词表留档，防止有人照着它改回去。
+export const LEGACY_SOURCE_VOCAB = Object.freeze(["schedule", "edge", "handoff", "fanout", "delegate"]);
 
 function windowFromArgs(argv) {
   const arg = (name) => {
@@ -417,7 +440,7 @@ export function selfTest() {
     for (const f of fleets) db.prepare("INSERT INTO fleets VALUES (?,?,'o@t','active')").run(f, f);
     for (const t of turns) {
       db.prepare("INSERT INTO member_turn_events (fleet_id, member_id, source, status, started_at, queue_wait_ms) VALUES (?,?,?,?,?,?)").run(
-        t.fleetId, t.memberId ?? "m", t.source ?? "schedule", t.status ?? "ok", t.startedAt ?? W0 + 1000, null,
+        t.fleetId, t.memberId ?? "m", t.source ?? "cron", t.status ?? "ok", t.startedAt ?? W0 + 1000, null,
       );
     }
     for (const r of reports) {
