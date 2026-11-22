@@ -13,8 +13,8 @@
 
 ## 3. 端到端
 
-- [ ] 3.1 用真实市场目录装一条 `origin: "facet-catalog"` 的条目（如 `fd-zhengxin`），断言：返回 200、DB 无明文、`credentialShape === "ref"`。验证：在 dev 实例上跑一次，贴出 DB 查询结果
-- [ ] 3.2 未连接凭据时同一操作返回 409 且带 `connectPath`。验证：清掉该 ref 的凭据后重试，断言状态码与字段
+- [x] 3.1 用真实市场目录装一条 `origin: "facet-catalog"` 的条目（如 `fd-zhengxin`），断言：返回 200、DB 无明文、`credentialShape === "ref"`。验证：在 dev 实例上跑一次，贴出 DB 查询结果
+- [x] 3.2 未连接凭据时同一操作返回 409 且带 `connectPath`。验证：清掉该 ref 的凭据后重试，断言状态码与字段
 
 ## 4. Spike（不改代码，只量）
 
