@@ -140,3 +140,25 @@ end
 
 - 客服台的「需人工处理」视图当前是人工点 Resolve/Assign 驱动；若要在没有客服在线时也让人收到通知，需要另一条通知腿（IM 或邮件）。这不改变本 change 的任何 spec 或任务，可后续单独立项。
 - 摘要由哪个模型生成、要不要落库，属于实现选择，不影响契约。
+
+## 真机验收记录（2026-11-23）
+
+在 www.finddatatech.cloud 的 Chatwoot 挂件上完成端到端验收（ego 真实浏览器）：
+
+| 场景 | 结果 |
+|---|---|
+| 访客首条消息（`status=pending` + `assignee_type=AgentBot`）→ AI 应答 | ✅ 修复前此路径被静音 |
+| 会话指派给人后，下一条消息 → AI 静音 | ✅ 60 秒内无 AI 回复 |
+| `escalateToHuman` 用 agent-bot token 调 `POST .../assignments` | ✅ 200，指派给真人并清空 ai_assignee |
+| 人工接管的会话在 Chatwoot 面板可见 | ✅ |
+
+**验收中发现的两个部署事实（不是代码缺陷，但会咬人）**：
+
+1. **`initBots()` 只在 cell 进程启动时跑。** 直接写库建 bot 后，运行中的 cell 内存里没有它，
+   `/api/bots/events` 仍回 `{"ok":true}`（因为 `botForBinding` 读 DB 能找到），
+   但 `handleMessage` 的 `state.bots.get()` 是空的 → 静默不跑回合。
+   正规路径（`POST /api/bots` → `bots.reload()`）没有这个问题；绕过 API 直接写库才有。
+   **修复方式**：重启该 cell 进程（网关按需重新 spawn，会执行 initBots）。
+2. **Chatwoot 的 `conversation.id` 是 `display_id`，不是数据库主键 `id`。**
+   webhook payload（`EventDataPresenter#push_data` 的 `id: display_id`）和 API 路径都用 display_id；
+   SQL 直查看到的是主键。两者相差一个偏移，混用会「测试通过但改错了行」。
