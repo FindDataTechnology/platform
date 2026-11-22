@@ -1478,6 +1478,24 @@ const MIGRATIONS = [
       `CREATE INDEX IF NOT EXISTS outbound_ledger_by_audience ON outbound_ledger (audience, created_at)`,
     ],
   },
+  {
+    version: 129,
+    // Usage attribution via channel_identity (unify-im-solution 1.6). A bot
+    // turn's usage row gains the归属 it belongs to (room / conversation), so
+    // billing and "what did we say to X" follow the mapping rather than the raw
+    // address. Additive + nullable: an unmapped chat is plain 1:1 (both null),
+    // exactly the pre-change behavior. Table+column guarded like v111 so a cell
+    // predating pack_usage_events (or a re-run) doesn't fail the chain.
+    apply: (db) => {
+      if (!migrationTableExists(db, "pack_usage_events")) {
+        console.warn("[db] v129: skipped pack_usage_events attribution columns — table absent");
+        return;
+      }
+      const cols = new Set(db.prepare("PRAGMA table_info(pack_usage_events)").all().map((c) => c.name));
+      if (!cols.has("room_id")) db.exec("ALTER TABLE pack_usage_events ADD COLUMN room_id TEXT");
+      if (!cols.has("conversation_id")) db.exec("ALTER TABLE pack_usage_events ADD COLUMN conversation_id TEXT");
+    },
+  },
 ];
 
 function nowIso() {
