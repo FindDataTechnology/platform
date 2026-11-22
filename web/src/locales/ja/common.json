@@ -5289,5 +5289,29 @@
     "allHint": "この種類を開く",
     "sourceAbsent": "この種類はこの配備にデータ源が設定されていません（「何も無い」とは別の話です）。",
     "openDetail": "詳細を見る"
+  },
+  "packPage": {
+    "back": "マーケットに戻る",
+    "loading": "読み込み中…",
+    "missing": "このエージェントは存在しません",
+    "error": "読み込み失敗：{{message}}",
+    "outline": "セクション",
+    "official": "公式",
+    "loginToSubscribe": "ログインすると購読・インストールできます",
+    "signIn": "ログイン",
+    "subscribe": "購読してインストール",
+    "installed": "購読済み",
+    "free": "無料",
+    "price": "${{price}}",
+    "castTeam": "チームとして編成",
+    "sections": {
+      "overview": "概要",
+      "roles": "ロール",
+      "skills": "スキル",
+      "mcp": "ツール",
+      "memory": "メモリ",
+      "versions": "バージョン履歴",
+      "board": "ボード"
+    }
   }
 }

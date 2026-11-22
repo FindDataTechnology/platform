@@ -5289,5 +5289,29 @@
     "allHint": "点开看这一类",
     "sourceAbsent": "这一类的数据源还没有接入本部署（不是「没有内容」）。",
     "openDetail": "查看详情"
+  },
+  "packPage": {
+    "back": "返回智能体市场",
+    "loading": "读取中…",
+    "missing": "没有找到这个智能体",
+    "error": "读取失败：{{message}}",
+    "outline": "章节",
+    "official": "官方",
+    "loginToSubscribe": "登录后可订阅并安装",
+    "signIn": "登录",
+    "subscribe": "订阅并安装",
+    "installed": "已订阅",
+    "free": "免费",
+    "price": "${{price}}",
+    "castTeam": "一键装成团队",
+    "sections": {
+      "overview": "概览",
+      "roles": "角色",
+      "skills": "技能",
+      "mcp": "工具",
+      "memory": "记忆",
+      "versions": "版本历史",
+      "board": "看板"
+    }
   }
 }

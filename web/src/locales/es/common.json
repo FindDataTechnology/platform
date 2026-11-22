@@ -5289,5 +5289,29 @@
     "allHint": "Abrir esta especie",
     "sourceAbsent": "Esta especie no tiene fuente de datos configurada en este despliegue (no es lo mismo que «no hay nada»).",
     "openDetail": "Ver detalles"
+  },
+  "packPage": {
+    "back": "Volver al mercado",
+    "loading": "Cargando…",
+    "missing": "Este agente no existe",
+    "error": "Error al cargar: {{message}}",
+    "outline": "Secciones",
+    "official": "Oficial",
+    "loginToSubscribe": "Inicia sesión para suscribirte e instalar",
+    "signIn": "Iniciar sesión",
+    "subscribe": "Suscribirse e instalar",
+    "installed": "Suscrito",
+    "free": "Gratis",
+    "price": "${{price}}",
+    "castTeam": "Crear un equipo",
+    "sections": {
+      "overview": "Resumen",
+      "roles": "Roles",
+      "skills": "Habilidades",
+      "mcp": "Herramientas",
+      "memory": "Memoria",
+      "versions": "Historial de versiones",
+      "board": "Panel"
+    }
   }
 }

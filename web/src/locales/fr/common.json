@@ -5289,5 +5289,29 @@
     "allHint": "Ouvrir cette espèce",
     "sourceAbsent": "Cette espèce n’a pas de source de données configurée dans ce déploiement (ce n’est pas « il n’y a rien »).",
     "openDetail": "Voir le détail"
+  },
+  "packPage": {
+    "back": "Retour au marché",
+    "loading": "Chargement…",
+    "missing": "Cet agent n’existe pas",
+    "error": "Échec du chargement : {{message}}",
+    "outline": "Sections",
+    "official": "Officiel",
+    "loginToSubscribe": "Connectez-vous pour vous abonner et installer",
+    "signIn": "Se connecter",
+    "subscribe": "S’abonner et installer",
+    "installed": "Abonné",
+    "free": "Gratuit",
+    "price": "{{price}} $",
+    "castTeam": "Créer une équipe",
+    "sections": {
+      "overview": "Aperçu",
+      "roles": "Rôles",
+      "skills": "Compétences",
+      "mcp": "Outils",
+      "memory": "Mémoire",
+      "versions": "Historique des versions",
+      "board": "Tableau"
+    }
   }
 }

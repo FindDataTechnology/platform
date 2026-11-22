@@ -5289,5 +5289,29 @@
     "allHint": "Open this species",
     "sourceAbsent": "This species has no configured data source in this deployment (which is not the same as \"nothing here\").",
     "openDetail": "View details"
+  },
+  "packPage": {
+    "back": "Back to the market",
+    "loading": "Loading…",
+    "missing": "No such agent",
+    "error": "Failed to load: {{message}}",
+    "outline": "Sections",
+    "official": "Official",
+    "loginToSubscribe": "Sign in to subscribe and install",
+    "signIn": "Sign in",
+    "subscribe": "Subscribe & install",
+    "installed": "Subscribed",
+    "free": "Free",
+    "price": "${{price}}",
+    "castTeam": "Cast as a team",
+    "sections": {
+      "overview": "Overview",
+      "roles": "Roles",
+      "skills": "Skills",
+      "mcp": "Tools",
+      "memory": "Memory",
+      "versions": "Version history",
+      "board": "Board"
+    }
   }
 }
