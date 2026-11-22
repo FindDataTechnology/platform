@@ -31,8 +31,21 @@
 
 - [x] 2.1 三条用例在 CI 侧可独立运行且全绿——验证：`node --test scripts/test-worker-pool.mjs` 输出 15/15 通过，其中含 `outranks a waiting cadence fire`、`keep FIFO order`、`does not widen the human-only extra slot` 三条
       —— `node --test scripts/test-worker-pool.mjs` 实测 **32 pass / 0 fail**（2026-11-21 复跑；任务原文写的 15/15 已随文件增长过时）
-- [ ] 2.2 反向确认：把排序开关的读取改成恒 false 后，第 1 条用例必须转红（证明用例不是恒真）——验证：临时改动后运行该文件，`QUEUE_HUMAN_PRIORITY=1 … outranks` 用例失败；改动随即还原
-- [ ] 2.3 Scenario 与用例逐条对位核对：`池激活时点火越过排队` ↔ 2.1 第 1 条；`排序不扩大容量` ↔ 2.1 第 3 条；`cap 0 休眠逐字节一致` ↔ 既有 cap 0 用例——验证：评审时逐条指出对应测试名
+- [x] 2.2 反向确认：把排序开关的读取改成恒 false 后，第 1 条用例必须转红（证明用例不是恒真）——验证：临时改动后运行该文件，`QUEUE_HUMAN_PRIORITY=1 … outranks` 用例失败；改动随即还原
+  - **2026-11-22 13:55 实测完成**。把 `server/worker-slots.js:594` 的 `humanFirstEnabled()`
+    改成恒 `return false`（临时），跑 `node --test scripts/test-worker-pool.mjs`：
+    **`QUEUE_HUMAN_PRIORITY=1: a run-now'd cadence task outranks a waiting cadence fire`
+    报红** —— `actual: 'queued'` / `expected: 'running'`（test-worker-pool.mjs:951）。
+    还原后复跑 **32 pass / 0 fail**。⇒ 该用例确实依赖那条分支，不是恒真。
+- [x] 2.3 Scenario 与用例逐条对位核对：`池激活时点火越过排队` ↔ 2.1 第 1 条；`排序不扩大容量` ↔ 2.1 第 3 条；`cap 0 休眠逐字节一致` ↔ 既有 cap 0 用例——验证：评审时逐条指出对应测试名
+  - **2026-11-22 13:55 逐条点出测试名**（三条都能在文件里 grep 到，且都在 32 passed 里）：
+    | Scenario | 测试名 | 行 |
+    |---|---|---|
+    | 池激活时点火越过排队 | `QUEUE_HUMAN_PRIORITY=1: a run-now'd cadence task outranks a waiting cadence fire` | `test-worker-pool.mjs:928` |
+    | 排序不扩大容量 | `QUEUE_HUMAN_PRIORITY=1 does not widen the human-only extra slot` | `:991` |
+    | cap 0 休眠逐字节一致 | `cap 0: humanPriority is inert (the pool never registers)` | `:440` |
+    另附一条场景要求侧的：`池激活时点火越过排队` 的第二句「开关关闭时退回 FIFO」由
+    `with the flag off, the same two tasks keep FIFO order (default behavior unchanged)`（`:962`）承担。
 
 ## 3. 文档一致性
 
