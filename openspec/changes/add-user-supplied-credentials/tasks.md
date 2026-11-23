@@ -85,3 +85,30 @@
   先上产后端，UI 作为独立小改动跟进——避免把不可回滚的 UI 变更和存储变更混在一批。
 - **`endpointOverridable` / `credentialScopes` 的 manifest 落地**：目前无任何 server
   声明它们，等于全部关闭。要用时在对应 server 的 manifest 里加一行即可。
+
+## 已落地的 API 契约（前端可据此实现，无需再读后端）
+
+```
+LLM 个人 provider
+  GET    /api/llm/providers                  列表（含自己的；admin 额外含平台默认）
+  POST   /api/llm/providers                  {name, baseUrl, apiKey}   ← baseUrl 必须在白名单
+  PUT    /api/llm/providers/:id              同 POST，apiKey 留空=不改
+  DELETE /api/llm/providers/:id
+     身份：session `req.user.email` 或 app Bearer token；匿名 401
+     非 admin 只能操作自己的；admin 操作平台默认层
+
+MCP 端点覆盖（仅 endpointOverridable 的 server）
+  GET    /api/extensions/mcp/:name/endpoint  → {server, overridable, configured, url}
+  PUT    /api/extensions/mcp/:name/endpoint  {url}    url="" 清除
+     未声明 → 403 {kind:"not-overridable"}
+     私网/元数据/mesh → 400（且不落库）
+
+MCP 工具级凭据（仅 credentialScopes 含 "tool" 且有 toolCredentialEnv 的 server）
+  GET    /api/extensions/mcp/:name/tool-credentials → {supported, tools:{<tool>:{field,configured,env}}}
+  PUT    /api/extensions/mcp/:name/tool-credentials/:tool  {apiKey}   apiKey="" 清除
+     未声明能力 → 403 {kind:"not-supported"}
+     有命名无落点 → 403 {kind:"no-destination"}
+```
+
+**UI 必须如实标注**：`supported:false` 的服务显示「该服务不支持按工具配置」，不要给出会
+被 403 拒绝的表单——「配了以为生效」是本仓反复出现的缺陷形态。
