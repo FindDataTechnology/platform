@@ -227,7 +227,12 @@
     "modelFallbackToast": "Default model {{from}} is dark; switched to {{to}}",
     "localPresets": "Local model servers:",
     "localAuthHint": "no key needed for local servers",
-    "keyNotNeeded": "Local model servers need no API key."
+    "keyNotNeeded": "Local model servers need no API key.",
+    "discoveryAge": "Last probed",
+    "discoveryNever": "Never probed",
+    "discoveryUnavailable": "unavailable",
+    "discoveryStale": "possibly stale",
+    "discoveryStaleHint": "Status expires: older than 7 days does not mean it still answers"
   },
   "status": {
     "connected": "Connected",

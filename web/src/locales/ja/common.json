@@ -227,7 +227,12 @@
     "modelFallbackToast": "既定モデル {{from}} が応答しないため {{to}} に切替えました",
     "localPresets": "ローカル推論サーバー：",
     "localAuthHint": "ローカルサーバーにキーは不要",
-    "keyNotNeeded": "ローカル推論サーバーに API キーは不要です。"
+    "keyNotNeeded": "ローカル推論サーバーに API キーは不要です。",
+    "discoveryAge": "最終プローブ",
+    "discoveryNever": "未プローブ",
+    "discoveryUnavailable": "利用不可",
+    "discoveryStale": "古い可能性",
+    "discoveryStaleHint": "状態は期限切れになります。7日を超えると現在も応答するとは限りません"
   },
   "status": {
     "connected": "接続済み",

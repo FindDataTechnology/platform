@@ -227,7 +227,12 @@
     "modelFallbackToast": "默认模型 {{from}} 当前不可用，已自动切换到 {{to}}",
     "localPresets": "本机推理服务：",
     "localAuthHint": "本机服务无需密钥",
-    "keyNotNeeded": "本机推理服务不需要 API key。"
+    "keyNotNeeded": "本机推理服务不需要 API key。",
+    "discoveryAge": "上次探测",
+    "discoveryNever": "从未探测",
+    "discoveryUnavailable": "不可用",
+    "discoveryStale": "可能已过期",
+    "discoveryStaleHint": "判定会过期：超过 7 天的状态不代表现在还能调用"
   },
   "status": {
     "connected": "已连接",
