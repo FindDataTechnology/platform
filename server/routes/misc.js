@@ -32,6 +32,7 @@ import { groupLinesByDoor, loadManifests } from "../lib/line-tracks.js";
 import { resolveVoiceConfig } from "./voice.js";
 import { chatRetentionStatus } from "../chat-retention.js";
 import { copilotEnabled, lineBoardsEnabled } from "../../lib/board-adapters.js";
+import { meetingCapability } from "../meeting-capability.js";
 import { parseCopilotCardsEnv, resolveCopilotCard, COPILOT_SURFACES } from "../../packages/core/src/lib/copilot-card.ts";
 import { BUSINESS_ROLES, parseStoredAssignments, resolveAssignment } from "../roles.js";
 import { registerOnboardingRoutes } from "./onboarding.js";
@@ -620,6 +621,10 @@ export function registerMiscRoutes(ctx) {
       // Copilot dock kill switch (add-line-boards-and-action-gate 8.3). Absent
       // on older servers ⇒ the web treats it as on (the dock predates it).
       copilotEnabled: copilotEnabled(),
+      // Self-hosted meeting (add-ai-native-meeting 1.3): OFF unless the
+      // deployment explicitly enables it AND names a LiveKit URL. Absent on
+      // older servers ⇒ the web reads it as disabled (no entry, no dead click).
+      meeting: meetingCapability(),
       // Copilot cards (unify-copilot-workbench 3.4): the resolved shell/context/
       // tools per surface, deployment layer only — role and user overlays are
       // applied where the identity is known (the web resolver), because this

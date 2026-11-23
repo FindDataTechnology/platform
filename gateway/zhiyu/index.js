@@ -27,6 +27,7 @@ import { newWidgetToken, newSiteSecret, verifyWidgetToken, hostAllowed, signGues
 import { mintDeeplink, redeemDeeplink, verifyDeeplink, isDeeplinkPurpose, DEEPLINK_PURPOSES } from "./deeplink.js";
 import { registerZhiyuImBridge } from "./im-bridge.js";
 import { registerZhiyuCaptureIngest } from "./capture-ingest.js";
+import { registerMeetingAgentRoutes } from "./meeting-agent-routes.js";
 import { createRoomSpeech, registerZhiyuRoomSpeech } from "./room-speech.js";
 
 export function registerZhiyuRoutes(app, {
@@ -2370,6 +2371,14 @@ export function registerZhiyuRoutes(app, {
   // can route them. Capture-only by construction (a message without evidence is
   // refused), so it cannot become a general "post as anyone" door.
   registerZhiyuCaptureIngest(app, { store, humanMessageHook, secret: guestSecret || secret });
+
+  // ── Meeting agent (add-ai-native-meeting 2.1/2.2) ──────────────────────────
+  // The worker process holds no key; these routes do STT/TTS with the
+  // deployment credential and deliver into the room under the SAME machine door
+  // as capture-ingest. Disabled unless the deployment enabled the meeting
+  // capability (meeting-capability.js) — a route that cannot work should not be
+  // reachable.
+  registerMeetingAgentRoutes(app, { store, voiceForward, secret: guestSecret || secret, humanMessageHook });
 
   // The prefix is owned: unmatched /api/zhiyu/* paths must 404 here (JSON),
   // never proxy into a cell where a same-named route could answer with a
