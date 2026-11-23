@@ -6,11 +6,11 @@
   "production": {
     "registry": {
       "image": "ccr.ccs.tencentyun.com/yizuo/mcp-registry",
-      "tag": "sha-71f227e",
-      "commit": "244b59fff35397934859d69b796d7403a9372cf7",
-      "subject": "feat(auth): logto provider accepts the gateway's own advertised resource as bearer audience",
-      "recorded_at": "2026-11-22",
-      "evidence": "委托平面上产（establish-agent-principal-plane）：Principal/Tenant 登记、Grant 签发+JWKS+离线验签、统一调用账本（JSONL+shipper→PG+Mongo）、/validate Grant 分支、budget 闸、tenant→上游覆写；全部由 GRANT_PLANE_ENABLED 守门，默认 false=线上行为逐字节不变。同 tag 并入生产在用的 logto-audience 免键 MCP 补丁（c216f479）。Lineage（2026-11-22 gh api compare 实查）：0ee0609 -> 244b59f ahead_by=3 / behind_by=0 ⇒ 新 tag 完整包含旧 tag 的 A2A 两笔 cherry-pick，无静默回退。在役 digest sha256:8ecbfed3（pod registry-784f47bbb5 的 imageID）。回滚=sha-0ee0609。"
+      "tag": "sha-69921e9",
+      "commit": "69921e9129241294dd31385b1e9feec33495eddd",
+      "subject": "a11y(templates) + skills content 读缓存",
+      "recorded_at": "2026-11-23",
+      "evidence": "2026-11-23 补记：生产 deploy/registry 钉 sha-69921e9，pod registry-56667bbc64-8dxqq imageID sha256:9b7dcdcf…（kubectl 实测）。Lineage：71f227e 是 69921e91 的祖先、behind_by=0；中间 9 个提交=账本转 Mongo、grant 二次授权/JWKS 公开端点、技能内容读缓存+并发上限、模板可访问性收尾。回滚=sha-71f227e。原记 sha-71f227e，此后又滚 9 个提交而台账未跟，由 harden-infra-disk-and-backup-sinks 5.1 补齐。"
     },
     "auth_server": {
       "image": "ccr.ccs.tencentyun.com/yizuo/mcp-auth-server",
