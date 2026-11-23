@@ -61,7 +61,7 @@
   验证：未声明 `tool` 的 server 接口拒绝工具级字段。
 - [x] 5.2 解析器 tool 层接进 stdio 车道：`toMcpClientEntry` 在 credentialEnv 之后叠加工具值（manifest 指定的 env 被覆盖，其余保持）。
   验证：声明了 tool 能力的 server 上，工具级值优先。
-- [x] 5.3 API 侧 `projectToolCredentials` 回 `supported: false`（前端据此显示「不支持」；UI 组件本身未做，记在下方挂账）。验证：对未声明 server，界面无工具级输入且有说明。
+- [x] 5.3 `projectToolCredentials` 回 `supported: false`，前端据此显示「不支持」。验证：对未声明 server，界面无工具级输入且有说明。
 
 ## 6. 验收
 
