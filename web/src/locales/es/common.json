@@ -5121,7 +5121,11 @@
     }
   },
   "console": {
-    "title": "Consola del equipo",
+    "title": "Consola del equipo",    "contract": {
+      "title": "Lo que este equipo declaró",
+      "note": "Definido al instalar el paquete — no es una lectura en vivo."
+    },
+
     "block": {
       "team": "Puestos",
       "stream": "Últimos informes",

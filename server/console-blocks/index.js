@@ -21,6 +21,39 @@
 import { reportTimelineEntry } from "../fleet-reports.js";
 // Zero-dependency module (no imports of its own): safe to pull in here.
 import { expandedEdges } from "../fleet-orchestration.js";
+// The SAME acceptance projection the detail page reads — one function, so an
+// assertion's kind is named identically on the market page and on a console.
+import { deriveAcceptance } from "../../lib/team-derivation.js";
+
+/**
+ * The declared contract, or null when the pack declares neither half.
+ *
+ * `surface` decides exposure HERE, on the server (D3): the public page must not
+ * be able to render what the response never carried. `monitoring.notify` names
+ * an internal channel and is dropped on the share surface; acceptance carries no
+ * rubric at all (deriveAcceptance never projects it).
+ */
+function contractOf(manifest, surface) {
+  if (!manifest || typeof manifest !== "object") return null;
+  const acceptance = deriveAcceptance(manifest);
+  const mon = manifest.monitoring && typeof manifest.monitoring === "object" ? manifest.monitoring : null;
+  if (acceptance.length === 0 && !mon) return null;
+
+  let monitoring = null;
+  if (mon) {
+    monitoring = {
+      anomaly_criteria: Array.isArray(mon.anomaly_criteria) ? mon.anomaly_criteria.filter((c) => typeof c === "string" && c.trim()) : [],
+      escalate: {
+        threshold: typeof mon.escalate?.threshold === "string" ? mon.escalate.threshold : "",
+        severity_default: typeof mon.escalate?.severity_default === "string" ? mon.escalate.severity_default : null,
+      },
+    };
+    // The internal channel is platform-only; the share surface gets the rules
+    // without the routing target.
+    if (surface !== "share" && typeof mon.notify === "string") monitoring.notify = mon.notify;
+  }
+  return { acceptance, ...(monitoring ? { monitoring } : {}) };
+}
 
 // Stripped from every block when the caller asks for the share surface. The
 // console spec forbids the public page from carrying model/roster/tool-face
@@ -233,8 +266,18 @@ export function buildConsoleViewModel({
   model = null,
   now = Date.now(),
   memberView,
+  /** The team's installed pack manifest — the source both `console` and the
+   *  contract fields are read from. Only these two static sections are read
+   *  here; nothing else in the manifest reaches this view. */
+  installedManifest = null,
 }) {
   const blocks = Array.isArray(section?.blocks) ? section.blocks : [];
+
+  // The declared contract rides BESIDE the reading blocks (surface-team-contract-
+  // on-console D1). It is not a block: a block is a projection of runtime state,
+  // and putting a static declaration through that pipeline would give "where does
+  // this come from" two answers.
+  const contract = contractOf(installedManifest, surface);
   // Derive the member views ONCE per request: every block reads the same
   // snapshot, so a block boundary can never show two different member states.
   const members = db
@@ -269,6 +312,11 @@ export function buildConsoleViewModel({
     surface,
     headline: resolveHeadline(section?.headline, out),
     blocks: out,
+    // The declared contract (surface-team-contract-on-console). Beside `blocks`,
+    // never inside them: blocks read runtime state, while acceptance/monitoring
+    // are a declaration frozen at publish time. Absent entirely when the pack
+    // declares neither — an empty object would read as "checked, found nothing".
+    ...(contract ? { contract } : {}),
     sampledAt: now,
   };
 }

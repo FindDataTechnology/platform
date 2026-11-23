@@ -5121,7 +5121,11 @@
     }
   },
   "console": {
-    "title": "Console d'équipe",
+    "title": "Console d'équipe",    "contract": {
+      "title": "Ce que cette équipe a déclaré",
+      "note": "Défini à l'installation du paquet — ce n'est pas une lecture en direct."
+    },
+
     "block": {
       "team": "Postes",
       "stream": "Derniers rapports",

@@ -55,13 +55,16 @@ test("验收 / 监控 / 产物卡的导航标签五语齐全且互不相同", ()
 });
 
 test("渲染层用各自的段名，不回落到 dashboardTitle", () => {
-  const src = readFileSync(join(ROOT, "web", "src", "components", "packs", "AgentSpecSheet.tsx"), "utf8");
-  for (const key of [
-    "packs.specSheet.output",
-    "packs.specSheet.acceptance",
-    "packs.specSheet.monitoring",
-    "packs.specSheet.dashboardTitle",
-  ]) {
-    assert.match(src, new RegExp(key.replace(/\./g, "\\.")), `AgentSpecSheet 必须引用 ${key}`);
+  // acceptance/monitoring 的渲染已抽到 ContractSections（surface-team-contract-
+  // on-console），三处消费共用一份——所以键的引用在那里查，不在 AgentSpecSheet。
+  const sheet = readFileSync(join(ROOT, "web", "src", "components", "packs", "AgentSpecSheet.tsx"), "utf8");
+  for (const key of ["packs.specSheet.output", "packs.specSheet.dashboardTitle"]) {
+    assert.match(sheet, new RegExp(key.replace(/\./g, "\\.")), `AgentSpecSheet 必须引用 ${key}`);
   }
+  const contract = readFileSync(join(ROOT, "web", "src", "components", "packs", "ContractSections.tsx"), "utf8");
+  for (const key of ["packs.specSheet.acceptance", "packs.specSheet.monitoring"]) {
+    assert.match(contract, new RegExp(key.replace(/\./g, "\\.")), `ContractSections 必须引用 ${key}`);
+  }
+  // AgentSpecSheet 不得自己再造一份 acceptance/monitoring 的段名
+  assert.doesNotMatch(sheet, /packs\.specSheet\.acceptance/, "契约渲染已抽走，本文件不该再有它");
 });

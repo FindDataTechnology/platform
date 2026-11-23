@@ -5121,7 +5121,11 @@
     }
   },
   "console": {
-    "title": "Team console",
+    "title": "Team console",    "contract": {
+      "title": "What this team declared",
+      "note": "Set when the pack was installed — not a live reading."
+    },
+
     "block": {
       "team": "Posts",
       "stream": "Latest reports",
