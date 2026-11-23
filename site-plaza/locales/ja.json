@@ -125,7 +125,9 @@
       "agents": "エージェント",
       "skills": "スキル",
       "mcp": "MCP サーバー"
-    }
+    },
+    "foldIndicators": "{n} 件の指標を表示",
+    "foldHide": "指標を隠す"
   },
   "audience": {
     "title": "誰のため",

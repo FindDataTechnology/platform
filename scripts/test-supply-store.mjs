@@ -246,6 +246,27 @@ test("catalog annotations: metadata wins over repo file, missing human locales b
   assert.equal(entries[0].annotations.provenance.source, "registry");
 });
 
+test("catalog skills: annotations attach on the prefixed name, served name stays prefixed", () => {
+  // The spine stores skill names with the `/skills/` prefix, but the
+  // annotation cache (and the bridge) key on the bare `pathToName` form.
+  // Regression guard: a lookup that passes the raw prefixed name misses; the
+  // normalized seam must hit, and the served name must not move (install-by-
+  // name depends on it).
+  const store = freshStore({});
+  const prefixed = "/skills/3-statement-model";
+  store.upsertSkill({ actor: "op@x", source: "migration", entry: { name: prefixed, description: "raw", visibility: "public" } });
+  const ann = { human: { zh: { name: "三表模型填报", summary: "中文" }, en: { name: "Three-statement model", summary: "English" } } };
+  const entries = store.catalogSkillEntries({
+    repoAnnotationFn: (name) => (name === "3-statement-model" ? ann : null),
+  });
+  assert.equal(entries.length, 1);
+  const e = entries[0];
+  assert.equal(e.name, prefixed, "served name must stay prefixed");
+  assert.ok(e.annotations, "annotation must attach despite the prefix");
+  assert.equal(e.annotations.human.zh.name, "三表模型填报", "bare-keyed annotation must hit");
+  assert.equal(e.annotations.human.en.name, "Three-statement model");
+});
+
 test("catalog endpoint: client-visible mcp_endpoint override wins, internal-form falls back", () => {
   const store = freshStore({ gatewayBase: "https://mcp.finddatatech.cloud" });
   store.upsertMcpServer({

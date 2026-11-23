@@ -578,9 +578,17 @@ export function createSupplyStore({ file, gatewayBase = "", now = () => Date.now
       .filter((r) => r.is_enabled !== 0)
       .map((r) => {
         const meta = r.metadata ?? {};
+        // Annotation keys are the bare `pathToName` form (no leading slash, no
+        // `/skills/` prefix), but the stored spine rows carry the prefixed
+        // `/skills/<name>`. Normalize to the last path segment here (the
+        // deviation is this producer's alone — the bridge already passes bare
+        // names) so the five-locale track attaches on both read paths. The
+        // served `name` below stays the prefixed form, so install-by-name is
+        // unaffected.
+        const annotationKey = String(r.name).split("/").filter(Boolean).pop() || r.name;
         const annotations = mergeAnnotations({
           registry: meta.annotations ?? null,
-          catalog: repoAnnotationFn ? repoAnnotationFn(r.name) : null,
+          catalog: repoAnnotationFn ? repoAnnotationFn(annotationKey) : null,
         });
         return {
           name: r.name,

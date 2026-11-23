@@ -15,6 +15,7 @@
     live: null, // live-refreshed listing (or null)
     liveState: "pending", // pending | live | snapshot
     speciesTab: "all", // all | agents | skills | mcp
+    indicatorsOpen: false, // fold state for the official-data indicator layer
   };
 
   const $ = (sel) => document.querySelector(sel);
@@ -136,17 +137,25 @@
         .toLowerCase();
       return hay.includes(q);
     });
-    grid.innerHTML =
-      mats
-        .map((m) => {
-          const name = m.human?.[store.locale]?.name ?? m.human?.en?.name ?? m.id;
-          const desc = m.human?.[store.locale]?.summary ?? m.canonical?.brief ?? "";
-          const badges = [
-            m.badges?.official ? `<span class="badge official">${esc(d.inventory.official)}</span>` : "",
-            m.badges?.facade ? `<span class="badge facade">${esc(d.inventory.facade)}</span>` : "",
-            `<span class="badge">${esc(d.inventory.categoryNames[m.category] ?? m.category)}</span>`,
-          ].join("");
-          return `
+    // Data anchors: `source`-kind leads, `indicator`-kind folds behind a counted
+    // affordance (spec: "Sources lead, indicators fold"). Active only when the
+    // official-data species is in view, nothing is searched, and both kinds are
+    // present — otherwise a narrowed result simply shows what matched.
+    const isAnchor = (m) => m.category === "official-data";
+    const hasBothKinds = mats.some((m) => isAnchor(m) && m.anchorKind === "source") && mats.some((m) => isAnchor(m) && m.anchorKind === "indicator");
+    const folding = hasBothKinds && !q;
+    const primary = folding ? mats.filter((m) => !(isAnchor(m) && m.anchorKind === "indicator")) : mats;
+    const folded = folding ? mats.filter((m) => isAnchor(m) && m.anchorKind === "indicator") : [];
+
+    const card = (m) => {
+      const name = m.human?.[store.locale]?.name ?? m.human?.en?.name ?? m.id;
+      const desc = m.human?.[store.locale]?.summary ?? m.canonical?.brief ?? "";
+      const badges = [
+        m.badges?.official ? `<span class="badge official">${esc(d.inventory.official)}</span>` : "",
+        m.badges?.facade ? `<span class="badge facade">${esc(d.inventory.facade)}</span>` : "",
+        `<span class="badge">${esc(d.inventory.categoryNames[m.category] ?? m.category)}</span>`,
+      ].join("");
+      return `
           <article class="inv-card">
             <h4>${esc(name)}</h4>
             <div class="badges">${badges}</div>
@@ -156,8 +165,28 @@
               <a href="generated/materials/${encodeURIComponent(m.slug)}.md">${esc(d.inventory.page)} →</a>
             </div>
           </article>`;
-        })
-        .join("") || `<p class="sec-ink">${esc(d.inventory.empty)}</p>`;
+    };
+
+    const primaryHtml = primary.map(card).join("");
+    let foldHtml = "";
+    if (folding) {
+      const label = (d.inventory.foldIndicators ?? "Indicators ({n})").replace("{n}", folded.length);
+      // Grid-spanning toggle; when open the folded cards flow into the same
+      // grid as siblings (a nested wrapper would break the auto-fill columns).
+      foldHtml =
+        `<button type="button" class="inv-fold" id="invFoldToggle" aria-expanded="${store.indicatorsOpen}">` +
+        `${esc(store.indicatorsOpen ? (d.inventory.foldHide ?? "Hide indicators") : label)}</button>` +
+        (store.indicatorsOpen ? folded.map(card).join("") : "");
+    }
+    grid.innerHTML =
+      (primaryHtml + foldHtml) || `<p class="sec-ink">${esc(d.inventory.empty)}</p>`;
+    const foldBtn = $("#invFoldToggle");
+    if (foldBtn) {
+      foldBtn.addEventListener("click", () => {
+        store.indicatorsOpen = !store.indicatorsOpen;
+        renderInventory();
+      });
+    }
     // category filter options once
     const sel = $("#invCategory");
     if (sel.options.length <= 1) {

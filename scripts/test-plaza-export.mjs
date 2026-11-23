@@ -107,30 +107,46 @@ test("slug is species-namespaced and stable across content updates", () => {
   assert.notEqual(speciesSlug("pack", "fetch"), speciesSlug("mcp", "fetch"));
 });
 
-test("skills annotate honestly: zh verbatim in all five slots, provenance names the skills source", () => {
+test("un-annotated skills carry the source verbatim in all five slots, never a fabricated translation", () => {
   const fx = mkFixture();
-  const m = annotateSkill(fx.skills[0], genAt, "fixture://skills-catalog");
+  const m = annotateSkill(fx.skills[0], genAt, "fixture://skills-catalog"); // no skillsByLocale → no annotation
   assert.equal(m.category, "skill");
   for (const l of ["zh-CN", "en", "es", "fr", "ja"]) {
-    assert.equal(m.human[l].summary, fx.skills[0].description, `${l} carries the zh source verbatim (no fabricated translation)`);
+    assert.equal(m.human[l].summary, fx.skills[0].description, `${l} carries the source verbatim (no fabricated translation)`);
   }
   assert.equal(m.provenance.source, "fixture://skills-catalog");
   assert.ok(m.whenToUse.includes("法律"), "tags inform whenToUse");
 });
 
-test("skill translations: en slot + canonical carry the curated translation, zh keeps source, missing falls back", () => {
+test("skill annotations: per-locale slots render the curated track, canonical rides en", () => {
   const fx = mkFixture();
-  const tr = { en: "Contract review in Chinese: systematic risk review of commercial clauses.", es: "Revisión de contratos en chino: revisión sistemática de riesgos.", fr: "Relecture de contrats en chinois : revue systématique des risques.", ja: "中国語契約審査：商務契約条項の体系的リスクレビュー。" };
-  const m = annotateSkill(fx.skills[0], genAt, "fixture://skills-catalog", tr);
-  assert.equal(m.human["zh-CN"].summary, fx.skills[0].description, "zh keeps the registry source verbatim");
-  assert.equal(m.human.en.summary, tr.en);
-  assert.equal(m.human.es.summary, tr.es);
-  assert.equal(m.human.fr.summary, tr.fr);
-  assert.equal(m.human.ja.summary, tr.ja);
-  assert.equal(m.canonical.brief, tr.en, "canonical rides the en translation");
-  const noTr = annotateSkill(fx.skills[0], genAt, "fixture://skills-catalog", null);
-  for (const l of ["en", "es", "fr", "ja"]) assert.equal(noTr.human[l].summary, fx.skills[0].description, "missing translation falls back to zh");
-  assert.equal(noTr.canonical.brief, fx.skills[0].description);
+  const sk = fx.skills[0];
+  const row = (name, description) => ({ name: sk.name, annotation: { name, summary: description } });
+  const skillsByLocale = {
+    "zh-CN": [row("合同审查", "中文合同审查:风险维度系统审查商事合同条款")],
+    en: [row("Contract review", "Contract review in Chinese: systematic risk review of commercial clauses.")],
+    es: [row("Revisión de contratos", "Revisión de contratos en chino.")],
+    fr: [row("Relecture de contrats", "Relecture de contrats en chinois.")],
+    ja: [row("契約審査", "中国語契約審査：商務契約条項の体系的なレビュー。")],
+  };
+  const m = annotateSkill(sk, genAt, "fixture://skills-catalog", skillsByLocale);
+  assert.equal(m.human["zh-CN"].summary, skillsByLocale["zh-CN"][0].annotation.summary);
+  assert.equal(m.human.en.summary, skillsByLocale.en[0].annotation.summary);
+  assert.equal(m.human.fr.summary, skillsByLocale.fr[0].annotation.summary);
+  assert.equal(m.canonical.brief, skillsByLocale.en[0].annotation.summary, "canonical rides the en annotation");
+  // Distinctness is the whole point: slots are not byte-identical.
+  const distinct = new Set(["zh-CN", "en", "es", "fr", "ja"].map((l) => m.human[l].summary));
+  assert.equal(distinct.size, 5, "five distinct locale summaries");
+});
+
+test("skill annotations: a locale absent from the face falls back to source text", () => {
+  const fx = mkFixture();
+  const sk = fx.skills[0];
+  // Only zh carries an annotation; en is un-annotated → its slot returns source.
+  const skillsByLocale = { "zh-CN": [{ name: sk.name, annotation: { name: "合同审查", summary: "中文" } }], en: [{ name: sk.name }] };
+  const m = annotateSkill(sk, genAt, "fixture://skills-catalog", skillsByLocale);
+  assert.equal(m.human["zh-CN"].summary, "中文");
+  assert.equal(m.human.en.summary, sk.description, "un-annotated locale falls back to the source, never a fabricated translation");
 });
 
 test("MCP annotation projects per locale and the tool surface rides the entry", () => {
@@ -423,6 +439,28 @@ test("data-anchor annotator: DAAS provenance, lint-clean", () => {
   assert.deepEqual(lintAnnotationShape([m]), []);
 });
 
+test("data-anchor kind survives the catalog projection so the fold is possible", () => {
+  // buildCatalog's materials.map is a destructure whitelist — a field the
+  // annotator produced but the whitelist omits is silently dropped. anchorKind
+  // / anchorSource must reach catalog.json, or no consumer can layer by kind.
+  const ind = annotateDataAnchor(mkAnchor("gdp", { kind: "indicator" }), genAt, "fixture://data-anchors-catalog");
+  const src = annotateDataAnchor(
+    { id: "ckan", name: "CKAN Open Data", kind: "source", summary: "Open data portals", source: "ckan", annotation: { canonical: { brief: "Open data portals" }, human: { zh: { name: "CKAN 开放数据", summary: "开放数据门户" } }, whenToUse: "Open data." } },
+    genAt,
+    "fixture://data-anchors-catalog",
+  );
+  const cat = buildCatalog([ind, src]);
+  const byId = Object.fromEntries(cat.materials.map((m) => [m.id, m]));
+  assert.equal(byId[`anchor:gdp`].anchorKind, "indicator", "indicator kind survives");
+  assert.equal(byId[`anchor:ckan`].anchorKind, "source", "source kind survives — the two are separable by kind alone");
+  assert.equal(byId[`anchor:ckan`].anchorSource, "ckan", "native source survives");
+  // The fold the spec requires needs exactly this split.
+  const indicators = cat.materials.filter((m) => m.category === "official-data" && m.anchorKind === "indicator");
+  const sources = cat.materials.filter((m) => m.category === "official-data" && m.anchorKind === "source");
+  assert.equal(indicators.length, 1);
+  assert.equal(sources.length, 1);
+});
+
 // Curation evidence must survive the LAST hop — the public catalog json. The
 // serving faces compute it (facet/supply-catalog.attachEvidenceSummary) and the
 // plaza export projects materials field-by-field, so a whitelist that forgets it
@@ -471,6 +509,11 @@ test("full export spans five species with counts and material pages", async () =
   assert.ok(fs.existsSync(path.join(dir, "gen", "materials", "official-data-gdp.md")));
   const page = fs.readFileSync(path.join(dir, "gen", "materials", "facade-data-bot.md"), "utf8");
   assert.ok(page.includes("Live status (serving plane): paused"), "facade page states status");
+  // Provenance names a face, never an internal address — on the public machine
+  // surface, a loopback/pod URL anywhere is the bug (measured 279/824 entries
+  // leaked `http://127.0.0.1:3200/...` before this guard).
+  const leaked = cat.materials.filter((m) => /127\.0\.0\.1|localhost|:\d{2,5}\/api\//.test(m.provenance?.source ?? ""));
+  assert.equal(leaked.length, 0, `no internal address in provenance.source: ${leaked.map((m) => m.id).join(",")}`);
 });
 
 test("G1 facade count mismatch fails the build with zero artifacts", async () => {

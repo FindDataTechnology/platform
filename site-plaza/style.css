@@ -119,6 +119,12 @@ a:hover { text-decoration: underline; }
 .badge.official { color: var(--ember); border-color: var(--ember); }
 .badge.facade { color: var(--cyan); border-color: var(--cyan); }
 .inv-card .links { margin-top: auto; display: flex; gap: 14px; font-size: 11.5px; font-family: var(--mono); }
+.inv-fold {
+  grid-column: 1 / -1; justify-self: start; font-family: var(--mono); font-size: 12px;
+  padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line-strong);
+  background: transparent; color: var(--ink-dim); cursor: pointer;
+}
+.inv-fold:hover { color: var(--ember); border-color: var(--ember); }
 
 /* audience */
 .aud-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }

@@ -310,19 +310,27 @@ export function annotateDataAnchor(a, generatedAt, _source) {
 }
 
 // ── v2: skills species — registry visibility rule already applied upstream
-// (no-required-groups = public on the anonymous face); zh source text is
-// carried verbatim in all five locale slots (provenance stays honest; the
-// translation pass is a recorded follow-up, never fabricated here). ──
-export function annotateSkill(skill, generatedAt, source, tr = null) {
+// (no-required-groups = public on the anonymous face). Annotated skills carry
+// their curated five-locale human track (the API faces project one locale per
+// request, so the caller supplies `skillsByLocale`); zh source text is carried
+// verbatim in every slot ONLY for a skill with no annotation (provenance stays
+// honest; the export never fabricates a translation and never reads a side
+// asset the pipeline does not produce). ──
+export function annotateSkill(skill, generatedAt, source, skillsByLocale = null) {
   if (!skill?.name) return null; // malformed registry entry — the G1 count gate must see the drop
   const name = skill.displayName || skill.name;
   const summary = skill.description ?? "";
   const tags = Array.isArray(skill.tags) ? skill.tags : [];
-  // tr = curated translations of the summary ({en,es,fr,ja} — name/tags never
-  // translated). zh keeps the registry source verbatim; untranslated slots fall
-  // back to it rather than going silent. canonical rides the en translation
-  // when present (the AI-surface canon language, matching the pack entries).
-  const localized = (l) => (l === "zh-CN" ? summary : (tr?.[l] ?? summary));
+  // Per-locale annotation row for this skill (single-locale projection, the
+  // same shape the MCP species carries natively). Absent → null → source text.
+  const annFor = (l) => {
+    const list = skillsByLocale?.[l] ?? skillsByLocale?.["zh-CN"] ?? null;
+    if (!Array.isArray(list)) return null;
+    const row = list.find((s) => s.name === skill.name);
+    return row?.annotation ?? null;
+  };
+  const zhAnn = annFor("zh-CN");
+  const enAnn = annFor("en");
   return {
     id: `skill:${skill.name}`,
     slug: speciesSlug("skill", skill.name),
@@ -330,11 +338,14 @@ export function annotateSkill(skill, generatedAt, source, tr = null) {
     marketCategory: null,
     tags: tags.slice(0, 8),
     repositoryUrl: skill.repositoryUrl ?? null,
-    canonical: { brief: (tr?.en ?? summary).slice(0, 300) },
+    canonical: { brief: (enAnn?.summary ?? zhAnn?.summary ?? summary).slice(0, 300) },
     human: Object.fromEntries(
-      LOCALES.map((l) => [l, { name, summary: localized(l) }]),
+      LOCALES.map((l) => {
+        const a = annFor(l);
+        return [l, { name: a?.name ?? name, summary: a?.summary ?? summary }];
+      }),
     ),
-    whenToUse: tags.length ? `Relevant when working on: ${tags.join(", ")}.` : summary.slice(0, 120),
+    whenToUse: zhAnn?.whenToUse ?? enAnn?.whenToUse ?? (tags.length ? `Relevant when working on: ${tags.join(", ")}.` : summary.slice(0, 120)),
     badges: { official: false, facade: false },
     provenance: { source, updatedAt: generatedAt },
   };
@@ -456,7 +467,7 @@ export function buildCatalog(materials) {
       officialData: materials.filter((m) => m.category === "official-data").length,
       tools: materials.reduce((n, m) => n + (m.toolCount ?? 0), 0),
     },
-    materials: materials.map(({ id, slug, category, marketCategory, tags, contents, canonical, human, whenToUse, badges, tools, toolCount, license, provider, endpoint, repositoryUrl, provenance, evidence, runnable, deployment }) => {
+    materials: materials.map(({ id, slug, category, marketCategory, tags, contents, canonical, human, whenToUse, badges, tools, toolCount, license, provider, endpoint, repositoryUrl, provenance, evidence, runnable, deployment, anchorKind, anchorSource }) => {
       const entry = { id, slug, category, marketCategory, tags, canonical, human, whenToUse, badges, provenance };
       // Curation evidence survives the catalog projection (curation-evidence):
       // a material the market lists must be able to say what was reviewed and
@@ -473,6 +484,12 @@ export function buildCatalog(materials) {
       if (category === "facade") {
         entry.runnable = runnable;
         entry.deployment = deployment;
+      }
+      // data-anchor 同理：kind/source 决定目录能否按 kind 分层（source 先列、
+      // indicator 折叠），白名单一漏消费者就永远折叠不了。按物种条件挂。
+      if (category === "official-data") {
+        entry.anchorKind = anchorKind;
+        entry.anchorSource = anchorSource;
       }
       return entry;
     }),
@@ -664,17 +681,6 @@ export function buildLlmsTxt(catalog, base, generatedAt) {
   return `${lines.join("\n")}\n`;
 }
 
-// Curated skill-summary translations (site-plaza/translations/skills.json —
-// name-keyed {en,es,fr,ja}; zh source text stays in the registry). Missing file
-// or missing entry = zh fallback, never a gate failure.
-function loadSkillTranslations() {
-  try {
-    return JSON.parse(fs.readFileSync(new URL("../site-plaza/translations/skills.json", import.meta.url), "utf8"));
-  } catch {
-    return {};
-  }
-}
-
 // ── projection-loss gate ────────────────────────────────────────────────────
 // The supplying face (facet) projects raw upstream rows into catalog entries and
 // reports what it could not keep: `dropped` = no usable identity at all,
@@ -779,11 +785,17 @@ async function runFresh({ base, siteBase, outDir, whitelist, generatedAt }) {
     marketplaceCount = null;
   }
 
-  // skills: single anonymous face (zh source text; no locale tracks by design)
+  // skills: per-locale lists (annotation projection — the API projects one
+  // locale per request). zh is the identity set; other locales mirror it so a
+  // skill absent from a locale falls back to its zh row.
+  const skillsByLocale = {};
   let skills = [];
   try {
-    const sk = await fetchJson(`${base}/api/skills-catalog?page=1&pageSize=${SKILLS_PAGE_SIZE}`);
-    skills = sk?.skills ?? [];
+    for (const locale of LOCALES) {
+      const sk = await fetchJson(`${base}/api/skills-catalog?page=1&pageSize=${SKILLS_PAGE_SIZE}&locale=${locale}`);
+      skillsByLocale[locale] = sk?.skills ?? [];
+    }
+    skills = skillsByLocale[LOCALES[0]] ?? [];
   } catch (err) {
     const e = new Error(`skills-catalog fetch failed: ${err.message}`);
     e.__plazaFetch = true;
@@ -856,15 +868,14 @@ async function runFresh({ base, siteBase, outDir, whitelist, generatedAt }) {
   const contents = await fetchPackContents(base, allListed);
   for (const p of allListed) p.contents = contents[p.id] ?? undefined;
 
-  const packMaterials = annotatePack(listingsByLocale, generatedAt, base);
-  const skillsTr = loadSkillTranslations();
-  const skillMaterials = skills.map((s) => annotateSkill(s, generatedAt, `${base}/api/skills-catalog`, skillsTr[s.name] ?? null)).filter(Boolean);
+  const packMaterials = annotatePack(listingsByLocale, generatedAt, "market-listing");
+  const skillMaterials = skills.map((s) => annotateSkill(s, generatedAt, "skills-catalog", skillsByLocale)).filter(Boolean);
   const mcpMaterials = mcpNames.map((name) => {
     const listByLocale = Object.fromEntries(LOCALES.map((l) => [l, (mcpByLocale[l] ?? []).find((s) => s.name === name)].filter(Boolean)));
-    return annotateMcp(listByLocale, mcpDepths[name], generatedAt, `${base}/api/mcp-catalog`);
+    return annotateMcp(listByLocale, mcpDepths[name], generatedAt, "mcp-catalog");
   }).filter(Boolean);
-  const facadeMaterials = facades.map((f) => annotateFacade(f, generatedAt, `${base}/api/facades-catalog`)).filter(Boolean);
-  const anchorMaterials = anchors.map((a) => annotateDataAnchor(a, generatedAt, `${base}/api/data-anchors-catalog`)).filter(Boolean);
+  const facadeMaterials = facades.map((f) => annotateFacade(f, generatedAt, "facades-catalog")).filter(Boolean);
+  const anchorMaterials = anchors.map((a) => annotateDataAnchor(a, generatedAt, "daas-catalog")).filter(Boolean);
   const materials = [...packMaterials, ...skillMaterials, ...mcpMaterials, ...facadeMaterials, ...anchorMaterials];
 
   // G1 species set-equality: every ingested id must land in the catalog —
@@ -922,6 +933,7 @@ function runFixture({ fixture, siteBase, outDir, whitelist, generatedAt }) {
     Object.entries(fx.listingsByLocale).map(([l, packs]) => [l, packs.filter((p) => admissionPredicate(p, whitelist))]),
   );
   const skills = fx.skills ?? [];
+  const skillsByLocale = fx.skillsByLocale ?? { "zh-CN": skills };
   const mcpServers = fx.mcpServers ?? [];
   const mcpByLocale = fx.mcpByLocale ?? { "zh-CN": mcpServers };
   const mcpDepths = fx.mcpDepths ?? {};
@@ -941,8 +953,7 @@ function runFixture({ fixture, siteBase, outDir, whitelist, generatedAt }) {
   }
 
   const packMaterials = annotatePack(listingsByLocale, generatedAt, "fixture://facet");
-  const skillsTr = loadSkillTranslations();
-  const skillMaterials = skills.map((s) => annotateSkill(s, generatedAt, "fixture://skills-catalog", skillsTr[s.name] ?? null)).filter(Boolean);
+  const skillMaterials = skills.map((s) => annotateSkill(s, generatedAt, "fixture://skills-catalog", skillsByLocale)).filter(Boolean);
   const mcpMaterials = mcpServers.map((s) => {
     const listByLocale = Object.fromEntries(
       LOCALES.map((l) => [l, (mcpByLocale[l] ?? mcpServers).find((x) => x.name === s.name)].filter(Boolean)),
