@@ -162,3 +162,20 @@ end
 2. **Chatwoot 的 `conversation.id` 是 `display_id`，不是数据库主键 `id`。**
    webhook payload（`EventDataPresenter#push_data` 的 `id: display_id`）和 API 路径都用 display_id；
    SQL 直查看到的是主键。两者相差一个偏移，混用会「测试通过但改错了行」。
+
+## D7 访客身份端点必须公开，且必须拒绝为任意 id 签名（2026-11-23 实现中修正）
+
+初版把发放身份的端点做成 admin-gated、并接受调用方自报的 visitorId。两个都是错的，方向相反：
+
+- **admin-gated ⇒ 没用**：访客是匿名的，浏览器拿不到登录态，端点只会回 401。
+- **接受任意 id 并签名 ⇒ 比不做更糟**：hash 的全部价值是「证明这个 id 是我们的」。谁能点出任意
+  id 就拿到它的合法签名，hash 就等于不存在，任何人可冒充任何访客读其历史。
+
+落定的契约：
+1. 端点公开（进 `AUTH_EXEMPT_PREFIXES`），按 **website_token** 路由到 bot——它是路由键不是凭据，
+   本来就印在每页 HTML 里。
+2. **id 只能服务端铸**。复访时调用方要重签，必须回传当初拿到的 `identifier_hash`；服务端用自家
+   `hmac_token` 重算比对。拿不出 hash ⇒ 只有「铸一个新的」这一条路。
+3. 错 hash 与「不存在」返回**同形 403**，不泄露哪些 id 存在。
+
+安全性来自第 2 条，不是来自那个端点无害。这条不写清，下一个人很容易为了「支持传入 id」把它改回去。

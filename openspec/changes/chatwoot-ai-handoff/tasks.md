@@ -28,9 +28,12 @@
 
 ## 5. 跨入口身份统一
 
-> paas 侧已完成：`lib/visitor-identity.js`（mint / 校验 / HMAC 计算）+ `POST /api/bots/:id/visitor-identity`
-> 路由 + 11 条测试。**剩下的是浏览器侧接线**（Copilot 前端在 fd-wanxing 仓，另一条发布线）与
-> 跨入口真机验收，所以下列仍未勾选 —— 声明了但没接通不算完成。
+> 已落：`lib/visitor-identity.js`（mint/校验/HMAC）+ `POST /api/widget/visitor-identity`
+> （公开、按 website_token 路由、**只给自铸的 id 签名**）+ 官方站 Layout.astro 接线 + 15 条测试。
+>
+> **实现中发现的硬约束**：公开端点若接受任意 id 并签名，hash 就毫无意义（谁都能冒充任何访客）。
+> 所以契约是「首次服务端铸造；复访必须回传当初拿到的 hash 才重签」，且错 hash 与不存在同形 403。
+> 这条已写进路由注释与测试。剩跨入口真机验收（需官网出片后跑）。
 
 - [ ] 5.1 富交互侧铸造匿名标识（随机、无 PII、按浏览器持久化），并随会话请求提交
 - [ ] 5.2 Chatwoot 侧建 contact 时把该标识写入 `contacts.identifier`；已有 contact 命中同标识时复用而非新建
