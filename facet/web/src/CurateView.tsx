@@ -210,6 +210,12 @@ export function CurateView() {
         </p>
       )}
 
+      {/* 显示字段缺失（surface-display-field-gaps）。与上面的 en 覆盖是两件事：
+          覆盖率的分子分母是「作者已写的内容翻没翻」，这里问「有没有写」。
+          两个数字放在同一页却不说明分母，是这一页最容易犯的错——所以这一段
+          自带一句分母说明，且标题用不同的词。 */}
+      <DisplayGapsPanel onOpen={(id) => { window.location.hash = `#/studio?fork=${encodeURIComponent(id)}`; }} />
+
       {rows.length === 0 && (
         <p className="text-sm text-muted-foreground" data-testid="facet-curate-empty">
           {t("facetCurate.empty")}
@@ -552,6 +558,108 @@ function BoardSkeleton() {
           <div className="h-7 w-2/3 animate-pulse rounded bg-muted" />
         </div>
       </div>
+    </section>
+  );
+}
+
+/** 显示字段缺失面板（surface-display-field-gaps）。
+ *
+ *  三项设计约束，各挡一个具体毛病：
+ *   1. 分母写在区首 —— 这一页已经有一个「覆盖率」，两个百分比不说明分母会让
+ *      运营以为是同一件事的两个读数；
+ *   2. 默认按缺口数降序 —— 100+ 条里先看到最该补的；
+ *   3. 不代写、不预填 —— 这些字段是作者对自己产品的承诺，代写等于编造。
+ *      行只提供入口，打开的是作者自己的编辑面。 */
+function DisplayGapsPanel({ onOpen }: { onOpen: (id: string) => void }) {
+  const { t } = useTranslation();
+  const [data, setData] = useState<{ fields: string[]; packs: api.PackDisplayGapRow[] } | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [field, setField] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    api
+      .getPackDisplayGaps()
+      .then((r) => alive && setData(r))
+      .catch(() => alive && setFailed(true));
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  if (failed) {
+    // 运营面的局部降级：主功能不受影响，说明一句即可。
+    return (
+      <p className="text-xs text-muted-foreground" data-testid="facet-curate-gaps-degraded">
+        {t("facetCurate.gaps.degraded")}
+      </p>
+    );
+  }
+  if (!data) {
+    return <div className="h-10 w-full animate-pulse rounded bg-muted" data-testid="facet-curate-gaps-loading" />;
+  }
+
+  const list = (field ? data.packs.filter((p) => p.missing.includes(field)) : data.packs)
+    .filter((p) => p.gapCount > 0)
+    .sort((a, b) => b.gapCount - a.gapCount);
+  const fieldWord = (f: string) => t(`facetCurate.gaps.field.${f}`, f);
+
+  return (
+    <section className="space-y-2 rounded-lg border border-border p-4" data-testid="facet-curate-gaps">
+      <div>
+        <h2 className="text-sm font-semibold">{t("facetCurate.gaps.title")}</h2>
+        {/* 分母说明：不讲清「这一段问的不是翻译」就会与上面的覆盖率混读 */}
+        <p className="mt-0.5 text-xs text-muted-foreground">{t("facetCurate.gaps.lead")}</p>
+      </div>
+      <div className="flex flex-wrap gap-1.5">
+        <button
+          type="button"
+          onClick={() => setField(null)}
+          aria-pressed={field === null}
+          className={`rounded-full border px-2.5 py-0.5 text-xs transition-colors ${field === null ? "border-primary text-primary" : "border-border text-muted-foreground hover:text-foreground"}`}
+          data-testid="facet-curate-gaps-field-all"
+        >
+          {t("facetCurate.gaps.allFields", { count: data.packs.filter((p) => p.gapCount > 0).length })}
+        </button>
+        {data.fields.map((f) => {
+          const n = data.packs.filter((p) => p.missing.includes(f)).length;
+          return (
+            <button
+              key={f}
+              type="button"
+              onClick={() => setField(f)}
+              aria-pressed={field === f}
+              className={`rounded-full border px-2.5 py-0.5 text-xs transition-colors ${field === f ? "border-primary text-primary" : "border-border text-muted-foreground hover:text-foreground"}`}
+              data-testid={`facet-curate-gaps-field-${f}`}
+            >
+              {fieldWord(f)} <span className="font-mono">{n}</span>
+            </button>
+          );
+        })}
+      </div>
+      {list.length === 0 ? (
+        <p className="text-xs text-muted-foreground" data-testid="facet-curate-gaps-empty">
+          {t("facetCurate.gaps.empty")}
+        </p>
+      ) : (
+        <ul className="max-h-64 divide-y divide-border overflow-auto" data-testid="facet-curate-gaps-list">
+          {list.slice(0, 50).map((p) => (
+            <li key={p.id} className="flex items-center justify-between gap-3 py-1.5">
+              <button
+                type="button"
+                onClick={() => onOpen(p.id)}
+                className="min-w-0 truncate text-left text-xs text-foreground hover:text-primary hover:underline"
+                data-testid={`facet-curate-gaps-open-${p.id}`}
+              >
+                {p.name}
+              </button>
+              <span className="shrink-0 text-xs text-muted-foreground" data-testid={`facet-curate-gaps-missing-${p.id}`}>
+                {p.missing.map(fieldWord).join(" · ")}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }

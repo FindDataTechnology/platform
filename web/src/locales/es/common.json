@@ -3973,6 +3973,21 @@
     "sourceBlueprint": "Blueprint de origen"
   },
   "facetCurate": {
+    "gaps": {
+      "title": "Campos de presentación ausentes",
+      "lead": "Campos opcionales que el autor aún no ha escrito: aquí se pregunta si están declarados, no si están traducidos. Un paquete sin ellos se publica igual, pero su tarjeta solo puede recurrir a la descripción.",
+      "allFields": "Todos ({{count}})",
+      "empty": "Todos los paquetes los declaran.",
+      "degraded": "No se pudieron leer las ausencias de campos.",
+      "field": {
+        "identity": "Marca de identidad",
+        "promise": "Promesa de una línea",
+        "audience": "Público",
+        "outcomes": "Qué obtienes",
+        "examples": "Preguntas de ejemplo",
+        "domain": "Dominio"
+      }
+    },
     "title": "Operación de contenido",
     "subtitle": "La categoría y la destacada son de nivel de presentación (no afectan visibilidad, versiones ni instalabilidad); el uso proviene del agregado de la plataforma (últimos 7 días).",
     "empty": "El panel está vacío por ahora — los agentes publicados aparecerán aquí.",
