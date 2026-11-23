@@ -112,6 +112,7 @@ const EXPECTED_ROUTES = [
   "POST /api/packs/coverage",
   "GET /api/packs",
   "GET /api/packs/curation/coverage",
+  "GET /api/packs/curation/display-gaps",
   "GET /api/packs/facets",
   "GET /api/packs/official",
   "PUT /api/packs/:id/curation",
