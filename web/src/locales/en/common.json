@@ -3973,6 +3973,21 @@
     "sourceBlueprint": "Source blueprint"
   },
   "facetCurate": {
+    "gaps": {
+      "title": "Missing display fields",
+      "lead": "Optional fields the author has not written yet — this is about declaration, not translation. A pack with none of them still renders, but its card can only fall back to the description.",
+      "allFields": "All ({{count}})",
+      "empty": "Every pack declares all of them.",
+      "degraded": "Could not read the display-field gaps.",
+      "field": {
+        "identity": "Identity mark",
+        "promise": "One-line promise",
+        "audience": "Audience",
+        "outcomes": "What you get",
+        "examples": "Example prompts",
+        "domain": "Domain"
+      }
+    },
     "title": "Content ops",
     "subtitle": "Category & featured are presentation-level (visibility, versions, and installability are untouched); usage reads the platform aggregate (last 7 days).",
     "empty": "No agents on the board yet — published agents appear here.",
@@ -5121,7 +5136,11 @@
     }
   },
   "console": {
-    "title": "Team console",
+    "title": "Team console",    "contract": {
+      "title": "What this team declared",
+      "note": "Set when the pack was installed — not a live reading."
+    },
+
     "block": {
       "team": "Posts",
       "stream": "Latest reports",

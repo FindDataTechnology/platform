@@ -2098,7 +2098,12 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       const templatePackId = fleet.sourceTemplate?.packId ?? null;
       const installed = templatePackId ? dbModule.getInstalledPack(templatePackId) : null;
       const section = installed?.manifest?.console ?? null;
-      if (!section) {
+      // The declared contract (acceptance/monitoring) rides the SAME installed
+      // manifest reading as `console`. Passed even when `section` is null: a
+      // pack can declare acceptance without declaring console blocks, and the
+      // console still owes the owner its declared acceptance standard.
+      const installedManifest = installed?.manifest ?? null;
+      if (!section && !installedManifest) {
         return res.json({
           v: 1,
           fleet: { id: fleet.id, name: fleet.name, state: fleet.state, published: Boolean(fleet.consoleSlug) },
@@ -2117,6 +2122,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         tasks: taskIndexFor(fleet.id),
         model: modelCtx(),
         memberView,
+        installedManifest,
       });
       // Publication state rides the view so the owner page can render its
       // publish/unpublish control without a second round-trip.

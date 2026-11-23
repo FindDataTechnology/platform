@@ -24,6 +24,7 @@ import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/packs/Badge";
 import { MemoryAxes } from "@/components/packs/MemoryAxes";
 import { ConnectorTable } from "@/components/packs/ConnectorTable";
+import { AcceptanceSection, MonitoringSection } from "@/components/packs/ContractSections";
 import { cn } from "@/lib/utils";
 import type { PackManifest, SpecPillars, SpecTeam } from "@/lib/packs-api";
 // 重新导出：PackPillarsEditor 一直从这里取这两个类型（它们原本就定义在本文件里）。
@@ -418,83 +419,6 @@ function ToolkitNarrowingSection({
           );
         })}
       </ul>
-    </section>
-  );
-}
-
-/**
- * 验收断言段（overhaul-pack-detail-presentation D5）。
- *
- * 输入是 `team.acceptance[]`——`deriveAcceptance()` 只投影 kind / target / expect，
- * rubric 正文留在 release 面之后，本段不越界去取。
- */
-function AcceptanceSection({ acceptance, testId, anchor }: {
-  acceptance: NonNullable<SpecTeam["acceptance"]>;
-  testId: string;
-  anchor?: string;
-}) {
-  const { t } = useTranslation();
-  return (
-    <section data-testid={testId} data-section={anchor}>
-      <h4 className="mb-2 font-medium">{t("packs.specSheet.acceptance")}</h4>
-      <ul className="space-y-1">
-        {acceptance.map((a) => (
-          <li key={a.id} className="flex flex-wrap items-baseline gap-2 text-xs" data-testid={`${testId}-${a.id}`}>
-            <span className="text-foreground">{t(`packs.specSheet.assertion.${a.kind}`, { defaultValue: a.kind })}</span>
-            <span className="text-muted-foreground">
-              {t("packs.specSheet.acceptanceTarget", { target: a.target ?? t("packs.specSheet.acceptanceAnyPost") })}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-/**
- * 监控段（overhaul-pack-detail-presentation D5）。
- *
- * 「什么算异常、什么时候升级、通知走哪」——三件都是本仓真实事故换来的
- * （`lib/monitoring-spec.js` 头注）。此前全仓没有渲染点。
- */
-function MonitoringSection({ monitoring, testId, anchor }: {
-  monitoring: NonNullable<PackManifest["monitoring"]>;
-  testId: string;
-  anchor?: string;
-}) {
-  const { t } = useTranslation();
-  const criteria = monitoring.anomaly_criteria ?? [];
-  const threshold = monitoring.escalate?.threshold ?? "";
-  const severity = monitoring.escalate?.severity_default;
-  return (
-    <section data-testid={testId} data-section={anchor}>
-      <h4 className="mb-2 font-medium">{t("packs.specSheet.monitoring")}</h4>
-      {criteria.length > 0 && (
-        <>
-          <p className="text-xs font-medium text-muted-foreground">{t("packs.specSheet.monitoringCriteria")}</p>
-          <ul className="mb-2 mt-0.5 space-y-0.5">
-            {criteria.map((c, i) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: 判据是自由文本，可能完全重复；索引是这一行唯一稳定的身份。
-              <li key={`${i}-${c.slice(0, 12)}`} className="text-xs leading-5 text-foreground">· {c}</li>
-            ))}
-          </ul>
-        </>
-      )}
-      {threshold && (
-        <p className="text-xs text-foreground">
-          <span className="text-muted-foreground">{t("packs.specSheet.monitoringEscalate")}</span> — {threshold}
-        </p>
-      )}
-      <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
-        {severity && (
-          <span data-testid={`${testId}-severity`}>
-            {t("packs.specSheet.monitoringSeverity", { severity: t(`packs.specSheet.monitoringSeverityValue.${severity}`, { defaultValue: severity }) })}
-          </span>
-        )}
-        {monitoring.notify && (
-          <span data-testid={`${testId}-notify`}>{t("packs.specSheet.monitoringNotify", { channel: monitoring.notify })}</span>
-        )}
-      </div>
     </section>
   );
 }

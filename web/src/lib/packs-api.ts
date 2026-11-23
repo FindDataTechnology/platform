@@ -674,6 +674,28 @@ export function getPackCoverageBoard(locale = "en"): Promise<{ packs: PackCovera
   }>;
 }
 
+/** One pack's display-field reconciliation (surface-display-field-gaps). */
+export interface PackDisplayGapRow {
+  id: string;
+  name: string;
+  present: string[];
+  missing: string[];
+  gapCount: number;
+}
+
+/** The optional display fields and each pack's gap against them.
+ *
+ *  Deliberately a SEPARATE call from `getPackCoverageBoard`: that one's
+ *  denominator is the declared org surface (translation coverage), this one's
+ *  is the declaration itself. A pack declaring nothing reads 100% covered
+ *  there and fully gapped here — merging them would hide one of the two. */
+export function getPackDisplayGaps(): Promise<{ fields: string[]; packs: PackDisplayGapRow[] }> {
+  return fetch("/api/packs/curation/display-gaps").then(json) as Promise<{
+    fields: string[];
+    packs: PackDisplayGapRow[];
+  }>;
+}
+
 export function getPackFacets() {
   return fetch(`/api/packs/facets${localeQuery()}`).then(json) as Promise<PackFacets>;
 }

@@ -117,3 +117,63 @@ test.describe("team console", () => {
     await expect(page.getByTestId("fleet-console-page")).toContainText("temporarily unavailable", { timeout: 15000 });
   });
 });
+
+// ── 本队声明的契约（surface-team-contract-on-console）─────────────────────────
+//
+// 三条：声明了就出现；没声明整个区不出现（不是空壳）；两个宿主同形由共用渲染器
+// 保证（scripts/test-contract-sections-shared.mjs 钉住实现只有一份，这里钉住
+// 页面上真的用它渲染）。
+test.describe("console contract region", () => {
+  const CONTRACT = {
+    acceptance: [
+      { id: "a1", kind: "post-materialized", target: "评测岗", expect: null },
+      { id: "a4", kind: "report-landed", target: "评测岗", expect: null },
+    ],
+    monitoring: {
+      anomaly_criteria: ["命中率分母与清单不自洽", "工具面出现 settle_decision"],
+      escalate: { threshold: "gold 面不可达", severity_default: "high" },
+    },
+  };
+
+  test("declared contract renders beside the readings", async ({ page }) => {
+    await stub(
+      page,
+      view(
+        [{ block: "team", state: "ready", data: { fleet: { id: FLEET_ID, name: "Console Fleet", state: "active" }, statusCounts: { on_duty: 1 }, members: [member("m1", { title: "评测岗" })], sampledAt: 1 } }],
+        { contract: CONTRACT },
+      ),
+    );
+    await page.goto(`/fleets/${FLEET_ID}/console`);
+
+    const region = page.getByTestId("console-contract");
+    await expect(region).toBeVisible({ timeout: 15000 });
+    // 区首那句必须说清它不是实时读数
+    await expect(region).toContainText("not a live reading");
+    await expect(page.getByTestId("console-contract-acceptance")).toContainText("post materialized");
+    await expect(page.getByTestId("console-contract-monitoring")).toContainText("gold 面不可达");
+    // 读数区仍在，两者分区而非混排
+    await expect(page.getByTestId("console-block-team")).toContainText("评测岗");
+  });
+
+  test("no declaration ⇒ no region (not an empty shell)", async ({ page }) => {
+    await stub(
+      page,
+      view([{ block: "team", state: "ready", data: { fleet: { id: FLEET_ID, name: "Console Fleet", state: "active" }, statusCounts: { on_duty: 1 }, members: [member("m1")], sampledAt: 1 } }]),
+    );
+    await page.goto(`/fleets/${FLEET_ID}/console`);
+    await expect(page.getByTestId("console-block-team")).toBeVisible({ timeout: 15000 });
+    await expect(page.getByTestId("console-contract")).toHaveCount(0);
+  });
+
+  test("share surface carries no internal notify channel", async ({ page }) => {
+    const shareContract = {
+      ...CONTRACT,
+      monitoring: { ...CONTRACT.monitoring }, // 服务端已裁掉 notify；这里证明页面不会自造
+    };
+    await stub(page, view([], { surface: "share", contract: shareContract }));
+    await page.goto(`/fleets/${FLEET_ID}/console`);
+    await expect(page.getByTestId("console-contract")).toBeVisible({ timeout: 15000 });
+    await expect(page.getByTestId("console-contract")).not.toContainText("proposal-channel");
+    await expect(page.getByTestId("console-contract-monitoring")).toContainText("命中率分母");
+  });
+});

@@ -25,7 +25,7 @@ import { createHash, createHmac, randomBytes } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import express from "express";
-import { PACK_LIMITS, packLimits, validatePackManifest as validateManifest, validateRhythm, budgetMinutesError, modelIdError } from "../lib/pack-manifest.js";
+import { PACK_LIMITS, packLimits, validatePackManifest as validateManifest, validateRhythm, budgetMinutesError, modelIdError, DISPLAY_FIELDS } from "../lib/pack-manifest.js";
 import { collectPublishVerdict, CREATOR_GROUP_REQUIRED } from "./pack-publish-gates.js";
 import * as connectorBindingsModule from "../connector-bindings.js";
 import { mintDeploymentBindings, mintableBindings, pruneDeploymentBindings } from "../deployment-bindings.js";
@@ -749,6 +749,38 @@ export function createPackRegistry({ file }) {
         }
         const cov = localeCoverage(manifest, locale);
         return { id: r.id, name: r.name, total: cov.total, covered: cov.covered, missing: cov.missing };
+      });
+    },
+
+    // Display-field gaps (surface-display-field-gaps): which of the OPTIONAL v2
+    // display fields a pack's latest version does not declare.
+    //
+    // Deliberately NOT the same denominator as coverageBoard above. That one
+    // asks "is the declared org surface translated"; this asks "was the display
+    // surface declared at all". A pack that declares nothing has a tiny org
+    // surface and reads as 100% covered there — while every card on the market
+    // falls back to the description's first sentence, which is the gap a reader
+    // actually feels.
+    //
+    // The judgment is `manifest[f] === undefined`: absence of the key IS the
+    // declaration's absence (the v2 contract has no "declare it empty" form).
+    // A fallback render never counts as coverage.
+    displayFieldGaps() {
+      const rows = db.prepare(
+        `SELECT p.id, v.name, v.manifest
+         FROM packs p JOIN pack_versions v
+           ON v.pack_id = p.id AND v.version = (SELECT MAX(version) FROM pack_versions WHERE pack_id = p.id)`,
+      ).all();
+      return rows.map((r) => {
+        let manifest = {};
+        try {
+          manifest = JSON.parse(r.manifest);
+        } catch {
+          /* unreadable manifest: every field reads as absent, which is true */
+        }
+        const missing = DISPLAY_FIELDS.filter((f) => (manifest && manifest[f]) === undefined);
+        const present = DISPLAY_FIELDS.filter((f) => (manifest && manifest[f]) !== undefined);
+        return { id: r.id, name: r.name, present, missing, gapCount: missing.length };
       });
     },
 
@@ -1663,6 +1695,16 @@ export function registerPackRoutes(app, {
     if (!user) return;
     const locale = resolveLocale({ locale: String(req.query.locale ?? "") });
     res.json({ packs: registry.coverageBoard({ locale }) });
+  });
+
+  // Display-field gap board (surface-display-field-gaps): a SIBLING of the
+  // coverage board, not a widening of it — the two answer different questions
+  // and must not share a denominator (see registry.displayFieldGaps). Same auth
+  // gate as coverage: this exposes names of private/unlisted packs too.
+  app.get("/api/packs/curation/display-gaps", (req, res) => {
+    const user = auth(req, res);
+    if (!user) return;
+    res.json({ fields: DISPLAY_FIELDS, packs: registry.displayFieldGaps() });
   });
 
   // Browse facets (overhaul-market-catalog-presentation P1 2.4): the declared

@@ -126,7 +126,7 @@ Every LLM provider profile the platform generates (the env-driven default route 
 
 ### Requirement: 文档与代码对配置契约的描述必须与实况一致
 
-面向开发者的说明文件（`CLAUDE.md`、`README.md`、`DEPLOY.md` 等）在描述环境变量与默认值时
+面向开发者的说明文件（仓库内的协作说明、README、部署说明等）在描述环境变量与默认值时
 SHALL 与代码里实际读取的名字一致。MUST NOT 描述不存在的变量，MUST NOT 声称存在内建的
 兜底密钥（除非确实存在且被明确标注为开发用）。
 

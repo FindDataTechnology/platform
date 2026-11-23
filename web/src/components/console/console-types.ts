@@ -38,12 +38,32 @@ export interface ConsoleFleetSummary {
   slug?: string | null;
 }
 
+/** The declared contract (surface-team-contract-on-console) — what the source
+ *  pack froze at publish time, NOT a reading. Both halves are optional: a pack
+ *  may declare acceptance without monitoring or vice versa, and a pack
+ *  declaring neither yields no `contract` field at all on the view model. */
+export interface ConsoleContract {
+  acceptance?: { id: string; kind: string; target: string | null; expect: number | null }[];
+  /** The manifest's own monitoring shape (minus the server-stripped `notify`
+   *  on the share surface). Reusing it keeps the two renderers' contracts
+   *  identical — a looser copy here would let the console accept a payload the
+   *  market page rejects. */
+  monitoring?: {
+    anomaly_criteria: string[];
+    escalate: { threshold: string; severity_default: "low" | "normal" | "high" };
+    /** Platform surface only — stripped server-side on `share`. */
+    notify?: string;
+  };
+}
+
 export interface ConsoleViewModel {
   v: number;
   fleet: ConsoleFleetSummary;
   surface: ConsoleSurface;
   headline: ConsoleHeadline | null;
   blocks: ConsoleBlockView[];
+  /** Absent on older servers and on teams whose pack declares neither half. */
+  contract?: ConsoleContract;
   sampledAt: number;
 }
 

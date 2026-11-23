@@ -3973,6 +3973,21 @@
     "sourceBlueprint": "Document source"
   },
   "facetCurate": {
+    "gaps": {
+      "title": "Champs d'affichage manquants",
+      "lead": "Champs facultatifs que l'auteur n'a pas encore rédigés : ici on demande s'ils sont déclarés, pas s'ils sont traduits. Un paquet sans eux se publie quand même, mais sa carte ne peut que se rabattre sur la description.",
+      "allFields": "Tous ({{count}})",
+      "empty": "Tous les paquets les déclarent.",
+      "degraded": "Impossible de lire les champs manquants.",
+      "field": {
+        "identity": "Marque d'identité",
+        "promise": "Promesse en une ligne",
+        "audience": "Public",
+        "outcomes": "Ce que vous obtenez",
+        "examples": "Questions d'exemple",
+        "domain": "Domaine"
+      }
+    },
     "title": "Gestion de contenu",
     "subtitle": "La catégorie et la mise en avant relèvent de la présentation (visibilité, versions et installabilité inchangées) ; l'usage provient de l'agrégat de la plateforme (7 derniers jours).",
     "empty": "Le tableau est vide pour l'instant — les agents publiés apparaîtront ici.",
@@ -5121,7 +5136,11 @@
     }
   },
   "console": {
-    "title": "Console d'équipe",
+    "title": "Console d'équipe",    "contract": {
+      "title": "Ce que cette équipe a déclaré",
+      "note": "Défini à l'installation du paquet — ce n'est pas une lecture en direct."
+    },
+
     "block": {
       "team": "Postes",
       "stream": "Derniers rapports",

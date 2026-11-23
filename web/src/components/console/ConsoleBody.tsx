@@ -28,6 +28,9 @@ import {
   type ConsoleTeamData,
   type ConsoleViewModel,
 } from "@/components/console/console-types";
+// The declared contract renders through the SAME components the market detail
+// page uses — one declaration must not acquire two readings across two pages.
+import { AcceptanceSection, MonitoringSection } from "@/components/packs/ContractSections";
 
 // A renderer receives the block and narrows `data` itself. No generics: a new
 type BlockRenderer = (props: { block: ConsoleBlockView }) => ReactNode;
@@ -261,7 +264,8 @@ export function ConsoleBlock({ block }: { block: ConsoleBlockView }) {
   );
 }
 
-/** The whole console body: headline strip + the declared blocks in order. */
+/** The whole console body: headline strip + the declared blocks in order, then
+ *  the declared contract. */
 export function ConsoleBody({ view }: { view: ConsoleViewModel }) {
   const { i18n } = useTranslation();
   const headline = view.headline?.value;
@@ -282,9 +286,41 @@ export function ConsoleBody({ view }: { view: ConsoleViewModel }) {
           ))}
         </div>
       )}
+      {view.contract ? <ConsoleContractRegion contract={view.contract} /> : null}
       <p className="pt-1 text-[11px] text-muted-foreground">
         {new Date(view.sampledAt).toLocaleString(i18n.language)}
       </p>
+    </div>
+  );
+}
+
+/**
+ * 本队声明的契约（surface-team-contract-on-console）。
+ *
+ * 与上面的读数块**分区**呈现，而不是混在一起：上面回答「现在发生了什么」，
+ * 这里回答「装的时候定了什么规矩」。区首那句必须是「不是实时读数」——一个
+ * 直接叫「监控」的区块会让人以为它在监控。
+ *
+ * 渲染器与市场详情页共用（`ContractSections`），同一份声明在两个页面
+ * 同一套词汇、同一个顺序。
+ */
+function ConsoleContractRegion({ contract }: { contract: NonNullable<ConsoleViewModel["contract"]> }) {
+  const { t } = useTranslation();
+  const hasAcceptance = (contract.acceptance?.length ?? 0) > 0;
+  const hasMonitoring = Boolean(contract.monitoring);
+  if (!hasAcceptance && !hasMonitoring) return null;
+  return (
+    <div className="rounded-md border border-border/70 p-3" data-testid="console-contract">
+      <h3 className="text-sm font-semibold text-foreground">{t("console.contract.title")}</h3>
+      <p className="mt-0.5 text-xs text-muted-foreground">{t("console.contract.note")}</p>
+      <div className="mt-2 space-y-3">
+        {hasAcceptance ? (
+          <AcceptanceSection acceptance={contract.acceptance!} testId="console-contract-acceptance" />
+        ) : null}
+        {hasMonitoring ? (
+          <MonitoringSection monitoring={contract.monitoring!} testId="console-contract-monitoring" />
+        ) : null}
+      </div>
     </div>
   );
 }

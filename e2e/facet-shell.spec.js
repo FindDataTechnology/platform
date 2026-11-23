@@ -1113,3 +1113,42 @@ test("a blank team document reaches a green validation through the canvas", asyn
 
   expect(pageErrors, pageErrors.join(" | ")).toEqual([]);
 });
+
+// ── 显示字段缺失面板（surface-display-field-gaps）────────────────────────────
+//
+// 这一条钉住的是「分母不同」这件事在页面上看得见：覆盖率与缺口是两个问题，
+// 面板自带一句分母说明，且按缺口数降序、可按单字段过滤。
+test("the curation face lists display-field gaps separately from translation coverage", async ({ page }) => {
+  await page.route("**/api/whoami", (route) =>
+    route.fulfill({ json: { email: "ops@e2e.local", groups: ["platform"], creator: true, admin: true } }),
+  );
+  await page.route("**/api/packs/curation/display-gaps", (route) =>
+    route.fulfill({
+      json: {
+        fields: ["identity", "promise", "audience", "outcomes", "examples", "domain"],
+        packs: [
+          { id: "p1", name: "缺承诺的包", present: ["domain"], missing: ["identity", "promise", "audience", "outcomes", "examples"], gapCount: 5 },
+          { id: "p2", name: "只缺示例的包", present: ["identity", "promise", "audience", "outcomes", "domain"], missing: ["examples"], gapCount: 1 },
+          { id: "p3", name: "写全了的包", present: ["identity", "promise", "audience", "outcomes", "examples", "domain"], missing: [], gapCount: 0 },
+        ],
+      },
+    }),
+  );
+  await page.goto(`${base}/#/curate`);
+
+  const panel = page.getByTestId("facet-curate-gaps");
+  await expect(panel).toBeVisible({ timeout: 20000 });
+  // 分母说明必须在
+  await expect(panel).toContainText("declaration, not translation");
+  // 写全的包不列出（gapCount 0），缺得多的排在前面
+  const list = page.getByTestId("facet-curate-gaps-list");
+  await expect(list).toContainText("缺承诺的包");
+  await expect(list).not.toContainText("写全了的包");
+  const first = list.locator("li").first();
+  await expect(first).toContainText("缺承诺的包");
+
+  // 按单字段过滤：只剩缺 promise 的两个
+  await page.getByTestId("facet-curate-gaps-field-promise").click();
+  await expect(list).toContainText("缺承诺的包");
+  await expect(list).not.toContainText("只缺示例的包");
+});
