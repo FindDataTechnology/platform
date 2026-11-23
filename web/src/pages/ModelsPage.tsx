@@ -47,6 +47,10 @@ export function ModelsPage() {
   const authOn = auth.mode !== null && auth.mode !== "none";
   const adminGroups = auth.adminGroups ?? ["admin"];
   const isAdmin = !authOn || Boolean(auth.groups?.some?.((g) => adminGroups.includes(g)));
+  // Personal providers (add-user-supplied-credentials, L1): any signed-in
+  // identity may manage its OWN model services; the server scopes them to that
+  // identity. A platform-default provider still needs admin.
+  const signedIn = Boolean(auth.email) || !authOn;
   const [providers, setProviders] = useState<LlmProvider[]>([]);
   const [form, setForm] = useState<FormState>({ mode: "closed" });
   const [saving, setSaving] = useState(false);
@@ -143,9 +147,9 @@ export function ModelsPage() {
               </p>
             )}
           </div>
-          {/* Non-admins get the read-only roster — provider management is an
-              admin surface (simplify-ia-non-technical). */}
-          {isAdmin && (
+          {/* Personal provider management is per-identity now; the admin
+              surface remains for the platform-default layer. */}
+          {(isAdmin || signedIn) && (
             <Button onClick={openAdd} data-testid="llm-add-provider">
               <Plus className="mr-1 h-4 w-4" />
               {t("modelsPage.addProvider")}

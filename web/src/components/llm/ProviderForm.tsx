@@ -40,6 +40,17 @@ export const LOCAL_PRESETS: { id: string; label: string; baseUrl: string }[] = [
   { id: "lmstudio", label: "LM Studio", baseUrl: "http://127.0.0.1:1234/v1" },
 ];
 
+// Third-party upstreams a user may bring a key for (add-user-supplied-
+// credentials, L1). This list MUST stay a subset of the server's
+// KNOWN_LLM_UPSTREAMS — the server refuses anything else, and a UI that offers
+// a URL the API rejects is the "configured but ineffective" failure this
+// repository keeps re-learning. Typing an arbitrary URL stays possible for
+// LOCAL_PRESETS only (loopback), which the server exempts when allowHttp is on.
+export const KNOWN_UPSTREAM_PRESETS: { id: string; label: string; baseUrl: string }[] = [
+  { id: "deepseek", label: "DeepSeek", baseUrl: "https://api.deepseek.com/v1" },
+  { id: "openai", label: "OpenAI", baseUrl: "https://api.openai.com/v1" },
+];
+
 interface Props {
   open: boolean;
   // When set, the form edits this provider; otherwise it creates one.
@@ -70,6 +81,10 @@ export function ProviderForm({ open, provider, saving, error, onClose, onSubmit 
   }, [open, provider]);
 
   const applyPreset = (id: string) => {
+    // Upstream presets only fill the URL and keep bearer auth: the user's own
+    // key is the point. Local presets additionally switch to auth "none".
+    const upstream = KNOWN_UPSTREAM_PRESETS.find((p) => p.id === id);
+    if (upstream) { setBaseUrl(upstream.baseUrl); setAuth("bearer"); return; }
     const preset = LOCAL_PRESETS.find((p) => p.id === id);
     if (!preset) return;
     setBaseUrl(preset.baseUrl);
@@ -107,6 +122,17 @@ export function ProviderForm({ open, provider, saving, error, onClose, onSubmit 
                   type="button"
                   onClick={() => applyPreset(p.id)}
                   data-testid={`llm-preset-${p.id}`}
+                  className="rounded-full border border-border px-3 py-1 text-xs hover:bg-muted"
+                >
+                  {p.label}
+                </button>
+              ))}
+              {KNOWN_UPSTREAM_PRESETS.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => applyPreset(p.id)}
+                  data-testid={`llm-upstream-${p.id}`}
                   className="rounded-full border border-border px-3 py-1 text-xs hover:bg-muted"
                 >
                   {p.label}

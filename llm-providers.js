@@ -736,6 +736,10 @@ export function clientRecord(p) {
     name: p.name,
     baseUrl: p.baseUrl,
     type: "openai-completions",
+    // `personal` tells the UI whether THIS caller owns the row (add-user-
+    // supplied-credentials L1). A platform-default provider is visible to
+    // everyone but editable only by an admin.
+    personal: Boolean(p.owner),
     auth: p.auth === "none" ? "none" : "bearer",
     hasKey: Boolean(p.apiKey),
     models: roster.map((m) => m.id),
