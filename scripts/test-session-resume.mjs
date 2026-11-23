@@ -150,7 +150,7 @@ const { models } = await profile.writeLlmProfile();
 const presetsPatch = await profile.writePresetsPatch();
 const permissionsPatch = await profile.writePermissionsPatch();
 profile.ensureCredentialsStore();
-const PROVIDER = "volces";
+const PROVIDER = "ciyuan";
 const MODEL = models[0].id;
 const basePatches = [presetsPatch, permissionsPatch];
 const PROFILE_DIR = path.join(process.env.DSH_HOME, "profiles", "platform");
