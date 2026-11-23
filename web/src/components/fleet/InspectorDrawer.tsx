@@ -83,10 +83,12 @@ export interface InspectorMember {
 
 /** 角色四件事（9.1）：章程 / 记忆层 / 胜任力 / 目标。 */
 export interface InspectorRole {
-  /** 所属包（服务端字段名是 genome，界面层改叫 package——「基因组」是内部原语）。 */
-  package: { packId: string; version: number | null } | null;
-  /** 该岗声明了什么（服务端字段名 organs）。 */
-  declared: { objective?: { metricKey?: string; label?: string } | null } | null;
+  // 字段名与 **API 返回的形状一致**（genome / organs）——类型是数据边界的描述，
+  // 不是文案。界面层用终词（「所属包」「目标」）在渲染处翻译，两者不混。
+  // 我第一版把这里的字段改名成 package/declared，结果 API 原样透传、界面读不到
+  // （TS 在 data 边界不做检查）——浏览器验收当场抓到。
+  genome: { packId: string; version: number | null } | null;
+  organs: { objective?: { metricKey?: string; label?: string } | null } | null;
   status: string | null;
   statusBasis: string | null;
 }
@@ -330,16 +332,16 @@ export function MemberInspector({
               </p>
               <p className="text-muted-foreground" data-testid="inspector-role-objective">
                 {t("fleets.inspector.roleObjective")}:{" "}
-                {member.role?.declared?.objective?.label ?? member.role?.declared?.objective?.metricKey ?? t("fleets.inspector.roleUnset")}
+                {member.role?.organs?.objective?.label ?? member.role?.organs?.objective?.metricKey ?? t("fleets.inspector.roleUnset")}
               </p>
               <p className="text-muted-foreground" data-testid="inspector-role-status">
                 {t("fleets.inspector.roleStatus")}: {member.role?.status ?? t("fleets.inspector.roleUnset")}
                 {member.role?.statusBasis ? ` · ${member.role.statusBasis}` : ""}
               </p>
-              {member.role?.package ? (
+              {member.role?.genome ? (
                 <p className="text-muted-foreground">
-                  {t("fleets.inspector.rolePackage")}: {member.role.package.packId}
-                  {member.role.package.version != null ? ` @ v${member.role.package.version}` : ""}
+                  {t("fleets.inspector.rolePackage")}: {member.role.genome.packId}
+                  {member.role.genome.version != null ? ` @ v${member.role.genome.version}` : ""}
                 </p>
               ) : null}
             </div>
