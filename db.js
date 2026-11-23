@@ -1496,6 +1496,53 @@ const MIGRATIONS = [
       if (!cols.has("conversation_id")) db.exec("ALTER TABLE pack_usage_events ADD COLUMN conversation_id TEXT");
     },
   },
+  {
+    version: 130,
+    // Per-owner credentials with three-layer cascade (openspec:
+    // add-user-supplied-credentials, design D2). Three tables rather than one
+    // because tool-level rows grow as servers x tools x users; mixing them into
+    // the user-default table would degrade both the index and the cleanup path.
+    //
+    // `field` is 'url' | 'api_key' | 'header:<NAME>'. Values are ALWAYS stored
+    // encrypted (lib/credential-crypto.js) — the older
+    // user_registry_credentials table keeps plaintext tokens, and that debt is
+    // deliberately not copied here.
+    //
+    // No FK on purpose: a credential row outliving its server entry is
+    // harmless (it simply never resolves), while a cascading delete that
+    // silently drops a user's key because a server was renamed would not be.
+    statements: [
+      `CREATE TABLE IF NOT EXISTS user_credentials (
+        email TEXT NOT NULL,
+        scope TEXT NOT NULL,
+        field TEXT NOT NULL,
+        value_encrypted TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (email, scope, field)
+      )`,
+      `CREATE TABLE IF NOT EXISTS server_credential_overrides (
+        email TEXT NOT NULL,
+        server_name TEXT NOT NULL,
+        field TEXT NOT NULL,
+        value_encrypted TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (email, server_name, field)
+      )`,
+      `CREATE TABLE IF NOT EXISTS tool_credential_overrides (
+        email TEXT NOT NULL,
+        server_name TEXT NOT NULL,
+        tool_name TEXT NOT NULL,
+        field TEXT NOT NULL,
+        value_encrypted TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (email, server_name, tool_name, field)
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_server_cred_overrides_email
+        ON server_credential_overrides (email, server_name)`,
+      `CREATE INDEX IF NOT EXISTS idx_tool_cred_overrides_email
+        ON tool_credential_overrides (email, server_name, tool_name)`,
+    ],
+  },
 ];
 
 function nowIso() {
@@ -2674,6 +2721,116 @@ export function deleteUserMcpBinding(email, name) {
   if (!dbReady) return false;
   return stmt("DELETE FROM user_mcp_bindings WHERE email = ? AND name = ?")
     .run(normalizeIdentityEmail(email), name).changes > 0;
+}
+
+// ── Per-owner credentials (add-user-supplied-credentials, v130) ──────────────
+// Three layers, one shape. Values arrive already encrypted (the caller owns
+// encryption so db.js stays free of key material); these are pure storage.
+// All three delete functions are per-row rather than per-field-set so a caller
+// clearing one field cannot silently wipe the others.
+
+export function getUserCredential(email, scope, field) {
+  if (!dbReady) return null;
+  const key = normalizeIdentityEmail(email);
+  if (!key || !scope || !field) return null;
+  return stmt("SELECT * FROM user_credentials WHERE email = ? AND scope = ? AND field = ?")
+    .get(key, scope, field) || null;
+}
+
+export function setUserCredential(email, scope, field, valueEncrypted) {
+  if (!dbReady) return null;
+  const key = normalizeIdentityEmail(email);
+  if (!key || !scope || !field) return null;
+  if (!valueEncrypted) return deleteUserCredential(email, scope, field) ? null : null;
+  stmt(
+    `INSERT INTO user_credentials (email, scope, field, value_encrypted, updated_at)
+     VALUES (@email, @scope, @field, @value, @updatedAt)
+     ON CONFLICT(email, scope, field) DO UPDATE SET
+       value_encrypted = excluded.value_encrypted,
+       updated_at = excluded.updated_at`
+  ).run({ email: key, scope, field, value: valueEncrypted, updatedAt: nowIso() });
+  return getUserCredential(key, scope, field);
+}
+
+export function deleteUserCredential(email, scope, field) {
+  if (!dbReady) return false;
+  return stmt("DELETE FROM user_credentials WHERE email = ? AND scope = ? AND field = ?")
+    .run(normalizeIdentityEmail(email), scope, field).changes > 0;
+}
+
+export function getUserCredentials(email, scope) {
+  if (!dbReady) return [];
+  const key = normalizeIdentityEmail(email);
+  if (!key) return [];
+  return scope
+    ? stmt("SELECT * FROM user_credentials WHERE email = ? AND scope = ?").all(key, scope)
+    : stmt("SELECT * FROM user_credentials WHERE email = ?").all(key);
+}
+
+export function getServerCredentialOverride(email, serverName, field) {
+  if (!dbReady) return null;
+  const key = normalizeIdentityEmail(email);
+  if (!key || !serverName || !field) return null;
+  return stmt("SELECT * FROM server_credential_overrides WHERE email = ? AND server_name = ? AND field = ?")
+    .get(key, serverName, field) || null;
+}
+
+export function setServerCredentialOverride(email, serverName, field, valueEncrypted) {
+  if (!dbReady) return null;
+  const key = normalizeIdentityEmail(email);
+  if (!key || !serverName || !field) return null;
+  if (!valueEncrypted) {
+    deleteServerCredentialOverride(email, serverName, field);
+    return null;
+  }
+  stmt(
+    `INSERT INTO server_credential_overrides (email, server_name, field, value_encrypted, updated_at)
+     VALUES (@email, @server, @field, @value, @updatedAt)
+     ON CONFLICT(email, server_name, field) DO UPDATE SET
+       value_encrypted = excluded.value_encrypted,
+       updated_at = excluded.updated_at`
+  ).run({ email: key, server: serverName, field, value: valueEncrypted, updatedAt: nowIso() });
+  return getServerCredentialOverride(key, serverName, field);
+}
+
+export function deleteServerCredentialOverride(email, serverName, field) {
+  if (!dbReady) return false;
+  return stmt("DELETE FROM server_credential_overrides WHERE email = ? AND server_name = ? AND field = ?")
+    .run(normalizeIdentityEmail(email), serverName, field).changes > 0;
+}
+
+export function getToolCredentialOverride(email, serverName, toolName, field) {
+  if (!dbReady) return null;
+  const key = normalizeIdentityEmail(email);
+  if (!key || !serverName || !toolName || !field) return null;
+  return stmt(
+    "SELECT * FROM tool_credential_overrides WHERE email = ? AND server_name = ? AND tool_name = ? AND field = ?"
+  ).get(key, serverName, toolName, field) || null;
+}
+
+export function setToolCredentialOverride(email, serverName, toolName, field, valueEncrypted) {
+  if (!dbReady) return null;
+  const key = normalizeIdentityEmail(email);
+  if (!key || !serverName || !toolName || !field) return null;
+  if (!valueEncrypted) {
+    deleteToolCredentialOverride(email, serverName, toolName, field);
+    return null;
+  }
+  stmt(
+    `INSERT INTO tool_credential_overrides (email, server_name, tool_name, field, value_encrypted, updated_at)
+     VALUES (@email, @server, @tool, @field, @value, @updatedAt)
+     ON CONFLICT(email, server_name, tool_name, field) DO UPDATE SET
+       value_encrypted = excluded.value_encrypted,
+       updated_at = excluded.updated_at`
+  ).run({ email: key, server: serverName, tool: toolName, field, value: valueEncrypted, updatedAt: nowIso() });
+  return getToolCredentialOverride(key, serverName, toolName, field);
+}
+
+export function deleteToolCredentialOverride(email, serverName, toolName, field) {
+  if (!dbReady) return false;
+  return stmt(
+    "DELETE FROM tool_credential_overrides WHERE email = ? AND server_name = ? AND tool_name = ? AND field = ?"
+  ).run(normalizeIdentityEmail(email), serverName, toolName, field).changes > 0;
 }
 
 // ── Registry credentials (market proxy token, one row per user) ──────────────
