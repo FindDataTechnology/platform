@@ -1948,9 +1948,14 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       const resolveMember = rosterResolver();
       const tasks = taskIndexFor(owned.fleet.id);
       const model = modelCtx();
-      const members = db.listMembers(owned.fleet.id).map((m) =>
-        memberView(db, owned.fleet, m, tasks, { resolver: resolveMember, model }),
-      );
+      // 角色行挂到每个岗位视图上（9.1）。**这个路由才是驾驶舱读的那个**
+      // （前端 `loadDetail` 打的是 /cockpit，不是 /:id）——我第一次只挂在了
+      // /:id 上，于是 API 有数据、界面永远显示「未声明」，浏览器验收才抓到。
+      const roleByMember = new Map(db.listRoleStates(owned.fleet.id).map((r) => [r.memberId, r]));
+      const members = db.listMembers(owned.fleet.id).map((m) => ({
+        ...memberView(db, owned.fleet, m, tasks, { resolver: resolveMember, model }),
+        role: roleByMember.get(m.id) ?? null,
+      }));
       const statusCounts = {};
       for (const v of members) statusCounts[v.status] = (statusCounts[v.status] ?? 0) + 1;
       // Failure dimension: derived from the STATUS now (fix-fleet-failure-
