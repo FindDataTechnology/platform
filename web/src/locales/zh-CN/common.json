@@ -2644,7 +2644,8 @@
       "bindingsTitle": "外部系统",
       "bindingsHint": "安装前先看清这个包要用到你自己的哪些系统、碰什么。",
       "memoryFromPlatform": "平台默认",
-      "memoryFromRole": "本岗位设定",
+      "memoryFromRole": "本岗位设定",      "memoryUnset": "未设置",
+
       "memoryCharterAgent": "{{role}}",
       "rosterEdgesList": "交接：{{list}}",
       "rosterEdgesEmpty": "岗位之间没有交接（各自按节奏触发）",

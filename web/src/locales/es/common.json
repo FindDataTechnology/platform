@@ -2644,7 +2644,8 @@
       "bindingsTitle": "Sistemas externos",
       "bindingsHint": "Lo que este paquete necesita de tus propios sistemas, antes de instalarlo.",
       "memoryFromPlatform": "valor por defecto de la plataforma",
-      "memoryFromRole": "definido por este puesto",
+      "memoryFromRole": "definido por este puesto",      "memoryUnset": "sin definir",
+
       "memoryCharterAgent": "{{role}}",
       "rosterEdgesList": "traspasos: {{list}}",
       "rosterEdgesEmpty": "sin traspasos entre puestos (cada uno se activa por su ritmo)",

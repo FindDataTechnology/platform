@@ -157,3 +157,25 @@ test("外观文案在五语齐全（新增键不得只在 en）", () => {
     }
   }
 });
+
+// ── 来源判据必须是 inherited_from，不是「declared 为空」（2026-11-24 线上实见）──
+//
+// `write.authority` 平台**没有默认值**：real payload 是
+//   {declared: null, inherited_from: null, effective: null}
+// 按「declared 为空 ⇒ 平台默认」判，会把它标成「平台默认」——页面会说谎。
+test("来源判据用 inherited_from：空默认与平台默认必须分开", () => {
+  const src = read("MemoryAxes.tsx");
+  assert.match(src, /inherited_from === "platform"/, "平台默认必须按 inherited_from 判");
+  assert.doesNotMatch(
+    src,
+    /fromPlatform\s*=\s*row\.declared === null/,
+    "不得按 declared 为空判平台默认——write.authority 没有平台默认，会被误标",
+  );
+  assert.match(src, /memoryUnset/, "无值项必须有「未设置」态，不能留空");
+
+  // 真实 payload 的形状：三态各不相同
+  const WRITE_AUTHORITY = { declared: null, inherited_from: null, effective: null };
+  const READ_SCOPE = { declared: null, inherited_from: "platform", effective: "own+shared" };
+  assert.equal(WRITE_AUTHORITY.inherited_from === "platform", false, "write.authority 不是平台默认");
+  assert.equal(READ_SCOPE.inherited_from === "platform", true, "read.scope 是平台默认");
+});

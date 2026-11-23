@@ -2644,7 +2644,8 @@
       "bindingsTitle": "External systems",
       "bindingsHint": "What this pack needs from your own systems, before you decide to install.",
       "memoryFromPlatform": "platform default",
-      "memoryFromRole": "set by this role",
+      "memoryFromRole": "set by this role",      "memoryUnset": "not set",
+
       "memoryCharterAgent": "{{role}}",
       "rosterEdgesList": "handoffs: {{list}}",
       "rosterEdgesEmpty": "no handoff between posts (each is triggered on its own)",

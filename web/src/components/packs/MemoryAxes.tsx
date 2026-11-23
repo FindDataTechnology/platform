@@ -65,10 +65,16 @@ export function MemoryAxes({
             <h5 className="text-xs font-medium text-foreground">{t(`packs.specSheet.memoryAxis.${axis}`)}</h5>
             <dl className="mt-1.5 space-y-1">
               {entries.map(([sub, row]) => {
-                const differs = row.declared !== null && row.declared !== undefined
-                  && String(row.declared) !== String(row.effective);
-                const fromPlatform = row.declared === null || row.declared === undefined;
-                const unexecuted = row.declared !== null && row.declared !== undefined && row.executed === false;
+                const declared = row.declared !== null && row.declared !== undefined;
+                const differs = declared && String(row.declared) !== String(row.effective);
+                // 来源判据用 `inherited_from`，不是「declared 为空」——两者不等价：
+                // `write.authority` 平台**没有默认值**（inherited_from=null, effective=null），
+                // 按 declared 判会把它误标成「平台默认」（2026-11-24 线上实见）。
+                const fromPlatform = row.inherited_from === "platform";
+                const fromRole = row.inherited_from === "agent";
+                const unexecuted = declared && row.executed === false;
+                // 既非作者声明、也非任何来源：这一项根本没有值，如实标「未设置」。
+                const unset = !declared && !fromPlatform && !fromRole && (row.effective === null || row.effective === undefined);
                 return (
                   <div key={sub} className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-xs">
                     <dt className="text-muted-foreground">{t(`packs.specSheet.memorySubkey.${sub}`)}</dt>
@@ -85,9 +91,14 @@ export function MemoryAxes({
                         {t("packs.specSheet.memoryFromPlatform")}
                       </dd>
                     )}
-                    {!fromPlatform && row.inherited_from === "agent" && (
+                    {fromRole && (
                       <dd className="text-muted-foreground" data-testid={`${testId}-role-${sub}`}>
                         {t("packs.specSheet.memoryFromRole")}
+                      </dd>
+                    )}
+                    {unset && (
+                      <dd className="text-muted-foreground" data-testid={`${testId}-unset-${sub}`}>
+                        {t("packs.specSheet.memoryUnset")}
                       </dd>
                     )}
                     {unexecuted && (

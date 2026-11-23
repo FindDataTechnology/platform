@@ -2644,7 +2644,8 @@
       "bindingsTitle": "外部システム",
       "bindingsHint": "インストール前に、このパッケージがあなたのシステムの何を必要とするか。",
       "memoryFromPlatform": "プラットフォーム既定値",
-      "memoryFromRole": "このポジションが設定",
+      "memoryFromRole": "このポジションが設定",      "memoryUnset": "未設定",
+
       "memoryCharterAgent": "{{role}}",
       "rosterEdgesList": "受け渡し：{{list}}",
       "rosterEdgesEmpty": "ポジション間の受け渡しなし（各自のリズムで起動）",
