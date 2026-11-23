@@ -2640,7 +2640,113 @@
       "rosterEdges": "编排边 {{n}} 条",
       "memoryDeclaredWas": "（声明值 {{v}}）",
       "dashboardBlocks": "{{n}} 块",
-      "compactExternalSystems": "外部系统 {{n}}"
+      "compactExternalSystems": "外部系统 {{n}}",
+      "bindingsTitle": "外部系统",
+      "bindingsHint": "安装前先看清这个包要用到你自己的哪些系统、碰什么。",
+      "memoryFromPlatform": "平台默认",
+      "memoryFromRole": "本岗位设定",
+      "memoryCharterAgent": "{{role}}",
+      "rosterEdgesList": "交接：{{list}}",
+      "rosterEdgesEmpty": "岗位之间没有交接（各自按节奏触发）",
+      "acceptance": "验收",
+      "acceptanceUndeclared": "本包未声明验收断言。",
+      "acceptanceTarget": "目标：{{target}}",
+      "acceptanceAnyPost": "任一岗位",
+      "monitoring": "监控",
+      "monitoringUndeclared": "本包未声明监控。",
+      "monitoringCriteria": "什么算异常",
+      "monitoringEscalate": "什么时候升级",
+      "monitoringSeverity": "默认严重度：{{severity}}",
+      "monitoringNotify": "通知走 {{channel}}",
+      "output": "产出什么",
+      "outputUndeclared": "本包未声明产物卡。",
+      "outputDiscipline": "投稿方式：{{discipline}}",
+      "bindingSystem": "系统",
+      "bindingSurface": "碰什么",
+      "bindingDirection": "方向",
+      "bindingCredential": "凭据",
+      "bindingRequired": "必填",
+      "bindingOptional": "可选",
+      "bindingNote": "说明",
+      "expandPersona": "看完整岗位说明",
+      "collapsePersona": "收起",
+      "toolkitNarrowing": "岗位工具面",
+      "memoryValue": {
+        "empty": "—",
+        "process": {
+          "cold_after_days": "不冷却"
+        }
+      },
+      "memoryAxis": {
+        "store": "存在哪",
+        "read": "读什么",
+        "write": "谁能写",
+        "process": "怎么老化"
+      },
+      "memorySubkey": {
+        "store": {
+          "home": "分区"
+        },
+        "read": {
+          "scope": "范围",
+          "budget": "上限"
+        },
+        "write": {
+          "authority": "权限"
+        },
+        "process": {
+          "distill": "蒸馏",
+          "promote_after": "第几次提升",
+          "cold_after_days": "多少天后冷却"
+        }
+      },
+      "memoryValueLabel": {
+        "store": {
+          "home": {
+            "member": "本成员独立分区",
+            "fleet": "全队共享分区",
+            "person": "主人个人根"
+          }
+        },
+        "read": {
+          "scope": {
+            "own+shared": "自己的 + 共享的",
+            "shared": "只看共享",
+            "off": "关闭"
+          }
+        },
+        "write": {
+          "authority": {
+            "private": "只有自己",
+            "shared": "写给全队"
+          }
+        },
+        "process": {
+          "distill": {
+            "on": "开",
+            "off": "关",
+            "inherit": "沿用上一级"
+          }
+        }
+      },
+      "assertion": {
+        "post-materialized": "岗位已落地",
+        "first-round-fired": "第一轮已跑",
+        "report-landed": "报数已落",
+        "escalate-bounded": "升级次数有界",
+        "llm-judged": "由模型判定"
+      },
+      "monitoringSeverityValue": {
+        "low": "低",
+        "normal": "一般",
+        "high": "高"
+      },
+      "outputArtifact": {
+        "doc": "文档",
+        "dashboard": "看板",
+        "form": "表单",
+        "record-view": "记录视图"
+      }
     },
     "checklist": {
       "title": "发布体检",
@@ -5325,7 +5431,7 @@
   },
   "catalog": {
     "title": "素材目录",
-    "lead": "六个物种，一页看全。选一个页签只看那一类，不会一次加载全部。",
+    "lead": "{{n}} 个物种，一页看全。选一个页签只看那一类，不会一次加载全部。",
     "tabs": {
       "all": "全部"
     },
@@ -5388,7 +5494,11 @@
       "cluster": "团队成员",
       "facade": "分身归属",
       "deploy": "部署到本机",
-      "boundary": "边界与声明"
+      "boundary": "边界与声明",
+      "toolkit": "岗位工具面",
+      "acceptance": "验收",
+      "monitoring": "监控",
+      "output": "产出什么"
     },
     "versions": {
       "error": "版本列表读取失败：{{message}}",

@@ -168,7 +168,10 @@ export function CatalogView({
       <header>
         <h1 className="text-2xl font-semibold tracking-tight">{t("catalog.title")}</h1>
         <p className="mt-2 max-w-3xl text-sm leading-relaxed text-muted-foreground">
-          {t("catalog.lead")}
+          {/* 物种数按实际铺出的页签插值（overhaul-pack-detail-presentation D9）：
+              文案写死「六个」而页签只铺五条（`plugin` 在枚举里但没有端点），
+              是同一页上两个互相打脸的数字。 */}
+          {t("catalog.lead", { n: SPECIES_SPECS.length })}
         </p>
       </header>
 
@@ -405,7 +408,12 @@ function AllSpecies({
             <span className="text-sm font-medium">{t(`catalog.species.${s.species}`, s.species)}</span>
             <span className="text-lg font-semibold tabular-nums">{counts?.[s.species] ?? "—"}</span>
           </div>
-          <p className="mt-2 text-xs text-muted-foreground">{t("catalog.allHint")}</p>
+          {/* 卡片承载该物种的一句话说明（overhaul-pack-detail-presentation D9）：
+              原来这里是一句「Open this species」——一个按钮说「点我」，
+              对「背后是什么」零信息，而这一句本来就有（speciesDesc）。 */}
+          <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
+            {t(`catalog.speciesDesc.${s.species}`, "")}
+          </p>
         </button>
       ))}
     </div>

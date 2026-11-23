@@ -253,9 +253,13 @@ export function PackDetailPage({
         </button>
 
         <header data-section="overview" className="space-y-2">
+          {/* 结构徽章与来源徽章由下面的 AgentSpecSheet 统一渲染
+              （overhaul-pack-detail-presentation D7）：规格书是共享契约，徽章属于
+              它；宿主页头只保留**规格书不表达**的市场动作——私有可见性、定价、
+              厂商署名。此前两处各渲一遍，`pack-official-badge` 在一页命中两个元素，
+              针对该锚点的契约测试因此对后半页失明。 */}
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-2xl font-semibold tracking-tight">{pack.name}</h1>
-            {pack.badge && <Badge>{t(`packs.badge.${pack.badge}`)}</Badge>}
             {pack.visibility === "private" && (
               <span data-testid="pack-private-badge" className="rounded-sm border border-status-waiting/50 bg-status-waiting/10 px-1.5 py-0.5 text-xs text-status-waiting">
                 {t("packs.detail.private")}
@@ -266,7 +270,6 @@ export function PackDetailPage({
                 {t("packs.market.officialAdoptedBadge")}
               </span>
             )}
-            {pack.official && pack.adopted !== true && <Badge data-testid="pack-official-badge">{t("packPage.official")}</Badge>}
             {pack.vendor && <span className="text-primary" data-testid="pack-vendor-badge">{pack.vendor.name}</span>}
             {pack.pricing && (
               <span className="font-medium" data-testid="pack-pricing-badge">
@@ -345,6 +348,8 @@ export function PackDetailPage({
                 null,
             }))}
             bindings={m.connector_bindings ?? []}
+            board={m.board ?? null}
+            monitoring={m.monitoring ?? null}
             pillars={(pack as { pillars?: SpecPillars | null }).pillars ?? null}
             team={(pack as { team?: SpecTeam | null }).team ?? null}
             skillHref={(name) => `/api/packs/${pack.id}/versions/${pack.version}/skills/${encodeURIComponent(name)}.md`}
@@ -380,7 +385,6 @@ export function PackDetailPage({
             <ClusterMembers pack={pack} />
           </section>
         )}
-
         {installSurface && (
           <section data-section="deploy" className="mt-8">
             <PackDeployPanel pack={pack} />

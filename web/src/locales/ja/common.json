@@ -2640,7 +2640,113 @@
       "rosterEdges": "編成エッジ {{n}} 本",
       "memoryDeclaredWas": "（宣言値 {{v}}）",
       "dashboardBlocks": "{{n}} ブロック",
-      "compactExternalSystems": "外部システム {{n}}"
+      "compactExternalSystems": "外部システム {{n}}",
+      "bindingsTitle": "外部システム",
+      "bindingsHint": "インストール前に、このパッケージがあなたのシステムの何を必要とするか。",
+      "memoryFromPlatform": "プラットフォーム既定値",
+      "memoryFromRole": "このポジションが設定",
+      "memoryCharterAgent": "{{role}}",
+      "rosterEdgesList": "受け渡し：{{list}}",
+      "rosterEdgesEmpty": "ポジション間の受け渡しなし（各自のリズムで起動）",
+      "acceptance": "受け入れ条件",
+      "acceptanceUndeclared": "このパッケージは受け入れ条件を宣言していません。",
+      "acceptanceTarget": "対象：{{target}}",
+      "acceptanceAnyPost": "すべてのポジション",
+      "monitoring": "監視",
+      "monitoringUndeclared": "このパッケージは監視を宣言していません。",
+      "monitoringCriteria": "何を異常とみなすか",
+      "monitoringEscalate": "いつエスカレーションするか",
+      "monitoringSeverity": "既定の重大度：{{severity}}",
+      "monitoringNotify": "{{channel}} で通知",
+      "output": "チームが産出するもの",
+      "outputUndeclared": "このパッケージは成果物カードを宣言していません。",
+      "outputDiscipline": "投稿の作法：{{discipline}}",
+      "bindingSystem": "システム",
+      "bindingSurface": "何に触るか",
+      "bindingDirection": "方向",
+      "bindingCredential": "認証情報",
+      "bindingRequired": "必須",
+      "bindingOptional": "任意",
+      "bindingNote": "説明",
+      "expandPersona": "ポジション説明の全文を読む",
+      "collapsePersona": "折りたたむ",
+      "toolkitNarrowing": "ポジション別ツール面",
+      "memoryValue": {
+        "empty": "—",
+        "process": {
+          "cold_after_days": "冷却しない"
+        }
+      },
+      "memoryAxis": {
+        "store": "どこに保存するか",
+        "read": "何を読むか",
+        "write": "誰が書けるか",
+        "process": "どう古くなるか"
+      },
+      "memorySubkey": {
+        "store": {
+          "home": "パーティション"
+        },
+        "read": {
+          "scope": "範囲",
+          "budget": "上限"
+        },
+        "write": {
+          "authority": "権限"
+        },
+        "process": {
+          "distill": "蒸留",
+          "promote_after": "何回で昇格",
+          "cold_after_days": "何日で冷却"
+        }
+      },
+      "memoryValueLabel": {
+        "store": {
+          "home": {
+            "member": "メンバー固有のパーティション",
+            "fleet": "チーム共有パーティション",
+            "person": "所有者の個人ルート"
+          }
+        },
+        "read": {
+          "scope": {
+            "own+shared": "自分の + 共有",
+            "shared": "共有のみ",
+            "off": "オフ"
+          }
+        },
+        "write": {
+          "authority": {
+            "private": "自分のみ",
+            "shared": "チーム全体へ"
+          }
+        },
+        "process": {
+          "distill": {
+            "on": "オン",
+            "off": "オフ",
+            "inherit": "上位から継承"
+          }
+        }
+      },
+      "assertion": {
+        "post-materialized": "ポジション作成済み",
+        "first-round-fired": "初回ラウンド実行済み",
+        "report-landed": "報告が記録済み",
+        "escalate-bounded": "エスカレーション回数が上限内",
+        "llm-judged": "モデルによる判定"
+      },
+      "monitoringSeverityValue": {
+        "low": "低",
+        "normal": "中",
+        "high": "高"
+      },
+      "outputArtifact": {
+        "doc": "文書",
+        "dashboard": "ダッシュボード",
+        "form": "フォーム",
+        "record-view": "レコードビュー"
+      }
     },
     "checklist": {
       "title": "公開前チェック",
@@ -5325,7 +5431,7 @@
   },
   "catalog": {
     "title": "素材カタログ",
-    "lead": "6 種を 1 ページに。タブを選ぶとその種類だけを表示し、全件を一度に読み込むことはありません。",
+    "lead": "{{n}} 種を 1 ページに。タブを選ぶとその種類だけを表示し、全体を一度に読み込みません。",
     "tabs": {
       "all": "すべて"
     },
@@ -5384,11 +5490,15 @@
       "mcp": "ツール",
       "memory": "メモリ",
       "versions": "バージョン履歴",
-      "board": "ボード",
+      "board": "ダッシュボード",
       "cluster": "チームメンバー",
       "facade": "ファサード",
       "deploy": "ここに配備",
-      "boundary": "範囲と表明"
+      "boundary": "範囲と表明",
+      "toolkit": "ポジション別ツール面",
+      "acceptance": "受け入れ条件",
+      "monitoring": "監視",
+      "output": "チームが産出するもの"
     },
     "versions": {
       "error": "バージョンの読み込みに失敗：{{message}}",

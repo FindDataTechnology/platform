@@ -2640,7 +2640,113 @@
       "rosterEdges": "{{n}} aristas de orquestación",
       "memoryDeclaredWas": "(declarado {{v}})",
       "dashboardBlocks": "{{n}} bloques",
-      "compactExternalSystems": "{{n}} sistema(s) externo(s)"
+      "compactExternalSystems": "{{n}} sistema(s) externo(s)",
+      "bindingsTitle": "Sistemas externos",
+      "bindingsHint": "Lo que este paquete necesita de tus propios sistemas, antes de instalarlo.",
+      "memoryFromPlatform": "valor por defecto de la plataforma",
+      "memoryFromRole": "definido por este puesto",
+      "memoryCharterAgent": "{{role}}",
+      "rosterEdgesList": "traspasos: {{list}}",
+      "rosterEdgesEmpty": "sin traspasos entre puestos (cada uno se activa por su ritmo)",
+      "acceptance": "Aceptación",
+      "acceptanceUndeclared": "Este paquete no declara criterios de aceptación.",
+      "acceptanceTarget": "objetivo: {{target}}",
+      "acceptanceAnyPost": "cualquier puesto",
+      "monitoring": "Monitoreo",
+      "monitoringUndeclared": "Este paquete no declara monitoreo.",
+      "monitoringCriteria": "Qué cuenta como anomalía",
+      "monitoringEscalate": "Escalar cuando",
+      "monitoringSeverity": "Gravedad por defecto: {{severity}}",
+      "monitoringNotify": "Avisar por {{channel}}",
+      "output": "Qué produce el equipo",
+      "outputUndeclared": "Este paquete no declara tarjetas de producto.",
+      "outputDiscipline": "Cómo enviarlo: {{discipline}}",
+      "bindingSystem": "Sistema",
+      "bindingSurface": "Qué toca",
+      "bindingDirection": "Dirección",
+      "bindingCredential": "Credencial",
+      "bindingRequired": "Obligatorio",
+      "bindingOptional": "Opcional",
+      "bindingNote": "Nota",
+      "expandPersona": "Leer la descripción completa del puesto",
+      "collapsePersona": "Contraer",
+      "toolkitNarrowing": "Superficie por puesto",
+      "memoryValue": {
+        "empty": "—",
+        "process": {
+          "cold_after_days": "nunca"
+        }
+      },
+      "memoryAxis": {
+        "store": "Dónde se guarda",
+        "read": "Qué lee",
+        "write": "Quién puede escribir",
+        "process": "Cómo envejece"
+      },
+      "memorySubkey": {
+        "store": {
+          "home": "partición"
+        },
+        "read": {
+          "scope": "alcance",
+          "budget": "límite"
+        },
+        "write": {
+          "authority": "autoridad"
+        },
+        "process": {
+          "distill": "destilar",
+          "promote_after": "promover tras",
+          "cold_after_days": "enfriar tras (días)"
+        }
+      },
+      "memoryValueLabel": {
+        "store": {
+          "home": {
+            "member": "partición propia del miembro",
+            "fleet": "partición compartida del equipo",
+            "person": "raíz personal del dueño"
+          }
+        },
+        "read": {
+          "scope": {
+            "own+shared": "propias + compartidas",
+            "shared": "solo compartidas",
+            "off": "desactivado"
+          }
+        },
+        "write": {
+          "authority": {
+            "private": "solo el propio",
+            "shared": "para todo el equipo"
+          }
+        },
+        "process": {
+          "distill": {
+            "on": "activado",
+            "off": "desactivado",
+            "inherit": "heredar del nivel superior"
+          }
+        }
+      },
+      "assertion": {
+        "post-materialized": "puesto creado",
+        "first-round-fired": "primera ronda ejecutada",
+        "report-landed": "informe registrado",
+        "escalate-bounded": "escaladas acotadas",
+        "llm-judged": "evaluado por un modelo"
+      },
+      "monitoringSeverityValue": {
+        "low": "baja",
+        "normal": "normal",
+        "high": "alta"
+      },
+      "outputArtifact": {
+        "doc": "documento",
+        "dashboard": "panel",
+        "form": "formulario",
+        "record-view": "vista de registros"
+      }
     },
     "checklist": {
       "title": "Revisión de publicación",
@@ -5325,7 +5431,7 @@
   },
   "catalog": {
     "title": "Catálogo de materiales",
-    "lead": "Seis especies en una página. Elige una pestaña para ver solo esa clase: nada carga el inventario completo de golpe.",
+    "lead": "{{n}} especies en una página. Elige una pestaña para ver solo esa clase — nada carga el inventario completo de una vez.",
     "tabs": {
       "all": "Todo"
     },
@@ -5388,7 +5494,11 @@
       "cluster": "Miembros del equipo",
       "facade": "Fachada",
       "deploy": "Desplegar aquí",
-      "boundary": "Alcance y avisos"
+      "boundary": "Alcance y avisos",
+      "toolkit": "Superficie por puesto",
+      "acceptance": "Aceptación",
+      "monitoring": "Monitoreo",
+      "output": "Qué produce el equipo"
     },
     "versions": {
       "error": "Error al cargar versiones: {{message}}",
