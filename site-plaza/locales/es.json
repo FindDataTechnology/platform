@@ -125,9 +125,7 @@
       "agents": "Agentes",
       "skills": "Habilidades",
       "mcp": "Servidores MCP"
-    },
-    "foldIndicators": "Mostrar {n} indicadores",
-    "foldHide": "Ocultar indicadores"
+    }
   },
   "audience": {
     "title": "Para quién",

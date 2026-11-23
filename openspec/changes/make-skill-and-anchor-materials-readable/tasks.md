@@ -16,7 +16,7 @@
 
 - [x] 3.1 Carry `anchorKind` and `anchorSource` through `buildCatalog`'s destructure whitelist in `scripts/plaza-export.mjs`, as a conditional attach for `category === "official-data"` (same shape as the facade `runnable`/`deployment` block).
 - [x] 3.2 Assert in `scripts/test-plaza-export.mjs` that a source-kind anchor's exported entry carries non-null `anchorKind`/`anchorSource` and an indicator-kind does too, so a consumer can separate them.
-- [x] 3.3 Implement the fold in `site-plaza/script.js`: in the official-data tab, list `source`-kind entries by default and fold `indicator`-kind behind an affordance naming their count; the data face (full join) is unchanged.
+- [x] 3.3 The human fold: **already shipped** by `facet-catalog-species-curation` in the live `facet/web/src/CatalogView.tsx` + `catalog-model.ts` (`splitAnchors`/`defaultView`, testid `catalog-anchor-fold`), reading the data-anchor API's `kind` — it predated this change and works. A redundant fold was added to the retired `site-plaza/script.js` (not served; the site-root `index.html` is deleted and the SPA owns `/`) and a duplicate to the orphaned `MaterialGallery.tsx`; both were **reverted**. Net: this change contributes only the machine-face `anchorKind` (task 3.1); the human fold was not a gap.
 
 ## 4. Provenance names a source face, not a loopback
 

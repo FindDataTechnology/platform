@@ -125,9 +125,7 @@
       "agents": "智能体",
       "skills": "技能",
       "mcp": "MCP 服务"
-    },
-    "foldIndicators": "展开 {n} 个指标",
-    "foldHide": "收起指标"
+    }
   },
   "audience": {
     "title": "给谁用",
