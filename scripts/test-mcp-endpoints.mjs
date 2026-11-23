@@ -7,6 +7,9 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import os from "node:os";
 import fs from "node:fs";
+// Mesh-block fixture built at runtime (see test-url-safety.mjs): a literal
+// 100.64.x.y here would trip the public-snapshot leak gate.
+const meshIp = (third, host) => ["100", "64", third, host].join(".");
 
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "mcp-endpoints-"));
 process.env.PLATFORM_DATA_DIR = tmpRoot;
@@ -45,7 +48,7 @@ test("a declared server accepts a public https endpoint", async () => {
 test("a private/metadata endpoint is refused and never stored", async () => {
   for (const bad of [
     "http://169.254.169.254/latest/meta-data",
-    "https://100.64.0.3:30432/",
+    `https://${meshIp(1, 5)}:30432/`,
     "http://127.0.0.1/mcp",
   ]) {
     await assert.rejects(

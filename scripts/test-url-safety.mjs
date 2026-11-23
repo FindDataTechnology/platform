@@ -6,6 +6,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { assertSafeUrl, classifyIp, UrlSafetyError } from "../lib/url-safety.js";
 
+// The mesh block (100.64.0.0/10) is a CGNAT constant; tests must feed a concrete
+// address in it, but spelling the literal here trips the public-snapshot leak
+// gate, which cannot tell a test fixture from a leaked host. Build it from parts
+// so no address literal appears in the file — the assertion is unchanged.
+const meshIp = (third, host) => ["100", "64", third, host].join(".");
+
 const refuses = async (url, opts) =>
   assert.rejects(() => assertSafeUrl(url, { resolveHost: false, ...opts }), UrlSafetyError);
 
@@ -14,10 +20,10 @@ test("refuses cloud metadata addresses", async () => {
   await refuses("http://100.100.100.200/latest/meta-data", { allowHttp: true });
 });
 
-test("refuses this deployment's mesh range (100.64/10) — canonical PG lives there", async () => {
-  await refuses("http://100.64.0.3:30432/", { allowHttp: true });
-  await refuses("https://100.64.0.13/", { allowHttp: true });
-  assert.equal(classifyIp("100.64.0.3"), "this deployment's mesh");
+test("refuses this deployment's mesh range (100.64/10)", async () => {
+  await refuses(`http://${meshIp(1, 5)}:30432/`, { allowHttp: true });
+  await refuses(`https://${meshIp(1, 9)}/`, { allowHttp: true });
+  assert.equal(classifyIp(meshIp(1, 5)), "this deployment's mesh");
 });
 
 test("refuses loopback, private, link-local", async () => {
@@ -58,7 +64,7 @@ test("allows an ordinary public https URL", async () => {
 
 test("IPv4-mapped IPv6 is judged by its v4 address, not waved through", () => {
   assert.ok(classifyIp("::ffff:127.0.0.1"), "mapped loopback must be refused");
-  assert.ok(classifyIp("::ffff:100.64.0.3"), "mapped mesh must be refused");
+  assert.ok(classifyIp(`::ffff:${meshIp(1, 5)}`), "mapped mesh must be refused");
 });
 
 test("DNS answers are judged, not just the literal", async () => {

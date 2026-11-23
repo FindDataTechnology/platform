@@ -563,6 +563,18 @@ const ALLOWED = [
 // Any match in any snapshot text file fails the build. Patterns are
 // deliberately specific: public surfaces (www./craw./demo./mcp.
 // finddatatech.cloud, WeChat app ids) are allowed on purpose.
+// A tailnet IP is forbidden as a HOST address, but the mesh BLOCK is a security
+// boundary that must ship: `100.64.0.0/10` (RFC 6598) is the deny range an SSRF
+// guard needs, and it is a constant, not a machine that moves. These two shapes
+// are a CIDR definition, not a host — allow them and keep flagging every bare
+// `100.64.x.y`. Without this, anyone adding the SSRF deny list (b4daadacd) freezes
+// every snapshot for everyone.
+const MESH_BLOCK_LINE = [
+  /100\.64\.\d+\.\d+\s*\/\s*(?:8|9|1[0-9]|2[0-9]|3[0-2])\b/,            // "100.64.0.0/10"
+  /["']100\.64\.\d+\.\d+["']\s*,\s*(?:8|9|1[0-9]|2[0-9]|3[0-2])\b/,   // ["100.64.0.0", 10, ...]
+];
+const isMeshBlockLine = (line) => MESH_BLOCK_LINE.some((re) => re.test(line));
+
 const FORBIDDEN = [
   [/100\.64\.\d+\.\d+/, "tailnet IP"],
   [/103\.236\.\d+\.\d+/, "public server IP"],
@@ -762,6 +774,8 @@ try {
     lines.forEach((line, i) => {
       for (const [re, label] of FORBIDDEN) {
         if (!re.test(line)) continue;
+        // A CIDR block definition is not a leaked host address (see MESH_BLOCK_LINE).
+        if (label === "tailnet IP" && isMeshBlockLine(line)) continue;
         const allow = ALLOWED.find((a) => a.label === label && a.paths.some((p) => rel === p || rel.startsWith(p)));
         if (allow) continue;
         hits.push(`${rel}:${i + 1} [${label}] ${line.trim().slice(0, 100)}`);

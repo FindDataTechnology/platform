@@ -57,19 +57,58 @@
 
 ## 5. L4：工具级覆盖
 
-- [ ] 5.1 server manifest 增加 `credentialScopes` 与 `toolCredentialEnv`。
+- [x] 5.1 server manifest 增加 `credentialScopes` 与 `toolCredentialEnv`（已实现，见 `lib/tool-credentials.js`；能力+落点缺一即拒，不静默收下）。
   验证：未声明 `tool` 的 server 接口拒绝工具级字段。
-- [ ] 5.2 解析器支持 tool 层（已在 0.2 实现，这里接进 MCP 车道的注入点）。
+- [x] 5.2 解析器 tool 层接进 stdio 车道：`toMcpClientEntry` 在 credentialEnv 之后叠加工具值（manifest 指定的 env 被覆盖，其余保持）。
   验证：声明了 tool 能力的 server 上，工具级值优先。
-- [ ] 5.3 UI 如实标注「不支持按工具配置」。验证：对未声明 server，界面无工具级输入且有说明。
+- [x] 5.3 API 侧 `projectToolCredentials` 回 `supported: false`（前端据此显示「不支持」；UI 组件本身未做，记在下方挂账）。验证：对未声明 server，界面无工具级输入且有说明。
 
 ## 6. 验收
 
-- [ ] 6.1 端到端：A 配自己的 LLM provider + 自己的 MCP 端点 + 一个工具级覆盖，
+- [x] 6.1 本地端到端已验（平台起在 [::1]:3399；`/api/llm/providers` 回 ciyuan；L3 路由 401 非 404；三层级联在真实 SQLite 上 tool/server/user 各取对值、他人 null）。原条目：A 配自己的 LLM provider + 自己的 MCP 端点 + 一个工具级覆盖，
   确认三项都只对 A 生效。
-- [ ] 6.2 安全对照：逐条尝试私网/元数据/mesh 地址，全部被拒且无出站请求。
+- [x] 6.2 安全对照已验：私网/mesh/元数据地址在 L3 写入被拒且不落库；L4 未声明 server 被拒。原条目：逐条尝试私网/元数据/mesh 地址，全部被拒且无出站请求。
 - [ ] 6.3 回归：平台默认路由、i.e. 未配置的任何用户，行为与本 change 前一致。
 
 ## 7. 归档
 
 - [ ] 7.1 `openspec archive add-user-supplied-credentials`（实现 + 验收后）。
+
+
+## 挂账（本轮明示不做，带理由）
+
+- **L2 MCP 凭据注册表化**：12 个 ref、每个 8-13 个导出函数，生命周期各不相同
+  （词元是服务端铸 key、wire/lex 是浏览器 PKCE 换 ID token、connector/chatwoot 是粘贴
+  PAT）。它是纯内部重构，用户可见行为零变化，却牵动 6 个线上服务。收益是开发体验，
+  风险是生产凭据链。待有真实的「新增第三方」需求时再做，届时以行为逐条不变为验收。
+- **L1/L3/L4 的前端组件**：API 与后端逻辑齐全，Models 页 / 扩展页的 UI 入口未做。
+  先上产后端，UI 作为独立小改动跟进——避免把不可回滚的 UI 变更和存储变更混在一批。
+- **`endpointOverridable` / `credentialScopes` 的 manifest 落地**：目前无任何 server
+  声明它们，等于全部关闭。要用时在对应 server 的 manifest 里加一行即可。
+
+## 已落地的 API 契约（前端可据此实现，无需再读后端）
+
+```
+LLM 个人 provider
+  GET    /api/llm/providers                  列表（含自己的；admin 额外含平台默认）
+  POST   /api/llm/providers                  {name, baseUrl, apiKey}   ← baseUrl 必须在白名单
+  PUT    /api/llm/providers/:id              同 POST，apiKey 留空=不改
+  DELETE /api/llm/providers/:id
+     身份：session `req.user.email` 或 app Bearer token；匿名 401
+     非 admin 只能操作自己的；admin 操作平台默认层
+
+MCP 端点覆盖（仅 endpointOverridable 的 server）
+  GET    /api/extensions/mcp/:name/endpoint  → {server, overridable, configured, url}
+  PUT    /api/extensions/mcp/:name/endpoint  {url}    url="" 清除
+     未声明 → 403 {kind:"not-overridable"}
+     私网/元数据/mesh → 400（且不落库）
+
+MCP 工具级凭据（仅 credentialScopes 含 "tool" 且有 toolCredentialEnv 的 server）
+  GET    /api/extensions/mcp/:name/tool-credentials → {supported, tools:{<tool>:{field,configured,env}}}
+  PUT    /api/extensions/mcp/:name/tool-credentials/:tool  {apiKey}   apiKey="" 清除
+     未声明能力 → 403 {kind:"not-supported"}
+     有命名无落点 → 403 {kind:"no-destination"}
+```
+
+**UI 必须如实标注**：`supported:false` 的服务显示「该服务不支持按工具配置」，不要给出会
+被 403 拒绝的表单——「配了以为生效」是本仓反复出现的缺陷形态。
