@@ -27,36 +27,46 @@ In hosted deployments where each cell serves exactly one identity, the credentia
 
 ### Requirement: 词元 provider is registered as a dsh llm adapter plugin（provider id `ciyuan`）
 
-服务 SHALL 把萬星词元（sub2api）的 OpenAI 兼容端点注册为 dsh `ctx.llm` adapter
-（或 llm profile 条目），provider id SHALL 为 `ciyuan`。adapter SHALL 携带 base URL、
-API key（取自 `LLM_API_KEY`）、`openai-completions` API 风格与模型名单。该 provider
-SHALL 出现在模型选择器的暴露集合中。
-
-**未配置时 MUST NOT 回退到任何第三方地址。** `LLM_BASE_URL` 缺失时，该路 SHALL 处于
-「未配置」态（不生成 providers，聊天不可用，静态与 REST 面照常服务），MUST NOT 使用任何
-内建的第三方默认端点。理由：一个缺失的 env 不得把客户请求连同平台密钥发往第三方。
-
-旧 provider id `volces` SHALL 作为只读别名被接受（存量 cell 的 settings 与
-`llm-default.json` 不需人工改写即可继续工作）；写入路径 MUST 只产生 `ciyuan`。
+服务 SHALL 把萬星词元（sub2api）的 OpenAI 兼容端点注册为 dsh `ctx.llm` adapter，
+provider id SHALL 为 `ciyuan`，并出现在模型选择器的暴露集合中。
 
 #### Scenario: ciyuan adapter loaded at startup
 - **WHEN** 服务启动且 `LLM_API_KEY` 与 `LLM_BASE_URL` 均已配置
 - **THEN** dsh 运行时加载该 llm adapter，其模型出现在 `list_models` 中
 
-#### Scenario: ciyuan not configured（不得回退第三方）
+#### Scenario: ciyuan not configured
 - **WHEN** `LLM_BASE_URL` 未配置
 - **THEN** 该路不生成 providers，服务照常启动并提供静态与 REST 面
-- **AND** 不向任何内建第三方地址发出请求（MUST NOT 有 `|| "<某第三方 URL>"` 形态的兜底）
+
+### Requirement: 未配置的 LLM 路 MUST NOT 回退第三方端点
+
+`LLM_BASE_URL` 缺失时 MUST NOT 使用任何内建的第三方默认端点：一个缺失的 env 不得把
+客户请求连同平台密钥发往第三方。
+
+#### Scenario: 不配置时不发第三方请求
+- **WHEN** `LLM_BASE_URL` 未配置
+- **THEN** 不向任何内建第三方地址发出请求（配置里 MUST NOT 出现 `|| "<某第三方 URL>"`
+  形态的兜底值）
+
+### Requirement: 旧 provider id 作为只读别名被接受
+
+旧 provider id `volces` SHALL 作为只读别名被接受，使存量 cell 的 settings 与
+`llm-default.json` 无需人工改写即可继续工作；写入路径 MUST 只产生 `ciyuan`。
 
 #### Scenario: 旧 id 仍可读（迁移窗口）
 - **WHEN** 存量 cell 的配置里写着 `provider: volces`
 - **THEN** 读取方将其解析为 `ciyuan`，会话与模型选择不受影响
 - **AND** 之后任何写入都只写 `ciyuan`
 
-#### Scenario: 保留路由判据不依赖字面量
-- **WHEN** 前端或后端判断某 provider 是否为 env 驱动的保留路由
-- **THEN** 判据 SHALL 是其「保留」语义（如 `reserved` 布尔），MUST NOT 比较 provider id
-  字面量——这样 id 变更不再需要跨前后端同步改字面量
+### Requirement: 保留路由判据不依赖 provider id 字面量
+
+判断某 provider 是否为 env 驱动的保留路由时，判据 SHALL 取其「保留」语义
+（如 `reserved` 布尔），MUST NOT 比较 provider id 字面量——这样 id 变更不需要跨前后端
+同步改字面量。
+
+#### Scenario: id 变更不影响保留路由识别
+- **WHEN** provider id 被重命名
+- **THEN** 前后端仍按「保留」语义正确识别该路由，无需同步改字面量
 
 ### Requirement: Provider credentials are resolved per-request from a hot-reloaded store
 The server SHALL route upstream provider API keys (`LLM_API_KEY`) into dsh's `dsh-credentials-local` hot-reloaded credential store (`.credentials.yaml`, 0600 perms) rather than reading them once from `process.env` at boot. A rotated key SHALL reach the **next LLM request** without a dsh process restart, because `dsh-credentials-local` resolves the key per request and hot-reloads the file. The store SHALL be seeded from `process.env` on first run when the file is absent.
