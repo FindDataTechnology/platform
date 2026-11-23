@@ -874,15 +874,24 @@ second product's brand.
 ### Requirement: The material catalog is one page, loaded one species at a time
 
 The shell SHALL present every material species in **one** catalog view at `#/catalog`, addressed by
-species tabs — 全部 · 智能体 · 技能 · MCP · 分身 · 数据锚 — with search and per-species counts. It SHALL
-NOT split the species across two different views with two different presentations and two different
-data paths.
+species tabs, with search and per-species counts. It SHALL NOT split the species across two different
+views with two different presentations and two different data paths.
+
+The set of species tabs SHALL be exactly the species this deployment can actually list. A species
+whose endpoint this shell does not serve SHALL NOT appear as a tab, and prose SHALL NOT name a species
+count larger than the tab row. A species that exists only on the 壹座 surface SHALL NOT be counted on
+the facet surface.
 
 The catalog SHALL load **one species at a time**: selecting a species tab fetches that species' own
 endpoint and nothing else. The 全部 tab SHALL NOT fetch the full inventory; it SHALL present each
 species' count and a short preview, and route the viewer into the species they choose. This bound is
 a requirement, not an optimisation: an unbounded catalog once rendered 822 cards inline and pushed
 the page to 32,600px — forty viewports — burying every section below it.
+
+The 全部 tab SHALL, for each species, present something a viewer can decide on — that species'
+one-sentence description, its count, or a preview entry. A card whose only content is an instruction
+to open it SHALL NOT be rendered: a control that says "open this" carries no information about what
+is behind it.
 
 A material that has a **depth view** (its own tool surface, licence and tier) SHALL be reachable
 into that depth from its card in the catalog. A catalog that lists a species but cannot reach its
@@ -966,6 +975,16 @@ unfamiliar species name must be able to learn what it means without leaving the 
 
 - **WHEN** a species' name appears in the tab row, in its description, and in the intro view
 - **THEN** all three use the same word
+
+#### Scenario: the tab row is the counted set
+
+- **WHEN** a deployment's shell serves five species endpoints while the supply enumeration names six
+- **THEN** the tab row carries five tabs and the page prose says five, not six
+
+#### Scenario: the 全部 card carries a fact
+
+- **WHEN** a viewer opens the 全部 tab
+- **THEN** each species card carries that species' description or a preview entry, not only an instruction to open it
 
 ### Requirement: The entry page's height is bounded
 
