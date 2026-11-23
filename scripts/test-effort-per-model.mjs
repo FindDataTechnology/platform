@@ -30,20 +30,25 @@ const profile = await import("../dsh-profile.js");
 test.after(() => fs.rmSync(tmpRoot, { recursive: true, force: true }));
 
 test("the generated profile carries NO route-level reasoning", async () => {
-  const { providers } = await profile.buildLlmProfile();
-  const volces = providers.volces;
-  assert.ok(volces, "the volces route must be declared for this test to mean anything");
+  // The env route only exists when a base URL is configured (retire-volces-naming
+  // D1 removed the baked vendor fallback), so the test supplies one explicitly.
+  const { providers } = await profile.buildLlmProfile({
+    llmApiKey: "test-key",
+    llmBaseUrl: "https://ciyuan.test/v1",
+  });
+  const route = providers.ciyuan;
+  assert.ok(route, "the ciyuan route must be declared for this test to mean anything");
   // The exact field that broke production. A level here applies to every model
   // on the route at request-assembly time, before any capability check.
   assert.equal(
-    Object.hasOwn(volces, "reasoning"),
+    Object.hasOwn(route, "reasoning"),
     false,
     "providers.<route>.reasoning must not exist — a per-model capability cannot ride a per-route default",
   );
   // Per-model declarations stay: this is where the capability belongs.
-  const ds = volces.models.find((m) => String(m.id).startsWith("deepseek-v4"));
+  const ds = route.models.find((m) => String(m.id).startsWith("deepseek-v4"));
   assert.ok(ds && Object.keys(ds.reasoningEfforts || {}).includes("high"), "reasoning models still declare their levels");
-  const glm = volces.models.find((m) => String(m.id).startsWith("glm"));
+  const glm = route.models.find((m) => String(m.id).startsWith("glm"));
   if (glm) assert.equal(glm.reasoningEfforts, false, "non-reasoning models still declare `false`");
 });
 

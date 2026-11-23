@@ -237,7 +237,9 @@ const ctx = createAppContext({
   SESSION_TTL_HRS: process.env.SESSION_TTL_HRS || "24",
   resolveSessionSecret: () => resolveSessionSecret({ env: process.env }),
   LLM_API_KEY: process.env.LLM_API_KEY?.trim(),
-  LLM_BASE_URL: process.env.LLM_BASE_URL || "https://ark.cn-beijing.volces.com/api/coding/v3",
+  // Unset stays null: supervisor must not hand the child a third-party default
+  // (retire-volces-naming D1).
+  LLM_BASE_URL: process.env.LLM_BASE_URL?.trim() || null,
   DEFAULT_MODEL: process.env.DEFAULT_MODEL || "",
   bundle,
 });
@@ -1028,7 +1030,12 @@ async function initDshAgent() {
     const llmProviders = await import("./llm-providers.js");
     const saved = llmProviders.getDefault();
     const bound = cellUser ? db.getUserModelBinding(cellUser) : null;
-    const boundModel = bound && ctx.dshModels.find((m) => m.id === bound.id && m.provider === bound.provider);
+    // bound.provider may carry the legacy id (`volces`) on cells bound before
+    // the rename; compare through the alias so the binding still resolves
+    // (retire-volces-naming D2).
+    const boundModel = bound && ctx.dshModels.find(
+      (m) => m.id === bound.id && m.provider === llmProviders.canonicalProviderId(bound.provider),
+    );
     let pick =
       boundModel ||
       (saved.modelId && ctx.dshModels.find((m) => m.id === saved.modelId)) ||

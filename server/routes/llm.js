@@ -51,8 +51,8 @@ export function registerLlmRoutes(ctx) {
       const envProviders = [];
       if (process.env.LLM_API_KEY?.trim()) {
         const dshProfile = await import("../../dsh-profile.js");
-        const { baseURL, hasOverride, models: envRoster } = await dshProfile.effectiveVolcesRoute();
-        const override = llmProviders.getVolcesOverride();
+        const { baseURL, hasOverride, models: envRoster } = await dshProfile.effectiveCiyuanRoute();
+        const override = llmProviders.getCiyuanOverride();
         // Same per-entry metadata the user providers expose, so the roster
         // editor prefills what the runtime resolves instead of its own mirror
         // (fix-model-window-family-reconcile).
@@ -62,13 +62,13 @@ export function registerLlmRoutes(ctx) {
           modelMeta[m.id] = { ...meta, ...(m.metaPinned ? { pinned: true } : {}) };
         }
         envProviders.push({
-          id: "volces",
-          name: "Volces",
+          id: "ciyuan",
+          name: "萬星词元",
           baseUrl: baseURL,
           type: "openai-completions",
           hasKey: true,
           reserved: true,
-          models: ctx.dshModels.filter((m) => m.provider === "volces").map((m) => m.id),
+          models: ctx.dshModels.filter((m) => llmProviders.canonicalProviderId(m.provider) === "ciyuan").map((m) => m.id),
           modelMeta,
           lastTest: null,
           discovery: override?.discovery || null,
@@ -150,11 +150,11 @@ export function registerLlmRoutes(ctx) {
     if (!ctx.requireAdmin(req, res)) return;
     try {
       const llmProviders = await import("../../llm-providers.js");
-      if (req.params.id !== "volces") {
+      if (llmProviders.canonicalProviderId(req.params.id) !== "ciyuan") {
         return res.status(404).json({ error: `provider ${req.params.id} not found` });
       }
       await llmProviders.tryWithWriteLock(async () => {
-        llmProviders.clearVolcesOverride();
+        llmProviders.clearCiyuanOverride();
         await reloadLlmProviders();
       });
       res.json({ ok: true, cleared: true });

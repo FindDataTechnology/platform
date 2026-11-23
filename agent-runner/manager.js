@@ -1249,9 +1249,9 @@ export class ChildManager {
   // "unprobeable" (fail open — never park).
   async #resolveProviderRoute() {
     try {
-      if (this.config.provider === "volces") {
-        const { effectiveVolcesRoute } = await import("../dsh-profile.js");
-        const route = await effectiveVolcesRoute();
+      if (this.config.provider === "ciyuan" || this.config.provider === "volces") {
+        const { effectiveCiyuanRoute } = await import("../dsh-profile.js");
+        const route = await effectiveCiyuanRoute();
         return { baseUrl: route.baseURL, providerType: "openai-completions", fallbackKey: process.env.LLM_API_KEY?.trim() || null };
       }
       const llm = await import("../llm-providers.js");

@@ -41,8 +41,33 @@ import {
 const STORE_PATH = storeDir("llm-providers.json", process.env.LLM_PROVIDERS_STORE);
 const DEFAULT_PATH = storeDir("llm-default.json", process.env.LLM_DEFAULT_STORE);
 
+// ── Legacy provider id aliases (retire-volces-naming D2) ──────────────────────
+//
+// The env-driven route used to be called `volces` (火山引擎). The upstream has been
+// 萬星词元 (sub2api) for a long time; the id is now `ciyuan`. Stored configs
+// (settings.yaml, llm-default.json) still carry the old id on cells that have not
+// been rewritten, so every READ goes through this map. WRITES always emit the
+// canonical id.
+//
+// This is a transition shim, not a design: once no stored config carries `volces`
+// it goes away. Until then it is the only place the old name is spelled.
+const PROVIDER_ALIASES = { volces: "ciyuan" };
+
+export function canonicalProviderId(id) {
+  return PROVIDER_ALIASES[id] ?? id;
+}
+
+// Backward-compatible symbol aliases: callers (e2e specs, older modules) still
+// import the old names. They route to the canonical implementation so there is
+// exactly one behaviour, two spellings. Remove with the PROVIDER_ALIASES shim.
+export const getVolcesOverride = getCiyuanOverride;
+export const setVolcesOverride = setCiyuanOverride;
+export const clearVolcesOverride = clearCiyuanOverride;
+
 // Provider ids reserved for the env-generated routes (cannot be user-managed).
-export const RESERVED_IDS = new Set(["volces"]);
+// Both spellings reserve the slot: a user must not be able to create a provider
+// called `volces` either (it would shadow the alias target's meaning).
+export const RESERVED_IDS = new Set(["ciyuan", "volces"]);
 
 // Per-provider model declaration. User providers are OpenAI-compatible; we
 // can't discover models until the route is live, so we declare a small set of
@@ -202,7 +227,7 @@ function readProvidersDoc() {
 // lock — and survives user-provider mutations because every writer round-trips
 // the whole doc.
 
-export function getVolcesOverride() {
+export function getCiyuanOverride() {
   const ov = readProvidersDoc().volcesOverride;
   if (!ov || typeof ov !== "object") return null;
   const out = {};
@@ -216,7 +241,7 @@ export function getVolcesOverride() {
 // Merge-shaped write: only the keys present in `patch` change; the rest keep
 // their current values. `null`/"" clears a field. `models` must already be
 // normalized (normalizeModelsInput) — callers validate before writing.
-export function setVolcesOverride(patch) {
+export function setCiyuanOverride(patch) {
   const doc = readProvidersDoc();
   const current = doc.volcesOverride || {};
   // baseUrl normalizes at the store boundary (adds /v1 to a pathless origin)
@@ -231,10 +256,10 @@ export function setVolcesOverride(patch) {
   };
   doc.volcesOverride = next;
   writeJsonAtomic(STORE_PATH, doc);
-  return getVolcesOverride();
+  return getCiyuanOverride();
 }
 
-export function clearVolcesOverride() {
+export function clearCiyuanOverride() {
   const doc = readProvidersDoc();
   if (!doc.volcesOverride) return false;
   delete doc.volcesOverride;
@@ -351,7 +376,7 @@ export function createProvider(input) {
 }
 
 export function updateProvider(id, input) {
-  if (RESERVED_IDS.has(id)) return updateVolcesOverrideInput(input);
+  if (RESERVED_IDS.has(id)) return updateCiyuanOverrideInput(input);
   const doc = readProvidersDoc();
   const idx = doc.providers.findIndex((p) => p.id === id);
   if (idx < 0) throw new ProviderError("not_found", `provider ${id} not found`);
@@ -456,7 +481,7 @@ function normalizeModelsInput(models) {
 // roster and base URL become operator-owned through the override; everything
 // else — name, type, and above all apiKey — stays env-owned. Deletion is
 // deleteProvider's reserved guard, unchanged.
-function updateVolcesOverrideInput(input) {
+function updateCiyuanOverrideInput(input) {
   const patch = input || {};
   for (const key of Object.keys(patch)) {
     if (key !== "baseUrl" && key !== "models") {
@@ -476,9 +501,9 @@ function updateVolcesOverrideInput(input) {
   if (!Object.keys(next).length) {
     throw new ProviderError("invalid", "nothing to update: baseUrl or models required");
   }
-  const override = setVolcesOverride(next);
+  const override = setCiyuanOverride(next);
   console.log(`[llm-providers] volces override updated (${Object.keys(next).join(", ")})`);
-  return { id: "volces", reserved: true, override };
+  return { id: "ciyuan", reserved: true, override };
 }
 
 export function deleteProvider(id) {
@@ -930,7 +955,7 @@ export async function syncProvider(id, { fetchImpl = global.fetch, reload } = {}
     let baseUrl;
     try {
       const dshProfile = await import("./dsh-profile.js");
-      baseUrl = (await dshProfile.effectiveVolcesRoute()).baseURL;
+      baseUrl = (await dshProfile.effectiveCiyuanRoute()).baseURL;
       plan = await planSyncProbeSet(baseUrl, apiKey, { fetchImpl });
       classified = await classifyModels(baseUrl, apiKey, plan.ids, { fetchImpl });
       logProbePlan("Volces", id, plan, classified);
@@ -941,7 +966,7 @@ export async function syncProvider(id, { fetchImpl = global.fetch, reload } = {}
     const probedAt = new Date().toISOString();
     return tryWithWriteLock(async () => {
       const dshProfile = await import("./dsh-profile.js");
-      const starting = [...(await dshProfile.effectiveVolcesRoute()).models];
+      const starting = [...(await dshProfile.effectiveCiyuanRoute()).models];
       const { roster, upgraded } = reconcileRoster(starting);
       const existing = new Set(roster.map((m) => m.id));
       const added = [];
@@ -953,7 +978,7 @@ export async function syncProvider(id, { fetchImpl = global.fetch, reload } = {}
       }
       roster.sort((a, b) => compareModelIds(a.id, b.id));
       const discovery = toDiscoveryMap(classified, probedAt);
-      setVolcesOverride({ models: roster, discovery });
+      setCiyuanOverride({ models: roster, discovery });
       if (reload) await reload();
       console.log(
         `[llm-providers] sync "Volces" (volces): ${added.length} added, ${upgraded.length} metadata upgraded, override roster ${roster.length}`

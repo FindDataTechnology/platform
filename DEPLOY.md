@@ -174,10 +174,11 @@ make shell                              # exec a shell in the running container
 make clean                              # stop + delete the data volume
 ```
 
-Override the Volces key (optional — `server.js` has a fallback baked in):
+Override the upstream provider key (there is no baked fallback — the route stays
+dormant until both `LLM_API_KEY` and `LLM_BASE_URL` are set):
 
 ```bash
-make run VOLCES_API_KEY=your-key
+make run LLM_API_KEY=your-key LLM_BASE_URL=http://sub2api:8080
 ```
 
 **What to look for in `make logs`:**
@@ -398,11 +399,11 @@ truth — and if a rollout seems to ignore a new tag, force a refresh with
 `kubectl --context cheap -n argocd annotate application all-services-prod
 argocd.argoproj.io/refresh=normal --overwrite`.
 
-### Override the Volces key in-cluster (optional)
+### Override the upstream provider key in-cluster (optional)
 
 ```bash
 kubectl -n platform-private create secret generic platform-secrets \
-  --from-literal=volces-api-key=your-key
+  --from-literal=llm-api-key=your-key
 # ArgoCD self-heal keeps the secret; the Deployment reads it via optional secretKeyRef.
 ```
 
@@ -1302,7 +1303,7 @@ models, or spends LLM tokens.
 
 ### Opt-in LLM round-trip (`@live-smoke`)
 
-To verify the full server -> Volces path with one real chat turn
+To verify the full server -> 萬星词元 path with one real chat turn
 (which **does** spend one LLM token and writes one chat session to the deployed
 data dir), run the smoke variant - gated behind `LIVE_SMOKE=1` so it never runs by
 default:

@@ -44,7 +44,7 @@ Everything sensitive lives in **`.env`** and **`mcp.json`** (both gitignored; te
 
 | Variable | Purpose |
 |---|---|
-| `LLM_API_KEY` / `LLM_BASE_URL` | Default LLM provider (OpenAI-compatible gateway). No key is bundled: with `LLM_API_KEY` unset, the server starts with chat disabled (logged) and everything else keeps working. `LLM_BASE_URL` defaults to the Volces Ark coding endpoint. |
+| `LLM_API_KEY` / `LLM_BASE_URL` | Default LLM provider (OpenAI-compatible gateway). No key is bundled: with `LLM_API_KEY` unset, the server starts with chat disabled (logged) and everything else keeps working. `LLM_BASE_URL` has no default: unset means the route stays dormant (no provider is declared), so a deployment never silently points at a third-party endpoint. |
 | `DEFAULT_MODEL` | Default chat model (must be one of the model ids declared in `dsh-profile.js`). |
 | `ASSISTANT_NAME` | Display name of the built-in agent persona (default "Platform"). |
 | `PORT` / `HOST` | Bind address (default `3000` / `localhost`). |

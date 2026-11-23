@@ -55,13 +55,13 @@ beforeEach(() => {
 
 // ── 1. Policy attach ─────────────────────────────────────────────────────────
 
-test("volces profile carries the bounded retry policy with the fallback bucket", async () => {
+test("ciyuan profile carries the bounded retry policy with the fallback bucket", async () => {
   const { providers } = await dshProfile.buildLlmProfile({
     llmApiKey: "sk-x",
     llmBaseUrl: "http://127.0.0.1:9/v1",
   });
-  const policy = providers.volces?.retryPolicy;
-  assert.ok(policy, "volces route lacks retryPolicy");
+  const policy = providers.ciyuan?.retryPolicy;
+  assert.ok(policy, "ciyuan route lacks retryPolicy");
   assert.equal(policy.mode, "normal");
   assert.equal(policy.maxRetries, 5);
   assert.deepEqual(policy.retryableCodes, [

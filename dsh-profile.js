@@ -84,7 +84,7 @@ const MCP_CONFIG_PATH = resolve(process.env.MCP_CONFIG_PATH || "mcp.json");
 // 回合以 `max-tokens` 静默结束）。声明大了则永远不会触发压缩，超限时直接硬报错。
 const DEEPSEEK_V4_CONTEXT_WINDOW = 1_000_000;
 
-const VOLCES_MODELS = [
+const CIYUAN_MODELS = [
   { id: "deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash", contextWindow: DEEPSEEK_V4_CONTEXT_WINDOW, maxTokens: 32768 },
   // deepseek-v4-pro dropped (2026-11-11). Not a transient flap this time: a
   // 48-hour usage_logs window had ZERO successful calls, and only one of six
@@ -132,7 +132,7 @@ function declaredEfforts(modelId) {
 // The env route's current roster ids — the baseline a "volces" model sync
 // dry-run diffs against (llm-providers.syncProvider, add-llm-model-discovery).
 export function volcesModelIds() {
-  return VOLCES_MODELS.map((m) => m.id);
+  return CIYUAN_MODELS.map((m) => m.id);
 }
 
 // The selectable level names for a `reasoningEfforts` declaration (`false` =
@@ -165,24 +165,24 @@ export function effortLevels(reasoningEfforts) {
 
 
 // Effective volces roster + base URL (add-editable-llm-route, design D2):
-// override > env > baked VOLCES_MODELS. The override store is read through
+// override > env > baked CIYUAN_MODELS. The override store is read through
 // the same lazy import used for user providers below (cycle-safe — the two
 // modules only ever import each other lazily). Returns raw roster entries in
 // the normalized {id,name,contextWindow,maxTokens} shape.
-export async function effectiveVolcesRoute() {
+export async function effectiveCiyuanRoute() {
   let override = null;
   try {
     const userLlm = await import("./llm-providers.js");
-    override = userLlm.getVolcesOverride();
+    override = userLlm.getCiyuanOverride();
   } catch {
     // Store unavailable → seed projection (env + baked roster).
   }
-  const models = override?.models?.length ? override.models : VOLCES_MODELS;
-  const baseURL = normalizeBaseUrl(
-    override?.baseUrl ||
-      process.env.LLM_BASE_URL ||
-      "https://ark.cn-beijing.volces.com/api/coding/v3"
-  );
+  const models = override?.models?.length ? override.models : CIYUAN_MODELS;
+  // No baked vendor fallback (retire-volces-naming D1): an unset base URL stays
+  // null so buildLlmProfile treats the route as "not configured" instead of
+  // silently aiming at a third party.
+  const upstream = override?.baseUrl || process.env.LLM_BASE_URL || null;
+  const baseURL = upstream ? normalizeBaseUrl(upstream) : null;
   return { models, baseURL, hasOverride: Boolean(override) };
 }
 
@@ -208,7 +208,11 @@ export { RETRY_POLICY };
 // exactly like the Volces route.
 export async function buildLlmProfile({
   llmApiKey = process.env.LLM_API_KEY?.trim(),
-  llmBaseUrl = process.env.LLM_BASE_URL || "https://ark.cn-beijing.volces.com/api/coding/v3",
+  // No baked third-party fallback: an unset LLM_BASE_URL means "this route is
+  // not configured", never "use someone else's endpoint". A `|| "<vendor url>"`
+  // here would send customer requests plus our LLM_API_KEY to that vendor the
+  // moment one env var goes missing (retire-volces-naming D1).
+  llmBaseUrl = process.env.LLM_BASE_URL?.trim() || null,
 } = {}) {
   const providers = {};
   const models = [];
@@ -236,9 +240,11 @@ export async function buildLlmProfile({
   // provider 根本不生成，客户后来绑的 key 无处可落。2026-11-19 真机实测：
   // 配上 LLM_BASE_URL 但无 key 时，dsh 仍走内置 deepseek-official，
   // 客户的词元 key 被 DeepSeek 官方拒（api key is invalid）。
-  if (llmApiKey || llmBaseUrl) {
-    const route = "volces";
-    const effective = await effectiveVolcesRoute();
+  // The condition is llmBaseUrl alone: no base URL means no usable route, so no
+  // provider is emitted even when a key exists (retire-volces-naming D1).
+  if (llmBaseUrl) {
+    const route = "ciyuan";
+    const effective = await effectiveCiyuanRoute();
     // An operator base-URL override outranks everything; without one the
     // caller's parameter (the env seed) keeps its meaning (D2 precedence).
     const override = effective.hasOverride;
@@ -246,7 +252,7 @@ export async function buildLlmProfile({
     providers[route] = {
       retryPolicy: { ...RETRY_POLICY, backoff: { ...RETRY_POLICY.backoff } },
       apiKeyEnv: "LLM_API_KEY",
-      displayName: "Volces",
+      displayName: "萬星词元",
       api: "openai-completions",
       baseURL: override ? effective.baseURL : normalizeBaseUrl(llmBaseUrl),
       models: volcesModels.map((m) => ({ ...m, input: ["text"], reasoningEfforts: declaredEfforts(m.id) })),
@@ -3695,23 +3701,29 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   console.log(yaml.dump({ "llm-pi-ai": { providers } }));
   console.log(`models: ${models.map((m) => m.id).join(", ") || "(none — no keys configured)"}`);
   if (Object.keys(providers).length === 0) console.log("OK (dormant — graceful-degrade path)");
-  else if (models.some((m) => VOLCES_MODELS.some((v) => v.id === m.id))) console.log("OK volces route declared");
-  else console.log("FAIL: no volces models despite LLM_API_KEY set");
+  else if (models.some((m) => CIYUAN_MODELS.some((v) => v.id === m.id))) console.log("OK ciyuan route declared");
+  else console.log("FAIL: no ciyuan models despite LLM_BASE_URL/LLM_API_KEY set");
   // Thinking-level contract (fix-effort-is-per-model-not-per-provider): the
   // level must NOT land as provider-level `reasoning` — that is what applied it
   // to non-reasoning models on the same route. This assertion used to check the
   // OPPOSITE (`reasoning === "high"`), i.e. the guard was pinning the defect.
-  if (providers.volces) {
-    const { providers: p2 } = await buildLlmProfile();
+  if (providers.ciyuan) {
+    // Rebuild with the same explicit inputs: the env route no longer has a baked
+    // default base URL (retire-volces-naming D1), so an unconfigured run yields no
+    // route and this block would silently skip its assertions.
+    const { providers: p2 } = await buildLlmProfile({
+      llmApiKey: "selfcheck",
+      llmBaseUrl: "https://ciyuan.selfcheck/v1",
+    });
     const yamlDoc = yaml.load(yaml.dump({ "llm-pi-ai": { providers: p2 } }))["llm-pi-ai"].providers;
-    const ds = yamlDoc.volces.models.find((m) => m.id.startsWith("deepseek-v4"));
+    const ds = yamlDoc.ciyuan.models.find((m) => m.id.startsWith("deepseek-v4"));
     check(
-      yamlDoc.volces.reasoning === undefined,
+      yamlDoc.ciyuan.reasoning === undefined,
       "a route-level `reasoning` is back — it would be applied to non-reasoning models on this route",
     );
     check(ds && Object.keys(ds.reasoningEfforts).includes("high"), "deepseek model missing reasoningEfforts");
     check(
-      yamlDoc.volces.models.find((m) => m.id.startsWith("glm"))?.reasoningEfforts === false,
+      yamlDoc.ciyuan.models.find((m) => m.id.startsWith("glm"))?.reasoningEfforts === false,
       "non-reasoning model should declare false",
     );
     console.log("OK reasoning effort round-trips");

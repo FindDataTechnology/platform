@@ -17,11 +17,11 @@ export const GUARD_TIMEOUT_MS = 10_000;
 // no usable key (nothing to probe with).
 async function resolveRouteCredentials(providerId) {
   const llmProviders = await import("../llm-providers.js");
-  if (providerId === "volces") {
+  if (llmProviders.canonicalProviderId(providerId) === "ciyuan") {
     const apiKey = process.env.LLM_API_KEY?.trim();
     if (!apiKey) return null;
     const dshProfile = await import("../dsh-profile.js");
-    const { baseURL } = await dshProfile.effectiveVolcesRoute();
+    const { baseURL } = await dshProfile.effectiveCiyuanRoute();
     return { baseUrl: baseURL, apiKey };
   }
   const record = llmProviders.getProviderRecord(providerId);
@@ -34,8 +34,8 @@ async function resolveRouteCredentials(providerId) {
 // provider record). null when no sync has ever classified it.
 async function discoveryStatusFor(model) {
   const llmProviders = await import("../llm-providers.js");
-  if (model.provider === "volces") {
-    return llmProviders.getVolcesOverride()?.discovery?.[model.id]?.status || null;
+  if (llmProviders.canonicalProviderId(model.provider) === "ciyuan") {
+    return llmProviders.getCiyuanOverride()?.discovery?.[model.id]?.status || null;
   }
   return llmProviders.getProviderRecord(model.provider)?.discovery?.[model.id]?.status || null;
 }
