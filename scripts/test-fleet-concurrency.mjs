@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-const { concurrencyCeiling, CEILING_DIMENSIONS } = await import("../lib/fleet-concurrency.js");
+const { concurrencyCeiling } = await import("../lib/fleet-concurrency.js");
 const { validateConcurrencyWorkbench, parallelNeedsWorkbench, CONCURRENCY_HARD_MAX } = await import("../server/fleet-model.js");
 
 test("ceiling picks the smallest applicable dimension and names it", () => {
