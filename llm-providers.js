@@ -17,6 +17,10 @@
 // and cannot be added/edited/deleted through this module.
 
 import { storeDir } from "./paths.js";
+// Per-owner provider rows live in SQLite (add-user-supplied-credentials); the
+// global JSON store stays as the platform-default layer beneath them.
+import * as db from "./db.js";
+import { encryptCredential, decryptCredential } from "./lib/credential-crypto.js";
 import { readJsonOr, atomicWriteJsonSync, createWriteChain, normalizeBaseUrl } from "./lib/persistence.js";
 // RETRY_POLICY is the single resilience source (add-llm-retry-resilience):
 // user routes carry the same bounded transient-error retry as the env route.
@@ -37,6 +41,30 @@ import {
   fetchCapabilities,
   planProbeSet,
 } from "./lib/ciyuan-capabilities.js";
+
+// ── Known upstreams (add-user-supplied-credentials, L1 first version) ────────
+//
+// The user picks from this list; they do not type a URL. That is what keeps the
+// SSRF surface at zero for LLM providers while still letting a user bring their
+// own key. Adding an upstream is a deliberate edit here, not a runtime input.
+export const KNOWN_LLM_UPSTREAMS = Object.freeze([
+  { id: "deepseek", label: "DeepSeek", baseUrl: "https://api.deepseek.com/v1" },
+  { id: "openai", label: "OpenAI", baseUrl: "https://api.openai.com/v1" },
+  { id: "ciyuan", label: "萬星词元", baseUrl: null }, // resolved from LLM_BASE_URL
+]);
+
+function assertKnownUpstream(baseUrl) {
+  const normalized = normalizeBaseUrl(String(baseUrl || "").trim());
+  const allowed = KNOWN_LLM_UPSTREAMS
+    .map((u) => (u.baseUrl ? normalizeBaseUrl(u.baseUrl) : null))
+    .filter(Boolean);
+  if (!allowed.includes(normalized)) {
+    throw new ProviderError(
+      "invalid",
+      `baseUrl must be one of the platform's known upstreams; arbitrary URLs are not accepted yet`,
+    );
+  }
+}
 
 const STORE_PATH = storeDir("llm-providers.json", process.env.LLM_PROVIDERS_STORE);
 const DEFAULT_PATH = storeDir("llm-default.json", process.env.LLM_DEFAULT_STORE);
@@ -216,6 +244,177 @@ function writeJsonAtomic(path, value) {
 function readProvidersDoc() {
   const doc = readJson(STORE_PATH, { providers: [] });
   return Array.isArray(doc.providers) ? doc : { providers: [] };
+}
+
+// ── Per-owner provider layer (add-user-supplied-credentials, L1) ──────────────
+//
+// The JSON doc above is the PLATFORM DEFAULT (operator-managed, admin-only):
+// an unconfigured user keeps exactly the behaviour this module had before.
+// A user's own providers live in SQLite under scope `llm:default`, one row per
+// <field> so the same three-layer cascade the MCP lane uses applies here too:
+//
+//   user row (this owner)  >  platform default  >  none
+//
+// Only row values are encrypted; provider metadata (name, models) rides the
+// `field` namespace rather than a second table, because a provider is a small
+// fixed set of fields and one table keeps the cascade honest.
+
+const OWNER_SCOPE = "llm:default";
+const OWNER_META_FIELDS = ["name", "models", "reasoning_efforts", "auth", "base_url", "api_key"];
+
+function ownerProviderIds(owner) {
+  try {
+    const rows = db.getUserCredentials(owner, OWNER_SCOPE);
+    return new Set(rows.map((r) => String(r.field).split(":")[1]).filter(Boolean));
+  } catch {
+    // A cell whose ledger predates v130 must behave exactly as before (no
+    // user providers), never throw the profile write every turn depends on.
+    return new Set();
+  }
+}
+
+async function readOwnerField(owner, providerId, field, { cryptoOpts } = {}) {
+  const row = db.getUserCredential(owner, OWNER_SCOPE, `provider:${providerId}:${field}`);
+  if (!row?.value_encrypted) return null;
+  // Metadata rows are encrypted too — one storage path, one key, no "which
+  // rows are secret" judgement call at read time.
+  const plain = await decryptCredential(row.value_encrypted, cryptoOpts);
+  if (field === "models" || field === "reasoning_efforts") {
+    try { return JSON.parse(plain); } catch { return null; }
+  }
+  return plain;
+}
+
+/**
+ * Load one owner's providers as provider records (apiKey decrypted, internal).
+ * Not for client responses — callers must go through clientRecord.
+ */
+export async function getOwnerProviders(owner, { cryptoOpts } = {}) {
+  if (!owner) return [];
+  const ids = ownerProviderIds(owner);
+  const out = [];
+  for (const id of ids) {
+    const [name, baseUrl, apiKey, auth, models, reasoningEfforts] = await Promise.all([
+      readOwnerField(owner, id, "name", { cryptoOpts }),
+      readOwnerField(owner, id, "base_url", { cryptoOpts }),
+      readOwnerField(owner, id, "api_key", { cryptoOpts }),
+      readOwnerField(owner, id, "auth", { cryptoOpts }),
+      readOwnerField(owner, id, "models", { cryptoOpts }),
+      readOwnerField(owner, id, "reasoning_efforts", { cryptoOpts }),
+    ]);
+    out.push({
+      id,
+      name: name || id,
+      baseUrl: baseUrl || "",
+      apiKey: apiKey || "",
+      auth: auth === "none" ? "none" : "bearer",
+      type: "openai-completions",
+      models: Array.isArray(models) && models.length ? models : DEFAULT_MODELS,
+      reasoningEfforts: Array.isArray(reasoningEfforts) ? reasoningEfforts : [],
+      owner,
+      createdAt: null,
+      lastTest: null,
+    });
+  }
+  return out;
+}
+
+/** Effective provider list for one owner: their own over the platform default. */
+export async function listProvidersForOwner(owner, { cryptoOpts } = {}) {
+  const mine = await getOwnerProviders(owner, { cryptoOpts });
+  const mineIds = new Set(mine.map((p) => p.id));
+  const platform = readProvidersDoc().providers.filter((p) => !mineIds.has(p.id));
+  return [...mine, ...platform];
+}
+
+/** Raw record (with apiKey) for one owner, falling back to the platform default. */
+export async function getProviderRecordForOwner(owner, providerId, { cryptoOpts } = {}) {
+  if (owner) {
+    const mine = await getOwnerProviders(owner, { cryptoOpts });
+    const hit = mine.find((p) => p.id === providerId);
+    if (hit) return hit;
+  }
+  return getProviderRecord(providerId);
+}
+
+async function writeOwnerField(owner, providerId, field, plain, { cryptoOpts } = {}) {
+  const value = plain == null ? null : (typeof plain === "string" ? plain : JSON.stringify(plain));
+  const enc = value == null || value === "" ? null : await encryptCredential(value, cryptoOpts);
+  db.setUserCredential(owner, OWNER_SCOPE, `provider:${providerId}:${field}`, enc);
+}
+
+/** Delete every field row belonging to one owner provider. */
+export function deleteOwnerProvider(owner, providerId) {
+  let removed = 0;
+  for (const field of OWNER_META_FIELDS) {
+    if (db.deleteUserCredential(owner, OWNER_SCOPE, `provider:${providerId}:${field}`)) removed += 1;
+  }
+  return removed > 0;
+}
+
+/**
+ * Create a provider owned by `owner`. Same validation as the platform path, so
+ * a user cannot save something the platform would reject.
+ *
+ * @returns {Promise<object>} client-safe record
+ */
+export async function createProviderForOwner(owner, input, { cryptoOpts } = {}) {
+  if (!owner) throw new ProviderError("invalid", "an owner is required to create a personal provider");
+  const clean = validateInput(input, { requireKey: true });
+  // URL policy: first version only allows the platform's known upstreams, so a
+  // user cannot point us at an arbitrary destination (credential-url-safety —
+  // "首版只从内置清单选"). Enforced here, not only in the route, so any future
+  // caller inherits it.
+  assertKnownUpstream(clean.baseUrl);
+  const existing = new Set((await getOwnerProviders(owner, { cryptoOpts })).map((p) => p.id));
+  for (const p of (await getOwnerProviders(owner, { cryptoOpts }))) {
+    if (p.name.toLowerCase() === clean.name.toLowerCase()) {
+      throw new ProviderError("duplicate", `a provider named "${clean.name}" already exists`);
+    }
+  }
+  const id = uniqueId(clean.name, existing);
+  await writeOwnerField(owner, id, "name", clean.name, { cryptoOpts });
+  await writeOwnerField(owner, id, "base_url", clean.baseUrl, { cryptoOpts });
+  await writeOwnerField(owner, id, "api_key", clean.apiKey, { cryptoOpts });
+  await writeOwnerField(owner, id, "auth", clean.auth, { cryptoOpts });
+  await writeOwnerField(owner, id, "models", DEFAULT_MODELS, { cryptoOpts });
+  await writeOwnerField(owner, id, "reasoning_efforts", clean.reasoningEfforts || [], { cryptoOpts });
+  console.log(`[llm-providers] added personal provider "${clean.name}" (${id}) for an owner`);
+  return clientRecord({
+    id, name: clean.name, baseUrl: clean.baseUrl, apiKey: clean.apiKey,
+    auth: clean.auth, models: DEFAULT_MODELS, reasoningEfforts: clean.reasoningEfforts || [],
+  });
+}
+
+/**
+ * Update one owner's provider. Omitted fields keep current values; an empty
+ * apiKey keeps the stored key (same convention as the platform path).
+ */
+export async function updateProviderForOwner(owner, providerId, input, { cryptoOpts } = {}) {
+  if (!owner) throw new ProviderError("invalid", "an owner is required");
+  const mine = await getOwnerProviders(owner, { cryptoOpts });
+  const current = mine.find((p) => p.id === providerId);
+  if (!current) throw new ProviderError("not_found", `provider ${providerId} not found for this owner`);
+  const merged = {
+    name: input.name !== undefined ? input.name : current.name,
+    baseUrl: input.baseUrl !== undefined ? input.baseUrl : current.baseUrl,
+    apiKey: input.apiKey && String(input.apiKey).trim() ? String(input.apiKey).trim() : current.apiKey,
+    reasoningEfforts: input.reasoningEfforts !== undefined ? input.reasoningEfforts : current.reasoningEfforts,
+    auth: input.auth !== undefined ? input.auth : current.auth,
+  };
+  const clean = validateInput(merged, { requireKey: (merged.auth ?? "bearer") === "bearer" });
+  if (input.baseUrl !== undefined) assertKnownUpstream(clean.baseUrl);
+  await writeOwnerField(owner, providerId, "name", clean.name, { cryptoOpts });
+  await writeOwnerField(owner, providerId, "base_url", clean.baseUrl, { cryptoOpts });
+  if (input.apiKey !== undefined) await writeOwnerField(owner, providerId, "api_key", clean.apiKey, { cryptoOpts });
+  await writeOwnerField(owner, providerId, "auth", clean.auth, { cryptoOpts });
+  if (input.reasoningEfforts !== undefined) {
+    await writeOwnerField(owner, providerId, "reasoning_efforts", clean.reasoningEfforts || [], { cryptoOpts });
+  }
+  if (input.models !== undefined) {
+    await writeOwnerField(owner, providerId, "models", normalizeModelsInput(input.models), { cryptoOpts });
+  }
+  return clientRecord({ ...current, ...clean, owner });
 }
 
 // ── Reserved-route override (add-editable-llm-route, design D1) ─────────────
@@ -521,7 +720,7 @@ export function deleteProvider(id) {
   console.log(`[llm-providers] deleted "${removed.name}" (${id})`);
 }
 
-function clientRecord(p) {
+export function clientRecord(p) {
   const roster = p.models || DEFAULT_MODELS;
   // `models` stays an id list (client pickers key on it), but the editor needs
   // the numbers the runtime actually resolves — otherwise it prefills from its
@@ -561,10 +760,14 @@ export function envRefForProvider(id) {
 
 // Build the llm-pi-ai providers entries for user routes. Each route references
 // its key by env name (resolved from .credentials.yaml by dsh-credentials-local).
-export function buildUserProviderEntries() {
+export function buildUserProviderEntries(ownerProviders = null) {
   const providers = {};
   const models = [];
-  for (const p of readProvidersDoc().providers) {
+  // `ownerProviders` (add-user-supplied-credentials, L1): when the caller has
+  // resolved a per-owner list, those records REPLACE the platform default for
+  // that profile. Omitted → exactly the pre-change behaviour.
+  const source = Array.isArray(ownerProviders) ? ownerProviders : readProvidersDoc().providers;
+  for (const p of source) {
     // Identity wire values: the operator's level names are sent verbatim.
     // Per-model levels (family table via sync, or an explicit editor value)
     // win over the provider-level default.
@@ -623,9 +826,10 @@ function effortLevelsOf(model) {
 // seeded with an EMPTY value: the route's env ref stays resolvable for dsh, but
 // no key material exists to leak. Only providers with a key would have been
 // excluded before this.
-export function credentialRefsForUserProviders() {
+export function credentialRefsForUserProviders(ownerProviders = null) {
   const refs = {};
-  for (const p of readProvidersDoc().providers) {
+  const source = Array.isArray(ownerProviders) ? ownerProviders : readProvidersDoc().providers;
+  for (const p of source) {
     // Keyless lane: an EMPTY value keeps the env ref resolvable without any
     // key material. Auth-less records (pre-lane) count as bearer → skipped.
     if (p.auth === "none") refs[envRefForProvider(p.id)] = "";
