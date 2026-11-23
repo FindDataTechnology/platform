@@ -1473,7 +1473,12 @@
       "revokeHint": "Identifiant local supprimé. La clé existe toujours dans 词元 : révoquez-la sur token.finddatatech.cloud.",
       "pasteInstead": "Vous avez déjà une clé ? Collez-la",
       "probe": "Sonde",
-      "footnote": "Un 401 marque la clé comme à reconnecter ; relier émet une nouvelle clé. Le compte lié prime sur une clé collée."
+      "footnote": "Un 401 marque la clé comme à reconnecter ; relier émet une nouvelle clé. Le compte lié prime sur une clé collée.",
+      "pricing": "Tarif heure creuse/pleine",
+      "pricingOffpeak": "Heure creuse actuelle",
+      "pricingPeak": "Heure pleine actuelle",
+      "until": "jusqu'au",
+      "capacity": "Débit observé"
     },
     "delegation": {
       "hint": "Déléguez certaines décisions au délégué de l'équipe. Les catégories à fort impact (changement de config / RH / dépense) restent les vôtres par défaut — vous pouvez déverrouiller chacune, et ses décisions portent une fenêtre de révocation.",
