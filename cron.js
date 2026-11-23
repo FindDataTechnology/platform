@@ -671,6 +671,8 @@ async function addJob({
   projectId,
   carrier,
   packId,
+  concurrency,
+  workbench,
   // 岗位级顶替豁免（3.2 的 manifest 入口）：不声明 = false = 可被顶替，
   // 与加入本字段之前逐字节一致。谁该豁免是业务配置，代码只负责把声明送到记录上。
   noSupersede,
@@ -816,6 +818,10 @@ async function addJob({
     // remote router read it; the engine never invents values.
     carrier: carrier ?? null,
     packId: packId ?? null,
+    // 并行份数与工作台（fleet-run-concurrency 4.4）：随物化 spec 进任务记录，
+    // 与 carrier 同款——null = 未声明，resolver 落到舰队/部署层。
+    concurrency: Number.isInteger(concurrency) ? concurrency : null,
+    workbench: workbench ?? null,
     ...(isClusterTask
       ? {
           clusterId,
@@ -869,7 +875,7 @@ async function updateJob(id, changes = {}) {
     throw new Error("only schedule tasks can be updated in place");
   }
 
-  const { cron, when, prompt, tz, sessionTitle, preset, agent, tool, clusterId, clusterName, agentCount, executionPolicy, targetAgents, sourceTag, delayMinutes, interval, maxRuns, carrier, packId, noSupersede } = changes;
+  const { cron, when, prompt, tz, sessionTitle, preset, agent, tool, clusterId, clusterName, agentCount, executionPolicy, targetAgents, sourceTag, delayMinutes, interval, maxRuns, carrier, packId, concurrency, workbench, noSupersede } = changes;
 
   if (cron !== undefined) {
     if (!cron || typeof cron !== "string") throw new Error("cron must be a non-empty string");
@@ -1026,6 +1032,10 @@ async function updateJob(id, changes = {}) {
   // bound session and execution history survive (换身体不换会话).
   if (carrier !== undefined) task.carrier = carrier ?? null;
   if (packId !== undefined) task.packId = packId ?? null;
+  // 并行份数与工作台（fleet-run-concurrency 4.4）：配置原位改写，任务 id / 会话 /
+  // 执行历史都不动（与 carrier 同款）。
+  if (concurrency !== undefined) task.concurrency = Number.isInteger(concurrency) ? concurrency : null;
+  if (workbench !== undefined) task.workbench = workbench ?? null;
   // 豁免可被就地改回（reconcile 的 drift 修正）：false 要真的删掉这个键，
   // 否则记录上留一个 `noSupersede: false`，读的人会以为"声明过但没生效"。
   if (noSupersede !== undefined) {

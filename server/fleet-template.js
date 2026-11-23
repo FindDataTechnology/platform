@@ -66,6 +66,10 @@ export const MEMBER_RUNTIME_FIELDS = Object.freeze([
   "contextBudget",
   "carrier",
   "inputPolicy",
+  // 并行份数与工作台隔离（fleet-run-concurrency）：两者都有 createMember 的
+  // INSERT 列，所以按本清单的语义（「能对上 INSERT 列」）放在这里。
+  "concurrency",
+  "workbench",
 ]);
 
 // Every member key the parser knows: the structural fields handled inline
@@ -103,9 +107,14 @@ export const MEMBER_CHARTER_MAX_CHARS = 600;
 const CONTEXT_BUDGET_FLOOR = 1024;
 const CONTEXT_BUDGET_CEILING = 2_000_000;
 
+// 并行份数的字面硬顶与工作台词表（fleet-run-concurrency）：本模块必须保持
+// gateway-pure，故在此重述；与 server/fleet-model.js 的同名常量由漂移测试对拍。
+const CONCURRENCY_HARD_MAX = 16;
+const WORKBENCH_MODES = Object.freeze(["off", "auto"]);
+
 // Exported so the drift test can compare them against server/fleet-model.js's
 // same-named constants without importing that module here (purity).
-export { CONTEXT_BUDGET_FLOOR, CONTEXT_BUDGET_CEILING };
+export { CONTEXT_BUDGET_FLOOR, CONTEXT_BUDGET_CEILING, CONCURRENCY_HARD_MAX, WORKBENCH_MODES };
 
 const isNonEmptyString = (v) => typeof v === "string" && v.trim().length > 0;
 const isPlainObject = (v) => !!v && typeof v === "object" && !Array.isArray(v);
@@ -158,6 +167,19 @@ function validateRuntimeField(key, value, ref) {
       return null;
     case "inputPolicy":
       if (value !== null && !isPlainObject(value)) return `${where} must be a plain object or null`;
+      return null;
+    // 并行份数与工作台（fleet-run-concurrency）。与 effort 同一种分工：解析期只
+    // 校验**形状与字面闭合域**，真正依赖部署的天花板（池宽/内存/在途）由 live
+    // 写面 validateConcurrencyWorkbench 拥有——模板不知道它会被装进哪个部署。
+    case "concurrency":
+      if (value !== null && (!Number.isInteger(value) || value < 1 || value > CONCURRENCY_HARD_MAX)) {
+        return `${where} must be an integer between 1 and ${CONCURRENCY_HARD_MAX}, or null`;
+      }
+      return null;
+    case "workbench":
+      if (value !== null && !WORKBENCH_MODES.includes(value)) {
+        return `${where} must be one of ${WORKBENCH_MODES.join(", ")} (or null)`;
+      }
       return null;
     default:
       return null;
@@ -359,6 +381,21 @@ export function parseFleetTemplate(manifest) {
     if (m.memory !== undefined) {
       const err = validateMemberMemory(m.memory, ref);
       if (err) return { ok: false, error: err, code: "fleet_member_memory_invalid" };
+    }
+    // 交叉闸（fleet-run-concurrency 2.2）：判**生效值**，不判声明值。岗位可以不写
+    // workbench，只要模板舰队层写了 `constraints.workbench: "auto"`，`concurrency>1`
+    // 就是合法的——所以这里要先按「岗位 → 模板舰队层 → 部署默认」解析一遍，再判。
+    // 并行而各占一桌是物理前提，不是可以省掉的确认，因此在装配期就拒收。
+    {
+      const effConc = m.concurrency ?? section.orchestration?.constraints?.concurrency ?? 1;
+      const effWb = m.workbench ?? section.orchestration?.constraints?.workbench ?? "off";
+      if (effConc > 1 && effWb === "off") {
+        return {
+          ok: false,
+          error: `member '${ref}' declares concurrency ${effConc} with workbench 'off' — 并行运行必须各自独占工作台（把 workbench 设为 "auto"，或在舰队 constraints 里声明）`,
+          code: "fleet_member_parallel_needs_workbench",
+        };
+      }
     }
     const title = m.title ?? m.titleKey;
     if (typeof title !== "string" || !title.trim()) {
@@ -614,6 +651,9 @@ export function parseFleetTemplate(manifest) {
         contextBudget: m.contextBudget ?? null,
         carrier: m.carrier ?? null,
         inputPolicy: m.inputPolicy ?? null,
+        // 并行份数与工作台（fleet-run-concurrency）：未声明即 null，不填默认。
+        concurrency: m.concurrency ?? null,
+        workbench: m.workbench ?? null,
         // 逐岗章程：原样带过（未声明 = null，不填默认）。装台器把它写进该岗
         // agent 文档的 memory.guidance，读面与 persona 从那里取同一份。
         memory: m.memory ?? null,

@@ -629,7 +629,7 @@ function insertTask(record) {
 // immediately enqueue — no schedule is attached, so no schedule-side
 // lifecycle ever applies. `origin` tags the creating front-end (e.g.
 // { mc: <consoleTaskId> }) and persists with the record.
-function createManualTask({ prompt, persona, agent, tool, sessionTitle, initiator, initiatorPreset, initiatorGroup, origin, executionPolicy = null, carrier = null, packId = null, humanPriority = false, flow = null }) {
+function createManualTask({ prompt, persona, agent, tool, sessionTitle, initiator, initiatorPreset, initiatorGroup, origin, executionPolicy = null, carrier = null, packId = null, concurrency = null, workbench = null, humanPriority = false, flow = null }) {
   if (!prompt || typeof prompt !== "string") throw new Error("prompt is required");
   const id = `task_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   // Exactly one target flavor: a cell persona, a market a2a agent, or a tool
@@ -648,6 +648,10 @@ function createManualTask({ prompt, persona, agent, tool, sessionTitle, initiato
     targetType: agent ? "a2a" : tool ? "tool" : "persona",
     carrier: carrier ?? null,
     packId: packId ?? null,
+    // 并行份数与工作台（fleet-run-concurrency）：手动派活同样可声明，与 cron
+    // 物化的任务同一套 resolver 读取。null = 未声明 ⇒ 继承舰队/部署。
+    concurrency: Number.isInteger(concurrency) ? concurrency : null,
+    workbench: workbench ?? null,
     sessionId: `task-${id}`,
     sessionTitle: sessionTitle || null,
     tz: null,

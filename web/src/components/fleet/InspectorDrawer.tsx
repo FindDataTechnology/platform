@@ -40,6 +40,20 @@ export interface InspectorMember {
   effort: string | null;
   /** Declared per-turn context budget; null = unlimited. */
   contextBudget: number | null;
+  /** Run concurrency read face (fleet-run-concurrency 3.1): four numbers, plus
+   *  live held/queued. `declared` is the operator's own value (null = inherit);
+   *  `effective` is what capacity allows; `limitedBy` names what capped it. */
+  concurrency?: {
+    declared: number | null;
+    source: string;
+    workbench: string;
+    ceiling: number | { unknown: true; reason: string } | null;
+    effective: number | null;
+    limitedBy: string | null;
+    held: number | null;
+    queued: number | null;
+    unreadable?: string[];
+  } | null;
   effectiveModel: string | null;
   modelNotice: string | null;
   status: string;
@@ -173,6 +187,9 @@ export function MemberInspector({
   const [fallbackModel, setFallbackModel] = useState(member.fallbackModel ?? "");
   const [effort, setEffort] = useState(member.effort ?? "");
   const [contextBudget, setContextBudget] = useState(member.contextBudget != null ? String(member.contextBudget) : "");
+  // 并行份数与工作台（fleet-run-concurrency 5.1）：空串 = 未声明（继承）。
+  const [concurrency, setConcurrency] = useState(member.concurrency?.declared != null ? String(member.concurrency.declared) : "");
+  const [workbench, setWorkbench] = useState(member.concurrency?.workbench ?? "off");
   const [denseConfirmed, setDenseConfirmed] = useState(false);
   const [configError, setConfigError] = useState<string | null>(null);
   // 播报音色（add-room-voice-and-catalog）：空串 = 未声明（回落部署默认）。
@@ -289,12 +306,28 @@ export function MemberInspector({
       setConfigError(t("fleets.inspector.contextBudgetInvalid"));
       return;
     }
+    // 并行份数与工作台（fleet-run-concurrency 5.1）：与 effort/contextBudget 同一条
+    // 纪律——空串 = 清除声明。off + 份数>1 在保存前就被拦下（与服务端同一条闸，
+    // 不靠服务端兜底：那种错误只有到了服务端才暴露，用户看到的是一个 400）。
+    const concNum = concurrency.trim() === "" ? null : Number(concurrency.trim());
+    if (concurrency.trim() !== "" && (!Number.isInteger(concNum) || (concNum ?? 0) < 1)) {
+      setConfigError(t("fleets.inspector.concurrencyInvalid"));
+      return;
+    }
+    const effConc = concNum ?? (member.concurrency?.declared ?? 1);
+    const effWb = workbench || (member.concurrency?.workbench ?? "off");
+    if (effConc > 1 && effWb === "off") {
+      setConfigError(t("fleets.inspector.parallelNeedsWorkbench"));
+      return;
+    }
     await onAction(base, "PATCH", {
       ...(cadence ? { cadence } : {}),
       model: model.trim() || null,
       fallbackModel: fallbackModel.trim() || null,
       ...(effortLevels.length ? { effort: effort || null } : {}),
       contextBudget: budgetNum,
+      concurrency: concNum,
+      workbench,
       // An empty selection clears the declaration (null = inherit). The server
       // validates the pair against the catalog and rejects an unknown one.
       voice: voice ? { model: voice.split("|")[0], voice: voice.split("|")[1] } : null,
@@ -545,6 +578,43 @@ export function MemberInspector({
                 <p className="text-muted-foreground">
                   {t("fleets.inspector.effective")}: {member.effectiveModel || "—"}
                 </p>
+                {/* 并行份数与工作台（fleet-run-concurrency 5.1）。生效值小于声明值时
+                    必须点名压顶原因：只显示一个较小的数，读者分不出「上限就是这么多」
+                    与「配了更多但此刻只放得下这么多」，而两者处置相反。 */}
+                <Label htmlFor="ins-concurrency">{t("fleets.inspector.concurrency")}</Label>
+                <Input
+                  id="ins-concurrency"
+                  type="number"
+                  min={1}
+                  value={concurrency}
+                  placeholder={t("fleets.inspector.concurrencyInherit")}
+                  onChange={(e) => setConcurrency(e.target.value)}
+                  data-testid="inspector-concurrency"
+                />
+                <div className="flex flex-col gap-1">
+                  <Label htmlFor="ins-workbench">{t("fleets.inspector.workbench")}</Label>
+                  <select
+                    id="ins-workbench"
+                    value={workbench}
+                    onChange={(e) => setWorkbench(e.target.value)}
+                    data-testid="inspector-workbench"
+                    className="h-10 rounded-md border border-input bg-background px-3 text-sm text-foreground"
+                  >
+                    <option value="off">{t("fleets.inspector.workbenchOff")}</option>
+                    <option value="auto">{t("fleets.inspector.workbenchAuto")}</option>
+                  </select>
+                </div>
+                {member.concurrency?.effective != null ? (
+                  <p className="text-muted-foreground" data-testid="inspector-concurrency-effective">
+                    {t("fleets.inspector.concurrencyEffective")}: {member.concurrency.effective}
+                    {member.concurrency.limitedBy
+                      ? ` · ${t("fleets.inspector.concurrencyLimited")} ${member.concurrency.limitedBy}`
+                      : ""}
+                    {member.concurrency.held != null
+                      ? ` · ${t("fleets.inspector.concurrencyHeld")} ${member.concurrency.held}/${member.concurrency.effective}`
+                      : ""}
+                  </p>
+                ) : null}
               </div>
             ) : null}
             {/* 播报音色（add-room-voice-and-catalog）：打分岗共用同一编队音色面，

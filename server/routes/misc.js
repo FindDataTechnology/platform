@@ -14,6 +14,8 @@ import { applySpaHeaders, SHELL_CACHE_CONTROL } from "../../lib/spa-static-heade
 import { storeDir } from "../../paths.js";
 import { listProjects, upsertProjectByName, renameProject, listInstalledPacks } from "../../db.js";
 import * as taskEngine from "../../task-engine.js";
+import { getFleetDatabase } from "./fleets-db.js";
+import { buildConcurrencyView } from "../fleet-concurrency-view.js";
 import { readInjectionSurface } from "../../dsh-profile.js";
 import { mcpBudgetCheck } from "../../lib/cell-mcp-budget.js";
 import { resolveWebsearchRelay, maskToken, getUserKey, setUserKey, clearUserKey } from "../../lib/websearch-relay.js";
@@ -254,6 +256,29 @@ function safeFairnessSnapshot() {
   }
 }
 
+// Per-role concurrency projection for the readiness probe (fleet-run-concurrency
+// 3.2). Read-only extra exactly like `fairness` above: it NEVER participates in
+// `ready` / `degraded`, which stay queueHealth's verdict. A metric that cannot be
+// read is reported as `unknown` with a reason — never as a zero, because "no
+// runs" and "could not look" have opposite meanings to an operator.
+function safeRoleConcurrency() {
+  try {
+    const db = getFleetDatabase();
+    const records = taskEngine.allRecords?.() ?? [];
+    const fleets = new Map(db.listFleets().map((f) => [f.id, f]));
+    const rows = [];
+    for (const fleet of fleets.values()) {
+      for (const m of db.listMembers(fleet.id)) {
+        const view = buildConcurrencyView(m, fleet, { records });
+        rows.push({ fleetId: m.fleetId, memberId: m.id, title: m.title, ...view });
+      }
+    }
+    return { ok: true, roles: rows };
+  } catch (e) {
+    return { ok: false, error: String(e?.message || e), roles: [] };
+  }
+}
+
 export function registerMiscRoutes(ctx) {
   const { app, catalog, db, cron } = ctx;
   registerRoleRoutes(ctx);
@@ -413,6 +438,7 @@ export function registerMiscRoutes(ctx) {
         // `degraded` are still decided by queueHealth alone, so the liveness
         // contract that fix-task-queue-deadlock landed is untouched.
         fairness: safeFairnessSnapshot(),
+        roles: safeRoleConcurrency(),
       },
     });
   });
@@ -985,6 +1011,19 @@ export function registerMiscRoutes(ctx) {
         // it can mean "only exempt rounds are queued" or "no cell answered".
         queuedExempt: queue.queuedExempt ?? 0,
         degraded: queue.degraded === true,
+        // Concurrency aggregate (fleet-run-concurrency 3.3): counts only, no ids
+        // or titles — this route is reachable without auth, so it answers "how
+        // many posts run in parallel, how many are capped" without naming them.
+        // Per-role detail stays on /api/ready.
+        ...(() => {
+          try {
+            const r = safeRoleConcurrency();
+            if (!r.ok) return { rolesUnknown: true };
+            const pinned = r.roles.filter((x) => x.effective !== null && x.effective > 1).length;
+            const capped = r.roles.filter((x) => x.limitedBy !== null).length;
+            return { rolesParallel: pinned, rolesCapped: capped };
+          } catch { return { rolesUnknown: true }; }
+        })(),
       });
     } catch (e) {
       // A broken projection must not read as "healthy queue".

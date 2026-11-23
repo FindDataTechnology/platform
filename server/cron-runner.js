@@ -74,6 +74,59 @@ export function resolveTaskCarrier(job, { db = null } = {}) {
   return "auto";
 }
 
+// ── Run concurrency and workbench (fleet-run-concurrency) ────────────────────
+//
+// The same three-layer chain the carrier uses, one field at a time:
+//   member.concurrency → fleet constraints.concurrency → CELL_CONCURRENCY_DEFAULT → 1
+//   member.workbench   → fleet constraints.workbench   → CELL_WORKBENCH_DEFAULT   → "off"
+//
+// Both return the DECLARED value (or the chain's fall-through), not the effective
+// one: the ceiling that turns a declaration into an effective count depends on
+// live capacity and lives in `lib/fleet-concurrency.js`. Keeping them apart is the
+// point — a reader must be able to tell "the operator asked for 3" from "3 is
+// what capacity allows".
+//
+// No cache by design (two local sqlite reads, µs): a cached chain drifts from the
+// row it mirrors the moment somebody PATCHes the member.
+export function resolveTaskConcurrency(job, { db = null } = {}) {
+  const own = job?.concurrency;
+  if (Number.isInteger(own) && own > 0) return own;
+  const fleetId = job?.sourceTag?.fleetId ?? null;
+  if (fleetId) {
+    try {
+      const fdb = db ?? getFleetDatabase();
+      const member = fdb?.getMember?.(job?.sourceTag?.memberId);
+      if (Number.isInteger(member?.concurrency) && member.concurrency > 0) return member.concurrency;
+      const fleet = fdb?.getFleet?.(fleetId);
+      const fc = fleet?.orchestration?.constraints?.concurrency;
+      if (Number.isInteger(fc) && fc > 0) return fc;
+    } catch { /* degrade to the deployment default */ }
+  }
+  const envDefault = Number(process.env.CELL_CONCURRENCY_DEFAULT);
+  if (Number.isInteger(envDefault) && envDefault > 0) return envDefault;
+  return 1;
+}
+
+export function resolveTaskWorkbench(job, { db = null } = {}) {
+  const own = String(job?.workbench ?? "").trim();
+  if (own === "off" || own === "auto") return own;
+  const fleetId = job?.sourceTag?.fleetId ?? null;
+  if (fleetId) {
+    try {
+      const fdb = db ?? getFleetDatabase();
+      const member = fdb?.getMember?.(job?.sourceTag?.memberId);
+      const mv = String(member?.workbench ?? "").trim();
+      if (mv === "off" || mv === "auto") return mv;
+      const fleet = fdb?.getFleet?.(fleetId);
+      const fv = String(fleet?.orchestration?.constraints?.workbench ?? "").trim();
+      if (fv === "off" || fv === "auto") return fv;
+    } catch { /* degrade to the deployment default */ }
+  }
+  const envDefault = String(process.env.CELL_WORKBENCH_DEFAULT ?? "").trim();
+  if (envDefault === "off" || envDefault === "auto") return envDefault;
+  return "off";
+}
+
 // The runner route (add-fleet-carrier D2; matching REWRITTEN by
 // add-runner-route-key-match): a runner-deployed persona appears in the
 // catalog as an a2a entry whose DEPLOYED AGENT KEY matches the task's persona

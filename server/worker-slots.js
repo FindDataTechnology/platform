@@ -18,6 +18,8 @@
 import { DshBridge } from "../dsh-bridge.js";
 import * as engine from "../task-engine.js";
 import * as chatHistory from "../chat-history.js";
+import { resolveTaskConcurrency, resolveTaskWorkbench } from "./cron-runner.js";
+import { concurrencyCeiling } from "../lib/fleet-concurrency.js";
 import { collectTurn, resolveTurnBudgetMs, roundChildSessionId, fleetTagOf, parkPersonaForTurn, attributeFailureAndSalvage, shouldSalvageReport, salvageReportAfterStop } from "./cron-runner.js";
 
 const REAP_SCAN_MS = 60_000;
@@ -34,6 +36,31 @@ function stopBridge(bridge) {
       bridge?.close?.();
     }
   } catch { /* best-effort */ }
+}
+
+// 生效并行份数：声明值（resolver 三层链）与天花板（池宽/舰队在途）取小。
+// 池宽就是本进程的 cap；舰队在途由 placeable 的独立闸管，所以这里不重复计。
+function effectiveConcurrencyFor(task) {
+  let declared = 1;
+  try { declared = resolveTaskConcurrency(task); } catch { declared = 1; }
+  const c = concurrencyCeiling({ workerCap: readCap() > 0 ? readCap() : 1 });
+  const ceiling = c.ceiling === null ? declared : c.ceiling;
+  return Math.max(1, Math.min(declared, ceiling));
+}
+
+// 工作台 cwd 的注入缝（fleet-run-concurrency 4.3 / fleet-run-workbench）。本 change
+// 只定义"哪一轮该拿哪份工作台"的接线点；真正建目录/worktree 的是宿主注入的这个
+// 回调（兄弟 change）。未注入 ⇒ 返回 undefined ⇒ 不覆写 cwd，行为与今天逐字节相同。
+function resolveWorkbenchCwdFor(task, ctx) {
+  try {
+    if (resolveTaskWorkbench(task) !== "auto") return undefined;
+    const fn = ctx?.workbenchCwdForTask;
+    if (typeof fn !== "function") return undefined;
+    const p = fn(task);
+    return typeof p === "string" && p.trim() ? p : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function readCap() {
@@ -103,7 +130,9 @@ export function attachWorkerPool(ctx, { spawnBridge = null, idleReapMs = IDLE_RE
     };
   }
 
-  async function spawnWorker(persona) {
+  // 工作台落点（fleet-run-concurrency 4.3）：由 runTaskOn 在认领时给出（它知道是
+  // 哪一轮），spawn 只是把它交给 bridge。缺省 undefined ⇒ 不覆写 cwd。
+  async function spawnWorker(persona, { workbenchCwd = undefined } = {}) {
     const construct = spawnBridge || ((params) => new DshBridge(params));
     // Per-member MCP patch (add-member-knowledge-profile): a worker is pinned
     // to ONE persona for its life, so the member's deployment identity can be
@@ -124,6 +153,8 @@ export function attachWorkerPool(ctx, { spawnBridge = null, idleReapMs = IDLE_RE
       persona,
       busy: false,
       currentSession: null,
+      currentFleet: null,
+      currentMember: null,
       collectors: new Map(),
       activeTurns: new Map(),
       lastUsedAt: Date.now(),
@@ -136,6 +167,13 @@ export function attachWorkerPool(ctx, { spawnBridge = null, idleReapMs = IDLE_RE
       // token + library collections); null keeps the shared patch unchanged.
       ...(memberPatchPath ? { mcpPatchPath: memberPatchPath } : {}),
       agentPreset: persona,
+      // Run workbench (fleet-run-concurrency 4.3): when the run declares one, its
+      // working directory overrides the deployment-wide cwd this pool inherits.
+      // `off` (the default) leaves `ctx.workerSpawnParams.cwd` untouched — the
+      // byte-identical path. The workbench itself (git worktree vs directory,
+      // quota, collection) is `fleet-run-workbench`'s job; this seam only points
+      // the child at it.
+      ...(workbenchCwd ? { cwd: workbenchCwd } : {}),
       onEvent: pumpFor(worker),
     });
     await worker.bridge.start();
@@ -162,6 +200,9 @@ export function attachWorkerPool(ctx, { spawnBridge = null, idleReapMs = IDLE_RE
     // identify a round the same way.
     const childSessionId = roundChildSessionId(task, Date.now(), task.roundSeq ?? 0);
     worker.currentFleet = fleetTagOf(task)?.fleetId ?? null;
+    // 角色在途闸（fleet-run-concurrency 4.1）要用 (fleetId, memberId) 这对键计
+    // 「这个岗位此刻有几份在跑」，所以成员也记在这里，与 currentFleet 同生共死。
+    worker.currentMember = fleetTagOf(task)?.memberId ?? null;
     // `currentSession` is the COLLECTOR and ABORT key — pumpFor() and the slot
     // watchdog both read it — so it must be the id the runtime is actually
     // prompted under (the rotated child). The mirror id stays the transcript /
@@ -554,6 +595,7 @@ export function attachWorkerPool(ctx, { spawnBridge = null, idleReapMs = IDLE_RE
       if (timer) clearTimeout(timer);
       worker.busy = false;
       worker.currentFleet = null;
+      worker.currentMember = null;
       worker.lastUsedAt = Date.now();
       emitPoolState();
       scheduleNext();
@@ -665,6 +707,20 @@ export function attachWorkerPool(ctx, { spawnBridge = null, idleReapMs = IDLE_RE
     return true;
   }
 
+  // 每角色在途计数（fleet-run-concurrency 4.1）：一个岗位在生效并行份数之内可有
+  // 多个回合同时推进，但不得超过它。与舰队级 FLEET_MAX_INFLIGHT 是两个维度——
+  // 舰队闸限制整支舰队，角色闸限制单个岗位；两者都满足才派发。
+  // 计数来自**池子在跑**的那些 worker（currentRole），而不是引擎的历史记录：
+  // 池子才是并发事实的持有者。
+  function roleInFlight(fleetId, memberId) {
+    if (!fleetId || !memberId) return 0;
+    let n = 0;
+    for (const w of workers) if (w.busy && w.currentFleet === fleetId && w.currentMember === memberId) n += 1;
+    for (const key of pendingRoles) if (key === `${fleetId}|${memberId}`) n += 1;
+    return n;
+  }
+  const pendingRoles = new Set();
+
   function scheduleNext() {
     const fleetCap = (() => {
       const n = Number(process.env.FLEET_MAX_INFLIGHT);
@@ -683,7 +739,15 @@ export function attachWorkerPool(ctx, { spawnBridge = null, idleReapMs = IDLE_RE
         const persona = t.preset;
         if (!persona) return false;
         const fleetId = t.sourceTag?.fleetId ?? null;
+        const memberId = t.sourceTag?.memberId ?? null;
         if (fleetId && fleetInFlight(fleetId) >= fleetCap) return false; // admission gate: stay queued
+        // 角色闸（fleet-run-concurrency 4.1）：生效并行份数用尽时留在队列，不失败、
+        // 不抢占。生效值由 resolver 现算（声明值被天花板压过），所以池宽或内存
+        // 一变，这道闸下一次判据就跟着变。
+        if (fleetId && memberId) {
+          const eff = effectiveConcurrencyFor(t);
+          if (roleInFlight(fleetId, memberId) >= eff) return false;
+        }
         const human = t.humanPriority === true;
         // Idle match: a human wake may take the idle human-priority worker
         // (the extra slot); normal tasks never do — it stays reserved.
@@ -748,10 +812,20 @@ export function attachWorkerPool(ctx, { spawnBridge = null, idleReapMs = IDLE_RE
       spawning++;
       const spawnFleetId = task.sourceTag?.fleetId ?? null;
       if (spawnFleetId) pendingFleets.set(spawnFleetId, (pendingFleets.get(spawnFleetId) ?? 0) + 1);
-      spawnWorker(persona)
+      // 角色占位（fleet-run-concurrency 4.1）：与 pendingFleets 同一类竞态——
+      // spawn→runTaskOn 是异步的，这段窗口里 roleInFlight 看不到刚认领的这一份，
+      // 于是第二个同角色任务会以为还有空位。同步占位，worker 接手后释放。
+      const spawnRoleKey = spawnFleetId && task.sourceTag?.memberId
+        ? `${spawnFleetId}|${task.sourceTag.memberId}` : null;
+      if (spawnRoleKey) pendingRoles.add(spawnRoleKey);
+      // 工作台 cwd（fleet-run-concurrency 4.3）：声明 auto 时由宿主的工作台模块
+      // 提供；缺省（off / 未接线）⇒ undefined ⇒ 不覆写，走部署 cwd 逐字节原路径。
+      const workbenchCwd = resolveWorkbenchCwdFor(task, ctx);
+      spawnWorker(persona, { workbenchCwd })
         .then((w) => {
           spawning--;
           if (beyondCap) w.humanPriority = true;
+          if (spawnRoleKey) pendingRoles.delete(spawnRoleKey);
           const p = runTaskOn(w, id);
           if (spawnFleetId) {
             const left = (pendingFleets.get(spawnFleetId) ?? 1) - 1;
@@ -762,6 +836,7 @@ export function attachWorkerPool(ctx, { spawnBridge = null, idleReapMs = IDLE_RE
         })
         .catch((err) => {
           spawning--;
+          if (spawnRoleKey) pendingRoles.delete(spawnRoleKey);
           if (beyondCap) humanExtraOut = false; // the extra spawn never landed
           console.error(`[worker-pool] spawn for ${persona} failed: ${err.message}; task ${id} falls back to the primary slot`);
           engine.runOnPrimary(id);

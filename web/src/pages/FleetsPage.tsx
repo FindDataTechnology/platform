@@ -161,7 +161,7 @@ interface FleetDetail {
   // the read-time edge set (supervisor's implicit edges are marked).
   orchestration?: {
     mode: string | null;
-    constraints: { maxChainDepth?: number; spanMax?: number; budgetPerEdgeMin?: number } | null;
+    constraints: { maxChainDepth?: number; spanMax?: number; budgetPerEdgeMin?: number; concurrency?: number; workbench?: string } | null;
     edges: Array<{
       kind: string;
       from?: string;
@@ -408,6 +408,11 @@ export function FleetsPage() {
   const [dryRun, setDryRun] = useState<{ ok: boolean; errors?: { error: string }[]; warnings?: { warning: string }[]; diff?: unknown[] } | null>(null);
   const [applying, setApplying] = useState(false);
   const [designError, setDesignError] = useState<string | null>(null);
+  // 舰队级并行默认（fleet-run-concurrency 5.2）：岗位未声明时继承这两个值。
+  // 与编导边走同一条 draft → dry-run → confirm 车道——那既是既有唯一的舰队级
+  // 写入口，也意味着交叉闸（并行必须隔离）由服务端同一份校验判定，不新开第二扇门。
+  const [fleetConcDraft, setFleetConcDraft] = useState<string | null>(null);
+  const [fleetWbDraft, setFleetWbDraft] = useState<string | null>(null);
   const navigate = useNavigate();
 
   // The cockpit aggregate (agent-fleet-templates): one round-trip carrying
@@ -609,24 +614,33 @@ export function FleetsPage() {
 
   // ── design mode (v2 face 4): draft → dry-run → confirm → apply ────────────
 
-  const hasDraftOps = draftEdges.length > 0 || removedEdgeKeys.length > 0;
+  const hasDraftOps = draftEdges.length > 0 || removedEdgeKeys.length > 0
+    || fleetConcDraft !== null || fleetWbDraft !== null;
 
   // The terminal orchestration a confirmation would land: the declared section
   // with the draft's removals applied and additions appended (first edge on an
   // undeclared fleet starts a pipeline section).
   const terminalOrchestration = useMemo(() => {
     if (!detail || !hasDraftOps) return null;
-    const raw = (detail.fleet as { orchestration?: { mode?: string; constraints?: Record<string, number>; edges?: { kind: string; from?: string; to?: string; targets?: string[]; aggregate?: { kind: string; judge?: string }; cron?: string; rounds?: number }[] } | null }).orchestration ?? null;
+    const raw = (detail.fleet as { orchestration?: { mode?: string; constraints?: Record<string, number | string>; edges?: { kind: string; from?: string; to?: string; targets?: string[]; aggregate?: { kind: string; judge?: string }; cron?: string; rounds?: number }[] } | null }).orchestration ?? null;
     const kept = (raw?.edges ?? []).filter((e) => {
       if (e.kind === "fanout") return !(e.targets ?? []).every((t) => removedEdgeKeys.includes(`${e.from}→${t}:fanout`));
       return !removedEdgeKeys.includes(`${e.from ?? ""}→${e.to ?? ""}:${e.kind}`);
     });
+    // 舰队级并行默认（fleet-run-concurrency 5.2）：只带被改过的字段，未改的
+    // constraints 原样保留——不把没动过的声明写回去。
+    const draftConstraints = { ...(raw?.constraints ?? {}) };
+    if (fleetConcDraft !== null) {
+      if (fleetConcDraft.trim() === "") delete draftConstraints.concurrency;
+      else draftConstraints.concurrency = Number(fleetConcDraft.trim());
+    }
+    if (fleetWbDraft !== null) draftConstraints.workbench = fleetWbDraft;
     return {
       mode: raw?.mode ?? "pipeline",
-      constraints: raw?.constraints,
+      constraints: Object.keys(draftConstraints).length ? draftConstraints : raw?.constraints,
       edges: [...kept, ...draftEdges],
     };
-  }, [detail, draftEdges, removedEdgeKeys, hasDraftOps]);
+  }, [detail, draftEdges, removedEdgeKeys, hasDraftOps, fleetConcDraft, fleetWbDraft]);
 
   // Dry-run whenever the draft changes (the same validator the architect NL
   // lane rides — two doors, one judgment).
@@ -676,6 +690,8 @@ export function FleetsPage() {
       }
       setDraftEdges([]);
       setRemovedEdgeKeys([]);
+      setFleetConcDraft(null);
+      setFleetWbDraft(null);
       setDesign(false);
       await refresh();
     } finally {
@@ -687,6 +703,8 @@ export function FleetsPage() {
     setDesign(false);
     setDraftEdges([]);
     setRemovedEdgeKeys([]);
+    setFleetConcDraft(null);
+    setFleetWbDraft(null);
     setDryRun(null);
     setDesignError(null);
   };
@@ -1251,6 +1269,29 @@ export function FleetsPage() {
                                 {t("fleets.design.removed", { n: removedEdgeKeys.length })}
                               </span>
                             ) : null}
+                            {/* 舰队级并行默认（fleet-run-concurrency 5.2）：留空 =
+                                不改动该字段；两个值都走同一条 dry-run → confirm 闸。 */}
+                            <input
+                              type="number"
+                              min={1}
+                              placeholder={t("fleets.inspector.concurrency")}
+                              aria-label={t("fleets.inspector.concurrency")}
+                              className="w-28 rounded-md border border-border bg-card px-2 py-1"
+                              value={fleetConcDraft ?? ""}
+                              onChange={(e) => setFleetConcDraft(e.target.value)}
+                              data-testid="design-concurrency"
+                            />
+                            <select
+                              aria-label={t("fleets.inspector.workbench")}
+                              className="rounded-md border border-border bg-card px-2 py-1"
+                              value={fleetWbDraft ?? (detail?.orchestration?.constraints?.workbench ?? "")}
+                              onChange={(e) => setFleetWbDraft(e.target.value || null)}
+                              data-testid="design-workbench"
+                            >
+                              <option value="">{t("fleets.inspector.concurrencyInherit")}</option>
+                              <option value="off">{t("fleets.inspector.workbenchOff")}</option>
+                              <option value="auto">{t("fleets.inspector.workbenchAuto")}</option>
+                            </select>
                             {dryRun && !dryRun.ok ? (
                               <span className="text-destructive" data-testid="design-errors">
                                 {(dryRun.errors ?? []).map((e) => e.error).join("; ")}

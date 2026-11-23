@@ -74,7 +74,8 @@ function syncFleetPlugins(db, log = console) {
 }
 import { assessPersonalAgent } from "../../lib/personal-agent-readiness.js";
 import { probeMandateVerdict } from "../../lib/mandate-verdict-probe.js";
-import { fleetModelChoiceError, resolveModelChain, validateConfigDims, effortUnionFrom } from "../fleet-model.js";
+import { fleetModelChoiceError, resolveModelChain, validateConfigDims, effortUnionFrom, validateConcurrencyWorkbench, parallelNeedsWorkbench, CONCURRENCY_HARD_MAX } from "../fleet-model.js";
+import { buildConcurrencyView } from "../fleet-concurrency-view.js";
 import { fetchWithTimeout } from "../../lib/fetch-with-timeout.js";
 import {
   validateReportPayload,
@@ -458,6 +459,10 @@ function memberView(db, fleet, member, tasks, { now = Date.now(), resolver = res
     // Turn carrier (add-fleet-carrier): the CONFIGURED placement (null = auto)
     // — the actual body lands on the turn events' carrier column.
     carrier: member.carrier ?? null,
+    // 并行份数与工作台（fleet-run-concurrency 3.1）：声明值、来源、天花板、生效值
+    // 与压顶原因并列。四数缺一不可——只给 effective，读者分不出「上限就是 2」与
+    // 「上限 4 但此刻只剩 2」，而两者的处置正好相反。
+    concurrency: buildConcurrencyView(member, fleet, { records: engine.allRecords?.() ?? [] }),
       packId: member.packId ?? null,
     // 输入策略（add-input-request-cards D8）：本岗位声明的原文 + 生效值（与
     // 舰队层逐字段合并后的结果）。两者并存，前端不必自己再算继承。
@@ -4201,6 +4206,25 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
           return res.status(400).json({ error: "orchestration: " + check.errors[0].error, errors: check.errors });
         }
         updates.orchestration = orch;
+        // 交叉闸（fleet-run-concurrency 2.5）的舰队门：把 constraints.workbench 从
+        // auto 改回 off 会让已有 concurrency>1 的岗位变成非法生效态。同一条闸必须
+        // 覆盖这扇门——否则「先配并行、再撤隔离」绕过了建岗与 PATCH 两道闸。
+        const newWb = orch?.constraints?.workbench ?? null;
+        const newConc = orch?.constraints?.concurrency ?? null;
+        const violators = getFleetDatabase()
+          .listMembers(fleet.id)
+          .filter((m) => {
+            const c = (m.concurrency ?? null) ?? newConc ?? 1;
+            const w = (m.workbench ?? null) ?? newWb ?? "off";
+            return parallelNeedsWorkbench({ concurrency: c, workbench: w });
+          });
+        if (violators.length) {
+          const names = violators.slice(0, 5).map((m) => `'${m.title}'`).join(", ");
+          return res.status(400).json({
+            error: `this orchestration change leaves ${violators.length} post(s) parallel without isolation (${names}${violators.length > 5 ? ", …" : ""}) — 并行运行必须各自独占工作台`,
+            code: "fleet_parallel_needs_workbench",
+          });
+        }
       }
 
       // Config dimensions at fleet level (add-agent-config-dims D4): the fleet
@@ -4316,9 +4340,23 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       // four fields PATCH accepts, behind the same gates. A create that reads a
       // field and then drops it is a silent lie — either it lands or it is
       // refused before the row exists.
-      const { effort, contextBudget, carrier, packId } = req.body ?? {};
+      const { effort, contextBudget, carrier, packId, concurrency, workbench } = req.body ?? {};
       const dims = validateConfigDims({ effort, contextBudget }, effortUnionFrom(ctx?.dshModels));
       if (dims.error) return res.status(400).json({ error: dims.error });
+      // 并行份数与工作台（fleet-run-concurrency 2.4 的建岗面）：与 PATCH 同一条闸，
+      // 建岗读了这个字段却不落地就是一句静默的谎。
+      const concDims = validateConcurrencyWorkbench({ concurrency, workbench }, { ceiling: CONCURRENCY_HARD_MAX });
+      if (concDims.error) return res.status(400).json({ error: concDims.error });
+      {
+        const effConc = concDims.concurrency ?? fleet?.orchestration?.constraints?.concurrency ?? 1;
+        const effWb = concDims.workbench ?? fleet?.orchestration?.constraints?.workbench ?? "off";
+        if (parallelNeedsWorkbench({ concurrency: effConc, workbench: effWb })) {
+          return res.status(400).json({
+            error: `concurrency ${effConc} with workbench 'off' — 并行运行必须各自独占工作台（把 workbench 设为 "auto"，或在舰队 constraints 里声明）`,
+            code: "member_parallel_needs_workbench",
+          });
+        }
+      }
       if (carrier !== undefined && carrier !== null && !CARRIERS.includes(carrier)) {
         return res.status(400).json({ error: `carrier must be one of ${CARRIERS.join("|")} or null` });
       }
@@ -4360,6 +4398,8 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         contextBudget: dims.contextBudget,
         carrier: carrier ?? null,
         packId: packId == null ? null : packId.trim(),
+        concurrency: concDims.concurrency,
+        workbench: concDims.workbench,
       });
       const reconcile = await runReconcile(fleet.id);
       const tasks = taskIndexFor(fleet.id);
@@ -4382,7 +4422,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       }
 
       const updates = {};
-      const { title, parentId, cadence, kpiSlots, model, fallbackModel, effort, contextBudget, carrier, packId } = req.body ?? {};
+      const { title, parentId, cadence, kpiSlots, model, fallbackModel, effort, contextBudget, carrier, packId, concurrency, workbench } = req.body ?? {};
 
       if (title !== undefined) {
         if (!title || typeof title !== "string" || !title.trim()) {
@@ -4442,6 +4482,29 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
           return res.status(400).json({ error: `carrier must be one of ${CARRIERS.join("|")} or null` });
         }
         updates.carrier = carrier ?? null;
+      }
+
+      // 并行份数与工作台（fleet-run-concurrency 2.4）：与 effort/contextBudget 同一
+      // 纪律——值域一个闸，交叉判定看**生效值**。岗位未写 workbench 而舰队层写了
+      // auto 是合法的，所以交叉闸必须先按 member → fleet constraints → 部署符号
+      // 解析，再判「并行是否各自独占一桌」。
+      const concDims = validateConcurrencyWorkbench({ concurrency, workbench }, { ceiling: CONCURRENCY_HARD_MAX });
+      if (concDims.error) return res.status(400).json({ error: concDims.error });
+      if (concurrency !== undefined) updates.concurrency = concDims.concurrency;
+      if (workbench !== undefined) updates.workbench = concDims.workbench;
+      if (concurrency !== undefined || workbench !== undefined) {
+        // Effective values after this patch: the incoming declaration wins where
+        // present, else the live row, else the fleet constraints, else the default.
+        const effConc = (concurrency !== undefined ? concDims.concurrency : member.concurrency ?? null)
+          ?? fleet?.orchestration?.constraints?.concurrency ?? 1;
+        const effWb = (workbench !== undefined ? concDims.workbench : member.workbench ?? null)
+          ?? fleet?.orchestration?.constraints?.workbench ?? "off";
+        if (parallelNeedsWorkbench({ concurrency: effConc, workbench: effWb })) {
+          return res.status(400).json({
+            error: `concurrency ${effConc} with workbench 'off' — 并行运行必须各自独占工作台（把 workbench 设为 "auto"，或在舰队 constraints 里声明）`,
+            code: "member_parallel_needs_workbench",
+          });
+        }
       }
 
       // Runner disambiguation (add-runner-packid-disambiguation): the optional

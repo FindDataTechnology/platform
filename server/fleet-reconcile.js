@@ -74,6 +74,10 @@ export function materializedSpec({ fleet, member, rosterPresetId = (id) => id, c
     // so the dispatch face resolves per task. Null = unset → auto.
     carrier: member.carrier ?? null,
     packId: member.packId ?? null,
+    // 并行份数与工作台（fleet-run-concurrency 4.4）：随 spec 进任务，与 carrier
+    // 同款「原位改写、不换会话、不动历史」。缺省 null ⇒ resolver 落到舰队/部署层。
+    concurrency: Number.isInteger(member.concurrency) ? member.concurrency : null,
+    workbench: member.workbench ?? null,
   };
   // 岗位级顶替豁免（3.2）：manifest 声明 `noSupersede: true` 的岗位，其排队轮
   // 不参与同岗位顶替（`supersedeQueuedForPost` 见该字段直接跳过）。
@@ -105,6 +109,10 @@ export function specDrift(task, spec) {
   // bound session and execution history stay put (换身体不换会话).
   if ((task.carrier ?? null) !== (spec.carrier ?? null)) changes.carrier = spec.carrier;
   if ((task.packId ?? null) !== (spec.packId ?? null)) changes.packId = spec.packId;
+  // 并行份数与工作台（fleet-run-concurrency 4.4）：与 carrier 同款——只是配置
+  // 原位改写，任务 id / 会话 / 历史都不动。
+  if ((task.concurrency ?? null) !== (spec.concurrency ?? null)) changes.concurrency = spec.concurrency;
+  if ((task.workbench ?? null) !== (spec.workbench ?? null)) changes.workbench = spec.workbench;
   // 豁免是岗位属性，改它要能就地生效（改的是判定，不换会话/历史）。
   if ((task.noSupersede === true) !== (spec.noSupersede === true)) {
     changes.noSupersede = spec.noSupersede === true;

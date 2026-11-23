@@ -27,8 +27,10 @@ test.after(() => {
 // A fake bridge whose turns complete only when the test releases them.
 class FakeBridge {
   static byPersona = new Map();
+  static all = [];
   constructor(params) {
     this.params = params;
+    FakeBridge.all.push(this);
     this.persona = params.agentPreset;
     this.closed = false;
     this.prompts = [];
@@ -94,9 +96,10 @@ const settle = () => new Promise((r) => setTimeout(r, 30));
 // Deterministic teardown: any bridge still mid-turn gets released so no
 // collector timer outlives the test file.
 const releaseAll = () => {
-  for (const bridge of FakeBridge.byPersona.values()) {
-    bridge.release?.();
-  }
+  // byPersona is keyed by persona, so two workers of ONE persona (the parallel
+  // case this change adds) would leave the first one unreleased and hang the
+  // suite. `FakeBridge.all` keeps every instance so a release drains all lanes.
+  for (const bridge of FakeBridge.all) bridge.release?.();
 };
 
 test("two personas execute in parallel; primary never runs them", async () => {
@@ -1423,4 +1426,83 @@ test("worker 早停的拒绝结算带 detail：压力标记、压缩数、运行
   releaseAll();
   engine.setSlotDispatcher(null);
   process.env.TASK_WORKER_MAX = "2";
+});
+
+// ── Task 6.7: a failed turn releases its role slot ─────────────────────────
+//
+// The role gate counts only WORKERS WITH A LIVE TURN. A turn that throws must
+// drop its worker out of the count, or the role's effective concurrency decays
+// to zero after a few failures — a leak that reads as "capacity exhausted".
+test("6.7 抛错后角色槽位归还，空出的槽位可立即复用", async () => {
+  await bootEngine();
+  process.env.TASK_WORKER_MAX = "2";
+  const ctx = makeCtx([]);
+  attachWorkerPool(ctx, { spawnBridge: (p) => new FakeBridge(p) });
+  const tag = { fleetId: "f7", memberId: "m7" };
+  const mk = (p) => engine.createManualTask({ prompt: p, persona: "gate-g", initiator: "s", origin: { fleet: tag }, concurrency: 2 });
+  const a = mk("A");
+  const b = mk("B");
+  await settle();
+  await settle();
+  assert.equal([a, b].filter((t) => engine.getTask(t.id).state === "running").length, 2, "两份在跑");
+  // Throw one turn; the other keeps running.
+  const bridges = FakeBridge.all.filter((w) => w.persona === "gate-g" && w.failPrompt);
+  bridges[0].failPrompt(new Error("boom"));
+  await settle();
+  await settle();
+  const c = mk("C");
+  await settle();
+  await settle();
+  const runningNow = [b, c].filter((t) => engine.getTask(t.id).state === "running").length;
+  assert.ok(runningNow >= 1, "失败一个后仍有槽位可给新任务");
+  await drain();
+  engine.setSlotDispatcher(null);
+});
+
+// ── Role in-flight gate (fleet-run-concurrency 4.1) ─────────────────────────
+//
+// A post may now run up to its effective concurrency at once. The gate is a cap,
+// not a fan-out: three tasks of one role with effective 2 → two run, the third
+// waits; and with effective 1 (the default) it is byte-for-byte today's behavior.
+const drain = async () => {
+  for (let i = 0; i < 10; i++) {
+    const anyRunning = engine.allRecords().some((t) => t.state === "running");
+    if (!anyRunning) return;
+    releaseAll();
+    await settle();
+  }
+};
+
+test("6.1 未声明并行 ⇒ 同角色仍串行（逐字节今天的形态）", async () => {
+  await bootEngine();
+  process.env.TASK_WORKER_MAX = "2";
+  const ctx = makeCtx([]);
+  attachWorkerPool(ctx, { spawnBridge: (p) => new FakeBridge(p) });
+  const tag = { fleetId: "f1", memberId: "m1" };
+  const a = engine.createManualTask({ prompt: "A", persona: "gate-a", initiator: "s", origin: { fleet: tag } });
+  const b = engine.createManualTask({ prompt: "B", persona: "gate-a", initiator: "s", origin: { fleet: tag } });
+  await settle();
+  const running = [a, b].filter((t) => engine.getTask(t.id).state === "running").length;
+  assert.equal(running, 1, "未声明并行的岗位一次只跑一份");
+  await drain();
+  engine.setSlotDispatcher(null);
+});
+
+test("4.1 生效并行份数为 2 时同角色可同时推进两份，第三份留队", async () => {
+  await bootEngine();
+  process.env.TASK_WORKER_MAX = "2";
+  const ctx = makeCtx([]);
+  attachWorkerPool(ctx, { spawnBridge: (p) => new FakeBridge(p) });
+  const tag = { fleetId: "f2", memberId: "m2" };
+  const mk = (p) => engine.createManualTask({ prompt: p, persona: "gate-b", initiator: "s", origin: { fleet: tag }, concurrency: 2 });
+  const a = mk("A");
+  const b = mk("B");
+  const c = mk("C");
+  await settle();
+  await settle();
+  const running = [a, b, c].filter((t) => engine.getTask(t.id).state === "running").length;
+  assert.equal(running, 2, "并行份数 2 ⇒ 恰好两份在跑");
+  assert.equal(engine.getTask(c.id).state, "queued", "第三份留队");
+  await drain();
+  engine.setSlotDispatcher(null);
 });

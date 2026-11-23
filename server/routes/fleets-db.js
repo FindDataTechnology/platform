@@ -358,6 +358,11 @@ export function createFleetDatabase({ file } = {}) {
     // 岗位播报音色（add-room-voice-and-catalog）：`{model, voice}` 目录条目引用，
     // 可空 = 不声明 = 沿用部署默认音色。写面以音色目录校验，读面原样返回。
     "ALTER TABLE fleet_members ADD COLUMN voice TEXT",
+    // 并行份数与工作台隔离（fleet-run-concurrency）：都可空 = 不声明 = 三层继承
+    // 落到默认（1 / "off"）= 与引入前字节一致。concurrency 是整数份数，workbench
+    // 是闭集 "off" | "auto"（null 表示继承），两者都只在写面校验值域。
+    "ALTER TABLE fleet_members ADD COLUMN concurrency INTEGER",
+    "ALTER TABLE fleet_members ADD COLUMN workbench TEXT",
   ]) {
     try {
       db.exec(col);
@@ -839,8 +844,8 @@ export function createFleetDatabase({ file } = {}) {
   function createMember(member) {
     const now = Date.now();
     db.prepare(`
-      INSERT INTO fleet_members (id, fleet_id, title, parent_id, target_kind, target_id, kpi_slots, cadence, model, fallback_model, effort, context_budget, carrier, input_policy, voice, pack_id, sort_key, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO fleet_members (id, fleet_id, title, parent_id, target_kind, target_id, kpi_slots, cadence, model, fallback_model, effort, context_budget, carrier, input_policy, voice, concurrency, workbench, pack_id, sort_key, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       member.id,
       member.fleetId,
@@ -862,6 +867,10 @@ export function createFleetDatabase({ file } = {}) {
       // 建岗时的音色声明同样要写进来（add-room-voice-and-catalog）：input_policy
       // 那次「createMember 漏写」正是同一个形状的坑，这里一次写齐。
       member.voice ? JSON.stringify(member.voice) : null,
+      // 并行份数与工作台（fleet-run-concurrency）：未声明写 null，读面据此报
+      // 「未声明」而不是一个伪造的默认值。
+      Number.isInteger(member.concurrency) ? member.concurrency : null,
+      member.workbench ?? null,
       member.packId ?? null,
       Number.isFinite(member.sortKey) ? member.sortKey : now,
       now,
@@ -911,6 +920,9 @@ export function createFleetDatabase({ file } = {}) {
       contextBudget: "context_budget",
       carrier: "carrier",
       packId: "pack_id",
+      // 并行份数与工作台（fleet-run-concurrency）：plain column，null = 清空声明。
+      concurrency: "concurrency",
+      workbench: "workbench",
     };
     const setParts = [];
     const values = [];
@@ -3466,6 +3478,10 @@ function deserializeMember(row) {
     inputPolicy: row.input_policy ? JSON.parse(row.input_policy) : null,
     // 播报音色（add-room-voice-and-catalog）：`{model, voice}` 或 null（未声明）。
     voice: row.voice ? JSON.parse(row.voice) : null,
+    // 并行份数与工作台（fleet-run-concurrency）：未声明即 null —— 读面必须能区分
+    // 「没写」与「写成了默认值」，所以这里不回填 1 / "off"。
+    concurrency: row.concurrency ?? null,
+    workbench: row.workbench ?? null,
     sortKey: row.sort_key,
     createdAt: row.created_at,
     updatedAt: row.updated_at,

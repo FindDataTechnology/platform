@@ -203,6 +203,10 @@ export async function provisionFleetFromTemplate({
       contextBudget: r.member.contextBudget ?? null,
       carrier: r.member.carrier ?? null,
       inputPolicy: r.member.inputPolicy ?? null,
+      // 并行份数与工作台（fleet-run-concurrency）：与其余运行时字段同一条
+      // 「未声明即 null」纪律——装配期交叉闸已经判过生效值，这里只搬声明值。
+      concurrency: Number.isInteger(r.member.concurrency) ? r.member.concurrency : null,
+      workbench: r.member.workbench ?? null,
     });
   }
 

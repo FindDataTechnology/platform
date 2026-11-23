@@ -164,6 +164,58 @@ export function validateConfigDims({ effort, contextBudget } = {}, effortUnion =
   return out;
 }
 
+// ── Run concurrency and workbench (fleet-run-concurrency) ───────────────────
+//
+// The same "one rule, every door" discipline as validateConfigDims above: the
+// member PATCH, the fleet PATCH and the template parser all call THIS function,
+// so an illegal value is refused with one voice wherever it enters.
+//
+// Two shape facts worth stating once:
+//   · `null` clears the declaration (inherit down the chain). It is NOT the same
+//     as "1" — the read face must be able to tell "not written" from "written as
+//     the default", because the two have different fixes when a value is wrong.
+//   · An out-of-range value is REFUSED, never clamped. Clamping turns a typo into
+//     a configuration nobody wrote, and the operator would then read a number
+//     they never entered.
+export const CONCURRENCY_HARD_MAX = 16;
+export const WORKBENCH_MODES = Object.freeze(["off", "auto"]);
+
+export function validateConcurrencyWorkbench({ concurrency, workbench } = {}, { ceiling = CONCURRENCY_HARD_MAX } = {}) {
+  const out = { concurrency: null, workbench: null };
+  // A ceiling below 1 is "no capacity at all" — it must clamp the legal range
+  // down (to 1) rather than fall back to the hard max, or a deployment with zero
+  // slots would accept a declaration it can never honour.
+  const max = Number.isInteger(ceiling) && ceiling >= 1 ? Math.min(ceiling, CONCURRENCY_HARD_MAX) : 1;
+  if (concurrency !== undefined) {
+    if (concurrency === null) {
+      out.concurrency = null;
+    } else if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > max) {
+      return { error: `concurrency must be an integer between 1 and ${max}, or null` };
+    } else {
+      out.concurrency = concurrency;
+    }
+  }
+  if (workbench !== undefined) {
+    if (workbench === null) {
+      out.workbench = null;
+    } else if (!WORKBENCH_MODES.includes(workbench)) {
+      return { error: `workbench must be one of ${WORKBENCH_MODES.join("|")} or null` };
+    } else {
+      out.workbench = workbench;
+    }
+  }
+  return out;
+}
+
+// The cross-field gate, evaluated on EFFECTIVE values by the caller (a post may
+// declare concurrency:3 while its fleet declares workbench:"auto" — that pair is
+// legal). Two runs sharing one directory overwrite each other's output silently,
+// so "parallel" automatically implies "one desk each"; this must not be an
+// optional confirmation the user can skip.
+export function parallelNeedsWorkbench({ concurrency, workbench } = {}) {
+  return (concurrency ?? 1) > 1 && (workbench ?? "off") === "off";
+}
+
 // Every level any known model declares, from a dshModels list (ctx.dshModels).
 export function effortUnionFrom(models) {
   const set = new Set();

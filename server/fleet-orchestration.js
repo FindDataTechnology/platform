@@ -50,6 +50,10 @@ function num(v, fallback) {
 
 // Normalize constraints with defaults filled.
 export const CARRIERS = ["auto", "cell", "worker", "runner"];
+// Run concurrency / workbench vocabulary (fleet-run-concurrency). Declared here
+// rather than imported so this module keeps its zero-import purity; the live
+// write face (fleet-model) owns the same list and a test pins them equal.
+export const WORKBENCH_MODES = ["off", "auto"];
 export function constraintsOf(orchestration) {
   const c = orchestration?.constraints ?? {};
   return {
@@ -60,6 +64,14 @@ export function constraintsOf(orchestration) {
     // Turn carrier (add-fleet-carrier): the fleet-level default placement —
     // null = unset (resolution falls through to the deployment default/auto).
     carrier: CARRIERS.includes(c.carrier) ? c.carrier : null,
+    // Run concurrency and workbench (fleet-run-concurrency): the fleet-level
+    // default of each. Deliberately NOT defaulted here — `null` means "this
+    // layer said nothing", which is what lets the resolver fall through to the
+    // deployment default and the read face name the source. Filling in 1/"off"
+    // here would turn "unset" into "declared as the default", and the two have
+    // different fixes when the number is wrong.
+    concurrency: Number.isInteger(c.concurrency) && c.concurrency > 0 ? c.concurrency : null,
+    workbench: WORKBENCH_MODES.includes(c.workbench) ? c.workbench : null,
   };
 }
 
@@ -116,10 +128,21 @@ export function validateOrchestration({ members = [], orchestration = null } = {
   for (const [key, value] of Object.entries(orchestration.constraints ?? {})) {
     // Non-numeric constraints have their own shape gates below — the numeric
     // rule must not swallow them (carrier is a string; runBudget an object).
-    if (key === "carrier" || key === "runBudget") continue;
+    if (key === "carrier" || key === "runBudget" || key === "workbench" || key === "concurrency") continue;
     if (!Number.isFinite(value) || value <= 0) {
       errors.push({ error: `constraints.${key} must be a positive number` });
     }
+  }
+  // Run concurrency / workbench (fleet-run-concurrency): the fleet-level defaults
+  // a post inherits. Refused rather than clamped for the same reason the member
+  // write face refuses — a clamped value is a configuration nobody wrote.
+  const rawConc = orchestration.constraints?.concurrency;
+  if (rawConc != null && (!Number.isInteger(rawConc) || rawConc < 1)) {
+    errors.push({ error: "constraints.concurrency must be a positive integer" });
+  }
+  const rawWb = orchestration.constraints?.workbench;
+  if (rawWb != null && !WORKBENCH_MODES.includes(rawWb)) {
+    errors.push({ error: `constraints.workbench must be one of ${WORKBENCH_MODES.join("|")}` });
   }
   // Whole-run budget (add-fleet-run-budget D1): an object of optional positive
   // integers. A declared-but-empty object is refused rather than silently
