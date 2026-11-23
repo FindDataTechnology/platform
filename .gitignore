@@ -152,6 +152,16 @@ trace.db-wal
 # them here does NOT untrack them — the snapshot-side guard is
 # "graphify-out/" in scripts/make-public-snapshot.mjs EXCLUDE_PATHS, verified by
 # scripts/verify-snapshot-exclusions.mjs.
+#
+# 2026-11-24: the tracked copies were removed from the INDEX
+# (openspec: purge-tracked-codegraph-output); the files stay on disk. Two
+# consequences:
+#   · pull after that commit -> ~4,811 "deleted" lines. That is expected; the
+#     checkout stops materializing them, which was the whole point.
+#   · if pull is REFUSED because of local edits under graphify-out/ (should not
+#     happen — it is generated), run `rm -rf graphify-out && git pull`.
+# Guard: scripts/check-tracked-artifacts.mjs fails if the path returns to the
+# index. Do not `git add -f` this directory.
 graphify-out/
 
 # 本地草稿：本仓 issue tracker 是 GitHub issues（docs/agents/issue-tracker.md），
