@@ -1303,7 +1303,24 @@ app.all("/api/bots/events", async (req, res) => {
 // Why routing by website token is safe: it is public by design (it ships in
 // every page's HTML), so it is a routing key, not a credential. The SECRET (the
 // inbox's hmac_token) stays in the cell and never passes through here.
-app.post("/api/widget/visitor-identity", async (req, res) => {
+app.all("/api/widget/visitor-identity", async (req, res) => {
+  // CORS (found live 2026-11-24): the official site runs on a different origin
+  // than this gateway, so without these headers the browser refuses to read the
+  // response — `fetch` rejects with "Failed to fetch", the identity binding
+  // silently never happens, and the visitor stays in the AI queue forever.
+  //
+  // `*` is safe HERE specifically because the endpoint gives away nothing:
+  // without the hash it can only mint a fresh id (harmless), and re-signing an
+  // existing id requires the hash the caller was already given. There is no
+  // credential in the response and no way to read anyone else's identity.
+  res.set("Access-Control-Allow-Origin", "*");
+  res.set("Access-Control-Allow-Methods", "POST, OPTIONS");
+  res.set("Access-Control-Allow-Headers", "content-type");
+  res.set("Access-Control-Max-Age", "600");
+  if (req.method === "OPTIONS") return res.sendStatus(204);
+  // Only POST mints/re-signs; anything else must not reach the cell.
+  if (req.method !== "POST") return res.status(405).json({ error: "method not allowed" });
+
   // Read the body ONCE here (we must parse it to route), then hand the same
   // bytes to the cell — proxyHttp would try to stream an already-consumed
   // request and the cell would see an empty payload.
