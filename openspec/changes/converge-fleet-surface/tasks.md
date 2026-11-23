@@ -5,9 +5,21 @@
 
 ## 1. 对拍基建（先建，再拆）
 
-- [ ] 1.1 `scripts/capture-fleet-snapshots.mjs`（新增）：对给定的 3 支真实舰队（含一支有多出边的、一支空状态的、一支驾驶舱有块的）抓取 `GET /api/fleets/:id` 与 `GET /api/fleets` 的响应，按 id 存为 JSON 夹具。**用真数据，不用构造的假数据**。
-- [ ] 1.2 同脚本支持 `--compare`：对同一组夹具重放并深比较，差异按 JSON 路径逐条打印。
-- [ ] 1.3 记录 `fleets-db.js` 与 `fleets.js` 当前的**导出符号集**（`Object.keys`）为基线文件。
+- [x] 1.1 `scripts/capture-fleet-surface.mjs`（新增，实际文件名）：驱动进程内真 server，对三支夹具舰队（多出边 / 目标已失效 / 空舰队）抓 9 个端点（3 个 GET + 2 个 PATCH + 2 个拒绝路径 + 写后再读）。夹具用**真 store API 建**，不是手写 JSON。
+
+  **原计划是「抓真舰队」，改成夹具**：真舰队会让基线随生产数据漂移，对拍就失去意义。夹具走真 API 建对象，形状仍由代码产出。
+
+- [x] 1.2 `--compare`（默认模式）：按 JSON 路径逐条打印差异。
+
+  **这段基建自己出了两个 silent bug，都由「喂两个已知不同的对象」抓到**：
+  - `diff(a,b,at,out=[])` 递归时每次新建数组，子层的发现全丢 → **任何两个对象都比成相同**。对拍器从第一天起是哑的。
+  - `canonical` 不遮时间戳 → 同一份代码两次运行报 36 处差异（`createdAt`/`sortKey`/`sampledAt`），真差异被淹没。
+
+  两个函数已抽到 `scripts/lib/fleet-surface-compare.mjs`，配 11 条回归（`scripts/test-fleet-surface-comparator.mjs`）。反向验证：把旧 bug 塞回去 → 3 红；修好 → 11 绿。
+
+- [x] 1.3 导出符号集基线 → `scripts/fixtures/fleet-surface-export-baseline.json`（fleets-db 23 / fleets 6 / fleet-orchestration 17 / fleet-model 14）。
+
+- [x] 1.4 基线落 `scripts/fixtures/fleet-surface-baseline.json`（**不是** `evidence/`——本仓 `.git/info/exclude` 排除 `evidence/`，放那儿别人拿到 change 跑不了对拍）。
 
 ## 2. 刀 1 — 写面分离
 
