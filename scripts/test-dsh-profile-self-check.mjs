@@ -38,12 +38,16 @@ function runSelfCheck() {
     encoding: "utf8",
     // Isolate the run: the self-check writes real patch files, and a test must
     // never touch the developer's or the deployment's actual profile.
-    // LLM_API_KEY is FORCED (a dummy): without it the volces route is dormant,
-    // the thinking-level assertions are skipped, and this test would pass while
+    // LLM_API_KEY is FORCED (a dummy): without it the route is dormant, the
+    // thinking-level assertions are skipped, and this test would pass while
     // checking nothing — the empty-run trap the assertions exist to avoid.
+    // LLM_BASE_URL is forced too: retire-volces-naming D1 removed the baked
+    // default endpoint, so a key alone no longer produces a route and the
+    // effort-round-trip block silently skips (2026-11-24).
     env: {
       ...process.env,
       LLM_API_KEY: "self-check-dummy-key",
+      LLM_BASE_URL: "https://ciyuan.selfcheck/v1",
       DSH_HOME: dshHome,
       DSH_SHARED_HOME: sharedHome,
       DB_PATH: path.join(home, "app.db"),

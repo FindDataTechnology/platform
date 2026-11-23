@@ -43,16 +43,21 @@ test("the repo is currently clean of forbidden artifacts", () => {
 });
 
 test("red proof: the gate is red when a forbidden path is in the index", () => {
-  // Re-track one file into the INDEX ONLY and prove the gate sees it. This is
+  // Re-track one entry into the INDEX ONLY and prove the gate sees it. This is
   // the only way to show the red branch works after the tree was cleaned —
   // running it on the pre-fix tree is not available to a later commit.
-  const sample = execFileSync("git", ["ls-tree", "-r", "--name-only", "HEAD^", "--", "graphify-out/"], {
-    cwd: REPO,
-    encoding: "utf8",
-  }).split("\n").filter(Boolean)[0];
-  assert.ok(sample, "HEAD^ must still carry graphify-out (the purge commit is the child of the generation)");
+  //
+  // The entry is FABRICATED rather than taken from `HEAD^`: the public CI repo
+  // is a single synthesized snapshot commit with no parent, so a history-based
+  // fixture made this test pass locally (full history) and fail in CI (no
+  // `HEAD^`). Measured 2026-11-24. The gate's judge is `git ls-files`, which
+  // does not care whether the blob exists in any commit — so the hash can be
+  // any well-formed object id.
+  const sample = "graphify-out/red-proof-probe.json";
+  // Not all-zero: git refuses a "null sha1" cache entry outright.
+  const fakeBlob = "1".repeat(40);
 
-  git("update-index", "--add", "--cacheinfo", `100644,${git("rev-parse", `HEAD^:${sample}`).trim()},${sample}`);
+  git("update-index", "--add", "--cacheinfo", `100644,${fakeBlob},${sample}`);
   try {
     const { forbidden } = checkTracked();
     assert.equal(forbidden.length, 1, "the gate must go red when the path is back in the index");
