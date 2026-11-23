@@ -387,7 +387,13 @@ const EXCLUDE_GLOBS = [
   "docs/personal-staff-*.md", // staff-fleet explore + runbook: node names, egress IPs, tailnet
   "docs/archive-sidecar-activate.md", // rollout log: names the internal registries and relay state
   "docs/served-agent-connector-access.md",
-  "scripts/diagnose-platform-state.mjs", // its header cites the internal runbook chapter
+  // `scripts/diagnose-platform-state.mjs` used to sit here for citing the
+  // internal runbook chapter. It carries no internal fact (no mesh IP, node
+  // name or credential — grepped 2026-11-23), and quoting a heading that is
+  // itself not in the snapshot leaks nothing. Keeping it out while its test
+  // ships is what made CI red for weeks: the suite died at import ("Cannot
+  // find module … diagnose-platform-state.mjs") and read as a bug in the
+  // diagnostic. The file ships; the scrubber still scans it.
   "scripts/plaza-refresh-host.sh", // runs a fd-infra-deploy tool by path
   "scripts/verify-*live*.mjs", // live verification against company deployments
   "scripts/push_audit_to_wire.py", // internal metering bridge (tailnet fd-wire endpoint)
