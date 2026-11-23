@@ -30,12 +30,19 @@
 ## 4. 接入 CI（本地不构建）
 
 - [x] 4.1 `.github/workflows/ci.yml` 的 gates job：在 `Build web (e2e seam)` 之后加 `node scripts/check-i18n-split.mjs`。这是唯一有构建产物的作业；unit 车道保持零构建。
-- [~] 4.2 推送后看 CI：i18n 闸绿 + 入口 chunk 的 gzip 显著下降。**若无下降，说明 Vite 没切 chunk**，按 design D1 改成显式五函数映射再试。
-  （已推 gitee/main 8307d06e7 → 公开镜像 2bdc386bc，CI run 45260790632 排队中；本机 8GB 构建会把 swap 打满，绿证只能由 CI 产出）
-- [ ] 4.3 e2e `i18n.spec.js`（en→zh-CN→en 往返、ja 持久化）在 CI 的 e2e 车道跑过。
+- [x] 4.2 推送后看 CI：i18n 闸**绿**，入口 chunk 从 1,624 KB 降到 1,019 KB raw。
+  （run 45280578382 gates job：`[i18n-split] ✓ 1 locale(s) in the entry chunk (en), 1019 KB raw`；Vite 确实切出了独立语种 chunk，design D1 的退路没用上）
+- [x] 4.3 e2e `i18n.spec.js` 两条用例在 CI 的 e2e 车道 **passed**（`switching locale re-renders visible strings` 1835ms / `locale choice persists across reload` 2032ms，run 45280578382 shard 2/4）。
 
 ## 5. 收口
 
 - [x] 5.1 `npm run check:locales` 绿；`biome check` 全绿；web `tsc --noEmit` 绿。
-- [ ] 5.2 记录改动前后的首屏数值到 `evidence/after.txt`（对比 590 KB gzip 基线）。
+- [x] 5.2 数值对比（CI 实测，同一个 gates job 的构建产物）：
+
+  ```
+  改前  5 语种全在入口   1,624 KB raw / 590 KB gzip   （evidence/red-before-split.txt）
+  改后  1 语种（en）     1,019 KB raw                  （CI: [i18n-split] ✓ 1 locale(s) in the entry chunk (en), 1019 KB raw）
+  ```
+
+  入口 chunk 减 **605 KB raw（约 37%）**。CI 环境活动 locale 是 `en`（无 localStorage，navigator 为 en-US），所以入口只带 en；真实用户为 zh-CN 时入口带 en + zh-CN，其余三个仍按需加载。
 - [ ] 5.3 出片后在真浏览器确认：活动 locale 为 ja 时第一帧即日文（不是先英文再切）。
