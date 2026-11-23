@@ -32,12 +32,12 @@
 
 ## 2. L1：用户自有模型服务
 
-- [ ] 2.1 `llm-providers.js` 存储从全局 JSON 改为按 owner 解析（保留全局作为平台默认层）。
+- [x] 2.1 `llm-providers.js` 存储从全局 JSON 改为按 owner 解析（保留全局作为平台默认层）。
   验证：A 添加的 provider 不出现在 B 的列表。
-- [ ] 2.2 `routes/llm.js` 的写路由从 `requireAdmin` 改为「只能操作自己的数据」；
+- [x] 2.2 `routes/llm.js` 的写路由从 `requireAdmin` 改为「只能操作自己的数据」；
   平台默认层仍 admin-only。验证：普通用户可增删自己的 provider，碰不到平台默认。
-- [ ] 2.3 上游 URL 只能从内置清单选（首版）。验证：接口拒绝任意 URL 字段。
-- [ ] 2.4 删除/停用立即生效并回落平台默认。验证：删除当前选中 provider 后下一次请求成功。
+- [x] 2.3 上游 URL 只能从内置清单选（首版）。验证：接口拒绝任意 URL 字段。
+- [x] 2.4 删除/停用立即生效并回落平台默认。验证：删除当前选中 provider 后下一次请求成功。
 
 ## 3. L2：MCP 凭据注册表化
 
@@ -48,10 +48,10 @@
 
 ## 4. L3：MCP 端点覆盖
 
-- [ ] 4.1 server manifest 增加 `endpointOverridable`，缺省 false。
+- [x] 4.1 server manifest 增加 `endpointOverridable`，缺省 false。
   验证：未声明的 server 接口拒绝地址字段。
-- [ ] 4.2 覆盖值写入新表并过 SSRF 闸。验证：私网/元数据地址被拒。
-- [ ] 4.3 `toMcpClientEntry` 的 url 按 owner 解析。验证：A 覆盖后只影响 A 的 patch。
+- [x] 4.2 覆盖值写入新表并过 SSRF 闸。验证：私网/元数据地址被拒。
+- [x] 4.3 `toMcpClientEntry` 的 url 按 owner 解析。验证：A 覆盖后只影响 A 的 patch。
 - [ ] 4.4 一致性闸适配 `endpointOverridable`（改判「平台默认可达 + 至少一个用户端点可达」）。
   验证：覆盖场景下不报假漂移；默认场景判据一字不变。
 
