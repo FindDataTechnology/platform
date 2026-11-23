@@ -9,7 +9,7 @@
 //     override roster with family metadata, an existing non-serving id
 //     survives flagged (no evict), the discovery map persists, the response
 //     has no dryRun marker
-//   - effectiveVolcesRoute / buildLlmProfile: override > env > baked
+//   - effectiveCiyuanRoute / buildLlmProfile: override > env > baked
 //     precedence for roster and base URL; without an override the projection
 //     is identical to the seed (baked roster, caller base URL)
 //
@@ -96,18 +96,18 @@ const withEnv = async (patch, fn) => {
 // ── 1.1 Override doc ─────────────────────────────────────────────────────────
 
 test("override doc: absent reads null, write round-trips, clear rolls back", () => {
-  assert.equal(llm.getVolcesOverride(), null);
-  const written = llm.setVolcesOverride({ models: [{ id: "m1", name: "M1", contextWindow: 128000, maxTokens: 8192 }] });
+  assert.equal(llm.getCiyuanOverride(), null);
+  const written = llm.setCiyuanOverride({ models: [{ id: "m1", name: "M1", contextWindow: 128000, maxTokens: 8192 }] });
   assert.equal(written.models.length, 1);
   assert.equal(written.models[0].id, "m1");
   assert.ok(written.updatedAt);
-  assert.equal(llm.clearVolcesOverride(), true);
-  assert.equal(llm.getVolcesOverride(), null);
-  assert.equal(llm.clearVolcesOverride(), false);
+  assert.equal(llm.clearCiyuanOverride(), true);
+  assert.equal(llm.getCiyuanOverride(), null);
+  assert.equal(llm.clearCiyuanOverride(), false);
 });
 
 test("override doc: survives a user-provider mutation (sibling key, one chain)", () => {
-  llm.setVolcesOverride({ baseUrl: "http://gw.example/v1" });
+  llm.setCiyuanOverride({ baseUrl: "http://gw.example/v1" });
   // envCount: the env route must exist for the delete to clear the aux row.
   const savedKey = process.env.LLM_API_KEY;
   process.env.LLM_API_KEY = "k";
@@ -118,7 +118,7 @@ test("override doc: survives a user-provider mutation (sibling key, one chain)",
     process.env.LLM_API_KEY = savedKey;
   }
   assert.ok(created.id);
-  const ov = llm.getVolcesOverride();
+  const ov = llm.getCiyuanOverride();
   assert.equal(ov.baseUrl, "http://gw.example/v1");
   assert.equal(llm.listUserProviders().length, 1);
   const savedKey2 = process.env.LLM_API_KEY;
@@ -128,19 +128,21 @@ test("override doc: survives a user-provider mutation (sibling key, one chain)",
   } finally {
     process.env.LLM_API_KEY = savedKey2;
   }
-  assert.equal(llm.getVolcesOverride()?.baseUrl, "http://gw.example/v1");
-  llm.clearVolcesOverride();
+  assert.equal(llm.getCiyuanOverride()?.baseUrl, "http://gw.example/v1");
+  llm.clearCiyuanOverride();
 });
 
 // ── 1.2 Reserved-gate narrowing ──────────────────────────────────────────────
 
 test("updateProvider(volces) accepts models and persists into the override", () => {
+  // The legacy id is still ACCEPTED as input (aliases layer, retire-volces-
+  // naming 2.1) but everything written comes back as the canonical id.
   const rec = llm.updateProvider("volces", {
     models: [{ id: "deepseek-v4.1-flash" }, { id: "extra-id", contextWindow: 64000, maxTokens: 4096 }],
   });
-  assert.equal(rec.id, "volces");
+  assert.equal(rec.id, "ciyuan");
   assert.ok(rec.reserved);
-  const ov = llm.getVolcesOverride();
+  const ov = llm.getCiyuanOverride();
   assert.equal(ov.models.length, 2);
   const extra = ov.models.find((m) => m.id === "extra-id");
   assert.equal(extra.contextWindow, 64000);
@@ -148,13 +150,13 @@ test("updateProvider(volces) accepts models and persists into the override", () 
   // Absent per-entry fields fall back to the family table / defaults.
   const ds = ov.models.find((m) => m.id === "deepseek-v4.1-flash");
   assert.equal(ds.maxTokens, 32768);
-  llm.clearVolcesOverride();
+  llm.clearCiyuanOverride();
 });
 
 test("updateProvider(volces) accepts and normalizes baseUrl", () => {
   const rec = llm.updateProvider("volces", { baseUrl: "http://gw.example" });
   assert.equal(rec.override.baseUrl, "http://gw.example/v1");
-  llm.clearVolcesOverride();
+  llm.clearCiyuanOverride();
 });
 
 test("updateProvider(volces) rejects apiKey/name and empty patches; delete refused", () => {
@@ -163,13 +165,13 @@ test("updateProvider(volces) rejects apiKey/name and empty patches; delete refus
   assert.throws(() => llm.updateProvider("volces", {}), /nothing to update/);
   assert.throws(() => llm.updateProvider("volces", { models: [{ id: "" }] }), /model id is required/);
   assert.throws(() => llm.deleteProvider("volces"), /reserved provider id/);
-  assert.equal(llm.getVolcesOverride(), null);
+  assert.equal(llm.getCiyuanOverride(), null);
 });
 
 // ── 1.3 Reserved sync persists ───────────────────────────────────────────────
 
 test("syncProvider(volces) merges serving ids into the override (no dry run)", async () => {
-  llm.setVolcesOverride({
+  llm.setCiyuanOverride({
     models: [
       { id: "deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash", contextWindow: 128000, maxTokens: 32768 },
       { id: "dark-id", name: "Dark", contextWindow: 128000, maxTokens: 8192 },
@@ -183,7 +185,7 @@ test("syncProvider(volces) merges serving ids into the override (no dry run)", a
   assert.equal(result.dryRun, undefined);
   assert.deepEqual(result.added.sort(), ["glm-5.3-flash"]);
   assert.equal(result.statuses["dark-id"].status, "unauthorized");
-  const ov = llm.getVolcesOverride();
+  const ov = llm.getCiyuanOverride();
   assert.equal(ov.models.length, 3);
   // No evict: the dark id survives, flagged in the persisted discovery map.
   assert.ok(ov.models.some((m) => m.id === "dark-id"));
@@ -191,7 +193,7 @@ test("syncProvider(volces) merges serving ids into the override (no dry run)", a
   // New id carries family metadata (glm lane).
   const glm = ov.models.find((m) => m.id === "glm-5.3-flash");
   assert.equal(glm.maxTokens, 32768);
-  llm.clearVolcesOverride();
+  llm.clearCiyuanOverride();
 });
 
 test("syncProvider(volces) without an env key is invalid", async () => {
@@ -203,34 +205,34 @@ test("syncProvider(volces) without an env key is invalid", async () => {
 
 // ── 2.1 Projection precedence ────────────────────────────────────────────────
 
-test("effectiveVolcesRoute: override wins over env and baked values", async () => {
-  llm.setVolcesOverride({ baseUrl: "http://override-gw.example/v1", models: [{ id: "only-id", name: "Only", contextWindow: 1000, maxTokens: 100 }] });
-  const eff = await withEnv({ LLM_BASE_URL: "http://env-gw.example/v1" }, () => dshProfile.effectiveVolcesRoute());
+test("effectiveCiyuanRoute: override wins over env and baked values", async () => {
+  llm.setCiyuanOverride({ baseUrl: "http://override-gw.example/v1", models: [{ id: "only-id", name: "Only", contextWindow: 1000, maxTokens: 100 }] });
+  const eff = await withEnv({ LLM_BASE_URL: "http://env-gw.example/v1" }, () => dshProfile.effectiveCiyuanRoute());
   assert.equal(eff.hasOverride, true);
   assert.equal(eff.baseURL, "http://override-gw.example/v1");
   assert.equal(eff.models.length, 1);
   assert.equal(eff.models[0].id, "only-id");
-  llm.clearVolcesOverride();
+  llm.clearCiyuanOverride();
 });
 
 test("buildLlmProfile: override reshapes the volces route; seed stays identical without one", async () => {
   const seeded = await withEnv({ LLM_API_KEY: "k", LLM_BASE_URL: "http://env-gw.example/v1" }, () =>
     dshProfile.buildLlmProfile({ llmApiKey: "k", llmBaseUrl: "http://env-gw.example/v1" })
   );
-  assert.equal(seeded.providers.volces.baseURL, "http://env-gw.example/v1");
-  const bakedIds = seeded.providers.volces.models.map((m) => m.id);
+  assert.equal(seeded.providers.ciyuan.baseURL, "http://env-gw.example/v1");
+  const bakedIds = seeded.providers.ciyuan.models.map((m) => m.id);
   assert.ok(bakedIds.includes("deepseek-v4.1-flash"));
-  assert.ok(seeded.models.some((m) => m.provider === "volces" && m.id === "deepseek-v4.1-flash"));
+  assert.ok(seeded.models.some((m) => m.provider === "ciyuan" && m.id === "deepseek-v4.1-flash"));
 
-  llm.setVolcesOverride({ baseUrl: "http://override-gw.example", models: [{ id: "ov-id", name: "OV", contextWindow: 8000, maxTokens: 512 }] });
+  llm.setCiyuanOverride({ baseUrl: "http://override-gw.example", models: [{ id: "ov-id", name: "OV", contextWindow: 8000, maxTokens: 512 }] });
   const overridden = await withEnv({ LLM_API_KEY: "k", LLM_BASE_URL: "http://env-gw.example/v1" }, () =>
     dshProfile.buildLlmProfile({ llmApiKey: "k", llmBaseUrl: "http://env-gw.example/v1" })
   );
-  assert.equal(overridden.providers.volces.baseURL, "http://override-gw.example/v1");
-  assert.deepEqual(overridden.providers.volces.models.map((m) => m.id), ["ov-id"]);
-  assert.ok(overridden.models.some((m) => m.provider === "volces" && m.id === "ov-id"));
-  assert.ok(!overridden.models.some((m) => m.provider === "volces" && m.id === "deepseek-v4.1-flash"));
-  llm.clearVolcesOverride();
+  assert.equal(overridden.providers.ciyuan.baseURL, "http://override-gw.example/v1");
+  assert.deepEqual(overridden.providers.ciyuan.models.map((m) => m.id), ["ov-id"]);
+  assert.ok(overridden.models.some((m) => m.provider === "ciyuan" && m.id === "ov-id"));
+  assert.ok(!overridden.models.some((m) => m.provider === "ciyuan" && m.id === "deepseek-v4.1-flash"));
+  llm.clearCiyuanOverride();
 });
 
 // ── 2.2 Route surface (GET only — mutation routes hot-reload the live dsh
@@ -279,28 +281,28 @@ test("GET /api/llm/providers projects the effective reserved lane + override ind
     call(app, "GET", "/api/llm/providers")
   );
   assert.equal(seeded.status, 200);
-  const volces = seeded.body.providers.find((p) => p.id === "volces");
+  const volces = seeded.body.providers.find((p) => p.id === "ciyuan");
   assert.ok(volces.reserved);
   assert.equal(volces.baseUrl, "http://env-gw.example/v1");
   assert.equal(volces.override.active, false);
   assert.equal(volces.override.rosterSize, 0);
   assert.deepEqual(volces.models, ["deepseek-v4.1-flash", "cohere/north-mini-code:free"]);
 
-  llm.setVolcesOverride({ baseUrl: "http://override-gw.example" });
+  llm.setCiyuanOverride({ baseUrl: "http://override-gw.example" });
   const overridden = await withEnv({ LLM_API_KEY: "k", LLM_BASE_URL: "http://env-gw.example/v1" }, () =>
     call(app, "GET", "/api/llm/providers")
   );
-  const volces2 = overridden.body.providers.find((p) => p.id === "volces");
+  const volces2 = overridden.body.providers.find((p) => p.id === "ciyuan");
   assert.equal(volces2.baseUrl, "http://override-gw.example/v1");
   assert.equal(volces2.override.active, true);
   assert.equal(volces2.override.baseUrl, "http://override-gw.example/v1");
-  llm.clearVolcesOverride();
+  llm.clearCiyuanOverride();
 });
 
 // ── 3.2 Runtime trigger wiring (PUT /api/llm/default runs the guard) ────────
 
 test("PUT /api/llm/default on a dark model triggers the fallback broadcast", async () => {
-  llm.setVolcesOverride({
+  llm.setCiyuanOverride({
     baseUrl: mock.url,
     models: [
       { id: "dark-id", name: "Dark", contextWindow: 128000, maxTokens: 8192 },
@@ -353,5 +355,5 @@ test("PUT /api/llm/default on a dark model triggers the fallback broadcast", asy
   assert.equal(fallbackEvent.from, "dark-id");
   assert.equal(fallbackEvent.to, "glm-5.3-flash");
   assert.equal(llm.getDefault().modelId, "glm-5.3-flash");
-  llm.clearVolcesOverride();
+  llm.clearCiyuanOverride();
 });
