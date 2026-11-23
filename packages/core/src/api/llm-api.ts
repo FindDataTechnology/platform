@@ -36,6 +36,12 @@ export interface LlmProvider {
   type: string;
   hasKey: boolean;
   reserved?: boolean;
+  /**
+   * Whether THIS caller owns the provider (add-user-supplied-credentials L1).
+   * Personal providers are editable by their owner; a platform default is
+   * visible to everyone and editable only by an admin.
+   */
+  personal?: boolean;
   models: string[];
   // Per-entry metadata the runtime actually resolves for each id in `models`
   // (family-table reconciliation applied server-side). The editor prefills from

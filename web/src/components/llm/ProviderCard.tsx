@@ -129,9 +129,9 @@ export function ProviderCard({ provider, isAdmin, onEdit, onDelete, onModelsChan
               <ListPlus className="h-4 w-4" />
             </Button>
           )}
-          {/* Read-only roster for non-admins: no management controls at all —
-              no add/edit/delete/test/sync (simplify-ia-non-technical). */}
-          {isAdmin && !reserved && (
+          {/* A personal provider is its owner's to manage; a platform default
+              stays admin-only (add-user-supplied-credentials L1). */}
+          {(isAdmin || provider.personal) && !reserved && (
             <>
               <Button
                 variant="ghost"
@@ -159,7 +159,7 @@ export function ProviderCard({ provider, isAdmin, onEdit, onDelete, onModelsChan
       </header>
 
       <div className="flex flex-wrap items-center gap-3">
-        {isAdmin && !reserved && (
+        {(isAdmin || provider.personal) && !reserved && (
           <TestConnectionButton providerId={provider.id} lastTest={provider.lastTest} />
         )}
         {provider.lastTest?.at && (
