@@ -1,0 +1,106 @@
+// ── Meeting agent routes (add-ai-native-meeting 2.1/2.2) ─────────────────────
+//
+// The platform half of the meeting agent. The worker (gateway/meeting-worker)
+// holds no key; these two routes do the model work with the DEPLOYMENT
+// credential and reuse the room's existing rules:
+//
+//   POST /api/zhiyu/meetings/:id/utterance   audio → STT → room message (per_stream)
+//   POST /api/zhiyu/meetings/:id/speak       text → TTS (voice catalog) → WAV bytes
+//
+// Both sit behind the SAME machine door as capture-ingest
+// (x-cloud-gateway-secret + x-actor-email), so a meeting utterance and a phone
+// capture can never disagree about who may publish into a room.
+//
+// Attribution is never guessed: a segment with a seatRef that is not a joined
+// participant is refused; a segment with no seat lands as `mixed` (the room
+// asks, nobody is named).
+import express from "express";
+import multer from "multer";
+import { GATEWAY_SECRET_HEADER, secretMatches } from "../../server/auth.js";
+import { utteranceToMessage, agentVoiceFor } from "./meeting-agent.js";
+
+const SEG_MAX_BYTES = 8 * 1024 * 1024; // ~2 min of 16k mono wav
+
+export function registerMeetingAgentRoutes(app, { store, voiceForward, secret, humanMessageHook = async () => {} }) {
+  const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: SEG_MAX_BYTES } });
+
+  const actorFor = (req) => {
+    if (!secretMatches(req.headers[GATEWAY_SECRET_HEADER], secret)) return null;
+    const email = String(req.headers["x-actor-email"] ?? "").trim().toLowerCase();
+    return email ? { email } : null;
+  };
+
+  // —— hear: audio segment → transcribed room message ——————————————————————
+  app.post("/api/zhiyu/meetings/:id/utterance", upload.single("audio"), async (req, res) => {
+    if (!actorFor(req)) return res.status(401).json({ error: "machine credential required" });
+    const meeting = store.meetingGet(req.params.id);
+    if (!meeting) return res.status(404).json({ error: "meeting not found" });
+    if (meeting.status !== "open") return res.status(409).json({ error: "meeting ended", code: "meeting_not_open" });
+    if (!req.file?.buffer?.length) return res.status(400).json({ error: "field `audio` is required" });
+
+    const seatRef = String(req.body?.seatRef ?? "").trim().toLowerCase();
+    // A named speaker MUST have joined this meeting — the same rule capture-ingest
+    // enforces. Not joined = refused, not silently attributed to someone.
+    if (seatRef) {
+      const joined = store.meetingParticipants(meeting.id).map((p) => String(p.memberRef).toLowerCase());
+      if (!joined.includes(seatRef)) {
+        return res.status(409).json({ error: "speaker has not joined this meeting", code: "meeting_member_not_joined" });
+      }
+    }
+
+    const out = await voiceForward.transcribe({ buffer: req.file.buffer, mime: req.file.mimetype || "audio/wav", filename: req.file.originalname || "segment.wav" });
+    if (!out.ok) return res.status(out.status).json(out.body);
+    const text = String(out.text ?? "").trim();
+    if (!text) return res.json({ ok: true, delivered: [], reason: "empty_transcript" });
+
+    const msg = utteranceToMessage({ meetingId: meeting.id, seatRef: seatRef || null, text });
+    const room = store.roomGet(meeting.roomId);
+    if (!room) return res.status(404).json({ error: "room not found" });
+    const named = seatRef ? store.memberFor(room.id, "user", seatRef) : null;
+    const sender = named ?? store.memberFor(room.id, "user", String(room.ownerEmail ?? "").toLowerCase());
+    if (!sender) return res.status(409).json({ error: "room has no seat for the speaker" });
+
+    const { row } = store.messageAppend({
+      roomId: room.id,
+      kind: "human",
+      senderMemberId: sender.id,
+      content: msg.content,
+      meta: { source: "meeting", meetingId: meeting.id, capture: msg.capture },
+    });
+    await humanMessageHook({ room: store.roomGet(room.id), member: store.memberById(sender.id), message: row });
+    res.json({
+      ok: true,
+      delivered: [
+        {
+          seq: row.seq,
+          senderRef: sender.ref,
+          ...(seatRef && !named ? { senderFallback: true, namedRef: seatRef } : {}),
+        },
+      ],
+    });
+  });
+
+  // —— speak: text → TTS audio (WAV), voice from the catalog's three layers ——
+  app.post("/api/zhiyu/meetings/:id/speak", express.json({ limit: "16kb" }), async (req, res) => {
+    if (!actorFor(req)) return res.status(401).json({ error: "machine credential required" });
+    const meeting = store.meetingGet(req.params.id);
+    if (!meeting) return res.status(404).json({ error: "meeting not found" });
+    const text = typeof req.body?.text === "string" ? req.body.text.trim() : "";
+    if (!text) return res.status(400).json({ error: "field `text` is required" });
+
+    const seatRef = String(req.body?.seatRef ?? "").trim().toLowerCase();
+    const seat = seatRef ? store.memberFor(meeting.roomId, "user", seatRef) : null;
+    const cfg = voiceForward.config();
+    const voice = agentVoiceFor({
+      seat: seat?.voice ?? null,
+      deployment: cfg.ttsModel && cfg.ttsVoice ? { model: cfg.ttsModel, voice: cfg.ttsVoice } : null,
+    });
+    if (!voice) return res.status(503).json({ error: "no voice available", code: "voice_unavailable" });
+
+    const out = await voiceForward.speak({ text, model: voice.model, voice: voice.voice, format: "wav" });
+    if (!out.ok) return res.status(out.status).json(out.body);
+    res.setHeader("content-type", out.contentType || "audio/wav");
+    res.setHeader("x-voice-used", `${voice.model}:${voice.voice}`);
+    res.send(out.audio);
+  });
+}
