@@ -1984,7 +1984,13 @@ ctx.triggerFleetEventWake = (botId, meta) => {
     // exited (code=1) four seconds after every eligible bot message. Measured
     // 2026-11-19: a group message killed the cell 44s in, three times in a row,
     // and the user saw "no reply" with no error anywhere.
-    return triggerFleetEventWake({ db: getFleetDatabase(), engine, roster: rosterPresetId, resolveFleetTarget }, botId, meta);
+    //
+    // The key is `resolveTarget`, NOT `resolveFleetTarget`: the wake lane
+    // destructures its deps by that name and guards on it. Passing the function
+    // under the wrong key reads as "wired" to a human and as "missing" to the
+    // lane — the deferred throw is what hid it (openspec:
+    // fix-fleet-handoff-injection).
+    return triggerFleetEventWake({ db: getFleetDatabase(), engine, roster: rosterPresetId, resolveTarget: resolveFleetTarget }, botId, meta);
   } catch (e) {
     console.warn(`[fleets] event wake failed for bot ${botId}: ${e?.message || e}`);
     return [];
@@ -2008,6 +2014,12 @@ ctx.triggerFleetHandoffs = async (job, out, ledgerTurn = null) => {
       out,
       ledgerTurn,
       rosterPresetId,
+      // Required by the seam (it throws at entry without one). This line was
+      // dropped by 44d551270 (2026-11-17) and handoff edges silently stopped
+      // igniting for seven days — the seam's throw lands in the catch below and
+      // becomes one warning line. scripts/check-fleet-dispatch-resolvers.mjs now
+      // refuses a call site without it (openspec: fix-fleet-handoff-injection).
+      resolveTarget: resolveFleetTarget,
       chainFor: (edgeKind) => ctx.fleetTurnLedger?.chainFor?.(ledgerTurn, edgeKind) ?? null,
     });
   } catch (e) {
