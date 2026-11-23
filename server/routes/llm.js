@@ -41,9 +41,20 @@ export function registerLlmRoutes(ctx) {
     broadcast({ type: "models", models: await ctx.getAvailableModels() });
   }
 
-  app.get("/api/llm/providers", async (_req, res) => {
+  // The caller's own identity (session or app token). Personal providers are
+  // keyed on it; a null owner simply sees the platform default, which is the
+  // pre-change behaviour for every unconfigured caller.
+  function ownerEmail(req) {
+    if (req.user?.email) return req.user.email;
+    const auth = req.headers.authorization;
+    const token = typeof auth === "string" && auth.startsWith("Bearer ") ? auth.slice(7) : "";
+    return ctx.appAuth?.accountFromToken?.(token)?.email ?? null;
+  }
+
+  app.get("/api/llm/providers", async (req, res) => {
     try {
       const llmProviders = await import("../../llm-providers.js");
+      const owner = ownerEmail(req);
       // The env-generated Volces route is the reserved, always-present provider
       // (add-editable-llm-route): its roster and base URL resolve override >
       // env > baked constant, so the card shows the *effective* lane plus an
@@ -79,18 +90,33 @@ export function registerLlmRoutes(ctx) {
           },
         });
       }
-      res.json({ providers: [...envProviders, ...llmProviders.listUserProviders()] });
+      const personal = owner ? await llmProviders.listProvidersForOwner(owner) : llmProviders.listUserProviders();
+        res.json({
+          providers: [...envProviders, ...personal.map((p) => llmProviders.clientRecord(p))],
+        });
     } catch (err) {
       res.status(500).json({ error: err.message });
     }
   });
 
   app.post("/api/llm/providers", async (req, res) => {
-    if (!ctx.requireAdmin(req, res)) return;
+    // Two audiences, two scopes (add-user-supplied-credentials, L1):
+    //   · admin → the PLATFORM DEFAULT provider list (unchanged behaviour);
+    //   · any other identified user → THEIR OWN list, which only affects them.
+    // An anonymous caller gets neither, so this stays fail-closed.
+    const owner = ownerEmail(req);
+    // Pure predicate — requireAdmin would emit its own 403, which is wrong here:
+    // a non-admin with an identity is allowed to manage their OWN providers.
+    const isAdmin = ctx.authEnabled ? Boolean(ctx.isAdminUser?.(req.user)) : true;
+    if (!isAdmin && !owner) {
+      return res.status(401).json({ error: "Authentication required" });
+    }
     try {
       const llmProviders = await import("../../llm-providers.js");
       const record = await llmProviders.tryWithWriteLock(async () => {
-        const created = llmProviders.createProvider(req.body || {});
+        const created = isAdmin
+          ? llmProviders.createProvider(req.body || {})
+          : await llmProviders.createProviderForOwner(owner, req.body || {});
         await reloadLlmProviders();
         return created;
       });
@@ -105,11 +131,21 @@ export function registerLlmRoutes(ctx) {
   });
 
   app.put("/api/llm/providers/:id", async (req, res) => {
-    if (!ctx.requireAdmin(req, res)) return;
+    const owner = ownerEmail(req);
+    // Pure predicate — requireAdmin would emit its own 403, which is wrong here:
+    // a non-admin with an identity is allowed to manage their OWN providers.
+    const isAdmin = ctx.authEnabled ? Boolean(ctx.isAdminUser?.(req.user)) : true;
+    if (!isAdmin && !owner) {
+      return res.status(401).json({ error: "Authentication required" });
+    }
     try {
       const llmProviders = await import("../../llm-providers.js");
       const record = await llmProviders.tryWithWriteLock(async () => {
-        const updated = llmProviders.updateProvider(req.params.id, req.body || {});
+        // A non-admin may only edit a provider they own; editing a platform
+        // default is refused by updateProviderForOwner's not_found.
+        const updated = isAdmin
+          ? llmProviders.updateProvider(req.params.id, req.body || {})
+          : await llmProviders.updateProviderForOwner(owner, req.params.id, req.body || {});
         await reloadLlmProviders();
         return updated;
       });
@@ -125,11 +161,23 @@ export function registerLlmRoutes(ctx) {
   });
 
   app.delete("/api/llm/providers/:id", async (req, res) => {
-    if (!ctx.requireAdmin(req, res)) return;
+    const owner = ownerEmail(req);
+    // Pure predicate — requireAdmin would emit its own 403, which is wrong here:
+    // a non-admin with an identity is allowed to manage their OWN providers.
+    const isAdmin = ctx.authEnabled ? Boolean(ctx.isAdminUser?.(req.user)) : true;
+    if (!isAdmin && !owner) {
+      return res.status(401).json({ error: "Authentication required" });
+    }
     try {
       const llmProviders = await import("../../llm-providers.js");
       await llmProviders.tryWithWriteLock(async () => {
-        llmProviders.deleteProvider(req.params.id);
+        if (isAdmin) {
+          llmProviders.deleteProvider(req.params.id);
+        } else if (!llmProviders.deleteOwnerProvider(owner, req.params.id)) {
+          // Idempotent only for rows that exist; a foreign id must not look
+          // like a successful delete (that would hide a wrong-id bug).
+          throw Object.assign(new Error("provider not found for this owner"), { code: "not_found" });
+        }
         await reloadLlmProviders();
       });
       res.json({ ok: true });

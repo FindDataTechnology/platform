@@ -208,6 +208,10 @@ export { RETRY_POLICY };
 // exactly like the Volces route.
 export async function buildLlmProfile({
   llmApiKey = process.env.LLM_API_KEY?.trim(),
+  // Resolved per-owner provider records (add-user-supplied-credentials, L1).
+  // The caller resolves them because that needs the DB; this function stays a
+  // pure composition step. null/undefined → platform default only.
+  ownerProviders = null,
   // No baked third-party fallback: an unset LLM_BASE_URL means "this route is
   // not configured", never "use someone else's endpoint". A `|| "<vendor url>"`
   // here would send customer requests plus our LLM_API_KEY to that vendor the
@@ -274,7 +278,8 @@ export async function buildLlmProfile({
   // Merge user-managed providers (Models page) with the env route.
   if (userLlm) {
     try {
-      const { providers: userProviders, models: userModels } = userLlm.buildUserProviderEntries();
+      const { providers: userProviders, models: userModels } =
+        userLlm.buildUserProviderEntries(ownerProviders);
       Object.assign(providers, userProviders);
       models.push(...userModels);
     } catch (e) {
@@ -563,7 +568,19 @@ export function writeFleetPluginRows({ dirs, rows = [] } = {}) {
 export async function writeLlmProfile(opts = {}) {
   const { dirs, ...buildOpts } = opts;
   const patchPath = targetPaths(dirs).settings;
-  const { providers, models } = await buildLlmProfile(buildOpts);
+  // Resolve the owner's own providers before composing (L1). A failure here
+  // degrades to the platform default rather than blocking the whole profile:
+  // an unreadable personal row must not take the deployment's chat down.
+  let ownerProviders = null;
+  if (opts.cellOwnerEmail) {
+    try {
+      const userLlm = await import("./llm-providers.js");
+      ownerProviders = await userLlm.listProvidersForOwner(opts.cellOwnerEmail);
+    } catch (e) {
+      console.warn(`[dsh-profile] owner providers unavailable: ${e?.message || e}`);
+    }
+  }
+  const { providers, models } = await buildLlmProfile({ ...buildOpts, ownerProviders });
   let rows = [];
   try {
     const loaded = yaml.load(readFileSync(patchPath, "utf8"));
@@ -706,7 +723,12 @@ export async function ensureCredentialsStore(opts = {}) {
   // doesn't linger in the credentials file.
   try {
     const userLlm = await import("./llm-providers.js");
-    const userRefs = userLlm.credentialRefsForUserProviders();
+    // Owner rows first, then the platform default for anything they did not
+    // override — the same precedence buildLlmProfile used to name the routes.
+    const ownerRows = opts.cellOwnerEmail
+      ? await userLlm.listProvidersForOwner(opts.cellOwnerEmail)
+      : null;
+    const userRefs = userLlm.credentialRefsForUserProviders(ownerRows);
     const userRefNames = new Set(Object.keys(userRefs));
     for (const [name, val] of Object.entries(userRefs)) {
       if (doc.refs[name] !== val) { doc.refs[name] = val; changed = true; }
