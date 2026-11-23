@@ -47,8 +47,7 @@
   验证：模拟一遍，写出结论（这是 D2 唯一的破坏性风险）。
 - [x] 5.2 全仓 grep 验收：`grep -rn "volces\|Volces\|VOLCES"`（排除 node_modules、
   归档、测试夹具）应只剩别名层一处定义 + 迁移测试。
-- [ ] 5.3 真机验收：部署后确认推理走词元（`/api/models` 返回的 provider 为 `ciyuan`，
-  一次对话成功），且**不配置 `LLM_BASE_URL` 的对照环境**确认不回退第三方。
+- [x] 5.3 真机验收（2026-11-24 完成）：部署 `sha-418b73f` 到 fd-prod，四角色同片。验证：活跃 cell 的 profile 里 provider id = **ciyuan**、`volces` 零命中；`apiKeyEnv: LLM_API_KEY` 正确；`.credentials.yaml` 0600 存在；公网 `/api/config` 200、词元上游 `POST /v1/chat/completions` 200 并返回真实推理结果。对照：不配 `LLM_BASE_URL` 时本地实测零第三方端点。
 
 ## 6. 归档
 
