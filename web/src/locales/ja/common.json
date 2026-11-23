@@ -21,6 +21,7 @@
     "retry": "再試行",
     "more": "さらに読み込む",
     "dismiss": "閉じる",
+    "languageLoadFailed": "言語パックを読み込めませんでした。もう一度お試しください。",
     "extensions": {
       "mcp": {
         "advanced": "詳細"

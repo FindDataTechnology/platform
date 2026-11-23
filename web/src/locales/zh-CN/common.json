@@ -21,6 +21,7 @@
     "retry": "重试",
     "more": "加载更多",
     "dismiss": "关闭",
+    "languageLoadFailed": "语言包加载失败，请重试。",
     "extensions": {
       "mcp": {
         "advanced": "高级"

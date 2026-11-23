@@ -1,7 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
-import "./i18n"; // side-effect: initializes i18next before <App/> renders
+import { initI18n } from "./i18n"; // loads the active locale + en, then initializes
 import "./lib/core-wiring"; // side-effect: wires the shared core's error sink + dev store seam
 import App from "./App";
 import { ShellErrorBoundary } from "@/components/ShellErrorBoundary";
@@ -16,7 +16,18 @@ if (!rootEl) throw new Error("#root not found");
 // and the tab title carries the same name. The fetch is time-boxed inside
 // loadAppConfig, so a slow or unreachable server costs one brief wait, never a
 // blank page.
-void loadAppConfig().then((config) => {
+//
+// i18n init runs CONCURRENTLY with it: both must finish before the tree mounts,
+// and neither depends on the other. Only the active locale's chunk is fetched
+// (openspec: slim-i18n-payload).
+//
+// i18n failure DEGRADES rather than blocking the mount (product principle 1:
+// every optional component degrades, the app always starts). A failed locale
+// chunk means English — plus a console line — never a blank page.
+const i18nReady = initI18n().catch((e) => {
+  console.warn("[i18n] locale bundle failed to load; rendering with the English fallback", e);
+});
+Promise.all([i18nReady, loadAppConfig()]).then(([, config]) => {
   if (config.assistantName) document.title = config.assistantName;
   // Tab favicon: inject only when a brand icon is configured — unset keeps
   // today's default (no icon link, browser default tab icon).

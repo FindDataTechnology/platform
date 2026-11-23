@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { useTheme, type Theme } from "@/hooks/useTheme";
 import { useLanguage } from "@/i18n/useLanguage";
 import type { Locale } from "@/i18n/config";
+import { showToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 
 export function GeneralSection() {
@@ -51,7 +52,14 @@ export function GeneralSection() {
         <h2 className="text-sm font-semibold text-foreground">{t("sidebar.language")}</h2>
         <select
           value={locale}
-          onChange={(e) => changeLocale(e.target.value as Locale)}
+          onChange={(e) => {
+            // Only the active locale rides the first paint, so switching is an
+            // async chunk load; a failure leaves the UI in its current locale
+            // and says so rather than silently doing nothing.
+            changeLocale(e.target.value as Locale).catch(() => {
+              showToast({ severity: "error", title: t("sidebar.language"), description: t("common.languageLoadFailed") });
+            });
+          }}
           data-testid="locale-select"
           aria-label={t("sidebar.language")}
           className={cn(

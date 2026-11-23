@@ -369,6 +369,14 @@ jobs:
       - name: Build web (e2e seam)
         run: npm run web:build:e2e
 
+      # First-paint payload (openspec: slim-i18n-payload). Reads the just-built
+      # dist and asserts only the active locale + `en` ride the entry chunk.
+      # Lives HERE because it needs a build product and this is the one job that
+      # has one; running it locally means running a build, which an 8 GB dev box
+      # cannot afford (unit lane stays build-free).
+      - name: i18n first-paint split
+        run: node scripts/check-i18n-split.mjs
+
   # ── e2e fast lane, split by FILE LIST across runners ──────────────────────
   #
   # 2026-11-15 (shard-the-e2e-lane). Measured on run 43637301859: the lane was

@@ -21,6 +21,7 @@
     "retry": "Réessayer",
     "more": "Charger plus",
     "dismiss": "Fermer",
+    "languageLoadFailed": "Impossible de charger la langue. Veuillez réessayer.",
     "extensions": {
       "mcp": {
         "advanced": "Avancé"

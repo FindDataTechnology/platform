@@ -18,7 +18,12 @@ function LocalePicker() {
       <Globe className="h-3.5 w-3.5" aria-hidden="true" />
       <select
         value={locale}
-        onChange={(e) => changeLocale(e.target.value as Locale)}
+        onChange={(e) => {
+          // The pre-login picker is the first place a new visitor meets a
+          // non-English locale, so the chunk fetch happens here too; a failure
+          // keeps the current language (the spec requires nothing less).
+          changeLocale(e.target.value as Locale).catch(() => {});
+        }}
         data-testid="login-locale-select"
         aria-label={locale}
         className="rounded-md border border-input bg-background px-1.5 py-1 text-xs text-foreground focus:border-primary focus:outline-none"

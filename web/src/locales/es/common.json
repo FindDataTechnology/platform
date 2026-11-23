@@ -21,6 +21,7 @@
     "retry": "Reintentar",
     "more": "Cargar más",
     "dismiss": "Cerrar",
+    "languageLoadFailed": "No se pudo cargar el idioma. Inténtalo de nuevo.",
     "extensions": {
       "mcp": {
         "advanced": "Avanzado"
