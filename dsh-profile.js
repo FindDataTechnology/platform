@@ -1268,6 +1268,25 @@ async function toMcpClientEntry(name, config, scopedEnv = null, ownerEmail = nul
         console.warn(`[dsh-profile] credentialEnv resolution failed for "${name}": ${e?.message || e}`);
       }
     }
+    // Tool-level credentials (add-user-supplied-credentials, L4). Only meaningful
+    // where the server itself can carry more than one credential per connection
+    // — hence the manifest declaration. They layer ON TOP of credentialEnv: a
+    // tool override wins for the env var the manifest names for that tool, and
+    // everything else keeps the server/user value. No declaration → nothing
+    // resolves, and `setToolCredential` refuses to store in that case at all.
+    if (ownerEmail && config.credentialScopes) {
+      try {
+        const toolCreds = await import("./lib/tool-credentials.js");
+        const { values } = await toolCreds.resolveToolCredentials({
+          owner: ownerEmail, serverName: name, serverConfig: config,
+        });
+        if (Object.keys(values).length) {
+          entry.config.env = { ...(entry.config.env || {}), ...values };
+        }
+      } catch (e) {
+        console.warn(`[dsh-profile] tool credential resolution failed for "${name}": ${e?.message || e}`);
+      }
+    }
     // Relative command/args are authored against the repo root (where
     // mcp.json lives). The dsh child's cwd is the WORKSPACE and moves on
     // set_workspace, so pin the spawn cwd unless the config sets one — an

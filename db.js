@@ -2826,6 +2826,15 @@ export function setToolCredentialOverride(email, serverName, toolName, field, va
   return getToolCredentialOverride(key, serverName, toolName, field);
 }
 
+/** All tool rows for one owner+server (used by the resolver and projections). */
+export function listToolCredentialOverrides(email, serverName) {
+  if (!dbReady) return [];
+  const key = normalizeIdentityEmail(email);
+  if (!key || !serverName) return [];
+  return stmt("SELECT * FROM tool_credential_overrides WHERE email = ? AND server_name = ?")
+    .all(key, serverName);
+}
+
 export function deleteToolCredentialOverride(email, serverName, toolName, field) {
   if (!dbReady) return false;
   return stmt(
