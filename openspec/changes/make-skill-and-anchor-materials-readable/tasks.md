@@ -4,7 +4,7 @@
 
 - [x] 1.1 In `gateway/supply-store.js` `catalogSkillEntries`, pass the bare annotation key (last non-empty path segment, matching `pathToName`) to `repoAnnotationFn` instead of the raw `/skills/<name>` name; leave the served `name` untouched.
 - [x] 1.2 Add a slash-prefixed regression case (in `scripts/test-supply-store.mjs`, where the seam lives) that fails if the supply-store form misses the annotation, so the regression cannot return silently.
-- [ ] 1.3 Verify on the real catalog API: `/api/skills-catalog` entries carrying `annotation` go from 0 to 108 (all skills), and a spot-checked entry returns distinct zh/en/fr summaries per `locale`.
+- [x] 1.3 Verify on the real catalog API: `/api/skills-catalog` entries carrying `annotation` go from 0 to 108 (all skills), and a spot-checked entry returns distinct zh/en/fr summaries per `locale`. **Done post-ship (sha-1598c34): 108/108 carry annotation; `/skills/3-statement-model` returns distinct zh/en/fr.**
 
 ## 2. Export skill entries consume the annotation
 
@@ -26,4 +26,4 @@
 ## 5. Gates and acceptance
 
 - [x] 5.1 Run `test-plaza-export.mjs` (G1 count equality, G2 annotation shape, locale distinctness) green against the fixture and against a real export. **Done: 22/22 fixture tests pass; real export against live facet succeeds (824 materials, 0 gate violations).**
-- [ ] 5.2 Re-run the real-data acceptance from 1.3, 3.1, 4.2 in one pass after a facet ship; record the before/after counts.
+- [x] 5.2 Re-run the real-data acceptance from 1.3, 3.1, 4.2 in one pass after a facet ship; record the before/after counts. **Done (sha-1598c34, in-pod export + live public catalog.json): skill slots identical 108→0; anchors with kind 0→483; provenance leaks 279→0.**
