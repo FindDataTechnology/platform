@@ -22,6 +22,7 @@ import { useFleetStore } from "@/store/fleet-store";
 import type { CanvasTraffic } from "@/components/fleet/FleetCanvas";
 import { BotPlatformIcon } from "@/components/bots/BotPlatformIcons";
 import { useChatStore } from "@platform/core";
+import { fetchVoiceCatalog, type VoiceCatalog } from "@/lib/voice";
 
 // ── shapes (mirrors of the page's MemberView slices, kept local) ────────────
 
@@ -76,6 +77,9 @@ export interface InspectorMember {
   memoryCharter?: string | null;
   /** 输入策略（既有字段，此前未在此抽屉展示）。 */
   inputPolicy?: Record<string, unknown> | null;
+  /** 播报音色（add-room-voice-and-catalog）：`{model, voice}` 目录条目，null = 未声明。
+   *  召唤进房间时随邀请带进座席；本抽屉是它的人工声明面。 */
+  voice?: { model: string; voice: string } | null;
   effectiveInputPolicy?: Record<string, unknown> | null;
   /** 角色行（5.1）：null = 这个岗还没建过角色（不是「角色器官为空」）。 */
   role?: InspectorRole | null;
@@ -171,10 +175,19 @@ export function MemberInspector({
   const [contextBudget, setContextBudget] = useState(member.contextBudget != null ? String(member.contextBudget) : "");
   const [denseConfirmed, setDenseConfirmed] = useState(false);
   const [configError, setConfigError] = useState<string | null>(null);
+  // 播报音色（add-room-voice-and-catalog）：空串 = 未声明（回落部署默认）。
+  const [voice, setVoice] = useState(member.voice ? `${member.voice.model}|${member.voice.voice}` : "");
+  const [voiceCatalog, setVoiceCatalog] = useState<VoiceCatalog | null>(null);
   // Effort levels of the member's effective model (add-agent-config-dims D6):
   // the dropdown renders ONLY when the model that would run declares levels;
   // an unknown model (roster drift) hides the control instead of lying.
   const modelRoster = useChatStore((st) => st.models);
+  useEffect(() => {
+    // The catalog is a file served by the cell; an unreadable one hides the
+    // picker rather than blocking the rest of the drawer.
+    void fetchVoiceCatalog().then(setVoiceCatalog).catch(() => setVoiceCatalog(null));
+  }, []);
+
   const effortLevels = useMemo(
     () => modelRoster.find((m) => m.id === (member.effectiveModel ?? member.model))?.reasoningEfforts ?? [],
     [modelRoster, member.effectiveModel, member.model],
@@ -282,6 +295,9 @@ export function MemberInspector({
       fallbackModel: fallbackModel.trim() || null,
       ...(effortLevels.length ? { effort: effort || null } : {}),
       contextBudget: budgetNum,
+      // An empty selection clears the declaration (null = inherit). The server
+      // validates the pair against the catalog and rejects an unknown one.
+      voice: voice ? { model: voice.split("|")[0], voice: voice.split("|")[1] } : null,
     });
   };
 
@@ -531,6 +547,25 @@ export function MemberInspector({
                 </p>
               </div>
             ) : null}
+            {/* 播报音色（add-room-voice-and-catalog）：打分岗共用同一编队音色面，
+                所以这一段放在 persona 块之外——每个岗都能声明自己的声音。 */}
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="ins-voice">{t("fleets.inspector.voice")}</Label>
+              <select
+                id="ins-voice"
+                value={voice}
+                onChange={(e) => setVoice(e.target.value)}
+                data-testid="inspector-voice"
+                className="h-10 rounded-md border border-input bg-background px-3 text-sm text-foreground"
+              >
+                <option value="">{t("fleets.inspector.voiceInherit")}</option>
+                {(voiceCatalog?.entries ?? []).map((e) => (
+                  <option key={`${e.model}|${e.voice}`} value={`${e.model}|${e.voice}`}>
+                    {e.label} · {e.protocol}
+                  </option>
+                ))}
+              </select>
+            </div>
             <label className="flex items-center gap-1.5 text-muted-foreground">
               <input type="checkbox" checked={denseConfirmed} onChange={(e) => setDenseConfirmed(e.target.checked)} data-testid="inspector-dense" />
               {t("fleets.dense.confirm")}
