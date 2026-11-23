@@ -1634,9 +1634,9 @@ export async function initDb() {
     db.pragma("journal_mode = WAL");
     // WAL 上限（2026-11-23 实祸）。SQLite 的自动 checkpoint 只在**没有别的连接
     // 持读事务**时才会把 WAL 回写进主库；这个进程常年有一个读数连接（看板/health
-    // 轮询），于是 WAL 只涨不减：实测 cell 1da519d4c1c0bf89 的 `app.db-wal`
-    // 到 **802MB**（主库 1.3G），把 cheap-7 的 30G 盘顶到 kubelet 驱逐线，
-    // 整个 platform pod 被 evict、公网 502。
+    // 轮询），于是 WAL 只涨不减：实测某个高负载 cell 的 `app.db-wal` 长到
+    // **802MB**（主库 1.3G），把节点磁盘顶到 kubelet 的驱逐线，整个 platform
+    // pod 被 evict、公网 502。
     //
     // 两件事一起做：
     //   ① 把自动 checkpoint 的页数显式写出（不再依赖默认值随版本漂）；
