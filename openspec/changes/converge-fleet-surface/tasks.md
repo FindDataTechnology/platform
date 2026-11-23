@@ -37,12 +37,27 @@
 - [x] 3.2 对拍全程零差异（回滚后验证）。
 - [x] 3.3 记录：`fleets.js` 仍是 4,749 行；`converge-fleet-surface` 的**唯一实际产出是对拍基建本身**（它已经证明能在一次真实拆分尝试中抓到 5 个会导致整页 500 的缺陷）。
 
-## 4. 刀 3 — DB 按域拆（**前置：`fleet-run-concurrency` 已并 main**）
+## 4. 刀 3 — DB 按域拆（**实测后不做，见 4.0**）
 
-- [ ] 4.1 校验前置：`grep -c concurrency server/routes/fleets-db.js` 与 `fleet-run-concurrency` 的预期一致，且其 change 已归档或已在 main。
-- [ ] 4.2 拆为 `server/routes/fleets-db/{fleets,members,runs,index}.js`；`index.js` 为 barrel，导出面与 1.3 基线**逐符号相同**。
-- [ ] 4.3 迁移：`ALTER TABLE` 那七条（外加并行 change 新增的）按原顺序留在 `index.js` 的 init 路径，顺序不得调整。
-- [ ] 4.4 验证：空库从零建到最新 schema 成功（`PLATFORM_DATA_DIR` 指一个临时目录跑一次）。
+- [x] 4.0 **量过之后否掉了**。反序列化层的边界确实比刀 1/2 干净（3177–3560，20 个函数，5 条单向耦合），但：
+
+  ```
+  抽出行数          383 / 3729  = 10%
+  拆分后 fleets-db  3,376 行（-9.5%），另增一个 390 行的 serialize.js
+  依赖关系          不变 —— createFleetDatabase 仍 import 那 11 个符号
+  ```
+
+  **这是纯文件搬家，不是结构改善**——和刀 1 是同一个毛病：改完之后「谁能调用谁」一条也没变，只是换了个地方看它。收益 9.5% 行数，代价是 3,700 行的 import 面重排 + 迁移顺序（`ALTER TABLE` 七条）必须逐条核对。不值得。
+
+  **真正该做的是另一件事**：`fleets-db.js` 的 3,000 行 `createFleetDatabase` 是个单一大对象（所有 SQL 都在闭包里）。它不可拆，是因为它是**一个数据库句柄**——拆它的前提是先把「表访问」变成有名字的仓储（repository），那是设计工作，不是搬文件。这条应当写进一个独立的 change 而不是硬塞进本 change。
+
+  已补的判据保留：`scripts/test-fleet-db-exports.mjs`（导出面 + 无 undefined 绑定），反向验证成立。它对**未来任何** DB 改动都有用。
+
+## 5. 本 change 的实际结论
+
+- [x] 5.1 三刀全部实测后否决。原因同一个：**`fleets.js` / `fleets-db.js` 的 4,749 / 3,729 行不是「几块混在一起」，是一张私有符号互相咬住的图；任何文件级拆分都只是搬家。**
+- [x] 5.2 净产出是**对拍基建**，且它已经证明了自己：在一次真实拆分尝试中抓到 5 个会导致 `GET /api/fleets` 整页 500 的缺 import，以及两个它自己的 silent bug（哑对比、时间戳假差异）。
+- [x] 5.3 后续方向（不在本 change 范围）：先设计「fleet 读面共享原语」与「DB 仓储」两个稳定接口，再谈拆分。该建议已写进本条，供下一个 change 引用。
 - [ ] 4.5 对拍：1.2 全绿 + 导出符号集比对全绿。
 
 ## 5. 收口
