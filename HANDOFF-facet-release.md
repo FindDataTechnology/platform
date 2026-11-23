@@ -1,5 +1,9 @@
 # 交接文档 — 谦面双案（polish-facet-usability + add-facet-copilot）出片收尾
 
+> ⚠️ **relay 已迁 cheap9（2026-11-17）**：本文历史记录里出现的 `cheap-3` / `cheap3` relay 操作路径均已过时。
+> 现行：`ssh cheap9`，清单真源 `fd-infra-deploy/tools/relay/repos.conf`（仓内），节点副本由 `tools/deploy-relay.sh` 派生。
+
+
 > 生成于 2026-10-24（Opus 5 会话中断处）。接手环境：Mac，`/Users/chengsishi/paas`。
 > 读 `paas-release` skill 后按本文走；本文与 skill 不一致时以 skill 为准。
 

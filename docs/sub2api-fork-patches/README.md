@@ -174,7 +174,7 @@ SUB2API_ADMIN_KEY、公网门面、panic 扫零）。admin key 头=**x-api-key**
 ——池出片 tag=**快照仓 commit 短 sha（≠源码仓 sha，差一位别搞混）**；workflow 已
 补丁支持仓根 ciyuan-tag→语义 tag+VERSION 构建参数；ArgoCD sync 前先
 `annotate refresh=normal` 等 revision 变更；relay 手动补单
-`ssh cheap3 '/usr/local/bin/tcr-relay-sync.sh finddata/sub2api <tag>'`。
+`ssh cheap9 '/usr/local/bin/tcr-relay-sync.sh finddata/sub2api <tag>'`（relay 2026-11-17 从 cheap-3 迁到 cheap9）。
 
 ## 五、上游回馈登记（能上游则上游）
 

@@ -1,5 +1,9 @@
 # Registry fork 谱系账本
 
+> ⚠️ **relay 已迁 cheap9（2026-11-17）**：本文历史记录里出现的 `cheap-3` / `cheap3` relay 操作路径均已过时。
+> 现行：`ssh cheap9`，清单真源 `fd-infra-deploy/tools/relay/repos.conf`（仓内），节点副本由 `tools/deploy-relay.sh` 派生。
+
+
 > **2026-11-22：** 实现仓已收敛为 `FindDataTechnology/fd-mcp-registry`；
 > `mcp-gateway-registry` 与 cheap1 `/opt/mcp-gateway-registry` 均已删除。
 > 下面是补丁历史，早期条目里的旧仓名与路径是当时事实。

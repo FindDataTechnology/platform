@@ -1,5 +1,9 @@
 # 注册处维护文档（谦面组件；实现仓 `fd-mcp-registry`）
 
+> ⚠️ **relay 已迁 cheap9（2026-11-17）**：本文历史记录里出现的 `cheap-3` / `cheap3` relay 操作路径均已过时。
+> 现行：`ssh cheap9`，清单真源 `fd-infra-deploy/tools/relay/repos.conf`（仓内），节点副本由 `tools/deploy-relay.sh` 派生。
+
+
 > 归属：**谦面（facet）**的自有组件（paas ADR-0015「registry 是谦面组件而非外部依赖」；**ADR-0017「独立谱系 + 上游安全单行道」**——fd-1.0.0 起功能上不再追平上游）。
 > 萬星（constellation）运行面从它取活（runtime-source 关系，ADR-0015）；壹座 MCP 市场与 pack deploy 消费它；柏讯（wire）只经 HTTP 契约使用它、不拥有它。
 > 上游：[agentic-community/mcp-gateway-registry](https://github.com/agentic-community/mcp-gateway-registry)（OSS）。

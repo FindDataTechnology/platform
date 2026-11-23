@@ -17,7 +17,7 @@ metadata:
 | **生产栈** | **cheap-8 k8s**（`kubectl --context cheap -n mcp-registry`：deploy `registry`/`auth-server`/`mcpgw`/`mongodb`，hostNetwork）。**2026-10-25 双宿主更正**：公网 mcp.finddatatech.cloud → Caddy → 100.64.0.15:18080 = cheap-8；cheap-1 compose 栈（`/opt/mcp-gateway-registry/`）**已于 2026-11-22 整体删除**（实测一个容器都没在跑）——别再找它 |
 | GitOps | `~/finddata/fd-infra-deploy/mcp-registry/prod/`（registry.yaml/auth-server.yaml/mongodb.yaml/mcpgw.yaml/landing-config.yaml）+ `argocd/app-mcp-registry.yaml`；registry 镜像按 **digest 钉**（防 IfNotPresent 吃缓存），注释写真 sha |
 | 镜像仓库 | `hkccr.ccs.tencentyun.com/yizuo/{mcp-registry,mcp-auth-server}`（构建推此）→ relay → `ccr.ccs.tencentyun.com/yizuo/...`（部署拉此） |
-| relay | cheap-3 `（ssh 别名 cheap3）` `/usr/local/bin/tcr-relay-sync.sh`，cron */5，清单 `/etc/tcr-relay/repos.conf`，日志 `/var/log/tcr-relay.log` |
+| relay | **cheap9** `（ssh 别名 cheap9）` `/usr/local/bin/tcr-relay-sync.sh`，cron */5，日志 `/var/log/tcr-relay.log`；**清单真源在仓内 `fd-infra-deploy/tools/relay/repos.conf`**，节点副本由 `tools/deploy-relay.sh` 派生（2026-11-23 起；此前在 cheap-3，11-17 迁移） |
 | Mongo | k8s pod `mongodb`（hostNetwork=node IP），**凭据在 registry pod env**（`DOCUMENTDB_USERNAME/PASSWORD`，kubectl exec printenv 取；mongo pod 自身无该 env）；库名 `mcp_registry`，语义向量集合 `mcp_embeddings_384_default`（集合名内嵌维度） |
 | 版本号 | 外建 Secret `mcp-registry-env` 的 `BUILD_VERSION`（`kubectl patch secret` + `rollout restart`），镜像 ENV 不改 |
 | 台账 | paas `docs/registry-maintenance.md`（§1 运行表 + §9 起发布记录 + §15.x 发布/事故实录） |
@@ -63,11 +63,11 @@ fd-build-channel pick platform  # registry 本身公开自出片，不需要池
 
 ```bash
 # 自动循环每 5 分钟；确认清单里有所需仓库
-ssh cheap3 'grep mcp-registry /etc/tcr-relay/repos.conf'
+ssh cheap9 'grep mcp-registry /etc/tcr-relay/repos.conf'   # 只读核对；改真源请改仓内 repos.conf 再 deploy-relay.sh
 # 不等循环，手动补一单（tag 用 7 位）
-ssh cheap3 '/usr/local/bin/tcr-relay-sync.sh yizuo/mcp-registry sha-XXXXXXX'
+ssh cheap9 '/usr/local/bin/tcr-relay-sync.sh yizuo/mcp-registry sha-XXXXXXX'
 # 日志确认
-ssh cheap3 'grep sha-XXXXXXX /var/log/tcr-relay.log | tail -1'   # 期望 "OK yizuo/mcp-registry:sha-XXX"
+ssh cheap9 'grep sha-XXXXXXX /var/log/tcr-relay.log | tail -1'   # 期望 "OK yizuo/mcp-registry:sha-XXX"
 ```
 
 - 循环一轮可能超 5 分钟（tag 多），日志出现 `SKIP: 上次同步仍在运行` 是正常锁竞争，不是故障。
@@ -81,7 +81,7 @@ kubectl --context cheap -n mcp-registry get deploy registry auth-server -o jsonp
 # ⚠️ 并行会话检查：GitOps 里的 image 若指向一个【未在运行】的新 sha/digest，那是别的会话的待发布，先确认归属。
 
 # 3.1 ccr 硬门（没落地就 bump = 停机事故，mcp-registry ns 同样适用）
-ssh cheap3 'source /etc/tcr-relay/env && skopeo inspect --creds "$TCR_USER:$TCR_PASS" docker://ccr.ccs.tencentyun.com/yizuo/mcp-registry:sha-<tag>'
+ssh cheap9 'source /etc/tcr-relay/env && skopeo inspect --creds "$TCR_USER:$TCR_PASS" docker://ccr.ccs.tencentyun.com/yizuo/mcp-registry:sha-<tag>'
 
 # 3.2 GitOps bump（registry 按 digest 钉，auth-server 按 sha tag 钉；注释写真 sha）
 cd ~/finddata/fd-infra-deploy && git pull    # 并行会话也在推，必先 pull
