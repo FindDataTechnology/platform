@@ -20,11 +20,12 @@
 // `pack-mcp-tool-face-*`, `pack-guide-card`, `pack-agent-serving-*`) stay
 // byte-identical with the pre-sheet e2e suite.
 
-import { Fragment } from "react";
 import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/packs/Badge";
+import { MemoryAxes } from "@/components/packs/MemoryAxes";
+import { ConnectorTable } from "@/components/packs/ConnectorTable";
 import { cn } from "@/lib/utils";
-import type { SpecPillars, SpecTeam } from "@/lib/packs-api";
+import type { PackManifest, SpecPillars, SpecTeam } from "@/lib/packs-api";
 // 重新导出：PackPillarsEditor 一直从这里取这两个类型（它们原本就定义在本文件里）。
 export type { SpecPillars, SpecTeam };
 
@@ -134,6 +135,10 @@ export interface AgentSpecSheetProps {
    *  `roles/skills/mcp/memory/board` 命名；不传则完全不加属性（市场卡片等
    *  复用面保持原样）。 */
   sectionAnchors?: boolean;
+  /** 产物卡声明（manifest `board[]`）。与 `console` 是两件事——见 OutputSection。 */
+  board?: PackManifest["board"] | null;
+  /** 监控声明（manifest `monitoring`）。 */
+  monitoring?: PackManifest["monitoring"] | null;
 }
 
 
@@ -144,6 +149,11 @@ export interface AgentSpecSheetProps {
  * 三态各有不同文案，绝不合并成「空」：`undeclared` 是「本包没声明记忆」，
  * `present` 才有轴值，坏声明列 errors。**不显示「0 条记忆」**——未声明与确有
  * 零条是两件事，前者是产品选择、后者是运行态事实。
+ *
+ * 声明内容由 `MemoryAxes` 按四轴呈现（overhaul-pack-detail-presentation D2）：
+ * 原来的 `<dl>` 把七个点号键平铺成七行，回答的是「manifest 写了什么」；读者问的是
+ * 四个问题。每岗的记忆章程（`agents[].memory.guidance`）另成一段——它回答
+ * 「谁记、记什么」，与四轴不是同一个问题。
  */
 function PillarMemorySection({
   memory,
@@ -157,7 +167,7 @@ function PillarMemorySection({
   const { t } = useTranslation();
   if (memory.state === "undeclared") {
     return (
-      <section data-testid={testId} data-section={anchor}>
+      <section data-testid={testId}>
         <h4 className="mb-2 font-medium">{t("packs.specSheet.memoryTitle")}</h4>
         <p className="text-xs italic text-muted-foreground" data-testid={`${testId}-undeclared`}>
           {t("packs.specSheet.memoryUndeclared")}
@@ -167,7 +177,7 @@ function PillarMemorySection({
   }
   if (memory.state === "invalid") {
     return (
-      <section data-testid={testId} data-section={anchor}>
+      <section data-testid={testId}>
         <h4 className="mb-2 font-medium">{t("packs.specSheet.memoryTitle")}</h4>
         <ul className="space-y-1 text-xs text-destructive" data-testid={`${testId}-invalid`}>
           {(memory.errors ?? []).map((e) => <li key={e}>{e}</li>)}
@@ -175,29 +185,27 @@ function PillarMemorySection({
       </section>
     );
   }
-  const rows = Object.entries(memory.rows ?? {});
+  const guidance = memory.guidance ?? [];
   return (
     <section data-testid={testId} data-section={anchor}>
       <h4 className="mb-2 font-medium">{t("packs.specSheet.memoryTitle")}</h4>
-      {/* 声明值与生效值并排（pillar-surfaces：不一致必须是可见态，不能静默取一）。 */}
-      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs" data-testid={`${testId}-axes`}>
-        {rows.map(([axis, row]) => {
-          const differs = String(row.declared) !== String(row.effective);
-          return (
-            <Fragment key={axis}>
-              <dt className="font-mono text-muted-foreground">{axis}</dt>
-              <dd className={cn(differs && "text-warning")}>
-                {String(row.effective)}
-                {differs && (
-                  <span className="ml-1 text-muted-foreground">
-                    {t("packs.specSheet.memoryDeclaredWas", { v: String(row.declared) })}
-                  </span>
-                )}
-              </dd>
-            </Fragment>
-          );
-        })}
-      </dl>
+      <MemoryAxes rows={memory.rows ?? {}} testId={`${testId}-axes`} />
+      {guidance.length > 0 && (
+        <div className="mt-3" data-testid={`${testId}-charter`}>
+          <h5 className="mb-1 text-xs font-medium text-muted-foreground">
+            {t("packs.specSheet.memoryCharterTitle")}
+          </h5>
+          <ul className="space-y-1.5">
+            {guidance.map((g) => (
+              <li key={g.agentId ?? "pack"} className="text-xs leading-5 text-muted-foreground" data-testid={`${testId}-charter-${g.agentId ?? "all"}`}>
+                <span className="font-mono text-foreground">{t("packs.specSheet.memoryCharterAgent", { role: g.agentId ?? "—" })}</span>
+                <span> · </span>
+                <span>{g.text}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </section>
   );
 }
@@ -207,6 +215,11 @@ function PillarMemorySection({
  *
  * `declared-not-instantiated` 与 `undeclared` 必须分开：前者是「声明了 N 块但还没
  * 实例化」，后者是「本包没有看板」。合成一句会让人以为这个包没有看板设计。
+ *
+ * 块名复用 `console.block.*`——团队控制台页（ConsoleBody）用同一组键渲染同一批块。
+ * 详情页另起一套名字，会让同一个块在两个页面叫两个名字（overhaul-pack-detail-presentation
+ * D3 / facet/web/DESIGN.md §9 一名一概念）。`headline` 是 `kpi.hit_rate` 形式的字段
+ * 路径：只渲染它所属块的显示名，原始路径降为 title 属性——不猜字段的人话。
  */
 function PillarDashboardSection({
   dashboard,
@@ -220,7 +233,7 @@ function PillarDashboardSection({
   const { t } = useTranslation();
   if (dashboard.state === "undeclared") {
     return (
-      <section data-testid={testId} data-section={anchor}>
+      <section data-testid={testId}>
         <h4 className="mb-2 font-medium">{t("packs.specSheet.dashboardTitle")}</h4>
         <p className="text-xs italic text-muted-foreground" data-testid={`${testId}-undeclared`}>
           {t("packs.specSheet.dashboardUndeclared")}
@@ -229,15 +242,31 @@ function PillarDashboardSection({
     );
   }
   const blocks = dashboard.blocks ?? [];
+  // headline 的字段路径首段就是块 id（`kpi.hit_rate` → kpi）。
+  const headlineBlock = dashboard.headline?.split(".")[0] ?? null;
+  const headlineName = headlineBlock && blocks.some((b) => b.block === headlineBlock)
+    ? t(`console.block.${headlineBlock}`, { defaultValue: headlineBlock })
+    : headlineBlock;
   return (
     <section data-testid={testId} data-section={anchor}>
       <h4 className="mb-2 font-medium">{t("packs.specSheet.dashboardTitle")}</h4>
-      {dashboard.headline && (
-        <p className="mb-1 text-sm" data-testid={`${testId}-headline`}>{dashboard.headline}</p>
+      <ul className="flex flex-wrap gap-1.5" data-testid={`${testId}-blocks`}>
+        {blocks.map((b) => (
+          <li
+            key={b.block}
+            className="rounded-md border border-border/60 bg-muted/40 px-2 py-0.5 text-xs"
+            data-testid={`${testId}-block-${b.block}`}
+          >
+            {t(`console.block.${b.block}`, { defaultValue: b.block })}
+          </li>
+        ))}
+      </ul>
+      {headlineName && (
+        <p className="mt-2 text-xs text-muted-foreground" data-testid={`${testId}-headline`} title={dashboard.headline ?? undefined}>
+          {t("packs.specSheet.dashboardHeadline", { field: headlineName })}
+        </p>
       )}
-      <p className="text-xs text-muted-foreground" data-testid={`${testId}-blocks`}>
-        {t("packs.specSheet.dashboardBlocks", { n: blocks.length })}
-      </p>
+      <p className="mt-1 text-xs text-muted-foreground">{t("packs.specSheet.dashboardNotInstantiated")}</p>
     </section>
   );
 }
@@ -284,6 +313,10 @@ function RosterSection({ team, testId }: { team: SpecTeam; testId: string }) {
   const roster = team.roster ?? [];
   const edges = team.edges ?? [];
   const notInstantiated = team.state === "not-instantiated";
+  // 交接边里只有 from/to 是人读的；`cron(...)` 形式的是触发器，不是交接。
+  const handoffs = edges
+    .filter((e) => (e.kind ?? "") !== "trigger" && e.from && e.to)
+    .map((e) => `${e.from} → ${e.to}`);
 
   return (
     <section data-testid={testId}>
@@ -295,7 +328,10 @@ function RosterSection({ team, testId }: { team: SpecTeam; testId: string }) {
       )}
       <ul className="space-y-2" data-testid={`${testId}-list`}>
         {roster.map((r) => {
-          const slots = r.kpiSlots.map((s) => s.key).filter(Boolean);
+          // 槽位标签是作者写的中文名；键只是机器标识。同一对象里两者都有时取标签。
+          const slots = r.kpiSlots
+            .map((s) => (s.label ?? "").trim() || (s.key ?? "").trim())
+            .filter(Boolean);
           return (
             <li
               key={r.ref}
@@ -305,11 +341,11 @@ function RosterSection({ team, testId }: { team: SpecTeam; testId: string }) {
               <div className="flex flex-wrap items-baseline gap-2">
                 <span className="text-sm">{r.title}</span>
                 {r.parentRef && (
-                  <span className="text-[11px] text-muted-foreground">
+                  <span className="text-xs text-muted-foreground">
                     {t("packs.specSheet.rosterReportsTo", { ref: r.parentRef })}
                   </span>
                 )}
-                <span className="text-[11px] text-muted-foreground">
+                <span className="text-xs text-muted-foreground">
                   {r.cadence.declared
                     ? t("packs.specSheet.rosterCadence", { cron: r.cadence.cron })
                     : t("packs.specSheet.rosterOnDemand")}
@@ -318,7 +354,7 @@ function RosterSection({ team, testId }: { team: SpecTeam; testId: string }) {
               {slots.length > 0 && (
                 <div className="mt-1 flex flex-wrap gap-1.5" data-testid={`${testId}-post-${r.ref}-slots`}>
                   {slots.map((s) => (
-                    <span key={s} className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px]">
+                    <span key={s} className="rounded bg-muted px-1.5 py-0.5 text-xs">
                       {s}
                     </span>
                   ))}
@@ -330,9 +366,171 @@ function RosterSection({ team, testId }: { team: SpecTeam; testId: string }) {
       </ul>
       {edges.length > 0 && (
         <p className="mt-2 text-xs text-muted-foreground" data-testid={`${testId}-edges`}>
-          {t("packs.specSheet.rosterEdges", { n: edges.length })}
+          {handoffs.length > 0
+            ? t("packs.specSheet.rosterEdgesList", { list: handoffs.join(" · ") })
+            : t("packs.specSheet.rosterEdgesEmpty")}
         </p>
       )}
+    </section>
+  );
+}
+
+/**
+ * 工具面每岗收窄（overhaul-pack-detail-presentation D2/D3 同源）。
+ *
+ * `pillars.toolkit.roles[]` 说的是「这个岗位看到的工具比包级声明少，少在哪」。
+ * 包级工具面由上面的 mcp 桶承担；这一段只补读者在别处看不到的那一层。
+ * 三条文案沿用既有的 `roleNarrowed` / `roleFullSurface` / `roleNoTools`——它们
+ * 在五语里都存在且此前引用为 0。
+ */
+function ToolkitNarrowingSection({
+  toolkit,
+  testId,
+  anchor,
+}: {
+  toolkit: SpecPillars["toolkit"];
+  testId: string;
+  anchor?: string;
+}) {
+  const { t } = useTranslation();
+  const roles = toolkit.roles ?? [];
+  if (toolkit.state !== "present" || roles.length === 0) return null;
+  // 全部岗位都没有收窄 = 这一段没有信息量（包级工具面已经说完）。
+  if (!roles.some((r) => r.narrowed)) return null;
+
+  return (
+    <section data-testid={testId} data-section={anchor}>
+      <h4 className="mb-2 font-medium">{t("packs.specSheet.toolkitNarrowing")}</h4>
+      <ul className="space-y-1">
+        {roles.map((r) => {
+          const count = Object.values(r.effective ?? {}).reduce((acc, list) => acc + (Array.isArray(list) ? list.length : 0), 0);
+          return (
+            <li key={r.agentId ?? "all"} className="flex flex-wrap items-baseline gap-2 text-xs" data-testid={`${testId}-${r.agentId ?? "all"}`}>
+              <span className="font-mono text-foreground">{r.agentId ?? "—"}</span>
+              <span className="text-muted-foreground">
+                {r.narrowed
+                  ? t("packs.specSheet.roleNarrowed", { count })
+                  : count > 0
+                    ? t("packs.specSheet.roleFullSurface")
+                    : t("packs.specSheet.roleNoTools")}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+/**
+ * 验收断言段（overhaul-pack-detail-presentation D5）。
+ *
+ * 输入是 `team.acceptance[]`——`deriveAcceptance()` 只投影 kind / target / expect，
+ * rubric 正文留在 release 面之后，本段不越界去取。
+ */
+function AcceptanceSection({ acceptance, testId, anchor }: {
+  acceptance: NonNullable<SpecTeam["acceptance"]>;
+  testId: string;
+  anchor?: string;
+}) {
+  const { t } = useTranslation();
+  return (
+    <section data-testid={testId} data-section={anchor}>
+      <h4 className="mb-2 font-medium">{t("packs.specSheet.acceptance")}</h4>
+      <ul className="space-y-1">
+        {acceptance.map((a) => (
+          <li key={a.id} className="flex flex-wrap items-baseline gap-2 text-xs" data-testid={`${testId}-${a.id}`}>
+            <span className="text-foreground">{t(`packs.specSheet.assertion.${a.kind}`, { defaultValue: a.kind })}</span>
+            <span className="text-muted-foreground">
+              {t("packs.specSheet.acceptanceTarget", { target: a.target ?? t("packs.specSheet.acceptanceAnyPost") })}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/**
+ * 监控段（overhaul-pack-detail-presentation D5）。
+ *
+ * 「什么算异常、什么时候升级、通知走哪」——三件都是本仓真实事故换来的
+ * （`lib/monitoring-spec.js` 头注）。此前全仓没有渲染点。
+ */
+function MonitoringSection({ monitoring, testId, anchor }: {
+  monitoring: NonNullable<PackManifest["monitoring"]>;
+  testId: string;
+  anchor?: string;
+}) {
+  const { t } = useTranslation();
+  const criteria = monitoring.anomaly_criteria ?? [];
+  const threshold = monitoring.escalate?.threshold ?? "";
+  const severity = monitoring.escalate?.severity_default;
+  return (
+    <section data-testid={testId} data-section={anchor}>
+      <h4 className="mb-2 font-medium">{t("packs.specSheet.monitoring")}</h4>
+      {criteria.length > 0 && (
+        <>
+          <p className="text-xs font-medium text-muted-foreground">{t("packs.specSheet.monitoringCriteria")}</p>
+          <ul className="mb-2 mt-0.5 space-y-0.5">
+            {criteria.map((c, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: 判据是自由文本，可能完全重复；索引是这一行唯一稳定的身份。
+              <li key={`${i}-${c.slice(0, 12)}`} className="text-xs leading-5 text-foreground">· {c}</li>
+            ))}
+          </ul>
+        </>
+      )}
+      {threshold && (
+        <p className="text-xs text-foreground">
+          <span className="text-muted-foreground">{t("packs.specSheet.monitoringEscalate")}</span> — {threshold}
+        </p>
+      )}
+      <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+        {severity && (
+          <span data-testid={`${testId}-severity`}>
+            {t("packs.specSheet.monitoringSeverity", { severity: t(`packs.specSheet.monitoringSeverityValue.${severity}`, { defaultValue: severity }) })}
+          </span>
+        )}
+        {monitoring.notify && (
+          <span data-testid={`${testId}-notify`}>{t("packs.specSheet.monitoringNotify", { channel: monitoring.notify })}</span>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/**
+ * 产物卡段（overhaul-pack-detail-presentation D5）。
+ *
+ * `board` 与 `console` 是两个概念，展示层必须用两个词：board 说「这支队产出
+ * 什么」，console 说「主人怎么看它」（lib/board-spec.js 头注写明混用是真实失败
+ * 模式）。段标题用「产出什么」，看板段的标题用「看板」。
+ */
+function OutputSection({ board, testId, anchor }: {
+  board: NonNullable<PackManifest["board"]>;
+  testId: string;
+  anchor?: string;
+}) {
+  const { t } = useTranslation();
+  return (
+    <section data-testid={testId} data-section={anchor}>
+      <h4 className="mb-2 font-medium">{t("packs.specSheet.output")}</h4>
+      <ul className="space-y-2">
+        {board.map((card, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: 卡片的身份是 (artifact,title) 组合，同一张可以重复出现。
+          <li key={`${i}-${card.title}`} className="rounded-md border border-border/60 bg-background/60 px-3 py-1.5" data-testid={`${testId}-card-${i}`}>
+            <div className="flex flex-wrap items-baseline gap-2">
+              <span className="text-sm text-foreground">{card.title}</span>
+              <span className="text-xs text-muted-foreground">
+                {t(`packs.specSheet.outputArtifact.${card.artifact}`, { defaultValue: card.artifact })}
+              </span>
+            </div>
+            <p className="mt-0.5 text-xs leading-snug text-muted-foreground">
+              {t("packs.specSheet.outputDiscipline", { discipline: card.discipline })}
+            </p>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
@@ -351,11 +549,16 @@ function BucketSection({
   count: number;
   testId: string;
   /** 详情页的章节锚点（pack-detail-as-page 2.2）：左栏列出哪几段，内容里就得
-   *  有对应的锚点，否则那几行是死链。只在详情页传（它才有章节导航）。 */
+   *  有对应的锚点，否则那几行是死链。只在详情页传（它才有章节导航）。
+   *
+   *  空桶**不打锚点**（overhaul-pack-detail-presentation D6）：导航由「包实际声明
+   *  了什么」决定，空桶不会出现在导航里；锚点却无条件打在 section 上，于是
+   *  「内容有锚点、导航没有该项」——反向断言正是为这个缝写的。空桶仍然渲染
+   *  （三桶恒显示的既有契约不变），只是不成章节。 */
   anchor?: string;
 }) {
   return (
-    <section data-testid={testId} data-section={anchor}>
+    <section data-testid={testId} data-section={count === 0 ? undefined : anchor}>
       <h4 className="font-medium mb-2">{title}</h4>
       {count === 0 ? (
         <p className="text-xs text-muted-foreground italic" data-testid={`${testId}-empty`}>
@@ -390,6 +593,8 @@ export function AgentSpecSheet({
   team,
   pillars,
   sectionAnchors = false,
+  board,
+  monitoring,
 }: AgentSpecSheetProps) {
   const { t } = useTranslation();
 
@@ -513,7 +718,21 @@ export function AgentSpecSheet({
                   ))}
                 </div>
               )}
-              {a.persona && <p className="text-xs whitespace-pre-wrap mt-1">{a.persona}</p>}
+                            {/* 岗位正文折叠（overhaul-pack-detail-presentation D1 / agent-spec-sheet
+                  「persona SHALL support a summary with expandable full text」）。
+                  persona 是写给模型的工作指令（含内部工具名与判据），不是给读者的
+                  介绍；一个团队包的岗位正文合计可占整页三分之一高度，读者在滚到
+                  「这东西能干什么」之前就先撞上它。折叠态不生成任何新句子——
+                  不派生摘要，避免同一份 manifest 有两个描述。 */}
+              {a.persona && (
+                <details className="mt-1 group" data-testid={`${testIdPrefix}-persona-body-${a.id}`}>
+                  <summary className="cursor-pointer text-xs text-primary hover:underline">
+                    <span className="group-open:hidden">{t("packs.specSheet.expandPersona")}</span>
+                    <span className="hidden group-open:inline">{t("packs.specSheet.collapsePersona")}</span>
+                  </summary>
+                  <p className="mt-1 whitespace-pre-wrap text-xs leading-5 text-muted-foreground">{a.persona}</p>
+                </details>
+              )}
             </div>
           ))}
         </div>
@@ -613,76 +832,63 @@ export function AgentSpecSheet({
         </ul>
       </BucketSection>
 
-      {/* 三支柱（openspec: pillar-surfaces）：记忆 / 看板。工具面已由上面的
-          mcp 桶承担，这里只补两个读者在别处看不到的柱。段序与
-          `PILLAR_ORDER`（memory / toolkit / dashboard）一致——工具面在前，
-          记忆与看板依次在后。 */}
-      {pillars && <PillarMemorySection memory={pillars.memory} testId={`${testIdPrefix}-memory`} anchor={sectionAnchors ? "memory" : undefined} />}
-      {pillars && <PillarDashboardSection dashboard={pillars.dashboard} testId={`${testIdPrefix}-dashboard`} anchor={sectionAnchors ? "board" : undefined} />}
+      {/* 三支柱（openspec: pillar-surfaces）：记忆 / 工具收窄 / 看板。段序与
+          `PILLAR_ORDER`（memory / toolkit / dashboard）一致。 */}
+      {/* 锚点只在导航会列出这一项时才给（D6 的反向一半）：`sectionsFor` 按
+          `state === "present"` 决定是否列章节，未声明/坏声明虽然仍渲染一句说明，
+          但不成章节——否则「内容有锚点、导航没有该项」，反向断言会红。 */}
+      {pillars && (
+        <PillarMemorySection
+          memory={pillars.memory}
+          testId={`${testIdPrefix}-memory`}
+          anchor={sectionAnchors && pillars.memory.state === "present" ? "memory" : undefined}
+        />
+      )}
+      {pillars && <ToolkitNarrowingSection toolkit={pillars.toolkit} testId={`${testIdPrefix}-toolkit-narrowing`} anchor={sectionAnchors ? "toolkit" : undefined} />}
+      {pillars && (
+        <PillarDashboardSection
+          dashboard={pillars.dashboard}
+          testId={`${testIdPrefix}-dashboard`}
+          anchor={sectionAnchors && pillars.dashboard.state === "present" ? "board" : undefined}
+        />
+      )}
 
       {/* 团队编制（openspec: team-derivation）。渲染服务端 `deriveTeam()` 的结果，
           不在这一层重新派生——「编制只在一处派生」是本模块存在的理由。 */}
       {team && <RosterSection team={team} testId={`${testIdPrefix}-roster`} />}
 
+      {/* 验收断言（overhaul-pack-detail-presentation D5）。整段只在声明时出现：
+          一个不声明验收的纯技能包不该长出一段「暂无验收」。 */}
+      {team?.acceptance && team.acceptance.length > 0 && (
+        <AcceptanceSection acceptance={team.acceptance} testId={`${testIdPrefix}-acceptance`} anchor={sectionAnchors ? "acceptance" : undefined} />
+      )}
+
+      {/* 监控（同一组新增段）。 */}
+      {monitoring && (
+        <MonitoringSection monitoring={monitoring} testId={`${testIdPrefix}-monitoring`} anchor={sectionAnchors ? "monitoring" : undefined} />
+      )}
+
+      {/* 产物卡（manifest `board[]`）——与下面的 console 段是两个概念，两个词。 */}
+      {board && board.length > 0 && (
+        <OutputSection board={board} testId={`${testIdPrefix}-output`} anchor={sectionAnchors ? "output" : undefined} />
+      )}
+
       {/* Connector bindings (manifest `connector_bindings`), pre-install: the
           one place a customer sees WHICH external systems a pack needs and why,
           before deciding to install. Rendered only when the pack declares
-          bindings — a pack without them renders exactly as before. The copy is
-          the pack's own words, the same fields the grant screen shows next to
-          live state afterwards; operation chips reuse the grant screen's
-          read/write labels so the two faces read as one system. */}
+          bindings — a pack without them renders exactly as before.
+          表格而非散文（overhaul-pack-detail-presentation D4）：五个系统四段散文
+          连成一句，读者无法跨系统比较「哪个要写权限」。 */}
       {bindings && bindings.length > 0 && (
         <section
           className="rounded-md border border-primary/30 bg-primary/5 p-3"
           data-testid={`${testIdPrefix}-bindings`}
         >
-          <h4 className="mb-1 font-medium">{t("packs.detail.bindings")}</h4>
+          <h4 className="mb-1 font-medium">{t("packs.specSheet.bindingsTitle")}</h4>
           <p className="mb-2 text-xs text-muted-foreground" data-testid={`${testIdPrefix}-bindings-hint`}>
-            {t("packs.detail.bindingsHint")}
+            {t("packs.specSheet.bindingsHint")}
           </p>
-          <ul className="space-y-2" data-testid={`${testIdPrefix}-binding-list`}>
-            {bindings.map((b) => {
-              const ops = (b.allowOperations ?? [])
-                .map((op) => (typeof op === "string" ? op : op.operationType))
-                .filter(Boolean);
-              const copy = [b.surface, b.direction, b.credential, b.note]
-                .map((part) => (typeof part === "string" ? part.trim() : ""))
-                .filter(Boolean)
-                .join(" · ");
-              return (
-                <li
-                  key={b.key}
-                  className="rounded-md border border-border/60 bg-background/60 px-3 py-1.5"
-                  data-testid={`${testIdPrefix}-binding-${b.key}`}
-                >
-                  <div className="flex flex-wrap items-center gap-2">
-                    {/* The author's name for the system leads; the machine
-                        identity stays visible beside it (mono), same discipline
-                        as the MCP rows above. */}
-                    <span className="text-sm">{b.external_system ?? (b.provider || b.key)}</span>
-                    <span className="font-mono text-[11px] text-muted-foreground">{b.key}</span>
-                    {ops.map((op) => (
-                      <span
-                        key={op}
-                        className="rounded-sm bg-secondary px-1.5 py-0.5 text-[11px] text-muted-foreground"
-                      >
-                        {t(`settings.connections.bindings.operations.${op}`, { defaultValue: op })}
-                      </span>
-                    ))}
-                    {b.optional && (
-                      <span
-                        className="rounded-sm border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground"
-                        data-testid={`${testIdPrefix}-binding-optional-${b.key}`}
-                      >
-                        {t("settings.connections.bindings.optional")}
-                      </span>
-                    )}
-                  </div>
-                  {copy && <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">{copy}</p>}
-                </li>
-              );
-            })}
-          </ul>
+          <ConnectorTable bindings={bindings} testId={`${testIdPrefix}-binding`} />
         </section>
       )}
 

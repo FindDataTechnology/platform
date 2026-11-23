@@ -508,6 +508,28 @@ test("the pack detail page is a real address; anonymous subscribe gets the login
     await expect(page.locator(`[data-section="${id}"]`)).toHaveCount(1);
   }
 
+  // 反向也必须成立（overhaul-pack-detail-presentation D6）：内容里打了锚点的每一段，
+  // 导航都得有一项。只查 A→B 时，「渲染了但导航没有」可以一直绿——实测两个在架包
+  // 就在这个缝里（只有角色级记忆的包，内容渲染了、导航没有该项、内容侧也没有锚点）。
+  const anchored = await page.locator('[data-section]').evaluateAll((els) =>
+    els.map((e) => e.getAttribute("data-section")).filter(Boolean),
+  );
+  for (const id of anchored) {
+    await expect(page.getByTestId(`pack-section-link-${id}`)).toHaveCount(1);
+  }
+
+  // 一页一组徽章、一个锚点一个元素（D7）：此前宿主页头与规格书各渲一遍，
+  // pack-official-badge 在一页命中两个元素。
+  const dupTestIds = await page.evaluate(() => {
+    const counts = new Map();
+    for (const el of document.querySelectorAll("[data-testid]")) {
+      const id = el.getAttribute("data-testid");
+      counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+    return [...counts].filter(([, n]) => n > 1).map(([id]) => id);
+  });
+  expect(dupTestIds, `重复的 testid：${dupTestIds.join(", ")}`).toEqual([]);
+
   // 返回列表：按钮把地址带回 #/packs（页面没有 scrim，也没有右上角关闭）。
   await page.getByTestId("pack-page-back").click();
   await expect(page.getByTestId("pack-page")).toHaveCount(0);

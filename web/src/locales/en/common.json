@@ -2640,7 +2640,113 @@
       "rosterEdges": "{{n}} orchestration edges",
       "memoryDeclaredWas": "(declared {{v}})",
       "dashboardBlocks": "{{n}} blocks",
-      "compactExternalSystems": "{{n}} external system(s)"
+      "compactExternalSystems": "{{n}} external system(s)",
+      "bindingsTitle": "External systems",
+      "bindingsHint": "What this pack needs from your own systems, before you decide to install.",
+      "memoryFromPlatform": "platform default",
+      "memoryFromRole": "set by this role",
+      "memoryCharterAgent": "{{role}}",
+      "rosterEdgesList": "handoffs: {{list}}",
+      "rosterEdgesEmpty": "no handoff between posts (each is triggered on its own)",
+      "acceptance": "Acceptance",
+      "acceptanceUndeclared": "This pack declares no acceptance assertions.",
+      "acceptanceTarget": "target: {{target}}",
+      "acceptanceAnyPost": "any post",
+      "monitoring": "Monitoring",
+      "monitoringUndeclared": "This pack declares no monitoring.",
+      "monitoringCriteria": "What counts as anomalous",
+      "monitoringEscalate": "Escalate when",
+      "monitoringSeverity": "Default severity: {{severity}}",
+      "monitoringNotify": "Notify via {{channel}}",
+      "output": "What the team produces",
+      "outputUndeclared": "This pack declares no product cards.",
+      "outputDiscipline": "How to submit: {{discipline}}",
+      "bindingSystem": "System",
+      "bindingSurface": "What it touches",
+      "bindingDirection": "Direction",
+      "bindingCredential": "Credential",
+      "bindingRequired": "Required",
+      "bindingOptional": "Optional",
+      "bindingNote": "Note",
+      "expandPersona": "Read the full role brief",
+      "collapsePersona": "Collapse",
+      "toolkitNarrowing": "Role tool faces",
+      "memoryValue": {
+        "empty": "—",
+        "process": {
+          "cold_after_days": "never"
+        }
+      },
+      "memoryAxis": {
+        "store": "Where it is stored",
+        "read": "What it reads",
+        "write": "Who may write",
+        "process": "How it is aged"
+      },
+      "memorySubkey": {
+        "store": {
+          "home": "partition"
+        },
+        "read": {
+          "scope": "scope",
+          "budget": "budget"
+        },
+        "write": {
+          "authority": "authority"
+        },
+        "process": {
+          "distill": "distill",
+          "promote_after": "promote after",
+          "cold_after_days": "cold after (days)"
+        }
+      },
+      "memoryValueLabel": {
+        "store": {
+          "home": {
+            "member": "this member's own partition",
+            "fleet": "the whole team's shared partition",
+            "person": "the owner's personal root"
+          }
+        },
+        "read": {
+          "scope": {
+            "own+shared": "own + shared",
+            "shared": "shared only",
+            "off": "off"
+          }
+        },
+        "write": {
+          "authority": {
+            "private": "only itself",
+            "shared": "written for the team"
+          }
+        },
+        "process": {
+          "distill": {
+            "on": "on",
+            "off": "off",
+            "inherit": "inherit from the level above"
+          }
+        }
+      },
+      "assertion": {
+        "post-materialized": "post materialized",
+        "first-round-fired": "first round fired",
+        "report-landed": "report landed",
+        "escalate-bounded": "escalations bounded",
+        "llm-judged": "judged by a model"
+      },
+      "monitoringSeverityValue": {
+        "low": "low",
+        "normal": "normal",
+        "high": "high"
+      },
+      "outputArtifact": {
+        "doc": "document",
+        "dashboard": "dashboard",
+        "form": "form",
+        "record-view": "record view"
+      }
     },
     "checklist": {
       "title": "Publish check",
@@ -5325,7 +5431,7 @@
   },
   "catalog": {
     "title": "Material catalog",
-    "lead": "Six species on one page. Pick a tab to see just that kind — nothing loads the whole inventory at once.",
+    "lead": "{{n}} species on one page. Pick a tab to see just that kind — nothing loads the whole inventory at once.",
     "tabs": {
       "all": "All"
     },
@@ -5384,11 +5490,15 @@
       "mcp": "Tools",
       "memory": "Memory",
       "versions": "Version history",
-      "board": "Board",
+      "board": "Dashboard",
       "cluster": "Team members",
       "facade": "Facade",
       "deploy": "Deploy here",
-      "boundary": "Scope & disclosures"
+      "boundary": "Scope & disclosures",
+      "toolkit": "Role tool faces",
+      "acceptance": "Acceptance",
+      "monitoring": "Monitoring",
+      "output": "What the team produces"
     },
     "versions": {
       "error": "Failed to load versions: {{message}}",
