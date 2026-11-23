@@ -1,5 +1,17 @@
 # Tasks
 
+## 前置事实（2026-11-24 实测，动手前先读）
+
+- LLM provider 现在是**全局一份** `llm-providers.json`（gitignored，pin 在仓根或
+  `PLATFORM_DATA_DIR`），写它是 `requireAdmin`（`server/routes/llm.js:91`）。
+- `writeLlmProfile()` 已带 `targetPaths(dirs)` 参数化，能写 per-home——per-owner 的底层
+  能力在，缺的是存储与鉴权层。
+- `credential-refs.js` 的 `resolveCredentials()` **只写 headers，从不碰 url**
+  （第 434-443 行）。MCP 车道加 URL 覆盖是新代码，不是改现有分支。
+- `user_mcp_bindings` 只有 `(email, name, enabled)` 三列——URL 没有存储位。
+- paas 侧**零 SSRF 校验**：`llm-providers.js` 的 `validateInput` 只做 `URL_RE.test`。
+- 现有 `user_registry_credentials` 存**明文** token（`db.js:2690`）；新表必须加密。
+
 ## 0. 地基：统一解析器
 
 - [ ] 0.1 新增三张 per-user 凭据表（用户默认 / server 覆盖 / tool 覆盖），走 db migration，
