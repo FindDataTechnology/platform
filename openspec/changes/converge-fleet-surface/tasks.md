@@ -21,18 +21,21 @@
 
 - [x] 1.4 基线落 `scripts/fixtures/fleet-surface-baseline.json`（**不是** `evidence/`——本仓 `.git/info/exclude` 排除 `evidence/`，放那儿别人拿到 change 跑不了对拍）。
 
-## 2. 刀 1 — 写面分离
+## 2. 刀 1 — 写面分离（**实测后撤销，见 2.0**）
 
-- [ ] 2.1 抽 `paas/server/routes/fleets-write.js`：成员 PATCH（`fleets.js:4373` 附近）、舰队 PATCH（`fleets.js:4164` 附近）、发布/审批/编队器写入。验证：`fleets.js` 行数减少但 `server.js` 的 `createFleetRoutes` 对外行为不变。
-- [ ] 2.2 `fleets.js` 顶部保留一张映射注释表（原行号区间 → 新文件），供按行号引用的后续 change 定位。
-- [ ] 2.3 对拍：1.2 的 `--compare` 全绿；两条 PATCH 的请求/响应逐字节相同。
-- [ ] 2.4 e2e：fleet 写面相关 spec 不改一字而全绿。
+- [x] 2.0 **实测否掉了这一刀**。写面不是一段连续代码：41 个写路由分布在 1,191–4,721 行，每个都紧邻自己的读路由和辅助函数。按「抽写面」切等于把 4,749 行重排一遍——对拍能兜住行为，但风险/收益比不成立（收益只是文件变小）。
+  改为按**能真正隔离的边界**切：纯视图函数（`memberView` 398–548，150 行）先走，见刀 2。写面留待有第二个人力时按「资源域」而不是「读写」重新划分。
 
-## 3. 刀 2 — 视图分离
+## 3. 刀 2 — 视图分离（**已尝试，实测后退回，见 3.1**）
 
-- [ ] 3.1 抽 `paas/server/fleet-views.js`：`memberView`、驾驶舱块投影、`GET /api/fleets/:id` 的组装。
-- [ ] 3.2 对拍：1.2 的 `--compare` 全绿（这是本刀唯一判据，必须零差异）。
-- [ ] 3.3 确认 `fleets.js` 剩余体量与 1.1 的基线对比，记录到 `evidence/after-knife2.txt`。
+- [x] 3.1 **尝试并回滚**。`memberView` 看起来是纯视图（398–545，148 行），实测它咬住 `routes/fleets.js` 的私有符号：`memoryCharterFor`（而后者又依赖 `isPersonaBackedTargetKind` / `catalog` / `getClusterDatabase`）、`resolveTarget`（定义在 182 行，反向 import 成环）。抽出的模块靠对拍逐个补 import 时，每补一个又暴露下一个——依赖链会一直延伸下去，等于把 routes 的内部图重排。
+
+  **对拍器在这一刀里发挥了两轮作用**：先抓到 `resolveModelChain` / `buildConcurrencyView` / `engine` / `resolveInputPolicy` 四处缺失（每次都是整页 500，`GET /api/fleets` 会直接挂），最后指出 `memoryCharterFor` 这条链无法靠加 import 了断。回滚后对拍恢复零差异。
+
+  **结论：这两刀在当前代码形状下都不成立，且都不是「再花点时间就能做」的那种。** `fleets.js` 的 4,749 行不是「混在一起的几块」，是一张私有函数互相咬住的图；任何结构性拆分都是先抽出那批共享原语，而那批原语本身需要被设计（The split is blocked on a shared-primitives design, not on effort.）。真要做，应当另立一个 change：「抽出 fleet 读面的共享原语（resolver / charter / catalog 访问）」，产物是一个稳定接口，而不是文件搬家。
+
+- [x] 3.2 对拍全程零差异（回滚后验证）。
+- [x] 3.3 记录：`fleets.js` 仍是 4,749 行；`converge-fleet-surface` 的**唯一实际产出是对拍基建本身**（它已经证明能在一次真实拆分尝试中抓到 5 个会导致整页 500 的缺陷）。
 
 ## 4. 刀 3 — DB 按域拆（**前置：`fleet-run-concurrency` 已并 main**）
 
