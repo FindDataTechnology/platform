@@ -73,6 +73,12 @@ export function createFleetTurnLedger({
   rosterPresetId = (id) => id,
   now = Date.now,
   onInterruptedRun = null,
+  // Runtime verdict writeback (openspec bind-fleet-turn-to-bench-verdict).
+  // Injected so this module never imports the network stack (it stays
+  // unit-testable) and so a cell with no peer is simply `null` — no writeback,
+  // no failure. Called fire-and-forget AFTER the result row and claim close:
+  // its outcome is already on disk, and a slow peer must not hold the seam.
+  writeback = null,
 } = {}) {
   const open = new Map(); // turnId → handle
   const bySession = new Map(); // sessionId → turnId
@@ -342,6 +348,29 @@ export function createFleetTurnLedger({
     // execution believed.
     const reason = reasonFor(event, outcome);
     if (reason) closeClaim(handle, { reason, at: event?.endedAt ?? meta?.endedAt ?? now() });
+    // Runtime verdict writeback (openspec bind-fleet-turn-to-bench-verdict):
+    // the seam that closes the attempt is the ONE place that always runs, so it
+    // is where the report to the peer originates — NOT a tool the agent may
+    // skip. Fire-and-forget on purpose: the result row and the claim close are
+    // already written above, and a peer that is slow/absent/not-yet-deployed
+    // must never hold or fail the turn. `post` is the member id (ADR-0031: a
+    // member row IS the post); `role` is its title.
+    if (typeof writeback === "function" && handle.claimRef && reason) {
+      try {
+        const member = handle.memberId ? db.getMember?.(handle.memberId) : null;
+        void Promise.resolve(
+          writeback({
+            claims,
+            handle,
+            post: handle.memberId,
+            role: member?.title ?? handle.memberId,
+            outcome: reason,
+            turnRef: handle.claimRef,
+            verdict: meta?.verdict ?? null,
+          }),
+        ).catch(() => { /* the writeback module never throws; belt-and-braces */ });
+      } catch { /* building the args must never fail the seam */ }
+    }
     emit(
       "fleet_turn_ended",
       turnWire(handle, {

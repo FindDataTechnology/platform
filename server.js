@@ -107,6 +107,7 @@ import { recordTurnEvent } from "./server/fleet-events.js";
 import { setEffortDeclarations } from "./server/fleet-model.js";
 import { createFleetTurnLedger } from "./server/fleet-runs.js";
 import { createTurnClaimStore } from "./lib/turn-claim-store.js";
+import { writebackTurnVerdict } from "./lib/bench-turn-writeback.js";
 import { contractEpochMs } from "./lib/turn-claim.js";
 import { fleetMemoryFor, createFleetMemoryCapture, createHealthFlipTracker } from "@finddatatechnology/yongyi-client";
 import { igniteFleetEdges } from "./server/fleet-handoffs.js";
@@ -1766,6 +1767,11 @@ ctx.fleetTurnLedger = createFleetTurnLedger({
   // rule as the boot downtime pass, same engine fire path) lives in one place
   // on the cron module.
   onInterruptedRun: ({ fleetId, memberId }) => cron.makeUpInterruptedBeat({ fleetId, memberId }),
+  // Runtime verdict writeback (openspec bind-fleet-turn-to-bench-verdict): the
+  // turn seam reports to the peer on its own, so a round's verdict fact no
+  // longer depends on the agent remembering to call the tool. Skips whole when
+  // the cell has no peer configured (desktop / local dev / no BENCH_URL).
+  writeback: writebackTurnVerdict,
 });
 
 // Fleet working memory (add-zhiyu-team-memory 刀A): turn facts captured as

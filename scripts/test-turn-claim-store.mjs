@@ -190,3 +190,60 @@ test("listOpen: a carrier filter is exact, and closing removes from the list", (
   store.close(REF, { reason: "ok", at: 1_005_000 });
   assert.equal(store.listOpen({ source: "cell:0123456789abcdef" }).length, 0);
 });
+
+// ── verdict reference (openspec bind-fleet-turn-to-bench-verdict) ────────────
+//
+// The reference lives on the CLAIM, not the append-only turn row: the export
+// contract exports increments by row id, so a value that appears after the row
+// was written could never reach the central store as an update.
+
+test("bench_run_id: absent reads as null, not as 'judged and failed'", () => {
+  store.claim(base());
+  assert.equal(store.get(REF).bench_run_id, null);
+});
+
+test("bench_run_id: the first writeback owns the reference", () => {
+  store.claim(base());
+  const out = store.setBenchRunId(REF, "run_41");
+  assert.equal(out.ok, true);
+  assert.equal(out.applied, true);
+  assert.equal(store.get(REF).bench_run_id, "run_41");
+});
+
+test("bench_run_id: a replay with a different id is refused, not overwritten", () => {
+  store.claim(base());
+  store.setBenchRunId(REF, "run_41");
+  const again = store.setBenchRunId(REF, "run_99");
+  assert.equal(again.ok, true);
+  assert.equal(again.applied, false, "the loser of a double dispatch reads the winner");
+  assert.equal(store.get(REF).bench_run_id, "run_41");
+});
+
+test("bench_run_id: an empty id is refused outright", () => {
+  store.claim(base());
+  const out = store.setBenchRunId(REF, "  ");
+  assert.equal(out.ok, false);
+  assert.equal(out.reason, "bench-run-id-required");
+});
+
+test("bench_run_id: a pre-existing claim table gains the column on open", () => {
+  // Emulate a deployed cell whose table predates this change. A separate file,
+  // because `beforeEach` already materialised the current schema in the shared one.
+  const legacyFile = path.join(tmp, "legacy-fleets.db");
+  try { fs.rmSync(legacyFile, { force: true }); } catch { /* fresh */ }
+  const legacy = new Database(legacyFile);
+  legacy.exec(`CREATE TABLE turn_claims (
+    turn_ref TEXT PRIMARY KEY, driver TEXT NOT NULL, source TEXT NOT NULL,
+    run_id TEXT NOT NULL, turn_id TEXT NOT NULL, fleet_id TEXT, member_id TEXT,
+    session_id TEXT, carrier TEXT, carrier_instance TEXT, started_at INTEGER NOT NULL,
+    heartbeat_at INTEGER, lease_expires_at INTEGER, closed_at INTEGER,
+    close_reason TEXT, cancelled_by TEXT, runtime_fingerprint TEXT,
+    runtime_fingerprint_parts TEXT)`);
+  legacy.prepare(`INSERT INTO turn_claims (turn_ref, driver, source, run_id, turn_id, started_at)
+                  VALUES (?, 'platform', 'cell:0123456789abcdef', 'run_1', 'turn_1', 1000)`).run(REF);
+  const upgraded = createTurnClaimStore({ db: legacy, emit: (ev) => events.push(ev) });
+  const row = upgraded.get(REF);
+  assert.equal(row.bench_run_id, null, "the old row survives with an honest null");
+  assert.equal(upgraded.setBenchRunId(REF, "run_7").applied, true, "and the new column works");
+  legacy.close();
+});

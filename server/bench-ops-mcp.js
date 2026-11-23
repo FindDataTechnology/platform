@@ -151,14 +151,23 @@ const TOOLS = [
         remaining: { type: "string", description: "What is left, in the round's own words." },
         detail: { type: "string", description: "Free-form note for the ledger." },
         task_id: { type: "integer", description: "The work order this round served, if any." },
+        turn_ref: {
+          type: "string",
+          description:
+            "Optional this attempt's turn address (driver:source:run_id:turn_id). When " +
+            "given it replaces the agent-remembered `round` as the idempotency anchor, " +
+            "so a replay after a crash lands on the same row instead of a new one.",
+        },
         verdict: {
           type: "object",
           description:
             "Optional evaluation identity: what judged this round's output, against " +
             "which ruler version, and what came out. Omit it to report a plain run. " +
-            "When given, all five fields are required (a half-populated verdict is " +
-            "unusable on the peer).",
-          required: ["ruler_kind", "ruler_key", "ruler_digest", "gate", "outcome"],
+            "When given, all six identity fields are required (a half-populated " +
+            "verdict is unusable on the peer), and `ruling_domain_path` records which " +
+            "layer the ruler came from so a template standard and a domain fork are " +
+            "not indistinguishable by digest alone.",
+          required: ["ruler_kind", "ruler_key", "ruler_digest", "ruling_domain_path", "gate", "outcome"],
           properties: {
             ruler_kind: { type: "string", description: "e.g. rubric / gold-set / checker-set." },
             ruler_key: { type: "string", description: "The ruler's stable key." },
@@ -167,6 +176,19 @@ const TOOLS = [
               description:
                 "The ruler's canonical digest. Two scores are comparable ONLY when " +
                 "their digests match; a different digest is a different ruler.",
+            },
+            ruling_domain_path: {
+              type: "string",
+              description:
+                "The materialized path of the domain that owns the ruler (e.g. " +
+                "'legal' or 'legal/contract-review'). Tells a platform template " +
+                "standard apart from a domain's own fork.",
+            },
+            ruler_derived_from: {
+              type: ["integer", "null"],
+              description:
+                "When the ruler is a fork, the parent rubric id it derives from; null " +
+                "for a ruler that is not a fork.",
             },
             gate: {
               type: "string",
@@ -297,10 +319,25 @@ export async function toolRunReport(args = {}, opts = {}) {
         detail: args.detail,
         taskId: args.task_id,
         verdict: args.verdict,
+        turnRef: args.turn_ref,
       },
       { env: opts.env, transport: opts.transport },
     );
-    return okOut({ ...out, result: out.created ? "已记入台账" : "幂等命中（同一 runner_ref）" });
+    // The receipt keeps two facts apart (openspec bind-fleet-turn-to-bench-verdict
+    // D6). A round that carried a verdict identity and came back `dropped` did
+    // NOT get judged — telling the caller "已记入台账" would be the exact
+    // self-deception this exists to stop.
+    const verdictNote =
+      out.verdictState === "landed" ? "结论已入账"
+      : out.verdictState === "dropped" ? "结论未落（对端尚未提供结论写面）"
+      : out.verdictState === "write-face-absent" ? "结论写面未上线"
+      : null;
+    const result = out.created ? "已记入台账" : "幂等命中（同一 runner_ref）";
+    return okOut({
+      ...out,
+      result: verdictNote ? `${result}；${verdictNote}` : result,
+      verdict_landed: out.verdictState === "landed",
+    });
   } catch (err) {
     return fail(err);
   }

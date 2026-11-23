@@ -441,14 +441,15 @@ test("a complete verdict rides the run report under its own key", async () => {
     (req) =>
       req.url.endsWith("/work-orders")
         ? jsonResponse(200, LIST_BODY)
-        : jsonResponse(200, { id: 8, created: true }),
+        : jsonResponse(200, { id: 8, created: true, verdict: { run_id: 99 } }),
   );
   await recordRun(
     {
       post: "builder", round: 2, role: "builder", outcome: "ok",
       verdict: {
         ruler_kind: "rubric", ruler_key: "contract_sale_v1",
-        ruler_digest: "c".repeat(64), gate: "all-pass", outcome: "inconclusive",
+        ruler_digest: "c".repeat(64), ruling_domain_path: "legal",
+        gate: "all-pass", outcome: "inconclusive",
       },
     },
     { env: ENV, transport },
@@ -456,7 +457,119 @@ test("a complete verdict rides the run report under its own key", async () => {
   const body = sent.find((r) => r.url.endsWith("/runs")).body;
   assert.equal(body.verdict.outcome, "inconclusive");
   assert.equal(body.verdict.gate, "all-pass");
+  assert.equal(body.verdict.ruling_domain_path, "legal");
   assert.equal(body.outcome, "ok", "the two vocabularies never merge");
+});
+
+test("a verdict identity without its layer is refused, naming the field", async () => {
+  const { transport } = recorder((req) =>
+    req.url.endsWith("/work-orders")
+      ? jsonResponse(200, LIST_BODY)
+      : jsonResponse(200, { id: 8 }),
+  );
+  await assert.rejects(
+    () =>
+      recordRun(
+        {
+          post: "builder", round: 1, role: "builder", outcome: "ok",
+          verdict: {
+            ruler_kind: "rubric", ruler_key: "r",
+            ruler_digest: "d".repeat(64), gate: "all-pass", outcome: "pass",
+          },
+        },
+        { env: ENV, transport },
+      ),
+    /ruling_domain_path/,
+  );
+});
+
+test("a verdict the peer never stored is reported as dropped, not as recorded", async () => {
+  // The peer today mounts only a verdict READ face (no route creates one), so a
+  // full identity comes back with the run acknowledged and the verdict gone.
+  const { transport } = recorder((req) =>
+    req.url.endsWith("/work-orders")
+      ? jsonResponse(200, LIST_BODY)
+      : jsonResponse(200, { id: 8, created: true }),
+  );
+  const out = await recordRun(
+    {
+      post: "builder", round: 2, role: "builder", outcome: "ok",
+      verdict: {
+        ruler_kind: "rubric", ruler_key: "k",
+        ruler_digest: "e".repeat(64), ruling_domain_path: "legal",
+        gate: "all-pass", outcome: "pass",
+      },
+    },
+    { env: ENV, transport },
+  );
+  assert.equal(out.verdictState, "dropped", "run landed but the verdict did not");
+  assert.equal(out.verdict, null);
+});
+
+test("a verdict the peer returns is reported as landed", async () => {
+  const { transport } = recorder((req) =>
+    req.url.endsWith("/work-orders")
+      ? jsonResponse(200, LIST_BODY)
+      : jsonResponse(200, { id: 8, created: true, verdict: { run_id: 41 } }),
+  );
+  const out = await recordRun(
+    {
+      post: "builder", round: 2, role: "builder", outcome: "ok",
+      verdict: {
+        ruler_kind: "rubric", ruler_key: "k",
+        ruler_digest: "e".repeat(64), ruling_domain_path: "legal",
+        gate: "all-pass", outcome: "pass",
+      },
+    },
+    { env: ENV, transport },
+  );
+  assert.equal(out.verdictState, "landed");
+  assert.deepEqual(out.verdict, { run_id: 41 });
+});
+
+test("a run report with no verdict is not-sent and keeps its old shape", async () => {
+  const { transport } = recorder((req) =>
+    req.url.endsWith("/work-orders")
+      ? jsonResponse(200, LIST_BODY)
+      : jsonResponse(200, { id: 8, created: true }),
+  );
+  const out = await recordRun(
+    { post: "builder", round: 2, role: "builder", outcome: "ok" },
+    { env: ENV, transport },
+  );
+  assert.equal(out.verdictState, "not-sent");
+  assert.equal(out.verdict, null);
+  assert.equal(out.id, 8);
+});
+
+test("the runner_ref anchor is the turn address when one is supplied", async () => {
+  const { sent, transport } = recorder((req) =>
+    req.url.endsWith("/work-orders")
+      ? jsonResponse(200, LIST_BODY)
+      : jsonResponse(200, { id: 8, created: true }),
+  );
+  await recordRun(
+    {
+      post: "builder", round: 7, role: "builder", outcome: "ok",
+      turnRef: "platform:cell:abc:turn-1",
+    },
+    { env: ENV, transport },
+  );
+  const ref = sent.find((r) => r.url.endsWith("/runs")).body.runner_ref;
+  // The address replaces the agent-remembered round; the round is not in it.
+  assert.match(ref, /#t[0-9a-f]{16}$/);
+  assert.doesNotMatch(ref, /#7$/);
+  // Stable: the same address always derives the same anchor.
+  const { sent: sent2, transport: transport2 } = recorder((req) =>
+    req.url.endsWith("/work-orders")
+      ? jsonResponse(200, LIST_BODY)
+      : jsonResponse(200, { id: 8, created: true }),
+  );
+  await recordRun(
+    { post: "builder", round: 9, role: "builder", outcome: "ok", turnRef: "platform:cell:abc:turn-1" },
+    { env: ENV, transport: transport2 },
+  );
+  assert.equal(sent2.find((r) => r.url.endsWith("/runs")).body.runner_ref, ref);
 });
 
 test("the three read tools answer with JSON, not an error", async () => {
