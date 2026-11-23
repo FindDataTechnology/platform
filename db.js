@@ -1632,7 +1632,19 @@ export async function initDb() {
     // deliberate operator step (migration 126 reports whether it is still due).
     db.pragma("auto_vacuum = INCREMENTAL");
     db.pragma("journal_mode = WAL");
-    db.pragma("journal_mode = WAL");
+    // WAL 上限（2026-11-23 实祸）。SQLite 的自动 checkpoint 只在**没有别的连接
+    // 持读事务**时才会把 WAL 回写进主库；这个进程常年有一个读数连接（看板/health
+    // 轮询），于是 WAL 只涨不减：实测 cell 1da519d4c1c0bf89 的 `app.db-wal`
+    // 到 **802MB**（主库 1.3G），把 cheap-7 的 30G 盘顶到 kubelet 驱逐线，
+    // 整个 platform pod 被 evict、公网 502。
+    //
+    // 两件事一起做：
+    //   ① 把自动 checkpoint 的页数显式写出（不再依赖默认值随版本漂）；
+    //   ② 文件大小设硬上限 —— 这是唯一能真正**缩小** WAL 的动作
+    //      （PASSIVE/RESTART 只回写、文件不缩）。journal_size_limit 让每次
+    //      成功 checkpoint 顺手把文件截到这个尺寸。
+    db.pragma("wal_autocheckpoint = 1000");
+    db.pragma(`journal_size_limit = ${64 * 1024 * 1024}`);
     db.pragma("foreign_keys = ON");
     runMigrations();
     dbReady = true;
