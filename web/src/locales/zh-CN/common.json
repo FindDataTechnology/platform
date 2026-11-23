@@ -3731,6 +3731,12 @@
       "noMatch": "本页无该岗位的 run"
     },
     "inspector": {
+    "roleTitle": "角色",
+    "roleCharter": "记忆章程",
+    "roleObjective": "目标",
+    "roleStatus": "状态",
+    "roleGenome": "基因组",
+    "roleUnset": "未声明",
       "open": "详情",
       "statusBasis": "状态判定依据",
       "modelChain": "模型解析链",

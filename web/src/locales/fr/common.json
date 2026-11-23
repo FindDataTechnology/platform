@@ -3731,6 +3731,12 @@
       "noMatch": "Aucune exécution de ce poste sur cette page"
     },
     "inspector": {
+    "roleTitle": "Rôle",
+    "roleCharter": "Charte mémoire",
+    "roleObjective": "Objectif",
+    "roleStatus": "Statut",
+    "roleGenome": "Génome",
+    "roleUnset": "non déclaré",
       "open": "Détails",
       "statusBasis": "Base du statut",
       "modelChain": "Chaîne de modèles",

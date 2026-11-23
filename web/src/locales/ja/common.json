@@ -3731,6 +3731,12 @@
       "noMatch": "このページに該当ポストの実行なし"
     },
     "inspector": {
+    "roleTitle": "ロール",
+    "roleCharter": "記憶憲章",
+    "roleObjective": "目標",
+    "roleStatus": "状態",
+    "roleGenome": "ゲノム",
+    "roleUnset": "未宣言",
       "open": "詳細",
       "statusBasis": "状態の根拠",
       "modelChain": "モデル解決チェーン",

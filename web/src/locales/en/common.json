@@ -3731,6 +3731,12 @@
       "noMatch": "No runs match this post on this page"
     },
     "inspector": {
+    "roleTitle": "Role",
+    "roleCharter": "Memory charter",
+    "roleObjective": "Objective",
+    "roleStatus": "Status",
+    "roleGenome": "Genome",
+    "roleUnset": "not declared",
       "open": "Details",
       "statusBasis": "Status basis",
       "modelChain": "Model chain",
