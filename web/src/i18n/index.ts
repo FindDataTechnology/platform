@@ -47,12 +47,14 @@ export async function initI18n(): Promise<void> {
   // The active bundle goes in WITH `resources`: i18n.init REPLACES the resource
   // store, so an addResourceBundle() called before it is silently discarded —
   // which would render English to a zh-CN user.
-  const resources: Record<string, { common: unknown }> = { en: { common: en } };
+  // Typed as the shape i18next itself expects (`Resource`): `unknown` does not
+  // satisfy `ResourceKey`, and CI's typecheck caught exactly that.
+  const resources: Record<string, { common: Record<string, unknown> }> = { en: { common: en as Record<string, unknown> } };
   let lng: Locale = active;
   if (active !== "en") {
     try {
       const mod = await LOCALE_LOADERS[active]();
-      resources[active] = { common: mod.default };
+      resources[active] = { common: mod.default as Record<string, unknown> };
     } catch (e) {
       // The app must start regardless (product principle 1). Falling back to
       // `en` keeps every string resolvable; rendering with NO resource store
