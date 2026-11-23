@@ -484,13 +484,13 @@ test("a verdict identity without its layer is refused, naming the field", async 
 });
 
 test("a verdict the peer never stored is reported as dropped, not as recorded", async () => {
-  // The peer today mounts only a verdict READ face (no route creates one), so a
-  // full identity comes back with the run acknowledged and the verdict gone.
-  const { transport } = recorder((req) =>
-    req.url.endsWith("/work-orders")
-      ? jsonResponse(200, LIST_BODY)
-      : jsonResponse(200, { id: 8, created: true }),
-  );
+  // The verdict goes to its OWN route (/verdicts). A 404 there (not mounted)
+  // reads dropped/write-face-absent while the run report still lands.
+  const { transport } = recorder((req) => {
+    if (req.url.endsWith("/work-orders")) return jsonResponse(200, LIST_BODY);
+    if (req.url.endsWith("/verdicts")) return jsonResponse(404, { detail: "not deployed" });
+    return jsonResponse(200, { id: 8, created: true });
+  });
   const out = await recordRun(
     {
       post: "builder", round: 2, role: "builder", outcome: "ok",
@@ -502,16 +502,17 @@ test("a verdict the peer never stored is reported as dropped, not as recorded", 
     },
     { env: ENV, transport },
   );
-  assert.equal(out.verdictState, "dropped", "run landed but the verdict did not");
+  assert.equal(out.id, 8, "the run still landed");
+  assert.ok(["dropped", "write-face-absent"].includes(out.verdictState), `got ${out.verdictState}`);
   assert.equal(out.verdict, null);
 });
 
 test("a verdict the peer returns is reported as landed", async () => {
-  const { transport } = recorder((req) =>
-    req.url.endsWith("/work-orders")
-      ? jsonResponse(200, LIST_BODY)
-      : jsonResponse(200, { id: 8, created: true, verdict: { run_id: 41 } }),
-  );
+  const { transport } = recorder((req) => {
+    if (req.url.endsWith("/work-orders")) return jsonResponse(200, LIST_BODY);
+    if (req.url.endsWith("/verdicts")) return jsonResponse(200, { verdict: { run_id: 41 }, verdict_state: "landed" });
+    return jsonResponse(200, { id: 8, created: true });
+  });
   const out = await recordRun(
     {
       post: "builder", round: 2, role: "builder", outcome: "ok",

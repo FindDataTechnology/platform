@@ -104,10 +104,15 @@ test("a successful report stores the peer id on the claim and reports sent", asy
 });
 
 test("a peer that accepts the run but drops the verdict is reported as sent/dropped", async () => {
-  const { transport } = recorder(() => ({
-    ok: true, status: 200,
-    text: async () => JSON.stringify({ run: { id: 41 }, created: true }),
-  }));
+  const { transport } = recorder((req) => {
+    if (String(req.url).endsWith("/work-orders")) {
+      return { ok: true, status: 200, text: async () => JSON.stringify(LIST_BODY) };
+    }
+    if (String(req.url).endsWith("/verdicts")) {
+      return { ok: false, status: 404, text: async () => JSON.stringify({ detail: "not deployed" }) };
+    }
+    return { ok: true, status: 200, text: async () => JSON.stringify({ run: { id: 41 }, created: true }) };
+  });
   const out = await writebackTurnVerdict({
     claims: claimHarness(),
     handle: { turnRef: "t" },
@@ -119,7 +124,7 @@ test("a peer that accepts the run but drops the verdict is reported as sent/drop
     env: ENV, transport,
   });
   assert.equal(out.status, "sent");
-  assert.equal(out.verdictState, "dropped");
+  assert.ok(["dropped", "write-face-absent"].includes(out.verdictState), `got ${out.verdictState}`);
 });
 
 test("a refused/failed report becomes an error fact, never a throw", async () => {
