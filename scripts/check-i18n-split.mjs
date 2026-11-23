@@ -113,6 +113,12 @@ function main() {
     console.error(`[i18n-split] entry chunk is ${(r.chunkBytes / 1024).toFixed(0)} KB raw`);
     console.error("[i18n-split] fix: static-import only the active locale + en in web/src/i18n/index.ts;");
     console.error('           make the others `() => import("@/locales/<l>/common.json")`.');
+  } else {
+    // A silent pass cannot be told apart from "checked nothing" — print the
+    // numbers it actually saw, so a green run carries its own evidence.
+    console.log(
+      `[i18n-split] ✓ ${r.present.length} locale(s) in the entry chunk (${r.present.join(", ")}), ${(r.chunkBytes / 1024).toFixed(0)} KB raw`,
+    );
   }
   process.exit(r.ok ? 0 : 1);
 }
