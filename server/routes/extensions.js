@@ -113,6 +113,60 @@ export function registerExtensionRoutes(ctx) {
     });
   });
 
+  // ── Per-owner MCP endpoint override (add-user-supplied-credentials, L3) ────
+  //
+  // Read: what this caller currently points at, and whether the server even
+  // allows it. Write: validated by the SSRF gate and refused outright unless
+  // the server's manifest declares `endpointOverridable`. The declaration is
+  // the whole safety story — without it the registry's "registered ==
+  // connected" judgement would stop meaning anything for every server.
+  app.get("/api/extensions/mcp/:name/endpoint", async (req, res) => {
+    const owner = req.user?.email ?? null;
+    if (!owner) return res.status(401).json({ error: "Authentication required" });
+    try {
+      const endpoints = await import("../../lib/mcp-endpoints.js");
+      const server = extensionStore.getMcpServer(req.params.name);
+      if (!server) return res.status(404).json({ error: "unknown MCP server" });
+      const url = await endpoints.getOwnerEndpoint({ owner, serverName: req.params.name });
+      res.json(endpoints.projectEndpoint({
+        serverName: req.params.name,
+        url,
+        overridable: endpoints.isEndpointOverridable(server),
+      }));
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.put("/api/extensions/mcp/:name/endpoint", async (req, res) => {
+    const owner = req.user?.email ?? null;
+    if (!owner) return res.status(401).json({ error: "Authentication required" });
+    try {
+      const endpoints = await import("../../lib/mcp-endpoints.js");
+      const server = extensionStore.getMcpServer(req.params.name);
+      if (!server) return res.status(404).json({ error: "unknown MCP server" });
+      const r = await endpoints.setOwnerEndpoint({
+        owner,
+        serverName: req.params.name,
+        serverConfig: server,
+        url: req.body?.url ?? "",
+        allowHttp: Boolean(req.body?.allowHttp),
+      });
+      // Rebuild the MCP patch so the next turn connects to the new URL; without
+      // this the user sees "saved" and keeps talking to the old endpoint.
+      await ctx.dshUpdateMcp?.(ctx.runtimeMcpOverlay, req.user?.groups ?? null, owner);
+      res.json(endpoints.projectEndpoint({
+        serverName: req.params.name, url: r.url ?? null,
+        overridable: endpoints.isEndpointOverridable(server),
+      }));
+    } catch (err) {
+      const status =
+        err?.kind === "not-overridable" ? 403 :
+        err?.kind === "auth" ? 401 : 400;
+      res.status(status).json({ error: err.message, kind: err?.kind });
+    }
+  });
+
   // Supply annotation index (add-mcp-annotation-overlay D5): the light
   // per-callable-name index the chat tool blocks look up once per session.
   // Locale follows the shared resolver (?locale= > Accept-Language > zh).

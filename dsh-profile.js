@@ -1191,6 +1191,20 @@ export function sharedCellAllowed(ownerEmail, env = process.env) {
 // a dsh-mcp-client cordis loader entry. Unknown shape → null (skipped, warned).
 // `scopedEnv` (optional name→value map) overrides process.env for envRefs
 // resolution — the per-cell scoped-credential injection point (below).
+// Read one owner's endpoint override for one MCP server. Returns null when the
+// owner has none, so the caller keeps the registered URL.
+async function resolveOwnerEndpoint(ownerEmail, serverName) {
+  try {
+    const db = await import("./db.js");
+    const { decryptCredential } = await import("./lib/credential-crypto.js");
+    const row = db.getServerCredentialOverride(ownerEmail, serverName, "url");
+    if (!row?.value_encrypted) return null;
+    return await decryptCredential(row.value_encrypted);
+  } catch {
+    return null; // a cell predating v130 behaves exactly as before
+  }
+}
+
 async function toMcpClientEntry(name, config, scopedEnv = null, ownerEmail = null) {
   if (!config || typeof config !== "object") return null;
   const entry = {
@@ -1264,7 +1278,21 @@ async function toMcpClientEntry(name, config, scopedEnv = null, ownerEmail = nul
     entry.config.cwd = config.cwd || repoRoot(".");
   } else if (config.url) {
     entry.config.transport = "streamable-http";
-    entry.config.url = config.url;
+    // Per-owner endpoint override (add-user-supplied-credentials, L3). Only a
+    // server that declares `endpointOverridable` may be re-pointed: an
+    // undeclared server keeps the registered URL no matter what a user stored,
+    // which is what keeps the registry-side "registered == connected"
+    // judgement meaningful for everything else.
+    let effUrl = config.url;
+    if (ownerEmail && config.endpointOverridable === true) {
+      try {
+        const resolved = await resolveOwnerEndpoint(ownerEmail, name);
+        if (resolved) effUrl = resolved;
+      } catch (e) {
+        console.warn(`[dsh-profile] endpoint override unavailable for "${name}": ${e?.message || e}`);
+      }
+    }
+    entry.config.url = effUrl;
     if (config.headers) entry.config.headers = config.headers;
   } else {
     return null;
