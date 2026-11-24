@@ -66,3 +66,34 @@
 - [ ] 7.1 多语言：`canonical.brief` 目前 599/644 英文。切语言只需重写 overlay（bridge 每次注册
       都重读文件），但前提是本 change 的三层先通
 - [ ] 7.2 内置标签的 ja/es/fr 三轨（当前 zh + en；缺轨按 `projectAnnotation` 回落 zh）
+
+## 9. web_search 归位尝试（回退，根因未定）
+
+- [x] 9.1 已确认事实：`dsh-base` 组合 `tool-web` 注册裸名 `web_search`，读
+      `DEEPSEEK_API_KEY`（所有 cell 未配）⇒ 模型第一次搜索必报「凭据未配置」。
+      我们的 `websearch` MCP 读 `SEARCH_RELAY_URL`（已配），但拿不到这个名字。
+- [x] 9.2 尝试 `tool-web: {search:false, fetch:true}`：内建搜索成功消失（agent 确认
+      「不存在」），但**我们的 relay 版没有补位** ⇒ 净倒退（从「有个会报错的搜索工具」
+      变成「完全没有」）。**已回退**（`0f26dd5fb`）。
+- [x] 9.3 排除的假设（都实测过，不是推断）：
+      · 不是 raw 名重复 —— 同 cell 五个 stdio server 握手后 9 个 raw 名零冲突
+      · 不是服务器起不来 —— 子进程在跑、`initialize` + `tools/list` 手测正常（返回
+        `web_search,web_read`）、即使剥掉 TOKEN 形状的 env 也能起来
+      · 不是 patch 写错 —— YAML 结构与其它 server 逐字一致（`- id:` 在 `insert:` 下）
+      · 不是 dsh 没加载 —— 进程命令行里 `--patch .../mcp.patch.yml` 正确
+      · 不是过滤器 —— `mcpTools: {}` 空对象按 `platform-tool-scope.js` 是**全部放行**
+      · 不是时序 —— patch 写入早于子进程启动，重启 cell 后行为不变
+- [ ] 9.4 **下一步（需要读 dsh 源码）**：`dsh-mcp-client` 的注释说 tools/list 有任何失败
+      （含 duplicate raw name）就整批拒绝并保留上一代。上述排除项之后，只剩「插件内部对
+      `websearch` 这一代的拒绝原因」没查——需要读
+      `/opt/dsh/node_modules/@deepseek-ai/dsh-mcp-client/lib/index.js` 的 fetch 阶段，
+      或开 dsh 的 debug 日志看它为什么跳过这一代。
+- [x] 9.5 附带发现：`TOOL_FACE_DROPS.chat`（本仓既有代码，禁 `tool-web`/`web`/
+      `web-search-deepseek`/`web-fetch-http`）在 **cell 车道从未生效** ——
+      `writeToolFacePatch()` 只被 `agent-runner/compose.js:301` 调用（runner 车道），
+      cell 车道不调它，所以所有 cell 都没有 `tool-face.patch.yml`。这同时解释了内建
+      `web_search` 一直在、`web_fetch` 也在。**修 `web_search` 的正路是让 cell 车道也
+      写这个 patch（走既有机制），而不是新加一条 `tool-web` config 行** —— 后者可能
+      与 `tool-face` 的整行 disable 语义冲突，这正好能解释 9.2 的「内建没了、我们的
+      也没上来」。
+
