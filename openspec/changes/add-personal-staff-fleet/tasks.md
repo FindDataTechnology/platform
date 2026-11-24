@@ -25,7 +25,7 @@
     结果是 `mandateVerdictClient = null` ⇒ 闸门以 `no_verdict_client` **失败关闭**，
     对外车道不敢发。**这是安全默认值，不是缺陷**，不要当成「配置漏了」去补。
     本条目只对 serving runner 取判（那是要对外的那些）。
-- [ ] 0.2 判据不是"配了"而是"裁决过"：`action_audit` 出现至少一行 `mandate_domain` 非空
+- [ ] 0.2 判据不是"配了"而是"裁决过"：`action_audit` 出现至少一行 `mandate_domain` 非空  **（2026-11-24 真环境核：判据不成立 —— `/api/actions/mandate/ledger` 返回 `rows: []`，一条裁决记录都没有。岗位确实在役（五岗 + 常务岗），但「裁决过」没发生）**
 - [ ] 0.3 失败关闭演练：故意给错 token，确认表现为"不发 + 记裁决失败"，而不是"照发"
 - [x] 0.4 `openspec/changes/fix-mandate-verdict-client-injection` 已落（递裁决侧不再恒 `no_verdict_client`）
   - **2026-11-22 已核**：该 change 归档在 `openspec/changes/archive/2026-11-20-fix-mandate-verdict-client-injection`。
@@ -387,7 +387,7 @@
 
 ## 4. 三面入口
 
-- [ ] 4.1 智语：建「我的幕僚团」空间，邀内部团五岗 + 介绍团按需召唤（`fleet-room-bridge`）
+- [~] 4.1 智语：建「我的幕僚团」空间，邀内部团五岗 + 介绍团按需召唤（`fleet-room-bridge`）  **（2026-11-24 真环境核：房间已建（zy_0abf5f80d114d07a42「我的幕僚团（常驻）」active，dayTurns=2），但只邀了 2 个 agent 席（product-advisor / project-assessor），五岗一个没邀）**
       —— **卡在一个硬约束上，先记清再动手（2026-11-12 实测）**：`GET /api/fleets/<id>/cockpit`
       里这五岗的 `target.servingPath` **全是 null**（targetKind = persona/auditor）。
       而房间召唤走的是 a2a 服务坐标（`servingPathFromEntryUrl`，只从 `mode:"a2a"` 的
