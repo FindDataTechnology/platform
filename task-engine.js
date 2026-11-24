@@ -492,6 +492,20 @@ async function initTaskEngine({ broadcast, runTurn, isBusy, onFinished, workerSt
   for (const timer of retryTimers.values()) clearTimeout(timer);
   retryTimers.clear();
   tasks = new Map();
+  // The EXECUTION chain is the other half of "a fresh engine". `tasks` alone
+  // was reset above, but the pending/idle state that drives it lived on: a test
+  // file that left a queued execution behind handed it to the next file in the
+  // same process. Measured on CI shard 4 (2026-11-25): the straggler made a
+  // later case's sweep take the yield path and the file failed with a message
+  // that did not match `/queue staleness/` — green standalone, red in the shard.
+  // A real cell boots one engine per process, so clearing these is a no-op
+  // there; in a re-init (tests) it is what makes "fresh" mean empty.
+  pendingExecutions.length = 0;
+  executionDraining = false;
+  inFlightExecutionId = null;
+  repairQueue.length = 0;
+  orphanCandidates = new Set();
+  executionQueue = Promise.resolve();
 
   await fs.promises.mkdir(TASK_STORAGE_DIR, { recursive: true });
   // Load-time mutations (backfill, repair) must reach disk before boot
