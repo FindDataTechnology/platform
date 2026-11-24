@@ -20,7 +20,7 @@ import { storeDir } from "./paths.js";
 // Per-owner provider rows live in SQLite (add-user-supplied-credentials); the
 // global JSON store stays as the platform-default layer beneath them.
 import * as db from "./db.js";
-import { encryptCredential, decryptCredential } from "./lib/credential-crypto.js";
+import { encryptCredential } from "./lib/credential-crypto.js";
 import { readJsonOr, atomicWriteJsonSync, createWriteChain, normalizeBaseUrl } from "./lib/persistence.js";
 // RETRY_POLICY is the single resilience source (add-llm-retry-resilience):
 // user routes carry the same bounded transient-error retry as the env route.
