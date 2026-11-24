@@ -589,3 +589,96 @@ test("1.4 丢弃留结构化原因：skippedReason + waitedMs + queuedAhead，�
     delete process.env.QUEUE_MAX_AGE_MS;
   }
 });
+
+// ── 点火轮（queuedBy=human）的豁免必须有上限（fix-operator-ignition-priority 1b）
+//
+// 现状的 bug：`queuedBy === "human"` 让一轮永不老化。2026-11-09 实测，
+// 一条 run-now 在队列里等了 20 分钟、再等到 1.5 小时，而它的 nextRun 是
+// **第二天**——被礼貌地饿死：不丢、不顶替、也抢不到槽。
+//
+// 规格（本 change 的 delta）：等待超过 max(3×老化上限, 回合预算, 60min) 时
+//   · 有 nextRun ⇒ 按普通轮 skipped，error 写明等待与接替者；
+//   · 无 nextRun ⇒ 不丢，但就绪面可见（`stalledIgnition`）。
+
+test("1b.1 the stall bound takes the greatest of 3×maxAge, the turn budget and 60min", () => {
+  const task = { id: "t", trigger: "schedule", targetType: "persona" };
+  // 3× a large maxAge wins over the floor.
+  assert.equal(engine.ignitionStallBoundMs(task, { maxAgeMs: 40 * 60_000 }), 120 * 60_000);
+  // A tiny maxAge is floored at 60 min — otherwise the exemption would be
+  // meaningless for any cell that configured a short ageing bound.
+  assert.equal(engine.ignitionStallBoundMs(task, { maxAgeMs: 1000 }), 60 * 60_000);
+  // Ageing disabled ⇒ bound disabled (the documented escape hatch).
+  assert.equal(engine.ignitionStallBoundMs(task, { maxAgeMs: 0 }), 0);
+});
+
+test("1b.2 a scheduled ignition past the bound is skipped and names its successor", async () => {
+  process.env.QUEUE_MAX_AGE_MS = String(STALE_BOUND_MS);
+  try {
+    await boot(() => new Promise(() => {})); // occupy the only slot
+    const id = addTask("ignition-scheduled");
+    const rec = engine.getRecord(id);
+    rec.trigger = "schedule";
+    rec.nextRun = "2026-11-25T00:10:00Z";
+    engine.enqueueExecution(id, { by: "human" });
+    assert.equal(engine.getRecord(id).queuedBy, "human");
+    // Fake a wait well past the 60-minute floor.
+    const t = engine.getRecord(id);
+    t.firstQueuedAt = Date.now() - 3 * 60 * 60_000;
+    t.queuedAt = t.firstQueuedAt;
+    engine.sweepStaleQueuedFires(Date.now());
+    const after = engine.getRecord(id);
+    assert.equal(after.state, "skipped", "a scheduled round has a successor — keeping it queued forever only hides contention");
+    assert.match(String(after.error), /ignition round waited/, "error names the wait");
+    assert.match(String(after.error), /supersedes it/, "error names the successor");
+    const row = (after.history || []).filter((h) => h.kind === "execution").at(-1);
+    assert.equal(row?.skippedReason, "ignition_stall", "attributable, and distinct from queue_stale");
+  } finally {
+    delete process.env.QUEUE_MAX_AGE_MS;
+  }
+});
+
+test("1b.3 a manual ignition past the bound is KEPT and surfaced as stalled", async () => {
+  process.env.QUEUE_MAX_AGE_MS = String(STALE_BOUND_MS);
+  try {
+    await boot(() => new Promise(() => {}));
+    const id = addTask("ignition-manual");
+    engine.enqueueExecution(id, { by: "human" });
+    const t = engine.getRecord(id);
+    t.firstQueuedAt = Date.now() - 3 * 60 * 60_000;
+    t.queuedAt = t.firstQueuedAt;
+    engine.sweepStaleQueuedFires(Date.now());
+    const after = engine.getRecord(id);
+    // NOT dropped: a manual round has no successor, so dropping loses it forever.
+    assert.equal(after.state, "queued", "a manual ignition must not be dropped");
+    assert.equal(after.stalledIgnition, true, "but it must be visible");
+    const health = engine.queueHealth();
+    assert.equal(health.stalledIgnitions, 1, "readable from /readyz");
+    // The stall counter must stand on its own: it is a signal, not a fault. The
+    // surrounding fixtures deliberately jam the slot (a never-settling turn), so
+    // `degraded` is true here for an UNRELATED reason — the claim is only that
+    // the stall is reported as its OWN field, not folded into the fault flag.
+    assert.equal(typeof health.stalledIgnitions, "number",
+      "the stall count is reported independently of degraded");
+  } finally {
+    delete process.env.QUEUE_MAX_AGE_MS;
+  }
+});
+
+test("1b.4 an ignition inside the bound keeps the existing exemption", async () => {
+  process.env.QUEUE_MAX_AGE_MS = String(STALE_BOUND_MS);
+  try {
+    await boot(() => new Promise(() => {}));
+    const id = addTask("ignition-young");
+    engine.enqueueExecution(id, { by: "human" });
+    const t = engine.getRecord(id);
+    // Half the bound (the 60-minute floor) — comfortably inside it.
+    t.firstQueuedAt = Date.now() - 30 * 60_000;
+    t.queuedAt = t.firstQueuedAt;
+    engine.sweepStaleQueuedFires(Date.now());
+    const after = engine.getRecord(id);
+    assert.equal(after.state, "queued", "inside the bound the exemption still holds");
+    assert.notEqual(after.stalledIgnition, true, "and it is not flagged");
+  } finally {
+    delete process.env.QUEUE_MAX_AGE_MS;
+  }
+});

@@ -1315,6 +1315,33 @@ function queueMaxAgeMs() {
   return QUEUE_MAX_AGE_MS_DEFAULT;
 }
 
+// A human ignition is exempt from ageing — forever was the bug (2026-11-09: a
+// run-now sat queued 20 minutes and then 1.5 hours while its nextRun was the
+// NEXT DAY, i.e. it was politely starved: not dropped, not replaced, not
+// dispatched). The spec now bounds the exemption: past this wait the round
+// must be handled honestly — skipped when a later cadence fire exists, or
+// surfaced as stalled when it does not.
+//
+// Three inputs, greatest wins: 3× the ageing limit, the round's own turn
+// budget, or 60 minutes. The 3× keeps the existing per-cell tuning meaningful;
+// the budget keeps a long turn from being declared stalled before it could even
+// have finished; the 60-minute floor keeps a tiny configured limit from making
+// the exemption meaningless.
+const IGNITION_STALL_FLOOR_MS = 60 * 60_000;
+export function ignitionStallBoundMs(task, { maxAgeMs = queueMaxAgeMs() } = {}) {
+  // A disabled ageing policy disables this too: "no bound" is the pre-fix
+  // behaviour and the documented escape hatch (QUEUE_MAX_AGE_MS=0).
+  if (!(maxAgeMs > 0)) return 0;
+  let budget = 0;
+  try {
+    const b = resolveBudgetFor(task);
+    if (Number.isFinite(b) && b > 0) budget = b;
+  } catch {
+    /* a broken resolver must not disable the bound — the floor still applies */
+  }
+  return Math.max(maxAgeMs * 3, budget, IGNITION_STALL_FLOOR_MS);
+}
+
 // One staleness decision, two callers (fix-queue-staleness-sweep).
 //
 // The bound used to be enforced ONLY on the dequeue path, which quietly made it
@@ -1406,10 +1433,17 @@ function dropIfStaleQueued(t, nowMs) {
   if (!t || t.state !== "queued") return false;
   const maxAgeMs = queueMaxAgeMs();
   if (!(maxAgeMs > 0)) return false;
-  // Only cadence fires age out: manual/event triggers never do, and neither does
-  // a `run now` on a cadence task — the trigger reads "schedule" for both, so the
-  // REQUESTOR decides (`queuedBy`), not the shape.
-  if (t.trigger !== "schedule" || t.queuedBy === "human") return false;
+  // Only cadence fires age out: manual/event triggers never do (dropping one
+  // loses it forever), and neither does a `run now` on a cadence task — the
+  // trigger reads "schedule" for both, so the REQUESTOR decides (`queuedBy`),
+  // not the shape.
+  //
+  // The human-ignition branch runs FIRST and for both shapes: a `run now` on a
+  // cadence task reads `trigger: "schedule"` with a nextRun, while an owner's
+  // manual ignition reads `trigger: "manual"` with none — the stall policy
+  // applies to both and only the shape check would have skipped the second.
+  if (t.queuedBy === "human") return settleStalledIgnition(t, nowMs, maxAgeMs);
+  if (t.trigger !== "schedule") return false;
   // A long-period round has no cheap successor: dropping it would lose a large
   // part of the day, so it waits instead of being discarded.
   if (isAgeExemptQueued(t)) return false;
@@ -1435,6 +1469,59 @@ function dropIfStaleQueued(t, nowMs) {
   t.firstQueuedAt = null;
   t.queuedBy = null;
   console.log(`[task-engine] ${t.id}: dropped stale queued fire (waited ${waitedMin}min > ${boundMin}min${queuedAhead !== null ? `, ${queuedAhead} ahead` : ""})`);
+  return true;
+}
+
+// The bounded half of the human-ignition exemption (fix-operator-ignition-
+// priority 1b). Returns whether it CHANGED the record (so the sweep knows to
+// persist) — never a silent no-op.
+//
+// Two shapes, decided by whether a later cadence fire can replace this round:
+//   · nextRun set    → skipped, naming the wait and the successor. A scheduled
+//                      round has a successor by definition, so keeping it
+//                      queued forever only hides the contention.
+//   · nextRun empty  → NOT dropped (dropping a manual round loses it forever),
+//                      but flagged `stalledIgnition` so /readyz can show it as
+//                      "waiting for a human to notice", not as a fault.
+function settleStalledIgnition(t, nowMs, maxAgeMs) {
+  const boundMs = ignitionStallBoundMs(t, { maxAgeMs });
+  if (!(boundMs > 0)) return false; // ageing disabled ⇒ exemption is unbounded (pre-fix behaviour)
+  const anchor = queueAnchorMs(t);
+  if (!Number.isFinite(anchor) || nowMs - anchor <= boundMs) {
+    // Not past the bound: the existing exemption keeps holding (1b.4). Clear a
+    // stale flag so a round that was flagged and then got passed over again is
+    // not permanently marked.
+    if (t.stalledIgnition) {
+      t.stalledIgnition = false;
+      return true;
+    }
+    return false;
+  }
+  const waitedMs = Math.max(0, nowMs - anchor);
+  const waitedMin = Math.round(waitedMs / 60_000);
+  const boundMin = Math.round(boundMs / 60_000);
+  if (t.nextRun) {
+    finishExecution(t, new Date(nowMs).toISOString(), {
+      ok: false,
+      skipped: true,
+      skippedReason: "ignition_stall",
+      waitedMs,
+      error:
+        `ignition round waited ${waitedMin}min without a free slot (>${boundMin}min) — ` +
+        `skipped; the next scheduled fire (${t.nextRun}) supersedes it`,
+    });
+    t.firstQueuedAt = null;
+    t.queuedBy = null;
+    t.stalledIgnition = false;
+    console.log(`[task-engine] ${t.id}: skipped stalled ignition (waited ${waitedMin}min > ${boundMin}min), nextRun ${t.nextRun} takes over`);
+    return true;
+  }
+  // Manual round: keep it, but make the stall visible. Idempotent — the flag is
+  // set once, and the returned `true` on the first pass gets it persisted.
+  if (t.stalledIgnition === true) return false;
+  t.stalledIgnition = true;
+  t.stalledSince = new Date(nowMs).toISOString();
+  console.warn(`[task-engine] ${t.id}: manual ignition stalled ${waitedMin}min (>${boundMin}min) with no free slot — kept, not dropped, but flagged`);
   return true;
 }
 
@@ -2460,9 +2547,11 @@ function queueHealth({ now = Date.now(), budgetOf = null, graceMs = null } = {})
   // 有界：history 按 HISTORY_LIMIT 轮换 ⇒ 这是「当前还能读到的丢弃行数」，
   // 不是永久总数；读它时按这个口径读。
   let droppedStale = 0;
+  let stalledIgnitions = 0;
 
   for (const t of tasks.values()) {
     if (t.supersededBy) superseded += 1;
+    if (t.stalledIgnition === true) stalledIgnitions += 1;
     if (Array.isArray(t.history)) {
       for (const h of t.history) if (h?.skippedReason === "queue_stale") droppedStale += 1;
     }
@@ -2565,6 +2654,12 @@ function queueHealth({ now = Date.now(), budgetOf = null, graceMs = null } = {})
     // 跨重启仍在、受 HISTORY_LIMIT 轮换约束）。没有这个键时，「丢弃在发生」只能靠
     // 日志里那行 console.log 被发现，而 /api/ready 会一直报健康。
     droppedStale,
+    // fix-operator-ignition-priority 1b.3: manual ignition rounds that have
+    // waited past the stall bound are KEPT (dropping one loses it forever) but
+    // must be visible. Deliberately OUTSIDE `degraded`: this is "a human should
+    // look", not "the cell is broken" — folding it in would make a normal
+    // contention situation read as a fault.
+    stalledIgnitions,
     lastSettledAt: lastSettledAt || null,
     degraded: stalled || overBudget > 0 || orphaned > 0,
   };
