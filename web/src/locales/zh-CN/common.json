@@ -5555,5 +5555,14 @@
       },
       "manifestJson": "清单 JSON"
     }
+  },
+  "meeting": {
+    "title": "语音会议",
+    "status": { "connecting": "连接中…", "connected": "已连接", "left": "已离开", "error": "连接失败" },
+    "participants": "在场（{{count}}）",
+    "micOn": "关闭麦克风",
+    "micOff": "打开麦克风",
+    "leave": "离开会议",
+    "noUrl": "会议服务地址未配置"
   }
 }

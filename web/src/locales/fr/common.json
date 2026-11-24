@@ -5555,5 +5555,14 @@
       },
       "manifestJson": "JSON du manifeste"
     }
+  },
+  "meeting": {
+    "title": "Réunion vocale",
+    "status": { "connecting": "Connexion…", "connected": "Connecté", "left": "Quitté", "error": "Échec de connexion" },
+    "participants": "Dans la réunion ({{count}})",
+    "micOn": "Couper le micro",
+    "micOff": "Activer le micro",
+    "leave": "Quitter",
+    "noUrl": "URL du service de réunion non configurée"
   }
 }

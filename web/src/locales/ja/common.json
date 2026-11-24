@@ -5555,5 +5555,14 @@
       },
       "manifestJson": "マニフェスト JSON"
     }
+  },
+  "meeting": {
+    "title": "音声会議",
+    "status": { "connecting": "接続中…", "connected": "接続済み", "left": "退出済み", "error": "接続に失敗しました" },
+    "participants": "参加者（{{count}}）",
+    "micOn": "マイクをオフ",
+    "micOff": "マイクをオン",
+    "leave": "退出",
+    "noUrl": "会議サービスのURLが未設定です"
   }
 }

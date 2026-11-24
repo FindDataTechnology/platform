@@ -5555,5 +5555,14 @@
       },
       "manifestJson": "Manifest JSON"
     }
+  },
+  "meeting": {
+    "title": "Voice meeting",
+    "status": { "connecting": "Connecting…", "connected": "Connected", "left": "Left", "error": "Connection failed" },
+    "participants": "In the meeting ({{count}})",
+    "micOn": "Mute",
+    "micOff": "Unmute",
+    "leave": "Leave",
+    "noUrl": "Meeting service URL not configured"
   }
 }

@@ -5555,5 +5555,14 @@
       },
       "manifestJson": "JSON del manifiesto"
     }
+  },
+  "meeting": {
+    "title": "Reunión de voz",
+    "status": { "connecting": "Conectando…", "connected": "Conectado", "left": "Salió", "error": "Error de conexión" },
+    "participants": "En la reunión ({{count}})",
+    "micOn": "Silenciar",
+    "micOff": "Activar micrófono",
+    "leave": "Salir",
+    "noUrl": "URL del servicio de reuniones no configurada"
   }
 }
