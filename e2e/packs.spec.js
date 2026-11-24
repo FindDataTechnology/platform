@@ -64,6 +64,10 @@ function installGatewayMock(page, state) {
     tags: p.manifest.tags || [],
     publishedAt: p.publishedAt,
     ...(p.manifest.agents?.length ? { agentCount: p.manifest.agents.length } : {}),
+    // The real server projects the manifest's v2 display fields onto every
+    // listing row (`displayFromRow`); the mock has to carry them or a card's
+    // outcomes/promise line can never be exercised here (surface-material-previews).
+    ...(p.manifest.display ? { display: p.manifest.display } : {}),
   });
 
   return page.route("**/api/packs**", async (route) => {
@@ -1403,4 +1407,40 @@ test("官方 422 分级提示：逐项缺项可点跳工作台并聚焦对应输
   await page.getByTestId("pack-publish-gap-description").click();
   await expect(page.getByTestId("pack-workbench")).toBeVisible();
   await expect(page.evaluate(() => document.activeElement?.id ?? "")).resolves.toBe("pack-en-description");
+});
+
+// ── 卡片的「你会得到什么」一行（surface-material-previews 4.1 / 4.2）──────────
+//
+// 两件事：声明的 outcomes 显示为单行；**该行高度不随条数变化**（3 条与 2 条
+// 的卡片等高，因为恒定 clamp 到一行）。卡片整体随「有没有这一行」长高——那
+// 是对的，它是真实信息。未声明则整行不渲染（不是空 <p>，那会多出 mt-1 间距）。
+test("卡片显示 outcomes 一行，且高度不随条数变化", async ({ page }) => {
+  const gw = seedableGateway(page);
+  const withOutcomes = {
+    ...packManifest({ name: "有成果包", skillName: "oc-skill", agentId: "oc-agent" }),
+    display: { outcomes: [{ title: "风险清单" }, { title: "修订建议" }, { title: "证据目录" }] },
+  };
+  const withoutOutcomes = packManifest({ name: "无成果包", skillName: "no-skill", agentId: "no-agent" });
+  seedPack(gw.state, withOutcomes, "pack-oc-yes");
+  seedPack(gw.state, withoutOutcomes, "pack-oc-no");
+  gw.install();
+  await gotoPacksTab(page, "market");
+
+  const yes = page.getByTestId("pack-outcomes-pack-oc-yes");
+  await expect(yes).toBeVisible();
+  // 前两条 title 连成一行；第三条不出现
+  await expect(yes).toContainText("风险清单");
+  await expect(yes).toContainText("修订建议");
+  await expect(yes).not.toContainText("证据目录");
+
+  // 未声明的卡没有这一行（不是空元素）
+  await expect(page.getByTestId("pack-outcomes-pack-oc-no")).toHaveCount(0);
+
+  // 该行恒定一行高：有这一行的卡比没有的高，但高多少不随 outcomes 条数变。
+  // 夹具里 withOutcomes 有 3 条、只显示前 2 条 —— clamp 生效则高差固定。
+  const yesBox = await page.getByTestId("pack-card-pack-oc-yes").boundingBox();
+  const noBox = await page.getByTestId("pack-card-pack-oc-no").boundingBox();
+  const lineBox = await yes.boundingBox();
+  expect((yesBox?.height ?? 0) > (noBox?.height ?? 0), "有 outcomes 行时卡片应当更高").toBe(true);
+  expect((lineBox?.height ?? 99), "该行必须只占一行").toBeLessThanOrEqual(24);
 });

@@ -1152,3 +1152,92 @@ test("the curation face lists display-field gaps separately from translation cov
   await expect(list).toContainText("缺承诺的包");
   await expect(list).not.toContainText("只缺示例的包");
 });
+
+// ── 目录与入口页的材料预览（surface-material-previews 2.1 / 2.2 / 3.1-3.3）───
+//
+// 三条：目录「全部」页签每张物种卡内嵌预览且**不触发物种端点请求**；入口页
+// 有 3 张真实缩略卡；取数失败时入口段退回灰底 chip（不报错、不空转）。
+const PREVIEW_FIXTURE = {
+  generatedAt: "2026-11-24",
+  stale: false,
+  packs: 142, skills: 108, mcpServers: 29, tools: 700,
+  byCategory: [
+    { category: "pack", count: 142 },
+    { category: "skill", count: 108 },
+    { category: "mcp", count: 29 },
+    { category: "facade", count: 61 },
+    { category: "official-data", count: 483 },
+  ],
+  preview: {
+    pack: [{ name: "识律 · 政心", blurb: "把一份政策文件读成结构化的理解", badge: "official" }],
+    skill: [{ name: "policy-impact-read", blurb: "政策文件作用面解读" }],
+    mcp: [{ name: "fd-zhengxin", blurb: "政经谱系的实体读面", badge: "3" }],
+    facade: [{ name: "寻数分身", blurb: "寻数（FindData）的企业 AI 分身" }],
+    "official-data": [{ name: "世界银行", blurb: "全球发展指标开放数据" }],
+  },
+};
+
+test("catalog 全部页签内嵌预览，且不拉任何物种端点", async ({ page }) => {
+  const speciesFetches = [];
+  page.on("request", (r) => {
+    const u = r.url();
+    for (const p of ["skills-catalog", "mcp-catalog", "facades-catalog", "data-anchors-catalog"]) {
+      if (u.includes(p)) speciesFetches.push(u);
+    }
+  });
+  await page.route("**/generated/counts.json", (route) => route.fulfill({ json: PREVIEW_FIXTURE }));
+  await page.goto(`${base}/#/catalog`);
+
+  const packCard = page.getByTestId("catalog-all-pack");
+  await expect(packCard).toBeVisible({ timeout: 20000 });
+  await expect(page.getByTestId("catalog-all-preview-pack")).toBeVisible();
+  await expect(packCard).toContainText("识律 · 政心");
+  await expect(packCard).toContainText("把一份政策文件读成结构化的理解");
+  // 每个铺出的物种都有预览块
+  for (const s of ["skill", "mcp", "facade", "data-anchor"]) {
+    await expect(page.getByTestId(`catalog-all-preview-${s}`)).toBeVisible();
+  }
+  // 「全部」页签绝不拉物种库存
+  expect(speciesFetches, `不应拉物种端点，实际：${speciesFetches.join(", ")}`).toEqual([]);
+});
+
+test("入口页显示 3 张真实缩略卡，取数失败退回灰底 chip", async ({ page }) => {
+  await page.route("**/generated/counts.json", (route) => route.fulfill({ json: PREVIEW_FIXTURE }));
+  await page.goto(`${base}/#/`);
+  const preview = page.getByTestId("entry-catalog-preview");
+  await expect(preview).toBeVisible({ timeout: 20000 });
+  // 跨物种混编取 3 条
+  await expect(preview.locator("li")).toHaveCount(3);
+  await expect(preview).toContainText("识律 · 政心");
+  // 每张卡带物种标签
+  await expect(page.getByTestId("entry-preview-pack")).toBeVisible();
+  // 有预览时不出现灰底 chip
+  await expect(page.getByTestId("entry-catalog-species-chips")).toHaveCount(0);
+
+  // 取数失败 ⇒ 退回灰底 chip，无错误文案。
+  // `goto` 同一个 hash 不会重挂载组件，先跳到别的 hash 再回来，fetch 才会重跑。
+  await page.unroute("**/generated/counts.json");
+  await page.route("**/generated/counts.json", (route) => route.fulfill({ status: 500, body: "boom" }));
+  await page.goto(`${base}/#/docs`);
+  await page.goto(`${base}/#/`);
+  await expect(page.getByTestId("entry-catalog-species-chips")).toBeVisible({ timeout: 20000 });
+  await expect(page.getByTestId("entry-catalog-preview")).toHaveCount(0);
+  const body = await page.locator("body").innerText();
+  expect(body).not.toMatch(/boom|error|失败/i);
+});
+
+test("入口页预览高度与库存规模无关（固定 3 条）", async ({ page }) => {
+  await page.route("**/generated/counts.json", (route) => route.fulfill({ json: PREVIEW_FIXTURE }));
+  await page.goto(`${base}/#/`);
+  await expect(page.getByTestId("entry-catalog-preview")).toBeVisible({ timeout: 20000 });
+  const tall = await page.getByTestId("entry-catalog-preview").boundingBox();
+
+  // 同一个产物只含 1 条/物种（仍是 3 条混编）+ 每物种条数极多，两者高度一致
+  const many = { ...PREVIEW_FIXTURE, preview: Object.fromEntries(Object.entries(PREVIEW_FIXTURE.preview).map(([k, v]) => [k, [...v, ...v, ...v]])) };
+  await page.unroute("**/generated/counts.json");
+  await page.route("**/generated/counts.json", (route) => route.fulfill({ json: many }));
+  await page.goto(`${base}/#/`);
+  await expect(page.getByTestId("entry-catalog-preview")).toBeVisible({ timeout: 20000 });
+  const same = await page.getByTestId("entry-catalog-preview").boundingBox();
+  expect(Math.abs((tall?.height ?? 0) - (same?.height ?? 0)), "库存变大不得改变入口段高度").toBeLessThanOrEqual(2);
+});
