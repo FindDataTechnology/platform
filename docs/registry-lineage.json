@@ -6,11 +6,11 @@
   "production": {
     "registry": {
       "image": "ccr.ccs.tencentyun.com/yizuo/mcp-registry",
-      "tag": "sha-69921e9",
-      "commit": "69921e9129241294dd31385b1e9feec33495eddd",
-      "subject": "a11y(templates) + skills content 读缓存",
-      "recorded_at": "2026-11-23",
-      "evidence": "2026-11-23 补记：生产 deploy/registry 钉 sha-69921e9，pod registry-56667bbc64-8dxqq imageID sha256:9b7dcdcf…（kubectl 实测）。Lineage：71f227e 是 69921e91 的祖先、behind_by=0；中间 9 个提交=账本转 Mongo、grant 二次授权/JWKS 公开端点、技能内容读缓存+并发上限、模板可访问性收尾。回滚=sha-71f227e。原记 sha-71f227e，此后又滚 9 个提交而台账未跟，由 harden-infra-disk-and-backup-sinks 5.1 补齐。"
+      "tag": "sha-2e7216c",
+      "commit": "2e7216c6997b62e0a6c4a7df9e4fe5474ce6f179",
+      "subject": "Mint the virtual-face backend token in lua, not a nested auth_request",
+      "recorded_at": "2026-11-25",
+      "evidence": "2026-11-25 实测：deploy/registry 钉 sha-2e7216c，pod registry-66f8686c-lstn6 imageID sha256:75ac87ff…（kubectl 读 status.containerStatuses）。台账原记 sha-69921e9，此后 registry 滚过 580e917c→2e7216c、8cad28e6→952c21d、15cfcdf7 回滚到 2e7216c 而台账未跟，第 ㉜ 项因此判红。回滚=sha-69921e9。"
     },
     "auth_server": {
       "image": "ccr.ccs.tencentyun.com/yizuo/mcp-auth-server",
