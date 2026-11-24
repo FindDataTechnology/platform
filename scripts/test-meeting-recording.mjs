@@ -14,7 +14,7 @@ const base = {
   MEETING_ENABLED: "1",
   MEETING_LIVEKIT_URL: "/livekit",
   MEETING_RECORDING: "1",
-  MEETING_RECORDING_ENDPOINT: "http://100.64.0.11:9000",
+  MEETING_RECORDING_ENDPOINT: "http://rustfs.internal:9000",
   MEETING_RECORDING_BUCKET: "livekit-recordings",
   MEETING_RECORDING_ACCESS_KEY: "ak",
   MEETING_RECORDING_SECRET_KEY: "sk",
@@ -50,7 +50,7 @@ test("enabled when everything is present, and the client sees only the flag", ()
 test("the store handle carries what the signer needs and nothing else", () => {
   const s = recordingStore(base);
   assert.equal(s.bucket, "livekit-recordings");
-  assert.equal(s.endpoint, "http://100.64.0.11:9000");
+  assert.equal(s.endpoint, "http://rustfs.internal:9000");
   assert.equal(s.region, "us-east-1", "a default region keeps RustFS happy");
   assert.equal(recordingStore({ ...base, MEETING_RECORDING: "0" }), null, "off means no handle at all");
 });
