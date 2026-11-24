@@ -135,3 +135,21 @@ test("buckets: items are read per bucket, and a failed lane is not an empty one"
   assert.equal(itemsInBucket(null, "waiting").length, 0);
   assert.deepEqual(failedLanes(null), []);
 });
+
+test("buckets: a notification lane is surfaced first, and nothing else is reordered", () => {
+  // Found live 2026-11-24: fleet-decision can hold hundreds of items, and a
+  // broadcast notice appended after them rendered at position 35 of 37 even
+  // though the API returned it.
+  const payload = {
+    v: 1, sampledAt: 1, counts: { waiting: 3, inflight: 0 },
+    lanes: [
+      { id: "fleet-decision", label: "舰队拍板", status: "ok", items: [
+        { bucket: "waiting", itemRef: "d1" }, { bucket: "waiting", itemRef: "d2" } ] },
+      { id: "skill-candidate", label: "技能候选", status: "ok", items: [{ bucket: "waiting", itemRef: "s1" }] },
+      { id: "notification", label: "消息通知", status: "ok", items: [
+        { bucket: "waiting", itemRef: "n1" }, { bucket: "waiting", itemRef: "n2" } ] },
+    ],
+  };
+  assert.deepEqual(itemsInBucket(payload, "waiting").map((i) => i.itemRef), ["n1", "n2", "d1", "d2", "s1"]);
+  assert.equal(payload.lanes[0].id, "fleet-decision", "read-side ordering, not a mutation");
+});

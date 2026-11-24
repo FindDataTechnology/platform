@@ -151,3 +151,19 @@ test("POST read: nonexistent id answers 404 (same shape as someone else's)", asy
     close();
   }
 });
+
+test("inbox lane: a read informational notice leaves 待办; a read notice WITH an action stays", () => {
+  // Found live 2026-11-24: the lane listed `state <> 'acted'`, so an
+  // informational notice the reader marked read stayed in 待办 forever.
+  const withAction = handle.prepare("SELECT id FROM notifications WHERE recipient_id='b@x' AND action_json IS NOT NULL").get();
+  const noAction = handle.prepare("SELECT id FROM notifications WHERE recipient_id='a@x' AND action_json IS NULL").get();
+  handle.prepare("UPDATE notifications SET state='read' WHERE id IN (?,?)").run(withAction.id, noAction.id);
+
+  const aLane = buildInbox({ email: "a@x" }, { lanes: ["notification"] }).lanes[0];
+  assert.equal(aLane.items.length, 0, "a read informational notice is no longer a TODO");
+
+  const bLane = buildInbox({ email: "b@x" }, { lanes: ["notification"] }).lanes[0];
+  const kept = bLane.items.find((i) => i.itemRef === withAction.id);
+  assert.ok(kept, "a read notice with an outstanding action is still a TODO");
+  assert.equal(kept.bucket, "context", "it is seen, not new");
+});

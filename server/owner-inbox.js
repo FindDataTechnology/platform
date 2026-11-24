@@ -545,8 +545,17 @@ function readNotifications(user) {
   try {
     rows = db
       .prepare(
+        // A TODO list holds WORK. It drops a notice once nothing is left to do:
+        //   unread                       → still work
+        //   read, carries an action      → read, but the action still stands
+        //   read, no action              → read IS done
+        //   acted                        → done
+        // Found live 2026-11-24: listing `state <> 'acted'` kept an
+        // informational notice in 待办 forever after the reader marked it read,
+        // so "mark as read" never reduced the list.
         `SELECT * FROM notifications
-          WHERE recipient_kind = 'user' AND recipient_id = ? AND state <> 'acted'
+          WHERE recipient_kind = 'user' AND recipient_id = ?
+            AND (state = 'unread' OR (state = 'read' AND action_json IS NOT NULL))
           ORDER BY created_at DESC LIMIT 100`,
       )
       .all(email);
