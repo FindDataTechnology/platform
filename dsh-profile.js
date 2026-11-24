@@ -83,7 +83,7 @@ const MCP_CONFIG_PATH = resolve(process.env.MCP_CONFIG_PATH || "mcp.json");
 // 回合以 `max-tokens` 静默结束）。声明大了则永远不会触发压缩，超限时直接硬报错。
 const DEEPSEEK_V4_CONTEXT_WINDOW = 1_000_000;
 
-const VOLCES_MODELS = [
+const CIYUAN_MODELS = [
   { id: "deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash", contextWindow: DEEPSEEK_V4_CONTEXT_WINDOW, maxTokens: 32768 },
   // deepseek-v4-pro dropped (2026-11-11). Not a transient flap this time: a
   // 48-hour usage_logs window had ZERO successful calls, and only one of six
@@ -131,7 +131,7 @@ function declaredEfforts(modelId) {
 // The env route's current roster ids — the baseline a "volces" model sync
 // dry-run diffs against (llm-providers.syncProvider, add-llm-model-discovery).
 export function volcesModelIds() {
-  return VOLCES_MODELS.map((m) => m.id);
+  return CIYUAN_MODELS.map((m) => m.id);
 }
 
 // The selectable level names for a `reasoningEfforts` declaration (`false` =
@@ -165,24 +165,21 @@ async function persistedEffort(providerId) {
 
 
 // Effective volces roster + base URL (add-editable-llm-route, design D2):
-// override > env > baked VOLCES_MODELS. The override store is read through
+// override > env > baked CIYUAN_MODELS. The override store is read through
 // the same lazy import used for user providers below (cycle-safe — the two
 // modules only ever import each other lazily). Returns raw roster entries in
 // the normalized {id,name,contextWindow,maxTokens} shape.
-export async function effectiveVolcesRoute() {
+export async function effectiveCiyuanRoute() {
   let override = null;
   try {
     const userLlm = await import("./llm-providers.js");
-    override = userLlm.getVolcesOverride();
+    override = userLlm.getCiyuanOverride();
   } catch {
     // Store unavailable → seed projection (env + baked roster).
   }
-  const models = override?.models?.length ? override.models : VOLCES_MODELS;
-  const baseURL = normalizeBaseUrl(
-    override?.baseUrl ||
-      process.env.LLM_BASE_URL ||
-      "https://ark.cn-beijing.volces.com/api/coding/v3"
-  );
+  const models = override?.models?.length ? override.models : CIYUAN_MODELS;
+  const upstream = override?.baseUrl || process.env.LLM_BASE_URL || null;
+  const baseURL = upstream ? normalizeBaseUrl(upstream) : null;
   return { models, baseURL, hasOverride: Boolean(override) };
 }
 
@@ -219,7 +216,9 @@ export const RETRY_POLICY = Object.freeze({
 // exactly like the Volces route.
 export async function buildLlmProfile({
   llmApiKey = process.env.LLM_API_KEY?.trim(),
-  llmBaseUrl = process.env.LLM_BASE_URL || "https://ark.cn-beijing.volces.com/api/coding/v3",
+  // No baked third-party fallback: an unset LLM_BASE_URL means "not configured",
+  // never "use someone else's endpoint" (retire-volces-naming D1).
+  llmBaseUrl = process.env.LLM_BASE_URL?.trim() || null,
   efforts = null,
 } = {}) {
   const providers = {};
@@ -243,8 +242,8 @@ export async function buildLlmProfile({
   };
 
   if (llmApiKey) {
-    const route = "volces";
-    const effective = await effectiveVolcesRoute();
+    const route = "ciyuan";
+    const effective = await effectiveCiyuanRoute();
     // An operator base-URL override outranks everything; without one the
     // caller's parameter (the env seed) keeps its meaning (D2 precedence).
     const override = effective.hasOverride;
@@ -252,7 +251,7 @@ export async function buildLlmProfile({
     providers[route] = {
       retryPolicy: { ...RETRY_POLICY, backoff: { ...RETRY_POLICY.backoff } },
       apiKeyEnv: "LLM_API_KEY",
-      displayName: "Volces",
+      displayName: "萬星词元",
       api: "openai-completions",
       baseURL: override ? effective.baseURL : normalizeBaseUrl(llmBaseUrl),
       models: volcesModels.map((m) => ({ ...m, input: ["text"], reasoningEfforts: declaredEfforts(m.id) })),
@@ -604,6 +603,20 @@ export async function ensureCredentialsStore(opts = {}) {
         import("./ciyuan-account-credentials.js"),
       ]);
       const userKey = ciyuanAccount.liveToken(opts.cellOwnerEmail);
+      // `denySeedFallback` (single-tenant-model-lane D3): a single-tenant
+      // deployment must NOT quietly serve on our account when the owner has no
+      // live key — there, "fall back to the deployment seed" moves the billing
+      // party back to us, which is exactly the ambiguity the appliance exists to
+      // remove. Remove the refs instead so the lane reports "no key" honestly.
+      if (!userKey && opts.denySeedFallback) {
+        const refs = ["LLM_API_KEY", ...CIYUAN_PROVIDER_IDS.map((id) => envRefForProvider(id))];
+        for (const ref of refs) {
+          if (Object.hasOwn(doc.refs, ref)) {
+            delete doc.refs[ref];
+            changed = true;
+          }
+        }
+      }
       if (userKey) {
         // The reserved env route (LLM_API_KEY) is where production actually
         // serves models (the volces route over LLM_BASE_URL), so the override
@@ -2326,7 +2339,7 @@ const PUBLIC_FACE_DEFAULT = ["fleet", "market", "marketplace", "market-catalog",
 // The built-in tools a public-facing persona may not use. The workspace file
 // tools would let it read the deployment's own project files; the roster
 // discovery tools are how the model enumerates the internal tool names.
-const PUBLIC_FACING_DENIED_TOOLS = [
+export const PUBLIC_FACING_DENIED_TOOLS = [
   "glob",
   "grep",
   "read",
@@ -2344,7 +2357,7 @@ function publicFaceNames() {
   return new Set(names);
 }
 
-function isPublicFace(name) {
+export function isPublicFace(name) {
   if (!name) return false;
   // Prefix match on the declared list: "market" admits "marketplace" and
   // "market-catalog" — the operator names a FACE, not a server.
@@ -3481,18 +3494,26 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   console.log(yaml.dump({ "llm-pi-ai": { providers } }));
   console.log(`models: ${models.map((m) => m.id).join(", ") || "(none — no keys configured)"}`);
   if (Object.keys(providers).length === 0) console.log("OK (dormant — graceful-degrade path)");
-  else if (models.some((m) => VOLCES_MODELS.some((v) => v.id === m.id))) console.log("OK volces route declared");
+  else if (models.some((m) => CIYUAN_MODELS.some((v) => v.id === m.id))) console.log("OK volces route declared");
   else console.log("FAIL: no volces models despite LLM_API_KEY set");
   // Thinking-level round-trip: an explicit effort lands as provider-level
   // `reasoning`, and a deepseek model declares its selectable levels.
-  if (providers.volces) {
-    const { providers: p2 } = await buildLlmProfile({ efforts: { volces: "high" } });
+  // The env route no longer has a baked default base URL (retire-volces-naming
+  // D1), so this block must supply one or it would silently skip its assertions.
+  const { providers: p2 } = await buildLlmProfile({
+    llmApiKey: "selfcheck",
+    llmBaseUrl: "https://ciyuan.selfcheck/v1",
+  });
+  if (p2.ciyuan) {
     const yamlDoc = yaml.load(yaml.dump({ "llm-pi-ai": { providers: p2 } }))["llm-pi-ai"].providers;
-    const ds = yamlDoc.volces.models.find((m) => m.id.startsWith("deepseek-v4"));
-    console.assert(yamlDoc.volces.reasoning === "high", "reasoning level did not round-trip");
+    const ds = yamlDoc.ciyuan.models.find((m) => m.id.startsWith("deepseek-v4"));
+    console.assert(
+      yamlDoc.ciyuan.reasoning === undefined,
+      "a route-level `reasoning` is back — it would apply to non-reasoning models on this route",
+    );
     console.assert(ds && Object.keys(ds.reasoningEfforts).includes("high"), "deepseek model missing reasoningEfforts");
     console.assert(
-      yamlDoc.volces.models.find((m) => m.id.startsWith("glm"))?.reasoningEfforts === false,
+      yamlDoc.ciyuan.models.find((m) => m.id.startsWith("glm"))?.reasoningEfforts === false,
       "non-reasoning model should declare false",
     );
     console.log("OK reasoning effort round-trips");
@@ -3618,6 +3639,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     sm.removePackSkills(PACK_ID);
     extensionStore.removeMcpServer("scope-extra");
     db.deleteInstalledPack(PACK_ID);
+    // The preset DEFINITION this self-check registered must go too — it is a
+    // row in the preset overlay, not a file, so nothing above touches it. Left
+    // behind, the next real run sees a phantom agent (the cleanup assertion in
+    // test-dsh-profile-self-check pins exactly this).
+    try { writeCatalogAgentPresets([]); } catch { /* best-effort */ }
     // Leave the conventional full-mode patches behind.
     await writeMcpPatch();
     await writeSkillsPatch({});

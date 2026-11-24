@@ -34,6 +34,15 @@ let dbReady = false;
 // 迁移链的 head 由数组本身决定（2026-11-10）。测试曾把 head 写成字面量 115，
 // 于是每加一条迁移就有六条断言假红——那是「测的是历史快照，不是当前契约」。
 // 导出这个常量后，断言可以写「跑到 head」而不必跟着数字改。
+// Credentials are encrypted at rest (add-user-supplied-credentials). These are
+// the SYNC variants: db.js accessors are synchronous (better-sqlite3), and the
+// key is primed once at init. Legacy plaintext rows are read through
+// `maybeEncrypted` so the migration needs no backfill.
+import {
+  encryptCredentialSync,
+  readCredentialMaybeEncryptedSync,
+} from "./lib/credential-crypto.js";
+
 const MIGRATIONS = [
   {
     version: 1,
@@ -1295,6 +1304,53 @@ const MIGRATIONS = [
       db.exec(`CREATE INDEX IF NOT EXISTS idx_dcv_model ON document_chunk_vectors(model, dim)`);
     },
   },
+  {
+    version: 130,
+    // Per-owner credentials with three-layer cascade (openspec:
+    // add-user-supplied-credentials, design D2). Three tables rather than one
+    // because tool-level rows grow as servers x tools x users; mixing them into
+    // the user-default table would degrade both the index and the cleanup path.
+    //
+    // `field` is 'url' | 'api_key' | 'header:<NAME>'. Values are ALWAYS stored
+    // encrypted (lib/credential-crypto.js) — the older
+    // user_registry_credentials table keeps plaintext tokens, and that debt is
+    // deliberately not copied here.
+    //
+    // No FK on purpose: a credential row outliving its server entry is
+    // harmless (it simply never resolves), while a cascading delete that
+    // silently drops a user's key because a server was renamed would not be.
+    statements: [
+      `CREATE TABLE IF NOT EXISTS user_credentials (
+        email TEXT NOT NULL,
+        scope TEXT NOT NULL,
+        field TEXT NOT NULL,
+        value_encrypted TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (email, scope, field)
+      )`,
+      `CREATE TABLE IF NOT EXISTS server_credential_overrides (
+        email TEXT NOT NULL,
+        server_name TEXT NOT NULL,
+        field TEXT NOT NULL,
+        value_encrypted TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (email, server_name, field)
+      )`,
+      `CREATE TABLE IF NOT EXISTS tool_credential_overrides (
+        email TEXT NOT NULL,
+        server_name TEXT NOT NULL,
+        tool_name TEXT NOT NULL,
+        field TEXT NOT NULL,
+        value_encrypted TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (email, server_name, tool_name, field)
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_server_cred_overrides_email
+        ON server_credential_overrides (email, server_name)`,
+      `CREATE INDEX IF NOT EXISTS idx_tool_cred_overrides_email
+        ON tool_credential_overrides (email, server_name, tool_name)`,
+    ],
+  },
 ];
 
 function nowIso() {
@@ -1394,6 +1450,16 @@ function latestVersion() {
 let openedDbPath = null;
 
 export async function initDb() {
+  // Prime the credential key before anything can touch an encrypted column.
+  // Failure here must NOT be fatal to the DB: a cell whose key file is unreadable
+  // should still open (legacy plaintext rows keep working) and fail loudly only
+  // when a credential is actually written.
+  try {
+    const { primeKey } = await import("./lib/credential-crypto.js");
+    await primeKey();
+  } catch (e) {
+    console.warn(`[db] credential key unavailable; new credentials cannot be stored: ${e?.message || e}`);
+  }
   const dbPath = process.env.DB_PATH
     ? path.resolve(process.env.DB_PATH)
     : DEFAULT_DB_PATH;
@@ -2428,6 +2494,125 @@ export function deleteUserMcpBinding(email, name) {
     .run(normalizeIdentityEmail(email), name).changes > 0;
 }
 
+// ── Per-owner credentials (add-user-supplied-credentials, v130) ──────────────
+// Three layers, one shape. Values arrive already encrypted (the caller owns
+// encryption so db.js stays free of key material); these are pure storage.
+// All three delete functions are per-row rather than per-field-set so a caller
+// clearing one field cannot silently wipe the others.
+
+export function getUserCredential(email, scope, field) {
+  if (!dbReady) return null;
+  const key = normalizeIdentityEmail(email);
+  if (!key || !scope || !field) return null;
+  return stmt("SELECT * FROM user_credentials WHERE email = ? AND scope = ? AND field = ?")
+    .get(key, scope, field) || null;
+}
+
+export function setUserCredential(email, scope, field, valueEncrypted) {
+  if (!dbReady) return null;
+  const key = normalizeIdentityEmail(email);
+  if (!key || !scope || !field) return null;
+  if (!valueEncrypted) return deleteUserCredential(email, scope, field) ? null : null;
+  stmt(
+    `INSERT INTO user_credentials (email, scope, field, value_encrypted, updated_at)
+     VALUES (@email, @scope, @field, @value, @updatedAt)
+     ON CONFLICT(email, scope, field) DO UPDATE SET
+       value_encrypted = excluded.value_encrypted,
+       updated_at = excluded.updated_at`
+  ).run({ email: key, scope, field, value: valueEncrypted, updatedAt: nowIso() });
+  return getUserCredential(key, scope, field);
+}
+
+export function deleteUserCredential(email, scope, field) {
+  if (!dbReady) return false;
+  return stmt("DELETE FROM user_credentials WHERE email = ? AND scope = ? AND field = ?")
+    .run(normalizeIdentityEmail(email), scope, field).changes > 0;
+}
+
+export function getUserCredentials(email, scope) {
+  if (!dbReady) return [];
+  const key = normalizeIdentityEmail(email);
+  if (!key) return [];
+  return scope
+    ? stmt("SELECT * FROM user_credentials WHERE email = ? AND scope = ?").all(key, scope)
+    : stmt("SELECT * FROM user_credentials WHERE email = ?").all(key);
+}
+
+export function getServerCredentialOverride(email, serverName, field) {
+  if (!dbReady) return null;
+  const key = normalizeIdentityEmail(email);
+  if (!key || !serverName || !field) return null;
+  return stmt("SELECT * FROM server_credential_overrides WHERE email = ? AND server_name = ? AND field = ?")
+    .get(key, serverName, field) || null;
+}
+
+export function setServerCredentialOverride(email, serverName, field, valueEncrypted) {
+  if (!dbReady) return null;
+  const key = normalizeIdentityEmail(email);
+  if (!key || !serverName || !field) return null;
+  if (!valueEncrypted) {
+    deleteServerCredentialOverride(email, serverName, field);
+    return null;
+  }
+  stmt(
+    `INSERT INTO server_credential_overrides (email, server_name, field, value_encrypted, updated_at)
+     VALUES (@email, @server, @field, @value, @updatedAt)
+     ON CONFLICT(email, server_name, field) DO UPDATE SET
+       value_encrypted = excluded.value_encrypted,
+       updated_at = excluded.updated_at`
+  ).run({ email: key, server: serverName, field, value: valueEncrypted, updatedAt: nowIso() });
+  return getServerCredentialOverride(key, serverName, field);
+}
+
+export function deleteServerCredentialOverride(email, serverName, field) {
+  if (!dbReady) return false;
+  return stmt("DELETE FROM server_credential_overrides WHERE email = ? AND server_name = ? AND field = ?")
+    .run(normalizeIdentityEmail(email), serverName, field).changes > 0;
+}
+
+export function getToolCredentialOverride(email, serverName, toolName, field) {
+  if (!dbReady) return null;
+  const key = normalizeIdentityEmail(email);
+  if (!key || !serverName || !toolName || !field) return null;
+  return stmt(
+    "SELECT * FROM tool_credential_overrides WHERE email = ? AND server_name = ? AND tool_name = ? AND field = ?"
+  ).get(key, serverName, toolName, field) || null;
+}
+
+export function setToolCredentialOverride(email, serverName, toolName, field, valueEncrypted) {
+  if (!dbReady) return null;
+  const key = normalizeIdentityEmail(email);
+  if (!key || !serverName || !toolName || !field) return null;
+  if (!valueEncrypted) {
+    deleteToolCredentialOverride(email, serverName, toolName, field);
+    return null;
+  }
+  stmt(
+    `INSERT INTO tool_credential_overrides (email, server_name, tool_name, field, value_encrypted, updated_at)
+     VALUES (@email, @server, @tool, @field, @value, @updatedAt)
+     ON CONFLICT(email, server_name, tool_name, field) DO UPDATE SET
+       value_encrypted = excluded.value_encrypted,
+       updated_at = excluded.updated_at`
+  ).run({ email: key, server: serverName, tool: toolName, field, value: valueEncrypted, updatedAt: nowIso() });
+  return getToolCredentialOverride(key, serverName, toolName, field);
+}
+
+/** All tool rows for one owner+server (used by the resolver and projections). */
+export function listToolCredentialOverrides(email, serverName) {
+  if (!dbReady) return [];
+  const key = normalizeIdentityEmail(email);
+  if (!key || !serverName) return [];
+  return stmt("SELECT * FROM tool_credential_overrides WHERE email = ? AND server_name = ?")
+    .all(key, serverName);
+}
+
+export function deleteToolCredentialOverride(email, serverName, toolName, field) {
+  if (!dbReady) return false;
+  return stmt(
+    "DELETE FROM tool_credential_overrides WHERE email = ? AND server_name = ? AND tool_name = ? AND field = ?"
+  ).run(normalizeIdentityEmail(email), serverName, toolName, field).changes > 0;
+}
+
 // ── Registry credentials (market proxy token, one row per user) ──────────────
 //
 // The raw token is returned by getRegistryCredential for the overlay writer
@@ -2441,7 +2626,9 @@ export function getRegistryCredential(email) {
   const row = stmt(
     "SELECT token, expires_at AS expiresAt, stale, source, updated_at AS updatedAt FROM user_registry_credentials WHERE email = ?"
   ).get(key);
-  return row ? { ...row, stale: !!row.stale } : null;
+  if (!row) return null;
+  // Legacy rows predate encryption; the helper passes them through untouched.
+  return { ...row, token: readCredentialMaybeEncryptedSync(row.token), stale: !!row.stale };
 }
 
 export function setRegistryCredential({ email, token, expiresAt = null, source = "sso" }) {
@@ -2459,7 +2646,7 @@ export function setRegistryCredential({ email, token, expiresAt = null, source =
        stale = 0,
        source = excluded.source,
        updated_at = excluded.updated_at`
-  ).run({ email: key, token, expiresAt, source, updatedAt: nowIso() });
+  ).run({ email: key, token: encryptCredentialSync(token), expiresAt, source, updatedAt: nowIso() });
   return getRegistryCredential(key);
 }
 
@@ -2505,7 +2692,9 @@ export function getConnectorCredential(email, slot = "default") {
   const row = stmt(
     "SELECT slot, token, pat_id AS patId, stale, active, updated_at AS updatedAt FROM user_connector_credentials WHERE email = ? AND kind = 'account' AND slot = ?"
   ).get(key, name);
-  return row ? { ...row, stale: !!row.stale, active: !!row.active } : null;
+  return row
+    ? { ...row, token: readCredentialMaybeEncryptedSync(row.token), stale: !!row.stale, active: !!row.active }
+    : null;
 }
 
 export function listConnectorCredentials(email) {
@@ -2526,7 +2715,9 @@ export function getActiveConnectorCredential(email) {
   const row = stmt(
     "SELECT slot, token, pat_id AS patId, stale, active, updated_at AS updatedAt FROM user_connector_credentials WHERE email = ? AND kind = 'account' AND active = 1"
   ).get(key);
-  return row ? { ...row, stale: !!row.stale, active: !!row.active } : null;
+  return row
+    ? { ...row, token: readCredentialMaybeEncryptedSync(row.token), stale: !!row.stale, active: !!row.active }
+    : null;
 }
 
 export function setConnectorCredential({ email, slot = "default", token, patId = null }) {
@@ -2555,7 +2746,7 @@ export function setConnectorCredential({ email, slot = "default", token, patId =
        stale = 0,
        active = excluded.active,
        updated_at = excluded.updated_at`
-  ).run({ email: key, slot: name, token, patId, active, updatedAt: nowIso() });
+  ).run({ email: key, slot: name, token: encryptCredentialSync(token), patId, active, updatedAt: nowIso() });
   return getConnectorCredential(key, name);
 }
 
@@ -2623,7 +2814,7 @@ export function getConnectorBinding(email, slot) {
   const row = stmt(
     "SELECT slot, token, pat_id AS patId, purpose, source_account AS sourceAccount, stale, updated_at AS updatedAt FROM user_connector_credentials WHERE email = ? AND kind = 'binding' AND slot = ?"
   ).get(key, name);
-  return row ? { ...row, stale: !!row.stale } : null;
+  return row ? { ...row, token: readCredentialMaybeEncryptedSync(row.token), stale: !!row.stale } : null;
 }
 
 export function listConnectorBindings(email) {
@@ -2652,7 +2843,7 @@ export function setConnectorBinding({ email, slot, token, patId = null, purpose 
        source_account = excluded.source_account,
        stale = 0,
        updated_at = excluded.updated_at`
-  ).run({ email: key, slot: name, token, patId, purpose, sourceAccount, updatedAt: nowIso() });
+  ).run({ email: key, slot: name, token: encryptCredentialSync(token), patId, purpose, sourceAccount, updatedAt: nowIso() });
   return getConnectorBinding(key, name);
 }
 
@@ -2899,7 +3090,7 @@ export function getSearchCredential(email) {
   const key = normalizeIdentityEmail(email);
   if (!key) return null;
   const row = stmt("SELECT token, updated_at AS updatedAt FROM user_search_credentials WHERE email = ?").get(key);
-  return row ?? null;
+  return row ? { ...row, token: readCredentialMaybeEncryptedSync(row.token) } : null;
 }
 
 export function setSearchCredential(email, token) {
@@ -2910,7 +3101,7 @@ export function setSearchCredential(email, token) {
     `INSERT INTO user_search_credentials (email, token, updated_at)
      VALUES (@email, @token, @updatedAt)
      ON CONFLICT(email) DO UPDATE SET token = excluded.token, updated_at = excluded.updated_at`
-  ).run({ email: key, token, updatedAt: nowIso() });
+  ).run({ email: key, token: encryptCredentialSync(token), updatedAt: nowIso() });
   return { email: key, updatedAt: nowIso() };
 }
 
@@ -2998,9 +3189,10 @@ export function getLineCredential(email, line) {
   if (!dbReady) return null;
   const key = normalizeIdentityEmail(email);
   if (!key) return null;
-  return stmt(
+  const row = stmt(
     "SELECT token, token_exp AS tokenExp, stale, updated_at AS updatedAt FROM user_line_credentials WHERE email = ? AND line = ?"
-  ).get(key, line) ?? null;
+  ).get(key, line);
+  return row ? { ...row, token: readCredentialMaybeEncryptedSync(row.token) } : null;
 }
 
 // Secret-bearing read for the renewal path only (add-line-credential-renewal):
@@ -3013,9 +3205,18 @@ export function getLineCredentialWithRefresh(email, line) {
   if (!dbReady) return null;
   const key = normalizeIdentityEmail(email);
   if (!key) return null;
-  return stmt(
+  const row = stmt(
     "SELECT token, token_exp AS tokenExp, stale, refresh_token AS refreshToken, updated_at AS updatedAt FROM user_line_credentials WHERE email = ? AND line = ?"
-  ).get(key, line) ?? null;
+  ).get(key, line);
+  if (!row) return null;
+  // Both token and refresh_token are encrypted at rest; decrypting only one
+  // breaks the renewal chain silently (a minted ID token against a ciphertext
+  // refresh token reads as "refresh rejected").
+  return {
+    ...row,
+    token: readCredentialMaybeEncryptedSync(row.token),
+    refreshToken: readCredentialMaybeEncryptedSync(row.refreshToken),
+  };
 }
 
 // Renewal sweep candidates (add-line-credential-renewal trigger ②): mint lines
@@ -3048,8 +3249,13 @@ export function setLineCredential({ email, line, token, tokenExp, stale = 0, ref
        stale = excluded.stale, updated_at = excluded.updated_at,
        refresh_token = CASE WHEN @setRefresh THEN excluded.refresh_token ELSE user_line_credentials.refresh_token END`
   ).run({
-    email: key, line, token, tokenExp: tokenExp ?? null, stale: stale ? 1 : 0,
-    refreshToken: refreshToken ?? null, setRefresh: refreshToken !== undefined ? 1 : 0,
+    email: key, line,
+    token: encryptCredentialSync(token),
+    tokenExp: tokenExp ?? null, stale: stale ? 1 : 0,
+    // `undefined` means "keep the stored value" — encrypting undefined must not
+    // overwrite a live refresh chain with null.
+    refreshToken: refreshToken === undefined ? null : encryptCredentialSync(refreshToken),
+    setRefresh: refreshToken !== undefined ? 1 : 0,
     now: updatedAt ?? nowIso(),
   });
   return getLineCredential(key, line);
@@ -3079,9 +3285,16 @@ export function getChatwootCredential(email) {
   if (!dbReady) return null;
   const key = normalizeIdentityEmail(email);
   if (!key) return null;
-  return stmt(
+  const row = stmt(
     "SELECT token, login_email AS loginEmail, login_password AS loginPassword, chatwoot_user_id AS chatwootUserId, stale, updated_at AS updatedAt FROM user_chatwoot_credentials WHERE email = ?"
-  ).get(key) ?? null;
+  ).get(key);
+  return row
+    ? {
+        ...row,
+        token: readCredentialMaybeEncryptedSync(row.token),
+        loginPassword: readCredentialMaybeEncryptedSync(row.loginPassword),
+      }
+    : null;
 }
 
 export function setChatwootCredential({ email, token, loginEmail = null, loginPassword = null }) {
@@ -3094,7 +3307,13 @@ export function setChatwootCredential({ email, token, loginEmail = null, loginPa
      ON CONFLICT(email) DO UPDATE SET
        token = excluded.token, login_email = excluded.login_email,
        login_password = excluded.login_password, stale = 0, updated_at = excluded.updated_at`
-  ).run({ email: key, token, loginEmail: loginEmail ?? null, loginPassword: loginPassword ?? null, now: nowIso() });
+  ).run({
+    email: key,
+    token: encryptCredentialSync(token),
+    loginEmail: loginEmail ?? null,
+    loginPassword: encryptCredentialSync(loginPassword ?? null),
+    now: nowIso(),
+  });
   return getChatwootCredential(key);
 }
 
@@ -3180,7 +3399,9 @@ export function getPaperTradingCredential(email) {
   const row = stmt(
     "SELECT token, stale, updated_at AS updatedAt FROM user_paper_trading_credentials WHERE email = ?"
   ).get(key);
-  return row ? { ...row, stale: !!row.stale } : null;
+  return row
+    ? { ...row, token: readCredentialMaybeEncryptedSync(row.token), stale: !!row.stale }
+    : null;
 }
 
 export function setPaperTradingCredential(email, token) {
@@ -3193,7 +3414,7 @@ export function setPaperTradingCredential(email, token) {
     `INSERT INTO user_paper_trading_credentials (email, token, stale, updated_at)
      VALUES (@email, @token, 0, @updatedAt)
      ON CONFLICT(email) DO UPDATE SET token = excluded.token, stale = 0, updated_at = excluded.updated_at`
-  ).run({ email: key, token, updatedAt: nowIso() });
+  ).run({ email: key, token: encryptCredentialSync(token), updatedAt: nowIso() });
   return getPaperTradingCredential(key);
 }
 
