@@ -1,12 +1,12 @@
 {
   "total": 142,
-  "fullyDeclared": 0,
+  "fullyDeclared": 142,
   "perField": {
-    "identity": 142,
+    "identity": 0,
     "promise": 0,
-    "audience": 142,
-    "outcomes": 142,
-    "examples": 142,
-    "domain": 142
+    "audience": 0,
+    "outcomes": 0,
+    "examples": 0,
+    "domain": 0
   }
 }
