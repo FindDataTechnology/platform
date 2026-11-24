@@ -289,6 +289,10 @@ jobs:
       # running it inside a built snapshot), so it gates the mirror repo too.
       - name: Spec ↔ code constants
         run: node scripts/check-spec-constants.mjs
+        # Catches "caller kept the import, export went away" — the 2026-11-24
+        # failure where every image failed to boot while the files looked fine.
+        # Runs here (first, fast) instead of waiting for the shard that loads it.
+        run: node scripts/check-named-imports.mjs
 
       # Three envelopes, one source (add-pack-bundle-projection 3.3): the bakery
       # list, the .yizpack files, and the dsh bundle trees are all regenerated
