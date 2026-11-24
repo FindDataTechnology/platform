@@ -247,7 +247,10 @@ export function PackDetailPage({
       </nav>
 
       {/* 中：内容 */}
-      <div className="min-w-0 flex-1" ref={contentRef} data-testid="pack-page-content">
+      {/* 正文列限宽（polish-facet-read-surfaces 6.1）：实测 1440 下正文 768px、
+          约 110 字符每行 —— 眼睛换行时会串行。按字符数限宽而不是按容器百分比，
+          因为「舒适行宽」是阅读属性、与屏幕宽度无关。代码块自己横向滚动。 */}
+      <div className="min-w-0 flex-1 max-w-[64ch]" ref={contentRef} data-testid="pack-page-content">
         <button type="button" onClick={onBack} className="mb-4 text-sm text-primary hover:underline" data-testid="pack-page-back">
           ← {t("packPage.back")}
         </button>
@@ -393,7 +396,7 @@ export function PackDetailPage({
 
         {((m.notes ?? "").trim() !== "" || pack.coverage) && (
           <section data-section="boundary" className="mt-8 rounded-md border border-border bg-muted/30 p-3" data-testid="pack-detail-boundary">
-            <h4 className="mb-1 font-medium">{t("packs.detail.boundary")}</h4>
+            <h2 className="mb-1 font-medium">{t("packs.detail.boundary")}</h2>
             {(m.notes ?? "").trim() !== "" && (
               <p className="text-xs leading-5 text-muted-foreground" data-testid="pack-detail-boundary-notes">{m.notes}</p>
             )}

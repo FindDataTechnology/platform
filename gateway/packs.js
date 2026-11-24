@@ -37,7 +37,7 @@ import { derivePillars } from "../lib/pack-pillars.js";
 import { deriveBadge, badgeFromFlags } from "../lib/pack-badge.js";
 import { describeProvenance, PROVENANCE_SOURCE } from "../lib/pack-provenance.js";
 import { localeCoverage } from "../lib/pack-locale-coverage.js";
-import { lineOf, slugsForLine, isLineWord } from "../lib/pack-category-lines.js";
+import { categoryLines, lineOf, slugsForLine, isLineWord } from "../lib/pack-category-lines.js";
 import { lineLabelOf, lineSlugs, lineWordOf, isDomainSlug, domainLabelOf, domainVocabulary } from "../lib/pack-taxonomy.js";
 import { deployToRegistry, setAgentPaused, modelChoiceError, resolveServiceConfig, resolveAgentPort, NOTIFY_CHANNEL_RE, SECRET_NAME_RE, SECRET_LIMITS, maskSecretRef } from "../lib/agent-serving.js";
 import { createFleetScheduler } from "./fleet-scheduler.js";
@@ -819,7 +819,7 @@ export function createPackRegistry({ file }) {
     // `category` filters the curation column; `author` (the viewer's own
     // email, enforced by the route) widens the unlisted clause so the creator
     // console sees their unpublished packs too.
-    list({ search = "", tag = "", category = "", domain = "", author = "", page = 1, pageSize = 50, viewer = null, locale = "zh", includeUnlisted = false } = {}) {
+    list({ search = "", tag = "", category = "", domain = "", author = "", unlined = false, page = 1, pageSize = 50, viewer = null, locale = "zh", includeUnlisted = false } = {}) {
       const size = Math.min(Math.max(1, Number(pageSize) || 50), 100);
       const pageNum = Math.max(1, Number(page) || 1);
       // Locale track (add-pack-locale-tracks D2/D3): a non-zh request overlays
@@ -898,6 +898,21 @@ export function createPackRegistry({ file }) {
       if (author) {
         where.push("p.author_email = ?");
         params.push(String(author));
+      }
+      if (unlined) {
+        // Unlined filter (polish-facet-read-surfaces D4): packs whose stored
+        // category maps to NO declared line. The chip's count is
+        // total - Σ(lines[].count), and this clause is exactly that set — both
+        // read the same table (categoryLines), so they cannot drift. A pack
+        // with an empty/absent category is unlined by definition.
+        const lineSlugs = Object.values(categoryLines()).filter((v) => typeof v === "string" && v);
+        const slugs = new Set();
+        for (const word of lineSlugs) for (const slug of slugsForLine(word)) slugs.add(slug);
+        const list = [...slugs];
+        const clause = ["(p.category IS NULL OR p.category = '')"];
+        if (list.length > 0) clause.push(`p.category NOT IN (${list.map(() => "?").join(", ")})`);
+        where.push(`(${clause.join(" OR ")})`);
+        params.push(...list);
       }
       if (domain) {
         // Domain filter (overhaul-market-catalog-presentation P1 2.4): the
@@ -1658,7 +1673,7 @@ export function registerPackRoutes(app, {
   app.get("/api/packs", (req, res) => {
     const user = authRead(req);
     if (!user) return rejectUnauthenticated(req, res);
-    const { search = "", tag = "", category = "", domain = "", author = "", page, pageSize, includeUnlisted } = req.query;
+    const { search = "", tag = "", category = "", domain = "", author = "", unlined, page, pageSize, includeUnlisted } = req.query;
     const payload = registry.list({
       search: String(search),
       tag: String(tag),
@@ -1666,6 +1681,9 @@ export function registerPackRoutes(app, {
       // Domain axis (P1): a vocabulary slug; an unknown value simply matches
       // nothing (same honest-empty posture as any other filter).
       domain: String(domain),
+      // Unlined filter (polish-facet-read-surfaces D4): the packs that belong to
+      // no declared line. A truthy flag only — there is no value to pass.
+      unlined: unlined === "1" || unlined === "true",
       // `author=me` is the creator console's own-packs listing; any other
       // value is coerced to the viewer's email — you can only ever list
       // your own authorship, and the route's identity is the only source.

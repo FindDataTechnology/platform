@@ -611,6 +611,9 @@ export function listPacks(
     category?: string;
     /** Domain-axis slug (overhaul-market-catalog-presentation P1). */
     domain?: string;
+    /** 未归类筛选（polish-facet-read-surfaces D4）：不属于任何已声明线的包。
+     *  数量很少但今天没有任何入口能筛到它们。 */
+    unlined?: boolean;
     author?: "me";
     page?: number;
     pageSize?: number;
@@ -626,6 +629,7 @@ export function listPacks(
   if (params.includeUnlisted) q.set("includeUnlisted", "1");
   if (params.category) q.set("category", params.category);
   if (params.domain) q.set("domain", params.domain);
+  if (params.unlined) q.set("unlined", "1");
   if (params.author) q.set("author", params.author);
   if (params.page) q.set("page", String(params.page));
   if (params.pageSize) q.set("pageSize", String(params.pageSize));

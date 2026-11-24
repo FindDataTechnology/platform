@@ -78,11 +78,23 @@ function installGatewayMock(page, state) {
 
     if (method === "GET" && path === "/api/packs") {
       const search = url.searchParams.get("search") || "";
-      const packs = state.packs
-        .filter((p) => !p.unlisted)
-        .filter((p) => !search || p.manifest.name.includes(search))
-        .map(summary);
-      return route.fulfill(json({ total: packs.length, page: 1, pageSize: 50, packs }));
+      const category = url.searchParams.get("category") || "";
+      const unlined = url.searchParams.get("unlined") === "1";
+      const page = Number(url.searchParams.get("page") || 1);
+      const pageSize = Math.min(Number(url.searchParams.get("pageSize") || 50) || 50, 100);
+      let packs = state.packs.filter((p) => !p.unlisted);
+      if (search) packs = packs.filter((p) => p.manifest.name.includes(search));
+      if (category) packs = packs.filter((p) => (p.manifest.category ?? "") === category);
+      // 未归类（polish-facet-read-surfaces D4）：mock 只要认 flag；判定用
+      // 「category 为空」——真实服务端按声明线表判，这里不复制那张表。
+      if (unlined) packs = packs.filter((p) => !p.manifest.category);
+      const all = packs.map(summary);
+      // 分页真的分页：总数如实报 total，切片按 page/pageSize。列表要验「继续
+      // 加载能列满」，mock 若总是一次给全，那条断言就永远是绿的假象。
+      const start = (page - 1) * pageSize;
+      return route.fulfill(
+        json({ total: all.length, page, pageSize, packs: all.slice(start, start + pageSize) }),
+      );
     }
     // Facets for the author editor's vocabulary pickers (P3 4.8) — a fixed
     // controlled set the test can assert chips against; browse strips are
@@ -490,6 +502,70 @@ test("agent-size filter buckets rows and survives a refresh", async ({ page }) =
 });
 
 // ── Detail: tool-face disclosure (pack-tool-declaration-gate 3.1–3.3) ───────
+// ── Market completeness: totals, paging, unlined (polish-facet-read-surfaces) ──
+//
+// 实测基线（线上 2026-11-24）：服务端 total=142，页面渲染 50 条，全文没有 "142"
+// 字样，滚到底不发 page 请求。这三条一起把「列表说了实话」钉住。
+test("market states its total and pages to it", async ({ page }) => {
+  const gw = seedableGateway(page);
+  // 120 条同线包：超过服务端每页上限 100，因此至少要两页才能列满。
+  for (let i = 0; i < 120; i += 1) {
+    seedPack(
+      gw.state,
+      { name: `分页包${String(i).padStart(3, "0")}`, description: "分页断言", tags: [], category: "wire", skills: [] },
+      `pack-page-${i}`,
+    );
+  }
+  gw.install();
+  await gotoPacksTab(page, "market");
+
+  const cards = page.locator('[data-testid^="pack-card-"]');
+  await expect(cards).toHaveCount(100); // 每页上限
+  await expect(page.getByTestId("pack-market-count")).toContainText("120");
+  await expect(page.getByTestId("pack-market-count")).toContainText("100");
+
+  await page.getByTestId("pack-market-more").click();
+  await expect(cards).toHaveCount(120, { timeout: 10000 });
+  await expect(page.getByTestId("pack-market-more")).toHaveCount(0);
+});
+
+test("a line chip's count can actually be listed to the end", async ({ page }) => {
+  const gw = seedableGateway(page);
+  for (let i = 0; i < 120; i += 1) {
+    seedPack(
+      gw.state,
+      { name: `线内包${String(i).padStart(3, "0")}`, description: "线内断言", tags: [], category: "wire", skills: [] },
+      `pack-line-${i}`,
+    );
+  }
+  gw.install();
+  await gotoPacksTab(page, "market");
+
+  await page.getByRole("button", { name: /柏讯 · 数据与情报/ }).first().click();
+  const cards = page.locator('[data-testid^="pack-card-"]');
+  await expect(cards).toHaveCount(100);
+  await page.getByTestId("pack-market-more").click();
+  // 线 chip 自己报的数必须够得着 —— 改动前停在单页上限。
+  await expect(cards).toHaveCount(120, { timeout: 10000 });
+});
+
+test("unlined chip reaches the packs no line chip can", async ({ page }) => {
+  const gw = seedableGateway(page);
+  seedPack(gw.state, { name: "有线包", description: "d", tags: [], category: "wire", skills: [] }, "pack-lined");
+  seedPack(gw.state, { name: "无线包一", description: "d", tags: [], category: "company", skills: [] }, "pack-un1");
+  seedPack(gw.state, { name: "无线包二", description: "d", tags: [], skills: [] }, "pack-un2");
+  gw.install();
+  await gotoPacksTab(page, "market");
+
+  const chip = page.getByTestId("pack-unlined-chip");
+  await expect(chip).toBeVisible();
+  await expect(chip).toContainText("2");
+  await chip.click();
+  const cards = page.locator('[data-testid^="pack-card-"]');
+  await expect(cards).toHaveCount(2);
+  await expect(cards.filter({ hasText: "无线包" })).toHaveCount(2);
+});
+
 test("detail discloses declared, full-surface, and legacy tool faces", async ({ page }) => {
   const gw = seedableGateway(page);
   const faceManifest = (name, skill, ref) => ({

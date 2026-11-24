@@ -300,6 +300,49 @@ test("the author console tiles its list instead of one full-width column", async
   }
 });
 
+// polish-facet-read-surfaces 3.1 / 3.2: 窄视口的横向滚动与预览块的嵌套。
+//
+// 三条路由都测：实测基线（2026-11-24 线上）是 #/packs 529、#/catalog 1196、
+// #/ 600 —— 视口 390。共因是网格只写了 sm:/md:/lg: 列数、没写基础单列，
+// 隐式列按 min-content 撑开。这条断言在修之前必红。
+test("no view scrolls horizontally at 390px, in every locale", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("platform.locale", "zh-CN"));
+  await page.setViewportSize({ width: 390, height: 900 });
+  const views = ["#/", "#/packs", "#/catalog", "#/catalog?species=pack", "#/catalog?species=facade"];
+  for (const locale of ["zh-CN", "en", "es", "fr", "ja"]) {
+    for (const view of views) {
+      await page.goto(`${base}/${view}`);
+      await page.evaluate((l) => localStorage.setItem("platform.locale", l), locale);
+      await page.reload();
+      // 列表类视图要等取数落地再量：骨架态的高度与真实列表不同。
+      await page.waitForTimeout(600);
+      const r = await page.evaluate(() => ({
+        scroll: document.documentElement.scrollWidth,
+        client: document.documentElement.clientWidth,
+      }));
+      expect(
+        { view, locale, scroll: r.scroll },
+        `${locale} ${view}: horizontal scroll (${r.scroll} > ${r.client})`,
+      ).toEqual({ view, locale, scroll: r.client });
+    }
+  }
+});
+
+// 预览列表以前嵌在 <button> 里（非法内容模型 + 272 字符的可访问名）。
+// 这条只在「全部」页签有数据时成立，因此要等 preview 块真的出现。
+test("catalog preview rows are not nested inside a button", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("platform.locale", "zh-CN"));
+  await page.goto(`${base}/#/catalog`);
+  const previews = page.locator('ul[data-testid^="catalog-all-preview-"]');
+  await expect(previews.first()).toBeVisible({ timeout: 20000 });
+  const nested = await page.evaluate(
+    () =>
+      [...document.querySelectorAll('ul[data-testid^="catalog-all-preview-"]')].filter((u) => u.closest("button"))
+        .length,
+  );
+  expect(nested, "preview lists must not live inside a <button>").toBe(0);
+});
+
 test("unauthorized deep links fall back to the intro landing", async ({ page }) => {
   await page.route("**/api/whoami", (route) => route.fulfill({ json: { email: null, groups: [] } }));
   await page.goto(`${base}/#/curate`);

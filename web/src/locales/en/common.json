@@ -2271,7 +2271,10 @@
       "installedBadge": "Installed v{{version}}",
       "updateBadge": "Update to v{{version}}",
       "emptyHint": "Nothing is listed here yet — try another line or clear the filters.",
-      "clearFilters": "Clear filters"
+      "clearFilters": "Clear filters",
+      "showingOf": "Showing {{shown}} of {{total}}",
+      "loadMore": "Load more (showing {{shown}} of {{total}})",
+      "unlined": "Unclassified"
     },
     "detail": {
       "fork": "Fork to my studio",

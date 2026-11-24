@@ -67,7 +67,7 @@ export function ProductIntroSection({ signedIn = false }: { signedIn?: boolean }
           measure on the left, the three-node graph fills the right. Capping the
           whole page at 768px (the pre-overhaul shape) left half a 1920 screen
           empty on both sides while the figure wrapped in the narrow column. */}
-      <section className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,30rem)] lg:items-start">
+      <section className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,30rem)] lg:items-start">
         <div>
           {/* 降为 h2：入口页的 h1 是 hero（entryPlaza.hero.title）。一个页面只能有一个 h1 ——
               2026-11-21 浏览器实测 h1count=2。 */}
@@ -127,7 +127,7 @@ export function ProductIntroSection({ signedIn = false }: { signedIn?: boolean }
         </div>
       </section>
 
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {CARDS.map((card) => (
           <div key={card} className="rounded-lg border border-border p-4">
             <h2 className="text-sm font-semibold">{t(`facetIntro.card.${card}.title`)}</h2>

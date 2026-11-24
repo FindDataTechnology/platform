@@ -2,12 +2,17 @@
 //
 // 目录页要在一个视图里呈现六个物种，而它们的端点各有一套形状：
 //
-//   pack          /api/marketplace/marketplace.json → { plugins: [{name, description, category, ...}] }
+//   pack          /api/packs                       → { packs: [{id, name, display, lineLabel, ...}] }
 //   mcp           /api/mcp-catalog                  → { servers: [{name, displayName, endpoint, ...}] }
 //   skill         /api/skills-catalog               → { skills:  [{name, displayName, repositoryUrl, ...}] }
 //   facade        /api/facades-catalog              → { facades: [{id, name, runnable, deployment, ...}] }
 //   data-anchor   /api/data-anchors-catalog         → { anchors: [{id, name, kind, summary, annotation}] }
 //   plugin        （暂未接入目录页；枚举里保留）
+//
+// pack 读市场投影（/api/packs）而不是 marketplace.json：后者是给 Claude/Codex
+// 客户端加载器用的对外契约，它的 `name` 是包 id —— 目录卡要的是「给读者看的
+// 名字与那句话」，与市场同一份投影（polish-facet-read-surfaces D1）。同一个包在
+// 两个面上必须读到同一个名字，这一点由 test-catalog-model 钉住。
 //
 // 这个文件只做一件事：把每种形状映射到同一个 `CatalogItem`。**它不发明字段**——
 // 源里没有的就是 null，由 UI 决定怎么如实呈现。这一点是刻意的：目录页最容易犯的错
@@ -26,10 +31,15 @@ export type SpeciesSpec = {
   listKey: string;
   /** 该物种有没有深度视图（只有 mcp 与 skill 有）。 */
   hasDepth: boolean;
+  /** 端点是否分页（响应带 total/page/pageSize）。分页物种取满 total 为止，
+   *  不写死页数 —— 服务端每页上限 100，而 pack 今天有 142 条。 */
+  paged?: boolean;
+  /** 列表是否带 locale 参数：分页物种与按 locale 投影的物种都要带。 */
+  localized?: boolean;
 };
 
 export const SPECIES_SPECS: SpeciesSpec[] = [
-  { species: "pack", endpoint: "/api/marketplace/marketplace.json", listKey: "plugins", hasDepth: false },
+  { species: "pack", endpoint: "/api/packs", listKey: "packs", hasDepth: false, paged: true, localized: true },
   { species: "skill", endpoint: "/api/skills-catalog", listKey: "skills", hasDepth: true },
   { species: "mcp", endpoint: "/api/mcp-catalog", listKey: "servers", hasDepth: true },
   { species: "facade", endpoint: "/api/facades-catalog", listKey: "facades", hasDepth: false },
@@ -72,6 +82,9 @@ export type CatalogItem = {
   /** 技能的出处字段（polish-facet-mcp-surface 4.1）：详情面板就地展开用，
    *  全部来自同一次列表响应。缺席即 undefined，渲染层写「未标注」。 */
   provenance?: { repositoryUrl: string | null; author: string | null; version: string | null; license: string | null };
+  /** 作者声明的印章字块（pack 的 `display.identity.mark`）。有则用它，
+   *  没有则由 UI 按名称推导 —— 与市场卡同一条规则。 */
+  mark?: string;
 };
 
 const str = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
@@ -83,31 +96,90 @@ const firstStr = (...vs: unknown[]): string => {
   return "";
 };
 
-/** 把一条源记录映射成目录卡片。species 决定读哪几个字段。 */
-export function toCatalogItem(species: Species, raw: Record<string, unknown>): CatalogItem | null {
+/** Locale 归一化，与服务端 lib/pack-locale.js 同一策略：小写、`zh*` 落 `zh`、
+ *  `en-US` 先找 `en` 块。这里只做「从哪个槽读数」的判定，不做翻译。 */
+export function normalizeLocaleForRead(locale: string | undefined | null): string {
+  const raw = typeof locale === "string" ? locale.trim().toLowerCase() : "";
+  if (!raw) return "zh";
+  return raw.startsWith("zh") ? "zh" : raw;
+}
+
+/** 从五语 annotation 里按 locale 取一个槽：先精确、再主子标签、最后 zh。
+ *  返回 undefined 表示源没给 —— 调用方继续走它自己的降级链。 */
+function humanSlot(
+  human: unknown,
+  locale: string,
+): { name?: string; summary?: string } | undefined {
+  if (!human || typeof human !== "object") return undefined;
+  const map = human as Record<string, unknown>;
+  const want = normalizeLocaleForRead(locale);
+  const pick = (key: string) => {
+    const v = map[key];
+    return v && typeof v === "object" ? (v as { name?: string; summary?: string }) : undefined;
+  };
+  return pick(want) ?? pick(want.split("-")[0]) ?? (want === "zh" ? undefined : pick("zh"));
+}
+
+/** 承诺位的降级链（specs/pack-display-format）：promise → 描述首句 → 名称。
+ *  目录卡与市场卡共用这一条，所以同一份行喂两边不会读出两句话。 */
+function firstSentence(text: string): string {
+  const t = text.trim();
+  if (!t) return "";
+  const m = t.match(/^[^。！？.!?\n]+[。！？.!?]/);
+  return (m ? m[0] : t).trim();
+}
+
+/** pack 卡：读市场投影（/api/packs）。标题是包名叫不是 id —— 这条由单测钉住。 */
+function packItem(raw: Record<string, unknown>): CatalogItem | null {
+  const id = firstStr(raw.id);
+  const name = firstStr(raw.name);
+  // 没有 id 就没法打开详情；没有 name 说明这条行不可展示（绝不拿 id 顶替）。
+  if (!id || !name) return null;
+  const display = (raw.display ?? {}) as Record<string, unknown>;
+  const summary =
+    firstStr(display.promise) || firstSentence(firstStr(raw.description)) || name;
+  const lineLabel = firstStr(raw.lineLabel, raw.line);
+  const outcomes = Array.isArray(display.outcomes) ? (display.outcomes as unknown[]) : [];
+  const firstOutcome = outcomes.length
+    ? firstStr((outcomes[0] as Record<string, unknown>)?.title)
+    : "";
+  return {
+    key: `pack:${id}`,
+    species: "pack",
+    id,
+    title: name,
+    summary,
+    badges: [lineLabel, firstOutcome].filter(Boolean),
+    // 目录页就地打开详情（catalog-owns-browse-market-owns-trade D2）：
+    // 以前链到 #/packs 会把访客甩出目录、丢掉浏览位置。
+    href: null,
+    depth: false,
+    detail: true,
+    // v2 声明的印章字块（pack-display-format identity.mark）：市场卡用它，
+    // 目录卡同源取用，避免同一个包两个面两个标记。
+    ...(firstStr(((display.identity as Record<string, unknown>)?.mark as Record<string, unknown>)?.value)
+      ? {
+          mark: firstStr(((display.identity as Record<string, unknown>).mark as Record<string, unknown>).value),
+        }
+      : {}),
+  };
+}
+
+/** 把一条源记录映射成目录卡片。species 决定读哪几个字段。
+ *  `locale` 只影响「从哪一个语言槽取显示名与摘要」，不改变准入与计数。 */
+export function toCatalogItem(
+  species: Species,
+  raw: Record<string, unknown>,
+  locale = "zh-CN",
+): CatalogItem | null {
   if (!raw || typeof raw !== "object") return null;
 
   const spec = specFor(species);
   const depth = spec?.hasDepth ?? false;
 
   switch (species) {
-    case "pack": {
-      const name = firstStr(raw.name);
-      if (!name) return null;
-      return {
-        key: `pack:${name}`,
-        species,
-        id: name,
-        title: name,
-        summary: firstStr(raw.description),
-        badges: [firstStr(raw.category)].filter(Boolean),
-        // 目录页就地打开详情（catalog-owns-browse-market-owns-trade D2）：
-        // 以前链到 #/packs 会把访客甩出目录、丢掉浏览位置。
-        href: null,
-        depth: false,
-        detail: true,
-      };
-    }
+    case "pack":
+      return packItem(raw);
     case "mcp": {
       const name = firstStr(raw.name);
       if (!name) return null;
@@ -116,8 +188,8 @@ export function toCatalogItem(species: Species, raw: Record<string, unknown>): C
         key: `mcp:${name}`,
         species,
         id: name,
-        title: firstStr(ann.name, raw.displayName, name),
-        summary: firstStr(ann.summary, raw.description),
+        title: firstStr(ann.name, humanSlot(ann.human, locale)?.name, raw.displayName, name),
+        summary: firstStr(ann.summary, humanSlot(ann.human, locale)?.summary, raw.description),
         badges: Array.isArray(raw.requiredGroups) && raw.requiredGroups.length ? ["受限"] : [],
         href: null,
         depth,
@@ -136,8 +208,8 @@ export function toCatalogItem(species: Species, raw: Record<string, unknown>): C
         key: `skill:${name}`,
         species,
         id: name,
-        title: firstStr(ann.name, raw.displayName, name),
-        summary: firstStr(ann.summary, raw.description),
+        title: firstStr(ann.name, humanSlot(ann.human, locale)?.name, raw.displayName, name),
+        summary: firstStr(ann.summary, humanSlot(ann.human, locale)?.summary, raw.description),
         badges: Array.isArray(raw.tags) ? (raw.tags as unknown[]).map(str).filter(Boolean).slice(0, 2) : [],
         href: firstStr(raw.repositoryUrl) || null,
         depth,
@@ -155,14 +227,17 @@ export function toCatalogItem(species: Species, raw: Record<string, unknown>): C
     case "facade": {
       const id = firstStr(raw.id, raw.slug, raw.name);
       if (!id) return null;
+      const annRaw = (raw.annotation ?? {}) as Record<string, unknown>;
       const d = (raw.deployment ?? {}) as Record<string, unknown>;
       const state = firstStr(d.state);
       return {
         key: `facade:${id}`,
         species,
         id,
-        title: firstStr(raw.name, id),
-        summary: firstStr(raw.description),
+        // 五语 annotation 是这份材料的权威文案（实测 56/56 都带五语）；
+        // 顶层 name/description 只是 zh 主轨，排在它后面。
+        title: firstStr(humanSlot(annRaw.human, locale)?.name, annRaw.name, raw.name, id),
+        summary: firstStr(humanSlot(annRaw.human, locale)?.summary, annRaw.summary, raw.description),
         // 部署状态如实显示；未知就不给角标，不写「运行中」这种编造的乐观值。
         // undeployed 不再混进徽标（那里原是中文硬编码，五语下也显示中文）——
         // 它单独成 notRunning 标记，由 UI 用当前语言的标签显式呈现。
@@ -182,8 +257,8 @@ export function toCatalogItem(species: Species, raw: Record<string, unknown>): C
         key: `anchor:${id}`,
         species,
         id,
-        title: firstStr(ann.name, raw.name, id),
-        summary: firstStr(ann.summary, raw.summary),
+        title: firstStr(humanSlot(ann.human, locale)?.name, ann.name, raw.name, id),
+        summary: firstStr(humanSlot(ann.human, locale)?.summary, ann.summary, raw.summary),
         badges: [firstStr(raw.kind)].filter(Boolean),
         href: null,
         depth: false,
@@ -208,7 +283,7 @@ export type MapOutcome = {
   sourceAbsent: boolean;
 };
 
-export function mapResponse(species: Species, body: unknown): MapOutcome {
+export function mapResponse(species: Species, body: unknown, locale = "zh-CN"): MapOutcome {
   const spec = specFor(species);
   if (!spec) return { items: [], error: `unknown species: ${species}`, sourceAbsent: false };
   if (!body || typeof body !== "object") {
@@ -222,10 +297,75 @@ export function mapResponse(species: Species, body: unknown): MapOutcome {
   }
   const items: CatalogItem[] = [];
   for (const raw of list) {
-    const item = toCatalogItem(species, raw as Record<string, unknown>);
+    const item = toCatalogItem(species, raw as Record<string, unknown>, locale);
     if (item) items.push(item);
   }
   return { items, error: null, sourceAbsent };
+}
+
+/** 分页物种要取到 total 为止（服务端每页上限 100）。返回还要不要继续取，
+ *  以及这次响应自己声明的 total —— 页数由 total/pageSize 决定，不写死。 */
+export function needsAnotherPage(species: Species, body: unknown, takenSoFar: number): boolean {
+  const spec = specFor(species);
+  if (!spec?.paged || !body || typeof body !== "object") return false;
+  const obj = body as Record<string, unknown>;
+  const total = Number(obj.total);
+  if (!Number.isFinite(total)) return false;
+  return takenSoFar < total;
+}
+
+/** 取一个物种的卡片：分页物种循环取到 total，其余一次。返回 `requests` 便于
+ *  断言「确实按声明取满」而不是静默少取一页。
+ *
+ *  pageSize 用服务端上限（100）：目录页一次点开就要看到全部，用默认 50 只会
+ *  多一次往返。分页参数只在该物种声明 `paged` 时带上。 */
+export type SpeciesFetch = {
+  items: CatalogItem[];
+  error: string | null;
+  sourceAbsent: boolean;
+  requests: number;
+};
+
+export async function fetchSpecies(
+  species: Species,
+  { base = "", fetchImpl = fetch, locale = "zh-CN", pageSize = 100 }: {
+    base?: string;
+    fetchImpl?: typeof fetch;
+    locale?: string;
+    pageSize?: number;
+  } = {},
+): Promise<SpeciesFetch> {
+  const spec = specFor(species);
+  if (!spec) return { items: [], error: `unknown species: ${species}`, sourceAbsent: false, requests: 0 };
+
+  const url = (page: number) => {
+    const params = new URLSearchParams();
+    if (spec.paged) {
+      params.set("page", String(page));
+      params.set("pageSize", String(pageSize));
+    }
+    if (spec.localized) params.set("locale", locale);
+    const qs = params.toString();
+    return `${base}${spec.endpoint}${qs ? `?${qs}` : ""}`;
+  };
+
+  let requests = 0;
+  const items: CatalogItem[] = [];
+  let sourceAbsent = false;
+  for (let page = 1; ; page += 1) {
+    const r = await fetchImpl(url(page));
+    requests += 1;
+    if (!r.ok) return { items: [], error: `HTTP ${r.status}`, sourceAbsent: false, requests };
+    const body = await r.json();
+    const mapped = mapResponse(species, body, locale);
+    if (mapped.error) return { items: [], error: mapped.error, sourceAbsent: mapped.sourceAbsent, requests };
+    sourceAbsent = mapped.sourceAbsent;
+    items.push(...mapped.items);
+    if (!needsAnotherPage(species, body, items.length)) break;
+    // 服务端说还有但这一页一条没给：停，不空转（无限循环的护栏）。
+    if (mapped.items.length === 0) break;
+  }
+  return { items, error: null, sourceAbsent, requests };
 }
 
 // ── 数据锚的分层（facet-catalog-species-curation D1 / 2.3）────────────────────
@@ -256,4 +396,32 @@ export function defaultView(species: Species | "all", items: CatalogItem[], expa
   const split = splitAnchors(species, items);
   if (!split || expanded) return items;
   return split.sources;
+}
+
+// ── 预览行的槽读取（polish-facet-read-surfaces 7.2）──────────────────────────
+//
+// counts.json 的 preview 有两代形状：旧的是字符串，新的是五语槽
+// `{ "zh-CN": …, en: … }`。读取器同时认两代，出片时先后顺序不致命。
+
+export type PreviewSlot = string | Record<string, string>;
+export type PreviewRow = { name: PreviewSlot; blurb: PreviewSlot; badge?: PreviewSlot };
+
+/** 取一个槽的字符串：字符串原样，对象按读者语言、缺则 zh 主轨。 */
+export function pickSlot(v: PreviewSlot | undefined, locale: string): string {
+  if (typeof v === "string") return v;
+  if (!v || typeof v !== "object") return "";
+  const want = locale.startsWith("zh") ? "zh-CN" : locale.split("-")[0];
+  return String(v[locale] ?? v[want] ?? v["zh-CN"] ?? "");
+}
+
+/** 把一条预览行按当前语言摊平。 */
+export function resolvePreviewRow(
+  row: PreviewRow,
+  locale: string,
+): { name: string; blurb: string; badge?: string } {
+  return {
+    name: pickSlot(row.name, locale),
+    blurb: pickSlot(row.blurb, locale),
+    ...(row.badge !== undefined ? { badge: pickSlot(row.badge, locale) } : {}),
+  };
 }
