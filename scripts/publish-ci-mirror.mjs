@@ -119,6 +119,31 @@ try {
   // that landed in between still moves origin/main and fails the lease.
   run("git", ["-C", tmp, "fetch", "-q", "origin", "main"]);
   const head = run("git", ["-C", tmp, "rev-parse", "HEAD"]);
+
+  // Soft backpressure (2026-11-24). CI concurrency is keyed on the COMMIT, so
+  // publishing does not wait for the previous snapshot's run — different
+  // commits now genuinely run in parallel (it used to serialise all of them
+  // behind `github.ref`, adding ~10 minutes of queue delay per run). That is
+  // the point, but it also means a burst of publishes runs N copies of the
+  // full 14-job suite at once. Nothing is billed (public repo minutes are
+  // free), yet they slow each other down.
+  //
+  // Advisory, never blocking: a publish is often made precisely to GET a run,
+  // and the caller here may be a session that knows its own run is the one in
+  // flight. It prints the count so nobody is surprised.
+  try {
+    const busy = run("gh", [
+      "api", `repos/${REPO}/actions/runs?per_page=20`,
+      "--jq", '[.workflow_runs[] | select(.name=="CI" and (.status=="in_progress" or .status=="queued"))] | length',
+    ]);
+    if (Number(busy) > 0) {
+      console.log(`  ! ${busy} CI run(s) already in flight — this one starts immediately (per-commit concurrency),`);
+      console.log(`    so ${busy + 1} full suites will share the runners. Waiting is optional; queuing is not automatic.`);
+    }
+  } catch {
+    /* advisory only — an unreadable count must never block a publish */
+  }
+
   console.log(`\n→ pushing ${head.slice(0, 9)} to ${REPO}…`);
   // The push mode follows the snapshot's shape:
   //   · --init  → no common ancestor, so a force update is the documented mode;
