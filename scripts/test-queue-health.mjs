@@ -35,9 +35,25 @@ const {
   queueHealth,
   QUEUE_MAX_OLDEST_QUEUED_MS,
   _stampSettlement,
+  _setDrainPaused,
 } = await import(path.join(here, "../task-engine.js"));
 
 const neverTurn = () => new Promise(() => {});
+
+// Hold the drain for every test in this file.
+//
+// The drain moves a round from `queued` to `running` on the next event-loop
+// turn. That is correct engine behaviour, but it makes "how deep is the
+// backlog" a function of "has the loop turned yet" — which the awaits inside
+// freshEngine() (and in the test runner itself) make unpredictable. Measured
+// 2026-11-25: identical code passed locally and failed in CI as
+// `the backlog is real` with `oldestQueuedMs: null`; the slower machine simply
+// gave the drain one more turn before the assertion ran.
+//
+// Nothing is weakened by freezing it: these tests are about the PROJECTION, and
+// the projection reads `state`, which is exactly what must still say "queued".
+// The one test that cares about dispatch resumes the drain itself.
+_setDrainPaused(true);
 
 // Every test needs a CLEAN store, and a plain re-init does not give one: the
 // whole file shares one temp dir, `state` is part of the persisted record, and
@@ -255,9 +271,26 @@ test("backlog WITH settlements flowing is busy, not degraded", async () => {
   // red standalone (not a flake); the stray await was the cause.
   _stampSettlement(probeNow - 30_000);
   const h = queueHealth({ now: probeNow });
-  assert.ok(h.oldestQueuedMs > QUEUE_MAX_OLDEST_QUEUED_MS, "the backlog is real");
+  // The message carries the whole projection: if this ever fails again, the
+  // failure itself says whether the backlog vanished (queued=0) or the anchor
+  // was missing (oldest=null), instead of just "expected true".
+  assert.ok(
+    h.oldestQueuedMs > QUEUE_MAX_OLDEST_QUEUED_MS,
+    `the backlog is real (got oldestQueuedMs=${h.oldestQueuedMs}, queued=${h.queued}, running=${h.running})`,
+  );
   assert.equal(h.degraded, false, "progress means busy, not stalled");
   assert.ok(h.lastSettledAt != null, "and the fact is on the projection");
+
+  // And the round really is dispatchable — freezing the drain above must not be
+  // hiding a queue that would never run.
+  _setDrainPaused(false);
+  await new Promise((r) => setImmediate(r));
+  const after = queueHealth({ now: probeNow });
+  assert.ok(
+    after.running >= 1 || after.queued === 0,
+    `after resuming, the round must be picked up (queued=${after.queued}, running=${after.running})`,
+  );
+  _setDrainPaused(true); // restore for the rest of the file
 });
 
 test("backlog WITHOUT settlements for the same window still degrades", async () => {
@@ -267,4 +300,31 @@ test("backlog WITHOUT settlements for the same window still degrades", async () 
   const later = Date.now() + QUEUE_MAX_OLDEST_QUEUED_MS * 3;
   const h = queueHealth({ now: later });
   assert.equal(h.degraded, true, "nothing settled for three windows — that IS a stall");
+});
+
+// The pause seam this file relies on must actually hold.
+//
+// Why an explicit test: the fix above is invisible locally — with a fast event
+// loop the assertion passes either way, so nothing would notice if the pause
+// were removed. This test forces the turn the drain needs, which is what CI's
+// slower machine does for free.
+test("pausing the drain keeps a round queued across event-loop turns", async () => {
+  await freshEngine();
+  _setDrainPaused(true);
+  try {
+    const id = addTask("paused-probe");
+    enqueueExecution(id);
+    // Give the drain every chance to run: several macrotask turns.
+    for (let i = 0; i < 3; i += 1) await new Promise((r) => setTimeout(r, 0));
+    const h = queueHealth({ now: Date.now() + QUEUE_MAX_OLDEST_QUEUED_MS + 60_000 });
+    assert.equal(h.queued, 1, "paused drain must leave the round queued");
+    assert.equal(h.running, 0, "and must not have started it");
+    assert.ok(h.oldestQueuedMs > QUEUE_MAX_OLDEST_QUEUED_MS, "so the backlog stays observable");
+  } finally {
+    _setDrainPaused(false);
+  }
+  // Resuming must release it — a pause that never lets go would be a leak.
+  for (let i = 0; i < 3; i += 1) await new Promise((r) => setTimeout(r, 0));
+  const after = queueHealth();
+  assert.ok(after.running >= 1 || after.queued === 0, `resume must dispatch (queued=${after.queued})`);
 });

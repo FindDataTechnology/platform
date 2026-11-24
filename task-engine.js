@@ -82,6 +82,13 @@ const repairQueue = []; // ids persisted as queued at load → re-enqueue after 
 // this list at that moment (fix-main-chain-human-priority).
 const pendingExecutions = [];
 let executionDraining = false;
+// Test-only gate (scripts/test-queue-health.mjs). The drain moves a round from
+// `queued` to `running` on the NEXT event-loop turn, so any assertion about
+// "how deep is the backlog" is really an assertion about "has the loop turned
+// yet". That made one test pass locally and fail in CI — the same code, a
+// slower machine, one more turn. Freezing the drain lets the test observe the
+// queued state deterministically instead of racing it. Never set in production.
+let executionDrainPaused = false;
 // The execution spliced off the queue and about to start (see drainExecutions).
 let inFlightExecutionId = null;
 // Orphan debounce (fix-orphaned-queued-executions): enqueue→dispatch is not
@@ -1860,6 +1867,7 @@ function pickFairIndex(pending, { burst, metaRotations } = fairQueueConfig()) {
 }
 
 function drainExecutions() {
+  if (executionDrainPaused) return;
   if (executionDraining || pendingExecutions.length === 0) return;
   // First human wake in arrival order, else the oldest — FIFO among equals.
   let at = pendingExecutions.findIndex((e) => e.human);
@@ -2531,6 +2539,26 @@ export const QUEUE_MAX_OLDEST_QUEUED_MS = 10 * 60_000;
 // the fact, not the mechanism). Not exported on the public surface otherwise.
 export function _stampSettlement(at = Date.now()) {
   lastSettledAt = at;
+}
+
+/**
+ * Test seam: hold the queue drain so a test can observe the QUEUED state.
+ *
+ * Why this is needed rather than a sleep: the drain turns a round from
+ * `queued` to `running` on the next event-loop turn, so a test asserting
+ * "oldest queued item is N minutes old" is silently asserting "the loop has not
+ * turned yet". Measured 2026-11-25 — the identical code passed locally and
+ * failed in CI on `test-queue-health.mjs`, where the slower machine gave the
+ * drain one more turn and `oldestQueuedMs` became null. Freezing the drain makes
+ * the observation deterministic; resuming it lets the same test then prove the
+ * round does get dispatched.
+ *
+ * Only affects the drain; task inserts, settlement stamps and `queueHealth` are
+ * untouched. Nothing in production calls this.
+ */
+export function _setDrainPaused(paused) {
+  executionDrainPaused = paused === true;
+  if (!executionDrainPaused) drainExecutions();
 }
 
 function queueHealth({ now = Date.now(), budgetOf = null, graceMs = null } = {}) {
