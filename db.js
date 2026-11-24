@@ -1384,6 +1384,39 @@ const MIGRATIONS = [
         ON notifications (recipient_kind, recipient_id, state)`,
     ],
   },
+  {
+    version: 132,
+    // Outbound speech ledger (openspec: bot-outbound-accountability-ledger,
+    // route A). The spec (principal-disclosure-accountability) requires every
+    // outbound statement to record principal / audience / disclose_level /
+    // mandate_ref / precedent_refs / content_digest / reversible_until /
+    // created_at, and forbids storing the text itself.
+    //
+    // A separate table rather than more columns on `action_audit`: that table
+    // has 9 NOT NULL columns describing an ACTION (action_id, risk, impact…),
+    // and a chat message has none of them — reusing it would mean fabricating
+    // eight semantically empty required fields per row.
+    //
+    // `content_digest` is NOT NULL: a row without a digest records nothing
+    // verifiable. `precedent_refs` is JSON text (nullable) because the shape of
+    // a precedent reference is still settling; readers must tolerate null.
+    statements: [
+      `CREATE TABLE IF NOT EXISTS outbound_ledger (
+        id TEXT PRIMARY KEY,
+        channel TEXT NOT NULL,
+        principal TEXT NOT NULL,
+        audience TEXT NOT NULL,
+        disclose_level TEXT NOT NULL,
+        mandate_ref TEXT,
+        precedent_refs TEXT,
+        content_digest TEXT NOT NULL,
+        reversible_until INTEGER,
+        created_at TEXT NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_outbound_principal ON outbound_ledger (principal, created_at)`,
+      `CREATE INDEX IF NOT EXISTS idx_outbound_audience ON outbound_ledger (audience, created_at)`,
+    ],
+  },
 ];
 
 function nowIso() {
@@ -4181,6 +4214,88 @@ export function listRelayLog(limit = 50) {
        FROM bot_relay_log ORDER BY ts DESC, rowid DESC LIMIT ?`
     )
     .all(Math.max(1, Number(limit) || 50));
+}
+
+// ── Outbound speech ledger (bot-outbound-accountability-ledger) ─────────────
+//
+// "What did we say to whom, under what mandate, at what disclosure level" — the
+// speech half of the audit timeline (the action half is `action_audit`).
+//
+// The text itself is NEVER stored: only a sha256 digest. A second copy of what
+// an agent said in someone's name would be a new sensitive surface, and this
+// table exists to answer accountability questions, not to archive content.
+export function insertOutboundLedger({
+  channel,
+  principal,
+  audience,
+  discloseLevel,
+  mandateRef = null,
+  precedentRefs = null,
+  contentDigest,
+  reversibleUntil = null,
+}) {
+  if (!dbReady) return false;
+  // Throws rather than silently skipping: a caller that thinks it recorded an
+  // outbound statement must not be told it succeeded when it did not.
+  if (!contentDigest) throw new Error("insertOutboundLedger requires contentDigest (the text itself is never stored)");
+  stmt(
+    `INSERT INTO outbound_ledger
+       (id, channel, principal, audience, disclose_level, mandate_ref, precedent_refs, content_digest, reversible_until, created_at)
+     VALUES (@id, @channel, @principal, @audience, @disclose_level, @mandate_ref, @precedent_refs, @content_digest, @reversible_until, @created_at)`
+  ).run({
+    id: `ob_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
+    channel: String(channel),
+    principal: String(principal),
+    audience: String(audience),
+    disclose_level: String(discloseLevel),
+    mandate_ref: mandateRef == null ? null : String(mandateRef),
+    precedent_refs: precedentRefs == null ? null : JSON.stringify(precedentRefs),
+    content_digest: String(contentDigest),
+    reversible_until: Number.isFinite(reversibleUntil) ? reversibleUntil : null,
+    created_at: nowIso(),
+  });
+  return true;
+}
+
+// One face for "what did we say / do about X".
+//
+// Two sources with different shapes, merged newest-first:
+//   · outbound_ledger — what we SAID  (kind "said", seconds/ISO created_at, has audience + disclose level)
+//   · action_audit    — what we DID   (kind "did", has target/risk/impact, no audience)
+//
+// Filters are per-source by necessity: `audience` only exists on the speech
+// side and `target` only on the action side, so an audience-only query still
+// returns action rows (documented in the test). `subject` spans both — it
+// matches the speech audience OR the action target, which is the question an
+// operator actually asks ("everything about acme").
+export function listAuditTimeline({ subject = null, audience = null, target = null, principal = null, limit = 200 } = {}) {
+  if (!dbReady) return [];
+  const cap = Math.max(1, Number(limit) || 200);
+  const said = db
+    .prepare(
+      `SELECT created_at AS ts, 'said' AS kind, principal, audience, disclose_level AS discloseLevel,
+              mandate_ref AS mandateRef, content_digest AS contentDigest, reversible_until AS reversibleUntil,
+              audience AS subject_line
+       FROM outbound_ledger
+       WHERE (@subject IS NULL OR instr(audience, @subject) > 0)
+         AND (@audience IS NULL OR audience = @audience)
+         ${principal !== null ? "AND principal = @principal" : ""}`
+    )
+    .all({ subject, audience, principal });
+  const did = db
+    .prepare(
+      `SELECT created_at AS ts, 'did' AS kind, target AS subject_line, line, risk, impact_text AS impactText
+       FROM action_audit
+       WHERE (@subject IS NULL OR target = @subject)
+         AND (@target IS NULL OR target = @target)
+         ${principal !== null ? "AND principal = @principal" : ""}`
+    )
+    .all({ subject, target, principal });
+  // Newest first across BOTH sources: comparing ISO strings works because both
+  // store ISO-8601 UTC (the test pins the ordering, not the column types).
+  return [...said, ...did]
+    .sort((a, b) => (a.ts < b.ts ? 1 : a.ts > b.ts ? -1 : 0))
+    .slice(0, cap);
 }
 
 // Bot activity sidecar for the fleet cockpit (fleet-ops-canvas): the newest
