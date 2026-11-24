@@ -1939,6 +1939,47 @@ setInterval(() => {
 // Inert everywhere it cannot work — no cloud mode or no owner identity (dev,
 // desktop, single-tenant) are normal states, not errors.
 if (ctx.CLOUD_MODE && ctx.cellUserEmail && db.isDbReady()) {
+  // The wake hook (design D4 / P5). `createManualTask` is the platform's
+  // existing manual-turn entry — the same one the delegation front-end and the
+  // decision-delivery lane use — so a broadcast wake is not a new trigger path,
+  // just a new reason to call the existing one. It requires a runnable post:
+  // when this cell's owner has none, the wake is honestly skipped (the owner
+  // still sees the notification) rather than inventing a target.
+  const wakeBroadcast = async ({ mode, broadcasts }) => {
+    const ownerEmail = String(ctx.cellUserEmail).trim().toLowerCase();
+    const counts = broadcasts.reduce((n, b) => n + (b.hitCount || 0), 0);
+    const fleetDb = getFleetDatabase();
+    let target = null;
+    for (const fleet of fleetDb.listFleets({ ownerEmail })) {
+      for (const member of fleetDb.listMembers(fleet.id)) {
+        if (member.targetKind === "persona" || member.targetKind === "a2a") {
+          target = { fleet, member };
+          break;
+        }
+      }
+      if (target) break;
+    }
+    if (!target) {
+      console.warn(`[broadcast] wake skipped: no runnable post for ${ownerEmail} (${broadcasts.length} broadcast(s) left in the inbox)`);
+      return;
+    }
+    const titles = broadcasts.map((b) => b.title || "(无标题)").slice(0, 5).join("、");
+    const prompt =
+      mode === "immediate"
+        ? `【广播通知】你有 ${broadcasts.length} 条新通知（命中 ${counts} 人次）：${titles}。` +
+          "先调 notify_inbox_list 看内容，再决定是否逐条处理；没有 action 的通知只需知悉。"
+        : `【广播通知】你有 ${broadcasts.length} 条新通知（命中 ${counts} 人次）：${titles}。` +
+          "合并为一回合处理：先调 notify_inbox_list，再一次性处理完。";
+    engine.createManualTask({
+      prompt,
+      ...(target.member.targetKind === "a2a"
+        ? { agent: target.member.targetId }
+        : { persona: rosterPresetId(target.member.targetId) }),
+      sessionTitle: `广播 · ${broadcasts.length} 条通知`,
+      origin: { fleet: { fleetId: target.fleet.id, memberId: target.member.id } },
+    });
+  };
+
   const broadcastPuller = createBroadcastPuller({
     // The raw better-sqlite3 handle: the pull loop writes rows, and the db
     // MODULE (ctx.db) is a function namespace, not a handle. Null when the db
@@ -1950,6 +1991,7 @@ if (ctx.CLOUD_MODE && ctx.cellUserEmail && db.isDbReady()) {
     ownerEmail: ctx.cellUserEmail,
     gatewayBase: () => process.env.GATEWAY_INTERNAL_URL || `http://127.0.0.1:${process.env.GATEWAY_PORT || 3080}`,
     gatewaySecret: () => process.env.CELL_GATEWAY_SECRET || "",
+    wake: wakeBroadcast,
   });
   const broadcastTick = () => {
     void broadcastPuller.pullOnce().catch((e) => console.warn(`[broadcast] pull tick failed: ${e?.message || e}`));
