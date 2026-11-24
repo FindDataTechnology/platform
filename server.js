@@ -137,6 +137,7 @@ import { createAdminRoutes } from "./server/routes/admin.js";
 import { registerExternalServiceRoutes } from "./server/routes/external-services.js";
 import { registerPackRoutes as registerCellPackRoutes } from "./server/routes/packs.js";
 import { registerBindingMintRoutes } from "./server/routes/binding-mint.js";
+import { registerGatewayTurnRoutes } from "./server/routes/gateway-turn.js";
 import { createTrialExecRoutes } from "./server/routes/trial-exec.js";
 import { registerOverlayRoutes } from "./server/routes/overlay.js";
 import { registerCustomPresetRoutes } from "./server/routes/custom-presets.js";
@@ -335,6 +336,9 @@ registerMiscRoutes(ctx);
 // registered before the SPA fallback like every other /api family. In the split
 // topology the gateway forwards here; single-process deployments never see it.
 registerBindingMintRoutes(app);
+// Room seats need a SYNCHRONOUS turn (gateway/zhiyu/index.js calls callAgent and
+// awaits { text }); the dispatch face only enqueues. See server/routes/gateway-turn.js.
+registerGatewayTurnRoutes(app, ctx);
 registerLlmRoutes(ctx);
 registerExtensionRoutes(ctx);
 registerChatHistoryRoutes(ctx);

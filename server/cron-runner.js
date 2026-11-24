@@ -1183,7 +1183,7 @@ export async function salvageReportAfterStop(ctx, {
   };
 }
 
-async function switchPresetForJob(ctx, preset, timeoutMs) {
+export async function switchPresetForJob(ctx, preset, timeoutMs) {
   // spinMs (add-turn-metering D2): the persona-acquisition cost — the measured
   // wall time of the switch itself, EXCLUDING the idle wait (queue discipline
   // is not restart tax; counting both would double-bill the wait). Last

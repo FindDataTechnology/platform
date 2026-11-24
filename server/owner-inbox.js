@@ -225,9 +225,22 @@ function fleetItem({ fleet, item, member, bucket, memberDeleted }) {
   };
 }
 
+// How many HISTORY entries (expired / delivered / rejected) one fleet may
+// contribute to a single read. Found live 2026-11-24: the lane returned 522
+// items / 649 KB for ONE cell, of which 507 were history that no client renders
+// (web, mini-program and native all have only the 等你 / 在途 tabs). That number
+// grows monotonically with uptime, so it had no bound at all.
+//
+// The bound lives HERE rather than in `listDecisions`, whose "give me this
+// fleet's decisions" contract other callers (the fleet queue view) rely on.
+// `omitted` makes the truncation visible, so "no more history" and "truncated"
+// can never look the same — the same discipline the rest of this file follows.
+export const CONTEXT_PER_FLEET_LIMIT = 20;
+
 function readFleetDecisions(user) {
   const db = getFleetDatabase();
   const out = [];
+  let omitted = 0;
   for (const fleet of db.listFleets({ ownerEmail: user.email })) {
     // NOTE: no expireOpenDecisions() here — the inbox is a READ face and the
     // spec forbids it writing. Expiry is derived from the fleet's policy
@@ -243,6 +256,9 @@ function readFleetDecisions(user) {
     const rows = db
       .listDecisions({ fleetId: fleet.id })
       .filter((d) => (d.route ?? "owner") === "owner");
+    // The bound is per FLEET, not global: a fleet with 100 history rows must not
+    // crowd out another fleet's 3. `listDecisions` already returns newest-first.
+    let contextSeen = 0;
     for (const item of rows) {
       const state = effectiveState(item);
       const member = members.get(item.memberId) ?? null;
@@ -252,6 +268,15 @@ function readFleetDecisions(user) {
       else if (state === "approved" || state === "rejected") {
         bucket = item.deliveredAt == null ? BUCKETS.INFLIGHT : BUCKETS.CONTEXT;
       } else bucket = BUCKETS.CONTEXT; // expired / delivered
+      // Bound only the history bucket. 等你 / 在途 are untouched: they are the
+      // work, and their counts must keep matching the fleet badge exactly.
+      if (bucket === BUCKETS.CONTEXT) {
+        contextSeen += 1;
+        if (contextSeen > CONTEXT_PER_FLEET_LIMIT) {
+          omitted += 1;
+          continue;
+        }
+      }
       out.push(
         fleetItem({
           fleet,
@@ -263,7 +288,7 @@ function readFleetDecisions(user) {
       );
     }
   }
-  return out;
+  return { items: out, omitted };
 }
 
 function readFleetIterations(user) {
@@ -441,6 +466,8 @@ function readTeamApprovals(user) {
 
 export function laneTable(user) {
   return {
+    // Returns { items, omitted }: this lane is the only one that bounds itself,
+    // and the bound must stay visible (see CONTEXT_PER_FLEET_LIMIT).
     "fleet-decision": () => readFleetDecisions(user),
     "fleet-iteration": () => readFleetIterations(user),
     "input-request": () => readInputRequests(user),
@@ -634,12 +661,19 @@ export function buildInbox(user, { lanes = null, table = null } = {}) {
       continue;
     }
     try {
-      const items = read() ?? [];
+      // A reader may answer `{ items, omitted }` (the fleet-decision lane bounds
+      // its history bucket); a plain array stays valid, so every other lane is
+      // untouched. `omitted` is carried through untouched: the read face never
+      // silently drops a lane's own statement about what it withheld.
+      const raw = read() ?? [];
+      const items = Array.isArray(raw) ? raw : (raw.items ?? []);
+      const lane = { id, label: LANE_LABELS[id] ?? id, status: "ok", items };
+      if (!Array.isArray(raw) && Number.isFinite(raw.omitted) && raw.omitted > 0) lane.omitted = raw.omitted;
       for (const it of items) {
         if (it.bucket === BUCKETS.WAITING) counts.waiting += 1;
         else if (it.bucket === BUCKETS.INFLIGHT) counts.inflight += 1;
       }
-      out.push({ id, label: LANE_LABELS[id] ?? id, status: "ok", items });
+      out.push(lane);
     } catch (err) {
       out.push({ id, label: LANE_LABELS[id] ?? id, status: "error", error: String(err?.message || err), items: [] });
     }

@@ -40,8 +40,8 @@ test.after(() => fs.rmSync(tmpRoot, { recursive: true, force: true }));
 
 const OWNER = "owner@test";
 
-function makeFleet(name = "甲舰队") {
-  return fleetDb.createFleet({ id: `fleet_${Math.random().toString(36).slice(2, 8)}`, name, ownerEmail: OWNER });
+function makeFleet(name = "甲舰队", owner = OWNER) {
+  return fleetDb.createFleet({ id: `fleet_${Math.random().toString(36).slice(2, 8)}`, name, ownerEmail: owner });
 }
 
 function makeMember(fleetId, { title = "主编", targetKind = "persona" } = {}) {
@@ -290,4 +290,99 @@ test("gradeKind collapses to three readable kinds and never guesses", () => {
   assert.equal(gradeKind("deputy-ruled"), "agent-self", "the historical literal reads as self-ruled");
   assert.equal(gradeKind(null), "unknown");
   assert.equal(gradeKind("something-new"), "unknown", "an unrecognised grade is NOT silently called self");
+});
+
+// ── history bound (cap-inbox-context-payload) ────────────────────────────────
+//
+// Found live 2026-11-24: the fleet-decision lane returned 522 items / 649 KB for
+// one cell, 507 of them history that NO client renders (all three clients have
+// only the 等你 / 在途 tabs). The count grows with uptime, so it had no bound.
+//
+// The bound must never touch the work: 等你 / 在途 counts are the fleet badge's
+// numbers, and shrinking them would silently hide decisions.
+
+/** Make `n` decided-then-expired items on one fleet (real state, via the sweep). */
+function seedHistory(fleetId, memberId, n) {
+  const past = Date.now() - 96 * 3600_000; // older than the 72h default
+  for (let i = 0; i < n; i += 1) {
+    makeDecision(fleetId, memberId, { submittedAt: past - i * 1000 });
+  }
+  return fleetDb.expireOpenDecisions(fleetId, { now: Date.now() });
+}
+
+function laneOf(user = OWNER) {
+  return buildInbox({ email: user }, { lanes: ["fleet-decision"] }).lanes[0];
+}
+
+test("history: a fleet over the limit yields exactly the limit, and says how many it withheld", () => {
+  const OWNER2 = "history1@test";
+  const fleet = makeFleet("历史超限舰", OWNER2);
+  const member = makeMember(fleet.id);
+  const expiredCount = seedHistory(fleet.id, member.id, 25);
+  assert.equal(expiredCount, 25, "precondition: 25 real expired rows");
+
+  const lane = laneOf(OWNER2);
+  const contextItems = lane.items.filter((i) => i.bucket === "context" && i.originRefs?.fleetId === fleet.id);
+  assert.equal(contextItems.length, 20, "one fleet contributes at most CONTEXT_PER_FLEET_LIMIT history items");
+  assert.equal(lane.omitted, 5, "the withheld count is stated, so 'no more' and 'truncated' differ");
+});
+
+test("history: a fleet under the limit reports no omission at all", () => {
+  const OWNER2 = "history2@test";
+  const fleet = makeFleet("历史未超舰", OWNER2);
+  const member = makeMember(fleet.id);
+  seedHistory(fleet.id, member.id, 3);
+
+  const lane = laneOf(OWNER2);
+  const contextItems = lane.items.filter((i) => i.bucket === "context" && i.originRefs?.fleetId === fleet.id);
+  assert.equal(contextItems.length, 3, "nothing is withheld, nothing is padded");
+  // `omitted` is absent rather than 0 for a clean lane — the other lanes stay
+  // byte-identical, and a zero would read as a statement nobody made.
+  assert.equal(lane.omitted, undefined);
+});
+
+test("history: the bound is per fleet — a heavy fleet never crowds out a light one", () => {
+  const OWNER2 = "history3@test";
+  const heavy = makeFleet("重型舰", OWNER2);
+  const heavyMember = makeMember(heavy.id);
+  seedHistory(heavy.id, heavyMember.id, 40);
+  const light = makeFleet("轻型舰", OWNER2);
+  const lightMember = makeMember(light.id);
+  seedHistory(light.id, lightMember.id, 2);
+
+  const lane = laneOf(OWNER2);
+  const heavyItems = lane.items.filter((i) => i.bucket === "context" && i.originRefs?.fleetId === heavy.id);
+  const lightItems = lane.items.filter((i) => i.bucket === "context" && i.originRefs?.fleetId === light.id);
+  assert.equal(heavyItems.length, 20);
+  assert.equal(lightItems.length, 2, "the light fleet keeps ALL its history — the cap is not shared");
+});
+
+test("history: 等你 and 在途 are untouched by the bound", () => {
+  const OWNER2 = "history4@test";
+  const fleet = makeFleet("混合舰", OWNER2);
+  const member = makeMember(fleet.id);
+  seedHistory(fleet.id, member.id, 30); // history, will be capped
+  makeDecision(fleet.id, member.id, { submittedAt: Date.now() }); // one live item
+
+  const inbox = buildInbox({ email: OWNER2 }, { lanes: ["fleet-decision"] });
+  const lane = inbox.lanes[0];
+  const waiting = lane.items.filter((i) => i.bucket === "waiting").length;
+  assert.equal(waiting, 1, "the live decision still shows as 等你");
+  // The envelope's own count is what clients render — it must equal the badge,
+  // which counts every open owner-routed item regardless of the history bound.
+  assert.equal(inbox.counts.waiting, waiting, "counts agree with the rendered list");
+});
+
+test("history: expiry disabled leaves no derived history at all", () => {
+  const OWNER2 = "history5@test";
+  const fleet = makeFleet("永不过期舰", OWNER2);
+  const member = makeMember(fleet.id);
+  // With no expiry policy those items stay `open` → they are 等你, not history,
+  // so the bound simply never applies to them. Pin that: the bound must not
+  // invent truncation for a lane with no history at all.
+  for (let i = 0; i < 30; i += 1) makeDecision(fleet.id, member.id, { submittedAt: Date.now() });
+  const lane = laneOf(OWNER2);
+  const contextItems = lane.items.filter((i) => i.bucket === "context" && i.originRefs?.fleetId === fleet.id);
+  assert.equal(contextItems.length, 0, "an expiry-disabled fleet has no derived history");
+  assert.equal(lane.omitted, undefined, "and therefore nothing to omit");
 });

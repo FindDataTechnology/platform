@@ -356,3 +356,77 @@ test("remove: unsubscribing stops the flow; past rows stay", async () => {
   assert.equal(after, before, "no rows after removal");
   assert.ok(after >= 1, "past rows stay");
 });
+
+// ── 本地岗位也能入席（2026-11-24：未发布的团队不是不可用的团队）─────────────
+//
+// The resolver used to keep only `targetKind === "a2a" && servingPath`, i.e. only
+// posts backed by a MARKET deployment. A team a human built locally (persona /
+// auditor posts running on their own cell) therefore could not be summoned into
+// their own room — "unpublished" silently meant "unusable". Visibility governs
+// OUTSIDE callers; it must not govern who may speak inside the owner's room.
+//
+// These seats need no ledger row: they run on the owner's cell over the
+// gateway's sync-turn endpoint. Asserted here at the plan layer, which is what
+// the summon button shows before any invite is created.
+test("persona and auditor posts are summonable without any market deployment", async () => {
+  sample = overview([
+    fleetShape("fleet_local", "个人幕僚团", {
+      formation: {
+        members: [
+          { id: "m4", title: "幕僚长", targetKind: "persona", status: "on_duty", targetId: "user.preset-4", servingPath: null },
+          { id: "m5", title: "评审官", targetKind: "persona", status: "passive", targetId: "user.preset-5", servingPath: null },
+          { id: "m8", title: "审计官", targetKind: "auditor", status: "passive", targetId: "user.preset-8", servingPath: null },
+        ],
+        edges: [],
+        truncated: false,
+      },
+      stream: [
+        { title: "幕僚长", at: 1, summarySnip: "", metrics: {} },
+      ],
+    }),
+  ]);
+  // No deployments at all — the ledger must not be consulted for local posts.
+  const { server2, call2 } = startSummonBridge({ servingDeployments: async () => [] });
+  try {
+    const r = await call2("POST", `/api/zhiyu/rooms/${room.id}/fleet-summon`, { fleetId: "fleet_local", dryRun: true });
+    assert.equal(r.status, 200);
+    assert.deepEqual(
+      r.body.plan.summonable.map((s) => ({ ref: s.ref, title: s.title, onBehalfOf: s.onBehalfOf })),
+      [
+        { ref: "persona:fleet_local:m4", title: "幕僚长", onBehalfOf: OWNER },
+        { ref: "persona:fleet_local:m5", title: "评审官", onBehalfOf: OWNER },
+        { ref: "persona:fleet_local:m8", title: "审计官", onBehalfOf: OWNER },
+      ],
+      "each local post is its own seat, refed by post id (not a deployment), running as the team owner",
+    );
+  } finally {
+    server2.close();
+  }
+});
+
+test("an a2a post with no deployment is still honestly excluded (unchanged)", async () => {
+  sample = overview([
+    fleetShape("fleet_mixed", "混合队", {
+      formation: {
+        members: [
+          { id: "mx", title: "外部哨", targetKind: "a2a", status: "on_duty", targetId: "registry-ext", servingPath: null },
+          { id: "ml", title: "本地岗", targetKind: "persona", status: "on_duty", targetId: "user.preset-2", servingPath: null },
+        ],
+        edges: [],
+        truncated: false,
+      },
+      stream: [],
+    }),
+  ]);
+  const { server2, call2 } = startSummonBridge({ servingDeployments: async () => [] });
+  try {
+    const r = await call2("POST", `/api/zhiyu/rooms/${room.id}/fleet-summon`, { fleetId: "fleet_mixed", dryRun: true });
+    assert.deepEqual(
+      r.body.plan.summonable.map((s) => s.title),
+      ["本地岗"],
+      "the a2a post without a deployment stays out; the local post comes in",
+    );
+  } finally {
+    server2.close();
+  }
+});

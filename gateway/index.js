@@ -66,6 +66,7 @@ import { installProcessGuards } from "./process-guards.js";
 import { createVoiceRoute } from "./zhiyu/voice-route.js";
 import { registerFleetRoomBridge } from "./fleet-room-bridge.js";
 import { createZhiyuAgentLane } from "./zhiyu/agent-lane.js";
+import { createZhiyuPersonaLane } from "./zhiyu/persona-lane.js";
 import { createCellFleetReporter } from "./fleet-cells.js";
 import { registerOwnerCellsRoute } from "./fleet-board.js";
 import { registerMemoryFaceRoute } from "./memory-face.js";
@@ -1118,6 +1119,26 @@ const zhiyuLane = createZhiyuAgentLane({
   registryToken: () => process.env.AGENT_SERVING_REGISTRY_TOKEN || process.env.MARKET_REGISTRY_TOKEN || "",
   backendToken: () => process.env.AGENT_SERVING_BACKEND_TOKEN || "",
 });
+
+// Persona seats (a post running on the owner's own cell). Same interface as the
+// agent lane, different plumbing — see gateway/zhiyu/persona-lane.js for why an
+// unpublished team must still be addressable inside its owner's room.
+const personaSeatLane = createZhiyuPersonaLane({
+  // Resolved per call, not cached: an owner whose cell is parked wakes on
+  // demand, and a dead cell must surface as an unreachable seat rather than a
+  // stale port that silently times out.
+  cellFor: async (onBehalfOf) => {
+    if (!onBehalfOf) return null;
+    try {
+      const cell = await registry.ensure({ email: onBehalfOf, groups: [] });
+      if (!cell?.port) return null;
+      return { base: `http://127.0.0.1:${cell.port}`, email: onBehalfOf, secret: SECRET };
+    } catch {
+      return null;
+    }
+  },
+  turnTimeoutMs: () => Number(process.env.ROOM_TURN_TIMEOUT_MS || 180000),
+});
   // The two seams that answer "who can answer for this team". Named once and
   // shared by the summon button and a team account opening a room on demand —
   // two copies of this join would drift, and the failure is silent (a room that
@@ -1171,7 +1192,11 @@ const zhiyu = registerZhiyuRoutes(app, {
   env: process.env,
   secret: SECRET,
   webDist: WEB_DIST,
-  callAgent: zhiyuLane.callAgent,
+  // One entry point, two lanes: the ref shape says which. Keeping the dispatch
+  // here (rather than teaching zhiyu the lane list) means a room turn stays
+  // lane-agnostic, exactly as before.
+  callAgent: (member, opts) =>
+    personaSeatLane.handles(member?.ref) ? personaSeatLane.callAgent(member, opts) : zhiyuLane.callAgent(member, opts),
   settleTurn: zhiyuLane.settleTurn,
   cellExport: exportSessionFromCell,
   // Voice attribution (add-speaker-attribution 5.1, design D9): a capture
