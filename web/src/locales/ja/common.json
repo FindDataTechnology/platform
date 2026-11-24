@@ -4266,7 +4266,8 @@
       "summon": "一括召喚",
       "cockpitOnly": "{{title}}：サービス面なし——コックピットで確認/行動",
       "admitted": "着席済み",
-      "pendingAccept": "承認待ち"
+      "pendingAccept": "承認待ち",
+      "alreadySeated": "既に着席"
     },
     "teamAccounts": {
       "title": "チームアカウント",

@@ -453,7 +453,7 @@ export function ZhiyuRoomPage() {
   const [fleetSubs, setFleetSubs] = useState<FleetSub[] | null>(null);
   const [fleetIdDraft, setFleetIdDraft] = useState("");
   const [summonPlan, setSummonPlan] = useState<SummonPlan | null>(null);
-  const [summonResult, setSummonResult] = useState<{ ref: string; ok: boolean; error?: string; admitted?: boolean }[] | null>(null);
+  const [summonResult, setSummonResult] = useState<{ ref: string; ok: boolean; error?: string; admitted?: boolean; already?: boolean }[] | null>(null);
   const reloadFleetSubs = useCallback(async () => {
     if (!isOwner || !active) return setFleetSubs(null);
     try {
@@ -1126,7 +1126,7 @@ export function ZhiyuRoomPage() {
                   className="h-7 flex-1 px-2 text-xs"
                   disabled={!summonPlan || !summonPlan.summonable.length}
                   onClick={async () => {
-                    const r = await jcall<{ results: { ref: string; ok: boolean; error?: string; admitted?: boolean }[] }>("POST", `/api/zhiyu/rooms/${roomId}/fleet-summon`, { fleetId: fleetIdDraft });
+                    const r = await jcall<{ results: { ref: string; ok: boolean; error?: string; admitted?: boolean; already?: boolean }[] }>("POST", `/api/zhiyu/rooms/${roomId}/fleet-summon`, { fleetId: fleetIdDraft });
                     setSummonResult(r.results);
                     setFleetIdDraft("");
                     await reloadFleetSubs();
@@ -1155,7 +1155,7 @@ export function ZhiyuRoomPage() {
                   {summonResult.map((r) => (
                     <div key={r.ref} className={r.ok ? "text-primary" : "text-destructive"}>
                       {r.ok ? "✓" : "✗"} {r.ref}
-                      {r.admitted ? `：${t("zhiyu.fleet.admitted")}` : r.ok ? `：${t("zhiyu.fleet.pendingAccept")}` : ""}
+                      {r.admitted ? `：${t("zhiyu.fleet.admitted")}` : r.already ? `：${t("zhiyu.fleet.alreadySeated")}` : r.ok ? `：${t("zhiyu.fleet.pendingAccept")}` : ""}
                       {r.error ? `：${r.error}` : ""}
                     </div>
                   ))}

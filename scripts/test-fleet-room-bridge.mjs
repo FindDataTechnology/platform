@@ -537,3 +537,30 @@ test("auto-accept off keeps every summon pending (the policy is real)", async ()
     server2.close();
   }
 });
+
+test("an already-seated post is not counted as a failure", async () => {
+  sample = overview([
+    fleetShape("fleet_dup", "重复队", {
+      formation: {
+        members: [{ id: "ml", title: "本地岗", targetKind: "persona", status: "on_duty", targetId: "user.preset-2", servingPath: null }],
+        edges: [],
+        truncated: false,
+      },
+      stream: [],
+    }),
+  ]);
+  const dupRoom = store.roomCreate({ title: "重复召唤房", ownerEmail: OWNER });
+  const seatRef = "persona:fleet_dup:ml";
+  store.memberEnsure({ roomId: dupRoom.id, kind: "agent", ref: seatRef, display: "本地岗" });
+  const { server2, call2 } = startSummonBridge({ servingDeployments: async () => [] });
+  try {
+    const r = await call2("POST", `/api/zhiyu/rooms/${dupRoom.id}/fleet-summon`, { fleetId: "fleet_dup" });
+    assert.equal(r.body.results[0].ok, true, "already seated is not a failure");
+    assert.equal(r.body.results[0].already, true);
+    const row = store.messagesAfter(dupRoom.id, 0).find((m) => m.meta?.bridge === "summon_result");
+    assert.match(row.content, /1 席原已在场/);
+    assert.doesNotMatch(row.content, /未能召唤/);
+  } finally {
+    server2.close();
+  }
+});

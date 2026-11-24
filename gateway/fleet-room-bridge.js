@@ -284,9 +284,12 @@ export function registerFleetRoomBridge(app, {
     for (const member of plan.summonable) {
       try {
         // Already seated → honest no-op (kernel invite route's 409 semantics),
-        // not a junk invite row for a member who is already in the room.
+        // not a junk invite row for a member who is already in the room. It is
+        // NOT a failure: `ok: true` with `already: true` so the outcome line
+        // does not count an already-seated post as "未能召唤" (2026-11-24 —
+        // the real UI read "5 席已入席，1 席未能召唤" for six healthy posts).
         if (store.memberFor(req.params.id, "agent", member.ref)?.state === "active") {
-          results.push({ ref: member.ref, ok: false, error: "already a member" });
+          results.push({ ref: member.ref, ok: true, already: true });
           continue;
         }
         // idemKey is NOT NULL UNIQUE in the invites table — the kernel's own
@@ -352,17 +355,22 @@ export function registerFleetRoomBridge(app, {
     // lived in the settings panel (2026-11-24 user report). One row, naming the
     // counts, so the room body answers "did that work?" without a second tab.
     const admitted = results.filter((r) => r.admitted).length;
-    const pending = results.filter((r) => r.ok && !r.admitted).length;
+    // `already` = it was seated before this summon. Counting those as "待接受"
+    // would be a lie in the other direction (they need nothing from the owner).
+    const already = results.filter((r) => r.already).length;
+    const pending = results.filter((r) => r.ok && !r.admitted && !r.already).length;
     const failed = results.filter((r) => !r.ok).length;
     if (results.length) {
       const bits = [];
       if (admitted) bits.push(`${admitted} 席已入席`);
+      if (already) bits.push(`${already} 席原已在场`);
       if (pending) bits.push(`${pending} 席待接受`);
       if (failed) bits.push(`${failed} 席未能召唤`);
       systemRow(store, req.params.id, `「${fleet.name}」召唤完成：${bits.join("，")}。`, {
         fleetId,
         bridge: "summon_result",
         admitted,
+        already,
         pending,
         failed,
       });

@@ -4266,7 +4266,8 @@
       "summon": "Invoquer",
       "cockpitOnly": "{{title}} : pas de face de service — voir/agir dans le cockpit",
       "admitted": "installé",
-      "pendingAccept": "en attente d'acceptation"
+      "pendingAccept": "en attente d'acceptation",
+      "alreadySeated": "déjà installé"
     },
     "teamAccounts": {
       "title": "Compte d'équipe",

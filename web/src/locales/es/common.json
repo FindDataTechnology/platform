@@ -4266,7 +4266,8 @@
       "summon": "Invocar",
       "cockpitOnly": "{{title}}: sin cara de servicio — consulta/actúa en la cabina",
       "admitted": "admitido",
-      "pendingAccept": "pendiente de aceptación"
+      "pendingAccept": "pendiente de aceptación",
+      "alreadySeated": "ya estaba"
     },
     "teamAccounts": {
       "title": "Cuenta de equipo",

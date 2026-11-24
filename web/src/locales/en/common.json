@@ -4266,7 +4266,8 @@
       "summon": "Summon",
       "cockpitOnly": "{{title}}: no serving face — see/act in the cockpit",
       "admitted": "joined",
-      "pendingAccept": "awaiting acceptance"
+      "pendingAccept": "awaiting acceptance",
+      "alreadySeated": "already seated"
     },
     "teamAccounts": {
       "title": "Team Account",
