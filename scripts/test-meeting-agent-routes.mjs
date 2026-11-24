@@ -187,3 +187,33 @@ test("media route: an ended meeting has no media room to join (409)", async () =
     assert.equal(r.status, 409);
   } finally { h.close(); }
 });
+
+test("to-say feed: only agent rows after the cursor, with a monotone cursor", async () => {
+  const h = await boot();
+  try {
+    const base = `/api/zhiyu/meetings/${h.meeting.id}/to-say`;
+    const empty = await (await fetch(`${h.base}${base}`, { headers: h.door })).json();
+    assert.deepEqual([empty.cursor, empty.items.length], [0, 0], "nothing said yet");
+
+    // Append an agent row and a human row; only the agent one is to speak.
+    const seat = h.store.memberFor(h.room.id, "user", OWNER) || h.store.memberAdd({ roomId: h.room.id, kind: "user", ref: OWNER, display: OWNER });
+    const a = h.store.messageAppend({ roomId: h.room.id, kind: "agent", fromAgent: 1, senderMemberId: seat.id, content: "我来回答。" });
+    h.store.messageAppend({ roomId: h.room.id, kind: "human", senderMemberId: seat.id, content: "人类消息不念" });
+
+    const r1 = await (await fetch(`${h.base}${base}`, { headers: h.door })).json();
+    assert.equal(r1.items.length, 1, "only the agent row");
+    assert.equal(r1.items[0].text, "我来回答。");
+    assert.ok(r1.cursor >= a.seq);
+
+    const r2 = await (await fetch(`${h.base}${base}?after=${r1.cursor}`, { headers: h.door })).json();
+    assert.equal(r2.items.length, 0, "cursor is idempotent: nothing new");
+  } finally { h.close(); }
+});
+
+test("to-say feed: the machine door is required (401)", async () => {
+  const h = await boot();
+  try {
+    const r = await fetch(`${h.base}/api/zhiyu/meetings/${h.meeting.id}/to-say`);
+    assert.equal(r.status, 401);
+  } finally { h.close(); }
+});
