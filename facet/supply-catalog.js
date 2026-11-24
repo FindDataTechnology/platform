@@ -76,7 +76,18 @@ export const FACADE_STATUS_UNKNOWN = "unknown";
 /** Deployment state for an agent nothing is serving. */
 export const UNDEPLOYED = "undeployed";
 
-export function projectFacadeEntries(agents, { bySlug = new Map(), asOf = null, attach = null, registrations = [] } = {}) {
+/** 策展轨查找（`market-annotations.json` 的 `facades` 键，按 slug 索引且大小写
+ *  不敏感 —— 两个来源给的 slug 大小写不同）。没有轨或没配时不产出，调用方
+ *  退回 zh 兜底。 */
+function lookupAnnotation(annotationFn, slug) {
+  if (typeof annotationFn !== "function" || !slug) return undefined;
+  return annotationFn(String(slug)) ?? undefined;
+}
+
+export function projectFacadeEntries(
+  agents,
+  { bySlug = new Map(), asOf = null, attach = null, registrations = [], annotationFn = null } = {},
+) {
   const out = { facades: [], dropped: 0, coerced: 0 };
   if (!Array.isArray(agents)) return out;
 
@@ -129,13 +140,19 @@ export function projectFacadeEntries(agents, { bySlug = new Map(), asOf = null, 
       runnable: a.runnable === "installable" ? "installable" : "reachable",
       deployment: joined ? { ...joined, state } : deployment,
     };
-    row.annotation = a.annotation ?? zhFallbackAnnotation({
-      name: row.name,
-      summary: row.description,
-      whenToUse: Array.isArray(a.skills) && a.skills.length ? `skills: ${a.skills.map((sk) => sk?.id ?? sk).filter(Boolean).join(", ")}` : null,
-      source: "wanxing-facade",
-      updatedAt: asOf,
-    });
+    // 策展轨优先（facade 的注释此前完全没有轨道，zhFallbackAnnotation 把中文
+    // 灌进五个语言槽 —— 英文界面下 56 支 agent 全显示中文）。查找键是
+    // `facade:<slug>`：与 MCP entry 共用一个文件但不同命名空间，避免撞名。
+    row.annotation =
+      a.annotation ??
+      lookupAnnotation(annotationFn, row.id) ??
+      zhFallbackAnnotation({
+        name: row.name,
+        summary: row.description,
+        whenToUse: Array.isArray(a.skills) && a.skills.length ? `skills: ${a.skills.map((sk) => sk?.id ?? sk).filter(Boolean).join(", ")}` : null,
+        source: "wanxing-facade",
+        updatedAt: asOf,
+      });
     // 证据摘要由调用方注入（`species: "facade"` 的挂载点）。
     // 为什么要一个钩子而不是在这里直接调 attachEvidenceSummary：
     // projectFacadeEntries 是**纯函数**（有断言守着"不修改入参"），而证据摘要
@@ -179,13 +196,16 @@ export function projectFacadeEntries(agents, { bySlug = new Map(), asOf = null, 
         asOf,
       },
     };
-    row.annotation = card.annotation ?? zhFallbackAnnotation({
-      name: row.name,
-      summary: row.description,
-      whenToUse: null,
-      source: "registry-agentcard",
-      updatedAt: asOf,
-    });
+    row.annotation =
+      card.annotation ??
+      lookupAnnotation(annotationFn, row.id) ??
+      zhFallbackAnnotation({
+        name: row.name,
+        summary: row.description,
+        whenToUse: null,
+        source: "registry-agentcard",
+        updatedAt: asOf,
+      });
     if (typeof attach === "function") attach(row, card, { species: "facade", today: asOf });
     out.facades.push(row);
   }
@@ -370,6 +390,9 @@ export function registerSupplyCatalogRoutes(app, {
   // Registry AgentCards (unify-supply-spine-lineage 5.2): a second source for
   // the facade species. `() => []` when the registry leg is not wired.
   registrationsFn = () => [],
+  // Curated annotation track (facade:<slug>). Absent = every row falls back to
+  // zhFallbackAnnotation, i.e. the pre-annotation behaviour.
+  facadeAnnotationFn = null,
 }) {
   const _requestLocale = (req) =>
     resolveLocale({ locale: req.query.locale, acceptLanguage: req.headers["accept-language"] });
@@ -409,6 +432,7 @@ export function registerSupplyCatalogRoutes(app, {
       asOf,
       attach: (row, raw, opts) => attachEvidenceSummary(row, raw, opts),
       registrations: registrationsFn(),
+      annotationFn: facadeAnnotationFn,
     });
     if (dropped || coerced) {
       // Visible degradation: the counts ride the response so a silent upstream
@@ -445,7 +469,7 @@ export function registerSupplyCatalogRoutes(app, {
 // and hand their snapshots to the routes. Absent config degrades honestly
 // (empty + source_absent) — the facet service never fails to boot over a
 // missing feed (same posture as the registry bridge).
-export function initSupplyCatalog(app, { resolveUser, registry }) {
+export function initSupplyCatalog(app, { resolveUser, registry, facadeAnnotationFn = null }) {
   const facadeBase = (process.env.WANXING_FACADE_URL || "").trim().replace(/\/+$/, "");
   const facadeSource = createSource({
     url: facadeBase ? `${facadeBase}/api/wanxing/v1/agents` : "",
@@ -464,6 +488,7 @@ export function initSupplyCatalog(app, { resolveUser, registry }) {
     deploymentsFn: () => registry?.allDeployments?.() ?? [],
     facadeSource,
     anchorSource,
+    facadeAnnotationFn,
     // The registry's agent leg lives in the bridge (getAgentEntries), not on
     // the pack registry object. Mapped here to the card shape the projector
     // reads (slug/name/description); everything else it needs it derives.

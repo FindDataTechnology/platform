@@ -30,7 +30,7 @@ import { createLogtoAuth } from "../server/logto-auth.js";
 import { resolveSessionSecret } from "../server/session.js";
 import { createResolveUser } from "./identity.js";
 import { initFacetMcpCatalog } from "./mcp-catalog.js";
-import { getRepoAnnotation, getRepoSkillAnnotation, loadRepoAnnotations } from "../lib/market-annotations.js";
+import { getFacadeAnnotation, getRepoAnnotation, getRepoSkillAnnotation, loadRepoAnnotations } from "../lib/market-annotations.js";
 import { bundledJson } from "../paths.js";
 import { initSupplyCatalog } from "./supply-catalog.js";
 import { registerTeamConsoleProxy } from "./team-console-proxy.js";
@@ -334,6 +334,11 @@ await initFacetMcpCatalog(app, {
 // TTL sources never block boot and never fabricate rows.
 initSupplyCatalog(app, {
   resolveUser,
+  // 策展注释轨：此前 facade 物种完全没有注释轨道，zhFallbackAnnotation 把中文
+  // 灌进五个语言槽，英文界面下 56 支 agent 全中文。轨在
+  // market-annotations.json 的 `facades` 键（按 slug 索引，大小写不敏感）——
+  // 不放进 `entries`：那张表的键是 MCP registry 名，有 key-shape 闸守着。
+  facadeAnnotationFn: (slug) => getFacadeAnnotation(slug),
   registry: {
     ...registry,
     // Registry AgentCards ride the bridge's agents leg (unify-supply-spine-

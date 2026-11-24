@@ -117,6 +117,26 @@ test("committed market-annotations.json: full-file validate + pathToName-shaped 
     assert.match(name, /^[a-z0-9][a-z0-9._-]*$/i, `${name} is not pathToName-shaped`);
   }
   assert.ok(Object.keys(doc.entries).includes("fd-quant"), "fd-quant sample shipped");
+
+  // Facade 轨是独立键（2026-11-24）：`entries` 的键必须是 MCP registry 名
+  // （pathToName 形状、无斜杠），而 facade 的键是 pack 派生的 slug —— 混进去
+  // 会让上面那条 key-shape 闸失去意义。这里钉住两个域不交叉，且 facade 轨
+  // 自己也要过同一个 validateAnnotation。
+  const facades = doc.facades ?? {};
+  for (const [slug, entry] of Object.entries(facades)) {
+    assert.doesNotMatch(slug, /^facade:/, `facades['${slug}'] must not carry the old namespace prefix`);
+    assert.doesNotMatch(slug, /\//, `facades['${slug}'] must not contain a slash`);
+    const r = validateAnnotation(entry.annotation, `facades['${slug}']`);
+    assert.ok(r.ok, `facades['${slug}']: ${r.error}`);
+    // 五语齐全：既有 entries/skills 的标准，facade 轨不降低。
+    for (const locale of ["zh", "en", "ja", "es", "fr"]) {
+      assert.ok(entry.annotation.human[locale], `facades['${slug}'] lacks the ${locale} track`);
+    }
+    const en = entry.annotation.human.en;
+    const zh = entry.annotation.human.zh;
+    assert.notEqual(en.summary, zh.summary, `facades['${slug}']: en summary is a copy of zh`);
+  }
+  assert.ok(Object.keys(facades).length > 0, "the facade track ships annotations");
 });
 
 // The bundled copy is a DERIVED artifact of supply-annotations/dist — it is
