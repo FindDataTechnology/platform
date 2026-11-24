@@ -25,6 +25,10 @@ const db = await import("../db.js");
 const chatHistory = await import("../chat-history.js");
 const bots = await import("../server/bots.js");
 const { createAppContext } = await import("../server/context.js");
+// The test OWNS the acceptance store so teardown can close it before deleting
+// the directory (see the after-hook comment).
+const { createBotAcceptance } = await import("../server/bot-acceptance.js");
+const acceptance = createBotAcceptance({ dir: path.join(tmpRoot, "bot-acceptance") });
 const { registerAuth } = await import("../server/auth.js");
 const { registerBotRoutes, WEBHOOK_PREFIX } = await import("../server/routes/bots.js");
 const { createFleetDatabase, setFleetDatabase } = await import("../server/routes/fleets-db.js");
@@ -70,6 +74,7 @@ before(async () => {
   const jsonBodyParser = express.json();
   app.use((req, res, next) => (req.path.startsWith(WEBHOOK_PREFIX) ? next() : jsonBodyParser(req, res, next)));
   ctx = createAppContext({ AUTH_MODE: "none" });
+  ctx.botsAcceptance = acceptance;
   ctx.app = app;
   // The REAL wake wiring (mirror of server.js): bots.js calls this after its
   // inbound guards; the real module scans the fleet DB and creates the task.
@@ -97,22 +102,16 @@ after(async () => {
   bots.stopAll();
   await engine.idle?.();
   server?.close();
-  // The before-hook wires a real bots lane that writes acceptance records
-  // asynchronously; a fixed 200ms was enough locally and not on a CI runner —
-  // the tail landed after the test ended, writing into tmpRoot while this hook
-  // was deleting it (ENOENT → unhandledRejection, 2026-11-23). Wait for the
-  // engine to actually go quiet, then give the last write a beat, and treat the
-  // cleanup as best-effort so a stray record can never fail the run.
-  for (let i = 0; i < 20; i += 1) {
-    await new Promise((r) => setTimeout(r, 100));
-    if (!engine.isBusy?.()) break;
-  }
-  await new Promise((r) => setTimeout(r, 400));
-  try {
-    fs.rmSync(tmpRoot, { recursive: true, force: true });
-  } catch {
-    /* a late writer already removed it, or still holds it — the temp dir is disposable */
-  }
+  // A request handler can still be in flight here. Deleting tmpRoot while it
+  // writes threw ENOENT, which the runner reports as "asynchronous activity
+  // after the test ended" — failing a run whose three cases all passed
+  // (observed twice, identical text: 2026-11-24T01:36 and 02:54).
+  //
+  // Polling for quiescence does not help (in-flight HTTP callbacks are not
+  // tracked by the engine), so the store gets a close() seam instead: after it,
+  // accept() is a no-op and the delete below can never race a write.
+  acceptance.close();
+  fs.rmSync(tmpRoot, { recursive: true, force: true });
 });
 
 const postJson = (p, body) =>

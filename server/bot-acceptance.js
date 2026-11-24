@@ -106,7 +106,15 @@ export function createBotAcceptance({ dir = null, now = Date.now } = {}) {
   // key?, message?, given?, adapterReq? }. Returns { record, duplicate } —
   // duplicate=true means the key was already live: the record is stored as a
   // done/duplicate note (observable) and the caller must NOT run a turn.
+  // Set by close(): after teardown, accept() is a no-op instead of a write
+  // into a directory the caller is about to delete (see the return statement).
+  let closed = false;
+  function close() {
+    closed = true;
+  }
+
   function accept(rec) {
+    if (closed) return { record: null, duplicate: false, closed: true };
     if (records.size >= MAX_RECORDS) {
       const err = new Error(`acceptance store full (${MAX_RECORDS} live records)`);
       err.code = "BOTS_ACCEPTANCE_FULL";
@@ -174,5 +182,11 @@ export function createBotAcceptance({ dir = null, now = Date.now } = {}) {
   // is the constructor's job, not an extra call the host must remember.
   load();
 
-  return { root, load, accept, markDispatched, markDone, pending, all, byId, cleanup, MAX_RECORDS };
+  // Teardown seam for tests (and for a graceful process stop): after close(),
+  // accept() is a no-op instead of a write into a directory the caller is
+  // about to delete. Without it, a request handler still in flight at teardown
+  // writes after the delete and throws ENOENT — the test runner reports that as
+  // "asynchronous activity after the test ended", failing a run whose cases all
+  // passed (scripts/test-bots-event-wake.mjs, observed 2026-11-24).
+  return { root, load, accept, markDispatched, markDone, pending, all, byId, cleanup, close, MAX_RECORDS, get closed() { return closed; } };
 }
