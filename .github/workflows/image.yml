@@ -28,7 +28,7 @@ on:
 # QUEUED, not cancelling (openspec: queue-release-ci-runs). Killing an image
 # build mid-push leaves a half-written tag; waiting is strictly better.
 concurrency:
-  group: image-${{ github.ref }}
+  group: image-${{ github.sha }}
   cancel-in-progress: false
 
 permissions:
