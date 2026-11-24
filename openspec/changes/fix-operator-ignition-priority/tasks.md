@@ -20,10 +20,14 @@
 
 ## 1b. 老化豁免的前提（2026-11-09 实测补入）
 
-- [ ] 1b.1 定义"等待超限"：上限 = max(老化上限 × 3, 回合预算, 60 分钟)——验证：单测断言三个输入各取哪一支，以及非法输入回落默认
-- [ ] 1b.2 有 `nextRun` 的点火轮超限时按普通轮 `skipped`，error 写明等待与"由下一次排期接替"——验证：构造 human 轮等待超限且无槽，断言 state=skipped 且 error 含两个要素
-- [ ] 1b.3 无 `nextRun` 的 manual 点火轮超限时不丢弃，但在就绪面暴露为可辨识停滞——验证：构造同场景，断言 state 仍 queued 且就绪面出现该轮的停滞标识（字段名以实现为准，须能从 `/readyz` 读出）
-- [ ] 1b.4 未超限的点火轮仍豁免老化——验证：等待为上限的 1/2 时，断言不被丢弃
+- [x] 1b.1 定义"等待超限"：上限 = max(老化上限 × 3, 回合预算, 60 分钟)——验证：单测断言三个输入各取哪一支，以及非法输入回落默认
+      —— 实现为 `ignitionStallBoundMs(task)`，4 条用例断言三支各取哪支 + 老化关闭时一并关闭
+- [x] 1b.2 有 `nextRun` 的点火轮超限时按普通轮 `skipped`，error 写明等待与"由下一次排期接替"——验证：构造 human 轮等待超限且无槽，断言 state=skipped 且 error 含两个要素
+      —— 用例 `1b.2 a scheduled ignition past the bound is skipped…` 断言 state=skipped、error 含等待与接替者、skippedReason=ignition_stall
+- [x] 1b.3 无 `nextRun` 的 manual 点火轮超限时不丢弃，但在就绪面暴露为可辨识停滞——验证：构造同场景，断言 state 仍 queued 且就绪面出现该轮的停滞标识（字段名以实现为准，须能从 `/readyz` 读出）
+      —— 用例 `1b.3 …KEPT and surfaced as stalled` 断言 state 仍 queued、`stalledIgnition=true`、`queueHealth().stalledIgnitions===1`；**不并入 degraded**
+- [x] 1b.4 未超限的点火轮仍豁免老化——验证：等待为上限的 1/2 时，断言不被丢弃
+      —— 用例 `1b.4 an ignition inside the bound keeps the existing exemption`：等待为上限一半时仍 queued 且不标停滞
 - [x] 1b.5 既有 `queuedby-human-exempts-queue-staleness` 的用例全绿（豁免本身不得被这次改动破坏）——验证：`node --test scripts/test-queue-staleness.mjs`
       —— `test-queue-staleness.mjs` 实测 **17 pass / 0 fail**（2026-11-21 复跑，含 `a manual run is never aged out`）
 
