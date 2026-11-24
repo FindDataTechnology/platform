@@ -1417,6 +1417,37 @@ const MIGRATIONS = [
       `CREATE INDEX IF NOT EXISTS idx_outbound_audience ON outbound_ledger (audience, created_at)`,
     ],
   },
+  {
+    version: 133,
+    // adopt-fd-bot-transport 6.3, restored 2026-11-24. The original was v125 and
+    // it vanished in the same 5dfa5a607 deletion that took setBotTransport and
+    // four reply-window helpers: nothing re-created the columns, so every bot
+    // row write threw "no such column: transport" at runtime while the files
+    // read cleanly.
+    //
+    // Re-issued under a NEW number on purpose: a database that already ran v125
+    // has the columns, and bumping to a number it has not seen is what gets the
+    // migration chain to head. Each step is guarded, so running on such a
+    // database is a no-op.
+    //
+    // Two nullable columns, and "both null" is the pre-change behaviour byte for
+    // byte — every existing row keeps running through the in-cell adapter. A row
+    // is switched by writing `transport='fd-bot'` plus the binding id fd-bot
+    // returned, which is what the subscriber endpoint uses to map an incoming
+    // envelope back to THIS bot (a platform type is not enough: two bots may
+    // share one platform).
+    apply: (db) => {
+      const cols = new Set(db.prepare("PRAGMA table_info(bots)").all().map((c) => c.name));
+      // Five columns, all in BOT_COLS: dropping any one of them turns every bot
+      // read into a SQL error while the source still looks complete.
+      if (!cols.has("transport")) db.exec("ALTER TABLE bots ADD COLUMN transport TEXT");
+      if (!cols.has("fd_bot_binding_id")) db.exec("ALTER TABLE bots ADD COLUMN fd_bot_binding_id TEXT");
+      if (!cols.has("allowed_senders")) db.exec("ALTER TABLE bots ADD COLUMN allowed_senders TEXT");
+      if (!cols.has("zhi_account_id")) db.exec("ALTER TABLE bots ADD COLUMN zhi_account_id TEXT");
+      if (!cols.has("zhi_outbound_bot_id")) db.exec("ALTER TABLE bots ADD COLUMN zhi_outbound_bot_id TEXT");
+      db.exec("CREATE INDEX IF NOT EXISTS idx_bots_fd_bot_binding ON bots(fd_bot_binding_id)");
+    },
+  },
 ];
 
 function nowIso() {
@@ -4033,7 +4064,7 @@ export function deleteUserPreset(id) {
 // server/bots.js — never hand a row straight to res.json().
 
 const BOT_COLS =
-  "id, type, name, enabled, secret, credentials, effort, context_budget AS contextBudget, zhi_room_id AS zhiRoomId, zhi_bridge_cursor AS zhiBridgeCursor, owner_email AS ownerEmail, persona, allow_tools AS allowTools, created_at AS createdAt";
+  "id, type, name, enabled, secret, credentials, effort, context_budget AS contextBudget, zhi_room_id AS zhiRoomId, zhi_account_id AS zhiAccountId, zhi_bridge_cursor AS zhiBridgeCursor, zhi_outbound_bot_id AS zhiOutboundBotId, owner_email AS ownerEmail, persona, allow_tools AS allowTools, allowed_senders AS allowedSenders, transport, fd_bot_binding_id AS fdBotBindingId, created_at AS createdAt";
 
 function hydrateBot(row) {
   if (!row) return null;
@@ -4052,11 +4083,11 @@ export function getBot(id) {
   return hydrateBot(stmt(`SELECT ${BOT_COLS} FROM bots WHERE id = ?`).get(id));
 }
 
-export function addBot({ id, type, name, credentials, secret, enabled = true, ownerEmail = null, effort = null, contextBudget = null, persona = null, allowTools = false }) {
+export function addBot({ id, type, name, credentials, secret, enabled = true, ownerEmail = null, effort = null, contextBudget = null, persona = null, allowTools = false, allowedSenders = [] }) {
   if (!dbReady) return null;
   stmt(
-    `INSERT INTO bots (id, type, name, enabled, secret, credentials, effort, context_budget, created_at, owner_email, persona, allow_tools)
-     VALUES (@id, @type, @name, @enabled, @secret, @credentials, @effort, @context_budget, @created_at, @owner_email, @persona, @allow_tools)`
+    `INSERT INTO bots (id, type, name, enabled, secret, credentials, effort, context_budget, created_at, owner_email, persona, allow_tools, allowed_senders)
+     VALUES (@id, @type, @name, @enabled, @secret, @credentials, @effort, @context_budget, @created_at, @owner_email, @persona, @allow_tools, @allowed_senders)`
   ).run({
     id,
     type,
@@ -4070,6 +4101,9 @@ export function addBot({ id, type, name, credentials, secret, enabled = true, ow
     owner_email: ownerEmail ?? null,
     persona: String(persona ?? "").trim() || null,
     allow_tools: allowTools ? 1 : 0,
+    // Empty list is stored as NULL, so "never configured" and "explicitly
+    // cleared" are the same state — both mean no allowlist.
+    allowed_senders: Array.isArray(allowedSenders) && allowedSenders.length ? JSON.stringify(allowedSenders) : null,
   });
   return getBot(id);
 }
@@ -4103,6 +4137,54 @@ export function updateBot(id, { name, credentials, enabled, effort, contextBudge
 
 // add-zhiyu-im-bridge: the output bridge's restart-safe cursor (room message
 // seq of the last row successfully delivered to IM).
+// Restored 2026-11-24: these five exports were dropped by 5dfa5a607
+// ("节奏文本加内容闸"), a commit that had no business touching db.js — the same
+// shape as c009aed7d earlier that day (a restore that kept callers and lost
+// implementations). Copied verbatim from 6fe58dc5f, the commit that added them.
+// Judge for this class: every named export a caller imports must exist — the
+// files look fine and the failure only lands at import time.
+
+export function setBotTransport(botId, transport, fdBotBindingId = null) {
+  if (!dbReady) return null;
+  if (transport !== "legacy" && transport !== "fd-bot") return null;
+  stmt("UPDATE bots SET transport = @transport, fd_bot_binding_id = @binding WHERE id = @id").run({
+    id: botId,
+    transport: transport === "legacy" ? null : "fd-bot",
+    binding: transport === "legacy" ? null : fdBotBindingId || null,
+  });
+  return getBot(botId);
+}
+export function deleteBotReplyWindow(chatKey) {
+  if (!dbReady || !chatKey) return false;
+  return stmt(`DELETE FROM bot_reply_windows WHERE chat_key = ?`).run(String(chatKey)).changes > 0;
+}
+
+export function getBotReplyWindow(chatKey, ttlMs) {
+  if (!dbReady || !chatKey) return null;
+  const row = stmt(`SELECT url, noted_at AS notedAt FROM bot_reply_windows WHERE chat_key = ?`).get(String(chatKey));
+  if (!row) return null;
+  if (Number.isFinite(ttlMs) && Date.now() - Number(row.notedAt) > ttlMs) {
+    stmt(`DELETE FROM bot_reply_windows WHERE chat_key = ?`).run(String(chatKey));
+    return null;
+  }
+  return { url: row.url, at: Number(row.notedAt) };
+}
+
+export function noteBotReplyWindow(chatKey, url, notedAt = Date.now()) {
+  if (!dbReady || !chatKey || !url) return false;
+  return (
+    stmt(
+      `INSERT INTO bot_reply_windows (chat_key, url, noted_at) VALUES (@chat_key, @url, @noted_at)
+       ON CONFLICT(chat_key) DO UPDATE SET url = @url, noted_at = @noted_at`,
+    ).run({ chat_key: String(chatKey), url: String(url), noted_at: Number(notedAt) }) .changes > 0
+  );
+}
+
+export function pruneBotReplyWindows(ttlMs) {
+  if (!dbReady || !Number.isFinite(ttlMs)) return 0;
+  return stmt(`DELETE FROM bot_reply_windows WHERE noted_at < ?`).run(Date.now() - ttlMs).changes;
+}
+
 export function setBotBridgeCursor(botId, seq) {
   if (!dbReady) return false;
   return stmt("UPDATE bots SET zhi_bridge_cursor = ? WHERE id = ?").run(Number(seq) || 0, botId).changes > 0;
