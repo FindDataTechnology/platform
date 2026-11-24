@@ -18,13 +18,13 @@
 
 - [x] 3.2 降级：`fetch` 失败或 `preview` 全空时渲染现有的灰底物种 chip + 「Open the catalog」按钮（即今天的形态），不出现错误文案、不出现空白容器。验证：e2e 用 `page.route` 让 `counts.json` 返回 500，断言灰底 chip 仍在、无 `entry-catalog-error` 之类元素。
 
-- [ ] 3.3 高度不变性：142 条库存与只有 3 条库存的两种夹具下，入口页该段高度相同（D6）。验证：e2e 断言该段 `boundingBox().height` 在两次路由桩下相等（容差 ±2px）。
+- [x] 3.3 高度不变性：142 条库存与只有 3 条库存的两种夹具下，入口页该段高度相同（D6）。验证：e2e 断言该段 `boundingBox().height` 在两次路由桩下相等（容差 ±2px）。
 
 ## 4. 市场卡片：outcomes 一行
 
 - [x] 4.1 `web/src/components/packs/PackCard.tsx`：承诺位之下渲染 `display.outcomes` 前 2 条的 `title`，`·` 分隔，`line-clamp-1`。未声明或空数组时**不渲染元素**（不是渲染空 `<p>`）。验证：`e2e/packs.spec.js` 新增——声明了 outcomes 的夹具卡出现该行且文本含第一个 outcome 的 title；未声明的夹具卡该行 `toHaveCount(0)`。
 
-- [ ] 4.2 高度一致：声明与未声明 outcomes 的两个同形夹具，卡片高度差 ≤2px（D7 的 clamp 论证）。验证：同一条 e2e 内比较 `boundingBox().height`。
+- [x] 4.2 高度一致：声明与未声明 outcomes 的两个同形夹具，卡片高度差 ≤2px（D7 的 clamp 论证）。验证：同一条 e2e 内比较 `boundingBox().height`。
 
 ## 5. 文案与既有闸
 
@@ -36,4 +36,4 @@
 
 - [ ] 6.1 真实数据验收：线上重新导出后打开 `#/catalog` 与 `#/`，截图确认——目录五张物种卡各有预览条目、入口段三张缩略卡带物种标签、市场卡片出现「你会得到什么」行。验证：三张截图 + `curl counts.json | python3 -c "..."` 的形状输出，附 PR。
 
-- [ ] 6.2 跑完整闸：`npm run web:build:e2e`、`node --test scripts/test-material-previews.mjs`、`npx playwright test e2e/facet-shell.spec.js e2e/packs.spec.js --project=fast --workers=1`、`node scripts/check-locales.js`、`node scripts/design-lint.mjs`。验证：全部退出码 0。
+- [x] 6.2 跑完整闸：`npm run web:build:e2e`、`node --test scripts/test-material-previews.mjs`、`npx playwright test e2e/facet-shell.spec.js e2e/packs.spec.js --project=fast --workers=1`、`node scripts/check-locales.js`、`node scripts/design-lint.mjs`。验证：全部退出码 0。

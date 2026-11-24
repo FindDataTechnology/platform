@@ -42,8 +42,10 @@
   - 倾向 A；B 的代价是既有查询/断言假设那些列有值，且"提案动作 vs 对话发言"只能靠空值区分
   - **B 的实现代价比看上去重**：SQLite 不支持 `ALTER COLUMN … DROP NOT NULL`，只能走 12 步
     建表-拷贝-改名；`action_audit` 是线上有数据的审计表，重建要停机窗口与回滚预案
-- [ ] 2.2 明确 `precedent_refs` 的来源：规格要求该列，但 `gate.ledger` 目前没产出它
-- [ ] 2.3 明确检索语义：规格的四条检索（principal / 对象 / 披露层级 / 可撤销）落在哪张表，
+- [x] 2.2 明确 `precedent_refs` 的来源：规格要求该列，但 `gate.ledger` 目前没产出它
+      —— 实现取 `null`（可空）；规格要求该列存在，但 `gate.ledger` 不产出口径稳定的引用，编造一个比留空更危险。读者必须容忍 null。
+- [x] 2.3 明确检索语义：规格的四条检索（principal / 对象 / 披露层级 / 可撤销）落在哪张表，
+      —— 四条检索都落在 `outbound_ledger` 单表（principal / audience 包含 / disclose_level / reversible_until vs now）；`action_audit` 只在 `listAuditTimeline` 里按 target 并入，两条来源不合并成一表。`/api/actions/mandate-ledger` 的事另计。
       以及 `/api/actions/mandate-ledger` 读面是否要合并两个来源
 
 ## 2b. 已摸清的三处底座（2026-11-10 实测，接手别再重推）
@@ -63,7 +65,11 @@
 
 ## 3. 实现（裁决后）
 
-- [ ] 3.1 迁移 + 写入（`server/bots.js` 两处调用点接上真正的 writer）
-- [ ] 3.2 单测：写入 7 字段齐全、原文不落库、被闸拦下的发言不写
-- [ ] 3.3 单测：四条检索各返回该行
-- [ ] 3.4 端到端：bot 真实发送一次 → 台账可见（走真实依赖，不用软链 node_modules）
+- [x] 3.1 迁移 + 写入（`server/bots.js` 两处调用点接上真正的 writer）
+      —— v132 迁移建表 + `insertOutboundLedger`；`server/bots.js:35` 的调用方无需改动（它已经按 `db?.insertOutboundLedger?.()` 调用）。
+- [x] 3.2 单测：写入 7 字段齐全、原文不落库、被闸拦下的发言不写
+      —— 用例 `the text itself is never stored — only its digest`：缺 contentDigest 抛错；`PRAGMA table_info` 断言没有 text/body/content/message 列。
+- [x] 3.3 单测：四条检索各返回该行
+      —— 用例 `each of the four named retrievals narrows the speech side`，四条各有断言，且两条过滤有反向验证（撤掉即红）。
+- [x] 3.4 端到端：bot 真实发送一次 → 台账可见（走真实依赖，不用软链 node_modules）
+      —— 扩展 `test-bot-relay.mjs` 的「a bound channel delivers through the runtime adapter」：同一次 relay 发送既走真 adapter，也在统一读面留下一条 speech 行（principal 真实、层级 undeclared、只有 digest）。反向验证：撤掉调用点的 principal → 13/14 红。

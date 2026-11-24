@@ -1449,7 +1449,18 @@ export async function relaySend(channel, rawText) {
   // as a bot reply. Digest only (from the identical text); never原文.
   try {
     recordOutboundLedger(
-      { audience: `${bot.type}:${binding.chatKey}`, contentDigest: crypto.createHash("sha256").update(String(text)).digest("hex") },
+      {
+        // The relay lane has no mandate (a machine caller is not the owner's
+        // agent), so it records under the bot's owner as principal with no
+        // mandate reference and no established disclosure level — the same
+        // "undeclared" state the gate yields when a verdict fails. Writing a
+        // row whose principal reads "undefined" would be worse than writing
+        // none: it is unfindable and looks like data.
+        principal: bot.ownerEmail ?? bot.id,
+        audience: `${bot.type}:${binding.chatKey}`,
+        discloseLevel: null,
+        contentDigest: crypto.createHash("sha256").update(String(text)).digest("hex"),
+      },
       "relay",
     );
   } catch (e) {

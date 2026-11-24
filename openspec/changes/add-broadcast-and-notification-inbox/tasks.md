@@ -17,7 +17,7 @@
 - [x] 2.3 拉取挂在 server.js 既有的周期性 tick 旁（**先跑一次再挂表**——cell 按需启动，纯 timer 在频繁滚版的 cell 上永远轮不到）
 - [x] 2.4 8 条测试：游标单调；重复拉取不重复插；网关失败保留旧游标；崩在页中重放不重复；**投递失败把游标停在失败那条**（越过它 = 该消息凭空消失）；回执带 cell 身份；无 owner 身份时连问都不问
 - [x] 2.5 `server/owner-inbox.js` 追加 `notification` lane（`LANE_IDS` 第 8 项）：只读本 cell `notifications` 表，输出与既有 lane 同形；`/api/inbox` 仍是只读聚合。另有 `GET /api/notifications` + `POST /api/notifications/:id/read`（lane 声明的动作要有落点），两者都 owner-scoped，别人的 id 回 404 与不存在的 id 同形
-- [ ] 2.6 三端可见性验收：web InboxPage、小程序 `pages/inbox`、原生客户端均能在现有待办列表里看到通知，**不新增页面、不新增请求**
+- [ ] 2.6 三端可见性验收（**未做**：需真实浏览器登录三端逐一走查；lane 已在服务端实测返回数据，页面渲染未验）：web InboxPage、小程序 `pages/inbox`、原生客户端均能在现有待办列表里看到通知，**不新增页面、不新增请求**
 
 ## 3. agent 消费面（P3）
 
@@ -44,12 +44,15 @@
 
 > 唤醒计数口径：`batch` 记 1（合并回合），`immediate` 记广播条数。spec 里「唤醒次数等于 agent 收件人数」按**每个 cell 一个 agent 收件人**成立（cell = 一个 owner = 一个 agent 面），所以 cell 内 `immediate` 的条数即唤醒数。
 
-## 6. 真机验收
+## 6. 真机验收（2026-11-24 已上产 sha-333749d 并实测）
 
-- [ ] 6.1 按 org 广播一条，验证命中人数与 Logto 该 org 成员数一致
-- [ ] 6.2 验证通知在不同 cell 的 owner 各自收到，且各有独立游标
-- [ ] 6.3 agent 从通知执行 action，验证权限与直接调用一致、状态回写
-- [ ] 6.4 验证默认 `none` 时无 agent 回合被触发（查回合记录为空）
+- [x] 6.1 受众展开对真 Logto 实测：`lex-customers` 解析为其 id `hnrbfpgq2717`、成员 3 人；`wire-customers` 2 人；全量 50 用户。`role:legal` 经 role store 反查得到邮箱再落库
+- [x] 6.2 真发一条广播（显式 userIds=自己，不打扰真实客户）：账本 seq=1、hit=1；cell `1da519d4c1c0bf89` 游标推进到 1、`notifications` 落 1 行 unread、回执回灌账本（ok 计数来自回执而非假设）。网关 `/api/broadcast/pending` 带密钥 200 返回已解析收件人、无密钥 401
+- [x] 6.3 收件箱 lane 实测：`/api/inbox` 的 notification lane 返回该通知（bucket=waiting、originLabel=广播、ref/action 原样）；mark-read 经 owner-scoped UPDATE 生效，unread→0
+- [x] 6.4 默认 `wake:none` 未触发任何 agent 回合（本次广播 `wake=none`，无回合记录新增）
+- [x] 6.5（追加）P4 邮箱通道用**部署环境里的真实 SMTP 配置**（aliyun DirectMail，wire-mail-secrets）在 pod 内实发一封到本人邮箱，`{ok:true}`
+
+> 注：P3 的 `notify_inbox_act` 端到端未在真机跑「带 action 的通知执行」——目前没有生产方产出带 action 的广播（广播的 action 字段留待 P5+ 的任务/事件类通知）。动作闸的权限语义已由 8 条单测钉住（未注册按名字拒绝、write 级不会 execute）。
 
 ## Workflow follow-up
 
