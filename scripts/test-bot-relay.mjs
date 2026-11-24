@@ -242,6 +242,17 @@ test("a bound channel delivers through the runtime adapter", async () => {
   assert.equal(rows[0].botId, bot.id);
   assert.equal(rows[0].textChars, "digest ready".length);
   assert.ok(!JSON.stringify(rows).includes("digest ready"), "the audit row must not hold the text");
+
+  // Outbound accountability ledger (bot-outbound-accountability-ledger 3.4):
+  // the SAME send must also leave a speech row on the unified face. Before this
+  // change the call site passed only audience + digest, so the writer stored the
+  // literal string "undefined" for principal — a row that exists, looks like
+  // data, and can never be found by a principal query.
+  const speech = db.listAuditTimeline({ audience: `telegram:555` }).filter((r) => r.kind === "said");
+  assert.equal(speech.length, 1, "the relay send leaves exactly one speech row");
+  assert.ok(speech[0].principal && speech[0].principal !== "undefined", "principal is real, not the string \"undefined\"");
+  assert.equal(speech[0].discloseLevel, "undeclared", "the relay lane has no mandate ⇒ undeclared, recorded honestly");
+  assert.ok(speech[0].contentDigest && !JSON.stringify(speech).includes("digest ready"), "digest only — never the text");
 });
 
 test("caller-supplied destination fields have no effect", async () => {
