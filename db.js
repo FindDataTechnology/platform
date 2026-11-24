@@ -4238,6 +4238,23 @@ export function insertOutboundLedger({
   // Throws rather than silently skipping: a caller that thinks it recorded an
   // outbound statement must not be told it succeeded when it did not.
   if (!contentDigest) throw new Error("insertOutboundLedger requires contentDigest (the text itself is never stored)");
+  // Every mandatory field is checked BEFORE String() — `String(undefined)` is
+  // the literal "undefined", so a missed field used to land as a real row whose
+  // principal reads "undefined" and can never be found by a principal query.
+  // Measured 2026-11-24: the relay call site (server/bots.js:1451) passes only
+  // audience + digest, and the row it wrote was unusable.
+  //
+  // `discloseLevel` is allowed to be null at the SOURCE (the gate yields null
+  // when a disclosure verdict failed) and is recorded as "undeclared" here: the
+  // column is NOT NULL because "we said something whose level we never
+  // established" is itself a fact worth keeping — dropping the row would erase
+  // the speech instead of flagging it.
+  const level = discloseLevel == null || String(discloseLevel).trim() === "" ? "undeclared" : String(discloseLevel);
+  for (const [name, value] of Object.entries({ channel, principal, audience })) {
+    if (value === undefined || value === null || String(value).trim() === "") {
+      throw new Error(`insertOutboundLedger requires ${name}`);
+    }
+  }
   stmt(
     `INSERT INTO outbound_ledger
        (id, channel, principal, audience, disclose_level, mandate_ref, precedent_refs, content_digest, reversible_until, created_at)
@@ -4247,7 +4264,7 @@ export function insertOutboundLedger({
     channel: String(channel),
     principal: String(principal),
     audience: String(audience),
-    disclose_level: String(discloseLevel),
+    disclose_level: level,
     mandate_ref: mandateRef == null ? null : String(mandateRef),
     precedent_refs: precedentRefs == null ? null : JSON.stringify(precedentRefs),
     content_digest: String(contentDigest),
