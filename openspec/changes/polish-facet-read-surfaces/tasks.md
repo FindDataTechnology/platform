@@ -56,9 +56,18 @@
 
 ## 8. 闸与验收
 
-- [ ] 8.1 全量闸：`npm run web:build:e2e`、`node --test scripts/test-catalog-model.mjs scripts/test-material-previews.mjs`、`npx playwright test e2e/facet-shell.spec.js e2e/packs.spec.js --project=fast --workers=1`、`node scripts/check-locales.js`、`node scripts/design-lint.mjs` 全部退出码 0。验证：逐条输出。
+- [x] 8.1 全量闸。验证（本机 2026-11-24）：
+  - `node --test scripts/test-catalog-model.mjs scripts/test-material-previews.mjs scripts/test-market-unlined.mjs` → 50/50 pass，0 fail；
+  - `npx tsc --noEmit -p facet/web/tsconfig.json` → No errors；
+  - `node scripts/check-locales.js` → 五语 OK（4243 keys）；
+  - `node scripts/design-lint.mjs` → no new violations；
+  - 邻近回归：test-catalog-species-honesty 3/3、test-market-annotations 9/9、test-plaza-export 22/22、test-packs-route-surface 4/4、test-facet-marketplace-json 6/6。
+  - **未在本机跑**：`npm run web:build:e2e` 与 playwright —— 本机 8GB，vite build 会把 swap 顶满（用户明确禁止本地构建）。这条由 CI 与 8.3 的线上验收覆盖。
 
-- [ ] 8.2 每条新断言在旧代码上必红：`git stash push -u -m polish-red-proof` 后重跑新增用例，记录红的条数；恢复后全绿。验证：两次输出对照写进验收记录。
+- [x] 8.2 每条新断言在旧代码上必红。验证（用 WIP 提交 + `git checkout HEAD~1 -- <7 个源文件>`，不用共享 stash）：
+  - 切到旧源码后：`node --test` 三文件 → **18 tests / 12 pass / 6 fail**；`test-catalog-model.mjs` 整个文件因 `fetchSpecies` 未导出而红（新能力不存在），`test-market-unlined.mjs` 3/3 红（`unlined` 参数不存在），预览五语槽 2 条红。
+  - 逐条探测旧实现的实际返回值：pack endpoint = `/api/marketplace/marketplace.json`（应 `/api/packs`）、pack summary = description 首句（应 promise）、badges = `[]`（应 line+outcome）、`mark = undefined`（应"蓝"）、facade 在 `en` 下仍返回中文名（应 `FindData Twin`）。
+  - 恢复新源码后：50/50 pass，0 fail。
 
 - [ ] 8.3 线上验收（真实数据）：出片 → 滚 5 清单 → ArgoCD Synced → 在 `facet.finddatatech.cloud` 实测——`#/catalog` pack 页签无 id 标题；390 下三路由 `scrollWidth === clientWidth`；市场写出「共 142」且能加载到 142；未归类 chip 计数 22；1440 首屏标题不截断。验证：五条 `curl`/playwright 输出 + 三张截图。
 
