@@ -94,3 +94,42 @@ dsh 运行时**，副作用会把主人自己在 chat 里的人物也切到岗�
   a2a 席位仍保留 pending 握手（部署者是外部方）。
 - 召唤在房间正文留一行 `summon_result`（几席入席 / 几席待接受 / 几席失败），
   前端同时重载 roster，@ 补全才认新席位。
+
+## 真机端到端复验（2026-11-24，修后）
+
+镜像 `sha-0a8392e`（含预设折形 + 按会话驻留 + 召唤即入席）。真 UI、真账号
+（aloadtree@gmail.com / platform-admin），房间 zy_0abf5f80d114d07a42。
+
+**1. 答话通了（此前三次全是 `Unknown agent mode`）**
+```
+房间历史（修复前后对照，同一房间）：
+  seq 619/626/631  event agent_failed {reason:"Unknown agent mode: user.preset-4"}  ← 修前
+  seq 642          human "@幕僚长 一句话回答：现在几点了？"
+  seq 644-645      route_decision → commander_receipt
+  seq 646          agent (sender_member_id=mem_33efedc…)  "北京时间（UTC+8）2026-11-24 20:34…"
+```
+
+**2. 一键召唤：点一次就入席（原需逐席接受）**
+```
+点「一键召唤」→
+  ✗ 幕僚长  ：already a member      ← 本轮已修成「原已在场」，不再算失败
+  ✓ 评审官 / 侦查官 / 书记 / 审计官 / 常务岗：已入席  ×5
+```
+
+**3. 房间正文有可见结果（原只在设置面板一闪）**
+```
+5 条 member_joined（评审官 进入了空间 / 侦查官…/书记…/审计官…/常务岗…）
++ 1 行 summon_result：「个人幕僚团」召唤完成：5 席已入席，1 席未能召唤。
+```
+
+**4. 新入席的岗位真的能答（完整闭环）**
+```
+在房间输入 "@评审官 一句话回答：你的职责是什么？"
+  seq 657 human → seq 658 commander_receipt → seq 659 route_decision（派给 mem_52ddd9…）
+  → seq 660 commander_receipt → seq 661 agent 评审官："评审官的职责是判断一份需求…"
+```
+新建的 persona 席位（`mem_52ddd90ebc10dda59d`）走同一条 room-router → persona-lane →
+cell sync-turn 链，路由正确、以本岗人格作答。
+
+**已知遗留**：`member_joined` 行只带标题；`already a member` 的旧措辞在旧行里仍可见
+（历史行不改写）。
