@@ -223,3 +223,26 @@ aggregate 的 `e2e reds` 从 19 降到 **13**。逐条对照：
 (a) 需真 playwright 才能定位的交互/harness 问题（packs:553/577、facet-shell、
 plan-progress）；(b) 本快照尚未包含的 facets.lines 修复（下一版判）。
 本机 8 GB 跑不了 playwright build，这些只能靠 CI 反复或真机走查。
+
+### shard 4 反复红/超时的真因：跨文件全局状态污染（2026-11-25 定位并修复）
+
+现象：shard 4 在 CI 上从 12:09 起连续多轮 45 分钟 job 超时被取消（日志 blob 随之
+删除，`gh api .../logs` 404），本地同 sha 全量跑 154s 全绿。一度判为 runner 问题。
+
+转机：快照 139fea4ec 那轮 shard 4 终于以 `failure`（不是 cancelled）跑完，拿到真失败：
+`test-coalesce-catchup-fresh` 的 staleness 用例报「yielded to fresh…」而非它期望的
+「queue staleness」——**yield 路径被一个本不该存在的 fresh 轮次触发了**。单独跑绿、
+在 shard 里红，是跨文件污染的典型形态。
+
+根因：`initTaskEngine` 重置了 `tasks` 与 retry timers，但驱动执行链的
+`pendingExecutions` / `executionDraining` / `inFlightExecutionId` / `repairQueue` /
+`orphanCandidates` / `executionQueue` **没重置**。同一进程里前一个测试文件遗留的
+排队执行渗给下一个文件。下一轮（fc2617ec9，不含该修复）shard 4 换了另一条队列
+测试红：`test-queue-health`「the backlog is real」断言 false——同根因，换个受害者。
+
+修复（1f1cb8be2）：`initTaskEngine` 一并清掉这七项执行链状态。生产每进程一个引擎、
+init 时这些本就为空，是 no-op；测试里它才是「fresh = 空」。本地完整跑 shard 4：
+**1094 通过、0 失败、535s**（此前被污染打红）。
+
+同族旁证：`test-personal-export` 报「Promise resolution is still pending but the
+event loop has already resolved」并连带拖垮其后多个文件，也是前序状态泄漏。
