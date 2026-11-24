@@ -34,15 +34,6 @@ let dbReady = false;
 // 迁移链的 head 由数组本身决定（2026-11-10）。测试曾把 head 写成字面量 115，
 // 于是每加一条迁移就有六条断言假红——那是「测的是历史快照，不是当前契约」。
 // 导出这个常量后，断言可以写「跑到 head」而不必跟着数字改。
-// Credentials are encrypted at rest (add-user-supplied-credentials). These are
-// the SYNC variants: db.js accessors are synchronous (better-sqlite3), and the
-// key is primed once at init. Legacy plaintext rows are read through
-// `maybeEncrypted` so the migration needs no backfill.
-import {
-  encryptCredentialSync,
-  readCredentialMaybeEncryptedSync,
-} from "./lib/credential-crypto.js";
-
 const MIGRATIONS = [
   {
     version: 1,
@@ -1304,254 +1295,6 @@ const MIGRATIONS = [
       db.exec(`CREATE INDEX IF NOT EXISTS idx_dcv_model ON document_chunk_vectors(model, dim)`);
     },
   },
-  {
-    version: 120,
-    // add-staff-fleet-channels: the inbound sender allowlist for chat bots.
-    //
-    // Why a row column and not an env: the allowlist is a per-bot fact (which
-    // human may talk to THIS bot), while the tool ceiling is a deployment fact.
-    // Mixing them would make "只认主人" impossible to express for one bot
-    // without gating every bot.
-    //
-    // Why TEXT/JSON rather than a join table: the list is small (tens of ids),
-    // read once per inbound message, never queried by value. A table would add
-    // a migration, an index and a cascade for zero read benefit.
-    //
-    // Empty/NULL means "no allowlist" — the pre-change behavior byte for byte,
-    // so every existing bot keeps working exactly as it did.
-    apply: (db) => {
-      const cols = new Set(db.prepare(`PRAGMA table_info(bots)`).all().map((c) => c.name));
-      if (!cols.has("allowed_senders")) db.exec("ALTER TABLE bots ADD COLUMN allowed_senders TEXT");
-    },
-  },
-  {
-    version: 121,
-    // add-zhiyu-team-account: a bot may be bound to a TEAM ACCOUNT instead of a
-    // single room, so one group can be one of the team's doors rather than a
-    // pointer at one room that has to be re-pointed when the team changes.
-    //
-    // The two bindings are mutually exclusive, and "both null" is the
-    // pre-change behavior byte for byte (a bot with neither column keeps its
-    // legacy per-(bot, chat) agent session). The exclusivity is enforced at the
-    // write route, not by a DB constraint: SQLite cannot add one to an existing
-    // table, and a CHECK would have to be re-created by a table rebuild.
-    apply: (db) => {
-      const cols = new Set(db.prepare(`PRAGMA table_info(bots)`).all().map((c) => c.name));
-      if (!cols.has("zhi_account_id")) db.exec("ALTER TABLE bots ADD COLUMN zhi_account_id TEXT");
-    },
-  },
-  {
-    version: 122,
-    // make-im-lane-outbound-capable: a room's IM OUTBOUND leg may be a different
-    // bot than the one carrying inbound. Concatenation of a real production
-    // failure — every WeCom leg is crippled on outbound in a way the operator
-    // cannot see until answers vanish (self-built app: allowlisted egress;
-    // intelligent robot: passive reply window only). A pure-outbound group
-    // webhook has no such constraint, so pointing outbound at one closes the gap.
-    //
-    // NULL = same leg as inbound, i.e. the pre-change behaviour byte for byte.
-    // Nothing is backfilled: an existing binding keeps sending through its own
-    // adapter, exactly as before.
-    apply: (db) => {
-      const cols = new Set(db.prepare(`PRAGMA table_info(bots)`).all().map((c) => c.name));
-      if (!cols.has("zhi_outbound_bot_id")) db.exec("ALTER TABLE bots ADD COLUMN zhi_outbound_bot_id TEXT");
-    },
-  },
-  {
-    version: 123,
-    // persist-passive-reply-windows: the WeCom intelligent robot can only reply
-    // inside the window a recent inbound opened (~60min, per chat). That table
-    // lived in process memory, so every pod roll silently destroyed every open
-    // window — and the next answer failed with `no live response_url`, which the
-    // room could only report as "没能送到". Measured 2026-11-19: several rolls in
-    // one afternoon, each one killing delivery until a human spoke again.
-    //
-    // One row per chat; `url` is a per-callback credential, so this table is as
-    // sensitive as bot credentials and never leaves the cell.
-    statements: [
-      `CREATE TABLE IF NOT EXISTS bot_reply_windows (
-        chat_key TEXT PRIMARY KEY,
-        url TEXT NOT NULL,
-        noted_at INTEGER NOT NULL
-      )`,
-      `CREATE INDEX IF NOT EXISTS idx_bot_reply_windows_at ON bot_reply_windows(noted_at)`,
-    ],
-  },
-  {
-    version: 124,
-    // close-marketing-funnel（marketing-lead-capture「转化埋点是最小闭集」）：
-    // 承接面只记两个转化事件 —— page_view / cta_click。事件名闭集与线索属性
-    // 闭集同源（paas/lib/lead-attributes.json），路由只接受闭集内的事件名。
-    //
-    // 为什么单独一张表而不是塞进 pack_usage_events：那张表的语义是「包被用了
-    // 多少次」，混进访问事件会让按包的读数失真。同库不同表，读面各自独立。
-    //
-    // at_ms 用整数毫秒：按天聚合要能算，ISO 字符串排序在混合时区下不可靠。
-    statements: [
-      `CREATE TABLE IF NOT EXISTS marketing_events (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        name TEXT NOT NULL,
-        path TEXT,
-        source TEXT,
-        at_ms INTEGER NOT NULL,
-        created_at TEXT DEFAULT CURRENT_TIMESTAMP
-      )`,
-      `CREATE INDEX IF NOT EXISTS idx_marketing_events_at ON marketing_events(at_ms)`,
-      `CREATE INDEX IF NOT EXISTS idx_marketing_events_name ON marketing_events(name)`,
-    ],
-  },
-  {
-    version: 125,
-    // adopt-fd-bot-transport 6.3: which transport carries this bot's messages.
-    //
-    // Two nullable columns, and "both null" is the pre-change behaviour byte for
-    // byte — every existing row keeps running through the in-cell adapter. A row
-    // is switched by writing `transport='fd-bot'` plus the binding id fd-bot
-    // returned, which is what the subscriber endpoint uses to map an incoming
-    // envelope back to THIS bot (a platform type is not enough: two bots may
-    // share one platform).
-    //
-    // No CHECK constraint tying the two together: SQLite cannot add one to an
-    // existing table without a rebuild, and the write route already refuses a
-    // half pair. `transport` is the readable switch; the binding id is the
-    // address.
-    apply: (db) => {
-      const cols = new Set(db.prepare("PRAGMA table_info(bots)").all().map((c) => c.name));
-      if (!cols.has("transport")) db.exec("ALTER TABLE bots ADD COLUMN transport TEXT");
-      if (!cols.has("fd_bot_binding_id")) db.exec("ALTER TABLE bots ADD COLUMN fd_bot_binding_id TEXT");
-      db.exec("CREATE INDEX IF NOT EXISTS idx_bots_fd_bot_binding ON bots(fd_bot_binding_id)");
-    },
-  },
-  {
-    version: 126,
-    // retain-chat-history (D3): report whether this file's freed pages can
-    // still be handed back to the filesystem. It is NOT an error that they
-    // cannot yet — a pre-existing database keeps auto_vacuum=0 (set above in
-    // initDb) until one VACUUM runs, which is a deliberate operator step on a
-    // 1.7 GiB file. Say which shape this file is in rather than pretending the
-    // switch took effect. `pack_usage_events`'s 180-day prune has the same
-    // shape; this is the reading that makes the gap visible.
-    apply: (db) => {
-      const mode = db.pragma("auto_vacuum", { simple: true });
-      if (mode === 2) {
-        console.log("[db] v126: auto_vacuum=INCREMENTAL — pruned pages reclaim to the filesystem");
-      } else {
-        console.warn(
-          "[db] v126: auto_vacuum is OFF on this file — pruning bounds the row count but the file keeps its size until one VACUUM runs (see retain-chat-history 5.1)"
-        );
-      }
-    },
-  },
-  {
-    version: 127,
-    // Channel → room/conversation mapping (Chatwoot reception). Purely additive:
-    // no existing table changes, no consumers yet. One row per (platform, chat
-    // key); `unbound_at` retires a mapping without deleting it, so a resolve
-    // after unbind reads as unmapped while the history survives. Integer ms for
-    // timestamps, same as bot_reply_windows / marketing_events.
-    statements: [
-      `CREATE TABLE IF NOT EXISTS channel_identity (
-        platform TEXT NOT NULL,
-        chat_key TEXT NOT NULL,
-        room_id TEXT,
-        conversation_id TEXT,
-        created_at INTEGER NOT NULL,
-        unbound_at INTEGER,
-        PRIMARY KEY (platform, chat_key)
-      )`,
-    ],
-  },
-  {
-    version: 128,
-    // Outbound accountability ledger (unify-im-solution C4). Every message the
-    // system says on someone's behalf — bot lane, Chatwoot, alert relay, copilot
-    // notice — lands one row here, carrying the 7+1 fields the
-    // principal-disclosure-accountability spec requires. Content原文 is NEVER
-    // stored: only its digest. Kept SEPARATE from action_audit (that table is
-    // "an action from a proposal was executed"; its NOT-NULL columns cannot be
-    // filled by "said one sentence"). Additive only.
-    statements: [
-      `CREATE TABLE IF NOT EXISTS outbound_ledger (
-        id TEXT PRIMARY KEY,
-        channel TEXT NOT NULL,
-        principal TEXT,
-        audience TEXT,
-        disclose_level TEXT,
-        mandate_ref TEXT,
-        precedent_refs TEXT,
-        content_digest TEXT NOT NULL,
-        reversible_until INTEGER,
-        created_at INTEGER NOT NULL
-      )`,
-      `CREATE INDEX IF NOT EXISTS outbound_ledger_by_principal ON outbound_ledger (principal, created_at)`,
-      `CREATE INDEX IF NOT EXISTS outbound_ledger_by_audience ON outbound_ledger (audience, created_at)`,
-    ],
-  },
-  {
-    version: 129,
-    // Usage attribution via channel_identity (unify-im-solution 1.6). A bot
-    // turn's usage row gains the归属 it belongs to (room / conversation), so
-    // billing and "what did we say to X" follow the mapping rather than the raw
-    // address. Additive + nullable: an unmapped chat is plain 1:1 (both null),
-    // exactly the pre-change behavior. Table+column guarded like v111 so a cell
-    // predating pack_usage_events (or a re-run) doesn't fail the chain.
-    apply: (db) => {
-      if (!migrationTableExists(db, "pack_usage_events")) {
-        console.warn("[db] v129: skipped pack_usage_events attribution columns — table absent");
-        return;
-      }
-      const cols = new Set(db.prepare("PRAGMA table_info(pack_usage_events)").all().map((c) => c.name));
-      if (!cols.has("room_id")) db.exec("ALTER TABLE pack_usage_events ADD COLUMN room_id TEXT");
-      if (!cols.has("conversation_id")) db.exec("ALTER TABLE pack_usage_events ADD COLUMN conversation_id TEXT");
-    },
-  },
-  {
-    version: 130,
-    // Per-owner credentials with three-layer cascade (openspec:
-    // add-user-supplied-credentials, design D2). Three tables rather than one
-    // because tool-level rows grow as servers x tools x users; mixing them into
-    // the user-default table would degrade both the index and the cleanup path.
-    //
-    // `field` is 'url' | 'api_key' | 'header:<NAME>'. Values are ALWAYS stored
-    // encrypted (lib/credential-crypto.js) — the older
-    // user_registry_credentials table keeps plaintext tokens, and that debt is
-    // deliberately not copied here.
-    //
-    // No FK on purpose: a credential row outliving its server entry is
-    // harmless (it simply never resolves), while a cascading delete that
-    // silently drops a user's key because a server was renamed would not be.
-    statements: [
-      `CREATE TABLE IF NOT EXISTS user_credentials (
-        email TEXT NOT NULL,
-        scope TEXT NOT NULL,
-        field TEXT NOT NULL,
-        value_encrypted TEXT NOT NULL,
-        updated_at TEXT NOT NULL,
-        PRIMARY KEY (email, scope, field)
-      )`,
-      `CREATE TABLE IF NOT EXISTS server_credential_overrides (
-        email TEXT NOT NULL,
-        server_name TEXT NOT NULL,
-        field TEXT NOT NULL,
-        value_encrypted TEXT NOT NULL,
-        updated_at TEXT NOT NULL,
-        PRIMARY KEY (email, server_name, field)
-      )`,
-      `CREATE TABLE IF NOT EXISTS tool_credential_overrides (
-        email TEXT NOT NULL,
-        server_name TEXT NOT NULL,
-        tool_name TEXT NOT NULL,
-        field TEXT NOT NULL,
-        value_encrypted TEXT NOT NULL,
-        updated_at TEXT NOT NULL,
-        PRIMARY KEY (email, server_name, tool_name, field)
-      )`,
-      `CREATE INDEX IF NOT EXISTS idx_server_cred_overrides_email
-        ON server_credential_overrides (email, server_name)`,
-      `CREATE INDEX IF NOT EXISTS idx_tool_cred_overrides_email
-        ON tool_credential_overrides (email, server_name, tool_name)`,
-    ],
-  },
 ];
 
 function nowIso() {
@@ -1651,16 +1394,6 @@ function latestVersion() {
 let openedDbPath = null;
 
 export async function initDb() {
-  // Prime the credential key before anything can touch an encrypted column.
-  // Failure here is fatal to encryption but must NOT be fatal to the DB: a cell
-  // whose key file is unreadable should still open (legacy plaintext rows keep
-  // working) and fail loudly only when a credential is actually written.
-  try {
-    const { primeKey } = await import("./lib/credential-crypto.js");
-    await primeKey();
-  } catch (e) {
-    console.warn(`[db] credential key unavailable; new credentials cannot be stored: ${e?.message || e}`);
-  }
   const dbPath = process.env.DB_PATH
     ? path.resolve(process.env.DB_PATH)
     : DEFAULT_DB_PATH;
@@ -1689,28 +1422,8 @@ export async function initDb() {
       db = new Database(dbPath);
       openedDbPath = dbPath;
     }
-    // auto_vacuum MUST be set before the journal mode / first table on a FRESH
-    // file, or SQLite silently keeps 0 (measured 2026-11-21: vac→wal ⇒ 2,
-    // wal→vac ⇒ 0). Doing it in a migration cannot work — a migration runs
-    // inside a transaction, and the pragma is a no-op there. chat-retention
-    // (D3) needs INCREMENTAL so a prune can hand pages back to the filesystem;
-    // on an EXISTING file this only takes effect after one VACUUM, which is a
-    // deliberate operator step (migration 126 reports whether it is still due).
-    db.pragma("auto_vacuum = INCREMENTAL");
     db.pragma("journal_mode = WAL");
-    // WAL 上限（2026-11-23 实祸）。SQLite 的自动 checkpoint 只在**没有别的连接
-    // 持读事务**时才会把 WAL 回写进主库；这个进程常年有一个读数连接（看板/health
-    // 轮询），于是 WAL 只涨不减：实测某个高负载 cell 的 `app.db-wal` 长到
-    // **802MB**（主库 1.3G），把节点磁盘顶到 kubelet 的驱逐线，整个 platform
-    // pod 被 evict、公网 502。
-    //
-    // 两件事一起做：
-    //   ① 把自动 checkpoint 的页数显式写出（不再依赖默认值随版本漂）；
-    //   ② 文件大小设硬上限 —— 这是唯一能真正**缩小** WAL 的动作
-    //      （PASSIVE/RESTART 只回写、文件不缩）。journal_size_limit 让每次
-    //      成功 checkpoint 顺手把文件截到这个尺寸。
-    db.pragma("wal_autocheckpoint = 1000");
-    db.pragma(`journal_size_limit = ${64 * 1024 * 1024}`);
+    db.pragma("journal_mode = WAL");
     db.pragma("foreign_keys = ON");
     runMigrations();
     dbReady = true;
@@ -1896,39 +1609,20 @@ export function appendMessage(sessionId, role, content, createdAt, blocksJson) {
   return { seq, id: Number(info.lastInsertRowid) };
 }
 
-// Sessions minted by automation — the schedule engine's per-round rotation
-// (`cron-<taskId>--r<ts>`), cluster members (`cron-<id>--<agentKey>`), and a2a
-// delegations (`task-<id>`). These are execution records, not conversations:
-// they are minted one per round, so a busy fleet adds thousands of rows that
-// the sidebar would page through to show five. Kept in one place so the feed
-// filter and its tests cannot drift apart.
-export const AUTOMATED_SESSION_PREFIXES = ["cron-", "task-"];
-
 // List session rows, most-recently-updated first. Scope (add-session-ownership):
 //   undefined          — no scoping (auth-off: the deployment is one user)
 //   { owner: email }   — only that user's rows (NULL-owner rows excluded:
 //                        under auth-on they are admin-visible only)
 //   { includeAll: true } — every row (admin group / ops console)
-//   .excludeAutomated  — additionally drop AUTOMATED_SESSION_PREFIXES rows
-//                        (slim-session-list-feed: the user-facing list feed)
 export function listChatSessions(scope) {
   if (!dbReady) return [];
   const base = `SELECT s.id, s.title, s.created_at AS createdAt, s.updated_at AS updatedAt, s.path, s.agent_preset AS agentPreset, s.workspace, s.project_id AS projectId, s.owner,
               (SELECT COUNT(*) FROM chat_messages m WHERE m.session_id = s.id) AS messageCount
        FROM chat_sessions s`;
-  // Filtered in SQL, not in JS: the excluded rows are ~99% of the table, and
-  // reading then discarding them is the cost this filter exists to remove.
-  const where = [scope?.owner && !scope.includeAll ? "s.owner = ?" : null];
-  if (scope?.excludeAutomated) {
-    where.push(`NOT (${AUTOMATED_SESSION_PREFIXES.map(() => "s.id LIKE ?").join(" OR ")})`);
+  if (scope?.owner && !scope.includeAll) {
+    return db.prepare(`${base} WHERE s.owner = ? ORDER BY s.updated_at DESC`).all(scope.owner);
   }
-  const clauses = where.filter(Boolean);
-  const sql = clauses.length ? `${base} WHERE ${clauses.join(" AND ")} ORDER BY s.updated_at DESC` : `${base} ORDER BY s.updated_at DESC`;
-  const params = [
-    ...(scope?.owner && !scope.includeAll ? [scope.owner] : []),
-    ...(scope?.excludeAutomated ? AUTOMATED_SESSION_PREFIXES.map((p) => `${p}%`) : []),
-  ];
-  return db.prepare(sql).all(...params);
+  return db.prepare(`${base} ORDER BY s.updated_at DESC`).all();
 }
 
 export function getSessionPath(id) {
@@ -1953,7 +1647,7 @@ export function getSessionMeta(id) {
   if (!dbReady) return null;
   return db
     .prepare(
-      "SELECT id, title, created_at AS createdAt, updated_at AS updatedAt, path, agent_preset AS agentPreset, workspace, project_id AS projectId, owner FROM chat_sessions WHERE id = ?"
+      "SELECT id, title, created_at AS createdAt, updated_at AS updatedAt, path, agent_preset AS agentPreset, workspace, owner FROM chat_sessions WHERE id = ?"
     )
     .get(id);
 }
@@ -2518,16 +2212,8 @@ export function listReadyDocumentsInCollection(collectionId) {
 
 // ── User preferences (single-user, key/value) ────────────────────────────────
 
-// `null` DELETES the key rather than storing the string "null" (unify-
-// copilot-workbench 2.3 calls this to clear a board view / a card override).
-// Storing String(null) was the old behaviour and made "cleared" indistinguishable
-// from "set to the four characters n-u-l-l".
 export function setPreference(key, value) {
   if (!dbReady) return;
-  if (value === null || value === undefined) {
-    stmt("DELETE FROM user_preferences WHERE key = ?").run(key);
-    return;
-  }
   stmt(
     `INSERT INTO user_preferences (key, value, updated_at)
      VALUES (@key, @value, @updated_at)
@@ -2742,125 +2428,6 @@ export function deleteUserMcpBinding(email, name) {
     .run(normalizeIdentityEmail(email), name).changes > 0;
 }
 
-// ── Per-owner credentials (add-user-supplied-credentials, v130) ──────────────
-// Three layers, one shape. Values arrive already encrypted (the caller owns
-// encryption so db.js stays free of key material); these are pure storage.
-// All three delete functions are per-row rather than per-field-set so a caller
-// clearing one field cannot silently wipe the others.
-
-export function getUserCredential(email, scope, field) {
-  if (!dbReady) return null;
-  const key = normalizeIdentityEmail(email);
-  if (!key || !scope || !field) return null;
-  return stmt("SELECT * FROM user_credentials WHERE email = ? AND scope = ? AND field = ?")
-    .get(key, scope, field) || null;
-}
-
-export function setUserCredential(email, scope, field, valueEncrypted) {
-  if (!dbReady) return null;
-  const key = normalizeIdentityEmail(email);
-  if (!key || !scope || !field) return null;
-  if (!valueEncrypted) return deleteUserCredential(email, scope, field) ? null : null;
-  stmt(
-    `INSERT INTO user_credentials (email, scope, field, value_encrypted, updated_at)
-     VALUES (@email, @scope, @field, @value, @updatedAt)
-     ON CONFLICT(email, scope, field) DO UPDATE SET
-       value_encrypted = excluded.value_encrypted,
-       updated_at = excluded.updated_at`
-  ).run({ email: key, scope, field, value: valueEncrypted, updatedAt: nowIso() });
-  return getUserCredential(key, scope, field);
-}
-
-export function deleteUserCredential(email, scope, field) {
-  if (!dbReady) return false;
-  return stmt("DELETE FROM user_credentials WHERE email = ? AND scope = ? AND field = ?")
-    .run(normalizeIdentityEmail(email), scope, field).changes > 0;
-}
-
-export function getUserCredentials(email, scope) {
-  if (!dbReady) return [];
-  const key = normalizeIdentityEmail(email);
-  if (!key) return [];
-  return scope
-    ? stmt("SELECT * FROM user_credentials WHERE email = ? AND scope = ?").all(key, scope)
-    : stmt("SELECT * FROM user_credentials WHERE email = ?").all(key);
-}
-
-export function getServerCredentialOverride(email, serverName, field) {
-  if (!dbReady) return null;
-  const key = normalizeIdentityEmail(email);
-  if (!key || !serverName || !field) return null;
-  return stmt("SELECT * FROM server_credential_overrides WHERE email = ? AND server_name = ? AND field = ?")
-    .get(key, serverName, field) || null;
-}
-
-export function setServerCredentialOverride(email, serverName, field, valueEncrypted) {
-  if (!dbReady) return null;
-  const key = normalizeIdentityEmail(email);
-  if (!key || !serverName || !field) return null;
-  if (!valueEncrypted) {
-    deleteServerCredentialOverride(email, serverName, field);
-    return null;
-  }
-  stmt(
-    `INSERT INTO server_credential_overrides (email, server_name, field, value_encrypted, updated_at)
-     VALUES (@email, @server, @field, @value, @updatedAt)
-     ON CONFLICT(email, server_name, field) DO UPDATE SET
-       value_encrypted = excluded.value_encrypted,
-       updated_at = excluded.updated_at`
-  ).run({ email: key, server: serverName, field, value: valueEncrypted, updatedAt: nowIso() });
-  return getServerCredentialOverride(key, serverName, field);
-}
-
-export function deleteServerCredentialOverride(email, serverName, field) {
-  if (!dbReady) return false;
-  return stmt("DELETE FROM server_credential_overrides WHERE email = ? AND server_name = ? AND field = ?")
-    .run(normalizeIdentityEmail(email), serverName, field).changes > 0;
-}
-
-export function getToolCredentialOverride(email, serverName, toolName, field) {
-  if (!dbReady) return null;
-  const key = normalizeIdentityEmail(email);
-  if (!key || !serverName || !toolName || !field) return null;
-  return stmt(
-    "SELECT * FROM tool_credential_overrides WHERE email = ? AND server_name = ? AND tool_name = ? AND field = ?"
-  ).get(key, serverName, toolName, field) || null;
-}
-
-export function setToolCredentialOverride(email, serverName, toolName, field, valueEncrypted) {
-  if (!dbReady) return null;
-  const key = normalizeIdentityEmail(email);
-  if (!key || !serverName || !toolName || !field) return null;
-  if (!valueEncrypted) {
-    deleteToolCredentialOverride(email, serverName, toolName, field);
-    return null;
-  }
-  stmt(
-    `INSERT INTO tool_credential_overrides (email, server_name, tool_name, field, value_encrypted, updated_at)
-     VALUES (@email, @server, @tool, @field, @value, @updatedAt)
-     ON CONFLICT(email, server_name, tool_name, field) DO UPDATE SET
-       value_encrypted = excluded.value_encrypted,
-       updated_at = excluded.updated_at`
-  ).run({ email: key, server: serverName, tool: toolName, field, value: valueEncrypted, updatedAt: nowIso() });
-  return getToolCredentialOverride(key, serverName, toolName, field);
-}
-
-/** All tool rows for one owner+server (used by the resolver and projections). */
-export function listToolCredentialOverrides(email, serverName) {
-  if (!dbReady) return [];
-  const key = normalizeIdentityEmail(email);
-  if (!key || !serverName) return [];
-  return stmt("SELECT * FROM tool_credential_overrides WHERE email = ? AND server_name = ?")
-    .all(key, serverName);
-}
-
-export function deleteToolCredentialOverride(email, serverName, toolName, field) {
-  if (!dbReady) return false;
-  return stmt(
-    "DELETE FROM tool_credential_overrides WHERE email = ? AND server_name = ? AND tool_name = ? AND field = ?"
-  ).run(normalizeIdentityEmail(email), serverName, toolName, field).changes > 0;
-}
-
 // ── Registry credentials (market proxy token, one row per user) ──────────────
 //
 // The raw token is returned by getRegistryCredential for the overlay writer
@@ -2874,9 +2441,7 @@ export function getRegistryCredential(email) {
   const row = stmt(
     "SELECT token, expires_at AS expiresAt, stale, source, updated_at AS updatedAt FROM user_registry_credentials WHERE email = ?"
   ).get(key);
-  if (!row) return null;
-  // Legacy rows predate encryption; the helper passes them through untouched.
-  return { ...row, token: readCredentialMaybeEncryptedSync(row.token), stale: !!row.stale };
+  return row ? { ...row, stale: !!row.stale } : null;
 }
 
 export function setRegistryCredential({ email, token, expiresAt = null, source = "sso" }) {
@@ -2894,7 +2459,7 @@ export function setRegistryCredential({ email, token, expiresAt = null, source =
        stale = 0,
        source = excluded.source,
        updated_at = excluded.updated_at`
-  ).run({ email: key, token: encryptCredentialSync(token), expiresAt, source, updatedAt: nowIso() });
+  ).run({ email: key, token, expiresAt, source, updatedAt: nowIso() });
   return getRegistryCredential(key);
 }
 
@@ -2940,9 +2505,7 @@ export function getConnectorCredential(email, slot = "default") {
   const row = stmt(
     "SELECT slot, token, pat_id AS patId, stale, active, updated_at AS updatedAt FROM user_connector_credentials WHERE email = ? AND kind = 'account' AND slot = ?"
   ).get(key, name);
-  return row
-    ? { ...row, token: readCredentialMaybeEncryptedSync(row.token), stale: !!row.stale, active: !!row.active }
-    : null;
+  return row ? { ...row, stale: !!row.stale, active: !!row.active } : null;
 }
 
 export function listConnectorCredentials(email) {
@@ -2963,9 +2526,7 @@ export function getActiveConnectorCredential(email) {
   const row = stmt(
     "SELECT slot, token, pat_id AS patId, stale, active, updated_at AS updatedAt FROM user_connector_credentials WHERE email = ? AND kind = 'account' AND active = 1"
   ).get(key);
-  return row
-    ? { ...row, token: readCredentialMaybeEncryptedSync(row.token), stale: !!row.stale, active: !!row.active }
-    : null;
+  return row ? { ...row, stale: !!row.stale, active: !!row.active } : null;
 }
 
 export function setConnectorCredential({ email, slot = "default", token, patId = null }) {
@@ -2994,7 +2555,7 @@ export function setConnectorCredential({ email, slot = "default", token, patId =
        stale = 0,
        active = excluded.active,
        updated_at = excluded.updated_at`
-  ).run({ email: key, slot: name, token: encryptCredentialSync(token), patId, active, updatedAt: nowIso() });
+  ).run({ email: key, slot: name, token, patId, active, updatedAt: nowIso() });
   return getConnectorCredential(key, name);
 }
 
@@ -3062,7 +2623,7 @@ export function getConnectorBinding(email, slot) {
   const row = stmt(
     "SELECT slot, token, pat_id AS patId, purpose, source_account AS sourceAccount, stale, updated_at AS updatedAt FROM user_connector_credentials WHERE email = ? AND kind = 'binding' AND slot = ?"
   ).get(key, name);
-  return row ? { ...row, token: readCredentialMaybeEncryptedSync(row.token), stale: !!row.stale } : null;
+  return row ? { ...row, stale: !!row.stale } : null;
 }
 
 export function listConnectorBindings(email) {
@@ -3091,7 +2652,7 @@ export function setConnectorBinding({ email, slot, token, patId = null, purpose 
        source_account = excluded.source_account,
        stale = 0,
        updated_at = excluded.updated_at`
-  ).run({ email: key, slot: name, token: encryptCredentialSync(token), patId, purpose, sourceAccount, updatedAt: nowIso() });
+  ).run({ email: key, slot: name, token, patId, purpose, sourceAccount, updatedAt: nowIso() });
   return getConnectorBinding(key, name);
 }
 
@@ -3338,7 +2899,7 @@ export function getSearchCredential(email) {
   const key = normalizeIdentityEmail(email);
   if (!key) return null;
   const row = stmt("SELECT token, updated_at AS updatedAt FROM user_search_credentials WHERE email = ?").get(key);
-  return row ? { ...row, token: readCredentialMaybeEncryptedSync(row.token) } : null;
+  return row ?? null;
 }
 
 export function setSearchCredential(email, token) {
@@ -3349,7 +2910,7 @@ export function setSearchCredential(email, token) {
     `INSERT INTO user_search_credentials (email, token, updated_at)
      VALUES (@email, @token, @updatedAt)
      ON CONFLICT(email) DO UPDATE SET token = excluded.token, updated_at = excluded.updated_at`
-  ).run({ email: key, token: encryptCredentialSync(token), updatedAt: nowIso() });
+  ).run({ email: key, token, updatedAt: nowIso() });
   return { email: key, updatedAt: nowIso() };
 }
 
@@ -3437,10 +2998,9 @@ export function getLineCredential(email, line) {
   if (!dbReady) return null;
   const key = normalizeIdentityEmail(email);
   if (!key) return null;
-  const row = stmt(
+  return stmt(
     "SELECT token, token_exp AS tokenExp, stale, updated_at AS updatedAt FROM user_line_credentials WHERE email = ? AND line = ?"
-  ).get(key, line);
-  return row ? { ...row, token: readCredentialMaybeEncryptedSync(row.token) } : null;
+  ).get(key, line) ?? null;
 }
 
 // Secret-bearing read for the renewal path only (add-line-credential-renewal):
@@ -3453,18 +3013,9 @@ export function getLineCredentialWithRefresh(email, line) {
   if (!dbReady) return null;
   const key = normalizeIdentityEmail(email);
   if (!key) return null;
-  const row = stmt(
+  return stmt(
     "SELECT token, token_exp AS tokenExp, stale, refresh_token AS refreshToken, updated_at AS updatedAt FROM user_line_credentials WHERE email = ? AND line = ?"
-  ).get(key, line);
-  if (!row) return null;
-  // Both token and refresh_token are encrypted at rest; the renewal chain
-  // breaks silently if only one is decrypted (a minted ID token against a
-  // ciphertext refresh token looks like "refresh rejected").
-  return {
-    ...row,
-    token: readCredentialMaybeEncryptedSync(row.token),
-    refreshToken: readCredentialMaybeEncryptedSync(row.refreshToken),
-  };
+  ).get(key, line) ?? null;
 }
 
 // Renewal sweep candidates (add-line-credential-renewal trigger ②): mint lines
@@ -3497,13 +3048,8 @@ export function setLineCredential({ email, line, token, tokenExp, stale = 0, ref
        stale = excluded.stale, updated_at = excluded.updated_at,
        refresh_token = CASE WHEN @setRefresh THEN excluded.refresh_token ELSE user_line_credentials.refresh_token END`
   ).run({
-    email: key, line,
-    token: encryptCredentialSync(token),
-    tokenExp: tokenExp ?? null, stale: stale ? 1 : 0,
-    // `undefined` means "keep the stored value" — encrypting undefined must not
-    // overwrite a live refresh chain with null.
-    refreshToken: refreshToken === undefined ? null : encryptCredentialSync(refreshToken),
-    setRefresh: refreshToken !== undefined ? 1 : 0,
+    email: key, line, token, tokenExp: tokenExp ?? null, stale: stale ? 1 : 0,
+    refreshToken: refreshToken ?? null, setRefresh: refreshToken !== undefined ? 1 : 0,
     now: updatedAt ?? nowIso(),
   });
   return getLineCredential(key, line);
@@ -3533,16 +3079,9 @@ export function getChatwootCredential(email) {
   if (!dbReady) return null;
   const key = normalizeIdentityEmail(email);
   if (!key) return null;
-  const row = stmt(
+  return stmt(
     "SELECT token, login_email AS loginEmail, login_password AS loginPassword, chatwoot_user_id AS chatwootUserId, stale, updated_at AS updatedAt FROM user_chatwoot_credentials WHERE email = ?"
-  ).get(key);
-  return row
-    ? {
-        ...row,
-        token: readCredentialMaybeEncryptedSync(row.token),
-        loginPassword: readCredentialMaybeEncryptedSync(row.loginPassword),
-      }
-    : null;
+  ).get(key) ?? null;
 }
 
 export function setChatwootCredential({ email, token, loginEmail = null, loginPassword = null }) {
@@ -3555,13 +3094,7 @@ export function setChatwootCredential({ email, token, loginEmail = null, loginPa
      ON CONFLICT(email) DO UPDATE SET
        token = excluded.token, login_email = excluded.login_email,
        login_password = excluded.login_password, stale = 0, updated_at = excluded.updated_at`
-  ).run({
-    email: key,
-    token: encryptCredentialSync(token),
-    loginEmail: loginEmail ?? null,
-    loginPassword: encryptCredentialSync(loginPassword ?? null),
-    now: nowIso(),
-  });
+  ).run({ email: key, token, loginEmail: loginEmail ?? null, loginPassword: loginPassword ?? null, now: nowIso() });
   return getChatwootCredential(key);
 }
 
@@ -3647,9 +3180,7 @@ export function getPaperTradingCredential(email) {
   const row = stmt(
     "SELECT token, stale, updated_at AS updatedAt FROM user_paper_trading_credentials WHERE email = ?"
   ).get(key);
-  return row
-    ? { ...row, token: readCredentialMaybeEncryptedSync(row.token), stale: !!row.stale }
-    : null;
+  return row ? { ...row, stale: !!row.stale } : null;
 }
 
 export function setPaperTradingCredential(email, token) {
@@ -3662,7 +3193,7 @@ export function setPaperTradingCredential(email, token) {
     `INSERT INTO user_paper_trading_credentials (email, token, stale, updated_at)
      VALUES (@email, @token, 0, @updatedAt)
      ON CONFLICT(email) DO UPDATE SET token = excluded.token, stale = 0, updated_at = excluded.updated_at`
-  ).run({ email: key, token: encryptCredentialSync(token), updatedAt: nowIso() });
+  ).run({ email: key, token, updatedAt: nowIso() });
   return getPaperTradingCredential(key);
 }
 
@@ -4215,23 +3746,13 @@ export function deleteUserPreset(id) {
 // server/bots.js — never hand a row straight to res.json().
 
 const BOT_COLS =
-  "id, type, name, enabled, secret, credentials, effort, context_budget AS contextBudget, zhi_room_id AS zhiRoomId, zhi_account_id AS zhiAccountId, zhi_bridge_cursor AS zhiBridgeCursor, zhi_outbound_bot_id AS zhiOutboundBotId, owner_email AS ownerEmail, persona, allow_tools AS allowTools, allowed_senders AS allowedSenders, transport, fd_bot_binding_id AS fdBotBindingId, created_at AS createdAt";
+  "id, type, name, enabled, secret, credentials, effort, context_budget AS contextBudget, zhi_room_id AS zhiRoomId, zhi_bridge_cursor AS zhiBridgeCursor, owner_email AS ownerEmail, persona, allow_tools AS allowTools, created_at AS createdAt";
 
 function hydrateBot(row) {
   if (!row) return null;
   let credentials = {};
   try { credentials = JSON.parse(row.credentials); } catch { /* corrupt row → no creds */ }
-  // Allowlist rides the row as JSON text. A corrupt/absent column hydrates to
-  // an empty array — which means "no allowlist", i.e. exactly the pre-change
-  // behavior. Never let a bad row silently become "deny everyone".
-  let allowedSenders = [];
-  if (typeof row.allowedSenders === "string") {
-    try {
-      const parsed = JSON.parse(row.allowedSenders);
-      if (Array.isArray(parsed)) allowedSenders = parsed.filter((v) => typeof v === "string");
-    } catch { /* corrupt JSON → empty (no allowlist) */ }
-  }
-  return { ...row, enabled: !!row.enabled, allowTools: !!row.allowTools, allowedSenders, credentials };
+  return { ...row, enabled: !!row.enabled, allowTools: !!row.allowTools, credentials };
 }
 
 export function listBots() {
@@ -4244,11 +3765,11 @@ export function getBot(id) {
   return hydrateBot(stmt(`SELECT ${BOT_COLS} FROM bots WHERE id = ?`).get(id));
 }
 
-export function addBot({ id, type, name, credentials, secret, enabled = true, ownerEmail = null, effort = null, contextBudget = null, persona = null, allowTools = false, allowedSenders = [] }) {
+export function addBot({ id, type, name, credentials, secret, enabled = true, ownerEmail = null, effort = null, contextBudget = null, persona = null, allowTools = false }) {
   if (!dbReady) return null;
   stmt(
-    `INSERT INTO bots (id, type, name, enabled, secret, credentials, effort, context_budget, created_at, owner_email, persona, allow_tools, allowed_senders)
-     VALUES (@id, @type, @name, @enabled, @secret, @credentials, @effort, @context_budget, @created_at, @owner_email, @persona, @allow_tools, @allowed_senders)`
+    `INSERT INTO bots (id, type, name, enabled, secret, credentials, effort, context_budget, created_at, owner_email, persona, allow_tools)
+     VALUES (@id, @type, @name, @enabled, @secret, @credentials, @effort, @context_budget, @created_at, @owner_email, @persona, @allow_tools)`
   ).run({
     id,
     type,
@@ -4262,14 +3783,11 @@ export function addBot({ id, type, name, credentials, secret, enabled = true, ow
     owner_email: ownerEmail ?? null,
     persona: String(persona ?? "").trim() || null,
     allow_tools: allowTools ? 1 : 0,
-    // Empty list is stored as NULL, so "never configured" and "explicitly
-    // cleared" are the same state — both mean no allowlist.
-    allowed_senders: Array.isArray(allowedSenders) && allowedSenders.length ? JSON.stringify(allowedSenders) : null,
   });
   return getBot(id);
 }
 
-export function updateBot(id, { name, credentials, enabled, effort, contextBudget, zhiRoomId, zhiAccountId, zhiOutboundBotId, persona, allowTools, allowedSenders }) {
+export function updateBot(id, { name, credentials, enabled, effort, contextBudget, zhiRoomId, persona, allowTools }) {
   if (!dbReady) return null;
   const updates = [];
   const params = { id };
@@ -4287,130 +3805,13 @@ export function updateBot(id, { name, credentials, enabled, effort, contextBudge
     params.persona = String(persona ?? "").trim() || null;
   }
   if (allowTools !== undefined) { updates.push("allow_tools = @allow_tools"); params.allow_tools = allowTools ? 1 : 0; }
-  if (allowedSenders !== undefined) {
-    // Same normalization as addBot: empty list clears to NULL (no allowlist).
-    updates.push("allowed_senders = @allowed_senders");
-    params.allowed_senders = Array.isArray(allowedSenders) && allowedSenders.length ? JSON.stringify(allowedSenders) : null;
-  }
   if (contextBudget !== undefined) {
     updates.push("context_budget = @context_budget");
     params.context_budget = Number.isFinite(contextBudget) ? contextBudget : null;
   }
   if (zhiRoomId !== undefined) { updates.push("zhi_room_id = @zhiRoomId"); params.zhiRoomId = zhiRoomId || null; }
-  if (zhiAccountId !== undefined) { updates.push("zhi_account_id = @zhiAccountId"); params.zhiAccountId = zhiAccountId || null; }
-  if (zhiOutboundBotId !== undefined) {
-    // Empty string clears to NULL = "same leg as inbound" (the pre-change default).
-    updates.push("zhi_outbound_bot_id = @zhiOutboundBotId");
-    params.zhiOutboundBotId = zhiOutboundBotId || null;
-  }
   if (updates.length) stmt(`UPDATE bots SET ${updates.join(", ")} WHERE id = @id`).run(params);
   return getBot(id);
-}
-
-// Transport switch (adopt-fd-bot-transport 6.3). Separate from updateBot so the
-// pair is always written together: `fd-bot` without a binding id is a bot no
-// envelope can be routed to, and the route refuses it rather than storing a
-// half state. A plain `legacy` clears the binding id.
-export function setBotTransport(botId, transport, fdBotBindingId = null) {
-  if (!dbReady) return null;
-  if (transport !== "legacy" && transport !== "fd-bot") return null;
-  stmt("UPDATE bots SET transport = @transport, fd_bot_binding_id = @binding WHERE id = @id").run({
-    id: botId,
-    transport: transport === "legacy" ? null : "fd-bot",
-    binding: transport === "legacy" ? null : fdBotBindingId || null,
-  });
-  return getBot(botId);
-}
-
-// ── Outbound accountability ledger (unify-im-solution C4) ────────────────────
-// One row per message the system says on someone's behalf. Content原文 never
-// stored — only its digest. Maps the outbound-message gate's ledger shape onto
-// the principal-disclosure-accountability spec's columns. Returns the row id on
-// success, null when the db is unavailable (callers must NOT treat null as a
-// successful write — the spec requires the absence be visible).
-export function insertOutboundLedger(entry) {
-  if (!dbReady) return null;
-  const row = {
-    id: crypto.randomUUID(),
-    channel: String(entry.channel ?? "unknown"),
-    principal: entry.principal ?? null,
-    audience: entry.audience ?? null,
-    disclose_level: entry.discloseLevel ?? null,
-    mandate_ref: typeof entry.mandateRef === "object" && entry.mandateRef ? JSON.stringify(entry.mandateRef) : (entry.mandateRef ?? null),
-    precedent_refs: entry.precedentRefs != null ? JSON.stringify(entry.precedentRefs) : null,
-    content_digest: String(entry.contentDigest ?? ""),
-    reversible_until: Number.isFinite(entry.reversibleUntil) ? entry.reversibleUntil : null,
-    created_at: Date.now(),
-  };
-  if (!row.content_digest) throw new Error("insertOutboundLedger: contentDigest is required");
-  stmt(
-    `INSERT INTO outbound_ledger (id, channel, principal, audience, disclose_level, mandate_ref, precedent_refs, content_digest, reversible_until, created_at)
-     VALUES (@id, @channel, @principal, @audience, @disclose_level, @mandate_ref, @precedent_refs, @content_digest, @reversible_until, @created_at)`,
-  ).run(row);
-  return row.id;
-}
-
-// "What did we say to this principal / on this audience?" — one read face.
-export function listOutboundLedger({ principal = null, audience = null, limit = 200 } = {}) {
-  if (!dbReady) return [];
-  const where = [];
-  const params = {};
-  if (principal) { where.push("principal = @principal"); params.principal = principal; }
-  if (audience) { where.push("audience = @audience"); params.audience = audience; }
-  params.limit = Math.min(Math.max(Number(limit) || 200, 1), 1000);
-  const sql = `SELECT * FROM outbound_ledger ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY created_at DESC LIMIT @limit`;
-  return stmt(sql).all(params);
-}
-
-// Unified audit timeline (unify-im-solution 4.3): ONE answer to "what did we do
-// and say about <subject>". outbound_ledger answers "said" (audience/principal),
-// action_audit answers "did" (target/line) — deliberately two tables (speech has
-// no proposal/action columns; actions have no digest-only content rule). This
-// read merges them into one ordered shape WITHOUT a schema join, so a caller
-// asking about a customer gets both sentences and executed actions in time order
-// from a single face, and the two never silently disagree.
-//
-// `subject` matches outbound_ledger.audience LIKE or action_audit.target LIKE
-// (substring) — the two tables key the customer differently (channel:address vs
-// target), substring is the honest common denominator; a caller that has both
-// exact keys can pass `audience` + `target` for exact matching.
-export function listAuditTimeline({ subject = null, principal = null, audience = null, target = null, limit = 200 } = {}) {
-  if (!dbReady) return [];
-  const lim = Math.min(Math.max(Number(limit) || 200, 1), 1000);
-  const speechWhere = [];
-  const speechParams = { lim };
-  if (principal) { speechWhere.push("principal = @principal"); speechParams.principal = principal; }
-  if (audience) { speechWhere.push("audience = @audience"); speechParams.audience = audience; }
-  if (subject) { speechWhere.push("audience LIKE @subj"); speechParams.subj = `%${subject}%`; }
-  const speech = stmt(
-    `SELECT 'said' AS kind, created_at AS ts, audience AS subject_line, principal AS actor,
-            disclose_level AS level, content_digest AS digest, NULL AS summary
-     FROM outbound_ledger ${speechWhere.length ? "WHERE " + speechWhere.join(" AND ") : ""}
-     ORDER BY created_at DESC LIMIT @lim`,
-  ).all(speechParams);
-
-  const actionWhere = [];
-  const actionParams = { lim };
-  if (target) { actionWhere.push("target = @target"); actionParams.target = target; }
-  if (subject) { actionWhere.push("target LIKE @subj"); actionParams.subj = `%${subject}%`; }
-  const actions = stmt(
-    `SELECT 'did' AS kind, created_at AS ts, target AS subject_line, line AS actor,
-            risk AS level, args_digest AS digest, result_summary AS summary
-     FROM action_audit ${actionWhere.length ? "WHERE " + actionWhere.join(" AND ") : ""}
-     ORDER BY created_at DESC LIMIT @lim`,
-  ).all(actionParams);
-
-  // Normalize ts to numbers for a stable merge: outbound_ledger is INTEGER ms,
-  // action_audit is TEXT ISO. Parse the ISO side; a parse failure sorts as 0.
-  const toMs = (ts) => {
-    if (typeof ts === "number") return ts;
-    const n = Date.parse(ts);
-    return Number.isFinite(n) ? n : 0;
-  };
-  return [...speech, ...actions]
-    .map((r) => ({ ...r, ts: toMs(r.ts) }))
-    .sort((a, b) => b.ts - a.ts)
-    .slice(0, lim);
 }
 
 // add-zhiyu-im-bridge: the output bridge's restart-safe cursor (room message
@@ -4418,49 +3819,6 @@ export function listAuditTimeline({ subject = null, principal = null, audience =
 export function setBotBridgeCursor(botId, seq) {
   if (!dbReady) return false;
   return stmt("UPDATE bots SET zhi_bridge_cursor = ? WHERE id = ?").run(Number(seq) || 0, botId).changes > 0;
-}
-
-// ── Passive-reply windows (persist-passive-reply-windows) ────────────────────
-//
-// The WeCom intelligent robot answers through a per-callback `response_url` that
-// expires (~60 min). Keeping that table in process memory meant every pod roll
-// destroyed the open windows and the next answer could not be delivered at all.
-// Persisted per chat; reads prune anything past its window so a stale URL can
-// never be used.
-
-export function noteBotReplyWindow(chatKey, url, notedAt = Date.now()) {
-  if (!dbReady || !chatKey || !url) return false;
-  return (
-    stmt(
-      `INSERT INTO bot_reply_windows (chat_key, url, noted_at) VALUES (@chat_key, @url, @noted_at)
-       ON CONFLICT(chat_key) DO UPDATE SET url = @url, noted_at = @noted_at`,
-    ).run({ chat_key: String(chatKey), url: String(url), noted_at: Number(notedAt) }) .changes > 0
-  );
-}
-
-/** The live window for a chat, or null. `ttlMs` prunes on read — a caller never
- *  sees an expired URL, and the row is cleaned up opportunistically. */
-export function getBotReplyWindow(chatKey, ttlMs) {
-  if (!dbReady || !chatKey) return null;
-  const row = stmt(`SELECT url, noted_at AS notedAt FROM bot_reply_windows WHERE chat_key = ?`).get(String(chatKey));
-  if (!row) return null;
-  if (Number.isFinite(ttlMs) && Date.now() - Number(row.notedAt) > ttlMs) {
-    stmt(`DELETE FROM bot_reply_windows WHERE chat_key = ?`).run(String(chatKey));
-    return null;
-  }
-  return { url: row.url, at: Number(row.notedAt) };
-}
-
-/** Retire a window the platform has consumed (DELETE). The response_code is
- *  single-use, so a spent window left behind only produces a confusing 60140. */
-export function deleteBotReplyWindow(chatKey) {
-  if (!dbReady || !chatKey) return false;
-  return stmt(`DELETE FROM bot_reply_windows WHERE chat_key = ?`).run(String(chatKey)).changes > 0;
-}
-
-export function pruneBotReplyWindows(ttlMs) {
-  if (!dbReady || !Number.isFinite(ttlMs)) return 0;
-  return stmt(`DELETE FROM bot_reply_windows WHERE noted_at < ?`).run(Date.now() - ttlMs).changes;
 }
 
 export function deleteBot(id) {

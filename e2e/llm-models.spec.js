@@ -4,7 +4,7 @@ import { pinLocaleEn } from "./helpers.js";
 // Models page (dsh-llm-models-page). These tests drive the real /api/llm/*
 // endpoints through the UI and self-clean: any provider they create is deleted
 // at the end so the developer's dsh settings.yaml is left as found. The built-in
-// Volces card is read-only (no Edit/Delete) and serves as the "at least one
+// ciyuan card is read-only (no Edit/Delete) and serves as the "at least one
 // provider visible" assertion.
 
 const PAGE_URL = "/models";
@@ -121,9 +121,9 @@ test.describe("Models page", () => {
 
   test("API rejects deleting the only provider with 409", async ({ page }) => {
     // The only-provider guard can only be exercised over HTTP when the single
-    // remaining provider is a user provider (not the reserved Volces card,
+    // remaining provider is a user provider (not the reserved ciyuan card,
     // which is rejected with 400 before the count check). In the local dev env
-    // LLM_API_KEY is set so Volces is always present — then this scenario is
+    // LLM_API_KEY is set so ciyuan is always present — then this scenario is
     // covered by the unit tests instead.
     await gotoModels(page);
     const list = await page.request.get("/api/llm/providers");

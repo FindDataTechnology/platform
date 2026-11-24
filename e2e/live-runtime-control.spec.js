@@ -87,7 +87,7 @@ test.describe("live runtime control: latch, usage, web-search toggle", () => {
       const s = window.__chatStore.getState();
       s.apply({
         type: "models",
-        models: [{ id: "e2e-live-model", name: "E2E Live", provider: "volces", contextWindow: 100000 }],
+        models: [{ id: "e2e-live-model", name: "E2E Live", provider: "ciyuan", contextWindow: 100000 }],
         live: { modelSet: true, cancel: true, toolGate: true },
       });
       s.apply({ type: "current_model", id: "e2e-live-model" });
@@ -123,7 +123,7 @@ test.describe("live runtime control: latch, usage, web-search toggle", () => {
     await page.evaluate(() => {
       window.__chatStore.getState().apply({
         type: "models",
-        models: [{ id: "e2e-live-model", name: "E2E Live", provider: "volces" }],
+        models: [{ id: "e2e-live-model", name: "E2E Live", provider: "ciyuan" }],
         live: { modelSet: true, cancel: true, toolGate: true },
       });
     });
@@ -151,7 +151,7 @@ test.describe("live runtime control: latch, usage, web-search toggle", () => {
     await page.evaluate(() => {
       window.__chatStore.getState().apply({
         type: "models",
-        models: [{ id: "e2e-legacy-model", name: "E2E Legacy", provider: "volces" }],
+        models: [{ id: "e2e-legacy-model", name: "E2E Legacy", provider: "ciyuan" }],
         live: { modelSet: false, cancel: false, toolGate: false },
       });
     });
@@ -179,7 +179,7 @@ test.describe("live runtime control: latch, usage, web-search toggle", () => {
     await page.evaluate(() => {
       window.__chatStore.getState().apply({
         type: "models",
-        models: [{ id: "e2e-live-model", name: "E2E Live", provider: "volces" }],
+        models: [{ id: "e2e-live-model", name: "E2E Live", provider: "ciyuan" }],
         live: { modelSet: true, cancel: true, toolGate: true },
       });
     });
@@ -191,7 +191,7 @@ test.describe("live runtime control: latch, usage, web-search toggle", () => {
     await page.evaluate(() => {
       window.__chatStore.getState().apply({
         type: "models",
-        models: [{ id: "e2e-legacy-model", name: "E2E Legacy", provider: "volces" }],
+        models: [{ id: "e2e-legacy-model", name: "E2E Legacy", provider: "ciyuan" }],
         live: { modelSet: false, cancel: false, toolGate: false },
       });
     });

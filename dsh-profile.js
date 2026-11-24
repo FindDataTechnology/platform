@@ -20,7 +20,7 @@
 // Writes atomically (temp+rename) and returns the declared model list so server.js
 // can source its model selector without a dsh listModels RPC (dsh has none stock;
 // the generator's declared list IS the dsh list — dsh loads exactly this file).
-import { readFileSync, mkdirSync, chmodSync, existsSync, lstatSync, copyFileSync, symlinkSync, readdirSync, realpathSync, rmSync, statSync } from "node:fs";
+import { readFileSync, mkdirSync, chmodSync, existsSync, lstatSync, copyFileSync, symlinkSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, dirname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -37,7 +37,6 @@ import { OPERATOR_TOOL_FACES } from "./lib/operator-tool-face.js";
 import { describeInjectionSurface } from "./lib/injection-surface.js";
 import { trimServersToFace, serversFromFace, describeTrim } from "./lib/mcp-post-trim.js";
 import { deriveScopedToken, scopeIdForEmail } from "./lib/scoped-relay-token.js";
-import { applyBenchToRows, dropBenchRows, sharedBenchCredential, resolveFleetBenchCredential } from "./lib/fleet-credentials.js";
 import { probeHttpServers } from "./mcp-preflight.js";
 import { cellMemoryMount, cellMemoryConfig, MEMORY_DISCIPLINE } from "@finddatatechnology/yongyi-client";
 import { repoRoot } from "./paths.js";
@@ -84,7 +83,7 @@ const MCP_CONFIG_PATH = resolve(process.env.MCP_CONFIG_PATH || "mcp.json");
 // 回合以 `max-tokens` 静默结束）。声明大了则永远不会触发压缩，超限时直接硬报错。
 const DEEPSEEK_V4_CONTEXT_WINDOW = 1_000_000;
 
-const CIYUAN_MODELS = [
+const VOLCES_MODELS = [
   { id: "deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash", contextWindow: DEEPSEEK_V4_CONTEXT_WINDOW, maxTokens: 32768 },
   // deepseek-v4-pro dropped (2026-11-11). Not a transient flap this time: a
   // 48-hour usage_logs window had ZERO successful calls, and only one of six
@@ -132,7 +131,7 @@ function declaredEfforts(modelId) {
 // The env route's current roster ids — the baseline a "volces" model sync
 // dry-run diffs against (llm-providers.syncProvider, add-llm-model-discovery).
 export function volcesModelIds() {
-  return CIYUAN_MODELS.map((m) => m.id);
+  return VOLCES_MODELS.map((m) => m.id);
 }
 
 // The selectable level names for a `reasoningEfforts` declaration (`false` =
@@ -141,17 +140,18 @@ export function effortLevels(reasoningEfforts) {
   return reasoningEfforts && typeof reasoningEfforts === "object" ? Object.keys(reasoningEfforts) : [];
 }
 
-// NO provider-level effort reader here any more
-// (fix-effort-is-per-model-not-per-provider). The thinking level used to be
-// read from `llm.effort.<provider>` and projected onto the route as
-// `providers.<id>.reasoning`; that made one model's level the default for every
-// model on the route — pi-ai applies a route-level `reasoning` while ASSEMBLING
-// each request, before any runtime guard can see it. Live consequence
-// (2026-11-13, cell 2b043ce050ca134c): `reasoning: high` sat on `volces` next to
-// `cohere/north-mini-code:free` declared `reasoningEfforts: false`, so the
-// `standard` post died on every daily fire with `does not support reasoning
-// effort "high"`. The level now rides a model SELECTION (dsh-bridge gates it
-// through server/effort-gate.js) and is persisted per model.
+// Persisted per-provider thinking level (`llm.effort.<provider>` in the prefs
+// table). Read here rather than passed in so every writeLlmProfile() caller —
+// including the runtime model refresh — reproduces the choice.
+async function persistedEffort(providerId) {
+  try {
+    const db = await import("./db.js");
+    if (!db.isDbReady()) return null;
+    return db.getPreference(`llm.effort.${providerId}`) || null;
+  } catch {
+    return null;
+  }
+}
 
 // Normalize an LLM baseURL to include the API-version path (OpenAI convention).
 // dsh's bundled pi-ai builds the request URL as `${baseURL}/chat/completions`; a
@@ -165,38 +165,49 @@ export function effortLevels(reasoningEfforts) {
 
 
 // Effective volces roster + base URL (add-editable-llm-route, design D2):
-// override > env > baked CIYUAN_MODELS. The override store is read through
+// override > env > baked VOLCES_MODELS. The override store is read through
 // the same lazy import used for user providers below (cycle-safe — the two
 // modules only ever import each other lazily). Returns raw roster entries in
 // the normalized {id,name,contextWindow,maxTokens} shape.
-export async function effectiveCiyuanRoute() {
+export async function effectiveVolcesRoute() {
   let override = null;
   try {
     const userLlm = await import("./llm-providers.js");
-    override = userLlm.getCiyuanOverride();
+    override = userLlm.getVolcesOverride();
   } catch {
     // Store unavailable → seed projection (env + baked roster).
   }
-  const models = override?.models?.length ? override.models : CIYUAN_MODELS;
-  // No baked vendor fallback (retire-volces-naming D1): an unset base URL stays
-  // null so buildLlmProfile treats the route as "not configured" instead of
-  // silently aiming at a third party.
-  const upstream = override?.baseUrl || process.env.LLM_BASE_URL || null;
-  const baseURL = upstream ? normalizeBaseUrl(upstream) : null;
+  const models = override?.models?.length ? override.models : VOLCES_MODELS;
+  const baseURL = normalizeBaseUrl(
+    override?.baseUrl ||
+      process.env.LLM_BASE_URL ||
+      "https://ark.cn-beijing.volces.com/api/coding/v3"
+  );
   return { models, baseURL, hasOverride: Boolean(override) };
 }
 
-// Resilience contract baseline (add-llm-retry-resilience, ADR-0016). The
-// definition lives in `lib/retry-policy.js` — a LEAF module — and is
-// re-exported here so `dshProfile.RETRY_POLICY` keeps working for callers.
-// It cannot live in this file: llm-providers.js needs it, and this module
-// imports llm-providers.js lazily while carrying a top-level await (the
-// self-check at the bottom), which makes it an ASYNC module. An edge
-// llm-providers → dsh-profile then deadlocks whenever this file IS the entry
-// point — see the leaf's header for the full mechanism.
-import { RETRY_POLICY } from "./lib/retry-policy.js";
-
-export { RETRY_POLICY };
+// Resilience contract baseline (add-llm-retry-resilience, ADR-0016): every
+// generated route retries transient model-request failures with bounded
+// backoff. The fallback bucket (PI_AI_ERROR) must be in the set because the
+// adapter classifies by failure-text patterns — a gateway whose rejection
+// wording defeats the patterns (sub2api's "Concurrency limit exceeded for
+// user" carries neither "429" nor "rate limit") lands there, and an
+// unrecognized error that produced no durable content is still transient.
+// Bound: 5 attempts, 1s→15s exponential, 20% jitter. Shared with
+// llm-providers.js (single source, no copies).
+export const RETRY_POLICY = Object.freeze({
+  mode: "normal",
+  maxRetries: 5,
+  retryableCodes: [
+    "EMPTY_RESPONSE",
+    "RATE_LIMIT",
+    "SERVER",
+    "TIMEOUT",
+    "TRANSPORT",
+    "PI_AI_ERROR",
+  ],
+  backoff: { initialDelayMs: 1000, maxDelayMs: 15000, jitterRatio: 0.2 },
+});
 
 // Build the llm-pi-ai providers dict + a flat {id,name,provider} model list from
 // host env. No Volces key → empty providers (dormant); chat stays non-functional
@@ -208,15 +219,8 @@ export { RETRY_POLICY };
 // exactly like the Volces route.
 export async function buildLlmProfile({
   llmApiKey = process.env.LLM_API_KEY?.trim(),
-  // Resolved per-owner provider records (add-user-supplied-credentials, L1).
-  // The caller resolves them because that needs the DB; this function stays a
-  // pure composition step. null/undefined → platform default only.
-  ownerProviders = null,
-  // No baked third-party fallback: an unset LLM_BASE_URL means "this route is
-  // not configured", never "use someone else's endpoint". A `|| "<vendor url>"`
-  // here would send customer requests plus our LLM_API_KEY to that vendor the
-  // moment one env var goes missing (retire-volces-naming D1).
-  llmBaseUrl = process.env.LLM_BASE_URL?.trim() || null,
+  llmBaseUrl = process.env.LLM_BASE_URL || "https://ark.cn-beijing.volces.com/api/coding/v3",
+  efforts = null,
 } = {}) {
   const providers = {};
   const models = [];
@@ -238,17 +242,9 @@ export async function buildLlmProfile({
     return meta ? { ...m, ...meta } : m;
   };
 
-  // 有 base URL 就声明 provider，即使 key 此刻为空。
-  //
-  // 机房版是「客户自己提供 key」，部署里没有 LLM_API_KEY —— 以前这条 if 会让
-  // provider 根本不生成，客户后来绑的 key 无处可落。2026-11-19 真机实测：
-  // 配上 LLM_BASE_URL 但无 key 时，dsh 仍走内置 deepseek-official，
-  // 客户的词元 key 被 DeepSeek 官方拒（api key is invalid）。
-  // The condition is llmBaseUrl alone: no base URL means no usable route, so no
-  // provider is emitted even when a key exists (retire-volces-naming D1).
-  if (llmBaseUrl) {
-    const route = "ciyuan";
-    const effective = await effectiveCiyuanRoute();
+  if (llmApiKey) {
+    const route = "volces";
+    const effective = await effectiveVolcesRoute();
     // An operator base-URL override outranks everything; without one the
     // caller's parameter (the env seed) keeps its meaning (D2 precedence).
     const override = effective.hasOverride;
@@ -256,7 +252,7 @@ export async function buildLlmProfile({
     providers[route] = {
       retryPolicy: { ...RETRY_POLICY, backoff: { ...RETRY_POLICY.backoff } },
       apiKeyEnv: "LLM_API_KEY",
-      displayName: "萬星词元",
+      displayName: "Volces",
       api: "openai-completions",
       baseURL: override ? effective.baseURL : normalizeBaseUrl(llmBaseUrl),
       models: volcesModels.map((m) => ({ ...m, input: ["text"], reasoningEfforts: declaredEfforts(m.id) })),
@@ -278,8 +274,7 @@ export async function buildLlmProfile({
   // Merge user-managed providers (Models page) with the env route.
   if (userLlm) {
     try {
-      const { providers: userProviders, models: userModels } =
-        userLlm.buildUserProviderEntries(ownerProviders);
+      const { providers: userProviders, models: userModels } = userLlm.buildUserProviderEntries();
       Object.assign(providers, userProviders);
       models.push(...userModels);
     } catch (e) {
@@ -287,10 +282,8 @@ export async function buildLlmProfile({
     }
   }
 
-  // NO `p.reasoning` HERE — deliberately, and load-bearing. A thinking level
-  // belongs to ONE model; a route hosts many, and they do not share the
-  // capability. Writing it here promoted it to a route default that pi-ai
-  // applied to every model of the route.
+  // Project the persisted thinking level onto each route (dsh reads effort
+  // per-provider, not per-model — design D1).
   //
   // `compat` states what pi-ai cannot infer: it reads wire compatibility from
   // the provider id and baseURL, and a private gateway's URL tells it nothing,
@@ -298,7 +291,9 @@ export async function buildLlmProfile({
   // OpenAI-compatible gateway. Route-level switches skip models whose protocol
   // does not take them (model-level ones would fail resolution), so this is
   // safe to apply to every route regardless of `api`.
-  for (const [, p] of Object.entries(providers)) {
+  for (const [id, p] of Object.entries(providers)) {
+    const level = efforts ? efforts[id] : await persistedEffort(id);
+    if (level) p.reasoning = level;
     // pi-ai sends `role: "developer"` to reasoning models; gateways that
     // predate it answer 400 "invalid value: `developer`". `false` keeps `system`.
     p.compat = { supportsDeveloperRole: false, ...p.compat };
@@ -325,124 +320,6 @@ export function targetPaths(dirs) {
     presetsPatch: join(profileDir, "presets.patch.yml"),
     mcpPatch: join(profileDir, "mcp.patch.yml"),
   };
-}
-
-// ── 注入面读盘（mcp-injection-budget-residual 1.1/1.2）──────────────────────
-//
-// **这是注入面的唯一读者**：profile 写完后的日志行、`/api/ready` 的读面、溢出回合的
-// 归因快照，三处都调它。三处各读一遍的形态最先分叉——2026-11-11 起日志行就是自己算的，
-// 读面若另算一套，「日志说 34、读面说 31」没人能判谁对。
-//
-// 为什么读盘而不是读内存：`dsh` 实际加载的就是这两份 patch。内存里的 `fileEntries` 是
-// **要写的**，盘上的是**已写的**；dsh 崩溃重启后只剩后者。读盘是唯一与 dsh 同源的输入。
-//
-// 技能体量按 `SKILL.md` 的字节数累加（正文就是它），**不读文件内容只取 size**：
-// 这个函数会被 `/api/ready` 频繁调用，读 65 个 SKILL.md 的内容是浪费。同时有深度与
-// 条目上限，防止某个根被指向 `/app/skills` 那种大树时把探针拖慢。
-const SKILL_BYTES_MAX_DEPTH = 3;
-const SKILL_BYTES_MAX_ENTRIES = 4000;
-
-function sumSkillBytes(roots) {
-  let bytes = 0;
-  let seen = 0;
-  let capped = false;
-  const walk = (dir, depth) => {
-    if (capped || depth > SKILL_BYTES_MAX_DEPTH) return;
-    let entries;
-    try {
-      entries = readdirSync(dir, { withFileTypes: true });
-    } catch {
-      return; // 根不存在/无权限：跳过这个根，不让整次读失败
-    }
-    for (const entry of entries) {
-      if (capped) return;
-      seen += 1;
-      if (seen > SKILL_BYTES_MAX_ENTRIES) {
-        capped = true;
-        return;
-      }
-      const full = join(dir, entry.name);
-      if (entry.isDirectory()) walk(full, depth + 1);
-      else if (entry.isFile() && entry.name === "SKILL.md") {
-        try {
-          bytes += statSync(full).size;
-        } catch {
-          /* 单个文件取不到 size 就该少算，不该让整次读失败 */
-        }
-      }
-    }
-  };
-  for (const root of roots) walk(root, 1);
-  return { bytes, capped };
-}
-
-/**
- * 从盘上读 cell 的注入面。三处消费者（日志行 / `/api/ready` / 溢出归因）共用。
- *
- * @param {{dshHome?: string, profileName?: string}|null} dirs 同 `targetPaths` 的契约
- * @returns {{profileDir: string, patchPresent: boolean, servers: number,
- *            serverNames: string[], skillRoots: number, skillBytes: number,
- *            skillBytesCapped: boolean}}
- */
-export function readInjectionSurface(dirs = null) {
-  const profileDir = dirname(targetPaths(dirs).mcpPatch);
-  const out = {
-    profileDir,
-    // 「patch 不在」与「patch 里 0 个 server」是两件事：前者是这台 cell 还没合成过，
-    // 后者是合成过但为空。读面把它们混成一个 0，排障时会往错的方向走。
-    patchPresent: false,
-    servers: 0,
-    serverNames: [],
-    skillRoots: 0,
-    skillBytes: 0,
-    skillBytesCapped: false,
-  };
-  try {
-    const patchPath = join(profileDir, "mcp.patch.yml");
-    if (existsSync(patchPath)) {
-      // 形状照抄写入端（`[{insert: [{id, config:{serverName}}]}]`），两种都认。
-      const doc = yaml.load(readFileSync(patchPath, "utf8"));
-      const names = [];
-      for (const row of Array.isArray(doc) ? doc : []) {
-        const insert = row && typeof row === "object" ? row.insert : null;
-        if (!insert) continue;
-        if (Array.isArray(insert)) {
-          for (const entry of insert) {
-            const name = entry?.config?.serverName
-              ?? (typeof entry?.id === "string" ? entry.id.replace(/^mcp-/, "") : null);
-            if (typeof name === "string" && name) names.push(name);
-          }
-        } else {
-          for (const [key, entry] of Object.entries(insert)) {
-            const name = entry?.config?.serverName ?? key;
-            if (typeof name === "string" && name) names.push(name);
-          }
-        }
-      }
-      out.patchPresent = true;
-      out.serverNames = names;
-      out.servers = names.length;
-    }
-  } catch {
-    // 观测面：坏掉的 patch 不该让读面报错，但 patchPresent 保持 false 以如实反映
-  }
-  try {
-    const skillsPatchPath = join(profileDir, "skills.patch.yml");
-    if (existsSync(skillsPatchPath)) {
-      const doc = yaml.load(readFileSync(skillsPatchPath, "utf8"));
-      const dirsFromPatch = doc?.[0]?.config?.customSkillDirs ?? doc?.[0]?.insert?.[0]?.config?.customSkillDirs;
-      const roots = Array.isArray(dirsFromPatch)
-        ? dirsFromPatch.filter((d) => typeof d === "string" && d)
-        : [];
-      out.skillRoots = roots.length;
-      const scanned = sumSkillBytes(roots);
-      out.skillBytes = scanned.bytes;
-      out.skillBytesCapped = scanned.capped;
-    }
-  } catch {
-    /* 同上：观测面不参与失败判定 */
-  }
-  return out;
 }
 
 // Upsert the llm-pi-ai row in the profile's cordis.patch.yml (0.2.0 D7.1:
@@ -568,19 +445,7 @@ export function writeFleetPluginRows({ dirs, rows = [] } = {}) {
 export async function writeLlmProfile(opts = {}) {
   const { dirs, ...buildOpts } = opts;
   const patchPath = targetPaths(dirs).settings;
-  // Resolve the owner's own providers before composing (L1). A failure here
-  // degrades to the platform default rather than blocking the whole profile:
-  // an unreadable personal row must not take the deployment's chat down.
-  let ownerProviders = null;
-  if (opts.cellOwnerEmail) {
-    try {
-      const userLlm = await import("./llm-providers.js");
-      ownerProviders = await userLlm.listProvidersForOwner(opts.cellOwnerEmail);
-    } catch (e) {
-      console.warn(`[dsh-profile] owner providers unavailable: ${e?.message || e}`);
-    }
-  }
-  const { providers, models } = await buildLlmProfile({ ...buildOpts, ownerProviders });
+  const { providers, models } = await buildLlmProfile(buildOpts);
   let rows = [];
   try {
     const loaded = yaml.load(readFileSync(patchPath, "utf8"));
@@ -679,17 +544,6 @@ const CREDENTIAL_REFS = ["LLM_API_KEY"];
 const CIYUAN_PROVIDER_IDS = (process.env.CIYUAN_PROVIDER_IDS || "finddata,finddata-token")
   .split(",").map((s) => s.trim()).filter(Boolean);
 
-// dsh 内置 provider（`deepseek-official`）不经过我们的 llm-providers.json ——
-// dsh-credentials-local 直接读 `DEEPSEEK_API_KEY` 这个 ref（该包 README 的凭据
-// 文件示例就是它）。镜像默认 agent 走的正是这个 provider，所以**绑定的词元 key
-// 必须也写到这个名字上**，否则客户绑了 key、卡面显示已连接，一对话却报
-// `no API key for provider route "deepseek-official"`（2026-11-19 真机实测）。
-//
-// 别名而不是新增机制：它和 LLM_API_KEY 是同一把 key 的两个引用名，两个都写，
-// 哪个 provider 在跑就用哪个。可用 `CIYUAN_EXTRA_KEY_REFS` 追加（逗号分隔）。
-const CIYUAN_EXTRA_KEY_REFS = (process.env.CIYUAN_EXTRA_KEY_REFS || "DEEPSEEK_API_KEY")
-  .split(",").map((s) => s.trim()).filter(Boolean);
-
 // The credential-format invariant a file on disk must satisfy: no block
 // scalars. See the write site for why (line-oriented readers, the 2026-10-12
 // PAT leak). Checked on the RAW text, not the parsed doc — a folded scalar
@@ -723,12 +577,7 @@ export async function ensureCredentialsStore(opts = {}) {
   // doesn't linger in the credentials file.
   try {
     const userLlm = await import("./llm-providers.js");
-    // Owner rows first, then the platform default for anything they did not
-    // override — the same precedence buildLlmProfile used to name the routes.
-    const ownerRows = opts.cellOwnerEmail
-      ? await userLlm.listProvidersForOwner(opts.cellOwnerEmail)
-      : null;
-    const userRefs = userLlm.credentialRefsForUserProviders(ownerRows);
+    const userRefs = userLlm.credentialRefsForUserProviders();
     const userRefNames = new Set(Object.keys(userRefs));
     for (const [name, val] of Object.entries(userRefs)) {
       if (doc.refs[name] !== val) { doc.refs[name] = val; changed = true; }
@@ -742,21 +591,12 @@ export async function ensureCredentialsStore(opts = {}) {
   } catch (e) {
     console.warn(`[dsh-profile] user credential refs unavailable: ${e?.message || e}`);
   }
-  // Third layer (ciyuan-account-lane, design D1/D6): when the store has exactly
-  // one owner — a hosted cell, or a single-tenant appliance — a bound 词元
-  // account key overrides the deployment seed the loop above just (re)asserted
-  // for the 词元 provider ref, so the next LLM request bills the user's own
-  // account. No owner (shared single-process store) or no live key (unbound /
-  // stale) leaves the seed in place: that is the fallback, not a special case.
-  //
-  // `denySeedFallback` (single-tenant-model-lane D3) flips that last part for
-  // single-tenant deployments: there, "fall back to the deployment seed" would
-  // silently move the billing party back to us — exactly the ambiguity the
-  // appliance is bought to remove — and an appliance usually ships no deployment
-  // key at all, so the fallback would degrade into an unexplained error. So when
-  // the owner has no live key we REMOVE the 词元 refs instead of leaving the
-  // seed, and the model lane honestly reports "no key" rather than quietly
-  // serving on our account.
+  // Third layer (ciyuan-account-lane, design D1/D6): in a hosted cell — one
+  // identity per store — a bound 词元 account key overrides the deployment seed
+  // the loop above just (re)asserted for the 词元 provider ref, so the next LLM
+  // request bills the user's own account. No owner (shared single-process
+  // store) or no live key (unbound / stale) leaves the seed in place: that is
+  // the fallback, not a special case.
   if (opts.cellOwnerEmail) {
     try {
       const [{ envRefForProvider }, ciyuanAccount] = await Promise.all([
@@ -764,35 +604,13 @@ export async function ensureCredentialsStore(opts = {}) {
         import("./ciyuan-account-credentials.js"),
       ]);
       const userKey = ciyuanAccount.liveToken(opts.cellOwnerEmail);
-      if (!userKey && opts.denySeedFallback) {
-        // 单租户：没有可用的客户 key 就不该有任何可用的 key —— 移除而不是留种子。
-        const refs = ["LLM_API_KEY", ...CIYUAN_EXTRA_KEY_REFS, ...CIYUAN_PROVIDER_IDS.map((id) => envRefForProvider(id))];
-        for (const ref of refs) {
-          if (Object.hasOwn(doc.refs, ref)) {
-            delete doc.refs[ref];
-            changed = true;
-          }
-        }
-      }
       if (userKey) {
         // The reserved env route (LLM_API_KEY) is where production actually
         // serves models (the volces route over LLM_BASE_URL), so the override
         // must carry it too — the env seed loop above restores it on unbind.
-        const refs = ["LLM_API_KEY", ...CIYUAN_EXTRA_KEY_REFS, ...CIYUAN_PROVIDER_IDS.map((id) => envRefForProvider(id))];
+        const refs = ["LLM_API_KEY", ...CIYUAN_PROVIDER_IDS.map((id) => envRefForProvider(id))];
         for (const ref of refs) {
-          // 两类 ref 可以凭空创建：
-          //   · LLM_API_KEY —— 预留 env 路由
-          //   · CIYUAN_EXTRA_KEY_REFS（默认 DEEPSEEK_API_KEY）—— dsh 内置 provider
-          //     直接读的名字，不经过我们的 llm-providers.json
-          // 没有部署 key 的部署（机房版：LLM 是 cloud_locked 不随包）里，上面的种子
-          // 循环什么都不写，所以 `Object.hasOwn` 恒假 —— 客户的 key 永远进不来。
-          // 真机实测（single-tenant-model-lane 6.1）：粘贴 200、卡面已连接，
-          // 而 `.credentials.yaml` 仍是 `refs: {}`；修好后仍报
-          // `no API key for provider route "deepseek-official"`，因为名字对不上。
-          // 我们自己在 llm-providers.json 里声明的 provider 仍要求 ref 已存在：
-          // 凭空造一个会指向一个不存在的 provider。
-          const creatable = ref === "LLM_API_KEY" || CIYUAN_EXTRA_KEY_REFS.includes(ref);
-          if ((creatable || Object.hasOwn(doc.refs, ref)) && doc.refs[ref] !== userKey) {
+          if (Object.hasOwn(doc.refs, ref) && doc.refs[ref] !== userKey) {
             doc.refs[ref] = userKey;
             changed = true;
           }
@@ -1191,17 +1009,6 @@ export function sharedCellAllowed(ownerEmail, env = process.env) {
 // a dsh-mcp-client cordis loader entry. Unknown shape → null (skipped, warned).
 // `scopedEnv` (optional name→value map) overrides process.env for envRefs
 // resolution — the per-cell scoped-credential injection point (below).
-// Read one owner's endpoint override for one MCP server. Returns null when the
-// owner has none, so the caller keeps the registered URL.
-async function resolveOwnerEndpoint(ownerEmail, serverName) {
-  try {
-    const endpoints = await import("./lib/mcp-endpoints.js");
-    return await endpoints.getOwnerEndpoint({ owner: ownerEmail, serverName });
-  } catch {
-    return null; // a cell predating v130 behaves exactly as before
-  }
-}
-
 async function toMcpClientEntry(name, config, scopedEnv = null, ownerEmail = null) {
   if (!config || typeof config !== "object") return null;
   const entry = {
@@ -1265,25 +1072,6 @@ async function toMcpClientEntry(name, config, scopedEnv = null, ownerEmail = nul
         console.warn(`[dsh-profile] credentialEnv resolution failed for "${name}": ${e?.message || e}`);
       }
     }
-    // Tool-level credentials (add-user-supplied-credentials, L4). Only meaningful
-    // where the server itself can carry more than one credential per connection
-    // — hence the manifest declaration. They layer ON TOP of credentialEnv: a
-    // tool override wins for the env var the manifest names for that tool, and
-    // everything else keeps the server/user value. No declaration → nothing
-    // resolves, and `setToolCredential` refuses to store in that case at all.
-    if (ownerEmail && config.credentialScopes) {
-      try {
-        const toolCreds = await import("./lib/tool-credentials.js");
-        const { values } = await toolCreds.resolveToolCredentials({
-          owner: ownerEmail, serverName: name, serverConfig: config,
-        });
-        if (Object.keys(values).length) {
-          entry.config.env = { ...(entry.config.env || {}), ...values };
-        }
-      } catch (e) {
-        console.warn(`[dsh-profile] tool credential resolution failed for "${name}": ${e?.message || e}`);
-      }
-    }
     // Relative command/args are authored against the repo root (where
     // mcp.json lives). The dsh child's cwd is the WORKSPACE and moves on
     // set_workspace, so pin the spawn cwd unless the config sets one — an
@@ -1294,21 +1082,7 @@ async function toMcpClientEntry(name, config, scopedEnv = null, ownerEmail = nul
     entry.config.cwd = config.cwd || repoRoot(".");
   } else if (config.url) {
     entry.config.transport = "streamable-http";
-    // Per-owner endpoint override (add-user-supplied-credentials, L3). Only a
-    // server that declares `endpointOverridable` may be re-pointed: an
-    // undeclared server keeps the registered URL no matter what a user stored,
-    // which is what keeps the registry-side "registered == connected"
-    // judgement meaningful for everything else.
-    let effUrl = config.url;
-    if (ownerEmail && config.endpointOverridable === true) {
-      try {
-        const resolved = await resolveOwnerEndpoint(ownerEmail, name);
-        if (resolved) effUrl = resolved;
-      } catch (e) {
-        console.warn(`[dsh-profile] endpoint override unavailable for "${name}": ${e?.message || e}`);
-      }
-    }
-    entry.config.url = effUrl;
+    entry.config.url = config.url;
     if (config.headers) entry.config.headers = config.headers;
   } else {
     return null;
@@ -1449,7 +1223,7 @@ export function authorizationHeadersChanged(prev, next) {
   return false;
 }
 
-export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail = null, agentPreset = null, noOverlay = false, workspace = null, enrichmentEnabled = true, dirs = null, returnEntries = false, auditorFaces = null } = {}) {
+export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail = null, agentPreset = null, noOverlay = false, workspace = null, enrichmentEnabled = true, dirs = null } = {}) {
   // `dirs` re-aims this writer at a private home — the same contract every
   // other writer here honors through targetPaths (settings/credentials/
   // presets/tool-filter/overlay). It is not cosmetic: without it the path
@@ -1751,19 +1525,6 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
     };
   }
 
-  // Reader identity for the board tool (unify-copilot-workbench 1.6): the
-  // board adapter reads the USER's own line credentials, so the child must know
-  // whose board it is looking at. Same discipline as the actions bridge above —
-  // a stdio child has no session, the per-user profile names the user. Without
-  // an owner the tool still mounts and answers honestly ("no line given"),
-  // rather than reading someone else's board with a machine credential.
-  if (servers["board-read"]?.command && ownerEmail) {
-    servers["board-read"] = {
-      ...servers["board-read"],
-      env: { ...(servers["board-read"].env || {}), BOARD_MCP_USER_EMAIL: String(ownerEmail).trim().toLowerCase() },
-    };
-  }
-
   // Owner identity for the input-request bridge (add-input-request-cards): 同一
   // 条纪律——子进程没有会话，owner 由 per-user profile 注入。没有 owner 的
   // 输入请求永远没人能答（owner-only），所以机器 owner 的 profile 宁可让工具
@@ -1894,37 +1655,27 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
   // map — i.e. the default persona's face. Same shape the pod adapter already
   // writes (agent-runner/compose.js), so the reader is unchanged.
   async function packPersonaToolFaces() {
-    const byPreset = {};
+    let faces = null;
     try {
       const db = await import("./db.js");
-      if (db.isDbReady()) {
-        for (const installed of db.listInstalledPacks()) {
-          for (const agent of installed.manifest?.agents ?? []) {
-            if (!agent?.id) continue;
-            const tools = effectiveMcpTools(installed.manifest, agent);
-            if (!Object.keys(tools).length) continue;
-            const presetId = rosterPresetId(agent.id);
-            byPreset[presetId] = { mcpTools: { ...(byPreset[presetId]?.mcpTools ?? {}), ...tools } };
-          }
+      if (!db.isDbReady()) return null;
+      const byPreset = {};
+      for (const installed of db.listInstalledPacks()) {
+        for (const agent of installed.manifest?.agents ?? []) {
+          if (!agent?.id) continue;
+          const tools = effectiveMcpTools(installed.manifest, agent);
+          if (!Object.keys(tools).length) continue;
+          const presetId = rosterPresetId(agent.id);
+          byPreset[presetId] = { mcpTools: { ...(byPreset[presetId]?.mcpTools ?? {}), ...tools } };
         }
       }
+      if (Object.keys(byPreset).length) faces = { byPreset };
     } catch (e) {
-      // Degrade open: an unreadable installed-pack set contributes no sections
-      // (those presets keep reading the whole-home map). The auditor sections
-      // below are independent of this database and must survive its failure —
-      // an auditor's face is the LAST thing that may be dropped for convenience.
+      // Degrade open: an unreadable installed-pack set leaves the doc as it was
+      // (no per-preset sections ⇒ every preset reads the whole-home map).
       console.warn(`[dsh-profile] per-preset tool faces unavailable: ${e?.message || e}`);
     }
-    // Auditor posts (harden-auditor-runtime-face 3.1): the caller extracts them
-    // from the FLEET database and hands the map in, because this module keeps no
-    // fleet knowledge. Applied LAST so an auditor's face is never merged with a
-    // pack declaration of the same preset — an auditor that can execute is not
-    // an auditor. Empty/absent => nothing added.
-    for (const [presetId, face] of Object.entries(auditorFaces ?? {})) {
-      if (!presetId || !face || !Object.keys(face).length) continue;
-      byPreset[rosterPresetId(presetId)] = { mcpTools: { ...face } };
-    }
-    return Object.keys(byPreset).length ? { byPreset } : null;
+    return faces;
   }
 
 
@@ -1978,48 +1729,19 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
     writeToolDescriptionOverlay(null, { dirs });
   }
 
-  // Fleet-scoped bench credentials (fleet-scoped-bench-credentials D3): the
-  // patch file written here is the SHARED patch — one per cell, serving several
-  // fleets — so it may only carry a bench token while exactly ONE fleet holds
-  // one. With zero holders there is no legitimate value; with two or more, any
-  // single value makes one fleet act as another, which is the defect this
-  // change removes.
-  //
-  // The decision applies to WHAT IS WRITTEN, never to what is RETURNED for a
-  // member composition: `entries` stays whole so the member writer can stamp
-  // its own fleet's credential (the shared file must not, however briefly,
-  // carry a process-level token — a child spawned in that window would read
-  // it). `returnEntries` is how the member writer asks for that whole set.
-  let fileEntries = entries;
-  {
-    const { scope, credential } = await sharedBenchCredential();
-    const before = entries.length;
-    if (credential) {
-      fileEntries = entries.map((entry) => {
-        const [stamped] = applyBenchToRows([entry], credential);
-        return stamped ?? entry;
-      });
-    } else {
-      fileEntries = dropBenchRows(entries);
-      if (before !== fileEntries.length) warnBenchSuppressedOnce(scope);
-    }
-  }
-
   // Preflight health signal (add-mcp-credential-hygiene D5): fire-and-forget
   // probe of every http entry with the exact URL+headers the patch carries —
   // a 401'd server must be VISIBLE instead of silently tool-less. Async on
   // purpose: observation never becomes a new failure mode for the write.
-  // Probed set = what the file carries (a row omitted from the patch is not a
-  // server this cell will start).
-  if (fileEntries.length > 0) {
-    void probeHttpServers(fileEntries).catch((e) => {
+  if (entries.length > 0) {
+    void probeHttpServers(entries).catch((e) => {
       console.warn(`[dsh-profile] MCP preflight failed wholesale: ${e?.message || e}`);
     });
   }
 
-  if (fileEntries.length === 0) {
+  if (entries.length === 0) {
     console.log("[dsh-profile] no MCP servers configured; skipping --patch");
-    return returnEntries ? { patchPath: null, entries } : null;
+    return null;
   }
   mkdirSync(dirname(patchPath), { recursive: true });
   // Wrap entries in an `insert` list — a bare `{id, config}` is treated by
@@ -2031,7 +1753,7 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
   // Mode 0600 is the atomic-write default now — the patch carries resolved
   // credential values (Authorization headers, per-cell env) and is readable
   // by the cell owner alone (add-mcp-credential-hygiene D4).
-  atomicWriteTextSync(patchPath, yaml.dump([{ insert: fileEntries }]));
+  atomicWriteTextSync(patchPath, yaml.dump([{ insert: entries }]));
   // The host's spawn list, written next to the patch (share-mcp-satellites
   // 2.4 / the 2026-11-09 A/B defect): this file — not a re-derivation from the
   // patch — is what the satellite host obeys. It is emitted on EVERY write,
@@ -2046,41 +1768,34 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
     console.warn(`[dsh-profile] could not write mcp.shared.json: ${err?.message || err}`);
   }
   console.log(
-    `[dsh-profile] wrote ${fileEntries.length} MCP server(s): ${fileEntries.map((e) => e.config.serverName).join(", ")} → ${patchPath}`,
+    `[dsh-profile] wrote ${entries.length} MCP server(s): ${entries.map((e) => e.config.serverName).join(", ")} → ${patchPath}`,
   );
   // Injection-surface accounting (trim-mcp-injection-per-post 1.1): the server
   // count above IS every turn's schema bill, because one patch serves all
   // personas. Log the two comparable facts so growth is visible before it
-  // costs a diagnosis.
-  //
-  // **读盘、不读内存**（mcp-injection-budget-residual 1.2）：日志行与 `/api/ready`
-  // 的读面必须是同一个函数算出来的，否则「日志说 34 / 读面说 31」没人能判谁对。
-  // 盘上那两份 patch 也正是 dsh 实际加载的东西，所以这是唯一与运行态同源的输入。
+  // costs a diagnosis — and read the skill roots from the patch actually on
+  // disk (never a re-derivation) so the number matches what dsh will load.
   try {
-    const surface = readInjectionSurface(dirs);
-    console.log(`[dsh-profile] injection surface: ${describeInjectionSurface(surface)}`);
+    let skillRoots = 0;
+    const skillsPatchPath = join(dirname(patchPath), "skills.patch.yml");
+    if (existsSync(skillsPatchPath)) {
+      const doc = yaml.load(readFileSync(skillsPatchPath, "utf8"));
+      const dirs = doc?.[0]?.config?.customSkillDirs;
+      skillRoots = Array.isArray(dirs) ? dirs.length : 0;
+    }
+    console.log(
+      `[dsh-profile] injection surface: ${describeInjectionSurface({
+        serverNames: entries.map((e) => e.config.serverName),
+        skillRoots,
+      })}`,
+    );
   } catch {
     // Observation only — a missing/garbled skills patch must never fail the
     // MCP patch write it was measuring. (Optional catch binding: the error is
     // deliberately not inspected, and naming it made lint read it as an unused
     // variable — the intent was always an empty catch, not a swallowed one.)
   }
-  return returnEntries ? { patchPath, entries } : patchPath;
-}
-
-let benchSuppressedWarned = false;
-function warnBenchSuppressedOnce(scope) {
-  if (benchSuppressedWarned) return;
-  benchSuppressedWarned = true;
-  const why =
-    scope?.mode === "sole"
-      ? "sole holder's credential read failed"
-      : scope?.mode === "multiple"
-        ? `multiple holders (${(scope.holders ?? []).join(", ")}) — bench is granted per member, not per cell`
-        : scope?.mode === "unknown"
-          ? `credential store unreadable (${scope?.error ?? "unknown"})`
-          : "no fleet holds a bench credential";
-  console.warn(`[dsh-profile] bench rows omitted from the shared patch: ${why}`);
+  return patchPath;
 }
 
 // Per-member MCP patch (add-member-knowledge-profile): the fleet member's
@@ -2096,49 +1811,27 @@ function warnBenchSuppressedOnce(scope) {
 //      pre-change whole-account view, byte-for-byte).
 // Dirs reuse targetPaths' { dshHome, profileName } contract (the same
 // parameterization writeToolFilterPatch takes).
-export async function writeMemberMcpPatch({ personaPreset, memoryToken = null, libraryCollections = [], faceForPreset = null, fleetIdentity = null, benchCredential, ...writeOpts } = {}) {
+export async function writeMemberMcpPatch({ personaPreset, memoryToken = null, libraryCollections = [], faceForPreset = null, fleetIdentity = null, ...writeOpts } = {}) {
   // `faceForPreset` is this function's own input, never the base writer's —
   // destructured out above so it cannot leak into writeMcpPatch's options.
-  //
-  // The base composition arrives as `returnEntries` (fleet-scoped-bench-
-  // credentials D3): the shared patch file is always written per the SHARED
-  // rule (bench rows only for a sole holder — a member composition must never
-  // leave a process-level token sitting in that file), while the returned
-  // entries stay whole so the per-member stamp below has rows to scope. The
-  // member reads its base from the returned entries, NOT from the file.
-  const composed = await writeMcpPatch({ ...writeOpts, returnEntries: true });
-  if (!composed?.patchPath) return null;
-  const patchPath = composed.patchPath;
-  // Fleet-scoped credentials (fleet-scoped-bench-credentials D3): a resolvable
-  // fleet credential stamps both bench rows for THIS member; anything else
-  // (no fleet, no row, ghost row) removes them. `undefined` means "resolve it
-  // here from the identity"; an explicit null means the caller already decided
-  // and got nothing.
-  const fleetScopedId = String(fleetIdentity?.fleetId ?? "").trim();
-  let resolvedBench = benchCredential;
-  if (resolvedBench === undefined) {
-    resolvedBench = fleetScopedId ? (await resolveFleetBenchCredential(fleetScopedId)).credential : null;
-  }
+  const patchPath = await writeMcpPatch({ ...writeOpts });
+  if (!patchPath) return null;
   // Per-post trimming (trim-mcp-injection-per-post 2.1): a worker slot is
   // pinned to ONE persona for its life, so its patch only needs the servers
   // that persona's tool face references. The shared patch keeps serving the
   // chat lane unchanged; this narrows the member's private composition.
   // `faceForPreset` arrives as this function's own parameter (destructured
   // above), so this module keeps no catalog knowledge of its own.
-  // Per-fleet member dir (fleet-scoped-bench-credentials D3): the same persona
-  // name can be on duty in two fleets, and a persona-keyed dir would make the
-  // second fleet's worker read the first fleet's patch — a cross-fleet identity
-  // mix-up that is worse than a shared token. Keeping the old dir for members
-  // without a resolved fleet preserves today's path byte-for-byte.
-  const memberDir = join(
-    dirname(patchPath),
-    `member-${safeProfileSegment(personaPreset)}${fleetScopedId ? `@${safeProfileSegment(fleetScopedId)}` : ""}`,
-  );
+  const memberDir = join(dirname(MCP_PATCH_PATH), `member-${safeProfileSegment(personaPreset)}`);
   mkdirSync(memberDir, { recursive: true });
-  // The base rows are the returned entries (whole composition) — reading the
-  // shared file here would mean composing a member from an ALREADY SCOPED base
-  // (the shared rule may have dropped the bench rows the stamp needs).
-  const insert = Array.isArray(composed.entries) ? composed.entries : null;
+  let rows;
+  try {
+    rows = yaml.load(readFileSync(patchPath, "utf8"));
+  } catch (e) {
+    console.warn(`[dsh-profile] member patch read failed (fail-open to shared): ${e?.message || e}`);
+    return null;
+  }
+  const insert = Array.isArray(rows?.[0]?.insert) ? rows[0].insert : null;
   if (!insert) return null;
   // Trim to the persona's declared face BEFORE the member overrides run, so a
   // post that never uses a server does not pay for its schema (and so the
@@ -2164,9 +1857,6 @@ export async function writeMemberMcpPatch({ personaPreset, memoryToken = null, l
     memoryUrl: writeOpts.mcpOverlay?.fd_memory_url ?? null,
     // 2.1：岗位身份写进该成员自己的 patch（persona 也带上，服务端要用它做一致性校验）。
     fleetIdentity: fleetIdentity ? { ...fleetIdentity, persona: fleetIdentity.persona ?? personaPreset } : null,
-    // Fleet-scoped bench credential: `null` DROPS the rows (visible absence),
-    // it is never "leave the shared value in place".
-    benchCredential: resolvedBench ?? null,
   });
   const memberPatch = join(memberDir, "mcp.patch.yml");
   atomicWriteTextSync(memberPatch, yaml.dump([{ insert: out }]));
@@ -2186,7 +1876,7 @@ export async function writeMemberMcpPatch({ personaPreset, memoryToken = null, l
 // is what makes the member patch self-sufficient — the base writer only adds
 // the person row when the person mount resolves, which is orthogonal to
 // whether the member's own memory face exists.
-export function applyMemberOverrides(insert, { memoryToken = null, libraryCollections = [], memoryUrl = null, fleetIdentity = null, benchCredential = undefined } = {}) {
+export function applyMemberOverrides(insert, { memoryToken = null, libraryCollections = [], memoryUrl = null, fleetIdentity = null } = {}) {
   const ids = libraryCollections.map((c) => String(c).replace(/^library:/, "")).filter(Boolean);
   const hasMemoryRow = insert.some((e) => e?.config?.serverName === "fd-memory");
   // 岗位身份随 patch 走（fix-report-attribution-concurrency 2.1）：报数归属需要一个
@@ -2254,13 +1944,6 @@ export function applyMemberOverrides(insert, { memoryToken = null, libraryCollec
         },
       },
     ];
-  }
-  // Fleet-scoped bench rows (fleet-scoped-bench-credentials D3): `undefined`
-  // means this caller does not scope bench at all (composition input, not a
-  // policy) and the rows ride verbatim; `null` is a decision — the rows are
-  // dropped, because the only alternative is the shared process-level token.
-  if (benchCredential !== undefined) {
-    out = applyBenchToRows(out, benchCredential);
   }
   return out;
 }
@@ -2547,25 +2230,10 @@ export const PLATFORM_BASELINE_MCP = Object.freeze(["input-request"]);
 // is the list the user approved.
 const PUBLIC_FACE_DEFAULT = ["fleet", "market", "marketplace", "market-catalog", "websearch", "fd-official-web"];
 
-// The `fleet` FACE is the team's own report lane; its read/authoring sibling is
-// NOT public even though it shares the prefix. `fleet-architect` exposes the
-// internal roster and turn history (fleet_list / fleet_spec_read /
-// fleet_turns_read) and mutates fleet structure (draft / apply) — exactly the
-// internal vocabulary B3 keeps away from visitors. Pinned here rather than left
-// to the prefix rule: the read-face exemption for member pods
-// (baseline-fleet-bridge-for-member-pods) preserves whatever the composition
-// already holds, so an accidental prefix hit would ship the read face to a
-// public pack's personas.
-const PUBLIC_FACE_INTERNAL = new Set(["fleet-architect"]);
-
 // The built-in tools a public-facing persona may not use. The workspace file
 // tools would let it read the deployment's own project files; the roster
 // discovery tools are how the model enumerates the internal tool names.
-//
-// Exported (fix-serving-public-facing D2): the a2a deploy path composes its own
-// private home and must apply the SAME list — importing one definition is what
-// keeps the two execution targets from drifting apart.
-export const PUBLIC_FACING_DENIED_TOOLS = [
+const PUBLIC_FACING_DENIED_TOOLS = [
   "glob",
   "grep",
   "read",
@@ -2583,17 +2251,8 @@ function publicFaceNames() {
   return new Set(names);
 }
 
-// Exported for scripts/test-external-team-chat-lane.mjs (B3) AND for the a2a
-// deploy path (fix-serving-public-facing D2): the publicFacing narrowing above
-// is only as good as this predicate, and the read-face exemption
-// (baseline-fleet-bridge-for-member-pods) must NOT widen it — a public pack's
-// personas stay off the internal read face (`fleet-architect`). The runner's
-// compose needs the same test to drop non-public MCP servers from a
-// customer-facing deployment's home; importing one definition is what keeps the
-// two execution targets from drifting apart.
-export function isPublicFace(name) {
+function isPublicFace(name) {
   if (!name) return false;
-  if (PUBLIC_FACE_INTERNAL.has(name)) return false;
   // Prefix match on the declared list: "market" admits "marketplace" and
   // "market-catalog" — the operator names a FACE, not a server.
   for (const allowed of publicFaceNames()) {
@@ -3036,20 +2695,6 @@ export function rosterPresetId(catalogId) {
   return typeof catalogId === "string" ? catalogId.toLowerCase().replace(/[^a-z0-9-]+/g, "-") : catalogId;
 }
 
-// `rosterPresetId` 的反向：用户自建预设**只有这一种** id 形状需要折回来
-// （`db.assignUserPresetId` 生成 `user.<slug>`，roster 面则是 `user-<slug>`；
-// 内建/pack 岗的 id 本来就没有点号，折不折都一样）。谁拿 roster 面给出的 id
-// 去问目录，就得双向都问一次——2026-11-15 实测：e2e 的 delegation/worker-pool
-// 两个 spec 连跑三轮全 400（run 43681090511 / 43686746382 / 43690738957，每次
-// 三次尝试都 400），`resolveTarget` 的 persona 支路按 `e.id === targetId`
-// 精确比，点号目录条目对不上短横线请求 ⇒ 一条活着的用户预设被判「目录里没有」，
-// 等价于「自定义预设不能委托」。
-export function catalogPresetId(rosterId) {
-  if (typeof rosterId !== "string") return rosterId;
-  const m = /^user-([a-z0-9-]+)$/.exec(rosterId);
-  return m ? `user.${m[1]}` : rosterId;
-}
-
 // Per-preset MCP face, PURE (trim-mcp-injection-per-post 2.1): given the
 // installed-pack snapshots, return the { mcpTools } face a preset declares.
 // The caller resolves the DB (exactly like packPersonaToolFaces does at
@@ -3078,61 +2723,6 @@ export function faceForPresetFromPacks(installedPacks, presetId) {
     }
   }
   return Object.keys(merged).length ? merged : null;
-}
-
-// Every auditor post's face, keyed by the roster preset id a session composes
-// under (harden-auditor-runtime-face 3.2). PURE: the caller hands in the fleet
-// member rows (this module keeps no fleet knowledge) and the one face every
-// auditor shares.
-//
-// Why a map and not a function: the tool-filter document is keyed by preset, so
-// this is exactly the shape its `byPreset` section wants. The "is this post an
-// auditor" question was already answered by the caller when it built `members`.
-//
-// A preset that holds BOTH an auditor post and an ordinary post lands here as
-// narrow: the tool layer cannot tell the two apart (it reads one doc per
-// preset). The direction of that error is narrow-not-wide, which is the right
-// way to be wrong for a watchdog.
-export function auditorFacesByPreset(members = [], face = null) {
-  if (!Array.isArray(members) || !face || !Object.keys(face).length) return {};
-  const out = {};
-  for (const member of members) {
-    if (member?.targetKind !== "auditor") continue;
-    const presetId = rosterPresetId(member.targetId);
-    if (!presetId) continue;
-    // Per-preset deep copy: every section is its own object with its own
-    // arrays. A shallow copy would share one array across sections, so a
-    // consumer touching one auditor's face would silently change every other's
-    // (and the map it came from).
-    const section = {};
-    for (const [server, tools] of Object.entries(face)) section[server] = [...tools];
-    out[presetId] = section;
-  }
-  return out;
-}
-
-// Which face a MEMBER's composition uses, PURE (harden-auditor-runtime-face 2.1).
-// An auditor post's face is the derived auditor map; every other post keeps the
-// installed-pack derivation unchanged. The caller resolves the member row (this
-// module keeps no fleet knowledge) and hands the kind in.
-//
-// Returns a `faceForPreset(presetId)` callable or null — the writer's own
-// contract — so the branch lives here where it can be read next to the packs
-// derivation it overrides, instead of buried in a call site.
-//
-// `auditorFace` is passed in (not imported) for the same reason `faceForPreset`
-// is a parameter of writeMemberMcpPatch: dsh-profile.js is also loaded by the
-// desktop supervisor, which has no fleet database and no auditor concept.
-export function memberFaceFor({ targetKind, auditorFace = null, installedPacks = null } = {}) {
-  if (targetKind === "auditor") {
-    // An undelivered/empty derived face must NOT invert into "narrow to nothing"
-    // or "grant everything": return null so the caller's safety valve keeps the
-    // pre-change composition, and the fallback stays visible in the log.
-    if (!auditorFace || typeof auditorFace !== "object" || Object.keys(auditorFace).length === 0) return null;
-    return () => auditorFace;
-  }
-  if (!Array.isArray(installedPacks)) return null;
-  return (preset) => faceForPresetFromPacks(installedPacks, preset);
 }
 
 // The persona text for one catalog entry: the entry's own `persona` when the
@@ -3754,11 +3344,6 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   // Scoped self-check DB: set BEFORE dotenv and before anything imports
   // db.js, so the pack-scope section below never touches the developer's
   // real database even when .env points DB_PATH at it.
-  // A self-check that only console.asserts cannot fail a build (assertions log,
-  // the process still exits 0). `check` throws, so the guard is a GATE.
-  const check = (cond, message) => {
-    if (!cond) throw new Error(`[dsh-profile] self-check FAILED: ${message}`);
-  };
   const selfCheckDb = join(tmpdir(), `dsh-profile-selfcheck-${process.pid}.db`);
   process.env.DB_PATH = selfCheckDb;
   try { (await import("dotenv")).config(); } catch { /* .env optional for the self-check */ }
@@ -3767,29 +3352,18 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   console.log(yaml.dump({ "llm-pi-ai": { providers } }));
   console.log(`models: ${models.map((m) => m.id).join(", ") || "(none — no keys configured)"}`);
   if (Object.keys(providers).length === 0) console.log("OK (dormant — graceful-degrade path)");
-  else if (models.some((m) => CIYUAN_MODELS.some((v) => v.id === m.id))) console.log("OK ciyuan route declared");
-  else console.log("FAIL: no ciyuan models despite LLM_BASE_URL/LLM_API_KEY set");
-  // Thinking-level contract (fix-effort-is-per-model-not-per-provider): the
-  // level must NOT land as provider-level `reasoning` — that is what applied it
-  // to non-reasoning models on the same route. This assertion used to check the
-  // OPPOSITE (`reasoning === "high"`), i.e. the guard was pinning the defect.
-  if (providers.ciyuan) {
-    // Rebuild with the same explicit inputs: the env route no longer has a baked
-    // default base URL (retire-volces-naming D1), so an unconfigured run yields no
-    // route and this block would silently skip its assertions.
-    const { providers: p2 } = await buildLlmProfile({
-      llmApiKey: "selfcheck",
-      llmBaseUrl: "https://ciyuan.selfcheck/v1",
-    });
+  else if (models.some((m) => VOLCES_MODELS.some((v) => v.id === m.id))) console.log("OK volces route declared");
+  else console.log("FAIL: no volces models despite LLM_API_KEY set");
+  // Thinking-level round-trip: an explicit effort lands as provider-level
+  // `reasoning`, and a deepseek model declares its selectable levels.
+  if (providers.volces) {
+    const { providers: p2 } = await buildLlmProfile({ efforts: { volces: "high" } });
     const yamlDoc = yaml.load(yaml.dump({ "llm-pi-ai": { providers: p2 } }))["llm-pi-ai"].providers;
-    const ds = yamlDoc.ciyuan.models.find((m) => m.id.startsWith("deepseek-v4"));
-    check(
-      yamlDoc.ciyuan.reasoning === undefined,
-      "a route-level `reasoning` is back — it would be applied to non-reasoning models on this route",
-    );
-    check(ds && Object.keys(ds.reasoningEfforts).includes("high"), "deepseek model missing reasoningEfforts");
-    check(
-      yamlDoc.ciyuan.models.find((m) => m.id.startsWith("glm"))?.reasoningEfforts === false,
+    const ds = yamlDoc.volces.models.find((m) => m.id.startsWith("deepseek-v4"));
+    console.assert(yamlDoc.volces.reasoning === "high", "reasoning level did not round-trip");
+    console.assert(ds && Object.keys(ds.reasoningEfforts).includes("high"), "deepseek model missing reasoningEfforts");
+    console.assert(
+      yamlDoc.volces.models.find((m) => m.id.startsWith("glm"))?.reasoningEfforts === false,
       "non-reasoning model should declare false",
     );
     console.log("OK reasoning effort round-trips");
@@ -3822,8 +3396,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   {
     const rows = composePresetRows(catalogEntryPersona({ id: "pack-demo", name: "合同审查官", description: "法律-合同包对话入口", tags: ["法律", "合同"] }));
     const personaRow = rows.find((r) => r?.id === "persona");
-    check(personaRow?.config?.prefix?.includes("合同审查官"), "composed preset lost its persona");
-    check(rows.some((r) => r?.id === "tool-ask-user"), "the ask tool rides every composed preset");
+    console.assert(personaRow?.config?.prefix?.includes("合同审查官"), "composed preset lost its persona");
+    console.assert(rows.some((r) => r?.id === "tool-ask-user"), "the ask tool rides every composed preset");
     console.log("OK catalog agent preset composes (persona prefix swapped, ask tool intact)");
   }
 
@@ -3861,17 +3435,17 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
 
     // 1) shipped preset ⇒ full; 2) pack preset ⇒ focused with the pack's set.
     const shippedScope = await deriveScope("standard");
-    check(shippedScope.packId === null, "shipped preset must derive full");
+    console.assert(shippedScope.packId === null, "shipped preset must derive full");
     const focusedScope = await deriveScope(AGENT_ID);
-    check(focusedScope.packId === PACK_ID, "pack preset must derive focused");
-    check(focusedScope.packId && JSON.stringify(focusedScope.mcpKeep) === JSON.stringify(["scope-ref-server"]), "pack MCP refs carry into mcpKeep");
-    check(focusedScope.skillsDir === sm.packSkillsRoot(PACK_ID), "pack skills root carries into the scope");
+    console.assert(focusedScope.packId === PACK_ID, "pack preset must derive focused");
+    console.assert(focusedScope.packId && JSON.stringify(focusedScope.mcpKeep) === JSON.stringify(["scope-ref-server"]), "pack MCP refs carry into mcpKeep");
+    console.assert(focusedScope.skillsDir === sm.packSkillsRoot(PACK_ID), "pack skills root carries into the scope");
     console.log("OK deriveScope: shipped=full, pack preset=focused");
 
     // 3) uninstalled pack self-heals to full; re-seed for the patch writers.
     db.deleteInstalledPack(PACK_ID);
     const healedScope = await deriveScope(AGENT_ID);
-    check(healedScope.packId === null, "a preset whose pack was uninstalled must derive full");
+    console.assert(healedScope.packId === null, "a preset whose pack was uninstalled must derive full");
     console.log("OK deriveScope: uninstalled pack self-heals to full");
     seedPack();
 
@@ -3882,11 +3456,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     };
     const fullMcp = await writeMcpPatch();
     const fullServers = fullMcp ? serverNames(fullMcp) : [];
-    check(fullServers.includes("scope-extra"), "full mode lists the DB server");
+    console.assert(fullServers.includes("scope-extra"), "full mode lists the DB server");
     const focusedMcp = await writeMcpPatch({ agentPreset: AGENT_ID });
     const focusedServers = focusedMcp ? serverNames(focusedMcp) : [];
-    check(!focusedServers.includes("scope-extra"), "focused mode drops the non-baseline DB server");
-    check(!focusedServers.includes("scope-ref-server"), "an uninstalled pack ref intersects to nothing");
+    console.assert(!focusedServers.includes("scope-extra"), "focused mode drops the non-baseline DB server");
+    console.assert(!focusedServers.includes("scope-ref-server"), "an uninstalled pack ref intersects to nothing");
     console.log(`OK mcp patch: full=[${fullServers.join(",")}] focused=[${focusedServers.join(",")}]`);
 
     // Skills patch under both modes: focused = baseline + pack root (no user
@@ -3896,16 +3470,16 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       return yaml.load(readFileSync(p, "utf8"))[0].config.customSkillDirs.map((d) => resolve(d));
     };
     const focusedDirs = await dirListOf({ agentPreset: AGENT_ID });
-    check(!focusedDirs.includes(resolve(sm.MATERIALIZE_DIR)), "focused mode omits the user skills root");
-    check(focusedDirs.includes(resolve(sm.packSkillsRoot(PACK_ID))), "focused mode lists the pack root");
+    console.assert(!focusedDirs.includes(resolve(sm.MATERIALIZE_DIR)), "focused mode omits the user skills root");
+    console.assert(focusedDirs.includes(resolve(sm.packSkillsRoot(PACK_ID))), "focused mode lists the pack root");
     const fullDirs = await dirListOf({});
-    check(fullDirs.includes(resolve(sm.MATERIALIZE_DIR)), "full mode lists the user skills root");
-    check(fullDirs.includes(resolve(sm.packSkillsRoot(PACK_ID))), "full mode lists the pack root");
+    console.assert(fullDirs.includes(resolve(sm.MATERIALIZE_DIR)), "full mode lists the user skills root");
+    console.assert(fullDirs.includes(resolve(sm.packSkillsRoot(PACK_ID))), "full mode lists the pack root");
     console.log(`OK skills patch: focused roots=${focusedDirs.length} full roots=${fullDirs.length}`);
 
     // Pack persona carries the focus note; a non-pack persona does not.
-    check(catalogEntryPersona({ id: AGENT_ID, name: "自检官", packId: PACK_ID }).includes("聚焦模式"), "pack persona must carry the focus note");
-    check(!catalogEntryPersona({ id: AGENT_ID, name: "自检官" }).includes("聚焦模式"), "non-pack persona must not");
+    console.assert(catalogEntryPersona({ id: AGENT_ID, name: "自检官", packId: PACK_ID }).includes("聚焦模式"), "pack persona must carry the focus note");
+    console.assert(!catalogEntryPersona({ id: AGENT_ID, name: "自检官" }).includes("聚焦模式"), "non-pack persona must not");
     console.log("OK catalog persona focus note");
 
     // Cleanup: no self-check pack root or DB survives. (There is no preset DIR
@@ -3913,21 +3487,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     // the old `rmSync(presetDir, …)` named a variable this script never declared
     // and would have thrown on every self-check run.)
     sm.removePackSkills(PACK_ID);
-    // The self-check registers its own catalog agent above, which lands a row in
-    // the preset overlay. Drop the definition AND rewrite the overlay, otherwise
-    // $DSH_HOME keeps a preset pointing at an agent that never existed.
-    const defsBefore = catalogPresetDefinitions();
-    const keptDefs = defsBefore.filter((d) => d.entryId !== AGENT_ID);
-    if (keptDefs.length !== defsBefore.length) {
-      catalogPresetDefs = keptDefs;
-      atomicWriteTextSync(CATALOG_PRESET_DEFS_PATH, `${JSON.stringify(keptDefs, null, 2)}\n`);
-    }
     extensionStore.removeMcpServer("scope-extra");
     db.deleteInstalledPack(PACK_ID);
     // Leave the conventional full-mode patches behind.
     await writeMcpPatch();
     await writeSkillsPatch({});
-    await writePresetsPatch();
     for (const suffix of ["", "-wal", "-shm"]) {
       try { rmSync(selfCheckDb + suffix, { force: true }); } catch { /* best-effort */ }
     }

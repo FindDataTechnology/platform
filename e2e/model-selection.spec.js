@@ -200,7 +200,7 @@ test.describe("model selection", () => {
   });
 
   test("switch model via /model command", async ({ page }) => {
-    // Pick deterministically from the current Volces roster (probe-verified
+    // Pick deterministically from the current ciyuan roster (probe-verified
     // 2026-09-30), one that differs from the CURRENTLY ACTIVE model (not just
     // the persisted default — the two can diverge because set-default persists
     // without restarting). The active id comes from /api/llm/default's
@@ -248,7 +248,7 @@ test.describe("model selection", () => {
     });
   });
 
-  test("list_models returns the probe-verified Volces-gateway model ids", async ({ page }) => {
+  test("list_models returns the probe-verified ciyuan-gateway model ids", async ({ page }) => {
     const models = await page.evaluate(async () => {
       return await new Promise((resolve, reject) => {
         const wsUrl = window.location.origin.replace(/^http/, "ws") + "/";
@@ -273,14 +273,14 @@ test.describe("model selection", () => {
       });
     });
 
-    const volcesIds = models.filter((m) => m.provider === "volces").map((m) => m.id);
+    const ciyuanIds = models.filter((m) => m.provider === "ciyuan").map((m) => m.id);
     // The 2026-09-30 roster refresh had 13 probe-verified ids, deepseek lane
     // first; every dead id (unauthorized / upstream-down / revoked free tier)
     // must be gone from the env route's roster. It is 12 since 2026-11-11, when
     // deepseek-v4-pro was dropped after 48h of zero successful calls — the
     // roster shrinking is itself the assertion, so pin the count.
-    expect(volcesIds.length, `expected 12 volces models; got ${JSON.stringify(volcesIds)}`).toBe(12);
-    expect(volcesIds[0]).toBe("deepseek-v4.1-flash");
+    expect(ciyuanIds.length, `expected 12 ciyuan models; got ${JSON.stringify(ciyuanIds)}`).toBe(12);
+    expect(ciyuanIds[0]).toBe("deepseek-v4.1-flash");
     const deadIds = [
       "deepseek-v4-pro", // dropped 2026-11-11 — a re-add must show up here first
       "deepseek/deepseek-v4.1-flash",
@@ -291,7 +291,7 @@ test.describe("model selection", () => {
       "mimo-v2.5-pro",
       "nex-agi/nex-n2.5-mini:free",
     ];
-    const present = deadIds.filter((id) => volcesIds.includes(id));
+    const present = deadIds.filter((id) => ciyuanIds.includes(id));
     expect(present, `dead ids still on the roster: ${present.join(", ")}`).toEqual([]);
 
     // First-occurrence dedup across merged provider rosters (env route +

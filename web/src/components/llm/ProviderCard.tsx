@@ -85,6 +85,10 @@ export function ProviderCard({ provider, isAdmin, onEdit, onDelete, onModelsChan
       className="flex flex-col gap-4 rounded-lg border border-border bg-card p-5"
       data-testid="llm-provider-card"
       data-provider-id={provider.id}
+      // Semantic marker for the reserved env route. E2E used to key on the id
+      // literal, so renaming the provider (volces -> ciyuan) broke five specs
+      // with no code defect. Selecting on the ROLE survives the next rename.
+      data-reserved={reserved ? "true" : undefined}
     >
       <header className="flex items-start justify-between gap-3">
         <div className="min-w-0">

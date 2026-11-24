@@ -2645,8 +2645,8 @@
       "bindingsTitle": "外部システム",
       "bindingsHint": "インストール前に、このパッケージがあなたのシステムの何を必要とするか。",
       "memoryFromPlatform": "プラットフォーム既定値",
-      "memoryFromRole": "このポジションが設定",      "memoryUnset": "未設定",
-
+      "memoryFromRole": "このポジションが設定",
+      "memoryUnset": "未設定",
       "memoryCharterAgent": "{{role}}",
       "rosterEdgesList": "受け渡し：{{list}}",
       "rosterEdgesEmpty": "ポジション間の受け渡しなし（各自のリズムで起動）",
@@ -3842,24 +3842,24 @@
       "noMatch": "このページに該当ポストの実行なし"
     },
     "inspector": {
-    "roleTitle": "ロール",
-    "roleCharter": "記憶憲章",
-    "roleObjective": "目標",
-    "roleStatus": "状態",
-    "rolePackage": "所属パッケージ",
-    "roleUnset": "未宣言",
-    "voice": "読み上げ音声",
-    "voiceInherit": "未宣言（展開先の既定音声）",
-    "concurrency": "並列実行数",
-    "concurrencyInherit": "未宣言（継承）",
-    "workbench": "ワークベンチ分離",
-    "workbenchOff": "オフ（ワークスペースを共有 — 現状の動作）",
-    "workbenchAuto": "自動（実行ごとに1つ、リポジトリ内は git worktree）",
-    "concurrencyEffective": "有効",
-    "concurrencyLimited": "上限要因",
-    "concurrencyHeld": "実行中",
-    "concurrencyInvalid": "並列実行数は 1 以上の整数（空欄は継承）",
-    "parallelNeedsWorkbench": "並列実行には専用のワークベンチが必要です — ワークベンチを「自動」に設定してください",
+      "roleTitle": "ロール",
+      "roleCharter": "記憶憲章",
+      "roleObjective": "目標",
+      "roleStatus": "状態",
+      "rolePackage": "所属パッケージ",
+      "roleUnset": "未宣言",
+      "voice": "読み上げ音声",
+      "voiceInherit": "未宣言（展開先の既定音声）",
+      "concurrency": "並列実行数",
+      "concurrencyInherit": "未宣言（継承）",
+      "workbench": "ワークベンチ分離",
+      "workbenchOff": "オフ（ワークスペースを共有 — 現状の動作）",
+      "workbenchAuto": "自動（実行ごとに1つ、リポジトリ内は git worktree）",
+      "concurrencyEffective": "有効",
+      "concurrencyLimited": "上限要因",
+      "concurrencyHeld": "実行中",
+      "concurrencyInvalid": "並列実行数は 1 以上の整数（空欄は継承）",
+      "parallelNeedsWorkbench": "並列実行には専用のワークベンチが必要です — ワークベンチを「自動」に設定してください",
       "open": "詳細",
       "statusBasis": "状態の根拠",
       "modelChain": "モデル解決チェーン",
@@ -5137,11 +5137,11 @@
     }
   },
   "console": {
-    "title": "チームコンソール",    "contract": {
+    "title": "チームコンソール",
+    "contract": {
       "title": "このチームが宣言した契約",
       "note": "パッケージ導入時に定めた基準で、リアルタイムの計測値ではありません。"
     },
-
     "block": {
       "team": "ポスト",
       "stream": "最新レポート",
@@ -5558,7 +5558,12 @@
   },
   "meeting": {
     "title": "音声会議",
-    "status": { "connecting": "接続中…", "connected": "接続済み", "left": "退出済み", "error": "接続に失敗しました" },
+    "status": {
+      "connecting": "接続中…",
+      "connected": "接続済み",
+      "left": "退出済み",
+      "error": "接続に失敗しました"
+    },
     "participants": "参加者（{{count}}）",
     "micOn": "マイクをオフ",
     "micOff": "マイクをオン",

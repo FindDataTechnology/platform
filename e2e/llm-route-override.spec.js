@@ -3,7 +3,7 @@ import http from "node:http";
 import { pinLocaleEn } from "./helpers.js";
 
 // Reserved-route override + default-lane guard (add-editable-llm-route). The
-// harness boots the env Volces route against an unreachable URL, so the spec
+// harness boots the env ciyuan route against an unreachable URL, so the spec
 // first points the route's OVERRIDE at a spec-owned mock gateway — that save
 // path is itself the behavior under test. Auth is off in the harness, so
 // admin actions are open. Self-cleaning: the override is cleared and the
@@ -58,25 +58,25 @@ test.beforeAll(async () => {
 
 test.afterAll(() => mockServer.close());
 
-async function getVolces(page) {
+async function getCiyuan(page) {
   const body = await (await page.request.get("/api/llm/providers")).json();
-  return (body.providers || []).find((p) => p.id === "volces") || null;
+  return (body.providers || []).find((p) => p.id === "ciyuan") || null;
 }
 
 test.describe("Reserved-route override", () => {
   test.afterEach(async ({ page }) => {
-    await page.request.post("/api/llm/providers/volces/clear-override");
+    await page.request.post("/api/llm/providers/ciyuan/clear-override");
     // Restore a deterministic default (the harness's first baked id).
-    const volces = await getVolces(page);
-    if (volces?.models?.length) {
-      await page.request.put("/api/llm/default", { data: { modelId: volces.models[0] } });
+    const ciyuan = await getCiyuan(page);
+    if (ciyuan?.models?.length) {
+      await page.request.put("/api/llm/default", { data: { modelId: ciyuan.models[0] } });
     }
   });
 
   test("editor edits the reserved roster without a rebuild and flags the override", async ({ page }) => {
     await pinLocaleEn(page);
     await page.goto(PAGE_URL);
-    const card = page.locator('[data-testid="llm-provider-card"][data-provider-id="volces"]');
+    const card = page.locator('[data-testid="llm-provider-card"][data-reserved="true"]');
     await expect(card).toBeVisible({ timeout: 15000 });
     // No override yet: no indicator, clear disabled.
     await expect(card.getByTestId("llm-override-active")).toHaveCount(0);
@@ -92,44 +92,44 @@ test.describe("Reserved-route override", () => {
       card.locator('[data-testid="llm-model-list"] li').filter({ hasText: "e2e-route-added" }),
     ).toBeVisible({ timeout: 10000 });
     await expect(card.getByTestId("llm-override-active")).toBeVisible();
-    const volces = await getVolces(page);
-    expect(volces.override.active).toBe(true);
-    expect(volces.models).toContain("e2e-route-added");
+    const ciyuan = await getCiyuan(page);
+    expect(ciyuan.override.active).toBe(true);
+    expect(ciyuan.models).toContain("e2e-route-added");
   });
 
   test("clearing the override rolls the lane back to the baked roster", async ({ page }) => {
-    await page.request.put("/api/llm/providers/volces", {
+    await page.request.put("/api/llm/providers/ciyuan", {
       data: { models: [{ id: "e2e-route-only" }] },
     });
     await pinLocaleEn(page);
     await page.goto(PAGE_URL);
-    const card = page.locator('[data-testid="llm-provider-card"][data-provider-id="volces"]');
+    const card = page.locator('[data-testid="llm-provider-card"][data-reserved="true"]');
     await expect(card.getByTestId("llm-override-active")).toBeVisible({ timeout: 15000 });
 
     await card.getByTestId("llm-override-clear").click();
     await expect(card.getByTestId("llm-override-active")).toHaveCount(0, { timeout: 10000 });
-    const volces = await getVolces(page);
-    expect(volces.override.active).toBe(false);
-    expect(volces.models).toContain("deepseek-v4.1-flash");
-    expect(volces.models).not.toContain("e2e-route-only");
+    const ciyuan = await getCiyuan(page);
+    expect(ciyuan.override.active).toBe(false);
+    expect(ciyuan.models).toContain("deepseek-v4.1-flash");
+    expect(ciyuan.models).not.toContain("e2e-route-only");
   });
 
   test("reserved sync persists through the override; apiKey/delete stay refused", async ({ page }) => {
-    await page.request.put("/api/llm/providers/volces", { data: { baseUrl: mockBase } });
-    const r = await page.request.post("/api/llm/providers/volces/sync");
+    await page.request.put("/api/llm/providers/ciyuan", { data: { baseUrl: mockBase } });
+    const r = await page.request.post("/api/llm/providers/ciyuan/sync");
     expect(r.status()).toBe(200);
     const body = await r.json();
     expect(body.dryRun).toBeUndefined();
     expect(body.added).toEqual(["e2e-route-good"]);
-    const volces = await getVolces(page);
-    expect(volces.models).toContain("e2e-route-good");
-    expect(volces.discovery["e2e-route-dark"].status).toBe("unauthorized");
-    expect(volces.override.active).toBe(true);
+    const ciyuan = await getCiyuan(page);
+    expect(ciyuan.models).toContain("e2e-route-good");
+    expect(ciyuan.discovery["e2e-route-dark"].status).toBe("unauthorized");
+    expect(ciyuan.override.active).toBe(true);
 
     // Key and existence stay env-owned.
-    const keyPut = await page.request.put("/api/llm/providers/volces", { data: { apiKey: "sk-nope" } });
+    const keyPut = await page.request.put("/api/llm/providers/ciyuan", { data: { apiKey: "sk-nope" } });
     expect(keyPut.status()).toBe(400);
-    const del = await page.request.delete("/api/llm/providers/volces");
+    const del = await page.request.delete("/api/llm/providers/ciyuan");
     expect(del.status()).toBe(400);
   });
 
@@ -137,14 +137,14 @@ test.describe("Reserved-route override", () => {
     // Route the lane at the mock, sync so both ids are classified, then point
     // the default at the dark id — the guard must correct it to the serving
     // one and toast the substitution.
-    await page.request.put("/api/llm/providers/volces", { data: { baseUrl: mockBase } });
-    const sync = await page.request.post("/api/llm/providers/volces/sync");
+    await page.request.put("/api/llm/providers/ciyuan", { data: { baseUrl: mockBase } });
+    const sync = await page.request.post("/api/llm/providers/ciyuan/sync");
     expect(sync.status()).toBe(200);
     // Sync merges serving ids only, so the dark id is not selectable yet. Put
     // it on the roster by hand (the discovery map survives the models edit) —
     // the real-world shape: a lane that served when it was chosen and went
     // dark later.
-    const rosterPut = await page.request.put("/api/llm/providers/volces", {
+    const rosterPut = await page.request.put("/api/llm/providers/ciyuan", {
       data: { models: [{ id: "e2e-route-dark" }, { id: "e2e-route-good" }] },
     });
     expect(rosterPut.status()).toBe(200);

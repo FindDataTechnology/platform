@@ -2645,8 +2645,8 @@
       "bindingsTitle": "外部系统",
       "bindingsHint": "安装前先看清这个包要用到你自己的哪些系统、碰什么。",
       "memoryFromPlatform": "平台默认",
-      "memoryFromRole": "本岗位设定",      "memoryUnset": "未设置",
-
+      "memoryFromRole": "本岗位设定",
+      "memoryUnset": "未设置",
       "memoryCharterAgent": "{{role}}",
       "rosterEdgesList": "交接：{{list}}",
       "rosterEdgesEmpty": "岗位之间没有交接（各自按节奏触发）",
@@ -3842,24 +3842,24 @@
       "noMatch": "本页无该岗位的 run"
     },
     "inspector": {
-    "roleTitle": "角色",
-    "roleCharter": "记忆章程",
-    "roleObjective": "目标",
-    "roleStatus": "状态",
-    "rolePackage": "所属包",
-    "roleUnset": "未声明",
-    "voice": "播报音色",
-    "voiceInherit": "未声明（沿用部署默认音色）",
-    "concurrency": "并行份数",
-    "concurrencyInherit": "未声明（继承）",
-    "workbench": "工作台隔离",
-    "workbenchOff": "关闭（共用一个工作区——今天的形态）",
-    "workbenchAuto": "自动（每次运行一份；仓库内用 git worktree）",
-    "concurrencyEffective": "生效",
-    "concurrencyLimited": "受限于",
-    "concurrencyHeld": "在跑",
-    "concurrencyInvalid": "并行份数必须是 ≥1 的整数（留空表示继承）",
-    "parallelNeedsWorkbench": "并行运行必须各自独占工作台——把工作台设为「自动」",
+      "roleTitle": "角色",
+      "roleCharter": "记忆章程",
+      "roleObjective": "目标",
+      "roleStatus": "状态",
+      "rolePackage": "所属包",
+      "roleUnset": "未声明",
+      "voice": "播报音色",
+      "voiceInherit": "未声明（沿用部署默认音色）",
+      "concurrency": "并行份数",
+      "concurrencyInherit": "未声明（继承）",
+      "workbench": "工作台隔离",
+      "workbenchOff": "关闭（共用一个工作区——今天的形态）",
+      "workbenchAuto": "自动（每次运行一份；仓库内用 git worktree）",
+      "concurrencyEffective": "生效",
+      "concurrencyLimited": "受限于",
+      "concurrencyHeld": "在跑",
+      "concurrencyInvalid": "并行份数必须是 ≥1 的整数（留空表示继承）",
+      "parallelNeedsWorkbench": "并行运行必须各自独占工作台——把工作台设为「自动」",
       "open": "详情",
       "statusBasis": "状态判定依据",
       "modelChain": "模型解析链",
@@ -5137,11 +5137,11 @@
     }
   },
   "console": {
-    "title": "团队控制台",    "contract": {
+    "title": "团队控制台",
+    "contract": {
       "title": "本队声明的契约",
       "note": "安装这个包时定下的标准，不是实时读数。"
     },
-
     "block": {
       "team": "岗位",
       "stream": "最新汇报",
@@ -5558,7 +5558,12 @@
   },
   "meeting": {
     "title": "语音会议",
-    "status": { "connecting": "连接中…", "connected": "已连接", "left": "已离开", "error": "连接失败" },
+    "status": {
+      "connecting": "连接中…",
+      "connected": "已连接",
+      "left": "已离开",
+      "error": "连接失败"
+    },
     "participants": "在场（{{count}}）",
     "micOn": "关闭麦克风",
     "micOff": "打开麦克风",
