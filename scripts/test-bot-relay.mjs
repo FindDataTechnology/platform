@@ -517,3 +517,54 @@ test("channel management is admin-gated behind the identity gate", async () => {
     faServer.close();
   }
 });
+
+// ── 失败关闭：凭据失效时不发，且如实记账（add-personal-staff-fleet 0.3）───────
+//
+// The task asks for a fail-closed drill: "故意给错 token，确认表现为『不发 + 记裁决
+// 失败』，而不是『照发』". Before this test the `send-failed` branch
+// (server/bots.js:1444) had ZERO coverage — every relay test used an adapter that
+// always succeeded, so the one path that matters when a credential goes bad was
+// never executed.
+//
+// "Wrong token" is modeled at the adapter boundary: the platform's outbound
+// adapter is the thing that would reject a bad credential, so making it throw is
+// exactly what a 401 from Telegram looks like from here.
+
+test("a failing send does NOT reach the channel and IS recorded as failed", async () => {
+  sent.length = 0;
+  const bot = await makeBot("sendfail");
+  seen(bot.id, "777", "Ada");
+  await bind("ops-fail", bot.id, "777");
+
+  // Swap the adapter for one that rejects, the way a revoked token would.
+  const entry = bots.getEntry(bot.id);
+  const original = entry.adapter.sendText;
+  let attempted = 0;
+  entry.adapter.sendText = async () => {
+    attempted += 1;
+    throw new Error("401 Unauthorized: bot token is invalid");
+  };
+
+  try {
+    const res = await relay({ channel: "ops-fail", text: "this must not ship" });
+    // The caller gets an honest failure, not a silent success.
+    assert.notEqual(res.status, 200, "a failed send must not answer 200");
+    const body = await res.json().catch(() => ({}));
+    assert.match(JSON.stringify(body), /send-failed|Unauthorized/i, "the reason says the send failed");
+
+    assert.equal(attempted, 1, "the adapter WAS called (this is a send attempt, not a short-circuit)");
+    assert.equal(sent.length, 0, "nothing reached the channel");
+
+    // …and the attempt is on the accountability trail, as a failure.
+    const rows = auditRows("ops-fail");
+    assert.equal(rows.length, 1, "exactly one audit row for the failed attempt");
+    assert.equal(rows[0].outcome, "failed", "recorded as failed, never as sent");
+    assert.ok(!JSON.stringify(rows).includes("this must not ship"), "the text is not archived in the audit row");
+
+    // No speech row either: we did not say anything, so nothing may claim we did.
+    const speech = db.listAuditTimeline({ audience: "telegram:777" }).filter((r) => r.kind === "said");
+    assert.equal(speech.length, 0, "a failed send leaves no outbound speech row");
+  } finally {
+    entry.adapter.sendText = original;
+  }
+});
