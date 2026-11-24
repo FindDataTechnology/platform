@@ -501,7 +501,7 @@ function OutcomesGuideExamples({ pack, onUsePrompt }: { pack: PackDetail; onUseP
     <>
       {outcomes.length > 0 && (
         <section className="mt-6 rounded-md border border-border p-3" data-testid="pack-detail-outcomes">
-          <h4 className="mb-2 font-medium">{t("packs.detail.outcomes")}</h4>
+          <h2 className="mb-2 font-medium">{t("packs.detail.outcomes")}</h2>
           <ul className="space-y-1">
             {outcomes.slice(0, 5).map((o) => (
               <li key={o.title} className="text-xs leading-5">
@@ -514,7 +514,7 @@ function OutcomesGuideExamples({ pack, onUsePrompt }: { pack: PackDetail; onUseP
       )}
       {guide && (
         <section className="mt-4 rounded-md border border-primary/30 bg-primary/5 p-3" data-testid="pack-guide-card">
-          <h4 className="mb-2 font-medium">{t("packs.guide.title")}</h4>
+          <h2 className="mb-2 font-medium">{t("packs.guide.title")}</h2>
           <ol className="space-y-2" data-testid="pack-guide-steps">
             {guide.steps.map((s, i) => (
               <li key={s.title} className="text-xs">
