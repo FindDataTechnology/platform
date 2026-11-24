@@ -182,3 +182,24 @@ playwright build，只能靠本地真机或 CI 反复，故如实留账、未假
 
 **已登记 flake（aggregate 的 KNOWN_FLAKY，非回归）**：auth-catalog、copilot-dock、
 session-navigation-streaming、session-open、plugins-supply。
+
+### 2026-11-25 逐条真机核对（存量 e2e 红）
+
+对每条「无 flake 记录」的红，先在真机核产品行为，再判它是不是真缺陷：
+
+- `facet-shell:333`（`catalog-all-preview-*` 不在 DOM）——真机 facet `/catalog`
+  实测 **5 个 preview 列表、0 个嵌在 `<button>` 里**，产品行为正确。CI 红是
+  harness：配置里明写 facet 壳 3209 冷启动要重 build，未就绪时首几条会
+  `ERR_CONNECTION_REFUSED`（"code is fine, the harness is early"）。
+- `team-roster-isomorphic:133/151/161` —— **真因找到并修复**：该 spec 的
+  `/api/packs/facets` mock 只返回 `{categories,domains,tags}`，没有 `lines`；
+  `PackMarketView` 的 `unlinedCount` effect 直接 `facets.lines.reduce` 抛
+  TypeError → 整页崩 → `pack-card-team-probe-0001` 不可见。修：`?? []` 兜底 +
+  类型放宽为可选（a3d9742aa）。生产环境 facets 总带 `lines` 所以线上没事，但这是
+  真实的健壮性缺陷（一个残缺 facets 就能白屏整个目录）。
+- `official-showcase:96` —— 真机 `/packs` → `/agents?tab=agents`、
+  `pack-official-chip` **存在**、50 卡。产品对；CI 红是该 spec 的 mock/路由假设
+  与真机不一致，需真 playwright 复现（本机 8 GB 跑不了），未盲改。
+
+**生产现状旁证**：真机 `/api/packs?pageSize=200` 实测 `total=160`，首屏（不传
+pageSize）只 50 —— 与本会话 pageSize 修复（首屏取满 100）的目标一致。
