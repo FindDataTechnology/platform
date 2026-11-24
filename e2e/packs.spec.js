@@ -96,7 +96,14 @@ function installGatewayMock(page, state) {
       const pageSize = Math.min(Number(url.searchParams.get("pageSize") || 50) || 50, 100);
       let packs = state.packs.filter((p) => !p.unlisted);
       if (search) packs = packs.filter((p) => p.manifest.name.includes(search));
-      if (category) packs = packs.filter((p) => (p.manifest.category ?? "") === category);
+      // The line chip passes the line WORD (「识律 · 法律智能」), not the slug —
+      // the real server maps word → its slugs (categoryLines) and matches. The
+      // mock must do the same or every line-chip click returns 0 (2026-11-25:
+      // "a filter survives a reload" expected 1 card, got 0).
+      if (category) {
+        const wantSlugs = new Set(Object.entries(LINE_OF).filter(([, w]) => w === category).map(([s]) => s));
+        packs = packs.filter((p) => wantSlugs.has(p.manifest.category ?? ""));
+      }
       // 未归类（polish-facet-read-surfaces D4）：与服务端同一张线表——「category
       // 为空 **或** 不在声明线里」才算未归类，不是「category 为空」就算。
       if (unlined) packs = packs.filter(isUnlinedPack);
