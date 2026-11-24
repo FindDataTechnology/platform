@@ -4268,9 +4268,26 @@ export function insertOutboundLedger({
 // returns action rows (documented in the test). `subject` spans both — it
 // matches the speech audience OR the action target, which is the question an
 // operator actually asks ("everything about acme").
-export function listAuditTimeline({ subject = null, audience = null, target = null, principal = null, limit = 200 } = {}) {
+export function listAuditTimeline({
+  subject = null,
+  audience = null,
+  target = null,
+  principal = null,
+  discloseLevel = null,
+  revocable = null,
+  limit = 200,
+} = {}) {
   if (!dbReady) return [];
   const cap = Math.max(1, Number(limit) || 200);
+  // `revocable` = true → still inside its reversible window; false → window
+  // closed (or never open). Stored as epoch ms, compared against "now".
+  const nowMs = Date.now();
+  const revocableClause =
+    revocable === true
+      ? "AND reversible_until IS NOT NULL AND reversible_until > @nowMs"
+      : revocable === false
+        ? "AND (reversible_until IS NULL OR reversible_until <= @nowMs)"
+        : "";
   const said = db
     .prepare(
       `SELECT created_at AS ts, 'said' AS kind, principal, audience, disclose_level AS discloseLevel,
@@ -4279,9 +4296,11 @@ export function listAuditTimeline({ subject = null, audience = null, target = nu
        FROM outbound_ledger
        WHERE (@subject IS NULL OR instr(audience, @subject) > 0)
          AND (@audience IS NULL OR audience = @audience)
+         AND (@discloseLevel IS NULL OR disclose_level = @discloseLevel)
+         ${revocableClause}
          ${principal !== null ? "AND principal = @principal" : ""}`
     )
-    .all({ subject, audience, principal });
+    .all({ subject, audience, discloseLevel, revocable, nowMs, principal });
   const did = db
     .prepare(
       `SELECT created_at AS ts, 'did' AS kind, target AS subject_line, line, risk, impact_text AS impactText
