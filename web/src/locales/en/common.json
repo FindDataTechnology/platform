@@ -5526,7 +5526,8 @@
       "license": "License",
       "tags": "Tags"
     },
-    "openSkill": "View skill details"
+    "openSkill": "View skill details",
+    "undescribed": "Listed in the registry, but nobody has written a description yet."
   },
   "packPage": {
     "back": "Back to the market",

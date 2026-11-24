@@ -5526,7 +5526,8 @@
       "license": "许可",
       "tags": "标签"
     },
-    "openSkill": "查看技能详情"
+    "openSkill": "查看技能详情",
+    "undescribed": "条目已登记，但还没有人写过说明。"
   },
   "packPage": {
     "back": "返回智能体市场",

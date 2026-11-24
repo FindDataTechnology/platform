@@ -380,3 +380,31 @@ test("槽完全缺失时得到空串，不是 undefined", () => {
   assert.equal(pickSlot(undefined, "en"), "");
   assert.equal(pickSlot({}, "en"), "");
 });
+
+// ── 上游没给描述时的标记（2026-11-25 真机走查）────────────────────────────────
+//
+// registry AgentCard 里 6 支的 description 是空串。空白卡片会被读成
+// 「查过了是空的」，而真相是「还没人写」。纯函数不产出文案（它没有 i18n），
+// 只立一个标记，由渲染层用当前语言说。
+test("没有描述的 facade 立 undescribed 标记，不编造说明", () => {
+  const item = toCatalogItem("facade", {
+    id: "packs-x-agent",
+    name: "某 agent",
+    description: "",
+    deployment: { state: "undeployed" },
+    annotation: { human: { zh: { name: "某 agent", summary: "" }, en: { name: "Some agent", summary: "" } } },
+  }, "en");
+  assert.equal(item.summary, "", "不编造一句话");
+  assert.equal(item.undescribed, true);
+  assert.equal(item.notRunning, true, "未部署的标记仍在");
+});
+
+test("有描述的 facade 不带 undescribed 标记", () => {
+  const item = toCatalogItem("facade", {
+    id: "f1", name: "有说明", description: "它做某件事",
+    deployment: { state: "serving" },
+    annotation: { human: { zh: { name: "有说明", summary: "它做某件事" } } },
+  }, "zh");
+  assert.equal(item.summary, "它做某件事");
+  assert.equal(item.undescribed, undefined, "有说明时不该带这个标记");
+});

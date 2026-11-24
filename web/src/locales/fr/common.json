@@ -5526,7 +5526,8 @@
       "license": "Licence",
       "tags": "Étiquettes"
     },
-    "openSkill": "Voir les détails de la compétence"
+    "openSkill": "Voir les détails de la compétence",
+    "undescribed": "Référencé, mais personne n'a encore rédigé de description."
   },
   "packPage": {
     "back": "Retour au marché",

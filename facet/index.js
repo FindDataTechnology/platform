@@ -350,7 +350,9 @@ initSupplyCatalog(app, {
         return getBridgeAgentEntries().map((a) => ({
           slug: String(a.id ?? "").replace(/^registry-/, ""),
           name: a.name,
-          description: "",
+          // 硬编码空串会让「上游有描述」变成「目录里没有说明」。取 bridge 映射
+          // 出来的那一个（见 registry-bridge.js mapAgent）。
+          description: typeof a.description === "string" ? a.description : "",
           tags: Array.isArray(a.tags) ? a.tags : [],
           deploymentState: a.deploymentState ?? null,
         }));

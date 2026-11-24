@@ -85,6 +85,9 @@ export type CatalogItem = {
   /** 作者声明的印章字块（pack 的 `display.identity.mark`）。有则用它，
    *  没有则由 UI 按名称推导 —— 与市场卡同一条规则。 */
   mark?: string;
+  /** 源里确实没有一句话说明（不是取数失败）。渲染层据此用当前语言写
+   *  「还没人写说明」，而不是留一块空白让人读成「查过了是空的」。 */
+  undescribed?: boolean;
 };
 
 const str = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
@@ -230,6 +233,7 @@ export function toCatalogItem(
       const annRaw = (raw.annotation ?? {}) as Record<string, unknown>;
       const d = (raw.deployment ?? {}) as Record<string, unknown>;
       const state = firstStr(d.state);
+      const summary = firstStr(humanSlot(annRaw.human, locale)?.summary, annRaw.summary, raw.description);
       return {
         key: `facade:${id}`,
         species,
@@ -237,7 +241,12 @@ export function toCatalogItem(
         // 五语 annotation 是这份材料的权威文案（实测 56/56 都带五语）；
         // 顶层 name/description 只是 zh 主轨，排在它后面。
         title: firstStr(humanSlot(annRaw.human, locale)?.name, annRaw.name, raw.name, id),
-        summary: firstStr(humanSlot(annRaw.human, locale)?.summary, annRaw.summary, raw.description),
+        summary,
+        // 上游没给描述（2026-11-25 实测：8 支 undeployed 的 registry AgentCard
+        // 里 6 支 description 为空）。这里**不编造它做什么**，只立一个标记，
+        // 由渲染层用当前语言说「这条还没写说明」—— 空白卡片会被读成「查过了
+        // 是空的」，而真相是「还没人写」。文案不进这个纯函数：它没有 i18n。
+        ...(summary ? {} : { undescribed: true }),
         // 部署状态如实显示；未知就不给角标，不写「运行中」这种编造的乐观值。
         // undeployed 不再混进徽标（那里原是中文硬编码，五语下也显示中文）——
         // 它单独成 notRunning 标记，由 UI 用当前语言的标签显式呈现。

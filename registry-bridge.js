@@ -488,6 +488,11 @@ function mapAgent(a) {
     type: "agent-remote",
     mode: isA2a ? "a2a" : "link",
     name: a.name || id,
+    // 上游每个 agent 条目都带 description（`/api/agents` 的字段，见文件头
+    // 第 16 行的响应形状注释），此前这个映射把它丢了 —— 于是 facet 的 facade
+    // 卡片只能拿到空串，读者看到一列没有说明的分身。真机走查实测：20 支上游
+    // agent 里 18 支有描述，其中 2 支在目录里是空白的。
+    description: typeof a.description === "string" ? a.description : "",
     url: isA2a ? `${REGISTRY_URL.replace(/\/+$/, "")}/agent${a.path}/` : a.url,
     icon: "bot",
     tags: Array.isArray(a.externalTags)
@@ -832,3 +837,8 @@ export function stopRegistryBridge() {
   if (timer) clearInterval(timer);
   timer = null;
 }
+
+// Test seam: mapAgent is an internal step of the snapshot build, but its field
+// mapping is exactly where descriptions got dropped (2026-11-25). Exposing it
+// lets the plumbing be pinned by behaviour instead of by source-text matching.
+export const __test_mapAgent = mapAgent;
