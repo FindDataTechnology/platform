@@ -133,3 +133,21 @@ cell sync-turn 链，路由正确、以本岗人格作答。
 
 **已知遗留**：`member_joined` 行只带标题；`already a member` 的旧措辞在旧行里仍可见
 （历史行不改写）。
+
+## CI 已知红（2026-11-24，非本 change 引入，如实记账）
+
+公开仓 CI（快照 `d8617a7ad`）e2e 四个分片里，`shard 1/2/3/4` 各有 flaky/unexpected。
+本 change 相关面（智语房间 / fleet / bots）全绿；红集中在 **facet 目录面**，
+来自并行会话的在途工作 `ba0763e6b wip(polish-facet-read-surfaces)`（该提交自标
+「红证前存档」）。逐条：
+
+- `plugins-supply.spec.js` — 屏幕漏出裸键 `market.plugins.evidence.complete`。
+  **已修**：四个键补五语（`534d399ac`）。
+- `packs.spec.js` — 未归类 chip 计数与列表不一致。**已修**：mock 的未归类判定
+  与服务端同表（`534d399ac`）。
+- `official-showcase` / `facet-shell` / `team-roster-isomorphic` / `tool-annotation-label`
+  — **未修，未验**。其中 `tool-annotation-label` 的三条全红（`tool-annotation-label`
+  元素根本没渲染）：后端索引已验证有该键（`websearch__web_search` →
+  "Search the web…"），疑在 e2e 注入 store 与 ToolBlock 读取的 store 实例之间，
+  或 e2e seam 构建；本机 8 GB 不能跑 Playwright build，只能由 CI 判。
+  这四条都**不在**本 change 的席位/召唤范围内。
