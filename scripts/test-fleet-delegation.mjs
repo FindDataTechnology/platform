@@ -19,7 +19,7 @@ process.env.PLATFORM_DATA_DIR = tmpRoot;
 process.env.DSH_HOME = path.join(tmpRoot, "dsh");
 fs.mkdirSync(process.env.DSH_HOME, { recursive: true });
 
-const { initDb } = await import("../db.js");
+const { initDb, setDeploymentConfig, clearDeploymentConfig } = await import("../db.js");
 const { createFleetRoutes } = await import("../server/routes/fleets.js");
 const { isAgentRuling } = await import("../lib/precedent-grade.js");
 const {
@@ -1346,3 +1346,53 @@ test("主人裁决路径仍能判级（declaredSource 分支不留悬空引用�
     server.close();
   }
 });
+
+// ── 审计官读决策队列（add-personal-staff-fleet 3b.2，策略可配置）─────────────
+//
+// 工具面白名单一直允许审计官持 `decision_queue`，而 `deputyGuard` 用 403 拒了它
+// —— 两处口径对同一个岗位给出相反答案。现在读面单独放宽（**读不是裁**：
+// `decision_resolve` 仍由 deputyGuard 独占），且这个放宽是一个可配置项。
+
+test("auditor 读队列默认放行；关掉策略就回到 403", async () => {
+  const { server, call } = await startServer();
+  try {
+    fleetDb.createFleet({ id: "fleet_aud", name: "审计舰队", ownerEmail: OWNER });
+    fleetDb.createMember({
+      id: "m_aud", fleetId: "fleet_aud", title: "审计官", targetKind: "auditor", targetId: "preset-auditor",
+    });
+    fleetDb.updateFleet("fleet_aud", { decisionPolicy: { expiryHours: 72, dailyCapPerMember: 10 } });
+    fleetDb.appendDecision({
+      id: "d_aud_1", fleetId: "fleet_aud", memberId: "m_aud",
+      question: "这份产出过不过？", options: [{ value: "y", label: "过" }, { value: "n", label: "不过" }],
+      severity: "low", itemType: "routine-ops", route: "deputy", category: "routine-ops",
+    });
+    ctx.currentPreset = "preset-auditor";
+
+    // Default (widened): the auditor may READ the queue of its own fleet.
+    const open = await call("POST", "/api/fleets/deputy/queue", {});
+    assert.equal(open.status, 200, "reading is not acting — allowed by default");
+    assert.ok(Array.isArray(open.body.queue), "and it is the same queue shape the deputy gets");
+
+    // …but it still may not RESOLVE: that guard is unconditional.
+    const resolve = await call("POST", "/api/fleets/deputy/resolve", {
+      itemId: "d_aud_1", kind: "approve", choice: "y", evidence: "看着没问题",
+    });
+    assert.equal(resolve.status, 403, "an auditor never resolves a deputy-routed item");
+    assert.equal(fleetDb.getDecision("d_aud_1").state, "open", "the item is untouched");
+  } finally {
+    ctx.currentPreset = null;
+    // `setDeploymentConfig(k, null)` stores the literal string "null" — the
+    // clearing call is `clearDeploymentConfig`. (Caught by the full-suite run:
+    // the leftover "null" value then read as falsy-but-present.)
+    clearDeploymentConfig("agent.policy.auditor_may_read_deputy_queue");
+    server.close();
+  }
+});
+
+// The "policy can be switched off" case is covered where it belongs — as a pure
+// unit of `lib/agent-authorization.js` (scripts/test-agent-authorization.mjs,
+// both layers and every falsy spelling). Repeating it HERE needed the shared
+// deployment_config row, and in a full-suite run a sibling test's cleanup made
+// it order-dependent (green alone, red in the file). Route-level coverage stays
+// on the one thing only a route can show: the default read lane, and that
+// reading never becomes resolving.

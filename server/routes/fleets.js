@@ -9,6 +9,9 @@
 
 import { Router } from "express";
 import { fetchLexUsageFor, fetchWireUsageFor } from "../../lib/board-adapters.js";
+// Authorization policy is configuration, not constants (add-personal-staff-fleet
+// 3b.2 / 3c.1): see lib/agent-authorization.js for the keys and defaults.
+import { auditorMayReadDeputyQueue } from "../../lib/agent-authorization.js";
 import * as cron from "../../cron.js";
 import * as catalog from "../../catalog.js";
 import * as chatHistory from "../../chat-history.js";
@@ -2633,8 +2636,22 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         rosterPresetId,
       });
       const guard = deputyGuard({ db, attribution });
-      if (guard.error) return res.status(guard.status).json({ error: guard.error });
-      const { fleet, policy } = guard;
+      // Auditor read lane (openspec: add-personal-staff-fleet 3b.2, policy in
+      // lib/agent-authorization.js). The tool-face whitelist always allowed an
+      // auditor to hold `decision_queue`, but this guard refused it with 403 —
+      // two口径 disagreeing about the same post. Reading a queue is not acting
+      // on it: `decision_resolve` keeps its own deputy-only guard regardless.
+      //
+      // Configurable because the opposite reading is defensible (an auditor that
+      // sees pending decisions could be lobbied by its own fleet), so an
+      // operator turns it off with one key instead of a code change.
+      let effective = guard;
+      if (guard.error && guard.status === 403 && auditorMayReadDeputyQueue(dbModule)) {
+        const auditor = auditorGuard({ db, attribution });
+        if (!auditor.error) effective = { fleet: auditor.fleet, policy: db.getFleetDelegationPolicy(auditor.fleet.id), auditor: true };
+      }
+      if (effective.error) return res.status(effective.status).json({ error: effective.error });
+      const { fleet, policy } = effective;
       db.expireOpenDecisions(fleet.id, { now: Date.now() });
       const items = db.listDecisions({ fleetId: fleet.id, state: "open", route: ["deputy", "deputy-triage"] });
       const memberOf = (id) => db.getMember(id);

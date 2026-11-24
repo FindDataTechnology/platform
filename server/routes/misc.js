@@ -11,6 +11,7 @@ import fs from "node:fs";
 import express from "express";
 import { WEB_DIST } from "../context.js";
 import { applySpaHeaders, SHELL_CACHE_CONTROL } from "../../lib/spa-static-headers.js";
+import { authorizationPolicy } from "../../lib/agent-authorization.js";
 import { storeDir } from "../../paths.js";
 import { listProjects, upsertProjectByName, renameProject, listInstalledPacks } from "../../db.js";
 import * as taskEngine from "../../task-engine.js";
@@ -257,6 +258,18 @@ function safeFairnessSnapshot() {
   }
 }
 
+// Agent authorization policy in force (add-personal-staff-fleet 3b.2 / 3c.1).
+// Read-only projection of lib/agent-authorization.js — the same degradation
+// shape as the fairness snapshot, so a probe never 500s because a config read
+// threw. Deliberately NOT an input to `ready`/`degraded`.
+function safeAuthorizationPolicy() {
+  try {
+    return authorizationPolicy();
+  } catch (e) {
+    return { error: String(e?.message || e) };
+  }
+}
+
 // Per-role concurrency projection for the readiness probe (fleet-run-concurrency
 // 3.2). Read-only extra exactly like `fairness` above: it NEVER participates in
 // `ready` / `degraded`, which stay queueHealth's verdict. A metric that cannot be
@@ -432,6 +445,11 @@ export function registerMiscRoutes(ctx) {
       // from "agent runtime unavailable".
       dshInitError: ctx.dshInitError ?? null,
       injectionSurface: injectionSurfaceFace(),
+      // Agent authorization policy in force (add-personal-staff-fleet 3b.2 /
+      // 3c.1). Same shape as `fairness` below: read-only, never part of the
+      // ready/degraded verdict — an operator flips a key and needs to see what
+      // took effect without reading the config table by hand.
+      authorization: safeAuthorizationPolicy(),
       queue: {
         ...queue,
         // Fleet fairness (split-meta-team-queue-capacity): who is waiting and how

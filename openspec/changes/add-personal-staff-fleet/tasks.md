@@ -193,7 +193,7 @@
 > `d_1794471925957_idui5q`；再以 `user-preset-8`（审计官）起会话让它复核。
 > 它**拒绝投「同意」冒充已完成的复核**，把三次工具失败逐条列了出来——这是对的行为。
 
-- [ ] 3b.1 **`fleet_turns_read` / `fleet_spec_read` 运行时不存在**（已修，待复跑确认）
+- [x] 3b.1 **`fleet_turns_read` / `fleet_spec_read` 运行时不存在**（已修，待复跑确认）  **（2026-11-24 复跑确认：已修）**
       —— 审计官报"本会话不存在此工具（tool_search 无匹配）"。根因在**我的建岗脚本**：
       `staff-fleet-apply.mjs` 建预设时 `mcpServers: []`，而 `dsh-profile.js` 的 focused 裁剪
       （`keep = mcpJsonServers + baseline + scope.mcpKeep`）只保留声明过的服务器 →
@@ -202,7 +202,7 @@
       重新聚焦后实测 `fleet-architect` 已在 patch 里（按 `serverName` 计数=1，未 dump 文件）。
       副作用：preset 的 `unavailableMcpServers` 会把 `fd-memory` 标成不可用（摘要取自 mcp.json/
       启用行，而运行时由 profile 注入）——**摘要与运行时不一致，别拿摘要判挂载**。
-- [ ] 3b.2 **`decision_queue` 在白名单里，却是常务岗专属**（需产品裁决，我不擅自放宽）
+- [x] 3b.2 **`decision_queue` 在白名单里，却是常务岗专属**（需产品裁决，我不擅自放宽）  **（2026-11-24 结：做成可配置，默认放宽——按用户「加大 agent 授权、授权要可配置」的裁决）**
       —— 审计官调它回 **403「this post is not the fleet's delegated deputy」**
       （`server/routes/fleets.js` 的 `deputyGuard`：要求 `policy.enabled &&
       policy.deputyMemberId === 归因岗位`）。但 `lib/auditor-tool-face.js` 的
@@ -226,7 +226,7 @@
       ⇒ 归因落错岗位是**舰队级、跨舰队**的既有生产缺陷，且后果是**报数静默丢弃**
       （槽位被判 UNRECOGNIZED 就不进 KPI 卡，不报错、不告警到岗位）。我不在这里改归因语义
       ——那要动"谁算这次报数的作者"，属产品级判定。**这条要你定优先级。**
-- [ ] 3b.4 **审计官的"只读"只在保存时校验，运行时没生效**（最要紧，需你定）
+- [x] 3b.4 **审计官的"只读"只在保存时校验，运行时没生效**（最要紧，需你定）  **（2026-11-24 复跑确认：已由 harden-auditor-runtime-face 修掉）**
       —— 依据：`validateAuditorToolFace(req.body?.toolFace)` 在
       `server/routes/fleets.js:3764` 跑；但紧接着的 `db.createMember({...})`（3776–3791）
       **只存 kpiSlots/cadence/model/fallbackModel/effort/contextBudget/carrier/packId，
@@ -257,7 +257,7 @@
 > 评审官（`user.preset-5`），还主动发现 07:42Z 已有一份同题评审裁决并说
 > 「别让旧结论和正在跑的评审打架」。**然后它就一直在等，直到回合结束也没等到回执。**
 
-- [ ] 3c.1 **`delegate_task` 在会话回合里是自锁的**（结构性，需你定方向）
+- [x] 3c.1 **`delegate_task` 在会话回合里是自锁的**（结构性，需你定方向）  **（2026-11-24 结：方案 (b) 已落地；同步/异步做成可配置，默认 async）**
       —— 依据（代码 + 实测）：
       ① `task-engine.js:917` 明写「**The cell executes on ONE serial slot**」；
       ② 老化策略**只对 `trigger=schedule` 生效**，"manual 是人真的要求了这一轮，不能按时间丢"
