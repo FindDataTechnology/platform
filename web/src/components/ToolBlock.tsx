@@ -33,10 +33,18 @@ function annotationIndex(locale: string): Promise<AnnotationIndex> {
   return p;
 }
 
-// `mcp__<server>__<leaf>` → { server, leaf }; any other name → null.
+// `<server>__<leaf>` → { server, leaf }; any other name → null.
+//
+// The NAME MAY OR MAY NOT CARRY the `mcp__` prefix: dsh registers MCP tools as
+// `mcp__<server>__<leaf>` and the agent reports that form, but the block this
+// component receives is named with the already-stripped `<server>__<leaf>`
+// (verified live 2026-11-24 — a web_search block carried `websearch__web_search`
+// while the agent reported `mcp__websearch__web_search`). The supply-annotation
+// index is keyed WITHOUT the prefix, so requiring it here made every label miss
+// and no tool block ever rendered one. Accept both; the index lookup is what
+// defines the shape, not the presentation name.
 function parseMcpToolName(name: string): { server: string; leaf: string } | null {
-  if (!name.startsWith("mcp__")) return null;
-  const rest = name.slice(5);
+  const rest = name.startsWith("mcp__") ? name.slice(5) : name;
   const i = rest.indexOf("__");
   if (i <= 0 || i + 2 >= rest.length) return null;
   return { server: rest.slice(0, i), leaf: rest.slice(i + 2) };
