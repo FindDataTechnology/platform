@@ -261,6 +261,10 @@ export function PackMarketView({
           ...(dom ? { domain: dom } : {}),
           ...(unl ? { unlined: true } : {}),
           page: 1,
+          // 首屏取满一页：不传 pageSize 时服务端默认 50，线 chip 报 52 却只画 50
+          // ——「连 chip 自己报的数都够不着」（polish-facet-read-surfaces）。
+          // 服务端上限 100，这里取上限。
+          pageSize: 100,
         });
         setPacks(r.packs);
         setTotal(r.total);
@@ -288,6 +292,8 @@ export function PackMarketView({
         ...(domain ? { domain } : {}),
         ...(unlinedRef.current ? { unlined: true } : {}),
         page: page + 1,
+        // 与首屏同页宽；否则第二页只回 50，120 条的列表要翻三次才到底。
+        pageSize: 100,
       });
       // 去重：服务端分页按 published_at 排序，翻页期间若有新发布可能重复一条。
       setPacks((prev) => {
