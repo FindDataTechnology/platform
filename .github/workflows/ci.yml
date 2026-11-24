@@ -289,9 +289,16 @@ jobs:
       # running it inside a built snapshot), so it gates the mirror repo too.
       - name: Spec ↔ code constants
         run: node scripts/check-spec-constants.mjs
-        # Catches "caller kept the import, export went away" — the 2026-11-24
-        # failure where every image failed to boot while the files looked fine.
-        # Runs here (first, fast) instead of waiting for the shard that loads it.
+
+      # Catches "caller kept the import, export went away" — the 2026-11-24
+      # failure where every image failed to boot while the files looked fine.
+      # Runs here (first, fast) instead of waiting for the shard that loads it.
+      #
+      # NOTE: this was pasted into the step above as a SECOND `run:` key, which
+      # is invalid YAML — GitHub parsed nothing and failed the whole workflow
+      # with zero jobs (run 45338131647, 2026-11-24). A step has exactly one
+      # `run:`; a second command is a second step.
+      - name: Named imports resolve
         run: node scripts/check-named-imports.mjs
 
       # Three envelopes, one source (add-pack-bundle-projection 3.3): the bakery

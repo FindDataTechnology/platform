@@ -422,7 +422,7 @@
 - [x] 5.2 回归：`node --test scripts/test-personal-auditor.mjs`、`test-auditor-tool-mounting.mjs`、
       `test-fleet-turn-mandate.mjs`、`test-personal-mandate-policy.mjs`
       —— 实测 24/24 通过（另跑 `test-progress-feed` + `test-fleet-templates` 共 31/31）
-- [ ] 5.3 只 `git add` 本 change 的文件 + 种子 + 测试（不 `-A`，工作树有他人未提交改动）
+- [x] 5.3 只 `git add` 本 change 的文件 + 种子 + 测试（不 `-A`，工作树有他人未提交改动）  **（2026-11-24 核：本 change 的提交只含 6 个文件，全是 policy 模块 / 两个路由 / 两个测试 / tasks，零误加）**
 
 ## 2026-11-21 11:00 逐条复核（三条已由别的 change 解决，本单没回头收口）
 
