@@ -98,6 +98,9 @@ import { createSkillEvolutionRoutes } from "./server/skill-evolution-routes.js";
 import { createTuningVerdictRoutes } from "./server/tuning-verdict-routes.js";
 import { createPersonaEvolutionRoutes } from "./server/persona-evolution-routes.js";
 import { registerOwnerInboxRoutes } from "./server/routes/owner-inbox.js";
+import { registerNotificationRoutes } from "./server/routes/notifications.js";
+import { createBroadcastPuller } from "./lib/broadcast-pull.js";
+import { cellSourceFor } from "./lib/turn-claim.js";
 import { getFleetDatabase } from "./server/routes/fleets-db.js";
 import { reconcileAllFleets, deriveMemberStatus } from "./server/fleet-reconcile.js";
 import { buildFleetContext } from "./server/fleet-context.js";
@@ -479,6 +482,10 @@ createPersonaEvolutionRoutes(app, ctx);
 // lane that parks work for a human. Actions ride back as data pointing at each
 // lane's own endpoint — this route adds no write path.
 registerOwnerInboxRoutes(app, ctx);
+// Broadcast notification inbox (add-broadcast-and-notification-inbox): the
+// standalone read + mark-read. /api/inbox gains a `notification` lane over the
+// same table; this route exists so the lane's declared action has a target.
+registerNotificationRoutes(app, ctx);
 // Cluster monitoring (agent-cluster-platform). The Phase 4/5/8/10 siblings
 // this shipped with (model-binding provider routes, the hardcoded template
 // "marketplace", the optimization endpoints with fabricated cache metrics)
@@ -1913,6 +1920,38 @@ setInterval(() => {
     console.warn(`[turn-claims] heartbeat tick failed: ${e?.message || e}`);
   }
 }, Math.max(5_000, Math.floor(Number(process.env.TURN_CLAIM_HEARTBEAT_MS) || 30_000) / 2)).unref();
+
+// ── Broadcast pull loop (add-broadcast-and-notification-inbox 2.2/2.3) ──────
+// The cell's half of broadcast: pull what the center recorded, keep the rows
+// addressed to THIS owner, and report delivery back. Pull rather than push is
+// design D3 (the center knows no node addresses), so this is the only place a
+// broadcast becomes a row the recipient can see.
+//
+// Runs once at boot and then on a timer, for the same reason the fleet digest
+// does: a cell is started on demand and may not live through a long interval,
+// so a timer-only loop would silently never run on a busy deployment.
+//
+// Inert everywhere it cannot work — no cloud mode or no owner identity (dev,
+// desktop, single-tenant) are normal states, not errors.
+if (ctx.CLOUD_MODE && ctx.cellUserEmail && db.isDbReady()) {
+  const broadcastPuller = createBroadcastPuller({
+    // The raw better-sqlite3 handle: the pull loop writes rows, and the db
+    // MODULE (ctx.db) is a function namespace, not a handle. Null when the db
+    // failed to open — the loop is then skipped rather than throwing at boot.
+    db: db.isDbReady() ? db.getDb() : null,
+    // The same derivation the gateway uses for the cell directory name, so a
+    // receipt lands on the right row.
+    cellId: cellSourceFor({ email: ctx.cellUserEmail }).slice("cell:".length),
+    ownerEmail: ctx.cellUserEmail,
+    gatewayBase: () => process.env.GATEWAY_INTERNAL_URL || `http://127.0.0.1:${process.env.GATEWAY_PORT || 3080}`,
+    gatewaySecret: () => process.env.CELL_GATEWAY_SECRET || "",
+  });
+  const broadcastTick = () => {
+    void broadcastPuller.pullOnce().catch((e) => console.warn(`[broadcast] pull tick failed: ${e?.message || e}`));
+  };
+  broadcastTick();
+  setInterval(broadcastTick, Math.max(10_000, Number(process.env.BROADCAST_PULL_MS) || 60_000)).unref();
+}
 
 // Turn result events (add-fleet-turn-events D1/D2): the cron-runner seam calls
 // this after every member turn; recordTurnEvent resolves attribution

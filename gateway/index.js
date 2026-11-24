@@ -68,6 +68,8 @@ import { createZhiyuAgentLane } from "./zhiyu/agent-lane.js";
 import { createCellFleetReporter } from "./fleet-cells.js";
 import { registerOwnerCellsRoute } from "./fleet-board.js";
 import { registerMemoryFaceRoute } from "./memory-face.js";
+import { openBroadcastCenter } from "./broadcast-center.js";
+import { registerBroadcastRoutes } from "./routes-broadcast.js";
 import { createBrowserLaneHealthProbe } from "../lib/browser-lane-health.js";
 import { createProcMemorySampler } from "../lib/proc-memory.js";
 import { createBotWebhookRouter } from "./bot-webhooks.js";
@@ -631,6 +633,24 @@ const layoutStore = createLayoutStore({
   env: process.env,
 });
 const isAdminUser = makeIsAdminUser({ adminGroups: ADMIN_GROUPS, store: roleStore });
+
+// ── Broadcast center (add-broadcast-and-notification-inbox) ─────────────────
+// The deployment-wide ledger + audience resolver. Optional: a missing ledger
+// logs and serves 503 rather than stopping the gateway (graceful degradation).
+// Logto M2M credentials are their own env vars (the OIDC app's do not work for
+// the Management API — measured 400 invalid_client).
+const broadcastCenter = openBroadcastCenter({
+  dataRoot: DATA_ROOT,
+  roleStore,
+  env: process.env,
+});
+registerBroadcastRoutes(app, {
+  center: broadcastCenter,
+  isAdminUser,
+  resolveUser,
+  rejectUnauthenticated,
+  secret: SECRET,
+});
 
 // ── Business roles (role-system) ────────────────────────────────────────────
 // Answered at the gateway (before the cell-proxy catch-all): assignments are

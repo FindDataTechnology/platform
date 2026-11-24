@@ -139,6 +139,41 @@ export function parseStoredAssignments(raw) {
   }
 }
 
+/**
+ * List the emails holding a given business role.
+ *
+ * Why this is a separate seam from resolveAssignment: that one answers "what is
+ * THIS user's role" (the hot path, called per request). This one answers "who
+ * holds role X" — a reverse lookup that only the broadcast audience path needs.
+ * Scanning the assignment document once is right for its rarity; building an
+ * index would be state to keep in sync for no gain at this volume.
+ *
+ * Role matching is on the PRIMARY role only, matching role-system's v1 contract
+ * where secondary roles carry no presentation weight.
+ *
+ * @param {string} roleSlug   e.g. "legal"
+ * @param {{getDeploymentConfig: (k: string) => string|null}} db
+ * @returns {string[]} lowercased emails
+ */
+export function emailsWithPrimaryRole(roleSlug, db) {
+  const wanted = String(roleSlug ?? "").trim().toLowerCase();
+  if (!wanted) return [];
+  let stored = null;
+  try {
+    stored = parseStoredAssignments(db?.getDeploymentConfig?.("roles.assignments"));
+  } catch {
+    return [];
+  }
+  if (!stored) return [];
+  const out = [];
+  for (const [email, assignment] of Object.entries(stored.assignments ?? {})) {
+    if (String(assignment?.primary ?? assignment?.role ?? "").toLowerCase() === wanted) {
+      out.push(email);
+    }
+  }
+  return out;
+}
+
 // Resolve one user's assignment through the chain: pre-parsed gateway
 // assignment (from headers) → local stored (per-user, then stored default) →
 // env seed (per-user, then env default) → standard fallback. `db` is the

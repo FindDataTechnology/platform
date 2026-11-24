@@ -1,0 +1,119 @@
+// ── Notification routes, cell side (add-broadcast-and-notification-inbox 2.5) ─
+//
+// Two faces over the cell's own `notifications` table:
+//
+//   GET  /api/notifications            this user's rows (the standalone read;
+//                                      /api/inbox's notification lane is the
+//                                      aggregate one and needs nothing here)
+//   POST /api/notifications/:id/read   mark read — the inbox lane's declared
+//                                      action points here
+//
+// Both are strictly owner-scoped: the recipient is the authenticated identity,
+// never a query parameter. A notification id belonging to someone else answers
+// 404 rather than 403, so an id cannot be probed for existence.
+
+import * as dbModule from "../../db.js";
+
+export function registerNotificationRoutes(app, ctx = {}) {
+  const resolveUser = (req) =>
+    req.user ?? (ctx?.authEnabled ? null : { email: ctx?.cellUserEmail || "owner@local", groups: [] });
+
+  // The raw handle: `ctx.db` is the db MODULE (a function namespace), so it has
+  // no .prepare. Null when the database failed to open.
+  const dbHandle = () => (dbModule.isDbReady() ? dbModule.getDb() : null);
+
+  app.get("/api/notifications", (req, res) => {
+    const user = resolveUser(req);
+    if (!user?.email) return res.status(401).json({ error: "Authentication required" });
+    const db = dbHandle();
+    if (!db) return res.json({ v: 1, notifications: [], unread: 0 });
+
+    const email = String(user.email).trim().toLowerCase();
+    const state = typeof req.query.state === "string" && req.query.state.trim() ? req.query.state.trim() : null;
+    const limit = Math.min(Number(req.query.limit) || 100, 500);
+    try {
+      const rows = state
+        ? db
+            .prepare(
+              `SELECT * FROM notifications WHERE recipient_kind = 'user' AND recipient_id = ? AND state = ?
+                 ORDER BY created_at DESC LIMIT ?`,
+            )
+            .all(email, state, limit)
+        : db
+            .prepare(
+              `SELECT * FROM notifications WHERE recipient_kind = 'user' AND recipient_id = ?
+                 ORDER BY created_at DESC LIMIT ?`,
+            )
+            .all(email, limit);
+      const unread = db
+        .prepare(
+          "SELECT count(*) AS c FROM notifications WHERE recipient_kind = 'user' AND recipient_id = ? AND state = 'unread'",
+        )
+        .get(email)?.c ?? 0;
+      res.set("Cache-Control", "no-store");
+      res.json({
+        v: 1,
+        notifications: rows.map((row) => ({
+          id: row.id,
+          broadcastId: row.broadcast_id ?? null,
+          source: row.source,
+          title: row.title,
+          body: row.body,
+          ref: safeParse(row.ref_json),
+          action: safeParse(row.action_json),
+          state: row.state,
+          createdAt: row.created_at,
+          actedAt: row.acted_at ?? null,
+        })),
+        unread,
+      });
+    } catch (err) {
+      // Pre-migration cell: an empty inbox is the truth, not a 500.
+      if (/no such table/i.test(String(err?.message ?? ""))) return res.json({ v: 1, notifications: [], unread: 0 });
+      console.error("[notifications] read failed:", err?.message || err);
+      res.status(500).json({ error: "notification read failed" });
+    }
+  });
+
+  app.post("/api/notifications/:id/read", (req, res) => {
+    const user = resolveUser(req);
+    if (!user?.email) return res.status(401).json({ error: "Authentication required" });
+    const db = dbHandle();
+    if (!db) return res.status(404).json({ error: "notification not found" });
+    const email = String(user.email).trim().toLowerCase();
+    try {
+      // The recipient predicate is IN the UPDATE: an id owned by someone else
+      // changes nothing, so the answer is the same 404 as a nonexistent one.
+      const r = db
+        .prepare(
+          `UPDATE notifications SET state = 'read'
+            WHERE id = ? AND recipient_kind = 'user' AND recipient_id = ? AND state = 'unread'`,
+        )
+        .run(req.params.id, email);
+      if (r.changes === 0) {
+        const exists = db
+          .prepare(
+            "SELECT 1 AS x FROM notifications WHERE id = ? AND recipient_kind = 'user' AND recipient_id = ?",
+          )
+          .get(req.params.id, email);
+        if (!exists) return res.status(404).json({ error: "notification not found" });
+        return res.json({ ok: true, changed: false }); // already read
+      }
+      res.json({ ok: true, changed: true });
+    } catch (err) {
+      if (/no such table/i.test(String(err?.message ?? ""))) {
+        return res.status(404).json({ error: "notification not found" });
+      }
+      console.error("[notifications] mark-read failed:", err?.message || err);
+      res.status(500).json({ error: "mark read failed" });
+    }
+  });
+}
+
+function safeParse(text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
