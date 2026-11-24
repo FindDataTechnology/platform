@@ -1250,8 +1250,14 @@ export function registerZhiyuRoutes(app, {
       // Minutes once, deterministically, from the rows that already landed
       // (add-ai-native-meeting 4.3). This block runs only on the open→ended
       // transition, so a double end cannot post a second copy.
+      // Rows written BEFORE 2026-11-24 carry the meeting id only at
+      // meta.meetingId (the capture block had no such field), so read both:
+      // otherwise every meeting held before the fix would produce no minutes
+      // for ever, and the fix would only ever help meetings held after it.
+      const belongs = (m) =>
+        (m?.meta?.capture?.meetingId ?? m?.meta?.meetingId ?? null) === meeting.id;
       const rows = store.messagesAfter(meeting.roomId, 0, { viewerMemberId: auth.myUser?.id ?? null, limit: 5000 })
-        .filter((m) => m?.meta?.capture?.meetingId === meeting.id);
+        .filter(belongs);
       const minutes = meetingMinutes({ messages: rows });
       if (minutes.count > 0) {
         emit(auth.room.id, "system", `${meeting.title || "会议"}纪要（${minutes.count} 条）\n${minutes.lines.join("\n")}`, {
@@ -1260,6 +1266,11 @@ export function registerZhiyuRoutes(app, {
           speakers: minutes.speakers,
           count: minutes.count,
         });
+      } else {
+        // A meeting that produced no minutes must SAY so. The 2026-11-24 defect
+        // was a filter that matched nothing: every meeting silently produced no
+        // minutes and nothing anywhere recorded that it had tried.
+        console.log(`[zhiyu] meeting ${meeting.id} ended with 0 minutes (rows scanned: ${rows.length})`);
       }
     }
     res.json({ meeting: ended });

@@ -33,6 +33,7 @@ const { installMcpToolDescriptionOverlay, enrichDescription, overlayBriefFor } =
   await import("../dsh-profile-template/platform-tool-description.js");
 const { installMcpToolRegisterShadow } = await import("../dsh-profile-template/platform-tool-scope.js");
 const { writeToolDescriptionOverlay, alignBriefsToComposedNames } = await import("../dsh-profile.js");
+const { validateAnnotation } = await import("../lib/supply-annotations.js");
 const { getCanonicalBriefs } = await import("../extension-store.js");
 
 test.after(() => {
@@ -277,5 +278,54 @@ test("align: real bundled catalog meets a real composed server set", async () =>
     const [server, leaf] = [key.slice(0, key.indexOf("__")), key.slice(key.indexOf("__") + 2)];
     assert.ok(server in composed);
     assert.ok(leaf.length > 0);
+  }
+});
+
+// ── 5. Built-in MCP labels (fix-tool-brief-delivery) ────────────────────────
+//
+// The 36 tools of the platform's OWN MCP servers occupy 335 of 349 composed
+// server slots but carry no market annotation (they are not market supply), so
+// the chat rendered the raw callable (`mcp__fleet__dispatch_post`). Their labels
+// live in builtin-annotations.json and join the HUMAN index only — the model
+// already gets the same text through tools/list, so re-appending it would pay
+// tokens twice.
+
+test("builtin labels: shipped file validates and covers the real built-in surface", async () => {
+  const file = path.join(path.dirname(new URL(import.meta.url).pathname), "..", "builtin-annotations.json");
+  const doc = JSON.parse(readFileSync(file, "utf8"));
+  assert.equal(doc.version, 1);
+  for (const [name, entry] of Object.entries(doc.entries)) {
+    const r = validateAnnotation(entry.annotation, `builtin-annotations['${name}']`);
+    assert.ok(r.ok, `${name}: ${r.error}`);
+  }
+  const count = Object.values(doc.entries).reduce(
+    (n, e) => n + Object.keys(e.annotation.tools ?? {}).length, 0,
+  );
+  assert.equal(count, 36, "all 36 built-in tools must carry a label");
+});
+
+test("builtin labels: index projects zh and en separately; unknown locale falls back to zh", async () => {
+  const index = async (locale) => (await import("../extension-store.js")).getSupplyAnnotationIndex(locale);
+  const zh = await index("zh");
+  const en = await index("en");
+  const ja = await index("ja");
+
+  assert.match(zh.tools["fleet__dispatch_post"].label, /^[^A-Za-z]+$/); // zh track is Chinese
+  assert.match(en.tools["fleet__dispatch_post"].label, /[A-Za-z]/);
+  assert.notEqual(zh.tools["fleet__dispatch_post"].label, en.tools["fleet__dispatch_post"].label);
+  // zh is the only fallback endpoint (projectAnnotation's rule).
+  assert.equal(ja.tools["fleet__dispatch_post"].label, zh.tools["fleet__dispatch_post"].label);
+
+  // Server-level labels ride along.
+  assert.ok(zh.servers.fleet?.label);
+});
+
+test("builtin labels stay out of the MODEL overlay (no duplicated sentences)", async () => {
+  const { initRegistryBridge } = await import("../registry-bridge.js");
+  initRegistryBridge({});
+  const briefs = await getCanonicalBriefs();
+  const servers = new Set(Object.keys(briefs.tools).map((k) => k.split("__")[0]));
+  for (const name of ["fleet", "library", "cron", "delegation", "actions", "notify"]) {
+    assert.equal(servers.has(name), false, `${name} must not enter the model brief index`);
   }
 });

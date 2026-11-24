@@ -34,6 +34,10 @@ import { voiceCatalog, resolveVoice } from "../../server/voice-catalog.js";
 export function meetingEvidence({ meetingId, seatRef, streamId }) {
   if (!meetingId || !seatRef) return null;
   return {
+    // The meeting this evidence belongs to, IN the evidence (2026-11-24).
+    // The minutes builder filters on exactly this field; without it the filter
+    // matched nothing and every meeting produced zero minutes.
+    meetingId,
     streamId: streamId || `${meetingId}#${seatRef}`,
     mode: "per_stream",
     declaredMemberId: String(seatRef).toLowerCase(),
@@ -110,7 +114,17 @@ export async function deliverEvidenceMessage({
     kind: "human",
     senderMemberId: sender.id,
     content: String(content).trim(),
-    meta: { source, capture, ...(meetingId ? { meetingId } : {}) },
+    // `meetingId` rides BOTH the top level and the capture block (2026-11-24).
+    // The minutes builder filters on `capture.meetingId`, and the capture block
+    // produced by meetingEvidence() only carries streamId/mode/declaredMemberId
+    // — so the filter matched nothing and every meeting produced ZERO minutes
+    // while every unit test (which fed hand-built rows) stayed green. A capture
+    // block that describes which meeting it belongs to should say so.
+    meta: {
+      source,
+      capture: capture && meetingId ? { ...capture, meetingId } : capture,
+      ...(meetingId ? { meetingId } : {}),
+    },
   });
   await humanMessageHook({ room: store.roomGet(room.id), member: store.memberById(sender.id), message: row });
   return {

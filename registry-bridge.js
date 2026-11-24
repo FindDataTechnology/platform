@@ -377,8 +377,61 @@ export async function registryServerIndex({ maxAgeMs = 60_000, fetchImpl: overri
           : `${REGISTRY_URL}/${name}/mcp`,
     });
   }
+  // Virtual faces (capability tool-face) are not /api/servers rows: they live at
+  // /api/virtual-servers and aggregate tools from several backends. A pack that
+  // references a face (`registryName: "wire-customer"`) must be validated
+  // against the face's OWN tool surface, not waved through as a local binding.
+  // Enrich the index with each enabled face: its tool aliases are both the
+  // toolList and the commercial set (a face is a commercial surface by
+  // construction; its members are already filtered to backend commercial tools
+  // at import). Both the bare name and the `virtual-<name>` pathToName form are
+  // indexed so either reference shape resolves.
+  await mergeVirtualFaces(map, impl);
   serverIndexCache = { at: Date.now(), map };
   return map;
+}
+
+// Merge enabled virtual faces into the server index. Bounded and fail-soft: a
+// registry without the virtual-servers API (older deployment) or a per-face
+// detail that errors is skipped with a log, never failing the whole index (the
+// gate keeping last-good behavior matters more than enriching every face).
+async function mergeVirtualFaces(map, impl) {
+  let listDoc;
+  try {
+    listDoc = await impl("/api/virtual-servers");
+  } catch (_err) {
+    // No virtual-servers endpoint (older registry) → nothing to merge.
+    return;
+  }
+  const faces = Array.isArray(listDoc?.virtual_servers) ? listDoc.virtual_servers : [];
+  for (const face of faces) {
+    if (!face?.path || face.is_enabled === false) continue;
+    const faceName = String(face.path).replace(/^\/virtual\//, "");
+    if (!faceName) continue;
+    let detail;
+    try {
+      detail = await impl(`/api/virtual-servers${face.path}`);
+    } catch (_err) {
+      continue; // fail-soft per face
+    }
+    const mappings = Array.isArray(detail?.tool_mappings) ? detail.tool_mappings : [];
+    const aliases = mappings
+      .map((m) => (typeof m?.alias === "string" && m.alias ? m.alias : m?.tool_name))
+      .filter((t) => typeof t === "string" && t);
+    if (aliases.length === 0) continue;
+    const entry = {
+      toolList: aliases,
+      commercialTools: aliases,
+      surfaceCountsOnly: false,
+      endpoint: `${REGISTRY_URL}/virtual/${faceName}/mcp`,
+    };
+    // Both the bare face name and the pathToName form, unless a real server
+    // already owns that key (a server entry wins — it is the more specific
+    // registration).
+    if (!map.has(faceName)) map.set(faceName, entry);
+    const pathName = pathToName(face.path);
+    if (!map.has(pathName)) map.set(pathName, entry);
+  }
 }
 
 // Skill card → market skill entry (metadata only; content is fetched lazily at

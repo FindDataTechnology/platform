@@ -106,14 +106,27 @@ function installGatewayMock(page, state) {
         { slug: "risk", label: "风控" },
         { slug: "knowledge", label: "知识库" },
       ];
+      // 线计数从已 seed 的行真算（polish-facet-read-surfaces）：硬编码 0 会让
+      // 「chip 计数 = 筛选结果条数」这条断言恒真而无意义 —— mock 撒谎，
+      // 测试就只会验到它自己的谎话。slug→线词用服务端同一张表的简化副本。
+      const LINE_OF = { base: "壹座 · 智能体团队", fleet: "壹座 · 智能体团队", agent: "壹座 · 智能体团队",
+        blueprint: "壹座 · 智能体团队", lex: "识律 · 法律智能", legal: "识律 · 法律智能",
+        wire: "柏讯 · 数据与情报", daas: "柏讯 · 数据与情报", facet: "谦面 · 业务流",
+        constellation: "萬星 · 智能体连接" };
+      const listed = state.packs.filter((p) => !p.unlisted);
+      const byLine = {};
+      for (const p of listed) {
+        const w = LINE_OF[p.manifest.category ?? ""];
+        if (w) byLine[w] = (byLine[w] ?? 0) + 1;
+      }
       return route.fulfill(
         json({
           lines: [
-            { slug: "base", word: "壹座 · 智能体团队", label: "壹座 · 智能体团队", count: 0 },
-            { slug: "lex", word: "识律 · 法律智能", label: "识律 · 法律智能", count: 0 },
-            { slug: "wire", word: "柏讯 · 数据与情报", label: "柏讯 · 数据与情报", count: 0 },
-            { slug: "facet", word: "谦面 · 业务流", label: "谦面 · 业务流", count: 0 },
-            { slug: "constellation", word: "萬星 · 智能体连接", label: "萬星 · 智能体连接", count: 0 },
+            { slug: "base", word: "壹座 · 智能体团队", label: "壹座 · 智能体团队", count: byLine["壹座 · 智能体团队"] ?? 0 },
+            { slug: "lex", word: "识律 · 法律智能", label: "识律 · 法律智能", count: byLine["识律 · 法律智能"] ?? 0 },
+            { slug: "wire", word: "柏讯 · 数据与情报", label: "柏讯 · 数据与情报", count: byLine["柏讯 · 数据与情报"] ?? 0 },
+            { slug: "facet", word: "谦面 · 业务流", label: "谦面 · 业务流", count: byLine["谦面 · 业务流"] ?? 0 },
+            { slug: "constellation", word: "萬星 · 智能体连接", label: "萬星 · 智能体连接", count: byLine["萬星 · 智能体连接"] ?? 0 },
           ],
           domains: vocabulary.map((v) => ({ ...v, count: 0 })),
           vocabulary,
@@ -547,6 +560,53 @@ test("a line chip's count can actually be listed to the end", async ({ page }) =
   await page.getByTestId("pack-market-more").click();
   // 线 chip 自己报的数必须够得着 —— 改动前停在单页上限。
   await expect(cards).toHaveCount(120, { timeout: 10000 });
+});
+
+// 真机走查补的回归（polish-facet-read-surfaces，2026-11-24 ego-browser 实测）：
+// 线 / 领域 / 未归类 / 搜索词的筛选此前只活在组件 state 里 —— 刷新一次就回到
+// 「全部 142 条」，从详情页返回也一样。spec 要求「filter state survives the
+// round trip」，所以四条筛选各自钉一次「刷新后仍在」。
+test("a filter survives a reload and the detail round trip", async ({ page }) => {
+  const gw = seedableGateway(page);
+  seedPack(gw.state, { name: "识律包", description: "d", tags: [], category: "legal", skills: [] }, "pack-lex");
+  seedPack(gw.state, { name: "柏讯包", description: "d", tags: [], category: "wire", skills: [] }, "pack-wire");
+  seedPack(gw.state, { name: "无线包", description: "d", tags: [], skills: [] }, "pack-none");
+  gw.install();
+  await gotoPacksTab(page, "market");
+
+  const cards = page.locator('[data-testid^="pack-card-"]');
+
+  // 线筛选 → 刷新 → 仍在
+  await page.getByRole("button", { name: /识律 · 法律智能/ }).first().click();
+  await expect(cards).toHaveCount(1);
+  expect(new URL(page.url()).searchParams.get("line")).toBeTruthy();
+  await page.reload();
+  await expect(cards).toHaveCount(1, { timeout: 15000 });
+
+  // 从详情页返回 → 仍在（这是真实读者的路径：点进去看看，再退回来）
+  await cards.first().click();
+  await expect(page.getByTestId("pack-page")).toBeVisible();
+  await page.getByTestId("pack-page-back").click();
+  await expect(cards).toHaveCount(1, { timeout: 15000 });
+
+  // 全部垂类 → 计数回来
+  await page.getByTestId("pack-category-chip-all").click();
+  await expect(cards).toHaveCount(3, { timeout: 15000 });
+
+  // 未归类 → 刷新 → 仍在
+  await page.getByTestId("pack-unlined-chip").click();
+  await expect(cards).toHaveCount(1);
+  expect(new URL(page.url()).searchParams.get("unlined")).toBe("1");
+  await page.reload();
+  await expect(cards).toHaveCount(1, { timeout: 15000 });
+
+  // 领域筛选 → 刷新 → 仍在
+  await page.getByTestId("pack-category-chip-all").click();
+  await page.getByRole("button", { name: /法务/ }).first().click();
+  await expect(cards).toHaveCount(1, { timeout: 15000 });
+  expect(new URL(page.url()).searchParams.get("domain")).toBeTruthy();
+  await page.reload();
+  await expect(cards).toHaveCount(1, { timeout: 15000 });
 });
 
 test("unlined chip reaches the packs no line chip can", async ({ page }) => {

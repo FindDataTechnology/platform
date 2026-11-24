@@ -104,12 +104,31 @@ export function PackMarketView({
     void loadInstalled();
   }, [loadInstalled]);
   const relationFor = (pack: PackSummary) => packRelation(pack.version, installedVersions[pack.id]);
-  const [search, setSearch] = useState("");
+  // 筛选状态写进地址（polish-facet-read-surfaces 真机走查补齐）：线 / 领域 /
+  // 未归类 / 搜索词此前只活在组件 state 里，刷新或从详情页返回就丢 —— 而
+  // pack-marketplace 的既有要求是「筛选项的状态要经得起一次往返」。商品的
+  // 分面选择是读者花了点击换来的上下文，丢了就得重新选一遍。
+  // 不引入 router（facet 壳没有 Router 祖先，见下方 sizeKey 的注释）：
+  // 直接改 window.location.search。
+  const writeFilters = useCallback(
+    (next: { category?: string; domain?: string; unlined?: boolean; search?: string }) => {
+      const url = new URL(window.location.href);
+      const set = (k: string, v: string) => (v ? url.searchParams.set(k, v) : url.searchParams.delete(k));
+      if (next.category !== undefined) set("line", next.category);
+      if (next.domain !== undefined) set("domain", next.domain);
+      if (next.unlined !== undefined) set("unlined", next.unlined ? "1" : "");
+      if (next.search !== undefined) set("q", next.search);
+      window.history.replaceState({}, "", url.toString());
+    },
+    [],
+  );
+  const fromUrl = (k: string) => new URLSearchParams(window.location.search).get(k) ?? "";
+  const [search, setSearch] = useState(() => fromUrl("q"));
   // Curation (add-facet-content-management): a category filter chips row
   // (from the distinct live categories) and a featured rail. Both render
   // only when curation data exists — an uncatalogued market looks exactly
   // as before.
-  const [category, setCategory] = useState("");
+  const [category, setCategory] = useState(() => fromUrl("line"));
   // Facets (overhaul-market-catalog-presentation P1 2.5): the chip set is the
   // server's DECLARED taxonomy + counts, never the set of strings a page of
   // rows happened to carry. Two orthogonal rows: lines (always the full
@@ -117,7 +136,7 @@ export function PackMarketView({
   // content moves) and domains (non-zero values only, declared order).
   const [facets, setFacets] = useState<api.PackFacets | null>(null);
   // Domain-axis selection (a vocabulary slug, not a label).
-  const [domain, setDomain] = useState("");
+  const [domain, setDomain] = useState(() => fromUrl("domain"));
   // Non-blocking stale-locale hint (P0 1.4): a failed silent refetch keeps
   // the old rows and says so, instead of swallowing the error.
   const [localeStale, setLocaleStale] = useState(false);
@@ -129,9 +148,7 @@ export function PackMarketView({
   const [page, setPage] = useState(1);
   const [loadingMore, setLoadingMore] = useState(false);
   // 未归类筛选：不属于任何已声明线的包，今天没有任何 chip 能筛到。
-  const [unlined, setUnlined] = useState(
-    () => new URLSearchParams(window.location.search).get("unlined") === "1",
-  );
+  const [unlined, setUnlined] = useState(() => fromUrl("unlined") === "1");
   // deployCastPack handoff (add-supply-studio-migration 2.2): the supply
   // Studio's cross-domain deploy link opens the dialog straight on the cast
   // pack (install surface → from-template wizard → team page).
@@ -372,13 +389,17 @@ export function PackMarketView({
         <Input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && void refresh(search)}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter") return;
+            writeFilters({ search });
+            void refresh(search);
+          }}
           placeholder={t("packs.market.searchPlaceholder")}
           className={rail ? "w-full" : "max-w-sm"}
           data-testid="pack-search-input"
         />
         <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={() => void refresh(search)}>
+          <Button variant="outline" size="sm" onClick={() => { writeFilters({ search }); void refresh(search); }}>
             {t("packs.market.search")}
           </Button>
           <select
@@ -421,6 +442,7 @@ export function PackMarketView({
                 setCategory("");
                 setDomain("");
                 setUnlined(false);
+                writeFilters({ category: "", domain: "", unlined: false });
                 void refresh(search, "", "", { unlinedFlag: false });
               }}
               className={`inline-flex h-7 items-center rounded-full border px-2.5 text-xs transition-colors ${
@@ -442,6 +464,7 @@ export function PackMarketView({
                     setCategory(line.word);
                     setDomain("");
                     setUnlined(false);
+                    writeFilters({ category: line.word, domain: "", unlined: false });
                     void refresh(search, line.word, "", { unlinedFlag: false });
                   }}
                   data-line-count={line.count}
@@ -470,6 +493,7 @@ export function PackMarketView({
                   setUnlined(next);
                   setCategory("");
                   setDomain("");
+                  writeFilters({ category: "", domain: "", unlined: next });
                   void refresh(search, "", "", { unlinedFlag: next });
                 }}
                 className={`inline-flex h-7 items-center rounded-full border px-2.5 text-xs transition-colors ${
@@ -494,6 +518,7 @@ export function PackMarketView({
                     const next = domain === d.slug ? "" : d.slug;
                     setDomain(next);
                     setUnlined(false);
+                    writeFilters({ domain: next, unlined: false });
                     void refresh(search, category, next, { unlinedFlag: false });
                   }}
                   className={`inline-flex h-7 items-center rounded-full border px-2.5 text-xs transition-colors ${
