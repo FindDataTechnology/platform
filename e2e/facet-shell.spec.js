@@ -860,13 +860,13 @@ test("coverage board on the curation face: per-pack n/m badges, gap paths, gap-o
 // ── MCP 深度视图的两条 e2e 已随功能退役（2026-11-22）────────────────────────
 //
 // `unify-material-catalog-page`（2d5c0f19a）把 `#/mcp` 并进素材目录，独立的
-// McpCatalog 深度视图（mcp-card-* / mcp-depth-* / mcp-depth-tools-list）不再
-// 被任何路由挂载——组件还在源码里，但用户面已经到不了。这两条测试整篇断言
-// 那个视图，因此长期为红却不代表产品坏了（与详情页变更无关）。
+// 目录外壳当时就没有挂载点。**polish-facet-mcp-surface 已把它整份删除**
+// （`facet/web/src/ServerDepth.tsx` 只剩目录页在用的深度视图），所以「组件还在
+// 源码里但到不了」这个中间态不存在了。
 //
-// 纯函数那一半（分组/过滤/预览启发式）仍由 scripts/test-mcp-depth-tools.mjs
-// 覆盖，不随视图退役而丢失。要恢复浏览器面覆盖，应由目录页的 MCP 深度入口
-// 重新驱动，属另一个变更的范围。
+// 浏览器面覆盖现在由目录页的 MCP 深度入口驱动：本文件里「MCP 卡片在列表上就能
+// 判断」「深度视图提供组级跳转 / 检索落点」「技能卡片就地打开详情」三条用例。
+// 纯函数那一半仍由 scripts/test-mcp-depth-tools.mjs 覆盖。
 
 // ── Viewport usage (overhaul-facet-shell-ia-and-space D1/D2/D5) ──────────────
 // The market used to be one full-width row per pack at every width: a 1600px
@@ -1199,6 +1199,134 @@ test("catalog 全部页签内嵌预览，且不拉任何物种端点", async ({ 
   }
   // 「全部」页签绝不拉物种库存
   expect(speciesFetches, `不应拉物种端点，实际：${speciesFetches.join(", ")}`).toEqual([]);
+});
+
+test("MCP 卡片在列表上就能判断规模与用途（polish-facet-mcp-surface 2.2）", async ({ page }) => {
+  // Deterministic fixture rather than the stub's ordering: what is pinned is the
+  // CARD CONTRACT — two very different tool counts must read differently
+  // without opening either, and an absent field must be omitted, not zeroed.
+  await page.route("**/api/mcp-catalog?*", (route) =>
+    route.fulfill({
+      json: {
+        servers: [
+          {
+            name: "big",
+            displayName: "big",
+            description: "A big surface",
+            endpoint: "https://mcp.example/big",
+            requiredGroups: [],
+            toolCount: 161,
+            annotation: { name: "大工具面", summary: "多工具。", whenToUse: "不知道该用哪个专用服务时。", source: null },
+          },
+          {
+            name: "small",
+            displayName: "small",
+            description: "A tiny surface",
+            endpoint: "https://mcp.example/small",
+            requiredGroups: [],
+            toolCount: 1,
+            // No annotation ⇒ no whenToUse line. The count still renders.
+          },
+          {
+            name: "unknown",
+            displayName: "unknown",
+            description: "No snapshot captured yet",
+            endpoint: "https://mcp.example/unknown",
+            requiredGroups: [],
+            toolCount: null,
+          },
+        ],
+      },
+    }),
+  );
+  await page.goto(`${base}/#/catalog?species=mcp`);
+  await expect(page.getByTestId("catalog-card-mcp:big")).toBeVisible({ timeout: 20000 });
+
+  // Scale is readable per card, without opening either detail.
+  await expect(page.getByTestId("catalog-card-toolcount-big")).toContainText("161");
+  await expect(page.getByTestId("catalog-card-toolcount-small")).toContainText("1");
+
+  // "When to use" renders only where the source declares it.
+  await expect(page.getByTestId("catalog-card-when-big")).toContainText("不知道该用哪个专用服务时。");
+  await expect(page.getByTestId("catalog-card-when-small")).toHaveCount(0);
+
+  // An unknown count is OMITTED — never rendered as 0.
+  await expect(page.getByTestId("catalog-card-toolcount-unknown")).toHaveCount(0);
+  await expect(page.getByTestId("catalog-card-facts-unknown")).toHaveCount(0);
+});
+
+test("MCP 深度视图提供组级跳转，且能按检索词预填过滤（polish-facet-mcp-surface 3.1/3.2）", async ({ page }) => {
+  // The stub's depth entry carries a grouped surface: alpha_* (2), beta_* (2),
+  // plus loners — so more than one group exists and the jump nav must render.
+  await page.goto(`${base}/#/catalog?species=mcp`);
+  const card = page.getByTestId("catalog-card-mcp:e2e-catalog-depth-mcp");
+  await expect(card).toBeVisible({ timeout: 20000 });
+  await page.getByTestId("catalog-depth-open-e2e-catalog-depth-mcp").click();
+
+  const depth = page.getByTestId("mcp-depth-e2e-catalog-depth-mcp");
+  await expect(depth).toBeVisible({ timeout: 20000 });
+
+  // 3.1 the jump navigation names every group with its member count.
+  const nav = page.getByTestId("mcp-depth-jump");
+  await expect(nav).toBeVisible();
+  await expect(page.getByTestId("mcp-depth-jump-alpha")).toContainText("2");
+  await expect(page.getByTestId("mcp-depth-jump-beta")).toContainText("2");
+
+  // Clicking one lands on that group's block (scrollIntoView runs; assert the
+  // anchor target exists and is the element the link points at).
+  await page.getByTestId("mcp-depth-jump-beta").click();
+  const beta = page.getByTestId("mcp-tool-group-beta");
+  await expect(beta).toBeVisible();
+  const betaInView = await beta.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return r.top >= -8 && r.top < window.innerHeight;
+  });
+  expect(betaInView, "the jumped-to group is in the viewport").toBe(true);
+
+  // 3.2 a search hit lands in the depth view with the filter pre-filled: the
+  // tool is on screen without the reader typing anything.
+  await page.goto(`${base}/#/mcp`);
+  const search = page.getByTestId("catalog-search");
+  await expect(search).toBeVisible({ timeout: 20000 });
+  // "purge" exists ONLY inside a tool (read/search/purge on e2e-registry-mcp);
+  // no server card's own text carries it, so entry-level filtering must miss.
+  await search.fill("purge");
+  const hit = page.getByTestId("catalog-tool-hit-e2e-registry-mcp-purge");
+  await expect(hit).toBeVisible({ timeout: 20000 });
+  await hit.click();
+
+  const entered = page.getByTestId("mcp-depth-e2e-registry-mcp");
+  await expect(entered).toBeVisible({ timeout: 20000 });
+  await expect(page.getByTestId("mcp-depth-tools-filter")).toHaveValue("purge");
+  await expect(page.getByTestId("mcp-tool-purge")).toBeVisible();
+  // The filter really did narrow: the other two tools of that server are gone.
+  await expect(page.getByTestId("mcp-tool-read")).toHaveCount(0);
+});
+
+test("技能卡片在目录内打开自己的详情（polish-facet-mcp-surface 4.1）", async ({ page }) => {
+  await page.goto(`${base}/#/catalog?species=skill`);
+  const card = page.locator('[data-testid^="catalog-card-skill:"]').first();
+  await expect(card).toBeVisible({ timeout: 20000 });
+
+  // The button that used to send the reader to another tab now opens the
+  // skill's own panel in place.
+  const openBtn = page.locator('[data-testid^="catalog-depth-open-"]').first();
+  await openBtn.click();
+
+  const panel = page.locator('[data-testid^="catalog-skill-detail-"]');
+  await expect(panel).toBeVisible();
+  // Declared metadata renders; nothing here is invented.
+  await expect(page.getByTestId("catalog-skill-back")).toBeVisible();
+  await expect(panel).toContainText(await card.locator("h3").innerText());
+
+  // Absent fields say so explicitly — the stub skill declares no author/license.
+  const body = await panel.innerText();
+  expect(body).toMatch(/未标注|not declared|未申告|non déclaré|no declarado/i);
+
+  // Back returns to the same species tab, not to a blank first visit.
+  await page.getByTestId("catalog-skill-back").click();
+  await expect(page.getByTestId("catalog-tab-skill")).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator('[data-testid^="catalog-card-skill:"]').first()).toBeVisible();
 });
 
 test("入口页显示 3 张真实缩略卡，取数失败退回灰底 chip", async ({ page }) => {

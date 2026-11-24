@@ -185,3 +185,36 @@ test("defaultView: 非数据锚物种原样返回（分层不外溢）", () => {
   const skills = [{ key: "skill:a", species: "skill", id: "a", title: "a", summary: "", badges: [], href: null, depth: true, detail: false }];
   assert.deepEqual(defaultView("skill", skills), skills);
 });
+
+// ── 卡片可判断性（polish-facet-mcp-surface 2.1）─────────────────────────────
+//
+// 卡片要在不打开深度视图的前提下可判断：规模（工具总数）与用途（whenToUse）。
+// 两者都「有则显示、无则省略」——这里钉住的是缺席那一半：源没给时模型里必须是
+// null / undefined，不能补成 0 或一句套话，否则「1 个工具」与「未知」看起来一样。
+test("mcp 卡片带上工具总数与 whenToUse", () => {
+  const item = toCatalogItem("mcp", {
+    name: "fd-daas-mcp",
+    description: "d",
+    toolCount: 161,
+    annotation: { name: "数据即服务", summary: "s", whenToUse: "不知道该用哪个专用服务时。" },
+  });
+  assert.equal(item.toolCount, 161);
+  assert.equal(item.whenToUse, "不知道该用哪个专用服务时。");
+});
+
+test("mcp 卡片：只有其一时另一项缺席，不编造", () => {
+  const onlyCount = toCatalogItem("mcp", { name: "x", description: "d", toolCount: 5 });
+  assert.equal(onlyCount.toolCount, 5);
+  assert.equal(onlyCount.whenToUse, undefined);
+
+  const onlyWhen = toCatalogItem("mcp", { name: "y", description: "d", annotation: { whenToUse: "做某事时。" } });
+  assert.equal(onlyWhen.toolCount, null, "no count is null, never 0");
+  assert.equal(onlyWhen.whenToUse, "做某事时。");
+});
+
+test("mcp 卡片：非数字的 toolCount 读作未知", () => {
+  for (const bad of ["161", null, {}, NaN, true]) {
+    const item = toCatalogItem("mcp", { name: "w", description: "d", toolCount: bad });
+    assert.equal(item.toolCount, null, `toolCount=${String(bad)}`);
+  }
+});

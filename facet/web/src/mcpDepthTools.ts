@@ -2,9 +2,9 @@
 //
 // Pure, dependency-free .ts so `node --test scripts/test-mcp-depth-tools.mjs`
 // imports it directly (repo convention: behavior legs run in e2e/真机, pure
-// functions are unit-tested in scripts/). JSX stays in McpCatalog.tsx.
+// functions are unit-tested in scripts/). JSX stays in ServerDepth.tsx.
 
-// The shape McpCatalog feeds these helpers — a subset of the depth view's
+// The shape ServerDepth feeds these helpers — a subset of the depth view's
 // tool rows; structural typing keeps the helpers testable with plain
 // fixtures.
 export type ToolLike = {
@@ -54,6 +54,17 @@ export function groupToolsByPrefix<T extends ToolLike>(tools: T[]): ToolGroup<T>
   return groups;
 }
 
+// The one match predicate behind both the depth view's filter and the
+// cross-server tool search (polish-facet-mcp-surface D7): a term that narrows
+// the list in one place must narrow it in the other, or the same word answers
+// differently on two screens of the same surface.
+export function matchesQuery(tool: ToolLike, needle: string): boolean {
+  return [tool.name, tool.annotation?.name ?? "", tool.annotation?.summary ?? "", tool.description ?? ""]
+    .join("\n")
+    .toLowerCase()
+    .includes(needle);
+}
+
 // Client-side filter over the depth tool surface: case-insensitive includes
 // across everything the visitor can read on the card — the raw name, the
 // localized human label, and the displayed summary (annotation summary when
@@ -63,12 +74,7 @@ export function groupToolsByPrefix<T extends ToolLike>(tools: T[]): ToolGroup<T>
 export function filterTools<T extends ToolLike>(tools: T[], query: string): T[] {
   const needle = query.trim().toLowerCase();
   if (!needle) return tools;
-  return tools.filter((t) =>
-    [t.name, t.annotation?.name ?? "", t.annotation?.summary ?? "", t.description ?? ""]
-      .join("\n")
-      .toLowerCase()
-      .includes(needle),
-  );
+  return tools.filter((t) => matchesQuery(t, needle));
 }
 
 // ~4 preview lines at text-xs in a narrow grid column: content longer than
@@ -76,4 +82,26 @@ export function filterTools<T extends ToolLike>(tools: T[], query: string): T[] 
 // expand affordance; shorter text renders fully with no affordance.
 export function descriptionExceedsPreview(text: string): boolean {
   return text.length > 160 || text.split("\n").length > 4;
+}
+
+// A stable DOM id for one group's block, derived from its prefix. The 其他
+// bucket (prefix null) gets its own id so the jump navigation can reach it.
+// Non-alphanumerics collapse to "-": prefixes are tool-name segments, so this
+// only guards against a stray character, never a real collision.
+export function groupAnchorId(prefix: string | null): string {
+  return `mcp-tool-group-${prefix ? prefix.replace(/[^a-zA-Z0-9_-]/g, "-") : "other"}`;
+}
+
+// The jump navigation's entries (polish-facet-mcp-surface D3): one per group,
+// carrying the group's name and its member count. Derived from the SAME
+// grouped array the list renders, so a filter that empties a group also
+// removes its anchor — an anchor pointing at nothing is worse than no anchor.
+//
+// Empty when there is only one group: a jump link to the only section is a
+// control that does nothing.
+export type JumpTarget = { prefix: string | null; anchorId: string; count: number };
+
+export function jumpTargets<T>(groups: ToolGroup<T>[]): JumpTarget[] {
+  if (groups.length < 2) return [];
+  return groups.map((g) => ({ prefix: g.prefix, anchorId: groupAnchorId(g.prefix), count: g.tools.length }));
 }

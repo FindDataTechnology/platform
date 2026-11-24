@@ -3203,18 +3203,6 @@
     "buildPathCta": "我要一支团队"
   },
   "mcp": {
-    "narrative": {
-      "title": "平台基建 vs 包内容",
-      "body": "本页的 MCP 服务与 skills 是平台提供的基础设施：接入你的 MCP 客户端或 agent 后直接使用。pack（智能体）是内容捆绑——把技能、MCP 引用与 agent 角色打包成一个可安装单元，装一个智能体，它的部件一起到位。"
-    },
-    "tabs": {
-      "servers": "MCP 服务",
-      "skills": "技能目录"
-    },
-    "intro": "来自注册处的 MCP 服务目录（只读）。连接需要 registry 账号凭据——授权走注册处登录，URL 即各卡片上的端点。",
-    "empty": "当前身份下没有可见的 MCP 服务（登录后可见更多）。",
-    "unavailable": "目录暂不可用：{{error}}",
-    "requiresGroup": "需要组 {{group}}",
     "depth": {
       "back": "返回列表",
       "failed": "加载失败：{{message}}",
@@ -3232,18 +3220,8 @@
       "filterPlaceholder": "过滤工具…",
       "expand": "展开",
       "collapse": "收起",
-      "noResults": "没有匹配的工具。"
-    },
-    "skills": {
-      "empty": "当前身份下没有可见的技能（登录后可见更多）。",
-      "search": "搜索：名称 / 描述 / 作者 / 标签",
-      "count": "共 {{count}} 个",
-      "noDescription": "—",
-      "source": "来源",
-      "author": "作者",
-      "prev": "上一页",
-      "next": "下一页",
-      "page": "第 {{page}} / {{pages}} 页"
+      "noResults": "没有匹配的工具。",
+      "jumpLabel": "跳到工具组"
     }
   },
   "appCenter": {
@@ -5512,7 +5490,26 @@
     "openDetail": "查看详情",
     "facadeUndeployed": "未上线",
     "anchorFold": "另有 {{count}} 个单项指标",
-    "anchorFoldHide": "收起指标"
+    "anchorFoldHide": "收起指标",
+    "card": {
+      "toolCount": "共 {{count}} 个工具",
+      "whenToUse": "适合：{{text}}"
+    },
+    "toolSearch": {
+      "title": "工具里找「{{q}}」",
+      "empty": "没有工具匹配「{{q}}」。",
+      "unavailable": "工具检索暂不可用——只显示条目层结果。",
+      "inServer": "在 {{server}}"
+    },
+    "skillDetail": {
+      "description": "说明",
+      "repository": "来源仓库",
+      "author": "作者",
+      "version": "版本",
+      "license": "许可",
+      "tags": "标签"
+    },
+    "openSkill": "查看技能详情"
   },
   "packPage": {
     "back": "返回智能体市场",

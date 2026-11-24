@@ -152,6 +152,47 @@ export function registerFacetMcpRoutes(app, {
     res.json({ servers: listVisible(entries, viewer, requestLocale(req), full) });
   });
 
+  // Cross-server tool search (polish-facet-mcp-surface D1/D2/D7): answers over
+  // every visible server's captured tool snapshot, so a reader who knows a
+  // tool's name or subject but not its server can find it. It reads the same
+  // in-process entries the card list reads — no extra IO, no per-server fan-out
+  // from the browser (30 requests / 380 KB of depth payloads).
+  //
+  // Registered BEFORE `/api/mcp-catalog/:name`, which would otherwise capture
+  // "tools" as a server name and answer 404.
+  //
+  // Visibility is the card list's own predicate: an invisible server
+  // contributes nothing and its match count is never disclosed. An empty `q`
+  // answers empty rather than the whole 705-tool inventory — this endpoint
+  // must not become a back door around "the card list payload carries no tool
+  // surface".
+  app.get("/api/mcp-catalog/tools", async (req, res) => {
+    if (typeof refreshFn === "function") await refreshFn().catch(() => {});
+    const needle = String(req.query.q ?? "").trim().toLowerCase();
+    if (!needle) return res.json({ results: [] });
+    const viewer = resolveUser(req);
+    const locale = requestLocale(req);
+    const results = [];
+    for (const entry of entriesFn()) {
+      if (!visibleTo(entry, viewer)) continue;
+      if (!Array.isArray(entry.toolDetails)) continue;
+      const toolAnnotations = entry.annotations?.tools ?? null;
+      for (const tool of entry.toolDetails) {
+        if (!tool || typeof tool.name !== "string") continue;
+        const ann = toolAnnotations ? projected(toolAnnotations[tool.name], locale) : undefined;
+        // The four fields the depth view's own filter matches (D7) — a term
+        // that narrows the list in one place must narrow it in the other.
+        const haystack = [tool.name, ann?.name ?? "", ann?.summary ?? "", tool.description ?? ""]
+          .join("\n")
+          .toLowerCase();
+        if (!haystack.includes(needle)) continue;
+        const row = { server: entry.name, tool: tool.name, name: ann?.name ?? null, summary: ann?.summary ?? null };
+        results.push(row);
+      }
+    }
+    res.json({ results });
+  });
+
   // Per-server depth view (add-facet-infra-pages): tool surface + provenance.
   // Visibility is the same rule — an entry the viewer cannot see answers
   // not-found (probing teaches nothing, the packs private-pack posture).

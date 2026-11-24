@@ -3203,18 +3203,6 @@
     "buildPathCta": "チームが欲しい"
   },
   "mcp": {
-    "narrative": {
-      "title": "プラットフォーム基盤とエージェント内容",
-      "body": "このページの MCP サーバーと skills はプラットフォーム提供の基盤です。MCP クライアントや agent に接続して直接使えます。pack（エージェント）は内容のバンドルで、スキル・MCP 参照・agent ペルソナを一つのインストール単位にまとめたものです。"
-    },
-    "tabs": {
-      "servers": "MCP サーバー",
-      "skills": "スキルカタログ"
-    },
-    "intro": "レジストリの MCP サービスカタログ（読み取り専用）。接続にはレジストリアカウントの認証情報が必要です——認証はレジストリログインで行い、URL は各カードのエンドポイントです。",
-    "empty": "この ID で表示できる MCP サービスはありません（サインインすると増えます）。",
-    "unavailable": "カタログ利用不可：{{error}}",
-    "requiresGroup": "グループ {{group}} が必要",
     "depth": {
       "back": "一覧に戻る",
       "failed": "読み込み失敗：{{message}}",
@@ -3232,18 +3220,8 @@
       "filterPlaceholder": "ツールを絞り込み…",
       "expand": "展開",
       "collapse": "折りたたむ",
-      "noResults": "一致するツールはありません。"
-    },
-    "skills": {
-      "empty": "この ID で表示できるスキルはありません（サインインすると増えます）。",
-      "search": "検索：名前 / 説明 / 作者 / タグ",
-      "count": "全 {{count}} 件",
-      "noDescription": "—",
-      "source": "ソース",
-      "author": "作者",
-      "prev": "前へ",
-      "next": "次へ",
-      "page": "{{page}} / {{pages}} ページ"
+      "noResults": "一致するツールはありません。",
+      "jumpLabel": "ツールグループへ移動"
     }
   },
   "appCenter": {
@@ -5512,7 +5490,26 @@
     "openDetail": "詳細を見る",
     "facadeUndeployed": "未稼働",
     "anchorFold": "ほかに {{count}} 件の個別指標",
-    "anchorFoldHide": "指標を折りたたむ"
+    "anchorFoldHide": "指標を折りたたむ",
+    "card": {
+      "toolCount": "ツール {{count}} 個",
+      "whenToUse": "適する場面：{{text}}"
+    },
+    "toolSearch": {
+      "title": "ツール内で「{{q}}」を検索",
+      "empty": "「{{q}}」に一致するツールはありません。",
+      "unavailable": "ツール検索は現在利用できません——項目レベルの結果のみ表示しています。",
+      "inServer": "{{server}} 内"
+    },
+    "skillDetail": {
+      "description": "説明",
+      "repository": "ソースリポジトリ",
+      "author": "作者",
+      "version": "バージョン",
+      "license": "ライセンス",
+      "tags": "タグ"
+    },
+    "openSkill": "スキルの詳細を見る"
   },
   "packPage": {
     "back": "マーケットに戻る",

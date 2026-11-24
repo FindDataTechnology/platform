@@ -3203,18 +3203,6 @@
     "buildPathCta": "I want a team"
   },
   "mcp": {
-    "narrative": {
-      "title": "Platform infrastructure vs agent content",
-      "body": "MCP servers and skills on this page are platform-provided infrastructure: connect them to your MCP client or agent and use them directly. An Agent is a content bundle that combines skills, MCP references, and personas into one installable unit — install it and its parts arrive together."
-    },
-    "tabs": {
-      "servers": "MCP servers",
-      "skills": "Skills catalog"
-    },
-    "intro": "MCP service catalog from the registry (read-only). Connecting needs registry account credentials — authorize via registry login; the URL is each card's endpoint.",
-    "empty": "No MCP services visible to this identity (sign in to see more).",
-    "unavailable": "Catalog unavailable: {{error}}",
-    "requiresGroup": "requires group {{group}}",
     "depth": {
       "back": "Back to list",
       "failed": "Failed to load: {{message}}",
@@ -3232,18 +3220,8 @@
       "filterPlaceholder": "Filter tools…",
       "expand": "Expand",
       "collapse": "Collapse",
-      "noResults": "No matching tools."
-    },
-    "skills": {
-      "empty": "No skills visible to this identity (sign in to see more).",
-      "search": "Search: name / description / author / tag",
-      "count": "{{count}} total",
-      "noDescription": "—",
-      "source": "Source",
-      "author": "Author",
-      "prev": "Prev",
-      "next": "Next",
-      "page": "Page {{page}} / {{pages}}"
+      "noResults": "No matching tools.",
+      "jumpLabel": "Jump to a tool group"
     }
   },
   "appCenter": {
@@ -5512,7 +5490,26 @@
     "openDetail": "View details",
     "facadeUndeployed": "Not running",
     "anchorFold": "Plus {{count}} individual indicators",
-    "anchorFoldHide": "Hide indicators"
+    "anchorFoldHide": "Hide indicators",
+    "card": {
+      "toolCount": "{{count}} tools",
+      "whenToUse": "Use when: {{text}}"
+    },
+    "toolSearch": {
+      "title": "Search inside tools for \"{{q}}\"",
+      "empty": "No tool matches \"{{q}}\".",
+      "unavailable": "Tool search is unavailable right now — showing entry-level results only.",
+      "inServer": "in {{server}}"
+    },
+    "skillDetail": {
+      "description": "Description",
+      "repository": "Source repository",
+      "author": "Author",
+      "version": "Version",
+      "license": "License",
+      "tags": "Tags"
+    },
+    "openSkill": "View skill details"
   },
   "packPage": {
     "back": "Back to the market",

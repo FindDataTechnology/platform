@@ -63,6 +63,15 @@ export type CatalogItem = {
   notRunning?: boolean;
   /** 有详情页可跳的物种（pack）：目录页链到 `#/packs/<id>`，与市场同一个地址。 */
   detail: boolean;
+  /** 卡片可判断性（polish-facet-mcp-surface 2.1）：该材料的规模与「何时用」。
+   *  两者都只在源真的给了的时候才有值——缺就是 null，渲染层整项不显示，
+   *  绝不编一个 0 或一句套话。工具总数不能从工具面派生（列表载荷按 spec
+   *  不含工具面），它用的是同一次请求里已下发的 `toolCount`。 */
+  toolCount?: number | null;
+  whenToUse?: string;
+  /** 技能的出处字段（polish-facet-mcp-surface 4.1）：详情面板就地展开用，
+   *  全部来自同一次列表响应。缺席即 undefined，渲染层写「未标注」。 */
+  provenance?: { repositoryUrl: string | null; author: string | null; version: string | null; license: string | null };
 };
 
 const str = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
@@ -113,6 +122,10 @@ export function toCatalogItem(species: Species, raw: Record<string, unknown>): C
         href: null,
         depth,
         detail: false,
+        // 规模与用途都来自同一次列表响应（polish-facet-mcp-surface 2.1）：
+        // 只认有限数字，字符串/NaN/缺失一律 null——「未知」不是「零」。
+        toolCount: Number.isFinite(raw.toolCount) ? (raw.toolCount as number) : null,
+        whenToUse: str(ann.whenToUse) || undefined,
       };
     }
     case "skill": {
@@ -129,6 +142,14 @@ export function toCatalogItem(species: Species, raw: Record<string, unknown>): C
         href: firstStr(raw.repositoryUrl) || null,
         depth,
         detail: false,
+        // 详情面板的出处字段（polish-facet-mcp-surface 4.1）：缺席即 null，
+        // 面板写「未标注」——空着会读成「查过了没有」。
+        provenance: {
+          repositoryUrl: firstStr(raw.repositoryUrl) || null,
+          author: firstStr(raw.author) || null,
+          version: firstStr(raw.version) || null,
+          license: firstStr(raw.license) || null,
+        },
       };
     }
     case "facade": {

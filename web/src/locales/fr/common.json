@@ -3203,18 +3203,6 @@
     "buildPathCta": "Je veux une équipe"
   },
   "mcp": {
-    "narrative": {
-      "title": "Infrastructure de la plateforme vs contenu des agents",
-      "body": "Les serveurs MCP et les skills de cette page sont l'infrastructure fournie par la plateforme : connectez-les à votre client MCP ou agent et utilisez-les directement. Un agent est un ensemble de contenu qui combine skills, références MCP et personas en une unité installable."
-    },
-    "tabs": {
-      "servers": "Serveurs MCP",
-      "skills": "Catalogue de skills"
-    },
-    "intro": "Catalogue des services MCP du registre (lecture seule). La connexion nécessite des identifiants de compte du registre — autorisez via la connexion au registre ; l'URL est l'endpoint de chaque carte.",
-    "empty": "Aucun service MCP visible pour cette identité (connectez-vous pour en voir plus).",
-    "unavailable": "Catalogue indisponible : {{error}}",
-    "requiresGroup": "nécessite le groupe {{group}}",
     "depth": {
       "back": "Retour à la liste",
       "failed": "Échec du chargement : {{message}}",
@@ -3232,18 +3220,8 @@
       "filterPlaceholder": "Filtrer les outils…",
       "expand": "Déplier",
       "collapse": "Replier",
-      "noResults": "Aucun outil correspondant."
-    },
-    "skills": {
-      "empty": "Aucune skill visible pour cette identité (connectez-vous pour en voir plus).",
-      "search": "Rechercher : nom / description / auteur / tag",
-      "count": "{{count}} au total",
-      "noDescription": "—",
-      "source": "Source",
-      "author": "Auteur",
-      "prev": "Précédent",
-      "next": "Suivant",
-      "page": "Page {{page}} / {{pages}}"
+      "noResults": "Aucun outil correspondant.",
+      "jumpLabel": "Aller à un groupe d'outils"
     }
   },
   "appCenter": {
@@ -5512,7 +5490,26 @@
     "openDetail": "Voir le détail",
     "facadeUndeployed": "Hors service",
     "anchorFold": "Plus {{count}} indicateurs individuels",
-    "anchorFoldHide": "Masquer les indicateurs"
+    "anchorFoldHide": "Masquer les indicateurs",
+    "card": {
+      "toolCount": "{{count}} outils",
+      "whenToUse": "À utiliser quand : {{text}}"
+    },
+    "toolSearch": {
+      "title": "Rechercher « {{q}} » parmi les outils",
+      "empty": "Aucun outil ne correspond à « {{q}} ».",
+      "unavailable": "La recherche d'outils est indisponible — seuls les résultats au niveau des entrées sont affichés.",
+      "inServer": "dans {{server}}"
+    },
+    "skillDetail": {
+      "description": "Description",
+      "repository": "Dépôt source",
+      "author": "Auteur",
+      "version": "Version",
+      "license": "Licence",
+      "tags": "Étiquettes"
+    },
+    "openSkill": "Voir les détails de la compétence"
   },
   "packPage": {
     "back": "Retour au marché",

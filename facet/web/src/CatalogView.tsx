@@ -15,7 +15,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { SPECIES_SPECS, mapResponse, splitAnchors, defaultView, type CatalogItem, type Species } from "./catalog-model";
-import { ServerDepth } from "./McpCatalog";
+import { ServerDepth } from "./ServerDepth";
+import { useLanguage } from "@/i18n/useLanguage";
 
 type Tab = "all" | Species;
 
@@ -62,7 +63,16 @@ export function CatalogView({
     setPage(1);
     writeCatalogState(next, query);
   };
-  const [depth, setDepth] = useState<{ species: Species; id: string } | null>(null);
+  const [depth, setDepth] = useState<{ species: Species; id: string; query?: string } | null>(null);
+  // 技能详情面板（polish-facet-mcp-surface 4.1）：按条目 id 就地展开，数据全部
+  // 取自已加载的列表载荷——不新增请求，也不走那个未配置的 skill 内容端点。
+  const [skillOpen, setSkillOpen] = useState<string | null>(null);
+  // 跨服务工具检索（polish-facet-mcp-surface 2.x）：读者知道工具名或主题、
+  // 不知道它在哪台服务器。列表载荷按 spec 不含工具面，所以搜索走独立端点。
+  // 只在 MCP 页签、且条目过滤无命中时出现——有命中就让位给条目本身。
+  const [toolHits, setToolHits] = useState<{ server: string; tool: string; name: string | null; summary: string | null }[] | null>(null);
+  const [toolSearchOn, setToolSearchOn] = useState(false);
+  const { locale } = useLanguage();
   // 详情已是独立页（pack-detail-as-page 5.2）：pack 卡片链到同一个详情地址，
   // 目录的页签与搜索词由 hash 的 ?species= 保留，往返回到原处。
 
@@ -145,6 +155,36 @@ export function CatalogView({
     );
   }, [state, query]);
 
+  // Cross-server tool search (polish-facet-mcp-surface): only when the MCP tab
+  // is open, a query is present, and NO server card matched it — a server match
+  // means the reader already has a lead, and two result sets on one screen
+  // would make them pick without knowing why. Debounced so typing does not
+  // fire a request per keystroke.
+  useEffect(() => {
+    const q = query.trim();
+    const off = tab !== "mcp" || !q || filtered.length > 0;
+    if (off) {
+      setToolHits(null);
+      setToolSearchOn(false);
+      return;
+    }
+    const timer = setTimeout(() => {
+      fetch(`${base}/api/mcp-catalog/tools?q=${encodeURIComponent(q)}&locale=${locale}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          setToolHits(Array.isArray(d?.results) ? d.results : null);
+          setToolSearchOn(true);
+        })
+        // A failed search is not an empty search: leave the hits null so the
+        // view says "could not read", never "nothing found".
+        .catch(() => {
+          setToolHits(null);
+          setToolSearchOn(true);
+        });
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [tab, query, filtered.length, base, locale]);
+
   // 数据锚按浏览价值分层（facet-catalog-species-curation D1）：461 个 SPY_ma5
   // 这类单项指标对逛广场的人零价值，22 个数据源才是「寻数有什么数据」的答案。
   // 默认只列 source，指标折在「另有 N 个」后面——**不删数据**，端点与机器面
@@ -158,15 +198,26 @@ export function CatalogView({
 
   const back = useCallback(() => setDepth(null), []);
 
+  // 技能的深度不再是一个空指针（polish-facet-mcp-surface 4.1）：卡片就地展开
+  // 自己的详情面板，内容全部来自已加载的列表载荷。面板盖在卡片上方而不是替换
+  // 整页——读者看完这个技能，下一个还在原地。
+  if (skillOpen) {
+    const skill = state.kind === "ready" ? state.items.find((i) => i.id === skillOpen) : null;
+    // A vanished entry (refetch, locale switch, tab change) falls through to the
+    // list rather than rendering an empty panel — no setState during render.
+    if (skill) return <SkillDetail item={skill} onBack={() => setSkillOpen(null)} />;
+  }
+
   // 深度视图：只在有深度的物种上打开，且返回时页签不变。
   if (depth) {
     return (
       <div data-testid="catalog-depth">
         {depth.species === "mcp" ? (
-          <ServerDepth name={depth.id} onBack={back} />
+          <ServerDepth name={depth.id} onBack={back} initialQuery={depth.query ?? ""} />
         ) : (
-          // 技能的深度视图目前由 McpCatalog 的 SkillsSection 承载；
-          // 这里先退回列表并让用户在该页签查看，避免复制第二套实现。
+          // 兜底：技能与非 mcp 物种的深度入口现在都在卡片上就地展开（skill →
+          // SkillDetail）；这条分支只在 depth 被塞进不受支持的物种时出现，
+          // 不再是一句「请到别处看」的指路牌。
           <div className="space-y-3">
             <button type="button" onClick={back} className="text-sm text-primary hover:underline">
               ← {t("catalog.back")}
@@ -244,13 +295,53 @@ export function CatalogView({
             </p>
           )}
 
-          {state.kind === "ready" && visible.length === 0 && !(anchorSplit && anchorSplit.indicators.length > 0) && (
+          {/* 「空物种」这句在工具级检索接管时不渲染：同屏一句「没有条目」加
+              一组工具结果，读者会以为下面那些也是空的。 */}
+          {state.kind === "ready" && !toolSearchOn && visible.length === 0 && !(anchorSplit && anchorSplit.indicators.length > 0) && (
             <p className="text-sm text-muted-foreground" data-testid={state.sourceAbsent ? "catalog-source-absent" : "catalog-empty"}>
               {/* 「源没接入」是部署缺配置，「0 条」是内容为空 —— 两句话不能混。 */}
               {state.sourceAbsent
                 ? t("catalog.sourceAbsent", { species: t(`catalog.species.${tab}`, tab) })
                 : t("catalog.empty")}
             </p>
+          )}
+
+          {/* 工具级检索结果（polish-facet-mcp-surface）：条目层面没命中时，往下
+              一层按工具找。命中项点开该服务器的深度视图并把过滤框填成这个工具名
+              ——「知道工具名但不知道它在哪台服务器」正是要解的那件事。 */}
+          {toolSearchOn && (
+            <section className="space-y-2" data-testid="catalog-tool-hits">
+              <h2 className="text-sm font-medium">{t("catalog.toolSearch.title", { q: query.trim() })}</h2>
+              {toolHits === null ? (
+                <p className="text-sm text-muted-foreground" data-testid="catalog-tool-hits-error">
+                  {t("catalog.toolSearch.unavailable")}
+                </p>
+              ) : toolHits.length === 0 ? (
+                <p className="text-sm text-muted-foreground" data-testid="catalog-tool-hits-empty">
+                  {t("catalog.toolSearch.empty", { q: query.trim() })}
+                </p>
+              ) : (
+                <ul className="space-y-1.5" data-testid="catalog-tool-hits-list">
+                  {toolHits.map((hit) => (
+                    <li key={`${hit.server}:${hit.tool}`}>
+                      <button
+                        type="button"
+                        onClick={() => setDepth({ species: "mcp", id: hit.server, query: hit.tool })}
+                        data-testid={`catalog-tool-hit-${hit.server}-${hit.tool}`}
+                        className="w-full rounded-md border border-border p-2.5 text-left hover:bg-muted/40"
+                      >
+                        <div className="flex items-baseline gap-2 flex-wrap">
+                          {hit.name && <span className="text-sm font-medium">{hit.name}</span>}
+                          <code className="text-xs text-muted-foreground break-all">{hit.tool}</code>
+                          <span className="text-[11px] text-muted-foreground">{t("catalog.toolSearch.inServer", { server: hit.server })}</span>
+                        </div>
+                        {hit.summary && <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{hit.summary}</p>}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
           )}
 
           {shown.length > 0 && (
@@ -263,7 +354,12 @@ export function CatalogView({
                   <Card
                     key={item.key}
                     item={item}
-                    onOpenDepth={() => setDepth({ species: item.species, id: item.id })}
+                    onOpenDepth={() => {
+                      // A skill's depth is its own panel (4.1); MCP keeps the
+                      // shared ServerDepth.
+                      if (item.species === "skill") setSkillOpen(item.id);
+                      else setDepth({ species: item.species, id: item.id });
+                    }}
                     onOpenDetail={() => { window.location.hash = `#/packs/${encodeURIComponent(item.id)}`; }}
                   />
                 ))}
@@ -371,6 +467,23 @@ function Card({
       {item.summary && (
         <p className="line-clamp-3 text-xs leading-relaxed text-muted-foreground">{item.summary}</p>
       )}
+      {/* 规模与用途（polish-facet-mcp-surface 2.2）：两者都只在源真的给了时出现，
+          缺席就整项不渲染——一个 161 工具的服务器与一个 1 工具的服务器，读者
+          不必点开才知道差别；「不知道自己该不该用它」用 whenToUse 一句话回答。 */}
+      {(item.toolCount != null || item.whenToUse) && (
+        <div className="space-y-1" data-testid={`catalog-card-facts-${item.id}`}>
+          {item.toolCount != null && (
+            <p className="text-[11px] tabular-nums text-muted-foreground" data-testid={`catalog-card-toolcount-${item.id}`}>
+              {t("catalog.card.toolCount", { count: item.toolCount })}
+            </p>
+          )}
+          {item.whenToUse && (
+            <p className="text-[11px] leading-relaxed text-muted-foreground" data-testid={`catalog-card-when-${item.id}`}>
+              {t("catalog.card.whenToUse", { text: item.whenToUse })}
+            </p>
+          )}
+        </div>
+      )}
       <div className="mt-auto">
         {item.detail ? (
           <button
@@ -388,7 +501,10 @@ function Card({
             className="text-xs text-primary underline-offset-2 hover:underline"
             data-testid={`catalog-depth-open-${item.id}`}
           >
-            {t("catalog.openDepth")} →
+            {/* 技能的深度就是它自己的详情面板（polish-facet-mcp-surface 4.1）：
+                此前这里给「请到生态技能页签看」—— 一句把人送走、什么也没告诉
+                他的话。同一个按钮，现在就地打开内容。 */}
+            {t(item.species === "skill" ? "catalog.openSkill" : "catalog.openDepth")} →
           </button>
         ) : item.href ? (
           <a href={item.href} className="text-xs text-primary underline-offset-2 hover:underline">
@@ -397,6 +513,52 @@ function Card({
         ) : null}
       </div>
     </article>
+  );
+}
+
+/** 技能详情面板（polish-facet-mcp-surface 4.1）：目录内就地展开该技能声明的
+ *  全部元数据。每个缺席字段都写「未标注」——留空会读成「查过了，没有」。 */
+function SkillDetail({ item, onBack }: { item: CatalogItem; onBack: () => void }) {
+  const { t } = useTranslation();
+  const p = item.provenance ?? { repositoryUrl: null, author: null, version: null, license: null };
+  const rows: [string, string | null][] = [
+    [t("catalog.skillDetail.description"), item.summary || null],
+    [t("catalog.skillDetail.repository"), p.repositoryUrl],
+    [t("catalog.skillDetail.author"), p.author],
+    [t("catalog.skillDetail.version"), p.version],
+    [t("catalog.skillDetail.license"), p.license],
+    [t("catalog.skillDetail.tags"), item.badges.length > 0 ? item.badges.join("、") : null],
+  ];
+  return (
+    <div className="space-y-4" data-testid={`catalog-skill-detail-${item.id}`}>
+      <button type="button" onClick={onBack} className="text-sm text-primary hover:underline" data-testid="catalog-skill-back">
+        ← {t("catalog.back")}
+      </button>
+      <header>
+        <h1 className="text-2xl font-semibold tracking-tight">{item.title}</h1>
+        <code className="mt-1 block text-xs text-muted-foreground break-all">{item.id}</code>
+      </header>
+      <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-2 text-sm">
+        {rows.map(([label, value]) => (
+          <div key={label} className="contents">
+            <dt className="text-muted-foreground">{label}</dt>
+            <dd className="break-words">
+              {value ? (
+                label === t("catalog.skillDetail.repository") ? (
+                  <a href={value} target="_blank" rel="noreferrer" className="text-primary hover:underline break-all">
+                    {value}
+                  </a>
+                ) : (
+                  value
+                )
+              ) : (
+                <span className="text-muted-foreground">{t("mcp.depth.notDeclared")}</span>
+              )}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
   );
 }
 
