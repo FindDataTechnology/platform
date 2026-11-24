@@ -1,0 +1,89 @@
+# 智语房间召唤计划 —— persona 座席改动前后的生产实测
+# 房间 zy_0abf5f80d114d07a42「我的幕僚团（常驻）」
+# 舰队 fleet_1794463395632_v4ycrt「个人幕僚团」（六岗，targetKind=persona|auditor）
+# 请求：POST /api/zhiyu/rooms/<id>/fleet-summon { fleetId, dryRun: true }
+
+## 改前（2026-11-24，镜像 sha-f641f01）
+{
+  "status": 200,
+  "summonable": [],
+  "cockpitOnly": ["幕僚长", "评审官", "侦查官", "书记", "审计官", "常务岗"]
+}
+# 六岗一个都召唤不了 —— 全部落在「只能看」。
+
+## 改后（2026-11-24，镜像 sha-68d01f9，rollout 完成）
+{
+  "status": 200,
+  "summonable": [
+    "幕僚长 <persona:fleet_1794463395632_v4ycrt:m_1794463395713_fnf3pb>",
+    "评审官 <persona:fleet_1794463395632_v4ycrt:m_1794463395800_kvigxr>",
+    "侦查官 <persona:fleet_1794463395632_v4ycrt:m_1794463395962_uppzho>",
+    "书记   <persona:fleet_1794463395632_v4ycrt:m_1794463396193_j8urbj>",
+    "审计官 <persona:fleet_1794463395632_v4ycrt:m_1794463474075_zbm4hj>",
+    "常务岗 <persona:fleet_1794463395632_v4ycrt:m_1794566911711_ph4kgd>"
+  ],
+  "cockpitOnly": ["幕僚长", "评审官", "侦查官", "书记", "审计官", "常务岗"]
+}
+
+# 六岗各自成为独立席位，ref 形状 persona:<fleetId>:<memberId>。
+# cockpitOnly 仍列出六个标题 —— 按设计，stream 标题逐字呈现，不做去重
+# （一个标题可以同时是席位和 stream 采样，静默去重会改调用方已读到的内容）。
+
+## 未验的部分（诚实记账）
+召唤计划通 ≠ 席位能答话。答话要 persona-lane → cell /api/gateway/sync-turn，
+那条链在 CI 与单测层验证过（test-persona-lane 7/7、test-gateway-turn 6/6），
+但**没有在生产上真发一条 @点名 走通**——那需要一次真实的房间对话，
+且会消耗模型额度。留给下一位：在房间里 @幕僚长 一次，看它是否以自己的身份回话。
+
+## 席位入席与答话（2026-11-24，同上镜像）
+
+**入席：通了。**
+```
+POST /api/zhiyu/rooms/<id>/fleet-summon { fleetId }
+→ results: [{ ref: "persona:fleet_...:m_...", ok: true, inviteId: "inv_c02f2bb5c84c4ac8f5" }, × 6]
+
+POST /api/zhiyu/invites/inv_c02f2bb5c84c4ac8f5/accept
+→ { invite: { ..., state: "accepted", display: "幕僚长" } }
+
+GET /api/zhiyu/rooms/<id>
+→ agents: [产品顾问|active, 项目评估师|active, 幕僚长|active]
+```
+
+**答话：不通，且卡在路由层，不是我的席位层。**
+```
+POST /api/zhiyu/rooms/<id>/messages { content: "@幕僚长 一句话回答：你是谁？", kind: "human" }
+→ 200, message.seq = 629（消息确实落库）
+
+之后：seq > 629 的行 —— 0 条
+      连 route_decision / commander_none / pass / all_passed 这类「不派发」的事件都没有
+      kubectl logs deploy/platform --tail=400 | grep -i zhiyu → 0 命中
+```
+
+对照：房间里**旧席位**的对话是正常的（`@产品顾问` 能答，seq 30-40 有完整
+`human → agent` 往返）。所以路由器本身是活的，**区别在于我发消息的入口**。
+
+`onHumanMessage` 的第一道门（`gateway/zhiyu/room-router.js:487`）：
+```js
+const agents = store.membersOf(room.id)
+  .filter((m) => (m.kind === "agent" || m.kind === "facade") && m.state === "active");
+if (!agents.length) return;
+```
+实测该条件下 `agents` 有 3 个 active（含幕僚长），所以不是这里。
+
+**未完成诊断**：`humanMessageHook(...)` 那行之后的路径在生产上没有任何可观测痕迹。
+下一步该在 `server/routes/...` → `room-router.js` 之间加一行日志再出片，
+或用 pod 内 `node -e` 直接调 `onHumanMessage` 复现。**我没有继续挖**，
+因为这已经超出本 change 的范围（席位能力），且生产诊断要到下一轮。
+
+## 交互问题（用户裁决：这个地方的交互有很大问题）
+
+已确认两处：
+
+1. **「一键召唤」创建的是 pending 邀请，不是直接就席。** 主人点了「召唤」，
+   还要自己再点一次接受——六个岗位就是六次。对 `persona:` 席位尤其多余：
+   主人点的召唤，为什么要再确认一次？`a2a` 席位要确认可以理解（外部服务），
+   但两者的机制被合成了同一条。
+2. **召唤结果要自己找。** `results` 只在设置面板里显示一次，房间正文没有任何
+   「席位已加入」的可见反馈（我是靠查 API 才确认的）。
+
+这两条与「答话不通」是**两层**问题：前者是交互冗余，后者是路由不派发。
