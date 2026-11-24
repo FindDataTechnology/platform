@@ -165,6 +165,27 @@ export function startFleet(fleetId: string) {
   return fetch(`/api/fleets/${encodeURIComponent(fleetId)}/start`, { method: "POST" }).then(json);
 }
 
+// ── Console handle for a pack (reach-pack-console) ──────────────────────────
+//
+// The detail page needs to know whether the viewer's own copy of this pack has
+// a team, and whether that team's console is published — to render the
+// four-state board entry. `null` = no live fleet for this pack (→ "需先建队");
+// a thrown/parse error is a different thing (endpoint unreachable) and the
+// caller renders the "unavailable" state, never conflated with "none".
+export interface ConsoleHandle {
+  fleetId: string;
+  state: string;
+  consoleSlug: string | null;
+}
+
+export function fetchConsoleHandle(packId: string): Promise<ConsoleHandle | null> {
+  return fetch(`/api/fleets/console-handle?packId=${encodeURIComponent(packId)}`).then((r) => {
+    if (!r.ok) throw new Error(`console-handle ${r.status}`);
+    return r.json() as Promise<ConsoleHandle | null>;
+  });
+}
+
+
 // ── 迭代回路与 digest (fleet-owner-iteration) ────────────────────────────────
 
 export interface SubUpdate {

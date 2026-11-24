@@ -2398,6 +2398,9 @@
         "required": "Buy this agent before installing it."
       },
       "fleetWizardBtn": "Instantiate as a team",
+      "boardOpenConsole": "Open team console",
+      "boardOpenShare": "View public board",
+      "boardNeedsTeam": "This pack's board opens once you instantiate it as a team.",
       "boundary": "Boundaries & honesty",
       "outcomes": "What you get",
       "coverage": "This entry covers {{covered}}/{{total}} org-surface fields in {{locale}}",

@@ -2398,6 +2398,9 @@
         "required": "该条目需要先购买再安装。"
       },
       "fleetWizardBtn": "一键装作成团队",
+      "boardOpenConsole": "打开团队看板",
+      "boardOpenShare": "查看对外看板",
+      "boardNeedsTeam": "这个包的看板需要先一键装作成团队后才能打开。",
       "boundary": "边界与诚实声明",
       "outcomes": "你会得到",
       "coverage": "本条目 {{locale}} 覆盖 {{covered}}/{{total}} 组织面",

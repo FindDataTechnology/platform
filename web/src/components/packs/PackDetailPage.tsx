@@ -28,6 +28,7 @@ import { FacadeMattersPanel } from "./FacadeMattersPanel";
 import { FleetTemplateWizard } from "./FleetTemplateWizard";
 import { promptsFor, type PackGuide } from "@/lib/packGuides";
 import { useExtensionsStore } from "@/hooks/useExtensionsStore";
+import { fetchConsoleHandle, type ConsoleHandle } from "@/lib/fleet-owner-api";
 
 export { sectionsFor } from "./pack-sections";
 export type { DetailSection } from "./pack-sections";
@@ -38,6 +39,58 @@ export type { DetailSection } from "./pack-sections";
 function authErrorMessage(t: (k: string) => string, err: Error): string {
   if (err.message === "Authentication required") return t("packs.detail.authRequired");
   return err.message;
+}
+
+/**
+ * 看板入口（reach-pack-console 2.2）。四态各自如实，不合并：
+ *
+ *   handle === undefined      查询未回/端点不可用 → 不渲染（不知道 ≠ 没有）
+ *   handle === null           已声明但本机无此包的舰队 → 「需先建队」
+ *   handle.slug === null      已建未发布 → 「看板未发布（可发布）」，无分享链接
+ *   handle.slug 有值          已发布 → 「查看对外看板」→ onGotoBoard(slug)
+ *
+ * `castFleetId` 是向导刚建出的舰队 id：即便 handle 还没刷新到，也能立刻进控制台
+ * （建完就该看得到，不该等下一次查询）。渲染归 TeamConsole，本组件只做入口。
+ */
+function BoardEntry({
+  handle,
+  castFleetId,
+  onGotoConsole,
+  onGotoBoard,
+}: {
+  handle: ConsoleHandle | null | undefined;
+  castFleetId: string | null;
+  onGotoConsole: (fleetId: string) => void;
+  onGotoBoard?: (slug: string) => void;
+}) {
+  const { t } = useTranslation();
+  // Prefer the freshly-cast id over a possibly-stale handle.
+  const fleetId = castFleetId ?? handle?.fleetId ?? null;
+  const slug = handle?.consoleSlug ?? null;
+
+  if (fleetId) {
+    return (
+      <div className="space-y-1.5" data-testid="pack-board-entry">
+        <Button variant="outline" className="w-full" onClick={() => onGotoConsole(fleetId)} data-testid="pack-board-open-console">
+          {t("packs.detail.boardOpenConsole")}
+        </Button>
+        {slug && onGotoBoard && (
+          <Button variant="ghost" className="w-full" onClick={() => onGotoBoard(slug)} data-testid="pack-board-open-share">
+            {t("packs.detail.boardOpenShare")}
+          </Button>
+        )}
+      </div>
+    );
+  }
+
+  // No team yet — but the lookup may simply not have answered. Undefined = unknown.
+  if (handle === undefined) return null;
+
+  return (
+    <p className="rounded-md border border-border/60 bg-muted/40 px-2 py-1.5 text-xs text-muted-foreground" data-testid="pack-board-undeclared-yet">
+      {t("packs.detail.boardNeedsTeam")}
+    </p>
+  );
 }
 
 export function PackDetailPage({
@@ -51,6 +104,8 @@ export function PackDetailPage({
   onGotoMine,
   onFork,
   onOpenChat,
+  onGotoConsole,
+  onGotoBoard,
 }: {
   packId: string | null;
   /** 观众是否有身份，**或**这个部署本就不认证（AUTH_MODE=none 的 demo/e2e/自托管：
@@ -72,6 +127,12 @@ export function PackDetailPage({
    *  （多角色再带 cluster）。`null` = 本宿主没有会话面（facet 壳），不显示向导；
    *  省略 = 默认按 `target` 走 react-router 不可用时的 window 跳转。 */
   onOpenChat?: ((target: string) => void) | null;
+  /** Reach a cast team's console (reach-pack-console). 壹座 wires this to
+   *  `/fleets/:id/console`; facet omits it (no local fleet state) and the board
+   *  entry says the board lives in 壹座. */
+  onGotoConsole?: (fleetId: string) => void;
+  /** Reach a published board's public share copy by slug. */
+  onGotoBoard?: (slug: string) => void;
 }) {
   const { t, i18n } = useTranslation();
   // 语言变化触发**静默重取**（overhaul-market-catalog-presentation P0 1.3）：
@@ -447,6 +508,8 @@ export function PackDetailPage({
               onReport={setReport}
               onFork={() => fork(pack.id)}
               onGotoMine={onGotoMine}
+              onGotoConsole={onGotoConsole}
+              onGotoBoard={onGotoBoard}
             />
           ) : (
             <div data-testid="pack-page-login-required">
@@ -617,16 +680,28 @@ function SubscribeCard({
   onReport,
   onFork,
   onGotoMine,
+  onGotoConsole,
+  onGotoBoard,
 }: {
   pack: PackDetail;
   onReport: (r: PackReport) => void;
   onFork: () => void;
   onGotoMine?: () => void;
+  onGotoConsole?: (fleetId: string) => void;
+  onGotoBoard?: (slug: string) => void;
 }) {
   const { t } = useTranslation();
   const [subscribing, setSubscribing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showWizard, setShowWizard] = useState(false);
+  // Cast team id, set the moment the wizard finishes (reach-pack-console 1.1).
+  // Holding it here — not discarding it — is what lets the card offer the
+  // console entry instead of silently closing the wizard.
+  const [castFleetId, setCastFleetId] = useState<string | null>(null);
+  // The viewer's existing team for this pack (reach-pack-console 2.1):
+  //   undefined = not looked up yet, null = no team, object = team (+slug).
+  const [handle, setHandle] = useState<ConsoleHandle | null | undefined>(undefined);
+  const declaresConsole = Boolean((pack.manifest as { console?: unknown } | null | undefined)?.console);
   // Script confirm gate (add-packaged-skills 5.1): set when the install
   // answered 400 code=script-confirm-required — the names + script files it
   // carries render the one-time acknowledgment; confirming retries.
@@ -663,6 +738,22 @@ function SubscribeCard({
     [onReport, pack.id, pack.pricing, pack.purchased, t],
   );
 
+  // Look up the viewer's existing team for this pack, once, when the card can
+  // actually offer a console entry (declared console + an install host wired to
+  // it). No request otherwise — a pack with no console declaration pays nothing.
+  // A failed lookup leaves `handle` undefined (unknown), and the block renders
+  // nothing for unknown — never a false "no team".
+  useEffect(() => {
+    if (!declaresConsole || !onGotoConsole) return;
+    let live = true;
+    fetchConsoleHandle(pack.id)
+      .then((h) => live && setHandle(h))
+      .catch(() => live && setHandle(undefined));
+    return () => {
+      live = false;
+    };
+  }, [declaresConsole, onGotoConsole, pack.id]);
+
   return (
     <div className="space-y-3">
       <p className="text-xs text-muted-foreground">
@@ -684,7 +775,30 @@ function SubscribeCard({
           {t("packs.detail.fleetWizardBtn")}
         </Button>
       )}
-      {showWizard && <FleetTemplateWizard pack={pack} onCancel={() => setShowWizard(false)} onDone={() => setShowWizard(false)} />}
+      {showWizard && (
+        <FleetTemplateWizard
+          pack={pack}
+          onCancel={() => setShowWizard(false)}
+          onDone={(fleetId) => {
+            setShowWizard(false);
+            // Keep the id — it is the console entry's only key. A null id
+            // (cancel/failed cast) leaves the entry off; no dead link.
+            if (fleetId) {
+              setCastFleetId(fleetId);
+              // Refresh the handle so a just-cast, just-published team reflects.
+              fetchConsoleHandle(pack.id).then(setHandle).catch(() => {});
+            }
+          }}
+        />
+      )}
+      {declaresConsole && onGotoConsole && (
+        <BoardEntry
+          handle={handle}
+          castFleetId={castFleetId}
+          onGotoConsole={onGotoConsole}
+          onGotoBoard={onGotoBoard}
+        />
+      )}
       {onGotoMine && (
         <Button variant="ghost" className="w-full" onClick={onGotoMine} data-testid="pack-goto-mine">
           {t("packs.detail.gotoMine")}

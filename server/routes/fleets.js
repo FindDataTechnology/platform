@@ -2179,6 +2179,37 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
     serveConsole(req, res, fleet);
   });
 
+  // The owner's instantiated fleet for one pack, plus its console handle
+  // (reach-pack-console 2.1). The market detail page needs "does MY copy of
+  // this pack have a team, and is its console published?" to render the
+  // four-state board entry — the market PackRecord does not carry fleet state
+  // (that lives in this cell), and the plain list route does not project
+  // sourceTemplate/slug, so this one read answers it without widening that
+  // hot list. Owner-scoped: another user's fleet for the same pack is not mine
+  // to see. `null` (200) = no live fleet for this pack, which the page reads as
+  // "需先建队" — distinct from an unreachable endpoint.
+  router.get("/console-handle", (req, res) => {
+    try {
+      const user = resolveUser(req);
+      if (!user) return res.status(401).json({ error: "Authentication required" });
+      const packId = typeof req.query?.packId === "string" ? req.query.packId.trim() : "";
+      if (!packId) return res.status(400).json({ error: "packId is required" });
+      const db = getFleetDatabase();
+      const fleet = typeof db.findFleetByTemplate === "function"
+        ? db.findFleetByTemplate(packId, user.email)
+        : null;
+      if (!fleet) return res.json(null);
+      return res.json({
+        fleetId: fleet.id,
+        state: fleet.state,
+        consoleSlug: fleet.consoleSlug ?? null,
+      });
+    } catch (err) {
+      console.error("[fleets] console-handle error:", err.message);
+      res.status(500).json({ error: err.message || "internal error" });
+    }
+  });
+
   // Instantiate a fleet from an installed pack's template section. Install
   // never auto-runs: the fleet is born all-paused with a 待启动 banner.
   router.post("/from-template", async (req, res) => {
