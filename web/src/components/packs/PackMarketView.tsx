@@ -304,8 +304,15 @@ export function PackMarketView({
   }, [loadingMore, search, category, domain, page]);
 
   useEffect(() => {
-    void refresh("");
-  }, [refresh]);
+    // 首屏取数带上地址里的筛选（polish-facet-read-surfaces 真机复验抓到的）：
+    // 这里原本写死 refresh("")，于是 ?q= 会被忽略 —— 输入框能从地址回填，列表
+    // 却回到全量，看起来像「搜索没生效」。search/category/domain 的初始值本身
+    // 就来自地址，所以直接把 state 交回去即可。
+    void refresh(search, category, domain);
+    // 只在挂载时跑一次：refresh 的 identity 会随筛选变化，跟着它跑会把每次
+    // 筛选都变成两次请求。
+    // biome-ignore lint/correctness/useExhaustiveDependencies: mount-only bootstrap
+  }, []);
 
   // Locale-change refetch (P0 1.1): the server owns locale resolution and the
   // zh fallback; the client only re-states its UI language. The list keeps its
