@@ -19,6 +19,10 @@ import { ServerDepth } from "./McpCatalog";
 
 type Tab = "all" | Species;
 
+/** 一条物种预览（surface-material-previews D2）：材料自己的名 + 一句它的
+ *  原话（pack 用 promise，其余用各自的 summary）。badge 是可数事实，缺就不带。 */
+type PreviewRow = { name: string; blurb: string; badge?: string };
+
 /** 每页条数：数据锚有 483 条，不分页就会一条页签撑到上万像素。 */
 const PAGE_SIZE = 60;
 
@@ -65,6 +69,9 @@ export function CatalogView({
   // 计数汇总（「全部」页签与页签上的数字）：一次轻量请求拿各类计数。
   // 它读的是导出产物 counts.json —— 只用于显示数字，不做列表数据源。
   const [counts, setCounts] = useState<Record<string, number> | null>(null);
+  /** 每物种 ≤3 条预览（surface-material-previews D1）。与 counts 同一次取数：
+   *  产物里已有，另拉一次只是多一次请求。 */
+  const [preview, setPreview] = useState<Record<string, PreviewRow[]> | null>(null);
   useEffect(() => {
     let alive = true;
     fetchImpl(`${base}/generated/counts.json`)
@@ -80,6 +87,14 @@ export function CatalogView({
           m[key] = row.count;
         }
         setCounts(m);
+        // 预览用同一套名字映射（导出器按 CATEGORY_ENUM 分组，同样叫 official-data）。
+        if (d.preview) {
+          const p: Record<string, PreviewRow[]> = {};
+          for (const [k, v] of Object.entries(d.preview as Record<string, PreviewRow[]>)) {
+            p[k === "official-data" ? "data-anchor" : k] = Array.isArray(v) ? v : [];
+          }
+          setPreview(p);
+        }
       })
       .catch(() => {});
     return () => {
@@ -190,7 +205,7 @@ export function CatalogView({
       </div>
 
       {tab === "all" ? (
-        <AllSpecies counts={counts} onPick={pickTab} />
+        <AllSpecies counts={counts} preview={preview} onPick={pickTab} />
       ) : (
         <>
           {/* 每个物种一句可读说明（facet-catalog-species-curation 1.x）：
@@ -388,34 +403,54 @@ function Card({
 /** 「全部」页签：只报计数与前几条预览，不拉全量。 */
 function AllSpecies({
   counts,
+  preview,
   onPick,
 }: {
   counts: Record<string, number> | null;
+  preview: Record<string, PreviewRow[]> | null;
   onPick: (t: Tab) => void;
 }) {
   const { t } = useTranslation();
   return (
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" data-testid="catalog-all">
-      {SPECIES_SPECS.map((s) => (
-        <button
-          key={s.species}
-          type="button"
-          onClick={() => onPick(s.species)}
-          className="rounded-lg border border-border bg-muted/30 p-4 text-left transition-colors hover:border-primary/50"
-          data-testid={`catalog-all-${s.species}`}
-        >
-          <div className="flex items-baseline justify-between">
-            <span className="text-sm font-medium">{t(`catalog.species.${s.species}`, s.species)}</span>
-            <span className="text-lg font-semibold tabular-nums">{counts?.[s.species] ?? "—"}</span>
-          </div>
-          {/* 卡片承载该物种的一句话说明（overhaul-pack-detail-presentation D9）：
-              原来这里是一句「Open this species」——一个按钮说「点我」，
-              对「背后是什么」零信息，而这一句本来就有（speciesDesc）。 */}
-          <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
-            {t(`catalog.speciesDesc.${s.species}`, "")}
-          </p>
-        </button>
-      ))}
+      {SPECIES_SPECS.map((s) => {
+        const rows = preview?.[s.species] ?? [];
+        return (
+          <button
+            key={s.species}
+            type="button"
+            onClick={() => onPick(s.species)}
+            className="rounded-lg border border-border bg-muted/30 p-4 text-left transition-colors hover:border-primary/50"
+            data-testid={`catalog-all-${s.species}`}
+          >
+            <div className="flex items-baseline justify-between">
+              <span className="text-sm font-medium">{t(`catalog.species.${s.species}`, s.species)}</span>
+              <span className="text-lg font-semibold tabular-nums">{counts?.[s.species] ?? "—"}</span>
+            </div>
+            {/* 卡片承载该物种的一句话说明（overhaul-pack-detail-presentation D9）：
+                原来这里是一句「Open this species」——一个按钮说「点我」，
+                对「背后是什么」零信息，而这一句本来就有（speciesDesc）。 */}
+            <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
+              {t(`catalog.speciesDesc.${s.species}`, "")}
+            </p>
+            {/* 预览条目（surface-material-previews D2/D4）：读者在「全部」页签就能
+                看见这个物种里长什么样，不必先点进去。无数据时整块不渲染——
+                空白块会读作「查过了是空的」。条目是**纯文本**：整张卡已经是
+                单一可点区域，再嵌可点目标会破坏键盘路径（pack-marketplace
+                「卡片无嵌套点击目标」）。 */}
+            {rows.length > 0 && (
+              <ul className="mt-2 space-y-1 border-t border-border/40 pt-2" data-testid={`catalog-all-preview-${s.species}`}>
+                {rows.map((r) => (
+                  <li key={r.name} className="flex items-baseline gap-1.5 text-xs">
+                    <span className="shrink-0 font-medium text-foreground">{r.name}</span>
+                    <span className="min-w-0 truncate text-muted-foreground">{r.blurb}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </button>
+        );
+      })}
     </div>
   );
 }
