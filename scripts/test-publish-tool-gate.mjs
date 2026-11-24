@@ -211,8 +211,7 @@ test("registryServerIndex maps snapshots, surfaces, and endpoints; caches", asyn
   const fetchesAfterWarm = fetches;
   const idx = await registryServerIndex({ fetchImpl });
   assert.equal(fetches, fetchesAfterWarm, "within the TTL the index is served without a refetch");
-  const a = idx.get("idx-srv-a");
-  assert.deepEqual(a.toolList, ["read", "search"]);
+  const a = idx.get("idx-srv-a");  assert.deepEqual(a.toolList, ["read", "search"]);
   assert.deepEqual(a.commercialTools, ["read"]);
   assert.equal(a.surfaceCountsOnly, false);
   assert.match(a.endpoint, /\/idx-srv-a\/mcp$/);
@@ -221,9 +220,77 @@ test("registryServerIndex maps snapshots, surfaces, and endpoints; caches", asyn
   assert.equal(b.surfaceCountsOnly, true, "counts-only shape is marked, not guessed");
   assert.ok(!idx.has("idx-srv-c"), "disabled entries are skipped");
   assert.equal(idx.get("idx-srv-d").toolList, null, "no snapshot → null, gate probes");
+  const before = fetches;
   const fresh = await registryServerIndex({ fetchImpl, maxAgeMs: 0 });
-  assert.equal(fetches, fetchesAfterWarm + 1, "maxAgeMs: 0 forces a refetch");
+  // A build fetches /api/servers plus /api/virtual-servers (face merge); the
+  // exact count is an implementation detail, so assert a refetch happened.
+  assert.ok(fetches > before, "maxAgeMs: 0 forces a refetch");
   assert.ok(fresh.get("idx-srv-a"));
+});
+
+// ── Virtual faces merged into the index (tool-face publish closure) ──────────
+test("registryServerIndex merges enabled virtual faces with their aliases", async () => {
+  const docs = {
+    "/api/servers?limit=500": { servers: [{ path: "/wire-ops-mcp", tool_list: ["wire_demand_submit"] }] },
+    "/api/virtual-servers": {
+      virtual_servers: [
+        { path: "/virtual/wire-customer", server_name: "wire-customer", is_enabled: true },
+        { path: "/virtual/disabled-face", is_enabled: false },
+      ],
+    },
+    "/api/virtual-servers/virtual/wire-customer": {
+      path: "/virtual/wire-customer",
+      tool_mappings: [
+        { tool_name: "wire_demand_submit", alias: "wire_demand_submit" },
+        { tool_name: "read", alias: "read" },
+        { tool_name: "get_body", alias: "info_get_body" },
+      ],
+    },
+  };
+  const fetchImpl = async (endpoint) => {
+    if (!(endpoint in docs)) throw new Error(`unexpected endpoint ${endpoint}`);
+    return docs[endpoint];
+  };
+  const idx = await registryServerIndex({ fetchImpl, maxAgeMs: 0 });
+  // Real server still present.
+  assert.deepEqual(idx.get("wire-ops-mcp").toolList, ["wire_demand_submit"]);
+  // Face indexed under both the bare name and the pathToName form.
+  const bare = idx.get("wire-customer");
+  assert.ok(bare, "face resolves by its bare name");
+  assert.deepEqual(bare.toolList, ["wire_demand_submit", "read", "info_get_body"]);
+  assert.deepEqual(bare.commercialTools, bare.toolList, "a face's tools are all commercial");
+  assert.match(bare.endpoint, /\/virtual\/wire-customer\/mcp$/);
+  assert.ok(idx.get("virtual-wire-customer"), "also resolves by pathToName form");
+  // Disabled faces are not indexed.
+  assert.ok(!idx.has("disabled-face"));
+});
+
+test("a pack referencing a face is validated against the face's tools, not exempted", async () => {
+  // The gate's serverInfo is the enriched index; a reference to `wire-customer`
+  // must resolve to a real entry so a tool outside the face's 87 aliases fails.
+  const docs = {
+    "/api/servers?limit=500": { servers: [] },
+    "/api/virtual-servers": {
+      virtual_servers: [{ path: "/virtual/wire-customer", is_enabled: true }],
+    },
+    "/api/virtual-servers/virtual/wire-customer": {
+      tool_mappings: [{ tool_name: "wire_demand_submit", alias: "wire_demand_submit" }],
+    },
+  };
+  const idx = await registryServerIndex({
+    fetchImpl: async (e) => docs[e],
+    maxAgeMs: 0,
+  });
+  const { errors } = await toolGateErrors(
+    manifestWith([{ registryName: "wire-customer", allowTools: ["wire_demand_submit", "made_up_tool"] }]),
+    (name) => idx.get(name) ?? null,
+    { probe: null },
+  );
+  const joined = errors.map((e) => e.error).join("\n");
+  assert.match(joined, /wire-customer/);
+  assert.match(joined, /made_up_tool/, "a tool outside the face's set fails");
+  // The declared-and-present tool does not appear in the error.
+  assert.doesNotMatch(joined, /wire_demand_submit.*may not enter|wire_demand_submit.*fails/);
 });
 
 // ── Explicit tool face + tool-level closure (pack-tool-declaration-gate) ────
