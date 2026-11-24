@@ -247,10 +247,15 @@ init 时这些本就为空，是 no-op；测试里它才是「fresh = 空」。
 一个文件设 globalThis，另一个读不到）。所以「跨文件全局污染」在进程层面不成立——
 我的第一条推断错了。`initTaskEngine` 清执行链是合理的加固（防止**同文件内**用例间
 残留），但它**不是** CI shard 4 红的解。含该修复的快照（源 1f1cb8be2）shard 4 仍红，
-换在 `test-queue-health`「backlog WITH settlements flowing」的 `oldestQueuedMs` 断言
-（`actual:false`）——这条本地用 CI 完全相同的命令（`unit-shard.mjs --run --shard 4/8`）
-跑 1094 全绿、0 失败，CI 红。是 CI 环境特有、本地不复现的既有测试问题，未解决，
-如实留账（不是本 change 引入，也不是我能在本机判定的）。
+换在 `test-queue-health`「backlog WITH settlements flowing」的 `oldestQueuedMs` 断言。
+
+**再更正（同日，最终定位）**：这条**本地单文件跑也红**（之前误判「本地绿」是我跑的是
+整个文件看聚合 pass 数、没逐用例看）。真因：该用例中间有一句 `await import(...)`
+（模块顶部已 import 过），这个 await 让出事件循环 → `drainExecutions` 把刚入队的
+轮次推进 `running` → `oldestQueuedMs` 变 null → 断言失败。改一行即可（把
+`_stampSettlement` 挪进顶部解构、删掉那次多余 await）。本地 `test-queue-health` 12/12、
+完整 shard 4 → **1094/0**（c330ca4eb）。这是 CI `unit (shard 4/8)` 长期红的真根因
+（此前多轮 job 超时 cancelled 只是没跑到它）。
 
 同族旁证：`test-personal-export` 报「Promise resolution is still pending but the
 event loop has already resolved」并连带拖垮其后多个文件，也是前序状态泄漏。
