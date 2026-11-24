@@ -49,31 +49,32 @@ GET /api/zhiyu/rooms/<id>
 → agents: [产品顾问|active, 项目评估师|active, 幕僚长|active]
 ```
 
-**答话：不通，且卡在路由层，不是我的席位层。**
+**答话：不通——但原因是预设 id 形状，不是路由不派发。**
 ```
-POST /api/zhiyu/rooms/<id>/messages { content: "@幕僚长 一句话回答：你是谁？", kind: "human" }
-→ 200, message.seq = 629（消息确实落库）
+POST /api/zhiyu/rooms/<id>/messages { content: "@幕僚长 一句话回答：你是谁？" }
+→ 200, message.seq = 629（消息落库）
 
-之后：seq > 629 的行 —— 0 条
-      连 route_decision / commander_none / pass / all_passed 这类「不派发」的事件都没有
-      kubectl logs deploy/platform --tail=400 | grep -i zhiyu → 0 命中
+seq 629 之后（2026-11-24 复查 zy_room_messages，此前判错是因为采样太早）：
+  630 system commander_receipt
+  631 event  route_decision  {kind:"commander", recipients:["mem_33efedc…"]}
+  632 system commander_receipt  {seats:["幕僚长"]}
+  633 event  agent_failed     {display:"幕僚长", reason:"Unknown agent mode: user.preset-4"}
 ```
 
-对照：房间里**旧席位**的对话是正常的（`@产品顾问` 能答，seq 30-40 有完整
-`human → agent` 往返）。所以路由器本身是活的，**区别在于我发消息的入口**。
+**所以路由是活的，派发也发生了**，失败在席位把岗位交给运行时的那一步：
+岗位落库的 `targetId` 是目录形式 `user.preset-4`（点号），而运行期 roster 只认
+`[a-z0-9-]` 的 `user-preset-4`（`dsh-profile.js:rosterPresetId`）。`delegation.js`
+与 `fleet-handoffs.js` 各自在入口折过这一道，2026-11-24 新开的
+`server/routes/gateway-turn.js` 漏了 —— 于是每一轮都以
+`Unknown agent mode` 结束。（seq 621 / 628 / 633 三条 agent_failed 全是这同一个原因。）
 
-`onHumanMessage` 的第一道门（`gateway/zhiyu/room-router.js:487`）：
-```js
-const agents = store.membersOf(room.id)
-  .filter((m) => (m.kind === "agent" || m.kind === "facade") && m.state === "active");
-if (!agents.length) return;
-```
-实测该条件下 `agents` 有 3 个 active（含幕僚长），所以不是这里。
+**已修（2026-11-24）**：`gateway-turn.js` 在入口 `rosterPresetId(memberRec.targetId)`。
 
-**未完成诊断**：`humanMessageHook(...)` 那行之后的路径在生产上没有任何可观测痕迹。
-下一步该在 `server/routes/...` → `room-router.js` 之间加一行日志再出片，
-或用 pod 内 `node -e` 直接调 `onHumanMessage` 复现。**我没有继续挖**，
-因为这已经超出本 change 的范围（席位能力），且生产诊断要到下一轮。
+顺带修掉同一链上更重的一件事：这条链原先用 `switchPresetForJob` **重启整个
+dsh 运行时**，副作用会把主人自己在 chat 里的人物也切到岗位身上。cron 那条链
+早已改成 `preset/set` 按会话驻留（生产 `member_turn_events.detail.presetPath`
+实测 5191 轮全是 `parked`）；本链照做，仅在 child 不支持 `preset/set` 时退回
+重启并打日志。
 
 ## 交互问题（用户裁决：这个地方的交互有很大问题）
 
@@ -86,4 +87,10 @@ if (!agents.length) return;
 2. **召唤结果要自己找。** `results` 只在设置面板里显示一次，房间正文没有任何
    「席位已加入」的可见反馈（我是靠查 API 才确认的）。
 
-这两条与「答话不通」是**两层**问题：前者是交互冗余，后者是路由不派发。
+这两条与「答话不通」是**两层**问题：前两条是交互冗余，最后一条是预设 id 折形。
+
+**已修（2026-11-24，同一次提交）**：
+- persona/auditor 席位召唤即入席（`agent.policy.summon_auto_accept`，默认开）；
+  a2a 席位仍保留 pending 握手（部署者是外部方）。
+- 召唤在房间正文留一行 `summon_result`（几席入席 / 几席待接受 / 几席失败），
+  前端同时重载 roster，@ 补全才认新席位。
