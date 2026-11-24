@@ -151,3 +151,34 @@ cell sync-turn 链，路由正确、以本岗人格作答。
   "Search the web…"），疑在 e2e 注入 store 与 ToolBlock 读取的 store 实例之间，
   或 e2e seam 构建；本机 8 GB 不能跑 Playwright build，只能由 CI 判。
   这四条都**不在**本 change 的席位/召唤范围内。
+
+## e2e 存量红 vs 今日引入（2026-11-25 复核，按最早一轮 12:11 对比）
+
+最早一轮（run 45390804808，12:11，我刚开工时）aggregate 就已判：
+`e2e reds 17 / budget 10`；无 flake 记录的红 spec = `facet-shell`、`official-showcase`、
+`packs`、`team-roster-isomorphic`、`pack-usage`。⇒ 这批是 **IA 迁移 / 并行会话在途
+之后留下的存量红，不是本 change 引入**。
+
+最新一轮（run 45472923744，快照 0f26dd5fb）里，非 flake 红仍是
+`facet-shell`、`official-showcase`、`packs`、`session-solution`、`team-roster`、
+`tool-annotation-label`。逐条处置：
+
+**已修（本会话）**
+- `packs.spec:530/553/577` —— 前端 `listPacks` 从不传 pageSize，服务端默认 50，
+  首屏只 50 条（change proposal 第 3 条原样）。修：首屏与 loadMore 都传 `pageSize:100`。
+- `tool-annotation-label:30/38/45` —— 单工具块被 ActivityGroup 默认折叠，`tool-block`
+  不在 DOM（折叠是设计，不是标签没渲染）。修：spec 先展开组再断言。
+- `plugins-supply:169` —— 裸 i18n 键，补五语（已做）。
+
+**未修（存量，需本地 playwright 复现才能定位）**
+- `official-showcase:96`（`pack-official-chip` 不可见；`/packs` 已重定向到
+  `/agents?tab=market`，spec 自 11-08 没跟上 IA 迁移）
+- `facet-shell:333`（`catalog-all-preview-*` 不在 DOM）
+- `team-roster:133/151/161`（`pack-card-team-probe-0001` 不可见，同属目录渲染）
+- `session-solution:94`（`chat-header` 15s 不可见，与 flake 账本里的 session-* 同族）
+
+这些都在 facet 目录/会话面，**不在本 change 的席位/召唤范围**；本机 8 GB 跑不了
+playwright build，只能靠本地真机或 CI 反复，故如实留账、未假装修好。
+
+**已登记 flake（aggregate 的 KNOWN_FLAKY，非回归）**：auth-catalog、copilot-dock、
+session-navigation-streaming、session-open、plugins-supply。
