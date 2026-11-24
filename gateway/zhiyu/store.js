@@ -134,6 +134,14 @@ export function createZhiyuStore({ file }) {
     ended_at INTEGER
   )`);
   db.exec(`CREATE INDEX IF NOT EXISTS idx_zy_meetings_room ON zy_meetings(room_id, created_at)`);
+  // LiveKit room name for this meeting (add-ai-native-meeting 3.1). A meeting and
+  // its media room are ONE object: the name is generated at creation so the
+  // worker joins by looking up the meeting, not by an env var pointing at a
+  // fixed id. NULL on rows created before this column (a meeting with no media
+  // room yet) — the worker treats that as "no room to join".
+  if (!db.prepare(`SELECT 1 FROM pragma_table_info('zy_meetings') WHERE name = 'livekit_room'`).get()) {
+    db.exec(`ALTER TABLE zy_meetings ADD COLUMN livekit_room TEXT`);
+  }
 
   // One row = one attending member's stream. (meeting, member) is unique: a
   // member has ONE stream per meeting (design D3's explicit non-goal is the
@@ -417,6 +425,8 @@ export function createZhiyuStore({ file }) {
       title: m.title,
       ownerEmail: m.owner_email,
       status: m.status,
+      // The media room this meeting is (null = a pre-media meeting / not yet opened).
+      livekitRoom: m.livekit_room ?? null,
       createdAt: m.created_at,
       endedAt: m.ended_at ?? null,
     };
@@ -775,10 +785,14 @@ export function createZhiyuStore({ file }) {
     /** Open a meeting in a room. One room may hold many, in sequence. */
     meetingCreate({ roomId, title = "", ownerEmail }) {
       const meetingId = id("zym");
+      // The media room name is derived from the meeting id: stable, unique, and
+      // not guessable-before-creation. A meeting and its LiveKit room are one
+      // object — the worker resolves the room by looking the meeting up.
+      const livekitRoom = `mtg-${meetingId}`;
       db.prepare(
-        `INSERT INTO zy_meetings (id, room_id, title, owner_email, status, created_at)
-         VALUES (?, ?, ?, ?, 'open', ?)`,
-      ).run(meetingId, roomId, title, ownerEmail, now());
+        `INSERT INTO zy_meetings (id, room_id, title, owner_email, status, created_at, livekit_room)
+         VALUES (?, ?, ?, ?, 'open', ?, ?)`,
+      ).run(meetingId, roomId, title, ownerEmail, now(), livekitRoom);
       return meetingPublic(q.meetingById.get(meetingId));
     },
     meetingGet(meetingId) {

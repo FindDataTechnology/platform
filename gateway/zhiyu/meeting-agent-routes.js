@@ -30,6 +30,20 @@ export function registerMeetingAgentRoutes(app, { store, voiceForward, secret, h
     return email ? { email } : null;
   };
 
+  // —— resolve: which LiveKit room is this meeting? (add-ai-native-meeting 3.1)
+  // The worker asks THIS, not an env var: a meeting and its media room are one
+  // object, so the room name comes from the meeting row. It carries the LiveKit
+  // token the worker connects with — minted here, server-side, so the worker
+  // still holds no API secret beyond the machine credential it already has.
+  app.get("/api/zhiyu/meetings/:id/media", async (req, res) => {
+    if (!actorFor(req)) return res.status(401).json({ error: "machine credential required" });
+    const meeting = store.meetingGet(req.params.id);
+    if (!meeting) return res.status(404).json({ error: "meeting not found" });
+    if (meeting.status !== "open") return res.status(409).json({ error: "meeting ended", code: "meeting_not_open" });
+    if (!meeting.livekitRoom) return res.status(409).json({ error: "no media room for this meeting", code: "no_media_room" });
+    return res.json({ meetingId: meeting.id, livekitRoom: meeting.livekitRoom });
+  });
+
   // —— hear: audio segment → transcribed room message ——————————————————————
   app.post("/api/zhiyu/meetings/:id/utterance", upload.single("audio"), async (req, res) => {
     if (!actorFor(req)) return res.status(401).json({ error: "machine credential required" });
