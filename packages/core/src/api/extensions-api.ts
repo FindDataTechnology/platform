@@ -939,3 +939,78 @@ export async function updateExternalSkill(
   }
   return (await res.json()) as { skill: { name: string; description: string; originMeta: Record<string, unknown> | null } };
 }
+
+// ── Per-owner MCP credentials (add-user-supplied-credentials L3/L4) ──────────
+//
+// Both surfaces are opt-in per server: `overridable` / `supported` come from the
+// server's own manifest. A UI MUST render the refusal honestly instead of
+// offering a form the API will 403 — "configured but ineffective" is the failure
+// shape this whole change exists to remove.
+
+export interface McpEndpointState {
+  server: string;
+  /** The server's manifest allows a user-supplied endpoint. */
+  overridable: boolean;
+  configured: boolean;
+  url: string | null;
+}
+
+export interface McpToolCredentialEntry {
+  field: string;
+  configured: boolean;
+  /** Env var this tool's value lands in, or null when the server names none. */
+  env: string | null;
+}
+
+export interface McpToolCredentialsState {
+  /** The server declared `credentialScopes` including "tool". */
+  supported: boolean;
+  tools: Record<string, McpToolCredentialEntry>;
+}
+
+export async function fetchMcpEndpoint(name: string): Promise<McpEndpointState> {
+  const res = await http(`${BASE_URL}/mcp/${encodeURIComponent(name)}/endpoint`);
+  if (!res.ok) throw new Error(`endpoint read failed: ${res.statusText}`);
+  return (await res.json()) as McpEndpointState;
+}
+
+/** Pass an empty url to clear the override (the registered URL comes back). */
+export async function saveMcpEndpoint(name: string, url: string): Promise<McpEndpointState> {
+  const res = await http(`${BASE_URL}/mcp/${encodeURIComponent(name)}/endpoint`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ url }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || `endpoint save failed: ${res.statusText}`);
+  }
+  return (await res.json()) as McpEndpointState;
+}
+
+export async function fetchMcpToolCredentials(name: string): Promise<McpToolCredentialsState> {
+  const res = await http(`${BASE_URL}/mcp/${encodeURIComponent(name)}/tool-credentials`);
+  if (!res.ok) throw new Error(`tool credentials read failed: ${res.statusText}`);
+  return (await res.json()) as McpToolCredentialsState;
+}
+
+/** Pass an empty apiKey to clear that tool's override. */
+export async function saveMcpToolCredential(
+  name: string,
+  tool: string,
+  apiKey: string,
+): Promise<{ configured: boolean; tool: string }> {
+  const res = await http(
+    `${BASE_URL}/mcp/${encodeURIComponent(name)}/tool-credentials/${encodeURIComponent(tool)}`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ apiKey }),
+    },
+  );
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || `tool credential save failed: ${res.statusText}`);
+  }
+  return (await res.json()) as { configured: boolean; tool: string };
+}

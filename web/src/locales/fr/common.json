@@ -920,6 +920,19 @@
       "disconnect": "Déconnecter",
       "loginReady": "Intégration prête (identifiants enregistrés)",
       "tokenOnly": "Token connecté — l’intégration nécessite des identifiants"
+    },
+    "credentials": {
+      "endpointTitle": "Point de terminaison personnalisé",
+      "endpointHint": "Faites pointer ce serveur vers votre propre déploiement. Laissez vide pour utiliser celui enregistré.",
+      "endpointSaved": "Point de terminaison enregistré",
+      "endpointActive": "Un point de terminaison personnalisé est actif.",
+      "toolTitle": "Identifiants par outil",
+      "toolHint": "Remplacez l'identifiant de certains outils. Chaque valeur va dans la variable env affichée.",
+      "toolEmpty": "Ce serveur accepte des identifiants par outil mais n'a encore aucun outil configuré.",
+      "toolUnsupported": "Ce serveur ne prend pas en charge les identifiants par outil.",
+      "toolSaved": "Identifiant de l'outil enregistré",
+      "replaceKey": "Remplacer la clé",
+      "pasteKey": "Coller la clé"
     }
   },
   "help": {
