@@ -1855,7 +1855,9 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
   if (enrichmentEnabled && !scope.publicFacing) {
     try {
       const { getCanonicalBriefs } = await import("./extension-store.js");
-      writeToolDescriptionOverlay(await getCanonicalBriefs(), { dirs });
+      // Key the briefs by the names THIS composition registers (see
+      // ANNOTATION_NAME_ALIASES): a catalog-keyed index reaches no cell.
+      writeToolDescriptionOverlay(alignBriefsToComposedNames(await getCanonicalBriefs(), servers), { dirs });
     } catch (e) {
       writeToolDescriptionOverlay(null, { dirs });
       console.warn(`[dsh-profile] tool-description overlay unavailable: ${e?.message || e}`);
@@ -2106,6 +2108,48 @@ const TOOL_SCOPE_BRIDGE_SOURCE = join(dirname(fileURLToPath(import.meta.url)), "
 const TOOL_DESCRIPTION_BRIDGE_SOURCE = join(dirname(fileURLToPath(import.meta.url)), "dsh-profile-template", "platform-tool-description.js");
 const TOOL_FILTER_FILE = "tool-filter.json";
 const TOOL_DESCRIPTION_FILE = "tool-description.json";
+
+// ── Annotation name alignment (add-tool-description-enrichment) ─────────────
+// The market catalog names a server by its REGISTRY entry (`facet-market-mcp`);
+// mcp.json composes the same server under the line's short name
+// (`facet-market`). The overlay is keyed by the COMPOSED name because that is
+// what dsh registers (`mcp__<serverName>__<leaf>`), so a catalog-keyed entry
+// delivers nothing to any cell — measured 2026-11-24: 347 composed server
+// slots across 39 cells, 0 enriched tools.
+//
+// Each pair below is proven by TOOL-NAME IDENTITY: the annotation's `tools`
+// keys are exactly the server's real `@mcp.tool` names (wire-ops-mcp 25/25,
+// lex-ops-mcp 13/13, wanxing-ops-mcp 9/9, fd-paper-trading 19/19 against their
+// source trees; facet-market-mcp 7/7, facet-ops-mcp 6/6 against the live depth
+// endpoint). NOT by URL or credential: the composed URLs are mesh addresses
+// while the catalog advertises gateway addresses, and credentialRefs are not
+// 1:1 with registry names (`wire-customer` → wire-ops-mcp, `lex` → lex-ops-mcp).
+export const ANNOTATION_NAME_ALIASES = Object.freeze({
+  "facet-market": "facet-market-mcp",
+  "facet-ops": "facet-ops-mcp",
+  "paper-trading": "fd-paper-trading",
+  "wire-ops": "wire-ops-mcp",
+  "lex-ops": "lex-ops-mcp",
+  "wanxing-ops": "wanxing-ops-mcp",
+});
+
+// Re-key catalog briefs onto the names this composition actually registers.
+// Additive: the catalog name's own entries stay (an alias and its registry
+// entry can both be composed), and an alias is only projected when its local
+// name IS composed — no dead entries for servers this cell does not run.
+export function alignBriefsToComposedNames(briefs, composedServers) {
+  const tools = briefs?.tools;
+  if (!tools || typeof tools !== "object") return briefs;
+  const out = { ...tools };
+  for (const [local, market] of Object.entries(ANNOTATION_NAME_ALIASES)) {
+    if (!composedServers?.[local]) continue;
+    for (const [key, value] of Object.entries(tools)) {
+      if (!key.startsWith(`${market}__`)) continue;
+      out[`${local}__${key.slice(market.length + 2)}`] = value;
+    }
+  }
+  return { ...briefs, tools: out };
+}
 
 export function writeToolFilterPatch(mcpTools, { dirs = null, denyTools = null } = {}) {
   const profileDir = dirs

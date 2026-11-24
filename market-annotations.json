@@ -161,6 +161,181 @@
     }
    }
   },
+  "edu-catalog": {
+   "annotation": {
+    "canonical": {
+     "brief": "Education catalogue MCP: cross-source search over papers, podcasts and courses, item detail, licence-layer overview and subscription watch; only the two subscription tools write, and empty results are reported distinctly from channel failures."
+    },
+    "human": {
+     "en": {
+      "name": "Education catalog",
+      "summary": "Search and subscribe across the education catalog: papers, podcasts and courses, plus item detail, licence-layer overview and subscription watch; empty results differ from channel failures.",
+      "whenToUse": "When auditing catalog increments, checking per-channel source health, or changing what the watch subscription covers."
+     },
+     "es": {
+      "name": "Catálogo educativo",
+      "summary": "Consulta y suscripción del catálogo educativo: búsqueda en artículos, pódcast y cursos, detalle, panorama de licencias y vigilancia de suscripciones; vacío y fallo de canal se distinguen.",
+      "whenToUse": "Al auditar incrementos del catálogo, revisar la salud de cada canal o cambiar el alcance de la suscripción."
+     },
+     "fr": {
+      "name": "Catalogue éducatif",
+      "summary": "Consultation et abonnement du catalogue éducatif : recherche sur articles, podcasts et cours, détail, panorama des licences et veille des abonnements ; vide et panne se distinguent.",
+      "whenToUse": "Pour auditer les incréments du catalogue, vérifier la santé de chaque canal ou modifier la portée d'un abonnement."
+     },
+     "ja": {
+      "name": "教育カタログ",
+      "summary": "教育カタログの検索と購読：論文・ポッドキャスト・講座を横断検索し、項目詳細・ライセンス層の概況・購読の見張りを提供します。空結果と経路障害は厳密に区別します。",
+      "whenToUse": "カタログの増分を棚卸しするとき、経路ごとの情報源の健全性を確認するとき、購読の見張り範囲を変えるとき。"
+     },
+     "zh": {
+      "name": "教育目录",
+      "summary": "启材线教育目录的查询与订阅：跨论文、播客、课程检索，条目详情与许可层概况，以及订阅盯梢；空结果与通道故障严格区分。",
+      "whenToUse": "需要盘点教育目录增量、核对各通道源健康，或调整订阅盯梢范围时。"
+     }
+    },
+    "provenance": {
+     "source": "finddata-supply-annotations",
+     "updatedAt": "2026-11-02"
+    },
+    "tools": {
+     "edu_item_detail": {
+      "canonical": {
+       "brief": "Returns one resource's card-level detail including marked_state (withdrawn / merged with redirect_to) and states that the full body is not fetched; read-only."
+      },
+      "human": {
+       "en": {
+        "name": "Item detail",
+        "summary": "Returns one resource's card-level detail with its marked state (withdrawn or merged, with the redirect target) and states explicitly that the full body is not fetched; read-only."
+       },
+       "es": {
+        "name": "Detalle del ítem",
+        "summary": "Devuelve la ficha de un recurso con su estado (retirado o fusionado, con el destino de redirección) e indica que no se obtiene el texto completo; solo lectura."
+       },
+       "fr": {
+        "name": "Détail d'un élément",
+        "summary": "Renvoie la fiche d'une ressource avec son état (retiré ou fusionné, avec la cible de redirection) en précisant que le texte intégral n'est pas récupéré ; en lecture seule."
+       },
+       "ja": {
+        "name": "項目詳細",
+        "summary": "1 件の資源のカード層情報とマーク状態（撤回・統合時は転送先付き）を返し、本文を取得していないことを明示します。読み取り専用。"
+       },
+       "zh": {
+        "name": "条目详情",
+        "summary": "取单条资源的卡层详情与标记状态（撤回、合并时附重定向目标），并明示未取正文；只读。"
+       }
+      }
+     },
+     "edu_overview": {
+      "canonical": {
+       "brief": "Returns per-licence-layer counts plus each channel's latest as_of, enough to tell whether a source has stalled; read-only."
+      },
+      "human": {
+       "en": {
+        "name": "Catalog overview",
+        "summary": "Returns per-licence-layer counts and each channel's latest as_of, enough to spot a stalling source; read-only."
+       },
+       "es": {
+        "name": "Panorama del catálogo",
+        "summary": "Devuelve recuentos por capa de licencia y el último as_of de cada canal, suficiente para detectar una fuente estancada; solo lectura."
+       },
+       "fr": {
+        "name": "Panorama du catalogue",
+        "summary": "Renvoie les comptes par couche de licence et le dernier as_of de chaque canal, de quoi repérer une source qui stagne ; en lecture seule."
+       },
+       "ja": {
+        "name": "カタログ概況",
+        "summary": "ライセンス層ごとの件数と経路ごとの最新 as_of を返し、情報源の停滞を判定できます。読み取り専用。"
+       },
+       "zh": {
+        "name": "目录概况",
+        "summary": "取各许可层计数与逐通道最新 as_of，用于判断源是否滞步；只读。"
+       }
+      }
+     },
+     "edu_search": {
+      "canonical": {
+       "brief": "Searches catalogue items with filters mapped from the subscription kind and caps results per call; an empty result carries a reason distinct from channel failure."
+      },
+      "human": {
+       "en": {
+        "name": "Search the catalog",
+        "summary": "Searches items with filters mapped from the subscription kind (topic→subject, creator→creator, source→platform) and caps results per call; empty results differ from channel failures by reason."
+       },
+       "es": {
+        "name": "Buscar en el catálogo",
+        "summary": "Busca ítems con filtros según el tipo de suscripción (tema→asignatura, autor→autor, fuente→plataforma) y limita los resultados por llamada; vacío y fallo de canal se distinguen por reason."
+       },
+       "fr": {
+        "name": "Rechercher dans le catalogue",
+        "summary": "Recherche des éléments filtrés selon le type d'abonnement (thème→matière, auteur→auteur, source→plateforme) et limite les résultats par appel ; vide et panne se distinguent par reason."
+       },
+       "ja": {
+        "name": "カタログ検索",
+        "summary": "購読種別に対応づけた絞り込み（トピック→科目、作成者→作成者、情報源→プラットフォーム）で項目を検索し、1 回あたり先頭数件を返します。空結果と経路障害は reason で区別します。"
+       },
+       "zh": {
+        "name": "检索目录",
+        "summary": "按订阅类型映射过滤（主题→学科、作者→作者、来源→平台）检索条目，单次取前若干条；空结果与通道故障以 reason 区分。"
+       }
+      }
+     },
+     "edu_subscribe": {
+      "canonical": {
+       "brief": "Adds one subscription record; one of the two write paths in this surface and confined to the subscription table."
+      },
+      "human": {
+       "en": {
+        "name": "Subscribe",
+        "summary": "Adds one subscription record (one of the two write paths, touching the subscription table alone); scope and parameters follow the subscription kind."
+       },
+       "es": {
+        "name": "Suscribirse",
+        "summary": "Añade un registro de suscripción (una de las dos vías de escritura, solo toca la tabla de suscripciones); el alcance y los parámetros dependen del tipo."
+       },
+       "fr": {
+        "name": "S'abonner",
+        "summary": "Ajoute un enregistrement d'abonnement (l'une des deux voies d'écriture, ne touchant que la table des abonnements) ; portée et paramètres suivent le type d'abonnement."
+       },
+       "ja": {
+        "name": "購読",
+        "summary": "購読記録を 1 件追加します（書き込み面は購読の 2 工具のみ、触れるのは購読表だけ）。範囲と引数は購読種別に従います。"
+       },
+       "zh": {
+        "name": "订阅",
+        "summary": "新增一条订阅记录（两处写面之一，只碰订阅表）；范围与参数由订阅类型决定。"
+       }
+      }
+     },
+     "edu_unsubscribe": {
+      "canonical": {
+       "brief": "Removes one subscription record; the other write path in this surface, likewise confined to the subscription table."
+      },
+      "human": {
+       "en": {
+        "name": "Unsubscribe",
+        "summary": "Removes one subscription record (the other write path, likewise confined to the subscription table); afterwards that subscription is no longer searched."
+       },
+       "es": {
+        "name": "Darse de baja",
+        "summary": "Elimina un registro de suscripción (la otra vía de escritura, también limitada a la tabla de suscripciones); después esa suscripción deja de consultarse."
+       },
+       "fr": {
+        "name": "Se désabonner",
+        "summary": "Supprime un enregistrement d'abonnement (l'autre voie d'écriture, également limitée à la table des abonnements) ; l'abonnement n'est plus interrogé ensuite."
+       },
+       "ja": {
+        "name": "購読解除",
+        "summary": "購読記録を 1 件削除します（もう一方の書き込み面で、同じく購読表のみ）。以後その購読は検索対象になりません。"
+       },
+       "zh": {
+        "name": "退订",
+        "summary": "移除一条订阅记录（另一处写面，同样只碰订阅表）；此后该订阅不再被检索。"
+       }
+      }
+     }
+    }
+   }
+  },
   "facet-market-mcp": {
    "annotation": {
     "canonical": {
@@ -760,7 +935,7 @@
        },
        "zh": {
         "name": "批量抽取指标",
-        "summary": "对同一公司同一年度一次抽取多个指标，并将结果包写入缓存。"
+        "summary": "对同一公司同一年度一次抽取多个指标，并将结果包留存为缓存。"
        }
       }
      },
@@ -1543,7 +1718,7 @@
        },
        "zh": {
         "name": "列出证监会公告",
-        "summary": "列出中国证监会发布的监管公告与通知。"
+        "summary": "列出中国证监会公开的监管公告与通知。"
        }
       }
      },
@@ -6207,6 +6382,613 @@
     }
    }
   },
+  "fd-erp-ledger-mcp": {
+   "annotation": {
+    "canonical": {
+     "brief": "Double-entry ledger MCP: proposal-only input; a confirm gate posts balanced lines (DB-enforced); balances recomputed from entries; read-only two-source reconciliation with a four-class diff list; sourced FX, tenant isolation, BYOK via env. No direct posting, funds execution or invoicing."
+    },
+    "human": {
+     "en": {
+      "name": "ERP Ledger Kernel",
+      "summary": "Double-entry ledger MCP: input creates proposals, a confirm gate posts balanced lines; balances recomputed from entries; reconciliation is read-only over two streams with a four-class diff list.",
+      "whenToUse": "When you need auditable double-entry records, balance queries, or read-only reconciliation of two source streams."
+     },
+     "es": {
+      "name": "Núcleo contable ERP",
+      "summary": "Kernel MCP de partida doble: propuestas, confirmación de asientos equilibrados, saldos recalculados de asientos; conciliación en solo lectura de dos flujos con diferencias de cuatro clases.",
+      "whenToUse": "Cuando necesitas asientos de partida doble auditables, consultar saldos o conciliar dos flujos en solo lectura."
+     },
+     "fr": {
+      "name": "Noyau de comptabilité ERP",
+      "summary": "Noyau MCP de partie double : entrée par propositions, confirmation des écritures équilibrées, soldes recalculés des écritures ; rapprochement en lecture seule de deux flux, écarts de quatre classes.",
+      "whenToUse": "Quand il faut des écritures de partie double auditables, consulter des soldes ou rapprocher deux flux en lecture seule."
+     },
+     "ja": {
+      "name": "ERP 帳簿カーネル",
+      "summary": "複式簿記 MCP カーネル。入力は提案のみ、確認ゲートが貸借均衡の仕訳を計上。残高は仕訳から再計算し、照合は二源流水の読み取り専用の突合です。",
+      "whenToUse": "外部の取引事実を監査可能な複式仕訳として扱い、残高を照会、あるいは二源流水を読み取り専用で突合したいとき。"
+     },
+     "zh": {
+      "name": "ERP 账本内核",
+      "summary": "复式记账 MCP 内核：写路径只出 proposal，确认门才入账；借贷必平由数据库约束强制，余额由分录重算；对账为只读滩头，产出四类差异清单。",
+      "whenToUse": "需要把外部经营事实落成可复核的复式分录、查询余额，或对两源流水做只读对账时。"
+     }
+    },
+    "provenance": {
+     "source": "finddata-supply-annotations",
+     "updatedAt": "2026-11-02"
+    },
+    "tools": {
+     "approve_billing_rule": {
+      "canonical": {
+       "brief": "approve_billing_rule: WRITE (confirm gate) — activates a pending billing rule version; refused while conflicts or coverage gaps remain unresolved."
+      },
+      "human": {
+       "en": {
+        "name": "Approve billing rule",
+        "summary": "Confirm gate: activates a pending billing rule version; blocked until conflicts are resolved."
+       },
+       "es": {
+        "name": "Aprobar regla de facturación",
+        "summary": "Puerta de confirmación: activa la versión pendiente; bloqueada si hay conflictos."
+       },
+       "fr": {
+        "name": "Approuver une règle de facturation",
+        "summary": "Porte de confirmation : active la version en attente ; bloquée en cas de conflit."
+       },
+       "ja": {
+        "name": "計費ルールを承認",
+        "summary": "確認ゲート：承認待ちの計費ルール版を有効化します。未解決の競合は拒否します。"
+       },
+       "zh": {
+        "name": "审批计费规则",
+        "summary": "确认门：把待审批的计费规则版本激活生效；冲突未处置则拒绝上线。"
+       }
+      }
+     },
+     "bill_event": {
+      "canonical": {
+       "brief": "bill_event: WRITE (billing) — prices a business event against the active rule snapshot (rule version + base data locked); idempotent by stable_id, unsourced rates refused; never posts journal lines directly."
+      },
+      "human": {
+       "en": {
+        "name": "Bill an event",
+        "summary": "Prices a business event in real time against the active rule snapshot; idempotent by stable_id, unsourced rates rejected."
+       },
+       "es": {
+        "name": "Facturar un evento",
+        "summary": "Factura un evento en tiempo real; idempotente por stable_id, tarifas sin fuente rechazadas."
+       },
+       "fr": {
+        "name": "Facturer un événement",
+        "summary": "Facture un événement en temps réel ; idempotent par stable_id, tarifs sans source refusés."
+       },
+       "ja": {
+        "name": "業務イベントの計費",
+        "summary": "業務イベントを即時計費します。stable_id 冪等、出所のない料率は拒否。"
+       },
+       "zh": {
+        "name": "业务事件计费",
+        "summary": "业务事件实时计费生成费用明细：锁定规则版本与基础数据快照，同 stable_id 重推幂等不重不漏，无出处费率拒绝。"
+       }
+      }
+     },
+     "bill_period_snapshot": {
+      "canonical": {
+       "brief": "Computes storage fees for a period from end-of-day inventory snapshots, idempotent per period (duplicate=true on rerun) and rejecting the whole batch when coverage is incomplete; fees still pass the confirm_proposal gate."
+      },
+      "human": {
+       "en": {
+        "name": "Bill period on closing snapshots",
+        "summary": "Charges storage fees for a period from end-of-day inventory snapshots; a rerun returns the first result flagged duplicate, and incomplete coverage rejects the whole batch."
+       },
+       "es": {
+        "name": "Facturar por instantáneas de cierre",
+        "summary": "Calcula la tarifa de almacenamiento del periodo con instantáneas de inventario de cierre; repetir el periodo devuelve el primer resultado como duplicado y una cobertura incompleta rechaza el lote."
+       },
+       "fr": {
+        "name": "Facturer sur instantanés de clôture",
+        "summary": "Calcule les frais de stockage d'une période depuis les instantanés de fin de journée ; relancer la même période renvoie le premier résultat comme doublon, une couverture incomplète refuse le lot."
+       },
+       "ja": {
+        "name": "日次スナップショット課金",
+        "summary": "期末在庫スナップショットから期間の保管料を算出します。同一期間の再実行は初回結果を重複として返し、対象の欠落はバッチ全体を拒否します。"
+       },
+       "zh": {
+        "name": "日终快照计费",
+        "summary": "按期间用日终库存快照算存储费；同期重跑返回首次结果并标重复，覆盖缺失时整批拒绝，不产生部分批次。"
+       }
+      }
+     },
+     "confirm_proposal": {
+      "canonical": {
+       "brief": "confirm_proposal: WRITE — the posting gate. On confirm it posts balanced double-sided journal entries (DB trigger enforces balance, append-only); an unbalanced entry is rejected wholesale. No other path posts to the journal."
+      },
+      "human": {
+       "en": {
+        "name": "Confirm proposal",
+        "summary": "The confirm gate: posts balanced double-sided journal lines; a database constraint enforces debit-credit balance and rejects the whole entry when unbalanced."
+       },
+       "es": {
+        "name": "Confirmar propuesta",
+        "summary": "Puerta de confirmación: asienta líneas de diario por partida doble equilibradas; la restricción de base de datos exige el balance y rechaza el asiento completo si no cuadra."
+       },
+       "fr": {
+        "name": "Confirmer la proposition",
+        "summary": "Porte de confirmation : enregistre des écritures équilibrées en partie double ; la contrainte de base de données impose l'équilibre et rejette l'écriture entière sinon."
+       },
+       "ja": {
+        "name": "提案を確認して計上",
+        "summary": "確認ゲート。確認後に複式仕訳を計上し、貸借均衡はデータベース制約が強制し、不均衡なら全体を拒否します。"
+       },
+       "zh": {
+        "name": "确认入账",
+        "summary": "确认门——确认后按复式分录入账；借贷必平由数据库约束强制，不平则整笔拒绝。"
+       }
+      }
+     },
+     "get_fee_detail": {
+      "canonical": {
+       "brief": "get_fee_detail: READ — one fee detail with four-level traceability (fee item, document, event, rule version) plus reversal links."
+      },
+      "human": {
+       "en": {
+        "name": "Fee detail traceability",
+        "summary": "Single fee detail with four-level traceability (fee item → document → event → rule version) and reversal links."
+       },
+       "es": {
+        "name": "Trazabilidad de cobro",
+        "summary": "Detalle con trazabilidad de cuatro niveles y reversiones."
+       },
+       "fr": {
+        "name": "Traçabilité des frais",
+        "summary": "Détail avec traçabilité à quatre niveaux et contrepassations."
+       },
+       "ja": {
+        "name": "費用トレーサビリティ",
+        "summary": "費用項目→伝票→イベント→ルール版の四層トレースと赤冲関連を返します。"
+       },
+       "zh": {
+        "name": "费用四层溯源",
+        "summary": "查询单条费用明细：费用项→业务单据→作业事件→计费规则版本四层穿透溯源，含红冲关联。"
+       }
+      }
+     },
+     "get_recon_report": {
+      "canonical": {
+       "brief": "get_recon_report: READ — status, progress and result plus the four-class diff list (missing / extra / amount mismatch / status mismatch), each item with both-side source references; by task_id, rows_returned stamp included."
+      },
+      "human": {
+       "en": {
+        "name": "Get reconciliation report",
+        "summary": "Returns reconciliation status, progress and the four-class diff list (missing, extra, amount mismatch, status mismatch) with both-side source references, by task_id."
+       },
+       "es": {
+        "name": "Obtener informe de conciliación",
+        "summary": "Devuelve por task_id el estado, el progreso y la lista de diferencias de cuatro clases (faltante, sobrante, importe, estado) con referencias de ambos lados."
+       },
+       "fr": {
+        "name": "Obtenir le rapport de rapprochement",
+        "summary": "Renvoie par task_id l'état, la progression et la liste d'écarts de quatre classes (manquant, excédent, montant, état) avec les références des deux côtés."
+       },
+       "ja": {
+        "name": "照合レポートを照会",
+        "summary": "task_id で照合タスクの状態・進捗・差異一覧（四類の差異、両側の原始参照）を照会します。"
+       },
+       "zh": {
+        "name": "查询对账报告",
+        "summary": "按 task_id 查询对账任务状态、进度与差异清单（四类差异，双侧原始引用）。"
+       }
+      }
+     },
+     "list_billing_rules": {
+      "canonical": {
+       "brief": "list_billing_rules: READ — paginated billing rule versions with status (pending_approval/active/retired) and effective windows."
+      },
+      "human": {
+       "en": {
+        "name": "List billing rules",
+        "summary": "Paginated list of billing rule versions and statuses."
+       },
+       "es": {
+        "name": "Listar reglas de facturación",
+        "summary": "Lista paginada de versiones y estados de reglas."
+       },
+       "fr": {
+        "name": "Lister les règles de facturation",
+        "summary": "Liste paginée des versions et statuts de règles."
+       },
+       "ja": {
+        "name": "計費ルール一覧",
+        "summary": "計費ルールの版と状態をページング照会します。"
+       },
+       "zh": {
+        "name": "查询计费规则",
+        "summary": "分页查询计费规则版本与状态（待审批/生效/退役）。"
+       }
+      }
+     },
+     "list_credit_reservations": {
+      "canonical": {
+       "brief": "Lists credit reservation details with derived state reserved/expired/released as read-only facts; it never releases or mutates, and orphan detection belongs to the order-aware side."
+      },
+      "human": {
+       "en": {
+        "name": "List credit reservations",
+        "summary": "Lists credit reservation details with derived states (reserved, expired, released) as read-only facts; it releases nothing, and orphan detection stays with the order-aware side."
+       },
+       "es": {
+        "name": "Listar reservas de crédito",
+        "summary": "Lista el detalle de reservas y sus estados derivados (reservada, vencida, liberada) en solo lectura; no libera ni cambia nada y la detección de huérfanas queda del lado que ve los pedidos."
+       },
+       "fr": {
+        "name": "Lister les réserves de crédit",
+        "summary": "Liste le détail des réserves et leurs états dérivés (réservée, expirée, libérée) en lecture seule ; elle ne libère ni ne change rien, l'orphelin revient au côté qui voit les commandes."
+       },
+       "ja": {
+        "name": "与信の引当を一覧",
+        "summary": "与信引当の明細と派生状態（確保中・期限切れ・解放済み）を読み取り専用で一覧します。解放も状態変更も行わず、孤立判定は注文が見える側が担います。"
+       },
+       "zh": {
+        "name": "列出信用占用",
+        "summary": "只读列出信用占用明细与派生状态（占用中、已过期、已释放）；不释放占用、不动状态，孤儿判定由能看到订单的一侧做。"
+       }
+      }
+     },
+     "list_fees": {
+      "canonical": {
+       "brief": "list_fees: READ — paginated fee details with status (normal/reversed) and reversal links."
+      },
+      "human": {
+       "en": {
+        "name": "List fees",
+        "summary": "Paginated fee details with status and reversal links."
+       },
+       "es": {
+        "name": "Listar detalles de cobro",
+        "summary": "Lista paginada de detalles de cobro con enlaces de reversión."
+       },
+       "fr": {
+        "name": "Lister les frais",
+        "summary": "Détails de frais paginés avec liens de contrepassation."
+       },
+       "ja": {
+        "name": "費用明細一覧",
+        "summary": "生成済みの費用明細をページング照会します。"
+       },
+       "zh": {
+        "name": "查询费用明细",
+        "summary": "分页查询已生成的费用明细（含状态与红冲关联）。"
+       }
+      }
+     },
+     "list_proposals": {
+      "canonical": {
+       "brief": "list_proposals: READ — paged list of the tenant's proposals with status (pending / confirmed / rejected), tenant-isolated; each response carries a rows_returned stamp."
+      },
+      "human": {
+       "en": {
+        "name": "List proposals",
+        "summary": "Paged read of the tenant's proposals and their status (pending, confirmed, rejected)."
+       },
+       "es": {
+        "name": "Listar propuestas",
+        "summary": "Lectura paginada de las propuestas del inquilino y su estado (pendiente, confirmada, rechazada)."
+       },
+       "fr": {
+        "name": "Lister les propositions",
+        "summary": "Lecture paginée des propositions du locataire et de leur état (en attente, confirmée, refusée)."
+       },
+       "ja": {
+        "name": "提案一覧を照会",
+        "summary": "自テナントの proposal 一覧と状態（未確認・確認済み・拒否）をページングで照会します。"
+       },
+       "zh": {
+        "name": "查询提案列表",
+        "summary": "分页查询本租户的 proposal 列表及状态（待确认/已确认/已拒绝）。"
+       }
+      }
+     },
+     "query_balance": {
+      "canonical": {
+       "brief": "query_balance: READ — balances by account and currency, deterministically recomputed from journal_entries (no stored balance field); tenant-isolated; rows_returned stamp included."
+      },
+      "human": {
+       "en": {
+        "name": "Query balance",
+        "summary": "Returns balances per account and currency, recomputed from journal entries; no stored balance column."
+       },
+       "es": {
+        "name": "Consultar saldo",
+        "summary": "Devuelve saldos por cuenta y moneda, recalculados desde los asientos; sin columna de saldo almacenada."
+       },
+       "fr": {
+        "name": "Consulter le solde",
+        "summary": "Renvoie les soldes par compte et devise, recalculés depuis les écritures ; aucune colonne de solde stockée."
+       },
+       "ja": {
+        "name": "残高を照会",
+        "summary": "科目・通貨別の残高を照会。残高は全仕訳から決定的に再計算され、独立した残高列はありません。"
+       },
+       "zh": {
+        "name": "查询余额",
+        "summary": "按科目/币种查询余额；余额由全部分录确定性重算，不设独立余额字段。"
+       }
+      }
+     },
+     "query_credit": {
+      "canonical": {
+       "brief": "query_credit: READ — customer credit position: limit, AR balance recomputed from journal entries, reserved, available."
+      },
+      "human": {
+       "en": {
+        "name": "Query credit",
+        "summary": "Customer credit position: limit, AR balance (recomputed from the journal), reserved, and available."
+       },
+       "es": {
+        "name": "Consultar crédito",
+        "summary": "Posición crediticia: límite, saldo AR, reservado y disponible."
+       },
+       "fr": {
+        "name": "Consulter le crédit",
+        "summary": "Position crédit : limite, solde AR, réservé et disponible."
+       },
+       "ja": {
+        "name": "与信照会",
+        "summary": "限度額・売掛残高（仕訳再計算）・予約済み・利用可能を照会します。"
+       },
+       "zh": {
+        "name": "查询信用额度",
+        "summary": "客户信用口径查询：额度上限、应收余额（账本重算）、已占用、可用额度。"
+       }
+      }
+     },
+     "query_entries": {
+      "canonical": {
+       "brief": "query_entries: READ — paged posted journal lines carrying original currency, converted base-currency amount with FX rate / as_of / source, provenance, timestamps and reversal links; rows_returned stamp included."
+      },
+      "human": {
+       "en": {
+        "name": "Query journal lines",
+        "summary": "Paged read of posted journal lines with original and converted amounts, FX provenance, source references, timestamps and reversal links."
+       },
+       "es": {
+        "name": "Consultar asientos",
+        "summary": "Lectura paginada de asientos contabilizados (importe original y convertido, procedencia del FX, referencias, marcas de tiempo y vínculos de reversión)."
+       },
+       "fr": {
+        "name": "Consulter les écritures",
+        "summary": "Lecture paginée des écritures comptabilisées (montant original et converti, provenance du FX, références, horodatages et liens de contre-écriture)."
+       },
+       "ja": {
+        "name": "仕訳を照会",
+        "summary": "計上済み仕訳をページングで照会（原貨・換算、出所、参照、タイムスタンプ、沖正関連を含みます）。"
+       },
+       "zh": {
+        "name": "查询已入账分录",
+        "summary": "分页查询已入账分录（含原币/折算、出处、来源引用、时间戳、冲正关联）。"
+       }
+      }
+     },
+     "reject_proposal": {
+      "canonical": {
+       "brief": "reject_proposal: WRITE — rejects a proposal and records an audit trail; no journal posting, ledger state unchanged. Rejected proposals stay queryable via list_proposals."
+      },
+      "human": {
+       "en": {
+        "name": "Reject proposal",
+        "summary": "Rejects a proposal with an audit trail; no journal lines are posted and the ledger state is unchanged."
+       },
+       "es": {
+        "name": "Rechazar propuesta",
+        "summary": "Rechaza una propuesta con huella de auditoría; no asienta líneas en el diario."
+       },
+       "fr": {
+        "name": "Rejeter la proposition",
+        "summary": "Rejette une proposition avec une trace d'audit ; aucune écriture n'est enregistrée."
+       },
+       "ja": {
+        "name": "提案を拒否",
+        "summary": "proposal を拒否し、監査痕跡を残して仕訳には計上しません。"
+       },
+       "zh": {
+        "name": "拒绝提案",
+        "summary": "拒绝 proposal，留审计痕迹且不入账。"
+       }
+      }
+     },
+     "release_credit": {
+      "canonical": {
+       "brief": "release_credit: WRITE — releases a reserved credit amount by stable_id after cancellation or settlement; fully traceable."
+      },
+      "human": {
+       "en": {
+        "name": "Release credit",
+        "summary": "Releases a previously reserved credit amount after cancellation or payment; fully traceable."
+       },
+       "es": {
+        "name": "Liberar crédito",
+        "summary": "Libera el crédito reservado tras cancelación o pago."
+       },
+       "fr": {
+        "name": "Libérer le crédit",
+        "summary": "Libère le crédit réservé après annulation ou paiement."
+       },
+       "ja": {
+        "name": "信用枠を解放",
+        "summary": "取消・入金後に予約済みの与信枠を解放します。"
+       },
+       "zh": {
+        "name": "释放信用额度",
+        "summary": "取消/回款后释放已占用的信用额度，回冲可追溯。"
+       }
+      }
+     },
+     "reserve_credit": {
+      "canonical": {
+       "brief": "reserve_credit: WRITE — reserves customer credit by stable_id (idempotent); refuses with CREDIT_EXCEEDED and a breakdown when insufficient; memo-tracking only, never journal lines."
+      },
+      "human": {
+       "en": {
+        "name": "Reserve credit",
+        "summary": "Reserves the customer's credit line on order confirmation; idempotent, insufficient credit is rejected with a breakdown. Memo-track only, no journal lines."
+       },
+       "es": {
+        "name": "Reservar crédito",
+        "summary": "Reserva la línea de crédito del cliente; idempotente, rechazo con desglose."
+       },
+       "fr": {
+        "name": "Réserver le crédit",
+        "summary": "Réserve la ligne de crédit du client ; idempotent, refus avec détail."
+       },
+       "ja": {
+        "name": "信用枠を予約",
+        "summary": "注文確認時に顧客の与信枠を予約します。冪等、不足時は明細付きで拒否。"
+       },
+       "zh": {
+        "name": "占用信用额度",
+        "summary": "订单确认时占用客户信用额度：同 stable_id 幂等；额度不足拒绝并给明细解释。占用为备忘口径，不写复式分录。"
+       }
+      }
+     },
+     "reverse_fee": {
+      "canonical": {
+       "brief": "reverse_fee: WRITE (confirmation lane) — creates a linked reversal fee row; the original row stays immutable (append-only); journal correction goes through the confirm gate."
+      },
+      "human": {
+       "en": {
+        "name": "Reverse a fee",
+        "summary": "Reverses a generated fee with a linked reversal row; the original row is immutable (append-only)."
+       },
+       "es": {
+        "name": "Revertir un cobro",
+        "summary": "Revierte un cobro con fila vinculada; la original es inmutable."
+       },
+       "fr": {
+        "name": "Contrepasser des frais",
+        "summary": "Contrepassation liée ; la ligne d'origine est immuable."
+       },
+       "ja": {
+        "name": "費用を赤冲",
+        "summary": "生成済み費用を赤冲します。原明細は変更不可（append-only）。"
+       },
+       "zh": {
+        "name": "费用红冲",
+        "summary": "对已生成费用做红冲：生成反向明细并关联原明细，原明细不可改不可删（append-only）。"
+       }
+      }
+     },
+     "run_reconciliation": {
+      "canonical": {
+       "brief": "run_reconciliation: LONG-RUNNING read-only pass over two source streams; returns task_id immediately, zero changes to external systems; status and progress queryable via get_recon_report."
+      },
+      "human": {
+       "en": {
+        "name": "Run reconciliation",
+        "summary": "Aligns two source streams in a read-only pass, returns a task_id immediately; no changes to external systems."
+       },
+       "es": {
+        "name": "Ejecutar conciliación",
+        "summary": "Alinea dos flujos en modo de solo lectura y devuelve un task_id al instante; sin cambios en sistemas externos."
+       },
+       "fr": {
+        "name": "Lancer le rapprochement",
+        "summary": "Aligne deux flux en lecture seule et renvoie un task_id immédiatement ; sans changement sur les systèmes externes."
+       },
+       "ja": {
+        "name": "二源を突合",
+        "summary": "二源流水を読み取り専用で突合し、ただちに task_id を返します。外部システムは読み取り専用です。"
+       },
+       "zh": {
+        "name": "运行两源对账",
+        "summary": "运行两源流水对账（只读滩头），立即返回 task_id；对外部系统保持只读、不作数据改动。"
+       }
+      }
+     },
+     "simulate_billing": {
+      "canonical": {
+       "brief": "simulate_billing: READ (dry-run) — replays a historical event set under a draft rule config and reports fee differences versus the active rule."
+      },
+      "human": {
+       "en": {
+        "name": "Simulate billing",
+        "summary": "Replays historical events under a draft rule to compare fee differences before go-live."
+       },
+       "es": {
+        "name": "Simular facturación",
+        "summary": "Repite eventos históricos para comparar diferencias antes de activar."
+       },
+       "fr": {
+        "name": "Simuler la facturation",
+        "summary": "Rejoue des événements historiques pour comparer avant mise en ligne."
+       },
+       "ja": {
+        "name": "計費シミュレーション",
+        "summary": "稼働前に過去イベントで試算し、新旧ルールの差異を比較します。"
+       },
+       "zh": {
+        "name": "计费试算",
+        "summary": "规则上线前按历史事件集模拟试算并对比新旧规则费用差异。"
+       }
+      }
+     },
+     "submit_billing_rule": {
+      "canonical": {
+       "brief": "submit_billing_rule: WRITE (confirmation lane) — creates a new billing rule version (pending_approval) with rate_source mandatory; overlap/conflict and coverage-gap detection blocks activation."
+      },
+      "human": {
+       "en": {
+        "name": "Submit billing rule",
+        "summary": "Creates a new billing rule version pending approval; rates must carry a source, conflicts and coverage gaps are detected."
+       },
+       "es": {
+        "name": "Enviar regla de facturación",
+        "summary": "Crea una nueva versión de regla de facturación pendiente de aprobación; las tarifas deben indicar su fuente."
+       },
+       "fr": {
+        "name": "Soumettre une règle de facturation",
+        "summary": "Crée une nouvelle version de règle en attente d'approbation ; les tarifs doivent indiquer leur source."
+       },
+       "ja": {
+        "name": "計費ルールを提出",
+        "summary": "承認待ちの計費ルール新版を作成します。料率には出所が必須で、重複や漏れは検出されます。"
+       },
+       "zh": {
+        "name": "提交计费规则",
+        "summary": "提交计费规则新版本（待审批），费率须带出处；与既有规则重叠冲突或覆盖缺失会被检测拦截。"
+       }
+      }
+     },
+     "submit_proposal": {
+      "canonical": {
+       "brief": "submit_proposal: WRITE — inserts one proposals row keyed by stable_id (unique index), never posts journal lines; a duplicate stable_id returns the original result. Idempotent by stable_id; no bypass of the confirm gate."
+      },
+      "human": {
+       "en": {
+        "name": "Submit proposal",
+        "summary": "Creates a proposals row only, never posting to the journal; a repeat with the same stable_id returns the original result."
+       },
+       "es": {
+        "name": "Enviar propuesta",
+        "summary": "Crea solo una fila de proposals, sin asentar en el diario; repetir con el mismo stable_id devuelve el primer resultado."
+       },
+       "fr": {
+        "name": "Soumettre une proposition",
+        "summary": "Crée uniquement une ligne de proposals, sans enregistrer d'écriture ; un même stable_id renvoie le premier résultat."
+       },
+       "ja": {
+        "name": "提案を提出",
+        "summary": "proposals 行のみを作成し、仕訳には計上しません。同一 stable_id の再提出は初回の結果を返します。"
+       },
+       "zh": {
+        "name": "提交拟入账事件",
+        "summary": "提交一条拟入账事件（proposal），仅入 proposals 表、不直接改变账本；同 stable_id 重复提交返回首次结果。"
+       }
+      }
+     }
+    }
+   }
+  },
   "fd-find-data-business-mcp": {
    "annotation": {
     "canonical": {
@@ -7269,6 +8051,33 @@
      "updatedAt": "2026-11-02"
     },
     "tools": {
+     "get_body": {
+      "canonical": {
+       "brief": "Returns an item's full text by doc_id for service-to-service use; a missing body is reported as a structured error, never as an empty string."
+      },
+      "human": {
+       "en": {
+        "name": "Get item body",
+        "summary": "Returns an item's full text by doc_id as a read-only lookup; a missing body yields a structured error rather than an empty string."
+       },
+       "es": {
+        "name": "Obtener el cuerpo del ítem",
+        "summary": "Devuelve el texto completo de un ítem por doc_id en modo solo lectura; si falta el cuerpo informa un error estructurado en vez de una cadena vacía."
+       },
+       "fr": {
+        "name": "Obtenir le corps de l'élément",
+        "summary": "Renvoie le texte intégral d'un élément par doc_id en lecture seule ; si le corps manque, une erreur structurée est renvoyée plutôt qu'une chaîne vide."
+       },
+       "ja": {
+        "name": "本文を取得",
+        "summary": "doc_id で項目の全文を取得します（読み取り専用）。本文が無い場合は空文字ではなく構造化されたエラーを返します。"
+       },
+       "zh": {
+        "name": "取条目正文",
+        "summary": "按 doc_id 取回条目全文，只读；正文缺失时返回结构化错误而不是空字符串。"
+       }
+      }
+     },
      "get_item": {
       "canonical": {
        "brief": "Returns one item's detail: doc_id, body-text status, and the source URL."
@@ -8124,7 +8933,7 @@
        },
        "ja": {
         "name": "データカバレッジ表示",
-        "summary": "観測カバレッジを集計し、または概念ごとに示します。概念数、カバー済み数、保存行数、欠損を返します。"
+        "summary": "観測カバレッジを集計し、または概念ごとに示します。概念数、カバー済み数、格納行数、欠損を返します。"
        },
        "zh": {
         "name": "查看数据覆盖",
@@ -8183,6 +8992,141 @@
        "zh": {
         "name": "强制抓取数据",
         "summary": "对单个概念、实体与日期强制抓取，绕过缓存时效，返回该次抓取结果。"
+       }
+      }
+     },
+     "flower_company_financials": {
+      "canonical": {
+       "brief": "Read-only: consolidated revenue/operating profit/net income with region-derived currency; flower revenue share null when undisclosed; segment revenue unavailable (SEC dimensions stripped); a company not yet crawled and JP EDINET each return a reason, never 0."
+      },
+      "human": {
+       "en": {
+        "name": "Flower company financials",
+        "summary": "Reads consolidated revenue, operating profit and net income for universe companies with the currency stated; segment revenue and unfinished lanes return an explicit reason, not a number."
+       },
+       "es": {
+        "name": "Finanzas de empresas florales",
+        "summary": "Lee ingresos, beneficio operativo y beneficio neto consolidados de las empresas del universo indicando la moneda; los segmentos devuelven un motivo explícito, no una cifra."
+       },
+       "fr": {
+        "name": "Finances des entreprises florales",
+        "summary": "Lit le chiffre d'affaires, le résultat opérationnel et le résultat net consolidés des sociétés de l'univers avec la devise ; les segments renvoient un motif explicite, pas un chiffre."
+       },
+       "ja": {
+        "name": "花卉企業財務",
+        "summary": "ユニバース内企業の売上高・営業利益・純利益を、通貨を明示して読み出します。セグメント収益や未実装のレーンは数値ではなく明示的な理由を返します。"
+       },
+       "zh": {
+        "name": "花卉公司财务",
+        "summary": "读取宇宙内公司的营业收入、营业利润、净利润序列并标注币种；分部收入、未纳入抓取的公司与日股 EDINET 凭据逐项给出不可得原因，不以 0 顶替。"
+       }
+      }
+     },
+     "flower_planted_area": {
+      "canonical": {
+       "brief": "Read-only: AIPH planted area (ha) by country and product as a cross-section; each row keeps its own ref_year (2005–2024 mixed), no growth rates; AIPH carries area only — its trade chapter duplicates Eurostat and is not used."
+      },
+      "human": {
+       "en": {
+        "name": "Planted area",
+        "summary": "Reads AIPH planted area in hectares by country and product as a cross-section; every row carries its own reference year (2005–2024 mixed) and no growth rate is computed."
+       },
+       "es": {
+        "name": "Superficie plantada",
+        "summary": "Lee la superficie plantada de AIPH en hectáreas por país y producto como corte transversal; cada fila lleva su propio año de referencia (2005–2024 mezclados) y no se calcula crecimiento."
+       },
+       "fr": {
+        "name": "Surfaces plantées",
+        "summary": "Lit les surfaces plantées AIPH en hectares par pays et produit en coupe transversale ; chaque ligne porte son année de référence (2005–2024 mêlées) et aucun taux de croissance n'est calculé."
+       },
+       "ja": {
+        "name": "作付面積",
+        "summary": "国・品目別のAIPH作付面積（ヘクタール）をクロスセクションとして読み出します。各行が独自の基準年（2005–2024混在）を持ち、成長率は算出しません。"
+       },
+       "zh": {
+        "name": "花卉种植面积",
+        "summary": "按国家与品类读取 AIPH 种植面积（公顷）横截面；每行自带参考年（2005–2024 混合），不计算增长率，其贸易章与 Eurostat 重复故不采用。"
+       }
+      }
+     },
+     "flower_price_series": {
+      "canonical": {
+       "brief": "Read-only: one Dounan item's daily avg/high/low as three separate published calibers; unit comes from the item entity (CNY per stem or bunch); the upstream report spans only about two months by design; missing days reported, never filled."
+      },
+      "human": {
+       "en": {
+        "name": "Dounan flower prices",
+        "summary": "Reads one Dounan item's daily average, high and low prices as three independent published calibers; unit follows the item (CNY per stem or bunch), missing days reported, never filled."
+       },
+       "es": {
+        "name": "Precios de Dounan",
+        "summary": "Lee los precios diarios medio, máximo y mínimo de un artículo de Dounan como tres criterios independientes; la unidad depende del artículo (CNY por tallo o manojo) y los días faltantes se informan."
+       },
+       "fr": {
+        "name": "Prix de Dounan",
+        "summary": "Lit les prix quotidiens moyen, haut et bas d'un article de Dounan comme trois critères indépendants ; l'unité suit l'article (CNY par tige ou botte) et les jours manquants sont signalés."
+       },
+       "ja": {
+        "name": "斗南花卉価格系列",
+        "summary": "斗南市場の日次平均・高値・安値価格を3つの独立した算出基準として読み出します。単位は品目ごと（元/枝または元/束）で、欠損日は報告のみで補間しません。"
+       },
+       "zh": {
+        "name": "斗南花卉价格序列",
+        "summary": "按品类读取斗南花市日度均价、高价、低价三个独立口径；单位随品类（元/枝或元/把），上游报告仅约两个月，缺失日期只报告不插值。"
+       }
+      }
+     },
+     "flower_trade": {
+      "canonical": {
+       "brief": "Read-only: annual HS6 trade for 060311/060319/060120, never merged; outbound and inbound flows reported separately (FOB vs CIF); the trade lane is not yet scheduled, so absent rows carry that reason."
+      },
+      "human": {
+       "en": {
+        "name": "Flower trade lanes",
+        "summary": "Reads annual trade for three HS6 tiers — 060311 fresh roses, 060319 other fresh cut flowers, 060120 bulbs — never merged; outbound and inbound flows stay separate."
+       },
+       "es": {
+        "name": "Comercio floral",
+        "summary": "Lee el comercio anual de tres códigos HS6 — 060311 rosas frescas, 060319 otras flores cortadas frescas, 060120 bulbos — sin fusionarlos; las salidas y las entradas son flujos separados."
+       },
+       "fr": {
+        "name": "Commerce floral",
+        "summary": "Lit le commerce annuel de trois codes SH6 — 060311 roses fraîches, 060319 autres fleurs coupées fraîches, 060120 bulbes — jamais fusionnés ; les flux sortants et entrants restent distincts."
+       },
+       "ja": {
+        "name": "花卉貿易レーン",
+        "summary": "3つのHS6分類（060311 生のバラ、060319 その他の切り花、060120 球根類）の年次貿易を読み出します。区分は統合せず、輸出と輸入も別フローです。"
+       },
+       "zh": {
+        "name": "花卉贸易链",
+        "summary": "按三个海关税号（060311 玫瑰鲜切花、060319 其他鲜切花、060120 鳞茎球根）读取年度进出口；三档永不合并，出口与进口各自独立，该车道尚未排期，缺行带原因。"
+       }
+      }
+     },
+     "flower_universe": {
+      "canonical": {
+       "brief": "Read-only: flower universe — 7 listed companies, 23 Dounan items, 8 AIPH countries; every lane returns a count or an explicit reason (KIFA never held; HK/EU no listed flower target; trade chapter unscheduled; Dounan ~2-month window; AIPH years mixed)."
+      },
+      "human": {
+       "en": {
+        "name": "Flower universe",
+        "summary": "Lists the flower universe and per-lane availability: 7 listed companies in pure-flower and adjacency tiers, 23 Dounan commodity items, 8 countries in the AIPH planted-area chapter."
+       },
+       "es": {
+        "name": "Universo floral",
+        "summary": "Lista el universo floral y la disponibilidad por carril: 7 empresas cotizadas en niveles floral puro y adyacente, 23 artículos de Dounan y 8 países de AIPH."
+       },
+       "fr": {
+        "name": "Univers floral",
+        "summary": "Liste l'univers floral et la disponibilité par voie : 7 sociétés cotées (fleur pure et adjacence), 23 articles de Dounan et 8 pays du chapitre AIPH."
+       },
+       "ja": {
+        "name": "花卉ユニバース一覧",
+        "summary": "花卉ユニバースの登録内容とレーン別の可用性を返します。上場企業7社（純花卉・隣接の2層）、斗南の品目23件、AIPH作付面積の8か国。"
+       },
+       "zh": {
+        "name": "花卉宇宙总览",
+        "summary": "读取花卉双层宇宙的在册情况与各车道可用性：7 家上市公司（纯花卉/邻接两档）、23 个斗南品类、8 个 AIPH 种植面积国家；取不到的车道逐条给出原因。"
        }
       }
      },
@@ -8264,6 +9208,141 @@
        "zh": {
         "name": "图谱关系检索",
         "summary": "基于 NetworkX 执行实体关系的图查询；返回匹配的实体与关系。"
+       }
+      }
+     },
+     "hotel_benchmark": {
+      "canonical": {
+       "brief": "Industry benchmark side is always unavailable: STR/CoStar are paid and not connected; never a peer average or zero."
+      },
+      "human": {
+       "en": {
+        "name": "Hotel industry benchmark",
+        "summary": "Benchmark side is always unavailable: STR/CoStar are paid and unconnected; never substituted with peers or zero."
+       },
+       "es": {
+        "name": "Referencia del sector hotelero",
+        "summary": "El lado de referencia de una comparación sectorial siempre está indisponible (STR / CoStar son de pago y no están conectados); nunca se sustituye por una media de pares ni por cero."
+       },
+       "fr": {
+        "name": "Référence sectorielle hôtelière",
+        "summary": "Le côté référence d'une comparaison sectorielle est toujours indisponible (STR / CoStar payants, non connectés) ; jamais remplacé par une moyenne de pairs ni par zéro."
+       },
+       "ja": {
+        "name": "ホテル業界ベンチマーク",
+        "summary": "業界比較のベンチマーク側は常に入手不可です（STR / CoStar は有料で未接続）。同業平均や 0 で代替しません。"
+       },
+       "zh": {
+        "name": "酒店行业基准",
+        "summary": "行业基准对比的基准侧：恒返回不可得，因为 STR / CoStar 为付费数据且未接入；不以同业均值或 0 替代。"
+       }
+      }
+     },
+     "hotel_company_events": {
+      "canonical": {
+       "brief": "Read one company's HKEX/SEC announcement event face; metadata only, no revenue or profit inferred from bodies."
+      },
+      "human": {
+       "en": {
+        "name": "Hotel company disclosure events",
+        "summary": "Read one company's HKEX/SEC announcement metadata; never infers revenue or profit from announcement bodies."
+       },
+       "es": {
+        "name": "Eventos de divulgación de hoteleras",
+        "summary": "Lee el plano de eventos de una compañía (títulos de HKEX / presentaciones SEC); solo metadatos, sin inferir ingresos o beneficios del texto."
+       },
+       "fr": {
+        "name": "Événements de publication hôteliers",
+        "summary": "Lit le plan d'événements d'une société (titres HKEX / dépôts SEC) ; uniquement des métadonnées, sans déduire chiffre d'affaires ni résultat du texte."
+       },
+       "ja": {
+        "name": "ホテル企業の開示イベント",
+        "summary": "1 社の公告イベント面（HKEX タイトル・SEC 提出）を読み出します。メタデータのみで、本文から売上や利益を推定しません。"
+       },
+       "zh": {
+        "name": "酒店公司披露事件",
+        "summary": "读取一家公司的公告事件面（港交所标题事件 / SEC 申报）；只报公告元数据，不从正文反推营收或利润。"
+       }
+      }
+     },
+     "hotel_kpi": {
+      "canonical": {
+       "brief": "Read one company's RevPAR/ADR/occupancy with caliber and as-of; no-lane markets and carrier-less companies return explicit unavailability."
+      },
+      "human": {
+       "en": {
+        "name": "Hotel operating KPIs",
+        "summary": "Read one company's RevPAR/ADR/occupancy with source, granularity and as-of per point; no peer substitution."
+       },
+       "es": {
+        "name": "KPI operativos hoteleros",
+        "summary": "Lee RevPAR / ADR / ocupación de una compañía con fuente, granularidad y as-of por punto; los mercados sin canal devuelven indisponibilidad explícita, sin usar cifras de pares."
+       },
+       "fr": {
+        "name": "KPI d'exploitation hôtelière",
+        "summary": "Lit le RevPAR / ADR / taux d'occupation d'une société avec source, granularité et as-of par point ; les marchés sans canal renvoient une indisponibilité explicite, jamais les chiffres d'un pair."
+       },
+       "ja": {
+        "name": "ホテル営業 KPI",
+        "summary": "1 社の RevPAR・ADR・稼働率を、各点の出所・粒度・as-of 付きで読み出します。経路のない市場は他社値で代替せず、入手不可を明示します。"
+       },
+       "zh": {
+        "name": "酒店经营 KPI",
+        "summary": "读取一家公司的 RevPAR / 平均房价 / 出租率读数，逐点带来源、粒度与 as-of；无车道市场与无载体公司返回显式不可得，不借同业数值。"
+       }
+      }
+     },
+     "hotel_series": {
+      "canonical": {
+       "brief": "Read one hotel series (star-rated quarterly, domestic travel, EU accommodation) with source_used, caliber and as-of per point."
+      },
+      "human": {
+       "en": {
+        "name": "Hotel indicator series",
+        "summary": "Read one hotel series with source, caliber and as-of per point; empty concepts return an explicit unavailability block."
+       },
+       "es": {
+        "name": "Series de indicadores hoteleros",
+        "summary": "Lee una serie hotelera por código de concepto (hoteles por estrellas trimestral, viajes nacionales, alojamiento UE); cada punto lleva fuente y calibre, y el resultado lleva as-of y número de periodos."
+       },
+       "fr": {
+        "name": "Séries d'indicateurs hôteliers",
+        "summary": "Lit une série hôtelière par code de concept (hôtels classés trimestriel, voyages domestiques, hébergement UE) ; chaque point porte sa source et son calibre, avec l'as-of et le nombre de périodes."
+       },
+       "ja": {
+        "name": "ホテル指標系列",
+        "summary": "コンセプトコードでホテル系列を 1 本読み出します（星級ホテル四半期・国内旅行・EU 宿泊）。各点に出所と口径、全体に as-of と期数が付きます。"
+       },
+       "zh": {
+        "name": "酒店指标序列",
+        "summary": "按概念码读取一条酒店序列（星级饭店季度、国内出游、欧盟住宿）；每点带来源与口径，序列携带 as-of、期数与口径声明。"
+       }
+      }
+     },
+     "hotel_universe": {
+      "canonical": {
+       "brief": "Hotel watch universe: 33 companies with region/segment/ticker/lanes; no-lane and limited-carrier markets declared unavailable."
+      },
+      "human": {
+       "en": {
+        "name": "Hotel watch universe",
+        "summary": "List 33 hotel companies with region, segment, ticker and lanes; no-lane markets carry an explicit unavailability reason."
+       },
+       "es": {
+        "name": "Universo de hoteles",
+        "summary": "Lista las 33 compañías hoteleras con región, segmento, ticker y canales; los mercados sin canal declaran el motivo de no disponibilidad."
+       },
+       "fr": {
+        "name": "Univers de l'hôtellerie",
+        "summary": "Liste les 33 sociétés hôtelières avec région, segment, ticker et canaux ; les marchés sans canal déclarent explicitement le motif d'indisponibilité."
+       },
+       "ja": {
+        "name": "ホテル監視ユニバース",
+        "summary": "ホテル企業 33 社の地域・業態・銘柄・データ経路を一覧し、経路のない市場は入手不可の理由を明示します。"
+       },
+       "zh": {
+        "name": "酒店监控宇宙",
+        "summary": "列出 33 家酒店公司的地区、业态、票符与数据车道；无车道市场（欧股）与载体受限市场（台股快照、日股月次）逐家标注不可得原因。"
        }
       }
      },
@@ -9240,18 +10319,13 @@
       }
      },
      "restaurant_company_events": {
+      "canonical": {
+       "brief": "Reads a restaurant company's HKEX/SEC disclosure events with source_used, disclosure date and doc_url; markets without an event lane return explicit reasons."
+      },
       "human": {
-       "zh": {
-        "name": "餐饮公司披露事件",
-        "summary": "按实体读取餐饮公司的披露事件，港股取自披露易、美股取自 SEC EDGAR，每条带来源、披露日期与公告链接。"
-       },
        "en": {
         "name": "Restaurant company events",
         "summary": "Read a restaurant company's disclosure events from HKEX or SEC EDGAR, each with source, disclosure date and document link."
-       },
-       "ja": {
-        "name": "飲食企業の開示イベント",
-        "summary": "飲食企業の開示イベントを実体別に読み取り、HKEX または SEC EDGAR を出所とし、各件に来源・開示日・文書リンクを付けます。"
        },
        "es": {
         "name": "Eventos de empresas de restauración",
@@ -9260,25 +10334,25 @@
        "fr": {
         "name": "Événements des entreprises de restauration",
         "summary": "Lit les événements de publication d'une entreprise de restauration depuis HKEX ou SEC EDGAR, chacun avec source, date de publication et lien vers le document."
+       },
+       "ja": {
+        "name": "飲食企業の開示イベント",
+        "summary": "飲食企業の開示イベントを実体別に読み取り、HKEX または SEC EDGAR を出所とし、各件に来源・開示日・文書リンクを付けます。"
+       },
+       "zh": {
+        "name": "餐饮公司披露事件",
+        "summary": "按实体读取餐饮公司的披露事件，港股取自披露易、美股取自 SEC EDGAR，每条带来源、披露日期与公告链接。"
        }
-      },
-      "canonical": {
-       "brief": "Reads a restaurant company's HKEX/SEC disclosure events with source_used, disclosure date and doc_url; markets without an event lane return explicit reasons."
       }
      },
      "restaurant_company_financials": {
+      "canonical": {
+       "brief": "Reads quarterly revenue/operating profit/net income with source_used and as_of; HK, JP, TW and short-window cases return explicit unavailable reasons."
+      },
       "human": {
-       "zh": {
-        "name": "餐饮公司季度财务",
-        "summary": "按实体读取餐饮公司的季度营收、营业利润与净利观测，每点带来源与口径日期；不可得市场返回显式原因。"
-       },
        "en": {
         "name": "Restaurant company financials",
         "summary": "Read quarterly revenue, operating profit and net income for a restaurant company, each point with source and as-of date; unavailable markets return explicit reasons."
-       },
-       "ja": {
-        "name": "飲食企業の四半期財務",
-        "summary": "飲食企業の四半期売上高・営業利益・純利益を実体別に読み取り、各点に来源と基準日を付けます。不可得の市場は明示的な理由を示します。"
        },
        "es": {
         "name": "Finanzas trimestrales de restaurantes",
@@ -9287,25 +10361,25 @@
        "fr": {
         "name": "Finances trimestrielles de restauration",
         "summary": "Lit le chiffre d'affaires, le résultat opérationnel et le résultat net trimestriels, avec source et date de référence par point ; les marchés indisponibles donnent des motifs explicites."
+       },
+       "ja": {
+        "name": "飲食企業の四半期財務",
+        "summary": "飲食企業の四半期売上高・営業利益・純利益を実体別に読み取り、各点に来源と基準日を付けます。不可得の市場は明示的な理由を示します。"
+       },
+       "zh": {
+        "name": "餐饮公司季度财务",
+        "summary": "按实体读取餐饮公司的季度营收、营业利润与净利观测，每点带来源与口径日期；不可得市场返回显式原因。"
        }
-      },
-      "canonical": {
-       "brief": "Reads quarterly revenue/operating profit/net income with source_used and as_of; HK, JP, TW and short-window cases return explicit unavailable reasons."
       }
      },
      "restaurant_sampling_notices": {
+      "canonical": {
+       "brief": "Reads individual SAMR inspection notices by category with date, URL and restaurant flag; never an aggregate series."
+      },
       "human": {
-       "zh": {
-        "name": "抽检通告事件",
-        "summary": "按类别读取市场监管总局食品安全抽检通告的单条事件，返回日期、链接与餐饮相关标记；不返回聚合时序。"
-       },
        "en": {
         "name": "SAMR sampling notices",
         "summary": "Read individual SAMR food-inspection notices by category, with date, link and restaurant-related flag; no aggregate series is returned."
-       },
-       "ja": {
-        "name": "抽出検査通告",
-        "summary": "カテゴリ別に市場監督管理総局の食品安全抽出検査通告を一件ずつ読み取り、日付・リンク・飲食関連フラグを示します。集計系列は示しません。"
        },
        "es": {
         "name": "Avisos de muestreo SAMR",
@@ -9314,25 +10388,25 @@
        "fr": {
         "name": "Avis de prélèvement SAMR",
         "summary": "Lit les avis individuels d'inspection alimentaire de la SAMR par catégorie, avec date, lien et indicateur de lien avec la restauration ; aucune série agrégée n'est renvoyée."
+       },
+       "ja": {
+        "name": "抽出検査通告",
+        "summary": "カテゴリ別に市場監督管理総局の食品安全抽出検査通告を一件ずつ読み取り、日付・リンク・飲食関連フラグを示します。集計系列は示しません。"
+       },
+       "zh": {
+        "name": "抽检通告事件",
+        "summary": "按类别读取市场监管总局食品安全抽检通告的单条事件，返回日期、链接与餐饮相关标记；不返回聚合时序。"
        }
-      },
-      "canonical": {
-       "brief": "Reads individual SAMR inspection notices by category with date, URL and restaurant flag; never an aggregate series."
       }
      },
      "restaurant_series": {
+      "canonical": {
+       "brief": "Reads a curated restaurant macro/cost series with source_used, as_of and caveats; the US CPI comparison pair is included."
+      },
       "human": {
-       "zh": {
-        "name": "餐饮宏观与成本序列",
-        "summary": "按概念码读取餐饮宏观与成本链序列（含美国 CPI 外食与在家就餐对照对），返回来源、口径日期与口径注记。"
-       },
        "en": {
         "name": "Restaurant macro series",
         "summary": "Read a restaurant macro or cost-chain series by concept code, including the US CPI away-from-home vs at-home pair, with source, as-of date and caveats."
-       },
-       "ja": {
-        "name": "飲食マクロ系列",
-        "summary": "概念コードで飲食マクロ・コスト系列を読み取り、米国 CPI の外食と家庭内食の対照を含め、来源・基準日・注記を示します。"
        },
        "es": {
         "name": "Series macro de restauración",
@@ -9341,25 +10415,25 @@
        "fr": {
         "name": "Séries macro de restauration",
         "summary": "Lit une série macro ou de coûts par code de concept, y compris la paire IPC américaine hors domicile et à domicile, avec source, date de référence et notes."
+       },
+       "ja": {
+        "name": "飲食マクロ系列",
+        "summary": "概念コードで飲食マクロ・コスト系列を読み取り、米国 CPI の外食と家庭内食の対照を含め、来源・基準日・注記を示します。"
+       },
+       "zh": {
+        "name": "餐饮宏观与成本序列",
+        "summary": "按概念码读取餐饮宏观与成本链序列（含美国 CPI 外食与在家就餐对照对），返回来源、口径日期与口径注记。"
        }
-      },
-      "canonical": {
-       "brief": "Reads a curated restaurant macro/cost series with source_used, as_of and caveats; the US CPI comparison pair is included."
       }
      },
      "restaurant_universe": {
+      "canonical": {
+       "brief": "Lists the 35-company listed-restaurant universe with region, segment, ticker, lanes and per-lane availability or explicit unavailable reasons."
+      },
       "human": {
-       "zh": {
-        "name": "餐饮公司宇宙",
-        "summary": "列出已注册的餐饮上市公司宇宙，按地区与细分筛选，并逐条标注各数据车道的可得或不可得状态。"
-       },
        "en": {
         "name": "Restaurant universe",
         "summary": "List the registered listed-restaurant universe filtered by region and segment, with each data lane marked as available or explicitly unavailable."
-       },
-       "ja": {
-        "name": "飲食企業ユニバース",
-        "summary": "登録済みの飲食上場企業ユニバースを地域・セグメントで絞り込み、各データレーンの可用性または明示的な不可得を示します。"
        },
        "es": {
         "name": "Universo de restaurantes",
@@ -9368,10 +10442,15 @@
        "fr": {
         "name": "Univers de la restauration",
         "summary": "Liste l'univers enregistré des restaurants cotés filtré par région et segment, chaque voie de données étant marquée disponible ou explicitement indisponible."
+       },
+       "ja": {
+        "name": "飲食企業ユニバース",
+        "summary": "登録済みの飲食上場企業ユニバースを地域・セグメントで絞り込み、各データレーンの可用性または明示的な不可得を示します。"
+       },
+       "zh": {
+        "name": "餐饮公司宇宙",
+        "summary": "列出已注册的餐饮上市公司宇宙，按地区与细分筛选，并逐条标注各数据车道的可得或不可得状态。"
        }
-      },
-      "canonical": {
-       "brief": "Lists the 35-company listed-restaurant universe with region, segment, ticker, lanes and per-lane availability or explicit unavailable reasons."
       }
      },
      "review_bindings": {
@@ -10426,6 +11505,33 @@
      "updatedAt": "2026-11-02"
     },
     "tools": {
+     "build_portfolio_intent": {
+      "canonical": {
+       "brief": "Returns a PortfolioIntent (with rationale and counts) from caller-supplied ratings plus a weighting rule equal_weight / conviction_weighted / target_upside_weighted, enforcing weights + cash_floor ≤ 1 by rejection rather than normalisation; no data access, no network."
+      },
+      "human": {
+       "en": {
+        "name": "Build portfolio intent",
+        "summary": "Derives this period's portfolio intent from ratings and a weighting rule; weights plus cash floor above 1 are refused, not normalised."
+       },
+       "es": {
+        "name": "Generar intención de cartera",
+        "summary": "Deriva la intención de cartera desde las calificaciones y una regla de ponderación; si pesos y colchón superan 1 se rechaza sin normalizar."
+       },
+       "fr": {
+        "name": "Construire l'intention de portefeuille",
+        "summary": "Déduit l'intention de portefeuille des notations et d'une règle de pondération ; au-delà de 1, poids et plancher sont refusés."
+       },
+       "ja": {
+        "name": "ポートフォリオ意図を生成",
+        "summary": "格付けと重み付け規則（等権重・確信度加重・目標上振れ加重）から当該期のポートフォリオ意図を導出します。ウェイト合計と現金下限が 1 を超える場合は正規化せず拒否します。"
+       },
+       "zh": {
+        "name": "生成组合意图",
+        "summary": "按评级与权重规则推导本期组合意图：等权、信心加权或目标空间加权；权重合计加现金底线不得超过 1，超出直接拒绝而不做归一化。"
+       }
+      }
+     },
      "build_valuation_synthesis": {
       "canonical": {
        "brief": "Valuation synthesis: weighted price target across methods with the measured disagreement ratio; above disagreement_threshold price_target and weights_used are null and weighting_basis is withheld."
@@ -10477,6 +11583,33 @@
        "zh": {
         "name": "查观测是否够用",
         "summary": "按非缺失观测数与所需门槛比较，返回是否充分与计数，不抛异常。"
+       }
+      }
+     },
+     "check_preconditions_monitorable": {
+      "canonical": {
+       "brief": "Classifies decision preconditions into monitorable / unmonitorable, returning each observation window and failure reason; an absent horizon yields window_undetermined rather than an unbounded window, and an optional resolvable_metrics whitelist flags metric_not_resolvable."
+      },
+      "human": {
+       "en": {
+        "name": "Check preconditions are monitorable",
+        "summary": "Splits a decision's preconditions into monitorable and unmonitorable with each observation window and failure reason; a missing horizon is undetermined, not unbounded."
+       },
+       "es": {
+        "name": "Comprobar monitorizabilidad de precondiciones",
+        "summary": "Divide las precondiciones en monitorizables y no monitorizables con su ventana de observación y el motivo; sin horizonte informa ventana indeterminada, no ilimitada."
+       },
+       "fr": {
+        "name": "Vérifier la monitorabilité des prémisses",
+        "summary": "Répartit les prémisses en monitorables et non monitorables avec la fenêtre d'observation et le motif ; sans horizon, la fenêtre est indéterminée, non illimitée."
+       },
+       "ja": {
+        "name": "前提の監視可否を検査",
+        "summary": "決定の前提を監視可能・不能の二群に分け、観測窓と不能理由を返します。期間が与えられない場合は無限窓と見なさず、窓未定と判定します。"
+       },
+       "zh": {
+        "name": "核查前提可监控性",
+        "summary": "把决策前提分成可监控与不可监控两组，各自给出观察窗与不可监控原因；缺时间跨度时不假设无限窗，而判为窗口未定。"
        }
       }
      },
@@ -11101,6 +12234,33 @@
        }
       }
      },
+     "detect_conflicts": {
+      "canonical": {
+       "brief": "Detects conflicting decisions over the same subject, separates temporal evolution and unresolvable references, and refuses by name any record dated after as_of."
+      },
+      "human": {
+       "en": {
+        "name": "Detect decision conflicts",
+        "summary": "Finds contradictory decisions on the same subject and lists temporal evolution separately; records dated after the reference day are refused by name rather than silently dropped."
+       },
+       "es": {
+        "name": "Detectar conflictos entre decisiones",
+        "summary": "Encuentra decisiones contradictorias sobre el mismo sujeto y lista aparte la evolución temporal; los registros posteriores a la fecha de referencia se rechazan nombrándolos."
+       },
+       "fr": {
+        "name": "Détecter les conflits de décisions",
+        "summary": "Repère les décisions contradictoires sur un même sujet et liste à part l'évolution temporelle ; les enregistrements postérieurs à la date de référence sont refusés nommément."
+       },
+       "ja": {
+        "name": "決定の衝突を検出",
+        "summary": "同一対象で矛盾する決定を検出し、時系列の変遷は衝突と区別して別掲します。基準日より後の記録は黙って捨てず、名指しで拒否します。"
+       },
+       "zh": {
+        "name": "检出决策冲突",
+        "summary": "检出同一标的上相互矛盾的决策，时序演进单列而不计为冲突；口径日之后的记录拒算并逐条点名，不静默丢弃。"
+       }
+      }
+     },
      "detect_red_flags": {
       "canonical": {
        "brief": "Red-flag check on accruals, receivables, inventory and gross margin with configurable thresholds (defaults 0.10/0.20/0.20/0.10 echoed back); peer gross margin optional."
@@ -11290,6 +12450,60 @@
        }
       }
      },
+     "evaluate_portfolio_gate": {
+      "canonical": {
+       "brief": "Returns status ok / breached / unavailable plus per-criterion items and undetermined reasons; missing weights, thresholds or sector mapping map to unavailable, which execution paths must treat as a rejection rather than as not-breached."
+      },
+      "human": {
+       "en": {
+        "name": "Evaluate the portfolio risk gate",
+        "summary": "Three-state portfolio risk verdict (ok, breached, unavailable) with undetermined items and their reasons listed; missing inputs yield unavailable, which callers must treat as a rejection."
+       },
+       "es": {
+        "name": "Evaluar la compuerta de riesgo de cartera",
+        "summary": "Veredicto de riesgo de cartera en tres estados (ok, incumplido, no disponible) con los ítems indeterminados y su motivo; si faltan entradas el resultado es no disponible y debe tratarse como rechazo."
+       },
+       "fr": {
+        "name": "Évaluer le seuil de risque du portefeuille",
+        "summary": "Verdict de risque de portefeuille à trois états (ok, dépassé, indisponible) avec les éléments indéterminés et leur motif ; une entrée manquante donne indisponible, à traiter comme un refus."
+       },
+       "ja": {
+        "name": "ポートフォリオのリスク判定",
+        "summary": "組合レベルの三状態判定（ok・抵触・判定不能）を返し、判定不能の項目は理由付きで別掲します。入力欠落時は判定不能であり、呼び出し側は拒否条件として扱う必要があります。"
+       },
+       "zh": {
+        "name": "组合风控闸判定",
+        "summary": "组合级风控三态判定：通过、触达、不可判定；不可判定项单列原因，输入缺失即报不可判定，执行侧应把它当作拒绝条件。"
+       }
+      }
+     },
+     "list_pending_decisions": {
+      "canonical": {
+       "brief": "Lists unsettled decisions with a natural-day due estimate and matured flag, paged via limit/offset, optionally filtered by pack, record_kind (single / portfolio) and as_of_from."
+      },
+      "human": {
+       "en": {
+        "name": "List pending decisions",
+        "summary": "Pages through decisions still awaiting settlement with an estimated due date; not-yet-matured items stay in the list and are flagged, so they are never confused with having nothing to settle."
+       },
+       "es": {
+        "name": "Listar decisiones pendientes",
+        "summary": "Pagina las decisiones pendientes de liquidación con una fecha de vencimiento estimada; las aún no vencidas permanecen en la lista y marcadas, para no confundirlas con no tener nada que liquidar."
+       },
+       "fr": {
+        "name": "Lister les décisions en attente",
+        "summary": "Pagine les décisions en attente de règlement avec une échéance estimée ; les éléments non échus restent listés et signalés, pour ne pas les confondre avec l'absence de règlement à faire."
+       },
+       "ja": {
+        "name": "未決済の決定を一覧",
+        "summary": "決済待ちの決定をページングで一覧し、概算の期日を添えます。未到来のものも一覧に残して印を付け、決済対象なしと混同させません。"
+       },
+       "zh": {
+        "name": "列出待结算决策",
+        "summary": "分页列出待结算的决策记录并给出预计到期日；尚未到期的也留在清单里并标注未到期，避免与「没有要结的」混为一谈。"
+       }
+      }
+     },
      "rank_factor_scores": {
       "canonical": {
        "brief": "Average-rank (midrank) ranking of factor values, 1 = smallest; missing values get null and take no rank position; returns ranks, order and n_ties. Same tie rule as the Spearman IC."
@@ -11395,6 +12609,33 @@
        "zh": {
         "name": "结算决策收益",
         "summary": "按调用方传入的标的与基准价格序列算原始收益、基准收益与 alpha，幂等落库。"
+       }
+      }
+     },
+     "settle_portfolio": {
+      "canonical": {
+       "brief": "Settles one matured portfolio period atomically from caller-supplied legs plus benchmark on their common date axis, reporting weighted return, cash component and alpha; weights come from the record's PortfolioIntent, never re-supplied, and a repeat call returns the existing result."
+      },
+      "human": {
+       "en": {
+        "name": "Settle a portfolio record",
+        "summary": "Settles a matured portfolio period: weighted return, cash and excess over benchmark on the common date axis; a missing or extra leg rejects the period."
+       },
+       "es": {
+        "name": "Liquidar un registro de cartera",
+        "summary": "Liquida un periodo vencido: rentabilidad ponderada, efectivo y exceso sobre el índice en el eje común de fechas; una pata faltante o sobrante rechaza el periodo."
+       },
+       "fr": {
+        "name": "Régler un enregistrement de portefeuille",
+        "summary": "Règle une période échue : rendement pondéré, liquidités et excès sur l'indice sur l'axe de dates commun ; une jambe manquante ou en trop fait refuser la période."
+       },
+       "ja": {
+        "name": "ポートフォリオ記録を決済",
+        "summary": "満期のポートフォリオ期間を決済し、全銘柄と基準日の共通日軸で加重収益・現金部分・基準超過を算出します。脚の欠落や余剰は期間ごと拒否し、再実行時は既存結果を返します。"
+       },
+       "zh": {
+        "name": "结算组合记录",
+        "summary": "对已到期的组合记录做整期结算：在全部标的与基准日期的交集轴上算加权收益、现金部分与相对基准超额；缺腿或多腿即整次拒绝，重复调用返回既有结果。"
        }
       }
      },
@@ -11749,6 +12990,33 @@
        }
       }
      },
+     "to_target_weights": {
+      "canonical": {
+       "brief": "Converts a PortfolioIntent to TargetWeights without altering weights, universe or cash_floor, returning target_weights together with a valid flag; this is the step from research conclusion to executable weights."
+      },
+      "human": {
+       "en": {
+        "name": "Export target weights",
+        "summary": "Exports a portfolio intent losslessly as executable target weights: weights, universe and cash floor carry over unchanged."
+       },
+       "es": {
+        "name": "Exportar pesos objetivo",
+        "summary": "Exporta la intención de cartera sin pérdida como pesos objetivo ejecutables; pesos, universo y colchón de caja se mantienen idénticos."
+       },
+       "fr": {
+        "name": "Exporter les poids cibles",
+        "summary": "Exporte l'intention de portefeuille sans perte vers des poids cibles exécutables ; poids, univers et plancher de liquidités restent identiques."
+       },
+       "ja": {
+        "name": "目標ウェイトを出力",
+        "summary": "ポートフォリオ意図を実行側がそのまま使える目標ウェイトへ無損失で変換します。ウェイト・対象範囲・現金下限は同じ値で引き継ぎます。"
+       },
+       "zh": {
+        "name": "导出目标权重",
+        "summary": "把组合意图无损导出为执行侧可直接使用的目标权重：权重、标的范围与现金底线逐位相同。"
+       }
+      }
+     },
      "validate_no_lookahead": {
       "canonical": {
        "brief": "Lookahead guard, read-only: rejects points past min(as_of, declared_as_of), points whose point_as_of is later than as_of, and windows where test_start is not after train_end."
@@ -11773,6 +13041,33 @@
        "zh": {
         "name": "校验未来函数",
         "summary": "只读检查日期越界、逐点信息口径日泄露与窗口表顺序，违规即报错中止。"
+       }
+      }
+     },
+     "validate_portfolio_intent": {
+      "canonical": {
+       "brief": "Validates a PortfolioIntent strictly (unknown fields, invariants, exclusion reasons) and returns field-path error entries plus provenance; when no provenance check ran it reports provenance.checked=false rather than implying success."
+      },
+      "human": {
+       "en": {
+        "name": "Validate a portfolio intent",
+        "summary": "Strictly validates a portfolio intent — unknown fields, invariants, provenance and exclusion reasons — with each error carrying its field path; when no check ran it says so instead of implying a pass."
+       },
+       "es": {
+        "name": "Validar la intención de cartera",
+        "summary": "Valida estrictamente la intención de cartera —campos desconocidos, invariantes, procedencia, exclusiones— cada error con la ruta del campo; sin comprobación lo dice."
+       },
+       "fr": {
+        "name": "Valider l'intention de portefeuille",
+        "summary": "Valide strictement l'intention de portefeuille —champs inconnus, invariants, provenance, exclusions— chaque erreur portant le chemin du champ ; sans vérification elle est dite non vérifiée."
+       },
+       "ja": {
+        "name": "ポートフォリオ意図を検証",
+        "summary": "未知項目・不変条件・出所・除外理由を厳密に検証し、誤りは項目パス付きで返します。検証していない場合は合格と偽らず未検証として返します。"
+       },
+       "zh": {
+        "name": "校验组合意图",
+        "summary": "严格校验组合意图：未知字段、不变式、出处与排除原因，每条错误都带字段路径；没做校验时如实报未校验，不冒充已通过。"
        }
       }
      }
@@ -14460,6 +15755,60 @@
        }
       }
      },
+     "task_failed_items": {
+      "canonical": {
+       "brief": "Returns a task's failed or unfinished items for item-by-item reruns; empty on full pass, an iteration hint on partial failure, and an empty list for batch-family handles that cannot be reverse-derived."
+      },
+      "human": {
+       "en": {
+        "name": "List failed task items",
+        "summary": "Returns a task's failed or unfinished items for item-by-item reruns; an all-pass run yields an empty list, a partial failure carries an iteration note, and batch-family runs yield none."
+       },
+       "es": {
+        "name": "Listar los ítems fallidos",
+        "summary": "Devuelve los ítems fallidos o sin terminar de una tarea para reejecutarlos uno a uno; si todo pasó la lista va vacía, un fallo parcial lleva nota de iteración y los lotes no permiten derivarlos."
+       },
+       "fr": {
+        "name": "Lister les éléments en échec",
+        "summary": "Renvoie les éléments en échec ou inachevés d'une tâche pour un nouvel essai unitaire ; tout réussi donne une liste vide, un échec partiel porte une note d'itération."
+       },
+       "ja": {
+        "name": "失敗項目を取得",
+        "summary": "タスクの失敗・未完了項目を返し、項目ごとの再実行に使います。全通過なら空、部分失敗なら反復の注記付き、バッチ系は逆算できないため空です。"
+       },
+       "zh": {
+        "name": "取失败条目",
+        "summary": "取某任务的失败与未完成条目，供分项重跑；全通过时返回空表，部分失败时附迭代说明，批次类任务无法反推条目故返回空表。"
+       }
+      }
+     },
+     "task_status": {
+      "canonical": {
+       "brief": "Resolves status and result by task handle for both pipeline and batch families, returning found/status/progress/counts; a batch trace_id that is only a log key is reported unknown_not_persisted, never fabricated."
+      },
+      "human": {
+       "en": {
+        "name": "Get task status",
+        "summary": "Looks up status and result by task handle across both families; a missing record is reported as not found, and a batch handle that is only a log key is reported as not persisted."
+       },
+       "es": {
+        "name": "Consultar el estado de la tarea",
+        "summary": "Consulta estado y resultado por handle en ambas familias; si no hay registro lo informa como no encontrado y un handle de lote que solo es clave de log se informa como no persistido."
+       },
+       "fr": {
+        "name": "Consulter l'état d'une tâche",
+        "summary": "Interroge état et résultat par handle dans les deux familles ; sans enregistrement, il est déclaré introuvable, et un handle de lot simple clé de journal est déclaré non persisté."
+       },
+       "ja": {
+        "name": "タスク状態を照会",
+        "summary": "両ファミリのハンドルで状態と結果を照会します。見つからなければ未検出と正直に返し、バッチ系でログ相関キーにすぎない場合は未永続と明示します。"
+       },
+       "zh": {
+        "name": "查任务状态",
+        "summary": "按任务句柄统一查状态与结果；查不到即如实报未找到，批次句柄只作日志关联键时明确报未持久，不编造结果。"
+       }
+      }
+     },
      "type_metadata": {
       "canonical": {
        "brief": "Get detailed metadata for a single contract type."
@@ -14686,6 +16035,141 @@
        "zh": {
         "name": "列出检索凭据",
         "summary": "列出当前账户的检索凭据；凭据生命周期含列出、铸造、吊销三种操作，具体字段以服务端返回为准。"
+       }
+      }
+     },
+     "lex_matter_artifact_add": {
+      "canonical": {
+       "brief": "Adds one artifact to a matter under the artifact contract (kind, producer, refs, sha256, payload, provenance); field-level 422 and archived-matter 409 are relayed verbatim."
+      },
+      "human": {
+       "en": {
+        "name": "Add a matter artifact",
+        "summary": "Adds one artifact to a matter under the artifact contract; a missing required field comes back as a field-level 422 and an archived matter as 409, both relayed verbatim."
+       },
+       "es": {
+        "name": "Añadir un artefacto",
+        "summary": "Añade un artefacto al expediente según su contrato; si falta un campo obligatorio responde 422 nombrándolo y un expediente archivado 409, ambos retransmitidos tal cual."
+       },
+       "fr": {
+        "name": "Ajouter un artefact",
+        "summary": "Ajoute un artefact au dossier selon son contrat ; un champ requis manquant donne un 422 nommant le champ, un dossier archivé un 409, retransmis tels quels."
+       },
+       "ja": {
+        "name": "成果物を追加",
+        "summary": "契約に沿って案件へ成果物を一件追加します。必須項目の欠落は 422 で項目名を返し、アーカイブ済み案件は 409、いずれも原文のまま転送します。"
+       },
+       "zh": {
+        "name": "添加案卷产物",
+        "summary": "按产物契约给案件添加一张案卷产物：缺必填项上游 422 逐字段点名，案件已归档回 409；本服务原样转述。"
+       }
+      }
+     },
+     "lex_matter_artifact_list": {
+      "canonical": {
+       "brief": "Lists a matter's artifacts in insertion order with an optional kind filter; a read-only thin proxy to GET /api/console/matter/{id}/artifact."
+      },
+      "human": {
+       "en": {
+        "name": "List matter artifacts",
+        "summary": "Lists a matter's artifacts, optionally filtered by kind; without a filter it returns all of them in the order they were added."
+       },
+       "es": {
+        "name": "Listar artefactos",
+        "summary": "Lista los artefactos de un expediente con filtro opcional por tipo; sin filtro devuelve todos en el orden en que se añadieron."
+       },
+       "fr": {
+        "name": "Lister les artefacts",
+        "summary": "Liste les artefacts d'un dossier, filtrables par type ; sans filtre, tous sont renvoyés dans l'ordre d'ajout."
+       },
+       "ja": {
+        "name": "成果物一覧",
+        "summary": "案件の成果物を一覧し、種類で絞り込めます。指定しない場合は追加順に全件を返します。"
+       },
+       "zh": {
+        "name": "列案卷产物",
+        "summary": "列一个案件的全部产物，可按类别过滤；不带类别则返回全部，按添加顺序。"
+       }
+      }
+     },
+     "lex_matter_create": {
+      "canonical": {
+       "brief": "Creates a matter via POST /api/console/matter with a required title and optional cause code; the upstream tenant check is authoritative and the returned object carries id, status and creation time."
+      },
+      "human": {
+       "en": {
+        "name": "Open a matter",
+        "summary": "Opens a matter as the unit that gathers retrieval hits, drafts and review reports; the title is required and the cause code optional, never guessed when unknown."
+       },
+       "es": {
+        "name": "Abrir un expediente",
+        "summary": "Abre un expediente como unidad que agrupa resultados de búsqueda, borradores e informes; el título es obligatorio y el código de causa opcional, nunca adivinado."
+       },
+       "fr": {
+        "name": "Ouvrir un dossier",
+        "summary": "Ouvre un dossier comme unité regroupant résultats de recherche, brouillons et rapports ; le titre est requis, le code de cause optionnel et jamais deviné."
+       },
+       "ja": {
+        "name": "案件を起案",
+        "summary": "検索結果・文書・レビューを束ねる単位として案件を起案します。表題は必須、案由コードは任意で、判別できない場合は推測しません。"
+       },
+       "zh": {
+        "name": "开案",
+        "summary": "新开一个案件作为归集单位，检索命中、文书草稿与评审报告都挂在同一案上；标题必填、案由码可缺，识别不出案由时不编造。"
+       }
+      }
+     },
+     "lex_matter_list": {
+      "canonical": {
+       "brief": "Lists all matters visible to the calling customer in reverse chronological order; read-only, with tenant scoping enforced by the upstream service."
+      },
+      "human": {
+       "en": {
+        "name": "List matters",
+        "summary": "Lists every matter of the calling customer newest-first as a read-only view; tenant scoping is enforced upstream."
+       },
+       "es": {
+        "name": "Listar expedientes",
+        "summary": "Lista todos los expedientes del cliente que llama, del más reciente al más antiguo, en solo lectura; el alcance por inquilino lo decide el sistema de origen."
+       },
+       "fr": {
+        "name": "Lister les dossiers",
+        "summary": "Liste tous les dossiers du client appelant, du plus récent au plus ancien, en lecture seule ; le périmètre locataire est décidé en amont."
+       },
+       "ja": {
+        "name": "案件一覧",
+        "summary": "呼び出し元顧客の全案件を新しい順に一覧します（読み取り専用）。テナント範囲は上流が判定します。"
+       },
+       "zh": {
+        "name": "列案件",
+        "summary": "列出本案客户的全部案件，按创建时间倒序；只读，客户范围由上游判定。"
+       }
+      }
+     },
+     "lex_matter_show": {
+      "canonical": {
+       "brief": "Returns one matter with all artifacts by id; a missing matter and another tenant's matter both return 404, so the upstream never discloses existence."
+      },
+      "human": {
+       "en": {
+        "name": "Show a matter",
+        "summary": "Returns one matter's detail with all of its artifacts; another tenant's matter and a missing one both answer 404, so existence never leaks."
+       },
+       "es": {
+        "name": "Ver un expediente",
+        "summary": "Devuelve el detalle de un expediente con todos sus artefactos; el de otro inquilino y el inexistente responden 404, así no se filtra su existencia."
+       },
+       "fr": {
+        "name": "Voir un dossier",
+        "summary": "Renvoie le détail d'un dossier avec tous ses artefacts ; celui d'un autre locataire et l'inexistant répondent 404, l'existence ne fuit donc pas."
+       },
+       "ja": {
+        "name": "案件の詳細",
+        "summary": "案件の詳細と全成果物を返します。他者の案件も存在しない案件も 404 を返し、存在性は漏れません。"
+       },
+       "zh": {
+        "name": "案件详情",
+        "summary": "查一个案件的详情与全部产物；他人案件与不存在同样回 404，上游不泄露存在性。"
        }
       }
      },
@@ -15107,6 +16591,141 @@
        }
       }
      },
+     "render_document": {
+      "canonical": {
+       "brief": "Renders md or HTML sources to pdf and/or longimage, one artifact per requested format; an unspecified template falls back to default."
+      },
+      "human": {
+       "en": {
+        "name": "Render document",
+        "summary": "Paginated pdf + long-image from md/HTML."
+       },
+       "es": {
+        "name": "Renderizar documento",
+        "summary": "Convierte fuentes md/HTML en PDF paginado y en imagen larga."
+       },
+       "fr": {
+        "name": "Rendre un document",
+        "summary": "Convertit des sources md/HTML en PDF paginé et en image longue."
+       },
+       "ja": {
+        "name": "文書をレンダリング",
+        "summary": "md/HTML の原稿をページ分割 PDF と長尺画像に描画します。"
+       },
+       "zh": {
+        "name": "渲染文档",
+        "summary": "md/HTML 源渲染为分页 PDF 与长图。"
+       }
+      }
+     },
+     "render_still": {
+      "canonical": {
+       "brief": "Renders one still image with kind cover, chart or graphic; the cover path runs through chromium since 2026-11-09, the former Remotion path being retired."
+      },
+      "human": {
+       "en": {
+        "name": "Render still",
+        "summary": "Single-frame brand render for covers/charts/graphics."
+       },
+       "es": {
+        "name": "Renderizar imagen fija",
+        "summary": "Renderiza una sola imagen para portadas de marca, gráficos declarativos o HTML propio."
+       },
+       "fr": {
+        "name": "Rendre une image fixe",
+        "summary": "Rend une image unique pour couvertures de marque, graphiques déclaratifs ou HTML personnalisé."
+       },
+       "ja": {
+        "name": "静止画をレンダリング",
+        "summary": "ブランド表紙・宣言的グラフ・任意 HTML の静止画を 1 枚描画します。"
+       },
+       "zh": {
+        "name": "渲染单帧",
+        "summary": "品牌封面、声明式图表或自定义 HTML 的单帧渲染。"
+       }
+      }
+     },
+     "render_video": {
+      "canonical": {
+       "brief": "Renders video deterministically in two mutually exclusive modes: storyboard scenes frame-by-frame, or a typed template plus script, with optional narration and BGM mixing."
+      },
+      "human": {
+       "en": {
+        "name": "Render video",
+        "summary": "Deterministic frame-sequence video render from storyboard scenes or typed templates, with narration and BGM mixing."
+       },
+       "es": {
+        "name": "Renderizar vídeo",
+        "summary": "Renderiza vídeo de forma determinista desde escenas de storyboard o plantillas tipadas, con mezcla de narración y música de fondo."
+       },
+       "fr": {
+        "name": "Rendre une vidéo",
+        "summary": "Rend une vidéo de façon déterministe depuis des scènes de storyboard ou des modèles typés, avec mixage de narration et de musique."
+       },
+       "ja": {
+        "name": "動画をレンダリング",
+        "summary": "ストーリーボードのシーンまたは型付きテンプレートから、フレーム単位で決定的に動画を描画します。ナレーションと BGM のミックスに対応します。"
+       },
+       "zh": {
+        "name": "渲染视频",
+        "summary": "从 storyboard 场景或类型模板确定性渲染逐帧视频，支持旁白与 BGM 混流。"
+       }
+      }
+     },
+     "templates_get": {
+      "canonical": {
+       "brief": "Returns one template's detail and input contract, whether a video type definition or a cover/doc registry entry."
+      },
+      "human": {
+       "en": {
+        "name": "Get template",
+        "summary": "Fetch a single template's contract."
+       },
+       "es": {
+        "name": "Ver plantilla",
+        "summary": "Obtiene la descripción del contrato de entrada de una plantilla por id."
+       },
+       "fr": {
+        "name": "Voir le modèle",
+        "summary": "Récupère la description du contrat d'entrée d'un modèle par id."
+       },
+       "ja": {
+        "name": "テンプレート詳細",
+        "summary": "id を指定して 1 つのテンプレートの入力契約の説明を取得します。"
+       },
+       "zh": {
+        "name": "模板详情",
+        "summary": "按 id 取单个模板的输入契约说明。"
+       }
+      }
+     },
+     "templates_list": {
+      "canonical": {
+       "brief": "Lists presentation templates by domain video | cover | doc, where video names are exactly the render_video type ids; domain=None lists all three."
+      },
+      "human": {
+       "en": {
+        "name": "List templates",
+        "summary": "Discover built-in video/cover/doc templates with their input contracts."
+       },
+       "es": {
+        "name": "Listar plantillas",
+        "summary": "Lista las plantillas integradas de vídeo, portada y documento junto con su contrato de entrada."
+       },
+       "fr": {
+        "name": "Lister les modèles",
+        "summary": "Liste les modèles intégrés de vidéo, couverture et document avec leur contrat d'entrée."
+       },
+       "ja": {
+        "name": "テンプレート一覧",
+        "summary": "組み込みの動画種別・表紙レイアウト・文書レイアウトと、それぞれの入力契約を一覧します。"
+       },
+       "zh": {
+        "name": "模板目录",
+        "summary": "列出内置视频类型、封面版式与文档版式及其输入契约。"
+       }
+      }
+     },
      "video_job_status": {
       "canonical": {
        "brief": "Polls an async video job by id, returning running, succeeded, failed or expired; success carries the asset id and a signed download URL."
@@ -15158,81 +16777,6 @@
        "zh": {
         "name": "按剧本合成旁白",
         "summary": "按分段时间线逐段合成旁白，返回长旁白产物；超出时间窗的段落给出改写建议，同剧本与幂等键重放不重复计费。"
-       }
-      }
-     },
-     "templates_list": {
-      "canonical": {
-       "brief": "List built-in templates (video types, cover layouts, document layouts); each entry carries inputs contract and runtime availability."
-      },
-      "human": {
-       "en": {
-        "name": "List templates",
-        "summary": "Discover built-in video/cover/doc templates with their input contracts."
-       },
-       "zh": {
-        "name": "模板目录",
-        "summary": "列出内置视频类型、封面版式与文档版式及其输入契约。"
-       }
-      }
-     },
-     "templates_get": {
-      "canonical": {
-       "brief": "Get one template's detail and input contract by id."
-      },
-      "human": {
-       "en": {
-        "name": "Get template",
-        "summary": "Fetch a single template's contract."
-       },
-       "zh": {
-        "name": "模板详情",
-        "summary": "按 id 取单个模板的输入契约说明。"
-       }
-      }
-     },
-     "render_video": {
-      "canonical": {
-       "brief": "Render a video: storyboard mode (seek-contract scene HTML) or type mode (five built-in HTML scene types); deterministic replay; narration audio and bgm mix supported. Identical behavior on hosted and local."
-      },
-      "human": {
-       "en": {
-        "name": "Render video",
-        "summary": "Deterministic frame-sequence video render from storyboard scenes or typed templates."
-       },
-       "zh": {
-        "name": "渲染视频",
-        "summary": "从 storyboard 场景或类型模板确定性渲染逐帧视频，支持旁白与 BGM 混流。"
-       }
-      }
-     },
-     "render_still": {
-      "canonical": {
-       "brief": "Render a single frame image: brand cover, declarative chart, or caller HTML with brand theme."
-      },
-      "human": {
-       "en": {
-        "name": "Render still",
-        "summary": "Single-frame brand render for covers/charts/graphics."
-       },
-       "zh": {
-        "name": "渲染单帧",
-        "summary": "品牌封面、声明式图表或自定义 HTML 的单帧渲染。"
-       }
-      }
-     },
-     "render_document": {
-      "canonical": {
-       "brief": "Render md/HTML source into paginated pdf and long-image with layout templates."
-      },
-      "human": {
-       "en": {
-        "name": "Render document",
-        "summary": "Paginated pdf + long-image from md/HTML."
-       },
-       "zh": {
-        "name": "渲染文档",
-        "summary": "md/HTML 源渲染为分页 PDF 与长图。"
        }
       }
      }
@@ -15491,6 +17035,33 @@
         "summary": "将调用方从部署者允许清单移除，属写操作，返回移除回执；具体行为以服务端返回为准。"
        }
       }
+     },
+     "wanxing_fleet_board": {
+      "canonical": {
+       "brief": "Read-only fleet observation board aggregating state distribution, residency, wake latency, eviction, budget kills, ingest lag and pending settlements from GET /api/fleet/v1/board."
+      },
+      "human": {
+       "en": {
+        "name": "Fleet board",
+        "summary": "One read-only screen of fleet state: state distribution, residency level, wake latency, eviction, budget kills, ingest lag and pending settlements."
+       },
+       "es": {
+        "name": "Panel de la flota",
+        "summary": "Una pantalla de solo lectura con el estado de la flota: distribución de estados, ocupación, latencia de despertar, desalojo, cortes por presupuesto, retraso de ingesta y liquidaciones pendientes."
+       },
+       "fr": {
+        "name": "Tableau de la flotte",
+        "summary": "Un écran en lecture seule de l'état de la flotte : répartition des états, occupation, latence de réveil, éviction, coupes budgétaires, retard d'ingestion et règlements en attente."
+       },
+       "ja": {
+        "name": "フリートボード",
+        "summary": "機群の状態を一画面で示します。五状態の分布、滞留水位、起床遅延、退避、予算超過停止、取り込み遅延、決済待ち件数。読み取り専用。"
+       },
+       "zh": {
+        "name": "机群看板",
+        "summary": "一屏看机群状态：五态分布、驻留水位、唤醒延迟、退温驱逐、预算熔断、摄取滞后与待结算数；只读。"
+       }
+      }
      }
     }
    }
@@ -15556,60 +17127,6 @@
        "zh": {
         "name": "归档产物",
         "summary": "归档指定产物，返回归档结果。"
-       }
-      }
-     },
-     "wire_artifact_dashboard_create": {
-      "canonical": {
-       "brief": "Creates a dashboard artifact, saved as a draft by default."
-      },
-      "human": {
-       "en": {
-        "name": "Create dashboard",
-        "summary": "Creates a dashboard artifact, saved as a draft by default."
-       },
-       "es": {
-        "name": "Crear panel",
-        "summary": "Crea un artefacto de panel y lo guarda como borrador por defecto."
-       },
-       "fr": {
-        "name": "Créer un tableau de bord",
-        "summary": "Crée un artefact de tableau de bord, enregistré en brouillon par défaut."
-       },
-       "ja": {
-        "name": "ダッシュボードの作成",
-        "summary": "ダッシュボード成果物を作成し、既定では下書きとして保存します。"
-       },
-       "zh": {
-        "name": "创建看板",
-        "summary": "创建一个看板产物，默认落草稿。"
-       }
-      }
-     },
-     "wire_artifact_doc_create": {
-      "canonical": {
-       "brief": "Creates a body-text document artifact, saved as a draft by default."
-      },
-      "human": {
-       "en": {
-        "name": "Create document",
-        "summary": "Creates a body-text document artifact, saved as a draft by default."
-       },
-       "es": {
-        "name": "Crear documento",
-        "summary": "Crea un artefacto de documento de texto completo y lo guarda como borrador por defecto."
-       },
-       "fr": {
-        "name": "Créer un document",
-        "summary": "Crée un artefact de document en texte intégral, enregistré en brouillon par défaut."
-       },
-       "ja": {
-        "name": "文書の作成",
-        "summary": "本文ドキュメント成果物を作成し、既定では下書きとして保存します。"
-       },
-       "zh": {
-        "name": "创建文档",
-        "summary": "创建一个正文文档产物，默认落草稿。"
        }
       }
      },
@@ -16622,6 +18139,87 @@
        "zh": {
         "name": "列出源包",
         "summary": "列出源包目录与本企业已订阅的源包标识，返回双语卡片与实时指标数。"
+       }
+      }
+     },
+     "wire_self_action_list": {
+      "canonical": {
+       "brief": "Lists the enterprise's self-action proposals (action id, state pending_confirm/executed/rejected/failed, tier, impact) newest-first; the available action set comes from the registry and no approve/execute exists on this face."
+      },
+      "human": {
+       "en": {
+        "name": "List self-action proposals",
+        "summary": "Lists this enterprise's self-action proposals with action name, state, tier and impact summary, newest first; the registry defines the available actions and this face offers no approve or execute."
+       },
+       "es": {
+        "name": "Listar propuestas de acción",
+        "summary": "Lista las propuestas de acción propia con nombre, estado, nivel e impacto, de la más reciente a la más antigua; las acciones las define el registro y aquí no hay aprobación ni ejecución."
+       },
+       "fr": {
+        "name": "Lister les propositions d'action",
+        "summary": "Liste les propositions d'action de l'entreprise avec nom, état, palier et résumé d'impact, de la plus récente à la plus ancienne ; le registre définit les actions, cette face n'approuve ni n'exécute."
+       },
+       "ja": {
+        "name": "セルフアクション台帳",
+        "summary": "自社のセルフアクション提案を新しい順に一覧します（動作名・状態・段階・影響概要）。利用可能な動作は登録名が基準で、本面は承認も実行も提供しません。"
+       },
+       "zh": {
+        "name": "列自理动作台账",
+        "summary": "列本企业自理动作提议台账：动作名、状态、档位与影响面摘要，按创建时间倒序；可用动作以在册名为准，本面不提供审批与执行。"
+       }
+      }
+     },
+     "wire_self_action_propose": {
+      "canonical": {
+       "brief": "Submits a self-action proposal and returns proposal_id, tier and impact without waiting for confirmation; the console remains the sole place where a human approves and executes."
+      },
+      "human": {
+       "en": {
+        "name": "Propose a self-action",
+        "summary": "Submits a self-action proposal and returns a pending id without waiting for confirmation; unregistered actions or failed preflight return 4xx verbatim, and confirmation stays in the console."
+       },
+       "es": {
+        "name": "Proponer una acción propia",
+        "summary": "Envía una propuesta y devuelve un identificador pendiente sin esperar confirmación humana; acciones no registradas o preflight fallido devuelven 4xx tal cual."
+       },
+       "fr": {
+        "name": "Proposer une action propre",
+        "summary": "Soumet une proposition et renvoie aussitôt un identifiant en attente sans attendre de confirmation humaine ; action non enregistrée ou préflight en échec renvoie un 4xx tel quel."
+       },
+       "ja": {
+        "name": "セルフアクションを提案",
+        "summary": "提案を一件送信し、人の確認を待たずに保留識別子を即時返します。未登録や事前検査の失敗は 4xx を原文のまま返し、確認と実行はコンソール側で行います。"
+       },
+       "zh": {
+        "name": "提议自理动作",
+        "summary": "提交一条自理动作提议并即时返回待确认标识，不等待人工确认；未注册或预检失败一律 4xx 回原文，确认与执行在柏讯控制台完成。"
+       }
+      }
+     },
+     "wire_self_action_status": {
+      "canonical": {
+       "brief": "Returns one proposal's ledger row by proposal_id, with a result summary when executed and the original error when failed; this face neither pushes nor polls."
+      },
+      "human": {
+       "en": {
+        "name": "Get self-action status",
+        "summary": "Returns one proposal's ledger row; executed carries a result summary and failed carries the original error; nothing is pushed and the next inspection simply reads it."
+       },
+       "es": {
+        "name": "Ver el estado de la acción",
+        "summary": "Devuelve la fila del registro de una propuesta; ejecutada lleva resumen del resultado y fallida el error original; no hay push ni sondeo, la siguiente inspección lo lee."
+       },
+       "fr": {
+        "name": "État de l'action propre",
+        "summary": "Renvoie la ligne du registre d'une proposition ; exécutée porte un résumé du résultat, échouée l'erreur d'origine ; ni push ni sondage, l'inspection suivante le lit."
+       },
+       "ja": {
+        "name": "セルフアクション状態",
+        "summary": "提案一件の台帳行を返します。実行済みは結果概要、失敗はエラー原文を含みます。プッシュもポーリングも行わず、次回巡回で読む想定です。"
+       },
+       "zh": {
+        "name": "查自理动作状态",
+        "summary": "查单条提议的台账行：已执行带回结果摘要，失败带回错误原文；不推送、不轮询建徽标，下轮巡检读即可。"
        }
       }
      }

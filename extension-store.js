@@ -6,8 +6,8 @@ import { bundledJson } from "./paths.js";
 import { readJsonOr } from "./lib/persistence.js";
 import * as db from "./db.js";
 import { getMarketEntries, getCatalogSource } from "./registry-bridge.js";
-import { projectAnnotation } from "./lib/supply-annotations.js";
-import { getRepoSkillAnnotation } from "./lib/market-annotations.js";
+import { projectAnnotation, mergeAnnotations } from "./lib/supply-annotations.js";
+import { getRepoSkillAnnotation, getRepoAnnotation } from "./lib/market-annotations.js";
 import { getFileSkills } from "./server/skills.js";
 
 // Resolved at READ time — see catalog.js: a cwd overlay may land after boot.
@@ -235,7 +235,20 @@ async function mergedMarketCatalog() {
   // read faces and the install path consume). Bridge entries carry the raw
   // `annotations` object (already merged with the repo annotation source at
   // ingestion); snapshot/starter entries carry `annotation` directly.
-  for (const s of out.mcpServers) if (s.annotations && !s.annotation) s.annotation = s.annotations;
+  //
+  // The repo annotation source (market-annotations.json) is merged HERE for
+  // every non-bridge species. Only the legacy direct-registry mapServer does
+  // that merge; the facet projection and the bundled snapshot carry none, so a
+  // facet-configured or offline deployment served 0 of the 644 curated briefs
+  // (measured 2026-11-24). Field-wise with the catalog entry winning, the same
+  // precedence mapServer applies — a registry annotation still outranks a
+  // curated one, and an unannotated server stays unannotated (raw rendering).
+  const repoAnn = (name) => getRepoAnnotation(name);
+  for (const s of out.mcpServers) {
+    if (s.annotations && !s.annotation) s.annotation = s.annotations;
+    const curated = repoAnn(s.name);
+    if (curated) s.annotation = mergeAnnotations({ registry: s.annotation, catalog: curated });
+  }
   for (const s of out.skills) if (s.annotations && !s.annotation) s.annotation = s.annotations;
   return out;
 }
