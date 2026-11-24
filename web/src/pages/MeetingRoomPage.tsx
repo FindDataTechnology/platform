@@ -66,6 +66,16 @@ export function MeetingRoomPage() {
         const { token, url } = (await res.json()) as TokenResp;
         if (!url) throw new Error(t("meeting.noUrl"));
         if (cancelled) return;
+        // `url` may be ROOT-RELATIVE (`/livekit`): the edge fronts LiveKit under
+        // a path on whatever hostname the user is on. Resolving against this
+        // page's origin is what lets one deployment be reached under more than
+        // one front door (`platform.` and `paas.` both exist) without baking a
+        // hostname into the server env — measured 2026-11-24: an absolute URL
+        // on the server sent `platform.` visitors to the other host and the
+        // SPA answered instead of LiveKit.
+        const endpoint = url.startsWith("/")
+          ? `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}${url}`
+          : url;
 
         // 2. connect. Imported dynamically so the dependency stays in this chunk.
         const { Room, RoomEvent } = await import("livekit-client");
@@ -75,7 +85,7 @@ export function MeetingRoomPage() {
         room.on(RoomEvent.ParticipantDisconnected, refreshRoster);
         room.on(RoomEvent.ActiveSpeakersChanged, refreshRoster);
         room.on(RoomEvent.Disconnected, () => setStatus("left"));
-        await room.connect(url, token);
+        await room.connect(endpoint, token);
         if (cancelled) { room.disconnect(); return; }
         setStatus("connected");
         refreshRoster();
