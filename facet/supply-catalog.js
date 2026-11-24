@@ -151,12 +151,19 @@ export function projectFacadeEntries(agents, { bySlug = new Map(), asOf = null, 
   // adds an entry only when nothing is serving that slug. One agent, one row —
   // a duplicate here would make the catalog's facade count disagree with every
   // reconciliation gate that compares it to the serving plane.
-  const seen = new Set(out.facades.map((r) => r.id));
+  // 去重按**大小写归一**比较（2026-11-24 实测修）：两个来源给同一支 agent 的 slug
+  // 大小写不同（-serving 面 `packs-ut_bjmuw5kxad83kimpmlg-reception`，registry
+  // AgentCard `packs-Ut_bJMuW5KxAD83KImPmlg-reception`），精确比较漏掉它们 ——
+  // 于是同一支 agent 被列两遍：一条说 serving、一条说 undeployed，目录 facade
+  // 计数 56 而真实只有 32。这正是上面注释里点名的「重复会让目录计数与每个对账闸
+  // 不一致」，只是它栽在一个更浅的地方。slug 的大小写不承载语义（它们是
+  // pack id 的派生），所以归一是安全的。
+  const seen = new Set(out.facades.map((r) => r.id.toLowerCase()));
   for (const card of Array.isArray(registrations) ? registrations : []) {
     if (!card || typeof card !== "object") continue;
     const slug = typeof card.slug === "string" ? card.slug.trim() : "";
-    if (!slug || seen.has(slug)) continue;
-    seen.add(slug);
+    if (!slug || seen.has(slug.toLowerCase())) continue;
+    seen.add(slug.toLowerCase());
     const row = {
       id: slug,
       name: typeof card.name === "string" && card.name.trim() !== "" ? card.name : slug,
