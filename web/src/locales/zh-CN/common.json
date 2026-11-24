@@ -4075,7 +4075,9 @@
       "title": "动静",
       "call": "「{{room}}」里 {{from}} 呼叫了你",
       "minutes": "「{{room}}」已结束 — 纪要已生成",
-      "invite": "「{{room}}」邀请了你"
+      "invite": "「{{room}}」邀请了你",
+      "broadcastTitle": "公告",
+      "broadcastFrom": "来自平台"
     },
     "form": {
       "title": "空间名称",

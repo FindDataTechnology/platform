@@ -929,6 +929,12 @@ export function registerZhiyuRoutes(app, {
 
   // ── Notifications inbox (站内未读 lane) ────────────────────────────────────
 
+  // Types the enter-the-page sweep may clear. A broadcast is deliberately
+  // ABSENT: a user who opens the page has not necessarily read the notice, and
+  // clearing it there loses the message (broadcast-reaches-zhiyu). Everything
+  // else is "ambient" — seeing the list IS having seen it.
+  const BROWSE_CLEARABLE_TYPES = ["invite", "call", "minutes", "budget_warning", "take_over", "handback", "room_ended"];
+
   app.get("/api/zhiyu/notifications", (req, res) => {
     const user = resolveUser(req);
     if (!user) return rejectUnauthenticated(req, res);
@@ -953,7 +959,10 @@ export function registerZhiyuRoutes(app, {
   app.post("/api/zhiyu/notifications/read-all", (req, res) => {
     const user = resolveUser(req);
     if (!user) return rejectUnauthenticated(req, res);
-    store.notificationMarkAllRead(user.email);
+    // Broadcast notices are EXEMPT from the enter-the-page sweep
+    // (broadcast-reaches-zhiyu): browsing this surface is not reading them.
+    // Every other type keeps the historical clear-on-mount semantics.
+    store.notificationMarkAllRead(user.email, { types: BROWSE_CLEARABLE_TYPES });
     res.json({ ok: true, unread: store.notificationUnreadCount(user.email) });
   });
 

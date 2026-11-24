@@ -654,12 +654,19 @@ const broadcastCenter = openBroadcastCenter({
   roleStore,
   env: process.env,
 });
+// IM face for broadcast (broadcast-reaches-zhiyu). Zhiyu is registered FURTHER
+// DOWN this file (it needs the gateway's own auth + agent lanes), so this is a
+// holder, not a value: the same late-binding shape `seederHolder` uses just
+// below. Until it is filled, a broadcast simply has no IM face — which is the
+// pre-change behaviour, not a failure.
+const broadcastImHolder = { current: null };
 registerBroadcastRoutes(app, {
   center: broadcastCenter,
   isAdminUser,
   resolveUser,
   rejectUnauthenticated,
   secret: SECRET,
+  imInbox: (args) => broadcastImHolder.current?.(args),
 });
 
 // ── Business roles (role-system) ────────────────────────────────────────────
@@ -1219,6 +1226,28 @@ const zhiyu = registerZhiyuRoutes(app, {
 
 // The seeder needs the kernel's store, which exists only after the call above.
 seederHolder.current = createAccountRoomSeeder({ store: zhiyu.store, resolveServing: servingResolver.resolve });
+
+// Broadcast → IM face (broadcast-reaches-zhiyu). One row per recipient in the
+// zhiyu in-app lane, addressed by EMAIL — the same unit the broadcast audience
+// resolves to, so there is no id translation and no chance of crossing two
+// people. `type: "broadcast"` is deliberately NOT in BROWSE_CLEARABLE_TYPES: a
+// user opening the page has not necessarily read the notice.
+broadcastImHolder.current = async ({ email, broadcast }) => {
+  if (!email) return { sent: false };
+  zhiyu.store.notificationAdd({
+    email,
+    type: "broadcast",
+    roomId: null,
+    payload: {
+      broadcastId: broadcast?.id ?? null,
+      seq: broadcast?.seq ?? null,
+      title: broadcast?.title ?? "",
+      body: broadcast?.body ?? "",
+      action: broadcast?.action ?? null,
+    },
+  });
+  return { sent: true };
+};
 
 // Fleet ↔ room bridge (add-zhiyu-team-memory 刀B): rooms subscribe to their
 // principal's fleets; a pull tick samples the OWNER'S OWN cell overview over

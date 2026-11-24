@@ -4075,7 +4075,9 @@
       "title": "動き",
       "call": "「{{room}}」で {{from}} があなたを呼んでいます",
       "minutes": "「{{room}}」が終了 — 議事録ができました",
-      "invite": "「{{room}}」への招待が届きました"
+      "invite": "「{{room}}」への招待が届きました",
+      "broadcastTitle": "お知らせ",
+      "broadcastFrom": "プラットフォームから"
     },
     "form": {
       "title": "ルーム名",

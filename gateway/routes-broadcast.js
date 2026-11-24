@@ -22,7 +22,7 @@ import express from "express";
 import { broadcastErrorStatus, parseBroadcastBody } from "./broadcast-center.js";
 import { GATEWAY_SECRET_HEADER, secretMatches } from "../server/auth.js";
 
-export function registerBroadcastRoutes(app, { center, isAdminUser, resolveUser, rejectUnauthenticated, secret }) {
+export function registerBroadcastRoutes(app, { center, isAdminUser, resolveUser, rejectUnauthenticated, secret, imInbox = null }) {
   // An unavailable ledger must not look like an admin-permission problem: 503
   // with the reason, before any identity work.
   const guard = (res) => {
@@ -66,6 +66,29 @@ export function registerBroadcastRoutes(app, { center, isAdminUser, resolveUser,
       wake: parsed.wake,
     });
 
+    // The IM face (broadcast-reaches-zhiyu). Deliberately AFTER the ledger row:
+    // the broadcast is recorded whether or not any IM delivery lands, and a
+    // recipient whose IM write fails still gets their inbox row from the pull
+    // lane. Failures are counted per recipient, never fatal to the request.
+    const im = { sent: 0, failed: 0 };
+    if (typeof imInbox === "function") {
+      for (const email of resolved.recipients) {
+        try {
+          const r = await imInbox({
+            email,
+            broadcast: { id: record.id, seq: record.seq, title: parsed.title, body: parsed.body, action: parsed.action ?? null },
+          });
+          if (r?.sent) im.sent += 1;
+          else im.failed += 1;
+        } catch (err) {
+          // One recipient's IM failure is that recipient's result. The rest of
+          // the audience, and the whole inbox lane, are unaffected.
+          console.warn(`[broadcast] im delivery to ${email} failed: ${err?.message || err}`);
+          im.failed += 1;
+        }
+      }
+    }
+
     // Honest counters: nothing is delivered until a node reports it (design D3).
     res.status(201).json({
       id: record.id,
@@ -76,6 +99,7 @@ export function registerBroadcastRoutes(app, { center, isAdminUser, resolveUser,
       okCount: 0,
       failCount: 0,
       wake: parsed.wake,
+      ...(im.sent || im.failed ? { im } : {}),
     });
   });
 

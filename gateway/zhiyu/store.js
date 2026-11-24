@@ -982,7 +982,23 @@ export function createZhiyuStore({ file }) {
     },
     // Bulk clear (openspec: polish-web-surfaces, zhiyu-room 通知与触达): viewing
     // the zhiyu page marks the user's whole unread lane read in one statement.
-    notificationMarkAllRead(email) {
+    // Clear the unread lane, optionally RESTRICTED to a set of types.
+    //
+    // Why the restriction exists (broadcast-reaches-zhiyu): the zhiyu page
+    // clears this lane on mount so the nav badge reaches zero deterministically.
+    // That is right for "you were invited / the minutes are ready" — browsing
+    // the page IS reading them. It is wrong for a broadcast, which the user has
+    // not seen yet: clearing it on arrival means the message is gone before it
+    // can be read. Callers that pass no types keep the historical
+    // clear-everything behaviour, so the three existing producers are untouched.
+    notificationMarkAllRead(email, { types = null } = {}) {
+      if (Array.isArray(types) && types.length) {
+        const holes = types.map(() => "?").join(", ");
+        db.prepare(
+          `UPDATE zy_notifications SET read_at = ? WHERE email = ? AND read_at IS NULL AND type IN (${holes})`,
+        ).run(now(), email, ...types);
+        return;
+      }
       db.prepare(`UPDATE zy_notifications SET read_at = ? WHERE email = ? AND read_at IS NULL`).run(now(), email);
     },
     // Clear the notifications a specific room produced for a user of a given

@@ -97,7 +97,18 @@ export function parseBroadcastBody(body, maxBody = MAX_BODY) {
     if (ids.length > MAX_IDS) return { error: `at most ${MAX_IDS} explicit recipients` };
   }
   const wake = ["none", "batch", "immediate"].includes(body?.wake) ? body.wake : "none";
-  return { audience, title, body: message, wake };
+  // Optional action carried by the notice (design D5). Shape is
+  // `{actionId, args}` — a REGISTERED action id, because the platform has
+  // exactly one permission-checked way to invoke a tool. A free-form tool name
+  // would either bypass that gate or fail for every notice, so it is refused
+  // here rather than accepted and rejected later.
+  let action = null;
+  if (body?.action != null) {
+    const actionId = String(body.action?.actionId ?? "").trim();
+    if (!actionId) return { error: "action.actionId is required when action is present" };
+    action = { actionId, args: body.action?.args && typeof body.action.args === "object" ? body.action.args : {} };
+  }
+  return { audience, title, body: message, wake, action };
 }
 
 export function broadcastErrorStatus(code) {

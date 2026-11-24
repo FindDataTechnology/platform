@@ -4075,7 +4075,9 @@
       "title": "Activity",
       "call": "{{from}} called you in “{{room}}”",
       "minutes": "“{{room}}” ended — minutes are ready",
-      "invite": "You were invited to “{{room}}”"
+      "invite": "You were invited to “{{room}}”",
+      "broadcastTitle": "Notice",
+      "broadcastFrom": "From the platform"
     },
     "form": {
       "title": "Room name",

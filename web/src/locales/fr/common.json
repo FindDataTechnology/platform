@@ -4075,7 +4075,9 @@
       "title": "Activité",
       "call": "{{from}} vous a appelé dans « {{room}} »",
       "minutes": "« {{room}} » est terminée — le compte rendu est prêt",
-      "invite": "Vous avez été invité dans « {{room}} »"
+      "invite": "Vous avez été invité dans « {{room}} »",
+      "broadcastTitle": "Annonce",
+      "broadcastFrom": "De la plateforme"
     },
     "form": {
       "title": "Nom du salon",

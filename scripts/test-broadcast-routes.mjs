@@ -64,7 +64,7 @@ const resolveUser = (req) => {
 };
 const isAdminUser = (user) => Boolean(user?.email) && user.email === "admin@x";
 
-async function boot(t, center) {
+async function boot(t, center, { imInbox = null } = {}) {
   const app = express();
   registerBroadcastRoutes(app, {
     center,
@@ -72,6 +72,7 @@ async function boot(t, center) {
     resolveUser,
     rejectUnauthenticated: (_req, res) => res.status(401).json({ error: "Authentication required" }),
     secret: SECRET,
+    imInbox,
   });
   const server = http.createServer(app);
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -222,4 +223,74 @@ test("a null center (ledger unavailable) answers 503, not 500 or a fake success"
 
 test("openBroadcastCenter with an unwritable root returns null rather than throwing", () => {
   assert.equal(openBroadcastCenter({ dataRoot: "/proc/nope/nope", roleStore: null }), null);
+});
+
+// ── IM face (broadcast-reaches-zhiyu) ───────────────────────────────────────
+//
+// The rule these pin: the IM write is a SECOND delivery, never a precondition.
+// A broadcast is recorded and its inbox lane filled whether or not any IM row
+// lands; one recipient's IM failure is that recipient's result.
+
+test("im: every recipient gets one IM write, and the response reports the split", async (t) => {
+  const center = stubCenter();
+  const calls = [];
+  const { call } = await boot(t, center, {
+    imInbox: async ({ email, broadcast }) => {
+      calls.push({ email, title: broadcast.title });
+      return { sent: true };
+    },
+  });
+  const res = await call("POST", "/api/broadcast", { user: "admin@x", body: BROADCAST });
+  assert.equal(res.status, 201);
+  const out = await res.json();
+  assert.deepEqual(calls.map((c) => c.email).sort(), ["u1@x", "u2@x", "u3@x"]);
+  assert.equal(out.im.sent, 3);
+  assert.equal(out.im.failed, 0);
+});
+
+test("im: one recipient failing does not stop the others, and is counted", async (t) => {
+  const center = stubCenter();
+  const seen = [];
+  const { call } = await boot(t, center, {
+    imInbox: async ({ email }) => {
+      seen.push(email);
+      if (email === "u2@x") throw new Error("zhiyu store closed");
+      return { sent: true };
+    },
+  });
+  const out = await (await call("POST", "/api/broadcast", { user: "admin@x", body: BROADCAST })).json();
+  assert.equal(out.hitCount, 3, "the audience is unchanged by an IM failure");
+  assert.equal(out.im.sent, 2);
+  assert.equal(out.im.failed, 1);
+  assert.equal(seen.length, 3, "the loop reaches every recipient regardless of order");
+});
+
+test("im: a broadcast with no IM face configured still records and reports hit", async (t) => {
+  const center = stubCenter();
+  const { call } = await boot(t, center); // imInbox omitted — the dev/desktop shape
+  const out = await (await call("POST", "/api/broadcast", { user: "admin@x", body: BROADCAST })).json();
+  assert.equal(out.hitCount, 3);
+  assert.equal(out.im, undefined, "no IM face means no IM counters — not a zero that reads as failure");
+  assert.equal(center.ledger.pendingSince(0).length, 1, "the broadcast is still recorded");
+});
+
+test("im: the notice carries the optional action through to the IM write", async (t) => {
+  const center = stubCenter();
+  let got = null;
+  const { call } = await boot(t, center, { imInbox: async ({ broadcast }) => { got = broadcast; return { sent: true }; } });
+  const body = { ...BROADCAST, action: { actionId: "facet.pack.visibility", args: { packId: "p1" } } };
+  const res = await call("POST", "/api/broadcast", { user: "admin@x", body });
+  assert.equal(res.status, 201);
+  assert.deepEqual(got.action, { actionId: "facet.pack.visibility", args: { packId: "p1" } });
+});
+
+test("im: an action without an actionId is refused before anything is recorded", async (t) => {
+  const center = stubCenter();
+  const { call } = await boot(t, center, { imInbox: async () => ({ sent: true }) });
+  const res = await call("POST", "/api/broadcast", {
+    user: "admin@x",
+    body: { ...BROADCAST, action: { args: { x: 1 } } },
+  });
+  assert.equal(res.status, 400);
+  assert.equal(center.ledger.pendingSince(0).length, 0, "a malformed action must not leave a ledger row");
 });
