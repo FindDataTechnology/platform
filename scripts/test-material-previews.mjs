@@ -26,12 +26,18 @@ function mat(category, name, summary, over = {}) {
 
 const CATS = ["pack", "skill", "mcp", "facade", "official-data"];
 
+/** 预览行的 name/blurb 现在是五语槽（polish-facet-read-surfaces D7）。这些用例
+ *  验的是「内容判据」，与语言无关，所以统一在 zh 主轨上断言；语言形状另有
+ *  专门用例（见文件末尾）。 */
+const zh = (v) => (typeof v === "string" ? v : (v?.["zh-CN"] ?? ""));
+
+
 test("每条预览都有非空 name 与非空 blurb", () => {
   const out = buildPreview(CATS.map((c) => mat(c, `${c}-item`, `${c} 的一句话说明`)));
   for (const [species, rows] of Object.entries(out)) {
     for (const r of rows) {
-      assert.ok(r.name && r.name.trim(), `${species}: name 为空`);
-      assert.ok(r.blurb && r.blurb.trim(), `${species}: blurb 为空`);
+      assert.ok(zh(r.name).trim(), `${species}: name 为空`);
+      assert.ok(zh(r.blurb).trim(), `${species}: blurb 为空`);
     }
   }
 });
@@ -56,7 +62,7 @@ test("既无 summary 也无 description 的 material 不进 preview（不编造�
   const bare = { id: "x", category: "pack", human: { en: { name: "无名" }, "zh-CN": { name: "无名" } }, canonical: {}, badges: {} };
   const out = buildPreview([bare, mat("pack", "有说明的包", "这是一句说明")]);
   assert.equal(out.pack.length, 1, "只有能回答「这是什么」的条目该出现");
-  assert.equal(out.pack[0].name, "有说明的包");
+  assert.equal(zh(out.pack[0].name), "有说明的包");
 });
 
 test("featured/official 优先，其余按名字稳定排序", () => {
@@ -66,7 +72,7 @@ test("featured/official 优先，其余按名字稳定排序", () => {
     mat("pack", "甲包", "说明甲"),
   ];
   const out = buildPreview(mats);
-  assert.equal(out.pack[0].name, "官方包", "official 必须排第一");
+  assert.equal(zh(out.pack[0].name), "官方包", "official 必须排第一");
   // 剩下两个按 localeCompare 稳定排序，两次调用结果必须一致
   const again = buildPreview(mats);
   assert.deepEqual(out.pack, again.pack, "排序必须稳定（同一输入两次结果相同）");
@@ -83,7 +89,7 @@ test("badge 只在有可数事实时出现", () => {
 test("blurb 截断到 160 显示宽以内", () => {
   const long = "很长的说明".repeat(100);
   const out = buildPreview([mat("pack", "长说明包", long)]);
-  assert.ok(out.pack[0].blurb.length <= 160, `blurb 长度 ${out.pack[0].blurb.length} 超限`);
+  assert.ok(zh(out.pack[0].blurb).length <= 160, `blurb 长度 ${zh(out.pack[0].blurb).length} 超限`);
 });
 
 // ── pack 的 blurb 优先用 display.promise（D2）────────────────────────────────
@@ -117,7 +123,7 @@ test("official-data 预览只取源，不取指标", () => {
   ];
   const out = buildPreview(mats);
   assert.equal(out["official-data"].length, 1, "只该出现 source 类");
-  assert.equal(out["official-data"][0].name, "世界银行");
+  assert.equal(zh(out["official-data"][0].name), "世界银行");
 });
 
 // ── 同义反复的 blurb 剔除 ────────────────────────────────────────────────────
@@ -130,7 +136,7 @@ test("blurb 与 name 相同的条目不进预览", () => {
   ];
   const out = buildPreview(mats);
   assert.equal(out.facade.length, 1);
-  assert.equal(out.facade[0].name, "有真说明的分身");
+  assert.equal(zh(out.facade[0].name), "有真说明的分身");
 });
 
 // ── 模板变量不得出现在预览里 ────────────────────────────────────────────────
@@ -142,13 +148,53 @@ test("模板变量被剥掉，剥完不成句则不出现", () => {
   const onlyVar = mat("pack", "只有变量的包", "{{fleetContext}}");
   const out = buildPreview([withVar, onlyVar]);
   assert.equal(out.pack.length, 1, "只剩那条剥完仍成句的");
-  assert.doesNotMatch(out.pack[0].blurb, /\{\{|\}\}/, "预览里不得留模板花括号");
+  assert.doesNotMatch(zh(out.pack[0].blurb), /\{\{|\}\}/, "预览里不得留模板花括号");
 });
 
 // 括号里含模板变量时，整个括号连同残词一起删（「( injected)」读作错别字）
 test("括号内含模板变量的整段被删掉，句子仍完整", () => {
   const m = mat("pack", "带括号变量的包", "Official showcase: CEO patrol ({{fleetContext}} injected) + three roles");
   const out = buildPreview([m]);
-  assert.doesNotMatch(out.pack[0].blurb, /\(\s*injected\)/, "不得留下孤立的括号残词");
-  assert.match(out.pack[0].blurb, /CEO patrol \+ three roles/, "删括号后句子必须连贯");
+  assert.doesNotMatch(zh(out.pack[0].blurb), /\(\s*injected\)/, "不得留下孤立的括号残词");
+  assert.match(zh(out.pack[0].blurb), /CEO patrol \+ three roles/, "删括号后句子必须连贯");
+});
+
+// ── 五语槽（polish-facet-read-surfaces D7 / 7.1）──────────────────────────────
+//
+// 同一张卡里不能有两种语言：zh 页面里 pack 是英文、mcp 是中文，读起来像坏掉。
+// 所以 name/blurb 各带五个 locale 的槽，前端按读者语言取。
+test("preview 行带五语槽，非 zh 槽与 zh 槽不全等", () => {
+  const m = {
+    id: "pack-bilingual",
+    category: "pack",
+    human: {
+      "zh-CN": { name: "蓝图构造师", summary: "把自然语言描述编译成可发布的团队蓝图" },
+      en: { name: "Vertical Constructor", summary: "Compile natural language into a publishable team blueprint" },
+      es: { name: "Constructor Vertical", summary: "Compila lenguaje natural en un plano publicable" },
+      fr: { name: "Constructeur vertical", summary: "Compiler le langage naturel en plan publiable" },
+      ja: { name: "垂直コンストラクタ", summary: "自然言語を公開可能なチーム青写真にコンパイル" },
+    },
+    canonical: {},
+    badges: {},
+  };
+  const [row] = buildPreview([m]).pack;
+  for (const loc of ["zh-CN", "en", "es", "fr", "ja"]) {
+    assert.equal(typeof row.name[loc], "string", `${loc}: name 必须是字符串槽`);
+    assert.equal(typeof row.blurb[loc], "string", `${loc}: blurb 必须是字符串槽`);
+  }
+  assert.equal(row.name.en, "Vertical Constructor");
+  assert.notEqual(row.name.en, row.name["zh-CN"], "非 zh 槽不能回落到 zh（否则五语是假象）");
+});
+
+test("某语言缺句子时该槽为空串，条目不因此消失", () => {
+  const m = {
+    id: "pack-zh-only",
+    category: "pack",
+    human: { "zh-CN": { name: "只有中文的包", summary: "只有中文的一句话" } },
+    canonical: {},
+    badges: {},
+  };
+  const [row] = buildPreview([m]).pack;
+  assert.equal(row.name["zh-CN"], "只有中文的包");
+  assert.equal(row.blurb.en, "", "缺哪一语言的句子就是空串，不借用别的语言");
 });

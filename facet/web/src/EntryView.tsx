@@ -19,11 +19,11 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Container } from "./Container";
 import { ProductIntroSection } from "./EntrySections";
+import { resolvePreviewRow, type PreviewRow } from "./catalog-model";
 
 const SPECIES = ["pack", "skill", "mcp", "facade", "data-anchor"] as const;
 
 /** counts.json 里每物种 ≤3 条预览（导出器 buildPreview 产出）。 */
-type PreviewRow = { name: string; blurb: string; badge?: string };
 /** 入口段混编后固定 3 条——与库存规模无关。 */
 const ENTRY_PREVIEW_COUNT = 3;
 
@@ -45,7 +45,8 @@ function mixPreview(preview: Record<string, PreviewRow[]> | null, n: number): { 
 }
 
 export function EntryView({ signedIn = false }: { signedIn?: boolean } = {}) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const locale = i18n?.language ?? "zh-CN";
   // null = 还没拿到（渲染灰底 chip，与取数失败同形——两者都不该出现的
   // 「加载中」态在入口页没有价值，读者看到的总是确定的东西）。
   const [preview, setPreview] = useState<Record<string, PreviewRow[]> | null>(null);
@@ -63,7 +64,10 @@ export function EntryView({ signedIn = false }: { signedIn?: boolean } = {}) {
       alive = false;
     };
   }, []);
-  const mixed = mixPreview(preview, ENTRY_PREVIEW_COUNT);
+  const mixed = mixPreview(preview, ENTRY_PREVIEW_COUNT).map(({ species, row }) => ({
+    species,
+    row: resolvePreviewRow(row, locale),
+  }));
 
   return (
     <Container>
@@ -85,7 +89,7 @@ export function EntryView({ signedIn = false }: { signedIn?: boolean } = {}) {
           <p className="mt-2 max-w-3xl text-sm leading-relaxed text-muted-foreground">
             {t("entryPlaza.materials.lead")}
           </p>
-          <dl className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <dl className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {SPECIES.map((s) => (
               <div key={s} className="rounded-md border border-border/60 bg-muted/30 px-3 py-2">
                 <dt className="text-sm font-medium">{t(`entryPlaza.materials.species.${s}.title`)}</dt>
@@ -110,7 +114,7 @@ export function EntryView({ signedIn = false }: { signedIn?: boolean } = {}) {
               取不到或无数据 → 退回灰底物种 chip（今天的形态）。两种形态都只占
               固定高度，不随库存变化。 */}
           {mixed.length > 0 ? (
-            <ul className="mt-4 grid gap-2 sm:grid-cols-3" data-testid="entry-catalog-preview">
+            <ul className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3" data-testid="entry-catalog-preview">
               {mixed.map(({ species, row }) => (
                 <li key={`${species}-${row.name}`}>
                   <a
@@ -185,7 +189,7 @@ export function EntryView({ signedIn = false }: { signedIn?: boolean } = {}) {
           <p className="mt-2 max-w-3xl text-sm leading-relaxed text-muted-foreground">
             {t("entryPlaza.audience.lead")}
           </p>
-          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="rounded-md border border-border/60 bg-muted/30 px-3 py-2">
               <p className="text-sm font-medium">{t("entryPlaza.audience.human.title")}</p>
               <p className="mt-1 text-xs leading-relaxed text-muted-foreground">

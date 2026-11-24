@@ -59,7 +59,7 @@ export function PageFooter() {
 
   return (
     <footer data-testid="facet-footer" className="mt-12 border-t border-border pt-8">
-      <Container className="grid gap-8 md:grid-cols-3">
+      <Container className="grid grid-cols-1 gap-8 md:grid-cols-3">
         <div>
           <div className="flex items-center gap-2.5">
             <SiteMark chars="谦面" size="lg" />

@@ -34,7 +34,7 @@ const AGENT_SIZE_FILTERS = [
 function MarketSkeleton({ tiled = false }: { tiled?: boolean }) {
   return (
     <div
-      className={tiled ? "grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" : "grid gap-3"}
+      className={tiled ? "grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" : "grid gap-3"}
       data-testid="pack-market-skeleton"
     >
       {[0, 1, 2].map((i) => (
@@ -123,6 +123,15 @@ export function PackMarketView({
   const [localeStale, setLocaleStale] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // 完整可达（polish-facet-read-surfaces D4）：服务端声明 total，客户端此前
+  // 直接丢掉它 —— 142 条只渲染 50 条而页面不作声。现在两者都留着。
+  const [total, setTotal] = useState<number | null>(null);
+  const [page, setPage] = useState(1);
+  const [loadingMore, setLoadingMore] = useState(false);
+  // 未归类筛选：不属于任何已声明线的包，今天没有任何 chip 能筛到。
+  const [unlined, setUnlined] = useState(
+    () => new URLSearchParams(window.location.search).get("unlined") === "1",
+  );
   // deployCastPack handoff (add-supply-studio-migration 2.2): the supply
   // Studio's cross-domain deploy link opens the dialog straight on the cast
   // pack (install surface → from-template wizard → team page).
@@ -178,6 +187,21 @@ export function PackMarketView({
     setOfficialOnly(on);
   }, []);
   const hasOfficialRows = packs.some((p) => p.official === true);
+  // 未归类计数：facets.lines 是声明全集的计数（与当前筛选无关），因此
+  // 「无筛选时的 total − Σ(lines)」就是未归类条数。它只在无筛选的那次取数里
+  // 可算准，所以记在 state 里 —— 选中未归类后 chip 仍要在，否则没法再点掉。
+  const [unlinedCount, setUnlinedCount] = useState(0);
+  useEffect(() => {
+    if (total === null || !facets) return;
+    if (category || search || domain) return;
+    if (unlined) {
+      // 选中时 total 就是未归类自己的条数，别再减一次。
+      setUnlinedCount(total);
+      return;
+    }
+    const linesSum = facets.lines.reduce((a, l) => a + l.count, 0);
+    setUnlinedCount(Math.max(0, total - linesSum));
+  }, [total, facets, category, search, domain, unlined]);
   // Slug→label view of the domain vocabulary (locale-projected by the server,
   // P1 facets): the audience slot resolves declared slugs through this map.
   const domainLabels: Record<string, string> = Object.fromEntries((facets?.domains ?? []).map((d) => [d.slug, d.label]));
@@ -190,8 +214,20 @@ export function PackMarketView({
       (!officialOnly || p.official === true),
   );
 
+  // 未归类 flag 走 ref：refresh 的 identity 变化会重跑首屏 effect，
+  // 而筛选状态本来就已经在 URL 里 —— 与 search/category 同一套做法。
+  const unlinedRef = useRef(unlined);
+  useEffect(() => {
+    unlinedRef.current = unlined;
+  }, [unlined]);
+
   const refresh = useCallback(
-    async (q: string, cat = category, dom = domain, opts: { silent?: boolean } = {}) => {
+    async (
+      q: string,
+      cat = category,
+      dom = domain,
+      opts: { silent?: boolean; unlinedFlag?: boolean } = {},
+    ) => {
       // Silent mode (overhaul-market-catalog-presentation P0): a locale-change
       // refetch keeps the already-rendered cards visible until the new data
       // lands — no skeleton flash — and a failure keeps the old rows with a
@@ -200,13 +236,18 @@ export function PackMarketView({
         setLoading(true);
         setError(null);
       }
+      const unl = opts.unlinedFlag ?? unlinedRef.current;
       try {
         const r = await api.listPacks({
           ...(q ? { search: q } : {}),
           ...(cat ? { category: cat } : {}),
           ...(dom ? { domain: dom } : {}),
+          ...(unl ? { unlined: true } : {}),
+          page: 1,
         });
         setPacks(r.packs);
+        setTotal(r.total);
+        setPage(1);
         setLocaleStale(false);
       } catch (err) {
         if (opts.silent) setLocaleStale(true);
@@ -217,6 +258,33 @@ export function PackMarketView({
     },
     [category, domain],
   );
+
+  /** 继续加载（polish-facet-read-surfaces D4）：追加下一页，保留当前筛选。
+   *  与目录页的 catalog.loadMore 同一种交互。 */
+  const loadMore = useCallback(async () => {
+    if (loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const r = await api.listPacks({
+        ...(search ? { search } : {}),
+        ...(category ? { category } : {}),
+        ...(domain ? { domain } : {}),
+        ...(unlinedRef.current ? { unlined: true } : {}),
+        page: page + 1,
+      });
+      // 去重：服务端分页按 published_at 排序，翻页期间若有新发布可能重复一条。
+      setPacks((prev) => {
+        const seen = new Set(prev.map((p) => p.id));
+        return [...prev, ...r.packs.filter((p) => !seen.has(p.id))];
+      });
+      setTotal(r.total);
+      setPage((n) => n + 1);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [loadingMore, search, category, domain, page]);
 
   useEffect(() => {
     void refresh("");
@@ -279,7 +347,7 @@ export function PackMarketView({
 
   const tiled = layout === "tile";
   const rail = filters === "rail";
-  const listGrid = tiled ? "grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" : "grid gap-3";
+  const listGrid = tiled ? "grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" : "grid gap-3";
 
   return (
     <section
@@ -352,11 +420,15 @@ export function PackMarketView({
               onClick={() => {
                 setCategory("");
                 setDomain("");
-                void refresh(search, "", "");
+                setUnlined(false);
+                void refresh(search, "", "", { unlinedFlag: false });
               }}
               className={`inline-flex h-7 items-center rounded-full border px-2.5 text-xs transition-colors ${
-                category === "" && domain === "" ? "border-primary text-primary" : "border-border text-muted-foreground hover:text-foreground"
+                category === "" && domain === "" && !unlined
+                  ? "border-primary text-primary"
+                  : "border-border text-muted-foreground hover:text-foreground"
               }`}
+              data-testid="pack-category-chip-all"
             >
               {t("packs.market.allCategories")}
             </button>
@@ -369,7 +441,8 @@ export function PackMarketView({
                   onClick={() => {
                     setCategory(line.word);
                     setDomain("");
-                    void refresh(search, line.word, "");
+                    setUnlined(false);
+                    void refresh(search, line.word, "", { unlinedFlag: false });
                   }}
                   data-line-count={line.count}
                   className={`inline-flex h-7 items-center rounded-full border px-2.5 text-xs transition-colors ${
@@ -386,6 +459,29 @@ export function PackMarketView({
               );
             })}
           </div>
+          {/* 未归类 chip（polish-facet-read-surfaces D4）：不属于任何已声明线的
+              包今天没有任何入口。计数 = total − Σ(line.count)，与筛选读取同一张
+              表，所以两者不会漂移。零计数时不渲染 —— 「没有未归类」不是信息。 */}
+          {unlinedCount > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5" data-testid="pack-unlined-row">
+              <button
+                onClick={() => {
+                  const next = !unlined;
+                  setUnlined(next);
+                  setCategory("");
+                  setDomain("");
+                  void refresh(search, "", "", { unlinedFlag: next });
+                }}
+                className={`inline-flex h-7 items-center rounded-full border px-2.5 text-xs transition-colors ${
+                  unlined ? "border-primary text-primary" : "border-border text-muted-foreground hover:text-foreground"
+                }`}
+                data-testid="pack-unlined-chip"
+              >
+                {t("packs.market.unlined")}
+                <span className="ml-1 font-mono text-[10px] opacity-60">{unlinedCount}</span>
+              </button>
+            </div>
+          )}
           {/* Axis 2 · domains — non-zero values only, declared order. Rendered
               only when the vocabulary has at least one listed value. */}
           {(facets?.domains?.length ?? 0) > 0 && (
@@ -397,7 +493,8 @@ export function PackMarketView({
                   onClick={() => {
                     const next = domain === d.slug ? "" : d.slug;
                     setDomain(next);
-                    void refresh(search, category, next);
+                    setUnlined(false);
+                    void refresh(search, category, next, { unlinedFlag: false });
                   }}
                   className={`inline-flex h-7 items-center rounded-full border px-2.5 text-xs transition-colors ${
                     domain === d.slug ? "border-primary text-primary" : "border-border text-muted-foreground hover:text-foreground"
@@ -463,6 +560,14 @@ export function PackMarketView({
         </div>
       )}
 
+      {/* 完整可达（polish-facet-read-surfaces D4）：服务端声明 total、客户端
+          此前直接丢弃 —— 142 条只渲染 50 条而页面不作声。总数写出来，并给
+          一个继续加载的出口；两段都只在「确实还有」时出现。 */}
+      {total !== null && total > 0 && (
+        <p className="mb-2 text-xs text-muted-foreground" data-testid="pack-market-count">
+          {t("packs.market.showingOf", { shown: packs.length, total })}
+        </p>
+      )}
       <div className={listGrid}>
         {officialOnly && visiblePacks.length > 0 && (
           <p className="text-xs font-medium text-muted-foreground" data-testid="pack-gallery-title">
@@ -522,6 +627,19 @@ export function PackMarketView({
           )
         )}
       </div>
+      {total !== null && packs.length < total && (
+        <div className="mt-4 flex justify-center">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void loadMore()}
+            disabled={loadingMore}
+            data-testid="pack-market-more"
+          >
+            {t("packs.market.loadMore", { shown: packs.length, total })}
+          </Button>
+        </div>
+      )}
       </div>
 
     </section>

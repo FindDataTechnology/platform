@@ -370,7 +370,7 @@ function SiteSection() {
       <p className="mt-2 text-sm text-muted-foreground leading-6">{t("facetDocs.site.lead")}</p>
       <dl className="mt-4 divide-y divide-border rounded-lg border border-border" data-testid="docs-site-entries">
         {rows.map(([id, name]) => (
-          <div key={id} className="grid gap-1 p-3 sm:grid-cols-[10rem_minmax(0,1fr)] sm:gap-3" data-testid={`docs-site-entry-${id}`}>
+          <div key={id} className="grid grid-cols-1 gap-1 p-3 sm:grid-cols-[10rem_minmax(0,1fr)] sm:gap-3" data-testid={`docs-site-entry-${id}`}>
             <dt className="text-sm font-medium text-foreground">{name}</dt>
             <dd className="text-sm text-muted-foreground leading-6">{t(`facetDocs.site.entries.${id}`)}</dd>
           </div>

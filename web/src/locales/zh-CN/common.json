@@ -2271,7 +2271,10 @@
       "installedBadge": "已装 v{{version}}",
       "updateBadge": "可更新 v{{version}}",
       "emptyHint": "这个市场还没有可上架的内容；换一条线或清掉筛选看看。",
-      "clearFilters": "清除筛选"
+      "clearFilters": "清除筛选",
+      "showingOf": "已显示 {{shown}} / 共 {{total}} 条",
+      "loadMore": "继续加载（已显示 {{shown}} / 共 {{total}}）",
+      "unlined": "未归类"
     },
     "detail": {
       "fork": "克隆到我的工作室",

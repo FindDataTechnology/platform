@@ -20,7 +20,7 @@ export function TeamTemplatesSection() {
       <p className="mt-2 max-w-3xl text-sm leading-relaxed text-muted-foreground">
         {t("facetIntro.teamTemplates.body")}
       </p>
-      <dl className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <dl className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {TEAM_FACETS.map((f) => (
           <div key={f} className="rounded-md border border-border/60 bg-muted/30 px-3 py-2">
             <dt className="text-sm font-medium">{t(`facetIntro.teamTemplates.facet.${f}.title`)}</dt>
@@ -42,7 +42,7 @@ export function CreationPathSection({ signedIn = false }: { signedIn?: boolean }
       <p className="mt-2 max-w-3xl text-sm leading-relaxed text-muted-foreground">
         {t("facetIntro.creationPath.body")}
       </p>
-      <ol className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <ol className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {CREATION_STAGES.map((s, i) => (
           <li key={s} className="rounded-md border border-border/60 bg-muted/30 px-3 py-2">
             <span className="text-xs font-mono text-muted-foreground">{i + 1}</span>

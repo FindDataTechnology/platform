@@ -223,7 +223,7 @@ export function CurateView() {
       )}
 
       {rows.length > 0 && (
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] lg:items-start">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] lg:items-start">
           {/* ── Master: the catalogue, searchable and narrowable ── */}
           <div className="border border-border rounded-lg">
             <div className="space-y-2 border-b border-border p-3">
@@ -427,7 +427,7 @@ function PackEditor({
         </span>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <label className="space-y-1 text-xs">
           <span className="text-muted-foreground">{t("facetCurate.categoryLabel")}</span>
           <select
@@ -545,7 +545,7 @@ function BoardSkeleton() {
   return (
     <section className="space-y-4" data-testid="facet-curate-skeleton">
       <div className="h-6 w-40 animate-pulse rounded bg-muted" />
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
         <div className="space-y-2 rounded-lg border border-border p-3">
           <div className="h-7 w-full animate-pulse rounded bg-muted" />
           {[0, 1, 2, 3].map((i) => (

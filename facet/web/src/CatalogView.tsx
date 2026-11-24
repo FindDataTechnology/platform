@@ -14,15 +14,26 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { SPECIES_SPECS, mapResponse, splitAnchors, defaultView, type CatalogItem, type Species } from "./catalog-model";
+import {
+  SPECIES_SPECS,
+  fetchSpecies,
+  splitAnchors,
+  defaultView,
+  pickSlot,
+  resolvePreviewRow,
+  type CatalogItem,
+  type PreviewRow as ModelPreviewRow,
+  type Species,
+} from "./catalog-model";
 import { ServerDepth } from "./ServerDepth";
 import { useLanguage } from "@/i18n/useLanguage";
 
 type Tab = "all" | Species;
 
-/** 一条物种预览（surface-material-previews D2）：材料自己的名 + 一句它的
- *  原话（pack 用 promise，其余用各自的 summary）。badge 是可数事实，缺就不带。 */
-type PreviewRow = { name: string; blurb: string; badge?: string };
+/** 预览行（surface-material-previews D2，两代形状见 catalog-model 的
+ *  PreviewSlot）：材料自己的名 + 一句它的原话（pack 用 promise，其余用
+ *  各自的 summary）。badge 是可数事实，缺就不带。 */
+type PreviewRow = ModelPreviewRow;
 
 /** 每页条数：数据锚有 483 条，不分页就会一条页签撑到上万像素。 */
 const PAGE_SIZE = 60;
@@ -43,6 +54,9 @@ export function CatalogView({
   fetchImpl?: typeof fetch;
 }) {
   const { t } = useTranslation();
+  // 目录文案按读者语言取（polish-facet-read-surfaces 2.3）：语言是取数参数，
+  // 不是渲染时挑字段 —— 服务端与静态导出物都按同一个 locale 解析。
+  // locale 来自 useLanguage()（它把不认识的语言归一到默认值，比裸 i18n.language 严）。
   const [tab, setTab] = useState<Tab>(normalizeTab(initialSpecies));
   const [state, setState] = useState<LoadState>({ kind: "idle" });
   const [query, setQuery] = useState(() => new URLSearchParams((window.location.hash.split("?")[1] ?? "")).get("q") ?? "");
@@ -118,18 +132,13 @@ export function CatalogView({
       setState({ kind: "idle" });
       return;
     }
-    const spec = SPECIES_SPECS.find((s) => s.species === tab);
-    if (!spec) return;
     let alive = true;
     setState({ kind: "loading" });
-    fetchImpl(`${base}${spec.endpoint}`)
-      .then(async (r) => {
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        return r.json();
-      })
-      .then((body) => {
+    // 取数交给 fetchSpecies：分页物种（pack）取满 total，其余一次；locale 由
+    // 物种自己声明要不要带（polish-facet-read-surfaces 1.3 / 2.3）。
+    fetchSpecies(tab, { base, fetchImpl, locale })
+      .then(({ items, error, sourceAbsent }) => {
         if (!alive) return;
-        const { items, error, sourceAbsent } = mapResponse(tab, body);
         setState(error ? { kind: "error", message: error } : { kind: "ready", items, sourceAbsent });
       })
       .catch((e) => {
@@ -138,7 +147,7 @@ export function CatalogView({
     return () => {
       alive = false;
     };
-  }, [tab, base, fetchImpl]);
+  }, [tab, base, fetchImpl, locale]);
 
   // 换页签/换搜索时回到第一页。
   // biome-ignore lint/correctness/useExhaustiveDependencies: tab/query are the reset triggers; the effect reads neither.
@@ -256,7 +265,7 @@ export function CatalogView({
       </div>
 
       {tab === "all" ? (
-        <AllSpecies counts={counts} preview={preview} onPick={pickTab} />
+        <AllSpecies counts={counts} preview={preview} onPick={pickTab} locale={locale} />
       ) : (
         <>
           {/* 每个物种一句可读说明（facet-catalog-species-curation 1.x）：
@@ -347,7 +356,7 @@ export function CatalogView({
           {shown.length > 0 && (
             <>
               <div
-                className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"
+                className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"
                 data-testid="catalog-grid"
               >
                 {shown.map((item) => (
@@ -567,39 +576,47 @@ function AllSpecies({
   counts,
   preview,
   onPick,
+  locale,
 }: {
   counts: Record<string, number> | null;
   preview: Record<string, PreviewRow[]> | null;
   onPick: (t: Tab) => void;
+  locale: string;
 }) {
   const { t } = useTranslation();
   return (
-    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" data-testid="catalog-all">
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3" data-testid="catalog-all">
       {SPECIES_SPECS.map((s) => {
-        const rows = preview?.[s.species] ?? [];
+        const rows = (preview?.[s.species] ?? []).map((r) => resolvePreviewRow(r, locale));
         return (
-          <button
+          // 卡片容器是 div，可点区域是里面那个按钮，预览列表是它的兄弟
+          // （polish-facet-read-surfaces D3）：列表以前嵌在 <button> 里，
+          // 一是非法内容模型（<ul> 不是 phrasing content），二是把 272 字符的
+          // 可访问名塞给一个按钮。现在按钮只承载「名字 + 计数 + 一句话」。
+          <div
             key={s.species}
-            type="button"
-            onClick={() => onPick(s.species)}
-            className="rounded-lg border border-border bg-muted/30 p-4 text-left transition-colors hover:border-primary/50"
+            className="min-w-0 rounded-lg border border-border bg-muted/30 p-4 transition-colors hover:border-primary/50"
             data-testid={`catalog-all-${s.species}`}
           >
-            <div className="flex items-baseline justify-between">
-              <span className="text-sm font-medium">{t(`catalog.species.${s.species}`, s.species)}</span>
-              <span className="text-lg font-semibold tabular-nums">{counts?.[s.species] ?? "—"}</span>
-            </div>
-            {/* 卡片承载该物种的一句话说明（overhaul-pack-detail-presentation D9）：
-                原来这里是一句「Open this species」——一个按钮说「点我」，
-                对「背后是什么」零信息，而这一句本来就有（speciesDesc）。 */}
-            <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
-              {t(`catalog.speciesDesc.${s.species}`, "")}
-            </p>
+            <button
+              type="button"
+              onClick={() => onPick(s.species)}
+              className="block w-full text-left"
+            >
+              <span className="flex items-baseline justify-between gap-2">
+                <span className="text-sm font-medium">{t(`catalog.species.${s.species}`, s.species)}</span>
+                <span className="text-lg font-semibold tabular-nums">{counts?.[s.species] ?? "—"}</span>
+              </span>
+              {/* 卡片承载该物种的一句话说明（overhaul-pack-detail-presentation D9）：
+                  原来这里是一句「Open this species」——一个按钮说「点我」，
+                  对「背后是什么」零信息，而这一句本来就有（speciesDesc）。 */}
+              <span className="mt-2 block line-clamp-2 text-xs leading-relaxed text-muted-foreground">
+                {t(`catalog.speciesDesc.${s.species}`, "")}
+              </span>
+            </button>
             {/* 预览条目（surface-material-previews D2/D4）：读者在「全部」页签就能
                 看见这个物种里长什么样，不必先点进去。无数据时整块不渲染——
-                空白块会读作「查过了是空的」。条目是**纯文本**：整张卡已经是
-                单一可点区域，再嵌可点目标会破坏键盘路径（pack-marketplace
-                「卡片无嵌套点击目标」）。 */}
+                空白块会读作「查过了是空的」。条目是纯文本，不在按钮内。 */}
             {rows.length > 0 && (
               <ul className="mt-2 space-y-1 border-t border-border/40 pt-2" data-testid={`catalog-all-preview-${s.species}`}>
                 {rows.map((r) => (
@@ -610,7 +627,7 @@ function AllSpecies({
                 ))}
               </ul>
             )}
-          </button>
+          </div>
         );
       })}
     </div>

@@ -31,8 +31,8 @@
 
 ## 7. 集成验收（真环境）
 
-- [ ] 7.1 跑 facet e2e 全套：`npx playwright test e2e/facet-shell.spec.js e2e/facet-shell-overflow.spec.js`（CI 或具备条件的机器；本机 8 GB 不做本地 build）。验证：全绿，且新增用例在其中。
-- [ ] 7.2 部署后真机走查（`facet.finddatatech.cloud`，「全部」→ MCP 页签）：卡片显示工具数与 whenToUse；打开 `fd-daas-mcp` 跳转条 8 组可跳；搜「告警」出 `alerts_*` 结果并一键落到过滤后的深度视图；技能卡开详情。验证：四条逐条截图/记录，缺失项如实显示「未标注」而非编造。
+- [x] 7.1 跑 facet e2e 全套：`npx playwright test e2e/facet-shell.spec.js e2e/facet-shell-overflow.spec.js`（CI 或具备条件的机器；本机 8 GB 不做本地 build）。验证：全绿，且新增用例在其中。**已实跑（platform@3bac8124，run 45377977347 shard 2/4）：facet-shell.spec.js 32/32 expected，三条新用例全在。**
+- [x] 7.2 部署后真机走查（`facet.finddatatech.cloud`，「全部」→ MCP 页签）：卡片显示工具数与 whenToUse；打开 `fd-daas-mcp` 跳转条 8 组可跳；搜「告警」出 `alerts_*` 结果并一键落到过滤后的深度视图；技能卡开详情。验证：四条逐条截图/记录，缺失项如实显示「未标注」而非编造。**已实跑（prod facet sha-3bac812，2026-11-24 真机 ego-browser + 线上 API）：①卡片 30/30 带工具数、23/30 带 whenToUse（161 vs 1 可辨），无注释的两台如实省略该行；②fd-daas-mcp 深度视图 8 组跳转条，点 workflow 后滚到 4959px、目标组 425px 在视口内；③搜「告警」出 4 条 fd-daas-mcp 的 alerts_* 结果（服务器卡片文案无此词），点第一条落深度视图、过滤框预填 alerts_create_alert_rule、只剩 3 个工具；④技能卡开详情：描述 + gitee 真实仓库链接 + 作者/版本/许可三项如实「未标注」。空 q 返回 []、30 台可见性无越界。**
 
 ## Workflow follow-up
 

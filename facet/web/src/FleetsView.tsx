@@ -151,7 +151,7 @@ export function FleetsView({ initialFleetId = null }: { initialFleetId?: string 
   if (fleets === null) return <SkeletonList rows={4} />;
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[18rem_1fr]" data-testid="facet-fleets-view">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[18rem_1fr]" data-testid="facet-fleets-view">
       <Card
         title={t("facetFleets.title")}
         actions={

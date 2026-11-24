@@ -169,7 +169,7 @@ function PillarMemorySection({
   if (memory.state === "undeclared") {
     return (
       <section data-testid={testId}>
-        <h4 className="mb-2 font-medium">{t("packs.specSheet.memoryTitle")}</h4>
+        <h2 className="mb-2 font-medium">{t("packs.specSheet.memoryTitle")}</h2>
         <p className="text-xs italic text-muted-foreground" data-testid={`${testId}-undeclared`}>
           {t("packs.specSheet.memoryUndeclared")}
         </p>
@@ -179,7 +179,7 @@ function PillarMemorySection({
   if (memory.state === "invalid") {
     return (
       <section data-testid={testId}>
-        <h4 className="mb-2 font-medium">{t("packs.specSheet.memoryTitle")}</h4>
+        <h2 className="mb-2 font-medium">{t("packs.specSheet.memoryTitle")}</h2>
         <ul className="space-y-1 text-xs text-destructive" data-testid={`${testId}-invalid`}>
           {(memory.errors ?? []).map((e) => <li key={e}>{e}</li>)}
         </ul>
@@ -189,13 +189,13 @@ function PillarMemorySection({
   const guidance = memory.guidance ?? [];
   return (
     <section data-testid={testId} data-section={anchor}>
-      <h4 className="mb-2 font-medium">{t("packs.specSheet.memoryTitle")}</h4>
+      <h2 className="mb-2 font-medium">{t("packs.specSheet.memoryTitle")}</h2>
       <MemoryAxes rows={memory.rows ?? {}} testId={`${testId}-axes`} />
       {guidance.length > 0 && (
         <div className="mt-3" data-testid={`${testId}-charter`}>
-          <h5 className="mb-1 text-xs font-medium text-muted-foreground">
+          <h3 className="mb-1 text-xs font-medium text-muted-foreground">
             {t("packs.specSheet.memoryCharterTitle")}
-          </h5>
+          </h3>
           <ul className="space-y-1.5">
             {guidance.map((g) => (
               <li key={g.agentId ?? "pack"} className="text-xs leading-5 text-muted-foreground" data-testid={`${testId}-charter-${g.agentId ?? "all"}`}>
@@ -235,7 +235,7 @@ function PillarDashboardSection({
   if (dashboard.state === "undeclared") {
     return (
       <section data-testid={testId}>
-        <h4 className="mb-2 font-medium">{t("packs.specSheet.dashboardTitle")}</h4>
+        <h2 className="mb-2 font-medium">{t("packs.specSheet.dashboardTitle")}</h2>
         <p className="text-xs italic text-muted-foreground" data-testid={`${testId}-undeclared`}>
           {t("packs.specSheet.dashboardUndeclared")}
         </p>
@@ -250,7 +250,7 @@ function PillarDashboardSection({
     : headlineBlock;
   return (
     <section data-testid={testId} data-section={anchor}>
-      <h4 className="mb-2 font-medium">{t("packs.specSheet.dashboardTitle")}</h4>
+      <h2 className="mb-2 font-medium">{t("packs.specSheet.dashboardTitle")}</h2>
       <ul className="flex flex-wrap gap-1.5" data-testid={`${testId}-blocks`}>
         {blocks.map((b) => (
           <li
@@ -290,7 +290,7 @@ function RosterSection({ team, testId }: { team: SpecTeam; testId: string }) {
   if (team.state === "undeclared") {
     return (
       <section data-testid={testId}>
-        <h4 className="mb-2 font-medium">{t("packs.specSheet.roster")}</h4>
+        <h2 className="mb-2 font-medium">{t("packs.specSheet.roster")}</h2>
         <p className="text-xs italic text-muted-foreground" data-testid={`${testId}-undeclared`}>
           {t("packs.specSheet.rosterUndeclared")}
         </p>
@@ -301,7 +301,7 @@ function RosterSection({ team, testId }: { team: SpecTeam; testId: string }) {
   if (team.state === "invalid") {
     return (
       <section data-testid={testId}>
-        <h4 className="mb-2 font-medium">{t("packs.specSheet.roster")}</h4>
+        <h2 className="mb-2 font-medium">{t("packs.specSheet.roster")}</h2>
         <ul className="space-y-1 text-xs text-destructive" data-testid={`${testId}-invalid`}>
           {(team.errors ?? []).map((e) => (
             <li key={e}>{e}</li>
@@ -321,7 +321,7 @@ function RosterSection({ team, testId }: { team: SpecTeam; testId: string }) {
 
   return (
     <section data-testid={testId}>
-      <h4 className="mb-2 font-medium">{t("packs.specSheet.roster")}</h4>
+      <h2 className="mb-2 font-medium">{t("packs.specSheet.roster")}</h2>
       {notInstantiated && (
         <p className="mb-2 text-xs text-muted-foreground" data-testid={`${testId}-not-instantiated`}>
           {t("packs.specSheet.rosterNotInstantiated", { n: roster.length })}
@@ -401,7 +401,7 @@ function ToolkitNarrowingSection({
 
   return (
     <section data-testid={testId} data-section={anchor}>
-      <h4 className="mb-2 font-medium">{t("packs.specSheet.toolkitNarrowing")}</h4>
+      <h2 className="mb-2 font-medium">{t("packs.specSheet.toolkitNarrowing")}</h2>
       <ul className="space-y-1">
         {roles.map((r) => {
           const count = Object.values(r.effective ?? {}).reduce((acc, list) => acc + (Array.isArray(list) ? list.length : 0), 0);
@@ -438,7 +438,7 @@ function OutputSection({ board, testId, anchor }: {
   const { t } = useTranslation();
   return (
     <section data-testid={testId} data-section={anchor}>
-      <h4 className="mb-2 font-medium">{t("packs.specSheet.output")}</h4>
+      <h2 className="mb-2 font-medium">{t("packs.specSheet.output")}</h2>
       <ul className="space-y-2">
         {board.map((card, i) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: 卡片的身份是 (artifact,title) 组合，同一张可以重复出现。
@@ -483,7 +483,7 @@ function BucketSection({
 }) {
   return (
     <section data-testid={testId} data-section={count === 0 ? undefined : anchor}>
-      <h4 className="font-medium mb-2">{title}</h4>
+      <h2 className="font-medium mb-2">{title}</h2>
       {count === 0 ? (
         <p className="text-xs text-muted-foreground italic" data-testid={`${testId}-empty`}>
           {empty}
@@ -808,7 +808,7 @@ export function AgentSpecSheet({
           className="rounded-md border border-primary/30 bg-primary/5 p-3"
           data-testid={`${testIdPrefix}-bindings`}
         >
-          <h4 className="mb-1 font-medium">{t("packs.specSheet.bindingsTitle")}</h4>
+          <h2 className="mb-1 font-medium">{t("packs.specSheet.bindingsTitle")}</h2>
           <p className="mb-2 text-xs text-muted-foreground" data-testid={`${testIdPrefix}-bindings-hint`}>
             {t("packs.specSheet.bindingsHint")}
           </p>
@@ -819,7 +819,7 @@ export function AgentSpecSheet({
       {/* Guide: document-sourced only. No guide data → no block, no copy. */}
       {guide && guide.steps.length > 0 && (
         <section className="rounded-md border border-primary/30 bg-primary/5 p-3" data-testid={`${testIdPrefix}-guide-card`}>
-          <h4 className="mb-2 font-medium">{t("packs.guide.title")}</h4>
+          <h2 className="mb-2 font-medium">{t("packs.guide.title")}</h2>
           <ol className="space-y-2" data-testid={`${testIdPrefix}-guide-steps`}>
             {guide.steps.map((s, i) => (
               <li key={s.title} className="text-xs">

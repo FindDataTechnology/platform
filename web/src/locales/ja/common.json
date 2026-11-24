@@ -2271,7 +2271,10 @@
       "installedBadge": "インストール済み v{{version}}",
       "updateBadge": "v{{version}} に更新できます",
       "emptyHint": "ここにはまだ掲載がありません。別のラインを選ぶか、絞り込みを解除してください。",
-      "clearFilters": "絞り込みを解除"
+      "clearFilters": "絞り込みを解除",
+      "showingOf": "{{shown}} / {{total}} 件を表示",
+      "loadMore": "さらに読み込む（{{shown}} / {{total}}）",
+      "unlined": "未分類"
     },
     "detail": {
       "fork": "マイスタジオへフォーク",

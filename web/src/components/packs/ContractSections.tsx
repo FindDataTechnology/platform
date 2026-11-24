@@ -23,7 +23,7 @@ export function AcceptanceSection({ acceptance, testId, anchor }: {
   const { t } = useTranslation();
   return (
     <section data-testid={testId} data-section={anchor}>
-      <h4 className="mb-2 font-medium">{t("packs.specSheet.acceptance")}</h4>
+      <h2 className="mb-2 font-medium">{t("packs.specSheet.acceptance")}</h2>
       <ul className="space-y-1">
         {acceptance.map((a) => (
           <li key={a.id} className="flex flex-wrap items-baseline gap-2 text-xs" data-testid={`${testId}-${a.id}`}>
@@ -56,7 +56,7 @@ export function MonitoringSection({ monitoring, testId, anchor }: {
   const severity = monitoring.escalate?.severity_default;
   return (
     <section data-testid={testId} data-section={anchor}>
-      <h4 className="mb-2 font-medium">{t("packs.specSheet.monitoring")}</h4>
+      <h2 className="mb-2 font-medium">{t("packs.specSheet.monitoring")}</h2>
       {criteria.length > 0 && (
         <>
           <p className="text-xs font-medium text-muted-foreground">{t("packs.specSheet.monitoringCriteria")}</p>

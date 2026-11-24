@@ -96,7 +96,7 @@ export function MineView() {
           at two columns, unlike the market's sm:2/lg:3/xl:4: an author row
           carries an expandable version table and two controls, so a third
           column would squeeze the nested table into a card too narrow to read. */}
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {packs.map((p) => (
           <div key={p.id} data-testid={`facet-mine-row-${p.id}`} className="border border-border rounded-lg p-4 space-y-2">
             <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -148,7 +148,7 @@ function MineSkeleton() {
       <div className="h-6 w-36 animate-pulse rounded bg-muted" />
       {/* Same grid as the loaded list — a skeleton that stacks while the data
           tiles makes the page jump when it lands (DESIGN.md §8). */}
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {[0, 1].map((i) => (
           <div key={i} className="border border-border rounded-lg p-4 space-y-2">
             <div className="flex items-center justify-between">

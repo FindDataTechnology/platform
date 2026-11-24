@@ -181,9 +181,16 @@ export function PackCard({
             one-glance fingerprint (the brand asset, no upload/audit surface). */}
         <SiteMark chars={sealChar} size="sm" />
         <div className="flex-1 min-w-0 flex flex-col">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-medium text-foreground flex items-center gap-1.5 min-w-0">
-              <span className="truncate">{pack.name}</span>
+          {/* 身份行只放「名称 + 版本」（polish-facet-read-surfaces D5）：徽章在
+              同一行里是 flex 的不可压缩项，名称是唯一可压缩项 —— 实测 1440 下
+              50 张卡有 49 张名称只剩 69px，徽章隐藏后回到 142px（完整）。所以
+              名称优先占满，徽章落到它下面一行。 */}
+          <div className="flex items-start justify-between gap-2">
+            <span className="min-w-0 font-medium text-foreground">{pack.name}</span>
+            <span className="text-xs text-muted-foreground shrink-0">v{pack.version}</span>
+          </div>
+          <div className="mt-1 flex flex-wrap items-center gap-1.5" data-testid={`pack-badges-${pack.id}`}>
+            <span className="flex flex-wrap items-center gap-1.5">
               {/* Adopted provenance needs BOTH official and the adopted record
                   (add-official-adopted-agents): an adopted record alone never
                   grants official status; the three sources stay distinguishable. */}
@@ -218,7 +225,6 @@ export function PackCard({
                 />
               )}
             </span>
-            <span className="text-xs text-muted-foreground shrink-0">v{pack.version}</span>
           </div>
 
           {/* Slot 2 · promise — the degradation chain never renders a

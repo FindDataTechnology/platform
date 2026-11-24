@@ -2271,7 +2271,10 @@
       "installedBadge": "Installé v{{version}}",
       "updateBadge": "Mettre à jour vers v{{version}}",
       "emptyHint": "Rien n'est encore répertorié ici — essayez une autre ligne ou effacez les filtres.",
-      "clearFilters": "Effacer les filtres"
+      "clearFilters": "Effacer les filtres",
+      "showingOf": "{{shown}} sur {{total}} affichés",
+      "loadMore": "Charger plus ({{shown}} sur {{total}})",
+      "unlined": "Non classés"
     },
     "detail": {
       "fork": "Forker vers mon studio",

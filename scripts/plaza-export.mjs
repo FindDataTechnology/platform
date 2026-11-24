@@ -471,18 +471,18 @@ export function lintAiReadable(pages) {
 //     preview would show nothing but fresh test packs and change every refresh.
 const PREVIEW_PER_SPECIES = 3;
 
-/** The one sentence a material says about itself, in priority order. */
-function previewBlurb(m) {
-  const human = m.human?.en ?? m.human?.["zh-CN"] ?? {};
+/** The one sentence a material says about itself in ONE locale, in priority order.
+ *  Runtime template variables (`{{fleetContext}}` and friends) are filled by the
+ *  agent harness, not by a reader: a card must never show raw braces, and
+ *  stripping the variable alone leaves its bracket behind ("( injected)"),
+ *  which reads as a typo. When a bracketed aside contains a variable, drop the
+ *  whole aside: it is parenthetical, so the sentence survives without it. */
+function blurbIn(m, locale) {
+  const human = m.human?.[locale] ?? {};
   const cands = [human.summary, m.canonical?.brief, m.whenToUse];
   for (const c of cands) {
     if (typeof c !== "string" || !c.trim()) continue;
-    // Runtime template variables (`{{fleetContext}}` and friends) are filled by
-    // the agent harness, not by a reader. A card must never show raw braces —
-    // and stripping the variable alone leaves its bracket behind ("( injected)"),
-    // which reads as a typo. When a bracketed aside contains a variable, drop
-    // the whole aside: it is parenthetical, so the sentence survives without it.
-    let s = typeof c === "string" ? c : "";
+    let s = c;
     if (s.includes("{{")) {
       s = s
         .replace(/[（(][^（）()]*\{\{[^}]*\}\}[^（）()]*[）)]/g, "")
@@ -496,6 +496,13 @@ function previewBlurb(m) {
     if (cleaned.length >= 2) return cleaned.slice(0, 160);
   }
   return null;
+}
+
+/** Name in one locale, with the zh main track as the only fallback. */
+function nameIn(m, locale) {
+  const want = (m.human?.[locale]?.name ?? "").trim();
+  if (want) return want;
+  return (m.human?.["zh-CN"]?.name ?? m.human?.en?.name ?? "").trim();
 }
 
 function previewBadge(m) {
@@ -527,18 +534,25 @@ export function buildPreview(materials) {
       const sources = cands.filter((m) => m.anchorKind === "source");
       if (sources.length > 0) cands = sources;
     }
+    // 五语槽（polish-facet-read-surfaces D7）：一张卡里不能有两种语言，所以
+    // name/blurb 按导出器服务的五个 locale 各带一份，前端按读者语言取。
     const rows = cands
-      .map((m) => ({ m, name: (m.human?.en?.name ?? m.human?.["zh-CN"]?.name ?? "").trim(), blurb: previewBlurb(m) }))
-      // No name or no sentence ⇒ the entry cannot answer "what is this" ⇒ drop it.
-      .filter((r) => r.name && r.blurb)
+      .map((m) => {
+        const name = Object.fromEntries(LOCALES.map((l) => [l, nameIn(m, l)]));
+        const blurb = Object.fromEntries(LOCALES.map((l) => [l, blurbIn(m, l) ?? ""]));
+        return { m, name, blurb };
+      })
+      // 判据用 zh 主轨（每条 material 都有它）：某语言缺句子只是该语言少一句，
+      // 不该让整条从所有语言里消失。
+      .filter((r) => r.name["zh-CN"] && r.blurb["zh-CN"])
       // A blurb that only repeats the name says nothing (「阿尔法哨兵」→「阿尔法哨兵」).
-      .filter((r) => r.blurb.replace(/\s/g, "") !== r.name.replace(/\s/g, ""));
+      .filter((r) => r.blurb["zh-CN"].replace(/\s/g, "") !== r.name["zh-CN"].replace(/\s/g, ""));
     // Featured/official first, then name — stable across exports.
     rows.sort((a, b) => {
       const fa = a.m.badges?.official ? 1 : 0;
       const fb = b.m.badges?.official ? 1 : 0;
       if (fa !== fb) return fb - fa;
-      return a.name.localeCompare(b.name, "zh-Hans-CN");
+      return a.name["zh-CN"].localeCompare(b.name["zh-CN"], "zh-Hans-CN");
     });
     out[species] = rows.slice(0, PREVIEW_PER_SPECIES).map(({ m, name, blurb }) => {
       const badge = previewBadge(m);

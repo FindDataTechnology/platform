@@ -58,7 +58,7 @@ export function FacadeMattersPanel({ packId }: { packId: string }) {
 
   return (
     <section className="border border-border rounded-md p-4" data-testid="pack-facade-matters">
-      <h4 className="font-medium mb-2">{t("packs.detail.facade.mattersTitle")}</h4>
+      <h2 className="font-medium mb-2">{t("packs.detail.facade.mattersTitle")}</h2>
       <div className="space-y-3">
         {matters.map((m) => (
           <div key={m.id} className="border border-border rounded-md p-3 space-y-2" data-testid={`pack-matter-${m.id}`}>

@@ -2271,7 +2271,10 @@
       "installedBadge": "Instalado v{{version}}",
       "updateBadge": "Actualizar a v{{version}}",
       "emptyHint": "Aquí todavía no hay nada listado: pruebe otra línea o borre los filtros.",
-      "clearFilters": "Borrar filtros"
+      "clearFilters": "Borrar filtros",
+      "showingOf": "Mostrando {{shown}} de {{total}}",
+      "loadMore": "Cargar más ({{shown}} de {{total}})",
+      "unlined": "Sin clasificar"
     },
     "detail": {
       "fork": "Bifurcar a mi estudio",
