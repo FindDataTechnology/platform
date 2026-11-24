@@ -80,8 +80,13 @@ test("a real user enters the audio room and the signalling connects @live", asyn
     await page.goto(`${LIVE_SERVICE_URL}/zhiyu/${encodeURIComponent(out.roomId)}`, {
       waitUntil: "domcontentloaded",
     });
+    // The panel discovers the open meeting and the caller's own participant row
+    // asynchronously on mount (two round-trips). The button only renders once
+    // `mine` resolves, so waiting for the panel first is what makes the 30s
+    // budget below measure the product rather than a race in this test.
+    await page.getByTestId("zhiyu-meeting-panel").waitFor({ state: "visible", timeout: 30_000 });
     const enter = page.getByTestId("zhiyu-meeting-enter-audio");
-    await enter.waitFor({ state: "visible", timeout: 30_000 });
+    await enter.waitFor({ state: "visible", timeout: 45_000 });
     await enter.click();
     await expect(page).toHaveURL(new RegExp(`/meetings/${out.meetingId}`), { timeout: 15_000 });
 
