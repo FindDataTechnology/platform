@@ -15,8 +15,10 @@
 > `queueMaxAgeMs` 与 `stalled` 两个既有概念，没有 1b.1 那三条输入取 max 的实现）。
 > 1b 是 2026-11-09 实测「57 分钟不丢也不跑」补进来的，是真缺口不是记账。
 
-- [ ] 1.1 应用 `specs/worker-pool/spec.md` 的 MODIFIED Requirement，覆盖 `openspec/specs/worker-pool/spec.md` 中「人的唤醒在人满时仍有通道」那条——验证：`openspec validate fix-operator-ignition-priority --strict` 通过，且归档后 `grep -c "由主槽串行链按"` 在正式 spec 里为 0
-- [ ] 1.2 确认正式 spec 里不再出现「由串行链自行保证排队优先级」的表述，且新增的「排序不扩大容量」「两个标记不可互替」两条在正文可检索——验证：`grep -n "SHALL NOT 互相替代\|SHALL NOT 扩大" openspec/specs/worker-pool/spec.md` 两条都有命中
+- [x] 1.1 应用 `specs/worker-pool/spec.md` 的 MODIFIED Requirement，覆盖 `openspec/specs/worker-pool/spec.md` 中「人的唤醒在人满时仍有通道」那条——验证：`openspec validate fix-operator-ignition-priority --strict` 通过，且归档后 `grep -c "由主槽串行链按"` 在正式 spec 里为 0
+      —— 归档时完成（`~ 1 modified`）。核对见 1.2。
+- [x] 1.2 确认正式 spec 里不再出现「由串行链自行保证排队优先级」的表述，且新增的「排序不扩大容量」「两个标记不可互替」两条在正文可检索——验证：`grep -n "SHALL NOT 互相替代\|SHALL NOT 扩大" openspec/specs/worker-pool/spec.md` 两条都有命中
+      —— 实测：旧表述「由主槽串行链…保证」0 处；新表述「SHALL NOT 互相替代 / SHALL NOT 因任务获得更高排队次序而扩大」2 处；该 requirement 的 scenario 8 个（原 3 + 新增 5，零丢失）。
 
 ## 1b. 老化豁免的前提（2026-11-09 实测补入）
 
