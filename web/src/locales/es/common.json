@@ -5526,7 +5526,8 @@
       "license": "Licencia",
       "tags": "Etiquetas"
     },
-    "openSkill": "Ver detalles de la habilidad"
+    "openSkill": "Ver detalles de la habilidad",
+    "undescribed": "Registrado en el catálogo, pero nadie ha escrito una descripción todavía."
   },
   "packPage": {
     "back": "Volver al mercado",

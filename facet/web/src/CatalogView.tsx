@@ -472,9 +472,19 @@ function Card({
           ))}
         </div>
       )}
-      {item.summary && (
+      {item.summary ? (
         <p className="line-clamp-3 text-xs leading-relaxed text-muted-foreground">{item.summary}</p>
-      )}
+      ) : item.undescribed ? (
+        // 源里确实没有说明（2026-11-25：8 支 undeployed 的 registry AgentCard
+        // 里 6 支 description 为空）。留白会被读成「查过了是空的」，所以明说
+        // 「还没人写」—— 这是当前语言的句子，不是英文兜底。
+        <p
+          className="text-xs italic leading-relaxed text-muted-foreground"
+          data-testid={`catalog-undescribed-${item.id}`}
+        >
+          {t("catalog.undescribed")}
+        </p>
+      ) : null}
       {/* 规模与用途（polish-facet-mcp-surface 2.2）：两者都只在源真的给了时出现，
           缺席就整项不渲染——一个 161 工具的服务器与一个 1 工具的服务器，读者
           不必点开才知道差别；「不知道自己该不该用它」用 whenToUse 一句话回答。 */}

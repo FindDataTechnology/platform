@@ -5526,7 +5526,8 @@
       "license": "ライセンス",
       "tags": "タグ"
     },
-    "openSkill": "スキルの詳細を見る"
+    "openSkill": "スキルの詳細を見る",
+    "undescribed": "登録済みですが、まだ説明が書かれていません。"
   },
   "packPage": {
     "back": "マーケットに戻る",
