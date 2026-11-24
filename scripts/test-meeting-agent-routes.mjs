@@ -158,3 +158,32 @@ test("helpers: agentVoiceFor uses the catalog and prefers the seat layer", () =>
   const stale = agentVoiceFor({ seat: { model: "tencent-tts", voice: "101007" }, deployment: { model: "tencent-tts", voice: "101001" } });
   assert.deepEqual([stale.model, stale.voice], ["tencent-tts", "101001"], "stale seat layer skipped, deployment wins");
 });
+
+test("a meeting and its media room are one object: create names a livekit room", async () => {
+  const h = await boot();
+  try {
+    assert.ok(h.meeting.livekitRoom, "meetingCreate sets a livekit room");
+    assert.equal(h.meeting.livekitRoom, `mtg-${h.meeting.id}`, "room name derives from the meeting id");
+  } finally { h.close(); }
+});
+
+test("media route: the worker asks which room to join (machine door required)", async () => {
+  const h = await boot();
+  try {
+    const denied = await fetch(`${h.base}/api/zhiyu/meetings/${h.meeting.id}/media`);
+    assert.equal(denied.status, 401);
+    const r = await fetch(`${h.base}/api/zhiyu/meetings/${h.meeting.id}/media`, { headers: h.door });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.livekitRoom, `mtg-${h.meeting.id}`);
+  } finally { h.close(); }
+});
+
+test("media route: an ended meeting has no media room to join (409)", async () => {
+  const h = await boot();
+  try {
+    h.store.meetingEnd(h.meeting.id);
+    const r = await fetch(`${h.base}/api/zhiyu/meetings/${h.meeting.id}/media`, { headers: h.door });
+    assert.equal(r.status, 409);
+  } finally { h.close(); }
+});
