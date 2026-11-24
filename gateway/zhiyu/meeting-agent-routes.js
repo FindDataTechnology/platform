@@ -17,7 +17,7 @@
 import express from "express";
 import multer from "multer";
 import { GATEWAY_SECRET_HEADER, secretMatches } from "../../server/auth.js";
-import { utteranceToMessage, agentVoiceFor } from "./meeting-agent.js";
+import { utteranceToMessage, agentVoiceFor, deliverEvidenceMessage } from "./meeting-agent.js";
 
 const SEG_MAX_BYTES = 8 * 1024 * 1024; // ~2 min of 16k mono wav
 
@@ -70,27 +70,13 @@ export function registerMeetingAgentRoutes(app, { store, voiceForward, secret, h
     const msg = utteranceToMessage({ meetingId: meeting.id, seatRef: seatRef || null, text });
     const room = store.roomGet(meeting.roomId);
     if (!room) return res.status(404).json({ error: "room not found" });
-    const named = seatRef ? store.memberFor(room.id, "user", seatRef) : null;
-    const sender = named ?? store.memberFor(room.id, "user", String(room.ownerEmail ?? "").toLowerCase());
-    if (!sender) return res.status(409).json({ error: "room has no seat for the speaker" });
-
-    const { row } = store.messageAppend({
-      roomId: room.id,
-      kind: "human",
-      senderMemberId: sender.id,
-      content: msg.content,
-      meta: { source: "meeting", meetingId: meeting.id, capture: msg.capture },
+    const delivered = await deliverEvidenceMessage({
+      store, room, meetingId: meeting.id, content: msg.content, capture: msg.capture, memberRef: seatRef || null, humanMessageHook,
     });
-    await humanMessageHook({ room: store.roomGet(room.id), member: store.memberById(sender.id), message: row });
+    if (delivered.error) return res.status(delivered.status).json({ error: delivered.error });
     res.json({
       ok: true,
-      delivered: [
-        {
-          seq: row.seq,
-          senderRef: sender.ref,
-          ...(seatRef && !named ? { senderFallback: true, namedRef: seatRef } : {}),
-        },
-      ],
+      delivered: [{ seq: delivered.row.seq, senderRef: delivered.senderRef, ...(delivered.senderFallback ? { senderFallback: true, namedRef: delivered.namedRef } : {}) }],
     });
   });
 
