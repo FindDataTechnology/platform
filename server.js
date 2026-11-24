@@ -102,6 +102,7 @@ import { registerNotificationRoutes } from "./server/routes/notifications.js";
 import { registerNotifyBridgeRoutes } from "./server/routes/notify-bridge.js";
 import { createBroadcastPuller } from "./lib/broadcast-pull.js";
 import { cellSourceFor } from "./lib/turn-claim.js";
+import { sendMail, smtpConfigFromEnv } from "./lib/mailer.js";
 import { getFleetDatabase } from "./server/routes/fleets-db.js";
 import { reconcileAllFleets, deriveMemberStatus } from "./server/fleet-reconcile.js";
 import { buildFleetContext } from "./server/fleet-context.js";
@@ -1992,6 +1993,24 @@ if (ctx.CLOUD_MODE && ctx.cellUserEmail && db.isDbReady()) {
     gatewayBase: () => process.env.GATEWAY_INTERNAL_URL || `http://127.0.0.1:${process.env.GATEWAY_PORT || 3080}`,
     gatewaySecret: () => process.env.CELL_GATEWAY_SECRET || "",
     wake: wakeBroadcast,
+    channels: {
+      // Email (P4). Unconfigured is the common state — the inbox still gets the
+      // notice, and reporting "not configured" is the honest answer (task 4.1b).
+      email: async ({ to, subject, body }) => {
+        const config = smtpConfigFromEnv(process.env);
+        if (!config.configured) return { sent: false, skipped: true };
+        await sendMail({ to, subject, body }, config);
+        return { sent: true };
+      },
+      // IM (P4 4.2). There is no user→channel index in this build: bot_chats is
+      // keyed by (bot, chatKey) and carries no email, so "which IM channel is
+      // this person's" cannot be answered from the database. Rather than guess
+      // (sending a notification into someone else's conversation is the worst
+      // possible failure), the IM lane is honestly marked not-wired until an
+      // address index exists. Task 4.3 covers the behaviour this leaves us with:
+      // the recipient gets the inbox row and nothing is claimed about IM.
+      im: null,
+    },
   });
   const broadcastTick = () => {
     void broadcastPuller.pullOnce().catch((e) => console.warn(`[broadcast] pull tick failed: ${e?.message || e}`));

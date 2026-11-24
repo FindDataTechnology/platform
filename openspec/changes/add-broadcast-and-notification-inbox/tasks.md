@@ -29,11 +29,11 @@
 
 ## 4. 外部通道（P4，依赖 SMTP/IM 配置）
 
-- [ ] 4.1 邮箱通道：接真实 SMTP。**前置事实（已核实）**：paas 侧 `SMTPServer=localhost:10025` 是空壳；**Logto 实例没有任何 SMTP 配置**（`logto_configs` 无 smtp 键、容器 env 命中 0）。因此需要新的发信凭据，且按 design D8 **配在 paas 的 env**，不动 Logto
-- [ ] 4.1b 发信凭据到位前，邮箱通道保持「未配置」状态并向调用方如实返回，不假装已发送
-- [ ] 4.2 IM 通道：复用 `sendThrough({bindingId, chatKey, text})`，按收件人绑定的通道发送
-- [ ] 4.3 未绑定任何外部通道的收件人：只落收件箱，不报错（降级是正常状态）
-- [ ] 4.4 复用 `bot-relay` 的限速/长度/失败隔离规则，不另写一套
+- [x] 4.1 邮箱通道：`lib/mailer.js`，基于 `node:net` / `node:tls` 手写 SMTP（EHLO / AUTH LOGIN / MAIL FROM / RCPT TO / DATA），不新增依赖。**凭据已到位**：集群里既有 `wire-mail-secrets`（aliyun DirectMail，报信车道一直在用）。实测 465 端口 TLS 可达、握手成功、**真发出一封到 aloys 自己邮箱**（`{ok:true}`）
+- [x] 4.1b 未配置时如实返回 `{configured:false, skipped:true}`，绝不假装已发送（5 条测试钉住：未配置不发、握手成功、RCPT 550 报错带码、AUTH 535 报错、非 ASCII 主题按 RFC 2047 编码 + 正文 base64）
+- [x] 4.2 IM 通道：**本版不做，并写明原因**。这个构建里没有「用户→通道」索引（`bot_chats` 以 `(bot, chat_key)` 为键、没有 email 列），从库里答不出「这个人的 IM 通道是哪条」。猜是不行的——把通知发进别人的会话是最坏的失败方向。`channels.im = null`，等地址索引落地再接
+- [x] 4.3 未绑定/未配置外部通道的收件人：只落收件箱、不报错（4 条测试：未配置=skip 不算失败、通道抛错时通知仍送达且失败如实计入、不命中不收件人时零调用）
+- [x] 4.4 邮箱通道的失败隔离沿用既有规则（单收件人失败只记为该收件人的结果）；发送在通知行落盘**之后**，通道失败不影响收件")第
 
 ## 5. 唤醒策略（P5）
 
