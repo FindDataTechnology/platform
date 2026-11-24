@@ -920,6 +920,19 @@
       "disconnect": "Disconnect",
       "loginReady": "Embed ready (login credentials saved)",
       "tokenOnly": "Token connected — embed needs login credentials"
+    },
+    "credentials": {
+      "endpointTitle": "Custom endpoint",
+      "endpointHint": "Point this server at your own deployment. Leave empty to use the registered one.",
+      "endpointSaved": "Endpoint saved",
+      "endpointActive": "A custom endpoint is in effect.",
+      "toolTitle": "Per-tool credentials",
+      "toolHint": "Override the credential for individual tools. Each value lands in the env var shown.",
+      "toolEmpty": "This server accepts per-tool credentials but has no tools configured yet.",
+      "toolUnsupported": "This server does not support per-tool credentials.",
+      "toolSaved": "Tool credential saved",
+      "replaceKey": "Replace key",
+      "pasteKey": "Paste key"
     }
   },
   "help": {

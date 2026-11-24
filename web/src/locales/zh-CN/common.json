@@ -920,6 +920,19 @@
       "disconnect": "断开",
       "loginReady": "嵌入就绪（已存登录凭据）",
       "tokenOnly": "token 已连接——嵌入需补登录凭据"
+    },
+    "credentials": {
+      "endpointTitle": "自定义端点",
+      "endpointHint": "让这个服务指向你自己的部署；留空则使用登记地址。",
+      "endpointSaved": "端点已保存",
+      "endpointActive": "当前使用自定义端点。",
+      "toolTitle": "按工具的凭据",
+      "toolHint": "为单个工具覆盖凭据，每个值会落到右侧显示的 env 变量。",
+      "toolEmpty": "该服务支持按工具配置凭据，但当前没有可配置的工具。",
+      "toolUnsupported": "该服务不支持按工具配置凭据。",
+      "toolSaved": "工具凭据已保存",
+      "replaceKey": "替换 key",
+      "pasteKey": "粘贴 key"
     }
   },
   "help": {

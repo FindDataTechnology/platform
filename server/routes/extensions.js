@@ -3,6 +3,7 @@
 import { getFileSkills } from "../skills.js";
 import { getMarketEntries, fetchMarketSkillContent, isMarketInstallableEntry } from "../../registry-bridge.js";
 import * as credentialRefs from "../../credential-refs.js";
+import { ownerKey } from "../../registry-credentials.js";
 import { getPreflightStatus } from "../../mcp-preflight.js";
 import { createExternalSourceRegistry, requestedPageSize } from "../../external-sources.js";
 import { createCuratedAdapters } from "../../lib/curated-sources.js";
@@ -121,7 +122,11 @@ export function registerExtensionRoutes(ctx) {
   // the whole safety story — without it the registry's "registered ==
   // connected" judgement would stop meaning anything for every server.
   app.get("/api/extensions/mcp/:name/endpoint", async (req, res) => {
-    const owner = req.user?.email ?? null;
+    // auth off (or an unidentified caller) falls back to the machine owner —
+    // the same convention every other credential route uses (`ownerKey`).
+    // Returning 401 here made the panel unreachable on a single-user
+    // deployment where every other credential surface works.
+    const owner = ownerKey(req.user?.email ?? null);
     if (!owner) return res.status(401).json({ error: "Authentication required" });
     try {
       const endpoints = await import("../../lib/mcp-endpoints.js");
@@ -131,7 +136,7 @@ export function registerExtensionRoutes(ctx) {
       res.json(endpoints.projectEndpoint({
         serverName: req.params.name,
         url,
-        overridable: endpoints.isEndpointOverridable(server),
+        overridable: endpoints.isEndpointOverridable(server?.config),
       }));
     } catch (err) {
       res.status(500).json({ error: err.message });
@@ -139,7 +144,11 @@ export function registerExtensionRoutes(ctx) {
   });
 
   app.put("/api/extensions/mcp/:name/endpoint", async (req, res) => {
-    const owner = req.user?.email ?? null;
+    // auth off (or an unidentified caller) falls back to the machine owner —
+    // the same convention every other credential route uses (`ownerKey`).
+    // Returning 401 here made the panel unreachable on a single-user
+    // deployment where every other credential surface works.
+    const owner = ownerKey(req.user?.email ?? null);
     if (!owner) return res.status(401).json({ error: "Authentication required" });
     try {
       const endpoints = await import("../../lib/mcp-endpoints.js");
@@ -148,7 +157,7 @@ export function registerExtensionRoutes(ctx) {
       const r = await endpoints.setOwnerEndpoint({
         owner,
         serverName: req.params.name,
-        serverConfig: server,
+        serverConfig: server?.config,
         url: req.body?.url ?? "",
         allowHttp: Boolean(req.body?.allowHttp),
       });
@@ -157,7 +166,7 @@ export function registerExtensionRoutes(ctx) {
       await ctx.dshUpdateMcp?.(ctx.runtimeMcpOverlay, req.user?.groups ?? null, owner);
       res.json(endpoints.projectEndpoint({
         serverName: req.params.name, url: r.url ?? null,
-        overridable: endpoints.isEndpointOverridable(server),
+        overridable: endpoints.isEndpointOverridable(server?.config),
       }));
     } catch (err) {
       const status =
@@ -173,14 +182,18 @@ export function registerExtensionRoutes(ctx) {
   // capability — the UI then shows "not supported" instead of offering a form
   // whose value would resolve nowhere (design D4).
   app.get("/api/extensions/mcp/:name/tool-credentials", async (req, res) => {
-    const owner = req.user?.email ?? null;
+    // auth off (or an unidentified caller) falls back to the machine owner —
+    // the same convention every other credential route uses (`ownerKey`).
+    // Returning 401 here made the panel unreachable on a single-user
+    // deployment where every other credential surface works.
+    const owner = ownerKey(req.user?.email ?? null);
     if (!owner) return res.status(401).json({ error: "Authentication required" });
     try {
       const tc = await import("../../lib/tool-credentials.js");
       const server = extensionStore.getMcpServer(req.params.name);
       if (!server) return res.status(404).json({ error: "unknown MCP server" });
       res.json(tc.projectToolCredentials({
-        owner, serverName: req.params.name, serverConfig: server,
+        owner, serverName: req.params.name, serverConfig: server?.config,
       }));
     } catch (err) {
       res.status(500).json({ error: err.message });
@@ -188,7 +201,11 @@ export function registerExtensionRoutes(ctx) {
   });
 
   app.put("/api/extensions/mcp/:name/tool-credentials/:tool", async (req, res) => {
-    const owner = req.user?.email ?? null;
+    // auth off (or an unidentified caller) falls back to the machine owner —
+    // the same convention every other credential route uses (`ownerKey`).
+    // Returning 401 here made the panel unreachable on a single-user
+    // deployment where every other credential surface works.
+    const owner = ownerKey(req.user?.email ?? null);
     if (!owner) return res.status(401).json({ error: "Authentication required" });
     try {
       const tc = await import("../../lib/tool-credentials.js");
@@ -197,7 +214,7 @@ export function registerExtensionRoutes(ctx) {
       const r = await tc.setToolCredential({
         owner,
         serverName: req.params.name,
-        serverConfig: server,
+        serverConfig: server?.config,
         toolName: req.params.tool,
         apiKey: req.body?.apiKey ?? "",
       });

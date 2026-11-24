@@ -920,6 +920,19 @@
       "disconnect": "Desconectar",
       "loginReady": "Integración lista (credenciales guardadas)",
       "tokenOnly": "Token conectado: la integración necesita credenciales de acceso"
+    },
+    "credentials": {
+      "endpointTitle": "Endpoint personalizado",
+      "endpointHint": "Apunta este servidor a tu propio despliegue. Déjalo vacío para usar el registrado.",
+      "endpointSaved": "Endpoint guardado",
+      "endpointActive": "Hay un endpoint personalizado en uso.",
+      "toolTitle": "Credenciales por herramienta",
+      "toolHint": "Sobrescribe la credencial de herramientas concretas. Cada valor va a la variable env mostrada.",
+      "toolEmpty": "Este servidor admite credenciales por herramienta pero aún no tiene herramientas configuradas.",
+      "toolUnsupported": "Este servidor no admite credenciales por herramienta.",
+      "toolSaved": "Credencial de la herramienta guardada",
+      "replaceKey": "Reemplazar clave",
+      "pasteKey": "Pegar clave"
     }
   },
   "help": {

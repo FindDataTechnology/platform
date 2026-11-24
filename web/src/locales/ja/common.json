@@ -920,6 +920,19 @@
       "disconnect": "切断",
       "loginReady": "埋め込み準備完了（ログイン情報あり）",
       "tokenOnly": "トークン接続済み — 埋め込みにはログイン情報が必要"
+    },
+    "credentials": {
+      "endpointTitle": "カスタムエンドポイント",
+      "endpointHint": "このサーバーを独自のデプロイに向けます。空欄なら登録済みの URL を使います。",
+      "endpointSaved": "エンドポイントを保存しました",
+      "endpointActive": "カスタムエンドポイントが有効です。",
+      "toolTitle": "ツール別の認証情報",
+      "toolHint": "ツールごとに認証情報を上書きします。値は右に表示された env 変数に入ります。",
+      "toolEmpty": "このサーバーはツール別認証に対応していますが、設定可能なツールがありません。",
+      "toolUnsupported": "このサーバーはツール別認証に対応していません。",
+      "toolSaved": "ツールの認証情報を保存しました",
+      "replaceKey": "キーを置換",
+      "pasteKey": "キーを貼り付け"
     }
   },
   "help": {

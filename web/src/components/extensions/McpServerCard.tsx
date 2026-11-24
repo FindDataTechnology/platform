@@ -2,6 +2,7 @@
 // Card component for displaying an installed MCP server.
 
 import { useState } from "react";
+import { McpCredentialPanel } from "./McpCredentialPanel";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useTranslation } from "react-i18next";
 import type { McpServer } from "@platform/core";
@@ -182,6 +183,9 @@ export function McpServerCard({ server, onEdit }: McpServerCardProps) {
           </Button>
         </div>
       </div>
+      {/* Per-server credential surfaces (add-user-supplied-credentials L3/L4).
+          Renders nothing unless this server opted in — see the component. */}
+      <McpCredentialPanel serverName={server.name} />
       <ConfirmDialog
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
