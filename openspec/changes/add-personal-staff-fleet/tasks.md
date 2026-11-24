@@ -211,6 +211,8 @@
       **要么把它从审计官白名单里去掉**（承认它读不到队列），**要么**给审计官一条只读队列面
       ——这是**改授权边界**，必须你定，我不动。
 - [ ] 3b.3 **`auditor_submit_verdict` 回 `Decision not found`**（先修归因，再复跑）
+      **2026-11-25 复核**：归因层此后新增了 `self-report`（服务端把身份写进 worker 私有 patch）与 `turn-token` 两条通道，优先级在 `currentPreset` 之上（`server/fleet-reports.js:resolveAttribution`）。`3b.3` 的错归因是「`resolveAttribution` 认了全局 preset」，正是这两条要解决的场景 ⇒ **疑似已解，待真跑复核**（需一次真实舰队决策轮，非本机可判定）。
+
       —— 决策项确实建成了（201，队列第 13 位），但 `memberTitle` 是**「常务岗」**：
       归因把它记到了另一支舰队（公司式集群）的岗位上，所以不在「个人幕僚团」的队列里，
       审计官自然查不到。`resolveAttribution` 会优先认「正在跑的舰队任务」
