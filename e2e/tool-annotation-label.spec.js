@@ -20,6 +20,17 @@ async function pushToolBlock(page, name) {
     s.apply({ type: "tool_end", toolCallId: "t-" + n, result: "ok" });
     s.apply({ type: "done" });
   }, name);
+  // A lone tool block forms a "machinery run" and the master collapse folds it
+  // CLOSED by default (chat-activity-collapse: a group is open only on an
+  // explicit override or when it holds an errored tool). So the block — and its
+  // annotation label — is not in the DOM until the group header is expanded.
+  // That collapse is the designed behaviour, not the thing under test; open it
+  // the way a reader would, then assert the label.
+  const group = page.getByTestId("activity-group").first();
+  if ((await group.count()) > 0) {
+    const open = await group.getAttribute("data-open");
+    if (open !== "true") await group.getByRole("button").first().click();
+  }
 }
 
 test.describe("tool annotation label", () => {
