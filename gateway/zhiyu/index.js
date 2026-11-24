@@ -2447,6 +2447,11 @@ export function registerZhiyuRoutes(app, {
     effectiveCap,
     router,
     bus,
+    // The one seat-admission function (fleet-room-bridge's summon auto-accepts
+    // a PERSONA invite with it). Exposed rather than re-implemented: admitting a
+    // seat is `memberEnsure` + state flip + voice stamp + the room-visible
+    // `member_joined` row, and a second copy of that in the bridge would drift.
+    acceptSeats,
     // One-shot proactive greeter timers (visits opt-in per room); cleared at
     // shutdown so a roll never fires a turn into thin air.
     proactiveTimers,

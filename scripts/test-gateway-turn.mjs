@@ -125,7 +125,7 @@ test("a turn returns the post's text synchronously", async () => {
     assert.equal(r.status, 200);
     assert.equal(r.body.ok, true);
     assert.equal(r.body.text, "今天三件事已完成。", "the room gets the answer in the response, not from somewhere else");
-    assert.deepEqual(ctx.switchedTo, ["user.preset-4"], "the runtime was switched to the post's persona");
+    assert.deepEqual(ctx.switchedTo, ["user-preset-4"], "the runtime was switched to the post's persona — the ROSTER spelling, dotted catalog ids folded");
     assert.equal(ctx.dshBridge.prompts.length, 1, "exactly one prompt was issued");
     // The streaming flag must be set for the duration and cleared after — the
     // bot lane learned this the hard way (a credential restart sees "idle" and
@@ -206,6 +206,55 @@ test("bad input is refused before anything runs", async () => {
     }
     assert.equal(ctx.dshBridge.prompts.length, 0);
   } finally {
+    server.close();
+  }
+});
+
+// ── Persona composition: park, don't restart (2026-11-24) ──────────────────
+//
+// The restart ladder (switchPresetForJob) switches the CELL's live runtime,
+// which also yanks the owner's own chat onto the post's persona. A room turn has
+// no business doing that. The cron lane already parks per-session; this lane
+// must too when the child supports it.
+
+test("a child that supports preset/set parks the persona instead of restarting", async () => {
+  const ctx = makeCtx({ answer: "parked answer" });
+  const parked = [];
+  ctx.dshBridge.hasLiveMethod = (m) => m === "preset/set";
+  ctx.dshBridge.setPreset = async ({ sessionId, presetId }) => {
+    parked.push({ sessionId, presetId });
+    ctx.dshBridge.preparedPresetMap?.set(sessionId, presetId);
+    return true;
+  };
+  ctx.dshBridge.preparedPreset = (sid) => ctx.dshBridge.preparedPresetMap?.get(sid) ?? null;
+  ctx.dshBridge.preparedPresetMap = new Map();
+  const { server, call } = await startServer(ctx);
+  try {
+    const r = await call(VALID);
+    assert.equal(r.status, 200);
+    assert.equal(r.body.text, "parked answer");
+    assert.equal(parked.length, 1, "the persona was parked on the room's session");
+    assert.equal(parked[0].presetId, "user-preset-4", "and with the roster spelling");
+    assert.deepEqual(ctx.switchedTo, [], "the owner's live runtime was NOT switched — no restart");
+    assert.equal(ctx.dshBridge.prompts.length, 1);
+  } finally {
+    server.close();
+  }
+});
+
+test("a child without preset/set falls back to the restart ladder (recorded, not silent)", async () => {
+  const ctx = makeCtx({ answer: "legacy answer" });
+  const warns = [];
+  const origWarn = console.warn;
+  console.warn = (...a) => warns.push(a.join(" "));
+  const { server, call } = await startServer(ctx);
+  try {
+    const r = await call(VALID);
+    assert.equal(r.body.text, "legacy answer");
+    assert.deepEqual(ctx.switchedTo, ["user-preset-4"], "no park ⇒ the explicit ladder runs");
+    assert.ok(warns.some((w) => w.includes("preset park unavailable")), "the fallback says so in the log");
+  } finally {
+    console.warn = origWarn;
     server.close();
   }
 });

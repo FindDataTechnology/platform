@@ -453,7 +453,7 @@ export function ZhiyuRoomPage() {
   const [fleetSubs, setFleetSubs] = useState<FleetSub[] | null>(null);
   const [fleetIdDraft, setFleetIdDraft] = useState("");
   const [summonPlan, setSummonPlan] = useState<SummonPlan | null>(null);
-  const [summonResult, setSummonResult] = useState<{ ref: string; ok: boolean; error?: string }[] | null>(null);
+  const [summonResult, setSummonResult] = useState<{ ref: string; ok: boolean; error?: string; admitted?: boolean }[] | null>(null);
   const reloadFleetSubs = useCallback(async () => {
     if (!isOwner || !active) return setFleetSubs(null);
     try {
@@ -1126,10 +1126,14 @@ export function ZhiyuRoomPage() {
                   className="h-7 flex-1 px-2 text-xs"
                   disabled={!summonPlan || !summonPlan.summonable.length}
                   onClick={async () => {
-                    const r = await jcall<{ results: { ref: string; ok: boolean; error?: string }[] }>("POST", `/api/zhiyu/rooms/${roomId}/fleet-summon`, { fleetId: fleetIdDraft });
+                    const r = await jcall<{ results: { ref: string; ok: boolean; error?: string; admitted?: boolean }[] }>("POST", `/api/zhiyu/rooms/${roomId}/fleet-summon`, { fleetId: fleetIdDraft });
                     setSummonResult(r.results);
                     setFleetIdDraft("");
                     await reloadFleetSubs();
+                    // Seats that were admitted change the roster, so the room
+                    // must re-read it — otherwise the summon "worked" but the
+                    // member list (and @-completion) still shows the old one.
+                    await load();
                   }}
                   data-testid="zy-fleet-summon"
                 >
@@ -1150,7 +1154,9 @@ export function ZhiyuRoomPage() {
                 <div className="mt-1.5 space-y-0.5 text-xs" data-testid="zy-fleet-summon-result">
                   {summonResult.map((r) => (
                     <div key={r.ref} className={r.ok ? "text-primary" : "text-destructive"}>
-                      {r.ok ? "✓" : "✗"} {r.ref}{r.error ? `：${r.error}` : ""}
+                      {r.ok ? "✓" : "✗"} {r.ref}
+                      {r.admitted ? `：${t("zhiyu.fleet.admitted")}` : r.ok ? `：${t("zhiyu.fleet.pendingAccept")}` : ""}
+                      {r.error ? `：${r.error}` : ""}
                     </div>
                   ))}
                 </div>

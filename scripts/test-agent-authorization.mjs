@@ -14,6 +14,7 @@ import assert from "node:assert/strict";
 import {
   auditorMayReadDeputyQueue,
   delegateMode,
+  summonAutoAccept,
   authorizationPolicy,
   AUTHORIZATION_POLICY_KEYS,
 } from "../lib/agent-authorization.js";
@@ -86,12 +87,31 @@ test("the reported policy equals what the callers would get", () => {
   assert.deepEqual(authorizationPolicy(db), {
     auditorMayReadDeputyQueue: auditorMayReadDeputyQueue(db),
     delegateMode: delegateMode(db),
+    summonAutoAccept: summonAutoAccept(db),
   });
-  assert.deepEqual(authorizationPolicy(db), { auditorMayReadDeputyQueue: false, delegateMode: "sync" });
+  assert.deepEqual(authorizationPolicy(db), {
+    auditorMayReadDeputyQueue: false,
+    delegateMode: "sync",
+    summonAutoAccept: true,
+  });
 });
 
 test("a broken config reader degrades to the defaults instead of throwing", () => {
   const broken = { getDeploymentConfig: () => { throw new Error("db down"); } };
   assert.equal(auditorMayReadDeputyQueue(broken), true);
   assert.equal(delegateMode(broken), "async");
+  assert.equal(summonAutoAccept(broken), true);
+});
+
+// ── summonAutoAccept (2026-11-24) ──────────────────────────────────────────
+//
+// The owner pressing "召唤" is the approval for a LOCAL post; a market seat's
+// deployer is an outside party, so THAT handshake stays. Default on, and off is
+// a real switch (not a comment).
+
+test("summon auto-accept defaults on and honours both layers", () => {
+  assert.equal(summonAutoAccept(), true, "pressing 召唤 already is the approval");
+  assert.equal(summonAutoAccept(withConfig({ [AUTHORIZATION_POLICY_KEYS.summonAutoAccept]: "0" })), false);
+  assert.equal(summonAutoAccept(withConfig({ [AUTHORIZATION_POLICY_KEYS.summonAutoAccept]: "false" })), false);
+  assert.equal(summonAutoAccept(withConfig({ [AUTHORIZATION_POLICY_KEYS.summonAutoAccept]: "on" })), true);
 });

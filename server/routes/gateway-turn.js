@@ -24,7 +24,8 @@
 // already accept, so a single-process dev box keeps working.
 
 import express from "express";
-import { collectTurn, switchPresetForJob } from "../cron-runner.js";
+import { collectTurn, parkPersonaForTurn, switchPresetForJob, waitForIdle } from "../cron-runner.js";
+import { rosterPresetId } from "../../dsh-profile.js";
 
 const MAX_BODY = "32kb";
 // A post's turn is a model call plus tool work; the bot lane budgets the same
@@ -82,7 +83,13 @@ export function registerGatewayTurnRoutes(app, ctx) {
     // Preset switch + prompt are ONE serialized mutation on the runtime
     // (switchPresetTo already takes runExclusiveRuntimeMutation); a room
     // addressing two posts at once queues, it does not interleave.
-    const preset = memberRec.targetId ?? null;
+    // Preset id shape: the fleet stores the CATALOG id (`user.preset-4`, dots),
+    // while the runtime roster only accepts `[a-z0-9-]` (`user-preset-4`). Every
+    // other lane folds at its entry (delegation.js, fleet-handoffs.js); this one
+    // did not, so every persona seat answered `Unknown agent mode: user.preset-4`
+    // on the first live room turn (2026-11-24). Fold here — the runtime can only
+    // resolve the folded id.
+    const preset = memberRec.targetId ? rosterPresetId(memberRec.targetId) : null;
     if (!preset) return bad(res, 409, "no_target", "this post has no persona to run");
 
     // Session id: the collector key MUST equal the id the runtime is prompted
@@ -120,13 +127,23 @@ export function registerGatewayTurnRoutes(app, ctx) {
     };
 
     try {
-      // The runtime serves ONE session at a time, so the switch waits for idle
-      // and retries when a streaming turn slips in between — the exact ladder a
-      // cron fire uses. Re-implementing it here is how the two would drift.
-      const switched = await switchPresetForJob(ctx, preset, timeoutMs);
-      if (switched && switched.ok === false) {
-        abortTurn();
-        return bad(res, 409, "preset_unavailable", switched.error || `cannot switch to preset ${preset}`);
+      // Persona composition: PARK it on this turn's brand-new session, then
+      // fall back to the restart ladder only when the child cannot park. The
+      // cron lane made the same move (server/cron-runner.js:1629) after the
+      // restart path was measured to be the expensive one — and here a restart
+      // would ALSO yank the owner's own chat onto the post's persona, which a
+      // room turn has no business doing. Parking leaves the cell's live session
+      // untouched; the room's turn composes its own.
+      const park = await parkPersonaForTurn(ctx, preset, childSessionId);
+      if (park.legacy) {
+        console.warn(`[gateway-turn] preset park unavailable (${park.legacy}); falling back to restart`);
+        const switched = await switchPresetForJob(ctx, preset, timeoutMs);
+        if (switched && switched.ok === false) {
+          abortTurn();
+          return bad(res, 409, "preset_unavailable", switched.error || `cannot switch to preset ${preset}`);
+        }
+      } else {
+        await waitForIdle(ctx, timeoutMs);
       }
       ctx.setStreaming?.(childSessionId, true);
       await ctx.dshBridge.prompt(childSessionId, [{ type: "text", text }]);

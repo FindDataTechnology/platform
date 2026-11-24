@@ -4261,7 +4261,9 @@
       "fleetIdPlaceholder": "Fleet id (copy from the cockpit)",
       "preview": "Preview summonable",
       "summon": "Summon",
-      "cockpitOnly": "{{title}}: no serving face — see/act in the cockpit"
+      "cockpitOnly": "{{title}}: no serving face — see/act in the cockpit",
+      "admitted": "joined",
+      "pendingAccept": "awaiting acceptance"
     },
     "teamAccounts": {
       "title": "Team Account",

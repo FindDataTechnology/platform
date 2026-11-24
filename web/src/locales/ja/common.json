@@ -4261,7 +4261,9 @@
       "fleetIdPlaceholder": "チーム ID（コックピットからコピー）",
       "preview": "召喚可能を確認",
       "summon": "一括召喚",
-      "cockpitOnly": "{{title}}：サービス面なし——コックピットで確認/行動"
+      "cockpitOnly": "{{title}}：サービス面なし——コックピットで確認/行動",
+      "admitted": "着席済み",
+      "pendingAccept": "承認待ち"
     },
     "teamAccounts": {
       "title": "チームアカウント",

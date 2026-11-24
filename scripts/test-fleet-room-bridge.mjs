@@ -161,7 +161,7 @@ test("dead cell: a null sample mutes the tick without error", async () => {
 // registered a throwaway app and then called the shared one — the per-scenario
 // seam never took effect; the degraded assertion passed only because no JSON
 // payload can carry a servingMembers function).
-function startSummonBridge({ servingDeployments }) {
+function startSummonBridge({ servingDeployments, acceptSeats = null }) {
   const app2 = express();
   app2.use(express.json({ limit: "1mb" }));
   registerFleetRoomBridge(app2, {
@@ -170,6 +170,7 @@ function startSummonBridge({ servingDeployments }) {
     rejectUnauthenticated: (_q, r) => r.status(401).json({}),
     sampleFleets,
     servingDeployments,
+    acceptSeats,
   });
   const server2 = http.createServer(app2);
   server2.listen(0);
@@ -427,6 +428,112 @@ test("an a2a post with no deployment is still honestly excluded (unchanged)", as
       "the a2a post without a deployment stays out; the local post comes in",
     );
   } finally {
+    server2.close();
+  }
+});
+
+// ── Summon admission + room-visible outcome (2026-11-24 interaction fix) ─────
+//
+// A persona seat answers on the OWNER'S OWN cell, so "召唤" already is the
+// approval — leaving a pending invite made the owner accept once per post.
+// Market (a2a) seats keep the handshake. And whichever way it goes, the ROOM
+// must say so: the outcome used to live only in the settings panel.
+
+test("summon admits persona seats on the spot and leaves market seats pending", async () => {
+  sample = overview([
+    fleetShape("fleet_admit", "混编队", {
+      formation: {
+        members: [
+          { id: "ml", title: "本地岗", targetKind: "persona", status: "on_duty", targetId: "user.preset-2", servingPath: null },
+          { id: "ma", title: "机群席", targetKind: "a2a", status: "on_duty", targetId: "registry-packs-p1-mp", servingPath: "/packs/p1/mp" },
+        ],
+        edges: [],
+        truncated: false,
+      },
+      stream: [],
+    }),
+  ]);
+  const admitRoom = store.roomCreate({ title: "自动入席房", ownerEmail: OWNER });
+  const admitted = [];
+  const acceptSeats = (invite) => {
+    admitted.push(invite.ref);
+    return store.memberEnsure({ roomId: invite.roomId, kind: invite.kind, ref: invite.ref, display: invite.display, onBehalfOf: invite.onBehalfOf });
+  };
+  const { server2, call2 } = startSummonBridge({
+    servingDeployments: async () => [{ packId: "p1", agentId: "mp", agentPath: "/packs/p1/mp", deployedBy: OWNER }],
+    acceptSeats,
+  });
+  try {
+    const r = await call2("POST", `/api/zhiyu/rooms/${admitRoom.id}/fleet-summon`, { fleetId: "fleet_admit" });
+    assert.equal(r.status, 200);
+    const local = r.body.results.find((x) => x.ref.startsWith("persona:"));
+    const market = r.body.results.find((x) => x.ref === "p1:mp");
+    assert.equal(local.admitted, true, "the local post is seated by the summon itself");
+    assert.equal(market.admitted, undefined, "the market seat stays a pending handshake");
+    assert.deepEqual(admitted, [local.ref], "exactly the local seat was admitted");
+    assert.equal(store.inviteGet(local.inviteId).state, "accepted");
+    assert.equal(store.inviteGet(market.inviteId).state, "pending");
+  } finally {
+    server2.close();
+  }
+});
+
+test("the summon leaves a room-visible outcome row (not settings-panel-only)", async () => {
+  sample = overview([
+    fleetShape("fleet_vis", "可见队", {
+      formation: {
+        members: [
+          { id: "ml", title: "本地岗", targetKind: "persona", status: "on_duty", targetId: "user.preset-2", servingPath: null },
+        ],
+        edges: [],
+        truncated: false,
+      },
+      stream: [],
+    }),
+  ]);
+  const visRoom = store.roomCreate({ title: "可见召唤房", ownerEmail: OWNER });
+  const { server2, call2 } = startSummonBridge({
+    servingDeployments: async () => [],
+    acceptSeats: (invite) =>
+      store.memberEnsure({ roomId: invite.roomId, kind: invite.kind, ref: invite.ref, display: invite.display, onBehalfOf: invite.onBehalfOf }),
+  });
+  try {
+    await call2("POST", `/api/zhiyu/rooms/${visRoom.id}/fleet-summon`, { fleetId: "fleet_vis" });
+    const row = store.messagesAfter(visRoom.id, 0).find((m) => m.meta?.bridge === "summon_result");
+    assert.ok(row, "the room got a row about the summon, not just the panel");
+    assert.match(row.content, /1 席已入席/);
+    assert.equal(row.meta.admitted, 1);
+  } finally {
+    server2.close();
+  }
+});
+
+test("auto-accept off keeps every summon pending (the policy is real)", async () => {
+  const { summonAutoAccept } = await import("../lib/agent-authorization.js");
+  process.env.AGENT_SUMMON_AUTO_ACCEPT = "off";
+  assert.equal(summonAutoAccept(), false);
+  sample = overview([
+    fleetShape("fleet_off", "手批队", {
+      formation: {
+        members: [{ id: "ml", title: "本地岗", targetKind: "persona", status: "on_duty", targetId: "user.preset-2", servingPath: null }],
+        edges: [],
+        truncated: false,
+      },
+      stream: [],
+    }),
+  ]);
+  const offRoom = store.roomCreate({ title: "手批房", ownerEmail: OWNER });
+  const admitted = [];
+  const { server2, call2 } = startSummonBridge({
+    servingDeployments: async () => [],
+    acceptSeats: (invite) => { admitted.push(invite.ref); },
+  });
+  try {
+    const r = await call2("POST", `/api/zhiyu/rooms/${offRoom.id}/fleet-summon`, { fleetId: "fleet_off" });
+    assert.equal(r.body.results[0].admitted, undefined, "policy off ⇒ pending, exactly as before");
+    assert.equal(admitted.length, 0);
+  } finally {
+    delete process.env.AGENT_SUMMON_AUTO_ACCEPT;
     server2.close();
   }
 });

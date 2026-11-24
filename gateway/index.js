@@ -1263,6 +1263,9 @@ broadcastImHolder.current = async ({ email, broadcast }) => {
     sampleFleets,
     servingDeployments,
     resolveServing: servingResolver.resolve,
+    // The kernel's own admission path, so a LOCAL summon seats on the spot
+    // rather than minting an invite the owner must accept one by one.
+    acceptSeats: zhiyu.acceptSeats,
   });
   // Self-scheduling loop (fix-zhiyu-room-lifecycle-and-bridge-watermark D3):
   // the tick awaits a cell sample (up to 15s), so a fixed 60s interval could

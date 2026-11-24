@@ -4261,7 +4261,9 @@
       "fleetIdPlaceholder": "Id del equipo (cópialo de la cabina)",
       "preview": "Ver invocables",
       "summon": "Invocar",
-      "cockpitOnly": "{{title}}: sin cara de servicio — consulta/actúa en la cabina"
+      "cockpitOnly": "{{title}}: sin cara de servicio — consulta/actúa en la cabina",
+      "admitted": "admitido",
+      "pendingAccept": "pendiente de aceptación"
     },
     "teamAccounts": {
       "title": "Cuenta de equipo",

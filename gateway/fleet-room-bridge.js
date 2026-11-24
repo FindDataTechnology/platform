@@ -29,6 +29,7 @@
 import express from "express";
 import { createServingResolver } from "./serving-resolver.js";
 import { randomUUID } from "node:crypto";
+import { summonAutoAccept } from "../lib/agent-authorization.js";
 import {
   capsFor,
   resolveForm,
@@ -179,6 +180,11 @@ export function registerFleetRoomBridge(app, {
   healthSettleMs = Number(process.env.ZHIYU_HEALTH_SETTLE_MS) || 10 * 60 * 1000,
   // Injectable clock so tests can advance the settle window without sleeping.
   nowMs = () => Date.now(),
+  // Seat admission. Injected by the kernel (`acceptSeats`) so the summon can
+  // seat a LOCAL post without a second copy of "ensure member + flip state +
+  // stamp voice + emit member_joined". null = the assembly cannot auto-accept;
+  // summons then stay pending exactly as before.
+  acceptSeats = null,
 }) {
   // ── subscription management (owner- or authorized-member-gated) ──────────
 
@@ -315,7 +321,23 @@ export function registerFleetRoomBridge(app, {
           // 召唤后即以自己的音色播报；未声明的为 null，接受时就不写该字段。
           voice: member.voice ?? null,
         });
-        results.push({ ref: member.ref, ok: true, inviteId: inv.invite?.id ?? inv.id ?? inv.inviteId ?? null });
+        const inviteId = inv.invite?.id ?? inv.id ?? inv.inviteId ?? null;
+        // Local seats (persona/auditor) ANSWER on this owner's own cell — the
+        // summoner IS the party being seated, so "召唤" already is the approval.
+        // Leaving a pending invite meant one extra click per post (six posts,
+        // six accepts; 2026-11-24 user report). Market (a2a) seats keep the
+        // pending handshake: their deployer is an outside party.
+        const local = member.ref.startsWith("persona:");
+        if (local && acceptSeats && summonAutoAccept()) {
+          const full = store.inviteGet(inviteId);
+          if (full && full.state === "pending") {
+            acceptSeats(full);
+            store.inviteResolve(full.id, "accepted");
+            results.push({ ref: member.ref, ok: true, inviteId, admitted: true });
+            continue;
+          }
+        }
+        results.push({ ref: member.ref, ok: true, inviteId });
       } catch (err) {
         results.push({ ref: member.ref, ok: false, error: err.message });
       }
@@ -323,6 +345,27 @@ export function registerFleetRoomBridge(app, {
     // Summon carries the subscription with it (spec: 召唤=邀请+订阅两层效果).
     if (!store.fleetSubsOf(req.params.id).some((s) => s.fleetId === fleetId)) {
       store.fleetSubAdd({ roomId: req.params.id, fleetId, fleetName: fleet.name, ownerEmail: user.email });
+    }
+    // Room-visible outcome. `member_joined` rows already announce each admitted
+    // seat; what was missing was the OTHER half — a summon that left invites
+    // pending looked identical to one that did nothing, and the only record
+    // lived in the settings panel (2026-11-24 user report). One row, naming the
+    // counts, so the room body answers "did that work?" without a second tab.
+    const admitted = results.filter((r) => r.admitted).length;
+    const pending = results.filter((r) => r.ok && !r.admitted).length;
+    const failed = results.filter((r) => !r.ok).length;
+    if (results.length) {
+      const bits = [];
+      if (admitted) bits.push(`${admitted} 席已入席`);
+      if (pending) bits.push(`${pending} 席待接受`);
+      if (failed) bits.push(`${failed} 席未能召唤`);
+      systemRow(store, req.params.id, `「${fleet.name}」召唤完成：${bits.join("，")}。`, {
+        fleetId,
+        bridge: "summon_result",
+        admitted,
+        pending,
+        failed,
+      });
     }
     res.json({ plan, results });
   });

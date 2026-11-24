@@ -4261,7 +4261,9 @@
       "fleetIdPlaceholder": "团队 id（从驾驶舱复制）",
       "preview": "预览可召唤",
       "summon": "一键召唤",
-      "cockpitOnly": "{{title}}：无服务面，去驾驶舱查看/行动"
+      "cockpitOnly": "{{title}}：无服务面，去驾驶舱查看/行动",
+      "admitted": "已入席",
+      "pendingAccept": "待接受"
     },
     "teamAccounts": {
       "title": "团队号",
