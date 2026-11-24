@@ -2940,7 +2940,9 @@ export function getConnectorCredential(email, slot = "default") {
   const row = stmt(
     "SELECT slot, token, pat_id AS patId, stale, active, updated_at AS updatedAt FROM user_connector_credentials WHERE email = ? AND kind = 'account' AND slot = ?"
   ).get(key, name);
-  return row ? { ...row, stale: !!row.stale, active: !!row.active } : null;
+  return row
+    ? { ...row, token: readCredentialMaybeEncryptedSync(row.token), stale: !!row.stale, active: !!row.active }
+    : null;
 }
 
 export function listConnectorCredentials(email) {
@@ -2961,7 +2963,9 @@ export function getActiveConnectorCredential(email) {
   const row = stmt(
     "SELECT slot, token, pat_id AS patId, stale, active, updated_at AS updatedAt FROM user_connector_credentials WHERE email = ? AND kind = 'account' AND active = 1"
   ).get(key);
-  return row ? { ...row, stale: !!row.stale, active: !!row.active } : null;
+  return row
+    ? { ...row, token: readCredentialMaybeEncryptedSync(row.token), stale: !!row.stale, active: !!row.active }
+    : null;
 }
 
 export function setConnectorCredential({ email, slot = "default", token, patId = null }) {
@@ -2990,7 +2994,7 @@ export function setConnectorCredential({ email, slot = "default", token, patId =
        stale = 0,
        active = excluded.active,
        updated_at = excluded.updated_at`
-  ).run({ email: key, slot: name, token, patId, active, updatedAt: nowIso() });
+  ).run({ email: key, slot: name, token: encryptCredentialSync(token), patId, active, updatedAt: nowIso() });
   return getConnectorCredential(key, name);
 }
 
@@ -3058,7 +3062,7 @@ export function getConnectorBinding(email, slot) {
   const row = stmt(
     "SELECT slot, token, pat_id AS patId, purpose, source_account AS sourceAccount, stale, updated_at AS updatedAt FROM user_connector_credentials WHERE email = ? AND kind = 'binding' AND slot = ?"
   ).get(key, name);
-  return row ? { ...row, stale: !!row.stale } : null;
+  return row ? { ...row, token: readCredentialMaybeEncryptedSync(row.token), stale: !!row.stale } : null;
 }
 
 export function listConnectorBindings(email) {
@@ -3087,7 +3091,7 @@ export function setConnectorBinding({ email, slot, token, patId = null, purpose 
        source_account = excluded.source_account,
        stale = 0,
        updated_at = excluded.updated_at`
-  ).run({ email: key, slot: name, token, patId, purpose, sourceAccount, updatedAt: nowIso() });
+  ).run({ email: key, slot: name, token: encryptCredentialSync(token), patId, purpose, sourceAccount, updatedAt: nowIso() });
   return getConnectorBinding(key, name);
 }
 
@@ -3334,7 +3338,7 @@ export function getSearchCredential(email) {
   const key = normalizeIdentityEmail(email);
   if (!key) return null;
   const row = stmt("SELECT token, updated_at AS updatedAt FROM user_search_credentials WHERE email = ?").get(key);
-  return row ?? null;
+  return row ? { ...row, token: readCredentialMaybeEncryptedSync(row.token) } : null;
 }
 
 export function setSearchCredential(email, token) {
@@ -3345,7 +3349,7 @@ export function setSearchCredential(email, token) {
     `INSERT INTO user_search_credentials (email, token, updated_at)
      VALUES (@email, @token, @updatedAt)
      ON CONFLICT(email) DO UPDATE SET token = excluded.token, updated_at = excluded.updated_at`
-  ).run({ email: key, token, updatedAt: nowIso() });
+  ).run({ email: key, token: encryptCredentialSync(token), updatedAt: nowIso() });
   return { email: key, updatedAt: nowIso() };
 }
 
@@ -3433,9 +3437,10 @@ export function getLineCredential(email, line) {
   if (!dbReady) return null;
   const key = normalizeIdentityEmail(email);
   if (!key) return null;
-  return stmt(
+  const row = stmt(
     "SELECT token, token_exp AS tokenExp, stale, updated_at AS updatedAt FROM user_line_credentials WHERE email = ? AND line = ?"
-  ).get(key, line) ?? null;
+  ).get(key, line);
+  return row ? { ...row, token: readCredentialMaybeEncryptedSync(row.token) } : null;
 }
 
 // Secret-bearing read for the renewal path only (add-line-credential-renewal):
@@ -3448,9 +3453,18 @@ export function getLineCredentialWithRefresh(email, line) {
   if (!dbReady) return null;
   const key = normalizeIdentityEmail(email);
   if (!key) return null;
-  return stmt(
+  const row = stmt(
     "SELECT token, token_exp AS tokenExp, stale, refresh_token AS refreshToken, updated_at AS updatedAt FROM user_line_credentials WHERE email = ? AND line = ?"
-  ).get(key, line) ?? null;
+  ).get(key, line);
+  if (!row) return null;
+  // Both token and refresh_token are encrypted at rest; the renewal chain
+  // breaks silently if only one is decrypted (a minted ID token against a
+  // ciphertext refresh token looks like "refresh rejected").
+  return {
+    ...row,
+    token: readCredentialMaybeEncryptedSync(row.token),
+    refreshToken: readCredentialMaybeEncryptedSync(row.refreshToken),
+  };
 }
 
 // Renewal sweep candidates (add-line-credential-renewal trigger ②): mint lines
@@ -3483,8 +3497,13 @@ export function setLineCredential({ email, line, token, tokenExp, stale = 0, ref
        stale = excluded.stale, updated_at = excluded.updated_at,
        refresh_token = CASE WHEN @setRefresh THEN excluded.refresh_token ELSE user_line_credentials.refresh_token END`
   ).run({
-    email: key, line, token, tokenExp: tokenExp ?? null, stale: stale ? 1 : 0,
-    refreshToken: refreshToken ?? null, setRefresh: refreshToken !== undefined ? 1 : 0,
+    email: key, line,
+    token: encryptCredentialSync(token),
+    tokenExp: tokenExp ?? null, stale: stale ? 1 : 0,
+    // `undefined` means "keep the stored value" — encrypting undefined must not
+    // overwrite a live refresh chain with null.
+    refreshToken: refreshToken === undefined ? null : encryptCredentialSync(refreshToken),
+    setRefresh: refreshToken !== undefined ? 1 : 0,
     now: updatedAt ?? nowIso(),
   });
   return getLineCredential(key, line);
@@ -3514,9 +3533,16 @@ export function getChatwootCredential(email) {
   if (!dbReady) return null;
   const key = normalizeIdentityEmail(email);
   if (!key) return null;
-  return stmt(
+  const row = stmt(
     "SELECT token, login_email AS loginEmail, login_password AS loginPassword, chatwoot_user_id AS chatwootUserId, stale, updated_at AS updatedAt FROM user_chatwoot_credentials WHERE email = ?"
-  ).get(key) ?? null;
+  ).get(key);
+  return row
+    ? {
+        ...row,
+        token: readCredentialMaybeEncryptedSync(row.token),
+        loginPassword: readCredentialMaybeEncryptedSync(row.loginPassword),
+      }
+    : null;
 }
 
 export function setChatwootCredential({ email, token, loginEmail = null, loginPassword = null }) {
@@ -3529,7 +3555,13 @@ export function setChatwootCredential({ email, token, loginEmail = null, loginPa
      ON CONFLICT(email) DO UPDATE SET
        token = excluded.token, login_email = excluded.login_email,
        login_password = excluded.login_password, stale = 0, updated_at = excluded.updated_at`
-  ).run({ email: key, token, loginEmail: loginEmail ?? null, loginPassword: loginPassword ?? null, now: nowIso() });
+  ).run({
+    email: key,
+    token: encryptCredentialSync(token),
+    loginEmail: loginEmail ?? null,
+    loginPassword: encryptCredentialSync(loginPassword ?? null),
+    now: nowIso(),
+  });
   return getChatwootCredential(key);
 }
 
@@ -3615,7 +3647,9 @@ export function getPaperTradingCredential(email) {
   const row = stmt(
     "SELECT token, stale, updated_at AS updatedAt FROM user_paper_trading_credentials WHERE email = ?"
   ).get(key);
-  return row ? { ...row, stale: !!row.stale } : null;
+  return row
+    ? { ...row, token: readCredentialMaybeEncryptedSync(row.token), stale: !!row.stale }
+    : null;
 }
 
 export function setPaperTradingCredential(email, token) {
@@ -3628,7 +3662,7 @@ export function setPaperTradingCredential(email, token) {
     `INSERT INTO user_paper_trading_credentials (email, token, stale, updated_at)
      VALUES (@email, @token, 0, @updatedAt)
      ON CONFLICT(email) DO UPDATE SET token = excluded.token, stale = 0, updated_at = excluded.updated_at`
-  ).run({ email: key, token, updatedAt: nowIso() });
+  ).run({ email: key, token: encryptCredentialSync(token), updatedAt: nowIso() });
   return getPaperTradingCredential(key);
 }
 
