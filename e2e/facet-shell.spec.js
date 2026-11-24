@@ -1312,6 +1312,10 @@ test("技能卡片在目录内打开自己的详情（polish-facet-mcp-surface 4
   const card = page.locator('[data-testid^="catalog-card-skill:"]').first();
   await expect(card).toBeVisible({ timeout: 20000 });
 
+  // Read the title BEFORE clicking: opening the panel replaces the grid, so a
+  // locator captured now would be detached and innerText() would hang.
+  const title = await card.locator("h3").innerText();
+
   // The button that used to send the reader to another tab now opens the
   // skill's own panel in place.
   const openBtn = page.locator('[data-testid^="catalog-depth-open-"]').first();
@@ -1321,7 +1325,7 @@ test("技能卡片在目录内打开自己的详情（polish-facet-mcp-surface 4
   await expect(panel).toBeVisible();
   // Declared metadata renders; nothing here is invented.
   await expect(page.getByTestId("catalog-skill-back")).toBeVisible();
-  await expect(panel).toContainText(await card.locator("h3").innerText());
+  await expect(panel).toContainText(title);
 
   // Absent fields say so explicitly — the stub skill declares no author/license.
   const body = await panel.innerText();
