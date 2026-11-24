@@ -983,6 +983,8 @@ For pack listings, admission SHALL remain: public, non-unlisted, and curated (`c
 
 市场列表的每个条目 SHALL 按五个固定槽位呈现:身份(印章标识、名称、结构徽章、来源徽章、版本)、一句话承诺、可得信号(技能数、角色数、工具面数)、适用人群、边界行。未知的可得信号计数 SHALL 省略该段而不是显示 0。卡片 SHALL 是单一可点区域,SHALL NOT 在可点区域内嵌套第二个独立可点目标。
 
+承诺位之下 MAY 追加**一行**「你会得到什么」摘要:取该条目声明的 `outcomes` 前两条,以分隔符连成单行并截断到一行高度。**卡片高度随是否有这一行变化,但不随条数变化**——三条 outcome 与两条 outcome 的卡片等高,因为该行恒定 clamp 到一行。条目未声明 `outcomes` 时 SHALL 整行不渲染,SHALL NOT 占位、SHALL NOT 用描述或其它字段填充。
+
 #### Scenario: 长描述不再撑爆卡片
 
 - **WHEN** 一个条目的 description 长度超过 400 字
@@ -1002,6 +1004,16 @@ For pack listings, admission SHALL remain: public, non-unlisted, and curated (`c
 
 - **WHEN** 用户用键盘在卡片内按 Tab
 - **THEN** 焦点不进入卡片内部,整张卡片只有一个可点区域与一个焦点停靠点
+
+#### Scenario: 声明的成果显示为一行
+
+- **WHEN** 一个条目声明了三条 `outcomes`
+- **THEN** 卡片在承诺位下方显示其中前两条连成的一行,且该行高度等于只有两条 `outcomes` 的同类卡片的该行高度
+
+#### Scenario: 未声明成果不占位
+
+- **WHEN** 一个条目没有声明 `outcomes`
+- **THEN** 卡片在该位置不渲染任何内容,不以描述或其它字段顶替,也不出现空行间距
 
 ### Requirement: 详情按七段式信息架构呈现
 

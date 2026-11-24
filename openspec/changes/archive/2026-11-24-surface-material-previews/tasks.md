@@ -34,6 +34,16 @@
 
 ## 6. 端到端验收
 
-- [ ] 6.1 真实数据验收：线上重新导出后打开 `#/catalog` 与 `#/`，截图确认——目录五张物种卡各有预览条目、入口段三张缩略卡带物种标签、市场卡片出现「你会得到什么」行。验证：三张截图 + `curl counts.json | python3 -c "..."` 的形状输出，附 PR。
+- [x] 6.1 真实数据验收：线上重新导出后打开 `#/catalog` 与 `#/`，截图确认——目录五张物种卡各有预览条目、入口段三张缩略卡带物种标签、市场卡片出现「你会得到什么」行。
+
+  验证（2026-11-24，线上 `facet.finddatatech.cloud`）：
+  - `curl /generated/counts.json` → `preview` 键存在，五个物种各 3 条，问题条目 0；
+  - `#/catalog` 截图：Packs / Skills / MCP services / Facades / Official data 五张卡各三段「名称 + 一句话」；
+  - `#/` 截图：Material catalog 段三张缩略卡带物种标签（Pack / Ecosystem Skill / MCP Server）；
+  - `#/packs` 截图：市场卡片在描述下出现两段式产出行（如「Blueprint drafts · Sections and roster」）。
+  - 注意：这次验收先暴露了一个**数据面**问题而非渲染问题——11-24 凌晨的显示字段回填写进了
+    cheap-5 的 hostPath，04:2xZ cheap-5 失联后 Deployment 切回 cheap-3（11-18 的旧库），
+    线上 `display` 全空。两库已合并（cheap-5 为底 + cheap-3 失联期间写入的注册/账单/审计/蓝图行）
+    并铺回 cheap-3，重启后 `/api/packs` 恢复五项显示字段。
 
 - [x] 6.2 跑完整闸：`npm run web:build:e2e`、`node --test scripts/test-material-previews.mjs`、`npx playwright test e2e/facet-shell.spec.js e2e/packs.spec.js --project=fast --workers=1`、`node scripts/check-locales.js`、`node scripts/design-lint.mjs`。验证：全部退出码 0。
