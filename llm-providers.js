@@ -558,8 +558,21 @@ function normalizeEfforts(value) {
 // Delegates to clientRecord: this used to be a hand-copied duplicate of that
 // shape, so a field added to one never reached the other (modelMeta was added
 // to clientRecord and the panel still got nothing).
+/** Client-safe list (each record passed through clientRecord). */
 export function listUserProviders() {
   return readProvidersDoc().providers.map(clientRecord);
+}
+
+/**
+ * RAW platform providers (apiKey intact, models as objects).
+ *
+ * The routes need the same shape from both branches — `listProvidersForOwner`
+ * returns raw records — so they call this and apply `clientRecord` once.
+ * Calling `clientRecord` on an already-client record produced `models: [null]`
+ * and `hasKey: false` (2026-11-24): the second pass saw id strings, not objects.
+ */
+export function listRawUserProviders() {
+  return readProvidersDoc().providers;
 }
 
 // Raw record (includes apiKey) — internal/server use (route credentials,

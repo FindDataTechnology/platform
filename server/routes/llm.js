@@ -106,7 +106,11 @@ export function registerLlmRoutes(ctx) {
           },
         });
       }
-      const personal = owner ? await llmProviders.listProvidersForOwner(owner) : llmProviders.listUserProviders();
+      const personal = owner
+          ? await llmProviders.listProvidersForOwner(owner)
+          : llmProviders.listRawUserProviders();
+        // `listProvidersForOwner` returns RAW records; `listUserProviders`
+        // already applied clientRecord. Normalise: ask for raw in both branches.
         res.json({
           providers: [...envProviders, ...personal.map((p) => llmProviders.clientRecord(p))],
         });
