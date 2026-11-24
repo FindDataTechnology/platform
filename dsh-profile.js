@@ -34,9 +34,10 @@ import { platformCredentialKeysIn } from "./lib/platform-credential-keys.js";
 import { publishReportContracts } from "./server/report-contract.js";
 import { deriveFullModeToolScope, customPresetToolScope, capByOperatorFace } from "./lib/full-mode-tool-scope.js";
 import { OPERATOR_TOOL_FACES } from "./lib/operator-tool-face.js";
-import { describeInjectionSurface, summarizeInjectionSurface } from "./lib/injection-surface.js";
+import { describeInjectionSurface } from "./lib/injection-surface.js";
 import { trimServersToFace, serversFromFace, describeTrim } from "./lib/mcp-post-trim.js";
 import { deriveScopedToken, scopeIdForEmail } from "./lib/scoped-relay-token.js";
+import { applyBenchToRows, dropBenchRows, sharedBenchCredential, resolveFleetBenchCredential } from "./lib/fleet-credentials.js";
 import { probeHttpServers } from "./mcp-preflight.js";
 import { cellMemoryMount, cellMemoryConfig, MEMORY_DISCIPLINE } from "@finddatatechnology/yongyi-client";
 import { repoRoot } from "./paths.js";
@@ -1240,80 +1241,115 @@ function scopedRelayEnvOverrides(ownerEmail) {
  */
 //: Skill tree walk bounds — the roots are usually a handful of SKILL.md files,
 //: but a misconfigured root must not turn every /api/ready into a full scan.
-const SKILL_SCAN_MAX_DEPTH = 4;
-const SKILL_SCAN_MAX_FILES = 500;
+//: Depth 3 covers `<root>/<pack>/<skill>/SKILL.md`; anything deeper is skipped
+//: and reported via `skillBytesCapped` so the number is not mistaken for a total.
+const SKILL_SCAN_MAX_DEPTH = 3;
+const SKILL_SCAN_MAX_FILES = 4000;
 
-/** Total bytes of every `SKILL.md` under the given roots (bounded walk). */
+/** Total bytes of every `SKILL.md` under the given roots (bounded walk).
+ *  Returns `{bytes, capped}` — `capped` says the walk hit its own limits, so the
+ *  number is a LOWER BOUND, not the total. A caller that reports it as exact
+ *  would be claiming a measurement it did not make. */
 function sumSkillBytes(roots) {
-  if (!Array.isArray(roots) || !roots.length) return 0;
+  if (!Array.isArray(roots) || !roots.length) return { bytes: 0, capped: false };
   let total = 0;
   let seen = 0;
+  let capped = false;
   const walk = (dir, depth) => {
-    if (depth > SKILL_SCAN_MAX_DEPTH || seen >= SKILL_SCAN_MAX_FILES) return;
+    if (capped || depth > SKILL_SCAN_MAX_DEPTH) return;
     let names;
     try { names = readdirSync(dir, { withFileTypes: true }); } catch { return; }
     for (const entry of names) {
-      if (seen >= SKILL_SCAN_MAX_FILES) return;
+      if (capped) return;
+      if (seen >= SKILL_SCAN_MAX_FILES) { capped = true; return; }
+      seen += 1;
       const full = join(dir, entry.name);
       if (entry.isDirectory()) { walk(full, depth + 1); continue; }
       if (entry.isFile() && entry.name === "SKILL.md") {
-        try { total += statSync(full).size; seen += 1; } catch { /* skip */ }
+        try { total += statSync(full).size; } catch { /* skip */ }
       }
     }
   };
   for (const root of roots) {
     if (typeof root === "string" && root) walk(root, 0);
   }
-  return total;
+  return { bytes: total, capped };
 }
 
-export function readInjectionSurface({ candidateDirs } = {}) {
-  const empty = { patchPresent: false, servers: 0, skillRoots: 0, skillBytes: 0 };
-  const dirs = Array.isArray(candidateDirs) && candidateDirs.length
-    ? candidateDirs
-    : [targetPaths(null)?.mcpPatch && dirname(targetPaths(null).mcpPatch)].filter(Boolean);
+export function readInjectionSurface(dirs = null) {
+  // Callers pass `{dshHome, profileName}` (or a bare array of candidate dirs,
+  // older shape). `profileDir` is reported back verbatim: a read face that
+  // cannot say WHICH directory it read is unhelpful when a probe disagrees with
+  // the composition log.
+  const candidates = Array.isArray(dirs)
+    ? dirs
+    : [dirname(targetPaths(dirs ?? undefined).mcpPatch)];
+  const out = {
+    profileDir: candidates[0],
+    // 「patch 不在」与「patch 里 0 个 server」是两件事：前者是这台 cell 还没合成过，
+    // 后者是合成过但为空。读面把它们混成一个 0，排障时会往错的方向走。
+    patchPresent: false,
+    servers: 0,
+    serverNames: [],
+    skillRoots: 0,
+    skillBytes: 0,
+    skillBytesCapped: false,
+  };
 
-  for (const dir of dirs) {
+  for (const dir of candidates) {
     const mcpPatch = join(dir, "mcp.patch.yml");
     if (!existsSync(mcpPatch)) continue;
-    let serverNames = [];
+    // 形状照抄写入端（`[{insert: [{id, config:{serverName}}]}]`），两种都认 ——
+    // insert 既可能是数组，也可能（旧写入端）是对象。
     try {
       const doc = yaml.load(readFileSync(mcpPatch, "utf8"));
-      // Same shape writeMcpPatch emits: one row holding an `insert` list.
-      const rows = Array.isArray(doc) ? doc : [];
-      for (const row of rows) {
-        for (const e of row?.insert ?? []) {
-          const name = e?.config?.serverName;
-          if (typeof name === "string" && name) serverNames.push(name);
+      const names = [];
+      for (const row of Array.isArray(doc) ? doc : []) {
+        const insert = row && typeof row === "object" ? row.insert : null;
+        if (!insert) continue;
+        if (Array.isArray(insert)) {
+          for (const entry of insert) {
+            const name = entry?.config?.serverName
+              ?? (typeof entry?.id === "string" ? entry.id.replace(/^mcp-/, "") : null);
+            if (typeof name === "string" && name) names.push(name);
+          }
+        } else {
+          for (const [key, entry] of Object.entries(insert)) {
+            const name = entry?.config?.serverName ?? key;
+            if (typeof name === "string" && name) names.push(name);
+          }
         }
       }
+      out.patchPresent = true;
+      out.serverNames = names;
+      out.servers = names.length;
     } catch {
-      return { ...empty, patchPresent: true };
+      // 观测面：坏掉的 patch 不该让读面报错。patchPresent 保持 false —— 解析不
+      // 了就不算「读到过 patch」，下一条目还能试。
+      continue;
     }
 
-    let skillRoots = 0;
-    let skillBytes = 0;
     const skillsPatch = join(dir, "skills.patch.yml");
     if (existsSync(skillsPatch)) {
       try {
         const doc = yaml.load(readFileSync(skillsPatch, "utf8"));
-        const cfg = Array.isArray(doc) ? doc[0]?.config : null;
-        const roots = cfg?.customSkillDirs;
-        skillRoots = Array.isArray(roots) ? roots.length : 0;
+        const rootsRaw = doc?.[0]?.config?.customSkillDirs ?? doc?.[0]?.insert?.[0]?.config?.customSkillDirs;
+        const roots = Array.isArray(rootsRaw) ? rootsRaw.filter((d) => typeof d === "string" && d) : [];
+        out.skillRoots = roots.length;
         // Byte accounting is stat-based (each SKILL.md's size), not a full
         // read: /api/ready polls this, and reading every body would be
         // wasteful. Bounded by depth and entry caps so a root that points at a
         // large tree (e.g. /app/skills) cannot stall the probe.
-        skillBytes = sumSkillBytes(roots);
+        const scanned = sumSkillBytes(roots);
+        out.skillBytes = scanned.bytes;
+        out.skillBytesCapped = scanned.capped;
       } catch {
         /* a garbled skills patch must not sink the whole read */
       }
     }
-
-    const summary = summarizeInjectionSurface({ serverNames, skillRoots, skillBytes });
-    return { patchPresent: true, ...summary };
+    return out;
   }
-  return empty;
+  return out;
 }
 
 export function readPatchAuthorizations(patchPath) {
@@ -1347,7 +1383,7 @@ export function authorizationHeadersChanged(prev, next) {
   return false;
 }
 
-export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail = null, agentPreset = null, noOverlay = false, workspace = null, enrichmentEnabled = true, dirs = null } = {}) {
+export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail = null, agentPreset = null, noOverlay = false, workspace = null, enrichmentEnabled = true, dirs = null, returnEntries = false } = {}) {
   // `dirs` re-aims this writer at a private home — the same contract every
   // other writer here honors through targetPaths (settings/credentials/
   // presets/tool-filter/overlay). It is not cosmetic: without it the path
@@ -1864,19 +1900,46 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
     writeToolDescriptionOverlay(null, { dirs });
   }
 
+  // Fleet-scoped bench credentials (fleet-scoped-bench-credentials D3): the
+  // patch file written here is the SHARED patch — one per cell, serving several
+  // fleets — so it may only carry a bench token while exactly ONE fleet holds
+  // one. With zero holders there is no legitimate value; with two or more, any
+  // single value makes one fleet act as another, which is the defect this
+  // change removes.
+  //
+  // The decision applies to WHAT IS WRITTEN, never to what is RETURNED for a
+  // member composition: `entries` stays whole so the member writer can stamp
+  // its own fleet's credential (the shared file must not, however briefly,
+  // carry a process-level token — a child spawned in that window would read
+  // it). `returnEntries` is how the member writer asks for that whole set.
+  let fileEntries = entries;
+  {
+    const { scope, credential } = await sharedBenchCredential();
+    const before = entries.length;
+    if (credential) {
+      fileEntries = entries.map((entry) => {
+        const [stamped] = applyBenchToRows([entry], credential);
+        return stamped ?? entry;
+      });
+    } else {
+      fileEntries = dropBenchRows(entries);
+      if (before !== fileEntries.length) warnBenchSuppressedOnce(scope);
+    }
+  }
+
   // Preflight health signal (add-mcp-credential-hygiene D5): fire-and-forget
   // probe of every http entry with the exact URL+headers the patch carries —
   // a 401'd server must be VISIBLE instead of silently tool-less. Async on
   // purpose: observation never becomes a new failure mode for the write.
-  if (entries.length > 0) {
-    void probeHttpServers(entries).catch((e) => {
+  if (fileEntries.length > 0) {
+    void probeHttpServers(fileEntries).catch((e) => {
       console.warn(`[dsh-profile] MCP preflight failed wholesale: ${e?.message || e}`);
     });
   }
 
-  if (entries.length === 0) {
+  if (fileEntries.length === 0) {
     console.log("[dsh-profile] no MCP servers configured; skipping --patch");
-    return null;
+    return returnEntries ? { patchPath: null, entries } : null;
   }
   mkdirSync(dirname(patchPath), { recursive: true });
   // Wrap entries in an `insert` list — a bare `{id, config}` is treated by
@@ -1888,7 +1951,7 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
   // Mode 0600 is the atomic-write default now — the patch carries resolved
   // credential values (Authorization headers, per-cell env) and is readable
   // by the cell owner alone (add-mcp-credential-hygiene D4).
-  atomicWriteTextSync(patchPath, yaml.dump([{ insert: entries }]));
+  atomicWriteTextSync(patchPath, yaml.dump([{ insert: fileEntries }]));
   // The host's spawn list, written next to the patch (share-mcp-satellites
   // 2.4 / the 2026-11-09 A/B defect): this file — not a re-derivation from the
   // patch — is what the satellite host obeys. It is emitted on EVERY write,
@@ -1903,7 +1966,7 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
     console.warn(`[dsh-profile] could not write mcp.shared.json: ${err?.message || err}`);
   }
   console.log(
-    `[dsh-profile] wrote ${entries.length} MCP server(s): ${entries.map((e) => e.config.serverName).join(", ")} → ${patchPath}`,
+    `[dsh-profile] wrote ${fileEntries.length} MCP server(s): ${fileEntries.map((e) => e.config.serverName).join(", ")} → ${patchPath}`,
   );
   // Injection-surface accounting (trim-mcp-injection-per-post 1.1): the server
   // count above IS every turn's schema bill, because one patch serves all
@@ -1920,7 +1983,7 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
     }
     console.log(
       `[dsh-profile] injection surface: ${describeInjectionSurface({
-        serverNames: entries.map((e) => e.config.serverName),
+        serverNames: fileEntries.map((e) => e.config.serverName),
         skillRoots,
       })}`,
     );
@@ -1930,7 +1993,22 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
     // deliberately not inspected, and naming it made lint read it as an unused
     // variable — the intent was always an empty catch, not a swallowed one.)
   }
-  return patchPath;
+  return returnEntries ? { patchPath, entries } : patchPath;
+}
+
+let benchSuppressedWarned = false;
+function warnBenchSuppressedOnce(scope) {
+  if (benchSuppressedWarned) return;
+  benchSuppressedWarned = true;
+  const why =
+    scope?.mode === "sole"
+      ? "sole holder's credential read failed"
+      : scope?.mode === "multiple"
+        ? `multiple holders (${(scope.holders ?? []).join(", ")}) — bench is granted per member, not per cell`
+        : scope?.mode === "unknown"
+          ? `credential store unreadable (${scope?.error ?? "unknown"})`
+          : "no fleet holds a bench credential";
+  console.warn(`[dsh-profile] bench rows omitted from the shared patch: ${why}`);
 }
 
 // Per-member MCP patch (add-member-knowledge-profile): the fleet member's
@@ -1946,27 +2024,48 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
 //      pre-change whole-account view, byte-for-byte).
 // Dirs reuse targetPaths' { dshHome, profileName } contract (the same
 // parameterization writeToolFilterPatch takes).
-export async function writeMemberMcpPatch({ personaPreset, memoryToken = null, libraryCollections = [], faceForPreset = null, fleetIdentity = null, ...writeOpts } = {}) {
+export async function writeMemberMcpPatch({ personaPreset, memoryToken = null, libraryCollections = [], faceForPreset = null, fleetIdentity = null, benchCredential, ...writeOpts } = {}) {
   // `faceForPreset` is this function's own input, never the base writer's —
   // destructured out above so it cannot leak into writeMcpPatch's options.
-  const patchPath = await writeMcpPatch({ ...writeOpts });
-  if (!patchPath) return null;
+  // The base composition arrives as `returnEntries`: the shared patch FILE is
+  // written per the SHARED rule (bench rows only for a sole holder — a member
+  // composition must never leave a process-level token sitting in that file),
+  // while the RETURNED entries stay whole so the per-member stamp below has
+  // rows to scope.
+  const composed = await writeMcpPatch({ ...writeOpts, returnEntries: true });
+  if (!composed) return null;
+  if (!composed.patchPath) {
+    // No shared patch was written (zero servers) — there is nothing to scope.
+    return null;
+  }
+  // Fleet-scoped credentials (fleet-scoped-bench-credentials D3): a resolvable
+  // fleet credential stamps both bench rows for THIS member; anything else
+  // (no fleet, no row, ghost row) removes them. `undefined` means "resolve it
+  // here from the identity"; an explicit null means the caller already decided
+  // and got nothing.
+  const fleetScopedId = String(fleetIdentity?.fleetId ?? "").trim();
+  let resolvedBench = benchCredential;
+  if (resolvedBench === undefined) {
+    resolvedBench = fleetScopedId ? (await resolveFleetBenchCredential(fleetScopedId)).credential : null;
+  }
   // Per-post trimming (trim-mcp-injection-per-post 2.1): a worker slot is
   // pinned to ONE persona for its life, so its patch only needs the servers
   // that persona's tool face references. The shared patch keeps serving the
   // chat lane unchanged; this narrows the member's private composition.
   // `faceForPreset` arrives as this function's own parameter (destructured
   // above), so this module keeps no catalog knowledge of its own.
-  const memberDir = join(dirname(MCP_PATCH_PATH), `member-${safeProfileSegment(personaPreset)}`);
+  //
+  // Per-fleet member dir (fleet-scoped-bench-credentials D3): the same persona
+  // name can be on duty in two fleets, and a persona-keyed dir would make the
+  // second fleet's worker read the first fleet's patch — a cross-fleet identity
+  // mix-up that is worse than a shared token. Keeping the old dir for members
+  // without a resolved fleet preserves today's path byte-for-byte.
+  const memberDir = join(
+    dirname(MCP_PATCH_PATH),
+    `member-${safeProfileSegment(personaPreset)}${fleetScopedId ? `@${safeProfileSegment(fleetScopedId)}` : ""}`,
+  );
   mkdirSync(memberDir, { recursive: true });
-  let rows;
-  try {
-    rows = yaml.load(readFileSync(patchPath, "utf8"));
-  } catch (e) {
-    console.warn(`[dsh-profile] member patch read failed (fail-open to shared): ${e?.message || e}`);
-    return null;
-  }
-  const insert = Array.isArray(rows?.[0]?.insert) ? rows[0].insert : null;
+  const insert = Array.isArray(composed.entries) ? composed.entries : null;
   if (!insert) return null;
   // Trim to the persona's declared face BEFORE the member overrides run, so a
   // post that never uses a server does not pay for its schema (and so the
@@ -1992,6 +2091,9 @@ export async function writeMemberMcpPatch({ personaPreset, memoryToken = null, l
     memoryUrl: writeOpts.mcpOverlay?.fd_memory_url ?? null,
     // 2.1：岗位身份写进该成员自己的 patch（persona 也带上，服务端要用它做一致性校验）。
     fleetIdentity: fleetIdentity ? { ...fleetIdentity, persona: fleetIdentity.persona ?? personaPreset } : null,
+    // Fleet-scoped bench credential: `null` DROPS the rows (visible absence),
+    // it is never "leave the shared value in place".
+    benchCredential: resolvedBench ?? null,
   });
   const memberPatch = join(memberDir, "mcp.patch.yml");
   atomicWriteTextSync(memberPatch, yaml.dump([{ insert: out }]));
@@ -2011,7 +2113,7 @@ export async function writeMemberMcpPatch({ personaPreset, memoryToken = null, l
 // is what makes the member patch self-sufficient — the base writer only adds
 // the person row when the person mount resolves, which is orthogonal to
 // whether the member's own memory face exists.
-export function applyMemberOverrides(insert, { memoryToken = null, libraryCollections = [], memoryUrl = null, fleetIdentity = null } = {}) {
+export function applyMemberOverrides(insert, { memoryToken = null, libraryCollections = [], memoryUrl = null, fleetIdentity = null, benchCredential = undefined } = {}) {
   const ids = libraryCollections.map((c) => String(c).replace(/^library:/, "")).filter(Boolean);
   const hasMemoryRow = insert.some((e) => e?.config?.serverName === "fd-memory");
   // 岗位身份随 patch 走（fix-report-attribution-concurrency 2.1）：报数归属需要一个
@@ -2079,6 +2181,13 @@ export function applyMemberOverrides(insert, { memoryToken = null, libraryCollec
         },
       },
     ];
+  }
+  // Fleet-scoped bench credential (fleet-scoped-bench-credentials D3):
+  // `undefined` = caller did not ask (composition, not a decision — rows ride
+  // verbatim); `null` = DROP the bench rows (visible absence, never a stale
+  // shared token); a credential = stamp both bench rows for this member.
+  if (benchCredential !== undefined) {
+    out = applyBenchToRows(out, benchCredential);
   }
   return out;
 }
@@ -2365,6 +2474,11 @@ export const PLATFORM_BASELINE_MCP = Object.freeze(["input-request"]);
 // is the list the user approved.
 const PUBLIC_FACE_DEFAULT = ["fleet", "market", "marketplace", "market-catalog", "websearch", "fd-official-web"];
 
+// Faces whose name begins with a public prefix but which are INTERNAL. A prefix
+// match alone would expose them (see isPublicFace); an operator may still admit
+// one by naming it verbatim.
+const INTERNAL_ONLY_FACES = new Set(["fleet-architect"]);
+
 // The built-in tools a public-facing persona may not use. The workspace file
 // tools would let it read the deployment's own project files; the roster
 // discovery tools are how the model enumerates the internal tool names.
@@ -2386,10 +2500,26 @@ function publicFaceNames() {
   return new Set(names);
 }
 
+/** Did the operator name this face ITSELF (not merely via an allowed prefix)? */
+function explicitlyNamedFace(name) {
+  if (process.env.PACK_PUBLIC_FACE_MCP === undefined) return false;
+  return publicFaceNames().has(name);
+}
+
 export function isPublicFace(name) {
   if (!name) return false;
   // Prefix match on the declared list: "market" admits "marketplace" and
   // "market-catalog" — the operator names a FACE, not a server.
+  //
+  // BUT a prefix must not swallow a DIFFERENT internal face that happens to
+  // share the word: "fleet" admits the team-report face, and `fleet-architect`
+  // is the internal read/write surface (fleet_list/spec/turns + drafts). Letting
+  // the prefix admit it put an internal tool face in front of visitors — the
+  // exact hole `fleet-architect`'s exemption test exists to catch
+  // (scripts/test-external-team-chat-lane.mjs B3 × 读面豁免). Explicit
+  // exclusions win over the prefix, and the operator can still re-admit one by
+  // naming it verbatim in PACK_PUBLIC_FACE_MCP.
+  if (INTERNAL_ONLY_FACES.has(name) && !explicitlyNamedFace(name)) return false;
   for (const allowed of publicFaceNames()) {
     if (name === allowed || name.startsWith(`${allowed}-`)) return true;
   }
@@ -2876,6 +3006,25 @@ export function rosterPresetId(catalogId) {
 // straight to trimServersToFace, whose safety valve then keeps the full
 // composition. Never fabricates an empty face: "declares nothing" and
 // "declares nothing usable" must both mean "do not narrow".
+/**
+ * The tool face a WORKER SLOT's patch should be trimmed to.
+ *
+ * Two shapes answer the same question over different sources:
+ *   auditor — its own derived face (fixed for the post's life); an empty/absent
+ *             face returns null so the caller's safety valve keeps the
+ *             pre-change composition rather than narrowing to nothing.
+ *   persona — the installed packs' declaration for that preset.
+ * Returning null always means "do not narrow".
+ */
+export function memberFaceFor({ targetKind, auditorFace = null, installedPacks = null } = {}) {
+  if (targetKind === "auditor") {
+    if (!auditorFace || typeof auditorFace !== "object" || Object.keys(auditorFace).length === 0) return null;
+    return () => auditorFace;
+  }
+  if (!Array.isArray(installedPacks)) return null;
+  return (preset) => faceForPresetFromPacks(installedPacks, preset);
+}
+
 export function faceForPresetFromPacks(installedPacks, presetId) {
   if (!presetId || !Array.isArray(installedPacks)) return null;
   const want = rosterPresetId(presetId);

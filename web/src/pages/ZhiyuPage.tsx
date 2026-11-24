@@ -256,7 +256,7 @@ export function ZhiyuPage() {
                 // server payload verbatim — the client never re-derives them.
                 if (n.type === "broadcast") {
                   return (
-                    <li key={n.id} className="space-y-1 border-l-2 border-primary/40 pl-2" data-testid="zhiyu-notice-broadcast">
+                    <li key={n.id} className="space-y-1 border-l border-primary/40 pl-2" data-testid="zhiyu-notice-broadcast">
                       <div className="flex items-baseline justify-between gap-3">
                         <span className="text-xs uppercase tracking-wide text-primary">
                           {t("zhiyu.notices.broadcastTitle")}

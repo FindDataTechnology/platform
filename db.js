@@ -1305,6 +1305,207 @@ const MIGRATIONS = [
     },
   },
   {
+    version: 120,
+    // add-staff-fleet-channels: the inbound sender allowlist for chat bots.
+    //
+    // Why a row column and not an env: the allowlist is a per-bot fact (which
+    // human may talk to THIS bot), while the tool ceiling is a deployment fact.
+    // Mixing them would make "只认主人" impossible to express for one bot
+    // without gating every bot.
+    //
+    // Why TEXT/JSON rather than a join table: the list is small (tens of ids),
+    // read once per inbound message, never queried by value. A table would add
+    // a migration, an index and a cascade for zero read benefit.
+    //
+    // Empty/NULL means "no allowlist" — the pre-change behavior byte for byte,
+    // so every existing bot keeps working exactly as it did.
+    apply: (db) => {
+      const cols = new Set(db.prepare(`PRAGMA table_info(bots)`).all().map((c) => c.name));
+      if (!cols.has("allowed_senders")) db.exec("ALTER TABLE bots ADD COLUMN allowed_senders TEXT");
+    },
+  },
+  {
+    version: 121,
+    // add-zhiyu-team-account: a bot may be bound to a TEAM ACCOUNT instead of a
+    // single room, so one group can be one of the team's doors rather than a
+    // pointer at one room that has to be re-pointed when the team changes.
+    //
+    // The two bindings are mutually exclusive, and "both null" is the
+    // pre-change behavior byte for byte (a bot with neither column keeps its
+    // legacy per-(bot, chat) agent session). The exclusivity is enforced at the
+    // write route, not by a DB constraint: SQLite cannot add one to an existing
+    // table, and a CHECK would have to be re-created by a table rebuild.
+    apply: (db) => {
+      const cols = new Set(db.prepare(`PRAGMA table_info(bots)`).all().map((c) => c.name));
+      if (!cols.has("zhi_account_id")) db.exec("ALTER TABLE bots ADD COLUMN zhi_account_id TEXT");
+    },
+  },
+  {
+    version: 122,
+    // make-im-lane-outbound-capable: a room's IM OUTBOUND leg may be a different
+    // bot than the one carrying inbound. Concatenation of a real production
+    // failure — every WeCom leg is crippled on outbound in a way the operator
+    // cannot see until answers vanish (self-built app: allowlisted egress;
+    // intelligent robot: passive reply window only). A pure-outbound group
+    // webhook has no such constraint, so pointing outbound at one closes the gap.
+    //
+    // NULL = same leg as inbound, i.e. the pre-change behaviour byte for byte.
+    // Nothing is backfilled: an existing binding keeps sending through its own
+    // adapter, exactly as before.
+    apply: (db) => {
+      const cols = new Set(db.prepare(`PRAGMA table_info(bots)`).all().map((c) => c.name));
+      if (!cols.has("zhi_outbound_bot_id")) db.exec("ALTER TABLE bots ADD COLUMN zhi_outbound_bot_id TEXT");
+    },
+  },
+  {
+    version: 123,
+    // persist-passive-reply-windows: the WeCom intelligent robot can only reply
+    // inside the window a recent inbound opened (~60min, per chat). That table
+    // lived in process memory, so every pod roll silently destroyed every open
+    // window — and the next answer failed with `no live response_url`, which the
+    // room could only report as "没能送到". Measured 2026-11-19: several rolls in
+    // one afternoon, each one killing delivery until a human spoke again.
+    //
+    // One row per chat; `url` is a per-callback credential, so this table is as
+    // sensitive as bot credentials and never leaves the cell.
+    statements: [
+      `CREATE TABLE IF NOT EXISTS bot_reply_windows (
+        chat_key TEXT PRIMARY KEY,
+        url TEXT NOT NULL,
+        noted_at INTEGER NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_bot_reply_windows_at ON bot_reply_windows(noted_at)`,
+    ],
+  },
+  {
+    version: 124,
+    // close-marketing-funnel（marketing-lead-capture「转化埋点是最小闭集」）：
+    // 承接面只记两个转化事件 —— page_view / cta_click。事件名闭集与线索属性
+    // 闭集同源（paas/lib/lead-attributes.json），路由只接受闭集内的事件名。
+    //
+    // 为什么单独一张表而不是塞进 pack_usage_events：那张表的语义是「包被用了
+    // 多少次」，混进访问事件会让按包的读数失真。同库不同表，读面各自独立。
+    //
+    // at_ms 用整数毫秒：按天聚合要能算，ISO 字符串排序在混合时区下不可靠。
+    statements: [
+      `CREATE TABLE IF NOT EXISTS marketing_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        path TEXT,
+        source TEXT,
+        at_ms INTEGER NOT NULL,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_marketing_events_at ON marketing_events(at_ms)`,
+      `CREATE INDEX IF NOT EXISTS idx_marketing_events_name ON marketing_events(name)`,
+    ],
+  },
+  {
+    version: 125,
+    // adopt-fd-bot-transport 6.3: which transport carries this bot's messages.
+    //
+    // Two nullable columns, and "both null" is the pre-change behaviour byte for
+    // byte — every existing row keeps running through the in-cell adapter. A row
+    // is switched by writing `transport='fd-bot'` plus the binding id fd-bot
+    // returned, which is what the subscriber endpoint uses to map an incoming
+    // envelope back to THIS bot (a platform type is not enough: two bots may
+    // share one platform).
+    //
+    // No CHECK constraint tying the two together: SQLite cannot add one to an
+    // existing table without a rebuild, and the write route already refuses a
+    // half pair. `transport` is the readable switch; the binding id is the
+    // address.
+    apply: (db) => {
+      const cols = new Set(db.prepare("PRAGMA table_info(bots)").all().map((c) => c.name));
+      if (!cols.has("transport")) db.exec("ALTER TABLE bots ADD COLUMN transport TEXT");
+      if (!cols.has("fd_bot_binding_id")) db.exec("ALTER TABLE bots ADD COLUMN fd_bot_binding_id TEXT");
+      db.exec("CREATE INDEX IF NOT EXISTS idx_bots_fd_bot_binding ON bots(fd_bot_binding_id)");
+    },
+  },
+  {
+    version: 126,
+    // retain-chat-history (D3): report whether this file's freed pages can
+    // still be handed back to the filesystem. It is NOT an error that they
+    // cannot yet — a pre-existing database keeps auto_vacuum=0 (set above in
+    // initDb) until one VACUUM runs, which is a deliberate operator step on a
+    // 1.7 GiB file. Say which shape this file is in rather than pretending the
+    // switch took effect. `pack_usage_events`'s 180-day prune has the same
+    // shape; this is the reading that makes the gap visible.
+    apply: (db) => {
+      const mode = db.pragma("auto_vacuum", { simple: true });
+      if (mode === 2) {
+        console.log("[db] v126: auto_vacuum=INCREMENTAL — pruned pages reclaim to the filesystem");
+      } else {
+        console.warn(
+          "[db] v126: auto_vacuum is OFF on this file — pruning bounds the row count but the file keeps its size until one VACUUM runs (see retain-chat-history 5.1)"
+        );
+      }
+    },
+  },
+  {
+    version: 127,
+    // Channel → room/conversation mapping (Chatwoot reception). Purely additive:
+    // no existing table changes, no consumers yet. One row per (platform, chat
+    // key); `unbound_at` retires a mapping without deleting it, so a resolve
+    // after unbind reads as unmapped while the history survives. Integer ms for
+    // timestamps, same as bot_reply_windows / marketing_events.
+    statements: [
+      `CREATE TABLE IF NOT EXISTS channel_identity (
+        platform TEXT NOT NULL,
+        chat_key TEXT NOT NULL,
+        room_id TEXT,
+        conversation_id TEXT,
+        created_at INTEGER NOT NULL,
+        unbound_at INTEGER,
+        PRIMARY KEY (platform, chat_key)
+      )`,
+    ],
+  },
+  {
+    version: 128,
+    // Outbound accountability ledger (unify-im-solution C4). Every message the
+    // system says on someone's behalf — bot lane, Chatwoot, alert relay, copilot
+    // notice — lands one row here, carrying the 7+1 fields the
+    // principal-disclosure-accountability spec requires. Content原文 is NEVER
+    // stored: only its digest. Kept SEPARATE from action_audit (that table is
+    // "an action from a proposal was executed"; its NOT-NULL columns cannot be
+    // filled by "said one sentence"). Additive only.
+    statements: [
+      `CREATE TABLE IF NOT EXISTS outbound_ledger (
+        id TEXT PRIMARY KEY,
+        channel TEXT NOT NULL,
+        principal TEXT,
+        audience TEXT,
+        disclose_level TEXT,
+        mandate_ref TEXT,
+        precedent_refs TEXT,
+        content_digest TEXT NOT NULL,
+        reversible_until INTEGER,
+        created_at INTEGER NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS outbound_ledger_by_principal ON outbound_ledger (principal, created_at)`,
+      `CREATE INDEX IF NOT EXISTS outbound_ledger_by_audience ON outbound_ledger (audience, created_at)`,
+    ],
+  },
+  {
+    version: 129,
+    // Usage attribution via channel_identity (unify-im-solution 1.6). A bot
+    // turn's usage row gains the归属 it belongs to (room / conversation), so
+    // billing and "what did we say to X" follow the mapping rather than the raw
+    // address. Additive + nullable: an unmapped chat is plain 1:1 (both null),
+    // exactly the pre-change behavior. Table+column guarded like v111 so a cell
+    // predating pack_usage_events (or a re-run) doesn't fail the chain.
+    apply: (db) => {
+      if (!migrationTableExists(db, "pack_usage_events")) {
+        console.warn("[db] v129: skipped pack_usage_events attribution columns — table absent");
+        return;
+      }
+      const cols = new Set(db.prepare("PRAGMA table_info(pack_usage_events)").all().map((c) => c.name));
+      if (!cols.has("room_id")) db.exec("ALTER TABLE pack_usage_events ADD COLUMN room_id TEXT");
+      if (!cols.has("conversation_id")) db.exec("ALTER TABLE pack_usage_events ADD COLUMN conversation_id TEXT");
+    },
+  },
+  {
     version: 130,
     // Per-owner credentials with three-layer cascade (openspec:
     // add-user-supplied-credentials, design D2). Three tables rather than one
@@ -1585,6 +1786,14 @@ export async function initDb() {
       db = new Database(dbPath);
       openedDbPath = dbPath;
     }
+    // auto_vacuum MUST be set before the journal mode / first table on a FRESH
+    // file, or SQLite silently keeps 0 (measured 2026-11-21: vac→wal ⇒ 2,
+    // wal→vac ⇒ 0). Doing it in a migration cannot work — a migration runs
+    // inside a transaction, and the pragma is a no-op there. chat-retention
+    // (D3) needs INCREMENTAL so a prune can hand pages back to the filesystem;
+    // on an EXISTING file this only takes effect after one VACUUM, which is a
+    // deliberate operator step (migration 126 reports whether it is still due).
+    db.pragma("auto_vacuum = INCREMENTAL");
     db.pragma("journal_mode = WAL");
     db.pragma("journal_mode = WAL");
     db.pragma("foreign_keys = ON");
@@ -1777,15 +1986,39 @@ export function appendMessage(sessionId, role, content, createdAt, blocksJson) {
 //   { owner: email }   — only that user's rows (NULL-owner rows excluded:
 //                        under auth-on they are admin-visible only)
 //   { includeAll: true } — every row (admin group / ops console)
+// Sessions minted by automation — the schedule engine's per-round rotation
+// (`cron-<taskId>--r<ts>`), cluster members (`cron-<id>--<agentKey>`), and a2a
+// delegations (`task-<id>`). These are execution records, not conversations:
+// they are minted one per round, so a busy fleet adds thousands of rows that
+// the sidebar would page through to show five. Kept in one place so the feed
+// filter and its tests cannot drift apart.
+export const AUTOMATED_SESSION_PREFIXES = ["cron-", "task-"];
+
+// List session rows, most-recently-updated first. Scope (add-session-ownership):
+//   undefined          — no scoping (auth-off: the deployment is one user)
+//   { owner: email }   — only that user's rows (NULL-owner rows excluded:
+//                        under auth-on they are admin-visible only)
+//   { includeAll: true } — every row (admin group / ops console)
+//   .excludeAutomated  — additionally drop AUTOMATED_SESSION_PREFIXES rows
+//                        (slim-session-list-feed: the user-facing list feed)
 export function listChatSessions(scope) {
   if (!dbReady) return [];
   const base = `SELECT s.id, s.title, s.created_at AS createdAt, s.updated_at AS updatedAt, s.path, s.agent_preset AS agentPreset, s.workspace, s.project_id AS projectId, s.owner,
               (SELECT COUNT(*) FROM chat_messages m WHERE m.session_id = s.id) AS messageCount
        FROM chat_sessions s`;
-  if (scope?.owner && !scope.includeAll) {
-    return db.prepare(`${base} WHERE s.owner = ? ORDER BY s.updated_at DESC`).all(scope.owner);
+  // Filtered in SQL, not in JS: the excluded rows are ~99% of the table, and
+  // reading then discarding them is the cost this filter exists to remove.
+  const where = [scope?.owner && !scope.includeAll ? "s.owner = ?" : null];
+  if (scope?.excludeAutomated) {
+    where.push(`NOT (${AUTOMATED_SESSION_PREFIXES.map(() => "s.id LIKE ?").join(" OR ")})`);
   }
-  return db.prepare(`${base} ORDER BY s.updated_at DESC`).all();
+  const clauses = where.filter(Boolean);
+  const sql = clauses.length ? `${base} WHERE ${clauses.join(" AND ")} ORDER BY s.updated_at DESC` : `${base} ORDER BY s.updated_at DESC`;
+  const params = [
+    ...(scope?.owner && !scope.includeAll ? [scope.owner] : []),
+    ...(scope?.excludeAutomated ? AUTOMATED_SESSION_PREFIXES.map((p) => `${p}%`) : []),
+  ];
+  return db.prepare(sql).all(...params);
 }
 
 export function getSessionPath(id) {
@@ -2377,6 +2610,13 @@ export function listReadyDocumentsInCollection(collectionId) {
 
 export function setPreference(key, value) {
   if (!dbReady) return;
+  // `null` means CLEAR, not store the string "null" (verified 2026-11-24: the
+  // INSERT branch stringified it, so "reset to default" wrote `"null"` and every
+  // reader saw a preference that had been set).
+  if (value === null || value === undefined) {
+    stmt("DELETE FROM user_preferences WHERE key = ?").run(key);
+    return;
+  }
   stmt(
     `INSERT INTO user_preferences (key, value, updated_at)
      VALUES (@key, @value, @updated_at)
