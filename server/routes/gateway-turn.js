@@ -46,7 +46,7 @@ export function registerGatewayTurnRoutes(app, ctx) {
     const owner = String(req.headers["x-forwarded-email"] || "").trim().toLowerCase();
     if (!owner) return bad(res, 400, "no_owner", "x-forwarded-email identifies the cell");
 
-    const { fleetId, memberId, text, contextId = null, timeoutMs = DEFAULT_TIMEOUT_MS } = req.body || {};
+    const { fleetId, memberId, text, timeoutMs = DEFAULT_TIMEOUT_MS } = req.body || {};
     if (typeof fleetId !== "string" || !fleetId) return bad(res, 400, "invalid_input", "fleetId is required");
     if (typeof memberId !== "string" || !memberId) return bad(res, 400, "invalid_input", "memberId is required");
     if (typeof text !== "string" || !text.trim()) return bad(res, 400, "invalid_input", "text is required");
