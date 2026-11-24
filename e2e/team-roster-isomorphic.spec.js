@@ -141,8 +141,11 @@ test("编制段：团队包的五个锚点在详情面全部渲染（壹座域�
   }
   // 节奏必须带「不在此执行」的语义（诚实边界的可读形式）
   await expect(page.getByTestId("pack-roster-post-monitor")).toContainText("5 9 * * *");
-  // 槽位键按 manifest 逐字呈现
-  await expect(page.getByTestId("pack-roster-post-monitor-slots")).toContainText("scanned");
+  // 槽位按 manifest 呈现：同一对象里 label 与 key 都在时取 label（作者写的人类
+  // 可读名），键只是机器标识 —— 见 AgentSpecSheet「同一对象里两者都有时取标签」。
+  // 夹具自 289c1d323 起带了 label:"已扫"，断言此前一直等在 key 上（2026-11-24
+  // 实测红：Expected "scanned", Received "已扫"）。
+  await expect(page.getByTestId("pack-roster-post-monitor-slots")).toContainText("已扫");
 });
 
 test("编制段：非团队包呈现显式「不声明」，不出现岗位计数", async ({ page }) => {

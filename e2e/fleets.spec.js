@@ -725,7 +725,7 @@ test.describe("fleet canvas", () => {
     await expect(canvas.getByTestId("canvas-node-inv")).toBeVisible({ timeout: 15000 });
 
     // Before: no live ring on inv, no animated edge.
-    await expect(canvas.getByTestId("canvas-node-inv")).not.toHaveClass(/border-blue-500/);
+    await expect(canvas.getByTestId("canvas-node-inv")).not.toHaveClass(/border-primary/);
     await expect(canvas.locator('.react-flow__edge[data-id="ceo→inv:handoff"].animated')).toHaveCount(0);
 
     const push = (msg) => client?.send(JSON.stringify(msg));
@@ -742,7 +742,7 @@ test.describe("fleet canvas", () => {
       sessionId: "cron-inv",
       startedAt: Date.now(),
     });
-    await expect(canvas.getByTestId("canvas-node-inv")).toHaveClass(/border-blue-500/, { timeout: 5000 });
+    await expect(canvas.getByTestId("canvas-node-inv")).toHaveClass(/border-primary/, { timeout: 5000 });
     await expect(canvas.locator('.react-flow__edge[data-id="ceo→inv:handoff"].animated')).toHaveCount(1);
 
     push({
@@ -763,7 +763,7 @@ test.describe("fleet canvas", () => {
       model: null,
       usage: { input: 10, output: 2 },
     });
-    await expect(canvas.getByTestId("canvas-node-inv")).not.toHaveClass(/border-blue-500/, { timeout: 5000 });
+    await expect(canvas.getByTestId("canvas-node-inv")).not.toHaveClass(/border-primary/, { timeout: 5000 });
     await expect(canvas.locator('.react-flow__edge[data-id="ceo→inv:handoff"].animated')).toHaveCount(0);
   });
 });
@@ -1030,7 +1030,7 @@ test.describe("fleet runs timeline", () => {
     await expect(canvas.getByTestId("canvas-node-inv")).toBeVisible();
 
     // No replay yet: nothing pulses.
-    await expect(canvas.getByTestId("canvas-node-inv")).not.toHaveClass(/border-blue-500/);
+    await expect(canvas.getByTestId("canvas-node-inv")).not.toHaveClass(/border-primary/);
 
     // Scrub to 60% of the run window (1000 + 0.6*3400 = 3040): t_inv is the
     // only turn open at that instant (2200..3200) — the inv node replays as
@@ -1038,15 +1038,15 @@ test.describe("fleet runs timeline", () => {
     const slider = runs.getByTestId("runs-replay-slider");
     await slider.fill("60");
     await expect(runs.getByTestId("runs-replaying")).toBeVisible();
-    await expect(canvas.getByTestId("canvas-node-inv")).toHaveClass(/border-blue-500/, { timeout: 5000 });
-    await expect(canvas.getByTestId("canvas-node-ceo")).not.toHaveClass(/border-blue-500/);
+    await expect(canvas.getByTestId("canvas-node-inv")).toHaveClass(/border-primary/, { timeout: 5000 });
+    await expect(canvas.getByTestId("canvas-node-ceo")).not.toHaveClass(/border-primary/);
     // SVG <line> has a zero-area bbox, so assert presence, not visibility.
     await expect(runs.getByTestId("run-cursor")).toHaveCount(1);
 
     // Release: live again, the pulse clears.
     await slider.dispatchEvent("pointerup");
     await expect(runs.getByTestId("runs-replaying")).toHaveCount(0);
-    await expect(canvas.getByTestId("canvas-node-inv")).not.toHaveClass(/border-blue-500/, { timeout: 5000 });
+    await expect(canvas.getByTestId("canvas-node-inv")).not.toHaveClass(/border-primary/, { timeout: 5000 });
   });
 
   test("long free-form slot values never blow the node card open", async ({ page }) => {
