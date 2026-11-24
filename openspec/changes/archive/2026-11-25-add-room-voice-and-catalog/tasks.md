@@ -47,3 +47,10 @@
 
 - 归档前确认 delta 的 MODIFIED `voice 配置块后台可配` 已把原有四个 scenario 一字不落抄回（archive 的 MODIFIED 是整块替换，漏抄即消失）。
 - 出片走既有 `paas-release` 线；`voice-catalog.json` 随镜像进，部署侧挂载覆盖另记 `fd-infra-deploy` 运维说明。
+
+## 归档豁免
+
+归档豁免：2026-11-25 剩 5.2（生产实证：真账号走音色目录→试听→房间播报→自动朗读开关）与 5.3（`--test-concurrency=1` 全量单测对照基线）是**环境验证**非代码欠账。
+代码侧全部实现并单测验证（2026-11-25 复跑：`test-voice-catalog` 10/10、`test-zhiyu-room-speech` 9/9 全绿）：
+音色目录受控清单 + 目录外拒绝（`voice-catalog.js` validateCatalog/层级回落跳过）、岗位声明音色（`routes/fleets.js` member.voice）、逐次覆盖（`routes/voice.js`）、播报字符额度+缓存（`gateway/zhiyu/room-speech.js`）。
+5.2 需真浏览器+真 TTS 出声（词元 TTS 若不可用则如实记），5.3 全量测试本机撑不住（8GB Mac，交 CI）。delta 合入主 spec 后行为固化。
