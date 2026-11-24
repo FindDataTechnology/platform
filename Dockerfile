@@ -303,10 +303,12 @@ COPY --chown=node:node --from=builder /app/site-plaza/locales ./site-plaza/local
 # root JSON data files read at runtime (market-catalog*.json;
 # market-annotations.json — the repo annotation source, add-mcp-annotation-overlay
 # D7: if this line is dropped the loader degrades to an empty table, so the
-# image still boots and every entry renders raw upstream text)
+# image still boots and every entry renders raw upstream text;
+# builtin-annotations.json — display labels for the platform's OWN MCP tools,
+# same degradation: absent means the chat shows the raw callable name)
 # + the dirs the supervisor/launcher need at runtime.
 COPY --chown=node:node --from=builder /app/package.json /app/platform.bundle.json /app/mcp.example.json /app/agents.json ./
-COPY --chown=node:node --from=builder /app/market-catalog.json /app/market-catalog-skills.json /app/market-starters.json /app/market-starters-skills.json /app/market-annotations.json ./
+COPY --chown=node:node --from=builder /app/market-catalog.json /app/market-catalog-skills.json /app/market-starters.json /app/market-starters-skills.json /app/market-annotations.json /app/builtin-annotations.json ./
 # The chart replay allowlist (openspec: add-chart-data-binding): read at boot by
 # dsh-profile.js, which copies it into $DSH_HOME/profiles/<name> for the
 # chart-bind bridge, and by chart-bindings.js as the replay gate. It is JSON, so

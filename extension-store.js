@@ -5,8 +5,9 @@
 import { bundledJson } from "./paths.js";
 import { readJsonOr } from "./lib/persistence.js";
 import * as db from "./db.js";
+import fs from "node:fs";
 import { getMarketEntries, getCatalogSource } from "./registry-bridge.js";
-import { projectAnnotation, mergeAnnotations } from "./lib/supply-annotations.js";
+import { projectAnnotation, mergeAnnotations, validateAnnotation } from "./lib/supply-annotations.js";
 import { getRepoSkillAnnotation, getRepoAnnotation } from "./lib/market-annotations.js";
 import { getFileSkills } from "./server/skills.js";
 
@@ -18,6 +19,41 @@ const starterMcpFile = () => bundledJson("market-starters.json");
 const starterSkillsFile = () => bundledJson("market-starters-skills.json");
 const marketCatalogFile = () => bundledJson("market-catalog.json");
 const marketCatalogSkillsFile = () => bundledJson("market-catalog-skills.json");
+// Display labels for the platform's OWN MCP tools (see getSupplyAnnotationIndex).
+// Separate file, separate species: `market-annotations.json` is market supply and
+// is validated against a registry snapshot; this one is app-shipped product text.
+const builtinAnnotationsFile = () => bundledJson("builtin-annotations.json");
+
+// Cached by (file, mtime): the index is read per chat request, and an operator
+// swap of the file must land without a restart.
+let builtinAnnCache = null;
+function loadBuiltinAnnotations() {
+  const file = builtinAnnotationsFile();
+  let key = "missing";
+  try {
+    const st = fs.statSync(file);
+    key = st.isFile() ? `mtime:${st.mtimeMs}` : "not-a-file";
+  } catch { /* absent is the normal "no labels" state */ }
+  if (builtinAnnCache && builtinAnnCache.file === file && builtinAnnCache.key === key) {
+    return builtinAnnCache.map;
+  }
+  const map = new Map();
+  try {
+    const doc = JSON.parse(fs.readFileSync(file, "utf8"));
+    for (const [name, entry] of Object.entries(doc?.entries ?? {})) {
+      const r = validateAnnotation(entry?.annotation, `builtin-annotations entries['${name}']`);
+      if (!r.ok) {
+        console.warn(`[builtin-annotations] dropping '${name}': ${r.error}`);
+        continue;
+      }
+      map.set(name, entry.annotation);
+    }
+  } catch (err) {
+    if (err.code !== "ENOENT") console.warn(`[builtin-annotations] ${file} unreadable: ${err.message}`);
+  }
+  builtinAnnCache = { file, key, map };
+  return map;
+}
 
 // shared predicate for "this arg needs user input".
 // Matches /path/..., your_..., and <...> placeholders.
@@ -310,6 +346,25 @@ export async function getSupplyAnnotationIndex(locale) {
       const projectedTool = projectAnnotation(toolAnnotation, locale);
       if (projectedTool) {
         tools[`${s.name}__${leaf}`] = { label: projectedTool.name, summary: projectedTool.summary };
+      }
+    }
+  }
+  // Platform built-ins (fix-tool-brief-delivery): the 36 tools of the cell's
+  // OWN MCP servers (fleet / library / cron / delegation / actions / …) carry
+  // no market annotation — they are not market supply, and measured 2026-11-24
+  // they occupy 335 of 349 composed server slots. Without a label the chat
+  // renders the raw callable (`mcp__fleet__dispatch_post`) to a Chinese reader.
+  // Merged into the HUMAN index only: `getCanonicalBriefs` stays market-only,
+  // because a built-in's tools/list description already reaches the model and
+  // re-appending it would pay tokens for the same sentence twice.
+  const builtins = loadBuiltinAnnotations();
+  for (const [name, annotation] of builtins) {
+    const projected = projectAnnotation(annotation, locale);
+    if (projected) servers[name] = { label: projected.name, summary: projected.summary };
+    for (const [leaf, toolAnnotation] of Object.entries(annotation.tools || {})) {
+      const projectedTool = projectAnnotation(toolAnnotation, locale);
+      if (projectedTool) {
+        tools[`${name}__${leaf}`] = { label: projectedTool.name, summary: projectedTool.summary };
       }
     }
   }
