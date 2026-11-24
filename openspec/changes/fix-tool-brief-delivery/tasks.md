@@ -44,6 +44,23 @@
 - [x] 6.4 `Dockerfile` 的 JSON 拷贝是逐条点名的，漏了就是静默降级（标签消失但镜像照常启动），已加
 - [x] 6.5 三条判据：文件过 `validateAnnotation`、zh/en 分别投影且 ja 回落 zh、内置名不进模型索引
 
+## 8. 真机走查抓到的两处（同轮修复）
+
+- [x] 8.1 **标签只写了 36/50**：提取正则只认双引号描述，漏掉模板字符串那批 ——
+      `fleet-architect`(5) / `blueprint-author`(3) / `pack-author`(4) /
+      `skill-evolution`(1) / `persona-evolution`(1)。线上实测
+      `mcp__fleet-architect__fleet_list` 拿不到标签就是这么来的。补齐后 17 服务器 / 50 工具。
+- [x] 8.2 **测试从「写死 36」改成扫 `server/*-mcp.js` 的声明逐一比对** ——
+      写死数量让「漏 14 个」静默通过了一整轮。
+- [x] 8.3 **`web_search` 被 dsh 内建抢占**：`dsh-base` 组合 `tool-web` 注册裸名
+      `web_search`/`web_fetch`，与我们的 `websearch` MCP 同名，dsh 自带的赢；它读
+      `DEEPSEEK_API_KEY`（所有 cell 未配）⇒ 第一次搜索就报错，我们的 relay 版读
+      `SEARCH_RELAY_URL`（已配）却拿不到名字。修法：`tool-web` 设 `search:false` + `fetch:true`
+      —— 搜索名字让给能工作的 relay 版，抓取保留（`web-fetch-http` 是独立包、无凭据依赖，
+      整块停用会白丢能力）。
+- [x] 8.4 方法论：先让 agent **自报完整工具名**，再看 DOM 的 `data-tool-name`，最后比对索引键
+      —— 三者对齐才知道断在哪一层。前两轮靠读代码推断，错了两次。
+
 ## 7. 后续（不在本 change）
 
 - [ ] 7.1 多语言：`canonical.brief` 目前 599/644 英文。切语言只需重写 overlay（bridge 每次注册
