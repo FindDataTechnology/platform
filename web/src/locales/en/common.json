@@ -2645,8 +2645,8 @@
       "bindingsTitle": "External systems",
       "bindingsHint": "What this pack needs from your own systems, before you decide to install.",
       "memoryFromPlatform": "platform default",
-      "memoryFromRole": "set by this role",      "memoryUnset": "not set",
-
+      "memoryFromRole": "set by this role",
+      "memoryUnset": "not set",
       "memoryCharterAgent": "{{role}}",
       "rosterEdgesList": "handoffs: {{list}}",
       "rosterEdgesEmpty": "no handoff between posts (each is triggered on its own)",
@@ -3842,24 +3842,24 @@
       "noMatch": "No runs match this post on this page"
     },
     "inspector": {
-    "roleTitle": "Role",
-    "roleCharter": "Memory charter",
-    "roleObjective": "Objective",
-    "roleStatus": "Status",
-    "rolePackage": "Package",
-    "roleUnset": "not declared",
-    "voice": "Spoken voice",
-    "voiceInherit": "Undeclared (use the deployment default)",
-    "concurrency": "Parallel runs",
-    "concurrencyInherit": "Undeclared (inherit)",
-    "workbench": "Workbench isolation",
-    "workbenchOff": "Off (share the workspace — today)",
-    "workbenchAuto": "Auto (one per run; git worktree when in a repo)",
-    "concurrencyEffective": "Effective",
-    "concurrencyLimited": "limited by",
-    "concurrencyHeld": "running",
-    "concurrencyInvalid": "Parallel runs must be an integer ≥ 1 (or empty to inherit)",
-    "parallelNeedsWorkbench": "Parallel runs need their own workbench — set workbench to \"Auto\"",
+      "roleTitle": "Role",
+      "roleCharter": "Memory charter",
+      "roleObjective": "Objective",
+      "roleStatus": "Status",
+      "rolePackage": "Package",
+      "roleUnset": "not declared",
+      "voice": "Spoken voice",
+      "voiceInherit": "Undeclared (use the deployment default)",
+      "concurrency": "Parallel runs",
+      "concurrencyInherit": "Undeclared (inherit)",
+      "workbench": "Workbench isolation",
+      "workbenchOff": "Off (share the workspace — today)",
+      "workbenchAuto": "Auto (one per run; git worktree when in a repo)",
+      "concurrencyEffective": "Effective",
+      "concurrencyLimited": "limited by",
+      "concurrencyHeld": "running",
+      "concurrencyInvalid": "Parallel runs must be an integer ≥ 1 (or empty to inherit)",
+      "parallelNeedsWorkbench": "Parallel runs need their own workbench — set workbench to \"Auto\"",
       "open": "Details",
       "statusBasis": "Status basis",
       "modelChain": "Model chain",
@@ -5137,11 +5137,11 @@
     }
   },
   "console": {
-    "title": "Team console",    "contract": {
+    "title": "Team console",
+    "contract": {
       "title": "What this team declared",
       "note": "Set when the pack was installed — not a live reading."
     },
-
     "block": {
       "team": "Posts",
       "stream": "Latest reports",
@@ -5558,7 +5558,12 @@
   },
   "meeting": {
     "title": "Voice meeting",
-    "status": { "connecting": "Connecting…", "connected": "Connected", "left": "Left", "error": "Connection failed" },
+    "status": {
+      "connecting": "Connecting…",
+      "connected": "Connected",
+      "left": "Left",
+      "error": "Connection failed"
+    },
     "participants": "In the meeting ({{count}})",
     "micOn": "Mute",
     "micOff": "Unmute",

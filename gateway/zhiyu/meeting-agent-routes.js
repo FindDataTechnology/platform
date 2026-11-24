@@ -44,6 +44,24 @@ export function registerMeetingAgentRoutes(app, { store, voiceForward, secret, h
     return res.json({ meetingId: meeting.id, livekitRoom: meeting.livekitRoom });
   });
 
+  // —— to-say: what the agent should speak next (add-ai-native-meeting 2.3) ——
+  // The worker polls this with a cursor; every `kind=agent` row that landed in
+  // the meeting AFTER the cursor is something to speak. A machine-readable feed
+  // rather than a push: the worker needs no inbound reachability and no login,
+  // and a missed poll is recovered by the next one (`after` is idempotent).
+  app.get("/api/zhiyu/meetings/:id/to-say", async (req, res) => {
+    if (!actorFor(req)) return res.status(401).json({ error: "machine credential required" });
+    const meeting = store.meetingGet(req.params.id);
+    if (!meeting) return res.status(404).json({ error: "meeting not found" });
+    const after = Number(req.query.after ?? 0) || 0;
+    const rows = store.messagesAfter(meeting.roomId, after, { limit: 200 })
+      .filter((m) => m.kind === "agent" && typeof m.content === "string" && m.content.trim());
+    return res.json({
+      cursor: rows.length ? rows[rows.length - 1].seq : after,
+      items: rows.map((m) => ({ seq: m.seq, text: m.content.trim(), memberId: m.senderMemberId ?? null })),
+    });
+  });
+
   // —— hear: audio segment → transcribed room message ——————————————————————
   app.post("/api/zhiyu/meetings/:id/utterance", upload.single("audio"), async (req, res) => {
     if (!actorFor(req)) return res.status(401).json({ error: "machine credential required" });

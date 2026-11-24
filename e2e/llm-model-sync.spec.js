@@ -190,7 +190,7 @@ test.describe("Model sync", () => {
     expect(restored.models).not.toContain("editor-added-model");
   });
 
-  test("reserved volces card is editable but not deletable", async ({ page }) => {
+  test("reserved ciyuan card is editable but not deletable", async ({ page }) => {
     // add-editable-llm-route: the reserved card offers the roster editor and
     // the base-URL override bar, never Delete or a key field (the lane is
     // env-owned). Roster-edit persistence itself is covered in
@@ -198,11 +198,11 @@ test.describe("Model sync", () => {
     await pinLocaleEn(page);
     await page.goto(PAGE_URL);
     await expect(page.getByTestId("models-page")).toBeVisible({ timeout: 15000 });
-    const volces = page.locator('[data-testid="llm-provider-card"][data-provider-id="volces"]');
-    await volces.first().waitFor({ state: "visible", timeout: 10000 }).catch(() => {});
-    test.skip((await volces.count()) === 0, "no env Volces route in this run");
-    await expect(volces.getByTestId("llm-edit-models-btn")).toBeVisible();
-    await expect(volces.getByTestId("llm-override-input")).toBeVisible();
-    await expect(volces.getByTestId("llm-delete-btn")).toHaveCount(0);
+    const ciyuan = page.locator('[data-testid="llm-provider-card"][data-reserved="true"]');
+    await ciyuan.first().waitFor({ state: "visible", timeout: 10000 }).catch(() => {});
+    test.skip((await ciyuan.count()) === 0, "no env ciyuan route in this run");
+    await expect(ciyuan.getByTestId("llm-edit-models-btn")).toBeVisible();
+    await expect(ciyuan.getByTestId("llm-override-input")).toBeVisible();
+    await expect(ciyuan.getByTestId("llm-delete-btn")).toHaveCount(0);
   });
 });

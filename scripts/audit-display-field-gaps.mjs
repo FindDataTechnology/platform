@@ -63,7 +63,11 @@ async function main() {
   // 埋在代码里，下一次读报告的人会拿错数比。
   const gaps = rows.map((p) => {
     const d = p.display ?? {};
-    const missing = fields.filter((f) => d[f] === undefined);
+    // `domain` is NOT a manifest display field and never rides the `display`
+    // block — it is the curation column `packs.domains` (setCuration), surfaced
+    // on the row as `domains`. Reading it from `display` reports 100% missing
+    // forever, which is what this audit did until 2026-11-24.
+    const missing = fields.filter((f) => (f === "domain" ? (p.domains ?? []).length === 0 : d[f] === undefined));
     return { id: p.id, name: p.name, missing, gapCount: missing.length };
   });
 

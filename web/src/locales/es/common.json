@@ -2645,8 +2645,8 @@
       "bindingsTitle": "Sistemas externos",
       "bindingsHint": "Lo que este paquete necesita de tus propios sistemas, antes de instalarlo.",
       "memoryFromPlatform": "valor por defecto de la plataforma",
-      "memoryFromRole": "definido por este puesto",      "memoryUnset": "sin definir",
-
+      "memoryFromRole": "definido por este puesto",
+      "memoryUnset": "sin definir",
       "memoryCharterAgent": "{{role}}",
       "rosterEdgesList": "traspasos: {{list}}",
       "rosterEdgesEmpty": "sin traspasos entre puestos (cada uno se activa por su ritmo)",
@@ -3842,24 +3842,24 @@
       "noMatch": "Ninguna ejecución de este puesto en esta página"
     },
     "inspector": {
-    "roleTitle": "Rol",
-    "roleCharter": "Carta de memoria",
-    "roleObjective": "Objetivo",
-    "roleStatus": "Estado",
-    "rolePackage": "Paquete",
-    "roleUnset": "sin declarar",
-    "voice": "Voz al hablar",
-    "voiceInherit": "Sin declarar (voz predeterminada del despliegue)",
-    "concurrency": "Ejecuciones paralelas",
-    "concurrencyInherit": "Sin declarar (heredar)",
-    "workbench": "Aislamiento de espacio de trabajo",
-    "workbenchOff": "Desactivado (espacio compartido — comportamiento actual)",
-    "workbenchAuto": "Automático (uno por ejecución; git worktree dentro de un repositorio)",
-    "concurrencyEffective": "Efectivo",
-    "concurrencyLimited": "limitado por",
-    "concurrencyHeld": "en ejecución",
-    "concurrencyInvalid": "Las ejecuciones paralelas deben ser un entero ≥ 1 (o vacío para heredar)",
-    "parallelNeedsWorkbench": "Las ejecuciones paralelas necesitan su propio espacio de trabajo — ajusta el espacio a «Automático»",
+      "roleTitle": "Rol",
+      "roleCharter": "Carta de memoria",
+      "roleObjective": "Objetivo",
+      "roleStatus": "Estado",
+      "rolePackage": "Paquete",
+      "roleUnset": "sin declarar",
+      "voice": "Voz al hablar",
+      "voiceInherit": "Sin declarar (voz predeterminada del despliegue)",
+      "concurrency": "Ejecuciones paralelas",
+      "concurrencyInherit": "Sin declarar (heredar)",
+      "workbench": "Aislamiento de espacio de trabajo",
+      "workbenchOff": "Desactivado (espacio compartido — comportamiento actual)",
+      "workbenchAuto": "Automático (uno por ejecución; git worktree dentro de un repositorio)",
+      "concurrencyEffective": "Efectivo",
+      "concurrencyLimited": "limitado por",
+      "concurrencyHeld": "en ejecución",
+      "concurrencyInvalid": "Las ejecuciones paralelas deben ser un entero ≥ 1 (o vacío para heredar)",
+      "parallelNeedsWorkbench": "Las ejecuciones paralelas necesitan su propio espacio de trabajo — ajusta el espacio a «Automático»",
       "open": "Detalles",
       "statusBasis": "Base del estado",
       "modelChain": "Cadena de modelos",
@@ -5137,11 +5137,11 @@
     }
   },
   "console": {
-    "title": "Consola del equipo",    "contract": {
+    "title": "Consola del equipo",
+    "contract": {
       "title": "Lo que este equipo declaró",
       "note": "Definido al instalar el paquete — no es una lectura en vivo."
     },
-
     "block": {
       "team": "Puestos",
       "stream": "Últimos informes",
@@ -5558,7 +5558,12 @@
   },
   "meeting": {
     "title": "Reunión de voz",
-    "status": { "connecting": "Conectando…", "connected": "Conectado", "left": "Salió", "error": "Error de conexión" },
+    "status": {
+      "connecting": "Conectando…",
+      "connected": "Conectado",
+      "left": "Salió",
+      "error": "Error de conexión"
+    },
     "participants": "En la reunión ({{count}})",
     "micOn": "Silenciar",
     "micOff": "Activar micrófono",
