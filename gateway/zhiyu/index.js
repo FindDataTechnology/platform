@@ -31,7 +31,8 @@ import { registerZhiyuCaptureIngest } from "./capture-ingest.js";
 import { registerMeetingAgentRoutes } from "./meeting-agent-routes.js";
 import { mintLivekitToken } from "./livekit-token.js";
 import { meetingMinutes } from "./meeting-agent.js";
-import { meetingCapability } from "../../server/meeting-capability.js";
+import { meetingCapability, recordingStore } from "../../server/meeting-capability.js";
+import { s3GetObject } from "../../lib/s3.js";
 import { createRoomSpeech, registerZhiyuRoomSpeech } from "./room-speech.js";
 
 export function registerZhiyuRoutes(app, {
@@ -2459,7 +2460,17 @@ export function registerZhiyuRoutes(app, {
   // as capture-ingest. Disabled unless the deployment enabled the meeting
   // capability (meeting-capability.js) — a route that cannot work should not be
   // reachable.
-  registerMeetingAgentRoutes(app, { store, voiceForward, secret: guestSecret || secret, humanMessageHook });
+  registerMeetingAgentRoutes(app, {
+    store,
+    voiceForward,
+    secret: guestSecret || secret,
+    humanMessageHook,
+    // Recording (4.2): the worker posts audio segments here and THIS process
+    // writes the object. The worker never holds a storage credential — same
+    // rule as STT/TTS. Null when recording is off, which makes the route answer
+    // 409 instead of pretending to accept audio it will drop.
+    recording: recordingStore(env),
+  });
 
   // ── Meeting join token (add-ai-native-meeting 3.2) ─────────────────────────
   // The browser cannot mint its own LiveKit token (needs the API secret), so it
@@ -2483,6 +2494,66 @@ export function registerZhiyuRoutes(app, {
     if (!apiKey || !apiSecret) return res.status(503).json({ error: "meeting media not configured", code: "media_not_configured" });
     const token = mintLivekitToken({ apiKey, apiSecret, room: meeting.livekitRoom, identity: email, name: auth.myUser?.display || email });
     res.json({ token, room: meeting.livekitRoom, url: meetingCapability(env).livekitUrl });
+  });
+
+  // ── Meeting recording (add-ai-native-meeting 4.2) ──────────────────────────
+  //
+  // The bucket is PRIVATE. A file is reachable only through this route, and only
+  // for someone who was in the meeting — the spec's "未参会者取不到" is enforced
+  // here, at the one place that can read the object, rather than by a signed URL
+  // that anyone holding it could replay.
+  //
+  //   GET /api/zhiyu/meetings/:id/recording        → the segment list (JSON)
+  //   GET /api/zhiyu/meetings/:id/recording/:n     → the n-th segment's bytes
+  app.get("/api/zhiyu/meetings/:id/recording", (req, res) => {
+    const meeting = store.meetingGet(req.params.id);
+    if (!meeting) return res.status(404).json({ error: "not found" });
+    const auth = authorize(req, res, meeting.roomId);
+    if (!auth) return;
+    const email = String(auth.user?.email ?? "").toLowerCase();
+    const joined = store.meetingParticipants(meeting.id).some((p) => String(p.memberRef).toLowerCase() === email);
+    if (!joined && !auth.isOwner) {
+      // Same boundary as the media token: being able to see the room is not the
+      // same as having been IN the meeting. Audio of a meeting is only theirs.
+      return res.status(403).json({ error: "only meeting participants may access the recording" });
+    }
+    const segments = store.meetingRecording(meeting.id);
+    if (segments === null) {
+      // null = never recorded; [] would mean "recorded, nothing captured yet".
+      // The caller needs the difference to decide between "no feature" and
+      // "still empty".
+      return res.json({ recording: null, segments: [] });
+    }
+    res.json({
+      // Keys stay server-side: the client addresses a segment by INDEX, so a
+      // key cannot be guessed or reused outside this authorisation.
+      segments: segments.map((s, i) => ({ index: i, memberRef: s.memberRef, bytes: s.bytes, durationMs: s.durationMs, at: s.at })),
+    });
+  });
+
+  app.get("/api/zhiyu/meetings/:id/recording/:index", async (req, res) => {
+    const meeting = store.meetingGet(req.params.id);
+    if (!meeting) return res.status(404).json({ error: "not found" });
+    const auth = authorize(req, res, meeting.roomId);
+    if (!auth) return;
+    const email = String(auth.user?.email ?? "").toLowerCase();
+    const joined = store.meetingParticipants(meeting.id).some((p) => String(p.memberRef).toLowerCase() === email);
+    if (!joined && !auth.isOwner) {
+      return res.status(403).json({ error: "only meeting participants may access the recording" });
+    }
+    const segments = store.meetingRecording(meeting.id);
+    const idx = Number(req.params.index);
+    if (!Array.isArray(segments) || !Number.isInteger(idx) || idx < 0 || idx >= segments.length) {
+      return res.status(404).json({ error: "segment not found" });
+    }
+    const storeCfg = recordingStore(env);
+    if (!storeCfg) return res.status(503).json({ error: "recording storage not configured" });
+    const got = await s3GetObject({ ...storeCfg, key: segments[idx].key });
+    if (!got.ok) return res.status(502).json({ error: "storage read failed", status: got.status });
+    res.setHeader("content-type", "audio/wav");
+    // A recording is a private artefact: never let a shared cache hold it.
+    res.setHeader("cache-control", "private, no-store");
+    res.send(got.body);
   });
 
   // The prefix is owned: unmatched /api/zhiyu/* paths must 404 here (JSON),

@@ -18,10 +18,11 @@ import express from "express";
 import multer from "multer";
 import { GATEWAY_SECRET_HEADER, secretMatches } from "../../server/auth.js";
 import { utteranceToMessage, agentVoiceFor, deliverEvidenceMessage } from "./meeting-agent.js";
+import { s3PutObject } from "../../lib/s3.js";
 
 const SEG_MAX_BYTES = 8 * 1024 * 1024; // ~2 min of 16k mono wav
 
-export function registerMeetingAgentRoutes(app, { store, voiceForward, secret, humanMessageHook = async () => {} }) {
+export function registerMeetingAgentRoutes(app, { store, voiceForward, secret, humanMessageHook = async () => {}, recording = null }) {
   const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: SEG_MAX_BYTES } });
 
   const actorFor = (req) => {
@@ -120,5 +121,65 @@ export function registerMeetingAgentRoutes(app, { store, voiceForward, secret, h
     res.setHeader("content-type", out.contentType || "audio/wav");
     res.setHeader("x-voice-used", `${voice.model}:${voice.voice}`);
     res.send(out.audio);
+  });
+
+  // ── Record one audio segment (add-ai-native-meeting 4.2) ───────────────────
+  //
+  // The worker hears every participant's audio already (that is how transcripts
+  // happen). Recording is the same frames, kept: it posts a bounded WAV segment
+  // per speaker and THIS process writes the object, so the process that touches
+  // media never holds a storage credential.
+  //
+  // WHY SEGMENTS AND NOT ONE FILE PER MEETING:
+  // a WAV header carries its own length, so a single growing file would need
+  // rewriting the header on every append (or be unplayable until the call ends).
+  // Segments are each immediately valid, survive a worker crash, and upload as
+  // they close — which also keeps memory flat on a long meeting.
+  //
+  // Attribution is by SEAT, and the seat must have joined: the same rule
+  // `/utterance` enforces. A recording names a person, so getting it wrong is
+  // worse than not recording at all.
+  app.post("/api/zhiyu/meetings/:id/recording", upload.single("audio"), async (req, res) => {
+    const actor = actorFor(req);
+    if (!actor) return res.status(401).json({ error: "machine credential required" });
+    if (!recording) return res.status(409).json({ error: "recording is not enabled", code: "recording_disabled" });
+    const meeting = store.meetingGet(req.params.id);
+    if (!meeting) return res.status(404).json({ error: "meeting not found" });
+    if (!req.file?.buffer?.length) return res.status(400).json({ error: "field `audio` is required" });
+
+    const seatRef = String(req.body?.seatRef ?? "").trim().toLowerCase();
+    if (!seatRef) return res.status(400).json({ error: "field `seatRef` is required — a recording must name a speaker" });
+    const joined = store.meetingParticipants(meeting.id).map((p) => String(p.memberRef).toLowerCase());
+    if (!joined.includes(seatRef)) {
+      return res.status(409).json({ error: "speaker has not joined this meeting", code: "meeting_member_not_joined" });
+    }
+
+    // The object key states who and when. `seq` disambiguates two segments that
+    // land in the same second (short utterances back to back).
+    const seq = Number(req.body?.seq) || 0;
+    const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+    const key = `mtg-${meeting.id}/${seatRef}/${stamp}-${String(seq).padStart(4, "0")}.wav`;
+
+    const wrote = await s3PutObject({
+      ...recording,
+      key,
+      body: req.file.buffer,
+      contentType: "audio/wav",
+    });
+    if (!wrote.ok) {
+      // Loud, and NOT swallowed: an unwritten recording is data loss, and the
+      // worker must know so it can retry rather than move on.
+      console.error(`[zhiyu] recording upload failed for ${meeting.id}/${seatRef}: ${wrote.status} ${wrote.error || ""}`);
+      return res.status(502).json({ error: "storage write failed", status: wrote.status });
+    }
+
+    const seconds = Number(req.body?.durationMs) || 0;
+    const list = store.meetingRecordingAppend(meeting.id, {
+      memberRef: seatRef,
+      key,
+      bytes: req.file.buffer.length,
+      durationMs: seconds,
+    });
+    res.json({ ok: true, key, segments: Array.isArray(list) ? list.length : null });
   });
 }

@@ -142,6 +142,17 @@ export function createZhiyuStore({ file }) {
   if (!db.prepare(`SELECT 1 FROM pragma_table_info('zy_meetings') WHERE name = 'livekit_room'`).get()) {
     db.exec(`ALTER TABLE zy_meetings ADD COLUMN livekit_room TEXT`);
   }
+  // Recording state (add-ai-native-meeting 4.2). One JSON array of the objects
+  // that were actually written for this meeting:
+  //   [{memberRef, key, bytes, startedAt, durationMs}]
+  // A column rather than a table because the list is bounded by speakers ×
+  // segments and is only ever read whole — by the minutes/read surface and by
+  // the authorised download. NULL = not recorded (the capability was off, or the
+  // meeting predates it), which the reader must tell apart from "recorded but
+  // empty": only the former should offer nothing at all.
+  if (!db.prepare(`SELECT 1 FROM pragma_table_info('zy_meetings') WHERE name = 'recording'`).get()) {
+    db.exec(`ALTER TABLE zy_meetings ADD COLUMN recording TEXT`);
+  }
 
   // One row = one attending member's stream. (meeting, member) is unique: a
   // member has ONE stream per meeting (design D3's explicit non-goal is the
@@ -847,6 +858,49 @@ export function createZhiyuStore({ file }) {
         meetingId,
       );
       return meetingPublic(q.meetingById.get(meetingId));
+    },
+    /**
+     * Record one written segment (add-ai-native-meeting 4.2).
+     *
+     * APPEND-ONLY and idempotent per key: the worker retries an upload when the
+     * platform's answer is lost, and a retry must not double-count a file. The
+     * object key is the identity, because it names the segment.
+     *
+     * Returns the full list after the append so the caller can answer with what
+     * the platform now believes was recorded — not with what it hoped.
+     */
+    meetingRecordingAppend(meetingId, entry = {}) {
+      const row = q.meetingById.get(meetingId);
+      if (!row) return null;
+      let list = [];
+      try { list = row.recording ? JSON.parse(row.recording) : []; } catch { list = []; }
+      if (!Array.isArray(list)) list = [];
+      const key = String(entry.key ?? "");
+      if (!key) return list;
+      const at = list.findIndex((x) => x && x.key === key);
+      const next = {
+        memberRef: String(entry.memberRef ?? "").toLowerCase() || null,
+        key,
+        bytes: Number(entry.bytes) || 0,
+        durationMs: Number(entry.durationMs) || 0,
+        at: now(),
+      };
+      if (at >= 0) list[at] = { ...list[at], ...next };
+      else list.push(next);
+      db.prepare(`UPDATE zy_meetings SET recording = ? WHERE id = ?`).run(JSON.stringify(list), meetingId);
+      return list;
+    },
+    /** The segments recorded for this meeting. null = the meeting never recorded. */
+    meetingRecording(meetingId) {
+      const row = q.meetingById.get(meetingId);
+      if (!row) return null;
+      if (!row.recording) return null;
+      try {
+        const list = JSON.parse(row.recording);
+        return Array.isArray(list) ? list : [];
+      } catch {
+        return [];
+      }
     },
     /** Is there an open meeting in this room that already has this person? */
     meetingOpenForMember({ roomId, memberRef }) {

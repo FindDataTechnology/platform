@@ -16,17 +16,18 @@ import { meetingEnabled, meetingLivekitUrl, meetingCapability } from "../server/
 test("default (no env) is OFF", () => {
   assert.equal(meetingEnabled({}), false);
   assert.equal(meetingLivekitUrl({}), null);
-  assert.deepEqual(meetingCapability({}), { enabled: false, livekitUrl: null });
+  assert.deepEqual(meetingCapability({}), { enabled: false, livekitUrl: null, recording: { enabled: false } });
 });
 
 test("enabled without a URL is still OFF (a half-configured deployment must not render the entry)", () => {
-  assert.deepEqual(meetingCapability({ MEETING_ENABLED: "1" }), { enabled: false, livekitUrl: null });
+  assert.deepEqual(meetingCapability({ MEETING_ENABLED: "1" }), { enabled: false, livekitUrl: null, recording: { enabled: false } });
 });
 
 test("URL without the enable switch is OFF (naming a URL is not consent to run media)", () => {
   assert.deepEqual(meetingCapability({ MEETING_LIVEKIT_URL: "wss://meet.example.com" }), {
     enabled: false,
     livekitUrl: null,
+    recording: { enabled: false },
   });
 });
 
@@ -34,6 +35,9 @@ test("enabled + URL is the only ON state", () => {
   assert.deepEqual(meetingCapability({ MEETING_ENABLED: "1", MEETING_LIVEKIT_URL: "wss://meet.example.com" }), {
     enabled: true,
     livekitUrl: "wss://meet.example.com",
+    // Recording is a SEPARATE switch (4.2): a working meeting does not imply
+    // that audio is being kept.
+    recording: { enabled: false },
   });
 });
 
@@ -51,5 +55,21 @@ test("the capability carries no secret", () => {
     MEETING_LIVEKIT_API_SECRET: "super-secret-value",
   });
   assert.ok(!JSON.stringify(cap).includes("super-secret"), "no key material in the boot config");
-  assert.deepEqual(Object.keys(cap).sort(), ["enabled", "livekitUrl"]);
+  assert.deepEqual(Object.keys(cap).sort(), ["enabled", "livekitUrl", "recording"]);
+  // Same rule for the storage credential (4.2): the browser may learn that
+  // recording is ON, never where it goes or with what key.
+  const withStore = meetingCapability({
+    MEETING_ENABLED: "1",
+    MEETING_LIVEKIT_URL: "wss://meet.example.com",
+    MEETING_RECORDING: "1",
+    MEETING_RECORDING_ENDPOINT: "http://s3.internal:9000",
+    MEETING_RECORDING_BUCKET: "private-bucket",
+    MEETING_RECORDING_ACCESS_KEY: "AKIA-nope",
+    MEETING_RECORDING_SECRET_KEY: "shh-very-secret",
+  });
+  const wire = JSON.stringify(withStore);
+  for (const leak of ["s3.internal", "private-bucket", "AKIA-nope", "shh-very-secret"]) {
+    assert.ok(!wire.includes(leak), `the boot config must not leak ${leak}`);
+  }
+  assert.deepEqual(withStore.recording, { enabled: true }, "the client learns only THAT recording is on");
 });
