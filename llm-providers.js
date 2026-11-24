@@ -274,15 +274,25 @@ function ownerProviderIds(owner) {
 }
 
 async function readOwnerField(owner, providerId, field, { cryptoOpts } = {}) {
-  const row = db.getUserCredential(owner, OWNER_SCOPE, `provider:${providerId}:${field}`);
-  if (!row?.value_encrypted) return null;
+  // Goes through the shared resolver so there is exactly ONE cascade in the
+  // codebase. With `server` unset this is the user layer only — which is what
+  // a personal provider is — but the call shape stays identical to the MCP
+  // lane, so a future server-level override applies here without a second
+  // implementation.
+  const { resolveCredentialField } = await import("./lib/credential-resolve.js");
+  const { value } = await resolveCredentialField({
+    owner,
+    scope: OWNER_SCOPE,
+    field: `provider:${providerId}:${field}`,
+    cryptoOpts,
+  });
+  if (value == null) return null;
   // Metadata rows are encrypted too — one storage path, one key, no "which
   // rows are secret" judgement call at read time.
-  const plain = await decryptCredential(row.value_encrypted, cryptoOpts);
   if (field === "models" || field === "reasoning_efforts") {
-    try { return JSON.parse(plain); } catch { return null; }
+    try { return JSON.parse(value); } catch { return null; }
   }
-  return plain;
+  return value;
 }
 
 /**

@@ -1195,11 +1195,8 @@ export function sharedCellAllowed(ownerEmail, env = process.env) {
 // owner has none, so the caller keeps the registered URL.
 async function resolveOwnerEndpoint(ownerEmail, serverName) {
   try {
-    const db = await import("./db.js");
-    const { decryptCredential } = await import("./lib/credential-crypto.js");
-    const row = db.getServerCredentialOverride(ownerEmail, serverName, "url");
-    if (!row?.value_encrypted) return null;
-    return await decryptCredential(row.value_encrypted);
+    const endpoints = await import("./lib/mcp-endpoints.js");
+    return await endpoints.getOwnerEndpoint({ owner: ownerEmail, serverName });
   } catch {
     return null; // a cell predating v130 behaves exactly as before
   }
