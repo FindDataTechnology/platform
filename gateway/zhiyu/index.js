@@ -29,6 +29,7 @@ import { registerZhiyuImBridge } from "./im-bridge.js";
 import { registerZhiyuCaptureIngest } from "./capture-ingest.js";
 import { registerMeetingAgentRoutes } from "./meeting-agent-routes.js";
 import { mintLivekitToken } from "./livekit-token.js";
+import { meetingMinutes } from "./meeting-agent.js";
 import { meetingCapability } from "../../server/meeting-capability.js";
 import { createRoomSpeech, registerZhiyuRoomSpeech } from "./room-speech.js";
 
@@ -1193,6 +1194,20 @@ export function registerZhiyuRoutes(app, {
     const ended = store.meetingEnd(meeting.id);
     if (ended.status === "ended" && meeting.status === "open") {
       emit(auth.room.id, "system", "", { event: "meeting_ended", meetingId: ended.id, by: auth.user.email });
+      // Minutes once, deterministically, from the rows that already landed
+      // (add-ai-native-meeting 4.3). This block runs only on the open→ended
+      // transition, so a double end cannot post a second copy.
+      const rows = store.messagesAfter(meeting.roomId, 0, { viewerMemberId: auth.myUser?.id ?? null, limit: 5000 })
+        .filter((m) => m?.meta?.capture?.meetingId === meeting.id);
+      const minutes = meetingMinutes({ messages: rows });
+      if (minutes.count > 0) {
+        emit(auth.room.id, "system", `${meeting.title || "会议"}纪要（${minutes.count} 条）\n${minutes.lines.join("\n")}`, {
+          event: "meeting_minutes",
+          meetingId: meeting.id,
+          speakers: minutes.speakers,
+          count: minutes.count,
+        });
+      }
     }
     res.json({ meeting: ended });
   });

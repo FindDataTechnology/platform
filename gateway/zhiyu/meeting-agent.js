@@ -119,3 +119,28 @@ export async function deliverEvidenceMessage({
     ...(named && !namedMember ? { senderFallback: true, namedRef: named } : {}),
   };
 }
+
+/**
+ * Build a meeting's minutes from the messages that already landed (add-ai-native
+ * -meeting 4.3). Deliberately NOT an LLM summary: the minutes are the factual
+ * record — who said what, in what order, per speaker — and inventing a prose
+ * summary would be the model guessing at a private conversation. A later LLM
+ * pass MAY annotate this, but the base stays deterministic and re-derivable.
+ *
+ * @param {{messages: Array<{seq:number, kind:string, content:string, meta:object, senderService?:string}>}} args
+ * @returns {{ lines: string[], speakers: string[], count: number }}
+ */
+export function meetingMinutes({ messages = [] } = {}) {
+  const rows = messages.filter(
+    (m) => m && m.meta && m.meta.source === "meeting" && typeof m.content === "string" && m.content.trim(),
+  );
+  const speakers = [];
+  const seen = new Set();
+  const lines = [];
+  for (const m of rows) {
+    const who = String(m.meta.capture?.declaredMemberId ?? m.meta.capture?.seatOwnerMemberId ?? "未归属");
+    if (!seen.has(who)) { seen.add(who); speakers.push(who); }
+    lines.push(`${who}：${m.content.trim()}`);
+  }
+  return { lines, speakers, count: rows.length };
+}
