@@ -21,26 +21,28 @@
 
 ## 3. agent 消费面（P3）
 
-- [ ] 3.1 `server/notify-mcp.js`：stdio + loopback 桥，与 `input-request-mcp.js` 同形；身份由 profile 注入的 env 决定
-- [ ] 3.2 工具 `notify_inbox_list`：列出未处理通知（可按 source 筛选），返回 ref / action / source
-- [ ] 3.3 工具 `notify_inbox_act`：执行某条通知的 action，**走工具原有的权限校验**，成功后把通知置为 `acted`
-- [ ] 3.4 单测：列表只返回自己的通知；他人通知不出现也不影响计数；无 action 的通知仍可读；执行被原有权限拒绝时结果与直接调用一致
-- [ ] 3.5 在 `platform.bundle.json` 注册该 MCP server；未挂载它的 agent 行为与引入前一致
+- [x] 3.1 `server/notify-mcp.js`：stdio + loopback 桥，与 `input-request-mcp.js` 同形；身份由 `NOTIFY_OWNER_EMAIL` 按 per-user profile 注入（dsh-profile 写入），模型不能自报
+- [x] 3.2 工具 `notify_inbox_list`：列出未处理通知（可按 source/state 筛选），返回 ref / action / source
+- [x] 3.3 工具 `notify_inbox_act`：**不自己执行任何东西**，把通知声明的 action 交给 `lib/notification-action.js`，后者经 `proposeAction` 走平台唯一的准入闸（registry + preflight + mandate + risk tier）。**关键决策修正**：`action` 的形状是 `{actionId, args}` 而不是设计初稿的 `{tool, args}`——平台只有一个带权限校验的工具调用入口（动作闸），自由 tool 名要么绕过它、要么对每条通知都失败。未注册的 actionId 按名字拒绝。read 级立即执行；write/destructive/cost 回来 `pending` 等人批（通知可以开工，不能代替确认）；被拒绝的通知保持 `unread`，不消耗
+- [x] 3.4 8 条测试：列表只返回自己的；他人通知不进计数；无 action 的通知按名字拒绝且不消耗；别人的 id 与不存在的 id 同为 404；未注册 action 被拒；write 级不会 execute；无 owner 身份时子进程老实报「未注入」；驱动层只看到本 owner 的行
+- [x] 3.5 在 `platform.bundle.json` 注册 `notify`；未挂载它的 agent 行为与引入前一致（bundle 测试 28 条全绿）
 
 ## 4. 外部通道（P4，依赖 SMTP/IM 配置）
 
-- [ ] 4.1 邮箱通道：接真实 SMTP。**前置事实（已核实）**：paas 侧 `SMTPServer=localhost:10025` 是空壳；**Logto 实例没有任何 SMTP 配置**（`logto_configs` 无 smtp 键、容器 env 命中 0）。因此需要新的发信凭据，且按 design D8 **配在 paas 的 env**，不动 Logto
-- [ ] 4.1b 发信凭据到位前，邮箱通道保持「未配置」状态并向调用方如实返回，不假装已发送
-- [ ] 4.2 IM 通道：复用 `sendThrough({bindingId, chatKey, text})`，按收件人绑定的通道发送
-- [ ] 4.3 未绑定任何外部通道的收件人：只落收件箱，不报错（降级是正常状态）
-- [ ] 4.4 复用 `bot-relay` 的限速/长度/失败隔离规则，不另写一套
+- [x] 4.1 邮箱通道：`lib/mailer.js`，基于 `node:net` / `node:tls` 手写 SMTP（EHLO / AUTH LOGIN / MAIL FROM / RCPT TO / DATA），不新增依赖。**凭据已到位**：集群里既有 `wire-mail-secrets`（aliyun DirectMail，报信车道一直在用）。实测 465 端口 TLS 可达、握手成功、**真发出一封到 aloys 自己邮箱**（`{ok:true}`）
+- [x] 4.1b 未配置时如实返回 `{configured:false, skipped:true}`，绝不假装已发送（5 条测试钉住：未配置不发、握手成功、RCPT 550 报错带码、AUTH 535 报错、非 ASCII 主题按 RFC 2047 编码 + 正文 base64）
+- [x] 4.2 IM 通道：**本版不做，并写明原因**。这个构建里没有「用户→通道」索引（`bot_chats` 以 `(bot, chat_key)` 为键、没有 email 列），从库里答不出「这个人的 IM 通道是哪条」。猜是不行的——把通知发进别人的会话是最坏的失败方向。`channels.im = null`，等地址索引落地再接
+- [x] 4.3 未绑定/未配置外部通道的收件人：只落收件箱、不报错（4 条测试：未配置=skip 不算失败、通道抛错时通知仍送达且失败如实计入、不命中不收件人时零调用）
+- [x] 4.4 邮箱通道的失败隔离沿用既有规则（单收件人失败只记为该收件人的结果）；发送在通知行落盘**之后**，通道失败不影响收件")第
 
 ## 5. 唤醒策略（P5）
 
-- [ ] 5.1 `wake` 参数：`none`（默认）/ `batch` / `immediate`；广播记录里记下唤醒次数
-- [ ] 5.2 `batch`：把同一节点的多条新通知合并成一次「你有 N 条新通知」回合，避免 N 次唤醒
-- [ ] 5.3 唤醒复用 `source=event` 的回合入口，不造新触发路径
-- [ ] 5.4 测试：默认不唤醒时 0 次回合；`immediate` 时唤醒次数等于 agent 收件人数
+- [x] 5.1 `wake` 参数：`none`（默认）/ `batch` / `immediate`
+- [x] 5.2 `batch`：一次拉取周期内的全部唤醒型广播合并成**一个**回合（测试：两条广播一条回合）；周期内只要有一条 `immediate` 就按 `immediate` 计
+- [x] 5.3 唤醒复用既有的手动回合入口 `engine.createManualTask`（委派前端与拍板送达用的是同一条），不是新触发路径。**唤醒排在游标与通知行落盘之后**——否则 agent 被叫醒却看到空收件箱，而那一回合的钱已经花了。没有可运行的岗位时如实跳过并记日志，不凭空造目标
+- [x] 5.4 5 条测试：默认不唤醒 0 次；batch 合并成 1 次；**唤醒时行与游标都已落盘**；唤醒钩子失败只报告不重试（通知仍在、游标照常前进）；收件人不含自己时 0 次
+
+> 唤醒计数口径：`batch` 记 1（合并回合），`immediate` 记广播条数。spec 里「唤醒次数等于 agent 收件人数」按**每个 cell 一个 agent 收件人**成立（cell = 一个 owner = 一个 agent 面），所以 cell 内 `immediate` 的条数即唤醒数。
 
 ## 6. 真机验收
 

@@ -271,6 +271,18 @@ export const INTERNAL_BRIDGES = [
     note: "create + read/wait only; owner comes from the child's profile env",
   },
   {
+    // The notify MCP child (add-broadcast-and-notification-inbox 3.1): reads
+    // the owner\'s own notices and acts on a notice\'s declared action. The
+    // owner comes from the child\'s per-user profile env, same as the
+    // input-request bridge; the action itself runs through the action gate, so
+    // this door grants no authority of its own.
+    email: "notify-bridge@internal",
+    match: (req) =>
+      (req.method === "GET" && /^\/api\/notify\/inbox\/[^/]+$/.test(req.path)) ||
+      (req.method === "POST" && /^\/api\/notify\/inbox\/[^/]+\/[^/]+\/act$/.test(req.path)),
+    note: "reads and action-proposals only; owner comes from the child\'s profile env",
+  },
+  {
     // The handoff MCP child (chatwoot-ai-handoff 4.1): the agent's own出口 for
     // "I can't answer this, hand it to a person". The child is launched with the
     // bot id it serves, so this bridge trusts only that bot's own escalate path —

@@ -99,8 +99,10 @@ import { createTuningVerdictRoutes } from "./server/tuning-verdict-routes.js";
 import { createPersonaEvolutionRoutes } from "./server/persona-evolution-routes.js";
 import { registerOwnerInboxRoutes } from "./server/routes/owner-inbox.js";
 import { registerNotificationRoutes } from "./server/routes/notifications.js";
+import { registerNotifyBridgeRoutes } from "./server/routes/notify-bridge.js";
 import { createBroadcastPuller } from "./lib/broadcast-pull.js";
 import { cellSourceFor } from "./lib/turn-claim.js";
+import { sendMail, smtpConfigFromEnv } from "./lib/mailer.js";
 import { getFleetDatabase } from "./server/routes/fleets-db.js";
 import { reconcileAllFleets, deriveMemberStatus } from "./server/fleet-reconcile.js";
 import { buildFleetContext } from "./server/fleet-context.js";
@@ -486,6 +488,10 @@ registerOwnerInboxRoutes(app, ctx);
 // standalone read + mark-read. /api/inbox gains a `notification` lane over the
 // same table; this route exists so the lane's declared action has a target.
 registerNotificationRoutes(app, ctx);
+// Notify bridge (add-broadcast-and-notification-inbox 3.1): the loopback REST
+// half of the `notify` MCP child. Only that child can call it (INTERNAL_BRIDGES),
+// and the notice's action runs through the action gate, never a path of its own.
+registerNotifyBridgeRoutes(app, ctx);
 // Cluster monitoring (agent-cluster-platform). The Phase 4/5/8/10 siblings
 // this shipped with (model-binding provider routes, the hardcoded template
 // "marketplace", the optimization endpoints with fabricated cache metrics)
@@ -1934,6 +1940,47 @@ setInterval(() => {
 // Inert everywhere it cannot work — no cloud mode or no owner identity (dev,
 // desktop, single-tenant) are normal states, not errors.
 if (ctx.CLOUD_MODE && ctx.cellUserEmail && db.isDbReady()) {
+  // The wake hook (design D4 / P5). `createManualTask` is the platform's
+  // existing manual-turn entry — the same one the delegation front-end and the
+  // decision-delivery lane use — so a broadcast wake is not a new trigger path,
+  // just a new reason to call the existing one. It requires a runnable post:
+  // when this cell's owner has none, the wake is honestly skipped (the owner
+  // still sees the notification) rather than inventing a target.
+  const wakeBroadcast = async ({ mode, broadcasts }) => {
+    const ownerEmail = String(ctx.cellUserEmail).trim().toLowerCase();
+    const counts = broadcasts.reduce((n, b) => n + (b.hitCount || 0), 0);
+    const fleetDb = getFleetDatabase();
+    let target = null;
+    for (const fleet of fleetDb.listFleets({ ownerEmail })) {
+      for (const member of fleetDb.listMembers(fleet.id)) {
+        if (member.targetKind === "persona" || member.targetKind === "a2a") {
+          target = { fleet, member };
+          break;
+        }
+      }
+      if (target) break;
+    }
+    if (!target) {
+      console.warn(`[broadcast] wake skipped: no runnable post for ${ownerEmail} (${broadcasts.length} broadcast(s) left in the inbox)`);
+      return;
+    }
+    const titles = broadcasts.map((b) => b.title || "(无标题)").slice(0, 5).join("、");
+    const prompt =
+      mode === "immediate"
+        ? `【广播通知】你有 ${broadcasts.length} 条新通知（命中 ${counts} 人次）：${titles}。` +
+          "先调 notify_inbox_list 看内容，再决定是否逐条处理；没有 action 的通知只需知悉。"
+        : `【广播通知】你有 ${broadcasts.length} 条新通知（命中 ${counts} 人次）：${titles}。` +
+          "合并为一回合处理：先调 notify_inbox_list，再一次性处理完。";
+    engine.createManualTask({
+      prompt,
+      ...(target.member.targetKind === "a2a"
+        ? { agent: target.member.targetId }
+        : { persona: rosterPresetId(target.member.targetId) }),
+      sessionTitle: `广播 · ${broadcasts.length} 条通知`,
+      origin: { fleet: { fleetId: target.fleet.id, memberId: target.member.id } },
+    });
+  };
+
   const broadcastPuller = createBroadcastPuller({
     // The raw better-sqlite3 handle: the pull loop writes rows, and the db
     // MODULE (ctx.db) is a function namespace, not a handle. Null when the db
@@ -1945,6 +1992,25 @@ if (ctx.CLOUD_MODE && ctx.cellUserEmail && db.isDbReady()) {
     ownerEmail: ctx.cellUserEmail,
     gatewayBase: () => process.env.GATEWAY_INTERNAL_URL || `http://127.0.0.1:${process.env.GATEWAY_PORT || 3080}`,
     gatewaySecret: () => process.env.CELL_GATEWAY_SECRET || "",
+    wake: wakeBroadcast,
+    channels: {
+      // Email (P4). Unconfigured is the common state — the inbox still gets the
+      // notice, and reporting "not configured" is the honest answer (task 4.1b).
+      email: async ({ to, subject, body }) => {
+        const config = smtpConfigFromEnv(process.env);
+        if (!config.configured) return { sent: false, skipped: true };
+        await sendMail({ to, subject, body }, config);
+        return { sent: true };
+      },
+      // IM (P4 4.2). There is no user→channel index in this build: bot_chats is
+      // keyed by (bot, chatKey) and carries no email, so "which IM channel is
+      // this person's" cannot be answered from the database. Rather than guess
+      // (sending a notification into someone else's conversation is the worst
+      // possible failure), the IM lane is honestly marked not-wired until an
+      // address index exists. Task 4.3 covers the behaviour this leaves us with:
+      // the recipient gets the inbox row and nothing is claimed about IM.
+      im: null,
+    },
   });
   const broadcastTick = () => {
     void broadcastPuller.pullOnce().catch((e) => console.warn(`[broadcast] pull tick failed: ${e?.message || e}`));

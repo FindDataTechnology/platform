@@ -85,6 +85,16 @@ export function PackCard({
   // pre-P3 behavior — first sentence of the description.
   const declaredPromise = (pack.display?.promise ?? "").trim();
   const promise = declaredPromise || firstSentence(pack.description);
+  // Outcomes line (surface-material-previews D7): the first two titles, joined,
+  // clamped to ONE line so the card's height does not grow with the count.
+  // Absent ⇒ render nothing at all (not an empty <p>, which would still spend
+  // the mt-1 gap). `title` not `detail`: detail runs to 160 width units and two
+  // of them blow past any single line.
+  const outcomeLine = (pack.display?.outcomes ?? [])
+    .map((o) => (o?.title ?? "").trim())
+    .filter(Boolean)
+    .slice(0, 2)
+    .join(" · ");
   // Slot 1 seal: identity.mark overrides the server-generated line seal for
   // glyph/emoji marks only — an image reference has no client asset face yet,
   // and inventing one would render the raw reference string.
@@ -217,6 +227,17 @@ export function PackCard({
               a grid row keeps an even baseline. */}
           {promise ? (
             <p className={`text-sm text-muted-foreground mt-1 ${tiled ? "line-clamp-2" : ""}`}>{promise}</p>
+          ) : null}
+
+          {/* 「你会得到什么」一行（surface-material-previews D7）：承诺位的附注，
+              不是新槽位。单行 clamp，卡片高度不随条数变化。 */}
+          {outcomeLine ? (
+            <p
+              className="mt-1 line-clamp-1 text-xs text-muted-foreground"
+              data-testid={`pack-outcomes-${pack.id}`}
+            >
+              {outcomeLine}
+            </p>
           ) : null}
 
           {/* Slot 3 · obtainable signals — unknown counts omit the segment. */}

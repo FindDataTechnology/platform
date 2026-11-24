@@ -1663,6 +1663,17 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
     };
   }
 
+  // Owner identity for the notify bridge (add-broadcast-and-notification-inbox
+  // 3.1): same discipline as input-request — the stdio child has no session, so
+  // the per-user profile names the owner in its env. Without an owner the tool
+  // reports "not available here" rather than reading somebody else's inbox.
+  if (servers.notify?.command && ownerEmail) {
+    servers.notify = {
+      ...servers.notify,
+      env: { ...(servers.notify.env || {}), NOTIFY_OWNER_EMAIL: String(ownerEmail).trim().toLowerCase() },
+    };
+  }
+
   // Apply the active identity's availability overlay after the global merge.
   // This changes only the runtime patch; extension_configs remains untouched.
   if (mcpOverlay && typeof mcpOverlay === "object") {

@@ -122,7 +122,12 @@ export function annotatePack(listingsByLocale, generatedAt, source) {
       if (!p) continue;
       byLocale[locale] = {
         name: p.name ?? id,
-        summary: p.description ?? "",
+        // surface-material-previews D2: a pack's own one-line promise is the
+        // sentence a reader picks it by, and the market listing already carries
+        // it (`display.promise`, projected from the manifest). Using `description`
+        // here would put a 200-character paragraph where a card preview needs one
+        // line — the exact fallback chain the detail page was built to replace.
+        summary: (p.display?.promise ?? "").trim() || (p.description ?? ""),
         whenToUse: p.category ? `Browse under "${p.category}" in the market.` : undefined,
       };
       if (!anchor) anchor = p;
@@ -447,6 +452,102 @@ export function lintAiReadable(pages) {
 }
 
 // ── generators ──
+// ── per-species preview entries (surface-material-previews D1/D2/D3) ────────
+//
+// counts.json already carries per-species COUNTS; the 全部 tab also needs a
+// short preview of each species so a reader can decide which tab to open
+// without fetching any inventory (the catalog's own bound: "the 全部 tab SHALL
+// NOT fetch the full inventory").
+//
+// Three rules:
+//   · ≤3 per species — the entry page mounts three of these in total, and its
+//     height must not move with inventory size (entry-page-height-bounded).
+//   · blurb comes from the material's OWN copy, two fallbacks only
+//     (annotation summary → description/summary). No blurb ⇒ no entry: inventing
+//     one is exactly the "make it look filled" failure the species descriptions
+//     were added to end.
+//   · the selection is STABLE (featured/official first, then name) — never
+//     "newest". 2026-11-24 shipped 200+ versions in one day; a time-ordered
+//     preview would show nothing but fresh test packs and change every refresh.
+const PREVIEW_PER_SPECIES = 3;
+
+/** The one sentence a material says about itself, in priority order. */
+function previewBlurb(m) {
+  const human = m.human?.en ?? m.human?.["zh-CN"] ?? {};
+  const cands = [human.summary, m.canonical?.brief, m.whenToUse];
+  for (const c of cands) {
+    if (typeof c !== "string" || !c.trim()) continue;
+    // Runtime template variables (`{{fleetContext}}` and friends) are filled by
+    // the agent harness, not by a reader. A card must never show raw braces —
+    // and stripping the variable alone leaves its bracket behind ("( injected)"),
+    // which reads as a typo. When a bracketed aside contains a variable, drop
+    // the whole aside: it is parenthetical, so the sentence survives without it.
+    let s = typeof c === "string" ? c : "";
+    if (s.includes("{{")) {
+      s = s
+        .replace(/[（(][^（）()]*\{\{[^}]*\}\}[^（）()]*[）)]/g, "")
+        .replace(/\{\{[^}]*\}\}/g, "")
+        .replace(/[（(]\s*[）)]/g, "")
+        .replace(/\s*([,;、+·])\s*(?=[,;、+·])/g, " ")
+        .replace(/\s+/g, " ")
+        .replace(/^[\s,;、+·-]+|[\s,;、+·-]+$/g, "");
+    }
+    const cleaned = s.replace(/\s+/g, " ").trim();
+    if (cleaned.length >= 2) return cleaned.slice(0, 160);
+  }
+  return null;
+}
+
+function previewBadge(m) {
+  const b = m.badges ?? {};
+  if (b.official) return "official";
+  if (m.category === "facade") return m.runnable === false ? "undeployed" : "running";
+  if (m.category === "mcp" && typeof m.toolCount === "number") return `${m.toolCount}`;
+  // official-data 的预览已经只取「源」了，badge 再写 "source" 是同义反复。
+  if (m.category === "official-data") return m.anchorSource ? String(m.anchorSource) : null;
+  if (typeof m.toolCount === "number") return `${m.toolCount}`;
+  return null;
+}
+
+/**
+ * Build the per-species preview block for counts.json.
+ *
+ * A species with no material still gets an EMPTY ARRAY — an absent key would
+ * make the shell unable to tell "this species has nothing" from "the artifact
+ * predates this species", and the 全部 tab renders the two differently.
+ */
+export function buildPreview(materials) {
+  const out = {};
+  for (const species of CATEGORY_ENUM) {
+    let cands = materials.filter((m) => m.category === species);
+    // official-data 483 条里 461 是「指标」（SPY_ma5 这种展开项），只有 22 个是
+    // 「数据源」。按名字排序会让预览全是 `000001_close`——读者看不出那是什么。
+    // 预览只取源：spec 自己的说法是 "Sources are listed first; indicators expand".
+    if (species === "official-data") {
+      const sources = cands.filter((m) => m.anchorKind === "source");
+      if (sources.length > 0) cands = sources;
+    }
+    const rows = cands
+      .map((m) => ({ m, name: (m.human?.en?.name ?? m.human?.["zh-CN"]?.name ?? "").trim(), blurb: previewBlurb(m) }))
+      // No name or no sentence ⇒ the entry cannot answer "what is this" ⇒ drop it.
+      .filter((r) => r.name && r.blurb)
+      // A blurb that only repeats the name says nothing (「阿尔法哨兵」→「阿尔法哨兵」).
+      .filter((r) => r.blurb.replace(/\s/g, "") !== r.name.replace(/\s/g, ""));
+    // Featured/official first, then name — stable across exports.
+    rows.sort((a, b) => {
+      const fa = a.m.badges?.official ? 1 : 0;
+      const fb = b.m.badges?.official ? 1 : 0;
+      if (fa !== fb) return fb - fa;
+      return a.name.localeCompare(b.name, "zh-Hans-CN");
+    });
+    out[species] = rows.slice(0, PREVIEW_PER_SPECIES).map(({ m, name, blurb }) => {
+      const badge = previewBadge(m);
+      return badge ? { name, blurb, badge } : { name, blurb };
+    });
+  }
+  return out;
+}
+
 export function buildCatalog(materials) {
   return {
     schema: "yizuo-agent-materials-plaza/catalog@2",
@@ -1006,7 +1107,7 @@ function writeArtifacts(outDir, { catalog, materialPages, infra, llms, generated
   for (const p of materialPages) fs.writeFileSync(path.join(outDir, p.name), p.content);
   fs.writeFileSync(
     path.join(outDir, "counts.json"),
-    JSON.stringify({ generatedAt, stale, packs: catalog.counts.packs, skills: catalog.counts.skills, mcpServers: catalog.counts.mcpServers, tools: catalog.counts.tools, byCategory: CATEGORY_ENUM.map((c) => ({ category: c, count: catalog.materials.filter((m) => m.category === c).length })) }, null, 2),
+    JSON.stringify({ generatedAt, stale, packs: catalog.counts.packs, skills: catalog.counts.skills, mcpServers: catalog.counts.mcpServers, tools: catalog.counts.tools, byCategory: CATEGORY_ENUM.map((c) => ({ category: c, count: catalog.materials.filter((m) => m.category === c).length })), preview: buildPreview(catalog.materials) }, null, 2),
   );
   // skills listing rides the snapshot dir for audit (fallback + audit face)
   if (skillsListing) fs.writeFileSync(path.join(outDir, "skills-snapshot.json"), JSON.stringify({ generatedAt, count: skillsListing.length, skills: skillsListing }, null, 2));

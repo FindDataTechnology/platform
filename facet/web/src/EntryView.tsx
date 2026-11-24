@@ -8,17 +8,62 @@
 // 「这里有什么」，然后才回答「这个产品能干什么」。旧的两个面各讲一半，用户得
 // 在两个地址之间跳；现在一条读完。
 //
-// 叙事段全静态；画廊是唯一动态区（live 优先、快照回落、as-of 永远可见）。
-// 两者共存是刻意的：`facet-platform` 的原「fully static」约束在本次改为
-// 「叙事静态、画廊是唯一的动态区」，因为画廊的降级语义比那条约束更成熟。
+// 叙事段全静态；动态区有两处（surface-material-previews D5 起）：
+//   ① 素材目录入口段：至多 3 条真实缩略（跨物种混编），取数失败退回灰底 chip；
+//   ② ProductIntroSection 里的画廊（live 优先、快照回落、as-of 永远可见）。
+// 两者共存是刻意的：`facet-platform` 的原「fully static」约束先是收窄为
+// 「叙事静态、画廊是唯一的动态区」，本次再收窄为「叙事静态；目录入口段可带
+// 至多 3 条 live 缩略」。**上限是硬约束**——入口页高度不得随库存增长，
+// 142 条与 10 条库存必须逐像素同高（spec: The entry page's height is bounded）。
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Container } from "./Container";
 import { ProductIntroSection } from "./EntrySections";
 
 const SPECIES = ["pack", "skill", "mcp", "facade", "data-anchor"] as const;
 
+/** counts.json 里每物种 ≤3 条预览（导出器 buildPreview 产出）。 */
+type PreviewRow = { name: string; blurb: string; badge?: string };
+/** 入口段混编后固定 3 条——与库存规模无关。 */
+const ENTRY_PREVIEW_COUNT = 3;
+
+/** 跨物种各取第一条，轮转凑满 n 条；某一物种没有就跳过，绝不补占位。 */
+function mixPreview(preview: Record<string, PreviewRow[]> | null, n: number): { species: string; row: PreviewRow }[] {
+  if (!preview) return [];
+  const queues = SPECIES.map((s) => ({ species: s, rows: [...(preview[s] ?? [])] })).filter((q) => q.rows.length > 0);
+  const out: { species: string; row: PreviewRow }[] = [];
+  let round = 0;
+  while (out.length < n && queues.some((q) => q.rows.length > round)) {
+    for (const q of queues) {
+      if (out.length >= n) break;
+      const row = q.rows[round];
+      if (row) out.push({ species: q.species, row });
+    }
+    round += 1;
+  }
+  return out;
+}
+
 export function EntryView({ signedIn = false }: { signedIn?: boolean } = {}) {
   const { t } = useTranslation();
+  // null = 还没拿到（渲染灰底 chip，与取数失败同形——两者都不该出现的
+  // 「加载中」态在入口页没有价值，读者看到的总是确定的东西）。
+  const [preview, setPreview] = useState<Record<string, PreviewRow[]> | null>(null);
+  useEffect(() => {
+    let alive = true;
+    fetch("/generated/counts.json")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!alive || !d?.preview) return;
+        setPreview(d.preview as Record<string, PreviewRow[]>);
+      })
+      // 取不到就保持 null → 灰底 chip 形态。不报错、不空转。
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const mixed = mixPreview(preview, ENTRY_PREVIEW_COUNT);
 
   return (
     <Container>
@@ -61,16 +106,41 @@ export function EntryView({ signedIn = false }: { signedIn?: boolean } = {}) {
           <p className="mt-2 max-w-3xl text-sm leading-relaxed text-muted-foreground">
             {t("entryPlaza.catalogEntry.lead")}
           </p>
-          <div className="mt-4 flex flex-wrap gap-3">
-            {SPECIES.map((s) => (
-              <span
-                key={s}
-                className="rounded-md border border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground"
-              >
-                {t(`entryPlaza.materials.species.${s}.title`, s)}
-              </span>
-            ))}
-          </div>
+          {/* 预览区（surface-material-previews D5/D6）：有数据 → 3 张真实缩略卡；
+              取不到或无数据 → 退回灰底物种 chip（今天的形态）。两种形态都只占
+              固定高度，不随库存变化。 */}
+          {mixed.length > 0 ? (
+            <ul className="mt-4 grid gap-2 sm:grid-cols-3" data-testid="entry-catalog-preview">
+              {mixed.map(({ species, row }) => (
+                <li key={`${species}-${row.name}`}>
+                  <a
+                    href={`#/catalog?species=${species}`}
+                    className="block h-full rounded-md border border-border bg-muted/30 px-3 py-2 transition-colors hover:border-primary/50"
+                    data-testid={`entry-preview-${species}`}
+                  >
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="truncate text-sm font-medium text-foreground">{row.name}</span>
+                      <span className="shrink-0 text-[10px] font-mono text-muted-foreground">
+                        {t(`entryPlaza.materials.species.${species}.title`, species)}
+                      </span>
+                    </div>
+                    <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-muted-foreground">{row.blurb}</p>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div className="mt-4 flex flex-wrap gap-3" data-testid="entry-catalog-species-chips">
+              {SPECIES.map((s) => (
+                <span
+                  key={s}
+                  className="rounded-md border border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground"
+                >
+                  {t(`entryPlaza.materials.species.${s}.title`, s)}
+                </span>
+              ))}
+            </div>
+          )}
           <a
             href="#/catalog"
             className="mt-5 inline-block rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground transition-opacity hover:opacity-90"
