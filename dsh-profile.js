@@ -20,7 +20,7 @@
 // Writes atomically (temp+rename) and returns the declared model list so server.js
 // can source its model selector without a dsh listModels RPC (dsh has none stock;
 // the generator's declared list IS the dsh list — dsh loads exactly this file).
-import { readFileSync, mkdirSync, chmodSync, existsSync, lstatSync, copyFileSync, symlinkSync, readdirSync, realpathSync, rmSync } from "node:fs";
+import { readFileSync, mkdirSync, chmodSync, existsSync, lstatSync, copyFileSync, symlinkSync, readdirSync, realpathSync, rmSync, statSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, dirname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -34,7 +34,7 @@ import { platformCredentialKeysIn } from "./lib/platform-credential-keys.js";
 import { publishReportContracts } from "./server/report-contract.js";
 import { deriveFullModeToolScope, customPresetToolScope, capByOperatorFace } from "./lib/full-mode-tool-scope.js";
 import { OPERATOR_TOOL_FACES } from "./lib/operator-tool-face.js";
-import { describeInjectionSurface } from "./lib/injection-surface.js";
+import { describeInjectionSurface, summarizeInjectionSurface } from "./lib/injection-surface.js";
 import { trimServersToFace, serversFromFace, describeTrim } from "./lib/mcp-post-trim.js";
 import { deriveScopedToken, scopeIdForEmail } from "./lib/scoped-relay-token.js";
 import { probeHttpServers } from "./mcp-preflight.js";
@@ -1192,6 +1192,99 @@ function scopedRelayEnvOverrides(ownerEmail) {
 // Server add/remove changes keep riding HMR. Returns null when the patch is
 // absent/unreadable (first write — nothing to diff, the child carries no
 // patch either).
+/**
+ * Read the injection surface from the patches ACTUALLY on disk
+ * (mcp-injection-budget-residual 1.1/1.2).
+ *
+ * Deliberately reads the files rather than re-deriving from memory: `dsh` loads
+ * what is written, so a read-face that computed its own numbers could disagree
+ * with the composition log and nobody could tell which was right. Not cached —
+ * uninstalling a pack must show up immediately.
+ *
+ * Never throws: this is an observation surface, not a liveness check.
+ *
+ * @param {object} [opts]
+ * @param {string[]} [opts.candidateDirs] directories holding mcp.patch.yml
+ * @returns {{patchPresent: boolean, servers: number, skillRoots: number, skillBytes: number}}
+ */
+//: Skill tree walk bounds — the roots are usually a handful of SKILL.md files,
+//: but a misconfigured root must not turn every /api/ready into a full scan.
+const SKILL_SCAN_MAX_DEPTH = 4;
+const SKILL_SCAN_MAX_FILES = 500;
+
+/** Total bytes of every `SKILL.md` under the given roots (bounded walk). */
+function sumSkillBytes(roots) {
+  if (!Array.isArray(roots) || !roots.length) return 0;
+  let total = 0;
+  let seen = 0;
+  const walk = (dir, depth) => {
+    if (depth > SKILL_SCAN_MAX_DEPTH || seen >= SKILL_SCAN_MAX_FILES) return;
+    let names;
+    try { names = readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const entry of names) {
+      if (seen >= SKILL_SCAN_MAX_FILES) return;
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) { walk(full, depth + 1); continue; }
+      if (entry.isFile() && entry.name === "SKILL.md") {
+        try { total += statSync(full).size; seen += 1; } catch { /* skip */ }
+      }
+    }
+  };
+  for (const root of roots) {
+    if (typeof root === "string" && root) walk(root, 0);
+  }
+  return total;
+}
+
+export function readInjectionSurface({ candidateDirs } = {}) {
+  const empty = { patchPresent: false, servers: 0, skillRoots: 0, skillBytes: 0 };
+  const dirs = Array.isArray(candidateDirs) && candidateDirs.length
+    ? candidateDirs
+    : [targetPaths(null)?.mcpPatch && dirname(targetPaths(null).mcpPatch)].filter(Boolean);
+
+  for (const dir of dirs) {
+    const mcpPatch = join(dir, "mcp.patch.yml");
+    if (!existsSync(mcpPatch)) continue;
+    let serverNames = [];
+    try {
+      const doc = yaml.load(readFileSync(mcpPatch, "utf8"));
+      // Same shape writeMcpPatch emits: one row holding an `insert` list.
+      const rows = Array.isArray(doc) ? doc : [];
+      for (const row of rows) {
+        for (const e of row?.insert ?? []) {
+          const name = e?.config?.serverName;
+          if (typeof name === "string" && name) serverNames.push(name);
+        }
+      }
+    } catch {
+      return { ...empty, patchPresent: true };
+    }
+
+    let skillRoots = 0;
+    let skillBytes = 0;
+    const skillsPatch = join(dir, "skills.patch.yml");
+    if (existsSync(skillsPatch)) {
+      try {
+        const doc = yaml.load(readFileSync(skillsPatch, "utf8"));
+        const cfg = Array.isArray(doc) ? doc[0]?.config : null;
+        const roots = cfg?.customSkillDirs;
+        skillRoots = Array.isArray(roots) ? roots.length : 0;
+        // Byte accounting is stat-based (each SKILL.md's size), not a full
+        // read: /api/ready polls this, and reading every body would be
+        // wasteful. Bounded by depth and entry caps so a root that points at a
+        // large tree (e.g. /app/skills) cannot stall the probe.
+        skillBytes = sumSkillBytes(roots);
+      } catch {
+        /* a garbled skills patch must not sink the whole read */
+      }
+    }
+
+    const summary = summarizeInjectionSurface({ serverNames, skillRoots, skillBytes });
+    return { patchPresent: true, ...summary };
+  }
+  return empty;
+}
+
 export function readPatchAuthorizations(patchPath) {
   try {
     const loaded = yaml.load(readFileSync(patchPath, "utf8"));
@@ -2691,6 +2784,42 @@ function isSafePresetId(id) {
 // time — the pack-agent outage of 2026-10-09. The catalog keeps the original
 // id; resolvePersona maps back. Collisions (a.b vs a-b) are resolved
 // first-wins at generation time (writeCatalogAgentPresets).
+/**
+ * Per-auditor MCP face, keyed by roster preset id.
+ *
+ * Each section is a DEEP copy: a shallow copy would share one tools array
+ * across sections, so a consumer touching one auditor's face would silently
+ * change every other's (and the map it came from). Restored after a
+ * parallel-session snapshot dropped it while keeping its caller in server.js.
+ */
+export function auditorFacesByPreset(members = [], face = null) {
+  if (!Array.isArray(members) || !face || !Object.keys(face).length) return {};
+  const out = {};
+  for (const member of members) {
+    if (member?.targetKind !== "auditor") continue;
+    const presetId = rosterPresetId(member.targetId);
+    if (!presetId) continue;
+    const section = {};
+    for (const [server, tools] of Object.entries(face)) section[server] = [...tools];
+    out[presetId] = section;
+  }
+  return out;
+}
+
+/**
+ * Roster id → catalog id (`user-foo` → `user.foo`).
+ *
+ * Exact comparison matters: a dotted directory entry does not match a dashed
+ * request, so a live user preset reads as "not in the directory" — which is the
+ * same outcome as "custom presets cannot delegate". Restored after a
+ * parallel-session snapshot dropped it while keeping its callers.
+ */
+export function catalogPresetId(rosterId) {
+  if (typeof rosterId !== "string") return rosterId;
+  const m = /^user-([a-z0-9-]+)$/.exec(rosterId);
+  return m ? `user.${m[1]}` : rosterId;
+}
+
 export function rosterPresetId(catalogId) {
   return typeof catalogId === "string" ? catalogId.toLowerCase().replace(/[^a-z0-9-]+/g, "-") : catalogId;
 }
