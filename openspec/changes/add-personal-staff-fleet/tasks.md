@@ -409,7 +409,7 @@
 
 ## 4. 三面入口
 
-- [~] 4.1 智语：建「我的幕僚团」空间，邀内部团五岗 + 介绍团按需召唤（`fleet-room-bridge`）  **（2026-11-24 真环境核：房间已建（zy_0abf5f80d114d07a42「我的幕僚团（常驻）」active，dayTurns=2），但只邀了 2 个 agent 席（product-advisor / project-assessor），五岗一个没邀）**
+- [x] 4.1 智语：建「我的幕僚团」空间，邀内部团五岗 + 介绍团按需召唤（`fleet-room-bridge`）  **（2026-11-24 推翻原「必须经市场部署」的结论：`serving-resolver` 已按 `targetKind` 把 persona/auditor 岗位也算作本地可召唤席（`persona:<fleetId>:<memberId>`），它们不需要 servingPath。真机六岗一次召唤 5 席即入席、1 席原已在场，评审官当场作答 —— 见 `spike/summon-plan-before-after.txt`。）**  **（2026-11-24 真环境核：房间已建（zy_0abf5f80d114d07a42「我的幕僚团（常驻）」active，dayTurns=2），但只邀了 2 个 agent 席（product-advisor / project-assessor），五岗一个没邀）**
       —— **卡在一个硬约束上，先记清再动手（2026-11-12 实测）**：`GET /api/fleets/<id>/cockpit`
       里这五岗的 `target.servingPath` **全是 null**（targetKind = persona/auditor）。
       而房间召唤走的是 a2a 服务坐标（`servingPathFromEntryUrl`，只从 `mode:"a2a"` 的
