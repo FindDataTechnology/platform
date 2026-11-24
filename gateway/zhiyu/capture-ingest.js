@@ -26,6 +26,7 @@
 import express from "express";
 import { GATEWAY_SECRET_HEADER, secretMatches } from "../../server/auth.js";
 import { captureEvidence } from "./voice-route.js";
+import { deliverEvidenceMessage } from "./meeting-agent.js";
 
 const MAX_MESSAGES = 200;
 
@@ -112,31 +113,20 @@ export function registerZhiyuCaptureIngest(app, { store, humanMessageHook, secre
       }
     }
 
-    const owner = store.memberFor(room.id, "user", String(room.ownerEmail ?? "").toLowerCase());
     const delivered = [];
     for (const m of list) {
       const content = String(m.content).trim();
       const evidence = captureEvidence({ meta: { capture: m.capture } });
-      const named = String(m?.memberRef ?? "").trim().toLowerCase();
-      const namedMember = named ? store.memberFor(room.id, "user", named) : null;
-      const sender = namedMember ?? actorMember ?? owner;
-      if (!sender) return res.status(409).json({ error: "room has no seat for the speaker" });
-
       const before = maxSeqOf(room.id);
-      const { row } = store.messageAppend({
-        roomId: room.id,
-        kind: "human",
-        senderMemberId: sender.id,
-        content,
-        meta: { source: "capture", capture: evidence, ...(meeting ? { meetingId: meeting.id } : {}) },
+      const out = await deliverEvidenceMessage({
+        store, room, meetingId: meeting?.id ?? null, content, capture: evidence,
+        memberRef: m?.memberRef ?? null, actorRef: actorMember?.ref ?? null, source: "capture", humanMessageHook,
       });
-      await humanMessageHook({ room: store.roomGet(room.id), member: store.memberById(sender.id), message: row });
+      if (out.error) return res.status(out.status).json({ error: out.error });
       delivered.push({
-        seq: row.seq,
-        senderRef: sender.ref,
-        // Named but absent is a fact worth reporting: the route still used the
-        // evidence (the room team's owner), only the prompt's "from X" differs.
-        ...(named && !namedMember ? { senderFallback: true, namedRef: named } : {}),
+        seq: out.row.seq,
+        senderRef: out.senderRef,
+        ...(out.senderFallback ? { senderFallback: true, namedRef: out.namedRef } : {}),
         decision: decisionAfter(room.id, before),
       });
     }

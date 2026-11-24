@@ -76,3 +76,46 @@ export function agentVoiceFor({ seat = null, deployment = null, catalog = voiceC
 export function speechKey(text, { model, voice, format = "mp3" } = {}) {
   return createHash("sha256").update(`${text}\u0000${model}\u0000${voice}\u0000${format}`).digest("hex").slice(0, 32);
 }
+
+/**
+ * Deliver ONE message with capture evidence into a room, by the one rule both
+ * the phone-capture lane and the meeting-agent lane must obey (add-ai-native
+ * -meeting 4.1). The two callers must never drift: the refusal semantics, the
+ * sender resolution, and the "named but absent is reported, not hidden" fact all
+ * live here.
+ *
+ * Sender resolution MUST stay `named ?? actor ?? owner`: dropping the actor
+ * rung silently attributes a caller's words to the room owner.
+ */
+export async function deliverEvidenceMessage({
+  store,
+  room,
+  meetingId = null,
+  content,
+  capture,
+  memberRef = null,
+  actorRef = null,
+  source = "meeting",
+  humanMessageHook = async () => {},
+}) {
+  const named = String(memberRef ?? "").trim().toLowerCase();
+  const namedMember = named ? store.memberFor(room.id, "user", named) : null;
+  const actorMember = actorRef ? store.memberFor(room.id, "user", String(actorRef).toLowerCase()) : null;
+  const owner = store.memberFor(room.id, "user", String(room.ownerEmail ?? "").toLowerCase());
+  const sender = namedMember ?? actorMember ?? owner;
+  if (!sender) return { error: "room has no seat for the speaker", status: 409 };
+
+  const { row } = store.messageAppend({
+    roomId: room.id,
+    kind: "human",
+    senderMemberId: sender.id,
+    content: String(content).trim(),
+    meta: { source, capture, ...(meetingId ? { meetingId } : {}) },
+  });
+  await humanMessageHook({ room: store.roomGet(room.id), member: store.memberById(sender.id), message: row });
+  return {
+    row,
+    senderRef: sender.ref,
+    ...(named && !namedMember ? { senderFallback: true, namedRef: named } : {}),
+  };
+}
