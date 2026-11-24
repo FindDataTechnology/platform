@@ -82,3 +82,25 @@
 
 - 出片与滚版：走既有 image 链（GHA → hkccr → relay → ccr → 5 清单），完成后 `tools/mirror_to_gitee.sh` 让 ArgoCD 读到。
 - 归档：`openspec archive polish-facet-read-surfaces`，提交归档产物并推 gitee main。
+
+## 真机走查补记（ego-browser，2026-11-24 22:00–23:00）
+
+出片后按要求用 ego-browser 在 `facet.finddatatech.cloud` 上真机走查，抓到**两处**
+Playwright 断言没覆盖到的缺陷，均已修复并再出片（`sha-21edaed`）复验通过：
+
+- [x] **筛选状态只活在组件 state** —— 线 / 领域 / 未归类 / 搜索词刷新一次就回到
+  「全部 142 条」，从详情页返回也一样。而 `pack-marketplace` 的既有要求是
+  「filter state survives the round trip」。我在 4.2 新加的 `unlined` 沿用了同一处
+  缺口（读了 URL 却从不写入）。修法：统一 `writeFilters()` 写 `?line=` / `?domain=` /
+  `?unlined=1` / `?q=`，初始 state 也从地址读。
+- [x] **首屏取数忽略地址筛选** —— `?q=ERP` 时输入框回填了、列表却是全量 142。
+  挂载 effect 写死 `refresh("")`。改成 `refresh(search, category, domain)` 并把依赖
+  收成 mount-only（否则每次筛选会变成两次请求）。
+
+两条都补了 e2e 断言（`a filter survives a reload and the detail round trip`）。
+另外把 e2e 的 facets mock 从硬编码 `count: 0` 改成按 seed 数据真算 —— mock 撒谎时
+「chip 计数 = 筛选结果」那条断言只会验到它自己的谎话。
+
+**真机复验（`sha-21edaed`）**：搜索 `?q=ERP` 刷新后 20/20 且输入框保留；线 7/7；
+未归类 22/22；领域 13/13；目录 pack 60 张卡 0 张 id 标题；市场 50→142 且按钮消失；
+390 四路由零横向滚动。
