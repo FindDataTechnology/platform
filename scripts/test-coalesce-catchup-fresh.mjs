@@ -69,6 +69,17 @@ async function freshEngine({ width = 1 } = {}) {
   // globals and are reset explicitly (test order must not matter).
   engine.setSlotDispatcher(null);
   engine.setQueueCapacity(() => width);
+  // …but `initTaskEngine` RELOADS the job records from disk, so a task the
+  // previous test left behind comes back as `queued` and the queue is non-empty
+  // before this test inserts anything. Measured 2026-11-24: `queueHealth()`
+  // reported `queued: 3` where the test had inserted two, and the stray third
+  // (a still-queued round from the "RUNNING must not relabel" case) made the
+  // yield path fire instead of the staleness path — 3 red in 8 local runs.
+  //
+  // Clearing the store is the whole fix: "a fresh engine" has to mean an empty
+  // one, and the in-memory reset alone cannot deliver that when the state is
+  // persisted.
+  fs.writeFileSync(JOBS_FILE, "[]");
   await engine.initTaskEngine({
     broadcast: () => {},
     runTurn: async () => ({ ok: true, text: "done" }),
