@@ -1205,7 +1205,7 @@ test("MCP 卡片在列表上就能判断规模与用途（polish-facet-mcp-surfa
   // Deterministic fixture rather than the stub's ordering: what is pinned is the
   // CARD CONTRACT — two very different tool counts must read differently
   // without opening either, and an absent field must be omitted, not zeroed.
-  await page.route("**/api/mcp-catalog?*", (route) =>
+  await page.route("**/api/mcp-catalog", (route) =>
     route.fulfill({
       json: {
         servers: [
@@ -1274,6 +1274,7 @@ test("MCP 深度视图提供组级跳转，且能按检索词预填过滤（poli
 
   // Clicking one lands on that group's block (scrollIntoView runs; assert the
   // anchor target exists and is the element the link points at).
+  await page.waitForTimeout(200); // the entrance tween moves the block under the cursor
   await page.getByTestId("mcp-depth-jump-beta").click();
   const beta = page.getByTestId("mcp-tool-group-beta");
   await expect(beta).toBeVisible();
@@ -1285,7 +1286,10 @@ test("MCP 深度视图提供组级跳转，且能按检索词预填过滤（poli
 
   // 3.2 a search hit lands in the depth view with the filter pre-filled: the
   // tool is on screen without the reader typing anything.
-  await page.goto(`${base}/#/mcp`);
+  //
+  // Back out rather than re-navigate: a hash-only goto from inside the depth
+  // view does not remount CatalogView, and the App routes on hashchange.
+  await page.getByTestId("mcp-depth-back").click();
   const search = page.getByTestId("catalog-search");
   await expect(search).toBeVisible({ timeout: 20000 });
   // "purge" exists ONLY inside a tool (read/search/purge on e2e-registry-mcp);
