@@ -17,7 +17,7 @@
 //   node --test scripts/test-tool-description-overlay.mjs
 
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -301,7 +301,24 @@ test("builtin labels: shipped file validates and covers the real built-in surfac
   const count = Object.values(doc.entries).reduce(
     (n, e) => n + Object.keys(e.annotation.tools ?? {}).length, 0,
   );
-  assert.equal(count, 36, "all 36 built-in tools must carry a label");
+  // Coverage is asserted against the SERVERS' OWN declarations, not a hardcoded
+  // number: the first cut of this table shipped 36 labels while the servers
+  // declare 50 tools (fleet-architect / blueprint-author / pack-author /
+  // skill-evolution / persona-evolution were missed by a regex that only read
+  // double-quoted descriptions). A fixed count would have let that drift pass
+  // both ways; scanning the sources catches a missing tool and a stale label.
+  const declared = new Set();
+  for (const f of readdirSync(new URL("../server/", import.meta.url)).filter((x) => x.endsWith("-mcp.js"))) {
+    const src = readFileSync(new URL(`../server/${f}`, import.meta.url), "utf8");
+    const srv = f.replace("-mcp.js", "");
+    for (const m of src.matchAll(/name:\s*"([a-z_]+)"\s*,\s*\n\s*description:/g)) declared.add(`${srv}__${m[1]}`);
+  }
+  const annotated = new Set(
+    Object.entries(doc.entries).flatMap(([srv, e]) => Object.keys(e.annotation.tools ?? {}).map((l) => `${srv}__${l}`)),
+  );
+  const missing = [...declared].filter((k) => !annotated.has(k));
+  assert.deepEqual(missing, [], `built-in tools with no label: ${missing.join(", ")}`);
+  assert.equal(count, annotated.size);
 });
 
 test("builtin labels: index projects zh and en separately; unknown locale falls back to zh", async () => {

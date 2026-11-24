@@ -455,8 +455,15 @@ export async function writeLlmProfile(opts = {}) {
     if (err.code !== "ENOENT") console.warn("[dsh-profile] profile patch unreadable, recreating llm row:", err.message);
   }
   // Own BOTH rows we compose: the llm route and the inline budget.
+  // Also owns the `tool-web` disable — see the push below.
   const kept = rows.filter(
-    (r) => !(r && typeof r === "object" && !r.insert && (r.id === "llm-pi-ai" || r.id === "spill-policy")),
+    (r) =>
+      !(
+        r &&
+        typeof r === "object" &&
+        !r.insert &&
+        (r.id === "llm-pi-ai" || r.id === "spill-policy" || r.id === "tool-web")
+      ),
   );
   kept.push({ id: "llm-pi-ai", name: "@deepseek-ai/dsh-llm-pi-ai", config: { providers } });
   // Inline budget for tool results and other retained output
@@ -473,6 +480,16 @@ export async function writeLlmProfile(opts = {}) {
     name: "@deepseek-ai/dsh-spill-policy",
     config: { maxInlineTokens: inlineTokensBudget() },
   });
+  // Disable dsh's own web tools (fix-tool-brief-delivery). `dsh-base` composes
+  // `tool-web` with fetch+search, which registers the BARE names `web_search`
+  // and `web_fetch`. Our `websearch` MCP server declares the same two names, and
+  // dsh's own wins the collision — so the model got the built-in one, which
+  // reads `DEEPSEEK_API_KEY` (unset on every cell, measured 2026-11-24) and
+  // therefore fails on the first search it is asked to do. The MCP server reads
+  // SEARCH_RELAY_URL, which IS wired. Disabling the base row hands the names to
+  // the server that actually works, and makes the tool face honest: a bare
+  // `web_search` in the transcript now means the relay path.
+  kept.push({ id: "tool-web", disabled: true });
   // Route exclusivity (harden-plugin-supply-gates D2): the filter above
   // deliberately preserves every row we do not own, so a supplied bundle can
   // contribute a second model route — bypassing 萬星词元 and the metering lane.

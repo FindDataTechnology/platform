@@ -171,6 +171,63 @@
     }
    }
   },
+  "blueprint-author": {
+   "annotation": {
+    "human": {
+     "en": {
+      "name": "Blueprint Author",
+      "summary": "列出、校验、保存蓝图草案。"
+     },
+     "zh": {
+      "name": "蓝图编写",
+      "summary": "列出、校验、保存蓝图草案。",
+      "whenToUse": "要沉淀或修改一个可复用的蓝图时。"
+     }
+    },
+    "provenance": {
+     "source": "platform-builtin",
+     "updatedAt": "2026-11-24"
+    },
+    "tools": {
+     "blueprint_drafts_list": {
+      "human": {
+       "en": {
+        "name": "List blueprint drafts",
+        "summary": "Drafts with id, name, version and status."
+       },
+       "zh": {
+        "name": "列出我的蓝图草案",
+        "summary": "想知道有哪些蓝图草案及各自状态时用。"
+       }
+      }
+     },
+     "blueprint_save": {
+      "human": {
+       "en": {
+        "name": "Save a validated blueprint",
+        "summary": "Stores a validation-green blueprint into the owner's draft pool."
+       },
+       "zh": {
+        "name": "把校验通过的蓝图存成草案",
+        "summary": "校验全绿后存入我的草案池。"
+       }
+      }
+     },
+     "blueprint_validate": {
+      "human": {
+       "en": {
+        "name": "Dry-run a blueprint",
+        "summary": "Runs the full validation chain; nothing is persisted."
+       },
+       "zh": {
+        "name": "试跑校验一份蓝图",
+        "summary": "保存前先走完整校验链，不落库，返回逐项结果。"
+       }
+      }
+     }
+    }
+   }
+  },
   "board": {
    "annotation": {
     "human": {
@@ -459,6 +516,87 @@
     }
    }
   },
+  "fleet-architect": {
+   "annotation": {
+    "human": {
+     "en": {
+      "name": "Fleet Architect",
+      "summary": "起草、校验、应用舰队改组，并读取回合结果。"
+     },
+     "zh": {
+      "name": "舰队架构",
+      "summary": "起草、校验、应用舰队改组，并读取回合结果。",
+      "whenToUse": "要改舰队结构或查它的运转情况时。"
+     }
+    },
+    "provenance": {
+     "source": "platform-builtin",
+     "updatedAt": "2026-11-24"
+    },
+    "tools": {
+     "fleet_apply": {
+      "human": {
+       "en": {
+        "name": "Apply an approved fleet draft",
+        "summary": "Revalidates first; fails honestly when the fleet drifted since the draft."
+       },
+       "zh": {
+        "name": "应用已批准的舰队草案",
+        "summary": "用户明确点头后才用；会先重校验，舰队已漂移则如实失败。"
+       }
+      }
+     },
+     "fleet_draft": {
+      "human": {
+       "en": {
+        "name": "Draft a fleet change",
+        "summary": "Dry run: validation, per-post diff and cost estimate. Nothing is persisted."
+       },
+       "zh": {
+        "name": "起草一次舰队改组",
+        "summary": "要改舰队结构时先起草：服务端校验 + 逐岗 diff + 成本估算，不落库。"
+       }
+      }
+     },
+     "fleet_list": {
+      "human": {
+       "en": {
+        "name": "List the owner's fleets",
+        "summary": "Fleets with id, name, state, member count, open decisions, failing posts."
+       },
+       "zh": {
+        "name": "列出我拥有的舰队",
+        "summary": "想知道有哪些舰队、各自规模与健康度时用。"
+       }
+      }
+     },
+     "fleet_spec_read": {
+      "human": {
+       "en": {
+        "name": "Read a fleet's full spec",
+        "summary": "Org tree, post targets, cadences and model declarations."
+       },
+       "zh": {
+        "name": "读一支舰队的完整结构",
+        "summary": "要看清组织树、岗位目标、节奏与模型声明时用。"
+       }
+      }
+     },
+     "fleet_turns_read": {
+      "human": {
+       "en": {
+        "name": "Read a fleet's turn outcomes",
+        "summary": "Turn events filtered by ok / failed / interrupted."
+       },
+       "zh": {
+        "name": "读某支舰队的回合结果",
+        "summary": "查岗位近轮成败与中断原因时用。"
+       }
+      }
+     }
+    }
+   }
+  },
   "handoff": {
    "annotation": {
     "human": {
@@ -633,6 +771,141 @@
        "zh": {
         "name": "列出我的待办通知",
         "summary": "看有哪些通知在等我处理时用；每条带 ref。"
+       }
+      }
+     }
+    }
+   }
+  },
+  "pack-author": {
+   "annotation": {
+    "human": {
+     "en": {
+      "name": "Pack Author",
+      "summary": "列出、校验、保存套件草案，并挑注册表 MCP 服务器。"
+     },
+     "zh": {
+      "name": "套件编写",
+      "summary": "列出、校验、保存套件草案，并挑注册表 MCP 服务器。",
+      "whenToUse": "要做一个谦面套件时。"
+     }
+    },
+    "provenance": {
+     "source": "platform-builtin",
+     "updatedAt": "2026-11-24"
+    },
+    "tools": {
+     "pack_drafts_list": {
+      "human": {
+       "en": {
+        "name": "List pack drafts",
+        "summary": "Drafts with id, name, entry counts and published pack id."
+       },
+       "zh": {
+        "name": "列出我的套件草案",
+        "summary": "想知道有哪些套件草案及条目数时用。"
+       }
+      }
+     },
+     "pack_market_servers": {
+      "human": {
+       "en": {
+        "name": "List registry MCP servers",
+        "summary": "The only legal source for MCP servers when authoring a pack."
+       },
+       "zh": {
+        "name": "列出可选的注册表 MCP 服务器",
+        "summary": "编套件时挑 MCP 服务器，只有这个来源合法。"
+       }
+      }
+     },
+     "pack_save": {
+      "human": {
+       "en": {
+        "name": "Save a pack manifest as a draft",
+        "summary": "Stores a validation-green manifest as an editable draft."
+       },
+       "zh": {
+        "name": "把套件清单存成可编辑草案",
+        "summary": "校验通过后落入我的草案池（可选更新已有草案）。"
+       }
+      }
+     },
+     "pack_validate": {
+      "human": {
+       "en": {
+        "name": "Dry-run a pack manifest",
+        "summary": "Same validator the install path applies; nothing is persisted."
+       },
+       "zh": {
+        "name": "试跑校验一份套件清单",
+        "summary": "与安装路径同一套校验器，不落库，逐条报错。"
+       }
+      }
+     }
+    }
+   }
+  },
+  "persona-evolution": {
+   "annotation": {
+    "human": {
+     "en": {
+      "name": "Persona Evolution",
+      "summary": "落地方案化的人格修订候选。"
+     },
+     "zh": {
+      "name": "人格演进",
+      "summary": "落地方案化的人格修订候选。",
+      "whenToUse": "要把人格改动沉淀成候选并交审时。"
+     }
+    },
+    "provenance": {
+     "source": "platform-builtin",
+     "updatedAt": "2026-11-24"
+    },
+    "tools": {
+     "persona_amend": {
+      "human": {
+       "en": {
+        "name": "Land a persona amendment",
+        "summary": "Targets a preset or a pack persona with the amendment."
+       },
+       "zh": {
+        "name": "落地一条人格修订候选",
+        "summary": "要把修订应用到某个预设或套件的人格时用。"
+       }
+      }
+     }
+    }
+   }
+  },
+  "skill-evolution": {
+   "annotation": {
+    "human": {
+     "en": {
+      "name": "Skill Evolution",
+      "summary": "提交技能候选供审。"
+     },
+     "zh": {
+      "name": "技能演进",
+      "summary": "提交技能候选供审。",
+      "whenToUse": "要新增或改写一个技能时。"
+     }
+    },
+    "provenance": {
+     "source": "platform-builtin",
+     "updatedAt": "2026-11-24"
+    },
+    "tools": {
+     "skill_propose": {
+      "human": {
+       "en": {
+        "name": "Land a skill candidate",
+        "summary": "Name, description, SKILL.md body and evidence."
+       },
+       "zh": {
+        "name": "提交一条技能候选",
+        "summary": "有新的技能草案（含描述与正文依据）要交审时用。"
        }
       }
      }
