@@ -1,5 +1,8 @@
 # Tasks
 
+> **2026-11-25 复核留任**：0/27。零开工，delta 8 条未合主 spec。是真未开工的欠账。
+
+
 ## 1. 工作台原语（P0，默认 off）
 
 - [ ] 1.1 `lib/run-worktree.js`（新增）：后端判定——`git -C <base> rev-parse --absolute-git-dir` 成功为 `worktree`，失败/超时/非零为 `directory`；判定结果按部署缓存，失败记一次 warn 不抛。导出 `detectBackend({ base, run })`。

@@ -1,5 +1,8 @@
 # Tasks
 
+> **2026-11-25 复核留任**：19/21。剩 5.2 生产实证（真账号走音色目录→试听→房间播报）+ 5.3 全量单测。代码已实现（voice-catalog.js/json + routes/fleets.js）。delta 10/11 未合主 spec（voice-catalog 是新 cap）。
+
+
 ## 1. 音色目录
 
 - [x] 1.1 新增 `server/voice-catalog.json`，含 `tencent/tencent-tts/101001 智瑜` 与 `101013 智辉` 两条、以及一条 `doubao` 示例条目（`label` 可读、`{protocol,model,voice}` 成对）。验证=`node -e` 读文件并按 `protocol` 分组打印，两类都在、每条三元组齐全。

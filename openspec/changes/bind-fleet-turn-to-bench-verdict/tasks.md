@@ -1,5 +1,8 @@
 # Tasks
 
+> **2026-11-25 复核留任**：9/24。delta 8/9 未合主 spec。与 law-bench-internal 的 bind-verdict-write-to-domain-admission 是一对（两边各自 archive 才算完成）。真欠账。
+
+
 ## 1. Phase 0 — 连通性验证（不通则本 change 不开工）
 
 > 状态：**未执行**。需要现网数据（cell 的 `fleets.db` + law-bench 生产 PG），本机不可达。
