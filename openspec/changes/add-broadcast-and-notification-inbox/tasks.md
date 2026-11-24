@@ -21,11 +21,11 @@
 
 ## 3. agent 消费面（P3）
 
-- [ ] 3.1 `server/notify-mcp.js`：stdio + loopback 桥，与 `input-request-mcp.js` 同形；身份由 profile 注入的 env 决定
-- [ ] 3.2 工具 `notify_inbox_list`：列出未处理通知（可按 source 筛选），返回 ref / action / source
-- [ ] 3.3 工具 `notify_inbox_act`：执行某条通知的 action，**走工具原有的权限校验**，成功后把通知置为 `acted`
-- [ ] 3.4 单测：列表只返回自己的通知；他人通知不出现也不影响计数；无 action 的通知仍可读；执行被原有权限拒绝时结果与直接调用一致
-- [ ] 3.5 在 `platform.bundle.json` 注册该 MCP server；未挂载它的 agent 行为与引入前一致
+- [x] 3.1 `server/notify-mcp.js`：stdio + loopback 桥，与 `input-request-mcp.js` 同形；身份由 `NOTIFY_OWNER_EMAIL` 按 per-user profile 注入（dsh-profile 写入），模型不能自报
+- [x] 3.2 工具 `notify_inbox_list`：列出未处理通知（可按 source/state 筛选），返回 ref / action / source
+- [x] 3.3 工具 `notify_inbox_act`：**不自己执行任何东西**，把通知声明的 action 交给 `lib/notification-action.js`，后者经 `proposeAction` 走平台唯一的准入闸（registry + preflight + mandate + risk tier）。**关键决策修正**：`action` 的形状是 `{actionId, args}` 而不是设计初稿的 `{tool, args}`——平台只有一个带权限校验的工具调用入口（动作闸），自由 tool 名要么绕过它、要么对每条通知都失败。未注册的 actionId 按名字拒绝。read 级立即执行；write/destructive/cost 回来 `pending` 等人批（通知可以开工，不能代替确认）；被拒绝的通知保持 `unread`，不消耗
+- [x] 3.4 8 条测试：列表只返回自己的；他人通知不进计数；无 action 的通知按名字拒绝且不消耗；别人的 id 与不存在的 id 同为 404；未注册 action 被拒；write 级不会 execute；无 owner 身份时子进程老实报「未注入」；驱动层只看到本 owner 的行
+- [x] 3.5 在 `platform.bundle.json` 注册 `notify`；未挂载它的 agent 行为与引入前一致（bundle 测试 28 条全绿）
 
 ## 4. 外部通道（P4，依赖 SMTP/IM 配置）
 

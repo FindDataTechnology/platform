@@ -99,6 +99,7 @@ import { createTuningVerdictRoutes } from "./server/tuning-verdict-routes.js";
 import { createPersonaEvolutionRoutes } from "./server/persona-evolution-routes.js";
 import { registerOwnerInboxRoutes } from "./server/routes/owner-inbox.js";
 import { registerNotificationRoutes } from "./server/routes/notifications.js";
+import { registerNotifyBridgeRoutes } from "./server/routes/notify-bridge.js";
 import { createBroadcastPuller } from "./lib/broadcast-pull.js";
 import { cellSourceFor } from "./lib/turn-claim.js";
 import { getFleetDatabase } from "./server/routes/fleets-db.js";
@@ -486,6 +487,10 @@ registerOwnerInboxRoutes(app, ctx);
 // standalone read + mark-read. /api/inbox gains a `notification` lane over the
 // same table; this route exists so the lane's declared action has a target.
 registerNotificationRoutes(app, ctx);
+// Notify bridge (add-broadcast-and-notification-inbox 3.1): the loopback REST
+// half of the `notify` MCP child. Only that child can call it (INTERNAL_BRIDGES),
+// and the notice's action runs through the action gate, never a path of its own.
+registerNotifyBridgeRoutes(app, ctx);
 // Cluster monitoring (agent-cluster-platform). The Phase 4/5/8/10 siblings
 // this shipped with (model-binding provider routes, the hardcoded template
 // "marketplace", the optimization endpoints with fabricated cache metrics)
