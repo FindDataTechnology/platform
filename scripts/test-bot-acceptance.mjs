@@ -104,3 +104,23 @@ test("overflow answers store-full (route → 503), never a silent drop of an acc
   for (let i = 0; i < 4; i += 1) a.accept(msg({ key: `b1:k${i}` }));
   assert.throws(() => a.accept(msg({ key: "b1:k5" })), (e) => e.code === "BOTS_ACCEPTANCE_FULL");
 });
+
+test("after close() a pending transition writes NOTHING to disk (teardown cannot race)", () => {
+  // The defect this pins (2026-11-24, CI shard 7): freeing the dir after a
+  // webhook had been accepted but not yet dispatched threw ENOENT from
+  // markDone's write, which the runner reported as "asynchronous activity after
+  // the test ended" on a run whose cases all passed. close() must gate EVERY
+  // write, not just accept().
+  const a = createBotAcceptance({ dir });
+  const { record } = a.accept(msg({ key: "b1:teardown" }));
+  const filesBefore = readdirSync(dir).filter((f) => f.endsWith(".json")).length;
+  a.close();
+  a.markDispatched(record.id);
+  a.markDone(record.id);
+  assert.equal(
+    readdirSync(dir).filter((f) => f.endsWith(".json")).length,
+    filesBefore,
+    "no new file written after close()",
+  );
+  assert.ok(!readdirSync(dir).some((f) => f.includes(".tmp")), "no tmp leftover after a post-close transition");
+});

@@ -54,9 +54,18 @@ export function createBotAcceptance({ dir = null, now = Date.now } = {}) {
   // torn file. No fsync: a process crash loses at most the un-rename'd tmp
   // (nothing was acked for it), a power cut is the documented D4 boundary.
   function write(rec) {
-    const tmp = tmpOf(rec.id);
-    writeFileSyncSafe(tmp, JSON.stringify(rec));
-    renameSync(tmp, fileOf(rec.id));
+    // ONE choke point for the closed guard. accept() already refuses after
+    // close(), but transition() (markDispatched/markDone) did not — a webhook
+    // accepted just before teardown still transitioned after it, wrote into a
+    // directory the caller was deleting, and the ENOENT surfaced as
+    // "asynchronous activity after the test ended" on a run whose cases all
+    // passed (2026-11-24, CI shard 7). In-memory state still updates; only the
+    // disk write is skipped, because the directory is going away.
+    if (!closed) {
+      const tmp = tmpOf(rec.id);
+      writeFileSyncSafe(tmp, JSON.stringify(rec));
+      renameSync(tmp, fileOf(rec.id));
+    }
     records.set(rec.id, rec);
     if (rec.key) keys.set(rec.key, rec.id);
   }
