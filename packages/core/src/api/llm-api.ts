@@ -134,6 +134,25 @@ async function jsonOrThrow(res: HttpResponse) {
   return res.json();
 }
 
+/** One upstream the platform allows a user to bring a key for. */
+export interface KnownUpstream {
+  id: string;
+  label: string;
+  /** null = resolved server-side from deployment config (the 词元 route). */
+  baseUrl: string | null;
+}
+
+/**
+ * The upstream allowlist, read from the server rather than mirrored in the UI.
+ * A second copy drifts, and the drift surfaces as "I picked the offered URL and
+ * the save was rejected".
+ */
+export async function listUpstreams(): Promise<KnownUpstream[]> {
+  const r = await http("/api/llm/upstreams");
+  const body = await jsonOrThrow(r);
+  return body.upstreams ?? [];
+}
+
 export async function listProviders(): Promise<LlmProvider[]> {
   const r = await http("/api/llm/providers");
   const body = await jsonOrThrow(r);

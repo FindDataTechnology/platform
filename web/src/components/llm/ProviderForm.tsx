@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import type { LlmProvider } from "@platform/core";
+import { listUpstreams, type LlmProvider } from "@platform/core";
 
 export type ProviderAuth = "bearer" | "none";
 
@@ -46,6 +46,8 @@ export const LOCAL_PRESETS: { id: string; label: string; baseUrl: string }[] = [
 // a URL the API rejects is the "configured but ineffective" failure this
 // repository keeps re-learning. Typing an arbitrary URL stays possible for
 // LOCAL_PRESETS only (loopback), which the server exempts when allowHttp is on.
+// Fallback only — the live list comes from /api/llm/upstreams (see the
+// effect below). Kept so the form still works if that read fails.
 export const KNOWN_UPSTREAM_PRESETS: { id: string; label: string; baseUrl: string }[] = [
   { id: "deepseek", label: "DeepSeek", baseUrl: "https://api.deepseek.com/v1" },
   { id: "openai", label: "OpenAI", baseUrl: "https://api.openai.com/v1" },
@@ -66,9 +68,27 @@ export function ProviderForm({ open, provider, saving, error, onClose, onSubmit 
   const isEdit = Boolean(provider);
   const [name, setName] = useState("");
   const [baseUrl, setBaseUrl] = useState("");
+  // Live allowlist; starts from the baked fallback so the buttons render even
+  // before the request lands (and stay if it fails).
+  const [upstreams, setUpstreams] = useState(KNOWN_UPSTREAM_PRESETS);
   const [apiKey, setApiKey] = useState("");
   const [efforts, setEfforts] = useState("");
   const [auth, setAuth] = useState<ProviderAuth>("bearer");
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    listUpstreams()
+      .then((rows) => {
+        if (cancelled || !Array.isArray(rows) || !rows.length) return;
+        // Only the ones with a concrete URL are offerable: `ciyuan` resolves
+        // server-side from deployment config, so it has no URL to fill in.
+        const usable = rows.filter((u) => typeof u.baseUrl === "string" && u.baseUrl);
+        if (usable.length) setUpstreams(usable as typeof KNOWN_UPSTREAM_PRESETS);
+      })
+      .catch(() => { /* keep the fallback */ });
+    return () => { cancelled = true; };
+  }, [open]);
 
   useEffect(() => {
     if (open) {
@@ -83,7 +103,7 @@ export function ProviderForm({ open, provider, saving, error, onClose, onSubmit 
   const applyPreset = (id: string) => {
     // Upstream presets only fill the URL and keep bearer auth: the user's own
     // key is the point. Local presets additionally switch to auth "none".
-    const upstream = KNOWN_UPSTREAM_PRESETS.find((p) => p.id === id);
+    const upstream = upstreams.find((p) => p.id === id);
     if (upstream) { setBaseUrl(upstream.baseUrl); setAuth("bearer"); return; }
     const preset = LOCAL_PRESETS.find((p) => p.id === id);
     if (!preset) return;
@@ -127,7 +147,7 @@ export function ProviderForm({ open, provider, saving, error, onClose, onSubmit 
                   {p.label}
                 </button>
               ))}
-              {KNOWN_UPSTREAM_PRESETS.map((p) => (
+              {upstreams.map((p) => (
                 <button
                   key={p.id}
                   type="button"

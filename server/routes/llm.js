@@ -51,6 +51,22 @@ export function registerLlmRoutes(ctx) {
     return ctx.appAuth?.accountFromToken?.(token)?.email ?? null;
   }
 
+  // The upstream allowlist, so the UI never hardcodes a second copy
+  // (credential-tech-debt #5). A UI that offers a URL the API rejects is the
+  // "configured but ineffective" failure this repository keeps re-learning.
+  app.get("/api/llm/upstreams", async (_req, res) => {
+    try {
+      const llmProviders = await import("../../llm-providers.js");
+      res.json({
+        upstreams: llmProviders.KNOWN_LLM_UPSTREAMS.map(({ id, label, baseUrl }) => ({
+          id, label, baseUrl,
+        })),
+      });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
   app.get("/api/llm/providers", async (req, res) => {
     try {
       const llmProviders = await import("../../llm-providers.js");
