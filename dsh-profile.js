@@ -455,7 +455,7 @@ export async function writeLlmProfile(opts = {}) {
     if (err.code !== "ENOENT") console.warn("[dsh-profile] profile patch unreadable, recreating llm row:", err.message);
   }
   // Own BOTH rows we compose: the llm route and the inline budget.
-  // Also owns the `tool-web` disable — see the push below.
+  // Also owns the `tool-web` row (search disabled, fetch kept) — see the push below.
   const kept = rows.filter(
     (r) =>
       !(
@@ -480,16 +480,20 @@ export async function writeLlmProfile(opts = {}) {
     name: "@deepseek-ai/dsh-spill-policy",
     config: { maxInlineTokens: inlineTokensBudget() },
   });
-  // Disable dsh's own web tools (fix-tool-brief-delivery). `dsh-base` composes
-  // `tool-web` with fetch+search, which registers the BARE names `web_search`
-  // and `web_fetch`. Our `websearch` MCP server declares the same two names, and
-  // dsh's own wins the collision — so the model got the built-in one, which
-  // reads `DEEPSEEK_API_KEY` (unset on every cell, measured 2026-11-24) and
-  // therefore fails on the first search it is asked to do. The MCP server reads
-  // SEARCH_RELAY_URL, which IS wired. Disabling the base row hands the names to
-  // the server that actually works, and makes the tool face honest: a bare
-  // `web_search` in the transcript now means the relay path.
-  kept.push({ id: "tool-web", disabled: true });
+  // Disable dsh's own SEARCH tool (fix-tool-brief-delivery). `dsh-base` composes
+  // `tool-web` with fetch+search; search registers the BARE name `web_search`,
+  // which our `websearch` MCP server also declares — and dsh's own wins the
+  // collision. That built-in reads `DEEPSEEK_API_KEY`, unset on every cell
+  // (measured 2026-11-24), so the first search the model is asked to do returns
+  // "search backend credentials not configured". Our server reads
+  // SEARCH_RELAY_URL, which IS wired, but never gets the name.
+  //
+  // `search: false` only — `fetch` stays. `tool-web`'s config has independent
+  // switches (`if (resolved.search) … ; if (resolved.fetch) …`), and `web_fetch`
+  // is a separate credential-free package (`web-fetch-http`), so disabling the
+  // whole row would have thrown away a working capability. dsh-base's own
+  // comment calls disabling this host row the expected shape for a web app.
+  kept.push({ id: "tool-web", config: { fetch: true, search: false } });
   // Route exclusivity (harden-plugin-supply-gates D2): the filter above
   // deliberately preserves every row we do not own, so a supplied bundle can
   // contribute a second model route — bypassing 萬星词元 and the metering lane.
