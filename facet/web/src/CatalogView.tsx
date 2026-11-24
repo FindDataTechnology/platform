@@ -19,7 +19,6 @@ import {
   fetchSpecies,
   splitAnchors,
   defaultView,
-  pickSlot,
   resolvePreviewRow,
   type CatalogItem,
   type PreviewRow as ModelPreviewRow,
