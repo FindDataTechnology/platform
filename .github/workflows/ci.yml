@@ -301,6 +301,12 @@ jobs:
       - name: Named imports resolve
         run: node scripts/check-named-imports.mjs
 
+      # facets 的可选数组字段（lines/domains）读成必填 = 一个残缺响应白屏整个目录
+      # （2026-11-25：unlinedCount 的 effect 直接 facets.lines.reduce，三条 e2e 因
+      # mock 缺该字段整页崩）。规则窄、无依赖、读仓即判。
+      - name: Facets array fields are guarded
+        run: node scripts/check-facets-guards.mjs
+
       # Three envelopes, one source (add-pack-bundle-projection 3.3): the bakery
       # list, the .yizpack files, and the dsh bundle trees are all regenerated
       # from packs/projections.json. A manifest edited without re-projecting is
