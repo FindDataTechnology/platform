@@ -16,49 +16,17 @@ import { useCallback, useState } from "react";
 import { ScrollView, Text, View } from "@tarojs/components";
 import Taro, { useDidShow } from "@tarojs/taro";
 import PageHeader from "@/components/PageHeader";
+// Types AND ordering come from the shared package — this page used to keep its
+// own copy of both, which is exactly how the mini-program ended up with a
+// hand-rolled flatMap that skipped the lane-priority fix.
+import {
+  itemsInBucket,
+  type InboxAction,
+  type InboxItem,
+  type InboxPayload,
+} from "@platform/core";
 import { authHeaders, refreshToken } from "@/lib/auth";
 import { baseUrl } from "@/lib/config";
-
-interface InboxAction {
-  op: string;
-  label: string;
-  endpoint: string;
-  method: string;
-  bodyShape: Record<string, string>;
-  safe: boolean;
-}
-
-interface InboxItem {
-  laneId: string;
-  itemRef: string;
-  originLabel: string;
-  title: string;
-  severity: string;
-  itemType: string;
-  bucket: "waiting" | "inflight" | "context";
-  submittedAt: number | null;
-  consequence: string;
-  evidence: Record<string, unknown> | null;
-  evaluation?: { status: "passed" | "failed" | "unevaluated"; reason: string | null };
-  options?: { value: string; label: string }[];
-  recommendation?: string | null;
-  actions: InboxAction[];
-}
-
-interface InboxLane {
-  id: string;
-  label: string;
-  status: "ok" | "error";
-  error?: string;
-  items: InboxItem[];
-}
-
-interface InboxPayload {
-  v: number;
-  sampledAt: number;
-  lanes: InboxLane[];
-  counts: { waiting: number; inflight: number };
-}
 
 type Segment = "waiting" | "inflight";
 
@@ -150,9 +118,12 @@ export default function InboxPage() {
     }
   };
 
-  const items = payload
-    ? payload.lanes.flatMap((l) => l.items.filter((i) => i.bucket === segment))
-    : [];
+  // Shared with web and native (packages/core): the notification lane is
+  // surfaced first, everything else keeps the server's order. This page used to
+  // hand-roll the flatMap, which meant a fix in the shared function silently
+  // skipped the mini-program (found 2026-11-24 when acceptance checked the
+  // three clients against one implementation).
+  const items = itemsInBucket(payload, segment);
   const failedLanes = (payload?.lanes ?? []).filter((l) => l.status === "error");
 
   return (
