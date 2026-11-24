@@ -35,11 +35,24 @@ export function createServingResolver({ sampleFleets, servingDeployments }) {
     const fleet = (overview?.fleets ?? []).find((f) => f.id === fleetId) ?? null;
     if (!fleet) return { fleet: null, serving: [], cockpitOnly: [] };
 
-    const candidates = (fleet.formation?.members ?? []).filter(
-      (m) => m.targetKind === "a2a" && m.servingPath,
-    );
+    // Two kinds of seat, and they answer the SAME question ("who can reply when
+    // someone walks in") over different plumbing:
+    //
+    //   a2a posts      — a market deployment; the ledger says whether it is live
+    //                    and the seat ref is `${packId}:${agentId}`.
+    //   persona/auditor — a post running on THIS cell's runtime. No deployment
+    //                    exists and none is needed: the turn runs in the owner's
+    //                    own cell over the gateway's sync-turn endpoint.
+    //
+    // The second kind used to be excluded here, which made "unpublished team"
+    // mean "unusable team" — a team a human built locally could not be summoned
+    // into their own room. Visibility governs OUTSIDE callers; it must not
+    // govern who may speak inside a room the owner is already in.
+    const members = fleet.formation?.members ?? [];
+    const a2aCandidates = members.filter((m) => m.targetKind === "a2a" && m.servingPath);
+    const localCandidates = members.filter((m) => m.targetKind === "persona" || m.targetKind === "auditor");
     let serving = [];
-    if (candidates.length > 0) {
+    if (a2aCandidates.length > 0) {
       let rows = null;
       try {
         rows = (await servingDeployments?.()) ?? null;
@@ -47,7 +60,7 @@ export function createServingResolver({ sampleFleets, servingDeployments }) {
         rows = null; // ledger face unavailable → degrade honestly, never throw
       }
       const byPath = new Map((rows ?? []).map((d) => [d.agentPath, d]));
-      serving = candidates.flatMap((m) => {
+      serving = a2aCandidates.flatMap((m) => {
         const d = byPath.get(m.servingPath);
         return d
           ? [{
@@ -62,8 +75,28 @@ export function createServingResolver({ sampleFleets, servingDeployments }) {
           : [];
       });
     }
+    // Local posts: a seat whose ref names the post, not a deployment. The lane
+    // that answers it (gateway/zhiyu/persona-lane.js) forwards to the cell's
+    // sync-turn endpoint, so nothing here needs a ledger row.
+    const localSeats = localCandidates.map((m) => ({
+      ref: `persona:${fleetId}:${m.id ?? m.ref ?? ""}`,
+      title: m.title,
+      targetId: m.targetId ?? null,
+      // The team owner is who the turn runs as — the room is theirs, and the
+      // cell re-checks ownership on every turn anyway. Taken from the resolver's
+      // own argument: the sampled fleet object does not always carry it, and a
+      // seat with a null principal could never be invited.
+      onBehalfOf: ownerEmail,
+      voice: m.voice ?? null,
+      targetKind: m.targetKind,
+    })).filter((s) => s.ref !== `persona:${fleetId}:`);
+    serving = [...serving, ...localSeats];
+
     // Members that are NOT serving seats still need naming for the honest
-    // "this team has posts, but none of them can answer" message.
+    // "this team has posts, but none of them can answer" message. Stream titles
+    // are reported verbatim: a title may legitimately appear both here and in
+    // the seats (the seat resolved a deployment, the stream sampled the post),
+    // and silently de-duplicating would change what callers already read.
     const cockpitOnly = (fleet.stream ?? []).map((s) => s.title).filter(Boolean);
     return { fleet, serving, cockpitOnly };
   }
