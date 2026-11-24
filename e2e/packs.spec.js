@@ -607,6 +607,17 @@ test("a filter survives a reload and the detail round trip", async ({ page }) =>
   expect(new URL(page.url()).searchParams.get("domain")).toBeTruthy();
   await page.reload();
   await expect(cards).toHaveCount(1, { timeout: 15000 });
+
+  // 搜索词 → 刷新 → 仍在（这条真机上抓到过：输入框回填了，列表却回到全量，
+  // 因为首屏 effect 写死 refresh("")）
+  await page.getByTestId("pack-category-chip-all").click();
+  await page.fill('[data-testid="pack-search-input"]', "识律包");
+  await page.keyboard.press("Enter");
+  await expect(cards).toHaveCount(1, { timeout: 15000 });
+  expect(new URL(page.url()).searchParams.get("q")).toBe("识律包");
+  await page.reload();
+  await expect(cards).toHaveCount(1, { timeout: 15000 });
+  await expect(page.getByTestId("pack-search-input")).toHaveValue("识律包");
 });
 
 test("unlined chip reaches the packs no line chip can", async ({ page }) => {
