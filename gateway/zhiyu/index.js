@@ -18,6 +18,7 @@ import express from "express";
 import { EventEmitter } from "node:events";
 import multer from "multer";
 import { createZhiyuStore } from "./store.js";
+import { GATEWAY_SECRET_HEADER, secretMatches } from "../../server/auth.js";
 import { createRoomRouter } from "./room-router.js";
 import { createCommander } from "./commander.js";
 import { createAttachmentStore, buildAttachmentBlock, isAudio, canExtract } from "./attachments.js";
@@ -953,6 +954,28 @@ export function registerZhiyuRoutes(app, {
       notifications: store.notificationsFor(user.email, { unreadOnly }),
       unread: store.notificationUnreadCount(user.email),
     });
+  });
+
+  // Reverse read-state sync (sync-broadcast-read-both-ways): the CELL owns the
+  // aggregate inbox and told us one broadcast was read there. Machine face —
+  // the caller presents the shared secret, exactly like the im-bridge — and the
+  // recipient is the one the cell already authenticated, never a caller choice.
+  // Inert without a secret (the pre-change behaviour: no reverse sync).
+  app.post("/api/zhiyu/notifications/read-by-broadcast", express.json(), (req, res) => {
+    if (!secretMatches(req.headers[GATEWAY_SECRET_HEADER], secret)) {
+      return res.status(401).json({ error: "Authentication required" });
+    }
+    const email = String(req.body?.recipient ?? "").trim().toLowerCase();
+    const broadcastId = String(req.body?.broadcastId ?? "").trim();
+    if (!email || !broadcastId) {
+      return res.status(400).json({ error: "recipient and broadcastId are required" });
+    }
+    let changed = 0;
+    for (const row of store.notificationsFor(email, { unreadOnly: true })) {
+      if (row.type !== "broadcast" || row.payload?.broadcastId !== broadcastId) continue;
+      if (store.notificationMarkRead(email, row.id)) changed += 1;
+    }
+    res.json({ ok: true, changed });
   });
 
   app.post("/api/zhiyu/notifications/:nid/read", (req, res) => {
