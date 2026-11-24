@@ -34,6 +34,7 @@ const {
   enqueueExecution,
   queueHealth,
   QUEUE_MAX_OLDEST_QUEUED_MS,
+  _stampSettlement,
 } = await import(path.join(here, "../task-engine.js"));
 
 const neverTurn = () => new Promise(() => {});
@@ -247,8 +248,12 @@ test("backlog WITH settlements flowing is busy, not degraded", async () => {
   // settlement 30 seconds before the read, a backlog 60 minutes deep — the live
   // 2026-11-09 shape.
   const probeNow = now + QUEUE_MAX_OLDEST_QUEUED_MS + 50 * 60_000;
-  const engine = await import(path.join(here, "../task-engine.js"));
-  engine._stampSettlement(probeNow - 30_000);
+  // `_stampSettlement` comes from the top-of-file import on purpose: a second
+  // `await import(...)` here yields the event loop, the drain runs, and the
+  // just-enqueued round flips to `running` before the read — so `oldestQueuedMs`
+  // is null and "the backlog is real" fails. Measured 2026-11-25: this test was
+  // red standalone (not a flake); the stray await was the cause.
+  _stampSettlement(probeNow - 30_000);
   const h = queueHealth({ now: probeNow });
   assert.ok(h.oldestQueuedMs > QUEUE_MAX_OLDEST_QUEUED_MS, "the backlog is real");
   assert.equal(h.degraded, false, "progress means busy, not stalled");
