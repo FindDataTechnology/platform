@@ -1,0 +1,42 @@
+## 1. 注释源加载与合并
+
+- [x] 1.1 `initRegistryBridge` 加载仓库注释源（三条通道都经过这里），保留 `doRefresh` 的每轮重载
+- [x] 1.2 `mergedMarketCatalog` 对每个非桥接条目合并仓库注释，优先级同 `mapServer`
+- [x] 1.3 验证：离线模式下 `getCanonicalBriefs()` 从 6 条（启动器底座）变为 220 条
+
+## 2. 名字对齐
+
+- [x] 2.1 `ANNOTATION_NAME_ALIASES`：六对别名，每对由工具名身份证明（写进注释）
+- [x] 2.2 `alignBriefsToComposedNames(briefs, composedServers)`：只添加、只对已拼装的名字生效
+- [x] 2.3 `writeMcpPatch` 写 overlay 前调用对齐
+- [x] 2.4 单测：别名只重映射已拼装的名字、不为未拼装的服务造条目、真实 bundle 上确实有增益
+- [x] 2.5 真实数据验证：三个 live cell 的拼装名集上，briefs 从 0 → 26
+
+## 3. 启动顺序
+
+- [x] 3.1 `initRegistryBridge` 前移到首次 `writeMcpPatch` 之前（它原本在 boot 末尾）
+
+## 4. 派生件对账
+
+- [x] 4.1 随包 `market-annotations.json` 按导出器逐字节格式重生成（584 → 638 条）
+- [x] 4.2 对账闸：条目集合与注释总数必须与真源一致；`fd-zhesi-reference` 显式白名单并注明原因
+- [x] 4.3 确认被排除条目的理由成立（`validate.py` 对它 exit 2，从未到达消费者）
+
+## 5. 出片与上产
+
+- [x] 5.1 提交 paas 并推进 main
+- [x] 5.2 公开仓快照（叠提交，无 force）→ image run success
+- [x] 5.3 relay 回灌 ccr 并 skopeo 取证（digest `sha256:240bfeb8`, amd64）
+- [x] 5.4 部署仓滚 tag：`platform-core` 组四份同片（闸拦下过一次「只滚一半」）
+- [x] 5.5 ArgoCD 采纳 + 两个 deploy 滚动到位（gitee 镜像先行；syncPolicy 只有 selfHeal，需手动 sync）
+- [x] 5.6 in-pod 实证：同批 20 个 cell，修复前 0 条 → 修复后 19 条（`3fdc7b8e8ac03b68` 拼装 `paper-trading`）
+- [x] 5.7 覆盖面实测：349 个拼装位里 **335 个是平台内置 MCP**（`actions`/`fleet`/`library`/`cron`/
+      `delegation`/`input-request`/`playwright`/`fd-memory`…），只有 14 个落在市场注释的覆盖范围内。
+      即：本 change 修的是「通路」，送达量取决于「装了什么」——这是 6.2 的动因
+
+## 6. 后续（不在本 change）
+
+- [ ] 6.1 多语言：`canonical.brief` 目前 599/644 英文。切语言只需重写 overlay（bridge 每次注册
+      都重读文件），但前提是本 change 的三层先通
+- [ ] 6.2 给平台自带的 20 个内置 MCP（`fleet`/`library`/`cron`/`delegation`/`input-request`…）
+      补注释 —— 它们才是 cell 里天天在用的服务，但属于内容创作，物种不同于市场目录

@@ -32,7 +32,7 @@ process.env.TOOL_FILTER_PATH = path.join(tmpRoot, "tool-filter.json");
 const { installMcpToolDescriptionOverlay, enrichDescription, overlayBriefFor } =
   await import("../dsh-profile-template/platform-tool-description.js");
 const { installMcpToolRegisterShadow } = await import("../dsh-profile-template/platform-tool-scope.js");
-const { writeToolDescriptionOverlay } = await import("../dsh-profile.js");
+const { writeToolDescriptionOverlay, alignBriefsToComposedNames } = await import("../dsh-profile.js");
 const { getCanonicalBriefs } = await import("../extension-store.js");
 
 test.after(() => {
@@ -231,4 +231,51 @@ test("canonical accessor: curated tool briefs index under server__leaf, provenan
   assert.ok(hit, "the curated github tool brief rides the index");
   assert.ok(hit.brief.length > 0);
   assert.equal(hit.source, "catalog");
+});
+
+// ── 4. Name alignment (the composed name is what dsh registers) ─────────────
+//
+// The failure this pins was live: every cell composes `facet-market` while the
+// catalog annotates `facet-market-mcp`, so a catalog-keyed overlay delivered 0
+// briefs across 347 composed server slots. The alias table must key by the
+// composed name, and must NOT invent entries for servers the cell does not run.
+
+test("align: alias re-keys catalog briefs onto the composed name only", () => {
+  const briefs = { tools: { "facet-market-mcp__facet_market_pack_read": { brief: "B" } } };
+
+  const composed = alignBriefsToComposedNames(briefs, { "facet-market": { url: "x" } });
+  assert.equal(composed.tools["facet-market__facet_market_pack_read"]?.brief, "B");
+  // Additive: the catalog key survives (both names can be composed).
+  assert.equal(composed.tools["facet-market-mcp__facet_market_pack_read"]?.brief, "B");
+
+  // Not composed → no alias entry invented.
+  const elsewhere = alignBriefsToComposedNames(briefs, { "some-other": {} });
+  assert.equal(elsewhere.tools["facet-market__facet_market_pack_read"], undefined);
+
+  // Empty/absent inputs degrade to "no enrichment", never a throw.
+  assert.equal(alignBriefsToComposedNames(null, {}) , null);
+  assert.deepEqual(alignBriefsToComposedNames({ tools: {} }, { "facet-market": {} }).tools, {});
+});
+
+test("align: real bundled catalog meets a real composed server set", async () => {
+  // The catalog accessor serves nothing until the bridge is initialised — the
+  // boot path does that before the first profile write (server.js). Mirror it.
+  const { initRegistryBridge } = await import("../registry-bridge.js");
+  initRegistryBridge({});
+  // The production-shaped case: a cell that composes the short names.
+  const composed = {
+    "facet-market": {}, "paper-trading": {}, "wire-ops": {}, "lex-ops": {},
+    "wanxing-ops": {}, actions: {}, fleet: {},
+  };
+  const aligned = alignBriefsToComposedNames(await getCanonicalBriefs(), composed);
+  const local = Object.keys(aligned.tools).filter((k) => composed[k.slice(0, k.indexOf("__"))]);
+  assert.ok(local.length > 0, "at least one composed server gains briefs from the bundled catalog");
+
+  // Every brief still names a real tool of the server it is keyed under — the
+  // alias must not shift one server's text onto another's tool name.
+  for (const key of local) {
+    const [server, leaf] = [key.slice(0, key.indexOf("__")), key.slice(key.indexOf("__") + 2)];
+    assert.ok(server in composed);
+    assert.ok(leaf.length > 0);
+  }
 });

@@ -948,6 +948,14 @@ async function initDshAgent() {
   for (const r of bootWorkspace.rejected) console.warn(`[workspace] ${r}; falling back`);
   console.log(`[workspace] boot workspace: ${bootWorkspace.path} (source=${bootWorkspace.source})`);
 
+  // The supply catalog must be wired BEFORE the first profile write: the MCP
+  // patch and the tool-description overlay both read it, and the overlay is
+  // written by that same call — with the bridge initialised later (it used to
+  // sit near the end of boot) the first composition of every cell carried an
+  // empty brief set and nothing re-ran it. fetchImpl-independent and
+  // idempotent; the module also arms the refresh timer here.
+  initRegistryBridge({ broadcast: ctx.broadcast });
+
   let mcpPatchPath = await writeMcpPatch({ mcpOverlay: cellMcpOverlay, userGroups: cellOwnerGroups, ownerEmail: ctx.runtimeOwnerEmail, agentPreset: ctx.currentPreset, workspace: bootWorkspace.path, auditorFaces: computeAuditorFaces(), enrichmentEnabled: db.getPreference("tool.description.enrichment") !== "false" });
 
   // Shared MCP satellites (share-mcp-satellites-per-cell 2.1): with a worker
@@ -2171,7 +2179,6 @@ function deriveFleetStatuses(fleetId) {
   return out;
 }
 
-initRegistryBridge({ broadcast: ctx.broadcast });
 await Promise.all([
   migrate.runLegacyMigrations(),
   catalog.initCatalog({

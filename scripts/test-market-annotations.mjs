@@ -119,6 +119,42 @@ test("committed market-annotations.json: full-file validate + pathToName-shaped 
   assert.ok(Object.keys(doc.entries).includes("fd-quant"), "fd-quant sample shipped");
 });
 
+// The bundled copy is a DERIVED artifact of supply-annotations/dist — it is
+// committed here because the image ships it, and it silently fell 60 tool
+// annotations / 3 whole servers behind the source (measured 2026-11-24: 584
+// vs 644). Nothing detected that, so the parity is pinned here: when the
+// source repo is checked out beside this one, the two documents must agree.
+test("bundled market-annotations.json matches the supply-annotations source", () => {
+  const src = path.resolve(REPO_ROOT, "..", "supply-annotations", "dist", "market-annotations.json");
+  if (!fs.existsSync(src)) {
+    // Not checked out beside us (CI, packaged install) — nothing to compare.
+    return;
+  }
+  const bundled = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "market-annotations.json"), "utf8"));
+  const source = JSON.parse(fs.readFileSync(src, "utf8"));
+
+  // Entries the SOURCE exports but this side's validator rejects. Listed, not
+  // silently tolerated: each one is a real defect upstream (the two validators
+  // disagree), and `validate.py` also exits non-zero on them — they reach no
+  // consumer. Remove an entry from here only when it is fixed at the source.
+  const REJECTED_UPSTREAM = new Set(["fd-zhesi-reference"]);
+
+  const sourceNames = Object.keys(source.entries).filter((n) => !REJECTED_UPSTREAM.has(n));
+  assert.deepEqual(
+    Object.keys(bundled.entries).sort(),
+    sourceNames.sort(),
+    "bundled entry set drifted from supply-annotations/dist (regenerate: ../supply-annotations/export.py, then copy)",
+  );
+
+  const toolCount = (doc, names) =>
+    names.reduce((n, k) => n + Object.keys(doc.entries[k]?.annotation?.tools ?? {}).length, 0);
+  assert.equal(
+    toolCount(bundled, Object.keys(bundled.entries)),
+    toolCount(source, sourceNames),
+    "bundled tool annotations drifted from supply-annotations/dist",
+  );
+});
+
 // ── bridge merge point ───────────────────────────────────────────────────────
 
 process.env.MARKET_REGISTRY_URL = "https://registry.example.test";

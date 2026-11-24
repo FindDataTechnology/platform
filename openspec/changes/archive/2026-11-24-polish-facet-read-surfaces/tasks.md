@@ -69,7 +69,14 @@
   - 逐条探测旧实现的实际返回值：pack endpoint = `/api/marketplace/marketplace.json`（应 `/api/packs`）、pack summary = description 首句（应 promise）、badges = `[]`（应 line+outcome）、`mark = undefined`（应"蓝"）、facade 在 `en` 下仍返回中文名（应 `FindData Twin`）。
   - 恢复新源码后：50/50 pass，0 fail。
 
-- [ ] 8.3 线上验收（真实数据）：出片 → 滚 5 清单 → ArgoCD Synced → 在 `facet.finddatatech.cloud` 实测——`#/catalog` pack 页签无 id 标题；390 下三路由 `scrollWidth === clientWidth`；市场写出「共 142」且能加载到 142；未归类 chip 计数 22；1440 首屏标题不截断。验证：五条 `curl`/playwright 输出 + 三张截图。
+- [x] 8.3 线上验收（真实数据）。出片 `sha-6e4b22b`（ccr digest `sha256:9266acf2`）→ 5 清单 → gitee 镜像 → ArgoCD → pod `1/1 Running`。实测（2026-11-24 20:45 `facet.finddatatech.cloud`）：
+  - **目录 pack 标题**：zh 60 张卡 / 0 张 id 标题，首条「餐饮连锁对账连接器包」；en 60 张 / 0 张，首条 `Restaurant chain reconciliation connector pack`（此前 142/142 是 id）。
+  - **390 零横向滚动**：5 locale × 4 路由（`#/`、`#/packs`、`#/catalog`、`#/catalog?species=pack`）全部 `scrollWidth === clientWidth`（此前 600 / 529 / 1196）。
+  - **市场完整性**：计数行「已显示 50 / 共 142 条」；连点继续加载后主列表 142 个唯一 id；未归类 chip「未归类22」，点开后正是 22 张。
+  - **标题不截断**：1024 / 1280 / 1440 / 1920 各 50 张卡，0 张被截（此前 1024 与 1280 是 50/50，1440 是 49/50）。
+  - **详情排印**：`h4` 计数 0（h1 → h2 连续）；正文 79ch（此前 ≈110）；锚点栏 `position: sticky`，滚 2500px 后 top=101 仍在视口内。
+  - 截图：`#/catalog`（五物种卡各三条预览 + Facades 56）、`#/packs`（计数行 + 未归类 chip + 徽章独立行）、`#/`（三张缩略卡带物种标签）。
+  - 已知且**不是**本 change 的缺陷：facade 与 data-anchor 的 `annotation.human.en` 内容与 zh 逐字相同（56/56 与 483/483），所以英文界面下这两物种仍显示中文。本 change 只保证「按 locale 取槽」，槽里没有英文是上游内容问题。
 
 ## Workflow follow-up
 

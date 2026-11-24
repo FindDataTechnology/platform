@@ -24,6 +24,11 @@ species and routes into the catalog; it MUST NOT render a species' full list. Th
 lives in the shell's single catalog view (`#/catalog`), which carries the per-species tabs, the
 official/facade badges, the category filtering, the search, and the per-species counts.
 
+A preview entry's display name and its one-sentence description SHALL be carried in every locale the
+export serves, and the shell SHALL render the entry in the reader's current locale. One preview block
+SHALL NOT mix languages: a species whose copy exists in the requested locale SHALL NOT fall back to
+another locale's sentence while a sibling entry on the same card renders in the requested locale.
+
 The narrative sections SHALL be static. A viewer MUST be able to read the whole narrative and reach
 the rest of the shell with every catalog source unreachable — the entry view SHALL NOT depend on any
 material fetch to render.
@@ -57,6 +62,11 @@ material fetch to render.
 
 - **WHEN** a visitor arrives through `skills.finddatatech.cloud`
 - **THEN** the redirect carries the skills species preselection and the catalog opens on it, while the bare canonical address opens the entry view unfiltered
+
+#### Scenario: Preview entries speak the reader's language
+
+- **WHEN** a visitor opens the catalog's 全部 tab in a non-Chinese locale
+- **THEN** every preview entry's name and sentence render in that locale, and no entry on the page renders in a different language from its siblings
 
 #### Scenario: A material link still resolves
 

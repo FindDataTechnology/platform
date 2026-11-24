@@ -738,6 +738,15 @@ export function initRegistryBridge({ broadcast, fetchImpl: impl } = {}) {
     timer = null;
   }
   const source = getCatalogSource();
+  // Repo annotation source (D7): load at INIT, not only inside doRefresh. The
+  // registry row's metadata.annotations and the committed repo file are the two
+  // curated sources mapServer merges — but the legacy doRefresh was the only
+  // caller, so a facet-configured or offline deployment (the starter floor +
+  // generated snapshot) served the bundled market-annotations.json WITHOUT ever
+  // loading it: 644 curated briefs on disk, zero reaching the catalog. facet/
+  // index.js does this at module scope for the same reason. Re-stated per
+  // refresh tick by doRefresh (mtime-cached), so this is idempotent.
+  loadRepoAnnotations(bundledJson("market-annotations.json"));
   if (source === "none") {
     console.log("[registry-bridge] no catalog source; market serves the starter floor + generated snapshot");
     return;
