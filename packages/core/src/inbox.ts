@@ -79,10 +79,25 @@ export async function fetchInbox(opts: { lanes?: string[] } = {}): Promise<Inbox
   return (await r.json()) as InboxPayload;
 }
 
-/** Items of one bucket across every lane, in server order. */
+/**
+ * Lane ids that go to the TOP of the list, whatever order the server sent.
+ *
+ * Why this is not just "server order": found live 2026-11-24 during acceptance —
+ * one lane can legitimately hold hundreds of items (fleet-decision had 522 open
+ * decisions), and a broadcast notice appended after them was unreachable: the
+ * API returned it and the page rendered it at position 35 of 37. Nothing is
+ * hidden — the rest still follows in server order.
+ */
+const INBOX_LANE_PRIORITY: readonly string[] = ["notification"];
+
+/** Items of one bucket: priority lanes first, then the server's own order. */
 export function itemsInBucket(payload: InboxPayload | null, bucket: InboxBucket): InboxItem[] {
   if (!payload) return [];
-  return payload.lanes.flatMap((l) => l.items.filter((i) => i.bucket === bucket));
+  const rank = (laneId: string) => {
+    const i = INBOX_LANE_PRIORITY.indexOf(laneId);
+    return i < 0 ? INBOX_LANE_PRIORITY.length : i;
+  };
+  return [...payload.lanes].sort((a, b) => rank(a.id) - rank(b.id)).flatMap((l) => l.items.filter((i) => i.bucket === bucket));
 }
 
 /** True when at least one lane failed — the surface must say so out loud. */
