@@ -6,6 +6,12 @@
 
 **身份真源只有 Logto。** 实测：52 users / 13 orgs，`51 有邮箱 / 0 有手机号 / 0 个 SSO 绑定`。所以「收件人是谁」有唯一答案，「用什么通道触达」目前只有站内与邮箱两条。
 
+**受众单位是邮箱，不是 Logto id。** 实测 org 成员载荷带 `primaryEmail`；而所有下游（`/api/inbox`、`cells-registry.owner_email`、`roles.assignments` 的键）都按邮箱。若身份源答 id，每条路径都要加一层 id↔email 桥，收益为零。所以 `resolveAudience` 直接返回邮箱列表，桥接层不存在。
+
+**Logto 的托管 API 要专用 M2M 应用。** 部署的 OIDC 应用凭据打 Management API 是 `400 invalid_client`（实测）。需要一个持「Logto Management API access」角色的 M2M 应用，secret 必须带字面量 `#internal:` 前缀。env 名 `LOGTO_M2M_CLIENT_ID` / `LOGTO_M2M_CLIENT_SECRET`，未设置时广播面老实答「未配置」。
+
+**业务角色不在 Logto。** 实测 Logto 对 `legal`/`financial` 等返回 0——它们存在网关自己的 role store（`roles.json`）。所以 `role` 受众是本地查表，`org`/`all` 才问 Logto，两者都答邮箱，无桥接。
+
 **部署面是 65 个 cell 目录 / 39 个活跃库。** 每个 cell 是一个 owner 的独立 `server.js` + 独立 `app.db`。网关（`gateway/index.js`）持有 `cells-registry.db`，能 `ensure`/spawn cell；默认 `IDLE_REAP_SECS=0`，cell 常驻不回收。
 
 **小程序前端存在，且已有收件箱页面。** `paas/miniapp/`（Taro），`pages/inbox/index.tsx` 读的就是 `/api/inbox`——与 web、原生客户端同一聚合端点。这意味着通知不需要新页面，**并入 `/api/inbox` 即三端可见**。
@@ -58,7 +64,13 @@ notifications     (id, broadcast_id?, recipient_kind, recipient_id, source, ref_
 
 `notifications.broadcast_id` 可空——转人工、任务完成、系统事件都会产生通知，它们不是广播。
 
-### D3 分发用 pull + 单调游标，中心无状态
+### D3 中心只记广播，节点各自记账；分发用 pull + 单调游标
+
+账本也分两处：广播记录在**网关**（`<DATA_ROOT>/broadcasts.db`），通知在**各 cell 的 `app.db`**。这不是实现细节——广播是部署级动作，cell 里记的账别的 cell 看不见；而通知是某个人的待办，只能落在他自己的库里。
+
+投递计数是**测出来的**：pull 模型下只有节点知道某个收件人那一行写没写成，所以 `ok_count`/`fail_count` 从 0 起，由逐 cell 回执长起来，且回执按 `(broadcast, cell)` upsert 后重算总量（增量累加经不起重试）。发出时就把 `ok = hit` 报出去，就是那种能藏一个坏节点好几周的绿。
+
+### D3' 分发用 pull + 单调游标，中心无状态
 
 ```
 中心（网关）                        节点（cell）
@@ -132,7 +144,8 @@ Logto 现在没有 SMTP，要配就得重启身份服务——那会影响登录
 ## Risks / Trade-offs
 
 - **[pull 有延迟]** 节点每 30s 拉一次 → 广播最坏 30s 才落地。Mitigation：可配置；紧急通知走 `immediate` + 更短的拉取间隔。对「通知」类消息，30s 可接受。
-- **[游标丢失会导致重复投递]** Mitigation：游标与通知写入在同一事务；重复投递用 `(broadcast_id, recipient_id)` 唯一约束挡掉。
+- **[游标丢失会导致重复投递]** Mitigation：**不靠事务**，靠幂等——`(broadcast_id, recipient_id)` 唯一约束让「重放整页」变成插入 0 行。这比要求两个 writer 共享一个事务简单，也不怕进程在任何一点崩。
+- **[投递失败被游标越过]** Mitigation：失败时游标停在失败那条并回报回执，下一次 tick 重试它。越过它等于这条消息对这个收件人凭空消失。
 - **[`action` 成为权限旁路]** Mitigation：spec 明确「执行走工具原有的权限校验」，并有 scenario 钉住。
 - **[广播被滥用成骚扰]** Mitigation：admin-gated + 每次落审计 + 默认不唤醒（不唤醒就不会烧 token）。真正的「退订」机制本版不做，因为收件人目前都是内部客户，数量在两位数。
 - **[身份真源不可达时受众展开失败]** Mitigation：fail loud（拒绝广播并说明），不降级成「发给所有人」——那是最危险的降级方向。

@@ -1,0 +1,225 @@
+// Broadcast routes, gateway side (add-broadcast-and-notification-inbox 1.5/2.1).
+//
+// The properties that matter, each a failure this file exists to prevent:
+//   · a non-admin gets 403 and NOTHING is written (a broadcast is not a side
+//     effect of a rejected request);
+//   · a zero-hit audience refuses and leaves no ledger row;
+//   · the issuer reports hit/ok/fail honestly (ok starts at 0 — a send is not
+//     a delivery);
+//   · a machine without the gateway secret cannot pull, and a cell that pulls
+//     receives the RESOLVED recipient list rather than the selector.
+//
+// Boots the real Express app on an ephemeral port (no supertest in this repo).
+//
+//   node --test scripts/test-broadcast-routes.mjs
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import http from "node:http";
+import os from "node:os";
+import path from "node:path";
+import fs from "node:fs";
+import express from "express";
+import Database from "better-sqlite3";
+import { createBroadcastLedger, BROADCAST_LEDGER_DDL } from "../lib/broadcast-store.js";
+import { openBroadcastCenter } from "../gateway/broadcast-center.js";
+import { registerBroadcastRoutes } from "../gateway/routes-broadcast.js";
+
+const SECRET = "test-gateway-secret";
+
+function tmpRoot() {
+  return fs.mkdtempSync(path.join(os.tmpdir(), "broadcast-test-"));
+}
+
+/**
+ * A center with a stubbed identity source: org → three emails, role → one, all
+ * → four. `empty-org` hits nobody, which is how the zero-hit refusal is
+ * exercised without inventing a new selector kind.
+ */
+function stubCenter({ dataRoot = tmpRoot() } = {}) {
+  const db = new Database(path.join(dataRoot, "broadcasts.db"));
+  db.exec(BROADCAST_LEDGER_DDL);
+  const ledger = createBroadcastLedger({ db });
+  return {
+    db,
+    ledger,
+    resolveAudience: async (selector) => {
+      const { resolveAudience } = await import("../lib/broadcast-audience.js");
+      return resolveAudience(selector, {
+        usersInOrg: async (id) =>
+          id === "lex-customers" ? ["u1@x", "u2@x", "u3@x"] : [],
+        usersWithRole: async (r) => (r === "legal" ? ["u1@x"] : []),
+        allEmails: async () => ["u1@x", "u2@x", "u3@x", "u4@x"],
+      });
+    },
+    describeAudience: (s) => `受众 ${s?.kind}`,
+    pendingSince: (since, limit) => ledger.pendingSince(since, limit),
+  };
+}
+
+/** A user resolver over a header: `x-test-user: <email>` (admin when `x-test-admin: 1`). */
+const resolveUser = (req) => {
+  const email = req.headers["x-test-user"];
+  return email ? { email: String(email), groups: [] } : null;
+};
+const isAdminUser = (user) => Boolean(user?.email) && user.email === "admin@x";
+
+async function boot(t, center) {
+  const app = express();
+  registerBroadcastRoutes(app, {
+    center,
+    isAdminUser,
+    resolveUser,
+    rejectUnauthenticated: (_req, res) => res.status(401).json({ error: "Authentication required" }),
+    secret: SECRET,
+  });
+  const server = http.createServer(app);
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const call = (method, url, { user, body, headers = {} } = {}) =>
+    fetch(`${base}${url}`, {
+      method,
+      headers: {
+        "content-type": "application/json",
+        ...(user ? { "x-test-user": user } : {}),
+        ...headers,
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+  return { base, call };
+}
+
+const BROADCAST = { audience: { kind: "org", id: "lex-customers" }, title: "变更通知", body: "请查看" };
+
+test("non-admin: 403 and no ledger row is written", async (t) => {
+  const center = stubCenter();
+  const { call } = await boot(t, center);
+  const res = await call("POST", "/api/broadcast", { user: "someone@x", body: BROADCAST });
+  assert.equal(res.status, 403);
+  assert.equal(center.ledger.pendingSince(0).length, 0, "a rejected request must not record a broadcast");
+});
+
+test("unauthenticated: 401, not 403", async (t) => {
+  const center = stubCenter();
+  const { call } = await boot(t, center);
+  assert.equal((await call("POST", "/api/broadcast", { body: BROADCAST })).status, 401);
+});
+
+test("admin: records the broadcast and reports hit with ok/fail at zero", async (t) => {
+  const center = stubCenter();
+  const { call } = await boot(t, center);
+  const res = await call("POST", "/api/broadcast", { user: "admin@x", body: BROADCAST });
+  assert.equal(res.status, 201);
+  const out = await res.json();
+  assert.equal(out.hitCount, 3);
+  assert.equal(out.okCount, 0, "a send is not a delivery");
+  assert.equal(out.failCount, 0);
+  assert.ok(out.id);
+  assert.equal(center.ledger.getById(out.id).actor, "admin@x");
+});
+
+test("zero hits: 400 with the reason, and no ledger row", async (t) => {
+  const center = stubCenter();
+  const { call } = await boot(t, center);
+  const res = await call("POST", "/api/broadcast", {
+    user: "admin@x",
+    body: { audience: { kind: "org", id: "empty-org" }, body: "x" },
+  });
+  assert.equal(res.status, 400);
+  assert.equal((await res.json()).code, "zero-hits");
+  assert.equal(center.ledger.pendingSince(0).length, 0);
+});
+
+test("unknown audience kind: 400, no row", async (t) => {
+  const center = stubCenter();
+  const { call } = await boot(t, center);
+  const res = await call("POST", "/api/broadcast", {
+    user: "admin@x",
+    body: { audience: { kind: "everyone-in-lex" }, body: "x" },
+  });
+  assert.equal(res.status, 400);
+  assert.equal(center.ledger.pendingSince(0).length, 0);
+});
+
+test("control: an empty body is refused before any identity work", async (t) => {
+  const center = stubCenter();
+  const { call } = await boot(t, center);
+  const res = await call("POST", "/api/broadcast", { user: "admin@x", body: { audience: { kind: "all" } } });
+  assert.equal(res.status, 400);
+  assert.match((await res.json()).error, /body is required/);
+});
+
+test("pull: no gateway secret → 401; with it → the resolved recipient list, not the selector", async (t) => {
+  const center = stubCenter();
+  const { call } = await boot(t, center);
+  await call("POST", "/api/broadcast", { user: "admin@x", body: BROADCAST });
+
+  assert.equal((await call("GET", "/api/broadcast/pending?since=0&cell=c1")).status, 401);
+
+  const res = await call("GET", "/api/broadcast/pending?since=0&cell=c1", {
+    headers: { "x-cloud-gateway-secret": SECRET },
+  });
+  assert.equal(res.status, 200);
+  const { broadcasts } = await res.json();
+  assert.equal(broadcasts.length, 1);
+  assert.deepEqual(broadcasts[0].recipients, ["u1@x", "u2@x", "u3@x"]);
+  assert.deepEqual(broadcasts[0].audience, { kind: "org", id: "lex-customers" });
+});
+
+test("receipt: totals come from reports, and a cell retry does not double-count", async (t) => {
+  const center = stubCenter();
+  const { call } = await boot(t, center);
+  const created = await (await call("POST", "/api/broadcast", { user: "admin@x", body: BROADCAST })).json();
+  const headers = { "x-cloud-gateway-secret": SECRET };
+
+  const r1 = await call("POST", `/api/broadcast/${created.id}/receipt`, {
+    headers,
+    body: { cellId: "c1", ok: 2, fail: 0 },
+  });
+  assert.equal(r1.status, 200);
+  assert.equal((await r1.json()).okCount, 2);
+
+  // Same cell reports again (a retry after a network blip) — replaces, not adds.
+  const r2 = await call("POST", `/api/broadcast/${created.id}/receipt`, {
+    headers,
+    body: { cellId: "c1", ok: 2, fail: 0 },
+  });
+  assert.equal((await r2.json()).okCount, 2);
+
+  const r3 = await call("POST", `/api/broadcast/${created.id}/receipt`, {
+    headers,
+    body: { cellId: "c2", ok: 1, fail: 0 },
+  });
+  assert.equal((await r3.json()).okCount, 3);
+});
+
+test("receipt for an unknown broadcast: 404", async (t) => {
+  const center = stubCenter();
+  const { call } = await boot(t, center);
+  const res = await call("POST", "/api/broadcast/nope/receipt", {
+    headers: { "x-cloud-gateway-secret": SECRET },
+    body: { cellId: "c1", ok: 1, fail: 0 },
+  });
+  assert.equal(res.status, 404);
+});
+
+test("receipt without a cell id: 400 (totals would otherwise be unattributable)", async (t) => {
+  const center = stubCenter();
+  const { call } = await boot(t, center);
+  const created = await (await call("POST", "/api/broadcast", { user: "admin@x", body: BROADCAST })).json();
+  const res = await call("POST", `/api/broadcast/${created.id}/receipt`, {
+    headers: { "x-cloud-gateway-secret": SECRET },
+    body: { ok: 1, fail: 0 },
+  });
+  assert.equal(res.status, 400);
+});
+
+test("a null center (ledger unavailable) answers 503, not 500 or a fake success", async (t) => {
+  const { call } = await boot(t, null);
+  assert.equal((await call("POST", "/api/broadcast", { user: "admin@x", body: BROADCAST })).status, 503);
+});
+
+test("openBroadcastCenter with an unwritable root returns null rather than throwing", () => {
+  assert.equal(openBroadcastCenter({ dataRoot: "/proc/nope/nope", roleStore: null }), null);
+});

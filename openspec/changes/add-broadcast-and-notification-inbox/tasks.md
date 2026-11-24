@@ -6,17 +6,17 @@
 - [x] 1.2 `lib/broadcast-audience.js`：`resolveAudience(selector, identitySource)` 纯函数，支持 `org` / `role` / `userIds` / `all`；`identitySource` 为注入接口，便于单测
 - [x] 1.3 单测：四种选择器各自展开正确；未知 kind 结构化拒绝；零点命中如实拒绝（不产生广播记录）
 - [x] 1.4 `lib/broadcast-store.js`：广播记录 + 逐人投递分两阶段；部分失败不回滚已成功项；命中/成功/失败三个计数如实落库（7 条测试；测试抓到一个真 bug：`String(null)` 会被当成字面收件人写进库）
-- [ ] 1.5 `POST /api/broadcast`（admin-gated）：受众 → 投递 → 返回广播 id 与三个计数；非管理员 403 且无任何写入
+- [x] 1.5 `POST /api/broadcast`（admin-gated，**网关侧**）：受众 → 展开 → 落广播记录 → 返回 id/seq/hitCount/okCount/failCount；非管理员 403 且无任何写入，零点命中 400 且不落记录。**实测修正**：受众单位是**邮箱**不是 Logto id（cell、`cells-registry.owner_email`、角色指派全按邮箱），所以整个 id↔email 桥接层被删掉；账本在网关（<DATA_ROOT>/broadcasts.db）因为它是一次部署级动作，cell 里记账别的 cell 看不见。12 条路由测试
 - [x] 1.6 Logto 身份源（真机验证：lex-customers=3 人、wire-customers=2 人）；**四个实测坑见记忆 `logto-management-api-four-traps`**：M2M 必须授权 `Logto Management API access` 角色、secret 必须带 `#internal:` 前缀、Management API 返回**裸数组**而非 `{users:[]}`、org 用 id 寻址（`lex-customers` 的 id 是 `hnrbfpgq2717`）
 - [x] 1.7 业务角色受众：`role-system` 的角色存在 cell 的 `deployment_config["roles.assignments"]`（`{email: {primary}}`），**不在 Logto**——加 `emailsWithPrimaryRole()` 反查 + `userIdsForEmails()` 桥接；真机验证 `role:legal → 1 人`
 
 ## 2. 跨节点分发（P2）
 
-- [ ] 2.1 网关新增 `GET /api/broadcast/pending?since=<seq>`，返回该游标之后的广播（不含正文以外的凭据）
-- [ ] 2.2 cell 侧拉取任务：定时从网关拉取，展开成本节点 `notifications`，游标与通知在同一事务内写入
-- [ ] 2.3 拉取任务复用既有的 cron/心跳机制，不新起一套调度
-- [ ] 2.4 测试：游标推进单调；节点重启后从中断处继续（不漏不重）；慢节点不影响快节点；网关不可达时保留旧游标并重试，不丢广播
-- [ ] 2.5 `server/owner-inbox.js` 追加 `notification` lane（`LANE_IDS` 第 8 项）：只读本 cell `notifications` 表，输出与既有 lane 同形；`/api/inbox` 仍是只读聚合
+- [x] 2.1 网关新增 `GET /api/broadcast/pending?since=<seq>`（机器面，网关密钥）+ `POST /api/broadcast/:id/receipt`（逐 cell 回执）。回执按 `(broadcast, cell)` upsert 后**重算**总量——增量累加经不起重试。`ok_count` 因此从 0 起、由回执长起来，发出去不等于送到
+- [x] 2.2 cell 侧 `lib/broadcast-pull.js`：拉取 → 只保留本 owner 的行 → 落 `notifications` → 推进游标 → 回报回执。游标是 `seq` 不是时间戳（时钟不一致会把差异变成漏收/重收）
+- [x] 2.3 拉取挂在 server.js 既有的周期性 tick 旁（**先跑一次再挂表**——cell 按需启动，纯 timer 在频繁滚版的 cell 上永远轮不到）
+- [x] 2.4 8 条测试：游标单调；重复拉取不重复插；网关失败保留旧游标；崩在页中重放不重复；**投递失败把游标停在失败那条**（越过它 = 该消息凭空消失）；回执带 cell 身份；无 owner 身份时连问都不问
+- [x] 2.5 `server/owner-inbox.js` 追加 `notification` lane（`LANE_IDS` 第 8 项）：只读本 cell `notifications` 表，输出与既有 lane 同形；`/api/inbox` 仍是只读聚合。另有 `GET /api/notifications` + `POST /api/notifications/:id/read`（lane 声明的动作要有落点），两者都 owner-scoped，别人的 id 回 404 与不存在的 id 同形
 - [ ] 2.6 三端可见性验收：web InboxPage、小程序 `pages/inbox`、原生客户端均能在现有待办列表里看到通知，**不新增页面、不新增请求**
 
 ## 3. agent 消费面（P3）

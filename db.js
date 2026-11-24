@@ -1351,6 +1351,39 @@ const MIGRATIONS = [
         ON tool_credential_overrides (email, server_name, tool_name)`,
     ],
   },
+  {
+    version: 131,
+    // Notification inbox (openspec: add-broadcast-and-notification-inbox).
+    // One row per (broadcast, recipient) — the unique partial index is the
+    // idempotency key for pull: a cell that re-reads a broadcast after a
+    // restart inserts nothing the second time, so no cursor repair is needed.
+    // `broadcast_id` is nullable because non-broadcast notifications (handoff,
+    // task, system) share this table; the index deliberately excludes them.
+    //
+    // The pull cursor lives in deployment_config under `broadcast.cursor` — one
+    // integer per cell, and a row-per-cursor table would be a table for one row.
+    statements: [
+      `CREATE TABLE IF NOT EXISTS notifications (
+        id TEXT PRIMARY KEY,
+        broadcast_id TEXT,
+        recipient_kind TEXT NOT NULL,
+        recipient_id TEXT NOT NULL,
+        source TEXT NOT NULL,
+        ref_json TEXT,
+        action_json TEXT,
+        title TEXT NOT NULL DEFAULT '',
+        body TEXT NOT NULL DEFAULT '',
+        state TEXT NOT NULL DEFAULT 'unread',
+        created_at TEXT NOT NULL,
+        acted_at TEXT,
+        acted_by TEXT
+      )`,
+      `CREATE UNIQUE INDEX IF NOT EXISTS idx_notif_broadcast_recipient
+        ON notifications (broadcast_id, recipient_id) WHERE broadcast_id IS NOT NULL`,
+      `CREATE INDEX IF NOT EXISTS idx_notif_recipient
+        ON notifications (recipient_kind, recipient_id, state)`,
+    ],
+  },
 ];
 
 function nowIso() {

@@ -38,6 +38,7 @@ export const LANE_IDS = Object.freeze([
   "persona-candidate",
   "team-approval",
   "flow-acceptance",
+  "notification",
 ]);
 
 const BUCKETS = Object.freeze({ WAITING: "waiting", INFLIGHT: "inflight", CONTEXT: "context" });
@@ -447,6 +448,7 @@ export function laneTable(user) {
     "persona-candidate": () => readPersonaCandidates(),
     "team-approval": () => readTeamApprovals(user),
     "flow-acceptance": () => readFlowAcceptance(user),
+    "notification": () => readNotifications(user),
   };
 }
 
@@ -458,6 +460,7 @@ const LANE_LABELS = {
   "persona-candidate": "人格修订",
   "team-approval": "团队调用授权",
   "flow-acceptance": "待签收",
+  notification: "消息通知",
 };
 
 // ── Flow acceptance lane (add-task-flow task 7.1) ───────────────────────────
@@ -521,6 +524,79 @@ function readFlowAcceptance(user) {
     });
   }
   return out;
+}
+
+// ── Notification lane (add-broadcast-and-notification-inbox 2.5) ────────────
+//
+// The 8th lane, and the first whose rows are written by another lane's ACT
+// (broadcast delivery) rather than by the reader's own subsystem. That is why
+// it still honours owner-inbox rule 1: the read is a plain SELECT of this
+// cell's `notifications` table, the actions name an endpoint (for the `action`
+// field, an agent tool call) that lives outside this file, and nothing here
+// ever writes.
+//
+// Unread is `state = 'unread'` — the same derived reading the platform uses
+// elsewhere; there is no second read-marking ledger.
+function readNotifications(user) {
+  const db = dbModule.getDb();
+  const email = String(user?.email ?? "").trim().toLowerCase();
+  if (!db || !email) return [];
+  let rows;
+  try {
+    rows = db
+      .prepare(
+        `SELECT * FROM notifications
+          WHERE recipient_kind = 'user' AND recipient_id = ? AND state <> 'acted'
+          ORDER BY created_at DESC LIMIT 100`,
+      )
+      .all(email);
+  } catch {
+    // A cell that has not migrated yet has no table; an inbox with no
+    // notifications is the truth there, not an error.
+    return [];
+  }
+  return rows.map((row) => ({
+    laneId: "notification",
+    itemRef: row.id,
+    subjectKind: "notification",
+    originLabel: row.source === "broadcast" ? "广播" : row.source,
+    originRefs: { notificationId: row.id, broadcastId: row.broadcast_id ?? null },
+    title: row.title || row.body.slice(0, 60) || "通知",
+    severity: "normal",
+    itemType: "notification",
+    state: row.state,
+    // An unread notice waits on the reader; a read-not-acted one is context —
+    // it has been seen but the underlying `action` (if any) still stands.
+    bucket: row.state === "unread" ? BUCKETS.WAITING : BUCKETS.CONTEXT,
+    submittedAt: row.created_at,
+    consequence: row.action ? "处理方式随通知携带的 action 走既有工具的权限校验。" : "该通知仅供知悉，无需处理。",
+    evidence: {
+      body: row.body,
+      ref: row.ref_json ? safeParse(row.ref_json) : null,
+      action: row.action_json ? safeParse(row.action_json) : null,
+    },
+    // Actions are DATA: read-marking is the lane's own endpoint; anything the
+    // notification wants done rides the `action` above and is executed by the
+    // tool that owns it, never by this inbox.
+    actions: [
+      {
+        op: "read",
+        label: "标为已读",
+        endpoint: `/api/notifications/${encodeURIComponent(row.id)}/read`,
+        method: "POST",
+        bodyShape: {},
+        safe: true,
+      },
+    ],
+  }));
+}
+
+function safeParse(text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
 }
 
 /**
