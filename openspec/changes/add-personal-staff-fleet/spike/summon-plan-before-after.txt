@@ -203,3 +203,23 @@ session-navigation-streaming、session-open、plugins-supply。
 
 **生产现状旁证**：真机 `/api/packs?pageSize=200` 实测 `total=160`，首屏（不传
 pageSize）只 50 —— 与本会话 pageSize 修复（首屏取满 100）的目标一致。
+
+### 2026-11-25 CI 验证进展（快照 f6764a450，含 pageSize + tool-annotation + i18n，不含 facets.lines）
+
+aggregate 的 `e2e reds` 从 19 降到 **13**。逐条对照：
+
+- ✅ `packs:530`（market total/paging）已绿 —— pageSize 修复生效。
+- ✅ `tool-annotation-label` 三条已绿（不在失败列表）—— 折叠组修复生效。
+- ❌ `packs:553 / 577` 仍红：`locator.click` 60s 超时（点线 chip 或 more 按钮的
+  交互细节）。首屏 100 已到位（530 绿证明分页属实）；卡在筛选后「继续加载」
+  路径，需真 playwright 复现，未盲改。
+- ❌ `official-showcase:96` / `team-roster:133/151/161` 仍红 —— **本快照不含
+  facets.lines 修复**（a3d9742aa 晚于它），下一版才判。
+- ❌ `facet-shell:333` —— 真机产品正确（已验）；CI 是 harness 时序。
+- ❌ `plan-progress:41` —— 本轮新出现，与目录/facet 无关，属 chat 计划面。
+- flake 账本内：`copilot-dock`×3、`session-navigation-streaming`×3、`plugins-supply`。
+
+**结论**：能本地确证的修复都已到位并经 CI 部分证实（19→13）。剩余红分两类：
+(a) 需真 playwright 才能定位的交互/harness 问题（packs:553/577、facet-shell、
+plan-progress）；(b) 本快照尚未包含的 facets.lines 修复（下一版判）。
+本机 8 GB 跑不了 playwright build，这些只能靠 CI 反复或真机走查。
