@@ -646,7 +646,10 @@ export function listPacks(
  *  Lines are always the full declared set in declared order (zero-count lines
  *  included); domains list only non-zero values. */
 export interface PackFacets {
-  lines: { slug: string; word: string; label: string; count: number }[];
+  /** Optional: a partial facets payload (older server, or a narrowed caller)
+   *  may omit it. Every reader uses `?? []` — an absent axis is "no data", not
+   *  a crash. */
+  lines?: { slug: string; word: string; label: string; count: number }[];
   domains: { slug: string; label: string; count: number }[];
   /** The full selectable vocabulary (including zero-count values) — the
    *  curation surface's picker source. Browse renders `domains` only. */

@@ -216,7 +216,13 @@ export function PackMarketView({
       setUnlinedCount(total);
       return;
     }
-    const linesSum = facets.lines.reduce((a, l) => a + l.count, 0);
+    // `facets.lines` may be absent on a partial facets payload (an older
+    // server, or an e2e mock that only declares the axes it asserts). Reading
+    // it unguarded threw inside this effect and blanked the whole market view —
+    // every card anchor disappeared (team-roster-isomorphic's mock returns
+    // {categories,domains,tags} with no `lines`, and all three of its cases
+    // went red with "pack-card-team-probe-0001 not visible").
+    const linesSum = (facets.lines ?? []).reduce((a, l) => a + l.count, 0);
     setUnlinedCount(Math.max(0, total - linesSum));
   }, [total, facets, category, search, domain, unlined]);
   // Slug→label view of the domain vocabulary (locale-projected by the server,
