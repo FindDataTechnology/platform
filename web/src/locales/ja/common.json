@@ -4816,7 +4816,13 @@
       "emptyTitle": "この配備にプラグインは含まれていません",
       "emptyBody": "プラグインカタログは配備とともに供給されます。この配備にはまだ含まれていません。",
       "rosterUnavailable": "プラグイン一覧を取得できません",
-      "errorTitle": "プラグインカタログを読めませんでした"
+      "errorTitle": "プラグインカタログを読めませんでした",
+      "evidence": {
+        "complete": "レビュー済み",
+        "stale": "レビュー期限切れ",
+        "missing": "未レビュー",
+        "until": "{{date}} まで有効"
+      }
     },
     "agents": {
       "unavailableTitle": "この配備ではエージェント市場が無効です",

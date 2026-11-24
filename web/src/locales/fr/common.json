@@ -4816,7 +4816,13 @@
       "emptyTitle": "Ce déploiement ne fournit aucun plugin",
       "emptyBody": "Le catalogue de plugins est fourni avec le déploiement ; celui-ci n'en contient pas encore.",
       "rosterUnavailable": "La liste des plugins est indisponible",
-      "errorTitle": "Lecture du catalogue impossible"
+      "errorTitle": "Lecture du catalogue impossible",
+      "evidence": {
+        "complete": "Vérifié",
+        "stale": "Vérification expirée",
+        "missing": "Non vérifié",
+        "until": "valable jusqu'au {{date}}"
+      }
     },
     "agents": {
       "unavailableTitle": "Ce déploiement n'a pas de marché d'agents",

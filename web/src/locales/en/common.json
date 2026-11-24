@@ -4816,7 +4816,13 @@
       "emptyTitle": "No plugins ship with this deployment",
       "emptyBody": "The plugin catalogue is supplied with the deployment; this one carries none yet.",
       "rosterUnavailable": "The plugin roster is unavailable right now",
-      "errorTitle": "Could not read the plugin catalogue"
+      "errorTitle": "Could not read the plugin catalogue",
+      "evidence": {
+        "complete": "Reviewed",
+        "stale": "Review lapsed",
+        "missing": "Not reviewed",
+        "until": "valid until {{date}}"
+      }
     },
     "agents": {
       "unavailableTitle": "This deployment has no agent marketplace",

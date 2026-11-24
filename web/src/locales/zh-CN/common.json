@@ -4816,7 +4816,13 @@
       "emptyTitle": "本部署未随附任何插件",
       "emptyBody": "插件目录随部署提供；当前这份部署没有勾选任何插件。",
       "rosterUnavailable": "插件清单暂不可用",
-      "errorTitle": "插件目录读取失败"
+      "errorTitle": "插件目录读取失败",
+      "evidence": {
+        "complete": "已复核",
+        "stale": "复核已过期",
+        "missing": "未复核",
+        "until": "有效至 {{date}}"
+      }
     },
     "agents": {
       "unavailableTitle": "本部署未启用智能体市场",

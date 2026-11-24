@@ -4816,7 +4816,13 @@
       "emptyTitle": "Este despliegue no incluye complementos",
       "emptyBody": "El catálogo de complementos se suministra con el despliegue; este aún no trae ninguno.",
       "rosterUnavailable": "La lista de complementos no está disponible",
-      "errorTitle": "No se pudo leer el catálogo"
+      "errorTitle": "No se pudo leer el catálogo",
+      "evidence": {
+        "complete": "Revisado",
+        "stale": "Revisión caducada",
+        "missing": "Sin revisar",
+        "until": "válido hasta {{date}}"
+      }
     },
     "agents": {
       "unavailableTitle": "Este despliegue no tiene mercado de agentes",

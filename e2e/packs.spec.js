@@ -48,6 +48,18 @@ function makeGatewayState() {
   };
 }
 
+// slug → line word, the server's categoryLines() table in miniature. Module
+// scope on purpose: /api/packs (the unlined clause) and /api/packs/facets (the
+// per-line counts) must judge by the SAME table or they drift — the real
+// server's unlined = "category empty OR not a declared line", not "category
+// empty" alone (2026-11-24: seeding category:"company" made the mock call a
+// lined pack unlined, so the chip promised 2 and the list showed 1).
+const LINE_OF = { base: "壹座 · 智能体团队", fleet: "壹座 · 智能体团队", agent: "壹座 · 智能体团队",
+  blueprint: "壹座 · 智能体团队", lex: "识律 · 法律智能", legal: "识律 · 法律智能",
+  wire: "柏讯 · 数据与情报", daas: "柏讯 · 数据与情报", facet: "谦面 · 业务流",
+  constellation: "萬星 · 智能体连接" };
+const isUnlinedPack = (p) => !LINE_OF[p.manifest.category ?? ""];
+
 function installGatewayMock(page, state) {
   const json = (body, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
   // `agentCount` mirrors the server's projection (latest version's manifest
@@ -85,9 +97,9 @@ function installGatewayMock(page, state) {
       let packs = state.packs.filter((p) => !p.unlisted);
       if (search) packs = packs.filter((p) => p.manifest.name.includes(search));
       if (category) packs = packs.filter((p) => (p.manifest.category ?? "") === category);
-      // 未归类（polish-facet-read-surfaces D4）：mock 只要认 flag；判定用
-      // 「category 为空」——真实服务端按声明线表判，这里不复制那张表。
-      if (unlined) packs = packs.filter((p) => !p.manifest.category);
+      // 未归类（polish-facet-read-surfaces D4）：与服务端同一张线表——「category
+      // 为空 **或** 不在声明线里」才算未归类，不是「category 为空」就算。
+      if (unlined) packs = packs.filter(isUnlinedPack);
       const all = packs.map(summary);
       // 分页真的分页：总数如实报 total，切片按 page/pageSize。列表要验「继续
       // 加载能列满」，mock 若总是一次给全，那条断言就永远是绿的假象。
@@ -109,10 +121,6 @@ function installGatewayMock(page, state) {
       // 线计数从已 seed 的行真算（polish-facet-read-surfaces）：硬编码 0 会让
       // 「chip 计数 = 筛选结果条数」这条断言恒真而无意义 —— mock 撒谎，
       // 测试就只会验到它自己的谎话。slug→线词用服务端同一张表的简化副本。
-      const LINE_OF = { base: "壹座 · 智能体团队", fleet: "壹座 · 智能体团队", agent: "壹座 · 智能体团队",
-        blueprint: "壹座 · 智能体团队", lex: "识律 · 法律智能", legal: "识律 · 法律智能",
-        wire: "柏讯 · 数据与情报", daas: "柏讯 · 数据与情报", facet: "谦面 · 业务流",
-        constellation: "萬星 · 智能体连接" };
       const listed = state.packs.filter((p) => !p.unlisted);
       const byLine = {};
       for (const p of listed) {
