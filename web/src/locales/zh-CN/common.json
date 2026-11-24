@@ -4295,6 +4295,7 @@
       "open": "开始会议",
       "running": "{{by}} 正在会议中",
       "joined": "你已在会议中",
+      "enterAudio": "进入语音会议",
       "recordMine": "录制我的声音",
       "join": "加入会议",
       "end": "结束会议",

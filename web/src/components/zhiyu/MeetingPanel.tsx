@@ -16,9 +16,11 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useAppConfig } from "@/hooks/useAppConfig";
 
 interface MeetingRow {
   id: string;
@@ -73,6 +75,8 @@ export function MeetingPanel({
   onRecordMine?: (ctx: { meetingId: string; roomId: string }) => void;
 }) {
   const { t } = useTranslation();
+  const navigate = useNavigate();
+  const config = useAppConfig();
   const [meeting, setMeeting] = useState<MeetingRow | null>(null);
   const [view, setView] = useState<MeetingView | null>(null);
   // 我在这一场里的那一路（add-meeting-discovery）：null = 我还没加入。
@@ -212,6 +216,22 @@ export function MeetingPanel({
                 <span className="text-xs text-muted-foreground" data-testid="zhiyu-meeting-joined">
                   {t("zhiyu.meeting.joined")}
                 </span>
+                {/* The audio room itself (add-ai-native-meeting 3.2). Without
+                    this the /meetings/:id route existed but nothing in the UI
+                    ever linked to it — a feature reachable only by typing the
+                    URL. Shown only after joining for the same reason the record
+                    button is: the token route refuses a caller who never joined. */}
+                {config.meeting?.enabled && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => navigate(`/meetings/${encodeURIComponent(meeting.id)}`)}
+                    data-testid="zhiyu-meeting-enter-audio"
+                  >
+                    {t("zhiyu.meeting.enterAudio")}
+                  </Button>
+                )}
                 {/* Only after joining: a stream belongs to a participant, and
                     the server refuses to bind one that never joined (409). */}
                 {onRecordMine && (

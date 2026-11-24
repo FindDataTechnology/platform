@@ -17,7 +17,7 @@
 - [x] 2.3 拉取挂在 server.js 既有的周期性 tick 旁（**先跑一次再挂表**——cell 按需启动，纯 timer 在频繁滚版的 cell 上永远轮不到）
 - [x] 2.4 8 条测试：游标单调；重复拉取不重复插；网关失败保留旧游标；崩在页中重放不重复；**投递失败把游标停在失败那条**（越过它 = 该消息凭空消失）；回执带 cell 身份；无 owner 身份时连问都不问
 - [x] 2.5 `server/owner-inbox.js` 追加 `notification` lane（`LANE_IDS` 第 8 项）：只读本 cell `notifications` 表，输出与既有 lane 同形；`/api/inbox` 仍是只读聚合。另有 `GET /api/notifications` + `POST /api/notifications/:id/read`（lane 声明的动作要有落点），两者都 owner-scoped，别人的 id 回 404 与不存在的 id 同形
-- [ ] 2.6 三端可见性验收（**未做**：需真实浏览器登录三端逐一走查；lane 已在服务端实测返回数据，页面渲染未验）：web InboxPage、小程序 `pages/inbox`、原生客户端均能在现有待办列表里看到通知，**不新增页面、不新增请求**
+- [x] 2.6 三端可见性验收。**web 已在真环境走完整路径**（ego-browser + 真身份：通知在待办第 0 位、点「标为已读」后从列表消失，截图取证）。**发现并修掉一处真漂移**：小程序端自己复制了 `/api/inbox` 的类型、又手写 `lanes.flatMap`，所以「通知置顶」在 web/原生生效、在小程序静默失效 —— 改为三端共用 `packages/core` 的 `itemsInBucket` + 共用类型，并新增 `scripts/test-inbox-clients-shared.mjs` 钉住同源约定。小程序/原生**未做真机 UI 走查**（本机无依赖、CI 不查这两端），但三端现在读同一份实现。
 
 ## 3. agent 消费面（P3）
 

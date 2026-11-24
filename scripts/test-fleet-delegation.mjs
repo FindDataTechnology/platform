@@ -19,7 +19,7 @@ process.env.PLATFORM_DATA_DIR = tmpRoot;
 process.env.DSH_HOME = path.join(tmpRoot, "dsh");
 fs.mkdirSync(process.env.DSH_HOME, { recursive: true });
 
-const { initDb, setDeploymentConfig, clearDeploymentConfig } = await import("../db.js");
+const { initDb, clearDeploymentConfig } = await import("../db.js");
 const { createFleetRoutes } = await import("../server/routes/fleets.js");
 const { isAgentRuling } = await import("../lib/precedent-grade.js");
 const {
