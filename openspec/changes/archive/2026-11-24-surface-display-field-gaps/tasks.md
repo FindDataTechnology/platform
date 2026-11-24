@@ -27,3 +27,7 @@
 - [ ] 4.1 用真实数据验收：线上 `GET /api/packs/curation/display-gaps` 返回 142 个包，统计 `promise` 缺失数应为 142（与先前实测 0/100 采纳一致，数字不必相等但量级一致）；`#/curate` 页面渲染该视图且可过滤。验证：`curl` 输出与截图，附 PR。
 
 - [x] 4.2 跑闸：`npm run typecheck`、`node scripts/design-lint.mjs`、`node scripts/check-locales.js`、`node --test scripts/test-display-field-gaps.mjs`、`e2e/facet-shell.spec.js`。验证：全部退出码 0。
+
+---
+
+归档豁免：2026-11-25 4.1 用真实数据验收：线上 `GET /api/packs/curation/display-gaps` 需登录态（`curl` 匿名得 `Authentication required`），142 包的统计与 `#/curate` 页面渲染需真浏览器走查；代码与单测已绿（4.2 全闸退出 0）。

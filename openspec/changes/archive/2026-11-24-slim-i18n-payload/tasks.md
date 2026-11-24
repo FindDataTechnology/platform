@@ -46,3 +46,7 @@
 
   入口 chunk 减 **605 KB raw（约 37%）**。CI 环境活动 locale 是 `en`（无 localStorage，navigator 为 en-US），所以入口只带 en；真实用户为 zh-CN 时入口带 en + zh-CN，其余三个仍按需加载。
 - [ ] 5.3 出片后在真浏览器确认：活动 locale 为 ja 时第一帧即日文（不是先英文再切）。
+
+---
+
+归档豁免：2026-11-25 5.3 出片后在真浏览器确认活动 locale 为 ja 时第一帧即日文——需真浏览器 + 切到 ja locale 的人工走查；构建侧判据已绿（`check-i18n-split` ✓ 1 locale in entry chunk, 1021 KB raw；入口比改前减 605 KB）。

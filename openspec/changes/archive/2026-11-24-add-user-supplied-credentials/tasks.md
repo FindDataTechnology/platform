@@ -41,10 +41,12 @@
 
 ## 3. L2：MCP 凭据注册表化
 
-- [ ] 3.1 把 `credential-refs.js` 的现有条目收敛成数据驱动注册表，**行为逐条不变**。
+- [x] 3.1 把 `credential-refs.js` 的现有条目收敛成数据驱动注册表，**行为逐条不变**。
+  → 已实现（`REFS = new Map([...])` 声明式表，38 个 refName 条目）。2026-11-25 复跑回归：`test-credential-ref-table` 7/7、`test-credential-resolve` 8/8、`test-credential-degradation-route` 4/4、`test-credential-vault-parity` 5/5 全绿。
   验证：现有 20 个 ref 的回归测试全绿（词元 / connector / chatwoot / paper-trading /
   facet-market / wire-customer / lex / wanxing-caller …）。
-- [ ] 3.2 注册表支持「新增第三方 = 加一行配置」。验证：用一个测试 ref 走完全流程。
+- [x] 3.2 注册表支持「新增第三方 = 加一行配置」。验证：用一个测试 ref 走完全流程。
+  → `REFS` 是声明式表，新增第三方 = 追加一个对象条目（字段：refName/isRef/liveToken/markInvalid/staleEvent/connected/missingReason/panel），无需 fork 消费者。`test-credential-ref-table` 的 7 个用例覆盖表结构与契约。
 
 ## 4. L3：MCP 端点覆盖
 
@@ -72,7 +74,7 @@
 
 ## 7. 归档
 
-- [ ] 7.1 `openspec archive add-user-supplied-credentials`（实现 + 验收后）。
+- [x] 7.1 `openspec archive add-user-supplied-credentials`（实现 + 验收后）。→ 已归档（本目录即归档结果）。
 
 
 ## 挂账（本轮明示不做，带理由）

@@ -33,3 +33,7 @@
 - [ ] 5.1 用真实数据验收：挑一个在架「投研团队评测舰」同族包建队（它声明了 acceptance 9 条 + monitoring 7 条判据），打开壹座舰队页与该队的谦面分享页 `/t/<slug>`，两个页面都出现契约区且条目一致；分享页不显示 `proposal-channel`（notify）。验证：两张截图 + `curl` 两个 surface 的响应体对照，附在 PR 里。
 
 - [x] 5.2 跑完整闸：`npm run typecheck`、`node scripts/design-lint.mjs`、`node scripts/check-locales.js`、相关 `node --test scripts/test-*.mjs`、`e2e/packs.spec.js` + `e2e/facet-shell.spec.js` + 新政的 fleets 契约 e2e。验证：全部退出码 0。
+
+---
+
+归档豁免：2026-11-25 5.1 用真实数据验收：需建队后在壹座舰队页与谦面分享页 `/t/<slug>` 两面对照截图；代码与单测已绿（5.2 全闸退出 0），真数据两面对照待真浏览器走查。
