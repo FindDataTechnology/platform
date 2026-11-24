@@ -128,7 +128,7 @@ export function MeetingRoomPage() {
         <ul className="space-y-1.5">
           {peers.map((p) => (
             <li key={p.identity} className="flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-sm" data-testid={`meeting-peer-${p.identity}`}>
-              <span className={`h-2 w-2 rounded-full ${p.speaking ? "bg-green-500" : "bg-muted-foreground/30"}`} aria-hidden="true" />
+              <span className={`h-2 w-2 rounded-full ${p.speaking ? "bg-success" : "bg-muted-foreground/30"}`} aria-hidden="true" />
               <span className="truncate">{p.name}</span>
             </li>
           ))}
