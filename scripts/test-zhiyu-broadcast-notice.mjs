@@ -77,3 +77,33 @@ test("sweep: no types argument keeps the historical clear-everything behaviour",
   store.notificationMarkAllRead("legacy@test");
   assert.equal(store.notificationUnreadCount("legacy@test"), 0, "unscoped sweep is unchanged");
 });
+
+// ── Read-state sync (sync-broadcast-read-state) ─────────────────────────────
+//
+// Reading a broadcast in the zhiyu face must also settle the row in the cell's
+// aggregate inbox. The sync is fire-and-forget by design: a slow/stopped cell
+// may leave the other face unread for a moment, but it must never undo the read
+// the user already performed.
+
+test("sync: notificationMarkRead RETURNS the row so the caller can act on it", () => {
+  store.notificationAdd({ email: "sync@test", type: "broadcast", payload: { broadcastId: "bc_1", title: "t" } });
+  const row = store.notificationsFor("sync@test", { unreadOnly: true }).find((n) => n.type === "broadcast");
+  const cleared = store.notificationMarkRead("sync@test", row.id);
+  assert.equal(cleared.type, "broadcast");
+  assert.equal(cleared.payload.broadcastId, "bc_1", "the payload travels with the cleared row");
+});
+
+test("sync: a second read returns null (the caller must not sync twice)", () => {
+  const row = store.notificationsFor("sync@test", { unreadOnly: true }).find((n) => n.type === "broadcast");
+  assert.equal(row, undefined, "precondition: nothing unread");
+  const again = store.notificationMarkRead("sync@test", "ntf_does_not_matter");
+  assert.equal(again, null);
+});
+
+test("sync: an ambient type carries no broadcastId (no sync is attempted)", () => {
+  store.notificationAdd({ email: "sync2@test", type: "invite", payload: { roomTitle: "R" } });
+  const row = store.notificationsFor("sync2@test", { unreadOnly: true })[0];
+  const cleared = store.notificationMarkRead("sync2@test", row.id);
+  assert.equal(cleared.type, "invite");
+  assert.equal(cleared.payload.broadcastId, undefined);
+});

@@ -271,6 +271,17 @@ export const INTERNAL_BRIDGES = [
     note: "create + read/wait only; owner comes from the child's profile env",
   },
   {
+    // Gateway → cell broadcast read-state sync (sync-broadcast-read-state).
+    // The gateway owns the zhiyu IM face; this cell owns the aggregate inbox.
+    // When a broadcast notice is read over there, the gateway tells this cell
+    // so the same notice is not still unread here. Channel-only: the caller
+    // presents the shared secret and names the recipient it already
+    // authenticated — it never names a cell-internal notification id.
+    email: "broadcast-sync@internal",
+    match: (req) => req.method === "POST" && req.path === "/api/notifications/read-by-broadcast",
+    note: "marks one (broadcast, recipient) read; recipient comes from the gateway's own auth",
+  },
+  {
     // The notify MCP child (add-broadcast-and-notification-inbox 3.1): reads
     // the owner\'s own notices and acts on a notice\'s declared action. The
     // owner comes from the child\'s per-user profile env, same as the
@@ -280,7 +291,7 @@ export const INTERNAL_BRIDGES = [
     match: (req) =>
       (req.method === "GET" && /^\/api\/notify\/inbox\/[^/]+$/.test(req.path)) ||
       (req.method === "POST" && /^\/api\/notify\/inbox\/[^/]+\/[^/]+\/act$/.test(req.path)),
-    note: "reads and action-proposals only; owner comes from the child\'s profile env",
+    note: "reads and action-proposals only; owner comes from the child's profile env",
   },
   {
     // The handoff MCP child (chatwoot-ai-handoff 4.1): the agent's own出口 for

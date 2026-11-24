@@ -53,12 +53,24 @@ async function boot() {
     if (email) req.user = { email: String(email), groups: [] };
     next();
   });
+  // server.js mounts a global JSON parser before these routes; the harness must
+  // do the same or every POST body arrives undefined (found while adding the
+  // read-by-broadcast test — a 400 that looked like a route bug).
+  app.use(express.json());
   registerNotificationRoutes(app, { authEnabled: true });
   const server = http.createServer(app);
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const base = `http://127.0.0.1:${server.address().port}`;
-  const call = (method, url, user) =>
-    fetch(`${base}${url}`, { method, headers: user ? { "x-test-user": user } : {} });
+  // `body` is opt-in so every existing call keeps its exact shape.
+  const call = (method, url, user, body) =>
+    fetch(`${base}${url}`, {
+      method,
+      headers: {
+        ...(user ? { "x-test-user": user } : {}),
+        ...(body === undefined ? {} : { "content-type": "application/json" }),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
   return { base, call, close: () => server.close() };
 }
 
@@ -166,4 +178,60 @@ test("inbox lane: a read informational notice leaves 待办; a read notice WITH 
   const kept = bLane.items.find((i) => i.itemRef === withAction.id);
   assert.ok(kept, "a read notice with an outstanding action is still a TODO");
   assert.equal(kept.bucket, "context", "it is seen, not new");
+});
+
+// ── Broadcast read-state sync (sync-broadcast-read-state) ────────────────────
+//
+// The gateway names (broadcast, recipient) — never a cell-internal id it could
+// not know — and the cell settles exactly that row.
+
+test("read-by-broadcast: marks that recipient's row read and reports the change", async () => {
+  const { call, close } = await boot();
+  try {
+    const store2 = store; // the seeding helper at the top of this file
+    store2.deliverToRecipients({ broadcastId: "bSync", recipients: ["c@x"], title: "同步", body: "b" });
+    const res = await call("POST", "/api/notifications/read-by-broadcast", "c@x", {
+      recipient: "c@x",
+      broadcastId: "bSync",
+    });
+    assert.equal(res.status, 200);
+    assert.equal((await res.json()).changed, 1);
+    assert.equal((await (await call("GET", "/api/notifications", "c@x")).json()).unread, 0, "the inbox now agrees");
+  } finally {
+    close();
+  }
+});
+
+test("read-by-broadcast: another recipient's row is untouched", async () => {
+  const { call, close } = await boot();
+  try {
+    store.deliverToRecipients({ broadcastId: "bSync2", recipients: ["d@x", "e@x"], title: "x", body: "b" });
+    await call("POST", "/api/notifications/read-by-broadcast", "d@x", { recipient: "d@x", broadcastId: "bSync2" });
+    assert.equal((await (await call("GET", "/api/notifications", "e@x")).json()).unread, 1, "e is still unread");
+  } finally {
+    close();
+  }
+});
+
+test("read-by-broadcast: a repeat is a no-op, not an error", async () => {
+  const { call, close } = await boot();
+  try {
+    store.deliverToRecipients({ broadcastId: "bSync3", recipients: ["f@x"], title: "x", body: "b" });
+    const first = await (await call("POST", "/api/notifications/read-by-broadcast", "f@x", { recipient: "f@x", broadcastId: "bSync3" })).json();
+    const second = await (await call("POST", "/api/notifications/read-by-broadcast", "f@x", { recipient: "f@x", broadcastId: "bSync3" })).json();
+    assert.equal(first.changed, 1);
+    assert.equal(second.changed, 0, "already read is a fact, not a failure");
+  } finally {
+    close();
+  }
+});
+
+test("read-by-broadcast: missing fields are refused by name", async () => {
+  const { call, close } = await boot();
+  try {
+    assert.equal((await call("POST", "/api/notifications/read-by-broadcast", "c@x", { recipient: "c@x" })).status, 400);
+    assert.equal((await call("POST", "/api/notifications/read-by-broadcast", "c@x", { broadcastId: "b" })).status, 400);
+  } finally {
+    close();
+  }
 });

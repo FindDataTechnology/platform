@@ -40,6 +40,10 @@ export function registerZhiyuRoutes(app, {
   env = process.env,
   secret = "", // HMAC anchor for guest passes (the gateway's CELL_GATEWAY_SECRET)
   webDist = null, // web/dist dir for the embed shell (dynamic CSP route)
+  // Gateway → cell read-state sync (sync-broadcast-read-state). Optional: a
+  // deployment without cells passes nothing and reading a broadcast here simply
+  // has no second face (the pre-change behaviour).
+  onBroadcastRead = null,
   // Injection seams for tests.
   store: storeOpt = null,
   cellExport = null, // (user, sessionId, window) → cell hatch export payload
@@ -929,6 +933,12 @@ export function registerZhiyuRoutes(app, {
 
   // ── Notifications inbox (站内未读 lane) ────────────────────────────────────
 
+  // Gateway → cell read-state sync seam. Injected by gateway/index.js (which
+  // owns the cell registry); absent in unit tests and in any deployment without
+  // cells — in that case reading a broadcast here simply has no second face.
+  const syncBroadcastRead =
+    typeof onBroadcastRead === "function" ? onBroadcastRead : async () => {};
+
   // Types the enter-the-page sweep may clear. A broadcast is deliberately
   // ABSENT: a user who opens the page has not necessarily read the notice, and
   // clearing it there loses the message (broadcast-reaches-zhiyu). Everything
@@ -948,7 +958,18 @@ export function registerZhiyuRoutes(app, {
   app.post("/api/zhiyu/notifications/:nid/read", (req, res) => {
     const user = resolveUser(req);
     if (!user) return rejectUnauthenticated(req, res);
-    store.notificationMarkRead(user.email, req.params.nid);
+    const cleared = store.notificationMarkRead(user.email, req.params.nid);
+    // Read-state sync (sync-broadcast-read-state): a broadcast notice also has a
+    // row in this user's CELL inbox, and reading it here must not leave that one
+    // unread. Fire-and-forget ON PURPOSE — the user's own read has already
+    // succeeded and must not be undone or delayed by a cell that is slow,
+    // stopped, or refusing. The degradation is "you may see it unread in 待办
+    // once more", never "your read did not take".
+    if (cleared?.type === "broadcast" && cleared.payload?.broadcastId) {
+      syncBroadcastRead(user.email, cleared.payload.broadcastId).catch((err) =>
+        console.warn(`[zhiyu] broadcast read-sync failed for ${user.email}: ${err?.message || err}`),
+      );
+    }
     res.json({ ok: true, unread: store.notificationUnreadCount(user.email) });
   });
 

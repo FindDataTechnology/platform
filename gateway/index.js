@@ -1218,6 +1218,25 @@ const zhiyu = registerZhiyuRoutes(app, {
   // above) — a create request's fleet id is verified against the OWNER'S OWN
   // cell, never trusted from the body.
   sampleFleets,
+  // Read-state sync (sync-broadcast-read-state): a broadcast notice read in the
+  // zhiyu face also has a row in that user's cell inbox. This is the ONLY place
+  // that knows how to reach a cell by email, so the seam is injected here rather
+  // than taught to zhiyu. Fire-and-forget: the caller has already recorded the
+  // read, and a stopped/slow cell must not undo or delay it.
+  onBroadcastRead: async (email, broadcastId) => {
+    const cell = await registry.ensure({ email, groups: [] });
+    const res = await fetch(`http://127.0.0.1:${cell.port}/api/notifications/read-by-broadcast`, {
+      method: "POST",
+      // Built by hand rather than with machineHeaders(): there is no inbound
+      // request to copy headers from, and the cell's bridge needs exactly the
+      // shared secret (server/auth.js INTERNAL_BRIDGES matches on the child
+      // guard + path, not on any identity header).
+      headers: { "content-type": "application/json", [GATEWAY_SECRET_HEADER]: SECRET },
+      body: JSON.stringify({ recipient: email, broadcastId }),
+      signal: AbortSignal.timeout(5_000),
+    });
+    if (!res.ok) throw new Error(`cell answered ${res.status}`);
+  },
   // The /api/zhiyu/* 404 guard is deferred: fleet-room-bridge below mounts
   // more routes under this prefix. zhiyu.registerNotFound() seals the prefix
   // once all of them are mounted (before the cell-proxy catch-all).

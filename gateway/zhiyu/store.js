@@ -977,8 +977,21 @@ export function createZhiyuStore({ file }) {
     notificationUnreadCount(email) {
       return db.prepare(`SELECT COUNT(*) AS n FROM zy_notifications WHERE email = ? AND read_at IS NULL`).get(email).n;
     },
+    // Returns the row it just cleared (or null when it was already read / not
+    // this user's), so the caller can act on WHAT was read — the broadcast sync
+    // needs the payload's broadcastId and must not re-read the row afterwards
+    // (a concurrent read would already have cleared it).
     notificationMarkRead(email, nid) {
-      db.prepare(`UPDATE zy_notifications SET read_at = ? WHERE id = ? AND email = ? AND read_at IS NULL`).run(now(), nid, email);
+      const row = db
+        .prepare(`SELECT * FROM zy_notifications WHERE id = ? AND email = ? AND read_at IS NULL`)
+        .get(nid, email);
+      if (!row) return null;
+      db.prepare(`UPDATE zy_notifications SET read_at = ? WHERE id = ? AND email = ? AND read_at IS NULL`).run(
+        now(),
+        nid,
+        email,
+      );
+      return { id: row.id, type: row.type, roomId: row.room_id, payload: JSON.parse(row.payload) };
     },
     // Bulk clear (openspec: polish-web-surfaces, zhiyu-room 通知与触达): viewing
     // the zhiyu page marks the user's whole unread lane read in one statement.
