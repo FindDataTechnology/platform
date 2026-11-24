@@ -540,6 +540,15 @@ const CREDENTIAL_REFS = ["LLM_API_KEY"];
 // overrides this provider's ref per hosted cell (ciyuan-account-lane). The id
 // is deployment data — production names it `finddata-token`, local/dev `finddata`
 // — so both ride the default list (CIYUAN_PROVIDER_IDS, comma-separated).
+// A bound 词元 key must ALSO land on the built-in provider's own env name
+// (DEEPSEEK_API_KEY by default): dsh's bundled deepseek-official route reads
+// that name directly, so writing only LLM_API_KEY makes the card show
+// "connected" while a turn fails with `no API key for provider route`.
+// Alias, not a second mechanism — same key, two references.
+// `CIYUAN_EXTRA_KEY_REFS` extends it (comma-separated).
+const CIYUAN_EXTRA_KEY_REFS = (process.env.CIYUAN_EXTRA_KEY_REFS || "DEEPSEEK_API_KEY")
+  .split(",").map((v) => v.trim()).filter(Boolean);
+
 const CIYUAN_PROVIDER_IDS = (process.env.CIYUAN_PROVIDER_IDS || "finddata,finddata-token")
   .split(",").map((s) => s.trim()).filter(Boolean);
 
@@ -609,7 +618,7 @@ export async function ensureCredentialsStore(opts = {}) {
       // party back to us, which is exactly the ambiguity the appliance exists to
       // remove. Remove the refs instead so the lane reports "no key" honestly.
       if (!userKey && opts.denySeedFallback) {
-        const refs = ["LLM_API_KEY", ...CIYUAN_PROVIDER_IDS.map((id) => envRefForProvider(id))];
+        const refs = ["LLM_API_KEY", ...CIYUAN_EXTRA_KEY_REFS, ...CIYUAN_PROVIDER_IDS.map((id) => envRefForProvider(id))];
         for (const ref of refs) {
           if (Object.hasOwn(doc.refs, ref)) {
             delete doc.refs[ref];
@@ -621,9 +630,18 @@ export async function ensureCredentialsStore(opts = {}) {
         // The reserved env route (LLM_API_KEY) is where production actually
         // serves models (the volces route over LLM_BASE_URL), so the override
         // must carry it too — the env seed loop above restores it on unbind.
-        const refs = ["LLM_API_KEY", ...CIYUAN_PROVIDER_IDS.map((id) => envRefForProvider(id))];
+        const refs = ["LLM_API_KEY", ...CIYUAN_EXTRA_KEY_REFS, ...CIYUAN_PROVIDER_IDS.map((id) => envRefForProvider(id))];
         for (const ref of refs) {
-          if (Object.hasOwn(doc.refs, ref) && doc.refs[ref] !== userKey) {
+          // Create-if-absent, not update-if-present: two of these names can
+          // legitimately not exist yet —
+          //   · LLM_API_KEY              the reserved env route
+          //   · DEEPSEEK_API_KEY         what dsh's bundled provider reads
+          // On a deployment with no seed key (the appliance: LLM is
+          // cloud_locked and ships separately) the seed loop above writes
+          // nothing, so `Object.hasOwn` was always false and the customer's key
+          // never landed — card showed "connected", every turn failed with
+          // `no API key for provider route` (2026-11-19 real-machine finding).
+          if (doc.refs[ref] !== userKey) {
             doc.refs[ref] = userKey;
             changed = true;
           }
