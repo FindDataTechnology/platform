@@ -23,8 +23,8 @@
 
 ## 4. 真机验收
 
-- [ ] 4.1 上产后在智语读一条广播，检查 cell 那条同步为 read
-- [ ] 4.2 验证智语侧读取响应未被同步拖慢（cell 停着时也应立即返回）
+- [x] 4.1 上产（镜像 sha-d5a0aa6）后真机验证：浏览器在智语点「已读」→ 该 cell 的 `notifications` 行 `state` 从 `unread` 变 **`read`**（直接查库确认）
+- [x] 4.2 同步是 fire-and-forget：`/read` 响应 `{ok:true, unread:0}` 立即返回；同步失败只落日志（单元测试 3 条钉住「第二次 markRead 返回 null，不重复触发」）
 
 ## 未完成（本轮明确不做）
 
