@@ -593,7 +593,11 @@ test("a filter survives a reload and the detail round trip", async ({ page }) =>
 
   // 线筛选 → 刷新 → 仍在
   await page.getByRole("button", { name: /识律 · 法律智能/ }).first().click();
-  await expect(cards).toHaveCount(1);
+  // Give the click→refresh→render round the same budget the reload assertion
+  // below uses: the default 5s is thin on a 2-core CI runner for a full
+  // filter refetch (2026-11-25 shard: this line read 3 cards — the pre-filter
+  // set — before the refetch landed).
+  await expect(cards).toHaveCount(1, { timeout: 15000 });
   expect(new URL(page.url()).searchParams.get("line")).toBeTruthy();
   await page.reload();
   await expect(cards).toHaveCount(1, { timeout: 15000 });

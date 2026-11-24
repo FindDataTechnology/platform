@@ -240,6 +240,8 @@ export function PackMarketView({
   // 未归类 flag 走 ref：refresh 的 identity 变化会重跑首屏 effect，
   // 而筛选状态本来就已经在 URL 里 —— 与 search/category 同一套做法。
   const unlinedRef = useRef(unlined);
+  // 最新 refresh 请求号（见 refresh 内「最新请求胜出」注释）。
+  const refreshSeq = useRef(0);
   useEffect(() => {
     unlinedRef.current = unlined;
   }, [unlined]);
@@ -260,6 +262,10 @@ export function PackMarketView({
         setError(null);
       }
       const unl = opts.unlinedFlag ?? unlinedRef.current;
+      // 最新请求胜出（2026-11-25）：筛选变化会连发多次 refresh，慢网/慢 runner 下
+      // 先发的「全量」响应可能晚于「筛选后」响应到达，把筛选结果覆盖回全量——
+      // 用户点了「识律」却又看到 3 条。给每次请求编号，只有最新那次能落 setPacks。
+      const reqId = ++refreshSeq.current;
       try {
         const r = await api.listPacks({
           ...(q ? { search: q } : {}),
@@ -272,6 +278,7 @@ export function PackMarketView({
           // 服务端上限 100，这里取上限。
           pageSize: 100,
         });
+        if (reqId !== refreshSeq.current) return; // a newer refresh superseded this one
         setPacks(r.packs);
         setTotal(r.total);
         setPage(1);
