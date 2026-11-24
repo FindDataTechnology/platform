@@ -399,7 +399,7 @@ async function mergeVirtualFaces(map, impl) {
   let listDoc;
   try {
     listDoc = await impl("/api/virtual-servers");
-  } catch (err) {
+  } catch (_err) {
     // No virtual-servers endpoint (older registry) → nothing to merge.
     return;
   }
@@ -411,7 +411,7 @@ async function mergeVirtualFaces(map, impl) {
     let detail;
     try {
       detail = await impl(`/api/virtual-servers${face.path}`);
-    } catch (err) {
+    } catch (_err) {
       continue; // fail-soft per face
     }
     const mappings = Array.isArray(detail?.tool_mappings) ? detail.tool_mappings : [];
