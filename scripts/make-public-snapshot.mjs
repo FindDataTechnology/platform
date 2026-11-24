@@ -130,6 +130,119 @@ if (!process.env.SNAPSHOT_SKIP_LINE_CHECK && REF === "HEAD") {
     process.exit(guard.status ?? 1);
   }
 }
+// ─── Branch freshness (the two 2026-11-12 outages) ───────────────────────────
+// Both production incidents that night shared one cause: the image was cut from
+// a FEATURE BRANCH that was behind main, so the snapshot silently carried
+// pre-main code. One shipped a manager.js importing a symbol compose.js no
+// longer lacked (crash-loop on both runners); the other shipped acp.js WITHOUT
+// main's session/request_permission answer (every ACP tool call hung).
+//
+// Cutting an image is a claim about what production will run, and it can only be
+// true if the branch already contains main's server-side code. So: refuse when
+// main has commits touching the shipped code trees that HEAD does not.
+//   • docs/openspec are exempt — they ship as documentation, not behaviour.
+//   • --allow-behind-main exists for the deliberate case (building an old ref to
+//     reproduce something); it prints the same list and proceeds.
+//   • No origin/main in this checkout → skip with a note (offline clones).
+const SHIPPED_TREES = ["agent-runner", "lib", "server", "gateway", "web/src", "miniapp", "facet", "db.js", "server.js", "task-engine", "cron", "pack-store", "dsh-bridge"];
+if (!process.env.SNAPSHOT_SKIP_FRESHNESS_CHECK && !args.includes("--allow-behind-main")) {
+  const hasMain = spawnSync("git", ["rev-parse", "--verify", "--quiet", "origin/main^{commit}"], { cwd: REPO_ROOT });
+  if (hasMain.status !== 0) {
+    console.log("freshness  ⊘ no origin/main in this checkout — skipped (offline clone?)");
+  } else {
+    const behind = execFileSync("git", ["rev-list", "--count", `${REF_SHA}..origin/main`, "--", ...SHIPPED_TREES], {
+      cwd: REPO_ROOT,
+      encoding: "utf8",
+    }).trim();
+    if (behind === "0") {
+      console.log("freshness  ✓ HEAD contains main's shipped code (agent-runner/lib/server/gateway/web/miniapp…)");
+    } else {
+      const list = execFileSync("git", ["log", "--oneline", `${REF_SHA}..origin/main`, "--", ...SHIPPED_TREES], {
+        cwd: REPO_ROOT,
+        encoding: "utf8",
+      })
+        .trim()
+        .split("\n")
+        .slice(0, 10)
+        .join("\n  ");
+      console.error(
+        `\n✗ this branch is ${behind} commit(s) BEHIND origin/main in the shipped code trees:\n  ${list}\n\n` +
+          "  Cutting an image from here would ship pre-main code — exactly how both runners crash-looped\n" +
+          "  on 2026-11-12 and how the ACP permission gate went missing from a release.\n" +
+          "  Fix: `git merge origin/main` (or rebase), re-run; then re-run the suites that cover the merge.\n" +
+          "  Deliberate exception: --allow-behind-main (e.g. reproducing an old ref).",
+      );
+      process.exit(1);
+    }
+  }
+}
+
+// ─── Deployed-baseline lineage ────────────────────────────────────────────────
+// The image tag names a commit in the SNAPSHOT repo, and this checkout is the
+// paas repo — `git show sha-xxxxxxx:BUILD-INFO.json` therefore fails for every
+// tag that was ever published, so asking by tag alone used to print "判不出" on
+// every cut and the guard was decorative. The one 口径 that cannot go stale is
+// the running pod's own /app/BUILD-INFO.json: the gate reads it with
+// --deployed-from-pod, so default to that instead of giving up.
+function baseCommitOfTag(tag) {
+  const sha = String(tag).replace(/^sha-/, "");
+  const shown = spawnSync("git", ["show", `${sha}:BUILD-INFO.json`], { cwd: REPO_ROOT, encoding: "utf8" });
+  if (shown.status !== 0) return null;
+  try {
+    return JSON.parse(shown.stdout)?.baseCommit ?? null;
+  } catch {
+    return null;
+  }
+}
+
+const LINEAGE_SKIP_SWITCH = process.env.SNAPSHOT_SKIP_LINEAGE_CHECK
+  ? "SNAPSHOT_SKIP_LINEAGE_CHECK"
+  : args.includes("--allow-lineage-regression")
+    ? "--allow-lineage-regression"
+    : null;
+if (LINEAGE_SKIP_SWITCH) {
+  // A skipped guard must not read like a passing one. Two facts, on purpose: which
+  // switch did it, and what therefore was NOT compared — `freshness ⊘ …` above is the
+  // same shape. (2026-11-15: ci.yml set SNAPSHOT_SKIP_LINE_CHECK, a name this block does
+  // not read, so the guard ran on a runner with no cluster, exited 2, and killed the job
+  // at 55 s on every run — see openspec/changes/bind-snapshot-skip-knobs.)
+  console.log(
+    `lineage   ⊘ 跳过：${LINEAGE_SKIP_SWITCH}=1 —— 不比对「线上在跑什么」\n` +
+      `            （调用方声明本切片不推送/不具判定条件；真出片请不带开关跑，或走 check-deploy-lineage）`,
+  );
+}
+if (!LINEAGE_SKIP_SWITCH) {
+  const tag = argValue("--deployed-tag", null);
+  const base = tag ? baseCommitOfTag(tag) : null;
+  const gate = join(REPO_ROOT, "scripts", "check-snapshot-base-lineage.mjs");
+  const gateArgs = base
+    ? ["--deployed", base, "--candidate", REF_SHA]
+    : ["--deployed-from-pod", process.env.FD_DEPLOY_NAME ?? "platform", "--candidate", REF_SHA];
+  const guard = spawnSync(process.execPath, [gate, ...gateArgs], { stdio: "inherit" });
+  const status = guard.status ?? 2;
+  if (status === 0) {
+    // 闸自己已经打了一行 ✓（在役基线 X ⊆ 候选 Y），这里不重复。
+  } else if (status === 1) {
+    console.error(
+      "\n✗ 切片被拒：本快照不包含线上正在运行的那部分代码（上面点名了会被抹掉的工作）。\n" +
+        "  处置：让本 ref 包含在役基线（merge，而不是重切），或确认那些工作确实该退。\n" +
+        "  有意为之的例外：--allow-lineage-regression（并在提交信息里写明为什么）。",
+    );
+    process.exit(1);
+  } else {
+    // 判不出 = 拒。切片要 force-push 到镜像仓，不可逆；「不知道线上在跑什么」
+    // 这一档如果放过去，11-14 那次就从「有人看见」退回「没人看得见」。
+    // 两条出口都要求写理由，不能无声跳过。
+    console.error(
+      "\n✗ 谱系判不出，切片被拒（判不出不是通过）。\n" +
+        `  核一次：node scripts/check-snapshot-base-lineage.mjs --deployed-from-pod platform --candidate ${REF_SHA}\n` +
+        "  显式给出基线：--deployed-tag sha-xxxxxxx（手上要有快照仓对象）或用 --deployed <base sha>。\n" +
+        "  确知要跳过：SNAPSHOT_SKIP_LINEAGE_CHECK=1 或 --allow-lineage-regression，并在提交信息里写明为什么。",
+    );
+    process.exit(2);
+  }
+}
+
 const outRel = relative(REPO_ROOT, OUT);
 if (outRel.startsWith("..") || !outRel.startsWith("dist-opensource")) {
   // rm -rf safety: this script only ever replaces paths under dist-opensource/.

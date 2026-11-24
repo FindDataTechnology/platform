@@ -4348,7 +4348,7 @@ export function addBot({ id, type, name, credentials, secret, enabled = true, ow
   return getBot(id);
 }
 
-export function updateBot(id, { name, credentials, enabled, effort, contextBudget, zhiRoomId, persona, allowTools }) {
+export function updateBot(id, { name, credentials, enabled, effort, contextBudget, zhiRoomId, persona, allowTools, allowedSenders }) {
   if (!dbReady) return null;
   const updates = [];
   const params = { id };
@@ -4366,6 +4366,12 @@ export function updateBot(id, { name, credentials, enabled, effort, contextBudge
     params.persona = String(persona ?? "").trim() || null;
   }
   if (allowTools !== undefined) { updates.push("allow_tools = @allow_tools"); params.allow_tools = allowTools ? 1 : 0; }
+  if (allowedSenders !== undefined) {
+    // Same NULL-means-empty rule as addBot: "never configured" and "explicitly
+    // cleared" are one state, and both mean tools stay off.
+    updates.push("allowed_senders = @allowed_senders");
+    params.allowed_senders = Array.isArray(allowedSenders) && allowedSenders.length ? JSON.stringify(allowedSenders) : null;
+  }
   if (contextBudget !== undefined) {
     updates.push("context_budget = @context_budget");
     params.context_budget = Number.isFinite(contextBudget) ? contextBudget : null;
