@@ -90,3 +90,30 @@ test("update keeps the stored key when apiKey is blank", async () => {
   assert.equal(row.name, "Keep Key Renamed");
   assert.equal(row.apiKey, "sk-original", "blank apiKey must not wipe the stored key");
 });
+
+// ── Platform-layer id collision (follow-up, 2026-11-24) ──────────────────────
+//
+// The published spec says a user's provider "MUST NOT … 改变平台默认路由".
+// Before this guard, `createProviderForOwner` deduped against the owner's ids
+// only, so a user could create one whose id equalled a platform provider's —
+// `listProvidersForOwner` then filtered the platform row out and the runtime
+// used the user's key. These two cases pin the fix: the user still gets a
+// provider, and the platform entry survives.
+test("owner 建与平台同 id 的 provider 会让位，平台那条不受影响", async () => {
+  const owner = "collide-o@x.io";
+  llm.createProvider({ name: "Collide", baseUrl: "https://api.deepseek.com/v1", apiKey: "sk-platform" });
+  const platformIds = llm.listUserProviders().map((p) => p.id);
+  const platformId = platformIds.find((id) => id.startsWith("collide"));
+  assert.ok(platformId, "platform provider must exist");
+
+  const mine = await llm.createProviderForOwner(owner, {
+    name: "Collide", baseUrl: "https://api.deepseek.com/v1", apiKey: "sk-mine",
+  });
+  assert.notEqual(mine.id, platformId, "owner id must not collide with the platform id");
+
+  const view = await llm.listProvidersForOwner(owner);
+  assert.ok(view.some((p) => p.id === platformId), "platform provider must still be in the owner's view");
+  assert.ok(view.some((p) => p.id === mine.id), "owner's provider must be in its own view");
+  // And the platform record itself is untouched (still the platform's key).
+  assert.equal(llm.getProviderRecord(platformId)?.apiKey, "sk-platform");
+});

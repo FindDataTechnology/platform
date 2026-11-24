@@ -376,8 +376,19 @@ export async function createProviderForOwner(owner, input, { cryptoOpts } = {}) 
   // "首版只从内置清单选"). Enforced here, not only in the route, so any future
   // caller inherits it.
   assertKnownUpstream(clean.baseUrl);
-  const existing = new Set((await getOwnerProviders(owner, { cryptoOpts })).map((p) => p.id));
-  for (const p of (await getOwnerProviders(owner, { cryptoOpts }))) {
+  // Id collision against the PLATFORM layer (add-user-supplied-credentials follow-up,
+  // 2026-11-24). Before this, `existing` held only the owner's own ids, so a user
+  // could create a provider whose id equalled a platform provider's. Two things
+  // then happened silently: `listProvidersForOwner` filtered the platform entry
+  // out (`mineIds` match), and `getProviderRecordForOwner` returned the user's row
+  // — i.e. the user's key silently replaced the platform default route, which the
+  // published spec forbids ("该条目 SHALL 只对该用户生效，MUST NOT … 改变平台默认路由").
+  // Including platform ids here makes `uniqueId` yield the next free suffix, so the
+  // user still gets their provider and the platform entry survives untouched.
+  const platformIds = readProvidersDoc().providers.map((p) => p.id);
+  const ownProviders = await getOwnerProviders(owner, { cryptoOpts });
+  const existing = new Set([...ownProviders.map((p) => p.id), ...platformIds]);
+  for (const p of ownProviders) {
     if (p.name.toLowerCase() === clean.name.toLowerCase()) {
       throw new ProviderError("duplicate", `a provider named "${clean.name}" already exists`);
     }
