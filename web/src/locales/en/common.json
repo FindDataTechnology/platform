@@ -4295,6 +4295,7 @@
       "open": "Start a meeting",
       "running": "{{by}} is in a meeting",
       "joined": "You are in this meeting",
+      "enterAudio": "Enter the audio room",
       "recordMine": "Record my voice",
       "join": "Join meeting",
       "end": "End meeting",

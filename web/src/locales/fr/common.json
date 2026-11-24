@@ -4295,6 +4295,7 @@
       "open": "Démarrer une réunion",
       "running": "{{by}} est en réunion",
       "joined": "Vous participez à cette réunion",
+      "enterAudio": "Entrer dans la salle audio",
       "recordMine": "Enregistrer ma voix",
       "join": "Rejoindre",
       "end": "Terminer la réunion",
