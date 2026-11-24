@@ -34,6 +34,15 @@ let dbReady = false;
 // 迁移链的 head 由数组本身决定（2026-11-10）。测试曾把 head 写成字面量 115，
 // 于是每加一条迁移就有六条断言假红——那是「测的是历史快照，不是当前契约」。
 // 导出这个常量后，断言可以写「跑到 head」而不必跟着数字改。
+// Credentials are encrypted at rest (add-user-supplied-credentials). These are
+// the SYNC variants: db.js accessors are synchronous (better-sqlite3), and the
+// key is primed once at init. Legacy plaintext rows are read through
+// `maybeEncrypted` so the migration needs no backfill.
+import {
+  encryptCredentialSync,
+  readCredentialMaybeEncryptedSync,
+} from "./lib/credential-crypto.js";
+
 const MIGRATIONS = [
   {
     version: 1,
@@ -1642,6 +1651,16 @@ function latestVersion() {
 let openedDbPath = null;
 
 export async function initDb() {
+  // Prime the credential key before anything can touch an encrypted column.
+  // Failure here is fatal to encryption but must NOT be fatal to the DB: a cell
+  // whose key file is unreadable should still open (legacy plaintext rows keep
+  // working) and fail loudly only when a credential is actually written.
+  try {
+    const { primeKey } = await import("./lib/credential-crypto.js");
+    await primeKey();
+  } catch (e) {
+    console.warn(`[db] credential key unavailable; new credentials cannot be stored: ${e?.message || e}`);
+  }
   const dbPath = process.env.DB_PATH
     ? path.resolve(process.env.DB_PATH)
     : DEFAULT_DB_PATH;
@@ -2855,7 +2874,9 @@ export function getRegistryCredential(email) {
   const row = stmt(
     "SELECT token, expires_at AS expiresAt, stale, source, updated_at AS updatedAt FROM user_registry_credentials WHERE email = ?"
   ).get(key);
-  return row ? { ...row, stale: !!row.stale } : null;
+  if (!row) return null;
+  // Legacy rows predate encryption; the helper passes them through untouched.
+  return { ...row, token: readCredentialMaybeEncryptedSync(row.token), stale: !!row.stale };
 }
 
 export function setRegistryCredential({ email, token, expiresAt = null, source = "sso" }) {
@@ -2873,7 +2894,7 @@ export function setRegistryCredential({ email, token, expiresAt = null, source =
        stale = 0,
        source = excluded.source,
        updated_at = excluded.updated_at`
-  ).run({ email: key, token, expiresAt, source, updatedAt: nowIso() });
+  ).run({ email: key, token: encryptCredentialSync(token), expiresAt, source, updatedAt: nowIso() });
   return getRegistryCredential(key);
 }
 
