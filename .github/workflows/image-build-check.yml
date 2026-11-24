@@ -18,7 +18,7 @@ on:
 # QUEUED, not cancelling (openspec: queue-release-ci-runs): same reason as ci.yml
 # — a long build superseded by the next push reports nothing at all.
 concurrency:
-  group: image-check-${{ github.ref }}
+  group: image-check-${{ github.sha }}
   cancel-in-progress: false
 
 permissions:

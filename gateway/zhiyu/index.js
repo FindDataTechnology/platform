@@ -28,6 +28,9 @@ import { mintDeeplink, redeemDeeplink, verifyDeeplink, isDeeplinkPurpose, DEEPLI
 import { registerZhiyuImBridge } from "./im-bridge.js";
 import { registerZhiyuCaptureIngest } from "./capture-ingest.js";
 import { registerMeetingAgentRoutes } from "./meeting-agent-routes.js";
+import { mintLivekitToken } from "./livekit-token.js";
+import { meetingMinutes } from "./meeting-agent.js";
+import { meetingCapability } from "../../server/meeting-capability.js";
 import { createRoomSpeech, registerZhiyuRoomSpeech } from "./room-speech.js";
 
 export function registerZhiyuRoutes(app, {
@@ -1191,6 +1194,20 @@ export function registerZhiyuRoutes(app, {
     const ended = store.meetingEnd(meeting.id);
     if (ended.status === "ended" && meeting.status === "open") {
       emit(auth.room.id, "system", "", { event: "meeting_ended", meetingId: ended.id, by: auth.user.email });
+      // Minutes once, deterministically, from the rows that already landed
+      // (add-ai-native-meeting 4.3). This block runs only on the open→ended
+      // transition, so a double end cannot post a second copy.
+      const rows = store.messagesAfter(meeting.roomId, 0, { viewerMemberId: auth.myUser?.id ?? null, limit: 5000 })
+        .filter((m) => m?.meta?.capture?.meetingId === meeting.id);
+      const minutes = meetingMinutes({ messages: rows });
+      if (minutes.count > 0) {
+        emit(auth.room.id, "system", `${meeting.title || "会议"}纪要（${minutes.count} 条）\n${minutes.lines.join("\n")}`, {
+          event: "meeting_minutes",
+          meetingId: meeting.id,
+          speakers: minutes.speakers,
+          count: minutes.count,
+        });
+      }
     }
     res.json({ meeting: ended });
   });
@@ -2379,6 +2396,30 @@ export function registerZhiyuRoutes(app, {
   // capability (meeting-capability.js) — a route that cannot work should not be
   // reachable.
   registerMeetingAgentRoutes(app, { store, voiceForward, secret: guestSecret || secret, humanMessageHook });
+
+  // ── Meeting join token (add-ai-native-meeting 3.2) ─────────────────────────
+  // The browser cannot mint its own LiveKit token (needs the API secret), so it
+  // asks here. Three gates, in order: room membership (authorize), the meeting
+  // must be open, and the caller must have JOINED that meeting — the same "one
+  // stream per person" identity the room already uses. The token names the
+  // meeting's media room and carries the caller's seat as the LiveKit identity,
+  // so the worker's per-stream attribution lines up with the room seat.
+  app.get("/api/zhiyu/meetings/:id/token", (req, res) => {
+    const meeting = store.meetingGet(req.params.id);
+    if (!meeting) return res.status(404).json({ error: "not found" });
+    const auth = authorize(req, res, meeting.roomId);
+    if (!auth) return;
+    if (meeting.status !== "open") return res.status(409).json({ error: "meeting ended" });
+    if (!meeting.livekitRoom) return res.status(409).json({ error: "no media room", code: "no_media_room" });
+    const email = String(auth.user.email).toLowerCase();
+    const joined = store.meetingParticipants(meeting.id).some((p) => String(p.memberRef).toLowerCase() === email);
+    if (!joined) return res.status(409).json({ error: "join the meeting first", code: "meeting_member_not_joined" });
+    const apiKey = String(env.MEETING_LIVEKIT_KEY || "").trim();
+    const apiSecret = String(env.MEETING_LIVEKIT_SECRET || "").trim();
+    if (!apiKey || !apiSecret) return res.status(503).json({ error: "meeting media not configured", code: "media_not_configured" });
+    const token = mintLivekitToken({ apiKey, apiSecret, room: meeting.livekitRoom, identity: email, name: auth.myUser?.display || email });
+    res.json({ token, room: meeting.livekitRoom, url: meetingCapability(env).livekitUrl });
+  });
 
   // The prefix is owned: unmatched /api/zhiyu/* paths must 404 here (JSON),
   // never proxy into a cell where a same-named route could answer with a

@@ -23,15 +23,25 @@ on:
         type: boolean
         default: false
 
-# QUEUED, not cancelling (openspec: queue-release-ci-runs).
-# The unit step really runs for ~26 minutes, and this workspace is worked by
-# several sessions in parallel, each cutting its own snapshot. With
-# `cancel-in-progress: true` the run that started first is almost always killed
-# mid-unit-test by the next push — measured four times on 2026-11-09 alone. That
-# does not save resources, it makes image builds unusable and burns a full CI
-# round each time. Runs on the same ref now queue; different refs still parallel.
+# QUEUED per COMMIT, not per branch (openspec: queue-release-ci-runs).
+#
+# What this must prevent: `cancel-in-progress: true` killing a run mid-unit-test
+# when the next push lands. The unit step runs ~26 minutes and this workspace is
+# worked by several sessions in parallel, each cutting its own snapshot — with
+# cancel-in-progress the earlier run was killed by the later one four times on
+# 2026-11-09 alone. That does not save resources; it makes image builds
+# unusable and burns a whole round.
+#
+# What it must NOT do (2026-11-24): serialise EVERY snapshot behind the previous
+# one. Every snapshot pushes to `main`, so `ci-${{ github.ref }}` made all of
+# them one queue — a run sat pending ~12 minutes while an unrelated commit's
+# e2e shard finished, and a stuck run blocked everyone behind it.
+#
+# Keying the group on the COMMIT keeps both properties: the same commit's runs
+# (a re-run, a manual dispatch) still queue instead of cancelling each other,
+# while different commits run in parallel.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.sha }}
   cancel-in-progress: false
 
 jobs:

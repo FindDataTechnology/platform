@@ -29,7 +29,7 @@ on:
 # build leaves a half-written tag; and this workflow is the mirror's ONLY build
 # path, so cancelling means "no image at all" rather than "a newer image later".
 concurrency:
-  group: image-${{ github.ref }}
+  group: image-${{ github.sha }}
   cancel-in-progress: false
 
 permissions:

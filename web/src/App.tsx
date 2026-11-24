@@ -34,6 +34,7 @@ import { SettingsDialog } from "@/components/settings/SettingsDialog";
 import { useSearchParams } from "react-router-dom";
 import { settingsPath } from "@/components/settings/sections";
 import { WanxingCopilotHost } from "@/components/WanxingCopilotHost";
+import { useAppConfig } from "@/hooks/useAppConfig";
 
 const DocumentsPage = lazy(() =>
   import("@/pages/DocumentsPage").then((m) => ({ default: m.DocumentsPage })),
@@ -121,6 +122,8 @@ const AppCenterPage = lazy(() => import("@/pages/AppCenterPage").then((m) => ({ 
 const BoardsPage = lazy(() => import("@/pages/BoardsPage").then((m) => ({ default: m.BoardsPage })));
 const ZhiyuPage = lazy(() => import("@/pages/ZhiyuPage").then((m) => ({ default: m.ZhiyuPage })));
 const ZhiyuRoomPage = lazy(() => import("@/pages/ZhiyuRoomPage").then((m) => ({ default: m.ZhiyuRoomPage })));
+// Lazy: pulls livekit-client (~150-180 KB gzip) into its OWN chunk, never the main bundle.
+const MeetingRoomPage = lazy(() => import("@/pages/MeetingRoomPage").then((m) => ({ default: m.MeetingRoomPage })));
 const ZhiyuEmbedPage = lazy(() => import("@/pages/ZhiyuEmbedPage").then((m) => ({ default: m.ZhiyuEmbedPage })));
 const CopilotDock = lazy(() => import("@/components/CopilotDock").then((m) => ({ default: m.CopilotDock })));
 // The preview drawer is code-split for the same reason as the pages above, and
@@ -134,6 +137,7 @@ function RouteFallback() {
 
 export default function App() {
   const auth = useAuthStore();
+  const config = useAppConfig();
   // The socket identity is fixed at upgrade. Reconnecting when the trusted
   // identity changes is what lets optional SSO swap the anonymous socket for
   // an identity-scoped one (and back on sign-out).
@@ -496,6 +500,7 @@ export default function App() {
             {/* 萬星·智语 (add-zhiyu-room): rooms list + the room itself. */}
             <Route path="/zhiyu" element={<ZhiyuPage />} />
             <Route path="/zhiyu/:roomId" element={<ZhiyuRoomPage />} />
+            {config.meeting?.enabled ? <Route path="/meetings/:meetingId" element={<MeetingRoomPage />} /> : null}
 
             {/* Line boards (add-line-boards-and-action-gate): /boards/:line renders
                 a board for each integrated product line (facet/wanxing). */}
