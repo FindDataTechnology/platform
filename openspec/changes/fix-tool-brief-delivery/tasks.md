@@ -34,9 +34,18 @@
       `delegation`/`input-request`/`playwright`/`fd-memory`…），只有 14 个落在市场注释的覆盖范围内。
       即：本 change 修的是「通路」，送达量取决于「装了什么」——这是 6.2 的动因
 
-## 6. 后续（不在本 change）
+## 6. 平台自带 MCP 的标签（同轮补齐）
 
-- [ ] 6.1 多语言：`canonical.brief` 目前 599/644 英文。切语言只需重写 overlay（bridge 每次注册
+- [x] 6.1 实测动因：390 → 349 拼装位里 **335 个**是平台自带 MCP；UI 无注释时显示原始可调用名
+      （`mcp__fleet__dispatch_post`），中文用户直接看见英文标识符；36 条描述里 22 条短于 80 字符
+- [x] 6.2 `builtin-annotations.json`：12 服务器 / 36 工具，zh + en 双轨（name + summary）
+- [x] 6.3 并入 `getSupplyAnnotationIndex`（人读面）；**不进** `getCanonicalBriefs` ——
+      这些描述本来就经 `tools/list` 到模型，再追加一遍是同一句话付两次 token
+- [x] 6.4 `Dockerfile` 的 JSON 拷贝是逐条点名的，漏了就是静默降级（标签消失但镜像照常启动），已加
+- [x] 6.5 三条判据：文件过 `validateAnnotation`、zh/en 分别投影且 ja 回落 zh、内置名不进模型索引
+
+## 7. 后续（不在本 change）
+
+- [ ] 7.1 多语言：`canonical.brief` 目前 599/644 英文。切语言只需重写 overlay（bridge 每次注册
       都重读文件），但前提是本 change 的三层先通
-- [ ] 6.2 给平台自带的 20 个内置 MCP（`fleet`/`library`/`cron`/`delegation`/`input-request`…）
-      补注释 —— 它们才是 cell 里天天在用的服务，但属于内容创作，物种不同于市场目录
+- [ ] 7.2 内置标签的 ja/es/fr 三轨（当前 zh + en；缺轨按 `projectAnnotation` 回落 zh）
