@@ -20,6 +20,7 @@ import { readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createLogtoAuth } from "../server/logto-auth.js";
 import { resolveSessionSecret, verifyEmbedToken } from "../server/session.js";
+import { meetingCapability } from "../server/meeting-capability.js";
 import { applySpaHeaders, SHELL_CACHE_CONTROL } from "../lib/spa-static-headers.js";
 const sessionHelpers = { verifyEmbedToken };
 import { createCellRegistry, userIdFor } from "./spawner.js";
@@ -320,6 +321,14 @@ app.get("/api/config", (req, res, next) => {
     // see the inbox on a hosted deployment — the same multi-entrypoint trap that
     // made `facet` the "fifth manifest".
     capabilities: { devicePairing: Boolean(process.env.MP_TOKEN_SECRET), ownerInbox: true },
+    // Self-hosted meeting (add-ai-native-meeting 3.2). Declared HERE for exactly
+    // the ownerInbox reason above: the web fetches /api/config ONCE at boot
+    // (main.tsx), before there is a session, so this anonymous answer is the
+    // only one the meeting route gate ever sees. Without this field
+    // config.meeting stayed null, App.tsx never registered /meetings/:id, and
+    // the feature was unreachable on the hosted deployment even though the cell
+    // and the deployment env both had it — a live dead-click.
+    meeting: meetingCapability(),
   });
 });
 

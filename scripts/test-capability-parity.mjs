@@ -53,3 +53,16 @@ test("ownerInbox is announced on both entrypoints", () => {
   assert.equal(capabilitiesIn(GATEWAY).ownerInbox, "true", "gateway must announce ownerInbox");
   assert.equal(capabilitiesIn(CELL).ownerInbox, "true", "cell must announce ownerInbox");
 });
+
+// add-ai-native-meeting 3.2 (2026-11-24): the SAME trap, one level up. The web
+// fetches /api/config once at boot (main.tsx), before any session, so the
+// gateway's anonymous answer is the only one the meeting route gate sees. The
+// field had been added to the cell alone: on the hosted deployment
+// config.meeting stayed null, App.tsx never registered /meetings/:id, and a
+// fully-deployed feature was a dead click — with every per-cell test green.
+test("meeting is announced on both entrypoints", () => {
+  for (const [name, path] of [["gateway", GATEWAY], ["cell", CELL]]) {
+    const src = readFileSync(path, "utf8");
+    assert.match(src, /meeting:\s*meetingCapability\(\)/, `${name} must announce the meeting capability`);
+  }
+});
