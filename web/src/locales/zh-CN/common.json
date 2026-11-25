@@ -3056,14 +3056,6 @@
       "fleet_preset_unresolved": "岗位指向的智能体不在本包内——成员指向的 presetId 必须命中本文档声明的智能体，否则装机后该岗位会静默缺岗",
       "handoff_cycle": "成员父子关系成环",
       "handoff_unknown_parent": "成员的父级引用了不存在的成员"
-    },
-    "emit": {
-      "preset": "装进工作台",
-      "draft": "存为草稿",
-      "busy": "处理中…",
-      "presetOk": "已装成预设：{{name}}",
-      "draftOk": "已存为草稿",
-      "failed": "失败：{{message}}"
     }
   },
   "overlay": {

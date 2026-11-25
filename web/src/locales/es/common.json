@@ -3056,14 +3056,6 @@
       "fleet_preset_unresolved": "Un puesto apunta a un agente que este paquete no declara: el presetId de un miembro debe coincidir con un agente declarado en este documento, o el puesto se instala en silencio sin persona",
       "handoff_cycle": "Las relaciones padre-hijo forman un ciclo",
       "handoff_unknown_parent": "El padre de un miembro no existe"
-    },
-    "emit": {
-      "preset": "Instalar en el espacio de trabajo",
-      "draft": "Guardar como borrador",
-      "busy": "Procesando…",
-      "presetOk": "Instalado como preajuste: {{name}}",
-      "draftOk": "Guardado como borrador",
-      "failed": "Error: {{message}}"
     }
   },
   "overlay": {

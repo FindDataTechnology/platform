@@ -3056,14 +3056,6 @@
       "fleet_preset_unresolved": "A post points at an agent this pack does not declare — a member's presetId must match an agent declared in this document, or the post installs silently with no persona",
       "handoff_cycle": "Member parent relations form a cycle",
       "handoff_unknown_parent": "A member's parent names no existing member"
-    },
-    "emit": {
-      "preset": "Install to workspace",
-      "draft": "Save as draft",
-      "busy": "Working…",
-      "presetOk": "Installed as preset: {{name}}",
-      "draftOk": "Saved as draft",
-      "failed": "Failed: {{message}}"
     }
   },
   "overlay": {
