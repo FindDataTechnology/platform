@@ -76,7 +76,14 @@ async function boot(t, center, { imInbox = null } = {}) {
   });
   const server = http.createServer(app);
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  t.after(() => server.close());
+  // `server.close()` leaves keep-alive sockets from `fetch()` alive, so the
+  // listener keeps the event loop open and the process never exits — the file
+  // TIMEOUT'd at 240s under the per-file runner (2026-11-25). Drop idle
+  // connections first.
+  t.after(() => {
+    server.closeAllConnections?.();
+    server.close();
+  });
   const base = `http://127.0.0.1:${server.address().port}`;
   const call = (method, url, { user, body, headers = {} } = {}) =>
     fetch(`${base}${url}`, {
