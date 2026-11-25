@@ -171,13 +171,29 @@ function RunRow({
   onToggle: () => void;
 }) {
   const { t } = useTranslation();
-  const blocked = data.blockers.length > 0;
+  // What counts as abnormal — decided by the METRICS, not by `blockers.length`
+  // (redesign-zhiyu-room-surfaces 3.2, corrected against live data 2026-11-25).
+  //
+  // The first version treated any non-empty `blockers` as a problem. Real rows
+  // disproved it: a post fills `blockers` with what it did and why —
+  //   「fleet_turns_read_banned: 全程未调用（v3.1 硬禁）」
+  //   「single_call_no_retry: 单次取数成功即止，非 partial」
+  // — so 4 of 5 rows on the live room read as abnormal while only 3 had any
+  // anomaly at all, and one had none. A false alarm is worse than a missing one:
+  // it teaches the reader to ignore the colour.
+  //
+  // `blockers` still renders, expanded, as context. It just does not colour the
+  // row. The two facts that DO mean something went wrong:
+  //   · the report says it found anomalies (`anomalies_found` > 0)
+  //   · the row never reached the reader (delivery failed)
+  const anomalyCount = Number(data.metrics.anomalies_found ?? 0);
+  const hasAnomalies = Number.isFinite(anomalyCount) && anomalyCount > 0;
   const undelivered = deliveryOk === false;
-  const abnormal = blocked || undelivered;
+  const abnormal = hasAnomalies || undelivered;
   const dims = Object.keys(data.metrics);
-  // The blocked dimension leads; everything else collapses to "+N". A report
+  // The anomalous dimension leads; everything else collapses to "+N". A report
   // with four slots rendered in full is a paragraph again.
-  const headDim = dims[0] ?? null;
+  const headDim = dims.includes("anomalies_found") && hasAnomalies ? "anomalies_found" : (dims[0] ?? null);
   const rest = Math.max(0, dims.length - 1);
 
   return (
@@ -213,11 +229,13 @@ function RunRow({
         {abnormal ? (
           <span
             className={`ml-auto inline-flex h-7 shrink-0 items-center rounded px-1.5 text-xs ${
-              undelivered && !blocked ? "bg-destructive/10 text-destructive" : "bg-warning/15 text-warning"
+              undelivered && !hasAnomalies ? "bg-destructive/10 text-destructive" : "bg-warning/15 text-warning"
             }`}
             data-testid={`zy-run-badge-${seq}`}
           >
-            {undelivered && !blocked ? t("zhiyu.room.runUndelivered") : t("zhiyu.room.runBlocked", { n: data.blockers.length })}
+            {undelivered && !hasAnomalies
+              ? t("zhiyu.room.runUndelivered")
+              : t("zhiyu.room.runAnomalies", { n: anomalyCount })}
           </span>
         ) : null}
       </button>
@@ -233,8 +251,10 @@ function RunRow({
               ))}
             </dl>
           ) : null}
-          {blocked ? (
-            <ul className="list-disc pl-4 text-warning" data-testid={`zy-run-blockers-${seq}`}>
+          {data.blockers.length ? (
+            // Context, not alarm: posts use this field for what they did and why
+            // (see isAbnormalReport). Plain colour, so a genuinely red row stands out.
+            <ul className="list-disc pl-4" data-testid={`zy-run-blockers-${seq}`}>
               {/* Keyed by the text, not the index: a blocker list can change
                   between renders (the server keeps the first 5), and an index
                   key would make React reuse a row for different text. */}
