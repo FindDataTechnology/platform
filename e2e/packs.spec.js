@@ -106,12 +106,10 @@ function installGatewayMock(page, state) {
           Object.entries(LINE_OF).filter(([slug, w]) => w === category || slug === category).map(([s]) => s),
         );
         const matched = packs.filter((p) => wantSlugs.has(p.manifest.category ?? ""));
-        if (matched.length === 0 && packs.length > 0) {
-          console.log(
-            `[packs-mock] category=${JSON.stringify(category)} matched 0 of ${packs.length} ` +
-              `(wantSlugs=[${[...wantSlugs].join(",")}]; seeded categories=${JSON.stringify(packs.map((p) => p.manifest.category ?? null))})`,
-          );
-        }
+        console.log(
+          `[packs-mock] category=${JSON.stringify(category)} wantSlugs=[${[...wantSlugs].join(",")}] ` +
+            `seeded=${JSON.stringify(packs.map((p) => p.manifest.category ?? null))} -> ${matched.length}`,
+        );
         packs = matched;
       }
       // 未归类（polish-facet-read-surfaces D4）：与服务端同一张线表——「category
