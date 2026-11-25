@@ -3573,6 +3573,13 @@
     "addMember": "建岗",
     "member": {
       "titleLabel": "岗位名",
+      "label": "会议",
+      "participantCount": "{n} 人",
+      "status": {
+        "none": "未开始",
+        "live": "进行中",
+        "ended": "已结束"
+      },
       "target": "在岗者",
       "kindLabel": "目标类型",
       "targetPlaceholder": "选择目标",
@@ -4311,6 +4318,13 @@
     },
     "meeting": {
       "titleLabel": "会议标题",
+      "label": "会议",
+      "participantCount": "{n} 人",
+      "status": {
+        "none": "未开始",
+        "live": "进行中",
+        "ended": "已结束"
+      },
       "titlePlaceholder": "给这场会起个名字",
       "open": "开始会议",
       "running": "{{by}} 正在会议中",

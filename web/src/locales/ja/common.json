@@ -3573,6 +3573,13 @@
     "addMember": "ポスト追加",
     "member": {
       "titleLabel": "ポスト名",
+      "label": "会議",
+      "participantCount": "{n} 人",
+      "status": {
+        "none": "未開始",
+        "live": "進行中",
+        "ended": "終了"
+      },
       "target": "在任者",
       "kindLabel": "対象種別",
       "targetPlaceholder": "対象を選択",
@@ -4311,6 +4318,13 @@
     },
     "meeting": {
       "titleLabel": "会議タイトル",
+      "label": "会議",
+      "participantCount": "{n} 人",
+      "status": {
+        "none": "未開始",
+        "live": "進行中",
+        "ended": "終了"
+      },
       "titlePlaceholder": "この会議に名前を付ける",
       "open": "会議を開始",
       "running": "{{by}} は会議中です",

@@ -3573,6 +3573,13 @@
     "addMember": "Add post",
     "member": {
       "titleLabel": "Post title",
+      "label": "Meeting",
+      "participantCount": "{n} in",
+      "status": {
+        "none": "none",
+        "live": "in progress",
+        "ended": "ended"
+      },
       "target": "Incumbent",
       "kindLabel": "Target kind",
       "targetPlaceholder": "Pick a target",
@@ -4311,6 +4318,13 @@
     },
     "meeting": {
       "titleLabel": "Meeting title",
+      "label": "Meeting",
+      "participantCount": "{n} in",
+      "status": {
+        "none": "none",
+        "live": "in progress",
+        "ended": "ended"
+      },
       "titlePlaceholder": "Name this meeting",
       "open": "Start a meeting",
       "running": "{{by}} is in a meeting",

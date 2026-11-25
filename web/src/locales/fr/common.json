@@ -3573,6 +3573,13 @@
     "addMember": "Ajouter un poste",
     "member": {
       "titleLabel": "Poste",
+      "label": "Réunion",
+      "participantCount": "{n} présents",
+      "status": {
+        "none": "pas commencée",
+        "live": "en cours",
+        "ended": "terminée"
+      },
       "target": "Titulaire",
       "kindLabel": "Type de cible",
       "targetPlaceholder": "Choisir une cible",
@@ -4311,6 +4318,13 @@
     },
     "meeting": {
       "titleLabel": "Titre de la réunion",
+      "label": "Réunion",
+      "participantCount": "{n} présents",
+      "status": {
+        "none": "pas commencée",
+        "live": "en cours",
+        "ended": "terminée"
+      },
       "titlePlaceholder": "Nommer cette réunion",
       "open": "Démarrer une réunion",
       "running": "{{by}} est en réunion",

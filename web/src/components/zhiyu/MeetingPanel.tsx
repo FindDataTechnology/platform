@@ -189,9 +189,35 @@ export function MeetingPanel({
     }
   };
 
+  const statusWord = !meeting
+    ? t("zhiyu.meeting.status.none")
+    : meeting.status === "ended"
+      ? t("zhiyu.meeting.status.ended")
+      : t("zhiyu.meeting.status.live");
+  const dot = !meeting ? "bg-muted-foreground/30" : meeting.status === "ended" ? "bg-muted-foreground/50" : "bg-success";
+
   return (
-    <div className="flex flex-col gap-2 border-t px-4 py-3" data-testid="zhiyu-meeting-panel">
-      <div className="flex items-center gap-2">
+    <div className="flex flex-col gap-2 border-t px-4 py-1.5" data-testid="zhiyu-meeting-panel">
+      {/* The one line that always shows: does a meeting exist, and is it live.
+          `data-state` on the panel lets a test (and the reader) tell the
+          collapsed summary from the full controls. */}
+      {/* The status line is ALWAYS visible — that is the fact the room needs
+          without a click. The controls stay visible too: the panel is the only
+          way to start a meeting, and hiding the entry behind a disclosure made
+          the affordance disappear entirely (the live e2e caught that
+          immediately). What changed is the density — py-3 -> py-1.5, and the
+          meeting state now reads as one line instead of a sentence. */}
+      <div className="flex items-center gap-2 text-xs text-muted-foreground" data-testid="zhiyu-meeting-summary">
+        <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dot}`} aria-hidden="true" />
+        <span className="shrink-0">{t("zhiyu.meeting.label")}</span>
+        <span className="min-w-0 truncate">{statusWord}</span>
+        {meeting && meeting.status === "open" ? (
+          <span className="shrink-0 tabular-nums opacity-70" data-testid="zhiyu-meeting-count">
+            {t("zhiyu.meeting.participantCount", { n: view?.participants.length ?? 0 })}
+          </span>
+        ) : null}
+      </div>
+      <div className="flex items-center gap-2" data-testid="zhiyu-meeting-controls">
         <Label htmlFor="meeting-title" className="text-xs text-muted-foreground">
           {t("zhiyu.meeting.titleLabel")}
         </Label>

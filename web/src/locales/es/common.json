@@ -3573,6 +3573,13 @@
     "addMember": "Añadir puesto",
     "member": {
       "titleLabel": "Puesto",
+      "label": "Reunión",
+      "participantCount": "{n} dentro",
+      "status": {
+        "none": "sin empezar",
+        "live": "en curso",
+        "ended": "terminada"
+      },
       "target": "Titular",
       "kindLabel": "Tipo de destino",
       "targetPlaceholder": "Elige destino",
@@ -4311,6 +4318,13 @@
     },
     "meeting": {
       "titleLabel": "Título de la reunión",
+      "label": "Reunión",
+      "participantCount": "{n} dentro",
+      "status": {
+        "none": "sin empezar",
+        "live": "en curso",
+        "ended": "terminada"
+      },
       "titlePlaceholder": "Ponle nombre a esta reunión",
       "open": "Iniciar una reunión",
       "running": "{{by}} está en una reunión",
