@@ -261,7 +261,22 @@ function main(argv) {
     );
     const res = spawnSync(
       process.execPath,
-      ["--test", "--test-concurrency=1", "--test-timeout=180000", ...passthrough, ...mine],
+      [
+        "--test",
+        "--test-concurrency=1",
+        "--test-timeout=180000",
+        // A file that passes every case but leaves a listener/timer open keeps
+        // the event loop alive and never EXITS — the shard then runs to the
+        // 45-minute job timeout with all its tests already green (measured
+        // 2026-11-25: test-delegation-depth-hop finished 10/10 in 2.3s under
+        // --test-force-exit but hung without it; test-broadcast-routes had the
+        // same shape). `--test-force-exit` ends the process once the runner is
+        // done, without changing any pass/fail verdict. This is node's own
+        // documented remedy for exactly this leak.
+        "--test-force-exit",
+        ...passthrough,
+        ...mine,
+      ],
       { cwd: REPO, stdio: "inherit" },
     );
     return res.status ?? 1;
