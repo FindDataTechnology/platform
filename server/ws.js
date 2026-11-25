@@ -5,6 +5,7 @@
 import * as chatHistory from "../chat-history.js";
 import * as cron from "../cron.js";
 import * as catalog from "../catalog.js";
+import * as db from "../db.js";
 import * as skills from "./skills.js";
 import { withCopilotContext } from "../lib/copilot-context.js";
 import { chatPromptWithMemory, chatMemoryBlockFor } from "@finddatatechnology/yongyi-client";
@@ -888,7 +889,22 @@ ctx.wss.on("connection", (ws, req) => {
           break;
         }
         const presets = await ctx.getAgentPresets();
-        ws.send(JSON.stringify({ type: "presets", presets, current: ctx.currentPreset }));
+        // Hidden roles (add-agent-roster-management): the picker drops every
+        // preset an agent row represents, so hiding the ROLE removes that row
+        // and would make its generated preset RESURFACE as a composition row.
+        // Filter here — the human-facing payload only. getAgentPresets itself
+        // stays unfiltered: cron/fleet dispatch resolves personas against the
+        // full roster (hiding a role must not break an existing binding).
+        // The LIVE preset is kept whatever else happens, or the header label
+        // would degrade to a raw id.
+        const hiddenIds = new Set(db.getHiddenAgents?.() ?? []);
+        let visible = presets;
+        if (hiddenIds.size > 0) {
+          const dshProfile = await import("../dsh-profile.js");
+          const hiddenRoster = new Set([...hiddenIds].map((id) => dshProfile.rosterPresetId(id)));
+          visible = presets.filter((p) => p.id === ctx.currentPreset || !hiddenRoster.has(p.id));
+        }
+        ws.send(JSON.stringify({ type: "presets", presets: visible, current: ctx.currentPreset }));
         break;
       }
 

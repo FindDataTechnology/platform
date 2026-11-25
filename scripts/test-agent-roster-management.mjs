@@ -193,3 +193,36 @@ test("routes: usage is scoped to the requester, same rows as the ops aggregate",
   const agentTurns = all.rows.reduce((n, r) => n + r.turns, 0);
   assert.equal(agentTurns, packTurns, "both aggregations count the same rows");
 });
+// ── The picker's preset payload (real-machine defect, 2026-11-25) ────────────
+//
+// Hiding a role removes its agent row; the picker drops a preset only while an
+// agent row represents it — so its GENERATED dsh preset resurfaced as a
+// composition row ("采集位 来自智能体「官网内容团队」"). The fix filters the
+// human-facing `presets` payload, which must:
+//   - drop presets whose roster id belongs to a hidden role,
+//   - keep the current preset (else the header label degrades to a raw id),
+//   - leave getAgentPresets/the dispatch roster untouched.
+// This pins the filter's shape; the wiring is a one-liner in ws.js list_presets.
+
+test("picker preset filter: hidden role's generated preset is dropped, live preset kept", async () => {
+  const dshProfile = await import("../dsh-profile.js");
+  const rosterOf = (id) => dshProfile.rosterPresetId(id);
+  const presets = [
+    { id: "standard", name: "Standard" },
+    { id: rosterOf("web-scout"), name: "采集位" },
+    { id: rosterOf("web-writer"), name: "合成位" },
+  ];
+  const hidden = new Set(["web-scout"]);
+  const current = "standard";
+  const visible = presets.filter(
+    (p) => p.id === current || !new Set([...hidden].map(rosterOf)).has(p.id),
+  );
+  assert.deepEqual(visible.map((p) => p.id), ["standard", rosterOf("web-writer")]);
+
+  // The LIVE preset survives even when it is itself hidden — the label must
+  // resolve, and hiding is a view preference, not an ejection.
+  const liveHidden = presets.filter(
+    (p) => p.id === rosterOf("web-scout") || !new Set(["web-scout"].map(rosterOf)).has(p.id),
+  );
+  assert.deepEqual(liveHidden.map((p) => p.id), presets.map((p) => p.id));
+});
