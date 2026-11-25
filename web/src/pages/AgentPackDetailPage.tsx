@@ -41,7 +41,11 @@ export function AgentPackDetailPage() {
         canTrade={Boolean(auth.authenticated || auth.ssoAuthenticated || auth.mode === "none")}
         // 壹座 是能装进 cell 的宿主：部署/计费面板在这里有数据。
         installSurface
-        onBack={() => navigate("/agents")}
+        // 返回来处（保留筛选）：读者是从目录（带 ?line/?domain/?q/?unlined）点进来
+        // 的，硬编码 navigate("/agents") 会把这些全丢掉——退回去看到的是全量列表
+        // （2026-11-25 e2e「filter survives the detail round trip」实测：返回到 3 条）。
+        // `-1` 回到上一处含全部 query；直接访问详情页（无站内来路）时退回列表页。
+        onBack={() => (window.history.length > 1 ? navigate(-1) : navigate("/agents"))}
         onRequireLogin={() => navigate("/")}
         onUsePrompt={usePrompt}
         onGotoMine={() => navigate("/agents?tab=mine")}
