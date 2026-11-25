@@ -244,7 +244,7 @@ export function AgentRosterView() {
                   <td className="px-3 py-2">
                     <span className="font-medium text-foreground">{row.name}</span>
                     {row.name !== row.id && (
-                      <span className="ml-2 font-mono text-[10px] text-muted-foreground">{row.id}</span>
+                      <span className="ml-2 font-mono text-[11px] text-muted-foreground">{row.id}</span>
                     )}
                     {rowError[row.id] ? (
                       <div className="mt-1 text-xs text-destructive" data-testid={`agent-roster-row-error-${row.id}`}>
@@ -349,7 +349,7 @@ export function AgentRosterView() {
               <li key={h.id} className="flex items-center gap-2 text-xs" data-testid={`agent-roster-hidden-row-${h.id}`}>
                 <span className="font-medium text-foreground">{h.name ?? h.id}</span>
                 {h.known ? null : (
-                  <span className="rounded-full bg-muted px-1.5 py-px text-[10px] text-muted-foreground">
+                  <span className="rounded-full bg-muted px-1.5 py-px text-[11px] text-muted-foreground">
                     {t("agents.roster.hiddenDeparted")}
                   </span>
                 )}
