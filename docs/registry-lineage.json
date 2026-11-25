@@ -6,11 +6,11 @@
   "production": {
     "registry": {
       "image": "ccr.ccs.tencentyun.com/yizuo/mcp-registry",
-      "tag": "sha-f2b9468",
-      "commit": "f2b9468f763012e774e786cc34ee6d8d84f1cc85",
-      "subject": "line_token mint: derive oidc_sub from _canonical_egress_user",
+      "tag": "sha-7cedccb",
+      "commit": "7cedccbc24b61ff60c21d5e39ec8a1c011b549a3",
+      "subject": "Line entry: sub2api sk- auth + per-class line-token sub (#4)",
       "recorded_at": "2026-11-25",
-      "evidence": "2026-11-25 实测：deploy/registry 与 pod registry-7f767b6878-djkjp 的 image 都是 sha-f2b9468，imageID sha256:8672e7b8…（kubectl 读 status.containerStatuses）。台账原记 sha-2e7216c，此后滚到 f2b9468 而台账未跟，第 ㉜ 项判红。回滚=sha-2e7216c。"
+      "evidence": "2026-11-25 实测：deploy/registry 与 pod registry-6d567d9cfd-xbwdc 都是 sha-7cedccb（imageID sha256:8d289bcc…）。台账原记 f2b9468，此后滚到 7cedccb 未跟，第 ㉜ 项判红。回滚=sha-f2b9468。"
     },
     "auth_server": {
       "image": "ccr.ccs.tencentyun.com/yizuo/mcp-auth-server",
