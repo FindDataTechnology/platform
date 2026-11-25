@@ -3056,6 +3056,14 @@
       "fleet_preset_unresolved": "Un post pointe vers un agent que ce pack ne déclare pas — le presetId d'un membre doit correspondre à un agent déclaré dans ce document, sinon le post s'installe silencieusement sans persona",
       "handoff_cycle": "Les relations parent-enfant forment un cycle",
       "handoff_unknown_parent": "Le parent d'un membre n'existe pas"
+    },
+    "emit": {
+      "preset": "Installer dans l'espace de travail",
+      "draft": "Enregistrer comme brouillon",
+      "busy": "Traitement…",
+      "presetOk": "Installé comme préréglage : {{name}}",
+      "draftOk": "Enregistré comme brouillon",
+      "failed": "Échec : {{message}}"
     }
   },
   "overlay": {
