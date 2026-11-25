@@ -609,19 +609,22 @@ test("a filter survives a reload and the detail round trip", async ({ page }) =>
   // set — before the refetch landed).
   await expect(cards).toHaveCount(1, { timeout: 15000 });
   expect(new URL(page.url()).searchParams.get("line")).toBeTruthy();
-  const reloadReq = page.waitForRequest(
-    (r) => r.url().includes("/api/packs?") && !r.url().includes("/facets"),
-    { timeout: 5000 },
-  );
+  // Capture EVERY /api/packs list request the reloaded page fires, not just the
+  // first: the CI-only "reload shows 3 again" can only be explained by a SECOND
+  // (unfiltered) request landing after the filtered one — the first request
+  // already carried the right category (verified 2026-11-25).
+  const seen = [];
+  const onReq = (r) => {
+    const u = r.url();
+    if (u.includes("/api/packs?") && !u.includes("/facets")) seen.push(u);
+  };
+  page.on("request", onReq);
   await page.reload();
-  // Diagnose the CI-only "reload shows 3 again": log the URL and the first
-  // /api/packs request the reloaded page fires, so the failure tells us whether
-  // the line param was dropped (URL) or the fetch went out without category.
-  const req = await reloadReq.catch(() => null);
-  const q = req ? new URL(req.url()).searchParams : null;
+  await new Promise((r) => setTimeout(r, 3000));
+  page.off("request", onReq);
   console.log(
-    `[packs:584 reload] url=${page.url()} ` +
-      `line=${q ? q.get("line") : "?"} category=${q ? q.get("category") : "?"} search=${q ? q.get("q") : "?"}`,
+    `[packs:584 reload] ${seen.length} list request(s):\n` +
+      seen.map((u) => "  " + new URL(u).search).join("\n"),
   );
   await expect(cards).toHaveCount(1, { timeout: 15000 });
 
