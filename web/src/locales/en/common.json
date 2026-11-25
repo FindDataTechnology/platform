@@ -2881,14 +2881,6 @@
       "ok": "Valid — the same validators the publish gate runs",
       "bad": "{{n}} issue(s) (publish-gate wording)"
     },
-    "emit": {
-      "preset": "Save as personal preset (this cell)",
-      "draft": "Save as agent draft (→ market)",
-      "busy": "Emitting…",
-      "presetOk": "Preset “{{name}}” created — pick it in the conversation selector",
-      "draftOk": "Draft created — continue publishing in “My creations”",
-      "failed": "Emit failed: {{message}}"
-    },
     "remove": "Remove",
     "workspace": {
       "title": "Agent workspace",
@@ -2923,6 +2915,12 @@
       "emit": {
         "section": "Emit targets",
         "needGreen": "Validation must be green before emitting"
+      },
+      "castExits": {
+        "section": "Next steps",
+        "trial": "Try it in my workspace",
+        "trialNoRunDomain": "This deployment has no run domain to try it in — install it from the market in your workspace.",
+        "openMarket": "Open the market entry"
       },
       "draft": {
         "adopt": "Adopt",
@@ -2985,7 +2983,7 @@
       },
       "agent": {
         "description": "One-line description",
-        "hint": "An agent document stays a draft: emit a preset (usable on this machine) or a market draft (visible to the team/market) from the ports below. It has no approve/cast/trial lane."
+        "hint": "This role document stops at cast: approve it, cast it, and it becomes a market entry. It has no trial/sign-off stage (there is no fleet to run a round)."
       },
       "graph": {
         "edit": "Edit orchestration",
@@ -4115,7 +4113,7 @@
       "group": {
         "humans": "People",
         "agents": "Agents",
-        "guests": "Guests ({n})"
+        "guests": "Guests ({{n}})"
       },
       "filter": {
         "all": "All",
@@ -4125,8 +4123,8 @@
         "abnormalOnly": "problems only"
       },
       "runUnknownPost": "post",
-      "runMoreDims": "+{n} more",
-      "runBlocked": "blocked · {n}",
+      "runMoreDims": "+{{n}} more",
+      "runBlocked": "blocked · {{n}}",
       "runUndelivered": "not delivered",
       "expandEvent": "expand",
       "collapseEvent": "collapse",
@@ -4319,7 +4317,7 @@
     "meeting": {
       "titleLabel": "Meeting title",
       "label": "Meeting",
-      "participantCount": "{n} in",
+      "participantCount": "{{n}} in",
       "status": {
         "none": "none",
         "live": "in progress",

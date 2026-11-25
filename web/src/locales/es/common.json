@@ -2881,14 +2881,6 @@
       "ok": "Válido — los mismos validadores que el portal de publicación",
       "bad": "{{n}} problema(s) (texto del portal de publicación)"
     },
-    "emit": {
-      "preset": "Guardar como preajuste personal (esta celda)",
-      "draft": "Guardar como borrador de agente (→ mercado)",
-      "busy": "Emitiendo…",
-      "presetOk": "Preajuste «{{name}}» creado — elígelo en el selector de conversación",
-      "draftOk": "Borrador creado — continúa la publicación en «Mis creaciones»",
-      "failed": "Fallo al emitir: {{message}}"
-    },
     "remove": "Quitar",
     "workspace": {
       "title": "Espacio de trabajo del agente",
@@ -2923,6 +2915,12 @@
       "emit": {
         "section": "Destinos de emisión",
         "needGreen": "La validación debe estar en verde antes de emitir"
+      },
+      "castExits": {
+        "section": "Siguientes pasos",
+        "trial": "Probar en mi espacio de trabajo",
+        "trialNoRunDomain": "Esta implementación no tiene un dominio de ejecución donde probarlo: instálalo desde el mercado en tu espacio de trabajo.",
+        "openMarket": "Ver la ficha del mercado"
       },
       "draft": {
         "adopt": "Adoptar",
@@ -2985,7 +2983,7 @@
       },
       "agent": {
         "description": "Descripción de una línea",
-        "hint": "Un documento de agente sigue siendo borrador: emite un preset (usable aquí) o un borrador de mercado desde los puertos de abajo. No tiene aprobación/fundición/prueba."
+        "hint": "Este documento de rol termina en la fundición: apruébalo, fúndelo y se convierte en una entrada del mercado. No tiene fase de prueba ni firma (no hay flota para ejecutar una ronda)."
       },
       "graph": {
         "edit": "Editar orquestación",
@@ -4115,7 +4113,7 @@
       "group": {
         "humans": "Personas",
         "agents": "Agentes",
-        "guests": "Invitados ({n})"
+        "guests": "Invitados ({{n}})"
       },
       "filter": {
         "all": "Todo",
@@ -4125,8 +4123,8 @@
         "abnormalOnly": "solo problemas"
       },
       "runUnknownPost": "puesto",
-      "runMoreDims": "+{n} más",
-      "runBlocked": "bloqueado · {n}",
+      "runMoreDims": "+{{n}} más",
+      "runBlocked": "bloqueado · {{n}}",
       "runUndelivered": "no entregado",
       "expandEvent": "expandir",
       "collapseEvent": "contraer",
@@ -4319,7 +4317,7 @@
     "meeting": {
       "titleLabel": "Título de la reunión",
       "label": "Reunión",
-      "participantCount": "{n} dentro",
+      "participantCount": "{{n}} dentro",
       "status": {
         "none": "sin empezar",
         "live": "en curso",
