@@ -4170,7 +4170,15 @@
         "consentBody": "你上传的文件对会话中的所有人可见；语音转写的费用由主办方承担。",
         "consentAccept": "同意并上传"
       },
-      "windowTruncated": "智能体只看到本房间最近一段历史。"
+      "windowTruncated": "智能体只看到本房间最近一段历史。",
+      "empty": {
+        "run": "这个房间还没有工作汇报",
+        "event": "这里没有事件",
+        "talk": "这里还没有发言",
+        "all": "这里还是空的",
+        "noAbnormal": "没有异常——每条汇报都是干净的"
+      },
+      "runAnomalies": "异常 {{n}}"
     },
     "invite": {
       "title": "邀请进空间",

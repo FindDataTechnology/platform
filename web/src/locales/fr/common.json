@@ -4170,7 +4170,15 @@
         "consentBody": "Tous les membres de la salle pourront voir le fichier envoyé ; l'hôte paie la transcription vocale.",
         "consentAccept": "Accepter et envoyer"
       },
-      "windowTruncated": "L'agent ne voit que la partie la plus récente de l'historique de cette salle."
+      "windowTruncated": "L'agent ne voit que la partie la plus récente de l'historique de cette salle.",
+      "empty": {
+        "run": "Cet espace n'a pas encore de rapports d'exécution",
+        "event": "Aucun événement",
+        "talk": "Aucun message",
+        "all": "Rien pour l'instant",
+        "noAbnormal": "Aucun problème — tous les rapports sont propres"
+      },
+      "runAnomalies": "{{n}} anomalies"
     },
     "invite": {
       "title": "Inviter dans le salon",

@@ -4170,7 +4170,15 @@
         "consentBody": "Everyone in the room will be able to see the file you upload; the host pays for voice transcription.",
         "consentAccept": "Agree and upload"
       },
-      "windowTruncated": "The agent only sees the most recent part of this room's history."
+      "windowTruncated": "The agent only sees the most recent part of this room's history.",
+      "empty": {
+        "run": "No run records in this room yet",
+        "event": "No events here",
+        "talk": "No messages here",
+        "all": "Nothing here yet",
+        "noAbnormal": "No problems — every report is clean"
+      },
+      "runAnomalies": "{{n}} anomalies"
     },
     "invite": {
       "title": "Invite into room",

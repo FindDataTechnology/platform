@@ -1088,6 +1088,19 @@ export function ZhiyuRoomPage() {
               <Skeleton className="h-10 w-1/2" />
             </div>
           )}
+          {/* A filter that hides everything must SAY so (redesign-zhiyu-room-
+              surfaces 7.5). Measured on the live room 2026-11-25: switching to
+              「运行」 in a room with no fleet reports left the stream completely
+              blank while the counter read 0/4 — indistinguishable from a broken
+              stream. The message depends on WHY it is empty: nothing of that
+              kind at all, versus everything filtered out by 「只看异常」. */}
+          {visibleRows.length === 0 && baseRows.length > 0 ? (
+            <p className="py-6 text-center text-xs text-muted-foreground" data-testid="zhiyu-stream-empty">
+              {abnormalOnly && streamFilter === "run"
+                ? t("zhiyu.room.empty.noAbnormal")
+                : t(`zhiyu.room.empty.${streamFilter}`)}
+            </p>
+          ) : null}
           {visibleRows.map((row) => {
             // A fleet report, when the bridge stamped its structured facts onto
             // the row (redesign-zhiyu-room-surfaces 3.1). Checked BEFORE the

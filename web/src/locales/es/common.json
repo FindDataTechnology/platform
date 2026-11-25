@@ -4170,7 +4170,15 @@
         "consentBody": "Todos en la sala podrán ver el archivo que subas; el anfitrión paga la transcripción de voz.",
         "consentAccept": "Aceptar y subir"
       },
-      "windowTruncated": "El agente solo ve la parte más reciente del historial de esta sala."
+      "windowTruncated": "El agente solo ve la parte más reciente del historial de esta sala.",
+      "empty": {
+        "run": "Este espacio aún no tiene registros de ejecución",
+        "event": "No hay eventos",
+        "talk": "Aún no hay mensajes",
+        "all": "Aún no hay nada",
+        "noAbnormal": "Sin problemas: todos los informes están limpios"
+      },
+      "runAnomalies": "{{n}} anomalías"
     },
     "invite": {
       "title": "Invitar a la sala",
