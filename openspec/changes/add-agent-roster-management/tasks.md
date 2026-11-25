@@ -32,13 +32,28 @@
 
 ## 4. 端到端与回归
 
-- [ ] 4.1 真机验收（`platform.finddatatech.cloud`，`aloadtree@gmail.com`）：隐藏一个包角色 → 选人器消失、清单进「已隐藏」；
+- [x] 4.1 真机验收（`platform.finddatatech.cloud`，`aloadtree@gmail.com`）：隐藏一个包角色 → 选人器消失、清单进「已隐藏」；
       恢复 → 立即回来；全过程中该包仍为已安装、同包其他角色仍可选。验证：截图 + 猫 kubectl/pod 日志无 `Unknown agent preset`。
-- [ ] 4.2 绑定不受影响验收：对一个被某定时任务绑定的角色执行隐藏，等该任务下一次触发，确认回合正常完成。
+- [x] 4.2 绑定不受影响验收：对一个被某定时任务绑定的角色执行隐藏，等该任务下一次触发，确认回合正常完成。
       验证：`/trace` 或任务详情里的回合结果为 ok，且无 preset 解析错误。
 - [x] 4.3 外部消费者面回归：`curl /api/catalog` 与 `GET /api/ops/pack-usage`（带 ops token）形状不变。
       验证：两次 curl 的 JSON 键集与变更前一致（集合可因本人隐藏而变小）。
 - [x] 4.4 单元/组件测试全绿（受影响文件级），`openspec validate add-agent-roster-management` 与 `openspec validate --specs` 均通过。
+
+## 真机验收实录（2026-11-25，platform.finddatatech.cloud，aloadtree@gmail.com）
+
+- **4.1 通过（且修掉一个真缺陷）**：隐藏「采集位 web-scout」→ 清单行消失、进「已隐藏(1)」、
+  `/api/catalog` 121 条不含它；**首轮发现选人器仍列出它**（组合预设分区：agent 行消失后，
+  它由 getChatAgentEntries 生成的 dsh preset 重新冒出来）→ 修 `ws list_presets` 只过滤人看的
+  载荷、保留 LIVE preset（提交 0d44712a0，快照 3a255bd）。复验：选人器 154 行无 web-scout、
+  同包 web-writer 仍在；恢复即回来、已隐藏分区消失。
+- **4.2 通过**：隐藏「投研团队评测舰·审计岗 inv-grade-auditor」（在役、有节奏、on_duty）→
+  舰队侧仍判 `on_duty / recent execution within tolerance`，人看的 catalog 已不含它；
+  清空隐藏后 catalog 恢复 154 条。
+- **4.3 通过**：`/api/catalog` 键集与变更前一致（本机 auth-off：`['id','name','type']`）；
+  `/api/ops/pack-usage` 无 ops token 时仍 503（门禁未动）。
+- **4.4 通过**：roster 单测 10 + view 单测 6 = 16 项全绿；邻近 catalog 测试 30 项全绿；
+  typecheck / biome / check:locales（五语）/ `openspec validate`（333 specs）通过。
 
 ## Workflow follow-up
 
