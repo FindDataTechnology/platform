@@ -1,0 +1,46 @@
+# Tasks
+
+## 1. 先读清 sub2api 铸键鉴权面（决定 D2 走哪条）
+
+- [ ] 1.1 读 `sub2api/backend/internal/server/routes/user.go` 与 `handler/api_key_handler.go::Create`，
+  确认：客户身份 token 能否调 `POST /api/v1/keys` 铸**自己的**键；还是只有 admin 能铸、需「指定 owner」。
+  **验证**：写清结论到本 change 的 design 补记；若只能代铸，列出「指定 owner」参数与审计落点。
+- [ ] 1.2 用测试账号实调一次：客户 token → `POST /api/v1/keys` → 得到的键在**客户**用量面板可见。
+  **验证**：键归属账号 == 客户账号（不是平台账号），用量面板能查到它。
+
+## 2. facet CLI：凭据检测（不铸键也能先上线）
+
+- [ ] 2.1 `facet install` 末尾加凭据自检：读 `~/.facet/credentials.json`、`FACET_LLM_KEY`、各 harness LLM 配置，
+  按缺口打印「缺哪把、用途、补的命令」，两域分开说。
+  **验证**：无 `sk-` 时装完打印模型键指引、无 `wgk-` 时打印工具键指引，二者不合并；已有键则不打扰。
+- [ ] 2.2 加 `--self-test`：三种状态（都有 / 缺模型 / 缺工具）各断言输出正确。
+  **验证**：`node --test` 或自检脚本三态全过。
+
+## 3. facet key 子命令：设备授权铸键
+
+- [ ] 3.1 新增 `facet key provision`：复用 `connect` 的浏览器授权 → 回填范式，调 sub2api 铸 `sk-` 键；
+  存本地 0600；打印归属账号与用途；`--key sk-…` 作 headless 兜底。
+  **验证**：测试账号跑通铸键，键落盘 0600，归属是客户账号；无浏览器时 `--key` 路径可用。
+- [ ] 3.2 `facet key status`：看本地键是否在、归属谁、是否有效（调一次轻量端点）。
+  **验证**：有键显示归属与有效期；无效键报「已失效」并指路重铸。
+- [ ] 3.3 域校验：用 `sk-` 当工具面键、`wgk-` 当模型键，各被拒并指路。
+  **验证**：两条拒绝路径各一条测试。
+
+## 4. 写入 harness LLM 配置 + 真跑回合验证
+
+- [ ] 4.1 为 claude/codex/gemini 三家加 LLM 配置写入（env 或原生文件），按 `SKILLS_SUBDIR` 同一套目标表分派。
+  **验证**：写完后 `ANTHROPIC_BASE_URL`/`OPENAI_BASE_URL` + key 落在该 harness 实读的位置。
+- [ ] 4.2 写入后触发一次最小回合，模型真回内容才算完成；写错位置判未完成。
+  **验证**：真回一个回合 → 绿；故意写进不读的位置 → 红并报「位置不被该 harness 读取」。
+- [ ] 4.3 复用 rig 的消费探针口径（`fd-infra-deploy/tools/host/windows-rig/lanes/consumption-probe.mjs`）
+  作为「端到端真跑」的验收脚本，避免另造一套。
+  **验证**：同一 marker-flip 探针在 facet key 写完后能判 OK/present。
+
+## 5. 收口
+
+- [ ] 5.1 更新 `facet help` 与新子命令文档；`facet-editor-cli` spec 的 install 段补「凭据自检」一句。
+  **验证**：`facet help` 有 `key` 段；`openspec validate auto-provision-caller-key` 通过。
+
+## Workflow follow-up
+
+- 实施后按 openspec-archive-change 归档；归档前确认 1.x 结论写回 design（D2 走哪条定案）。

@@ -1,0 +1,70 @@
+# Design
+
+## Context
+
+见 proposal.md - Why。实现前要清楚的三件现状：
+
+1. **两把键是两个域**：`wgk-`（`facet connect` 铸，授权访问谦面 MCP/工具面）与 `sk-`（sub2api/萬星词元，
+   付客户自己的模型调用）。代码里已经分开（`facet.js:984` 明确「`sk-` 是 sub2api 键，属 prefs 域」；
+   `prefs` 子命令已消费 `sk-`）。本 change 补的是「检测 + 获取」这一段，不改这两个域本身。
+2. **sub2api 已有客户级铸键 API**：`POST /api/v1/keys`（`sub2api/backend/internal/server/routes/user.go`
+   的 authenticated group）。服务端已有 OIDC/设备授权（`pendingauthsession`）。
+3. **`facet connect` 已有「浏览器授权 → CLI 收令牌」范式**，本 change 复用它，不发明新流。
+
+## Goals / Non-Goals
+
+**Goals:**
+- 装完就能知道缺哪把键、一步补。
+- 一步铸一把**归属客户自己**的 `sk-` 键，计入他自己的余额。
+- 写完让 agent 真跑一个回合（消费证据，不是配置存在）。
+
+**Non-Goals:**
+- 不做计费/套餐/充值。不复刻 sub2api 控制台 UI。不改 `wgk-` 的铸造逻辑。
+
+## Decisions
+
+### D1：新子命令 `facet key`（而非塞进 connect）
+
+`connect` 管 `wgk-`（工具面）；词元键属另一个域。新增 `facet key provision|status`，保持两域命令分开，
+与代码里既有的域划分一致。
+
+**备选**：塞进 `connect --llm`——否决，会让「工具面授权」命令承担模型计费语义，违背 spec「两域互不冒充」。
+
+### D2：服务端凭什么替客户铸键——客户 OAuth，不共享 admin token
+
+客户在设备授权流里登录 **他自己的** sub2api 账号，服务端以**他的**身份调 `POST /api/v1/keys`。
+`SUB2API_ADMIN_*` 只用于平台运维，MUST NOT 用来替客户铸键（那会把费用落到平台账号）。
+
+**备选**：后端用服务账号代铸 + 映射——否决，除非能在铸键瞬间证明「扣的是客户余额」，否则违反 spec。
+若必须代铸，须走 sub2api 的「指定 owner」能力 + 审计，作为实施时先确认的点。
+
+### D3：写 harness 配置按目标分派，完成判据是真跑回合
+
+复用 `facet-cli` 已有的 `SKILLS_SUBDIR`/`MCP_TARGETS` 目标表，为每家加 LLM 配置位置（`ANTHROPIC_BASE_URL`/
+`OPENAI_BASE_URL` + key 的 env 或原生文件）。写入后**触发一次最小回合**，模型回内容才算完成。
+
+**备选**：只写配置不验证——否决，正是 `harness-delivery-matrix` 反复踩的「配置存在≠能力成立」。
+
+### D4：检测在 install 末尾，非阻塞、显式
+
+`install` 末尾读本地凭据状态（`~/.facet/credentials.json`、`FACET_LLM_KEY`、各 harness 配置），
+缺则打印指引，不打断安装（技能已落盘是有价值的）。
+
+## Risks / Trade-offs
+
+- **凭据是客户钱包** → 落盘 0600、不进日志/git；铸键留审计。
+- **设备授权流在 CLI 里体验** → 复用 `connect` 已验证的「开浏览器 → 回填」；
+  无浏览器（headless/CI）时给 `--key sk-…` 手动兜底。
+- **不同 harness 的 LLM 配置位置各异** → 先做已验证的三家（claude/codex/gemini），其余如实「未支持」。
+- **sub2api 铸键 API 的鉴权面** → 实施第一步先读 `routes/user.go` 确认客户 token 能否自铸；
+  不能则退回 D2 的代铸+指定 owner（需审计）。
+
+## Migration Plan
+
+- 纯增量：新子命令 + install 末尾加一步检测；不改现有 `connect`/`prefs` 行为。回滚=删新子命令与那步检测。
+- 上线顺序：先在 facet CLI 做检测 + 提示（不铸键也能用），再接通设备授权铸键，最后加真跑回合验证。
+
+## Open Questions
+
+- sub2api 是否支持「客户身份 token 调 POST /api/v1/keys 铸自己的键」，还是只有 admin 能铸？实施时读
+  `routes/user.go` 与 `api_key_handler.go::Create` 定；若要代铸，明确「指定 owner」参数与审计落点。
