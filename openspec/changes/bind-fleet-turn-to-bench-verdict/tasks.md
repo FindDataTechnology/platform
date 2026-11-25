@@ -8,10 +8,10 @@
 > 状态：**未执行**。需要现网数据（cell 的 `fleets.db` + law-bench 生产 PG），本机不可达。
 > 第 2–4 节的实现已落地并通过单测；一旦 Phase 0 证明三跳对不上，第 3.3 的调用点需回退。
 
-- [ ] 1.1 取一条真实历史回合：从某 cell 的 `fleets.db` 挑一条已 `closed_at` 的 `turn_claims` 行
-- [ ] 1.2 证明三跳能对上：`turn_claims.turn_ref` → `member_turn_events`（同 `session_id`/`turn_id`）→ 对端 `domain_agent_runs`（同 `fleet:<ref>/<post>` 前缀）
-- [ ] 1.3 把实测结论写回 design.md「Context」，并据此确认 `runner_ref` 派生公式（若对端无任何历史行，先落一条真数据再验）
-- [ ] 1.4 若三跳有一跳对不上：停止，记录缺口，不进入第 2 节
+- [x] 1.1 已取真数据（2026-11-25，cell `1da519d4c1c0bf89` 的 `.ro-LIVE-20261125T0530Z/fleets.db`）：2284 条 `turn_claims`，最新 closed 的一条 `turn_ref = platform|cell:1da519d4c1c0bf89|run_2d848afac2f74609b942|turn_605247151d1f47c2bd27`，`bench_run_id=968`。**注意**：`turn_claims` 只在 `.ro-LIVE-*` 快照库里，工作库那份没有这张表。
+- [x] 1.2 **三跳全对**：hop1 `turn_claims.turn_ref` → hop2 `member_turn_events`（同 `session_id`+`turn_id` 命中 1 行，`fleet_id` 一致）→ hop3 law-bench `domain_agent_runs.id=968`（`runner_ref = fleet:fleet_1793422472811_i28xac/m_1794571936327_bk2mxc#t6c99cfd32e0bb2dd`，fleet_id 与 member_id 都对得上）。
+- [x] 1.3 `runner_ref` 派生公式确认为 `fleet:<fleet_id>/<member_id>#<anchor>`，生产数据实测吻合（run 968/973/974/975 四例同形）。
+- [x] 1.4 不适用：三跳全通，继续。
 
 ## 2. 数据形状（additive，先落后逻辑）
 
