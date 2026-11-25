@@ -6,8 +6,9 @@
 // mocked publish/resolver, header identity). Pins:
 //   4.1  存量无 kind 读出 team；POST 接 kind=agent 落轻骨架；kind 非法 400；
 //        kind 创建后定死（PUT 改型 400）；agent 文档名字走 content.name
-//   4.2  校验链 kind 感知矩阵：agent 跳过 fleet 段、manifest/凭据/数据源照跑；
-//        agent 的 approve/cast/trial/signoff 显式 409（不靠 UI 藏按钮）
+//   4.2  校验链 kind 感知矩阵：agent 跳过 fleet 段、manifest/凭据/数据源照跑
+//   fix-agent-document-emit: agent 文档有 approve→cast（产物 category=agent、携
+//        _casting）；trial/trial-signoff 仍按 kind 409（无舰队可跑回合）
 //   4.3  skills 入 content：含 skills 的文档过校验（绿）；assembleManifest 携
 //        skills；发射产物与 content.skills 逐字段一致（旧工作室路径回归）
 //
@@ -63,12 +64,15 @@ function mount() {
     req.user = typeof email === "string" && email ? { email, groups: [] } : null;
     next();
   });
-  const publishClient = { async publish() { return { ok: true, packId: "pk_x", version: 1, body: {} }; } };
+  // fix-agent-document-emit: capture what the publisher actually received, so a
+  // test can assert the cast manifest's shape instead of guessing it.
+  const published = [];
+  const publishClient = { async publish({ manifest }) { published.push(manifest); return { ok: true, packId: `pk_${published.length}`, version: 1, body: {} }; } };
   const packResolver = async ({ refs }) => Object.fromEntries(refs.map((r) => [r, { packId: `pk_${r}`, name: r }]));
   createBlueprintRoutes(app, { authEnabled: true }, { db: store, publishClient, packResolver, trialDeps: { runTrial: async () => { throw new Error("trial must never be reached for agent kind"); } } });
   const server = http.createServer(app);
   server.listen(0);
-  return { server, store, base: `http://127.0.0.1:${server.address().port}` };
+  return { server, store, published, base: `http://127.0.0.1:${server.address().port}` };
 }
 
 const as = (email, init = {}) => ({
@@ -146,22 +150,48 @@ test("4.2 校验矩阵：agent 跳过 fleet 段；凭据/数据源/manifest 照�
   assert.ok(vt.errors.some((e) => e.entry === "fleet"));
 });
 
-test("4.2 agent 的 approve/cast/trial/signoff 显式 409（服务端闸，不靠 UI 藏）", async () => {
-  const { server, base } = mount();
+// fix-agent-document-emit D1: agent 型有 approve→cast（铸造=冻结 manifest 发版），
+// 没有 trial/trial-signoff（无舰队可跑回合）。kind 收窄流水线形状，不取消出包。
+test("fix-agent-document-emit: agent 文档 approve→cast 成功，trial/signoff 仍 409", async () => {
+  const { server, store, published, base } = mount();
   try {
     const created = await fetch(`${base}/api/blueprints`, as("alice@x", { method: "POST", body: JSON.stringify({ kind: "agent", content: AGENT_GREEN }) })).then(j);
     const id = created.blueprint.id;
-    const ver = created.blueprint.version;
-    for (const [path, body] of [
-      ["/approve", { expectVersion: ver }],
-      ["/cast", {}],
-      ["/trial", {}],
-      ["/trial-signoff", {}],
-    ]) {
-      const r = await fetch(`${base}/api/blueprints/${id}${path}`, as("alice@x", { method: "POST", body: JSON.stringify(body) }));
-      assert.equal(r.status, 409, `${path} must 409 for agent kind`);
+
+    // approve 对 agent 可用（校验必须全绿）。
+    const approve = await fetch(`${base}/api/blueprints/${id}/approve`, as("alice@x", { method: "POST", body: JSON.stringify({ expectVersion: created.blueprint.version }) }));
+    assert.equal(approve.status, 200, "approve must succeed for agent kind");
+    const approved = await approve.json();
+    assert.equal(approved.blueprint.status, "approved");
+    assert.equal(approved.blueprint.approvedBy, "alice@x");
+
+    // cast 对 agent 可用：产出一枚 category=agent 的市场包，文档落 cast 指针。
+    const cast = await fetch(`${base}/api/blueprints/${id}/cast`, as("alice@x", { method: "POST", body: JSON.stringify({}) }));
+    assert.equal(cast.status, 200, "cast must succeed for agent kind");
+    const castBody = await cast.json();
+    assert.equal(castBody.blueprint.status, "cast");
+    assert.ok(castBody.cast.packId, "cast must publish a pack id");
+    // 文档本身未被铸造篡改内容（发射不改文档）。
+    assert.equal(store.getBlueprint(id).content.kind, "agent");
+    assert.equal(store.getBlueprint(id).castPackId, castBody.cast.packId);
+
+    // 发布出去的清单形状：category=agent、无 fleet、带 _casting 出处。
+    assert.equal(published.length, 1, "exactly one publish for one cast");
+    const manifest = published[0];
+    assert.equal(manifest.category, "agent");
+    assert.equal(manifest.fleet, undefined);
+    assert.equal(manifest._casting.source, "fleet-blueprint-studio");
+    assert.equal(manifest._casting.blueprintId, id);
+    assert.equal(manifest._casting.approvedBy, "alice@x");
+    assert.deepEqual(manifest.agents, AGENT_GREEN.agents);
+
+    // trial / trial-signoff 仍按 kind 拒绝（无试跑车道），且点名 kind。
+    for (const endpoint of ["/trial", "/trial-signoff"]) {
+      const r = await fetch(`${base}/api/blueprints/${id}${endpoint}`, as("alice@x", { method: "POST", body: JSON.stringify({}) }));
+      assert.equal(r.status, 409, `${endpoint} must 409 for agent kind`);
       assert.equal((await r.json()).kind, "agent");
     }
+
     // validate 对 agent 照常可用（发射前自检通道）。
     const val = await fetch(`${base}/api/blueprints/${id}/validate`, as("alice@x", { method: "POST" }));
     assert.equal(val.status, 200);

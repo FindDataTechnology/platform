@@ -314,10 +314,9 @@ export function createBlueprintRoutes(app, ctx = null, { db = null, publishClien
     if (expectVersion !== owned.blueprint.version) {
       return res.status(409).json({ error: "version conflict — reload before approving", currentVersion: owned.blueprint.version });
     }
-    // 4.2: agent 型无铸造链（始终草稿 + 两发射口）——服务端显式 409，不靠 UI 藏按钮。
-    if (owned.blueprint.content?.kind === "agent") {
-      return res.status(409).json({ error: "agent-kind documents are not castable — emit a preset or a market draft instead", kind: "agent" });
-    }
+    // agent 型也走批准→铸造（fix-agent-document-emit D1）：kind 只收窄流水线形状
+    // （agent 无试跑/签字档），不取消铸造本身。原先这里一刀切 409，把「没有试跑链」
+    // 误读成「不能出包」，使只持供给域身份的创作者无法发布单角色智能体。
     const verdict = validateBlueprint(owned.blueprint.content);
     if (!verdict.ok) {
       // 校验不过的批准短路（spec scenario）：指名未过项，铸造/上架不发生。
@@ -333,10 +332,8 @@ export function createBlueprintRoutes(app, ctx = null, { db = null, publishClien
     const owned = requireOwnedBlueprint(req, res);
     if (!owned) return;
     const { user, blueprint } = owned;
-    // 4.2: agent 型无铸造链——服务端显式 409（批准/铸造/试跑/签字全部不适用）。
-    if (blueprint.content?.kind === "agent") {
-      return res.status(409).json({ error: "agent-kind documents are not castable — emit a preset or a market draft instead", kind: "agent" });
-    }
+    // agent 型同样可铸造（fix-agent-document-emit D1）——铸造=冻结 manifest 发版，
+    // 与「有无试跑链」正交。试跑/签字仍按 kind 拒绝（下方 trial 路由）。
     // 铸造准入（把五刀的例外收敛成一张表，见 server/blueprint-cast-state.js）：
     // ① 普通路径=草稿已批准；② 重新封印（add-blueprint-llm-assertions，报告绿+本人签字，
     // 否则市场里那份永远没有签字）；③ 陈旧指针自愈（2026-10-30 真机，坏试跑把报告覆盖成
@@ -435,9 +432,9 @@ export function createBlueprintRoutes(app, ctx = null, { db = null, publishClien
   router.post("/:id/trial", async (req, res) => {
     const owned = requireOwnedBlueprint(req, res);
     if (!owned) return;
-    // 4.2: agent 型无试跑链（无包可装台）——与 cast 同一道显式 409。
+    // agent 型无试跑车道（没有舰队可跑回合）——如实拒绝，pointed at the kind。
     if (owned.blueprint.content?.kind === "agent") {
-      return res.status(409).json({ error: "agent-kind documents have no trial lane — emit a preset or a market draft instead", kind: "agent" });
+      return res.status(409).json({ error: "agent-kind documents have no trial lane — there is no fleet to run a round", kind: "agent" });
     }
     if (owned.blueprint.status !== "cast") {
       return res.status(409).json({ error: "trial run requires a cast blueprint — cast before running the trial" });
@@ -483,9 +480,9 @@ export function createBlueprintRoutes(app, ctx = null, { db = null, publishClien
   router.post("/:id/trial-signoff", (req, res) => {
     const owned = requireOwnedBlueprint(req, res);
     if (!owned) return;
-    // 4.2: agent 型无报告可签（试跑被上面那道 409 挡死，防御性同钉）。
+    // agent 型无报告可签（试跑已按 kind 拒绝，防御性同钉）。
     if (owned.blueprint.content?.kind === "agent") {
-      return res.status(409).json({ error: "agent-kind documents have no trial report to sign", kind: "agent" });
+      return res.status(409).json({ error: "agent-kind documents have no trial report to sign (no trial lane)", kind: "agent" });
     }
     const report = owned.blueprint.trialReport;
     if (!report || !report.ranAt) {

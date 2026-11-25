@@ -51,7 +51,20 @@ export interface RibbonView {
 
 export const RIBBON_STAGE_ORDER: RibbonStageKey[] = ["draft", "approve", "cast", "trial", "sign"];
 
-export function teamRibbon(doc: RibbonDoc, ctx: RibbonContext): RibbonView {
+/** A document kind bounds the pipeline SHAPE (fix-agent-document-emit D2): a team
+ *  document has trial/sign/reseal; an agent document stops at cast (no fleet, so
+ *  no round to run — the server 409s trial/signoff by kind, mirrored here). */
+export type RibbonKind = "team" | "agent";
+
+/** The stage set per kind, in order. The agent set deliberately carries none of
+ *  trial/sign/reseal — their appearance on an agent ribbon would promise a lane
+ *  the server refuses. */
+export const RIBBON_STAGES: Record<RibbonKind, RibbonStageKey[]> = {
+  team: ["draft", "approve", "cast", "trial", "sign"],
+  agent: ["draft", "approve", "cast"],
+};
+
+export function teamRibbon(doc: RibbonDoc, ctx: RibbonContext, kind: RibbonKind = "team"): RibbonView {
   const { verdictOk, userEmail, saving } = ctx;
   // With auth off nobody is known — the approver-only cast gate is then the
   // server's job (a 403 there is honest); never disable on an unknown email.
@@ -59,14 +72,15 @@ export function teamRibbon(doc: RibbonDoc, ctx: RibbonContext): RibbonView {
   const isApprover = !knownUser || doc.approvedBy === userEmail;
   const signedFresh = doc.trialRanAt != null && doc.signedBy != null && doc.signedMatches;
 
+  const order = RIBBON_STAGES[kind];
   const stage = (key: RibbonStageKey, current: RibbonStageKey): { key: RibbonStageKey; state: StageState } => ({
     key,
-    state: key === current ? "current" : RIBBON_STAGE_ORDER.indexOf(key) < RIBBON_STAGE_ORDER.indexOf(current) ? "done" : "upcoming",
+    state: key === current ? "current" : order.indexOf(key) < order.indexOf(current) ? "done" : "upcoming",
   });
 
   if (doc.status === "draft") {
     return {
-      stages: RIBBON_STAGE_ORDER.map((k) => stage(k, "draft")),
+      stages: order.map((k) => stage(k, "draft")),
       next: { action: "approve", enabled: verdictOk && !saving, reasonKey: verdictOk ? null : "ribbonNeedGreen" },
       secondary: null,
       // Edited after a cast: the server reset status to draft and cleared the
@@ -77,7 +91,7 @@ export function teamRibbon(doc: RibbonDoc, ctx: RibbonContext): RibbonView {
 
   if (doc.status === "approved") {
     return {
-      stages: RIBBON_STAGE_ORDER.map((k) => stage(k, "cast")),
+      stages: order.map((k) => stage(k, "cast")),
       next: {
         action: "cast",
         enabled: isApprover && !saving,
@@ -89,9 +103,20 @@ export function teamRibbon(doc: RibbonDoc, ctx: RibbonContext): RibbonView {
   }
 
   // status === "cast"
+  // agent 文档的链止于 cast：没有 trial/sign/reseal，next 为 null（borne out by
+  // the stage set above, so this branch simply says "done").
+  if (kind === "agent") {
+    return {
+      stages: order.map((k) => ({ key: k, state: "done" as StageState })),
+      next: null,
+      secondary: null,
+      noticeKey: "ribbonCastRef",
+    };
+  }
+
   if (doc.trialRanAt == null) {
     return {
-      stages: RIBBON_STAGE_ORDER.map((k) => stage(k, "trial")),
+      stages: order.map((k) => stage(k, "trial")),
       next: { action: "trial", enabled: !saving, reasonKey: null },
       secondary: null,
       noticeKey: "ribbonCastRef",
@@ -99,7 +124,7 @@ export function teamRibbon(doc: RibbonDoc, ctx: RibbonContext): RibbonView {
   }
   if (!signedFresh) {
     return {
-      stages: RIBBON_STAGE_ORDER.map((k) => stage(k, "sign")),
+      stages: order.map((k) => stage(k, "sign")),
       next: { action: "sign", enabled: !saving, reasonKey: null },
       secondary: doc.signedBy != null && !doc.signedMatches ? { action: "unsign", enabled: !saving, reasonKey: null } : null,
       noticeKey: doc.signedBy != null && !doc.signedMatches ? "ribbonSignStale" : "ribbonCastRef",
@@ -108,7 +133,7 @@ export function teamRibbon(doc: RibbonDoc, ctx: RibbonContext): RibbonView {
   // Green + signed + unmodified since approval → reseal (cast again so the
   // signed report rides into the market manifest). Approver discipline holds.
   return {
-    stages: [...RIBBON_STAGE_ORDER.map((k) => ({ key: k, state: "done" as StageState })), { key: "reseal", state: "current" as StageState }],
+    stages: [...order.map((k) => ({ key: k, state: "done" as StageState })), { key: "reseal", state: "current" as StageState }],
     next: {
       action: "reseal",
       enabled: isApprover && !saving,

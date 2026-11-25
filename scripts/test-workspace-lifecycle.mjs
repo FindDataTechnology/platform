@@ -109,3 +109,62 @@ test("a save in flight disables the next action (nothing lies while writing)", (
   const r = teamRibbon(draft(), ctx({ saving: true }));
   assert.equal(r.next?.enabled, false);
 });
+
+// ── fix-agent-document-emit D2: agent documents stop at cast ─────────────────
+
+test("agent draft: next=approve, gated on green (same approve gate)", () => {
+  const r = teamRibbon(draft(), ctx(), "agent");
+  assert.equal(r.next?.action, "approve");
+  assert.equal(r.next?.enabled, true);
+  const red = teamRibbon(draft(), ctx({ verdictOk: false }), "agent");
+  assert.equal(red.next?.enabled, false);
+  assert.equal(red.next?.reasonKey, "ribbonNeedGreen");
+  // The agent stage set is exactly draft/approve/cast — nothing borrowed.
+  assert.deepEqual(r.stages.map((s) => s.key), ["draft", "approve", "cast"]);
+});
+
+test("agent approved: next=cast, approver-only (server still enforces 403)", () => {
+  const mine = teamRibbon(draft({ status: "approved", approvedBy: "me@x.io" }), ctx(), "agent");
+  assert.equal(mine.next?.action, "cast");
+  assert.equal(mine.next?.enabled, true);
+  const theirs = teamRibbon(draft({ status: "approved", approvedBy: "someone@else.io" }), ctx(), "agent");
+  assert.equal(theirs.next?.action, "cast");
+  assert.equal(theirs.next?.enabled, false);
+  assert.equal(theirs.next?.reasonKey, "ribbonOnlyApprover");
+});
+
+test("agent cast: pipeline ends — no next action, and NO trial/sign/reseal stage ever appears", () => {
+  const r = teamRibbon(
+    draft({ status: "cast", approvedBy: "me@x.io", castPackId: "p", castPackVersion: 1 }),
+    ctx(),
+    "agent",
+  );
+  assert.equal(r.next, null, "agent cast has no further server action");
+  assert.equal(r.noticeKey, "ribbonCastRef");
+  const keys = r.stages.map((s) => s.key);
+  assert.deepEqual(keys, ["draft", "approve", "cast"]);
+  for (const absent of ["trial", "sign", "reseal"]) {
+    assert.ok(!keys.includes(absent), `${absent} must never render on an agent ribbon`);
+  }
+  // Every stage reads done — the agent lane is complete after cast.
+  assert.ok(r.stages.every((s) => s.state === "done"));
+});
+
+test("agent ribbon ignores a stray trial report: still no trial/sign stage, still no next", () => {
+  // A team document that was cast then turned... impossible (kind is fixed), but
+  // a trial report on an agent doc must not resurrect team stages.
+  const r = teamRibbon(
+    draft({ status: "cast", approvedBy: "me@x.io", castPackId: "p", trialRanAt: 100, signedBy: "me@x.io", signedMatches: true }),
+    ctx(),
+    "agent",
+  );
+  assert.equal(r.next, null);
+  assert.ok(!r.stages.some((s) => ["trial", "sign", "reseal"].includes(s.key)));
+});
+
+test("team ribbon is unchanged by the kind parameter (default + explicit)", () => {
+  const implicit = teamRibbon(draft({ status: "cast", castPackId: "p" }), ctx());
+  const explicit = teamRibbon(draft({ status: "cast", castPackId: "p" }), ctx(), "team");
+  assert.deepEqual(implicit, explicit);
+  assert.equal(implicit.next?.action, "trial");
+});

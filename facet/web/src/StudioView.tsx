@@ -81,6 +81,16 @@ export function StudioView({ onExit, onOpenFleets }: { onExit?: () => void; onOp
       return true;
     }
     // 壹座's own pages — the market is this host's packs view.
+    // fix-agent-document-emit D3: an emit/secondary action may name ONE pack
+    // (`/agents/<id>`) — that maps to this host's detail view `#/packs/<id>`,
+    // not a bare exit-to-list (the user asked to see the entry just published).
+    if (to.startsWith("/agents/")) {
+      const id = to.slice("/agents/".length).split(/[?#]/)[0];
+      if (id) {
+        window.location.hash = `#/packs/${encodeURIComponent(decodeURIComponent(id))}`;
+        return true;
+      }
+    }
     if (to.startsWith("/agents")) {
       onExit?.();
       return true;

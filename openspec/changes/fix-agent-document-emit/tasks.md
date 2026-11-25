@@ -1,0 +1,37 @@
+# Tasks
+
+## 1. 服务端：agent 文档开铸造车道
+
+- [x] 1.1 `server/routes/blueprints.js` 的 `POST /:id/approve` 去掉 `kind === "agent"` 的 409；验证：agent 文档 validate 绿后 approve 返回 200 且 `approvedBy` 落戳（新增 `server/routes/__tests__` 或 `scripts/test-agent-document-cast.mjs` 一条断言）。
+- [x] 1.2 同文件 `POST /:id/cast` 去掉 `kind === "agent"` 的 409；验证：测试里 approve→cast 返回 200，`cast.packId` 非空。
+- [x] 1.3 `POST /:id/trial` 与 `POST /:id/trial-signoff` 的 409 保留，文案改为点名「agent 文档无试跑车道——没有舰队可跑回合」；验证：测试断言两者仍 409 且 `body.kind === "agent"`。
+- [x] 1.4 测试断言铸造产物：`publisher.getPack({packId}).manifest.category === "agent"`、`manifest.fleet === undefined`、`manifest._casting.blueprintId === 文档 id`；验证：同 1.2 的测试文件。
+
+## 2. 前端：agent 版 ribbon 投影
+
+- [x] 2.1 `web/src/lib/workspace-lifecycle.ts` 把 `teamRibbon` 扩为 `ribbon(doc, ctx, kind)`（或新增 `agentRibbon` 共用 `stage`/`isApprover`）：agent 阶段集为 `["draft","approve","cast"]`，cast 态无 next action；验证：`scripts/test-workspace-lifecycle.mjs` 新增 agent 三条（draft→approve 受 verdictOk 门、approved→cast 受 approver 门、cast→next=null 且 stages 不含 trial/sign/ reseal）。
+- [x] 2.2 `RibbonStageKey` 不新增值；agent 视图的 `stages` 数组里出现 `trial`/`sign`/`reseal` 即为缺陷，测试反断言。验证：同 2.1 测试。
+- [x] 2.3 `web/src/pages/AgentStudioPage.tsx` 渲染 ribbon 的条件从 `docKind === "team"` 放开到两种 kind，传入 kind；验证：`e2e/agent-studio-kind` 的类型断言改为新形态（或新增一条「agent 文档渲染 ws-ribbon」）。
+
+## 3. 前端：Studio 发射口替换
+
+- [x] 3.1 删除 `AgentStudioPage.tsx` 的 `ws-emit` 区块、`emitPreset`、`emitDraft` 及其 import（`presetsApi` 若仅此处用则一并去）；验证：`rg "ws-emit-preset|ws-emit-draft|emitPreset|emitDraft" web/src` 零命中。
+- [x] 3.2 agent/team 铸后（`doc.status === "cast"`）呈现「装进工作台试用」+「查看市场详情」两项：试用走既有 `trialHandoffHref(runOrigin, castPackId)` 深链，详情走 `onNavigate(/agents/<id>)`；验证：`web/src/pages/AgentStudioPage.tsx` 有对应 testid（`ws-trial-handoff` / `ws-open-market`），且 `facet/web/src/StudioView.tsx` 的 `handleNavigate` 已解析 `/agents` 前缀。
+- [x] 3.3 team 铸后的既有 `ws-deploy-team` 不变；验证：`rg "ws-deploy-team" web/src` 仍命中且 `deployTeam` 未被删。
+
+## 4. 文案
+
+- [x] 4.1 `web/src/locales/{en,zh-CN,es,fr,ja}/common.json` 新增 agent ribbon 终止态与试用/详情入口文案（`studio.workspace.agentRibbon.*` / `studio.workspace.trialHandoff` / `studio.workspace.openMarket`）；验证：`npm run check:locales` 五语 parity 通过。
+- [x] 4.2 删除只被发射口使用的旧文案键（`studio.emit.preset`/`studio.emit.draft`/`studio.emit.presetOk`/`studio.emit.draftOk`），若被别处引用则保留；验证：`rg "studio.emit.(preset|draft)" web/src` 零命中后再删。
+
+## 5. 验收
+
+- [x] 5.1 本机红绿对照：`node --test scripts/test-workspace-lifecycle.mjs` + 新增的服务端铸造测试全绿；验证：命令输出 0 failure。
+- [x] 5.2 `npm --prefix web run typecheck` 通过（本机只跑这两项，全量交 CI）；验证：命令退出码 0。
+- [ ] 5.3 上产后真机走查（供片后）：谦面身份新建 agent 文档 → 校验绿 → 批准 → 铸造 → 市场出现 `category: "agent"` 新版本 → 试用深链可打开；trial/signoff 仍 409；验证：浏览器实测截图/记录写回 tasks。
+- [x] 5.4 `openspec validate fix-agent-document-emit --strict` 通过；验证：命令退出码 0。
+
+## Workflow follow-up
+
+- 归档前确认 5.3 的真机记录已落档（无真人走查不得归档）。
+- 管理面 IA 合并（四个 section / 统一创建入口）为独立 change，不在本单范围。

@@ -25,9 +25,8 @@ import { useAuthStore } from "@/hooks/useAuth";
 import { useExtensionsStore } from "@/hooks/useExtensionsStore";
 import * as bp from "@/lib/blueprint-api";
 import type { Blueprint, BlueprintContent, BlueprintSummary, TrialReport, ValidationVerdict } from "@/lib/blueprint-api";
-import * as presetsApi from "@/lib/presets-api";
-import * as packsApi from "@/lib/packs-api";
-import type { PackManifest, PackManifestAgent, PackManifestMcp, PackManifestSkill } from "@/lib/packs-api";
+import type { PackManifestAgent, PackManifestMcp, PackManifestSkill } from "@/lib/packs-api";
+import { trialHandoffHref } from "@/lib/trialHandoff";
 import { AgentSpecSheet } from "@/components/packs/AgentSpecSheet";
 import { AgentBucketsEditor } from "@/components/studio/AgentBucketsEditor";
 import { DocumentLibrary, DOC_STATUS_TONE } from "@/components/studio/DocumentLibrary";
@@ -45,7 +44,6 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { StatusPill } from "@/components/ui/status-pill";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { Tooltip } from "@/components/ui/tooltip";
 import { showToast } from "@/components/ui/toast";
 import { useDocSoftLock } from "@/lib/workspace-soft-lock";
 import { recordStudioMetric } from "@/lib/studio-metrics";
@@ -642,67 +640,19 @@ export function AgentStudioPage({
     }
   }, [doc, go, t, runOrigin, onDeployTeam]);
 
-  // ── emit ports (never mutate the document; re-validate at emit) ──────────
-  const selectedAgent = useMemo(
-    () => ((content?.agents ?? []) as PackManifestAgent[]).find((a) => a.id === selectedAgentId) ?? null,
-    [content?.agents, selectedAgentId],
-  );
+  // ── cast exits (never mutate the document) ───────────────────────────────
   const docValid = verdict?.ok === true;
 
-  const emitPreset = async () => {
-    if (!doc || !selectedAgent || !docValid) return;
-    setBusy("emit-preset");
-    try {
-      const mcp = (content?.mcpServers ?? []) as PackManifestMcp[];
-      // 4.3: 技能桶从持久文档读（不再恒空丢桶）；岗位只挂文档声明的技能名。
-      const skillNames = ((content?.skills ?? []) as PackManifestSkill[]).map((s) => s.name).filter(Boolean);
-      await presetsApi.createCustomPreset({
-        name: selectedAgent.name || selectedAgent.id,
-        persona: selectedAgent.persona,
-        skills: skillNames,
-        mcpServers: mcp.map((m) => m.registryName),
-        mcpTools: Object.fromEntries(mcp.filter((m) => m.allowTools?.length).map((m) => [m.registryName, m.allowTools!])),
-      });
-      if (doc) recordStudioMetric({ type: "emit", at: Date.now(), docId: doc.id, emit: "preset" });
-      showToast({ severity: "success", title: t("studio.emit.presetOk", { name: selectedAgent.name || selectedAgent.id }) });
-    } catch (err) {
-      showToast({ severity: "error", title: t("studio.emit.failed", { message: (err as Error).message }) });
-    } finally {
-      setBusy(null);
+  // fix-agent-document-emit D3: 「装进工作台试用」——供给域把铸造产物交给运行域承接，
+  // 走 supply-studio 既有的 trial hand-off 深链（与 deployCastPack= 同一条通道）。
+  // 供给域不执行包内技能/工具，只把引用带过去；没有运行域就如实说明去哪试。
+  const openTrial = () => {
+    if (!doc?.castPackId) return;
+    if (runOrigin) {
+      window.open(trialHandoffHref(runOrigin, doc.castPackId), "_blank", "noopener");
+      return;
     }
-  };
-
-  const emitDraft = async () => {
-    if (!doc || !docValid) return;
-    setBusy("emit-draft");
-    try {
-      const c = content;
-      // The open content shape carries the fork lineage we seeded at ?fork=
-      // time; the packs API validates the provenance record itself.
-      const prov = (c?.provenance as { forkOf?: { packId: string; version: number }; license?: string } | undefined)?.forkOf
-        ? (c?.provenance as PackManifest["provenance"])
-        : undefined;
-      // 4.3: 名字/一句话两 kind 各自的落点（agent 在顶层，team 在 boundary）。
-      const isAgent = (c?.kind ?? "team") === "agent";
-      await packsApi.createPackDraft({
-        name: (isAgent ? c?.name : c?.boundary?.name) ?? doc.name,
-        description: (isAgent ? c?.description : c?.boundary?.oneLine) ?? doc.oneLine,
-        tags: (c?.tags as string[] | undefined) ?? [],
-        entries: {
-          skills: ((c?.skills ?? []) as PackManifestSkill[]),
-          mcpServers: (c?.mcpServers ?? []) as PackManifestMcp[],
-          agents: (c?.agents ?? []) as PackManifestAgent[],
-          ...(prov ? { provenance: prov } : {}),
-        },
-      });
-      if (doc) recordStudioMetric({ type: "emit", at: Date.now(), docId: doc.id, emit: "draft" });
-      showToast({ severity: "success", title: t("studio.emit.draftOk") });
-      go("/agents?tab=market");
-    } catch (err) {
-      showToast({ severity: "error", title: t("studio.emit.failed", { message: (err as Error).message }) });
-    } finally {
-      setBusy(null);
-    }
+    showToast({ severity: "info", title: t("studio.workspace.castExits.trialNoRunDomain") });
   };
 
   // ── AI drafting ───────────────────────────────────────────────────────────
@@ -765,6 +715,8 @@ export function AgentStudioPage({
   };
 
   // ── ribbon projection ─────────────────────────────────────────────────────
+  // fix-agent-document-emit D2: both kinds render a ribbon; the KIND bounds the
+  // stage set (agent stops at cast — the server 409s trial/signoff by kind).
   const ribbonView = useMemo(() => {
     if (!doc) return null;
     const report = trialOf(doc);
@@ -779,8 +731,9 @@ export function AgentStudioPage({
         signedMatches: report?.signoff?.reportRanAt != null && report?.signoff?.reportRanAt === report?.ranAt,
       },
       { verdictOk: docValid, userEmail, saving: saveState === "saving" || busy !== null },
+      docKind,
     );
-  }, [doc, docValid, userEmail, saveState, busy]);
+  }, [doc, docKind, docValid, userEmail, saveState, busy]);
 
   const totalTools = (registryName: string) => marketCatalog?.mcpServers?.find((s) => s.name === registryName)?.toolList?.length ?? null;
 
@@ -1214,17 +1167,20 @@ export function AgentStudioPage({
         {/* ── Inspector: ribbon / spec sheet / validation / emit ── */}
         {showInspector && (
           <aside className="flex w-80 shrink-0 flex-col gap-4 overflow-y-auto border-l border-border p-3" data-testid="ws-inspector">
-            {doc && docKind === "team" && ribbonView && <LifecycleRibbon view={ribbonView} onAction={onRibbonAction} busy={busy !== null} trialRunning={trialRunning} />}
+            {/* fix-agent-document-emit D2: both kinds render the ribbon — an agent
+                document's chain ends at cast, which the projection already bounds. */}
+            {doc && ribbonView && <LifecycleRibbon view={ribbonView} onAction={onRibbonAction} busy={busy !== null} trialRunning={trialRunning} />}
             {/* 7.1: the cast stage's walk-out-the-door action — provision the
-                live fleet from the cast pack (born paused), then land on it. */}
+                live fleet from the cast pack (born paused), then land on it.
+                team only: an agent document has no fleet to provision. */}
             {doc && docKind === "team" && doc.status === "cast" && doc.castPackId && (
               <Button size="sm" className="w-full" onClick={() => void deployTeam()} disabled={busy !== null} data-testid="ws-deploy-team">
                 <Blocks className="h-3.5 w-3.5" /> {t("studio.workspace.deployTeam")}
               </Button>
             )}
             {doc && docKind === "agent" && (
-              // 4.4: agent 文档没有团队档位——始终草稿 + 两发射口常驻（服务端
-              // approve/cast 409 同源），此处只如实说明，不画假进度。
+              // agent 文档的档位说明（ribbon 已承载动作；这里只保留 kind 徽章 +
+              // 「无试跑／签字档」的如实说明，不画假进度）。
               <div className="rounded-md border border-border p-3" data-testid="ws-agent-draft-card">
                 <div className="flex items-center gap-2">
                   <StatusPill status={DOC_STATUS_TONE[doc.status]} label={t(`studio.blueprint.status.${doc.status}`)} />
@@ -1248,23 +1204,36 @@ export function AgentStudioPage({
                   mcp={((content?.mcpServers ?? []) as PackManifestMcp[]).map((m) => ({ ...m, totalTools: totalTools(m.registryName) }))}
                 />
                 <ValidationPanel verdict={verdict} verifying={verifying} docId={doc?.id ?? null} />
-                <div className="space-y-2 border-t border-border pt-3" data-testid="ws-emit">
-                  <p className="text-xs font-medium text-muted-foreground">{t("studio.workspace.emit.section")}</p>
-                  <Tooltip content={docValid ? "" : t("studio.workspace.emit.needGreen")}>
-                    <span className="block">
-                      <Button size="sm" className="w-full" disabled={!docValid || !selectedAgent || busy !== null} onClick={() => void emitPreset()} data-testid="ws-emit-preset">
-                        {busy === "emit-preset" ? t("studio.emit.busy") : t("studio.emit.preset")}
-                      </Button>
-                    </span>
-                  </Tooltip>
-                  <Tooltip content={docValid ? "" : t("studio.workspace.emit.needGreen")}>
-                    <span className="block">
-                      <Button size="sm" variant="outline" className="w-full" disabled={!docValid || !(content?.agents?.length) || busy !== null} onClick={() => void emitDraft()} data-testid="ws-emit-draft">
-                        {busy === "emit-draft" ? t("studio.emit.busy") : t("studio.emit.draft")}
-                      </Button>
-                    </span>
-                  </Tooltip>
-                </div>
+                {/* fix-agent-document-emit D3: the two cell-local emit actions
+                    (preset/draft) are gone — the supply host carries no cell, so
+                    those endpoints 404 here by construction. What a cast document
+                    offers is the run-domain hand-off the supply-studio contract
+                    already defines: try it in the workspace, or open the market
+                    entry it just published. */}
+                {doc.status === "cast" && doc.castPackId && (
+                  <div className="space-y-2 border-t border-border pt-3" data-testid="ws-cast-exits">
+                    <p className="text-xs font-medium text-muted-foreground">{t("studio.workspace.castExits.section")}</p>
+                    <Button
+                      size="sm"
+                      className="w-full"
+                      disabled={busy !== null}
+                      onClick={() => void openTrial()}
+                      data-testid="ws-trial-handoff"
+                    >
+                      {t("studio.workspace.castExits.trial")}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="w-full"
+                      disabled={busy !== null}
+                      onClick={() => go(`/agents/${encodeURIComponent(doc.castPackId as string)}`)}
+                      data-testid="ws-open-market"
+                    >
+                      {t("studio.workspace.castExits.openMarket")}
+                    </Button>
+                  </div>
+                )}
               </>
             )}
           </aside>
