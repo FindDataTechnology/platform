@@ -19,6 +19,24 @@ const repo = path.resolve(import.meta.dirname, "..");
 const PORT = Number(process.env.E2E_FACET_SHELL_PORT || 3209);
 const webDir = path.join(repo, "facet/web");
 const dataRoot = fs.mkdtempSync(path.join(os.tmpdir(), "facet-shell-e2e-"));
+// Site root for the generated static family (SITE_ROOT in facet/index.js serves
+// `/generated/*` from FACET_SITE_ROOT, NOT from the SPA dist). The catalog
+// "all" tab's per-species preview rows come from `/generated/counts.json`, which
+// plaza-export produces at DEPLOY time — a bare `facet/web` build never emits it,
+// so without this the shell spec's `catalog-all-preview-*` anchors never render
+// in CI while the live site shows them (a harness fixture gap, not a product bug;
+// 2026-11-25). Seed the minimal counts.json the preview reader expects.
+const siteRoot = fs.mkdtempSync(path.join(os.tmpdir(), "facet-shell-site-"));
+{
+  fs.mkdirSync(path.join(siteRoot, "generated"), { recursive: true });
+  const species = ["pack", "skill", "mcp", "facade", "data-anchor"];
+  const preview = {};
+  for (const s of species) preview[s] = [{ name: `${s} preview`, blurb: "e2e shell preview row" }];
+  fs.writeFileSync(
+    path.join(siteRoot, "generated", "counts.json"),
+    JSON.stringify({ byCategory: [], preview }),
+  );
+}
 
 // Always build unless explicitly skipped (FACET_SHELL_SKIP_BUILD=1, local
 // fast iteration): a git checkout gives src and dist identical mtimes, so a
@@ -39,6 +57,7 @@ const service = spawn("node", ["facet/index.js"], {
     PORT: String(PORT),
     FACET_DATA_ROOT: dataRoot,
     FACET_WEB_DIST: path.join(webDir, "dist"),
+    FACET_SITE_ROOT: siteRoot,
     // Deliberately no Logto env: anonymous face is a supported degradation of
     // the real service. The internal token arms the proxy identity channel
     // (add-facet-content-management e2e drives the data plane with real
