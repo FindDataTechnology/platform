@@ -65,7 +65,8 @@ const CONSUME_SKILLS = [
   ["fd-daas-based-data-fetch", "按 data-fetch 工作流清单取数：经 fd-open-data-mcp 解析实体并按日期读概念值，返回数据行与来源标识，可选落库"],
   ["fd-daas-fetch-data", "在 daas 注册表查实体、定位覆盖它的数据源，并在源数据上定义指标（daas_* 工具 + indicators 工作流清单）"],
   ["fd-datasource-akshare", "用 scraw-akshare 抓 A 股行情与财务数据：全部 spider 命令、CLI 参数、库表结构与已知坑位速查，跑任何抓取前先读它"],
-  ["fd-daas-research", "跑完整研究管线（实体→指标→看板→报告）：经 research 工作流清单检索概念、落研究包并生成 markdown 报告"],
+  ["fd-daas-research", "研究入口（本地开发）：收集研究参数并按 research-workflow 的流程推进；执行正文见 research-workflow"],
+  ["research-workflow", "研究全流程：界定问题→检索挑选→补取数据→成包出报告→升格判断，判断在技能正文里，不依赖服务端 workflow"],
   ["fd-daas-brainstorm", "研究目标头脑风暴：把模糊想法聊成具体研究计划（可锚定名家投资方法论），只产出计划再交棒研究管线"],
   ["fd-daas-dashboard", "查找/打开/检视既有独立 HTML 看板：列出、按关键词搜索、看简介与数据血缘、浏览器打开并查询底层数据（只读）"],
   ["fd-daas-pdf", "PDF/文本本地向量化与语义检索：抽取分块、sentence-transformers 嵌入存 daas.db，KNN 问答带文档页码引用，不出网"],
@@ -117,8 +118,12 @@ const PERSONA = `你是「数据-分析师」——谦面的数据分析工作�
 // 明写 "NO MCP tools" 的（dashboard/看板类）不贡献条目；改技能清单时同步核对这里。
 
 // 消费八件套实际用面：工作流/research 管线 + 实体指标查询 + PDF 抽取 + 集合同步。
+// 工具面刻意等于线上 v9 已发布的 25 个：建集合/建规则/跑指标这些写面在
+// tool_surface 分级里是 internal，发布闸的商业闭包不放行；research-workflow
+// 因此只读不建（见该技能阶段 4「集合缺失怎么办」）。
 export const ANALYSIS_ALLOW_TOOLS = [
-  "daas_calculate_indicator", "daas_create_indicator", "daas_extract_file",
+  "daas_calculate_indicator",
+  "daas_extract_file",
   "daas_extract_text", "daas_get_entity", "daas_get_entity_coverage",
   "daas_get_indicator", "daas_list_indicator_ops", "daas_list_indicators",
   "daas_run_indicator", "daas_search_entities", "daas_sync_entity_collection",
@@ -126,6 +131,13 @@ export const ANALYSIS_ALLOW_TOOLS = [
   "research_create", "research_generate_report", "research_get", "research_list",
   "research_refresh", "workflow_get", "workflow_inspect", "workflow_list",
   "workflow_resume", "workflow_run",
+];
+
+// 研究技能阶段 2-3（检索概念、看覆盖、补取数据）全在 fd-open-data-mcp 上，
+// 消费包因此必须挂它；此前只挂 fd-daas-mcp，research-workflow 装了也取不到数。
+export const OPEN_DATA_ALLOW_TOOLS = [
+  "ai_search", "coverage_report", "get_entity", "list_concepts",
+  "list_entities", "read", "read_series", "resolve_entity",
 ];
 
 // 创作五件套实际用面：规则四型创作/试跑 + 实体集与指标集 CRUD + 工作流建指标。
@@ -155,7 +167,11 @@ export function buildAnalysisPack(opts = {}) {
     // MCP 引用（10-06 补）：技能正文依赖 daas_* 工具，不挂 fd-daas-mcp 的包是半成品。
     // registryName 可被 --registry-name 覆盖（per-customer 工作区实例）。
     // allowTools（10-11 补）：消费面白名单，见上 ANALYSIS_ALLOW_TOOLS 注。
-    mcpServers: [{ registryName: opts.registryName || "fd-daas-mcp", allowTools: ANALYSIS_ALLOW_TOOLS }],
+    mcpServers: [
+      { registryName: opts.registryName || "fd-daas-mcp", allowTools: ANALYSIS_ALLOW_TOOLS },
+      // 研究技能的概念检索/补取数据在开放数据面上（见 OPEN_DATA_ALLOW_TOOLS 注）。
+      { registryName: opts.openDataRegistryName || "fd-open-data-mcp", allowTools: OPEN_DATA_ALLOW_TOOLS },
+    ],
     agents: [],
   };
 }
