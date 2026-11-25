@@ -609,7 +609,20 @@ test("a filter survives a reload and the detail round trip", async ({ page }) =>
   // set — before the refetch landed).
   await expect(cards).toHaveCount(1, { timeout: 15000 });
   expect(new URL(page.url()).searchParams.get("line")).toBeTruthy();
+  const reloadReq = page.waitForRequest(
+    (r) => r.url().includes("/api/packs?") && !r.url().includes("/facets"),
+    { timeout: 5000 },
+  );
   await page.reload();
+  // Diagnose the CI-only "reload shows 3 again": log the URL and the first
+  // /api/packs request the reloaded page fires, so the failure tells us whether
+  // the line param was dropped (URL) or the fetch went out without category.
+  const req = await reloadReq.catch(() => null);
+  const q = req ? new URL(req.url()).searchParams : null;
+  console.log(
+    `[packs:584 reload] url=${page.url()} ` +
+      `line=${q ? q.get("line") : "?"} category=${q ? q.get("category") : "?"} search=${q ? q.get("q") : "?"}`,
+  );
   await expect(cards).toHaveCount(1, { timeout: 15000 });
 
   // 从详情页返回 → 仍在（这是真实读者的路径：点进去看看，再退回来）
