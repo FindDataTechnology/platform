@@ -79,10 +79,16 @@ test("载入后 drain：挂起的那一轮真的进补跑（catchUpPending + 一
   await bootWith([dailyRecord()]);
   assert.equal(cron.isEngineInitialized(), true);
   const counts = cron.drainPendingMakeups();
-  assert.equal(counts.makeup, 1, "载入后统一裁决 ⇒ makeup");
+  // Diagnosis for the per-file runner (2026-11-25): if this regresses again, the
+  // failure must say WHY — was the task not loaded (no-task) or parked wrong.
+  assert.equal(
+    counts.makeup,
+    1,
+    `载入后统一裁决 ⇒ makeup（got counts=${JSON.stringify(counts)}, records=${engine.allRecords().map((r) => r.id).join(",")}）`,
+  );
   assert.equal(counts["no-task"], 0);
   const rec = engine.getRecord("job_boot_daily");
-  assert.equal(rec.catchUpPending, true, "补跑标记落在记录上（读面据此显示【补跑】）");
+  assert.equal(rec?.catchUpPending, true, "补跑标记落在记录上（读面据此显示【补跑】）");
 });
 
 test("drain 幂等：再跑一次什么都不做", async () => {
