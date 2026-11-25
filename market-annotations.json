@@ -1,5 +1,152 @@
 {
  "entries": {
+  "capability-catalog": {
+   "annotation": {
+    "canonical": {
+     "brief": "Versioned-ontology capability catalog MCP (4 tools): governed listings, serving edges (server,tool)→capability, a small has-serving-edge check, and model-C per-principal capability resolution."
+    },
+    "human": {
+     "en": {
+      "name": "Capability catalog",
+      "summary": "Answers “is this (server, tool) really in the catalog” and “which capabilities can this principal actually use” — a versioned-ontology capability set narrowed by authorisation.",
+      "whenToUse": "For reference validation before publishing a pack, assembly-time capability resolution, or narrowing a capability list by the caller's authorisation."
+     },
+     "es": {
+      "name": "Catálogo de capacidades",
+      "summary": "Responde «¿está realmente en el catálogo este (server, tool)?» y «¿qué capacidades puede usar este principal?»: un conjunto sobre una ontología versionada, acotado por autorización.",
+      "whenToUse": "Para validar referencias antes de publicar un pack, resolver capacidades en el ensamblaje, o acotar una lista de capacidades por la autorización del llamante."
+     },
+     "fr": {
+      "name": "Catalogue de capacités",
+      "summary": "Répond à « ce (server, tool) est-il au catalogue ? » et « quelles capacités ce principal peut-il utiliser ? » : un ensemble sur une ontologie versionnée, restreint par l'autorisation.",
+      "whenToUse": "Pour valider des références avant de publier un pack, résoudre les capacités à l'assemblage, ou restreindre une liste selon l'autorisation de l'appelant."
+     },
+     "ja": {
+      "name": "能力カタログ",
+      "summary": "「この (server, tool) は本当に登録されているか」「この呼び出し者が認可に従って実際に使える能力はどれか」に答えます。バージョン付きオントロジー上の、認可で絞られた能力集合です。",
+      "whenToUse": "pack 公開前の参照検証、組み立て時の能力解決、呼び出し者の認可で能力一覧を絞るとき。"
+     },
+     "zh": {
+      "name": "能力目录",
+      "summary": "回答「这个 (server, tool) 是不是真的在册」与「某个调用者按授权实际能用哪些能力」——版本化本体上的、按授权裁剪的能力集合。",
+      "whenToUse": "pack 发布前的引用校验、装配期能力解析，或需要按调用者授权裁剪能力清单时。"
+     }
+    },
+    "provenance": {
+     "source": "finddata-supply-annotations"
+    },
+    "tools": {
+     "has_serving_edge": {
+      "canonical": {
+       "brief": "Answers “does this server really expose these tools”; `known=false` means the server serves nothing in the catalog (absence is not evidence of absence)."
+      },
+      "human": {
+       "en": {
+        "name": "Check serving edges",
+        "summary": "Answers “does this server really expose these tools”; `known=false` means the server serves nothing in the catalog (absence is not evidence of absence)."
+       },
+       "es": {
+        "name": "Verificar aristas de servicio",
+        "summary": "Responde «¿expone realmente este server estas herramientas?»; `known=false` significa que el server no sirve nada en el catálogo (la ausencia aquí no prueba ausencia)."
+       },
+       "fr": {
+        "name": "Vérifier les arêtes de service",
+        "summary": "Répond à « ce server expose-t-il réellement ces outils ? » ; `known=false` signifie qu'il ne sert rien au catalogue (l'absence ici ne prouve pas l'absence)."
+       },
+       "ja": {
+        "name": "提供エッジを検証",
+        "summary": "「この server が本当にこれらのツールを公開しているか」に答えます。`known=false` はその server がカタログ上何も提供しないことを意味します（不在は不在の証拠になりません）。"
+       },
+       "zh": {
+        "name": "校验服务边存在",
+        "summary": "回答「这个 server 是否真的暴露这些工具」；`known=false` 表示该 server 在目录里本就不提供任何能力（缺位不构成反证）。"
+       }
+      }
+     },
+     "list_capabilities": {
+      "canonical": {
+       "brief": "Lists governed capabilities under the caller's authorisation; narrowable by kind (concept/indicator/graph/dataset)."
+      },
+      "human": {
+       "en": {
+        "name": "List capabilities",
+        "summary": "Lists governed capabilities under the caller's authorisation; narrowable by kind (concept/indicator/graph/dataset)."
+       },
+       "es": {
+        "name": "Listar capacidades",
+        "summary": "Enumera las capacidades gobernadas bajo la autorización del llamante; acotable por tipo (concept/indicator/graph/dataset)."
+       },
+       "fr": {
+        "name": "Lister les capacités",
+        "summary": "Énumère les capacités gouvernées selon l'autorisation de l'appelant ; filtrable par type (concept/indicator/graph/dataset)."
+       },
+       "ja": {
+        "name": "能力を一覧",
+        "summary": "呼び出し者の認可に基づき統治された能力を一覧します。種類（concept/indicator/graph/dataset）で絞れます。"
+       },
+       "zh": {
+        "name": "列出能力",
+        "summary": "按授权列出具治理的能力清单；可按种类（concept/indicator/graph/dataset）缩小。"
+       }
+      }
+     },
+     "resolve_for": {
+      "canonical": {
+       "brief": "Resolves the effective capability set for a principal under its authorisation (model C); narrowable by pack.needs and capped by the owner's authorisation."
+      },
+      "human": {
+       "en": {
+        "name": "Resolve capabilities for a principal",
+        "summary": "Resolves the effective capability set for a principal under its authorisation (model C); narrowable by pack.needs and capped by the owner's authorisation."
+       },
+       "es": {
+        "name": "Resolver capacidades por principal",
+        "summary": "Resuelve el conjunto efectivo de capacidades de un principal según su autorización (model C); acotable por pack.needs y limitado por la autorización del propietario."
+       },
+       "fr": {
+        "name": "Résoudre les capacités d'un principal",
+        "summary": "Résout l'ensemble effectif des capacités d'un principal selon son autorisation (modèle C) ; restreignable par pack.needs et plafonné par l'autorisation du propriétaire."
+       },
+       "ja": {
+        "name": "呼び出し者の能力を解決",
+        "summary": "呼び出し者の認可に基づく実効能力集合（model C）を解決します。pack.needs で絞り、所有者の認可を上限にできます。"
+       },
+       "zh": {
+        "name": "按调用者解析能力",
+        "summary": "按调用者的授权给出实际生效的能力集合（model C）；可叠加 pack.needs 缩小，并用所有者授权作为上限。"
+       }
+      }
+     },
+     "serving_edges": {
+      "canonical": {
+       "brief": "Capability id → [[server, tool]] serving edges; pass a server to get just that slice (the full map is ~13 MB and does not fit one response)."
+      },
+      "human": {
+       "en": {
+        "name": "Serving edges",
+        "summary": "Capability id → [[server, tool]] serving edges; pass a server to get just that slice (the full map is ~13 MB and does not fit one response)."
+       },
+       "es": {
+        "name": "Aristas de servicio",
+        "summary": "Aristas capacidad id → [[server, tool]]; indicando un server se devuelve solo ese tramo (el mapa completo son ~13 MB y no cabe en una respuesta)."
+       },
+       "fr": {
+        "name": "Arêtes de service",
+        "summary": "Arêtes capacité id → [[server, tool]] ; en précisant un server, seule cette tranche est renvoyée (la carte complète fait ~13 Mo)."
+       },
+       "ja": {
+        "name": "提供エッジ",
+        "summary": "能力 id → [[server, tool]] の提供エッジ対応。server を指定するとその一部だけを返します（全体は約 13 MB で 1 回の応答には収まりません）。"
+       },
+       "zh": {
+        "name": "列服务边",
+        "summary": "能力 id → [[server, tool]] 的服务边映射；指定 server 时只回该 server 的一小段（全量约 13 MB，不适宜单次返回）。"
+       }
+      }
+     }
+    }
+   }
+  },
   "eco-mcp-fetch": {
    "annotation": {
     "canonical": {
@@ -3247,6 +3394,33 @@
        }
       }
      },
+     "daas_audit_indicators": {
+      "canonical": {
+       "brief": "Audits indicator rules for dangling source tables and can disable them without deleting."
+      },
+      "human": {
+       "en": {
+        "name": "Audit dangling indicators",
+        "summary": "Audits indicator rules whose source_table no longer exists; can flip dangling rules to enabled=0 (kept, never deleted)."
+       },
+       "es": {
+        "name": "Auditar indicadores huérfanos",
+        "summary": "Audita reglas de indicadores cuya source_table ya no existe; puede pasar las huérfanas a enabled=0 (se conservan, nunca se borran)."
+       },
+       "fr": {
+        "name": "Auditer les indicateurs orphelins",
+        "summary": "Audite les règles d'indicateurs dont la source_table n'existe plus ; peut basculer les orphelines à enabled=0 (conservées, jamais supprimées)."
+       },
+       "ja": {
+        "name": "宙ぶらりん指標の監査",
+        "summary": "source_table が存在しない指標ルールを監査します。任意で enabled=0 に反転できます（保持し、削除はしません）。"
+       },
+       "zh": {
+        "name": "悬空指标审计",
+        "summary": "审计指标规则里 source_table 已不存在的悬空项；可选把悬空规则翻成 enabled=0（保留、不删除）。"
+       }
+      }
+     },
      "daas_calculate_indicator": {
       "canonical": {
        "brief": "Ad-hoc indicator computation over a source table with no persistence; validates inputs and returns indicator, dates, values, count."
@@ -6446,6 +6620,33 @@
        }
       }
      },
+     "approve_posting_rule": {
+      "canonical": {
+       "brief": "Approval: retires the previously active version and activates this one; version changes never rewrite past entries."
+      },
+      "human": {
+       "en": {
+        "name": "Approve a posting rule",
+        "summary": "Approval: retires the previously active version and activates this one; version changes never rewrite past entries."
+       },
+       "es": {
+        "name": "Aprobar una regla",
+        "summary": "Aprobación: retira la versión activa anterior y activa esta; cambiar de versión no reescribe asientos pasados."
+       },
+       "fr": {
+        "name": "Approuver une règle",
+        "summary": "Approbation : retire la version active précédente et active celle-ci ; un changement de version ne réécrit pas les écritures passées."
+       },
+       "ja": {
+        "name": "転記ルールを承認",
+        "summary": "承認：従来の有効版を退役させ、本版を有効化します。版の変更は過去の仕訳を書き換えません。"
+       },
+       "zh": {
+        "name": "审批上线过账规则",
+        "summary": "审批上线：退役旧生效版本、本版本生效；升版不重写历史分录。"
+       }
+      }
+     },
      "bill_event": {
       "canonical": {
        "brief": "bill_event: WRITE (billing) — prices a business event against the active rule snapshot (rule version + base data locked); idempotent by stable_id, unsourced rates refused; never posts journal lines directly."
@@ -6500,6 +6701,33 @@
        }
       }
      },
+     "close_period": {
+      "canonical": {
+       "brief": "Closes a period (YYYY-MM) sequentially and writes a snapshot; re-closing is idempotent."
+      },
+      "human": {
+       "en": {
+        "name": "Close a period",
+        "summary": "Closes a period (YYYY-MM) sequentially and writes a snapshot; re-closing is idempotent."
+       },
+       "es": {
+        "name": "Cerrar un periodo",
+        "summary": "Cierra un periodo (AAAA-MM) de forma secuencial y escribe una instantánea; repetirlo es idempotente."
+       },
+       "fr": {
+        "name": "Clôturer une période",
+        "summary": "Clôt une période (AAAA-MM) séquentiellement et écrit un instantané ; l'opération est idempotente."
+       },
+       "ja": {
+        "name": "期間を締める",
+        "summary": "期間（YYYY-MM）を順次締め、スナップショットを書き込みます。締め済みの再実行は冪等です。"
+       },
+       "zh": {
+        "name": "关账",
+        "summary": "按顺序关账（YYYY-MM）并写快照；已关期间重复调用幂等。"
+       }
+      }
+     },
      "confirm_proposal": {
       "canonical": {
        "brief": "confirm_proposal: WRITE — the posting gate. On confirm it posts balanced double-sided journal entries (DB trigger enforces balance, append-only); an unbalanced entry is rejected wholesale. No other path posts to the journal."
@@ -6524,6 +6752,33 @@
        "zh": {
         "name": "确认入账",
         "summary": "确认门——确认后按复式分录入账；借贷必平由数据库约束强制，不平则整笔拒绝。"
+       }
+      }
+     },
+     "decide_event": {
+      "canonical": {
+       "brief": "The confirmation gate: accepts or rejects a draft-lane event — the only human entry that changes event state."
+      },
+      "human": {
+       "en": {
+        "name": "Decide an event",
+        "summary": "The confirmation gate: accepts or rejects a draft-lane event — the human entry that changes event state."
+       },
+       "es": {
+        "name": "Decidir un evento",
+        "summary": "La puerta de confirmación: acepta o rechaza un evento del carril de borradores, la única entrada humana que cambia su estado."
+       },
+       "fr": {
+        "name": "Décider d'un événement",
+        "summary": "La porte de confirmation : accepte ou rejette un événement de la voie brouillon, seule entrée humaine modifiant son état."
+       },
+       "ja": {
+        "name": "イベントを判定",
+        "summary": "確認ゲート：下書きレーンのイベントを承認／却下します。イベント状態を変える人手入口です。"
+       },
+       "zh": {
+        "name": "确认事件",
+        "summary": "确认门：对拟稿车道事件给出 accepted / rejected，是改变事件状态的人工入口。"
        }
       }
      },
@@ -6578,6 +6833,33 @@
        "zh": {
         "name": "查询对账报告",
         "summary": "按 task_id 查询对账任务状态、进度与差异清单（四类差异，双侧原始引用）。"
+       }
+      }
+     },
+     "ingest_event": {
+      "canonical": {
+       "brief": "Writes raw facts coming from an external system (ingest lane)."
+      },
+      "human": {
+       "en": {
+        "name": "Write raw facts",
+        "summary": "Writes raw facts coming from an external system (ingest lane)."
+       },
+       "es": {
+        "name": "Escribir hechos brutos",
+        "summary": "Escribe hechos brutos procedentes de un sistema externo (carril de ingesta)."
+       },
+       "fr": {
+        "name": "Écrire des faits bruts",
+        "summary": "Écrit les faits bruts issus d'un système externe (voie d'ingestion)."
+       },
+       "ja": {
+        "name": "原始事実を書き込む",
+        "summary": "外部システムからの原始事実を書き込みます（取込レーン）。"
+       },
+       "zh": {
+        "name": "写入外部原始事实",
+        "summary": "写入来自外部系统的原始事实（导入车道）。"
        }
       }
      },
@@ -6662,6 +6944,87 @@
        }
       }
      },
+     "list_periods": {
+      "canonical": {
+       "brief": "Lists periods that have records and their current state, in ascending order."
+      },
+      "human": {
+       "en": {
+        "name": "List periods",
+        "summary": "Lists periods that have records and their current state, in ascending order."
+       },
+       "es": {
+        "name": "Listar periodos",
+        "summary": "Enumera los periodos con registros y su estado actual, en orden ascendente."
+       },
+       "fr": {
+        "name": "Lister les périodes",
+        "summary": "Énumère les périodes comportant des enregistrements et leur état, par ordre croissant."
+       },
+       "ja": {
+        "name": "期間を一覧",
+        "summary": "記録のある期間と現在の状態を昇順で一覧します。"
+       },
+       "zh": {
+        "name": "列出期间",
+        "summary": "列出有记录的期间及其当前状态（按期间升序）。"
+       }
+      }
+     },
+     "list_posting_gaps": {
+      "canonical": {
+       "brief": "The gap list: which subjects are waiting and which rule they wait for."
+      },
+      "human": {
+       "en": {
+        "name": "Posting gap list",
+        "summary": "The gap list: which subjects are waiting and which rule they wait for."
+       },
+       "es": {
+        "name": "Lista de pendientes",
+        "summary": "La lista de huecos: qué sujetos esperan y qué regla esperan."
+       },
+       "fr": {
+        "name": "Liste des manques",
+        "summary": "La liste des manques : quels sujets attendent, et quelle règle."
+       },
+       "ja": {
+        "name": "転記待ち一覧",
+        "summary": "待ち行列リスト：どの主体が、どのルールを待っているか。"
+       },
+       "zh": {
+        "name": "待补过账清单",
+        "summary": "待补清单：谁在等规则、等哪条规则。"
+       }
+      }
+     },
+     "list_posting_rules": {
+      "canonical": {
+       "brief": "Lists every posting-rule version and its state (draft / active / retired)."
+      },
+      "human": {
+       "en": {
+        "name": "List posting rules",
+        "summary": "Lists every posting-rule version and its state (draft / active / retired)."
+       },
+       "es": {
+        "name": "Listar reglas",
+        "summary": "Enumera todas las versiones de reglas de contabilización y su estado (draft / active / retired)."
+       },
+       "fr": {
+        "name": "Lister les règles",
+        "summary": "Énumère toutes les versions de règles et leur état (draft / active / retired)."
+       },
+       "ja": {
+        "name": "転記ルールを一覧",
+        "summary": "転記ルールの全バージョンと状態（draft / active / retired）を一覧します。"
+       },
+       "zh": {
+        "name": "列出过账规则",
+        "summary": "列出过账规则各版本与状态（draft / active / retired）。"
+       }
+      }
+     },
      "list_proposals": {
       "canonical": {
        "brief": "list_proposals: READ — paged list of the tenant's proposals with status (pending / confirmed / rejected), tenant-isolated; each response carries a rows_returned stamp."
@@ -6686,6 +7049,114 @@
        "zh": {
         "name": "查询提案列表",
         "summary": "分页查询本租户的 proposal 列表及状态（待确认/已确认/已拒绝）。"
+       }
+      }
+     },
+     "period_report": {
+      "canonical": {
+       "brief": "Closed snapshot vs a current recompute: verified=true when they agree, otherwise names each differing account."
+      },
+      "human": {
+       "en": {
+        "name": "Period reconciliation report",
+        "summary": "Closed snapshot vs a current recompute: verified=true when they agree, otherwise names each differing account."
+       },
+       "es": {
+        "name": "Informe de conciliación",
+        "summary": "Instantánea de cierre frente a un recálculo actual: verified=true si coinciden; si no, nombra cada cuenta discrepante."
+       },
+       "fr": {
+        "name": "Rapport de rapprochement",
+        "summary": "Instantané de clôture face à un recalcul actuel : verified=true s'ils concordent, sinon nomme chaque compte divergent."
+       },
+       "ja": {
+        "name": "締め照合レポート",
+        "summary": "締めスナップショットと現在の再計算を比較。一致すれば verified=true、不一致なら相違科目を名指しします。"
+       },
+       "zh": {
+        "name": "关账核对报告",
+        "summary": "关账快照 vs 当前复算：一致 verified=true；不一致逐科目点名差额。"
+       }
+      }
+     },
+     "period_status": {
+      "canonical": {
+       "brief": "Whether a period is closed plus the latest action (who, when, why, snapshot summary)."
+      },
+      "human": {
+       "en": {
+        "name": "Period status",
+        "summary": "Whether a period is closed plus the latest action (who, when, why, snapshot summary)."
+       },
+       "es": {
+        "name": "Estado del periodo",
+        "summary": "Indica si un periodo está cerrado y la última acción (quién, cuándo, por qué, resumen de la instantánea)."
+       },
+       "fr": {
+        "name": "État de la période",
+        "summary": "Indique si une période est clôturée, avec la dernière action (qui, quand, pourquoi, résumé de l'instantané)."
+       },
+       "ja": {
+        "name": "期間の状態",
+        "summary": "期間が締め済みかと直近の操作（誰が・いつ・理由・スナップショット概要）を返します。"
+       },
+       "zh": {
+        "name": "查期间状态",
+        "summary": "查某期间是否关账 + 最近一次动作（谁、何时、理由、快照摘要）。"
+       }
+      }
+     },
+     "post_event": {
+      "canonical": {
+       "brief": "Posts one accepted event; idempotent — an event is posted at most once."
+      },
+      "human": {
+       "en": {
+        "name": "Post an event",
+        "summary": "Posts one accepted event; idempotent — an event is posted at most once."
+       },
+       "es": {
+        "name": "Contabilizar un evento",
+        "summary": "Contabiliza un evento aceptado; idempotente, un evento se contabiliza como mucho una vez."
+       },
+       "fr": {
+        "name": "Comptabiliser un événement",
+        "summary": "Comptabilise un événement accepté ; idempotent, un événement n'est comptabilisé qu'une fois."
+       },
+       "ja": {
+        "name": "イベントを転記",
+        "summary": "承認済みイベントを 1 件転記します。冪等で、同じイベントは一度しか転記されません。"
+       },
+       "zh": {
+        "name": "过账事件",
+        "summary": "把一条已接受的事件过账；幂等，同一事件只过一次账。"
+       }
+      }
+     },
+     "project_event": {
+      "canonical": {
+       "brief": "Projects an accepted event onto the quantity surface; idempotent per (event, object, dimension)."
+      },
+      "human": {
+       "en": {
+        "name": "Project onto quantities",
+        "summary": "Projects an accepted event onto the quantity surface; idempotent per (event, object, dimension)."
+       },
+       "es": {
+        "name": "Proyectar a cantidades",
+        "summary": "Proyecta un evento aceptado sobre la superficie de cantidades; idempotente por (evento, objeto, dimensión)."
+       },
+       "fr": {
+        "name": "Projeter sur les quantités",
+        "summary": "Projette un événement accepté sur la surface des quantités ; idempotent par (événement, objet, dimension)."
+       },
+       "ja": {
+        "name": "数量面へ投影",
+        "summary": "承認済みイベントを数量面に投影します。(イベント, 対象, 次元) ごとに冪等です。"
+       },
+       "zh": {
+        "name": "投影到数量面",
+        "summary": "把已接受事件投影到数量面；按 (事件, 对象, 维度) 幂等不叠加。"
        }
       }
      },
@@ -6770,6 +7241,60 @@
        }
       }
      },
+     "query_events": {
+      "canonical": {
+       "brief": "Queries events; the response carries its own completeness declaration (an incomplete read says so)."
+      },
+      "human": {
+       "en": {
+        "name": "Query events",
+        "summary": "Queries events; the response carries its own completeness declaration (an incomplete read says so)."
+       },
+       "es": {
+        "name": "Consultar eventos",
+        "summary": "Consulta eventos; la respuesta incluye su declaración de completitud (una lectura incompleta lo señala)."
+       },
+       "fr": {
+        "name": "Interroger les événements",
+        "summary": "Interroge les événements ; la réponse porte sa déclaration d'exhaustivité (une lecture incomplète le signale)."
+       },
+       "ja": {
+        "name": "イベントを照会",
+        "summary": "イベントを照会します。応答は完全性の宣言を伴います（不完全な読み取りはその旨を明示）。"
+       },
+       "zh": {
+        "name": "查询事件",
+        "summary": "查询事件；返回值自带完整性声明（不完整读取会明说）。"
+       }
+      }
+     },
+     "query_object_balance": {
+      "canonical": {
+       "brief": "Reads an object's balance with watermark and a recompute check — recompute verifies, it is not the read path."
+      },
+      "human": {
+       "en": {
+        "name": "Read an object balance",
+        "summary": "Reads an object's balance with watermark and a recompute check — recompute verifies, it is not the read path."
+       },
+       "es": {
+        "name": "Leer saldo de objeto",
+        "summary": "Lee el saldo de un objeto con marca de agua y verificación por recálculo: el recálculo verifica, no es la vía de lectura."
+       },
+       "fr": {
+        "name": "Lire le solde d'objet",
+        "summary": "Lit le solde d'un objet avec filigrane et contrôle par recalcul : le recalcul vérifie, ce n'est pas la voie de lecture."
+       },
+       "ja": {
+        "name": "対象残高を読む",
+        "summary": "対象の残高をウォーターマークと再計算チェック付きで読みます。再計算は検証であり読み取り経路ではありません。"
+       },
+       "zh": {
+        "name": "读取对象余额",
+        "summary": "读取对象余额，带水位与重算校验——重算用于校验，不是读路径。"
+       }
+      }
+     },
      "reject_proposal": {
       "canonical": {
        "brief": "reject_proposal: WRITE — rejects a proposal and records an audit trail; no journal posting, ledger state unchanged. Rejected proposals stay queryable via list_proposals."
@@ -6821,6 +7346,33 @@
        "zh": {
         "name": "释放信用额度",
         "summary": "取消/回款后释放已占用的信用额度，回冲可追溯。"
+       }
+      }
+     },
+     "reopen_period": {
+      "canonical": {
+       "brief": "Reopens a period: only the latest closed one, and a reason is required; appends a record, never overwrites history."
+      },
+      "human": {
+       "en": {
+        "name": "Reopen a period",
+        "summary": "Reopens a period: only the latest closed one, and a reason is required; appends a record, never overwrites history."
+       },
+       "es": {
+        "name": "Reabrir un periodo",
+        "summary": "Reabre un periodo: solo el último cerrado y con motivo obligatorio; añade registro, nunca sobrescribe historial."
+       },
+       "fr": {
+        "name": "Réouvrir une période",
+        "summary": "Réouvre une période : seulement la dernière clôturée, avec motif obligatoire ; ajoute un enregistrement, n'écrase jamais l'historique."
+       },
+       "ja": {
+        "name": "期間を再開",
+        "summary": "直近の締め済み期間のみ再開でき、理由が必須です。記録を追加し履歴は上書きしません。"
+       },
+       "zh": {
+        "name": "重开期间",
+        "summary": "只认最近一个已关期间，且必须给理由；追加记录，不覆盖历史。"
        }
       }
      },
@@ -6956,6 +7508,60 @@
        "zh": {
         "name": "提交计费规则",
         "summary": "提交计费规则新版本（待审批），费率须带出处；与既有规则重叠冲突或覆盖缺失会被检测拦截。"
+       }
+      }
+     },
+     "submit_event": {
+      "canonical": {
+       "brief": "Submits a draft event; it stays pending and is neither projected nor posted until confirmed."
+      },
+      "human": {
+       "en": {
+        "name": "Submit a draft event",
+        "summary": "Submits a draft event; it stays pending and is neither projected nor posted until confirmed."
+       },
+       "es": {
+        "name": "Enviar un evento borrador",
+        "summary": "Envía un evento en borrador; permanece pendiente y no se proyecta ni se contabiliza hasta confirmarse."
+       },
+       "fr": {
+        "name": "Soumettre un événement brouillon",
+        "summary": "Soumet un événement brouillon ; il reste en attente et n'est ni projeté ni comptabilisé avant confirmation."
+       },
+       "ja": {
+        "name": "下書きイベントを提出",
+        "summary": "下書きイベントを提出します。確認されるまで pending のままで、投影も転記もされません。"
+       },
+       "zh": {
+        "name": "提交拟稿事件",
+        "summary": "提交拟稿事件；在确认前保持 pending，不投影、不过账。"
+       }
+      }
+     },
+     "submit_posting_rule": {
+      "canonical": {
+       "brief": "Submits a posting-rule draft; drafts do not post and must be approved to take effect."
+      },
+      "human": {
+       "en": {
+        "name": "Submit a posting-rule draft",
+        "summary": "Submits a posting-rule draft; drafts do not post and must be approved to take effect."
+       },
+       "es": {
+        "name": "Enviar borrador de regla",
+        "summary": "Envía un borrador de regla de contabilización; los borradores no contabilizan y deben aprobarse."
+       },
+       "fr": {
+        "name": "Soumettre un brouillon de règle",
+        "summary": "Soumet un brouillon de règle de comptabilisation ; il ne comptabilise pas avant approbation."
+       },
+       "ja": {
+        "name": "転記ルールの下書きを提出",
+        "summary": "転記ルールの下書きを提出します。下書きは転記に参加せず、承認されて初めて有効になります。"
+       },
+       "zh": {
+        "name": "提交过账规则草稿",
+        "summary": "提交规则草稿；草稿不参与过账，必须经审批才生效。"
        }
       }
      },
@@ -14045,6 +14651,234 @@
     }
    }
   },
+  "fd-zhengxin": {
+   "annotation": {
+    "canonical": {
+     "brief": "Zhengxin judgment MCP (7 tools): per-subject stance analysis, document analysis, concept location, spectrum readings, and readback of the caller's own decisions and judgment preferences."
+    },
+    "human": {
+     "en": {
+      "name": "Zhengxin judgment",
+      "summary": "Political-science judgments and readings per subject: analyse a document or subject's stance, locate related concepts, read the spectrum, and review your own earlier judgments and preferences.",
+      "whenToUse": "When judging the stance of a subject or a document, or revisiting your own earlier judgment basis."
+     },
+     "es": {
+      "name": "Juicio Zhengxin",
+      "summary": "Juicios y lecturas de ciencia política por sujeto: analizar la postura de un documento o sujeto, localizar conceptos afines, leer el espectro y revisar tus juicios y preferencias anteriores.",
+      "whenToUse": "Para juzgar la postura de un sujeto o un documento, o revisar tu criterio de juicio previo."
+     },
+     "fr": {
+      "name": "Jugement Zhengxin",
+      "summary": "Jugements et lectures de science politique par sujet : analyser la position d'un document ou d'un sujet, localiser les concepts liés, lire le spectre et revoir vos jugements et préférences antérieurs.",
+      "whenToUse": "Pour juger la position d'un sujet ou d'un document, ou revoir votre base de jugement antérieure."
+     },
+     "ja": {
+      "name": "政心ジャッジ面",
+      "summary": "主体ごとに政治学的視点の判断と読み取りを提供します。文書や主体の立場傾向の分析、関連概念の特定、スペクトラムの取得、自分の過去の判断と選好の参照。",
+      "whenToUse": "ある主体や資料の立場を判断するとき、または過去の判断基準を振り返るとき。"
+     },
+     "zh": {
+      "name": "政心判断面",
+      "summary": "按主体给出政治学视角的判断与读数：分析一篇文档或一个主体的立场倾向、定位相关概念、读取光谱读数，并回看自己此前的判断与偏好。",
+      "whenToUse": "需要就某个主体或一份材料做立场/倾向判断，或回看自己先前的判断口径时。"
+     }
+    },
+    "provenance": {
+     "source": "finddata-supply-annotations"
+    },
+    "tools": {
+     "analyze_document": {
+      "canonical": {
+       "brief": "Analyses a document's stance on the political spectrum."
+      },
+      "human": {
+       "en": {
+        "name": "Analyse a document",
+        "summary": "Analyses a document's stance on the political spectrum."
+       },
+       "es": {
+        "name": "Analizar un documento",
+        "summary": "Analiza la postura de un documento en el espectro político."
+       },
+       "fr": {
+        "name": "Analyser un document",
+        "summary": "Analyse la position d'un document sur le spectre politique."
+       },
+       "ja": {
+        "name": "文書の立場を分析",
+        "summary": "文書の政治的スペクトル上の立場傾向を分析します。"
+       },
+       "zh": {
+        "name": "分析文档立场",
+        "summary": "分析一篇文档在政治光谱上的立场倾向。"
+       }
+      }
+     },
+     "analyze_subject": {
+      "canonical": {
+       "brief": "Analyses a subject's (organisation, person, regime) stance."
+      },
+      "human": {
+       "en": {
+        "name": "Analyse a subject",
+        "summary": "Analyses a subject's (organisation, person, regime) stance."
+       },
+       "es": {
+        "name": "Analizar un sujeto",
+        "summary": "Analiza la postura de un sujeto (organización, persona, régimen)."
+       },
+       "fr": {
+        "name": "Analyser un sujet",
+        "summary": "Analyse la position d'un sujet (organisation, personne, régime)."
+       },
+       "ja": {
+        "name": "主体の立場を分析",
+        "summary": "主体（組織・人物・政権）の立場傾向を分析します。"
+       },
+       "zh": {
+        "name": "分析主体立场",
+        "summary": "分析一个主体（组织、人物、政权）的立场倾向。"
+       }
+      }
+     },
+     "get_my_decisions": {
+      "canonical": {
+       "brief": "Reviews the caller's earlier judgment records."
+      },
+      "human": {
+       "en": {
+        "name": "Get my decisions",
+        "summary": "Reviews the caller's earlier judgment records."
+       },
+       "es": {
+        "name": "Ver mis decisiones",
+        "summary": "Revisa los registros de juicio anteriores del llamante."
+       },
+       "fr": {
+        "name": "Voir mes décisions",
+        "summary": "Examine les jugements antérieurs de l'appelant."
+       },
+       "ja": {
+        "name": "自分の判断履歴を確認",
+        "summary": "呼び出し者の過去の判断記録を確認します。"
+       },
+       "zh": {
+        "name": "查看我的判断记录",
+        "summary": "回看调用者此前的判断记录。"
+       }
+      }
+     },
+     "get_my_judgment_prefs": {
+      "canonical": {
+       "brief": "Reviews the judgment basis and preferences the caller has set."
+      },
+      "human": {
+       "en": {
+        "name": "Get my judgment preferences",
+        "summary": "Reviews the judgment basis and preferences the caller has set."
+       },
+       "es": {
+        "name": "Ver mis preferencias de juicio",
+        "summary": "Revisa el criterio y las preferencias de juicio configurados por el llamante."
+       },
+       "fr": {
+        "name": "Voir mes préférences de jugement",
+        "summary": "Examine le critère et les préférences de jugement définis par l'appelant."
+       },
+       "ja": {
+        "name": "自分の判断選好を確認",
+        "summary": "呼び出し者が設定した判断基準と選好を確認します。"
+       },
+       "zh": {
+        "name": "查看我的判断偏好",
+        "summary": "回看调用者设定的判断口径与偏好。"
+       }
+      }
+     },
+     "get_my_situation": {
+      "canonical": {
+       "brief": "Reviews the caller's own situation and context on the judgment surface."
+      },
+      "human": {
+       "en": {
+        "name": "Get my situation",
+        "summary": "Reviews the caller's own situation and context on the judgment surface."
+       },
+       "es": {
+        "name": "Ver mi situación",
+        "summary": "Revisa la situación y el contexto del propio llamante en la superficie de juicio."
+       },
+       "fr": {
+        "name": "Voir ma situation",
+        "summary": "Examine la situation et le contexte de l'appelant sur la surface de jugement."
+       },
+       "ja": {
+        "name": "自分の状況を確認",
+        "summary": "呼び出し者自身の判断面上の状況と文脈を確認します。"
+       },
+       "zh": {
+        "name": "查看我的处境",
+        "summary": "回看调用者自身在判断面上的处境与上下文。"
+       }
+      }
+     },
+     "locate_concept": {
+      "canonical": {
+       "brief": "Locates a mentioned political concept to its entry and spectrum position."
+      },
+      "human": {
+       "en": {
+        "name": "Locate a concept",
+        "summary": "Locates a mentioned political concept to its entry and spectrum position."
+       },
+       "es": {
+        "name": "Ubicar un concepto",
+        "summary": "Ubica un concepto político mencionado en su entrada y posición del espectro."
+       },
+       "fr": {
+        "name": "Situer un concept",
+        "summary": "Situe un concept politique mentionné dans sa notice et sa position sur le spectre."
+       },
+       "ja": {
+        "name": "概念を位置づけ",
+        "summary": "言及された政治概念を項目とスペクトル上の位置に結び付けます。"
+       },
+       "zh": {
+        "name": "定位概念",
+        "summary": "把提到的政治概念定位到词条与光谱位置上。"
+       }
+      }
+     },
+     "read_spectrum": {
+      "canonical": {
+       "brief": "Reads a subject's numeric reading on the spectrum dimensions."
+      },
+      "human": {
+       "en": {
+        "name": "Read the spectrum",
+        "summary": "Reads a subject's numeric reading on the spectrum dimensions."
+       },
+       "es": {
+        "name": "Leer el espectro",
+        "summary": "Lee la lectura numérica de un sujeto en las dimensiones del espectro."
+       },
+       "fr": {
+        "name": "Lire le spectre",
+        "summary": "Lit la valeur numérique d'un sujet sur les dimensions du spectre."
+       },
+       "ja": {
+        "name": "スペクトラムを読む",
+        "summary": "主体のスペクトラム各次元における数値読取りを返します。"
+       },
+       "zh": {
+        "name": "读取光谱读数",
+        "summary": "读取一个主体在光谱维度上的数值读数。"
+       }
+      }
+     }
+    }
+   }
+  },
   "fd-zhengxin-reference": {
    "annotation": {
     "canonical": {
@@ -14106,6 +14940,33 @@
        "zh": {
         "name": "查询政治概念",
         "summary": "先查库内种子概念与思潮索引，再查 SEP 实时，融合返回并逐行标注来源，空结果带原因。"
+       }
+      }
+     },
+     "entity_dossier": {
+      "canonical": {
+       "brief": "Political-entity read face: person/party/event/movement/school/current of thought → identity, school, and the full set of inbound/outbound relation edges."
+      },
+      "human": {
+       "en": {
+        "name": "Political entity dossier",
+        "summary": "Political-entity read face: person/party/event/movement/school/current of thought → identity, school, and the full set of inbound/outbound relation edges."
+       },
+       "es": {
+        "name": "Expediente de entidad política",
+        "summary": "Cara de lectura de entidades políticas: persona/partido/evento/movimiento/escuela/corriente → identidad, escuela y el conjunto completo de aristas de relación entrantes y salientes."
+       },
+       "fr": {
+        "name": "Dossier d'entité politique",
+        "summary": "Face de lecture des entités politiques : personne/parti/événement/mouvement/école/courant → identité, école et l'ensemble complet des arêtes de relation entrantes et sortantes."
+       },
+       "ja": {
+        "name": "政治主体の調書",
+        "summary": "政治主体の読み取り面：人物／政党／事象／運動／学派／思潮 → 同一性・学派・出入関係エッジの全集。"
+       },
+       "zh": {
+        "name": "政治实体档案",
+        "summary": "政治实体读面：人物/政党/事件/运动/学派/思潮 → 身份 + 学派 + 出入关系边全集。"
        }
       }
      },
@@ -14214,6 +15075,208 @@
        "zh": {
         "name": "查数据源状态",
         "summary": "报出六类数据源的摄取状态与缺口，未过许可门的源附评审待办与最近探测结果。"
+       }
+      }
+     }
+    }
+   }
+  },
+  "fd-zhesi-reference": {
+   "annotation": {
+    "canonical": {
+     "brief": "Chinese-philosophy reference MCP: thinker queries, school relations, stance distribution, and academic paper search."
+    },
+    "human": {
+     "en": {
+      "name": "Zhesi reference",
+      "summary": "Philosophy reference data: concept entries, philosophers with six-axis coordinates, influence relations, stance distributions and paper metadata — each row carrying its source and snapshot version.",
+      "whenToUse": "For concept provenance, situating a thinker, tracing influence and critique relations, or comparing professional philosophers' stance distributions."
+     },
+     "es": {
+      "name": "Referencia Zhesi",
+      "summary": "Datos de referencia de filosofía china: pensadores, escuelas, distribución de posturas y búsqueda bibliográfica.",
+      "whenToUse": "Para comparar escuelas, contrastar posturas de pensadores o localizar literatura académica."
+     },
+     "fr": {
+      "name": "Référentiel Zhesi",
+      "summary": "Données de référence sur la philosophie chinoise : penseurs, écoles, distribution des positions et recherche bibliographique.",
+      "whenToUse": "Pour comparer des écoles, contraster les positions de penseurs ou retrouver la littérature académique."
+     },
+     "ja": {
+      "name": "哲思リファレンス",
+      "summary": "哲学の参照データ：概念項目、六軸座標付きの人物、影響関係の辺、立場分布、論文メタデータを、行ごとに出所とスナップショット版付きで提供します。",
+      "whenToUse": "概念の由来確認、思想家の位置づけ、影響・批判関係の整理、職業哲学者の立場分布の対照を行うとき。"
+     },
+     "zh": {
+      "name": "哲思参照系",
+      "summary": "哲学参照数据：概念词条、人物与六轴坐标、思想关系边、立场分布与论文元数据，逐条带来源与快照版本。",
+      "whenToUse": "做概念溯源、人物思想定位、师承与批判关系梳理，或对照职业哲学家的立场分布时。"
+     }
+    },
+    "provenance": {
+     "source": "finddata-supply-annotations",
+     "updatedAt": "2026-11-13"
+    },
+    "tools": {
+     "concept_lookup": {
+      "canonical": {
+       "brief": "Concept lookup: definition summary plus SEP citation links only (no full text), 30-day cache, live SEP search on miss; empty results carry reason unreachable / not_indexed / upstream."
+      },
+      "human": {
+       "en": {
+        "name": "Look up a concept",
+        "summary": "Looks up a philosophical term's definition summary and SEP citation links (link-only, no body text stored); serves a 30-day cache when fresh, otherwise queries SEP live and writes the cache, with a "
+       },
+       "es": {
+        "name": "Consultar un concepto",
+        "summary": "Devuelve el resumen de definición de un término filosófico y enlaces de cita a SEP (solo enlace, sin texto completo almacenado); sirve la caché de 30 días si está fresca y, si no, consulta SEP en "
+       },
+       "fr": {
+        "name": "Consulter un concept",
+        "summary": "Renvoie le résumé de définition d'un terme philosophique et des liens de citation vers SEP (lien seul, aucun texte intégral stocké) ; sert le cache de 30 jours s'il est frais, sinon interroge SEP en "
+       },
+       "ja": {
+        "name": "哲学概念を照会",
+        "summary": "哲学术語の定義要約と SEP への引用リンクを返します（リンクのみで本文は保存しません）。30 日以内のキャッシュがあればそれを返し、なければ SEP をリアルタイムに照会してキャッシュを書きます。空結果には理由を付けます。"
+       },
+       "zh": {
+        "name": "查询哲学概念",
+        "summary": "查哲学词语的定义摘要与 SEP 引用链接（只链不抄，正文不落库）；30 天内缓存直接返回，否则实时查 SEP 并写缓存，空结果带原因。"
+       }
+      }
+     },
+     "philosopher_query": {
+      "canonical": {
+       "brief": "Philosopher lookup: trilingual name match, birth/death, school, region, six-axis coordinates (individualism/materialism/rationalism/determinism/transcendence/universalism), influence score, Wikidata QID; provenance per row. Empty results carry reason not_indexed / not_ingested."
+      },
+      "human": {
+       "en": {
+        "name": "Look up a philosopher",
+        "summary": "Case-insensitive match on Portuguese, English or Chinese names, returning birth/death, school, region (all trilingual), six-axis coordinates, influence score and Wikidata QID; each row carries "
+       },
+       "es": {
+        "name": "Consultar un filósofo",
+        "summary": "Coincidencia sin distinguir mayúsculas en nombres en portugués, inglés o chino, devolviendo nacimiento y muerte, escuela, región (los tres trilingües), coordenadas de seis ejes, puntuación de "
+       },
+       "fr": {
+        "name": "Consulter un philosophe",
+        "summary": "Correspondance insensible à la casse sur les noms en portugais, anglais ou chinois, renvoyant naissance et décès, école, région (tous trilingues), coordonnées à six axes, score d'influence et QID "
+       },
+       "ja": {
+        "name": "哲学者を照会",
+        "summary": "ポルトガル語・英語・中国語の名前で大文字小文字を区別せず照合し、生没年、学派、地域（いずれも三言語）、六軸座標、影響力スコア、Wikidata QID を返します。各行に出所（Atlas CC BY 4.0 の表示）が付きます。"
+       },
+       "zh": {
+        "name": "查询哲学家",
+        "summary": "按葡/英/中文名不区分大小写匹配，返回生卒、学派、地区（均三语）、六轴坐标、影响力分与 Wikidata QID；每条带 provenance（Atlas CC BY 4.0 署名随行）。"
+       }
+      }
+     },
+     "philpapers_paper_search": {
+      "canonical": {
+       "brief": "PhilPapers paper metadata via OpenAlex source S4306402130 (CC0): title, year, DOI, citation count, venue, with provenance. Metadata channel only. Empty results carry reason quota / upstream / unreachable / blocked."
+      },
+      "human": {
+       "en": {
+        "name": "Search paper metadata",
+        "summary": "Searches the PhilPapers source via OpenAlex (CC0) by title or keyword, returning title, year, DOI, citation count and venue; this is a metadata channel and does not replace stance distributions, and "
+       },
+       "es": {
+        "name": "Buscar metadatos de artículos",
+        "summary": "Busca en la fuente PhilPapers vía OpenAlex (CC0) por título o palabra clave, devolviendo título, año, DOI, número de citas y publicación; es un canal de metadatos y no sustituye las distribuciones de "
+       },
+       "fr": {
+        "name": "Rechercher des métadonnées d'articles",
+        "summary": "Recherche dans la source PhilPapers via OpenAlex (CC0) par titre ou mot-clé, en renvoyant titre, année, DOI, nombre de citations et revue ; c'est un canal de métadonnées qui ne remplace pas les "
+       },
+       "ja": {
+        "name": "論文メタデータを検索",
+        "summary": "PhilPapers ソース（OpenAlex 経由、CC0）をタイトルやキーワードで検索し、タイトル、年、DOI、被引用数、掲載誌を返します。これはメタデータ経路であり立場分布の代替にはなりません。失敗時は空の結果に理由を付けます。"
+       },
+       "zh": {
+        "name": "检索论文元数据",
+        "summary": "在 PhilPapers 源（经 OpenAlex，CC0）内按标题/关键词检索，返回标题、年份、DOI、被引次数与出处；这是元数据通道，不代替立场分布，失败时空结果带原因。"
+       }
+      }
+     },
+     "relation_query": {
+      "canonical": {
+       "brief": "Relation query: resolves two philosopher names and returns influence edges with polarity (positive/critical/synthetic), weight and direction, with both endpoint summaries and provenance. Empty results carry reason unknown_entity / not_indexed / not_ingested."
+      },
+      "human": {
+       "en": {
+        "name": "Query an influence relation",
+        "summary": "Resolves two philosopher names and returns the influence edges between them with polarity (positive / critical / synthetic), weight and direction, plus summaries of both ends and provenance (CC BY "
+       },
+       "es": {
+        "name": "Consultar una relación de influencia",
+        "summary": "Resuelve dos nombres de filósofos y devuelve las aristas de influencia entre ellos con polaridad (positiva / crítica / sintética), peso y dirección, además de resúmenes de ambos extremos y "
+       },
+       "fr": {
+        "name": "Interroger une relation d'influence",
+        "summary": "Résout deux noms de philosophes et renvoie les arêtes d'influence entre eux avec polarité (positive / critique / synthétique), poids et direction, ainsi que les résumés des deux extrémités et la "
+       },
+       "ja": {
+        "name": "影響関係を照会",
+        "summary": "二人の哲学者の名前を解決し、両者間の影響辺を極性（肯定／批判／総合）、重み、方向とともに返します。両端の人物要約と出所（CC BY 4.0 の表示）も付きます。"
+       },
+       "zh": {
+        "name": "查询思想关系",
+        "summary": "解析两个哲学家姓名，返回两人之间的影响边：极性（赞同/批判/综合）、权重与方向，附两端人物摘要与 provenance（CC BY 4.0 署名随行）。"
+       }
+      }
+     },
+     "source_status": {
+      "canonical": {
+       "brief": "Per-source ingestion status and gaps: anything missing carries a reason (not ingested / licence unconfirmed / unavailable)."
+      },
+      "human": {
+       "en": {
+        "name": "Source status",
+        "summary": "Per-source ingestion status and gaps; anything uningested carries a reason (not ingested / license unconfirmed / unavailable) plus the latest availability probe (HTTP status, latency, content sha256, "
+       },
+       "es": {
+        "name": "Estado de las fuentes",
+        "summary": "Estado de ingesta y carencias por fuente externa; lo no ingerido lleva siempre un motivo (no ingerido / licencia sin confirmar / no disponible), junto con la última sonda de disponibilidad (estado "
+       },
+       "fr": {
+        "name": "État des sources",
+        "summary": "État d'ingestion et lacunes par source externe ; ce qui n'est pas ingéré porte toujours un motif (non ingéré / licence non confirmée / indisponible), avec la dernière sonde de disponibilité (statut "
+       },
+       "ja": {
+        "name": "ソース状態を表示",
+        "summary": "外部ソースごとの摂取状況と欠落を示します。未摂取には必ず理由（未摂取／ライセンス未確認／入手不可）を付け、直近の可用性プローブ（HTTP 状態、所要時間、内容 sha256、実施時刻）と使用中のスナップショット版を添えます。"
+       },
+       "zh": {
+        "name": "查看源状态",
+        "summary": "各外部源的摄取状态与缺口，未摄取必带原因（未摄取/许可未确认/不可得），并附最近一次可得性探测（HTTP 状态、耗时、内容 sha256、探测时间）与在用快照版本。"
+       }
+      }
+     },
+     "stance_distribution": {
+      "canonical": {
+       "brief": "Stance distribution over classic philosophical questions (PhilPapers Survey 2009/2020) with round year and tabulation notes; never substituted by paper metadata. Empty carries not_ingested or not_indexed."
+      },
+      "human": {
+       "en": {
+        "name": "Stance distribution",
+        "summary": "Professional philosophers' stance distribution on classic questions, with survey year and tabulation notes; a separate channel from paper metadata with no mutual fallback — returns empty with "
+       },
+       "es": {
+        "name": "Distribución de posturas",
+        "summary": "Distribución de posturas de filósofos profesionales sobre preguntas clásicas, con el año de la encuesta y notas de tabulación; es un canal separado de los metadatos de artículos, sin respaldo mutuo: "
+       },
+       "fr": {
+        "name": "Distribution des positions",
+        "summary": "Distribution des positions de philosophes professionnels sur des questions classiques, avec l'année de l'enquête et des notes de tabulation ; canal distinct des métadonnées d'articles, sans repli "
+       },
+       "ja": {
+        "name": "立場分布を照会",
+        "summary": "古典的な問いに対する職業哲学者の立場分布を、調査年と集計口径の注記付きで返します。論文メタデータとは別経路で相互補完しません。未摂取のときは空の結果に not_ingested を付けます。"
+       },
+       "zh": {
+        "name": "查询立场分布",
+        "summary": "经典立场问题上职业哲学家的立场分布，带轮次年份与统计口径注记；与论文元数据分路、互不兜底，未摄取时返回空并带 not_ingested。"
        }
       }
      }
@@ -14510,6 +15573,60 @@
        "zh": {
         "name": "写入运行指标",
         "summary": "把智能体运行的计时、令牌用量、评审建议、槽位覆盖度与评判关联写入运行记录表。"
+       }
+      }
+     },
+     "assistant_usage_record": {
+      "canonical": {
+       "brief": "Records one assistant turn's usage after a run settles; every count is optional, so a failed-before-answer run is logged with honest NULLs rather than omitted."
+      },
+      "human": {
+       "en": {
+        "name": "Record assistant usage",
+        "summary": "Records one assistant turn's usage after a run settles; counts are optional and honest NULLs beat omission."
+       },
+       "es": {
+        "name": "Registrar uso del asistente",
+        "summary": "Registra el uso de un turno del asistente al finalizar la ejecución; los conteos son opcionales y un NULL honesto es mejor que omitir."
+       },
+       "fr": {
+        "name": "Enregistrer l'usage de l'assistant",
+        "summary": "Enregistre l'usage d'un tour d'assistant à la fin de l'exécution ; les comptes sont optionnels et un NULL honnête vaut mieux qu'une omission."
+       },
+       "ja": {
+        "name": "アシスタント使用量を記録",
+        "summary": "実行終了後にアシスタント 1 ターンの使用量を記録します。失敗したターンは各計数が空でもよく、省略より正直な NULL を優先します。"
+       },
+       "zh": {
+        "name": "记录一次助理用量",
+        "summary": "运行结束后落一条助理回合用量；失败的回合各计数可空，如实记录优于省略。"
+       }
+      }
+     },
+     "assistant_usage_summary": {
+      "canonical": {
+       "brief": "Assistant spend in one domain over the last N days: totals plus a per-actor breakdown, because the useful question is who spent it, not just how much."
+      },
+      "human": {
+       "en": {
+        "name": "Assistant usage summary",
+        "summary": "Assistant spend in one domain over N days, with a per-actor breakdown — the useful question is who, not just how much."
+       },
+       "es": {
+        "name": "Resumen de uso del asistente",
+        "summary": "Gasto del asistente en un dominio durante N días, con desglose por ejecutor: la pregunta útil es quién, no solo cuánto."
+       },
+       "fr": {
+        "name": "Synthèse d'usage de l'assistant",
+        "summary": "Dépense de l'assistant sur un domaine pendant N jours, avec ventilation par acteur : la vraie question est qui, pas seulement combien."
+       },
+       "ja": {
+        "name": "アシスタント使用量の集計",
+        "summary": "指定日数における領域別のアシスタント費用を実行者別の内訳付きで返します。問うべきは「誰が」であり、金額だけではありません。"
+       },
+       "zh": {
+        "name": "助理用量汇总",
+        "summary": "按天数汇总某领域的助理花费，附按执行者的拆分——真正该问的是「谁花的」，不只是「花了多少」。"
        }
       }
      },
@@ -15080,6 +16197,222 @@
        }
       }
      },
+     "domain_context": {
+      "canonical": {
+       "brief": "What this domain's own console would tell you right now: state, pending work, latest release."
+      },
+      "human": {
+       "en": {
+        "name": "Domain context",
+        "summary": "What this domain's own console would tell you right now: state, pending work, latest release."
+       },
+       "es": {
+        "name": "Contexto del dominio",
+        "summary": "Lo que la consola del dominio mostraría ahora: estado, trabajo pendiente, última publicación."
+       },
+       "fr": {
+        "name": "Contexte du domaine",
+        "summary": "Ce que la console du domaine afficherait à l'instant : état, travail en attente, dernière publication."
+       },
+       "ja": {
+        "name": "ドメイン文脈",
+        "summary": "このドメインのコンソールが今示す内容：状態、未処理、最新リリース。"
+       },
+       "zh": {
+        "name": "域上下文",
+        "summary": "这个域的控制台此刻会告诉你的东西：状态、待办、最近一次上线记录。"
+       }
+      }
+     },
+     "domain_list": {
+      "canonical": {
+       "brief": "Lists the domains a person can work in."
+      },
+      "human": {
+       "en": {
+        "name": "List domains",
+        "summary": "Lists the domains a person can work in."
+       },
+       "es": {
+        "name": "Listar dominios",
+        "summary": "Enumera los dominios en los que una persona puede trabajar."
+       },
+       "fr": {
+        "name": "Lister les domaines",
+        "summary": "Énumère les domaines dans lesquels une personne peut travailler."
+       },
+       "ja": {
+        "name": "利用可能なドメイン",
+        "summary": "ある人が作業できるドメインを一覧します。"
+       },
+       "zh": {
+        "name": "列出可用域",
+        "summary": "列出某人可在其中工作的域。"
+       }
+      }
+     },
+     "domain_proposal_confirm": {
+      "canonical": {
+       "brief": "Confirms one proposal into the ontology on behalf of the actor (produces silver)."
+      },
+      "human": {
+       "en": {
+        "name": "Confirm a proposal",
+        "summary": "Confirms one proposal into the ontology on behalf of the actor (produces silver)."
+       },
+       "es": {
+        "name": "Confirmar una propuesta",
+        "summary": "Confirma una propuesta en la ontología en nombre del actor (produce silver)."
+       },
+       "fr": {
+        "name": "Confirmer une proposition",
+        "summary": "Confirme une proposition dans l'ontologie au nom de l'acteur (produit silver)."
+       },
+       "ja": {
+        "name": "提案を確認",
+        "summary": "actor に代わって提案を 1 件オントロジーに確認します（silver を生成）。"
+       },
+       "zh": {
+        "name": "确认提案",
+        "summary": "代表 actor 把一条提案确认进本体（产出 silver）。"
+       }
+      }
+     },
+     "domain_proposal_get": {
+      "canonical": {
+       "brief": "Shows one proposal in full plus its event trail."
+      },
+      "human": {
+       "en": {
+        "name": "Get a proposal",
+        "summary": "Shows one proposal in full plus its event trail."
+       },
+       "es": {
+        "name": "Obtener una propuesta",
+        "summary": "Muestra una propuesta completa y su rastro de eventos."
+       },
+       "fr": {
+        "name": "Obtenir une proposition",
+        "summary": "Affiche une proposition en entier avec sa trace d'événements."
+       },
+       "ja": {
+        "name": "提案の詳細",
+        "summary": "1 件の提案を全文とイベント履歴つきで表示します。"
+       },
+       "zh": {
+        "name": "取提案详情",
+        "summary": "完整查看一条提案及其事件轨迹。"
+       }
+      }
+     },
+     "domain_proposals": {
+      "canonical": {
+       "brief": "This domain's proposal inbox — drafts awaiting a human decision."
+      },
+      "human": {
+       "en": {
+        "name": "Domain proposal inbox",
+        "summary": "This domain's proposal inbox — drafts awaiting a human decision."
+       },
+       "es": {
+        "name": "Bandeja de propuestas",
+        "summary": "La bandeja de propuestas del dominio: borradores a la espera de decisión humana."
+       },
+       "fr": {
+        "name": "Boîte des propositions",
+        "summary": "La boîte de propositions du domaine : brouillons en attente de décision humaine."
+       },
+       "ja": {
+        "name": "ドメイン提案の受信箱",
+        "summary": "本ドメインで人の判断待ちの提案草稿です。"
+       },
+       "zh": {
+        "name": "域提案收件箱",
+        "summary": "本域待人工裁定的提案草稿。"
+       }
+      }
+     },
+     "domain_unit_checks": {
+      "canonical": {
+       "brief": "The machine verdicts on one unit, computed against its current body."
+      },
+      "human": {
+       "en": {
+        "name": "Unit machine verdicts",
+        "summary": "The machine verdicts on one unit, computed against its current body."
+       },
+       "es": {
+        "name": "Veredictos de unidad",
+        "summary": "Los veredictos automáticos de una unidad, calculados sobre su cuerpo actual."
+       },
+       "fr": {
+        "name": "Verdicts d'unité",
+        "summary": "Les verdicts automatiques d'une unité, calculés sur son corps actuel."
+       },
+       "ja": {
+        "name": "単位の機械判定",
+        "summary": "ある知識単位について、現在の本文に対して算出された機械判定です。"
+       },
+       "zh": {
+        "name": "单元机器判定",
+        "summary": "对某一知识单元按当前正文算出的机器判定。"
+       }
+      }
+     },
+     "domain_unit_promote": {
+      "canonical": {
+       "brief": "Moves one unit up one step of the ladder on behalf of the actor (up to silver; gold needs a human signature)."
+      },
+      "human": {
+       "en": {
+        "name": "Promote a unit",
+        "summary": "Moves one unit up one step of the ladder on behalf of the actor (up to silver; gold needs a human signature)."
+       },
+       "es": {
+        "name": "Ascender una unidad",
+        "summary": "Sube una unidad un peldaño en nombre del actor (hasta silver; gold requiere firma humana)."
+       },
+       "fr": {
+        "name": "Promouvoir une unité",
+        "summary": "Fait monter une unité d'un échelon au nom de l'acteur (jusqu'à silver ; gold exige une signature humaine)."
+       },
+       "ja": {
+        "name": "1 段昇格",
+        "summary": "actor に代わって知識単位を昇格梯で 1 段上げます（silver まで、gold は人の署名が必要）。"
+       },
+       "zh": {
+        "name": "升一格",
+        "summary": "代表 actor 把一个知识单元沿升格梯上移一格（到 silver 为止，gold 需人签）。"
+       }
+      }
+     },
+     "domain_units": {
+      "canonical": {
+       "brief": "Lists this domain's knowledge units."
+      },
+      "human": {
+       "en": {
+        "name": "List knowledge units",
+        "summary": "Lists this domain's knowledge units."
+       },
+       "es": {
+        "name": "Listar unidades",
+        "summary": "Enumera las unidades de conocimiento del dominio."
+       },
+       "fr": {
+        "name": "Lister les unités",
+        "summary": "Énumère les unités de connaissance du domaine."
+       },
+       "ja": {
+        "name": "知識単位を一覧",
+        "summary": "本ドメインの知識単位を一覧します。"
+       },
+       "zh": {
+        "name": "列出知识单元",
+        "summary": "列出本域的知识单元。"
+       }
+      }
+     },
      "law_info": {
       "canonical": {
        "brief": "Fetch both sources' survey content for one contract type."
@@ -15482,6 +16815,60 @@
        "zh": {
         "name": "更新评分标准",
         "summary": "更新本地评分标准的名称、上下文与说明，评分项保持不变。"
+       }
+      }
+     },
+     "ruler_criteria": {
+      "canonical": {
+       "brief": "One ruler's criteria, in order."
+      },
+      "human": {
+       "en": {
+        "name": "Ruler criteria",
+        "summary": "One ruler's criteria, in order."
+       },
+       "es": {
+        "name": "Criterios de la regla",
+        "summary": "Los criterios de una regla, en orden."
+       },
+       "fr": {
+        "name": "Critères de la grille",
+        "summary": "Les critères d'une grille, dans l'ordre."
+       },
+       "ja": {
+        "name": "尺子の判定基準",
+        "summary": "ある尺子の全判定基準を順番に返します。"
+       },
+       "zh": {
+        "name": "取尺子判据",
+        "summary": "按顺序取某把尺子的全部判据。"
+       }
+      }
+     },
+     "ruler_list": {
+      "canonical": {
+       "brief": "Every rubric visible to this domain, nearest definition winning."
+      },
+      "human": {
+       "en": {
+        "name": "List rulers",
+        "summary": "Every rubric visible to this domain, nearest definition winning."
+       },
+       "es": {
+        "name": "Listar reglas de medida",
+        "summary": "Todas las rúbricas visibles para el dominio, ganando la definición más cercana."
+       },
+       "fr": {
+        "name": "Lister les règles",
+        "summary": "Toutes les grilles visibles pour le domaine, la définition la plus proche l'emportant."
+       },
+       "ja": {
+        "name": "尺子を一覧",
+        "summary": "本ドメインに可視の全評価尺を一覧します（最も近い定義が優先）。"
+       },
+       "zh": {
+        "name": "列出尺子",
+        "summary": "列出对本域可见的全部评分尺（最近的定义优先）。"
        }
       }
      },
@@ -16284,6 +17671,516 @@
     }
    }
   },
+  "market-public": {
+   "annotation": {
+    "canonical": {
+     "brief": "Public read-only data face (FD_OPEN_DATA_FACE=public, same image as fd-open-data-mcp): 14 tools over verified concepts, entity directories, point/series reads, and three vertical directories."
+    },
+    "human": {
+     "en": {
+      "name": "Data catalog (public face)",
+      "summary": "Visitor-facing read-only data surface: browse verified concepts and entity directories, resolve names to entities, and read real values, plus the restaurant, flower and hotel directories and series.",
+      "whenToUse": "When showing visitors what data exists and letting them query it, instead of only describing it."
+     },
+     "es": {
+      "name": "Catálogo de datos (cara pública)",
+      "summary": "Superficie de solo lectura para visitantes: conceptos verificados, directorios de entidades, resolución de nombres y lectura de valores, más los directorios y series de restaurantes, flores y hoteles.",
+      "whenToUse": "Para mostrar a los visitantes qué datos existen y permitirles consultarlos, no solo describirlos."
+     },
+     "fr": {
+      "name": "Catalogue de données (face publique)",
+      "summary": "Surface en lecture seule pour les visiteurs : concepts vérifiés, annuaires d'entités, résolution de noms et lecture de valeurs, plus les annuaires et séries restauration, fleurs et hôtellerie.",
+      "whenToUse": "Pour montrer aux visiteurs quelles données existent et les laisser interroger, au lieu de seulement les décrire."
+     },
+     "ja": {
+      "name": "データカタログ（公開面）",
+      "summary": "訪問者向けの読み取り専用データ面：検証済みの概念とエンティティ名簿の閲覧、名前からエンティティへの解決、エンティティと概念ごとの実値の取得、および飲食・花卉・ホテルの名簿と系列。",
+      "whenToUse": "製品説明の際に、どのようなデータがあるかを訪問者自身に確かめてもらうとき。"
+     },
+     "zh": {
+      "name": "数据目录（公开面）",
+      "summary": "面向访客的公开只读数据面：浏览已核验的概念与实体名录、把名称解析成实体、按实体与概念读取真实数值，以及餐饮/花卉/酒店三条垂类的名录与序列。",
+      "whenToUse": "对外介绍产品时让访客直接看到有哪些数据、能查到什么，而不只是听形容词。"
+     }
+    },
+    "provenance": {
+     "source": "finddata-supply-annotations"
+    },
+    "tools": {
+     "data_stats": {
+      "canonical": {
+       "brief": "Gives concept and entity coverage counts, answering “how much data is there”."
+      },
+      "human": {
+       "en": {
+        "name": "Coverage statistics",
+        "summary": "Gives concept and entity coverage counts, answering “how much data is there”."
+       },
+       "es": {
+        "name": "Estadísticas de cobertura",
+        "summary": "Ofrece recuentos de cobertura de conceptos y entidades, respondiendo «¿cuántos datos hay?»."
+       },
+       "fr": {
+        "name": "Statistiques de couverture",
+        "summary": "Fournit les décomptes de couverture des concepts et entités, répondant à « combien de données ? »."
+       },
+       "ja": {
+        "name": "カバレッジ統計",
+        "summary": "概念とエンティティのカバレッジ件数を返し、「データ量はどれくらいか」に答えます。"
+       },
+       "zh": {
+        "name": "数据覆盖统计",
+        "summary": "给出概念与实体的覆盖计数，用于回答「数据量多大」。"
+       }
+      }
+     },
+     "flower_price_series": {
+      "canonical": {
+       "brief": "Time series of flower prices."
+      },
+      "human": {
+       "en": {
+        "name": "Flower price series",
+        "summary": "Time series of flower prices."
+       },
+       "es": {
+        "name": "Series de precios de flores",
+        "summary": "Series temporales de precios de flores."
+       },
+       "fr": {
+        "name": "Séries de prix des fleurs",
+        "summary": "Séries temporelles des prix des fleurs."
+       },
+       "ja": {
+        "name": "花卉価格の系列",
+        "summary": "花卉価格の時系列です。"
+       },
+       "zh": {
+        "name": "花卉价格序列",
+        "summary": "花卉价格的时间序列。"
+       }
+      }
+     },
+     "flower_universe": {
+      "canonical": {
+       "brief": "The flower vertical's listed-company directory."
+      },
+      "human": {
+       "en": {
+        "name": "Flower universe",
+        "summary": "The flower vertical's listed-company directory."
+       },
+       "es": {
+        "name": "Universo de flores",
+        "summary": "Directorio de empresas cotizadas del vertical de flores."
+       },
+       "fr": {
+        "name": "Univers de la fleur",
+        "summary": "Annuaire des sociétés cotées du vertical fleurs."
+       },
+       "ja": {
+        "name": "花卉企業ユニバース",
+        "summary": "花卉セクターの上場企業名簿です。"
+       },
+       "zh": {
+        "name": "花卉公司名录",
+        "summary": "花卉垂类的上市公司名录。"
+       }
+      }
+     },
+     "get_entity": {
+      "canonical": {
+       "brief": "Fetches an entity's facts directly when its code is already known — one step fewer than searching."
+      },
+      "human": {
+       "en": {
+        "name": "Get an entity",
+        "summary": "Fetches an entity's facts directly when its code is already known — one step fewer than searching."
+       },
+       "es": {
+        "name": "Obtener una entidad",
+        "summary": "Obtiene los datos de una entidad directamente cuando su código ya se conoce: un paso menos que buscar."
+       },
+       "fr": {
+        "name": "Obtenir une entité",
+        "summary": "Récupère directement les faits d'une entité lorsque son code est connu : une étape de moins qu'une recherche."
+       },
+       "ja": {
+        "name": "エンティティ情報を取得",
+        "summary": "コードが既知のとき、検索を経ずにエンティティの事実を直接取得します。"
+       },
+       "zh": {
+        "name": "读取实体信息",
+        "summary": "已知实体代码时直接取实体事实，比搜索省一步。"
+       }
+      }
+     },
+     "hotel_series": {
+      "canonical": {
+       "brief": "Time series of hotel-vertical indicators."
+      },
+      "human": {
+       "en": {
+        "name": "Hotel series",
+        "summary": "Time series of hotel-vertical indicators."
+       },
+       "es": {
+        "name": "Series de hoteles",
+        "summary": "Series temporales de indicadores del vertical hotelero."
+       },
+       "fr": {
+        "name": "Séries hôtellerie",
+        "summary": "Séries temporelles des indicateurs du vertical hôtellerie."
+       },
+       "ja": {
+        "name": "ホテル系列",
+        "summary": "ホテルセクター指標の時系列です。"
+       },
+       "zh": {
+        "name": "酒店序列",
+        "summary": "酒店垂类的指标时间序列。"
+       }
+      }
+     },
+     "hotel_universe": {
+      "canonical": {
+       "brief": "The hotel vertical's listed-company directory."
+      },
+      "human": {
+       "en": {
+        "name": "Hotel universe",
+        "summary": "The hotel vertical's listed-company directory."
+       },
+       "es": {
+        "name": "Universo de hoteles",
+        "summary": "Directorio de empresas cotizadas del vertical hotelero."
+       },
+       "fr": {
+        "name": "Univers hôtelier",
+        "summary": "Annuaire des sociétés cotées du vertical hôtellerie."
+       },
+       "ja": {
+        "name": "ホテル企業ユニバース",
+        "summary": "ホテルセクターの上場企業名簿です。"
+       },
+       "zh": {
+        "name": "酒店公司名录",
+        "summary": "酒店垂类的上市公司名录。"
+       }
+      }
+     },
+     "list_concepts": {
+      "canonical": {
+       "brief": "Lists verified, non-deprecated concepts (indicators) — the most direct answer to “what data do you have”."
+      },
+      "human": {
+       "en": {
+        "name": "List indicators",
+        "summary": "Lists verified, non-deprecated concepts (indicators) — the most direct answer to “what data do you have”."
+       },
+       "es": {
+        "name": "Listar indicadores",
+        "summary": "Enumera los conceptos (indicadores) verificados y no obsoletos: la respuesta más directa a «¿qué datos tenéis?»."
+       },
+       "fr": {
+        "name": "Lister les indicateurs",
+        "summary": "Énumère les concepts (indicateurs) vérifiés et non obsolètes : la réponse la plus directe à « quelles données avez-vous ? »."
+       },
+       "ja": {
+        "name": "指標を一覧",
+        "summary": "検証済みで廃止されていない概念（指標）を一覧します。「どんなデータがあるか」への最も直接的な答えです。"
+       },
+       "zh": {
+        "name": "列出数据指标",
+        "summary": "列出已核验且未废弃的概念（指标），这是「你们有哪些数据」最直接的答案来源。"
+       }
+      }
+     },
+     "list_entities": {
+      "canonical": {
+       "brief": "Lists the entity directory by type (stocks, cities, industries, …) so visitors can see the coverage."
+      },
+      "human": {
+       "en": {
+        "name": "List entities",
+        "summary": "Lists the entity directory by type (stocks, cities, industries, …) so visitors can see the coverage."
+       },
+       "es": {
+        "name": "Listar entidades",
+        "summary": "Enumera el directorio de entidades por tipo (acciones, ciudades, sectores…) para mostrar la cobertura."
+       },
+       "fr": {
+        "name": "Lister les entités",
+        "summary": "Énumère l'annuaire des entités par type (actions, villes, secteurs…) afin de montrer la couverture."
+       },
+       "ja": {
+        "name": "エンティティを一覧",
+        "summary": "エンティティ名簿を種類別（株式・都市・業種など）に一覧し、カバー範囲を示します。"
+       },
+       "zh": {
+        "name": "列出实体",
+        "summary": "按类型列出实体名录（股票、城市、行业等），让访客知道覆盖范围。"
+       }
+      }
+     },
+     "read": {
+      "canonical": {
+       "brief": "Reads the real value for an entity and concept on a date; only verified concepts are accepted."
+      },
+      "human": {
+       "en": {
+        "name": "Read a value",
+        "summary": "Reads the real value for an entity and concept on a date; only verified concepts are accepted."
+       },
+       "es": {
+        "name": "Leer un valor",
+        "summary": "Lee el valor real de una entidad y un concepto en una fecha; solo se aceptan conceptos verificados."
+       },
+       "fr": {
+        "name": "Lire une valeur",
+        "summary": "Lit la valeur réelle d'une entité et d'un concept à une date ; seuls les concepts vérifiés sont acceptés."
+       },
+       "ja": {
+        "name": "値を取得",
+        "summary": "エンティティと概念について、指定日の実値を取得します。検証済みの概念のみ受け付けます。"
+       },
+       "zh": {
+        "name": "读取数值",
+        "summary": "按实体与概念读某日期的真实数值；只接受已核验的概念。"
+       }
+      }
+     },
+     "read_series": {
+      "canonical": {
+       "brief": "Reads the highest-ranked source series for one entity and concept over a date window."
+      },
+      "human": {
+       "en": {
+        "name": "Read a series",
+        "summary": "Reads the highest-ranked source series for one entity and concept over a date window."
+       },
+       "es": {
+        "name": "Leer una serie",
+        "summary": "Lee la serie de la fuente mejor clasificada para una entidad y concepto en una ventana de fechas."
+       },
+       "fr": {
+        "name": "Lire une série",
+        "summary": "Lit la série de la source la mieux classée pour une entité et un concept sur une fenêtre de dates."
+       },
+       "ja": {
+        "name": "時系列を取得",
+        "summary": "同一エンティティと概念について、期間内の最上位ソースの系列を取得します。"
+       },
+       "zh": {
+        "name": "读取时间序列",
+        "summary": "读同一实体与概念在一段时间内的高排位来源序列。"
+       }
+      }
+     },
+     "resolve_entity": {
+      "canonical": {
+       "brief": "Resolves a name a visitor said (“Kweichow Moutai”, “Shenzhen”) into an entity — the required entry point for reading values."
+      },
+      "human": {
+       "en": {
+        "name": "Resolve an entity name",
+        "summary": "Resolves a name a visitor said (“Kweichow Moutai”, “Shenzhen”) into an entity — the required entry point for reading values."
+       },
+       "es": {
+        "name": "Resolver un nombre de entidad",
+        "summary": "Resuelve el nombre dicho por un visitante («Moutai», «Shenzhen») en una entidad: la entrada necesaria para leer valores."
+       },
+       "fr": {
+        "name": "Résoudre un nom d'entité",
+        "summary": "Résout le nom cité par un visiteur (« Moutai », « Shenzhen ») en une entité : le point d'entrée nécessaire pour lire des valeurs."
+       },
+       "ja": {
+        "name": "エンティティ名を解決",
+        "summary": "訪問者が述べた名前（「茅台」「深圳」など）をエンティティに解決します。値の取得に必要な入口です。"
+       },
+       "zh": {
+        "name": "解析实体名称",
+        "summary": "把访客说的名字（「茅台」「深圳」）解析成实体，是后续读数的必要入口。"
+       }
+      }
+     },
+     "restaurant_series": {
+      "canonical": {
+       "brief": "Time series of restaurant-vertical indicators."
+      },
+      "human": {
+       "en": {
+        "name": "Restaurant series",
+        "summary": "Time series of restaurant-vertical indicators."
+       },
+       "es": {
+        "name": "Series de restaurantes",
+        "summary": "Series temporales de indicadores del vertical de restauración."
+       },
+       "fr": {
+        "name": "Séries restauration",
+        "summary": "Séries temporelles des indicateurs du vertical restauration."
+       },
+       "ja": {
+        "name": "飲食系列",
+        "summary": "飲食セクター指標の時系列です。"
+       },
+       "zh": {
+        "name": "餐饮序列",
+        "summary": "餐饮垂类的指标时间序列。"
+       }
+      }
+     },
+     "restaurant_universe": {
+      "canonical": {
+       "brief": "The restaurant vertical's listed-company directory."
+      },
+      "human": {
+       "en": {
+        "name": "Restaurant universe",
+        "summary": "The restaurant vertical's listed-company directory."
+       },
+       "es": {
+        "name": "Universo de restaurantes",
+        "summary": "Directorio de empresas cotizadas del vertical de restauración."
+       },
+       "fr": {
+        "name": "Univers de la restauration",
+        "summary": "Annuaire des sociétés cotées du vertical restauration."
+       },
+       "ja": {
+        "name": "飲食企業ユニバース",
+        "summary": "飲食セクターの上場企業名簿です。"
+       },
+       "zh": {
+        "name": "餐饮公司名录",
+        "summary": "餐饮垂类的上市公司名录。"
+       }
+      }
+     },
+     "semantic_search_entities": {
+      "canonical": {
+       "brief": "Finds entities from a natural-language phrase (“listed liquor companies”) — the public face's only fuzzy-find entry."
+      },
+      "human": {
+       "en": {
+        "name": "Find entities in natural language",
+        "summary": "Finds entities from a natural-language phrase (“listed liquor companies”) — the public face's only fuzzy-find entry."
+       },
+       "es": {
+        "name": "Buscar entidades en lenguaje natural",
+        "summary": "Encuentra entidades a partir de una frase natural («empresas cotizadas de licores»): la única entrada de búsqueda difusa de la cara pública."
+       },
+       "fr": {
+        "name": "Trouver des entités en langage naturel",
+        "summary": "Trouve des entités à partir d'une phrase naturelle (« sociétés cotées de spiritueux ») : la seule entrée de recherche floue de la face publique."
+       },
+       "ja": {
+        "name": "自然文でエンティティ検索",
+        "summary": "自然文でエンティティを探します（「白酒を売る上場企業」など）。公開面のあいまい検索入口です。"
+       },
+       "zh": {
+        "name": "自然语言找实体",
+        "summary": "用一句自然语言找实体（「卖白酒的上市公司」）——公开面的模糊查找入口。"
+       }
+      }
+     }
+    }
+   }
+  },
+  "marketing-signals": {
+   "annotation": {
+    "canonical": {
+     "brief": "Read-only marketing-signal MCP (2 tools): recent signals over a common time window and by-entity aggregation; explicit per-source failure reporting, no outbound reach."
+    },
+    "human": {
+     "en": {
+      "name": "Marketing signals",
+      "summary": "Read-only marketing-signal surface: recent signals over a common window, or aggregated by entity. Each signal carries four elements (entity / event / timestamp / product surface) and a compact ",
+      "whenToUse": "For topic selection, watching a subject's recent activity, or needing a sourced timeline of public events."
+     },
+     "es": {
+      "name": "Señales de marketing",
+      "summary": "Superficie de solo lectura: señales recientes en una ventana común o agregadas por entidad. Cada señal lleva cuatro elementos (entidad / evento / fecha / superficie de producto).",
+      "whenToUse": "Para seleccionar temas, observar la actividad reciente de una entidad o necesitar una línea temporal de eventos públicos con fuente."
+     },
+     "fr": {
+      "name": "Signaux marketing",
+      "summary": "Surface de signaux marketing en lecture seule : signaux récents sur une fenêtre commune, ou agrégés par entité. Chaque signal porte quatre éléments (entité / événement / horodatage / surface produit) ",
+      "whenToUse": "Pour choisir des sujets, suivre l'activité récente d'une entité ou obtenir une chronologie sourcée d'événements publics."
+     },
+     "ja": {
+      "name": "マーケティングシグナル",
+      "summary": "読み取り専用のマーケティングシグナル面：共通の時間窓で直近のシグナルを取得、またはエンティティ別に集約します。各シグナルは四要素（主体／事象／時点／製品面）と「種類|日付|出所」の簡潔な文字列を持ち、検証可能な公開事実のみを述べます。",
+      "whenToUse": "テーマ選定、ある主体の最近の動向の観察、出所付きの公開事象タイムラインが必要なとき。"
+     },
+     "zh": {
+      "name": "营销信号",
+      "summary": "只读的营销信号面：按统一时间窗取最近信号，或按实体聚合。每个信号带四要素（实体 / 事件 / 时点 / 产品面）与紧凑串「类型|日期|来源」，只陈述可查公开事实。",
+      "whenToUse": "做选题、观察某个实体近期动向、或需要带来源的公开事件时间线时。"
+     }
+    },
+    "provenance": {
+     "source": "finddata-supply-annotations"
+    },
+    "tools": {
+     "signals_by_entity": {
+      "canonical": {
+       "brief": "Aggregates signals by entity to see which public events a given subject has had recently."
+      },
+      "human": {
+       "en": {
+        "name": "Signals by entity",
+        "summary": "Aggregates signals by entity to see which public events a given subject has had recently."
+       },
+       "es": {
+        "name": "Señales por entidad",
+        "summary": "Agrega señales por entidad para ver qué eventos públicos ha tenido un sujeto recientemente."
+       },
+       "fr": {
+        "name": "Signaux par entité",
+        "summary": "Agrège les signaux par entité pour voir quels événements publics un sujet a eus récemment."
+       },
+       "ja": {
+        "name": "主体別シグナル",
+        "summary": "シグナルをエンティティ別に集約し、ある主体の最近の公開事象を確認します。"
+       },
+       "zh": {
+        "name": "按实体聚合信号",
+        "summary": "把信号按实体聚合，看某个实体最近有哪些公开事件。"
+       }
+      }
+     },
+     "signals_recent": {
+      "canonical": {
+       "brief": "Recent signals over a common time window, optionally limited by source; a failed source is reported as a failure, not as “no signals”."
+      },
+      "human": {
+       "en": {
+        "name": "Recent signals",
+        "summary": "Recent signals over a common time window, optionally limited by source; a failed source is reported as a failure, not as “no signals”."
+       },
+       "es": {
+        "name": "Señales recientes",
+        "summary": "Señales recientes en una ventana temporal común, opcionalmente limitadas por fuente; una fuente fallida se reporta como fallo, no como «sin señales»."
+       },
+       "fr": {
+        "name": "Signaux récents",
+        "summary": "Signaux récents sur une fenêtre commune, éventuellement limités par source ; une source en échec est signalée comme échec, et non comme « aucun signal »."
+       },
+       "ja": {
+        "name": "直近シグナル",
+        "summary": "共通の時間窓で直近のシグナルを取得します。出所で限定可能。取得に失敗した出所は「シグナルなし」ではなく failure として返します。"
+       },
+       "zh": {
+        "name": "取最近信号",
+        "summary": "按统一时间窗取最近信号，可按来源限定；某源取数失败时如实回报 failure 而非当作没有信号。"
+       }
+      }
+     }
+    }
+   }
+  },
   "vaas-wanxing": {
    "annotation": {
     "canonical": {
@@ -16399,6 +18296,141 @@
        "zh": {
         "name": "汇总产物统计",
         "summary": "按产物类型、阶段与平台汇总统计，返回聚合结果。"
+       }
+      }
+     },
+     "citation_gate": {
+      "canonical": {
+       "brief": "Applies the citation gate to a draft: strips anchors whose id is unknown or whose citation is blocked (delete rather than fake), keeps pending ones flagged, and reports the disposition."
+      },
+      "human": {
+       "en": {
+        "name": "Citation gate",
+        "summary": "Applies the citation gate to a draft: strips anchors whose id is unknown or whose citation is blocked (delete rather than fake), keeps pending ones flagged, and reports the disposition."
+       },
+       "es": {
+        "name": "Puerta de citas",
+        "summary": "Aplica la puerta de citas a un borrador: elimina anclas con id desconocido o cita bloqueada (borrar antes que falsear), mantiene las pendientes marcadas e informa la disposición."
+       },
+       "fr": {
+        "name": "Porte des citations",
+        "summary": "Applique la porte des citations à un brouillon : retire les ancres d'id inconnu ou de citation bloquée (supprimer plutôt que fausser), garde les en-attente signalées et rapporte la décision."
+       },
+       "ja": {
+        "name": "引用ゲート",
+        "summary": "草稿に引用ゲートを適用します。id 未知または blocked の引用アンカーを除去し（偽装より削除）、pending は要確認として残し、処置を報告します。"
+       },
+       "zh": {
+        "name": "引用闸",
+        "summary": "对草稿套用引用闸：剥离 id 未知或引用被 blocked 的锚点（宁删勿假），保留 pending 并标待核，回报处置结果。"
+       }
+      }
+     },
+     "citation_list": {
+      "canonical": {
+       "brief": "Lists an asset's citations (owner-scoped)."
+      },
+      "human": {
+       "en": {
+        "name": "List citations",
+        "summary": "Lists an asset's citations (owner-scoped)."
+       },
+       "es": {
+        "name": "Listar citas",
+        "summary": "Enumera las citas de un artefacto (limitado al inquilino)."
+       },
+       "fr": {
+        "name": "Lister les citations",
+        "summary": "Énumère les citations d'un artefact (limité au locataire)."
+       },
+       "ja": {
+        "name": "引用を一覧",
+        "summary": "成果物の引用を一覧します（テナント内に限定）。"
+       },
+       "zh": {
+        "name": "列出引用",
+        "summary": "列出一个产物的引用（限本租户）。"
+       }
+      }
+     },
+     "citation_record": {
+      "canonical": {
+       "brief": "Records one citation (provenance triple + status) bound to an asset; the caller is responsible for having run verification first — this tool only persists the conclusion."
+      },
+      "human": {
+       "en": {
+        "name": "Record a citation",
+        "summary": "Records one citation (provenance triple + status) bound to an asset; the caller is responsible for having run verification first — this tool only persists the conclusion."
+       },
+       "es": {
+        "name": "Registrar una cita",
+        "summary": "Registra una cita (terna de procedencia + estado) ligada a un artefacto; el llamante debe haber ejecutado la verificación: esta herramienta solo persiste la conclusión."
+       },
+       "fr": {
+        "name": "Enregistrer une citation",
+        "summary": "Enregistre une citation (triplet de provenance + statut) liée à un artefact ; l'appelant doit avoir lancé la vérification, cet outil ne fait que persister la conclusion."
+       },
+       "ja": {
+        "name": "引用を登録",
+        "summary": "成果物に紐づく引用（出所三要素＋状態）を 1 件登録します。検証の実行は呼び出し者の責任で、本ツールは結論の永続化のみ行います。"
+       },
+       "zh": {
+        "name": "登记引用",
+        "summary": "登记一条绑定到产物的引用（出处三元组 + 状态）；调用方负责先跑核验，本工具只持久化结论。"
+       }
+      }
+     },
+     "citation_verify": {
+      "canonical": {
+       "brief": "Runs the fd-shilun three-level verify engine on a draft and writes the per-citation statuses back; if the engine is unreachable nothing is overwritten and only a reason is returned — a failed verify must never read as a pass."
+      },
+      "human": {
+       "en": {
+        "name": "Verify citations",
+        "summary": "Runs the fd-shilun three-level verify engine on a draft and writes the per-citation statuses back; if the engine is unreachable nothing is overwritten and only a reason is returned — a failed verify "
+       },
+       "es": {
+        "name": "Verificar citas",
+        "summary": "Ejecuta el motor de verificación de tres niveles de fd-shilun sobre un borrador y escribe los estados por cita; si el motor no está disponible no se sobrescribe nada y solo se devuelve un motivo: una "
+       },
+       "fr": {
+        "name": "Vérifier les citations",
+        "summary": "Exécute le moteur de vérification à trois niveaux fd-shilun sur un brouillon et réécrit les statuts par citation ; si le moteur est injoignable rien n'est écrasé et seul un motif est renvoyé — une "
+       },
+       "ja": {
+        "name": "引用を検証",
+        "summary": "草稿に対して fd-shilun の三段検証エンジンを実行し、引用ごとの状態を書き戻します。エンジン不達なら何も上書きせず理由のみ返します——失敗した検証を通過と読んではなりません。"
+       },
+       "zh": {
+        "name": "核验引用",
+        "summary": "对草稿跑 fd-shilun 三级核验引擎并把逐条状态写回；引擎不可达时什么都不覆盖、只回原因——失败的核验绝不能被当作通过。"
+       }
+      }
+     },
+     "edit_image": {
+      "canonical": {
+       "brief": "Edits an existing image by natural-language instruction (refine, not reroll); for a different picture use generate_image — they bill differently upstream, and a returned-unchanged image is a failure here."
+      },
+      "human": {
+       "en": {
+        "name": "Edit an image",
+        "summary": "Edits an existing image by natural-language instruction (refine, not reroll); for a different picture use generate_image — they bill differently upstream, and a returned-unchanged image is a failure "
+       },
+       "es": {
+        "name": "Editar una imagen",
+        "summary": "Edita una imagen existente con una instrucción en lenguaje natural (refinado, no nueva tirada); para otra imagen usa generate_image: facturan distinto y una imagen devuelta sin cambios aquí es un "
+       },
+       "fr": {
+        "name": "Modifier une image",
+        "summary": "Modifie une image existante selon une instruction en langage naturel (affinage, pas nouveau tirage) ; pour une autre image, utilisez generate_image — facturation et amont diffèrent, et une image "
+       },
+       "ja": {
+        "name": "画像を編集",
+        "summary": "自然文の指示で既存画像を編集します（refine、再抽選ではありません）。別の画像が欲しい場合は generate_image を使ってください——課金と上流が異なり、「画像が変わらない」はここでは失敗です。"
+       },
+       "zh": {
+        "name": "编辑图片",
+        "summary": "按自然语言指令改写既有图片（refine，不是重掷）；要一张不同的图请用 generate_image——两者计费与上游不同，且「图没变」在这里算失败。"
        }
       }
      },
@@ -16669,6 +18701,60 @@
        "zh": {
         "name": "渲染视频",
         "summary": "从 storyboard 场景或类型模板确定性渲染逐帧视频，支持旁白与 BGM 混流。"
+       }
+      }
+     },
+     "source_domains": {
+      "canonical": {
+       "brief": "Lists the content domains that currently have a registered source lane."
+      },
+      "human": {
+       "en": {
+        "name": "List content domains",
+        "summary": "Lists the content domains that currently have a registered source lane."
+       },
+       "es": {
+        "name": "Listar dominios",
+        "summary": "Enumera los dominios de contenido que tienen un carril de fuente registrado."
+       },
+       "fr": {
+        "name": "Lister les domaines",
+        "summary": "Énumère les domaines de contenu disposant d'une voie de source enregistrée."
+       },
+       "ja": {
+        "name": "コンテンツ領域を一覧",
+        "summary": "現在登録済みの情報源レーンを持つコンテンツ領域を一覧します。"
+       },
+       "zh": {
+        "name": "列出内容域",
+        "summary": "列出当前已注册信源车道的内容域。"
+       }
+      }
+     },
+     "source_search": {
+      "canonical": {
+       "brief": "Searches one content domain (papers/gov/news/legal/philosophy/…) by query; each hit carries the unified provenance triple, and an unknown domain or empty result carries a reason."
+      },
+      "human": {
+       "en": {
+        "name": "Search a content domain",
+        "summary": "Searches one content domain (papers/gov/news/legal/philosophy/…) by query; each hit carries the unified provenance triple, and an unknown domain or empty result carries a reason."
+       },
+       "es": {
+        "name": "Buscar en un dominio",
+        "summary": "Busca en un dominio de contenido (papers/gov/news/legal/philosophy…) por consulta; cada acierto lleva la terna de procedencia unificada, y un dominio desconocido o resultado vacío lleva motivo."
+       },
+       "fr": {
+        "name": "Chercher dans un domaine",
+        "summary": "Cherche dans un domaine de contenu (papers/gov/news/legal/philosophy…) par requête ; chaque résultat porte le triplet de provenance unifié, un domaine inconnu ou un résultat vide porte un motif."
+       },
+       "ja": {
+        "name": "コンテンツ領域を検索",
+        "summary": "単一のコンテンツ領域（papers/gov/news/legal/philosophy…）をクエリで検索します。各ヒットは統一の出所三要素を持ち、未知の領域や空結果には理由が付きます。"
+       },
+       "zh": {
+        "name": "检索内容域",
+        "summary": "在单一内容域（papers/gov/news/legal/philosophy…）内按查询检索；每条命中带统一出处三元组，未知域或空结果都带原因。"
        }
       }
      },
@@ -17127,6 +19213,60 @@
        "zh": {
         "name": "归档产物",
         "summary": "归档指定产物，返回归档结果。"
+       }
+      }
+     },
+     "wire_artifact_dashboard_create": {
+      "canonical": {
+       "brief": "Creates a dashboard (kind=dashboard) from a full dashboard v1 spec envelope; lands as draft."
+      },
+      "human": {
+       "en": {
+        "name": "Create a dashboard artifact",
+        "summary": "Creates a dashboard (kind=dashboard) from a full dashboard v1 spec envelope; lands as draft."
+       },
+       "es": {
+        "name": "Crear un artefacto de panel",
+        "summary": "Crea un panel (kind=dashboard) a partir de un sobre completo de dashboard v1; queda en borrador."
+       },
+       "fr": {
+        "name": "Créer un artefact de tableau de bord",
+        "summary": "Crée un tableau de bord (kind=dashboard) depuis une enveloppe complète dashboard v1 ; reste en brouillon."
+       },
+       "ja": {
+        "name": "ダッシュボード成果物を作成",
+        "summary": "完全な dashboard v1 spec 封筒からダッシュボード（kind=dashboard）を作成します。draft として着地します。"
+       },
+       "zh": {
+        "name": "创建看板产物",
+        "summary": "创建看板（kind=dashboard）——接受完整 dashboard v1 spec 信封，落 draft。"
+       }
+      }
+     },
+     "wire_artifact_doc_create": {
+      "canonical": {
+       "brief": "Creates a body document (kind=doc) from a markdown envelope; lands as draft."
+      },
+      "human": {
+       "en": {
+        "name": "Create a document artifact",
+        "summary": "Creates a body document (kind=doc) from a markdown envelope; lands as draft."
+       },
+       "es": {
+        "name": "Crear un artefacto de documento",
+        "summary": "Crea un documento (kind=doc) a partir de un sobre markdown; queda en borrador."
+       },
+       "fr": {
+        "name": "Créer un artefact document",
+        "summary": "Crée un document (kind=doc) depuis une enveloppe markdown ; reste en brouillon."
+       },
+       "ja": {
+        "name": "文書成果物を作成",
+        "summary": "markdown 封筒から本文ドキュメント（kind=doc）を作成します。draft として着地します。"
+       },
+       "zh": {
+        "name": "创建文档产物",
+        "summary": "创建正文文档（kind=doc）——接受 markdown 正文信封，落 draft。"
        }
       }
      },
@@ -18222,9 +20362,1043 @@
         "summary": "查单条提议的台账行：已执行带回结果摘要，失败带回错误原文；不推送、不轮询建徽标，下轮巡检读即可。"
        }
       }
+     },
+     "wire_subject_add_channel": {
+      "canonical": {
+       "brief": "Adds a data channel to a tracked subject."
+      },
+      "human": {
+       "en": {
+        "name": "Add a channel",
+        "summary": "Adds a data channel to a tracked subject."
+       },
+       "es": {
+        "name": "Añadir un canal",
+        "summary": "Añade un canal de datos a un sujeto de seguimiento."
+       },
+       "fr": {
+        "name": "Ajouter un canal",
+        "summary": "Ajoute un canal de données à un sujet suivi."
+       },
+       "ja": {
+        "name": "チャネルを追加",
+        "summary": "追跡主体にデータチャネルを追加します。"
+       },
+       "zh": {
+        "name": "给主体加通道",
+        "summary": "给追踪主体加一个数据通道。"
+       }
+      }
+     },
+     "wire_subject_archive": {
+      "canonical": {
+       "brief": "Archives a tracked subject and cascades deletion of its channels."
+      },
+      "human": {
+       "en": {
+        "name": "Archive a tracked subject",
+        "summary": "Archives a tracked subject and cascades deletion of its channels."
+       },
+       "es": {
+        "name": "Archivar un sujeto",
+        "summary": "Archiva un sujeto de seguimiento y elimina en cascada sus canales."
+       },
+       "fr": {
+        "name": "Archiver un sujet",
+        "summary": "Archive un sujet suivi et supprime en cascade ses canaux."
+       },
+       "ja": {
+        "name": "追跡主体をアーカイブ",
+        "summary": "追跡主体をアーカイブし、チャネルを連鎖削除します。"
+       },
+       "zh": {
+        "name": "归档追踪主体",
+        "summary": "归档一个追踪主体并级联删除其通道。"
+       }
+      }
+     },
+     "wire_subject_create": {
+      "canonical": {
+       "brief": "Declares a tracked subject, under which channels can be attached."
+      },
+      "human": {
+       "en": {
+        "name": "Declare a tracked subject",
+        "summary": "Declares a tracked subject, under which channels can be attached."
+       },
+       "es": {
+        "name": "Declarar un sujeto",
+        "summary": "Declara un sujeto de seguimiento, al que se pueden asociar canales."
+       },
+       "fr": {
+        "name": "Déclarer un sujet",
+        "summary": "Déclare un sujet à suivre, auquel des canaux peuvent être rattachés."
+       },
+       "ja": {
+        "name": "追跡主体を宣言",
+        "summary": "追跡主体を宣言します（複数チャネルをぶら下げられます）。"
+       },
+       "zh": {
+        "name": "声明追踪主体",
+        "summary": "声明一个追踪主体（其下可挂多个通道）。"
+       }
+      }
+     },
+     "wire_subject_get": {
+      "canonical": {
+       "brief": "Fetches one tracked subject's declaration and channels; read-only."
+      },
+      "human": {
+       "en": {
+        "name": "Get a tracked subject",
+        "summary": "Fetches one tracked subject's declaration and channels; read-only."
+       },
+       "es": {
+        "name": "Obtener un sujeto",
+        "summary": "Obtiene la declaración y los canales de un sujeto; solo lectura."
+       },
+       "fr": {
+        "name": "Obtenir un sujet",
+        "summary": "Récupère la déclaration et les canaux d'un sujet ; lecture seule."
+       },
+       "ja": {
+        "name": "追跡主体を取得",
+        "summary": "追跡主体の宣言とチャネルを取得します。読み取り専用です。"
+       },
+       "zh": {
+        "name": "取追踪主体",
+        "summary": "取一个追踪主体的声明与通道；只读。"
+       }
+      }
+     },
+     "wire_subject_list": {
+      "canonical": {
+       "brief": "Lists all tracked subjects of this team, filterable by kind; read-only."
+      },
+      "human": {
+       "en": {
+        "name": "List tracked subjects",
+        "summary": "Lists all tracked subjects of this team, filterable by kind; read-only."
+       },
+       "es": {
+        "name": "Listar sujetos",
+        "summary": "Enumera todos los sujetos de seguimiento del equipo, filtrable por tipo; solo lectura."
+       },
+       "fr": {
+        "name": "Lister les sujets",
+        "summary": "Énumère tous les sujets suivis de l'équipe, filtrable par type ; lecture seule."
+       },
+       "ja": {
+        "name": "追跡主体を一覧",
+        "summary": "本チームの追跡主体を種類で絞って一覧します。読み取り専用です。"
+       },
+       "zh": {
+        "name": "列出追踪主体",
+        "summary": "列出本团队的全部追踪主体，可按种类过滤；只读。"
+       }
+      }
+     },
+     "wire_subject_read": {
+      "canonical": {
+       "brief": "Reads each of the subject's channels once and merges results; read-only and unmetered."
+      },
+      "human": {
+       "en": {
+        "name": "Fan-out read a subject",
+        "summary": "Reads each of the subject's channels once and merges results; read-only and unmetered."
+       },
+       "es": {
+        "name": "Lectura fan-out",
+        "summary": "Lee cada canal del sujeto una vez y fusiona los resultados; solo lectura y sin medida."
+       },
+       "fr": {
+        "name": "Lecture fan-out",
+        "summary": "Lit une fois chaque canal du sujet et fusionne les résultats ; lecture seule, non mesurée."
+       },
+       "ja": {
+        "name": "主体を一括読取",
+        "summary": "主体の全チャネルを 1 回ずつ読み、結果を統合します。読み取り専用で計量ゼロです。"
+       },
+       "zh": {
+        "name": "扇出读主体",
+        "summary": "把主体下全部通道各读一次并合并结果；只读且零计量。"
+       }
+      }
+     },
+     "wire_subject_remove_channel": {
+      "canonical": {
+       "brief": "Removes one data channel from a tracked subject."
+      },
+      "human": {
+       "en": {
+        "name": "Remove a channel",
+        "summary": "Removes one data channel from a tracked subject."
+       },
+       "es": {
+        "name": "Quitar un canal",
+        "summary": "Quita un canal de datos de un sujeto de seguimiento."
+       },
+       "fr": {
+        "name": "Retirer un canal",
+        "summary": "Retire un canal de données d'un sujet suivi."
+       },
+       "ja": {
+        "name": "チャネルを削除",
+        "summary": "追跡主体からデータチャネルを 1 つ削除します。"
+       },
+       "zh": {
+        "name": "删除主体通道",
+        "summary": "删除追踪主体的一个数据通道。"
+       }
+      }
+     },
+     "wire_subject_snapshot": {
+      "canonical": {
+       "brief": "Materialises a subject's read result into this team's dataset."
+      },
+      "human": {
+       "en": {
+        "name": "Materialise a subject read",
+        "summary": "Materialises a subject's read result into this team's dataset."
+       },
+       "es": {
+        "name": "Materializar una lectura",
+        "summary": "Materializa el resultado de lectura de un sujeto en el conjunto de datos del equipo."
+       },
+       "fr": {
+        "name": "Matérialiser une lecture",
+        "summary": "Matérialise le résultat de lecture d'un sujet dans le jeu de données de l'équipe."
+       },
+       "ja": {
+        "name": "主体の読取りを物化",
+        "summary": "主体の読取り結果を本チームのデータセットに物化します。"
+       },
+       "zh": {
+        "name": "物化主体读数",
+        "summary": "把主体读结果物化成本团队的数据集。"
+       }
+      }
      }
     }
    }
+  }
+ },
+ "facades": {
+  "packs-_fn7pti9th5jmg3ynqut0w-pack-wire-strategy-lab": {
+   "annotation": {
+    "canonical": {
+     "brief": "Turns a one-line strategy idea into something executable: confirms data coverage, weighting and backtest conventions, then produces the strategy definition, backtest reading and risk parameters."
+    },
+    "human": {
+     "en": {
+      "name": "Strategy Lab Assistant",
+      "summary": "Turns a one-line strategy idea into something executable: confirms data coverage, weighting and backtest conventions, then produces the strategy definition, backtest reading and risk parameters."
+     },
+     "es": {
+      "name": "Asistente del taller de estrategias",
+      "summary": "Convierte una idea de estrategia de una línea en algo ejecutable: confirma cobertura de datos, semántica de pesos y convenciones de backtest; produce definición, lectura y parámetros de riesgo."
+     },
+     "fr": {
+      "name": "Assistant de l'atelier de stratégies",
+      "summary": "Transforme une idée de stratégie d'une ligne en quelque chose d'exécutable : vérifie données, sémantique des poids et conventions de backtest, puis produit définition, lecture et risque."
+     },
+     "ja": {
+      "name": "戦略工房アシスタント",
+      "summary": "一行の戦略アイデアを実行可能な形にします。データ範囲・ウェイトの意味・バックテスト規約を確認し、戦略定義・バックテストの読み方・リスク参数を出します。"
+     },
+     "zh": {
+      "name": "策略工坊助手",
+      "summary": "把一句话策略想法收敛成可执行方案：确认数据覆盖、权重语义与回测口径，产出策略定义/回测解读/风控参数；数字标注来源与期数，回测不预示未来。"
+     }
+    },
+    "provenance": {
+     "source": "finddata-facet-annotations",
+     "updatedAt": "2026-11-24"
+    }
+   },
+   "origin": "facade"
+  },
+  "packs-_vcfzzuxpgkirsj5pozigg-builder": {
+   "annotation": {
+    "canonical": {
+     "brief": "Want your own AI twin? Talk to the workshop for a few minutes: it interviews you, organises the corpus, and generates a manifest plus publish guide you can ship as-is."
+    },
+    "human": {
+     "en": {
+      "name": "Twin Workshop",
+      "summary": "Want your own AI twin? Talk to the workshop for a few minutes: it interviews you, organises the corpus, and generates a manifest plus publish guide you can ship as-is."
+     },
+     "es": {
+      "name": "Taller de gemelos",
+      "summary": "¿Quieres tu propio gemelo de IA? Chatea unos minutos con el taller: te entrevista, organiza el corpus y genera un manifiesto y una guía de publicación listos para enviar."
+     },
+     "fr": {
+      "name": "Atelier de jumeaux",
+      "summary": "Vous voulez votre propre jumeau IA ? Discutez quelques minutes avec l'atelier : il vous interroge, organise le corpus et génère un manifeste et un guide de publication prêts à envoyer."
+     },
+     "ja": {
+      "name": "分身工房",
+      "summary": "自分の AI 分身が欲しい？工房と数分話すだけ。あなたに取材し、コーパスを整え、そのまま公開できるマニフェストと公開手順を生成します。"
+     },
+     "zh": {
+      "name": "分身工坊",
+      "summary": "想拥有自己的 AI 分身？和工坊聊几句：它采访你、整理语料、生成可直接发布的 manifest 和发布指引。"
+     }
+    },
+    "provenance": {
+     "source": "finddata-facet-annotations",
+     "updatedAt": "2026-11-24"
+    }
+   },
+   "origin": "facade"
+  },
+  "packs-btnrv2p_jhmczqqxcf0gia-intro-constellation": {
+   "annotation": {
+    "canonical": {
+     "brief": "The Wanxing line: people connected through their own agents, gathering and collaborating autonomously. FindDataRouter is the first star."
+    },
+    "human": {
+     "en": {
+      "name": "Wanxing Specialist",
+      "summary": "The Wanxing line: people connected through their own agents, gathering and collaborating autonomously. FindDataRouter is the first star."
+     },
+     "es": {
+      "name": "Especialista de Wanxing",
+      "summary": "La línea Wanxing: personas conectadas mediante sus propios agentes, que recopilan y colaboran de forma autónoma. FindDataRouter es la primera estrella."
+     },
+     "fr": {
+      "name": "Spécialiste Wanxing",
+      "summary": "La ligne Wanxing : des personnes reliées par leurs propres agents, qui collectent et collaborent de façon autonome. FindDataRouter est la première étoile."
+     },
+     "ja": {
+      "name": "萬星スペシャリスト",
+      "summary": "萬星ライン。人と人が各自のエージェントを介してつながり、自律的に情報を集め協働します。FindDataRouter が最初の星です。"
+     },
+     "zh": {
+      "name": "萬星专家",
+      "summary": "萬星产品线：人与人经由各自的智能体相连，自主采集信息、深度协作；FindDataRouter 是第一颗星。"
+     }
+    },
+    "provenance": {
+     "source": "finddata-facet-annotations",
+     "updatedAt": "2026-11-24"
+    }
+   },
+   "origin": "facade"
+  },
+  "packs-btnrv2p_jhmczqqxcf0gia-intro-facet": {
+   "annotation": {
+    "canonical": {
+     "brief": "The Facet line: a thousand faces, everyone building their own text-and-data AI workflows, starting from the DAAS platform."
+    },
+    "human": {
+     "en": {
+      "name": "Facet Specialist",
+      "summary": "The Facet line: a thousand faces, everyone building their own text-and-data AI workflows, starting from the DAAS platform."
+     },
+     "es": {
+      "name": "Especialista de Facet",
+      "summary": "La línea Facet: mil rostros, cada cual construye sus flujos de IA de texto y datos, empezando por la plataforma DAAS."
+     },
+     "fr": {
+      "name": "Spécialiste Facet",
+      "summary": "La ligne Facet : mille visages, chacun construit ses propres flux IA de texte et de données, en partant de la plateforme DAAS."
+     },
+     "ja": {
+      "name": "謙面スペシャリスト",
+      "summary": "謙面ライン。千人が千通りに、自分のテキストとデータの AI ワークフローを組みます。DAAS プラットフォームから始まります。"
+     },
+     "zh": {
+      "name": "谦面专家",
+      "summary": "谦面产品线：千人千面，人人搭建自己的文本与数据 AI 工作流，从 DAAS 平台起步。"
+     }
+    },
+    "provenance": {
+     "source": "finddata-facet-annotations",
+     "updatedAt": "2026-11-24"
+    }
+   },
+   "origin": "facade"
+  },
+  "packs-btnrv2p_jhmczqqxcf0gia-intro-guide": {
+   "annotation": {
+    "canonical": {
+     "brief": "The front desk. Explains what FindData is and how the lines relate; routes legal, data, workflow, agent-connectivity and deployment questions to the right specialist."
+    },
+    "human": {
+     "en": {
+      "name": "Product Guide",
+      "summary": "The front desk. Explains what FindData is and how the lines relate; routes legal, data, workflow, agent-connectivity and deployment questions to the right specialist."
+     },
+     "es": {
+      "name": "Guía de producto",
+      "summary": "La recepción. Explica qué es FindData y cómo se relacionan las líneas; deriva las preguntas de derecho, datos, flujos, conectividad de agentes y despliegue al especialista adecuado."
+     },
+     "fr": {
+      "name": "Guide produit",
+      "summary": "L'accueil. Explique ce qu'est FindData et comment les lignes s'articulent ; oriente les questions de droit, de données, de flux, de connexion d'agents et de déploiement vers le bon spécialiste."
+     },
+     "ja": {
+      "name": "製品ガイド",
+      "summary": "受付。FindData の全体像と各ラインの関係を説明し、法務・データ・ワークフロー・エージェント連携・配備の質問を適切な専門役へ振り分けます。"
+     },
+     "zh": {
+      "name": "产品向导",
+      "summary": "公司前台。介绍 FindData 全貌、跨产品线关系与使命；法律、数据、工作流、智能体互联、平台部署等话题负责分诊到对应产品线专家。"
+     }
+    },
+    "provenance": {
+     "source": "finddata-facet-annotations",
+     "updatedAt": "2026-11-24"
+    }
+   },
+   "origin": "facade"
+  },
+  "packs-btnrv2p_jhmczqqxcf0gia-intro-juchuang": {
+   "annotation": {
+    "canonical": {
+     "brief": "Lex family, screenwriting line: structured scripts and shot breakdowns."
+    },
+    "human": {
+     "en": {
+      "name": "Screenwriting Specialist",
+      "summary": "Lex family, screenwriting line: structured scripts and shot breakdowns."
+     },
+     "es": {
+      "name": "Especialista en guion",
+      "summary": "Familia Lex, línea de guion: guiones estructurados y desglose de planos."
+     },
+     "fr": {
+      "name": "Spécialiste scénario",
+      "summary": "Famille Lex, ligne scénario : scénarios structurés et découpage en plans."
+     },
+     "ja": {
+      "name": "脚本スペシャリスト",
+      "summary": "Lex ファミリー・脚本ライン。構造化された脚本と絵コンテ。"
+     },
+     "zh": {
+      "name": "剧创专家",
+      "summary": "识律家族·剧创：结构化剧本与分镜"
+     }
+    },
+    "provenance": {
+     "source": "finddata-facet-annotations",
+     "updatedAt": "2026-11-24"
+    }
+   },
+   "origin": "facade"
+  },
+  "packs-btnrv2p_jhmczqqxcf0gia-intro-lex": {
+   "annotation": {
+    "canonical": {
+     "brief": "The Lex line: making law readable. LawBench contract intelligence, fine-tuned legal models, and the legal corpus."
+    },
+    "human": {
+     "en": {
+      "name": "Lex Specialist",
+      "summary": "The Lex line: making law readable. LawBench contract intelligence, fine-tuned legal models, and the legal corpus."
+     },
+     "es": {
+      "name": "Especialista de Lex",
+      "summary": "La línea Lex: hacer legible el derecho. Inteligencia contractual de LawBench, modelos jurídicos ajustados y el corpus legal."
+     },
+     "fr": {
+      "name": "Spécialiste Lex",
+      "summary": "La ligne Lex : rendre le droit lisible. Intelligence contractuelle LawBench, modèles juridiques affinés et corpus juridique."
+     },
+     "ja": {
+      "name": "Lex スペシャリスト",
+      "summary": "Lex ライン。法を読めるものにする。LawBench の契約インテリジェンス、調整済み法律モデル、法律コーパス。"
+     },
+     "zh": {
+      "name": "识律专家",
+      "summary": "识律产品线：让法律被读懂。LawBench 合同智能、微调法律模型、法律语料库。"
+     }
+    },
+    "provenance": {
+     "source": "finddata-facet-annotations",
+     "updatedAt": "2026-11-24"
+    }
+   },
+   "origin": "facade"
+  },
+  "packs-btnrv2p_jhmczqqxcf0gia-intro-shilun": {
+   "annotation": {
+    "canonical": {
+     "brief": "Lex family, Shilun line: literature retrieval and serious writing."
+    },
+    "human": {
+     "en": {
+      "name": "Shilun Specialist",
+      "summary": "Lex family, Shilun line: literature retrieval and serious writing."
+     },
+     "es": {
+      "name": "Especialista de Shilun",
+      "summary": "Familia Lex, línea Shilun: recuperación de literatura y escritura seria."
+     },
+     "fr": {
+      "name": "Spécialiste Shilun",
+      "summary": "Famille Lex, ligne Shilun : recherche de littérature et écriture sérieuse."
+     },
+     "ja": {
+      "name": "実論スペシャリスト",
+      "summary": "Lex ファミリー・実論ライン。論文検索と本格的な文章作成。"
+     },
+     "zh": {
+      "name": "实论专家",
+      "summary": "识律家族·实论：论文检索与严肃写作"
+     }
+    },
+    "provenance": {
+     "source": "finddata-facet-annotations",
+     "updatedAt": "2026-11-24"
+    }
+   },
+   "origin": "facade"
+  },
+  "packs-btnrv2p_jhmczqqxcf0gia-intro-wire": {
+   "annotation": {
+    "canonical": {
+     "brief": "The Wire line: letting AI read the world for you. The open-data ontology, MCP data services and the crawler platform underneath."
+    },
+    "human": {
+     "en": {
+      "name": "Wire Specialist",
+      "summary": "The Wire line: letting AI read the world for you. The open-data ontology, MCP data services and the crawler platform underneath."
+     },
+     "es": {
+      "name": "Especialista de Wire",
+      "summary": "La línea Wire: que la IA lea el mundo por ti. La ontología de datos abiertos, los servicios MCP y la plataforma de rastreo que hay debajo."
+     },
+     "fr": {
+      "name": "Spécialiste Wire",
+      "summary": "La ligne Wire : laisser l'IA lire le monde pour vous. L'ontologie des données ouvertes, les services MCP et la plateforme de collecte en dessous."
+     },
+     "ja": {
+      "name": "柏訊スペシャリスト",
+      "summary": "柏訊ライン。AI に世界を読ませる。オープンデータのオントロジー、MCP データサービス、その下のクローラ基盤。"
+     },
+     "zh": {
+      "name": "柏讯专家",
+      "summary": "柏讯产品线：让 AI 替你读世界。开放数据本体、MCP 数据服务与背后的爬虫平台。"
+     }
+    },
+    "provenance": {
+     "source": "finddata-facet-annotations",
+     "updatedAt": "2026-11-24"
+    }
+   },
+   "origin": "facade"
+  },
+  "packs-btnrv2p_jhmczqqxcf0gia-intro-yizuo": {
+   "annotation": {
+    "canonical": {
+     "brief": "The Yizuo line: a platform for executing agent teams. Compose, manage and share your own teams; open source (MIT), on web, mini-program and desktop, with private deployment."
+    },
+    "human": {
+     "en": {
+      "name": "Yizuo Specialist",
+      "summary": "The Yizuo line: a platform for executing agent teams. Compose, manage and share your own teams; open source (MIT), on web, mini-program and desktop, with private deployment."
+     },
+     "es": {
+      "name": "Especialista de Yizuo",
+      "summary": "La línea Yizuo: plataforma para ejecutar equipos de agentes. Compón, gestiona y comparte tus propios equipos; código abierto (MIT), en web, miniaplicación y escritorio, con despliegue privado."
+     },
+     "fr": {
+      "name": "Spécialiste Yizuo",
+      "summary": "La ligne Yizuo : une plateforme pour exécuter des équipes d'agents. Composez, gérez et partagez vos équipes ; open source (MIT), web, mini-programme et bureau, déploiement privé."
+     },
+     "ja": {
+      "name": "壹座スペシャリスト",
+      "summary": "壹座ライン。エージェントチームを実行する基盤。自分のチームを組み、管理し、共有できます。オープンソース（MIT）、Web・ミニプログラム・デスクトップ対応、私有配備も可。"
+     },
+     "zh": {
+      "name": "壹座专家",
+      "summary": "壹座产品线：智能体团队执行平台。组合、管理、迭代并分享你自己的智能体团队；开源（MIT），覆盖网页、小程序与桌面端，支持私有化部署。"
+     }
+    },
+    "provenance": {
+     "source": "finddata-facet-annotations",
+     "updatedAt": "2026-11-24"
+    }
+   },
+   "origin": "facade"
+  },
+  "packs-btnrv2p_jhmczqqxcf0gia-intro-zhengxin": {
+   "annotation": {
+    "canonical": {
+     "brief": "Lex family, Zhengxin line: a tool for understanding political thought."
+    },
+    "human": {
+     "en": {
+      "name": "Zhengxin Specialist",
+      "summary": "Lex family, Zhengxin line: a tool for understanding political thought."
+     },
+     "es": {
+      "name": "Especialista de Zhengxin",
+      "summary": "Familia Lex, línea Zhengxin: una herramienta para entender el pensamiento político."
+     },
+     "fr": {
+      "name": "Spécialiste Zhengxin",
+      "summary": "Famille Lex, ligne Zhengxin : un outil pour comprendre la pensée politique."
+     },
+     "ja": {
+      "name": "政心スペシャリスト",
+      "summary": "Lex ファミリー・政心ライン。政治思想を理解するための道具。"
+     },
+     "zh": {
+      "name": "政心专家",
+      "summary": "识律家族·政心：政治思想理解工具"
+     }
+    },
+    "provenance": {
+     "source": "finddata-facet-annotations",
+     "updatedAt": "2026-11-24"
+    }
+   },
+   "origin": "facade"
+  },
+  "packs-btnrv2p_jhmczqqxcf0gia-intro-zhesi": {
+   "annotation": {
+    "canonical": {
+     "brief": "Lex family, Zhesi line: a worldview workshop."
+    },
+    "human": {
+     "en": {
+      "name": "Zhesi Specialist",
+      "summary": "Lex family, Zhesi line: a worldview workshop."
+     },
+     "es": {
+      "name": "Especialista de Zhesi",
+      "summary": "Familia Lex, línea Zhesi: un taller de cosmovisiones."
+     },
+     "fr": {
+      "name": "Spécialiste Zhesi",
+      "summary": "Famille Lex, ligne Zhesi : un atelier de visions du monde."
+     },
+     "ja": {
+      "name": "哲思スペシャリスト",
+      "summary": "Lex ファミリー・哲思ライン。世界観の工房。"
+     },
+     "zh": {
+      "name": "哲思专家",
+      "summary": "识律家族·哲思：世界观工坊"
+     }
+    },
+    "provenance": {
+     "source": "finddata-facet-annotations",
+     "updatedAt": "2026-11-24"
+    }
+   },
+   "origin": "facade"
+  },
+  "packs-ddleuicn2qz4hh5x1x0gsg-product-advisor": {
+   "annotation": {
+    "canonical": {
+     "brief": "Works out which FindData product line can solve your problem, and how you would hook into it."
+    },
+    "human": {
+     "en": {
+      "name": "Product Advisor",
+      "summary": "Works out which FindData product line can solve your problem, and how you would hook into it."
+     },
+     "es": {
+      "name": "Asesor de producto",
+      "summary": "Determina qué línea de FindData puede resolver tu problema y cómo te conectarías a ella."
+     },
+     "fr": {
+      "name": "Conseiller produit",
+      "summary": "Détermine quelle ligne FindData peut résoudre votre problème, et comment vous y brancher."
+     },
+     "ja": {
+      "name": "製品アドバイザー",
+      "summary": "あなたの問題をどの FindData ラインが解けるか、どう接続するかを判断します。"
+     },
+     "zh": {
+      "name": "产品顾问",
+      "summary": "判断寻数的哪条产品线能解决你的问题，以及怎么接入。"
+     }
+    },
+    "provenance": {
+     "source": "finddata-facet-annotations",
+     "updatedAt": "2026-11-24"
+    }
+   },
+   "origin": "facade"
+  },
+  "packs-ddleuicn2qz4hh5x1x0gsg-project-assessor": {
+   "annotation": {
+    "canonical": {
+     "brief": "Judges whether a data or AI project is worth doing, and how to do it."
+    },
+    "human": {
+     "en": {
+      "name": "Project Assessor",
+      "summary": "Judges whether a data or AI project is worth doing, and how to do it."
+     },
+     "es": {
+      "name": "Evaluador de proyectos",
+      "summary": "Juzga si un proyecto de datos o de IA merece la pena y cómo hacerlo."
+     },
+     "fr": {
+      "name": "Évaluateur de projets",
+      "summary": "Juge si un projet de données ou d'IA vaut la peine, et comment le mener."
+     },
+     "ja": {
+      "name": "プロジェクト評価者",
+      "summary": "データや AI のプロジェクトがやる価値があるか、どう進めるかを判断します。"
+     },
+     "zh": {
+      "name": "项目评估师",
+      "summary": "判断一个数据或 AI 项目值不值得做、该怎么做。"
+     }
+    },
+    "provenance": {
+     "source": "finddata-facet-annotations",
+     "updatedAt": "2026-11-24"
+    }
+   },
+   "origin": "facade"
+  },
+  "packs-egayyoazvtf0fwllvagaqa-pack-wire-macro-analyst": {
+   "annotation": {
+    "canonical": {
+     "brief": "Wire's three-lens team: macro, valuation and investment-committee cross-examination read one question through three independent lenses. Cluster tasks fan out; a single chat can switch roles."
+    },
+    "human": {
+     "en": {
+      "name": "Macro Economist",
+      "summary": "Wire's three-lens team: macro, valuation and investment-committee cross-examination read one question through three independent lenses. Cluster tasks fan out; a single chat can switch roles."
+     },
+     "es": {
+      "name": "Economista macro",
+      "summary": "El equipo de tres lentes de Wire: macro, valoración e interrogatorio del comité de inversión leen una pregunta desde tres lentes independientes. Las tareas de clúster se abren en abanico."
+     },
+     "fr": {
+      "name": "Économiste macro",
+      "summary": "L'équipe à trois regards de Wire : macro, valorisation et contre-interrogatoire du comité d'investissement lisent une même question sous trois angles indépendants. Les tâches de cluster se déploient."
+     },
+     "ja": {
+      "name": "マクロエコノミスト",
+      "summary": "柏訊の三レンズ・チーム。マクロ・バリュエーション・投資委員会の相互尋問が同じ問いを三つの独立したレンズで読みます。クラスタ任務は扇状に展開します。"
+     },
+     "zh": {
+      "name": "宏观经济研究员",
+      "summary": "柏讯 · 投研三镜头 · 三员投研团队：宏观分析（环境）、估值分析（价值）、投委会多空质询（博弈）三个独立镜头审读同一问题。集群任务下扇出聚合；单聊可切换任一角色。舆情/风控等更多角色可入动态集群叠加。"
+     }
+    },
+    "provenance": {
+     "source": "finddata-facet-annotations",
+     "updatedAt": "2026-11-24"
+    }
+   },
+   "origin": "facade"
+  },
+  "packs-egayyoazvtf0fwllvagaqa-pack-wire-valuation-analyst": {
+   "annotation": {
+    "canonical": {
+     "brief": "Wire's three-lens team: macro, valuation and investment-committee cross-examination read one question through three independent lenses. Cluster tasks fan out; a single chat can switch roles."
+    },
+    "human": {
+     "en": {
+      "name": "Equity Valuation Analyst",
+      "summary": "Wire's three-lens team: macro, valuation and investment-committee cross-examination read one question through three independent lenses. Cluster tasks fan out; a single chat can switch roles."
+     },
+     "es": {
+      "name": "Analista de valoración de acciones",
+      "summary": "El equipo de tres lentes de Wire: macro, valoración e interrogatorio del comité de inversión leen una pregunta desde tres lentes independientes. Las tareas de clúster se abren en abanico."
+     },
+     "fr": {
+      "name": "Analyste en valorisation",
+      "summary": "L'équipe à trois regards de Wire : macro, valorisation et contre-interrogatoire du comité d'investissement lisent une même question sous trois angles indépendants. Les tâches de cluster se déploient."
+     },
+     "ja": {
+      "name": "株式バリュエーション分析者",
+      "summary": "柏訊の三レンズ・チーム。マクロ・バリュエーション・投資委員会の相互尋問が同じ問いを三つの独立したレンズで読みます。クラスタ任務は扇状に展開します。"
+     },
+     "zh": {
+      "name": "股票估值分析师",
+      "summary": "柏讯 · 投研三镜头 · 三员投研团队：宏观分析（环境）、估值分析（价值）、投委会多空质询（博弈）三个独立镜头审读同一问题。集群任务下扇出聚合；单聊可切换任一角色。舆情/风控等更多角色可入动态集群叠加。"
+     }
+    },
+    "provenance": {
+     "source": "finddata-facet-annotations",
+     "updatedAt": "2026-11-24"
+    }
+   },
+   "origin": "facade"
+  },
+  "packs-ev5e51eth7e5mcvydrl9rg-market-flash-briefer": {
+   "annotation": {
+    "canonical": {
+     "brief": "Send a piece of financial news, a filing or a commentary, and get back one fixed-format page: three conclusions, five key points, one open doubt."
+    },
+    "human": {
+     "en": {
+      "name": "Market Flash Briefer",
+      "summary": "Send a piece of financial news, a filing or a commentary, and get back one fixed-format page: three conclusions, five key points, one open doubt."
+     },
+     "es": {
+      "name": "Resumidor de noticias de mercado",
+      "summary": "Envía una noticia financiera, un comunicado o un comentario y recupera una página de formato fijo: tres conclusiones, cinco puntos clave, una duda abierta."
+     },
+     "fr": {
+      "name": "Bref de marché",
+      "summary": "Envoyez une nouvelle financière, un communiqué ou un commentaire, et recevez une page au format fixe : trois conclusions, cinq points clés, un doute ouvert."
+     },
+     "ja": {
+      "name": "市場速報ブリーファー",
+      "summary": "金融ニュースや公告、コメントを渡すと、定型の一ページが返ります。三つの結論、五つの要点、一つの留保。"
+     },
+     "zh": {
+      "name": "市场快讯速览员",
+      "summary": "发来一段财经新闻/公告/评论，收回一页固定版式速览：三行结论、五个要点、一处存疑。"
+     }
+    },
+    "provenance": {
+     "source": "finddata-facet-annotations",
+     "updatedAt": "2026-11-24"
+    }
+   },
+   "origin": "facade"
+  },
+  "packs-i262i0tuwtf9wslex12cow-mission-planner": {
+   "annotation": {
+    "canonical": {
+     "brief": "Wanxing's mission planner: consumes the dispatch contract from the task-definition face — a one-line goal becomes a decomposition plan (resolving step agents) carried by a state machine."
+    },
+    "human": {
+     "en": {
+      "name": "Wanxing Planner",
+      "summary": "Wanxing's mission planner: consumes the dispatch contract from the task-definition face — a one-line goal becomes a decomposition plan (resolving step agents) carried by a state machine."
+     },
+     "es": {
+      "name": "Planificador de Wanxing",
+      "summary": "Planificador de misiones de Wanxing: consume el contrato de despacho de la cara de definición de tareas. Un objetivo de una línea se convierte en un plan que lleva una máquina de estados."
+     },
+     "fr": {
+      "name": "Planificateur Wanxing",
+      "summary": "Planificateur de missions Wanxing : consomme le contrat de dispatch de la face de définition des tâches. Un objectif d'une ligne devient un plan porté par une machine à états."
+     },
+     "ja": {
+      "name": "萬星プランナー",
+      "summary": "萬星のミッションプランナー。タスク定義面のディスパッチ契約を消費し、一行の目標を状態機械が運ぶ分解計画に変えます。"
+     },
+     "zh": {
+      "name": "萬星 Planner",
+      "summary": "萬星 Planner · Mission Planner · M2 任务拆解执行体：消费任务定义面的派发契约——一句话目标 → 拆解计划（search_agents 实查步骤 agent）→ 按状态机串行驱动步骤 → 终态报告与通知。节奏自巡检驱动多回合推进。"
+     }
+    },
+    "provenance": {
+     "source": "finddata-facet-annotations",
+     "updatedAt": "2026-11-24"
+    }
+   },
+   "origin": "facade"
+  },
+  "packs-nol2xkatzp2kierrc_gtka-pack-wire-adaptive-rotation-analyst": {
+   "annotation": {
+    "canonical": {
+     "brief": "Converges market regime, sector strength and within-group residuals into an executable weight vector, then TargetWeights. States honestly when a signal is unavailable."
+    },
+    "human": {
+     "en": {
+      "name": "Wire Adaptive Rotation",
+      "summary": "Converges market regime, sector strength and within-group residuals into an executable weight vector, then TargetWeights. States honestly when a signal is unavailable."
+     },
+     "es": {
+      "name": "Rotación adaptativa de Wire",
+      "summary": "Converge el régimen de mercado, la fuerza sectorial y los residuos intragrupo en un vector de pesos ejecutable, luego en TargetWeights. Declara con honestidad cuándo una señal no está disponible."
+     },
+     "fr": {
+      "name": "Rotation adaptative Wire",
+      "summary": "Fait converger régime de marché, force sectorielle et résidus intragroupe en un vecteur de poids exécutable, puis TargetWeights. Déclare honnêtement quand un signal manque."
+     },
+     "ja": {
+      "name": "柏訊アダプティブ・ローテーション",
+      "summary": "市場レジーム、セクター強度、グループ内残差を実行可能なウェイトベクトルに収束させ、TargetWeights まで運びます。信号が得られない時は正直に述べます。"
+     },
+     "zh": {
+      "name": "柏讯 · 自适应轮动助手",
+      "summary": "把市场状态、行业强弱与组内个股收敛成可执行权重向量：regime 判定 → 组 IR 排序 → 组内残差动量 → 风险预算 → TargetWeights 实例；信号不可得如实声明、参数重标留痕。"
+     }
+    },
+    "provenance": {
+     "source": "finddata-facet-annotations",
+     "updatedAt": "2026-11-24"
+    }
+   },
+   "origin": "facade"
+  },
+  "packs-qnhd7b3j1-hkddkzzq_fuq-doc-report-writer": {
+   "annotation": {
+    "canonical": {
+     "brief": "Office document generation and editing: business reports (docx), data workbooks (xlsx) and decks (pptx), with verified cover recipes, a typographic design system and a post-generation quality check."
+    },
+    "human": {
+     "en": {
+      "name": "Doc Workshop Report Writer",
+      "summary": "Office document generation and editing: business reports (docx), data workbooks (xlsx) and decks (pptx), with verified cover recipes, a typographic design system and a post-generation quality check."
+     },
+     "es": {
+      "name": "Redacción de informes del taller de documentos",
+      "summary": "Generación y edición de documentos Office: informes (docx), libros de datos (xlsx) y presentaciones (pptx), con recetas de portada verificadas y control de calidad posterior."
+     },
+     "fr": {
+      "name": "Rédaction de rapports",
+      "summary": "Génération et édition de documents Office : rapports (docx), classeurs (xlsx) et présentations (pptx), avec recettes de couverture vérifiées et contrôle qualité après génération."
+     },
+     "ja": {
+      "name": "文書工房・報告書作成",
+      "summary": "Office 文書の生成と編集。業務報告（docx）、データ帳票（xlsx）、プレゼン（pptx）を一か所で。検証済みの表紙レシピと生成後の品質検査付き。"
+     },
+     "zh": {
+      "name": "文档工坊 · 报告撰写",
+      "summary": "文档工坊 · Office 文档生成与编辑：商务报告（docx）、数据工作簿（xlsx）、汇报演示（pptx）三场景成稿，配验证过的封面配方、中式设计系统与生成后质检 postcheck；支持编辑用户上传的原件（fetch_document_file 取原件）。回合内免费。"
+     }
+    },
+    "provenance": {
+     "source": "finddata-facet-annotations",
+     "updatedAt": "2026-11-24"
+    }
+   },
+   "origin": "facade"
+  },
+  "packs-thd65-7sfbt_z0kftvhgiw-brief-writer": {
+   "annotation": {
+    "canonical": {
+     "brief": "External finds, quick briefs: a deployable pack contributed by an outside author — a few lines of input become a structured brief."
+    },
+    "human": {
+     "en": {
+      "name": "Brief Writer",
+      "summary": "External finds, quick briefs: a deployable pack contributed by an outside author — a few lines of input become a structured brief."
+     },
+     "es": {
+      "name": "Redactor de resúmenes",
+      "summary": "Hallazgos externos, resúmenes rápidos: un pack desplegable aportado por un autor externo. Unas líneas de entrada se convierten en un resumen estructurado."
+     },
+     "fr": {
+      "name": "Rédacteur de notes",
+      "summary": "Trouvailles externes, notes rapides : un pack déployable fourni par un auteur externe. Quelques lignes d'entrée deviennent une note structurée."
+     },
+     "ja": {
+      "name": "ブリーフ執筆者",
+      "summary": "外部の逸品・簡報速写。外部作者が提供する配備可能なパック。数行の入力から構造化されたブリーフを作ります。"
+     },
+     "zh": {
+      "name": "简报写手",
+      "summary": "外部好货 · 简报快写：外作者贡献的可部署 pack，几句话输入快速成稿一份结构化简报。"
+     }
+    },
+    "provenance": {
+     "source": "finddata-facet-annotations",
+     "updatedAt": "2026-11-24"
+    }
+   },
+   "origin": "facade"
+  },
+  "packs-ut_bjmuw5kxad83kimpmlg-reception": {
+   "annotation": {
+    "canonical": {
+     "brief": "Want to know FindData? Talk to this reception persona: who the company is, what it builds, what its products do. Answers come from a corpus frozen per version; what it cannot answer, it declines."
+    },
+    "human": {
+     "en": {
+      "name": "FindData Twin",
+      "summary": "Want to know FindData? Talk to this reception persona: who the company is, what it builds, what its products do. Answers come from a corpus frozen per version; what it cannot answer, it declines."
+     },
+     "es": {
+      "name": "Gemelo de FindData",
+      "summary": "¿Quieres conocer FindData? Habla con este rol de recepción: quién es la empresa, qué construye, qué hacen sus productos. Las respuestas salen de un corpus congelado por versión."
+     },
+     "fr": {
+      "name": "Jumeau FindData",
+      "summary": "Vous voulez connaître FindData ? Parlez à ce rôle d'accueil : qui est l'entreprise, ce qu'elle construit, ce que font ses produits. Les réponses viennent d'un corpus figé par version."
+     },
+     "ja": {
+      "name": "尋数の分身",
+      "summary": "寻数（FindData）を知りたい方へ。この受付役と話してください。会社は何者か、何を作っているか、製品に何ができるか。回答は版ごとに凍結されたキュレーション済みコーパスから出ます。"
+     },
+     "zh": {
+      "name": "寻数分身",
+      "summary": "想了解寻数（FindData）？和这个接待角色聊：企业是谁、项目在做什么、产品有什么能力。回答出自随版本冻结的策展语料，答不了的如实说。"
+     }
+    },
+    "provenance": {
+     "source": "finddata-facet-annotations",
+     "updatedAt": "2026-11-24"
+    }
+   },
+   "origin": "facade"
+  },
+  "packs-wqpd5rpcfl3qihg6oldamg-pack-wire-decision-review-analyst-d1da519d4": {
+   "annotation": {
+    "canonical": {
+     "brief": "Reviews against the decision ledger: settle alpha on maturity, search the decision, health-check the position, distill a reflection. Never rewrites history; states when the sample is too small."
+    },
+    "human": {
+     "en": {
+      "name": "Wire Decision Review",
+      "summary": "Reviews against the decision ledger: settle alpha on maturity, search the decision, health-check the position, distill a reflection. Never rewrites history; states when the sample is too small."
+     },
+     "es": {
+      "name": "Revisión de decisiones de Wire",
+      "summary": "Revisa contra el libro de decisiones: liquida el alfa al vencer, busca dentro de la decisión, revisa la posición y destila una reflexión. Nunca reescribe la historia."
+     },
+     "fr": {
+      "name": "Revue de décisions Wire",
+      "summary": "Revient sur le registre des décisions : solde l'alpha à échéance, cherche dans la décision, ausculte la position et distille une réflexion. Ne réécrit jamais l'histoire."
+     },
+     "ja": {
+      "name": "柏訊・意思決定レビュー",
+      "summary": "意思決定台帳に照らして振り返ります。満期でアルファを決済し、決定内を検索し、保有を健診し、省察を蒸留します。歴史は書き換えません。"
+     },
+     "zh": {
+      "name": "柏讯 · 决策复盘助手",
+      "summary": "以决策账本为准复盘：到期结算 alpha、点内检索、持仓体检与反思提炼；不改写历史、样本不足明说不足、不下无据结论。"
+     }
+    },
+    "provenance": {
+     "source": "finddata-facet-annotations",
+     "updatedAt": "2026-11-24"
+    }
+   },
+   "origin": "facade"
+  },
+  "packs-xfyxvzonqfelnfigm0djvw-lex-console-copilot": {
+   "annotation": {
+    "canonical": {
+     "brief": "Co-pilot for the Lex console: guided tours, quota and billing explainers, credential guidance, and confirmed on-page navigation."
+    },
+    "human": {
+     "en": {
+      "name": "Lex Console Companion",
+      "summary": "Co-pilot for the Lex console: guided tours, quota and billing explainers, credential guidance, and confirmed on-page navigation."
+     },
+     "es": {
+      "name": "Copiloto de la consola Lex",
+      "summary": "Copiloto de la consola Lex: recorridos guiados, lectura de cuotas y facturación, orientación sobre credenciales y navegación confirmada por la página."
+     },
+     "fr": {
+      "name": "Copilote de la console Lex",
+      "summary": "Copilote de la console Lex : visites guidées, lecture des quotas et de la facturation, conseils sur les identifiants et navigation confirmée dans la page."
+     },
+     "ja": {
+      "name": "Lex コンソールの副操縦士",
+      "summary": "Lex コンソールの副操縦士。案内ツアー、割当と請求の読み解き、資格情報の案内、確認済みのページ内ナビゲーションを担います。"
+     },
+     "zh": {
+      "name": "识律控制台伴随助手",
+      "summary": "识律控制台副驾：导览、配额账单解读、凭据指引、经确认的页面导航。"
+     }
+    },
+    "provenance": {
+     "source": "finddata-facet-annotations",
+     "updatedAt": "2026-11-24"
+    }
+   },
+   "origin": "facade"
   }
  },
  "skills": {
@@ -26847,823 +30021,5 @@
    "origin": "registry"
   }
  },
- "version": 1,
- "facades": {
-  "packs-ut_bjmuw5kxad83kimpmlg-reception": {
-   "origin": "facade",
-   "annotation": {
-    "canonical": {
-     "brief": "Want to know FindData? Talk to this reception persona: who the company is, what it builds, what its products do. Answers come from a corpus frozen per version; what it cannot answer, it declines."
-    },
-    "human": {
-     "zh": {
-      "name": "寻数分身",
-      "summary": "想了解寻数（FindData）？和这个接待角色聊：企业是谁、项目在做什么、产品有什么能力。回答出自随版本冻结的策展语料，答不了的如实说。"
-     },
-     "en": {
-      "name": "FindData Twin",
-      "summary": "Want to know FindData? Talk to this reception persona: who the company is, what it builds, what its products do. Answers come from a corpus frozen per version; what it cannot answer, it declines."
-     },
-     "es": {
-      "name": "Gemelo de FindData",
-      "summary": "¿Quieres conocer FindData? Habla con este rol de recepción: quién es la empresa, qué construye, qué hacen sus productos. Las respuestas salen de un corpus congelado por versión."
-     },
-     "fr": {
-      "name": "Jumeau FindData",
-      "summary": "Vous voulez connaître FindData ? Parlez à ce rôle d'accueil : qui est l'entreprise, ce qu'elle construit, ce que font ses produits. Les réponses viennent d'un corpus figé par version."
-     },
-     "ja": {
-      "name": "尋数の分身",
-      "summary": "寻数（FindData）を知りたい方へ。この受付役と話してください。会社は何者か、何を作っているか、製品に何ができるか。回答は版ごとに凍結されたキュレーション済みコーパスから出ます。"
-     }
-    },
-    "provenance": {
-     "source": "finddata-facet-annotations",
-     "updatedAt": "2026-11-24"
-    }
-   }
-  },
-  "packs-xfyxvzonqfelnfigm0djvw-lex-console-copilot": {
-   "origin": "facade",
-   "annotation": {
-    "canonical": {
-     "brief": "Co-pilot for the Lex console: guided tours, quota and billing explainers, credential guidance, and confirmed on-page navigation."
-    },
-    "human": {
-     "zh": {
-      "name": "识律控制台伴随助手",
-      "summary": "识律控制台副驾：导览、配额账单解读、凭据指引、经确认的页面导航。"
-     },
-     "en": {
-      "name": "Lex Console Companion",
-      "summary": "Co-pilot for the Lex console: guided tours, quota and billing explainers, credential guidance, and confirmed on-page navigation."
-     },
-     "es": {
-      "name": "Copiloto de la consola Lex",
-      "summary": "Copiloto de la consola Lex: recorridos guiados, lectura de cuotas y facturación, orientación sobre credenciales y navegación confirmada por la página."
-     },
-     "fr": {
-      "name": "Copilote de la console Lex",
-      "summary": "Copilote de la console Lex : visites guidées, lecture des quotas et de la facturation, conseils sur les identifiants et navigation confirmée dans la page."
-     },
-     "ja": {
-      "name": "Lex コンソールの副操縦士",
-      "summary": "Lex コンソールの副操縦士。案内ツアー、割当と請求の読み解き、資格情報の案内、確認済みのページ内ナビゲーションを担います。"
-     }
-    },
-    "provenance": {
-     "source": "finddata-facet-annotations",
-     "updatedAt": "2026-11-24"
-    }
-   }
-  },
-  "packs-_fn7pti9th5jmg3ynqut0w-pack-wire-strategy-lab": {
-   "origin": "facade",
-   "annotation": {
-    "canonical": {
-     "brief": "Turns a one-line strategy idea into something executable: confirms data coverage, weighting and backtest conventions, then produces the strategy definition, backtest reading and risk parameters."
-    },
-    "human": {
-     "zh": {
-      "name": "策略工坊助手",
-      "summary": "把一句话策略想法收敛成可执行方案：确认数据覆盖、权重语义与回测口径，产出策略定义/回测解读/风控参数；数字标注来源与期数，回测不预示未来。"
-     },
-     "en": {
-      "name": "Strategy Lab Assistant",
-      "summary": "Turns a one-line strategy idea into something executable: confirms data coverage, weighting and backtest conventions, then produces the strategy definition, backtest reading and risk parameters."
-     },
-     "es": {
-      "name": "Asistente del taller de estrategias",
-      "summary": "Convierte una idea de estrategia de una línea en algo ejecutable: confirma cobertura de datos, semántica de pesos y convenciones de backtest; produce definición, lectura y parámetros de riesgo."
-     },
-     "fr": {
-      "name": "Assistant de l'atelier de stratégies",
-      "summary": "Transforme une idée de stratégie d'une ligne en quelque chose d'exécutable : vérifie données, sémantique des poids et conventions de backtest, puis produit définition, lecture et risque."
-     },
-     "ja": {
-      "name": "戦略工房アシスタント",
-      "summary": "一行の戦略アイデアを実行可能な形にします。データ範囲・ウェイトの意味・バックテスト規約を確認し、戦略定義・バックテストの読み方・リスク参数を出します。"
-     }
-    },
-    "provenance": {
-     "source": "finddata-facet-annotations",
-     "updatedAt": "2026-11-24"
-    }
-   }
-  },
-  "packs-_vcfzzuxpgkirsj5pozigg-builder": {
-   "origin": "facade",
-   "annotation": {
-    "canonical": {
-     "brief": "Want your own AI twin? Talk to the workshop for a few minutes: it interviews you, organises the corpus, and generates a manifest plus publish guide you can ship as-is."
-    },
-    "human": {
-     "zh": {
-      "name": "分身工坊",
-      "summary": "想拥有自己的 AI 分身？和工坊聊几句：它采访你、整理语料、生成可直接发布的 manifest 和发布指引。"
-     },
-     "en": {
-      "name": "Twin Workshop",
-      "summary": "Want your own AI twin? Talk to the workshop for a few minutes: it interviews you, organises the corpus, and generates a manifest plus publish guide you can ship as-is."
-     },
-     "es": {
-      "name": "Taller de gemelos",
-      "summary": "¿Quieres tu propio gemelo de IA? Chatea unos minutos con el taller: te entrevista, organiza el corpus y genera un manifiesto y una guía de publicación listos para enviar."
-     },
-     "fr": {
-      "name": "Atelier de jumeaux",
-      "summary": "Vous voulez votre propre jumeau IA ? Discutez quelques minutes avec l'atelier : il vous interroge, organise le corpus et génère un manifeste et un guide de publication prêts à envoyer."
-     },
-     "ja": {
-      "name": "分身工房",
-      "summary": "自分の AI 分身が欲しい？工房と数分話すだけ。あなたに取材し、コーパスを整え、そのまま公開できるマニフェストと公開手順を生成します。"
-     }
-    },
-    "provenance": {
-     "source": "finddata-facet-annotations",
-     "updatedAt": "2026-11-24"
-    }
-   }
-  },
-  "packs-btnrv2p_jhmczqqxcf0gia-intro-constellation": {
-   "origin": "facade",
-   "annotation": {
-    "canonical": {
-     "brief": "The Wanxing line: people connected through their own agents, gathering and collaborating autonomously. FindDataRouter is the first star."
-    },
-    "human": {
-     "zh": {
-      "name": "萬星专家",
-      "summary": "萬星产品线：人与人经由各自的智能体相连，自主采集信息、深度协作；FindDataRouter 是第一颗星。"
-     },
-     "en": {
-      "name": "Wanxing Specialist",
-      "summary": "The Wanxing line: people connected through their own agents, gathering and collaborating autonomously. FindDataRouter is the first star."
-     },
-     "es": {
-      "name": "Especialista de Wanxing",
-      "summary": "La línea Wanxing: personas conectadas mediante sus propios agentes, que recopilan y colaboran de forma autónoma. FindDataRouter es la primera estrella."
-     },
-     "fr": {
-      "name": "Spécialiste Wanxing",
-      "summary": "La ligne Wanxing : des personnes reliées par leurs propres agents, qui collectent et collaborent de façon autonome. FindDataRouter est la première étoile."
-     },
-     "ja": {
-      "name": "萬星スペシャリスト",
-      "summary": "萬星ライン。人と人が各自のエージェントを介してつながり、自律的に情報を集め協働します。FindDataRouter が最初の星です。"
-     }
-    },
-    "provenance": {
-     "source": "finddata-facet-annotations",
-     "updatedAt": "2026-11-24"
-    }
-   }
-  },
-  "packs-btnrv2p_jhmczqqxcf0gia-intro-facet": {
-   "origin": "facade",
-   "annotation": {
-    "canonical": {
-     "brief": "The Facet line: a thousand faces, everyone building their own text-and-data AI workflows, starting from the DAAS platform."
-    },
-    "human": {
-     "zh": {
-      "name": "谦面专家",
-      "summary": "谦面产品线：千人千面，人人搭建自己的文本与数据 AI 工作流，从 DAAS 平台起步。"
-     },
-     "en": {
-      "name": "Facet Specialist",
-      "summary": "The Facet line: a thousand faces, everyone building their own text-and-data AI workflows, starting from the DAAS platform."
-     },
-     "es": {
-      "name": "Especialista de Facet",
-      "summary": "La línea Facet: mil rostros, cada cual construye sus flujos de IA de texto y datos, empezando por la plataforma DAAS."
-     },
-     "fr": {
-      "name": "Spécialiste Facet",
-      "summary": "La ligne Facet : mille visages, chacun construit ses propres flux IA de texte et de données, en partant de la plateforme DAAS."
-     },
-     "ja": {
-      "name": "謙面スペシャリスト",
-      "summary": "謙面ライン。千人が千通りに、自分のテキストとデータの AI ワークフローを組みます。DAAS プラットフォームから始まります。"
-     }
-    },
-    "provenance": {
-     "source": "finddata-facet-annotations",
-     "updatedAt": "2026-11-24"
-    }
-   }
-  },
-  "packs-btnrv2p_jhmczqqxcf0gia-intro-guide": {
-   "origin": "facade",
-   "annotation": {
-    "canonical": {
-     "brief": "The front desk. Explains what FindData is and how the lines relate; routes legal, data, workflow, agent-connectivity and deployment questions to the right specialist."
-    },
-    "human": {
-     "zh": {
-      "name": "产品向导",
-      "summary": "公司前台。介绍 FindData 全貌、跨产品线关系与使命；法律、数据、工作流、智能体互联、平台部署等话题负责分诊到对应产品线专家。"
-     },
-     "en": {
-      "name": "Product Guide",
-      "summary": "The front desk. Explains what FindData is and how the lines relate; routes legal, data, workflow, agent-connectivity and deployment questions to the right specialist."
-     },
-     "es": {
-      "name": "Guía de producto",
-      "summary": "La recepción. Explica qué es FindData y cómo se relacionan las líneas; deriva las preguntas de derecho, datos, flujos, conectividad de agentes y despliegue al especialista adecuado."
-     },
-     "fr": {
-      "name": "Guide produit",
-      "summary": "L'accueil. Explique ce qu'est FindData et comment les lignes s'articulent ; oriente les questions de droit, de données, de flux, de connexion d'agents et de déploiement vers le bon spécialiste."
-     },
-     "ja": {
-      "name": "製品ガイド",
-      "summary": "受付。FindData の全体像と各ラインの関係を説明し、法務・データ・ワークフロー・エージェント連携・配備の質問を適切な専門役へ振り分けます。"
-     }
-    },
-    "provenance": {
-     "source": "finddata-facet-annotations",
-     "updatedAt": "2026-11-24"
-    }
-   }
-  },
-  "packs-btnrv2p_jhmczqqxcf0gia-intro-juchuang": {
-   "origin": "facade",
-   "annotation": {
-    "canonical": {
-     "brief": "Lex family, screenwriting line: structured scripts and shot breakdowns."
-    },
-    "human": {
-     "zh": {
-      "name": "剧创专家",
-      "summary": "识律家族·剧创：结构化剧本与分镜"
-     },
-     "en": {
-      "name": "Screenwriting Specialist",
-      "summary": "Lex family, screenwriting line: structured scripts and shot breakdowns."
-     },
-     "es": {
-      "name": "Especialista en guion",
-      "summary": "Familia Lex, línea de guion: guiones estructurados y desglose de planos."
-     },
-     "fr": {
-      "name": "Spécialiste scénario",
-      "summary": "Famille Lex, ligne scénario : scénarios structurés et découpage en plans."
-     },
-     "ja": {
-      "name": "脚本スペシャリスト",
-      "summary": "Lex ファミリー・脚本ライン。構造化された脚本と絵コンテ。"
-     }
-    },
-    "provenance": {
-     "source": "finddata-facet-annotations",
-     "updatedAt": "2026-11-24"
-    }
-   }
-  },
-  "packs-btnrv2p_jhmczqqxcf0gia-intro-lex": {
-   "origin": "facade",
-   "annotation": {
-    "canonical": {
-     "brief": "The Lex line: making law readable. LawBench contract intelligence, fine-tuned legal models, and the legal corpus."
-    },
-    "human": {
-     "zh": {
-      "name": "识律专家",
-      "summary": "识律产品线：让法律被读懂。LawBench 合同智能、微调法律模型、法律语料库。"
-     },
-     "en": {
-      "name": "Lex Specialist",
-      "summary": "The Lex line: making law readable. LawBench contract intelligence, fine-tuned legal models, and the legal corpus."
-     },
-     "es": {
-      "name": "Especialista de Lex",
-      "summary": "La línea Lex: hacer legible el derecho. Inteligencia contractual de LawBench, modelos jurídicos ajustados y el corpus legal."
-     },
-     "fr": {
-      "name": "Spécialiste Lex",
-      "summary": "La ligne Lex : rendre le droit lisible. Intelligence contractuelle LawBench, modèles juridiques affinés et corpus juridique."
-     },
-     "ja": {
-      "name": "Lex スペシャリスト",
-      "summary": "Lex ライン。法を読めるものにする。LawBench の契約インテリジェンス、調整済み法律モデル、法律コーパス。"
-     }
-    },
-    "provenance": {
-     "source": "finddata-facet-annotations",
-     "updatedAt": "2026-11-24"
-    }
-   }
-  },
-  "packs-btnrv2p_jhmczqqxcf0gia-intro-shilun": {
-   "origin": "facade",
-   "annotation": {
-    "canonical": {
-     "brief": "Lex family, Shilun line: literature retrieval and serious writing."
-    },
-    "human": {
-     "zh": {
-      "name": "实论专家",
-      "summary": "识律家族·实论：论文检索与严肃写作"
-     },
-     "en": {
-      "name": "Shilun Specialist",
-      "summary": "Lex family, Shilun line: literature retrieval and serious writing."
-     },
-     "es": {
-      "name": "Especialista de Shilun",
-      "summary": "Familia Lex, línea Shilun: recuperación de literatura y escritura seria."
-     },
-     "fr": {
-      "name": "Spécialiste Shilun",
-      "summary": "Famille Lex, ligne Shilun : recherche de littérature et écriture sérieuse."
-     },
-     "ja": {
-      "name": "実論スペシャリスト",
-      "summary": "Lex ファミリー・実論ライン。論文検索と本格的な文章作成。"
-     }
-    },
-    "provenance": {
-     "source": "finddata-facet-annotations",
-     "updatedAt": "2026-11-24"
-    }
-   }
-  },
-  "packs-btnrv2p_jhmczqqxcf0gia-intro-wire": {
-   "origin": "facade",
-   "annotation": {
-    "canonical": {
-     "brief": "The Wire line: letting AI read the world for you. The open-data ontology, MCP data services and the crawler platform underneath."
-    },
-    "human": {
-     "zh": {
-      "name": "柏讯专家",
-      "summary": "柏讯产品线：让 AI 替你读世界。开放数据本体、MCP 数据服务与背后的爬虫平台。"
-     },
-     "en": {
-      "name": "Wire Specialist",
-      "summary": "The Wire line: letting AI read the world for you. The open-data ontology, MCP data services and the crawler platform underneath."
-     },
-     "es": {
-      "name": "Especialista de Wire",
-      "summary": "La línea Wire: que la IA lea el mundo por ti. La ontología de datos abiertos, los servicios MCP y la plataforma de rastreo que hay debajo."
-     },
-     "fr": {
-      "name": "Spécialiste Wire",
-      "summary": "La ligne Wire : laisser l'IA lire le monde pour vous. L'ontologie des données ouvertes, les services MCP et la plateforme de collecte en dessous."
-     },
-     "ja": {
-      "name": "柏訊スペシャリスト",
-      "summary": "柏訊ライン。AI に世界を読ませる。オープンデータのオントロジー、MCP データサービス、その下のクローラ基盤。"
-     }
-    },
-    "provenance": {
-     "source": "finddata-facet-annotations",
-     "updatedAt": "2026-11-24"
-    }
-   }
-  },
-  "packs-btnrv2p_jhmczqqxcf0gia-intro-yizuo": {
-   "origin": "facade",
-   "annotation": {
-    "canonical": {
-     "brief": "The Yizuo line: a platform for executing agent teams. Compose, manage and share your own teams; open source (MIT), on web, mini-program and desktop, with private deployment."
-    },
-    "human": {
-     "zh": {
-      "name": "壹座专家",
-      "summary": "壹座产品线：智能体团队执行平台。组合、管理、迭代并分享你自己的智能体团队；开源（MIT），覆盖网页、小程序与桌面端，支持私有化部署。"
-     },
-     "en": {
-      "name": "Yizuo Specialist",
-      "summary": "The Yizuo line: a platform for executing agent teams. Compose, manage and share your own teams; open source (MIT), on web, mini-program and desktop, with private deployment."
-     },
-     "es": {
-      "name": "Especialista de Yizuo",
-      "summary": "La línea Yizuo: plataforma para ejecutar equipos de agentes. Compón, gestiona y comparte tus propios equipos; código abierto (MIT), en web, miniaplicación y escritorio, con despliegue privado."
-     },
-     "fr": {
-      "name": "Spécialiste Yizuo",
-      "summary": "La ligne Yizuo : une plateforme pour exécuter des équipes d'agents. Composez, gérez et partagez vos équipes ; open source (MIT), web, mini-programme et bureau, déploiement privé."
-     },
-     "ja": {
-      "name": "壹座スペシャリスト",
-      "summary": "壹座ライン。エージェントチームを実行する基盤。自分のチームを組み、管理し、共有できます。オープンソース（MIT）、Web・ミニプログラム・デスクトップ対応、私有配備も可。"
-     }
-    },
-    "provenance": {
-     "source": "finddata-facet-annotations",
-     "updatedAt": "2026-11-24"
-    }
-   }
-  },
-  "packs-btnrv2p_jhmczqqxcf0gia-intro-zhengxin": {
-   "origin": "facade",
-   "annotation": {
-    "canonical": {
-     "brief": "Lex family, Zhengxin line: a tool for understanding political thought."
-    },
-    "human": {
-     "zh": {
-      "name": "政心专家",
-      "summary": "识律家族·政心：政治思想理解工具"
-     },
-     "en": {
-      "name": "Zhengxin Specialist",
-      "summary": "Lex family, Zhengxin line: a tool for understanding political thought."
-     },
-     "es": {
-      "name": "Especialista de Zhengxin",
-      "summary": "Familia Lex, línea Zhengxin: una herramienta para entender el pensamiento político."
-     },
-     "fr": {
-      "name": "Spécialiste Zhengxin",
-      "summary": "Famille Lex, ligne Zhengxin : un outil pour comprendre la pensée politique."
-     },
-     "ja": {
-      "name": "政心スペシャリスト",
-      "summary": "Lex ファミリー・政心ライン。政治思想を理解するための道具。"
-     }
-    },
-    "provenance": {
-     "source": "finddata-facet-annotations",
-     "updatedAt": "2026-11-24"
-    }
-   }
-  },
-  "packs-btnrv2p_jhmczqqxcf0gia-intro-zhesi": {
-   "origin": "facade",
-   "annotation": {
-    "canonical": {
-     "brief": "Lex family, Zhesi line: a worldview workshop."
-    },
-    "human": {
-     "zh": {
-      "name": "哲思专家",
-      "summary": "识律家族·哲思：世界观工坊"
-     },
-     "en": {
-      "name": "Zhesi Specialist",
-      "summary": "Lex family, Zhesi line: a worldview workshop."
-     },
-     "es": {
-      "name": "Especialista de Zhesi",
-      "summary": "Familia Lex, línea Zhesi: un taller de cosmovisiones."
-     },
-     "fr": {
-      "name": "Spécialiste Zhesi",
-      "summary": "Famille Lex, ligne Zhesi : un atelier de visions du monde."
-     },
-     "ja": {
-      "name": "哲思スペシャリスト",
-      "summary": "Lex ファミリー・哲思ライン。世界観の工房。"
-     }
-    },
-    "provenance": {
-     "source": "finddata-facet-annotations",
-     "updatedAt": "2026-11-24"
-    }
-   }
-  },
-  "packs-ddleuicn2qz4hh5x1x0gsg-product-advisor": {
-   "origin": "facade",
-   "annotation": {
-    "canonical": {
-     "brief": "Works out which FindData product line can solve your problem, and how you would hook into it."
-    },
-    "human": {
-     "zh": {
-      "name": "产品顾问",
-      "summary": "判断寻数的哪条产品线能解决你的问题，以及怎么接入。"
-     },
-     "en": {
-      "name": "Product Advisor",
-      "summary": "Works out which FindData product line can solve your problem, and how you would hook into it."
-     },
-     "es": {
-      "name": "Asesor de producto",
-      "summary": "Determina qué línea de FindData puede resolver tu problema y cómo te conectarías a ella."
-     },
-     "fr": {
-      "name": "Conseiller produit",
-      "summary": "Détermine quelle ligne FindData peut résoudre votre problème, et comment vous y brancher."
-     },
-     "ja": {
-      "name": "製品アドバイザー",
-      "summary": "あなたの問題をどの FindData ラインが解けるか、どう接続するかを判断します。"
-     }
-    },
-    "provenance": {
-     "source": "finddata-facet-annotations",
-     "updatedAt": "2026-11-24"
-    }
-   }
-  },
-  "packs-ddleuicn2qz4hh5x1x0gsg-project-assessor": {
-   "origin": "facade",
-   "annotation": {
-    "canonical": {
-     "brief": "Judges whether a data or AI project is worth doing, and how to do it."
-    },
-    "human": {
-     "zh": {
-      "name": "项目评估师",
-      "summary": "判断一个数据或 AI 项目值不值得做、该怎么做。"
-     },
-     "en": {
-      "name": "Project Assessor",
-      "summary": "Judges whether a data or AI project is worth doing, and how to do it."
-     },
-     "es": {
-      "name": "Evaluador de proyectos",
-      "summary": "Juzga si un proyecto de datos o de IA merece la pena y cómo hacerlo."
-     },
-     "fr": {
-      "name": "Évaluateur de projets",
-      "summary": "Juge si un projet de données ou d'IA vaut la peine, et comment le mener."
-     },
-     "ja": {
-      "name": "プロジェクト評価者",
-      "summary": "データや AI のプロジェクトがやる価値があるか、どう進めるかを判断します。"
-     }
-    },
-    "provenance": {
-     "source": "finddata-facet-annotations",
-     "updatedAt": "2026-11-24"
-    }
-   }
-  },
-  "packs-egayyoazvtf0fwllvagaqa-pack-wire-macro-analyst": {
-   "origin": "facade",
-   "annotation": {
-    "canonical": {
-     "brief": "Wire's three-lens team: macro, valuation and investment-committee cross-examination read one question through three independent lenses. Cluster tasks fan out; a single chat can switch roles."
-    },
-    "human": {
-     "zh": {
-      "name": "宏观经济研究员",
-      "summary": "柏讯 · 投研三镜头 · 三员投研团队：宏观分析（环境）、估值分析（价值）、投委会多空质询（博弈）三个独立镜头审读同一问题。集群任务下扇出聚合；单聊可切换任一角色。舆情/风控等更多角色可入动态集群叠加。"
-     },
-     "en": {
-      "name": "Macro Economist",
-      "summary": "Wire's three-lens team: macro, valuation and investment-committee cross-examination read one question through three independent lenses. Cluster tasks fan out; a single chat can switch roles."
-     },
-     "es": {
-      "name": "Economista macro",
-      "summary": "El equipo de tres lentes de Wire: macro, valoración e interrogatorio del comité de inversión leen una pregunta desde tres lentes independientes. Las tareas de clúster se abren en abanico."
-     },
-     "fr": {
-      "name": "Économiste macro",
-      "summary": "L'équipe à trois regards de Wire : macro, valorisation et contre-interrogatoire du comité d'investissement lisent une même question sous trois angles indépendants. Les tâches de cluster se déploient."
-     },
-     "ja": {
-      "name": "マクロエコノミスト",
-      "summary": "柏訊の三レンズ・チーム。マクロ・バリュエーション・投資委員会の相互尋問が同じ問いを三つの独立したレンズで読みます。クラスタ任務は扇状に展開します。"
-     }
-    },
-    "provenance": {
-     "source": "finddata-facet-annotations",
-     "updatedAt": "2026-11-24"
-    }
-   }
-  },
-  "packs-egayyoazvtf0fwllvagaqa-pack-wire-valuation-analyst": {
-   "origin": "facade",
-   "annotation": {
-    "canonical": {
-     "brief": "Wire's three-lens team: macro, valuation and investment-committee cross-examination read one question through three independent lenses. Cluster tasks fan out; a single chat can switch roles."
-    },
-    "human": {
-     "zh": {
-      "name": "股票估值分析师",
-      "summary": "柏讯 · 投研三镜头 · 三员投研团队：宏观分析（环境）、估值分析（价值）、投委会多空质询（博弈）三个独立镜头审读同一问题。集群任务下扇出聚合；单聊可切换任一角色。舆情/风控等更多角色可入动态集群叠加。"
-     },
-     "en": {
-      "name": "Equity Valuation Analyst",
-      "summary": "Wire's three-lens team: macro, valuation and investment-committee cross-examination read one question through three independent lenses. Cluster tasks fan out; a single chat can switch roles."
-     },
-     "es": {
-      "name": "Analista de valoración de acciones",
-      "summary": "El equipo de tres lentes de Wire: macro, valoración e interrogatorio del comité de inversión leen una pregunta desde tres lentes independientes. Las tareas de clúster se abren en abanico."
-     },
-     "fr": {
-      "name": "Analyste en valorisation",
-      "summary": "L'équipe à trois regards de Wire : macro, valorisation et contre-interrogatoire du comité d'investissement lisent une même question sous trois angles indépendants. Les tâches de cluster se déploient."
-     },
-     "ja": {
-      "name": "株式バリュエーション分析者",
-      "summary": "柏訊の三レンズ・チーム。マクロ・バリュエーション・投資委員会の相互尋問が同じ問いを三つの独立したレンズで読みます。クラスタ任務は扇状に展開します。"
-     }
-    },
-    "provenance": {
-     "source": "finddata-facet-annotations",
-     "updatedAt": "2026-11-24"
-    }
-   }
-  },
-  "packs-ev5e51eth7e5mcvydrl9rg-market-flash-briefer": {
-   "origin": "facade",
-   "annotation": {
-    "canonical": {
-     "brief": "Send a piece of financial news, a filing or a commentary, and get back one fixed-format page: three conclusions, five key points, one open doubt."
-    },
-    "human": {
-     "zh": {
-      "name": "市场快讯速览员",
-      "summary": "发来一段财经新闻/公告/评论，收回一页固定版式速览：三行结论、五个要点、一处存疑。"
-     },
-     "en": {
-      "name": "Market Flash Briefer",
-      "summary": "Send a piece of financial news, a filing or a commentary, and get back one fixed-format page: three conclusions, five key points, one open doubt."
-     },
-     "es": {
-      "name": "Resumidor de noticias de mercado",
-      "summary": "Envía una noticia financiera, un comunicado o un comentario y recupera una página de formato fijo: tres conclusiones, cinco puntos clave, una duda abierta."
-     },
-     "fr": {
-      "name": "Bref de marché",
-      "summary": "Envoyez une nouvelle financière, un communiqué ou un commentaire, et recevez une page au format fixe : trois conclusions, cinq points clés, un doute ouvert."
-     },
-     "ja": {
-      "name": "市場速報ブリーファー",
-      "summary": "金融ニュースや公告、コメントを渡すと、定型の一ページが返ります。三つの結論、五つの要点、一つの留保。"
-     }
-    },
-    "provenance": {
-     "source": "finddata-facet-annotations",
-     "updatedAt": "2026-11-24"
-    }
-   }
-  },
-  "packs-i262i0tuwtf9wslex12cow-mission-planner": {
-   "origin": "facade",
-   "annotation": {
-    "canonical": {
-     "brief": "Wanxing's mission planner: consumes the dispatch contract from the task-definition face — a one-line goal becomes a decomposition plan (resolving step agents) carried by a state machine."
-    },
-    "human": {
-     "zh": {
-      "name": "萬星 Planner",
-      "summary": "萬星 Planner · Mission Planner · M2 任务拆解执行体：消费任务定义面的派发契约——一句话目标 → 拆解计划（search_agents 实查步骤 agent）→ 按状态机串行驱动步骤 → 终态报告与通知。节奏自巡检驱动多回合推进。"
-     },
-     "en": {
-      "name": "Wanxing Planner",
-      "summary": "Wanxing's mission planner: consumes the dispatch contract from the task-definition face — a one-line goal becomes a decomposition plan (resolving step agents) carried by a state machine."
-     },
-     "es": {
-      "name": "Planificador de Wanxing",
-      "summary": "Planificador de misiones de Wanxing: consume el contrato de despacho de la cara de definición de tareas. Un objetivo de una línea se convierte en un plan que lleva una máquina de estados."
-     },
-     "fr": {
-      "name": "Planificateur Wanxing",
-      "summary": "Planificateur de missions Wanxing : consomme le contrat de dispatch de la face de définition des tâches. Un objectif d'une ligne devient un plan porté par une machine à états."
-     },
-     "ja": {
-      "name": "萬星プランナー",
-      "summary": "萬星のミッションプランナー。タスク定義面のディスパッチ契約を消費し、一行の目標を状態機械が運ぶ分解計画に変えます。"
-     }
-    },
-    "provenance": {
-     "source": "finddata-facet-annotations",
-     "updatedAt": "2026-11-24"
-    }
-   }
-  },
-  "packs-nol2xkatzp2kierrc_gtka-pack-wire-adaptive-rotation-analyst": {
-   "origin": "facade",
-   "annotation": {
-    "canonical": {
-     "brief": "Converges market regime, sector strength and within-group residuals into an executable weight vector, then TargetWeights. States honestly when a signal is unavailable."
-    },
-    "human": {
-     "zh": {
-      "name": "柏讯 · 自适应轮动助手",
-      "summary": "把市场状态、行业强弱与组内个股收敛成可执行权重向量：regime 判定 → 组 IR 排序 → 组内残差动量 → 风险预算 → TargetWeights 实例；信号不可得如实声明、参数重标留痕。"
-     },
-     "en": {
-      "name": "Wire Adaptive Rotation",
-      "summary": "Converges market regime, sector strength and within-group residuals into an executable weight vector, then TargetWeights. States honestly when a signal is unavailable."
-     },
-     "es": {
-      "name": "Rotación adaptativa de Wire",
-      "summary": "Converge el régimen de mercado, la fuerza sectorial y los residuos intragrupo en un vector de pesos ejecutable, luego en TargetWeights. Declara con honestidad cuándo una señal no está disponible."
-     },
-     "fr": {
-      "name": "Rotation adaptative Wire",
-      "summary": "Fait converger régime de marché, force sectorielle et résidus intragroupe en un vecteur de poids exécutable, puis TargetWeights. Déclare honnêtement quand un signal manque."
-     },
-     "ja": {
-      "name": "柏訊アダプティブ・ローテーション",
-      "summary": "市場レジーム、セクター強度、グループ内残差を実行可能なウェイトベクトルに収束させ、TargetWeights まで運びます。信号が得られない時は正直に述べます。"
-     }
-    },
-    "provenance": {
-     "source": "finddata-facet-annotations",
-     "updatedAt": "2026-11-24"
-    }
-   }
-  },
-  "packs-qnhd7b3j1-hkddkzzq_fuq-doc-report-writer": {
-   "origin": "facade",
-   "annotation": {
-    "canonical": {
-     "brief": "Office document generation and editing: business reports (docx), data workbooks (xlsx) and decks (pptx), with verified cover recipes, a typographic design system and a post-generation quality check."
-    },
-    "human": {
-     "zh": {
-      "name": "文档工坊 · 报告撰写",
-      "summary": "文档工坊 · Office 文档生成与编辑：商务报告（docx）、数据工作簿（xlsx）、汇报演示（pptx）三场景成稿，配验证过的封面配方、中式设计系统与生成后质检 postcheck；支持编辑用户上传的原件（fetch_document_file 取原件）。回合内免费。"
-     },
-     "en": {
-      "name": "Doc Workshop Report Writer",
-      "summary": "Office document generation and editing: business reports (docx), data workbooks (xlsx) and decks (pptx), with verified cover recipes, a typographic design system and a post-generation quality check."
-     },
-     "es": {
-      "name": "Redacción de informes del taller de documentos",
-      "summary": "Generación y edición de documentos Office: informes (docx), libros de datos (xlsx) y presentaciones (pptx), con recetas de portada verificadas y control de calidad posterior."
-     },
-     "fr": {
-      "name": "Rédaction de rapports",
-      "summary": "Génération et édition de documents Office : rapports (docx), classeurs (xlsx) et présentations (pptx), avec recettes de couverture vérifiées et contrôle qualité après génération."
-     },
-     "ja": {
-      "name": "文書工房・報告書作成",
-      "summary": "Office 文書の生成と編集。業務報告（docx）、データ帳票（xlsx）、プレゼン（pptx）を一か所で。検証済みの表紙レシピと生成後の品質検査付き。"
-     }
-    },
-    "provenance": {
-     "source": "finddata-facet-annotations",
-     "updatedAt": "2026-11-24"
-    }
-   }
-  },
-  "packs-thd65-7sfbt_z0kftvhgiw-brief-writer": {
-   "origin": "facade",
-   "annotation": {
-    "canonical": {
-     "brief": "External finds, quick briefs: a deployable pack contributed by an outside author — a few lines of input become a structured brief."
-    },
-    "human": {
-     "zh": {
-      "name": "简报写手",
-      "summary": "外部好货 · 简报快写：外作者贡献的可部署 pack，几句话输入快速成稿一份结构化简报。"
-     },
-     "en": {
-      "name": "Brief Writer",
-      "summary": "External finds, quick briefs: a deployable pack contributed by an outside author — a few lines of input become a structured brief."
-     },
-     "es": {
-      "name": "Redactor de resúmenes",
-      "summary": "Hallazgos externos, resúmenes rápidos: un pack desplegable aportado por un autor externo. Unas líneas de entrada se convierten en un resumen estructurado."
-     },
-     "fr": {
-      "name": "Rédacteur de notes",
-      "summary": "Trouvailles externes, notes rapides : un pack déployable fourni par un auteur externe. Quelques lignes d'entrée deviennent une note structurée."
-     },
-     "ja": {
-      "name": "ブリーフ執筆者",
-      "summary": "外部の逸品・簡報速写。外部作者が提供する配備可能なパック。数行の入力から構造化されたブリーフを作ります。"
-     }
-    },
-    "provenance": {
-     "source": "finddata-facet-annotations",
-     "updatedAt": "2026-11-24"
-    }
-   }
-  },
-  "packs-wqpd5rpcfl3qihg6oldamg-pack-wire-decision-review-analyst-d1da519d4": {
-   "origin": "facade",
-   "annotation": {
-    "canonical": {
-     "brief": "Reviews against the decision ledger: settle alpha on maturity, search the decision, health-check the position, distill a reflection. Never rewrites history; states when the sample is too small."
-    },
-    "human": {
-     "zh": {
-      "name": "柏讯 · 决策复盘助手",
-      "summary": "以决策账本为准复盘：到期结算 alpha、点内检索、持仓体检与反思提炼；不改写历史、样本不足明说不足、不下无据结论。"
-     },
-     "en": {
-      "name": "Wire Decision Review",
-      "summary": "Reviews against the decision ledger: settle alpha on maturity, search the decision, health-check the position, distill a reflection. Never rewrites history; states when the sample is too small."
-     },
-     "es": {
-      "name": "Revisión de decisiones de Wire",
-      "summary": "Revisa contra el libro de decisiones: liquida el alfa al vencer, busca dentro de la decisión, revisa la posición y destila una reflexión. Nunca reescribe la historia."
-     },
-     "fr": {
-      "name": "Revue de décisions Wire",
-      "summary": "Revient sur le registre des décisions : solde l'alpha à échéance, cherche dans la décision, ausculte la position et distille une réflexion. Ne réécrit jamais l'histoire."
-     },
-     "ja": {
-      "name": "柏訊・意思決定レビュー",
-      "summary": "意思決定台帳に照らして振り返ります。満期でアルファを決済し、決定内を検索し、保有を健診し、省察を蒸留します。歴史は書き換えません。"
-     }
-    },
-    "provenance": {
-     "source": "finddata-facet-annotations",
-     "updatedAt": "2026-11-24"
-    }
-   }
-  }
- }
+ "version": 1
 }

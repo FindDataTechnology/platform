@@ -157,7 +157,10 @@ test("bundled market-annotations.json matches the supply-annotations source", ()
   // silently tolerated: each one is a real defect upstream (the two validators
   // disagree), and `validate.py` also exits non-zero on them — they reach no
   // consumer. Remove an entry from here only when it is fixed at the source.
-  const REJECTED_UPSTREAM = new Set(["fd-zhesi-reference"]);
+  // 2026-11-25: empty again — supply-annotations 补齐了 30/30 条目（含此前被排除的
+  // fd-zhesi-reference：它的 es/fr 超长文本已修正）。这项保留为「真有一份条目两边
+  // 校验器不一致」时的显式豁免口，而不是常年清单。
+  const REJECTED_UPSTREAM = new Set();
 
   const sourceNames = Object.keys(source.entries).filter((n) => !REJECTED_UPSTREAM.has(n));
   assert.deepEqual(
