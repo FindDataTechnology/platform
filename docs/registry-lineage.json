@@ -6,11 +6,11 @@
   "production": {
     "registry": {
       "image": "ccr.ccs.tencentyun.com/yizuo/mcp-registry",
-      "tag": "sha-2e7216c",
-      "commit": "2e7216c6997b62e0a6c4a7df9e4fe5474ce6f179",
-      "subject": "Mint the virtual-face backend token in lua, not a nested auth_request",
+      "tag": "sha-f2b9468",
+      "commit": "f2b9468f763012e774e786cc34ee6d8d84f1cc85",
+      "subject": "line_token mint: derive oidc_sub from _canonical_egress_user",
       "recorded_at": "2026-11-25",
-      "evidence": "2026-11-25 实测：deploy/registry 钉 sha-2e7216c，pod registry-66f8686c-lstn6 imageID sha256:75ac87ff…（kubectl 读 status.containerStatuses）。台账原记 sha-69921e9，此后 registry 滚过 580e917c→2e7216c、8cad28e6→952c21d、15cfcdf7 回滚到 2e7216c 而台账未跟，第 ㉜ 项因此判红。回滚=sha-69921e9。"
+      "evidence": "2026-11-25 实测：deploy/registry 与 pod registry-7f767b6878-djkjp 的 image 都是 sha-f2b9468，imageID sha256:8672e7b8…（kubectl 读 status.containerStatuses）。台账原记 sha-2e7216c，此后滚到 f2b9468 而台账未跟，第 ㉜ 项判红。回滚=sha-2e7216c。"
     },
     "auth_server": {
       "image": "ccr.ccs.tencentyun.com/yizuo/mcp-auth-server",
