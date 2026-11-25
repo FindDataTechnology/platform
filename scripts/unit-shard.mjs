@@ -259,40 +259,12 @@ function main(argv) {
       `[unit-shard] 分片 ${index}/${count}：${mine.length}/${files.length} 个文件` +
         (mine.length === 0 ? "（该分片是空的——分片数超过了文件数？）" : ""),
     );
-    // Per-FILE wall-clock cap. `--test-timeout` bounds a single CASE, but it
-    // does NOT cover a file's TOP-LEVEL module code or an `after()` hook: a
-    // file whose top-level `await` (e.g. `await new Promise(r => server.listen(...))`
-    // or a gateway/cell boot) never settles hangs the whole shard until the
-    // 45-minute job timeout kills it — that is exactly what ate shard 7 on
-    // 2026-11-25 (121 files, 174 test lines then silence for 45 min). Running
-    // each file in its OWN process with this cap makes the hang fail BY NAME
-    // and keeps one bad file from dragging the other 120 down.
-    const perFileMs = Number(process.env.UNIT_FILE_TIMEOUT_MS || 240_000);
-    let failed = 0;
-    const slow = [];
-    for (const file of mine) {
-      const started = Date.now();
-      const res = spawnSync(
-        process.execPath,
-        ["--test", "--test-concurrency=1", "--test-timeout=180000", ...passthrough, file],
-        { cwd: REPO, stdio: "inherit", timeout: perFileMs, killSignal: "SIGKILL" },
-      );
-      const ms = Date.now() - started;
-      slow.push({ file, ms });
-      const hung = res.error && res.error.code === "ETIMEDOUT";
-      const status = hung ? "TIMEOUT" : (res.status ?? 1);
-      console.error(`[unit-shard] ${ms}ms ${hung ? "✗ TIMEOUT" : (res.status === 0 ? "✓" : "✗")} ${file}`);
-      if (status !== 0) failed += 1;
-      if (hung) {
-        console.error(`[unit-shard] ✗ ${file} 超过 ${perFileMs}ms 墙钟上限（顶层 await/hook 挂住？）——已被杀`);
-      }
-    }
-    slow.sort((a, b) => b.ms - a.ms);
-    console.error(
-      `[unit-shard] 分片 ${index}/${count} 结束：${mine.length - failed}/${mine.length} 个文件通过。` +
-        `最慢 5 个：\n` + slow.slice(0, 5).map((s) => `  · ${s.ms}ms ${s.file}`).join("\n"),
+    const res = spawnSync(
+      process.execPath,
+      ["--test", "--test-concurrency=1", "--test-timeout=180000", ...passthrough, ...mine],
+      { cwd: REPO, stdio: "inherit" },
     );
-    return failed === 0 ? 0 : 1;
+    return res.status ?? 1;
   }
 
   console.log(mine.join("\n"));
