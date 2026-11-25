@@ -92,6 +92,161 @@ async function jcall<T>(method: string, path: string, body?: unknown): Promise<T
 // see lib/zhiyu-events.ts for why keeping two lists silently leaked a raw
 // i18n key into a production room.
 
+/**
+ * The wall clock for the event timeline (redesign-zhiyu-room-surfaces 1.1).
+ *
+ * A fixed-width HH:MM for today and MM-DD HH:MM for older rows: the gutter must
+ * stay constant or the labels start at different x positions down the column,
+ * which is the same scanning problem the centred layout had. `Intl` with a fixed
+ * hour cycle, not `toLocaleTimeString()`, so the format does not follow the
+ * machine's 12/24-hour setting and change width mid-column.
+ */
+function clockOf(ts: number): string {
+  const d = new Date(ts);
+  if (!Number.isFinite(d.getTime())) return "";
+  const sameDay = new Date().toDateString() === d.toDateString();
+  const time = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(d);
+  if (sameDay) return time;
+  const date = new Intl.DateTimeFormat(undefined, { month: "2-digit", day: "2-digit" }).format(d);
+  return `${date} ${time}`;
+}
+
+/**
+ * The structured facts a fleet report row carries, or null.
+ *
+ * Deliberately strict: a row is a run record only if the bridge stamped a real
+ * `reportData` object. Rows written before that existed fall through to the
+ * timeline — degraded, but never wrong. Guessing from `content` is what this
+ * type exists to prevent.
+ */
+interface ReportData {
+  memberTitle: string | null;
+  metrics: Record<string, string>;
+  blockers: string[];
+  summary: string;
+}
+
+function readReportData(meta: Record<string, unknown> | null): ReportData | null {
+  const raw = meta?.reportData as Record<string, unknown> | undefined;
+  if (!raw || typeof raw !== "object") return null;
+  const metrics: Record<string, string> = {};
+  if (raw.metrics && typeof raw.metrics === "object") {
+    for (const [k, v] of Object.entries(raw.metrics as Record<string, unknown>)) {
+      metrics[k] = String(v ?? "");
+    }
+  }
+  return {
+    memberTitle: typeof raw.memberTitle === "string" ? raw.memberTitle : null,
+    metrics,
+    blockers: Array.isArray(raw.blockers) ? raw.blockers.map(String) : [],
+    summary: typeof raw.summary === "string" ? raw.summary : "",
+  };
+}
+
+/**
+ * One fleet report, as a scannable line (redesign-zhiyu-room-surfaces 3.1-3.3).
+ *
+ * A report used to arrive as a 60-100 character sentence in the same grey as
+ * every other event. The facts a reader actually scans — which post, which
+ * dimension, did it pass, what blocked it — were inside that sentence, so they
+ * could only be recovered by reading every row. This renders them as columns.
+ *
+ * Dimensions come from `metrics` KEYS: that is where the real field lives, not
+ * in the prose (D3). A blocked window is the only thing worth colour, and it
+ * takes the existing warning/destructive tokens — no new hue (D6).
+ */
+function RunRow({
+  seq,
+  createdAt,
+  data,
+  deliveryOk,
+  expanded,
+  onToggle,
+}: {
+  seq: number;
+  createdAt: number;
+  data: ReportData;
+  deliveryOk?: boolean;
+  expanded: boolean;
+  onToggle: () => void;
+}) {
+  const { t } = useTranslation();
+  const blocked = data.blockers.length > 0;
+  const undelivered = deliveryOk === false;
+  const abnormal = blocked || undelivered;
+  const dims = Object.keys(data.metrics);
+  // The blocked dimension leads; everything else collapses to "+N". A report
+  // with four slots rendered in full is a paragraph again.
+  const headDim = dims[0] ?? null;
+  const rest = Math.max(0, dims.length - 1);
+
+  return (
+    <div
+      className={`my-0.5 rounded-md border px-2 py-1 text-xs ${
+        abnormal
+          ? "border-warning/50 bg-warning/5"
+          : "border-transparent hover:border-border/60 hover:bg-muted/30"
+      }`}
+      data-testid={`zy-run-${seq}`}
+      data-abnormal={abnormal ? "true" : "false"}
+    >
+      <button
+        type="button"
+        className="flex w-full items-center gap-2 text-left"
+        onClick={onToggle}
+        aria-expanded={expanded}
+        data-testid={`zy-run-toggle-${seq}`}
+      >
+        <time className="shrink-0 tabular-nums text-muted-foreground/60" dateTime={new Date(createdAt).toISOString()}>
+          {clockOf(createdAt)}
+        </time>
+        <span className="shrink-0 font-medium">{data.memberTitle || t("zhiyu.room.runUnknownPost")}</span>
+        {headDim ? (
+          <span className="shrink-0 text-muted-foreground">
+            {headDim}
+            {data.metrics[headDim] ? ` ${data.metrics[headDim]}` : ""}
+          </span>
+        ) : null}
+        {rest > 0 ? (
+          <span className="shrink-0 text-muted-foreground/60">{t("zhiyu.room.runMoreDims", { n: rest })}</span>
+        ) : null}
+        {abnormal ? (
+          <span
+            className={`ml-auto shrink-0 rounded px-1.5 py-0.5 text-xs ${
+              undelivered && !blocked ? "bg-destructive/10 text-destructive" : "bg-warning/15 text-warning"
+            }`}
+            data-testid={`zy-run-badge-${seq}`}
+          >
+            {undelivered && !blocked ? t("zhiyu.room.runUndelivered") : t("zhiyu.room.runBlocked", { n: data.blockers.length })}
+          </span>
+        ) : null}
+      </button>
+      {expanded ? (
+        <div className="mt-1 space-y-1 border-t border-border/50 pt-1 text-muted-foreground">
+          {dims.length ? (
+            <dl className="flex flex-wrap gap-x-3 gap-y-0.5">
+              {dims.map((k) => (
+                <div key={k} className="flex gap-1">
+                  <dt className="opacity-60">{k}</dt>
+                  <dd className="tabular-nums">{data.metrics[k]}</dd>
+                </div>
+              ))}
+            </dl>
+          ) : null}
+          {blocked ? (
+            <ul className="list-disc pl-4 text-warning" data-testid={`zy-run-blockers-${seq}`}>
+              {data.blockers.map((b, i) => (
+                <li key={i}>{b}</li>
+              ))}
+            </ul>
+          ) : null}
+          {data.summary ? <p className="whitespace-pre-wrap break-words">{data.summary}</p> : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export function ZhiyuRoomPage() {
   const { t } = useTranslation();
   const { roomId = "" } = useParams();
@@ -147,6 +302,19 @@ export function ZhiyuRoomPage() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [composer, setComposer] = useState("");
   const [error, setError] = useState<string | null>(null);
+  // Which long event rows the reader chose to open (redesign-zhiyu-room-surfaces
+  // 1.2). Event rows carry a whole sentence; showing it all inline is what made
+  // the stream a wall, so the default is a one-line summary and this holds the
+  // exceptions the reader asked for. Keyed by seq — stable across re-renders.
+  const [expandedEvents, setExpandedEvents] = useState<Set<number>>(() => new Set());
+  // Stream view + the "only abnormal" cut (4.2). Deliberately client-side only.
+  const [streamFilter, setStreamFilter] = useState<"all" | "run" | "event" | "talk">("all");
+  const [abnormalOnly, setAbnormalOnly] = useState(false);
+  // Guests are default-collapsed in the roster (redesign-zhiyu-room-surfaces
+  // 5.2). A live room had 13 visitor seats against 1 human and 6 agents — the
+  // people you are actually talking to were pushed below the fold by probe and
+  // test residue. Collapsed by default, one click to see them.
+  const [guestsOpen, setGuestsOpen] = useState(false);
   const [inviteForm, setInviteForm] = useState({ kind: "user", ref: "", onBehalfOf: "", display: "", historyGrant: "join_from" });
   const [capForm, setCapForm] = useState("");
   const [budgetForm, setBudgetForm] = useState("");
@@ -686,6 +854,65 @@ export function ZhiyuRoomPage() {
     }
   };
 
+  // One roster member. Extracted so the grouped roster (humans / agents /
+  // guests) renders the SAME row the flat list did — grouping is presentation,
+  // and every action below keeps its original gating.
+  const renderMember = (m: MemberRow) => (
+    <li key={m.id} className="rounded-md border px-2.5 py-1.5 text-sm">
+      <div className="flex items-center justify-between gap-2">
+        <span className="min-w-0 truncate font-medium">{m.display}</span>
+        <span className="shrink-0 text-xs text-muted-foreground">{t(`zhiyu.kind.${m.kind}`)}</span>
+      </div>
+      <div className="mt-0.5 flex items-center justify-between gap-2">
+        <span className="text-xs text-muted-foreground">{presenceLabel(m)}</span>
+        <span className="flex gap-1">
+          {m.kind === "user" && me && m.ref !== me.ref && active && (
+            <button type="button" className="inline-action text-primary" onClick={() => void act(`/api/zhiyu/rooms/${roomId}/call`, { target: m.ref })} data-testid={`zy-call-${m.ref}`}>
+              {t("zhiyu.room.call")}
+            </button>
+          )}
+          {m.kind === "facade" && me && m.onBehalfOf === me.ref && active && (
+            m.presence === "on_duty" ? (
+              <button type="button" className="inline-action text-primary" onClick={() => void act(`/api/zhiyu/rooms/${roomId}/takeover`)} data-testid="zy-takeover">
+                {t("zhiyu.room.takeOver")}
+              </button>
+            ) : (
+              <button type="button" className="inline-action text-primary" onClick={() => void act(`/api/zhiyu/rooms/${roomId}/handback`)} data-testid="zy-handback">
+                {t("zhiyu.room.handBack")}
+              </button>
+            )
+          )}
+          {(m.kind === "agent" || m.kind === "facade") && isOwner && seatCatalog && active && (
+            <select
+              className="h-7 max-w-[7rem] rounded border border-input bg-background px-1 text-xs"
+              data-testid={`zy-seat-voice-${m.id}`}
+              value={m.voice ? `${m.voice.model}|${m.voice.voice}` : ""}
+              onChange={(e) => {
+                const [model, voice] = e.target.value.split("|");
+                void act(`/api/zhiyu/rooms/${roomId}/seat-voice`, {
+                  memberId: m.id,
+                  voice: e.target.value ? { model, voice } : null,
+                });
+              }}
+            >
+              <option value="">{t("zhiyu.room.voiceSeatInherit")}</option>
+              {(seatCatalog.entries ?? []).map((e) => (
+                <option key={`${e.model}|${e.voice}`} value={`${e.model}|${e.voice}`}>
+                  {e.label}
+                </option>
+              ))}
+            </select>
+          )}
+          {isOwner && m.id !== myMemberId && active && (
+            <button type="button" className="inline-action text-destructive" onClick={() => void act(`/api/zhiyu/rooms/${roomId}/remove`, { memberId: m.id })}>
+              {t("zhiyu.room.remove")}
+            </button>
+          )}
+        </span>
+      </div>
+    </li>
+  );
+
   const presenceLabel = (m: MemberRow) => {
     if (m.kind === "user") return t(`zhiyu.room.presence.${m.presence}`);
     if (m.kind === "facade") return t(`zhiyu.room.presence.${m.presence}`);
@@ -701,7 +928,27 @@ export function ZhiyuRoomPage() {
     );
   }
 
-  const visibleRows = rows.filter(nonChatVisible);
+  // Which slice of the stream the reader asked for (redesign-zhiyu-room-
+  // surfaces 4.1). A FILTER over already-loaded rows, never a re-fetch: the
+  // visibility rules stay exactly what the server sent, and switching views
+  // costs no request. "All" is the default because filtering by default hides
+  // the thing you did not think to ask for.
+  const baseRows = rows.filter(nonChatVisible);
+  const visibleRows = baseRows.filter((row) => {
+    switch (streamFilter) {
+      case "run": {
+        const rd = readReportData(row.meta);
+        if (!rd) return false;
+        return !abnormalOnly || rd.blockers.length > 0 || (row.meta?.delivery as { ok?: boolean } | undefined)?.ok === false;
+      }
+      case "event":
+        return isNonChatRow(row) && !readReportData(row.meta);
+      case "talk":
+        return !isNonChatRow(row);
+      default:
+        return true;
+    }
+  });
   const privateRows = rows.filter((r) => myMemberId && r.visibility === `private:${myMemberId}`);
 
   return (
@@ -762,6 +1009,41 @@ export function ZhiyuRoomPage() {
           </div>
         )}
 
+        {/* Stream view switch (redesign-zhiyu-room-surfaces 4.1). A room this
+            size mixes 150+ work records with a handful of spoken lines; without
+            a cut the reader has to scroll past the machinery to find a person.
+            Sits above the flow, quiet — it filters, it does not announce. */}
+        <div className="flex items-center gap-1 px-4 pt-2 text-xs" data-testid="zhiyu-stream-filter">
+          {(["all", "run", "event", "talk"] as const).map((k) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => setStreamFilter(k)}
+              data-testid={`zhiyu-filter-${k}`}
+              data-state={streamFilter === k ? "on" : "off"}
+              className={`rounded px-2 py-0.5 ${
+                streamFilter === k ? "bg-muted font-medium text-foreground" : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {t(`zhiyu.room.filter.${k}`)}
+            </button>
+          ))}
+          {streamFilter === "run" ? (
+            <label className="ml-1 flex cursor-pointer items-center gap-1 text-muted-foreground" data-testid="zhiyu-filter-abnormal-only">
+              <input
+                type="checkbox"
+                className="h-3 w-3"
+                checked={abnormalOnly}
+                onChange={(e) => setAbnormalOnly(e.target.checked)}
+              />
+              {t("zhiyu.room.filter.abnormalOnly")}
+            </label>
+          ) : null}
+          <span className="ml-auto tabular-nums text-muted-foreground/60" data-testid="zhiyu-filter-count">
+            {visibleRows.length}/{baseRows.length}
+          </span>
+        </div>
+
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3" data-testid="zhiyu-stream">
           {hasOlder && (
             <div className="mb-2 flex justify-center">
@@ -784,6 +1066,30 @@ export function ZhiyuRoomPage() {
             </div>
           )}
           {visibleRows.map((row) => {
+            // A fleet report, when the bridge stamped its structured facts onto
+            // the row (redesign-zhiyu-room-surfaces 3.1). Checked BEFORE the
+            // non-chat branch: both are `kind=system`, but one is a scannable
+            // work record and the other is a one-off event.
+            const rd = readReportData(row.meta);
+            if (rd) {
+              return (
+                <RunRow
+                  key={row.seq}
+                  seq={row.seq}
+                  createdAt={row.createdAt}
+                  data={rd}
+                  deliveryOk={row.meta?.delivery && typeof row.meta.delivery === "object"
+                    ? (row.meta.delivery as { ok?: boolean }).ok
+                    : undefined}
+                  expanded={expandedEvents.has(row.seq)}
+                  onToggle={() => setExpandedEvents((s) => {
+                    const n = new Set(s);
+                    if (n.has(row.seq)) n.delete(row.seq); else n.add(row.seq);
+                    return n;
+                  })}
+                />
+              );
+            }
             if (isNonChatRow(row)) {
               // Busy-vs-broken (clarify-zhiyu-guest-failure-copy) and the
               // showcase-room split both live in the shared catalog now, so
@@ -861,22 +1167,55 @@ export function ZhiyuRoomPage() {
               // in the stream on purpose.
               const isReceipt = key === "commander_receipt";
               const isQuiet = key === "pass" || key === "all_passed";
+              // A timeline row, not a centred paragraph (redesign-zhiyu-room-
+              // surfaces 1.1). These rows used to be `text-center` minimum-size
+              // grey: each carries a 60-100 character sentence, and centred
+              // wrapping over that length is unreadable — 171 of them in the
+              // live room made a wall you could not scan. Left-aligned with a
+              // fixed time gutter, a label, and a ONE-LINE summary; the full
+              // text stays available by expanding (1.2).
+              const body = row.content?.trim() ? row.content.trim() : t(`zhiyu.event.${key}`, nonChatLabelParams(row));
+              const isLong = body.length > 72;
+              const expanded = expandedEvents.has(row.seq);
               return (
                 <div
                   key={row.seq}
-                  className={
-                    isReceipt
-                      ? "my-1 text-center text-xs text-muted-foreground/70"
-                      : isQuiet
-                        ? "my-1 text-center text-xs text-muted-foreground/60"
-                        : "my-1.5 text-center text-xs text-muted-foreground"
-                  }
+                  className={`px-1 py-0.5 text-xs ${
+                    isQuiet ? "text-muted-foreground/60" : isReceipt ? "text-muted-foreground/70" : "text-muted-foreground"
+                  }`}
                   data-testid={`zy-event-${key ?? String(row.meta?.event ?? "")}`}
                 >
-                  {isReceipt ? <span aria-hidden="true" className="mr-1">·</span> : null}
-                  {row.content?.trim()
-                    ? row.content
-                    : t(`zhiyu.event.${key}`, nonChatLabelParams(row))}
+                  <div className="flex items-start gap-2">
+                    <time
+                      className="shrink-0 tabular-nums opacity-60"
+                      dateTime={new Date(row.createdAt).toISOString()}
+                    >
+                      {clockOf(row.createdAt)}
+                    </time>
+                    {isReceipt ? <span aria-hidden="true" className="shrink-0 opacity-60">·</span> : null}
+                    {isLong && !expanded ? (
+                      <button
+                        type="button"
+                        className="min-w-0 truncate text-left hover:underline"
+                        title={body}
+                        onClick={() => setExpandedEvents((s) => new Set(s).add(row.seq))}
+                        data-testid={`zy-event-expand-${row.seq}`}
+                      >
+                        {body}
+                      </button>
+                    ) : (
+                      <span className="min-w-0 whitespace-pre-wrap break-words">{body}</span>
+                    )}
+                    {isLong && expanded ? (
+                      <button
+                        type="button"
+                        className="shrink-0 whitespace-nowrap opacity-60 hover:opacity-100"
+                        onClick={() => setExpandedEvents((s) => { const n = new Set(s); n.delete(row.seq); return n; })}
+                      >
+                        {t("zhiyu.room.collapseEvent")}
+                      </button>
+                    ) : null}
+                  </div>
                 </div>
               );
             }
@@ -1017,63 +1356,46 @@ export function ZhiyuRoomPage() {
       <aside className="hidden w-64 shrink-0 border-l p-3 md:block" data-testid="zhiyu-roster">
         <h3 className="mb-2 text-xs font-medium">{t("zhiyu.room.roster", { count: members.filter((m) => m.state === "active").length })}</h3>
         <ul className="space-y-1.5">
-          {members.filter((m) => m.state === "active").map((m) => (
-            <li key={m.id} className="rounded-md border px-2.5 py-1.5 text-sm">
-              <div className="flex items-center justify-between gap-2">
-                <span className="min-w-0 truncate font-medium">{m.display}</span>
-                <span className="shrink-0 text-xs text-muted-foreground">{t(`zhiyu.kind.${m.kind}`)}</span>
-              </div>
-              <div className="mt-0.5 flex items-center justify-between gap-2">
-                <span className="text-xs text-muted-foreground">{presenceLabel(m)}</span>
-                <span className="flex gap-1">
-                  {m.kind === "user" && me && m.ref !== me.ref && active && (
-                    <button type="button" className="inline-action text-primary" onClick={() => void act(`/api/zhiyu/rooms/${roomId}/call`, { target: m.ref })} data-testid={`zy-call-${m.ref}`}>
-                      {t("zhiyu.room.call")}
-                    </button>
-                  )}
-                  {m.kind === "facade" && me && m.onBehalfOf === me.ref && active && (
-                    m.presence === "on_duty" ? (
-                      <button type="button" className="inline-action text-primary" onClick={() => void act(`/api/zhiyu/rooms/${roomId}/takeover`)} data-testid="zy-takeover">
-                        {t("zhiyu.room.takeOver")}
-                      </button>
-                    ) : (
-                      <button type="button" className="inline-action text-primary" onClick={() => void act(`/api/zhiyu/rooms/${roomId}/handback`)} data-testid="zy-handback">
-                        {t("zhiyu.room.handBack")}
-                      </button>
-                    )
-                  )}
-                  {(m.kind === "agent" || m.kind === "facade") && isOwner && seatCatalog && active && (
-                    <select
-                      className="h-7 max-w-[7rem] rounded border border-input bg-background px-1 text-xs"
-                      data-testid={`zy-seat-voice-${m.id}`}
-                      value={m.voice ? `${m.voice.model}|${m.voice.voice}` : ""}
-                      onChange={(e) => {
-                        const [model, voice] = e.target.value.split("|");
-                        void act(`/api/zhiyu/rooms/${roomId}/seat-voice`, {
-                          memberId: m.id,
-                          voice: e.target.value ? { model, voice } : null,
-                        });
-                      }}
+          {(() => {
+            const live = members.filter((m) => m.state === "active");
+            const humans = live.filter((m) => m.kind === "user");
+            const agents = live.filter((m) => m.kind === "agent" || m.kind === "facade");
+            const guests = live.filter((m) => m.kind === "guest");
+            // Three groups so the first screen answers "who is here that I
+            // actually talk to". The grouping is presentation only — every
+            // action below is unchanged and still gated the same way.
+            const group = (label: string, list: MemberRow[], testid: string) =>
+              list.length === 0 ? null : (
+                <li key={`grp-${testid}`} className="pt-1 first:pt-0">
+                  <div className="mb-1 text-xs text-muted-foreground/70" data-testid={testid}>
+                    {label} · {list.length}
+                  </div>
+                  <ul className="space-y-1.5">{list.map((m) => renderMember(m))}</ul>
+                </li>
+              );
+            return (
+              <>
+                {group(t("zhiyu.room.group.humans"), humans, "zy-roster-humans")}
+                {group(t("zhiyu.room.group.agents"), agents, "zy-roster-agents")}
+                {guests.length ? (
+                  <li key="grp-guests" className="pt-1">
+                    <button
+                      type="button"
+                      className="mb-1 flex w-full items-center gap-1 text-xs text-muted-foreground/70 hover:text-foreground"
+                      onClick={() => setGuestsOpen((v) => !v)}
+                      data-testid="zy-roster-guests-toggle"
+                      aria-expanded={guestsOpen}
                     >
-                      <option value="">{t("zhiyu.room.voiceSeatInherit")}</option>
-                      {(seatCatalog.entries ?? []).map((e) => (
-                        <option key={`${e.model}|${e.voice}`} value={`${e.model}|${e.voice}`}>
-                          {e.label}
-                        </option>
-                      ))}
-                    </select>
-                  )}
-                  {isOwner && m.id !== myMemberId && active && (
-                    <button type="button" className="inline-action text-destructive" onClick={() => void act(`/api/zhiyu/rooms/${roomId}/remove`, { memberId: m.id })}>
-                      {t("zhiyu.room.remove")}
+                      <span aria-hidden="true">{guestsOpen ? "▾" : "▸"}</span>
+                      {t("zhiyu.room.group.guests", { n: guests.length })}
                     </button>
-                  )}
-                </span>
-              </div>
-            </li>
-          ))}
+                    {guestsOpen ? <ul className="space-y-1.5">{guests.map((m) => renderMember(m))}</ul> : null}
+                  </li>
+                ) : null}
+              </>
+            );
+          })()}
         </ul>
-
         {/* Fleet bridge (add-zhiyu-team-memory 刀B): owner-facing subscription
             list + summon. Subscriptions are event sources, NOT members — the
             section names that distinction itself. */}

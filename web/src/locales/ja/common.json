@@ -4105,6 +4105,24 @@
       "invite": "招待",
       "settings": "設定",
       "privateWindow": "プライベート窓",
+      "group": {
+        "humans": "人間",
+        "agents": "エージェント",
+        "guests": "ゲスト {n}"
+      },
+      "filter": {
+        "all": "すべて",
+        "run": "実行",
+        "event": "イベント",
+        "talk": "発言",
+        "abnormalOnly": "異常のみ"
+      },
+      "runUnknownPost": "部署",
+      "runMoreDims": "+{n} 件",
+      "runBlocked": "ブロック {n}",
+      "runUndelivered": "未配信",
+      "expandEvent": "展開",
+      "collapseEvent": "折りたたむ",
       "voiceSeatInherit": "既定に従う",
       "speak": "読み上げ",
       "speaking": "読み上げ中…",

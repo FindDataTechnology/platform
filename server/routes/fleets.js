@@ -1552,6 +1552,11 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
               at: latest?.at ?? null,
               source: latest?.source ?? null,
               metrics,
+              // The blocked-window signal (redesign-zhiyu-room-surfaces D2).
+              // `buildLatestView` already carries it; without this line the
+              // bridge could not tell a clean window from a failing one, and
+              // the room drew both the same.
+              blockers: Array.isArray(latest?.blockers) ? latest.blockers.slice(0, 5) : [],
               summarySnip: latest?.summary ? clip(latest.summary, 120) : null,
             };
           });

@@ -4105,6 +4105,24 @@
       "invite": "Invite",
       "settings": "Settings",
       "privateWindow": "Private window",
+      "group": {
+        "humans": "People",
+        "agents": "Agents",
+        "guests": "Guests ({n})"
+      },
+      "filter": {
+        "all": "All",
+        "run": "Runs",
+        "event": "Events",
+        "talk": "Talk",
+        "abnormalOnly": "problems only"
+      },
+      "runUnknownPost": "post",
+      "runMoreDims": "+{n} more",
+      "runBlocked": "blocked · {n}",
+      "runUndelivered": "not delivered",
+      "expandEvent": "expand",
+      "collapseEvent": "collapse",
       "voiceSeatInherit": "Follow default",
       "speak": "Speak",
       "speaking": "Speaking…",

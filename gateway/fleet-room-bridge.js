@@ -138,7 +138,17 @@ function candidateFor(f) {
   return {
     fleetId: f.id,
     fleetName: f.name,
-    report: newest?.at ? { at: newest.at, memberTitle: newest.title, summary: newest.summarySnip ?? "", metrics: newest.metrics ?? {} } : null,
+    report: newest?.at
+      ? {
+          at: newest.at,
+          memberTitle: newest.title,
+          summary: newest.summarySnip ?? "",
+          metrics: newest.metrics ?? {},
+          // The dimension keys live in `metrics`; the "did this window go wrong"
+          // signal lives here. Both must survive to the row (see renderItem).
+          blockers: Array.isArray(newest.blockers) ? newest.blockers : [],
+        }
+      : null,
     decisions: {
       count: dCount,
       question: top?.question ?? "",
@@ -435,6 +445,29 @@ export function registerFleetRoomBridge(app, {
               at: item.at,
               deepLink: `${cockpitBase}/fleets/${sub.fleetId}`,
               ...(chartOpt ? { chart: chartOpt } : {}),
+              // The structured facts travel WITH the row (redesign-zhiyu-room-
+              // surfaces D1). They are already in hand here — `candidateFor()`
+              // carries them — and until now they were dropped on the floor when
+              // the row was flattened into `content`.
+              //
+              // The alternative, re-reading the report by id at render time, is
+              // not available in this deployment: measured 2026-11-25, the room
+              // held 151 report rows whose fleet was absent from this instance's
+              // `member_reports` (0 rows) — writers and readers do not share a
+              // store. Copying at write time is the only form that survives that.
+              reportData: {
+                memberTitle: item.memberTitle ?? null,
+                // The KEYS are the dimensions (crawl health / cost / missing
+                // runs…); the values are that window's reading. This is the one
+                // place a real dimension field exists — nothing has to parse the
+                // summary sentence to recover it.
+                metrics: item.metrics ?? {},
+                // An empty list is the normal case; a non-empty one is the only
+                // signal that this particular window went wrong, and it used to
+                // be invisible.
+                blockers: Array.isArray(item.blockers) ? item.blockers.slice(0, 5) : [],
+                summary: String(item.summary ?? "").slice(0, 600),
+              },
               delivery: {
                 form,
                 ok: form !== null,

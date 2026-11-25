@@ -4105,6 +4105,24 @@
       "invite": "邀请",
       "settings": "设置",
       "privateWindow": "私窗",
+      "group": {
+        "humans": "人类",
+        "agents": "智能体",
+        "guests": "访客 {n} 人"
+      },
+      "filter": {
+        "all": "全部",
+        "run": "运行",
+        "event": "事件",
+        "talk": "发言",
+        "abnormalOnly": "只看异常"
+      },
+      "runUnknownPost": "岗位",
+      "runMoreDims": "+{n} 项",
+      "runBlocked": "阻塞 {n}",
+      "runUndelivered": "未送达",
+      "expandEvent": "展开",
+      "collapseEvent": "收起",
       "voiceSeatInherit": "跟随默认",
       "speak": "朗读",
       "speaking": "朗读中…",

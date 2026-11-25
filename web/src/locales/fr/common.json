@@ -4105,6 +4105,24 @@
       "invite": "Inviter",
       "settings": "Réglages",
       "privateWindow": "Fenêtre privée",
+      "group": {
+        "humans": "Personnes",
+        "agents": "Agents",
+        "guests": "Invités ({n})"
+      },
+      "filter": {
+        "all": "Tout",
+        "run": "Exécutions",
+        "event": "Événements",
+        "talk": "Paroles",
+        "abnormalOnly": "problèmes seulement"
+      },
+      "runUnknownPost": "poste",
+      "runMoreDims": "+{n} autres",
+      "runBlocked": "bloqué · {n}",
+      "runUndelivered": "non remis",
+      "expandEvent": "développer",
+      "collapseEvent": "réduire",
       "voiceSeatInherit": "Suivre la voix par défaut",
       "speak": "Lire",
       "speaking": "Lecture…",

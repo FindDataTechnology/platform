@@ -564,3 +564,81 @@ test("an already-seated post is not counted as a failure", async () => {
     server2.close();
   }
 });
+
+// ── Structured facts ride the row (redesign-zhiyu-room-surfaces 2.2) ────────
+//
+// The room used to receive a report as one flattened sentence. Everything the
+// reader needs to SCAN — which dimension, did it pass, what blocked it — was in
+// the sentence and nowhere else, which meant the UI had to either parse prose or
+// show a wall. The bridge has these fields in hand (candidateFor) and now stamps
+// them onto the row.
+//
+// Why stamped rather than looked up at read time: measured 2026-11-25, a room
+// held 151 report rows whose fleet was absent from that instance's
+// `member_reports` — writers and readers do not share a store.
+test("a report row carries its structured facts, not just the sentence", async () => {
+  const { registerFleetRoomBridge: reg } = await import("../gateway/fleet-room-bridge.js");
+  const b = reg(express(), {
+    store,
+    resolveUser: (_req) => ({ email: OWNER, groups: [] }),
+    rejectUnauthenticated: (_q, r) => r.status(401).json({}),
+    sampleFleets,
+  });
+
+  sample = overview([fleetShape("fleet_struct", "结构班组", {
+    stream: [{ title: "巡检岗", at: 1793000000000, summarySnip: "上窗 ok", metrics: {} }],
+  })]);
+  // A tick only emits for SUBSCRIBED fleets; without this the fleet is merely
+  // present in the sample and nothing lands.
+  const sub = await call("POST", `/api/zhiyu/rooms/${room.id}/fleet-subscriptions`, { fleetId: "fleet_struct" });
+  assert.equal(sub.status, 201, "subscribed");
+  await b.tick(); // baseline
+
+  sample = overview([fleetShape("fleet_struct", "结构班组", {
+    stream: [{
+      title: "巡检岗",
+      at: 1793000900000,
+      summarySnip: "窗口3 成本取数失败",
+      // the KEYS are the dimensions
+      metrics: { cost: "failed", crawl: "ok" },
+      blockers: ["octet 通道故障"],
+    }],
+  })]);
+  await b.tick();
+
+  const row = systemRows().find((m) => m.meta?.fleetId === "fleet_struct" && m.meta?.bridge === "report");
+  assert.ok(row, "the report row landed");
+  assert.ok(row.meta?.reportData, "the row carries reportData — the UI must not parse prose to recover it");
+  const rd = row.meta.reportData;
+  assert.ok(rd, "the row carries reportData — the UI must not parse prose to recover it");
+  assert.equal(rd.memberTitle, "巡检岗", "the post that filed it");
+  assert.deepEqual(rd.metrics, { cost: "failed", crawl: "ok" }, "the dimension keys and their readings survive");
+  assert.deepEqual(rd.blockers, ["octet 通道故障"], "the blocked-window signal survives");
+  assert.ok(typeof rd.summary === "string" && rd.summary.length > 0, "the prose stays as a readable fallback");
+});
+
+test("a clean report carries an empty blocker list, not a missing one", async () => {
+  // The UI's "only abnormal" filter reads `blockers.length`. A missing field and
+  // an empty one must not mean the same thing to a caller — but here they DO
+  // mean the same thing (nothing blocked), so the field is always present.
+  const { registerFleetRoomBridge: reg } = await import("../gateway/fleet-room-bridge.js");
+  const b = reg(express(), {
+    store,
+    resolveUser: (_req) => ({ email: OWNER, groups: [] }),
+    rejectUnauthenticated: (_q, r) => r.status(401).json({}),
+    sampleFleets,
+  });
+  sample = overview([fleetShape("fleet_clean", "干净班组", {
+    stream: [{ title: "巡检岗", at: 1793000000000, summarySnip: "a", metrics: {} }],
+  })]);
+  const sub = await call("POST", `/api/zhiyu/rooms/${room.id}/fleet-subscriptions`, { fleetId: "fleet_clean" });
+  assert.equal(sub.status, 201, "subscribed");
+  await b.tick();
+  sample = overview([fleetShape("fleet_clean", "干净班组", {
+    stream: [{ title: "巡检岗", at: 1793000900000, summarySnip: "b", metrics: { crawl: "ok" } }],
+  })]);
+  await b.tick();
+  const row = systemRows().find((m) => m.meta?.fleetId === "fleet_clean" && m.meta?.bridge === "report");
+  assert.ok(row?.meta?.reportData, "reportData present");
+  assert.deepEqual(row.meta.reportData.blockers, [], "empty, not undefined");
+});
