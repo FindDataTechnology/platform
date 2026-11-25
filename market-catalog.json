@@ -140,7 +140,7 @@
       "category": "Catalog",
       "icon": "box",
       "configTemplate": {
-        "url": "https://mcp.finddatatech.cloud/fd-paper-trading/mcp",
+        "url": "https://paper.finddatatech.cloud/fd-paper-trading/mcp/",
         "headers": {
           "Authorization": "Bearer <your_token>"
         }

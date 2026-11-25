@@ -1,0 +1,49 @@
+# Tasks
+
+> 本 change 依赖 A（公网入口）才好做真数据验收；适配器与测试本身可在 A 之前写完。
+
+## 1. 端点核对（写代码前）
+
+- [ ] 1.1 在 `fd-paper-trading/src/fd_paper_trading/api/routes/` 里逐个确认四块要用的真实端点与字段：
+      账户列表 / 账户摘要 / 持仓 / 订单（含 limit 与 status 过滤）/ 策略列表 / 某策略的 runs /
+      日盈亏。把确切路径与响应字段抄进本 change 的 `design.md` 附录（不改 design 结构）。
+      验证：每个端点用真 token 在 pod 内 `curl` 一次均为 200，输出留 `reports/`。
+
+## 2. 适配器
+
+- [ ] 2.1 `lib/board-adapters.js` 新增 `PaperTradingBoardAdapter extends BoardAdapter`：
+      `fetchBlocks(ctx)` 按 D1 四块取数；`unconnected(reason)` 复用同一形状
+      （`connectPath: connectPathForRef(PAPER_TRADING_CREDENTIAL_REF)`）。
+      验证：`node --test scripts/test-paper-trading-board.mjs`。
+- [ ] 2.2 凭据：`deps.liveToken(email, "paper-trading")`；任一请求 401 ⇒
+      `deps.markInvalid(email,"paper-trading")` 后整页 `unconnected("expired")`；非 401 失败 ⇒ 只该块
+      `error`。验证：测试覆盖三种路径（无 token / 401 / 单块 500）。
+- [ ] 2.3 只读：四块都不带 `actions`。验证：测试对每个块断言 `actions === undefined`。
+- [ ] 2.4 注册：`ADAPTERS` 增 `["paper-trading", new PaperTradingBoardAdapter()]`。
+      验证：`listBoardLines()` 含 `paper-trading`；`scripts/test-board-tabs-agreement.mjs` 不回归。
+
+## 3. 卡片与入口
+
+- [ ] 3.1 `web/src/lib/appCatalog.ts`：`BOARD_CREDENTIAL` 增 `"paper-trading": "paper-trading"`；
+      新增一张「模拟交易」卡（品牌归柏讯线、凭据 `paper-trading`、url = 服务公网入口）。
+      验证：`scripts/test-connect-panels.mjs` 与前端单测不回归；`hasBoard("paper-trading")` 为 true。
+- [ ] 3.2 文案（五语）：卡片名、副标题、看板空态与未连接提示。验证：i18n 键齐全，`npm run build` 通过。
+- [ ] 3.3 未连接时卡片不给「看板」主按钮（`boardAvailable` 既有判据即覆盖）。
+      验证：单测「未连接 → 不提供看板入口；连接后 → 提供」。
+
+## 4. 测试与闸
+
+- [ ] 4.1 `scripts/test-paper-trading-board.mjs`（假上游 HTTP）：四块渲染真实形状、401 清凭据、
+      单块失败不传染、每块带深链、无 actions、无模型回合（断言适配器路径不 import 任何
+      copilot/agent 模块）。验证：`node --test` 全绿。
+- [ ] 4.2 把该测试纳入既有 board 测试集合的入口（若 `package.json` 有 `test:boards` 之类就加进去，
+      没有则在 `scripts/` 注释里与其它 board 测试并列）。验证：一条命令能跑全部 board 测试。
+
+## 5. 验收
+
+- [ ] 5.1 出片（公开仓 CI → hkccr → ccr → 滚 `all-services-prod` 的 platform tag）。
+- [ ] 5.2 真账号（`docs/TEST-ACCOUNTS.md` 的 `aloadtree@gmail.com`）：连接 `fdt_` 凭据 → 打开
+      `/boards/paper-trading` → 四块显示真实数据；断开凭据 → 变未连接卡；服务侧吊销 token →
+      刷新后变未连接并提示重贴。验证：截图与 trace 留 `reports/`。
+- [ ] 5.3 反向：看板打开期间会话无新增模型回合（看 trace 条数不变）。
+- [ ] 5.4 `openspec validate add-paper-trading-board --strict` 通过；`line-boards` delta sync 进主 spec。
