@@ -19,7 +19,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { checkArtifacts, declaresWorkspaceOnly, runnableFiles, shardFiles, unitFiles } from "./unit-shard.mjs";
+import { UNIT_DIRS, checkArtifacts, declaresWorkspaceOnly, runnableFiles, shardFiles, unitFiles } from "./unit-shard.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -30,12 +30,12 @@ test("the shard source of truth is the union of every directory that holds unit 
   // and 84 in `test/` were outside the lane, and this gate would have called a
   // fix a violation. The direction matters: a NEW file in a listed directory
   // must join automatically; a directory that holds tests must be declared here.
-  const declared = [
-    { dir: "scripts", match: (f) => f.startsWith("test-") && f.endsWith(".mjs") },
-    { dir: "lib", match: (f) => f.endsWith(".test.js") },
-    { dir: "test", match: (f) => f.endsWith(".test.mjs") },
-    { dir: "agent-runner/test", match: (f) => f.endsWith(".test.mjs") },
-  ];
+  // ONE list, not two. This test used to keep its own copy of the declared
+  // directories next to the real one in unit-shard.mjs, so adding a directory to
+  // the runner left the gate still expecting the old set — the gate failed on
+  // the very fix it asks for. Two copies of a list always drift; read the real
+  // one.
+  const declared = UNIT_DIRS.map(({ dir, test: match }) => ({ dir, match }));
   const fromDisk = declared
     .flatMap(({ dir, match }) =>
       readdirSync(path.join(REPO, dir))

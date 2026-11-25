@@ -44,11 +44,18 @@ export const UNIT_GLOB = "scripts/test-*.mjs";
  * carry the lane-skip marker below); a NEW FILE in a listed directory joins
  * automatically — that direction is the whole point.
  */
-const UNIT_DIRS = [
+export const UNIT_DIRS = [
   { dir: "scripts", test: (f) => f.startsWith("test-") && f.endsWith(".mjs") },
   { dir: "lib", test: (f) => f.endsWith(".test.js") },
   { dir: "test", test: (f) => f.endsWith(".test.mjs") },
   { dir: "agent-runner/test", test: (f) => f.endsWith(".test.mjs") },
+  // `server/` was missing until 2026-11-25, so `grant-verify.test.js` and
+  // `routes/erp-shop-proxy.test.js` were authored, committed and NEVER RUN by
+  // CI — the coverage gate only failed because it scans for exactly this, and
+  // because nobody had published a snapshot since they landed. Both pass
+  // (17/17 serial); they simply had no lane.
+  { dir: "server", test: (f) => f.endsWith(".test.js") },
+  { dir: "server/routes", test: (f) => f.endsWith(".test.js") },
 ];
 
 export function unitFiles(repo = REPO) {
