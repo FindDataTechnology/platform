@@ -13,17 +13,7 @@ import { after, before, test } from "node:test";
 
 import express from "express";
 
-import {
-  ERP_PROXY_PREFIX,
-  createErpProxy,
-  loadIdentityBindings,
-  registerErpProxyRoutes,
-  resolveIdentityHeaders,
-  isValidTenantSlug,
-  parseUpstreamMap,
-  resolveTenant,
-  upstreamFor,
-} from "../server/routes/erp-proxy.js";
+import { ERP_PROXY_PREFIX, SHOP_PROXY_PREFIX, createErpProxy, isValidTenantSlug, loadIdentityBindings, parseUpstreamMap, registerErpProxyRoutes, resolveIdentityHeaders, resolveTenant, upstreamFor } from "../server/routes/erp-proxy.js";
 
 // ── 假上游：把收到的请求原样回显（method/path/headers/body） ───────────────
 let upstream;
@@ -216,7 +206,9 @@ test("registerErpProxyRoutes 可被 ERP_API_PROXY_ENABLED=0 关掉", () => {
   registerErpProxyRoutes({ app, env: { ERP_API_PROXY_ENABLED: "0" }, authEnabled: true });
   assert.deepEqual(mounted, []);
   registerErpProxyRoutes({ app, env: {}, authEnabled: true });
-  assert.deepEqual(mounted, [ERP_PROXY_PREFIX]);
+  // 2026-11-25 起多挂 /shop：店面匿名面与 ERP 后台身份模型不同，必须分开挂载
+  // （establish-ai-native-ecommerce-stack 4.1）。关掉开关时两者都不挂。
+  assert.deepEqual(mounted, [ERP_PROXY_PREFIX, SHOP_PROXY_PREFIX]);
 });
 
 test("网关形态：resolveUser 落成 req.user 后才算有会话（3100 由 gateway 持有）", async () => {
