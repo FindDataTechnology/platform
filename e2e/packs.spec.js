@@ -91,6 +91,7 @@ function installGatewayMock(page, state) {
     if (method === "GET" && path === "/api/packs") {
       const search = url.searchParams.get("search") || "";
       const category = url.searchParams.get("category") || "";
+      const domain = url.searchParams.get("domain") || "";
       const unlined = url.searchParams.get("unlined") === "1";
       const page = Number(url.searchParams.get("page") || 1);
       const pageSize = Math.min(Number(url.searchParams.get("pageSize") || 50) || 50, 100);
@@ -115,6 +116,10 @@ function installGatewayMock(page, state) {
       // 未归类（polish-facet-read-surfaces D4）：与服务端同一张线表——「category
       // 为空 **或** 不在声明线里」才算未归类，不是「category 为空」就算。
       if (unlined) packs = packs.filter(isUnlinedPack);
+      // 领域筛选：真实服务端按 `p.domains`（JSON 数组）判 EXISTS 命中；mock 读
+      // manifest.domains。缺这条时点「法务」返回全量（2026-11-25 packs:649
+      // 「domain 筛选 → 刷新」期望 1 得 3）。
+      if (domain) packs = packs.filter((p) => (p.manifest.domains ?? []).includes(domain));
       const all = packs.map(summary);
       // 分页真的分页：总数如实报 total，切片按 page/pageSize。列表要验「继续
       // 加载能列满」，mock 若总是一次给全，那条断言就永远是绿的假象。
@@ -591,8 +596,8 @@ test("a line chip's count can actually be listed to the end", async ({ page }) =
 // round trip」，所以四条筛选各自钉一次「刷新后仍在」。
 test("a filter survives a reload and the detail round trip", async ({ page }) => {
   const gw = seedableGateway(page);
-  seedPack(gw.state, { name: "识律包", description: "d", tags: [], category: "legal", skills: [] }, "pack-lex");
-  seedPack(gw.state, { name: "柏讯包", description: "d", tags: [], category: "wire", skills: [] }, "pack-wire");
+  seedPack(gw.state, { name: "识律包", description: "d", tags: [], category: "legal", domains: ["legal"], skills: [] }, "pack-lex");
+  seedPack(gw.state, { name: "柏讯包", description: "d", tags: [], category: "wire", domains: ["investing"], skills: [] }, "pack-wire");
   seedPack(gw.state, { name: "无线包", description: "d", tags: [], skills: [] }, "pack-none");
   gw.install();
   await gotoPacksTab(page, "market");
