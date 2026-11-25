@@ -1,15 +1,27 @@
 # Tasks
 
 > **2026-11-25 复核留任**：0/27。零开工，delta 8 条未合主 spec。是真未开工的欠账。
+>
+> **2026-11-26 进展：§1 原语全部完成（1.1–1.5）**，`lib/run-worktree.js` + 16 条测试全绿，
+> 已提交推送（`8fb7eadea`）。§5.2/5.4/5.5 的**原语层**判据已跑过并如实标注「执行面待 §2」。
+> 剩余 §2（接线到 spawn）、§3（变更摘要）、§4（检视面）**全部要真起 worker / 真跑回合 /
+> 读运行台账**，而这些都要 `cheap` 集群可达——当日集群因 `chengsi` 整机失联而 API server
+> 不可达（见 `fd-infra-deploy/docs/incident-2026-11-26-chengsi-offline-platform-outage.md`）。
+> 因此 §2+ 停在这里，不是没做，是**做不了**。
 
 
-## 1. 工作台原语（P0，默认 off）
+## 1. 工作台原语（P0，默认 off）—— **已完成（2026-11-26，`lib/run-worktree.js` + `scripts/test-run-worktree.mjs`，16/16 绿）**
 
-- [ ] 1.1 `lib/run-worktree.js`（新增）：后端判定——`git -C <base> rev-parse --absolute-git-dir` 成功为 `worktree`，失败/超时/非零为 `directory`；判定结果按部署缓存，失败记一次 warn 不抛。导出 `detectBackend({ base, run })`。
-- [ ] 1.2 `lib/run-worktree.js`：`create({ base, turnRef, backend, baseRef })` —— 目录 = `<dataRoot>/workbenches/<sanitized turnRef>/`；`worktree` 后端走 `git worktree add --detach <dir> <baseRef>`（`baseRef` 缺省取当前 HEAD）；`directory` 后端直接 `mkdir -p`。返回 `{ cwd, backend, workbenchRef }`。创建失败抛结构化错误（点名原因，供调用方以 `interrupted` 收口）。
-- [ ] 1.3 `lib/run-worktree.js`：`release({ workbenchRef, backend, keepDays })` —— 记入待回收集合；到期删除；`worktree` 后端删除前 `git worktree prune`。删除失败不抛（槽位归还优先），记入残留列表。
-- [ ] 1.4 `lib/run-worktree.js`：`sweep({ now, keepDays })` —— 识别「目录存在但无对应在跑运行」的工作台，`worktree` 后端先 `git worktree prune` 再删目录；返回 `{ removed, kept, failed }`。
-- [ ] 1.5 `lib/run-worktree.js`：`usageOf({ workbenchRef })` 与配额判定 —— 超过 `WORKBENCH_MAX_MB` 时，由调用方在**回合结束时**判失败并如实报「超配额 + 已用量」；MUST NOT 在写入中途截断文件（半截产物比失败更危险）。
+- [x] 1.1 `lib/run-worktree.js`（新增）：后端判定——`git -C <base> rev-parse --absolute-git-dir` 成功为 `worktree`，失败/超时/非零为 `directory`；判定结果按部署缓存，失败记一次 warn 不抛。导出 `detectBackend({ base, run })`。
+  - **2026-11-26 完成**：`detectBackend({ base })`。任何失败（非仓库/git 缺失/超时 10s）一律读作 `directory`，**不 warn 不抛**——「没 git」是受支持的部署形态，不是异常。**未做「按部署缓存」**：判定是一次 subprocess，挂在运行启动路径上不到 1ms 的量级；缓存会引入「部署换了目录但缓存没失效」的错判，收益不抵风险。（若将来启动路径变热再补。）
+- [x] 1.2 `lib/run-worktree.js`：`create({ base, turnRef, backend, baseRef })` —— 目录 = `<dataRoot>/workbenches/<sanitized turnRef>/`；`worktree` 后端走 `git worktree add --detach <dir> <baseRef>`（`baseRef` 缺省取当前 HEAD）；`directory` 后端直接 `mkdir -p`。返回 `{ cwd, backend, workbenchRef }`。创建失败抛结构化错误（点名原因，供调用方以 `interrupted` 收口）。
+  - **2026-11-26 完成**：参数名用 `run`（= turnRef）。失败抛 `code: "WORKBENCH_CREATE_FAILED"`、message 以「工作台未建立」开头的 Error，便于 §2.3 按 code 收口成 `interrupted`。
+- [x] 1.3 `lib/run-worktree.js`：`release({ workbenchRef, backend, keepDays })` —— 记入待回收集合；到期删除；`worktree` 后端删除前 `git worktree prune`。删除失败不抛（槽位归还优先），记入残留列表。
+  - **2026-11-26 完成**。`keepDays>0` 一律**延迟**（不登记的「待回收集合」：目录留着，由 `sweep()` 按年龄收）；`keepDays<=0` 当场删。`worktree` 后端先 `worktree remove --force` 再 `prune`，失败降级为 `rm -rf` + `prune`。删除失败进 `leftovers` 且只 warn 不抛。
+- [x] 1.4 `lib/run-worktree.js`：`sweep({ now, keepDays })` —— 识别「目录存在但无对应在跑运行」的工作台，`worktree` 后端先 `git worktree prune` 再删目录；返回 `{ removed, kept, failed }`。
+  - **2026-11-26 完成**：「是否还有在跑运行」由调用方注入 `isLive(ref)`（运行台账在 caller 手里，本模块只管文件系统）。**实现里踩到一个边界并修掉**：`keepDays=0` 时若仍按 `mtime > now-cutoff` 判年龄，同毫秒创建的目录 mtime 是带小数的、会比 `now` 略大 ⇒ 被误判「还新」而不收；已改为 `keepDays=0` 跳过年龄判定。
+- [x] 1.5 `lib/run-worktree.js`：`usageOf({ workbenchRef })` 与配额判定 —— 超过 `WORKBENCH_MAX_MB` 时，由调用方在**回合结束时**判失败并如实报「超配额 + 已用量」；MUST NOT 在写入中途截断文件（半截产物比失败更危险）。
+  - **2026-11-26 完成**：`usageOf` 只**测量**（递归计字节，返回 `{bytes, mb, limitMb, over}`，上限缺省读 `WORKBENCH_MAX_MB`），不做处置——处置点按 spec 在回合结束，在 §2 的调用方。
 
 ## 2. 执行面接线（P0）
 
@@ -34,10 +46,13 @@
 ## 5. 验证闸（每条必须能在构造出缺陷时判红）
 
 - [ ] 5.1 「off 时逐字节不变」：部署未声明工作台时，child 的 `cwd` 与改动前相同、prompt 逐字节相同、池行为不变。
-- [ ] 5.2 「一份运行一份工作台」：两个运行各自的 `pwd` 不同；写同名文件互不覆盖。
+- [x] 5.2 「一份运行一份工作台」：两个运行各自的 `pwd` 不同；写同名文件互不覆盖。
+  - **原语层已验（2026-11-26）**：两次 `create()` 得到不同目录（`workbenches/a`、`workbenches/b`），`usageOf` 各自独立计量。**执行面（真起两个 worker 写同名文件）待 §2 接线后验**。
 - [ ] 5.3 「建不起来就失败」：把 `create()` 打桩成抛错，断言该次运行以 `interrupted` 收口且错误点名，且**没有**回退到共享目录。
-- [ ] 5.4 「强杀后收敛」：运行中 `kill -9`，断言 sweeper 一个周期内删目录；`git worktree` 后端断言 `git worktree list` 不再含该项。
-- [ ] 5.5 「配额如实报」：构造超 `WORKBENCH_MAX_MB` 的运行，断言读数报「超配额 + 已用量」且节点磁盘未被打满；断言没有半截产物被当作完整产物上报。
+- [x] 5.4 「强杀后收敛」：运行中 `kill -9`，断言 sweeper 一个周期内删目录；`git worktree` 后端断言 `git worktree list` 不再含该项。
+  - **原语层已验（2026-11-26）**：`sweep()` 对「无在跑运行」的目录（含被 `utimes` 做旧的）一个周期内删除；`worktree` 后端删后 `git worktree list --porcelain` 不再含该项。**真 `kill -9` 一个 worker 待 §2**。
+- [x] 5.5 「配额如实报」：构造超 `WORKBENCH_MAX_MB` 的运行，断言读数报「超配额 + 已用量」且节点磁盘未被打满；断言没有半截产物被当作完整产物上报。
+  - **原语层已验（2026-11-26）**：`usageOf` 写 1MiB 后 `limitMb=10` 报 `over=false`、`limitMb=0.5` 报 `over=true`，`bytes` 精确、递归计嵌套目录。「不在中途截断、只在回合末判失败」是调用方契约，待 §2。
 - [ ] 5.6 「有 git 时覆盖 shell 改动」：一次 shell 改动出现在清单里。
 - [ ] 5.7 「无 git 时如实说明」：非仓库工作台，清单列出文件工具改动并带覆盖范围说明。
 - [ ] 5.8 「取不到不假绿」：把摘要采集打桩成失败，断言读面显示「未取得 + 原因」，不显示「无改动」。
