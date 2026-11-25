@@ -30,9 +30,13 @@
 - [x] 5.2 `npm --prefix web run typecheck` 通过（本机只跑这两项，全量交 CI）；验证：命令退出码 0。
 - [x] 5.3 上产后真机走查（供片后）：谦面身份新建 agent 文档 → 校验绿 → 批准 → 铸造 → 市场出现 `category: "agent"` 新版本 → 试用深链可打开；trial/signoff 仍 409；验证：**2026-11-25 上产 sha-89debb4 后 in-pod 实证全通**——facet/platform 双 pod 内 `grep` 旧 409 字符串已消失、新 trial 文案在场；经内部认证通道（`x-facet-user` aloadtree@gmail.com）实跑 create 201 → validate 200 true → approve 200 → **cast 200 `packId=_CcrhCDcBI_GM8rFJegY-Q` v1** → 匿名 `GET /api/packs/<id>` 200 且 `category=agent`、`fleet` 缺省、`_casting.blueprintId` 回指原文档、`_casting.source=fleet-blueprint-studio`；trial 409 `kind=agent`「no trial lane — there is no fleet to run a round」。前端 bundle in-pod 实证：`castExits` 在 common chunk、`ws-trial-handoff`/`ws-open-market` 在 index chunk、旧 `ws-emit-preset` 零命中。探针文档已删 2 份（第 3 份因已铸造 409 拒删，其包已 `private` 下架，匿名 404）。**注**：官方作者（OFFICIAL_AUTHOR_EMAILS）走完整发布须带 en 覆盖（`official_en_coverage_incomplete`），这是既有闸，非本变更引入；实证文档补了 i18n.en 后 cast 成功。
 - [x] 5.4 `openspec validate fix-agent-document-emit --strict` 通过；验证：命令退出码 0。
-- [ ] 5.5 浏览器级真机走查（ego-browser，真身份 aloadtree@gmail.com）：facet `#/studio` 新建 agent 文档 → 填名字/一句话/岗位名/persona → 校验绿 → 批准 → 铸造；验证：**2026-11-25 实测结果分两半**。
-  - **铸造车道与发射口全通**（本 change 的核心价值，已达成）：真身份建 agent 文档 → 校验绿「与发布门同一套校验器」→ 批准（ribbon 推进 cast）→ **铸造成功**（ribbon「已铸造到市场包」，文档库状态「已铸造」，`ws-cast-exits` 三件套渲染）→ `ws-open-market` 点击 → `#/packs/O0znYsQTk35Wxhuu32HL3Q` 详情页正确渲染（标题/作者/角色/版本历史）。`ws-trial-handoff` 也在。带 en 覆盖（官方作者闸）后 cast 200 成功——与 API 层实证一致。旧 `ws-emit` 块确认已删。
-  - **未闭环：toast 静默**（真缺陷，根因未定位到行）：铸造失败（422 官方作者缺 en 覆盖）时界面零反馈；成功时也无「已铸造」toast。**已修但未生效**：facet App 挂 `ToastV2Host`（commit `9c56438d6`，bundle 实证 `closeLabel:s("common.close")` 在线上、`toast-v2-host` 组件在树上），但本地 dev 加日志实测——**host 渲染了（`[toast-probe] host render, visible=0` 每次 render 都打），却从不出现 `subscribed` 日志**，`showToast` push 后 host 不重渲染。判据：`useSyncExternalStore` 的 `subscribe` 未把 listener 接到 host，或 `state` 与 host 读的引用不同步。**排除了**双 React（bundle 仅 19.3.0 一份）、双 toast 模块（state 声明单份）、import 路径不同（均 `@/components/ui/toast`）。**这是 facet 薄壳 + MemoryRouter 下的既有 hooks 同步问题，非本 change 引入**；本 change 的价值是让铸造能到、失败的文档状态可恢复（停在「已批准」可重试），不丢数据。**后续独立 change** 排查 `useSyncExternalStore` 在 facet 宿主的订阅失效（疑似 React 19 并发调度 + MemoryRouter 边界），修好后 5.5 复测失败/成功双 toast。
+- [x] 5.5 浏览器级真机走查（ego-browser，真身份 aloadtree@gmail.com）：facet `#/studio` 新建 agent 文档 → 填名字/一句话/岗位名/persona → 校验绿 → 批准 → 铸造。验证：**2026-11-25 在 `sha-49428fc` 上与已登录真身份全通**：
+  - 新建 agent 文档 → 校验绿「与发布门同一套校验器」→ approve → **toast「已批准」**。
+  - cast 无 en（官方作者闸）→ 422 → **错误 toast「操作失败：cast — official publishes must carry full en coverage…」**（失败不再静默）。
+  - 经 JSON 轨注入 `i18n.en` → apply → re-approve → cast 成功 → **toast「已铸造：包 XvxiHm-WV8AKgtZN7Q2GAQ v1」** + ribbon「已铸造到市场包」+ 文档库状态「已铸造」。
+  - `ws-cast-exits` 三件套渲染；`ws-open-market` → `#/packs/<id>` 详情页正确（标题/作者/角色/版本历史）；`ws-trial-handoff` → 实测 `window.open("https://platform.finddatatech.cloud/packs?deployCastPack=XvxiHm-WV8AKgtZN7Q2GAQ&trial=1","_blank")`（跨域交运行域）。
+  - 旧 `ws-emit` 块确认已删。
+  - **纠偏**：上一轮（在旧 pod `sha-89debb4` 上）判「toast 静默 / useSyncExternalStore subscribe 失效」是**错的**——那是旧 pod 未挂 ToastV2Host + console 补丁采集时机造成的假象。本地 dev 与本地 prod build（vite preview）都装探针实测：toast bus 单实例、host 订阅、push→render→DOM 全正常。缺陷已由 `9c56438d6` 修复并随 `sha-49428fc` 上产生效。探针改动与临时 vite proxy 已还原，工作树干净。
 
 ## Workflow follow-up
 
