@@ -371,7 +371,17 @@ test("a fresh fire arriving while the catch-up is RUNNING must not relabel that 
 
 test("a round dropped for staleness still records whether it was a catch-up or a fresh fire", async () => {
   await freshEngine({ width: 1 });
-  engine.setSlotDispatcher(claimingDispatcher());
+  // Freeze the drain for THIS test only: the staleness path needs both rounds to
+  // stay `queued`, but `enqueueExecution` pushes onto `pendingExecutions` and
+  // `drainExecutions` flips a round to `running` on the next microtask. That was
+  // masked before by the one-process runner (earlier files left the drain idle
+  // for this file); under the per-file runner each file is a fresh process so the
+  // drain fires, `job_stale_fresh` is already `running`, and the sweep takes the
+  // yield path instead of the staleness path. Resumed in the finally so the
+  // `job_running` test later in this file still sees a real dispatch.
+  engine._setDrainPaused(true);
+  try {
+    engine.setSlotDispatcher(claimingDispatcher());
   engine.insertTask(task("job_stale_catchup"));
   engine.insertTask(task("job_stale_fresh"));
   engine.enqueueExecution("job_stale_catchup", { catchUp: true, missed: 4 });
@@ -398,6 +408,9 @@ test("a round dropped for staleness still records whether it was a catch-up or a
   assert.equal(row.fireKind, "catchUp", "a stale catch-up is still attributable as a catch-up");
   assert.equal(row.catchUp, true);
   assert.equal(row.missedPeriods, 4, "and it still says how many periods it stood for");
+  } finally {
+    engine._setDrainPaused(false);
+  }
 });
 
 test("no fresh round waiting ⇒ catch-ups are NOT dropped (the sweep leaves a pure backlog alone)", async () => {

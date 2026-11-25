@@ -53,7 +53,12 @@ test("grant 缺 jti 或 budget 时只注入存在的那项", () => {
 
 test("伪造 token 验不过 → 不产生委托头", async () => {
   _resetGrantKeyCache();
-  const forged = grant().replace(/.$/, "A"); // 破坏签名末位
+  // Flip the last base64url char to a DIFFERENT one. Blindly replacing it with
+  // "A" is flaky: the EdDSA signature's last char is random and ~1/64 of the
+  // time it already IS "A", leaving the token valid and `verifyGrant` returning
+  // claims (measured red 2026-11-25 in CI shard 6).
+  const base = grant();
+  const forged = base.slice(0, -1) + (base.endsWith("A") ? "B" : "A");
   const claims = await verifyGrant(forged, {
     jwksUrl: "http://x/api/jwks", fetchImpl: fetchOk, audiences: ["erp-vertical-api"], warn: () => {},
   });

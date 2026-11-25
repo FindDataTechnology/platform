@@ -39,7 +39,24 @@ const ENTRY = { path: "/packs/p/analyst", name: "分析师", ref: "pack:analyst"
  * hard way while proving this file's own gate.)
  */
 const OPEN = [];
-test.after(() => Promise.all(OPEN.map((srv) => new Promise((r) => srv.close(r)))));
+// `server.close(cb)` only fires its callback once EVERY connection is gone, and
+// a keep-alive socket from a prior `fetch()` never closes on its own — the cb
+// then never runs, `Promise.all` never settles, and the process hangs until the
+// job timeout (measured 2026-11-25: this file TIMEOUT'd at 240s under the
+// per-file runner, was 45min of one shard's budget under the old one-process
+// runner). `closeAllConnections()` drops the idle sockets first so `close` can
+// actually finish.
+test.after(() =>
+  Promise.all(
+    OPEN.map(
+      (srv) =>
+        new Promise((r) => {
+          srv.closeAllConnections?.();
+          srv.close(r);
+        }),
+    ),
+  ),
+);
 
 /** Boot the real adapter with a manager that records every turn. */
 async function boot({ delegationDepthMax = 3, paused = false } = {}) {
