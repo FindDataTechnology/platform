@@ -159,6 +159,7 @@ import { registerFlowRoutes } from "./server/routes/flows.js";
 // ERP 纵向 REST 服务面同源代理（add-erp-supply-chain-gateway-proxy）：
 // 客户端 X-ERP-* 一律剥离、服务端按会话注入、无会话 401（fail-closed）。
 import { ERP_PROXY_PREFIX, registerErpProxyRoutes } from "./server/routes/erp-proxy.js";
+import { registerTradeGrantRoute } from "./server/routes/trade-grant.js";
 
 const PORT = process.env.PORT || 3000;
 const HOST = process.env.HOST || "localhost";
@@ -332,6 +333,9 @@ registerDocumentRoutes(ctx);
 // 深链 fallback）：否则 GET /erp/... 会被前端 fallback 抢走返回 index.html。
 // 它自带会话闸（无会话 401），不依赖全局闸对 /erp 的判断。
 registerErpProxyRoutes(ctx);
+// 交易委托桥（establish-ai-native-trade-discovery 5.x）：agent 的委托票由服务端
+// 用部署的 registry 机器凭据签，额度上限由运维设定，act=会话主人。
+registerTradeGrantRoute(ctx);
 registerMiscRoutes(ctx);
 // Credential-owner door for deployment bindings (fix-deploy-binding-mint-process):
 // registered before the SPA fallback like every other /api family. In the split

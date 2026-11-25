@@ -59,6 +59,13 @@
       ],
       "comment": "任务委托 MCP 面（delegate_task/task_progress/task_result，agent-delegation-tools spec）——std 工具桥 /api/delegation 回环；授权闸在平台侧，工具面只暴露入口。"
     },
+    "trade": {
+      "command": "node",
+      "args": [
+        "server/trade-mcp.js"
+      ],
+      "comment": "交易 MCP 面（trade_discover/trade_demand/trade_quote/trade_accept，establish-ai-native-trade-discovery 5.x）——四个动词直连店目录与 ERP trade 面；委托票由服务端 /api/trade/grant 用部署的 registry 机器凭据签，act=会话主人，上限 ERP_TRADE_GRANT_BUDGET。无 TRADE_ACTOR 时降级为「人下单」，不伪造额度。"
+    },
     "bench-proposal": {
       "command": "node",
       "args": [
