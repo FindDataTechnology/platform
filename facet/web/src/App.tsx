@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { PackMarketView } from "@/components/packs/PackMarketView";
+import { ToastV2Host } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { useLanguage } from "@/i18n/useLanguage";
@@ -597,6 +598,13 @@ export function App() {
             brand, mission); the tool views carry the filing-only footer. */}
         {view === "intro" ? <PageFooter /> : <FilingFooter />}
       </main>
+      {/* Toast host (reuse-facet-shadowing fix): AgentStudioPage and every
+          component it embeds call showToast() on create/save/approve/cast
+          success AND failure. This shell renders that page (the Studio face is
+          hosted here), so without a host every one of those toasts — including
+          a cast failure's 422 explanation — was a silent no-op on the supply
+          domain. Same component + close label as 壹座's shell. */}
+      <ToastV2Host closeLabel={t("common.close")} />
     </div>
   );
 }
