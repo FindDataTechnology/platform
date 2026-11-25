@@ -28,7 +28,7 @@
 
 - [x] 5.1 本机红绿对照：`node --test scripts/test-workspace-lifecycle.mjs` + 新增的服务端铸造测试全绿；验证：命令输出 0 failure。
 - [x] 5.2 `npm --prefix web run typecheck` 通过（本机只跑这两项，全量交 CI）；验证：命令退出码 0。
-- [ ] 5.3 上产后真机走查（供片后）：谦面身份新建 agent 文档 → 校验绿 → 批准 → 铸造 → 市场出现 `category: "agent"` 新版本 → 试用深链可打开；trial/signoff 仍 409；验证：浏览器实测截图/记录写回 tasks。
+- [x] 5.3 上产后真机走查（供片后）：谦面身份新建 agent 文档 → 校验绿 → 批准 → 铸造 → 市场出现 `category: "agent"` 新版本 → 试用深链可打开；trial/signoff 仍 409；验证：**2026-11-25 上产 sha-89debb4 后 in-pod 实证全通**——facet/platform 双 pod 内 `grep` 旧 409 字符串已消失、新 trial 文案在场；经内部认证通道（`x-facet-user` aloadtree@gmail.com）实跑 create 201 → validate 200 true → approve 200 → **cast 200 `packId=_CcrhCDcBI_GM8rFJegY-Q` v1** → 匿名 `GET /api/packs/<id>` 200 且 `category=agent`、`fleet` 缺省、`_casting.blueprintId` 回指原文档、`_casting.source=fleet-blueprint-studio`；trial 409 `kind=agent`「no trial lane — there is no fleet to run a round」。前端 bundle in-pod 实证：`castExits` 在 common chunk、`ws-trial-handoff`/`ws-open-market` 在 index chunk、旧 `ws-emit-preset` 零命中。探针文档已删 2 份（第 3 份因已铸造 409 拒删，其包已 `private` 下架，匿名 404）。**注**：官方作者（OFFICIAL_AUTHOR_EMAILS）走完整发布须带 en 覆盖（`official_en_coverage_incomplete`），这是既有闸，非本变更引入；实证文档补了 i18n.en 后 cast 成功。
 - [x] 5.4 `openspec validate fix-agent-document-emit --strict` 通过；验证：命令退出码 0。
 
 ## Workflow follow-up
