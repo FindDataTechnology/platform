@@ -366,10 +366,24 @@ function visible(entry, user) {
   return (user.groups ?? []).some((g) => entry.roles.includes(g));
 }
 
+// Hidden roles (add-agent-roster-management D1): the requester's "don't show me
+// this one" set, applied ONLY here — this is the human-facing projection. The
+// dispatch roster (getChatAgentEntries / mergedView) stays unfiltered on
+// purpose: a cron job or fleet post bound to a now-hidden role must keep
+// resolving it, or hiding a role would break a live binding with
+// `Unknown agent preset`. `local` is the runtime carrier, not a partner — it is
+// never hidden even if the stored set names it.
+function notHidden(entry, hidden) {
+  if (!hidden || hidden.size === 0) return true;
+  if (entry.id === "local") return true;
+  return !hidden.has(entry.id);
+}
+
 export function getCatalogFor(user) {
   const cat = merged();
+  const hidden = new Set(db.getHiddenAgents?.() ?? []);
   return {
-    agents: cat.agents.filter((e) => visible(e, user)).map(serialize),
+    agents: cat.agents.filter((e) => visible(e, user) && notHidden(e, hidden)).map(serialize),
     apps: cat.apps.filter((e) => visible(e, user)).map(serialize),
   };
 }

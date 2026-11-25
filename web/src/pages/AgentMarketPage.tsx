@@ -35,6 +35,7 @@ import { CustomPresetsPage } from "@/pages/CustomPresetsPage";
 import { ExtensionsPage } from "@/pages/ExtensionsPage";
 import { PluginCatalogView } from "@/components/plugins/PluginCatalogView";
 import { MyPacksView } from "@/components/packs/MyPacksView";
+import { AgentRosterView } from "@/components/agents/AgentRosterView";
 import { PackDraftsView } from "@/components/packs/PackDraftsView";
 import { studioHref } from "@/lib/studio-origin";
 
@@ -224,6 +225,14 @@ export function AgentMarketPage() {
                 {t("packs.mineSections.installed")}
               </h2>
               <MyPacksView />
+            </section>
+            {/* Role roster (add-agent-roster-management): the persona layer had
+                no management door — one row per角色 with source, resources,
+                usage and a reversible hide. It sits between 已安装 and 我的创作
+                because the installed packs are where most roles COME FROM, and
+                the creations below are where a copied one ends up. */}
+            <section data-testid="agent-market-mine-roster">
+              <AgentRosterView />
             </section>
             <section data-testid="agent-market-mine-creations">
               <h2 className="mb-3 text-sm font-medium text-muted-foreground">

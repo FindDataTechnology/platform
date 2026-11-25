@@ -140,6 +140,7 @@ import { registerBindingMintRoutes } from "./server/routes/binding-mint.js";
 import { registerGatewayTurnRoutes } from "./server/routes/gateway-turn.js";
 import { createTrialExecRoutes } from "./server/routes/trial-exec.js";
 import { registerOverlayRoutes } from "./server/routes/overlay.js";
+import { registerAgentRosterRoutes } from "./server/routes/agent-roster.js";
 import { registerCustomPresetRoutes } from "./server/routes/custom-presets.js";
 import { registerPluginSupplyRoutes } from "./server/routes/plugin-supply.js";
 import { createPackRegistry, registerPackRoutes as registerMarketPackRoutes } from "./gateway/packs.js";
@@ -591,6 +592,11 @@ registerOverlayRoutes(ctx);
 // Custom presets (add-custom-presets): the 自建预设 roster CRUD — same
 // placement rule; rides the serialized runtime-mutation path like packs.
 registerCustomPresetRoutes(ctx);
+// Agent roster management (add-agent-roster-management): the hidden-role
+// preference (a view filter over GET /api/catalog, never over dispatch) and
+// the requester's own per-agent usage. No runtime mutation — a hide does not
+// touch presets, so it needs no serialized restart path.
+registerAgentRosterRoutes(ctx);
 // 素材市场 · 插件页签 (unify-material-market: dsh-plugin-supply MODIFIED,
 // plugin-supply-request ADDED): the curated catalogue read plus the 申请供应
 // request row. The catalogue is operator-authored data; the roster comes from

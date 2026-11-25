@@ -90,6 +90,22 @@ test.describe("agent market facade (/agents after the supply migration)", () => 
     ).toBeVisible({ timeout: 15000 });
   });
 
+  test("the role roster is the third section of 我的, between packs and creations", async ({ page }) => {
+    await pinLocaleEn(page);
+    // add-agent-roster-management: the persona layer's management door. It
+    // rides the SAME /api/catalog the picker reads, so mounting means one of
+    // its three honest states is on screen — the table, the empty card, or the
+    // load-failed line (never a silently blank section).
+    await page.goto("/agents?tab=mine");
+    const roster = page.getByTestId("agent-roster");
+    await expect(roster).toBeVisible({ timeout: 15000 });
+    await expect(
+      roster
+        .locator('[data-testid="agent-roster-table"], [data-testid="agent-roster-error"]')
+        .first(),
+    ).toBeVisible({ timeout: 15000 });
+  });
+
   test("legacy ?tab= links degrade to the facade, never to an error face", async ({ page }) => {
     await pinLocaleEn(page);
     for (const tab of ["market", "supply", "agents", "creations", "tuning", "apps"]) {

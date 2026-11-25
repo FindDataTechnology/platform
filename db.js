@@ -2658,6 +2658,32 @@ export function setFullSurfaceServers(servers) {
   return clean;
 }
 
+// ── Hidden agent roles (add-agent-roster-management D2/D3) ────────────────────
+// The requester's "I don't want to see this role" set, one GLOBAL preference
+// holding the COMPLETE list of catalog entry ids (not a delta — an idempotent
+// overwrite is what makes multi-tab and retried writes converge on the same
+// state). Empty ⇒ the key is deleted, so "never set" and "cleared" are one
+// state. Ids are catalog ids, never roster/preset ids: the roster form folds
+// case and punctuation, and a fold collision would hide the wrong role.
+// A corrupt value reads as none — inert, like the other preference readers.
+export function getHiddenAgents() {
+  if (!dbReady) return [];
+  try {
+    const parsed = JSON.parse(getPreference("catalog.hiddenAgents") ?? "[]");
+    return Array.isArray(parsed) ? parsed.filter((s) => typeof s === "string" && s) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function setHiddenAgents(ids) {
+  if (!dbReady) return [];
+  const clean = [...new Set((Array.isArray(ids) ? ids : []).filter((s) => typeof s === "string" && s))];
+  if (clean.length === 0) stmt("DELETE FROM user_preferences WHERE key = ?").run("catalog.hiddenAgents");
+  else setPreference("catalog.hiddenAgents", JSON.stringify(clean));
+  return clean;
+}
+
 // ── Focus overlay preferences (add-focus-overlay, design D1) ─────────────────
 // A focused role's subscriber adjustments are ONE preference key per preset —
 // `focus.overlay.<presetId>` — holding a preference diff (add/remove name

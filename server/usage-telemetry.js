@@ -116,3 +116,29 @@ export function packUsageAggregate(days = 7) {
   const weeklyActivePacks = rows.filter((r) => r.packId && r.activeUsers >= 1).length;
   return { windowDays, weeklyActivePacks, rows };
 }
+
+// Per-agent aggregate for the role's own owner (add-agent-roster-management D6):
+// the same rows, grouped by agent_id, scoped to ONE requester. `ownerEmail` null
+// means the auth-off requester IS the machine owner, so the whole table is
+// theirs — the same branch agent-catalog's role visibility takes. Same window
+// bounds and same table as packUsageAggregate, so the two can never count
+// different things (spec: pack-usage-telemetry「The ops per-pack aggregate keeps
+// its gate and grouping」).
+export function agentUsageAggregate({ days = 7, ownerEmail = null } = {}) {
+  const windowDays = Math.min(Math.max(Number(days) || 7, 1), 365);
+  const since = Date.now() - windowDays * 86_400_000;
+  const scoped = ownerEmail ? "AND user_email = ?" : "";
+  const params = ownerEmail ? [since, ownerEmail] : [since];
+  const rows = getDb()
+    .prepare(
+      `SELECT agent_id AS agentId,
+          COUNT(*) AS turns,
+          MAX(ts) AS lastUsedAt
+       FROM pack_usage_events
+       WHERE ts >= ? ${scoped}
+       GROUP BY agent_id
+       ORDER BY turns DESC`,
+    )
+    .all(...params);
+  return { windowDays, rows };
+}
