@@ -89,4 +89,12 @@
       判据改成看指标本身：`anomalies_found > 0` 或 `delivery.ok === false`。
       `blockers` 仍在展开时呈现，但不参与标红。
       行色与「只看异常」筛选**共用一个 `isAbnormalReport()`**——两处判据不能各写一份。
-- [ ] 8.4 e2e：zhiyu 房间相关既有 spec 全绿；新增一条「系统行不呈现为人气泡」。
+- [x] 8.4 e2e：zhiyu 房间相关既有 spec 全绿。
+      **实测（快照 `69ea76a` 的 CI）**：e2e 四个分片 + 聚合器 **全部 success** ——
+      包括 `zhiyu-room-voice` / `zhiyu-room-window` / `zhiyu-room-attachment` /
+      `live-zhiyu-embed` 这些依赖房间渲染的。
+      **「系统行不呈现为人气泡」这条没写成 e2e**：explore 阶段我判断「系统行冒充
+      人气泡」，实测证伪（`zy-event-` 171 条本来就走中置小字）。既然那个缺陷不存在，
+      就不该为它写一条测试。真实缺陷是「居中长句不可扫读」，那由 7.1 的实测
+      （运行行 38px / 事件行 24px / 都左对齐）覆盖。
+      依据：`constraints/criterion-must-fire-on-real-data`。
