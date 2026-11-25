@@ -212,7 +212,7 @@ function RunRow({
         ) : null}
         {abnormal ? (
           <span
-            className={`ml-auto shrink-0 rounded px-1.5 py-0.5 text-xs ${
+            className={`ml-auto inline-flex h-7 shrink-0 items-center rounded px-1.5 text-xs ${
               undelivered && !blocked ? "bg-destructive/10 text-destructive" : "bg-warning/15 text-warning"
             }`}
             data-testid={`zy-run-badge-${seq}`}
@@ -235,8 +235,11 @@ function RunRow({
           ) : null}
           {blocked ? (
             <ul className="list-disc pl-4 text-warning" data-testid={`zy-run-blockers-${seq}`}>
-              {data.blockers.map((b, i) => (
-                <li key={i}>{b}</li>
+              {/* Keyed by the text, not the index: a blocker list can change
+                  between renders (the server keeps the first 5), and an index
+                  key would make React reuse a row for different text. */}
+              {data.blockers.map((b) => (
+                <li key={b}>{b}</li>
               ))}
             </ul>
           ) : null}
@@ -1021,7 +1024,7 @@ export function ZhiyuRoomPage() {
               onClick={() => setStreamFilter(k)}
               data-testid={`zhiyu-filter-${k}`}
               data-state={streamFilter === k ? "on" : "off"}
-              className={`rounded px-2 py-0.5 ${
+              className={`inline-flex h-7 items-center rounded px-2 ${
                 streamFilter === k ? "bg-muted font-medium text-foreground" : "text-muted-foreground hover:text-foreground"
               }`}
             >
@@ -1180,7 +1183,7 @@ export function ZhiyuRoomPage() {
               return (
                 <div
                   key={row.seq}
-                  className={`px-1 py-0.5 text-xs ${
+                  className={`px-1 py-1 text-xs ${
                     isQuiet ? "text-muted-foreground/60" : isReceipt ? "text-muted-foreground/70" : "text-muted-foreground"
                   }`}
                   data-testid={`zy-event-${key ?? String(row.meta?.event ?? "")}`}
