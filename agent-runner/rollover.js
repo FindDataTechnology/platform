@@ -9,7 +9,7 @@
 // skip the day entirely. Session files stay in the private home — the digest
 // is the durable carry-over.
 
-import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { zonedParts } from "../lib/rhythm.js";
 
@@ -123,11 +123,39 @@ export class Rollover {
         }
       }
       this.#writeMarker(markerPath, today);
+      this.#pruneArchive(key);
       this.log.log(`[agent-runner] rollover: ${key} rolled ${last.day} → ${today} (digest ${digest ? "saved" : "empty"})`);
     } catch (e) {
       this.log.warn(`[agent-runner] rollover failed for ${key}: ${e.message}`);
     } finally {
       this.rolling.delete(key);
+    }
+  }
+
+  // Archive retention. Before 2026-11-25 rollover only wrote here: a pack that
+  // stopped serving kept its full session history forever. Measured on cheap-4:
+  // one retired pack held 1.47 GB / 94 dated dirs on a 10 GB disk at 82%.
+  // Dated entries are `YYYYMMDD` dirs plus their `YYYYMMDD.md` digest; anything
+  // else in the dir is left alone (a human or a future format may own it).
+  // Best-effort: pruning must never fail the roll.
+  // Test seam: #pruneArchive is private, and a retention rule that cannot be
+  // exercised is a retention rule nobody verified. This forwards to it.
+  __pruneForTest(key) { return this.#pruneArchive(key); }
+
+  #pruneArchive(key) {
+    const days = Number(this.config.archiveRetainDays) || 0;
+    if (days <= 0) return; // 0 = disabled (pre-2026-11-25 behavior)
+    const root = path.join(this.config.archiveDir, key);
+    let names;
+    try { names = readdirSync(root); } catch { return; }
+    const cutoff = this.now() - days * 86400_000;
+    for (const name of names) {
+      const m = /^(\d{4})(\d{2})(\d{2})(?:\.md)?$/.exec(name);
+      if (!m) continue;
+      const at = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+      if (at >= cutoff) continue;
+      try { rmSync(path.join(root, name), { recursive: true, force: true }); }
+      catch (e) { this.log.warn(`[agent-runner] archive prune failed (${name}): ${e.message}`); }
     }
   }
 
