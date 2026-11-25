@@ -642,3 +642,25 @@ test("a clean report carries an empty blocker list, not a missing one", async ()
   assert.ok(row?.meta?.reportData, "reportData present");
   assert.deepEqual(row.meta.reportData.blockers, [], "empty, not undefined");
 });
+
+test("the abnormality judgement exists once, and both consumers use it", async () => {
+  // Live 2026-11-25: the run row coloured itself with `anomalies_found > 0` while
+  // the 「只看异常」 filter still keyed on `blockers.length`. The filter then
+  // returned a row whose `data-abnormal` was "false" — a filter showing a row
+  // that is not red is indistinguishable from a broken filter.
+  //
+  // Two copies of a judgement always drift. This pins the single definition and
+  // that the filter goes THROUGH it rather than repeating the expression.
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("../web/src/pages/ZhiyuRoomPage.tsx", import.meta.url), "utf8");
+
+  const defs = src.match(/function isAbnormalReport\(/g) ?? [];
+  assert.equal(defs.length, 1, "exactly one definition of the judgement");
+
+  const runCase = src.slice(src.indexOf('case "run":'), src.indexOf('case "event":'));
+  assert.match(runCase, /isAbnormalReport\(/, "the run filter must call the shared judgement");
+  assert.doesNotMatch(runCase, /blockers\.length\s*>/, "the filter must not re-derive abnormality from blockers");
+
+  // and the row itself
+  assert.match(src, /const abnormal = isAbnormalReport\(/, "the row colour uses it too");
+});

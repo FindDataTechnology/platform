@@ -155,6 +155,22 @@ function readReportData(meta: Record<string, unknown> | null): ReportData | null
  * in the prose (D3). A blocked window is the only thing worth colour, and it
  * takes the existing warning/destructive tokens — no new hue (D6).
  */
+/**
+ * Whether a run row is abnormal. ONE definition — the row's colour and the
+ * 「只看异常」 filter both go through it, because two copies of a judgement
+ * always drift and a filter showing a row that is not red is indistinguishable
+ * from a broken filter (measured live 2026-11-25).
+ *
+ * Decided by the METRICS, not by `blockers.length`: posts use `blockers` to say
+ * what they did and why ("v3.1 硬禁", "单次取数成功即止"), so a non-empty list is
+ * normal. Live data: 5 of 9 rows had blockers, only 7 had any anomaly, and two
+ * with `anomalies_found: 0` were being coloured red.
+ */
+function isAbnormalReport(data: ReportData, deliveryOk?: boolean): boolean {
+  const n = Number(data.metrics.anomalies_found ?? 0);
+  return (Number.isFinite(n) && n > 0) || deliveryOk === false;
+}
+
 function RunRow({
   seq,
   createdAt,
@@ -189,7 +205,7 @@ function RunRow({
   const anomalyCount = Number(data.metrics.anomalies_found ?? 0);
   const hasAnomalies = Number.isFinite(anomalyCount) && anomalyCount > 0;
   const undelivered = deliveryOk === false;
-  const abnormal = hasAnomalies || undelivered;
+  const abnormal = isAbnormalReport(data, deliveryOk);
   const dims = Object.keys(data.metrics);
   // The anomalous dimension leads; everything else collapses to "+N". A report
   // with four slots rendered in full is a paragraph again.
@@ -962,7 +978,11 @@ export function ZhiyuRoomPage() {
       case "run": {
         const rd = readReportData(row.meta);
         if (!rd) return false;
-        return !abnormalOnly || rd.blockers.length > 0 || (row.meta?.delivery as { ok?: boolean } | undefined)?.ok === false;
+        // Same predicate as the row's colour — see isAbnormalReport. Using
+        // `blockers.length` here instead is exactly the drift that makes a
+        // filter show rows that are not red (measured live 2026-11-25: it
+        // returned a `data-abnormal="false"` row).
+        return !abnormalOnly || isAbnormalReport(rd, (row.meta?.delivery as { ok?: boolean } | undefined)?.ok);
       }
       case "event":
         return isNonChatRow(row) && !readReportData(row.meta);
