@@ -133,7 +133,7 @@ export class Rollover {
   }
 
   // Archive retention. Before 2026-11-25 rollover only wrote here: a pack that
-  // stopped serving kept its full session history forever. Measured on cheap-4:
+  // stopped serving kept its full session history forever. Measured on a production node:
   // one retired pack held 1.47 GB / 94 dated dirs on a 10 GB disk at 82%.
   // Dated entries are `YYYYMMDD` dirs plus their `YYYYMMDD.md` digest; anything
   // else in the dir is left alone (a human or a future format may own it).

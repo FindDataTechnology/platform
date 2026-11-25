@@ -1,5 +1,5 @@
 // Archive retention (2026-11-25) — rollover used to only WRITE to archiveDir,
-// so a pack that stopped serving grew forever. Measured on cheap-4: one retired
+// so a pack that stopped serving grew forever. Measured on a production node: one retired
 // pack reached 1.47 GB / 94 dated dirs on a 10 GB containerd disk at 82%.
 //
 // These tests pin the boundary that matters: dated entries older than the

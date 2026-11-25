@@ -210,7 +210,7 @@ export function loadConfig(env = process.env) {
     archiveDir: env.AGENT_RUNNER_ARCHIVE_DIR || path.join(env.AGENT_RUNNER_HOME || path.join(repoRoot, "runner-home"), "agent-archive"),
     // Archive retention (2026-11-25): rollover only ever WROTE to archiveDir —
     // no read, no delete — so a pack that stopped serving still grew forever.
-    // Measured on cheap-4: one retired pack's archive reached 1.47 GB across 94
+    // Measured on a production node: one retired pack's archive reached 1.47 GB across 94
     // dated dirs, on a 10 GB containerd disk that was already 82% full.
     // Keep this many days of dated dirs; 0 disables pruning (previous behavior).
     archiveRetainDays: num(env.AGENT_RUNNER_ARCHIVE_RETAIN_DAYS, 14),
