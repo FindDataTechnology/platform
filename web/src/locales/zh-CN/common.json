@@ -2881,14 +2881,6 @@
       "ok": "校验通过——与发布门同一套校验器",
       "bad": "{{n}} 个问题（发布门原文）"
     },
-    "emit": {
-      "preset": "存为自建预设（本机）",
-      "draft": "存为智能体草稿（→ 市场）",
-      "busy": "发射中…",
-      "presetOk": "已创建预设「{{name}}」——在对话选择器里即可选用",
-      "draftOk": "草稿已创建——去「我的创作」继续发布",
-      "failed": "发射失败：{{message}}"
-    },
     "remove": "移除",
     "workspace": {
       "title": "智能体工作区",
@@ -2923,6 +2915,12 @@
       "emit": {
         "section": "发射口",
         "needGreen": "校验全绿后才能发射"
+      },
+      "castExits": {
+        "section": "下一步",
+        "trial": "装进工作台试用",
+        "trialNoRunDomain": "本部署没有可用于试用的运行域——请在工作台里从市场安装这一版。",
+        "openMarket": "查看市场详情"
       },
       "draft": {
         "adopt": "采用",
@@ -2985,7 +2983,7 @@
       },
       "agent": {
         "description": "一句话描述",
-        "hint": "岗位文档始终是草稿：用下面的发射口产出预设（本机可用）或市场草稿（团队/市场可见）。它不参与批准/铸造/试跑。"
+        "hint": "岗位文档到铸造为止：批准 → 铸造即成为市场包。它没有试跑/签字档（没有舰队可跑回合）。"
       },
       "graph": {
         "edit": "编辑编排",
@@ -4115,7 +4113,7 @@
       "group": {
         "humans": "人类",
         "agents": "智能体",
-        "guests": "访客 {n} 人"
+        "guests": "访客 {{n}} 人"
       },
       "filter": {
         "all": "全部",
@@ -4125,8 +4123,8 @@
         "abnormalOnly": "只看异常"
       },
       "runUnknownPost": "岗位",
-      "runMoreDims": "+{n} 项",
-      "runBlocked": "阻塞 {n}",
+      "runMoreDims": "+{{n}} 项",
+      "runBlocked": "阻塞 {{n}}",
       "runUndelivered": "未送达",
       "expandEvent": "展开",
       "collapseEvent": "收起",
@@ -4319,7 +4317,7 @@
     "meeting": {
       "titleLabel": "会议标题",
       "label": "会议",
-      "participantCount": "{n} 人",
+      "participantCount": "{{n}} 人",
       "status": {
         "none": "未开始",
         "live": "进行中",

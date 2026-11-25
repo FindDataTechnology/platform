@@ -2881,14 +2881,6 @@
       "ok": "Valide — les mêmes validateurs que le portail de publication",
       "bad": "{{n}} problème(s) (libellés du portail de publication)"
     },
-    "emit": {
-      "preset": "Enregistrer comme préréglage personnel (ce cell)",
-      "draft": "Enregistrer comme brouillon d'agent (→ marché)",
-      "busy": "Émission…",
-      "presetOk": "Préréglage « {{name}} » créé — sélectionnez-le dans le sélecteur de conversation",
-      "draftOk": "Brouillon créé — poursuis la publication dans « Mes créations »",
-      "failed": "Échec de l'émission : {{message}}"
-    },
     "remove": "Retirer",
     "workspace": {
       "title": "Espace de travail de l'agent",
@@ -2923,6 +2915,12 @@
       "emit": {
         "section": "Cibles d'émission",
         "needGreen": "La validation doit être au vert avant l'émission"
+      },
+      "castExits": {
+        "section": "Étapes suivantes",
+        "trial": "Essayer dans mon espace de travail",
+        "trialNoRunDomain": "Ce déploiement n'a pas de domaine d'exécution pour l'essai — installez-le depuis le marché dans votre espace de travail.",
+        "openMarket": "Voir la fiche du marché"
       },
       "draft": {
         "adopt": "Adopter",
@@ -2985,7 +2983,7 @@
       },
       "agent": {
         "description": "Description en une ligne",
-        "hint": "Un document d'agent reste un brouillon : émettez un preset (utilisable ici) ou un brouillon de marché depuis les ports ci-dessous. Pas d'approbation/fusion/essai."
+        "hint": "Ce document de rôle s'arrête à la coulée : approuvez-le, coulez-le, il devient une entrée du marché. Il n'a pas d'étape d'essai ni de signature (pas de flotte pour lancer un tour)."
       },
       "graph": {
         "edit": "Modifier l'orchestration",
@@ -4115,7 +4113,7 @@
       "group": {
         "humans": "Personnes",
         "agents": "Agents",
-        "guests": "Invités ({n})"
+        "guests": "Invités ({{n}})"
       },
       "filter": {
         "all": "Tout",
@@ -4125,8 +4123,8 @@
         "abnormalOnly": "problèmes seulement"
       },
       "runUnknownPost": "poste",
-      "runMoreDims": "+{n} autres",
-      "runBlocked": "bloqué · {n}",
+      "runMoreDims": "+{{n}} autres",
+      "runBlocked": "bloqué · {{n}}",
       "runUndelivered": "non remis",
       "expandEvent": "développer",
       "collapseEvent": "réduire",
@@ -4319,7 +4317,7 @@
     "meeting": {
       "titleLabel": "Titre de la réunion",
       "label": "Réunion",
-      "participantCount": "{n} présents",
+      "participantCount": "{{n}} présents",
       "status": {
         "none": "pas commencée",
         "live": "en cours",

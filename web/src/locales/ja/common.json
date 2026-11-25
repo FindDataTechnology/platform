@@ -2881,14 +2881,6 @@
       "ok": "検証合格 — 公開ゲートと同一の検証器",
       "bad": "{{n}} 件の問題（公開ゲートの原文）"
     },
-    "emit": {
-      "preset": "パーソナルプリセットとして保存（このセル）",
-      "draft": "エージェント下書きとして保存（→ マーケット）",
-      "busy": "発射中…",
-      "presetOk": "プリセット「{{name}}」を作成しました — 会話セレクターで選べます",
-      "draftOk": "下書きを作成しました —「自分の作成物」で公開へ進めます",
-      "failed": "発射に失敗：{{message}}"
-    },
     "remove": "削除",
     "workspace": {
       "title": "エージェントワークスペース",
@@ -2923,6 +2915,12 @@
       "emit": {
         "section": "出力先",
         "needGreen": "検証が緑になるまで出力できません"
+      },
+      "castExits": {
+        "section": "次のステップ",
+        "trial": "ワークスペースで試す",
+        "trialNoRunDomain": "このデプロイには試用できる実行ドメインがありません — ワークスペースでマーケットからインストールしてください。",
+        "openMarket": "マーケットの詳細を開く"
       },
       "draft": {
         "adopt": "採用",
@@ -2985,7 +2983,7 @@
       },
       "agent": {
         "description": "一行説明",
-        "hint": "エージェント文書は常に下書きです：下の出力先からプリセット（この端末で利用）またはマーケット下書きを作成します。承認/キャスト/試走はありません。"
+        "hint": "このロール文書は鋳造までです：承認 → 鋳造でマーケットのパッケージになります。試走・署名の段階はありません（ラウンドを実行するフリートがないため）。"
       },
       "graph": {
         "edit": "編成を編集",
@@ -4115,7 +4113,7 @@
       "group": {
         "humans": "人間",
         "agents": "エージェント",
-        "guests": "ゲスト {n}"
+        "guests": "ゲスト {{n}}"
       },
       "filter": {
         "all": "すべて",
@@ -4125,8 +4123,8 @@
         "abnormalOnly": "異常のみ"
       },
       "runUnknownPost": "部署",
-      "runMoreDims": "+{n} 件",
-      "runBlocked": "ブロック {n}",
+      "runMoreDims": "+{{n}} 件",
+      "runBlocked": "ブロック {{n}}",
       "runUndelivered": "未配信",
       "expandEvent": "展開",
       "collapseEvent": "折りたたむ",
@@ -4319,7 +4317,7 @@
     "meeting": {
       "titleLabel": "会議タイトル",
       "label": "会議",
-      "participantCount": "{n} 人",
+      "participantCount": "{{n}} 人",
       "status": {
         "none": "未開始",
         "live": "進行中",
