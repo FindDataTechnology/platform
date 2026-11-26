@@ -3476,7 +3476,12 @@
       "published_versions": "公開済みバージョン",
       "identity": "識別情報",
       "usage_calls": "検索呼び出し",
-      "quota_state": "クォータ状態"
+      "quota_state": "クォータ状態",
+      "account": "口座",
+      "cash": "現金",
+      "equity": "純資産",
+      "daily_pnl": "当日損益",
+      "live_runs": "稼働中の実行"
     },
     "tabsLabel": "{{title}} のセクション",
     "lineConstruction": {

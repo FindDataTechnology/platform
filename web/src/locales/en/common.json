@@ -3316,7 +3316,12 @@
       "published_versions": "Published versions",
       "identity": "Identity",
       "usage_calls": "Search calls",
-      "quota_state": "Quota state"
+      "quota_state": "Quota state",
+      "account": "Account",
+      "cash": "Cash",
+      "equity": "Equity",
+      "daily_pnl": "Daily P&L",
+      "live_runs": "Live runs"
     },
     "tabsLabel": "{{title}} sections",
     "lineConstruction": {

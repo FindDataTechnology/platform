@@ -10,6 +10,16 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { PaperTradingBoardAdapter } from "../lib/board-adapters.js";
 
+
+// The live endpoint's shape (curl 2026-11-26): the figure is `daily_pnl`, not
+// `total`. A fixture that invents a field makes the block pass for the wrong
+// reason — the first live walk-through read "部分缺失：当日盈亏" against a 200.
+const REAL_PNL = (v) => ({
+  account_id: "acc-1", as_of: "2026-11-26T12:10:48Z", day_start: "2026-11-26T00:00:00Z",
+  baseline: "previous_close", realized_today: v, unrealized: "0", daily_pnl: v,
+  gaps: [], unattributed_fills: 0,
+});
+
 const ACCOUNT = { id: "acc-1", name: "主力", starting_balance: "100000", cash_balance: "90000" };
 
 function fakeFetch(byPath, { calls = [] } = {}) {
@@ -40,9 +50,9 @@ test("four blocks read the user's own token and never leak it", async () => {
     liveToken: () => "fdt_SECRET",
     markInvalid: () => { throw new Error("must not mark invalid on 200"); },
     fetch: fakeFetch({
-      "/api/v1/accounts/acc-1/positions": [{ symbol: "600000", quantity: "100", avg_price: "10", unrealized_pnl: "33" }],
-      "/api/v1/accounts/acc-1/daily-pnl": { total: "12.5", gaps: [] },
-      "/api/v1/accounts/acc-1/orders": [{ id: "o1", symbol: "600000", side: "BUY", quantity: "100", order_type: "LIMIT", status: "OPEN", limit_price: "9" }],
+      "/api/v1/accounts/acc-1/positions": [{ symbol: "600000", quantity: "100.00000000", avg_price: "10.00000000", unrealized_pnl: "33.00000000" }],
+      "/api/v1/accounts/acc-1/daily-pnl": REAL_PNL("12.5"),
+      "/api/v1/accounts/acc-1/orders": [{ id: "o1", symbol: "600000", side: "BUY", quantity: "100.00000000", order_type: "LIMIT", status: "OPEN", limit_price: "9.00000000" }],
       "/api/v1/strategy-runs": [{ id: "r1", strategy_id: "strat-1", status: "RUNNING", created_at: "2026-11-26T00:00:00Z", params: { last_bar_date: "2026-11-25" } }],
       "/api/v1/accounts/acc-1": { ...ACCOUNT },
       "/api/v1/accounts": [ACCOUNT],
@@ -52,7 +62,14 @@ test("four blocks read the user's own token and never leak it", async () => {
   assert.equal(out.connected, true);
   assert.deepEqual(out.blocks.map((b) => b.id), ["overview", "positions", "orders", "runs"]);
   assert.equal(out.blocks[0].data.live_runs, 1);
+  // The field name is load-bearing: reading `total` against the live shape
+  // left the overview reporting "部分缺失：当日盈亏" on a 200.
+  assert.equal(out.blocks[0].data.daily_pnl, "12.5");
+  assert.equal(out.blocks[0].error, undefined, "a fully covered account must not report missing parts");
   assert.equal(out.blocks[1].data[0].title, "600000");
+  // The service speaks Decimal(8): a board shows "100", not "100.00000000".
+  assert.match(out.blocks[2].data[0].title, /BUY 100 600000/);
+  assert.match(out.blocks[2].data[0].badges[0], /限价 9$/);
   // the token must never surface in any block
   assert.ok(!JSON.stringify(out).includes("fdt_SECRET"), "token leaked into blocks");
 });
@@ -85,7 +102,7 @@ test("one block failing degrades only that block", async () => {
     fetch: fakeFetch({
       "/api/v1/accounts": [ACCOUNT],
       "/api/v1/accounts/acc-1/positions": [],
-      "/api/v1/accounts/acc-1/daily-pnl": { total: "1", gaps: [] },
+      "/api/v1/accounts/acc-1/daily-pnl": REAL_PNL("1"),
       "/api/v1/accounts/acc-1/orders": 500,
       "/api/v1/strategy-runs": [],
       "/api/v1/accounts/acc-1": { ...ACCOUNT },
@@ -105,7 +122,7 @@ test("the board is read-only: no block carries actions", async () => {
     fetch: fakeFetch({
       "/api/v1/accounts": [ACCOUNT],
       "/api/v1/accounts/acc-1/positions": [],
-      "/api/v1/accounts/acc-1/daily-pnl": { total: "1", gaps: [] },
+      "/api/v1/accounts/acc-1/daily-pnl": REAL_PNL("1"),
       "/api/v1/accounts/acc-1/orders": [],
       "/api/v1/strategy-runs": [],
       "/api/v1/accounts/acc-1": { ...ACCOUNT },

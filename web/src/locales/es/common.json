@@ -3476,7 +3476,12 @@
       "published_versions": "Versiones publicadas",
       "identity": "Identidad",
       "usage_calls": "Llamadas de búsqueda",
-      "quota_state": "Estado de cuota"
+      "quota_state": "Estado de cuota",
+      "account": "Cuenta",
+      "cash": "Efectivo",
+      "equity": "Patrimonio",
+      "daily_pnl": "P&L diario",
+      "live_runs": "Ejecuciones activas"
     },
     "tabsLabel": "Secciones de {{title}}",
     "lineConstruction": {

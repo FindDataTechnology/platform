@@ -3476,7 +3476,12 @@
       "published_versions": "Versions publiées",
       "identity": "Identité",
       "usage_calls": "Appels de recherche",
-      "quota_state": "État du quota"
+      "quota_state": "État du quota",
+      "account": "Compte",
+      "cash": "Espèces",
+      "equity": "Capitaux",
+      "daily_pnl": "P&L du jour",
+      "live_runs": "Exécutions actives"
     },
     "tabsLabel": "Sections de {{title}}",
     "lineConstruction": {

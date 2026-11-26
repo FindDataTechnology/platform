@@ -3316,7 +3316,12 @@
       "published_versions": "已发布版本",
       "identity": "身份",
       "usage_calls": "检索调用",
-      "quota_state": "额度状态"
+      "quota_state": "额度状态",
+      "account": "账户",
+      "cash": "现金",
+      "equity": "权益",
+      "daily_pnl": "当日盈亏",
+      "live_runs": "在跑策略"
     },
     "tabsLabel": "{{title}} 分区",
     "lineConstruction": {
