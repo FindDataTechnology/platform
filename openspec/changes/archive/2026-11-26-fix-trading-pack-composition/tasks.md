@@ -78,3 +78,8 @@
       `reports/2026-11-26-production-acceptance.md` + 同目录截图。
 - [x] 5.3 全部任务勾选 + `openspec validate --strict` 通过后归档；归档前确认 `extension-marketplace`
       与 `pack-agent-scoping` 两份 delta 都已 sync 进主 spec。
+- [x] 4.1 交付后复核（部署 `sha-50ce782`，2026-11-26 23:xx）：基线行的两条来源都已自动化处置——
+      `retireSeededRowsNotInBaseline` 在 cell 启动时退役种子行（3fdc/1da519 日志实证），
+      `syncMarketRowUrls` 把市场安装行的冻结旧网关 URL 改写到 catalog 消费端点。两枚活跃 cell 的
+      `mcp.patch.yml` 只剩 `serverName: fd-paper-trading` + 公网 URL、旧行 0 条。三枚休眠 cell
+      待下次流量自动处置（幂等）。
