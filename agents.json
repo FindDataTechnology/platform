@@ -41,6 +41,15 @@
       "url": "/fleets",
       "description": "壹座舰队——把角色/集群/Agent 服务编成自治组织：报数、拍板、驾驶舱；市场「fleet」类目可一键建队",
       "line": "yizuo"
+    },
+    {
+      "id": "paper-trading",
+      "type": "app",
+      "kind": "link",
+      "name": "柏讯·模拟交易",
+      "url": "https://paper.finddatatech.cloud",
+      "description": "A 股纸面交易与策略演练——壹座内看板直读你的持仓、订单与策略运行；凭据为粘贴的 fdt_ 长期令牌，实盘无涉",
+      "line": "wire"
     }
   ],
   "agents": []

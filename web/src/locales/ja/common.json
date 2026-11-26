@@ -3447,7 +3447,10 @@
       "demands": "需要票",
       "credentials": "認証情報",
       "suites": "Lex スイート",
-      "billing": "請求"
+      "billing": "請求",
+      "positions": "ポジション",
+      "orders": "未約定注文",
+      "runs": "戦略実行"
     },
     "subtitle": "壹座 · {{line}} ボード",
     "disabled": "ラインボードは無効です（LINE_BOARDS_ENABLED）",

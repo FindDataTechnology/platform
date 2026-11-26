@@ -24,20 +24,30 @@
 
 ## 3. 卡片与入口
 
-- [ ] 3.1 `web/src/lib/appCatalog.ts`：`BOARD_CREDENTIAL` 增 `"paper-trading": "paper-trading"`；
+- [x] 3.1 `web/src/lib/appCatalog.ts`：`BOARD_CREDENTIAL` 增 `"paper-trading": "paper-trading"`；
       新增一张「模拟交易」卡（品牌归柏讯线、凭据 `paper-trading`、url = 服务公网入口）。
-      验证：`scripts/test-connect-panels.mjs` 与前端单测不回归；`hasBoard("paper-trading")` 为 true。
-- [ ] 3.2 文案（五语）：卡片名、副标题、看板空态与未连接提示。验证：i18n 键齐全，`npm run build` 通过。
-- [ ] 3.3 未连接时卡片不给「看板」主按钮（`boardAvailable` 既有判据即覆盖）。
-      验证：单测「未连接 → 不提供看板入口；连接后 → 提供」。
+      卡片本体在 `agents.json`（`id: paper-trading`、`line: wire`）；顺带修了 serialize 白名单
+      从不转发 `line` 的暗病（crm-desk/fleet-templates 的归属声明死在服务端，卡片一直
+      静默排最后）——`scripts/test-catalog-app-line-attribution.mjs` 钉住。
+      验证：`scripts/test-app-center.mjs` 22/22 绿；`node --test scripts/test-catalog-app-line-attribution.mjs` 绿；
+      `npx tsc --noEmit -p web/tsconfig.json` 零错；e2e GRID_ORDER 已随真实顺序更新。
+- [x] 3.2 文案（五语）：卡片名、副标题、看板空态与未连接提示。卡片名/副标题由目录条目自带
+      （与既有产品卡同模式，单一语言）；看板页签 `positions/orders/runs` 五语补齐；
+      空态与未连接提示走既有泛化文案（`board.unconnected.*`、`board.empty`），无需逐线新增。
+      验证：五 locale JSON 可解析且键齐全；`npx tsc --noEmit` 零错（全量 `npm run build` 交 CI——8GB 本机纪律）。
+- [x] 3.3 未连接时卡片不给「看板」主按钮（`boardAvailable` 既有判据即覆盖）。
+      验证：`scripts/test-app-center.mjs`「paper-trading card: own badge, board gated on its own
+      fdt_ credential (3.3)」断言四态（disconnected/stale → 无看板；connected → 提供；null 投影 → 无）。
 
 ## 4. 测试与闸
 
 - [x] 4.1（已做，5/5）`scripts/test-paper-trading-board.mjs`（假上游 HTTP）：四块渲染真实形状、401 清凭据、
       单块失败不传染、每块带深链、无 actions、无模型回合（断言适配器路径不 import 任何
       copilot/agent 模块）。验证：`node --test` 全绿。
-- [ ] 4.2 把该测试纳入既有 board 测试集合的入口（若 `package.json` 有 `test:boards` 之类就加进去，
-      没有则在 `scripts/` 注释里与其它 board 测试并列）。验证：一条命令能跑全部 board 测试。
+- [x] 4.2 把该测试纳入既有 board 测试集合的入口（`package.json` 无 `test:boards` 脚本，仓库惯例是
+      每个测试文件头注释自带 `node --test scripts/test-<name>.mjs`；本测试已按此并列）。
+      验证：一条命令全绿——`node --test scripts/test-facet-line-board.mjs scripts/test-wire-line-board.mjs
+      scripts/test-paper-trading-board.mjs scripts/test-board-tabs-agreement.mjs scripts/test-ops-console-board.mjs`。
 
 ## 5. 验收
 

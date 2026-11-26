@@ -3447,7 +3447,10 @@
       "demands": "Solicitudes",
       "credentials": "Mis credenciales",
       "suites": "Suites de Lex",
-      "billing": "Facturación"
+      "billing": "Facturación",
+      "positions": "Posiciones",
+      "orders": "Órdenes abiertas",
+      "runs": "Ejecuciones de estrategia"
     },
     "subtitle": "Yizuo · tablero {{line}}",
     "disabled": "Los tableros de línea no están activados (LINE_BOARDS_ENABLED)",

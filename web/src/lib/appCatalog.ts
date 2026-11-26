@@ -108,7 +108,11 @@ export const APP_CONNECTIONS: Record<string, ConnectionId[]> = {
   "wanxing-token": ["ciyuan-account"],
   "wanxing-connector": ["connector"],
   lex: ["line-lex"],
-  wire: ["line-wire-customer", "paper-trading"],
+  wire: ["line-wire-customer"],
+  // 模拟交易 is its own card (add-paper-trading-board D3): the pasted fdt_
+  // token has a different lifecycle from wire's PKCE session, so the two
+  // badges never fold into one aggregate.
+  "paper-trading": ["paper-trading"],
 };
 
 export interface BrandEntry {
@@ -218,8 +222,7 @@ export function connectPathFor(connectionId: string): string {
 
 // Lines that have a board, and the ONE connection that board itself needs
 // (add-wire-line-board D7). Null = the board needs no credential. This is
-// deliberately not the card's aggregate badge state: the wire card aggregates
-// `paper-trading` too, which has nothing to do with the wire board.
+// deliberately not the card's aggregate badge state.
 export const BOARD_CREDENTIAL: Record<string, ConnectionId | null> = {
   facet: "facet-market",
   wanxing: null,
@@ -229,6 +232,11 @@ export const BOARD_CREDENTIAL: Record<string, ConnectionId | null> = {
   // the URL (unify-line-board-tabs). Same credential the settings panel and
   // ActionCard already use for 识律.
   lex: "line-lex",
+  // add-paper-trading-board D3: its own card, its own credential — a pasted
+  // fdt_ long-lived token, a lifecycle entirely unlike wire's PKCE session.
+  // Folding it into the wire card would let one aggregate badge express two
+  // unrelated credential states.
+  "paper-trading": "paper-trading",
 };
 
 export function hasBoard(lineId: string): boolean {

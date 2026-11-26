@@ -346,6 +346,10 @@ function serialize(entry) {
     if (entry.mode === "link" || entry.mode === "a2a") base.url = entry.url;
   } else if (entry.type === "app") {
     base.kind = entry.kind;
+    // Brand attribution (appCatalog.ts brandOf): authored in the catalog,
+    // consumed by the app-center grid. Crm-desk/fleet-templates carried this
+    // for months without it reaching the client — they silently sorted last.
+    if (entry.line) base.line = entry.line;
     if (entry.kind === "link") base.url = entry.url;
     if (entry.kind === "external-service") {
       base.url = entry.url;

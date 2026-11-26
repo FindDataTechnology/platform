@@ -13,19 +13,21 @@ import { pinLocaleEn } from "./helpers.js";
 const GRID_ORDER = [
   "yizuo",
   "yizuo-packs",
+  // crm-desk and fleet-templates carry line:yizuo; catalog.js forwards `line`,
+  // so they render inside the yizuo brand group.
+  "crm-desk",
+  "fleet-templates",
   "facet",
   "wanxing",
   "wanxing-token",
   "wanxing-connector",
   "lex",
   "wire",
-  // agents.json gained the CRM desk (add-crm-desk-pack-embed) without this
-  // list following; the grid renders it between the brand line and templates.
-  "crm-desk",
-  "fleet-templates",
+  // add-paper-trading-board 3.1: its own card under the wire brand group.
+  "paper-trading",
 ];
 
-const BADGED = ["yizuo-packs", "facet", "wanxing-token", "wanxing-connector", "lex", "wire"];
+const BADGED = ["yizuo-packs", "facet", "wanxing-token", "wanxing-connector", "lex", "wire", "paper-trading"];
 
 function connectionsResponse(overrides) {
   const states = {
@@ -75,7 +77,7 @@ test("a revisit paints the catalog in full from cache — no placeholders (polis
   await expect(page.getByTestId("app-card-skeleton")).toHaveCount(0);
 });
 
-test("one grid renders ten cards in brand order, retired sections gone", async ({ page }) => {
+test("one grid renders eleven cards in brand order, retired sections gone", async ({ page }) => {
   await pinLocaleEn(page);
   await page.goto("/apps");
   await expect(page.getByTestId("app-center-page")).toBeVisible({ timeout: 15000 });
@@ -142,7 +144,7 @@ test("open actions: brand and product hrefs out, embedded product routes in-app"
   await expect(page).toHaveURL(/\/external\/wanxing-token$/);
 });
 
-test("fresh store: six cards disconnected with connect actions; two brand cards badge-free", async ({ page }) => {
+test("fresh store: seven cards disconnected with connect actions; two brand cards badge-free", async ({ page }) => {
   await pinLocaleEn(page);
   await page.goto("/apps");
   await expect(page.getByTestId("app-center-page")).toBeVisible({ timeout: 15000 });
@@ -180,18 +182,22 @@ test("ciyuan account binding turns the 词元 card green", async ({ page }) => {
   await expect(page.getByTestId("app-card-wanxing-token-connect")).toHaveCount(0);
 });
 
-test("partial: wire card shows partial and connects the missing leg first", async ({ page }) => {
+test("partial fold gone from wire: connected wire card is quiet; paper-trading card deep-links to its own panel", async ({ page }) => {
   await pinLocaleEn(page);
   await page.route("**/api/connections", (route) =>
     route.fulfill(connectionsResponse({ "line-wire-customer": "connected" })),
   );
   await page.goto("/apps");
   await expect(page.getByTestId("app-center-page")).toBeVisible({ timeout: 15000 });
+  // add-paper-trading-board D3: wire no longer folds paper-trading into its
+  // aggregate — its own credential is connected, so the badge goes quiet.
   await expect(page.getByTestId("app-card-wire-connection-badge")).toHaveAttribute(
     "data-state",
-    "partial",
+    "connected",
   );
-  await page.getByTestId("app-card-wire-connect").click();
+  await expect(page.getByTestId("app-card-wire-connect")).toHaveCount(0);
+  // The fdt_ token lives on the paper-trading card, with its own deep link.
+  await page.getByTestId("app-card-paper-trading-connect").click();
   await expect(page).toHaveURL(/\/settings\/connections\?panel=paper-trading$/);
 });
 

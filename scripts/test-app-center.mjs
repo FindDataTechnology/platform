@@ -86,6 +86,8 @@ test("unified grid: bundled products are attributed and brand-ordered (2.1)", ()
   const order = buildAppGrid(APP_LINES, CATALOG_APPS).map((e) => e.id);
   // add-crm-desk-pack-embed: the desk embed card joins the yizuo brand group.
   // agent-fleet-templates: the fleet-templates card joins it too.
+  // add-paper-trading-board 3.1: the paper-trading card joins the wire brand
+  // group (its own card, not folded into the wire card's badge).
   assert.deepEqual(order, [
     "yizuo",
     "yizuo-packs",
@@ -97,7 +99,23 @@ test("unified grid: bundled products are attributed and brand-ordered (2.1)", ()
     "wanxing-connector",
     "lex",
     "wire",
+    "paper-trading",
   ]);
+});
+
+test("paper-trading card: own badge, board gated on its own fdt_ credential (3.3)", () => {
+  const grid = buildAppGrid(APP_LINES, CATALOG_APPS);
+  const card = grid.find((e) => e.id === "paper-trading");
+  assert.ok(card, "the bundled catalog carries the paper-trading card");
+  assert.equal(card.brand, "wire", "brand attribution is the wire line");
+  assert.equal(card.url, "https://paper.finddatatech.cloud");
+  assert.deepEqual(card.connections, ["paper-trading"], "badge reads only the fdt_ credential");
+  // 未连接 → no board entry; connected → board offered. The wire card's
+  // credential state is irrelevant to it (and vice versa).
+  assert.equal(boardAvailable("paper-trading", { "paper-trading": "disconnected" }, true), false);
+  assert.equal(boardAvailable("paper-trading", { "paper-trading": "connected" }, true), true);
+  assert.equal(boardAvailable("paper-trading", { "paper-trading": "stale" }, true), false);
+  assert.equal(boardAvailable("paper-trading", null, true), false);
 });
 
 test("unified grid: empty or failed catalog keeps the five brand cards (2.1)", () => {
@@ -154,16 +172,21 @@ test("aggregateConnectionState: four states, stale beats partial, missing id cou
 });
 
 test("connectTargetFor: first non-connected in declaration order; null when all green (2.2)", () => {
-  const wire = APP_CONNECTIONS.wire; // [line-wire-customer, paper-trading]
+  // add-paper-trading-board D3: the wire card no longer aggregates
+  // paper-trading (it has its own card), so the two-id fold is a synthetic
+  // array — the function contract is unchanged.
+  const ids = ["line-wire-customer", "paper-trading"];
   assert.equal(
-    connectTargetFor(wire, { "line-wire-customer": "connected", "paper-trading": "disconnected" }),
+    connectTargetFor(ids, { "line-wire-customer": "connected", "paper-trading": "disconnected" }),
     "paper-trading",
   );
   assert.equal(
-    connectTargetFor(wire, { "line-wire-customer": "connected", "paper-trading": "connected" }),
+    connectTargetFor(ids, { "line-wire-customer": "connected", "paper-trading": "connected" }),
     null,
   );
-  assert.equal(connectTargetFor(wire, {}), "line-wire-customer");
+  assert.equal(connectTargetFor(ids, {}), "line-wire-customer");
+  assert.equal(APP_CONNECTIONS.wire.join(","), "line-wire-customer", "wire card carries only its own credential");
+  assert.deepEqual(APP_CONNECTIONS["paper-trading"], ["paper-trading"]);
 });
 
 test("APP_CONNECTIONS maps only known ids; search never mapped; 壹座/萬星 cards badge-free (2.3)", () => {
@@ -181,6 +204,7 @@ test("APP_CONNECTIONS maps only known ids; search never mapped; 壹座/萬星 ca
   assert.deepEqual(Object.keys(APP_CONNECTIONS).sort(), [
     "facet",
     "lex",
+    "paper-trading",
     "wanxing-connector",
     "wanxing-token",
     "wire",
@@ -219,22 +243,26 @@ test("no board line carries an 'early' badge; lex joined wire as live (add-lex-l
 });
 
 test("board lines and their own credential (D7): facet→facet-market, wire→line-wire-customer, lex→line-lex, wanxing→none", () => {
-  assert.deepEqual(Object.keys(BOARD_CREDENTIAL).sort(), ["facet", "lex", "wanxing", "wire"]);
+  assert.deepEqual(Object.keys(BOARD_CREDENTIAL).sort(), ["facet", "lex", "paper-trading", "wanxing", "wire"]);
   assert.equal(BOARD_CREDENTIAL.facet, "facet-market");
   assert.equal(BOARD_CREDENTIAL.wire, "line-wire-customer");
   assert.equal(BOARD_CREDENTIAL.lex, "line-lex", "识律 adapter + spec shipped without a door — the card must offer 看板");
   assert.equal(BOARD_CREDENTIAL.wanxing, null);
-  for (const id of ["facet", "lex", "wanxing", "wire"]) assert.ok(hasBoard(id), id);
+  assert.equal(BOARD_CREDENTIAL["paper-trading"], "paper-trading", "add-paper-trading-board D3: its own credential");
+  for (const id of ["facet", "lex", "wanxing", "wire", "paper-trading"]) assert.ok(hasBoard(id), id);
   // base is the host: a board there would be the platform looking at itself.
   for (const id of ["base", "yizuo", "yizuo-packs", "wanxing-token"]) assert.equal(hasBoard(id), false, id);
   assert.equal(boardPathFor("wire"), "/boards/wire");
   assert.equal(boardPathFor("lex"), "/boards/lex");
+  assert.equal(boardPathFor("paper-trading"), "/boards/paper-trading");
 });
 
-test("boardAvailable: wire shows the board on its OWN credential even when the card aggregate is partial", () => {
-  const partial = { "line-wire-customer": "connected", "paper-trading": "disconnected" };
-  assert.equal(aggregateConnectionState(APP_CONNECTIONS.wire, partial), "partial", "precondition: card badge is partial");
-  assert.equal(boardAvailable("wire", partial, true), true, "board still offered");
+test("boardAvailable: wire shows the board on its OWN credential even when foreign states are down", () => {
+  // paper-trading used to ride the wire card's aggregate (making it "partial"
+  // while wire's own credential was fine); it has its own card now. The board
+  // must still read BOARD_CREDENTIAL[wire] only — never a foreign state.
+  const mixed = { "line-wire-customer": "connected", "paper-trading": "disconnected" };
+  assert.equal(boardAvailable("wire", mixed, true), true, "board still offered");
   assert.equal(boardAvailable("wire", { "line-wire-customer": "disconnected", "paper-trading": "connected" }, true), false);
   assert.equal(boardAvailable("wire", {}, true), false);
   assert.equal(boardAvailable("wire", null, true), false, "no /api/connections projection = not connected");

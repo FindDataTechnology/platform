@@ -3287,7 +3287,10 @@
       "demands": "需求单",
       "credentials": "我的凭据",
       "suites": "识律套件",
-      "billing": "账单"
+      "billing": "账单",
+      "positions": "持仓",
+      "orders": "未结订单",
+      "runs": "策略运行"
     },
     "subtitle": "壹座 · {{line}} 看板",
     "disabled": "线看板未开启（LINE_BOARDS_ENABLED）",

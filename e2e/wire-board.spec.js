@@ -312,13 +312,15 @@ test("upstream 422 shows the field errors verbatim and marks the proposal failed
   await expect(page.getByTestId("action-card-fields")).toContainText("already archived");
 });
 
-test("app center: wire card offers the board on its own credential (partial aggregate), keeps 打开原站, no early badge", async ({ page }) => {
+test("app center: wire card offers the board on its own credential, keeps 打开原站, no early badge", async ({ page }) => {
   await pinLocaleEn(page);
   await enableBoards(page);
+  // add-paper-trading-board D3: paper-trading has its own card now, so wire's
+  // aggregate reads only line-wire-customer — connected here.
   await page.route("**/api/connections", (route) => route.fulfill(connectionsResponse({ "line-wire-customer": "connected" })));
   await page.goto("/apps");
   await expect(page.getByTestId("app-center-page")).toBeVisible({ timeout: 15000 });
-  await expect(page.getByTestId("app-card-wire-connection-badge")).toHaveAttribute("data-state", "partial");
+  await expect(page.getByTestId("app-card-wire-connection-badge")).toHaveAttribute("data-state", "connected");
   await expect(page.getByTestId("app-card-wire-board")).toBeVisible();
   await expect(page.getByTestId("app-card-wire-open")).toHaveAttribute("href", ORIGIN);
   await expect(page.getByTestId("app-card-wire-early-badge")).toHaveCount(0);

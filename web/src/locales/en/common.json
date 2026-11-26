@@ -3287,7 +3287,10 @@
       "demands": "Demands",
       "credentials": "My credentials",
       "suites": "Lex suites",
-      "billing": "Billing"
+      "billing": "Billing",
+      "positions": "Positions",
+      "orders": "Open orders",
+      "runs": "Strategy runs"
     },
     "subtitle": "Yizuo · {{line}} board",
     "disabled": "Line boards are not enabled (LINE_BOARDS_ENABLED)",
