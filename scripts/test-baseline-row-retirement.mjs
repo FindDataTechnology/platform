@@ -45,7 +45,8 @@ test("② user-created and bundled rows are never retired", () => {
 });
 
 test("③ market row follows the catalog endpoint, credential ref preserved", () => {
-  extensionStore.seedMcpServer({
+  // Market installs go through addMcpServer (source "user"), not the baseline seed.
+  extensionStore.addMcpServer({
     name: "fd-paper-trading",
     config: { url: "https://mcp.example/fd-paper-trading/mcp", credentialRef: "paper-trading" },
   });
