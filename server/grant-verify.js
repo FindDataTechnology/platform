@@ -73,6 +73,11 @@ async function publicKeyFor(kid, { jwksUrl, fetchImpl, warn }) {
  *   - `exp` 未过期、`aud` 命中白名单
  */
 export async function verifyGrant(token, { jwksUrl, fetchImpl, warn, audiences = [], now = Date.now } = {}) {
+  // 兜底到全局 fetch：调用方漏传 fetchImpl 时，旧实现会在取 JWKS 处抛
+  // "fetchImpl is not a function"，被 catch 吞成一条 warn，最终**返回 null**。
+  // 那看起来和「这张票是伪造的」一模一样——2026-11-26 实测踩到：探针漏传该参数，
+  // 于是一张真票被判无效，排查方向直接被带偏。兜底后漏传只会退化成「用默认 fetch」。
+  fetchImpl = fetchImpl ?? globalThis.fetch;
   const raw = String(token || "").trim();
   const parts = raw.split(".");
   if (parts.length !== 3) return null;

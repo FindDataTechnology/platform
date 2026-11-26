@@ -117,3 +117,22 @@ test("bearerFrom 无前缀返回空串", () => {
   assert.equal(bearerFrom("abc.def.ghi"), "");
   assert.equal(bearerFrom(""), "");
 });
+
+test("不传 fetchImpl 时兜底全局 fetch（不静默判票无效）", async () => {
+  // 旧实现：publicKeyFor 调 fetchImpl(...) 抛 "fetchImpl is not a function"，
+  // 被 catch 吞成 warn，最终返回 null —— 一张真票被判成伪造，排查方向被带偏。
+  _resetGrantKeyCache();
+  const origFetch = globalThis.fetch;
+  let called = false;
+  globalThis.fetch = async () => { called = true; return { ok: true, json: async () => ({ keys: [jwk] }) }; };
+  try {
+    const claims = await verifyGrant(makeGrant(validClaims()), {
+      jwksUrl: JWKS_URL, audiences: ["erp-vertical-api"], warn: () => {},
+    });
+    assert.equal(called, true, "应回落到全局 fetch");
+    assert.equal(claims?.jti, "jti-1");
+  } finally {
+    globalThis.fetch = origFetch;
+    _resetGrantKeyCache();
+  }
+});
