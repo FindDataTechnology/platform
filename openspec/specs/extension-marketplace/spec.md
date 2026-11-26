@@ -72,7 +72,9 @@ The hand-curated bundled catalog copy SHALL NOT exist: the bundled `market-catal
 
 The app-shipped stdio starter servers (a URL-fetch server, a time/date server, and a demo/test server) are product assets, not catalog entries: the market SHALL always append them, online or offline. They carry distinct names that never collide with catalog entries, and their presence SHALL NOT be read as a curation layer.
 
-The legacy `MARKET_REGISTRY_URL` / `MARKET_REGISTRY_TOKEN` direct-registry feed SHALL continue to work during a deprecation window while logging a deprecation warning, and SHALL NOT be combined with `FACET_CATALOG_URL` (the latter wins and a warning names the ignored variable). Registry MCP entries SHALL map to a `configTemplate` of `{ url: <gateway endpoint>, headers: { Authorization: "Bearer <your_token>" } }` so the existing `requiresConfig` derivation classifies them as needing user config.
+The legacy `MARKET_REGISTRY_URL` / `MARKET_REGISTRY_TOKEN` direct-registry feed SHALL continue to work during a deprecation window while logging a deprecation warning, and SHALL NOT be combined with `FACET_CATALOG_URL` (the latter wins and a warning names the ignored variable). Registry MCP entries SHALL map to a `configTemplate` whose `url` is the **consumption endpoint for that server** and whose `headers` carries the placeholder authorization (`{ Authorization: "Bearer <your_token>" }`) so the existing `requiresConfig` derivation classifies them as needing user config.
+
+The consumption endpoint SHALL be the address a caller can authenticate against with the credential this platform will inject. For a server whose registered gateway path strips the caller's `Authorization` and authenticates only against its own vault credential, the gateway path SHALL NOT be used as the consumption endpoint; the entry SHALL carry the address that server actually authenticates callers on. A gateway path MAY still be recorded as discoverability metadata, but it SHALL NOT be the URL a profile composes.
 
 #### Scenario: remote market catalog
 
@@ -81,8 +83,8 @@ The legacy `MARKET_REGISTRY_URL` / `MARKET_REGISTRY_TOKEN` direct-registry feed 
 
 #### Scenario: catalog change propagates to clients
 
-- **WHEN** a catalog refresh produces a changed catalog
-- **THEN** connected WebSocket clients SHALL receive a `market_changed` event and a subsequent `GET /api/extensions/market` reflects the change
+- **WHEN** the catalog content changes on a refresh
+- **THEN** the server broadcasts `market_changed` and clients refetch
 
 #### Scenario: registry outage keeps last-good entries
 
@@ -109,6 +111,19 @@ The legacy `MARKET_REGISTRY_URL` / `MARKET_REGISTRY_TOKEN` direct-registry feed 
 
 - **WHEN** both `FACET_CATALOG_URL` and `MARKET_REGISTRY_URL` are configured
 - **THEN** the unified catalog SHALL be used, the legacy variable SHALL be ignored, and a warning SHALL name the ignored variable
+
+#### Scenario: 逐用户凭据的服务不用网关路径
+
+- **WHEN** 一个目录条目指向的服务按调用者自己的令牌认证，而注册处网关会剥掉调用方的 `Authorization`
+- **THEN** 该条目的 `configTemplate.url` 是调用方能认证的地址，而不是网关路径
+- **AND THEN** 用一份有效调用者令牌对该 URL 发起 MCP `initialize` 会成功
+
+#### Scenario: 网关路径仍可作为可发现性元数据
+
+- **WHEN** 一个条目同时记录了网关路径与消费端点
+- **THEN** profile 合成使用的是消费端点
+- **AND THEN** 网关路径不出现在任何合成出来的 server 行里
+
 
 ### Requirement: Market catalog includes zero-config MCP servers
 

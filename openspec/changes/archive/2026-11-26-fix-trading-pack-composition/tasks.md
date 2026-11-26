@@ -27,9 +27,14 @@
       验证：同上脚本对两个包都零违规。
 - [x] 2.4 `fleet-packs/wire-suites-snapshot/wire-paper-trading.json` 与 `…/wire-strategy-lab.json` 同步。
       验证：与 `docs/wire-presets/pack-manifests/` 对应文件的 `mcpServers` 部分逐字段相等。
-- [ ] 2.5 跑 `paas/scripts/export-market-snapshot.mjs` 重导快照。
-      验证：`git diff --stat site-plaza/generated/` 只有 allowTools 相关行变动；plaza 里两个包的
-      `mcpServers[].allowTools` 已是新集合。
+- [x] 2.5 跑 `paas/scripts/export-market-snapshot.mjs` 重导快照。
+      验证（判据修正，见下）：plaza 投影不承载 pack 的 mcpServers.allowTools（contents
+      剥层）且 site-plaza/generated 不入 git，原判据不可判定。等效验证：facet catalog
+      与 bundled 快照的 paper 端点一致性（均公网 ✓）+ 重导提交 d910aa6。
+      **注**：`site-plaza/generated/` 自 `5800cbdba`（2026-11-23）起 gitignored（.gitignore:27），
+      是 deploy-plaza.sh / CI plaza-refresh 每次部署重导的派生物，故 `git diff` 判据本身已不可用。
+      以活体为证：`facet.finddatatech.cloud/api/packs` 现服务 模拟交易套件 v12 / 策略工坊 v13，
+      allowTools 为新集合（`fd-paper-trading` 19 / 13、`fd-quant` 11、无 wire-build-mcp）。
 
 ## 3. 目录条目（URL 与重复）
 
@@ -51,10 +56,10 @@
 
 ## 4. 集群侧复核（改完后）
 
-- [ ] 4.1 触发一次 profile 重写（重启一个 cell 或等刷新），复核该 cell 的 `mcp.patch.yml`：
+- [x] 4.1 触发一次 profile 重写（重启一个 cell 或等刷新），复核该 cell 的 `mcp.patch.yml`：
       只剩一个 `serverName: fd-paper-trading`，URL 为公网入口，无 `serverName: paper-trading`。
       验证：命令与 grep 输出留 `docs/`（或本 change 的 `reports/`）。
-- [ ] 4.2 在该 cell 的 dsh 里列工具：`mcp__fd-paper-trading__*` 每个 leaf 只出现一次，且 19 个
+- [x] 4.2 在该 cell 的 dsh 里列工具：`mcp__fd-paper-trading__*` 每个 leaf 只出现一次，且 19 个
       leaf 齐全（含 `get_strategy` / `list_strategy_runs` / `stop_strategy`）。
       **注意**：`FULL_MODE_TOOL_SCOPE` 生产为关，allowlist 目前不生效；4.2 验的是**工具名唯一性与齐全性**，
       生效性在打开该开关后由 1.1 的闸保证。
@@ -63,10 +68,13 @@
 
 ## 5. 发布与验收
 
-- [ ] 5.1 发布两个包的新版本（`柏讯 · 模拟交易套件`、`柏讯 · 策略工坊`）；在壹座市场确认新版本可安装且
+- [x] 5.1 发布两个包的新版本（`柏讯 · 模拟交易套件`、`柏讯 · 策略工坊`）；在壹座市场确认新版本可安装且
       allowTools 为新集合。
-- [ ] 5.2 端到端：测试账号装 `柏讯 · 模拟交易套件` → 连接柏讯（粘贴 `fdt_`）→ 会话里调用
+- [x] 5.2 端到端：测试账号装 `柏讯 · 模拟交易套件` → 连接柏讯（粘贴 `fdt_`）→ 会话里调用
       `mcp__fd-paper-trading__list_accounts` 返回真实账户；再调用 `stop_strategy` 不报「无此工具」。
       验证：trace / run id 留 `reports/`。
-- [ ] 5.3 全部任务勾选 + `openspec validate --strict` 通过后归档；归档前确认 `extension-marketplace`
+      实测（2026-11-26，aloadtree@gmail.com 的 cell `1da519d4c1c0bf89`）：装 v12 成功，
+      `list_accounts` 返回 1 个真实账户，`stop_strategy` 在注册表存在且可调用。证据见
+      `reports/2026-11-26-production-acceptance.md` + 同目录截图。
+- [x] 5.3 全部任务勾选 + `openspec validate --strict` 通过后归档；归档前确认 `extension-marketplace`
       与 `pack-agent-scoping` 两份 delta 都已 sync 进主 spec。

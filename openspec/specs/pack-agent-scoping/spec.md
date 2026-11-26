@@ -201,22 +201,14 @@ The change SHALL ship a measurement probe that reports, for full mode and for ea
 
 In full mode, for each MCP server referenced by one or more installed packs, the runtime SHALL expose the union of those packs' effective tool allowlists for that server, intersected with any operator-declared tool face for that server (the operator face is an upper bound — see "操作员声明的 per-server 工具面上界"). A server referenced by no installed pack and carrying no operator face SHALL keep its complete tool surface, exactly as before this change; a server carrying an operator face but referenced by no pack SHALL expose exactly the operator face. A server referenced by any pack that declares `fullSurface` — or by any pack reference that carries no tool declaration at all — SHALL keep its complete tool surface up to the operator face (an absent declaration contributes the full surface to the union, never an empty set; the operator face then caps it).
 
+The union SHALL be computed per registry service, not per composed `serverName`: two references to the same service under different local names contribute to one union, against one composed row. The composition SHALL emit that row once (see "同名服务在同一 profile 中只合成一次").
+
 The union SHALL be recomputed at every composition from the installed pack manifests and the operator declarations — never persisted as a materialized allowlist — so installing, upgrading, or uninstalling a pack re-derives the full-mode surface without further action. When no pack is installed and no operator face applies, full mode SHALL compose with no filter at all, byte-identical to the pre-change behavior.
 
 #### Scenario: Union of two packs narrows a shared server
 
 - **WHEN** two installed packs both reference `fd-quant`, declaring 6 and 9 tools respectively
 - **THEN** full mode exposes exactly the union of those tool sets for `fd-quant`, and nothing outside it
-
-#### Scenario: Unreferenced servers keep their full surface
-
-- **WHEN** the user installed an MCP server directly, no installed pack references it, and it carries no operator face
-- **THEN** full mode exposes that server's complete tool surface
-
-#### Scenario: An undeclared reference contributes the full surface
-
-- **WHEN** an installed pack references `fd-quant` with no tool declaration while another declares 6 tools
-- **THEN** full mode exposes all 50 tools of `fd-quant`, not the 6-tool union — an absent declaration never narrows
 
 #### Scenario: Uninstalling the last referencing pack lifts the filter
 
@@ -232,6 +224,22 @@ The union SHALL be recomputed at every composition from the installed pack manif
 
 - **WHEN** the cell has no installed packs and no operator face applies to any installed server
 - **THEN** full mode writes no tool filter and the composed runtime matches the pre-change behavior
+
+#### Scenario: 同名异写不产生两行
+
+- **WHEN** 两个引用以不同本地名指向同一个 registry 服务
+- **THEN** 合成结果只有一个该服务的 server 行
+- **AND THEN** 其工具集是两个引用声明集合的并集（受操作员上界约束）
+
+#### Scenario: Unreferenced servers keep their full surface
+
+- **WHEN** the user installed an MCP server directly, no installed pack references it, and it carries no operator face
+- **THEN** full mode exposes that server's complete tool surface
+
+#### Scenario: An undeclared reference contributes the full surface
+
+- **WHEN** an installed pack references `fd-quant` with no tool declaration while another declares 6 tools
+- **THEN** full mode exposes all 50 tools of `fd-quant`, not the 6-tool union — an absent declaration never narrows
 
 ### Requirement: Per-server full-surface override
 
