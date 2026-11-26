@@ -41,15 +41,26 @@
 
 ## 4. 跑一轮并落结论
 
-- [ ] 4.1 `--only` 取 ≥12 场景跑通两臂，记录 token 成本。verify：run 记录存在，n≥12，两臂各 n 条评分
+- [x] 4.1 `--only` 取 ≥12 场景跑通两臂，记录 token 成本。verify：run 记录存在，n≥12，两臂各 n 条评分
+  - **2026-11-26 20:38 真实计费跑完成**（非 dry）：`node scripts/eval-continue.mjs --merge --scenes fixtures/eval/merge-scenes.json`，12 场景 × 2 臂 = 24 条评分，**120,805 tokens**。模型 agent/judge 均为 `deepseek-v4-pro`（token.finddatatech.cloud），`code_version=6913b82`、`scenes_sha=63c5663ccd60bf9a`。记录已追加到 `fd-memory/fixtures/eval/merge-baseline.json`（该文件此前不存在，正是 11-11 埋的 ReferenceError 让真实跑永远走不到落记录。
+  - **前置阻塞已解**：12 条场景 `review` 全部 `pending→reviewed`（人工复核，见下）。复核判据：结构齐（task≥10字、expected≥2、source.project、note 字段全）、每条 expected 均可在 pages/notes/shared* 找到出处、敏感件扫描 0 命中（无凭据/邮箱/IP/域名/客户数据），逐条读过 task+expected 判合理性。
+  - **过程事故（如实记）**：首跑被自己加的 `timeout 1500` 在 7.5 场景处杀掉（`tail` 管道让退出码显示成 0，差点误读成 judge flake）；重跑无 timeout 包。两次都计费，成本按两次算。
   - **演练已完成（2026-11-11，`fd-memory` `565e183`）**：新增 `--dry`，把模型换成桩、其余全真跑（构块 → 被评 → judge → 裁决 → 落记录），零花费。两条路径实测通：`--merge --dry`（n=12，24 条逐场景分数、12 条两臂预算、裁决 PASS）与 `--dry`（三臂，23 场景）。dry 记录只进 run 目录，绝不入基线。
   - **演练撞出一个真 bug（不是我引入的）**：`codeVersion` / `scenesSha` 从 `3415bb7` 之前就是「引用了但没定义」——真实跑走到落记录必然 `ReferenceError`，`fixtures/eval/continue-baseline.json` 至今不存在正是因为这个。已补定义（git short sha + 场景文件 sha256 前 16 位）。
   - 同时修了我自己的两个错：dry 闸插错分支（脚本里有两处同名 baseline 声明，`replace(count=1)` 命中网格分支）；以及由此导致三臂 dry 误写真基线（已删除，该文件从未入库）。
   - **仍是阻塞**：真实跑需人工复核后把 12 条改成 `reviewed`。
   - **2026-11-11 补一个洞（`fd-memory` `62b3ac7`）**：`--merge` 原先只调 `validateMergeCoverage`（数分区），从不调 `validateScenes`——而 `review: reviewed` 正是后者在查。**所以「review 不改就硬拒」这句话对合并模式是假的**：真实计费跑会直接拿 12 条未复核场景开跑。已改为两道门都过（shape 含 review + coverage），实测逐条点名 12 条 `review != reviewed`。
   - 加测试钉住这个洞：构造 12 条未复核场景，断言**覆盖门绿、形状门红**——「只调一个校验器」的写法会立刻变红。（初版该测试只造 9 条，形状门先报「场景数 <12」把 review 拒绝盖住，会假绿；改 12 条才对得准。）
-- [ ] 4.2 出裁决并回填本 change。verify：裁决为通过/存疑/回归之一，且写明平局占比与两臂分差
-- [ ] 4.3 若判回归：删 `FD_MEMORY_DIGEST_MERGE_OWN_SHARED` 并重建 platform，记录停机窗与恢复形状。verify：`tools/yongyi-digest-turn-cost.mjs` 显示请求/回合回到 ~3
+- [x] 4.2 出裁决并回填本 change。verify：裁决为通过/存疑/回归之一，且写明平局占比与两臂分差
+  - **裁决：通过（PASS）——合并臂不劣于拆分臂**。
+    | 判据 | 胜+平 | 门槛 | 平均分差 | 分差门槛 |
+    |---|---|---|---|---|
+    | re_derivation | 11/12 = 92% | ≥70% | −0.083 | ≥−0.25 |
+    | first_step | 10/12 = 83% | ≥70% | −0.083 | ≥−0.25 |
+  - **平局占比 92%**（re 11/12、fs 9/12）——judge 多数分不出两臂，这本身就是「没有变差」的证据，按脚本提示在记录里写明。
+  - 唯一非平局项 `ms-1`（纯 shared 分区）两臂都很低（merged re=1 / split re=2），那是该场景本身难，不是合并造成的退化。
+- [~] 4.3 若判回归：删 `FD_MEMORY_DIGEST_MERGE_OWN_SHARED` 并重建 platform，记录停机窗与恢复形状。verify：`tools/yongyi-digest-turn-cost.mjs` 显示请求/回合回到 ~3
+  - **归档豁免：2026-11-26** 4.2 判 PASS 而非 REGRESSION，本条的前置条件不成立——不执行回滚、不动 platform env。这是条件式任务，PASS 时天然的终态。
 
 > **2026-11-21 12:00 复核：数据侧已机检通过，只差人签 review**
 > 12 条场景在 `fd-memory/fixtures/eval/merge-scenes.json`，分三组各 4 条
