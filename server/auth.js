@@ -76,6 +76,13 @@ export const AUTH_EXEMPT_PREFIXES = [
   // credential (x-facet-token, timing-safe compared in the route) — same
   // convention as /api/ops/: the route carries its own authentication, so the
   // session gate must not intercept it first. Inert (401) with no token.
+  // 店面族（establish-ai-native-ecommerce-stack / establish-ai-native-trade-discovery）：
+  // 匿名访客没有会话，agent 也没有。身份由 Bearer 里的委托 Grant 承载——网关（或
+  // cell 自身的同一份 handler）验签后注入 x-erp-grant-*。会话闸在这里拦等于把
+  // 店面变成需要登录，而它的全部意义就是「无账号也能读、无会话也能下单」。
+  // 2026-11-26 实测：cell 形态下 /shop 的 POST 被这道闸 401，trade-mcp 全部工具
+  // 报 fetch failed / undefined（网关形态没这问题——它的 /shop 注册在闸之前）。
+  "/shop/",
   "/api/trial-exec",
   // Mandate verdict channel (add-principal-disclosure-gate 1.5): the runner asks
   // the cell "may this outbound text be sent", over a deployment-injected bearer

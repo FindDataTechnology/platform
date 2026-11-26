@@ -23,3 +23,14 @@ test("两个都没有就是空串（调用方据此不出票，而不是随便�
 test("空白值当没有", () => {
   assert.equal(actorFromEnv({ TRADE_ACTOR: "   ", CELL_USER_EMAIL: "u@x" }), "u@x");
 });
+
+test("explain 不再输出 undefined: undefined", async () => {
+  const { explainForTest } = await import("./trade-mcp.js");
+  // 上游返回了 error 壳但字段缺失（旧实现会拼出 "undefined: undefined"）
+  assert.match(explainForTest({ status: 401, data: { error: {} } }), /upstream 401/);
+  assert.doesNotMatch(explainForTest({ status: 401, data: { error: {} } }), /undefined: undefined/);
+  // 正常错误码仍然照常展开
+  const ok = explainForTest({ status: 422, data: { error: { code: "BUDGET_EXHAUSTED", message: "超了", detail: { limit: "50" } } } });
+  assert.match(ok, /BUDGET_EXHAUSTED: 超了/);
+  assert.match(ok, /limit/);
+});

@@ -285,11 +285,16 @@ async function toolAccept({ tenant, quoteRef, qty, shipTo, channel, budget }) {
 
 // Turn an upstream error shell into a sentence the model can act on. The ERP's
 // closed error catalogue is the source of truth; we never invent a code.
+export function explainForTest(r) { return explain(r); }
 function explain(r) {
   const e = r.data?.error;
-  if (!e) return `upstream ${r.status}: ${JSON.stringify(r.data).slice(0, 300)}`;
+  // 兜底：上游返回了 error 壳但字段缺失时，旧实现会拼出 "undefined: undefined"
+  // ——那对排查毫无价值，还会让人以为是工具坏了而不是上游拒了。
+  if (!e || (!e.code && !e.message)) {
+    return `upstream ${r.status}: ${JSON.stringify(r.data).slice(0, 300)}`;
+  }
   const detail = e.detail && Object.keys(e.detail).length ? ` (${JSON.stringify(e.detail)})` : "";
-  return `${e.code}: ${e.message}${detail}${e.hint ? ` — ${e.hint}` : ""}`;
+  return `${e.code || "UPSTREAM"}: ${e.message || "(no message)"}${detail}${e.hint ? ` — ${e.hint}` : ""}`;
 }
 
 const server = new Server({ name: "trade", version: "1.0.0" }, { capabilities: { tools: {} } });
