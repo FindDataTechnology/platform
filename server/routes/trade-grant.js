@@ -38,6 +38,16 @@ export function registerTradeGrantRoute(ctx) {
   const fetchImpl = ctx.fetchImpl ?? globalThis.fetch;
 
   app.post("/api/trade/grant", async (req, res) => {
+    // 这条路挂在 AUTH_EXEMPT 里（MCP 子进程没有会话），所以必须自己守门：
+    // 只接受本机 loopback 的来源。跨机访问一律拒——否则任何能打到这个端口
+    // 的人都能替任意 act 签发一张有额度上限的票。
+    // shortcut: 只判来源地址，不判客户端证书；多副本/跨 pod 调用时升级为共享密钥。
+    const remote = String(req.socket?.remoteAddress || "");
+    const loopback = remote === "127.0.0.1" || remote === "::1" || remote === "::ffff:127.0.0.1";
+    if (!loopback) {
+      console.warn(`[trade-grant] refused non-loopback caller ${remote}`);
+      return res.status(403).json({ error: "loopback_only", message: "只接受本机调用" });
+    }
     const base = registryOrigin(env);
     const token = registryToken(env);
     if (!base || !token) {

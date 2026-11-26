@@ -40,7 +40,7 @@ function makeRes() {
   };
 }
 
-function bodyReq(body) { return { body }; }
+function bodyReq(body) { return { body, socket: { remoteAddress: "127.0.0.1" } }; }
 
 const ENV = {
   MARKET_REGISTRY_URL: "https://registry.test",
@@ -153,4 +153,19 @@ test("GRANT_ISSUER_TOKEN 优先于 AGENT_SERVING_REGISTRY_TOKEN", async () => {
   });
   await routes[0].h(bodyReq({ act: "a@b", run: "r1" }), makeRes());
   assert.equal(used, "Bearer issuer-key");
+});
+
+test("非 loopback 来源被拒（豁免会话闸后必须自带门）", async () => {
+  const { app, routes } = makeApp();
+  registerTradeGrantRoute({
+    app, env: ENV,
+    fetchImpl: async () => { throw new Error("should not reach registry"); },
+  });
+  const res = makeRes();
+  await routes[0].h(
+    { body: { act: "a@b", run: "r1" }, socket: { remoteAddress: "203.0.113.9" } },
+    res,
+  );
+  assert.equal(res.out.status, 403);
+  assert.equal(res.out.body.error, "loopback_only");
 });

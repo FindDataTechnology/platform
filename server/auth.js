@@ -82,6 +82,12 @@ export const AUTH_EXEMPT_PREFIXES = [
   // 店面变成需要登录，而它的全部意义就是「无账号也能读、无会话也能下单」。
   // 2026-11-26 实测：cell 形态下 /shop 的 POST 被这道闸 401，trade-mcp 全部工具
   // 报 fetch failed / undefined（网关形态没这问题——它的 /shop 注册在闸之前）。
+  // 交易委托票桥（establish-ai-native-trade-discovery 5.x）：trade MCP 子进程
+  // 无会话，它替 agent 换票。这条路**必须是内部通道**——它的安全边界不是
+  // 会话，而是「只为 aud=erp-vertical-api 出票 + 额度只能收窄 + act 必填」，
+  // 全在路由里（trade-grant.js）。会话闸在这里拦，等于 agent 永远拿不到票，
+  // 订单静默降级为「人下单」（2026-11-26 ego 实测）。
+  "/api/trade/grant",
   "/shop/",
   "/api/trial-exec",
   // Mandate verdict channel (add-principal-disclosure-gate 1.5): the runner asks
