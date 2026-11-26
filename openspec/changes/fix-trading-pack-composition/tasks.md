@@ -58,7 +58,7 @@
       leaf 齐全（含 `get_strategy` / `list_strategy_runs` / `stop_strategy`）。
       **注意**：`FULL_MODE_TOOL_SCOPE` 生产为关，allowlist 目前不生效；4.2 验的是**工具名唯一性与齐全性**，
       生效性在打开该开关后由 1.1 的闸保证。
-- [ ] 4.3 回归：`node --test scripts/test-market-annotations.mjs scripts/test-facet-market-ref-dispatch.mjs`
+- [x] 4.3 回归：`node --test scripts/test-market-annotations.mjs scripts/test-facet-market-ref-dispatch.mjs`
       以及 `openspec validate fix-trading-pack-composition --strict` 全绿。
 
 ## 5. 发布与验收

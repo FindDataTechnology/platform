@@ -65,6 +65,7 @@ test("four blocks read the user's own token and never leak it", async () => {
   // The field name is load-bearing: reading `total` against the live shape
   // left the overview reporting "部分缺失：当日盈亏" on a 200.
   assert.equal(out.blocks[0].data.daily_pnl, "12.5");
+  assert.match(out.blocks[0].data.cash, /^90000$/, "metrics trim Decimal(8) zeros too");
   assert.equal(out.blocks[0].error, undefined, "a fully covered account must not report missing parts");
   assert.equal(out.blocks[1].data[0].title, "600000");
   // The service speaks Decimal(8): a board shows "100", not "100.00000000".
