@@ -25,8 +25,11 @@ function registryOrigin(env) {
   return String(env.MARKET_REGISTRY_URL || env.REGISTRY_URL || "").replace(/\/+$/, "");
 }
 
+// GRANT_ISSUER_TOKEN 是专用凭据（能过 registry /api/grants 鉴权）。
+// AGENT_SERVING_REGISTRY_TOKEN 留着做兜底，但它实测跑不过该鉴权（401），
+// 混用只会让人误以为已接通。
 function registryToken(env) {
-  return String(env.AGENT_SERVING_REGISTRY_TOKEN || env.MARKET_REGISTRY_TOKEN || "");
+  return String(env.GRANT_ISSUER_TOKEN || env.AGENT_SERVING_REGISTRY_TOKEN || "");
 }
 
 export function registerTradeGrantRoute(ctx) {
@@ -41,7 +44,7 @@ export function registerTradeGrantRoute(ctx) {
       // ships-dark: the trade lane still works, orders just run as human ones.
       return res.status(503).json({
         error: "trade_grant_unconfigured",
-        message: "MARKET_REGISTRY_URL / AGENT_SERVING_REGISTRY_TOKEN 未配置",
+        message: "MARKET_REGISTRY_URL / GRANT_ISSUER_TOKEN 未配置",
       });
     }
     const body = req.body && typeof req.body === "object" ? req.body : {};

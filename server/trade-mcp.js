@@ -58,8 +58,12 @@ async function callJson(url, { method = "GET", body, headers = {}, timeoutMs = 2
 // as `TRADE_ACTOR` (set by the gateway when it spawns the cell); absent means
 // "no delegation" — orders then run without a grant budget, exactly as a human
 // placing the order would.
+// 谁是委托人：优先 TRADE_ACTOR（部署级覆盖），否则用 cell 自己的用户
+// （gateway spawner 按 cell 注入 CELL_USER_EMAIL）。一个人一份 mcp.json，
+// 所以不能在 mcp.json 里写死某个邮箱——那样所有用户都会以自己的名义替
+// 第一个用户花钱。
 function actor() {
-  return String(process.env.TRADE_ACTOR || "").trim();
+  return String(process.env.TRADE_ACTOR || process.env.CELL_USER_EMAIL || "").trim();
 }
 
 async function mintGrant({ budget, runId }) {

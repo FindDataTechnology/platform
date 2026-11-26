@@ -135,3 +135,18 @@ test("registry 返回无 token 时不透出成功", async () => {
   assert.notEqual(res.out.status, 200);
   assert.equal(res.out.body.token, undefined);
 });
+
+test("GRANT_ISSUER_TOKEN 优先于 AGENT_SERVING_REGISTRY_TOKEN", async () => {
+  let used;
+  const { app, routes } = makeApp();
+  registerTradeGrantRoute({
+    app,
+    env: { ...ENV, GRANT_ISSUER_TOKEN: "issuer-key", AGENT_SERVING_REGISTRY_TOKEN: "serving-key" },
+    fetchImpl: async (_u, init) => {
+      used = init.headers.authorization;
+      return { ok: true, json: async () => ({ token: "t", aud: "erp-vertical-api", exp: 1 }) };
+    },
+  });
+  await routes[0].h(bodyReq({ act: "a@b", run: "r1" }), makeRes());
+  assert.equal(used, "Bearer issuer-key");
+});
