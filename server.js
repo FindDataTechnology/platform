@@ -23,7 +23,7 @@ import * as migrate from "./migrate.js";
 import * as cron from "./cron.js";
 import * as extensionStore from "./extension-store.js";
 import * as catalog from "./catalog.js";
-import { initRegistryBridge, stopRegistryBridge } from "./registry-bridge.js";
+import { initRegistryBridge, stopRegistryBridge, getMarketEntries } from "./registry-bridge.js";
 import { resolveBundleSafe } from "./bundle-manifest.js";
 import { createAppContext } from "./server/context.js";
 import { registerAuth, normalizeAuthPath, FLEET_BRIDGE_PATHS } from "./server/auth.js";
@@ -772,6 +772,22 @@ function seedStartupMcpConfigs(mcpJsonServers) {
   if (!db.isDbReady()) return;
   for (const [name, config] of Object.entries(mcpJsonServers)) {
     extensionStore.seedMcpServer({ name, config, enabled: true });
+  }
+  // Retire seeded rows the operator removed from the baseline (fix-trading-
+  // pack-composition 3.2): the seed is INSERT OR IGNORE, so a baseline row
+  // removal must be mirrored here or the retired row shadows every later
+  // composition forever. Only seed-owned rows go (source "startup", origin
+  // "user"); user-created and bundled rows are never touched.
+  const retired = extensionStore.retireSeededRowsNotInBaseline(Object.keys(mcpJsonServers));
+  for (const name of retired) console.log(`[mcp] retired seeded "${name}" — no longer in the operator baseline`);
+  // Market-installed rows follow the catalog entry's endpoint (same change
+  // 5.1): the install freezes configTemplate.url at install time, so a row
+  // installed while the catalog advertised a dead endpoint keeps calling a 401
+  // forever. Rewritten in place when the market entry moved; rows without the
+  // market-install shape (no credentialRef) are never touched. The bridge
+  // snapshot may still be empty at first boot — the next boot catches up.
+  for (const moved of extensionStore.syncMarketRowUrls(getMarketEntries()?.mcpServers ?? [])) {
+    console.log(`[mcp] market row "${moved.name}" follows the catalog endpoint (${moved.from} → ${moved.to})`);
   }
   // One program, one row (2026-11-09): the deployment baseline and the packaged
   // bundle name the actions bridge differently — `actions` in mcp.json,

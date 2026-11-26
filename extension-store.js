@@ -135,6 +135,52 @@ export function removeMcpServer(name) {
   return db.deleteExtensionConfig(name);
 }
 
+// Retire seeded rows the operator removed from the baseline mcp.json (fix-
+// trading-pack-composition 3.2): seedExtensionConfig is INSERT OR IGNORE, so a
+// baseline row removal must be mirrored here or the retired row shadows every
+// later composition forever. Only rows the SEED owns are removed —
+// source "startup" + origin "user" is exactly the shape seedMcpServer leaves;
+// a user-created row (source "user") and a bundled row (origin "bundled") are
+// never touched. Returns the retired names.
+export function retireSeededRowsNotInBaseline(baselineNames) {
+  const keep = new Set(baselineNames);
+  const removed = [];
+  for (const row of listMcpServers()) {
+    if (
+      row.type === "mcp" &&
+      row.source === "startup" &&
+      row.origin === "user" &&
+      !keep.has(row.name)
+    ) {
+      removeMcpServer(row.name);
+      removed.push(row.name);
+    }
+  }
+  return removed;
+}
+
+// Market-installed rows follow the catalog entry's endpoint (same change 5.1):
+// installMcpRef freezes configTemplate.url at install time, so a row installed
+// while the catalog advertised a dead endpoint keeps calling a 401 forever.
+// Rewrite the URL in place when the market entry moved — the credential ref
+// and the admin's enable/disable choice are preserved, and rows without the
+// market-install shape (no credentialRef) are never touched. Returns what
+// moved.
+export function syncMarketRowUrls(marketEntries) {
+  const byName = new Map((marketEntries ?? []).map((e) => [e.name, e]));
+  const changed = [];
+  for (const row of listMcpServers()) {
+    if (row.type !== "mcp" || row.enabled === false) continue;
+    const entryUrl = byName.get(row.name)?.configTemplate?.url;
+    if (!entryUrl) continue;
+    if (row.config?.url && row.config.credentialRef && row.config.url !== entryUrl) {
+      updateMcpServer(row.name, { config: { ...row.config, url: entryUrl }, enabled: true });
+      changed.push({ name: row.name, from: row.config.url, to: entryUrl });
+    }
+  }
+  return changed;
+}
+
 export function toggleMcpServer(name, enabled) {
   const server = getMcpServer(name);
   if (!server) return null;
