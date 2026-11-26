@@ -44,8 +44,10 @@ function bodyReq(body) { return { body }; }
 
 const ENV = {
   MARKET_REGISTRY_URL: "https://registry.test",
-  AGENT_SERVING_REGISTRY_TOKEN: "tok-1",
+  GRANT_ISSUER_TOKEN: "tok-1",
   ERP_TRADE_GRANT_BUDGET: "500",
+  ERP_TRADE_AGENT_SUB: "agent:procurement-acme",
+  ERP_TENANT_ID: "acme",
 };
 
 test("未配置 registry 时 ships-dark，不伪造票", async () => {
@@ -80,6 +82,8 @@ test("只为一个 aud 出票，且 act 原样传给 registry", async () => {
   assert.equal(sent.url, "https://registry.test/api/grants");
   assert.equal(sent.body.aud, "erp-vertical-api");
   assert.equal(sent.body.act, "aloadtree@gmail.com");
+  assert.equal(sent.body.sub, "agent:procurement-acme");
+  assert.equal(sent.body.tenant, "acme");
   // 请求的 100 低于配置的 500 ⇒ 用 100
   assert.equal(sent.body.budget.amount, "100");
   assert.equal(res.out.status, 200);

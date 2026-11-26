@@ -44,7 +44,7 @@ export function registerTradeGrantRoute(ctx) {
       // ships-dark: the trade lane still works, orders just run as human ones.
       return res.status(503).json({
         error: "trade_grant_unconfigured",
-        message: "MARKET_REGISTRY_URL / GRANT_ISSUER_TOKEN 未配置",
+        message: "MARKET_REGISTRY_URL / GRANT_ISSUER_TOKEN / ERP_TRADE_AGENT_SUB / ERP_TENANT_ID 未配置",
       });
     }
     const body = req.body && typeof req.body === "object" ? req.body : {};
@@ -61,10 +61,24 @@ export function registerTradeGrantRoute(ctx) {
     const requested = String(body.budget ?? "").trim();
     const budget = pickLower(configured, requested);
 
+    // 机器凭据没有「caller 租户」可推断：registry 的 /api/grants 文档写明
+    // tenant 默认取 caller 的绑定，而这条路径没有 caller session。所以
+    // sub（agent 主体）与 tenant 必须由部署显式给出 —— 漏了就会被
+    // tenant_unresolved / principal_unregistered 拒签（2026-11-26 实测）。
+    const sub = String(env.ERP_TRADE_AGENT_SUB || "").trim();
+    const tenant = String(env.ERP_TENANT_ID || "").trim();
+    if (!sub || !tenant) {
+      return res.status(503).json({
+        error: "trade_grant_unconfigured",
+        message: "ERP_TRADE_AGENT_SUB / ERP_TENANT_ID 未配置（机器凭据无法自推断租户）",
+      });
+    }
     const payload = {
       aud: TRADE_AUD,
       run,
+      sub,
       act,
+      tenant,
       scope: ["order.write"],
       ttl_seconds: Math.min(Number(env.ERP_TRADE_GRANT_TTL || 900), HARD_MAX_TTL_SECONDS),
       ...(budget ? { budget: { amount: budget, currency: "CNY" } } : {}),
