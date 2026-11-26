@@ -9,15 +9,14 @@
 // dead or wrong and is rejected outright; a network failure stores anyway (a
 // service outage must not block saving a credential).
 //
-// The probe target is derived from the operator baseline mcp.json row (single
-// source of the service origin, never re-hardcoded here) — same discipline as
-// the connector routes.
+// The probe target / card hint comes from the origin chain (fix-trading-pack-
+// composition 3.3): the market entry's consumption endpoint (the same address
+// a connection composes — the duplicate baseline row is gone) →
+// PAPER_TRADING_SERVICE_ORIGIN → none. Without an origin, pasting still works
+// (shape check only) and the card carries no service URL.
 
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import * as paperTradingCredentials from "../../paper-trading-credentials.js";
-
-const MCP_CONFIG_PATH = path.resolve(process.env.MCP_CONFIG_PATH || "mcp.json");
+import { findMarketMcpEntry } from "../../extension-store.js";
 
 function identity(req) {
   return req.ssoUser || req.user || null;
@@ -36,31 +35,25 @@ function requireOwner(req, res, ctx) {
   return true;
 }
 
-// The paper-trading server row from the operator baseline — the probe target
-// and the single source of the service origin. null when the deployment's
-// mcp.json has no such row: pasting still works (shape check only), which
-// keeps the credential path testable in fixtures and lets a self-hoster wire
-// their own row whenever they want.
-function paperTradingRow() {
+// The origin chain: the market entry's consumption endpoint first (it is what
+// a connection composes — one address, never two), then the operator env
+// override, then none. null = the probe is skipped and the card has no hint;
+// that is the same advisory-probe degradation as before, not an error.
+// `findEntry` is the test seam for the three forms (entry / env / neither).
+export async function paperTradingOrigin({ findEntry = findMarketMcpEntry } = {}) {
   try {
-    const row = JSON.parse(readFileSync(MCP_CONFIG_PATH, "utf8")).mcpServers?.["paper-trading"];
-    return row && typeof row.url === "string" ? row : null;
+    const entry = await findEntry("fd-paper-trading");
+    const url = entry?.configTemplate?.url;
+    if (typeof url === "string" && url.trim()) return new URL(url.trim()).origin;
   } catch {
-    return null;
+    // market source unavailable or a malformed entry URL → env fallback
   }
+  const envOrigin = String(process.env.PAPER_TRADING_SERVICE_ORIGIN || "").trim().replace(/\/+$/, "");
+  return envOrigin || null;
 }
 
-function paperTradingOrigin(url) {
-  try {
-    return new URL(url).origin;
-  } catch {
-    return null;
-  }
-}
-
-function connectionPayload(email) {
-  const row = paperTradingRow();
-  const origin = row ? paperTradingOrigin(row.url) : null;
+async function connectionPayload(email) {
+  const origin = await paperTradingOrigin();
   return {
     ...paperTradingCredentials.status(email),
     // Deployment config, not a secret — where the card's "get a token" hint
@@ -101,7 +94,10 @@ export function registerPaperTradingRoutes(ctx) {
     if (!db.isDbReady()) {
       return res.status(503).json({ error: "Paper-trading credentials are disabled (database unavailable)" });
     }
-    res.json(connectionPayload(identity(req)?.email ?? null));
+    connectionPayload(identity(req)?.email ?? null).then(
+      (payload) => res.json(payload),
+      (e) => res.status(500).json({ error: e?.message || "failed to resolve the service origin" }),
+    );
   });
 
   // Paste an `fdt_` token minted on the service web. Shape first (the fdt_
@@ -122,8 +118,7 @@ export function registerPaperTradingRoutes(ctx) {
     if (!value.startsWith("fdt_")) {
       return res.status(400).json({ error: "That is not a paper-trading token — service tokens start with fdt_" });
     }
-    const row = paperTradingRow();
-    const origin = row ? paperTradingOrigin(row.url) : null;
+    const origin = await paperTradingOrigin();
     if (origin && (await probeRejected(origin, value))) {
       // The token itself answered 401: revoked or never valid. Never echoed back.
       return res.status(400).json({ error: "The paper-trading service rejected this token (revoked or invalid). Mint a fresh one on the service web." });
@@ -138,7 +133,7 @@ export function registerPaperTradingRoutes(ctx) {
     reapplyProfile(ctx, email, user?.groups ?? null);
   });
 
-  // Disconnect: the row goes away, so the next profile write omits the
+  // Disconnect: the credential goes away, so the next profile write omits the
   // paper-trading server. Revocation is the user's own move on the service web
   // (a paste carries no server-side revocation handle) — never blocked here.
   app.delete("/api/paper-trading/connection", (req, res) => {
@@ -149,7 +144,10 @@ export function registerPaperTradingRoutes(ctx) {
     const user = identity(req);
     const email = user?.email ?? null;
     paperTradingCredentials.disconnect(email);
-    res.json({ ok: true, ...connectionPayload(email) });
+    connectionPayload(email).then(
+      (payload) => res.json({ ok: true, ...payload }),
+      (e) => res.status(500).json({ error: e?.message || "failed to resolve the service origin" }),
+    );
     reapplyProfile(ctx, email, user?.groups ?? null);
   });
 }

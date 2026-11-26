@@ -43,13 +43,16 @@ process.env.DB_PATH = path.join(TMP, "platform.db");
 process.env.PLATFORM_DATA_DIR = TMP;
 process.env.DSH_HOME = path.join(TMP, "dsh");
 process.env.MCP_CONFIG_PATH = path.join(TMP, "mcp.json");
-process.env.MARKET_REGISTRY_URL = "https://registry.example.test";
 process.env.MARKET_REGISTRY_TOKEN = "service-token";
 delete process.env.REGISTRY_URL;
 fs.mkdirSync(process.env.DSH_HOME, { recursive: true });
 
-// The paper-trading baseline row points at the local probe stub, so the paste
-// route's liveness probe is fully controllable from this file.
+// The local probe stub is BOTH the service the route probes and the fixture
+// registry host: the registry rows below carry no mcp_endpoint, so mapServer
+// derives {MARKET_REGISTRY_URL}/{path}/mcp — which lands on this stub. The
+// paper-trading origin chain (market entry first) therefore resolves to
+// PROBE_ORIGIN for every route test; forms 2/3 are unit-tested via the
+// resolver seam below.
 let probeStatus = 200;
 let probeSawToken = null;
 let probePath = null;
@@ -61,6 +64,7 @@ const probeServer = createServer((req, res) => {
 });
 await new Promise((resolve) => probeServer.listen(0, "127.0.0.1", resolve));
 const PROBE_ORIGIN = `http://127.0.0.1:${probeServer.address().port}`;
+process.env.MARKET_REGISTRY_URL = PROBE_ORIGIN;
 function writeMcpJson(paperTradingRow = true) {
   const mcpServers = {
     "file-server": { url: "https://file.example/mcp" },
@@ -88,7 +92,7 @@ const extensionStore = await import("../extension-store.js");
 const packStore = await import("../pack-store.js");
 const { writeMcpPatch } = await import("../dsh-profile.js");
 const { registerAuth } = await import("../server/auth.js");
-const { registerPaperTradingRoutes } = await import("../server/routes/paper-trading.js");
+const { registerPaperTradingRoutes, paperTradingOrigin } = await import("../server/routes/paper-trading.js");
 const { registerExtensionRoutes } = await import("../server/routes/extensions.js");
 const { attachDshEvents } = await import("../server/dsh-events.js");
 const bridge = await import("../registry-bridge.js");
@@ -416,7 +420,7 @@ test("4.2 market card install: paper-trading entry refused without its own crede
   // The registry-line entry still installs under registry's own credential.
   const law = await request(ctx.app, "POST", "/api/extensions/mcp", {
     headers: ADMIN,
-    body: { name: "law-bench", config: { url: "https://registry.example.test/law-bench/mcp" } },
+    body: { name: "law-bench", config: { url: `${PROBE_ORIGIN}/law-bench/mcp` } },
   });
   assert.equal(law.status, 200);
   assert.equal(law.body.config.credentialRef, "registry");
@@ -557,9 +561,40 @@ test("3.1 probe verdicts: 401 rejects, 5xx stores, no baseline row = shape check
   assert.equal(stored.body.connected, true);
   paperTradingCredentials.disconnect("probe5xx@x.test");
 
-  // No baseline row: the probe is skipped, the shape check alone decides.
+  // Origin chain (fix-trading-pack-composition 3.3) — forms 2 and 3 unit-tested
+  // through the resolver's entry-finder seam, plus a malformed-URL degradation.
+  delete process.env.PAPER_TRADING_SERVICE_ORIGIN;
+  assert.equal(
+    await paperTradingOrigin({ findEntry: async () => ({ configTemplate: { url: "https://paper.example.test/fd-paper-trading/mcp/" } }) }),
+    "https://paper.example.test",
+    "form 1: the market entry's consumption endpoint wins (origin, trailing slash dropped)",
+  );
+  process.env.PAPER_TRADING_SERVICE_ORIGIN = `${PROBE_ORIGIN}/`;
+  assert.equal(
+    await paperTradingOrigin({ findEntry: async () => null }),
+    PROBE_ORIGIN,
+    "form 2: env override when the market carries no entry (trailing slash trimmed)",
+  );
+  delete process.env.PAPER_TRADING_SERVICE_ORIGIN;
+  assert.equal(
+    await paperTradingOrigin({ findEntry: async () => null }),
+    null,
+    "form 3: neither source ⇒ no origin (probe skipped, card has no hint)",
+  );
+  // A malformed entry URL degrades to the env fallback, never a throw.
+  process.env.PAPER_TRADING_SERVICE_ORIGIN = PROBE_ORIGIN;
+  assert.equal(
+    await paperTradingOrigin({ findEntry: async () => ({ configTemplate: { url: "not a url" } }) }),
+    PROBE_ORIGIN,
+  );
+  delete process.env.PAPER_TRADING_SERVICE_ORIGIN;
+
+  // Route-level form 1: the fixture registry derives {MARKET_REGISTRY_URL}/
+  // fd-paper-trading/mcp (== the probe stub, no mcp_endpoint on the row), so
+  // the paste probes and the card hint report the market-derived origin with
+  // no env override present.
   probeSawToken = null;
-  writeMcpJson(false);
+  delete process.env.PAPER_TRADING_SERVICE_ORIGIN;
   const ctx3 = ptCtx();
   const noProbe = await request(ctx3.app, "POST", "/api/paper-trading/connection", {
     headers: { "x-forwarded-email": "norow@x.test", "x-forwarded-groups": "" },
@@ -567,14 +602,12 @@ test("3.1 probe verdicts: 401 rejects, 5xx stores, no baseline row = shape check
   });
   assert.equal(noProbe.status, 200);
   assert.equal(noProbe.body.connected, true);
-  assert.equal(probeSawToken, null, "no probe fired without a baseline row");
-  // GET still answers, with no service URL to point at.
-  const getNoRow = await request(ctx3.app, "GET", "/api/paper-trading/connection", {
+  assert.equal(probeSawToken, `Bearer ${TOKEN}`, "form 1 at the route fires the probe");
+  const getOrigin = await request(ctx3.app, "GET", "/api/paper-trading/connection", {
     headers: { "x-forwarded-email": "norow@x.test", "x-forwarded-groups": "" },
   });
-  assert.equal(getNoRow.body.serviceUrl, null);
+  assert.equal(getOrigin.body.serviceUrl, PROBE_ORIGIN, "the card hint follows the market-derived origin");
   paperTradingCredentials.disconnect("norow@x.test");
-  writeMcpJson();
   probeStatus = 200;
 });
 

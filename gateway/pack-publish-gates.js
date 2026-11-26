@@ -20,6 +20,7 @@ import {
   probeMcpToolNames,
   toolFaceErrors,
   toolClosureErrors,
+  skillDeclarationErrors,
 } from "../lib/publish-tool-gate.js";
 import { officialEnGateBody, officialEnGateEnabled } from "../lib/pack-locale-coverage.js";
 import { resolveBundleSafe } from "../bundle-manifest.js";
@@ -208,6 +209,20 @@ export async function collectPublishVerdict(manifest, { shortCircuit = false, pr
         );
       }
     }
+  }
+  // Declaration coherence (fix-trading-pack-composition): what a skill NAMES
+  // must be what the pack GRANTS. Enforced unconditionally — the spec forbids
+  // letting this one ride as a warning (MUST NOT 以警告代替): a skill telling
+  // the model to call an ungranted tool is the silent-degradation shape that
+  // shipped 柏讯·模拟交易套件 16/19 on 2026-11-25. Fenced hits warn and are
+  // never fatal; only prose hits reject. Pure functions — no registry round-trip.
+  const coherence = skillDeclarationErrors(manifest);
+  for (const w of coherence.warnings) {
+    console.warn(`[publish-skill-coherence-gate] warn-only pack='${manifest?.name ?? "unnamed"}': ${w.error}`);
+  }
+  if (coherence.errors.length > 0) {
+    push("skillCoherence", 400, { error: "Invalid manifest", errors: coherence.errors, skillCoherence: true });
+    if (shortCircuit) return items;
   }
   // Builder face gate (add-team-building-first-run 5.4): unscoped when the
   // publisher is an official author — see builderFaceErrors.

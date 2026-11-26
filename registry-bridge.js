@@ -220,16 +220,15 @@ function plainMetadataAnnotations(v) {
 // ── mappers: registry API shapes → paas catalog shapes ───────────────────────
 
 // Server summary → market MCP entry. requiresConfig is derived downstream from
-// the headers placeholder (extension-store), so gateway entries always sort as
-// "needs config" and the setup form asks for the token at install time.
-// Live-probed note: mcp_endpoint is currently null on list responses; the
-// derived {REGISTRY_URL}/{path}/mcp URL is confirmed working (registry's own
-// test-mcp-client.sh uses the same shape). The registry's own mcp_endpoint /
-// proxy_pass_url are upstream addressing — NEVER client-visible (they point at
-// mesh nodes / tailnet IPs). The gateway route {REGISTRY_URL}/{path}/mcp is the
-// only sanctioned consumer URL, so mapServer derives it unconditionally; the
-// guard below rewrites any internal-form URL that somehow reaches an assembly
-// exit (defense in depth for future callers).
+// the headers placeholder (extension-store), so entries always sort as "needs
+// config" and the setup form asks for the token at install time.
+// The consumption endpoint is the registry's own mcp_endpoint override when it
+// is public-form (a server that authenticates callers per request — the gateway
+// strips Authorization, so the gateway path would be a permanent 401), else the
+// derived {REGISTRY_URL}/{path}/mcp. The registry's proxy_pass_url is upstream
+// addressing — NEVER client-visible (mesh nodes / tailnet IPs) — and no path
+// here renders it; consumerEndpoint() rewrites any internal-form URL that
+// somehow reaches an assembly exit (defense in depth for future callers).
 
 // Matches deployment-internal hosts: mesh MagicDNS names, tailnet CGNAT,
 // loopback, and bare-IP:port forms. Anything hit means upstream addressing
@@ -255,7 +254,14 @@ function consumerEndpoint(name, candidate) {
 function mapServer(s) {
   if (!s?.path || s.is_enabled === false) return null;
   const name = pathToName(s.path);
-  const endpoint = gatewayEndpoint(name);
+  // Consumption endpoint overrides gateway derivation (fix-trading-pack-
+  // composition): a server that authenticates callers itself (per-request
+  // Authorization, e.g. fd-paper-trading on paper.finddatatech.cloud) is
+  // 401 behind the gateway forever. The registry's own list rows now carry
+  // mcp_endpoint; a public-form value is the address a caller can actually
+  // authenticate against — same guard posture as consumerEndpointFor, so an
+  // internal-form value never leaks and still falls back to the gateway.
+  const endpoint = consumerEndpoint(name, typeof s.mcp_endpoint === "string" ? s.mcp_endpoint : "");
   return {
     name,
     displayName: s.display_name || name,

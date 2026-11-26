@@ -263,9 +263,11 @@ test("align: real bundled catalog meets a real composed server set", async () =>
   // boot path does that before the first profile write (server.js). Mirror it.
   const { initRegistryBridge } = await import("../registry-bridge.js");
   initRegistryBridge({});
-  // The production-shaped case: a cell that composes the short names.
+  // The production-shaped case (post-merge, fix-trading-pack-composition):
+  // a cell composes the registry name directly — the old short "paper-trading"
+  // baseline row is gone and the pack install composes as fd-paper-trading.
   const composed = {
-    "facet-market": {}, "paper-trading": {}, "wire-ops": {}, "lex-ops": {},
+    "facet-market": {}, "fd-paper-trading": {}, "wire-ops": {}, "lex-ops": {},
     "wanxing-ops": {}, actions: {}, fleet: {},
   };
   const aligned = alignBriefsToComposedNames(await getCanonicalBriefs(), composed);

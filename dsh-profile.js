@@ -2236,10 +2236,15 @@ const TOOL_DESCRIPTION_FILE = "tool-description.json";
 export const ANNOTATION_NAME_ALIASES = Object.freeze({
   "facet-market": "facet-market-mcp",
   "facet-ops": "facet-ops-mcp",
-  "paper-trading": "fd-paper-trading",
   "wire-ops": "wire-ops-mcp",
   "lex-ops": "lex-ops-mcp",
   "wanxing-ops": "wanxing-ops-mcp",
+  // "paper-trading" was aliased to "fd-paper-trading" until the duplicate
+  // baseline row died (fix-trading-pack-composition 3.2): the pack install is
+  // now the only compose source and composes AS fd-paper-trading, so briefs
+  // match directly. The credential REF "paper-trading" (paper-trading-
+  // credentials.js / the connections card) is a different namespace — 壹座-side
+  // credential refs, never a composed server name.
 });
 
 // Re-key catalog briefs onto the names this composition actually registers.
