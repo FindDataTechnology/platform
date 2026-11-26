@@ -171,6 +171,10 @@ export function syncMarketRowUrls(marketEntries) {
   const changed = [];
   for (const row of listMcpServers()) {
     if (row.type !== "mcp" || row.enabled === false) continue;
+    // Only rows a MARKET install created (addMcpServer → source "user"): the
+    // baseline seed (source "startup") carries the operator's own URL on
+    // purpose and must never be rewritten toward the market.
+    if (row.source !== "user") continue;
     const entryUrl = byName.get(row.name)?.configTemplate?.url;
     if (!entryUrl) continue;
     if (row.config?.url && row.config.credentialRef && row.config.url !== entryUrl) {

@@ -23,7 +23,7 @@ import * as migrate from "./migrate.js";
 import * as cron from "./cron.js";
 import * as extensionStore from "./extension-store.js";
 import * as catalog from "./catalog.js";
-import { initRegistryBridge, stopRegistryBridge, getMarketEntries } from "./registry-bridge.js";
+import { initRegistryBridge, stopRegistryBridge, getMarketEntries, refreshRegistry } from "./registry-bridge.js";
 import { resolveBundleSafe } from "./bundle-manifest.js";
 import { createAppContext } from "./server/context.js";
 import { registerAuth, normalizeAuthPath, FLEET_BRIDGE_PATHS } from "./server/auth.js";
@@ -769,7 +769,7 @@ if (ctx.DEMO_SANDBOX) {
 // host-side config sources unchanged); writeMcpPatch reads the DB but does not
 // seed it, so the seeding must happen here before the patch is written.
 function seedStartupMcpConfigs(mcpJsonServers) {
-  if (!db.isDbReady()) return;
+  if (!db.isDbReady()) return null;
   for (const [name, config] of Object.entries(mcpJsonServers)) {
     extensionStore.seedMcpServer({ name, config, enabled: true });
   }
@@ -784,11 +784,21 @@ function seedStartupMcpConfigs(mcpJsonServers) {
   // 5.1): the install freezes configTemplate.url at install time, so a row
   // installed while the catalog advertised a dead endpoint keeps calling a 401
   // forever. Rewritten in place when the market entry moved; rows without the
-  // market-install shape (no credentialRef) are never touched. The bridge
-  // snapshot may still be empty at first boot — the next boot catches up.
-  for (const moved of extensionStore.syncMarketRowUrls(getMarketEntries()?.mcpServers ?? [])) {
-    console.log(`[mcp] market row "${moved.name}" follows the catalog endpoint (${moved.from} → ${moved.to})`);
-  }
+  // market-install shape (no credentialRef) are never touched.
+  //
+  // The bridge snapshot lands ASYNC after initRegistryBridge (seedStartupMcp-
+  // Configs runs BEFORE it, measured 2026-11-26: 924 vs 987), so the first pass
+  // here sees an empty market — hence the promise returned for the caller to
+  // re-run this once the first snapshot lands. The TTL keeps later edits fresh
+  // through the same call in refreshHook.
+  const syncMarket = () => {
+    for (const moved of extensionStore.syncMarketRowUrls(getMarketEntries()?.mcpServers ?? [])) {
+      console.log(`[mcp] market row "${moved.name}" follows the catalog endpoint (${moved.from} → ${moved.to})`);
+    }
+  };
+  const sawMarket = (getMarketEntries()?.mcpServers ?? []).length > 0;
+  syncMarket();
+  const firstMarketSync = () => (sawMarket ? Promise.resolve() : refreshRegistry());
   // One program, one row (2026-11-09): the deployment baseline and the packaged
   // bundle name the actions bridge differently — `actions` in mcp.json,
   // `actions-mcp` in platform.bundle.json — and seeding keys on NAME, so a
@@ -838,6 +848,7 @@ function seedStartupMcpConfigs(mcpJsonServers) {
     // program under a third name.
     seededRows.push({ name, config, enabled });
   }
+  return firstMarketSync();
 }
 
 // ── dsh runtime path ──────────────────────────────────────────────────────────
@@ -921,7 +932,7 @@ async function initDshAgent() {
   // runtime patch but does NOT seed the DB — seeding is UI-only (Task 4.1).
   let dshMcpJson = {};
   try { dshMcpJson = JSON.parse(await readFile(MCP_CONFIG_PATH, "utf8")).mcpServers || {}; } catch {}
-  seedStartupMcpConfigs(dshMcpJson);
+  ctx.firstMarketSync = seedStartupMcpConfigs(dshMcpJson);
 
   // The selected agent mode is a persisted user preference (agent.preset);
   // `standard` until a DB row exists. Validate it BEFORE the child spawns AND
@@ -985,6 +996,9 @@ async function initDshAgent() {
   // empty brief set and nothing re-ran it. fetchImpl-independent and
   // idempotent; the module also arms the refresh timer here.
   initRegistryBridge({ broadcast: ctx.broadcast });
+  // First snapshot is async (see seedStartupMcpConfigs): re-run the market-row
+  // endpoint follow-up once it lands, in the background — boot never waits.
+  ctx.firstMarketSync?.then(() => db.isDbReady() && extensionStore.syncMarketRowUrls(getMarketEntries()?.mcpServers ?? [])).catch(() => {});
 
   let mcpPatchPath = await writeMcpPatch({ mcpOverlay: cellMcpOverlay, userGroups: cellOwnerGroups, ownerEmail: ctx.runtimeOwnerEmail, agentPreset: ctx.currentPreset, workspace: bootWorkspace.path, auditorFaces: computeAuditorFaces(), enrichmentEnabled: db.getPreference("tool.description.enrichment") !== "false" });
 
