@@ -34,3 +34,21 @@ test("explain 不再输出 undefined: undefined", async () => {
   assert.match(ok, /BUDGET_EXHAUSTED: 超了/);
   assert.match(ok, /limit/);
 });
+
+test("目录地址优先取 K8s 注入的 SERVICE_HOST（不受 mcp.json 陈旧影响）", async () => {
+  const { directoryBaseForTest } = await import("./trade-mcp.js");
+  // K8s 注入存在 ⇒ 用它，忽略可能过期的 SHOP_DIRECTORY_URL
+  assert.equal(
+    directoryBaseForTest({
+      FD_SHOP_DIRECTORY_SERVICE_HOST: "10.43.149.64",
+      FD_SHOP_DIRECTORY_SERVICE_PORT: "80",
+      SHOP_DIRECTORY_URL: "http://stale.svc.cluster.local",
+    }),
+    "http://10.43.149.64:80",
+  );
+  // 没有 K8s 注入（本地 dev）⇒ 用显式配置
+  assert.equal(
+    directoryBaseForTest({ SHOP_DIRECTORY_URL: "http://127.0.0.1:8099" }),
+    "http://127.0.0.1:8099",
+  );
+});

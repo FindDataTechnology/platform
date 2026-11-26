@@ -34,6 +34,15 @@ import { fetchWithTimeout } from "../lib/fetch-with-timeout.js";
 // stdout carries JSON-RPC; anything else must go to stderr.
 console.log = (...args) => console.error(...args);
 
+export function directoryBaseForTest(env) {
+  const svcHost = String(env.FD_SHOP_DIRECTORY_SERVICE_HOST || "").trim();
+  const svcPort = String(env.FD_SHOP_DIRECTORY_SERVICE_PORT || "80").trim();
+  if (svcHost) return `http://${svcHost}:${svcPort}`;
+  const raw = String(env.SHOP_DIRECTORY_URL || "").replace(/\/+$/, "");
+  if (raw) return raw;
+  const host = (env.HOST || "localhost").replace(/^0\.0\.0\.0$/, "127.0.0.1");
+  return `http://${host}:${env.PORT || 3000}`;
+}
 function origin(envKey, fallback) {
   const raw = String(process.env[envKey] || "").replace(/\/+$/, "");
   if (raw) return raw;
@@ -42,7 +51,20 @@ function origin(envKey, fallback) {
 }
 
 const tradeBase = () => origin("TRADE_API_URL", "http://");
-const directoryBase = () => origin("SHOP_DIRECTORY_URL", "http://");
+
+// 目录地址的解析顺序（2026-11-26 实测定型）：
+//   1. K8s 注入的 FD_SHOP_DIRECTORY_SERVICE_HOST —— **最可靠**：它由 kubelet 从
+//      Service 自身维护，不经过 mcp.json → dsh patch → 子进程 env 这条会过期的链路。
+//      实测：配置项在 cell 的 patch 里残留旧值（集群服务名），而 pod 是
+//      dnsPolicy: Default（mesh DNS），服务名永远 ENOTFOUND，工具面整片 502。
+//   2. 显式配置 SHOP_DIRECTORY_URL（本地 dev / 非 K8s 部署用）。
+//   3. 自身 origin（既不是目录也不是 trade —— 只作最后兜底，会诚实失败）。
+const directoryBase = () => {
+  const svcHost = String(process.env.FD_SHOP_DIRECTORY_SERVICE_HOST || "").trim();
+  const svcPort = String(process.env.FD_SHOP_DIRECTORY_SERVICE_PORT || "80").trim();
+  if (svcHost) return `http://${svcHost}:${svcPort}`;
+  return origin("SHOP_DIRECTORY_URL", "http://");
+};
 
 async function callJson(url, { method = "GET", body, headers = {}, timeoutMs = 20_000 } = {}) {
   const res = await fetchWithTimeout(url, {
