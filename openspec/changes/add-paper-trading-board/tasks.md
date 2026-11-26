@@ -4,22 +4,22 @@
 
 ## 1. 端点核对（写代码前）
 
-- [ ] 1.1 在 `fd-paper-trading/src/fd_paper_trading/api/routes/` 里逐个确认四块要用的真实端点与字段：
+- [x] 1.1（已核：/api/v1/accounts、/{id}、/positions、/daily-pnl、/orders、/strategy-runs）在 `fd-paper-trading/src/fd_paper_trading/api/routes/` 里逐个确认四块要用的真实端点与字段：
       账户列表 / 账户摘要 / 持仓 / 订单（含 limit 与 status 过滤）/ 策略列表 / 某策略的 runs /
       日盈亏。把确切路径与响应字段抄进本 change 的 `design.md` 附录（不改 design 结构）。
       验证：每个端点用真 token 在 pod 内 `curl` 一次均为 200，输出留 `reports/`。
 
 ## 2. 适配器
 
-- [ ] 2.1 `lib/board-adapters.js` 新增 `PaperTradingBoardAdapter extends BoardAdapter`：
+- [x] 2.1（已做）`lib/board-adapters.js` 新增 `PaperTradingBoardAdapter extends BoardAdapter`：
       `fetchBlocks(ctx)` 按 D1 四块取数；`unconnected(reason)` 复用同一形状
       （`connectPath: connectPathForRef(PAPER_TRADING_CREDENTIAL_REF)`）。
       验证：`node --test scripts/test-paper-trading-board.mjs`。
-- [ ] 2.2 凭据：`deps.liveToken(email, "paper-trading")`；任一请求 401 ⇒
+- [x] 2.2（已做，测试覆盖三路径）凭据：`deps.liveToken(email, "paper-trading")`；任一请求 401 ⇒
       `deps.markInvalid(email,"paper-trading")` 后整页 `unconnected("expired")`；非 401 失败 ⇒ 只该块
       `error`。验证：测试覆盖三种路径（无 token / 401 / 单块 500）。
-- [ ] 2.3 只读：四块都不带 `actions`。验证：测试对每个块断言 `actions === undefined`。
-- [ ] 2.4 注册：`ADAPTERS` 增 `["paper-trading", new PaperTradingBoardAdapter()]`。
+- [x] 2.3（已做）只读：四块都不带 `actions`。验证：测试对每个块断言 `actions === undefined`。
+- [x] 2.4（已做 + BOARD_LINES）注册：`ADAPTERS` 增 `["paper-trading", new PaperTradingBoardAdapter()]`。
       验证：`listBoardLines()` 含 `paper-trading`；`scripts/test-board-tabs-agreement.mjs` 不回归。
 
 ## 3. 卡片与入口
@@ -33,7 +33,7 @@
 
 ## 4. 测试与闸
 
-- [ ] 4.1 `scripts/test-paper-trading-board.mjs`（假上游 HTTP）：四块渲染真实形状、401 清凭据、
+- [x] 4.1（已做，5/5）`scripts/test-paper-trading-board.mjs`（假上游 HTTP）：四块渲染真实形状、401 清凭据、
       单块失败不传染、每块带深链、无 actions、无模型回合（断言适配器路径不 import 任何
       copilot/agent 模块）。验证：`node --test` 全绿。
 - [ ] 4.2 把该测试纳入既有 board 测试集合的入口（若 `package.json` 有 `test:boards` 之类就加进去，
