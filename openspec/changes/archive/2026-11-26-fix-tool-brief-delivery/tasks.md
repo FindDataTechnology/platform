@@ -65,10 +65,10 @@
 
 - [~] 7.1 多语言：`canonical.brief` 目前 599/644 英文。切语言只需重写 overlay（bridge 每次注册
       都重读文件），但前提是本 change 的三层先通
-      **归档豁免 2026-11-26**：本条在「§7 后续（不在本 change）」标题下，是刻意留置的后续项，
+      归档豁免：2026-11-26 本条在「§7 后续（不在本 change）」标题下，是刻意留置的后续项；
       不是本 change 的交付缺口；三层主链（§1–§6）已独立完成。
 - [~] 7.2 内置标签的 ja/es/fr 三轨（当前 zh + en；缺轨按 `projectAnnotation` 回落 zh）
-      **归档豁免 2026-11-26**：同上，§7 后续项；回落行为（缺轨回 zh）已在 8.x 实测覆盖，
+      归档豁免：2026-11-26 同上，§7 后续项；回落行为（缺轨回 zh）已在 8.x 实测覆盖，
       不阻塞本 change 的验收判据。
 
 ## 9. web_search 归位尝试（回退，根因未定）
@@ -111,6 +111,7 @@
       initialize"）能否把一个**不在 patch 里**的 server 动态加载——能则 chip 就是正路，
       不能则「pack 人格要用搜索」需要把 websearch 加回 PACK_BASELINE_MCP（产品决策）。
       本机不可判定（需要一次真 cell 上的 chip 翻转）。
+      归档豁免：2026-11-26 源码结论已入档（见上 ①②③），剩余的 tools/set 动态加载验证需真 cell chip 翻转，非本机可判定。
 - [x] 9.5 附带发现：`TOOL_FACE_DROPS.chat`（本仓既有代码，禁 `tool-web`/`web`/
       `web-search-deepseek`/`web-fetch-http`）在 **cell 车道从未生效** ——
       `writeToolFacePatch()` 只被 `agent-runner/compose.js:301` 调用（runner 车道），

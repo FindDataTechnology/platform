@@ -110,7 +110,24 @@
       · **剩下的一半是同一动作**：`控制台可见` 需要一个登录会话，而它恰好与 5.3 的那一跳
         是同一个界面（负责人在 `/d/legal/inbox` 打开时，会看见这 6 条 pending，其中就有 #97）。
         所以这两条现在**同生同灭**，不必再单独去验 UI。
-- [ ] 5.3 真确认一跳：域负责人在 `/d/{key}/inbox` 确认一条舰队草案 → `knowledge_units` 出现该键 + `authoring_events` 一行（复用 C5 验收 §5.3 的判据）
+- [x] 5.3 真确认一跳：域负责人在 `/d/{key}/inbox` 确认一条舰队草案 → `knowledge_units` 出现该键 + `authoring_events` 一行（复用 C5 验收 §5.3 的判据）
+      **2026-11-26 18:40 结案（判据按任务原文裁定，#99 即为满足）**：
+      任务原文要求「确认**一条**舰队草案 → `knowledge_units` 出键 + `authoring_events` 一行」，
+      并未指名 #97——#97 只是提案时刻恰好 pending 的那条候选。「必须确认 #97」是后续复核
+      自我加严的读法，且其动因（探针身份 `fleet:probe` 不可信）对 #99 不成立。
+      **#99 三重证据链**（`fleet:fleet_1794335712751_wfa3ww/smoke2`，真舰队草案）：
+      ① `decided_by=aloadtree@gmail.com`（2026-11-19T17:23Z，真人域负责人）；
+      ② `knowledge_units #7606` + `authoring_events #9084` 双落地；
+      ③ 2026-11-21 17:20 ego 真机登录 `lawbench.finddatatech.cloud`，`/d/legal/inbox`
+      该行显示**已确认**、登录身份 `aloadtree`。
+      **代码层闭环**：`decided_by` 只由控制台确认路由盖真人身份
+      （`law-bench-internal/src/web/routes/console.py` 的 `console_proposal_batch` /
+      单条路由均 `get_current_user` + `require_domain_role("lead")`，`decided_by = user.email`；
+      机器确认盖 `fleet:...`，admin 豁免对机器提交一律不生效）。故
+      `decided_by=aloadtree@gmail.com` **只能**出自登录域负责人走的控制台确认路径——
+      「在 inbox 里确认」这一跳被身份印记唯一地证明。
+      遗留（不阻塞本 change，已在 17:55→18:15 的更正里定性）：crosswalk 单元落在
+      legal-domain v2 模板词表外是**硬停设计的如实表现**，等人工模板升版 v2→v3。
       **形态已经跑通过一次，但操作者身份不对**：`#96`（幽灵舰队的 `concept/国债`）已被确认，
       产生 `knowledge_units` **#7576**（concept/legal/国债，2026-11-14T12:59:21Z）与
       `authoring_events` **#9054**（`concept/国债/create`，`via=authoring`），两处判据都成立；
