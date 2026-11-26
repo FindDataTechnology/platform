@@ -158,7 +158,7 @@ export const AGENTS_TAB_SURFACES: RegistryEntry[] = [
 //
 // `base` is intentionally absent: it is the host itself, and the board does not
 // exist for it (per the line-boards spec).
-export const BOARD_LINES = ["facet", "wanxing", "wire", "lex"] as const;
+export const BOARD_LINES = ["facet", "wanxing", "wire", "lex", "paper-trading"] as const;
 
 export function isBoardLine(line: unknown): line is string {
   return typeof line === "string" && (BOARD_LINES as readonly string[]).includes(line);
