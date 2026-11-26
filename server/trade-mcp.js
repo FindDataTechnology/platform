@@ -62,8 +62,15 @@ async function callJson(url, { method = "GET", body, headers = {}, timeoutMs = 2
 // （gateway spawner 按 cell 注入 CELL_USER_EMAIL）。一个人一份 mcp.json，
 // 所以不能在 mcp.json 里写死某个邮箱——那样所有用户都会以自己的名义替
 // 第一个用户花钱。
+export function actorFromEnv(env = process.env) {
+  // 逐个 trim 再判空：`TRADE_ACTOR="   "` 在 JS 里是 truthy，直接用 `||` 会
+  // 不回落并把委托人变成空串 —— 于是不签票、静默降级为「人下单」。
+  // 那种降级没有任何报错，正是最该避免的失败形态。
+  const pick = (v) => String(v ?? "").trim();
+  return pick(env.TRADE_ACTOR) || pick(env.CELL_USER_EMAIL);
+}
 function actor() {
-  return String(process.env.TRADE_ACTOR || process.env.CELL_USER_EMAIL || "").trim();
+  return actorFromEnv();
 }
 
 async function mintGrant({ budget, runId }) {
@@ -309,4 +316,6 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
   }
 });
 
-await server.connect(new StdioServerTransport());
+if (process.env.TRADE_MCP_NO_CONNECT !== "1") {
+  await server.connect(new StdioServerTransport());
+}
