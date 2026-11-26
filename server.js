@@ -158,7 +158,7 @@ import { registerBoardRoutes } from "./server/routes/boards.js";
 import { registerFlowRoutes } from "./server/routes/flows.js";
 // ERP 纵向 REST 服务面同源代理（add-erp-supply-chain-gateway-proxy）：
 // 客户端 X-ERP-* 一律剥离、服务端按会话注入、无会话 401（fail-closed）。
-import { ERP_PROXY_PREFIX, registerErpProxyRoutes } from "./server/routes/erp-proxy.js";
+import { ERP_PROXY_PREFIX, SHOP_PROXY_PREFIX, registerErpProxyRoutes } from "./server/routes/erp-proxy.js";
 import { registerTradeGrantRoute } from "./server/routes/trade-grant.js";
 
 const PORT = process.env.PORT || 3000;
@@ -280,7 +280,11 @@ app.use((req, res, next) => {
   // ERP 代理转发的是「原始请求」：body 若先被 json parser 吃掉，代理只能拿到
   // 重新序列化的对象（丢字节、丢重复键）。故该前缀跳过解析，由 erp-proxy.js
   // 自己读原始流（add-erp-supply-chain-gateway-proxy）。
-  if (req.path.startsWith(ERP_PROXY_PREFIX)) return next();
+  // 店面反代同理（establish-ai-native-trade-discovery）：body 已被消费的流
+  // 再交给 fetch 会抛 "Response body object should not be disturbed or
+  // locked"，POST 全部 502 —— 网关形态没有这个全局 parser 所以没踩到，
+  // cell（server.js）形态必踩（2026-11-26 实测）。
+  if (req.path.startsWith(ERP_PROXY_PREFIX) || req.path.startsWith(SHOP_PROXY_PREFIX)) return next();
   const parser = PACK_BODY_PREFIXES.some((p) => req.path === p || req.path.startsWith(p + "/"))
     ? packJsonBodyParser
     : jsonBodyParser;
