@@ -63,9 +63,13 @@
 
 ## 7. 后续（不在本 change）
 
-- [ ] 7.1 多语言：`canonical.brief` 目前 599/644 英文。切语言只需重写 overlay（bridge 每次注册
+- [~] 7.1 多语言：`canonical.brief` 目前 599/644 英文。切语言只需重写 overlay（bridge 每次注册
       都重读文件），但前提是本 change 的三层先通
-- [ ] 7.2 内置标签的 ja/es/fr 三轨（当前 zh + en；缺轨按 `projectAnnotation` 回落 zh）
+      **归档豁免 2026-11-26**：本条在「§7 后续（不在本 change）」标题下，是刻意留置的后续项，
+      不是本 change 的交付缺口；三层主链（§1–§6）已独立完成。
+- [~] 7.2 内置标签的 ja/es/fr 三轨（当前 zh + en；缺轨按 `projectAnnotation` 回落 zh）
+      **归档豁免 2026-11-26**：同上，§7 后续项；回落行为（缺轨回 zh）已在 8.x 实测覆盖，
+      不阻塞本 change 的验收判据。
 
 ## 9. web_search 归位尝试（回退，根因未定）
 
@@ -83,11 +87,30 @@
       · 不是 dsh 没加载 —— 进程命令行里 `--patch .../mcp.patch.yml` 正确
       · 不是过滤器 —— `mcpTools: {}` 空对象按 `platform-tool-scope.js` 是**全部放行**
       · 不是时序 —— patch 写入早于子进程启动，重启 cell 后行为不变
-- [ ] 9.4 **下一步（需要读 dsh 源码）**：`dsh-mcp-client` 的注释说 tools/list 有任何失败
+- [~] 9.4 **下一步（需要读 dsh 源码）**：`dsh-mcp-client` 的注释说 tools/list 有任何失败
       （含 duplicate raw name）就整批拒绝并保留上一代。上述排除项之后，只剩「插件内部对
       `websearch` 这一代的拒绝原因」没查——需要读
       `/opt/dsh/node_modules/@deepseek-ai/dsh-mcp-client/lib/index.js` 的 fetch 阶段，
       或开 dsh 的 debug 日志看它为什么跳过这一代。
+      **2026-11-26 已读源码，两条硬结论**：
+      ① **「duplicate raw name」假设被排除**——`publicToolName(serverName, raw)` 把工具名
+      命名为 `mcp__<server>__<raw>`（`dsh-mcp-client/lib/index.js:96`），`syncTools` 的重复
+      检测 `definitions.has(publicName)` 只在**单个 server 的清单内部**生效；跨 server（内建
+      `tool-web` vs 我们的 `websearch`）永远不可能撞出这条错。
+      ② **「整批拒绝」机制确认但口径不同**——`registrationFailure` 默认 `"contain"`
+      （`index.js:485`）：`ctx.tools.register` 抛错时记 error 日志并**一个工具都不注册**，
+      只有 `failOnStartupError` 的启动臂才是 `"throw"`。所以「保留上一代」的形态是真实的，
+      但触发点是 register 抛错，不是 tools/list 撞名。
+      ③ **9.2 的「relay 没补位」另有其因**：`websearch` 在 `platform.bundle.json` 里声明、
+      但已被刻意移出 `PACK_BASELINE_MCP`（`platform.yaml` 注释：wire-dsh-live-runtime-control
+      2026-10-14，会话级 Composer chip 是唯一开关、默认 OFF）——focus 聚焦的 pack cell 的
+      keep-set 里没有它，patch 里就不写（实测 spider-heal cell 的 `mcp.patch.yml` 仅
+      fd-health-config/fleet/fleet-architect 三个 server）。所以 `tool-web search:false` 之后
+      「没有搜索工具」是**按设计**的，不是 relay 补位失败。
+      **剩余待验**：`tools/set`（dsh-bridge.js:313，"default-closed set declared at
+      initialize"）能否把一个**不在 patch 里**的 server 动态加载——能则 chip 就是正路，
+      不能则「pack 人格要用搜索」需要把 websearch 加回 PACK_BASELINE_MCP（产品决策）。
+      本机不可判定（需要一次真 cell 上的 chip 翻转）。
 - [x] 9.5 附带发现：`TOOL_FACE_DROPS.chat`（本仓既有代码，禁 `tool-web`/`web`/
       `web-search-deepseek`/`web-fetch-http`）在 **cell 车道从未生效** ——
       `writeToolFacePatch()` 只被 `agent-runner/compose.js:301` 调用（runner 车道），
