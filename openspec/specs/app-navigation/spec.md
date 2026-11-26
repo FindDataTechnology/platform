@@ -28,8 +28,8 @@ The displayed label of each entry SHALL be resolved from the i18n bundle keyed b
 #### Scenario: initial load shows the Chat tab
 
 - **WHEN** the page loads with no layout data anywhere (factory preset) in a browser
-- **THEN** the sidebar SHALL render the seven top-level entries 待办, Chat, 知识〔资料库·成果·记忆〕, 构建〔素材市场·调优〕, 运行〔智能体团队·机器〕, Tasks, 接入〔应用·渠道·智语〕 in that order
-- **AND** the total number of visible nav entries SHALL be thirteen
+- **THEN** the sidebar SHALL render the seven top-level entries 待办, Chat, 知识〔资料库·成果·记忆〕, 构建〔素材市场·调优〕, 运行〔智能体团队·机器·流转〕, Tasks, 接入〔应用·渠道·智语〕 in that order
+- **AND** the total number of visible nav entries SHALL be fourteen
 - **AND** the Chat tab SHALL be the active tab
 - **AND** the Chat panel SHALL be visible and all other panels SHALL be hidden
 - **AND** no Extensions, Dashboard, Documents, Bots, Trace, Blueprints, or Packs top-level entry SHALL be present
@@ -38,14 +38,14 @@ The displayed label of each entry SHALL be resolved from the i18n bundle keyed b
 
 - **WHEN** the sidebar renders under the factory preset
 - **THEN** the render order SHALL equal the `NAV_FAMILIES` order: the standalone Inbox entry, the standalone Chat entry, family `knowledge`, family `build`, family `run`, the standalone Tasks entry, family `access`
-- **AND** family `knowledge` SHALL contain knowledge, resources, memory; family `build` SHALL contain agents, tuning; family `run` SHALL contain fleets, machines, fleet; family `access` SHALL contain apps, channels, zhiyu
+- **AND** family `knowledge` SHALL contain knowledge, resources, memory; family `build` SHALL contain agents, tuning; family `run` SHALL contain fleets, machines, flows, fleet; family `access` SHALL contain apps, channels, zhiyu
 - **AND** within each family the member order SHALL equal registry order
 - **AND** no nav entry SHALL sit outside this set
 
 #### Scenario: desktop shell adds 本机运行时
 
 - **WHEN** the sidebar renders inside the desktop shell
-- **THEN** family `run` SHALL contain three entries and the total visible nav entries SHALL be fourteen
+- **THEN** family `run` SHALL contain four entries and the total visible nav entries SHALL be fifteen
 - **AND** the desktop-only entry SHALL be labelled 本机运行时 (Local Runtime) at `/fleet`
 
 #### Scenario: fleet hidden on web by platform predicate
@@ -59,10 +59,17 @@ The displayed label of each entry SHALL be resolved from the i18n bundle keyed b
 - **WHEN** the sidebar renders under the factory preset
 - **THEN** each entry SHALL display a label resolved from the `common` i18n bundle under a stable key, alongside a stable icon and testid
 - **AND** the entry's stable identifier and ordering SHALL NOT change when the active locale changes
-- **AND** the zh-CN labels SHALL read 待办, 对话, 资料库, 成果, 记忆, 素材市场, 调优, 智能体团队, 机器, 本机运行时, 自动化, 应用, 渠道, 智语
+- **AND** the zh-CN labels SHALL read 待办, 对话, 资料库, 成果, 记忆, 素材市场, 调优, 智能体团队, 机器, 流转, 本机运行时, 自动化, 应用, 渠道, 智语
 - **AND** the zh-CN family labels SHALL read 知识, 构建, 运行, 接入
 - **AND** the entry formerly labelled 机群 SHALL read 本机运行时 while keeping the slug `fleet` and its testid
 - **AND** the entry labelled 素材市场 SHALL keep the slug `agents`, its icon, and its testid
+
+#### Scenario: 流转 is reachable from the nav
+
+- **WHEN** the user opens the sidebar
+- **THEN** a 流转 entry SHALL be present in family `run` at `/flows`
+- **AND** activating it SHALL render the task-flow board at `/flows`
+- **AND** the task-flow board SHALL no longer be reachable only by typing its URL
 
 #### Scenario: routes follow the registry slug
 
