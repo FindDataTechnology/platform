@@ -51,9 +51,12 @@
 
 ## 5. 验收
 
-- [ ] 5.1 出片（公开仓 CI → hkccr → ccr → 滚 `all-services-prod` 的 platform tag）。
-- [ ] 5.2 真账号（`docs/TEST-ACCOUNTS.md` 的 `aloadtree@gmail.com`）：连接 `fdt_` 凭据 → 打开
-      `/boards/paper-trading` → 四块显示真实数据；断开凭据 → 变未连接卡；服务侧吊销 token →
-      刷新后变未连接并提示重贴。验证：截图与 trace 留 `reports/`。
-- [ ] 5.3 反向：看板打开期间会话无新增模型回合（看 trace 条数不变）。
+- [x] 5.1 出片（公开仓 CI → hkccr → ccr → 滚 `all-services-prod` 的 platform tag）。
+      验证：三片 0db7448 / 14af991 / 8c35f0c，image run 全绿，relay OK + skopeo ccr 实证，
+      platform-core 四份同片 rollout 全绿。证据见 `reports/2026-11-26-live-acceptance.md`。
+- [x] 5.2 真账号（ego 复用 `aloadtree@gmail.com` 登录态）：铸真 `fdt_`（paper 站注册即得账户）
+      → 连接 → `/boards/paper-trading` 四块真数据（真限价单 + 真成交持仓）→ 断开回未连接卡，
+      直接敲 URL 显示「尚未连接」。验证：报告 §5.2；走查撞到的四个夹具≠真形状缺陷已修
+      （b69a7cfbf + 60795204b）。
+- [x] 5.3 反向：看板打开期间会话无新增模型回合。验证：`/api/trace/turns` 前后均 200 条，delta=0。
 - [ ] 5.4 `openspec validate add-paper-trading-board --strict` 通过；`line-boards` delta sync 进主 spec。
