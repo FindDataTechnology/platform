@@ -44,6 +44,7 @@ import {
   Ship,
   SlidersHorizontal,
   Sparkles,
+  SquareKanban,
   X,
 } from "lucide-react";
 import { useChatStore } from "@platform/core";
@@ -84,6 +85,7 @@ const NAV_ICONS: Record<string, typeof MessageSquare> = {
   tasks: Clock,
   fleets: Network,
   machines: Server,
+  flows: SquareKanban,
   fleet: Ship,
   channels: MessagesSquare,
   zhiyu: MessagesSquare,

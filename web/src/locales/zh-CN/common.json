@@ -79,6 +79,7 @@
     "memory": "记忆",
     "blueprints": "蓝图构造间",
     "machines": "机器",
+    "flows": "流转",
     "tuning": "调优",
     "channels": "渠道",
     "shortcuts": {
@@ -5421,6 +5422,7 @@
       "label": "队列深度",
       "unknown": "未知"
     },
+    "unscoped": "另有 {count} 张卡片属于其他用户，未显示。",
     "actions": {
       "dispatch": "派单",
       "accept": "签收",
@@ -5439,7 +5441,37 @@
       "blocked": "被以下卡片挡住："
     },
     "blockedBy": "被 {names} 挡住",
-    "noReason": "未执行（未记录原因）"
+    "noReason": "未执行（未记录原因）",
+    "card": {
+      "title": "卡片详情",
+      "transcript": "执行对话",
+      "empty": "尚无对话——这张卡还没有执行过。",
+      "readError": "读取对话失败：",
+      "close": "关闭"
+    },
+    "view": {
+      "single": "单轴",
+      "lanes": "泳道",
+      "toggle": "看板视图"
+    },
+    "compose": {
+      "title": "新建",
+      "flowTitle": "声明一条流程",
+      "cardTitle": "新建卡片",
+      "name": "流程名",
+      "flowId": "流程标识（slug）",
+      "stationLabel": "首个站点",
+      "targetKind": "承接者类型",
+      "targetRef": "承接者引用",
+      "cardPrompt": "卡片正文",
+      "submitFlow": "创建流程",
+      "submitCard": "建卡",
+      "cancel": "取消",
+      "pickFlow": "流程",
+      "pickStation": "站点",
+      "noPresets": "读取智能体预设失败，请手动填写承接者引用。",
+      "created": "已创建"
+    }
   },
   "entryPlaza": {
     "materials": {

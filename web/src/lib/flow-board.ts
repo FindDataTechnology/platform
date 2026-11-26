@@ -128,3 +128,159 @@ export function acceptConsequence(card: FlowCard, station: FlowStation | undefin
   if (judged > 0) parts.push(`${judged} 条判据型断言（模型读取，单条计费）`);
   return `签收将按 ${parts.join(" + ")} 求值；全部通过才进入已完成。`;
 }
+
+/**
+ * Whether the "N cards withheld" line belongs on screen.
+ *
+ * Three states, not two: `undefined` (an older server that never sent the field)
+ * must not read as zero, and zero must not render a line that says nothing —
+ * a notice that is always present stops being read. Exported so a test can pin
+ * all three without a DOM harness (this repo has none).
+ */
+export function unscopedNotice(count: number | null | undefined): number | null {
+  return typeof count === "number" && count > 0 ? count : null;
+}
+
+/**
+ * Milliseconds to wait before honouring a live-refresh signal: 0 = read now,
+ * >0 = schedule one read that far ahead.
+ *
+ * A busy fleet fires many task broadcasts a minute; without this the board would
+ * re-read once per broadcast. Pure so the throttle is testable without a DOM —
+ * the page only wires the timer.
+ */
+export function refreshDelay(lastFetchAt: number, now: number, minGapMs = 2000): number {
+  const elapsed = now - lastFetchAt;
+  return elapsed >= minGapMs ? 0 : minGapMs - elapsed;
+}
+
+/** The row a card without a station lands in. Explicit, never a named station. */
+export const UNASSIGNED_STATION = "__unassigned__";
+
+export interface BoardLane {
+  /** `${flowId}::${stationId}` — never just the station, because two flows can
+   *  both declare a "draft" station and merging them would answer a question
+   *  nobody asked. */
+  key: string;
+  flowId: string | null;
+  stationId: string | null;
+  label: string;
+  board: BoardModel;
+}
+
+/**
+ * The same board, cut into one row per (flow, station).
+ *
+ * It is a PURE projection of `buildBoard`: each lane's board is built from the
+ * lane's own cards, so a card's column is identical to the flat view by
+ * construction — there is no second mapping to drift. Lanes with no cards are
+ * omitted (the flow declaration already lists every station, so an empty row
+ * carries no information); the unassigned lane appears only when some card has
+ * no station, and it is labelled as such rather than folded into a real one.
+ */
+export function buildLanes({
+  cards = [],
+  flows = [],
+  queueDepth = null,
+  admissionRefusal = null,
+}: {
+  cards: FlowCard[];
+  flows: { flowId: string; name: string; stations: { stationId: string; label?: string | null }[] }[];
+  queueDepth?: number | null;
+  admissionRefusal?: BoardModel["admissionRefusal"];
+}): BoardLane[] {
+  const groups = new Map<string, { flowId: string | null; stationId: string | null; cards: FlowCard[] }>();
+  for (const card of cards) {
+    const flowId = card.flow?.flowId ?? null;
+    const stationId = card.flow?.stationId ?? null;
+    const key = `${flowId ?? ""}::${stationId ?? UNASSIGNED_STATION}`;
+    const g = groups.get(key) ?? { flowId, stationId, cards: [] };
+    g.cards.push(card);
+    groups.set(key, g);
+  }
+
+  const lanes: BoardLane[] = [];
+  for (const [key, g] of groups) {
+    const flow = flows.find((f) => f.flowId === g.flowId);
+    const station = flow?.stations.find((s) => s.stationId === g.stationId);
+    const label = g.stationId
+      ? [flow?.name ?? g.flowId, station?.label ?? g.stationId].filter(Boolean).join(" · ")
+      : [flow?.name ?? g.flowId, ""].filter(Boolean).join(" · ");
+    lanes.push({
+      key,
+      flowId: g.flowId,
+      stationId: g.stationId,
+      label,
+      board: buildBoard({ cards: g.cards, queueDepth, admissionRefusal }),
+    });
+  }
+
+  // Deterministic order: real lanes by declaration order (flow, then station),
+  // the unassigned lane last. A map-iteration order would reshuffle rows as
+  // cards come and go.
+  const flowOrder = new Map(flows.map((f, i) => [f.flowId, i]));
+  const stationOrder = new Map(
+    flows.flatMap((f) => f.stations.map((s, i) => [`${f.flowId}::${s.stationId}`, i] as const)),
+  );
+  lanes.sort((a, b) => {
+    const au = a.stationId === null ? 1 : 0;
+    const bu = b.stationId === null ? 1 : 0;
+    if (au !== bu) return au - bu;
+    const af = flowOrder.get(a.flowId ?? "") ?? Number.MAX_SAFE_INTEGER;
+    const bf = flowOrder.get(b.flowId ?? "") ?? Number.MAX_SAFE_INTEGER;
+    if (af !== bf) return af - bf;
+    return (stationOrder.get(`${a.flowId}::${a.stationId}`) ?? 0) - (stationOrder.get(`${b.flowId}::${b.stationId}`) ?? 0);
+  });
+  return lanes;
+}
+
+/**
+ * A flow id derived from a display name. The server validates ids against
+ * `^[a-z0-9][a-z0-9_-]{0,63}$` (ids are addressed in URLs and dependency keys),
+ * so a Chinese name cannot be the id — it has to be typed or derived. Here the
+ * derivation is deliberately weak: keep ASCII alphanumerics, dash everything
+ * else, and fall back to a caller-supplied default. The form lets the operator
+ * correct it, because a silently mangled id is one two callers disagree about.
+ */
+export function flowSlugFromName(name: string, fallback = "flow"): string {
+  const slug = String(name ?? "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 64);
+  return /^[a-z0-9]/.test(slug) ? slug : fallback;
+}
+
+/** The minimum a station needs before it is worth sending to the server. */
+export interface StationDraft {
+  label: string;
+  kind: string;
+  ref: string;
+}
+
+export interface DeclarationDraft {
+  name: string;
+  flowId: string;
+  station: StationDraft;
+}
+
+/**
+ * The declaration body for `PUT /api/flows/:flowId`. Shape only — every rule
+ * (id charset, target kind, acceptance) is the SERVER's to enforce, and its
+ * structured errors are shown verbatim in the form. Re-implementing validation
+ * here would be a second rulebook that drifts.
+ */
+export function buildFlowDeclaration(draft: DeclarationDraft) {
+  return {
+    flowId: draft.flowId.trim(),
+    name: draft.name.trim(),
+    stations: [
+      {
+        stationId: flowSlugFromName(draft.station.label, "station"),
+        label: draft.station.label.trim(),
+        target: { kind: draft.station.kind, ref: draft.station.ref.trim() || null },
+        acceptance: [],
+      },
+    ],
+  };
+}

@@ -46,12 +46,12 @@ test("inbox belongs to no family, and there are still exactly four", () => {
   }
 });
 
-test("factory preset: thirteen visible entries on web, fourteen with the desktop fleet", () => {
+test("factory preset: fourteen visible entries on web, fifteen with the desktop fleet", () => {
   const nav = FACTORY_PRESETS[FACTORY_PRESET_SLUG].nav;
   assert.ok(nav.includes("inbox"));
-  assert.equal(nav.length, 14, "every registry slug except blueprints");
+  assert.equal(nav.length, 15, "every registry slug except blueprints (flows joined run)");
   const browserNav = nav.filter((slug) => slug !== "fleet");
-  assert.equal(browserNav.length, 13);
+  assert.equal(browserNav.length, 14);
 });
 
 test("inbox renders ahead of chat in the factory preset order", () => {

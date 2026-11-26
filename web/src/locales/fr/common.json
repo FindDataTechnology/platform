@@ -79,6 +79,7 @@
     "memory": "Mémoire",
     "blueprints": "Studio de plans",
     "machines": "Machines",
+    "flows": "Flux de travail",
     "tuning": "Réglage",
     "channels": "Canaux",
     "shortcuts": {
@@ -5421,6 +5422,7 @@
       "label": "Profondeur de file",
       "unknown": "inconnue"
     },
+    "unscoped": "{count} autre(s) carte(s) appartiennent à d'autres utilisateurs et ne sont pas affichées.",
     "actions": {
       "dispatch": "Envoyer",
       "accept": "Accepter",
@@ -5439,7 +5441,37 @@
       "blocked": "Bloquée par :"
     },
     "blockedBy": "Bloquée par {names}",
-    "noReason": "Non exécuté (aucun motif enregistré)"
+    "noReason": "Non exécuté (aucun motif enregistré)",
+    "card": {
+      "title": "Détail de la carte",
+      "transcript": "Transcription d'exécution",
+      "empty": "Pas encore de transcription — cette carte n'a pas été exécutée.",
+      "readError": "Impossible de lire la transcription :",
+      "close": "Fermer"
+    },
+    "view": {
+      "single": "Axe unique",
+      "lanes": "Couloirs",
+      "toggle": "Vue du tableau"
+    },
+    "compose": {
+      "title": "Nouveau",
+      "flowTitle": "Déclarer un flux",
+      "cardTitle": "Nouvelle carte",
+      "name": "Nom du flux",
+      "flowId": "Identifiant du flux (slug)",
+      "stationLabel": "Première étape",
+      "targetKind": "Type de responsable",
+      "targetRef": "Référence du responsable",
+      "cardPrompt": "Contenu de la carte",
+      "submitFlow": "Créer le flux",
+      "submitCard": "Créer la carte",
+      "cancel": "Annuler",
+      "pickFlow": "Flux",
+      "pickStation": "Étape",
+      "noPresets": "Impossible de charger les préréglages d'agent — saisissez la référence manuellement.",
+      "created": "Créé"
+    }
   },
   "entryPlaza": {
     "materials": {

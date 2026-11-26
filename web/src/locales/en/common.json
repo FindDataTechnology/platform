@@ -79,6 +79,7 @@
     "memory": "Memory",
     "blueprints": "Blueprint Studio",
     "machines": "Machines",
+    "flows": "Flows",
     "tuning": "Tuning",
     "channels": "Channels",
     "shortcuts": {
@@ -5421,6 +5422,7 @@
       "label": "Queue depth",
       "unknown": "unknown"
     },
+    "unscoped": "Other {count} card(s) belong to other users and are not shown.",
     "actions": {
       "dispatch": "Dispatch",
       "accept": "Accept",
@@ -5439,7 +5441,37 @@
       "blocked": "Blocked by:"
     },
     "blockedBy": "Blocked by {names}",
-    "noReason": "Not executed (no reason recorded)"
+    "noReason": "Not executed (no reason recorded)",
+    "card": {
+      "title": "Card detail",
+      "transcript": "Execution transcript",
+      "empty": "No transcript yet — this card has not run.",
+      "readError": "Could not read the transcript:",
+      "close": "Close"
+    },
+    "view": {
+      "single": "Single axis",
+      "lanes": "Lanes",
+      "toggle": "Board view"
+    },
+    "compose": {
+      "title": "New",
+      "flowTitle": "Declare a flow",
+      "cardTitle": "New card",
+      "name": "Flow name",
+      "flowId": "Flow id (slug)",
+      "stationLabel": "First station",
+      "targetKind": "Handler kind",
+      "targetRef": "Handler reference",
+      "cardPrompt": "Card content",
+      "submitFlow": "Create flow",
+      "submitCard": "Create card",
+      "cancel": "Cancel",
+      "pickFlow": "Flow",
+      "pickStation": "Station",
+      "noPresets": "Could not load agent presets — type the reference by hand.",
+      "created": "Created"
+    }
   },
   "entryPlaza": {
     "materials": {

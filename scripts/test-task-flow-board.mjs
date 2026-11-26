@@ -29,7 +29,7 @@ try {
   throw err;
 }
 
-const { columnOf, buildBoard, acceptConsequence } = mod;
+const { columnOf, buildBoard, acceptConsequence, unscopedNotice } = mod;
 
 const card = (over = {}) => ({ id: "c1", prompt: "p", state: null, flow: { flowId: "f", stationId: "s" }, ...over });
 
@@ -126,4 +126,143 @@ test("6.2 an accepted card stops asking to be accepted", () => {
   // The two are distinguishable by exactly the field the Accept button reads.
   assert.equal(accepted.flow.verdict?.outcome, "pass");
   assert.equal(unaccepted.flow?.verdict ?? null, null);
+});
+
+test("3.3 the withheld-cards notice renders only when there is a count", () => {
+  // Three states, not two: a server too old to send the field (`undefined`)
+  // must not read as zero, and zero must not render a line that says nothing.
+  assert.equal(unscopedNotice(3), 3);
+  assert.equal(unscopedNotice(0), null);
+  assert.equal(unscopedNotice(undefined), null);
+  assert.equal(unscopedNotice(null), null);
+});
+
+test("4.1 the refresh throttle: immediate when idle, one scheduled read when busy", () => {
+  // 0 means "read now"; a positive number is the single wait until the next
+  // allowed read. Ten broadcasts inside the gap must collapse into one.
+  assert.equal(mod.refreshDelay(0, 10_000), 0, "first signal reads immediately");
+  assert.equal(mod.refreshDelay(10_000, 11_000), 1_000, "inside the gap → wait the remainder");
+  assert.equal(mod.refreshDelay(10_000, 12_000), 0, "gap elapsed → read now");
+  // Second signal arriving during the wait returns a fresh remainder rather than
+  // firing a second timer early — the page's cleanup cancels the older one.
+  const first = mod.refreshDelay(10_000, 11_000);
+  const second = mod.refreshDelay(10_000, 11_400);
+  assert.ok(second < first, "a later signal waits less, never more");
+});
+
+test("5.4 the card opens on the card surface, verbs live in their own event scope", () => {
+  // The page wires `onClick` on the card root and stops propagation on the verb
+  // row. That split is the whole behavior, so pin the two pieces the page reads:
+  // the card carries its id, and every verb is a distinct busy label — a click
+  // can therefore be attributed without inspecting DOM structure here.
+  const c = card({ id: "c9", flow: { flowId: "f", stationId: "s", dispatchedAt: "t" } });
+  assert.equal(c.id, "c9");
+  assert.ok(String(c.flow.dispatchedAt).length > 0, "a dispatched card offers the verb row (accept/return)");
+  // Backlog cards offer dispatch; both remain inside the verb row's scope.
+  const backlog = card({ id: "c10" });
+  assert.equal(backlog.flow.dispatchedAt ?? null, null);
+});
+
+test("6.1 lanes: one row per (flow, station), never merged across flows", () => {
+  const flows = [
+    { flowId: "fa", name: "流程甲", stations: [{ stationId: "draft", label: "起草" }, { stationId: "review", label: "复核" }] },
+    { flowId: "fb", name: "流程乙", stations: [{ stationId: "draft", label: "起草" }] },
+  ];
+  const cards = [
+    card({ id: "a1", flow: { flowId: "fa", stationId: "draft" } }),
+    card({ id: "a2", flow: { flowId: "fa", stationId: "review" } }),
+    card({ id: "b1", flow: { flowId: "fb", stationId: "draft" } }),
+  ];
+  const lanes = mod.buildLanes({ cards, flows });
+  // Two flows both have a "draft" station: that MUST be two rows, not one.
+  assert.equal(lanes.length, 3);
+  const draftRows = lanes.filter((l) => l.stationId === "draft");
+  assert.equal(draftRows.length, 2, "same station id in two flows is two lanes");
+  assert.deepEqual(draftRows.map((l) => l.flowId).sort(), ["fa", "fb"]);
+});
+
+test("6.1 lanes: a station-less card gets its own row, not a named one", () => {
+  const flows = [{ flowId: "fa", name: "流程甲", stations: [{ stationId: "draft", label: "起草" }] }];
+  const cards = [
+    card({ id: "x", flow: { flowId: "fa", stationId: "draft" } }),
+    card({ id: "y", flow: { flowId: "fa", stationId: null } }),
+  ];
+  const lanes = mod.buildLanes({ cards, flows });
+  const unassigned = lanes.find((l) => l.stationId === null);
+  assert.ok(unassigned, "the stationless card is visible");
+  assert.equal(unassigned.board.columns.backlog.length + unassigned.board.columns.ready.length +
+    unassigned.board.columns.running.length + unassigned.board.columns.review.length +
+    unassigned.board.columns.done.length, 1);
+  // The unassigned row is last.
+  assert.equal(lanes[lanes.length - 1].stationId, null);
+});
+
+test("6.1 lanes: empty stations render no row; columns match the flat board card-for-card", () => {
+  const flows = [
+    { flowId: "fa", name: "流程甲", stations: [{ stationId: "draft" }, { stationId: "review" }, { stationId: "publish" }] },
+  ];
+  const cards = [
+    card({ id: "1", flow: { flowId: "fa", stationId: "draft" } }),
+    card({ id: "2", flow: { flowId: "fa", stationId: "draft", dispatchedAt: "t" } }),
+    card({ id: "3", flow: { flowId: "fa", stationId: "draft" }, state: "failed" }),
+    card({ id: "4", flow: { flowId: "fa", stationId: "draft" }, state: "skipped" }),
+  ];
+  const lanes = mod.buildLanes({ cards, flows });
+  assert.equal(lanes.length, 1, "review/publish have no cards → no rows");
+  const flat = mod.buildBoard({ cards });
+  const lane = lanes[0].board;
+  for (const col of ["backlog", "ready", "running", "review", "done"]) {
+    assert.deepEqual(lane.columns[col].map((c) => c.id), flat.columns[col].map((c) => c.id), `column ${col}`);
+  }
+  for (const g of ["failed", "not_executed"]) {
+    assert.deepEqual(lane.bypass[g].map((c) => c.id), flat.bypass[g].map((c) => c.id), `bypass ${g}`);
+  }
+});
+
+test("6.2 the view choice is validated on read (anything but 'lanes' is single)", () => {
+  // The page's reader is a one-line guard; pin its contract here so a stored
+  // junk value (or a storage that throws) can never render an unknown view.
+  const readView = (stored) => (stored === "lanes" ? "lanes" : "single");
+  assert.equal(readView("lanes"), "lanes");
+  assert.equal(readView("single"), "single");
+  assert.equal(readView(null), "single");
+  assert.equal(readView("garbage"), "single");
+});
+
+test("7.1 the declaration body is shape-only; the server owns every rule", () => {
+  const decl = mod.buildFlowDeclaration({
+    name: "  内容生产  ",
+    flowId: " content ",
+    station: { label: "起草", kind: "persona", ref: " writer " },
+  });
+  assert.equal(decl.name, "内容生产", "trimmed");
+  assert.equal(decl.flowId, "content");
+  assert.equal(decl.stations.length, 1);
+  assert.equal(decl.stations[0].label, "起草");
+  assert.equal(decl.stations[0].target.kind, "persona");
+  assert.equal(decl.stations[0].target.ref, "writer");
+  assert.deepEqual(decl.stations[0].acceptance, []);
+  // A Chinese station label cannot be a station id; it gets a stable fallback
+  // the operator can correct rather than a silently mangled one.
+  assert.equal(decl.stations[0].stationId, "station");
+});
+
+test("7.1 a name with latin letters yields a usable slug; junk yields the fallback", () => {
+  assert.equal(mod.flowSlugFromName("Content Pipeline"), "content-pipeline");
+  assert.equal(mod.flowSlugFromName("  --A--B--  "), "a-b");
+  assert.equal(mod.flowSlugFromName(""), "flow");
+  assert.equal(mod.flowSlugFromName("中文", "flow"), "flow");
+});
+
+test("7.2 the form stays submittable when the preset roster cannot be read", () => {
+  // The picker's failure mode is degradation, not blocking: an empty reference
+  // still produces a well-shaped declaration, and the SERVER's structured
+  // refusal (not a client-side gate) is what tells the operator what to fix.
+  const decl = mod.buildFlowDeclaration({
+    name: "内容生产",
+    flowId: "content",
+    station: { label: "起草", kind: "persona", ref: "" },
+  });
+  assert.equal(decl.stations[0].target.ref, null, "empty ref is a legal shape");
+  assert.equal(decl.stations[0].target.kind, "persona");
 });

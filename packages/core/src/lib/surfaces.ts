@@ -63,6 +63,11 @@ export const NAV_SURFACES: RegistryEntry[] = [
   // with derived health + desired-state editing. Plain web surface — the
   // roster is account-scoped; admins see every machine the store knows.
   { container: "nav", slug: "machines", i18nKey: "nav.machines", testId: "nav-machines" },
+  // 流转 (make-task-flow-board-live): the arrange-and-sign-off board. Sits in
+  // `run` between machines and the local runtime — it is the work-arrangement
+  // face of the same layer, not a build surface. Before this it was URL-only
+  // (/flows existed with NO link anywhere), which is why it never had a card.
+  { container: "nav", slug: "flows", i18nKey: "nav.flows", testId: "nav-flows" },
   // Desktop runner console (add-desktop-fleet-console). Label is 本机运行时:
   // it is the LOCAL runtime, one layer below fleets (organization) and
   // machines (paired devices) — the slug/testid stay `fleet`.
@@ -191,7 +196,7 @@ export const NAV_FAMILIES: NavFamily[] = [
   // The three layers of one concept: organization (fleets) → paired devices
   // (machines) → local runtime (fleet, desktop-only). They were three
   // near-synonym top-level entries before.
-  { id: "run", slugs: ["fleets", "machines", "fleet"] },
+  { id: "run", slugs: ["fleets", "machines", "flows", "fleet"] },
   // Outbound / discovery: the product directory, the chat channels we answer
   // on, and the multi-human rooms.
   { id: "access", slugs: ["apps", "channels", "zhiyu"] },

@@ -57,10 +57,11 @@ let userCookie;
 // the baseline snapshot below while every other registry slug stays.
 // restructure-yizuo-ia: registry order (six top-level entries / four families —
 // chat · 知识 · 构建 · 运行 · 自动化 · 接入). `tuning` and `channels` gained
-// doors; `channels` left Settings for the nav container.
+// doors; `channels` left Settings for the nav container. `flows` joined `run`
+// between machines and the desktop-only runtime (make-task-flow-board-live).
 const ALL_NAV = [
   "inbox", "chat", "knowledge", "resources", "memory", "agents", "tuning",
-  "fleets", "machines", "fleet", "tasks", "apps", "channels", "zhiyu",
+  "fleets", "machines", "flows", "fleet", "tasks", "apps", "channels", "zhiyu",
 ];
 const BROWSER_NAV = ALL_NAV.filter((slug) => slug !== "fleet");
 // 12 settings sections; branding/roles/layout are admin-only → filtered for a

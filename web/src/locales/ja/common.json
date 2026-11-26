@@ -79,6 +79,7 @@
     "memory": "記憶",
     "blueprints": "ブループリント工房",
     "machines": "マシン",
+    "flows": "フロー",
     "tuning": "チューニング",
     "channels": "チャネル",
     "shortcuts": {
@@ -5421,6 +5422,7 @@
       "label": "キューの深さ",
       "unknown": "不明"
     },
+    "unscoped": "他ユーザーのカードが {count} 枚あり、表示していません。",
     "actions": {
       "dispatch": "割り当て",
       "accept": "承認",
@@ -5439,7 +5441,37 @@
       "blocked": "次のカードにブロックされています："
     },
     "blockedBy": "{names} にブロックされています",
-    "noReason": "未実行（理由の記録なし）"
+    "noReason": "未実行（理由の記録なし）",
+    "card": {
+      "title": "カードの詳細",
+      "transcript": "実行の会話",
+      "empty": "まだ会話はありません。このカードは実行されていません。",
+      "readError": "会話を読み取れませんでした：",
+      "close": "閉じる"
+    },
+    "view": {
+      "single": "単一軸",
+      "lanes": "レーン",
+      "toggle": "ボード表示"
+    },
+    "compose": {
+      "title": "新規",
+      "flowTitle": "フローを宣言",
+      "cardTitle": "新しいカード",
+      "name": "フロー名",
+      "flowId": "フロー識別子（slug）",
+      "stationLabel": "最初のステーション",
+      "targetKind": "担当の種類",
+      "targetRef": "担当の参照",
+      "cardPrompt": "カードの内容",
+      "submitFlow": "フローを作成",
+      "submitCard": "カードを作成",
+      "cancel": "キャンセル",
+      "pickFlow": "フロー",
+      "pickStation": "ステーション",
+      "noPresets": "エージェントプリセットを読み込めません。参照を手入力してください。",
+      "created": "作成しました"
+    }
   },
   "entryPlaza": {
     "materials": {

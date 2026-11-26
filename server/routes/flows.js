@@ -36,6 +36,16 @@ const ACTOR_OF = (req) => req.user?.email ?? null;
 // inbox lane would be empty on exactly the deployment type most people run.
 const OWNER_OF = (req, ctx) => req.user?.email ?? ctx?.cellUserEmail ?? (ctx?.authEnabled ? null : "owner@local");
 
+// Who may see which cards. Auth-off keeps the single-user contract (every card
+// visible — a board that is empty on a desktop install is a bug, not security);
+// an admin sees the whole instance; everyone else sees exactly the cards they
+// own. Kept next to OWNER_OF so the write-side owner and the read-side viewer
+// are one decision, not two that can drift.
+const boardViewerOf = (req, ctx) => {
+  const includeAll = !ctx?.authEnabled || Boolean(ctx?.isAdminUser?.(req.user));
+  return { includeAll, email: OWNER_OF(req, ctx) };
+};
+
 // The four existence checkers the flow layer asks about a station's target.
 //
 // persona has TWO legitimate spellings and they live in two different stores —
@@ -133,11 +143,23 @@ export function registerFlowRoutes(ctx, deps = {}) {
   // from the dep table. No column is decided here — `columnOf` on the client is
   // the single mapping, so three clients cannot disagree about what "review"
   // means.
-  router.get("/board", (_req, res) => {
-    const cards = engine
+  router.get("/board", (req, res) => {
+    const viewer = boardViewerOf(req, ctx);
+    const all = engine
       .listTasks()
-      .filter((t) => t.flow && t.flow.flowId)
-      .map((t) => ({ ...t, blockedBy: flowDb().blockersOf(t.id) }));
+      .filter((t) => t.flow && t.flow.flowId);
+    // Ownership is an AUTHORIZATION fact, so it is applied here, never on the
+    // client: a filtered-on-the-client response has already crossed the wire,
+    // which is the shape that gets misread as "just not displayed".
+    //
+    // The count of withheld cards rides the payload as `unscoped` because the
+    // alternative is worse: after this lands, a board that suddenly shows fewer
+    // cards with no explanation is exactly the "self-consistent but smaller"
+    // defect the agent-run-board spec keeps writing rules against. We do not
+    // leak their content — only how many exist.
+    const visible = all.filter((t) => viewer.includeAll || (t.flow.owner ?? null) === viewer.email);
+    const unscoped = all.length - visible.length;
+    const cards = visible.map((t) => ({ ...t, blockedBy: flowDb().blockersOf(t.id) }));
 
     // Queue depth as the ENGINE reports it, never counted here: a client-side
     // count would be a second opinion about the same number.
@@ -166,7 +188,7 @@ export function registerFlowRoutes(ctx, deps = {}) {
       // agent-run-board spec keeps writing rules against.
     }
 
-    res.json({ flows: flowDb().listFlows(), cards, queueDepth, admissionRefusal });
+    res.json({ flows: flowDb().listFlows(), cards, queueDepth, admissionRefusal, unscoped });
   });
 
   router.get("/:flowId", (req, res) => {
@@ -377,6 +399,49 @@ export function registerFlowRoutes(ctx, deps = {}) {
     flowDb().recordReassignment({ taskId: record.id, from, to, actor: ACTOR_OF(req), reason });
     void engine.saveTasks();
     res.json({ card: engine.getTask(record.id) });
+  });
+
+  // ── 5.6 the card's execution transcript (make-task-flow-board-live 5.1) ───
+
+  // The conversation a card produced, read-only.
+  //
+  // Why this endpoint exists instead of pointing the drawer at
+  // `/api/chat-history/sessions/task-<id>`: task sessions are written by the
+  // cron runner WITHOUT an owner, and `chatHistory.accessSession` only admits a
+  // NULL-owner row to an admin — so under auth the card's OWN owner would get a
+  // 403 from the natural-looking path. Authorization here is the card's, which
+  // is the question the reader is actually asking ("may I see this card?").
+  //
+  // Partial failure is a first-class outcome: an unreadable transcript must not
+  // take the card down with it, so the route answers 200 with `readError` rather
+  // than a 5xx.
+  router.get("/cards/:taskId/transcript", async (req, res) => {
+    const record = engine.getRecord(req.params.taskId);
+    if (!record) return res.status(404).json({ error: "card_not_found" });
+
+    const viewer = boardViewerOf(req, ctx);
+    if (!viewer.includeAll && (record.flow?.owner ?? null) !== viewer.email) {
+      // Same shape as a missing card: "exists but not yours" is not something
+      // this reader needs to learn.
+      return res.status(404).json({ error: "card_not_found" });
+    }
+
+    const sessionId = record.sessionId ?? null;
+    if (!sessionId) {
+      return res.json({ sessionId: null, exists: false, messages: [] });
+    }
+    const history = deps.chatHistory ?? ctx.chatHistory ?? null;
+    if (!history) {
+      return res.json({ sessionId, exists: false, messages: [], readError: "会话读取面在此部署不可用" });
+    }
+    try {
+      const sess = await history.getSession(sessionId);
+      if (!sess) return res.json({ sessionId, exists: false, messages: [] });
+      const messages = (sess.messages ?? []).map((m) => ({ role: m.role, content: m.content }));
+      return res.json({ sessionId, exists: messages.length > 0, messages });
+    } catch (err) {
+      return res.json({ sessionId, exists: false, messages: [], readError: err?.message || String(err) });
+    }
   });
 
   // ── 5.5 dependencies ──────────────────────────────────────────────────────

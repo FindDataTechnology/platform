@@ -79,6 +79,7 @@
     "memory": "Memoria",
     "blueprints": "Estudio de planos",
     "machines": "Máquinas",
+    "flows": "Flujos",
     "tuning": "Ajuste",
     "channels": "Canales",
     "shortcuts": {
@@ -5421,6 +5422,7 @@
       "label": "Profundidad de cola",
       "unknown": "desconocida"
     },
+    "unscoped": "Hay {count} tarjeta(s) de otros usuarios que no se muestran.",
     "actions": {
       "dispatch": "Enviar",
       "accept": "Aceptar",
@@ -5439,7 +5441,37 @@
       "blocked": "Bloqueada por:"
     },
     "blockedBy": "Bloqueada por {names}",
-    "noReason": "No ejecutado (sin motivo registrado)"
+    "noReason": "No ejecutado (sin motivo registrado)",
+    "card": {
+      "title": "Detalle de la tarjeta",
+      "transcript": "Transcripción de ejecución",
+      "empty": "Aún no hay transcripción: esta tarjeta no se ha ejecutado.",
+      "readError": "No se pudo leer la transcripción:",
+      "close": "Cerrar"
+    },
+    "view": {
+      "single": "Eje único",
+      "lanes": "Carriles",
+      "toggle": "Vista del tablero"
+    },
+    "compose": {
+      "title": "Nuevo",
+      "flowTitle": "Declarar un flujo",
+      "cardTitle": "Nueva tarjeta",
+      "name": "Nombre del flujo",
+      "flowId": "Identificador del flujo (slug)",
+      "stationLabel": "Primera etapa",
+      "targetKind": "Tipo de responsable",
+      "targetRef": "Referencia del responsable",
+      "cardPrompt": "Contenido de la tarjeta",
+      "submitFlow": "Crear flujo",
+      "submitCard": "Crear tarjeta",
+      "cancel": "Cancelar",
+      "pickFlow": "Flujo",
+      "pickStation": "Etapa",
+      "noPresets": "No se pudieron cargar los preajustes de agente; escriba la referencia a mano.",
+      "created": "Creado"
+    }
   },
   "entryPlaza": {
     "materials": {
