@@ -135,3 +135,31 @@ test("the board is read-only: no block carries actions", async () => {
     assert.ok(Array.isArray(b.links) && b.links.length > 0, `block ${b.id} needs a deep link`);
   }
 });
+
+test("positions carry unrealized P&L computed from today's close, and omit it when there is none", async () => {
+  const todayTs = Math.floor(Date.now() / 1000);
+  const oldTs = todayTs - 86400 * 3;
+  const a = adapter({
+    liveToken: () => "fdt_X",
+    markInvalid: () => {},
+    fetch: fakeFetch({
+      "/api/v1/accounts": [ACCOUNT],
+      "/api/v1/accounts/acc-1": { ...ACCOUNT },
+      "/api/v1/accounts/acc-1/daily-pnl": REAL_PNL("0"),
+      "/api/v1/accounts/acc-1/orders": [],
+      "/api/v1/strategy-runs": [],
+      "/api/v1/accounts/acc-1/positions": [
+        // 100 @ 10, today's close 12  => +200.00
+        { symbol: "600000", quantity: "100.00000000", avg_price: "10.00000000", realized_pnl: "0.0000" },
+        // only an old bar => no honest mark => no badge at all
+        { symbol: "000001", quantity: "100.00000000", avg_price: "10.00000000", realized_pnl: "0.0000" },
+      ],
+      "/api/v1/instruments/600000/bars": [{ ts: oldTs, open: "9", high: "13", low: "8", close: "11" }, { ts: todayTs, open: "11", high: "13", low: "10", close: "12" }],
+      "/api/v1/instruments/000001/bars": [{ ts: oldTs, open: "9", high: "13", low: "8", close: "11" }],
+    }),
+  });
+  const out = await a.fetchBlocks({ email: "u@x.io" });
+  const positions = out.blocks.find((b) => b.id === "positions");
+  assert.deepEqual(positions.data[0].badges, ["未实现 200.00"]);
+  assert.deepEqual(positions.data[1].badges, [], "no same-day close must not invent a figure");
+});
