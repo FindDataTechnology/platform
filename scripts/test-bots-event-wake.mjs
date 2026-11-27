@@ -230,12 +230,12 @@ test("gateway resolve: row owner_email wins over session inference; legacy rows 
   mkCell("cccccccccccccccc", null, null, "innocent@test");
 
   const router = createBotWebhookRouter({ dataRoot: root, openDb: (p) => new Database(p, { readonly: true }) });
-  const withOwner = router.resolve("bot-with-owner");
+  const withOwner = await router.resolve("bot-with-owner");
   assert.equal(withOwner.email, "creator@test", "row creator email wins over session inference");
   assert.equal(withOwner.userId, "aaaaaaaaaaaaaaaa");
-  const legacy = router.resolve("bot-legacy");
+  const legacy = await router.resolve("bot-legacy");
   assert.equal(legacy.email, "legacy-owner@test", "legacy row falls back to session inference");
-  const none = router.resolve("bot-unknown");
+  const none = await router.resolve("bot-unknown");
   assert.equal(none.email, null, "unknown bot → unrouteable");
   fs2.rmSync(root, { recursive: true, force: true });
 });
