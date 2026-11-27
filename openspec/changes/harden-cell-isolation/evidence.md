@@ -100,6 +100,14 @@
   因此约 1/4 概率是空操作、token 仍然有效。改为直接翻**解码后签名的比特**，并加
   一条「未伪造的对照 token 必须验过」的断言防止为错的原因变绿；连跑 30 次全绿。
 
+**收尾时仍红、且已证在改动前就红的（不属于本 change）**
+- `fleetContext` 三条（`test-fleet-memory`）：单跑 7/7 绿，在 shard 里报
+  `Promise resolution is still pending but the event loop has already resolved` ——
+  跨文件共享状态污染（模块级单例），改动前基线同样红。
+- `test-agent-studio` / `test-studio-metrics` / `test-tool-description-overlay` /
+  `test-pack-cell` / `test-registry-bridge` / `test-app-zhiyu-routes`（本机缺
+  `app/node_modules`，CI 有单独安装步骤）——同属基线红。
+
 **已知风险（未在本机验证）**
 - 6.1 的「登记库写失败」没有自动化注入测试；逻辑是布尔前置，未实测锁/满盘。
 - 迁移致命化（4.2）同样未做「注入坏迁移」的端到端；验证靠代码路径 + ready 形状。
