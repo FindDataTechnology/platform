@@ -102,3 +102,9 @@ test("每岗与舰队级两条路由都必须挂诊断（生产实撞的形状�
   assert.match(memberRoute, /diagnosis:\s*diagnoseFailure/, "每岗路由必须挂诊断");
   assert.match(fleetRoute, /diagnosis:\s*diagnoseFailure/, "舰队级路由必须挂诊断");
 });
+
+test("上下文压力导致的超时给收窄上下文的动作（生产 15 条）", () => {
+  const d = diagnoseFailure(turn({ errorKind: "timeout", error: "turn timed out — context pressure (2 compactions)" }));
+  assert.equal(d.action.op, "shrink-context");
+  assert.match(d.verdict, /上下文/);
+});

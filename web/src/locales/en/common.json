@@ -4053,7 +4053,8 @@
         "set-fallback": "Action: declare a fallback model for these posts",
         "raise-timeout": "Action: raise the turn timeout",
         "raise-time-budget": "Action: raise the per-turn time budget or split the task",
-        "retry-later": "Action: retry later; switch to the fallback if it repeats"
+        "retry-later": "Action: retry later; switch to the fallback if it repeats",
+        "shrink-context": "Action: narrow the context budget or task scope — raising the timeout will not help"
       }
     }
   },

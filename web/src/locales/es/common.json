@@ -4053,7 +4053,8 @@
         "set-fallback": "Acción: declarar un modelo alternativo",
         "raise-timeout": "Acción: subir el tiempo límite del turno",
         "raise-time-budget": "Acción: subir el presupuesto de tiempo o dividir la tarea",
-        "retry-later": "Acción: reintentar más tarde; usar el alternativo si se repite"
+        "retry-later": "Acción: reintentar más tarde; usar el alternativo si se repite",
+        "shrink-context": "Acción: reducir el presupuesto de contexto o el alcance de la tarea"
       }
     }
   },
