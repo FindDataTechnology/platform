@@ -77,6 +77,7 @@ import { registerBotRelayRoutes, RELAY_PREFIX } from "./server/routes/bot-relay.
 import { registerBotEventRoutes, EVENTS_PREFIX } from "./server/routes/bot-events.js";
 import { createClusterRoutes, startAutoTerminationJob } from "./server/routes/clusters.js";
 import { createFleetRoutes, resolveFleetTarget } from "./server/routes/fleets.js";
+import { createRoleGuidanceRoutes } from "./server/routes/role-guidance.js";
 import {
   registerInputRequestRoutes,
   startInputRequestExpiryJob,
@@ -463,6 +464,8 @@ createClusterRoutes(app, ctx);
 // Agent fleets (agent-fleet-core): fleet/post CRUD + materialization
 // reconcile over the task engine. Same auth semantics as clusters.
 createFleetRoutes(app, ctx);
+// Role versions + guidance patches (agent-as-employee-model 2.x).
+createRoleGuidanceRoutes(app, ctx);
 // Runner lane (add-fleet-bridge-endpoint-for-agent-runner 2.1): the SAME router
 // registered a second time under `/api/runner-fleet/fleets`, where a
 // bearer-authenticated runner pod reaches it. The guard narrows that mount to

@@ -580,7 +580,7 @@ export function Sidebar({ send, onNavigate, onCollapse }: Props) {
     let alive = true;
     const fetchWaiting = async () => {
       try {
-        const r = await fetch("/api/inbox?lanes=input-request,skill-candidate,persona-candidate,fleet-decision");
+        const r = await fetch("/api/inbox?lanes=input-request,skill-candidate,persona-candidate,guidance-patch,fleet-decision");
         if (!r.ok) return;
         const body = await r.json();
         if (alive && typeof body?.counts?.waiting === "number") setInboxWaiting(body.counts.waiting);

@@ -5388,6 +5388,7 @@
       "input-request": "Form",
       "skill-candidate": "Skill candidate",
       "persona-candidate": "Persona revision",
+      "guidance-patch": "Guidance patch",
       "team-approval": "Team call"
     },
     "eval": {

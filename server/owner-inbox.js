@@ -36,6 +36,7 @@ export const LANE_IDS = Object.freeze([
   "input-request",
   "skill-candidate",
   "persona-candidate",
+  "guidance-patch",
   "team-approval",
   "flow-acceptance",
   "notification",
@@ -418,6 +419,39 @@ function readPersonaCandidates() {
     });
 }
 
+// Guidance patches (agent-as-employee-model 2.4): pending patches on roles in
+// fleets this owner owns. Actions point at the fleet route's own merge/reject
+// endpoints — this lane adds no second write path.
+function readGuidancePatches(user) {
+  const db = getFleetDatabase();
+  const out = [];
+  for (const fleet of db.listFleets({ ownerEmail: user.email })) {
+    for (const p of db.listGuidancePatches({ fleetId: fleet.id, state: "pending" })) {
+      const base = `/api/fleets/${encodeURIComponent(fleet.id)}/guidance/${encodeURIComponent(p.id)}`;
+      out.push({
+        laneId: "guidance-patch",
+        itemRef: p.id,
+        subjectKind: "guidance-patch",
+        originLabel: fleet.name,
+        originRefs: { fleetId: fleet.id, memberId: p.memberId },
+        title: `${p.memberId} · ${p.organ}（${p.author.kind === "agent" ? "agent" : "人"} ${clip(p.author.id, 40)}）`,
+        severity: "normal",
+        itemType: "guidance-patch",
+        state: p.state,
+        bucket: BUCKETS.WAITING,
+        submittedAt: p.createdAt ?? null,
+        consequence: `合入后：该岗 ${p.organ} 改为补丁内容，角色版本前进一档并标记来源为外部指导；若期间角色已变更（基于 v${p.baseVersion}），合入会被拒并要求重提。`,
+        evidence: { reason: p.reason, content: p.content, baseVersion: p.baseVersion },
+        actions: [
+          { op: "merge", label: "合入", endpoint: `${base}/merge`, method: "POST", bodyShape: {}, safe: false },
+          { op: "reject", label: "驳回", endpoint: `${base}/reject`, method: "POST", bodyShape: { reason: "string" }, safe: false },
+        ],
+      });
+    }
+  }
+  return out;
+}
+
 // Team call approvals live per published card handle. There is no cross-handle
 // enumerator today, so the lane reads this cell's publications and unions their
 // pending rows. Only teams this owner published are considered — a foreign
@@ -473,6 +507,7 @@ export function laneTable(user) {
     "input-request": () => readInputRequests(user),
     "skill-candidate": () => readSkillCandidates(),
     "persona-candidate": () => readPersonaCandidates(),
+    "guidance-patch": () => readGuidancePatches(user),
     "team-approval": () => readTeamApprovals(user),
     "flow-acceptance": () => readFlowAcceptance(user),
     "notification": () => readNotifications(user),
@@ -485,6 +520,7 @@ const LANE_LABELS = {
   "input-request": "待填表",
   "skill-candidate": "技能候选",
   "persona-candidate": "人格修订",
+  "guidance-patch": "定向指导",
   "team-approval": "团队调用授权",
   "flow-acceptance": "待签收",
   notification: "消息通知",

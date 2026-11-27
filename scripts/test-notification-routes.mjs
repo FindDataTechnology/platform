@@ -74,9 +74,9 @@ async function boot() {
   return { base, call, close: () => server.close() };
 }
 
-test("2.5 the lane roster carries notification as the 8th lane", () => {
-  assert.equal(LANE_IDS.length, 8);
-  assert.equal(LANE_IDS[7], "notification");
+test("2.5 the lane roster carries notification as the last lane", () => {
+  assert.equal(LANE_IDS.length, 9);
+  assert.equal(LANE_IDS.at(-1), "notification");
 });
 
 test("inbox lane: only the caller's notifications appear, and the count matches", () => {
