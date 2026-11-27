@@ -2091,6 +2091,12 @@
         "body": "Qoder 走它自己的 CLI 安装：技能用 `qodercli skills install --scope user`，MCP 用 `qodercli mcp add-json`。facet 驱动这些命令，不自己写文件。",
         "pitfall1": "技能与 MCP 都经 qodercli——手改 ~/.qoder 会被下一次 CLI 管理的变更覆盖。",
         "pitfall2": "装完要重启 Qoder；MCP 条目是本地 CLI 注册，不是被监听的文件。"
+      },
+      "trae": {
+        "label": "Trae",
+        "body": "Trae 自己没有技能发现约定，所以 facet 把普通 markdown 技能写到 ~/.trae/skills，供它的 agent CLI 读取。这里没有 MCP 配置——MCP server 要走别的客户端连。",
+        "pitfall1": "只有技能：这个 target 不写 MCP 条目，因此在你接上带 MCP 的客户端之前，工具面不可用。",
+        "pitfall2": "把 Trae 的 agent 配置指向 ~/.trae/skills；文件就是普通 SKILL.md，不会被自动加载。"
       }
     },
     "mcp": {

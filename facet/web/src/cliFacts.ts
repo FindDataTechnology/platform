@@ -33,7 +33,7 @@ export const FACET_CREATING_GUIDE_URL = `${DOCS_REPO_BASE}/creating-packs.md`;
  *  nothing (fix-supply-machine-faces 7.2). */
 export const FACET_CLIENT_MATRIX_URL = `${DOCS_REPO_BASE}/ecosystem/client-matrix.md`;
 
-export type FacetTargetId = "claude-code" | "cursor" | "zcode" | "codex" | "gemini-cli" | "workbuddy" | "qwen" | "opencode" | "qoder";
+export type FacetTargetId = "claude-code" | "cursor" | "zcode" | "codex" | "gemini-cli" | "workbuddy" | "qwen" | "opencode" | "qoder" | "trae";
 
 // One row per editor target. The target ids, skills directories, and MCP
 // config paths mirror facet/cli/facet.js SKILLS_SUBDIR / MCP_TARGETS
@@ -68,6 +68,9 @@ export const FACET_TARGETS: FacetTargetFacts[] = [
   // `qodercli mcp add-json --scope user`), so there is no file the CLI writes
   // directly; the paths below are where those commands land (2026-11-27).
   { id: "qoder", skillsDir: "~/.qoder/skills", mcpFile: "~/.qoder/mcp.json" },
+  // trae-agent has no MCP configuration of its own — skills are plain markdown
+  // a config points at (see NO_MCP_TARGETS). mcpFile is empty for that reason.
+  { id: "trae", skillsDir: "~/.trae/skills", mcpFile: "" },
 ];
 
 // ── Capability matrix (add-facet-client-matrix, F2.2) ─────────────────────────
@@ -104,6 +107,7 @@ export const FACET_CAPABILITIES: FacetCapabilityFacts[] = [
   { id: "qwen", mcpProjectFile: null, marketplace: false, verified: "config-only", llmConfig: "config-only" },
   { id: "opencode", mcpProjectFile: null, marketplace: false, verified: "full", llmConfig: "config-only" },
   { id: "qoder", mcpProjectFile: null, marketplace: false, verified: "config-only", llmConfig: "none" },
+  { id: "trae", mcpProjectFile: null, marketplace: false, verified: "config-only", llmConfig: "none" },
 ];
 
 // ── Native MCP entry shapes (overhaul-facet-shell-ia-and-space 5.3) ──────────
@@ -126,6 +130,11 @@ export type McpShape = {
   /** Keys the CLI also writes (docs must print them or the shape drifts). */
   extraKeys?: string[];
 };
+
+/** Targets facet installs skills for but which have no MCP entry to write
+ *  (trae ships plain markdown for a harness with no MCP config). Declared
+ *  explicitly so a new skills-only target must say so instead of drifting. */
+export const NO_MCP_TARGETS: readonly string[] = ["trae"];
 
 export const FACET_MCP_SHAPES: Record<FacetTargetId, McpShape> = {
   "claude-code": { format: "json", container: ["mcpServers"], urlKey: "url", declaresType: true },

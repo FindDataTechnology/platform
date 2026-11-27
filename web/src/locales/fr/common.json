@@ -2091,6 +2091,12 @@
         "body": "Qoder s'installe via son propre CLI : `qodercli skills install --scope user` pour les compétences, `qodercli mcp add-json` pour MCP. facet pilote ces commandes au lieu d'écrire des fichiers.",
         "pitfall1": "Compétences et MCP passent par qodercli — modifier ~/.qoder à la main est écrasé par la prochaine modification gérée par le CLI.",
         "pitfall2": "Redémarrez Qoder après l'installation ; l'entrée MCP est un enregistrement CLI local, pas un fichier surveillé."
+      },
+      "trae": {
+        "label": "Trae",
+        "body": "Trae n'a pas de convention de découverte de compétences : facet écrit des compétences markdown simples dans ~/.trae/skills pour que son CLI agent les lise. Aucune configuration MCP ici.",
+        "pitfall1": "Compétences uniquement : cette cible n'écrit aucune entrée MCP, donc les outils restent indisponibles jusqu'à l'ajout d'un client qui en porte une.",
+        "pitfall2": "Pointez la configuration de votre agent Trae vers ~/.trae/skills ; les fichiers sont de simples SKILL.md, rien ne les charge automatiquement."
       }
     },
     "mcp": {

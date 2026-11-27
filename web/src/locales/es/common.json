@@ -2091,6 +2091,12 @@
         "body": "Qoder se instala mediante su propio CLI: `qodercli skills install --scope user` para habilidades y `qodercli mcp add-json` para MCP. facet ejecuta esos comandos en lugar de escribir archivos.",
         "pitfall1": "Habilidades y MCP pasan por qodercli: editar ~/.qoder a mano se sobrescribe con el siguiente cambio gestionado por el CLI.",
         "pitfall2": "Reinicia Qoder tras la instalación; la entrada MCP es un registro local del CLI, no un archivo vigilado."
+      },
+      "trae": {
+        "label": "Trae",
+        "body": "Trae no tiene una convención propia de descubrimiento de habilidades, así que facet escribe habilidades markdown simples en ~/.trae/skills para que las lea su CLI de agente. Aquí no hay configuración MCP.",
+        "pitfall1": "Solo habilidades: este destino no escribe ninguna entrada MCP, así que las herramientas siguen sin estar disponibles hasta añadir un cliente que la lleve.",
+        "pitfall2": "Apunta la configuración de tu agente Trae a ~/.trae/skills; los archivos son SKILL.md simples y nada los carga automáticamente."
       }
     },
     "mcp": {

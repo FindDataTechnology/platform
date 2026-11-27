@@ -2091,6 +2091,12 @@
         "body": "Qoder は独自 CLI で導入します。スキルは `qodercli skills install --scope user`、MCP は `qodercli mcp add-json` です。facet はファイルを書かず、これらのコマンドを駆動します。",
         "pitfall1": "スキルも MCP も qodercli 経由です。~/.qoder を手で編集しても次の CLI 管理の変更で上書きされます。",
         "pitfall2": "導入後は Qoder を再起動してください。MCP エントリは監視対象ファイルではなくローカル CLI 登録です。"
+      },
+      "trae": {
+        "label": "Trae",
+        "body": "Trae には独自のスキル検出規約がないため、facet は通常の markdown スキルを ~/.trae/skills に書き、agent CLI がそれを読みます。MCP 設定はここにはありません。",
+        "pitfall1": "スキルのみ：このターゲットは MCP エントリを書きません。MCP を持つクライアントを足すまでツールは使えません。",
+        "pitfall2": "Trae の agent 設定を ~/.trae/skills に向けてください。ファイルは普通の SKILL.md で、自動では読み込まれません。"
       }
     },
     "mcp": {

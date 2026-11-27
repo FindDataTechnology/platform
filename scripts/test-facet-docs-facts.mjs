@@ -30,9 +30,12 @@ test("docs target set equals the CLI's target set", () => {
   const cliTargets = Object.keys(cli.SKILLS_SUBDIR).sort();
   const docTargets = facts.FACET_TARGETS.map((t) => t.id).sort();
   assert.deepEqual(docTargets, cliTargets);
-  // MCP_TARGETS carries the same five (no target has skills without an MCP
-  // story, or vice versa).
-  assert.deepEqual(Object.keys(cli.MCP_TARGETS).sort(), cliTargets);
+  // Every target WITH an MCP story is in MCP_TARGETS and nothing else is —
+  // except the skills-only ones declared in NO_MCP_TARGETS (trae ships markdown
+  // for a harness that has no MCP config). The list is explicit on purpose: a
+  // new skills-only target has to say so rather than drift in silently.
+  const withMcp = cliTargets.filter((t) => !facts.NO_MCP_TARGETS.includes(t));
+  assert.deepEqual(Object.keys(cli.MCP_TARGETS).sort(), withMcp);
 });
 
 test("every skills directory matches targetDir() under a fake home", () => {
@@ -45,6 +48,11 @@ test("every skills directory matches targetDir() under a fake home", () => {
 test("every native MCP config path matches the CLI's userFile()", () => {
   for (const row of facts.FACET_TARGETS) {
     const def = cli.MCP_TARGETS[row.id];
+    // A skills-only target has no MCP story at all — nothing to compare.
+    if (!def) {
+      assert.ok(facts.NO_MCP_TARGETS.includes(row.id), `${row.id}: no MCP_TARGETS entry and not declared skills-only`);
+      continue;
+    }
     // Some targets delegate the write to their own CLI (qoder runs
     // `qodercli mcp add-json`) and therefore have no userFile() in ours. The
     // docs row still has to name the path that CLI writes — but there is
@@ -186,6 +194,7 @@ test("native MCP snippet shapes mirror the CLI's entry() output", async () => {
 
 test("every client carries an in-site snippet (no guide is repo-only)", () => {
   for (const row of facts.FACET_TARGETS) {
+    if (facts.NO_MCP_TARGETS.includes(row.id)) continue; // skills-only: no MCP snippet to show
     const sample = facts.mcpSample(row.id);
     assert.ok(sample.length > 0, `${row.id}: empty snippet`);
     assert.ok(sample.includes(facts.FACET_MCP_SHAPES[row.id].urlKey), `${row.id}: snippet omits its URL key`);
