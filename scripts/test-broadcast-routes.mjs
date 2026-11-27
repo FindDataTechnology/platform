@@ -26,6 +26,13 @@ import { createBroadcastLedger, BROADCAST_LEDGER_DDL } from "../lib/broadcast-st
 import { openBroadcastCenter } from "../gateway/broadcast-center.js";
 import { registerBroadcastRoutes } from "../gateway/routes-broadcast.js";
 
+// 心跳（2026-11-27 诊断）：CI 上本文件在第 10 条与第 11 条之间挂住 180s。
+// 若心跳照常打印 ⇒ 事件循环活着、runner 在等某个异步；若心跳也不打印 ⇒ 同步阻塞。
+let __beat = 0;
+setInterval(() => console.error(`[broadcast-routes] heartbeat ${++__beat}`), 10_000).unref?.();
+process.on("exit", (code) => console.error(`[broadcast-routes] exit ${code}`));
+process.on("uncaughtException", (e) => console.error(`[broadcast-routes] uncaught ${e?.stack ?? e}`));
+
 const SECRET = "test-gateway-secret";
 const CELL_ID = "0123456789abcdef";
 // The door verifies a per-cell credential (harden-cell-isolation 1.1), not the
