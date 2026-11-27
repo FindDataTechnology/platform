@@ -8,6 +8,10 @@
 //   reconstructs the pre-fix 16/19 face of 柏讯·模拟交易套件, expects RED, then
 //   expects the shipped manifest GREEN — offline, no registry.
 // Run: node --test scripts/test-pack-tool-declaration-coherence.mjs
+// workspace-only: needs finddata/docs — the two shipped manifests this gate
+// proves on live in the authoring workspace's docs/wire-presets, which the
+// single-repo CI checkout does not carry (declared so the shard drops the file
+// and NAMES it, instead of failing it for a sibling that cannot exist there).
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
