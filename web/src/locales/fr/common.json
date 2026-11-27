@@ -2079,6 +2079,12 @@
         "body": "Les compétences vont dans le répertoire de compétences de Qwen Code ; les entrées MCP utilisent la même forme httpUrl que Gemini CLI.",
         "pitfall1": "Le champ est httpUrl, pas url — une clé erronée se traduit par une liste d'outils vide.",
         "pitfall2": "Redémarrez qwen après la modification, sinon la configuration n'est pas chargée."
+      },
+      "opencode": {
+        "label": "opencode",
+        "body": "Les compétences vont dans le répertoire natif d'opencode (il lit aussi ~/.claude/skills) ; les entrées MCP vont sous la clé mcp.",
+        "pitfall1": "La clé de conteneur est mcp et l'entrée déclare type: remote — l'ancienne forme imbriquée servers échoue en silence.",
+        "pitfall2": "Redémarrez opencode après la modification ; une entrée mal formée est ignorée sans erreur."
       }
     },
     "mcp": {

@@ -2079,6 +2079,12 @@
         "body": "スキルは Qwen Code のスキルディレクトリに入り、MCP エントリは Gemini CLI と同じ httpUrl 形式です。",
         "pitfall1": "フィールドは url ではなく httpUrl です。間違えるとツール一覧が空になるだけです。",
         "pitfall2": "変更後は qwen を再起動しないと新しい設定が読み込まれません。"
+      },
+      "opencode": {
+        "label": "opencode",
+        "body": "スキルは opencode のネイティブなスキルディレクトリに入ります（~/.claude/skills も読みます）。MCP エントリは mcp キーの下に置きます。",
+        "pitfall1": "コンテナキーは mcp で、エントリは type: remote を宣言します。古い servers ネスト形式は静かに無効になります。",
+        "pitfall2": "変更後は opencode を再起動してください。壊れたエントリはエラーなしで無視されます。"
       }
     },
     "mcp": {

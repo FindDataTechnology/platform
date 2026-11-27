@@ -161,7 +161,7 @@ test("native MCP snippet shapes mirror the CLI's entry() output", async () => {
     const entry = def.entry(url, headers);
     assert.deepEqual(
       Object.keys(entry).sort(),
-      [...(shape.declaresType ? ["type"] : []), shape.urlKey, "headers"].sort(),
+      [...(shape.declaresType ? ["type"] : []), ...(shape.extraKeys ?? []), shape.urlKey, "headers"].sort(),
       `${id}: entry keys drift (the docs would print a shape the CLI never writes)`,
     );
     // The container path the snippet nests under must be the map the CLI edits.

@@ -2079,6 +2079,12 @@
         "body": "Skills land in Qwen Code's skills directory; MCP entries use the same httpUrl shape as Gemini CLI.",
         "pitfall1": "The field is httpUrl, not url — a wrong key reads as an empty tool list.",
         "pitfall2": "Restart qwen after the change or the new configuration is not loaded."
+      },
+      "opencode": {
+        "label": "opencode",
+        "body": "Skills land in opencode's native skills directory (it also reads ~/.claude/skills); MCP entries go under the mcp key.",
+        "pitfall1": "The container key is mcp, and the entry declares type: remote — the older nested servers form fails silently.",
+        "pitfall2": "Restart opencode after the change; a malformed entry is ignored without an error."
       }
     },
     "mcp": {

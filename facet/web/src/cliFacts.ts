@@ -33,7 +33,7 @@ export const FACET_CREATING_GUIDE_URL = `${DOCS_REPO_BASE}/creating-packs.md`;
  *  nothing (fix-supply-machine-faces 7.2). */
 export const FACET_CLIENT_MATRIX_URL = `${DOCS_REPO_BASE}/ecosystem/client-matrix.md`;
 
-export type FacetTargetId = "claude-code" | "cursor" | "zcode" | "codex" | "gemini-cli" | "workbuddy";
+export type FacetTargetId = "claude-code" | "cursor" | "zcode" | "codex" | "gemini-cli" | "workbuddy" | "qwen" | "opencode";
 
 // One row per editor target. The target ids, skills directories, and MCP
 // config paths mirror facet/cli/facet.js SKILLS_SUBDIR / MCP_TARGETS
@@ -57,6 +57,13 @@ export const FACET_TARGETS: FacetTargetFacts[] = [
   // client (source "userSettings"); the same probe under ~/.codebuddy/skills
   // was not. MCP resolves via getMcpConfigPath() = <configDir>/mcp.json.
   { id: "workbuddy", skillsDir: "~/.workbuddy/skills", mcpFile: "~/.workbuddy/mcp.json" },
+  // qwen-code: skills at ~/.qwen/skills, MCP at ~/.qwen/settings.json in the
+  // same {httpUrl, headers} shape as gemini-cli (verified on a real 0.25.2
+  // install 2026-11-27).
+  { id: "qwen", skillsDir: "~/.qwen/skills", mcpFile: "~/.qwen/settings.json" },
+  // opencode auto-discovers ~/.claude/skills too, but this target writes its
+  // native location (verified against a real 1.17.3 install 2026-11-27).
+  { id: "opencode", skillsDir: "~/.config/opencode/skills", mcpFile: "~/.config/opencode/opencode.json" },
 ];
 
 // ── Capability matrix (add-facet-client-matrix, F2.2) ─────────────────────────
@@ -90,6 +97,8 @@ export const FACET_CAPABILITIES: FacetCapabilityFacts[] = [
   { id: "codex", mcpProjectFile: null, marketplace: false, verified: "config-only", llmConfig: "config-only" },
   { id: "gemini-cli", mcpProjectFile: null, marketplace: false, verified: "config-only", llmConfig: "config-only" },
   { id: "workbuddy", mcpProjectFile: "<dir>/.workbuddy/mcp.json", marketplace: true, verified: "config-only", llmConfig: "none" },
+  { id: "qwen", mcpProjectFile: null, marketplace: false, verified: "config-only", llmConfig: "none" },
+  { id: "opencode", mcpProjectFile: null, marketplace: false, verified: "full", llmConfig: "none" },
 ];
 
 // ── Native MCP entry shapes (overhaul-facet-shell-ia-and-space 5.3) ──────────
@@ -109,6 +118,8 @@ export type McpShape = {
   urlKey: "url" | "httpUrl";
   /** Whether the entry declares an explicit transport type. */
   declaresType: boolean;
+  /** Keys the CLI also writes (docs must print them or the shape drifts). */
+  extraKeys?: string[];
 };
 
 export const FACET_MCP_SHAPES: Record<FacetTargetId, McpShape> = {
@@ -118,6 +129,8 @@ export const FACET_MCP_SHAPES: Record<FacetTargetId, McpShape> = {
   "gemini-cli": { format: "json", container: ["mcpServers"], urlKey: "httpUrl", declaresType: false },
   codex: { format: "toml", container: ["mcp_servers"], urlKey: "url", declaresType: false },
   workbuddy: { format: "json", container: ["mcpServers"], urlKey: "url", declaresType: true },
+  qwen: { format: "json", container: ["mcpServers"], urlKey: "httpUrl", declaresType: false },
+  opencode: { format: "json", container: ["mcp"], urlKey: "url", declaresType: true, extraKeys: ["enabled"] },
 };
 
 const PLACEHOLDER_URL = "https://mcp.finddatatech.cloud/mcp";
