@@ -85,7 +85,7 @@ export function FleetGeneralView({ fleetId }: { fleetId: string }) {
         </Section>
         <Section title={t("fleets.generalView.difficulties")}>
           {isUn(view.difficulties) ? <Missing v={view.difficulties} /> : view.difficulties.length
-            ? <ul>{view.difficulties.map((d, i) => <li key={i}>{d.memberId}：{d.text}</li>)}</ul> : t("fleets.generalView.none")}
+            ? <ul>{view.difficulties.map((d) => <li key={`${d.memberId}:${d.text}`}>{d.memberId}：{d.text}</li>)}</ul> : t("fleets.generalView.none")}
         </Section>
         <Section title={t("fleets.generalView.outcomes")}>
           {isUn(view.outcomes) ? <Missing v={view.outcomes} /> : <ul>{view.outcomes.map((o) => <li key={o.memberId}>{o.memberId}：{Object.entries(o.metrics).map(([k, v]) => `${k}=${String(v)}`).join(", ")}</li>)}</ul>}
