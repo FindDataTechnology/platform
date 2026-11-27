@@ -43,7 +43,8 @@
   （近三夜自动 job 是 exit 137，发生在本 change 之前，属该 job 自身问题，不并入本条。）
 - 3.2：生产 `facet-packs-backup` 已换成 `sqlite3 .backup` + `integrity_check`；首次改写
   留下一个孤儿 `else` 分支被 shell 拒（`syntax error: unexpected fi`），已修并用
-  `sh -n` 验过，重跑结果见下
+  `sh -n` 验过；修复后从 CronJob 手动复跑：`snapshot integrity=ok (packs=215)`、
+  `backed up 20261127-090037 (50.9M), snapshots=14, bindings=14`（2026-11-27 17:00）
 - 1.2：**本次上线刻意未翻**（2026-11-27 决定）。本仓 `k8s/deployment.yaml` 已备好
   `runAsUser: 0`；生产清单暂不设 —— 一旦 64 个既有 cell 变成 mode-700/独立 uid，
   按 hostPath 读 cell 库的作业（`platform-state-backup` 等）仍以 node 运行会读不到。
