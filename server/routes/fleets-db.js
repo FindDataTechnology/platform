@@ -731,6 +731,39 @@ export function createFleetDatabase({ file } = {}) {
     updated_at INTEGER NOT NULL
   )`);
 
+  // 角色版本史（agent-as-employee-model）：append-only，一行一次器官变化。
+  // 无行 = 版本 0（role_states 的初始器官）；`source` 分清自学/被指导/晋升。
+  db.exec(`CREATE TABLE IF NOT EXISTS role_versions (
+    id TEXT PRIMARY KEY,
+    fleet_id TEXT NOT NULL,
+    member_id TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    source TEXT NOT NULL,
+    organs TEXT NOT NULL,
+    patch_id TEXT,
+    actor TEXT,
+    created_at INTEGER NOT NULL,
+    UNIQUE(fleet_id, member_id, version)
+  )`);
+
+  // 定向指导补丁：pending → merged | rejected；base_version 过期则拒合。
+  db.exec(`CREATE TABLE IF NOT EXISTS guidance_patches (
+    id TEXT PRIMARY KEY,
+    fleet_id TEXT NOT NULL,
+    member_id TEXT NOT NULL,
+    base_version INTEGER NOT NULL,
+    organ TEXT NOT NULL,
+    content TEXT NOT NULL,
+    author_kind TEXT NOT NULL,
+    author_id TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    state TEXT NOT NULL DEFAULT 'pending',
+    decided_by TEXT,
+    decision_reason TEXT,
+    created_at INTEGER NOT NULL,
+    decided_at INTEGER
+  )`);
+
   // ── fleets ────────────────────────────────────────────────────────────────
 
   function createFleet(fleet) {
@@ -2827,6 +2860,110 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
     return { ok: true, deleted: info.changes };
   }
 
+  // ── 角色版本 + 定向指导（agent-as-employee-model 1.x / 2.x）────────────────
+  const ROLE_VERSION_SOURCES = ["self", "guidance", "promotion"];
+  const GUIDANCE_ORGANS = ["charter", "memory", "senses", "objective", "hands"];
+
+  function currentRoleVersion(fleetId, memberId) {
+    const r = db.prepare("SELECT MAX(version) AS v FROM role_versions WHERE fleet_id = ? AND member_id = ?").get(fleetId, memberId);
+    return r?.v ?? 0;
+  }
+
+  // 唯一的器官写入口：写 role_states 并追加一行版本史，同一事务。
+  function commitRoleVersion({ fleetId, memberId, organs, source, patchId = null, actor = null }) {
+    if (!ROLE_VERSION_SOURCES.includes(source)) {
+      return { error: `source must be one of ${ROLE_VERSION_SOURCES.join("|")}` };
+    }
+    const state = getRoleState(fleetId, memberId);
+    if (!state) return { error: `role ${fleetId}/${memberId} not found` };
+    return db.transaction(() => {
+      const version = currentRoleVersion(fleetId, memberId) + 1;
+      const now = Date.now();
+      db.prepare("UPDATE role_states SET organs = ?, updated_at = ? WHERE id = ?").run(JSON.stringify(organs), now, state.id);
+      db.prepare(`INSERT INTO role_versions (id, fleet_id, member_id, version, source, organs, patch_id, actor, created_at)
+                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(`rv_${now}_${Math.random().toString(36).slice(2, 10)}`, fleetId, memberId, version, source, JSON.stringify(organs), patchId, actor, now);
+      return { ok: true, version };
+    })();
+  }
+
+  function listRoleVersions(fleetId, memberId, { source = null } = {}) {
+    const rows = source
+      ? db.prepare("SELECT * FROM role_versions WHERE fleet_id = ? AND member_id = ? AND source = ? ORDER BY version").all(fleetId, memberId, source)
+      : db.prepare("SELECT * FROM role_versions WHERE fleet_id = ? AND member_id = ? ORDER BY version").all(fleetId, memberId);
+    return rows.map((r) => ({
+      version: r.version, source: r.source, organs: JSON.parse(r.organs),
+      patchId: r.patch_id ?? null, actor: r.actor ?? null, createdAt: r.created_at,
+    }));
+  }
+
+  function submitGuidancePatch({ fleetId, memberId, baseVersion, organ, content, author, reason }) {
+    const missing = [];
+    if (!author?.kind || !author?.id) missing.push("author");
+    if (!Number.isInteger(baseVersion)) missing.push("baseVersion");
+    if (!GUIDANCE_ORGANS.includes(organ)) missing.push(`organ (one of ${GUIDANCE_ORGANS.join("|")})`);
+    if (content === undefined) missing.push("content");
+    if (!reason) missing.push("reason");
+    if (missing.length) return { error: "invalid guidance patch", missing };
+    if (!["human", "agent"].includes(author.kind)) return { error: "invalid guidance patch", missing: ["author.kind (human|agent)"] };
+    if (!getRoleState(fleetId, memberId)) return { error: `role ${fleetId}/${memberId} not found` };
+    const id = `gp_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    db.prepare(`INSERT INTO guidance_patches (id, fleet_id, member_id, base_version, organ, content, author_kind, author_id, reason, state, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)`)
+      .run(id, fleetId, memberId, baseVersion, organ, JSON.stringify(content), author.kind, String(author.id), String(reason), Date.now());
+    return { ok: true, patch: getGuidancePatch(id) };
+  }
+
+  function getGuidancePatch(id) {
+    const r = db.prepare("SELECT * FROM guidance_patches WHERE id = ?").get(id);
+    if (!r) return null;
+    return {
+      id: r.id, fleetId: r.fleet_id, memberId: r.member_id, baseVersion: r.base_version,
+      organ: r.organ, content: JSON.parse(r.content), author: { kind: r.author_kind, id: r.author_id },
+      reason: r.reason, state: r.state, decidedBy: r.decided_by ?? null,
+      decisionReason: r.decision_reason ?? null, createdAt: r.created_at, decidedAt: r.decided_at ?? null,
+    };
+  }
+
+  function listGuidancePatches({ fleetId = null, state = null } = {}) {
+    const where = [], args = [];
+    if (fleetId) { where.push("fleet_id = ?"); args.push(fleetId); }
+    if (state) { where.push("state = ?"); args.push(state); }
+    const sql = `SELECT id FROM guidance_patches ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY created_at DESC`;
+    return db.prepare(sql).all(...args).map((r) => getGuidancePatch(r.id));
+  }
+
+  // 拍板权由路由层判定；这里只守三件事：仍待审、不自批、基版本未过期。
+  function mergeGuidancePatch(id, { by }) {
+    const p = getGuidancePatch(id);
+    if (!p) return { error: "not found" };
+    if (p.state !== "pending") return { error: `patch is '${p.state}'` };
+    if (!by?.id) return { error: "merger identity required" };
+    if (by.kind === "agent" && p.author.kind === "agent" && by.id === p.author.id) {
+      return { error: "an agent cannot merge its own patch", code: "self-approval" };
+    }
+    const current = currentRoleVersion(p.fleetId, p.memberId);
+    if (current !== p.baseVersion) {
+      return { error: `patch based on v${p.baseVersion} but role is at v${current} — resubmit on current version`, code: "stale-base" };
+    }
+    const state = getRoleState(p.fleetId, p.memberId);
+    const organs = { ...state.organs, [p.organ]: p.content };
+    const res = commitRoleVersion({ fleetId: p.fleetId, memberId: p.memberId, organs, source: "guidance", patchId: id, actor: `${by.kind ?? "human"}:${by.id}` });
+    if (res.error) return res;
+    db.prepare("UPDATE guidance_patches SET state = 'merged', decided_by = ?, decided_at = ? WHERE id = ?").run(String(by.id), Date.now(), id);
+    return { ok: true, version: res.version };
+  }
+
+  function rejectGuidancePatch(id, { by, reason }) {
+    const p = getGuidancePatch(id);
+    if (!p) return { error: "not found" };
+    if (p.state !== "pending") return { error: `patch is '${p.state}'` };
+    if (!reason) return { error: "rejection reason required" };
+    db.prepare("UPDATE guidance_patches SET state = 'rejected', decided_by = ?, decision_reason = ?, decided_at = ? WHERE id = ?")
+      .run(String(by?.id ?? "unknown"), String(reason), Date.now(), id);
+    return { ok: true };
+  }
+
   // ── fitness runs（establish-agent-role-and-fitness-plane 1.1）──────────────
   //
   // 判定运行是 append-mostly：一行在开始时可只带输入，判完再写产出。
@@ -3085,6 +3222,14 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
     listRoleStates,
     upsertRoleState,
     deleteRoleState,
+    currentRoleVersion,
+    commitRoleVersion,
+    listRoleVersions,
+    submitGuidancePatch,
+    getGuidancePatch,
+    listGuidancePatches,
+    mergeGuidancePatch,
+    rejectGuidancePatch,
     close,
   };
 }
