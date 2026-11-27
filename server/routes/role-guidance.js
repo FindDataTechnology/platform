@@ -120,6 +120,30 @@ export function createRoleGuidanceRoutes(app, ctx = null, { mount = "/api/fleets
     res.status(201).json(r);
   });
 
+  // Growth trail for the whole fleet (agent-as-employee-model 1.4/2.x):
+  // one row per post — current version, the latest change's source and who made
+  // it, and how many patches await the owner. Reads only; no new state.
+  router.get("/:id/roles", (req, res) => {
+    const o = owned(req, res); if (!o) return;
+    const db = getFleetDatabase();
+    const pending = db.listGuidancePatches({ fleetId: o.fleet.id, state: "pending" });
+    const roles = db.listRoleStates(o.fleet.id).map((r) => {
+      const versions = db.listRoleVersions(o.fleet.id, r.memberId);
+      const latest = versions.at(-1) ?? null;
+      return {
+        memberId: r.memberId,
+        title: db.getMember(r.memberId)?.title ?? null,
+        currentVersion: db.currentRoleVersion(o.fleet.id, r.memberId),
+        latestSource: latest?.source ?? null,
+        latestActor: latest?.actor ?? null,
+        latestAt: latest?.createdAt ?? null,
+        changes: versions.length,
+        pendingPatches: pending.filter((p) => p.memberId === r.memberId).length,
+      };
+    });
+    res.json({ roles });
+  });
+
   // Audience views (agent-as-employee-model 5.2-5.3). Each source is read
   // independently so one failing source degrades only its own fields.
   const attempt = (fn) => { try { return { ok: true, value: fn() }; } catch (e) { return { ok: false, error: String(e?.message || e).slice(0, 200) }; } };

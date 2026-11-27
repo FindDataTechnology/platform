@@ -2073,6 +2073,12 @@
         "body": "スキルは WorkBuddy のスキルディレクトリに入り、MCP の設定は専用の mcp.json に書きます。",
         "pitfall1": "ユーザー階層の mcp.json はヘッダーキー（wgk- 呼び出しキー）のみ対応で、キーがないと自動再ログインは働きません。",
         "pitfall2": "スキルも MCP も ~/.workbuddy 配下です（~/.codebuddy ではありません）。"
+      },
+      "qwen": {
+        "label": "Qwen Code",
+        "body": "スキルは Qwen Code のスキルディレクトリに入り、MCP エントリは Gemini CLI と同じ httpUrl 形式です。",
+        "pitfall1": "フィールドは url ではなく httpUrl です。間違えるとツール一覧が空になるだけです。",
+        "pitfall2": "変更後は qwen を再起動しないと新しい設定が読み込まれません。"
       }
     },
     "mcp": {
@@ -4000,6 +4006,20 @@
         "undeclared": "未宣言",
         "source_unavailable": "データソース利用不可",
         "forbidden": "権限なし"
+      }
+    },
+    "roleTrail": {
+      "title": "ロールの成長履歴",
+      "post": "ポスト",
+      "version": "バージョン",
+      "lastChange": "最新の変化",
+      "pending": "承認待ち",
+      "unchanged": "変化なし",
+      "loadFailed": "読み込みに失敗",
+      "source": {
+        "self": "自己学習",
+        "guidance": "指導",
+        "promotion": "昇格"
       }
     }
   },

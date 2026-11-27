@@ -106,3 +106,13 @@ test("晋升预览含胜任力引用、不含记忆内容；不存在角色 404"
   assert.ok(Array.isArray(r.body.competence));
   assert.equal((await call("GET", "/members/nope/role/promotion")).status, 404);
 });
+
+test("成长轨迹：版本、最近来源与待审数逐岗可读", async () => {
+  const r = await call("GET", "/roles");
+  assert.equal(r.status, 200);
+  const row = r.body.roles.find((x) => x.memberId === "m1");
+  assert.equal(row.currentVersion, 1, JSON.stringify(row));
+  assert.equal(row.latestSource, "guidance");
+  assert.ok(row.changes >= 1);
+  assert.equal(typeof row.pendingPatches, "number");
+});

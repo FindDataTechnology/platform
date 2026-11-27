@@ -2073,6 +2073,12 @@
         "body": "Skills land in WorkBuddy's skills directory; the MCP entry goes into its own mcp.json.",
         "pitfall1": "The user-level mcp.json only honours header keys (a wgk- caller key); without one there is no silent re-login.",
         "pitfall2": "Both skills and MCP live under ~/.workbuddy — not ~/.codebuddy."
+      },
+      "qwen": {
+        "label": "Qwen Code",
+        "body": "Skills land in Qwen Code's skills directory; MCP entries use the same httpUrl shape as Gemini CLI.",
+        "pitfall1": "The field is httpUrl, not url — a wrong key reads as an empty tool list.",
+        "pitfall2": "Restart qwen after the change or the new configuration is not loaded."
       }
     },
     "mcp": {
@@ -4000,6 +4006,20 @@
         "undeclared": "not declared",
         "source_unavailable": "source unavailable",
         "forbidden": "no permission"
+      }
+    },
+    "roleTrail": {
+      "title": "Role growth trail",
+      "post": "Post",
+      "version": "Version",
+      "lastChange": "Last change",
+      "pending": "Pending",
+      "unchanged": "No change yet",
+      "loadFailed": "Failed to load trail",
+      "source": {
+        "self": "self-learned",
+        "guidance": "guidance",
+        "promotion": "promotion"
       }
     }
   },

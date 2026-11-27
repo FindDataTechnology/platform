@@ -2073,6 +2073,12 @@
         "body": "Las habilidades van al directorio de habilidades de WorkBuddy; la entrada MCP va a su propio mcp.json.",
         "pitfall1": "El mcp.json de usuario solo acepta la clave de cabecera (clave de llamada wgk-); sin ella no hay reingreso silencioso.",
         "pitfall2": "Habilidades y MCP viven bajo ~/.workbuddy, no bajo ~/.codebuddy."
+      },
+      "qwen": {
+        "label": "Qwen Code",
+        "body": "Las habilidades van al directorio de habilidades de Qwen Code; las entradas MCP usan la misma forma httpUrl que Gemini CLI.",
+        "pitfall1": "El campo es httpUrl, no url: una clave equivocada solo se ve como una lista de herramientas vacía.",
+        "pitfall2": "Reinicia qwen tras el cambio o la configuración nueva no se carga."
       }
     },
     "mcp": {
@@ -4000,6 +4006,20 @@
         "undeclared": "no declarado",
         "source_unavailable": "fuente no disponible",
         "forbidden": "sin permiso"
+      }
+    },
+    "roleTrail": {
+      "title": "Evolución de los roles",
+      "post": "Puesto",
+      "version": "Versión",
+      "lastChange": "Último cambio",
+      "pending": "Pendientes",
+      "unchanged": "Sin cambios",
+      "loadFailed": "Error al cargar",
+      "source": {
+        "self": "aprendido",
+        "guidance": "orientación",
+        "promotion": "ascenso"
       }
     }
   },

@@ -2073,6 +2073,12 @@
         "body": "技能落 WorkBuddy 的技能目录；MCP 条目写进它自己的 mcp.json。",
         "pitfall1": "用户级 mcp.json 只认 header 键（wgk- 调用键），没有键时不会自动续登。",
         "pitfall2": "技能与 MCP 都在 ~/.workbuddy 下，别写到 ~/.codebuddy。"
+      },
+      "qwen": {
+        "label": "Qwen Code",
+        "body": "技能装进 Qwen Code 的技能目录；MCP 条目用与 Gemini CLI 相同的 httpUrl 形状。",
+        "pitfall1": "字段是 httpUrl 而不是 url——写错了只会表现为工具列表为空。",
+        "pitfall2": "改完要重启 qwen，否则新配置不会被加载。"
       }
     },
     "mcp": {
@@ -4000,6 +4006,20 @@
         "undeclared": "未声明",
         "source_unavailable": "数据源不可用",
         "forbidden": "无权限"
+      }
+    },
+    "roleTrail": {
+      "title": "角色成长轨迹",
+      "post": "岗位",
+      "version": "版本",
+      "lastChange": "最近变化",
+      "pending": "待审补丁",
+      "unchanged": "尚未变化",
+      "loadFailed": "轨迹读取失败",
+      "source": {
+        "self": "自学",
+        "guidance": "外部指导",
+        "promotion": "晋升"
       }
     }
   },
