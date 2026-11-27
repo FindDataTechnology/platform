@@ -247,6 +247,10 @@ const SKILLS_SUBDIR = {
   // dotdir so targetDir() can report it, but the install path for qoder goes
   // through its CLI rather than a file write (see install()).
   qoder: ".qoder",
+  // trae-agent (bytedance/trae-agent, the official CLI) has no skill-discovery
+  // directory convention of its own; skills are plain markdown we can point a
+  // config at. Record the checkout's expected sibling so targetDir() reports it.
+  trae: ".trae",
 };
 
 // FACET_HOME redirects every user-level path (skills targets, MCP configs,
@@ -1437,7 +1441,10 @@ async function verifyHarnessRound(target, key, router, files) {
     // settings.json (written by writeLlmConfig) carries modelProviders +
     // env.QWEN_FACET_API_KEY, so the round needs no OPENAI_* in env — it proves
     // the FILE is what makes qwen work, with no account login.
-    cmd = "qwen"; args = ["-p", probe];
+    // -y (YOLO) is what lets a headless run execute tools at all — qwen prints
+    // exactly that when a tool "requires user approval but cannot execute in
+    // non-interactive mode". tools.approvalMode alone does not cover it.
+    cmd = "qwen"; args = ["-p", probe, "-y"];
   } else if (target === "opencode") {
     // `opencode run` hangs/crashes on several hosts (EUNKNOWN: read on Windows,
     // 90s timeout on macOS) while its server path is fine, so the round goes
