@@ -1276,14 +1276,20 @@ function sumSkillBytes(roots) {
   return { bytes: total, capped };
 }
 
-export function readInjectionSurface(dirs = null) {
+export function readInjectionSurface(dirs = null, extraDirs = null) {
   // Callers pass `{dshHome, profileName}` (or a bare array of candidate dirs,
-  // older shape). `profileDir` is reported back verbatim: a read face that
-  // cannot say WHICH directory it read is unhelpful when a probe disagrees with
-  // the composition log.
-  const candidates = Array.isArray(dirs)
-    ? dirs
-    : [dirname(targetPaths(dirs ?? undefined).mcpPatch)];
+  // older shape), optionally plus a second argument listing ADDITIONAL
+  // directories to read first (the member profile when measuring a post).
+  //
+  // 为什么要有第二个参数（2026-11-28 实撞）：成员 profile 目录里没有自己的
+  // skills.patch.yml（技能面是跟随基础 profile 的），只传第一个参数时本函数
+  // 会落到基础 profile 上，把「39 个技能根 / 947KB」记成一个成员岗的注入面。
+  // 那是别人的数字，冒充成本岗的——比不报更坏。
+  const scoped = Array.isArray(extraDirs) && extraDirs.length > 0;
+  const base = Array.isArray(dirs) ? dirs : [dirname(targetPaths(dirs ?? undefined).mcpPatch)];
+  // 只测指定目录时（scoped），不把基础 profile 追加进来：「这个岗的注入面」
+  // 不能混入别人的技能面。追加只发生在旧调用形状下。
+  const candidates = scoped ? [...extraDirs] : base;
   const out = {
     profileDir: candidates[0],
     // 「patch 不在」与「patch 里 0 个 server」是两件事：前者是这台 cell 还没合成过，
@@ -1294,6 +1300,9 @@ export function readInjectionSurface(dirs = null) {
     skillRoots: 0,
     skillBytes: 0,
     skillBytesCapped: false,
+    // scoped=true 且没有自己的 skills patch ⇒ 技能面是继承来的，
+    // 如实标出来，而不是把父级的数字当自己的。
+    skillScopeInherited: scoped,
   };
 
   for (const dir of candidates) {
@@ -2119,7 +2128,13 @@ export async function writeMemberMcpPatch({ personaPreset, memoryToken = null, l
   // 每回合为多少 server / 多少技能付费。读面失败只让这行少一段，不影响合成。
   let surface = "";
   try {
-    const s = readInjectionSurface({ dshHome: DSH_HOME, profileName: PROFILE_NAME }, memberDir);
+    // 第二个参数才是「先读哪个目录」；第一个参数只说明基础 profile 在哪。
+    const s = readInjectionSurface({ dshHome: DSH_HOME, profileName: PROFILE_NAME }, [memberDir]);
+    if (s.skillScopeInherited && !s.skillRoots) {
+      // 成员 profile 没有自己的 skills patch ⇒ 技能面继承自基础 profile。
+      // 只报 server 面，技能面如实留空，不拿别人的 39 根 / 947KB 冒充。
+      console.log(`[dsh-profile] member ${personaPreset}: skill face inherited from the base profile (not counted here)`);
+    }
     const facts = {
       persona: personaPreset,
       servers: finalEntries.length,

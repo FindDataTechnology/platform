@@ -59,9 +59,12 @@ test("A. reads servers, skill roots and skill bytes from the two patches on disk
   const face = readInjectionSurface(dirs);
   // 形状钉住：三处消费者（日志 / 读面 / 溢出快照）读的就是这几个键，少一个下游就得
   // 自己拼；多一个没人认的键则是谎报能力。
+  // skillScopeInherited 是 2026-11-28 加的：成员 profile 没有自己的 skills patch 时，
+  // 读面必须能说「技能面是继承的」，否则会把基础 profile 的 39 根 / 947KB 记成这个岗的。
   assert.deepEqual(Object.keys(face).sort(), [
-    "patchPresent", "profileDir", "serverNames", "servers", "skillBytes", "skillBytesCapped", "skillRoots",
+    "patchPresent", "profileDir", "serverNames", "servers", "skillBytes", "skillBytesCapped", "skillRoots", "skillScopeInherited",
   ]);
+  assert.equal(face.skillScopeInherited, false, "旧调用形状（不 scoped）不标继承");
   assert.equal(face.patchPresent, true);
   assert.equal(face.servers, 3);
   assert.deepEqual(face.serverNames, ["fleet-architect", "fd-open-data-mcp", "actions-mcp"]);
@@ -121,4 +124,20 @@ test("D. a garbled patch never throws — it reports what it could read", () => 
   const face = readInjectionSurface(dirs);
   assert.equal(face.servers, 0);
   assert.equal(face.patchPresent, false, "解析不了就不算「读到过 patch」");
+});
+
+// 成员 profile 没有自己的 skills patch（2026-11-28 生产实撞）：技能面继承自
+// 基础 profile，读面必须标出来而不是把父级的 39 根 / 947KB 当成本岗的。
+test("E. a scoped read without its own skills patch marks the face as inherited", () => {
+  const memberDir = path.join(tmpRoot, "member-scope", "member-x");
+  mkdirSync(memberDir, { recursive: true });
+  writeFileSync(
+    path.join(memberDir, "mcp.patch.yml"),
+    `- insert:\n  - ${JSON.stringify({ id: "mcp-fleet", name: "@deepseek-ai/dsh-mcp-client", config: { serverName: "fleet" } })}\n`,
+  );
+  const face = readInjectionSurface(dirs, [memberDir]);
+  assert.equal(face.servers, 1, "只有成员自己的那份 patch");
+  assert.deepEqual(face.serverNames, ["fleet"]);
+  assert.equal(face.skillRoots, 0, "不拿父级的技能根冒充");
+  assert.equal(face.skillScopeInherited, true);
 });
