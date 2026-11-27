@@ -54,7 +54,7 @@ const DEFAULT_OAUTH_SCOPE = "openid gateway:access offline_access";
 const USAGE = `facet v${VERSION} — 谦面智能体安装器 / 萬星调用者偏好
 
 用法：
-  facet install <packRef> [--target CC|cursor|zcode|codex|gemini-cli|qwen|workbuddy]
+  facet install <packRef> [--target CC|cursor|zcode|codex|gemini-cli|qwen|opencode|workbuddy]
                           [--project <dir>] [--base <url>] [--registry <url>]
                           [--write-mcp|--no-write-mcp] [--oauth [--oauth-client <id>]]
   facet update [packRef] [--target <t>] [--base <url>]   # 重取最新版快照（无订阅副作用）
@@ -238,6 +238,11 @@ const SKILLS_SUBDIR = {
   // simply never listed the target, which is why the matrix called it "half
   // support" (memory worked, skills/MCP did not).
   qwen: ".qwen",
+  // opencode: verified against 1.17.3/1.19.6 docs + a real install. It also
+  // auto-discovers ~/.claude/skills and ~/.agents/skills (compatibility
+  // sources), so a claude-target install is visible to opencode too; this
+  // target writes the native location.
+  opencode: ".config/opencode",
 };
 
 // FACET_HOME redirects every user-level path (skills targets, MCP configs,
@@ -278,6 +283,16 @@ const MCP_TARGETS = {
     userFile: () => path.join(HOME(), ".qwen", "settings.json"),
     json: { container: (doc) => doc, key: "mcpServers" },
     entry: (url, headers) => ({ httpUrl: url, headers }),
+  },
+  // opencode keeps MCP under the "mcp" key. The entry shape moved between
+  // versions: 1.x docs show {mcp:{servers:{<name>:{type:"remote",url,headers}}}},
+  // while a real 1.17.3 install uses {mcp:{<name>:{type:"remote",url,headers}}}.
+  // Write the flat form (the one observed working on a real install); if a
+  // future version nests it, the entry is still valid JSON and easy to migrate.
+  opencode: {
+    userFile: () => path.join(HOME(), ".config", "opencode", "opencode.json"),
+    json: { container: (doc) => doc, key: "mcp" },
+    entry: (url, headers) => ({ type: "remote", url, headers, enabled: true }),
   },
   codex: {
     userFile: () => path.join(HOME(), ".codex", "config.toml"),
@@ -1178,6 +1193,19 @@ async function install(opts) {
       + "MCP 配置在同目录的 mcp.json。若客户端未识别技能，检查「已安装」列表与技能开关（关闭≠未安装），并确认客户端已重启或该目录在监听表内。"
     );
     console.log("    免键车道（两层状态，2026-10-30 定案）：授权/网关侧已端到端实证（静态 client_id 绕开动态注册，token 零落盘）；WorkBuddy 5.9.3 客户端的用户级 mcp.json 加载器暂不消费 oauth 块（仅连接器/市场模板路径消费）——`facet install … --oauth --write-mcp` 写的是同形前瞻条目，今日真连接走 facet connect 贴键 + --write-mcp。两层证据与去向见 docs/ecosystem/workbuddy.md §1a。");
+  }
+  if (opts.target === "qwen") {
+    console.log(
+      "\n注：qwen 0.28+ 对 MCP server 有审批门——刚写入的条目是 Pending approval，agent 看不到它的工具。"
+      + "\n    装完请执行：qwen mcp approve <server-name>（或用 qwen mcp list 看哪些待批），之后该 server 才会注册。"
+    );
+  }
+  if (opts.target === "opencode") {
+    console.log(
+      "\n注：opencode 会自动发现 ~/.claude/skills 与 ~/.agents/skills，所以 --target CC 装过的技能它也看得到。"
+      + "\n    其 `opencode run` 在某些 Windows 环境会以 EUNKNOWN: read 崩溃（与配置无关）；"
+      + "\n    遇到时改用 server API：opencode serve --port 4096，再 POST /session + /session/<id>/message。"
+    );
   }
   console.log(`\n完成：${detail.id} v${version}（快照安装，无订阅副作用）。`);
   // 装完不是终点：模型侧可能还是空的，如实提示缺哪把键（spec facet-key-provisioning）。
