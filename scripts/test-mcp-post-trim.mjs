@@ -307,3 +307,21 @@ test("16. 无 url 的条目按名字去重，不误合并", () => {
   assert.deepEqual(out.map((e) => e.config.serverName), ["stdio-a", "stdio-b"]);
   assert.equal(merged.length, 1);
 });
+
+test("17. 声明了非空 server 但解析不出来 ⇒ 不裁剪（绝不裁成空面）", { skip: !faceForPresetFromPacks }, () => {
+  // manifest 没有对应 mcpServers 条目 ⇒ effectiveMcpTools 返回 {}。
+  // 若把它当成「显式空」，这个角色会被裁到只剩平台义务——比不裁更糟。
+  const packs = [packWithAgent({ id: "intel-tech", resources: { mcpServers: ["websearch"] } })];
+  assert.equal(faceForPresetFromPacks(packs, "intel-tech"), null);
+});
+
+test("18. 声明非空且能解析 ⇒ 按声明裁剪", { skip: !faceForPresetFromPacks }, () => {
+  const packs = [{
+    manifest: {
+      mcpServers: [{ registryName: "websearch", allowTools: ["web_search"] }],
+      agents: [{ id: "intel-tech", resources: { mcpServers: ["websearch"] } }],
+    },
+  }];
+  const face = faceForPresetFromPacks(packs, "intel-tech");
+  assert.deepEqual(Object.keys(face), ["websearch"]);
+});

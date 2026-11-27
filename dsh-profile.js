@@ -3119,6 +3119,7 @@ export function faceForPresetFromPacks(installedPacks, presetId) {
   const merged = {};
   let matched = false;
   let declaredEmpty = false;
+  let declaredNonEmpty = false;
   for (const installed of installedPacks) {
     const manifest = installed?.manifest;
     if (!manifest) continue;
@@ -3128,8 +3129,15 @@ export function faceForPresetFromPacks(installedPacks, presetId) {
       matched = true;
       // 显式空 = 角色自己写了 resources.mcpServers: [] 或 resources.mcpTools: {}。
       // 「包零 MCP、角色什么都没写」不算显式空——那是漏写，不是「不买集成」。
-      if (agent?.resources?.mcpServers !== undefined || agent?.resources?.mcpTools !== undefined) {
+      // 只认「字面为空」：声明了非空名单却一条都解析不出来，是配置错误，
+      // 不能当作「不买集成」——那会把这个角色裁成只剩平台义务，比不裁更糟。
+      const declaredServers = agent?.resources?.mcpServers;
+      const declaredTools = agent?.resources?.mcpTools;
+      if ((Array.isArray(declaredServers) && declaredServers.length === 0) ||
+          (declaredTools && typeof declaredTools === "object" && !Array.isArray(declaredTools) && Object.keys(declaredTools).length === 0)) {
         declaredEmpty = true;
+      } else if (declaredServers !== undefined || declaredTools !== undefined) {
+        declaredNonEmpty = true;
       }
       const tools = effectiveMcpTools(manifest, agent);
       for (const [server, list] of Object.entries(tools)) {
@@ -3147,6 +3155,14 @@ export function faceForPresetFromPacks(installedPacks, presetId) {
   if (!matched) return null;
   if (Object.keys(merged).length > 0) return merged;
   if (declaredEmpty) return {};
+  if (declaredNonEmpty) {
+    // 声明了具体 server 却一条都没解析出来：不裁剪 + 明确警告，绝不裁成空面。
+    console.warn(
+      `[dsh-profile] preset ${presetId} declares an MCP face that resolved to nothing ` +
+        `(no matching entry in any installed pack's mcpServers) — keeping the full composition`,
+    );
+    return null;
+  }
   // 匹配到了、但包和角色都没声明工具：保持「未声明」，不裁剪。
   return null;
 }
