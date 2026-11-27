@@ -55,6 +55,10 @@ useDefault = true
     '''scripts/test-archive-credential-redaction\.mjs''', # canary secret, asserts redact() shreds it
     '''scripts/test-archive-rsa\.mjs''',                   # canary RSA private key, asserts it is never echoed
     '''scripts/test-platform-degrade-composition\.mjs''',  # "sk-…" placeholder in a degrade-path stub
+    # Key-provision domain-guard fixtures (2026-11-27 public-snapshot gate hit):
+    # "wgk-abcdefgh12345678" / "plainvalue123456" are dummy inputs whose whole
+    # job is to be REJECTED by the provision command — never credentials.
+    '''scripts/test-facet-key-provision\.mjs''',
   ]
   # Docker rollback tag in the registry-fork patch README — tag-shaped, not a
   # credential (its entropy trips the generic-api-key rule).
