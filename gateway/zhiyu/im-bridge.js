@@ -9,7 +9,8 @@
 
 import crypto from "node:crypto";
 import express from "express";
-import { GATEWAY_SECRET_HEADER, secretMatches } from "../../server/auth.js";
+import { GATEWAY_SECRET_HEADER } from "../../server/auth.js";
+import { cellDoorAuthorized } from "../cell-credential.js";
 import { createLaneConfig } from "./lane-config.js";
 
 // IM lane data layer (externalize-im-platform-adapters): copy, whitelists and
@@ -31,7 +32,7 @@ const echoEvents = () => new Set(laneCfg.get().echo.events);
 export function registerZhiyuImBridge(app, { store, humanMessageHook, secret, seeder = null, maxChars = 16_000 }) {
   const actorFor = (req) => {
     const provided = req.headers[GATEWAY_SECRET_HEADER];
-    if (!secretMatches(provided, secret)) return null;
+    if (!cellDoorAuthorized(provided, secret)) return null;
     const email = String(req.headers["x-actor-email"] ?? "").trim().toLowerCase();
     return email ? { email } : null;
   };

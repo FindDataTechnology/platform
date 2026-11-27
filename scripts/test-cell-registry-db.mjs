@@ -74,3 +74,16 @@ test("rows survive process-style recreation of the store (the roll scenario)", (
   assert.equal(rows[0].state, "suspended");
   db2.close();
 });
+
+// ── per-cell uid allocation (harden-cell-isolation 1.2) ─────────────────────
+test("uid allocation is stable per cell and never shared between cells", () => {
+  const { db, file } = freshDb();
+  const a1 = db.claimUid("cell_a");
+  const b = db.claimUid("cell_b");
+  assert.notEqual(a1, b, "two tenants never share a filesystem owner");
+  assert.equal(db.claimUid("cell_a"), a1, "a cell keeps its uid across asks");
+  db.close();
+  const db2 = createCellRegistryDb({ file });
+  assert.equal(db2.claimUid("cell_a"), a1, "and across a gateway restart");
+  db2.close();
+});

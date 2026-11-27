@@ -117,6 +117,9 @@ function bootGateway(port, root, extraEnv = {}) {
       GATEWAY_HOST: "127.0.0.1",
       CELL_GATEWAY_SECRET: GATEWAY_SECRET,
       CELL_DATA_ROOT: root,
+      // No cgroup on this host (unit lane): the memory gate is meaningless —
+      // the production floor stays on (harden-cell-isolation 5.2 is fail-closed).
+      CELL_MEMORY_ADMISSION_FLOOR: "0",
       CELL_SERVER_ENTRY: path.join(REPO, "scripts/share-test-cell.mjs"),
       CELL_START_TIMEOUT_MS: "15000",
       MP_APPID: "wx-test-appid",

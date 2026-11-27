@@ -18,7 +18,8 @@ import express from "express";
 import { EventEmitter } from "node:events";
 import multer from "multer";
 import { createZhiyuStore } from "./store.js";
-import { GATEWAY_SECRET_HEADER, secretMatches } from "../../server/auth.js";
+import { GATEWAY_SECRET_HEADER } from "../../server/auth.js";
+import { cellDoorAuthorized } from "../cell-credential.js";
 import { createRoomRouter } from "./room-router.js";
 import { createCommander } from "./commander.js";
 import { createAttachmentStore, buildAttachmentBlock, isAudio, canExtract } from "./attachments.js";
@@ -963,7 +964,7 @@ export function registerZhiyuRoutes(app, {
   // recipient is the one the cell already authenticated, never a caller choice.
   // Inert without a secret (the pre-change behaviour: no reverse sync).
   app.post("/api/zhiyu/notifications/read-by-broadcast", express.json(), (req, res) => {
-    if (!secretMatches(req.headers[GATEWAY_SECRET_HEADER], secret)) {
+    if (!cellDoorAuthorized(req.headers[GATEWAY_SECRET_HEADER], secret)) {
       return res.status(401).json({ error: "Authentication required" });
     }
     const email = String(req.body?.recipient ?? "").trim().toLowerCase();

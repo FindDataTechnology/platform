@@ -11,7 +11,8 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync } from "node:fs";
-import { mkdir, rm } from "node:fs/promises";
+import { chmod, lchown, lstat, mkdir, readdir, rm } from "node:fs/promises";
+import { cellCredential } from "./cell-credential.js";
 import { createServer, connect } from "node:net";
 import path from "node:path";
 import { bundledJson } from "../paths.js";
@@ -109,6 +110,25 @@ export function createCellRegistry(config) {
     footprintTtlMs = 6 * 60 * 60 * 1000,
   } = config;
   const cells = new Map();
+  // Per-cell credential (harden-cell-isolation 1.1): the gateway mints each
+  // cell's token from the master; a cell accepts only its own, so a token read
+  // from one cell impersonates no other. Cells never see the master.
+  const credentialFor = (cellId) => cellCredential(secret, cellId);
+  // Per-cell uid (harden-cell-isolation 1.2): only a root gateway can setuid a
+  // child. Without root the mode-700 root still documents intent but cannot
+  // separate two cells that share one uid — say so once, never pretend.
+  const canSetUid = typeof process.getuid === "function" && process.getuid() === 0;
+  const uidIsolation = canSetUid && registryDb && typeof registryDb.claimUid === "function";
+  let uidWarned = false;
+  async function chownTree(dir, uid) {
+    await lchown(dir, uid, uid);
+    const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
+    for (const entry of entries) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) await chownTree(full, uid);
+      else await lchown(full, uid, uid).catch(() => {});
+    }
+  }
   // In-flight spawns, keyed by userId. Registered BEFORE spawnCell() is called
   // — the cell record only exists once spawnCell has awaited a free port and
   // its mkdirs, so a guard reading cells.get(userId).starting cannot collapse
@@ -313,6 +333,24 @@ export function createCellRegistry(config) {
       const workspaceDir = path.join(root, "workspace");
       await mkdir(runtimeDir, { recursive: true });
       await mkdir(workspaceDir, { recursive: true });
+      // Filesystem boundary (1.2): own uid + 700 on the cell root. The chown
+      // walk is one-time — a root already owned by the assigned uid is done.
+      let cellUid = null;
+      if (uidIsolation) {
+        cellUid = registryDb.claimUid(userId);
+        const stat = await lstat(root).catch(() => null);
+        if (stat?.uid !== cellUid) await chownTree(root, cellUid);
+      } else if (canSetUid && !uidWarned) {
+        uidWarned = true;
+        console.warn("[gateway] no registry: per-cell uid isolation unavailable (claimUid missing)");
+      } else if (!canSetUid && !uidWarned) {
+        uidWarned = true;
+        console.warn("[gateway] not running as root: per-cell uid isolation unavailable — cell roots are mode 700 but share this uid");
+      }
+      await chmod(root, 0o700).catch(() => {});
+      const homeDir = path.join(root, "home");
+      await mkdir(homeDir, { recursive: true });
+      if (cellUid !== null) await chownTree(homeDir, cellUid);
       const cell = {
         userId,
         email: user.email,
@@ -362,7 +400,12 @@ export function createCellRegistry(config) {
         MCP_CONFIG_PATH: existsSync(cellMcpJson) ? cellMcpJson : bundledJson("mcp.json"),
         AUTH_MODE: "forward_auth",
         CLOUD_MODE: "1",
-        CELL_GATEWAY_SECRET: secret,
+        // The cell's OWN credential (1.1), never the master: the token names
+        // this cell, so it verifies elsewhere for nothing. CELL_ID lets the
+        // cell also check that a presented token is about itself.
+        CELL_GATEWAY_SECRET: credentialFor(userId),
+        CELL_ID: userId,
+        ...(cellUid !== null ? { HOME: homeDir } : {}),
         // Cells live behind the gateway, which owns the auth entry/exit routes
         // (sole Logto client; no /oauth2/* edge exists in this topology). Cells
         // must advertise these in /api/auth/me so the UI never targets a dead
@@ -378,7 +421,12 @@ export function createCellRegistry(config) {
         // workspaces").
         AGENT_WORKSPACE: workspaceDir,
       };
-      const child = spawn(process.execPath, [serverEntry], { cwd: runtimeDir, env, stdio: ["ignore", "pipe", "pipe"] });
+      const child = spawn(process.execPath, [serverEntry], {
+        cwd: runtimeDir,
+        env,
+        stdio: ["ignore", "pipe", "pipe"],
+        ...(cellUid !== null ? { uid: cellUid, gid: cellUid } : {}),
+      });
       cell.child = child;
       cell.pid = child.pid;
       child.stdout.on("data", (buf) => process.stdout.write(`[cell ${userId}] ${buf}`));
@@ -568,12 +616,15 @@ export function createCellRegistry(config) {
     try {
       verdict = procMemory.admission(memoryFloor, { projectedBytes, inflightBytes });
     } catch (e) {
-      console.warn(`[gateway] memory gate sampler failed; failing open: ${e?.message || e}`);
-      return null;
+      // Fail CLOSED (harden-cell-isolation 5.2): a sampler that cannot answer
+      // is not evidence of headroom. One tenant's runaway turn must be refused
+      // before the kernel/kubelet kills the whole container.
+      console.warn(`[gateway] memory gate sampler failed; refusing wake: ${e?.message || e}`);
+      return { decision: "refuse", metricsUnavailable: true, reason: "sampler_error" };
     }
     if (verdict.decision === "fail_open") {
-      console.warn(`[gateway] memory gate metrics unavailable (${verdict.reason}); failing open`);
-      return null;
+      console.warn(`[gateway] memory gate metrics unavailable (${verdict.reason}); refusing wake`);
+      return { ...verdict, decision: "refuse", metricsUnavailable: true };
     }
     if (verdict.decision === "allow") return null;
     return usingDefault ? { ...verdict, usingDefault } : verdict;
@@ -844,7 +895,7 @@ export function createCellRegistry(config) {
 
   async function enabledScheduledWork(cell) {
     const res = await fetch(`http://127.0.0.1:${cell.port}/api/gateway/jobs`, {
-      headers: { "x-forwarded-email": cell.email, "x-cloud-gateway-secret": secret },
+      headers: { "x-forwarded-email": cell.email, "x-cloud-gateway-secret": credentialFor(cell.userId) },
       signal: AbortSignal.timeout(5000),
     });
     if (!res.ok) throw new Error(`jobs probe HTTP ${res.status}`);

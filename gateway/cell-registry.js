@@ -29,6 +29,23 @@ CREATE TABLE IF NOT EXISTS cell_registry (
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 )`;
+// Per-cell uid allocation (harden-cell-isolation 1.2): stable (one uid forever)
+// and unique (a recycled uid would put two tenants back under one owner).
+const UID_DDL = `CREATE TABLE IF NOT EXISTS cell_uid (
+  cell_id TEXT PRIMARY KEY,
+  uid INTEGER NOT NULL UNIQUE
+)`;
+// botId → cellId reverse index (harden-cell-isolation 2.1): the anonymous
+// webhook door must resolve with ONE query, never by opening every cell DB.
+// Keys are the bot id, the fd-bot binding id and the website token — the three
+// addresses the inbound doors use.
+const BOT_INDEX_DDL = `CREATE TABLE IF NOT EXISTS bot_index (
+  key TEXT PRIMARY KEY,
+  kind TEXT NOT NULL,
+  cell_id TEXT NOT NULL,
+  owner_email TEXT,
+  updated_at INTEGER NOT NULL
+)`;
 
 export function createCellRegistryDb({ file }) {
   // The durable registry is the gateway's first write to CELL_DATA_ROOT — on a
@@ -38,6 +55,8 @@ export function createCellRegistryDb({ file }) {
   mkdirSync(path.dirname(file), { recursive: true });
   const db = new Database(file);
   db.exec(DDL);
+  db.exec(UID_DDL);
+  db.exec(BOT_INDEX_DDL);
   // Memory-gate refusal evidence on pre-existing databases (harden-platform-
   // memory-carrier): same guarded-add pattern as packs.js curation columns.
   try {
@@ -171,5 +190,29 @@ export function createCellRegistryDb({ file }) {
       return { state: t.state, actions: t.actions, row: persisted };
     },
     close() { db.close(); },
+    // The uid this cell owns, allocating the next free one on first ask.
+    claimUid(cellId) {
+      const row = db.prepare("SELECT uid FROM cell_uid WHERE cell_id = ?").get(cellId);
+      if (row) return row.uid;
+      const base = Number(process.env.CELL_UID_BASE || 20000);
+      const last = db.prepare("SELECT MAX(uid) AS max FROM cell_uid").get()?.max;
+      const uid = Math.max(Number.isFinite(base) ? base : 20000, (last ?? 0) + 1);
+      db.prepare("INSERT INTO cell_uid (cell_id, uid) VALUES (?, ?)").run(cellId, uid);
+      return uid;
+    },
+    botIndexGet(key) {
+      return db.prepare("SELECT key, kind, cell_id AS cellId, owner_email AS ownerEmail FROM bot_index WHERE key = ?").get(key) ?? null;
+    },
+    botIndexCount() {
+      return db.prepare("SELECT COUNT(*) AS n FROM bot_index").get()?.n ?? 0;
+    },
+    botIndexPut({ key, kind, cellId, ownerEmail = null }) {
+      db.prepare(`
+        INSERT INTO bot_index (key, kind, cell_id, owner_email, updated_at)
+        VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT(key) DO UPDATE SET kind=excluded.kind, cell_id=excluded.cell_id,
+          owner_email=COALESCE(excluded.owner_email, bot_index.owner_email), updated_at=excluded.updated_at
+      `).run(key, kind, cellId, ownerEmail, Date.now());
+    },
   };
 }

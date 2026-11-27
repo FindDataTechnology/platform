@@ -168,7 +168,7 @@ export function createAppContext(config) {
     // = reachability-only trust (dev, desktop, a proxy deployment). Set = the
     // cell honors identity headers only from a caller holding the gateway
     // secret, because on a shared host loopback binding is not a boundary.
-    headerTrust: config.CLOUD_MODE ? { secret: config.CELL_GATEWAY_SECRET || "" } : null,
+    headerTrust: config.CLOUD_MODE ? { secret: config.CELL_GATEWAY_SECRET || "", cellId: config.CELL_ID || null } : null,
     // Bundle-manifest permissions splitter (extensions routes + MCP seeding).
     splitPolicy,
 

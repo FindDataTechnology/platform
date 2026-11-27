@@ -9,7 +9,7 @@
 //   1.2 park-time footprint archive (calibrated, cgroup-real, not RSS nominal)
 //   2.1 wake projection admits when it fits; refuses when it doesn't
 //   2.2 no footprint → current-only judgment, byte-for-byte (no warn spam)
-//   2.3 sampler trouble → fail-open admits
+//   2.3 sampler trouble → fail-CLOSED refuses (harden-cell-isolation 5.2)
 //   3.1 eviction chain: idle-most first, one at a time, re-project each;
 //       active residents and policy "always" are never candidates
 //   3.2 a candidate that cannot be parked is skipped, the chain continues
@@ -329,14 +329,17 @@ test("2.2 no footprint → current-only judgment, byte-for-byte legacy", async (
   assert.equal(cell.state, "running");
 });
 
-test("2.3 sampler trouble fails open and admits", async (t) => {
+test("2.3 sampler trouble fails CLOSED: a blind gate refuses the wake", async (t) => {
   const harness = makeHarness();
   t.after(cleanup(harness));
   await harness.ready;
   seedParkedWaker(harness, 900_000_000);
   harness.sampler.admission = () => { throw new Error("sampler exploded"); };
-  const cell = await harness.registry.ensure(userA);
-  assert.equal(cell.state, "running");
+  await assert.rejects(
+    () => harness.registry.ensure(userA),
+    (e) => e.code === "memory_floor",
+    "a sampler that cannot answer is not evidence of headroom",
+  );
 });
 
 // ── 5.x In-flight wake reservations (add-wake-budget-admission) ─────────────
@@ -487,22 +490,26 @@ test("5.4 eviction re-projections count other wakes' reservations", async (t) =>
   assert.equal(cellA.state, "running");
 });
 
-test("5.5 fail-open and gate-disabled leave no residue", async (t) => {
-  // Fail-open: B admits while the sampler is broken (its booking registered,
-  // then released on settle); A is held in flight, released before C probes.
+test("5.5 fail-CLOSED and gate-disabled leave no residue", async (t) => {
+  // Fail-closed: B is REFUSED while the sampler is broken, and its booking
+  // must be released rather than leaked; A is held in flight, released before
+  // C probes.
   const harness = makeHarness({ releaseHoldMs: 12_000 });
   t.after(cleanup(harness));
   await harness.ready;
   seedParked(harness, userA, FP_A);
   const wakeA = harness.registry.ensure(userA); // held
-  seedParked(harness, userB, FP_B); // would refuse with A's booking — but fail-open admits
+  seedParked(harness, userB, FP_B);
   await writeFile(path.join(harness.releaseDir, "release-" + userB.email), "go");
   harness.sampler.admission = () => { throw new Error("sampler exploded"); };
-  const cellB = await harness.registry.ensure(userB);
-  assert.equal(cellB.state, "running");
+  await assert.rejects(
+    () => harness.registry.ensure(userB),
+    (err) => err.code === "memory_floor",
+    "a broken sampler refuses the wake",
+  );
   // Settle A cleanly, restore the sampler, then probe with C: the evidence
   // must carry NO reservation residue — neither A's (settle-released) nor
-  // B's (fail-open booking must have been released, not leaked).
+  // B's (refused booking must have been released, not leaked).
   harness.sampler.admission = function (threshold, opts) {
     return evaluateAdmission({ container: this.sample().container, threshold, ...opts });
   };

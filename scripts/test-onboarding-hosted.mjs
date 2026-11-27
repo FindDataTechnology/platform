@@ -30,10 +30,15 @@ import { test } from "node:test";
 import { signSession } from "../server/session.js";
 import { spawnTestServer } from "./lib/test-server.mjs";
 import { waitForHealthy } from "./lib/wait-for-health.mjs";
+import { cellCredential } from "../gateway/cell-credential.js";
+import { userIdFor } from "../gateway/spawner.js";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SECRET = "onboarding-hosted-secret";
 const SESSION_SECRET = "onboarding-hosted-session";
+// The credential a cell presents: per-cell (harden-cell-isolation 1.1), not the
+// master, and it NAMES the cell whose identity the gateway derives.
+const cellToken = (email) => cellCredential(SECRET, userIdFor(email));
 
 // The market's id for 识律 · 合同审查套件: randomly minted in the real deployment
 // (`randomBytes(16)` in gateway/packs.js), which is exactly why the recipe
@@ -131,6 +136,9 @@ async function bootGateway({ dataRoot, storeRoot, extraEnv = {} }) {
       GATEWAY_PORT: String(port),
       GATEWAY_HOST: "127.0.0.1",
       CELL_DATA_ROOT: dataRoot,
+      // No cgroup on this host (unit lane): the memory gate is meaningless —
+      // the production floor stays on (harden-cell-isolation 5.2 is fail-closed).
+      CELL_MEMORY_ADMISSION_FLOOR: "0",
       CELL_GATEWAY_SECRET: SECRET,
       CELL_IDLE_REAP_SECS: "0",
       CELL_START_TIMEOUT_MS: "120000",
@@ -196,12 +204,12 @@ test("hosted: self-service role write lands in the gateway store and rides the h
     assert.equal(before.status, 200, "the cell must answer for the signed-in user; body=" + before.text.slice(0,300));
     assert.equal(before.json.roles.primary, "standard", "a fresh user starts on the default role");
 
-    // The write the onboarding route performs, with the shared secret — the
-    // only caller that knows the answer was validated.
+    // The write the onboarding route performs, with the cell's OWN credential.
+    // No email in the body: the gateway derives the target from the token.
     const write = await gw.call("/api/roles/self", {
       method: "POST",
-      headers: { "x-cloud-gateway-secret": SECRET },
-      body: { email: "dana@cell.test", roles: ["legal"] },
+      headers: { "x-cloud-gateway-secret": cellToken("dana@cell.test") },
+      body: { roles: ["legal"] },
     });
     assert.equal(write.status, 200, `the self-service write must land: ${write.text}`);
     assert.equal(write.json.primary, "legal");
@@ -235,14 +243,25 @@ test("hosted: self-service role write lands in the gateway store and rides the h
       headers: { "x-forwarded-email": "dana@cell.test" },
       body: { email: "dana@cell.test", roles: ["legal"] },
     });
-    assert.equal(forged.status, 401, "the self channel requires the shared secret");
+    assert.equal(forged.status, 401, "the self channel requires a credential");
+
+    // A body email cannot redirect the write (harden-cell-isolation 1.3).
+    const victimBefore = (await gw.call("/api/auth/me", { cookie: cookieFor("victim@cell.test", ["users"]) })).json.roles.primary;
+    const redirected = await gw.call("/api/roles/self", {
+      method: "POST",
+      headers: { "x-cloud-gateway-secret": cellToken("dana@cell.test") },
+      body: { email: "victim@cell.test", roles: ["stock"] },
+    });
+    assert.equal(redirected.status, 200);
+    const victimAfter = (await gw.call("/api/auth/me", { cookie: cookieFor("victim@cell.test", ["users"]) })).json.roles.primary;
+    assert.equal(victimAfter, victimBefore, "the body email never redirects a role write");
 
     const escalate = await gw.call("/api/roles/self", {
       method: "POST",
-      headers: { "x-cloud-gateway-secret": SECRET },
-      body: { email: "dana@cell.test", roles: ["legal"], admin: true },
+      headers: { "x-cloud-gateway-secret": cellToken("dana@cell.test") },
+      body: { roles: ["legal"], admin: true },
     });
-    assert.equal(escalate.status, 200);
+    assert.equal(escalate.status, 200, escalate.text);
     assert.equal(escalate.json.admin, false, "self-service never grants the admin flag");
     assert.equal((await gw.call("/api/auth/me", { cookie: dana })).json.isAdmin, false, "and the composed answer agrees");
   } finally {

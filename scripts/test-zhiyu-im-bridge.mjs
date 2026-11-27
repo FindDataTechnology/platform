@@ -20,11 +20,16 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import { cellCredential } from "../gateway/cell-credential.js";
 import { registerZhiyuRoutes } from "../gateway/zhiyu/index.js";
 import { registerZhiyuImBridgeRoutes } from "../server/routes/zhiyu-im-bridge.js";
 import { createZhiyuImBridge } from "../server/zhiyu-im-bridge.js";
 
 const SECRET = "cell-secret-for-tests";
+const CELL_ID = "0123456789abcdef";
+// The door verifies a per-cell credential (harden-cell-isolation 1.1), not the
+// master — mint the token the gateway would present.
+const TOKEN = cellCredential(SECRET, CELL_ID);
 
 async function bootGateway({ callAgentByMember = {} } = {}) {
   const express = (await import("express")).default;
@@ -48,7 +53,7 @@ async function bootGateway({ callAgentByMember = {} } = {}) {
     const s = app.listen(0, () => resolve(s));
   });
   const base = `http://127.0.0.1:${srv.address().port}`;
-  const h = { "x-cloud-gateway-secret": SECRET, "x-actor-email": "owner@x", "Content-Type": "application/json" };
+  const h = { "x-cloud-gateway-secret": TOKEN, "x-actor-email": "owner@x", "Content-Type": "application/json" };
   const post = async (p, body, headers = h) => {
     const r = await fetch(`${base}${p}`, { method: "POST", headers, body: JSON.stringify(body) });
     return { status: r.status, json: await r.json().catch(() => null) };
@@ -124,7 +129,7 @@ test("2.x subscription face: filtered, attributed, agent/system only, no meta.im
 
   // Boot an HTTP face around it via the same app (the im-bridge register is already mounted by registerZhiyuRoutes in bootGateway).
   const rx = await get(`/api/zhiyu/im-bridge/rooms/${room.id}/events`, {
-    "x-cloud-gateway-secret": SECRET,
+    "x-cloud-gateway-secret": TOKEN,
     "x-actor-email": "owner@x",
   });
   assert.equal(rx.status, 200);
@@ -143,9 +148,9 @@ test("3.x binding face: actor's room access is truth-checked", async () => {
   const { zhiyu, get, close } = await bootGateway();
   const room = zhiyu.store.roomCreate({ title: "", ownerEmail: "alice@x" });
   zhiyu.store.memberAdd({ roomId: room.id, kind: "user", ref: "alice@x", invitedBy: "alice@x" });
-  const okay = await get(`/api/zhiyu/im-bridge/rooms/${room.id}`, { "x-cloud-gateway-secret": SECRET, "x-actor-email": "alice@x" });
+  const okay = await get(`/api/zhiyu/im-bridge/rooms/${room.id}`, { "x-cloud-gateway-secret": TOKEN, "x-actor-email": "alice@x" });
   assert.equal(okay.status, 200);
-  const nope = await get(`/api/zhiyu/im-bridge/rooms/${room.id}`, { "x-cloud-gateway-secret": SECRET, "x-actor-email": "mallory@x" });
+  const nope = await get(`/api/zhiyu/im-bridge/rooms/${room.id}`, { "x-cloud-gateway-secret": TOKEN, "x-actor-email": "mallory@x" });
   assert.equal(nope.status, 404);
   close();
 });
@@ -467,7 +472,7 @@ test("5.x-b delivery-failed: the gateway lands a shared system event; cell POSTs
   assert.equal(noAuth.status, 401);
   const ok = await fetch(`${base}/api/zhiyu/im-bridge/rooms/${roomId}/delivery-failed`, {
     method: "POST",
-    headers: { "x-cloud-gateway-secret": SECRET, "x-actor-email": "alice@x", "Content-Type": "application/json" },
+    headers: { "x-cloud-gateway-secret": TOKEN, "x-actor-email": "alice@x", "Content-Type": "application/json" },
     body: JSON.stringify({ platform: "wechat-oa", chatKey: "wxid_1", seq: 7, reason: "40003 invalid openid" }),
   });
   assert.equal(ok.status, 200);
@@ -489,7 +494,7 @@ test("5.x-b delivery-failed: the gateway lands a shared system event; cell POSTs
   // Same cause + same chat within the dedupe window ⇒ acknowledged, not repeated.
   const again = await fetch(`${base}/api/zhiyu/im-bridge/rooms/${roomId}/delivery-failed`, {
     method: "POST",
-    headers: { "x-cloud-gateway-secret": SECRET, "x-actor-email": "alice@x", "Content-Type": "application/json" },
+    headers: { "x-cloud-gateway-secret": TOKEN, "x-actor-email": "alice@x", "Content-Type": "application/json" },
     body: JSON.stringify({ platform: "wechat-oa", chatKey: "wxid_1", seq: 8, reason: "40003 invalid openid" }),
   });
   assert.equal(again.status, 200);
@@ -503,7 +508,7 @@ test("5.x-b delivery-failed: the gateway lands a shared system event; cell POSTs
   // A DIFFERENT cause is a different fact and must surface immediately.
   const other = await fetch(`${base}/api/zhiyu/im-bridge/rooms/${roomId}/delivery-failed`, {
     method: "POST",
-    headers: { "x-cloud-gateway-secret": SECRET, "x-actor-email": "alice@x", "Content-Type": "application/json" },
+    headers: { "x-cloud-gateway-secret": TOKEN, "x-actor-email": "alice@x", "Content-Type": "application/json" },
     body: JSON.stringify({ platform: "wechat-oa", chatKey: "wxid_1", seq: 9, reason: "45009 api freq out of limit" }),
   });
   assert.equal(other.status, 200);
@@ -658,7 +663,7 @@ test("7.x a bot binds a TEAM ACCOUNT: gateway face, mutual exclusivity, inbound 
   assert.equal(face.json.fleetName, "客服团");
   // A stranger (different actor email) is 404, identical to a missing account.
   const strangerFace = await gw.get(`/api/zhiyu/im-bridge/team-accounts/${account.id}`, {
-    "x-cloud-gateway-secret": SECRET, "x-actor-email": "other@x", "Content-Type": "application/json",
+    "x-cloud-gateway-secret": TOKEN, "x-actor-email": "other@x", "Content-Type": "application/json",
   });
   assert.equal(strangerFace.status, 404);
   const missingFace = await gw.get(`/api/zhiyu/im-bridge/team-accounts/fd_deadbeef`);
@@ -814,7 +819,7 @@ test("6.z a round where everyone passes still says something in the group", asyn
   });
 
   const r = await fetch(`${base}/api/zhiyu/im-bridge/rooms/${roomId}/events?after=0`, {
-    headers: { "x-cloud-gateway-secret": SECRET, "x-actor-email": "alice@x" },
+    headers: { "x-cloud-gateway-secret": TOKEN, "x-actor-email": "alice@x" },
   });
   const { rows } = await r.json();
   const allPassed = rows.find((x) => x.meta?.event === "all_passed");

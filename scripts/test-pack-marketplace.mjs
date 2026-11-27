@@ -160,6 +160,9 @@ test.before(async () => {
       GATEWAY_PORT: String(gwPort),
       GATEWAY_HOST: "127.0.0.1",
       CELL_DATA_ROOT: dataRoot,
+      // No cgroup on this host (unit lane): the memory gate is meaningless —
+      // the production floor stays on (harden-cell-isolation 5.2 is fail-closed).
+      CELL_MEMORY_ADMISSION_FLOOR: "0",
       CELL_GATEWAY_SECRET: "gateway-test-secret",
       CELL_IDLE_REAP_SECS: "0",
       SESSION_SECRET,

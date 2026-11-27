@@ -14,6 +14,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
+import { cellCredential } from "../gateway/cell-credential.js";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
@@ -25,6 +26,10 @@ import { createVoiceRoute } from "../gateway/zhiyu/voice-route.js";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SECRET = "ingest-secret";
+const CELL_ID = "0123456789abcdef";
+// The door verifies a per-cell credential (harden-cell-isolation 1.1), not the
+// master — mint the token the gateway would present.
+const TOKEN = cellCredential(SECRET, CELL_ID);
 const HEADER = "x-cloud-gateway-secret";
 
 const msg = (member, extra = {}) => ({
@@ -70,7 +75,7 @@ async function boot() {
   const post = async (path, body, actor = "a@x") => {
     const r = await fetch(`${base}${path}`, {
       method: "POST",
-      headers: { "content-type": "application/json", [HEADER]: SECRET, "x-actor-email": actor },
+      headers: { "content-type": "application/json", [HEADER]: TOKEN, "x-actor-email": actor },
       body: JSON.stringify(body),
     });
     return { status: r.status, body: await r.json().catch(() => null) };

@@ -82,9 +82,23 @@ spec:
           # interchangeable here.
           image: ccr.ccs.tencentyun.com/yizuo/platform:sha-0000000
           imagePullPolicy: IfNotPresent
+          # Per-cell uid isolation (harden-cell-isolation 1.2): the gateway must
+          # be root to setuid each cell process. Cells get their own uid from
+          # the registry; the gateway itself never serves tenant code.
+          securityContext:
+            runAsUser: 0
+            runAsGroup: 0
           env:
             - name: NODE_ENV
               value: production
+            # Tenant cells live on the hostPath volume (harden-cell-isolation
+            # 4.1). Production refuses to start without it; the browser-lane
+            # container already carries the same value.
+            - name: CELL_DATA_ROOT
+              value: /data/cells
+            # Idle cells are parked instead of resident forever (5.1).
+            - name: CELL_IDLE_REAP_SECS
+              value: "3600"
             - name: HOST
               value: "0.0.0.0"
             # 3100, not 3000: cheap-5 hostPort 3000 is taken by law-craw and
@@ -175,6 +189,14 @@ spec:
             periodSeconds: 30
             timeoutSeconds: 10
             failureThreshold: 100
+          # A container ceiling for every tenant (harden-cell-isolation 5.1):
+          # the memory admission gate reads this same cgroup, so a runaway turn
+          # is refused (or its cell reaped) before the kernel kills the gateway.
+          resources:
+            requests:
+              memory: 1536Mi
+            limits:
+              memory: 7Gi
         # ── Pod-level shared browser service (slim-browser-lane-footprint) ──
         # ONE @playwright/mcp + one chromium for the whole pod. Before this, each
         # cell carried server/browser-mcp.js (~50MB) + @playwright/mcp (~120MB)
@@ -195,6 +217,12 @@ spec:
         - name: browser-lane
           image: ccr.ccs.tencentyun.com/yizuo/platform:sha-0000000
           imagePullPolicy: IfNotPresent
+          # Cell roots are mode 700 owned by the cell's uid (harden-cell-isolation
+          # 1.2), so the sidecar needs root to attribute artifacts and write them
+          # into the calling cell's workspace.
+          securityContext:
+            runAsUser: 0
+            runAsGroup: 0
           command: ["node", "server/browser-lane-service.js"]
           env:
             - name: NODE_ENV

@@ -10,6 +10,7 @@
 //   node --test scripts/test-meeting-agent-routes.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
+import { cellCredential } from "../gateway/cell-credential.js";
 import { mkdtemp } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -19,6 +20,10 @@ import { registerMeetingAgentRoutes } from "../gateway/zhiyu/meeting-agent-route
 import { meetingEvidence, utteranceToMessage, agentVoiceFor } from "../gateway/zhiyu/meeting-agent.js";
 
 const SECRET = "gw-secret";
+const CELL_ID = "0123456789abcdef";
+// The door verifies a per-cell credential (harden-cell-isolation 1.1), not the
+// master — mint the token the gateway would present.
+const TOKEN = cellCredential(SECRET, CELL_ID);
 const OWNER = "owner@x.test";
 
 // A programmable fake 词元 lane (wav in/out), same shape the voice tests use.
@@ -59,7 +64,7 @@ async function boot() {
   registerMeetingAgentRoutes(app, { store, voiceForward, secret: SECRET });
   const server = app.listen(0);
   const base = `http://127.0.0.1:${server.address().port}`;
-  const door = { "x-cloud-gateway-secret": SECRET, "x-actor-email": OWNER };
+  const door = { "x-cloud-gateway-secret": TOKEN, "x-actor-email": OWNER };
   return { store, room, meeting, base, door, server, close: () => server.close() };
 }
 

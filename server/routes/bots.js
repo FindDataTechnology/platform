@@ -26,6 +26,43 @@ import { ensureFdBotBinding } from "../../lib/fd-bot-binding.js";
 // The webhook path prefix, shared with the forward-auth exemption in auth.js.
 export const WEBHOOK_PREFIX = "/api/bots/webhook/";
 
+// Feed the gateway's bot→cell reverse index (harden-cell-isolation 2.1) so an
+// anonymous webhook resolves with one query instead of scanning every cell.
+// Fire-and-forget: a failed feed costs a fallback scan, never a bot creation.
+function feedGatewayBotIndex(kind, keys) {
+  const cellId = String(process.env.CELL_ID || "");
+  const secret = String(process.env.CELL_GATEWAY_SECRET || "");
+  const list = [...new Set(keys.filter((k) => typeof k === "string" && k))];
+  if (!cellId || !secret || !list.length) return; // dev/test (no gateway) — no index to feed
+  const base = (process.env.GATEWAY_INTERNAL_URL || `http://127.0.0.1:${process.env.GATEWAY_PORT || 3080}`).replace(/\/+$/, "");
+  fetch(`${base}/api/bots/index`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-cloud-gateway-secret": secret },
+    body: JSON.stringify({ kind, keys: list }),
+    signal: AbortSignal.timeout(5000),
+  }).catch((e) => console.warn(`[bots] gateway index feed failed (${kind}): ${e?.message || e}`));
+}
+
+function feedBotIndex(bot) {
+  feedGatewayBotIndex("bot", [bot.id]);
+  if (bot.fdBotBindingId) feedGatewayBotIndex("binding", [bot.fdBotBindingId]);
+  if (bot.type === "chatwoot") feedGatewayBotIndex("website", [bot.credentials?.websiteToken]);
+}
+
+// Re-feed existing bots shortly after boot: a gateway restart or a missed
+// create-feed would otherwise leave a live bot unindexed (and thus unroutable,
+// because the indexed world never scans). Fire-and-forget, dev-inert.
+function scheduleBootBotIndexFeed(db) {
+  if (!process.env.CELL_ID) return;
+  setTimeout(() => {
+    try {
+      for (const bot of db?.listBots?.() ?? []) feedBotIndex(bot);
+    } catch (e) {
+      console.warn(`[bots] boot index feed skipped: ${e?.message || e}`);
+    }
+  }, 5000).unref?.();
+}
+
 // Boot window handling. Measured 2026-10-29 in fd-prod: the cell calls
 // server.listen 8.2s BEFORE bots.initBots finishes (db open + dsh handshake),
 // while WeCom/WeChat drop a callback at roughly 5s. Waiting therefore loses
@@ -39,6 +76,7 @@ const BOOT_REPLAY_WAIT_MS = Number(process.env.BOTS_WEBHOOK_BOOT_WAIT_MS) || 30_
 
 export function registerBotRoutes(ctx) {
   const { app, db } = ctx;
+  scheduleBootBotIndexFeed(db);
 
   // 结构化输入请求投递到 bot 聊天（add-input-request-cards 4.5）：路由层用
   // 可选钩子调用，避免把 bots.js（连同它对适配器、dsh 的依赖）拽进每个
@@ -308,8 +346,11 @@ export function registerBotRoutes(ctx) {
       // Forensics (fd-prod lesson): the canonical text XML parsed locally but
       // not in prod — the length, content-type and first bytes name the
       // culprit (empty body vs gzip magic vs unexpected shape).
+      // Shape only (harden-cell-isolation 5.3): the payload's content is tenant
+      // data and must not sit in the container log. Length + type + a digest of
+      // the first bytes are enough to tell empty/gzip/unexpected apart.
       console.log(
-        `[bots] "${entry.bot.name}" non-text payload ignored (len=${adapterReq.raw.length} ct=${adapterReq.headers["content-type"] ?? "?"} head=${JSON.stringify(adapterReq.raw.slice(0, 40))})`,
+        `[bots] "${entry.bot.name}" non-text payload ignored (len=${adapterReq.raw.length} ct=${adapterReq.headers["content-type"] ?? "?"} digest=${crypto.createHash("sha256").update(adapterReq.raw).digest("hex").slice(0, 12)})`,
       );
       done(200, "success");
       return;
@@ -338,7 +379,10 @@ export function registerBotRoutes(ctx) {
       done(200, "success");
       return;
     }
-    console.log(`[bots] "${entry.bot.name}" inbound from ${message.chatKey}: "${String(message.text).slice(0, 60)}"`);
+    // Shape only (5.3): id, length, chat-key digest — never the text.
+    console.log(
+      `[bots] "${entry.bot.name}" inbound (id=${message.platformMessageId ?? "-"} len=${String(message.text ?? "").length} chat=${crypto.createHash("sha256").update(String(message.chatKey ?? "")).digest("hex").slice(0, 12)})`,
+    );
     // Ack after the record is durable, before the (possibly minutes-long) turn.
     done(200, "success");
     dispatchAccepted(accepted);
@@ -406,6 +450,7 @@ export function registerBotRoutes(ctx) {
     await ensureFdBotBinding({ bot, publicBaseUrl: bots.publicBaseUrl() });
     const saved = db.getBot(bot.id) ?? bot;
     bots.reload(saved);
+    feedBotIndex(saved);
     res.json(bots.maskBot(saved));
   });
 
@@ -462,6 +507,7 @@ export function registerBotRoutes(ctx) {
       saved = db.getBot(bot.id) ?? bot;
     }
     bots.reload(saved);
+    feedBotIndex(saved);
     res.json(bots.maskBot(saved));
   });
 

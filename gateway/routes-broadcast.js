@@ -20,7 +20,8 @@
 
 import express from "express";
 import { broadcastErrorStatus, parseBroadcastBody } from "./broadcast-center.js";
-import { GATEWAY_SECRET_HEADER, secretMatches } from "../server/auth.js";
+import { GATEWAY_SECRET_HEADER } from "../server/auth.js";
+import { cellDoorAuthorized } from "./cell-credential.js";
 
 export function registerBroadcastRoutes(app, { center, isAdminUser, resolveUser, rejectUnauthenticated, secret, imInbox = null }) {
   // An unavailable ledger must not look like an admin-permission problem: 503
@@ -105,7 +106,7 @@ export function registerBroadcastRoutes(app, { center, isAdminUser, resolveUser,
 
   // ── Machine faces ────────────────────────────────────────────────────────
   const machine = (req, res) => {
-    if (!secretMatches(req.headers[GATEWAY_SECRET_HEADER], secret)) {
+    if (!cellDoorAuthorized(req.headers[GATEWAY_SECRET_HEADER], secret)) {
       res.status(401).json({ error: "Authentication required" });
       return null;
     }

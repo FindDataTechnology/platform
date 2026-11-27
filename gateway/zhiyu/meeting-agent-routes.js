@@ -16,7 +16,8 @@
 // asks, nobody is named).
 import express from "express";
 import multer from "multer";
-import { GATEWAY_SECRET_HEADER, secretMatches } from "../../server/auth.js";
+import { GATEWAY_SECRET_HEADER } from "../../server/auth.js";
+import { cellDoorAuthorized } from "../cell-credential.js";
 import { utteranceToMessage, agentVoiceFor, deliverEvidenceMessage } from "./meeting-agent.js";
 import { s3PutObject } from "../../lib/s3.js";
 
@@ -26,7 +27,7 @@ export function registerMeetingAgentRoutes(app, { store, voiceForward, secret, h
   const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: SEG_MAX_BYTES } });
 
   const actorFor = (req) => {
-    if (!secretMatches(req.headers[GATEWAY_SECRET_HEADER], secret)) return null;
+    if (!cellDoorAuthorized(req.headers[GATEWAY_SECRET_HEADER], secret)) return null;
     const email = String(req.headers["x-actor-email"] ?? "").trim().toLowerCase();
     return email ? { email } : null;
   };

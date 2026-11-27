@@ -86,6 +86,9 @@ async function startGateway(oidcPort, dataRoot, extraEnv = {}, storeRoot = null)
       GATEWAY_PORT: String(port),
       GATEWAY_HOST: "127.0.0.1",
       CELL_DATA_ROOT: dataRoot,
+      // No cgroup on this host (unit lane): the memory gate is meaningless —
+      // the production floor stays on (harden-cell-isolation 5.2 is fail-closed).
+      CELL_MEMORY_ADMISSION_FLOOR: "0",
       CELL_GATEWAY_SECRET: SECRET,
       CELL_IDLE_REAP_SECS: String(IDLE_REAP_SECS),
       CELL_START_TIMEOUT_MS: "90000",

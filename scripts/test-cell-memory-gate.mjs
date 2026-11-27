@@ -5,7 +5,7 @@
 // the verdict is deterministic. Covers:
 //   2.1 three states — allow (zero behavior change) / refuse with the
 //       four-tuple landed as durable evidence / floor=0 gate off
-//   2.2 fail-open (metrics unavailable, sampler throws) + resident cells are
+//   2.2 fail-CLOSED (metrics unavailable, sampler throws) + resident cells are
 //       never evicted by the gate
 //   2.3 refuse → headroom recovers → next request admits (no sticky refusal)
 //
@@ -136,23 +136,29 @@ test("2.1 floor=0 disables the gate entirely (all admit)", async () => {
   }
 });
 
-test("2.2 unreadable metrics fail open: admission with a sampler throwing", async () => {
+test("2.2 sampler failure fails CLOSED: the wake is refused, never admitted blind", async () => {
   const h = makeHarness({ verdict: new Error("ENOENT: /proc/statm") });
   await h.ready;
   try {
-    const cell = await h.registry.ensure({ email: "failopen@gate.test", groups: [] });
-    assert.ok(cell.pid > 0, "sampler failure must not block business");
+    await assert.rejects(
+      () => h.registry.ensure({ email: "failopen@gate.test", groups: [] }),
+      (e) => e.code === "memory_floor",
+      "a sampler that cannot answer is not evidence of headroom",
+    );
   } finally {
     await cleanup(h)();
   }
 });
 
-test("2.2 metrics-unavailable verdict fails open", async () => {
+test("2.2 metrics-unavailable verdict fails CLOSED", async () => {
   const h = makeHarness({ verdict: { decision: "fail_open", reason: "cgroup_unavailable: ENOENT" } });
   await h.ready;
   try {
-    const cell = await h.registry.ensure({ email: "nometrics@gate.test", groups: [] });
-    assert.ok(cell.pid > 0, "unavailable metrics admit with a warning");
+    await assert.rejects(
+      () => h.registry.ensure({ email: "nometrics@gate.test", groups: [] }),
+      (e) => e.code === "memory_floor",
+      "unavailable metrics refuse the wake",
+    );
   } finally {
     await cleanup(h)();
   }

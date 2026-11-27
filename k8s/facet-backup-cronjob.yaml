@@ -42,15 +42,15 @@ spec:
                 - -c
                 - |
                   set -eu
+                  apk add --no-cache sqlite >/dev/null
                   SRC=/mnt/source/packs.db
                   [ -f "$SRC" ] || { echo "source packs.db missing"; exit 1; }
                   STAMP=$(date +%Y%m%d-%H%M%S)
-                  cp "$SRC" "/mnt/backup/packs.db.$STAMP"
-                  # WAL sidecars travel with the snapshot so a mid-write copy
-                  # is still restorable; absent ones are not an error.
-                  for ext in -wal -shm; do
-                    [ -f "$SRC$ext" ] && cp "$SRC$ext" "/mnt/backup/packs.db.$STAMP$ext" || true
-                  done
+                  # Live-WAL safety (harden-cell-isolation 3.2): SQLite's own
+                  # .backup takes a consistent snapshot in one transaction. The
+                  # old three-file cp read main/-wal/-shm at three moments and
+                  # produced backups that could not open (Should fix 7).
+                  sqlite3 "$SRC" ".backup '/mnt/backup/packs.db.$STAMP'"
                   cd /mnt/backup
                   ls -1t packs.db.* | tail -n +43 | xargs -r rm -f
                   echo "backed up $STAMP ($(du -h "packs.db.$STAMP" | cut -f1))"

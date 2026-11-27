@@ -72,10 +72,10 @@ export function createCellFleetReporter({
     try {
       const res = await fetchImpl(`http://127.0.0.1:${port}${path}`, {
         headers: {
-          // The gateway's own forged-identity channel: owner identity plus
-          // the shared secret cells require before trusting the headers.
+          // The gateway's own forged-identity channel: owner identity plus the
+          // cell's OWN credential (secret may be a `(cellId) => token` fn).
           "x-forwarded-email": forwardedIdentity,
-          [GATEWAY_SECRET_HEADER]: secret,
+          [GATEWAY_SECRET_HEADER]: typeof secret === "function" ? secret(forwardedIdentity) : secret,
         },
         signal: AbortSignal.timeout(timeoutMs),
       });

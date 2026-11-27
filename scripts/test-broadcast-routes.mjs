@@ -21,11 +21,16 @@ import path from "node:path";
 import fs from "node:fs";
 import express from "express";
 import Database from "better-sqlite3";
+import { cellCredential } from "../gateway/cell-credential.js";
 import { createBroadcastLedger, BROADCAST_LEDGER_DDL } from "../lib/broadcast-store.js";
 import { openBroadcastCenter } from "../gateway/broadcast-center.js";
 import { registerBroadcastRoutes } from "../gateway/routes-broadcast.js";
 
 const SECRET = "test-gateway-secret";
+const CELL_ID = "0123456789abcdef";
+// The door verifies a per-cell credential (harden-cell-isolation 1.1), not the
+// master — mint the token the gateway would present.
+const TOKEN = cellCredential(SECRET, CELL_ID);
 
 function tmpRoot() {
   return fs.mkdtempSync(path.join(os.tmpdir(), "broadcast-test-"));
@@ -166,7 +171,7 @@ test("pull: no gateway secret → 401; with it → the resolved recipient list, 
   assert.equal((await call("GET", "/api/broadcast/pending?since=0&cell=c1")).status, 401);
 
   const res = await call("GET", "/api/broadcast/pending?since=0&cell=c1", {
-    headers: { "x-cloud-gateway-secret": SECRET },
+    headers: { "x-cloud-gateway-secret": TOKEN },
   });
   assert.equal(res.status, 200);
   const { broadcasts } = await res.json();
@@ -179,7 +184,7 @@ test("receipt: totals come from reports, and a cell retry does not double-count"
   const center = stubCenter();
   const { call } = await boot(t, center);
   const created = await (await call("POST", "/api/broadcast", { user: "admin@x", body: BROADCAST })).json();
-  const headers = { "x-cloud-gateway-secret": SECRET };
+  const headers = { "x-cloud-gateway-secret": TOKEN };
 
   const r1 = await call("POST", `/api/broadcast/${created.id}/receipt`, {
     headers,
@@ -206,7 +211,7 @@ test("receipt for an unknown broadcast: 404", async (t) => {
   const center = stubCenter();
   const { call } = await boot(t, center);
   const res = await call("POST", "/api/broadcast/nope/receipt", {
-    headers: { "x-cloud-gateway-secret": SECRET },
+    headers: { "x-cloud-gateway-secret": TOKEN },
     body: { cellId: "c1", ok: 1, fail: 0 },
   });
   assert.equal(res.status, 404);
@@ -217,7 +222,7 @@ test("receipt without a cell id: 400 (totals would otherwise be unattributable)"
   const { call } = await boot(t, center);
   const created = await (await call("POST", "/api/broadcast", { user: "admin@x", body: BROADCAST })).json();
   const res = await call("POST", `/api/broadcast/${created.id}/receipt`, {
-    headers: { "x-cloud-gateway-secret": SECRET },
+    headers: { "x-cloud-gateway-secret": TOKEN },
     body: { ok: 1, fail: 0 },
   });
   assert.equal(res.status, 400);

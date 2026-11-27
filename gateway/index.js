@@ -50,7 +50,8 @@ import { registerMarketRoutes } from "./market.js";
 import { registerFacetProxy } from "./facet-proxy.js";
 import { createRoleStore, makeIsAdminUser } from "./roles.js";
 import { createLayoutStore } from "./layout.js";
-import { GATEWAY_SECRET_HEADER, secretMatches } from "../server/auth.js";
+import { GATEWAY_SECRET_HEADER } from "../server/auth.js";
+import { cellCredential, legacyMasterMatches, verifyCellCredential } from "./cell-credential.js";
 import { registerErpProxyRoutes } from "../server/routes/erp-proxy.js";
 import { isBusinessRole } from "../server/roles.js";
 // wanxing mount 摘挂（unify-wanxing-a2a-face 4.x）：卡片/目录/管理路由的唯一出面
@@ -85,8 +86,22 @@ const IDLE_REAP_SECS = Number(process.env.CELL_IDLE_REAP_SECS || 0);
 const START_TIMEOUT_MS = Number(process.env.CELL_START_TIMEOUT_MS || 60_000);
 const startedAt = Date.now();
 
+// The per-cell credential the gateway presents in each cell's direction
+// (harden-cell-isolation 1.1). Cells hold only their own; this closure can
+// mint any, which is exactly why it must never leave this process.
+const credentialForEmail = (email) => cellCredential(SECRET, userIdFor(email));
+const credentialForCell = (cellId) => cellCredential(SECRET, cellId);
+
 if (!SECRET) {
   console.error("[gateway] CELL_GATEWAY_SECRET is required — cells reject identity headers without it");
+  process.exit(1);
+}
+
+// Tenant data root (harden-cell-isolation 4.1): production MUST point at the
+// persistent volume. A silent fall back to the container's writable layer is
+// how a release wipes every tenant, so production without it does not start.
+if (process.env.NODE_ENV === "production" && !process.env.CELL_DATA_ROOT) {
+  console.error("[gateway] CELL_DATA_ROOT is required in production (tenant cells must live on the persistent volume)");
   process.exit(1);
 }
 
@@ -193,7 +208,7 @@ dutyRing?.start();
 // cell's task stats and relays cell_stats to the fleet ingest — inert without
 // FLEET_INGEST_URL/TOKEN (zero behavior change), and one-directional by
 // construction: no control action rides this channel into a cell.
-const cellFleetReporter = createCellFleetReporter({ registry, secret: SECRET });
+const cellFleetReporter = createCellFleetReporter({ registry, secret: credentialForCell });
 if (cellFleetReporter) {
   console.log("[gateway] cell fleet telemetry armed (FLEET_INGEST_URL)");
 }
@@ -467,7 +482,7 @@ const teamDirectory = createTeamDirectory({
     [...registry.cells.values()]
       .filter((cell) => cell.state === "running" && cell.port)
       .map((cell) => ({ cellId: cellIdFor(cell.email), email: cell.email, port: cell.port })),
-  sampleCell: cellCardSampler({ secret: SECRET, secretHeader: GATEWAY_SECRET_HEADER }),
+  sampleCell: cellCardSampler({ secret: credentialForEmail, secretHeader: GATEWAY_SECRET_HEADER }),
 });
 registerTeamDirectoryRoutes(app, {
   directory: teamDirectory,
@@ -482,7 +497,7 @@ registerTeamDirectoryRoutes(app, {
     }
     return null;
   },
-  secret: SECRET,
+  secret: credentialForEmail,
 });
 
 app.post("/api/app/pair", express.json(), async (req, res) => {
@@ -577,7 +592,7 @@ app.get("/readyz", async (_req, res) => {
   const summarized = await Promise.all(running.map(async (cell) => {
     try {
       const r = await fetch(`http://127.0.0.1:${cell.port}/api/gateway/queue`, {
-        headers: { "x-forwarded-email": cell.email, "x-cloud-gateway-secret": SECRET },
+        headers: { "x-forwarded-email": cell.email, "x-cloud-gateway-secret": credentialForEmail(cell.email) },
         signal: AbortSignal.timeout(2000),
       });
       if (!r.ok) return { cell: cell.userId, unknown: `http ${r.status}` };
@@ -705,11 +720,23 @@ app.put("/api/roles/assignments/:userId", express.json(), (req, res) => {
 //     anyone else;
 //   * the admin flag is preserved verbatim and never granted (setSelf).
 app.post("/api/roles/self", express.json(), (req, res) => {
-  // The cell authenticates with the shared secret, not a browser session —
-  // this is the internal half of the same identity channel the cells verify.
+  // The caller authenticates with its per-cell credential (1.1); the TARGET is
+  // then the identity that credential belongs to (1.3) — never `req.body.email`.
   const provided = req.headers[GATEWAY_SECRET_HEADER];
-  if (!secretMatches(provided, SECRET)) return res.status(401).json({ error: "Authentication required" });
-  const email = String(req.body?.email || "").trim().toLowerCase();
+  const cellId = verifyCellCredential(provided, SECRET);
+  const legacy = !cellId && legacyMasterMatches(provided, SECRET);
+  if (!cellId && !legacy) return res.status(401).json({ error: "Authentication required" });
+  let email;
+  if (cellId) {
+    email = String(cellRegistryDb?.get(cellId)?.ownerEmail || registry.cells.get(cellId)?.email || "")
+      .trim()
+      .toLowerCase();
+    if (!email) return res.status(401).json({ error: "credential does not name a known cell" });
+  } else {
+    // Grey switch (CELL_CREDENTIAL_LEGACY=1): pre-change behaviour only while
+    // the deployment still hands out one shared secret.
+    email = String(req.body?.email || "").trim().toLowerCase();
+  }
   if (!email) return res.status(400).json({ error: "email is required" });
   const roles = Array.isArray(req.body?.roles) ? req.body.roles.filter(isBusinessRole) : [];
   if (!roles.length) return res.status(400).json({ error: "at least one business role is required" });
@@ -779,7 +806,11 @@ app.delete("/api/gateway/cells/:userId", async (req, res) => {
   if (live) registry.stop(userId, force ? "operator destroy (forced)" : "operator destroy");
   // The durable beat: tombstone BEFORE data removal, so a crash mid-way
   // still suppresses respawn — the root is re-removed idempotently on retry.
-  registryDbFire(cellRegistryDb, userId, { type: "destroyRequested", reason: `operator:${user.email}`, now: Date.now() });
+  // If the tombstone cannot be written the delete MUST NOT run (6.1): otherwise
+  // the next request finds no tombstone and silently mints an empty cell.
+  if (!registryDbFire(cellRegistryDb, userId, { type: "destroyRequested", reason: `operator:${user.email}`, now: Date.now() })) {
+    return res.status(500).json({ error: "cell registry write failed; data left intact" });
+  }
   try {
     await rm(path.join(DATA_ROOT, userId), { recursive: true, force: true });
   } catch (e) {
@@ -791,8 +822,10 @@ app.delete("/api/gateway/cells/:userId", async (req, res) => {
 function registryDbFire(db, cellId, event) {
   try {
     db.fire(cellId, event);
+    return true;
   } catch (e) {
     console.warn(`[gateway] registry destroy write failed for ${cellId}: ${e?.message || e}`);
+    return false;
   }
 }
 
@@ -839,7 +872,7 @@ async function readSessionFromCell(user, sessionId) {
           port: cell.port,
           method: "GET",
           path: `/api/chat-history/sessions/${encodeURIComponent(sessionId)}`,
-          headers: forwardedHeaders({ headers: {} }, user, SECRET),
+          headers: forwardedHeaders({ headers: {} }, user, credentialForEmail(user.email)),
           timeout: 15_000,
         },
         (up) => {
@@ -888,7 +921,7 @@ async function exportSessionFromCell(user, sessionId, window) {
         port: cell.port,
         method: "GET",
         path: `/api/chat-history/sessions/${encodeURIComponent(sessionId)}/export?window=${encodeURIComponent(window)}`,
-        headers: forwardedHeaders({ headers: {} }, user, SECRET),
+        headers: forwardedHeaders({ headers: {} }, user, credentialForEmail(user.email)),
         timeout: 15_000,
       },
       (up) => {
@@ -1016,7 +1049,7 @@ if (facetBase) {
             "Content-Type": "application/json",
             "x-forwarded-email": email,
             "x-forwarded-groups": "",
-            "x-cloud-gateway-secret": SECRET,
+            "x-cloud-gateway-secret": credentialForEmail(email),
           },
           body: JSON.stringify(req.body ?? {}),
           signal: AbortSignal.timeout(20_000),
@@ -1135,7 +1168,7 @@ const personaSeatLane = createZhiyuPersonaLane({
     try {
       const cell = await registry.ensure({ email: onBehalfOf, groups: [] });
       if (!cell?.port) return null;
-      return { base: `http://127.0.0.1:${cell.port}`, email: onBehalfOf, secret: SECRET };
+      return { base: `http://127.0.0.1:${cell.port}`, email: onBehalfOf, secret: credentialForEmail(onBehalfOf) };
     } catch {
       return null;
     }
@@ -1153,7 +1186,7 @@ const personaSeatLane = createZhiyuPersonaLane({
       try {
         const cell = await registry.ensure({ email: ownerEmail, groups: [] });
         const res = await fetch(`http://127.0.0.1:${cell.port}${path}`, {
-          headers: forwardedHeaders({ headers: {} }, { email: ownerEmail, groups: [] }, SECRET),
+          headers: forwardedHeaders({ headers: {} }, { email: ownerEmail, groups: [] }, credentialForEmail(ownerEmail)),
           signal: AbortSignal.timeout(15_000),
         });
         if (!res.ok) return null;
@@ -1227,7 +1260,7 @@ const zhiyu = registerZhiyuRoutes(app, {
       // request to copy headers from, and the cell's bridge needs exactly the
       // shared secret (server/auth.js INTERNAL_BRIDGES matches on the child
       // guard + path, not on any identity header).
-      headers: { "content-type": "application/json", [GATEWAY_SECRET_HEADER]: SECRET },
+      headers: { "content-type": "application/json", [GATEWAY_SECRET_HEADER]: credentialForEmail(email) },
       body: JSON.stringify({ recipient: email, broadcastId }),
       signal: AbortSignal.timeout(5_000),
     });
@@ -1316,9 +1349,28 @@ zhiyu.registerNotFound();
 const botWebhookRouter = createBotWebhookRouter({
   dataRoot: DATA_ROOT,
   openDb: (p) => new Database(p, { readonly: true }),
+  registryDb: cellRegistryDb,
 });
+// Bot index feed (harden-cell-isolation 2.1): a cell posts the routing keys of
+// a bot it just created, so the anonymous webhook doors resolve with ONE query
+// instead of opening every cell's database. The owning cell — hence the owner
+// email — comes from the credential, never from the body.
+app.post("/api/bots/index", express.json(), (req, res) => {
+  const cellId = verifyCellCredential(req.headers[GATEWAY_SECRET_HEADER], SECRET);
+  if (!cellId) return res.status(401).json({ error: "Authentication required" });
+  if (!cellRegistryDb) return res.status(503).json({ error: "cell registry disabled" });
+  const kind = String(req.body?.kind || "");
+  const keys = Array.isArray(req.body?.keys) ? req.body.keys.filter((k) => typeof k === "string" && k) : [];
+  if (!["bot", "binding", "website"].includes(kind) || !keys.length) {
+    return res.status(400).json({ error: "kind (bot|binding|website) and non-empty keys[] are required" });
+  }
+  const ownerEmail = cellRegistryDb.get(cellId)?.ownerEmail || registry.cells.get(cellId)?.email || null;
+  for (const key of keys) cellRegistryDb.botIndexPut({ key, kind, cellId, ownerEmail });
+  res.json({ indexed: keys.length });
+});
+
 app.all("/api/bots/webhook/:botId/:secret", async (req, res) => {
-  const target = botWebhookRouter.resolve(req.params.botId);
+  const target = await botWebhookRouter.resolve(req.params.botId);
   if (!target.email) {
     // Logged: a bot the gateway cannot attribute may be a typo'd path in the
     // platform's console — a silent 404 is indistinguishable from "the
@@ -1337,7 +1389,7 @@ app.all("/api/bots/webhook/:botId/:secret", async (req, res) => {
       // content-type/content-length are load-bearing for the cell's body
       // parsers. No identity headers — the webhook path is exempt in the cell;
       // the gateway secret still attributes origin.
-      headers: machineHeaders(req, SECRET),
+      headers: machineHeaders(req, credentialForEmail(target.email)),
     });
   } catch (err) {
     console.error(`[gateway] webhook cell start failed for ${target.email}: ${err.message}`);
@@ -1373,7 +1425,7 @@ app.all("/api/bots/events", async (req, res) => {
   } catch {
     /* not JSON → the cell answers the honest 400; there is nothing to route on */
   }
-  const target = bindingId ? botWebhookRouter.resolveByBinding(bindingId) : { email: null };
+  const target = bindingId ? await botWebhookRouter.resolveByBinding(bindingId) : { email: null };
   if (!target.email) {
     // Same lesson as the webhook route: "fd-bot never called" and "we could not
     // attribute the binding" must be distinguishable in the log.
@@ -1385,7 +1437,7 @@ app.all("/api/bots/events", async (req, res) => {
     proxyBufferedBody(req, res, body, {
       host: "127.0.0.1",
       port: cell.port,
-      headers: machineHeaders(req, SECRET),
+      headers: machineHeaders(req, credentialForEmail(target.email)),
     });
   } catch (err) {
     console.error(`[gateway] events cell start failed for ${target.email}: ${err.message}`);
@@ -1437,7 +1489,7 @@ app.all("/api/widget/visitor-identity", async (req, res) => {
   } catch {
     return res.status(400).json({ error: "Malformed request body" });
   }
-  const target = websiteToken ? botWebhookRouter.resolveByWebsiteToken(websiteToken) : { email: null };
+  const target = websiteToken ? await botWebhookRouter.resolveByWebsiteToken(websiteToken) : { email: null };
   if (!target.email) {
     // A token the gateway cannot attribute is a typo'd embed or a page from a
     // differently-pinned deployment; a bare 404 would look like "the platform
@@ -1450,7 +1502,7 @@ app.all("/api/widget/visitor-identity", async (req, res) => {
     proxyBufferedBody(req, res, body, {
       host: "127.0.0.1",
       port: cell.port,
-      headers: machineHeaders(req, SECRET),
+      headers: machineHeaders(req, credentialForEmail(target.email)),
     });
   } catch (err) {
     console.error(`[gateway] visitor-identity cell start failed for ${target.email}: ${err.message}`);
@@ -1549,7 +1601,7 @@ app.all("/api/trial-exec", async (req, res) => {
     proxyHttp(req, res, {
       host: "127.0.0.1",
       port: cell.port,
-      headers: machineHeaders(req, SECRET),
+      headers: machineHeaders(req, credentialForEmail(ownerEmail)),
     });
   } catch (err) {
     console.error(`[gateway] trial-exec cell start failed for ${ownerEmail}: ${err.message}`);
@@ -1566,7 +1618,7 @@ app.all(/^\/api\/bots\/relay\//, async (req, res) => {
     proxyHttp(req, res, {
       host: "127.0.0.1",
       port: cell.port,
-      headers: machineHeaders(req, SECRET),
+      headers: machineHeaders(req, credentialForEmail(ownerEmail)),
     });
   } catch (err) {
     console.error(`[gateway] relay cell start failed for ${ownerEmail}: ${err.message}`);
@@ -1620,7 +1672,7 @@ app.all(RUNNER_FLEET_PATH_RE, async (req, res) => {
   proxyHttp(req, res, {
     host: "127.0.0.1",
     port: cell.port,
-    headers: machineHeaders(req, SECRET),
+    headers: machineHeaders(req, credentialForEmail(verdict.owner)),
   });
 });
 
@@ -1648,7 +1700,7 @@ async function dispatchToCell(req, res, user) {
   proxyHttp(req, res, {
     host: "127.0.0.1",
     port: cell.port,
-    headers: forwardedHeaders(req, user, SECRET, {
+    headers: forwardedHeaders(req, user, credentialForEmail(user.email), {
       roleHeaders: roleStore.headersFor(user.email),
       layoutHeader: layoutStore.headerValue(),
     }),
@@ -1669,12 +1721,24 @@ if (DESK_EMBED_HOST) {
     const cookies = req.headers.cookie || "";
     const m = /(?:^|;\s*)desk_embed=([^;]+)/.exec(cookies);
     const { verifyEmbedToken } = sessionHelpers;
+    // The minting cell signs with its OWN credential (1.1), so the gateway
+    // derives the key from the payload's email — which it must anyway trust
+    // only after the signature proves it.
+    const verifyForCell = (token) => {
+      try {
+        const [payload] = String(token || "").split(".");
+        const email = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"))?.e;
+        return typeof email === "string" && email ? verifyEmbedToken(token, credentialForEmail(email)) : null;
+      } catch {
+        return null;
+      }
+    };
     if (m) {
-      const hit = verifyEmbedToken(decodeURIComponent(m[1]), SECRET);
+      const hit = verifyForCell(decodeURIComponent(m[1]));
       if (hit) return hit;
     }
     const et = new URL(req.url, "http://x").searchParams.get("et");
-    return et ? verifyEmbedToken(et, SECRET) : null;
+    return et ? verifyForCell(et) : null;
   };
   app.use((req, res, next) => {
     if ((req.headers.host || "").split(":")[0] !== DESK_EMBED_HOST) return next();
@@ -1736,7 +1800,7 @@ app.post(MANDATE_VERDICT_PATH, (req, res) => {
   proxyHttp(req, res, {
     host: "127.0.0.1",
     port: verdict.cell.port,
-    headers: forwardedHeaders(req, { email: verdict.owner, groups: [] }, SECRET, {
+    headers: forwardedHeaders(req, { email: verdict.owner, groups: [] }, credentialForEmail(verdict.owner), {
       roleHeaders: roleStore.headersFor(verdict.owner),
       layoutHeader: layoutStore.headerValue(),
     }),
@@ -1774,7 +1838,7 @@ app.post(INPUT_REQUEST_MCP_PATH, (req, res) => {
   proxyHttp(req, res, {
     host: "127.0.0.1",
     port: verdict.cell.port,
-    headers: forwardedHeaders(req, { email: verdict.owner, groups: [] }, SECRET, {
+    headers: forwardedHeaders(req, { email: verdict.owner, groups: [] }, credentialForEmail(verdict.owner), {
       roleHeaders: roleStore.headersFor(verdict.owner),
       layoutHeader: layoutStore.headerValue(),
     }),
@@ -1808,7 +1872,7 @@ app.all(MARKETING_COLLECT_PATH, (req, res) => {
   proxyHttp(req, res, {
     host: "127.0.0.1",
     port: decision.cell.port,
-    headers: forwardedHeaders(req, { email: decision.cell.user, groups: [] }, SECRET),
+    headers: forwardedHeaders(req, { email: decision.cell.user, groups: [] }, credentialForEmail(decision.cell.user)),
   });
 });
 
@@ -1845,7 +1909,7 @@ server.on("upgrade", async (req, socket, head) => {
   proxyUpgrade(req, socket, head, {
     host: "127.0.0.1",
     port: cell.port,
-    headers: forwardedHeaders(req, user, SECRET, {
+    headers: forwardedHeaders(req, user, credentialForEmail(user.email), {
       keepUpgrade: true,
       roleHeaders: roleStore.headersFor(user.email),
       layoutHeader: layoutStore.headerValue(),

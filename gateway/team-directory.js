@@ -253,7 +253,7 @@ export function registerTeamDirectoryRoutes(
           path: `/api/teams/${encodeURIComponent(handle)}${suffix}`,
           // forwardedFor stamps the verified identity AND the gateway secret;
           // any client-supplied identity header was dropped inside it.
-          headers: forwardedFor(req, user, secret),
+          headers: forwardedFor(req, user, typeof secret === "function" ? secret(user.email) : secret),
         },
         (up) => {
           // An old cell has no route → express answers 404 with an HTML page.
@@ -291,10 +291,11 @@ export function registerTeamDirectoryRoutes(
 
 /** Binding helper: sample a live cell exactly like fleet-cells does. */
 export function cellCardSampler({ fetchImpl = fetch, secret, secretHeader, timeoutMs = 2500, log = () => {} }) {
+  const tokenFor = (email) => (typeof secret === "function" ? secret(email) : secret);
   return async (cell, path) => {
     try {
       const res = await fetchImpl(`http://127.0.0.1:${cell.port}${path}`, {
-        headers: { "x-forwarded-email": cell.email, [secretHeader]: secret },
+        headers: { "x-forwarded-email": cell.email, [secretHeader]: tokenFor(cell.email) },
         signal: AbortSignal.timeout(timeoutMs),
       });
       if (!res.ok) {

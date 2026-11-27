@@ -1,0 +1,108 @@
+# Per-cell database backup — harden-cell-isolation 3.1/3.2.
+#
+# The only backup this repo used to ship copied the market catalogue
+# (facet/packs.db, ~100KB). Every tenant's real data — chat history, tasks,
+# preferences, connector credentials — lives in /opt/platform/cells/<cellId>/
+# data/data/app.db, which had no copy at all (audit-ponytail/01 §4). One bad
+# node and every tenant is gone.
+#
+# Why `.backup`: a live database is main + -wal + -shm read at three moments by
+# `cp`; a write landing between them yields an unopenable or silently stale
+# snapshot (§7). `sqlite3 … ".backup"` is consistent by construction.
+#
+# Placement: cells live on the platform Deployment's hostPath (/opt/platform),
+# and that Deployment is node-pinned. This job MUST run on the same node or it
+# reads an empty hostPath and backs up nothing — keep nodeSelector in sync.
+# Restore steps: docs/runbooks/cell-data-restore.md.
+
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: platform-cell-backup
+  namespace: fd-prod
+spec:
+  schedule: "27 3 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        spec:
+          restartPolicy: OnFailure
+          nodeSelector:
+            kubernetes.io/hostname: cheap-7
+          containers:
+            - name: backup
+              # The runtime image already carries sqlite3 (the audit's note).
+              image: ccr.ccs.tencentyun.com/yizuo/platform:sha-0000000
+              imagePullPolicy: IfNotPresent
+              command:
+                - /bin/sh
+                - -c
+                - |
+                  set -eu
+                  SRC=/mnt/cells
+                  DST=/mnt/backup
+                  KEEP=7
+                  STAMP=$(date -u +%Y%m%dT%H%M%SZ)
+                  mkdir -p "$DST"
+                  count=0
+                  # Enumerate the data root itself: a NEW cell is picked up on
+                  # the next round without anyone editing a list (3.1).
+                  for dir in "$SRC"/*/; do
+                    [ -d "$dir" ] || continue
+                    name=$(basename "$dir")
+                    db="$dir/data/data/app.db"
+                    [ -f "$db" ] || continue
+                    sqlite3 "$db" ".backup '$DST/$name-$STAMP.db'"
+                    count=$((count + 1))
+                  done
+                  # Retention: KEEP snapshots per cell, one stamp is one round.
+                  for name_dir in "$SRC"/*/; do
+                    [ -d "$name_dir" ] || continue
+                    name=$(basename "$name_dir")
+                    ls -1t "$DST/$name"-*.db 2>/dev/null | tail -n +$((KEEP + 1)) | xargs -r rm -f
+                  done
+                  # The registry (bot index, lifecycle rows) rides along — a
+                  # restore without it loses the ownership map.
+                  if [ -f "$SRC/cells-registry.db" ]; then
+                    sqlite3 "$SRC/cells-registry.db" ".backup '$DST/cells-registry-$STAMP.db'"
+                    ls -1t "$DST"/cells-registry-*.db | tail -n +$((KEEP + 1)) | xargs -r rm -f
+                  fi
+                  echo "backed up $count cell(s) at $STAMP"
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  cpu: 500m
+                  memory: 256Mi
+              volumeMounts:
+                - name: cells
+                  mountPath: /mnt/cells
+                  readOnly: true
+                - name: backup
+                  mountPath: /mnt/backup
+          volumes:
+            - name: cells
+              hostPath:
+                path: /opt/platform/cells
+                type: Directory
+            - name: backup
+              persistentVolumeClaim:
+                claimName: platform-cell-backup
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: platform-cell-backup
+  namespace: fd-prod
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 20Gi
+  storageClassName: local-path

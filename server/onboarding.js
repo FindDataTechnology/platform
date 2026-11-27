@@ -237,13 +237,21 @@ export async function writeSelfAssignment({ email, roles, env = process.env, fet
   }
   const secret = String(env.CELL_GATEWAY_SECRET || "");
   if (!secret) return { error: "hosted cell without CELL_GATEWAY_SECRET" };
+  // Identity is NOT sent (harden-cell-isolation 1.3): the gateway derives the
+  // target from this cell's credential. `email` stays in the signature because
+  // non-hosted callers still use it, but it never rides the wire — except under
+  // the grey switch, where an older gateway still reads it from the body.
+  const legacy = String(env.CELL_CREDENTIAL_LEGACY || "") === "1";
+  if (!legacy && !env.CELL_ID) {
+    return { error: "hosted cell without CELL_ID — cannot name itself to the gateway" };
+  }
   const base = (env.GATEWAY_INTERNAL_URL || `http://127.0.0.1:${env.GATEWAY_PORT || 3080}`).replace(/\/+$/, "");
   let res;
   try {
     res = await fetchImpl(`${base}/api/roles/self`, {
       method: "POST",
       headers: { "content-type": "application/json", "x-cloud-gateway-secret": secret },
-      body: JSON.stringify({ email, roles }),
+      body: JSON.stringify(legacy ? { email, roles } : { roles }),
       signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (e) {

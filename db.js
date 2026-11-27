@@ -1797,7 +1797,27 @@ export async function initDb() {
     db.pragma("journal_mode = WAL");
     db.pragma("journal_mode = WAL");
     db.pragma("foreign_keys = ON");
+  } catch (err) {
+    // "The file cannot be opened" stays tolerant: the cell degrades instead of
+    // dying (a locked/absent database must not take the UI down). Migrations
+    // are separated below precisely because they must NOT degrade.
+    dbReady = false;
+    db = null;
+    console.warn(`[db] disabled: could not open ${dbPath}: ${err.message}`);
+    return;
+  }
+  try {
+    // Migration failure is FATAL (harden-cell-isolation 4.2): a cell whose
+    // schema cannot reach the expected version serves empty-looking data on
+    // every request and no probe ever fires. Exit non-zero; the supervisor
+    // restarts it and /api/ready reports not-ready in the meantime.
     runMigrations();
+  } catch (err) {
+    dbReady = false;
+    console.error(`[db] fatal: migration failed on ${dbPath}: ${err.message}`);
+    process.exit(1);
+  }
+  try {
     dbReady = true;
     // add-connector-bindings: pre-change accounts become the built-in
     // free-exploration binding. Idempotent, runs on every boot so an account
@@ -1813,9 +1833,9 @@ export async function initDb() {
     }
     console.log(`[db] opened ${dbPath} (schema v${latestVersion()})`);
   } catch (err) {
-    dbReady = false;
-    db = null;
-    console.warn(`[db] disabled: could not open/migrate ${dbPath}: ${err.message}`);
+    // Post-migration backfills are best-effort: the schema is already at the
+    // expected version, so the database IS usable. Keep it, report the miss.
+    console.warn(`[db] opened ${dbPath} but a backfill failed: ${err.message}`);
   }
 }
 

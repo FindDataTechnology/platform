@@ -26,7 +26,7 @@ const NEGATIVE_TTL_MS = 10_000;
 // Cell roots are the 16-hex userId dir names the spawner mints (userIdFor).
 const CELL_DIR = /^[0-9a-f]{16}$/;
 
-export function createBotWebhookRouter({ dataRoot, openDb }) {
+export function createBotWebhookRouter({ dataRoot, openDb, registryDb = null }) {
   // The registry knows which USER owns which cell — exact, and independent of
   // whatever sign-in history a cell's session rows happen to carry. It is the
   // authority the registry exists for; the session inference below is only a
@@ -130,18 +130,116 @@ export function createBotWebhookRouter({ dataRoot, openDb }) {
   const byBinding = new Map(); // fd_bot_binding_id → same shape
   const byWebsite = new Map(); // website token → same shape
 
+  // One scan at a time (harden-cell-isolation 2.1): the fallback still exists
+  // for deployments with no registry/index, but concurrent anonymous requests
+  // must not queue N full scans on the single event loop.
+  let scanChain = Promise.resolve();
+  function serializedScan(cache, key, sql) {
+    const run = scanChain.then(() => scan(cache, key, sql));
+    scanChain = run.catch(() => {});
+    return run;
+  }
+
+  // One-time population for rows that predate the index. After it, EVERY
+  // resolution is a single query — an unknown id is refused before any cell
+  // database is opened (the anonymous-DoS fix). The sentinel makes "populated"
+  // distinguishable from "no bots exist yet" so an empty deployment scans once,
+  // not on every miss.
+  const INDEX_READY_KEY = "__index_ready__";
+  let indexPopulate = null;
+  function ensureIndexed() {
+    if (!registryDb || typeof registryDb.botIndexCount !== "function") return null;
+    if (registryDb.botIndexCount() > 0) return null;
+    indexPopulate ??= (async () => {
+      let dirs = [];
+      try {
+        dirs = readdirSync(dataRoot);
+      } catch {
+        return;
+      }
+      for (const dir of dirs) {
+        if (!CELL_DIR.test(dir)) continue;
+        const dbPath = path.join(dataRoot, dir, "data", "data", "app.db");
+        if (!existsSync(dbPath)) continue;
+        let db;
+        try {
+          db = openDb(dbPath);
+        } catch {
+          continue;
+        }
+        try {
+          // `*`: an older cell may lack fd_bot_binding_id/credentials columns;
+          // missing fields are simply absent from the row, not a scan failure.
+          const rows = db.prepare("SELECT * FROM bots").all();
+          for (const row of rows) {
+            const email = row.owner_email || ownerFromRegistry(dir) || ownerEmailOf(db);
+            if (row.id) registryDb.botIndexPut({ key: row.id, kind: "bot", cellId: dir, ownerEmail: email });
+            if (row.fd_bot_binding_id) registryDb.botIndexPut({ key: row.fd_bot_binding_id, kind: "binding", cellId: dir, ownerEmail: email });
+            if (row.type === "chatwoot") {
+              try {
+                const token = JSON.parse(row.credentials || "{}")?.websiteToken;
+                if (token) registryDb.botIndexPut({ key: token, kind: "website", cellId: dir, ownerEmail: email });
+              } catch { /* unreadable credentials: that key just stays unindexed */ }
+            }
+          }
+        } catch {
+          // Schema drift on ONE cell must not stop the index for the rest.
+        } finally {
+          try {
+            db.close();
+          } catch {
+            /* already closed */
+          }
+        }
+      }
+      registryDb.botIndexPut({ key: INDEX_READY_KEY, kind: "meta", cellId: "", ownerEmail: null });
+    })().catch((e) => console.warn(`[gateway] bot index populate failed: ${e?.message || e}`));
+    return indexPopulate;
+  }
+
+  async function lookup(cache, key, kind, sql) {
+    const hit = cache.get(key);
+    const now = Date.now();
+    if (hit && now - hit.at < (hit.email ? POSITIVE_TTL_MS : NEGATIVE_TTL_MS)) return hit;
+    if (registryDb && typeof registryDb.botIndexGet === "function") {
+      try {
+        const pending = ensureIndexed();
+        if (pending) await pending;
+        const row = key === INDEX_READY_KEY ? null : registryDb.botIndexGet(key);
+        const entry = row
+          ? { email: row.ownerEmail || ownerFromRegistry(row.cellId), userId: row.cellId, at: now }
+          : { email: null, userId: null, at: now };
+        cache.set(key, entry);
+        return entry;
+      } catch {
+        /* index unusable: fall through to the scan */
+      }
+    }
+    const entry = await serializedScan(cache, key, sql);
+    // Backfill: a registry without an index table still learns one hit at a time.
+    if (registryDb && entry.userId && typeof registryDb.botIndexPut === "function") {
+      try {
+        registryDb.botIndexPut({ key, kind, cellId: entry.userId, ownerEmail: entry.email });
+      } catch {
+        /* best-effort backfill */
+      }
+    }
+    return entry;
+  }
+
   return {
-    resolve: (botId) => scan(byBotId, botId, "SELECT id, owner_email FROM bots WHERE id = ?"),
+    resolve: (botId) =>
+      lookup(byBotId, botId, "bot", "SELECT id, owner_email FROM bots WHERE id = ?"),
     // fd-bot's envelope names the binding, never our bot id (the binding is
     // created on fd-bot's side; we store what it returns on the row).
     resolveByBinding: (bindingId) =>
-      scan(byBinding, bindingId, "SELECT id, owner_email FROM bots WHERE fd_bot_binding_id = ?"),
+      lookup(byBinding, bindingId, "binding", "SELECT id, owner_email FROM bots WHERE fd_bot_binding_id = ?"),
     // The visitor-identity door (chatwoot-ai-handoff 5.x) is addressed by the
     // widget's website token, because that is the only id the anonymous
     // browser knows. It is stored in the bot's credentials JSON, so the SQL
     // matches on that column rather than a dedicated one.
     resolveByWebsiteToken: (websiteToken) =>
-      scan(byWebsite, websiteToken,
+      lookup(byWebsite, websiteToken, "website",
         "SELECT id, owner_email FROM bots WHERE type = 'chatwoot' AND json_extract(credentials, '$.websiteToken') = ?"),
   };
 }

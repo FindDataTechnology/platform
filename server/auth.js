@@ -387,10 +387,13 @@ export function secretMatches(provided, expected) {
   return given.length === want.length && timingSafeEqual(given, want);
 }
 
-// `trust` is ctx.headerTrust: null outside hosted mode, `{ secret }` inside it.
-// When set, identity headers count only if the request also carries the gateway
-// secret — an unauthorised caller's headers are treated as absent entirely, so
-// the request proceeds as unauthenticated rather than as the spoofed identity.
+// `trust` is ctx.headerTrust: null outside hosted mode, `{ secret, cellId? }`
+// inside it. When set, identity headers count only if the request also carries
+// the gateway secret — an unauthorised caller's headers are treated as absent
+// entirely, so the request proceeds as unauthenticated rather than as the
+// spoofed identity. `cellId` (harden-cell-isolation 1.1) additionally requires
+// the presented token to name THIS cell, so a sibling cell's stolen token is
+// refused even if it somehow equalled `secret`.
 // Normalize an optional-SSO identity's email (trim + lowercase). The overlay
 // keys personal bindings by the normalized address — cross-case headers must
 // resolve to one row. Forward-auth identities (req.user, cell routing) are
@@ -403,6 +406,12 @@ export function normalizeSsoEmail(user) {
 
 export function userFromHeaders(headers, trust) {
   if (trust && !secretMatches(headers[GATEWAY_SECRET_HEADER], trust.secret)) return null;
+  // A cell-bound token names its cell; a token minted for another cell is not
+  // this caller's credential (1.1).
+  if (trust?.cellId) {
+    const claimed = /^([0-9a-f]{16})\./.exec(String(headers[GATEWAY_SECRET_HEADER] || ""));
+    if (claimed && claimed[1] !== trust.cellId) return null;
+  }
   const email = String(headers["x-forwarded-email"] || "").trim();
   if (!email) return null;
   const groups = String(headers["x-forwarded-groups"] || "")

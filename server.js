@@ -228,6 +228,9 @@ const ctx = createAppContext({
   // CLOUD_MODE / CELL_GATEWAY_SECRET in .env.example).
   CLOUD_MODE: process.env.CLOUD_MODE === "1" || process.env.CLOUD_MODE === "true",
   CELL_GATEWAY_SECRET: process.env.CELL_GATEWAY_SECRET || "",
+  // This cell's own id (harden-cell-isolation 1.1) — the spawner pins it so a
+  // token can be checked against "which cell am I", not just "some cell".
+  CELL_ID: process.env.CELL_ID || "",
   // Accountless demo sandbox (openspec: mp-demo-sandbox): a dedicated
   // deployment-wide mode — every connection is demo-capped, uploads are
   // rejected and chat sessions are wiped periodically. Never set on the

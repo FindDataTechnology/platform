@@ -1,0 +1,49 @@
+# 实测记录 — harden-cell-isolation（7.1 / 7.2）
+
+日期：2026-11-27。本机（macOS，非 root、无 cgroup）能跑单文件测试；**不能**验证的条目
+在 7.2 单列，不用「已合入」冒充「在役」。
+
+## 每条需求的证据
+
+| # | 需求 | 落点 | 证据（命令 / 结果） | 回滚点 |
+|---|---|---|---|---|
+| 1.1 | 每 cell 只认自己的凭据 | `gateway/cell-credential.js`、`gateway/spawner.js`（每 cell token + `CELL_ID`）、`server/auth.js`（token 的 cell 与自身不符即拒）、gateway 内部门（roles/broadcast/zhiyu/embed） | `node scripts/test-cell-credential.mjs` 3/3；`node scripts/test-onboarding-hosted.mjs` 2/2；`node scripts/test-broadcast-routes.mjs` 17/17；`test-zhiyu-im-bridge` 20/20；`test-meeting-agent-routes` 11/11；`test-meeting-capture-ingest` 6/6 | `CELL_CREDENTIAL_LEGACY=1` 恢复旧共享 secret（缺省关）；**不与 token 同时接受**（`test-cell-credential` 断言） |
+| 1.2 | 每 cell 独立 uid + 700 | `gateway/cell-registry.js`（`cell_uid` 分配）、`gateway/spawner.js`（chown/spawn uid、`HOME`、chmod 700）、`k8s/deployment.yaml`（platform + browser-lane `runAsUser: 0`） | `node scripts/test-cell-registry-db.mjs`（uid 稳定且不共享）；机制需 root 才能真跑 `cp /data/cells/<B>`，本机非 root 只能看到 `not running as root` 告警——生产验证见 7.2 | 去掉清单的 `runAsUser` 即回到单 uid（700 仍在，但同 uid 下不构成边界，日志会明说） |
+| 1.3 | 角色写入身份取自凭据 | `gateway/index.js` `/api/roles/self`、`server/onboarding.js`（body 不再带 email） | `test-onboarding-hosted`：token 写入生效；body 指认 victim 时 victim 角色不变；admin 位不被授予 | 同上 `CELL_CREDENTIAL_LEGACY=1`（旧 body-email 路径） |
+| 2.1 | 匿名入站不扫全盘 | `gateway/cell-registry.js` `bot_index`、`gateway/bot-webhooks.js`（一次查询；无索引时一次性填充 + 单飞）、`gateway/index.js` `/api/bots/index`、`server/routes/bots.js`（建/改 + 开机补喂） | `test-gateway-bot-webhooks` 9/9：索引命中时 `openDb` 调用 0 次、未知 id 0 次；空索引只填充一次，之后不再开库 | 索引为空时退回扫描（单飞闸）；再退回旧行为需回滚代码 |
+| 3.1 | 备份覆盖全部 cell | `k8s/cell-backup-cronjob.yaml`（枚举数据根、每 cell `.backup`、保留 7 份、含注册表） | 本机 `python3 -c yaml.safe_load_all` 通过；集群执行见 7.2 | 删 CronJob 即回滚（旧状态是「没有备份」） |
+| 3.2 | 活库用 `.backup` | `k8s/facet-backup-cronjob.yaml`（三文件 `cp` 删除） | 同上 YAML 校验 | 恢复旧 `cp` 命令 |
+| 3.3 | 恢复步骤成文 | `docs/runbooks/cell-data-restore.md` | 文档含校验（`PRAGMA integrity_check`）、失败回退、RWO 冲突 | — |
+| 4.1 | 生产清单给网关 `CELL_DATA_ROOT` + 缺则拒启 | `gateway/index.js` 启动闸、`k8s/deployment.yaml` | 实测：`NODE_ENV=production CELL_GATEWAY_SECRET=x`（不设 `CELL_DATA_ROOT`）→ 退出码 1 且点名变量；生产清单（fd-infra-deploy）本就有该变量 | 去掉启动闸即恢复旧「静默回落相对路径」 |
+| 4.2 | 迁移失败致命 + ready 反映 DB | `db.js`（打开容忍 / 迁移 `process.exit(1)` / 回填失败不降级）、`server/routes/misc.js`（`dbReady` 入 ready 判据） | `node scripts/test-dsh-degrade.mjs` 4/4；`/api/ready` 新增 `dbReady` 字段 | 回滚点=把 `process.exit(1)` 换回置 `dbReady=false` |
+| 5.1 | 容器内存上限 + 空闲回收 | `k8s/deployment.yaml`（`limits.memory: 7Gi`、`CELL_IDLE_REAP_SECS: 3600`） | 生产 platform.yaml 早已有 1536Mi/7Gi 与 3600（第 998-1001、1176-1177 行）；本仓副本现已对齐 | 删两行 env/resources |
+| 5.2 | 采样失败按失败处理 | `lib/proc-memory.js`（`refuse` + `metricsUnavailable`）、`gateway/spawner.js`（throw / fail_open 都转拒绝） | `test-proc-memory` 11/11；`test-cell-memory-gate` 8/8；`test-cell-wake-admission` 17/17（原来三条 fail-open 用例已改为 fail-closed） | `CELL_MEMORY_ADMISSION_FLOOR=0` 关闸（与回滚旧语义不同，但可用于应急） |
+| 5.3 | 入站日志只写形状 | `server/routes/bots.js`（text→长度+chat 散列；raw→长度+digest） | `node scripts/test-bots.mjs` 25/25；日志格式改动无内容字段 | 回滚=恢复旧日志行（不建议） |
+| 6.1 | 登记失败即中止删除 | `gateway/index.js`（`registryDbFire` 返回布尔，失败 500 且不 `rm`） | 代码级：删除前置检查；本机未做「库锁/磁盘满」注入（见 7.2 风险） | 恢复「只告警继续删」即回滚 |
+| 7.1 | 十条需求逐条有实测记录 | 本文件 | `openspec validate harden-cell-isolation --strict` → valid | — |
+
+## 7.2 在役 vs 只落代码
+
+**已经在跑（生产/仓库现状，不因本 change 改变）**
+- `CELL_DATA_ROOT`（生产 Manifest 第 1176 行）与 `CELL_IDLE_REAP_SECS=3600`（1177 行）
+- platform 容器 `limits.memory: 7Gi`（1001 行）与请求 1536Mi（998 行）
+
+**本 change 改代码/清单，但生产尚未滚上（上线前必须做）**
+- 1.1 / 1.3 / 2.1 / 4.1 / 4.2 / 5.2 / 5.3 / 6.1：代码已落，随下一次出片生效；
+  出片前确认 `CELL_GATEWAY_SECRET` 仍由部署注入（master 只留在网关容器）。
+- 1.2：本仓 `k8s/deployment.yaml` 已设 `runAsUser: 0`（platform + browser-lane），
+  **生产 `fd-infra-deploy/all-services/prod/platform.yaml` 仍需加同一 `securityContext`**
+  ——不加则网关非 root，日志明说 uid 隔离未启用（凭据隔离仍生效）；
+  加之前还要确认：`/opt/dsh-home`（`DSH_SHARED_HOME`）对 cell uid 可读可执行，
+  否则分 uid 后所有 cell 起不来。
+- 3.1 / 3.2：备份 CronJob 只在仓内；生产需把 `k8s/cell-backup-cronjob.yaml` 落到
+  fd-infra-deploy 的 prod 目录，`nodeSelector` 必须等于 platform Deployment 的
+  node pin（当前 cheap-7），否则读到空 hostPath 跑出「0 个 cell」的假成功。
+- 1.2 的验收动作（以 A 的 uid `cp` B 的 `app.db` → 拒绝）只能在分 uid 生效后的
+  集群内做；本机非 root 无法复现。
+
+**已知风险（未在本机验证）**
+- 6.1 的「登记库写失败」没有自动化注入测试；逻辑是布尔前置，未实测锁/满盘。
+- 迁移致命化（4.2）同样未做「注入坏迁移」的端到端；验证靠代码路径 + ready 形状。
+- 浏览器车道以 root 运行（1.2 的配套），产物文件属主为 root；cell 能删能重建，
+  但若后续有按属主判定产物的逻辑需复核。

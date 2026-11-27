@@ -24,7 +24,8 @@
 //      the only thing the router trusts for "whose words are these".
 
 import express from "express";
-import { GATEWAY_SECRET_HEADER, secretMatches } from "../../server/auth.js";
+import { GATEWAY_SECRET_HEADER } from "../../server/auth.js";
+import { cellDoorAuthorized } from "../cell-credential.js";
 import { captureEvidence } from "./voice-route.js";
 import { deliverEvidenceMessage } from "./meeting-agent.js";
 
@@ -33,7 +34,7 @@ const MAX_MESSAGES = 200;
 export function registerZhiyuCaptureIngest(app, { store, humanMessageHook, secret, maxChars = 16_000 }) {
   const actorFor = (req) => {
     const provided = req.headers[GATEWAY_SECRET_HEADER];
-    if (!secretMatches(provided, secret)) return null;
+    if (!cellDoorAuthorized(provided, secret)) return null;
     const email = String(req.headers["x-actor-email"] ?? "").trim().toLowerCase();
     return email ? { email } : null;
   };

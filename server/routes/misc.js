@@ -437,9 +437,13 @@ export function registerMiscRoutes(ctx) {
 
   app.get("/api/ready", (_req, res) => {
     const queue = taskEngine.queueHealth({ budgetOf: taskEngine.resolveBudgetFor });
-    const ready = ctx.ready.dsh && !queue.degraded;
+    // The database is part of readiness (harden-cell-isolation 4.2): a cell
+    // whose handle is gone must not answer 200 while every DB route fails.
+    const dbReady = typeof ctx.db?.isDbReady === "function" ? ctx.db.isDbReady() : true;
+    const ready = ctx.ready.dsh && !queue.degraded && dbReady;
     res.status(ready ? 200 : 503).json({
       ready,
+      dbReady,
       // Set when agent init failed but the server degraded instead of dying
       // (win-install-smoke 2026-10-08) — lets probes distinguish "booting"
       // from "agent runtime unavailable".

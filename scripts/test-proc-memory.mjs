@@ -303,7 +303,7 @@ test("cgroup v2 primary read and v1 fallback both work; no limit fails soft", ()
   }
 });
 
-test("admission verdicts: allow / refuse with four-tuple / fail-open / disabled", () => {
+test("admission verdicts: allow / refuse with four-tuple / fail-closed / disabled", () => {
   const threshold = 0.15;
   // Headroom above threshold → allow.
   assert.equal(evaluateAdmission({ container: { available: true, usedBytes: 100, limitBytes: 1000 }, threshold }).decision, "allow");
@@ -314,14 +314,15 @@ test("admission verdicts: allow / refuse with four-tuple / fail-open / disabled"
   assert.equal(refused.limitBytes, 1000);
   assert.equal(refused.headroomPct, 0.1);
   assert.equal(refused.threshold, 0.15);
-  // Metrics missing → fail-open (never blocks business).
+  // Metrics missing → refuse (fail-closed: a blind gate never admits).
   const open = evaluateAdmission({ container: { available: false, reason: "cgroup_unavailable: ENOENT" }, threshold });
-  assert.equal(open.decision, "fail_open");
+  assert.equal(open.decision, "refuse");
+  assert.equal(open.metricsUnavailable, true);
   assert.match(open.reason, /cgroup_unavailable/);
-  // Malformed values → fail-open.
+  // Malformed values → refuse.
   assert.equal(
     evaluateAdmission({ container: { available: true, usedBytes: NaN, limitBytes: 1000 }, threshold }).decision,
-    "fail_open",
+    "refuse",
   );
   // Threshold 0 → gate disabled, always allow.
   assert.equal(
@@ -371,11 +372,12 @@ test("admission inflightBytes: reservations count into the verdict, zero stays b
     evaluateAdmission({ container, threshold, inflightBytes: NaN }),
     bare,
   );
-  // fail-open path ignores reservations entirely (metrics unavailable wins).
+  // Fail-closed path ignores reservations entirely (metrics unavailable wins).
   const open = evaluateAdmission({
     container: { available: false, reason: "cgroup_unavailable" },
     threshold,
     inflightBytes: 650_000_000,
   });
-  assert.equal(open.decision, "fail_open");
+  assert.equal(open.decision, "refuse");
+  assert.equal(open.metricsUnavailable, true);
 });
