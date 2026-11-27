@@ -6,6 +6,7 @@
 
 import { Router } from "express";
 import { getFleetDatabase } from "./fleets-db.js";
+import { project, AUDIENCES } from "../../lib/audience-projection.js";
 
 export function createRoleGuidanceRoutes(app, ctx = null, { mount = "/api/fleets" } = {}) {
   const resolveUser = (req) =>
@@ -82,6 +83,36 @@ export function createRoleGuidanceRoutes(app, ctx = null, { mount = "/api/fleets
     if (taskId !== null && (typeof taskId !== "string" || !taskId.trim())) return res.status(400).json({ error: "taskId must be a non-empty string or null" });
     db.updateMember(m.id, { boundTaskId: taskId });
     res.json({ member: db.getMember(m.id) });
+  });
+
+  // Audience views (agent-as-employee-model 5.2-5.3). Each source is read
+  // independently so one failing source degrades only its own fields.
+  const attempt = (fn) => { try { return { ok: true, value: fn() }; } catch (e) { return { ok: false, error: String(e?.message || e).slice(0, 200) }; } };
+  router.get("/:id/views/:audience", (req, res) => {
+    const o = owned(req, res); if (!o) return;
+    const { audience } = req.params;
+    if (!AUDIENCES.includes(audience)) return res.status(400).json({ error: `audience must be one of ${AUDIENCES.join("|")}` });
+    const memberId = typeof req.query.memberId === "string" ? req.query.memberId : null;
+    const db = getFleetDatabase();
+    if (memberId) {
+      const m = db.getMember(memberId);
+      if (!m || m.fleetId !== o.fleet.id) return res.status(404).json({ error: "member not found" });
+    }
+    const fid = o.fleet.id;
+    const facts = {
+      spend: attempt(() => db.spendProjection(fid)),
+      turns: attempt(() => db.listFleetTurnEvents(fid, { limit: 50 }).filter((t) => !memberId || t.memberId === memberId)),
+      reports: attempt(() => [...db.latestReports(fid).values()].filter((r) => audience !== "self" || r.memberId === memberId)),
+      openDecisions: attempt(() => db.listDecisions({ fleetId: fid, state: "open", ...(audience === "self" ? { memberId } : {}) })),
+      ...(memberId ? {
+        role: attempt(() => db.getRoleState(fid, memberId) ?? (() => { throw new Error("no role state"); })()),
+        member: attempt(() => db.getMember(memberId)),
+      } : {}),
+      // teamNotices / memoryScope: no source wired yet — reported as undeclared, not faked.
+    };
+    const view = project(audience, facts, { memberId });
+    if (view.error) return res.status(400).json(view);
+    res.json({ fleetId: fid, sampledAt: Date.now(), ...view });
   });
 
   app.use(mount, router);

@@ -71,3 +71,16 @@ test("别的舰队的补丁 id 在本舰队路径下 404", async () => {
   const { patch } = db.submitGuidancePatch({ fleetId: other.id, memberId: "m1", baseVersion: 0, organ: "charter", content: "z", reason: "r", author: { kind: "human", id: "owner@x" } });
   assert.equal((await call("POST", `/guidance/${patch.id}/merge`)).status, 404);
 });
+
+test("三视图在真库上可取；成本两视图一致；self 校验成员归属", async () => {
+  const g = await call("GET", "/views/general");
+  assert.equal(g.status, 200, JSON.stringify(g.body));
+  for (const k of ["reports", "progress", "difficulties", "cost", "outcomes", "commitments"]) assert.ok(k in g.body, k);
+  const p = await call("GET", "/views/professional");
+  assert.equal(p.status, 200);
+  assert.deepEqual(g.body.cost, p.body.cost);
+  assert.ok(!("error" in g.body.progress), JSON.stringify(g.body.progress));
+  assert.equal((await call("GET", "/views/self")).status, 400);
+  assert.equal((await call("GET", "/views/self?memberId=nope")).status, 404);
+  assert.equal((await call("GET", "/views/boss")).status, 400);
+});
