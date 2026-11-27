@@ -28,9 +28,16 @@
 - `CELL_DATA_ROOT`（生产 Manifest 第 1176 行）与 `CELL_IDLE_REAP_SECS=3600`（1177 行）
 - platform 容器 `limits.memory: 7Gi`（1001 行）与请求 1536Mi（998 行）
 
-**本 change 改代码/清单，但生产尚未滚上（上线前必须做）**
-- 1.1 / 1.3 / 2.1 / 4.1 / 4.2 / 5.2 / 5.3 / 6.1：代码已落，随下一次出片生效；
-  出片前确认 `CELL_GATEWAY_SECRET` 仍由部署注入（master 只留在网关容器）。
+**已上产（2026-11-27 出片 `law-bench/platform:sha-8b18b23`，ArgoCD `all-services-prod` 已滚）**
+- 1.1 / 1.3 / 2.1 / 4.1 / 4.2 / 5.2 / 5.3 / 6.1：代码在役。生产实证（in-pod，`kubectl exec`）：
+  - 1.1 真值对：cell `:39521` 带**自己的** token → `200`；带**为别的 cell 铸的** token → `401`
+  - 2.1：`bot_index` 12 行（bot/binding 两键空间），未知 botId → `404` 用时 206ms（不扫盘）；
+    已知 botId → 路由到所属 cell（410 是该 bot 已转 fd-bot 传输，路由本身已成立）
+  - 4.2：cell `/api/ready` → `200 {ready:true, dbReady:true}`
+  - 5.2：容器内 `admission(0.15)` → `allow`（cgroup 可读：used 382MB / limit 7GiB，余量 94.9%）
+  - 4.1：网关启动日志 `cells under /data/cells`；生产 ConfigMap 本就有该变量
+  - 浏览器车道：`platform` pod 2/2 Running，browser-lane smoke 在 CI 过
+- 3.2：生产 `facet-packs-backup` 已换成 `sqlite3 .backup` + `integrity_check`；手动 job 实跑见下方
 - 1.2：**本次上线刻意未翻**（2026-11-27 决定）。本仓 `k8s/deployment.yaml` 已备好
   `runAsUser: 0`；生产清单暂不设 —— 一旦 64 个既有 cell 变成 mode-700/独立 uid，
   按 hostPath 读 cell 库的作业（`platform-state-backup` 等）仍以 node 运行会读不到。
@@ -45,5 +52,7 @@
 **已知风险（未在本机验证）**
 - 6.1 的「登记库写失败」没有自动化注入测试；逻辑是布尔前置，未实测锁/满盘。
 - 迁移致命化（4.2）同样未做「注入坏迁移」的端到端；验证靠代码路径 + ready 形状。
-- 浏览器车道以 root 运行（1.2 的配套），产物文件属主为 root；cell 能删能重建，
-  但若后续有按属主判定产物的逻辑需复核。
+- 浏览器车道以 root 运行只在 1.2 翻的时候才需要；本次未翻，两个容器都仍是 node。
+- **`platform-state-backup` 近三次 job 都是 exit 137（2026-11-26 起）**，与本 change 无关
+  （该 job 未改动、镜像仍是 alpine，且它挂载的 /src 只读）；本 change 只负责「恢复步骤成文」，
+  该 job 自身的 OOM/失败由它自己的 change 处理。手动复跑记录见下。
