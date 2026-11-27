@@ -26,6 +26,7 @@ import { classifyPresetSetError } from "../dsh-bridge.js";
 import { getFleetDatabase, isPersonaBackedTargetKind } from "./routes/fleets-db.js";
 import { turnTokens } from "./model-budget.js";
 import { retryFastWindowMs, shouldRetryFastFailure, shouldRetryZeroOutput, shouldDegradeOverBudget } from "./cron-decisions.js";
+import { promotionReading } from "../lib/run-worktree.js";
 
 export function renderCompetenceDisputes(rows) {
   const list = Array.isArray(rows) ? rows.filter((r) => r && r.state === "disputed") : [];
@@ -1211,6 +1212,32 @@ export async function switchPresetForJob(ctx, preset, timeoutMs) {
     if (!ctx.isStreaming) return { ...(r ?? {}), spinMs };
   }
   return { ok: false, error: "could not switch the agent for the scheduled task (runtime stayed busy)", spinMs };
+}
+
+// Switch the SHARED child's working directory for a run (fleet-run-workbench
+// §2.5). The child cwd is baked at initialize, so this is a bridge restart —
+// and the shared child serves the live chat lane, so it MUST follow the exact
+// discipline every other shared-runtime switch takes: wait for the runtime to
+// go idle, then serialize through the exclusive-mutation chain. Calling
+// restart({cwd}) bare would tear the child down under an in-flight chat turn.
+// Returns { ok, error? }; a busy timeout is a skip-worthy failure, never a
+// silent run on the wrong directory.
+export async function switchCwdForJob(ctx, cwd, timeoutMs) {
+  if (!ctx.dshBridge?.restart) return { ok: false, error: "no shared runtime to switch" };
+  if (ctx.dshBridge?.getCwd?.() === cwd) return { ok: true, spinMs: 0 };
+  try {
+    await waitForIdle(ctx, timeoutMs);
+  } catch (err) {
+    return { ok: false, error: `runtime stayed busy; cannot switch workbench cwd: ${err.message}` };
+  }
+  const run = () => ctx.dshBridge.restart({ cwd });
+  const t0 = Date.now();
+  try {
+    const r = ctx.runExclusiveRuntimeMutation ? await ctx.runExclusiveRuntimeMutation(run) : await run();
+    return { ok: true, spinMs: Date.now() - t0, result: r };
+  } catch (err) {
+    return { ok: false, error: err.message || String(err) };
+  }
 }
 
 // ── Per-session persona parking (add-cell-session-persona) ──────────────────
@@ -2503,8 +2530,16 @@ export function attachCronRunner(ctx, { runPersona = null, runA2a = null, runToo
     // renewal, so it cannot see this restart. Wait here for the fresh child,
     // bounded by the same ladder the pre-gate uses — degrade open if it never
     // comes back (the inner gate still records the failure honestly).
+    // Only a turn that actually runs on the shared child can care whether the
+    // child came back. a2a turns are remote and tool turns are one MCP call —
+    // neither touches dsh, so waiting here spends the whole readiness budget on
+    // a runtime they never use (measured 2026-11-27: test-tool-posts hung 121s
+    // on a tool turn, tripping CI's 60s per-test timeout).
     try {
-      if (ctx.dshBridge?.isReady?.() !== true || ctx.dshBridge?.isRestarting?.() === true) {
+      if (
+        isPersonaBackedTargetKind(job.targetType) &&
+        (ctx.dshBridge?.isReady?.() !== true || ctx.dshBridge?.isRestarting?.() === true)
+      ) {
         const again = await awaitRuntimeReadyForJob(ctx, job);
         if (!again.ok) {
           console.warn(`[cron] post-renewal runtime still not ready: ${again.error}`);
@@ -2514,8 +2549,38 @@ export function attachCronRunner(ctx, { runPersona = null, runA2a = null, runToo
       console.warn(`[cron] post-renewal readiness wait failed: ${e?.message || e}`);
     }
 
+    // Run workbench (fleet-run-workbench §2.5): the cell's main (non-worker)
+    // lane adopts a per-run directory too, when the run declares `auto`. The
+    // child cwd is baked at initialize, so switching means a bridge restart —
+    // the SAME path a workspace switch takes (agent-session restartWhenFree).
+    // Scoped to persona-backed turns (a2a/tool/cluster run no local cwd) and
+    // restored in `finally` so the shared bridge never lingers in a bench the
+    // chat lane would then inherit. `off` (the default) touches nothing.
+    let workbench = null;
+    const personaBacked = isPersonaBackedTargetKind(job.targetType)
+      && String(resolveTaskWorkbench(job)) === "auto" && ctx.runWorkbench;
+    if (personaBacked) {
+      try {
+        workbench = await ctx.runWorkbench.acquire(job, ledgerTurn);
+      } catch (e) {
+        // Create failure is the turn's failure, named; never run in the shared
+        // dir (spec: 工作台未建立 MUST NOT continue).
+        return { ok: false, error: e?.message || String(e), detail: { workbenchUnavailable: e?.message || String(e) } };
+      }
+      if (workbench?.cwd) {
+        const switched = await switchCwdForJob(ctx, workbench.cwd, timeoutMs);
+        if (!switched.ok) {
+          // Acquired but could not switch onto it — release and fail, rather
+          // than leak the bench or run on a stale directory.
+          Promise.resolve().then(() => ctx.runWorkbench.release(workbench)).catch(() => {});
+          return { ok: false, error: `工作台 cwd 切换失败: ${switched.error}`, detail: { workbenchUnavailable: switched.error } };
+        }
+      }
+    }
     let out;
-    if (job.targetType === "cluster") {
+    let workbenchChanges = null;
+    try {
+      if (job.targetType === "cluster") {
       out = await runClusterTurn(ctx, job, {
         turnTimeoutMs: timeoutMs,
         activeTurns,
@@ -2576,16 +2641,58 @@ export function attachCronRunner(ctx, { runPersona = null, runA2a = null, runToo
         out = { ...out, hollow: true };
       }
     }
+    } finally {
+      // What the run changed, measured BEFORE release (a released worktree is
+      // gone). §3-rev: host-side git diff over the run's own workbench.
+      if (workbench && ctx.runWorkbench?.changes) {
+        try { workbenchChanges = await ctx.runWorkbench.changes(workbench); }
+        catch (e) { workbenchChanges = { ok: false, reason: e?.message || String(e), files: [] }; }
+      }
+      // Restore the shared bridge to the deployment cwd and hand the bench back
+      // (fleet-run-workbench §2.5). The restore is the SAME switch discipline
+      // (idle wait + exclusive mutation) — the shared child must not be left in
+      // a bench the chat lane would then inherit. Best-effort: a failed restore
+      // logs, and release is fire-and-forget so round availability wins.
+      if (workbench) {
+        const restore = ctx.workerSpawnParams?.cwd;
+        if (restore && ctx.dshBridge?.getCwd?.() !== restore) {
+          const r = await switchCwdForJob(ctx, restore, timeoutMs).catch((e) => ({ ok: false, error: e?.message || String(e) }));
+          if (!r?.ok) console.warn(`[workbench] cwd restore to deployment dir failed: ${r?.error}`);
+        }
+        Promise.resolve()
+          .then(() => ctx.runWorkbench.release(workbench))
+          .catch((e) => console.warn(`[workbench] release failed for ${workbench.workbenchRef}: ${e?.message || e}`));
+      }
+    }
 
     try {
       // Stub-turn guard input (fix-stub-turn-success): settlement needs to know
       // not just how many tokens were spent but whether ANYTHING came out —
       // text, a tool call, a report (all three already ride `out` from the
       // collector), plus the two numbers the window check reads.
+      // Promotion reading (spec: 非 git 工作台的产物必须走显式晋升): directory
+      // workbench + changed files but no reported/explicit save ⇒ "改动 N、晋升 0".
+      const promotion = workbenchChanges
+        ? promotionReading({ changes: workbenchChanges, reported: out?.reported === true, toolBlocks: out?.toolBlocks ?? [] })
+        : null;
       const settled = {
         ...(out ?? {}),
         contextWindow: Number.isFinite(out?.contextWindow) ? out.contextWindow : null,
         inputTokens: Number.isFinite(out?.lastInputTokens) ? out.lastInputTokens : null,
+        // The run's workbench address belongs on the row (spec: 每回合的改动可
+        // 归属到那一次运行). Stamped here because the bench is released in the
+        // finally above; absent when the run declared none. `workbenchChanges`
+        // is the per-run change list measured in the finally before release.
+        ...(workbench || promotion
+          ? {
+            detail: {
+              ...(out?.detail ?? {}),
+              ...(workbench ? { workbench: { cwd: workbench.cwd, backend: workbench.backend, ref: workbench.workbenchRef } } : {}),
+              ...(workbenchChanges ? { workbenchChanges } : {}),
+              ...(promotion ? { workbenchPromotion: promotion } : {}),
+            },
+          }
+          : {}),
       };
       ctx.recordFleetTurnEvent?.(job, settled, {
         startedAt,
