@@ -15,6 +15,7 @@ import { fetchLexUsageFor, fetchWireUsageFor } from "../../lib/board-adapters.js
 // 3b.2 / 3c.1): see lib/agent-authorization.js for the keys and defaults.
 import { auditorMayReadDeputyQueue } from "../../lib/agent-authorization.js";
 import { groupFailures, fallbackGap, diagnoseFailure } from "../../lib/failure-diagnosis.js";
+import { repairDraft } from "../../lib/fleet-ops-manager.js";
 import * as cron from "../../cron.js";
 import * as catalog from "../../catalog.js";
 import * as chatHistory from "../../chat-history.js";
@@ -658,6 +659,49 @@ function failureGroupsFor(db, fleetId, members, { windowMs = 24 * 3600_000, now 
   const byId = Object.fromEntries((members ?? []).map((m) => [m.id, m]));
   const gap = fallbackGap(turns, byId);
   return { ...groups, fallbackGap: gap ? { members: gap.members, missingFallback: gap.missingFallback } : null };
+}
+
+// 可修复项（fleet-failure-diagnosis 收口）：把窗口内的失败诊断喂给既有修复脑
+// （lib/fleet-ops-manager.js），产出一条「改哪个岗的哪个字段」的建议。
+//
+// 只读：本函数不写任何东西，也不开新的写路径——建议最终仍走 fleet_draft →
+// 人批 → fleet_apply。设成只读是有意的：一个能自己改岗位配置的诊断会在
+// 误判时把系统改坏，而人批的成本只是点一下。
+function repairsFor(db, fleetId, members, { windowMs = 24 * 3600_000, now = Date.now() } = {}) {
+  let turns;
+  try {
+    turns = db.listFleetTurnEvents(fleetId, { status: "failed", limit: 500 }).filter((t) => (t.startedAt ?? 0) >= now - windowMs);
+  } catch {
+    return null;
+  }
+  if (!turns.length) return null;
+  const byId = Object.fromEntries((members ?? []).map((m) => [m.id, m]));
+  // 每个岗取它最近一条失败回合的诊断——同一岗 500 条同类失败只需一条建议。
+  const seen = new Set();
+  const diagnoses = [];
+  for (const t of turns) {
+    if (seen.has(t.memberId)) continue;
+    seen.add(t.memberId);
+    const d = diagnoseFailure(t, { budgets: null, member: byId[t.memberId] ?? null });
+    if (!d?.covered) continue;
+    diagnoses.push({ ref: t.memberId, errorKind: d.kind, evidence: d.evidence });
+  }
+  if (!diagnoses.length) return null;
+  let draft;
+  try {
+    draft = repairDraft({ diagnoses, liveRows: members ?? [], modelRoster: [] });
+  } catch (e) {
+    return { ok: false, reason: `repair derivation failed: ${e?.message || e}` };
+  }
+  if (!draft.ok) return { ok: false, reason: draft.reason, missingEvidence: draft.missingEvidence ?? [] };
+  if (draft.noRepairNeeded) return null;
+  const updates = (draft.diff?.updates ?? []).map((u) => ({
+    memberId: u.ref,
+    title: byId[u.ref]?.title ?? null,
+    before: { cadence: u.before?.cadence ?? null, model: u.before?.model ?? null, fallbackModel: u.before?.fallbackModel ?? null },
+    after: { cadence: u.after?.cadence ?? null, model: u.after?.model ?? null, fallbackModel: u.after?.fallbackModel ?? null },
+  }));
+  return updates.length ? { ok: true, updates } : null;
 }
 
 export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guard = null } = {}) {
@@ -2199,6 +2243,8 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
           // 失败分组（fleet-failure-diagnosis）：四组之和恒等于窗口内失败总数；
           // 零失败时为 null —— 「没有失败」与「四组都是 0」不是同一件事。
           failureGroups: failureGroupsFor(db, owned.fleet.id, members),
+          // 可修复项：诊断驱动的结构修复建议（只读，落地仍走 fleet_apply 审批）。
+          repairs: repairsFor(db, owned.fleet.id, members),
         },
         template: templateNotice(owned.fleet),
         // 7.2 回链: the page's detail pane fetches THIS route (cockpit), so the

@@ -125,3 +125,93 @@ test("429「上游账号队列满」按上游处置（本周 59 次）", () => {
   assert.equal(d.kind, "model_upstream");
   assert.equal(d.action.op, "retry-later");
 });
+
+// ── 预算证据（允许给特定岗位加大时间预算）────────────────────────────────
+//
+// 既有修复脑 lib/fleet-ops-manager.js 的 timeout 分支读 evidence.turnTimeoutMs
+// 直接写 cadence；没有这条证据它只会回 insufficient evidence，修复永远发不出来。
+// 生产实测：50 个未声明岗的 528 次软停最大用时都是 480s（= 600 × 0.8），即被软停
+// 线掐掉；3 个已声明 30 分钟的岗同样软停在 480s，那种情形加预算无效。
+
+test("软停且读到 600s 预算 ⇒ 建议 900s", () => {
+  const d = diagnoseFailure(turn({
+    errorKind: "timeout",
+    error: "turn stopped early — budget soft stop (480s of 600s)",
+    detail: { budgetMs: 600000 },
+  }));
+  assert.equal(d.evidence.currentBudgetMs, 600000);
+  assert.equal(d.evidence.turnTimeoutMs, 900000);
+  assert.equal(d.action.op, "raise-time-budget");
+  assert.match(d.action.hint, /15 分钟/);
+});
+
+test("从错误文本读回预算（detail 缺失时）", () => {
+  const d = diagnoseFailure(turn({ errorKind: "timeout", error: "turn stopped early — budget soft stop (480s of 600s)" }));
+  assert.equal(d.evidence.currentBudgetMs, 600000);
+  assert.equal(d.evidence.turnTimeoutMs, 900000);
+});
+
+test("已顶 30 分钟上限 ⇒ 不给建议值，动作是拆任务", () => {
+  const d = diagnoseFailure(turn({
+    errorKind: "timeout",
+    error: "turn stopped early — budget soft stop (1440s of 1800s)",
+    detail: { budgetMs: 1800000 },
+  }));
+  assert.equal(d.evidence.currentBudgetMs, 1800000);
+  assert.equal(d.evidence.turnTimeoutMs, undefined);
+  assert.equal(d.action.op, "split-task");
+});
+
+test("读不到预算 ⇒ 只说调高，不假装知道顶没顶到上限", () => {
+  const d = diagnoseFailure(turn({ errorKind: "timeout", error: "turn timed out" }));
+  assert.equal(d.evidence.currentBudgetMs, undefined);
+  assert.equal(d.evidence.turnTimeoutMs, undefined);
+  assert.equal(d.action.op, "raise-timeout");
+});
+
+test("上下文压力超时给收窄上下文，不给预算值", () => {
+  const d = diagnoseFailure(turn({
+    errorKind: "timeout",
+    error: "turn timed out — context pressure (2 compactions)",
+    detail: { budgetMs: 600000 },
+  }));
+  assert.equal(d.evidence.turnTimeoutMs, undefined);
+  assert.equal(d.action.op, "shrink-context");
+});
+
+// 端到端：诊断的证据能否驱动既有修复脑落一条 cadence 改动。
+// 这是「允许给特定岗位加大时间预算」的机械判据——不是新写一条写路径，
+// 而是让已在仓里的 fleet-ops-manager 能吃到证据（它此前永远回
+// insufficient evidence，因为诊断从不产出 turnTimeoutMs）。
+test("诊断证据 → 修复脑产出 cadence.turnTimeoutMs 的 diff，且不动 cron/tz", async () => {
+  const { repairDraft } = await import("../lib/fleet-ops-manager.js");
+  const live = [{
+    id: "m_1", title: "常务岗", targetKind: "persona", targetId: "deputy-1ei3ma",
+    cadence: { cron: "0 */2 * * *", tz: "Asia/Shanghai", enabled: true }, model: null, fallbackModel: null,
+  }];
+  const d = diagnoseFailure(turn({
+    errorKind: "timeout", memberId: "m_1",
+    error: "turn stopped early — budget soft stop (480s of 600s)", detail: { budgetMs: 600000 },
+  }), { member: null, budgets: null });
+  const out = repairDraft({ diagnoses: [{ ref: "m_1", errorKind: d.kind, evidence: d.evidence }], liveRows: live, modelRoster: [] });
+  assert.equal(out.ok, true, JSON.stringify(out.missingEvidence));
+  const after = out.diff.updates[0].after.cadence;
+  assert.equal(after.turnTimeoutMs, 900000);
+  assert.equal(after.cron, "0 */2 * * *");
+  assert.equal(after.tz, "Asia/Shanghai");
+});
+
+test("已顶上限的岗不给证据 ⇒ 修复脑如实回 insufficient evidence，不瞎改", async () => {
+  const { repairDraft } = await import("../lib/fleet-ops-manager.js");
+  const live = [{
+    id: "m_2", title: "台账主编", targetKind: "persona", targetId: "x",
+    cadence: { cron: "0 8 * * *", turnTimeoutMs: 1800000 }, model: null, fallbackModel: null,
+  }];
+  const d = diagnoseFailure(turn({
+    errorKind: "timeout", memberId: "m_2",
+    error: "turn stopped early — budget soft stop (1440s of 1800s)", detail: { budgetMs: 1800000 },
+  }), { member: null, budgets: null });
+  const out = repairDraft({ diagnoses: [{ ref: "m_2", errorKind: d.kind, evidence: d.evidence }], liveRows: live, modelRoster: [] });
+  assert.equal(out.ok, false);
+  assert.match(JSON.stringify(out.missingEvidence), /no turn-timeout evidence/);
+});
