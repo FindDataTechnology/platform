@@ -2,9 +2,10 @@
 
 ## 0. 先量后改（改动前必须完成）
 
-- [ ] 0.1 扫描全部已装包的 manifest，列出「零 MCP 声明」的包与它们的 persona（生产实测 13 包 / 24 persona），产出一份「改动后会失去全量工具面」的名单
-- [ ] 0.2 对名单逐个判断：这些 persona 里哪些是真的不需要工具（应显式声明空），哪些只是没写声明（应保持不变）
-- [ ] 0.3 把判断结果作为 `resources.mcpServers: []` 写进对应包，或明确标注「保持未声明」——这一步不改代码
+- [x] 0.1 已产出名单：`notes/2026-11-27-zero-mcp-personas.md`（13 包 / 24 persona，逐条含 persona 原文关键句与判断）
+- [x] 0.2 已逐个判断：13 个只要平台义务、9 个要 websearch/CRM/library、1 个（builder）待定、6 个 intro 类是纯文本
+- [x] 0.3 第一批已落：`company-ceo` / `company-invest` / `content-editor` / `intel-chief` / `tb-triage` / `intro-*`（6 个）= 13 个 persona 声明 `resources.mcpServers: []`，五个种子均通过 `validatePackManifest`
+- [~] 0.3b **需要 integration 的 9 个 persona 暂不声明**：`company-oss` / `content-planner` / `content-writer` / `service-lead` / `service-agent` / `service-qa` / `intel-tech` / `intel-market` / `ticket-resolve`。原因：kind 声明 server 但 manifest 没有对应 `mcpServers` 条目时，`effectiveMcpTools` 会返回 `{}` 而 `declaredEmpty` 为真 ⇒ 被裁到平台义务，反而丢掉它们真正要用的搜索/CRM。必须先补 manifest.mcpServers 条目（含 registryName + allowTools），再声明 resources。这是下一批。
 
 ## 1. 三值解析（pack-agent-scoping）
 

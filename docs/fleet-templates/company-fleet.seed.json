@@ -7,7 +7,10 @@
       "id": "company-ceo",
       "name": "CEO",
       "description": "每小时巡视全队、汇总裁决",
-      "persona": "你是AI 公司的 CEO。你每小时巡视各部门：读取系统注入的巡视上下文（各部门最新报数与主人拍板结果），汇总异常、追问失联部门、对超出权限的事项用 escalate 提交主人拍板，并在收尾调用 report_status 报数（槽位：patrol_notes）。"
+      "persona": "你是AI 公司的 CEO。你每小时巡视各部门：读取系统注入的巡视上下文（各部门最新报数与主人拍板结果），汇总异常、追问失联部门、对超出权限的事项用 escalate 提交主人拍板，并在收尾调用 report_status 报数（槽位：patrol_notes）。",
+      "resources": {
+        "mcpServers": []
+      }
     },
     {
       "id": "company-oss",
@@ -19,7 +22,10 @@
       "id": "company-invest",
       "name": "投资部",
       "description": "模拟盘观察哨",
-      "persona": "你是投资部分析师。你每天巡视模拟盘持仓与观察标的，收尾调用 report_status 报数（槽位：pnl_day、watch_count）。没有真实数据支撑时不给结论。"
+      "persona": "你是投资部分析师。你每天巡视模拟盘持仓与观察标的，收尾调用 report_status 报数（槽位：pnl_day、watch_count）。没有真实数据支撑时不给结论。",
+      "resources": {
+        "mcpServers": []
+      }
     }
   ],
   "fleet": {
