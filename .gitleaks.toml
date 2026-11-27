@@ -59,6 +59,11 @@ useDefault = true
     # "wgk-abcdefgh12345678" / "plainvalue123456" are dummy inputs whose whole
     # job is to be REJECTED by the provision command — never credentials.
     '''scripts/test-facet-key-provision\.mjs''',
+    # Same class, 2026-11-27: the per-cell credential these e2e suites mint is
+    # derived from their own literal test secret ("meeting-e2e-secret") — the
+    # high-entropy HMAC output trips generic-api-key, the input is a fixture.
+    '''scripts/test-meeting-capture-e2e\.mjs''',
+    '''scripts/test-speaker-attribution-e2e\.mjs''',
   ]
   # Docker rollback tag in the registry-fork patch README — tag-shaped, not a
   # credential (its entropy trips the generic-api-key rule).
