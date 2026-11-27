@@ -90,15 +90,43 @@ async function boot(t, center, { imInbox = null } = {}) {
     server.close();
   });
   const base = `http://127.0.0.1:${server.address().port}`;
+  // 无连接池的请求（agent: false ⇒ 每次新连接、用完即关）+ 每请求超时。
+  // 为什么不用全局 fetch：fetch 的 keep-alive 池会在「上一条用例的服务器已关」
+  // 之后复用它留下的 socket，2026-11-27 CI 上表现为某条用例静默挂满 180s
+  // （本地任何 Node 版本都复现不了）。这条测的是路由行为，不是连接复用；
+  // 把它从池子里移出去，挂起就无从而来，真要挂也会 5s 后以明确错误失败。
   const call = (method, url, { user, body, headers = {} } = {}) =>
-    fetch(`${base}${url}`, {
-      method,
-      headers: {
-        "content-type": "application/json",
-        ...(user ? { "x-test-user": user } : {}),
-        ...headers,
-      },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    new Promise((resolve, reject) => {
+      const req = http.request(
+        `${base}${url}`,
+        {
+          method,
+          agent: false,
+          timeout: 5000,
+          headers: {
+            "content-type": "application/json",
+            ...(user ? { "x-test-user": user } : {}),
+            ...headers,
+          },
+        },
+        (res) => {
+          let data = "";
+          res.setEncoding("utf8");
+          res.on("data", (c) => (data += c));
+          res.on("end", () =>
+            resolve({
+              status: res.statusCode,
+              headers: res.headers,
+              json: async () => JSON.parse(data),
+              text: async () => data,
+            }),
+          );
+        },
+      );
+      req.on("timeout", () => req.destroy(new Error(`request ${method} ${url} timed out after 5s`)));
+      req.on("error", reject);
+      if (body !== undefined) req.write(JSON.stringify(body));
+      req.end();
     });
   return { base, call };
 }
