@@ -17,8 +17,8 @@
 
 - [x] 2.1 已改：`resources.skills` 扩展须带 `resources.lineage.skills.<name>`，否则结构化拒绝并点名
 - [x] 2.2 `resources.mcpServers` 保持拒绝（实测 server 扩展仍报 `which the pack itself does not declare`）
-- [ ] 2.3 `lib/agent-serving.js::roleSkills()`：去掉 `filter(Boolean)`，改为返回 `{ resolved, unresolved }`
-- [ ] 2.4 单测：收窄免说明 / 扩展缺 lineage 被拒 / 带 lineage 通过 / server 扩展仍被拒
+- [x] 2.3 新增 `roleSkillReport()` 返回 `{resolved, unresolved, declared}`；`roleSkills()` **保留数组形状**（三处调用依赖它）并委托给 report，保证只有一份解析器
+- [x] 2.4 单测覆盖：解析不到进 unresolved 并带原因；带 lineage 的扩展解析为最小条目（`content: null`，不编造正文）；未声明 ⇒ 全包且 `declared=false`。另校验器四态：收窄过 / 扩展缺 lineage 拒 / 带 lineage 过 / server 扩展拒
 
 ## 3. 可见性与租赁壳
 
