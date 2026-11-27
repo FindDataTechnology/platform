@@ -113,3 +113,14 @@ test("采纳胜任力 ⇒ 进版本史且来源为 self；无角色行时不造�
   assert.equal(r2.ok, true);
   assert.equal(r2.version, null);
 });
+
+test("成员无角色行时首次提案以空器官建版本 0；不存在的成员仍拒", () => {
+  const db = freshRole();
+  db.createFleet({ id: "f9", name: "f", ownerEmail: "o@x" });
+  db.createMember({ id: "m9", fleetId: "f9", title: "t", targetKind: "tool", targetId: "s::t" });
+  const r = db.submitGuidancePatch({ fleetId: "f9", memberId: "m9", baseVersion: 0, organ: "charter", content: "c", author: human, reason: "r" });
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.equal(db.currentRoleVersion("f9", "m9"), 0);
+  assert.deepEqual(db.getRoleState("f9", "m9").organs, {});
+  assert.ok(db.submitGuidancePatch({ fleetId: "f9", memberId: "nope", baseVersion: 0, organ: "charter", content: "c", author: human, reason: "r" }).error);
+});

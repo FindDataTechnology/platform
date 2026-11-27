@@ -2919,7 +2919,12 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
     if (!reason) missing.push("reason");
     if (missing.length) return { error: "invalid guidance patch", missing };
     if (!["human", "agent"].includes(author.kind)) return { error: "invalid guidance patch", missing: ["author.kind (human|agent)"] };
-    if (!getRoleState(fleetId, memberId)) return { error: `role ${fleetId}/${memberId} not found` };
+    // 生产路径上成员建行时还没有角色声明：首次提案时以空器官建版本 0（缺口由
+    // 读面按 gaps 显示），而不是让「任何岗都无法被指导」。
+    if (!getRoleState(fleetId, memberId)) {
+      if (!getMember(memberId)) return { error: `member ${memberId} not found` };
+      upsertRoleState({ fleetId, memberId, organs: {} });
+    }
     const id = `gp_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
     db.prepare(`INSERT INTO guidance_patches (id, fleet_id, member_id, base_version, organ, content, author_kind, author_id, reason, state, created_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)`)
