@@ -78,6 +78,7 @@ import { registerBotEventRoutes, EVENTS_PREFIX } from "./server/routes/bot-event
 import { createClusterRoutes, startAutoTerminationJob } from "./server/routes/clusters.js";
 import { createFleetRoutes, resolveFleetTarget } from "./server/routes/fleets.js";
 import { createRoleGuidanceRoutes } from "./server/routes/role-guidance.js";
+import { membershipActive } from "./lib/membership.js";
 import {
   registerInputRequestRoutes,
   startInputRequestExpiryJob,
@@ -2434,7 +2435,10 @@ attachDelegationAggregator(ctx).rearm();
         const owner = ctx.runtimeOwnerEmail ?? null;
         if (cfg && owner) {
           const kp = ctx.fleetKnowledgeProfile?.(identity.fleetId, identity.memberId) ?? null;
-          const memOn = kp?.memory?.enabled ?? true;
+          // 临时成员（agent-as-employee-model 4.3）：绑定任务已终结 ⇒ 不发团队记忆令牌。
+          const tenure = membershipActive(getFleetDatabase().getMember(identity.memberId), (id) => engine.getTaskRecord(id));
+          if (!tenure.active) console.warn(`[membership] ${identity.fleetId}/${identity.memberId}: ${tenure.reason}`);
+          const memOn = (kp?.memory?.enabled ?? true) && tenure.active;
           const token = memOn ? await memberTokenFor(cfg, { packId: identity.fleetId, memberId: identity.memberId, ownerEmail: owner }) : null;
           const collections = (kp?.collections ?? []).map((r) => r.slice("library:".length));
           const { writeMemberMcpPatch } = await import("./dsh-profile.js");

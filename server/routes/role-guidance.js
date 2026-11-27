@@ -72,5 +72,17 @@ export function createRoleGuidanceRoutes(app, ctx = null, { mount = "/api/fleets
     res.json(r);
   });
 
+  // Bind / unbind a member's tenure to a task (agent-as-employee-model 4.3).
+  router.put("/:id/members/:memberId/bound-task", (req, res) => {
+    const o = owned(req, res); if (!o) return;
+    const db = getFleetDatabase();
+    const m = db.getMember(req.params.memberId);
+    if (!m || m.fleetId !== o.fleet.id) return res.status(404).json({ error: "member not found" });
+    const taskId = req.body?.taskId ?? null;
+    if (taskId !== null && (typeof taskId !== "string" || !taskId.trim())) return res.status(400).json({ error: "taskId must be a non-empty string or null" });
+    db.updateMember(m.id, { boundTaskId: taskId });
+    res.json({ member: db.getMember(m.id) });
+  });
+
   app.use(mount, router);
 }

@@ -364,6 +364,8 @@ export function createFleetDatabase({ file } = {}) {
     // 是闭集 "off" | "auto"（null 表示继承），两者都只在写面校验值域。
     "ALTER TABLE fleet_members ADD COLUMN concurrency INTEGER",
     "ALTER TABLE fleet_members ADD COLUMN workbench TEXT",
+    // 临时成员（agent-as-employee-model 4.3）：绑定任务终态即失去团队访问；null = 常驻。
+    "ALTER TABLE fleet_members ADD COLUMN bound_task_id TEXT",
   ]) {
     try {
       db.exec(col);
@@ -957,6 +959,7 @@ export function createFleetDatabase({ file } = {}) {
       // 并行份数与工作台（fleet-run-concurrency）：plain column，null = 清空声明。
       concurrency: "concurrency",
       workbench: "workbench",
+      boundTaskId: "bound_task_id",
     };
     const setParts = [];
     const values = [];
@@ -3662,6 +3665,7 @@ function deserializeMember(row) {
     // 「没写」与「写成了默认值」，所以这里不回填 1 / "off"。
     concurrency: row.concurrency ?? null,
     workbench: row.workbench ?? null,
+    boundTaskId: row.bound_task_id ?? null,
     sortKey: row.sort_key,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
