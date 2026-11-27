@@ -21,7 +21,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const { trimServersToFace, serversFromFace, describeTrim } = await import(
+const { trimServersToFace, serversFromFace, describeTrim, dedupeServerEntries } = await import(
   path.join(here, "../lib/mcp-post-trim.js")
 );
 
@@ -268,4 +268,42 @@ test("13. 包有 MCP 但角色没写声明 ⇒ 沿用包级 allowTools（裁剪�
   const packs = [{ manifest: { mcpServers: [{ registryName: "websearch", allowTools: ["web_search"] }], agents: [{ id: "intel-tech" }] } }];
   const face = faceForPresetFromPacks(packs, "intel-tech");
   assert.deepEqual(Object.keys(face), ["websearch"]);
+});
+
+// ── 别名去重（injection-surface-accounting 3.x）────────────────────────────
+//
+// 生产实测：某个 member patch 同时带 facet-market 与 facet-market-mcp，
+// 32 个 server 里有重复；每个 server 的 schema 都进静态前缀，重复就是浪费。
+// 但同端点不同凭据是两个租户，绝不能合并。
+
+test("14. 同端点同凭据的两个别名合并为一个，并点名", () => {
+  const entries = [
+    { id: "mcp-facet-market", config: { serverName: "facet-market", transport: "streamable-http", url: "http://x/mcp/" } },
+    { id: "mcp-facet-market-mcp", config: { serverName: "facet-market-mcp", transport: "streamable-http", url: "http://x/mcp" } },
+    { id: "mcp-fleet", config: { serverName: "fleet", transport: "streamable-http", url: "http://y/mcp" } },
+  ];
+  const { entries: out, merged } = dedupeServerEntries(entries);
+  assert.deepEqual(out.map((e) => e.config.serverName), ["facet-market", "fleet"]);
+  assert.deepEqual(merged, [{ kept: "facet-market", dropped: "facet-market-mcp" }]);
+});
+
+test("15. 同端点不同凭据不合并（两个租户是两个服务）", () => {
+  const entries = [
+    { config: { serverName: "tenant-a", transport: "streamable-http", url: "http://x/mcp", headers: { Authorization: "Bearer a" } } },
+    { config: { serverName: "tenant-b", transport: "streamable-http", url: "http://x/mcp", headers: { Authorization: "Bearer b" } } },
+  ];
+  const { entries: out, merged } = dedupeServerEntries(entries);
+  assert.equal(out.length, 2);
+  assert.deepEqual(merged, []);
+});
+
+test("16. 无 url 的条目按名字去重，不误合并", () => {
+  const entries = [
+    { config: { serverName: "stdio-a" } },
+    { config: { serverName: "stdio-b" } },
+    { config: { serverName: "stdio-a" } },
+  ];
+  const { entries: out, merged } = dedupeServerEntries(entries);
+  assert.deepEqual(out.map((e) => e.config.serverName), ["stdio-a", "stdio-b"]);
+  assert.equal(merged.length, 1);
 });

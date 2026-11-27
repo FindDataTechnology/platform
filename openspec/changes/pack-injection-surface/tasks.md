@@ -8,22 +8,22 @@
 
 ## 1. 三值解析（pack-agent-scoping）
 
-- [ ] 1.1 `lib/pack-manifest.js` `effectiveMcpTools`：返回值区分 `null`（未声明）/ `{}`（显式空）/ `{face}`，并补单测三个分支
-- [ ] 1.2 `dsh-profile.js` `faceForPresetFromPacks` / `faceForPacks`：透传三值，不再把 `{}` 归一成 `null`
-- [ ] 1.3 `trimServersToFace`：新增空面部路径（保留 memory，其余全裁），并补单测
-- [ ] 1.4 端到端单测：一个显式空声明的 persona 合成后只剩记忆服务；一个未声明的 persona 合成结果与改动前逐字节一致
+- [x] 1.1 三值解析落在 `dsh-profile.js` `faceForPresetFromPacks`（`matched` + `declaredEmpty`）：未匹配 ⇒ `null`，匹配且角色显式写 `resources.mcpServers: []` / `resources.mcpTools: {}` ⇒ `{}`，有声明的 server ⇒ `face`。**未改 `effectiveMcpTools` 的返回类型**——它有 4 个调用方（agent-serving / pack-pillars / pack-publish-gates），改返回类型会波及它们；把区分放在解析层更小。
+- [x] 1.2 `faceForPresetFromPacks` 不再把 `{}` 归一成 `null`（`faceForPacks` 未涉及该语义，保持原样）
+- [x] 1.3 `trimServersToFace` 新增 `emptyMeansObligationsOnly`：空集在该选项下裁到平台义务（fleet / fleet-architect / fd-memory），默认行为不变
+- [x] 1.4 单测 4 条（空集旧语义不变 / 空集义务裁剪 / 有面裁剪 / null 不裁）+ 4 条解析三值（显式 mcpServers:[] / 显式 mcpTools:{} / 包零 MCP 未声明 / 包有 MCP 未声明）
 
 ## 2. 注入面记账（injection-surface-accounting）
 
-- [ ] 2.1 在合成路径调用 `summarizeInjectionSurface`，把结果写进合成日志一行
+- [x] 2.1 成员 patch 合成日志追加注入面（server 数 + 技能根 + 技能字节，读失败时写 `injection surface unavailable`）
 - [ ] 2.2 把同一份计数挂到该角色后续回合的 detail（复用 `cron-runner.js` 已有的 `injectionSurfaceFacts` 位置）
 - [ ] 2.3 单测：合成日志行格式、回合 detail 字段、以及「读不到时不写 0」
 
 ## 3. 别名去重
 
-- [ ] 3.1 合成期按「解析后的端点 + 允许工具集」判定同一服务，合并为一个条目
-- [ ] 3.2 端点相同但 allowTools 不同的情况保留两份并在日志点名冲突
-- [ ] 3.3 单测：`facet-market` / `facet-market-mcp` 合并；allowTools 不同则不合并
+- [x] 3.1 `dedupeServerEntries`：按 `transport + url + Authorization` 判定同一服务，合并后点名 `dropped→kept`，已接入成员 patch 合成
+- [x] 3.2 同端点不同凭据保留两份（按 Authorization 入键；条目上不带 allowTools，凭据是唯一可判别的租户维度）
+- [x] 3.3 单测 3 条（同端点同凭据合并并点名 / 同端点不同凭据不合并 / 无 url 按名字去重）
 
 ## 4. 包分类补齐（数据修正）
 

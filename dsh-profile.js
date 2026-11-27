@@ -34,7 +34,7 @@ import { platformCredentialKeysIn } from "./lib/platform-credential-keys.js";
 import { publishReportContracts } from "./server/report-contract.js";
 import { deriveFullModeToolScope, customPresetToolScope, capByOperatorFace } from "./lib/full-mode-tool-scope.js";
 import { OPERATOR_TOOL_FACES } from "./lib/operator-tool-face.js";
-import { trimServersToFace, serversFromFace, describeTrim } from "./lib/mcp-post-trim.js";
+import { trimServersToFace, serversFromFace, describeTrim, dedupeServerEntries } from "./lib/mcp-post-trim.js";
 import { describeInjectionSurface } from "./lib/injection-surface.js";
 import { deriveScopedToken, scopeIdForEmail } from "./lib/scoped-relay-token.js";
 import { applyBenchToRows, dropBenchRows, sharedBenchCredential, resolveFleetBenchCredential } from "./lib/fleet-credentials.js";
@@ -2098,18 +2098,33 @@ export async function writeMemberMcpPatch({ personaPreset, memoryToken = null, l
     // it is never "leave the shared value in place".
     benchCredential: resolvedBench ?? null,
   });
+  // 别名去重（injection-surface-accounting 3.1）：同端点同凭据的重复条目
+  // 每个都要付 schema，合成后直接合并，并点名被并掉的别名。
+  let finalEntries = out;
+  try {
+    const { entries: deduped, merged: mergedAliases } = dedupeServerEntries(out);
+    if (mergedAliases.length > 0) {
+      console.log(
+        `[dsh-profile] member ${personaPreset}: merged duplicate server(s) ` +
+          mergedAliases.map((m) => `${m.dropped}→${m.kept}`).join(", "),
+      );
+      finalEntries = deduped;
+    }
+  } catch (e) {
+    console.warn(`[dsh-profile] member dedupe skipped (${e?.message || e}); keeping every entry`);
+  }
   const memberPatch = join(memberDir, "mcp.patch.yml");
-  atomicWriteTextSync(memberPatch, yaml.dump([{ insert: out }]));
+  atomicWriteTextSync(memberPatch, yaml.dump([{ insert: finalEntries }]));
   // 注入面记账（injection-surface-accounting 2.1）：一行说清这次合成让这个岗
   // 每回合为多少 server / 多少技能付费。读面失败只让这行少一段，不影响合成。
   let surface = "";
   try {
     const s = readInjectionSurface({ dshHome: DSH_HOME, profileName: PROFILE_NAME }, memberDir);
-    surface = ` | ${describeInjectionSurface({ serverNames: out.map((e) => e?.config?.serverName).filter(Boolean), skillRoots: s.skillRoots, skillBytes: s.skillBytes })}`;
+    surface = ` | ${describeInjectionSurface({ serverNames: finalEntries.map((e) => e?.config?.serverName).filter(Boolean), skillRoots: s.skillRoots, skillBytes: s.skillBytes })}`;
   } catch {
     surface = " | injection surface unavailable";
   }
-  console.log(`[dsh-profile] member patch for ${personaPreset}: ${out.length} server(s) → ${memberPatch}${surface}`);
+  console.log(`[dsh-profile] member patch for ${personaPreset}: ${finalEntries.length} server(s) → ${memberPatch}${surface}`);
   return memberPatch;
 }
 
