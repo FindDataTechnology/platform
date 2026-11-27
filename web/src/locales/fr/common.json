@@ -2116,6 +2116,7 @@
       "mcpUser": "Config MCP · niveau utilisateur",
       "mcpProject": "Config MCP · niveau projet",
       "marketplace": "Forme marketplace de plugins",
+      "llmConfig": "Écriture clé modèle · sk-",
       "verified": "Vérification réelle",
       "note": "Chaque cellule renvoie à un fait de code ou à un enregistrement vérifié.",
       "deepDoc": "Matrice complète avec sources →"
@@ -2146,7 +2147,7 @@
     "client": {
       "configTitle": "À quoi ressemble la configuration native",
       "configNote": "Remplacez <server-name> et la clé d'appel par les vôtres ; la CLI écrit ce bloc pour vous — l'édition manuelle sert au diagnostic.",
-      "afterInstall": "Redémarrez le client après l'installation : une session ouverte ne charge pas les nouvelles compétences.",
+      "afterInstall": "Redémarrez le client après l'installation : une session déjà ouverte ne chargera pas les nouveaux skills. Pour que l'agent s'exécute réellement, il faut aussi une clé d'appel de modèle (sk-) — `facet key provision --target <t>` en émet une et l'écrit.",
       "pitfallsTitle": "Erreurs courantes"
     }
   },

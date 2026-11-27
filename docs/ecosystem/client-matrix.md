@@ -13,6 +13,7 @@
 | MCP 配置写 · 项目级 | ✅ `<dir>/.mcp.json` | ✅ `<dir>/.cursor/mcp.json` | —（无项目级 MCP 约定） | —（同左） | —（同左） | ✅ `<dir>/.workbuddy/mcp.json` |
 | 插件市场形态 | ✅ `/plugin marketplace add` | — | — | — | — | ✅ 「插件 → + → 输入市场地址」（可为外部 Git 市场） |
 | **MCP 连接道（当前实测）** | **L2** 代持令牌 | **L2** | **L2** | **L2** | **L2** | **L2**（用户文件不消费 `oauth` 块） |
+| **模型键写入 · sk-**（`facet key provision --target`） | ✅ `~/.claude/settings.json`（`env.ANTHROPIC_*`）· 真跑回合已证 | —（无 LLM 写入路径） | —（同左） | ◐ `~/.codex/config.toml`（`[model_providers.*]`）· 配置已写、回合未验 | ◐ `~/.gemini/settings.json`（apiKey/baseUrl）· 配置已写、回合未验 | —（同左） |
 | 更新路径 | `facet update`（快照重取，报 v旧→v新） | 同左 | 同左 | 同左 | 同左 | 同左 |
 | 真环境实证（2026-10-12） | ✅ 全链（技能+配置+wire initialize 200） | ◐ 配置面（目标机无 Cursor 二进制） | ✅ 全链 | ✅ 配置面+wire 探针 | ✅ 配置面+wire 探针 | ◐ 目标机有客户端：技能目录真机实证（探针进缓存）；MCP/市场仓待验 |
 
@@ -49,6 +50,12 @@
 - **「MCP 配置写」**=持 wgk- 键后 `install --write-mcp` 代写该客户端的原生连接配置；
   条目形状逐字节见矩阵单元格。连通性另需该 server 在注册处健康/启用且键所属组可见
   （停用=405、组不可见=401，诚实边界详见各指南）。
+- **「模型键写入 · sk-」**=`facet key provision --target <t>` 铸一把归客户自己的萬星词元
+  `sk-` 键（`POST /auth/login` → `POST /keys`，计入客户余额）并写进该客户端的 LLM 配置。
+  ✅=写入后**真跑通一个模型回合**（`claude -p` 回标记）；◐=配置已写、但回合在测试环境未验成
+  （codex 本机二进制缺、gemini 测试组无可用上游账号——部署缺口，非代码）；—=该客户端无 LLM
+  写入路径（`writeLlmConfig` 只接 claude-code / codex / gemini-cli）。格子与 CLI 的「支持哪家」
+  由单测 `test-facet-docs-facts.mjs` 咬合，声称 ✅ 而 CLI 抛「不支持的目标」会让单测红。
 - **「更新路径」**=`facet update`（v0.2.2+）：按本地安装记录重取最新版快照，无订阅
   副作用。
 - **「MCP 连接道」**取自能力表 `selectLane`：L1 需要实证该客户端消费静态 `clientId`；

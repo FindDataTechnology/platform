@@ -2116,6 +2116,7 @@
       "mcpUser": "MCP config · user level",
       "mcpProject": "MCP config · project level",
       "marketplace": "Plugin marketplace form",
+      "llmConfig": "Model key write · sk-",
       "verified": "Real-env verification",
       "note": "Every cell traces to a code fact or a recorded walkthrough.",
       "deepDoc": "Full matrix with per-cell sources →"
@@ -2146,7 +2147,7 @@
     "client": {
       "configTitle": "What the native config looks like",
       "configNote": "Replace <server-name> and the caller key with your own; the CLI writes this block for you — hand-editing is for troubleshooting.",
-      "afterInstall": "Restart the client after installing: a session already open will not load new skills.",
+      "afterInstall": "Restart the client after installing: a session already open will not load new skills. To make the agent actually run, you also need a model-call key (sk-) — `facet key provision --target <t>` mints one and writes it in.",
       "pitfallsTitle": "Common mistakes"
     }
   },

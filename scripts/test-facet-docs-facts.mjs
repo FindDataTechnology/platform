@@ -91,6 +91,29 @@ test("capability table mirrors MCP_TARGETS project-file presence", async () => {
   }
 });
 
+// The "Model key write (sk-)" row (auto-provision-caller-key) must not claim a
+// target the CLI cannot actually write. writeLlmConfig only handles
+// claude-code / codex / gemini-cli; every other target's llmConfig must be
+// "none". A matrix cell that says ✅ where the CLI throws "不支持的目标" is the
+// exact fake-green this change exists to prevent.
+test("capability table's model-key row mirrors writeLlmConfig's real targets", async () => {
+  const fsp = await import("node:fs/promises");
+  const pathMod = await import("node:path");
+  const repoRoot = pathMod.resolve(new URL("..", import.meta.url).pathname);
+  const cli = await fsp.readFile(pathMod.join(repoRoot, "facet/cli/facet.js"), "utf8");
+  const fnStart = cli.indexOf("async function writeLlmConfig");
+  const body = cli.slice(fnStart, cli.indexOf("\n}\n", fnStart));
+  const wired = new Set([...body.matchAll(/target === "([\w-]+)"/g)].map((m) => m[1]));
+  const ts = await fsp.readFile(pathMod.join(repoRoot, "facet/web/src/cliFacts.ts"), "utf8");
+  const capBlock = ts.slice(ts.indexOf("FACET_CAPABILITIES"));
+  for (const m of capBlock.matchAll(/id: "([\w-]+)"[^\n]*llmConfig: "(\w[\w-]*)"/g)) {
+    const [, id, tier] = m;
+    const claimsWritten = tier !== "none";
+    assert.equal(claimsWritten, wired.has(id), `${id}: matrix says model-key write=${claimsWritten} (${tier}), CLI writeLlmConfig handles=${wired.has(id)}`);
+  }
+  assert.ok(wired.size >= 3, `writeLlmConfig wires at least claude-code/codex/gemini-cli (found ${[...wired]})`);
+});
+
 // ── Discovery subcommands are real and documented (fix-supply-machine-faces 5.4) ──
 // The docs facts single-source the commands they print. A constant that names a
 // subcommand the CLI does not carry would send a reader into "未知命令".

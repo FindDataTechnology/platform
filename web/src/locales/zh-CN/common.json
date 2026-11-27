@@ -2116,6 +2116,7 @@
       "mcpUser": "MCP 配置写 · 用户级",
       "mcpProject": "MCP 配置写 · 项目级",
       "marketplace": "插件市场形态",
+      "llmConfig": "模型键写入 · sk-",
       "verified": "真环境实证",
       "note": "每一格都有出处：CLI 代码事实或真环境实证记录。",
       "deepDoc": "完整矩阵与逐格出处 →"
@@ -2146,7 +2147,7 @@
     "client": {
       "configTitle": "原生配置长这样",
       "configNote": "把 <server-name> 与调用键换成你自己的；CLI 会替你写这一段，手改只在排错时需要。",
-      "afterInstall": "装完重启客户端：已开的会话不会加载新技能。",
+      "afterInstall": "装完重启客户端：已开的会话不会加载新技能。要让 agent 真跑，还需一把模型调用键（sk-）——facet key provision --target <t> 一步铸取并写入。",
       "pitfallsTitle": "常见错误"
     }
   },

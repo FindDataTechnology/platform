@@ -74,15 +74,22 @@ export type FacetCapabilityFacts = {
   marketplace: boolean;
   /** Real-environment verification tier from the recorded walkthroughs. */
   verified: FacetCapabilityTier;
+  /** Model-call key (sk-) LLM config the CLI can write, and how far it is proven.
+   *  "full" = `facet key provision --target` writes it AND a real model turn came
+   *  back; "config-only" = the CLI writes the file but a real turn is not yet
+   *  proven here (deployment gap / broken local binary), stated honestly;
+   *  "none" = the target has no LLM-config write path (facet-key-provisioning
+   *  non-goal: only claude-code / codex / gemini-cli are wired). */
+  llmConfig: FacetCapabilityTier;
 };
 
 export const FACET_CAPABILITIES: FacetCapabilityFacts[] = [
-  { id: "claude-code", mcpProjectFile: "<dir>/.mcp.json", marketplace: true, verified: "full" },
-  { id: "cursor", mcpProjectFile: "<dir>/.cursor/mcp.json", marketplace: false, verified: "config-only" },
-  { id: "zcode", mcpProjectFile: null, marketplace: false, verified: "full" },
-  { id: "codex", mcpProjectFile: null, marketplace: false, verified: "config-only" },
-  { id: "gemini-cli", mcpProjectFile: null, marketplace: false, verified: "config-only" },
-  { id: "workbuddy", mcpProjectFile: "<dir>/.workbuddy/mcp.json", marketplace: true, verified: "config-only" },
+  { id: "claude-code", mcpProjectFile: "<dir>/.mcp.json", marketplace: true, verified: "full", llmConfig: "full" },
+  { id: "cursor", mcpProjectFile: "<dir>/.cursor/mcp.json", marketplace: false, verified: "config-only", llmConfig: "none" },
+  { id: "zcode", mcpProjectFile: null, marketplace: false, verified: "full", llmConfig: "none" },
+  { id: "codex", mcpProjectFile: null, marketplace: false, verified: "config-only", llmConfig: "config-only" },
+  { id: "gemini-cli", mcpProjectFile: null, marketplace: false, verified: "config-only", llmConfig: "config-only" },
+  { id: "workbuddy", mcpProjectFile: "<dir>/.workbuddy/mcp.json", marketplace: true, verified: "config-only", llmConfig: "none" },
 ];
 
 // ── Native MCP entry shapes (overhaul-facet-shell-ia-and-space 5.3) ──────────

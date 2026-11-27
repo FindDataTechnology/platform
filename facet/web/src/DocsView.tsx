@@ -248,6 +248,14 @@ function InstallSection() {
                 <td key={c.id} className="px-2">{c.marketplace ? "✅" : "—"}</td>
               ))}
             </tr>
+            <tr className="border-b border-border/50">
+              <td className="py-1.5 pr-3">{t("facetDocs.matrix.llmConfig")}</td>
+              {FACET_CAPABILITIES.map((c) => (
+                <td key={c.id} className="px-2" data-testid={`matrix-llm-config-${c.id}`}>
+                  {c.llmConfig === "full" ? "✅" : c.llmConfig === "config-only" ? "◐" : "—"}
+                </td>
+              ))}
+            </tr>
             <tr>
               <td className="py-1.5 pr-3">{t("facetDocs.matrix.verified")}</td>
               {FACET_CAPABILITIES.map((c) => (
