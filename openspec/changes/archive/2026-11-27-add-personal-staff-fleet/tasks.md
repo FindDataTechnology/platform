@@ -1,4 +1,12 @@
-> **延后（2026-11-21）**：卡在四项产品/安全裁决（3b.2 白名单越权、3b.4 审计官运行时工具面、3c.1 委托自锁），非工程可自决。**3b.4 的顶层结论已过期（2026-11-21 10:30 复核）**：那句话写的是「审计官运行时仍挂 12 个
+> **2026-11-27 收口（33 完成 / 2 持续缺口）**：本 change 的产出（内部团种子、内外两个 pack 隔离、
+> 幕僚长单一出站、评审产出形状、审计官装配）已全部落地并在生产生效——「个人幕僚团」
+> `fleet_1794463395632_v4ycrt` 在役，六岗齐（幕僚长/评审官/侦查官/书记/审计官/常务岗），
+> 幕僚长与常务岗均有近期回合与决策项。剩余 0.2、3b.3 两条都是**需要一次真实对外发送 / 审计官裁决
+> 才能取证的运行时判据**，而本 change 的全部岗位在 `draft` 及以下档位、不产生对外动作（见 proposal
+> Non-goals），故这两条在本 change 范围内**不会自己变绿**——按持续缺口归档，转由后续对外推送
+> change 承接。两条的测量口径与实测数字都已写在各自条目里。
+>
+> **2026-11-21 历史记录（保留）**：卡在四项产品/安全裁决（3b.2 白名单越权、3b.4 审计官运行时工具面、3c.1 委托自锁），非工程可自决。**3b.4 的顶层结论已过期（2026-11-21 10:30 复核）**：那句话写的是「审计官运行时仍挂 12 个
 > 写/定时/派活服务器，`toolFace` 零读者」，但 `archive/2026-11-18-harden-auditor-runtime-face`
 > 已把面改成运行期下发的白名单，且 `1277479e0` 经 `git merge-base --is-ancestor` 确认在
 > 生产 base `2865c1c75` 内；`dsh-profile.js` / `server.js` 里 `auditorFacesByPreset` /
@@ -25,7 +33,14 @@
     结果是 `mandateVerdictClient = null` ⇒ 闸门以 `no_verdict_client` **失败关闭**，
     对外车道不敢发。**这是安全默认值，不是缺陷**，不要当成「配置漏了」去补。
     本条目只对 serving runner 取判（那是要对外的那些）。
-- [ ] 0.2 判据不是"配了"而是"裁决过"：`action_audit` 出现至少一行 `mandate_domain` 非空  **（2026-11-24 真环境核：判据不成立 —— `/api/actions/mandate/ledger` 返回 `rows: []`，一条裁决记录都没有。岗位确实在役（五岗 + 常务岗），但「裁决过」没发生）**
+- [~] 0.2 判据不是"配了"而是"裁决过"：`action_audit` 出现至少一行 `mandate_domain` 非空 —— **持续缺口，2026-11-27 全 cell 复测仍不成立**
+  - 测量口径：不是查 `/api/actions/mandate/ledger`（该端点需鉴权，pod 内 401），而是**直读每个 cell 的 `app.db`**：
+    全 `/data/cells/*/data[/data]/app.db` 里 `action_audit` 合计 5 行，`mandate_domain` 非空 **0 行**。
+  - 结论：披露闸两端都已通电（0.1/0.3/0.4 为证），**但从没有一次对外发言走到「按委托状裁决」这一步**——
+    个人幕僚团全部岗位在 `draft` 及以下档位（proposal 的 Non-goals 写明），本 change 不产生对外发送，所以这条判据
+    在本 change 范围内**不会自己变绿**。它要的是一次真实的对外车道发言（serving runner 上的对外岗），
+    那是 `add-staff-fleet-channels` 及后续对外推送的地盘，不是本 change 的产出。
+  - 处置：随本 change 归档，作为**跨 change 的持续缺口**记录；新 change 做对外推送时必须把这条当验收项。
 - [x] 0.3 失败关闭演练：故意给错 token，确认表现为"不发 + 记裁决失败"，而不是"照发"  **（2026-11-24 以测试形式完成：`send-failed` 这条分支此前零覆盖——所有 relay 测试都用必成功的 adapter。「故意给错 token」在 adapter 边界建模（平台出站适配器就是会拒坏凭据的那一层）。断言：返回非 200 且 reason 点名失败、adapter 确实被调用一次（不是短路）、`sent` 为空、audit 记 `failed` 且不含原文、**speech 台账不写**（没说就不能记账上说）。反向验证：把 catch 改成「照发」→ 2 红。）**
 - [x] 0.4 `openspec/changes/fix-mandate-verdict-client-injection` 已落（递裁决侧不再恒 `no_verdict_client`）
   - **2026-11-22 已核**：该 change 归档在 `openspec/changes/archive/2026-11-20-fix-mandate-verdict-client-injection`。
@@ -210,8 +225,17 @@
       两条口径直接冲突：白名单说能读，实现说不是常务岗就拒。
       **要么把它从审计官白名单里去掉**（承认它读不到队列），**要么**给审计官一条只读队列面
       ——这是**改授权边界**，必须你定，我不动。
-- [ ] 3b.3 **`auditor_submit_verdict` 回 `Decision not found`**（先修归因，再复跑）
-      **2026-11-25 复核**：归因层此后新增了 `self-report`（服务端把身份写进 worker 私有 patch）与 `turn-token` 两条通道，优先级在 `currentPreset` 之上（`server/fleet-reports.js:resolveAttribution`）。`3b.3` 的错归因是「`resolveAttribution` 认了全局 preset」，正是这两条要解决的场景 ⇒ **疑似已解，待真跑复核**（需一次真实舰队决策轮，非本机可判定）。
+- [~] 3b.3 **`auditor_submit_verdict` 回 `Decision not found`** —— **持续缺口，2026-11-27 实测仍无从判定，审计官自 11-12 起未执行过任何一轮**
+  - **2026-11-27 复测（生产 pod 直读 `fleets.db`）**：`decision_items` 里本舰队（`fleet_1794463395632_v4ycrt`）
+    已有 5 条决策项，`member_id` 分别是幕僚长 `m_1794463395713_fnf3pb`（3 条）与常务岗
+    `m_1794566911711_ph4kgd`（2 条），state 全为 `expired`；**`auditor_verdict` 非空 0 行**。
+    ⇒ 归因已能落到本舰队的岗（旧记录里「记到公司式集群常务岗」的病在当前快照上不成立），
+    但**审计官一次也没真裁决过**，所以「`Decision not found` 是否已解」仍不可判。
+  - 判它需要的是一次真实的审计官裁决轮（计费键 + 服务坐标），本 change 不产生该动作 ⇒
+    随本 change 归档，转为持续缺口。
+  - 前序复核（2026-11-25）：归因层新增 `self-report` 与 `turn-token` 两条通道，
+    优先级在 `currentPreset` 之上（`server/fleet-reports.js:resolveAttribution`），
+    正是要解决错归因的场景 ⇒ 疑似已解，待真跑。
 
       —— 决策项确实建成了（201，队列第 13 位），但 `memberTitle` 是**「常务岗」**：
       归因把它记到了另一支舰队（公司式集群）的岗位上，所以不在「个人幕僚团」的队列里，

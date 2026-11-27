@@ -1,4 +1,9 @@
-## ADDED Requirements
+# personal-staff-fleet Specification
+
+## Purpose
+定义「个人幕僚团」这支内部智能体团队的编成与纪律：五岗分工、形态、内外 pack 隔离、单一出站、评审产出形状、审计官装配与书记的诚实降级，使一支常驻替用户处理内部事务的团队有可验收的行为契约。
+
+## Requirements
 
 ### Requirement: 个人幕僚团以五个岗位编成且逐岗声明形态
 
