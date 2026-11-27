@@ -223,6 +223,7 @@ interface DecisionItem {
   resolvedBy?: string | null;
   resolvedByModel?: string | null;
   rulingEvidence?: string | null;
+  rulingEvidenceParsed?: { verdictRef: string | null; rulerDigest: string | null; outcome: string | null; text: string | null; kind: "verdict" | "no-verdict-ref" | "text" | null } | null;
   precedentGrade?: string | null;
   escalations?: number;
   executedAt?: number | null;
@@ -2042,11 +2043,36 @@ function DecisionsDrawer({
                       detail 一直跟着响应回来，此前没有任何界面渲染它——等于让主人
                       盲批。有证据才渲染，无证据不留空块。 */}
                   {renderDecisionDetail(item)}
-                  {item.rulingEvidence ? (
-                    <p className="mt-1 text-xs text-muted-foreground" data-testid={`decision-evidence-${item.id}`}>
-                      {t("fleets.decisions.evidence")}: {item.rulingEvidence}
-                    </p>
-                  ) : null}
+                  {(() => {
+                    // 判定引用读面 (bind-decision-verdict-ref-and-turn-artifacts §1.2):
+                    // 结构化行渲染可读摘要（判定标识 + 尺子 digest + 说明），不把原始
+                    // JSON 直接甩给主人；纯文本存量行逐字照旧（parsed.text 即原文）。
+                    const p = item.rulingEvidenceParsed;
+                    if (!p || p.kind == null) return null;
+                    if (p.kind === "verdict") {
+                      const digest = p.rulerDigest ? ` @${p.rulerDigest.slice(0, 12)}` : "";
+                      const outcome = p.outcome ? ` (${p.outcome})` : "";
+                      return (
+                        <p className="mt-1 text-xs text-muted-foreground" data-testid={`decision-evidence-${item.id}`}>
+                          {t("fleets.decisions.evidence")}: 判定 {p.verdictRef}{digest}{outcome}{p.text ? ` — ${p.text}` : ""}
+                        </p>
+                      );
+                    }
+                    if (p.kind === "no-verdict-ref") {
+                      if (!p.text) return null; // 无判定引用且无说明 ⇒ 无可展示，不留空块
+                      return (
+                        <p className="mt-1 text-xs text-muted-foreground" data-testid={`decision-evidence-${item.id}`}>
+                          {t("fleets.decisions.evidence")}: {p.text}
+                        </p>
+                      );
+                    }
+                    // text / 存量纯文本
+                    return p.text ? (
+                      <p className="mt-1 text-xs text-muted-foreground" data-testid={`decision-evidence-${item.id}`}>
+                        {t("fleets.decisions.evidence")}: {p.text}
+                      </p>
+                    ) : null;
+                  })()}
                   {/* 执行事实 (spec「委托裁决的执行进度可追踪」)：已裁决但未回填
                       executed_at = 批了还没执行，主人必须能一眼分辨，而不是去查库。 */}
                   {item.state !== "open" && item.state !== "expired" ? (

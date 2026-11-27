@@ -587,6 +587,11 @@ export function collectTurn(ctx, sessionId, timeoutMs, activeTurns, collectors =
           // arrives later (the upstream error is reported on this same payload)
           // carries the wall it hit.
           contextWindow, lastInputTokens, usageSteps, firstInputTokens,
+          // 本轮的产出证据 (bind-decision-verdict-ref-and-turn-artifacts §3.1)：结算
+          // 缝据此产出 artifactRefs。字段是 `toolBlocks` —— 与 worker 车道已在传的
+          // 同名同形，故 stub 判据 (`outcome.toolBlocks.length`) 与 hollow 判据在两条
+          // 车道上读的是同一个事实。
+          toolBlocks,
         });
       }
       // A user-questions ask in an unattended session (scheduled task or

@@ -15,6 +15,7 @@ import { mergeMandatePolicies, normalizeMandatePolicy } from "../../lib/personal
 import { normalizeDomainMap } from "../../lib/personal-domain-map.js";
 import { normalizeRuleText, ruleKey } from "../../lib/precedent-candidate.js";
 import { classifyLegacyDecision, normalizeLegacyGrade } from "../../lib/precedent-grade.js";
+import { parseRulingEvidence } from "../../lib/ruling-evidence.js";
 
 export const FLEET_STATES = ["active", "paused", "archived"];
 export const MEMBER_TARGET_KINDS = ["persona", "cluster", "a2a", "tool", "auditor"];
@@ -3672,7 +3673,15 @@ function deserializeDecision(row) {
     precedentGradeNormalized: normalizeLegacyGrade(row.precedent_grade ?? null),
     auditorVerdict: row.auditor_verdict ?? null,
     auditorNote: row.auditor_note ?? null,
+    // `rulingEvidence` stays the RAW column value — byte-identical for every
+    // existing consumer (the digest slices it, the UI prints it, old text rows
+    // must not shift by a character). `rulingEvidenceParsed` is the additive
+    // structured read face (bind-decision-verdict-ref-and-turn-artifacts §1.2):
+    // `{verdictRef, rulerDigest, outcome, text, kind}` where kind ∈ verdict |
+    // no-verdict-ref | text | null. A legacy pure-text row reads as
+    // `{kind:"text", text:<原文>}` — NOT as "无依据".
     rulingEvidence: row.ruling_evidence ?? null,
+    rulingEvidenceParsed: parseRulingEvidence(row.ruling_evidence ?? null),
     escalations: row.escalations ?? 0,
     lastEscalatedAt: row.last_escalated_at ?? null,
     executedAt: row.executed_at ?? null,

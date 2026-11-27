@@ -79,6 +79,12 @@ export function createFleetTurnLedger({
   // no failure. Called fire-and-forget AFTER the result row and claim close:
   // its outcome is already on disk, and a slow peer must not hold the seam.
   writeback = null,
+  // 回合产出引用 (bind-decision-verdict-ref-and-turn-artifacts §3)。同 writeback
+  // 的理由注入：本模块不 import 应用库（保可单测），且一处「有产出才回写」的行
+  // 为零时，整段跳过。放这里是因为回合结算缝是唯一保证会跑到的位置——产出引用
+  // 与判定引用一样，不能取决于 agent 是否记得调工具。可变字段住 claim，不写
+  // member_turn_events（它只追加、按自增 id 增量导出，就地更新永不重发）。
+  artifactsForTurn = null,
 } = {}) {
   const open = new Map(); // turnId → handle
   const bySession = new Map(); // sessionId → turnId
@@ -348,27 +354,56 @@ export function createFleetTurnLedger({
     // execution believed.
     const reason = reasonFor(event, outcome);
     if (reason) closeClaim(handle, { reason, at: event?.endedAt ?? meta?.endedAt ?? now() });
+    // 产出引用挂在回合上 (bind-decision-verdict-ref-and-turn-artifacts §3)。回合
+    // 收尾时序上唯一知道「本轮产出了哪些交付物」的位置就在这里：读资源库、按本回合
+    // 窗口取引用。这条引用有两个消费者——claim 的 artifact_refs 列（可变字段的家）
+    // 与 bench 回写（artifactRefs 参数此前缺生产者）。两者都 fire-and-forget：读库慢
+    // /缺失都必须不拖累也不翻转已经落定的回合（spec：没有产出引用的回合读作「本轮
+    // 没有产出引用」，不是失败）。`skipped` 回合没跑、无产出，整段跳过。
+    // 用一条 promise 串联 read → set claim → 回写，因为回写要带上同一批引用。
+    const artifactRefsReady =
+      typeof artifactsForTurn === "function" && handle.claimRef && reason && reason !== "skipped"
+        ? Promise.resolve()
+            .then(() =>
+              artifactsForTurn({
+                sessionId: handle.sessionId ?? (handle.sessionIds?.[0] ?? null),
+                sinceMs: handle.startedAt ?? null,
+                toolBlocks: Array.isArray(outcome?.toolBlocks) ? outcome.toolBlocks : null,
+              }),
+            )
+            .then((refs) => {
+              const list = Array.isArray(refs) ? refs : null;
+              if (list && claims) claims.setArtifactRefs?.(handle.claimRef, list);
+              return list;
+            })
+            .catch(() => null)
+        : Promise.resolve(null);
     // Runtime verdict writeback (openspec bind-fleet-turn-to-bench-verdict):
     // the seam that closes the attempt is the ONE place that always runs, so it
     // is where the report to the peer originates — NOT a tool the agent may
     // skip. Fire-and-forget on purpose: the result row and the claim close are
     // already written above, and a peer that is slow/absent/not-yet-deployed
     // must never hold or fail the turn. `post` is the member id (ADR-0031: a
-    // member row IS the post); `role` is its title.
+    // member row IS the post); `role` is its title. The round's artifact refs
+    // ride along (task 3.1) — awaited off the same read, so a null read is an
+    // honest "no artifacts", never a guessed empty set.
     if (typeof writeback === "function" && handle.claimRef && reason) {
       try {
         const member = handle.memberId ? db.getMember?.(handle.memberId) : null;
-        void Promise.resolve(
-          writeback({
-            claims,
-            handle,
-            post: handle.memberId,
-            role: member?.title ?? handle.memberId,
-            outcome: reason,
-            turnRef: handle.claimRef,
-            verdict: meta?.verdict ?? null,
-          }),
-        ).catch(() => { /* the writeback module never throws; belt-and-braces */ });
+        void artifactRefsReady
+          .then((artifactRefs) =>
+            writeback({
+              claims,
+              handle,
+              post: handle.memberId,
+              role: member?.title ?? handle.memberId,
+              outcome: reason,
+              turnRef: handle.claimRef,
+              verdict: meta?.verdict ?? null,
+              artifactRefs: artifactRefs ?? null,
+            }),
+          )
+          .catch(() => { /* the writeback module never throws; belt-and-braces */ });
       } catch { /* building the args must never fail the seam */ }
     }
     emit(

@@ -1848,6 +1848,32 @@ ctx.fleetTurnLedger = createFleetTurnLedger({
   // longer depends on the agent remembering to call the tool. Skips whole when
   // the cell has no peer configured (desktop / local dev / no BENCH_URL).
   writeback: writebackTurnVerdict,
+  // 回合产出引用 (bind-decision-verdict-ref-and-turn-artifacts §3): the seam knows
+  // THIS round's tool calls, so the produced-file rule (the SAME one the mirror
+  // path uses to capture files, `producedFilePaths`) yields the round's artifact
+  // pointers deterministically — no race with the async resource-capture lane.
+  // We ALSO fold in the resource library rows captured under the same session+
+  // window, because a file may be captured there with a stable library id that a
+  // successor can address; the dedupe keeps the union honest. Both reads are
+  // bounded to the turn window; any hiccup degrades to an empty list (→ the
+  // claim reads "本轮没有产出引用"), never a failed turn.
+  artifactsForTurn: async ({ sessionId, sinceMs, toolBlocks }) => {
+    const refs = new Set();
+    try {
+      const { producedFilePaths } = await import("./server/file-tool-paths-server.js");
+      for (const block of Array.isArray(toolBlocks) ? toolBlocks : []) {
+        if (!block || typeof block !== "object") continue;
+        for (const p of producedFilePaths(block.name, block.args) ?? []) {
+          if (p) refs.add(p);
+        }
+      }
+    } catch { /* rule hiccup → the resource-library pass below still runs */ }
+    try {
+      const rows = (await resources.artifactsForSession({ sessionId, sinceMs, limit: 32 })) ?? [];
+      for (const r of rows) if (r?.id != null) refs.add(r.filePath ? `${r.id} · ${r.filePath}` : String(r.id));
+    } catch { /* resource-library hiccup → keep whatever the tool-block pass found */ }
+    return [...refs];
+  },
 });
 
 // Fleet working memory (add-zhiyu-team-memory 刀A): turn facts captured as

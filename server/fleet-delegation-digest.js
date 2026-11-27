@@ -97,7 +97,19 @@ export function renderDeputyDigest({ db, fleet, since = 0, now = Date.now() }) {
   for (const d of ruled.slice(-20)) {
     const verdict = d.resolution?.kind === "reject" ? "驳回" : `批准「${optLabel(d) ?? "?"}」`;
     line.push(`· [${d.severity}/${d.category ?? "未分类"}] ${String(d.question).slice(0, 80)} → ${verdict}`);
-    if (d.rulingEvidence) line.push(`  依据: ${String(d.rulingEvidence).replace(/\s+/g, " ").slice(0, 200)}`);
+    // 依据行 (bind-decision-verdict-ref-and-turn-artifacts §1.3)：结构化判定引用
+    // 优先用结论标识 + 尺子 digest（可机制复核），无则退回纯文本切片——纯文本行
+    // 的输出与改动前逐字节一致（结构缺省时 text 取原文）。
+    const ev = d.rulingEvidenceParsed ?? null;
+    if (ev?.kind === "verdict" && ev.verdictRef) {
+      const digest = ev.rulerDigest ? ` @${String(ev.rulerDigest).slice(0, 12)}` : "";
+      const note = ev.text ? `：${String(ev.text).replace(/\s+/g, " ").slice(0, 160)}` : "";
+      line.push(`  依据: 判定 ${ev.verdictRef}${digest}${ev.outcome ? ` (${ev.outcome})` : ""}${note}`);
+    } else if (ev?.kind === "no-verdict-ref") {
+      line.push(`  依据: 无判定引用（人直接裁定）${ev.text ? `：${String(ev.text).replace(/\s+/g, " ").slice(0, 160)}` : ""}`);
+    } else if (d.rulingEvidence) {
+      line.push(`  依据: ${String(d.rulingEvidence).replace(/\s+/g, " ").slice(0, 200)}`);
+    }
   }
   if (ruled.length > 20) line.push(`…（另有 ${ruled.length - 20} 条较早裁决未列出）`);
   line.push("");

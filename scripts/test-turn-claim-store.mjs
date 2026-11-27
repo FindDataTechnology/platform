@@ -245,5 +245,9 @@ test("bench_run_id: a pre-existing claim table gains the column on open", () => 
   const row = upgraded.get(REF);
   assert.equal(row.bench_run_id, null, "the old row survives with an honest null");
   assert.equal(upgraded.setBenchRunId(REF, "run_7").applied, true, "and the new column works");
+  // 产出引用列同处（bind-decision-verdict-ref-and-turn-artifacts §3）：旧表也 ADD COLUMN，
+  // 存量行读作「本轮没有产出引用」（null），新列可写。
+  assert.equal(row.artifact_refs, null, "old row reads as no-artifact-refs");
+  assert.equal(upgraded.setArtifactRefs(REF, ["res_1"]).applied, true, "and the artifact column works");
   legacy.close();
 });

@@ -38,6 +38,7 @@ import { splitToolTarget } from "../tool-turn.js";
 import { resolveServerEndpoint, resolveStdioServerConfig } from "../../lib/action-executor.js";
 import { classifyProvenance, classifyRuling, deriveOwnerGrade, isAgentRuling, agentCoord } from "../../lib/precedent-grade.js";
 import { auditorAllowedFor, validateAuditorToolFace, AUDITOR_VERDICTS, isVerdict } from "../../lib/auditor-tool-face.js";
+import { buildRulingEvidence } from "../../lib/ruling-evidence.js";
 import { voiceCatalog } from "../voice-catalog.js";
 import { domainFor } from "../../lib/personal-domain-map.js";
 import { validateRule } from "../../lib/precedent-candidate.js";
@@ -1175,9 +1176,31 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         return res.status(404).json({ error: "Run not found" });
       }
       const memberTitles = new Map(db.listMembers(owned.fleet.id).map((m) => [m.id, m.title]));
+      // 产出引用读面 (bind-decision-verdict-ref-and-turn-artifacts §3.3)：run 的
+      // 每条回合按 turn_ref 从 claim 取 artifact_refs。显式区分三态——这里总是在
+      // 遍历真实存在的 claim，故「取不到 claim」= 该回合无 claim（应标「无产出引用」
+      // 之外的未知）；而 claim 存在但 artifact_refs 为 null 才是「本轮没有产出引用」，
+      // 空数组是「已确认零产出」的同义诚实形状。payload 带 `artifactRefs: string[]|null`
+      // 与 `artifactRefsState: "present"|"none"|"unknown"`，调用方不必猜 null 的含义。
+      const claimsByTurn = new Map();
+      try {
+        for (const c of ctx?.turnClaims?.listByRun?.(run.runId) ?? []) {
+          if (c.turn_id) claimsByTurn.set(c.turn_id, c);
+        }
+      } catch { /* a claim-table hiccup leaves every turn "unknown" */ }
+      const artifactRefsFor = (event) => {
+        const claim = event.turnId ? claimsByTurn.get(event.turnId) ?? null : null;
+        // 「取不到」= 无 claim（unknown）；claim 存在但无引用（null 未记 / [] 确认零）=
+        // 「本轮没有产出引用」（none）；只有非空数组才是 present。两者 MUST 可区分
+        // (task 3.3)：null 与 [] 都读作「无产出引用」，但都不是「取不到」。
+        if (!claim) return { artifactRefs: null, artifactRefsState: "unknown" };
+        const list = Array.isArray(claim.artifact_refs) ? claim.artifact_refs : [];
+        if (list.length === 0) return { artifactRefs: null, artifactRefsState: "none" };
+        return { artifactRefs: list, artifactRefsState: "present" };
+      };
       res.json({
         run: runListEntry(run, memberTitles, db.runCost(run.runId)),
-        turns: db.listRunTurns(run.runId).map(runTurnEntry),
+        turns: db.listRunTurns(run.runId).map((e) => ({ ...runTurnEntry(e), ...artifactRefsFor(e) })),
       });
     } catch (err) {
       console.error("[fleets] run detail error:", err.message);
@@ -2772,7 +2795,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       if (guard.error) return res.status(guard.status).json({ error: guard.error });
       const { fleet, deputy, policy } = guard;
 
-      const { itemId, kind, choice, note, evidence } = req.body ?? {};
+      const { itemId, kind, choice, note, evidence, verdictRef } = req.body ?? {};
       if (!["approve", "reject"].includes(kind)) {
         return res.status(400).json({ error: "kind must be approve or reject (amend is owner-only)" });
       }
@@ -2873,7 +2896,10 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         resolvedAt: Date.now(),
         resolvedBy: deciderCoord,
         resolvedByModel: rulingModel ? String(rulingModel).slice(0, 120) : null,
-        rulingEvidence: typeof evidence === "string" ? evidence.slice(0, 2000) : null,
+        // 携带判定引用而非自由文本 (bind-decision-verdict-ref-and-turn-artifacts §1)。
+        // 带 `verdictRef` 时存可解析 JSON（结论标识 + 尺子 digest + 结局 + 说明）；
+        // 不带时逐字节存原文本——常务岗凭判例/事实自裁的既有行为零变化。
+        rulingEvidence: buildRulingEvidence({ verdictRef, evidence }),
         // 等级由图判定，不看代理自报、也不看主体身份字样。
         precedentGrade: ruled_.grade,
         // 撤销窗 (5.4)：使用者解锁的高影响类别由代理裁决时，生效即可撤销一段
@@ -3800,6 +3826,16 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         resolvedAt: now,
         resolvedBy: "owner",
         precedentGrade,
+        // 人拍板无判定的诚实形状 (bind-decision-verdict-ref-and-turn-artifacts §2)。
+        // 主人可带 verdictRef 依据某条评测结论裁定；多数情况没有——此时存结构化
+        // 「无判定引用」标记，读面据此显式区分「无判定引用」与「有判定引用但未落」，
+        // MUST NOT 读成判定失败或空依据。说明文本取 note（主人裁定的批注）。
+        rulingEvidence: buildRulingEvidence({
+          verdictRef: req.body?.verdictRef ?? null,
+          evidence: resolution.resolution?.note ?? null,
+          // 无 verdictRef 时仍写标记——「人直接裁定、无评测结论」本身就是要留痕的事实。
+          noVerdictMarker: true,
+        }),
       });
       if (!updated) {
         return res.status(409).json({ error: "first resolution wins — another decision just landed" });
