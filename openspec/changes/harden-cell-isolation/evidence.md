@@ -31,11 +31,12 @@
 **本 change 改代码/清单，但生产尚未滚上（上线前必须做）**
 - 1.1 / 1.3 / 2.1 / 4.1 / 4.2 / 5.2 / 5.3 / 6.1：代码已落，随下一次出片生效；
   出片前确认 `CELL_GATEWAY_SECRET` 仍由部署注入（master 只留在网关容器）。
-- 1.2：本仓 `k8s/deployment.yaml` 已设 `runAsUser: 0`（platform + browser-lane），
-  **生产 `fd-infra-deploy/all-services/prod/platform.yaml` 仍需加同一 `securityContext`**
-  ——不加则网关非 root，日志明说 uid 隔离未启用（凭据隔离仍生效）；
-  加之前还要确认：`/opt/dsh-home`（`DSH_SHARED_HOME`）对 cell uid 可读可执行，
-  否则分 uid 后所有 cell 起不来。
+- 1.2：**本次上线刻意未翻**（2026-11-27 决定）。本仓 `k8s/deployment.yaml` 已备好
+  `runAsUser: 0`；生产清单暂不设 —— 一旦 64 个既有 cell 变成 mode-700/独立 uid，
+  按 hostPath 读 cell 库的作业（`platform-state-backup` 等）仍以 node 运行会读不到。
+  翻之前必须先逐个审计这些读者并给它们 root；`/opt/dsh-home` 已是 0777，不是障碍。
+  代码路径实测：非 root 时启动即打 `not running as root: per-cell uid isolation
+  unavailable` 告警，凭据隔离照常生效。
 - 3.1：生产 `platform-state-backup` 已在役（per-cell `.backup` + `integrity_check`），本 change
   未新增备份 Job；3.2 只改 facet 备份的快照方式（生产清单已改，随 ArgoCD 生效）。
 - 1.2 的验收动作（以 A 的 uid `cp` B 的 `app.db` → 拒绝）只能在分 uid 生效后的
