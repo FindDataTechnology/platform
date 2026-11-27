@@ -56,6 +56,15 @@
 - 1.2 的验收动作（以 A 的 uid `cp` B 的 `app.db` → 拒绝）只能在分 uid 生效后的
   集群内做；本机非 root 无法复现。
 
+**首次出片后暴露并修掉的 CI 红（2026-11-27）**
+- `test-bots-event-wake`：反查改成一次索引查询后 resolve 变 async，该测试仍同步调用 → 已 await。
+- `test-runner-fleet-door` / `test-input-request-door`：接线断言钉的是 `machineHeaders(req, SECRET)`，
+  改按 cell 签发后应为 `machineHeaders(req, credentialForEmail(` → 断言已跟上。
+- `openspec/specs/auth`：豁免前缀表缺 `/api/trade/grant` 与 `/shop/`（本 change 之前就缺，
+  闸门判对了）→ 补齐两行，drift ledger 转绿。
+- 仍红但与本次无关（基线 `b45a32c32` 上同样红）：`test-agent-studio` 的 3 条前端模板断言、
+  `facet/cli/facet.js:1705` 的 lint（`prevEnv` 未用），由各自 change 处理。
+
 **已知风险（未在本机验证）**
 - 6.1 的「登记库写失败」没有自动化注入测试；逻辑是布尔前置，未实测锁/满盘。
 - 迁移致命化（4.2）同样未做「注入坏迁移」的端到端；验证靠代码路径 + ready 形状。
