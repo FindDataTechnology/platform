@@ -17,12 +17,14 @@
 ## 2. 注入面记账（injection-surface-accounting）
 
 - [x] 2.1 成员 patch 合成日志追加注入面（server 数 + 技能根 + 技能字节，读失败时写 `injection surface unavailable`）
+  - **已在生产验证**（`sha-b3785de`）：日志出现 `member patch for if-sentinel: 6 server(s) … | 6 MCP server(s), 1 skill root(s), 10564 skill byte(s)`；11 份 `surface.json` 已落
+  - **并抓到一个记账 bug**：`readInjectionSurface` 只接一个参数，成员目录被当成第二参数丢弃 ⇒ 回落到基础 profile，把「39 个技能根 / 947KB」记到了单个成员头上。已修（scoped 读 + `skillScopeInherited`），见 `9201fc857`
 - [x] 2.2 改成与 patch 同目录的 `surface.json` sidecar（同一份计数，事后可按角色读回）。**不写回合 detail**：写完要反查成员→profile 映射且每回合付费，而日志+sidecar 已答同一问题；规格已同步改为此形态
 - [x] 2.3 既有 `test-injection-surface`（7）覆盖 `summarizeInjectionSurface` / `describeInjectionSurface` 的不虚构与「读不到不写 0」；sidecar 写入失败只降级日志段、不影响合成（代码内 try/catch）
 
 ## 3. 别名去重
 
-- [x] 3.1 `dedupeServerEntries`：按 `transport + url + Authorization` 判定同一服务，合并后点名 `dropped→kept`，已接入成员 patch 合成
+- [x] 3.1 `dedupeServerEntries`：按 `transport + url + Authorization` 判定同一服务，合并后点名 `dropped→kept`，已接入成员 patch 合成（生产 `sha-b3785de` 已在跑；本周样本未出现重复条目，逻辑有 3 条单测钉住）
 - [x] 3.2 同端点不同凭据保留两份（按 Authorization 入键；条目上不带 allowTools，凭据是唯一可判别的租户维度）
 - [x] 3.3 单测 3 条（同端点同凭据合并并点名 / 同端点不同凭据不合并 / 无 url 按名字去重）
 
@@ -40,6 +42,6 @@
 
 ## 5. 验收（真实落点）
 
-- [ ] 5.1 灰度一个 cell：改动前后各采一段，对比「≥12 server 的回合占比」与 context pressure 次数
-- [ ] 5.2 判据：显式空声明的 persona 其 profile 只剩记忆服务；未声明 persona 的 profile 与改动前逐字节一致
-- [ ] 5.3 生产日志能检索到 `N MCP server(s), M skill root(s), K skill byte(s)`，且数值与 profile 文件实际条数一致
+- [~] 5.1 部分完成：生产已在跑注入面代码（`sha-b3785de`），实测 `if-sentinel` 从 14 → 6 个 server。**但**「≥12 server 回合占比」的对比还没做——需要先等那 13 个声明了空声明的种子包被重新安装（种子是建队时应用的，现有舰队不会自动重装）
+- [ ] 5.2 判据：显式空声明的 persona 其 profile 只剩记忆服务；未声明 persona 的 profile 与改动前逐字节一致（待新建队验证，见 5.1）
+- [x] 5.3 生产日志已能检索到 `N MCP server(s), M skill root(s), K skill byte(s)`；数值与 profile 实际条数一致（server 数已核对；技能数在修掉 scoped 读 bug 后对成员为 0 + inherited 标记）
