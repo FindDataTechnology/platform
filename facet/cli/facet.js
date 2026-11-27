@@ -1413,6 +1413,55 @@ async function verifyHarnessRound(target, key, router, files) {
     cmd = "gemini"; args = ["-p", probe];
     env.GEMINI_CLI_TRUST_WORKSPACE = "true"; // not a credential — refuses headless cwd otherwise
     env.GEMINI_API_KEY = key; env.GOOGLE_GEMINI_BASE_URL = router; env.GEMINI_MODEL = model;
+  } else if (target === "qwen") {
+    // settings.json (written by writeLlmConfig) carries modelProviders +
+    // env.QWEN_FACET_API_KEY, so the round needs no OPENAI_* in env — it proves
+    // the FILE is what makes qwen work, with no account login.
+    cmd = "qwen"; args = ["-p", probe];
+  } else if (target === "opencode") {
+    // `opencode run` hangs/crashes on several hosts (EUNKNOWN: read on Windows,
+    // 90s timeout on macOS) while its server path is fine, so the round goes
+    // through the server API instead: serve -> POST /session -> POST message.
+    // opencode keys its state on HOME-derived dirs. Pointing XDG_* at the user's
+    // REAL dirs reuses a session DB that may hold dangling rows, which surfaces
+    // as "Unexpected server error" wrapping "SQLiteError: FOREIGN KEY constraint
+    // failed" (observed 2026-11-27). Both dirs must point at the same throwaway
+    // root the config was written under, so the DB is fresh.
+    const opRoot = HOME();
+    env.XDG_CONFIG_HOME = path.join(opRoot, ".config");
+    env.XDG_DATA_HOME = path.join(opRoot, ".local", "share");
+    env.HOME = opRoot;
+    const port = 4700 + (process.pid % 200);
+    const { spawn: spawnSrv } = await import("node:child_process");
+    // Run inside the config root, not the throwaway probe cwd: opencode
+    // resolves a project from its cwd and errors with "Unexpected server error"
+    // when that cwd carries no config it recognises.
+    const opDir = opRoot;
+    const srv = spawnSrv("opencode", ["serve", "--port", String(port)], {
+      cwd: opDir, env, shell: process.platform === "win32", windowsHide: true, stdio: "ignore",
+    });
+    try {
+      let up = false;
+      for (let i = 0; i < 40 && !up; i++) {
+        await new Promise((r) => setTimeout(r, 500));
+        try { const res = await fetch(`http://127.0.0.1:${port}/config`); up = res.ok; } catch {}
+      }
+      if (!up) return { ok: false, reason: "opencode server 未起来" };
+      const sid = (await (await fetch(`http://127.0.0.1:${port}/session`, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ title: "facet-key" }),
+      })).json()).id;
+      const body = await (await fetch(`http://127.0.0.1:${port}/session/${sid}/message`, {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ parts: [{ type: "text", text: probe }] }),
+      })).text();
+      return body.includes(marker) ? { ok: true, model: "deepseek-v4-pro" } : { ok: false, reason: `模型未回标记：${body.slice(0, 200)}` };
+    } finally {
+      try {
+        const { spawnSync: killS } = await import("node:child_process");
+        killS("taskkill", ["/pid", String(srv.pid), "/T", "/F"], { stdio: "ignore", shell: true });
+        srv.kill();
+      } catch {}
+    }
   } else if (target === "codex") {
     cmd = "codex"; args = ["exec", "--skip-git-repo-check", probe];
     env.OPENAI_API_KEY = key; env.OPENAI_BASE_URL = `${router}/v1`;
@@ -1656,7 +1705,7 @@ async function llmKeyPresentForTarget(target) {
 // must run a real turn (see `facet key provision --target` reporting).
 async function writeLlmConfig(target, key, router) {
   const t = MCP_TARGETS[target];
-  if (!t) throw new Error(`不支持的目标「${target}」——支持：claude-code、codex、gemini-cli`);
+  if (!t) throw new Error(`不支持的目标「${target}」——支持：claude-code、codex、gemini-cli、qwen、opencode`);
   const home = HOME();
   const files = [];
   if (target === "claude-code") {
@@ -1681,6 +1730,77 @@ async function writeLlmConfig(target, key, router) {
     doc.apiKey = key;
     doc.baseUrl = router;
     doc.model ||= "deepseek-v4-pro";
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, JSON.stringify(doc, null, 2) + "\n", "utf8");
+    await chmod(file, 0o600);
+    files.push(file);
+  } else if (target === "qwen") {
+    // Official one-file form (qwen-code docs: users/configuration/auth.md):
+    // modelProviders declares how to reach a third-party OpenAI-compatible API,
+    // security.auth.selectedType skips the interactive /auth prompt, and
+    // model.name picks the default. Verified on qwen 0.28.7 with NO OPENAI_*
+    // env set — the settings file alone is enough, no account login.
+    const file = path.join(home, ".qwen", "settings.json");
+    const doc = await readJsonFile(file);
+    const modelId = process.env.FACET_KEY_MODEL || "deepseek-v4-pro";
+    doc.modelProviders ??= {};
+    doc.modelProviders.openai ??= [];
+    const entry = { id: modelId, name: modelId, baseUrl: `${router}/v1`, envKey: "QWEN_FACET_API_KEY" };
+    const at = doc.modelProviders.openai.findIndex((m) => m && m.id === modelId);
+    if (at >= 0) doc.modelProviders.openai[at] = { ...doc.modelProviders.openai[at], ...entry };
+    else doc.modelProviders.openai.push(entry);
+    doc.env ??= {};
+    doc.env.QWEN_FACET_API_KEY = key;
+    doc.security ??= {};
+    doc.security.auth = { selectedType: "openai" };
+    doc.model = { name: modelId };
+    // qwen 0.28 keeps MCP servers at "Pending approval" in headless runs, which
+    // silently hides their tools from the agent. The documented way to lift that
+    // is tools.approvalMode (docs: users/features/approval-mode.md), not an
+    // interactive prompt — set it so an unattended run can reach the tools.
+    doc.tools ??= {};
+    doc.tools.approvalMode ??= "auto";
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, JSON.stringify(doc, null, 2) + "\n", "utf8");
+    await chmod(file, 0o600);
+    files.push(file);
+  } else if (target === "opencode") {
+    // opencode declares providers with an npm adapter + options.baseURL/apiKey;
+    // the key sits in the same 0600 config file (opencode has no keyring).
+    const file = path.join(home, ".config", "opencode", "opencode.json");
+    const doc = await readJsonFile(file);
+    doc.$schema ||= "https://opencode.ai/config.json";
+    const modelId = process.env.FACET_KEY_MODEL || "deepseek-v4-pro";
+    // opencode's config schema moved provider -> providers between major
+    // versions (docs: migrate-v1.md). Write the shape matching the installed
+    // major so neither form is guessed: v2 uses package+settings (npm -> package
+    // with an aisdk: prefix, options.baseURL -> settings.baseURL); v1 uses
+    // npm+options. local/project files are the documented location for both.
+    const major = await (async () => {
+      try {
+        const { spawnSync } = await import("node:child_process");
+        const r = spawnSync("opencode", ["--version"], { encoding: "utf8", shell: process.platform === "win32" });
+        return Number(String(r.stdout || "").trim().split(".")[0]) || 1;
+      } catch { return 1; }
+    })();
+    if (major >= 2) {
+      doc.providers ??= {};
+      doc.providers.facet = {
+        name: "谦面·萬星词元",
+        package: "aisdk:@ai-sdk/openai-compatible",
+        settings: { baseURL: `${router}/v1`, apiKey: key },
+        models: { [modelId]: { modelID: modelId, capabilities: { tools: true, input: ["text"], output: ["text"] } } },
+      };
+    } else {
+      doc.provider ??= {};
+      doc.provider.facet = {
+        npm: "@ai-sdk/openai-compatible",
+        name: "谦面·萬星词元",
+        options: { baseURL: `${router}/v1`, apiKey: key },
+        models: { [modelId]: { name: modelId } },
+      };
+    }
+    doc.model = `facet/${modelId}`;
     await mkdir(path.dirname(file), { recursive: true });
     await writeFile(file, JSON.stringify(doc, null, 2) + "\n", "utf8");
     await chmod(file, 0o600);
