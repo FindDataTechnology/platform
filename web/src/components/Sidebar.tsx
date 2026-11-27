@@ -40,6 +40,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Pin,
+  Plus,
   Search,
   Server,
   Settings,
@@ -721,7 +722,21 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin }: Prop
       to === "/inbox" ? inboxWaiting : to === "/fleets" ? fleetOpenDecisions : to === "/zhiyu" ? zhiyuUnread : 0;
     return (
       <nav className="flex h-screen flex-col border-r border-border bg-card" data-testid="sidebar" data-collapsed="true">
-        <div className="flex justify-center border-b border-border p-2">
+        <div className="flex flex-col items-center gap-0.5 border-b border-border p-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              navigate("/chat");
+              send({ type: "new_session" });
+              onNavigate?.();
+            }}
+            aria-label={t("sidebar.new")}
+            title={t("sidebar.new")}
+            data-testid="nav-rail-new"
+            className="rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+          </button>
           <button
             type="button"
             onClick={onPin}
