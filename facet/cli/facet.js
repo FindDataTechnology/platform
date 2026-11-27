@@ -338,6 +338,29 @@ const MCP_TARGETS = {
     yaml: { container: (doc) => (doc.mcp_servers ??= {}) },
     entry: (url, headers) => ({ url, headers }),
   },
+  // trae-agent's CLI only speaks stdio MCP (its http_url path raises
+  // NotImplementedError), so a remote server is reached through supergateway,
+  // which terminates HTTP and pipes JSON-RPC over stdio. Its config is YAML at
+  // trae_config.yaml with a top-level mcp_servers map plus an allow list.
+  trae: {
+    userFile: () => path.join(HOME(), ".trae", "trae_config.yaml"),
+    yaml: {
+      container: (doc) => {
+        // trae-agent only enables servers named in allow_mcp_servers; a server
+        // written without it is discovered-but-unusable.
+        (doc.allow_mcp_servers ??= []);
+        return (doc.mcp_servers ??= {});
+      },
+      allow: (doc, name) => {
+        const list = (doc.allow_mcp_servers ??= []);
+        if (!list.includes(name)) list.push(name);
+      },
+    },
+    entry: (url, headers) => ({
+      command: "npx",
+      args: ["-y", "supergateway", "--streamableHttp", url, "--oauth2Bearer", String(headers.Authorization || "").replace(/^Bearer\s+/, "")],
+    }),
+  },
   codex: {
     userFile: () => path.join(HOME(), ".codex", "config.toml"),
     toml: true,
@@ -393,11 +416,12 @@ async function upsertJsonMcp(file, container, key, name, entry) {
 // Upsert one entry into a YAML config (hermes). Parsed, not string-spliced: text
 // markers in YAML silently match the wrong block (a text-split once deleted a
 // whole ConfigMap), and js-yaml round-trips the rest of the file untouched.
-async function upsertYamlMcp(file, container, name, entry) {
+async function upsertYamlMcp(file, spec, name, entry) {
   const YAML = (await import("js-yaml")).default;
   const existed = await stat(file).then(() => true).catch(() => false);
   const doc = existed ? (YAML.load(await readFile(file, "utf8")) ?? {}) : {};
-  container(doc)[name] = entry;
+  spec.container(doc)[name] = entry;
+  spec.allow?.(doc, name);
   await mkdir(path.dirname(file), { recursive: true });
   await writeFile(file, YAML.dump(doc, { lineWidth: -1 }), "utf8");
   if (!existed) await chmod(file, 0o600);
@@ -454,7 +478,7 @@ async function writeMcpConfig(target, { registry, servers, key, project, oauth }
       files.push(`${target} mcp add-json ${s.registryName}`);
       continue;
     }
-    if (t.yaml) files.push(await upsertYamlMcp(t.userFile(), t.yaml.container, s.registryName, t.entry(url, headers)));
+    if (t.yaml) files.push(await upsertYamlMcp(t.userFile(), t.yaml, s.registryName, t.entry(url, headers)));
     else if (t.toml) files.push(await upsertTomlMcp(t.userFile(), s.registryName, url, headers));
     else {
       const file = project && t.projectFile ? t.projectFile(project) : t.userFile();
