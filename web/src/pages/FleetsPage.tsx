@@ -1209,6 +1209,13 @@ export function FleetsPage() {
                 </div>
               </details>
 
+                      {/* 舰队级凭据包（converge-line-identity-and-keys 4.1）：
+                          这个团队还要属主填几次凭据、填在哪。没有可答的问题时
+                          组件自己不渲染（空团队 / 已齐且无异常），所以这里不加
+                          条件——判据在组件里，别两处各说一套。 */}
+                      <FleetCredentialPack fleetId={detail.fleet.id} />
+                      {/* 普通人视图（agent-as-employee-model 5.5）：报告/进度/困难/成本/成果/约定。 */}
+                      <FleetGeneralView fleetId={detail.fleet.id} />
               {/* Orchestration panel (agent-fleet-orchestration): the declared
                   edges as a read-only list — the owner SEES the shape they
                   declared. Undeclared fleets render nothing. */}
@@ -1325,13 +1332,6 @@ export function FleetsPage() {
                           </Button>
                         )}
                       </div>
-                      {/* 舰队级凭据包（converge-line-identity-and-keys 4.1）：
-                          这个团队还要属主填几次凭据、填在哪。没有可答的问题时
-                          组件自己不渲染（空团队 / 已齐且无异常），所以这里不加
-                          条件——判据在组件里，别两处各说一套。 */}
-                      <FleetCredentialPack fleetId={detail.fleet.id} />
-                      {/* 普通人视图（agent-as-employee-model 5.5）：报告/进度/困难/成本/成果/约定。 */}
-                      <FleetGeneralView fleetId={detail.fleet.id} />
                       {/* Fleet config bar (fleet-config-overview): read-only
                           aggregate above the canvas — model/effort/budget
                           histograms + 24h edge traffic heatmap, all deriving
