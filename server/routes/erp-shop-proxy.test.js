@@ -53,16 +53,31 @@ test("grant 缺 jti 或 budget 时只注入存在的那项", () => {
 
 test("伪造 token 验不过 → 不产生委托头", async () => {
   _resetGrantKeyCache();
-  // Flip the last base64url char to a DIFFERENT one. Blindly replacing it with
-  // "A" is flaky: the EdDSA signature's last char is random and ~1/64 of the
-  // time it already IS "A", leaving the token valid and `verifyGrant` returning
-  // claims (measured red 2026-11-25 in CI shard 6).
-  const base = grant();
-  const forged = base.slice(0, -1) + (base.endsWith("A") ? "B" : "A");
+  // Forge by flipping a bit in the DECODED signature, never in its base64url
+  // text. A 64-byte Ed25519 signature encodes to 86 base64url chars, and the
+  // last char carries only the top 2 bits — 16 chars (wxyz0123456789-_) decode
+  // to the SAME bytes. "Replace the last char with A/B" is therefore a no-op
+  // ~1/4 of the time and the token stays valid (measured red twice: 2026-11-25
+  // shard 6, and again 2026-11-27 shard 3 — the first fix swapped one flaky
+  // substitution for a subtler one). Flipping a bit in the bytes is exact.
+  const [head, payload, sigText] = grant().split(".");
+  const sig = Buffer.from(sigText, "base64url");
+  sig[0] ^= 0x01;
+  const forged = `${head}.${payload}.${sig.toString("base64url")}`;
   const claims = await verifyGrant(forged, {
     jwksUrl: "http://x/api/jwks", fetchImpl: fetchOk, audiences: ["erp-vertical-api"], warn: () => {},
   });
   assert.equal(claims, null);
+  // The un-forged token must still verify — otherwise this test would pass for
+  // the wrong reason (a broken key or a bad fixture, not a rejected signature).
+  _resetGrantKeyCache();
+  assert.notEqual(
+    await verifyGrant(grant(), {
+      jwksUrl: "http://x/api/jwks", fetchImpl: fetchOk, audiences: ["erp-vertical-api"], warn: () => {},
+    }),
+    null,
+    "the control token must verify, or the forgery proves nothing",
+  );
   const h = resolveIdentityHeaders(
     { email: "a@x" },
     { deploymentTenantId: "acme", bindings: {}, grant: claims },
