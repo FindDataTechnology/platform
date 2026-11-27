@@ -54,7 +54,7 @@ const DEFAULT_OAUTH_SCOPE = "openid gateway:access offline_access";
 const USAGE = `facet v${VERSION} — 谦面智能体安装器 / 萬星调用者偏好
 
 用法：
-  facet install <packRef> [--target CC|cursor|zcode|codex|gemini-cli|workbuddy]
+  facet install <packRef> [--target CC|cursor|zcode|codex|gemini-cli|qwen|workbuddy]
                           [--project <dir>] [--base <url>] [--registry <url>]
                           [--write-mcp|--no-write-mcp] [--oauth [--oauth-client <id>]]
   facet update [packRef] [--target <t>] [--base <url>]   # 重取最新版快照（无订阅副作用）
@@ -231,6 +231,13 @@ const SKILLS_SUBDIR = {
   // skill list this target writes, and it is not what the client scans for
   // user skills. MCP config lives apart too — see MCP_TARGETS below.
   workbuddy: ".workbuddy",
+  // qwen-code reads user skills from ~/.qwen/skills (verified on a real install
+  // 2026-11-27: the dir exists and already holds user skills on this machine)
+  // and MCP from ~/.qwen/settings.json mcpServers — the same {httpUrl, headers}
+  // entry shape as gemini-cli. Yongyi's adapter already targeted .qwen; the CLI
+  // simply never listed the target, which is why the matrix called it "half
+  // support" (memory worked, skills/MCP did not).
+  qwen: ".qwen",
 };
 
 // FACET_HOME redirects every user-level path (skills targets, MCP configs,
@@ -264,6 +271,11 @@ const MCP_TARGETS = {
   },
   "gemini-cli": {
     userFile: () => path.join(HOME(), ".gemini", "settings.json"),
+    json: { container: (doc) => doc, key: "mcpServers" },
+    entry: (url, headers) => ({ httpUrl: url, headers }),
+  },
+  qwen: {
+    userFile: () => path.join(HOME(), ".qwen", "settings.json"),
     json: { container: (doc) => doc, key: "mcpServers" },
     entry: (url, headers) => ({ httpUrl: url, headers }),
   },
