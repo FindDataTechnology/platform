@@ -2083,7 +2083,7 @@ export function getSessionMeta(id) {
   if (!dbReady) return null;
   return db
     .prepare(
-      "SELECT id, title, created_at AS createdAt, updated_at AS updatedAt, path, agent_preset AS agentPreset, workspace, owner FROM chat_sessions WHERE id = ?"
+      "SELECT id, title, created_at AS createdAt, updated_at AS updatedAt, path, agent_preset AS agentPreset, workspace, owner, pinned_at AS pinnedAt FROM chat_sessions WHERE id = ?"
     )
     .get(id);
 }

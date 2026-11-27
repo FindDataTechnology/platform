@@ -271,6 +271,7 @@ function liveSessionRow(sessionId) {
       agentPreset: meta.agentPreset || null,
       workspace: meta.workspace || null,
       projectId: meta.projectId ?? null,
+      pinnedAt: meta.pinnedAt ?? null,
     };
   }
   // No SQLite row yet: only the LIVE session can be described from memory.
