@@ -108,3 +108,13 @@ test("上下文压力导致的超时给收窄上下文的动作（生产 15 条�
   assert.equal(d.action.op, "shrink-context");
   assert.match(d.verdict, /上下文/);
 });
+
+test("error_kind=other 但文本是 budget_exhausted ⇒ 按额度处置（生产 2422 行）", () => {
+  const d = diagnoseFailure(turn({
+    errorKind: "other",
+    error: "budget_exhausted: all candidate models over daily/monthly budget (model 'deepseek-v4.1-flash' skipped: budget_exhausted)",
+  }), { member: { model: "deepseek-v4.1-flash", fallbackModel: null }, budgets: [] });
+  assert.equal(d.covered, true);
+  assert.equal(d.kind, "budget");
+  assert.equal(d.action.op, "set-fallback");
+});
