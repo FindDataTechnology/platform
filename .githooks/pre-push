@@ -68,6 +68,12 @@ if [ "${PRE_PUSH_TEST_MODE:-0}" = "1" ]; then exit 0; fi
 # 自动 rebase 他的分支比提示更糟。脚本自身永远 exit 0。
 node scripts/stale-branch-notice.mjs
 
+# ── ② 提交树完整性（阻断，便宜：只读已跟踪文件）───────────────────────────
+# 镜像由 `git archive` 出片：一个被某个文件 import 的模块如果只在工作树、
+# 没进提交，容器启动就是 ERR_MODULE_NOT_FOUND（2026-11-28 实撞，image
+# 46037755619 smoke 红）。本地拦住，比等两分钟出片再红便宜。
+node scripts/check-committed-tree.mjs
+
 # ── ② 只检查这次推送改动的文件 ─────────────────────────────────────────────
 # Judges ONLY the files this push changes: pre-existing debt in untouched files
 # is not the pusher's to clear, and blocking on it would teach people to bypass

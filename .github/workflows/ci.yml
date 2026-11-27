@@ -301,6 +301,12 @@ jobs:
       - name: Named imports resolve
         run: node scripts/check-named-imports.mjs
 
+      # 提交树完整性：镜像由 `git archive` 出，工作树里有、提交里没有的模块
+      # 在容器启动时是 ERR_MODULE_NOT_FOUND（2026-11-28 image 46037755619:
+      # lib/team-structure.js 被已提交的 fleet-ops-manager 引用却从未 git add）。
+      - name: Committed tree completeness
+        run: node scripts/check-committed-tree.mjs
+
       # facets 的可选数组字段（lines/domains）读成必填 = 一个残缺响应白屏整个目录
       # （2026-11-25：unlinedCount 的 effect 直接 facets.lines.reduce，三条 e2e 因
       # mock 缺该字段整页崩）。规则窄、无依赖、读仓即判。
