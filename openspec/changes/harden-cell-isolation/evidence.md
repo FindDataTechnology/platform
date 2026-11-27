@@ -73,6 +73,12 @@
   `test-pack-cell`（`awaiting-local-binding` 期望 vs `unavailable`）、
   `test-registry-bridge`（显式 endpoint 被覆盖）。
 
+**新发现的残留（本次未修，供后续 change）**
+- `POST /api/zhiyu/notifications/read-by-broadcast` 现在按 cell 校验凭据了，但 `recipient` 仍取自
+  请求体：一个 cell 能替**别的租户**把某条 broadcast 标成已读。影响只到已读状态、不泄露正文，
+  且改动前（master 人人有）同样成立，不是本次引入。要收紧需把 registry 的 cell→owner 解析
+  注入 zhiyu，属独立改动。
+
 **已知风险（未在本机验证）**
 - 6.1 的「登记库写失败」没有自动化注入测试；逻辑是布尔前置，未实测锁/满盘。
 - 迁移致命化（4.2）同样未做「注入坏迁移」的端到端；验证靠代码路径 + ready 形状。
