@@ -4081,6 +4081,9 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       skills: Array.isArray(manifest?.skills) ? manifest.skills : [],
       monitoring: {},
       acceptance: [],
+      // 角色声明与胜任力引用（agent-as-employee-model 3.1）：只带声明与引用，
+      // 记忆条目不在晋升范围内。
+      roles: getFleetDatabase().rolesForPromotion(fleet.id),
       board: {},
       // Provenance rides the document (spec: provenance 如实记录来源实例与时间).
       _promotion: {

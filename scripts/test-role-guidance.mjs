@@ -124,3 +124,18 @@ test("成员无角色行时首次提案以空器官建版本 0；不存在的成
   assert.deepEqual(db.getRoleState("f9", "m9").organs, {});
   assert.ok(db.submitGuidancePatch({ fleetId: "f9", memberId: "nope", baseVersion: 0, organ: "charter", content: "c", author: human, reason: "r" }).error);
 });
+
+test("晋升清单：逐岗带器官与已生效胜任力，已删岗不计入", () => {
+  const db = freshRole();
+  db.createFleet({ id: "f7", name: "f", ownerEmail: "o@x" });
+  db.createMember({ id: "a1", fleetId: "f7", title: "a", targetKind: "tool", targetId: "s::t" });
+  db.createMember({ id: "a2", fleetId: "f7", title: "b", targetKind: "tool", targetId: "s::t" });
+  db.upsertRoleState({ fleetId: "f7", memberId: "a1", organs: { charter: "c1" } });
+  db.upsertRoleState({ fleetId: "f7", memberId: "a2", organs: { charter: "c2" } });
+  db.upsertCompetenceCandidate({ fleetId: "f7", memberId: "a1", pageRef: "pg", evidence: {}, state: "active" });
+  db.upsertCompetenceCandidate({ fleetId: "f7", memberId: "a1", pageRef: "pg2", evidence: {}, state: "candidate" });
+  const roles = db.rolesForPromotion("f7");
+  assert.deepEqual(roles.map((r) => r.memberId), ["a1", "a2"]);
+  assert.deepEqual(roles[0].competence, ["pg"]);
+  assert.equal(roles[0].organs.charter, "c1");
+});

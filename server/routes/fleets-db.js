@@ -2990,6 +2990,23 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
     })();
   }
 
+  // 舰队级晋升清单（agent-as-employee-model 3.1）：逐岗的角色声明与已生效
+  // 胜任力引用，随实例→Studio 草稿一起进基因组版本。不含记忆条目。
+  function rolesForPromotion(fleetId) {
+    return listRoleStates(fleetId)
+      .filter((r) => !isDeadRole(r))
+      .map((r) => ({
+        memberId: r.memberId,
+        organs: r.organs,
+        genome: r.genome,
+        competence: listCompetenceCandidates(fleetId, { memberId: r.memberId, state: "active" }).map((c) => c.pageRef),
+      }));
+  }
+  // 已删岗的角色行不算晋升内容（fleet_members 里没有它）。
+  function isDeadRole(r) {
+    return !getMember(r.memberId);
+  }
+
   // 晋升载荷：器官声明 + 已生效胜任力引用 + 出处；不含任何记忆条目。
   // 落成基因组新版本走既有 fork 草稿管线（调用方负责）。
   function promotionPayload(fleetId, memberId, { actor }) {
@@ -3282,6 +3299,7 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
     rejectGuidancePatch,
     cloneRole,
     promotionPayload,
+    rolesForPromotion,
     close,
   };
 }
