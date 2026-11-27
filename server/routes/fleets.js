@@ -632,6 +632,18 @@ function deriveConsoleSlug(db, fleet) {
 // the drift this repo keeps paying for. The guard narrows that second mount to the
 // bridge paths, because the router also carries owner-facing routes (create/patch
 // fleet, members, cadence) that a runner token must never reach.
+// 额度报表 → 诊断要的证据（各模型占用率）。读不到返回 null，诊断据此报「未取得」。
+function budgetRowsFor(ctx) {
+  try {
+    return (ctx?.modelBudget?.report?.({ sinceDays: 30 })?.models ?? []).map((m) => ({
+      model: m.model, tier: m.tier, used: m.used, limit: m.limit,
+      pct: m.utilization == null ? 0 : m.utilization * 100,
+    }));
+  } catch {
+    return null;
+  }
+}
+
 // 失败分组 + 备选模型缺口（fleet-failure-diagnosis）。纯派生：复用既有回合读面，
 // 不新增查询口径。窗口与 budgetPressure 一致（24h）。
 function failureGroupsFor(db, fleetId, members, { windowMs = 24 * 3600_000, now = Date.now() } = {}) {
@@ -1044,8 +1056,13 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         limit: limit + 1,
       });
       const page = rows.slice(0, limit);
+      // 诊断（fleet-failure-diagnosis）：检查器读的是这条每岗路由，舰队级那条
+      // 只服务执行时间线——两处必须同一口径，否则「API 有诊断、界面没诊断」。
       res.json({
-        turns: page.map(turnTimelineEntry),
+        turns: page.map((t) => ({
+          ...turnTimelineEntry(t),
+          diagnosis: diagnoseFailure(t, { budgets: budgetRowsFor(ctx), member }),
+        })),
         nextBefore: rows.length > limit ? page[page.length - 1].id : null,
       });
     } catch (err) {
@@ -1072,15 +1089,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       const db = getFleetDatabase();
       // 失败诊断（fleet-failure-diagnosis）：证据取既有额度报表与岗位声明，
       // 读不到时诊断如实标「未取得」，绝不伪造 0。
-      let budgets = null;
-      try {
-        budgets = (ctx?.modelBudget?.report?.({ sinceDays: 30 })?.models ?? []).map((m) => ({
-          model: m.model, tier: m.tier, used: m.used, limit: m.limit,
-          pct: m.utilization == null ? 0 : m.utilization * 100,
-        }));
-      } catch {
-        budgets = null;
-      }
+      const budgets = budgetRowsFor(ctx);
       const membersById = Object.fromEntries(db.listMembers(owned.fleet.id).map((m) => [m.id, m]));
       res.json({
         turns: db.listFleetTurnEvents(owned.fleet.id, { status, source, limit }).map((t) => ({

@@ -92,3 +92,13 @@ test("真正的未归类文本仍不猜测", () => {
   const d = diagnoseFailure(turn({ errorKind: "other", error: 'malformed prompt variable reference "{{PACK_ID:x}}"' }));
   assert.equal(d.covered, false);
 });
+
+// 2026-11-27 生产实撞：检查器读的是每岗路由 /members/:mid/turns，我只给舰队级
+// 那条加了诊断，于是「API 有、界面没有」。这条钉住两处同口径。
+test("每岗与舰队级两条路由都必须挂诊断（生产实撞的形状）", async () => {
+  const src = await (await import("node:fs/promises")).readFile(new URL("../server/routes/fleets.js", import.meta.url), "utf8");
+  const memberRoute = src.slice(src.indexOf('router.get("/:id/members/:mid/turns"'), src.indexOf('router.get("/:id/members/:mid/turns"') + 3000);
+  const fleetRoute = src.slice(src.indexOf('router.get("/:id/turns"'), src.indexOf('router.get("/:id/turns"') + 3000);
+  assert.match(memberRoute, /diagnosis:\s*diagnoseFailure/, "每岗路由必须挂诊断");
+  assert.match(fleetRoute, /diagnosis:\s*diagnoseFailure/, "舰队级路由必须挂诊断");
+});
