@@ -118,3 +118,10 @@ test("error_kind=other 但文本是 budget_exhausted ⇒ 按额度处置（生�
   assert.equal(d.kind, "budget");
   assert.equal(d.action.op, "set-fallback");
 });
+
+test("429「上游账号队列满」按上游处置（本周 59 次）", () => {
+  const d = diagnoseFailure(turn({ errorKind: "other", error: '429: {"message":"Upstream account queue full, please retry later"}' }));
+  assert.equal(d.covered, true);
+  assert.equal(d.kind, "model_upstream");
+  assert.equal(d.action.op, "retry-later");
+});
