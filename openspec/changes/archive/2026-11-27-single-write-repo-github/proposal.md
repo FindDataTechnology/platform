@@ -1,5 +1,17 @@
 # Proposal
 
+> **2026-11-27 决定：不做（wont-do）。** 用户确认：保留两个仓（写入口 + `platform` CI 跑场）是必要的。
+>
+> - 「GitHub 只留一个仓」在 ArgoCD 只能读 Gitee 的约束下本来就不成立；方案 A 落地后仍是三个面
+>   （私仓写入口 + `platform` + Gitee 镜像），换来的只有 `origin` 统一。
+> - 促成此 change 的两个事故现在都有挡法：`scripts/check-ci-mirror.mjs`（三值退出码，`2` 不得读作正常）、
+>   `publish-ci-mirror.mjs` + launchd 6h 同步、`.githooks/pre-push` 按 GitHub 真实可见性拦非 main 推公开面。
+> - 迁移成本：184 分支 + 6 tag 全历史、75 条 `EXCLUDE_PATHS` + 4,265 个 archive 文件盘点、
+>   3 个脚本 + launchd + 部署清单注释联动，且迁移需冻结窗口。
+> - 值得留下的教训（已不需要 change 承载）：私有仓 Actions 确证死（账单，job steps 为空）；
+>   archive 敏感面 69 个文件含节点名 / mesh IP；`paas` 的 `origin` 指 Gitee，不要对它 `git push origin`。
+> - tasks §4.6「CI 转绿」不属于本 change，属发布链健康，随归档移交。
+
 ## Why
 
 用户 2026-11-23 定的长期形态：**GitHub 上只留一个仓，Gitee 降级为只读查询备份，以后的迭代都在 GitHub 完成。**
