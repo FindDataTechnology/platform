@@ -98,3 +98,11 @@ test("克隆角色：目标舰队须同属主；成功后目标岗带器官与�
   const again = await call("POST", "/members/m1/role/clone", { toFleetId: tgt.id, toMemberId: "tm1" });
   assert.equal(again.status, 409);
 });
+
+test("晋升预览含胜任力引用、不含记忆内容；不存在角色 404", async () => {
+  const r = await call("GET", "/members/m1/role/promotion");
+  assert.equal(r.status, 200);
+  assert.equal(r.body.provenance.role.includes("m1"), true);
+  assert.ok(Array.isArray(r.body.competence));
+  assert.equal((await call("GET", "/members/nope/role/promotion")).status, 404);
+});

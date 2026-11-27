@@ -85,6 +85,16 @@ export function createRoleGuidanceRoutes(app, ctx = null, { mount = "/api/fleets
     res.json({ member: db.getMember(m.id) });
   });
 
+  // Promotion payload preview (agent-as-employee-model 3.3): what a role would
+  // contribute to a new genome version — declarations + active competence refs,
+  // never memory entries. Creating the genome version stays the studio's job.
+  router.get("/:id/members/:memberId/role/promotion", (req, res) => {
+    const o = owned(req, res); if (!o) return;
+    const r = getFleetDatabase().promotionPayload(o.fleet.id, req.params.memberId, { actor: o.user.email });
+    if (r.error) return res.status(404).json(r);
+    res.json(r);
+  });
+
   // Clone a role into another fleet/member (agent-as-employee-model 3.2).
   // Authorization: the caller must own BOTH fleets — the source holds the memory
   // being copied, the target receives it.
