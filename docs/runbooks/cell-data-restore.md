@@ -4,7 +4,7 @@
 > kubeconfig 与 platform Deployment 权限）。目标：把单个 cell 恢复到某个时间点，
 > 不连带重启其它租户。
 >
-> 备份的权威清单与产生逻辑在 `fd-infra-deploy/all-services/prod/platform-state-backup.yaml`
+> 备份的权威清单与产生逻辑在部署仓的 `platform-state-backup` 清单
 > （每晚 01:55 CST，与 platform 同节点，写 `platform-state-dump` PVC）。它已经：
 > 逐 cell 对 `data/data/app.db` 做 `sqlite3 .backup` + `PRAGMA integrity_check`，
 > 清空审计列 `chat_messages.blocks`，镜像成 `cells/<id>/data/app.db` 布局后打成
@@ -87,5 +87,5 @@
 
 - 备份是明文库：PVC 访问权 = 全租户数据访问权。
 - 备份产物与源同盘、靠整机包出远门；**不要**把恢复用的 shell pod 与夜间 job 同时挂 PVC。
-- 本仓 `k8s/cell-backup-cronjob.yaml` 已删除：生产已有的 `platform-state-backup` 覆盖更强，
+- 本仓曾在 `k8s/` 下放过一份 cell 备份 CronJob，已删除：生产已有的 `platform-state-backup` 覆盖更强，
   不再造第二份备份。
