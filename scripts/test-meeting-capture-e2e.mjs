@@ -46,6 +46,9 @@ const OTHER = "other@corp.test";
 const { registerZhiyuRoutes } = await import("../gateway/zhiyu/index.js");
 const { createVoiceRoute } = await import("../gateway/zhiyu/voice-route.js");
 const { registerAuth } = await import("../server/auth.js");
+// Internal doors verify a per-cell credential (harden-cell-isolation 1.1).
+const { cellCredential } = await import("../gateway/cell-credential.js");
+const TOKEN = cellCredential(SECRET, "0123456789abcdef");
 const db = await import("../db.js");
 const voice = await import("../server/routes/voice.js");
 const captureStore = await import("../server/voice-capture.js");
@@ -163,7 +166,7 @@ test("3.3 the platform carries meetingId across the hop, and a standalone payloa
   });
   const gw = await listen(spy);
   process.env.GATEWAY_INTERNAL_URL = gw.base;
-  process.env.CELL_GATEWAY_SECRET = SECRET;
+  process.env.CELL_GATEWAY_SECRET = TOKEN;
 
   const p = await listen(platformApp());
   const roomId = "zy_aaaaaaaaaaaaaaa1";
@@ -218,7 +221,7 @@ async function bootRealGateway({ resolveUser = () => null } = {}) {
   });
   const gw = await listen(gwApp);
   process.env.GATEWAY_INTERNAL_URL = gw.base;
-  process.env.CELL_GATEWAY_SECRET = SECRET;
+  process.env.CELL_GATEWAY_SECRET = TOKEN;
 
   const store = zhiyu.store;
   const room = store.roomCreate({ title: "双人会议房", ownerEmail: OWNER });

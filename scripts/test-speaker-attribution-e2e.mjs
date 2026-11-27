@@ -40,6 +40,11 @@ const OTHER = "other@corp.test";
 const { registerZhiyuRoutes } = await import("../gateway/zhiyu/index.js");
 const { createVoiceRoute } = await import("../gateway/zhiyu/voice-route.js");
 const { GATEWAY_SECRET_HEADER } = await import("../server/auth.js");
+// Internal doors verify a per-cell credential (harden-cell-isolation 1.1), not
+// the master — mint the token the gateway would present for one cell.
+const { cellCredential } = await import("../gateway/cell-credential.js");
+const CELL_ID = "0123456789abcdef";
+const TOKEN = cellCredential(SECRET, CELL_ID);
 const { registerAuth } = await import("../server/auth.js");
 const db = await import("../db.js");
 const voice = await import("../server/routes/voice.js");
@@ -122,7 +127,7 @@ async function boot() {
   });
   const gw = await listen(gwApp);
   process.env.GATEWAY_INTERNAL_URL = gw.base;
-  process.env.CELL_GATEWAY_SECRET = SECRET;
+  process.env.CELL_GATEWAY_SECRET = TOKEN;
 
   const ctx = {
     app: express().use(express.json()),
@@ -284,7 +289,7 @@ test("6.2 机器面只收带证据的消息：一条没有证据就整批拒绝�
   const before = t.zhiyu.store.messagesAfter(room.id, 0, { limit: 100 }).length;
 
   const refused = await call(t.gw.base, "POST", `/api/zhiyu/capture-ingest/rooms/${room.id}/messages`, {
-    headers: { [GATEWAY_SECRET_HEADER]: SECRET, "x-actor-email": OWNER },
+    headers: { [GATEWAY_SECRET_HEADER]: TOKEN, "x-actor-email": OWNER },
     body: { messages: [{ content: "有证据的", capture: { streamId: "s1", mode: "per_stream" } }, { content: "没有证据的" }] },
   });
   assert.equal(refused.status, 400);
@@ -309,13 +314,13 @@ test("6.2 机器面拒绝无凭据、非成员与不存在的房间", async () =
   assert.equal(noSecret.status, 401);
 
   const stranger = await call(t.gw.base, "POST", `/api/zhiyu/capture-ingest/rooms/${room.id}/messages`, {
-    headers: { [GATEWAY_SECRET_HEADER]: SECRET, "x-actor-email": "stranger@corp.test" },
+    headers: { [GATEWAY_SECRET_HEADER]: TOKEN, "x-actor-email": "stranger@corp.test" },
     body: { messages: msg },
   });
   assert.equal(stranger.status, 403, "正是「不是这间房的人不能把录音塞进来」");
 
   const missing = await call(t.gw.base, "POST", "/api/zhiyu/capture-ingest/rooms/zy_ffffffffffffffffff/messages", {
-    headers: { [GATEWAY_SECRET_HEADER]: SECRET, "x-actor-email": OWNER },
+    headers: { [GATEWAY_SECRET_HEADER]: TOKEN, "x-actor-email": OWNER },
     body: { messages: msg },
   });
   assert.equal(missing.status, 404);
