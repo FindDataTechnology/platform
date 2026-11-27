@@ -130,6 +130,14 @@ interface TurnRow {
   startedAt: number;
   endedAt: number;
   sessionId: string | null;
+  // 失败诊断（fleet-failure-diagnosis）：服务端把 error_kind 翻成人话 + 一条动作。
+  diagnosis?: {
+    covered: boolean;
+    kind: string | null;
+    verdict: string | null;
+    evidence: Record<string, unknown>;
+    action: { op: string; hint: string } | null;
+  } | null;
 }
 
 interface ReportRow {
@@ -678,7 +686,23 @@ export function MemberInspector({
                     ↗
                   </button>
                 ) : null}
-                {tu.errorKind ? <span className="w-full truncate text-muted-foreground" title={tu.error ?? undefined}>{tu.errorKind}</span> : null}
+                {tu.diagnosis ? (
+                  <span className="w-full" data-testid={`turn-diagnosis-${tu.id}`}>
+                    {tu.diagnosis.covered && tu.diagnosis.action ? (
+                      <>
+                        <span className="block text-destructive">{t(`fleets.diagnosis.${tu.diagnosis.kind}`)}</span>
+                        <span className="block text-muted-foreground">{t(`fleets.diagnosis.action.${tu.diagnosis.action.op}`)}</span>
+                      </>
+                    ) : (
+                      <span className="block text-muted-foreground">
+                        {t("fleets.diagnosis.uncovered")}
+                        {tu.diagnosis.evidence?.errorKind ? ` · ${String(tu.diagnosis.evidence.errorKind)}` : ""}
+                      </span>
+                    )}
+                  </span>
+                ) : tu.errorKind ? (
+                  <span className="w-full truncate text-muted-foreground" title={tu.error ?? undefined}>{tu.errorKind}</span>
+                ) : null}
               </div>
             ))}
             {turnsBefore != null ? (

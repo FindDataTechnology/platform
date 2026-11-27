@@ -4042,6 +4042,18 @@
         "guidance": "外部指导",
         "promotion": "晋升"
       }
+    },
+    "diagnosis": {
+      "budget": "额度耗尽：所有候选模型都超限",
+      "timeout": "回合超时未完成",
+      "model_upstream": "模型上游不可用",
+      "uncovered": "无诊断（此类失败暂无归因）",
+      "action": {
+        "set-fallback": "动作：为这些岗位配置备选模型",
+        "raise-timeout": "动作：调高回合超时上限",
+        "raise-time-budget": "动作：调高单轮时间预算或拆分任务",
+        "retry-later": "动作：稍后重试；连续多轮应切备选模型"
+      }
     }
   },
   "facetCurate": {

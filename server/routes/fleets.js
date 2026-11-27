@@ -8,10 +8,13 @@
 // owner; writes are owner-scoped by fleet.ownerEmail.
 
 import { Router } from "express";
+import { readdir, stat } from "node:fs/promises";
+import path from "node:path";
 import { fetchLexUsageFor, fetchWireUsageFor } from "../../lib/board-adapters.js";
 // Authorization policy is configuration, not constants (add-personal-staff-fleet
 // 3b.2 / 3c.1): see lib/agent-authorization.js for the keys and defaults.
 import { auditorMayReadDeputyQueue } from "../../lib/agent-authorization.js";
+import { groupFailures, fallbackGap, diagnoseFailure } from "../../lib/failure-diagnosis.js";
 import * as cron from "../../cron.js";
 import * as catalog from "../../catalog.js";
 import * as chatHistory from "../../chat-history.js";
@@ -629,6 +632,22 @@ function deriveConsoleSlug(db, fleet) {
 // the drift this repo keeps paying for. The guard narrows that second mount to the
 // bridge paths, because the router also carries owner-facing routes (create/patch
 // fleet, members, cadence) that a runner token must never reach.
+// 失败分组 + 备选模型缺口（fleet-failure-diagnosis）。纯派生：复用既有回合读面，
+// 不新增查询口径。窗口与 budgetPressure 一致（24h）。
+function failureGroupsFor(db, fleetId, members, { windowMs = 24 * 3600_000, now = Date.now() } = {}) {
+  let turns;
+  try {
+    turns = db.listFleetTurnEvents(fleetId, { status: "failed", limit: 500 }).filter((t) => (t.startedAt ?? 0) >= now - windowMs);
+  } catch {
+    return null;
+  }
+  const groups = groupFailures(turns);
+  if (!groups) return null;
+  const byId = Object.fromEntries((members ?? []).map((m) => [m.id, m]));
+  const gap = fallbackGap(turns, byId);
+  return { ...groups, fallbackGap: gap ? { members: gap.members, missingFallback: gap.missingFallback } : null };
+}
+
 export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guard = null } = {}) {
   const resolveUser = resolveUserFactory(ctx);
   // Tests inject a fake universe through ctx; production always resolves
@@ -1051,7 +1070,24 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       }
       const limit = Math.min(Number(req.query.limit) || 50, 100);
       const db = getFleetDatabase();
-      res.json({ turns: db.listFleetTurnEvents(owned.fleet.id, { status, source, limit }).map(turnTimelineEntry) });
+      // 失败诊断（fleet-failure-diagnosis）：证据取既有额度报表与岗位声明，
+      // 读不到时诊断如实标「未取得」，绝不伪造 0。
+      let budgets = null;
+      try {
+        budgets = (ctx?.modelBudget?.report?.({ sinceDays: 30 })?.models ?? []).map((m) => ({
+          model: m.model, tier: m.tier, used: m.used, limit: m.limit,
+          pct: m.utilization == null ? 0 : m.utilization * 100,
+        }));
+      } catch {
+        budgets = null;
+      }
+      const membersById = Object.fromEntries(db.listMembers(owned.fleet.id).map((m) => [m.id, m]));
+      res.json({
+        turns: db.listFleetTurnEvents(owned.fleet.id, { status, source, limit }).map((t) => ({
+          ...turnTimelineEntry(t),
+          diagnosis: diagnoseFailure(t, { budgets, member: membersById[t.memberId] ?? null }),
+        })),
+      });
     } catch (err) {
       console.error("[fleets] fleet turns error:", err.message);
       res.status(500).json({ error: err.message || "internal error" });
@@ -1204,6 +1240,78 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       });
     } catch (err) {
       console.error("[fleets] run detail error:", err.message);
+      res.status(500).json({ error: err.message || "internal error" });
+    }
+  });
+
+  // A run's workbench files (fleet-run-workbench §4.2): the read face the
+  // console uses to inspect what a run wrote. The address is the one stamped on
+  // the run's turns (`detail.workbench.cwd`); a run whose turns recorded none
+  // answers honestly (no bench, not an empty bench). Files themselves are
+  // served by /api/files?root=workbench&turn=<turnId> (that route owns the
+  // byte-serving safety properties); this lists the tree so the console can
+  // render it. Owner-gated by the same requireOwnedFleet as every run read.
+  router.get("/:id/runs/:runId/workbench", async (req, res) => {
+    try {
+      const owned = requireOwnedFleet(req, res);
+      if (!owned) return;
+      const db = getFleetDatabase();
+      const run = db.getRun(req.params.runId);
+      if (!run || run.fleetId !== owned.fleet.id) {
+        return res.status(404).json({ error: "Run not found" });
+      }
+      // The FIRST turn of the run that recorded a workbench is authoritative —
+      // every turn of one run shares one bench by design (D1: the address is
+      // the run's, keyed on claimRef).
+      const turn = (db.listRunTurns(run.runId) ?? []).find((e) => e?.detail?.workbench?.cwd);
+      const wb = turn?.detail?.workbench ?? null;
+      // The recorded per-run change list (measured at settlement, §3-rev): sent
+      // verbatim so the console shows the same list the ledger holds, including
+      // an ok:false "未取得 + 原因" shape rather than an empty success.
+      const changes = turn?.detail?.workbenchChanges ?? null;
+      // Promotion reading, rendered as the spec's operator copy (§: 非 git 工作台
+      // 的产物必须走显式晋升 — "改动 N、晋升 0"). Null when the backend is git
+      // (a commit IS the promotion) or nothing changed.
+      const promoSrc = turn?.detail?.workbenchPromotion ?? null;
+      const promotion = promoSrc ? { ...promoSrc, message: `改动 ${promoSrc.changed} 个文件、晋升 ${promoSrc.promoted} 个` } : null;
+      if (!wb?.cwd) {
+        return res.json({ workbench: null, changes, promotion, files: [], reason: "该运行未记录工作台（可能尚未结算，或部署未声明 auto）" });
+      }
+      // What the run WROTE is `changes.files` (its diff vs the workbench start),
+      // NOT the whole worktree — a worktree is a full checkout of the repo (500+
+      // files), so walking it buries the run's actual output and the cap would
+      // list the repo, not the run. Only when no change list was recorded (an
+      // in-flight turn before settlement) do we fall back to listing the tree,
+      // and even then it is the honest "no measurement yet", not "these are the
+      // changes". A recorded `ok:false` (未取得) is passed through untouched.
+      let entries = [];
+      if (!changes) {
+        try {
+          const walk = async (dir, rel) => {
+            for (const d of await readdir(dir, { withFileTypes: true })) {
+              const child = path.join(dir, d.name);
+              const childRel = rel ? `${rel}/${d.name}` : d.name;
+              if (d.isDirectory()) { await walk(child, childRel); continue; }
+              if (!d.isFile()) continue;
+              const st = await stat(child).catch(() => null);
+              entries.push({ path: childRel, bytes: st?.size ?? null });
+              if (entries.length >= 500) return; // shortcut: cap; raise if a bench routinely exceeds it
+            }
+          };
+          await walk(wb.cwd, "");
+        } catch (e) {
+          // An unreadable/removed bench (past its retention window) is a fact,
+          // not a 500 — say so. The recorded change list still answers.
+          return res.json({ workbench: wb, changes, promotion, files: [], reason: `工作台目录不可读（可能已过保留期被回收）：${e?.message || e}` });
+        }
+      } else if (changes.ok && Array.isArray(changes.files)) {
+        // The run's actual output is the change list — surface it as `files` so a
+        // client need not know the two shapes differ.
+        entries = changes.files;
+      }
+      res.json({ workbench: wb, changes, promotion, files: entries });
+    } catch (err) {
+      console.error("[fleets] run workbench error:", err.message);
       res.status(500).json({ error: err.message || "internal error" });
     }
   });
@@ -2079,6 +2187,9 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
           // quota, not a bad post. Null when nothing failed on it — the read
           // face shows a banner only for a real condition, never a zero state.
           budgetPressure: db.budgetPressure(owned.fleet.id),
+          // 失败分组（fleet-failure-diagnosis）：四组之和恒等于窗口内失败总数；
+          // 零失败时为 null —— 「没有失败」与「四组都是 0」不是同一件事。
+          failureGroups: failureGroupsFor(db, owned.fleet.id, members),
         },
         template: templateNotice(owned.fleet),
         // 7.2 回链: the page's detail pane fetches THIS route (cockpit), so the
@@ -4081,9 +4192,6 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       skills: Array.isArray(manifest?.skills) ? manifest.skills : [],
       monitoring: {},
       acceptance: [],
-      // 角色声明与胜任力引用（agent-as-employee-model 3.1）：只带声明与引用，
-      // 记忆条目不在晋升范围内。
-      roles: getFleetDatabase().rolesForPromotion(fleet.id),
       board: {},
       // Provenance rides the document (spec: provenance 如实记录来源实例与时间).
       _promotion: {

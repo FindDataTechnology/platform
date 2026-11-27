@@ -158,7 +158,8 @@ interface FleetDetail {
   // Cockpit aggregate (agent-fleet-templates): the rest of the one-round-trip.
   decisions?: DecisionItem[];
   stream?: { memberId: string; title: string; status: MemberView["status"]; latestReport: LatestReport | null }[];
-  health?: { onDuty: number; paused: number; missing: number; vacant: number; passive: number; failing?: number; total: number; budgetPressure?: { members: number; failures: number; since: number | null; windowHours: number } | null };
+  health?: { onDuty: number; paused: number; missing: number; vacant: number; passive: number; failing?: number; total: number; budgetPressure?: { members: number; failures: number; since: number | null; windowHours: number } | null;
+    failureGroups?: { budget: number; timeout: number; model_upstream: number; other: number; total: number; fallbackGap: { members: number; missingFallback: number } | null } | null };
   // Orchestration read view (agent-fleet-orchestration): mode/constraints +
   // the read-time edge set (supervisor's implicit edges are marked).
   orchestration?: {
@@ -1188,6 +1189,36 @@ export function FleetsPage() {
                   {detail.health.budgetPressure.since ? (
                     <span className="ml-1 text-destructive/80">
                       {t("fleets.health.budgetSince", { time: new Date(detail.health.budgetPressure.since).toLocaleString() })}
+                    </span>
+                  ) : null}
+                </div>
+              ) : null}
+
+              {/* Failure groups (fleet-failure-diagnosis): the other 55% of
+                  failures had no outlet. Four named groups, their sum is the
+                  window total, and the two actions an owner can take (top up,
+                  or declare a fallback) are each named where they belong. */}
+              {detail.health?.failureGroups ? (
+                <div className="mt-2 flex flex-wrap items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-xs" data-testid="fleet-failure-groups">
+                  <span className="font-medium">{t("fleets.health.failureGroups.title")}</span>
+                  {(["model_upstream", "timeout", "budget", "other"] as const).map((k) =>
+                    detail.health!.failureGroups![k] > 0 ? (
+                      <span key={k} data-testid={`failure-group-${k}`} className="rounded-full bg-muted px-2 py-0.5">
+                        {t(`fleets.health.failureGroups.${k}`)} {detail.health!.failureGroups![k]}
+                      </span>
+                    ) : null,
+                  )}
+                  {detail.health.failureGroups.total > 0 ? (
+                    <span className="text-muted-foreground">
+                      {t("fleets.health.failureGroups.total", { total: detail.health.failureGroups.total })}
+                    </span>
+                  ) : null}
+                  {detail.health.failureGroups.fallbackGap && detail.health.failureGroups.fallbackGap.missingFallback > 0 ? (
+                    <span className="text-warning" data-testid="failure-group-fallback-gap">
+                      {t("fleets.health.failureGroups.fallbackGap", {
+                        missing: detail.health.failureGroups.fallbackGap.missingFallback,
+                        members: detail.health.failureGroups.fallbackGap.members,
+                      })}
                     </span>
                   ) : null}
                 </div>

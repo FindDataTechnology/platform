@@ -4042,6 +4042,18 @@
         "guidance": "guidance",
         "promotion": "promotion"
       }
+    },
+    "diagnosis": {
+      "budget": "Budget exhausted: every candidate model is over its limit",
+      "timeout": "Turn timed out",
+      "model_upstream": "Model upstream unavailable",
+      "uncovered": "No diagnosis for this failure type",
+      "action": {
+        "set-fallback": "Action: declare a fallback model for these posts",
+        "raise-timeout": "Action: raise the turn timeout",
+        "raise-time-budget": "Action: raise the per-turn time budget or split the task",
+        "retry-later": "Action: retry later; switch to the fallback if it repeats"
+      }
     }
   },
   "facetCurate": {

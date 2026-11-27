@@ -4042,6 +4042,18 @@
         "guidance": "accompagnement",
         "promotion": "promotion"
       }
+    },
+    "diagnosis": {
+      "budget": "Budget épuisé sur tous les modèles",
+      "timeout": "Délai du tour dépassé",
+      "model_upstream": "Service du modèle indisponible",
+      "uncovered": "Aucun diagnostic pour ce type",
+      "action": {
+        "set-fallback": "Action : déclarer un modèle de repli",
+        "raise-timeout": "Action : augmenter le délai du tour",
+        "raise-time-budget": "Action : augmenter le budget de temps ou découper la tâche",
+        "retry-later": "Action : réessayer plus tard ; basculer sur le repli si cela se répète"
+      }
     }
   },
   "facetCurate": {

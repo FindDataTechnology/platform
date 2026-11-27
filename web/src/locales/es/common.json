@@ -4042,6 +4042,18 @@
         "guidance": "orientación",
         "promotion": "ascenso"
       }
+    },
+    "diagnosis": {
+      "budget": "Presupuesto agotado en todos los modelos",
+      "timeout": "El turno agotó el tiempo",
+      "model_upstream": "Servicio del modelo no disponible",
+      "uncovered": "Sin diagnóstico para este tipo",
+      "action": {
+        "set-fallback": "Acción: declarar un modelo alternativo",
+        "raise-timeout": "Acción: subir el tiempo límite del turno",
+        "raise-time-budget": "Acción: subir el presupuesto de tiempo o dividir la tarea",
+        "retry-later": "Acción: reintentar más tarde; usar el alternativo si se repite"
+      }
     }
   },
   "facetCurate": {
