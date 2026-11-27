@@ -65,8 +65,10 @@
 - `test-speaker-attribution-e2e` / `test-meeting-capture-e2e`：两个 e2e 起的是**真** zhiyu 机器门，
   却拿 master 当凭据（现在是按 cell 的 token）→ 已改为铸一个 cell 的 token，两套全绿。
 - `facet/cli/facet.js:1705` 的 lint（`prevEnv` 未用）另有会话并行在修（`8db4dc36`）。
-- 仍红但与本次无关（基线 `b45a32c32` 上同样红）：`test-agent-studio` 的 3 条前端模板断言
-  （`web/src/pages/AgentStudioPage.tsx` 的模板与测试期望不一致），由 studio 那条线处理。
+- 仍红但与本次无关——在**改动前基线 `b45a32c32` 上逐条复现**过同样的红，由各自那条线处理：
+  `test-agent-studio`（3 条前端模板断言）、`test-tool-description-overlay`（4 个 trade 工具无标签）、
+  `test-pack-cell`（`awaiting-local-binding` 期望 vs `unavailable`）、
+  `test-registry-bridge`（显式 endpoint 被覆盖）。
 
 **已知风险（未在本机验证）**
 - 6.1 的「登记库写失败」没有自动化注入测试；逻辑是布尔前置，未实测锁/满盘。
