@@ -1,13 +1,14 @@
 # Tasks
 
-> **2026-11-25 复核留任**：0/27。零开工，delta 8 条未合主 spec。是真未开工的欠账。
+> **2026-11-27 状态**：§1 原语已合回 `main`（cherry-pick `749f986ac`，16/16 测试在 main 上重跑全绿）。
+> **§2+ 的阻塞已解除**：2026-11-26 记录的「cheap 集群不可达」不再成立——`kubectl --context cheap get nodes`
+> 今日 7 节点全 Ready，`fd-prod/platform` pod 正常在跑。§2（接线到 spawn）可以开工了。
 >
-> **2026-11-26 进展：§1 原语全部完成（1.1–1.5）**，`lib/run-worktree.js` + 16 条测试全绿，
-> 已提交推送（`8fb7eadea`）。§5.2/5.4/5.5 的**原语层**判据已跑过并如实标注「执行面待 §2」。
-> 剩余 §2（接线到 spawn）、§3（变更摘要）、§4（检视面）**全部要真起 worker / 真跑回合 /
-> 读运行台账**，而这些都要 `cheap` 集群可达——当日集群因 `chengsi` 整机失联而 API server
-> 不可达（见 `fd-infra-deploy/docs/incident-2026-11-26-chengsi-offline-platform-outage.md`）。
-> 因此 §2+ 停在这里，不是没做，是**做不了**。
+> **2026-11-25 复核留任（历史）**：0/27。零开工，delta 8 条未合主 spec。是真未开工的欠账。
+>
+> **2026-11-26 进展（历史）**：§1 原语全部完成（1.1–1.5），`lib/run-worktree.js` + 16 条测试全绿，
+> 提交在分支 `add-ios-macos-lane`（`8fb7eadea`）。§5.2/5.4/5.5 的**原语层**判据已跑过并如实标注
+> 「执行面待 §2」。§2+ 当时因 `cheap` 集群不可达（`chengsi` 整机失联）停摆。
 
 
 ## 1. 工作台原语（P0，默认 off）—— **已完成（2026-11-26，`lib/run-worktree.js` + `scripts/test-run-worktree.mjs`，16/16 绿）**

@@ -1,3 +1,11 @@
+> **2026-11-27 delta 已重写（仍不可归档）**：旧 delta 写于 2026-11-10，而主 spec 在 2026-11-17 被
+> `add-team-building-first-run` 重写过（引入「成品 / 建队」两类框架与独立的 Builder Requirement）。
+> 旧 MODIFIED 块会把那条 Requirement 整块替换、吞掉两类框架与 Builder 场景——`openspec validate --strict`
+> 现已能判红（会点名缺失的 scenario）。已按今天的主 spec 全文重写 delta：保留两类框架与全部既有
+> scenario，只追加「投研交易舱」第七支，并把不行动条件从「四条」订正为**五条**（与
+> `openspec/specs/investment-trading-fleet/spec.md` 的 fail-closed 列表逐条对位）。
+> **剩 2.1 仍需市场 `packId`**：`facet publish` 是外发动作，须用户拍板后才能执行，故本 change 仍不可归档。
+
 > **延后（2026-11-21）**：2.1 第六支「投研交易舱」尚未进 `web/src/lib/packGuides.ts` 与市场集合面，4.1 需匿名走查；种子与教程已就绪，剩 2 条。
 
 # Tasks: add-trading-starter-and-entry-paths

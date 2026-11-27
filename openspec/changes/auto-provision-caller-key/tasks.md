@@ -5,6 +5,15 @@
 - [ ] 1.1 读 `sub2api/backend/internal/server/routes/user.go` 与 `handler/api_key_handler.go::Create`，
   确认：客户身份 token 能否调 `POST /api/v1/keys` 铸**自己的**键；还是只有 admin 能铸、需「指定 owner」。
   **验证**：写清结论到本 change 的 design 补记；若只能代铸，列出「指定 owner」参数与审计落点。
+  - **2026-11-27 已查明（读码，非实测）**：**客户能铸自己的键**，无需代铸。
+    `backend/internal/server/routes/user.go:83-92` 把 `/keys` 挂在 `authenticated` 组下
+    （`jwtAuth` + `BackendModeUserGuard` + 全局按用户限流 + 审计），`keys.POST("", h.APIKey.Create)`
+    是用户级路由，**不是** `/admin/api-keys`；`handler/api_key_handler.go:306-326` 的
+    `Create` 从 `middleware2.GetAuthSubjectFromContext(c)` 取当前登录用户作 owner，
+    **不接收 owner 参数**——即键必然归调用者自己。admin 侧另有
+    `/admin/users/:id/api-keys`（`admin.go:315`）是**读**接口。
+    ⇒ 本 change 的 3.1 走「客户自己 OAuth 进 sub2api 铸键」是可行路径，D2 的「代铸 + 审计」
+      分支不必走。仍待 1.2 用测试账号实调坐实（键落客户用量面板）。
 - [ ] 1.2 用测试账号实调一次：客户 token → `POST /api/v1/keys` → 得到的键在**客户**用量面板可见。
   **验证**：键归属账号 == 客户账号（不是平台账号），用量面板能查到它。
 
