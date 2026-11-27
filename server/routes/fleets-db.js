@@ -2954,6 +2954,38 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
     return { ok: true, version: res.version };
   }
 
+  // ── 克隆与晋升（agent-as-employee-model 3.x）────────────────────────────────
+  // 克隆角色：带器官、基因组引用、已生效胜任力；领域记忆住在记忆服务，这里如实
+  // 标「待复制」而不是假装已带走。记忆属主授权由路由层判定后传入。
+  function cloneRole({ from, to, authorizedBy }) {
+    if (!authorizedBy) return { error: "memory-owner authorization required", missing: ["authorizedBy"] };
+    const src = getRoleState(from.fleetId, from.memberId);
+    if (!src) return { error: `role ${from.fleetId}/${from.memberId} not found` };
+    if (getRoleState(to.fleetId, to.memberId)) return { error: `role ${to.fleetId}/${to.memberId} already exists` };
+    return db.transaction(() => {
+      const role = upsertRoleState({ fleetId: to.fleetId, memberId: to.memberId, genome: src.genome ?? undefined, organs: src.organs });
+      const competence = listCompetenceCandidates(from.fleetId, { memberId: from.memberId, state: "active" });
+      for (const c of competence) {
+        upsertCompetenceCandidate({ fleetId: to.fleetId, memberId: to.memberId, pageRef: c.pageRef, evidence: { ...c.evidence, clonedFrom: `${from.fleetId}/${from.memberId}` }, state: "active" });
+      }
+      return { ok: true, role, competence: competence.length, domainMemory: "pending-memory-service-copy", authorizedBy };
+    })();
+  }
+
+  // 晋升载荷：器官声明 + 已生效胜任力引用 + 出处；不含任何记忆条目。
+  // 落成基因组新版本走既有 fork 草稿管线（调用方负责）。
+  function promotionPayload(fleetId, memberId, { actor }) {
+    const src = getRoleState(fleetId, memberId);
+    if (!src) return { error: `role ${fleetId}/${memberId} not found` };
+    return {
+      ok: true,
+      genomeBase: src.genome,
+      organs: src.organs,
+      competence: listCompetenceCandidates(fleetId, { memberId, state: "active" }).map((c) => c.pageRef),
+      provenance: { role: `${fleetId}/${memberId}`, roleVersion: currentRoleVersion(fleetId, memberId), actor, at: Date.now() },
+    };
+  }
+
   function rejectGuidancePatch(id, { by, reason }) {
     const p = getGuidancePatch(id);
     if (!p) return { error: "not found" };
@@ -3230,6 +3262,8 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
     listGuidancePatches,
     mergeGuidancePatch,
     rejectGuidancePatch,
+    cloneRole,
+    promotionPayload,
     close,
   };
 }

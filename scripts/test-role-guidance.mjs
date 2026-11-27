@@ -72,3 +72,30 @@ test("驳回需理由且终态", () => {
   assert.ok(db.rejectGuidancePatch(p.id, { by: human, reason: "off-charter" }).ok);
   assert.ok(db.mergeGuidancePatch(p.id, { by: human }).error);
 });
+
+test("克隆角色未授权被拒且不产生新角色", () => {
+  const db = freshRole();
+  const r = db.cloneRole({ from: { fleetId: "f1", memberId: "m1" }, to: { fleetId: "f1", memberId: "m2" } });
+  assert.ok(r.missing.includes("authorizedBy"));
+  assert.equal(db.getRoleState("f1", "m2"), null);
+});
+
+test("克隆角色带器官与已生效胜任力，如实标记领域记忆待复制", () => {
+  const db = freshRole();
+  db.upsertCompetenceCandidate({ fleetId: "f1", memberId: "m1", pageRef: "pg-1", evidence: {}, state: "active" });
+  db.upsertCompetenceCandidate({ fleetId: "f1", memberId: "m1", pageRef: "pg-2", evidence: {}, state: "candidate" });
+  const r = db.cloneRole({ from: { fleetId: "f1", memberId: "m1" }, to: { fleetId: "f2", memberId: "m1" }, authorizedBy: "owner@x" });
+  assert.equal(r.competence, 1);
+  assert.equal(r.domainMemory, "pending-memory-service-copy");
+  assert.equal(db.getRoleState("f2", "m1").organs.charter, "v0");
+  assert.deepEqual(db.listCompetenceCandidates("f2", { memberId: "m1" }).map((c) => c.pageRef), ["pg-1"]);
+});
+
+test("晋升载荷只含声明、已生效胜任力与出处，不含任何记忆条目", () => {
+  const db = freshRole();
+  db.upsertCompetenceCandidate({ fleetId: "f1", memberId: "m1", pageRef: "pg-1", evidence: { snippet: "secret domain fact" }, state: "active" });
+  const p = db.promotionPayload("f1", "m1", { actor: "owner@x" });
+  assert.deepEqual(p.competence, ["pg-1"]);
+  assert.equal(p.provenance.role, "f1/m1");
+  assert.ok(!JSON.stringify(p).includes("secret domain fact"));
+});
