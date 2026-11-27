@@ -88,3 +88,33 @@ test("非法 scope 被结构化拒绝", () => {
   const r = deriveCapabilities(M, { scope: "bogus" });
   assert.match(r.error, /scope must be one of/);
 });
+
+// roleSkillReport：agent-serving 的解析不再静默丢弃（capability-layer 2.3）
+test("roleSkillReport 把解析不到的声明放进 unresolved 而不是丢掉", async () => {
+  const { roleSkillReport } = await import("../lib/agent-serving.js");
+  const manifest = { skills: [{ name: "a", description: "A" }, { name: "b", description: "B" }] };
+  const agent = { id: "ag", resources: { skills: ["a", "zzz"] } };
+  const r = roleSkillReport(manifest, agent);
+  assert.deepEqual(r.resolved.map((s) => s.name), ["a"], "只解析到 a");
+  assert.deepEqual(r.unresolved, [{ name: "zzz", reason: "not-declared" }], "zzz 必须被报告而不是丢弃");
+  assert.equal(r.declared, true);
+});
+
+test("roleSkillReport：带 lineage 的扩展解析为条目（正文不在 pack 里，不假装知道）", async () => {
+  const { roleSkillReport } = await import("../lib/agent-serving.js");
+  const manifest = { skills: [{ name: "a", description: "A" }] };
+  const agent = { id: "ag", resources: { skills: ["a", "grown"], lineage: { skills: { grown: { from: "a", at: "t0" } } } } };
+  const r = roleSkillReport(manifest, agent);
+  assert.deepEqual(r.resolved.map((s) => s.name), ["a", "grown"]);
+  assert.equal(r.resolved[1].content, null, "正文不在 pack 里，不许编造");
+  assert.equal(r.resolved[1]._extension, true);
+  assert.deepEqual(r.unresolved, []);
+});
+
+test("roleSkillReport：未声明 ⇒ 全包，且 declared=false", async () => {
+  const { roleSkillReport } = await import("../lib/agent-serving.js");
+  const manifest = { skills: [{ name: "a" }, { name: "b" }] };
+  const r = roleSkillReport(manifest, { id: "ag" });
+  assert.deepEqual(r.resolved.map((s) => s.name), ["a", "b"]);
+  assert.equal(r.declared, false);
+});
