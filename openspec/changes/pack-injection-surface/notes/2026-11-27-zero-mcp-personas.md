@@ -1,0 +1,45 @@
+# 零 MCP 声明包的 persona 判断表（2026-11-27 生产实测）
+
+来源：cell `1da519d4c1c0bf89` 的 `app.db` `installed_packs`，59 个已装包里 13 个
+`manifest.mcpServers === []`，推出 24 个 persona。逐个读 persona 原文判断它实际要什么。
+
+**结论：不能一刀切「显式空」。** 多数角色文本明确要工具，只是包没写声明。
+
+| persona | 包 | persona 原文关键句 | 判断 | 应声明 |
+|---|---|---|---|---|
+| company-ceo | 公司式舰队 | 用 escalate 拍板、收尾 report_status | 只要平台义务 | `[]` |
+| company-invest | 公司式舰队 | 收尾 report_status | 只要平台义务 | `[]` |
+| company-oss | 公司式舰队 | 「用可用的抓取工具取真数据」 | 要抓取 | `websearch`（或抓取类） |
+| content-editor | 内容工厂舰队 | escalate + report_status | 只要平台义务 | `[]` |
+| content-planner | 内容工厂舰队 | 「用可用的搜索工具巡视热点」 | 要搜索 | `websearch` |
+| content-writer | 内容工厂舰队 | 「用可用的文档与搜索工具」 | 要文档+搜索 | `library`, `websearch` |
+| service-lead | 客服护航舰队 | escalate + CRM 客情 | 要 CRM | `chatwoot`/`connector` |
+| service-agent | 客服护航舰队 | 「用可用的 CRM 客服工具处理工单」 | 要 CRM | `chatwoot`/`connector` |
+| service-qa | 客服护航舰队 | 「用可用的 CRM 客服工具读最近答复」 | 要 CRM | `chatwoot`/`connector` |
+| intel-chief | 情报站舰队 | escalate + report_status | 只要平台义务 | `[]` |
+| intel-tech | 情报站舰队 | 「用可用的搜索工具巡检科技面」 | 要搜索 | `websearch` |
+| intel-market | 情报站舰队 | 「用可用的行情与搜索工具」 | 要行情+搜索 | `websearch` + 行情源 |
+| brief-agent | LLM判据探针 | 「你是简报岗。」 | 只要平台义务 | `[]` |
+| ticket-triage | 客服工单分诊 | 「按类型与紧急度分派」 | 只要平台义务 | `[]` |
+| ticket-resolve | 客服工单分诊 | 「先查已知问题库再答复」 | 要知识库 | `library` |
+| content-draft | 内容工厂 | 「产出草稿供人定稿」 | 只要平台义务 | `[]` |
+| intro-guide / intro-yizuo / intro-lex / intro-wire / intro-facet / intro-constellation | 壹座产品介绍 | 纯介绍文本 | 只要平台义务 | `[]`（6 个） |
+| tb-triage | Builder 建队队 | 「派给团队架构师（dispatch）」 | 平台义务（dispatch 在 fleet） | `[]` |
+| builder | 分身工坊 | 由 facade-builder-guide 技能定义 | 待定（可能需 facet 工具） | 需人判断 |
+
+## 为什么这样安全
+
+`trimServersToFace` 有平台义务豁免：`fleet`、`fleet-architect`、`fd-memory` 在任何裁剪下都保留。
+这 24 个 persona 全部调 `report_status`/`escalate`，都在 `fleet` 里 ⇒ 声明空不会让任何一个「报不了数」。
+
+## 为什么不能自动套用
+
+若把「包零 MCP」一律当成「不买集成」，`intel-tech`/`service-agent` 等会丢掉搜索/CRM，
+从「背了 13 个 server」变成「缺了真正要用的那个」——比现状更糟。
+所以只有角色**自己写了空声明**才裁。
+
+## 落地顺序
+
+1. 先在包源（`paas/docs/*.seed.json` 与市场 pack_versions）补 `resources.mcpTools`
+2. 再重装/升级到 cell，触发 profile 重合成
+3. 用注入面日志核对：目标 persona 的 server 数应从 12–14 降到 3–5
