@@ -85,6 +85,31 @@ export function createRoleGuidanceRoutes(app, ctx = null, { mount = "/api/fleets
     res.json({ member: db.getMember(m.id) });
   });
 
+  // Clone a role into another fleet/member (agent-as-employee-model 3.2).
+  // Authorization: the caller must own BOTH fleets — the source holds the memory
+  // being copied, the target receives it.
+  router.post("/:id/members/:memberId/role/clone", (req, res) => {
+    const o = owned(req, res); if (!o) return;
+    const db = getFleetDatabase();
+    const toFleetId = req.body?.toFleetId;
+    const toMemberId = req.body?.toMemberId;
+    if (typeof toFleetId !== "string" || typeof toMemberId !== "string") {
+      return res.status(400).json({ error: "toFleetId and toMemberId are required" });
+    }
+    const target = db.getFleet(toFleetId);
+    if (!target) return res.status(404).json({ error: "target fleet not found" });
+    if (target.ownerEmail !== o.user.email) return res.status(403).json({ error: "not your target fleet" });
+    const toMember = db.getMember(toMemberId);
+    if (!toMember || toMember.fleetId !== toFleetId) return res.status(404).json({ error: "target member not found" });
+    const r = db.cloneRole({
+      from: { fleetId: o.fleet.id, memberId: req.params.memberId },
+      to: { fleetId: toFleetId, memberId: toMemberId },
+      authorizedBy: o.user.email,
+    });
+    if (r.error) return res.status(r.error.includes("not found") ? 404 : 409).json(r);
+    res.status(201).json(r);
+  });
+
   // Audience views (agent-as-employee-model 5.2-5.3). Each source is read
   // independently so one failing source degrades only its own fields.
   const attempt = (fn) => { try { return { ok: true, value: fn() }; } catch (e) { return { ok: false, error: String(e?.message || e).slice(0, 200) }; } };

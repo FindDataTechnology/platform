@@ -84,3 +84,17 @@ test("三视图在真库上可取；成本两视图一致；self 校验成员归
   assert.equal((await call("GET", "/views/self?memberId=nope")).status, 404);
   assert.equal((await call("GET", "/views/boss")).status, 400);
 });
+
+test("克隆角色：目标舰队须同属主；成功后目标岗带器官与胜任力", async () => {
+  const db2 = getFleetDatabase();
+  const tgt = db2.createFleet({ id: "f_rg_t", name: "t2", ownerEmail: "owner@x" });
+  db2.createMember({ id: "tm1", fleetId: tgt.id, title: "clone", targetKind: "tool", targetId: "s::t" });
+  const denied = await call("POST", "/members/m1/role/clone", { toFleetId: tgt.id, toMemberId: "tm1" }, "other@x");
+  assert.equal(denied.status, 403);
+  const r = await call("POST", "/members/m1/role/clone", { toFleetId: tgt.id, toMemberId: "tm1" });
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  assert.equal(r.body.domainMemory, "pending-memory-service-copy");
+  assert.equal(db2.getRoleState(tgt.id, "tm1").organs.charter, "x");
+  const again = await call("POST", "/members/m1/role/clone", { toFleetId: tgt.id, toMemberId: "tm1" });
+  assert.equal(again.status, 409);
+});
