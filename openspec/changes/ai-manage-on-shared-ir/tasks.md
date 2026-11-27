@@ -2,7 +2,7 @@
 
 > 依赖变更 ①（已实现）：`lib/team-structure.js` 的 `membersFromLive`/`diffTeamStructure`/`applyTeamDiff`/`validateTeamStructure`（22/22 测试绿）。本变更把这些纯函数组合成「诊断→修复→复验」的岗位。
 >
-> **本批已落（可跑、已验证）**：`lib/fleet-ops-manager.js`（repair brain 13/13）+ `docs/fleet-templates/ops-manager.seed.json`（seed 4/4）+ `scripts/test-repair-ops-flow.mjs`（**7/7**：真 fleet DB 上验证「修复过真 validateFleetDraft → 经真 applyFleetDraft 落地 → 未批准零落地 → 漂移拒绝 → 回滚回前态」）；`biome` 干净；`openspec validate` 通过。**除真实失败数据验收（需线上/CI）外，变更 ② 的核心闭环已全部实现并本地验绿。**
+> **本批已落（可跑、已验证）**：`lib/fleet-ops-manager.js`（repair brain 13/13）+ `docs/ops-manager.seed.json`（seed 4/4）+ `scripts/test-repair-ops-flow.mjs`（**7/7**：真 fleet DB 上验证「修复过真 validateFleetDraft → 经真 applyFleetDraft 落地 → 未批准零落地 → 漂移拒绝 → 回滚回前态」）；`biome` 干净；`openspec validate` 通过。**除真实失败数据验收（需线上/CI）外，变更 ② 的核心闭环已全部实现并本地验绿。**
 
 ## 1. 纯修复派生（`lib/fleet-ops-manager.js`）
 
@@ -16,7 +16,7 @@
 
 ## 3. 岗位接线（复用既有车道）
 
-- [x] 3.1 管理者岗位种子：`docs/fleet-templates/ops-manager.seed.json`（category agent，单岗「运维管理者」，persona 六纪律，mcpServers 仅 `fleet_list/fleet_spec_read/fleet_turns_read/fleet_draft`+`propose_action`，无 fleet_apply/publish/cast/approve）。**验证**：`scripts/test-fleet-ops-manager-seed.mjs`——过 `validatePackManifest`（种子是单 agent 无 `fleet` 段，故 parseFleetTemplate 不适用，改验 pack 清单+工具面）、工具面无落地写、**负例**塞入 `fleet_apply` 被 checks 抓到——4/4 绿。
+- [x] 3.1 管理者岗位种子：`docs/ops-manager.seed.json`（category agent，单岗「运维管理者」，persona 六纪律，mcpServers 仅 `fleet_list/fleet_spec_read/fleet_turns_read/fleet_draft`+`propose_action`，无 fleet_apply/publish/cast/approve）。**验证**：`scripts/test-fleet-ops-manager-seed.mjs`——过 `validatePackManifest`（种子是单 agent 无 `fleet` 段，故 parseFleetTemplate 不适用，改验 pack 清单+工具面）、工具面无落地写、**负例**塞入 `fleet_apply` 被 checks 抓到——4/4 绿。
 - [x] 3.2a 渲染层：`renderRepairOps(diff)` 把 `{adds,updates,removes}` 渲染成既有 `members[].op` 形态（每条 update 只带变更键），拒绝含 add/remove 的修复。**验证**：`scripts/test-repair-ops-flow.mjs`——真 fleet + 真 `validateFleetDraft`，budget 修复渲染为 `{op:"update",ref,fallbackModel:"glm-cheap"}` 且过校验——绿。
 - [x] 3.2b 落地集成：渲染的 ops 经既有 `applyFleetDraft` 落地。**验证**：`scripts/test-repair-ops-flow.mjs`（6/6 绿）——「未批准零落地」（draft/render 不写成员行）「落地经真 `applyFleetDraft`，成员行 `fallbackModel` 变更为 glm-cheap」「漂移拒绝：落地前删岗 → apply `stage==="revalidation"`」。
   - 余：真正的 **owner-inbox 批准 UI** 本地无法 e2e（需 HTTP 会话/前端），仅测了「apply 落地/零落地/漂移拒绝」这条数据面；批准门本身由既有 `owner-inbox` 契约保证，未在本单测覆盖。

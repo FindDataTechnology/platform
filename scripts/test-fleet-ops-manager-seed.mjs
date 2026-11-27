@@ -14,7 +14,7 @@ import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { validatePackManifest } from "../lib/pack-manifest.js";
 
-const seed = JSON.parse(readFileSync(new URL("../docs/fleet-templates/ops-manager.seed.json", import.meta.url), "utf8"));
+const seed = JSON.parse(readFileSync(new URL("../docs/ops-manager.seed.json", import.meta.url), "utf8"));
 
 // Tools a manager must NEVER hold: landing, approval, publish, cast.
 const FORBIDDEN = new Set([

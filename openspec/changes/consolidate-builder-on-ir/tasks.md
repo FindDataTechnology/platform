@@ -13,7 +13,7 @@
 
 - [x] 2.1 收敛函数 `convergeTeamCore({ templateManifest, liveRows })`：模板侧走 `parseFleetTemplate(assembleManifest?或直 manifest)` 得 core，现役侧走 `membersFromLive` 得 core-shaped members，按 ref 对齐比较，返回 `{ equal, diffs }`（diffs 逐字段指名）。**验证**：单测「同团队两描述 equal=true」「模板有备选/现役无 → equal=false 且指名该岗该字段」。
 - [x] 2.2 引用形态归一：模板侧 `pack-preset` 自引用与现役侧 `existing-persona` 指向同一执行体时，归一后视为同一目标，不计差异。**验证**：单测「指向同一执行体、kind 字面不同 → 不计入 diffs」。
-- [x] 2.3 收敛测试接真夹具：用一份**真实**团队（如 `docs/fleet-templates/ops-manager.seed.json` 之外的团队模板种子，或内联 fixture）同时造模板描述与现役描述，断言归一 core 相等；负例：删一格 KPI 槽 → 判不相等。**验证**：`scripts/test-builder-structure-convergence.mjs` 全绿，负例自证会红。
+- [x] 2.3 收敛测试接真夹具：用一份**真实**团队（如 `docs/ops-manager.seed.json` 之外的团队模板种子，或内联 fixture）同时造模板描述与现役描述，断言归一 core 相等；负例：删一格 KPI 槽 → 判不相等。**验证**：`scripts/test-builder-structure-convergence.mjs` 全绿，负例自证会红。
 
 ## 3. 非团队边界
 

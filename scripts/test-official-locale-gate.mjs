@@ -49,6 +49,10 @@ const seedFiles = [
   // the same locale discipline as every other official asset.
   path.join(root, "docs", "blueprint-architect.seed.json"),
   path.join(root, "docs", "pack-author.seed.json"),
+  // The ops-manager seed is a single-post agent seed (no fleet section), so it
+  // lives beside the other builder seeds rather than in fleet-templates/ — but
+  // it still ships to the market, so it carries the same locale discipline.
+  path.join(root, "docs", "ops-manager.seed.json"),
 ];
 
 /** The en overlay must cover every display field the zh main track declares. */
