@@ -175,3 +175,23 @@ test("update with no records says so honestly", async () => {
   void out2; // no records → the same honest line
   await market.close();
 });
+
+test("install ends with credential guidance naming the two key domains separately", async () => {
+  // add-caller-key-provisioning 2.1: install must not end silently — if a key is
+  // missing it says which one, per domain. This exercises the REAL install path
+  // (not the isolated self-test), so a regression that removes the call is caught.
+  const market = await stubMarket();
+  market.state.packs["pk-cred"] = { detail: packV("pk-cred", 1) };
+  const home = newHome();
+  // Neutralize any inherited LLM key + drop any stored tool key, so both read missing.
+  const env = { ...process.env, FACET_HOME: home };
+  for (const k of ["FACET_LLM_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "LLM_API_KEY"]) delete env[k];
+  const { stdout } = await new Promise((resolve, reject) => {
+    run(process.execPath, [CLI, "install", "pk-cred", "--base", market.base], { env })
+      .then(resolve, reject);
+  });
+  assert.match(stdout, /凭据自检/, "install prints the self-check block");
+  assert.match(stdout, /wgk-/, "tool-domain key (wgk-) named");
+  assert.match(stdout, /sk-/, "model-domain key (sk-) named");
+  await market.close();
+});
