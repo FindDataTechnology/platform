@@ -31,6 +31,9 @@
 **已上产（2026-11-27 出片 `law-bench/platform:sha-8b18b23`，ArgoCD `all-services-prod` 已滚）**
 - 1.1 / 1.3 / 2.1 / 4.1 / 4.2 / 5.2 / 5.3 / 6.1：代码在役。生产实证（in-pod，`kubectl exec`）：
   - 1.1 真值对：cell `:39521` 带**自己的** token → `200`；带**为别的 cell 铸的** token → `401`
+  - 1.1 网关内部门：`POST /api/bots/index` 带本 cell token → `200 {"indexed":1}`（探针键已删）；
+    master → `401`、伪造 token → `401`；`DELETE /api/gateway/cells/:id` 三种凭据全 `401`
+    （该门要 Logto 会话，与本次一致，未放松）
   - 2.1：`bot_index` 12 行（bot/binding 两键空间），未知 botId → `404` 用时 206ms（不扫盘）；
     已知 botId → 路由到所属 cell（410 是该 bot 已转 fd-bot 传输，路由本身已成立）
   - 4.2：cell `/api/ready` → `200 {ready:true, dbReady:true}`
