@@ -2120,7 +2120,21 @@ export async function writeMemberMcpPatch({ personaPreset, memoryToken = null, l
   let surface = "";
   try {
     const s = readInjectionSurface({ dshHome: DSH_HOME, profileName: PROFILE_NAME }, memberDir);
-    surface = ` | ${describeInjectionSurface({ serverNames: finalEntries.map((e) => e?.config?.serverName).filter(Boolean), skillRoots: s.skillRoots, skillBytes: s.skillBytes })}`;
+    const facts = {
+      persona: personaPreset,
+      servers: finalEntries.length,
+      serverNames: finalEntries.map((e) => e?.config?.serverName).filter(Boolean),
+      skillRoots: s.skillRoots,
+      skillBytes: s.skillBytes,
+      composedAt: new Date().toISOString(),
+    };
+    surface = ` | ${describeInjectionSurface({ serverNames: facts.serverNames, skillRoots: facts.skillRoots, skillBytes: facts.skillBytes })}`;
+    // sidecar（injection-surface-accounting 2.2）：与 patch 同目录，事后可按角色读回。
+    try {
+      atomicWriteTextSync(join(memberDir, "surface.json"), `${JSON.stringify(facts, null, 2)}\n`);
+    } catch {
+      /* sidecar 写失败不影响合成 */
+    }
   } catch {
     surface = " | injection surface unavailable";
   }

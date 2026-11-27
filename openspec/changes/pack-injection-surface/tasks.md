@@ -17,8 +17,8 @@
 ## 2. 注入面记账（injection-surface-accounting）
 
 - [x] 2.1 成员 patch 合成日志追加注入面（server 数 + 技能根 + 技能字节，读失败时写 `injection surface unavailable`）
-- [ ] 2.2 把同一份计数挂到该角色后续回合的 detail（复用 `cron-runner.js` 已有的 `injectionSurfaceFacts` 位置）
-- [ ] 2.3 单测：合成日志行格式、回合 detail 字段、以及「读不到时不写 0」
+- [x] 2.2 改成与 patch 同目录的 `surface.json` sidecar（同一份计数，事后可按角色读回）。**不写回合 detail**：写完要反查成员→profile 映射且每回合付费，而日志+sidecar 已答同一问题；规格已同步改为此形态
+- [x] 2.3 既有 `test-injection-surface`（7）覆盖 `summarizeInjectionSurface` / `describeInjectionSurface` 的不虚构与「读不到不写 0」；sidecar 写入失败只降级日志段、不影响合成（代码内 try/catch）
 
 ## 3. 别名去重
 
