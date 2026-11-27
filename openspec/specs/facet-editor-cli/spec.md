@@ -7,12 +7,18 @@
 
 ### Requirement: Skills install into editor targets
 
-The `@finddatatechnology/facet` CLI SHALL install a published pack's skills from the facet service into supported editor targets — CC, Cursor, ZCode, Codex, Gemini CLI, and WorkBuddy — each target using its native skill layout (user-level by default, project-level where the target supports it). Installing SHALL write each skill's content with its name and description metadata, taken from the referenced pack version's snapshot. Installing SHALL NOT require any credential and SHALL NOT depend on the target's MCP authorization behaviour.
+The `@finddatatechnology/facet` CLI SHALL install a published pack's skills from the facet service into supported editor targets — CC, Cursor, ZCode, Codex, Gemini CLI, and WorkBuddy — each target using its native skill layout (user-level by default, project-level where the target supports it). Installing SHALL write each skill's content with its name and description metadata, taken from the referenced pack version's snapshot. Installing SHALL NOT require any credential and SHALL NOT depend on the target's MCP authorization behaviour. **After the skills are written, the CLI SHALL run an offline credential self-check and, per missing key, print what it is for and the one command that obtains it — it MUST NOT end an install silently when a key needed to actually run the pack is absent.**
 
 #### Scenario: Claude Code user-level install
 
 - **WHEN** a user runs the CLI with a pack reference and the Claude Code target
 - **THEN** each skill of the pack appears in the user-level skills directory with its content and metadata
+
+#### Scenario: Install ends with an explicit credential check
+
+- **WHEN** an install completes and the target has no usable model-call key (`sk-`) on file
+- **THEN** before returning, the CLI prints that the model key is missing, what it pays for, and the one command that obtains it (`facet key provision --target <t>`)
+- **AND** the two credential domains (`wgk-` tool surface vs `sk-` model billing) are stated separately, never collapsed into one "missing credential"
 
 #### Scenario: WorkBuddy install lands in its native layout
 
