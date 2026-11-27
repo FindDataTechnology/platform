@@ -54,7 +54,7 @@ const DEFAULT_OAUTH_SCOPE = "openid gateway:access offline_access";
 const USAGE = `facet v${VERSION} — 谦面智能体安装器 / 萬星调用者偏好
 
 用法：
-  facet install <packRef> [--target CC|cursor|zcode|codex|gemini-cli|qwen|opencode|qoder|workbuddy]
+  facet install <packRef> [--target CC|cursor|zcode|codex|gemini-cli|qwen|opencode|qoder|pi|openclaw|hermes|workbuddy]
                           [--project <dir>] [--base <url>] [--registry <url>]
                           [--write-mcp|--no-write-mcp] [--oauth [--oauth-client <id>]]
   facet update [packRef] [--target <t>] [--base <url>]   # 重取最新版快照（无订阅副作用）
@@ -251,6 +251,13 @@ const SKILLS_SUBDIR = {
   // directory convention of its own; skills are plain markdown we can point a
   // config at. Record the checkout's expected sibling so targetDir() reports it.
   trae: ".trae",
+  // pi: user skills live in the agent dir (PI_CODING_AGENT_DIR, default ~/.pi/agent);
+  // it also discovers ~/.agents/skills. MCP is <agent-dir>/mcp.json.
+  pi: ".pi/agent",
+  // openclaw: node-hosted skills under the active state dir.
+  openclaw: ".openclaw",
+  // hermes: user skills dir (its CLI also takes --skills <dir>).
+  hermes: ".hermes",
 };
 
 // FACET_HOME redirects every user-level path (skills targets, MCP configs,
@@ -308,6 +315,19 @@ const MCP_TARGETS = {
   qoder: {
     cli: (url, headers) => ["mcp", "add-json", "facet", JSON.stringify({ type: "http", url, headers }), "--scope", "user"],
   },
+  // pi: mcp.json maps name -> {url, headers}; no wrapper object.
+  pi: {
+    userFile: () => path.join(HOME(), ".pi", "agent", "mcp.json"),
+    json: { container: (doc) => doc, key: null },
+    entry: (url, headers) => ({ url, headers }),
+  },
+  // openclaw embedded/exec turns read mcp.servers (nodeHost.mcp.servers only
+  // feeds the Gateway, so exec never sees it). streamable-http + headers.
+  openclaw: {
+    userFile: () => path.join(HOME(), ".openclaw", "openclaw.json"),
+    json: { container: (doc) => (doc.mcp ??= { servers: {} }).servers ??= {}, key: null },
+    entry: (url, headers) => ({ url, transport: "streamable-http", headers }),
+  },
   codex: {
     userFile: () => path.join(HOME(), ".codex", "config.toml"),
     toml: true,
@@ -349,8 +369,10 @@ function readJsonFile(file) {
 async function upsertJsonMcp(file, container, key, name, entry) {
   const doc = await readJsonFile(file);
   const box = container(doc);
-  box[key] ??= {};
-  box[key][name] = entry;
+  // key === null means the container itself is the name->entry map (pi's
+  // mcp.json, openclaw's mcp.servers) rather than a wrapper that holds it.
+  const target = key === null ? box : (box[key] ??= {});
+  target[name] = entry;
   const existed = await stat(file).then(() => true).catch(() => false);
   await mkdir(path.dirname(file), { recursive: true });
   await writeFile(file, JSON.stringify(doc, null, 2) + "\n", "utf8");
