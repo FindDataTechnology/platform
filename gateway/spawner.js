@@ -8,7 +8,7 @@
 // This is the seam Phase 3 replaces: swapping `spawn()` for a k8s client is
 // meant to touch nothing else, so everything orchestration-shaped lives here.
 
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync } from "node:fs";
 import { chmod, lchown, lstat, mkdir, readdir, rm } from "node:fs/promises";
@@ -121,6 +121,12 @@ export function createCellRegistry(config) {
   const uidIsolation = canSetUid && registryDb && typeof registryDb.claimUid === "function";
   let uidWarned = false;
   async function chownTree(dir, uid) {
+    // `chown -R` (coreutils, C speed) on the first migration of an existing
+    // cell; a JS walk over a 1.7GB workspace would risk the start timeout.
+    const done = await new Promise((resolve) => {
+      execFile("chown", ["-R", `${uid}:${uid}`, dir], (err) => resolve(!err));
+    });
+    if (done) return;
     await lchown(dir, uid, uid);
     const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
     for (const entry of entries) {

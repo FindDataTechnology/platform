@@ -11,8 +11,8 @@
 | 1.2 | 每 cell 独立 uid + 700 | `gateway/cell-registry.js`（`cell_uid` 分配）、`gateway/spawner.js`（chown/spawn uid、`HOME`、chmod 700）、`k8s/deployment.yaml`（platform + browser-lane `runAsUser: 0`） | `node scripts/test-cell-registry-db.mjs`（uid 稳定且不共享）；机制需 root 才能真跑 `cp /data/cells/<B>`，本机非 root 只能看到 `not running as root` 告警——生产验证见 7.2 | 去掉清单的 `runAsUser` 即回到单 uid（700 仍在，但同 uid 下不构成边界，日志会明说） |
 | 1.3 | 角色写入身份取自凭据 | `gateway/index.js` `/api/roles/self`、`server/onboarding.js`（body 不再带 email） | `test-onboarding-hosted`：token 写入生效；body 指认 victim 时 victim 角色不变；admin 位不被授予 | 同上 `CELL_CREDENTIAL_LEGACY=1`（旧 body-email 路径） |
 | 2.1 | 匿名入站不扫全盘 | `gateway/cell-registry.js` `bot_index`、`gateway/bot-webhooks.js`（一次查询；无索引时一次性填充 + 单飞）、`gateway/index.js` `/api/bots/index`、`server/routes/bots.js`（建/改 + 开机补喂） | `test-gateway-bot-webhooks` 9/9：索引命中时 `openDb` 调用 0 次、未知 id 0 次；空索引只填充一次，之后不再开库 | 索引为空时退回扫描（单飞闸）；再退回旧行为需回滚代码 |
-| 3.1 | 备份覆盖全部 cell | `k8s/cell-backup-cronjob.yaml`（枚举数据根、每 cell `.backup`、保留 7 份、含注册表） | 本机 `python3 -c yaml.safe_load_all` 通过；集群执行见 7.2 | 删 CronJob 即回滚（旧状态是「没有备份」） |
-| 3.2 | 活库用 `.backup` | `k8s/facet-backup-cronjob.yaml`（三文件 `cp` 删除） | 同上 YAML 校验 | 恢复旧 `cp` 命令 |
+| 3.1 | 备份覆盖全部 cell | 生产已在役：`fd-infra-deploy/all-services/prod/platform-state-backup.yaml`（逐 cell `sqlite3 .backup` + `integrity_check` + 去 blocks + `ok=0` 即失败；2026-11-27 提交）。本仓不重复造第二份 | 集群 job 每日 01:55 CST 跑；`platform-state-backup` 最近一次运行 success（证据见该 job 日志与 `check_hostpath_state_backups.py`） | 该 Job 独立，回滚=恢复其清单 |
+| 3.2 | 活库用 `.backup` | `k8s/facet-backup-cronjob.yaml` 与生产 `facet-packs-backup.yaml` 都改为 `apk add sqlite` + `sqlite3 .backup` + `integrity_check`，删除三文件 `cp` | 两份清单 `yaml.safe_load_all` 通过；生产 job 下次 03:17 跑即生效 | 恢复旧 `cp` 命令 |
 | 3.3 | 恢复步骤成文 | `docs/runbooks/cell-data-restore.md` | 文档含校验（`PRAGMA integrity_check`）、失败回退、RWO 冲突 | — |
 | 4.1 | 生产清单给网关 `CELL_DATA_ROOT` + 缺则拒启 | `gateway/index.js` 启动闸、`k8s/deployment.yaml` | 实测：`NODE_ENV=production CELL_GATEWAY_SECRET=x`（不设 `CELL_DATA_ROOT`）→ 退出码 1 且点名变量；生产清单（fd-infra-deploy）本就有该变量 | 去掉启动闸即恢复旧「静默回落相对路径」 |
 | 4.2 | 迁移失败致命 + ready 反映 DB | `db.js`（打开容忍 / 迁移 `process.exit(1)` / 回填失败不降级）、`server/routes/misc.js`（`dbReady` 入 ready 判据） | `node scripts/test-dsh-degrade.mjs` 4/4；`/api/ready` 新增 `dbReady` 字段 | 回滚点=把 `process.exit(1)` 换回置 `dbReady=false` |
@@ -36,9 +36,8 @@
   ——不加则网关非 root，日志明说 uid 隔离未启用（凭据隔离仍生效）；
   加之前还要确认：`/opt/dsh-home`（`DSH_SHARED_HOME`）对 cell uid 可读可执行，
   否则分 uid 后所有 cell 起不来。
-- 3.1 / 3.2：备份 CronJob 只在仓内；生产需把 `k8s/cell-backup-cronjob.yaml` 落到
-  fd-infra-deploy 的 prod 目录，`nodeSelector` 必须等于 platform Deployment 的
-  node pin（当前 cheap-7），否则读到空 hostPath 跑出「0 个 cell」的假成功。
+- 3.1：生产 `platform-state-backup` 已在役（per-cell `.backup` + `integrity_check`），本 change
+  未新增备份 Job；3.2 只改 facet 备份的快照方式（生产清单已改，随 ArgoCD 生效）。
 - 1.2 的验收动作（以 A 的 uid `cp` B 的 `app.db` → 拒绝）只能在分 uid 生效后的
   集群内做；本机非 root 无法复现。
 
