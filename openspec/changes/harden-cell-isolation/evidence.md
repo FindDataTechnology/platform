@@ -62,8 +62,11 @@
   改按 cell 签发后应为 `machineHeaders(req, credentialForEmail(` → 断言已跟上。
 - `openspec/specs/auth`：豁免前缀表缺 `/api/trade/grant` 与 `/shop/`（本 change 之前就缺，
   闸门判对了）→ 补齐两行，drift ledger 转绿。
-- 仍红但与本次无关（基线 `b45a32c32` 上同样红）：`test-agent-studio` 的 3 条前端模板断言、
-  `facet/cli/facet.js:1705` 的 lint（`prevEnv` 未用），由各自 change 处理。
+- `test-speaker-attribution-e2e` / `test-meeting-capture-e2e`：两个 e2e 起的是**真** zhiyu 机器门，
+  却拿 master 当凭据（现在是按 cell 的 token）→ 已改为铸一个 cell 的 token，两套全绿。
+- `facet/cli/facet.js:1705` 的 lint（`prevEnv` 未用）另有会话并行在修（`8db4dc36`）。
+- 仍红但与本次无关（基线 `b45a32c32` 上同样红）：`test-agent-studio` 的 3 条前端模板断言
+  （`web/src/pages/AgentStudioPage.tsx` 的模板与测试期望不一致），由 studio 那条线处理。
 
 **已知风险（未在本机验证）**
 - 6.1 的「登记库写失败」没有自动化注入测试；逻辑是布尔前置，未实测锁/满盘。
