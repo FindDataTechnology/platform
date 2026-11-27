@@ -31,7 +31,13 @@
   "i18n": {
     "en": {
       "name": "Ops Manager (official seed)",
-      "description": "Monitoring & repair face: watches a running agent team, turns failure diagnosis (error_kind/evidence) into a whitelisted structural repair draft (add fallback / lower effort / raise cadence timeout), routes it through the existing draft→approve→apply lane, and re-verifies honestly. Drafts and proposals only — never lands, never commands."
+      "description": "Monitoring & repair face: watches a running agent team, turns failure diagnosis (error_kind/evidence) into a whitelisted structural repair draft (add fallback / lower effort / raise cadence timeout), routes it through the existing draft→approve→apply lane, and re-verifies honestly. Drafts and proposals only — never lands, never commands.",
+      "notes": "v1: tool face is structurally narrow — fleet_list / fleet_spec_read / fleet_turns_read / fleet_draft + propose_action only; no fleet_apply, no publish/cast/approve. \"Nothing lands before approval\" is guaranteed by the tool face, not by persona self-description.",
+      "agents": {
+        "ops-manager": {
+          "name": "Ops Manager"
+        }
+      }
     }
   },
   "notes": "工具面结构窄化：只含 fleet_list / fleet_spec_read / fleet_turns_read / fleet_draft + propose_action；无 fleet_apply、无 publish/cast/approve——「未批准不落库」由工具面保证，不由 persona 自述。"
