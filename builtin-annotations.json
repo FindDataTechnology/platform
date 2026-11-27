@@ -593,6 +593,30 @@
         "summary": "查岗位近轮成败与中断原因时用。"
        }
       }
+     },
+     "guidance_list": {
+      "human": {
+       "en": {
+        "name": "Read role guidance patches",
+        "summary": "Pending / merged / rejected patches plus each post's current role version."
+       },
+       "zh": {
+        "name": "读角色定向指导补丁",
+        "summary": "要提补丁前先看各岗当前版本与待审补丁时用。"
+       }
+      }
+     },
+     "guidance_submit": {
+      "human": {
+       "en": {
+        "name": "Propose a role guidance patch",
+        "summary": "Submit an organ change as a post; takes effect only after the owner approves."
+       },
+       "zh": {
+        "name": "提交角色定向指导补丁",
+        "summary": "以某岗身份提一条器官修改，须属主批准后才生效。"
+       }
+      }
      }
     }
    }
@@ -951,6 +975,74 @@
        "zh": {
         "name": "联网搜索实时信息",
         "summary": "训练数据之外的事实、新闻、价格、发布之类，先搜再答。"
+       }
+      }
+     }
+    }
+   }
+  },
+  "trade": {
+   "annotation": {
+    "human": {
+     "en": {
+      "name": "Trade",
+      "summary": "AI-native trade chain: find shops, ask for a quote, quote, accept."
+     },
+     "zh": {
+      "name": "交易",
+      "summary": "AI 原生交易链：找店、询价、报价、接受报价。"
+     }
+    },
+    "provenance": {
+     "source": "platform-builtin",
+     "updatedAt": "2026-11-27"
+    },
+    "tools": {
+     "trade_discover": {
+      "human": {
+       "en": {
+        "name": "Find shops",
+        "summary": "Search the shop directory by category, keyword or region; prices come from the shop."
+       },
+       "zh": {
+        "name": "找店",
+        "summary": "按品类/关键词/地区检索店目录；价格以店铺自身为准。"
+       }
+      }
+     },
+     "trade_demand": {
+      "human": {
+       "en": {
+        "name": "Ask for a quote",
+        "summary": "State what/when/where; a buy-side price is refused by design."
+       },
+       "zh": {
+        "name": "询价",
+        "summary": "声明要什么、何时、寄到哪；带买价会被拒（价格必须来自卖方）。"
+       }
+      }
+     },
+     "trade_quote": {
+      "human": {
+       "en": {
+        "name": "Quote a price",
+        "summary": "Seller-side time-bounded commitment against a demand."
+       },
+       "zh": {
+        "name": "报价",
+        "summary": "卖方针对询价给出有时效的承诺。"
+       }
+      }
+     },
+     "trade_accept": {
+      "human": {
+       "en": {
+        "name": "Accept a quote",
+        "summary": "Creates the order at the quoted price under the budget gate."
+       },
+       "zh": {
+        "name": "接受报价",
+        "summary": "按报价成交价下单，受预算闸约束。"
        }
       }
      }
