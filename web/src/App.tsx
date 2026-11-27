@@ -170,6 +170,10 @@ export default function App() {
       return false;
     }
   });
+  // Transient expansion of the collapsed icon rail (pointer hover). Pinned
+  // expansion is `navCollapsed === false`; this only widens the rail into an
+  // overlay while hovered, so the content column never reflows.
+  const [railOpen, setRailOpen] = useState(false);
   useEffect(() => {
     void auth.refresh();
   }, [auth.refresh]);
@@ -358,14 +362,25 @@ export default function App() {
 
   return (
     <div className="flex h-dvh overflow-hidden bg-background text-foreground">
-      {/* md+: the permanent 240px rail, collapsible (add-sidebar-collapse).
-          Collapsed unmounts the rail entirely — the content column takes the
-          full width and a pinned affordance below restores it. */}
-      {!navCollapsed && (
-        <div className="hidden w-[240px] shrink-0 md:block">
-          <Sidebar send={send} onCollapse={toggleNavCollapsed} />
+      {/* md+: the permanent rail (240px) or, collapsed, a 56px icon rail.
+          Hovering the icon rail widens it to 240px as an overlay so the
+          content column keeps its width; the rail's pin makes it permanent. */}
+      <div className={`relative hidden shrink-0 md:block ${navCollapsed ? "w-14" : "w-[240px]"}`}>
+        <div
+          className={`absolute inset-y-0 left-0 z-40 h-full ${
+            navCollapsed ? (railOpen ? "w-[240px] shadow-xl" : "w-14") : "w-[240px]"
+          }`}
+          onMouseEnter={() => setRailOpen(true)}
+          onMouseLeave={() => setRailOpen(false)}
+        >
+          <Sidebar
+            send={send}
+            collapsed={navCollapsed && !railOpen}
+            onPin={navCollapsed ? toggleNavCollapsed : undefined}
+            onCollapse={navCollapsed ? undefined : toggleNavCollapsed}
+          />
         </div>
-      )}
+      </div>
       {/* Below md, every surface that is NOT chat needs its own way into the
           drawer: the chat header carries the toggle, but the market / tuning /
           channels pages had none at all, so a narrow window stranded the user
@@ -400,21 +415,6 @@ export default function App() {
         </>
       )}
       <div className="relative flex min-w-0 flex-1 flex-col">
-        {/* Restore affordance while the rail is collapsed: pinned exactly
-            where the rail's edge was, so restoration never needs the
-            keyboard. Desktop only — the drawer has its own toggle. */}
-        {navCollapsed && (
-          <button
-            type="button"
-            onClick={toggleNavCollapsed}
-            aria-label={t("sidebar.expand")}
-            title={t("sidebar.expand")}
-            data-testid="nav-expand"
-            className="absolute left-2 top-2 z-30 hidden rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground md:block"
-          >
-            <PanelLeft className="h-4 w-4" aria-hidden="true" />
-          </button>
-        )}
         {/* Inner render boundary (openspec: harden-spa-shell-resilience): a
             route-level crash or a stale-shell chunk failure degrades the
             CONTENT area only — the rail and nav above stay alive. */}

@@ -38,6 +38,7 @@ import {
   MessagesSquare,
   Network,
   PanelLeftClose,
+  PanelLeftOpen,
   Search,
   Server,
   Settings,
@@ -67,6 +68,10 @@ interface Props {
   // rail — the below-md drawer renders without it, so its header carries no
   // collapse toggle there.
   onCollapse?: () => void;
+  // Icon-rail mode (App owns it): the rail renders icons only; its pin control
+  // makes the expanded rail permanent.
+  collapsed?: boolean;
+  onPin?: () => void;
 }
 
 // Icons are presentation and stay in the client (the registry carries slugs,
@@ -112,7 +117,7 @@ const GROUP_PREVIEW = 5;
 import { IS_DESKTOP } from "@/lib/environment";
 const CAN_PICK_NATIVE = IS_DESKTOP;
 
-export function Sidebar({ send, onNavigate, onCollapse }: Props) {
+export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin }: Props) {
   const { t } = useTranslation();
   // The deployment's own name (ASSISTANT_NAME) wins over the localized default.
   const { brand } = useBranding();
@@ -661,6 +666,88 @@ export function Sidebar({ send, onNavigate, onCollapse }: Props) {
   }, []);
 
 
+  // ── Icon rail (desktop collapse) ──────────────────────────────────────────
+  // The resting state of a collapsed rail: one icon per visible entry, so
+  // navigation stays reachable without the labels. App owns the hover overlay
+  // that expands this into the full sidebar; the pin makes it permanent.
+  if (collapsed) {
+    const railBadge = (to: string) =>
+      to === "/inbox" ? inboxWaiting : to === "/fleets" ? fleetOpenDecisions : to === "/zhiyu" ? zhiyuUnread : 0;
+    return (
+      <nav className="flex h-screen flex-col border-r border-border bg-card" data-testid="sidebar" data-collapsed="true">
+        <div className="flex justify-center border-b border-border p-2">
+          <button
+            type="button"
+            onClick={onPin}
+            aria-label={t("sidebar.expand")}
+            title={t("sidebar.expand")}
+            data-testid="nav-rail-pin"
+            className="rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
+        <div className="flex min-h-0 flex-1 flex-col items-center gap-0.5 overflow-y-auto p-1.5" data-testid="nav-rail">
+          {visibleNav.map((n) => {
+            const Icon = n.icon;
+            const badge = railBadge(n.to);
+            return (
+              <NavLink
+                key={n.to}
+                to={n.to}
+                data-testid={n.testId}
+                title={t(n.key)}
+                aria-label={t(n.key)}
+                onClick={() => onNavigate?.()}
+                className={({ isActive }) =>
+                  cn(
+                    "relative flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground",
+                    isActive && "bg-primary-deep text-primary-foreground hover:bg-primary-deep hover:text-primary-foreground",
+                  )
+                }
+              >
+                {Icon ? (
+                  <Icon className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
+                )}
+                {badge > 0 ? (
+                  <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-destructive" aria-hidden="true" />
+                ) : null}
+              </NavLink>
+            );
+          })}
+        </div>
+        <div className="flex flex-col items-center gap-1 border-t border-border p-2">
+          <StatusRow status={status} compact />
+          <button
+            type="button"
+            onClick={() => setWorkbenchOpen(true)}
+            aria-label={t("settings.layout.workbenchTitle")}
+            title={t("settings.layout.workbenchTitle")}
+            data-testid="workbench-btn"
+            className="rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            <SlidersHorizontal className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              navigate(settingsPath("general"), { state: { backgroundLocation: location } });
+              onNavigate?.();
+            }}
+            aria-label={t("settings.title")}
+            title={t("settings.title")}
+            data-testid="settings-btn"
+            className="rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            <Settings className="h-4 w-4" />
+          </button>
+        </div>
+      </nav>
+    );
+  }
+
   return (
     <nav className="relative flex h-screen flex-col border-r border-border bg-card" data-testid="sidebar">
       {/* Workbench customization drawer: floats over the nav column, so the
@@ -693,6 +780,18 @@ export function Sidebar({ send, onNavigate, onCollapse }: Props) {
             <ChevronsDownUp className="h-4 w-4" aria-hidden="true" />
           )}
         </button>
+        {onPin && (
+          <button
+            type="button"
+            onClick={onPin}
+            aria-label={t("sidebar.expand")}
+            title={t("sidebar.expand")}
+            data-testid="nav-pin"
+            className="shrink-0 rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
+          </button>
+        )}
         {onCollapse && (
           <button
             type="button"
@@ -1349,7 +1448,7 @@ function SessionRow({
   );
 }
 
-function StatusRow({ status }: { status: "connecting" | "connected" | "disconnected" }) {
+function StatusRow({ status, compact }: { status: "connecting" | "connected" | "disconnected"; compact?: boolean }) {
   const { t } = useTranslation();
   const key =
     status === "connected" ? "status.connected" : status === "connecting" ? "status.connecting" : "status.disconnected";
@@ -1359,6 +1458,13 @@ function StatusRow({ status }: { status: "connecting" | "connected" | "disconnec
       : status === "disconnected"
         ? "bg-destructive"
         : "bg-warning";
+  if (compact) {
+    return (
+      <div className="flex items-center justify-center p-1" data-testid="status" title={t(key)}>
+        <span className={cn("h-2 w-2 shrink-0 rounded-full", dot)} data-testid="status-dot" aria-label={t(key)} />
+      </div>
+    );
+  }
   return (
     <div className="flex items-center gap-2 text-xs text-muted-foreground" data-testid="status">
       <span className={cn("h-2 w-2 shrink-0 rounded-full", dot)} data-testid="status-dot" />

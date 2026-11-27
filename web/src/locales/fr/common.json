@@ -3573,6 +3573,7 @@
     "title": "Équipes d'agents",
     "create": "Créer une équipe",
     "empty": "Aucune équipe d'agents — créez la première",
+    "archivedGroup": "Archivées ({{count}})",
     "nameLabel": "Nom",
     "namePlaceholder": "ex. Studio de contenu",
     "membersCount": "{{count}} postes",
@@ -4145,7 +4146,8 @@
     "createRoom": "Nouveau salon",
     "rooms": {
       "meta": "{{status}} · plafond {{cap}} · {{at}}",
-      "empty": "Aucun salon pour l'instant — ouvrez-en un et réunissez humains, mandataires et agents."
+      "empty": "Aucun salon pour l'instant — ouvrez-en un et réunissez humains, mandataires et agents.",
+      "ended": "Terminés ({{count}})"
     },
     "status": {
       "active": "En cours",

@@ -3573,6 +3573,7 @@
     "title": "Agent Teams",
     "create": "Create team",
     "empty": "No agent teams yet — create your first one",
+    "archivedGroup": "Archived ({{count}})",
     "nameLabel": "Team name",
     "namePlaceholder": "e.g. Content Studio",
     "membersCount": "{{count}} posts",
@@ -4145,7 +4146,8 @@
     "createRoom": "New room",
     "rooms": {
       "meta": "{{status}} · cap {{cap}} · {{at}}",
-      "empty": "No rooms yet — open one and bring people, proxies and agents in."
+      "empty": "No rooms yet — open one and bring people, proxies and agents in.",
+      "ended": "Ended ({{count}})"
     },
     "status": {
       "active": "Active",

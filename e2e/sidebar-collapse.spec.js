@@ -1,59 +1,76 @@
 import { test, expect } from "@playwright/test";
 import { gotoChat } from "./helpers.js";
 
-// add-sidebar-collapse: the desktop (md+) nav rail collapses fully via the
-// sidebar header toggle, a pinned affordance, or Ctrl/Cmd+B; the collapsed
-// state persists per browser. The below-md drawer keeps its own toggle and is
-// unaffected. Note the md rail div stays in the DOM below md (CSS-hidden), so
-// narrow-viewport assertions use visibility, not DOM counts.
+// Desktop (md+) nav rail: collapsing shrinks it to a 56px icon rail (not a
+// full hide). Hovering the rail widens it to the 240px overlay without moving
+// the content column; the rail's pin makes that permanent, and Ctrl/Cmd+B
+// toggles the permanent state. The collapsed state persists per browser. The
+// below-md drawer keeps its own toggle and is unaffected.
+
+const rail = (page) => page.getByTestId("sidebar");
 
 test.describe("sidebar collapse", () => {
-  test("header toggle collapses and the pinned affordance restores the rail", async ({ page }) => {
+  test("header toggle collapses to an icon rail and the pin restores it", async ({ page }) => {
     await gotoChat(page);
-    await expect(page.getByTestId("sidebar")).toBeVisible();
-    await expect(page.getByTestId("nav-expand")).toHaveCount(0);
+    await expect(rail(page)).toBeVisible();
+    await expect(page.getByTestId("nav-collapse")).toBeVisible();
 
     await page.getByTestId("nav-collapse").click();
-    await expect(page.getByTestId("sidebar")).toHaveCount(0);
-    await expect(page.getByTestId("nav-expand")).toBeVisible();
+    // The rail stays mounted in its icon form.
+    await expect(rail(page)).toBeVisible();
+    await expect(rail(page)).toHaveAttribute("data-collapsed", "true");
+    await expect(page.getByTestId("nav-rail-pin")).toBeVisible();
+    await expect(page.getByTestId("nav-collapse")).toHaveCount(0);
 
-    await page.getByTestId("nav-expand").click();
-    await expect(page.getByTestId("sidebar")).toBeVisible();
-    await expect(page.getByTestId("nav-expand")).toHaveCount(0);
+    await page.getByTestId("nav-rail-pin").click();
+    await expect(rail(page)).not.toHaveAttribute("data-collapsed", "true");
+    await expect(page.getByTestId("nav-collapse")).toBeVisible();
   });
 
-  test("Ctrl/Cmd+B toggles the rail both ways", async ({ page }) => {
+  test("hovering the icon rail expands it without touching the content", async ({ page }) => {
+    await gotoChat(page);
+    await page.getByTestId("nav-collapse").click();
+    await expect(rail(page)).toHaveAttribute("data-collapsed", "true");
+
+    await page.getByTestId("nav-rail").hover();
+    // The expanded overlay brings back the full navigation chrome.
+    await expect(page.getByTestId("nav-families-toggle-all")).toBeVisible();
+    await expect(rail(page)).not.toHaveAttribute("data-collapsed", "true");
+
+    // Moving off the rail collapses it again.
+    await page.mouse.move(700, 400);
+    await expect(rail(page)).toHaveAttribute("data-collapsed", "true");
+  });
+
+  test("Ctrl/Cmd+B toggles the permanent state both ways", async ({ page }) => {
     await gotoChat(page);
     await page.keyboard.press("ControlOrMeta+b");
-    await expect(page.getByTestId("sidebar")).toHaveCount(0);
+    await expect(rail(page)).toHaveAttribute("data-collapsed", "true");
     await page.keyboard.press("ControlOrMeta+b");
-    await expect(page.getByTestId("sidebar")).toBeVisible();
+    await expect(rail(page)).not.toHaveAttribute("data-collapsed", "true");
   });
 
   test("collapsed state persists across reloads", async ({ page }) => {
     await gotoChat(page);
     await page.getByTestId("nav-collapse").click();
-    await expect(page.getByTestId("sidebar")).toHaveCount(0);
+    await expect(rail(page)).toHaveAttribute("data-collapsed", "true");
 
     await page.reload({ waitUntil: "domcontentloaded" });
-    // Collapsed means the rail (and its status row) is unmounted — gate on the
-    // composer instead of the WS-connected status text.
     await expect(page.getByTestId("composer-input")).toBeVisible({ timeout: 15000 });
-    await expect(page.getByTestId("sidebar")).toHaveCount(0);
-    await expect(page.getByTestId("nav-expand")).toBeVisible();
+    await expect(rail(page)).toHaveAttribute("data-collapsed", "true");
 
     // Leave the suite in the default state for the shared, sequential session.
-    await page.getByTestId("nav-expand").click();
-    await expect(page.getByTestId("sidebar")).toBeVisible();
+    await page.getByTestId("nav-rail-pin").click();
+    await expect(rail(page)).not.toHaveAttribute("data-collapsed", "true");
   });
 
   test("below md the drawer keeps its own toggle and no collapse chrome", async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 720 });
     await gotoChat(page);
-    // The md rail is below-md a CSS-hidden shell: its collapse toggle is never
-    // interactable, and the pinned restore button is not rendered at all.
+    // The md rail is below-md a CSS-hidden shell: its collapse chrome is never
+    // interactable.
     await expect(page.getByTestId("nav-collapse")).toBeHidden();
-    await expect(page.getByTestId("nav-expand")).toHaveCount(0);
+    await expect(page.getByTestId("nav-rail-pin")).toBeHidden();
 
     await page.getByTestId("nav-toggle").click();
     // Two sidebars exist in the DOM now (the hidden md shell + the drawer) —

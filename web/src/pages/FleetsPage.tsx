@@ -10,7 +10,7 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { Blocks } from "lucide-react";
+import { Blocks, ChevronDown, ChevronRight } from "lucide-react";
 import { Skeleton } from "@/components/ui/states-kit";
 import { useNavigate, useParams, useSearchParams, Link } from "react-router-dom";
 // Supply-domain Studio origin (add-supply-studio-migration 2.3): the source-
@@ -24,6 +24,7 @@ import { useFleetStore } from "@/store/fleet-store";
 import { useListCache } from "@/hooks/useListCache";
 import { TeamsOverviewBoard } from "@/components/fleet/TeamsOverviewBoard";
 import { TeamsManagementView } from "@/components/fleet/TeamsManagementView";
+import { STATE_STYLES } from "@/components/fleet/stateStyles";
 import { PublishTeamCardDialog } from "@/components/fleet/PublishTeamCardDialog";
 import { TeamApprovalsDialog } from "@/components/fleet/TeamApprovalsDialog";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -255,12 +256,6 @@ const STATUS_STYLES: Record<MemberView["status"], string> = {
   passive: "bg-muted text-muted-foreground",
 };
 
-const STATE_STYLES: Record<FleetRow["state"], string> = {
-  active: "bg-success/15 text-success",
-  paused: "bg-warning/15 text-warning",
-  archived: "bg-muted text-muted-foreground",
-};
-
 // Orchestration edge badges (agent-fleet-orchestration): six kinds, one tone
 // each — read-only semantics, no interaction.
 // Edge categories are carried by their TEXT labels; color only marks the two
@@ -322,6 +317,9 @@ export function FleetsPage() {
   const listCache = useListCache("fleets", fetchFleets);
   const fleets = listCache.data?.fleets ?? [];
   const fleetsLoading = listCache.status === "loading";
+  // Archived teams are history, not workload: they collapse under their own
+  // header in the list rail so they never crowd the teams still running.
+  const [archivedOpen, setArchivedOpen] = useState(false);
   const [detail, setDetail] = useState<FleetDetail | null>(null);
   // No remembered init (agent-teams-first-class D1): with no deep link the
   // overview board IS the face; the remembered localStorage value stays
@@ -850,6 +848,34 @@ export function FleetsPage() {
 
   const selected = fleets.find((f) => f.id === selectedId) ?? null;
 
+  const liveFleets = fleets.filter((f) => f.state !== "archived");
+  const archivedFleets = fleets.filter((f) => f.state === "archived");
+  // A deep link into an archived team opens the group, so the selected card is
+  // never hidden by the default fold.
+  const archivedShown = archivedOpen || selected?.state === "archived";
+
+  const fleetCard = (f: FleetRow) => (
+    <button
+      key={f.id}
+      type="button"
+      data-testid={`fleet-card-${f.id}`}
+      onClick={() => openFleet(f.id)}
+      className={`mb-2 w-full rounded-md border p-3 text-left ${
+        f.id === selectedId ? "border-primary bg-primary/5" : "border-border hover:bg-muted"
+      }`}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className="truncate text-sm font-medium">{f.name}</span>
+        <span className={`rounded-full px-2 py-0.5 text-xs ${STATE_STYLES[f.state] ?? ""}`}>
+          {t(`fleets.state.${f.state}`)}
+        </span>
+      </div>
+      <span className="text-xs text-muted-foreground">
+        {t("fleets.membersCount", { count: f.memberCount ?? 0 })}
+      </span>
+    </button>
+  );
+
   // Hub context for the copilot dock (add-teams-hub-formation-board 3.1): the
   // dock (iframe, separate document) mirrors what the owner is looking at —
   // selected fleet id, null when browsing the hub faces. A CustomEvent, same
@@ -931,27 +957,28 @@ export function FleetsPage() {
           data-testid="fleet-list"
         >
           {fleets.length > 0 ? (
-            fleets.map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                data-testid={`fleet-card-${f.id}`}
-                onClick={() => openFleet(f.id)}
-                className={`mb-2 w-full rounded-md border p-3 text-left ${
-                  f.id === selectedId ? "border-primary bg-primary/5" : "border-border hover:bg-muted"
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="truncate text-sm font-medium">{f.name}</span>
-                  <span className={`rounded-full px-2 py-0.5 text-xs ${STATE_STYLES[f.state]}`}>
-                    {t(`fleets.state.${f.state}`)}
-                  </span>
+            <>
+              {liveFleets.map((f) => fleetCard(f))}
+              {archivedFleets.length > 0 ? (
+                <div className="mt-2 border-t border-border pt-2" data-testid="fleets-archived-group">
+                  <button
+                    type="button"
+                    onClick={() => setArchivedOpen((v) => !v)}
+                    aria-expanded={archivedShown}
+                    data-testid="fleets-archived-toggle"
+                    className="flex w-full items-center gap-1 rounded-md px-1 py-1.5 text-left text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+                  >
+                    {archivedShown ? (
+                      <ChevronDown className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    ) : (
+                      <ChevronRight className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    )}
+                    <span className="truncate">{t("fleets.archivedGroup", { count: archivedFleets.length })}</span>
+                  </button>
+                  {archivedShown ? <div className="mt-2">{archivedFleets.map((f) => fleetCard(f))}</div> : null}
                 </div>
-                <span className="text-xs text-muted-foreground">
-                  {t("fleets.membersCount", { count: f.memberCount ?? 0 })}
-                </span>
-              </button>
-            ))
+              ) : null}
+            </>
           ) : fleetsLoading ? (
             // Cold load: placeholders instead of the empty copy, so the list
             // never claims "还没有集群" before the answer has landed.

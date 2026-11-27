@@ -3573,6 +3573,7 @@
     "title": "Equipos de agentes",
     "create": "Crear equipo",
     "empty": "Aún no hay equipos de agentes: crea el primero",
+    "archivedGroup": "Archivados ({{count}})",
     "nameLabel": "Nombre",
     "namePlaceholder": "p. ej. Estudio de contenido",
     "membersCount": "{{count}} puestos",
@@ -4145,7 +4146,8 @@
     "createRoom": "Nueva sala",
     "rooms": {
       "meta": "{{status}} · límite {{cap}} · {{at}}",
-      "empty": "Aún no hay salas — abre una y trae personas, apoderados y agentes."
+      "empty": "Aún no hay salas — abre una y trae personas, apoderados y agentes.",
+      "ended": "Finalizadas ({{count}})"
     },
     "status": {
       "active": "En curso",

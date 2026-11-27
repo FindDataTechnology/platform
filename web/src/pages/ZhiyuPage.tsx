@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
+import { ChevronDown } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -72,6 +73,9 @@ export function ZhiyuPage() {
   const [replyCap, setReplyCap] = useState("");
   const [budget, setBudget] = useState("");
   const [busy, setBusy] = useState(false);
+  // Ended rooms are history: grouped under a collapsed header so they never
+  // compete with the rooms that still take turns.
+  const [endedOpen, setEndedOpen] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
@@ -173,6 +177,34 @@ export function ZhiyuPage() {
   // Room state → the four-word vocabulary; the label always rides along.
   const roomStatus = (s: RoomRow["status"]): StatusKind => (s === "active" ? "running" : "paused")
 
+  // Ongoing rooms first; ended ones collapse into their own group below.
+  const activeRooms = rooms.filter((r) => r.status === "active");
+  const endedRooms = rooms.filter((r) => r.status === "ended");
+
+  const roomRow = (room: RoomRow) => (
+    <button
+      type="button"
+      className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      onClick={() => navigate(`/zhiyu/${room.id}`)}
+    >
+      <span className="min-w-0">
+        <span className="block truncate text-sm font-medium">{room.title || room.id}</span>
+        <span className="block text-xs text-muted-foreground">
+          {t("zhiyu.rooms.meta", {
+            status: t(`zhiyu.status.${room.status}`),
+            cap: room.effectiveReplyCap,
+            at: new Date(room.lastActivityAt).toLocaleString(),
+          })}
+        </span>
+      </span>
+      <StatusPill
+        status={roomStatus(room.status)}
+        label={t(`zhiyu.status.${room.status}`)}
+        className="shrink-0"
+      />
+    </button>
+  );
+
   return (
     <PageShell
       data-testid="zhiyu-page"
@@ -216,33 +248,34 @@ export function ZhiyuPage() {
           {rooms.length === 0 ? (
             <EmptyState className="m-4 border-0 bg-transparent" title={t("zhiyu.rooms.empty")} />
           ) : (
-            <ul className="divide-y divide-border">
-              {rooms.map((room) => (
-                <li key={room.id}>
+            <>
+              <ul className="divide-y divide-border">
+                {activeRooms.map((room) => (
+                  <li key={room.id}>{roomRow(room)}</li>
+                ))}
+              </ul>
+              {endedRooms.length > 0 ? (
+                <div className="border-t border-border" data-testid="zhiyu-ended-group">
                   <button
                     type="button"
-                    className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    onClick={() => navigate(`/zhiyu/${room.id}`)}
+                    onClick={() => setEndedOpen((v) => !v)}
+                    aria-expanded={endedOpen}
+                    data-testid="zhiyu-ended-toggle"
+                    className="flex w-full items-center gap-1 px-4 py-2 text-left text-xs font-medium text-muted-foreground hover:bg-muted/50"
                   >
-                    <span className="min-w-0">
-                      <span className="block truncate text-sm font-medium">{room.title || room.id}</span>
-                      <span className="block text-xs text-muted-foreground">
-                        {t("zhiyu.rooms.meta", {
-                          status: t(`zhiyu.status.${room.status}`),
-                          cap: room.effectiveReplyCap,
-                          at: new Date(room.lastActivityAt).toLocaleString(),
-                        })}
-                      </span>
-                    </span>
-                    <StatusPill
-                      status={roomStatus(room.status)}
-                      label={t(`zhiyu.status.${room.status}`)}
-                      className="shrink-0"
-                    />
+                    <ChevronDown className={`h-3.5 w-3.5 shrink-0 transition-transform ${endedOpen ? "" : "-rotate-90"}`} aria-hidden="true" />
+                    {t("zhiyu.rooms.ended", { count: endedRooms.length })}
                   </button>
-                </li>
-              ))}
-            </ul>
+                  {endedOpen ? (
+                    <ul className="divide-y divide-border">
+                      {endedRooms.map((room) => (
+                        <li key={room.id}>{roomRow(room)}</li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </div>
+              ) : null}
+            </>
           )}
         </Card>
 

@@ -9,10 +9,12 @@
 // on derived values.
 
 import { useMemo, useState } from "react";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { STATE_STYLES } from "@/components/fleet/stateStyles";
 
 export interface ManageFleet {
   id: string;
@@ -53,6 +55,11 @@ export function TeamsManagementView({
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
   const [batchBusy, setBatchBusy] = useState(false);
   const [receipt, setReceipt] = useState<BatchResult | null>(null);
+  // Archived teams are terminal: they stay listed but collapse under their own
+  // header so the everyday rows are the only ones competing for attention.
+  const [archivedOpen, setArchivedOpen] = useState(false);
+  const liveFleets = fleets.filter((f) => f.state !== "archived");
+  const archivedFleets = fleets.filter((f) => f.state === "archived");
 
   const toggle = (id: string) => {
     setSelected((prev) => {
@@ -108,6 +115,101 @@ export function TeamsManagementView({
     if (!r.ok) setRowErrors((prev) => ({ ...prev, [fleet.id]: r.error ?? "" }));
     else setRowErrors((prev) => ({ ...prev, [fleet.id]: "" }));
   };
+
+  const renderRow = (f: ManageFleet) => (
+    <tr key={f.id} className="border-b border-border/60 last:border-b-0" data-testid={`teams-row-${f.id}`}>
+      <td className="px-3 py-2">
+        <input
+          type="checkbox"
+          checked={selected.has(f.id)}
+          onChange={() => toggle(f.id)}
+          aria-label={t("agentTeams.manage.selectRow", { name: f.name })}
+          data-testid={`teams-row-check-${f.id}`}
+        />
+      </td>
+      <td className="px-3 py-2">
+        {editingId === f.id ? (
+          <Input
+            className="h-7 w-44"
+            value={editName}
+            autoFocus
+            onChange={(e) => setEditName(e.target.value)}
+            onBlur={() => void saveName(f)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") void saveName(f);
+              if (e.key === "Escape") setEditingId(null);
+            }}
+            data-testid={`teams-row-name-input-${f.id}`}
+          />
+        ) : (
+          <button
+            type="button"
+            className="truncate text-left font-medium hover:underline"
+            onClick={() => {
+              setEditingId(f.id);
+              setEditName(f.name);
+            }}
+            title={t("agentTeams.manage.editName")}
+            data-testid={`teams-row-name-${f.id}`}
+          >
+            {f.name}
+          </button>
+        )}
+        {rowErrors[f.id] ? (
+          <p className="mt-0.5 text-xs text-destructive" data-testid={`teams-row-error-${f.id}`}>
+            {rowErrors[f.id]}
+          </p>
+        ) : null}
+      </td>
+      <td className="px-3 py-2">
+        <span
+          className={`mr-2 rounded-full px-2 py-0.5 text-xs ${STATE_STYLES[f.state] ?? "bg-muted text-muted-foreground"}`}
+          data-testid={`teams-row-state-${f.id}`}
+        >
+          {t(`fleets.state.${f.state}`)}
+        </span>
+        {f.state === "active" ? (
+          <Button variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={() => void patchState(f, "paused")}>
+            {t("fleets.ops.pause")}
+          </Button>
+        ) : f.state === "paused" ? (
+          <Button variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={() => void patchState(f, "active")}>
+            {t("fleets.ops.resume")}
+          </Button>
+        ) : null}
+      </td>
+      <td className="px-3 py-2">
+        <select
+          className="h-7 rounded-md border border-border bg-background px-1 text-xs"
+          value={f.defaultModel ?? ""}
+          onChange={(e) => void patchModel(f, e.target.value)}
+          data-testid={`teams-row-model-${f.id}`}
+        >
+          <option value="">{t("agentTeams.manage.modelInherit")}</option>
+          {(modelRoster ?? []).map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.id}
+            </option>
+          ))}
+        </select>
+      </td>
+      <td className="px-3 py-2 text-muted-foreground">{f.memberCount ?? 0}</td>
+      <td className="px-3 py-2 text-muted-foreground" data-testid={`teams-row-decisions-${f.id}`}>
+        {f.openDecisions}
+      </td>
+      <td className="px-3 py-2">
+        <Button
+          variant="ghost"
+          size="sm"
+          className="h-6 px-2 text-xs"
+          onClick={() => onOpenCockpit(f.id)}
+          data-testid={`teams-row-cockpit-${f.id}`}
+        >
+          {t("agentTeams.manage.openCockpit")}
+        </Button>
+      </td>
+    </tr>
+  );
 
   if (fleets.length === 0) {
     return (
@@ -200,99 +302,30 @@ export function TeamsManagementView({
               <th className="px-3 py-2">{t("agentTeams.manage.colActions")}</th>
             </tr>
           </thead>
-          <tbody>
-            {fleets.map((f) => (
-              <tr key={f.id} className="border-b border-border/60 last:border-b-0" data-testid={`teams-row-${f.id}`}>
-                <td className="px-3 py-2">
-                  <input
-                    type="checkbox"
-                    checked={selected.has(f.id)}
-                    onChange={() => toggle(f.id)}
-                    aria-label={t("agentTeams.manage.selectRow", { name: f.name })}
-                    data-testid={`teams-row-check-${f.id}`}
-                  />
-                </td>
-                <td className="px-3 py-2">
-                  {editingId === f.id ? (
-                    <Input
-                      className="h-7 w-44"
-                      value={editName}
-                      autoFocus
-                      onChange={(e) => setEditName(e.target.value)}
-                      onBlur={() => void saveName(f)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") void saveName(f);
-                        if (e.key === "Escape") setEditingId(null);
-                      }}
-                      data-testid={`teams-row-name-input-${f.id}`}
-                    />
-                  ) : (
-                    <button
-                      type="button"
-                      className="truncate text-left font-medium hover:underline"
-                      onClick={() => {
-                        setEditingId(f.id);
-                        setEditName(f.name);
-                      }}
-                      title={t("agentTeams.manage.editName")}
-                      data-testid={`teams-row-name-${f.id}`}
-                    >
-                      {f.name}
-                    </button>
-                  )}
-                  {rowErrors[f.id] ? (
-                    <p className="mt-0.5 text-xs text-destructive" data-testid={`teams-row-error-${f.id}`}>
-                      {rowErrors[f.id]}
-                    </p>
-                  ) : null}
-                </td>
-                <td className="px-3 py-2">
-                  <span className="mr-2 rounded-full bg-muted px-2 py-0.5 text-xs" data-testid={`teams-row-state-${f.id}`}>
-                    {f.state}
-                  </span>
-                  {f.state === "active" ? (
-                    <Button variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={() => void patchState(f, "paused")}>
-                      {t("fleets.ops.pause")}
-                    </Button>
-                  ) : f.state === "paused" ? (
-                    <Button variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={() => void patchState(f, "active")}>
-                      {t("fleets.ops.resume")}
-                    </Button>
-                  ) : null}
-                </td>
-                <td className="px-3 py-2">
-                  <select
-                    className="h-7 rounded-md border border-border bg-background px-1 text-xs"
-                    value={f.defaultModel ?? ""}
-                    onChange={(e) => void patchModel(f, e.target.value)}
-                    data-testid={`teams-row-model-${f.id}`}
+          <tbody>{liveFleets.map(renderRow)}</tbody>
+          {archivedFleets.length > 0 ? (
+            <tbody data-testid="teams-archived-group">
+              <tr className="border-b border-border/60">
+                <td colSpan={7} className="px-3 py-2">
+                  <button
+                    type="button"
+                    onClick={() => setArchivedOpen((v) => !v)}
+                    aria-expanded={archivedOpen}
+                    data-testid="teams-archived-toggle"
+                    className="flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground"
                   >
-                    <option value="">{t("agentTeams.manage.modelInherit")}</option>
-                    {(modelRoster ?? []).map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.id}
-                      </option>
-                    ))}
-                  </select>
-                </td>
-                <td className="px-3 py-2 text-muted-foreground">{f.memberCount ?? 0}</td>
-                <td className="px-3 py-2 text-muted-foreground" data-testid={`teams-row-decisions-${f.id}`}>
-                  {f.openDecisions}
-                </td>
-                <td className="px-3 py-2">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-6 px-2 text-xs"
-                    onClick={() => onOpenCockpit(f.id)}
-                    data-testid={`teams-row-cockpit-${f.id}`}
-                  >
-                    {t("agentTeams.manage.openCockpit")}
-                  </Button>
+                    {archivedOpen ? (
+                      <ChevronDown className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    ) : (
+                      <ChevronRight className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    )}
+                    {t("fleets.archivedGroup", { count: archivedFleets.length })}
+                  </button>
                 </td>
               </tr>
-            ))}
-          </tbody>
+              {archivedOpen ? archivedFleets.map(renderRow) : null}
+            </tbody>
+          ) : null}
         </table>
       </div>
       <p className="text-xs text-muted-foreground">{t("agentTeams.manage.scopeNote")}</p>
