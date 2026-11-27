@@ -54,7 +54,7 @@ const DEFAULT_OAUTH_SCOPE = "openid gateway:access offline_access";
 const USAGE = `facet v${VERSION} — 谦面智能体安装器 / 萬星调用者偏好
 
 用法：
-  facet install <packRef> [--target CC|cursor|zcode|codex|gemini-cli|qwen|opencode|workbuddy]
+  facet install <packRef> [--target CC|cursor|zcode|codex|gemini-cli|qwen|opencode|qoder|workbuddy]
                           [--project <dir>] [--base <url>] [--registry <url>]
                           [--write-mcp|--no-write-mcp] [--oauth [--oauth-client <id>]]
   facet update [packRef] [--target <t>] [--base <url>]   # 重取最新版快照（无订阅副作用）
@@ -243,6 +243,10 @@ const SKILLS_SUBDIR = {
   // sources), so a claude-target install is visible to opencode too; this
   // target writes the native location.
   opencode: ".config/opencode",
+  // qoder's own `skills install --scope user` lands here. We still record the
+  // dotdir so targetDir() can report it, but the install path for qoder goes
+  // through its CLI rather than a file write (see install()).
+  qoder: ".qoder",
 };
 
 // FACET_HOME redirects every user-level path (skills targets, MCP configs,
@@ -293,6 +297,12 @@ const MCP_TARGETS = {
     userFile: () => path.join(HOME(), ".config", "opencode", "opencode.json"),
     json: { container: (doc) => doc, key: "mcp" },
     entry: (url, headers) => ({ type: "remote", url, headers, enabled: true }),
+  },
+  // qoder manages MCP itself (`qodercli mcp add-json`), which writes into its
+  // own store rather than a file we can safely hand-edit. The CLI path is
+  // recorded so writeMcpConfig can delegate instead of writing JSON here.
+  qoder: {
+    cli: (url, headers) => ["mcp", "add-json", "facet", JSON.stringify({ type: "http", url, headers }), "--scope", "user"],
   },
   codex: {
     userFile: () => path.join(HOME(), ".codex", "config.toml"),
@@ -384,6 +394,16 @@ async function writeMcpConfig(target, { registry, servers, key, project, oauth }
       continue;
     }
     const headers = { Authorization: `Bearer ${key}` };
+    // Targets that own their own config store (qoder) are driven through their
+    // CLI instead of a hand-written file: their docs state the provider/MCP
+    // registry is account-scoped, so a file we write may never be read.
+    if (t.cli) {
+      const { spawnSync } = await import("node:child_process");
+      const r = spawnSync(target, t.cli(url, headers), { encoding: "utf8", shell: process.platform === "win32" });
+      if (r.status !== 0) throw new Error(`${target} 拒绝写入 MCP 配置：${String(r.stderr || r.stdout || "").trim().slice(0, 200)}`);
+      files.push(`${target} mcp add-json ${s.registryName}`);
+      continue;
+    }
     if (t.toml) files.push(await upsertTomlMcp(t.userFile(), s.registryName, url, headers));
     else {
       const file = project && t.projectFile ? t.projectFile(project) : t.userFile();
