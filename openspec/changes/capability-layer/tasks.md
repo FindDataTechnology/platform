@@ -22,15 +22,15 @@
 
 ## 3. 可见性与租赁壳
 
-- [ ] 3.1 `visibility` 缺省为 `private`；既有 `group` 映射到 `tenant`（见 0.1）
-- [ ] 3.2 不可见条目投影为 opaque 占位（含「由提供方维护」说明），**不得表现为不存在**
-- [ ] 3.3 单测：默认 private 下承租方看到占位；配为 tenant 后可读三轴
+- [x] 3.1 `normalizeVisibility()` 归一两套词汇；缺省与未知值都落 `private`（不放宽）；`group`/`group-restricted`/`unlisted` → `tenant`
+- [x] 3.2 `projectForAudience()` 三档：public 只见 public、tenant 加见 tenant、owner 全见；不可见 ⇒ `{opaque:true, name:null, note:'由提供方维护'}`，占位不带出原名
+- [x] 3.3 单测 3 条：三档受众、占位不泄露名字、缺省 private 下对外是占位
 
 ## 4. 演化策略
 
-- [ ] 4.1 能力层暴露 `mode`：`manual` / `auto-low-risk` / `agent-decides`，作为声明而非硬编码
-- [ ] 4.2 `agent-decides` 下接受 agent 对 `scope=local` 的写入；**拒绝**覆盖 `origin=pack` 的条目
-- [ ] 4.3 单测：manual 停在候选态；agent-decides 接受 local 写入；覆盖 pack 条目被拒
+- [x] 4.1 `EVOLUTION_MODES` + `normalizeEvolutionMode()`；未知值回落 `manual`（不放宽）
+- [x] 4.2 `evaluateCapabilityWrite()`：硬边界——任何模式都不得覆盖 `origin=pack`；`agent-decides` 只管 `scope=local`，`shared`/`pinned` 仍需批准
+- [x] 4.3 单测 6 条：manual 待批 / agent-decides 接受 local / 三模式都拒覆盖 pack / agent-decides 不碰 shared / auto-low-risk 分风险 / 未知模式回落
 
 ## 5. 验收
 

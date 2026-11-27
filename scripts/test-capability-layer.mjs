@@ -118,3 +118,76 @@ test("roleSkillReport：未声明 ⇒ 全包，且 declared=false", async () => 
   assert.deepEqual(r.resolved.map((s) => s.name), ["a", "b"]);
   assert.equal(r.declared, false);
 });
+
+// 可见性投影三档（capability-layer 3.2/3.3）：不可见 ⇒ opaque 占位，不是缺席。
+test("三档受众：public 只见 public，tenant 加见 tenant，owner 全见", () => {
+  const r = deriveCapabilities({ name: "t", visibility: "public", skills: [{ name: "pub", description: "P" }], agents: [] }, { scope: "pack" });
+  r.capabilities.push({ kind: "skill", name: "hidden", origin: "agent", visibility: "private", scope: "local", lineage: null, detail: null });
+  r.capabilities.push({ kind: "mcp", name: "shared-srv", origin: "pack", visibility: "tenant", scope: "shared", lineage: null, detail: null });
+
+  const names = (a) => projectForAudience(r, { audience: a }).map((c) => (c.opaque ? "[opaque]" : c.name));
+  assert.deepEqual(names("public"), ["pub", "[opaque]", "[opaque]"]);
+  assert.deepEqual(names("tenant"), ["pub", "[opaque]", "shared-srv"]);
+  assert.deepEqual(names("owner"), ["pub", "hidden", "shared-srv"]);
+});
+
+test("opaque 占位带说明，且不泄露名字", () => {
+  const r = deriveCapabilities({ name: "t", visibility: "private", skills: [{ name: "secret", description: "S" }], agents: [] }, { scope: "pack" });
+  const [c] = projectForAudience(r, { audience: "public" });
+  assert.equal(c.opaque, true);
+  assert.equal(c.name, null, "占位不得带出原名字");
+  assert.equal(c.note, "由提供方维护");
+});
+
+test("缺省 visibility 是 private（租来的 agent 默认不公开内部）", () => {
+  // manifest 未声明 visibility 时，pack 的条目应落到 private
+  const r = deriveCapabilities({ name: "t", skills: [{ name: "x", description: "X" }], agents: [] }, { scope: "pack" });
+  assert.equal(r.capabilities[0].visibility, "private");
+  const projected = projectForAudience(r, { audience: "public" });
+  assert.equal(projected[0].opaque, true, "缺省 private ⇒ 对外是占位");
+});
+
+// 演化策略三档（capability-layer 4.x）：策略是声明，不写死。
+test("manual 模式下 agent 写入停在待批", async () => {
+  const { evaluateCapabilityWrite } = await import("../lib/capability-layer.js");
+  const r = evaluateCapabilityWrite({ mode: "manual", write: { origin: "agent", scope: "local", name: "x" }, actor: "agent" });
+  assert.equal(r.accepted, false);
+  assert.equal(r.needsApproval, true);
+});
+
+test("agent-decides 接受 agent 对 local 的写入", async () => {
+  const { evaluateCapabilityWrite } = await import("../lib/capability-layer.js");
+  const r = evaluateCapabilityWrite({ mode: "agent-decides", write: { origin: "agent", scope: "local", name: "x" }, actor: "agent" });
+  assert.equal(r.accepted, true);
+});
+
+test("任何模式都不得覆盖 pack 声明的条目", async () => {
+  const { evaluateCapabilityWrite } = await import("../lib/capability-layer.js");
+  for (const mode of ["manual", "auto-low-risk", "agent-decides"]) {
+    const r = evaluateCapabilityWrite({ mode, write: { origin: "pack", scope: "local", name: "x" }, actor: "agent" });
+    assert.equal(r.accepted, false, `${mode} 不该允许覆盖 pack 条目`);
+  }
+});
+
+test("agent-decides 不覆盖 shared/pinned（团队一致面）", async () => {
+  const { evaluateCapabilityWrite } = await import("../lib/capability-layer.js");
+  const r = evaluateCapabilityWrite({ mode: "agent-decides", write: { origin: "agent", scope: "shared", name: "x" }, actor: "agent" });
+  assert.equal(r.accepted, false);
+  assert.match(r.reason, /scope=local/);
+});
+
+test("auto-low-risk：低风险通过，高风险待人批", async () => {
+  const { evaluateCapabilityWrite } = await import("../lib/capability-layer.js");
+  const low = evaluateCapabilityWrite({ mode: "auto-low-risk", write: { origin: "agent", scope: "local" }, actor: "agent", risk: "low" });
+  const high = evaluateCapabilityWrite({ mode: "auto-low-risk", write: { origin: "agent", scope: "local" }, actor: "agent", risk: "high" });
+  assert.equal(low.accepted, true);
+  assert.equal(high.accepted, false);
+  assert.equal(high.needsApproval, true);
+});
+
+test("未知演化模式回落到 manual，不放宽", async () => {
+  const { normalizeEvolutionMode, evaluateCapabilityWrite } = await import("../lib/capability-layer.js");
+  assert.equal(normalizeEvolutionMode("bogus"), "manual");
+  const r = evaluateCapabilityWrite({ mode: "bogus", write: { origin: "agent", scope: "local" }, actor: "agent" });
+  assert.equal(r.accepted, false, "拼错的模式不该意外放宽");
+});
