@@ -34,8 +34,8 @@ import { platformCredentialKeysIn } from "./lib/platform-credential-keys.js";
 import { publishReportContracts } from "./server/report-contract.js";
 import { deriveFullModeToolScope, customPresetToolScope, capByOperatorFace } from "./lib/full-mode-tool-scope.js";
 import { OPERATOR_TOOL_FACES } from "./lib/operator-tool-face.js";
-import { describeInjectionSurface } from "./lib/injection-surface.js";
 import { trimServersToFace, serversFromFace, describeTrim } from "./lib/mcp-post-trim.js";
+import { describeInjectionSurface } from "./lib/injection-surface.js";
 import { deriveScopedToken, scopeIdForEmail } from "./lib/scoped-relay-token.js";
 import { applyBenchToRows, dropBenchRows, sharedBenchCredential, resolveFleetBenchCredential } from "./lib/fleet-credentials.js";
 import { probeHttpServers } from "./mcp-preflight.js";
@@ -2076,9 +2076,10 @@ export async function writeMemberMcpPatch({ personaPreset, memoryToken = null, l
   let trimmed = insert;
   try {
     const face = faceForPreset ? faceForPreset(personaPreset) : null;
-    const allowed = serversFromFace(face);
-    if (allowed.size > 0) {
-      trimmed = trimServersToFace(insert, { allowed, keepMemory: true });
+    // null = 未声明（不裁剪）；{} = 显式空（裁到平台义务）；有面 = 裁到该面。
+    if (face !== null) {
+      const allowed = serversFromFace(face);
+      trimmed = trimServersToFace(insert, { allowed, keepMemory: true, emptyMeansObligationsOnly: true });
       console.log(`[dsh-profile] member ${personaPreset}: ${describeTrim(insert, trimmed)}`);
     }
   } catch (e) {
@@ -2099,7 +2100,16 @@ export async function writeMemberMcpPatch({ personaPreset, memoryToken = null, l
   });
   const memberPatch = join(memberDir, "mcp.patch.yml");
   atomicWriteTextSync(memberPatch, yaml.dump([{ insert: out }]));
-  console.log(`[dsh-profile] member patch for ${personaPreset}: ${out.length} server(s) → ${memberPatch}`);
+  // 注入面记账（injection-surface-accounting 2.1）：一行说清这次合成让这个岗
+  // 每回合为多少 server / 多少技能付费。读面失败只让这行少一段，不影响合成。
+  let surface = "";
+  try {
+    const s = readInjectionSurface({ dshHome: DSH_HOME, profileName: PROFILE_NAME }, memberDir);
+    surface = ` | ${describeInjectionSurface({ serverNames: out.map((e) => e?.config?.serverName).filter(Boolean), skillRoots: s.skillRoots, skillBytes: s.skillBytes })}`;
+  } catch {
+    surface = " | injection surface unavailable";
+  }
+  console.log(`[dsh-profile] member patch for ${personaPreset}: ${out.length} server(s) → ${memberPatch}${surface}`);
   return memberPatch;
 }
 
@@ -3078,12 +3088,20 @@ export function faceForPresetFromPacks(installedPacks, presetId) {
   if (!presetId || !Array.isArray(installedPacks)) return null;
   const want = rosterPresetId(presetId);
   const merged = {};
+  let matched = false;
+  let declaredEmpty = false;
   for (const installed of installedPacks) {
     const manifest = installed?.manifest;
     if (!manifest) continue;
     for (const agent of manifest.agents ?? []) {
       if (!agent?.id) continue;
       if (rosterPresetId(agent.id) !== want) continue;
+      matched = true;
+      // 显式空 = 角色自己写了 resources.mcpServers: [] 或 resources.mcpTools: {}。
+      // 「包零 MCP、角色什么都没写」不算显式空——那是漏写，不是「不买集成」。
+      if (agent?.resources?.mcpServers !== undefined || agent?.resources?.mcpTools !== undefined) {
+        declaredEmpty = true;
+      }
       const tools = effectiveMcpTools(manifest, agent);
       for (const [server, list] of Object.entries(tools)) {
         const prev = merged[server];
@@ -3091,7 +3109,17 @@ export function faceForPresetFromPacks(installedPacks, presetId) {
       }
     }
   }
-  return Object.keys(merged).length ? merged : null;
+  // 三值（pack-injection-surface 1.x）：
+  //   没匹配到任何包 ⇒ null = 未声明 ⇒ 不裁剪（chat 车道、内置预设走这条）
+  //   匹配到了但面是空 ⇒ {}  = 显式「不买集成」⇒ 裁到平台义务（fleet/fleet-architect/fd-memory）
+  //   有面 ⇒ 裁到该面
+  // 2026-11-27 实测：59 个已装包里 13 个声明零 MCP，推出 24 个 persona；旧实现把
+  // 这 13 个包全归到「不裁剪」，于是 48.3% 的回合跑在 ≥12 个 server 的面上。
+  if (!matched) return null;
+  if (Object.keys(merged).length > 0) return merged;
+  if (declaredEmpty) return {};
+  // 匹配到了、但包和角色都没声明工具：保持「未声明」，不裁剪。
+  return null;
 }
 
 // The persona text for one catalog entry: the entry's own `persona` when the

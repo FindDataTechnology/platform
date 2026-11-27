@@ -203,3 +203,69 @@ test("3.2 显式停用仍生效: 被用户关掉的行不在 insert 里，豁免
     .sort();
   assert.deepEqual(names, ["fd-memory", "fleet"], "显式停用的读面不得因豁免而复活");
 });
+
+// ── 显式空 vs 未声明（pack-injection-surface，2026-11-27 生产实测）──────────
+//
+// 13 个已装包声明零 MCP，推出 24 个 persona；它们的角色文本全都在调
+// report_status / escalate（fleet 的工具）。旧实现把「角色没写声明」和
+// 「角色写了空声明」都归一成 null ⇒ 不裁剪 ⇒ 48.3% 的回合跑在 ≥12 个
+// server 的面上。空集现在可以表达「只留平台义务」，但那必须是调用方的
+// 显式选择，旧的空集语义不变。
+
+const OBLIGATION_ROWS = [
+  { config: { serverName: "fleet" } },
+  { config: { serverName: "fleet-architect" } },
+  { config: { serverName: "fd-memory" } },
+  { config: { serverName: "playwright" } },
+  { config: { serverName: "trade" } },
+];
+const names = (rows) => rows.map((e) => e.config.serverName);
+
+test("空集默认仍是不裁剪（旧语义不许被静默改掉）", () => {
+  assert.deepEqual(names(trimServersToFace(OBLIGATION_ROWS, { allowed: new Set(), keepMemory: true })), names(OBLIGATION_ROWS));
+});
+
+test("显式要求时，空集裁到平台义务（fleet / fleet-architect / 记忆）", () => {
+  const out = trimServersToFace(OBLIGATION_ROWS, { allowed: new Set(), keepMemory: true, emptyMeansObligationsOnly: true });
+  assert.deepEqual(names(out), ["fleet", "fleet-architect", "fd-memory"]);
+});
+
+test("有面时只留面 + 平台义务", () => {
+  const out = trimServersToFace(OBLIGATION_ROWS, { allowed: serversFromFace({ trade: [] }), keepMemory: true, emptyMeansObligationsOnly: true });
+  assert.deepEqual(names(out), ["fleet", "fleet-architect", "fd-memory", "trade"]);
+});
+
+test("null 面 = 未声明 = 一行都不裁", () => {
+  assert.deepEqual(names(trimServersToFace(OBLIGATION_ROWS, { allowed: null, keepMemory: true })), names(OBLIGATION_ROWS));
+});
+
+// ── 三值解析（pack-injection-surface 1.2）──────────────────────────────────
+//
+// 2026-11-27 生产实测：59 个已装包里 13 个声明零 MCP，推出 24 个 persona；
+// 旧实现把这 13 个包全归到 null（不裁剪），于是 48.3% 的回合跑在 ≥12 个
+// server 的面上。但「包零 MCP + 角色没写声明」是**漏写**，不是「不买集成」——
+// 一刀切裁到平台义务会让情报岗丢掉搜索工具。所以只有角色自己写了空声明
+// （resources.mcpServers: [] 或 resources.mcpTools: {}）才算显式空。
+
+const packWithAgent = (agent) => ({ manifest: { mcpServers: [], agents: [agent] } });
+
+test("10. 角色显式写空声明 ⇒ 解析为 {}（裁到平台义务）", { skip: !faceForPresetFromPacks }, () => {
+  const packs = [packWithAgent({ id: "ceo-role", resources: { mcpServers: [] } })];
+  assert.deepEqual(faceForPresetFromPacks(packs, "ceo-role"), {});
+});
+
+test("11. 角色显式写空 mcpTools ⇒ 同样是 {}", { skip: !faceForPresetFromPacks }, () => {
+  const packs = [packWithAgent({ id: "ceo-role", resources: { mcpTools: {} } })];
+  assert.deepEqual(faceForPresetFromPacks(packs, "ceo-role"), {});
+});
+
+test("12. 包零 MCP 且角色没写声明 ⇒ 仍是 null（漏写不等于不买集成）", { skip: !faceForPresetFromPacks }, () => {
+  const packs = [packWithAgent({ id: "intel-tech", persona: "用可用的搜索工具巡检" })];
+  assert.equal(faceForPresetFromPacks(packs, "intel-tech"), null);
+});
+
+test("13. 包有 MCP 但角色没写声明 ⇒ 沿用包级 allowTools（裁剪仍生效）", { skip: !faceForPresetFromPacks }, () => {
+  const packs = [{ manifest: { mcpServers: [{ registryName: "websearch", allowTools: ["web_search"] }], agents: [{ id: "intel-tech" }] } }];
+  const face = faceForPresetFromPacks(packs, "intel-tech");
+  assert.deepEqual(Object.keys(face), ["websearch"]);
+});
