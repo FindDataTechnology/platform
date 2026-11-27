@@ -162,7 +162,6 @@
     "collapseAllFamilies": "折叠全部",
     "expandAllFamilies": "展开全部",
     "pinnedGroup": "置顶（{{count}}）",
-    "recent": "最近",
     "recentShort": "最近",
     "projectShort": "项目",
     "groupBy": "会话分组"

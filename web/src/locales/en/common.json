@@ -162,7 +162,6 @@
     "collapseAllFamilies": "Collapse all sections",
     "expandAllFamilies": "Expand all sections",
     "pinnedGroup": "Pinned ({{count}})",
-    "recent": "Recent",
     "recentShort": "Recent",
     "projectShort": "Project",
     "groupBy": "Group chats by"

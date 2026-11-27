@@ -1352,9 +1352,6 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin }: Prop
                 </div>
               )}
               <div data-testid="session-recent-group">
-                <div className="px-1 py-1 text-[11px] font-medium text-muted-foreground">
-                  {t("sidebar.recent")}
-                </div>
                 <div className="flex flex-col gap-0.5">{recentPreview.map(sessionRowEl)}</div>
                 {!q && recentSessions.length > RECENT_PREVIEW && (
                   <button
