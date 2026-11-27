@@ -76,3 +76,52 @@
 
 - 新的私有写入口叫什么？（`paas` / `paas-private` / 沿用 `fd-craw-private` 这个名字新建）
 - Gitee 那边的「只读」怎么实现：Gitee 免费版是否支持分支保护？（若不支持，只能靠纪律 + 推送前检查）
+
+## 2026-11-27 决定：方案 A 的变体（写入口搬 GitHub 私有仓，内部文件并入 fd-infra-deploy）
+
+用户授权「调研清楚自主决定」。决定如下，**不新建第三个仓**。
+
+### 事实（2026-11-27 实测，不是推断）
+
+- **私有仓 Actions 确实是死的**：`fd-infra-deploy` 的 `mirror-to-gitee` workflow 最近两次都是
+  `completed/failure`，且 `gh api .../jobs` 返回 `steps: []`——job 根本没启动（账单挡死）。
+  `fleet-packs` 同理。**所以 CI 跑场必须留在公开的 `platform`，D2 的判断成立。**
+- **`fd-infra-deploy` 已经是这套模式的现成实现**：GitHub **私有**仓 + 双 remote
+  （`github` + `gitee`），并在 GitHub 侧跑 `mirror-to-gitee`。它就是「私有写入口 + GitHub 写 + Gitee 镜像」。
+- **archive 的敏感面比 proposal 估的小**：proposal 说「131 个文件含内网 IP/节点名」。实测
+  （`openspec/changes/archive/` 4483 个文件正则扫描）：**69 个文件命中**，且全是
+  `cheap-4..8` 节点名（85 处）与 `100.64.0.x` mesh 内网 IP（66 处）；**零私钥、零真 key**。
+  mesh IP 从公网不可达（`curl 100.64.0.3` 超时）。这是主机名/私有网地址，不是凭据。
+
+### 决定：A（不新建仓）
+
+```
+写代码   GitHub 私有仓（新建 paas-private 或复用 fd-craw-private 名）  ← 唯一写入口
+   │  push（fast-forward）
+   ▼
+GitHub 公开 platform（CI 跑场）              ← 现有 make-public-snapshot 裁出
+   │  派生
+   ▼
+Gitee 只读备份                              ← 人查询用
+```
+
+- **内部文件的家**：并入已存在的 `fd-infra-deploy`（不建第三个仓，符合「尽量少仓」），
+  或在新私有写入口里以 `*.internal/` 目录承载，由 `make-public-snapshot` 的 `EXCLUDE_PATHS` 排除。
+  再讨论期间不动工作树。
+- **为什么不是 B**：冻结 `DEPLOY.md` / 7000 行运维台账 = 放弃活文档，不可接受。
+- **为什么不是 C**：需要逐条改写 69 个引用 mesh 内网地址的**历史档案**，而档案的价值正是
+  「记录当时的真实地址」——改写后与生产事实脱节，档案失效。
+
+### 关键风险与缓解
+
+- **方向反转期间两边都可能在写** → 必须先有冻结窗口（proposal Risks 已写）。本机当前
+  `git worktree list` 只剩 main + 一个 locked tmp，是**做迁移的好时机**，但仍有未提交改动要协调。
+- **platform 的 61 个提交历史会被重写一次**（换基线）→ 下游按 sha 引用的部署清单
+  （`sha-cc266d0` 这类）要重新对齐；`fd-infra-deploy/all-services/prod/platform.yaml` 的
+  「源 paas <sha>」注释要指向新写入口真实提交。
+- **`make-public-snapshot --stack` 模式禁止删文件**（记忆纪律）：有意删除先在公开仓单独 `git rm+push`。
+
+### 不做的事（本轮）
+
+不实际执行搬迁（要冻结窗口 + 跨会话协调，且本机仍有未提交改动）。本决定只把方案定死、
+把事实核清，执行留给一个专门的冻结窗口。**1.1 从「待用户选」变为「已定为 A」**。

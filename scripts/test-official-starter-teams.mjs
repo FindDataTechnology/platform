@@ -50,11 +50,11 @@ test("sequence shape: 5 teams, one preferred, roles covered, seeds exist", () =>
   // add-team-building-first-run: the sequence gained a 造队 slot. It is NOT a
   // ranked product position — it labels the "build your own" path — so the
   // product ranking (one 首选, two 进阶示范, two 领域进阶) is unchanged.
-  assert.equal(STARTER_TEAMS.length, 6);
+  assert.equal(STARTER_TEAMS.length, 7);
   const roles = STARTER_TEAMS.map((t) => t.role);
   assert.equal(roles.filter((r) => r === "preferred").length, 1, "exactly one 首选");
   assert.equal(roles.filter((r) => r === "secondary").length, 2);
-  assert.equal(roles.filter((r) => r === "advanced").length, 2);
+  assert.equal(roles.filter((r) => r === "advanced").length, 3);
   assert.equal(roles.filter((r) => r === "builder").length, 1, "exactly one 造队 slot");
   const builder = STARTER_TEAMS.find((t) => t.role === "builder");
   assert.equal(builder.name, "Builder 建队队");

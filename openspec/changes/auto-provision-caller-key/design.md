@@ -68,3 +68,19 @@
 
 - sub2api 是否支持「客户身份 token 调 POST /api/v1/keys 铸自己的键」，还是只有 admin 能铸？实施时读
   `routes/user.go` 与 `api_key_handler.go::Create` 定；若要代铸，明确「指定 owner」参数与审计落点。
+## 2026-11-27 定案（实施记录）
+
+### D2 定案：客户自己铸，不代铸
+
+**依据（读码）**：`sub2api/.../routes/user.go:83-92` 的 `/keys` 挂在 `authenticated` 组
+（jwtAuth + 用户守卫 + 按用户限流 + 审计），`keys.POST("", h.APIKey.Create)` 是**用户级**路由；
+`handler/api_key_handler.go:306-326` 的 `Create` 从登录身份取 owner、**不接收 owner 参数**——
+键必然归调用者；admin 的 `/admin/users/:id/api-keys` 是**读**接口。
+⇒ Open Questions 的「代铸 + 指定 owner」分支**不必走**。代价：客户登录一次 sub2api（浏览器授权）。
+
+### 检测先上线（2.1/2.2 已完成，不改快照写入语义）
+
+`facet install` 末尾调用 `detectCredentials(target)`（纯离线：env → harness 配置文件）+
+`printCredentialGuidance()`，两域分开打印缺失项与补的命令；`facet self-test` 三态断言（假 HOME）。
+install 不铸键、不发网络请求——浇筑是用户显式动作（3.x）。
+`facet key provision` 未落地：指引指向它，命令未就绪时用户得到「未知命令」，如实半成品而非假绿。

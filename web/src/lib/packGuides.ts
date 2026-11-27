@@ -122,6 +122,17 @@ export const STARTER_TEAMS: StarterTeam[] = [
     oneLine: "每日晨报：双情报员分头巡检，主编 8 点合成，外加团队引用岗",
     seedFile: "intel-brief-fleet.seed.json",
   },
+  // add-trading-starter-and-entry-paths: the execution-advanced slot — the only
+  // starter that places paper orders. Positioned last because it has the highest
+  // prerequisite bar (risk thresholds + fresh price watermark) and a newcomer
+  // cannot tell "not configured" from "broken" on it.
+  {
+    packId: "D4ZCg7DsZTMpzIsfuU9wJA",
+    name: "投研交易舱",
+    role: "advanced",
+    oneLine: "五岗投研到纸面执行：研究→组合→执行→复盘，模拟盘，风控被动复核——缺前置项不下单",
+    seedFile: "invest-trading-fleet.seed.json",
+  },
 ];
 
 // The guide cards ride the SAME channel as every other pack guide — keyed by

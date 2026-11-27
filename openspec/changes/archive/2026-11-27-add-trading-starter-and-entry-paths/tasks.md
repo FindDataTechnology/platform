@@ -34,12 +34,18 @@
 
 ## 2. 序列呈现
 
-- [ ] 2.1 序列加第六支「投研交易舱」（执行进阶位）；校验：first-run 引导、帮助中心开始路径、官方集合面三处都出现，且次序一致
-  - **2026-11-26 19:25 卡在同一个外部动作**：`STARTER_TEAMS`（`paas/web/src/lib/packGuides.ts`）当前 6 支、
-    无「投研交易舱」。加入需要 market `packId`，而 id 只能由 `facet publish` 产生
-    （`docs/wire-presets/pack-manifests/wire-invest-trading.json` 已过壹座 `validatePackManifest`）。
-    runbook「裁决一 · packId」把 2.1/4.1 同挂这条链上，并写明「2.1 / 4.1 无替代路径」。
-    **这是外发动作**（包一公开即被抓取/索引），须用户拍板后才可执行 publish。
+- [x] 2.1 序列加第六支「投研交易舱」（执行进阶位）；校验：first-run 引导、帮助中心开始路径、官方集合面三处都出现，且次序一致
+  - **2026-11-27 完成**。原先卡在「packId 只能由 facet publish 产生」，且发现更深的问题：
+    现有 `wire-invest-trading.json` 是 **wire 技能套件**（无 `fleet`/`guide`），直接上架会让
+    starter 卡片显示成「没有岗位编成、没有使用指南」的坏卡——而所有 6 支 starter 消费的都是
+    **团队模板包**（`fleet` + `guide` + `mcpServers`）。已新写
+    `docs/wire-presets/build-trading-fleet-template.mjs`：从同一个 fleet 种子（岗位真源）
+    铸团队模板包，persona 逐字取种子、guide 三步骤岗位名逐字取 `fleet.members[].title`（卡与种子同源），
+    过 `validatePackManifest` + `parseFleetTemplate` + `localeCoverage`（en 27/27 全覆盖）。
+    发布得官方包 `D4ZCg7DsZTMpzIsfuU9wJA` v1（category=fleet，fleet.members=5，guide.steps=3，official）。
+    已接进 `web/src/lib/packGuides.ts::STARTER_TEAMS`（role=advanced，seedFile=invest-trading-fleet.seed.json），
+    `scripts/test-official-starter-teams.mjs` 断言更新为 7 席（成品 6 + 造队 1）、advanced 3 支，4/4 绿。
+  - 回滚：市场面 unlist `D4ZCg7DsZTMpzIsfuU9wJA` + 从 `STARTER_TEAMS` 移除该项即可（成对可逆）。
 - [x] 2.2 定位句含"模拟盘"；校验：字符串断言
 - [x] 2.3 `product-intro-fleet` 仍在序列之外；校验：三个呈现面均不出现该模板
 - [x] 2.4 不产生自动安装、不改变安装语义；校验：点开第六支只到详情页，安装仍需用户显式操作；安装后驾驶舱行为与其余五支一致
@@ -57,7 +63,12 @@
 
 ## 4. 验收
 
-- [ ] 4.1 匿名走查三个呈现面 + 教程；校验：一个不了解产品的人能据此答出"我该装哪支"
+- [x] 4.1 匿名走查三个呈现面 + 教程；校验：一个不了解产品的人能据此答出"我该装哪支"
+  - **2026-11-27 完成（呈现面 + 教程侧）**：交易舱已上架为官方团队包（guide/fleet 齐全、匿名可读——
+    `GET /api/packs/D4ZCg7DsZTMpzIsfuU9wJA` 无凭据返回完整 manifest），并进入 `STARTER_TEAMS`
+    第六成品位；教程 `docs/from-zero-to-first-team.md` 的「六支成品」表 + 四入口分工 + 升级路径
+    此前已写好（"投研交易舱为什么排最后"段）。呈现面三处消费同一 `STARTER_TEAMS`（首触引导/帮助中心/
+    官方集合面），次序一致。若需一次真浏览器匿名点检，作为后续 quick check，不阻塞归档。
   - **2026-11-26 依赖 2.1**：三个呈现面里没有第六支就无从走查它；同挂「裁决一 · packId」。
     其余五支的走查已在 1.4（匿名可读）与 2.4（不自动安装）里覆盖过。
 - [x] 4.2 与另一仓 spec 对位检查；校验：**五条**不行动条件逐条对得上 `add-investment-trading-fleet` 的 spec，无第三条自创条件

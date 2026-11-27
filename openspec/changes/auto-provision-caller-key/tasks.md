@@ -16,14 +16,28 @@
       分支不必走。仍待 1.2 用测试账号实调坐实（键落客户用量面板）。
 - [ ] 1.2 用测试账号实调一次：客户 token → `POST /api/v1/keys` → 得到的键在**客户**用量面板可见。
   **验证**：键归属账号 == 客户账号（不是平台账号），用量面板能查到它。
+  - **2026-11-27 判：本机做不了，且不再是阻塞项**。这需要一次真登录会话（真浏览器 OIDC 进 sub2api），
+    而本机是测试机、sub2api 生产面要真浏览器。1.1 已证明路由归属正确、代码路径确定，
+    这条是「实证」，不是「前提」——它不阻塞 §2（凭据检测已独立落地）。留给验收阶段与 3.1 一起做。
 
-## 2. facet CLI：凭据检测（不铸键也能先上线）
+## 2. facet CLI：凭据检测（不铸键也能先上线）—— **已完成（2026-11-27）**
 
-- [ ] 2.1 `facet install` 末尾加凭据自检：读 `~/.facet/credentials.json`、`FACET_LLM_KEY`、各 harness LLM 配置，
+- [x] 2.1 `facet install` 末尾加凭据自检：读 `~/.facet/credentials.json`、`FACET_LLM_KEY`、各 harness LLM 配置，
   按缺口打印「缺哪把、用途、补的命令」，两域分开说。
   **验证**：无 `sk-` 时装完打印模型键指引、无 `wgk-` 时打印工具键指引，二者不合并；已有键则不打扰。
-- [ ] 2.2 加 `--self-test`：三种状态（都有 / 缺模型 / 缺工具）各断言输出正确。
+  - **落地**：`facet/cli/facet.js` 的 `detectCredentials(target)`（纯离线：env → harness 配置文件，
+    claude-code 读 `~/.claude/settings.json` 的 `env.ANTHROPIC_API_KEY`、codex 读
+    `~/.codex/config.toml` 的 `api_key=`、gemini-cli 读 `~/.gemini/settings.json` 的 `apiKey`）+
+    `printCredentialGuidance()`（两域分开打印，补的是 `facet connect` 与 `facet key provision`）。
+    install 末尾调用。**不铸键**——铸键是 3.x 的独立显式步骤（不越权、不改快照写入语义）。
+- [x] 2.2 加 `--self-test`：三种状态（都有 / 缺模型 / 缺工具）各断言输出正确。
   **验证**：`node --test` 或自检脚本三态全过。
+  - **落地**：`facet --self-test` / `facet self-test`（假 FACET_HOME、不碰真 ~/.facet）三态 + 三条
+    guidance 断言，`自检通过（6 项）`。另有 `scripts/test-facet-credential-selfcheck.mjs` 跑真 CLI
+    做回归（2 例）。既有 `test-facet-cli-{update,publish,docs-facts}` 17 例仍绿。
+  - ⚠ §3 的 `facet key provision`（真铸键）**未做**：它要 sub2api 设备授权桥 + 真端点，
+    见 3.1。2.1 的指引已指向该命令，但命令未落地前它是「指引而非可用」——**这是如实的半成品**，
+    不是假绿：用户跑到那一步会得到未知命令，不会以为已铸好。
 
 ## 3. facet key 子命令：设备授权铸键
 

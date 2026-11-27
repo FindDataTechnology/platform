@@ -4,6 +4,15 @@
 > **§2+ 的阻塞已解除**：2026-11-26 记录的「cheap 集群不可达」不再成立——`kubectl --context cheap get nodes`
 > 今日 7 节点全 Ready，`fd-prod/platform` pod 正常在跑。§2（接线到 spawn）可以开工了。
 >
+> **2026-11-27 §2 开工前的关键发现（读码，未接线）**：§2 不是「把回调接上」那么小。
+> dsh 子进程的 `cwd` 在 `dshBridge.start()`（spawnWorker）时固定，而**一个 worker 会被复用跑多轮**
+> （不是一任务一 worker）——所以「每次运行一份工作台」与「child cwd 在 spawn 固定」直接冲突。
+> 两条真实路径：(a) 每轮重开 worker（spawn 成本）；(b) 每轮 `dshBridge.restart({cwd})`（§2.5 已提这条路，
+> 但主链能 restart、worker 池路径没有等价物）。二者都要在集群上真跑回合验收，非本机可判。
+> 接缝已就位：`server/worker-slots.js:54 resolveWorkbenchCwdFor` + `ctx.workbenchCwdForTask`（当前无人注入，
+> 恒返回 undefined ⇒ off ⇒ 逐字节原路径）。**本轮不接**：热路径改动 + 需集群验收，半接上线再声称完成
+> 会违反「接口验证≠真实验证」。原语 §1 已在 main（16/16 绿），接手者从本发现起步。
+
 > **2026-11-25 复核留任（历史）**：0/27。零开工，delta 8 条未合主 spec。是真未开工的欠账。
 >
 > **2026-11-26 进展（历史）**：§1 原语全部完成（1.1–1.5），`lib/run-worktree.js` + 16 条测试全绿，

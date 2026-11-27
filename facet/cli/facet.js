@@ -15,7 +15,7 @@
 //   npx @finddatatechnology/facet install <packRef> [--target …] [--project <dir>]
 //   npx @finddatatechnology/facet connect [--key wgk-…] [--clear] [--show]
 
-import { realpathSync } from "node:fs";
+import { realpathSync, readFileSync } from "node:fs";
 import { chmod, mkdir, readFile, rm, writeFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import crypto from "node:crypto";
@@ -68,6 +68,7 @@ const USAGE = `facet v${VERSION} — 谦面智能体安装器 / 萬星调用者�
                           [--clear callback|reap|all] [--show]
   facet publish <manifest.json | packRef> [--from <自部署实例>]
                           [--market <url>] [--pack-id <官方id>] [--new] [--no-open]
+  facet self-test [--target <t>]    # 凭据自检：三种状态各断言一次（离线，不碰真 ~/.facet）
   facet help | --version
 
   <packRef>  智能体 id（市场详情页可见）或含 id 的 URL
@@ -127,6 +128,7 @@ function parseArgs(argv) {
   // A bare flag in command position (`facet --version`, `facet -h`) is the
   // flag, not an unknown command.
   if (out.command === "--version" || out.command === "-v") out.command = "version";
+  else if (out.command === "--self-test") out.command = "self-test";
   else if (out.command === "--help" || out.command === "-h") out.command = "help";
   while (rest.length > 0) {
     const a = rest.shift();
@@ -162,6 +164,7 @@ function parseArgs(argv) {
     else if (a === "--oauth-client") out.oauthClient = rest.shift();
     else if (a === "--refresh") out.refresh = true;
     else if (a === "--status") out.status = true;
+    else if (a === "--self-test") out.selfTest = true;
     else if (a === "--server") out.server = rest.shift();
     else if (a === "--auth-url") out.authUrl = rest.shift();
     else if (a === "--show") out.show = true;
@@ -1106,6 +1109,9 @@ async function install(opts) {
     console.log("    免键车道（两层状态，2026-10-30 定案）：授权/网关侧已端到端实证（静态 client_id 绕开动态注册，token 零落盘）；WorkBuddy 5.9.3 客户端的用户级 mcp.json 加载器暂不消费 oauth 块（仅连接器/市场模板路径消费）——`facet install … --oauth --write-mcp` 写的是同形前瞻条目，今日真连接走 facet connect 贴键 + --write-mcp。两层证据与去向见 docs/ecosystem/workbuddy.md §1a。");
   }
   console.log(`\n完成：${detail.id} v${version}（快照安装，无订阅副作用）。`);
+  // 装完不是终点：模型侧可能还是空的，如实提示缺哪把键（spec facet-key-provisioning）。
+  const creds = await detectCredentials(opts.target);
+  printCredentialGuidance(creds, opts.target, base);
   console.log(`把智能体装进运行时（对话/Agent 服务）请到壹座：设置 → 智能体 → 我的（订阅后一键安装）。`);
 }
 
@@ -1284,6 +1290,152 @@ function printListing({ base, payload }, { search = "" } = {}) {
     console.log(`\n共 ${total} 个，显示前 ${rows.length} 个（--limit 可到 100）。`);
   }
   console.log(`\n安装：npx @finddatatechnology/facet install <id>${base === DEFAULT_BASE ? "" : ` --base ${base}`}`);
+}
+
+// ── credential self-check (add-caller-key-provisioning 2.1/2.2) ──────────────
+//
+// Two keys, two domains, never merged (spec facet-key-provisioning):
+//   wgk-  tool surface    — authorizes calling 谦面 MCP/tool faces
+//   sk-   model billing   — pays for the customer's own LLM calls (sub2api)
+//
+// After an install the customer has the skills on disk but the model side may be
+// empty, and nothing today says so. This check prints, per missing key, what it
+// is for and the one command that obtains it — it never mints anything itself
+// (minting is a separate, explicit step).
+//
+// Detection is offline and read-only: it reads local files + env, never a
+// network call, so `facet install` stays a pure snapshot write. The LLM key is
+// looked for where each harness actually reads it: env names first (cheapest),
+// then the harness's own config file. Missing = explicit, never silent.
+const LLM_KEY_ENV = ["FACET_LLM_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "LLM_API_KEY"];
+
+function harnessHasLlmKey(target) {
+  // env first — a key exported in the shell is a real key for that session
+  if (LLM_KEY_ENV.some((k) => String(process.env[k] ?? "").trim())) return true;
+  // then the file the target's runtime reads at boot (best-effort, no throw)
+  try {
+    const home = HOME();
+    if (target === "claude-code") {
+      // ~/.claude/settings.json → {"env": {"ANTHROPIC_API_KEY": "..."}} (documented shape)
+      const p = path.join(home, ".claude", "settings.json");
+      const doc = JSON.parse(readFileSync(p, "utf8"));
+      return Boolean(String(doc?.env?.ANTHROPIC_API_KEY ?? doc?.env?.ANTHROPIC_BASE_URL ?? "").trim());
+    }
+    if (target === "codex") {
+      // ~/.codex/config.toml is TOML; a cheap substring check beats a parser here
+      const p = path.join(home, ".codex", "config.toml");
+      return /api[_-]?key\s*=/.test(readFileSync(p, "utf8"));
+    }
+    if (target === "gemini-cli") {
+      const p = path.join(home, ".gemini", "settings.json");
+      const doc = JSON.parse(readFileSync(p, "utf8"));
+      return Boolean(JSON.stringify(doc ?? {}).includes("apiKey"));
+    }
+  } catch {
+    // no file / unreadable = "no key found here", not an error
+  }
+  return false;
+}
+
+/**
+ * Which of the two keys are present for this target. Pure: reads local
+ * files/env only, returns a plain shape the caller prints.
+ * @returns {Promise<{tool: boolean, model: boolean}>}
+ */
+export async function detectCredentials(target) {
+  const tool = Boolean(await loadCredentials());
+  const model = harnessHasLlmKey(target);
+  return { tool, model };
+}
+
+/**
+ * Print the per-missing-key guidance. Two domains are stated separately and
+ * never collapsed into one "you need a key".
+ */
+export function printCredentialGuidance({ tool, model }, target, base = DEFAULT_BASE) {
+  if (tool && model) return; // nothing missing — do not disturb a working setup
+  console.log("\n凭据自检（两把键，两个域，缺哪把补哪把）：");
+  if (!tool) {
+    console.log("  缺 · 工具面调用键（wgk-）：授权访问谦面 MCP / 工具面。");
+    console.log(`    补：facet connect --registry ${String(base).replace(/\/+$/, "")}   （登录后铸 wgk- 键，存本地 0600）`);
+  }
+  if (!model) {
+    console.log("  缺 · 模型调用键（sk-）：付你自己的 LLM 调用费（萬星词元）。");
+    console.log("    补：facet key provision   （一键铸 sk- 键，计入你自己的词元余额）");
+    console.log(`        —— 或手动：登录 router 控制台新建键，再 facet prefs <agent-slug> --key sk-…`);
+    console.log(`    装入 ${target} 后还需把该键写成该 harness 的 LLM 配置（facet key provision 会代写）。`);
+  }
+  console.log("  说明：wgk- 与 sk- 是不同域的键，不能互相替代。");
+}
+
+// ── self-test: three credential states, asserted from a fake HOME ───────────
+// (`facet self-test --target claude-code`) Runs the real detection against a
+// throwaway FACET_HOME and a patched env, then asserts each of the three states
+// prints the right guidance. No network, no real ~/.facet touched.
+async function selfTestRun(opts) {
+  const target = opts.target && opts.target !== "claude-code" ? opts.target : (opts.target || "claude-code");
+  const { mkdtemp, rm, writeFile, mkdir } = await import("node:fs/promises");
+  const os = await import("node:os");
+  const prevHome = process.env.FACET_HOME;
+  const prevCred = process.env.FACET_CREDENTIALS_PATH;
+  const prevEnv = Object.fromEntries(LLM_KEY_ENV.map((k) => [k, process.env[k]]));
+  const tmp = await mkdtemp(path.join(os.tmpdir(), "facet-selftest-"));
+  const saved = Object.fromEntries(LLM_KEY_ENV.map((k) => [k, process.env[k]]));
+  const results = [];
+  const run = async (label, setup, want) => {
+    // reset
+    for (const k of LLM_KEY_ENV) delete process.env[k];
+    await rm(path.join(tmp, ".facet"), { recursive: true, force: true });
+    process.env.FACET_HOME = tmp;
+    process.env.FACET_CREDENTIALS_PATH = path.join(tmp, ".facet", "credentials.json");
+    if (setup.guidanceOnly) {
+      // guidance-only mode prints a line we can match without touching files
+      const out = [];
+      const orig = console.log;
+      console.log = (...a) => out.push(a.join(" "));
+      try { printCredentialGuidance({ tool: setup.tool, model: setup.model }, target); } finally { console.log = orig; }
+      const text = out.join("\n");
+      const ok = want.every((w) => text.includes(w));
+      results.push({ label, ok, text: ok ? "" : text });
+      return;
+    }
+    await setup.fn?.(tmp);
+    const got = await detectCredentials(target);
+    const ok = got.tool === setup.tool && got.model === setup.model;
+    results.push({ label, ok, text: ok ? "" : `got ${JSON.stringify(got)} want ${JSON.stringify(setup)}` });
+  };
+  try {
+    // state 1: both present
+    await run("两把都有", { fn: async (t) => {
+      await mkdir(path.join(t, ".facet"), { recursive: true });
+      await writeFile(path.join(t, ".facet", "credentials.json"), JSON.stringify({ key: "wgk-test" }));
+      process.env.FACET_LLM_KEY = "sk-test";
+    }, tool: true, model: true });
+    // state 2: missing model key (tool present)
+    await run("缺模型键", { fn: async (t) => {
+      await mkdir(path.join(t, ".facet"), { recursive: true });
+      await writeFile(path.join(t, ".facet", "credentials.json"), JSON.stringify({ key: "wgk-test" }));
+    }, tool: true, model: false });
+    // state 3: missing tool key (model present)
+    await run("缺工具键", { fn: async () => { process.env.FACET_LLM_KEY = "sk-test"; }, tool: false, model: true });
+    // guidance text checks (pure, no files)
+    await run("两把都有 → 不打扰", { guidanceOnly: true, tool: true, model: true }, []);
+    await run("缺模型键 → 提示 sk-", { guidanceOnly: true, tool: true, model: false }, ["sk-", "facet key provision"]);
+    await run("缺工具键 → 提示 wgk-", { guidanceOnly: true, tool: false, model: true }, ["wgk-", "facet connect"]);
+  } finally {
+    process.env.FACET_HOME = prevHome ?? "";
+    if (prevHome === undefined) delete process.env.FACET_HOME;
+    if (prevCred === undefined) delete process.env.FACET_CREDENTIALS_PATH; else process.env.FACET_CREDENTIALS_PATH = prevCred;
+    for (const k of LLM_KEY_ENV) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; }
+    await rm(tmp, { recursive: true, force: true });
+  }
+  let allOk = true;
+  for (const r of results) {
+    console.log(`${r.ok ? "✓" : "✗"} ${r.label}${r.ok ? "" : ` — ${r.text}`}`);
+    if (!r.ok) allOk = false;
+  }
+  if (!allOk) { console.error("自检失败"); process.exit(1); }
+  console.log(`\n自检通过（${results.length} 项，target=${target}）。`);
 }
 
 async function listRun(opts) {
@@ -1538,6 +1690,7 @@ if (isMain) {
     else if (opts.command === "list") await listRun(opts);
     else if (opts.command === "search") await searchRun(opts);
     else if (opts.command === "publish") await publishRun(opts);
+    else if (opts.command === "self-test") await selfTestRun(opts);
     else {
       console.error(`未知命令：${opts.command}\n\n${USAGE}`);
       process.exit(2);
