@@ -79,6 +79,16 @@ git -C <base> rev-parse --absolute-git-dir 成功 → worktree 后端
 
 **代价**：它的摘要只活在 Host 进程内、随 Session 释放而消失（README 明确）。所以**必须**在回合结束时把摘要抄进运行台账（持久），否则进程重启后历史回合的变更就成了「未取得」。这是本设计里唯一一处必须自己写的持久化，且必须诚实标注来源是进程内采集。
 
+> **D5-rev（2026-11-27，实现期否决了原选择）**：**不挂该插件，改为宿主侧测量**。
+> 读码核实后原选择的三个前提塌了：
+> ① `@deepseek-ai/dsh-workspace-changes` 在 lockfile 里**只被 `dsh-web-app` 依赖**，而 `dsh-matrix/prune.json` 把 `dsh-web-app` 整棵剪掉——装它等于自己在 profile 里钉一个"只被已删包传递依赖"的孤儿版本，绕开 prune 的安全规则。
+> ② 它每回合对工作树做 git 快照（无 `.gitignore` 时首快照≈工作树大小），正是 D6 的磁盘风险来源；而 §1 的工作台本身已是 `--detach` worktree，**工作树大小这层开销已经付过**。
+> ③ 摘要只在子进程内，`workspace/changes` 事件只带一个 turn 号，要拿逐文件清单还得新增子进程桥（改最脆的 boot 关键 `--patch` 链）。
+>
+> 关键事实：**工作台就是这次运行的独占目录**——worktree 后端的 HEAD 就是运行起点，普通目录后端从空目录起步（`create()` 只 `mkdir -p`）。于是"这个运行改了什么"是**宿主侧本地可答**的问题：worktree 后端 `git diff --numstat --no-renames HEAD` + `ls-files --others`（含 shell 改动、增删、改名拆成一删一增）；目录后端列出全部文件（本运行产出）。已实测（`/tmp` 真仓库）覆盖 shell `rm`/`sed -i`、新增文件、删除。比插件还强：**有前后内容对比**（`diffSince` 可取任意文件两侧），且可对历史回合事后重算。
+>
+> 落点：`lib/run-worktree.js::diffSince()`（~120 行，零新依赖）+ `runWorkbenchHost.changes()` + 两条车道在 `release()` **之前**测量、写进回合 `detail.workbenchChanges`（`ok:false` = 未取得+原因，不显示为无改动）+ `fleet_turn_ended` WS 事件带该字段 + `GET /api/fleets/:id/runs/:runId/workbench` 返回。§3.1/3.2（挂插件 + 子进程桥）因此**取消**，§3.3/3.4 以宿主侧形态落地；§5.6/5.7/5.8 对 `diffSince` 直接求值。
+
 ### D6 · 配额与孤儿回收与创建同批上线
 
 **选择**：`WORKBENCH_MAX_MB`（单份上限）与 sweep 周期进 P0，不进后续阶段。超限处置 = 使该次运行失败并如实报（不强杀截断，避免产出半截文件被当成完整产物）。

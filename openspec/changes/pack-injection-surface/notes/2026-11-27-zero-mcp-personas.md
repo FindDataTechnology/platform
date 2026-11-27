@@ -70,3 +70,13 @@
 如果将来要收窄这 9 个，正确做法不是写死 server 名，而是给部署提供一个
 「这个 cell 的搜索/CRM 是哪几个 server」的映射，由模板按映射解析——那是另一个
 change，不在本次范围。
+
+## 口径修正（2026-11-27 复核）
+
+早先记的「17.7% 的回合没有 member profile」是**我的统计错误**：profile 目录名是
+`member-user.preset-2`，而 turn 事件里的 `preset_id` 是 `user-preset-2`（`rosterPresetId`
+做的归一化），我用字符串直接对表，把同一批人算成了「没有 profile」。
+
+真实的无 profile 人群是 **`preset_id IS NULL` 的回合**，30 天 559 个（约 3.9%）：
+cron 532 / manual 23 / delegation 4。这些回合不经过 preset 解析，因此拿基线的 13 个 server。
+数量小，不是主因。
