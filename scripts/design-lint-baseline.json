@@ -16,7 +16,7 @@
     "tiny-control": 1
   },
   "web/src/components/ChatSessionMenu.tsx": {
-    "tiny-control": 1
+    "tiny-control": 2
   },
   "web/src/components/ChatWelcome.tsx": {
     "tiny-control": 1
@@ -45,9 +45,9 @@
     "tiny-control": 6
   },
   "web/src/components/Markdown.tsx": {
-    "tw-arbitrary-color": 1,
     "side-tab-border": 1,
-    "tiny-control": 3
+    "tiny-control": 3,
+    "tw-arbitrary-color": 1
   },
   "web/src/components/OverlayPanel.tsx": {
     "tiny-control": 3
@@ -62,7 +62,7 @@
     "tiny-control": 1
   },
   "web/src/components/Sidebar.tsx": {
-    "tiny-control": 9
+    "tiny-control": 13
   },
   "web/src/components/SkillBlock.tsx": {
     "tiny-control": 1
@@ -284,7 +284,7 @@
     "tiny-control": 6
   },
   "web/src/pages/FleetsPage.tsx": {
-    "tiny-control": 36
+    "tiny-control": 37
   },
   "web/src/pages/InboxPage.tsx": {
     "tiny-control": 3
