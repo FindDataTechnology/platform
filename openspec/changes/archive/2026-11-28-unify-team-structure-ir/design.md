@@ -30,6 +30,12 @@
 - 不引入 `agent-graph-ir`（typed ports/effects 那套更严的图 IR）——留一条 adapter 缝，不进本批。
 - 不新建「AI 运维管理者」岗位（那是下一个 change `ai-manage-on-shared-ir` 的范围）；本变更只让 IR 就位到它能直接消费。
 - 不改变 `team-derivation` / `fleet-team-release` 的对外契约（工作区根级能力），只把它们接成投影消费方。
+- **不翻转架构师的校验器**（原 plans 3.1/3.2/3.3，2026-11-28 决定不做）。`server/fleet-architect.js` 的 `validateFleetDraft` 继续用自己的规则。理由三条，均已复验：
+  1. 它的错误文案被 `scripts/test-fleet-architect.mjs` 以具体子串钉住（`title is required` / `does not match a member` / `already holds a post` / `cycle`），改走 `parseFleetTemplate` 会变成模板措辞（`needs a title`）——这是**驾驶舱与对话里用户能看到的报错文案**，属对外可查契约变更。
+  2. 两处 `validateCron` 不等价：`server/fleet-template.js` 用 `cron-parser`，`cron.js` 用自有 `parseRule` 且带时区归因文案。合并会改判定与文案。
+  3. 收敛价值已由变更 ③ 的 `convergeTeamCore` 从**外部**证明（同一团队两描述归一后 core 相等），不需要改动在跑的 735 行校验器来换取同一结论。
+  
+  代价：结构合法性在代码层仍是两处判定。要合并时，是一个独立 change，需同时改那四条断言文案并跑 CI e2e。
 
 ## Decisions
 
