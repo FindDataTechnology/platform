@@ -2786,13 +2786,23 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
     }
     const row = db.prepare("SELECT * FROM competence_candidates WHERE id = ?").get(id);
     if (!row) return { ok: false, error: "not_found" };
+    const now = Date.now();
     db.prepare("UPDATE competence_candidates SET state = 'active', accepted_by = ?, accepted_at = ?, updated_at = ? WHERE id = ?").run(
       String(acceptedBy).trim(),
-      Date.now(),
-      Date.now(),
+      now,
+      now,
       id,
     );
-    return { ok: true, candidate: getCompetenceCandidate(id) };
+    // 胜任力采纳是一次自学变化（1.3）：有角色行时进版本史，标记来源 self；
+    // 没有角色行（胜任力先于角色存在）时如实不造版本。
+    let version = null;
+    const role = getRoleState(row.fleet_id, row.member_id);
+    if (role) {
+      const v = commitRoleVersion({ fleetId: row.fleet_id, memberId: row.member_id, organs: role.organs, source: "self", actor: String(acceptedBy).trim() });
+      if (v.error) return { ok: true, candidate: getCompetenceCandidate(id), versionError: v.error };
+      version = v.version;
+    }
+    return { ok: true, candidate: getCompetenceCandidate(id), version };
   }
 
   // ── 角色状态（establish-agent-role-and-fitness-plane 5.1 / 5.2）─────────────

@@ -99,3 +99,17 @@ test("晋升载荷只含声明、已生效胜任力与出处，不含任何记�
   assert.equal(p.provenance.role, "f1/m1");
   assert.ok(!JSON.stringify(p).includes("secret domain fact"));
 });
+
+test("采纳胜任力 ⇒ 进版本史且来源为 self；无角色行时不造版本", () => {
+  const db = freshRole();
+  const c = db.upsertCompetenceCandidate({ fleetId: "f1", memberId: "m1", pageRef: "pg-9", evidence: {}, state: "candidate" });
+  const r = db.acceptCompetenceCandidate(c.id, { acceptedBy: "owner@x" });
+  assert.equal(r.version, 1);
+  const [v] = db.listRoleVersions("f1", "m1", { source: "self" });
+  assert.equal(v.version, 1);
+  assert.equal(v.actor, "owner@x");
+  const c2 = db.upsertCompetenceCandidate({ fleetId: "f1", memberId: "ghost", pageRef: "pg-1", evidence: {}, state: "candidate" });
+  const r2 = db.acceptCompetenceCandidate(c2.id, { acceptedBy: "owner@x" });
+  assert.equal(r2.ok, true);
+  assert.equal(r2.version, null);
+});
