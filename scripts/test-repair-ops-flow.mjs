@@ -127,7 +127,7 @@ test("renderRepairOps refuses a diff that adds/removes posts (repairs never rest
 
 // ── 3.2b: the repair actually LANDS through the real apply path ──────────────
 
-function budgetRepairOn(fleet, members) {
+function budgetRepairOn(members) {
   const repair = repairDraft({
     diagnoses: [{ ref: members[0].id, errorKind: "budget" }],
     liveRows: members,
@@ -142,14 +142,14 @@ function budgetRepairOn(fleet, members) {
 
 test("未批准零落地: drafting/rendering writes nothing to the member row", () => {
   const { fleet, members } = seedFleetWithPost();
-  budgetRepairOn(fleet, members); // repair decision + render only (no apply)
+  budgetRepairOn(members); // repair decision + render only (no apply)
   // the member row is untouched — the manager holds no write until apply
   assert.equal(fleetDb.listMembers(fleet.id)[0].fallbackModel, null);
 });
 
 test("repair LANDS via the REAL applyFleetDraft (fallbackModel written to the row)", async () => {
   const { fleet, members } = seedFleetWithPost();
-  const rendered = budgetRepairOn(fleet, members);
+  const rendered = budgetRepairOn(members);
   const applied = await applyFleetDraft(
     fleetDb,
     { mode: "edit", fleetId: fleet.id, members: rendered.members },
@@ -161,7 +161,7 @@ test("repair LANDS via the REAL applyFleetDraft (fallbackModel written to the ro
 
 test("drift-deny: apply is refused at revalidation when the targeted post vanished", async () => {
   const { fleet, members } = seedFleetWithPost();
-  const rendered = budgetRepairOn(fleet, members);
+  const rendered = budgetRepairOn(members);
   fleetDb.deleteMember(members[0].id); // the post drifts away before apply
   const applied = await applyFleetDraft(
     fleetDb,
@@ -183,7 +183,7 @@ test("rollback: re-target pre-repair structure and land it back (member row rest
   const original = membersFromLive(fleetDb.listMembers(fleet.id)); // pre-repair core
 
   // forward: repair + land
-  const rendered = budgetRepairOn(fleet, members);
+  const rendered = budgetRepairOn(members);
   const applied = await applyFleetDraft(
     fleetDb,
     { mode: "edit", fleetId: fleet.id, members: rendered.members },
