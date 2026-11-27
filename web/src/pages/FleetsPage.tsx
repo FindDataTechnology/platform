@@ -32,6 +32,7 @@ import { showToast } from "@/components/ui/toast";
 import { OwnerBoardStrip } from "@/components/fleet/OwnerBoardStrip";
 import { CopilotDockTrigger } from "@/components/CopilotDock";
 import { FleetCredentialPack } from "@/components/fleet/FleetCredentialPack";
+import { FleetGeneralView } from "@/components/fleet/FleetGeneralView";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -1329,6 +1330,8 @@ export function FleetsPage() {
                           组件自己不渲染（空团队 / 已齐且无异常），所以这里不加
                           条件——判据在组件里，别两处各说一套。 */}
                       <FleetCredentialPack fleetId={detail.fleet.id} />
+                      {/* 普通人视图（agent-as-employee-model 5.5）：报告/进度/困难/成本/成果/约定。 */}
+                      <FleetGeneralView fleetId={detail.fleet.id} />
                       {/* Fleet config bar (fleet-config-overview): read-only
                           aggregate above the canvas — model/effort/budget
                           histograms + 24h edge traffic heatmap, all deriving

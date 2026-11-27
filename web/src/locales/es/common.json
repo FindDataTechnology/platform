@@ -3983,7 +3983,25 @@
       "title": "Mis equipos",
       "turnsLine": "{{turns}} turnos·{{runs}} ejecuciones"
     },
-    "sourceBlueprint": "Blueprint de origen"
+    "sourceBlueprint": "Blueprint de origen",
+    "generalView": {
+      "title": "Resumen del equipo",
+      "detail": "Ver registros detallados",
+      "cost": "Costo (30 d)",
+      "progress": "Progreso",
+      "commitments": "Compromisos pendientes",
+      "difficulties": "Dificultades",
+      "outcomes": "Resultados",
+      "reports": "Últimos informes",
+      "none": "Ninguno",
+      "unavailable": "No disponible",
+      "loadFailed": "Error al cargar el resumen",
+      "reason": {
+        "undeclared": "no declarado",
+        "source_unavailable": "fuente no disponible",
+        "forbidden": "sin permiso"
+      }
+    }
   },
   "facetCurate": {
     "gaps": {

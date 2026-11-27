@@ -3983,7 +3983,25 @@
       "proposalQueued": "已落入拍板队列 — 批准后经市场发新版",
       "retry": "重试"
     },
-    "sourceBlueprint": "来源蓝图"
+    "sourceBlueprint": "来源蓝图",
+    "generalView": {
+      "title": "团队概况",
+      "detail": "查看详细记录",
+      "cost": "运行成本（30 天）",
+      "progress": "执行进度",
+      "commitments": "待拍板的约定",
+      "difficulties": "遇到的困难",
+      "outcomes": "业务成果",
+      "reports": "最新汇报",
+      "none": "暂无",
+      "unavailable": "未取得",
+      "loadFailed": "概况读取失败",
+      "reason": {
+        "undeclared": "未声明",
+        "source_unavailable": "数据源不可用",
+        "forbidden": "无权限"
+      }
+    }
   },
   "facetCurate": {
     "gaps": {

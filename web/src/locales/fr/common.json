@@ -3983,7 +3983,25 @@
       "title": "Mes équipes",
       "turnsLine": "{{turns}} tours·{{runs}} exécutions"
     },
-    "sourceBlueprint": "Document source"
+    "sourceBlueprint": "Document source",
+    "generalView": {
+      "title": "Vue d'ensemble de l'équipe",
+      "detail": "Voir les enregistrements détaillés",
+      "cost": "Coût (30 j)",
+      "progress": "Avancement",
+      "commitments": "Engagements en attente",
+      "difficulties": "Difficultés",
+      "outcomes": "Résultats",
+      "reports": "Derniers rapports",
+      "none": "Aucun",
+      "unavailable": "Indisponible",
+      "loadFailed": "Échec du chargement",
+      "reason": {
+        "undeclared": "non déclaré",
+        "source_unavailable": "source indisponible",
+        "forbidden": "sans autorisation"
+      }
+    }
   },
   "facetCurate": {
     "gaps": {

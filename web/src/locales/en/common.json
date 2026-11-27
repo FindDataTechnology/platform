@@ -3983,7 +3983,25 @@
       "proposalQueued": "Queued for sign-off — approved ships a new market version",
       "retry": "Retry"
     },
-    "sourceBlueprint": "Source blueprint"
+    "sourceBlueprint": "Source blueprint",
+    "generalView": {
+      "title": "Team overview",
+      "detail": "View detailed records",
+      "cost": "Running cost (30d)",
+      "progress": "Progress",
+      "commitments": "Pending commitments",
+      "difficulties": "Difficulties",
+      "outcomes": "Outcomes",
+      "reports": "Latest reports",
+      "none": "None",
+      "unavailable": "Not available",
+      "loadFailed": "Failed to load overview",
+      "reason": {
+        "undeclared": "not declared",
+        "source_unavailable": "source unavailable",
+        "forbidden": "no permission"
+      }
+    }
   },
   "facetCurate": {
     "gaps": {

@@ -3983,7 +3983,25 @@
       "title": "マイエージェントチーム",
       "turnsLine": "{{turns}} ターン·{{runs}} 実行"
     },
-    "sourceBlueprint": "元ブループリント"
+    "sourceBlueprint": "元ブループリント",
+    "generalView": {
+      "title": "チーム概況",
+      "detail": "詳細記録を見る",
+      "cost": "運用コスト（30日）",
+      "progress": "進捗",
+      "commitments": "保留中の約束",
+      "difficulties": "課題",
+      "outcomes": "成果",
+      "reports": "最新レポート",
+      "none": "なし",
+      "unavailable": "取得できません",
+      "loadFailed": "概況の読み込みに失敗",
+      "reason": {
+        "undeclared": "未宣言",
+        "source_unavailable": "データソース利用不可",
+        "forbidden": "権限なし"
+      }
+    }
   },
   "facetCurate": {
     "gaps": {
