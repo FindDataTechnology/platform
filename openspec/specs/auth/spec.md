@@ -167,6 +167,8 @@ The bridge table SHALL NOT be the only ledger. Every entry by which a request ca
 | `/api/ops/` | bearer (`PACK_USAGE_TOKEN`) | 503 unconfigured, 401 wrong |
 | `/local-registry/` | bearer (`WANXING_LOCAL_FEED_TOKEN`); loopback-only when never minted | 401 |
 | `/api/trial-exec` | `x-facet-token` (internal service credential) | 401 |
+| `/api/trade/grant` | none at the gate — the route itself admits only a loopback caller and mints only `aud=erp-vertical-api` grants with an `act`, inside the operator's budget (trade-grant.js) | 403 non-loopback, 503 unconfigured |
+| `/shop/` | the delegation Grant carried in the `Authorization: Bearer` (verified by the shop handler, which then injects `x-erp-grant-*`) | 401 unverified / absent grant; anonymous reads stay open by design |
 | `/api/actions/mandate-verdict` | bearer (`MANDATE_VERDICT_TOKEN`, constant-time) | 503 unconfigured, 401 wrong |
 | `/api/marketing/collect` | none — its own gate is an origin allowlist plus a two-name closed set (`page_view`/`cta_click`); it appends one counter row and reads nothing back | 400 on an out-of-set event name, 403 on a foreign origin, 503 when collection is switched off |
 

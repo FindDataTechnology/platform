@@ -140,7 +140,9 @@ test("door: 网关里真的接在 catch-all 之前（决策绿不代表接上了
   assert.ok(catchAllAt > doorAt, "门必须注册在 cell-proxy catch-all 之前");
   assert.ok(src.includes("decideRunnerFleetDoor("), "门里必须真的调用判定函数，而不是只 import");
   assert.ok(
-    src.includes("machineHeaders(req, SECRET)"),
+    // Per-cell credential (harden-cell-isolation 1.1): the door must hand
+    // machineHeaders a token minted for THIS cell, never the bare master.
+    src.includes("machineHeaders(req, credentialForEmail("),
     "转发必须走 machine headers：cell 的 runnerFleetGate 拒绝带 x-forwarded-email 的请求",
   );
 });
