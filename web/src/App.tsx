@@ -170,10 +170,8 @@ export default function App() {
       return false;
     }
   });
-  // Transient expansion of the collapsed icon rail (pointer hover). Pinned
-  // expansion is `navCollapsed === false`; this only widens the rail into an
-  // overlay while hovered, so the content column never reflows.
-  const [railOpen, setRailOpen] = useState(false);
+  // Transient expansion of the collapsed icon rail is deliberately absent:
+  // hover only offers tooltips, and expansion is the pin control or ⌘B.
   useEffect(() => {
     void auth.refresh();
   }, [auth.refresh]);
@@ -363,19 +361,14 @@ export default function App() {
   return (
     <div className="flex h-dvh overflow-hidden bg-background text-foreground">
       {/* md+: the permanent rail (240px) or, collapsed, a 56px icon rail.
-          Hovering the icon rail widens it to 240px as an overlay so the
-          content column keeps its width; the rail's pin makes it permanent. */}
+          Hovering the icon rail only offers the entry's label as a tooltip —
+          expansion is explicit (the rail's pin or Ctrl/Cmd+B), so a pointer
+          merely passing over the edge never reflows or covers the content. */}
       <div className={`relative hidden shrink-0 md:block ${navCollapsed ? "w-14" : "w-[240px]"}`}>
-        <div
-          className={`absolute inset-y-0 left-0 z-40 h-full ${
-            navCollapsed ? (railOpen ? "w-[240px] shadow-xl" : "w-14") : "w-[240px]"
-          }`}
-          onMouseEnter={() => setRailOpen(true)}
-          onMouseLeave={() => setRailOpen(false)}
-        >
+        <div className={`absolute inset-y-0 left-0 z-40 h-full ${navCollapsed ? "w-14" : "w-[240px]"}`}>
           <Sidebar
             send={send}
-            collapsed={navCollapsed && !railOpen}
+            collapsed={navCollapsed}
             onPin={navCollapsed ? toggleNavCollapsed : undefined}
             onCollapse={navCollapsed ? undefined : toggleNavCollapsed}
           />

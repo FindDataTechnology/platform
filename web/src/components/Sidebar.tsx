@@ -39,6 +39,7 @@ import {
   Network,
   PanelLeftClose,
   PanelLeftOpen,
+  Pin,
   Search,
   Server,
   Settings,
@@ -111,6 +112,10 @@ const UNGROUPED = "__ungrouped__";
 const DEFAULT_PROJECT = "__default_project__";
 // Per-group preview cap — mirrors the welcome screen's recent-list preview.
 const GROUP_PREVIEW = 5;
+// Recent-view cap (sidebar-pinned-and-recent): the flat list is longer than a
+// group preview; the rest is one "show more" away.
+const RECENT_PREVIEW = 15;
+const SESSION_GROUP_KEY = "sidebar.sessionGroup";
 
 // The native folder picker exists only inside the Electron shell (exposed via
 // the preload bridge); in a plain browser the path input is the only entry.
@@ -373,6 +378,38 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin }: Prop
     () => (q ? sessions.filter((s) => (s.title || "").toLowerCase().includes(q)) : sessions),
     [sessions, q],
   );
+
+  // Session organisation (sidebar-pinned-and-recent): "recent" is the default —
+  // pinned chats group on top, everything else newest-first. "project" keeps
+  // the existing workspace grouping.
+  const [sessionGroup, setSessionGroup] = useState<"recent" | "project">(() => {
+    try {
+      return localStorage.getItem(SESSION_GROUP_KEY) === "project" ? "project" : "recent";
+    } catch {
+      return "recent";
+    }
+  });
+  const switchSessionGroup = (g: "recent" | "project") => {
+    setSessionGroup(g);
+    try {
+      localStorage.setItem(SESSION_GROUP_KEY, g);
+    } catch {
+      /* private mode: the choice simply does not persist */
+    }
+  };
+  const [recentShowAll, setRecentShowAll] = useState(false);
+  const [pinnedCollapsed, setPinnedCollapsed] = useState(false);
+  // A live search always reveals pinned rows (a match must never be hidden).
+  const pinnedOpen = Boolean(q) || !pinnedCollapsed;
+  const pinnedSessions = useMemo(
+    () =>
+      visibleSessions
+        .filter((s) => s.pinnedAt)
+        .sort((a, b) => String(b.pinnedAt).localeCompare(String(a.pinnedAt))),
+    [visibleSessions],
+  );
+  const recentSessions = useMemo(() => visibleSessions.filter((s) => !s.pinnedAt), [visibleSessions]);
+  const recentPreview = q || recentShowAll ? recentSessions : recentSessions.slice(0, RECENT_PREVIEW);
 
   // Group the (filtered) sessions. The grouping KEY forks by surface
   // (add-web-project-container, design D3 / spec: sidebar-workspaces):
@@ -665,11 +702,20 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin }: Prop
     return () => window.removeEventListener("zhiyu:unread", onUnread);
   }, []);
 
+  // Any session mutation that has no server broadcast (pin) asks the shell to
+  // re-read the list through the standard `list_sessions` query.
+  useEffect(() => {
+    const onRefresh = () => send({ type: "list_sessions" });
+    window.addEventListener("sessions:refresh", onRefresh);
+    return () => window.removeEventListener("sessions:refresh", onRefresh);
+  }, [send]);
+
 
   // ── Icon rail (desktop collapse) ──────────────────────────────────────────
   // The resting state of a collapsed rail: one icon per visible entry, so
-  // navigation stays reachable without the labels. App owns the hover overlay
-  // that expands this into the full sidebar; the pin makes it permanent.
+  // navigation stays reachable without the labels. Hovering offers the label as
+  // a tooltip only; expansion is the pin control (this component's header) or
+  // Ctrl/Cmd+B — App never expands on pointer movement.
   if (collapsed) {
     const railBadge = (to: string) =>
       to === "/inbox" ? inboxWaiting : to === "/fleets" ? fleetOpenDecisions : to === "/zhiyu" ? zhiyuUnread : 0;
@@ -747,6 +793,41 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin }: Prop
       </nav>
     );
   }
+
+  // One session row — shared by the project groups, the pinned group and the
+  // recent list so all three keep the exact same open/context-menu behavior.
+  const sessionRowEl = (s: SessionMeta) => (
+    <SessionRow
+      key={s.id}
+      session={s}
+      isCurrent={s.id === currentSessionId}
+      unseen={s.id !== currentSessionId && isSessionUnseen(s, lastSeen)}
+      onNavigate={onNavigate}
+      registerRef={(el) => {
+        if (el) rowRefs.current.set(s.id, el);
+        else rowRefs.current.delete(s.id);
+      }}
+      onOpen={() => {
+        // URL leads the switch (deep-link effect no-ops once the server's
+        // session_loaded lands); back/refresh keep place.
+        navigate(`/chat/${s.id}`);
+        if (s.id !== currentSessionId) send({ type: "switch_session", id: s.id });
+        else {
+          // Welcome-state trap (add-artifact-delivery): the live session IS
+          // this one but this client's view is empty (fresh tab, reload
+          // without the URL id). The deep-link effect no-ops on an id equal to
+          // current, so the same-id switch (a transcript re-request) is sent.
+          const st = useChatStore.getState();
+          if (st.turns.length === 0 && st.pendingSession === null) {
+            send({ type: "switch_session", id: s.id });
+          }
+        }
+        setLastSeen(markSessionSeen(s.id));
+        onNavigate?.();
+      }}
+      onContextMenu={(el) => setMenuTarget({ id: s.id, el })}
+    />
+  );
 
   return (
     <nav className="relative flex h-screen flex-col border-r border-border bg-card" data-testid="sidebar">
@@ -1025,6 +1106,42 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin }: Prop
                 </div>
               )}
               <span className="flex shrink-0 items-center gap-1">
+                {/* 最近 / 按项目 (sidebar-pinned-and-recent): a two-state segmented
+                    control; the choice persists per browser. */}
+                <span
+                  role="group"
+                  aria-label={t("sidebar.groupBy")}
+                  className="flex shrink-0 items-center rounded-md border border-border p-0.5"
+                >
+                  <button
+                    type="button"
+                    onClick={() => switchSessionGroup("recent")}
+                    aria-pressed={sessionGroup === "recent"}
+                    data-testid="session-group-recent"
+                    className={cn(
+                      "rounded px-1.5 py-0.5 text-[10px]",
+                      sessionGroup === "recent"
+                        ? "bg-muted font-medium text-foreground"
+                        : "text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {t("sidebar.recentShort")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => switchSessionGroup("project")}
+                    aria-pressed={sessionGroup === "project"}
+                    data-testid="session-group-project"
+                    className={cn(
+                      "rounded px-1.5 py-0.5 text-[10px]",
+                      sessionGroup === "project"
+                        ? "bg-muted font-medium text-foreground"
+                        : "text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {t("sidebar.projectShort")}
+                  </button>
+                </span>
                 <button
                   type="button"
                   onClick={() => {
@@ -1195,6 +1312,54 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin }: Prop
           )}
         </div>
         <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto" data-testid="session-list">
+          {sessionGroup === "recent" ? (
+            <>
+              {visibleSessions.length === 0 && (
+                <div className="px-2 py-1 text-xs text-muted-foreground">{t("sidebar.noChats")}</div>
+              )}
+              {pinnedSessions.length > 0 && (
+                <div data-testid="session-pinned-group">
+                  <button
+                    type="button"
+                    onClick={() => setPinnedCollapsed((v) => !v)}
+                    aria-expanded={pinnedOpen}
+                    data-testid="session-pinned-toggle"
+                    className="flex w-full items-center gap-1 rounded-md px-1 py-1 text-left text-[11px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+                  >
+                    {pinnedOpen ? (
+                      <ChevronDown className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    ) : (
+                      <ChevronRight className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    )}
+                    <Pin className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <span className="truncate">{t("sidebar.pinnedGroup", { count: pinnedSessions.length })}</span>
+                  </button>
+                  {pinnedOpen ? (
+                    <div className="mt-1 flex flex-col gap-0.5">{pinnedSessions.map(sessionRowEl)}</div>
+                  ) : null}
+                </div>
+              )}
+              <div data-testid="session-recent-group">
+                <div className="px-1 py-1 text-[11px] font-medium text-muted-foreground">
+                  {t("sidebar.recent")}
+                </div>
+                <div className="flex flex-col gap-0.5">{recentPreview.map(sessionRowEl)}</div>
+                {!q && recentSessions.length > RECENT_PREVIEW && (
+                  <button
+                    type="button"
+                    onClick={() => setRecentShowAll((v) => !v)}
+                    data-testid="session-recent-show-more"
+                    className="min-h-7 rounded-md px-2 py-1 text-left text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground"
+                  >
+                    {recentShowAll
+                      ? t("sidebar.showLess")
+                      : t("sidebar.showMore", { count: recentSessions.length - RECENT_PREVIEW })}
+                  </button>
+                )}
+              </div>
+            </>
+          ) : (
+          <>
           {groups.length === 0 && (
             <div className="px-2 py-1 text-xs text-muted-foreground">
               {t("sidebar.noChats")}
@@ -1232,44 +1397,7 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin }: Prop
                 </button>
                 {expanded && (
                   <div className="flex flex-col gap-0.5 pl-3">
-                    {preview.map((s) => (
-                      <SessionRow
-                        key={s.id}
-                        session={s}
-                        isCurrent={s.id === currentSessionId}
-                        unseen={s.id !== currentSessionId && isSessionUnseen(s, lastSeen)}
-                        onNavigate={onNavigate}
-                        registerRef={(el) => {
-                          if (el) rowRefs.current.set(s.id, el);
-                          else rowRefs.current.delete(s.id);
-                        }}
-                        onOpen={() => {
-                          // URL leads the switch (deep-link effect no-ops once
-                          // the server's session_loaded lands); back/refresh
-                          // keep place.
-                          navigate(`/chat/${s.id}`);
-                          if (s.id !== currentSessionId) send({ type: "switch_session", id: s.id });
-                          else {
-                            // Welcome-state trap (add-artifact-delivery): the
-                            // live session IS this one but this client's view
-                            // is empty (fresh tab, reload without the URL id).
-                            // The deep-link effect no-ops on an id equal to
-                            // current, and a bare no-op leaves the transcript
-                            // unreachable — the server's same-id switch is a
-                            // transcript re-request, so send it. Imperative
-                            // read: subscribing turns here would re-render the
-                            // sidebar per streamed token.
-                            const st = useChatStore.getState();
-                            if (st.turns.length === 0 && st.pendingSession === null) {
-                              send({ type: "switch_session", id: s.id });
-                            }
-                          }
-                          setLastSeen(markSessionSeen(s.id));
-                          onNavigate?.();
-                        }}
-                        onContextMenu={(el) => setMenuTarget({ id: s.id, el })}
-                      />
-                    ))}
+                    {preview.map(sessionRowEl)}
                     {hiddenCount > 0 && (
                       <button
                         type="button"
@@ -1295,6 +1423,8 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin }: Prop
               </div>
             );
           })}
+          </>
+          )}
         </div>
       </div>
 

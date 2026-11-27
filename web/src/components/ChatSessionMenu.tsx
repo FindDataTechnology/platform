@@ -48,6 +48,33 @@ export function ChatSessionMenu({ sessionId, isCurrent, onDelete, triggerRef, on
   const [hatchBusy, setHatchBusy] = useState(false);
   const navigate = useNavigate();
   const sessionMeta = useChatStore((s) => s.sessions.find((x) => x.id === sessionId));
+  // Pin / unpin (sidebar-pinned-and-recent): persisted server-side; the list
+  // refreshes through the shell's sessions:refresh listener.
+  const pinned = Boolean(sessionMeta?.pinnedAt);
+  const [pinBusy, setPinBusy] = useState(false);
+  const [pinError, setPinError] = useState<string | null>(null);
+  const togglePin = async () => {
+    if (pinBusy) return;
+    setPinBusy(true);
+    setPinError(null);
+    try {
+      const r = await fetch(`/api/chat-history/sessions/${encodeURIComponent(sessionId)}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ pinned: !pinned }),
+      });
+      if (!r.ok) {
+        const data = await r.json().catch(() => null);
+        throw new Error((data as { error?: string } | null)?.error ?? `HTTP ${r.status}`);
+      }
+      window.dispatchEvent(new CustomEvent("sessions:refresh"));
+      onClose();
+    } catch (e) {
+      setPinError((e as Error).message);
+    } finally {
+      setPinBusy(false);
+    }
+  };
   // Delete is also blocked for a background turn (concurrent-chat-sessions):
   // the server 409s it (its delete guard covers running/queued, not just the
   // pointer's session), and the menu mirrors that so the entry never looks
@@ -217,6 +244,24 @@ export function ChatSessionMenu({ sessionId, isCurrent, onDelete, triggerRef, on
         >
           {t("sessionMenu.clear")}
         </button>
+        <button
+          type="button"
+          role="menuitem"
+          data-testid="session-menu-pin"
+          onClick={() => void togglePin()}
+          disabled={pinBusy}
+          className={cn(
+            "block w-full px-3 py-1.5 text-left text-xs",
+            pinBusy ? "cursor-wait text-muted-foreground opacity-60" : "text-foreground hover:bg-muted",
+          )}
+        >
+          {pinned ? t("sessionMenu.unpin") : t("sessionMenu.pin")}
+        </button>
+        {pinError ? (
+          <p className="px-3 py-1 text-[10px] text-destructive" data-testid="session-menu-pin-error">
+            {t("sessionMenu.pinFailed", { error: pinError })}
+          </p>
+        ) : null}
         <button
           type="button"
           role="menuitem"

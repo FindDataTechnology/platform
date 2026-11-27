@@ -160,7 +160,12 @@
     "running": "応答中",
     "queued": "メッセージ待機中",
     "collapseAllFamilies": "すべて折りたたむ",
-    "expandAllFamilies": "すべて展開"
+    "expandAllFamilies": "すべて展開",
+    "pinnedGroup": "ピン留め（{{count}}）",
+    "recent": "最近",
+    "recentShort": "最近",
+    "projectShort": "プロジェクト",
+    "groupBy": "チャットのグループ化"
   },
   "modelsPage": {
     "title": "モデル",
@@ -587,6 +592,9 @@
   },
   "sessionMenu": {
     "delete": "削除",
+    "pin": "ピン留め",
+    "unpin": "ピン留めを解除",
+    "pinFailed": "ピン留めできませんでした：{{error}}",
     "confirmTitle": "このチャットを削除しますか？",
     "confirmBody": "この操作は取り消せません。",
     "cannotDeleteActive": "まず別のセッションに切り替えてください",

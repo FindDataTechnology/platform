@@ -43,10 +43,23 @@ async function asDesktop(page) {
   });
 }
 
+// sidebar-pinned-and-recent made 最近 the default view; these specs pin the
+// project grouping, so they declare that mode before the app boots.
+async function gotoProjectMode(page) {
+  await page.addInitScript(() => {
+    try {
+      localStorage.setItem("sidebar.sessionGroup", "project");
+    } catch {
+      /* ignore */
+    }
+  });
+  await gotoChat(page);
+}
+
 test.describe("sidebar workspaces", () => {
   test("web groups by project name with the 默认项目 fallback", async ({ page }) => {
     await stubProjects(page);
-    await gotoChat(page);
+    await gotoProjectMode(page);
     await injectSessions(page, [
       stampedSession("a1", "alpha", "/home/me/paas", 1, "p-paas"),
       stampedSession("a2", "alpha two", "/home/me/paas", 2, "p-paas"),
@@ -73,7 +86,7 @@ test.describe("sidebar workspaces", () => {
 
   test("desktop still groups by workspace path with the Ungrouped fallback", async ({ page }) => {
     await asDesktop(page);
-    await gotoChat(page);
+    await gotoProjectMode(page);
     await injectSessions(page, [
       stampedSession("a1", "alpha", "/home/me/paas", 1),
       stampedSession("a2", "alpha two", "/home/me/paas", 2),
@@ -94,7 +107,7 @@ test.describe("sidebar workspaces", () => {
       stampedSession(`m${i}`, `row ${i}`, "/home/me/paas", i + 1, "p-paas"),
     );
     await stubProjects(page);
-    await gotoChat(page);
+    await gotoProjectMode(page);
     await injectSessions(page, many, "m0");
 
     const paasGroup = page.getByTestId("workspace-group").filter({ hasText: "paas" });
@@ -116,7 +129,7 @@ test.describe("sidebar workspaces", () => {
 
   test("search filters session titles across groups and restores on clear", async ({ page }) => {
     await stubProjects(page);
-    await gotoChat(page);
+    await gotoProjectMode(page);
     await injectSessions(page, [
       stampedSession("a1", "kubernetes debug", "/home/me/paas", 1, "p-paas"),
       stampedSession("b1", "kubernetes upgrade", "/home/me/other", 2, "p-other"),

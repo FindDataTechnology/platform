@@ -235,7 +235,12 @@ test.describe("session ownership (two users, auth on)", () => {
     // assertions above already proved the data). Open the group first.
     for (const page of [alicePage, bobPage]) {
       const groupToggle = page.getByTestId("workspace-group-toggle").first();
-      await expect(groupToggle).toBeVisible({ timeout: 15_000 });
+      // sidebar-pinned-and-recent: the default 最近 view renders rows directly,
+      // with no workspace disclosure to open. Wait for either surface.
+      await expect(
+        page.getByTestId("session-recent-group").or(page.getByTestId("workspace-group")).first(),
+      ).toBeVisible({ timeout: 15_000 });
+      if ((await groupToggle.count()) === 0) continue;
       // Deliberately conditional: a group holding the current session opens by
       // itself, and clicking blindly would COLLAPSE that one.
       if ((await groupToggle.getAttribute("aria-expanded")) !== "true") {

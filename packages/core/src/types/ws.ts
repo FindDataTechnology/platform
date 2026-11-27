@@ -493,6 +493,8 @@ export interface SessionMeta {
   // its turn is open, "queued" when a prompt waits behind another session's
   // turn, null when idle. Server-computed; drives the sidebar indicator.
   turnStatus?: "running" | "queued" | null;
+  // Pin moment (sidebar-pinned-and-recent). Null/absent = not pinned.
+  pinnedAt?: string | null;
 }
 
 // Persisted block structure on assistant messages (chat history): the tool

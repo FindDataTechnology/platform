@@ -305,8 +305,7 @@ export function ensureSessionInList(sessions, sessionId, scope) {
   return [{ ...row, current: true }, ...sessions];
 }
 
-export async function listSessions(scope) {
-  const currentId = sm?.getSessionId?.() ?? null;
+export async function listSessions(scope) {  const currentId = sm?.getSessionId?.() ?? null;
 
   let sessions = [];
   if (db.isDbReady()) {
@@ -322,6 +321,8 @@ export async function listSessions(scope) {
       // Project attribution (add-web-project-container): the web sidebar groups
       // by this; null/absent → the read-time 默认项目 fallback.
       projectId: s.projectId ?? null,
+      // Pin moment (sidebar-pinned-and-recent); null = not pinned.
+      pinnedAt: s.pinnedAt ?? null,
     }));
   }
 
@@ -377,6 +378,13 @@ export function accessSession(user, id, { authEnabled, isAdmin }) {
 
 export function currentSessionId() {
   return sm?.getSessionId?.() ?? null;
+}
+
+// Pin / unpin a session (sidebar-pinned-and-recent). False = unknown id, so the
+// route can answer 404 rather than a silent success.
+export function setSessionPinned(id, pinned) {
+  if (!db.isDbReady() || !id) return false;
+  return db.setChatSessionPinned(id, pinned);
 }
 
 // ── Title rename ─────────────────────────────────────────────────────────────

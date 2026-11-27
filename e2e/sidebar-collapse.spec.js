@@ -27,19 +27,17 @@ test.describe("sidebar collapse", () => {
     await expect(page.getByTestId("nav-collapse")).toBeVisible();
   });
 
-  test("hovering the icon rail expands it without touching the content", async ({ page }) => {
+  test("hovering the icon rail only offers a label — it never expands", async ({ page }) => {
     await gotoChat(page);
     await page.getByTestId("nav-collapse").click();
     await expect(rail(page)).toHaveAttribute("data-collapsed", "true");
 
     await page.getByTestId("nav-rail").hover();
-    // The expanded overlay brings back the full navigation chrome.
-    await expect(page.getByTestId("nav-families-toggle-all")).toBeVisible();
-    await expect(rail(page)).not.toHaveAttribute("data-collapsed", "true");
-
-    // Moving off the rail collapses it again.
-    await page.mouse.move(700, 400);
+    // Still the 56px rail: no labels, no family chrome, no width change.
     await expect(rail(page)).toHaveAttribute("data-collapsed", "true");
+    await expect(page.getByTestId("nav-families-toggle-all")).toHaveCount(0);
+    // The label is still reachable for a human: the icon carries a title.
+    await expect(page.getByTestId("nav-rail").locator("a[title]").first()).toHaveAttribute("title", /.+/);
   });
 
   test("Ctrl/Cmd+B toggles the permanent state both ways", async ({ page }) => {

@@ -153,6 +153,18 @@ export function registerChatHistoryRoutes(ctx) {
     const { id } = req.params;
     const denial = gate(req, id);
     if (denial) return res.status(denial.status).json(denial.body);
+    // Pin / unpin (sidebar-pinned-and-recent): same route, dispatched on the
+    // body — a rename never carries `pinned`, so the two cannot collide.
+    if (req.body && Object.hasOwn(req.body, "pinned")) {
+      if (typeof req.body.pinned !== "boolean") {
+        return res.status(400).json({ error: "pinned must be a boolean", code: "invalid_pinned" });
+      }
+      if (!chatHistory.setSessionPinned(id, req.body.pinned)) {
+        return res.status(404).json({ error: `session ${id} not found`, code: "not_found" });
+      }
+      ctx.sessionVersion = (ctx.sessionVersion || 0) + 1;
+      return res.json({ id, pinned: req.body.pinned });
+    }
     try {
       const title = chatHistory.setTitle(id, req.body?.title);
       ctx.sessionVersion = (ctx.sessionVersion || 0) + 1;

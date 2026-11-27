@@ -1649,6 +1649,17 @@ const MIGRATIONS = [
       db.exec("CREATE INDEX IF NOT EXISTS idx_bots_fd_bot_binding ON bots(fd_bot_binding_id)");
     },
   },
+  {
+    version: 134,
+    // sidebar-pinned-and-recent (design D3): a pinned chat. NULL = not pinned;
+    // the timestamp is the pin moment (pinned-group ordering). Additive and
+    // nullable — every existing row reads as unpinned.
+    apply: (db) => {
+      const cols = new Set(db.prepare("PRAGMA table_info(chat_sessions)").all().map((c) => c.name));
+      if (!cols.has("pinned_at")) db.exec("ALTER TABLE chat_sessions ADD COLUMN pinned_at TEXT");
+      db.exec("CREATE INDEX IF NOT EXISTS idx_chat_sessions_pinned ON chat_sessions(pinned_at)");
+    },
+  },
 ];
 
 function nowIso() {
@@ -2023,7 +2034,7 @@ export const AUTOMATED_SESSION_PREFIXES = ["cron-", "task-"];
 //                        (slim-session-list-feed: the user-facing list feed)
 export function listChatSessions(scope) {
   if (!dbReady) return [];
-  const base = `SELECT s.id, s.title, s.created_at AS createdAt, s.updated_at AS updatedAt, s.path, s.agent_preset AS agentPreset, s.workspace, s.project_id AS projectId, s.owner,
+  const base = `SELECT s.id, s.title, s.created_at AS createdAt, s.updated_at AS updatedAt, s.path, s.agent_preset AS agentPreset, s.workspace, s.project_id AS projectId, s.pinned_at AS pinnedAt, s.owner,
               (SELECT COUNT(*) FROM chat_messages m WHERE m.session_id = s.id) AS messageCount
        FROM chat_sessions s`;
   // Filtered in SQL, not in JS: the excluded rows are ~99% of the table, and
@@ -2044,6 +2055,15 @@ export function listChatSessions(scope) {
 export function getSessionPath(id) {
   if (!dbReady) return null;
   return stmt("SELECT path FROM chat_sessions WHERE id = ?").get(id)?.path ?? null;
+}
+
+// Pin / unpin a chat (sidebar-pinned-and-recent). Returns false when the row
+// does not exist, so the route can answer 404 instead of a silent success.
+export function setChatSessionPinned(id, pinned) {
+  if (!dbReady) return false;
+  const ts = pinned ? nowIso() : null;
+  const r = stmt("UPDATE chat_sessions SET pinned_at = ? WHERE id = ?").run(ts, id);
+  return (r?.changes ?? 0) > 0;
 }
 
 export function sessionExists(id) {

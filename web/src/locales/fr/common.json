@@ -160,7 +160,12 @@
     "running": "Réponse en cours",
     "queued": "Message en file d'attente",
     "collapseAllFamilies": "Tout replier",
-    "expandAllFamilies": "Tout déplier"
+    "expandAllFamilies": "Tout déplier",
+    "pinnedGroup": "Épinglés ({{count}})",
+    "recent": "Récents",
+    "recentShort": "Récents",
+    "projectShort": "Projet",
+    "groupBy": "Regrouper les discussions par"
   },
   "modelsPage": {
     "title": "Modèles",
@@ -587,6 +592,9 @@
   },
   "sessionMenu": {
     "delete": "Supprimer",
+    "pin": "Épingler",
+    "unpin": "Désépingler",
+    "pinFailed": "Épinglage impossible : {{error}}",
     "confirmTitle": "Supprimer cette discussion ?",
     "confirmBody": "Cette action est irréversible.",
     "cannotDeleteActive": "Basculez d'abord vers une autre session",

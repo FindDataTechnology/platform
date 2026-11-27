@@ -160,7 +160,12 @@
     "running": "Responding",
     "queued": "Message queued",
     "collapseAllFamilies": "Collapse all sections",
-    "expandAllFamilies": "Expand all sections"
+    "expandAllFamilies": "Expand all sections",
+    "pinnedGroup": "Pinned ({{count}})",
+    "recent": "Recent",
+    "recentShort": "Recent",
+    "projectShort": "Project",
+    "groupBy": "Group chats by"
   },
   "modelsPage": {
     "title": "Models",
@@ -587,6 +592,9 @@
   },
   "sessionMenu": {
     "delete": "Delete",
+    "pin": "Pin",
+    "unpin": "Unpin",
+    "pinFailed": "Could not update pin: {{error}}",
     "confirmTitle": "Delete this chat?",
     "confirmBody": "This cannot be undone.",
     "cannotDeleteActive": "Switch to another session first",

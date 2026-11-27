@@ -160,7 +160,12 @@
     "running": "正在回答",
     "queued": "消息排队中",
     "collapseAllFamilies": "折叠全部",
-    "expandAllFamilies": "展开全部"
+    "expandAllFamilies": "展开全部",
+    "pinnedGroup": "置顶（{{count}}）",
+    "recent": "最近",
+    "recentShort": "最近",
+    "projectShort": "项目",
+    "groupBy": "会话分组"
   },
   "modelsPage": {
     "title": "模型",
@@ -587,6 +592,9 @@
   },
   "sessionMenu": {
     "delete": "删除",
+    "pin": "置顶",
+    "unpin": "取消置顶",
+    "pinFailed": "置顶失败：{{error}}",
     "confirmTitle": "删除此对话？",
     "confirmBody": "此操作无法撤销。",
     "cannotDeleteActive": "请先切换到其他会话",

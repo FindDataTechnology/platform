@@ -160,7 +160,12 @@
     "running": "Respondiendo",
     "queued": "Mensaje en cola",
     "collapseAllFamilies": "Contraer todo",
-    "expandAllFamilies": "Expandir todo"
+    "expandAllFamilies": "Expandir todo",
+    "pinnedGroup": "Fijados ({{count}})",
+    "recent": "Recientes",
+    "recentShort": "Recientes",
+    "projectShort": "Proyecto",
+    "groupBy": "Agrupar chats por"
   },
   "modelsPage": {
     "title": "Modelos",
@@ -587,6 +592,9 @@
   },
   "sessionMenu": {
     "delete": "Eliminar",
+    "pin": "Fijar",
+    "unpin": "Quitar fijación",
+    "pinFailed": "No se pudo fijar: {{error}}",
     "confirmTitle": "¿Eliminar este chat?",
     "confirmBody": "Esta acción no se puede deshacer.",
     "cannotDeleteActive": "Cambia a otra sesión primero",
