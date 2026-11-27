@@ -1121,42 +1121,6 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin }: Prop
                 </div>
               )}
               <span className="flex shrink-0 items-center gap-1">
-                {/* 最近 / 按项目 (sidebar-pinned-and-recent): a two-state segmented
-                    control; the choice persists per browser. */}
-                <span
-                  role="group"
-                  aria-label={t("sidebar.groupBy")}
-                  className="flex shrink-0 items-center rounded-md border border-border p-0.5"
-                >
-                  <button
-                    type="button"
-                    onClick={() => switchSessionGroup("recent")}
-                    aria-pressed={sessionGroup === "recent"}
-                    data-testid="session-group-recent"
-                    className={cn(
-                      "rounded px-1.5 py-0.5 text-[10px]",
-                      sessionGroup === "recent"
-                        ? "bg-muted font-medium text-foreground"
-                        : "text-muted-foreground hover:text-foreground",
-                    )}
-                  >
-                    {t("sidebar.recentShort")}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => switchSessionGroup("project")}
-                    aria-pressed={sessionGroup === "project"}
-                    data-testid="session-group-project"
-                    className={cn(
-                      "rounded px-1.5 py-0.5 text-[10px]",
-                      sessionGroup === "project"
-                        ? "bg-muted font-medium text-foreground"
-                        : "text-muted-foreground hover:text-foreground",
-                    )}
-                  >
-                    {t("sidebar.projectShort")}
-                  </button>
-                </span>
                 <button
                   type="button"
                   onClick={() => {
@@ -1327,6 +1291,39 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin }: Prop
           )}
         </div>
         <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto" data-testid="session-list">
+          {/* 最近 / 按项目 (sidebar-pinned-and-recent): its own row, so the
+              project switcher keeps its width in the crowded header. The
+              choice persists per browser. */}
+          <div className="flex shrink-0 items-center rounded-md border border-border p-0.5" role="group" aria-label={t("sidebar.groupBy")} data-testid="session-group-switch">
+            <button
+              type="button"
+              onClick={() => switchSessionGroup("recent")}
+              aria-pressed={sessionGroup === "recent"}
+              data-testid="session-group-recent"
+              className={cn(
+                "flex-1 rounded px-1.5 py-0.5 text-[11px]",
+                sessionGroup === "recent"
+                  ? "bg-muted font-medium text-foreground"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {t("sidebar.recentShort")}
+            </button>
+            <button
+              type="button"
+              onClick={() => switchSessionGroup("project")}
+              aria-pressed={sessionGroup === "project"}
+              data-testid="session-group-project"
+              className={cn(
+                "flex-1 rounded px-1.5 py-0.5 text-[11px]",
+                sessionGroup === "project"
+                  ? "bg-muted font-medium text-foreground"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {t("sidebar.projectShort")}
+            </button>
+          </div>
           {sessionGroup === "recent" ? (
             <>
               {visibleSessions.length === 0 && (
