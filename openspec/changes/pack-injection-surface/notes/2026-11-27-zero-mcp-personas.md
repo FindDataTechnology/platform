@@ -43,3 +43,30 @@
 1. 先在包源（`paas/docs/*.seed.json` 与市场 pack_versions）补 `resources.mcpTools`
 2. 再重装/升级到 cell，触发 profile 重合成
 3. 用注入面日志核对：目标 persona 的 server 数应从 12–14 降到 3–5
+
+## 追加结论（2026-11-27 复核）：那 9 个角色不该被声明
+
+复核 persona 原文发现，需要集成的 7 处措辞统一是「用**可用的** X 工具」：
+
+| persona | 原文 |
+|---|---|
+| intel-tech | 用可用的搜索工具巡检科技面 |
+| intel-market | 用可用的行情与搜索工具巡检市场异动 |
+| service-agent | 用可用的 CRM 客服工具处理积压工单 |
+| service-qa | 用可用的 CRM 客服工具读最近答复 |
+| content-planner | 用可用的搜索工具巡视热点与竞品动态 |
+| content-writer | 用可用的文档与搜索工具 |
+| company-oss | 用可用的抓取工具取真数据 |
+
+「可用的」是作者刻意的措辞：**不绑定具体 server，交给部署决定**。
+同一个模板在不同客户 cell 上，搜索/CRM 可能是不同的 server（`websearch` / `fd-info` /
+`chatwoot` / 连接器），写死一个会让模板在别的部署上失效。
+
+因此给它们声明具体 `mcpServers` **违背原意**，且会把「用可用的」降级成「只能用这个」。
+
+⇒ 这 9 个角色保持未声明（全量面）。48.3% 的 ≥12-server 回合里，有一部分是
+**设计上不可避免**的，不是缺陷。真正可回收的是已经声明空的那 13 个角色。
+
+如果将来要收窄这 9 个，正确做法不是写死 server 名，而是给部署提供一个
+「这个 cell 的搜索/CRM 是哪几个 server」的映射，由模板按映射解析——那是另一个
+change，不在本次范围。

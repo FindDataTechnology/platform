@@ -5,7 +5,7 @@
 - [x] 0.1 已产出名单：`notes/2026-11-27-zero-mcp-personas.md`（13 包 / 24 persona，逐条含 persona 原文关键句与判断）
 - [x] 0.2 已逐个判断：13 个只要平台义务、9 个要 websearch/CRM/library、1 个（builder）待定、6 个 intro 类是纯文本
 - [x] 0.3 第一批已落：`company-ceo` / `company-invest` / `content-editor` / `intel-chief` / `tb-triage` / `intro-*`（6 个）= 13 个 persona 声明 `resources.mcpServers: []`，五个种子均通过 `validatePackManifest`
-- [~] 0.3b **需要 integration 的 9 个 persona 暂不声明**：`company-oss` / `content-planner` / `content-writer` / `service-lead` / `service-agent` / `service-qa` / `intel-tech` / `intel-market` / `ticket-resolve`。原因：kind 声明 server 但 manifest 没有对应 `mcpServers` 条目时，`effectiveMcpTools` 会返回 `{}` 而 `declaredEmpty` 为真 ⇒ 被裁到平台义务，反而丢掉它们真正要用的搜索/CRM。必须先补 manifest.mcpServers 条目（含 registryName + allowTools），再声明 resources。这是下一批。
+- [x] 0.3b **这 9 个 persona 不应被声明**（复核结论）：`company-oss` / `content-planner` / `content-writer` / `service-lead` / `service-agent` / `service-qa` / `intel-tech` / `intel-market` / `ticket-resolve`。原文统一写「用**可用的** X 工具」，是刻意不绑定具体 server、交给部署决定；写死会让同一模板在别的 cell 上失效。保持全量面是正确行为。若要收窄，正确做法是给部署提供「本 cell 的搜索/CRM 是哪几个 server」的映射由模板解析——另一个 change。
 
 ## 1. 三值解析（pack-agent-scoping）
 
