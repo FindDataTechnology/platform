@@ -44,8 +44,17 @@ test("every skills directory matches targetDir() under a fake home", () => {
 
 test("every native MCP config path matches the CLI's userFile()", () => {
   for (const row of facts.FACET_TARGETS) {
-    const file = cli.MCP_TARGETS[row.id].userFile();
-    assert.equal(tilde(file), row.mcpFile, `MCP config path drift for ${row.id}`);
+    const def = cli.MCP_TARGETS[row.id];
+    // Some targets delegate the write to their own CLI (qoder runs
+    // `qodercli mcp add-json`) and therefore have no userFile() in ours. The
+    // docs row still has to name the path that CLI writes — but there is
+    // nothing to compare it against here, and pretending otherwise would be
+    // the fake mirror this test exists to prevent.
+    if (typeof def.userFile !== "function") {
+      assert.ok(row.mcpFile, `${row.id}: no userFile() in the CLI, so the docs row must still name the path`);
+      continue;
+    }
+    assert.equal(tilde(def.userFile()), row.mcpFile, `MCP config path drift for ${row.id}`);
   }
 });
 
@@ -148,6 +157,8 @@ test("native MCP snippet shapes mirror the CLI's entry() output", async () => {
   for (const [id, shape] of Object.entries(facts.FACET_MCP_SHAPES)) {
     const def = MCP_TARGETS[id];
     assert.ok(def, `${id}: shape declared for a target the CLI does not carry`);
+    // CLI-delegated writers have no entry() of ours to mirror (see above).
+    if (typeof def.entry !== "function") continue;
     assert.equal(shape.format, def.toml ? "toml" : "json", `${id}: format drift`);
     if (def.toml) {
       // The TOML writer builds the table name from the container key.

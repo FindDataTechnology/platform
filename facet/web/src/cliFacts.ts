@@ -33,7 +33,7 @@ export const FACET_CREATING_GUIDE_URL = `${DOCS_REPO_BASE}/creating-packs.md`;
  *  nothing (fix-supply-machine-faces 7.2). */
 export const FACET_CLIENT_MATRIX_URL = `${DOCS_REPO_BASE}/ecosystem/client-matrix.md`;
 
-export type FacetTargetId = "claude-code" | "cursor" | "zcode" | "codex" | "gemini-cli" | "workbuddy" | "qwen" | "opencode";
+export type FacetTargetId = "claude-code" | "cursor" | "zcode" | "codex" | "gemini-cli" | "workbuddy" | "qwen" | "opencode" | "qoder";
 
 // One row per editor target. The target ids, skills directories, and MCP
 // config paths mirror facet/cli/facet.js SKILLS_SUBDIR / MCP_TARGETS
@@ -64,6 +64,10 @@ export const FACET_TARGETS: FacetTargetFacts[] = [
   // opencode auto-discovers ~/.claude/skills too, but this target writes its
   // native location (verified against a real 1.17.3 install 2026-11-27).
   { id: "opencode", skillsDir: "~/.config/opencode/skills", mcpFile: "~/.config/opencode/opencode.json" },
+  // qoder installs through its own CLI (`skills install --scope user`,
+  // `qodercli mcp add-json --scope user`), so there is no file the CLI writes
+  // directly; the paths below are where those commands land (2026-11-27).
+  { id: "qoder", skillsDir: "~/.qoder/skills", mcpFile: "~/.qoder/mcp.json" },
 ];
 
 // ── Capability matrix (add-facet-client-matrix, F2.2) ─────────────────────────
@@ -97,8 +101,9 @@ export const FACET_CAPABILITIES: FacetCapabilityFacts[] = [
   { id: "codex", mcpProjectFile: null, marketplace: false, verified: "config-only", llmConfig: "config-only" },
   { id: "gemini-cli", mcpProjectFile: null, marketplace: false, verified: "config-only", llmConfig: "config-only" },
   { id: "workbuddy", mcpProjectFile: "<dir>/.workbuddy/mcp.json", marketplace: true, verified: "config-only", llmConfig: "none" },
-  { id: "qwen", mcpProjectFile: null, marketplace: false, verified: "config-only", llmConfig: "none" },
-  { id: "opencode", mcpProjectFile: null, marketplace: false, verified: "full", llmConfig: "none" },
+  { id: "qwen", mcpProjectFile: null, marketplace: false, verified: "config-only", llmConfig: "config-only" },
+  { id: "opencode", mcpProjectFile: null, marketplace: false, verified: "full", llmConfig: "config-only" },
+  { id: "qoder", mcpProjectFile: null, marketplace: false, verified: "config-only", llmConfig: "none" },
 ];
 
 // ── Native MCP entry shapes (overhaul-facet-shell-ia-and-space 5.3) ──────────
@@ -131,6 +136,9 @@ export const FACET_MCP_SHAPES: Record<FacetTargetId, McpShape> = {
   workbuddy: { format: "json", container: ["mcpServers"], urlKey: "url", declaresType: true },
   qwen: { format: "json", container: ["mcpServers"], urlKey: "httpUrl", declaresType: false },
   opencode: { format: "json", container: ["mcp"], urlKey: "url", declaresType: true, extraKeys: ["enabled"] },
+  // qoder has no file writer — its CLI owns the file. Shape declared for the
+  // docs snippet only, matching the JSON qodercli writes.
+  qoder: { format: "json", container: ["mcpServers"], urlKey: "url", declaresType: true },
 };
 
 const PLACEHOLDER_URL = "https://mcp.finddatatech.cloud/mcp";

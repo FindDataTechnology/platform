@@ -2085,6 +2085,12 @@
         "body": "Les compétences vont dans le répertoire natif d'opencode (il lit aussi ~/.claude/skills) ; les entrées MCP vont sous la clé mcp.",
         "pitfall1": "La clé de conteneur est mcp et l'entrée déclare type: remote — l'ancienne forme imbriquée servers échoue en silence.",
         "pitfall2": "Redémarrez opencode après la modification ; une entrée mal formée est ignorée sans erreur."
+      },
+      "qoder": {
+        "label": "Qoder",
+        "body": "Qoder s'installe via son propre CLI : `qodercli skills install --scope user` pour les compétences, `qodercli mcp add-json` pour MCP. facet pilote ces commandes au lieu d'écrire des fichiers.",
+        "pitfall1": "Compétences et MCP passent par qodercli — modifier ~/.qoder à la main est écrasé par la prochaine modification gérée par le CLI.",
+        "pitfall2": "Redémarrez Qoder après l'installation ; l'entrée MCP est un enregistrement CLI local, pas un fichier surveillé."
       }
     },
     "mcp": {
@@ -3733,7 +3739,16 @@
       "passive": "En attente",
       "budgetPressure": "Budget de modèles épuisé : {{failures}} tours en échec sur {{members}} poste(s) en {{hours}} h",
       "budgetSince": "(depuis {{time}})",
-      "failing": "en échec"
+      "failing": "en échec",
+      "failureGroups": {
+        "title": "Échecs",
+        "model_upstream": "amont",
+        "timeout": "délai",
+        "budget": "budget",
+        "other": "autres",
+        "total": "{{total}} au total",
+        "fallbackGap": "{{missing}}/{{members}} postes sans modèle de repli — en déclarer un absorberait ces échecs"
+      }
     },
     "orch": {
       "title": "Orchestration",

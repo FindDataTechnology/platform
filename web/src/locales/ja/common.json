@@ -2085,6 +2085,12 @@
         "body": "スキルは opencode のネイティブなスキルディレクトリに入ります（~/.claude/skills も読みます）。MCP エントリは mcp キーの下に置きます。",
         "pitfall1": "コンテナキーは mcp で、エントリは type: remote を宣言します。古い servers ネスト形式は静かに無効になります。",
         "pitfall2": "変更後は opencode を再起動してください。壊れたエントリはエラーなしで無視されます。"
+      },
+      "qoder": {
+        "label": "Qoder",
+        "body": "Qoder は独自 CLI で導入します。スキルは `qodercli skills install --scope user`、MCP は `qodercli mcp add-json` です。facet はファイルを書かず、これらのコマンドを駆動します。",
+        "pitfall1": "スキルも MCP も qodercli 経由です。~/.qoder を手で編集しても次の CLI 管理の変更で上書きされます。",
+        "pitfall2": "導入後は Qoder を再起動してください。MCP エントリは監視対象ファイルではなくローカル CLI 登録です。"
       }
     },
     "mcp": {
@@ -3733,7 +3739,16 @@
       "passive": "待機",
       "budgetPressure": "モデル予算が枯渇：{{hours}} 時間で {{members}} ポストの {{failures}} ターンが失敗",
       "budgetSince": "（{{time}} 以降）",
-      "failing": "失敗"
+      "failing": "失敗",
+      "failureGroups": {
+        "title": "失敗の内訳",
+        "model_upstream": "上流",
+        "timeout": "タイムアウト",
+        "budget": "予算",
+        "other": "その他",
+        "total": "計 {{total}}",
+        "fallbackGap": "{{missing}}/{{members}} ポストが代替モデル未宣言 — 宣言すれば吸収できる"
+      }
     },
     "orch": {
       "title": "編成",

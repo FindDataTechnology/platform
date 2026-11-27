@@ -2085,6 +2085,12 @@
         "body": "Skills land in opencode's native skills directory (it also reads ~/.claude/skills); MCP entries go under the mcp key.",
         "pitfall1": "The container key is mcp, and the entry declares type: remote — the older nested servers form fails silently.",
         "pitfall2": "Restart opencode after the change; a malformed entry is ignored without an error."
+      },
+      "qoder": {
+        "label": "Qoder",
+        "body": "Qoder installs through its own CLI: `qodercli skills install --scope user` for skills, `qodercli mcp add-json` for MCP. facet drives those commands rather than writing files itself.",
+        "pitfall1": "Skills and MCP both go through qodercli — editing ~/.qoder by hand is overwritten by the next CLI-managed change.",
+        "pitfall2": "Restart Qoder after the install; the MCP entry is a local CLI registration, not a watched file."
       }
     },
     "mcp": {
@@ -3733,7 +3739,16 @@
       "passive": "On call",
       "budgetPressure": "Model budget exhausted: {{failures}} rounds failed across {{members}} post(s) in {{hours}}h",
       "budgetSince": "(since {{time}})",
-      "failing": "failing"
+      "failing": "failing",
+      "failureGroups": {
+        "title": "Failures",
+        "model_upstream": "upstream",
+        "timeout": "timeout",
+        "budget": "budget",
+        "other": "other",
+        "total": "{{total}} total",
+        "fallbackGap": "{{missing}}/{{members}} posts have no fallback model — declaring one would absorb these"
+      }
     },
     "orch": {
       "title": "Orchestration",

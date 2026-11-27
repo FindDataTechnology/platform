@@ -2085,6 +2085,12 @@
         "body": "Las habilidades van al directorio nativo de opencode (también lee ~/.claude/skills); las entradas MCP van bajo la clave mcp.",
         "pitfall1": "La clave contenedora es mcp y la entrada declara type: remote: la antigua forma anidada servers falla en silencio.",
         "pitfall2": "Reinicia opencode tras el cambio; una entrada mal formada se ignora sin error."
+      },
+      "qoder": {
+        "label": "Qoder",
+        "body": "Qoder se instala mediante su propio CLI: `qodercli skills install --scope user` para habilidades y `qodercli mcp add-json` para MCP. facet ejecuta esos comandos en lugar de escribir archivos.",
+        "pitfall1": "Habilidades y MCP pasan por qodercli: editar ~/.qoder a mano se sobrescribe con el siguiente cambio gestionado por el CLI.",
+        "pitfall2": "Reinicia Qoder tras la instalación; la entrada MCP es un registro local del CLI, no un archivo vigilado."
       }
     },
     "mcp": {
@@ -3733,7 +3739,16 @@
       "passive": "En espera",
       "budgetPressure": "Presupuesto de modelos agotado: {{failures}} turnos fallidos en {{members}} puesto(s) en {{hours}} h",
       "budgetSince": "(desde {{time}})",
-      "failing": "fallando"
+      "failing": "fallando",
+      "failureGroups": {
+        "title": "Fallos",
+        "model_upstream": "upstream",
+        "timeout": "tiempo",
+        "budget": "presupuesto",
+        "other": "otros",
+        "total": "{{total}} en total",
+        "fallbackGap": "{{missing}}/{{members}} puestos sin modelo alternativo — declararlo absorbería estos fallos"
+      }
     },
     "orch": {
       "title": "Orquestación",

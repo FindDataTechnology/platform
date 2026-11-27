@@ -2085,6 +2085,12 @@
         "body": "技能装进 opencode 的原生技能目录（它也会读 ~/.claude/skills）；MCP 条目写在 mcp 键下。",
         "pitfall1": "容器键是 mcp，条目要声明 type: remote——旧的 servers 嵌套形式会静默失效。",
         "pitfall2": "改完要重启 opencode；条目写坏会被忽略且不报错。"
+      },
+      "qoder": {
+        "label": "Qoder",
+        "body": "Qoder 走它自己的 CLI 安装：技能用 `qodercli skills install --scope user`，MCP 用 `qodercli mcp add-json`。facet 驱动这些命令，不自己写文件。",
+        "pitfall1": "技能与 MCP 都经 qodercli——手改 ~/.qoder 会被下一次 CLI 管理的变更覆盖。",
+        "pitfall2": "装完要重启 Qoder；MCP 条目是本地 CLI 注册，不是被监听的文件。"
       }
     },
     "mcp": {
@@ -3733,7 +3739,16 @@
       "passive": "待命",
       "budgetPressure": "模型额度耗尽：{{hours}} 小时内 {{members}} 个岗位共 {{failures}} 个回合失败",
       "budgetSince": "（最早 {{time}}）",
-      "failing": "失败"
+      "failing": "失败",
+      "failureGroups": {
+        "title": "失败分组",
+        "model_upstream": "上游",
+        "timeout": "超时",
+        "budget": "额度",
+        "other": "其它",
+        "total": "共 {{total}}",
+        "fallbackGap": "其中 {{missing}}/{{members}} 个岗未声明备选模型——配一个就能接住这类失败"
+      }
     },
     "orch": {
       "title": "编排",
