@@ -84,3 +84,25 @@
 `printCredentialGuidance()`，两域分开打印缺失项与补的命令；`facet self-test` 三态断言（假 HOME）。
 install 不铸键、不发网络请求——浇筑是用户显式动作（3.x）。
 `facet key provision` 未落地：指引指向它，命令未就绪时用户得到「未知命令」，如实半成品而非假绿。
+
+### 2026-11-27 3.x 实施补记：登录流而非设备授权流；写入与验收
+
+**sub2api 没有 RFC 8628 设备授权端点**（grep `backend/internal` 无 `device_authorization_endpoint`/
+`verification_uri`/`user_code`；`/.well-known/oauth-authorization-server` 只在 MCP 资源上，且返回
+"MCP is disabled"）。所以 D2 里「复用 connect 的设备流登录 sub2api」不成立。可行的「登录流」是
+`POST /api/v1/auth/login {email,password}` 取 JWT，再 `POST /api/v1/keys`——实测：新注册账号
+login→mint 得到 `sk-…`（owner=登录者），topup 后 `deepseek-v4-pro` 真回内容。`facet key provision`
+实现为「登录流 + `--key` headless 兜底」，与 spec 的「设备授权/登录流」措辞一致。
+
+**新客户默认组是 `dev-sandbox`（composite）**：mint 后若无组 → `INSUFFICIENT_BALANCE`；
+`dev-sandbox` 同时服务 OpenAI-wire（`/v1/chat/completions`）与 Anthropic-wire（`/v1/messages`），
+所以一条 `deepseek-v4-pro` 的回合在默认组即可跑通。
+
+**写入位置与 4.2 验收**：claude-code 读 `~/.claude/settings.json` 的 `env.*`（**真跑回合已证**：
+写入后 `claude -p` 回 `FACET_KEY_OK`）；gemini 从 `GEMINI_API_KEY` env 读键、`settings.json` 只选 auth 方法；
+codex 走 `[model_providers.*]` + `OPENAI_API_KEY` env。故 claude 的回合探针**清空 env 只靠文件**（写错位置
+即失败，已证负例「Not logged in」）；gemini/codex 的回合探针按各自真实读取位置供键。三者共用同一诚实阶梯
+（二进制缺失→未验证、真回标记→OK、跑了无标记→FAIL），即 4.3 要求的 rig 消费探针口径。
+
+**已知交付态（诚实）**：claude-code 端到端绿；gemini 本机因 `gemini-aistudio` 组无可用上游账号而
+回 503（部署缺口，不是代码）；codex 本机二进制 ENOENT（homebrew 包坏）。二者探针如实报未完成，不假绿。

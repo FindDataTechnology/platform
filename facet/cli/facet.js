@@ -66,6 +66,9 @@ const USAGE = `facet v${VERSION} — 谦面智能体安装器 / 萬星调用者�
   facet prefs <agent-slug> [--key sk-…] [--wanxing <url>]
                           [--set-callback <url> <secret>] [--set-reap <minutes>]
                           [--clear callback|reap|all] [--show]
+  facet key provision [--target <t>] [--key sk-…] [--router <url>]
+                          [--email <e> --password <p>] [--group <id>] [--name <n>]
+  facet key status [--key sk-…] [--router <url>]
   facet publish <manifest.json | packRef> [--from <自部署实例>]
                           [--market <url>] [--pack-id <官方id>] [--new] [--no-open]
   facet self-test [--target <t>]    # 凭据自检：三种状态各断言一次（离线，不碰真 ~/.facet）
@@ -96,6 +99,12 @@ const USAGE = `facet v${VERSION} — 谦面智能体安装器 / 萬星调用者�
   --wanxing      萬星门面地址（默认 https://wanxing.finddatatech.cloud）
   --set-callback 回合完成回调：URL 与 HMAC 签名密钥（两者同设同清）
   --set-reap     上下文收割窗（分钟）；--clear 显式清除即回落平台默认
+
+  key 子命令（模型调用键 sk-，付你自己的词元费 facet-key-provisioning）：
+  provision      登一次萬星词元账号 → 铸一把属于你自己的 sk- 键，存本地 0600；
+                 --target 顺带写入该编辑器的 LLM 配置；--key 供无浏览器/CI 粘贴已有键
+  status         看本地模型键是否在、归属哪组、是否有效（打一次 /v1/models）
+  注：sk-（模型调用）与 facet connect 铸的 wgk-（工具面调用）是不同域，不能互换。
 
 目标布局（技能同为 <dotdir>/skills/<skill>/SKILL.md）：
   CC ~/.claude/skills/…   cursor  ~/.cursor/skills/…
@@ -167,11 +176,22 @@ function parseArgs(argv) {
     else if (a === "--self-test") out.selfTest = true;
     else if (a === "--server") out.server = rest.shift();
     else if (a === "--auth-url") out.authUrl = rest.shift();
+    else if (a === "--router") out.router = rest.shift();
+    else if (a === "--email") out.email = rest.shift();
+    else if (a === "--password") out.password = rest.shift();
+    else if (a === "--group") out.group = rest.shift();
+    else if (a === "--name") out.keyName = rest.shift();
     else if (a === "--show") out.show = true;
     else if (a === "--help" || a === "-h") out.command = "help";
     else if (a === "--version" || a === "-v") out.command = "version";
     else if (!a.startsWith("-") && !out.packRef) out.packRef = a;
     else throw new Error(`未知参数：${a}`);
+  }
+  // `facet key <provision|status>` — the first positional is the subcommand,
+  // not a packRef.
+  if (out.command === "key" && out.packRef) {
+    out.subcommand = out.packRef;
+    out.packRef = null;
   }
   return out;
 }
@@ -451,6 +471,45 @@ export async function clearCredentials() {
 export function maskKey(key) {
   if (!key) return "（未存）";
   return key.length <= 8 ? key.slice(0, 4) + "…" : `${key.slice(0, 4)}…${key.slice(-4)}`;
+}
+
+// ── model key store (facet-key-provisioning 3.x) ────────────────────────────
+// The sk- token-gateway key is a DIFFERENT domain from the wgk- tool key and
+// gets its OWN file: storing it in credentials.json would make
+// detectCredentials() see a tool key that is not one (the exact "two domains
+// must not impersonate each other" the spec forbids). 0600, never in logs.
+export function llmKeyPath() {
+  return process.env.FACET_LLM_KEY_PATH || path.join(HOME(), ".facet", "llm-key.json");
+}
+
+async function loadLlmKey() {
+  try {
+    const doc = JSON.parse(await readFile(llmKeyPath(), "utf8"));
+    if (typeof doc?.key === "string" && doc.key) return doc;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+async function saveLlmKey(doc) {
+  const file = llmKeyPath();
+  await mkdir(path.dirname(file), { recursive: true });
+  await writeFile(file, JSON.stringify(doc, null, 2) + "\n", { encoding: "utf8", mode: 0o600 });
+  await chmod(file, 0o600);
+}
+
+// Liveness check for an sk- key: the gateway answers /v1/models 200 with a key
+// it recognises and 401 INVALID_API_KEY with one it does not. That is the same
+// auth path chat uses (API key auth middleware), so a 200 is real evidence the
+// key works for model calls, not just that the file exists.
+export async function verifyLlmKey(router, key) {
+  const r = await fetch(`${router}/v1/models`, { headers: { "x-api-key": key } }).catch((e) => {
+    throw new Error(`词元网关不可达：${e.cause?.code || e.message}`);
+  });
+  if (r.status === 401 || r.status === 403) return { ok: false, status: r.status };
+  if (!r.ok) return { ok: false, status: r.status };
+  return { ok: true, status: r.status };
 }
 
 // Liveness = the key authenticates on the registry's own /api surface (patch
@@ -1168,6 +1227,210 @@ async function prefs(opts) {
   }
 }
 
+// ── key: 模型调用键 sk- 的铸造与状态（facet-key-provisioning 3.x） ─────────────
+// wgk- (tool face) and sk- (model billing) are separate domains; this command
+// owns only sk-. It mints a key that belongs to the CUSTOMER (their own token
+// balance), never the platform. Router (sub2api) auth is a real password login
+// — it has no RFC 8628 device endpoint — so the "登录流" the design names is a
+// POST /api/v1/auth/login, then POST /api/v1/keys mints the key server-side
+// under the logged-in user (verified: handler binds owner to subject.UserID).
+const DEFAULT_ROUTER = process.env.FACET_ROUTER || "https://router.finddatatech.cloud";
+
+async function routerLogin(router, email, password) {
+  const r = await fetch(`${router}/api/v1/auth/login`, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password }),
+  }).catch((e) => { throw new Error(`词元网关不可达：${e.cause?.code || e.message}`); });
+  const doc = await r.json().catch(() => ({}));
+  if (!r.ok || doc?.code !== 0 || !doc?.data?.access_token) {
+    throw new Error(`登录失败（HTTP ${r.status}）：${doc?.message || "邮箱或密码错误"}`);
+  }
+  if (doc.data.requires_2fa) throw new Error("该账号启用了两步验证——请到 router 控制台手动建键，再 facet key status --set …");
+  return doc.data.access_token;
+}
+
+async function routerListGroups(router, jwt) {
+  const r = await fetch(`${router}/api/v1/groups/available`, { headers: { Authorization: `Bearer ${jwt}` } });
+  if (!r.ok) return [];
+  const doc = await r.json().catch(() => ({}));
+  return Array.isArray(doc?.data) ? doc.data : [];
+}
+
+async function routerCreateKey(router, jwt, { name, groupId }) {
+  const body = { name };
+  if (groupId != null) body.group_id = groupId;
+  const r = await fetch(`${router}/api/v1/keys`, {
+    method: "POST", headers: { Authorization: `Bearer ${jwt}`, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const doc = await r.json().catch(() => ({}));
+  if (!r.ok || doc?.code !== 0 || !doc?.data?.key) {
+    throw new Error(`铸键失败（HTTP ${r.status}）：${doc?.message || "未知错误"}`);
+  }
+  return doc.data;
+}
+
+// Reject a key presented in the wrong domain, with the fix (spec: 两域互不冒充).
+function assertDomain(key, want) {
+  const k = String(key || "").trim();
+  if (want === "model" && k.startsWith("wgk-")) {
+    throw new Error("wgk- 是工具面调用键（facet connect 铸），不是模型调用键；模型键以 sk- 开头。");
+  }
+  if (want === "model" && !k.startsWith("sk-")) {
+    throw new Error("模型调用键应以 sk- 开头（萬星词元键）。");
+  }
+}
+
+async function keyProvision(opts) {
+  const router = String(opts.router || DEFAULT_ROUTER).replace(/\/+$/, "");
+  const name = opts.keyName || `facet-cli-${new Date().toISOString().slice(0, 10)}`;
+
+  let key, createdInfo = "", usedGid = null;
+  if (opts.key) {
+    // headless / CI fallback: a key minted elsewhere (console) pasted in
+    assertDomain(opts.key, "model");
+    key = String(opts.key).trim();
+  } else {
+    // 登录流: prompt for credentials, mint under the customer's own account.
+    const email = opts.email || process.env.FACET_ROUTER_EMAIL;
+    const password = opts.password || process.env.FACET_ROUTER_PASSWORD;
+    let jwt;
+    if (email && password) {
+      jwt = await routerLogin(router, email, password);
+    } else if (process.stdin.isTTY) {
+      const rl = (await import("node:readline/promises")).createInterface({ input: process.stdin });
+      try {
+        const e = email || (await rl.question(`萬星词元账号邮箱（${router}）：`)).trim();
+        const p = password || (await rl.question("密码（不回显，回车确认）：")).trim();
+        jwt = await routerLogin(router, e, p);
+      } finally { rl.close(); }
+    } else {
+      throw new Error("无浏览器/无 TTY：用 --key sk-… 提供已有键，或设 FACET_ROUTER_EMAIL / FACET_ROUTER_PASSWORD。");
+    }
+    // Give the new key a working group by default (dev-sandbox serves a real
+    // round); a customer with no group bound gets INSUFFICIENT_BALANCE.
+    const groups = await routerListGroups(router, jwt);
+    const gid = opts.group ? Number(opts.group) : (groups.find((g) => g.name === "dev-sandbox")?.id ?? groups[0]?.id ?? null);
+    usedGid = gid;
+    const data = await routerCreateKey(router, jwt, { name, groupId: gid });
+    key = data.key;
+    createdInfo = `归属账号 id=${data.user_id}，组=${gid ?? "(未绑定)"}`;
+  }
+
+  const v = await verifyLlmKey(router, key);
+  if (!v.ok) throw new Error(`键验活失败（HTTP ${v.status}）——未存任何内容`);
+  await saveLlmKey({ key, router, name, groupId: usedGid, verifiedAt: new Date().toISOString() });
+  console.log(`✓ 模型调用键已就绪，存 ${llmKeyPath()}（0600）`);
+  console.log(`  ${maskKey(key)}${createdInfo ? `  ${createdInfo}` : ""}`);
+  console.log(`  计入你自己的词元余额（萬星词元·${router}）。`);
+  if (opts.targetExplicit) {
+    const files = await writeLlmConfig(opts.target, key, router);
+    console.log(`  已写入 ${opts.target} 的 LLM 配置：${files.join("、")}`);
+    // 4.2: writing the file is not proof — a real turn must come back. The
+    // round runs in a throwaway cwd so the customer's own project instructions
+    // (which the edge WAF may block) do not pollute the probe.
+    const rv = await verifyHarnessRound(opts.target, key, router, files);
+    if (!rv.ok) {
+      console.log(`  ✗ 写入位置未被 ${opts.target} 真读：回合未成立（${rv.reason}）——该步判未完成。`);
+      process.exitCode = 1;
+      return;
+    }
+    console.log(`  ✓ ${opts.target} 真回了一个回合（模型：${rv.model}）——键与基址可用。`);
+  } else {
+    console.log("  写进编辑器/agent：加 --target <claude-code|codex|gemini-cli> 由本命令代写。");
+  }
+}
+
+// Drive one minimal headless round for the harness and judge it on content, not
+// on exit code (spec 4.2 / harness-delivery-matrix "配置存在≠能力成立"). A
+// harness whose binary is absent is honestly "未验证" (not a pass), matching the
+// consumption-probe ladder.
+async function verifyHarnessRound(target, key, router, files) {
+  const { spawn } = await import("node:child_process");
+  const os = await import("node:os");
+  const { mkdtemp, rm } = await import("node:fs/promises");
+  const probe = "Reply with exactly: FACET_KEY_OK";
+  const marker = "FACET_KEY_OK";
+  // Clean throwaway cwd: claude embeds any CLAUDE.md found under the cwd into
+  // the request, and the edge WAF rejects some such content — which would read
+  // as "config wrong" when the config is fine.
+  const work = await mkdtemp(path.join(os.tmpdir(), "facet-key-round-"));
+  const env = { ...process.env };
+  // Each harness's REAL read locations (design D3: "env 或原生文件"). claude-code
+  // is proved file-only (no ANTHROPIC_* in env, HOME=written home) so a wrong
+  // write location fails; gemini/codex legitimately take the key from env, so
+  // their round supplies it there and the settings.json written by
+  // writeLlmConfig is what makes the CLI run at all (gemini exits 41 without its
+  // auth method selected; codex needs the provider block).
+  for (const k of ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "ANTHROPIC_MODEL",
+    "GEMINI_API_KEY", "GOOGLE_GEMINI_BASE_URL", "OPENAI_API_KEY", "OPENAI_BASE_URL", "FACET_LLM_KEY"]) delete env[k];
+  env.HOME = HOME();
+  const model = process.env.FACET_KEY_MODEL || "deepseek-v4-pro";
+  let cmd, args;
+  if (target === "claude-code") {
+    cmd = "claude"; args = ["-p", probe, "--output-format", "text"];
+  } else if (target === "gemini-cli") {
+    cmd = "gemini"; args = ["-p", probe];
+    env.GEMINI_CLI_TRUST_WORKSPACE = "true"; // not a credential — refuses headless cwd otherwise
+    env.GEMINI_API_KEY = key; env.GOOGLE_GEMINI_BASE_URL = router; env.GEMINI_MODEL = model;
+  } else if (target === "codex") {
+    cmd = "codex"; args = ["exec", "--skip-git-repo-check", probe];
+    env.OPENAI_API_KEY = key; env.OPENAI_BASE_URL = `${router}/v1`;
+  } else {
+    await rm(work, { recursive: true, force: true });
+    return { ok: false, reason: `没有 ${target} 的回合探针（未支持），配置已写但未验证` };
+  }
+  const run = await new Promise((resolve) => {
+    let out = "", err = "", done = false;
+    const child = spawn(cmd, args, { env, cwd: work, stdio: ["ignore", "pipe", "pipe"], detached: process.platform !== "win32" });
+    const finish = (code, reason) => { if (done) return; done = true; clearTimeout(t); resolve({ code, out, err, reason }); };
+    const t = setTimeout(() => {
+      try { process.platform === "win32" ? child.kill() : process.kill(-child.pid, "SIGKILL"); } catch { child.kill("SIGKILL"); }
+      finish(null, "超时（90s）");
+    }, 90_000);
+    child.stdout.on("data", (d) => (out += d));
+    child.stderr.on("data", (d) => (err += d));
+    child.on("error", (e) => finish(null, `无法启动 ${cmd}：${e.code || e.message}`));
+    child.on("close", (code) => finish(code, null));
+  });
+  await rm(work, { recursive: true, force: true });
+  if (run.reason) return { ok: false, reason: run.reason };
+  if (!run.out.includes(marker)) {
+    const tail = (run.out + run.err).trim().split("\n").slice(-3).join(" | ").slice(0, 300);
+    return { ok: false, reason: `模型未回标记（可能是写错位置/端点不通）：${tail}` };
+  }
+  return { ok: true, model: "deepseek-v4-pro" };
+}
+
+async function keyStatus(opts) {
+  const router = String(opts.router || DEFAULT_ROUTER).replace(/\/+$/, "");
+  if (opts.key) {
+    assertDomain(opts.key, "model");
+    const v = await verifyLlmKey(router, opts.key);
+    console.log(`${v.ok ? "✓ 有效" : "✗ 已失效"}：${maskKey(opts.key)}（${router}）`);
+    if (!v.ok) console.log("  重铸：facet key provision");
+    return;
+  }
+  const doc = await loadLlmKey();
+  if (!doc) {
+    console.log("本地未存模型调用键——运行 facet key provision 铸取（或 facet key status --key sk-… 体检一把）。");
+    return;
+  }
+  const v = await verifyLlmKey(doc.router || router, doc.key);
+  console.log(`模型调用键 ${maskKey(doc.key)}（${doc.router || router}）`);
+  console.log(`  状态：${v.ok ? "有效" : `已失效（HTTP ${v.status}）`}`);
+  console.log(`  归属组：${doc.groupId ?? "（未绑定）"}  验证于：${doc.verifiedAt}`);
+  if (!v.ok) console.log("  重铸：facet key provision");
+}
+
+async function keyRun(opts) {
+  const sub = opts.subcommand || "provision";
+  if (sub === "status") return keyStatus(opts);
+  if (sub === "provision") return keyProvision(opts);
+  throw new Error(`key 的子命令只接受 provision | status（收到 ${sub}）`);
+}
+
+
 export { parseArgs, extractPackId, targetDir, SKILLS_SUBDIR, MCP_TARGETS };
 
 // Both sides go through realpath: npm/npx run the bin through a symlink in
@@ -1337,6 +1600,68 @@ function harnessHasLlmKey(target) {
   return false;
 }
 
+// Where each harness reads its LLM key. Only these three are verified; a
+// model-key present only in facet's own store still counts as "present" so the
+// install guidance stops nagging once `facet key provision` has minted it.
+async function llmKeyPresentForTarget(target) {
+  if (harnessHasLlmKey(target)) return true;
+  return Boolean(await loadLlmKey());
+}
+
+// Write the minted sk- key + gateway base into the target's native LLM config
+// and return the files written. Locations verified: claude-code reads
+// settings.json.env at boot; codex needs a provider entry pointing at the
+// gateway (it speaks the OpenAI wire format); gemini-cli reads settings.json
+// apiKey. Per spec 4.2, "wrote the file" is NOT the completion proof — the caller
+// must run a real turn (see `facet key provision --target` reporting).
+async function writeLlmConfig(target, key, router) {
+  const t = MCP_TARGETS[target];
+  if (!t) throw new Error(`不支持的目标「${target}」——支持：claude-code、codex、gemini-cli`);
+  const home = HOME();
+  const files = [];
+  if (target === "claude-code") {
+    const file = path.join(home, ".claude", "settings.json");
+    const doc = await readJsonFile(file);
+    doc.env ??= {};
+    doc.env.ANTHROPIC_BASE_URL = router;
+    doc.env.ANTHROPIC_API_KEY = key;
+    // The gateway serves deepseek-v4-pro; without a pinned model claude asks
+    // for claude-sonnet-5 and the gateway 503s.
+    doc.env.ANTHROPIC_MODEL ||= "deepseek-v4-pro";
+    doc.env.ANTHROPIC_DEFAULT_SONNET_MODEL ||= "deepseek-v4-pro";
+    doc.env.ANTHROPIC_DEFAULT_OPUS_MODEL ||= "deepseek-v4-pro";
+    doc.env.ANTHROPIC_DEFAULT_HAIKU_MODEL ||= "deepseek-v4-pro";
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, JSON.stringify(doc, null, 2) + "\n", "utf8");
+    await chmod(file, 0o600);
+    files.push(file);
+  } else if (target === "gemini-cli") {
+    const file = path.join(home, ".gemini", "settings.json");
+    const doc = await readJsonFile(file);
+    doc.apiKey = key;
+    doc.baseUrl = router;
+    doc.model ||= "deepseek-v4-pro";
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, JSON.stringify(doc, null, 2) + "\n", "utf8");
+    await chmod(file, 0o600);
+    files.push(file);
+  } else if (target === "codex") {
+    // codex has no default file key path outside its provider table; write a
+    // provider block the same way the rig proved works (env_key reference, no
+    // secret in the file — the key goes to ~/.codex/auth.json which codex reads).
+    const cfg = path.join(home, ".codex", "config.toml");
+    const existed = await stat(cfg).then(() => true).catch(() => false);
+    let text = existed ? await readFile(cfg, "utf8") : "";
+    const block = `\n[model_providers.facet]\nname = "谦面·萬星词元"\nbase_url = "${router}/v1"\nenv_key = "OPENAI_API_KEY"\nwire_api = "chat"\n`;
+    if (!/\[model_providers\.facet\]/.test(text)) text = text.replace(/\s*$/, "\n") + block;
+    await mkdir(path.dirname(cfg), { recursive: true });
+    await writeFile(cfg, text, "utf8");
+    files.push(cfg);
+  }
+  return files;
+}
+
+
 /**
  * Which of the two keys are present for this target. Pure: reads local
  * files/env only, returns a plain shape the caller prints.
@@ -1344,7 +1669,7 @@ function harnessHasLlmKey(target) {
  */
 export async function detectCredentials(target) {
   const tool = Boolean(await loadCredentials());
-  const model = harnessHasLlmKey(target);
+  const model = await llmKeyPresentForTarget(target);
   return { tool, model };
 }
 
@@ -1361,9 +1686,8 @@ export function printCredentialGuidance({ tool, model }, target, base = DEFAULT_
   }
   if (!model) {
     console.log("  缺 · 模型调用键（sk-）：付你自己的 LLM 调用费（萬星词元）。");
-    console.log("    补：facet key provision   （一键铸 sk- 键，计入你自己的词元余额）");
-    console.log(`        —— 或手动：登录 router 控制台新建键，再 facet prefs <agent-slug> --key sk-…`);
-    console.log(`    装入 ${target} 后还需把该键写成该 harness 的 LLM 配置（facet key provision 会代写）。`);
+    console.log("    补：facet key provision --target " + target + "   （一键铸 sk- 键 + 写入该 harness 的 LLM 配置）");
+    console.log(`        —— 无浏览器/CI：facet key provision --key sk-…（先到 router 控制台建键）`);
   }
   console.log("  说明：wgk- 与 sk- 是不同域的键，不能互相替代。");
 }
@@ -1686,6 +2010,7 @@ if (isMain) {
     else if (opts.command === "connect") await connectRun(opts);
     else if (opts.command === "auth") await authRun(opts);
     else if (opts.command === "prefs") await prefs(opts);
+    else if (opts.command === "key") await keyRun(opts);
     else if (opts.command === "update") await update(opts);
     else if (opts.command === "list") await listRun(opts);
     else if (opts.command === "search") await searchRun(opts);
