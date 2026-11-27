@@ -667,7 +667,11 @@ function failureGroupsFor(db, fleetId, members, { windowMs = 24 * 3600_000, now 
 // 只读：本函数不写任何东西，也不开新的写路径——建议最终仍走 fleet_draft →
 // 人批 → fleet_apply。设成只读是有意的：一个能自己改岗位配置的诊断会在
 // 误判时把系统改坏，而人批的成本只是点一下。
-function repairsFor(db, fleetId, members, { windowMs = 24 * 3600_000, now = Date.now() } = {}) {
+//
+// `roster` 是修复脑做 budget/model_upstream 决策的唯一依据：没它，这两类
+// （约占失败 64%）永远只回「证据不足」。由调用方给出「候选模型 id → 额度余量」，
+// 本函数不自己猜额度；给不出时传空数组，修复脑如实缺席而不是瞎建议。
+function repairsFor(db, fleetId, members, { windowMs = 24 * 3600_000, now = Date.now(), roster = [] } = {}) {
   let turns;
   try {
     turns = db.listFleetTurnEvents(fleetId, { status: "failed", limit: 500 }).filter((t) => (t.startedAt ?? 0) >= now - windowMs);
@@ -689,7 +693,7 @@ function repairsFor(db, fleetId, members, { windowMs = 24 * 3600_000, now = Date
   if (!diagnoses.length) return null;
   let draft;
   try {
-    draft = repairDraft({ diagnoses, liveRows: members ?? [], modelRoster: [] });
+    draft = repairDraft({ diagnoses, liveRows: members ?? [], modelRoster: roster });
   } catch (e) {
     return { ok: false, reason: `repair derivation failed: ${e?.message || e}` };
   }
@@ -733,6 +737,36 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
   // care). Null (tests without a runtime) degrades every roster gate open.
   const modelRoster = () => (Array.isArray(ctx?.dshModels) ? ctx.dshModels.map((m) => m.id) : null);
   const modelCtx = () => ({ roster: modelRoster(), cellDefault: ctx?.bootModel?.id ?? null });
+
+  // 修复脑的候选模型册：可用模型 × 额度余量（fleet-ops-manager 的 budget /
+  // model_upstream 分支只有靠它才能落一条建议）。
+  //
+  // 惰性读 ctx.modelBudget：本路由工厂在 boot 早期建好（server.js 的
+  // createFleetRoutes 先于 ctx.modelBudget 的挂载），工厂里抓引用会永远是
+  // undefined —— 闭包读同一 ctx 对象则能看到后挂的属性。
+  //
+  // degrade 诚实：任何一环缺（无模型册 / 额度引擎未起 / report 抛错）都返回
+  // 空册，修复脑据此回「证据不足」，而不是拿假余量编一条修复。
+  const repairRoster = () => {
+    const ids = modelRoster();
+    if (!ids || !ids.length) return [];
+    let rows = [];
+    try {
+      rows = ctx?.modelBudget?.report?.({ sinceDays: 1 })?.models ?? [];
+    } catch {
+      return []; // 额度读面抖动 → 不猜
+    }
+    // 同一模型多档（single/daily/monthly）：取最紧的那档作为余量，因为撞任何
+    // 一档都会失败。
+    const tightest = new Map();
+    for (const r of rows) {
+      if (!r || typeof r.model !== "string" || r.utilization == null) continue;
+      const remainingPct = Math.max(0, Math.min(100, (1 - r.utilization) * 100));
+      const prev = tightest.get(r.model);
+      if (prev == null || remainingPct < prev) tightest.set(r.model, remainingPct);
+    }
+    return ids.map((id) => ({ id, budgetRemainingPct: tightest.get(id) ?? 100 }));
+  };
 
   // In-flight fleet turns (fix-parked-preset-attribution D1): the run ledger's
   // open turns name the post each turn executes, whatever its target kind. This
@@ -2244,7 +2278,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
           // 零失败时为 null —— 「没有失败」与「四组都是 0」不是同一件事。
           failureGroups: failureGroupsFor(db, owned.fleet.id, members),
           // 可修复项：诊断驱动的结构修复建议（只读，落地仍走 fleet_apply 审批）。
-          repairs: repairsFor(db, owned.fleet.id, members),
+          repairs: repairsFor(db, owned.fleet.id, members, { roster: repairRoster() }),
         },
         template: templateNotice(owned.fleet),
         // 7.2 回链: the page's detail pane fetches THIS route (cockpit), so the

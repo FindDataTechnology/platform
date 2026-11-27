@@ -29,7 +29,7 @@
 ## 4. 验证与收口
 
 - [x] 4.1 本地受影响单文件红绿对照：`test-team-structure-ir.mjs`（13/13，先见 1 红=fixture 缺 kpiSlots 被 deriveTeam 正确判红，修 fixture 后全绿）+ `test-fleet-architect.mjs`（11/11，证明本批未扰动既有行为）+ `biome check`（0）。全量交 CI，本机不跑。
-- [ ] 4.2 `must-equal` 全绿、`must-subset` 记账项列清：`openspec validate` 已通过；记账清单待 2.1 收口。
+- [x] 4.2 `must-equal` 全绿、`must-subset` 记账项列清。**验证**：`scripts/test-team-structure-ir.mjs` 24/24——记账升级为**逐面矩阵**（`deriveTeam.roster` / `membersFromLive` 各一行，core 之外的键必须落在该面的 `derivationAllow` 内），清单本身打进 CI 日志（`[must-subset ledger] [...]`），并加三条闸：面清单完备（新增面必须登记）、canonical 词表与 `parseFleetTemplate` 实际输出逐字对齐、负例（塞 `toolkit` 必须判红）。
 
 ## 为何 3.x 不在本批（实测证据，非偷懒）
 

@@ -278,20 +278,78 @@ test("envelope: carried verbatim when present, explicit null when absent", () =>
 // source". A face may add DERIVATION fields (flags, pointers) but may not add
 // STRUCTURAL fields the core lacks. This ledger makes the gap visible so a
 // future drift shows up as a new entry instead of silent divergence.
-test("2.1 must-subset ledger: each face's extra keys are derivation-only, never structural", () => {
-  const core = parseFleetTemplate(fixture()).template.members[0];
-  const coreKeys = new Set(Object.keys(core));
-  const roster = deriveTeam(fixture()).roster[0];
-  // derivation-only keys the roster legitimately adds on top of a core member:
-  const DERIVATION_ONLY = new Set(["pillarsRef", "kpiSlotsDeclared", "state"]);
-  const ledger = [];
-  for (const k of Object.keys(roster)) {
-    if (coreKeys.has(k)) continue;
-    ledger.push(k);
-    assert.ok(DERIVATION_ONLY.has(k), `deriveTeam roster adds structural field '${k}' not in the canonical core and not in DERIVATION_ONLY — convergence drift`);
+//
+// It is a whole MATRIX, not one face: every projection we claim is a subset gets
+// a row. A NEW face needs a row here — the completeness assertion below fails
+// otherwise, so "I forgot to check that face" is not representable.
+
+// The structural vocabulary of a core member. A face adding anything OUTSIDE
+// this set must be listed in that face's derivationAllow, or it is drift.
+const CANONICAL_MEMBER_KEYS = Object.freeze([
+  "ref", "title", "parentRef", "target", "kpiSlots", "cadence",
+  "model", "fallbackModel", "effort", "contextBudget", "carrier", "inputPolicy",
+  "concurrency", "workbench", "memory",
+]);
+
+function faceDrift(faceMembers, allow) {
+  const canonical = new Set(CANONICAL_MEMBER_KEYS);
+  const extra = new Set();
+  for (const m of faceMembers) {
+    for (const k of Object.keys(m ?? {})) if (!canonical.has(k) && !allow.has(k)) extra.add(k);
   }
-  // ledger is data (printed for the record), not a silent set
-  assert.ok(Array.isArray(ledger));
+  return [...extra].sort();
+}
+
+test("2.1 must-subset ledger: every projection face is accounted for and derivation-only", () => {
+  const core = parseFleetTemplate(fixture()).template.members;
+
+  // One row per face we claim is a subset of the core. `derivationAllow` = the
+  // non-structural keys that face is ALLOWED to add (documented, not implicit).
+  const FACES = [
+    { face: "deriveTeam.roster",
+      members: deriveTeam(fixture()).roster,
+      // pointers/flags the derivation owns; none of them is team structure.
+      derivationAllow: new Set(["pillarsRef", "kpiSlotsDeclared", "state"]) },
+    { face: "membersFromLive",
+      members: membersFromLive([
+        { id: "m1", title: "分析师", parentId: null, targetKind: "persona", targetId: "a1",
+          kpiSlots: [], cadence: null },
+      ]),
+      // the live→core bridge may surface its own unmappable kind, explicitly.
+      derivationAllow: new Set(["target._unmapped"]) },
+  ];
+  assert.ok(core.length > 0);
+
+  const ledger = FACES.map((f) => ({ face: f.face, adds: faceDrift(f.members, f.derivationAllow) }));
+  // Print the ledger so it lands in the CI log — a record, not a silent set.
+  console.log(`[must-subset ledger] ${JSON.stringify(ledger)}`);
+
+  for (const row of ledger) {
+    assert.deepEqual(row.adds, [], `${row.face} adds structural field(s) outside the canonical core and outside its derivationAllow — convergence drift`);
+  }
+
+  // Every face above must itself be a name we know about: a face added later
+  // without a row here means this matrix silently stopped covering the system.
+  assert.deepEqual(FACES.map((f) => f.face), ["deriveTeam.roster", "membersFromLive"]);
+});
+
+test("2.1 NEGATIVE: the ledger fires when a face adds a structural key", () => {
+  // A face quietly surfacing a team field the core does not own (e.g. a
+  // re-derived `toolkit`) must be caught, not listed as a harmless extra.
+  const doctored = deriveTeam(fixture()).roster.map((r) => ({ ...r, toolkit: ["x"] }));
+  const drift = faceDrift(doctored, new Set(["pillarsRef", "kpiSlotsDeclared", "state"]));
+  assert.deepEqual(drift, ["toolkit"]);
+  // and the allowed derivation keys produce no false positive
+  const clean = deriveTeam(fixture()).roster;
+  assert.deepEqual(faceDrift(clean, new Set(["pillarsRef", "kpiSlotsDeclared", "state"])), []);
+});
+
+test("2.1 the canonical member vocabulary is the single reference (no face invents structural keys)", () => {
+  // If parseFleetTemplate ever grows a member field, this reds — forcing the
+  // CANONICAL_MEMBER_KEYS list (and every face row above) to be revisited
+  // deliberately instead of drifting apart.
+  const emitted = Object.keys(parseFleetTemplate(fixture()).template.members[0]).sort();
+  assert.deepEqual(emitted, [...CANONICAL_MEMBER_KEYS].sort());
 });
 
 test("2.1 no face emits a structural field the core does not (reverse direction)", () => {
