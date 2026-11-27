@@ -26,4 +26,4 @@
 - [x] 4.1 `npm run typecheck`（web）通过
 - [x] 4.2 `openspec validate sidebar-pinned-and-recent --strict` 通过
 - [x] 4.3 新增 `e2e/sidebar-pinned-recent.spec.js`（置顶/取消/模式切换）
-- [ ] 4.4 出片上产后 in-pod 实证新包与置顶链路
+- [x] 4.4 出片上产后 in-pod 实证新包与置顶链路
