@@ -265,19 +265,17 @@ The sidebar footer SHALL contain exactly one row holding two elements: a connect
 ### Requirement: The desktop navigation rail is collapsible
 
 On md+ viewports the sidebar rail SHALL be collapsible into an **icon rail**
-(56px) rather than disappearing: the collapsed rail SHALL keep the brand, every
-visible navigation entry as an icon (with its localized label as the accessible
-name and tooltip), the connection status dot, and the workbench/settings
-entries. Hovering the collapsed rail SHALL expand it as a 240px overlay
-(without reflowing the content column); leaving SHALL collapse it back. The
-expanded overlay SHALL offer a pin control that makes the expanded rail
-permanent, equivalent to uncollapsing; the pin and Ctrl/Cmd+B SHALL be the
-keyboard-reachable expansion path, and every rail icon SHALL carry its
-localized label as its accessible name. Ctrl/Cmd+B SHALL toggle the
-permanent state in both directions, the collapsed state SHALL persist across
-reloads per browser, and the below-md off-canvas drawer SHALL behave exactly as
-before. The desktop shell SHALL NOT render a separate floating re-expand button
-pinned over the content area.
+(56px) rather than disappearing: the collapsed rail SHALL keep every visible
+navigation entry as an icon carrying its localized label as its accessible name
+and tooltip, plus the connection status dot and the workbench/settings entries.
+The collapsed rail SHALL remain 56px while the pointer moves over it — hovering
+SHALL NOT widen the rail or move the content column; it SHALL only surface the
+hovered entry's label as a tooltip. Expansion SHALL be explicit: the rail's pin
+control (`nav-rail-pin`) or Ctrl/Cmd+B SHALL expand the rail to its permanent
+240px form, and Ctrl/Cmd+B SHALL toggle that permanent state in both directions.
+The collapsed state SHALL persist across reloads per browser, and the below-md
+off-canvas drawer SHALL behave exactly as before. The desktop shell SHALL NOT
+render a separate floating re-expand button pinned over the content area.
 
 #### Scenario: collapse from the header toggle
 
@@ -288,7 +286,6 @@ pinned over the content area.
 #### Scenario: restore while collapsed
 
 - **WHEN** the rail is collapsed and the user activates the rail's pin control
-  (or hovers and then pins)
 - **THEN** the rail is restored at 240px with the same nav content
 
 #### Scenario: collapse keeps the navigation reachable
@@ -299,10 +296,9 @@ pinned over the content area.
 
 #### Scenario: hover expands without moving the content
 
-- **WHEN** the rail is collapsed and the pointer enters the rail
-- **THEN** the rail expands as a 240px overlay showing the full navigation
-  (labels, families, session region, footer) and the content column does not
-  change width
+- **WHEN** the pointer enters the collapsed rail without clicking
+- **THEN** the rail stays 56px and the content column does not move; only the
+  hovered entry's label is offered as a tooltip
 
 #### Scenario: expanding from the keyboard
 
@@ -312,9 +308,8 @@ pinned over the content area.
 
 #### Scenario: pin while expanded
 
-- **WHEN** the rail is collapsed, expanded by hover, and the user activates the
-  pin control
-- **THEN** the rail stays expanded at 240px after the pointer leaves
+- **WHEN** the rail is collapsed and the user activates the rail's pin control
+- **THEN** the rail stays expanded at 240px regardless of pointer position
 
 #### Scenario: keyboard toggle
 
