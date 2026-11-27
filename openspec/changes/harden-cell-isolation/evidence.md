@@ -37,7 +37,13 @@
   - 5.2：容器内 `admission(0.15)` → `allow`（cgroup 可读：used 382MB / limit 7GiB，余量 94.9%）
   - 4.1：网关启动日志 `cells under /data/cells`；生产 ConfigMap 本就有该变量
   - 浏览器车道：`platform` pod 2/2 Running，browser-lane smoke 在 CI 过
-- 3.2：生产 `facet-packs-backup` 已换成 `sqlite3 .backup` + `integrity_check`；手动 job 实跑见下方
+- 3.1：**手动实跑在役的 `platform-state-backup`（2026-11-27 16:49）**：`per-cell 用户状态:
+  ok=39 bad=0`、`ok /backup/platform-state-20261127T084910Z.tgz 102100038 字节 通读通过
+  sha256=… 保留 2 份`——逐 cell `.backup` + `integrity_check` 的真路径已跑通。
+  （近三夜自动 job 是 exit 137，发生在本 change 之前，属该 job 自身问题，不并入本条。）
+- 3.2：生产 `facet-packs-backup` 已换成 `sqlite3 .backup` + `integrity_check`；首次改写
+  留下一个孤儿 `else` 分支被 shell 拒（`syntax error: unexpected fi`），已修并用
+  `sh -n` 验过，重跑结果见下
 - 1.2：**本次上线刻意未翻**（2026-11-27 决定）。本仓 `k8s/deployment.yaml` 已备好
   `runAsUser: 0`；生产清单暂不设 —— 一旦 64 个既有 cell 变成 mode-700/独立 uid，
   按 hostPath 读 cell 库的作业（`platform-state-backup` 等）仍以 node 运行会读不到。
