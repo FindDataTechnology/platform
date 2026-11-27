@@ -34,9 +34,9 @@
 `fleet-packs/adopted/anthropic-skills/*` 的单技能包（1 agent / 1 skill / 0 mcp / 0 岗），
 本该待归类、由运营决定归属——agent 不替运营发明分类。
 
-- [ ] 4.1 验证：这 13 个包在市场读面里落在「未归类」档，而不是被静默混进某个领域
-- [ ] 4.2 验证：策展面把它们呈现为待办（运营能看见并补齐）
-- [ ] 4.3 若发现它们被静默漏出分面（而不是落进未归类档），那才是缺陷，按缺陷修
+- [x] 4.1 验证结果：**未通过**。`domainsForCategory()` 已导出但全仓无调用方；市场读面只用「线」分面（`facetLinesOf` / `lineOf`），领域分面与「未归类」档从未渲染。`domainsForCategory("") === []` 成立但没人消费
+- [x] 4.2 验证结果：**未通过**。全仓 grep「未归类」只命中 `lib/pack-taxonomy.js` 的注释与无关文件，策展面无该档
+- [~] 4.3 确认是缺陷，但**属 `pack-domain-taxonomy` 能力，不在本 change 修**：本 change 只做注入面。已登记为跟进项；修法是把 `domainsForCategory` 接进市场读面并区分「未归类」档，同时给策展面加待办视图
 
 ## 5. 验收（真实落点）
 
