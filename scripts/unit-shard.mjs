@@ -287,21 +287,32 @@ function main(argv) {
       // 从 `node --test` 里调用本脚本（自测）时它会污染退出码。
       const childEnv = { ...process.env };
       delete childEnv.NODE_TEST_CONTEXT;
-      const res = spawnSync(
-        process.execPath,
-        [
-          "--test",
-          "--test-concurrency=1",
-          "--test-timeout=60000",
-          // 一个文件用完全部用例却留着 listener/timer 会让进程永不退出，
-          // 整片随之跑到 job 超时（2026-11-25 实测）。force-exit 是 node 自己
-          // 对着这个泄漏给出的解药，且不改变任何 pass/fail 判定。
-          "--test-force-exit",
-          ...passthrough,
-          file,
-        ],
-        { cwd: REPO, env: childEnv, stdio: "inherit", timeout: fileLimit, killSignal: "SIGKILL" },
-      );
+      // Two-pass, because --test-force-exit is not free.
+      //
+      // It exists for the real leak: a file that finishes every case but keeps a
+      // listener/timer open never exits, and the whole shard then runs to the
+      // job timeout (measured 2026-11-25). But it also breaks files that are
+      // fine: it ends the process the first moment the loop looks idle, and
+      // node then reports the cases still queued behind the current turn as
+      // `Promise resolution is still pending but the event loop has already
+      // resolved` — 2026-11-27, test-fleet-memory lost its last two cases that
+      // way while passing 7/7 without the flag.
+      //
+      // So: run plainly first. Only a file that fails to EXIT gets the flag,
+      // and that retry is reported, because a green-with-force-exit is weaker
+      // evidence than a green without it.
+      const runOnce = (extraFlags) =>
+        spawnSync(
+          process.execPath,
+          ["--test", "--test-concurrency=1", "--test-timeout=60000", ...extraFlags, ...passthrough, file],
+          { cwd: REPO, env: childEnv, stdio: "inherit", timeout: fileLimit, killSignal: "SIGKILL" },
+        );
+      let res = runOnce([]);
+      const neverExited = res.error?.code === "ETIMEDOUT" || (res.signal && res.status === null);
+      if (neverExited) {
+        console.error(`[unit-shard] ↻ ${file} 未自行退出（用例可能全绿但进程挂着）——加 --test-force-exit 重跑`);
+        res = runOnce(["--test-force-exit"]);
+      }
       const hitTimeout = res.error?.code === "ETIMEDOUT" || (res.signal && res.status === null);
       if (hitTimeout) {
         timedOut.push(file);

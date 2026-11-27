@@ -99,48 +99,83 @@ const core = await import("../server/routes/fleets-db.js");
 const path = await import("node:path");
 const os = await import("node:os");
 const fs = await import("node:fs");
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-mem-ctx-"));
-const db = core.createFleetDatabase({ file: path.join(tmp, "fleets.db") });
-const fleet = db.createFleet({ id: "fleet_ctx", name: "客服班组", ownerEmail: "o@x" });
-db.createMember({
-  id: "m_lead", fleetId: fleet.id, title: "客服组长", parentId: null,
-  targetKind: "persona", targetId: "p1", kpiSlots: [], cadence: { cron: "0 * * * *", tz: null, promptTemplate: "x", enabled: true },
-});
-
-const deps = (over = {}) => ({
-  db,
-  deriveStatuses: () => new Map([["m_lead", "on_duty"]]),
-  decisionDigest: () => null,
-  ...over,
-});
+// A FRESH database per case, not one module-scope singleton.
+//
+// The suite is run by CI as `node --test --test-concurrency=1 --test-force-exit
+// <shard files>`. With a shared handle, the cases after the first one reported
+// `Promise resolution is still pending but the event loop has already
+// resolved`: the handle outlives each case's turn on the loop, and force-exit
+// ends the process at the first moment the loop looks idle. Per-case fixtures
+// (each closed by the case itself) make every test own its lifetime.
+function ctxFixture() {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-mem-ctx-"));
+  const db = core.createFleetDatabase({ file: path.join(tmp, "fleets.db") });
+  db.createFleet({ id: "fleet_ctx", name: "客服班组", ownerEmail: "o@x" });
+  db.createMember({
+    id: "m_lead", fleetId: "fleet_ctx", title: "客服组长", parentId: null,
+    targetKind: "persona", targetId: "p1", kpiSlots: [], cadence: { cron: "0 * * * *", tz: null, promptTemplate: "x", enabled: true },
+  });
+  const deps = (over = {}) => ({
+    db,
+    deriveStatuses: () => new Map([["m_lead", "on_duty"]]),
+    decisionDigest: () => null,
+    ...over,
+  });
+  return {
+    deps,
+    close() {
+      try {
+        db.close();
+      } catch {
+        /* already closed */
+      }
+      fs.rmSync(tmp, { recursive: true, force: true });
+    },
+  };
+}
 
 test("fleetContext: memory section present when the provider returns a block", async () => {
-  const out = await fc.buildFleetContext({ fleetId: fleet.id, memberId: "m_lead" }, null, deps({
-    memoryDigest: async () => "• [turn] 昨日处理 12 单\n• [decision] 报销政策已批准",
-  }));
-  assert.match(out, /【记忆与知识】/);
-  assert.match(out, /昨日处理 12 单/);
-  assert.match(out, /巡逻纪律/, "the discipline trailer still rides");
+  const f = ctxFixture();
+  try {
+    const out = await fc.buildFleetContext({ fleetId: "fleet_ctx", memberId: "m_lead" }, null, f.deps({
+      memoryDigest: async () => "• [turn] 昨日处理 12 单\n• [decision] 报销政策已批准",
+    }));
+    assert.match(out, /【记忆与知识】/);
+    assert.match(out, /昨日处理 12 单/);
+    assert.match(out, /巡逻纪律/, "the discipline trailer still rides");
+  } finally {
+    f.close();
+  }
 });
 
 test("fleetContext: null or throwing provider = section absent, render still succeeds", async () => {
-  const nullOut = await fc.buildFleetContext({ fleetId: fleet.id, memberId: "m_lead" }, null, deps({
-    memoryDigest: async () => null,
-  }));
-  assert.doesNotMatch(nullOut, /工作记忆/);
-  const throwOut = await fc.buildFleetContext({ fleetId: fleet.id, memberId: "m_lead" }, null, deps({
-    memoryDigest: async () => {
-      throw new Error("digest HTTP 503");
-    },
-  }));
-  assert.doesNotMatch(throwOut, /工作记忆/);
-  assert.match(throwOut, /巡逻纪律/, "a memory hiccup never fails the firing");
+  const f = ctxFixture();
+  try {
+    const nullOut = await fc.buildFleetContext({ fleetId: "fleet_ctx", memberId: "m_lead" }, null, f.deps({
+      memoryDigest: async () => null,
+    }));
+    assert.doesNotMatch(nullOut, /工作记忆/);
+    const throwOut = await fc.buildFleetContext({ fleetId: "fleet_ctx", memberId: "m_lead" }, null, f.deps({
+      memoryDigest: async () => {
+        throw new Error("digest HTTP 503");
+      },
+    }));
+    assert.doesNotMatch(throwOut, /工作记忆/);
+    assert.match(throwOut, /巡逻纪律/, "a memory hiccup never fails the firing");
+  } finally {
+    f.close();
+  }
 });
 
 test("fleetContext: a bloated memory block truncates, the section still rides", async () => {
-  const out = await fc.buildFleetContext({ fleetId: fleet.id, memberId: "m_lead" }, null, deps({
-    memoryDigest: async () => "x".repeat(10 * 1024),
-  }));
-  assert.match(out, /【记忆与知识】/);
-  assert.match(out, /\[截断\]/, "the oversized block is truncated with the standard mark");
+  const f = ctxFixture();
+  try {
+    const out = await fc.buildFleetContext({ fleetId: "fleet_ctx", memberId: "m_lead" }, null, f.deps({
+      memoryDigest: async () => "x".repeat(10 * 1024),
+    }));
+    assert.match(out, /【记忆与知识】/);
+    assert.match(out, /\[截断\]/, "the oversized block is truncated with the standard mark");
+  } finally {
+    f.close();
+  }
 });
