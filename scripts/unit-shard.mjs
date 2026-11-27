@@ -27,7 +27,10 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+// 可被测试指向一座临时仓（--run 的逐文件超时/预算行为要能在假仓上验）。
+const REPO = process.env.UNIT_SHARD_REPO
+  ? path.resolve(process.env.UNIT_SHARD_REPO)
+  : path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const UNIT_GLOB = "scripts/test-*.mjs";
 
 /**
@@ -259,27 +262,66 @@ function main(argv) {
       `[unit-shard] 分片 ${index}/${count}：${mine.length}/${files.length} 个文件` +
         (mine.length === 0 ? "（该分片是空的——分片数超过了文件数？）" : ""),
     );
-    const res = spawnSync(
-      process.execPath,
-      [
-        "--test",
-        "--test-concurrency=1",
-        "--test-timeout=180000",
-        // A file that passes every case but leaves a listener/timer open keeps
-        // the event loop alive and never EXITS — the shard then runs to the
-        // 45-minute job timeout with all its tests already green (measured
-        // 2026-11-25: test-delegation-depth-hop finished 10/10 in 2.3s under
-        // --test-force-exit but hung without it; test-broadcast-routes had the
-        // same shape). `--test-force-exit` ends the process once the runner is
-        // done, without changing any pass/fail verdict. This is node's own
-        // documented remedy for exactly this leak.
-        "--test-force-exit",
-        ...passthrough,
-        ...mine,
-      ],
-      { cwd: REPO, stdio: "inherit" },
-    );
-    return res.status ?? 1;
+
+    // ── 逐文件跑，每个文件有独立的墙钟上限 ────────────────────────────────
+    // 为什么不是一次 `node --test <全部文件>`：2026-11-27 实测 shard 2 连续三次
+    // 烧掉整条 45 分钟 job——父进程在等一个永不退出的子进程，日志停在某个文件的
+    // 中途，**没有任何一行说清是哪个文件**。一个挂住的文件不该让整片变成黑盒，
+    // 也不该花掉整条 job 的预算。
+    //
+    // 逐文件 spawn 保持「每个文件单独跑、按顺序」这一不变量（比原来更严），
+    // 代价是每文件多一次 node 启动（~50ms × 124 ≈ 6s）。
+    const fileLimit = Number(process.env.UNIT_SHARD_FILE_TIMEOUT_MS || 180000);
+    const budget = Number(process.env.UNIT_SHARD_BUDGET_MS || 1200000);
+    const started = Date.now();
+    const failed = [];
+    const timedOut = [];
+    const overBudget = [];
+    for (const file of mine) {
+      if (Date.now() - started > budget) {
+        overBudget.push(file);
+        continue;
+      }
+      console.error(`[unit-shard] ▶ ${file}`);
+      // NODE_TEST_CONTEXT 会让被 spawn 的 node 以为自己是某个测试的子进程；
+      // 从 `node --test` 里调用本脚本（自测）时它会污染退出码。
+      const childEnv = { ...process.env };
+      delete childEnv.NODE_TEST_CONTEXT;
+      const res = spawnSync(
+        process.execPath,
+        [
+          "--test",
+          "--test-concurrency=1",
+          "--test-timeout=60000",
+          // 一个文件用完全部用例却留着 listener/timer 会让进程永不退出，
+          // 整片随之跑到 job 超时（2026-11-25 实测）。force-exit 是 node 自己
+          // 对着这个泄漏给出的解药，且不改变任何 pass/fail 判定。
+          "--test-force-exit",
+          ...passthrough,
+          file,
+        ],
+        { cwd: REPO, env: childEnv, stdio: "inherit", timeout: fileLimit, killSignal: "SIGKILL" },
+      );
+      const hitTimeout = res.error?.code === "ETIMEDOUT" || (res.signal && res.status === null);
+      if (hitTimeout) {
+        timedOut.push(file);
+        console.error(`[unit-shard] ✖ 超时（>${Math.round(fileLimit / 1000)}s，已杀掉）：${file}`);
+      } else if (res.status !== 0) {
+        failed.push(file);
+      }
+    }
+    if (timedOut.length || failed.length || overBudget.length) {
+      console.error(
+        `[unit-shard] 分片 ${index}/${count} 未全绿：失败 ${failed.length}，超时 ${timedOut.length}，预算跳过 ${overBudget.length}` +
+          (overBudget.length ? `（整片预算 ${Math.round(budget / 1000)}s 用尽）` : ""),
+      );
+      for (const f of [...timedOut.map((f) => `TIMEOUT ${f}`), ...failed.map((f) => `FAIL ${f}`), ...overBudget.map((f) => `OVER-BUDGET ${f}`)]) {
+        console.error(`  · ${f}`);
+      }
+      return 1;
+    }
+    console.error(`[unit-shard] ✓ 分片 ${index}/${count} 全绿（${mine.length} 个文件）`);
+    return 0;
   }
 
   console.log(mine.join("\n"));

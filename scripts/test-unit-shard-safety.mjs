@@ -101,3 +101,35 @@ test("checkSplit accepts an exact partition and rejects each way it can break", 
   const lopsided = [files.slice(0, 1), files.slice(1)];
   assert.match(checkSplit(lopsided, files).join(" "), /shards differ by 9 file/);
 });
+
+// ── 一条挂住不能烧掉整片（2026-11-27 实撞）─────────────────────────────────
+//
+// shard 2 连续三次跑满 45 分钟被 cancel，日志停在某个文件的中途，谁也说不出
+// 是哪个文件。现在 --run 逐文件 spawn 并给每个文件独立墙钟上限：挂住的文件
+// 被杀掉、点名、其余文件照跑。这条测试在假仓上钉住该行为。
+test("--run kills and names a hanging file, then keeps going", async () => {
+  const { mkdtempSync, mkdirSync, writeFileSync } = await import("node:fs");
+  const os = await import("node:os");
+  const { execFileSync } = await import("node:child_process");
+  const dir = mkdtempSync(path.join(os.tmpdir(), "ushard-safety-"));
+  mkdirSync(path.join(dir, "scripts"));
+  writeFileSync(path.join(dir, "scripts", "test-aaa-hang.mjs"), 'import { test } from "node:test";\ntest("h", () => new Promise(() => {}));\n');
+  writeFileSync(path.join(dir, "scripts", "test-bbb-ok.mjs"), 'import { test } from "node:test";\nimport assert from "node:assert/strict";\ntest("ok", () => assert.equal(1, 1));\n');
+  let out = "", code = 0;
+  try {
+    execFileSync(process.execPath, [path.join(REPO, "scripts", "unit-shard.mjs"), "--run", "--shard", "1/1"], {
+      cwd: dir,
+      env: { ...process.env, UNIT_SHARD_REPO: dir, UNIT_SHARD_FILE_TIMEOUT_MS: "3000", UNIT_SHARD_BUDGET_MS: "60000" },
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+      timeout: 60000,
+    });
+  } catch (e) {
+    code = e.status;
+    out = `${e.stdout ?? ""}${e.stderr ?? ""}`;
+  }
+  assert.equal(code, 1, "a timed-out file must fail the shard");
+  assert.match(out, /超时（>3s，已杀掉）：scripts\/test-aaa-hang\.mjs/);
+  assert.ok(out.includes("test-bbb-ok.mjs"), "the healthy file still runs after the hang is killed");
+  assert.match(out, /TIMEOUT scripts\/test-aaa-hang\.mjs/);
+});
