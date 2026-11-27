@@ -2,7 +2,7 @@
 // over the loopback bridge (/api/fleet-architect, server/fleet-architect.js).
 // Same credential model as the delegation child: loopback is its credential,
 // the bridge resolves the acting OWNER server-side, so a caller cannot name
-// one. Business lives in the bridge; this file only declares the five tools
+// one. Business lives in the bridge; this file only declares the tools
 // and relays. The tool descriptions carry the discipline themselves — draft
 // first, show the diff + estimate, apply only after the user approves.
 //
@@ -119,6 +119,37 @@ const TOOLS = [
       required: ["fleetId"],
     },
   },
+  {
+    name: "guidance_list",
+    description:
+      "Read a fleet's guidance patches (pending / merged / rejected) plus each post's current role version and organ declarations. Use currentVersion as baseVersion before submitting a patch.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        fleetId: { type: "string", description: "Fleet id from fleet_list" },
+        state: { type: "string", enum: ["pending", "merged", "rejected"], description: "Only list one state" },
+      },
+      required: ["fleetId"],
+    },
+  },
+  {
+    name: "guidance_submit",
+    description:
+      "Submit a guidance patch as one of this fleet's posts, changing exactly one organ (charter / memory / senses / objective / hands). A patch is only a PROPOSAL: it takes effect after the owner approves it — never say it is in force. baseVersion comes from guidance_list; if the role changed since, merging is refused.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        fleetId: { type: "string", description: "Fleet id from fleet_list" },
+        memberId: { type: "string", description: "The post authoring this patch (must belong to the fleet)" },
+        baseVersion: { type: "integer", description: "The role version this patch is based on (guidance_list currentVersion)" },
+        organ: { type: "string", enum: ["charter", "memory", "senses", "objective", "hands"] },
+        content: { description: "The new value for that organ (same shape the organ already uses)" },
+        reason: { type: "string", description: "Why this change, in one or two sentences" },
+      },
+      required: ["fleetId", "memberId", "baseVersion", "organ", "content", "reason"],
+    },
+  },
+
 ];
 
 function textOut(text) {
@@ -182,6 +213,21 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
         return textOut(
           `Applied (${out.mode}).${out.started === false ? " The new fleet is born all-paused — the owner confirms start in the cockpit." : ""} Members: ${out.members.length}. Reconcile: ${JSON.stringify(out.reconcile ?? {})}`,
         );
+      }
+      case "guidance_list": {
+        const q = args.state ? `?state=${encodeURIComponent(args.state)}` : "";
+        return textOut(
+          JSON.stringify(await call("GET", `/api/fleet-architect/fleets/${encodeURIComponent(args.fleetId)}/guidance${q}`, null, args), null, 2),
+        );
+      }
+      case "guidance_submit": {
+        const out = await call(
+          "POST",
+          `/api/fleet-architect/fleets/${encodeURIComponent(args.fleetId)}/guidance`,
+          { memberId: args.memberId, baseVersion: args.baseVersion, organ: args.organ, content: args.content, reason: args.reason },
+          args,
+        );
+        return textOut(`Submitted patch ${out.patch.id} — pending the owner's approval, not in force yet.`);
       }
       case "fleet_turns_read": {
         const q = new URLSearchParams();

@@ -666,6 +666,50 @@ export function registerFleetArchitectRoutes(ctx, { mount = "/api/fleet-architec
   });
 
   // Draft: dry-run — validate + diff + estimate, nothing persisted.
+  // ── 定向指导（agent-as-employee-model）：agent 以本舰队成员身份提补丁 ───────
+  //
+  // 提交者身份是 `member:<id>`，且该成员必须属于这个舰队——自报身份被收窄到
+  // 「本队某岗」，跨队冒充无从发生。补丁一律待审：合入/驳回只走人那条路
+  // （/api/fleets 的角色指导路由 + owner-inbox），本桥没有任何批准入口。
+  router.get("/fleets/:id/guidance", (req, res) => {
+    try {
+      const db = getFleetDatabase();
+      const fleet = db.getFleet(req.params.id);
+      if (!fleet || fleet.ownerEmail !== ownerEmail()) return res.status(404).json({ error: "not found" });
+      res.json({
+        patches: db.listGuidancePatches({ fleetId: fleet.id, state: req.query.state || null }),
+        roles: db.listRoleStates(fleet.id).map((r) => ({ memberId: r.memberId, currentVersion: db.currentRoleVersion(fleet.id, r.memberId), organs: r.organs })),
+      });
+    } catch (e) {
+      res.status(500).json({ error: e.message });
+    }
+  });
+
+  if (!readOnly) router.post("/fleets/:id/guidance", (req, res) => {
+    try {
+      const db = getFleetDatabase();
+      const fleet = db.getFleet(req.params.id);
+      if (!fleet || fleet.ownerEmail !== ownerEmail()) return res.status(404).json({ error: "not found" });
+      const member = db.getMember(req.body?.memberId);
+      if (!member || member.fleetId !== fleet.id) {
+        return res.status(400).json({ error: "memberId must name a post in this fleet" });
+      }
+      const r = db.submitGuidancePatch({
+        fleetId: fleet.id,
+        memberId: member.id,
+        baseVersion: req.body?.baseVersion,
+        organ: req.body?.organ,
+        content: req.body?.content,
+        reason: req.body?.reason,
+        author: { kind: "agent", id: `member:${member.id}` },
+      });
+      if (r.error) return res.status(400).json(r);
+      res.status(201).json(r);
+    } catch (e) {
+      res.status(500).json({ error: e.message });
+    }
+  });
+
   if (!readOnly) router.post("/draft", (req, res) => {
     try {
       res.json(validateFleetDraft(getFleetDatabase(), req.body, { resolver: requestResolver() }));
