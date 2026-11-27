@@ -54,7 +54,7 @@ const DEFAULT_OAUTH_SCOPE = "openid gateway:access offline_access";
 const USAGE = `facet v${VERSION} — 谦面智能体安装器 / 萬星调用者偏好
 
 用法：
-  facet install <packRef> [--target CC|cursor|zcode|codex|gemini-cli|qwen|opencode|qoder|pi|openclaw|hermes|workbuddy]
+  facet install <packRef> [--target CC|cursor|zcode|codex|gemini-cli|qwen|opencode|qoder|pi|openclaw|hermes|trae|workbuddy]
                           [--project <dir>] [--base <url>] [--registry <url>]
                           [--write-mcp|--no-write-mcp] [--oauth [--oauth-client <id>]]
   facet update [packRef] [--target <t>] [--base <url>]   # 重取最新版快照（无订阅副作用）
