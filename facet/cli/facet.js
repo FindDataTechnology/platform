@@ -1702,7 +1702,6 @@ async function selfTestRun(opts) {
   const os = await import("node:os");
   const prevHome = process.env.FACET_HOME;
   const prevCred = process.env.FACET_CREDENTIALS_PATH;
-  const prevEnv = Object.fromEntries(LLM_KEY_ENV.map((k) => [k, process.env[k]]));
   const tmp = await mkdtemp(path.join(os.tmpdir(), "facet-selftest-"));
   const saved = Object.fromEntries(LLM_KEY_ENV.map((k) => [k, process.env[k]]));
   const results = [];
