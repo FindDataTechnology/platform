@@ -45,7 +45,7 @@
 4. **替换库文件**（先留现场）
 
    ```bash
-   NODE=cheap-7   # 平台 Deployment 的 nodeSelector，必须一致
+   NODE=<平台节点>   # 取 platform Deployment 的 nodeSelector 值，必须一致
    ssh $NODE 'set -e'
    ssh $NODE 'cp -a /opt/platform/cells/<cellId>/data/data/app.db \
                     /opt/platform/cells/<cellId>/data/data/app.db.bak-$(date +%s)'
@@ -88,6 +88,6 @@
 
 - 备份 PVC 是 `local-path` RWO：同时只允许一个 pod 挂着。平台上没有其它消费者，
   临时 shell pod 用完即删。
-- `platform-cell-backup` 的 `nodeSelector` 必须与平台 Deployment 相同，否则读到空
+- `platform-cell-backup` 的 `nodeSelector` 必须与平台 Deployment 相同（见其清单，不要写死节点名），否则读到空
   hostPath、跑出一个「0 个 cell」的成功任务——这类静默空备份要按失败处理。
 - 备份是明文库：PVC 的访问权等同于全租户数据访问权，不要在其上另起共享服务。
