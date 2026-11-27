@@ -101,3 +101,28 @@ cron 532 / manual 23 / delegation 4。这些回合不经过 preset 解析，因�
 - 其它 4
 
 ⇒ 当下要治的是**上游可用性**（连接/队列）与**单轮时间预算**，不是额度，也不是 pack 注入面。
+
+## 一次真实的发布事故（2026-11-28）
+
+镜像构建通过、推送成功，但**冒烟测试失败**在 120 秒后：
+
+```
+ERR_MODULE_NOT_FOUND: file:///app/lib/team-structure.js
+[local-services] startup error: server server-js did not become healthy
+```
+
+根因：`lib/fleet-ops-manager.js` 本来就提交在仓里，但它 import 的
+`lib/team-structure.js` **从未被提交**——11.4K 的文件一直在工作区里，却不在
+`origin/main`，因此也不进快照。这份模块因此从上线以来就是**不可加载的**，
+这正是它一直「零调用方」的原因：谁 import 它，服务就起不来。
+
+我的 `ca859f13e` 第一次真的 import 了它（驾驶舱 repairs 读面），于是把
+「一个文件没提交」变成了「生产起不来」。
+
+两条可复用的判据：
+
+1. **CI 的镜像冒烟测试（curl /api/config）能抓住这类问题**，而单测和 lint 抓不住——
+   单测只跑被 import 的那部分，ESM 的 `ERR_MODULE_NOT_FOUND` 要到真的加载才暴露。
+2. **检查「新模块是否已跟踪」要在提交前做**，不能只看 `git status`（它对未跟踪文件
+   不报错，而 `git add <目录>` 也可能漏掉）。机械判据：
+   `git cat-file -t origin/main:<path>`，返回 fatal 就是没进去。
