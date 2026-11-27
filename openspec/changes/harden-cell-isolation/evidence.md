@@ -79,6 +79,17 @@
   且改动前（master 人人有）同样成立，不是本次引入。要收紧需把 registry 的 cell→owner 解析
   注入 zhiyu，属独立改动。
 
+**CI 分片重排暴露的一族红（2026-11-27，已定性）**
+- 加一个文件就改变了 8 分片的哈希划分，于是**之前根本没被分到任何分片**的文件被划进来了。
+  该类文件依赖作者工作区的兄弟目录（`finddata/docs`），在单仓 CI checkout 里不可能存在。
+  首个确证：`test-pack-tool-declaration-coherence.mjs`（读 `../docs/wire-presets/*.json`，
+  公共仓 `/docs` 下从来没有该目录）→ 已按既有机制加 `// workspace-only:` 标记，分片会
+  **跳过并点名**（少跑不静默），本地工作区仍照常跑 9/9。
+- cron / fleetContext / mcp-satellite 那批：本地按 CI 的调用方式（`unit-shard.mjs --run`
+  在同一进程串行）复跑快照树，**这些用例不红**；红的是 `test-mcp-satellite-host` 的 MCP
+  请求超时（120s+，`-32001 Request timed out`）与 `test-wire-tool-risk` / `test-supervisor-ports`
+  ——都是「慢机 + 共享进程」形态，不是本 change 的代码路径。
+
 **已知风险（未在本机验证）**
 - 6.1 的「登记库写失败」没有自动化注入测试；逻辑是布尔前置，未实测锁/满盘。
 - 迁移致命化（4.2）同样未做「注入坏迁移」的端到端；验证靠代码路径 + ready 形状。
