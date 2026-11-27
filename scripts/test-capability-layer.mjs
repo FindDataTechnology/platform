@@ -191,3 +191,21 @@ test("未知演化模式回落到 manual，不放宽", async () => {
   const r = evaluateCapabilityWrite({ mode: "bogus", write: { origin: "agent", scope: "local" }, actor: "agent" });
   assert.equal(r.accepted, false, "拼错的模式不该意外放宽");
 });
+
+// 消费面接入（capability-layer 5.x）：新增 capabilities 字段不得改变 pillars 的形状。
+test("生产样本：capabilities.pillars 与 derivePillars 逐字段一致", async () => {
+  // 用一个真实形状的 manifest（含 skills / mcpServers / memory / console / fleet）
+  const m = {
+    name: "样例包", version: "1.0.0", description: "d", category: "fleet", visibility: "public",
+    skills: [{ name: "s1", description: "S1", content: "x".repeat(300) }],
+    mcpServers: [{ registryName: "srv", allowTools: ["t1"] }],
+    memory: { store: { home: "fleet" } },
+    agents: [{ id: "a1", name: "岗1", persona: "p", resources: { skills: ["s1"] } }],
+    fleet: { members: [{ id: "m1", agentRef: "a1" }] },
+  };
+  const c = deriveCapabilities(m, { scope: "pack" });
+  const p = derivePillars(m);
+  assert.deepEqual(c.pillars, p, "包装必须无损");
+  assert.ok(Array.isArray(c.capabilities), "capabilities 是数组");
+  assert.ok(c.capabilities.length > 0, "样例包应有能力条目");
+});
