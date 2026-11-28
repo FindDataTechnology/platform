@@ -12,15 +12,17 @@
 // set. Clicking a card PREFILLS the composer instead of sending — unchanged
 // for every set (spec: chat-welcome-state).
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Database, Sparkles, Search, PenLine, Wand2, type LucideIcon } from "lucide-react";
 import { useChatStore } from "@platform/core";
 import { AssistantPicker } from "@/components/AssistantPicker";
 import { IntentOnboarding } from "@/components/IntentOnboarding";
+import { FirstResultGuidance } from "@/components/FirstResultGuidance";
 import { TeamBuildingDoor } from "@/components/TeamBuildingDoor";
 import { LocalFileButton } from "@/components/preview/LocalFileButton";
+import { useOnboardingStage } from "@/hooks/useOnboardingStage";
 import { promptsFor } from "@/lib/packGuides";
 import type { ClientMessage } from "@platform/core";
 
@@ -62,6 +64,37 @@ export function ChatWelcome({ onPrefill, send }: Props) {
   const currentAgent = useChatStore((s) => s.currentAgent);
   const agents = useChatStore((s) => s.agents);
   const [showAllRecent, setShowAllRecent] = useState(false);
+
+  // First-run surfaces (first-run-onboarding): the server stage decides which
+  // one foreground surface renders. `questionnaireActive` is owned by the child
+  // (it spans ask→confirm→done); the door and the guidance defer to it.
+  const { stage, readyRoles, profile, advance } = useOnboardingStage();
+  const [questionnaireActive, setQuestionnaireActive] = useState(false);
+  const [replay, setReplay] = useState(false);
+
+  // Help-center replay of the first-result guidance (does not move the stage).
+  useEffect(() => {
+    const onReplay = () => setReplay(true);
+    window.addEventListener("onboarding:replay", onReplay);
+    return () => window.removeEventListener("onboarding:replay", onReplay);
+  }, []);
+
+  // A `new` stage with no recipe-ready role has no questionnaire to show —
+  // advance as if skipped so the user isn't trapped (spec: no questionnaire
+  // surface when no role is recipe-ready).
+  useEffect(() => {
+    if (stage === "new" && readyRoles.length === 0 && !questionnaireActive) {
+      void advance("provisioned");
+    }
+  }, [stage, readyRoles.length, questionnaireActive, advance]);
+
+  // Help-center replay of the first-result guidance. An explicit user request
+  // outranks the current surface: it shows the guidance even while the
+  // questionnaire is still open, and never moves the stage.
+  const showGuidance = replay || (!questionnaireActive && stage === "provisioned");
+  // Door is a secondary entry: never while the questionnaire (confirm/done) or
+  // the first-result guidance owns the surface.
+  const showDoor = !questionnaireActive && !showGuidance && stage !== "role_answered";
 
   // Most-recently-updated first. updatedAt is string | number (legacy stores
   // used epoch ms); coerce to a string for the comparison.
@@ -120,17 +153,33 @@ export function ChatWelcome({ onPrefill, send }: Props) {
           {t("chat.welcome.greeting")}
         </h1>
 
-        {/* Intent questionnaire (intent-onboarding): renders only for a user
-            whose profile is empty and unskipped — the server decides. The
-            composer below stays usable throughout. */}
-        <IntentOnboarding />
-
-        {/* The build door (add-team-building-first-run): one card above the
-            suggested prompts. It occupies its own slot — it never displaces or
-            replaces any of the 4 prompt cards below (spec:
-            chat-welcome-state). Clicking a choice switches the expert and
-            prefills; nothing installs or starts. */}
-        <TeamBuildingDoor onPrefill={onPrefill} send={send} />
+        {/* Foreground first-run surface (first-run-onboarding): exactly one —
+            the questionnaire (new / role_answered, spanning ask→confirm→done
+            inside the child) or, at `provisioned`, the first-result guidance.
+            The server stage is the only switch; local markers never decide.
+            A help-center replay (explicit user request) takes the surface. */}
+        {replay ? null : (
+          <IntentOnboarding
+            stage={stage}
+            readyRoles={readyRoles}
+            profile={profile}
+            onStageChange={advance}
+            onActiveChange={setQuestionnaireActive}
+            onProvisioned={() => void advance("provisioned")}
+          />
+        )}
+        {showGuidance ? (
+          <FirstResultGuidance
+            mode={replay ? "replay" : "provisioned"}
+            onDone={() => {
+              if (replay) {
+                setReplay(false);
+              } else {
+                void advance("done");
+              }
+            }}
+          />
+        ) : null}
 
         {/* The unified assistant picker (simplify-chat-and-agents-ia): who
             this conversation runs with — standard, pack roles, clusters, and
@@ -168,6 +217,13 @@ export function ChatWelcome({ onPrefill, send }: Props) {
             })}
           </div>
         </section>
+
+        {/* The build door (add-team-building-first-run): a secondary entry BELOW
+            the suggested prompts (first-run-onboarding sequencing) — it never
+            displaces the 4 prompt cards, and it hides while the questionnaire
+            or the first-result guidance owns the surface. Clicking a choice
+            switches the expert and prefills; nothing installs or starts. */}
+        {showDoor ? <TeamBuildingDoor onPrefill={onPrefill} send={send} /> : null}
 
         {/* Recent chats — hidden when empty */}
         {sorted.length > 0 && (

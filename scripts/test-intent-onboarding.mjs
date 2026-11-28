@@ -137,7 +137,7 @@ test("buildPlan: recipe packs, installed state, marketplace-off degradation", ()
 
 test("intent profile round-trips per identity", () => {
   const db = fakeDb();
-  assert.deepEqual(readIntent({ db, email: "a@b.c" }), { roles: [], note: "", skipped: false, answeredAt: null, wantsTeam: false });
+  assert.deepEqual(readIntent({ db, email: "a@b.c" }), { roles: [], note: "", skipped: false, answeredAt: null, wantsTeam: false, stage: null });
   writeIntent({ db, email: "a@b.c" }, { roles: ["legal"], note: "合同", skipped: false, answeredAt: "2026-10-16T00:00:00Z" });
   assert.deepEqual(readIntent({ db, email: "a@b.c" }).roles, ["legal"]);
   // Another identity in the same cell is untouched.
@@ -581,4 +581,71 @@ test("auth-enabled deployment still refuses an anonymous answers call", async ()
     body: { roles: [], note: "", skipped: true },
   });
   assert.equal(r.status, 400, "有会话形态下缺身份仍然拒绝");
+});
+
+// ── First-run stage machine over the route surface (first-run-onboarding) ────
+//
+// The pure derive/advance helpers are covered in test/onboarding-stage.test.mjs.
+// Here we pin the ROUTE behavior: the profile reports the stage, migrate is
+// idempotent, the stage endpoint is forward-only, and the write paths advance.
+
+test("GET profile reports stage null until migrated; migrate writes it once", async () => {
+  const db = fakeDb();
+  const app = makeApp({ db });
+  const before = await request(app, "/api/onboarding/profile", { user: { email: "a@b.c" } });
+  assert.equal(before.json.stage, null);
+
+  // A dismissed old tour migrates to `done` (no re-nag).
+  const m1 = await request(app, "/api/onboarding/migrate", { method: "POST", body: { legacyTourDone: true }, user: { email: "a@b.c" } });
+  assert.equal(m1.status, 200);
+  assert.deepEqual(m1.json, { stage: "done", migrated: true });
+
+  // Idempotent: a second migrate reports the stored stage, does not re-derive.
+  const m2 = await request(app, "/api/onboarding/migrate", { method: "POST", body: { legacyTourDone: false }, user: { email: "a@b.c" } });
+  assert.deepEqual(m2.json, { stage: "done", migrated: false });
+
+  const after = await request(app, "/api/onboarding/profile", { user: { email: "a@b.c" } });
+  assert.equal(after.json.stage, "done");
+});
+
+test("migrate: an empty profile without the legacy marker starts at new", async () => {
+  const app = makeApp({ db: fakeDb() });
+  const r = await request(app, "/api/onboarding/migrate", { method: "POST", body: { legacyTourDone: false }, user: { email: "a@b.c" } });
+  assert.deepEqual(r.json, { stage: "new", migrated: true });
+});
+
+test("stage endpoint: forward moves 200, backwards 400, does not write on reject", async () => {
+  const db = fakeDb({ prefs: { [intentKeyFor("a@b.c")]: JSON.stringify({ roles: [], skipped: false, answeredAt: null, wantsTeam: false, stage: "provisioned" }) } });
+  const app = makeApp({ db });
+
+  const back = await request(app, "/api/onboarding/stage", { method: "POST", body: { to: "new" }, user: { email: "a@b.c" } });
+  assert.equal(back.status, 400);
+  assert.equal(readIntent({ db, email: "a@b.c" }).stage, "provisioned", "a rejected move must not write");
+
+  const fwd = await request(app, "/api/onboarding/stage", { method: "POST", body: { to: "done" }, user: { email: "a@b.c" } });
+  assert.equal(fwd.status, 200);
+  assert.equal(fwd.json.stage, "done");
+  assert.equal(readIntent({ db, email: "a@b.c" }).stage, "done");
+});
+
+test("answers advance the stage: roles → role_answered, skip → provisioned", async () => {
+  const db = fakeDb();
+  const app = makeApp({ db });
+  const answered = await request(app, "/api/onboarding/answers", { method: "POST", body: { roles: ["legal"], note: "" }, user: { email: "a@b.c" } });
+  assert.equal(answered.status, 200);
+  assert.equal(readIntent({ db, email: "a@b.c" }).stage, "role_answered");
+
+  const skipped = await request(app, "/api/onboarding/answers", { method: "POST", body: { skipped: true }, user: { email: "s@b.c" } });
+  assert.equal(skipped.status, 200);
+  assert.equal(readIntent({ db, email: "s@b.c" }).stage, "provisioned");
+});
+
+test("provision advances the stage to provisioned", async () => {
+  const db = fakeDb();
+  const app = makeApp({ db });
+  await request(app, "/api/onboarding/answers", { method: "POST", body: { roles: ["legal"] }, user: { email: "a@b.c" } });
+  assert.equal(readIntent({ db, email: "a@b.c" }).stage, "role_answered");
+  const res = await request(app, "/api/onboarding/provision", { method: "POST", user: { email: "a@b.c" } });
+  assert.equal(res.status, 200);
+  assert.equal(readIntent({ db, email: "a@b.c" }).stage, "provisioned");
 });

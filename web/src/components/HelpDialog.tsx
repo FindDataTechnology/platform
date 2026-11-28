@@ -25,7 +25,6 @@ import {
 } from "@/components/ui/dialog";
 import { Tabs } from "@/components/ui/tabs";
 import { PACK_GUIDES, STARTER_TEAMS } from "@/lib/packGuides";
-import { replayTour } from "@/components/OnboardingTour";
 
 const CMDS = [
   { label: "/model", descKey: "composer.cmd.model" },
@@ -60,9 +59,10 @@ export function HelpDialog({ open, onOpenChange }: Props) {
   const guides = Object.entries(PACK_GUIDES);
 
   const replay = () => {
-    // Close first so the tour's coach-marks meet an unobstructed surface.
+    // Close first so the guidance card meets an unobstructed surface. Replay
+    // only re-presents the first-result guidance; it never moves the stage.
     onOpenChange(false);
-    replayTour();
+    window.dispatchEvent(new Event("onboarding:replay"));
   };
 
   return (
@@ -95,7 +95,10 @@ export function HelpDialog({ open, onOpenChange }: Props) {
 
         {tab === "start" && (
           <div className="mt-3 flex flex-col gap-4" data-testid="help-start">
-            {/* The three steps — same walkthrough the tour performs. */}
+            {/* How 壹座 works — the three moves (pick an expert, state the
+                need, collect the output). The first-run GUIDANCE itself is the
+                "install a starter team" card; this static list stays the plain
+                product primer, and the replay button re-opens that guidance. */}
             <section className="flex flex-col gap-2">
               <h3 className="text-sm font-medium text-foreground">{t("help.start.title")}</h3>
               <ol className="flex flex-col gap-1.5 text-xs text-muted-foreground">

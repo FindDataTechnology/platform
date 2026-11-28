@@ -3257,7 +3257,23 @@
       }
     },
     "buildPathIntro": "Vous voulez construire quelque chose ?",
-    "buildPathCta": "Je veux une équipe"
+    "buildPathCta": "Je veux une équipe",
+    "guidance": {
+      "title": "Obtenez d'abord un vrai résultat",
+      "body": "Ne vous contentez pas de regarder — installez « {{team}} », voyez-le tourner et où le résultat arrive. C'est le moyen le plus rapide de découvrir 壹座.",
+      "install": "Installer cette équipe",
+      "installing": "Installation…",
+      "installed": "Installé",
+      "confirm": "Confirmer et installer",
+      "failed": "Échec de l'installation — réessayez plus tard",
+      "unavailable": "Cette équipe n'est pas disponible sur ce déploiement — ajoutez-la depuis le marché plus tard, ou commencez avec les suggestions ci-dessous.",
+      "result": "Installé — les agents de l'équipe sont dans le sélecteur.",
+      "finish": "Terminé",
+      "fleetTitle": "Puis lancez votre première flotte locale",
+      "fleetBody": "Installez le pack de démarrage fourni, ouvrez le panneau de flotte et déployez des agents, et regardez-les tourner sur cette machine.",
+      "fleetInstall": "Installer le pack de démarrage",
+      "fleetInstalled": "Installé — voir le panneau de flotte"
+    }
   },
   "mcp": {
     "depth": {

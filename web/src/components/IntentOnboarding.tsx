@@ -8,10 +8,11 @@
 // provisioning will install, with one activation. The list is the SERVER's
 // plan verbatim: this component never decides what is installable.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Check, Loader2, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
+import type { OnboardingProfile, OnboardingStage } from "@/hooks/useOnboardingStage";
 
 interface PlanPack {
   // The deployment's id when the reference resolved; null when it did not
@@ -54,19 +55,29 @@ interface Plan {
   degraded: boolean;
 }
 
-interface ProfileResponse {
-  profile: { roles: string[]; note: string; skipped: boolean; answeredAt: string | null; source: string };
-  needsQuestionnaire: boolean;
-  readyRoles: string[];
-}
-
 type Phase = "ask" | "confirm" | "done";
 
-export function IntentOnboarding({ onProvisioned }: { onProvisioned?: () => void }) {
+export function IntentOnboarding({
+  stage,
+  readyRoles,
+  profile,
+  onStageChange,
+  onActiveChange,
+  onProvisioned,
+}: {
+  stage: OnboardingStage | null;
+  readyRoles: string[];
+  profile: OnboardingProfile | null;
+  onStageChange?: (s: OnboardingStage) => void;
+  onActiveChange?: (active: boolean) => void;
+  onProvisioned?: () => void;
+}) {
   const { t } = useTranslation();
-  const [loaded, setLoaded] = useState(false);
-  const [visible, setVisible] = useState(false);
-  const [readyRoles, setReadyRoles] = useState<string[]>([]);
+  // `active` gates this component's own visibility across the ask→confirm→done
+  // phases. It opens when the stage calls for the questionnaire and closes on
+  // skip / close; in-session stage bumps (answers→role_answered, provision→
+  // provisioned) keep it open so the confirm/done screens survive them.
+  const [active, setActive] = useState(false);
   const [phase, setPhase] = useState<Phase>("ask");
   const [selected, setSelected] = useState<string[]>([]);
   const [note, setNote] = useState("");
@@ -76,52 +87,46 @@ export function IntentOnboarding({ onProvisioned }: { onProvisioned?: () => void
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  // The server decides whether the questionnaire is due for this user.
+  // The server stage decides whether the questionnaire is due. This runs ONCE,
+  // when the stage first resolves (not on every later bump): an in-session
+  // new→role_answered transition must NOT clobber the confirm screen the submit
+  // just opened. A reload landing on `role_answered` (plan not persisted)
+  // re-opens the ASK phase pre-filled so the user can re-submit and activate.
+  const initialized = useRef(false);
   useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const res = await fetch("/api/onboarding/profile");
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const body = (await res.json()) as ProfileResponse;
-        if (cancelled) return;
-        setReadyRoles(body.readyRoles ?? []);
-        setVisible(Boolean(body.needsQuestionnaire) && (body.readyRoles ?? []).length > 0);
-      } catch {
-        // An unreachable server leaves the welcome state unchanged — the
-        // questionnaire is an enhancement, never a blocker.
-        if (!cancelled) setVisible(false);
-      } finally {
-        if (!cancelled) setLoaded(true);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  // Re-open (settings → 重新选择角色): re-show the panel and PRE-FILL it from
-  // the stored profile. Nothing is written here — the user's next submit is
-  // the write (re-answer semantics, per the capability's "change of mind").
-  useEffect(() => {
-    const reopen = async () => {
-      try {
-        const res = await fetch("/api/onboarding/profile");
-        if (!res.ok) return;
-        const body = (await res.json()) as ProfileResponse;
-        setReadyRoles(body.readyRoles ?? []);
-        setSelected(body.profile.roles ?? []);
-        setNote(body.profile.note ?? "");
-        setPlan(null);
+    if (initialized.current || stage === null) return;
+    // A `new` stage with no recipe-ready role has no questionnaire to show:
+    // leave it to the parent (which advances as if skipped) rather than render
+    // an empty panel. Wait for the role list instead of locking in early.
+    if (stage === "new" && readyRoles.length === 0) return;
+    initialized.current = true;
+    if (stage === "new" || stage === "role_answered") {
+      setActive(true);
+      if (stage === "role_answered") {
         setPhase("ask");
-        setVisible(true);
-      } catch {
-        /* an unreachable server leaves the surface as-is */
+        setSelected(profile?.roles ?? []);
+        setNote(profile?.note ?? "");
       }
+    }
+  }, [stage, readyRoles.length, profile]);
+
+  useEffect(() => {
+    onActiveChange?.(active);
+  }, [active, onActiveChange]);
+
+  // Re-open (settings → 重新选择角色): re-show the panel pre-filled from the
+  // stored profile. Nothing is written here — the next submit is the write.
+  useEffect(() => {
+    const reopen = () => {
+      setSelected(profile?.roles ?? []);
+      setNote(profile?.note ?? "");
+      setPlan(null);
+      setPhase("ask");
+      setActive(true);
     };
     window.addEventListener("onboarding:reopen", reopen);
     return () => window.removeEventListener("onboarding:reopen", reopen);
-  }, []);
+  }, [profile]);
 
   const toggleRole = useCallback((role: string) => {
     setSelected((prev) => {
@@ -144,7 +149,8 @@ export function IntentOnboarding({ onProvisioned }: { onProvisioned?: () => void
         const body = await res.json().catch(() => null);
         if (!res.ok) throw new Error(body?.error || `HTTP ${res.status}`);
         if (payload.skipped) {
-          setVisible(false);
+          setActive(false);
+          onStageChange?.("provisioned");
           return;
         }
         // The build path has no provisioning plan (add-team-building-first-run
@@ -152,18 +158,20 @@ export function IntentOnboarding({ onProvisioned }: { onProvisioned?: () => void
         // owns the three-way choice. Showing a "ready to provision" list here
         // would ask the same question twice.
         if (payload.wantsTeam) {
-          setVisible(false);
+          setActive(false);
+          onStageChange?.("provisioned");
           return;
         }
         setPlan(body.plan);
         setPhase("confirm");
+        onStageChange?.("role_answered");
       } catch (err) {
         setError(String(err instanceof Error ? err.message : err));
       } finally {
         setBusy(false);
       }
     },
-    [],
+    [onStageChange],
   );
 
   const activate = useCallback(async () => {
@@ -178,15 +186,16 @@ export function IntentOnboarding({ onProvisioned }: { onProvisioned?: () => void
       setOutcome(body ?? null);
       setExpert(body?.expert?.status === "selected" ? (body.expert.id ?? null) : null);
       setPhase("done");
+      onStageChange?.("provisioned");
       onProvisioned?.();
     } catch (err) {
       setError(String(err instanceof Error ? err.message : err));
     } finally {
       setBusy(false);
     }
-  }, [onProvisioned]);
+  }, [onProvisioned, onStageChange]);
 
-  if (!loaded || !visible) return null;
+  if (!active) return null;
 
   // Items the activation could not deliver (failed or unavailable): surfaced
   // on the done screen so "all set" never covers a partial result.
@@ -373,7 +382,10 @@ export function IntentOnboarding({ onProvisioned }: { onProvisioned?: () => void
           ) : null}
           <button
             type="button"
-            onClick={() => setVisible(false)}
+            onClick={() => {
+              setActive(false);
+              onStageChange?.("done");
+            }}
             data-testid="intent-done"
             className="self-start rounded-md border border-border px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground"
           >

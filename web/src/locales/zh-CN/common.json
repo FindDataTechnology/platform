@@ -3257,7 +3257,23 @@
       }
     },
     "buildPathIntro": "想造点什么？",
-    "buildPathCta": "我要一支团队"
+    "buildPathCta": "我要一支团队",
+    "guidance": {
+      "title": "先做出一件真成果",
+      "body": "别只看界面——装上「{{team}}」，看它跑起来、成果落在哪。这是最快认识壹座的方式。",
+      "install": "装这支班组",
+      "installing": "正在安装…",
+      "installed": "已装好",
+      "confirm": "确认并安装",
+      "failed": "安装失败，可稍后重试",
+      "unavailable": "这支班组在当前部署暂不可用——你仍可稍后从市场添加，或直接用下面的提问开始。",
+      "result": "已装好——班组的助手已进入选择器，随时可切换。",
+      "finish": "完成",
+      "fleetTitle": "再跑起你的第一支本地机群",
+      "fleetBody": "装上随附的入门包，打开机群面板部署 agent，看它们在这台机器上跑起来。",
+      "fleetInstall": "装上入门包",
+      "fleetInstalled": "已装好——去机群面板看看"
+    }
   },
   "mcp": {
     "depth": {

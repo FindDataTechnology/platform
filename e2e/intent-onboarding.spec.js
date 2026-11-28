@@ -4,7 +4,7 @@ import http from "node:http";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { pinLocaleEn, spawnTestServer } from "./helpers.js";
+import { pinLocaleOnly, spawnTestServer } from "./helpers.js";
 import { signSession } from "../server/session.js";
 
 // The `simple` preset's nav list — mirror of packages/core/src/lib/surfaces.ts
@@ -180,7 +180,7 @@ test.describe("intent onboarding", () => {
 
   test("the questionnaire renders in the welcome state above the suggested prompts", async ({ page, context }) => {
     await context.addCookies([{ name: "paas_session", value: newUserCookie, url: BASE, httpOnly: true, sameSite: "Lax" }]);
-    await pinLocaleEn(page);
+    await pinLocaleOnly(page);
     await page.goto(`${BASE}/chat`);
     await expect(page.getByTestId("chat-welcome")).toBeVisible({ timeout: 20_000 });
     await expect(page.getByTestId("intent-questionnaire")).toBeVisible();
@@ -193,25 +193,26 @@ test.describe("intent onboarding", () => {
     await expect(page.getByTestId("composer-input")).toBeVisible();
   });
 
-  test("the build door sits above the prompts and does not consume a prompt slot", async ({ page, context }) => {
-    // add-team-building-first-run 3.1 / 3.3: the door is its own card; the four
-    // suggested prompts must still render, and opening + cancelling it must
-    // leave the welcome state (and the stored intent) untouched.
+  test("the build door sits below the prompts and does not consume a prompt slot", async ({ page, context }) => {
+    // add-team-building-first-run 3.1 / 3.3 + first-run-onboarding sequencing:
+    // the door is a secondary entry BELOW the four suggested prompts; the four
+    // prompts still render, and opening + cancelling the door leaves the
+    // welcome state (and the stored intent) untouched.
     await context.addCookies([{ name: "paas_session", value: newUserCookie, url: BASE, httpOnly: true, sameSite: "Lax" }]);
-    await pinLocaleEn(page);
+    await pinLocaleOnly(page);
     await page.goto(`${BASE}/chat`);
     await expect(page.getByTestId("chat-welcome")).toBeVisible({ timeout: 20_000 });
 
     await expect(page.getByTestId("chat-welcome-door")).toBeVisible();
     await expect(page.locator('[data-testid="welcome-prompt-card"]')).toHaveCount(4);
-    // DOM order: the door renders before the prompt section.
+    // DOM order: the door renders AFTER the prompt section (below it).
     const order = await page.evaluate(() => {
       const door = document.querySelector('[data-testid="chat-welcome-door"]');
       const prompts = document.querySelector('[data-testid="welcome-prompt-card"]');
       if (!door || !prompts) return null;
-      return door.compareDocumentPosition(prompts) & Node.DOCUMENT_POSITION_FOLLOWING ? "door-first" : "prompts-first";
+      return prompts.compareDocumentPosition(door) & Node.DOCUMENT_POSITION_FOLLOWING ? "prompts-first" : "door-first";
     });
-    expect(order).toBe("door-first");
+    expect(order).toBe("prompts-first");
 
     // Open + cancel: zero side effects.
     const before = await api("/api/onboarding/profile", { cookie: newUserCookie });
@@ -230,7 +231,7 @@ test.describe("intent onboarding", () => {
     // point at the market — never silently fall back to the generic assistant
     // (spec team-building-first-run: 每一步如实回执).
     await context.addCookies([{ name: "paas_session", value: newUserCookie, url: BASE, httpOnly: true, sameSite: "Lax" }]);
-    await pinLocaleEn(page);
+    await pinLocaleOnly(page);
     await page.goto(`${BASE}/chat`);
     await expect(page.getByTestId("chat-welcome")).toBeVisible({ timeout: 20_000 });
     await page.getByTestId("chat-welcome-door-open").click();
@@ -243,7 +244,7 @@ test.describe("intent onboarding", () => {
 
   test("submitting answers assigns the primary role and shows the confirmation list", async ({ page, context }) => {
     await context.addCookies([{ name: "paas_session", value: newUserCookie, url: BASE, httpOnly: true, sameSite: "Lax" }]);
-    await pinLocaleEn(page);
+    await pinLocaleOnly(page);
     await page.goto(`${BASE}/chat`);
     await expect(page.getByTestId("intent-questionnaire")).toBeVisible({ timeout: 20_000 });
     await page.getByTestId("intent-role-legal").click();
@@ -277,7 +278,7 @@ test.describe("intent onboarding", () => {
 
   test("activation selects the recipe's default expert and the layout follows the role", async ({ page, context }) => {
     await context.addCookies([{ name: "paas_session", value: newUserCookie, url: BASE, httpOnly: true, sameSite: "Lax" }]);
-    await pinLocaleEn(page);
+    await pinLocaleOnly(page);
     await page.goto(`${BASE}/chat`);
     // The panel may still be showing the confirm phase from the previous test.
     const activate = page.getByTestId("intent-activate");
@@ -306,7 +307,7 @@ test.describe("intent onboarding", () => {
 
   test("the questionnaire does not come back after answering", async ({ page, context }) => {
     await context.addCookies([{ name: "paas_session", value: newUserCookie, url: BASE, httpOnly: true, sameSite: "Lax" }]);
-    await pinLocaleEn(page);
+    await pinLocaleOnly(page);
     await page.goto(`${BASE}/chat`);
     await expect(page.getByTestId("chat-welcome")).toBeVisible({ timeout: 20_000 });
     await expect(page.getByTestId("intent-questionnaire")).toHaveCount(0);
@@ -317,16 +318,24 @@ test.describe("intent onboarding", () => {
     expect(before.json.roles.primary).toBe("standard");
 
     await context.addCookies([{ name: "paas_session", value: skipUserCookie, url: BASE, httpOnly: true, sameSite: "Lax" }]);
-    await pinLocaleEn(page);
+    await pinLocaleOnly(page);
     await page.goto(`${BASE}/chat`);
     await expect(page.getByTestId("intent-questionnaire")).toBeVisible({ timeout: 20_000 });
     await page.getByTestId("intent-skip").click();
     await expect(page.getByTestId("intent-questionnaire")).toHaveCount(0, { timeout: 15_000 });
 
+    // first-run-onboarding: skipping lands on `provisioned` → the first-result
+    // guidance is the next (and only) foreground surface. Dismissing it is the
+    // explicit step to `done`.
+    await expect(page.getByTestId("first-result-guidance")).toBeVisible({ timeout: 15_000 });
+    await page.getByTestId("guidance-skip").click();
+    await expect(page.getByTestId("first-result-guidance")).toHaveCount(0);
+
     // Reload: still gone, and the role is unchanged (skip does not guess).
     await page.reload();
     await expect(page.getByTestId("chat-welcome")).toBeVisible({ timeout: 20_000 });
     await expect(page.getByTestId("intent-questionnaire")).toHaveCount(0);
+    await expect(page.getByTestId("first-result-guidance")).toHaveCount(0);
     const after = await api("/api/auth/me", { cookie: skipUserCookie });
     expect(after.json.roles.primary).toBe("standard");
   });
@@ -364,7 +373,7 @@ test.describe("intent onboarding", () => {
 
   test("reopen re-shows the questionnaire pre-filled from the stored profile", async ({ page, context }) => {
     await context.addCookies([{ name: "paas_session", value: newUserCookie, url: BASE, httpOnly: true, sameSite: "Lax" }]);
-    await pinLocaleEn(page);
+    await pinLocaleOnly(page);
     await page.goto(`${BASE}/chat`);
     await expect(page.getByTestId("chat-welcome")).toBeVisible({ timeout: 20_000 });
     await page.getByTestId("settings-btn").click();

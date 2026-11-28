@@ -3257,7 +3257,23 @@
       }
     },
     "buildPathIntro": "Want to build something?",
-    "buildPathCta": "I want a team"
+    "buildPathCta": "I want a team",
+    "guidance": {
+      "title": "Get one real result first",
+      "body": "Don't just look around — install “{{team}}” and see it run, and where the result lands. It's the fastest way to get 壹座.",
+      "install": "Install this team",
+      "installing": "Installing…",
+      "installed": "Installed",
+      "confirm": "Confirm and install",
+      "failed": "Install failed — you can retry later",
+      "unavailable": "This team isn't available on this deployment — you can add it from the market later, or start with the prompts below.",
+      "result": "Installed — the team's agents are now in the picker, ready to switch to.",
+      "finish": "Done",
+      "fleetTitle": "Then bring up your first local fleet",
+      "fleetBody": "Install the bundled starter pack, open the fleet panel and deploy agents, and watch them run on this machine.",
+      "fleetInstall": "Install starter pack",
+      "fleetInstalled": "Installed — check the fleet panel"
+    }
   },
   "mcp": {
     "depth": {

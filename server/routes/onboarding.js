@@ -13,10 +13,14 @@ import * as packStore from "../../pack-store.js";
 import { fetchLatestPackVersion, resolvePackReferences } from "../pack-manifest-source.js";
 import { readyRoles } from "../../packages/core/src/lib/recipes.ts";
 import {
+  advanceStage,
   buildPlan,
   currentAssignment,
+  deriveStage,
   effectiveIntent,
   needsQuestionnaire,
+  readIntent,
+  recordStageEvent,
   selfAssignment,
   validateAnswers,
   writeIntent,
@@ -48,6 +52,21 @@ export function registerOnboardingRoutes(ctx) {
     if (neutral) delete doc.assignments[normalized];
     else doc.assignments[normalized] = assignment;
     db.setDeploymentConfig("roles.assignments", JSON.stringify(doc));
+  };
+
+  // Advance the first-run stage (forward-only) and record the transition.
+  // Called only AFTER a write path's own persistence succeeded, so a failed
+  // write never moves the stage. Returns the stage actually in effect.
+  const setStage = (email, to, source) => {
+    const prev = readIntent({ db, email });
+    const from = prev.stage ?? null;
+    const res = advanceStage(from ?? "new", to);
+    if (res.error) return { stage: from, error: res.error };
+    writeIntent({ db, email }, { ...prev, stage: res.stage });
+    if (from !== res.stage) {
+      recordStageEvent({ at: new Date().toISOString(), email, from, to: res.stage, source });
+    }
+    return { stage: res.stage };
   };
 
   // Build the plan for a role: resolve the recipe's pack REFERENCES (authored
@@ -108,10 +127,45 @@ export function registerOnboardingRoutes(ctx) {
         source: intent.source,
       },
       needsQuestionnaire: needsQuestionnaire({ db, email }),
+      // First-run stage (first-run-onboarding). `null` = not yet migrated; the
+      // client then calls POST /migrate once with its legacy markers. A stored
+      // stage is the single source of truth for which surface renders.
+      stage: intent.stage ?? null,
       readyRoles: readyRoles(),
       // The two stores disagree: the answer never reached the role store.
       roleDrift: roleDrift({ intent, assignment }),
     });
+  });
+
+  // One-time, idempotent migration of the legacy first-run markers into the
+  // stage (design D2). GET stays read-only; the client supplies its own
+  // localStorage markers here. Once a stage exists this is a no-op.
+  app.post("/api/onboarding/migrate", (req, res) => {
+    if (!db.isDbReady()) return res.status(503).json({ error: "Database unavailable" });
+    const email = emailOf(req);
+    if (!email) return res.status(400).json({ error: "No identity on the request" });
+    const stored = readIntent({ db, email });
+    if (stored.stage) return res.json({ stage: stored.stage, migrated: false });
+    const intent = effectiveIntent({ db, email });
+    // A deployment preset already answered for this user — don't re-ask.
+    const legacyTourDone = req.body?.legacyTourDone === true;
+    const stage = intent.source === "env-preset" ? "done" : deriveStage(stored, { legacyTourDone });
+    writeIntent({ db, email }, { ...stored, stage });
+    recordStageEvent({ at: new Date().toISOString(), email, from: null, to: stage, source: "migrate" });
+    res.json({ stage, migrated: true });
+  });
+
+  // Forward-only stage advance (design D3). Backwards moves are rejected; the
+  // only legitimate re-entry is the Settings "re-choose role" flow, which
+  // writes through the answers route, not here.
+  app.post("/api/onboarding/stage", (req, res) => {
+    if (!db.isDbReady()) return res.status(503).json({ error: "Database unavailable" });
+    const email = emailOf(req);
+    if (!email) return res.status(400).json({ error: "No identity on the request" });
+    const to = req.body?.to;
+    const result = setStage(email, to, req.body?.source || "client");
+    if (result.error) return res.status(400).json({ error: result.error });
+    res.json({ stage: result.stage });
   });
 
   // Answers: profile + role assignments in ONE write. Returns the provisioning
@@ -135,6 +189,7 @@ export function registerOnboardingRoutes(ctx) {
         wantsTeam: true,
       };
       writeIntent({ db, email }, wantsTeamProfile);
+      setStage(email, "provisioned", "team");
       return res.json({ role: null, wantsTeam: true, plan: null, layoutPreset: null });
     }
 
@@ -182,6 +237,11 @@ export function registerOnboardingRoutes(ctx) {
     }
 
     const primary = result.value.skipped ? currentAssignment({ db, email }).primary : result.value.roles[0];
+    // Stage: a real role answer becomes `role_answered` (the confirmation list
+    // is next); a skip jumps to `provisioned` (the first-result guidance may
+    // appear once, dismissible). A gateway write failure returned above and
+    // never reaches here — the stage must not move on a failed answer.
+    setStage(email, result.value.skipped ? "provisioned" : "role_answered", result.value.skipped ? "skip" : "answer");
     res.json({
       profile,
       assignment: result.value.skipped
@@ -325,6 +385,11 @@ export function registerOnboardingRoutes(ctx) {
       }
     }
 
+    // Provisioning ran (add-only). Artifacts may be partial, but the user's
+    // workspace is now the `provisioned` surface: the results screen (role
+    // path) or the first-result guidance. Advancing here is what tells the
+    // client to leave the confirmation list.
+    setStage(email, "provisioned", "activate");
     res.json({ role, results, expert, layoutPreset: plan.layoutPreset });
   });
 }

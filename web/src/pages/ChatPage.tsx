@@ -9,7 +9,6 @@ import { useBranding } from "@/hooks/useAppConfig";
 import { ChatWelcome } from "@/components/ChatWelcome";
 import { Composer } from "@/components/Composer";
 import { PlanPanel } from "@/components/PlanPanel";
-import { OnboardingTour, tourDone } from "@/components/OnboardingTour";
 import { MemoryRecallCard } from "@/components/MemoryRecallCard";
 import type { ClientMessage } from "@platform/core";
 
@@ -302,16 +301,9 @@ export function ChatPage({ send, onToggleNav }: Props) {
     send({ type: "set_agent", id: "local" });
   }, [clusterTerminatedNotice, send]);
 
-  // First-run tour (add-onboarding-tutorial): present on the welcome state
-  // when this browser hasn't finished it, or when the help center's replay
-  // affordance clears the marker and fires the replay event.
-  const [tourOpen, setTourOpen] = useState(false);
-  useEffect(() => {
-    if (isEmpty && !tourDone()) setTourOpen(true);
-    const onReplay = () => setTourOpen(true);
-    window.addEventListener("onboarding:replay", onReplay);
-    return () => window.removeEventListener("onboarding:replay", onReplay);
-  }, [isEmpty]);
+  // First-run surfaces now live inside the welcome state and are driven by the
+  // server stage (first-run-onboarding); ChatPage no longer opens a tour from a
+  // browser-local marker. The help-center replay event is handled by ChatWelcome.
 
   // Deep link in: a session id in the URL that isn't current loads it. The URL
   // changes ONLY through user navigation (sidebar rows / new chat navigate
@@ -494,7 +486,6 @@ export function ChatPage({ send, onToggleNav }: Props) {
               )}
               <ChatWelcome onPrefill={prefillComposer} send={sendWithContext} />
               <Composer send={sendWithContext} value={draft} onChange={setDraft} focusTick={focusTick} />
-              {tourOpen && <OnboardingTour onFinish={() => setTourOpen(false)} />}
             </>
           ) : (
             <>

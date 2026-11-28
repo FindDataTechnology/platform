@@ -21,56 +21,36 @@ async function gotoFreshChat(page) {
   await expect(page.getByTestId("status-text")).toHaveText("Connected", { timeout: 15000 });
 }
 
-test.describe("first-run tour", () => {
-  test("a fresh browser sees the three steps and finishing persists the done marker", async ({ page }) => {
+test.describe("first-run surfaces", () => {
+  // The old three-step navigation tour is retired (first-run-onboarding). The
+  // live stage transitions (questionnaire → guidance → done) are covered by
+  // intent-onboarding.spec.js, which runs its OWN server with per-user login
+  // cookies — per-user stage is only deterministic there. This shared-server
+  // spec asserts the invariants that hold at ANY stage: the retired tour never
+  // renders, and a dismissed old tour suppresses every onboarding surface.
+
+  test("the retired navigation tour never renders", async ({ page }) => {
     await gotoFreshChat(page);
-    await expect(page.getByTestId("tour-card")).toBeVisible();
-    await expect(page.getByTestId("tour-card")).toHaveAttribute("data-step", "1");
-
-    await page.getByTestId("tour-next").click();
-    await expect(page.getByTestId("tour-card")).toHaveAttribute("data-step", "2");
-    await page.getByTestId("tour-next").click();
-    await expect(page.getByTestId("tour-card")).toHaveAttribute("data-step", "3");
-    // The last step's button reads Done and dismisses.
-    await page.getByTestId("tour-next").click();
+    await expect(page.getByTestId("chat-welcome")).toBeVisible();
     await expect(page.getByTestId("tour-card")).toHaveCount(0);
-
-    // Reload: the marker persists, no tour again.
-    await page.reload();
-    await expect(page.getByTestId("status-text")).toHaveText("Connected", { timeout: 15000 });
-    await expect(page.getByTestId("tour-card")).toHaveCount(0);
+    await expect(page.getByTestId("tour-ring")).toHaveCount(0);
   });
 
-  test("skip persists too", async ({ page }) => {
-    await gotoFreshChat(page);
-    await expect(page.getByTestId("tour-card")).toBeVisible();
-    await page.getByTestId("tour-skip").click();
-    await expect(page.getByTestId("tour-card")).toHaveCount(0);
-    await page.reload();
-    await expect(page.getByTestId("status-text")).toHaveText("Connected", { timeout: 15000 });
-    await expect(page.getByTestId("tour-card")).toHaveCount(0);
-  });
-
-  test("Escape dismisses and the surface stays interactive", async ({ page }) => {
-    await gotoFreshChat(page);
-    await expect(page.getByTestId("tour-card")).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(page.getByTestId("tour-card")).toHaveCount(0);
-    // The underlying composer is reachable after dismissal.
-    await expect(page.getByTestId("composer-input")).toBeEditable();
-  });
-
-  test("the tour does not appear when the done marker is already set", async ({ page }) => {
+  test("a dismissed old tour suppresses every onboarding surface", async ({ page }) => {
     await pinLocaleEn(page);
     await page.goto("/chat/");
     await expect(page.getByTestId("status-text")).toHaveText("Connected", { timeout: 15000 });
-    await expect(page.getByTestId("tour-card")).toHaveCount(0);
+    await expect(page.getByTestId("intent-questionnaire")).toHaveCount(0);
+    await expect(page.getByTestId("first-result-guidance")).toHaveCount(0);
   });
 });
 
 test.describe("help center", () => {
   async function openHelp(page) {
-    await pinLocaleKeepTour(page);
+    // pinLocaleEn (not locale-only): the help/replay tests don't depend on the
+    // shared server's stage, and the onboarding opt-out keeps the replay the
+    // only guidance on screen — `replay` outranks the stage either way.
+    await pinLocaleEn(page);
     await page.goto("/chat/");
     await expect(page.getByTestId("status-text")).toHaveText("Connected", { timeout: 15000 });
     await page.getByTestId("composer-input").fill("/help");
@@ -97,17 +77,15 @@ test.describe("help center", () => {
     await expect(page.getByTestId("help-reference")).toBeVisible();
   });
 
-  test("replay affordance clears the marker and re-opens the tour", async ({ page }) => {
+  test("replay affordance re-opens the first-result guidance without moving the stage", async ({ page }) => {
     await openHelp(page);
     await page.getByTestId("help-tab-start").click();
     await page.getByTestId("help-replay-tour").click();
     await expect(page.getByTestId("help-dialog")).toBeHidden();
-    await expect(page.getByTestId("tour-card")).toBeVisible();
-    // Finishing the replay re-arms the done marker.
-    await page.getByTestId("tour-skip").click();
-    await page.reload();
-    await expect(page.getByTestId("status-text")).toHaveText("Connected", { timeout: 15000 });
-    await expect(page.getByTestId("tour-card")).toHaveCount(0);
+    await expect(page.getByTestId("first-result-guidance")).toBeVisible();
+    // Closing the replayed guidance does not advance the server stage.
+    await page.getByTestId("guidance-skip").click();
+    await expect(page.getByTestId("first-result-guidance")).toHaveCount(0);
   });
 });
 

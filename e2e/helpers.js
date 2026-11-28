@@ -129,6 +129,19 @@ export async function pinLocaleEn(page) {
   });
 }
 
+// Locale pin WITHOUT the onboarding opt-out marker. Specs that assert on the
+// first-run surfaces (questionnaire / guidance) must use this: their stage is
+// driven by the server (first-run-onboarding), and the legacy
+// `onboarding.tour.done` marker now suppresses onboarding entirely (it maps to
+// stage `done`), so setting it would hide the very surface under test.
+export async function pinLocaleOnly(page) {
+  await page.addInitScript(() => {
+    try {
+      if (!localStorage.getItem("platform.locale")) localStorage.setItem("platform.locale", "en");
+    } catch { /* ignore */ }
+  });
+}
+
 // Wait until no agent turn is streaming. Uses the e2e build's
 // window.__chatStore seam; on a plain prod build (no seam) it resolves
 // immediately — best effort only. Tests that send prompts should call this

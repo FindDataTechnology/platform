@@ -11,11 +11,58 @@
 // Plain JS on purpose (server/*.js is not type-stripped); the type-shaped
 // contracts live in the .ts core modules this imports.
 
+import { appendFileSync } from "node:fs";
+import { join } from "node:path";
 import { isRoleReady, recipeFor } from "../packages/core/src/lib/recipes.ts";
 import { isBusinessRole } from "../packages/core/src/lib/roles.ts";
 import { normalizeAssignment, resolveAssignment, roleAdmissionGroups } from "./roles.js";
 
 export const INTENT_PROFILE_KEY = "onboarding.intent";
+
+// ── First-run stage (openspec: first-run-onboarding) ────────────────────────
+//
+// One ordered stage per user, persisted in the SAME intent profile doc so it
+// follows the login identity across devices. The client renders exactly one
+// foreground onboarding surface per stage (see web ChatWelcome). The three
+// legacy markers (two localStorage keys + the derived `needsQuestionnaire`)
+// are folded into this; the localStorage values survive only as a migration
+// input (design D1/D2).
+export const STAGES = ["new", "role_answered", "provisioned", "done"];
+const STAGE_RANK = { new: 0, role_answered: 1, provisioned: 2, done: 3 };
+
+// Pure migration rule (design D1). A stored user answer wins over a legacy
+// client marker; an explicit skip/team intent or a dismissed old tour means
+// "leave me alone" → done. `answeredAt` with roles is a role answer.
+export function deriveStage(intent, { legacyTourDone = false } = {}) {
+  const answered = Boolean(intent?.answeredAt) && Array.isArray(intent?.roles) && intent.roles.length > 0;
+  if (answered) return "provisioned";
+  if (intent?.skipped === true || intent?.wantsTeam === true) return "done";
+  if (legacyTourDone) return "done";
+  return "new";
+}
+
+// Forward-only transition (design D3). Same value is idempotent; any backwards
+// move is rejected. Re-entry is explicit: the Settings "re-choose role" path
+// writes `role_answered` directly, which is not a backwards move from `done`
+// in that flow's own semantics — callers that reopen use that path.
+export function advanceStage(current, to) {
+  if (!STAGES.includes(to)) return { error: `unknown stage: ${to}` };
+  const from = STAGES.includes(current) ? current : "new";
+  if (STAGE_RANK[to] < STAGE_RANK[from]) return { error: `cannot move stage backwards (${from} -> ${to})` };
+  return { stage: to };
+}
+
+// One durable, ops-readable line per transition. Failure never blocks the
+// transition (spec: telemetry failure does not block onboarding).
+export function recordStageEvent(event, { dataDir = process.env.PLATFORM_DATA_DIR || "" } = {}) {
+  if (!dataDir) return; // dev / unpinned: no fixed place to append
+  try {
+    appendFileSync(join(dataDir, "onboarding-events.jsonl"), `${JSON.stringify(event)}\n`);
+  } catch (e) {
+    console.warn(`[onboarding] stage event write failed: ${e?.message || e}`);
+  }
+}
+
 // Per-user (the preference table is per-cell and a cell can host several
 // identities — same rule layout tweaks follow).
 export function intentKeyFor(email) {
@@ -32,7 +79,7 @@ export function intentKeyFor(email) {
 // of BUSINESS_ROLES is deliberate — that slug set is public contract (layout
 // presets, admission groups, headers) and a non-business value in it would
 // poison layout resolution.
-const EMPTY_PROFILE = { roles: [], note: "", skipped: false, answeredAt: null, wantsTeam: false };
+const EMPTY_PROFILE = { roles: [], note: "", skipped: false, answeredAt: null, wantsTeam: false, stage: null };
 
 export function readIntent({ db, email = null }) {
   if (!db?.isDbReady?.()) return { ...EMPTY_PROFILE };
@@ -47,6 +94,7 @@ export function readIntent({ db, email = null }) {
       skipped: parsed.skipped === true,
       answeredAt: typeof parsed.answeredAt === "string" ? parsed.answeredAt : null,
       wantsTeam: parsed.wantsTeam === true,
+      stage: STAGES.includes(parsed.stage) ? parsed.stage : null,
     };
   } catch {
     console.warn("[onboarding] stored intent profile is not valid JSON; ignoring");
@@ -55,7 +103,11 @@ export function readIntent({ db, email = null }) {
 }
 
 export function writeIntent({ db, email = null }, profile) {
-  db.setPreference(intentKeyFor(email), JSON.stringify(profile));
+  // The stage is monotonic and lives in this same doc; a write that does not
+  // name one (the answers/provision paths) must not silently erase it.
+  const prev = readIntent({ db, email });
+  const next = { ...profile, stage: profile.stage ?? prev.stage ?? null };
+  db.setPreference(intentKeyFor(email), JSON.stringify(next));
 }
 
 // Compose the profile the questionnaire should render for: a stored answer or
@@ -74,6 +126,7 @@ export function effectiveIntent({ db, email = null, env = process.env }) {
       skipped: false,
       answeredAt: null,
       wantsTeam: false,
+      stage: stored.stage ?? null,
       source: "env-preset",
     };
   }
