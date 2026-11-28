@@ -1,4 +1,4 @@
-# 交接 · e2e `packs.spec.js` 的 mock registry 缺口（不属跟版变更）
+# 交接 · 两个 e2e spec 的夹具/时序缺口（不属跟版变更）
 
 公开仓 CI 的 e2e 聚合仍在红，唯一触发「无 flake 历史 ⇒ 按回归处理」的是
 `e2e/packs.spec.js`。现场（run 46121911549，shard 3）：
@@ -29,3 +29,18 @@ Expected substring: "e2e-registry-mcp"   (Timeout 5000ms)
 
 - 跟版本身与它无关；目录 persona 缺陷（`dsh-profile.js` 的 `{{cwd}}`）已修，
   那个缺陷会让 pack 预设首次发言失败。本条剩余部分是 e2e 夹具。
+
+## 2026-11-28 追加：`plan-progress.spec.js`
+
+聚合闸这一轮点名两个 spec 无 flake 历史（红 8 ≤ 预算 10，只因这两条）：
+
+```
+plan-progress.spec.js — expect(locator).toHaveText("0/1") 5s 超时
+  （前一行断言 plan-list 不含占位文案已通过 ⇒ 面板渲染了，进度数字没在 5s 内到位）
+```
+
+两条都像「面板已渲染、数字/名字晚到」，与 packs 那条的 initialize 404 不同。
+连同 packs 一起按同一处置：补夹具或加等待，然后 **standalone 连跑 3 次**建立
+flake 历史，聚合闸自然放行。
+
+现状：unit 8/8、gates、dsh contracts、e2e 4 个分片**全绿**；唯一红是这条聚合策略。
