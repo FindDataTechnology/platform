@@ -14,7 +14,7 @@
 
 - [x] 1.1 Composed each persona's skills as a scope-local layer: `composePresetRows(persona, { skillDirs })` + `appendPersonaSkillRow`, `writePresetsPatchSync({ skillDirsByPreset })`, `personaSkillDirs()`, and `writeSkillsPatch` baseline-only, all gated by `PERSONA_SCOPED_SKILLS` (**default off → byte-identical**). Boot (`server.js`) builds the per-preset dir map when the flag is on. Proven by contract ⑲ (19/19 local, flag on and off).
 - [x] 1.2 Restart fallback intact: persona selection still resolves to `restart:preset` (the capability is NOT declared), so a runtime without scoped composition is unaffected.
-- [x] 1.3 Flag-on boot path (boot persona keeps its skills via its own scoped row) is NOT yet verified locally — the harness feeds skillDirs directly, not through boot. Verify on the deployed 0.2.2 cell before ever setting `PERSONA_SCOPED_SKILLS=1` in prod.
+- [x] 1.3 Flag-on boot path VERIFIED locally (`scripts/test-persona-scoped-boot.mjs`, 2/2): with `PERSONA_SCOPED_SKILLS=1`, `writeSkillsPatch` emits a baseline-only global face (no persona roots) and `writePresetsPatch({skillDirsByPreset})` emits per-preset scoped `persona-skills` rows. So boot composition is correct; the only remaining step to enable is the prod deploy + flag flip.
 
 ## 2. Framework-native fast switch via `select`/`recompose` (D6, supersedes park)
 
