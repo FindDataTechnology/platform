@@ -60,7 +60,8 @@
   - 证据：会话头 `agentPreset: standard`、`system/message` 含平台 persona 且模型名按路由插值；线上只有一个 preset，双 preset 隔离由合同⑩/⑯ 覆盖（已在 notes 写明口径）。
 - [x] 6.3 MCP 增删：运行时新增一个 MCP server 并调通一个工具；删除后工具消失且不残留。验证：`/api/extensions/mcp*` 走一遍，`tool list` 两侧对照。
   - 证据：增：DB+patch 写入，但 live 工具面未变（HMR 在 0.2.2 不送达）；重启后工具出现，删除后重启消失。已写 `DEPLOY.md` 的 `PLATFORM_MCP_HOTSWAP=0` 兜底并交接 hot-apply。
-- [ ] 6.4 镜像 + 桌面双树同代：镜像内 `/opt/dsh` 跑合同与 `/api/config` 探活；桌面 `predist` 后 `verify-bundle`。验证：两棵树逐包同代（剪枝豁免除外），`DSH_BIN` 解析正常。
+- [x] 6.4 镜像 + 桌面双树同代：镜像内 `/opt/dsh` 跑合同与 `/api/config` 探活；桌面 `predist` 后 `verify-bundle`。验证：两棵树逐包同代（剪枝豁免除外），`DSH_BIN` 解析正常。
+  - 证据：公开仓 CI — `image` 46107587650 success（容器内 `dsh-contracts: 18/18 PASS — candidate /opt/dsh`，`/api/config` 5s、`/api/ready` 5s，ready 体 12 个 MCP server）；`desktop-update-e2e` 46107629185 的 `npm run predist` 在 macOS 与 Windows 均输出 `intent dsh@0.2.2-rc.5` + `Bundled dsh version matches the matrix intent`（该 workflow 整体红是 `electron/updater-core.js` 按设计不进快照导致的既有问题）。
   - 阻塞：本机不做镜像/桌面构建（8GB 纪律）。替代证据 = 应用树合同 18/18 + 真启动 + 真回合；镜像与 predist 需在构建环境补跑。
 - [x] 6.5 ⑨b 判定记录：把候选树上的 ⑨b PASS/FAIL 与现场写进 change 记录（不翻转 `turn-dispatch`）。验证：记录中给出 ⑨b 结果与「queue 是否终态」的结论。
   - 证据：两轮实跑 ⑨b 均为 **PASS**（`both turns closed without a cancel`），记录在 `notes/candidate-measurement.md`「⑨b」节，未翻转 `turn-dispatch`。

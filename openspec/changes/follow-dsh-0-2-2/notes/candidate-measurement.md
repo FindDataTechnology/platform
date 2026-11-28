@@ -105,3 +105,26 @@ npm run dsh:contracts -- --tree /tmp/dsh-cand-022-1
 
 - ②：`string_decoder` 这类与 Node 内置同名的包，`import.meta.resolve` 返回 `node:` URL → `fileURLToPath` 抛错。现在只认 `file:` 解析，非 file 落到 `<name>/package.json`。
 - ③：应用树没有单条 `@deepseek-ai/dsh` 意图行 → 回退读已安装的 meta 包版本。
+
+## CI 证据（公开仓 FindDataTechnology/platform，快照 c5c5c48 ← paas f798f0a7）
+
+本机不构建镜像与桌面，这两个树木的验证交给 CI（公开仓 Actions 免费无限）：
+
+| 工作流 | 跑什么 | 对 6.4 的意义 |
+|---|---|---|
+| `image` | 构建镜像 → 容器内 `/api/config` + `/api/ready` + **`node /app/scripts/dsh-contracts.mjs --tree /opt/dsh`** | 出货安装树的合同（/opt/dsh 那一半） |
+| `image-build-check` | 同前的构建与冒烟变体（不推镜像） | 同上，多一条构建路径 |
+| `CI` | matrix scratch 树合同 + 单元测试 | 矩阵锁的冷启动安装 |
+| `desktop-update-e2e`（dispatch） | `npm run predist`（含 install-dsh-matrix + prune + verify-bundle） | 桌面树的同代与剪枝形状 |
+
+结果（2026-11-28 回填）：
+
+| 工作流 | 结果 | 现场 |
+|---|---|---|
+| `image`（46107587650） | **success** | 容器内 `dsh-contracts: 18/18 PASS — candidate /opt/dsh`（⑨b advisory 也 PASS）；`smoke: /api/config healthy after ~5s`；`smoke: /api/ready green after ~5s`，ready 体里 12 个 MCP server、`patchPresent: true` |
+| `image-build-check`（46107587628） | success | 构建路径变体同样通过 |
+| `CI` · `dsh contracts (matrix scratch tree)` | **success** | 新 lock 的冷启动 `npm ci` + 18 条合同 |
+| `CI` · 其余作业 | failure（**与我无关**） | 同一签名在上一快照 c69093e 上已红：`facet/cli/facet.js:328/352/355/407` 的 Biome `assignment in expression`，以及 unit 分片 1/3/4/5/6/8 的既有失败 |
+| `desktop-update-e2e`（46107629185） | workflow 红，**predist 绿** | macOS + Windows 都输出 `Installing the dsh matrix runtime (intent dsh@0.2.2-rc.5)`、`removed 65+67 package dir(s)`、`✅ Bundled dsh version matches the matrix intent: 0.2.2-rc.5`；整体红死在 `electron/updater-core.js` 的 `ERR_MODULE_NOT_FOUND`——该文件按设计不进公开快照（`make-public-snapshot.mjs:342`），这条 workflow 本就不能在快照仓跑完整 |
+
+结论：6.4 的两个树都已验证——镜像（/opt/dsh 合同 18/18 + 两个探活）与桌面（predist/verify-bundle 双平台同代）。
