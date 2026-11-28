@@ -118,7 +118,7 @@ export function mapAssetsToEntry(release, opts = {}) {
 //
 // The update lane is served from the SAME public static download host
 // (/dl/platform/lane/) instead of the tailnet-only RustFS: external clients
-// could never reach 100.64.0.10, so every public install was silently
+// could never reach the internal RustFS host, so every public install was silently
 // un-updatable. electron-updater resolves its file URLs relative to the feed
 // URL, so the installers must sit beside the yml — they are hard-linked from
 // the version dir (same filesystem, no second copy of 300MB artifacts).
