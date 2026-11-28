@@ -23,7 +23,7 @@ import { writeFileSync } from "node:fs";
 // The default export IS module.exports for CJS — destructure from it.
 import electronUpdater from "electron-updater";
 import { readSettings } from "./config/settings.js";
-import { autoUpdateSupported, macNotifyCheck, laneMetadataFor, DEFAULT_UPDATE_URL } from "./updater-core.js";
+import { autoUpdateSupported, macNotifyCheck, laneMetadataFor, DEFAULT_UPDATE_URL, INTERNAL_UPDATE_URL } from "./updater-core.js";
 
 const { autoUpdater } = electronUpdater;
 
@@ -135,13 +135,22 @@ export function createDesktopUpdater({
       return { ...state };
     }
     // Everything else (unsigned macOS, Linux outside an AppImage): notify-only.
-    const mac = await macNotifyCheck({
-      channelUrl: channelUrl(),
-      currentVersion: app.getVersion(),
-      fetchImpl: fetch,
-      platform,
-      metadata: laneMetadataFor(platform),
-    });
+    const check = (url) =>
+      macNotifyCheck({
+        channelUrl: url,
+        currentVersion: app.getVersion(),
+        fetchImpl: fetch,
+        platform,
+        metadata: laneMetadataFor(platform),
+      });
+    let mac = await check(channelUrl());
+    // The internal fallback exists precisely for machines that cannot reach the
+    // public lane; without this branch it would be a setting nobody reads.
+    const fallback = (() => { try { return readSettings().DESKTOP_UPDATE_INTERNAL_FALLBACK || INTERNAL_UPDATE_URL; } catch { return INTERNAL_UPDATE_URL; } })();
+    if (!mac && fallback && fallback !== channelUrl()) {
+      log.log(`[updater] public lane unreachable — trying the internal fallback`);
+      mac = await check(fallback);
+    }
     if (!mac) {
       setState({ status: "error", error: "release lane unreachable" });
       return { ...state };

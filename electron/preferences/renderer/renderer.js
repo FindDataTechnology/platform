@@ -339,6 +339,7 @@ async function refreshUpdatePanel() {
   renderUpdateState(st);
   const visible = await window.platform.getVisibleSettings();
   document.getElementById('updateChannelInput').value = visible.DESKTOP_UPDATE_URL || '';
+  document.getElementById('updateFallbackInput').value = visible.DESKTOP_UPDATE_INTERNAL_FALLBACK || '';
 }
 
 document.getElementById('updateCheckBtn')?.addEventListener('click', async () => {
@@ -361,6 +362,11 @@ document.getElementById('updateChannelSaveBtn')?.addEventListener('click', async
   const v = document.getElementById('updateChannelInput').value.trim();
   const r = await window.platform.setSettingField('DESKTOP_UPDATE_URL', v || null);
   updateActionStatusEl.textContent = r.ok ? '✓ 通道已保存，下次检查生效' : `✗ ${r.error}`;
+document.getElementById('updateFallbackSaveBtn')?.addEventListener('click', async () => {
+  const v = document.getElementById('updateFallbackInput').value.trim();
+  const r = await window.platform.setSettingField('DESKTOP_UPDATE_INTERNAL_FALLBACK', v || null);
+  updateActionStatusEl.textContent = r.ok ? '✓ 兜底道已保存，下次检查生效' : `✗ ${r.error}`;
+});
 });
 
 refreshUpdatePanel();

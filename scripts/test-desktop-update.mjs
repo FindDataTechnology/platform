@@ -267,3 +267,13 @@ files:
   const linux = await macNotifyCheck({ channelUrl: "https://lane", currentVersion: "1.3.28", fetchImpl: intake, arch: "x64", platform: "linux", metadata: "latest-linux.yml" });
   assert.equal(linux.url, "https://lane/Platform-1.4.0-x64.AppImage", "a Linux client must never be pointed at a dmg");
 });
+
+test("the internal fallback is read from settings and wired into the shell", async () => {
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("../electron/updater.js", import.meta.url), "utf8");
+  // A settable fallback nobody reads is a fake affordance — pin both halves.
+  assert.match(src, /DESKTOP_UPDATE_INTERNAL_FALLBACK/);
+  assert.match(src, /if \(!mac && fallback && fallback !== channelUrl\(\)\)/);
+  const keys = readFileSync(new URL("../electron/preferences/window.js", import.meta.url), "utf8");
+  assert.match(keys, /"DESKTOP_UPDATE_INTERNAL_FALLBACK"/, "the key must be readable/writable from preferences");
+});

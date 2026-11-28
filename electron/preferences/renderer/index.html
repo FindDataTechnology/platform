@@ -236,6 +236,12 @@
         <button id="updateChannelSaveBtn">保存</button>
       </div>
       <p class="hint">留空 = 内置默认发布道；改动后下一次检查生效（无需重启）。</p>
+      <label>内网兜底道（可选）</label>
+      <div class="field-row" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <input id="updateFallbackInput" placeholder="留空 = 无兜底" style="flex:1;min-width:240px">
+        <button id="updateFallbackSaveBtn">保存</button>
+      </div>
+      <p class="hint">仅当本机连不上公网发布道时使用（内网/离线环境）。</p>
     </div>
     <div class="actions">
       <button id="updateCheckBtn">检查更新</button>
