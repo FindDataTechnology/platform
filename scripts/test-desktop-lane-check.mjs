@@ -5,11 +5,18 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
 const SCRIPT = new URL("./desktop-lane-check.sh", import.meta.url).pathname;
+
+// The subject is internal distribution plumbing and is deliberately absent from
+// the public OSS snapshot (EXCLUDE_PATHS). Skipping there keeps the public unit
+// lane green without pretending the check ran; in the private repo the file is
+// always present and every case below executes for real.
+const MISSING = !existsSync(SCRIPT);
+const skip = MISSING ? "internal: desktop-lane-check.sh is not in the public snapshot" : false;
 
 function run({ publicVer, channelVer, relayVer, omit, publicSiblings = {} }) {
   const dir = mkdtempSync(path.join(tmpdir(), "lane-check-"));
@@ -38,25 +45,25 @@ function run({ publicVer, channelVer, relayVer, omit, publicSiblings = {} }) {
   return { code: res.status, log: readFileSync(path.join(dir, "check.log"), "utf8") };
 }
 
-test("three sides agree → OK (exit 0)", () => {
+test("three sides agree → OK (exit 0)", { skip }, () => {
   const r = run({ publicVer: "1.3.28", channelVer: "1.3.28", relayVer: "1.3.28" });
   assert.equal(r.code, 0, r.log);
   assert.match(r.log, /LANE-CHECK OK public=1\.3\.28 channel=1\.3\.28 tailnet=1\.3\.28/);
 });
 
-test("tailnet fallback ahead of public → OK, flagged for promotion", () => {
+test("tailnet fallback ahead of public → OK, flagged for promotion", { skip }, () => {
   const r = run({ publicVer: "1.3.27", channelVer: "1.3.27", relayVer: "1.3.28" });
   assert.equal(r.code, 0, r.log);
   assert.match(r.log, /fallback ahead/);
 });
 
-test("tailnet fallback BEHIND public → FAIL (fallback clients would be stranded)", () => {
+test("tailnet fallback BEHIND public → FAIL (fallback clients would be stranded)", { skip }, () => {
   const r = run({ publicVer: "1.3.28", channelVer: "1.3.28", relayVer: "1.3.27" });
   assert.equal(r.code, 1);
   assert.match(r.log, /BEHIND/);
 });
 
-test("channel.json behind the lane → FAIL", () => {
+test("channel.json behind the lane → FAIL", { skip }, () => {
   const r = run({ publicVer: "1.3.28", channelVer: "1.3.27", relayVer: "1.3.28" });
   assert.equal(r.code, 1);
   assert.match(r.log, /public=1\.3\.28 channel=1\.3\.27/);
@@ -64,13 +71,13 @@ test("channel.json behind the lane → FAIL", () => {
 
 
 
-test("a pre-release on all three sides is still a FAIL (the 1.3.29-test shape)", () => {
+test("a pre-release on all three sides is still a FAIL (the 1.3.29-test shape)", { skip }, () => {
   const r = run({ publicVer: "1.3.29-test", channelVer: "1.3.29-test", relayVer: "1.3.29-test" });
   assert.equal(r.code, 1);
   assert.match(r.log, /pre-release version/);
 });
 
-test("unreadable public lane → FAIL", () => {
+test("unreadable public lane → FAIL", { skip }, () => {
   const r = run({ publicVer: "", channelVer: "1.3.28", relayVer: "1.3.28" });
   assert.equal(r.code, 1);
   assert.match(r.log, /public lane unreadable/);
@@ -83,7 +90,7 @@ test("a lane whose platform metadata disagree on version → FAIL", () => {
   assert.match(r.log, /public lane metadata disagrees: latest-linux\.yml=1\.3\.27/);
 });
 
-test("matching platform metadata passes", () => {
+test("matching platform metadata passes", { skip }, () => {
   const r = run({ publicVer: "1.3.28", channelVer: "1.3.28", relayVer: "1.3.28", publicSiblings: { "latest-linux.yml": "1.3.28", "latest-mac.yml": "1.3.28" } });
   assert.equal(r.code, 0, r.log);
 });
