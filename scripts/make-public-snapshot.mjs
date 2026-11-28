@@ -336,10 +336,11 @@ const EXCLUDE_PATHS = new Set([
   "scripts/make-public-snapshot.mjs",
   // desktop in-app update lane (2026-11-02 forbidden-pattern scan hit): the
   // RustFS tailnet URL, hkccr desktop-releases image and cheap-3 sync worker
-  // are internal distribution topology — the OSS drop ships the updater core
-  // reading DEFAULT_UPDATE_URL from env, not this lane.
+  // are internal distribution topology. NOTE electron/updater-core.js is NOT
+  // excluded: it now reads the internal fallback from the environment, and
+  // excluding it left the shipped electron/updater.js importing a module that
+  // was not in the drop (the desktop-update-e2e job died on exactly that).
   ".github/workflows/release.yml",
-  "electron/updater-core.js",
   "scripts/desktop-lane-sync.sh",
   // public-mirror pusher (2026-11-16 出片拦截): the git author fallback carries a
   // personal name + personal email address. It is pure ops plumbing for the

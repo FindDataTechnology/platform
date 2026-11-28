@@ -19,12 +19,15 @@
 // checksummed URL for manual download (mac notify-only).
 
 // The lane: served from the public download host (harden-desktop-release-lane).
-// It used to point at the tailnet-only RustFS (100.64.0.10:9000) — every client
-// installed from the public download page therefore failed its check silently.
-// The internal address stays available for machines that cannot reach the
-// public host; settings.json DESKTOP_UPDATE_URL overrides both.
+// It used to point at a tailnet-only host, so every client installed from the
+// public download page failed its check silently. The internal address is still
+// available for machines that cannot reach the public host, but it is read from
+// the environment (DESKTOP_UPDATE_INTERNAL_FALLBACK) rather than baked in: this
+// module ships in the OSS drop, and an internal host in source is both an
+// infrastructure leak and the reason the file used to be excluded — which left
+// the shipped updater.js importing a module that was not there.
 export const DEFAULT_UPDATE_URL = process.env.DESKTOP_UPDATE_URL || "https://platform.finddatatech.cloud/dl/platform/lane";
-export const INTERNAL_UPDATE_URL = "http://100.64.0.10:9000/yizuo-desktop";
+export const INTERNAL_UPDATE_URL = process.env.DESKTOP_UPDATE_INTERNAL_FALLBACK || "";
 
 // Should this platform run the real auto-update flow? Windows NSIS: yes.
 // macOS: only when the host says the build is signed (autoUpdater on an

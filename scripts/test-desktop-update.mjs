@@ -27,9 +27,11 @@ const {
 
 test("default channel is the public HTTPS lane (tailnet address is only an internal fallback)", () => {
   assert.match(DEFAULT_UPDATE_URL, /^https:\/\//, "a public channel must be HTTPS");
-  assert.ok(!DEFAULT_UPDATE_URL.includes("100.64."), "the tailnet address can never be the default");
+  assert.ok(!/100\.64\./.test(DEFAULT_UPDATE_URL), "no internal address may be the default");
   assert.ok(DEFAULT_UPDATE_URL.endsWith("/platform/lane"), "lane lives beside the public installers");
-  assert.match(INTERNAL_UPDATE_URL, /^http:\/\/100\.64\./, "internal fallback stays available");
+  // The internal fallback is env-driven: this module ships in the OSS drop, so
+  // no internal host may be baked into source.
+  assert.equal(INTERNAL_UPDATE_URL, process.env.DESKTOP_UPDATE_INTERNAL_FALLBACK || "");
 });
 
 test("generate → parse round-trip: electron-updater's yml shape survives", () => {
