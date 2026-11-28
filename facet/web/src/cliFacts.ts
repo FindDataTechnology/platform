@@ -33,7 +33,20 @@ export const FACET_CREATING_GUIDE_URL = `${DOCS_REPO_BASE}/creating-packs.md`;
  *  nothing (fix-supply-machine-faces 7.2). */
 export const FACET_CLIENT_MATRIX_URL = `${DOCS_REPO_BASE}/ecosystem/client-matrix.md`;
 
-export type FacetTargetId = "claude-code" | "cursor" | "zcode" | "codex" | "gemini-cli" | "workbuddy" | "qwen" | "opencode" | "qoder" | "trae";
+export type FacetTargetId =
+  | "claude-code"
+  | "cursor"
+  | "zcode"
+  | "codex"
+  | "gemini-cli"
+  | "workbuddy"
+  | "qwen"
+  | "opencode"
+  | "qoder"
+  | "trae"
+  | "hermes"
+  | "openclaw"
+  | "pi";
 
 // One row per editor target. The target ids, skills directories, and MCP
 // config paths mirror facet/cli/facet.js SKILLS_SUBDIR / MCP_TARGETS
@@ -68,9 +81,19 @@ export const FACET_TARGETS: FacetTargetFacts[] = [
   // `qodercli mcp add-json --scope user`), so there is no file the CLI writes
   // directly; the paths below are where those commands land (2026-11-27).
   { id: "qoder", skillsDir: "~/.qoder/skills", mcpFile: "~/.qoder/mcp.json" },
-  // trae-agent has no MCP configuration of its own — skills are plain markdown
-  // a config points at (see NO_MCP_TARGETS). mcpFile is empty for that reason.
-  { id: "trae", skillsDir: "~/.trae/skills", mcpFile: "" },
+  // pi: user skills at ~/.pi/agent/skills, MCP at ~/.pi/agent/mcp.json as a
+  // top-level name → {url, headers} map (no wrapper object).
+  { id: "pi", skillsDir: "~/.pi/agent/skills", mcpFile: "~/.pi/agent/mcp.json" },
+  // openclaw embedded/exec turns read mcp.servers; the entry carries an
+  // explicit streamable-http transport beside url + headers.
+  { id: "openclaw", skillsDir: "~/.openclaw/skills", mcpFile: "~/.openclaw/openclaw.json" },
+  // hermes keeps MCP in ~/.hermes/config.yaml (YAML, not JSON): a top-level
+  // mcp_servers map of name → {url, headers}. Written by a real YAML parser.
+  { id: "hermes", skillsDir: "~/.hermes/skills", mcpFile: "~/.hermes/config.yaml" },
+  // trae-agent's CLI only speaks stdio MCP, so a remote server is reached
+  // through supergateway: the YAML entry carries a command + args and the
+  // server must also be named in allow_mcp_servers.
+  { id: "trae", skillsDir: "~/.trae/skills", mcpFile: "~/.trae/trae_config.yaml" },
 ];
 
 // ── Capability matrix (add-facet-client-matrix, F2.2) ─────────────────────────
@@ -107,6 +130,9 @@ export const FACET_CAPABILITIES: FacetCapabilityFacts[] = [
   { id: "qwen", mcpProjectFile: null, marketplace: false, verified: "config-only", llmConfig: "config-only" },
   { id: "opencode", mcpProjectFile: null, marketplace: false, verified: "full", llmConfig: "config-only" },
   { id: "qoder", mcpProjectFile: null, marketplace: false, verified: "config-only", llmConfig: "none" },
+  { id: "pi", mcpProjectFile: null, marketplace: false, verified: "config-only", llmConfig: "none" },
+  { id: "openclaw", mcpProjectFile: null, marketplace: false, verified: "config-only", llmConfig: "none" },
+  { id: "hermes", mcpProjectFile: null, marketplace: false, verified: "config-only", llmConfig: "config-only" },
   { id: "trae", mcpProjectFile: null, marketplace: false, verified: "config-only", llmConfig: "none" },
 ];
 
@@ -120,21 +146,27 @@ export const FACET_CAPABILITIES: FacetCapabilityFacts[] = [
 // cannot teach a shape the CLI does not write.
 export type McpShape = {
   /** File format the client reads. */
-  format: "json" | "toml";
+  format: "json" | "toml" | "yaml";
   /** JSON container path to the server map (`mcp.servers` is two segments). */
   container: string[];
   /** Key carrying the endpoint — gemini-cli declares `httpUrl`, the rest `url`. */
   urlKey: "url" | "httpUrl";
-  /** Whether the entry declares an explicit transport type. */
+  /** Whether the entry declares an explicit transport type (`type: "http"`). */
   declaresType: boolean;
+  /** "command" entries launch a stdio bridge (trae's supergateway) instead of
+   *  declaring a url; the snippet prints command + args. */
+  kind?: "command";
+  /** Explicit transport value some clients require instead of `type`. */
+  transport?: "streamable-http";
   /** Keys the CLI also writes (docs must print them or the shape drifts). */
   extraKeys?: string[];
 };
 
-/** Targets facet installs skills for but which have no MCP entry to write
- *  (trae ships plain markdown for a harness with no MCP config). Declared
- *  explicitly so a new skills-only target must say so instead of drifting. */
-export const NO_MCP_TARGETS: readonly string[] = ["trae"];
+/** Targets facet installs skills for but which have no MCP entry to write.
+ *  Empty today (the last one, trae, gained a supergateway writer); kept as an
+ *  explicit list so a new skills-only target declares itself instead of
+ *  drifting in silently. */
+export const NO_MCP_TARGETS: readonly string[] = [];
 
 export const FACET_MCP_SHAPES: Record<FacetTargetId, McpShape> = {
   "claude-code": { format: "json", container: ["mcpServers"], urlKey: "url", declaresType: true },
@@ -145,6 +177,12 @@ export const FACET_MCP_SHAPES: Record<FacetTargetId, McpShape> = {
   workbuddy: { format: "json", container: ["mcpServers"], urlKey: "url", declaresType: true },
   qwen: { format: "json", container: ["mcpServers"], urlKey: "httpUrl", declaresType: false },
   opencode: { format: "json", container: ["mcp"], urlKey: "url", declaresType: true, extraKeys: ["enabled"] },
+  // trae: YAML, stdio bridge through supergateway, allow-list required.
+  trae: { format: "yaml", container: ["mcp_servers"], urlKey: "url", declaresType: false, kind: "command" },
+  // pi's mcp.json IS the server map — no wrapper container.
+  pi: { format: "json", container: [], urlKey: "url", declaresType: false },
+  openclaw: { format: "json", container: ["mcp", "servers"], urlKey: "url", declaresType: false, transport: "streamable-http" },
+  hermes: { format: "yaml", container: ["mcp_servers"], urlKey: "url", declaresType: false },
   // qoder has no file writer — its CLI owns the file. Shape declared for the
   // docs snippet only, matching the JSON qodercli writes.
   qoder: { format: "json", container: ["mcpServers"], urlKey: "url", declaresType: true },
@@ -158,6 +196,32 @@ const PLACEHOLDER_KEY = "wgk-调用键";
 export function mcpSample(id: FacetTargetId): string {
   const shape = FACET_MCP_SHAPES[id];
   const name = "<server-name>";
+  if (shape.kind === "command") {
+    // trae: a stdio bridge entry plus the allow list that makes it usable.
+    return [
+      `${shape.container[0]}:`,
+      `  ${name}:`,
+      "    command: npx",
+      "    args:",
+      '      - "-y"',
+      "      - supergateway",
+      '      - "--streamableHttp"',
+      `      - "${PLACEHOLDER_URL}"`,
+      '      - "--oauth2Bearer"',
+      `      - "${PLACEHOLDER_KEY}"`,
+      "allow_mcp_servers:",
+      `  - "${name}"`,
+    ].join("\n");
+  }
+  if (shape.format === "yaml") {
+    return [
+      `${shape.container[0]}:`,
+      `  ${name}:`,
+      `    ${shape.urlKey}: "${PLACEHOLDER_URL}"`,
+      "    headers:",
+      `      Authorization: "Bearer ${PLACEHOLDER_KEY}"`,
+    ].join("\n");
+  }
   if (shape.format === "toml") {
     return [
       `[${shape.container[0]}.${name}]`,
@@ -167,6 +231,7 @@ export function mcpSample(id: FacetTargetId): string {
   }
   const entry: Record<string, string> = {};
   if (shape.declaresType) entry.type = "http";
+  if (shape.transport) entry.transport = shape.transport;
   entry[shape.urlKey] = PLACEHOLDER_URL;
   const body = {
     ...entry,

@@ -2104,6 +2104,24 @@
         "body": "Trae n'a pas de convention de découverte de compétences : facet écrit des compétences markdown simples dans ~/.trae/skills pour que son CLI agent les lise. Aucune configuration MCP ici.",
         "pitfall1": "Compétences uniquement : cette cible n'écrit aucune entrée MCP, donc les outils restent indisponibles jusqu'à l'ajout d'un client qui en porte une.",
         "pitfall2": "Pointez la configuration de votre agent Trae vers ~/.trae/skills ; les fichiers sont de simples SKILL.md, rien ne les charge automatiquement."
+      },
+      "pi": {
+        "label": "Pi",
+        "body": "Pi lit les skills dans ~/.pi/agent/skills et MCP dans ~/.pi/agent/mcp.json : une table de serveurs au premier niveau, sans objet englobant.",
+        "pitfall1": "Il n'y a pas d'enveloppe mcpServers : le nom du serveur est au premier niveau. L'englober fait que Pi ne voit aucun serveur.",
+        "pitfall2": "Écrivez l'en-tête Authorization explicitement ; Pi n'hérite pas de la clé d'un autre client."
+      },
+      "openclaw": {
+        "label": "OpenClaw",
+        "body": "Les tours intégrés d'OpenClaw lisent mcp.servers : l'entrée va là, avec le transport streamable-http explicite.",
+        "pitfall1": "Mettez transport à streamable-http ; une entrée sans lui est ignorée au démarrage de session.",
+        "pitfall2": "nodeHost.mcp.servers n'alimente que le Gateway : les tours intégrés lisent mcp.servers."
+      },
+      "hermes": {
+        "label": "Hermes",
+        "body": "Hermes stocke MCP dans ~/.hermes/config.yaml : une table YAML mcp_servers nom → {url, headers}, pas du JSON.",
+        "pitfall1": "Le fichier est du YAML : coller un objet JSON casse toute la configuration.",
+        "pitfall2": "Gardez mcp_servers au premier niveau ; Hermes ne lit pas d'autre clé."
       }
     },
     "mcp": {

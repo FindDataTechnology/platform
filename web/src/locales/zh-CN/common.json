@@ -2104,6 +2104,24 @@
         "body": "Trae 自己没有技能发现约定，所以 facet 把普通 markdown 技能写到 ~/.trae/skills，供它的 agent CLI 读取。这里没有 MCP 配置——MCP server 要走别的客户端连。",
         "pitfall1": "只有技能：这个 target 不写 MCP 条目，因此在你接上带 MCP 的客户端之前，工具面不可用。",
         "pitfall2": "把 Trae 的 agent 配置指向 ~/.trae/skills；文件就是普通 SKILL.md，不会被自动加载。"
+      },
+      "pi": {
+        "label": "Pi",
+        "body": "Pi 从 ~/.pi/agent/skills 读用户技能，从 ~/.pi/agent/mcp.json 读 MCP —— 顶层就是服务器映射，没有外层包装。",
+        "pitfall1": "没有 mcpServers 包装层：服务器名直接放在顶层，多包一层 Pi 就看不到任何服务器。",
+        "pitfall2": "Authorization 头要显式写；Pi 不会从其他客户端继承调用键。"
+      },
+      "openclaw": {
+        "label": "OpenClaw",
+        "body": "OpenClaw 的嵌入式回合读的是 mcp.servers，条目写在那里并显式声明 streamable-http 传输。",
+        "pitfall1": "transport 必须是 streamable-http，缺了它在会话启动时会被跳过。",
+        "pitfall2": "nodeHost.mcp.servers 只喂 Gateway —— 嵌入式回合读的是 mcp.servers。"
+      },
+      "hermes": {
+        "label": "Hermes",
+        "body": "Hermes 的 MCP 存在 ~/.hermes/config.yaml：YAML 的 mcp_servers 映射，不是 JSON。",
+        "pitfall1": "文件是 YAML —— 把 JSON 对象贴进去会让整份配置失效。",
+        "pitfall2": "mcp_servers 必须在顶层，Hermes 不读其他键。"
       }
     },
     "mcp": {

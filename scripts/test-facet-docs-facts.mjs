@@ -167,7 +167,10 @@ test("native MCP snippet shapes mirror the CLI's entry() output", async () => {
     assert.ok(def, `${id}: shape declared for a target the CLI does not carry`);
     // CLI-delegated writers have no entry() of ours to mirror (see above).
     if (typeof def.entry !== "function") continue;
-    assert.equal(shape.format, def.toml ? "toml" : "json", `${id}: format drift`);
+    // The CLI writes JSON, TOML or YAML depending on the client (hermes and
+    // trae keep YAML config); the docs shape must name the same format.
+    const cliFormat = def.yaml ? "yaml" : def.toml ? "toml" : "json";
+    assert.equal(shape.format, cliFormat, `${id}: format drift`);
     if (def.toml) {
       // The TOML writer builds the table name from the container key.
       const src = await (await import("node:fs/promises")).readFile(
@@ -178,16 +181,33 @@ test("native MCP snippet shapes mirror the CLI's entry() output", async () => {
       continue;
     }
     const entry = def.entry(url, headers);
+    const expectedKeys = shape.kind === "command"
+      ? ["args", "command"]
+      : [
+          ...(shape.declaresType ? ["type"] : []),
+          ...(shape.transport ? ["transport"] : []),
+          ...(shape.extraKeys ?? []),
+          shape.urlKey,
+          "headers",
+        ];
     assert.deepEqual(
       Object.keys(entry).sort(),
-      [...(shape.declaresType ? ["type"] : []), ...(shape.extraKeys ?? []), shape.urlKey, "headers"].sort(),
+      expectedKeys.sort(),
       `${id}: entry keys drift (the docs would print a shape the CLI never writes)`,
     );
     // The container path the snippet nests under must be the map the CLI edits.
+    // JSON and YAML clients both expose {container, key} on their writer
+    // branch; TOML has neither (handled above by the table-name check).
+    const writer = def.json ?? def.yaml;
     const doc = {};
-    const node = def.json.container(doc);
-    const containerKey = def.json.key;
-    assert.equal(shape.container[shape.container.length - 1], containerKey, `${id}: container key drift`);
+    const node = writer.container(doc);
+    const containerKey = writer.key;
+    // key === null means the container() return value IS the server map (pi's
+    // top-level mcp.json, openclaw's mcp.servers) — there is no last segment to
+    // compare against.
+    if (typeof containerKey === "string") {
+      assert.equal(shape.container[shape.container.length - 1], containerKey, `${id}: container key drift`);
+    }
     assert.ok(node, `${id}: container() returned nothing`);
   }
 });
@@ -195,9 +215,17 @@ test("native MCP snippet shapes mirror the CLI's entry() output", async () => {
 test("every client carries an in-site snippet (no guide is repo-only)", () => {
   for (const row of facts.FACET_TARGETS) {
     if (facts.NO_MCP_TARGETS.includes(row.id)) continue; // skills-only: no MCP snippet to show
+    const shape = facts.FACET_MCP_SHAPES[row.id];
     const sample = facts.mcpSample(row.id);
     assert.ok(sample.length > 0, `${row.id}: empty snippet`);
-    assert.ok(sample.includes(facts.FACET_MCP_SHAPES[row.id].urlKey), `${row.id}: snippet omits its URL key`);
+    if (shape.kind === "command") {
+      // A stdio-bridge entry carries the endpoint as an argument, not under a
+      // url key — the placeholder URL still has to be visible.
+      assert.ok(sample.includes("https://mcp.finddatatech.cloud/mcp"), `${row.id}: bridge snippet omits the endpoint`);
+      assert.ok(sample.includes("supergateway"), `${row.id}: bridge snippet omits the launcher`);
+    } else {
+      assert.ok(sample.includes(shape.urlKey), `${row.id}: snippet omits its URL key`);
+    }
     // The snippet must place the entry under the shape's own container path
     // and must never ship a real credential.
     assert.ok(sample.includes("wgk-"), `${row.id}: snippet does not show the caller-key placeholder`);

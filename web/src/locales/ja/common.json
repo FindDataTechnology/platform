@@ -2104,6 +2104,24 @@
         "body": "Trae には独自のスキル検出規約がないため、facet は通常の markdown スキルを ~/.trae/skills に書き、agent CLI がそれを読みます。MCP 設定はここにはありません。",
         "pitfall1": "スキルのみ：このターゲットは MCP エントリを書きません。MCP を持つクライアントを足すまでツールは使えません。",
         "pitfall2": "Trae の agent 設定を ~/.trae/skills に向けてください。ファイルは普通の SKILL.md で、自動では読み込まれません。"
+      },
+      "pi": {
+        "label": "Pi",
+        "body": "Pi は ~/.pi/agent/skills からスキルを、~/.pi/agent/mcp.json から MCP を読みます。サーバーマップが最上位にあり、ラッパーはありません。",
+        "pitfall1": "mcpServers のラッパーはありません。サーバー名は最上位に置きます。包むと Pi はサーバーを認識しません。",
+        "pitfall2": "Authorization ヘッダーは明示的に書いてください。Pi は他のクライアントの呼び出しキーを継承しません。"
+      },
+      "openclaw": {
+        "label": "OpenClaw",
+        "body": "OpenClaw の組み込みターンは mcp.servers を読むため、エントリはそこに置き、streamable-http トランスポートを明示します。",
+        "pitfall1": "transport は streamable-http にしてください。無いエントリはセッション開始時にスキップされます。",
+        "pitfall2": "nodeHost.mcp.servers は Gateway 専用です。組み込みターンが読むのは mcp.servers です。"
+      },
+      "hermes": {
+        "label": "Hermes",
+        "body": "Hermes は MCP を ~/.hermes/config.yaml に保存します。JSON ではなく YAML の mcp_servers マップ（名前 → {url, headers}）です。",
+        "pitfall1": "ファイルは YAML です。JSON オブジェクトを貼り付けると設定全体が壊れます。",
+        "pitfall2": "mcp_servers は最上位に置いてください。Hermes は他のキーを読みません。"
       }
     },
     "mcp": {
