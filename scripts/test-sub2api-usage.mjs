@@ -10,6 +10,7 @@ import {
   attributeUsage,
   cardWindow,
   clearUsageCacheForTests,
+  meteringMode,
   readUsageWindow,
   readUsageWindowCached,
   usageEndpoint,
@@ -85,6 +86,13 @@ test("readUsageWindow authenticates, pages, and filters to the exact window", as
   assert.equal(seenAuth, "Bearer sk-test");
   assert.match(seenUrl, /\/api\/v1\/usage\?/);
   assert.match(seenUrl, /start_date=2026-01-01/);
+});
+
+test("metering mode: explicit none wins; admin key implies sub2api", () => {
+  assert.equal(meteringMode({ USAGE_METERING: "none", SUB2API_ADMIN_KEY: "x" }), "none");
+  assert.equal(meteringMode({ USAGE_METERING: "sub2api" }), "sub2api");
+  assert.equal(meteringMode({ SUB2API_ADMIN_KEY: "x" }), "sub2api");
+  assert.equal(meteringMode({}), "none", "a BYO deployment has no billing rows to read");
 });
 
 test("a non-200 usage read throws (caller then reports unknown)", async () => {

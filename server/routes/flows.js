@@ -27,7 +27,7 @@ import {
   evidenceFromExecution,
 } from "../task-flow.js";
 import { getTaskFlowDatabase } from "../task-flow-db.js";
-import { readUsageWindowCached, attributeUsage, cardWindow } from "../sub2api-usage.js";
+import { readUsageWindowCached, attributeUsage, cardWindow, meteringMode } from "../sub2api-usage.js";
 
 const ACTOR_OF = (req) => req.user?.email ?? null;
 
@@ -166,9 +166,10 @@ export function registerFlowRoutes(ctx, deps = {}) {
     // contains it. Overlapping windows stay unknown rather than double count.
     // Any failure leaves the map empty; the readout then says unknown.
     let costById = new Map();
+    const metered = meteringMode() === "sub2api";
     try {
       const windows = visible.map(cardWindow).filter(Boolean);
-      if (windows.length > 0 && process.env.LLM_API_KEY && process.env.LLM_BASE_URL) {
+      if (metered && windows.length > 0 && process.env.LLM_API_KEY && process.env.LLM_BASE_URL) {
         const start = Math.min(...windows.map((w) => w.start));
         const end = Math.max(...windows.map((w) => w.end));
         const rows = await readUsageWindowCached({ start, end });
@@ -189,7 +190,9 @@ export function registerFlowRoutes(ctx, deps = {}) {
               cost_basis: cost.ambiguous ? null : "sub2api_actual_cost",
               cost_unknown_reason: cost.ambiguous ? "usage window overlaps multiple cards" : null,
             }
-          : {}),
+          : metered
+            ? {}
+            : { cost_usd: null, cost_basis: null, cost_unknown_reason: "provider not metered by sub2api (BYO token)" }),
       };
     });
 

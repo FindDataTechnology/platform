@@ -12,6 +12,17 @@
 
 const DAY_MS = 86_400_000;
 
+// Attribution by execution window is only sound when the deployment meters its
+// LLM calls through sub2api. A BYO-provider deployment has no rows to read, and
+// a mixed deployment could attribute someone else's calls to a card. The mode
+// is explicit: `USAGE_METERING=none` always wins; otherwise the admin key is
+// the signal that this process can see the billing plane.
+export function meteringMode(env = process.env) {
+  if (env.USAGE_METERING === "none") return "none";
+  if (env.USAGE_METERING === "sub2api") return "sub2api";
+  return env.SUB2API_ADMIN_KEY ? "sub2api" : "none";
+}
+
 export function usageEndpoint(llmBase) {
   const url = new URL(llmBase);
   return `${url.origin}/api/v1/usage`;
