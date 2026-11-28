@@ -87,9 +87,11 @@ test("validateSnapshot: the three site break classes are rejected with the offen
   delete missing.releases[0].released_at;
   assert.throws(() => validateSnapshot(missing), /"1\.3\.0".*released_at/);
 
+  // linux is a real platform now; the unknown-key class is still pinned with a
+  // key that is not distributed at all.
   const unknownKey = mergeSnapshot(null, entry());
-  unknownKey.releases[0].platforms.linux = { beta: false, github_url: "https://x.example/a" };
-  assert.throws(() => validateSnapshot(unknownKey), /unknown platform key "linux"/);
+  unknownKey.releases[0].platforms.haiku = { beta: false, github_url: "https://x.example/a" };
+  assert.throws(() => validateSnapshot(unknownKey), /unknown platform key "haiku"/);
 
   const linkless = mergeSnapshot(null, entry());
   linkless.releases[0].platforms.windows.github_url = null;
@@ -221,4 +223,18 @@ test("formal-version gate: pre-release and non-semver tags are refused before an
   assert.throws(() => assertFormalVersion("1.3.29-test"), /pre-release versions must not reach the lane/);
   assert.throws(() => assertFormalVersion("1.3"), /not a formal MAJOR\.MINOR\.PATCH/);
   assert.doesNotThrow(() => assertFormalVersion("1.3.28"));
+});
+
+test("linux joins the snapshot when the release carries an AppImage, and is omitted otherwise", () => {
+  const withApp = {
+    ...release,
+    assets: [...release.assets, { name: "Platform-1.3.0-x64.AppImage", browser_download_url: "https://gh/a.AppImage" }],
+  };
+  const entry = mapAssetsToEntry(withApp, { dlLive: true, dlBase: "https://dl" });
+  assert.equal(entry.platforms.linux.filename, "Platform-1.3.0-x64.AppImage");
+  assert.equal(entry.platforms.linux.official_url, "https://dl/platform/1.3.0/Platform-1.3.0-x64.AppImage");
+  assert.deepEqual(validateSnapshot(mergeSnapshot(null, entry)).releases[0].platforms.linux.beta, false);
+
+  // An older tag without one must not fail — it simply has no linux row.
+  assert.equal(mapAssetsToEntry(release, {}).platforms.linux, undefined);
 });

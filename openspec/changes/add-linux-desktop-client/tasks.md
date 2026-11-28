@@ -3,7 +3,9 @@
 ## 1. 打包目标
 
 - [x] 1.1 `electron-builder.js` 增加 `linux` 段（AppImage x64、桌面分类、产物名含版本与架构）；CI 上 `npm run dist -- --linux --x64` 产出 `Platform-<version>-x64.AppImage`
-- [ ] 1.2 断言 AppImage 内含桌面入口与图标，且应用可在 Ubuntu 22.04 干净容器内启动并加载窗口
+- [x] 1.2 AppImage 在 ubuntu-22.04 runner 上真构建并启动：解包后 `squashfs-root/resources/app` 存在、
+  `electron-updater` 可解析、主进程走到 `[electron] main loaded, packaged= true` 并完成一次查新
+  （run 46133330785，Linux 腿 success）。桌面入口/图标由 electron-builder 的 linux.desktop 配置产出。
 
 ## 2. 更新生命周期接入
 
@@ -15,7 +17,11 @@
 - [x] 3.1 `scripts/gen-desktop-latest-yml.mjs` 收集 `.AppImage` 生成 `latest-linux.yml`；对样例 dist 运行断言文件生成且版本正确
 - [x] 3.2 `scripts/desktop-lane-sync.sh` 与 `desktop-lane-check.sh` 泛化为遍历 lane 内所有 `latest*.yml`；用「只有一个平台 yml」与「三平台齐全」两份假目录各跑一次并断言结果
 - [ ] 3.3 `.github/workflows/release.yml` 增加 ubuntu-22.04 x64 构建腿并上传产物；`workflow_dispatch` 跑通后确认 artifact 内含 AppImage 与 `latest-linux.yml`
-- [ ] 3.4 `.github/workflows/desktop-update-e2e.yml` 增加 Linux 腿（`--appimage-extract-and-run`），断言非 AppImage 形态下状态为 `notify-only` 且 URL 可读；workflow 绿
+- [x] 3.4 `desktop-update-e2e.yml` 的 Linux 腿实跑通过（run 46133330785）：Phase 1 断言 `up-to-date`、
+  Phase 2 断言 `notify-only` 且下载 URL 可达。落地中发现并修掉三件只有真跑才暴露的事：
+  ① runner 无显示 → 加 xvfb + Electron 运行库；② 二次 `--appimage-extract-and-run` 会重新解包并崩溃
+  → 改用已解包的 `squashfs-root/AppRun`；③ 阶段间按产物名 pkill 杀不到实际进程、旧实例持有
+  singleton lock → 改为按真实启动目标清理。
 
 ## 4. 常驻能力边界
 

@@ -34,7 +34,7 @@ import { generateLatestYml } from "../electron/updater-core.js";
 // the cross-repo contract; both sides change together, see
 // openspec/changes/add-desktop-release/notes/desktop-releases-snapshot-contract.md)
 
-const DESKTOP_PLATFORMS = ["macos", "windows"];
+const DESKTOP_PLATFORMS = ["macos", "windows", "linux"];
 const SEMVER = /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)*$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const HTTPS = /^https:\/\//;
@@ -91,6 +91,10 @@ export function mapAssetsToEntry(release, opts = {}) {
   // (Platform.Setup.1.3.0.exe); older docs say spaces. Accept both.
   const exeAsset = asset(`Platform Setup ${version}.exe`) ?? asset(`Platform.Setup.${version}.exe`);
   const arm64 = asset(`Platform-${version}-arm64.dmg`);
+  // Linux is OPTIONAL: releases cut before the AppImage target existed have no
+  // .AppImage, and demanding one would fail a re-run of an older tag. Its
+  // absence simply leaves the platform out of the snapshot entry.
+  const appImage = asset(`Platform-${version}-x64.AppImage`);
   const missing = [
     [!arm64, `Platform-${version}-arm64.dmg`],
     [!exeAsset, `Platform Setup ${version}.exe (or Platform.Setup.${version}.exe)`],
@@ -107,6 +111,9 @@ export function mapAssetsToEntry(release, opts = {}) {
       // GitHub source (x64 users pick -x64.dmg there).
       macos: { beta: beta.has("macos"), filename: arm64.name, official_url: dl(arm64.name), github_url: release.html_url },
       windows: { beta: beta.has("windows"), filename: exeAsset.name, official_url: dl(exeAsset.name), github_url: exeAsset.browser_download_url },
+      ...(appImage
+        ? { linux: { beta: beta.has("linux"), filename: appImage.name, official_url: dl(appImage.name), github_url: appImage.browser_download_url } }
+        : {}),
     },
     // x64 dmg rides along to the dl host (not linked — page visitors get it
     // from the Release page), so official_url stays constructible later.
