@@ -26,5 +26,8 @@
   `1.3.28`（按产物哈希重生成 `latest*.yml`，删除三个 `-test` 对象）；`desktop-lane-sync.sh` 增加
   「拒绝分发预发布」与「拒绝降级」两道闸，防 cron 把测试版推回来；`desktop-lane-check.sh` 实跑
   `LANE-CHECK OK public=1.3.27 channel=1.3.27 tailnet=1.3.28 (fallback ahead)`。
-  **未做**：切新 tag 并验证发布班端到端——留到下一正式版本（与 Linux 构建同批），已在交付说明中列明。
+  **补充（当日完成）**：公共 lane 由 `release-sync --lane-from-dl v1.3.28` 落到该正式版本，
+  三件套（exe + arm64/x64 dmg）全部 200 且 HEAD 尺寸与 yml 一致；`channel.json` 同步到
+  1.3.28；`desktop-lane-check.sh` 实跑 `LANE-CHECK OK public=1.3.28 channel=1.3.28 tailnet=1.3.28`。
+  **仍未做**：切新 tag 走一遍发布班（含 Linux 腿）的端到端——需要一次真实发布。
 - [x] 5.2 更新 `RELEASE_CHECKLIST.md`：lane 回滚步骤、发布门行为、三向对账的巡检查法
