@@ -6,7 +6,7 @@
 
 ## 0. Verify the 0.2.2 premises on the frozen tree (death-gate)
 
-- [ ] 0.1 On the frozen `0.2.2-rc.5` tree, verify a preset's **standing mount registers the persona's skills into that agent's scope** (a parked preset's session sees only its own skills; a second persona's session does not see them). Record the result in design D4.
+- [ ] 0.1 On the frozen `0.2.2-rc.5` tree, verify a preset's **standing mount registers the persona's skills into that agent's scope** (a parked preset's session sees only its own skills; a second persona's session does not see them). **Status: mechanism source-confirmed + per-session preset mount proven locally (contracts ⑩/⑯, 18/18) — but the skills-specific isolation probe is still TODO.** Build it by cloning contract ⑩ (distinct MARK skill dir per preset, assert each session's `ctx.dummyLlm.requests` carries only its own MARK).
 - [ ] 0.2 Re-run the MCP server-set hot-swap probe on `0.2.2-rc.5` (`server.js` `dshUpdateMcp` / cordis watch): does enabling/disabling/adding/removing a server still apply without restart? Record. (This carries `runtime-config-hot-apply`'s deferred task 0.)
 - [ ] 0.3 If either premise fails, record the negative and STOP before flipping `persona-parkable`; persona stays `restart:preset` (named).
 

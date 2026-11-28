@@ -9,6 +9,13 @@ See proposal — Why. Constraints that shape the approach:
 - **The composition layer is being rewritten now.** `follow-dsh-0-2-2` (22/27, on-disk `0.2.2-rc.5`) is rewriting `platform-preset-bridge.js`, `dsh-profile.js` composition and the persona `{{cwd}}` interpolation. This change touches the same files.
 - **⑨b now PASSES on 0.2.2** — process-level turn-close serialization is upstream-solved. Relevant context; explicitly not acted on here.
 
+### Readiness evidence (2026-11-28, after the upgrade landed)
+
+- The upgrade is **committed to main** (`f798f0a7d feat(dsh): follow upstream to 0.2.2-rc.5`, HEAD pins `0.2.2-rc.5`) — the code blocker is cleared; working tree has no uncommitted composition edits.
+- **Local `dsh-contracts --tree .` → 18/18 PASS** on this Mac against the on-disk 0.2.2 tree, including ⑩ (two presets mounted in one process, no cross-pollution) and ⑯ (two co-hosted members, parked persona+model isolated). Per-session preset mounting is empirically proven, not just typed.
+- **Skills today are baseline-only, global**: the run logs `wrote skills patch (full; customSkillDirs: <repo>/skills, <repo>/custom-skills)` — one process-level face, no per-persona scoped row. This confirms the refactor target: move per-persona roots out of the global `customSkillDirs` into each preset's scoped `skill-filesystem` row.
+- **Still open (the real gate, task 0.1):** a skills-isolation probe proving a preset's `skill-filesystem` row lands in that preset's scope and a session sees only its own skills. Contract ⑩ already scans `ctx.dummyLlm.requests` for injected skill descriptions, so the probe clones that pattern (distinct MARK skills per preset). **Task 1 must not land until this probe is green — moving global skills to baseline-only is a live change for every user, not a ships-dark one.**
+
 ## Goals / Non-Goals
 
 **Goals:** persona selection stops restarting on 0.2.2 (park + per-session skills); no cross-persona skill leak.
