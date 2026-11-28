@@ -155,6 +155,21 @@ if (!process.env.CSC_LINK && process.platform === "darwin") {
   }
 }
 
+// Import coverage gate (v1.3.29 lesson): the descriptor gate above only sees
+// spawn paths. A relative import from server/ into a top-level directory is
+// invisible to it — and that is how lib/, services/, agent-runner/ and facet/
+// each shipped missing. Every such import target must be packed.
+{
+  const { importCoverageProblems } = await import("./lib/runtime-dirs.mjs");
+  const problems = importCoverageProblems({ root: PROJECT_ROOT });
+  if (problems.length) {
+    for (const p of problems) console.error(`❌ Import coverage: ${p}`);
+    allGood = false;
+  } else {
+    console.log("✅ Import coverage: every ../<dir>/ import from runtime code is packed");
+  }
+}
+
 if (!allGood) {
   console.error("\n❌ Verification failed: bundled resources are incomplete.");
   console.error("   Run `npm run predist` to build them before `npm run dist`.");

@@ -33,6 +33,13 @@ export const RUNTIME_DIRS = [
   // (Note: server/routes/bots.js's "../bots/…" resolves INSIDE server/** —
   // relative import paths resolve from the importing file, not the root.)
   "packages",
+  // facet/ — server/plugin-catalog.js imports ../facet/supply-catalog.js, and
+  // facet/fleets-db.js is the facet runtime's own module. Nothing pulled it in
+  // until the first real installer build caught it (v1.3.29: the packaged app
+  // crash-looped on ERR_MODULE_NOT_FOUND for facet/supply-catalog.js, which
+  // surfaced as "steward.json never appeared" in installer-e2e). Fourth
+  // instance of this bug class — see the header.
+  "facet",
 ];
 
 // Descriptor-referenced directories that ride DEDICATED files-list entries of
@@ -62,6 +69,51 @@ export function descriptorSpawnRefs(source) {
 // directory must be a RUNTIME_DIRS member (hence in the files list) and every
 // referenced entry must exist in the build tree. Returns problem strings; an
 // empty array means the packaged tree will cover the descriptor spawn graph.
+// Root-level import targets: a file under server/ that does
+// `import ... from "../facet/supply-catalog.js"` reaches a TOP-LEVEL
+// directory. The descriptor gate above only covers spawn paths, so four
+// releases shipped without a directory the server actually imports
+// (lib/ 2026-10-07, services/ v1.3.10, agent-runner/ v1.3.13, facet/ v1.3.29
+// — the last one crash-looped the packaged app and read as "steward never
+// booted"). Scan the runtime JS for those imports and require the target dir
+// to be packed.
+export function importTargetDirs({ root, dirs = ["server", "supervisor", "electron", "lib"] } = {}) {
+  const found = new Set();
+  const IMPORT_RE = /(?:^|\n)\s*(?:import|export)[^\n]*?from\s+["'](\.\.\/[^"']+)["']|(?:^|\n)\s*import\(\s*["'](\.\.\/[^"']+)["']/g;
+  for (const dir of dirs) {
+    const base = path.join(root, dir);
+    if (!fs.existsSync(base)) continue;
+    for (const entry of fs.readdirSync(base, { recursive: true, withFileTypes: true })) {
+      if (!entry.isFile() || !/\.[cm]?js$/.test(entry.name)) continue;
+      const file = path.join(entry.parentPath ?? entry.path, entry.name);
+      const src = fs.readFileSync(file, "utf8");
+      for (const m of src.matchAll(IMPORT_RE)) {
+        const spec = m[1] ?? m[2];
+        const first = spec.replace(/^\.\.\//, "").split("/")[0];
+        if (first && !first.startsWith(".")) found.add(first);
+      }
+    }
+  }
+  return found;
+}
+
+// Directories that legitimately exist outside the packed set: source-only
+// trees and build inputs that never run in the packaged app.
+const NOT_RUNTIME = new Set(["test", "tests", "e2e", "scripts", "openspec", "docs", "app", "web", "dist-opensource", "dsh-matrix", "k8s", "argocd", "site-plaza", "site-zhiyu", "miniapp", "demo", "evidence", "reports", "logs"]);
+
+export function importCoverageProblems({ root, dirs } = {}) {
+  const covered = new Set([...RUNTIME_DIRS, ...PACKED_ELSEWHERE_DIRS]);
+  const problems = [];
+  for (const dir of importTargetDirs({ root, dirs })) {
+    if (NOT_RUNTIME.has(dir) || covered.has(dir)) continue;
+    if (!fs.existsSync(path.join(root, dir)) || !fs.statSync(path.join(root, dir)).isDirectory()) continue;
+    problems.push(
+      `runtime code imports ../${dir}/… but ${dir}/ is in neither RUNTIME_DIRS nor PACKED_ELSEWHERE_DIRS — the packaged app would crash on ERR_MODULE_NOT_FOUND`,
+    );
+  }
+  return problems;
+}
+
 export function runtimeDirCoverageProblems({ root, descriptorSource }) {
   const covered = new Set([...RUNTIME_DIRS, ...PACKED_ELSEWHERE_DIRS]);
   const problems = [];
