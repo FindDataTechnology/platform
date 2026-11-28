@@ -238,3 +238,13 @@ test("linux joins the snapshot when the release carries an AppImage, and is omit
   // An older tag without one must not fail — it simply has no linux row.
   assert.equal(mapAssetsToEntry(release, {}).platforms.linux, undefined);
 });
+
+test("the AppImage is matched by its real name (x86_64, not x64)", () => {
+  const rel = {
+    ...release,
+    assets: [...release.assets, { name: "Platform-1.3.0-x86_64.AppImage", browser_download_url: "https://gh/a.AppImage" }],
+  };
+  const entry = mapAssetsToEntry(rel, { dlLive: true, dlBase: "https://dl" });
+  assert.equal(entry.platforms.linux?.filename, "Platform-1.3.0-x86_64.AppImage",
+    "electron-builder uses the Debian arch; matching x64 silently drops Linux");
+});
