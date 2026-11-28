@@ -306,6 +306,52 @@ const server = createServer((req, res) => {
     return;
   }
 
+  // ── MCP endpoint (the registry's own gateway path, `<name>/mcp`) ──────────
+  // A registry entry without an explicit mcp_endpoint is consumed at
+  // `<registry>/<name>/mcp`, so a registry install POSTs MCP JSON-RPC here.
+  // Serving only metadata made that path 404 and the install report
+  // `server-error (initialize 404)` (2026-11-28). Answer the minimum the dsh
+  // mcp-client drives: initialize → tools/list (→ tools/call).
+  const mcpMatch = url.pathname.match(/^\/([A-Za-z0-9._-]+)\/mcp$/);
+  if (mcpMatch && req.method === "GET") {
+    // No SSE stream in the stub; 405 tells the client to use plain POST.
+    res.writeHead(405, { allow: "POST" });
+    res.end();
+    return;
+  }
+  if (mcpMatch && req.method === "POST") {
+    let body = "";
+    req.on("data", (c) => { body += c; });
+    req.on("end", () => {
+      let msg = null;
+      try { msg = JSON.parse(body || "{}"); } catch { /* not JSON */ }
+      if (!msg || msg.id === undefined) {
+        // notifications/initialized carries no id and expects no body.
+        res.writeHead(202);
+        res.end();
+        return;
+      }
+      const reply = (result) => json(res, 200, { jsonrpc: "2.0", id: msg.id, result });
+      switch (msg.method) {
+        case "initialize":
+          return reply({
+            protocolVersion: "2025-06-18",
+            capabilities: { tools: {} },
+            serverInfo: { name: `e2e-${mcpMatch[1]}`, version: "0.0.0" },
+          });
+        case "tools/list":
+          return reply({
+            tools: [{ name: "ping", description: "e2e registry stub tool", inputSchema: { type: "object", properties: {} } }],
+          });
+        case "tools/call":
+          return reply({ content: [{ type: "text", text: "pong" }] });
+        default:
+          return reply({});
+      }
+    });
+    return;
+  }
+
   json(res, 404, { detail: `No route for ${url.pathname}` });
 });
 
