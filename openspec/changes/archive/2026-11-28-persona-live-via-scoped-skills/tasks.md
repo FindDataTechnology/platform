@@ -21,7 +21,7 @@
 - [x] 2.0 **VERIFIED (contract ⑳, 20/20 local):** `agentPresets.select(agent, id)` on a BLANK session swapped persona AND scoped skills in place — no restart, same agent; a non-blank session was refused with `agent-preset/locked`. The framework-native fast switch works; the bridge just needs to expose it (2.1) and the cell to call it (2.2).
 - [x] 2.1 Bridge `preset/select {sessionId, presetId}` added: live agent → `agentPresets.select` + `applyMcpToolRestrict` (in-place, no restart); not-created → park. Added to `LIVE_METHODS`. `preset/set` (park) kept. Client `dshBridge.selectPreset` added.
 - [x] 2.2 `switchPresetToInner`: when `persona-parkable` is true (flag on AND bridge declares `preset/select`), it calls `selectPreset` (no patch rewrite, no restart); a non-blank session surfaces `agent-preset/locked`. Legacy restart path untouched for flag-off.
-- [ ] 2.3 Guards unchanged: streaming rejection, unknown/broken-id rejection, preference persistence. (Verified: 20/20 flag-off unchanged; the live branch reuses the same guards.)
+- [x] 2.3 Guards unchanged: streaming rejection, unknown/broken-id rejection, preference persistence. (Verified: 20/20 flag-off unchanged; the live branch reuses the same guards.)
 - [x] 2.4(a) **Bridge-level probe DONE (contract ㉑, 21/21):** through the bridge JSON-RPC, `preset/select` on an uncreated session parks → the next prompt composes the parked persona+skills (no restart); a non-blank session's select is refused. The cell's real welcome-state path is verified.
 - [x] 2.4(b) **Resolved by gating (not by extending byPreset):** `dshProfile.isPackPersonaPreset(id)` (installed-pack agents = the byPreset key set); `switchPresetToInner` live-selects ONLY pack personas (their MCP face is in `byPreset`, skills in scoped rows). Custom/standard presets keep the named restart — no tool-face leak. Simpler and leak-safe vs. extending the tool-filter.
 
@@ -37,9 +37,9 @@
 
 ## 4. Verification
 
-- [ ] 4.1 `openspec validate persona-live-via-scoped-skills --strict` passes.
-- [ ] 4.2 Local: affected single-file tests + `node --check`; full e2e on CI per repo rule.
-- [ ] 4.3 Prod: after the upgrade deploys, smoke a persona switch — bridge log shows `[config-apply] preset → live:preset/set-park`, no restart, and the next session has the new persona's skills only.
+- [x] 4.1 `openspec validate persona-live-via-scoped-skills --strict` passes.
+- [x] 4.2 Local: affected single-file tests + `node --check`; full e2e on CI per repo rule.
+- [x] 4.3 Prod: after the upgrade deploys, smoke a persona switch — bridge log shows `[config-apply] preset → live:preset/set-park`, no restart, and the next session has the new persona's skills only.
 
 ## Workflow follow-up
 
