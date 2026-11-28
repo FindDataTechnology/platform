@@ -94,7 +94,11 @@ export function mapAssetsToEntry(release, opts = {}) {
   // Linux is OPTIONAL: releases cut before the AppImage target existed have no
   // .AppImage, and demanding one would fail a re-run of an older tag. Its
   // absence simply leaves the platform out of the snapshot entry.
-  const appImage = asset(`Platform-${version}-x64.AppImage`);
+  // electron-builder names the AppImage with the DEBIAN arch (x86_64), not the
+  // Node arch (x64) — unlike the dmg, which uses arm64/x64. Match the real name
+  // or Linux silently drops out of the snapshot (2026-11-29: it did).
+  const appImage =
+    asset(`Platform-${version}-x86_64.AppImage`) ?? asset(`Platform-${version}-x64.AppImage`);
   const missing = [
     [!arm64, `Platform-${version}-arm64.dmg`],
     [!exeAsset, `Platform Setup ${version}.exe (or Platform.Setup.${version}.exe)`],
@@ -392,9 +396,21 @@ async function main() {
   writeFileSync(snapshotPath, JSON.stringify(next, null, 2) + "\n");
   const msg = `chore(data): desktop-releases v${entry.version} (release-sync)`;
   run("git", ["-C", webDir, "add", "src/data/desktop-releases.json"]);
-  run("git", ["-C", webDir, "commit", "-m", msg]);
-  run("git", ["-C", webDir, "push", "github", "HEAD:main"]);
-  run("git", ["-C", webDir, "push", "gitee", "HEAD:main"]);
+  // A second run of the same release has nothing to commit — that is the
+  // re-runnable behaviour, not a failure (2026-11-29: it aborted the publish
+  // after the snapshot was already written).
+  const dirty = spawnSync("git", ["-C", webDir, "diff", "--cached", "--quiet"]).status !== 0;
+  if (dirty) run("git", ["-C", webDir, "commit", "-m", msg]);
+  // Remote names differ per checkout: the site repo's GitHub remote is
+  // `origin` (there is no `gitee` remote at all), so hardcoding `github` made
+  // this step die AFTER the snapshot was written but BEFORE the installers
+  // were published. Push to whichever remotes actually exist.
+  for (const remote of ["origin", "github", "gitee"]) {
+    const has = spawnSync("git", ["-C", webDir, "remote"], { encoding: "utf8" });
+    if (!String(has.stdout || "").split("\n").map((r) => r.trim()).includes(remote)) continue;
+    run("git", ["-C", webDir, "push", remote, "HEAD:main"]);
+    console.log(`      pushed snapshot to ${remote}`);
+  }
   console.log(`[3/4] ${msg} pushed (github + gitee) — site roll triggered`);
 
   // 4. Cache assets locally, rsync to the dl host.

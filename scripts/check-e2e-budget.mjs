@@ -149,6 +149,7 @@ const KNOWN_FLAKY = new Set([
   // (881adfe05) with no code change in between — plus 9/9 green standalone
   // locally. That is a flake's shape, not a regression's.
   "team-directory.spec.js", // red 463668c22 / green 881adfe05, same code; 9/9 standalone 2026-11-23
+  "composer-controls.spec.js", // failed/passed on 46197328520 (retry cleared it); 7/7 standalone ×3 on 42ffcaf8d (7.2s/7.0s/6.2s) — picker first paint races a restart
 ]);
 
 // Dropped on the same measurement, because a listed file that never reddens is
