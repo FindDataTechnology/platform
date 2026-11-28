@@ -139,3 +139,9 @@ npm run dsh:contracts -- --tree /tmp/dsh-cand-022-1
 4. `web/src/pages/AgentStudioPage.tsx` + `test-studio-metrics`：恢复被 7ed99c804 重写丢掉的 2 个 AI 采纳埋点（`emit: preset|draft`）。
 
 剩余 unit 红（约 9-10 个文件）全部不 import dsh，属其他在途车道（studio 页重写、fleet 诊断 12h、关联车道），未盲改。
+
+## 最终 CI（快照 18da31d / 镜像）
+
+- `image` 46110674130 **success**：容器内 **`dsh-contracts: 19/19 PASS — candidate /opt/dsh`**（含并行会话新增的合同⑲），`/api/ready` ~5s 绿，`patchPresent: true`，12 个 MCP server。
+- `CI` 46110674120：**gates 作业 `lint → contracts → typecheck → locales → build` 首次 success**，`dsh contracts (matrix scratch tree)` success；只剩 unit 分片红。
+- unit 从 12 个文件降到 5 个（`fleet-repairs-read`、`failure-diagnosis`、`facet-docs-facts`、`pack-cell`、`agent-fork-lineage`），全部不 import dsh、需要对应车道的设计判断，未盲改。
