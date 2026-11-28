@@ -260,11 +260,17 @@ export function createMcpSatelliteHost({ satellites = [], host = "127.0.0.1", po
       // preserved — one broken server must not take the rest down, and the
       // caller keeps its stdio fallback.
       await Promise.all(
-        satellites.map((spec) =>
-          startSatellite(spec).catch((err) => {
-            logger.error(`[satellite-host] ${spec.name} failed to start: ${err?.message || err}`);
-          }),
-        ),
+        satellites.map(async (spec) => {
+          const t0 = Date.now();
+          try {
+            await startSatellite(spec);
+            // Per-satellite connect timing — names the slow one in the cell's
+            // boot log (cold-boot: Promise.all = max, so the slowest dominates).
+            logger.log(`[satellite-host] ${spec.name} up in ${Date.now() - t0}ms`);
+          } catch (err) {
+            logger.error(`[satellite-host] ${spec.name} failed to start after ${Date.now() - t0}ms: ${err?.message || err}`);
+          }
+        }),
       );
       httpServer = createServer((req, res) => void handle(req, res));
       await new Promise((resolve, reject) => {
