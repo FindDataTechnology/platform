@@ -471,6 +471,7 @@ async function writeMcpConfig(target, { registry, servers, key, project, oauth }
   for (const s of servers) {
     const url = `${registry}/${s.registryName}/mcp`;
     if (oauth) {
+      if (!t.json) throw new Error(`目标「${target}」的免键(OAuth)写入面只有 JSON 形态；YAML 目标请用 wgk- 调用键`);
       const clientId = typeof oauth === "string" ? oauth : DEFAULT_OAUTH_CLIENT_ID;
       const entry = t.entryOauth(url, clientId, DEFAULT_OAUTH_SCOPE);
       const file = project && t.projectFile ? t.projectFile(project) : t.userFile();
@@ -989,7 +990,11 @@ async function rewriteBrokeredTokens({ newToken, project = null, targets = null 
   const list = targets ?? Object.keys(MCP_TARGETS);
   for (const target of list) {
     const t = MCP_TARGETS[target];
-    if (!t || t.toml) continue; // TOML targets carry [mcp_servers.*]; handled separately if ever used
+    // This walker parses JSON and reads t.json.container. TOML and YAML targets
+    // have no t.json: skipping them is honest (their tokens need their own
+    // writer — trae's even lives in args, not headers), and crashing on them
+    // was the bug. TOML: [mcp_servers.*]; YAML: hermes/trae.
+    if (!t || t.toml || !t.json) continue;
     const candidates = [];
     if (t.userFile) candidates.push(t.userFile());
     if (project && t.projectFile) candidates.push(t.projectFile(project));

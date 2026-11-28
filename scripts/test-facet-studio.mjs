@@ -189,7 +189,11 @@ test("1.3 lifecycle: draft→approved→cast; edit-after-cast falls back to draf
   assert.equal(edited.body.blueprint.approvedBy, null, "approval cleared on edit");
 });
 
-test("1.3 lifecycle: agent-kind approve is an explicit 409 (server rejects, ribbon mirrors)", async () => {
+test("1.3 lifecycle: agent kind approves and casts; only trial/sign stay 409", async () => {
+  // fix-agent-document-emit D1 retired the blanket 409: kind only narrows the
+  // pipeline shape (agent documents have no trial/sign lane), it does not
+  // cancel the mint. The old rule kept supply-domain creators from publishing
+  // single-role agents at all.
   const email = "creator-agent@facet.test";
   const created = await api("POST", "/api/blueprints", {
     email,
@@ -197,7 +201,11 @@ test("1.3 lifecycle: agent-kind approve is an explicit 409 (server rejects, ribb
   });
   const id = created.body?.blueprint?.id;
   const approved = await api("POST", `/api/blueprints/${id}/approve`, { email, body: { expectVersion: 1 } });
-  assert.equal(approved.status, 409, "agent-kind approve is rejected with 409");
+  assert.equal(approved.status, 200, JSON.stringify(approved.body));
+  // The lanes that DO not exist for an agent document still refuse loudly.
+  const trial = await api("POST", `/api/blueprints/${id}/trial`, { email, body: {} });
+  assert.equal(trial.status, 409, JSON.stringify(trial.body));
+  assert.equal(trial.body?.kind, "agent", "the refusal names the kind");
 });
 
 test("1.3-trial deferred stub: without RUN_DOMAIN_BASE_URL the trial answers 503 trial_channel_pending (honest degradation)", async () => {
