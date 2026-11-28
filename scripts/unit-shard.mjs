@@ -301,12 +301,21 @@ function main(argv) {
       // So: run plainly first. Only a file that fails to EXIT gets the flag,
       // and that retry is reported, because a green-with-force-exit is weaker
       // evidence than a green without it.
-      const runOnce = (extraFlags) =>
-        spawnSync(
+      // stdout is captured rather than inherited so a file that gets SIGKILLed
+      // at the budget still leaves evidence: without it a timeout is a bare
+      // "somewhere in this file" (test-broadcast-routes hung twice that way and
+      // nobody could tell which case). Output is re-emitted below, so the log
+      // reads the same; only its timing moves to per-file.
+      const runOnce = (extraFlags) => {
+        const r = spawnSync(
           process.execPath,
           ["--test", "--test-concurrency=1", "--test-timeout=60000", ...extraFlags, ...passthrough, file],
-          { cwd: REPO, env: childEnv, stdio: "inherit", timeout: fileLimit, killSignal: "SIGKILL" },
+          { cwd: REPO, env: childEnv, stdio: ["ignore", "pipe", "inherit"], timeout: fileLimit, killSignal: "SIGKILL" },
         );
+        if (r.stdout && r.stdout.length) process.stdout.write(r.stdout);
+        r.captured = r.stdout ? r.stdout.toString("utf8") : "";
+        return r;
+      };
       let res = runOnce([]);
       const neverExited = res.error?.code === "ETIMEDOUT" || (res.signal && res.status === null);
       if (neverExited) {
@@ -317,6 +326,10 @@ function main(argv) {
       if (hitTimeout) {
         timedOut.push(file);
         console.error(`[unit-shard] ✖ 超时（>${Math.round(fileLimit / 1000)}s，已杀掉）：${file}`);
+        const lines = (res.captured ?? "").split("\n").filter((l) => l.trim());
+        const lastCase = [...lines].reverse().find((l) => /^[\s]*[✔✖ℹ]/.test(l));
+        console.error(`[unit-shard]   最后一条用例输出：${lastCase ? lastCase.trim().slice(0, 160) : "(没有输出——卡在模块顶层或首个用例之前)"}`);
+        for (const l of lines.slice(-12)) console.error(`[unit-shard]   | ${l.slice(0, 200)}`);
       } else if (res.status !== 0) {
         failed.push(file);
       }
