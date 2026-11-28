@@ -339,11 +339,15 @@ test("a law-bench API key rides X-API-Key; other tokens ride Bearer", async (t) 
   const { probeSource } = await import("../lib/bench-store.js");
   const store = { base_url: "http://bench.invalid", token_env_ref: "T" };
   await probeSource(store, "lbk_abc", { asset: "ontology", source: SOURCE });
+  await probeSource(store, "fda_abc", { asset: "ontology", source: SOURCE });
   await probeSource(store, "plain-token", { asset: "ontology", source: SOURCE });
   assert.equal(seen[0]["X-API-Key"], "lbk_abc");
   assert.equal(seen[0].Authorization, undefined);
-  assert.equal(seen[1].Authorization, "Bearer plain-token");
+  assert.equal(seen[1]["X-Consumer-Token"], "fda_abc");
   assert.equal(seen[1]["X-API-Key"], undefined);
+  assert.equal(seen[2].Authorization, "Bearer plain-token");
+  assert.equal(seen[2]["X-API-Key"], undefined);
+  assert.equal(seen[2]["X-Consumer-Token"], undefined);
 });
 
 test("a matching digest is bound", async (t) => {
