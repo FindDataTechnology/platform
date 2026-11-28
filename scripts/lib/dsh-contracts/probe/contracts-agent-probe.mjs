@@ -67,6 +67,45 @@ function apply(ctx) {
       };
     },
 
+    // Select a preset on an EXISTING agent (dsh 0.2.2 select/recompose) — the
+    // live blank-session persona swap (persona-live-via-scoped-skills D6). With
+    // firstPromptText the agent is made non-blank first, to exercise the
+    // `agent-preset/locked` refusal.
+    async selectPreset({ sessionId, fromPreset, toPreset, provider, model, firstPromptText, promptText }) {
+      const registry = ctx.agentPresets;
+      const sid = SessionId(sessionId);
+      const handle = await ctx.agents.create({
+        sessionId: sid,
+        meta: { cwd: process.cwd() },
+        agentOptions: { provider, model },
+        ...(fromPreset ? { setup: async (agentCtx) => { await registry.mount(agentCtx, fromPreset); } } : {}),
+      });
+      const runTurn = async (text) => {
+        handle.agent.followup(createUserMessage({ content: [{ type: "text", text }], source: { kind: "user" } }));
+        return Promise.race([
+          handle.agent.whenIdle().then(() => "idle"),
+          sleep(TURN_BUDGET_MS).then(() => "turn-budget-exceeded"),
+        ]);
+      };
+      let firstTurn = null;
+      if (typeof firstPromptText === "string" && firstPromptText) firstTurn = await runTurn(firstPromptText);
+      const presetBefore = registry.composedPreset(handle.agent.ctx) ?? null;
+      let selectOk = false;
+      let selectError = null;
+      let selectCode = null;
+      try {
+        await registry.select(handle.agent, toPreset);
+        selectOk = true;
+      } catch (e) {
+        selectError = firstLine(e);
+        selectCode = typeof e?.code === "string" ? e.code : null;
+      }
+      const presetAfter = registry.composedPreset(handle.agent.ctx) ?? null;
+      let turn = null;
+      if (selectOk && typeof promptText === "string" && promptText) turn = await runTurn(promptText);
+      return { sessionId, presetBefore, presetAfter, selectOk, selectError, selectCode, firstTurn, turn };
+    },
+
     // Mount an UNKNOWN preset: creation must fail BEFORE publication and roll
     // the whole agent back — the residue check is the assertion.
     async badPreset({ sessionId, presetId, provider, model }) {

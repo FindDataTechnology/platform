@@ -109,6 +109,12 @@ blank session swaps persona+skills+tools live (same agent, no restart) and that 
 session is refused. Tool-face re-application after `recompose` depends on the bridge re-running
 `applyMcpToolRestrict`; the probe asserts the narrowed roster follows the new preset.
 
+**Verdict (2026-11-28): (b) CONFIRMED — contract ⑳ PASS, 20/20 locally.** `select` on a blank
+session swapped persona AND scoped skills in place (no restart, same agent); a non-blank session
+was refused with `agent-preset/locked`. The scoped skill row in the preset composition is what
+makes skills swap on the same remount. Remaining to implement: bridge `preset/select`
+(select + `applyMcpToolRestrict`) and `switchPresetToInner` calling it on a blank session.
+
 ## Risks / Trade-offs
 
 - **[Upgrade not landed / composition still moving]** → Design stays a proposal; task 0 re-reads

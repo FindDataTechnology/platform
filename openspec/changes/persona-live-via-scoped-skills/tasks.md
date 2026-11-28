@@ -18,7 +18,7 @@
 
 ## 2. Framework-native fast switch via `select`/`recompose` (D6, supersedes park)
 
-- [ ] 2.0 Probe ⑳: on the 0.2.2 tree, prove `agentPresets.select(agent, id)` on a BLANK session swaps persona+skills+tools live (same agent, no restart, next turn runs the new composition), and a non-blank session is refused with `agent-preset/locked`. Record in design D6.
+- [x] 2.0 **VERIFIED (contract ⑳, 20/20 local):** `agentPresets.select(agent, id)` on a BLANK session swapped persona AND scoped skills in place — no restart, same agent; a non-blank session was refused with `agent-preset/locked`. The framework-native fast switch works; the bridge just needs to expose it (2.1) and the cell to call it (2.2).
 - [ ] 2.1 Bridge: add `preset/select {sessionId, presetId}` → `agentPresets.select(agent, id)` then `applyMcpToolRestrict(agentCtx, id)`; add it to `LIVE_METHODS`. Keep `preset/set` (park) for the pod/resume members that still need creation-time seeding.
 - [ ] 2.2 `switchPresetToInner`: on a blank session, call `preset/select` (no restart, no patch rewrite — the remount carries persona+skills; the tool restrict re-narrows tools). A non-blank session returns the `agent-preset/locked` error (picker is welcome-state only).
 - [ ] 2.3 Guards unchanged: streaming rejection, unknown/broken-id rejection, preference persistence.

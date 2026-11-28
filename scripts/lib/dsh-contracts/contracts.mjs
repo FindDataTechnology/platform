@@ -1700,6 +1700,44 @@ async function contractPersonaSkillScope(ctx) {
   return `ALT session saw its scoped skill; standard did not (${ALT_SKILL_MARKER}) — per-preset skill scope holds`;
 }
 
+// ── Contract ⑳ select/recompose live persona swap (persona-live 2.0) ─────────
+// dsh 0.2.2's select(agent,id) recomposes a BLANK agent in place (no restart)
+// and refuses a non-blank one with agent-preset/locked. Prove: after select on
+// a blank session, the next turn runs under the new persona AND carries its
+// scoped skill (remount swapped both); a non-blank session is refused.
+async function contractSelectPresetLive(ctx) {
+  requireHandshake(ctx);
+  const probe = await probeClient(ctx);
+  const base = { provider: ctx.provider, model: ctx.model };
+  const MARK = `contracts-select-${Date.now()}`;
+  const a = await probe.call("selectPreset", {
+    sessionId: "contracts-select-blank",
+    fromPreset: "standard",
+    toPreset: ALT_PRESET_ID,
+    ...base,
+    promptText: `say ok (${MARK})`,
+  });
+  if (!a.selectOk) throw new Error(`select() on a blank session failed: ${a.selectError}`);
+  if (a.presetAfter !== ALT_PRESET_ID) throw new Error(`select() did not take effect: presetAfter=${a.presetAfter}`);
+  const req = await pollUntil(() => conversationRequest(ctx.dummyLlm.requests, MARK), { timeoutMs: 15_000, intervalMs: 300 });
+  if (!req) throw new Error("no conversation request after select()");
+  const text = `${req.allText || ""}\n${req.system || ""}`;
+  if (!text.includes(ALT_PERSONA_MARKER)) throw new Error("post-select turn did not run under the ALT persona — recompose did not swap the composition");
+  if (!text.includes(ALT_SKILL_MARKER)) throw new Error("post-select turn did not carry the ALT scoped skill — skills did not swap on recompose");
+  const b = await probe.call("selectPreset", {
+    sessionId: "contracts-select-nonblank",
+    fromPreset: "standard",
+    toPreset: ALT_PRESET_ID,
+    ...base,
+    firstPromptText: "first turn",
+    promptText: "second turn",
+  });
+  if (b.selectOk) throw new Error("select() accepted a NON-blank session — the agent-preset/locked guard is missing");
+  const reason = `${b.selectCode || ""} ${b.selectError || ""}`;
+  if (!/agent-preset\/locked/.test(reason)) throw new Error(`non-blank select() refused with an unexpected reason: ${reason.trim()}`);
+  return "blank select() swapped persona+skills in place (no restart); non-blank refused (agent-preset/locked)";
+}
+
 export const CONTRACTS = [
   { id: "boot-handshake-roster", title: "① boot/handshake/roster", run: contractBootHandshakeRoster },
   { id: "closure-resolvable", title: "② closure-resolvable", run: contractClosureResolvable },
@@ -1728,6 +1766,7 @@ export const CONTRACTS = [
   { id: "acp-adapter-mapping", title: "⑰ ACP adapter mapping face", run: contractAcpAdapterMapping },
   { id: "plugin-supply", title: "⑱ plugin supply (bundle roster + persisted toggle)", run: contractPluginSupply },
   { id: "persona-skill-scope", title: "⑲ persona skill scope (per-preset skill layer)", run: contractPersonaSkillScope },
+  { id: "select-preset-live", title: "⑳ select/recompose live persona swap (no restart)", run: contractSelectPresetLive },
 ];
 
 // ── Contract ⑰ (add-harness-adapter): ACP adapter mapping face ───────────────
