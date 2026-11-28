@@ -397,9 +397,11 @@ const EXCLUDE_PATHS = new Set([
   "scripts/test-assistant-packs-content-baseline.mjs",
   "scripts/test-business-teams-content-baseline.mjs",
   "scripts/test-starter-content-baseline.mjs",
-  // desktop update-lane test: imports ../electron/updater-core.js which is
-  // excluded above — the test only exists where the lane exists.
-  "scripts/test-desktop-update.mjs",
+  // NOTE: scripts/test-desktop-update.mjs and scripts/gen-desktop-latest-yml.mjs
+  // now ship. They only ever needed updater-core.js, which is back in the drop
+  // (its internal fallback became env-driven), and the public
+  // desktop-update-e2e workflow calls the generator by path — leaving it out
+  // made that job fail at step one in a tree that otherwise builds.
   // Same lane, same missing module: the release-sync / release-gate plumbing
   // imports electron/updater-core.js (excluded above), so both the tools and
   // their tests only exist where the lane does. Leaving the tests behind made
@@ -407,7 +409,6 @@ const EXCLUDE_PATHS = new Set([
   // (ERR_MODULE_NOT_FOUND, 2026-11-28).
   "scripts/release-sync.mjs",
   "scripts/check-release-gate.mjs",
-  "scripts/gen-desktop-latest-yml.mjs",
   "scripts/test-release-sync.mjs",
   "scripts/test-release-sync-cache.mjs",
   "scripts/test-check-release-gate.mjs",
