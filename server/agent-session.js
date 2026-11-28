@@ -13,6 +13,7 @@ import * as dshProfile from "../dsh-profile.js";
 import { modelEffortKey, resolvePersistedEffort } from "./effort-gate.js";
 import { createCatalogRestartRetry } from "../lib/catalog-restart-retry.js";
 import { composeArtifactContract } from "../lib/artifact-contract.js";
+import { decide, capabilitiesFor } from "../lib/config-apply.js";
 import path from "node:path";
 import fs, { constants as fsConstants } from "node:fs/promises";
 
@@ -1046,6 +1047,13 @@ async function getAgentPresets() {
 // constraint — applying a choice means restarting the child with the preset
 // baked into `initialize`; it then applies to the next (blank) session. The
 // streaming guard matches set_model. Returns { ok, error? }.
+// One stable evidence line per applied config change (runtime-config-apply D6):
+// which surface applied it, or why a restart was needed — so a config-caused
+// restart is distinguishable from a crash restart in the same log stream.
+function logConfigApply(dimension, decision) {
+  console.log(`[config-apply] ${dimension} → ${decision.surface} (${decision.reason})`);
+}
+
 async function switchPresetToInner(id) {
   if (ctx.isStreaming) {
     return { ok: false, error: "Cannot change the agent mode while the agent is responding" };
@@ -1062,6 +1070,13 @@ async function switchPresetToInner(id) {
   if (target.broken) {
     return { ok: false, error: `Agent mode "${id}" is unavailable: ${target.broken}` };
   }
+  // Which surface applies this persona change (runtime-config-apply D3): the
+  // cell's skills face is a single process-level patch, so it never declares
+  // persona-parkable → this resolves to `restart:preset`. The reason is logged
+  // so the restart is a NAMED one, not a silent reboot. (A host that can compose
+  // the full face per session — the runner — parks instead; that path lives in
+  // agent-runner/harness/dsh.js.)
+  const decision = decide({ dimension: "preset", capabilities: capabilitiesFor(ctx.dshBridge) });
   try {
     // Focus rewrite (add-pack-agent-scoping): the scope is derived from the
     // TARGET preset, so both patches are rewritten through the scoped writers
@@ -1084,6 +1099,7 @@ async function switchPresetToInner(id) {
     });
     await dshProfile.writeSkillsPatch({ agentPreset: id });
     await restartWhenFree(() => ctx.dshBridge.restart({ agentPreset: id }));
+    logConfigApply("preset", decision);
     // Restart succeeded — the choice is now the deployment default. Persisted
     // AFTER the restart so a failed restart leaves the previous preference
     // (still reported as current) untouched.

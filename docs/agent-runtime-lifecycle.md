@@ -35,6 +35,27 @@ that turned a 90-second mystery into a one-line answer.
 | `CATALOG_RESTART_MAX_ATTEMPTS` | `3` | Budget for **failed** restarts |
 | `CATALOG_RESTART_MAX_LOOKS` | `120` | Budget for **declines** ("busy", "bridge not ready") — a separate, much larger allowance (10 min) |
 
+## Config-apply decision ladder — which surface applies a change
+
+One pure module (`lib/config-apply.js` → `decide()`) answers "does this config change restart
+the child, or apply live?" So the answer is the same on the cell and the runner instead of
+re-derived in two places. The ladder: a **declared live surface** wins; a change composable
+only at session creation **parks** for the next blank session; otherwise **restart** (and the
+reason is named — `[config-apply] <dimension> → <surface> (<reason>)`).
+
+| Config change | Surface | Why |
+|---|---|---|
+| model / thinking level | `live:model/set` | bridge live method; step-boundary safe |
+| MCP **server set** (add/remove/enable/disable) | `live:mcp-hotswap` | cordis watches the mcp patch; `PLATFORM_MCP_HOTSWAP` on by default |
+| MCP **credential value** | `restart:mcp-credential` | HMR does not deliver Authorization header-value changes |
+| persona / agent preset | `restart:preset` on the cell; `live:preset/set-park` only where `persona-parkable` | cell skills face is one process-level patch, so a parked persona would leak skills; the runner's per-member home can park |
+| workspace / cwd | `restart:cwd` | no per-session working directory exists |
+| skills patch | `restart:skills` | skills-patch hot-swap unverified — conservative |
+| plugin bundle layer | `live:plugins/set_enabled` | plugin-manager toggle + reload |
+
+The persona row is the one remaining frequent restart; making it live needs a verified
+per-session skills face (or verified skills hot-swap), which is a separate change.
+
 ## Three invariants worth defending in review
 
 1. **Delivery is judged by the child, not by the call.** After a restart, read the child's own
