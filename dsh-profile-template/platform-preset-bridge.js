@@ -86,7 +86,7 @@ class PlatformSdkServer extends HarnessSdkJsonRpcServer {
   // Custom RPC methods this bridge adds over the stock 3-RPC SDK surface. The
   // host probes `platform/capabilities` once per spawn and degrades to the
   // legacy restart paths when the method set is missing (older child).
-  static LIVE_METHODS = ["model/set", "session/cancel", "tools/set", "preset/set"];
+  static LIVE_METHODS = ["model/set", "session/cancel", "tools/set", "preset/set", "preset/select"];
   // installModelSelection refs by dsh session id — the mutable model selection
   // a `model/set` flips. Populated as sessions are (lazily) created.
   #selections = new Map();
@@ -384,6 +384,36 @@ class PlatformSdkServer extends HarnessSdkJsonRpcServer {
     return { ok: true };
   }
 
+  // `preset/select {sessionId, presetId}` (persona-live-via-scoped-skills D6) —
+  // the framework-native live persona swap. If the session's agent is live and
+  // BLANK, `agentPresets.select(agent, id)` recomposes it in place (no restart)
+  // and `applyMcpToolRestrict` re-narrows its tool face; the next turn runs the
+  // new composition. A NON-blank session is refused by the framework
+  // (`agent-preset/locked`) — the caller surfaces it, never restarts. A session
+  // whose agent does not exist yet parks (same as `preset/set`), composed at
+  // creation. Either way, no process restart.
+  async #rpcPresetSelect(params) {
+    const sessionId = typeof params?.sessionId === "string" ? params.sessionId : "";
+    const presetId = typeof params?.presetId === "string" ? params.presetId.trim() : "";
+    if (!sessionId || !presetId) throw new Error("preset/select requires string sessionId and presetId");
+    const agent = this.sessions.get(sessionId)?.handle?.agent;
+    if (agent === undefined) {
+      this.#pendingPresets.set(sessionId, presetId);
+      return { ok: true, applied: "parked" };
+    }
+    const presets = this.ctx.get("agentPresets");
+    if (presets === undefined) throw new Error("preset/select: no agentPresets service");
+    // Throws agent-preset/locked on a non-blank session (the framework guard);
+    // that error is the honest answer to "change persona mid-conversation".
+    await presets.select(agent, presetId);
+    try {
+      applyMcpToolRestrict(agent.ctx, presetId);
+    } catch (e) {
+      this.ctx.logger?.warn?.(`preset/select: tool-restrict re-apply failed: ${String(e)}`);
+    }
+    return { ok: true, applied: "live", id: presetId };
+  }
+
   // `session/cancel { sessionId }` — abort the session's active turn via dsh's
   // native agent.cancel, converging on whenIdle (bounded: the host's finishTurn
   // also fires from the session.status idle notification, so a slow drain never
@@ -429,6 +459,7 @@ class PlatformSdkServer extends HarnessSdkJsonRpcServer {
     if (method === "session/cancel") return this.#rpcSessionCancel(params);
     if (method === "tools/set") return this.#rpcToolsSet(params);
     if (method === "preset/set") return this.#rpcPresetSet(params);
+    if (method === "preset/select") return this.#rpcPresetSelect(params);
     if (method === "presets/list") {
       const presets = this.ctx.get("agentPresets");
       if (presets === undefined) return [];

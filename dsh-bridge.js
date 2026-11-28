@@ -338,6 +338,18 @@ export class DshBridge {
     return true;
   }
 
+  // Live blank-session persona swap (persona-live-via-scoped-skills D6): the
+  // bridge composes `preset/select` → agentPresets.select (in-place recompose,
+  // no restart) when the session's agent is live and blank, or parks it when
+  // not created yet. A non-blank session rejects with `agent-preset/locked`
+  // (the framework guard) — the caller surfaces it, never restarts.
+  async selectPreset({ sessionId, presetId }) {
+    this.#requireReady();
+    const res = await this.#client.request("preset/select", { sessionId, presetId });
+    this.#preparedPresets.set(sessionId, presetId);
+    return res;
+  }
+
   async #spawn() {
     // Route exclusivity at boot (harden-plugin-supply-gates D5, fail closed):
     // the write path already refuses to COMPOSE a foreign model route, but the

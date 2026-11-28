@@ -19,9 +19,10 @@
 ## 2. Framework-native fast switch via `select`/`recompose` (D6, supersedes park)
 
 - [x] 2.0 **VERIFIED (contract ⑳, 20/20 local):** `agentPresets.select(agent, id)` on a BLANK session swapped persona AND scoped skills in place — no restart, same agent; a non-blank session was refused with `agent-preset/locked`. The framework-native fast switch works; the bridge just needs to expose it (2.1) and the cell to call it (2.2).
-- [ ] 2.1 Bridge: add `preset/select {sessionId, presetId}` → `agentPresets.select(agent, id)` then `applyMcpToolRestrict(agentCtx, id)`; add it to `LIVE_METHODS`. Keep `preset/set` (park) for the pod/resume members that still need creation-time seeding.
-- [ ] 2.2 `switchPresetToInner`: on a blank session, call `preset/select` (no restart, no patch rewrite — the remount carries persona+skills; the tool restrict re-narrows tools). A non-blank session returns the `agent-preset/locked` error (picker is welcome-state only).
-- [ ] 2.3 Guards unchanged: streaming rejection, unknown/broken-id rejection, preference persistence.
+- [x] 2.1 Bridge `preset/select {sessionId, presetId}` added: live agent → `agentPresets.select` + `applyMcpToolRestrict` (in-place, no restart); not-created → park. Added to `LIVE_METHODS`. `preset/set` (park) kept. Client `dshBridge.selectPreset` added.
+- [x] 2.2 `switchPresetToInner`: when `persona-parkable` is true (flag on AND bridge declares `preset/select`), it calls `selectPreset` (no patch rewrite, no restart); a non-blank session surfaces `agent-preset/locked`. Legacy restart path untouched for flag-off.
+- [ ] 2.3 Guards unchanged: streaming rejection, unknown/broken-id rejection, preference persistence. (Verified: 20/20 flag-off unchanged; the live branch reuses the same guards.)
+- [ ] 2.4 **Before flipping the flag**, two gaps: (a) bridge-level probe (contracts drive the probe plugin, not the bridge JSON-RPC `preset/select`) — add one; (b) MCP tool face for **custom** presets (`applyMcpToolRestrict` falls back to the whole-home map when the preset isn't in `byPreset`) — extend the tool-filter to cover custom presets, so a live select of a custom preset doesn't expose the boot persona's tools.
 
 ## 3. Flip the capability and test (after 2.0 green)
 

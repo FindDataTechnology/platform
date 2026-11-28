@@ -1081,7 +1081,27 @@ async function switchPresetToInner(id) {
   // get the tool face from `byPreset`; custom presets do not, so parking them
   // today would leak the boot persona's MCP tools. Until that half lands, the
   // cell keeps the named restart (persona-live-via-scoped-skills design D4).
-  const decision = decide({ dimension: "preset", capabilities: capabilitiesFor(ctx.dshBridge) });
+  // persona-parkable requires BOTH faces composable per session: the skill face
+  // via scoped rows (flag on) AND the live select method on the bridge. With
+  // both, the cell uses preset/select (no restart); otherwise the named restart.
+  const personaParkable = dshProfile.personaScopedSkillsEnabled() && ctx.dshBridge?.hasLiveMethod?.("preset/select") === true;
+  const decision = decide({ dimension: "preset", capabilities: capabilitiesFor(ctx.dshBridge, { personaParkable }) });
+  if (decision.live) {
+    // Live blank-session swap (D6): recompose in place, no restart, no patch
+    // rewrite. A non-blank session is refused by the framework (agent-preset/
+    // locked) and surfaced as an error — never a silent restart.
+    try {
+      await ctx.dshBridge.selectPreset({ sessionId: ctx.dshSessionId, presetId: id });
+      logConfigApply("preset", decision);
+      ctx.db.setPreference("agent.preset", id);
+      ctx.currentPreset = id;
+      ctx.broadcast({ type: "current_preset", id });
+      return { ok: true };
+    } catch (err) {
+      console.error("[dsh] preset select failed:", err.message);
+      return { ok: false, error: err.message };
+    }
+  }
   try {
     // Focus rewrite (add-pack-agent-scoping): the scope is derived from the
     // TARGET preset, so both patches are rewritten through the scoped writers
