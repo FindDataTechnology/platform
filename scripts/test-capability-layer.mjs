@@ -225,3 +225,33 @@ test("pack 内联的 skill 不因 registry 可见性而被藏掉", () => {
   assert.ok(inlined, "内联 skill 必须在结果里");
   assert.notEqual(inlined.opaque, true, "内联 skill 不得被投影成占位");
 });
+
+// 5.3：团队结构把能力面当作投影（不持有字段、依赖单向）。
+test("团队结构的能力投影：返回 scope=team 的推导，且不新增真源字段", async () => {
+  const { projectCapabilitiesForTeam } = await import("../lib/team-structure.js");
+  const doc = {
+    name: "样例团队", version: "1.0.0", description: "d", category: "fleet",
+    skills: [{ name: "s1", description: "S1", content: "x".repeat(300) }],
+    mcpServers: [{ registryName: "srv", allowTools: ["t1"] }],
+    agents: [{ id: "a1", name: "岗1", persona: "p", resources: { skills: ["s1"] } }],
+    fleet: { name: "样例团队", members: [{ ref: "m1", title: "岗1", target: { kind: "pack-preset", packId: "{{PACK_ID}}", presetId: "a1" } }] },
+  };
+  const r = projectCapabilitiesForTeam(doc);
+  assert.equal(r.ok, true, JSON.stringify(r.reason));
+  assert.equal(r.scope, "team");
+  assert.ok(Array.isArray(r.capabilities));
+});
+
+test("团队声明不合法 ⇒ 能力面如实不可得，不回落到全包", async () => {
+  const { projectCapabilitiesForTeam } = await import("../lib/team-structure.js");
+  const r = projectCapabilitiesForTeam({ name: "x", fleet: { members: "not-an-array" } });
+  assert.equal(r.ok, false);
+  assert.ok(r.reason, "必须给出原因");
+  assert.equal(r.capabilities, undefined, "不许回落到一份看起来正常的能力表");
+});
+
+test("依赖单向：capability-layer 不 import team-structure（无环）", async () => {
+  const fs = await import("node:fs/promises");
+  const src = await fs.readFile(new URL("../lib/capability-layer.js", import.meta.url), "utf8");
+  assert.ok(!/from "\.\/team-structure\.js"/.test(src), "capability-layer 不得反向依赖 team-structure");
+});

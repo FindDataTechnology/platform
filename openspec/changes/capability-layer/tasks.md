@@ -36,4 +36,4 @@
 
 - [ ] 5.1 5 个既有消费面（市场卡片 / 详情页 / 萬星控制台 / 团队控制台 / 机器面）改为读新推导，输出与改动前逐字节一致
 - [x] 5.2 生产只读比对 **120/120 样本三面逐字段一致**，包装无损
-- [ ] 5.3 **未做**：需要 `unify-team-structure-ir` 落地时对接。本 change 已提供 `scope=team` 视图，但那边的消费改动属于另一个 change
+- [x] 5.3 已对接：`lib/team-structure.js` 新增 `projectCapabilitiesForTeam(doc, {memberRef})`，把能力面作为团队的**投影**而非第二个真源（不持有任何字段，只把同一份 manifest 交给 `deriveCapabilities(scope=team)`）。团队声明不合法时返回 `{ok:false, reason}`，不回落到全包。依赖单向：team-structure → capability-layer，无环（单测钉住）
