@@ -186,6 +186,14 @@ test("red proof: HEAD importing a module that is not in HEAD is caught", (t) => 
 test("red proof: a branch forked off an old point is caught as behind", (t) => {
   const dir = scratchWorktree(t);
   if (!dir) return;
+  // The public snapshot is a single-commit export, so HEAD~40 cannot exist
+  // there. That is an impossible fixture, not a failure of the gate — skip with
+  // the reason instead of reddening CI on every snapshot.
+  const depth = Number(git(dir, "rev-list", "--count", "HEAD"));
+  if (!Number.isFinite(depth) || depth < 41) {
+    t.skip(`history too shallow (${depth} commit(s)) — cannot fork 40 commits back`);
+    return;
+  }
   try {
     // Fork 40 commits back, then add one commit so it is genuinely divergent
     // (not an ancestor — an ancestor is a legitimate side branch, and the gate
