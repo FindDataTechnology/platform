@@ -326,6 +326,26 @@ test("a per-cell row wins over the env binding", () => {
   assert.equal(store.id, "row");
 });
 
+test("a law-bench API key rides X-API-Key; other tokens ride Bearer", async (t) => {
+  const seen = [];
+  const original = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    seen.push(init?.headers ?? {});
+    return { ok: true, status: 200, json: async () => ({ digest: "a".repeat(64) }) };
+  };
+  t.after(() => {
+    globalThis.fetch = original;
+  });
+  const { probeSource } = await import("../lib/bench-store.js");
+  const store = { base_url: "http://bench.invalid", token_env_ref: "T" };
+  await probeSource(store, "lbk_abc", { asset: "ontology", source: SOURCE });
+  await probeSource(store, "plain-token", { asset: "ontology", source: SOURCE });
+  assert.equal(seen[0]["X-API-Key"], "lbk_abc");
+  assert.equal(seen[0].Authorization, undefined);
+  assert.equal(seen[1].Authorization, "Bearer plain-token");
+  assert.equal(seen[1]["X-API-Key"], undefined);
+});
+
 test("a matching digest is bound", async (t) => {
   const original = globalThis.fetch;
   globalThis.fetch = async () => ({
