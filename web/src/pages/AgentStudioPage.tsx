@@ -675,7 +675,12 @@ export function AgentStudioPage({
   };
 
   const adoptAi = (picked: Set<DraftField["key"]>, draft: Record<string, unknown>) => {
-    if (!content) return;
+    if (!content || !doc) return;
+    // 8.4 telemetry — the two `emit` points (preset vs prose), dropped by the
+    // 7ed99c804 page rewrite. Time-to-first-emit counts the moment the user
+    // adopts AI output; the split tells a persona adoption from a prose one.
+    if (picked.has("persona")) recordStudioMetric({ type: "emit", at: Date.now(), docId: doc.id, emit: "preset" });
+    else recordStudioMetric({ type: "emit", at: Date.now(), docId: doc.id, emit: "draft" });
     const next: BlueprintContent = { ...content };
     const b0 = { ...(content.boundary ?? {}) };
     if (picked.has("name") && typeof draft.name === "string" && draft.name.trim()) b0.name = draft.name;
