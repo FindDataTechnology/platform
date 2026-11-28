@@ -410,3 +410,29 @@ openspec: builder-team-templates）在对话内组稿、校验、落池。直通
 
 - **WHEN** 对既有官方 starter 种子与已上架蓝图重跑校验链
 - **THEN** 本段不新增任何 finding（自引用全部命中、跨包引用全部豁免）
+
+### Requirement: 成员指向本包角色的引用必须命中 agents，existing-persona 除外
+
+结构校验 SHALL 核对 `pack-preset` 成员在本包自引用（`packId` 缺省或为 `{{PACK_ID}}` / `{{PACK_ID:self}}`）时的 `presetId` 是否命中同一 manifest 的 `agents[].id`，不命中 SHALL 报错点名成员与缺失的 id。
+
+`existing-persona` MUST NOT 被要求命中本包 `agents[]`：该 kind 解析的是运行时 catalog（`fleet-provisioner.js` 的 `resolveExisting`），指向的是部署时由买家指定的既有角色，不是包内声明的角色。
+
+#### Scenario: pack-preset 指向未声明角色
+- **WHEN** 一个成员声明 `{kind: "pack-preset", packId: "{{PACK_ID}}", presetId: "x"}` 且 `agents[]` 无 `x`
+- **THEN** 校验报错，点名该成员与 `x`
+
+#### Scenario: existing-persona 指向包外角色不报错
+- **WHEN** 一个成员声明 `{kind: "existing-persona", id: "buyer-chosen-persona"}`，而 manifest 的 `agents[]` 里没有它
+- **THEN** 校验不报错——那是运行时 catalog 的 id，由部署方提供
+
+### Requirement: 只有已实现的占位符形态可豁免
+
+校验 SHALL 仅豁免**存在解析器**的占位符：`${param}` 形式（实化期取值）与 `{{PACK_ID:...}}` 形式（铸造期解析）。任何其它形态的模板占位符 SHALL 被当作未解析引用报错，MUST NOT 静默豁免。
+
+#### Scenario: 无解析器的占位符被拒
+- **WHEN** 成员指向 `{{RISK_PERSONA}}`，该形态没有任何解析实现
+- **THEN** 校验报错，说明这个占位符没有解析器，而不是放行
+
+#### Scenario: 已实现的占位符仍豁免
+- **WHEN** 成员指向 `${chosen_persona}`
+- **THEN** 校验不报错（实化期才定值）
