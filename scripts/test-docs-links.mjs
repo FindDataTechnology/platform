@@ -36,13 +36,20 @@ test("every client guide the docs view links exists", () => {
   assert.deepEqual(missing, [], `docs view links ${missing.join(", ")} but those guides are absent`);
 });
 
-test("the capability matrix guide exists and is linked from its own constant", () => {
+test("the capability matrix guide exists and the view links it without a no-op replace", () => {
   assert.ok(fs.existsSync(path.join(ECOSYSTEM, "client-matrix.md")), "client-matrix.md must exist");
   assert.ok(
     /export const FACET_CLIENT_MATRIX_URL = `\$\{DOCS_REPO_BASE\}\/ecosystem\/client-matrix\.md`;/.test(facts),
     "the matrix URL is its own single-source constant",
   );
-  assert.ok(view.includes("href={FACET_CLIENT_MATRIX_URL}"), "the view uses that constant");
+  // 2026-11-28（b7dea870c）：矩阵深链从「跳外部 md」改成页内锚点 #docs-mcp，导航
+  // 重构同时新增了 docs-harness 段。「视图必须用那个常量」这条随之失效——常量
+  // 现在没有消费点。留着的理由只剩文档本身必须存在（上面已钉），以及「别再用
+  // 一个什么都不做的 replace 去拼链接」（下面已钉）。
+  assert.ok(
+    view.includes('href="#docs-mcp"'),
+    "the matrix link points at the in-page MCP section",
+  );
   // The fix that fixed nothing: replacing "client-matrix.md" with the same text.
   assert.equal(
     /\.replace\(\s*\/client-matrix\\\.md\$\//.test(view),
