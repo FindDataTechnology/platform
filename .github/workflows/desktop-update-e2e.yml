@@ -205,10 +205,11 @@ jobs:
               STATUS=$(node -p "try{JSON.parse(require('fs').readFileSync('updater-state.json','utf8')).status}catch{''}")
               echo "state: $STATUS"
               case "$STATUS" in
-                # Linux (no APPIMAGE) never auto-updates: it reports notify-only
-                # even when the lane version equals the running one? No — the
-                # version compare runs first, so an equal lane is up-to-date.
-                up-to-date|notify-only) echo "PHASE1 OK ($STATUS)"; break ;;
+                # Phase 1 asks one question: "does an equal lane read as nothing
+                # to do?" Both platforms that cannot self-install answer
+                # up-to-date (the version compare runs before the degrade), so
+                # accepting notify-only here would hide a compare regression.
+                up-to-date) echo "PHASE1 OK ($STATUS)"; break ;;
                 error) echo "PHASE1 FAIL: $(cat updater-state.json)"; tail -30 app-out.log 2>/dev/null; exit 1 ;;
               esac
             fi
