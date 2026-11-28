@@ -70,7 +70,7 @@ const USAGE = `facet v${VERSION} — 谦面智能体安装器 / 萬星调用者�
   facet key provision [--target <t>] [--key sk-…] [--router <url>]
                           [--email <e> --password <p>] [--group <id>] [--name <n>]
   facet key status [--key sk-…] [--router <url>]
-  facet publish <manifest.json | packRef> [--from <自部署实例>] [--listing <挂牌.json>]
+  facet publish <manifest.json | packRef> [--from <自部署实例>] [--listing <挂牌.json>] [--dry-run]
                           [--market <url>] [--pack-id <官方id>] [--new] [--no-open]
   facet self-test [--target <t>]    # 凭据自检：三种状态各断言一次（离线，不碰真 ~/.facet）
   facet help | --version
@@ -155,6 +155,7 @@ function parseArgs(argv) {
     else if (a === "--market") out.market = rest.shift();
     else if (a === "--pack-id") out.packId = rest.shift();
     else if (a === "--listing") out.listingFile = rest.shift();
+    else if (a === "--dry-run") out.dryRun = true;
     else if (a === "--limit") out.limit = rest.shift();
     else if (a === "--line") out.line = rest.shift();
     else if (a === "--species") out.species = rest.shift();
@@ -1650,7 +1651,7 @@ async function keyRun(opts) {
 }
 
 
-export { parseArgs, extractPackId, targetDir, SKILLS_SUBDIR, MCP_TARGETS };
+export { parseArgs, extractPackId, targetDir, SKILLS_SUBDIR, MCP_TARGETS, publishRun };
 
 // Both sides go through realpath: npm/npx run the bin through a symlink in
 // node_modules/.bin, so argv[1] is the link while import.meta.url is already
@@ -2287,6 +2288,12 @@ async function publishRun(opts) {
     }
     manifest = attachListing(manifest, listing);
     console.log(`挂牌：${listing.asset.kind} ${listing.asset.id}@${listing.asset.version}（unverified，不可出租）`);
+  }
+
+  if (opts.dryRun) {
+    console.log("dry-run：未发起网络请求、未配对、未发布");
+    console.log(JSON.stringify({ packId: opts.packId ?? null, manifest }, null, 2));
+    return;
   }
 
   const device = await ensurePublishDevice();

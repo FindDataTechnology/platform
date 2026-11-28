@@ -15,7 +15,7 @@
     "node": ">=20"
   },
   "dependencies": {
-    "@finddatatechnology/run-card": "github:FindDataTechnology/run-card#v0.1.1"
+    "@finddatatechnology/run-card": "^0.1.1"
   },
   "publishConfig": {
     "access": "public"
