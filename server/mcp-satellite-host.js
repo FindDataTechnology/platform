@@ -221,6 +221,7 @@ export function createMcpSatelliteHost({ satellites = [], host = "127.0.0.1", po
     }
     const server = buildEndpoint(name, fleetIdentityFromHeaders(req.headers), fleetBridgeFromHeaders(req.headers));
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
+    const reqT0 = Date.now();
     res.on("close", () => {
       transport.close().catch(() => {});
       server.close().catch(() => {});
@@ -228,8 +229,12 @@ export function createMcpSatelliteHost({ satellites = [], host = "127.0.0.1", po
     try {
       await server.connect(transport);
       await transport.handleRequest(req, res, body);
+      // Per-request timing: during a dsh cold boot the 13 endpoints each get
+      // initialize + tools/list; these lines show how much of the ~30s handshake
+      // is the MCP side vs dsh's own profile compose (reduce-cold-boot task 3).
+      logger.log(`[satellite-host] req ${name} ${req.method} ${Date.now() - reqT0}ms`);
     } catch (err) {
-      logger.error(`[satellite-host] ${name} request failed: ${err?.message || err}`);
+      logger.error(`[satellite-host] ${name} request failed after ${Date.now() - reqT0}ms: ${err?.message || err}`);
       if (!res.headersSent) {
         res.writeHead(500, { "content-type": "application/json" });
         res.end(JSON.stringify({ jsonrpc: "2.0", error: { code: -32603, message: "internal error" }, id: null }));
