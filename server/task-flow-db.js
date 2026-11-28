@@ -62,6 +62,32 @@ export function createTaskFlowDatabase({ file } = {}) {
   )`);
   db.exec(`CREATE INDEX IF NOT EXISTS idx_task_flow_reassign_task ON task_flow_reassignments(task_id, at)`);
 
+  // Completion cost, stamped by the background stamper (never on the board
+  // read path). USD is the billing truth when a metered usage row was
+  // attributed; otherwise it is NULL and `reason` says why. Tokens are not
+  // stored here — the engine's history is their single source.
+  db.exec(`CREATE TABLE IF NOT EXISTS task_costs (
+    task_id TEXT PRIMARY KEY,
+    usd REAL,
+    basis TEXT NOT NULL,
+    source TEXT,
+    window_start INTEGER,
+    window_end INTEGER,
+    reason TEXT,
+    updated_at INTEGER NOT NULL
+  )`);
+
+  const rowToCost = (row) => ({
+    taskId: row.task_id,
+    usd: row.usd === null ? null : Number(row.usd),
+    basis: row.basis,
+    source: row.source,
+    windowStart: row.window_start,
+    windowEnd: row.window_end,
+    reason: row.reason,
+    updatedAt: row.updated_at,
+  });
+
   const rowToFlow = (row) => ({
     flowId: row.flow_id,
     name: row.name,
@@ -145,11 +171,35 @@ export function createTaskFlowDatabase({ file } = {}) {
         reason: r.reason,
       }));
     },
+
+    /** Stamped completion cost for a set of cards (board read path: no IO beyond this). */
+    costsOf(taskIds = []) {
+      const ids = taskIds.filter(Boolean);
+      if (ids.length === 0) return new Map();
+      const rows = db.prepare(`SELECT * FROM task_costs WHERE task_id IN (${ids.map(() => "?").join(",")})`).all(...ids);
+      return new Map(rows.map((r) => [r.task_id, rowToCost(r)]));
+    },
+
+    getCost(taskId) {
+      const row = db.prepare("SELECT * FROM task_costs WHERE task_id = ?").get(taskId);
+      return row ? rowToCost(row) : null;
+    },
+
+    putCost({ taskId, usd = null, basis = "unknown", source = null, windowStart = null, windowEnd = null, reason = null }) {
+      db.prepare(
+        `INSERT INTO task_costs (task_id, usd, basis, source, window_start, window_end, reason, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(task_id) DO UPDATE SET
+           usd = excluded.usd, basis = excluded.basis, source = excluded.source,
+           window_start = excluded.window_start, window_end = excluded.window_end,
+           reason = excluded.reason, updated_at = excluded.updated_at`,
+      ).run(taskId, usd, basis, source, windowStart, windowEnd, reason, Date.now());
+      return this.getCost(taskId);
+    },
   };
 }
 
-function safeParse(raw, fallback) {
-  try {
+function safeParse(raw, fallback) {  try {
     const v = JSON.parse(raw);
     return v ?? fallback;
   } catch {

@@ -337,4 +337,5 @@ test("8.5 a server-attributed USD is read as the billing truth", () => {
   });
   assert.equal(got.cost.usd, 0.0421);
   assert.equal(got.cost.reason, null);
+  assert.equal(got.cost.basis, "sub2api_actual_cost");
 });

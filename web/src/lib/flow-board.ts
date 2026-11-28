@@ -295,7 +295,7 @@ export function buildFlowDeclaration(draft: DeclarationDraft) {
 export interface CompletionReadout {
   duration_s: number | null;
   quality: "pass" | "fail" | "unknown";
-  cost: { usd: number | null; tokens: number | null; reason: string | null };
+  cost: { usd: number | null; tokens: number | null; basis: string | null; reason: string | null };
 }
 
 function totalTokens(history: FlowCard["history"] = []): number | null {
@@ -339,6 +339,7 @@ export function completionReadout(card: FlowCard): CompletionReadout {
     cost: {
       usd,
       tokens: totalTokens(card.history),
+      basis: card.cost_basis ?? null,
       reason: usd !== null ? null : card.cost_unknown_reason ?? "usd not attributed",
     },
   };

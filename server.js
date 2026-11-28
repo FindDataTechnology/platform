@@ -159,6 +159,7 @@ import { recordRejection, prune, summarizeRejections } from "./lib/report-reject
 import { pickMemberIdentity, describeCandidates } from "./lib/member-identity.js";
 import { registerBoardRoutes } from "./server/routes/boards.js";
 import { registerFlowRoutes } from "./server/routes/flows.js";
+import { startTaskCostStamper } from "./server/task-cost-stamper.js";
 // ERP 纵向 REST 服务面同源代理（add-erp-supply-chain-gateway-proxy）：
 // 客户端 X-ERP-* 一律剥离、服务端按会话注入、无会话 401（fail-closed）。
 import { ERP_PROXY_PREFIX, SHOP_PROXY_PREFIX, registerErpProxyRoutes } from "./server/routes/erp-proxy.js";
@@ -385,6 +386,9 @@ registerTaskRoutes(ctx);
 // dispatch face's own — the live catalog lookup — so a station naming a roster
 // persona resolves here exactly as it does from /api/fleets/:id/dispatch.
 registerFlowRoutes({ ...ctx, fleetTargetResolver: resolveFleetTarget, chatHistory });
+// Completion cost is stamped in the background; the board reads local rows.
+// TASK_COST_STAMPER=0 disables it (tests, single-shot tooling).
+if (process.env.TASK_COST_STAMPER !== "0") startTaskCostStamper();
 // Desktop fleet console lane (add-desktop-fleet-console): local runner live
 // snapshot + public registry catalog, both proxied behind standard cell auth.
 registerWanxingFleetRoutes(ctx);
