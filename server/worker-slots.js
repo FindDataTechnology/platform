@@ -233,9 +233,54 @@ export function attachWorkerPool(ctx, { spawnBridge = null, idleReapMs = IDLE_RE
       console.warn(`[worker-pool] ledger begin failed for ${task.id}: ${e?.message || e}`);
     }
     let settled = false;
-    const settle = (out) => {
+    // Run workbench (fleet-run-workbench §2): the per-run bench acquired below.
+    // Null means off / no provider — the byte-identical path.
+    let workbench = null;
+    const settle = async (out) => {
       if (settled) return out;
       settled = true;
+      // Workbench finalize — BEFORE the ledger record so the turn detail carries
+      // the run's address + change list + quota reading. Release runs in a
+      // finally so a failed cleanup can never hold the slot (spec §5.10), and a
+      // quota breach turns the round into a named failure (§5.5).
+      if (workbench) {
+        try {
+          let changes = null;
+          try {
+            changes = (await ctx.runWorkbench?.changes?.(workbench)) ?? null;
+          } catch (e) {
+            console.warn(`[worker-pool] workbench changes failed for ${task.id}: ${e?.message || e}`);
+          }
+          let usage = null;
+          try {
+            usage = (await ctx.runWorkbench?.usage?.(workbench)) ?? null;
+          } catch (e) {
+            console.warn(`[worker-pool] workbench usage failed for ${task.id}: ${e?.message || e}`);
+          }
+          const wbDetail = {
+            workbench: { cwd: workbench.cwd, backend: workbench.backend, workbenchRef: workbench.workbenchRef },
+            ...(changes ? { workbenchChanges: changes } : {}),
+            ...(usage ? { workbenchQuota: usage } : {}),
+          };
+          out = { ...out, detail: { ...(out?.detail ?? {}), ...wbDetail } };
+          if (usage?.over) {
+            out = {
+              ...out,
+              ok: false,
+              error: `工作台超配额（${usage.mb}MB / 上限 ${usage.limitMb}MB）`,
+              detail: { ...out.detail, workbenchQuota: usage },
+            };
+          }
+        } finally {
+          try {
+            await ctx.runWorkbench?.release?.(workbench);
+          } catch (e) {
+            console.warn(`[worker-pool] workbench release failed for ${task.id}: ${e?.message || e}`);
+          }
+          workbench = null;
+        }
+      }
+
       // The model this round ACTUALLY ran on. Three sources in specificity
       // order, mirroring the serial chain's settle-time rule (cron-runner
       // `out?.usage?.model ?? ctx.session?.model?.id ?? out?.models`):
@@ -281,6 +326,33 @@ export function attachWorkerPool(ctx, { spawnBridge = null, idleReapMs = IDLE_RE
       }
       return out;
     };
+    // Acquire the per-run bench when the run declared `auto` and a provider is
+    // wired. A create failure settles interrupted naming the reason and never
+    // falls back to the shared directory or prompts (spec §5.3). Off / no
+    // provider leaves `workbench` null — the byte-identical path (§5.1).
+    let wantsWorkbench = false;
+    try {
+      wantsWorkbench = resolveTaskWorkbench(task) === "auto";
+    } catch {
+      wantsWorkbench = false;
+    }
+    if (wantsWorkbench && typeof ctx.runWorkbench?.acquire === "function") {
+      try {
+        workbench = await ctx.runWorkbench.acquire(task, {
+          fleetId: fleetTagOf(task)?.fleetId ?? null,
+          memberId: fleetTagOf(task)?.memberId ?? null,
+        });
+      } catch (e) {
+        return settle({ ok: false, interrupted: true, error: e?.message || String(e) });
+      }
+      // Point THIS child at the bench so the round runs inside it, not in the
+      // deployment directory (spec §5.2 isolation).
+      try {
+        await worker.bridge.restart?.({ cwd: workbench.cwd });
+      } catch (e) {
+        console.warn(`[worker-pool] workbench cwd switch failed for ${task.id}: ${e?.message || e}`);
+      }
+    }
     // A turn claimed while the runtime is restarting can never run (ledger E28,
     // live 2026-11-09: `spawned worker-1 for persona hotel-watch-scout` at
     // 23:36:16, `credential change: runtime child restarted` at 23:36:22 — the

@@ -50,6 +50,7 @@ import { registerDelegationRoutes } from "./server/routes/delegation.js";
 import { registerFleetArchitectRoutes } from "./server/fleet-architect.js";
 import { attachDelegationAggregator } from "./server/delegation-aggregator.js";
 import { attachWorkerPool } from "./server/worker-slots.js";
+import { createRunWorkbenchHost } from "./server/run-workbench-host.js";
 import { attachMcBridge } from "./server/mc-bridge.js";
 import { registerMpRoutes } from "./server/routes/mp.js";
 import { registerAppRoutes } from "./server/routes/app.js";
@@ -2602,6 +2603,12 @@ attachDelegationAggregator(ctx).rearm();
 // Worker pool (TASK_WORKER_MAX; 0 = inert, exactly today's serial semantics).
 // Attached after the engine so the slot dispatcher registers against the
 // initialized engine; ctx.workerPool feeds the aggregator's drain gate.
+// Run workbench (fleet-run-workbench §2): the provider the pool acquires from.
+// Inert until a task declares `workbench: "auto"` — off tasks never touch it.
+ctx.runWorkbench = createRunWorkbenchHost({
+  base: ctx.workerSpawnParams.cwd,
+  dataRoot: path.join(storeDir("data"), "run-workbench"),
+});
 ctx.workerPool = attachWorkerPool(ctx);
 // Mandate revalidation gate (add-turn-mandate-lane): a mandate-carrying
 // event-wake task re-executing revalidates against the CURRENT signal-source
