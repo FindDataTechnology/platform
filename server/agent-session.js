@@ -1076,6 +1076,11 @@ async function switchPresetToInner(id) {
   // so the restart is a NAMED one, not a silent reboot. (A host that can compose
   // the full face per session — the runner — parks instead; that path lives in
   // agent-runner/harness/dsh.js.)
+  // persona-parkable stays FALSE until BOTH the skill face (proven, contract ⑲)
+  // AND the MCP tool face are per-session for the target preset. Pack personas
+  // get the tool face from `byPreset`; custom presets do not, so parking them
+  // today would leak the boot persona's MCP tools. Until that half lands, the
+  // cell keeps the named restart (persona-live-via-scoped-skills design D4).
   const decision = decide({ dimension: "preset", capabilities: capabilitiesFor(ctx.dshBridge) });
   try {
     // Focus rewrite (add-pack-agent-scoping): the scope is derived from the

@@ -2431,56 +2431,42 @@ export function writeToolDescriptionOverlay(briefs, { dirs = null } = {}) {
 // the same invariant writeMcpPatch applies.
 const SKILLS_PATCH_PATH = join(DSH_HOME, "profiles", PROFILE_NAME, "skills.patch.yml");
 
-export async function writeSkillsPatch({ agentPreset = null, extraDirs = [], noOverlay = false } = {}) {
-  // ponytail: single static entry; customSkillDirs is the only field that matters
-  // (providerName/includeDefaultRoots/watch take schema defaults when config is
-  // overridden, so the built-in discovery roots are preserved). extraDirs appends
-  // deployment-specific roots after the derived set.
+// persona-live-via-scoped-skills activation gate. DEFAULT OFF: when off,
+// writeSkillsPatch composes the boot persona's skill roots into the single
+// global face exactly as before (byte-identical). When ON, the global face is
+// baseline-only and each persona's roots move into its preset's scoped
+// skill-filesystem row (composePresetRows skillDirs), so a parked persona
+// carries its own skills — see openspec change persona-live-via-scoped-skills.
+// Flipped only after contract ⑲ is green on the deployed 0.2.2 image.
+export function personaScopedSkillsEnabled() {
+  return process.env.PERSONA_SCOPED_SKILLS === "1";
+}
+
+// The persona's EXTRA skill roots (beyond the deployment baseline) for one
+// preset — the custom/pack/full branches previously inlined in
+// writeSkillsPatch. Returns [] when the preset adds nothing over baseline
+// (e.g. a bare standard row). Shared by writeSkillsPatch (global, flag off) and
+// the boot-time per-preset skillDirs map (flag on).
+export async function personaSkillDirs(agentPreset, { noOverlay = false } = {}) {
   const scope = await deriveScope(agentPreset, { noOverlay });
-  // repoRoot: cells sit in a per-user cwd; the baseline skills/ dir ships in the image.
-  const dirs = [repoRoot("skills")];
+  const dirs = [];
   if (scope.source === "custom") {
-    // Custom preset (add-custom-presets D3): the compose root IS the scope —
-    // the row's whole reference list is the declaration (empty = baseline
-    // only, skillsDir null). Rebuilt here, idempotently from the DB rows
-    // (the availability truth), before it is listed; the overlay applies on
-    // top with the same add/remove rules as pack roles.
-    let skillsDir = null;
     try {
       const sm = await import("./skill-materialize.js");
       const db = await import("./db.js");
-      const enabledRows = db.isDbReady()
-        ? db.listCustomSkills().filter((s) => s.enabled !== false)
-        : [];
-      skillsDir = sm.buildCustomPresetSkillsRoot(
-        scope.customPresetId,
-        scope.skillsDecl,
-        enabledRows,
-        scope.overlay,
-      );
+      const enabledRows = db.isDbReady() ? db.listCustomSkills().filter((s) => s.enabled !== false) : [];
+      const skillsDir = sm.buildCustomPresetSkillsRoot(scope.customPresetId, scope.skillsDecl, enabledRows, scope.overlay);
+      if (skillsDir) dirs.push(skillsDir);
     } catch (e) {
       console.warn(`[dsh-profile] custom preset compose root unavailable; skills patch is baseline-only: ${e?.message || e}`);
-      skillsDir = null;
     }
-    if (skillsDir) dirs.push(skillsDir);
   } else if (scope.packId) {
-    // Focused: baseline + the persona's own skills scope. skillsDir is the
-    // pack root for an undeclared persona (pre-change path, byte-identical);
-    // a DECLARED persona scopes via its compose root (D3) — rebuilt here,
-    // idempotently from the DB rows, before it is listed (deriveScope only
-    // reports it once it exists). A present-but-empty declaration (or a
-    // persona-only pack) focuses to the baseline alone (skillsDir null).
-    // An OVERLAY forces the compose root too (add-focus-overlay D2): even an
-    // undeclared persona needs per-role composition once its set is adjusted,
-    // with the whole-pack set as the base the diff applies over.
     let skillsDir = scope.skillsDir;
     if (Array.isArray(scope.skillsDecl) || scope.overlay) {
       try {
         const sm = await import("./skill-materialize.js");
         const db = await import("./db.js");
-        const enabledRows = db.isDbReady()
-          ? db.listCustomSkills().filter((s) => s.enabled !== false)
-          : [];
+        const enabledRows = db.isDbReady() ? db.listCustomSkills().filter((s) => s.enabled !== false) : [];
         const ownedRows = enabledRows.filter((s) => s.originPackId === scope.packId);
         skillsDir = sm.buildPersonaSkillsRoot(
           scope.packId,
@@ -2488,9 +2474,6 @@ export async function writeSkillsPatch({ agentPreset = null, extraDirs = [], noO
           Array.isArray(scope.skillsDecl) ? scope.skillsDecl : null,
           ownedRows,
           scope.overlay,
-          // Additions draw from the whole materialized universe (any pack or
-          // the user root), not just this pack — a skill owned by another
-          // installed pack composes in through a cross-root link.
           enabledRows,
         );
       } catch (e) {
@@ -2500,17 +2483,30 @@ export async function writeSkillsPatch({ agentPreset = null, extraDirs = [], noO
     }
     if (skillsDir) dirs.push(skillsDir);
   } else {
-    // Full: the user root plus every pack root (pack roots are nested under
-    // custom-skills/packs/, invisible from the user root — no recursion).
+    // Full: the user root plus every pack root.
     try {
       const sm = await import("./skill-materialize.js");
       dirs.push(sm.MATERIALIZE_DIR);
       dirs.push(...sm.listPackSkillsRoots());
     } catch (e) {
-      // Materialization unavailable ⇒ baseline only, the pre-scoping degrade.
       console.warn(`[dsh-profile] skill materialization unavailable; skills patch is baseline-only: ${e?.message || e}`);
     }
   }
+  return dirs;
+}
+
+export async function writeSkillsPatch({ agentPreset = null, extraDirs = [], noOverlay = false } = {}) {
+  // ponytail: single static entry; customSkillDirs is the only field that matters
+  // (providerName/includeDefaultRoots/watch take schema defaults when config is
+  // overridden, so the built-in discovery roots are preserved). extraDirs appends
+  // deployment-specific roots after the derived set.
+  const scope = await deriveScope(agentPreset, { noOverlay });
+  // repoRoot: cells sit in a per-user cwd; the baseline skills/ dir ships in the image.
+  // Scoped mode: persona roots ride its preset's scoped skill row, so the
+  // global face is baseline-only (no cross-persona leak). Flag off: the boot
+  // persona's roots stay global exactly as before.
+  const dirs = [repoRoot("skills")];
+  if (!personaScopedSkillsEnabled()) dirs.push(...(await personaSkillDirs(agentPreset, { noOverlay })));
   dirs.push(...(Array.isArray(extraDirs) ? extraDirs : [extraDirs]).filter(Boolean));
   const entry = {
     id: "skill-filesystem",
@@ -2524,7 +2520,7 @@ export async function writeSkillsPatch({ agentPreset = null, extraDirs = [], noO
       ? `focused: ${scope.packId}`
       : "full";
   console.log(
-    `[dsh-profile] wrote skills patch (${focusLabel}${scope.overlay ? " +overlay" : ""}; customSkillDirs: ${dirs.join(", ")}) → ${SKILLS_PATCH_PATH}`,
+    `[dsh-profile] wrote skills patch (${focusLabel}${scope.overlay ? " +overlay" : ""}${personaScopedSkillsEnabled() ? " scoped" : ""}; customSkillDirs: ${dirs.join(", ")}) → ${SKILLS_PATCH_PATH}`,
   );
   return SKILLS_PATCH_PATH;
 }
@@ -2914,6 +2910,13 @@ export function composePresetRows(persona, { skillDirs } = {}) {
   const personaRow = rows.find((r) => r && typeof r === "object" && r.id === "persona");
   if (!personaRow) throw new Error("standard composition has no `persona` row");
   personaRow.config = { ...(personaRow.config ?? {}), prefix: persona };
+  appendPersonaSkillRow(rows, skillDirs);
+  return rows;
+}
+
+// Append the persona's scoped skill-filesystem row (see composePresetRows).
+// Shared by composePresetRows and the standard row so both can carry skillDirs.
+function appendPersonaSkillRow(rows, skillDirs) {
   if (Array.isArray(skillDirs) && skillDirs.length) {
     rows.push({
       id: "persona-skills",
@@ -2937,7 +2940,7 @@ export function composePresetRows(persona, { skillDirs } = {}) {
 //   - extraPresets   additional preset definitions
 //                    { id, name, description, order, persona } (runner: the
 //                    role's persona row)
-export function writePresetsPatchSync({ dirs, default: defaultPreset = DEFAULT_AGENT_PRESET, extraPresets = [] } = {}) {
+export function writePresetsPatchSync({ dirs, default: defaultPreset = DEFAULT_AGENT_PRESET, extraPresets = [], skillDirsByPreset = null } = {}) {
   const presetsPatchPath = targetPaths(dirs).presetsPatch;
   mkdirSync(dirname(presetsPatchPath), { recursive: true });
   // The bridge source is copied into the profile dir because the loader
@@ -2991,7 +2994,7 @@ export function writePresetsPatchSync({ dirs, default: defaultPreset = DEFAULT_A
         name: "Standard",
         description: "The full local agent",
         order: 10,
-        plugins: personaSuffix(standardCompositionRows()),
+        plugins: personaSuffix(appendPersonaSkillRow(standardCompositionRows(), skillDirsByPreset?.standard)),
       },
     },
     ...defs.map((d) => ({
@@ -3002,7 +3005,7 @@ export function writePresetsPatchSync({ dirs, default: defaultPreset = DEFAULT_A
         name: d.name,
         description: d.description,
         order: d.order ?? 50,
-        plugins: personaSuffix(composePresetRows(d.persona, { skillDirs: d.skillDirs })),
+        plugins: personaSuffix(composePresetRows(d.persona, { skillDirs: d.skillDirs ?? skillDirsByPreset?.[d.id] })),
       },
     })),
   ];

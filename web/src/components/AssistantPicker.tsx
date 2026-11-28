@@ -44,6 +44,16 @@ const SHIPPED_PRESET_IDS = new Set(["standard", "code", "minimal", "cordis"]);
 // transform or a mixed-case agent id would render twice.
 const rosterKey = (id: string) => id.toLowerCase().replace(/[^a-z0-9-]+/g, "-");
 
+// Hoisted to module scope: a component defined inside another component is a
+// new type on every render (remount + lost state) and biome flags it.
+function SectionLabel({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="micro-label px-3 pb-1 pt-2 font-medium text-muted-foreground">
+      {children}
+    </div>
+  );
+}
+
 // The four shipped preset ids. Their preset.yml metadata is zh-only, so the
 // web bundle owns localized names/descriptions; any other (user or unknown)
 // preset renders the file-published name/description verbatim.
@@ -308,12 +318,6 @@ export function AssistantPicker({ send, variant }: Props) {
           {clusterLoading === cid ? t("composer.strip.clusterLoading") : t("composer.strip.clusterLoad")}
         </button>
       </div>
-    </div>
-  );
-
-  const SectionLabel = ({ children }: { children: React.ReactNode }) => (
-    <div className="micro-label px-3 pb-1 pt-2 font-medium text-muted-foreground">
-      {children}
     </div>
   );
 

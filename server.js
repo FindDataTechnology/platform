@@ -899,7 +899,7 @@ function computeAuditorFaces() {
 
 async function initDshAgent() {
   const { DshBridge } = await import("./dsh-bridge.js");
-  const { writeLlmProfile, writeMcpPatch, writeSkillsPatch, writePresetsPatch, writePermissionsPatch, writeToolSearchPatch, writeChartBindPatch, writeUserQuestionsPatch, writePluginSupplyPatch, writeSaveLibraryPatch, ensureCredentialsStore, ensureDshHome, buildScrubbedEnv, knownPresetIds, DEFAULT_AGENT_PRESET, readPatchAuthorizations, authorizationHeadersChanged } = await import("./dsh-profile.js");
+  const { writeLlmProfile, writeMcpPatch, writeSkillsPatch, writePresetsPatch, writePermissionsPatch, writeToolSearchPatch, writeChartBindPatch, writeUserQuestionsPatch, writePluginSupplyPatch, writeSaveLibraryPatch, ensureCredentialsStore, ensureDshHome, buildScrubbedEnv, knownPresetIds, DEFAULT_AGENT_PRESET, readPatchAuthorizations, authorizationHeadersChanged, personaScopedSkillsEnabled, personaSkillDirs } = await import("./dsh-profile.js");
 
   // Scaffold $DSH_HOME if it is fresh — a hosted cell's per-user home always
   // is, and dsh refuses to boot a profile that was never materialized.
@@ -1068,7 +1068,20 @@ async function initDshAgent() {
   // Write the preset-roster patch overlay (agent-presets roster + preset
   // bridge plugin). Null = unresolvable shipped preset root; the bridge then
   // spawns without the overlay and the picker stays empty (graceful degrade).
-  const presetsPatchPath = await writePresetsPatch();
+  //
+  // Scoped-skills mode (persona-live-via-scoped-skills, flag off by default):
+  // each persona's skill roots move from the global skills face into its
+  // preset's scoped skill row. Build the per-preset dir map here (deriveScope is
+  // async) and hand it to the (sync) writer.
+  let skillDirsByPreset = null;
+  if (personaScopedSkillsEnabled()) {
+    skillDirsByPreset = {};
+    for (const pid of knownPresetIds()) {
+      try { skillDirsByPreset[pid] = await personaSkillDirs(pid); }
+      catch (e) { console.warn(`[dsh] scoped skills for ${pid} unavailable: ${e?.message || e}`); skillDirsByPreset[pid] = []; }
+    }
+  }
+  const presetsPatchPath = await writePresetsPatch({ skillDirsByPreset });
   // The permission-mode overlay swaps the bridge row to the subclass that
   // also serves permissions/list + permissions/set (add-permission-mode-
   // selector). Static; always written — an absent permission service inside
