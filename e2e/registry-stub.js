@@ -46,6 +46,9 @@ function mintJwt(expiresInHours) {
 // WITHOUT the leading slash (the deploy lib registers "/packs/…" while URL
 // routing yields "packs/…" — one normalization for both).
 const agentEntries = new Map();
+// username → string[]: the IAM caller-group table (server-lifetime, like the
+// agent entry store above — a per-request map would forget every assignment).
+const callerGroups = new Map();
 const normPath = (p) => String(p ?? "").replace(/^\/+/, "");
 const readBody = (req) =>
   new Promise((resolve) => {
@@ -304,6 +307,47 @@ const server = createServer((req, res) => {
       json(res, 200, { access_token: mintJwt(hours), token_type: "Bearer", expires_in: hours * 3600 });
     });
     return;
+  }
+
+  // ── IAM user groups (caller-group.js, auto-provision-caller-key) ──────────
+  // The platform assigns the `paas` caller group to the connecting registry
+  // account so minted keys carry the right scope. Without these routes the
+  // subscriber install reports 404 and the key never gets the group.
+  const ugMatch = url.pathname.match(/^\/api\/iam\/user-groups(?:\/(.+))?$/);
+  if (ugMatch) {
+    const raw = ugMatch[1] ? decodeURIComponent(ugMatch[1]) : null;
+    if (req.method === "GET" && raw === null) {
+      return json(res, 200, { items: [...callerGroups].map(([username, g]) => ({ username, groups: g })) });
+    }
+    if (req.method === "GET" && raw !== null) {
+      if (!callerGroups.has(raw)) return json(res, 404, { detail: "No such user" });
+      return json(res, 200, { username: raw, groups: callerGroups.get(raw) });
+    }
+    if (req.method === "PATCH" && raw !== null) {
+      let body = "";
+      req.on("data", (c) => { body += c; });
+      req.on("end", () => {
+        let patch = {};
+        try { patch = JSON.parse(body || "{}"); } catch { /* ignore */ }
+        if (!callerGroups.has(raw)) return json(res, 404, { detail: "No such user" });
+        callerGroups.set(raw, Array.isArray(patch.groups) ? patch.groups : callerGroups.get(raw));
+        json(res, 200, { username: raw, groups: callerGroups.get(raw) });
+      });
+      return;
+    }
+    if (req.method === "POST" && raw === null) {
+      let body = "";
+      req.on("data", (c) => { body += c; });
+      req.on("end", () => {
+        let doc = {};
+        try { doc = JSON.parse(body || "{}"); } catch { /* ignore */ }
+        const username = String(doc.username || "");
+        if (!username) return json(res, 400, { detail: "username required" });
+        callerGroups.set(username, Array.isArray(doc.groups) ? doc.groups : []);
+        json(res, 200, { username, groups: callerGroups.get(username) });
+      });
+      return;
+    }
   }
 
   // ── MCP endpoint (the registry's own gateway path, `<name>/mcp`) ──────────
