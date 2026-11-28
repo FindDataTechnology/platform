@@ -123,7 +123,7 @@ export type FacetCapabilityFacts = {
 };
 
 export const FACET_CAPABILITIES: FacetCapabilityFacts[] = [
-  // verified 重标于 2026-11-28，判据见 fd-infra-deploy/docs/harness-delivery-matrix.md：
+  // verified 重标于 2026-11-28。判据：
   //   full        = agent 真调 MCP 工具，且返回的数值与独立读取相同（双读数一致）
   //   config-only = 配置写对、客户端能念回来；没有一次端到端的取数验证
   //   none        = 连配置都没验
