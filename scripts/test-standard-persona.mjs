@@ -67,7 +67,7 @@ test("the added discipline stays bounded in size", () => {
   // Persona text is prompt budget on every turn. ≤ 10 added non-empty lines
   // past the base sentence (task 2.2's ceiling).
   const prefix = personaPrefix();
-  const base = "You are a coding agent powered by the {{model}} model. Your working directory is {{cwd}}.";
+  const base = "You are a coding agent powered by the {{model}} model.";
   const added = prefix.slice(base.length).split("\n").filter((l) => l.trim());
   assert.ok(added.length <= 10, `added lines = ${added.length}, expected ≤ 10`);
 });

@@ -3301,7 +3301,11 @@ export function catalogEntryPersona(entry) {
   }
   if (entry?.packId) lines.push(PACK_FOCUS_NOTE);
   else if (entry?.customPreset) lines.push(CUSTOM_FOCUS_NOTE);
-  lines.push("You are powered by the {{model}} model; your working directory is {{cwd}}.");
+  // 0.2.2 registers only provider/model as prompt variables and interpolates
+  // strictly: a {{cwd}} reference fails every mount at prompt assembly (the
+  // session runs to idle without ever calling the model). The working
+  // directory reaches the model through the runtime context instead.
+  lines.push("You are powered by the {{model}} model.");
   return lines.join("\n");
 }
 
