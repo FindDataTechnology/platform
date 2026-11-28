@@ -56,27 +56,38 @@ export function laneMetadataFor(platform) {
 // run (harden-desktop-release-lane 3.1). A single-artifact lane is used as-is
 // (nothing to choose), and a multi-artifact lane with no match returns null so
 // the caller can say "no package for this machine" instead of guessing.
-export function pickArtifactForArch(files, arch = process.arch) {
+// Extension per platform, so a mixed-up lane can never hand a mac client an
+// AppImage (or vice versa): the metadata files are per-platform, but a single
+// wrong file on the host must not become a wrong INSTALL.
+export function platformExtensions(platform = process.platform) {
+  if (platform === "darwin") return [".dmg", ".pkg", ".zip"];
+  if (platform === "linux") return [".appimage", ".deb", ".rpm"];
+  return [".exe", ".msi"];
+}
+
+export function pickArtifactForArch(files, arch = process.arch, platform = process.platform) {
+  const exts = platformExtensions(platform);
+  const onPlatform = (files ?? []).filter((f) => exts.some((e) => String(f?.url || "").toLowerCase().endsWith(e)));
   const archRe = arch === "arm64" ? /[-_.]arm64(?:[-_.]|$)/i : /[-_.]x64(?:[-_.]|$)/i;
   const anyArch = /[-_.](arm64|x64|universal)(?:[-_.]|$)/i;
   return (
-    (files ?? []).find((f) => archRe.test(String(f?.url || "")) || /[-_.]universal(?:[-_.]|$)/i.test(String(f?.url || ""))) ??
-    (files ?? []).find((f) => !anyArch.test(String(f?.url || ""))) ??
+    onPlatform.find((f) => archRe.test(String(f?.url || "")) || /[-_.]universal(?:[-_.]|$)/i.test(String(f?.url || ""))) ??
+    onPlatform.find((f) => !anyArch.test(String(f?.url || ""))) ??
     null
   );
 }
 
-export function chooseUpdateArtifact({ meta, arch = process.arch } = {}) {
+export function chooseUpdateArtifact({ meta, arch = process.arch, platform = process.platform } = {}) {
   const files = meta?.files ?? [];
   if (!files.length) return null;
-  return pickArtifactForArch(files, arch);
+  return pickArtifactForArch(files, arch, platform);
 }
 
 // Notify-only degrade: fetch the platform's lane metadata and compare versions,
 // never download or install (mac unsigned builds, and Linux runs that are not
 // an AppImage — nothing to swap in either case). Returns { available, url, version } | null (lane
 // unreachable / malformed — the caller logs and stays silent per spec).
-export async function macNotifyCheck({ channelUrl, currentVersion, fetchImpl = fetch, arch = process.arch, metadata = "latest-mac.yml" }) {
+export async function macNotifyCheck({ channelUrl, currentVersion, fetchImpl = fetch, arch = process.arch, platform = "darwin", metadata = "latest-mac.yml" }) {
   const base = String(channelUrl || "").replace(/\/+$/, "");
   if (!base) return null;
   let text;
@@ -91,7 +102,7 @@ export async function macNotifyCheck({ channelUrl, currentVersion, fetchImpl = f
   if (!meta || !meta.version) return null;
   const cmp = compareVersions(meta.version, currentVersion);
   if (cmp <= 0) return { available: false, version: meta.version, url: null };
-  const file = chooseUpdateArtifact({ meta, arch });
+  const file = chooseUpdateArtifact({ meta, arch, platform });
   // No artifact for this architecture: report the version honestly with no
   // download path rather than serving the other arch's package.
   return { available: true, version: meta.version, url: file ? `${base}/${file.url}` : null, archMissing: !file };

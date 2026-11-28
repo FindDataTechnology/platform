@@ -139,6 +139,7 @@ export function createDesktopUpdater({
       channelUrl: channelUrl(),
       currentVersion: app.getVersion(),
       fetchImpl: fetch,
+      platform,
       metadata: laneMetadataFor(platform),
     });
     if (!mac) {

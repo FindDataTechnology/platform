@@ -154,7 +154,7 @@ releaseDate: 2026-11-28T00:00:00.000Z
 const fetchWith = (body) => async () => ({ ok: true, text: async () => body });
 
 test("x64 machine is pointed at the x64 dmg, not files[0] (the live Intel-Mac bug)", async () => {
-  const r = await macNotifyCheck({ channelUrl: "https://lane", currentVersion: "1.3.27", fetchImpl: fetchWith(LANE_DUAL), arch: "x64" });
+  const r = await macNotifyCheck({ channelUrl: "https://lane", currentVersion: "1.3.27", fetchImpl: fetchWith(LANE_DUAL), arch: "x64", platform: "darwin" });
   assert.equal(r.available, true);
   assert.equal(r.url, "https://lane/Platform-1.3.28-x64.dmg");
   assert.equal(r.archMissing, false);
@@ -167,7 +167,7 @@ test("arm64 machine gets the arm64 dmg", async () => {
 
 test("no artifact for this arch → version reported, no download path", async () => {
   const onlyArm = LANE_DUAL.replace(/  - url: Platform-1\.3\.28-x64\.dmg\n    sha512: BBBB\n    size: 110\n/, "");
-  const r = await macNotifyCheck({ channelUrl: "https://lane", currentVersion: "1.3.27", fetchImpl: fetchWith(onlyArm), arch: "x64" });
+  const r = await macNotifyCheck({ channelUrl: "https://lane", currentVersion: "1.3.27", fetchImpl: fetchWith(onlyArm), arch: "x64", platform: "darwin" });
   assert.equal(r.available, true);
   assert.equal(r.url, null);
   assert.equal(r.archMissing, true);
@@ -221,6 +221,7 @@ files:
       return { ok: true, text: async () => body };
     },
     arch: "x64",
+    platform: "linux",
     metadata: "latest-linux.yml",
   });
   assert.deepEqual(seen, ["https://lane/latest-linux.yml"]);
@@ -238,4 +239,31 @@ test("the degrade reason names the actual platform, not a mac-only sentence", as
   // the renderer must not re-hardcode a platform sentence
   const ui = (await import("node:fs")).readFileSync(new URL("../electron/preferences/renderer/index.html", import.meta.url), "utf8");
   assert.ok(!/未签名，macOS 仅提示/.test(ui), "the static mac sentence must live in the shell, keyed on platform");
+});
+
+test("a mixed-up lane never hands a platform the other platform's installer", async () => {
+  // One metadata file listing BOTH a dmg and an AppImage: a mac client must
+  // still never receive the AppImage (and vice versa). The per-platform yml
+  // files make this unlikely, one bad file on the host makes it possible.
+  const body = `version: 1.4.0
+files:
+  - url: Platform-1.4.0-arm64.dmg
+    sha512: AAAA
+    size: 1
+  - url: Platform-1.4.0-x64.AppImage
+    sha512: BBBB
+    size: 2
+`;
+  const intake = async () => ({ ok: true, text: async () => body });
+  // arm64 mac: the dmg matches, the AppImage never does (the two filters —
+  // platform extension, then arch — are independent).
+  const mac = await macNotifyCheck({ channelUrl: "https://lane", currentVersion: "1.3.28", fetchImpl: intake, arch: "arm64", platform: "darwin" });
+  assert.equal(mac.url, "https://lane/Platform-1.4.0-arm64.dmg", "a mac client must never be pointed at an AppImage");
+  // and an x64 mac gets NOTHING rather than the AppImage or the arm64 dmg
+  const macX64 = await macNotifyCheck({ channelUrl: "https://lane", currentVersion: "1.3.28", fetchImpl: intake, arch: "x64", platform: "darwin" });
+  assert.equal(macX64.url, null);
+  assert.equal(macX64.archMissing, true);
+
+  const linux = await macNotifyCheck({ channelUrl: "https://lane", currentVersion: "1.3.28", fetchImpl: intake, arch: "x64", platform: "linux", metadata: "latest-linux.yml" });
+  assert.equal(linux.url, "https://lane/Platform-1.4.0-x64.AppImage", "a Linux client must never be pointed at a dmg");
 });
