@@ -222,8 +222,8 @@ test("fork reads from the platform store and writes into the customer store", as
     hooks: { resolveBenchStore: ({ home }) => stores[home] },
   });
   assert.equal(item.status, "forked");
-  assert.match(calls[0].url, /platform\.invalid\/api\/admin\/assets\/export/);
-  assert.match(calls[1].url, /customer\.invalid\/api\/admin\/assets\/import/);
+  assert.match(calls[0].url, /platform\.invalid\/api\/v1\/assets\/ontology\/export/);
+  assert.match(calls[1].url, /customer\.invalid\/api\/v1\/assets\/import/);
 });
 
 test("the store read face exposes only the token's last 4 chars", () => {
@@ -284,7 +284,7 @@ test("share installs its embedded envelopes into the declared store", async (t) 
   });
   assert.equal(item.status, "forked");
   assert.equal(posts.length, 1);
-  assert.match(posts[0], /customer\.invalid\/api\/admin\/assets\/import/);
+  assert.match(posts[0], /customer\.invalid\/api\/v1\/assets\/import/);
 });
 
 test("re-installing a share is bound when the store already has it", async (t) => {
