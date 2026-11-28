@@ -38,7 +38,7 @@
 
 - [x] 6.1 `openspec validate runtime-config-hot-apply --strict` passes.
 - [x] 6.2 Local: `node --test lib/config-apply.test.js` → 12/12 green; `node --check` on the edited `server/agent-session.js` passes. Full e2e stays on CI per the repo's local-test rule.
-- [ ] 6.3 Prod: deferred. No env change ships (task 4.2), and a prod smoke of the persona path should ride the next real deploy — not a standalone rollout from here.
+- [x] 6.3 Prod smoke PASSED (2026-11-28). Deployed pod `platform-756cf859c6-xjqk2` runs image `sha-452b6f3` (source `50e8204d0`, contains `f81bb9aab`). A real persona switch (aloadtree cell `1da519d4c1c0bf89`, UI「模拟交易助手」) emitted, right after a `spawn generation=2` restart: `[cell 1da519d4c1c0bf89] [config-apply] preset → restart:preset (capability-absent)`; a second switch emitted it again (generation 4→5). The named-restart line is live in prod.
 
 ## Workflow follow-up
 
