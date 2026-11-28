@@ -213,6 +213,14 @@ test("red proof: a branch forked off an old point is caught as behind", (t) => {
 test("negative control: a side branch that is an ANCESTOR of main is legitimate", (t) => {
   const dir = scratchWorktree(t);
   if (!dir) return;
+  // Same single-commit-snapshot reality as the HEAD~40 test above: the public
+  // CI snapshot is a synthesized root commit, so HEAD~2 cannot exist there.
+  // An impossible fixture must skip, not redden every mirror publish.
+  const depth = Number(git(dir, "rev-list", "--count", "HEAD"));
+  if (!Number.isFinite(depth) || depth < 3) {
+    t.skip(`history too shallow (${depth} commit(s)) — cannot checkout HEAD~2`);
+    return;
+  }
   try {
     // Cutting an image from an ancestor of main is the normal side-branch ship
     // (NOT a defect). The gate must stay green here, or it would teach people

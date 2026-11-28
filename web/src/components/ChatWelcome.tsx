@@ -92,9 +92,11 @@ export function ChatWelcome({ onPrefill, send }: Props) {
   // outranks the current surface: it shows the guidance even while the
   // questionnaire is still open, and never moves the stage.
   const showGuidance = replay || (!questionnaireActive && stage === "provisioned");
-  // Door is a secondary entry: never while the questionnaire (confirm/done) or
-  // the first-result guidance owns the surface.
-  const showDoor = !questionnaireActive && !showGuidance && stage !== "role_answered";
+  // Door is a secondary entry: allowed at `new` (the ask phase) and `done`, but
+  // not while the configuration confirmation (`role_answered`) or the
+  // first-result guidance owns the surface. It sits BELOW the prompts, so it
+  // does not compete with the questionnaire's ask phase.
+  const showDoor = !replay && !showGuidance && (stage === "new" || stage === "done");
 
   // Most-recently-updated first. updatedAt is string | number (legacy stores
   // used epoch ms); coerce to a string for the comparison.
