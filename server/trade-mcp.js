@@ -23,6 +23,7 @@
 // error and never as a fabricated success. A chain probe that "passes" on an
 // invented order is worse than no probe.
 
+import { pathToFileURL } from "node:url";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import {
@@ -343,6 +344,14 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
   }
 });
 
-if (process.env.TRADE_MCP_NO_CONNECT !== "1") {
+// Start the stdio transport only when this module IS the process entrypoint.
+// Connecting on import is a trap: `server/trade-mcp.test.js` imports this file
+// for its pure helpers, and in CI stdin is a pipe that never closes — the test
+// ran every case green and then never exited (shard SIGKILL at the 180s budget,
+// 2026-11-28; locally stdin is /dev/null so the same file exits in 0.3s).
+// TRADE_MCP_NO_CONNECT=1 stays as the explicit escape hatch.
+const isEntrypoint =
+  Boolean(process.argv[1]) && import.meta.url === pathToFileURL(process.argv[1]).href;
+if (isEntrypoint && process.env.TRADE_MCP_NO_CONNECT !== "1") {
   await server.connect(new StdioServerTransport());
 }
