@@ -220,7 +220,22 @@ jobs:
             fi
             [ "$i" = "60" ] && { echo "PHASE1 TIMEOUT — electron log tail:"; tail -40 app-out.log 2>/dev/null || echo "(no log file)"; exit 1; }
           done
-          if [ "${{ matrix.os }}" = "windows-latest" ]; then taskkill //F //IM "$(basename "$APP_EXE")" //T >/dev/null 2>&1 || true; else pkill -f "$(basename "$APP_EXE")" || true; fi
+          # Kill by the ACTUAL launch command, not the artifact name: on Linux
+          # the app runs as squashfs-root/AppRun, so pkill on the .AppImage
+          # filename matched nothing and the old instance held Electron's
+          # singleton lock — phase 2's fresh launch then exited immediately
+          # ("PHASE2 APP EXITED" right after main loaded, 2026-11-28).
+          if [ "${{ matrix.os }}" = "windows-latest" ]; then
+            taskkill //F //IM "$(basename "$APP_EXE")" //T >/dev/null 2>&1 || true
+          elif [ "${{ matrix.os }}" = "ubuntu-22.04" ]; then
+            pkill -f "squashfs-root" || true
+          else
+            pkill -f "$(basename "$APP_EXE")" || true
+          fi
+          # Whatever we killed, the display helper and any straggler must be
+          # gone before the next phase or the lock survives the kill.
+          pkill -f "Xvfb" 2>/dev/null || true
+          sleep 3
           sleep 3
 
       # ── Phase 2: newer lane ───────────────────────────────────────────────────
