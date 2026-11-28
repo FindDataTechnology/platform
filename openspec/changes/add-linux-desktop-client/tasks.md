@@ -16,7 +16,9 @@
 
 - [x] 3.1 `scripts/gen-desktop-latest-yml.mjs` 收集 `.AppImage` 生成 `latest-linux.yml`；对样例 dist 运行断言文件生成且版本正确
 - [x] 3.2 `scripts/desktop-lane-sync.sh` 与 `desktop-lane-check.sh` 泛化为遍历 lane 内所有 `latest*.yml`；用「只有一个平台 yml」与「三平台齐全」两份假目录各跑一次并断言结果
-- [ ] 3.3 `.github/workflows/release.yml` 增加 ubuntu-22.04 x64 构建腿并上传产物；`workflow_dispatch` 跑通后确认 artifact 内含 AppImage 与 `latest-linux.yml`
+- [ ] 3.3 `release.yml` 已加 ubuntu-22.04 x64 构建腿（含 Linux 打包依赖）、产物上传含 `*.AppImage`、release job 拉取该 artifact。
+  **未做**：整条 `release.yml` dispatch 实跑——它同时构建 mac/win 并创建 GitHub Release（约 30 分钟且有外部影响），
+  留待首个带 Linux 的正式 tag。Linux 产物本身已由 `desktop-update-e2e` 的 ubuntu 腿真构建并验活。
 - [x] 3.4 `desktop-update-e2e.yml` 的 Linux 腿实跑通过（run 46133330785）：Phase 1 断言 `up-to-date`、
   Phase 2 断言 `notify-only` 且下载 URL 可达。落地中发现并修掉三件只有真跑才暴露的事：
   ① runner 无显示 → 加 xvfb + Electron 运行库；② 二次 `--appimage-extract-and-run` 会重新解包并崩溃

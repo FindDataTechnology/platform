@@ -7,7 +7,8 @@
 ## 2. 发布接力
 
 - [x] 2.1 新增 `scripts/mobile-release-sync.mjs`：取指定 GitHub Release 的 APK、算 sha256、rsync 到 `/dl/app/<version>/`、合并写 `/dl/app/app-releases.json`、对清单内 URL 做 HEAD 校验；`--dry-run` 输出清单且 sha256 与本地计算一致
-- [ ] 2.2 `.github/workflows/app-build.yml` 在 tag / 手动触发时把 APK 挂到 GitHub Release（非预发布才挂）；`workflow_dispatch` 跑通后确认 release 资产存在
+- [ ] 2.2 `.github/workflows/app-build.yml` 已加「tag 构建把 APK 挂到 GitHub Release」步骤（产物名改带 `app.json` 版本）。
+  **未做**：`workflow_dispatch` 实跑确认 release 资产存在——本条依赖一次真实的 tag 发布，留待首个正式移动版本。
 
 ## 3. App 内查新
 
