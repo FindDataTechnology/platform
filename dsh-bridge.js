@@ -388,6 +388,8 @@ export class DshBridge {
       }),
     );
     client.start();
+    const tSpawned = Date.now() - startedAt;
+    console.log(`[dsh-bridge] child process spawned at +${tSpawned}ms generation=${this.#generation}`);
     // Retry the initialize handshake — it may race the async adapter
     // registration (see INIT_RETRIES). Only the "no adapter" race is retried;
     // other failures throw immediately. The deepseek-official fallback path
@@ -411,6 +413,13 @@ export class DshBridge {
             // per-session servers the child's tools/set gate enforces.
             sessionGatedMcp: ["websearch"],
           });
+          // Cold-boot phase split: process-start (spawn→+Xms above) vs the
+          // handshake (child profile load + MCP connect + tool catalog). The
+          // handshake is where the ~20s goes; this names it per boot.
+          console.log(
+            `[dsh-bridge] initialize ack at +${Date.now() - startedAt}ms ` +
+              `(process-start ${tSpawned}ms, handshake ${Date.now() - startedAt - tSpawned}ms)`,
+          );
           break;
         } catch (e) {
           const race = /no adapter registered for provider/.test(e?.message || "");
