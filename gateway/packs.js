@@ -39,7 +39,7 @@ import { deriveBadge, badgeFromFlags } from "../lib/pack-badge.js";
 import { describeProvenance, PROVENANCE_SOURCE } from "../lib/pack-provenance.js";
 import { localeCoverage } from "../lib/pack-locale-coverage.js";
 import { categoryLines, lineOf, slugsForLine, isLineWord } from "../lib/pack-category-lines.js";
-import { lineLabelOf, lineSlugs, lineWordOf, isDomainSlug, domainLabelOf, domainVocabulary } from "../lib/pack-taxonomy.js";
+import { lineLabelOf, lineSlugs, lineWordOf, isDomainSlug, domainLabelOf, domainVocabulary, UNCLASSIFIED_SLUG, unclassifiedFacet } from "../lib/pack-taxonomy.js";
 import { deployToRegistry, setAgentPaused, modelChoiceError, resolveServiceConfig, resolveAgentPort, NOTIFY_CHANNEL_RE, SECRET_NAME_RE, SECRET_LIMITS, maskSecretRef } from "../lib/agent-serving.js";
 import { createFleetScheduler } from "./fleet-scheduler.js";
 import { installVendorTables, createVendorStore } from "./vendors.js";
@@ -915,7 +915,13 @@ export function createPackRegistry({ file }) {
         where.push(`(${clause.join(" OR ")})`);
         params.push(...list);
       }
-      if (domain) {
+      if (domain === UNCLASSIFIED_SLUG) {
+        // 未归类档（specs/pack-domain-taxonomy 第 3 条）：domains 为空的条目。
+        // 与下面的正向筛选互斥——一个包不可能既声明了某领域又"未归类"。
+        // 空数组与 NULL 都算未归类（sanitizeDomains 在空集时写 NULL，但历史行
+        // 可能是 '[]'，两者语义相同）。
+        where.push("(p.domains IS NULL OR p.domains = '' OR p.domains = '[]')");
+      } else if (domain) {
         // Domain filter (overhaul-market-catalog-presentation P1 2.4): the
         // stored set is a JSON array on the pack row; a pack matches when any
         // declared slug equals the selection. No derivation from `category`
@@ -1011,9 +1017,14 @@ export function createPackRegistry({ file }) {
           if (d) d.count += r.n;
         }
       }
+      // 未归类档（specs/pack-domain-taxonomy 第 3 条）：domains 为空的在架条目
+      // 必须有一个显式出口，而不是从分面上消失。计数与 lines/domains 同源
+      // （同一条 GROUP BY 的 rows），不是第二次查询。
+      const unclassifiedCount = rows.reduce((n, r) => (storedDomains(r).length === 0 ? n + r.n : n), 0);
       return {
         lines,
         domains: domains.filter((d) => d.count > 0),
+        unclassified: unclassifiedFacet(unclassifiedCount),
         // The FULL vocabulary (browse renders only `domains`; the curation
         // surface needs every selectable value — including zero-count ones —
         // and must never fall back to free-text slugs).

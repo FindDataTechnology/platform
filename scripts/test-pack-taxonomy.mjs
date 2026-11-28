@@ -301,3 +301,21 @@ test("回填：只写推导出领域的行，已声明/未归类的保持，cate
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// 未归类档（specs/pack-domain-taxonomy 第 3 条）。
+// 2026-11-28 实测：生产 164 个在架包里 21 个（13%）无领域声明，而分面只呈现
+// count>0 的词表项 ⇒ 这些包在分面上完全不可见。规格要求它们有显式出口。
+test("未归类档：计数为 0 时不呈现，有内容时给出保留 slug", async () => {
+  const { UNCLASSIFIED_SLUG, unclassifiedFacet } = await import("../lib/pack-taxonomy.js");
+  assert.equal(unclassifiedFacet(0), null, "空档不呈现");
+  assert.equal(unclassifiedFacet(null), null);
+  assert.equal(unclassifiedFacet(undefined), null);
+  const f = unclassifiedFacet(21);
+  assert.deepEqual(f, { slug: UNCLASSIFIED_SLUG, count: 21 });
+});
+
+test("未归类 slug 不在词表里（它表示没有声明，不是一个可选项）", async () => {
+  const { UNCLASSIFIED_SLUG, domainVocabulary } = await import("../lib/pack-taxonomy.js");
+  const slugs = domainVocabulary({}).map((d) => d.slug);
+  assert.ok(!slugs.includes(UNCLASSIFIED_SLUG), "未归类档不得成为作者可声明的领域");
+});
