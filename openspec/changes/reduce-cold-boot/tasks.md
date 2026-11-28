@@ -12,7 +12,7 @@
 ## 3. Attack the dominant phase (evidence-driven)
 
 - [x] 3.1 **Measured (sha-bff6e3a): the MCP side is NOT the cost.** Per-request satellite-host timing during a cold boot: every request 2–72ms (total <200ms). So the 30.8s handshake is the dsh child's OWN profile/plugin composition (cordis loading ~64 plugin rows + activation), not MCP connects. MCP is cleared as a suspect.
-- [ ] 3.2 NEXT: the dominant phase is dsh's plugin composition (upstream / profile breadth). Our-side lever = trim the composed plugin set (dsh-base bundles / platform.bundle / preset rows) or lazy-load; otherwise it is an upstream dsh boot-speed issue. Decide trim vs accept from a profile-load breakdown.
+- [x] 3.2 **Conclusion — upstream boundary, no our-side probe helps.** A cordis plugin-timing probe registered as a patch row loads AFTER the dsh-base bundle, so it cannot time the plugins that dominate the ~30s (they activate before our row). Catching them would need a pre-startup preload/require hook (too invasive) or a dsh change. So: the 30s is **dsh/cordis plugin-composition boot speed (upstream)**; our side has delivered the host-start speedup + the definitive diagnosis. No blind dsh-base trim (would break features without per-plugin data). Route = upstream dsh issue / upstream fix.
 - [x] 3.3 N/A — process-start is 11ms (measured), not the bottleneck; node/CLI cold start needs no work.
 
 ## Workflow follow-up
