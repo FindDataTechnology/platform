@@ -189,11 +189,15 @@ test("mapping: servers/skills/agents → market + catalog shapes", async () => {
 
   const explicit = market.mcpServers[1];
   assert.equal(explicit.name, "explicit-endpoint");
-  // standardize-mcp-public-endpoints: gateway URL only — the registry's
-  // mcp_endpoint/proxy_pass_url never reach the consumer surface.
-  assert.equal(
-    explicit.configTemplate.url,
-    "https://registry.example.test/explicit-endpoint/mcp",
+  // fix-trading-pack-composition + standardize-mcp-public-endpoints: a PUBLIC
+  // mcp_endpoint wins (a server that authenticates callers itself is 401
+  // behind the gateway forever), while an internal-form value never reaches the
+  // consumer surface — the fixture's proxy_pass_url points into the mesh and
+  // must not appear anywhere in the entry.
+  assert.equal(explicit.configTemplate.url, "https://elsewhere.example/custom");
+  assert.ok(
+    !JSON.stringify(explicit).includes("cheap6.mesh"),
+    "the internal-form proxy_pass_url must never reach the consumer surface",
   );
   assert.equal(explicit.category, "Data");
   // Depth-view fields (add-facet-infra-pages): provenance + tool details ride
