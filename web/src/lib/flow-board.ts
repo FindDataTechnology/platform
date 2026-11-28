@@ -284,3 +284,29 @@ export function buildFlowDeclaration(draft: DeclarationDraft) {
     ],
   };
 }
+
+/**
+ * Completion economics for one card (run-card-bridge).
+ *
+ * Three values, each read from the card itself; nothing is estimated here.
+ * `cost` stays `null` until the unified ledger read surface is wired — a token
+ * count is not a price, so it must not be turned into one.
+ */
+export interface CompletionReadout {
+  duration_s: number | null;
+  quality: "pass" | "fail" | "unknown";
+  cost: { usd: number | null; reason: string | null };
+}
+
+export function completionReadout(card: FlowCard): CompletionReadout {
+  const flow = card.flow ?? null;
+  const staked = flow?.stakedAt ? Date.parse(flow.stakedAt) : Number.NaN;
+  const ruled = flow?.verdict?.at ? Date.parse(flow.verdict.at) : Number.NaN;
+  const duration_s =
+    Number.isFinite(staked) && Number.isFinite(ruled) && ruled >= staked ? (ruled - staked) / 1000 : null;
+
+  const outcome = flow?.verdict?.outcome;
+  const quality = outcome === "pass" ? "pass" : outcome === "returned" ? "fail" : "unknown";
+
+  return { duration_s, quality, cost: { usd: null, reason: "ledger not wired" } };
+}

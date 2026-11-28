@@ -266,3 +266,47 @@ test("7.2 the form stays submittable when the preset roster cannot be read", () 
   assert.equal(decl.stations[0].target.ref, null, "empty ref is a legal shape");
   assert.equal(decl.stations[0].target.kind, "persona");
 });
+
+// ── completion readout (run-card-bridge) ───────────────────────────────────
+//
+// Three values, each from the card itself. Cost is unknown until the ledger is
+// wired; a token count must never be turned into a price here.
+
+test("8.1 a ruled card reads duration and quality, cost stays unknown", () => {
+  const got = mod.completionReadout({
+    id: "c1",
+    prompt: "p",
+    flow: {
+      flowId: "f",
+      stationId: "s",
+      stakedAt: "2026-01-01T00:00:00.000Z",
+      verdict: { outcome: "pass", at: "2026-01-01T00:00:05.000Z" },
+    },
+  });
+  assert.equal(got.duration_s, 5);
+  assert.equal(got.quality, "pass");
+  assert.equal(got.cost.usd, null);
+  assert.equal(got.cost.reason, "ledger not wired");
+});
+
+test("8.2 an unruled card is unknown, not pass", () => {
+  const got = mod.completionReadout({ id: "c1", prompt: "p", flow: { flowId: "f", stationId: "s" } });
+  assert.equal(got.quality, "unknown");
+  assert.equal(got.duration_s, null);
+  assert.notEqual(got.quality, "pass");
+});
+
+test("8.3 a returned verdict reads as fail", () => {
+  const got = mod.completionReadout({
+    id: "c1",
+    prompt: "p",
+    flow: {
+      flowId: "f",
+      stationId: "s",
+      stakedAt: "2026-01-01T00:00:00.000Z",
+      verdict: { outcome: "returned", at: "2026-01-01T00:01:00.000Z" },
+    },
+  });
+  assert.equal(got.quality, "fail");
+  assert.equal(got.duration_s, 60);
+});
