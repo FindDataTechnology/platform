@@ -11,7 +11,8 @@
 
 ## 3. Attack the dominant phase (evidence-driven)
 
-- [ ] 3.1 If handshake dominates: measure per-endpoint HTTP MCP connect + the 731-tool overlay; pick the lever (overlay cost / per-server / trim) and implement one, re-measure.
+- [x] 3.1 **Measured (sha-bff6e3a): the MCP side is NOT the cost.** Per-request satellite-host timing during a cold boot: every request 2–72ms (total <200ms). So the 30.8s handshake is the dsh child's OWN profile/plugin composition (cordis loading ~64 plugin rows + activation), not MCP connects. MCP is cleared as a suspect.
+- [ ] 3.2 NEXT: the dominant phase is dsh's plugin composition (upstream / profile breadth). Our-side lever = trim the composed plugin set (dsh-base bundles / platform.bundle / preset rows) or lazy-load; otherwise it is an upstream dsh boot-speed issue. Decide trim vs accept from a profile-load breakdown.
 - [ ] 3.2 If process-start dominates: investigate node/CLI cold start (bundle/preload).
 
 ## Workflow follow-up
