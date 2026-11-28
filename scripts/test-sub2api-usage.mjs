@@ -22,6 +22,23 @@ test("endpoint is derived from the LLM origin", () => {
   assert.equal(usageEndpoint("https://token.example.com/v1"), "https://token.example.com/api/v1/usage");
 });
 
+test("the admin key selects the admin usage door", async () => {
+  let seenUrl = null;
+  let seenKey = null;
+  await readUsageWindow({
+    start: Date.parse("2026-01-01T00:00:00.000Z"),
+    end: Date.parse("2026-01-01T00:01:00.000Z"),
+    env: { SUB2API_BASE_URL: "https://billing.example.com", SUB2API_ADMIN_KEY: "admin-x" },
+    fetchImpl: async (url, init) => {
+      seenUrl = url;
+      seenKey = init.headers["x-api-key"];
+      return { ok: true, status: 200, async json() { return { items: [], pages: 1 }; } };
+    },
+  });
+  assert.match(seenUrl, /\/api\/v1\/admin\/usage\?/);
+  assert.equal(seenKey, "admin-x");
+});
+
 test("a card window spans its history times", () => {
   const w = cardWindow(card("a", ["2026-01-01T00:00:00.000Z", "2026-01-01T00:05:00.000Z"]));
   assert.equal(w.start, Date.parse("2026-01-01T00:00:00.000Z"));
