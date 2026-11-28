@@ -66,11 +66,15 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Install Linux packaging deps
+      - name: Install Linux packaging + display deps
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq libarchive-tools rpm
+          sudo apt-get install -y -qq libarchive-tools rpm xvfb \
+            libnss3 libatk-bridge2.0-0 libgtk-3-0 libgbm1 libasound2 libxss1
+          # The runner has no display server; without xvfb Electron builds its
+          # module graph (updater-state.json reaches "module-loaded") and then
+          # dies creating the window — which reads as a mysterious exit 1.
 
       - name: Build bundled resources + verify
         run: npm run predist
@@ -188,9 +192,10 @@ jobs:
           if [ "${{ matrix.os }}" = "ubuntu-22.04" ]; then
             # The runner has no FUSE2: extract-and-run. This also means APPIMAGE
             # is unset, so the app must take the notify-only path — which is the
-            # behaviour this leg asserts.
+            # behaviour this leg asserts. xvfb supplies the display Electron
+            # needs to reach its main process at all.
             chmod +x "$APP_EXE"
-            LAUNCH=("$APP_EXE" --appimage-extract-and-run)
+            LAUNCH=(xvfb-run -a "$APP_EXE" --appimage-extract-and-run)
           fi
           "${LAUNCH[@]}" --enable-logging=stderr > app-out.log 2>&1 &
           APP_PID=$!
@@ -229,7 +234,7 @@ jobs:
           rm -f updater-state.json app-out.log
           LAUNCH=("$APP_EXE")
           if [ "${{ matrix.os }}" = "ubuntu-22.04" ]; then
-            LAUNCH=("$APP_EXE" --appimage-extract-and-run)
+            LAUNCH=(xvfb-run -a "$APP_EXE" --appimage-extract-and-run)
           fi
           "${LAUNCH[@]}" --enable-logging=stderr > app-out.log 2>&1 &
           APP_PID=$!
