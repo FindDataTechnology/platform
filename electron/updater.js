@@ -119,11 +119,33 @@ export function createDesktopUpdater({
       return { ...state };
     }
     setState({ status: "checking", error: null });
+    // The internal fallback exists for machines that cannot reach the public
+    // lane. It is read once here and used on BOTH paths: electron-updater has
+    // no fallback of its own, so the auto-update platforms need it just as
+    // much as the notify-only ones.
+    const fallbackUrl = (() => {
+      try {
+        return readSettings().DESKTOP_UPDATE_INTERNAL_FALLBACK || INTERNAL_UPDATE_URL;
+      } catch {
+        return INTERNAL_UPDATE_URL;
+      }
+    })();
     if (autoUpdateSupported({ platform, signed, appImage })) {
       wireAutoUpdater();
       try {
-        autoUpdater.setFeedURL({ provider: "generic", url: channelUrl() });
-        autoUpdater.checkForUpdates().catch((err) => {
+        const feed = channelUrl();
+        autoUpdater.setFeedURL({ provider: "generic", url: feed });
+        autoUpdater.checkForUpdates().catch(async (err) => {
+          if (fallbackUrl && fallbackUrl !== feed) {
+            log.log("[updater] public lane failed — retrying the internal fallback");
+            try {
+              autoUpdater.setFeedURL({ provider: "generic", url: fallbackUrl });
+              await autoUpdater.checkForUpdates();
+              return;
+            } catch (retryErr) {
+              err = retryErr;
+            }
+          }
           log.warn(`[updater] check failed: ${err?.message || err}`);
           setState({ status: "error", error: String(err?.message || err) });
         });
@@ -146,10 +168,9 @@ export function createDesktopUpdater({
     let mac = await check(channelUrl());
     // The internal fallback exists precisely for machines that cannot reach the
     // public lane; without this branch it would be a setting nobody reads.
-    const fallback = (() => { try { return readSettings().DESKTOP_UPDATE_INTERNAL_FALLBACK || INTERNAL_UPDATE_URL; } catch { return INTERNAL_UPDATE_URL; } })();
-    if (!mac && fallback && fallback !== channelUrl()) {
-      log.log(`[updater] public lane unreachable — trying the internal fallback`);
-      mac = await check(fallback);
+    if (!mac && fallbackUrl && fallbackUrl !== channelUrl()) {
+      log.log("[updater] public lane unreachable — trying the internal fallback");
+      mac = await check(fallbackUrl);
     }
     if (!mac) {
       setState({ status: "error", error: "release lane unreachable" });
