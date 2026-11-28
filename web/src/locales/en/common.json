@@ -2023,7 +2023,8 @@
       "install": "Install",
       "mcp": "Connect",
       "create": "Create",
-      "site": "Site map"
+      "site": "Site map",
+      "harness": "With memory"
     },
     "install": {
       "title": "Install an agent",
@@ -2167,7 +2168,7 @@
       "marketplace": "Plugin marketplace form",
       "llmConfig": "Model key write · sk-",
       "verified": "Real-env verification",
-      "note": "Every cell traces to a code fact or a recorded walkthrough.",
+      "note": "Every cell traces to a code fact or a recorded run. “Real-env verification” means the client was driven end to end — a full tier requires the agent to call a pack’s MCP tool and return a live value that matched an independent read (last updated 2026-11-28).",
       "deepDoc": "Full matrix with per-cell sources →"
     },
     "searchPlaceholder": "Search this guide",
@@ -2198,6 +2199,43 @@
       "configNote": "Replace <server-name> and the caller key with your own; the CLI writes this block for you — hand-editing is for troubleshooting.",
       "afterInstall": "Restart the client after installing: a session already open will not load new skills. To make the agent actually run, you also need a model-call key (sk-) — `facet key provision --target <t>` mints one and writes it in.",
       "pitfallsTitle": "Common mistakes"
+    },
+    "shareTitle": "Capturing and memory live in a different product",
+    "companion": {
+      "title": "Pairing with YongYi (memory)",
+      "lead": "Facet and YongYi are two different surfaces. Installing one does not install the other, and using one alone leaves half the loop closed.",
+      "facetName": "Facet",
+      "facetWhat": "Skills + MCP tool surface — what the agent can do",
+      "facetCmd": "facet install <packId> --target <target> --write-mcp",
+      "yongyiName": "YongYi",
+      "yongyiWhat": "Turn capture + recall injection — what the agent remembers",
+      "yongyiCmd": "yongyi connect <target> --url <service> --as <you>",
+      "sameName": "Both commands take the SAME target name. Facet alone gives tools but no memory; YongYi alone gives memory but no tools.",
+      "link": "YongYi's own install guide"
+    },
+    "shapes": {
+      "title": "Three capture shapes — pick your client with this in mind",
+      "lead": "Not every client can run a live hook. Which shape your client falls into decides what YongYi can do there, so it is a selection criterion, not a detail.",
+      "colShape": "Shape",
+      "colClients": "Clients",
+      "colBehaviour": "What it means",
+      "hook": "Shell hook",
+      "hookClients": "Claude Code · ZCode · WorkBuddy · Gemini CLI · Qwen · Hermes · Qoder",
+      "hookWhat": "Events are forwarded live from the client's own hook configuration.",
+      "bridge": "In-process plugin",
+      "bridgeClients": "OpenClaw · OpenCode · Pi",
+      "bridgeWhat": "The client loads a small bridge module that calls the same hook command. Capture is live, but the bridge runs inside the client process — it must never break your turn.",
+      "postrun": "Post-run harvest",
+      "postrunClients": "Trae",
+      "postrunWhat": "Trae has no hook surface. Its run writes a trajectory file, and that file is harvested after the run. This is NOT a live hook — do not expect mid-turn recall."
+    },
+    "windows": {
+      "title": "Windows: four things that only break there",
+      "lead": "None of these reproduce on macOS, which is why they cost a day the first time. If capture works on your laptop but not on a Windows box, check these in order.",
+      "home": "HOME is not honoured — Node reads USERPROFILE. A tool that only sets HOME writes into the real profile. Set both.",
+      "cmd": "spawnSync cannot execute a .cmd shim directly; it needs shell: true. Without it the call silently returns nothing, which reads as \"the command printed no output\".",
+      "quote": "With shell: true the command line is concatenated, so any path containing a space must be quoted — including the command itself (C:\\Program Files\\nodejs\\node.exe splits at the space).",
+      "esm": "ESM import() rejects a bare Windows path. Convert it to a file:// URL first."
     }
   },
   "facetIntro": {

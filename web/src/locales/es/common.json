@@ -2023,7 +2023,8 @@
       "install": "Instalar",
       "mcp": "Conectar",
       "create": "Crear",
-      "site": "Mapa del sitio"
+      "site": "Mapa del sitio",
+      "harness": "Con memoria"
     },
     "install": {
       "title": "Instalar un agente",
@@ -2167,7 +2168,7 @@
       "marketplace": "Formulario de mercado de plugins",
       "llmConfig": "Escritura de clave de modelo · sk-",
       "verified": "Verificación real",
-      "note": "Cada celda se remite a un hecho del código o a un registro verificado.",
+      "note": "Cada celda se remite a un hecho del código o a una ejecución registrada. «Verificación en entorno real» significa que el cliente se ejecutó de extremo a extremo: el nivel máximo exige que el agente llame a una herramienta MCP del pack y devuelva un valor vivo que coincida con una lectura independiente (actualizado 2026-11-28).",
       "deepDoc": "Matriz completa con fuentes →"
     },
     "searchPlaceholder": "Buscar en esta guía",
@@ -2198,6 +2199,43 @@
       "configNote": "Sustituye <server-name> y la clave de llamada por los tuyos; la CLI escribe este bloque por ti — editarlo a mano es solo para diagnosticar.",
       "afterInstall": "Reinicia el cliente tras instalar: una sesión ya abierta no cargará los nuevos skills. Para que el agente se ejecute de verdad también necesitas una clave de llamada al modelo (sk-): `facet key provision --target <t>` la emite y la escribe.",
       "pitfallsTitle": "Errores frecuentes"
+    },
+    "shareTitle": "La captura y la memoria viven en otro producto",
+    "companion": {
+      "title": "En pareja con YongYi (memoria)",
+      "lead": "Facet y YongYi son dos superficies distintas. Instalar una no instala la otra, y usar solo una deja el ciclo a medias.",
+      "facetName": "Facet",
+      "facetWhat": "Skills + superficie de herramientas MCP — lo que el agente **puede hacer**",
+      "facetCmd": "facet install <packId> --target <target> --write-mcp",
+      "yongyiName": "YongYi",
+      "yongyiWhat": "Captura de turnos + inyección de recuerdo — lo que el agente **recuerda**",
+      "yongyiCmd": "yongyi connect <target> --url <servicio> --as <tú>",
+      "sameName": "Ambos comandos usan el MISMO nombre de target. Solo Facet da herramientas sin memoria; solo YongYi da memoria sin herramientas.",
+      "link": "La guía de instalación de YongYi"
+    },
+    "shapes": {
+      "title": "Tres formas de captura — tenlo en cuenta al elegir cliente",
+      "lead": "No todos los clientes pueden ejecutar un hook en vivo. La forma a la que pertenece tu cliente decide qué puede hacer YongYi allí, así que es un criterio de selección, no un detalle.",
+      "colShape": "Forma",
+      "colClients": "Clientes",
+      "colBehaviour": "Qué significa",
+      "hook": "Hook de shell",
+      "hookClients": "Claude Code · ZCode · WorkBuddy · Gemini CLI · Qwen · Hermes · Qoder",
+      "hookWhat": "Los eventos se reenvían en vivo desde la configuración de hooks del propio cliente.",
+      "bridge": "Plugin en proceso",
+      "bridgeClients": "OpenClaw · OpenCode · Pi",
+      "bridgeWhat": "El cliente carga un módulo puente pequeño que llama al mismo comando de hook. La captura es en vivo, pero el puente corre dentro del proceso del cliente: nunca debe romper tu turno.",
+      "postrun": "Cosecha posterior a la ejecución",
+      "postrunClients": "Trae",
+      "postrunWhat": "Trae no tiene superficie de hooks. Su ejecución escribe un archivo de trayectoria y ese archivo se cosecha después. NO es un hook en vivo: no esperes recuerdo a mitad de turno."
+    },
+    "windows": {
+      "title": "Windows: cuatro cosas que solo fallan allí",
+      "lead": "Ninguna se reproduce en macOS, por eso la primera vez cuestan un día. Si la captura funciona en tu portátil pero no en Windows, revisa esto en orden.",
+      "home": "`HOME` no se respeta — Node lee `USERPROFILE`. Una herramienta que solo define HOME escribe en el perfil real. Define ambos.",
+      "cmd": "`spawnSync` no puede ejecutar un `.cmd` directamente; necesita `shell: true`. Sin eso la llamada devuelve vacío en silencio, y se lee como «el comando no imprimió nada».",
+      "quote": "Con `shell: true` la línea de comandos se concatena, así que cualquier ruta con espacios debe ir entre comillas — incluido el comando mismo (`C:\\Program Files\\nodejs\\node.exe` se corta en el espacio).",
+      "esm": "`import()` de ESM rechaza una ruta Windows sin esquema. Conviértela primero a una URL `file://`."
     }
   },
   "facetIntro": {

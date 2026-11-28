@@ -27,7 +27,6 @@ import {
   FACET_CAPABILITIES,
   FACET_CLI_PACKAGE,
   FACET_CLIENT_GUIDE_URL,
-  FACET_CLIENT_MATRIX_URL,
   FACET_CONNECT_COMMAND,
   FACET_CREATING_GUIDE_URL,
   FACET_INSTALL_COMMAND,
@@ -43,7 +42,7 @@ type InstallTab = "yizuo" | FacetTargetId;
 /** Section anchors, in reading order. The rail's table of contents and the
  *  search results both address these; no hash is written (the shell's hash IS
  *  its router — facet-platform: "Shell views are addressable hash routes"). */
-const SECTION_IDS = ["docs-install", "docs-mcp", "docs-create", "docs-site"] as const;
+const SECTION_IDS = ["docs-install", "docs-mcp", "docs-harness", "docs-create", "docs-site"] as const;
 type SectionId = (typeof SECTION_IDS)[number];
 
 function Command({ children }: { children: string }) {
@@ -82,6 +81,7 @@ function SectionNav({ active }: { active: SectionId }) {
   const labels: [SectionId, string][] = [
     ["docs-install", t("facetDocs.nav.install")],
     ["docs-mcp", t("facetDocs.nav.mcp")],
+    ["docs-harness", t("facetDocs.nav.harness")],
     ["docs-create", t("facetDocs.nav.create")],
     ["docs-site", t("facetDocs.nav.site")],
   ];
@@ -268,7 +268,7 @@ function InstallSection() {
         </table>
         <p className="mt-2 text-xs text-muted-foreground">
           {t("facetDocs.matrix.note")}{" "}
-          <a className="underline hover:text-foreground" href={FACET_CLIENT_MATRIX_URL} target="_blank" rel="noopener noreferrer" data-testid="matrix-deep-link">
+          <a className="underline hover:text-foreground" href="#docs-mcp" data-testid="matrix-deep-link">
             {t("facetDocs.matrix.deepDoc")}
           </a>
         </p>
@@ -313,6 +313,91 @@ function McpSection() {
           </ul>
         </div>
       </div>
+    </section>
+  );
+}
+
+// ── With-memory section (facet-yongyi-site-docs) ────────────────────────────
+// Facet and YongYi are two surfaces of one loop, and the docs used to describe
+// only the first. Three things live here because they are selection criteria a
+// reader needs BEFORE picking a client:
+//   · what the other product does (tools vs memory),
+//   · which capture shape their client falls into (live hook / in-process
+//     bridge / post-run harvest) — a Trae user must not expect mid-turn recall,
+//   · the four Windows-only traps, which cost a day the first time because none
+//     of them reproduce on macOS.
+function HarnessSection() {
+  const { t } = useTranslation();
+  const shapes = [
+    { k: "hook", mark: "●" },
+    { k: "bridge", mark: "◐" },
+    { k: "postrun", mark: "○" },
+  ] as const;
+  return (
+    <section id="docs-harness" data-testid="docs-harness" className="scroll-mt-4">
+      <h2 className="text-lg font-semibold">{t("facetDocs.companion.title")}</h2>
+      <p className="mt-2 text-sm text-muted-foreground leading-6">{t("facetDocs.companion.lead")}</p>
+
+      <div className="mt-4 overflow-x-auto" data-testid="docs-harness-pair">
+        <table className="w-full text-xs">
+          <tbody>
+            {(["facet", "yongyi"] as const).map((side) => (
+              <tr key={side} className="border-b border-border/50 align-top">
+                <td className="py-2 pr-3 font-medium whitespace-nowrap">{t(`facetDocs.companion.${side}Name`)}</td>
+                <td className="py-2 pr-3 text-muted-foreground">{t(`facetDocs.companion.${side}What`)}</td>
+                <td className="py-2">
+                  <code className="rounded bg-muted px-1 py-0.5 font-mono text-[11px]">
+                    {t(`facetDocs.companion.${side}Cmd`)}
+                  </code>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="mt-2 text-xs text-muted-foreground">{t("facetDocs.companion.sameName")}</p>
+      </div>
+
+      <div className="mt-6" data-testid="docs-harness-shapes">
+        <h3 className="text-sm font-semibold">{t("facetDocs.shapes.title")}</h3>
+        <p className="mt-2 text-sm text-muted-foreground leading-6">{t("facetDocs.shapes.lead")}</p>
+        <table className="mt-2 w-full text-xs">
+          <thead>
+            <tr className="text-left border-b border-border">
+              <th className="py-1.5 pr-3 font-medium">{t("facetDocs.shapes.colShape")}</th>
+              <th className="py-1.5 pr-3 font-medium">{t("facetDocs.shapes.colClients")}</th>
+              <th className="py-1.5 font-medium">{t("facetDocs.shapes.colBehaviour")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {shapes.map(({ k, mark }) => (
+              <tr key={k} className="border-b border-border/50 align-top">
+                <td className="py-1.5 pr-3 whitespace-nowrap">
+                  <span aria-hidden="true" className="mr-1">{mark}</span>
+                  {t(`facetDocs.shapes.${k}`)}
+                </td>
+                <td className="py-1.5 pr-3 text-muted-foreground">{t(`facetDocs.shapes.${k}Clients`)}</td>
+                <td className="py-1.5 text-muted-foreground">{t(`facetDocs.shapes.${k}What`)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="mt-6 rounded-lg border border-border p-4" data-testid="docs-harness-windows">
+        <h3 className="text-sm font-semibold">{t("facetDocs.windows.title")}</h3>
+        <p className="mt-2 text-sm text-muted-foreground leading-6">{t("facetDocs.windows.lead")}</p>
+        <ul className="mt-2 list-disc space-y-1.5 pl-5 text-sm text-muted-foreground">
+          {(["home", "cmd", "quote", "esm"] as const).map((k) => (
+            <li key={k}>{t(`facetDocs.windows.${k}`)}</li>
+          ))}
+        </ul>
+      </div>
+
+      <p className="mt-3 text-xs text-muted-foreground">
+        <a className="underline hover:text-foreground" href="https://yongyi.finddatatech.cloud/" target="_blank" rel="noopener noreferrer" data-testid="docs-harness-yongyi-link">
+          {t("facetDocs.companion.link")} →
+        </a>
+      </p>
     </section>
   );
 }
@@ -520,6 +605,7 @@ export function DocsView() {
 
           <InstallSection />
           <McpSection />
+          <HarnessSection />
           <CreateSection />
           <SiteSection />
         </Measure>

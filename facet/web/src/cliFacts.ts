@@ -27,10 +27,12 @@ export const FACET_REGISTRY_URL = "https://mcp.finddatatech.cloud";
 const DOCS_REPO_BASE = "https://github.com/FindDataTechnology/platform/blob/main/docs";
 export const FACET_CLIENT_GUIDE_URL = (target: string) => `${DOCS_REPO_BASE}/ecosystem/${target}.md`;
 export const FACET_CREATING_GUIDE_URL = `${DOCS_REPO_BASE}/creating-packs.md`;
-/** The capability matrix's own guide. Its OWN constant on purpose: the link used
- *  to be built through FACET_CLIENT_GUIDE_URL plus a no-op `.replace()` that
- *  rewrote "client-matrix.md" to itself, which looked like a fix and changed
- *  nothing (fix-supply-machine-faces 7.2). */
+/** Kept for anything that still needs the repo copy of the matrix, but the docs
+ *  page no longer links out to it: every cell's source now lives in this page
+ *  (the matrix renders from FACET_CAPABILITIES and each client's copy carries its
+ *  own pitfalls). The external link was a dead end on customer networks where
+ *  github.com does not load — recorded as the original motivation for the
+ *  in-site snippets. */
 export const FACET_CLIENT_MATRIX_URL = `${DOCS_REPO_BASE}/ecosystem/client-matrix.md`;
 
 export type FacetTargetId =
@@ -121,18 +123,30 @@ export type FacetCapabilityFacts = {
 };
 
 export const FACET_CAPABILITIES: FacetCapabilityFacts[] = [
+  // verified 重标于 2026-11-28，判据见 fd-infra-deploy/docs/harness-delivery-matrix.md：
+  //   full        = agent 真调 MCP 工具，且返回的数值与独立读取相同（双读数一致）
+  //   config-only = 配置写对、客户端能念回来；没有一次端到端的取数验证
+  //   none        = 连配置都没验
+  // 双读数一致（5 家）：见下方带 full 的行
   { id: "claude-code", mcpProjectFile: "<dir>/.mcp.json", marketplace: true, verified: "full", llmConfig: "full" },
   { id: "cursor", mcpProjectFile: "<dir>/.cursor/mcp.json", marketplace: false, verified: "config-only", llmConfig: "none" },
-  { id: "zcode", mcpProjectFile: null, marketplace: false, verified: "full", llmConfig: "none" },
+  // 布局与接线验过、但没有任何消费证据（GUI 客户端，无 headless 入口）
+  { id: "zcode", mcpProjectFile: null, marketplace: false, verified: "config-only", llmConfig: "none" },
+  // 技能被真正消费（marker 回出来了），但没跑过 MCP 取数 → 停在 config-only
   { id: "codex", mcpProjectFile: null, marketplace: false, verified: "config-only", llmConfig: "config-only" },
+  // 链路通过，但卡在网关免费层日配额，没能取得端到端回合
   { id: "gemini-cli", mcpProjectFile: null, marketplace: false, verified: "config-only", llmConfig: "config-only" },
-  { id: "workbuddy", mcpProjectFile: "<dir>/.workbuddy/mcp.json", marketplace: true, verified: "config-only", llmConfig: "none" },
+  // 2026-10-30 真机捕获到探针（.skill-list-cache.json）；rig 现在无 headless 入口，
+  // 但那份消费证据成立，故保留 full
+  { id: "workbuddy", mcpProjectFile: "<dir>/.workbuddy/mcp.json", marketplace: true, verified: "full", llmConfig: "none" },
   { id: "qwen", mcpProjectFile: null, marketplace: false, verified: "config-only", llmConfig: "config-only" },
   { id: "opencode", mcpProjectFile: null, marketplace: false, verified: "full", llmConfig: "config-only" },
+  // 技能与 MCP 都装得上、也连得上，但 agent 回合没跑（缺一次登录）→ 无端到端取数
   { id: "qoder", mcpProjectFile: null, marketplace: false, verified: "config-only", llmConfig: "none" },
-  { id: "pi", mcpProjectFile: null, marketplace: false, verified: "config-only", llmConfig: "none" },
-  { id: "openclaw", mcpProjectFile: null, marketplace: false, verified: "config-only", llmConfig: "none" },
-  { id: "hermes", mcpProjectFile: null, marketplace: false, verified: "config-only", llmConfig: "config-only" },
+  { id: "pi", mcpProjectFile: null, marketplace: false, verified: "full", llmConfig: "none" },
+  { id: "openclaw", mcpProjectFile: null, marketplace: false, verified: "full", llmConfig: "none" },
+  { id: "hermes", mcpProjectFile: null, marketplace: false, verified: "full", llmConfig: "config-only" },
+  // 工具能通（经 supergateway 发现 87 个），但模型不发起 tool_calls，取不到数据
   { id: "trae", mcpProjectFile: null, marketplace: false, verified: "config-only", llmConfig: "none" },
 ];
 

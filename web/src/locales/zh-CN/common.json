@@ -2023,7 +2023,8 @@
       "install": "安装",
       "mcp": "接入",
       "create": "创作",
-      "site": "站内导航"
+      "site": "站内导航",
+      "harness": "配记忆"
     },
     "install": {
       "title": "安装智能体",
@@ -2167,7 +2168,7 @@
       "marketplace": "插件市场形态",
       "llmConfig": "模型键写入 · sk-",
       "verified": "真环境实证",
-      "note": "每一格都有出处：CLI 代码事实或真环境实证记录。",
+      "note": "每一格都有出处：CLI 代码事实或真机记录。「真环境验证」指客户端被端到端跑通过——最高档要求 agent 真的调了一个 pack 的 MCP 工具、返回的值与独立读取一致（最近更新 2026-11-28）。",
       "deepDoc": "完整矩阵与逐格出处 →"
     },
     "searchPlaceholder": "搜索这份指南",
@@ -2198,6 +2199,43 @@
       "configNote": "把 <server-name> 与调用键换成你自己的；CLI 会替你写这一段，手改只在排错时需要。",
       "afterInstall": "装完重启客户端：已开的会话不会加载新技能。要让 agent 真跑，还需一把模型调用键（sk-）——facet key provision --target <t> 一步铸取并写入。",
       "pitfallsTitle": "常见错误"
+    },
+    "shareTitle": "捕获与记忆在另一个产品里",
+    "companion": {
+      "title": "和永忆一起用（记忆面）",
+      "lead": "谦面和永忆是两条不同的面。装了一个不等于装了另一个，只用一个等于闭环只关了一半。",
+      "facetName": "谦面",
+      "facetWhat": "技能 + MCP 工具面 —— 智能体**能做什么**",
+      "facetCmd": "facet install <packId> --target <target> --write-mcp",
+      "yongyiName": "永忆",
+      "yongyiWhat": "回合捕获 + 召回注入 —— 智能体**记得住什么**",
+      "yongyiCmd": "yongyi connect <target> --url <服务> --as <你>",
+      "sameName": "两条命令用**同一个 target 名**。只有谦面＝有工具但不记事；只有永忆＝记得住但没工具。",
+      "link": "永忆自己的接入指南"
+    },
+    "shapes": {
+      "title": "三种捕获形态 —— 选客户端时就该知道",
+      "lead": "不是每个客户端都能跑实时钩子。你的客户端属于哪种形态，决定了永忆在那边能做到什么，所以这是**选型依据**，不是细节。",
+      "colShape": "形态",
+      "colClients": "客户端",
+      "colBehaviour": "意味着什么",
+      "hook": "shell hook",
+      "hookClients": "Claude Code · ZCode · WorkBuddy · Gemini CLI · Qwen · Hermes · Qoder",
+      "hookWhat": "事件从客户端自己的 hook 配置里实时转发。",
+      "bridge": "进程内插件",
+      "bridgeClients": "OpenClaw · OpenCode · Pi",
+      "bridgeWhat": "客户端加载一个薄桥模块，内部调同一条 hook 命令。捕获是实时的，但桥跑在客户端进程里——它必须永远不拖垮你的回合。",
+      "postrun": "运行后收割",
+      "postrunClients": "Trae",
+      "postrunWhat": "Trae 没有钩子面。它跑完会写一份轨迹文件，事后收割那份文件。**这不是实时钩子**，别指望在回合中途召回。"
+    },
+    "windows": {
+      "title": "Windows 上只在那边出问题的四件事",
+      "lead": "这些在 macOS 上一个都不复现，所以第一次踩到要花掉一天。如果你的笔记本能捕获、Windows 上不能，按顺序查这四条。",
+      "home": "`HOME` 在 Windows 上不生效——Node 读的是 `USERPROFILE`。只设 HOME 的工具会把内容写进真实用户目录。两个都要设。",
+      "cmd": "`spawnSync` 不能直接执行 `.cmd`，需要 `shell: true`。没有它调用会静默返回空，读起来像「命令什么都没打印」。",
+      "quote": "开了 `shell: true` 之后命令行是拼接的，任何带空格的路径都必须加引号——**包括命令本身**（`C:\\Program Files\\nodejs\\node.exe` 会在空格处被切开）。",
+      "esm": "ESM 的 `import()` 不吃裸 Windows 路径，要先转成 `file://` URL。"
     }
   },
   "facetIntro": {

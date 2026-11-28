@@ -101,7 +101,13 @@ test("capability table mirrors MCP_TARGETS project-file presence", async () => {
   const capBlock = ts.slice(ts.indexOf("FACET_CAPABILITIES"));
   for (const [id, def] of Object.entries(MCP_TARGETS)) {
     const hasProject = typeof def.projectFile === "function";
-    const row = capBlock.slice(capBlock.indexOf(`id: "${id}"`));
+    // Anchor on the CAPABILITY row shape (`id: "x",` followed by mcpProjectFile),
+    // not the first `id: "x"` in the block: FACET_TARGETS sits above and also
+    // carries ids, so a bare indexOf matched the wrong table and reported a
+    // phantom drift for any target listed there first (found 2026-11-28).
+    const marker = capBlock.indexOf(`{ id: "${id}", mcpProjectFile:`);
+    assert.ok(marker >= 0, `${id}: no capability row found`);
+    const row = capBlock.slice(marker);
     const cell = row.split("\n")[0];
     const claimsProject = !cell.includes("mcpProjectFile: null");
     assert.equal(claimsProject, hasProject, `${id}: matrix says project MCP=${claimsProject}, CLI has projectFile=${hasProject}`);
@@ -252,5 +258,32 @@ test("every target carries a client copy entry in all five locales", async () =>
       assert.ok(entry.label, `${locale}: facetDocs.clients.${row.id}.label missing`);
       assert.ok(entry.pitfall1 && entry.pitfall2, `${locale}: facetDocs.clients.${row.id} lacks in-site troubleshooting copy`);
     }
+  }
+});
+
+// New sections (companion / shapes / windows) exist to close a real gap, and the
+// failure mode when one locale lags is invisible: DocsView renders the key path
+// verbatim and the page reads like a bug report. One key set, five locales.
+test("the companion / shapes / windows sections carry identical key sets in all five locales", async () => {
+  const fs = await import("node:fs/promises");
+  const repoRoot = path.resolve(new URL("..", import.meta.url).pathname);
+  const shape = (obj) => JSON.stringify(Object.keys(obj).sort());
+  const sections = ["companion", "shapes", "windows"];
+  const baseline = {};
+  for (const locale of ["en", "zh-CN", "es", "fr", "ja"]) {
+    const bundle = JSON.parse(
+      await fs.readFile(path.join(repoRoot, "web/src/locales", locale, "common.json"), "utf8"),
+    );
+    for (const section of sections) {
+      const node = bundle.facetDocs[section];
+      assert.ok(node, `${locale}: facetDocs.${section} missing (the page would render raw keys)`);
+      if (!baseline[section]) baseline[section] = shape(node);
+      assert.equal(shape(node), baseline[section], `${locale}: facetDocs.${section} key set differs from en`);
+      for (const [k, v] of Object.entries(node)) {
+        assert.ok(typeof v === "string" && v.trim().length > 0,
+          `${locale}: facetDocs.${section}.${k} is empty`);
+      }
+    }
+    assert.ok(bundle.facetDocs.nav.harness, `${locale}: facetDocs.nav.harness missing`);
   }
 });

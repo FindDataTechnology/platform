@@ -2023,7 +2023,8 @@
       "install": "インストール",
       "mcp": "接続",
       "create": "作成",
-      "site": "サイトマップ"
+      "site": "サイトマップ",
+      "harness": "記憶と併用"
     },
     "install": {
       "title": "エージェントをインストール",
@@ -2167,7 +2168,7 @@
       "marketplace": "プラグイン市場形式",
       "llmConfig": "モデルキー書込 · sk-",
       "verified": "実環境検証",
-      "note": "各セルはコード事実または実環境記録に基づく。",
+      "note": "各セルはコード事実または記録された実行に基づく。「実環境検証」はクライアントをエンドツーエンドで動かしたことを指し、最高段階ではエージェントが pack の MCP ツールを実際に呼び、独立した読み取りと一致するライブ値を返す必要がある（2026-11-28 更新）。",
       "deepDoc": "出典付きの完全マトリクス →"
     },
     "searchPlaceholder": "このガイドを検索",
@@ -2198,6 +2199,43 @@
       "configNote": "<server-name> と呼び出しキーは自分の値に置き換えてください。CLI がこのブロックを書くので、手編集は切り分け用です。",
       "afterInstall": "インストール後にクライアントを再起動してください（既に開いているセッションは新しいスキルを読み込みません）。エージェントを実際に動かすにはモデル呼び出しキー（sk-）も必要です — `facet key provision --target <t>` で一発発行・書き込みできます。",
       "pitfallsTitle": "よくある誤り"
+    },
+    "shareTitle": "キャプチャと記憶は別プロダクトにあります",
+    "companion": {
+      "title": "YongYi（記憶）と組み合わせる",
+      "lead": "Facet と YongYi は別々の面です。片方を入れてももう片方は入らず、片方だけではループが半分行き止まりになります。",
+      "facetName": "Facet",
+      "facetWhat": "スキル + MCP ツール面 — エージェントが**できること**",
+      "facetCmd": "facet install <packId> --target <target> --write-mcp",
+      "yongyiName": "YongYi",
+      "yongyiWhat": "ターン捕捉 + 想起の注入 — エージェントが**覚えていること**",
+      "yongyiCmd": "yongyi connect <target> --url <サービス> --as <あなた>",
+      "sameName": "2 つのコマンドは**同じ target 名**を取ります。Facet だけではツールはあるが記憶がない。YongYi だけでは記憶はあるがツールがない。",
+      "link": "YongYi 側の導入ガイド"
+    },
+    "shapes": {
+      "title": "3 つの捕捉形態 — クライアント選びの時点で効いてきます",
+      "lead": "すべてのクライアントがライブフックを実行できるわけではありません。どの形態かで YongYi にできることが決まるため、これは**選定基準**であって詳細ではありません。",
+      "colShape": "形態",
+      "colClients": "クライアント",
+      "colBehaviour": "意味",
+      "hook": "シェルフック",
+      "hookClients": "Claude Code · ZCode · WorkBuddy · Gemini CLI · Qwen · Hermes · Qoder",
+      "hookWhat": "イベントはクライアント自身のフック設定からライブで転送されます。",
+      "bridge": "プロセス内プラグイン",
+      "bridgeClients": "OpenClaw · OpenCode · Pi",
+      "bridgeWhat": "クライアントが小さなブリッジモジュールを読み込み、同じフックコマンドを呼びます。捕捉はライブですが、ブリッジはクライアントのプロセス内で動くため、ターンを壊してはいけません。",
+      "postrun": "実行後の回収",
+      "postrunClients": "Trae",
+      "postrunWhat": "Trae にはフック面がありません。実行後に軌跡ファイルが書かれ、それを後から回収します。**ライブフックではありません** — ターン途中の想起は期待できません。"
+    },
+    "windows": {
+      "title": "Windows でだけ壊れる 4 つ",
+      "lead": "macOS ではどれも再現しないため、初回は 1 日を要します。ノート PC では捕捉できて Windows ではできない場合、この順に確認してください。",
+      "home": "`HOME` は尊重されません — Node は `USERPROFILE` を読みます。HOME だけ設定するツールは実プロファイルに書き込みます。両方設定してください。",
+      "cmd": "`spawnSync` は `.cmd` を直接実行できず、`shell: true` が必要です。無いと黙って空を返し、「コマンドが何も出力しなかった」ように見えます。",
+      "quote": "`shell: true` ではコマンドラインが連結されるため、空白を含むパスは引用符が必要です — **コマンド自身も含みます**（`C:\\Program Files\\nodejs\\node.exe` は空白で切れます）。",
+      "esm": "ESM の `import()` は素の Windows パスを受け付けません。先に `file://` URL へ変換してください。"
     }
   },
   "facetIntro": {
