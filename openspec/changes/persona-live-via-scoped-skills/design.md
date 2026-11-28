@@ -1,0 +1,74 @@
+# Design
+
+## Context
+
+See proposal — Why. Constraints that shape the approach:
+
+- **0.2.2 scoped skills.** `@deepseek-ai/dsh-skill` reads skills per `ScopeKey`; "a scoped context (an agent preset's standing mount) registers for that scope alone … the nearest layer wins". `dsh-scope` provides `bindScopeParent`/`rebind` and calls the blank-session recompose "the blank-session recompose contract".
+- **`preset/set` park unchanged** on 0.2.2 (`AgentPresetRegistry.mount` still composes; `select`/`recompose`/`serviceFor` also exist).
+- **The composition layer is being rewritten now.** `follow-dsh-0-2-2` (22/27, on-disk `0.2.2-rc.5`) is rewriting `platform-preset-bridge.js`, `dsh-profile.js` composition and the persona `{{cwd}}` interpolation. This change touches the same files.
+- **⑨b now PASSES on 0.2.2** — process-level turn-close serialization is upstream-solved. Relevant context; explicitly not acted on here.
+
+## Goals / Non-Goals
+
+**Goals:** persona selection stops restarting on 0.2.2 (park + per-session skills); no cross-persona skill leak.
+
+**Non-Goals:** flipping `turn-dispatch` (⑨b) — separate change; re-deciding the MCP half — `runtime-config-hot-apply`'s deferred gate; new deps; vocabulary/tenant changes.
+
+## Decisions
+
+### D1 — Deliver persona skills as scope-local layers, not one process-level face
+
+Replace the single `writeSkillsPatch({agentPreset})` `customSkillDirs` face with a per-preset
+**scoped skill layer** registered by the preset's standing mount (0.2.2). A session created under
+a parked preset resolves the skill layers along its scope chain and sees only that persona's
+skills.
+
+**Alternative rejected:** compose the union of all personas' skill roots + per-session
+`restrict` to hide the rest. It looks like `byPreset` for tools, but skills are catalog entries,
+not gated tools — a union exposes every persona's skill bodies to enumeration. Rejected on the
+same leak reasoning as `runtime-config-hot-apply` D3.
+
+### D2 — Gate on a verified `persona-parkable` capability, not on `preset/set` alone
+
+`capabilitiesFor` reports `persona-parkable` only when the runtime composes per-session skills —
+established by task 0 on the frozen 0.2.2 tree, not inferred from a type. `preset/set` being
+declared is necessary but not sufficient (it was declared on 0.2.0, where park still leaked).
+
+### D3 — Sequence strictly after `follow-dsh-0-2-2`; build on the landed composition
+
+This change edits the composition files the upgrade is rewriting. Landing it in parallel is a
+guaranteed conflict and risks building on `{{cwd}}`/mount semantics that are changing. It is
+blocked-by `follow-dsh-0-2-2` and builds on the shared ladder from `runtime-config-hot-apply`
+(both need to be landed/archived first).
+
+### D4 — Re-verify the deferred live surfaces on 0.2.2 before flipping
+
+Because `follow-dsh-0-2-2` records that "MCP dynamic add/remove & patch HMR" changed, task 0
+re-runs on the frozen tree: (a) does an MCP server-set change still hot-swap
+(`dshUpdateMcp`/cordis watch)? (b) does a preset's standing mount actually register its skills
+into the agent scope as the types suggest? Each either confirms or forces a recorded negative —
+no flip on a guess.
+
+## Risks / Trade-offs
+
+- **[Upgrade not landed / composition still moving]** → Design stays a proposal; task 0 re-reads
+  the landed tree. Do not implement against the old composition.
+- **[Scoped mount doesn't deliver skills as typed]** → task 0 negative stops the flip; persona
+  stays `restart:preset` (named), nothing leaks. The change records the negative.
+- **[Recompose/replay across a parked persona]** → the blank-session recompose contract
+  (`dsh-scope` `rebind`) must hold; task 0 covers a parked→created→reloaded session, not just a
+  fresh one.
+
+## Migration Plan
+
+1. Wait for `follow-dsh-0-2-2` to land (pin `0.2.2-rc.5`, composition green).
+2. Task 0: verify scoped skills mount + MCP hot-swap on the frozen tree; record.
+3. Land D1 (scoped skill composition), then flip `persona-parkable` on 0.2.2.
+4. Rollback: unset `persona-parkable` (ladder returns `restart:preset`) — the restart path is
+   unchanged, no data migration.
+
+## Open Questions
+
+- Exact registration seam for a preset's skills into its scope (mount hook vs a separate scoped
+  registration) — settled by task 0; does not change the approach or the spec.
