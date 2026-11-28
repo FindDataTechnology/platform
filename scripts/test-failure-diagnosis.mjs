@@ -201,7 +201,7 @@ test("诊断证据 → 修复脑产出 cadence.turnTimeoutMs 的 diff，且不�
   assert.equal(after.tz, "Asia/Shanghai");
 });
 
-test("已顶上限的岗不给证据 ⇒ 修复脑如实回 insufficient evidence，不瞎改", async () => {
+test("已顶上限且不带预算证据 ⇒ 按当前值翻倍（e73214283 的裁定：调高超时不需要知道当前值）", async () => {
   const { repairDraft } = await import("../lib/fleet-ops-manager.js");
   const live = [{
     id: "m_2", title: "台账主编", targetKind: "persona", targetId: "x",
@@ -212,6 +212,10 @@ test("已顶上限的岗不给证据 ⇒ 修复脑如实回 insufficient evidenc
     error: "turn stopped early — budget soft stop (1440s of 1800s)", detail: { budgetMs: 1800000 },
   }), { member: null, budgets: null });
   const out = repairDraft({ diagnoses: [{ ref: "m_2", errorKind: d.kind, evidence: d.evidence }], liveRows: live, modelRoster: [] });
-  assert.equal(out.ok, false);
-  assert.match(JSON.stringify(out.missingEvidence), /no turn-timeout evidence/);
+  // 生产数据（1168 条 timeout）的文本不带预算数字，诊断给不出 turnTimeoutMs；
+  // 但「调高超时」不需要知道当前值：知道当前值就翻倍，cron 不动。
+  assert.equal(out.ok, true, JSON.stringify(out.missingEvidence));
+  const after = out.diff.updates[0].after.cadence;
+  assert.equal(after.turnTimeoutMs, 3600000, "current 1800000 doubles");
+  assert.equal(after.cron, "0 8 * * *", "cron 不许被动");
 });

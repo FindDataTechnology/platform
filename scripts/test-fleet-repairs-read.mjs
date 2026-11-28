@@ -49,9 +49,11 @@ test("软停的岗出现在可修复项里，取值是 900s", async () => {
   assert.equal(soft.after.cadence.cron, "0 */2 * * *", "cron 不许被动");
 });
 
-test("已顶上限的岗不产出建议（修复脑如实回 insufficient evidence）", async () => {
+test("已顶上限且无预算证据 ⇒ 仍给翻倍建议，cron 不动（e73214283）", async () => {
   const r = await fetch(`${base}/api/fleets/f_cap/cockpit`).then((x) => x.json());
   const rep = r.health?.repairs;
-  assert.equal(rep?.ok, false, JSON.stringify(rep));
-  assert.match(JSON.stringify(rep?.missingEvidence), /no turn-timeout evidence/);
+  assert.equal(rep?.ok, true, JSON.stringify(rep?.missingEvidence));
+  const row = rep.updates.find((u) => u.memberId === "m_cap");
+  assert.equal(row.after.cadence.turnTimeoutMs, 3600000, "current 1800000 doubles");
+  assert.equal(row.after.cadence.cron, "0 8 * * *", "cron 不许被动");
 });
