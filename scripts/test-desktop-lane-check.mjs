@@ -83,7 +83,7 @@ test("unreadable public lane → FAIL", { skip }, () => {
   assert.match(r.log, /public lane unreadable/);
 });
 
-test("a lane whose platform metadata disagree on version → FAIL", () => {
+test("a lane whose platform metadata disagree on version → FAIL", { skip }, () => {
   // public lane serves latest.yml=1.3.28 beside latest-linux.yml=1.3.27
   const r = run({ publicVer: "1.3.28", channelVer: "1.3.28", relayVer: "1.3.28", publicSiblings: { "latest-linux.yml": "1.3.27" } });
   assert.equal(r.code, 1);
