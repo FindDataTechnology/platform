@@ -253,15 +253,19 @@ export function createMcpSatelliteHost({ satellites = [], host = "127.0.0.1", po
     },
     async start() {
       stopping = false;
-      for (const spec of satellites) {
-        try {
-          await startSatellite(spec);
-        } catch (err) {
-          // Fail-open per satellite: one broken server must not take the rest of
-          // the cell's tools down, and the caller keeps its stdio fallback.
-          logger.error(`[satellite-host] ${spec.name} failed to start: ${err?.message || err}`);
-        }
-      }
+      // Start the satellites CONCURRENTLY. Each is an independent stdio MCP
+      // connect (startSatellite awaits client.connect); starting them serially
+      // summed their handshakes into the cell's wake/boot time. cordis mounts
+      // its plugin rows the same way (Promise.all). Fail-open per satellite is
+      // preserved — one broken server must not take the rest down, and the
+      // caller keeps its stdio fallback.
+      await Promise.all(
+        satellites.map((spec) =>
+          startSatellite(spec).catch((err) => {
+            logger.error(`[satellite-host] ${spec.name} failed to start: ${err?.message || err}`);
+          }),
+        ),
+      );
       httpServer = createServer((req, res) => void handle(req, res));
       await new Promise((resolve, reject) => {
         httpServer.once("error", reject);
