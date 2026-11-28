@@ -2307,7 +2307,8 @@
       "clearFilters": "Borrar filtros",
       "showingOf": "Mostrando {{shown}} de {{total}}",
       "loadMore": "Cargar más ({{shown}} de {{total}})",
-      "unlined": "Sin clasificar"
+      "unlined": "Sin clasificar",
+      "unclassifiedDomain": "Sin dominio"
     },
     "detail": {
       "fork": "Bifurcar a mi estudio",

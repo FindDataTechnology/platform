@@ -654,6 +654,10 @@ export interface PackFacets {
   /** The full selectable vocabulary (including zero-count values) — the
    *  curation surface's picker source. Browse renders `domains` only. */
   vocabulary?: { slug: string; label: string }[];
+  /** 领域轴的「未归类」档（pack-domain-taxonomy §3）：保留 slug + 计数。
+   *  计数为 0 时服务端返回 null（不呈现空档）。该 slug 不在 `vocabulary` 里
+   *  —— 词表是「可声明的领域」，这一档表示「没有声明」。 */
+  unclassified?: { slug: string; count: number } | null;
 }
 
 // Workbench coverage read (4.7): the SAME server-side denominator as the

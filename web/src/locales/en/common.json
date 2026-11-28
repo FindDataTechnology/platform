@@ -2307,7 +2307,8 @@
       "clearFilters": "Clear filters",
       "showingOf": "Showing {{shown}} of {{total}}",
       "loadMore": "Load more (showing {{shown}} of {{total}})",
-      "unlined": "Unclassified"
+      "unlined": "Unclassified",
+      "unclassifiedDomain": "No domain"
     },
     "detail": {
       "fork": "Fork to my studio",

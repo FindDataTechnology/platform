@@ -2307,7 +2307,8 @@
       "clearFilters": "絞り込みを解除",
       "showingOf": "{{shown}} / {{total}} 件を表示",
       "loadMore": "さらに読み込む（{{shown}} / {{total}}）",
-      "unlined": "未分類"
+      "unlined": "未分類",
+      "unclassifiedDomain": "領域未設定"
     },
     "detail": {
       "fork": "マイスタジオへフォーク",

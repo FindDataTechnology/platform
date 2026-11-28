@@ -228,6 +228,9 @@ export function PackMarketView({
   // Slug→label view of the domain vocabulary (locale-projected by the server,
   // P1 facets): the audience slot resolves declared slugs through this map.
   const domainLabels: Record<string, string> = Object.fromEntries((facets?.domains ?? []).map((d) => [d.slug, d.label]));
+  // 保留 slug 不在词表里，服务端不给 label —— 补一个本地化标签，
+  // 否则卡片上的 audience slot 会渲染出 `__unclassified__` 这种裸 slug。
+  if (facets?.unclassified?.slug) domainLabels[facets.unclassified.slug] = t("packs.market.unclassifiedDomain");
   // Countless summaries (a pre-upgrade server) pass through unfiltered
   // rather than vanishing.
   const visiblePacks = packs.filter(
@@ -553,6 +556,28 @@ export function PackMarketView({
                   <span className="ml-1 font-mono text-[10px] opacity-60">{d.count}</span>
                 </button>
               ))}
+              {/* 领域轴的未归类档（pack-domain-taxonomy §3）。计数来自服务端的
+                  `facets.unclassified`——不在前端用 total 减，因为领域是多值轴，
+                  条目的多个 domain 会让求和重复计数。保留 slug 不在词表里，
+                  标签走本地化 key（它不是词表项，服务端不给 label）。 */}
+              {(facets?.unclassified?.count ?? 0) > 0 && (
+                <button
+                  onClick={() => {
+                    const next = domain === facets!.unclassified!.slug ? "" : facets!.unclassified!.slug;
+                    setDomain(next);
+                    setUnlined(false);
+                    writeFilters({ domain: next, unlined: false });
+                    void refresh(search, category, next, { unlinedFlag: false });
+                  }}
+                  className={`inline-flex h-7 items-center rounded-full border border-dashed px-2.5 text-xs transition-colors ${
+                    domain === facets?.unclassified?.slug ? "border-primary text-primary" : "border-border text-muted-foreground hover:text-foreground"
+                  }`}
+                  data-testid="pack-domain-unclassified-chip"
+                >
+                  {t("packs.market.unclassifiedDomain")}
+                  <span className="ml-1 font-mono text-[10px] opacity-60">{facets?.unclassified?.count}</span>
+                </button>
+              )}
             </div>
           )}
         </div>

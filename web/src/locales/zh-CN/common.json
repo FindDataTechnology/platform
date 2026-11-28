@@ -2307,7 +2307,8 @@
       "clearFilters": "清除筛选",
       "showingOf": "已显示 {{shown}} / 共 {{total}} 条",
       "loadMore": "继续加载（已显示 {{shown}} / 共 {{total}}）",
-      "unlined": "未归类"
+      "unlined": "未归类",
+      "unclassifiedDomain": "未归类领域"
     },
     "detail": {
       "fork": "克隆到我的工作室",
