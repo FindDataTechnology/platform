@@ -190,12 +190,14 @@ jobs:
           rm -f updater-state.json app-out.log
           LAUNCH=("$APP_EXE")
           if [ "${{ matrix.os }}" = "ubuntu-22.04" ]; then
-            # The runner has no FUSE2: extract-and-run. This also means APPIMAGE
-            # is unset, so the app must take the notify-only path — which is the
-            # behaviour this leg asserts. xvfb supplies the display Electron
-            # needs to reach its main process at all.
-            chmod +x "$APP_EXE"
-            LAUNCH=(xvfb-run -a "$APP_EXE" --appimage-extract-and-run)
+            # Launch the tree unpacked in the previous step instead of running
+            # the .AppImage again: a second --appimage-extract-and-run re-extracts
+            # to a fresh /tmp dir every time and the phase-2 relaunch died there
+            # (2026-11-28, "PHASE2 APP EXITED" right after main loaded).
+            # AppRun has no APPIMAGE env either, so the notify-only path under
+            # test is unchanged; xvfb supplies the display Electron needs.
+            chmod +x "$APP_EXE" squashfs-root/AppRun
+            LAUNCH=(xvfb-run -a squashfs-root/AppRun)
           fi
           "${LAUNCH[@]}" --enable-logging=stderr > app-out.log 2>&1 &
           APP_PID=$!
@@ -235,7 +237,7 @@ jobs:
           rm -f updater-state.json app-out.log
           LAUNCH=("$APP_EXE")
           if [ "${{ matrix.os }}" = "ubuntu-22.04" ]; then
-            LAUNCH=(xvfb-run -a "$APP_EXE" --appimage-extract-and-run)
+            LAUNCH=(xvfb-run -a squashfs-root/AppRun)
           fi
           "${LAUNCH[@]}" --enable-logging=stderr > app-out.log 2>&1 &
           APP_PID=$!
