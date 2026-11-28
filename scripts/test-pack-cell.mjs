@@ -93,6 +93,10 @@ test("install materializes skills, reports MCP refs, and snapshots the pack", as
     version: 1,
     manifest: {
       ...MANIFEST_BASE,
+      // A name the shipped catalogue does NOT know, so the awaiting-local-binding
+      // branch stays covered even as the bundled catalogue grows (law-bench is
+      // itself a facet-catalog starter since d910aa6bc).
+      mcpServers: [{ registryName: "law-bench" }, { registryName: "fetch" }, { registryName: "no-such-server" }],
       skills: [
         ...MANIFEST_BASE.skills,
         { name: "shared-skill", description: "pack's version", content: "pack content" },
@@ -121,14 +125,22 @@ test("install materializes skills, reports MCP refs, and snapshots the pack", as
   assert.ok(existsSync(skillMd), "SKILL.md not materialized");
   assert.ok(readFileSync(skillMd, "utf8").includes("# v1"));
 
-  // MCP refs: law-bench is not in the (bundled, registry-less) catalog and no
-  // local row of that name exists — awaiting a local binding (the reference
-  // activates once one is installed); fetch is bundled but not
-  // registry-origin — unavailable. Both reported, neither fatal.
+  // MCP refs, three classes, all reported, none fatal:
+  //  - law-bench / fetch are installer-shipped catalogue starters → unavailable
+  //    here (a pack may only reference a market entry or bind a local server);
+  //  - no-such-server is known nowhere and has no local row → awaiting a local
+  //    binding, which activates the reference once one is installed.
   assert.equal(report.mcpServers[0].name, "law-bench");
-  assert.equal(report.mcpServers[0].status, "awaiting-local-binding");
-  assert.match(report.mcpServers[0].reason, /install or connect one/);
+  assert.equal(report.mcpServers[0].status, "unavailable");
+  // law-bench is a market (facet-catalog) entry now: with no live registry
+  // credential in the unit fixture the install reports the connect path rather
+  // than silently binding anything.
+  assert.equal(report.mcpServers[0].code, "credential-required");
+  assert.match(report.mcpServers[0].reason, /connect the MCP market first/);
   assert.equal(report.mcpServers[1].status, "unavailable");
+  assert.equal(report.mcpServers[2].name, "no-such-server");
+  assert.equal(report.mcpServers[2].status, "awaiting-local-binding");
+  assert.match(report.mcpServers[2].reason, /install or connect one/);
   // The refusal names the MARKET, not the (older, narrower) "registry server":
   // pack-store's message grew into "not a market server (an installer-shipped
   // starter; packs may only reference market entries or bind a local server of
@@ -259,12 +271,19 @@ test("resource declarations: foreign names are rejected naming the role", () => 
 });
 
 test("resource declarations: duplicates within one declaration are rejected", () => {
-  const errs = validatePackManifest(withResources({ skills: ["law-bench", "law-bench"] }));
-  // law-bench is an MCP name, not a skill — both the foreign-name and
-  // duplicate checks matter; assert the duplicate fires for a real skill name.
-  const dupe = validatePackManifest(withResources({ mcpServers: ["law-bench", "law-bench"] }));
-  assert.ok(dupe.some((e) => /twice/.test(e.error) && /law-bench/.test(e.error) && /pack-contract-reviewer/.test(e.error)));
-  assert.ok(errs.some((e) => /does not declare|twice/.test(e.error)));
+  // Duplicating one of the pack's OWN skills is a duplicate declaration.
+  const ownDup = validatePackManifest(withResources({ skills: ["legal-contract-workflow", "legal-contract-workflow"] }));
+  assert.ok(
+    ownDup.some((e) => /twice/.test(e.error) && /legal-contract-workflow/.test(e.error) && /pack-contract-reviewer/.test(e.error)),
+    JSON.stringify(ownDup),
+  );
+  // A name the pack does not declare is an EXTENSION, not a silent addition:
+  // it must say where it came from (resources.lineage), and that refusal is
+  // what fires — not the duplicate wording.
+  const foreign = validatePackManifest(withResources({ skills: ["law-bench", "law-bench"] }));
+  assert.ok(foreign.some((e) => /gives no lineage/.test(e.error) && /law-bench/.test(e.error)), JSON.stringify(foreign));
+  const dup = validatePackManifest(withResources({ mcpServers: ["law-bench", "law-bench"] }));
+  assert.ok(dup.some((e) => /twice/.test(e.error) && /law-bench/.test(e.error)));
 });
 
 test("resource declarations: dimensions scope independently (absent = whole-pack, empty = none)", () => {
