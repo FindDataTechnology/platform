@@ -4070,6 +4070,19 @@
         "retry-later": "操作：後で再試行（繰り返すなら代替モデルへ）",
         "shrink-context": "操作：コンテキスト予算やタスク範囲を絞る（タイムアウト延長では改善しません）"
       }
+    },
+    "capability": {
+      "title": "チームのケイパビリティ",
+      "count": "計 {{n}} 件",
+      "unavailable": "ケイパビリティを取得できません",
+      "loadFailed": "ケイパビリティの読み込みに失敗",
+      "opaque": "提供者が管理",
+      "unresolved": "未解決のスキル宣言",
+      "kind": {
+        "skill": "スキル",
+        "mcp": "MCP サーバー",
+        "bench": "検証台"
+      }
     }
   },
   "facetCurate": {
@@ -5762,7 +5775,8 @@
       "toolkit": "ポジション別ツール面",
       "acceptance": "受け入れ条件",
       "monitoring": "監視",
-      "output": "チームが産出するもの"
+      "output": "チームが産出するもの",
+      "capabilities": "ケイパビリティ"
     },
     "versions": {
       "error": "バージョンの読み込みに失敗：{{message}}",
@@ -5787,6 +5801,36 @@
         "hasFacade": "ファサード宣言"
       },
       "manifestJson": "マニフェスト JSON"
+    },
+    "capability": {
+      "title": "ケイパビリティ",
+      "intro": "このパックが提供するすべての能力を種類別に表示します。各行は由来・可視性・チーム内で同一である必要があるかを示します。",
+      "kind": {
+        "skill": "スキル",
+        "mcp": "MCP サーバー",
+        "bench": "検証台"
+      },
+      "origin": "由来",
+      "visibility": "可視性",
+      "scope": "一貫性",
+      "originValue": {
+        "pack": "パック",
+        "team": "チーム",
+        "agent": "エージェント",
+        "evolved": "進化"
+      },
+      "visibilityValue": {
+        "private": "非公開",
+        "tenant": "テナント内",
+        "public": "公開"
+      },
+      "scopeValue": {
+        "shared": "共有",
+        "pinned": "固定",
+        "local": "ローカル"
+      },
+      "opaque": "提供者が管理",
+      "unset": "未設定"
     }
   },
   "meeting": {

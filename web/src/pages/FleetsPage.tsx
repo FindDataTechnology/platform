@@ -35,6 +35,7 @@ import { CopilotDockTrigger } from "@/components/CopilotDock";
 import { FleetCredentialPack } from "@/components/fleet/FleetCredentialPack";
 import { FleetGeneralView } from "@/components/fleet/FleetGeneralView";
 import { FleetRoleTrail } from "@/components/fleet/FleetRoleTrail";
+import { FleetCapabilityPanel } from "@/components/fleet/FleetCapabilityPanel";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -1276,6 +1277,7 @@ export function FleetsPage() {
                       {/* 普通人视图（agent-as-employee-model 5.5）：报告/进度/困难/成本/成果/约定。 */}
                       <FleetGeneralView fleetId={detail.fleet.id} />
                       <FleetRoleTrail fleetId={detail.fleet.id} />
+                      <FleetCapabilityPanel fleetId={detail.fleet.id} />
               {/* Orchestration panel (agent-fleet-orchestration): the declared
                   edges as a read-only list — the owner SEES the shape they
                   declared. Undeclared fleets render nothing. */}

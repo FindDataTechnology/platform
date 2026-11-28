@@ -4070,6 +4070,19 @@
         "retry-later": "Action: retry later; switch to the fallback if it repeats",
         "shrink-context": "Action: narrow the context budget or task scope — raising the timeout will not help"
       }
+    },
+    "capability": {
+      "title": "Team capabilities",
+      "count": "{{n}} total",
+      "unavailable": "Capabilities unavailable",
+      "loadFailed": "Failed to load capabilities",
+      "opaque": "maintained by the provider",
+      "unresolved": "Unresolved skill declarations",
+      "kind": {
+        "skill": "Skills",
+        "mcp": "MCP servers",
+        "bench": "Bench"
+      }
     }
   },
   "facetCurate": {
@@ -5762,7 +5775,8 @@
       "toolkit": "Role tool faces",
       "acceptance": "Acceptance",
       "monitoring": "Monitoring",
-      "output": "What the team produces"
+      "output": "What the team produces",
+      "capabilities": "Capabilities"
     },
     "versions": {
       "error": "Failed to load versions: {{message}}",
@@ -5787,6 +5801,36 @@
         "hasFacade": "Facade"
       },
       "manifestJson": "Manifest JSON"
+    },
+    "capability": {
+      "title": "Capabilities",
+      "intro": "Everything this pack offers, grouped by kind. Each row names where it came from, who can see it, and whether it must stay identical across the team.",
+      "kind": {
+        "skill": "Skills",
+        "mcp": "MCP servers",
+        "bench": "Bench"
+      },
+      "origin": "Origin",
+      "visibility": "Visibility",
+      "scope": "Consistency",
+      "originValue": {
+        "pack": "pack",
+        "team": "team",
+        "agent": "agent",
+        "evolved": "evolved"
+      },
+      "visibilityValue": {
+        "private": "private",
+        "tenant": "tenant",
+        "public": "public"
+      },
+      "scopeValue": {
+        "shared": "shared",
+        "pinned": "pinned",
+        "local": "local"
+      },
+      "opaque": "maintained by the provider",
+      "unset": "unset"
     }
   },
   "meeting": {

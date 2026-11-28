@@ -4070,6 +4070,19 @@
         "retry-later": "动作：稍后重试；连续多轮应切备选模型",
         "shrink-context": "动作：收窄上下文预算或任务范围（只调超时不会好转）"
       }
+    },
+    "capability": {
+      "title": "团队能力",
+      "count": "共 {{n}} 项",
+      "unavailable": "能力不可得",
+      "loadFailed": "能力读取失败",
+      "opaque": "由提供方维护",
+      "unresolved": "未解析的技能声明",
+      "kind": {
+        "skill": "技能",
+        "mcp": "MCP 连接",
+        "bench": "知验台"
+      }
     }
   },
   "facetCurate": {
@@ -5762,7 +5775,8 @@
       "toolkit": "岗位工具面",
       "acceptance": "验收",
       "monitoring": "监控",
-      "output": "产出什么"
+      "output": "产出什么",
+      "capabilities": "能力清单"
     },
     "versions": {
       "error": "版本列表读取失败：{{message}}",
@@ -5787,6 +5801,36 @@
         "hasFacade": "分身声明"
       },
       "manifestJson": "清单 JSON"
+    },
+    "capability": {
+      "title": "能力清单",
+      "intro": "这个包提供的全部能力，按类型分组；每条标明它从哪来、谁能看见、是否要求全队一致。",
+      "kind": {
+        "skill": "技能",
+        "mcp": "MCP 连接",
+        "bench": "知验台"
+      },
+      "origin": "来源",
+      "visibility": "可见性",
+      "scope": "一致性",
+      "originValue": {
+        "pack": "包",
+        "team": "团队",
+        "agent": "角色",
+        "evolved": "演化"
+      },
+      "visibilityValue": {
+        "private": "私有",
+        "tenant": "租户内",
+        "public": "公开"
+      },
+      "scopeValue": {
+        "shared": "全队一致",
+        "pinned": "可分化",
+        "local": "本地"
+      },
+      "opaque": "由提供方维护",
+      "unset": "未标注"
     }
   },
   "meeting": {

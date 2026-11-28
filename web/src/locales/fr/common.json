@@ -4070,6 +4070,19 @@
         "retry-later": "Action : réessayer plus tard ; basculer sur le repli si cela se répète",
         "shrink-context": "Action : réduire le budget de contexte ou la portée de la tâche"
       }
+    },
+    "capability": {
+      "title": "Capacités de l'équipe",
+      "count": "{{n}} au total",
+      "unavailable": "Capacités indisponibles",
+      "loadFailed": "Échec du chargement des capacités",
+      "opaque": "maintenu par le fournisseur",
+      "unresolved": "Déclarations de compétence non résolues",
+      "kind": {
+        "skill": "Compétences",
+        "mcp": "Serveurs MCP",
+        "bench": "Banc d'essai"
+      }
     }
   },
   "facetCurate": {
@@ -5762,7 +5775,8 @@
       "toolkit": "Surface d'outils par poste",
       "acceptance": "Acceptation",
       "monitoring": "Surveillance",
-      "output": "Ce que l'équipe produit"
+      "output": "Ce que l'équipe produit",
+      "capabilities": "Capacités"
     },
     "versions": {
       "error": "Échec du chargement des versions : {{message}}",
@@ -5787,6 +5801,36 @@
         "hasFacade": "Façade"
       },
       "manifestJson": "JSON du manifeste"
+    },
+    "capability": {
+      "title": "Capacités",
+      "intro": "Tout ce que ce pack propose, groupé par type. Chaque ligne indique son origine, qui peut la voir et si elle doit rester identique dans l'équipe.",
+      "kind": {
+        "skill": "Compétences",
+        "mcp": "Serveurs MCP",
+        "bench": "Banc d'essai"
+      },
+      "origin": "Origine",
+      "visibility": "Visibilité",
+      "scope": "Cohérence",
+      "originValue": {
+        "pack": "pack",
+        "team": "équipe",
+        "agent": "agent",
+        "evolved": "évolué"
+      },
+      "visibilityValue": {
+        "private": "privé",
+        "tenant": "locataire",
+        "public": "public"
+      },
+      "scopeValue": {
+        "shared": "partagé",
+        "pinned": "épinglé",
+        "local": "local"
+      },
+      "opaque": "maintenu par le fournisseur",
+      "unset": "non défini"
     }
   },
   "meeting": {

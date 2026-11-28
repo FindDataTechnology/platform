@@ -406,6 +406,21 @@ export interface PackLocaleCoverage {
   missing: string[];
 }
 
+/** 一条能力（capability-layer 的三轴模型）。服务端已把不可见的条目投影成
+ *  `opaque: true` 的占位——占位不带 name，所以下面对 name 都是可空处理。 */
+export interface PackCapability {
+  kind: string;
+  /** 值为 null 表示「有这个能力但你看不见」（opaque 占位）。 */
+  name: string | null;
+  origin?: string | null;
+  visibility?: string | null;
+  scope?: string | null;
+  lineage?: unknown;
+  detail?: Record<string, unknown> | null;
+  opaque?: boolean;
+  note?: string | null;
+}
+
 export interface PackDetail extends PackSummary {
   manifest: PackManifest;
   coverage?: PackLocaleCoverage;
@@ -416,6 +431,15 @@ export interface PackDetail extends PackSummary {
   pillars?: SpecPillars | null;
   /** 团队编制派生（server `deriveTeam()`）。同上：缺省 ≠ undeclared。 */
   team?: SpecTeam | null;
+  /**
+   * 能力条目（server `deriveCapabilities(scope=pack)` 的投影）。缺省 = 这次响应
+   * 没带（旧服务端），不是「没有能力」。
+   *
+   * 与 `pillars` 的关系：pillars 是三个固定面（记忆/工具/看板），capabilities 是
+   * 同一份推导拉平后的**条目表**，每条带三轴（origin / visibility / scope）。
+   * 两个都在时，能力表用来分组呈现，pillars 用来补细节——不互相推导。
+   */
+  capabilities?: PackCapability[] | null;
   /**
    * 判定段（establish-agent-role-and-fitness-plane 8.3）。
    *

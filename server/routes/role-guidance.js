@@ -7,6 +7,8 @@
 import { Router } from "express";
 import { getFleetDatabase } from "./fleets-db.js";
 import { project, AUDIENCES } from "../../lib/audience-projection.js";
+import { deriveCapabilities } from "../../lib/capability-layer.js";
+import * as dbModule from "../../db.js";
 
 export function createRoleGuidanceRoutes(app, ctx = null, { mount = "/api/fleets" } = {}) {
   const resolveUser = (req) =>
@@ -123,6 +125,42 @@ export function createRoleGuidanceRoutes(app, ctx = null, { mount = "/api/fleets
   // Growth trail for the whole fleet (agent-as-employee-model 1.4/2.x):
   // one row per post — current version, the latest change's source and who made
   // it, and how many patches await the owner. Reads only; no new state.
+  // 团队能力视图（capability-layer scope=team）：这个团队各岗实际拿到什么。
+  //
+  // 数据来自**已装 pack 的 manifest**，不是运行时状态——能力的真源是包，
+  // 舰队只是它的一个实例。查不到来源包或 manifest 读不出时如实说明，
+  // 不返回空表（空表会让读者以为这个团队没有能力）。
+  router.get("/:id/capabilities", (req, res) => {
+    const o = owned(req, res); if (!o) return;
+    const packId = o.fleet.sourceTemplate?.packId ?? null;
+    if (!packId) {
+      return res.json({ fleetId: o.fleet.id, ok: false, reason: "this team was not built from a pack" });
+    }
+    let manifest = null;
+    try {
+      manifest = dbModule.getInstalledPack(packId)?.manifest ?? null;
+      if (typeof manifest === "string") manifest = JSON.parse(manifest);
+    } catch {
+      manifest = null;
+    }
+    if (!manifest) {
+      return res.json({ fleetId: o.fleet.id, ok: false, packId, reason: `pack '${packId}' manifest is not readable on this cell` });
+    }
+    const memberRef = typeof req.query.memberRef === "string" ? req.query.memberRef : null;
+    const derived = deriveCapabilities(manifest, { scope: "team", memberRef });
+    if (derived?.error) return res.status(400).json(derived);
+    // 只回能力表与 skills 的未解析项：团队视角不需要把 pillars 整块搬过来
+    // （那是 pack 详情面的活），多带一份会让两个面各说一套。
+    return res.json({
+      fleetId: o.fleet.id,
+      ok: true,
+      packId,
+      memberRef,
+      capabilities: derived.capabilities,
+      unresolvedSkills: derived.skills?.unresolved ?? [],
+    });
+  });
+
   router.get("/:id/roles", (req, res) => {
     const o = owned(req, res); if (!o) return;
     const db = getFleetDatabase();

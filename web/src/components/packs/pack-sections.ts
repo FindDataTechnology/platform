@@ -28,6 +28,11 @@ export function sectionsFor(
   if ((m.agents ?? []).length > 0) out.push({ id: "roles", labelKey: "packPage.sections.roles" });
   if ((m.skills ?? []).length > 0) out.push({ id: "skills", labelKey: "packPage.sections.skills" });
   if ((m.mcpServers ?? []).length > 0) out.push({ id: "mcp", labelKey: "packPage.sections.mcp" });
+  // 能力表（capability-layer）：三轴条目。判据是**响应里真的带了**
+  // 非空数组——缺省（旧服务端）与空数组都不出现，避免一个永远打不开的锚点。
+  if (Array.isArray(pack.capabilities) && pack.capabilities.length > 0) {
+    out.push({ id: "capabilities", labelKey: "packPage.sections.capabilities" });
+  }
 
   // 判据必须是**派生结果**而不是原始字段（overhaul-pack-detail-presentation D6）：
   // `derivePillars()` 在只有角色级 `memory` 时也返回 `present`，而按包级

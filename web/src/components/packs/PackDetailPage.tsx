@@ -22,6 +22,8 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/packs/Badge";
 import { AgentSpecSheet, type SpecPillars, type SpecTeam } from "@/components/packs/AgentSpecSheet";
 import { PackVersionSection } from "./PackVersionSection";
+import { CapabilitySection } from "./CapabilitySection";
+import type { PackCapability } from "@/lib/packs-api";
 import { PackDeployPanel } from "./PackDeployPanel";
 import { PackInstallReport } from "./PackInstallReport";
 import { FacadeMattersPanel } from "./FacadeMattersPanel";
@@ -420,6 +422,13 @@ export function PackDetailPage({
             lineage={(pack.manifest?.provenance as { forkOf?: { packId: string; version: number } } | undefined)?.forkOf ?? null}
           />
         </div>
+
+        {/* 能力视图（capability-layer）：把后端已推导的三轴条目表呈现出来。
+            放在 AgentSpecSheet 之后——那一份是「逐项细看」，这一份是「一眼看全」。 */}
+        <CapabilitySection
+          capabilities={(pack as { capabilities?: PackCapability[] | null }).capabilities ?? null}
+          anchor="capabilities"
+        />
 
         {m.facade && (
           <section data-section="facade" className="mt-8" data-testid="pack-facade-info">

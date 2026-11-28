@@ -298,6 +298,16 @@ export function CurateView() {
                           {dirty && (
                             <span className="h-1.5 w-1.5 rounded-full bg-warning" aria-label={t("facetCurate.dirty")} data-testid={`facet-curate-dirty-${p.id}`} />
                           )}
+                          {/* 能力摘要（capability-layer）：策展人最常问的「这个包里到底
+                              有什么」在列表层就能看到，不必逐个点开。只显示已投影的计数，
+                              缺字段时整段不渲染——0 与「没投影」不是一回事。 */}
+                          {typeof p.skillCount === "number" || typeof p.mcpCount === "number" ? (
+                            <span className="shrink-0 font-mono text-[10px] text-muted-foreground" data-testid={`facet-curate-caps-${p.id}`}>
+                              {typeof p.skillCount === "number" ? `s${p.skillCount}` : ""}
+                              {typeof p.skillCount === "number" && typeof p.mcpCount === "number" ? " · " : ""}
+                              {typeof p.mcpCount === "number" ? `m${p.mcpCount}` : ""}
+                            </span>
+                          ) : null}
                           {unclassified(p) && (
                             <span
                               className="rounded-full border border-amber-600/40 bg-amber-500/10 px-1.5 py-0.5 text-xs text-amber-700 dark:text-amber-400"

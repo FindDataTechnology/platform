@@ -4070,6 +4070,19 @@
         "retry-later": "Acción: reintentar más tarde; usar el alternativo si se repite",
         "shrink-context": "Acción: reducir el presupuesto de contexto o el alcance de la tarea"
       }
+    },
+    "capability": {
+      "title": "Capacidades del equipo",
+      "count": "{{n}} en total",
+      "unavailable": "Capacidades no disponibles",
+      "loadFailed": "Error al cargar capacidades",
+      "opaque": "mantenido por el proveedor",
+      "unresolved": "Declaraciones de habilidad sin resolver",
+      "kind": {
+        "skill": "Habilidades",
+        "mcp": "Servidores MCP",
+        "bench": "Banco de pruebas"
+      }
     }
   },
   "facetCurate": {
@@ -5762,7 +5775,8 @@
       "toolkit": "Superficie por puesto",
       "acceptance": "Aceptación",
       "monitoring": "Monitoreo",
-      "output": "Qué produce el equipo"
+      "output": "Qué produce el equipo",
+      "capabilities": "Capacidades"
     },
     "versions": {
       "error": "Error al cargar versiones: {{message}}",
@@ -5787,6 +5801,36 @@
         "hasFacade": "Fachada"
       },
       "manifestJson": "JSON del manifiesto"
+    },
+    "capability": {
+      "title": "Capacidades",
+      "intro": "Todo lo que ofrece este pack, agrupado por tipo. Cada fila indica su origen, quién puede verlo y si debe ser idéntico en el equipo.",
+      "kind": {
+        "skill": "Habilidades",
+        "mcp": "Servidores MCP",
+        "bench": "Banco de pruebas"
+      },
+      "origin": "Origen",
+      "visibility": "Visibilidad",
+      "scope": "Consistencia",
+      "originValue": {
+        "pack": "pack",
+        "team": "equipo",
+        "agent": "agente",
+        "evolved": "evolucionado"
+      },
+      "visibilityValue": {
+        "private": "privado",
+        "tenant": "inquilino",
+        "public": "público"
+      },
+      "scopeValue": {
+        "shared": "compartido",
+        "pinned": "fijado",
+        "local": "local"
+      },
+      "opaque": "mantenido por el proveedor",
+      "unset": "sin definir"
     }
   },
   "meeting": {
