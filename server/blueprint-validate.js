@@ -238,10 +238,34 @@ export function memberClosureFindings(content) {
   members.forEach((m, i) => {
     const target = m?.target;
     if (!target || typeof target !== "object") return;
+    // 2026-11-28：加一条「占位符必须真有解析器」的检查。来由见 design——
+    // `{{RISK_PERSONA}}` 这类双花括号没有任何实现，会逐字节进 manifest，
+    // 装出来是一个空岗且提示极弱。
+    //
+    // 但**不**对 existing-persona 要求「命中本包 agents[]」：那个 kind 指向的是
+    // 运行时 catalog（见 fleet-provisioner.js：`resolveExisting`），不是包内角色。
+    // 官方 company-fleet 模板刻意用 `{{ASSIST_PERSONA}}` 这类占位表示「部署时由
+    // 买家指定」——把它判红等于禁止一种被文档化的用法。
+    if (target.kind !== "pack-preset" && target.kind !== "existing-persona") return;
+    const targetIdField = target.kind === "pack-preset" ? "presetId" : "id";
+    const rawId = target[targetIdField];
+    if (typeof rawId === "string") {
+      const looksLikeTemplate = /^\{\{[A-Z][A-Z0-9_]*\}\}$/.test(rawId.trim());
+      const hasResolver = /^\{\{PACK_ID(?::[a-z0-9_-]+)?\}\}$/.test(rawId.trim());
+      if (looksLikeTemplate && !hasResolver) {
+        const refp = typeof m?.ref === "string" && m.ref.trim() ? m.ref : `members[${i}]`;
+        findings.push({
+          error: `member '${refp}' points at '${rawId}', a template placeholder with no resolver — it would install literally and the post would come up empty`,
+          entry: `fleet.members[${i}].target.${targetIdField}`,
+          code: "fleet_preset_placeholder_unresolved",
+        });
+        return;
+      }
+    }
+    // 以下沿用原逻辑：只对 pack-preset 做「命中本包 agents[]」的核对。
     if (target.kind !== "pack-preset") return;
     const packId = target.packId;
     const presetId = target.presetId;
-    // 形状段（parseFleetTemplate）已报缺字段的，这里不重复报。
     if (typeof packId !== "string" || typeof presetId !== "string" || !presetId.trim()) return;
     if (!SELF_PACK_REF_RE.test(packId.trim())) return;
     if (PARAM_PLACEHOLDER_RE.test(presetId) || PARAM_PLACEHOLDER_RE.test(packId)) return;

@@ -114,7 +114,7 @@
         "parentRef": "editor",
         "target": {
           "kind": "existing-persona",
-          "id": "{{REVIEWER_PERSONA}}"
+          "id": "${reviewer_persona}"
         },
         "kpiSlots": [
           {
@@ -163,22 +163,28 @@
     },
     "params": [
       {
+        "name": "reviewer_persona",
+        "type": "string",
+        "label": "审校岗位使用的既有 persona id",
+        "required": false
+      },
+      {
         "name": "editorCron",
         "type": "string",
-        "default": "0 9 * * 1",
-        "label": "主编合成周期"
+        "default": "0 9 * * 1-5",
+        "label": "editorCron（排班时刻）"
       },
       {
         "name": "plannerCron",
         "type": "string",
-        "default": "0 10 * * 1",
-        "label": "选题产出周期"
+        "default": "0 9 * * 1-5",
+        "label": "plannerCron（排班时刻）"
       },
       {
         "name": "writerCron",
         "type": "string",
-        "default": "0 10 * * 2-4",
-        "label": "写作产出周期"
+        "default": "0 9 * * 1-5",
+        "label": "writerCron（排班时刻）"
       }
     ],
     "i18n": {

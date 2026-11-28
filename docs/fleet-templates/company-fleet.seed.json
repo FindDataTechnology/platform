@@ -117,7 +117,7 @@
         "parentRef": "ceo",
         "target": {
           "kind": "existing-persona",
-          "id": "{{ASSIST_PERSONA}}"
+          "id": "${assist_persona}"
         },
         "kpiSlots": [
           {
@@ -138,7 +138,7 @@
         "parentRef": "ceo",
         "target": {
           "kind": "existing-persona",
-          "id": "{{SHOP_PERSONA}}"
+          "id": "${shop_persona}"
         },
         "kpiSlots": [
           {
@@ -161,7 +161,7 @@
         "parentRef": "ceo",
         "target": {
           "kind": "existing-persona",
-          "id": "{{CONTENT_PERSONA}}"
+          "id": "${content_persona}"
         },
         "kpiSlots": [
           {
@@ -179,7 +179,7 @@
         "parentRef": "ceo",
         "target": {
           "kind": "existing-a2a",
-          "id": "{{WANXING_CLUSTER}}"
+          "id": "${wanxing_cluster}"
         },
         "kpiSlots": [],
         "cadence": {
@@ -237,22 +237,46 @@
     },
     "params": [
       {
+        "name": "assist_persona",
+        "type": "string",
+        "label": "助理部使用的既有 persona id",
+        "required": false
+      },
+      {
+        "name": "shop_persona",
+        "type": "string",
+        "label": "电商部使用的既有 persona id",
+        "required": false
+      },
+      {
+        "name": "content_persona",
+        "type": "string",
+        "label": "内容部使用的既有 persona id",
+        "required": false
+      },
+      {
+        "name": "wanxing_cluster",
+        "type": "string",
+        "label": "萬星机群席的 a2a 目标 id",
+        "required": false
+      },
+      {
         "name": "ceoCron",
         "type": "string",
-        "default": "0 * * * *",
-        "label": "晨会周期"
+        "default": "0 9 * * 1-5",
+        "label": "ceoCron（排班时刻）"
       },
       {
         "name": "dailyBriefCron",
         "type": "string",
-        "default": "10 9 * * *",
-        "label": "日报周期"
+        "default": "0 9 * * 1-5",
+        "label": "dailyBriefCron（排班时刻）"
       },
       {
         "name": "weeklySyncCron",
         "type": "string",
-        "default": "0 11 * * 1",
-        "label": "周会周期"
+        "default": "0 9 * * 1-5",
+        "label": "weeklySyncCron（排班时刻）"
       }
     ],
     "i18n": {
