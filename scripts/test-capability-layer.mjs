@@ -255,3 +255,49 @@ test("依赖单向：capability-layer 不 import team-structure（无环）", as
   const src = await fs.readFile(new URL("../lib/capability-layer.js", import.meta.url), "utf8");
   assert.ok(!/from "\.\/team-structure\.js"/.test(src), "capability-layer 不得反向依赖 team-structure");
 });
+
+// team scope 的成员解析（2026-11-28 生产实撞）。
+// 真实 manifest 的成员用 `target: {kind, id}`，不是裸 agentRef/preset/agentId。
+// 早先按后者取永远匹配不到，team scope 的 skills 恒为空——静默返回空数组
+// 比报错更难发现，所以这条测试用生产里的真实形状。
+test("team scope 解析 target.id（existing-persona 形状）", () => {
+  const m = {
+    name: "t", skills: [{ name: "s1", description: "S1" }, { name: "s2", description: "S2" }],
+    agents: [
+      { id: "a1", name: "岗1", resources: { skills: ["s1"] } },
+      { id: "a2", name: "岗2", resources: { skills: ["s2"] } },
+    ],
+    fleet: { members: [
+      { ref: "m1", title: "岗1", target: { kind: "existing-persona", id: "a1" } },
+      { ref: "m2", title: "岗2", target: { kind: "existing-persona", id: "a2" } },
+    ] },
+  };
+  const r = deriveCapabilities(m, { scope: "team" });
+  assert.deepEqual(r.skills.resolved.map((s) => s.name).sort(), ["s1", "s2"], "两个成员的技能都该出现");
+});
+
+test("team scope 解析 target.presetId（pack-preset 形状）", () => {
+  const m = {
+    name: "t", skills: [{ name: "s1", description: "S1" }],
+    agents: [{ id: "a1", name: "岗1", resources: { skills: ["s1"] } }],
+    fleet: { members: [{ ref: "m1", title: "岗1", target: { kind: "pack-preset", packId: "{{PACK_ID}}", presetId: "a1" } }] },
+  };
+  const r = deriveCapabilities(m, { scope: "team" });
+  assert.deepEqual(r.skills.resolved.map((s) => s.name), ["s1"]);
+});
+
+test("team scope 支持 memberRef 只取一个成员", () => {
+  const m = {
+    name: "t", skills: [{ name: "s1" }, { name: "s2" }],
+    agents: [
+      { id: "a1", resources: { skills: ["s1"] } },
+      { id: "a2", resources: { skills: ["s2"] } },
+    ],
+    fleet: { members: [
+      { ref: "m1", target: { kind: "existing-persona", id: "a1" } },
+      { ref: "m2", target: { kind: "existing-persona", id: "a2" } },
+    ] },
+  };
+  const r = deriveCapabilities(m, { scope: "team", memberRef: "m2" });
+  assert.deepEqual(r.skills.resolved.map((s) => s.name), ["s2"]);
+});
