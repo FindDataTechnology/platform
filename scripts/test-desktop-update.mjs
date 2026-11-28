@@ -91,7 +91,11 @@ sha512: AAAA
 releaseDate: now
 `;
   const ok = async () => ({ ok: true, status: 200, text: async () => laneYml });
-  const r = await macNotifyCheck({ channelUrl: "https://lane/desktop/", currentVersion: "1.3.28", fetchImpl: ok });
+  // arch is PINNED: the lane carries an arm64 dmg only, and the update target is
+  // chosen by the RUNNING arch (an x64 machine correctly gets no URL). Leaving
+  // this implicit made the test pass on an arm64 dev box and fail on the x64 CI
+  // runner — the assertion was about URL surfacing, not about arch guessing.
+  const r = await macNotifyCheck({ channelUrl: "https://lane/desktop/", currentVersion: "1.3.28", fetchImpl: ok, arch: "arm64" });
   assert.equal(r.available, true);
   assert.equal(r.version, "1.4.0");
   assert.equal(r.url, "https://lane/desktop/Platform-1.4.0-arm64.dmg");
