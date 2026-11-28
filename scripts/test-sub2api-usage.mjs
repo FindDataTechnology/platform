@@ -9,7 +9,9 @@ import { test } from "node:test";
 import {
   attributeUsage,
   cardWindow,
+  clearUsageCacheForTests,
   readUsageWindow,
+  readUsageWindowCached,
   usageEndpoint,
 } from "../server/sub2api-usage.js";
 
@@ -95,4 +97,43 @@ test("a non-200 usage read throws (caller then reports unknown)", async () => {
     }),
     /503/,
   );
+});
+
+const okFetch = (counter) => async () => {
+  counter.calls += 1;
+  return {
+    ok: true,
+    status: 200,
+    async json() {
+      return { items: [{ created_at: "2026-01-01T00:00:30.000Z", actual_cost: 0.1 }], pages: 1 };
+    },
+  };
+};
+
+const windowOpts = (fetchImpl) => ({
+  start: Date.parse("2026-01-01T00:00:00.000Z"),
+  end: Date.parse("2026-01-01T00:01:00.000Z"),
+  env: { LLM_BASE_URL: "https://token.example.com/v1", LLM_API_KEY: "sk" },
+  fetchImpl,
+});
+
+test("cached reader fetches once within the TTL", async () => {
+  clearUsageCacheForTests();
+  const counter = { calls: 0 };
+  const fetchImpl = okFetch(counter);
+  await readUsageWindowCached({ ...windowOpts(fetchImpl), ttlMs: 60_000 });
+  await readUsageWindowCached({ ...windowOpts(fetchImpl), ttlMs: 60_000 });
+  assert.equal(counter.calls, 1);
+});
+
+test("concurrent reads share one in-flight fetch", async () => {
+  clearUsageCacheForTests();
+  const counter = { calls: 0 };
+  const fetchImpl = okFetch(counter);
+  const [a, b] = await Promise.all([
+    readUsageWindowCached(windowOpts(fetchImpl)),
+    readUsageWindowCached(windowOpts(fetchImpl)),
+  ]);
+  assert.equal(counter.calls, 1);
+  assert.deepEqual(a, b);
 });

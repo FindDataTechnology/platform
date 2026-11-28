@@ -56,8 +56,7 @@ export function attributeUsage(rows, cards) {
   return out;
 }
 
-export async function readUsageWindow({ start, end, env = process.env, fetchImpl = fetch, maxPages = 10 } = {}) {
-  const base = env.LLM_BASE_URL;
+export async function readUsageWindow({ start, end, env = process.env, fetchImpl = fetch, maxPages = 10 } = {}) {  const base = env.LLM_BASE_URL;
   const key = env.LLM_API_KEY;
   if (!base || !key) throw new Error("LLM_BASE_URL / LLM_API_KEY not configured");
   const endpoint = usageEndpoint(base);
@@ -89,4 +88,36 @@ export async function readUsageWindow({ start, end, env = process.env, fetchImpl
     const at = Date.parse(row?.created_at ?? "");
     return Number.isFinite(at) && at >= start && at <= end;
   });
+}
+
+// ── read cache ───────────────────────────────────────────────────────────────
+//
+// The board polls. One usage read per board request would hammer a "heavy"
+// rate-limited endpoint. The cache is keyed by day span, so every board read
+// inside the TTL is a Map lookup; concurrent reads share one in-flight promise.
+// Failures are not cached, so a transient outage recovers on the next read.
+const usageCache = new Map();
+const DEFAULT_TTL_MS = Number(process.env.USAGE_CACHE_TTL_MS) > 0 ? Number(process.env.USAGE_CACHE_TTL_MS) : 60_000;
+
+export function clearUsageCacheForTests() {
+  usageCache.clear();
+}
+
+export async function readUsageWindowCached({ start, end, env = process.env, fetchImpl = fetch, ttlMs = DEFAULT_TTL_MS } = {}) {
+  const key = `${new Date(start).toISOString().slice(0, 10)}:${new Date(end).toISOString().slice(0, 10)}`;
+  const now = Date.now();
+  const hit = usageCache.get(key);
+  if (hit && (hit.pending || now - hit.at < ttlMs)) return hit.pending ?? hit.rows;
+
+  const pending = readUsageWindow({ start, end, env, fetchImpl })
+    .then((rows) => {
+      usageCache.set(key, { at: Date.now(), rows });
+      return rows;
+    })
+    .catch((error) => {
+      usageCache.delete(key);
+      throw error;
+    });
+  usageCache.set(key, { at: now, pending });
+  return pending;
 }

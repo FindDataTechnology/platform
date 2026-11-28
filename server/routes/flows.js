@@ -27,7 +27,7 @@ import {
   evidenceFromExecution,
 } from "../task-flow.js";
 import { getTaskFlowDatabase } from "../task-flow-db.js";
-import { readUsageWindow, attributeUsage, cardWindow } from "../sub2api-usage.js";
+import { readUsageWindowCached, attributeUsage, cardWindow } from "../sub2api-usage.js";
 
 const ACTOR_OF = (req) => req.user?.email ?? null;
 
@@ -171,7 +171,7 @@ export function registerFlowRoutes(ctx, deps = {}) {
       if (windows.length > 0 && process.env.LLM_API_KEY && process.env.LLM_BASE_URL) {
         const start = Math.min(...windows.map((w) => w.start));
         const end = Math.max(...windows.map((w) => w.end));
-        const rows = await readUsageWindow({ start, end });
+        const rows = await readUsageWindowCached({ start, end });
         costById = attributeUsage(rows, visible);
       }
     } catch {
