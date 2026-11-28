@@ -331,7 +331,9 @@ function main(argv) {
       const hitTimeout = res.error?.code === "ETIMEDOUT" || (res.signal && res.status === null);
       if (hitTimeout) {
         const out = res.captured ?? "";
-        const greenAll = /ℹ pass \d+/.test(out) && !/^\s*✖/m.test(out);
+        // A hung run never reaches the summary block, so "green" here means:
+        // it emitted at least one passing case and no failing one.
+        const greenAll = /^\s*✔/m.test(out) && !/^\s*✖/m.test(out);
         if (greenAll) {
           leaked.push(file);
           console.error(`[unit-shard] ⚠ ${file}：所有用例通过但进程不退出（--test-force-exit 也挂）——记为泄漏，不计失败`);

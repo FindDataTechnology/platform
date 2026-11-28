@@ -360,6 +360,9 @@ const EXCLUDE_PATHS = new Set([
   // desktop lane check (2026-11-07 scan hit, harden-desktop-lane-relay): same
   // internal topology — tailnet RustFS + hkccr docker-login line; same class.
   "scripts/desktop-lane-check.sh",
+  // …and its test spawns that script by path: without the shell file the three
+  // spawn cases fail with "check.log missing" on every public run.
+  "scripts/test-desktop-lane-check.mjs",
   // desktop release checklist (2026-11-07 scan hit, same change): hkccr push
   // credential naming + tailnet RustFS curl checks — internal ops doc, same
   // class as the lane scripts above.
