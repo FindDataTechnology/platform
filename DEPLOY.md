@@ -615,6 +615,28 @@ by id. Toggles are refused while a turn is in flight. The client surface is WS
 `plugins_changed` server→client) — same family as the model/permission
 switches, no new REST routes.
 
+### Runtime MCP server changes on the 0.2.2 pin — follow-dsh-0-2-2
+
+Adding / removing / enabling an MCP server from **Extensions** rewrites
+`$DSH_HOME/profiles/<profile>/mcp.patch.yml` and relies on cordis HMR to
+hot-swap `dsh-mcp-client`. **On the pinned 0.2.2 generation that hot-swap no
+longer delivers** (measured 2026-11-28: after a successful `POST
+/api/extensions/mcp` the patch carried the new row while the live child's model
+request still listed the old tool set; a child restart made the tool appear /
+disappear immediately). The host's hot-swap branch is a silent no-op there —
+the exact "I installed it but it isn't there" symptom.
+
+Until `runtime-config-hot-apply` re-lands the live surface, run the deployment
+with the restart fallback:
+
+```
+PLATFORM_MCP_HOTSWAP=0
+```
+
+That routes every MCP mutation through the existing restart path (which defers
+to the turn boundary while a round streams). Evidence and handoff:
+`openspec/changes/follow-dsh-0-2-2/notes/`.
+
 ### Browser lane (Playwright MCP) — add-browser-use-lane
 
 The bundled `playwright` MCP server (bundled+locked via `platform.bundle.json`)
@@ -641,9 +663,10 @@ structural (separate processes). No fallback from a configured-but-dead remote
 endpoint to local launch; a dead endpoint fails visibly.
 
 Follow-ups (out of scope here): A2 — the official `dsh-browser-use` family as a
-dsh layer bundle (pair with `port-dsh-0.2.1`, replacing this A1 MCP lane with
-the same tool semantics); the browser viewer panel (needs the app's own shell
-UI — dsh-web-app ships one but is out of scope); computer use.
+dsh layer bundle (the generation jump it was waiting on landed as
+`follow-dsh-0-2-2`, pin = 0.2.2-rc.5, replacing this A1 MCP lane with the same
+tool semantics); the browser viewer panel (needs the app's own shell UI —
+dsh-web-app ships one but is out of scope); computer use.
 
 #### Shared browser lane (pod-level service) — slim-browser-lane-footprint
 

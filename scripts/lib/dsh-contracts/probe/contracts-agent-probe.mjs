@@ -143,32 +143,38 @@ function apply(ctx) {
     async subagentOneShot({ parentSessionId, promptText, agentOptions }) {
       const parent = ctx.agents.get(SessionId(parentSessionId));
       if (!parent) throw new Error(`no live parent agent ${parentSessionId}`);
-      const run = await ctx.subagents.start("spawn", {
+      // 0.2.2 moved dispatch to the named-provider activation API; the 0.2.0
+      // `start(provider, request)` shape is gone (`start is not a function`).
+      const activation = await ctx.subagents.startActivation({
+        provider: "spawn",
+        label: "contracts-one-shot",
         parent,
         signal: new AbortController().signal,
         prompt: [{ type: "text", text: promptText }],
+        delivery: "caller",
         ...(agentOptions ? { agentOptions } : {}),
       });
-      const result = await run.result;
+      const result = await activation.result;
       return {
-        childId: String(run.id),
+        childId: String(activation.childId),
         stopReason: String(result?.stopReason ?? "?"),
       };
     },
 
-    // Continuable subagent: establishes a durable child (occupying a pool slot
-    // while resident). Used for slot-admission: with maxActiveSubagents=1 the
-    // SECOND start must reject ACTIVATION_LIMIT_REACHED without queuing.
-    async subagentContinuable({ parentSessionId, promptText }) {
+    // The continuable slot pool no longer has a public start entry in 0.2.2:
+    // preparation moved behind `SubagentProvider.prepareContinuable` and the
+    // manager's own reservation owns the refusal. Report the public surface
+    // instead of pretending to drive it — the contract records this as the
+    // re-expressed half rather than asserting a behavior it cannot reach.
+    async subagentSlotSurface({ parentSessionId }) {
       const parent = ctx.agents.get(SessionId(parentSessionId));
       if (!parent) throw new Error(`no live parent agent ${parentSessionId}`);
-      const start = await ctx.subagents.startContinuable({
-        provider: "spawn",
-        label: "contracts-slot-probe",
-        request: { parent, prompt: [{ type: "text", text: promptText }] },
-        signal: new AbortController().signal,
-      });
-      return { childId: String(start.childId) };
+      return {
+        hasStartActivation: typeof ctx.subagents.startActivation === "function",
+        hasLegacyStart: typeof ctx.subagents.start === "function",
+        hasLegacyStartContinuable: typeof ctx.subagents.startContinuable === "function",
+        hasResolveMaxDepth: typeof ctx.subagents.resolveMaxDepth === "function",
+      };
     },
   };
 

@@ -302,3 +302,17 @@ manifest/安装流程必须为 peer 时代重写。
 | 2 | ACP 与平台 JSON-RPC 的分工：ACP 只驾驶、计量走平台插件？还是计量也上 ACP？ | 切片 3 接口基线。**切片级答案（add-harness-adapter）**：ACP = 驾驶面（initialize/session/prompt/cancel/流式/usage_update）；dsh 平台深控（preset 泊靠/工具门/platform-stream）是 dsh 深度、不进接口；能力自报 + 结构化拒绝兜底。计费口径：usage_update 原样交给既有 `tokensOf`（跨 harness 同族） |
 | 3 | 短期 agents 执行宿：留在 cell worker-pool，还是搬上 runner 舰队（ephemeral slot 用完即收）？ | 与切片 5 联动；涉及任务引擎归属。**已答（2026-10-15 切片⑤）**：留在 cell（fd-prod 串行是内存预算的诚实现状；跨租户计费/隔离不支持把用户 cell 任务搬平台 runner；mission 类平台侧短期工作本就在 runner） |
 | 4 | pod 密度档策略：默认 pod 还是默认 solo、按流量晋级？ | 切片 2 的部署语义。**v1 已答（add-dsh-pod-adapter）**：默认 solo（`AGENT_RUNNER_POD_MODE` 默认 0，字节级零变化）、pod 按 runner 级 opt-in 面向长尾 pack（≥2 serving agents 且过资格门才共宿）；默认翻转/按流量晋级待生产实证后再议 |
+
+## 0.2.2 跟随结果（2026-11-28，`follow-dsh-0-2-2` 实测收口）
+
+上游 `latest` 从调研时的 0.2.0-rc.2 走到 **0.2.2-rc.5**（0.2.1 已出齐 rc.1-rc.5、0.2.2 rc.1-rc.5，alpha 到 0.2.3-alpha.2）。本仓矩阵钉版已跟随到 0.2.2-rc.5，候选树与冻结矩阵树（npm ci + 剪枝）两次合同实跑都是 **18/18 PASS**（0.2.1 时代两次 8/17 的签名已消失）。
+
+**上一节「0.2.1 线跟随评估」的结论需要按此订正三处：**
+
+1. **组合层不是重写而是移植**：`dsh-agent-preset` 的 `PresetDefinition`（`{id,name,description,order,plugins[]}`）、`AgentPresetRegistry.mount(ctx,id)`、`agentPresets` 服务名、`dsh-base` 的 base patch 层全部延续；失败面收敛为一个**严格插值的提示词变量**：0.2.2 只注册 `provider`/`model`，persona 里的 `{{cwd}}` 会让每个回合在组装期报错（表现正是「回合 running→idle 但从不触 LLM」）。删掉该变量后 ④⑦⑧⑨⑩⑮⑯ 一次性转绿。
+2. **`subagent` 派发**：`ctx.subagents.start("spawn", …)` → `startActivation({provider,label,parent,signal,prompt,delivery,agentOptions})`；`startContinuable` 无公开入口（准备挪进 `SubagentProvider.prepareContinuable`，槽位拒绝仍由 manager 抛出 `ACTIVATION_LIMIT_REACHED`）。合同⑫ 已按此重述，槽位半如实标注「驱动不了」。
+3. **`model/set` 的腿换了**：0.2.2 记录会话级 model choice 且记录值优先于请求载荷，`agent/request` 瀑布重写失效；改走 `agent.model.select()`。另：0.2.2 在活切模型前做上下文压缩，窗口不足会以 `MODEL_SWITCH_COMPACTION_FAILED` 拒绝切换——宿主侧要能展示这条错误。
+
+**⑨b 从 FAIL 转 PASS**：两会话回合同时收尾不再互相饿死。0.2.0 时代记的「收尾串行是进程级结构限制、每 pod 单在途回合是纪律」**在 0.2.2 上不再成立**。翻转 `turn-dispatch` 默认策略仍未做，需要独立证据链与回滚面（见 `follow-dsh-0-2-2` 设计 D6）。
+
+**多 harness 的含义**：`0.2.2` 把 Claude Code / Codex 组合包与 `subagent_oar`（把任务交给本机 Codex/Claude CLI）收进官方 bundles，这正是萬星「多底座并列」的现成零件；本变更不借，记在 `adopt-dsh-runtime-surface` 的候选清单里。

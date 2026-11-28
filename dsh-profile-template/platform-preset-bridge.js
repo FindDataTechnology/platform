@@ -204,8 +204,35 @@ class PlatformSdkServer extends HarnessSdkJsonRpcServer {
     // (selection.assembled), and SDK-created agents cache that assembly per
     // session — a later flip would never re-snapshot (contract ⑦ evidence).
     // The effort semantics mirror dsh's: absent clears any inherited level.
+    // 0.2.2 records a per-session model choice natively (`agent.model.select`)
+    // and gives the recorded choice precedence over the request payload, so the
+    // request-leg rewrite below can no longer move a live selection (contract ⑦
+    // caught exactly that: model/set said applied, the next request ran the old
+    // model). Prefer the native surface when the running generation exposes it;
+    // keep the waterfall for the 0.2.0 generation, where it is the only leg.
+    const nativeModel = typeof agent?.model?.select === "function";
     const ref = { current: null };
-    try {
+    // A selection parked by model/set BEFORE this session existed seeds the
+    // agent now — the first request already runs on it, on both legs.
+    const parked = this.#pendingSelections.get(sessionId);
+    if (parked) {
+      this.#pendingSelections.delete(sessionId);
+      ref.current = {
+        provider: parked.provider,
+        model: parked.model,
+        ...(parked.effort ? { reasoningEffort: parked.effort } : {}),
+      };
+      if (nativeModel) {
+        try {
+          agent.model.select(ref.current);
+        } catch (err) {
+          this.ctx.logger?.warn?.(
+            `platform-sdk-server: native model selection failed for ${sessionId}; the session runs its creation-time route (${err?.message || err})`,
+          );
+        }
+      }
+    }
+    if (!nativeModel) try {
       agentCtx.on("agent/request", async (_payload, next) => {
         const resolved = await next();
         const sel = ref.current;
@@ -218,17 +245,6 @@ class PlatformSdkServer extends HarnessSdkJsonRpcServer {
           ...(sel.reasoningEffort === undefined ? {} : { reasoningEffort: sel.reasoningEffort }),
         };
       });
-      // A selection parked by model/set BEFORE this session existed seeds the
-      // ref now — the agent's first request already runs on it.
-      const parked = this.#pendingSelections.get(sessionId);
-      if (parked) {
-        ref.current = {
-          provider: parked.provider,
-          model: parked.model,
-          ...(parked.effort ? { reasoningEffort: parked.effort } : {}),
-        };
-        this.#pendingSelections.delete(sessionId);
-      }
       this.#selections.set(sessionId, ref);
     } catch (err) {
       this.ctx.logger?.warn?.(
@@ -323,6 +339,17 @@ class PlatformSdkServer extends HarnessSdkJsonRpcServer {
     if (effort !== undefined) this.#defaultEffort = effort;
     const sessionId = typeof params?.sessionId === "string" && params.sessionId ? params.sessionId : null;
     if (!sessionId) return { ok: true };
+    // Native recorded choice (0.2.2): the request payload is no longer the
+    // effective selection, so flip it where dsh records it. An omitted effort
+    // means "keep what this session already runs", which the native API does
+    // not inherit by itself (it resets to adapter defaults) — carry it over.
+    const liveAgent = this.sessions.get(sessionId)?.handle?.agent;
+    if (typeof liveAgent?.model?.select === "function") {
+      const currentEffort = liveAgent.model.current?.()?.reasoningEffort;
+      const nextEffort = effort === undefined ? currentEffort : effort || undefined;
+      liveAgent.model.select({ provider, model, ...(nextEffort ? { reasoningEffort: nextEffort } : {}) });
+      return { ok: true, applied: true };
+    }
     const ref = this.#selections.get(sessionId);
     if (ref) {
       const prevEffort = ref.current?.reasoningEffort;

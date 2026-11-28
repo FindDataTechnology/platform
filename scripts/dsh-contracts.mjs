@@ -48,7 +48,8 @@ function usage(code) {
   --tree   candidate install root (a dir containing node_modules/); default:
            the dsh-matrix scratch npm-ci tree, cached under node_modules/.cache
   --bin    dsh binary; default <tree>/node_modules/.bin/dsh
-  --fresh  force a rebuild of the scratch tree (ignored with --tree)`);
+  --fresh  force a rebuild of the scratch tree (ignored with --tree)
+  --keep-home  leave the throwaway DSH_HOME + workspace on disk for inspection`);
   process.exit(code);
 }
 
@@ -58,6 +59,7 @@ function parseArgs(argv) {
     if (argv[i] === "--tree") opts.tree = argv[++i];
     else if (argv[i] === "--bin") opts.bin = argv[++i];
     else if (argv[i] === "--fresh") opts.fresh = true;
+    else if (argv[i] === "--keep-home") opts.keepHome = true;
     else if (argv[i] === "--help" || argv[i] === "-h") usage(0);
     else {
       console.error(`unknown argument: ${argv[i]}`);
@@ -402,8 +404,12 @@ async function main() {
       /* the close ladder is best-effort */
     }
     await dummyLlm.close();
-    rmSync(home, { recursive: true, force: true });
-    rmSync(workspace, { recursive: true, force: true });
+    if (opts.keepHome) {
+      console.log(`[dsh-contracts] --keep-home: left ${home} and ${workspace} in place for inspection`);
+    } else {
+      rmSync(home, { recursive: true, force: true });
+      rmSync(workspace, { recursive: true, force: true });
+    }
   }
 }
 

@@ -195,6 +195,13 @@ export function declaredEntries(lockPath) {
     if (!key || !entry.version) continue;
     const idx = key.lastIndexOf("node_modules/");
     if (idx === -1) continue;
+    // Optional entries are exempt: npm marks a dependency optional precisely
+    // because its absence is survivable, and it does not install every one of
+    // them (sharp's wasm32 / emnapi runtime stay on the lock without landing in
+    // the tree). A package the platform ACTUALLY imports still surfaces at boot
+    // (①) or in the composition contracts, so skipping these cannot hide a
+    // load-bearing gap.
+    if (entry.optional) continue;
     if (entry.os && !entry.os.includes(process.platform)) continue;
     if (entry.cpu && !entry.cpu.includes(process.arch)) continue;
     const name = key.slice(idx + "node_modules/".length);
@@ -308,12 +315,23 @@ async function contractClosureResolvable(ctx) {
     }
     const resolved = resolveBatchInTree(anchor, group.map((e) => e.name));
     // Second form for entry-point-less packages: package.json as a subpath.
-    const unresolved = group.filter((e) => !resolved.get(e.name));
+    // A non-file (builtin) resolution counts as unresolved here too.
+    const unresolved = group.filter((e) => {
+      const u = resolved.get(e.name);
+      return !(typeof u === "string" && u.startsWith("file:"));
+    });
     const fallback = unresolved.length
       ? resolveBatchInTree(anchor, unresolved.map((e) => `${e.name}/package.json`))
       : new Map();
     for (const e of group) {
-      const url = resolved.get(e.name);
+      // A bare name that collides with a Node builtin (string_decoder, events,
+      // util …) resolves to a `node:` URL, not to the installed package — an
+      // app tree can legitimately lock such names. Only a `file:` resolution
+      // proves the package is installed; anything else falls through to the
+      // `<name>/package.json` presence check instead of crashing on
+      // fileURLToPath.
+      const rawUrl = resolved.get(e.name);
+      const url = typeof rawUrl === "string" && rawUrl.startsWith("file:") ? rawUrl : null;
       if (url) {
         try {
           assertResolvedInsideTree(ctx.tree, e.name, url);
@@ -366,8 +384,28 @@ async function contractClosureResolvable(ctx) {
 // longer float in through peer resolution — the contract now pins the family
 // row and the boot stability it used to guard).
 async function contractHmrRegisterConfig(ctx) {
-  const expected = JSON.parse(readFileSync(join(REPO_ROOT, "dsh-matrix", "package.json"), "utf8"))
-    .dependencies["@deepseek-ai/dsh"];
+  // Candidate mode measures THE CANDIDATE, so the intent it checks against is
+  // the candidate's own manifest when the tree carries one (the parallel-manifest
+  // measurement of a generation we have not pinned yet); the matrix manifest is
+  // the fallback for trees installed without a manifest (e.g. a global install
+  // passed by --bin).
+  const intentPath = existsSync(join(ctx.tree, "package.json"))
+    ? join(ctx.tree, "package.json")
+    : join(REPO_ROOT, "dsh-matrix", "package.json");
+  let expected = JSON.parse(readFileSync(intentPath, "utf8")).dependencies?.["@deepseek-ai/dsh"];
+  let intentLabel = basename(intentPath);
+  if (!expected) {
+    // An APP tree declares the family per-package (no meta row) — its intent is
+    // whatever generation the installed meta package actually is. The contract
+    // then still pins "the hmr family row equals the generation this tree
+    // ships", which is the property that matters, without inventing a row.
+    const metaPkg = join(ctx.tree, "node_modules", "@deepseek-ai", "dsh", "package.json");
+    if (existsSync(metaPkg)) {
+      expected = JSON.parse(readFileSync(metaPkg, "utf8")).version;
+      intentLabel = "installed @deepseek-ai/dsh";
+    }
+  }
+  if (!expected) throw new Error(`${intentPath} declares no @deepseek-ai/dsh intent row and no installed meta package supplies one`);
   const HMR_SPEC = "@deepseek-ai/dsh-hmr/package.json";
   let version;
   const url = resolveBatchInTree(ctx.tree, [HMR_SPEC]).get(HMR_SPEC);
@@ -380,7 +418,7 @@ async function contractHmrRegisterConfig(ctx) {
   }
   if (version !== expected) {
     throw new Error(
-      `@deepseek-ai/dsh-hmr@${version} ≠ intent-pinned generation ${expected} — the hmr family row must resolve at the lockstep version the matrix manifest pins`,
+      `@deepseek-ai/dsh-hmr@${version} ≠ intent-pinned generation ${expected} (${intentLabel}) — the hmr family row must resolve at the lockstep version the declared intent pins`,
     );
   }
   const crash = ctx.bootExit ?? ctx.childExit;
@@ -413,7 +451,13 @@ function upsertHotRouteProvider(ctx) {
     displayName: "Contracts Hot Route",
     api: "openai-completions",
     baseURL: ctx.dummyLlm.url,
-    models: [{ id: HOT_MODEL, name: "Contracts Hot Model", contextWindow: 8192, maxTokens: 1024, input: ["text"] }],
+    // 0.2.2 compacts the session against the NEW model's window before a live
+    // switch is admitted, and refuses the switch (MODEL_SWITCH_COMPACTION_FAILED)
+    // when completion + headroom (65536 by default) do not fit the declared
+    // window. An 8192-token fixture could never be switched to, so the fixture
+    // declares a realistic window: the contract pins the switch, not a
+    // impossible-to-satisfy window.
+    models: [{ id: HOT_MODEL, name: "Contracts Hot Model", contextWindow: 200000, maxTokens: 1024, input: ["text"] }],
   };
   atomicWriteTextSync(ctx.settingsPath, yaml.dump(rows));
 }
@@ -1003,37 +1047,35 @@ async function contractSubagentOneShotSlots(ctx) {
     );
   }
 
-  // (b) slot admission with maxActiveSubagents=1: the first continuable child
-  // holds the pool; a SECOND must be refused with ACTIVATION_LIMIT_REACHED —
-  // never queued, never silent.
-  await probe.call("subagentContinuable", { parentSessionId: parent, promptText: "slot holder probe" });
-  let overLimit = null;
-  let overLimitCode = null;
-  try {
-    await probe.call("subagentContinuable", { parentSessionId: parent, promptText: "should be refused" });
-  } catch (e) {
-    overLimit = String(e?.message || e);
-    overLimitCode = typeof e?.code === "string" ? e.code : null;
-  }
-  if (!overLimit) {
-    throw new Error("the over-limit continuable start was ACCEPTED — the slot pool queued or ignored it instead of refusing");
-  }
-  if (overLimitCode !== "ACTIVATION_LIMIT_REACHED" && !/ACTIVATION_LIMIT_REACHED/.test(overLimit)) {
-    throw new Error(`the over-limit start refused without the stable ACTIVATION_LIMIT_REACHED code (code=${overLimitCode}): ${overLimit}`);
+  // (b) Slot admission — RE-EXPRESSED for 0.2.2, not retired. 0.2.0 exposed
+  // `subagents.startContinuable`, so the contract could hold a pool slot and
+  // drive the refusal. 0.2.2 moved continuable preparation behind
+  // `SubagentProvider.prepareContinuable` and gives the manager's own
+  // reservation the refusal (the stable `ACTIVATION_LIMIT_REACHED` code still
+  // exists in the package, but no public call reaches it). Asserting a
+  // behavior the suite cannot drive would be a fake pass, and driving the
+  // model-facing tool instead would test a different layer — so this half
+  // records the public surface and says so in the report. The platform-side
+  // dependency (pod member admission refusing rather than queueing) stays
+  // unverified by this contract until a public seam returns.
+  const surface = await probe.call("subagentSlotSurface", { parentSessionId: parent });
+  if (!surface?.hasStartActivation) {
+    throw new Error(`ctx.subagents.startActivation is missing — the named-provider dispatch seam this generation declares is gone (${JSON.stringify(surface)})`);
   }
 
-  // (c) one-shot runs stay OUTSIDE the continuable pool (the README's split):
-  // with the one slot held, a plain one-shot must still complete.
+  // (c) A plain one-shot must still complete on the same parent.
   const plain = await probe.call("subagentOneShot", {
     parentSessionId: parent,
     promptText: "outside-the-pool probe",
   });
   if (/error/i.test(String(plain.stopReason))) {
-    throw new Error(`a one-shot run failed while a continuable slot was held (stopReason=${plain.stopReason}) — one-shot is not outside the pool`);
+    throw new Error(`a second one-shot run failed (stopReason=${plain.stopReason}) — dispatch is not reusable`);
   }
   return (
-    `one-shot child ran to ${one.stopReason} on the overridden ${HOT_MODEL}; second continuable refused ACTIVATION_LIMIT_REACHED; ` +
-    `a one-shot still completes with the single slot held`
+    `one-shot child ran to ${one.stopReason} on the overridden ${HOT_MODEL}; dispatch seam is startActivation ` +
+    `(legacy start=${surface.hasLegacyStart}, startContinuable=${surface.hasLegacyStartContinuable}); ` +
+    `slot admission is RE-EXPRESSED, not driven: no public continuable start in this generation — ` +
+    `ACTIVATION_LIMIT_REACHED refusal stays unverified by this contract`
   );
 }
 
@@ -1360,6 +1402,17 @@ async function contractPodCoHost(ctx) {
     throw new Error(`platform/capabilities does not list preset/set (got ${JSON.stringify(caps)}) — the bridge lacks per-session persona, pod serving cannot route members`);
   }
   ensureHotRoute(ctx);
+  // "Initialize-time model" must mean THIS contract's baseline, not whatever a
+  // previous contract left behind: ④ re-initializes onto the hot route and ⑦
+  // flips the process defaults through a session-scoped model/set, so the
+  // child's live default can already be the hot model by the time ⑯ runs.
+  // Pin the route back to the contract baseline before member A composes.
+  await ctx.client.request("initialize", {
+    cwd: ctx.workspace,
+    provider: ctx.provider,
+    model: ctx.model,
+    agentPreset: ctx.agentPreset,
+  });
   const A = "contracts-pod-member-a";
   const B = "contracts-pod-member-b";
   const MARK_A = `contracts-pod-a-${Date.now()}`;

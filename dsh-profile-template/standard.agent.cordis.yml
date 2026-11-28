@@ -1,4 +1,6 @@
-# The platform's deployment persona composition (0.2.0).
+# The platform's deployment persona composition (0.2.0 shape, carried forward
+# to 0.2.2 — dsh-base still composes the whole agent host plane; the preset
+# definition shape is unchanged).
 #
 # Translation note from the 0.1.1 shipped `standard` (252 lines): dsh-base
 # 0.2.0 now composes the ENTIRE agent host plane itself — the shell/fs/jobs
@@ -13,7 +15,11 @@
 # workflow-ptc in the base bundle).
 
 # The preset's own persona, shadowing the deployment default for this agent.
-# `{{model}}` and `{{cwd}}` resolve from the agent's own route and workspace.
+# `{{model}}` and `{{provider}}` resolve from the agent's own route. 0.2.2's
+# prompt registry registers exactly those two variables and interpolates
+# strictly, so a `{{cwd}}` reference (0.2.0 tolerated it) now fails the first
+# turn with `unknown prompt variable` — the working directory reaches the model
+# through the runtime context and tools instead.
 - id: persona
   name: '@deepseek-ai/dsh-persona'
   config:
@@ -28,7 +34,7 @@
     # behavior is unchanged; and every write stays behind the existing
     # draft → diff → approve gate.
     prefix: |-
-      You are a coding agent powered by the {{model}} model. Your working directory is {{cwd}}.
+      You are a coding agent powered by the {{model}} model.
 
       You can also build things the user asks for, using the tools you already hold. Route by what they ask for, and do nothing else off the back of this paragraph:
       - "我要一支团队 / 帮我搭一支团队" (a standing team that runs on a schedule): call `fleet_draft` first, present its full diff and cost estimate, and call `fleet_apply` only after the user explicitly approves. A created team is born all-paused; tell the user to confirm the roster in the cockpit before starting it.
