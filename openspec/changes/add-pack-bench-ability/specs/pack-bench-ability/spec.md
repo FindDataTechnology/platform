@@ -8,7 +8,7 @@
 
 ### Requirement: `bench` 是与 memory 同级的顶层声明
 
-一份 pack manifest SHALL 可携带可选的顶层 `bench` 一节，与 `memory` / `knowledge` 同级；未声明时，manifest 的校验结果、安装行为与读面 MUST 与变更前逐字节等价。`bench` 一节 SHALL 只允许以下键：`mode`、`assets`、`source`、`store`、`fork`、`share`；未知键 SHALL 被拒绝并指名。
+一份 pack manifest SHALL 可携带可选的顶层 `bench` 一节，与 `memory` / `knowledge` 同级；未声明时，manifest 的校验结果、安装行为与读面 MUST 与变更前逐字节等价。`bench` 一节 SHALL 只允许以下键：`mode`、`assets`、`source`、`store`、`domain`、`fork`、`share`；未知键 SHALL 被拒绝并指名。`domain` 可选，取值 SHALL 是域键（非地址）；它表示该团队归属的知验台域，用于建队时自动登记舰队。
 
 #### Scenario: 未声明不改变任何行为
 
@@ -74,7 +74,7 @@
 
 ### Requirement: 安装/建队报告为闭集状态且无回落
 
-安装与建队 SHALL 为 `bench` 一节产出报告条目，状态 SHALL 属于闭集：`bound`、`missing`、`awaiting-store-binding`、`unreachable`、`conformance-failed`、`forked`、`published`。当 `store.home=customer` 而部署侧绑定缺失、不可达或未通过符合性检查时，系统 SHALL 报告对应状态，MUST NOT 回落到平台存储，MUST NOT 静默成功。
+安装与建队 SHALL 为 `bench` 一节产出报告条目，状态 SHALL 属于闭集：`bound`、`missing`、`awaiting-store-binding`、`unreachable`、`conformance-failed`、`forked`、`published`、`enrolled`、`already-enrolled`。当 `store.home=customer` 而部署侧绑定缺失、不可达或未通过符合性检查时，系统 SHALL 报告对应状态，MUST NOT 回落到平台存储，MUST NOT 静默成功。
 
 #### Scenario: 缺绑定不写平台存储
 

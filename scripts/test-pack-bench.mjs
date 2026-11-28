@@ -13,7 +13,7 @@ import { validatePackManifest } from "../lib/pack-manifest.js";
 import { deriveCapabilities } from "../lib/capability-layer.js";
 import { derivePillars } from "../lib/pack-pillars.js";
 import { installBenchEntry } from "../lib/bench-ability.js";
-import { benchStoreView, resolveStore } from "../lib/bench-store.js";
+import { benchStoreView, resolveStore, enrollFleet } from "../lib/bench-store.js";
 
 const SOURCE = { tier: "official", name: "erp-base", version: 3, digest: "a".repeat(64) };
 
@@ -307,6 +307,29 @@ test("re-installing a share is bound when the store already has it", async (t) =
     },
   });
   assert.equal(item.status, "bound");
+});
+
+test("an optional domain must be a key, not an address", () => {
+  assert.deepEqual(validateBench({ ...VALID_USE, domain: "legal" }), []);
+  const errors = validateBench({ ...VALID_USE, domain: "https://bench/x" });
+  assert.ok(errors.some((e) => e.code === "bench_domain_invalid"));
+});
+
+test("enrollFleet returns the one-time token and treats 409 as already-enrolled", async (t) => {
+  const original = globalThis.fetch;
+  let reply = { ok: true, status: 200, json: async () => ({ token: "flt_new", fleet_ref: "f1" }) };
+  globalThis.fetch = async () => reply;
+  t.after(() => {
+    globalThis.fetch = original;
+  });
+  const store = { base_url: "http://bench.invalid", token_env_ref: "T" };
+  const out = await enrollFleet(store, "fda_x", { fleetRef: "f1", domain: "legal" });
+  assert.equal(out.ok, true);
+  assert.equal(out.token, "flt_new");
+  reply = { ok: false, status: 409, json: async () => ({ detail: "already" }) };
+  const again = await enrollFleet(store, "fda_x", { fleetRef: "f1", domain: "legal" });
+  assert.equal(again.ok, false);
+  assert.equal(again.status, "already-enrolled");
 });
 
 test("the env store binding serves only its declared home", () => {

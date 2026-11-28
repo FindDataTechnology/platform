@@ -19,7 +19,7 @@
 - [x] 3.1 `installPack` 在既有物化后处理 bench，报告闭集状态；失败不拖垮其它能力
 - [x] 3.2 `use`：校验来源可达，报告 `bound` / `missing`
 - [x] 3.3 `fork`：绑定存在时调用知验台导入端点并报告 `forked`；缺失时 `awaiting-store-binding`
-- [ ] 3.4 建队路径：把舰队与客户存储中的域关联（**刻意不做自动注册**：知验台 `register_fleet.py` 的纪律是「nothing here registers automatically」，消费者登记须由运营确认；本版只暴露同一闭集状态）
+- [x] 3.4 建队路径：pack 声明 `bench.domain` 时，用部署级受限凭据自动登记舰队，并把一次性 token 写入 `fleet_credentials`（无 CLI；域由凭据绑定一次批准）
 - [x] 3.5 安装报告在无 `bench` 声明时完全缺席
 
 ## 4. 能力面

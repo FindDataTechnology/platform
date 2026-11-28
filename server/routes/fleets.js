@@ -115,6 +115,7 @@ import { createConfigChangeProposal, runIterationCast, retryIterationCast } from
 import { provisionFleetFromTemplate } from "../fleet-provisioner.js";
 import { fleetBindingHealth } from "../../lib/fleet-binding-health.js";
 import * as dbModule from "../../db.js";
+import { resolveStore, storeToken, enrollFleet } from "../../lib/bench-store.js";
 import { resolveInputPolicy } from "../fleet-input-policy.js";
 import { facetRequest } from "../../gateway/facet-proxy.js";
 
@@ -2494,6 +2495,36 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       // Team plugins land with the team (2.1): recomputed from every live
       // declaration, so a re-provision of an existing team is also a repair.
       syncFleetPlugins(db);
+
+      // 知验台自动登记（add-pack-bench-ability）: a pack that names a domain
+      // gets its fleet enrolled with the deployment credential — the operator
+      // approved the domains once, not each fleet. The returned one-time token
+      // is stored as the fleet's bench credential (the existing per-fleet row
+      // the MCP patch reads). Absence is reported, never fabricated.
+      const benchDecl = installed.manifest?.bench;
+      if (benchDecl?.domain) {
+        try {
+          const store = resolveStore(benchDecl.store?.home ?? "platform", { env: process.env });
+          const token = store ? storeToken(store, process.env) : null;
+          if (!store || !token) {
+            out.bench = { status: "awaiting-store-binding" };
+          } else {
+            const enrolled = await enrollFleet(store, token, {
+              fleetRef: out.fleet.id,
+              domain: benchDecl.domain,
+            });
+            if (enrolled.ok && enrolled.token) {
+              db.setFleetCredential({ fleetId: out.fleet.id, kind: "bench", token: enrolled.token });
+              out.bench = { status: "enrolled", domain: benchDecl.domain };
+            } else {
+              out.bench = { status: enrolled.status, reason: enrolled.reason };
+            }
+          }
+        } catch (err) {
+          out.bench = { status: "unreachable", reason: err.message };
+        }
+      }
+
       res.status(out.deduped ? 200 : 201).json(out);
     } catch (err) {
       console.error("[fleets] from-template error:", err.message);
