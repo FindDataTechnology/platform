@@ -75,7 +75,7 @@ export function FleetCapabilityPanel({ fleetId }: { fleetId: string }) {
               <li
                 key={`${kind}:${c.name ?? i}`}
                 data-testid={`fleet-cap-${c.opaque ? `opaque-${i}` : c.name}`}
-                className="rounded-sm border border-border px-1.5 py-0.5 font-mono text-[11px]"
+                className="rounded-sm border border-border px-1.5 py-1 font-mono text-[11px]"
                 title={c.opaque ? (c.note ?? t("fleets.capability.opaque")) : `${c.origin ?? "?"} / ${c.visibility ?? "?"} / ${c.scope ?? "?"}`}
               >
                 {c.opaque ? <span className="italic text-muted-foreground">{t("fleets.capability.opaque")}</span> : c.name}
