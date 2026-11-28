@@ -16,15 +16,17 @@
 - [x] 1.2 Restart fallback intact: persona selection still resolves to `restart:preset` (the capability is NOT declared), so a runtime without scoped composition is unaffected.
 - [x] 1.3 Flag-on boot path (boot persona keeps its skills via its own scoped row) is NOT yet verified locally — the harness feeds skillDirs directly, not through boot. Verify on the deployed 0.2.2 cell before ever setting `PERSONA_SCOPED_SKILLS=1` in prod.
 
-## 2. Persona applies by park — BLOCKED on the MCP tool face (design D5)
+## 2. Framework-native fast switch via `select`/`recompose` (D6, supersedes park)
 
-- [ ] 2.1 (blocked) Parking needs BOTH faces per-session. Skills are solved; the MCP tool face is only covered for pack personas (`byPreset`), not custom presets. Do not add the park branch / declare `persona-parkable` until the custom-preset tool face is per-session (per-agent `restrict` at creation, contract ⑪ precedent).
-- [ ] 2.2 Then: in `switchPresetToInner`, when `persona-parkable` is declared, park via `preset/set` for the next blank session + broadcast `current_preset`; else keep the named restart. Guards unchanged.
+- [ ] 2.0 Probe ⑳: on the 0.2.2 tree, prove `agentPresets.select(agent, id)` on a BLANK session swaps persona+skills+tools live (same agent, no restart, next turn runs the new composition), and a non-blank session is refused with `agent-preset/locked`. Record in design D6.
+- [ ] 2.1 Bridge: add `preset/select {sessionId, presetId}` → `agentPresets.select(agent, id)` then `applyMcpToolRestrict(agentCtx, id)`; add it to `LIVE_METHODS`. Keep `preset/set` (park) for the pod/resume members that still need creation-time seeding.
+- [ ] 2.2 `switchPresetToInner`: on a blank session, call `preset/select` (no restart, no patch rewrite — the remount carries persona+skills; the tool restrict re-narrows tools). A non-blank session returns the `agent-preset/locked` error (picker is welcome-state only).
+- [ ] 2.3 Guards unchanged: streaming rejection, unknown/broken-id rejection, preference persistence.
 
-## 3. Flip the capability and test (blocked on 2)
+## 3. Flip the capability and test (after 2.0 green)
 
-- [ ] 3.1 `capabilitiesFor` reports `persona-parkable` only when BOTH faces are per-session; unit test both branches.
-- [ ] 3.2 Test no cross-persona leak for skills AND MCP tools: two parked personas, each session sees only its own (extend contract ⑲ with a tool-face assertion).
+- [ ] 3.1 `capabilitiesFor` reports `persona-parkable` when the child declares `preset/select` (0.2.2+); unit test both branches (declared → `live:preset/set-park`; absent → `restart:preset`).
+- [ ] 3.2 Extend contract ⑲ with a select-swap assertion: a blank session switched via `select` sees the new persona's skill marker and not the old; a non-blank session's `select` is refused.
 
 ## 4. Verification
 

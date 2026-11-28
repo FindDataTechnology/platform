@@ -80,6 +80,35 @@ requires the tool face per-session too: pack personas via `byPreset` (exists), c
 via per-agent tool `restrict` at creation (contract ⑪ proves per-agent restrict works). That
 is a follow-up slice; `persona-parkable` flips only when both faces hold.
 
+### D6 — Framework-native fast switch: use dsh 0.2.2 `select`/`recompose` (supersedes park)
+
+Investigation finding (2026-11-28, read `dsh-agent-preset-registry` 0.2.2 source): the framework
+already provides a live, no-restart persona switch, and the platform is not using it.
+
+- `select(agent, id)` refuses a non-blank session (`agent-preset/locked: This session has
+  already started`) and otherwise calls `recompose(agent.ctx, id)` → `mount(ctx, id)`, re-mounting
+  the preset's composition into the SAME agent in place; it then `emit("tools/change")` and logs
+  `agent-preset/selected` so resume/fork reconstruct. **No process restart, no session swap, no
+  park-to-next-session.**
+- The platform bridge only exposes `preset/set` (park: `#pendingPresets` consumed at the next
+  session's creation, then `mount` + `applyMcpToolRestrict`). That is the 0.2.0 shape; 0.2.2's
+  `select`/`recompose` are new and unadopted (`candidate-measurement.md`: "AgentPresetRegistry 仍
+  以 mount 为准，另有 select/recompose 可用").
+
+**Revised approach (much simpler than park):**
+1. Each preset's composition carries its own scoped skill row (D1, done) — so a remount swaps
+   skills too.
+2. Bridge adds `preset/select {sessionId, presetId}` → `agentPresets.select(agent, id)` then
+   `applyMcpToolRestrict(agentCtx, id)` (re-narrow tools to the new preset) — the tool face the
+   framework's `emit("tools/change")` signals.
+3. `switchPresetToInner` on a blank session calls `preset/select` (no restart); a non-blank
+   session gets `agent-preset/locked` (consistent with the picker being welcome-state only).
+
+**Open verification (probe ⑳ before flipping):** confirm on the 0.2.2 tree that `select` on a
+blank session swaps persona+skills+tools live (same agent, no restart) and that a non-blank
+session is refused. Tool-face re-application after `recompose` depends on the bridge re-running
+`applyMcpToolRestrict`; the probe asserts the narrowed roster follows the new preset.
+
 ## Risks / Trade-offs
 
 - **[Upgrade not landed / composition still moving]** → Design stays a proposal; task 0 re-reads
