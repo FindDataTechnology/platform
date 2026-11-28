@@ -615,6 +615,33 @@ by id. Toggles are refused while a turn is in flight. The client surface is WS
 `plugins_changed` server→client) — same family as the model/permission
 switches, no new REST routes.
 
+### Opt-in runtime bundles (default OFF) — adopt-dsh-runtime-surface
+
+The pinned generation ships a set of official bundles the profile does **not**
+compose. They appear on **Settings → Plugins** and are enabled per deployment
+(`plugins/set_enabled`, bundle-layer; `application=applied` when the child can
+reconcile live). Nothing below is on by default.
+
+| bundle | adds | notes |
+|---|---|---|
+| `@deepseek-ai/dsh-experimental-terminal-bundle` | `terminal_open/send/read/close/list/signal` — a shell that outlives one call, watchable and takeable-over in the sidebar | measured: 24 → 30 tools |
+| `@deepseek-ai/dsh-experimental-session-search` | `session_search`, `session_trace`, `session_event_*` — read earlier sessions from the current workspace | measured: 24 → 29 tools; single-user cell, no cross-tenant surface |
+| `@deepseek-ai/dsh-cua-bundle` | Computer Use (screen + keyboard) | declares `platforms: ["darwin"]` — do not offer it on Linux cells |
+| `@deepseek-ai/dsh-subagent-claude-code` / `-codex` | hand a task to a local Claude Code / Codex CLI | multi-harness lane; not accepted yet |
+
+Two rules that hold whatever an operator turns on:
+
+1. **A public-facing persona never sees them.** `dsh-profile.js`'s
+   `PUBLIC_FACING_DENIED_TOOLS` carries the terminal, CUA and session-query tool
+   names, so a visitor-facing pack gets none of them even when the bundle is
+   enabled deployment-wide (`scripts/test-external-team-chat-lane.mjs` B3).
+2. **Bundle payloads stay in the image.** They are installable on demand from
+   the plugin manager; pruning them would turn those switches into guaranteed
+   failures (see `follow-dsh-0-2-2`'s prune review).
+
+Rollback is one line: drop the bundle from `dsh.profile.bundles` in the profile
+manifest (or toggle it off on the Plugins page).
+
 ### Runtime MCP server changes on the 0.2.2 pin — follow-dsh-0-2-2
 
 Adding / removing / enabling an MCP server from **Extensions** rewrites

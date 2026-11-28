@@ -134,6 +134,12 @@ test("B3: the composition denies the workspace + discovery tools for a public-fa
   for (const tool of ["glob", "grep", "read", "bash", "list_agents", "list_mcp_resources", "tool_search"]) {
     assert.ok(src.includes(`"${tool}"`), `the denied list names ${tool}`);
   }
+  // Opt-in bundles ship OFF, but an operator can enable them per profile — the
+  // public face must still deny their tools: a terminal is a shell, CUA drives
+  // the host, and session-query reads the deployment's other sessions.
+  for (const tool of ["terminal_open", "terminal_send", "terminal_read", "cua", "cua_run_code", "session_search", "session_trace"]) {
+    assert.ok(src.includes(`"${tool}"`), `the denied list names the opt-in tool ${tool}`);
+  }
   assert.match(src, /scope\.publicFacing \? PUBLIC_FACING_DENIED_TOOLS : null/, "the list rides the publicFacing flag");
 });
 

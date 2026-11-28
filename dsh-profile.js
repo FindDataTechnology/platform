@@ -2598,6 +2598,12 @@ const INTERNAL_ONLY_FACES = new Set(["fleet-architect"]);
 // The built-in tools a public-facing persona may not use. The workspace file
 // tools would let it read the deployment's own project files; the roster
 // discovery tools are how the model enumerates the internal tool names.
+//
+// The opt-in bundles below (plugin supply ships them OFF; an operator enables
+// them per profile) are just as dangerous when someone does enable them: a
+// terminal is a shell, CUA drives the host's screen and keyboard, and the
+// session-query tools read the deployment's other sessions. A visitor-facing
+// persona keeps none of them regardless of what the operator turned on.
 export const PUBLIC_FACING_DENIED_TOOLS = [
   "glob",
   "grep",
@@ -2606,6 +2612,22 @@ export const PUBLIC_FACING_DENIED_TOOLS = [
   "list_agents",
   "list_mcp_resources",
   "tool_search",
+  // @deepseek-ai/dsh-experimental-terminal-bundle
+  "terminal_open",
+  "terminal_send",
+  "terminal_read",
+  "terminal_close",
+  "terminal_list",
+  "terminal_signal",
+  // @deepseek-ai/dsh-cua-bundle (tool name differs by generation)
+  "cua",
+  "cua_run_code",
+  // @deepseek-ai/dsh-experimental-session-search
+  "session_search",
+  "session_trace",
+  "session_event_read",
+  "session_event_search",
+  "session_event_trace",
 ];
 
 function publicFaceNames() {
