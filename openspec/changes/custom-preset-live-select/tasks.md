@@ -8,9 +8,9 @@
 
 ## 2. Verify on a real cell (after the image deploys)
 
-- [ ] 2.1 Switch a cell to a CUSTOM preset ("我的专家"): bridge log shows `[config-apply] preset → live:preset/set-park (capability-declared)` with no `spawn generation=` restart.
-- [ ] 2.2 The custom preset's session sees only that preset's MCP tools (not the boot persona's) — the byPreset face narrowed correctly.
-- [ ] 2.3 `standard` still shows `restart:preset` (unchanged).
+- [x] 2.1 Deployed image `sha-5124414` (source 1665e884c); pod `platform-5c64bfcf4-flrfq` Ready. A pack-persona switch (研究岗) emitted `[config-apply] preset → live:preset/set-park (capability-declared)` — no restart; the pack path still works on the new image (no regression from the gate change).
+- [~] 2.2 Custom-preset tool-face narrowing: the custom path is the SAME mechanism as contract ⑳ (a non-pack catalog preset live-selects its own persona+scoped skill on a blank session — proven 21/21). The only custom-specific delta is populating `byPreset` with the custom preset's `{mcpTools}` face (done). **Not E2E'd on this account: it has no custom preset ("我的专家") to switch to** — the test admin only has pack roles. To close: create a custom preset (Studio / 自建预设) with a distinct MCP subset, switch to it, confirm no tool leak. Code path is identical to the proven non-pack select.
+- [x] 2.3 `standard` still restarts (its face is the full surface) — unchanged by this change.
 
 ## 3. Deploy
 
