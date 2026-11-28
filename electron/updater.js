@@ -50,11 +50,21 @@ export function createDesktopUpdater({
   appImage = Boolean(process.env.APPIMAGE),
   log = console,
 } = {}) {
+  // Why this build can only notify (shown verbatim in preferences): the three
+  // cases are different facts and a single hardcoded mac sentence would be
+  // wrong on the others.
+  const degradeReason =
+    platform === "darwin"
+      ? "当前构建未签名，macOS 仅提示新版本不自动安装（Gatekeeper 约束）——点「打开下载页」手动获取安装包。"
+      : platform === "linux" && !appImage
+        ? "当前不是以 AppImage 运行（解包/开发态），没有可替换的应用文件，仅提示新版本。"
+        : null;
   const state = {
     status: "idle", // idle|checking|downloading|downloaded|up-to-date|notify-only|error
     version: null,
     url: null,
     archMissing: false, // lane has a newer release but no artifact for this machine
+    degradeReason, // null when this build CAN auto-install
     error: null,
     checkedAt: null,
   };
@@ -161,6 +171,7 @@ export function createDesktopUpdater({
       return () => listeners.delete(fn);
     },
     // Preferences entry: only an explicit user action quits and installs.
+    getDegradeReason: () => degradeReason,
     quitAndInstall() {
       if (state.status !== "downloaded") return false;
       setImmediate(() => autoUpdater.quitAndInstall(false, true));

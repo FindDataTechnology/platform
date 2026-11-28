@@ -221,3 +221,15 @@ files:
   assert.equal(r.available, true);
   assert.equal(r.url, "https://lane/Platform-1.4.0-x64.AppImage");
 });
+
+test("the degrade reason names the actual platform, not a mac-only sentence", async () => {
+  // updater.js imports electron at module scope and can't load under plain
+  // node, so the copy table is asserted at its source.
+  const src = (await import("node:fs")).readFileSync(new URL("../electron/updater.js", import.meta.url), "utf8");
+  assert.match(src, /platform === "linux" && !appImage/);
+  assert.match(src, /不是以 AppImage 运行/);
+  assert.match(src, /当前构建未签名/);
+  // the renderer must not re-hardcode a platform sentence
+  const ui = (await import("node:fs")).readFileSync(new URL("../electron/preferences/renderer/index.html", import.meta.url), "utf8");
+  assert.ok(!/未签名，macOS 仅提示/.test(ui), "the static mac sentence must live in the shell, keyed on platform");
+});

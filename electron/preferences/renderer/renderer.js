@@ -326,7 +326,10 @@ function renderUpdateState(st) {
   updateVersionTextEl.textContent = st.runningVersion || '—';
   // macOS notify-only degrade note rides the status, not a platform branch:
   // the shell flips status to notify-only exactly when the build can't auto-swap.
-  updateDegradeTextEl.style.display = st.status === 'notify-only' ? '' : 'none';
+  // The reason is the shell's, not a hardcoded mac sentence: unsigned mac and
+  // Linux-without-AppImage are different facts.
+  if (st.status === 'notify-only' && st.degradeReason) updateDegradeTextEl.textContent = st.degradeReason;
+  updateDegradeTextEl.style.display = st.status === 'notify-only' && st.degradeReason ? '' : 'none';
   updateQuitInstallBtnEl.style.display = st.status === 'downloaded' ? '' : 'none';
   updateOpenDownloadBtnEl.style.display = st.url ? '' : 'none';
 }
