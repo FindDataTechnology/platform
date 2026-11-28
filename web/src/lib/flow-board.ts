@@ -295,7 +295,28 @@ export function buildFlowDeclaration(draft: DeclarationDraft) {
 export interface CompletionReadout {
   duration_s: number | null;
   quality: "pass" | "fail" | "unknown";
-  cost: { usd: number | null; reason: string | null };
+  cost: { usd: number | null; tokens: number | null; reason: string | null };
+}
+
+function totalTokens(history: FlowCard["history"] = []): number | null {
+  let sum = 0;
+  let seen = false;
+  for (const entry of history ?? []) {
+    const tokens = entry?.tokens;
+    const value =
+      typeof tokens === "number"
+        ? tokens
+        : typeof tokens?.total === "number"
+          ? tokens.total
+          : typeof tokens?.prompt === "number" || typeof tokens?.completion === "number"
+            ? (tokens.prompt ?? 0) + (tokens.completion ?? 0)
+            : null;
+    if (value !== null && Number.isFinite(value)) {
+      sum += value;
+      seen = true;
+    }
+  }
+  return seen ? sum : null;
 }
 
 export function completionReadout(card: FlowCard): CompletionReadout {
@@ -308,5 +329,12 @@ export function completionReadout(card: FlowCard): CompletionReadout {
   const outcome = flow?.verdict?.outcome;
   const quality = outcome === "pass" ? "pass" : outcome === "returned" ? "fail" : "unknown";
 
-  return { duration_s, quality, cost: { usd: null, reason: "ledger not wired" } };
+  // Tokens are attribution the engine already records. USD is settlement and
+  // belongs to the billing authority; this layer does not turn tokens into a
+  // price.
+  return {
+    duration_s,
+    quality,
+    cost: { usd: null, tokens: totalTokens(card.history), reason: "usd is settlement; ledger not wired" },
+  };
 }

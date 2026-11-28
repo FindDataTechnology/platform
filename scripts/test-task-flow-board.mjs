@@ -286,7 +286,8 @@ test("8.1 a ruled card reads duration and quality, cost stays unknown", () => {
   assert.equal(got.duration_s, 5);
   assert.equal(got.quality, "pass");
   assert.equal(got.cost.usd, null);
-  assert.equal(got.cost.reason, "ledger not wired");
+  assert.equal(got.cost.tokens, null);
+  assert.match(got.cost.reason, /settlement/);
 });
 
 test("8.2 an unruled card is unknown, not pass", () => {
@@ -309,4 +310,19 @@ test("8.3 a returned verdict reads as fail", () => {
   });
   assert.equal(got.quality, "fail");
   assert.equal(got.duration_s, 60);
+});
+
+test("8.4 tokens are summed from execution history; USD stays unknown", () => {
+  const got = mod.completionReadout({
+    id: "c1",
+    prompt: "p",
+    history: [
+      { state: "done", tokens: { total: 120 } },
+      { state: "done", tokens: { prompt: 30, completion: 50 } },
+      { state: "failed", tokens: 5 },
+    ],
+    flow: { flowId: "f", stationId: "s" },
+  });
+  assert.equal(got.cost.tokens, 205);
+  assert.equal(got.cost.usd, null);
 });

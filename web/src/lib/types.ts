@@ -61,5 +61,11 @@ export interface FlowCard {
   paused?: boolean;
   flow?: FlowAttribution | null;
   blockedBy?: string[];
-  history?: { state?: string; success?: boolean | null; error?: string | null; time?: string }[];
+  history?: {
+    state?: string;
+    success?: boolean | null;
+    error?: string | null;
+    time?: string;
+    tokens?: number | { total?: number; prompt?: number; completion?: number } | null;
+  }[];
 }
