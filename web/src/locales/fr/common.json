@@ -3052,6 +3052,7 @@
       "deployTeam": "Déployer l'équipe",
       "deployOk": "Équipe provisionnée (née en pause)",
       "deployFailed": "Échec du déploiement",
+      "deployNeedsParams": "Ce modèle d'équipe nécessite le remplissage de ses paramètres — l'assistant a été ouvert sur la page du pack",
       "sourceDoc": "Doc source",
       "softLock": "Ce document est aussi ouvert dans une autre fenêtre — les sauvegardes restent protégées par l'avis de conflit 409",
       "softLockDismiss": "Compris"

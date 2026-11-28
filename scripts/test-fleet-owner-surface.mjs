@@ -135,6 +135,14 @@ test("参数槽声明: 合法声明通过; 重复名/坏类型/坏默认值如�
   const nb = parseFleetTemplate(nested);
   assert.equal(nb.ok, false);
   assert.match(nb.error, /nesting is not substituted/);
+
+  // 无默认值又非必填的槽：声明期拒。否则缺省时它解成空串，占位符落在 id 位
+  // 就变成「member 'x' target needs an id」——报错指不到真正的原因。
+  const shadow = goodManifestWithParams();
+  shadow.fleet.params.push({ name: "whoPersona", type: "string" });
+  const sh = parseFleetTemplate(shadow);
+  assert.equal(sh.ok, false);
+  assert.match(sh.error, /has no default, so it must be declared required: true/);
 });
 
 test("占位引用: 未声明槽位被引用如实拒; 白名单外无插入语", () => {

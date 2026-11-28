@@ -3052,6 +3052,7 @@
       "deployTeam": "Deploy team",
       "deployOk": "Team provisioned (born paused)",
       "deployFailed": "Deploy failed",
+      "deployNeedsParams": "This team template needs its parameters filled in first — opened the form on the pack page",
       "sourceDoc": "Source doc",
       "softLock": "This document is also open in another window — saves are still guarded by the 409 conflict notice",
       "softLockDismiss": "Got it"

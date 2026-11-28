@@ -222,6 +222,12 @@ function validateParamShape(p) {
     }
   }
   if (p.label !== undefined && (typeof p.label !== "string" || !p.label.trim())) return `param '${p.name}' label must be a non-empty string`;
+  // 无默认值又非必填 = 一个永远解成空串的槽。占位符落在 id 位时，空串过得了
+  // 参数校验，却在结构闸炸成「member 'x' target needs an id」——报错指不到
+  // 参数（2026-11-28 实撞，company-fleet 四个 persona 槽）。在声明期就拒。
+  if (p.default === undefined && p.required !== true) {
+    return `param '${p.name}' has no default, so it must be declared required: true (an optional no-default slot silently resolves to an empty string)`;
+  }
   return null;
 }
 
@@ -246,9 +252,11 @@ function parseParams(params) {
   const seen = new Set();
   const out = [];
   for (const p of params) {
+    if (p && typeof p === "object" && typeof p.name === "string" && seen.has(p.name)) {
+      return { ok: false, error: `duplicate param '${p.name}'` };
+    }
     const err = validateParamShape(p);
     if (err) return { ok: false, error: err };
-    if (seen.has(p.name)) return { ok: false, error: `duplicate param '${p.name}'` };
     seen.add(p.name);
     out.push({
       name: p.name,

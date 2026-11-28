@@ -3052,6 +3052,7 @@
       "deployTeam": "部署团队",
       "deployOk": "团队已建队（出生暂停）",
       "deployFailed": "部署失败",
+      "deployNeedsParams": "这个团队模板需要先填参数——已在装包页打开填表向导",
       "sourceDoc": "来源文档",
       "softLock": "该文档在另一个窗口中也打开了——保存会以服务端 409 冲突提示兜底",
       "softLockDismiss": "知道了"

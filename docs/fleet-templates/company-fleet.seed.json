@@ -240,25 +240,25 @@
         "name": "assist_persona",
         "type": "string",
         "label": "助理部使用的既有 persona id",
-        "required": false
+        "required": true
       },
       {
         "name": "shop_persona",
         "type": "string",
         "label": "电商部使用的既有 persona id",
-        "required": false
+        "required": true
       },
       {
         "name": "content_persona",
         "type": "string",
         "label": "内容部使用的既有 persona id",
-        "required": false
+        "required": true
       },
       {
         "name": "wanxing_cluster",
         "type": "string",
         "label": "萬星机群席的 a2a 目标 id",
-        "required": false
+        "required": true
       },
       {
         "name": "ceoCron",

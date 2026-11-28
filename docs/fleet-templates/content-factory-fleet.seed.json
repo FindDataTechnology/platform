@@ -166,7 +166,7 @@
         "name": "reviewer_persona",
         "type": "string",
         "label": "审校岗位使用的既有 persona id",
-        "required": false
+        "required": true
       },
       {
         "name": "editorCron",

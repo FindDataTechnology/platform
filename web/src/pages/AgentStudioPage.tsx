@@ -628,6 +628,15 @@ export function AgentStudioPage({
         body: JSON.stringify({ packId: doc.castPackId }),
       });
       const body = await r.json().catch(() => ({}));
+      // 参数槽（agent-fleet-templates）：这条路过不传参数，所以模板一旦有必填
+      // 无默认的槽，服务端必以 params-invalid 422 拒。直接弹「部署失败」会让
+      // 人以为链坏了——真实的下一手在装包详情页的向导（那张表单就是为填参数
+      // 存在的）。导航过去，如实说去哪填。
+      if (r.status === 422 || body?.code === "params-invalid") {
+        showToast({ severity: "info", title: t("studio.workspace.deployNeedsParams") });
+        go(`/agents/${encodeURIComponent(doc.castPackId)}`);
+        return;
+      }
       if (!r.ok) throw new Error(body.error || `deploy failed (${r.status})`);
       const fleetId: string | undefined = body?.fleet?.id ?? body?.id;
       recordStudioMetric({ type: "deploy", at: Date.now(), docId: doc.id, fleetId: fleetId ?? null });

@@ -923,10 +923,12 @@ test("template: a member may target an auditor (round-trips through export)", as
   const fleet = {
     name: "个人幕僚团",
     params: [
-      { name: "chiefPersona", type: "string" },
-      { name: "chiefCron", type: "string" },
-      { name: "auditorPersona", type: "string" },
-      { name: "auditorCron", type: "string" },
+      // 无默认值的槽必须 required: true——否则缺省时解析成空串、在结构闸炸出
+      // 一个指不到参数的错（见 validateParamShape 的最后一条）。
+      { name: "chiefPersona", type: "string", required: true },
+      { name: "chiefCron", type: "string", default: "0 9 * * *" },
+      { name: "auditorPersona", type: "string", required: true },
+      { name: "auditorCron", type: "string", default: "0 10 * * *" },
     ],
     members: [
       { ref: "chief", title: "幕僚长", parentRef: null,
