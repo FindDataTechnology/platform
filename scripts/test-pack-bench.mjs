@@ -13,7 +13,7 @@ import { validatePackManifest } from "../lib/pack-manifest.js";
 import { deriveCapabilities } from "../lib/capability-layer.js";
 import { derivePillars } from "../lib/pack-pillars.js";
 import { installBenchEntry } from "../lib/bench-ability.js";
-import { benchStoreView } from "../lib/bench-store.js";
+import { benchStoreView, resolveStore } from "../lib/bench-store.js";
 
 const SOURCE = { tier: "official", name: "erp-base", version: 3, digest: "a".repeat(64) };
 
@@ -307,6 +307,23 @@ test("re-installing a share is bound when the store already has it", async (t) =
     },
   });
   assert.equal(item.status, "bound");
+});
+
+test("the env store binding serves only its declared home", () => {
+  const env = { BENCH_STORE_URL: "http://bench.invalid/", BENCH_STORE_HOME: "platform" };
+  const platform = resolveStore("platform", { env });
+  assert.equal(platform.base_url, "http://bench.invalid");
+  assert.equal(platform.token_env_ref, "BENCH_STORE_TOKEN");
+  // A customer declaration must NOT fall back to the platform store.
+  assert.equal(resolveStore("customer", { env }), null);
+});
+
+test("a per-cell row wins over the env binding", () => {
+  const db = {
+    prepare: () => ({ get: () => ({ id: "row", home: "platform", base_url: "http://row.invalid", token_env_ref: "T" }) }),
+  };
+  const store = resolveStore("platform", { db, env: { BENCH_STORE_URL: "http://env.invalid" } });
+  assert.equal(store.id, "row");
 });
 
 test("a matching digest is bound", async (t) => {

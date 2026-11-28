@@ -41,7 +41,7 @@
 
 ### D3 客户存储绑定是独立的按行配置
 
-- 决策：新增 `bench_stores`（按 cell 或按客户一行），字段 `{adapter_system, base_url, token_env_ref, conformance_status}`；token 只存 env 变量名，读面不存明文。
+- 决策：新增 `bench_stores`（按 cell 或按客户一行），字段 `{adapter_system, base_url, token_env_ref, conformance_status}`；token 只存 env 变量名，读面不存明文。托管部署每用户一个 cell、没有统一的库，因此另允许部署级 env 绑定（`BENCH_STORE_URL` + `BENCH_STORE_TOKEN` + `BENCH_STORE_HOME`，默认 platform）；两者按 home 匹配，**不会**把 customer 声明回落到 platform。
 - 理由：`fleet_credentials` 的同一模型；按行而非进程级，避免两支舰队/两个客户互串。
 - 备选：env 单值——被否，正是 `fleet_credentials` 修掉的坑。
 
