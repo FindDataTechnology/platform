@@ -1738,9 +1738,40 @@ async function contractSelectPresetLive(ctx) {
   return "blank select() swapped persona+skills in place (no restart); non-blank refused (agent-preset/locked)";
 }
 
+// ── Contract ㉑ bridge preset/select — the CELL's real no-restart path ───────
+// The cell switches persona on the welcome state, where the session's agent is
+// not created yet → the bridge parks (no restart), and the next prompt composes
+// the parked persona+skills. Drives it through the bridge JSON-RPC (ctx.client),
+// not the probe plugin: preset/select parks → prompt runs under the parked
+// preset → a now-non-blank session's select is refused (agent-preset/locked).
+async function contractBridgePresetSelect(ctx) {
+  requireHandshake(ctx);
+  const MARK = `contracts-bselect-${Date.now()}`;
+  const SID = "contracts-bridge-select";
+  const parked = await ctx.client.request("preset/select", { sessionId: SID, presetId: ALT_PRESET_ID });
+  if (parked?.applied !== "parked") {
+    throw new Error(`preset/select on an uncreated session should park, got ${JSON.stringify(parked)}`);
+  }
+  await ctx.client.prompt(SID, [{ type: "text", text: `say ok (${MARK})` }]);
+  const req = await pollUntil(() => conversationRequest(ctx.dummyLlm.requests, MARK), { timeoutMs: 15_000, intervalMs: 300 });
+  if (!req) throw new Error("no conversation request for the parked-preset turn");
+  const text = `${req.allText || ""}\n${req.system || ""}`;
+  if (!text.includes(ALT_PERSONA_MARKER)) throw new Error("parked preset did not compose the ALT persona");
+  if (!text.includes(ALT_SKILL_MARKER)) throw new Error("parked preset did not carry the ALT scoped skill");
+  let locked = null;
+  try {
+    await ctx.client.request("preset/select", { sessionId: SID, presetId: "standard" });
+  } catch (e) {
+    locked = String(e?.message || e);
+  }
+  if (!locked || !/already started|agent-preset\/locked/.test(locked)) {
+    throw new Error(`preset/select on a non-blank session should refuse (agent-preset/locked), got: ${locked}`);
+  }
+  return "bridge preset/select parks for an uncreated session (parked persona+skills compose on next prompt) and refuses a non-blank one (agent-preset/locked) — no restart";
+}
+
 export const CONTRACTS = [
-  { id: "boot-handshake-roster", title: "① boot/handshake/roster", run: contractBootHandshakeRoster },
-  { id: "closure-resolvable", title: "② closure-resolvable", run: contractClosureResolvable },
+  { id: "boot-handshake-roster", title: "① boot/handshake/roster", run: contractBootHandshakeRoster },  { id: "closure-resolvable", title: "② closure-resolvable", run: contractClosureResolvable },
   { id: "hmr-register-config", title: "③ hmr family generation", run: contractHmrRegisterConfig },
   { id: "settings-credentials-hot-reload", title: "④ settings/credentials hot-reload", run: contractSettingsHotReload },
   { id: "patch-semantics-scaffold", title: "⑤ patch semantics + scaffold", run: contractPatchSemanticsScaffold },
@@ -1767,6 +1798,7 @@ export const CONTRACTS = [
   { id: "plugin-supply", title: "⑱ plugin supply (bundle roster + persisted toggle)", run: contractPluginSupply },
   { id: "persona-skill-scope", title: "⑲ persona skill scope (per-preset skill layer)", run: contractPersonaSkillScope },
   { id: "select-preset-live", title: "⑳ select/recompose live persona swap (no restart)", run: contractSelectPresetLive },
+  { id: "bridge-preset-select", title: "㉑ bridge preset/select (cell park path, no restart)", run: contractBridgePresetSelect },
 ];
 
 // ── Contract ⑰ (add-harness-adapter): ACP adapter mapping face ───────────────
