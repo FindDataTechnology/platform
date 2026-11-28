@@ -562,12 +562,6 @@ const SCRUBS = [
     "observed in production: three stale wx dirs",
     1,
   ],
-  [
-    "scripts/release-sync.mjs",
-    "production serves /dl/\\* from the platform host via cheap-1 Caddy\\.",
-    "production serves /dl/* from the platform host via its edge proxy.",
-    1,
-  ],
   // Sharded-runner fixtures (add-runner-fleet-sharding, 2026-10-11) use the
   // real node name as a sample runner id — scrub to a neutral id; the test
   // semantics are name-agnostic.
