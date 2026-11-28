@@ -329,12 +329,17 @@ export function completionReadout(card: FlowCard): CompletionReadout {
   const outcome = flow?.verdict?.outcome;
   const quality = outcome === "pass" ? "pass" : outcome === "returned" ? "fail" : "unknown";
 
-  // Tokens are attribution the engine already records. USD is settlement and
-  // belongs to the billing authority; this layer does not turn tokens into a
-  // price.
+  // USD is the billing truth when the server attributed this card's execution
+  // window to sub2api usage rows. Otherwise it stays null with the server's
+  // reason; tokens remain the objective fallback.
+  const usd = Number.isFinite(card.cost_usd) ? (card.cost_usd as number) : null;
   return {
     duration_s,
     quality,
-    cost: { usd: null, tokens: totalTokens(card.history), reason: "usd is settlement; ledger not wired" },
+    cost: {
+      usd,
+      tokens: totalTokens(card.history),
+      reason: usd !== null ? null : card.cost_unknown_reason ?? "usd not attributed",
+    },
   };
 }

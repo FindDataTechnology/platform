@@ -287,7 +287,7 @@ test("8.1 a ruled card reads duration and quality, cost stays unknown", () => {
   assert.equal(got.quality, "pass");
   assert.equal(got.cost.usd, null);
   assert.equal(got.cost.tokens, null);
-  assert.match(got.cost.reason, /settlement/);
+  assert.ok(got.cost.reason);
 });
 
 test("8.2 an unruled card is unknown, not pass", () => {
@@ -325,4 +325,16 @@ test("8.4 tokens are summed from execution history; USD stays unknown", () => {
   });
   assert.equal(got.cost.tokens, 205);
   assert.equal(got.cost.usd, null);
+});
+
+test("8.5 a server-attributed USD is read as the billing truth", () => {
+  const got = mod.completionReadout({
+    id: "c1",
+    prompt: "p",
+    cost_usd: 0.0421,
+    cost_basis: "sub2api_actual_cost",
+    flow: { flowId: "f", stationId: "s" },
+  });
+  assert.equal(got.cost.usd, 0.0421);
+  assert.equal(got.cost.reason, null);
 });
