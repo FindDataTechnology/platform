@@ -10,6 +10,8 @@ Strengthens focused mode's tool narrowing from composition-time masking to regis
 
 The effective resource scope — which MCP servers, skills, and MCP tools the runtime loads — SHALL be derived from the selected agent preset together with the overlay recorded for that preset, over three preset families: a pack persona preset selects focused mode on its persona's resource set; a custom preset (openspec: custom-presets) selects focused mode on its declared resources intersected with what is locally available; and the shipped presets and the built-in local agent select full mode — every installed server and skill, with the tool dimension derived as the union of the installed packs' declared allowlists for each server those packs reference, and the full surface for every server no installed pack references or the user has marked full-surface (spec: full-mode tool scope). The runtime SHALL re-derive the scope at every start, on every preset switch, and on every MCP or skill configuration change, so the composed runtime always matches the derivation; the scope SHALL NOT persist as independent state that can drift — the overlay stores only per-role add/remove preferences, and the per-server full-surface marker is a separate global preference (`toolScope.fullSurface`); neither is ever a materialized resource set (spec: focus-overlay).
 
+A persona's resource declaration SHALL distinguish **explicitly empty** from **absent**: an explicitly empty server list (`resources.mcpServers: []` or `resources.mcpTools: {}`) SHALL compose that role with the memory services only and no other MCP server, while an absent declaration SHALL keep the pre-existing no-narrowing behaviour. The two cases MUST NOT collapse into one parse result (openspec: injection-surface-accounting).
+
 #### Scenario: Boot under a focused selection
 
 - **WHEN** the runtime starts while a pack persona is the selected preset
@@ -45,6 +47,15 @@ The effective resource scope — which MCP servers, skills, and MCP tools the ru
 - **WHEN** the selected preset is a custom preset referencing two skills and one server, one of which is not available in the cell
 - **THEN** the runtime composes focused on the baseline plus the two available resources, and recomposes without user action when the unavailable reference becomes available again
 
+#### Scenario: A role that declares no tools loads only memory
+
+- **WHEN** a pack persona declares an explicitly empty server list
+- **THEN** its composed profile carries the memory services and no other MCP server, and the injection-surface record says the empty declaration was honoured
+
+#### Scenario: An undeclared role still gets no narrowing
+
+- **WHEN** a pack persona carries no resource declaration at all
+- **THEN** its composition is unchanged from before this change, and the injection-surface record names the reason as an absent declaration rather than an empty one
 ### Requirement: Focused mode loads the baseline plus the pack's resource set
 
 In focused mode the runtime SHALL load only the deployment baseline together with the selected persona's resource set — the subset of the pack's resources that the persona's declaration names, defaulting to the whole pack's set when the persona declares none — with the preset's overlay applied after the derivation: additions drawn from the enabled universe, removals of any member of the derived set (spec: focus-overlay). The baseline SHALL be: every server in the operator's mcp.json layer, every server named in `PACK_BASELINE_MCP` that is installed and visible, and the deployment's bundled skills; operators own the baseline and pack manifests cannot extend it (an overlay removal narrows the user's own runtime; it does not edit the baseline definition). A pack's resources SHALL be its pack-owned skills (the rows the install recorded as owned by that pack) and its MCP references that are installed in the cell; a manifest entry skipped at install (name collision with foreign content) is NOT part of any persona's set — the install report, not the manifest, is the record of what the pack owns here. A persona's declaration SHALL name only skills and MCP references within the pack's own lists, and each dimension (skills, MCP) SHALL scope independently: an absent dimension keeps the whole-pack set for that dimension, while a present-but-empty dimension yields none. The user's personal availability settings intersect with the scope: focusing can only remove servers from what the user has enabled, an overlay addition SHALL NOT re-enable a server the user disabled, and a persona whose effective set is empty focuses to the baseline alone.

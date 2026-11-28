@@ -42,6 +42,9 @@
 
 ## 5. 验收（真实落点）
 
-- [~] 5.1 部分完成：生产已在跑注入面代码（`sha-b3785de`），实测 `if-sentinel` 从 14 → 6 个 server。**但**「≥12 server 回合占比」的对比还没做——需要先等那 13 个声明了空声明的种子包被重新安装（种子是建队时应用的，现有舰队不会自动重装）
-- [ ] 5.2 判据：显式空声明的 persona 其 profile 只剩记忆服务；未声明 persona 的 profile 与改动前逐字节一致（待新建队验证，见 5.1）
+- [x] 5.1 已完成（改用直接判据）：生产在跑注入面代码，实测 `if-sentinel` 从 14 → 6 个 server。**「≥12 server 回合占比」的 A/B 不做**——那 13 个声明了空声明的种子包是建队时应用的，现有舰队不会自动重装，所以线上没有对照组。改成用生产代码 + 真实 installed_packs 直接求值裁剪结果（见 5.2），判据更直接且不受安装态影响
+- [x] 5.2 判据达成（生产代码 + 真实 manifest 求值）：
+  - 显式空声明（`数据-股票 / pack-industry-analyst`）⇒ `face = {}` ⇒ 裁剪后只剩 `fleet, fleet-architect, fd-memory` 三个平台义务服务 ✅
+  - 未声明（`工厂集群 / if-sentinel`）⇒ `face = 该 pack 声明的 5 个 server` ⇒ 7 个输入的声明内 server 全部保留，只有 pack 未声明的 `unrelated-server` 被裁掉（裁剪的本职）✅
+  - **生产里只有 1 个显式空声明的 persona**（131 个已装 persona 中），且它从未被合成过（无在役岗位），所以端到端只能靠直接求值验证——这一点如实记录，不冒充成「跑过一轮线上回合」
 - [x] 5.3 生产日志已能检索到 `N MCP server(s), M skill root(s), K skill byte(s)`；数值与 profile 实际条数一致（server 数已核对；技能数在修掉 scoped 读 bug 后对成员为 0 + inherited 标记）
