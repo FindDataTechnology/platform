@@ -325,7 +325,14 @@ const MCP_TARGETS = {
   // feeds the Gateway, so exec never sees it). streamable-http + headers.
   openclaw: {
     userFile: () => path.join(HOME(), ".openclaw", "openclaw.json"),
-    json: { container: (doc) => (doc.mcp ??= { servers: {} }).servers ??= {}, key: null },
+    json: {
+      container: (doc) => {
+        doc.mcp ??= { servers: {} };
+        doc.mcp.servers ??= {};
+        return doc.mcp.servers;
+      },
+      key: null,
+    },
     entry: (url, headers) => ({ url, transport: "streamable-http", headers }),
   },
   // hermes keeps MCP in ~/.hermes/config.yaml (YAML, not JSON). Shaped like the
@@ -348,11 +355,13 @@ const MCP_TARGETS = {
       container: (doc) => {
         // trae-agent only enables servers named in allow_mcp_servers; a server
         // written without it is discovered-but-unusable.
-        (doc.allow_mcp_servers ??= []);
-        return (doc.mcp_servers ??= {});
+        doc.allow_mcp_servers ??= [];
+        doc.mcp_servers ??= {};
+        return doc.mcp_servers;
       },
       allow: (doc, name) => {
-        const list = (doc.allow_mcp_servers ??= []);
+        doc.allow_mcp_servers ??= [];
+        const list = doc.allow_mcp_servers;
         if (!list.includes(name)) list.push(name);
       },
     },
@@ -404,7 +413,8 @@ async function upsertJsonMcp(file, container, key, name, entry) {
   const box = container(doc);
   // key === null means the container itself is the name->entry map (pi's
   // mcp.json, openclaw's mcp.servers) rather than a wrapper that holds it.
-  const target = key === null ? box : (box[key] ??= {});
+  if (key !== null) box[key] ??= {};
+  const target = key === null ? box : box[key];
   target[name] = entry;
   const existed = await stat(file).then(() => true).catch(() => false);
   await mkdir(path.dirname(file), { recursive: true });

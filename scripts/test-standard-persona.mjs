@@ -30,9 +30,14 @@ function personaPrefix() {
 test("the coding-agent base line is unchanged", () => {
   const prefix = personaPrefix();
   assert.ok(
-    prefix.startsWith("You are a coding agent powered by the {{model}} model. Your working directory is {{cwd}}."),
+    prefix.startsWith("You are a coding agent powered by the {{model}} model."),
     "the original base line must remain the first sentence, verbatim",
   );
+  // 0.2.2 registers only provider/model as prompt variables and interpolates
+  // strictly: a {{cwd}} reference fails every turn at prompt assembly (the
+  // agent runs to idle without ever calling the model). The working directory
+  // reaches the model through the runtime context instead.
+  assert.ok(!prefix.includes("{{cwd}}"), "persona must not reference {{cwd}} — 0.2.2 rejects the variable");
 });
 
 test("the building discipline names the three real tools", () => {
