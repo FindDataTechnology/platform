@@ -5,14 +5,25 @@
 // window, and writes the result into `task_costs`. The board then reads local
 // rows only.
 //
-// USD is written only when a metered usage row was attributed; otherwise usd is
-// NULL and `reason` says why. Tokens are never stored here — the engine history
-// is their source.
+// Two values are stored per card:
+//   usd       — gateway `actual_cost` (settled truth), or NULL
+//   valueUsd  — tokens × price table (an estimate, never called settled)
+// Token components (input/output/cache read/cache write) are stored so the
+// price-table value is reproducible without re-reading history.
 import * as engine from "../task-engine.js";
 import { getTaskFlowDatabase } from "./task-flow-db.js";
 import { attributeUsage, cardWindow, meteringMode, readUsageWindowCached } from "./sub2api-usage.js";
+import { ratesFor, sumTokenUsage } from "./model-price-table.js";
+import { estimateTurnCost } from "./turn-pricing.js";
 
 const ACTUAL_REFRESH_MS = 10 * 60_000;
+
+function computedValue(tokens, rates) {
+  if (!tokens || !rates) return null;
+  const cost = estimateTurnCost(tokens, rates);
+  if (!cost) return null;
+  return cost.inputUsd + cost.outputUsd + cost.cacheWriteUsd + cost.cacheReadUsd;
+}
 
 export async function stampTaskCosts({
   tasks = engine.listTasks().filter((t) => t?.flow?.flowId),
@@ -20,23 +31,35 @@ export async function stampTaskCosts({
   env = process.env,
   fetchImpl = fetch,
   now = Date.now(),
+  modelPrices = null,
 } = {}) {
   const cards = (tasks ?? []).filter((t) => t?.id && cardWindow(t));
   if (cards.length === 0) return { stamped: 0, mode: meteringMode(env) };
 
   const windows = cards.map(cardWindow);
   const mode = meteringMode(env);
+  const modelFor = (card, got) =>
+    card.model ?? card.flow?.model ?? got?.model ?? (mode === "sub2api" ? env.DEFAULT_MODEL : null);
+  const ratesOf = (model) => (model && modelPrices ? modelPrices[model] ?? null : ratesFor(model, { env }));
 
   if (mode !== "sub2api") {
     for (const card of cards) {
       const w = cardWindow(card);
+      const tokens = sumTokenUsage(card.history);
+      const valueUsd = computedValue(tokens, ratesOf(modelFor(card, null)));
       db.putCost({
         taskId: card.id,
         usd: null,
-        basis: "unknown",
+        valueUsd,
+        basis: valueUsd === null ? "unknown" : "price_table",
         reason: "provider not metered by sub2api (BYO token)",
         windowStart: w.start,
         windowEnd: w.end,
+        inputTokens: tokens?.input ?? null,
+        outputTokens: tokens?.output ?? null,
+        cacheReadTokens: tokens?.cacheReadTokens ?? null,
+        cacheWriteTokens: tokens?.cacheWriteTokens ?? null,
+        tokensTotal: tokens?.total ?? null,
       });
     }
     return { stamped: cards.length, mode };
@@ -63,21 +86,33 @@ export async function stampTaskCosts({
       continue; // already stamped for this exact window; no churn
     }
     const got = attributed.get(card.id);
+    const tokens = sumTokenUsage(card.history);
+    const valueUsd = computedValue(tokens, ratesOf(modelFor(card, got)));
+    const tokenFields = {
+      inputTokens: tokens?.input ?? null,
+      outputTokens: tokens?.output ?? null,
+      cacheReadTokens: tokens?.cacheReadTokens ?? null,
+      cacheWriteTokens: tokens?.cacheWriteTokens ?? null,
+      tokensTotal: tokens?.total ?? null,
+    };
+
     if (failure) {
-      db.putCost({ taskId: card.id, usd: null, basis: "unknown", reason: `usage read failed: ${failure}`, windowStart: w.start, windowEnd: w.end });
+      db.putCost({ taskId: card.id, usd: null, valueUsd, basis: valueUsd === null ? "unknown" : "price_table", reason: `usage read failed: ${failure}`, windowStart: w.start, windowEnd: w.end, ...tokenFields });
     } else if (got?.ambiguous) {
-      db.putCost({ taskId: card.id, usd: null, basis: "unknown", reason: "usage window overlaps multiple cards", windowStart: w.start, windowEnd: w.end });
+      db.putCost({ taskId: card.id, usd: null, valueUsd, basis: valueUsd === null ? "unknown" : "price_table", reason: "usage window overlaps multiple cards", windowStart: w.start, windowEnd: w.end, ...tokenFields });
     } else if (got) {
       db.putCost({
         taskId: card.id,
         usd: got.usd,
+        valueUsd,
         basis: "gateway_actual",
         source: "sub2api",
         windowStart: w.start,
         windowEnd: w.end,
+        ...tokenFields,
       });
     } else {
-      db.putCost({ taskId: card.id, usd: null, basis: "unknown", reason: "no usage rows in window", windowStart: w.start, windowEnd: w.end });
+      db.putCost({ taskId: card.id, usd: null, valueUsd, basis: valueUsd === null ? "unknown" : "price_table", reason: "no usage rows in window", windowStart: w.start, windowEnd: w.end, ...tokenFields });
     }
     stamped += 1;
   }

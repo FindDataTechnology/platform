@@ -61,7 +61,7 @@ export function attributeUsage(rows, cards) {
     .map((card) => ({ id: card.id, window: cardWindow(card) }))
     .filter((entry) => entry.window);
   const out = new Map();
-  for (const { id } of windows) out.set(id, { usd: 0, rows: 0, ambiguous: false });
+  for (const { id } of windows) out.set(id, { usd: 0, rows: 0, ambiguous: false, models: new Set() });
 
   for (const row of rows ?? []) {
     const at = Date.parse(row?.created_at ?? "");
@@ -72,12 +72,17 @@ export function attributeUsage(rows, cards) {
       const entry = out.get(hits[0].id);
       entry.usd += cost;
       entry.rows += 1;
+      if (typeof row?.model === "string" && row.model) entry.models.add(row.model);
     } else if (hits.length > 1) {
       // Ambiguous: refuse to attribute rather than count it twice.
       for (const { id } of hits) out.get(id).ambiguous = true;
     }
   }
 
+  for (const entry of out.values()) {
+    entry.model = entry.models.size === 1 ? [...entry.models][0] : null;
+    delete entry.models;
+  }
   for (const [id, entry] of out) {
     if (entry.rows === 0 && !entry.ambiguous) out.delete(id);
   }

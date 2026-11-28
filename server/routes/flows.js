@@ -170,8 +170,14 @@ export function registerFlowRoutes(ctx, deps = {}) {
         ...t,
         blockedBy: flowDb().blockersOf(t.id),
         cost_usd: cost?.usd ?? null,
+        cost_value_usd: cost?.valueUsd ?? null,
         cost_basis: cost?.basis ?? null,
         cost_unknown_reason: cost ? cost.reason : "not stamped yet",
+        cost_tokens_total: cost?.tokensTotal ?? null,
+        cost_tokens_input: cost?.inputTokens ?? null,
+        cost_tokens_output: cost?.outputTokens ?? null,
+        cost_cache_read_tokens: cost?.cacheReadTokens ?? null,
+        cost_cache_write_tokens: cost?.cacheWriteTokens ?? null,
       };
     });
 

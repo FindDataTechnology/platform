@@ -63,8 +63,15 @@ export interface FlowCard {
   blockedBy?: string[];
   /** Server-attributed billing truth (sub2api actual_cost) for this card's window. */
   cost_usd?: number | null;
+  /** Tokens × price table; an estimate, never the settled number. */
+  cost_value_usd?: number | null;
   cost_basis?: string | null;
   cost_unknown_reason?: string | null;
+  cost_tokens_total?: number | null;
+  cost_tokens_input?: number | null;
+  cost_tokens_output?: number | null;
+  cost_cache_read_tokens?: number | null;
+  cost_cache_write_tokens?: number | null;
   history?: {
     state?: string;
     success?: boolean | null;
