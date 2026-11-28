@@ -1090,7 +1090,12 @@ async function switchPresetToInner(id) {
   // face is in byPreset; custom/standard presets fall back to the whole-home map
   // = the boot persona's tools). So live select is gated to pack personas; every
   // other preset keeps the named restart (design D5).
-  if (decision.live && (await dshProfile.isPackPersonaPreset(id))) {
+  // Live select is leak-safe where the preset's full face (MCP tools + skills) is
+  // per-session: pack personas (byPreset) and custom presets (byPreset + scoped
+  // skill rows). `standard` (full surface, no clean byPreset entry) keeps the
+  // named restart (design D5).
+  const liveSelectable = (await dshProfile.isPackPersonaPreset(id)) || (await dshProfile.isCustomPreset(id));
+  if (decision.live && liveSelectable) {
     // Live blank-session swap (D6): recompose in place, no restart, no patch
     // rewrite. A non-blank session is refused by the framework (agent-preset/
     // locked) and surfaced as an error — never a silent restart.

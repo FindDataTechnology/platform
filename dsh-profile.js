@@ -1849,6 +1849,23 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
           byPreset[presetId] = { mcpTools: { ...(byPreset[presetId]?.mcpTools ?? {}), ...tools } };
         }
       }
+      // Custom presets (persona-live-via-scoped-skills follow-up): a custom
+      // preset narrows MCP tools too (customPresetToolScope), so its face must
+      // be in byPreset or a live select of it would fall back to the whole-home
+      // map (the boot persona's tools) — a leak. deriveScope resolves the
+      // custom preset's { mcpTools } face; add it keyed by its mounted id.
+      for (const def of catalogPresetDefinitions()) {
+        if (!def || typeof def.id !== "string") continue;
+        try {
+          const s = await deriveScope(def.id);
+          if (s.source === "custom" && s.mcpTools && Object.keys(s.mcpTools).length) {
+            byPreset[def.id] = { mcpTools: s.mcpTools };
+          }
+        } catch {
+          /* degrade open: an unreadable custom preset is skipped (live select of
+             it stays gated to restart by isCustomPreset) */
+        }
+      }
       if (Object.keys(byPreset).length) faces = { byPreset };
     } catch (e) {
       // Degrade open: an unreadable installed-pack set leaves the doc as it was
@@ -3116,6 +3133,22 @@ export function catalogPresetId(rosterId) {
 
 export function rosterPresetId(catalogId) {
   return typeof catalogId === "string" ? catalogId.toLowerCase().replace(/[^a-z0-9-]+/g, "-") : catalogId;
+}
+
+// True when a preset id is a CUSTOM preset (a user-authored "我的专家"). Custom
+// presets narrow MCP tools (customPresetToolScope) and their face is now in the
+// tool-filter byPreset (see packPersonaToolFaces), and their skills are in the
+// boot skillDirsByPreset map — so a live select of one swaps persona+tools+skills
+// correctly, no leak. `standard` is neither pack nor custom (its face is the
+// full surface, no clean byPreset entry) → it keeps the named restart.
+export async function isCustomPreset(id) {
+  if (typeof id !== "string") return false;
+  try {
+    const s = await deriveScope(id);
+    return s.source === "custom";
+  } catch {
+    return false;
+  }
 }
 
 // True when a preset id is a PACK persona — i.e. one whose MCP tool face is in
