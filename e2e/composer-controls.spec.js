@@ -82,7 +82,7 @@ test.describe("Composer control row", () => {
     // hermetic server configures no catalog, so the picker carries ONLY the
     // standard composition row (no persona rows).
     await expect(page.getByTestId("strip-agent")).toHaveCount(0);
-    await expect(page.getByTestId("agent-preset-picker")).toBeVisible();
+    await expect(page.getByTestId("agent-preset-picker")).toBeVisible({ timeout: 15000 });
     await page.getByTestId("agent-preset-picker").click();
     await expect(
       page.locator('[data-testid="agent-preset-option"]:not([data-preset-id="standard"])'),

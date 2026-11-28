@@ -389,9 +389,15 @@ export function switchPreset(page, id) {
             // and a genuine switch failure still fails with the server's words.
             seenError = msg.message;
             clearTimeout(timer);
+            // A loaded CI runner boots the agent in 30-47s; the confirmation can
+            // legitimately take that long after an early background 401, so the
+            // post-error window is generous (60s) rather than 15s — 15s turned a
+            // slow-but-correct switch into a "no current_preset confirmation"
+            // flake (focus-overlay / pack-agent-scoping, 2026-11-28). The overall
+            // 90s ceiling still bounds it.
             timer = setTimeout(
               () => done(() => reject(new Error(`${seenError} (no current_preset confirmation)`))),
-              15_000,
+              60_000,
             );
             return;
           }

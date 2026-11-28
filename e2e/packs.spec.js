@@ -1004,7 +1004,7 @@ test("uninstall warns on modified skills and keeps MCP configs", async ({ page }
   await expect(confirm).toContainText("law-bench"); // MCP kept note
 
   await confirm.getByRole("button", { name: /退订|Unsubscribe/ }).click();
-  await expect(page.getByTestId("my-packs-section")).not.toContainText("退订包");
+  await expect(page.getByTestId("my-packs-section")).not.toContainText("退订包", { timeout: 15000 });
   expect((await getSkills(page)).find((s) => s.name === "uninstall-skill")).toBeUndefined();
 });
 
