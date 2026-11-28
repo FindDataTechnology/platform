@@ -311,7 +311,7 @@ const UPDATE_STATUS_TEXT = {
   downloading: '发现新版本，后台下载中…（不打断使用；退出时自动安装）',
   downloaded: '新版本已就绪——退出应用时自动安装，或现在点「退出并安装」',
   'up-to-date': '已是最新版本',
-  'notify-only': '有新版本（未签名构建仅提示，见下方说明）',
+  'notify-only': '有新版本（本构建只能提示，见下方说明）',
   error: '检查失败（通道不可达或暂不可用——应用照常可用）',
 };
 
@@ -324,8 +324,8 @@ function renderUpdateState(st) {
   // that cannot run here.
   if (st.archMissing) updateStateTextEl.textContent += '——发布道暂无适配本机架构的安装包';
   updateVersionTextEl.textContent = st.runningVersion || '—';
-  // macOS notify-only degrade note rides the status, not a platform branch:
-  // the shell flips status to notify-only exactly when the build can't auto-swap.
+  // notify-only means this build cannot swap itself; WHY is the shell's
+  // degradeReason (unsigned mac / Linux outside an AppImage), never a guess here.
   // The reason is the shell's, not a hardcoded mac sentence: unsigned mac and
   // Linux-without-AppImage are different facts.
   if (st.status === 'notify-only' && st.degradeReason) updateDegradeTextEl.textContent = st.degradeReason;
