@@ -44,3 +44,13 @@ plan-progress.spec.js — expect(locator).toHaveText("0/1") 5s 超时
 flake 历史，聚合闸自然放行。
 
 现状：unit 8/8、gates、dsh contracts、e2e 4 个分片**全绿**；唯一红是这条聚合策略。
+
+## 2026-11-28 进展（stub 已补两层，第三层待查）
+
+1. MCP initialize 404 → 已给 stub 补 `<name>/mcp`（initialize/tools/list/tools/call）。
+2. IAM 404（`[caller-group] assignment failed: 404 No route for /api/iam/user-groups`）
+   → 已补 GET 列表 / GET·PATCH :username / POST（表在服务级作用域，第一版放请求作用域被冒烟抓到）。
+3. 现在同一用例报 **`getByTestId('pack-install-report')` 元素 5s 内没出现**（不是文本不对，是报告根本没渲染）。
+   下一步应查订阅点击后的安装链是否卡住（0.2.2 上 MCP server-set 增删要重启；e2e 默认未设
+   `PLATFORM_MCP_HOTSWAP=0`，可能走了静默 HMR 分支）。建议：e2e 环境也设 `PLATFORM_MCP_HOTSWAP=0`，
+   或把等待放宽并在安装链上加一条可见状态。
