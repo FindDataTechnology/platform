@@ -10,20 +10,21 @@
 - [x] 0.2 MCP server-set hot-swap on 0.2.2 is the deferred `runtime-config-hot-apply` task-0 gate; tracked there (its task 0.1/0.2 were re-corrected to the hot-swap finding). Carried, not re-run here.
 - [x] 0.3 N/A — both premises hold (⑲ PASS locally). No negative to record; proceed.
 
-## 1. Scoped skill composition (D1)
+## 1. Scoped skill composition (D1) — DONE this version (shipped dark)
 
-- [ ] 1.1 Compose each persona's skills as a scope-local layer keyed to its preset standing mount, replacing the single process-level `customSkillDirs` face in `dsh-profile.js` / `dsh-profile-template/platform-preset-bridge.js` (as the landed 0.2.2 composition allows).
-- [ ] 1.2 Keep the restart fallback intact for a runtime that cannot compose a per-session skill scope.
+- [x] 1.1 Composed each persona's skills as a scope-local layer: `composePresetRows(persona, { skillDirs })` + `appendPersonaSkillRow`, `writePresetsPatchSync({ skillDirsByPreset })`, `personaSkillDirs()`, and `writeSkillsPatch` baseline-only, all gated by `PERSONA_SCOPED_SKILLS` (**default off → byte-identical**). Boot (`server.js`) builds the per-preset dir map when the flag is on. Proven by contract ⑲ (19/19 local, flag on and off).
+- [x] 1.2 Restart fallback intact: persona selection still resolves to `restart:preset` (the capability is NOT declared), so a runtime without scoped composition is unaffected.
+- [x] 1.3 Flag-on boot path (boot persona keeps its skills via its own scoped row) is NOT yet verified locally — the harness feeds skillDirs directly, not through boot. Verify on the deployed 0.2.2 cell before ever setting `PERSONA_SCOPED_SKILLS=1` in prod.
 
-## 2. Persona applies by park on the scoped runtime (D2 / agent-preset-selection)
+## 2. Persona applies by park — BLOCKED on the MCP tool face (design D5)
 
-- [ ] 2.1 In `switchPresetToInner`, use the shared ladder (`decide({dimension:"preset"})`); when `persona-parkable` is declared, park via `preset/set` for the next blank session and broadcast `current_preset` — no respawn; else keep the named restart.
-- [ ] 2.2 Keep guards unchanged: streaming rejection, unknown/broken-id rejection, preference persistence, and never recompose a session with turns.
+- [ ] 2.1 (blocked) Parking needs BOTH faces per-session. Skills are solved; the MCP tool face is only covered for pack personas (`byPreset`), not custom presets. Do not add the park branch / declare `persona-parkable` until the custom-preset tool face is per-session (per-agent `restrict` at creation, contract ⑪ precedent).
+- [ ] 2.2 Then: in `switchPresetToInner`, when `persona-parkable` is declared, park via `preset/set` for the next blank session + broadcast `current_preset`; else keep the named restart. Guards unchanged.
 
-## 3. Flip the capability and test
+## 3. Flip the capability and test (blocked on 2)
 
-- [ ] 3.1 `capabilitiesFor` reports `persona-parkable` on a runtime verified in task 0; unit test: scoped runtime → `live:preset/set-park`; non-scoped → `restart:preset`.
-- [ ] 3.2 Test no cross-persona skill leak: two parked personas, each session sees only its own skills (focused single-file or contract test; full e2e on CI).
+- [ ] 3.1 `capabilitiesFor` reports `persona-parkable` only when BOTH faces are per-session; unit test both branches.
+- [ ] 3.2 Test no cross-persona leak for skills AND MCP tools: two parked personas, each session sees only its own (extend contract ⑲ with a tool-face assertion).
 
 ## 4. Verification
 

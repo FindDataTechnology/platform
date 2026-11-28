@@ -64,6 +64,22 @@ session did not. (a) MCP hot-swap is carried on `runtime-config-hot-apply`'s gat
 mechanism is proven and task 1 may proceed; the flip of `persona-parkable` still waits for the
 same probe to be green on the deployed 0.2.2 image.
 
+### D5 — The MCP tool face is the OTHER half; parking needs both
+
+Parking a persona is leak-free only if BOTH its skill face AND its **MCP tool face**
+are per-session. Skills are now solved (contract ⑲: a preset's scoped `skill-filesystem`
+row isolates its skills). The tool face is only half-solved: `byPreset` in the tool-filter
+covers **pack personas** (dsh-profile `packPersonaToolFaces`), but **not custom presets**.
+So parking a custom preset today would expose the boot persona's MCP tools.
+
+**Therefore this change enables only the skill half this version, shipped DARK:** a flag
+(`PERSONA_SCOPED_SKILLS`, default off) makes `writeSkillsPatch` baseline-only and gives each
+preset its scoped skill row; persona selection still **restarts** (decision stays
+`restart:preset`). Flag off is byte-identical to today. The user-visible win — no restart —
+requires the tool face per-session too: pack personas via `byPreset` (exists), custom presets
+via per-agent tool `restrict` at creation (contract ⑪ proves per-agent restrict works). That
+is a follow-up slice; `persona-parkable` flips only when both faces hold.
+
 ## Risks / Trade-offs
 
 - **[Upgrade not landed / composition still moving]** → Design stays a proposal; task 0 re-reads
