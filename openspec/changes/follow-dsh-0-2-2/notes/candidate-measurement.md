@@ -128,3 +128,14 @@ npm run dsh:contracts -- --tree /tmp/dsh-cand-022-1
 | `desktop-update-e2e`（46107629185） | workflow 红，**predist 绿** | macOS + Windows 都输出 `Installing the dsh matrix runtime (intent dsh@0.2.2-rc.5)`、`removed 65+67 package dir(s)`、`✅ Bundled dsh version matches the matrix intent: 0.2.2-rc.5`；整体红死在 `electron/updater-core.js` 的 `ERR_MODULE_NOT_FOUND`——该文件按设计不进公开快照（`make-public-snapshot.mjs:342`），这条 workflow 本就不能在快照仓跑完整 |
 
 结论：6.4 的两个树都已验证——镜像（/opt/dsh 合同 18/18 + 两个探活）与桌面（predist/verify-bundle 双平台同代）。
+
+## 附带修复（让公开仓 CI 的 gates 作业真绿）
+
+跟版本身不依赖这些，但公开仓 main 的 gates 作业自 0.2.2 之前就在 lint 步红，挡住后面的 contracts/typecheck/locales/build，无法作为跟版的守门：
+
+1. `facet/cli/facet.js`：4 处 `??=` 赋值写在表达式里（`noAssignInExpressions`），拆成语句，行为不变。
+2. `web/src/components/AssistantPicker.tsx`：`SectionLabel` 定义在组件函数内（`noComponentHookFactories`），提到模块作用域。
+3. `scripts/test-standard-persona.mjs`：判据跟上 0.2.2（禁止 `{{cwd}}`）。
+4. `web/src/pages/AgentStudioPage.tsx` + `test-studio-metrics`：恢复被 7ed99c804 重写丢掉的 2 个 AI 采纳埋点（`emit: preset|draft`）。
+
+剩余 unit 红（约 9-10 个文件）全部不 import dsh，属其他在途车道（studio 页重写、fleet 诊断 12h、关联车道），未盲改。
