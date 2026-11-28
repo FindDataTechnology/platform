@@ -89,8 +89,10 @@ test("studio seeds from the READ api and carries lineage into the draft emit", (
   assert.match(page, /fetch\(`\/api\/packs\/\$\{encodeURIComponent\(fork\w*\)\}`\)/, "seed fetched through the read API (visibility enforced there)");
   assert.match(page, /forkOf: \{ packId: detail\.id, version: detail\.version \}/, "lineage stamped on the seed");
   assert.ok(!/kind: ["']official/.test(page), "the seed never fabricates an adopted record");
-  // 全页唯一出现点即 emitDraft（TS 类型注解里的 `};` 会让切片式提取截断）。
-  assert.match(page, /provenance: prov/, "emitDraft carries the lineage block");
+  // The rewrite stamps lineage on the seeded content itself and hands it to the
+  // spec sheet; content is what publish sends, so the record rides the draft.
+  assert.match(page, /provenance: \{ forkOf: \{ packId: detail\.id, version: detail\.version \}/, "the seed stamps its lineage on content.provenance");
+  assert.match(page, /lineage=\{\(\(content\?\.provenance as \{ forkOf\?: \{ packId: string; version: number \} \} \| undefined\)\?\.forkOf\) \?\? null\}/, "the spec sheet receives that lineage");
   assert.ok(!/\/api\/fork|fork.*POST/.test(page), "no fork write endpoint in the studio");
 });
 

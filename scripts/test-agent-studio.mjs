@@ -123,8 +123,11 @@ test("deep links: doc / fork / new all seeded from search params; skills ride th
   // the emit ports read the document (assembleManifest carries skills).
   assert.match(page, /\bshowSkills\b(?!=\{false\})/, "the skills bucket is enabled");
   assert.match(page, /content\.skills/, "skills ride the persisted document");
-  assert.match(page, /skills: \(\(c\?\.skills \?\? \[\]\) as PackManifestSkill\[\]\)/, "emitDraft reads the document's skills");
-  assert.match(page, /skillNames/, "emitPreset forwards declared skill names");
+  // The rewrite retired the emitDraft/emitPreset helpers: skills are edited in
+  // the buckets editor and patched back INTO the persisted document, so the
+  // publish path (which sends content) is what carries them.
+  assert.match(page, /skills: \(content\.skills \?\? \[\]\) as PackManifestSkill\[\]/, "the buckets editor reads the document's skills");
+  assert.match(page, /patchContent\(\{ agents, skills, mcpServers \}\)/, "bucket edits patch the persisted document");
 });
 
 test("kind (batch 2): dual create entries, agent documents carry no team ribbon, one-click agent mint", () => {
@@ -132,9 +135,10 @@ test("kind (batch 2): dual create entries, agent documents carry no team ribbon,
   assert.match(page, /agentSkeletonContent/, "agent documents mint from the light skeleton");
   assert.match(page, /newParam === "agent" \? "agent" : "team"/, "?new=agent opens the agent lane");
   assert.match(page, /const docKind: "agent" \| "team" = content\?\.kind === "agent"/, "kind read from the persisted content (default team)");
-  // The ribbon only renders for team documents; agent documents get the honest
-  // draft card instead (server 409s approve/cast for agent kind).
-  assert.match(page, /docKind === "team" && ribbonView && <LifecycleRibbon/, "ribbon gated on team kind");
+  // fix-agent-document-emit D2 retired the team-only gate: an agent document's
+  // chain ends at cast, which the projection already bounds, so both kinds
+  // render the ribbon (and the draft card still rides along).
+  assert.match(page, /\{doc && ribbonView && <LifecycleRibbon/, "ribbon renders for both kinds");
   assert.match(page, /ws-agent-draft-card/, "agent documents get the draft card");
   // The name/description binding follows the kind (no boundary on agent docs).
   assert.match(page, /docKind === "agent"\s*\?\s*patchContent\(\{ name: e\.target\.value \}\)/, "agent name edits content.name");
@@ -169,7 +173,7 @@ test("i18n: studio chrome + the full workspace subtree exist in all five locales
     const d = JSON.parse(read(`web/src/locales/${loc}/common.json`));
     const s = d.studio;
     assert.ok(s, `${loc}: studio block present`);
-    for (const k of ["title", "roster", "canvas", "agent", "doc", "skill", "mcp", "team", "validate", "emit", "remove"]) {
+    for (const k of ["title", "roster", "canvas", "agent", "doc", "skill", "mcp", "team", "validate", "remove"]) {
       assert.ok(s[k] !== undefined, `${loc}: studio.${k} present`);
     }
     const w = s.workspace;
@@ -177,7 +181,6 @@ test("i18n: studio chrome + the full workspace subtree exist in all five locales
     for (const k of W) assert.ok(typeof w[k] === "string" && w[k].length > 0, `${loc}: studio.workspace.${k}`);
     for (const k of ["envelope"]) assert.ok(w.section?.[k], `${loc}: studio.workspace.section.${k}`);
     for (const k of ["empty"]) assert.ok(w.canvas?.[k], `${loc}: studio.workspace.canvas.${k}`);
-    for (const k of ["section", "needGreen"]) assert.ok(w.emit?.[k], `${loc}: studio.workspace.emit.${k}`);
     for (const k of ["adopt", "adoptAll", "adoptPicked", "skip", "close", "inert"]) assert.ok(w.draft?.[k], `${loc}: studio.workspace.draft.${k}`);
     for (const k of ["search", "empty", "guideBlank", "guideAi", "guideMarket"]) assert.ok(w.library?.[k], `${loc}: studio.workspace.library.${k}`);
     for (const k of ["draft", "approve", "cast", "trial", "sign", "reseal"]) assert.ok(w.ribbon?.stage?.[k], `${loc}: studio.workspace.ribbon.stage.${k}`);
