@@ -2205,17 +2205,17 @@
       "title": "和永忆一起用（记忆面）",
       "lead": "谦面和永忆是两条不同的面。装了一个不等于装了另一个，只用一个等于闭环只关了一半。",
       "facetName": "谦面",
-      "facetWhat": "技能 + MCP 工具面 —— 智能体**能做什么**",
+      "facetWhat": "技能 + MCP 工具面 —— 智能体能做什么",
       "facetCmd": "facet install <packId> --target <target> --write-mcp",
       "yongyiName": "永忆",
-      "yongyiWhat": "回合捕获 + 召回注入 —— 智能体**记得住什么**",
+      "yongyiWhat": "回合捕获 + 召回注入 —— 智能体记得住什么",
       "yongyiCmd": "yongyi connect <target> --url <服务> --as <你>",
-      "sameName": "两条命令用**同一个 target 名**。只有谦面＝有工具但不记事；只有永忆＝记得住但没工具。",
+      "sameName": "两条命令用同一个 target 名。只有谦面＝有工具但不记事；只有永忆＝记得住但没工具。",
       "link": "永忆自己的接入指南"
     },
     "shapes": {
       "title": "三种捕获形态 —— 选客户端时就该知道",
-      "lead": "不是每个客户端都能跑实时钩子。你的客户端属于哪种形态，决定了永忆在那边能做到什么，所以这是**选型依据**，不是细节。",
+      "lead": "不是每个客户端都能跑实时钩子。你的客户端属于哪种形态，决定了永忆在那边能做到什么，所以这是选型依据，不是细节。",
       "colShape": "形态",
       "colClients": "客户端",
       "colBehaviour": "意味着什么",
@@ -2227,14 +2227,14 @@
       "bridgeWhat": "客户端加载一个薄桥模块，内部调同一条 hook 命令。捕获是实时的，但桥跑在客户端进程里——它必须永远不拖垮你的回合。",
       "postrun": "运行后收割",
       "postrunClients": "Trae",
-      "postrunWhat": "Trae 没有钩子面。它跑完会写一份轨迹文件，事后收割那份文件。**这不是实时钩子**，别指望在回合中途召回。"
+      "postrunWhat": "Trae 没有钩子面。它跑完会写一份轨迹文件，事后收割那份文件。这不是实时钩子，别指望在回合中途召回。"
     },
     "windows": {
       "title": "Windows 上只在那边出问题的四件事",
       "lead": "这些在 macOS 上一个都不复现，所以第一次踩到要花掉一天。如果你的笔记本能捕获、Windows 上不能，按顺序查这四条。",
       "home": "`HOME` 在 Windows 上不生效——Node 读的是 `USERPROFILE`。只设 HOME 的工具会把内容写进真实用户目录。两个都要设。",
       "cmd": "`spawnSync` 不能直接执行 `.cmd`，需要 `shell: true`。没有它调用会静默返回空，读起来像「命令什么都没打印」。",
-      "quote": "开了 `shell: true` 之后命令行是拼接的，任何带空格的路径都必须加引号——**包括命令本身**（`C:\\Program Files\\nodejs\\node.exe` 会在空格处被切开）。",
+      "quote": "开了 `shell: true` 之后命令行是拼接的，任何带空格的路径都必须加引号——包括命令本身（`C:\\Program Files\\nodejs\\node.exe` 会在空格处被切开）。",
       "esm": "ESM 的 `import()` 不吃裸 Windows 路径，要先转成 `file://` URL。"
     }
   },

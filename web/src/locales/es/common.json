@@ -2205,10 +2205,10 @@
       "title": "En pareja con YongYi (memoria)",
       "lead": "Facet y YongYi son dos superficies distintas. Instalar una no instala la otra, y usar solo una deja el ciclo a medias.",
       "facetName": "Facet",
-      "facetWhat": "Skills + superficie de herramientas MCP — lo que el agente **puede hacer**",
+      "facetWhat": "Skills + superficie de herramientas MCP — lo que el agente puede hacer",
       "facetCmd": "facet install <packId> --target <target> --write-mcp",
       "yongyiName": "YongYi",
-      "yongyiWhat": "Captura de turnos + inyección de recuerdo — lo que el agente **recuerda**",
+      "yongyiWhat": "Captura de turnos + inyección de recuerdo — lo que el agente recuerda",
       "yongyiCmd": "yongyi connect <target> --url <servicio> --as <tú>",
       "sameName": "Ambos comandos usan el MISMO nombre de target. Solo Facet da herramientas sin memoria; solo YongYi da memoria sin herramientas.",
       "link": "La guía de instalación de YongYi"

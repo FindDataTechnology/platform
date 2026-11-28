@@ -287,3 +287,27 @@ test("the companion / shapes / windows sections carry identical key sets in all 
     assert.ok(bundle.facetDocs.nav.harness, `${locale}: facetDocs.nav.harness missing`);
   }
 });
+
+// Markdown emphasis does not render in React text nodes: `**bold**` ships as two
+// literal asterisks on the page. This survived a code review and two test runs
+// and was only caught by looking at the deployed site (2026-11-28), so it gets a
+// test rather than a note in a style guide.
+test("no locale ships literal markdown emphasis", async () => {
+  const fs = await import("node:fs/promises");
+  const repoRoot = path.resolve(new URL("..", import.meta.url).pathname);
+  const offenders = [];
+  const walk = (node, keyPath) => {
+    if (typeof node === "string") {
+      if (node.includes("**")) offenders.push(keyPath);
+    } else if (node && typeof node === "object") {
+      for (const [k, v] of Object.entries(node)) walk(v, keyPath ? `${keyPath}.${k}` : k);
+    }
+  };
+  for (const locale of ["en", "zh-CN", "es", "fr", "ja"]) {
+    const bundle = JSON.parse(
+      await fs.readFile(path.join(repoRoot, "web/src/locales", locale, "common.json"), "utf8"),
+    );
+    walk(bundle.facetDocs, locale);
+  }
+  assert.deepEqual(offenders, [], `literal ** would render as text: ${offenders.join(", ")}`);
+});
