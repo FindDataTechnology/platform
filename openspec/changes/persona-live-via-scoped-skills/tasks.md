@@ -25,10 +25,15 @@
 - [x] 2.4(a) **Bridge-level probe DONE (contract ㉑, 21/21):** through the bridge JSON-RPC, `preset/select` on an uncreated session parks → the next prompt composes the parked persona+skills (no restart); a non-blank session's select is refused. The cell's real welcome-state path is verified.
 - [x] 2.4(b) **Resolved by gating (not by extending byPreset):** `dshProfile.isPackPersonaPreset(id)` (installed-pack agents = the byPreset key set); `switchPresetToInner` live-selects ONLY pack personas (their MCP face is in `byPreset`, skills in scoped rows). Custom/standard presets keep the named restart — no tool-face leak. Simpler and leak-safe vs. extending the tool-filter.
 
-## 3. Flip the capability and test (after 2.0 green)
+## 3. Flip the capability and test (DONE — deployed + verified in prod)
 
-- [ ] 3.1 `capabilitiesFor` reports `persona-parkable` when the child declares `preset/select` (0.2.2+); unit test both branches (declared → `live:preset/set-park`; absent → `restart:preset`).
-- [ ] 3.2 Extend contract ⑲ with a select-swap assertion: a blank session switched via `select` sees the new persona's skill marker and not the old; a non-blank session's `select` is refused.
+- [x] 3.1 `persona-parkable` = flag on AND bridge declares `preset/select`; `decide` returns `live:preset/set-park` (persona-parkable) or `restart:preset`. Covered by `lib/config-apply.test.js` (12/12).
+- [x] 3.2 Live-swap proof: contract ⑳ (registry `select` swaps persona+skills, non-blank refused) + ㉑ (bridge park→next prompt composes the new persona+skills). **Prod-verified 2026-11-28:** switching aloadtree's cell to the pack role 模拟交易助手 emitted `[config-apply] preset → live:preset/set-park (capability-declared)` with **no `spawn generation=` restart**.
+
+## Deployment result (2026-11-28)
+
+- Image `ccr.ccs.tencentyun.com/law-bench/platform:sha-3fb20af` (source paas `cf712911f`) rolled across all four `platform-core` manifests; pod `platform-6967bc44b4-ptz58` Ready 1/1, env `PERSONA_SCOPED_SKILLS=1` (via `platform-config` ConfigMap envFrom).
+- Live persona switch verified: `live:preset/set-park`, no restart. Pack personas go live; custom/standard presets still restart (tool face not per-session for them — the documented gate).
 
 ## 4. Verification
 
