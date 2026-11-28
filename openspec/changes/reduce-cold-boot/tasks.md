@@ -7,7 +7,7 @@
 
 ## 2. Measure the split on prod
 
-- [ ] 2.1 Read a prod cold boot's `process-start` vs `handshake` from the two new lines; identify the dominant phase.
+- [x] 2.1 **Measured (prod, sha-b1c7eca):** `child process spawned at +11ms`, `initialize ack at +30789ms (process-start 11ms, handshake 30778ms)`, `ready in 32096ms`. **process-start = 11ms (negligible); handshake = 30.8s (100%).** The dsh child's `initialize` round-trip (profile compose + 13 HTTP MCP connects + 731-tool catalog) is the whole cost.
 
 ## 3. Attack the dominant phase (evidence-driven)
 
