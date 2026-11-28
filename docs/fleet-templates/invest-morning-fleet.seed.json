@@ -113,8 +113,9 @@
         "title": "风控官",
         "parentRef": "chief",
         "target": {
-          "kind": "existing-persona",
-          "id": "trade-risk"
+          "kind": "pack-preset",
+          "packId": "{{PACK_ID}}",
+          "presetId": "trade-risk"
         },
         "kpiSlots": [
           {
@@ -243,6 +244,9 @@
         },
         "invest-sector": {
           "name": "Sector researcher"
+        },
+        "trade-risk": {
+          "name": "Risk officer"
         }
       }
     }
