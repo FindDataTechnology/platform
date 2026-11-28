@@ -1086,7 +1086,11 @@ async function switchPresetToInner(id) {
   // both, the cell uses preset/select (no restart); otherwise the named restart.
   const personaParkable = dshProfile.personaScopedSkillsEnabled() && ctx.dshBridge?.hasLiveMethod?.("preset/select") === true;
   const decision = decide({ dimension: "preset", capabilities: capabilitiesFor(ctx.dshBridge, { personaParkable }) });
-  if (decision.live) {
+  // Only PARK personas can be live-selected without a tool-face leak (their MCP
+  // face is in byPreset; custom/standard presets fall back to the whole-home map
+  // = the boot persona's tools). So live select is gated to pack personas; every
+  // other preset keeps the named restart (design D5).
+  if (decision.live && (await dshProfile.isPackPersonaPreset(id))) {
     // Live blank-session swap (D6): recompose in place, no restart, no patch
     // rewrite. A non-blank session is refused by the framework (agent-preset/
     // locked) and surfaced as an error — never a silent restart.

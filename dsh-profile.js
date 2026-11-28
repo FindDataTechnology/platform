@@ -3118,6 +3118,29 @@ export function rosterPresetId(catalogId) {
   return typeof catalogId === "string" ? catalogId.toLowerCase().replace(/[^a-z0-9-]+/g, "-") : catalogId;
 }
 
+// True when a preset id is a PACK persona — i.e. one whose MCP tool face is in
+// the tool-filter's `byPreset` (built from installed packs' agents). Only these
+// can be live-selected without a tool-face leak: applyMcpToolRestrict narrows
+// from byPreset[presetId], which covers pack personas but not custom/standard
+// presets (those fall back to the whole-home map). persona-live-via-scoped-
+// skills: live select is gated to this set; everything else restarts.
+export async function isPackPersonaPreset(id) {
+  if (typeof id !== "string") return false;
+  const target = rosterPresetId(id);
+  try {
+    const db = await import("./db.js");
+    if (!db.isDbReady()) return false;
+    for (const installed of db.listInstalledPacks()) {
+      for (const agent of installed.manifest?.agents ?? []) {
+        if (agent?.id && rosterPresetId(agent.id) === target) return true;
+      }
+    }
+  } catch {
+    /* DB unavailable → treat as not pack (safe: restart) */
+  }
+  return false;
+}
+
 // Per-preset MCP face, PURE (trim-mcp-injection-per-post 2.1): given the
 // installed-pack snapshots, return the { mcpTools } face a preset declares.
 // The caller resolves the DB (exactly like packPersonaToolFaces does at

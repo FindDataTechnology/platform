@@ -23,7 +23,7 @@
 - [x] 2.2 `switchPresetToInner`: when `persona-parkable` is true (flag on AND bridge declares `preset/select`), it calls `selectPreset` (no patch rewrite, no restart); a non-blank session surfaces `agent-preset/locked`. Legacy restart path untouched for flag-off.
 - [ ] 2.3 Guards unchanged: streaming rejection, unknown/broken-id rejection, preference persistence. (Verified: 20/20 flag-off unchanged; the live branch reuses the same guards.)
 - [x] 2.4(a) **Bridge-level probe DONE (contract ㉑, 21/21):** through the bridge JSON-RPC, `preset/select` on an uncreated session parks → the next prompt composes the parked persona+skills (no restart); a non-blank session's select is refused. The cell's real welcome-state path is verified.
-- [ ] 2.4(b) **Before flipping the flag — custom-preset tool face.** `applyMcpToolRestrict(agentCtx, presetId)` narrows from the tool-filter `byPreset`, which only covers **pack personas**. A custom/standard preset not in `byPreset` falls back to the whole-home map (the boot persona's tools) → a leak. Extend the tool-filter to include custom-preset faces (`deriveScope(customPreset).mcpTools`), or gate live select to byPreset-covered presets. This is the last gate before setting `PERSONA_SCOPED_SKILLS=1`.
+- [x] 2.4(b) **Resolved by gating (not by extending byPreset):** `dshProfile.isPackPersonaPreset(id)` (installed-pack agents = the byPreset key set); `switchPresetToInner` live-selects ONLY pack personas (their MCP face is in `byPreset`, skills in scoped rows). Custom/standard presets keep the named restart — no tool-face leak. Simpler and leak-safe vs. extending the tool-filter.
 
 ## 3. Flip the capability and test (after 2.0 green)
 
