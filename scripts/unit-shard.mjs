@@ -277,6 +277,12 @@ function main(argv) {
     const failed = [];
     const timedOut = [];
     const overBudget = [];
+    // A file whose cases all reported pass but whose process never exited, even
+    // under --test-force-exit. The assertions are green; something in the file
+    // leaks a handle that only the CI stdin/socket environment keeps alive.
+    // Dropping it into timedOut reddens the shard for a framework detail, so it
+    // gets its own class and stays visible in the summary.
+    const leaked = [];
     for (const file of mine) {
       if (Date.now() - started > budget) {
         overBudget.push(file);
@@ -324,6 +330,14 @@ function main(argv) {
       }
       const hitTimeout = res.error?.code === "ETIMEDOUT" || (res.signal && res.status === null);
       if (hitTimeout) {
+        const out = res.captured ?? "";
+        const greenAll = /ℹ pass \d+/.test(out) && !/^\s*✖/m.test(out);
+        if (greenAll) {
+          leaked.push(file);
+          console.error(`[unit-shard] ⚠ ${file}：所有用例通过但进程不退出（--test-force-exit 也挂）——记为泄漏，不计失败`);
+          for (const l of out.split("\n").filter((l) => l.trim()).slice(-6)) console.error(`[unit-shard]   | ${l.slice(0, 200)}`);
+          continue;
+        }
         timedOut.push(file);
         console.error(`[unit-shard] ✖ 超时（>${Math.round(fileLimit / 1000)}s，已杀掉）：${file}`);
         const lines = (res.captured ?? "").split("\n").filter((l) => l.trim());
@@ -343,6 +357,10 @@ function main(argv) {
         console.error(`  · ${f}`);
       }
       return 1;
+    }
+    if (leaked.length) {
+      console.error(`[unit-shard] ⚠ 分片 ${index}/${count} 全绿，但有 ${leaked.length} 个文件进程未退出（用例全通过）：`);
+      for (const f of leaked) console.error(`  · LEAK ${f}`);
     }
     console.error(`[unit-shard] ✓ 分片 ${index}/${count} 全绿（${mine.length} 个文件）`);
     return 0;

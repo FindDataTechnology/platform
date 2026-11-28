@@ -396,6 +396,17 @@ const EXCLUDE_PATHS = new Set([
   // desktop update-lane test: imports ../electron/updater-core.js which is
   // excluded above — the test only exists where the lane exists.
   "scripts/test-desktop-update.mjs",
+  // Same lane, same missing module: the release-sync / release-gate plumbing
+  // imports electron/updater-core.js (excluded above), so both the tools and
+  // their tests only exist where the lane does. Leaving the tests behind made
+  // three whole unit files fail at import time on every public CI run
+  // (ERR_MODULE_NOT_FOUND, 2026-11-28).
+  "scripts/release-sync.mjs",
+  "scripts/check-release-gate.mjs",
+  "scripts/gen-desktop-latest-yml.mjs",
+  "scripts/test-release-sync.mjs",
+  "scripts/test-release-sync-cache.mjs",
+  "scripts/test-check-release-gate.mjs",
   // WeCom customer-service (客服) lane tests: they hard-code our egress IP and
   // assert on it ("运维要拿这个 IP 去加白名单"). The IP is the whole point of
   // the test, so it cannot be rewritten away — the file has to stay internal.
