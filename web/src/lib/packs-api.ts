@@ -936,6 +936,21 @@ export interface SpecPillars {
     blocks?: { block: string; params?: Record<string, unknown>; surfaces?: string[] }[];
     errors?: string[];
   };
+  /** 知验台（本体与尺子）：三档声明与 declared/effective/executed 三列。 */
+  bench: {
+    state: string;
+    mode?: string;
+    assets?: string[];
+    store?: string | null;
+    source?: {
+      tier?: string;
+      name?: string;
+      version?: number;
+      digest?: string;
+    } | null;
+    rows?: Record<string, { declared: unknown; effective: unknown; executed?: boolean }>;
+    errors?: string[];
+  };
 }
 export function previewPackPillars(manifest: PackManifest): Promise<{
   pillars: SpecPillars;

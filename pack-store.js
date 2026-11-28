@@ -30,6 +30,7 @@ import * as bots from "./server/bots.js";
 import { validatePackManifest, skillScriptFiles } from "./lib/pack-manifest.js";
 import { checkPluginSupply, describePluginSupplyFailure, pluginSupplyOk } from "./lib/pack-plugins.js";
 import { mcpBudgetCheck } from "./lib/cell-mcp-budget.js";
+import { installBenchEntry } from "./lib/bench-ability.js";
 import {
   PACK_BOT_CREDENTIAL_KEY,
   packBotMeta,
@@ -491,6 +492,17 @@ export async function installPack({
     installPackBot(packId, botEntry, report);
     effects.botsChanged = true;
   }
+
+  // Bench ability (add-pack-bench-ability): report only. A bench entry that
+  // cannot land never fails the pack — skills/MCP/agents/bots already
+  // materialized, and the status names exactly what is absent.
+  const benchItem = await installBenchEntry({
+    manifest,
+    db,
+    env: process.env,
+    hooks,
+  });
+  if (benchItem) report.bench = benchItem;
 
   // Provenance (add-offline-pack-supply): the record AND the returned report
   // carry where the pack came from — market or an offline bundle. Default

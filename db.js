@@ -1660,6 +1660,28 @@ const MIGRATIONS = [
       db.exec("CREATE INDEX IF NOT EXISTS idx_chat_sessions_pinned ON chat_sessions(pinned_at)");
     },
   },
+  {
+    version: 135,
+    // add-pack-bench-ability: a customer's own 知验台 store, resolved per cell
+    // (or later per customer). The token is NOT stored here — only the name of
+    // the env var that holds it (`token_env_ref`), the same discipline as the
+    // fleet-scoped bench credentials: a database read must not leak a working
+    // credential. `base_url` is an operator-owned address; a pack never names
+    // one (see lib/pack-bench.js, store.home is an enum).
+    statements: [
+      `CREATE TABLE IF NOT EXISTS bench_stores (
+        id TEXT PRIMARY KEY,
+        home TEXT NOT NULL DEFAULT 'customer',
+        adapter_system TEXT,
+        base_url TEXT NOT NULL,
+        token_env_ref TEXT NOT NULL,
+        conformance_status TEXT,
+        created_by TEXT,
+        created_at TEXT NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_bench_stores_home ON bench_stores(home)`,
+    ],
+  },
 ];
 
 function nowIso() {
@@ -5630,5 +5652,64 @@ export function listPersonalRows(table, email) {
     // Table absent in this deployment (lane never used, or older schema):
     // an export answers with what exists rather than failing wholesale.
     return [];
+  }
+}
+
+// ── 知验台存储绑定（openspec: add-pack-bench-ability）────────────────────────
+// A deployment-owned row per store. The credential is NOT stored — only the
+// name of the env var holding it (`token_env_ref`), so a database read cannot
+// leak a working token. `base_url` is operator config; a pack never names one.
+export function listBenchStores() {
+  if (!dbReady) return [];
+  try {
+    return stmt("SELECT * FROM bench_stores ORDER BY home, created_at").all();
+  } catch {
+    return []; // un-migrated database reads as "no store"
+  }
+}
+
+export function getBenchStore(id) {
+  if (!dbReady || !id) return null;
+  try {
+    return stmt("SELECT * FROM bench_stores WHERE id = ?").get(String(id)) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function upsertBenchStore({
+  id,
+  home,
+  adapterSystem = null,
+  baseUrl,
+  tokenEnvRef,
+  conformanceStatus = null,
+  createdBy = null,
+} = {}) {
+  if (!dbReady) throw new Error("database not ready");
+  if (!id || !home || !baseUrl || !tokenEnvRef) {
+    throw new Error("id, home, baseUrl and tokenEnvRef are required");
+  }
+  const now = nowIso();
+  stmt(
+    `INSERT INTO bench_stores
+       (id, home, adapter_system, base_url, token_env_ref, conformance_status, created_by, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET
+       home = excluded.home,
+       adapter_system = excluded.adapter_system,
+       base_url = excluded.base_url,
+       token_env_ref = excluded.token_env_ref,
+       conformance_status = excluded.conformance_status`,
+  ).run(String(id), String(home), adapterSystem, String(baseUrl), String(tokenEnvRef), conformanceStatus, createdBy, now);
+  return getBenchStore(id);
+}
+
+export function deleteBenchStore(id) {
+  if (!dbReady || !id) return false;
+  try {
+    return stmt("DELETE FROM bench_stores WHERE id = ?").run(String(id)).changes > 0;
+  } catch {
+    return false;
   }
 }

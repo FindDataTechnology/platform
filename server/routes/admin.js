@@ -1,6 +1,8 @@
 // Admin dashboard for Agent Cluster Platform
 
 import { getClusterDatabase } from "./clusters-db.js";
+import * as db from "../../db.js";
+import { benchStoreView } from "../../lib/bench-store.js";
 
 const clusterDb = getClusterDatabase();
 
@@ -118,5 +120,52 @@ export function createAdminRoutes(app) {
       console.error("[cluster] handler error:", err);
       if (!res.headersSent) res.status(500).json({ error: err.message || "internal error" });
     }
+  });
+
+  // ── bench stores (add-pack-bench-ability) ────────────────────────────────
+  // Operator-owned bindings; the pack only ever names `platform` / `customer`.
+  // The read face returns a 4-char token hint, never the token.
+  app.get("/api/admin/bench-stores", (req, res) => {
+    if (!req.user?.isAdmin) return res.status(403).json({ error: "Admin access required" });
+    try {
+      const stores = db.listBenchStores().map((row) => benchStoreView(row));
+      res.json({ stores, count: stores.length });
+    } catch (err) {
+      if (!res.headersSent) res.status(500).json({ error: err.message || "internal error" });
+    }
+  });
+
+  app.post("/api/admin/bench-stores", (req, res) => {
+    if (!req.user?.isAdmin) return res.status(403).json({ error: "Admin access required" });
+    try {
+      const { id, home, baseUrl, tokenEnvRef, adapterSystem, conformanceStatus } = req.body ?? {};
+      if (!["platform", "customer"].includes(home)) {
+        return res.status(400).json({ error: "home must be 'platform' or 'customer'" });
+      }
+      if (typeof baseUrl !== "string" || !/^https?:\/\//.test(baseUrl)) {
+        return res.status(400).json({ error: "baseUrl must be an http(s) URL" });
+      }
+      if (typeof tokenEnvRef !== "string" || !/^[A-Z][A-Z0-9_]*$/.test(tokenEnvRef)) {
+        return res.status(400).json({ error: "tokenEnvRef must be an ENV_VAR name" });
+      }
+      const store = db.upsertBenchStore({
+        id: id || `${home}-store`,
+        home,
+        baseUrl: baseUrl.replace(/\/+$/, ""),
+        tokenEnvRef,
+        adapterSystem: adapterSystem ?? null,
+        conformanceStatus: conformanceStatus ?? null,
+        createdBy: req.user.email ?? null,
+      });
+      res.json(benchStoreView(store));
+    } catch (err) {
+      if (!res.headersSent) res.status(400).json({ error: err.message || "invalid store" });
+    }
+  });
+
+  app.delete("/api/admin/bench-stores/:id", (req, res) => {
+    if (!req.user?.isAdmin) return res.status(403).json({ error: "Admin access required" });
+    const removed = db.deleteBenchStore(req.params.id);
+    res.status(removed ? 200 : 404).json({ removed });
   });
 }

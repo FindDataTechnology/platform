@@ -87,12 +87,12 @@ test("存量语料：投研铸造舰三柱齐全且岗位收窄生效", { skip: 
   assert.deepEqual(d.dashboard.blocks.find((b) => b.block === "team").surfaces, ["platform", "share"]);
 });
 
-test("存量语料：ERP 团队控制台有声明、记忆未声明（三态不合并）", { skip: NO_CROSS_REPO }, () => {
-  const d = derivePillars(load("erp/erp-order-to-cash-fleet/manifest.json"));
-  assert.equal(d.memory.state, PILLAR_STATE.UNDECLARED);
-  assert.equal(d.memory.axes, undefined, "未声明不得造空 axes");
+test("存量语料：记忆已声明、控制台未声明（三态不合并）", { skip: NO_CROSS_REPO }, () => {
+  const d = derivePillars(load("invest/invest-team-forge-roles/manifest.json"));
+  assert.equal(d.memory.state, PILLAR_STATE.PRESENT);
   assert.equal(d.toolkit.state, PILLAR_STATE.PRESENT);
-  assert.equal(d.dashboard.state, PILLAR_STATE.PRESENT);
+  assert.equal(d.dashboard.state, PILLAR_STATE.UNDECLARED);
+  assert.equal(d.dashboard.blocks, undefined, "未声明不得造空 blocks");
 });
 
 test("存量语料：老包三柱全未声明，且不出现任何计数", { skip: NO_CROSS_REPO }, () => {
@@ -109,6 +109,7 @@ test("全量回归：全部语料零抛错，且 memory/console 声明计数与�
   assert.ok(files.length >= 60, `语料数量异常：${files.length}`);
   let mem = 0;
   let con = 0;
+  let ben = 0;
   for (const f of files) {
     const m = JSON.parse(readFileSync(f, "utf8"));
     const d = derivePillars(m); // must never throw
@@ -129,9 +130,11 @@ test("全量回归：全部语料零抛错，且 memory/console 声明计数与�
       assert.equal(d.memory.state, PILLAR_STATE.UNDECLARED, f);
     }
     if (d.dashboard.state === PILLAR_STATE.PRESENT) con += 1;
+    if (d.bench.state === PILLAR_STATE.PRESENT) ben += 1;
   }
-  assert.equal(mem, 9, "记忆声明份数（手工统计：包级 7 + 仅岗位级 2）");
-  assert.equal(con, 11, "控制台声明份数（手工统计：11）");
+  assert.equal(mem, 35, "记忆声明份数（手工统计：35，fleet-packs 2026-11 补全后）");
+  assert.equal(con, 32, "控制台声明份数（手工统计：32）");
+  assert.equal(ben, 0, "bench 声明份数（本能力刚引入，语料尚未声明）");
 });
 
 // ── bad designs: each names its own path, never throws ──────────────────────
