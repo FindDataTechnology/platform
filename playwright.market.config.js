@@ -51,6 +51,12 @@ export default defineConfig({
     stderr: "pipe",
     env: {
       ...process.env,
+    // 0.2.2: an MCP server-set change does not reach the live child through
+    // HMR (follow-dsh-0-2-2), so the host's hot-swap branch is a silent
+    // no-op and an install report never arrives. Route mutations through
+    // the restart fallback here too — the production values set the same
+    // switch.
+    PLATFORM_MCP_HOTSWAP: process.env.PLATFORM_MCP_HOTSWAP || "0",
       PORT: String(E2E_PORT),
       HOST: "127.0.0.1",
       LLM_API_KEY: process.env.LLM_API_KEY || "sk-e2e-dummy-key",
