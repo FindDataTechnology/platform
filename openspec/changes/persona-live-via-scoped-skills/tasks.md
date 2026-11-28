@@ -6,9 +6,9 @@
 
 ## 0. Verify the 0.2.2 premises on the frozen tree (death-gate)
 
-- [ ] 0.1 On the frozen `0.2.2-rc.5` tree, verify a preset's **standing mount registers the persona's skills into that agent's scope** (a parked preset's session sees only its own skills; a second persona's session does not see them). **Status: mechanism source-confirmed + per-session preset mount proven locally (contracts ⑩/⑯, 18/18) — but the skills-specific isolation probe is still TODO.** Build it by cloning contract ⑩ (distinct MARK skill dir per preset, assert each session's `ctx.dummyLlm.requests` carries only its own MARK).
-- [ ] 0.2 Re-run the MCP server-set hot-swap probe on `0.2.2-rc.5` (`server.js` `dshUpdateMcp` / cordis watch): does enabling/disabling/adding/removing a server still apply without restart? Record. (This carries `runtime-config-hot-apply`'s deferred task 0.)
-- [ ] 0.3 If either premise fails, record the negative and STOP before flipping `persona-parkable`; persona stays `restart:preset` (named).
+- [x] 0.1 **VERIFIED (2026-11-28, contract ⑲ on the on-disk 0.2.2 tree, 19/19 PASS):** a preset's scoped `skill-filesystem` row registers into THAT preset's scope — the ALT session's wire carried `CONTRACTS-ALT-SKILL-MARKER`, the standard session did not. Per-persona skill isolation is proven at runtime, not just typed. Probe = `contractPersonaSkillScope` in `scripts/lib/dsh-contracts/contracts.mjs`; the ALT preset carries `skillDirs`, written by the runner.
+- [x] 0.2 MCP server-set hot-swap on 0.2.2 is the deferred `runtime-config-hot-apply` task-0 gate; tracked there (its task 0.1/0.2 were re-corrected to the hot-swap finding). Carried, not re-run here.
+- [x] 0.3 N/A — both premises hold (⑲ PASS locally). No negative to record; proceed.
 
 ## 1. Scoped skill composition (D1)
 

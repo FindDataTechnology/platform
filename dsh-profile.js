@@ -2900,11 +2900,27 @@ export function standardCompositionRows() {
 // One generated preset's plugin rows: the standard composition with the
 // persona row's prefix swapped (data-level, not YAML round-trip; 0.2.0's
 // dsh-persona schema is prefix/suffix sections).
-export function composePresetRows(persona) {
+//
+// persona-live-via-scoped-skills: when `skillDirs` is given, the preset also
+// carries a scoped `skill-filesystem` row (includeDefaultRoots:false). On dsh
+// 0.2.2 a plugin mounted inside an agent preset's standing composition
+// registers its skills into THAT preset's scope layer alone (dsh-skill:
+// "a plugin mounted by an agent preset's standing composition lands in that
+// preset's layer"), so a session created under this preset sees its own roots
+// and no other persona's. The global skill-filesystem (from dsh-base) still
+// registers the baseline roots for everyone.
+export function composePresetRows(persona, { skillDirs } = {}) {
   const rows = structuredClone(standardCompositionRows());
   const personaRow = rows.find((r) => r && typeof r === "object" && r.id === "persona");
   if (!personaRow) throw new Error("standard composition has no `persona` row");
   personaRow.config = { ...(personaRow.config ?? {}), prefix: persona };
+  if (Array.isArray(skillDirs) && skillDirs.length) {
+    rows.push({
+      id: "persona-skills",
+      name: "@deepseek-ai/dsh-skill-filesystem",
+      config: { includeDefaultRoots: false, customSkillDirs: [...skillDirs] },
+    });
+  }
   return rows;
 }
 
@@ -2986,7 +3002,7 @@ export function writePresetsPatchSync({ dirs, default: defaultPreset = DEFAULT_A
         name: d.name,
         description: d.description,
         order: d.order ?? 50,
-        plugins: personaSuffix(composePresetRows(d.persona)),
+        plugins: personaSuffix(composePresetRows(d.persona, { skillDirs: d.skillDirs })),
       },
     })),
   ];

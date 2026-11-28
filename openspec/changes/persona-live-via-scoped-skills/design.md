@@ -57,6 +57,13 @@ re-runs on the frozen tree: (a) does an MCP server-set change still hot-swap
 into the agent scope as the types suggest? Each either confirms or forces a recorded negative —
 no flip on a guess.
 
+**Verdict (2026-11-28): (b) CONFIRMED at runtime — contract ⑲ PASS, 19/19 locally.** A preset's
+scoped `skill-filesystem` row (`composePresetRows(..., { skillDirs })`) registers its skill into
+that preset's scope: the ALT session's wire carried `CONTRACTS-ALT-SKILL-MARKER`, the standard
+session did not. (a) MCP hot-swap is carried on `runtime-config-hot-apply`'s gate. So the
+mechanism is proven and task 1 may proceed; the flip of `persona-parkable` still waits for the
+same probe to be green on the deployed 0.2.2 image.
+
 ## Risks / Trade-offs
 
 - **[Upgrade not landed / composition still moving]** → Design stays a proposal; task 0 re-reads

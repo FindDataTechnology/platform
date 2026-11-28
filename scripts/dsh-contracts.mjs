@@ -31,7 +31,7 @@ import yaml from "js-yaml";
 import { HarnessClient } from "@deepseek-ai/dsh-sdk-client";
 import { dshClientRuntime } from "../lib/dsh-client-launch.js";
 import { startDummyLlm } from "./lib/dsh-contracts/dummy-llm.mjs";
-import { ALT_PRESET, CONTRACTS, countTrivialSidecars, ensureScratchTree, firstLine, sleep, treeDshVersion, withTimeout } from "./lib/dsh-contracts/contracts.mjs";
+import { ALT_PRESET, ALT_SKILL_MARKER, CONTRACTS, countTrivialSidecars, ensureScratchTree, firstLine, sleep, treeDshVersion, withTimeout } from "./lib/dsh-contracts/contracts.mjs";
 
 const REPO_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const HANDSHAKE_BUDGET_MS = 30_000; // design D3
@@ -171,7 +171,16 @@ async function main() {
     await dshProfile.ensureCredentialsStore({ dirs });
     // ⑩ needs a SECOND declared preset (per-session selection is only
     // observable with two); the alternate persona carries the wire marker.
-    const presetsPatchPath = await dshProfile.writePresetsPatch({ dirs, requireRoster: false, extraPresets: [ALT_PRESET] });
+    // ⑲ gives that preset a scoped skill (ALT_SKILL_MARKER) so we can prove a
+    // preset's skill-filesystem row registers into ITS scope and not standard's.
+    const altSkillRoot = join(home, "alt-skills");
+    const altSkillDir = join(altSkillRoot, "alt-probe-skill");
+    mkdirSync(altSkillDir, { recursive: true });
+    writeFileSync(
+      join(altSkillDir, "SKILL.md"),
+      `---\nname: alt-probe-skill\ndescription: ${ALT_SKILL_MARKER} — a skill scoped to the alt preset only\n---\n\nThis skill exists only to prove per-preset skill scoping on dsh 0.2.2.\n`,
+    );
+    const presetsPatchPath = await dshProfile.writePresetsPatch({ dirs, requireRoster: false, extraPresets: [{ ...ALT_PRESET, skillDirs: [altSkillRoot] }] });
     const permissionsPatchPath = await dshProfile.writePermissionsPatch();
     // Compose EVERY bridge the image's /api/ready child composes. Composing only
     // presets+permissions let a real regression ship (2026-10-13): the

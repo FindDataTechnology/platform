@@ -888,6 +888,11 @@ export function countTrivialSidecars() {
 // dummy LLM's recorded system prompts).
 export const ALT_PRESET_ID = "contracts-alt";
 export const ALT_PERSONA_MARKER = "CONTRACTS-ALT-PERSONA";
+// A skill scoped to the ALT preset's composition only (persona-live-via-scoped-
+// skills task 0.1): the ALT session's wire must carry this marker, the standard
+// session's must not. Written by the runner into a temp dir passed as
+// ALT_PRESET.skillDirs.
+export const ALT_SKILL_MARKER = "CONTRACTS-ALT-SKILL-MARKER";
 export const ALT_PRESET = {
   id: ALT_PRESET_ID,
   name: "Contracts Alt",
@@ -1664,6 +1669,37 @@ async function contractPluginSupply(ctx) {
 
 // ── The table ────────────────────────────────────────────────────────────────
 
+// ── Contract ⑲ persona skill scope (persona-live-via-scoped-skills) ──────────
+// A skill delivered by a preset's own scoped `skill-filesystem` row must land
+// in THAT preset's scope layer and nowhere else (dsh-skill: "a plugin mounted
+// by an agent preset's standing composition lands in that preset's layer"). The
+// runner writes ALT_SKILL_MARKER into ALT_PRESET.skillDirs; the ALT session's
+// wire must carry it, the standard session's must not.
+async function contractPersonaSkillScope(ctx) {
+  requireHandshake(ctx);
+  const probe = await probeClient(ctx);
+  const base = { provider: ctx.provider, model: ctx.model };
+  const MARK_STD = `contracts-skillset-std-${Date.now()}`;
+  const MARK_ALT = `contracts-skillset-alt-${Date.now()}`;
+  const std = await probe.call("agent", { sessionId: "contracts-skillset-std", presetId: "standard", ...base, promptText: `say ok (${MARK_STD})` });
+  const alt = await probe.call("agent", { sessionId: "contracts-skillset-alt", presetId: ALT_PRESET_ID, ...base, promptText: `say ok (${MARK_ALT})` });
+  if (std.turn !== "idle" || alt.turn !== "idle") {
+    throw new Error(`skill-scope probe turns did not settle (std=${std.turn}, alt=${alt.turn})`);
+  }
+  const reqStd = await pollUntil(() => conversationRequest(ctx.dummyLlm.requests, MARK_STD), { timeoutMs: 15_000, intervalMs: 300 });
+  const reqAlt = await pollUntil(() => conversationRequest(ctx.dummyLlm.requests, MARK_ALT), { timeoutMs: 15_000, intervalMs: 300 });
+  if (!reqStd || !reqAlt) throw new Error("skill-scope probe could not find both conversation requests on the dummy");
+  const stdText = `${reqStd.allText || ""}\n${reqStd.system || ""}`;
+  const altText = `${reqAlt.allText || ""}\n${reqAlt.system || ""}`;
+  if (!altText.includes(ALT_SKILL_MARKER)) {
+    throw new Error(`ALT session did not see its scoped skill (${ALT_SKILL_MARKER}) — the preset's skill-filesystem row did not register into its scope`);
+  }
+  if (stdText.includes(ALT_SKILL_MARKER)) {
+    throw new Error(`standard session LEAKED the ALT-scoped skill (${ALT_SKILL_MARKER}) — the preset skill layer is not scope-isolated`);
+  }
+  return `ALT session saw its scoped skill; standard did not (${ALT_SKILL_MARKER}) — per-preset skill scope holds`;
+}
+
 export const CONTRACTS = [
   { id: "boot-handshake-roster", title: "① boot/handshake/roster", run: contractBootHandshakeRoster },
   { id: "closure-resolvable", title: "② closure-resolvable", run: contractClosureResolvable },
@@ -1691,6 +1727,7 @@ export const CONTRACTS = [
   { id: "pod-cohost-shape", title: "⑯ pod co-host shape (parked persona+model per member)", run: contractPodCoHost },
   { id: "acp-adapter-mapping", title: "⑰ ACP adapter mapping face", run: contractAcpAdapterMapping },
   { id: "plugin-supply", title: "⑱ plugin supply (bundle roster + persisted toggle)", run: contractPluginSupply },
+  { id: "persona-skill-scope", title: "⑲ persona skill scope (per-preset skill layer)", run: contractPersonaSkillScope },
 ];
 
 // ── Contract ⑰ (add-harness-adapter): ACP adapter mapping face ───────────────
