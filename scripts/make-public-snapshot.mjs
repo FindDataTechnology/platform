@@ -334,13 +334,13 @@ const EXCLUDE_PATHS = new Set([
   "docs/wire-lex-credential-ref-and-consent-asset-requirements.md",
   // this tool itself
   "scripts/make-public-snapshot.mjs",
-  // desktop in-app update lane (2026-11-02 forbidden-pattern scan hit): the
-  // RustFS tailnet URL, hkccr desktop-releases image and cheap-3 sync worker
-  // are internal distribution topology. NOTE electron/updater-core.js is NOT
-  // excluded: it now reads the internal fallback from the environment, and
-  // excluding it left the shipped electron/updater.js importing a module that
-  // was not in the drop (the desktop-update-e2e job died on exactly that).
-  ".github/workflows/release.yml",
+  // 2026-11-29: release.yml now SHIPS. Its lane-push step (tailnet RustFS +
+  // registry relay + edge sync worker) was removed — the lane is published by an
+  // operator machine after the release assets exist, and CI never holds edge
+  // credentials. That also gave the public repo a working desktop build line:
+  // the old pool-side channel is gone with the pools (2026-11-21), and this is
+  // the only free runner left.
+  // scripts/desktop-lane-sync.sh stays out: it is the edge worker itself.
   "scripts/desktop-lane-sync.sh",
   // public-mirror pusher (2026-11-16 出片拦截): the git author fallback carries a
   // personal name + personal email address. It is pure ops plumbing for the
@@ -402,13 +402,13 @@ const EXCLUDE_PATHS = new Set([
   // (its internal fallback became env-driven), and the public
   // desktop-update-e2e workflow calls the generator by path — leaving it out
   // made that job fail at step one in a tree that otherwise builds.
-  // Same lane, same missing module: the release-sync / release-gate plumbing
-  // imports electron/updater-core.js (excluded above), so both the tools and
-  // their tests only exist where the lane does. Leaving the tests behind made
-  // three whole unit files fail at import time on every public CI run
-  // (ERR_MODULE_NOT_FOUND, 2026-11-28).
-  "scripts/release-sync.mjs",
-  "scripts/check-release-gate.mjs",
+  // 2026-11-29: release-sync.mjs and check-release-gate.mjs SHIP. They were
+  // excluded when they still named internal topology; both are now clean (the
+  // internal fallback is env-driven, the download host is public), and
+  // .github/workflows/release.yml calls the gate as its first step — leaving it
+  // out is exactly why the public release job could not start.
+  // Their tests travel with them only where they still import an excluded
+  // module, which none of these do.
   "scripts/test-release-sync.mjs",
   "scripts/test-release-sync-cache.mjs",
   "scripts/test-check-release-gate.mjs",

@@ -1,8 +1,11 @@
-# ── 通道注记（revive-nonweb-ci，2026-10-27）──────────────────────────────
-# 本 workflow 的 macOS/Windows 矩阵**只走公开池侧分支通道**运行：
-# `testaction003/build-pool` 侧分支 `desktop-release/<ver>`（gitleaks 零泄漏
-# 快照 + workflow 修剪至本文件 + win-install-smoke），tag 触发。本私有仓的
-# 私有 minute 不为它付费 —— 见 docs/registry-maintenance.md「非 web 端通道」。
+# ── 通道注记（2026-11-29 重写）────────────────────────────────────────────
+# 本 workflow 在公开仓 `FindDataTechnology/platform` 上跑（免费无限 runner）。
+# 早先的池侧分支通道已随通用池 2026-11-21 清零而消失：池仓不存在、私有仓
+# Actions 被账单挡死、公开仓此前不含本文件 —— 三条路都不通。
+#
+# 发布道（lane）不在本文件里推：安装器挂到 GitHub Release 后，由运维机跑
+# `node scripts/release-sync.mjs v<ver> --dl-live` 落到公开下载域。CI 不持有
+# 边缘机的 SSH 凭据，也不能。
 #
 # ── Release: build .dmg (mac arm64 + x64) + .exe (win x64) on tag / dispatch ───
 #
@@ -222,44 +225,10 @@ jobs:
           VERSION="${GITHUB_REF_NAME#v}"
           node scripts/gen-desktop-latest-yml.mjs dist "$VERSION"
 
-      - name: Push lane to registry (OCI relay)
-        # The release lane is RustFS on the TAILNET (100.64.0.10:9000) — this
-        # runner can't reach it. The wire-downloads precedent: CI pushes the
-        # artifacts as an OCI image to hkccr (runners CAN reach the registry),
-        # and the cheap-3 sync worker (desktop-lane-sync, cron) pulls it and
-        # distributes to the lane. :current, overwritten each release.
-        # (harden-desktop-lane-relay) Creds are the repo-canonical
-        # TCR_USERNAME/TCR_PASSWORD (same pair image.yml/image-publish.yml
-        # use; the pools carry them since 2026-10-13). Missing creds or a
-        # failed push is a HARD FAILURE on tag releases — the spec's publish
-        # contract makes the lane part of the release, and the 1.3.27/1.3.28
-        # outage proved a silent skip here reads as success for weeks.
-        env:
-          TCR_USERNAME: ${{ secrets.TCR_USERNAME }}
-          TCR_PASSWORD: ${{ secrets.TCR_PASSWORD }}
-        run: |
-          set -euo pipefail
-          IMAGE="hkccr.ccs.tencentyun.com/yizuo/desktop-releases:current"
-          if [ -z "${TCR_USERNAME:-}" ]; then
-            echo "::error::TCR_USERNAME/TCR_PASSWORD not configured on this repo — the lane would silently stall (1.3.27/1.3.28 outage). Configure pool secrets per RELEASE_CHECKLIST."
-            exit 1
-          fi
-          echo "$TCR_PASSWORD" | docker login hkccr.ccs.tencentyun.com --username "$TCR_USERNAME" --password-stdin
-          # Isolated context: the repo-root context is filtered by
-          # .dockerignore (which removes dist for the server image build), so
-          # `COPY dist/ /lane/` from the repo root fails with "/dist: not
-          # found". A temp context holding only dist + the Dockerfile sidesteps
-          # ignore rules entirely — no negation games with the main image.
-          CTX=$(mktemp -d)
-          trap 'rm -rf "$CTX"' EXIT
-          cp -r dist "$CTX/dist"
-          printf 'FROM scratch\nCOPY dist/ /lane/\n' > "$CTX/Dockerfile.lane"
-          docker build -q -f "$CTX/Dockerfile.lane" -t "$IMAGE" "$CTX" >/dev/null
-          docker push "$IMAGE" >/dev/null
-          # Post-push verification: :current must be readable back from the
-          # registry (a swallowed push failure here would stall the lane again).
-          docker manifest inspect "$IMAGE" >/dev/null
-          echo "::notice::lane image pushed and verified: $IMAGE"
+      # 发布道不在 CI 里推。安装器作为 GitHub Release 资产上传后，由运维机执行
+      #   node scripts/release-sync.mjs v<ver> --dl-live
+      # 把它落到公开下载域（/dl/platform/lane/）。runner 无法自带边缘机凭据，
+      # 也不要为它开 —— 那是把生产 SSH 面塞进一个公开仓的 secrets。
       - name: Create / update release
         uses: softprops/action-gh-release@v2
         with:

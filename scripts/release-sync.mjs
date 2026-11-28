@@ -362,7 +362,7 @@ async function main() {
   const dlHost = process.env.DL_HOST;
   const dlRoot = process.env.DL_ROOT || "/srv/dl";
   // The dl subdomain has no DNS (dl-host-findings: NAT fleet can't own it);
-  // production serves /dl/* from the platform host via cheap-1 Caddy.
+  // production serves /dl/* from the public platform host.
   const dlBase = process.env.DL_BASE || "https://platform.finddatatech.cloud/dl";
 
   // Lane bootstrap/repair mode: artifacts already on the dl host, no release.
