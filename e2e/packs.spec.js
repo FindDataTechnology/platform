@@ -1031,8 +1031,13 @@ test("registry MCP reference installs under the subscriber's own credential", as
   await page.getByTestId("pack-page").getByTestId("pack-subscribe").click();
 
   const report = page.getByTestId("pack-install-report");
-  await expect(report).toContainText("e2e-registry-mcp");
-  await expect(report).toContainText("已安装");
+  // 这条链比同文件其他装包用例多一次 /api/registry/credential POST，它顺带
+  // 触发 reapplyProfile + assignCallerGroup 两个 fire-and-forget，和本次安装
+  // 抢同一进程。实测单独跑 9-10s 才出报告，而 toContainText 默认只等 5s ——
+  // CI 上更慢就偶发红（2026-11-28 十几次 run 里这个用例是 failed/passed，
+  // 重试即过；单独跑连绿 3 次）。等待给足，别把时序当缺陷。
+  await expect(report).toContainText("e2e-registry-mcp", { timeout: 30_000 });
+  await expect(report).toContainText("已安装", { timeout: 30_000 });
 
   // The server config is registry-shaped: credential reference, no secret.
   const servers = await page.request.get("/api/extensions/mcp").then((r) => r.json());
