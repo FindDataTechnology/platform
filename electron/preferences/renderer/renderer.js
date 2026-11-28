@@ -197,6 +197,16 @@ async function refreshStewardPanel() {
   }
   const st = await window.platform.getStewardStatus();
   const crash = st.crash || {};
+  // A platform without residency support (Linux today) must not offer an
+  // install button that can only fail — say why, and show no success state.
+  if (st.residency && st.residency.supported === false) {
+    stewardStatusTextEl.textContent = st.residency.reason || '本平台暂不支持常驻';
+    stewardInstallBtn.style.display = 'none';
+    stewardUninstallBtn.style.display = 'none';
+    stewardRepairBtn.style.display = 'none';
+    await refreshPairPanel(st);
+    return;
+  }
   if (st.state === 'healthy' || st.running) {
     stewardStatusTextEl.textContent = `运行中 (pid ${st.pid}, protocol v${st.protocolVersion})`;
     stewardInstallBtn.style.display = 'none';
@@ -309,6 +319,10 @@ function renderUpdateState(st) {
   updateStateTextEl.textContent = UPDATE_STATUS_TEXT[st.status] || st.status;
   if (st.status === 'error' && st.error) updateStateTextEl.textContent += `：${st.error}`;
   if (st.version) updateStateTextEl.textContent += `（${st.version}）`;
+  // The lane can carry a newer release with no artifact for THIS machine
+  // (e.g. arm64-only on an Intel Mac). Say so instead of offering a package
+  // that cannot run here.
+  if (st.archMissing) updateStateTextEl.textContent += '——发布道暂无适配本机架构的安装包';
   updateVersionTextEl.textContent = st.runningVersion || '—';
   // macOS notify-only degrade note rides the status, not a platform branch:
   // the shell flips status to notify-only exactly when the build can't auto-swap.

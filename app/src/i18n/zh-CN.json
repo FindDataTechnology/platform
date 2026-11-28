@@ -103,7 +103,13 @@
     "lang": {
       "zh": "简体中文",
       "en": "English"
-    }
+    },
+    "checkUpdate": "检查更新",
+    "checking": "检查中…",
+    "upToDate": "已是最新版本",
+    "newVersion": "有新版本 {{version}}",
+    "download": "前往下载",
+    "checkFailed": "暂时无法检查更新（不影响使用）"
   },
   "share": {
     "title": "分享会话",

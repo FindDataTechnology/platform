@@ -21,7 +21,16 @@ const {
   compareVersions,
   autoUpdateSupported,
   macNotifyCheck,
+  DEFAULT_UPDATE_URL,
+  INTERNAL_UPDATE_URL,
 } = await import("../electron/updater-core.js");
+
+test("default channel is the public HTTPS lane (tailnet address is only an internal fallback)", () => {
+  assert.match(DEFAULT_UPDATE_URL, /^https:\/\//, "a public channel must be HTTPS");
+  assert.ok(!DEFAULT_UPDATE_URL.includes("100.64."), "the tailnet address can never be the default");
+  assert.ok(DEFAULT_UPDATE_URL.endsWith("/platform/lane"), "lane lives beside the public installers");
+  assert.match(INTERNAL_UPDATE_URL, /^http:\/\/100\.64\./, "internal fallback stays available");
+});
 
 test("generate → parse round-trip: electron-updater's yml shape survives", () => {
   const yml = generateLatestYml({
@@ -121,4 +130,94 @@ test("updater.js imports electron-updater via DEFAULT (CJS interop), never named
     "named import of electron-updater kills the packaged app (CJS lexer gap) — use the default import",
   );
   assert.match(src, /import\s+electronUpdater\s+from\s*["']electron-updater["']/, "default import of electron-updater required");
+});
+
+// ── Architecture-correct target (harden-desktop-release-lane 3.1) ───────────
+
+const LANE_DUAL = `version: 1.3.28
+files:
+  - url: Platform-1.3.28-arm64.dmg
+    sha512: AAAA
+    size: 100
+  - url: Platform-1.3.28-x64.dmg
+    sha512: BBBB
+    size: 110
+releaseDate: 2026-11-28T00:00:00.000Z
+`;
+
+const fetchWith = (body) => async () => ({ ok: true, text: async () => body });
+
+test("x64 machine is pointed at the x64 dmg, not files[0] (the live Intel-Mac bug)", async () => {
+  const r = await macNotifyCheck({ channelUrl: "https://lane", currentVersion: "1.3.27", fetchImpl: fetchWith(LANE_DUAL), arch: "x64" });
+  assert.equal(r.available, true);
+  assert.equal(r.url, "https://lane/Platform-1.3.28-x64.dmg");
+  assert.equal(r.archMissing, false);
+});
+
+test("arm64 machine gets the arm64 dmg", async () => {
+  const r = await macNotifyCheck({ channelUrl: "https://lane", currentVersion: "1.3.27", fetchImpl: fetchWith(LANE_DUAL), arch: "arm64" });
+  assert.equal(r.url, "https://lane/Platform-1.3.28-arm64.dmg");
+});
+
+test("no artifact for this arch → version reported, no download path", async () => {
+  const onlyArm = LANE_DUAL.replace(/  - url: Platform-1\.3\.28-x64\.dmg\n    sha512: BBBB\n    size: 110\n/, "");
+  const r = await macNotifyCheck({ channelUrl: "https://lane", currentVersion: "1.3.27", fetchImpl: fetchWith(onlyArm), arch: "x64" });
+  assert.equal(r.available, true);
+  assert.equal(r.url, null);
+  assert.equal(r.archMissing, true);
+});
+
+test("a single-artifact lane is used regardless of its name", async () => {
+  const single = `version: 1.3.28\nfiles:\n  - url: Platform-1.3.28.dmg\n    sha512: AAAA\n    size: 100\n`;
+  const r = await macNotifyCheck({ channelUrl: "https://lane", currentVersion: "1.3.27", fetchImpl: fetchWith(single), arch: "x64" });
+  assert.equal(r.url, "https://lane/Platform-1.3.28.dmg");
+  assert.equal(r.archMissing, false);
+});
+
+test("blockMapSize is emitted when known (differential updates), omitted when not", () => {
+  const yml = generateLatestYml({
+    version: "1.3.28",
+    files: [{ file: "Platform Setup 1.3.28.exe", sha512: "AA==", size: 10, blockMapSize: 4096 }],
+    releaseDate: "2026-11-28T00:00:00.000Z",
+  });
+  assert.match(yml, /size: 10\n {4}blockMapSize: 4096/);
+  const plain = generateLatestYml({ version: "1.3.28", files: [{ file: "a.exe", sha512: "AA==", size: 10 }] });
+  assert.ok(!/blockMapSize/.test(plain));
+});
+
+// ── Linux lifecycle (add-linux-desktop-client 2.1/2.2) ──────────────────────
+
+test("Linux auto-updates only when it really is an AppImage", async () => {
+  const { autoUpdateSupported, laneMetadataFor } = await import("../electron/updater-core.js");
+  assert.equal(autoUpdateSupported({ platform: "linux", appImage: true }), true);
+  assert.equal(autoUpdateSupported({ platform: "linux", appImage: false }), false);
+  assert.equal(autoUpdateSupported({ platform: "linux" }), false, "no APPIMAGE means no file to swap");
+  assert.equal(autoUpdateSupported({ platform: "win32" }), true, "windows path unchanged");
+  assert.equal(autoUpdateSupported({ platform: "darwin", signed: false }), false, "unsigned mac path unchanged");
+  assert.equal(laneMetadataFor("linux"), "latest-linux.yml");
+  assert.equal(laneMetadataFor("darwin"), "latest-mac.yml");
+  assert.equal(laneMetadataFor("win32"), "latest.yml");
+});
+
+test("Linux notify-only reads latest-linux.yml and never claims a downloaded update", async () => {
+  const body = `version: 1.4.0
+files:
+  - url: Platform-1.4.0-x64.AppImage
+    sha512: AAAA
+    size: 100
+`;
+  const seen = [];
+  const r = await macNotifyCheck({
+    channelUrl: "https://lane",
+    currentVersion: "1.3.28",
+    fetchImpl: async (url) => {
+      seen.push(url);
+      return { ok: true, text: async () => body };
+    },
+    arch: "x64",
+    metadata: "latest-linux.yml",
+  });
+  assert.deepEqual(seen, ["https://lane/latest-linux.yml"]);
+  assert.equal(r.available, true);
+  assert.equal(r.url, "https://lane/Platform-1.4.0-x64.AppImage");
 });

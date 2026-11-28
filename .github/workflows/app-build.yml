@@ -86,14 +86,31 @@ jobs:
       - name: Rename artifact
         run: |
           mkdir -p app/artifacts
+          # The version comes from app.json (the single source, add-mobile-
+          # distribution D3) so the artifact name, the manifest and the running
+          # app can never disagree.
+          VERSION=$(node -p "require('./app/app.json').expo.version")
+          echo "APP_VERSION=$VERSION" >> "$GITHUB_ENV"
           cp app/android/app/build/outputs/apk/release/app-release.apk \
-             app/artifacts/yizuo-${{ github.sha }}.apk
+             "app/artifacts/yizuo-$VERSION.apk"
+          ls -l app/artifacts
 
       - uses: actions/upload-artifact@v4
         with:
           name: yizuo-android-apk
           path: app/artifacts/*.apk
           retention-days: 30
+
+      # Publish a GitHub Release on a tag so an operator machine can run
+      # scripts/mobile-release-sync.mjs (it reads the release via gh api; the
+      # download host and its credentials never enter CI). Pre-release tags
+      # publish too, but the sync script refuses to put them in the manifest.
+      - name: Attach APK to the GitHub Release (tag builds)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: app/artifacts/*.apk
+          generate_release_notes: false
 
   ios-simulator:
     name: iOS simulator app (unsigned)

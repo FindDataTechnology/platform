@@ -13,7 +13,11 @@
 //                (newest-first, same-version replace = re-runnable), commit,
 //                push both remotes (the site rolls on the image line)
 //   4. rsync   → download assets to a local cache, rsync to the dl host under
-//                /platform/<version>/; --prune keeps the newest 2 version dirs
+//                /platform/<version>/; then publish the UPDATE LANE at
+//                /platform/lane/ (latest*.yml + channel.json, installers
+//                hard-linked in under the names the ymls declare) and read it
+//                back over HTTPS the way a client would;
+//                --prune keeps the newest 2 version dirs (never lane/)
 //
 // Env: FD_WEB_DIR (default ~/finddata/fd-official-web), DL_HOST, DL_ROOT
 // (default /srv/dl), GH_REPO (default FindDataTechnology/platform).
@@ -24,6 +28,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } 
 import { homedir } from "node:os";
 import path from "node:path";
 import process from "node:process";
+import { generateLatestYml } from "../electron/updater-core.js";
 
 // ── Snapshot rules (mirror of fd-official-web src/lib/desktop-releases.ts ──
 // the cross-repo contract; both sides change together, see
@@ -109,6 +114,133 @@ export function mapAssetsToEntry(release, opts = {}) {
   };
 }
 
+// ── Lane publishing (harden-desktop-release-lane D1) ────────────────────────
+//
+// The update lane is served from the SAME public static download host
+// (/dl/platform/lane/) instead of the tailnet-only RustFS: external clients
+// could never reach 100.64.0.10, so every public install was silently
+// un-updatable. electron-updater resolves its file URLs relative to the feed
+// URL, so the installers must sit beside the yml — they are hard-linked from
+// the version dir (same filesystem, no second copy of 300MB artifacts).
+//
+// Naming trap (harden-desktop-lane-relay): the yml url is electron-builder's
+// original name, which may contain SPACES ("Platform Setup 1.3.28.exe"), while
+// the GitHub asset (and therefore the version dir) uses dots. The lane file
+// must be named as the YML says, or every update 404s.
+
+export const LANE_DIR = "lane";
+export const LANE_YML = /^latest(-mac|-linux)?\.yml$/;
+
+// The lane serves formal releases only (harden-desktop-release-lane 2.2). A
+// pre-release reaching the lane is how a `-test` build was pushed to every
+// client for three weeks.
+export function assertFormalVersion(version) {
+  if (!/^\d+\.\d+\.\d+$/.test(String(version))) {
+    throw new Error(`"${version}" is not a formal MAJOR.MINOR.PATCH release — pre-release versions must not reach the lane or the snapshot`);
+  }
+}
+
+export function laneMetadataNames(assetNames) {
+  return assetNames.filter((n) => LANE_YML.test(n));
+}
+
+export function parseYmlVersion(text) {
+  const m = String(text).match(/^version:\s*(.+)$/m);
+  return m ? m[1].trim() : null;
+}
+
+export function parseYmlFileUrls(text) {
+  const urls = [];
+  for (const line of String(text).split(/\r?\n/)) {
+    const m = line.match(/^\s*(?:-\s*)?url:\s*(.+)$/);
+    if (m) urls.push(m[1].trim());
+  }
+  return urls;
+}
+
+// Map a yml url back to the release asset it came from: exact name first, then
+// by treating spaces and dots as the same character (the only drift between
+// electron-builder's original name and the GitHub asset name). Anything else is
+// a defect (a url nobody can serve), so it throws downstream instead of
+// publishing a lane that 404s.
+export function resolveLaneArtifact(url, assetNames) {
+  if (assetNames.includes(url)) return url;
+  const canon = (s) => s.replace(/[ .]/g, "_");
+  return assetNames.find((n) => canon(n) === canon(url)) ?? null;
+}
+
+export function lanePublishPlan({ assetNames, ymlTexts }) {
+  const links = [];
+  for (const [yml, text] of Object.entries(ymlTexts)) {
+    for (const url of parseYmlFileUrls(text)) {
+      const asset = resolveLaneArtifact(url, assetNames);
+      if (!asset) throw new Error(`${yml} references "${url}", which matches no release asset — lane would 404`);
+      links.push({ yml, laneName: url, assetName: asset });
+    }
+  }
+  return links;
+}
+
+export function buildChannelJson(entry, tag, at = new Date().toISOString()) {
+  return { version: entry.version, tag, released_at: entry.released_at, published_at: at };
+}
+
+// Hard-link each lane name to its artifact in the version dir (same filesystem:
+// no second copy of a 300MB installer). Names can contain spaces, so every
+// argument is single-quoted for the remote shell.
+export function laneLinkCommands({ dlRoot, version, links }) {
+  const shq = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
+  const lane = `${dlRoot}/platform/${LANE_DIR}`;
+  const src = `${dlRoot}/platform/${version}`;
+  const pairs = new Set(links.map((l) => `${shq(`${src}/${l.assetName}`)} ${shq(`${lane}/${l.laneName}`)}`));
+  return [...pairs].map((pair) => `ln -f ${pair}`);
+}
+
+// ── Lane bootstrap/repair from the dl host itself ───────────────────────────
+//
+// The lane must exist even when no GitHub release is reachable (the 1.3.18+
+// tags were cut outside this account, and a repaired lane after disk loss has
+// no release to re-pull). In that mode the artifacts already sit on the dl
+// host: hash them there, generate the same latest*.yml shape the CI path
+// generates (updater-core's generator is the single writer), and publish.
+//
+// Listing line format (produced by the remote shell):
+//   <name>\t<size>\t<base64 sha512>
+
+export function parseDlListing(text) {
+  const out = [];
+  for (const line of String(text).split("\n")) {
+    const [file, size, sha512] = line.split("\t").map((s) => (s ?? "").trim());
+    if (!file || !size || !sha512) continue;
+    out.push({ file, size: Number(size), sha512 });
+  }
+  return out;
+}
+
+// Group artifacts into the three lane files by extension; anything else on the
+// host (notes, blockmaps) is not lane metadata input.
+export function laneEntriesByKind(entries) {
+  const pick = (re) => entries.filter((e) => re.test(e.file));
+  return {
+    "latest.yml": pick(/\.exe$/i),
+    "latest-mac.yml": pick(/\.dmg$/i),
+    "latest-linux.yml": pick(/\.AppImage$/i),
+  };
+}
+
+export function laneYmlTexts({ version, entries }) {
+  const groups = laneEntriesByKind(entries);
+  const out = {};
+  for (const [name, files] of Object.entries(groups)) {
+    if (!files.length) continue;
+    out[name] = generateLatestYml({ version, files });
+  }
+  if (!Object.keys(out).length) {
+    throw new Error("no .exe/.dmg/.AppImage in the version dir — nothing to publish to the lane");
+  }
+  return out;
+}
+
 // ── Merge (idempotent: same version replaces; array stays newest-first) ─────
 
 export function mergeSnapshot(existing, entry) {
@@ -158,12 +290,63 @@ function defaultStat(file) {
   return statSync(file).size;
 }
 
+// Lane bootstrap/repair: no GitHub release needed, the artifacts are already
+// on the dl host. Hash them there, publish the same yml shape, hard-link the
+// installers in under the exact names the ymls declare.
+async function publishLaneFromDl({ version, dlHost, dlRoot, dlBase, dryRun }) {
+  const dir = `${dlRoot}/platform/${version}`;
+  const listing = run("ssh", [
+    dlHost,
+    `cd ${dir} && for f in *; do [ -f "$f" ] || continue; printf '%s\\t%s\\t' "$f" "$(stat -c %s "$f")"; openssl dgst -sha512 -binary "$f" | base64 -w0; printf '\\n'; done`,
+  ]);
+  const entries = parseDlListing(listing);
+  const texts = laneYmlTexts({ version, entries });
+  const laneNames = Object.keys(texts);
+  for (const [name, text] of Object.entries(texts)) console.log(`[lane] ${name}: ${text.split("\n").find((l) => l.startsWith("version:"))}`);
+  const channel = buildChannelJson({ version, released_at: new Date().toISOString().slice(0, 10) }, `v${version}`);
+  if (dryRun) {
+    console.log(JSON.stringify({ laneNames, channel, texts }, null, 2));
+    console.log("[dry-run] stopping before lane write");
+    return;
+  }
+
+  const cacheDir = path.join(homedir(), ".cache", "fd-release-sync", version, "lane");
+  mkdirSync(cacheDir, { recursive: true });
+  for (const [name, text] of Object.entries(texts)) writeFileSync(path.join(cacheDir, name), text);
+  const channelFile = path.join(cacheDir, "channel.json");
+  writeFileSync(channelFile, JSON.stringify(channel, null, 2) + "\n");
+
+  const laneDest = `${dlHost}:${dlRoot}/platform/${LANE_DIR}/`;
+  run("rsync", ["-c", ...laneNames.map((n) => path.join(cacheDir, n)), channelFile, laneDest]);
+  const links = laneNames.flatMap((n) =>
+    parseYmlFileUrls(texts[n]).map((url) => ({ laneName: url, assetName: url })),
+  );
+  const linkCmds = laneLinkCommands({ dlRoot, version, links });
+  run("ssh", [dlHost, linkCmds.join(" && ")]);
+  console.log(`[lane] ${laneNames.length} metadata file(s) + channel.json → ${laneDest}; ${linkCmds.length} installer link(s)`);
+
+  for (const n of laneNames) {
+    const url = `${dlBase}/platform/${LANE_DIR}/${n}`;
+    const code = run("curl", ["-sS", "-o", "/dev/null", "-w", "%{http_code}", url]).trim();
+    if (code !== "200") throw new Error(`lane not publicly readable: ${url} → HTTP ${code}`);
+    console.log(`[lane] verified publicly readable: ${url}`);
+  }
+  const firstArtifact = links[0];
+  if (firstArtifact) {
+    const url = `${dlBase}/platform/${LANE_DIR}/${encodeURIComponent(firstArtifact.laneName)}`;
+    const code = run("curl", ["-sS", "-o", "/dev/null", "-w", "%{http_code}", url]).trim();
+    if (code !== "200") throw new Error(`lane installer not reachable: ${url} → HTTP ${code}`);
+    console.log(`[lane] verified installer reachable: ${url}`);
+  }
+}
+
 async function main() {
   const tag = process.argv[2];
   if (!tag || !/^v\d/.test(tag)) {
-    console.error("usage: release-sync.mjs v<semver> [--beta=windows[,macos]] [--dl-live] [--dry-run] [--prune] [--skip-rsync]");
+    console.error("usage: release-sync.mjs v<semver> [--beta=windows[,macos]] [--dl-live] [--dry-run] [--prune] [--skip-rsync] [--lane-from-dl]");
     process.exit(2);
   }
+  assertFormalVersion(tag.replace(/^v/, ""));
   const flags = new Set(process.argv.slice(3).filter((a) => a.startsWith("--")).map((a) => a.replace(/=.*/, "")));
   const betaFlag = process.argv.find((a) => a.startsWith("--beta="));
   const beta = new Set(betaFlag ? betaFlag.slice(7).split(",").filter(Boolean) : []);
@@ -174,6 +357,12 @@ async function main() {
   // The dl subdomain has no DNS (dl-host-findings: NAT fleet can't own it);
   // production serves /dl/* from the platform host via cheap-1 Caddy.
   const dlBase = process.env.DL_BASE || "https://platform.finddatatech.cloud/dl";
+
+  // Lane bootstrap/repair mode: artifacts already on the dl host, no release.
+  if (flags.has("--lane-from-dl")) {
+    await publishLaneFromDl({ version: tag.replace(/^v/, ""), dlHost, dlRoot, dlBase, dryRun: flags.has("--dry-run") });
+    return;
+  }
 
   // 1. Release + assets via gh api (assets ride on the release object).
   const release = JSON.parse(run("gh", ["api", `repos/${repo}/releases/tags/${tag}`]));
@@ -209,9 +398,10 @@ async function main() {
   if (!dlHost) throw new Error("DL_HOST is not set — set it or pass --skip-rsync");
   const cacheDir = path.join(homedir(), ".cache", "fd-release-sync", entry.version);
   mkdirSync(cacheDir, { recursive: true });
-  const wanted = [entry.platforms.macos.filename, entry.platforms.windows.filename, ...entry._syncOnlyAssets];
+  const assetNames = release.assets.map((a) => a.name);
   const assetSizes = new Map(release.assets.map((a) => [a.name, a.size]));
-  for (const name of wanted) {
+
+  const ensureCached = (name) => {
     const file = path.join(cacheDir, name);
     const expectSize = assetSizes.get(name) ?? null;
     const state = cacheState(file, expectSize);
@@ -233,15 +423,66 @@ async function main() {
         `${name} failed its size check (${actual} != ${expectSize}) — refusing to publish a truncated artifact`,
       );
     }
+  };
+
+  // Phase A: the lane metadata (small) decides which artifacts the lane must
+  // expose, so fetch those first and resolve their urls.
+  const laneNames = laneMetadataNames(assetNames);
+  if (!laneNames.length) {
+    throw new Error("release carries no latest*.yml — refusing to publish a lane with no update metadata");
   }
+  for (const name of laneNames) ensureCached(name);
+  const ymlTexts = Object.fromEntries(laneNames.map((n) => [n, readFileSync(path.join(cacheDir, n), "utf8")]));
+  for (const [yml, text] of Object.entries(ymlTexts)) {
+    const v = parseYmlVersion(text);
+    if (v !== entry.version) throw new Error(`${yml} says version ${v}, tag says ${entry.version} — lane metadata is stale`);
+  }
+  const links = lanePublishPlan({ assetNames, ymlTexts });
+  // Differential updates need <artifact>.blockmap beside the artifact; the yml
+  // never names them (electron-updater derives the path), so they are linked
+  // explicitly from the same release assets.
+  for (const l of links) {
+    const bm = `${l.assetName}.blockmap`;
+    if (assetNames.includes(bm)) links.push({ yml: l.yml, laneName: bm, assetName: bm });
+  }
+
+  // Phase B: every artifact the snapshot links and every artifact the lane
+  // serves.
+  const wanted = [
+    ...new Set([
+      entry.platforms.macos.filename,
+      entry.platforms.windows.filename,
+      ...entry._syncOnlyAssets,
+      ...links.map((l) => l.assetName),
+    ]),
+  ];
+  for (const name of wanted) ensureCached(name);
+
   const dest = `${dlHost}:${dlRoot}/platform/${entry.version}/`;
   run("rsync", ["-c", "--progress", ...wanted.map((n) => path.join(cacheDir, n)), dest]);
   console.log(`[4/4] rsynced ${wanted.length} artifacts → ${dest}`);
 
+  // Lane: metadata + channel.json land in /platform/lane/, installers are
+  // hard-linked in under the name the yml declares (spaces and all).
+  const channelFile = path.join(cacheDir, "channel.json");
+  writeFileSync(channelFile, JSON.stringify(buildChannelJson(entry, tag), null, 2) + "\n");
+  const laneDest = `${dlHost}:${dlRoot}/platform/${LANE_DIR}/`;
+  run("rsync", ["-c", ...laneNames.map((n) => path.join(cacheDir, n)), channelFile, laneDest]);
+  const linkCmds = laneLinkCommands({ dlRoot, version: entry.version, links });
+  run("ssh", [dlHost, linkCmds.join(" && ")]);
+  console.log(`[lane] ${laneNames.length} metadata file(s) + channel.json → ${laneDest}; ${linkCmds.length} installer link(s)`);
+
+  // The lane is the whole point of this change: read it back the way a client
+  // does, from the public host.
+  const laneUrl = `${dlBase}/platform/${LANE_DIR}/latest.yml`;
+  const code = run("curl", ["-sS", "-o", "/dev/null", "-w", "%{http_code}", laneUrl]).trim();
+  if (code !== "200") throw new Error(`lane not publicly readable: ${laneUrl} → HTTP ${code}`);
+  console.log(`[lane] verified publicly readable: ${laneUrl}`);
+
   if (flags.has("--prune")) {
     const dirs = run("ssh", [dlHost, `ls -1 ${dlRoot}/platform/`]).trim().split("\n").filter(Boolean);
     const victims = dirs
-      .map((d) => d.replace(/^v/, ""))
+      .filter((d) => /^\d+\.\d+\.\d+/.test(d)) // never touch lane/ or anything else non-versioned
       .sort((a, b) => compareSemver(b, a))
       .slice(2); // keep the newest 2 versions (spec: retention floor)
     if (victims.length) {

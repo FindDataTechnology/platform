@@ -22,6 +22,7 @@ import {
   WIN_TASK_NAME,
 } from "./steward-install.js";
 import { attachSteward } from "../supervisor/steward-client.js";
+import { LINUX_UNSUPPORTED_REASON } from "./steward-install.js";
 import { createCrashGuard } from "../supervisor/steward-health.js";
 
 const execFileP = promisify(execFile);
@@ -40,6 +41,13 @@ export function registerStewardIpc({ dataDir, nodeBin, projectRoot, isPackaged }
   const crash = () => crashGuard.status();
 
   ipcMain.handle("steward:status", async () => {
+    // Residency is platform-scoped, not a runtime accident: on Linux we never
+    // register anything, so the panel must say WHY rather than show a bare
+    // "未安装" with an install button that always fails.
+    const residency =
+      process.platform === "linux"
+        ? { supported: false, reason: LINUX_UNSUPPORTED_REASON }
+        : { supported: true, reason: null };
     const att = await attachSteward(dataDir).catch(() => ({ ok: false }));
     const health = crash();
     // Three honest states: registered+healthy / registered+unhealthy / not
@@ -58,6 +66,7 @@ export function registerStewardIpc({ dataDir, nodeBin, projectRoot, isPackaged }
         pairDeviceId: ps.deviceId ?? null,
         error: null,
         crash: health,
+        residency,
       };
     }
     const registered = installed();
@@ -71,6 +80,7 @@ export function registerStewardIpc({ dataDir, nodeBin, projectRoot, isPackaged }
       pairDeviceId: null,
       error: att.reason ?? null,
       crash: health,
+      residency,
     };
   });
 
@@ -80,7 +90,9 @@ export function registerStewardIpc({ dataDir, nodeBin, projectRoot, isPackaged }
   // stands down for this attempt.
   ipcMain.handle("steward:repair", async () => {
     const plan = installPlan({ isPackaged, nodeBin, dataDir, projectRoot });
-    if (plan.platform === "unsupported") return { ok: false, error: `unsupported platform: ${process.platform}` };
+    // The reason (when the platform module supplies one) travels to the panel:
+    // "unsupported" alone reads as a bug, and on Linux it is a deliberate gap.
+    if (plan.platform === "unsupported") return { ok: false, platform: process.platform, error: plan.reason || `unsupported platform: ${process.platform}` };
     try {
       if (plan.platform === "darwin") {
         fs.mkdirSync(path.join(dataDir, "logs"), { recursive: true });
@@ -124,7 +136,9 @@ export function registerStewardIpc({ dataDir, nodeBin, projectRoot, isPackaged }
 
   ipcMain.handle("steward:install", async () => {
     const plan = installPlan({ isPackaged, nodeBin, dataDir, projectRoot });
-    if (plan.platform === "unsupported") return { ok: false, error: `unsupported platform: ${process.platform}` };
+    // The reason (when the platform module supplies one) travels to the panel:
+    // "unsupported" alone reads as a bug, and on Linux it is a deliberate gap.
+    if (plan.platform === "unsupported") return { ok: false, platform: process.platform, error: plan.reason || `unsupported platform: ${process.platform}` };
     if (plan.platform === "darwin") {
       fs.mkdirSync(path.join(dataDir, "logs"), { recursive: true });
       fs.writeFileSync(plan.plistPath, plan.plistContent);

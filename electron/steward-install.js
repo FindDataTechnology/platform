@@ -71,6 +71,12 @@ export function buildLaunchAgentPlist({ nodeBin, entryPath, logDir }) {
 `;
 }
 
+// Why Linux is absent (surfaced verbatim in the settings panel — a bare
+// "unsupported" reads as a bug, and a fake success is worse than an honest gap).
+export const LINUX_UNSUPPORTED_REASON =
+  "Linux 暂不支持常驻：AppImage 每次启动挂在临时目录，自启单元会指向已不存在的路径；" +
+  "关闭窗口后，本机的定时任务与舰队不会继续运行。";
+
 // ── Windows — Scheduled Task (modern XML-free path, schtasks CLI) ──────────
 
 export const WIN_TASK_NAME = "PlatformSteward";
@@ -99,6 +105,13 @@ export function installPlan({ isPackaged, nodeBin, dataDir, projectRoot, resourc
   if (process.platform === "win32") {
     return { platform: "win32", taskArgs: schtasksCreateArgs({ nodeBin, entryPath }) };
   }
+  // Linux: an AppImage mounts itself at a fresh /tmp path on every launch, so a
+  // systemd user unit registered now would point at a directory that no longer
+  // exists at next login — a silent false green. Real residency needs the
+  // runtime copied to a stable dir first; that is a separate change.
+  if (process.platform === "linux") {
+    return { platform: "unsupported", reason: LINUX_UNSUPPORTED_REASON };
+  }
   return { platform: "unsupported" };
 }
 
@@ -112,6 +125,7 @@ export function uninstallPlan() {
     };
   }
   if (process.platform === "win32") return { platform: "win32", taskArgs: ["/Delete", "/TN", WIN_TASK_NAME, "/F"] };
+  if (process.platform === "linux") return { platform: "unsupported", reason: LINUX_UNSUPPORTED_REASON };
   return { platform: "unsupported" };
 }
 

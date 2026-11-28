@@ -16,10 +16,11 @@
 //
 // Build with:  npm run dist
 
-import { cpSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { computePackagedTree } from "./scripts/lib/packaged-tree.mjs";
 import { RUNTIME_DIRS } from "./scripts/lib/runtime-dirs.mjs";
+import { buildFlagsFromEnv } from "./electron/build-flags.js";
 
 const productName = (process.env.PRODUCT_NAME || "").trim() || "Platform";
 const icon = existsSync("build/icon.downloaded.png") ? "build/icon.downloaded.png" : "build/icon.png";
@@ -88,6 +89,19 @@ async function afterPack(context) {
     });
     copied++;
   }
+  // Build facts that travel with the artifact (harden-desktop-release-lane D5):
+  // the signer consumes CSC_LINK/WIN_CSC_LINK in this same build, so the packed
+  // app records the outcome and the runtime no longer guesses from an env var.
+  const resourcesDir =
+    context.electronPlatformName === "darwin"
+      ? join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`, "Contents", "Resources")
+      : join(context.appOutDir, "resources");
+  // Linux artifacts are never code-signed by this pipeline (AppImage has no
+  // signature layer; authenticity comes from the signed update manifest).
+  const flags = buildFlagsFromEnv(process.env, context.electronPlatformName);
+  writeFileSync(join(resourcesDir, "build-flags.json"), JSON.stringify(flags, null, 2) + "\n");
+  console.log(`afterPack: build-flags.json written (signed=${flags.signed}, notarized=${flags.notarized})`);
+
   console.log(`afterPack: runtime node_modules synced verbatim (${copied} packages, dev-only and pruned excluded)`);
 }
 
@@ -208,6 +222,22 @@ const config = {
     //     to run under hardened runtime. Unsigned builds are unaffected.
     hardenedRuntime: true,
     notarize: true,
+  },
+
+  // Linux (add-linux-desktop-client): AppImage only, x64 only.
+  // AppImage is the one Linux target that supports self-update without root:
+  // single file, electron-updater replaces it with an atomic rename (a failed
+  // update leaves the old file intact), and the blockmap is embedded for
+  // differential downloads. deb/rpm would need elevation and a repository.
+  // artifactName mirrors mac's explicit ${version}-${arch} so the lane yml and
+  // the downloads directory never disagree about which file is which.
+  linux: {
+    target: [{ target: "AppImage", arch: ["x64"] }],
+    artifactName: `${productName}-\${version}-\${arch}.\${ext}`,
+    category: "Development",
+    synopsis: "AI assistant workbench",
+    description: `${productName} — 壹座 desktop client`,
+    desktop: { entry: { Name: productName, Comment: "AI assistant workbench", Categories: "Development;" } },
   },
 
   win: {

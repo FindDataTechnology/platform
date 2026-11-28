@@ -18,30 +18,67 @@
 // through electron-updater's built-in hash check (win) and by surfacing the
 // checksummed URL for manual download (mac notify-only).
 
-// The lane: RustFS (S3-compatible) on the tailnet — desktop machines are all
-// inside finddata's tailnet, so the lane is internal-only by design (无公网
-// 暴露；bucket yizuo-desktop carries anonymous-read for the unsigned GETs the
-// updater makes). MagicDNS alias: windows-laptop.mesh.finddata.cn:9000.
-export const DEFAULT_UPDATE_URL = process.env.DESKTOP_UPDATE_URL || "http://100.64.0.10:9000/yizuo-desktop";
+// The lane: served from the public download host (harden-desktop-release-lane).
+// It used to point at the tailnet-only RustFS (100.64.0.10:9000) — every client
+// installed from the public download page therefore failed its check silently.
+// The internal address stays available for machines that cannot reach the
+// public host; settings.json DESKTOP_UPDATE_URL overrides both.
+export const DEFAULT_UPDATE_URL = process.env.DESKTOP_UPDATE_URL || "https://platform.finddatatech.cloud/dl/platform/lane";
+export const INTERNAL_UPDATE_URL = "http://100.64.0.10:9000/yizuo-desktop";
 
 // Should this platform run the real auto-update flow? Windows NSIS: yes.
 // macOS: only when the host says the build is signed (autoUpdater on an
 // unsigned mac hard-fails mid-download — the honest posture is notify-only).
-export function autoUpdateSupported({ platform, signed = false } = {}) {
+export function autoUpdateSupported({ platform, signed = false, appImage = false } = {}) {
   if (platform === "win32") return true;
   if (platform === "darwin") return Boolean(signed);
+  // Linux: only when we really ARE an AppImage (electron-updater needs the
+  // APPIMAGE path to rename over). An extracted/unpacked run has no file to
+  // swap, so it degrades to notify-only like an unsigned mac.
+  if (platform === "linux") return Boolean(appImage);
   return false;
 }
 
-// Notify-only degrade: fetch the mac metadata and compare versions, never
-// download or install. Returns { available, url, version } | null (lane
+// The lane metadata file a platform reads. electron-updater's naming, which our
+// generator mirrors.
+export function laneMetadataFor(platform) {
+  if (platform === "darwin") return "latest-mac.yml";
+  if (platform === "linux") return "latest-linux.yml";
+  return "latest.yml";
+}
+
+// Pick the artifact that matches the RUNNING architecture. Before this, the
+// mac notify-only path took files[0] — which is arm64 because the CI matrix
+// lists it first — so every Intel Mac was pointed at an arm64 dmg it cannot
+// run (harden-desktop-release-lane 3.1). A single-artifact lane is used as-is
+// (nothing to choose), and a multi-artifact lane with no match returns null so
+// the caller can say "no package for this machine" instead of guessing.
+export function pickArtifactForArch(files, arch = process.arch) {
+  const archRe = arch === "arm64" ? /[-_.]arm64(?:[-_.]|$)/i : /[-_.]x64(?:[-_.]|$)/i;
+  const anyArch = /[-_.](arm64|x64|universal)(?:[-_.]|$)/i;
+  return (
+    (files ?? []).find((f) => archRe.test(String(f?.url || "")) || /[-_.]universal(?:[-_.]|$)/i.test(String(f?.url || ""))) ??
+    (files ?? []).find((f) => !anyArch.test(String(f?.url || ""))) ??
+    null
+  );
+}
+
+export function chooseUpdateArtifact({ meta, arch = process.arch } = {}) {
+  const files = meta?.files ?? [];
+  if (!files.length) return null;
+  return pickArtifactForArch(files, arch);
+}
+
+// Notify-only degrade: fetch the platform's lane metadata and compare versions,
+// never download or install (mac unsigned builds, and Linux runs that are not
+// an AppImage — nothing to swap in either case). Returns { available, url, version } | null (lane
 // unreachable / malformed — the caller logs and stays silent per spec).
-export async function macNotifyCheck({ channelUrl, currentVersion, fetchImpl = fetch }) {
+export async function macNotifyCheck({ channelUrl, currentVersion, fetchImpl = fetch, arch = process.arch, metadata = "latest-mac.yml" }) {
   const base = String(channelUrl || "").replace(/\/+$/, "");
   if (!base) return null;
   let text;
   try {
-    const res = await fetchImpl(`${base}/latest-mac.yml`, { signal: AbortSignal.timeout(10_000) });
+    const res = await fetchImpl(`${base}/${metadata}`, { signal: AbortSignal.timeout(10_000) });
     if (!res.ok) return null;
     text = await res.text();
   } catch {
@@ -51,8 +88,10 @@ export async function macNotifyCheck({ channelUrl, currentVersion, fetchImpl = f
   if (!meta || !meta.version) return null;
   const cmp = compareVersions(meta.version, currentVersion);
   if (cmp <= 0) return { available: false, version: meta.version, url: null };
-  const file = meta.files.find((f) => String(f.url || "").endsWith(".dmg")) || meta.files[0];
-  return { available: true, version: meta.version, url: file ? `${base}/${file.url}` : base };
+  const file = chooseUpdateArtifact({ meta, arch });
+  // No artifact for this architecture: report the version honestly with no
+  // download path rather than serving the other arch's package.
+  return { available: true, version: meta.version, url: file ? `${base}/${file.url}` : null, archMissing: !file };
 }
 
 // Parse electron-builder's latest*.yml — a tiny intentional subset (the
@@ -116,10 +155,16 @@ export function generateLatestYml({ version, files, releaseDate = new Date().toI
     }
   }
   const primary = files[0];
+  const fileLine = (f) =>
+    `  - url: ${f.file}\n    sha512: ${f.sha512}\n    size: ${f.size}` +
+    // electron-updater reads blockMapSize to fetch <file>.blockmap and apply a
+    // differential update; omitting it silently turns every update into a full
+    // 260MB download (harden-desktop-release-lane 4.1).
+    (Number.isFinite(f.blockMapSize) ? `\n    blockMapSize: ${f.blockMapSize}` : "");
   const lines = [
     `version: ${version}`,
     `files:`,
-    ...files.map((f) => `  - url: ${f.file}\n    sha512: ${f.sha512}\n    size: ${f.size}`),
+    ...files.map(fileLine),
     `path: ${primary.file}`,
     `sha512: ${primary.sha512}`,
     `releaseDate: ${releaseDate}`,

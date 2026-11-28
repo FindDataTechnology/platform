@@ -23,7 +23,7 @@ import { writeFileSync } from "node:fs";
 // The default export IS module.exports for CJS — destructure from it.
 import electronUpdater from "electron-updater";
 import { readSettings } from "./config/settings.js";
-import { autoUpdateSupported, macNotifyCheck, DEFAULT_UPDATE_URL } from "./updater-core.js";
+import { autoUpdateSupported, macNotifyCheck, laneMetadataFor, DEFAULT_UPDATE_URL } from "./updater-core.js";
 
 const { autoUpdater } = electronUpdater;
 
@@ -42,11 +42,19 @@ if (process.env.UPDATER_STATE_FILE) {
   } catch { /* instrumentation never breaks the updater */ }
 }
 
-export function createDesktopUpdater({ platform = process.platform, signed = false, log = console } = {}) {
+export function createDesktopUpdater({
+  platform = process.platform,
+  signed = false,
+  // electron-updater needs APPIMAGE to exist: it renames the new file over the
+  // path it was launched from. Extracted/unpacked runs have none.
+  appImage = Boolean(process.env.APPIMAGE),
+  log = console,
+} = {}) {
   const state = {
     status: "idle", // idle|checking|downloading|downloaded|up-to-date|notify-only|error
     version: null,
     url: null,
+    archMissing: false, // lane has a newer release but no artifact for this machine
     error: null,
     checkedAt: null,
   };
@@ -96,12 +104,12 @@ export function createDesktopUpdater({ platform = process.platform, signed = fal
   }
 
   async function check() {
-    if (platform !== "win32" && platform !== "darwin") {
+    if (platform !== "win32" && platform !== "darwin" && platform !== "linux") {
       setState({ status: "error", error: `unsupported platform ${platform}` });
       return { ...state };
     }
     setState({ status: "checking", error: null });
-    if (autoUpdateSupported({ platform, signed })) {
+    if (autoUpdateSupported({ platform, signed, appImage })) {
       wireAutoUpdater();
       try {
         autoUpdater.setFeedURL({ provider: "generic", url: channelUrl() });
@@ -116,8 +124,13 @@ export function createDesktopUpdater({ platform = process.platform, signed = fal
       // it from here through the wired events.
       return { ...state };
     }
-    // macOS unsigned (or any non-autoUpdate platform): notify-only.
-    const mac = await macNotifyCheck({ channelUrl: channelUrl(), currentVersion: app.getVersion(), fetchImpl: fetch });
+    // Everything else (unsigned macOS, Linux outside an AppImage): notify-only.
+    const mac = await macNotifyCheck({
+      channelUrl: channelUrl(),
+      currentVersion: app.getVersion(),
+      fetchImpl: fetch,
+      metadata: laneMetadataFor(platform),
+    });
     if (!mac) {
       setState({ status: "error", error: "release lane unreachable" });
       return { ...state };
@@ -126,9 +139,10 @@ export function createDesktopUpdater({ platform = process.platform, signed = fal
       status: mac.available ? "notify-only" : "up-to-date",
       version: mac.version,
       url: mac.url,
+      archMissing: Boolean(mac.archMissing),
       error: null,
     });
-    if (mac.available) log.log(`[updater] mac notify-only: ${mac.version} at ${mac.url}`);
+    if (mac.available) log.log(`[updater] notify-only: ${mac.version} at ${mac.url || "(no artifact for this arch)"}`);
     return { ...state };
   }
 

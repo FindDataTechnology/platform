@@ -143,6 +143,28 @@ If issues occur:
   原名，可含空格，如 `Platform Setup 1.3.28.exe`）；GH release 资产名是点分隔替换形态，
   从 release 资产手工同步 lane 时必须按 yml 名重命名落盘。
 
+## Desktop Release — Public Lane (harden-desktop-release-lane)
+
+客户端默认通道已切到公网 lane `https://platform.finddatatech.cloud/dl/platform/lane/`
+（旧 tailnet RustFS `100.64.0.10:9000/yizuo-desktop` 仅作内部兜底，可在 settings.json 的
+`DESKTOP_UPDATE_URL` 覆盖）。每次发布按此核对：
+
+- [ ] **发布门已过**：tag 必须是正式 `v<MAJOR>.<MINOR>.<PATCH>`，且严格高于 lane 当前版本。
+  发布班的 `Release gate` 步会拦下 `-test`/`-beta` 与不递增的版本并硬失败。
+- [ ] **lane 与快照一致**：`curl -s https://platform.finddatatech.cloud/dl/platform/lane/latest.yml | grep version`
+  与 `curl -s .../lane/channel.json`、官网 `desktop-releases.json` 最新版本三者相同。
+- [ ] **三向对账无漂移**：`tail -5 /var/log/desktop-lane-check.log` 末行为
+  `LANE-CHECK OK public=… relay=… channel=…`；出现 `pre-release version` 或两侧版本不同即 FAIL。
+- [ ] **差量可用**：lane 目录内应有与安装器同名的 `.blockmap`（`ls` 或用客户端升级日志确认不是全量下载）。
+
+### 回滚（lane 只有一份 :current）
+
+1. 用目标旧版本的产物重建 relay 镜像并重推 `:current`（`release.yml` 的 lane push 步骤可手工复用）。
+2. 在 cheap3 上把 `/srv/dl/platform/lane/` 的三件套改回该版本，并同步改写 `channel.json`。
+3. 客户端急停：把 `settings.json` 的 `DESKTOP_UPDATE_URL` 指向一个不含更新元数据的地址，
+   或让该机保持当前版本（查新失败是静默降级，不影响使用）。
+4. 核对：`tail -5 /var/log/desktop-lane-check.log` 回到 OK，且三向版本一致。
+
 ---
 
 *Release Checklist v1.0.0*  

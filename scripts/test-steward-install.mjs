@@ -21,6 +21,9 @@ const {
   buildLaunchAgentPlist,
   schtasksCreateArgs,
   uninstallPlan,
+  installPlan,
+  registrationArtifacts,
+  LINUX_UNSUPPORTED_REASON,
   WIN_TASK_NAME,
 } = await import("../electron/steward-install.js");
 
@@ -81,4 +84,30 @@ test("uninstall plan deregisters the launch mechanism on both platforms", () => 
   } else if (process.platform === "win32") {
     assert.ok(plan.taskArgs.join(" ").includes("/Delete"));
   }
+});
+
+// ── Linux residency boundary (add-linux-desktop-client 4.1) ─────────────────
+// Linux must be told apart from "some other platform": it gets a NAMED reason,
+// and no registration artifact is ever produced (an AppImage's mount path dies
+// with the process).
+
+test("linux install/uninstall plans are unsupported WITH a reason", () => {
+  const real = process.platform;
+  try {
+    Object.defineProperty(process, "platform", { value: "linux" });
+    const plan = installPlan({ isPackaged: true, nodeBin: "/n", dataDir: "/d", projectRoot: "/p", resourcesDir: "/r" });
+    assert.equal(plan.platform, "unsupported");
+    assert.equal(plan.reason, LINUX_UNSUPPORTED_REASON);
+    assert.ok(/AppImage/.test(plan.reason), "the reason must name the actual cause");
+    assert.equal(uninstallPlan().platform, "unsupported");
+  } finally {
+    Object.defineProperty(process, "platform", { value: real });
+  }
+});
+
+test("linux never yields a registration artifact", () => {
+  const art = registrationArtifacts({ platform: "linux", nodeBin: "/n", entryPath: "/e", logDir: "/l" });
+  assert.equal(art.platform, "unsupported");
+  assert.equal(art.kind, null);
+  assert.equal(art.path, undefined, "no path may be produced — nothing to register against");
 });

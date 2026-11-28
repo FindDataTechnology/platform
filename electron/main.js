@@ -20,6 +20,7 @@ import { registerStewardIpc } from "./steward-ipc.js";
 import { runFirstRun } from "./bootstrap/first-run.js";
 import { openPreferencesWindow, registerPreferencesIpc } from "./preferences/window.js";
 import { createDesktopUpdater } from "./updater.js";
+import { resolveSigned } from "./build-flags.js";
 import { registerUpdaterIpc } from "./preferences/update-ipc.js";
 import { setSupervisor } from "./preferences/ipc.js";
 import { runSmokeSelftest, selftestEnabled } from "./smoke-selftest.js";
@@ -245,9 +246,16 @@ async function boot() {
   registerPreferencesIpc(supervisor);
   registerStewardIpc({ dataDir, nodeBin, projectRoot: PROJECT_ROOT, isPackaged: app.isPackaged });
   // In-app update lifecycle (add-desktop-in-app-update): delayed silent check
-  // after boot, manual entry + state face in the preferences window. Signed
-  // mac builds may flip autoUpdateSupported on later — unsigned stays notify-only.
-  const updater = createDesktopUpdater({ signed: Boolean(process.env.DESKTOP_SIGNED) });
+  // after boot, manual entry + state face in the preferences window. Whether
+  // THIS build is signed travels in the artifact (build-flags.json, verified
+  // against the bundle on macOS) — never a runtime env switch (harden-desktop-
+  // release-lane D5: DESKTOP_SIGNED was a flag nothing ever set).
+  const signed = resolveSigned({
+    resourcesPath: process.resourcesPath,
+    platform: process.platform,
+    bundlePath: process.platform === "darwin" ? path.dirname(path.dirname(app.getPath("exe"))) : undefined,
+  });
+  const updater = createDesktopUpdater({ signed });
   registerUpdaterIpc(updater);
   updater.scheduleBootCheck();
   console.log(`[electron] boot: supervisor ${attached ? "ATTACHED to steward" : "constructed embedded"}, starting…`);

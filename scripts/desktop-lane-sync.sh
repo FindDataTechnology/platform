@@ -42,21 +42,48 @@ echo 0 > "$STALE_COUNTER"
 cid=$(docker create --entrypoint / "$IMG" 2>/dev/null)
 [ -n "$cid" ] || { log "SKIP docker create failed"; exit 0; }
 docker cp "$cid:/lane" "$WORK/" >/dev/null && docker rm "$cid" >/dev/null
-[ -f "$WORK/lane/latest.yml" ] || { log "SKIP no latest.yml in image"; exit 0; }
+shopt -s nullglob
+YMls=("$WORK"/lane/latest*.yml)
+[ "${#YMls[@]}" -gt 0 ] || { log "SKIP no latest*.yml in image"; exit 0; }
 
-new=$(grep -m1 '^version:' "$WORK/lane/latest.yml" | awk '{print $2}')
+# Every platform metadata file must agree on ONE version: a lane that serves
+# latest.yml=1.3.28 beside latest-linux.yml=1.3.27 would hand two platforms two
+# different releases (add-linux-desktop-client 3.2).
+new=$(grep -m1 '^version:' "${YMls[0]}" | awk '{print $2}')
+for y in "${YMls[@]}"; do
+  v=$(grep -m1 '^version:' "$y" | awk '{print $2}')
+  [ "$v" = "$new" ] || { log "FAIL lane metadata disagrees: $(basename "$y")=$v vs $(basename "${YMls[0]}")=$new"; exit 1; }
+done
 [ -n "$new" ] || { log "FAIL unreadable new version"; exit 1; }
 cur=$(curl -s -m 10 "$RUSTFS/$BUCKET/latest.yml" 2>/dev/null | grep -m1 '^version:' | awk '{print $2}' || true)
+
+# 发布道只收正式版本（harden-desktop-release-lane 2.2）：relay 镜像里如果是预发布
+# （1.3.29-test 事故），拒绝分发——否则本 cron 会把它重新推回 lane，把人工清场覆盖掉。
+case "$new" in
+  *-*) log "FAIL refused to distribute pre-release $new to the lane (formal releases only)"; exit 1 ;;
+esac
+
+# 分发只说升不说降：relay 落后于 lane（旧镜像重跑）时跳过，避免把用户降级。
+if [ -n "$cur" ] && [ "$cur" != "$new" ]; then
+  oldest=$(printf '%s\n%s\n' "$cur" "$new" | sort -V | head -1)
+  if [ "$oldest" != "$cur" ]; then
+    log "SKIP relay $new is older than lane $cur — refusing to downgrade the lane"
+    exit 0
+  fi
+fi
 [ "$new" = "$cur" ] && exit 0
 
-# sha512 校验：yml 记 base64 摘要，实物逐一比对
+# sha512 校验：每个 latest*.yml 记 base64 摘要，实物逐一比对
 python3 - "$WORK/lane" <<'PY' || { log "FAIL sha mismatch"; exit 1; }
-import base64, hashlib, os, re, sys
+import base64, glob, hashlib, os, re, sys
 d = sys.argv[1]
+ymls = sorted(glob.glob(os.path.join(d, "latest*.yml")))
+assert ymls, "no latest*.yml"
+yml = "\n".join(open(y).read() for y in ymls)
 # Unfold wrapped values (openssl-CLI-authored ymls wrap base64 at 64 chars;
 # electron-builder's own are single-line) before parsing.
 folded = []
-for ln in open(os.path.join(d, "latest.yml")).read().splitlines():
+for ln in yml.splitlines():
     # a wrapped continuation is a bare base64 fragment; key lines never are
     if folded and re.fullmatch(r"[A-Za-z0-9+/=]+", ln):
         folded[-1] += ln
@@ -79,7 +106,10 @@ assert checked > 0, "yml has no file entries"
 print(f"sha ok ({checked} files)")
 PY
 
-for f in "$WORK"/lane/*; do
+# Only the metadata goes to the bucket; installers are already served from the
+# public lane directory (release-sync links them in). Uploading a 260MB exe here
+# was what made every sync a multi-minute full copy.
+for f in "${YMls[@]}"; do
   name=$(basename "$f")
   # URL-encode the key (spaces at minimum) — a raw space breaks the PUT URL.
   enc=$(python3 -c 'import urllib.parse, sys; print(urllib.parse.quote(sys.argv[1]))' "$name")
