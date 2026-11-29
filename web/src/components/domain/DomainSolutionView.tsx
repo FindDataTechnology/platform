@@ -205,7 +205,7 @@ export function DomainSolutionView({
           <h1 className="text-[2.2rem] font-semibold leading-[1.12] tracking-[-0.03em] lg:text-[2.6rem]">{pick(d.label, d.label_en)}</h1>
           <p className="mt-3 max-w-[46ch] text-[1.06rem] leading-7 text-muted-foreground">{pick(d.tagline, d.tagline_en)}</p>
           <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[0.74rem] text-muted-foreground">
-            <span className={`rounded-full border px-2.5 py-0.5 ${isAvailable ? "border-primary text-primary" : "border-border"}`}>{statusLabel}</span>
+            <span className={`rounded-full border px-2.5 py-1 ${isAvailable ? "border-primary text-primary" : "border-border"}`}>{statusLabel}</span>
             <span>{zh ? "上次实测" : "Last verified"}: {status.last_verified || (zh ? "尚未实测" : "not yet verified")}</span>
             {status.time_to_try_sec ? <span>{zh ? "首次准备" : "First warm-up"}: ~{Math.max(1, Math.round(status.time_to_try_sec / 60))} {zh ? "分钟" : "min"}</span> : null}
           </div>
