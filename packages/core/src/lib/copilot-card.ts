@@ -14,9 +14,9 @@
 // copying a whole config object upward. So the user layer stores an OVERRIDE
 // for the axes it touched, never a snapshot of the whole card.
 
-export type CopilotSurface = "chat" | "dock" | "zhiyu" | "wanxing";
+export type CopilotSurface = "chat" | "dock" | "fleets" | "zhiyu" | "wanxing";
 
-export const COPILOT_SURFACES: readonly CopilotSurface[] = ["chat", "dock", "zhiyu", "wanxing"];
+export const COPILOT_SURFACES: readonly CopilotSurface[] = ["chat", "dock", "fleets", "zhiyu", "wanxing"];
 
 export type CopilotPlacement = "left" | "right" | "float" | "full";
 
@@ -79,6 +79,30 @@ function builtinForSurface(surface: CopilotSurface): CopilotCard {
       // The dock is the one surface with a board in front of it.
       context: ["line", "page", "board", "viewSummary", "selection"],
       tools: { presetId: null, readTools: ["board_read"], proposeOnly: true },
+    };
+  }
+  if (surface === "fleets") {
+    // 智能体团队 (openspec: copilot-per-surface). The fleet architect reads the
+    // owner's roster/spec/turns; its ONE write tool (fleet_apply) is the narrow
+    // exemption documented in the copilot-workbench spec — approval is
+    // conversation-level per agent-fleet-architect.
+    return {
+      ...BUILTIN_COPILOT_CARD,
+      context: ["surface", "page", "fleetId", "selection"],
+      tools: { presetId: null, readTools: ["fleet_list", "fleet_spec_read", "fleet_turns_read"], proposeOnly: true },
+    };
+  }
+  if (surface === "zhiyu") {
+    // 智语首页 (rooms list). NO copilot on /zhiyu/:roomId — the room owns a
+    // native conversation and one surface carries at most one entry.
+    return {
+      ...BUILTIN_COPILOT_CARD,
+      context: ["surface", "page", "roomId"],
+      tools: {
+        presetId: null,
+        readTools: ["zhiyu_rooms_read", "zhiyu_room_read", "zhiyu_notices_read"],
+        proposeOnly: true,
+      },
     };
   }
   if (surface === "chat") {
@@ -192,7 +216,8 @@ export function parseCopilotCardsEnv(raw: unknown): Partial<Record<CopilotSurfac
   return Object.keys(out).length ? out : null;
 }
 
-/** True when a surface may mount a dock at all. Today only `dock` does. */
+/** True when a surface may mount a dock at all. Board lines, the fleet hub and
+ *  智语首页 (rooms list) do; chat/wanxing do not. */
 export function surfaceMountsDock(surface: CopilotSurface): boolean {
-  return surface === "dock";
+  return surface === "dock" || surface === "fleets" || surface === "zhiyu";
 }

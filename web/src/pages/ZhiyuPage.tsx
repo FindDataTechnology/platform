@@ -19,6 +19,7 @@ import { PageShell } from "@/components/ui/page-shell";
 import { StatusPill } from "@/components/ui/status-pill";
 import { EmptyState, ErrorState } from "@/components/ui/states-kit";
 import { TeamAccountsCard } from "@/components/zhiyu/TeamAccountsCard";
+import { CopilotDockTrigger } from "@/components/CopilotDock";
 import type { StatusKind } from "@/lib/statusTokens"
 
 interface RoomRow {
@@ -148,6 +149,14 @@ export function ZhiyuPage() {
     }
   };
 
+  // A copilot proposal confirmed in the dock writes through the same REST; the
+  // page re-reads on that signal instead of trusting its own copy.
+  useEffect(() => {
+    const onChanged = () => void refresh();
+    window.addEventListener("zhiyu:rooms-changed", onChanged);
+    return () => window.removeEventListener("zhiyu:rooms-changed", onChanged);
+  }, [refresh]);
+
   const answerInvite = async (invite: InviteRow, verdict: "accept" | "decline") => {
     try {
       await jcall("POST", `/api/zhiyu/invites/${invite.id}/${verdict}`);
@@ -210,9 +219,12 @@ export function ZhiyuPage() {
       data-testid="zhiyu-page"
       title={t("zhiyu.title")}
       actions={
-        <Button onClick={() => setCreateOpen(true)} data-testid="zhiyu-create-open">
-          {t("zhiyu.createRoom")}
-        </Button>
+        <div className="flex items-center gap-2">
+          <CopilotDockTrigger />
+          <Button onClick={() => setCreateOpen(true)} data-testid="zhiyu-create-open">
+            {t("zhiyu.createRoom")}
+          </Button>
+        </div>
       }
       bodyClassName="mx-auto w-full max-w-3xl"
     >
@@ -246,7 +258,19 @@ export function ZhiyuPage() {
 
         <Card data-testid="zhiyu-rooms" className="p-0">
           {rooms.length === 0 ? (
-            <EmptyState className="m-4 border-0 bg-transparent" title={t("zhiyu.rooms.empty")} />
+            <EmptyState
+              className="m-4 border-0 bg-transparent"
+              title={t("zhiyu.rooms.empty")}
+              action={
+                <Button
+                  size="sm"
+                  data-testid="zhiyu-empty-ai-draft"
+                  onClick={() => window.dispatchEvent(new CustomEvent("copilot-dock:open"))}
+                >
+                  {t("zhiyu.rooms.aiDraft")}
+                </Button>
+              }
+            />
           ) : (
             <>
               <ul className="divide-y divide-border">

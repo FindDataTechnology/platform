@@ -39,6 +39,25 @@
       ],
       "_comment": "团队架构师工具面(agent-fleet-architect):读态/草稿/落地三段五工具,bundled 种子自激活,loopback 桥身份=cell owner"
     },
+    "zhiyu-manager": {
+      "command": "node",
+      "args": [
+        "server/zhiyu-manager-mcp.js"
+      ],
+      "_comment": "智语管理工具面(copilot-per-surface):3 读 + 4 提议,提议不写库、确认走浏览器既有 REST;cell→gateway 机器身份同 IM bridge。无 gateway 的部署里读工具诚实不可用",
+      "requiresEnv": [
+        "CELL_GATEWAY_SECRET",
+        "CELL_USER_EMAIL"
+      ],
+      "envRefs": [
+        "CELL_GATEWAY_SECRET",
+        "CELL_USER_EMAIL"
+      ],
+      "envRefsOptional": [
+        "GATEWAY_INTERNAL_URL",
+        "GATEWAY_PORT"
+      ]
+    },
     "blueprint-author": {
       "command": "node",
       "args": [

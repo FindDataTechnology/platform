@@ -989,9 +989,17 @@ export function FleetsPage() {
               ))}
             </div>
           ) : (
-            <p className="px-1 py-4 text-sm text-muted-foreground" data-testid="fleets-empty">
-              {t("fleets.empty")}
-            </p>
+            <div className="px-1 py-4" data-testid="fleets-empty">
+              <p className="text-sm text-muted-foreground">{t("fleets.empty")}</p>
+              <Button
+                size="sm"
+                className="mt-2"
+                data-testid="fleets-empty-ai-draft"
+                onClick={() => window.dispatchEvent(new CustomEvent("copilot-dock:open"))}
+              >
+                {t("fleets.aiDraft")}
+              </Button>
+            </div>
           )}
         </div>
 

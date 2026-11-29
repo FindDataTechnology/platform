@@ -8,6 +8,7 @@ import { TaskCard } from "@/components/TaskCard";
 import { QuestionCard } from "@/components/QuestionCard";
 import { InputRequestCard } from "@/components/InputRequestCard";
 import { ActionCard } from "@/components/ActionCard";
+import { ZhiyuProposalCard } from "@/components/zhiyu/ZhiyuProposalCard";
 import { ConnectCta } from "@/components/ConnectCta";
 import { baseName, fileUrl, producedFilePaths, resolveRef } from "@/lib/file-preview";
 import { memo, useEffect, useId, useState } from "react";
@@ -137,6 +138,10 @@ function ToolBlockBase({ block, onToggle }: Props) {
   // `mcp__input-request__request_input`）。
   if (name.endsWith("__request_input")) {
     return <InputRequestCard block={block} />;
+  }
+
+  if (name.endsWith("__zhiyu_propose_")) {
+    return <ZhiyuProposalCard block={{ name, state, result }} />;
   }
 
   if (name.endsWith("__propose_action")) {

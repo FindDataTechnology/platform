@@ -55,7 +55,7 @@ export interface AppConfig {
   // Copilot cards (unify-copilot-workbench 3.3/3.4): the deployment-resolved
   // three-axis config per surface. Absent on older servers ⇒ {} ⇒ the dock
   // falls back to its builtin card, which is byte-identical to pre-change.
-  copilotCards: Partial<Record<"chat" | "dock" | "zhiyu" | "wanxing", unknown>>;
+  copilotCards: Partial<Record<"chat" | "dock" | "fleets" | "zhiyu" | "wanxing", unknown>>;
 }
 
 let config: AppConfig = { documentsEnabled: true, assistantName: null, companyName: null, brandIconUrl: null, loginFooterText: null, loginHero: null, packMarketplace: false, roles: null, resolvedLayout: null, voice: null, meeting: null, lineBoardsEnabled: false, copilotEnabled: true, compositionModesVisible: false, copilotCards: {} };
