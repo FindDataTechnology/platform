@@ -27,7 +27,7 @@ function DeedRow({ deed }: { deed: PackDeed }) {
     const slots = deed.slotValues ? Object.entries(deed.slotValues) : [];
     return (
       <li className="rounded-md border border-border px-3 py-2 text-xs">
-        <span className="font-medium text-foreground">{t("packDeeds.report")}</span>
+        <span className="font-medium text-foreground">{deed.postTitle || t("packDeeds.report")}</span>
         {slots.length > 0 ? (
           <span className="ml-1 font-mono text-muted-foreground">
             {slots.map(([k, v]) => `${k}=${String(v)}`).join(" · ")}

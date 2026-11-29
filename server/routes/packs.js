@@ -434,17 +434,20 @@ export function registerPackRoutes(ctx) {
           const fdb = getFleetDatabase();
           const fleets = owner ? fdb.listFleets({ ownerEmail: owner }) : fdb.listFleets();
           for (const fleet of fleets) {
+            const members = fdb.listMembers(fleet.id);
             const linked =
               fleet.sourceTemplate?.packId === packId ||
-              fdb.listMembers(fleet.id).some((m) => m.packId === packId);
+              members.some((m) => m.packId === packId);
             if (!linked) continue;
             instanceId = instanceId ?? fleet.id;
+            const titleOf = new Map(members.map((m) => [m.id, m.title]));
             for (const report of fdb.latestReports(fleet.id).values()) {
               fleetReports.push({
                 slotValues: report.metrics,
                 blockers: report.blockers,
                 at: report.createdAt,
                 postId: report.memberId,
+                postTitle: titleOf.get(report.memberId),
                 source: "fleet_report",
               });
             }
