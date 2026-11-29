@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import {
   translateAguiEvent, approvalFromEvent, framesFromEvents, parseSseChunk,
   runAguiTurn, wrapAguiCallAgent, parseAguiAgents,
-  approveAndResume, consumeAguiStream,
+  approveAndResume, consumeAguiStream, handleApproval,
 } from "../gateway/zhiyu/agui-room-bridge.js";
 
 const opts = { memberId: "seat1", display: "交易员" };
@@ -164,4 +164,45 @@ test("approveAndResume streams the resumed result", async () => {
   const r = await approveAndResume({ url: "http://x/agui/approve", threadId: "t", interruptId: "i1", approved: true, state: {}, onDelta: (d) => seen.push(d), fetchImpl });
   assert.equal(r.text, "已下单");
   assert.deepEqual(seen, ["已下单"]);
+});
+
+// ── group3.2：handleApproval（resume + 落结果 + 广播） ───────────────────────
+test("handleApproval resumes, persists result + resolved, broadcasts overlays", async () => {
+  const events = [], appends = [];
+  const store = { messageAppend: (m) => appends.push(m) };
+  let gotThread = null;
+  const impl = async ({ threadId, onDelta }) => {
+    gotThread = threadId;
+    onDelta("已");
+    onDelta("下单");
+    return { text: "已下单" };
+  };
+  const out = await handleApproval({
+    roomId: "r", interruptId: "approve-accept-quote-t1", approved: true,
+    memberId: "m1", display: "交易员", agentUrl: "http://x", state: { q: 1 },
+    store, emitOverlay: (e) => events.push(e), approveAndResumeImpl: impl,
+  });
+  assert.equal(gotThread, "t1");                 // 从 interruptId 推出 thread
+  assert.equal(out.text, "已下单");
+  assert.deepEqual(events.map((e) => e.type), ["agent_start", "agent_delta", "agent_delta", "agent_done"]);
+  assert.equal(events.at(-1).outcome, "approved");
+  const agentMsg = appends.find((m) => m.kind === "agent");
+  assert.equal(agentMsg.content, "已下单");
+  assert.equal(agentMsg.senderMemberId, "m1");
+  const resolved = appends.find((m) => m.kind === "event" && m.meta.event === "approval_resolved");
+  assert.equal(resolved.meta.approved, true);
+  assert.equal(resolved.meta.interruptId, "approve-accept-quote-t1");
+});
+
+test("handleApproval failure broadcasts failed and persists nothing", async () => {
+  const events = [], appends = [];
+  const impl = async () => { throw new Error("boom"); };
+  await assert.rejects(() => handleApproval({
+    roomId: "r", interruptId: "approve-accept-quote-t2", approved: false,
+    memberId: "m1", display: "d", agentUrl: "http://x", store: { messageAppend: (m) => appends.push(m) },
+    emitOverlay: (e) => events.push(e), approveAndResumeImpl: impl,
+  }));
+  assert.equal(events.at(-1).type, "agent_done");
+  assert.equal(events.at(-1).outcome, "failed");
+  assert.equal(appends.length, 0);
 });

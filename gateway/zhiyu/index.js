@@ -21,7 +21,7 @@ import { createZhiyuStore } from "./store.js";
 import { GATEWAY_SECRET_HEADER } from "../../server/auth.js";
 import { cellDoorAuthorized } from "../cell-credential.js";
 import { createRoomRouter } from "./room-router.js";
-import { wrapAguiCallAgent } from "./agui-room-bridge.js";
+import { wrapAguiCallAgent, handleApproval, parseAguiAgents } from "./agui-room-bridge.js";
 import { createCommander } from "./commander.js";
 import { createAttachmentStore, buildAttachmentBlock, isAudio, canExtract } from "./attachments.js";
 import { createVoiceForwarder } from "./voice-forward.js";
@@ -1067,6 +1067,33 @@ export function registerZhiyuRoutes(app, {
       ).catch((err) => console.error(`[zhiyu] call directive failed for ${auth.room.id}:`, err.message));
     }
     res.json({ ok: true });
+  });
+
+  // 人审决定（wire-agui-into-zhiyu-room 3.2）：批准/拒绝一条 approval_pending →
+  // 调 /agui/approve 起 resume run，落结果消息 + 广播 overlay。审批在房间内，不走 Inbox。
+  app.post("/api/zhiyu/rooms/:id/approvals/:interruptId", express.json({ limit: "4kb" }), async (req, res) => {
+    const auth = authorize(req, res, req.params.id);
+    if (!auth) return;
+    if (auth.room.status !== "active") return res.status(409).json({ error: "room ended" });
+    const interruptId = String(req.params.interruptId || "");
+    const rows = store.messagesAfter(auth.room.id, 0, { limit: 2000 });
+    const row = rows.find((r) => r?.meta && r.meta.event === "approval_pending" && r.meta.interruptId === interruptId);
+    if (!row) return res.status(404).json({ error: "approval not found" });
+    const agents = parseAguiAgents(env.ZHIYU_AGUI_AGENTS);
+    const cfg = agents[row.meta.memberId] || agents[row.meta.display];
+    if (!cfg || !cfg.url) return res.status(400).json({ error: "no agui endpoint for this seat" });
+    try {
+      const out = await handleApproval({
+        roomId: auth.room.id, interruptId, approved: Boolean(req.body?.approved),
+        memberId: row.meta.memberId, display: row.meta.display,
+        visibility: row.visibility || "shared", agentUrl: cfg.url,
+        state: row.meta.payload || {}, store,
+        emitOverlay: (ev) => bus.emit(auth.room.id, ev),
+      });
+      res.json({ ok: true, text: out.text });
+    } catch (err) {
+      res.status(502).json({ error: "approve failed", detail: String(err?.message || err) });
+    }
   });
 
   // ── Messages & live stream ─────────────────────────────────────────────────

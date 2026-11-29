@@ -205,3 +205,36 @@ export function wrapAguiCallAgent(baseCallAgent, { env = {}, fetchImpl = fetch }
     return runAguiTurn({ url: cfg.url, member, opts, fetchImpl });
   };
 }
+
+/** 处理一次人审决定：resume + 落结果消息 + 广播 overlay（纯，依赖注入，便于测）。 */
+export async function handleApproval({
+  roomId, interruptId, approved, memberId, display, visibility = "shared",
+  agentUrl, state = {}, store, emitOverlay,
+  approveAndResumeImpl = approveAndResume, fetchImpl = fetch,
+}) {
+  const prefix = "approve-accept-quote-";
+  const threadId = String(interruptId).startsWith(prefix)
+    ? String(interruptId).slice(prefix.length)
+    : String(interruptId);
+  emitOverlay({ type: "agent_start", roomId, memberId, display, visibility });
+  let text = "";
+  try {
+    const r = await approveAndResumeImpl({ url: agentUrl, threadId, interruptId,
+      approved, state, fetchImpl,
+      onDelta: (d) => emitOverlay({ type: "agent_delta", roomId, memberId, display, delta: d, visibility }) });
+    text = String(r?.text ?? "");
+    if (text.trim()) {
+      store.messageAppend({ roomId, kind: "agent", senderMemberId: memberId,
+        content: text.trim(), visibility });
+    }
+    emitOverlay({ type: "agent_done", roomId, memberId, display,
+      outcome: approved ? "approved" : "rejected", visibility });
+    store.messageAppend({ roomId, kind: "event", content: "", visibility,
+      meta: { event: "approval_resolved", interruptId,
+              approved: Boolean(approved), memberId, display } });
+  } catch (err) {
+    emitOverlay({ type: "agent_done", roomId, memberId, display, outcome: "failed", visibility });
+    throw err;
+  }
+  return { text };
+}
