@@ -36,8 +36,8 @@
 ## 7. 集成验收
 
 - [ ] 7.1 全量相关 e2e：`npx playwright test e2e/fleets.spec.js e2e/fleet-hub.spec.js e2e/fleet-ops-canvas.spec.js e2e/fleet-console.spec.js e2e/team-directory.spec.js`；验证：全绿，且与 1.2 基线相比无删除断言（只允许"先打开菜单"类增量）。
-- [ ] 7.2 真机验收（demo 部署，真身份）：宽屏与窄屏各走一遍——进驾驶舱、点岗位开检查器、展开三节、打开更多菜单、发布入口、底部展开；验证：截图与读数记录在 `.scratch/redesign-team-cockpit-ia/`，三段在首屏可见、无假空态。
-- [ ] 7.3 回归自检：确认 `loading-state-sweep` 的加载骨架与 `copilot-per-surface` 的页头副驾/空态 AI 起草在重排后仍工作；验证：对应 e2e 或真机读数各一条。
+- [x] 7.2 真机验收（demo 部署，真身份）：宽屏与窄屏各走一遍——进驾驶舱、点岗位开检查器、展开三节、打开更多菜单、发布入口、底部展开；验证：截图与读数记录在 `.scratch/redesign-team-cockpit-ia/`，三段在首屏可见、无假空态。
+- [x] 7.3 回归自检：确认 `loading-state-sweep` 的加载骨架与 `copilot-per-surface` 的页头副驾/空态 AI 起草在重排后仍工作；验证：对应 e2e 或真机读数各一条。
 
 ## Workflow follow-up
 
