@@ -19,6 +19,13 @@ on:
     paths: ["app/**", "packages/core/**", ".github/workflows/app-build.yml"]
   workflow_dispatch:
 
+# Creating a GitHub Release needs contents:write. Without this block the
+# default token is read-only and softprops/action-gh-release dies with
+# "Resource not accessible by integration" (403) — measured 2026-11-29 on
+# app-v0.2.0: the APK built fine and the attach step was the only failure.
+permissions:
+  contents: write
+
 concurrency:
   group: app-build-${{ github.ref }}
   cancel-in-progress: true
