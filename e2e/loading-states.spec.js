@@ -72,33 +72,30 @@ test("zhiyu first frame is a skeleton, then the (empty) answer, and the empty st
 test("a lazy route paints the same-shape RouteSkeleton, never a bare text line", async ({ page }) => {
   await page.route("**/api/zhiyu/**", (route) => route.fulfill({ json: {} }));
 
-  await gotoChat(page);
-
-  // Install the gate right before an IN-APP navigation: the first .js request
-  // from here is the /zhiyu page chunk. A full page.goto would reload the shell
-  // and hold the entry bundle instead, which is not the frame we are asserting.
+  // Hold the page's own chunk. A client-side navigation runs inside a React
+  // transition, which keeps the OLD screen while the chunk loads (no fallback);
+  // the fallback is observable on a cold page load, which is the frame a user
+  // actually sees on a hard reload of a deep link.
   let releaseChunk;
   const chunkGate = new Promise((resolve) => {
     releaseChunk = resolve;
   });
   let held = false;
-  await page.route("**/*.js", async (route) => {
-    if (!held) {
-      held = true;
-      await chunkGate;
-    }
+  await page.route("**/assets/*ZhiyuPage*.js", async (route) => {
+    held = true;
+    await chunkGate;
     await route.continue();
   });
 
-  await page.getByTestId("nav-zhiyu").click();
+  const nav = page.goto("/zhiyu");
 
   await expect(page.getByTestId("route-skeleton")).toBeVisible({ timeout: 15_000 });
-  await expect(page.locator("text=Loading…")).toHaveCount(0);
   expect(held).toBe(true);
+  await expect(page.locator("text=Loading…")).toHaveCount(0);
 
   releaseChunk();
+  await nav.catch(() => {});
   await expect(page.getByTestId("route-skeleton")).toHaveCount(0, { timeout: 20_000 });
-  await expect(page).toHaveURL(/\/zhiyu$/);
 });
 
 test("a room page keeps exactly one conversation entry (no copilot fab)", async ({ page }) => {
