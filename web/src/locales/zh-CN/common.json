@@ -2029,6 +2029,14 @@
     "install": {
       "title": "安装智能体",
       "lead": "在市场订阅，然后把某个版本的快照装进你实际使用的工具。壹座是第一公民路径——不需要命令行；CLI 覆盖五个编辑器目标。",
+      "oneSentence": {
+        "title": "一句话，任意 AI 客户端",
+        "body": "不必自己记命令。直接让你的 AI 助手帮你把市场里的智能体装上，它会来这里读安装器技能——命令、每个客户端的步骤、以及那些静默失败的坑，都写在里面。",
+        "how": "助手会执行：",
+        "skillHint": "助手会拉取的两份安装器技能：",
+        "skillFacet": "facet-install-anywhere —— 把市场智能体装进任意客户端",
+        "skillYongyi": "yongyi-install-anywhere —— 把长期记忆面接进任意客户端"
+      },
       "marketNote": "市场——浏览并复制智能体 id：",
       "yizuoTab": "壹座（免命令行）",
       "yizuo": {
