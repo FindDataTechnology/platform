@@ -589,6 +589,25 @@ export function ZhiyuRoomPage() {
   // Routing trail actions (add-voice-routing 6.1): who to move a decision to.
   const [reassignTo, setReassignTo] = useState("");
   const [routeError, setRouteError] = useState<string | null>(null);
+  const [approvalBusy, setApprovalBusy] = useState<string | null>(null);
+  const [approvalError, setApprovalError] = useState<string | null>(null);
+
+  /** Approve/reject one AG-UI approval from the room (wire-agui-into-zhiyu-room). */
+  const decideApproval = useCallback(
+    async (interruptId: string, approved: boolean) => {
+      setApprovalBusy(interruptId);
+      setApprovalError(null);
+      try {
+        await jcall("POST", `/api/zhiyu/rooms/${roomId}/approvals/${encodeURIComponent(interruptId)}`, { approved });
+        await load();
+      } catch (err) {
+        setApprovalError((err as Error).message);
+      } finally {
+        setApprovalBusy(null);
+      }
+    },
+    [roomId, load],
+  );
 
   /** Stop the part of one round that has not started (4.3). */
   const cancelDispatch = useCallback(
@@ -1150,6 +1169,29 @@ export function ZhiyuRoomPage() {
               // Busy-vs-broken (clarify-zhiyu-guest-failure-copy) and the
               // showcase-room split both live in the shared catalog now, so
               // this page and the visitor page cannot drift apart.
+              // 审批卡（wire-agui-into-zhiyu-room）：待批给「批准/拒绝」，已决显示结果。
+              if (row.meta?.event === "approval_pending") {
+                const interruptId = String(row.meta?.interruptId ?? "");
+                return (
+                  <div key={row.seq} className="my-2 rounded-md border border-border/70 bg-muted/30 px-3 py-2 text-xs" data-testid={`zy-approval-${row.seq}`}>
+                    <div className="text-foreground">{row.content?.trim() || String(row.meta?.reason ?? "")}</div>
+                    {interruptId && active && (
+                      <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                        <Button size="sm" className="h-6 px-2 text-xs" disabled={approvalBusy === interruptId} data-testid={`zy-approve-${row.seq}`} onClick={() => void decideApproval(interruptId, true)}>批准</Button>
+                        <Button size="sm" variant="outline" className="h-6 px-2 text-xs" disabled={approvalBusy === interruptId} data-testid={`zy-reject-${row.seq}`} onClick={() => void decideApproval(interruptId, false)}>拒绝</Button>
+                        {approvalError && <span className="text-status-failed">{approvalError}</span>}
+                      </div>
+                    )}
+                  </div>
+                );
+              }
+              if (row.meta?.event === "approval_resolved") {
+                return (
+                  <div key={row.seq} className="my-1 px-1 text-xs text-muted-foreground" data-testid={`zy-approval-resolved-${row.seq}`}>
+                    {row.meta?.approved ? "已批准" : "已拒绝"}（{String(row.meta?.display ?? "")}）
+                  </div>
+                );
+              }
               const key = nonChatLabelKey(row);
               // The routing decision is the one event row that carries ACTIONS:
               // who it went to, why, and the two ways to correct it (6.1).

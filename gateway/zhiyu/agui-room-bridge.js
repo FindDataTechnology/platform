@@ -229,7 +229,8 @@ export async function handleApproval({
     }
     emitOverlay({ type: "agent_done", roomId, memberId, display,
       outcome: approved ? "approved" : "rejected", visibility });
-    store.messageAppend({ roomId, kind: "event", content: "", visibility,
+    store.messageAppend({ roomId, kind: "event",
+      content: approved ? "已批准" : "已拒绝", visibility,
       meta: { event: "approval_resolved", interruptId,
               approved: Boolean(approved), memberId, display } });
   } catch (err) {

@@ -362,10 +362,11 @@ export function createRoomRouter({
       if (lastErr) throw lastErr;
       // 审批走持久事件行（带 seq，可重连），不靠 seq-less overlay；只有 AG-UI 座位会带 approval。
       if (approval) {
+        const reason = approval.reason || approval.action || "敏感动作";
         store.messageAppend({
           roomId: room.id,
           kind: "event",
-          content: "",
+          content: `待审批：${reason}（${display || target.id}）`,
           visibility,
           meta: { event: "approval_pending", memberId: target.id, display, ...approval },
         });
