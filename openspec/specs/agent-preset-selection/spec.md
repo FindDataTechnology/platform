@@ -128,6 +128,11 @@ client-to-server `list_presets` (roster fetch) and `set_preset` (`{ id }`).
   中拒绝）；组合模式（标准）切换沿用 `set_preset` 契约，且仅在会话未产
   生回合时可用（dsh 约束）。既有 `agent-preset-picker` 相关
   `data-testid` 契约 SHALL 由合并控件承接保留。
+- **选择的落点**：欢迎态选中的角色 SHALL 决定**下一个新建会话**的人格；
+  新建会话、页面导航、发送首条消息三条路径 MUST NOT 把该选择重置为
+  「标准」。控件的显示名与会话头部的人格标签 SHALL 同源同值。
+- **首条消息的落点**：当前没有活动会话时，发送首条消息 SHALL 新建会话；
+  MUST NOT 复用「最近一个会话」。已有回合的会话只接受显式切换。
 
 会话头部 SHALL 将运行中人格显示为只读标签（沿用现行 read-only chrome
 契约），其文案与选人控件同名（「与谁对话」口径），MUST NOT 成为第二套
@@ -156,3 +161,22 @@ client-to-server `list_presets` (roster fetch) and `set_preset` (`{ id }`).
 
 - **WHEN** 部署只有一个内置助手且无功能集、无自建专家
 - **THEN** 选人控件 SHALL 不渲染（而非渲染一个不可改的单值控件）
+
+#### Scenario: 欢迎态的选择在新建会话后仍然生效
+
+- **WHEN** 用户在欢迎态选中「柏讯 · 自适应轮动助手」，随后点「+ 新建」并发送首条消息
+- **THEN** 新会话的人格是该角色（头部显示同名标签）
+- **AND** 控件 MUST NOT 回到「标准模式」
+- **AND** 首条消息 MUST NOT 落进任何既有会话
+
+#### Scenario: 控件与头部同源
+
+- **WHEN** 一次会话进行中查看选人控件与会话头部
+- **THEN** 两者显示同一个角色名
+- **AND** 出现「控件=功能集角色、头部=FD 助手」的差异视为缺陷
+
+#### Scenario: 重连后的选择不静默丢失
+
+- **WHEN** WebSocket 断线重连
+- **THEN** 已选的模型与人格 SHALL 恢复
+- **AND** 无法恢复时，发送 MUST 被阻断并提示重选，不得以「未选择」发送
