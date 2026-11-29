@@ -6,7 +6,7 @@
 // where an invitation handshake is answered — invitations are ACTIONABLE rows
 // (accept/decline), notifications are ambient (invite/call/minutes feed).
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { ChevronDown } from "lucide-react";
@@ -19,7 +19,7 @@ import { PageShell } from "@/components/ui/page-shell";
 import { StatusPill } from "@/components/ui/status-pill";
 import { EmptyState, ErrorState, SkeletonList } from "@/components/ui/states-kit";
 import { TeamAccountsCard } from "@/components/zhiyu/TeamAccountsCard";
-import { CopilotDockTrigger } from "@/components/CopilotDock";
+import { BOARD_VIEW_EVENT, BOARD_VIEW_REQUEST, CopilotDockTrigger } from "@/components/CopilotDock";
 import type { StatusKind } from "@/lib/statusTokens"
 
 interface RoomRow {
@@ -148,6 +148,31 @@ export function ZhiyuPage() {
       setBusy(false);
     }
   };
+
+  // The zhiyu copilot reads this page by HOST CONTEXT, not by tool: a shared
+  // deployment has no per-user cell identity, so the gateway rejects the MCP's
+  // machine lane. Publishing the compact list here is what makes "我有哪些空间"
+  // answerable without pretending a tool read it.
+  const summaryRef = useRef("");
+  useEffect(() => {
+    if (enabled !== true) return;
+    const active = rooms.filter((r) => r.status === "active");
+    const ended = rooms.filter((r) => r.status === "ended");
+    const lines = rooms.slice(0, 20).map(
+      (r) => `${r.title || r.id}｜${r.status === "active" ? "进行中" : "已结束"}｜上限${r.effectiveReplyCap}｜最近活动 ${new Date(r.lastActivityAt).toISOString()}`,
+    );
+    const summary = `智语首页：空间 ${rooms.length} 个（进行中 ${active.length}，已结束 ${ended.length}），待处理邀请 ${invites.length} 个。${lines.length ? `空间列表：${lines.join("；")}` : "当前没有空间。"}`;
+    summaryRef.current = summary;
+    window.dispatchEvent(new CustomEvent(BOARD_VIEW_EVENT, { detail: { line: "zhiyu", summary } }));
+  }, [rooms, invites, enabled]);
+  useEffect(() => {
+    const onRequest = () => {
+      if (!summaryRef.current) return;
+      window.dispatchEvent(new CustomEvent(BOARD_VIEW_EVENT, { detail: { line: "zhiyu", summary: summaryRef.current } }));
+    };
+    window.addEventListener(BOARD_VIEW_REQUEST, onRequest);
+    return () => window.removeEventListener(BOARD_VIEW_REQUEST, onRequest);
+  }, []);
 
   // A copilot proposal confirmed in the dock writes through the same REST; the
   // page re-reads on that signal instead of trusting its own copy.

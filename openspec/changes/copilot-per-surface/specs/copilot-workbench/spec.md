@@ -58,7 +58,9 @@ MUST NOT 含任何写类工具（含看板视图变更类动作）。副驾发�
 
 ### Requirement: 面专属读工具必须真的读得到该面数据
 
-面 card 声明的读工具 SHALL 覆盖该面的宿主对象；MUST NOT 以其他面的读工具冒充。舰队面 SHALL 声明 `fleet_list`、`fleet_spec_read`、`fleet_turns_read`；智语面 SHALL 声明房间名册、单房间详情与通知读取。读不到时 SHALL 如实说明，不得凭上下文残缺推断。
+面 card 声明的读工具 SHALL 覆盖该面的宿主对象；MUST NOT 以其他面的读工具冒充。舰队面 SHALL 声明 `fleet_list`、`fleet_spec_read`、`fleet_turns_read`；智语面 SHALL 声明房间名册、单房间详情与通知读取。
+
+部署没有 per-user cell 身份时（共享实例），智语面 SHALL 由宿主页把房间摘要作为上下文随每回合递交，使「我有哪些空间」仍可回答；此时读工具 SHALL 如实说明「该部署不可用」，MUST NOT 把网关的 401 原文当作答案抛给用户。
 
 #### Scenario: 舰队副驾读得到舰队
 
@@ -71,6 +73,12 @@ MUST NOT 含任何写类工具（含看板视图变更类动作）。副驾发�
 - **WHEN** 用户问「我有哪些房间、回复上限是多少」
 - **THEN** 副驾经智语读工具读到真实名册与上限
 - **AND** 不引用看板数据
+
+#### Scenario: 共享部署用宿主上下文作答
+
+- **WHEN** 部署没有 per-user cell 身份、读工具返回不可用，用户仍问「我有哪些房间」
+- **THEN** 副驾用宿主页递交的房间摘要作答
+- **AND** 不把「Authentication required」当作空间信息
 
 ### Requirement: 智语管理只产出提案，确认走既有 REST
 

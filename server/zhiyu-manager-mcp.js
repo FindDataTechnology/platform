@@ -59,6 +59,14 @@ async function callJson(path, { method = "GET", body, env = process.env } = {}) 
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const data = await res.json().catch(() => ({}));
+  if (res.status === 401 || res.status === 403) {
+    // Shared deployments (AUTH_MODE=logto, no per-user cell) have no identity
+    // this child can present. Say THAT — a bare "Authentication required" reads
+    // like a broken login instead of "use the on-page list".
+    throw new Error(
+      "this deployment has no per-user cell identity for the zhiyu gateway; use the room list the host page publishes as context instead",
+    );
+  }
   if (!res.ok) throw new Error(data?.error || `zhiyu ${method} ${path} → ${res.status}`);
   return data;
 }

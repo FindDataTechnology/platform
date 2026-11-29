@@ -29,6 +29,8 @@
 - [x] 5.2 `/zhiyu` 空态：同上，主按钮开智语副驾，次按钮保留「创建房间」对话框；验证：读代码确认按钮只派发 `copilot-dock:open`、dock 按路由解析 `zhiyu`（真机点击交 6.2）。
 - [x] 5.3 确认 `/zhiyu/:roomId` 与 `/fleets/:fleetId` 的跨线副驾仍按 `shouldMountWanxingCopilot` 退场，不出现第二个入口；验证：读 `web/src/lib/copilotSurfaces.ts` 确认 `/zhiyu*` 与 `/fleets*` 均返回 false（布局级 e2e 交 6.2）。
 
+- [x] 5.4 共享实例无 per-user 身份时：智语首页把房间摘要作为宿主上下文随回合递交（`copilot-dock:view-summary`，line=zhiyu），读工具改为如实报「该部署不可用」而非 401 原文；验证：`web` typecheck；真机在共享部署上问「有哪些空间」能按上下文作答（见 6.2）。
+
 ## 6. 验收
 
 - [x] 6.1 本地只跑受影响的单测/MCP 冒烟与 typecheck，附输出；全量交 CI。

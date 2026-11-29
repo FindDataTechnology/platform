@@ -61,7 +61,7 @@ export const BOARD_VIEW_EVENT = "copilot-dock:view-summary";
 /** The dock asks a mounted board to (re)publish its summary. The board publishes
  *  on mount, which happens LONG before the dock is opened — so without this the
  *  dock opens holding nothing and the model gets a context with no view on it. */
-const BOARD_VIEW_REQUEST = "copilot-dock:view-summary-request";
+export const BOARD_VIEW_REQUEST = "copilot-dock:view-summary-request";
 
 /** Whether an `/agents` `?tab=` value addresses the pack market — the surface
  *  whose focused assistant is the 谦面 line.
