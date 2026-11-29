@@ -323,8 +323,8 @@ export function DomainSolutionView({
         {ex?.turns?.length ? (
           <Block title={zh ? "一次真实运行" : "One real run"} className="lg:col-span-7">
             <div className="flex flex-col gap-2.5">
-              {ex.turns.map((t, i) => (
-                <div key={`${t.role}-${i}`} className={`max-w-[92%] rounded-xl border p-3 ${t.role === "user" ? "self-end border-border bg-muted/30" : "border-border bg-muted/20"}`}>
+              {ex.turns.map((t) => (
+                <div key={t.zh} className={`max-w-[92%] rounded-xl border p-3 ${t.role === "user" ? "self-end border-border bg-muted/30" : "border-border bg-muted/20"}`}>
                   <span className="font-mono text-[0.66rem] tracking-[0.06em] text-muted-foreground">{t.role === "user" ? (zh ? "用户" : "User") : "Agent"}</span>
                   <p className="mt-1 text-[0.92rem] leading-7">{pick(t.zh, t.en)}</p>
                 </div>
