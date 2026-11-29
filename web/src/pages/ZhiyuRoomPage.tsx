@@ -1188,8 +1188,8 @@ export function ZhiyuRoomPage() {
                       <div className="mt-1 text-muted-foreground">{resolvedApprovals.get(interruptId) ? "已批准" : "已拒绝"}</div>
                     ) : interruptId && active ? (
                       <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                        <Button size="sm" className="h-6 px-2 text-xs" disabled={approvalBusy === interruptId} data-testid={`zy-approve-${row.seq}`} onClick={() => void decideApproval(interruptId, true)}>批准</Button>
-                        <Button size="sm" variant="outline" className="h-6 px-2 text-xs" disabled={approvalBusy === interruptId} data-testid={`zy-reject-${row.seq}`} onClick={() => void decideApproval(interruptId, false)}>拒绝</Button>
+                        <Button size="sm" className="h-7 px-2 text-xs" disabled={approvalBusy === interruptId} data-testid={`zy-approve-${row.seq}`} onClick={() => void decideApproval(interruptId, true)}>批准</Button>
+                        <Button size="sm" variant="outline" className="h-7 px-2 text-xs" disabled={approvalBusy === interruptId} data-testid={`zy-reject-${row.seq}`} onClick={() => void decideApproval(interruptId, false)}>拒绝</Button>
                         {approvalError && <span className="text-status-failed">{approvalError}</span>}
                       </div>
                     ) : null}
@@ -1229,14 +1229,14 @@ export function ZhiyuRoomPage() {
                         <Button
                           size="sm"
                           variant="outline"
-                          className="h-6 px-2 text-xs"
+                          className="h-7 px-2 text-xs"
                           data-testid={`zy-route-cancel-${row.seq}`}
                           onClick={() => void cancelDispatch(row.seq)}
                         >
                           {t("zhiyu.event.route_action.cancel")}
                         </Button>
                         <select
-                          className="rounded-md border border-border bg-background px-2 py-0.5"
+                          className="rounded-md border border-border bg-background px-2 py-1"
                           data-testid={`zy-route-target-${row.seq}`}
                           value={reassignTo}
                           onChange={(e) => setReassignTo(e.target.value)}
@@ -1253,7 +1253,7 @@ export function ZhiyuRoomPage() {
                         <Button
                           size="sm"
                           variant="outline"
-                          className="h-6 px-2 text-xs"
+                          className="h-7 px-2 text-xs"
                           disabled={!reassignTo}
                           data-testid={`zy-route-reassign-${row.seq}`}
                           onClick={() => void reassignDispatch(row.seq, reassignTo)}
@@ -1628,7 +1628,7 @@ export function ZhiyuRoomPage() {
                           <span className="shrink-0 text-muted-foreground">{String(e.ts ?? "").slice(0, 10)}</span>
                         </div>
                         {e.metadata?.lane === "zhiyu" && (
-                          <span className="mt-0.5 inline-block rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+                          <span className="mt-0.5 inline-block rounded-full bg-muted px-2 py-1 text-xs text-muted-foreground">
                             {t("zhiyu.room.memory.turnBadge")}
                           </span>
                         )}
