@@ -5827,6 +5827,7 @@
       "copyAsset": "复制资产",
       "openLawbench": "在 lawbench 打开",
       "copyRef": "复制引用",
+      "copyEntity": "复制实体",
       "zoomIn": "放大",
       "zoomOut": "缩小",
       "fit": "适应",

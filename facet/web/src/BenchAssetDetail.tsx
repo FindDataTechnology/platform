@@ -213,6 +213,11 @@ function OntologyInstances({ domain, entityTypes }: { domain: string; entityType
   const [st, setSt] = useState<InstState>({ loading: true, error: null, items: [], total: 0, offset: 0 });
   const [sel, setSel] = useState<string | null>(null);
 
+  useEffect(() => {
+    const timer = setTimeout(() => setQ(qInput), 300);
+    return () => clearTimeout(timer);
+  }, [qInput]);
+
   const load = useCallback(
     async (off: number, append: boolean) => {
       setSt((s) => ({ ...s, loading: true, error: null }));

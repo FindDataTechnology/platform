@@ -103,6 +103,8 @@ export function OntologyGraph({ domain }: { domain: string }) {
   const [hover, setHover] = useState<string | null>(null);
   const [override, setOverride] = useState<Record<string, { x: number; y: number }>>({});
   const [view, setView] = useState({ x: 0, y: 0, w: W, h: H });
+  const [nodeFocus, setNodeFocus] = useState<string | null>(null);
+  const [edgeFocus, setEdgeFocus] = useState<string | null>(null);
   const bgDragRef = useRef<{ sx: number; sy: number; vx: number; vy: number; vw: number; vh: number } | null>(null);
   function zoomBy(f: number) {
     setView((v) => {
@@ -159,6 +161,7 @@ export function OntologyGraph({ domain }: { domain: string }) {
   }, [edges]);
 
   const edgeKinds = useMemo(() => [...new Set(edges.map((e) => e.kind))].sort(), [edges]);
+  const kindByKey = useMemo(() => new Map(nodes.map((n) => [n.key, n.kind ?? "—"])), [nodes]);
   const active = hover ?? selected;
   const neighbors = useMemo(() => {
     if (!active) return null;
@@ -215,17 +218,27 @@ export function OntologyGraph({ domain }: { domain: string }) {
       <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
         <span>{t("catalog.benchDetail.legend")}</span>
         {[...kindColor.entries()].map(([k, cls]) => (
-          <span key={k} className="inline-flex items-center gap-1">
+          <button
+            key={k}
+            type="button"
+            onClick={() => setNodeFocus((v) => (v === k ? null : k))}
+            className={`inline-flex items-center gap-1 rounded px-1 ${nodeFocus === k ? "bg-muted text-foreground" : "hover:text-foreground"}`}
+          >
             <span className={`h-2.5 w-2.5 rounded-full ${cls}`} style={{ backgroundColor: "currentColor" }} />
             <span className="font-mono">{k}</span>
-          </span>
+          </button>
         ))}
         <span className="ml-2 text-border">|</span>
         {edgeKinds.map((k) => (
-          <span key={"e-" + k} className="inline-flex items-center gap-1">
+          <button
+            key={"e-" + k}
+            type="button"
+            onClick={() => setEdgeFocus((v) => (v === k ? null : k))}
+            className={`inline-flex items-center gap-1 rounded px-1 ${edgeFocus === k ? "bg-muted text-foreground" : "hover:text-foreground"}`}
+          >
             <span className="h-px w-3 bg-muted-foreground" />
             <span className="font-mono">{k}</span>
-          </span>
+          </button>
         ))}
         <span className="ml-auto">
           {nodes.length} {t("catalog.benchDetail.nodesUnit")} · {edges.length} {t("catalog.benchDetail.edgesUnit")}
@@ -258,6 +271,9 @@ export function OntologyGraph({ domain }: { domain: string }) {
           const a = posOf(fi);
           const b = posOf(ti);
           const hot = neighbors ? neighbors.has(e.from) && neighbors.has(e.to) : false;
+          const incidentNode = nodeFocus ? kindByKey.get(e.from) === nodeFocus || kindByKey.get(e.to) === nodeFocus : false;
+          const matchesEdge = edgeFocus ? e.kind === edgeFocus : false;
+          const eFiltered = (nodeFocus || edgeFocus) ? !(matchesEdge || incidentNode) : false;
           return (
             <line
               key={`${e.from}|${e.to}|${e.kind}`}
@@ -268,7 +284,7 @@ export function OntologyGraph({ domain }: { domain: string }) {
               className={hot ? "text-primary" : "text-muted-foreground/40"}
               stroke="currentColor"
               strokeWidth={hot ? 1.8 : 1}
-              strokeOpacity={neighbors && !hot ? 0.25 : 0.8}
+              strokeOpacity={eFiltered ? 0.1 : neighbors && !hot ? 0.25 : 0.8}
             >
               <title>{`${e.from} —${e.kind}→ ${e.to}`}</title>
             </line>
@@ -278,11 +294,23 @@ export function OntologyGraph({ domain }: { domain: string }) {
           const p = posOf(i);
           const deg = degrees.get(n.key) || 1;
           const r = Math.min(14, 4 + Math.sqrt(deg) * 3);
-          const dim = neighbors && !neighbors.has(n.key);
+          const nk = n.kind ?? "—";
+          const matchesNode = nodeFocus ? nk === nodeFocus : false;
+          const incidentEdge = edgeFocus ? edges.some((e) => e.kind === edgeFocus && (e.from === n.key || e.to === n.key)) : false;
+          const filteredOut = (nodeFocus || edgeFocus) ? !(matchesNode || incidentEdge) : false;
+          const dim = (neighbors && !neighbors.has(n.key)) || filteredOut;
           const label = n.key.length > 14 ? `${n.key.slice(0, 13)}…` : n.key;
           const ly = p.y + (i % 2 === 0 ? r + 10 : -r - 4);
           return (
-            <g key={n.key} onPointerDown={(e) => { dragRef.current = { key: n.key }; e.stopPropagation(); }} onPointerUp={(e) => e.stopPropagation()}>
+            <g
+              key={n.key}
+              tabIndex={0}
+              role="button"
+              aria-label={n.key}
+              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setSelected(n.key); } }}
+              onPointerDown={(e) => { dragRef.current = { key: n.key }; e.stopPropagation(); }}
+              onPointerUp={(e) => e.stopPropagation()}
+            >
               <circle
                 cx={p.x}
                 cy={p.y}
@@ -313,6 +341,7 @@ export function OntologyGraph({ domain }: { domain: string }) {
 
 function EntityPanel({ node, edges, onClose, onSelect }: { node: GNode; edges: GEdge[]; onClose: () => void; onSelect: (key: string) => void }) {
   const { t } = useTranslation();
+  const [copied, setCopied] = useState(false);
   const attrs = node.attrs ? Object.entries(node.attrs) : [];
   return (
     <div className="rounded-md border border-border p-3 text-sm" data-testid="catalog-bench-entity-panel">
@@ -320,6 +349,16 @@ function EntityPanel({ node, edges, onClose, onSelect }: { node: GNode; edges: G
         <p className="font-mono text-xs break-all">{node.key}</p>
         <div className="flex items-center gap-3">
           {node.kind && <span className="rounded border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground">{node.kind}</span>}
+          <button
+            type="button"
+            onClick={() => {
+              const clip = navigator.clipboard;
+              if (clip && typeof clip.writeText === "function") clip.writeText(JSON.stringify(node, null, 2)).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }).catch(() => {});
+            }}
+            className="text-xs text-primary hover:underline"
+          >
+            {copied ? t("catalog.benchDetail.copied") : t("catalog.benchDetail.copyEntity")}
+          </button>
           <button type="button" onClick={onClose} className="text-muted-foreground hover:text-foreground" aria-label="close"><X size={14} /></button>
         </div>
       </div>
