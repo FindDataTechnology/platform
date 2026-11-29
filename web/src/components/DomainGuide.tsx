@@ -3,8 +3,9 @@
 // introduces the agent, gives the three steps, the expected result, and only the
 // channels that actually work for the domain.
 import { useEffect, useState } from "react";
-import { Compass, Copy, ExternalLink } from "lucide-react";
+import { Compass, Copy, Download, ExternalLink, Loader2 } from "lucide-react";
 import type { DomainPayload } from "@/lib/domainsRender";
+import { installPack, listInstalledPacks, listPacks, subscribePack } from "@/lib/packs-api";
 
 const SANDBOX = "https://demo.finddatatech.cloud";
 
@@ -12,6 +13,9 @@ export function DomainGuide({ domainId, onPrefill }: { domainId: string; onPrefi
   const [data, setData] = useState<DomainPayload | null>(null);
   const [copied, setCopied] = useState(false);
   const [zh, setZh] = useState(true);
+  const [pack, setPack] = useState<{ id: string; name: string; version: number } | null>(null);
+  const [packState, setPackState] = useState<"idle" | "resolving" | "ready" | "installing" | "confirm" | "installed" | "failed">("idle");
+  const [packError, setPackError] = useState<string | null>(null);
   useEffect(() => {
     setZh((navigator.language || "zh").toLowerCase().startsWith("zh"));
     fetch("/domains.json")
@@ -19,8 +23,77 @@ export function DomainGuide({ domainId, onPrefill }: { domainId: string; onPrefi
       .then(setData)
       .catch(() => setData(null));
   }, []);
+
+  // Resolve the domain's declared pack (display name) against the market and
+  // this cell. If it is installable, offer one explicit install; if the caller
+  // lacks the group, the failure is shown rather than hidden behind a dead link.
+  useEffect(() => {
+    const names: string[] = data?.domains.find((x) => x.id === domainId)?.backing?.packs ?? [];
+    if (!names.length) {
+      setPackState("idle");
+      return;
+    }
+    let cancelled = false;
+    setPackState("resolving");
+    setPackError(null);
+    (async () => {
+      try {
+        const installed = await listInstalledPacks();
+        for (const name of names) {
+          const hit = installed.packs.find((p) => p.name === name);
+          if (hit) {
+            if (!cancelled) {
+              setPack({ id: hit.packId, name: hit.name, version: hit.version });
+              setPackState("installed");
+            }
+            return;
+          }
+        }
+        for (const name of names) {
+          const res = await listPacks({ search: name, pageSize: 5 });
+          const hit = res.packs.find((p) => p.name === name) ?? res.packs[0];
+          if (hit) {
+            if (!cancelled) {
+              setPack({ id: hit.id, name: hit.name, version: hit.version });
+              setPackState("ready");
+            }
+            return;
+          }
+        }
+        if (!cancelled) {
+          setPackState("failed");
+          setPackError(null);
+        }
+      } catch (e) {
+        if (!cancelled) {
+          setPackState("failed");
+          setPackError((e as Error)?.message?.slice(0, 160) ?? null);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [domainId, data]);
   const d = data?.domains.find((x) => x.id === domainId);
   if (!d) return null;
+
+  async function installDomainPack(confirm = false) {
+    if (!pack) return;
+    setPackState("installing");
+    setPackError(null);
+    try {
+      const sub = await subscribePack(pack.id);
+      await installPack(sub.packId, sub.version, confirm);
+      setPack({ ...pack, version: sub.version });
+      setPackState("installed");
+    } catch (e) {
+      const code = (e as { body?: { code?: string } })?.body?.code;
+      const detail = (e as { body?: { error?: string } })?.body?.error || (e as Error)?.message;
+      setPackError(detail ? String(detail).slice(0, 200) : null);
+      setPackState(code === "script-confirm-required" ? "confirm" : "failed");
+    }
+  }
   const demo = d.demo;
   const pick = (z?: string, e?: string) => (zh ? z ?? "" : e || z || "");
   const prompt = demo?.prompt ?? d.dossier?.quickstart ?? "";
@@ -110,7 +183,42 @@ export function DomainGuide({ domainId, onPrefill }: { domainId: string; onPrefi
           </a>
         ) : null}
         {channels.includes("workspace") ? (
-          <span className="text-muted-foreground">{zh ? "你已在这个演示工作区" : "You are already in this demo workspace"}</span>
+          packState === "installed" && pack ? (
+            <span className="text-muted-foreground" data-testid="domain-pack-installed">
+              {zh ? `已装：${pack.name}` : `Installed: ${pack.name}`}
+            </span>
+          ) : packState === "ready" && pack ? (
+            <button
+              type="button"
+              onClick={() => void installDomainPack()}
+              data-testid="domain-pack-install"
+              className="inline-flex items-center gap-1 rounded-md border border-primary/40 px-3 py-1 text-xs text-primary hover:bg-primary/5"
+            >
+              <Download className="h-3 w-3" />
+              {zh ? `安装 ${pack.name}` : `Install ${pack.name}`}
+            </button>
+          ) : packState === "installing" || packState === "resolving" ? (
+            <span className="inline-flex items-center gap-1 text-muted-foreground">
+              <Loader2 className="h-3 w-3 animate-spin" />
+              {zh ? "正在准备套装…" : "Preparing the bundle…"}
+            </span>
+          ) : packState === "confirm" && pack ? (
+            <button
+              type="button"
+              onClick={() => void installDomainPack(true)}
+              className="rounded-md border border-primary/40 px-3 py-1 text-xs text-primary hover:bg-primary/5"
+            >
+              {zh ? "确认安装（含脚本文件）" : "Confirm install (includes scripts)"}
+            </button>
+          ) : packState === "failed" ? (
+            <span className="text-muted-foreground" data-testid="domain-pack-unavailable">
+              {zh
+                ? `需登录并开通识律权限后可安装${pack?.name ? `「${pack.name}」` : "该领域套装"}${packError ? `（${packError}）` : ""}`
+                : `Sign in with the required access to install${pack?.name ? ` ${pack.name}` : " this domain's bundle"}${packError ? ` (${packError})` : ""}`}
+            </span>
+          ) : (
+            <span className="text-muted-foreground">{zh ? "你已在这个演示工作区" : "You are already in this demo workspace"}</span>
+          )
         ) : null}
         {d.backing?.packs?.length ? (
           <span className="text-muted-foreground">
