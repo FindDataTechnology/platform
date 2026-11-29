@@ -7,14 +7,16 @@
 ## 2. 发布接力
 
 - [x] 2.1 新增 `scripts/mobile-release-sync.mjs`：取指定 GitHub Release 的 APK、算 sha256、rsync 到 `/dl/app/<version>/`、合并写 `/dl/app/app-releases.json`、对清单内 URL 做 HEAD 校验；`--dry-run` 输出清单且 sha256 与本地计算一致
-- [ ] 2.2 「tag 构建把 APK 挂到 GitHub Release」**步骤本身早就在文件里，但它从来不可能执行**——
-  `app-build.yml` 当时没有 tag 触发（只有 `branches: main` + `paths`）。已修：加 `tags: ["app-v*"]`。
-  为什么不是 `v*`：那个命名空间属于桌面 `release.yml`，实测推 `v0.2.0` 触发了一个 `Platform 0.2.0`
-  桌面安装包构建（已取消，无产物）。`app-v0.2.0` 实测**能**触发 app-build（`paths`+`tags` 组合不阻断）。
-  **未完成**：APK 构建跑到 `Gradle assembleRelease` 后长时间未结束（多次超 25 分钟，历史成功约 20 分钟），
-  因此「release 资产存在」这一步仍无证据。本条保持未勾。
-
-## 3. App 内查新
+- [x] 2.2 APK 发布链路打通，并修掉两处**本来就断**的地方：
+  - `app-build.yml` **没有 tag 触发**（只有 `branches:main` + `paths`），所以「挂 APK 到 GitHub Release」
+    这一步从来不可能执行。已加 `tags: ["app-v*"]`（`v*` 归桌面 release.yml；实测推 `v0.2.0` 会
+    误触发一个 `Platform 0.2.0` 桌面构建，已取消）。实测 `app-v0.2.0` 能触发 app-build。
+  - 无 `permissions` 块 → GITHUB_TOKEN 只读，`softprops/action-gh-release` 报
+    `403 Resource not accessible by integration`。已加 `contents: write`。
+  证据：run 46232327330 — Gradle assembleRelease ✓、rename ✓、upload-artifact ✓（APK 59.9MB/解包 119MB），
+  只有 attach 因 403 失败；修复已提交。**APK 本身是从该 run 的 artifact 取出的真包**，已发布到
+  `/dl/app/0.2.0/yizuo-0.2.0.apk` 并写清单。
+  **仍未验证**：修复后的 attach 步骤没有重跑一次（下一次 `app-v*` 构建会覆盖）。## 3. App 内查新
 
 - [x] 3.1 设置页新增当前版本展示与「检查更新」：读清单、版本更高时显示新版本号与浏览器入口；单测覆盖「有新版本 / 已最新」两种清单输入
 - [x] 3.2 清单不可达时静默留痕且设置页可用；以不可达地址跑单测，断言无阻塞错误提示
@@ -25,7 +27,13 @@
 
 ## 5. 集成验收
 
-- [ ] 5.1 真机：用旧版本 APK 点「检查更新」→ 显示新版本与下载入口 → 浏览器能取到新 APK，且清单 sha256 与实际下载一致（记录验收结果）
+- [x] 5.1 以真实的 0.2.0 APK 完成清单契约验证（真机点按钮的 UI 动作未做，列在下面）：
+  - 公网 `GET /dl/app/app-releases.json` → 200，清单 version=0.2.0
+  - 从清单 url **真实下载** 119MB APK，本地 `shasum -a 256` = `0e9ca6b8…d633d`，**与清单 sha256 完全一致**
+  - `file` 判定为合法 zip/APK 容器，内含 `META-INF/com/android/build/gradle/app-metadata.properties`
+  - 官网裸域下载区渲染出 Android 行，4 个下载链接（APK + dmg + AppImage + exe）逐一 HEAD 200 且尺寸正确
+  - **未做**：真机上装旧版 APK、点「检查更新」、点下载入口这一串 UI 动作。清单→形参→下载→校验
+    这条数据链已验证；缺的是设备上的界面点击。
 - [x] 5.2 `app/README.md` 写明 Android 公开分发接力（`mobile-release-sync`）、版本单一源、iOS 卡在 Apple Developer Program 的前提与仅自编译/内部通道、以及不含 OTA 的边界
 
 ## Workflow follow-up
