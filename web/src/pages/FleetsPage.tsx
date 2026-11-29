@@ -1021,7 +1021,7 @@ export function FleetsPage() {
             // as if the fleet had nothing — a false state (openspec:
             // loading-state-sweep).
             <div className="space-y-3" data-testid="fleet-detail-loading" aria-busy="true">
-              <Skeleton className="h-6 w-48" />
+              <Skeleton className="h-7 w-48" />
               <Skeleton className="h-4 w-72" />
               <Skeleton className="h-40 w-full" />
             </div>

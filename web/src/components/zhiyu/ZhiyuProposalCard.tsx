@@ -32,7 +32,7 @@ export const ZhiyuProposalCard = memo(function ZhiyuProposalCard({
     );
   }
 
-  const confirm = async () => {
+  const submitProposal = async () => {
     setState("executing");
     setError(null);
     try {
@@ -59,8 +59,8 @@ export const ZhiyuProposalCard = memo(function ZhiyuProposalCard({
       data-testid="zhiyu-proposal-card"
       data-state={state}
       className={cn(
-        "overflow-hidden rounded-md border border-border border-l-2 bg-card",
-        state === "failed" ? "border-l-destructive" : state === "done" ? "border-l-success" : state === "cancelled" ? "border-l-border" : "border-l-primary",
+        "overflow-hidden rounded-md border bg-card",
+        state === "failed" ? "border-destructive" : state === "done" ? "border-success" : "border-border",
       )}
     >
       <div className="flex items-center justify-between gap-3 border-b border-border px-3 py-2">
@@ -99,7 +99,7 @@ export const ZhiyuProposalCard = memo(function ZhiyuProposalCard({
           <Button size="sm" variant="ghost" disabled={state === "executing"} onClick={() => setState("cancelled")}>
             {t("action.cancel")}
           </Button>
-          <Button size="sm" disabled={state === "executing"} onClick={() => void confirm()}>
+          <Button size="sm" disabled={state === "executing"} onClick={() => void submitProposal()}>
             {state === "executing" ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : null}
             {state === "executing" ? t("action.confirming") : t("action.confirm")}
           </Button>

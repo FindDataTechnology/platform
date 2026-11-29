@@ -1048,6 +1048,111 @@
      }
     }
    }
+  },
+  "zhiyu-manager": {
+   "annotation": {
+    "human": {
+     "en": {
+      "name": "Zhiyu Manager",
+      "summary": "Read 智语 rooms and propose room changes a human must confirm."
+     },
+     "zh": {
+      "name": "智语管理",
+      "summary": "读智语空间，并把创建/邀请/调整/结束做成待确认的提案。",
+      "whenToUse": "要管理智语空间或看懂它现在的状态时。"
+     }
+    },
+    "provenance": {
+     "source": "platform-builtin",
+     "updatedAt": "2026-11-29"
+    },
+    "tools": {
+     "zhiyu_rooms_read": {
+      "human": {
+       "en": {
+        "name": "List 智语 rooms",
+        "summary": "List the caller's rooms with title, status, reply cap and last activity."
+       },
+       "zh": {
+        "name": "读取智语空间",
+        "summary": "列出你所在的智语空间：标题、状态、回复上限与最近活动。"
+       }
+      }
+     },
+     "zhiyu_room_read": {
+      "human": {
+       "en": {
+        "name": "Read one room",
+        "summary": "Read one room's members, reply cap, budget and status."
+       },
+       "zh": {
+        "name": "读取单个空间",
+        "summary": "读一个空间的成员、回复上限、预算与状态。"
+       }
+      }
+     },
+     "zhiyu_notices_read": {
+      "human": {
+       "en": {
+        "name": "Read 智语 notices",
+        "summary": "Read notifications and pending invites."
+       },
+       "zh": {
+        "name": "读取智语通知",
+        "summary": "读取未读通知与待处理的邀请。"
+       }
+      }
+     },
+     "zhiyu_propose_create_room": {
+      "human": {
+       "en": {
+        "name": "Propose creating a room",
+        "summary": "Return a confirmation card; nothing is written before the human confirms."
+       },
+       "zh": {
+        "name": "提议创建空间",
+        "summary": "产出一张待确认的建房卡，确认前不写库。"
+       }
+      }
+     },
+     "zhiyu_propose_invite": {
+      "human": {
+       "en": {
+        "name": "Propose inviting a member",
+        "summary": "Return an invitation card; nothing is written before confirmation."
+       },
+       "zh": {
+        "name": "提议邀请成员",
+        "summary": "产出一张邀请卡（人/分身/智能体），确认前不写库。"
+       }
+      }
+     },
+     "zhiyu_propose_update_room": {
+      "human": {
+       "en": {
+        "name": "Propose updating a room",
+        "summary": "Propose a rename or reply-cap change; nothing is written before confirmation."
+       },
+       "zh": {
+        "name": "提议调整空间",
+        "summary": "提议改名或调整回复上限，确认前不写库。"
+       }
+      }
+     },
+     "zhiyu_propose_end_room": {
+      "human": {
+       "en": {
+        "name": "Propose ending a room",
+        "summary": "Propose ending a room; nothing is written before confirmation."
+       },
+       "zh": {
+        "name": "提议结束空间",
+        "summary": "提议结束一个空间，确认前不写库。"
+       }
+      }
+     }
+    }
+   }
   }
  },
  "skills": {},
