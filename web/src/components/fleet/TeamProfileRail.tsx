@@ -48,7 +48,7 @@ export function TeamProfileRail({ sections }: { sections: Record<RailSectionId, 
       </button>
       <aside
         data-testid="team-profile-rail"
-        className={`${narrowOpen ? "fixed inset-y-0 right-0 z-40 flex w-80 max-w-full flex-col overflow-y-auto border-l border-border bg-background p-3 shadow-xl" : "hidden"} shrink-0 lg:static lg:flex lg:w-[320px] lg:shadow-none`}
+        className={`${narrowOpen ? "fixed inset-y-0 right-0 z-40 flex w-80 max-w-full flex-col overflow-y-auto border-l border-border bg-background p-3 shadow-xl" : "hidden"} shrink-0 lg:static lg:flex lg:max-h-full lg:w-[320px] lg:overflow-y-auto lg:border-l lg:border-border lg:p-3 lg:shadow-none`}
       >
         <div className="mb-2 flex items-center justify-between">
           <span className="text-sm font-semibold">{t("fleets.rail.title")}</span>

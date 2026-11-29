@@ -82,6 +82,10 @@ async function openDrawer(page) {
 
   await page.goto(`/fleets/${FLEET_ID}`);
   await expect(page.getByTestId("fleets-page")).toBeVisible({ timeout: 15000 });
+  // Narrow screens fold the team profile (which carries the structure tree)
+  // into a drawer — open it before reaching the per-post memory button.
+  const railOpen = page.getByTestId("team-profile-rail-open");
+  if (await railOpen.isVisible()) await railOpen.click();
   await page.getByTestId("member-memory-drawer-ceo").click();
   await expect(page.getByTestId("fleet-memory-drawer")).toBeVisible({ timeout: 15000 });
   // The panel starts collapsed — the entries list is the drawer's primary job.

@@ -39,7 +39,6 @@ import { FleetCapabilityPanel } from "@/components/fleet/FleetCapabilityPanel";
 import { TeamProfileRail } from "@/components/fleet/TeamProfileRail";
 import { FleetStructureTree } from "@/components/fleet/FleetStructureTree";
 import { FleetOrchestrationPanel } from "@/components/fleet/FleetOrchestrationPanel";
-import { AgentSpecSheet } from "@/components/packs/AgentSpecSheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -211,6 +210,10 @@ const FleetConfigBar = lazy(() => import("@/components/fleet/FleetConfigBar").th
 const MemberInspector = lazy(() => import("@/components/fleet/InspectorDrawer").then((m) => ({ default: m.MemberInspector })));
 const EdgeInspector = lazy(() => import("@/components/fleet/InspectorDrawer").then((m) => ({ default: m.EdgeInspector })));
 const FleetMemoryDrawer = lazy(() => import("@/components/fleet/MemoryDrawer").then((m) => ({ default: m.MemoryDrawer })));
+// The team's public card is drawn by the SAME sheet the market/directory use
+// (one team, one look); lazy so the sheet's section components stay off the
+// cockpit's first paint.
+const AgentSpecSheet = lazy(() => import("@/components/packs/AgentSpecSheet").then((m) => ({ default: m.AgentSpecSheet })));
 
 // 「这条是代理裁决的吗」。裁决者从 `"deputy"` 变成了成员坐标
 // （`agent:<fleet>/<member>`，agent-decided-learning-loop 4.1），历史行仍是老字面量
@@ -1380,7 +1383,7 @@ export function FleetsPage() {
                           </Suspense>
                         </>
                       ) : (
-                        <p className="text-xs text-muted-foreground" data-testid="fleet-orchestration-empty">
+                        <p className="text-xs text-muted-foreground" data-testid="fleet-orchestration-undeclared">
                           {t("fleets.rail.noOrchestration")}
                         </p>
                       ),
@@ -1408,12 +1411,14 @@ export function FleetsPage() {
                               {publishedCard.description ? (
                                 <p className="line-clamp-2 text-xs text-muted-foreground">{publishedCard.description}</p>
                               ) : null}
-                              <AgentSpecSheet
-                                variant="compact"
-                                testIdPrefix="cockpit-team-card-sheet"
-                                roles={publishedCard.posts.map((p) => ({ id: p.id, name: p.title }))}
-                                skillCount={publishedCard.skills.length}
-                              />
+                              <Suspense fallback={null}>
+                                <AgentSpecSheet
+                                  variant="compact"
+                                  testIdPrefix="cockpit-team-card-sheet"
+                                  roles={publishedCard.posts.map((p) => ({ id: p.id, name: p.title }))}
+                                  skillCount={publishedCard.skills.length}
+                                />
+                              </Suspense>
                               {publishedCard.pricing ? (
                                 <span className="block text-[11px] text-muted-foreground">
                                   {t("teamDirectory.pricing.compact", {

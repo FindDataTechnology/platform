@@ -3699,7 +3699,24 @@
       "archive": "Archive",
       "dissolve": "Dissolve",
       "confirmArchive": "Archiving stops every cadence and freezes writes; history stays readable. Continue?",
-      "confirmDissolve": "Dissolving removes all materialized tasks; history rows stay. Continue?"
+      "confirmDissolve": "Dissolving removes all materialized tasks; history rows stay. Continue?",
+      "export": "Export template",
+      "exportOk": "Template exported",
+      "exportFailed": "Export failed",
+      "promote": "Promote to Studio"
+    },
+    "credentialPack": {
+      "title": "Team credentials",
+      "unreadable": "Unreadable",
+      "needFills": "{{count}} more to fill",
+      "ready": "Complete",
+      "loadFailed": "Failed to load: {{message}}",
+      "loading": "Loading…",
+      "reasonFallback": "No reason given",
+      "connect": "Connect",
+      "unknown": "{{count}} unknown",
+      "noCredential": "{{count}} without credential",
+      "missingPacks": "{{count}} missing packs"
     },
     "tree": {
       "empty": "No posts yet — start staffing one",

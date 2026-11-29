@@ -3699,7 +3699,24 @@
       "archive": "アーカイブ",
       "dissolve": "解散",
       "confirmArchive": "アーカイブすると全リズムが停止し書き込みは凍結されます。履歴は残ります。続けますか？",
-      "confirmDissolve": "解散すると実体化タスクを全削除します（履歴行は残ります）。続けますか？"
+      "confirmDissolve": "解散すると実体化タスクを全削除します（履歴行は残ります）。続けますか？",
+      "export": "テンプレートを書き出す",
+      "exportOk": "テンプレートを書き出しました",
+      "exportFailed": "書き出しに失敗",
+      "promote": "Studio へ昇格"
+    },
+    "credentialPack": {
+      "title": "チーム資格情報",
+      "unreadable": "読み取り不可",
+      "needFills": "あと {{count}} 件",
+      "ready": "揃っています",
+      "loadFailed": "読み込みに失敗：{{message}}",
+      "loading": "読み込み中…",
+      "reasonFallback": "理由の記載なし",
+      "connect": "接続する",
+      "unknown": "不明 {{count}}",
+      "noCredential": "資格情報なし {{count}}",
+      "missingPacks": "不足パッケージ {{count}}"
     },
     "tree": {
       "empty": "ポストがありません。編成を始めましょう",

@@ -3699,7 +3699,24 @@
       "archive": "Archivar",
       "dissolve": "Disolver",
       "confirmArchive": "Archivar detiene todos los ritmos y congela las escrituras; el historial se conserva. ¿Continuar?",
-      "confirmDissolve": "Disolver elimina las tareas materializadas; las filas de historial se conservan. ¿Continuar?"
+      "confirmDissolve": "Disolver elimina las tareas materializadas; las filas de historial se conservan. ¿Continuar?",
+      "export": "Exportar plantilla",
+      "exportOk": "Plantilla exportada",
+      "exportFailed": "Error al exportar",
+      "promote": "Ascender a Studio"
+    },
+    "credentialPack": {
+      "title": "Credenciales del equipo",
+      "unreadable": "Ilegible",
+      "needFills": "Faltan {{count}}",
+      "ready": "Completo",
+      "loadFailed": "Error al cargar: {{message}}",
+      "loading": "Cargando…",
+      "reasonFallback": "Sin motivo indicado",
+      "connect": "Conectar",
+      "unknown": "{{count}} desconocidos",
+      "noCredential": "{{count}} sin credencial",
+      "missingPacks": "{{count}} paquetes faltantes"
     },
     "tree": {
       "empty": "Aún no hay puestos: crea el primero",

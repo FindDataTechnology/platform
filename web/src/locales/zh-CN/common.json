@@ -3699,7 +3699,24 @@
       "archive": "归档",
       "dissolve": "解散",
       "confirmArchive": "归档将停止全部节奏并冻结写操作，历史保留。继续？",
-      "confirmDissolve": "解散将移除全部物化任务，历史行保留。继续？"
+      "confirmDissolve": "解散将移除全部物化任务，历史行保留。继续？",
+      "export": "导出模板",
+      "exportOk": "模板已导出",
+      "exportFailed": "导出失败",
+      "promote": "升格到 Studio"
+    },
+    "credentialPack": {
+      "title": "团队凭据包",
+      "unreadable": "读取失败",
+      "needFills": "还需 {{count}} 项",
+      "ready": "已齐",
+      "loadFailed": "读取失败：{{message}}",
+      "loading": "读取中…",
+      "reasonFallback": "未说明缺口",
+      "connect": "去连接",
+      "unknown": "未知凭据 {{count}}",
+      "noCredential": "无可用凭据 {{count}}",
+      "missingPacks": "缺失依赖包 {{count}}"
     },
     "tree": {
       "empty": "还没有岗位，点「建岗」开始组建",

@@ -3699,7 +3699,24 @@
       "archive": "Archiver",
       "dissolve": "Dissoudre",
       "confirmArchive": "L'archivage arrête chaque cadence et gèle les écritures ; l'historial reste lisible. Continuer ?",
-      "confirmDissolve": "Dissoudre supprime les tâches matérialisées ; les lignes d'historial restent. Continuer ?"
+      "confirmDissolve": "Dissoudre supprime les tâches matérialisées ; les lignes d'historial restent. Continuer ?",
+      "export": "Exporter le modèle",
+      "exportOk": "Modèle exporté",
+      "exportFailed": "Échec de l'export",
+      "promote": "Promouvoir vers Studio"
+    },
+    "credentialPack": {
+      "title": "Identifiants de l'équipe",
+      "unreadable": "Illisible",
+      "needFills": "{{count}} à remplir",
+      "ready": "Complet",
+      "loadFailed": "Échec du chargement : {{message}}",
+      "loading": "Chargement…",
+      "reasonFallback": "Aucune raison indiquée",
+      "connect": "Connecter",
+      "unknown": "{{count}} inconnus",
+      "noCredential": "{{count}} sans identifiant",
+      "missingPacks": "{{count}} paquets manquants"
     },
     "tree": {
       "empty": "Aucun poste — commencez par en créer un",

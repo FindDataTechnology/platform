@@ -1270,10 +1270,12 @@ test.describe("fleet inspector & design mode", () => {
     await page.goto(`/fleets/${FLEET_ID}`);
     const canvas = page.getByTestId("fleet-canvas");
     await expect(canvas.getByTestId("canvas-node-ceo")).toBeVisible({ timeout: 15000 });
-    await expect(page.getByTestId("design-panel")).toBeVisible();
 
-    // Enter design; the confirm is dead until a draft exists.
+    // The design entry lives in the team-profile rail; the controls appear above
+    // the canvas once design mode is on.
+    await expect(page.getByTestId("design-toggle")).toBeVisible();
     await page.getByTestId("design-toggle").click();
+    await expect(page.getByTestId("design-panel")).toBeVisible();
     await expect(page.getByTestId("design-kind")).toBeVisible();
     await expect(page.getByTestId("design-confirm")).toBeDisabled();
 
