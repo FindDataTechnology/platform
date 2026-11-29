@@ -12,6 +12,7 @@
 // sharing goes through authoring a pack draft.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { SkeletonList } from "@/components/ui/states-kit";
 import { showToast } from "@/components/ui/toast";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useTranslation } from "react-i18next";
@@ -465,7 +466,11 @@ export function CustomPresetsPage() {
           {error}
         </p>
       )}
-      {loading && <p className="text-sm text-muted-foreground">{t("common.loading")}</p>}
+      {loading && (
+        <div data-testid="custom-presets-loading" aria-busy="true">
+          <SkeletonList rows={3} />
+        </div>
+      )}
       {!loading && presets.length === 0 && (
         <p className="text-sm text-muted-foreground" data-testid="custom-presets-empty">
           {t("customPresets.empty")}

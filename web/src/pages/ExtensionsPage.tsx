@@ -10,6 +10,7 @@
 // install gates deep-link there via connectPath.
 
 import { useState } from "react";
+import { SkeletonList } from "@/components/ui/states-kit";
 import { useTranslation } from "react-i18next";
 import { McpInstalledView } from "@/components/extensions/McpInstalledView";
 import { McpMarketView } from "@/components/extensions/McpMarketView";
@@ -90,8 +91,8 @@ export function ExtensionsPage({ type }: ExtensionsPageProps) {
       {/* Content */}
       <div className="flex-1 overflow-auto">
         {loading && (
-          <div className="flex items-center justify-center h-full">
-            <div className="text-muted-foreground">{t("common.loading")}</div>
+          <div className="p-6" data-testid="extensions-loading" aria-busy="true">
+            <SkeletonList rows={4} />
           </div>
         )}
         {error && (

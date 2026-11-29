@@ -17,7 +17,7 @@ import { Label } from "@/components/ui/label";
 import { Card } from "@/components/ui/card";
 import { PageShell } from "@/components/ui/page-shell";
 import { StatusPill } from "@/components/ui/status-pill";
-import { EmptyState, ErrorState } from "@/components/ui/states-kit";
+import { EmptyState, ErrorState, SkeletonList } from "@/components/ui/states-kit";
 import { TeamAccountsCard } from "@/components/zhiyu/TeamAccountsCard";
 import { CopilotDockTrigger } from "@/components/CopilotDock";
 import type { StatusKind } from "@/lib/statusTokens"
@@ -166,6 +166,20 @@ export function ZhiyuPage() {
       setError((err as Error).message);
     }
   };
+
+  // First load (openspec: loading-state-sweep): `enabled === null` means the
+  // first read has not answered yet. Rendering the body here would claim
+  // 「还没有房间」 before the answer exists — the exact false-empty the fleets
+  // list already fixed. A skeleton keeps the header and page width stable.
+  if (enabled === null) {
+    return (
+      <PageShell data-testid="zhiyu-page" title={t("zhiyu.title")} bodyClassName="mx-auto w-full max-w-3xl">
+        <div className="flex flex-col gap-2 py-2" data-testid="zhiyu-loading" aria-busy="true">
+          <SkeletonList rows={4} />
+        </div>
+      </PageShell>
+    );
+  }
 
   if (enabled === false) {
     // Even the unavailable state keeps the surface's title — the page must

@@ -20,6 +20,7 @@ import { registryFor, useChatStore } from "@platform/core";
 import { listCacheClear, listCacheInvalidate } from "@/lib/listCache";
 import { studioHref, isCrossOrigin } from "@/lib/studio-origin";
 import { usePreviewStore } from "@/hooks/usePreviewStore";
+import { RouteSkeleton } from "@/components/ui/route-skeleton";
 import { useAuthStore } from "@/hooks/useAuth";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { Sidebar } from "@/components/Sidebar";
@@ -44,6 +45,7 @@ const DocumentsPage = lazy(() =>
 // host, web/ tree alias `@`).
 const AgentMarketPage = lazy(() => import("@/pages/AgentMarketPage").then((m) => ({ default: m.AgentMarketPage })));
 const DomainsPage = lazy(() => import("@/pages/DomainsPage").then((m) => ({ default: m.DomainsPage })));
+const DomainDetailPage = lazy(() => import("@/pages/DomainDetailPage").then((m) => ({ default: m.DomainDetailPage })));
 // 智能体详情页（pack-detail-as-page）：pack-detail 从市场弹窗升为独立地址，
 // 交易面（订阅/安装/部署/版本对比）全在这一页。
 const AgentPackDetailPage = lazy(() =>
@@ -131,10 +133,6 @@ const CopilotDock = lazy(() => import("@/components/CopilotDock").then((m) => ({
 // one more: a session that never previews a file should not download the
 // renderers (mammoth among them).
 const PreviewDrawer = lazy(() => import("@/components/preview/PreviewDrawer"));
-
-function RouteFallback() {
-  return <div className="p-6 text-sm text-muted-foreground">Loading…</div>;
-}
 
 export default function App() {
   const auth = useAuthStore();
@@ -295,7 +293,7 @@ export default function App() {
     return (
       <>
         {copilotHost}
-        <Suspense fallback={<RouteFallback />}>
+        <Suspense fallback={<RouteSkeleton />}>
           <SharePage />
         </Suspense>
       </>
@@ -309,7 +307,7 @@ export default function App() {
     return (
       <>
         {copilotHost}
-        <Suspense fallback={<RouteFallback />}>
+        <Suspense fallback={<RouteSkeleton />}>
           <ZhiyuEmbedPage />
         </Suspense>
       </>
@@ -412,7 +410,7 @@ export default function App() {
         {/* Inner render boundary (openspec: harden-spa-shell-resilience): a
             route-level crash or a stale-shell chunk failure degrades the
             CONTENT area only — the rail and nav above stay alive. */}
-        <ShellErrorBoundary><Suspense fallback={<RouteFallback />}>
+        <ShellErrorBoundary><Suspense fallback={<RouteSkeleton />}>
           <Routes location={routedLocation}>
             {/* Landing (add-role-landing-board): the server resolved WHERE this
                 user starts; the gate adds only the board-credential check it
@@ -438,6 +436,7 @@ export default function App() {
             <Route path="/memory" element={<MemoryPage />} />
             <Route path="/agents" element={<AgentMarketPage />} />
             <Route path="/domains" element={<DomainsPage />} />
+            <Route path="/domains/:id" element={<DomainDetailPage />} />
             {/* Must come after nothing and match longer than /agents: the
                 detail is a page address, shareable and reloadable. */}
             <Route path="/agents/:packId" element={<AgentPackDetailPage />} />
