@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { CatalogItem } from "./catalog-model";
@@ -212,6 +212,7 @@ function OntologyInstances({ domain, entityTypes }: { domain: string; entityType
   const [q, setQ] = useState("");
   const [st, setSt] = useState<InstState>({ loading: true, error: null, items: [], total: 0, offset: 0 });
   const [sel, setSel] = useState<string | null>(null);
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const timer = setTimeout(() => setQ(qInput), 300);
@@ -251,6 +252,19 @@ function OntologyInstances({ domain, entityTypes }: { domain: string; entityType
   useEffect(() => {
     load(0, false);
   }, [load]);
+
+  useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting) && !st.loading && st.offset < st.total) load(st.offset, true);
+      },
+      { rootMargin: "240px" },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [st.offset, st.total, st.loading, load]);
 
   return (
     <section className="space-y-3">
@@ -343,6 +357,7 @@ function OntologyInstances({ domain, entityTypes }: { domain: string; entityType
           {t("catalog.benchDetail.loadMore")}
         </button>
       )}
+      <div ref={sentinelRef} aria-hidden />
       <div className="space-y-2 border-t border-border pt-4">
         <h3 className="text-sm font-semibold">{t("catalog.benchDetail.graph")}</h3>
         <OntologyGraph domain={domain} />

@@ -105,6 +105,7 @@ export function OntologyGraph({ domain }: { domain: string }) {
   const [view, setView] = useState({ x: 0, y: 0, w: W, h: H });
   const [nodeFocus, setNodeFocus] = useState<string | null>(null);
   const [edgeFocus, setEdgeFocus] = useState<string | null>(null);
+  const [hoverEdge, setHoverEdge] = useState<string | null>(null);
   const bgDragRef = useRef<{ sx: number; sy: number; vx: number; vy: number; vw: number; vh: number } | null>(null);
   function zoomBy(f: number) {
     setView((v) => {
@@ -274,20 +275,32 @@ export function OntologyGraph({ domain }: { domain: string }) {
           const incidentNode = nodeFocus ? kindByKey.get(e.from) === nodeFocus || kindByKey.get(e.to) === nodeFocus : false;
           const matchesEdge = edgeFocus ? e.kind === edgeFocus : false;
           const eFiltered = (nodeFocus || edgeFocus) ? !(matchesEdge || incidentNode) : false;
+          const ekey = `${e.from}|${e.to}|${e.kind}`;
+          const showLabel = hoverEdge === ekey;
+          const mx = (a.x + b.x) / 2;
+          const my = (a.y + b.y) / 2;
           return (
-            <line
-              key={`${e.from}|${e.to}|${e.kind}`}
-              x1={a.x}
-              y1={a.y}
-              x2={b.x}
-              y2={b.y}
-              className={hot ? "text-primary" : "text-muted-foreground/40"}
-              stroke="currentColor"
-              strokeWidth={hot ? 1.8 : 1}
-              strokeOpacity={eFiltered ? 0.1 : neighbors && !hot ? 0.25 : 0.8}
-            >
-              <title>{`${e.from} —${e.kind}→ ${e.to}`}</title>
-            </line>
+            <g key={ekey} onPointerEnter={() => setHoverEdge(ekey)} onPointerLeave={() => setHoverEdge((v) => (v === ekey ? null : v))}>
+              <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="transparent" strokeWidth={12} />
+              <line
+                x1={a.x}
+                y1={a.y}
+                x2={b.x}
+                y2={b.y}
+                className={hot || showLabel ? "text-primary" : "text-muted-foreground/40"}
+                stroke="currentColor"
+                strokeWidth={hot || showLabel ? 1.8 : 1}
+                strokeOpacity={eFiltered ? 0.1 : neighbors && !hot ? 0.25 : 0.8}
+                pointerEvents="none"
+              >
+                <title>{`${e.from} —${e.kind}→ ${e.to}`}</title>
+              </line>
+              {showLabel && (
+                <text x={mx} y={my - 4} textAnchor="middle" className="fill-current text-[10px] text-foreground" style={{ paintOrder: "stroke", stroke: "var(--color-card)", strokeWidth: 3 }} pointerEvents="none">
+                  {e.kind}
+                </text>
+              )}
+            </g>
           );
         })}
         {nodes.map((n, i) => {
@@ -333,13 +346,13 @@ export function OntologyGraph({ domain }: { domain: string }) {
         })}
       </svg>
       {selectedNode && (
-        <EntityPanel node={selectedNode} edges={selectedEdges} onClose={() => setSelected(null)} onSelect={(k) => setSelected(k)} />
+        <EntityPanel node={selectedNode} edges={selectedEdges} domain={domain} onClose={() => setSelected(null)} onSelect={(k) => setSelected(k)} />
       )}
     </div>
   );
 }
 
-function EntityPanel({ node, edges, onClose, onSelect }: { node: GNode; edges: GEdge[]; onClose: () => void; onSelect: (key: string) => void }) {
+function EntityPanel({ node, edges, domain, onClose, onSelect }: { node: GNode; edges: GEdge[]; domain: string; onClose: () => void; onSelect: (key: string) => void }) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
   const attrs = node.attrs ? Object.entries(node.attrs) : [];
@@ -349,6 +362,9 @@ function EntityPanel({ node, edges, onClose, onSelect }: { node: GNode; edges: G
         <p className="font-mono text-xs break-all">{node.key}</p>
         <div className="flex items-center gap-3">
           {node.kind && <span className="rounded border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground">{node.kind}</span>}
+          <a href={`https://lawbench.finddatatech.cloud/d/${encodeURIComponent(domain)}/ontology`} target="_blank" rel="noreferrer" className="text-xs text-muted-foreground hover:text-foreground hover:underline">
+            {t("catalog.benchDetail.openLawbench")} ↗
+          </a>
           <button
             type="button"
             onClick={() => {
