@@ -141,6 +141,7 @@ export function PackDetailPage({
   // getPack 自己带 locale，切换语言后详情必须换成新语言的正文；重取期间保留
   // 旧内容，不退回骨架屏（读者刚切个语言不该看见整页闪一下）。
   const language = i18n.language;
+  const zh = (i18n.resolvedLanguage ?? i18n.language ?? "zh").toLowerCase().startsWith("zh");
   // 工具面披露（pack-tool-declaration-gate D4）：包里声明的是「用了哪些工具」，
   // 全量数来自 catalog 的 tool_list 快照（同一份数据源，不做实时探测）。迁移时
   // 漏了这一项会让「声明 2 / 全量 5 工具」退化成只报声明数。
@@ -186,6 +187,9 @@ export function PackDetailPage({
   // Deeds (surface-abilities-and-deeds): read separately so a slow/absent deeds
   // endpoint never blocks the pack itself. `null` = not loaded; [] = honest empty.
   const [deeds, setDeeds] = useState<PackDeeds | null>(null);
+  // 构成（规格书全量）可折叠：默认展开以不改变既有可读性与测试；能力/实绩已在
+  // 其前，读者可主动收起「逐项细看」。导航跳到折叠内的段时自动展开。
+  const [specOpen, setSpecOpen] = useState(true);
   useEffect(() => {
     if (!packId) {
       setDeeds(null);
@@ -238,7 +242,7 @@ export function PackDetailPage({
   // 当前章节高亮：IntersectionObserver 而不是自己算 scrollTop —— sticky 左栏、
   // 长短不一的段落让手工计算很容易漂。
   useEffect(() => {
-    if (state !== "ready") return;
+    if (state !== "ready" || !specOpen) return;
     const root = contentRef.current;
     if (!root) return;
     const els = sections
@@ -257,14 +261,23 @@ export function PackDetailPage({
     );
     for (const el of els) io.observe(el);
     return () => io.disconnect();
-  }, [state, sections]);
+  }, [state, sections, specOpen]);
 
   const jump = useCallback((id: string) => {
-    const el = contentRef.current?.querySelector(`[data-section="${id}"]`);
-    el?.scrollIntoView({ behavior: "smooth", block: "start" });
-    setActive(id);
-    suppressUntil.current = Date.now() + 900;
-  }, []);
+    const scroll = () => {
+      const el = contentRef.current?.querySelector(`[data-section="${id}"]`);
+      el?.scrollIntoView({ behavior: "smooth", block: "start" });
+      setActive(id);
+      suppressUntil.current = Date.now() + 900;
+    };
+    // A section inside the collapsed 构成 is only laid out after it opens.
+    if (!specOpen) {
+      setSpecOpen(true);
+      setTimeout(scroll, 0);
+    } else {
+      scroll();
+    }
+  }, [specOpen]);
 
   if (state === "missing") {
     return (
@@ -405,6 +418,18 @@ export function PackDetailPage({
             必须能在内容里一步跳到，套一个大容器会让 Skills/Tools/Memory/Board
             全落到「角色」上。 */}
         <div className="mt-8">
+          <div className="mb-2 flex justify-end">
+            <button
+              type="button"
+              onClick={() => setSpecOpen((v) => !v)}
+              aria-expanded={specOpen}
+              data-testid="pack-spec-toggle"
+              className="rounded-md border border-border px-2.5 py-1 text-xs text-muted-foreground hover:border-primary/50"
+            >
+              {specOpen ? (zh ? "收起构成" : "Collapse build") : (zh ? "展开构成" : "Expand build")}
+            </button>
+          </div>
+          <div hidden={!specOpen} data-testid="pack-spec-body">
           <AgentSpecSheet
             variant="full"
             sectionAnchors
@@ -437,6 +462,7 @@ export function PackDetailPage({
             skillHref={(name) => `/api/packs/${pack.id}/versions/${pack.version}/skills/${encodeURIComponent(name)}.md`}
             lineage={(pack.manifest?.provenance as { forkOf?: { packId: string; version: number } } | undefined)?.forkOf ?? null}
           />
+          </div>
         </div>
 
         {/* 能力视图（capability-layer）：把后端已推导的三轴条目表呈现出来。
