@@ -41,6 +41,14 @@ export function DomainDetailView({ id }: { id: string }) {
         <p className="mt-1 text-sm text-muted-foreground">{pick(d.tagline, d.tagline_en)}</p>
       </div>
 
+      {d.demo?.agent ? (
+        <section className="space-y-1 rounded-lg border border-border bg-muted/30 p-3" data-testid="domain-agent">
+          <h2 className="font-mono text-xs uppercase tracking-wide text-muted-foreground">{zh ? "谁在帮你" : "Who helps you"}</h2>
+          <p className="text-sm font-medium">{pick(d.demo.agent.name, d.demo.agent.name_en)}</p>
+          <p className="text-sm text-muted-foreground">{pick(d.demo.agent.blurb, d.demo.agent.blurb_en)}</p>
+        </section>
+      ) : null}
+
       {d.dossier ? (
         <>
           <section className="space-y-2">
@@ -66,6 +74,19 @@ export function DomainDetailView({ id }: { id: string }) {
             </div>
             <p className="text-sm"><a href={DEMO} target="_blank" rel="noopener noreferrer" className="text-primary no-underline">{zh ? "打开 demo 沙箱 ↗" : "Open the demo sandbox ↗"}</a></p>
           </section>
+          {d.demo?.steps && d.demo.steps.length > 0 ? (
+            <section className="space-y-2" data-testid="domain-steps">
+              <h2 className="font-mono text-xs uppercase tracking-wide text-muted-foreground">{zh ? "怎么试" : "How to try"}</h2>
+              <ol className="space-y-1.5">
+                {d.demo.steps.map((s, i) => (
+                  <li key={s.zh} className="flex gap-2 text-sm leading-6">
+                    <span className="shrink-0 font-mono text-xs text-muted-foreground">{i + 1}</span>
+                    <span>{pick(s.zh, s.en)}</span>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          ) : null}
         </>
       ) : null}
 
