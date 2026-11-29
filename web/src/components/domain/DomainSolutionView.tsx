@@ -187,6 +187,7 @@ export function DomainSolutionView({
       ? sample.source
       : `${sample.source} · ${sample.as_of}`
     : pick(d.lineLabel, d.lineLabel_en);
+  const scrollDemo = () => document.getElementById("domain-demo")?.scrollIntoView({ behavior: "smooth", block: "start" });
   const included = dossier?.included;
   const faq = dossier?.faq ?? [];
   const ex = dossier?.example_exchange;
@@ -211,7 +212,7 @@ export function DomainSolutionView({
           </div>
           <div className="mt-6 flex flex-wrap gap-2.5">
             {canLink ? <a href={d.entry.url} target="_blank" rel="noopener noreferrer" className="inline-flex rounded-lg bg-primary px-5 py-2.5 text-[0.92rem] font-semibold text-primary-foreground no-underline">{zh ? "打开" : "Open"} ↗</a> : null}
-            {d.demo ? <a href="#domain-demo" className="inline-flex rounded-lg border border-border px-4 py-2.5 text-[0.9rem] no-underline hover:border-primary/60">{zh ? "现场试" : "Try it"} ↓</a> : null}
+            {d.demo ? <button type="button" onClick={scrollDemo} className="inline-flex rounded-lg border border-border px-4 py-2.5 text-[0.9rem] hover:border-primary/60">{zh ? "现场试" : "Try it"} ↓</button> : null}
           </div>
         </div>
 
@@ -233,7 +234,7 @@ export function DomainSolutionView({
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 font-mono text-[0.66rem] text-muted-foreground">
             <span className="max-w-[78%] truncate">{heroSource}</span>
-            {d.demo ? <a href="#domain-demo" className="text-primary no-underline">{zh ? "看完整走法" : "See the walkthrough"} →</a> : null}
+            {d.demo ? <button type="button" onClick={scrollDemo} className="text-primary">{zh ? "看完整走法" : "See the walkthrough"} →</button> : null}
           </div>
         </aside>
       </section>
