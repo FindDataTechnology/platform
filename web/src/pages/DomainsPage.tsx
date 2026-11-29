@@ -56,7 +56,8 @@ export function DomainsPage() {
                   const body = (
                     <>
                       <span className="text-sm font-semibold">{pick(d.label, d.label_en)}</span>
-                      <span className="text-sm text-muted-foreground">{pick(d.intro ?? d.tagline, d.intro_en ?? d.tagline_en)}</span>
+                      {d.demo?.agent ? <span className="font-mono text-[0.7rem] text-primary">{pick(d.demo.agent.name, d.demo.agent.name_en)}</span> : null}
+                      <span className="text-sm text-muted-foreground">{pick(d.dossier?.outcomes?.[0]?.zh ?? d.intro ?? d.tagline, d.dossier?.outcomes?.[0]?.en ?? d.intro_en ?? d.tagline_en)}</span>
                       <span className="mt-1 flex flex-wrap items-center gap-2 text-xs">
                         {/* py-1 rather than the tighter pill: this badge sits inside the
                             card's <a>, so it is not itself a hit target — but the
