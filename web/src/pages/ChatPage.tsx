@@ -7,6 +7,7 @@ import { Chat } from "@/components/Chat";
 import { ChatHeader } from "@/components/ChatHeader";
 import { useBranding } from "@/hooks/useAppConfig";
 import { ChatWelcome } from "@/components/ChatWelcome";
+import { parseDomainEntry } from "@/lib/domainEntry";
 import { Composer } from "@/components/Composer";
 import { PlanPanel } from "@/components/PlanPanel";
 import { MemoryRecallCard } from "@/components/MemoryRecallCard";
@@ -56,9 +57,10 @@ export function ChatPage({ send, onToggleNav }: Props) {
   // Domain entry (domain-demo-core-flow): the demo site hands us the domain id
   // and its one-line request. They ride the URL so the SSO redirect preserves
   // them; the guide renders before any generic onboarding.
-  const domainParam = searchParams.get("domain");
-  const promptParam = searchParams.get("prompt");
-  const autoSend = searchParams.get("autosend") === "1";
+  const domainEntry = parseDomainEntry(searchParams.toString());
+  const domainParam = domainEntry.domain;
+  const promptParam = domainEntry.prompt;
+  const autoSend = domainEntry.autosend;
   const presetAgent = deeplink.preset || null;
   // Cluster binding is the install-guidory story; the dock has none.
   const presetCluster = !embedMode ? deeplink.cluster || null : null;
