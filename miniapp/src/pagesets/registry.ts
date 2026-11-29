@@ -46,6 +46,8 @@ export const PAGESETS: readonly PagesetDef[] = [
       "crm.visit.write",
       "alert.handle",
       "statement.confirm.proxy",
+      "aftersale.disposition.read",
+      "aftersale.disposition.write",
       "ai.chat",
     ],
     pages: [
@@ -55,6 +57,7 @@ export const PAGESETS: readonly PagesetDef[] = [
       { id: "se-lead-visit", path: "pages/se/lead-visit", title: "线索/拜访登记", requiredGrants: ["crm.visit.write"] },
       { id: "se-order-proxy", path: "pages/se/order-proxy", title: "代客下单", requiredGrants: ["order.write.proxy"] },
       { id: "se-order-track", path: "pages/se/order-track", title: "名下订单跟进", requiredGrants: [] },
+      { id: "se-aftersale-desk", path: "pages/se/aftersale-desk", title: "售后处置", requiredGrants: ["aftersale.disposition.write"] },
       { id: "se-alert-inbox", path: "pages/se/alert-inbox", title: "预警收件箱", requiredGrants: ["alert.handle"] },
       { id: "se-alert-handle", path: "pages/se/alert-handle", title: "预警处置（拍板）", requiredGrants: ["alert.handle"] },
       { id: "se-invoice-audit", path: "pages/se/invoice-audit", title: "开票审核", requiredGrants: ["alert.handle"] },

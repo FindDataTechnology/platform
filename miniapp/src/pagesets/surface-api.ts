@@ -189,6 +189,25 @@ export interface SeInvoiceDecideResult {
   note?: string | null;
 }
 
+export interface SeAftersaleRow {
+  requestId?: string;
+  orderId?: string;
+  customerId?: string;
+  kind?: string;
+  status?: string;
+  status_note?: string;
+  submitted_at?: string;
+  reject_reason?: string | null;
+  settlement_ref?: string | null;
+}
+
+export interface SeAftersaleDetail extends SeAftersaleRow {
+  lines?: Array<{ product?: string; qty?: string; unit?: string | null; applied_total?: string }>;
+  timeline?: Array<{ status?: string; at?: string; note?: string; reason?: string | null }>;
+  dispositions?: Array<Record<string, unknown>>;
+  next_action?: string;
+}
+
 export interface SeApi {
   workspace(): Promise<SeWorkspaceData>;
   customers(params: { keyword?: string; offset?: number; limit?: number }): Promise<Envelope<SeCustomerRow>>;
@@ -212,6 +231,12 @@ export interface SeApi {
   pushStatement(statementId: string, body: { channel?: string }): Promise<Record<string, unknown>>;
   invoiceAuditList(params: { status?: string; from?: string; to?: string; offset?: number; limit?: number }): Promise<Envelope<SeInvoiceRow>>;
   invoiceDecide(requestId: string, body: { decision: "accepted" | "rejected"; note?: string }): Promise<SeInvoiceDecideResult>;
+  aftersaleQueue(params: { status?: string; offset?: number; limit?: number }): Promise<Envelope<SeAftersaleRow>>;
+  aftersaleDetail(requestId: string): Promise<SeAftersaleDetail>;
+  aftersaleAccept(requestId: string, body?: { note?: string }): Promise<SeAftersaleDetail>;
+  aftersaleProcessing(requestId: string, body?: { note?: string }): Promise<SeAftersaleDetail>;
+  aftersaleComplete(requestId: string, body: { inventoryRef: string; note?: string }): Promise<SeAftersaleDetail>;
+  aftersaleReject(requestId: string, body: { reason: string }): Promise<SeAftersaleDetail>;
 }
 
 export function makeSeApi(transport: ErpTransport, headers: HeadersProvider): SeApi {
@@ -235,6 +260,16 @@ export function makeSeApi(transport: ErpTransport, headers: HeadersProvider): Se
     invoiceAuditList: (p) => list<SeInvoiceRow>(`/se/invoice-requests${q(p)}`),
     invoiceDecide: (id, body) =>
       obj<SeInvoiceDecideResult>(`/se/invoice-requests/${seg(id)}/decide`, { method: "POST", body }),
+    aftersaleQueue: (p) => list<SeAftersaleRow>(`/se/aftersale-requests${q(p)}`),
+    aftersaleDetail: (id) => obj<SeAftersaleDetail>(`/se/aftersale-requests/${seg(id)}`),
+    aftersaleAccept: (id, body) =>
+      obj<SeAftersaleDetail>(`/se/aftersale-requests/${seg(id)}/accept`, { method: "POST", body: body ?? {} }),
+    aftersaleProcessing: (id, body) =>
+      obj<SeAftersaleDetail>(`/se/aftersale-requests/${seg(id)}/processing`, { method: "POST", body: body ?? {} }),
+    aftersaleComplete: (id, body) =>
+      obj<SeAftersaleDetail>(`/se/aftersale-requests/${seg(id)}/complete`, { method: "POST", body }),
+    aftersaleReject: (id, body) =>
+      obj<SeAftersaleDetail>(`/se/aftersale-requests/${seg(id)}/reject`, { method: "POST", body }),
   };
 }
 

@@ -37,6 +37,7 @@ export default defineAppConfig({
     "pages/se/lead-visit",
     "pages/se/order-proxy",
     "pages/se/order-track",
+    "pages/se/aftersale-desk",
     "pages/se/alert-inbox",
     "pages/se/alert-handle",
     "pages/se/invoice-audit",
