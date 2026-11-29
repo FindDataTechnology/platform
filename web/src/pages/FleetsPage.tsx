@@ -1603,21 +1603,25 @@ export function FleetsPage() {
         />
       ) : null}
       {teamMemoryOpen ? (
-        <Suspense fallback={<div className="fixed inset-y-0 right-0 z-40 w-96 max-w-[90vw] border-l border-border bg-card p-4"><Skeleton className="mb-3 h-5 w-2/5" /><Skeleton className="mb-2 h-3 w-full" /><Skeleton className="mb-2 h-3 w-5/6" /><Skeleton className="h-3 w-4/6" /></div>}>
-          <FleetMemoryDrawer
-            agentId={null}
-            packId={((detail?.fleet as unknown as { sourceTemplate?: { packId?: string } | null } | null)?.sourceTemplate?.packId) ?? null}
-            onClose={() => setTeamMemoryOpen(false)}
-          />
+        <Suspense fallback={<div className="fixed inset-y-0 right-0 z-50 w-96 max-w-[90vw] border-l border-border bg-card p-4"><Skeleton className="mb-3 h-5 w-2/5" /><Skeleton className="mb-2 h-3 w-full" /><Skeleton className="mb-2 h-3 w-5/6" /><Skeleton className="h-3 w-4/6" /></div>}>
+          <div className="fixed inset-y-0 right-0 z-50 flex w-96 max-w-[90vw] flex-col overflow-y-auto border-l border-border bg-card">
+            <FleetMemoryDrawer
+              agentId={null}
+              packId={((detail?.fleet as unknown as { sourceTemplate?: { packId?: string } | null } | null)?.sourceTemplate?.packId) ?? null}
+              onClose={() => setTeamMemoryOpen(false)}
+            />
+          </div>
         </Suspense>
       ) : null}
       {memoryFor ? (
-        <Suspense fallback={<div className="fixed inset-y-0 right-0 z-40 w-96 max-w-[90vw] border-l border-border bg-card p-4"><Skeleton className="mb-3 h-5 w-2/5" /><Skeleton className="mb-2 h-3 w-full" /><Skeleton className="mb-2 h-3 w-5/6" /><Skeleton className="h-3 w-4/6" /></div>}>
-          <FleetMemoryDrawer
-            agentId={memoryFor.target?.id ?? null}
-            packId={((detail?.fleet as unknown as { sourceTemplate?: { packId?: string } | null } | null)?.sourceTemplate?.packId) ?? null}
-            onClose={() => setMemoryFor(null)}
-          />
+        <Suspense fallback={<div className="fixed inset-y-0 right-0 z-50 w-96 max-w-[90vw] border-l border-border bg-card p-4"><Skeleton className="mb-3 h-5 w-2/5" /><Skeleton className="mb-2 h-3 w-full" /><Skeleton className="mb-2 h-3 w-5/6" /><Skeleton className="h-3 w-4/6" /></div>}>
+          <div className="fixed inset-y-0 right-0 z-50 flex w-96 max-w-[90vw] flex-col overflow-y-auto border-l border-border bg-card">
+            <FleetMemoryDrawer
+              agentId={memoryFor.target?.id ?? null}
+              packId={((detail?.fleet as unknown as { sourceTemplate?: { packId?: string } | null } | null)?.sourceTemplate?.packId) ?? null}
+              onClose={() => setMemoryFor(null)}
+            />
+          </div>
         </Suspense>
       ) : null}
       {drawerFor ? (
