@@ -2388,6 +2388,7 @@ export function registerPackRoutes(app, {
     let billing = { linked: false };
     let billingKeys = {}; // agentId → pk_ reference (descriptor carries these)
     const billingKeyValues = new Map(); // keyRef → plaintext (never logged)
+    const mintedKeyIds = []; // auto-minted keys to delete if this deploy fails
     const agentKeyValues = new Map(); // agentId → plaintext deployment key (lane checks only)
     const providedKeys = req.body?.billingKeys;
     const keyInvalid = (reason, detail) =>
@@ -2540,6 +2541,7 @@ export function registerPackRoutes(app, {
             billingKeys[agentId] = ref;
             billingKeyValues.set(ref, minted.key);
             agentKeyValues.set(agentId, minted.key);
+            if (minted.id != null) mintedKeyIds.push(minted.id);
           } catch (e) {
             console.warn(`[packs] auto-mint failed for ${agentId}: ${e?.message || e}`);
           }
@@ -2552,6 +2554,9 @@ export function registerPackRoutes(app, {
         // that does not touch their entries.
         for (const agentId of deployIds) {
           if (billingKeys[agentId] == null) {
+            // Clean up partial mints: a deploy that cannot bind every agent
+            // must not leave orphan keys behind.
+            for (const kid of mintedKeyIds) { try { await sub2api.deleteUserApiKey(kid); } catch { /* best-effort */ } }
             return res.status(400).json({
               error: `agent '${agentId}' is a serving agent and needs a sub2api key — auto-mint was unavailable, paste a key from your billing panel (Logto sign-in) or check the 词元 minting config`,
               code: "BILLING_KEY_REQUIRED",
@@ -2889,6 +2894,8 @@ export function registerPackRoutes(app, {
         ...runnerPlacement, // fleet row wins over the env default (sharding D2)
       });
     } catch (err) {
+      // Same compensation on a failed registry push: minted keys go back.
+      for (const kid of mintedKeyIds) { try { await sub2api.deleteUserApiKey(kid); } catch { /* best-effort */ } }
       const status = Number.isInteger(err?.status) && err.status >= 400 ? err.status : 502;
       return res.status(status).json({ error: err.message });
     }
