@@ -399,13 +399,18 @@ export function registerPackRoutes(ctx) {
   // ── Deeds (surface-abilities-and-deeds) ───────────────────────────────────
   //
   // The cell knows what actually ran here: the pack's own turns over the usage
-  // table. That is the honest "做过什么" for an INSTALLED pack; an un-installed
-  // pack has no cell-side runtime truth, so it falls back to template shape
-  // with no deeds. Fleet report rows live behind the fleet store and are
-  // deliberately NOT read here yet — a missing source degrades to "no deed",
-  // never to a fabricated one (spec: pack-deeds-evidence, independent degrade).
+  // table and the linked fleets' latest post reports. That is the honest
+  // "做过什么" for an INSTALLED pack; an un-installed pack has no cell-side
+  // runtime truth, so it falls back to template shape with no deeds. Either
+  // source missing degrades to "no deed", never to a fabricated one
+  // (spec: pack-deeds-evidence, independent degrade).
+  //
+  // Read gate is IDENTITY, not manage: any signed-in viewer may read aggregate
+  // deeds (numbers/timestamps only — no prompts, sessions or secrets). The
+  // mutation routes above keep requireMcpManage; this one is read-only.
   app.get("/api/mypacks/:packId/deeds", (req, res) => {
-    if (!requireGate(req, res)) return;
+    if (!dbGate(req, res)) return;
+    if (ctx.authEnabled && !req.user) return res.status(401).json({ error: "Authentication required" });
     const packId = req.params.packId;
     const installed = db.listInstalledPacks().find((p) => p.packId === packId);
     const mode = installed ? DEED_MODE.instance : DEED_MODE.template;
