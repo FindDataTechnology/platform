@@ -73,7 +73,11 @@ export async function stampTaskCosts({
     const starts = cards.map((c) => Date.parse(c.flow?.stakedAt ?? c.history?.[0]?.time ?? "")).filter(Number.isFinite);
     if (starts.length > 0) {
       try {
-        rows = await readUsageWindowCached({ start: Math.min(...starts), end: now, env, fetchImpl, maxWaitMs: 15_000 });
+        // Short TTL for the stamper specifically: a row is written AFTER the
+        // turn ends, so a 5-minute cache would keep serving the pre-write read
+        // and report "no lineage" for a card that already has one. One read per
+        // tick is the cost of matching within a minute of the turn.
+        rows = await readUsageWindowCached({ start: Math.min(...starts), end: now, env, fetchImpl, ttlMs: 60_000, maxWaitMs: 15_000 });
       } catch {
         rows = [];
       }
