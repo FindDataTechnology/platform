@@ -196,6 +196,9 @@ export class DshBridge {
   // HOW LONG the blocking restart has been running: "already in progress" alone
   // reads like a collision, and a 3-minute-old one is a wedged spawn instead.
   #restartingSince = 0;
+  // Set inside restart()'s catch, acted on inside its finally: the backoff has
+  // to start after #restarting is cleared, or #onExit skips itself.
+  #restartAfterFailedSpawn = false;
   #generation = 0;
 
   constructor({ onEvent, provider, model, effort, declaredEffortsFor = null, cwd, mcpPatchPath, skillsPatchPath, presetsPatchPath, permissionsPatchPath, toolSearchPatchPath, chartBindPatchPath, userQuestionsPatchPath, pluginSupplyPatchPath, saveLibraryPatchPath, costAttributionPatchPath, profilePatchPath, agentPreset, env } = {}) {
