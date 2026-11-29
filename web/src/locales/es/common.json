@@ -5796,6 +5796,7 @@
       "mcp": "Servicios MCP",
       "facade": "Fachadas",
       "data-anchor": "Datos oficiales",
+      "bench-asset": "Activos de bench",
       "plugin": "Complementos"
     },
     "speciesDesc": {
@@ -5804,6 +5805,7 @@
       "mcp": "Un servicio de herramientas que el modelo puede invocar, con resumen humano y breve para máquinas.",
       "facade": "Un agente que ya está en marcha: conversa con él directamente. Algunos se despliegan desde un paquete del mercado: el paquete es lo que puedes instalar, el agente es lo que ya corre.",
       "data-anchor": "Puntos de datos oficiales citables: fuentes externas (institutos de estadística, el Banco Mundial) y los indicadores individuales derivados. Primero se listan las fuentes; los indicadores se despliegan.",
+      "bench-asset": "Activos de conocimiento publicados por el bench (reglas, conjuntos gold, suites de evaluación y versiones de ontología): cada uno con versión, digest y número de entradas, de solo lectura y verificable. El contenido nunca sale de la superficie pública.",
       "plugin": "Un complemento que amplía las capacidades del entorno de ejecución."
     },
     "searchPlaceholder": "Buscar materiales…",

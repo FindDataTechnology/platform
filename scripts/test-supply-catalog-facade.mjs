@@ -66,8 +66,8 @@ test("a serving status is not overwritten by the undeployed default", () => {
 
 test("the species enumeration is untouched", async () => {
   const mod = await import("../facet/supply-catalog.js");
-  assert.deepEqual(mod.SUPPLY_SPECIES, ["pack", "skill", "mcp", "facade", "data-anchor", "plugin"]);
-  assert.equal(mod.SUPPLY_SPECIES_VERSION, 2);
+  assert.deepEqual(mod.SUPPLY_SPECIES, ["pack", "skill", "mcp", "facade", "data-anchor", "bench-asset", "plugin"]);
+  assert.equal(mod.SUPPLY_SPECIES_VERSION, 3);
 });
 
 test("the fallback annotation never yields an empty whenToUse", () => {

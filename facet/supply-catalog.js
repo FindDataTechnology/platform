@@ -43,8 +43,8 @@ const FIVE_LOCALES = ["zh", "en", "ja", "es", "fr"];
 // species — a plugin is a material a deployment may supply, distinct from the
 // pack that happens to carry one. The operator's curated plugin catalogue and
 // the 申请供应 request flow both key off this value.
-export const SUPPLY_SPECIES = ["pack", "skill", "mcp", "facade", "data-anchor", "plugin"];
-export const SUPPLY_SPECIES_VERSION = 2;
+export const SUPPLY_SPECIES = ["pack", "skill", "mcp", "facade", "data-anchor", "bench-asset", "plugin"];
+export const SUPPLY_SPECIES_VERSION = 3;
 
 // The public route slug of a deployed agent — pinned by
 // the vendored `facet/contract/agent-identity.fixture.json` (owner:
@@ -259,6 +259,46 @@ export function projectAnchorEntries(anchors, { asOf = null, attach = null } = {
   return out;
 }
 
+// 已发布资产投影（bench-asset-listing）：把 bench 匿名概览的 assets[] 映射成
+// 目录行。只读身份投影，源里没有的字段就是 null，绝不补默认值；status
+// 为 missing 的行保留原因（篡改/缺发布记录在投影端已判），不冒充正常条目。
+export function projectBenchEntries(assets, { asOf = null } = {}) {
+  const out = { assets: [], dropped: 0, coerced: 0 };
+  if (!Array.isArray(assets)) return out;
+
+  for (const a of assets) {
+    if (!a || typeof a !== "object") { out.dropped += 1; continue; }
+    const domain = typeof a.domain_key === "string" ? a.domain_key.trim() : "";
+    const kind = typeof a.kind === "string" ? a.kind.trim() : "";
+    // 没有 domain+kind 就没有稳定键，无法安全展示 —— 丢弃并计数（可见降级）。
+    if (!domain || !kind) { out.dropped += 1; continue; }
+
+    const version = Number.isFinite(a.version) ? a.version : null;
+    if (version == null) out.coerced += 1;
+    const digest = typeof a.digest === "string" && a.digest ? a.digest : null;
+    if (digest == null) out.coerced += 1;
+    const entryCount = Number.isFinite(a.entry_count) ? a.entry_count : null;
+    const missing = a.status === "missing";
+    const label = typeof a.label === "string" && a.label.trim() ? a.label.trim() : kind;
+
+    out.assets.push({
+      id: `${domain}:${kind}`,
+      label,
+      kind,
+      domain_key: domain,
+      version,
+      digest,
+      published_at: a.published_at ?? null,
+      entry_count: entryCount,
+      status: missing ? "missing" : "ok",
+      reason: missing ? (typeof a.reason === "string" ? a.reason : "missing") : null,
+      source: "bench-overview",
+      as_of: asOf,
+    });
+  }
+  return out;
+}
+
 // Synthesize the production annotation shape from raw text (zh in all five
 // slots, honest provenance) — the honest-fallback posture the spec names for
 // species not yet covered by an annotation pass.
@@ -386,6 +426,7 @@ export function registerSupplyCatalogRoutes(app, {
   deploymentsFn = () => [], // facet's own deployment bookkeeping (join source)
   facadeSource, // createSource over the 万星 public catalog
   anchorSource, // createSource over the DAAS export
+  benchSource, // createSource over the bench anonymous overview (assets[])
   refreshFn = null, // optional forced refresh before serving (tests inject noop)
   // Registry AgentCards (unify-supply-spine-lineage 5.2): a second source for
   // the facade species. `() => []` when the registry leg is not wired.
@@ -462,6 +503,47 @@ export function registerSupplyCatalogRoutes(app, {
     res.json({ anchors, dropped, coerced, as_of: asOf });
   });
 
+
+  // 已发布资产（bench 资产 + 本体版本）：源缺席如实空集；上游资产段报错时
+  // 回空资产 + upstream_error，绝不回退旧清单或摆拍条目。
+  app.get("/api/bench-assets-catalog", async (_req, res) => {
+    if (typeof refreshFn === "function") await refreshFn().catch(() => {});
+    else await benchSource?.ensureFresh().catch(() => {});
+    const payload = benchSource?.snapshot;
+    if (!benchSource?.configured() || !payload) {
+      return res.json({ assets: [], source_absent: true });
+    }
+    const asOf = payload.as_of ?? benchSource.asOf ?? null;
+    if (payload.assets_error) {
+      return res.json({ assets: [], as_of: asOf, upstream_error: String(payload.assets_error) });
+    }
+    // 「bench 和 ontology 都要有」：ontology_versions 在概览里是单独一段，这里把
+    // 它与 assets[] 合成同一条资产清单——本体版本以 kind:"ontology" 参与，
+    // entry_count 取实体+关系数；缺 label 由 catalog-model 本地化。
+    const ontology = Array.isArray(payload.ontology_versions)
+      ? payload.ontology_versions.map((v) => {
+          const counts = v && typeof v.counts === "object" ? v.counts : {};
+          const ent = Number.isFinite(counts.entities) ? counts.entities : 0;
+          const rel = Number.isFinite(counts.relations) ? counts.relations : 0;
+          return {
+            domain_key: v && v.domain_key,
+            kind: "ontology",
+            version: v && v.version,
+            digest: v && v.digest,
+            published_at: v && v.published_at,
+            entry_count: ent + rel,
+            status: "ok",
+          };
+        })
+      : [];
+    const combined = [...ontology, ...(Array.isArray(payload.assets) ? payload.assets : [])];
+    const { assets, dropped, coerced } = projectBenchEntries(combined, { asOf });
+    if (dropped || coerced) {
+      console.warn(`[supply-catalog] bench-asset projection: dropped=${dropped} coerced=${coerced} of ${combined.length}`);
+    }
+    res.json({ assets, dropped, coerced, as_of: asOf });
+  });
+
   return { deploymentBySlug };
 }
 
@@ -481,13 +563,21 @@ export function initSupplyCatalog(app, { resolveUser, registry, facadeAnnotation
     token: (process.env.DAAS_CATALOG_TOKEN || "").trim(),
     label: "daas-catalog",
   });
+  // bench 匿名概览（同一条 /api/public/overview）：assets[] 为已发布资产的身份投影。
+  const benchSource = createSource({
+    url: (process.env.BENCH_OVERVIEW_URL || "").trim(),
+    token: (process.env.BENCH_OVERVIEW_TOKEN || "").trim(),
+    label: "bench-overview",
+  });
   facadeSource.start();
   anchorSource.start();
+  benchSource.start();
   return registerSupplyCatalogRoutes(app, {
     resolveUser,
     deploymentsFn: () => registry?.allDeployments?.() ?? [],
     facadeSource,
     anchorSource,
+    benchSource,
     facadeAnnotationFn,
     // The registry's agent leg lives in the bridge (getAgentEntries), not on
     // the pack registry object. Mapped here to the card shape the projector

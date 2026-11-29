@@ -112,6 +112,37 @@ test("data-anchor carries its kind as a badge", () => {
   assert.deepEqual(item.badges, ["indicator"]);
 });
 
+test("bench-asset carries version/digest/entry-count, and missing stays missing", () => {
+  const ok = toCatalogItem("bench-asset", {
+    id: "legal:rubric", label: "评分规则", kind: "rubric", domain_key: "legal",
+    version: 2, digest: "abc123", entry_count: 11, status: "ok",
+  }, "zh");
+  assert.equal(ok.key, "bench-asset:legal:rubric");
+  assert.equal(ok.title, "评分规则");
+  assert.match(ok.summary, /legal/);
+  assert.match(ok.summary, /v2/);
+  assert.match(ok.summary, /11 条目/);
+  assert.deepEqual(ok.badges, ["rubric"]);
+
+  const missing = toCatalogItem("bench-asset", {
+    id: "legal:sample", kind: "sample", domain_key: "legal",
+    version: 1, digest: null, entry_count: null, status: "missing", reason: "digest-mismatch",
+  }, "en");
+  assert.deepEqual(missing.badges, ["sample", "digest-mismatch"]);
+
+  assert.equal(toCatalogItem("bench-asset", { kind: "rubric" }), null);
+
+  const onto = toCatalogItem("bench-asset", {
+    id: "legal:ontology", kind: "ontology", domain_key: "legal",
+    version: 2, digest: "x", entry_count: 6, status: "ok",
+  }, "zh");
+  assert.equal(onto.title, "本体");
+  assert.equal(toCatalogItem("bench-asset", {
+    id: "legal:ontology", kind: "ontology", domain_key: "legal",
+    version: 2, digest: "x", entry_count: 6, status: "ok",
+  }, "en").title, "Ontology");
+});
+
 test("an entry with no identity is dropped, not given a fabricated id", () => {
   assert.equal(toCatalogItem("pack", { description: "no name" }), null);
   assert.equal(toCatalogItem("mcp", {}), null);

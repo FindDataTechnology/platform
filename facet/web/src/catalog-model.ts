@@ -20,7 +20,7 @@
 //
 // 纯函数，可在 node 下直接测（.ts 而非 .tsx，理由同 gallery-model.ts）。
 
-export type Species = "pack" | "skill" | "mcp" | "facade" | "data-anchor" | "plugin";
+export type Species = "pack" | "skill" | "mcp" | "facade" | "data-anchor" | "bench-asset" | "plugin";
 
 /** 一个物种在目录页里怎么被取、被叫、被展示。 */
 export type SpeciesSpec = {
@@ -44,6 +44,7 @@ export const SPECIES_SPECS: SpeciesSpec[] = [
   { species: "mcp", endpoint: "/api/mcp-catalog", listKey: "servers", hasDepth: true },
   { species: "facade", endpoint: "/api/facades-catalog", listKey: "facades", hasDepth: false },
   { species: "data-anchor", endpoint: "/api/data-anchors-catalog", listKey: "anchors", hasDepth: false },
+  { species: "bench-asset", endpoint: "/api/bench-assets-catalog", listKey: "assets", hasDepth: false },
 ];
 
 export function specFor(species: Species): SpeciesSpec | undefined {
@@ -270,6 +271,44 @@ export function toCatalogItem(
         summary: firstStr(humanSlot(ann.human, locale)?.summary, ann.summary, raw.summary),
         badges: [firstStr(raw.kind)].filter(Boolean),
         href: null,
+        depth: false,
+        detail: false,
+      };
+    }
+    case "bench-asset": {
+      // 已发布资产的身份投影：domain × kind 的最新版本。只读，不入交易流。
+      // 缺失的字段一律 null/省略，绝不补默认值（「源没给」≠「源给了空」）。
+      const id = firstStr(raw.id);
+      if (!id) return null;
+      const kind = firstStr(raw.kind);
+      const domain = firstStr(raw.domain_key);
+      const version = Number.isFinite(raw.version) ? (raw.version as number) : null;
+      const entries = Number.isFinite(raw.entry_count) ? (raw.entry_count as number) : null;
+      const missing = raw.status === "missing";
+      // ontology 行由俯面（facet）合并自 ontology_versions，不带 label；这里本地化
+      // 一个「本体」标题。其余种类用服务端 label（见 bench 侧 _kind_label），缺则 kind。
+      const ontologyTitle = ({ zh: "本体", en: "Ontology", ja: "オントロジー", es: "Ontología", fr: "Ontologie" } as Record<string, string>)[
+        normalizeLocaleForRead(locale)
+      ] ?? "Ontology";
+      const unit =
+        ({ zh: "条目", en: "items", ja: "件", es: "elementos", fr: "éléments" } as Record<string, string>)[
+          normalizeLocaleForRead(locale)
+        ] ?? "items";
+      const parts = [
+        domain,
+        version != null ? `v${version}` : "",
+        entries != null ? `${entries} ${unit}` : "",
+      ].filter(Boolean);
+      return {
+        key: `bench-asset:${id}`,
+        species,
+        id,
+        title: firstStr(kind === "ontology" ? ontologyTitle : "", raw.label, kind, id),
+        summary: parts.join(" · "),
+        // 篡改/缺记录已在投影端判 missing：如实作为角标，不冒充正常资产。
+        badges: [kind, missing ? firstStr(raw.reason) || "missing" : ""].filter(Boolean),
+        // 深看落到知验台官网（正文/条目内容只在 lawbench 登录面，公开面不提供）。
+        href: "https://bench.finddatatech.cloud/",
         depth: false,
         detail: false,
       };
