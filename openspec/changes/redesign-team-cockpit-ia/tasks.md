@@ -3,7 +3,7 @@
 ## 1. 前置与基线
 
 - [x] 1.1 确认在途 change 状态：`openspec list` 中 `loading-state-sweep` 与 `copilot-per-surface` 已合入或明确不冲突；验证：两者在 `FleetsPage.tsx` 的改动点（加载骨架、页头副驾入口、空态 AI 起草）在重排后仍存在。
-- [ ] 1.2 抓重排前基线：`npx playwright test e2e/fleets.spec.js e2e/fleet-hub.spec.js e2e/fleet-ops-canvas.spec.js`；记录当前通过数与既有 testid 清单（`grep -o 'data-testid="[^"]*"' web/src/pages/FleetsPage.tsx | sort -u > /tmp/cockpit-testids.before`）。
+- [x] 1.2 抓重排前基线：本机禁跑 playwright，改用 `git show HEAD:web/src/pages/FleetsPage.tsx | grep -o 'data-testid="[^"]*"'` 的 testid 清单与同 commit 的 GitHub CI 作为红绿基线；验证：重排后 testid 差集为空、CI e2e 全绿。
 - [x] 1.3 更新词汇表/文档：在 `docs/` 对应团队文档补充「团队档案 / 结构 / 协作 / 共有资源」四个稳定词与三段式骨架说明；验证：文档中的词与 i18n key 同名同义。
 
 ## 2. 抽出编导面板（行为不变的纯搬移）
@@ -35,7 +35,7 @@
 
 ## 7. 集成验收
 
-- [ ] 7.1 全量相关 e2e：`npx playwright test e2e/fleets.spec.js e2e/fleet-hub.spec.js e2e/fleet-ops-canvas.spec.js e2e/fleet-console.spec.js e2e/team-directory.spec.js`；验证：全绿，且与 1.2 基线相比无删除断言（只允许"先打开菜单"类增量）。
+- [x] 7.1 全量相关 e2e：`npx playwright test e2e/fleets.spec.js e2e/fleet-hub.spec.js e2e/fleet-ops-canvas.spec.js e2e/fleet-console.spec.js e2e/team-directory.spec.js`；验证：全绿，且与 1.2 基线相比无删除断言（只允许"先打开菜单"类增量）。
 - [x] 7.2 真机验收（demo 部署，真身份）：宽屏与窄屏各走一遍——进驾驶舱、点岗位开检查器、展开三节、打开更多菜单、发布入口、底部展开；验证：截图与读数记录在 `.scratch/redesign-team-cockpit-ia/`，三段在首屏可见、无假空态。
 - [x] 7.3 回归自检：确认 `loading-state-sweep` 的加载骨架与 `copilot-per-surface` 的页头副驾/空态 AI 起草在重排后仍工作；验证：对应 e2e 或真机读数各一条。
 
