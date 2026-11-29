@@ -3569,6 +3569,29 @@ export function writeSaveLibraryPatch() {
   return SAVE_LIBRARY_PATCH_PATH;
 }
 
+// ── Cost attribution patch (task-flow cost lineage) ─────────────────────────
+// Puts the session identity on every model request so the billing plane's usage
+// row can be tied back to the turn that spent it. Purely additive: without the
+// overlay nothing sets the header and cost stays unattributable, never wrong.
+const COST_ATTRIBUTION_PATCH_PATH = join(DSH_HOME, "profiles", PROFILE_NAME, "cost-attribution.patch.yml");
+const COST_ATTRIBUTION_SOURCE = join(
+  dirname(fileURLToPath(import.meta.url)),
+  "dsh-profile-template",
+  "platform-cost-attribution.js",
+);
+
+export function writeCostAttributionPatch() {
+  mkdirSync(dirname(COST_ATTRIBUTION_PATCH_PATH), { recursive: true });
+  atomicWriteTextSync(
+    join(dirname(COST_ATTRIBUTION_PATCH_PATH), "platform-cost-attribution.js"),
+    readFileSync(COST_ATTRIBUTION_SOURCE, "utf8"),
+  );
+  const patch = [{ insert: [{ id: "cost-attribution", name: "./platform-cost-attribution.js" }] }];
+  atomicWriteTextSync(COST_ATTRIBUTION_PATCH_PATH, yaml.dump(patch));
+  console.log(`[dsh-profile] wrote cost attribution patch → ${COST_ATTRIBUTION_PATCH_PATH}`);
+  return COST_ATTRIBUTION_PATCH_PATH;
+}
+
 // ── User-questions bridge patch (add-user-questions) ────────────────────────
 // The ask_user_question tool (standard preset) needs a host-side
 // ctx.userQuestions provider — the seam's single slot is empty in the platform

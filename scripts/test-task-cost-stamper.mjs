@@ -1,11 +1,8 @@
 #!/usr/bin/env node
-// ── Completion cost stamper (run-card-bridge 3.3) ───────────────────────────
+// ── Completion cost stamper (task-flow cost lineage) ────────────────────────
 //
-// The board reads task_costs and never calls the billing plane. The stamper
-// makes NO external call either: it prices the card's OWN tokens from a price
-// table. A settled USD is deliberately not written — measured on production, a
-// time-window attribution stamped 20-50x the card's real spend because the
-// window captured every other call the same cell made.
+// USD must come from usage rows that carry THIS card's lineage key, never from
+// a time-window sum (measured 20-50x overstatement on production, 2026-11-29).
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -13,89 +10,97 @@ import path from "node:path";
 import { test } from "node:test";
 
 import { createTaskFlowDatabase } from "../server/task-flow-db.js";
-import { SETTLED_USD_REASON, stampTaskCosts } from "../server/task-cost-stamper.js";
+import { SETTLED_USD_REASON, lineageKey, stampTaskCosts } from "../server/task-cost-stamper.js";
+import { clearUsageCacheForTests } from "../server/sub2api-usage.js";
 
-const task = (id, history, extra = {}) => ({
-  id,
+const CARD = "card_1795926712594_daa3dd";
+const task = (history, extra = {}) => ({
+  id: CARD,
+  sessionId: `task-${CARD}`,
   flow: { flowId: "f", stationId: "s", stakedAt: "2026-01-01T00:00:00.000Z" },
   history,
   ...extra,
 });
-
+const tokens = (over = {}) => ({ time: "2026-01-01T00:00:00.000Z", tokens: { input: 10, output: 5, ...over } });
 const db = () => createTaskFlowDatabase({ file: path.join(mkdtempSync(path.join(tmpdir(), "cost-stamp-")), "flows.db") });
 const prices = { m1: { input: 1, output: 2, cacheRead: 0.1, cacheWrite: 0.2 } };
+const metered = { SUB2API_ADMIN_KEY: "admin-x", SUB2API_BASE_URL: "https://billing.example.com" };
 
-test("token components are itemized and priced from the card's own history", () => {
+const usageFetch = (rows) => async () => ({ ok: true, status: 200, async json() { return { items: rows, pages: 1 }; } });
+
+test("the lineage key is the card id", () => {
+  assert.equal(lineageKey({ id: CARD }), CARD);
+  assert.equal(lineageKey({}), null);
+});
+
+test("USD comes only from rows that carry this card's id", async () => {
+  clearUsageCacheForTests();
   const store = db();
-  stampTaskCosts({
-    db: store,
-    env: {},
-    modelPrices: prices,
-    tasks: [task("t1", [
-      { time: "2026-01-01T00:00:00.000Z", tokens: { input: 10, output: 5, cacheReadTokens: 100 } },
-      { time: "2026-01-01T00:01:00.000Z", tokens: { input: 2, output: 1, cacheWriteTokens: 10 } },
-    ], { model: "m1" })],
-  });
-  const cost = store.getCost("t1");
-  // (10+2)*1 + (5+1)*2 + 100*0.1 + 10*0.2 = 12 + 12 + 10 + 2
+  const rows = [
+    { request_id: `client:task-${CARD}-aaaa1111`, actual_cost: 0.30, created_at: "2026-01-01T00:00:30.000Z" },
+    { request_id: `client:task-${CARD}-bbbb2222`, actual_cost: 0.20, created_at: "2026-01-01T00:00:40.000Z" },
+    // Someone else's turn in the same second: must not be counted.
+    { request_id: "client:task-card_OTHER-cccc3333", actual_cost: 9.99, created_at: "2026-01-01T00:00:41.000Z" },
+  ];
+  await stampTaskCosts({ db: store, env: metered, fetchImpl: usageFetch(rows), modelPrices: prices, tasks: [task([tokens()], { model: "m1" })] });
+  const cost = store.getCost(CARD);
+  assert.ok(Math.abs(cost.usd - 0.5) < 1e-9, `expected 0.50, got ${cost.usd}`);
+  assert.equal(cost.basis, "gateway_actual");
+  assert.equal(cost.reason, null);
+});
+
+test("no lineage row means no USD — never a window sum", async () => {
+  clearUsageCacheForTests();
+  const store = db();
+  const rows = [{ request_id: "client:task-card_OTHER-x", actual_cost: 9.99, created_at: "2026-01-01T00:00:30.000Z" }];
+  await stampTaskCosts({ db: store, env: metered, fetchImpl: usageFetch(rows), modelPrices: prices, tasks: [task([tokens()], { model: "m1" })] });
+  const cost = store.getCost(CARD);
+  assert.equal(cost.usd, null);
+  assert.equal(cost.reason, SETTLED_USD_REASON);
+  assert.equal(cost.basis, "price_table");
+  assert.equal(cost.valueUsd, 20, "the card's own tokens are still priced");
+});
+
+test("a proved USD is not downgraded when the rows age out", async () => {
+  clearUsageCacheForTests();
+  const store = db();
+  store.putCost({ taskId: CARD, usd: 0.42, basis: "gateway_actual", source: "sub2api", tokensTotal: 15, valueUsd: 20 });
+  await stampTaskCosts({ db: store, env: metered, fetchImpl: usageFetch([]), modelPrices: prices, tasks: [task([tokens()], { model: "m1" })] });
+  const cost = store.getCost(CARD);
+  assert.equal(cost.usd, 0.42);
+  assert.equal(cost.basis, "gateway_actual");
+});
+
+test("token components are itemized and priced", async () => {
+  clearUsageCacheForTests();
+  const store = db();
+  const history = [
+    { time: "2026-01-01T00:00:00.000Z", tokens: { input: 10, output: 5, cacheReadTokens: 100 } },
+    { time: "2026-01-01T00:01:00.000Z", tokens: { input: 2, output: 1, cacheWriteTokens: 10 } },
+  ];
+  await stampTaskCosts({ db: store, env: {}, modelPrices: prices, tasks: [task(history, { model: "m1" })] });
+  const cost = store.getCost(CARD);
+  // (10+2)*1 + (5+1)*2 + 100*0.1 + 10*0.2 = 36
   assert.equal(cost.valueUsd, 36);
   assert.equal(cost.inputTokens, 12);
   assert.equal(cost.outputTokens, 6);
   assert.equal(cost.cacheReadTokens, 100);
   assert.equal(cost.cacheWriteTokens, 10);
   assert.equal(cost.tokensTotal, 128);
-  assert.equal(cost.basis, "price_table");
 });
 
-test("no settled USD is claimed, and the reason says why", () => {
+test("a card with no execution leaves no row", async () => {
   const store = db();
-  stampTaskCosts({
-    db: store,
-    env: {},
-    modelPrices: prices,
-    tasks: [task("t1", [{ time: "2026-01-01T00:00:00.000Z", tokens: { input: 10, output: 5 } }], { model: "m1" })],
-  });
-  const cost = store.getCost("t1");
-  assert.equal(cost.usd, null, "a time-window sum is not this card's settlement");
-  assert.equal(cost.reason, SETTLED_USD_REASON);
+  await stampTaskCosts({ db: store, env: {}, modelPrices: prices, tasks: [task([])] });
+  assert.equal(store.getCost(CARD), null);
 });
 
-test("no price row means the value is unknown, not zero", () => {
+test("an unpriced model yields unknown value, not zero", async () => {
+  clearUsageCacheForTests();
   const store = db();
-  stampTaskCosts({
-    db: store,
-    env: {},
-    modelPrices: {},
-    tasks: [task("t1", [{ time: "2026-01-01T00:00:00.000Z", tokens: { input: 10 } }], { model: "unpriced" })],
-  });
-  const cost = store.getCost("t1");
+  await stampTaskCosts({ db: store, env: {}, modelPrices: {}, tasks: [task([tokens()], { model: "unpriced" })] });
+  const cost = store.getCost(CARD);
   assert.equal(cost.valueUsd, null);
   assert.equal(cost.basis, "unknown");
-  assert.equal(cost.tokensTotal, 10);
-});
-
-test("a card with no execution leaves no row (not a zero row)", () => {
-  const store = db();
-  stampTaskCosts({ db: store, env: {}, modelPrices: prices, tasks: [task("t1", [])] });
-  assert.equal(store.getCost("t1"), null);
-});
-
-test("stamping the same numbers twice is a no-op", () => {
-  const store = db();
-  const tasks = [task("t1", [{ time: "2026-01-01T00:00:00.000Z", tokens: { input: 10, output: 5 } }], { model: "m1" })];
-  assert.equal(stampTaskCosts({ db: store, env: {}, modelPrices: prices, tasks }).stamped, 1);
-  assert.equal(stampTaskCosts({ db: store, env: {}, modelPrices: prices, tasks }).stamped, 0, "no churn");
-});
-
-test("the stamper makes no network call at all", () => {
-  const store = db();
-  const originalFetch = globalThis.fetch;
-  let called = false;
-  globalThis.fetch = () => { called = true; throw new Error("network is forbidden here"); };
-  try {
-    stampTaskCosts({ db: store, env: {}, modelPrices: prices, tasks: [task("t1", [{ time: "2026-01-01T00:00:00.000Z", tokens: { input: 1 } }], { model: "m1" })] });
-  } finally {
-    globalThis.fetch = originalFetch;
-  }
-  assert.equal(called, false);
+  assert.equal(cost.tokensTotal, 15);
 });

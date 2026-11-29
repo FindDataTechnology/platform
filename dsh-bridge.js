@@ -107,6 +107,7 @@ export function patchArgs(paths = {}) {
     paths.userQuestionsPatchPath,
     paths.pluginSupplyPatchPath,
     paths.saveLibraryPatchPath,
+    paths.costAttributionPatchPath,
   ];
   return order.filter(Boolean).flatMap((p) => ["--patch", p]);
 }
@@ -167,6 +168,7 @@ export class DshBridge {
   #userQuestionsPatchPath;
   #pluginSupplyPatchPath;
   #saveLibraryPatchPath;
+  #costAttributionPatchPath;
   // The profile's own patch layer (cordis.patch.yml), passed in by the caller
   // that owns the profile. The bridge never resolves DSH_HOME itself: importing
   // dsh-profile here would freeze its module-level path constants earlier in
@@ -196,7 +198,7 @@ export class DshBridge {
   #restartingSince = 0;
   #generation = 0;
 
-  constructor({ onEvent, provider, model, effort, declaredEffortsFor = null, cwd, mcpPatchPath, skillsPatchPath, presetsPatchPath, permissionsPatchPath, toolSearchPatchPath, chartBindPatchPath, userQuestionsPatchPath, pluginSupplyPatchPath, saveLibraryPatchPath, profilePatchPath, agentPreset, env } = {}) {
+  constructor({ onEvent, provider, model, effort, declaredEffortsFor = null, cwd, mcpPatchPath, skillsPatchPath, presetsPatchPath, permissionsPatchPath, toolSearchPatchPath, chartBindPatchPath, userQuestionsPatchPath, pluginSupplyPatchPath, saveLibraryPatchPath, costAttributionPatchPath, profilePatchPath, agentPreset, env } = {}) {
     if (onEvent) this.#onEvent = onEvent;
     this.#provider = provider || "deepseek-official";
     this.#model = model || "deepseek-v4-flash";
@@ -220,6 +222,7 @@ export class DshBridge {
     this.#userQuestionsPatchPath = userQuestionsPatchPath || null;
     this.#pluginSupplyPatchPath = pluginSupplyPatchPath || null;
     this.#saveLibraryPatchPath = saveLibraryPatchPath || null;
+    this.#costAttributionPatchPath = costAttributionPatchPath || null;
     this.#profilePatchPath = profilePatchPath || null;
     this.#agentPreset = agentPreset || null;
     // When provided, the dsh child is spawned with this env instead of the
@@ -665,9 +668,31 @@ export class DshBridge {
       if (mcpPatchPath !== undefined) this.#mcpPatchPath = mcpPatchPath;
       if (agentPreset) this.#agentPreset = agentPreset;
       return await this.#spawn();
+    } catch (e) {
+      // An explicit restart whose spawn fails used to leave the bridge DEAD:
+      // #spawn throws, this finally cleared #restarting, and the error went up
+      // to the caller (restartWithRetry, which gives up after its delay ladder).
+      // #onExit's backoff never ran because its first line returns while
+      // #restarting is true — and nothing re-entered it afterwards. Measured
+      // 2026-11-29 in the e2e lane: dsh stopped at `generation=14` with no
+      // initialize ack, no `spawn ABANDONED`, no `runtime exited`, and every
+      // later set_preset answered "Agent is still initializing" for as long as
+      // the caller waited.
+      //
+      // Recover only AFTER #restarting is cleared (the finally below runs
+      // first), or the backoff would skip itself on the same guard. The error
+      // still propagates — the caller that asked for the restart must know it
+      // did not get one; what changes is that the bridge keeps trying instead
+      // of staying dead.
+      this.#restartAfterFailedSpawn = true;
+      throw e;
     } finally {
       this.#restarting = false;
       this.#restartingSince = 0;
+      if (this.#restartAfterFailedSpawn) {
+        this.#restartAfterFailedSpawn = false;
+        if (!this.#shuttingDown) void this.#onExit();
+      }
     }
   }
 
@@ -694,6 +719,7 @@ export class DshBridge {
       userQuestionsPatchPath: this.#userQuestionsPatchPath,
       pluginSupplyPatchPath: this.#pluginSupplyPatchPath,
       saveLibraryPatchPath: this.#saveLibraryPatchPath,
+      costAttributionPatchPath: this.#costAttributionPatchPath,
     };
   }
 

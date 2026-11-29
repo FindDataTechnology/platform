@@ -904,7 +904,7 @@ function computeAuditorFaces() {
 
 async function initDshAgent() {
   const { DshBridge } = await import("./dsh-bridge.js");
-  const { writeLlmProfile, writeMcpPatch, writeSkillsPatch, writePresetsPatch, writePermissionsPatch, writeToolSearchPatch, writeChartBindPatch, writeUserQuestionsPatch, writePluginSupplyPatch, writeSaveLibraryPatch, ensureCredentialsStore, ensureDshHome, buildScrubbedEnv, knownPresetIds, DEFAULT_AGENT_PRESET, readPatchAuthorizations, authorizationHeadersChanged, personaScopedSkillsEnabled, personaSkillDirs } = await import("./dsh-profile.js");
+  const { writeLlmProfile, writeMcpPatch, writeSkillsPatch, writePresetsPatch, writePermissionsPatch, writeToolSearchPatch, writeChartBindPatch, writeUserQuestionsPatch, writePluginSupplyPatch, writeSaveLibraryPatch, writeCostAttributionPatch, ensureCredentialsStore, ensureDshHome, buildScrubbedEnv, knownPresetIds, DEFAULT_AGENT_PRESET, readPatchAuthorizations, authorizationHeadersChanged, personaScopedSkillsEnabled, personaSkillDirs } = await import("./dsh-profile.js");
 
   // Scaffold $DSH_HOME if it is fresh — a hosted cell's per-user home always
   // is, and dsh refuses to boot a profile that was never materialized.
@@ -1108,6 +1108,9 @@ async function initDshAgent() {
   // (add-save-to-library-tool). Static and always written — its absence merely
   // removes the model's explicit save channel, never the runtime.
   const saveLibraryPatchPath = writeSaveLibraryPatch();
+  // The cost-attribution overlay puts the session identity on every model
+  // request so the billing row can be tied to the turn that spent it.
+  const costAttributionPatchPath = writeCostAttributionPatch();
   // The plugin-supply overlay swaps the server row to the subclass that also
   // serves plugins/list + plugins/set_enabled over the profile's pluginManager
   // service (add-dsh-plugin-supply). Static; always written — an absent service
@@ -1203,6 +1206,7 @@ async function initDshAgent() {
     userQuestionsPatchPath,
     pluginSupplyPatchPath,
     saveLibraryPatchPath,
+    costAttributionPatchPath,
     agentPreset: ctx.currentPreset,
     env: dshChildEnv,
   });
@@ -1221,6 +1225,7 @@ async function initDshAgent() {
     userQuestionsPatchPath,
     pluginSupplyPatchPath,
     saveLibraryPatchPath,
+    costAttributionPatchPath,
     env: dshChildEnv,
   };
   await startDshRuntime();
