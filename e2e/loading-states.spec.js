@@ -70,13 +70,13 @@ test("zhiyu first frame is a skeleton, then the (empty) answer, and the empty st
 });
 
 test("a lazy route paints the same-shape RouteSkeleton, never a bare text line", async ({ page }) => {
-  // A stubbed zhiyu read keeps the page independent of the store.
   await page.route("**/api/zhiyu/**", (route) => route.fulfill({ json: {} }));
 
   await gotoChat(page);
 
-  // Install the gate AFTER boot: the first .js request from here on is the
-  // /zhiyu page chunk (the shell is already loaded).
+  // Install the gate right before an IN-APP navigation: the first .js request
+  // from here is the /zhiyu page chunk. A full page.goto would reload the shell
+  // and hold the entry bundle instead, which is not the frame we are asserting.
   let releaseChunk;
   const chunkGate = new Promise((resolve) => {
     releaseChunk = resolve;
@@ -90,14 +90,15 @@ test("a lazy route paints the same-shape RouteSkeleton, never a bare text line",
     await route.continue();
   });
 
-  const nav = page.goto("/zhiyu");
+  await page.getByTestId("nav-zhiyu").click();
+
   await expect(page.getByTestId("route-skeleton")).toBeVisible({ timeout: 15_000 });
   await expect(page.locator("text=Loading…")).toHaveCount(0);
   expect(held).toBe(true);
 
   releaseChunk();
-  await nav.catch(() => {});
   await expect(page.getByTestId("route-skeleton")).toHaveCount(0, { timeout: 20_000 });
+  await expect(page).toHaveURL(/\/zhiyu$/);
 });
 
 test("a room page keeps exactly one conversation entry (no copilot fab)", async ({ page }) => {
