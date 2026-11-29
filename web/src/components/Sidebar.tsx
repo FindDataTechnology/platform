@@ -16,11 +16,12 @@
 // WebSocket stays connected). The active route is highlighted automatically.
 // All visible labels resolve through the i18n bundle (keys, not literals);
 // tab identity/ordering/icons are stable across locales.
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import {
   BookOpen,
+  Brain,
   ChevronsDownUp,
   ChevronsUpDown,
   ChevronDown,
@@ -29,30 +30,34 @@ import {
   DraftingCompass,
   Folder,
   FolderOpen,
+  FolderOutput,
   FolderPlus,
-  Brain,
+  Headset,
   Inbox,
+  Laptop,
   LayoutGrid,
+  ListChecks,
   Loader2,
   MessageSquare,
-  MessagesSquare,
-  Network,
+  MonitorCog,
   PanelLeftClose,
   PanelLeftOpen,
   Pin,
   Plus,
+  Radio,
   Search,
-  Server,
   Settings,
-  Ship,
   SlidersHorizontal,
-  Sparkles,
   SquareKanban,
+  Store,
+  UsersRound,
+  Workflow,
   X,
 } from "lucide-react";
 import { useChatStore } from "@platform/core";
 import type { ClientMessage, SessionMeta } from "@platform/core";
-import { NAV_SURFACES, NAV_FAMILIES, FACTORY_PRESETS, FACTORY_PRESET_SLUG, registryFor } from "@platform/core";
+import { NAV_SURFACES, NAV_FAMILIES, FACTORY_PRESETS, FACTORY_PRESET_SLUG, NAV_GLYPH_IDS, collapsedRailSeparators, registryFor } from "@platform/core";
+import type { NavGlyphId } from "@platform/core";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { cn } from "@/lib/utils";
 import { getLastSeen, markSessionSeen, isSessionUnseen } from "@/lib/unread";
@@ -77,26 +82,28 @@ interface Props {
 }
 
 // Icons are presentation and stay in the client (the registry carries slugs,
-// i18n keys and testids — the server never needs a glyph). A nav slug the
-// registry knows but this map lacks renders without an icon rather than
-// dropping the tab.
-const NAV_ICONS: Record<string, typeof MessageSquare> = {
-  inbox: Inbox,
-  chat: MessageSquare,
-  knowledge: BookOpen,
-  resources: FolderOpen,
-  memory: Brain,
-  agents: Sparkles,
-  tuning: SlidersHorizontal,
-  apps: LayoutGrid,
-  tasks: Clock,
-  fleets: Network,
-  machines: Server,
-  flows: SquareKanban,
-  fleet: Ship,
-  channels: MessagesSquare,
-  zhiyu: MessagesSquare,
-  blueprints: DraftingCompass,
+// i18n keys and testids — the server never needs a glyph). The semantic mapping
+// slug → glyph id lives in @platform/core (`NAV_GLYPH_IDS`) so its uniqueness
+// invariant is testable without React; this map only turns an id into a
+// component. Typed as Record<NavGlyphId, …> so a glyph id with no component is
+// a compile error.
+const GLYPH_COMPONENTS: Record<NavGlyphId, typeof MessageSquare> = {
+  "inbox": Inbox,
+  "message-square": MessageSquare,
+  "book-open": BookOpen,
+  "folder-output": FolderOutput,
+  "brain": Brain,
+  "store": Store,
+  "list-checks": ListChecks,
+  "users-round": UsersRound,
+  "monitor-cog": MonitorCog,
+  "square-kanban": SquareKanban,
+  "laptop": Laptop,
+  "workflow": Workflow,
+  "layout-grid": LayoutGrid,
+  "radio": Radio,
+  "headset": Headset,
+  "drafting-compass": DraftingCompass,
 };
 
 
@@ -144,7 +151,7 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin }: Prop
         key: e.i18nKey,
         testId: e.testId,
         slug: e.slug,
-        icon: NAV_ICONS[e.slug],
+        icon: NAV_GLYPH_IDS[e.slug as keyof typeof NAV_GLYPH_IDS],
       }));
   }, [resolvedLayout]);
   const status = useChatStore((s) => s.status);
@@ -169,6 +176,12 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin }: Prop
     return m;
   }, []);
   const NAV_FAMILY_COLLAPSED_KEY = "nav.families.collapsed";
+  // Collapsed rail only (openspec: nav-glyph-and-rail): the rule lives in
+  // @platform/core so it is testable without a browser.
+  const railSeparatorBefore = useMemo(
+    () => collapsedRailSeparators(visibleNav.map((n) => n.slug), NAV_FAMILIES),
+    [visibleNav],
+  );
   // Families start EXPANDED (sidebar-nav-families): hiding members behind a
   // collapse state by default would re-create exactly the "surfaces I cannot
   // see" problem this change exists to fix. On a short rail the region scrolls
@@ -750,11 +763,21 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin }: Prop
         </div>
         <div className="flex min-h-0 flex-1 flex-col items-center gap-0.5 overflow-y-auto p-1.5" data-testid="nav-rail">
           {visibleNav.map((n) => {
-            const Icon = n.icon;
+            const Icon = n.icon ? GLYPH_COMPONENTS[n.icon] : undefined;
             const badge = railBadge(n.to);
+            const sepFamily = railSeparatorBefore.get(n.slug);
             return (
+              <Fragment key={n.to}>
+              {sepFamily ? (
+                <div
+                  role="separator"
+                  aria-label={t(`nav.family.${sepFamily}`)}
+                  title={t(`nav.family.${sepFamily}`)}
+                  data-testid={`nav-rail-separator-${sepFamily}`}
+                  className="my-1 h-px w-6 shrink-0 bg-border"
+                />
+              ) : null}
               <NavLink
-                key={n.to}
                 to={n.to}
                 data-testid={n.testId}
                 title={t(n.key)}
@@ -776,6 +799,7 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin }: Prop
                   <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-destructive" aria-hidden="true" />
                 ) : null}
               </NavLink>
+              </Fragment>
             );
           })}
         </div>
@@ -914,7 +938,7 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin }: Prop
       >
         {navRender.map((entry) => {
           const navLink = (n: (typeof visibleNav)[number], indented: boolean) => {
-            const Icon = n.icon;
+            const Icon = n.icon ? GLYPH_COMPONENTS[n.icon] : undefined;
             return (
               <NavLink
                 key={n.to}

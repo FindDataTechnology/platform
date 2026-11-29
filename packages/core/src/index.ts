@@ -47,6 +47,9 @@ export type {
   CopilotTools,
 } from "./lib/copilot-card";
 export { producedFilePaths } from "./lib/file-tool-paths";
+// Nav glyph contract (openspec: nav-glyph-and-rail).
+export { NAV_GLYPH_IDS, SHELL_GLYPH_IDS, collapsedRailSeparators } from "./lib/nav-glyphs";
+export type { NavGlyphId } from "./lib/nav-glyphs";
 export { fileLinkRef, fileRefPath } from "./lib/file-ref";
 export type { FileRef } from "./lib/file-ref";
 // Scheduled-task store (owns the cron_* events; commands go out via the page's send).
