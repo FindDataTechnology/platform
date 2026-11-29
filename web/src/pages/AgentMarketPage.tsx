@@ -62,7 +62,7 @@ const LEGACY_TAB: Record<string, Tab> = {
 };
 
 export function AgentMarketPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { packMarketplace, resolvedLayout } = useAppConfig();
@@ -121,12 +121,24 @@ export function AgentMarketPage() {
       titleTestId="agent-market-title"
       subtitle={t("agents.market.subtitle")}
       actions={
-        /* The market surface resolves the facet line, so it carries the dock's
-           entry (scope-copilot-dock-to-line-surfaces). Only the market tab —
-           tools/skills/mine have no line. Mounted HERE and not inside
-           PackMarketView because the facet shell also renders that view with
-           no Router ancestor and no dock. */
-        active === "agents" ? <CopilotDockTrigger /> : undefined
+        <div className="flex items-center gap-2">
+          {/* 领域方案入口（domain-catalog-display）：把规划中的领域作为一等展示，
+              与官网 /domains、谦面 #/domains 同源。 */}
+          <Button
+            variant="outline"
+            size="sm"
+            data-testid="open-domains"
+            onClick={() => navigate("/domains")}
+          >
+            {i18n.language?.toLowerCase().startsWith("zh") ? "按领域看方案" : "By domain"}
+          </Button>
+          {/* The market surface resolves the facet line, so it carries the dock's
+             entry (scope-copilot-dock-to-line-surfaces). Only the market tab —
+             tools/skills/mine have no line. Mounted HERE and not inside
+             PackMarketView because the facet shell also renders that view with
+             no Router ancestor and no dock. */}
+          {active === "agents" ? <CopilotDockTrigger /> : null}
+        </div>
       }
       filters={
         <div className="border-b border-border pb-1">

@@ -1972,7 +1972,8 @@
       "docs": "ガイド",
       "studio": "作成スタジオ",
       "fleets": "マイチーム",
-      "catalog": "カタログ"
+      "catalog": "カタログ",
+      "domains": "領域"
     },
     "account": {
       "menuLabel": "アカウント",

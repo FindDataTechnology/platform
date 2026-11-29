@@ -1972,7 +1972,8 @@
       "docs": "Guide",
       "studio": "Atelier de création",
       "fleets": "Mes équipes",
-      "catalog": "Catalogue"
+      "catalog": "Catalogue",
+      "domains": "Domaines"
     },
     "account": {
       "menuLabel": "Compte",
