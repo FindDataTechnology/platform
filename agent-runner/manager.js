@@ -1056,6 +1056,14 @@ export class ChildManager {
         const rssBytes = rssStart ?? rssEnd;
         const memMbMs = rssBytes == null ? null : (rssBytes / 1048576) * turnMs;
         if (out && typeof out === "object") { out.cpuMs = cpuMs; out.memMbMs = memMbMs; }
+        // Attribute this turn's CPU to the child's residency window, so the next
+        // residency sample subtracts it instead of billing the deployer for
+        // compute the caller already paid for.
+        if (Number.isFinite(cpuMs) && route?.childKey) {
+          if (!this.residencyCpu) this.residencyCpu = new Map();
+          const st = this.residencyCpu.get(route.childKey) ?? { pid: child.pid, lastMs: null, turnMs: 0 };
+          this.residencyCpu.set(route.childKey, { ...st, turnMs: (st.turnMs || 0) + cpuMs });
+        }
         // A caller-stopped turn resolves (not rejects) with `cancelled: true`:
         // it ended the way the caller asked, so it is not a failure — but it is
         // not `ok` either. Both the meter and the fleet event say so, and the
@@ -1533,6 +1541,8 @@ export class ChildManager {
   // child per minute, attributed to its member agents. A shared pod's footprint
   // is split equally and marked `shared` — transparent approximation, never a
   // silent one. Unknown RSS is skipped (absent), never booked as zero.
+  // CPU: the minute's CPU delta MINUS the turn CPU already billed to callers, so
+  // idle compute lands on the deployer and turn compute is never double-counted.
   #emitResidencySample() {
     if (!this.events) return;
     const windowMs = 60_000;
@@ -1544,15 +1554,32 @@ export class ChildManager {
       arr.push(entry);
       byChild.set(route.childKey, arr);
     }
+    if (!this.residencyCpu) this.residencyCpu = new Map();
     for (const [childKey, members] of byChild) {
       const child = this.children.get(childKey);
-      if (!child) continue;
+      if (!child) { this.residencyCpu.delete(childKey); continue; }
       const rss = sampleRssBytes(child.pid);
-      if (rss == null) continue;
-      const memMbMs = ((rss / 1_048_576) * windowMs) / members.length;
+      const cur = sampleCpuMs(child.pid);
+      const st = this.residencyCpu.get(childKey);
+      let idleCpuMs = null;
+      if (Number.isFinite(cur)) {
+        // A re-warmed child has a new pid: its cumulative CPU is unrelated to the
+        // previous process, so restart the window instead of booking a delta.
+        const prev = st && st.pid === child.pid && Number.isFinite(st.lastMs) ? st.lastMs : cur;
+        const delta = Math.max(0, cur - prev);
+        idleCpuMs = Math.max(0, delta - (st && st.pid === child.pid ? st.turnMs : 0));
+        this.residencyCpu.set(childKey, { pid: child.pid, lastMs: cur, turnMs: 0 });
+      } else {
+        this.residencyCpu.set(childKey, { pid: child.pid, lastMs: null, turnMs: 0 });
+      }
+      if (rss == null && idleCpuMs == null) continue;
+      const memMbMs = rss == null ? null : ((rss / 1_048_576) * windowMs) / members.length;
+      const cpuMs = idleCpuMs == null ? null : idleCpuMs / members.length;
       for (const entry of members) {
         this.#fleetEmit("resident_sample", entry, {
-          mem_mb_ms: memMbMs, window_ms: windowMs,
+          ...(memMbMs != null ? { mem_mb_ms: memMbMs } : {}),
+          ...(cpuMs != null ? { cpu_ms: cpuMs } : {}),
+          window_ms: windowMs,
           ...(members.length > 1 ? { shared: true, members: members.length } : {}),
         });
       }
