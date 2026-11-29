@@ -120,7 +120,7 @@ function DetailBody({ data, domain }: { data: DetailData; domain: string }) {
     return (
       <div className="space-y-8">
         <OntologySchema data={data} />
-        <OntologyInstances domain={domain} entityTypes={data.entity_types ?? []} />
+        <OntologyInstances domain={domain} entityTypes={data.entity_types ?? []} tiers={(data.schema && Array.isArray(data.schema.tier_vocabulary) ? (data.schema.tier_vocabulary as string[]) : [])} sens={(data.schema && Array.isArray(data.schema.sensitivity_vocabulary) ? (data.schema.sensitivity_vocabulary as string[]) : [])} />
       </div>
     );
   }
@@ -204,7 +204,7 @@ function ChipRow({ label, values }: { label: string; values: string[] }) {
 }
 
 type InstState = { loading: boolean; error: string | null; items: Dict[]; total: number; offset: number };
-function OntologyInstances({ domain, entityTypes }: { domain: string; entityTypes: TypeRow[] }) {
+function OntologyInstances({ domain, entityTypes, tiers, sens }: { domain: string; entityTypes: TypeRow[]; tiers: string[]; sens: string[] }) {
   const { t } = useTranslation();
   const [which, setWhich] = useState<"entities" | "relationships">("entities");
   const [type, setType] = useState("");
@@ -212,6 +212,8 @@ function OntologyInstances({ domain, entityTypes }: { domain: string; entityType
   const [q, setQ] = useState("");
   const [st, setSt] = useState<InstState>({ loading: true, error: null, items: [], total: 0, offset: 0 });
   const [sel, setSel] = useState<string | null>(null);
+  const [tierSel, setTierSel] = useState("");
+  const [sensSel, setSensSel] = useState("");
   const sentinelRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -222,7 +224,7 @@ function OntologyInstances({ domain, entityTypes }: { domain: string; entityType
   const load = useCallback(
     async (off: number, append: boolean) => {
       setSt((s) => ({ ...s, loading: true, error: null }));
-      const url = `/api/bench-asset-instances?domain=${encodeURIComponent(domain)}&which=${which}&type=${encodeURIComponent(type)}&q=${encodeURIComponent(q)}&offset=${off}&limit=20`;
+      const url = `/api/bench-asset-instances?domain=${encodeURIComponent(domain)}&which=${which}&type=${encodeURIComponent(type)}&q=${encodeURIComponent(q)}&tier=${encodeURIComponent(tierSel)}&sensitivity=${encodeURIComponent(sensSel)}&offset=${off}&limit=20`;
       try {
         const r = await fetch(url, { headers: { accept: "application/json" }, credentials: "include" });
         if (r.status === 401) {
@@ -246,7 +248,7 @@ function OntologyInstances({ domain, entityTypes }: { domain: string; entityType
         setSt({ loading: false, error: "upstream_unreachable", items: [], total: 0, offset: 0 });
       }
     },
-    [domain, which, type, q],
+    [domain, which, type, q, tierSel, sensSel],
   );
 
   useEffect(() => {
@@ -290,6 +292,18 @@ function OntologyInstances({ domain, entityTypes }: { domain: string; entityType
             ))}
           </select>
         )}
+        {which === "entities" && tiers.length > 0 && (
+          <select value={tierSel} onChange={(e) => setTierSel(e.target.value)} className="rounded-md border border-border bg-background px-2 py-1 text-xs">
+            <option value="">{t("catalog.benchDetail.allTiers")}</option>
+            {tiers.map((v) => <option key={v} value={v}>{v}</option>)}
+          </select>
+        )}
+        {which === "entities" && sens.length > 0 && (
+          <select value={sensSel} onChange={(e) => setSensSel(e.target.value)} className="rounded-md border border-border bg-background px-2 py-1 text-xs">
+            <option value="">{t("catalog.benchDetail.allSensitivity")}</option>
+            {sens.map((v) => <option key={v} value={v}>{v}</option>)}
+          </select>
+        )}
         <input
           value={qInput}
           onChange={(e) => setQInput(e.target.value)}
@@ -325,6 +339,7 @@ function OntologyInstances({ domain, entityTypes }: { domain: string; entityType
                     {x.kind != null && <span className="rounded border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground">{String(x.kind)}</span>}
                     {x.tier != null && <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">{String(x.tier)}</span>}
                     {x.sensitivity != null && <span className="text-[11px] text-muted-foreground">{String(x.sensitivity)}</span>}
+                    <span className="ml-auto"><CopyLink text={JSON.stringify(x)} label={t("catalog.benchDetail.copy")} /></span>
                   </div>
                   {x.body != null && <p className="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-muted-foreground break-words"><Highlight text={String(x.body)} query={q} /></p>}
                   {sel === String(x.key) && x.attrs && typeof x.attrs === "object" && (
@@ -340,11 +355,14 @@ function OntologyInstances({ domain, entityTypes }: { domain: string; entityType
                 </>
               ) : (
                 <>
-                  <p className="text-xs break-words">
-                    <span className="font-mono">{String(x.from_key ?? "—")}</span>
-                    <span className="mx-1 text-muted-foreground">──{String(x.kind ?? "")}──▶</span>
-                    <span className="font-mono">{String(x.to_key ?? "—")}</span>
-                  </p>
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="text-xs break-words">
+                      <span className="font-mono">{String(x.from_key ?? "—")}</span>
+                      <span className="mx-1 text-muted-foreground">──{String(x.kind ?? "")}──▶</span>
+                      <span className="font-mono">{String(x.to_key ?? "—")}</span>
+                    </p>
+                    <CopyLink text={JSON.stringify(x)} label={t("catalog.benchDetail.copy")} />
+                  </div>
                   {x.body != null && <p className="mt-1 text-xs text-muted-foreground break-words"><Highlight text={String(x.body)} query={q} /></p>}
                 </>
               )}

@@ -776,3 +776,13 @@ test("bench-asset-graph: login-gated and aggregates subgraph", async () => {
     delete process.env.BENCH_ASSET_TOKEN;
   }
 });
+
+test("filterInstances: tier and sensitivity", () => {
+  const items = [
+    { external_key: "a", kind: "clause", tier: "gold", sensitivity: "public" },
+    { external_key: "b", kind: "clause", tier: "raw", sensitivity: "internal" },
+  ];
+  assert.equal(mod.filterInstances(items, { tier: "gold" }).total, 1);
+  assert.equal(mod.filterInstances(items, { sensitivity: "internal" }).total, 1);
+  assert.equal(mod.filterInstances(items, { type: "clause", tier: "gold", sensitivity: "public" }).total, 1);
+});

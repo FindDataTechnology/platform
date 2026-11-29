@@ -5827,6 +5827,8 @@
       "copyAsset": "Copiar activo",
       "openLawbench": "Abrir en lawbench",
       "copyRef": "Copiar referencia",
+      "allTiers": "Todos los niveles",
+      "allSensitivity": "Toda sensibilidad",
       "copyEntity": "Copiar entidad",
       "zoomIn": "Acercar",
       "zoomOut": "Alejar",

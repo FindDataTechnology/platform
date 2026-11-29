@@ -5827,6 +5827,8 @@
       "copyAsset": "アセットをコピー",
       "openLawbench": "lawbench で開く",
       "copyRef": "参照をコピー",
+      "allTiers": "すべての階層",
+      "allSensitivity": "すべての機密度",
       "copyEntity": "エンティティをコピー",
       "zoomIn": "拡大",
       "zoomOut": "縮小",

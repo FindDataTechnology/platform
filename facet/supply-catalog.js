@@ -477,13 +477,15 @@ export function buildGraph(payload, { maxEdges = 400, maxNodes = 400 } = {}) {
   return { nodes: [...nodeMap.values()], edges: [...edgeMap.values()], truncated };
 }
 
-export function filterInstances(items, { type = "", q = "", offset = 0, limit = 20 } = {}) {
+export function filterInstances(items, { type = "", q = "", tier = "", sensitivity = "", offset = 0, limit = 20 } = {}) {
   const typeWant = typeof type === "string" ? type.trim() : "";
   const qWant = typeof q === "string" ? q.trim().toLowerCase() : "";
   const list = Array.isArray(items) ? items : [];
   const filtered = list.filter((x) => {
     if (!x || typeof x !== "object") return false;
     if (typeWant && x.kind !== typeWant) return false;
+    if (tier && x.tier !== tier) return false;
+    if (sensitivity && x.sensitivity !== sensitivity) return false;
     if (!qWant) return true;
     const hay = `${x.external_key ?? ""} ${x.body ?? ""} ${JSON.stringify(x.attrs ?? {})}`.toLowerCase();
     return hay.includes(qWant);
@@ -932,6 +934,8 @@ export function registerSupplyCatalogRoutes(app, {
     const which = req.query.which === "relationships" ? "relationships" : "entities";
     const type = typeof req.query.type === "string" ? req.query.type : "";
     const q = typeof req.query.q === "string" ? req.query.q : "";
+    const tier = typeof req.query.tier === "string" ? req.query.tier : "";
+    const sensitivity = typeof req.query.sensitivity === "string" ? req.query.sensitivity : "";
     const offset = Number.parseInt(String(req.query.offset ?? "0"), 10);
     const limit = Number.parseInt(String(req.query.limit ?? "20"), 10);
     let payload = _benchManifestGet(domain);
@@ -948,7 +952,7 @@ export function registerSupplyCatalogRoutes(app, {
       }
     }
     const items = Array.isArray(payload[which]) ? payload[which] : [];
-    const out = filterInstances(items, { type, q, offset, limit });
+    const out = filterInstances(items, { type, q, tier, sensitivity, offset, limit });
     return res.json({ available: true, which, ...out, publication_version: payload.publication_version ?? null });
   });
 
