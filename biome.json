@@ -7,7 +7,6 @@
 	},
 	"files": {
 		"includes": [
-			"!**/node_modules",
 			"**/*.js",
 			"**/*.mjs",
 			"**/*.ts",
@@ -24,7 +23,8 @@
 			"!web/dist",
 			"!test-results",
 			"!data",
-			"!openspec"
+			"!openspec",
+			"!**/node_modules"
 		]
 	},
 	"formatter": {
