@@ -44,8 +44,8 @@ function layout(nodes: GNode[], edges: GEdge[]): { x: number; y: number }[] {
           dy = 1;
           d2 = dx * dx + dy * dy;
         }
-        const f = (k * k) / d2;
         const d = Math.sqrt(d2);
+        const f = (k * k) / d;
         disp[i].x += (dx / d) * f;
         disp[i].y += (dy / d) * f;
         disp[j].x -= (dx / d) * f;
@@ -74,6 +74,23 @@ function layout(nodes: GNode[], edges: GEdge[]): { x: number; y: number }[] {
       pos[i].x = Math.max(24, Math.min(W - 24, pos[i].x + (disp[i].x / len) * cap));
       pos[i].y = Math.max(24, Math.min(H - 24, pos[i].y + (disp[i].y / len) * cap));
     }
+  }
+  // 归一化铺满画布（避免塌缩到一角/留白）
+  let minx = Infinity, maxx = -Infinity, miny = Infinity, maxy = -Infinity;
+  for (const p of pos) {
+    if (p.x < minx) minx = p.x;
+    if (p.x > maxx) maxx = p.x;
+    if (p.y < miny) miny = p.y;
+    if (p.y > maxy) maxy = p.y;
+  }
+  const spanX = Math.max(1, maxx - minx);
+  const spanY = Math.max(1, maxy - miny);
+  const scale = Math.min((W - 120) / spanX, (H - 100) / spanY);
+  const cx = (minx + maxx) / 2;
+  const cy = (miny + maxy) / 2;
+  for (const p of pos) {
+    p.x = (p.x - cx) * scale + W / 2;
+    p.y = (p.y - cy) * scale + H / 2;
   }
   return pos;
 }
@@ -206,7 +223,8 @@ export function OntologyGraph({ domain }: { domain: string }) {
           const deg = degrees.get(n.key) || 1;
           const r = Math.min(14, 4 + Math.sqrt(deg) * 3);
           const dim = neighbors && !neighbors.has(n.key);
-          const label = n.key.length > 18 ? `${n.key.slice(0, 17)}…` : n.key;
+          const label = n.key.length > 14 ? `${n.key.slice(0, 13)}…` : n.key;
+          const ly = p.y + (i % 2 === 0 ? r + 10 : -r - 4);
           return (
             <g key={n.key} onPointerDown={(e) => { dragRef.current = { key: n.key }; e.stopPropagation(); }} onPointerUp={(e) => e.stopPropagation()}>
               <circle
@@ -223,7 +241,7 @@ export function OntologyGraph({ domain }: { domain: string }) {
                 onClick={() => setSelected(n.key)}
                 style={{ cursor: "pointer" }}
               />
-              <text x={p.x + r + 2} y={p.y + 3} className="fill-current text-[9px] text-muted-foreground" style={{ opacity: dim ? 0.3 : 0.9 }}>
+              <text x={p.x} y={ly} textAnchor="middle" className="fill-current text-[8px] text-muted-foreground" style={{ opacity: dim ? 0.3 : 0.9 }}>
                 {label}
               </text>
             </g>
