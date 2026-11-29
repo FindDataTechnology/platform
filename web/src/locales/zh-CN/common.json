@@ -5826,6 +5826,13 @@
       "copyAsset": "复制资产",
       "openLawbench": "在 lawbench 打开",
       "copyRef": "复制引用",
+      "sentiment": {
+        "neutral": "中性",
+        "bullish": "看多",
+        "strong_bullish": "强看多",
+        "bearish": "看空",
+        "strong_bearish": "强看空"
+      },
       "loginHint": "登录后可在谦面内查看该资产的详情。",
       "template": "模板",
       "entityTypes": "实体类型",

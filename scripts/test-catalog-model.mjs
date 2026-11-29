@@ -118,7 +118,7 @@ test("bench-asset card: domain is title, localized kind badge, entry-count metri
     version: 2, digest: "abc123", entry_count: 11, status: "ok",
   }, "zh");
   assert.equal(ok.key, "bench-asset:legal:rubric");
-  assert.equal(ok.title, "legal");
+  assert.equal(ok.title, "法律");
   assert.equal(ok.summary, "11 条目");
   assert.deepEqual(ok.badges, ["评分规则"]);
   assert.equal(ok.kindKey, "rubric");
@@ -137,12 +137,19 @@ test("bench-asset card: domain is title, localized kind badge, entry-count metri
     id: "legal:ontology", kind: "ontology", domain_key: "legal",
     version: 2, digest: "x", entry_count: 6, status: "ok",
   }, "zh");
-  assert.equal(onto.title, "legal");
+  assert.equal(onto.title, "法律");
   assert.deepEqual(onto.badges, ["本体"]);
   assert.equal(toCatalogItem("bench-asset", {
     id: "legal:ontology", kind: "ontology", domain_key: "legal",
     version: 2, digest: "x", entry_count: 6, status: "ok",
   }, "en").badges[0], "Ontology");
+
+  // 未知域回退键名，不臆造译名
+  const unknown = toCatalogItem("bench-asset", {
+    id: "mystery:ontology", kind: "ontology", domain_key: "mystery",
+    version: 1, digest: "x", entry_count: 1, status: "ok",
+  }, "zh");
+  assert.equal(unknown.title, "mystery");
 });
 
 test("an entry with no identity is dropped, not given a fabricated id", () => {

@@ -5826,6 +5826,13 @@
       "copyAsset": "Copier l'actif",
       "openLawbench": "Ouvrir dans lawbench",
       "copyRef": "Copier la référence",
+      "sentiment": {
+        "neutral": "Neutre",
+        "bullish": "Haussier",
+        "strong_bullish": "Très haussier",
+        "bearish": "Baissier",
+        "strong_bearish": "Très baissier"
+      },
       "loginHint": "Connectez-vous pour voir les détails de cet actif dans Facet.",
       "template": "Modèle",
       "entityTypes": "Types d'entité",

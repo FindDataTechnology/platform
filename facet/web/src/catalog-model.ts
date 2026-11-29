@@ -136,6 +136,15 @@ function firstSentence(text: string): string {
 }
 
 /** pack 卡：读市场投影（/api/packs）。标题是包名叫不是 id —— 这条由单测钉住。 */
+// bench 已知域的本地化显示名（卡片标题用）；未知域回退键名，不臆造。
+const DOMAIN_LABELS: Record<string, Record<string, string>> = {
+  legal: { zh: "法律", en: "Legal", ja: "法務", es: "Legal", fr: "Juridique" },
+  gov: { zh: "政务", en: "Government", ja: "行政", es: "Gobierno", fr: "Public" },
+  finance: { zh: "金融", en: "Finance", ja: "金融", es: "Finanzas", fr: "Finance" },
+  "data-ontology": { zh: "数据本体", en: "Data ontology", ja: "データオントロジー", es: "Ontología de datos", fr: "Ontologie de données" },
+  erp: { zh: "ERP", en: "ERP", ja: "ERP", es: "ERP", fr: "ERP" },
+};
+
 function packItem(raw: Record<string, unknown>): CatalogItem | null {
   const id = firstStr(raw.id);
   const name = firstStr(raw.name);
@@ -300,8 +309,8 @@ export function toCatalogItem(
         key: `bench-asset:${id}`,
         species,
         id,
-        // domain 当标题（真正的区分）；空域回退 kind 名。
-        title: domain || kindLabel,
+        // domain 当标题（真正的区分），显示本地化域名；未知域回退键名，空域回退 kind。
+        title: DOMAIN_LABELS[domain]?.[loc] || domain || kindLabel,
         summary: entries != null ? `${entries.toLocaleString("en-US")} ${unit}` : "",
         // kind 作本地化身份 chip；缺/篡改如实标，不冒充正常资产。
         badges: [kindLabel, missing ? firstStr(raw.reason) || "missing" : ""].filter(Boolean),

@@ -5826,6 +5826,13 @@
       "copyAsset": "Copy asset",
       "openLawbench": "Open in lawbench",
       "copyRef": "Copy reference",
+      "sentiment": {
+        "neutral": "Neutral",
+        "bullish": "Bullish",
+        "strong_bullish": "Strong bullish",
+        "bearish": "Bearish",
+        "strong_bearish": "Strong bearish"
+      },
       "loginHint": "Sign in to view this asset's details inside Facet.",
       "template": "Template",
       "entityTypes": "Entity types",

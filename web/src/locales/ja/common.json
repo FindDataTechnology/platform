@@ -5826,6 +5826,13 @@
       "copyAsset": "アセットをコピー",
       "openLawbench": "lawbench で開く",
       "copyRef": "参照をコピー",
+      "sentiment": {
+        "neutral": "ニュートラル",
+        "bullish": "強気",
+        "strong_bullish": "強気(強)",
+        "bearish": "弱気",
+        "strong_bearish": "弱気(強)"
+      },
       "loginHint": "ログインすると Facet 内でこのアセットの詳細を表示できます。",
       "template": "テンプレート",
       "entityTypes": "エンティティ種別",

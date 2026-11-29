@@ -179,7 +179,7 @@ function DetailBody({ data }: { data: DetailData }) {
                 <div className="grid min-w-0 flex-1 grid-cols-[1fr_auto] gap-x-3 gap-y-1 sm:grid-cols-[9rem_6rem_5rem_1fr]">
                   <span className="font-mono text-xs break-all">{it.key ?? "—"}</span>
                   <span className="text-xs text-muted-foreground tabular-nums">{it.date ?? "—"}</span>
-                  <span className="text-xs">{it.sentiment ?? "—"}</span>
+                  <Sentiment value={it.sentiment} />
                   <span className="min-w-0 text-xs text-muted-foreground">
                     <span className="mr-2 rounded-sm bg-muted px-1.5 py-0.5">{it.tier ?? "—"}</span>
                     <span className="font-mono break-all">{it.hash ? it.hash.slice(0, 12) : "—"}</span>
@@ -249,6 +249,16 @@ function VocabList({ title, rows, total }: { title: string; rows: TypeRow[]; tot
       )}
     </section>
   );
+}
+
+// 情绪：本地化名 + 方向语义色（看多 success / 看空 destructive / 其它次要前景）。
+function Sentiment({ value }: { value?: string }) {
+  const { t } = useTranslation();
+  const raw = String(value ?? "");
+  const v = raw.toLowerCase();
+  const cls = v.includes("bull") ? "text-success" : v.includes("bear") ? "text-destructive" : "text-muted-foreground";
+  const label = raw ? t(`catalog.benchDetail.sentiment.${v}`, { defaultValue: raw }) : "—";
+  return <span className={`text-xs font-medium ${cls}`}>{label}</span>;
 }
 
 function CopyLink({ text, label, testid }: { text: string; label: string; testid?: string }) {
