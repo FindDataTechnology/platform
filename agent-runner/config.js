@@ -92,6 +92,12 @@ export function loadConfig(env = process.env) {
     // Where private per-agent DSH_HOMEs and skill compose roots live. A
     // volume in compose; a tmp dir in tests.
     homeRoot: env.AGENT_RUNNER_HOME || path.join(repoRoot, "runner-home"),
+    // Per-child memory hard limit (add-child-memory-guard): one runaway child
+    // must not OOM the whole pod. 0 disables the guard; default 1GB.
+    childMemLimitMb: (() => {
+      const raw = env.AGENT_RUNNER_CHILD_MEM_LIMIT_MB;
+      return raw != null && raw !== "" && Number.isFinite(Number(raw)) ? Math.max(0, Number(raw)) : 1024;
+    })(),
     port: num(env.AGENT_RUNNER_PORT, 8790),
     // Bind host for the ops listener and every agent A2A listener. Cloud
     // deployments leave it unset (0.0.0.0, the historical behavior, byte for

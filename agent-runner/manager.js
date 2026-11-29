@@ -1559,6 +1559,26 @@ export class ChildManager {
       const child = this.children.get(childKey);
       if (!child) { this.residencyCpu.delete(childKey); continue; }
       const rss = sampleRssBytes(child.pid);
+      // Memory guard (add-child-memory-guard): one runaway child must not OOM
+      // the whole pod. An IDLE over-limit child is stopped now (warm re-warms on
+      // next touch); an ACTIVE one is only flagged and marked draining — killing
+      // a turn mid-flight would destroy a caller's result, not protect them.
+      const limitMb = this.config.childMemLimitMb;
+      if (limitMb > 0 && rss != null && rss / 1_048_576 > limitMb) {
+        const rssMb = Math.round(rss / 1_048_576);
+        for (const entry of members) this.#fleetEmit("child_mem_exceeded", entry, { rss_mb: rssMb, limit_mb: limitMb, active: child.activeTurns > 0 });
+        if (child.activeTurns > 0) {
+          child.draining = true;
+          this.log.warn(`[agent-runner] ${childKey} RSS ${rssMb}MB > ${limitMb}MB — active turn; will stop when idle`);
+        } else {
+          this.children.delete(childKey);
+          this.residencyCpu.delete(childKey);
+          for (const entry of members) this.#fleetEmit("reaped", entry, { reason: "mem-limit" });
+          this.log.warn(`[agent-runner] ${childKey} RSS ${rssMb}MB > ${limitMb}MB — stopped (warm re-warms on next touch)`);
+          child.stop().catch(() => {});
+          continue;
+        }
+      }
       const cur = sampleCpuMs(child.pid);
       const st = this.residencyCpu.get(childKey);
       let idleCpuMs = null;
