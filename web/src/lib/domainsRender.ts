@@ -29,9 +29,13 @@ export type Domain = {
   evidence?: DomainEvidence | null;
   backing?: DomainBacking | null;
   demo?: {
-    kind: string; prompt: string;
-    sample?: { kind: string; title?: string; title_en?: string; source: string; as_of: string; body: string };
-    screens?: { src: string; alt: string; captured_at: string }[];
+    kind: string; prompt: string; prompt_en?: string; channels?: string[];
+    agent?: { name: string; name_en: string; blurb: string; blurb_en: string };
+    steps?: { zh: string; en: string }[];
+    expected?: { zh: string; en: string; source: string; as_of: string };
+    cold_start?: { typical_sec: number; message_zh: string; message_en: string };
+    sample?: { kind: string; title?: string; title_en?: string; source: string; as_of: string; body: string; body_en?: string };
+    screens?: { src: string; alt: string; alt_en?: string; captured_at: string }[];
     entry?: { kind: string; label: string; url: string };
     account?: { email: string; password: string };
   } | null;

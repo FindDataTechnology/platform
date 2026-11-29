@@ -93,13 +93,49 @@
           {
             "src": "/domain-demo/serious-text/page.png",
             "alt": "良律 LiangLü 官网：法律数据、应用与模型",
-            "captured_at": "2026-11-29"
+            "captured_at": "2026-11-29",
+            "alt_en": "LiangLü homepage: legal data, applications and models"
           }
         ],
         "entry": {
           "kind": "web",
           "label": "打开识律",
           "url": "https://lex.finddatatech.cloud/"
+        },
+        "agent": {
+          "name": "识律检索助手",
+          "name_en": "Lex retrieval assistant",
+          "blurb": "按文书口径检索条文、决定书与公文，结果带出处。",
+          "blurb_en": "Retrieves statutes, decisions and official documents with provenance."
+        },
+        "prompt_en": "Find passages about penalty ranges in administrative penalty decisions, with source and document type.",
+        "channels": [
+          "product"
+        ],
+        "expected": {
+          "zh": "你会看到「良律 LiangLü 官网：法律数据、应用与模型」这样的产品界面；登录后进入对应工作台。",
+          "en": "You should see the product surface shown here (\"LiangLü homepage: legal data, applications and models\"); sign in to reach its workspace.",
+          "source": "官网产品页截图",
+          "as_of": "2026-11-29"
+        },
+        "steps": [
+          {
+            "zh": "打开「打开识律」，按页面提示浏览或登录。",
+            "en": "Open \"打开识律\" and browse or sign in as the page explains."
+          },
+          {
+            "zh": "把上面的现场请求粘贴到输入框并发送。",
+            "en": "Paste the request above into the composer and send it."
+          },
+          {
+            "zh": "对照「你应该看到」的真实结果；字段一致就说明这条路通了。",
+            "en": "Compare with the real result under “What you should see”; matching fields mean the path works."
+          }
+        ],
+        "cold_start": {
+          "typical_sec": 120,
+          "message_zh": "正在准备工具与数据，约 1–3 分钟；可以先看下面的真实结果。",
+          "message_en": "Preparing tools and data, about 1–3 minutes; you can read the real result below while waiting."
         }
       },
       "evidence": {
@@ -220,13 +256,49 @@
           {
             "src": "/domain-demo/serious-social/page.png",
             "alt": "智语 Zhiyu 官网",
-            "captured_at": "2026-11-29"
+            "captured_at": "2026-11-29",
+            "alt_en": "Zhiyu homepage"
           }
         ],
         "entry": {
           "kind": "web",
           "label": "打开智语",
           "url": "https://zhiyu.finddatatech.cloud/"
+        },
+        "agent": {
+          "name": "智语评分助手",
+          "name_en": "Zhiyu scoring assistant",
+          "blurb": "批量情感评分，每条结果带来源。",
+          "blurb_en": "Scores sentiment in batches, with a source on every result."
+        },
+        "prompt_en": "Score these three comments in a batch and attach a source to each result.",
+        "channels": [
+          "product"
+        ],
+        "expected": {
+          "zh": "你会看到「智语 Zhiyu 官网」这样的产品界面；登录后进入对应工作台。",
+          "en": "You should see the product surface shown here (\"Zhiyu homepage\"); sign in to reach its workspace.",
+          "source": "官网产品页截图",
+          "as_of": "2026-11-29"
+        },
+        "steps": [
+          {
+            "zh": "打开「打开智语」，按页面提示浏览或登录。",
+            "en": "Open \"打开智语\" and browse or sign in as the page explains."
+          },
+          {
+            "zh": "把上面的现场请求粘贴到输入框并发送。",
+            "en": "Paste the request above into the composer and send it."
+          },
+          {
+            "zh": "对照「你应该看到」的真实结果；字段一致就说明这条路通了。",
+            "en": "Compare with the real result under “What you should see”; matching fields mean the path works."
+          }
+        ],
+        "cold_start": {
+          "typical_sec": 120,
+          "message_zh": "正在准备工具与数据，约 1–3 分钟；可以先看下面的真实结果。",
+          "message_en": "Preparing tools and data, about 1–3 minutes; you can read the real result below while waiting."
         }
       },
       "evidence": {
@@ -350,7 +422,8 @@
           "title": "个股深度投研报告（节选）",
           "source": "柏讯投研 e2e 报告 · 2026-10-17",
           "as_of": "2026-10-17",
-          "body": "通道 A（柏讯服务端 · 财务与披露）已连接：get_financials 返回 2018–2025 完整三表科目；get_indicator（computed）取得计算型比率。通道 Q（fd-quant）全部调用成功，报告中的估值、增速与敏感性数字均由算子返回，正文未自算。"
+          "body": "通道 A（柏讯服务端 · 财务与披露）已连接：get_financials 返回 2018–2025 完整三表科目；get_indicator（computed）取得计算型比率。通道 Q（fd-quant）全部调用成功，报告中的估值、增速与敏感性数字均由算子返回，正文未自算。",
+          "body_en": "Channel A (Wire server: financials and filings) connected: get_financials returned complete 2018–2025 statements; get_indicator (computed) returned computed ratios. Channel Q (fd-quant) succeeded for every call; all valuation, growth and sensitivity figures came from quant operators, none were computed in the report body."
         },
         "entry": {
           "kind": "workspace",
@@ -360,6 +433,41 @@
         "account": {
           "email": "platform-test@findmail.com",
           "password": "fNtX4eda"
+        },
+        "agent": {
+          "name": "行业分析师",
+          "name_en": "Industry analyst",
+          "blurb": "取真实数据系列、订阅告警、拉看板数据。",
+          "blurb_en": "Pulls live data series, subscribes to alerts, and reads dashboards."
+        },
+        "prompt_en": "List the recent investment-research data series and point out one that currently has an alert.",
+        "channels": [
+          "workspace"
+        ],
+        "expected": {
+          "zh": "通道 A（柏讯服务端 · 财务与披露）已连接：get_financials 返回 2018–2025 完整三表科目；get_indicator（computed）取得计算型比率。通道 Q（fd-quant）全部调用成功，报告中的估值、增速与敏感性数字均由算子返回，正文未自算。",
+          "en": "Channel A (Wire server: financials and filings) connected: get_financials returned complete 2018–2025 statements; get_indicator (computed) returned computed ratios. Channel Q (fd-quant) succeeded for every call; all valuation, growth and sensitivity figures came from quant operators, none were computed in the report body.",
+          "source": "柏讯投研 e2e 报告 · 2026-10-17",
+          "as_of": "2026-10-17"
+        },
+        "steps": [
+          {
+            "zh": "用页面上的演示账号登录；首次准备工具约 1–3 分钟。",
+            "en": "Sign in with the demo account shown here; first tool warm-up takes about 1–3 minutes."
+          },
+          {
+            "zh": "把上面的现场请求粘贴到输入框并发送。",
+            "en": "Paste the request above into the composer and send it."
+          },
+          {
+            "zh": "对照「你应该看到」的真实结果；字段一致就说明这条路通了。",
+            "en": "Compare with the real result under “What you should see”; matching fields mean the path works."
+          }
+        ],
+        "cold_start": {
+          "typical_sec": 120,
+          "message_zh": "正在准备工具与数据，约 1–3 分钟；可以先看下面的真实结果。",
+          "message_en": "Preparing tools and data, about 1–3 minutes; you can read the real result below while waiting."
         }
       },
       "evidence": {
@@ -427,13 +535,15 @@
           "title": "真实成交（演示账户）",
           "source": "paper.finddatatech.cloud · 演示账户 pt-trial",
           "as_of": "2026-10-26",
-          "body": "{\"symbol\":\"007355\",\"side\":\"BUY\",\"order_type\":\"MARKET\",\"status\":\"FILLED\",\"filled_quantity\":\"7894\",\"avg_fill_price\":\"3.81000000\",\"fill_ts\":\"2026-10-26T07:04:06Z\",\"position_after\":{\"symbol\":\"007355\",\"quantity\":\"7904\",\"avg_price\":\"3.81020243\"}}"
+          "body": "{\"symbol\":\"007355\",\"side\":\"BUY\",\"order_type\":\"MARKET\",\"status\":\"FILLED\",\"filled_quantity\":\"7894\",\"avg_fill_price\":\"3.81000000\",\"fill_ts\":\"2026-10-26T07:04:06Z\",\"position_after\":{\"symbol\":\"007355\",\"quantity\":\"7904\",\"avg_price\":\"3.81020243\"}}",
+          "body_en": "{\"symbol\":\"007355\",\"side\":\"BUY\",\"order_type\":\"MARKET\",\"status\":\"FILLED\",\"filled_quantity\":\"7894\",\"avg_fill_price\":\"3.81000000\",\"fill_ts\":\"2026-10-26T07:04:06Z\",\"position_after\":{\"symbol\":\"007355\",\"quantity\":\"7904\",\"avg_price\":\"3.81020243\"}}"
         },
         "screens": [
           {
             "src": "/domain-demo/securities-trading/paper.png",
             "alt": "模拟盘交易台：账户、持仓与订单票",
-            "captured_at": "2026-11-29"
+            "captured_at": "2026-11-29",
+            "alt_en": "Paper-trading desk: account, positions and order ticket"
           }
         ],
         "entry": {
@@ -444,6 +554,41 @@
         "account": {
           "email": "platform-test@findmail.com",
           "password": "fNtX4eda"
+        },
+        "agent": {
+          "name": "模拟交易助手",
+          "name_en": "Paper-trading assistant",
+          "blurb": "下市价单、查成交与持仓，并调用 52 个确定性量化工具。",
+          "blurb_en": "Places market orders, reads fills and positions, and calls 52 deterministic quant tools."
+        },
+        "prompt_en": "Buy 100 shares of 600519 in the demo account, then report the fill price and current position.",
+        "channels": [
+          "product"
+        ],
+        "expected": {
+          "zh": "{\"symbol\":\"007355\",\"side\":\"BUY\",\"order_type\":\"MARKET\",\"status\":\"FILLED\",\"filled_quantity\":\"7894\",\"avg_fill_price\":\"3.81000000\",\"fill_ts\":\"2026-10-26T07:04:06Z\",\"position_after\":{\"symbol\":\"007355\",\"quantity\":\"7904\",\"avg_price\":\"3.81020243\"}}",
+          "en": "{\"symbol\":\"007355\",\"side\":\"BUY\",\"order_type\":\"MARKET\",\"status\":\"FILLED\",\"filled_quantity\":\"7894\",\"avg_fill_price\":\"3.81000000\",\"fill_ts\":\"2026-10-26T07:04:06Z\",\"position_after\":{\"symbol\":\"007355\",\"quantity\":\"7904\",\"avg_price\":\"3.81020243\"}}",
+          "source": "paper.finddatatech.cloud · 演示账户 pt-trial",
+          "as_of": "2026-10-26"
+        },
+        "steps": [
+          {
+            "zh": "打开「登录进演示工作区」，按页面提示浏览或登录。",
+            "en": "Open \"登录进演示工作区\" and browse or sign in as the page explains."
+          },
+          {
+            "zh": "把上面的现场请求粘贴到输入框并发送。",
+            "en": "Paste the request above into the composer and send it."
+          },
+          {
+            "zh": "对照「你应该看到」的真实结果；字段一致就说明这条路通了。",
+            "en": "Compare with the real result under “What you should see”; matching fields mean the path works."
+          }
+        ],
+        "cold_start": {
+          "typical_sec": 120,
+          "message_zh": "正在准备工具与数据，约 1–3 分钟；可以先看下面的真实结果。",
+          "message_en": "Preparing tools and data, about 1–3 minutes; you can read the real result below while waiting."
         }
       },
       "evidence": {
@@ -509,13 +654,49 @@
           {
             "src": "/domain-demo/gov-politics/page.png",
             "alt": "政心 Zhengxin 官网",
-            "captured_at": "2026-11-29"
+            "captured_at": "2026-11-29",
+            "alt_en": "Zhengxin homepage"
           }
         ],
         "entry": {
           "kind": "web",
           "label": "打开政心",
           "url": "https://zhengxin.finddatatech.cloud/"
+        },
+        "agent": {
+          "name": "政心监测助手",
+          "name_en": "Zhengxin monitor",
+          "blurb": "看政务信息流与来源水位，异常来源先暴露。",
+          "blurb_en": "Watches government streams and source-level volume, surfacing anomalies early."
+        },
+        "prompt_en": "List the recent government stream sources and flag any source whose volume looks abnormal.",
+        "channels": [
+          "product"
+        ],
+        "expected": {
+          "zh": "你会看到「政心 Zhengxin 官网」这样的产品界面；登录后进入对应工作台。",
+          "en": "You should see the product surface shown here (\"Zhengxin homepage\"); sign in to reach its workspace.",
+          "source": "官网产品页截图",
+          "as_of": "2026-11-29"
+        },
+        "steps": [
+          {
+            "zh": "打开「打开政心」，按页面提示浏览或登录。",
+            "en": "Open \"打开政心\" and browse or sign in as the page explains."
+          },
+          {
+            "zh": "把上面的现场请求粘贴到输入框并发送。",
+            "en": "Paste the request above into the composer and send it."
+          },
+          {
+            "zh": "对照「你应该看到」的真实结果；字段一致就说明这条路通了。",
+            "en": "Compare with the real result under “What you should see”; matching fields mean the path works."
+          }
+        ],
+        "cold_start": {
+          "typical_sec": 120,
+          "message_zh": "正在准备工具与数据，约 1–3 分钟；可以先看下面的真实结果。",
+          "message_en": "Preparing tools and data, about 1–3 minutes; you can read the real result below while waiting."
         }
       },
       "evidence": {
@@ -582,13 +763,49 @@
           {
             "src": "/domain-demo/marketing/page.png",
             "alt": "寻数·营销官网（营业历书）",
-            "captured_at": "2026-11-29"
+            "captured_at": "2026-11-29",
+            "alt_en": "FindData Marketing homepage (almanac)"
           }
         ],
         "entry": {
           "kind": "web",
           "label": "打开营销落地页",
           "url": "https://marketing.finddatatech.cloud/"
+        },
+        "agent": {
+          "name": "营销情报助手",
+          "name_en": "Marketing intel assistant",
+          "blurb": "信号→线索→战役，境外信号经出口层真实取回。",
+          "blurb_en": "Signal to lead to campaign; overseas signals fetched through the egress layer."
+        },
+        "prompt_en": "Find the latest overseas procurement signals in marketing and list their sources and dates.",
+        "channels": [
+          "product"
+        ],
+        "expected": {
+          "zh": "你会看到「寻数·营销官网（营业历书）」这样的产品界面；登录后进入对应工作台。",
+          "en": "You should see the product surface shown here (\"FindData Marketing homepage (almanac)\"); sign in to reach its workspace.",
+          "source": "官网产品页截图",
+          "as_of": "2026-11-29"
+        },
+        "steps": [
+          {
+            "zh": "打开「打开营销落地页」，按页面提示浏览或登录。",
+            "en": "Open \"打开营销落地页\" and browse or sign in as the page explains."
+          },
+          {
+            "zh": "把上面的现场请求粘贴到输入框并发送。",
+            "en": "Paste the request above into the composer and send it."
+          },
+          {
+            "zh": "对照「你应该看到」的真实结果；字段一致就说明这条路通了。",
+            "en": "Compare with the real result under “What you should see”; matching fields mean the path works."
+          }
+        ],
+        "cold_start": {
+          "typical_sec": 120,
+          "message_zh": "正在准备工具与数据，约 1–3 分钟；可以先看下面的真实结果。",
+          "message_en": "Preparing tools and data, about 1–3 minutes; you can read the real result below while waiting."
         }
       },
       "evidence": {
@@ -653,19 +870,56 @@
           "title": "市场公开目录（前 3 条 / 共 143）",
           "source": "facet.finddatatech.cloud /api/packs · 2026-11-29",
           "as_of": "2026-11-29",
-          "body": "{\"total\":143,\"packs\":[{\"name\":\"柏讯 · 投研交易舱\",\"category\":\"fleet\"},{\"name\":\"柏讯 · 策略工坊\",\"category\":\"wire\"},{\"name\":\"柏讯 · 模拟交易套件\",\"category\":\"wire\"}]}"
+          "body": "{\"total\":143,\"packs\":[{\"name\":\"柏讯 · 投研交易舱\",\"category\":\"fleet\"},{\"name\":\"柏讯 · 策略工坊\",\"category\":\"wire\"},{\"name\":\"柏讯 · 模拟交易套件\",\"category\":\"wire\"}]}",
+          "body_en": "{\"total\":143,\"packs\":[{\"name\":\"Wire · Research Trading Cockpit\",\"category\":\"fleet\"},{\"name\":\"Wire · Strategy Workshop\",\"category\":\"wire\"},{\"name\":\"Wire · Paper Trading Suite\",\"category\":\"wire\"}]}"
         },
         "screens": [
           {
             "src": "/domain-demo/facet/page.png",
             "alt": "谦面 Facet 官网",
-            "captured_at": "2026-11-29"
+            "captured_at": "2026-11-29",
+            "alt_en": "Facet homepage"
           }
         ],
         "entry": {
           "kind": "web",
           "label": "打开谦面市场",
           "url": "https://facet.finddatatech.cloud/"
+        },
+        "agent": {
+          "name": "谦面市场助手",
+          "name_en": "Facet market assistant",
+          "blurb": "在 143 个 pack 里找套装，说明内容与安装方式。",
+          "blurb_en": "Finds bundles among 143 packs and explains contents and installation."
+        },
+        "prompt_en": "Find an investment-research pack in the Facet market and describe the skills and MCP servers it bundles.",
+        "channels": [
+          "product"
+        ],
+        "expected": {
+          "zh": "{\"total\":143,\"packs\":[{\"name\":\"柏讯 · 投研交易舱\",\"category\":\"fleet\"},{\"name\":\"柏讯 · 策略工坊\",\"category\":\"wire\"},{\"name\":\"柏讯 · 模拟交易套件\",\"category\":\"wire\"}]}",
+          "en": "{\"total\":143,\"packs\":[{\"name\":\"Wire · Research Trading Cockpit\",\"category\":\"fleet\"},{\"name\":\"Wire · Strategy Workshop\",\"category\":\"wire\"},{\"name\":\"Wire · Paper Trading Suite\",\"category\":\"wire\"}]}",
+          "source": "facet.finddatatech.cloud /api/packs · 2026-11-29",
+          "as_of": "2026-11-29"
+        },
+        "steps": [
+          {
+            "zh": "打开「打开谦面市场」，按页面提示浏览或登录。",
+            "en": "Open \"打开谦面市场\" and browse or sign in as the page explains."
+          },
+          {
+            "zh": "把上面的现场请求粘贴到输入框并发送。",
+            "en": "Paste the request above into the composer and send it."
+          },
+          {
+            "zh": "对照「你应该看到」的真实结果；字段一致就说明这条路通了。",
+            "en": "Compare with the real result under “What you should see”; matching fields mean the path works."
+          }
+        ],
+        "cold_start": {
+          "typical_sec": 120,
+          "message_zh": "正在准备工具与数据，约 1–3 分钟；可以先看下面的真实结果。",
+          "message_en": "Preparing tools and data, about 1–3 minutes; you can read the real result below while waiting."
         }
       },
       "evidence": {
@@ -731,13 +985,49 @@
           {
             "src": "/domain-demo/video-creation/page.png",
             "alt": "剧创 Juchuang 官网",
-            "captured_at": "2026-11-29"
+            "captured_at": "2026-11-29",
+            "alt_en": "Juchuang homepage"
           }
         ],
         "entry": {
           "kind": "web",
           "label": "打开剧创",
           "url": "https://juchuang.finddatatech.cloud/"
+        },
+        "agent": {
+          "name": "剧创",
+          "name_en": "Juchuang",
+          "blurb": "把剧本拆成分镜与提示词，再生成图与视频。",
+          "blurb_en": "Turns a script into shots and prompts, then generates images and video."
+        },
+        "prompt_en": "Generate a cyberpunk city image, turn it into a 5-second video, and return the output URL.",
+        "channels": [
+          "product"
+        ],
+        "expected": {
+          "zh": "你会看到「剧创 Juchuang 官网」这样的产品界面；登录后进入对应工作台。",
+          "en": "You should see the product surface shown here (\"Juchuang homepage\"); sign in to reach its workspace.",
+          "source": "官网产品页截图",
+          "as_of": "2026-11-29"
+        },
+        "steps": [
+          {
+            "zh": "打开「打开剧创」，按页面提示浏览或登录。",
+            "en": "Open \"打开剧创\" and browse or sign in as the page explains."
+          },
+          {
+            "zh": "把上面的现场请求粘贴到输入框并发送。",
+            "en": "Paste the request above into the composer and send it."
+          },
+          {
+            "zh": "对照「你应该看到」的真实结果；字段一致就说明这条路通了。",
+            "en": "Compare with the real result under “What you should see”; matching fields mean the path works."
+          }
+        ],
+        "cold_start": {
+          "typical_sec": 120,
+          "message_zh": "正在准备工具与数据，约 1–3 分钟；可以先看下面的真实结果。",
+          "message_en": "Preparing tools and data, about 1–3 minutes; you can read the real result below while waiting."
         }
       },
       "evidence": {
@@ -803,13 +1093,49 @@
           {
             "src": "/domain-demo/wanxing/page.png",
             "alt": "萬星 Agent 服务目录官网",
-            "captured_at": "2026-11-29"
+            "captured_at": "2026-11-29",
+            "alt_en": "Wanxing agent service catalog"
           }
         ],
         "entry": {
           "kind": "web",
           "label": "打开萬星",
           "url": "https://wanxing.finddatatech.cloud/"
+        },
+        "agent": {
+          "name": "萬星服务助手",
+          "name_en": "Wanxing service assistant",
+          "blurb": "查语音模型与服务目录，说明调用方式。",
+          "blurb_en": "Looks up voice models and the service catalog, and explains how to call them."
+        },
+        "prompt_en": "List Wanxing's available voice models and explain how to call one of the services.",
+        "channels": [
+          "product"
+        ],
+        "expected": {
+          "zh": "你会看到「萬星 Agent 服务目录官网」这样的产品界面；登录后进入对应工作台。",
+          "en": "You should see the product surface shown here (\"Wanxing agent service catalog\"); sign in to reach its workspace.",
+          "source": "官网产品页截图",
+          "as_of": "2026-11-29"
+        },
+        "steps": [
+          {
+            "zh": "打开「打开萬星」，按页面提示浏览或登录。",
+            "en": "Open \"打开萬星\" and browse or sign in as the page explains."
+          },
+          {
+            "zh": "把上面的现场请求粘贴到输入框并发送。",
+            "en": "Paste the request above into the composer and send it."
+          },
+          {
+            "zh": "对照「你应该看到」的真实结果；字段一致就说明这条路通了。",
+            "en": "Compare with the real result under “What you should see”; matching fields mean the path works."
+          }
+        ],
+        "cold_start": {
+          "typical_sec": 120,
+          "message_zh": "正在准备工具与数据，约 1–3 分钟；可以先看下面的真实结果。",
+          "message_en": "Preparing tools and data, about 1–3 minutes; you can read the real result below while waiting."
         }
       },
       "evidence": {
@@ -932,7 +1258,8 @@
           {
             "src": "/domain-demo/erp/board.png",
             "alt": "ERP 板块的能力与集成说明页",
-            "captured_at": "2026-11-29"
+            "captured_at": "2026-11-29",
+            "alt_en": "ERP board: capabilities and integration notes"
           }
         ],
         "entry": {
@@ -943,6 +1270,50 @@
         "account": {
           "email": "platform-test@findmail.com",
           "password": "fNtX4eda"
+        },
+        "agent": {
+          "name": "ERP 账本助手",
+          "name_en": "ERP ledger assistant",
+          "blurb": "查科目余额与账本事件，解释订单/收款/库存三方对账。",
+          "blurb_en": "Reads account balances and ledger events, and explains order/payment/inventory reconciliation."
+        },
+        "prompt_en": "Query the demo tenant's account balances and explain how orders, payments and inventory reconcile.",
+        "channels": [
+          "workspace"
+        ],
+        "sample": {
+          "kind": "json",
+          "title": "演示租户真实余额（acme）",
+          "title_en": "Live balances, demo tenant (acme)",
+          "source": "platform.finddatatech.cloud · fd-erp-ledger-mcp · 2026-11-29",
+          "as_of": "2026-11-29",
+          "body": "{\"tenant\":\"acme\",\"balances\":[{\"account_code\":\"1300\",\"debit\":\"50.00\",\"credit\":\"50.00\",\"balance\":\"0.00\",\"entries\":2},{\"account_code\":\"4000\",\"debit\":\"50.00\",\"credit\":\"50.00\",\"balance\":\"0.00\",\"entries\":2},{\"account_code\":\"memo.invest_decision\",\"debit\":\"1.00\",\"credit\":\"1.00\",\"balance\":\"0.00\",\"entries\":2}],\"credit\":{\"limit\":\"100000\",\"ar_balance\":\"0\",\"reserved\":\"7.50\",\"available\":\"99992.50\"}}",
+          "body_en": "{\"tenant\":\"acme\",\"balances\":[{\"account_code\":\"1300\",\"debit\":\"50.00\",\"credit\":\"50.00\",\"balance\":\"0.00\",\"entries\":2},{\"account_code\":\"4000\",\"debit\":\"50.00\",\"credit\":\"50.00\",\"balance\":\"0.00\",\"entries\":2},{\"account_code\":\"memo.invest_decision\",\"debit\":\"1.00\",\"credit\":\"1.00\",\"balance\":\"0.00\",\"entries\":2}],\"credit\":{\"limit\":\"100000\",\"ar_balance\":\"0\",\"reserved\":\"7.50\",\"available\":\"99992.50\"}}"
+        },
+        "expected": {
+          "zh": "{\"tenant\":\"acme\",\"balances\":[{\"account_code\":\"1300\",\"debit\":\"50.00\",\"credit\":\"50.00\",\"balance\":\"0.00\",\"entries\":2},{\"account_code\":\"4000\",\"debit\":\"50.00\",\"credit\":\"50.00\",\"balance\":\"0.00\",\"entries\":2},{\"account_code\":\"memo.invest_decision\",\"debit\":\"1.00\",\"credit\":\"1.00\",\"balance\":\"0.00\",\"entries\":2}],\"credit\":{\"limit\":\"100000\",\"ar_balance\":\"0\",\"reserved\":\"7.50\",\"available\":\"99992.50\"}}",
+          "en": "{\"tenant\":\"acme\",\"balances\":[{\"account_code\":\"1300\",\"debit\":\"50.00\",\"credit\":\"50.00\",\"balance\":\"0.00\",\"entries\":2},{\"account_code\":\"4000\",\"debit\":\"50.00\",\"credit\":\"50.00\",\"balance\":\"0.00\",\"entries\":2},{\"account_code\":\"memo.invest_decision\",\"debit\":\"1.00\",\"credit\":\"1.00\",\"balance\":\"0.00\",\"entries\":2}],\"credit\":{\"limit\":\"100000\",\"ar_balance\":\"0\",\"reserved\":\"7.50\",\"available\":\"99992.50\"}}",
+          "source": "platform.finddatatech.cloud · fd-erp-ledger-mcp · 2026-11-29",
+          "as_of": "2026-11-29"
+        },
+        "steps": [
+          {
+            "zh": "用页面上的演示账号登录；首次准备工具约 1–3 分钟。",
+            "en": "Sign in with the demo account shown here; first tool warm-up takes about 1–3 minutes."
+          },
+          {
+            "zh": "把上面的现场请求粘贴到输入框并发送。",
+            "en": "Paste the request above into the composer and send it."
+          },
+          {
+            "zh": "对照「你应该看到」的真实结果；字段一致就说明这条路通了。",
+            "en": "Compare with the real result under “What you should see”; matching fields mean the path works."
+          }
+        ],
+        "cold_start": {
+          "typical_sec": 120,
+          "message_zh": "正在准备工具与数据，约 1–3 分钟；可以先看下面的真实结果。",
+          "message_en": "Preparing tools and data, about 1–3 minutes; you can read the real result below while waiting."
         }
       },
       "evidence": {
@@ -1010,12 +1381,48 @@
           "title": "acme 店面商品目录（真实返回）",
           "source": "platform.finddatatech.cloud /shop/acme/products · 2026-11-29",
           "as_of": "2026-11-29",
-          "body": "{\"ok\":true,\"rows_returned\":3,\"data\":[{\"productId\":\"SKU-DEMO-001\",\"title\":\"矿泉水 550ml\",\"category\":\"饮品\",\"unit_price\":\"128\",\"currency\":\"CNY\"},{\"productId\":\"SKU-DEMO-002\",\"title\":\"苏打水 380ml\",\"category\":\"饮品\",\"unit_price\":\"66\",\"currency\":\"CNY\"},{\"productId\":\"SKU-DEMO-003\",\"title\":\"纸杯 200 只\",\"category\":\"耗材\",\"unit_price\":\"299\",\"currency\":\"CNY\"}],\"day\":\"2026-11-29\",\"channel\":\"retail-online\"}"
+          "body": "{\"ok\":true,\"rows_returned\":3,\"data\":[{\"productId\":\"SKU-DEMO-001\",\"title\":\"矿泉水 550ml\",\"category\":\"饮品\",\"unit_price\":\"128\",\"currency\":\"CNY\"},{\"productId\":\"SKU-DEMO-002\",\"title\":\"苏打水 380ml\",\"category\":\"饮品\",\"unit_price\":\"66\",\"currency\":\"CNY\"},{\"productId\":\"SKU-DEMO-003\",\"title\":\"纸杯 200 只\",\"category\":\"耗材\",\"unit_price\":\"299\",\"currency\":\"CNY\"}],\"day\":\"2026-11-29\",\"channel\":\"retail-online\"}",
+          "body_en": "{\"ok\":true,\"rows_returned\":3,\"data\":[{\"productId\":\"SKU-DEMO-001\",\"title\":\"Mineral water 550ml\",\"category\":\"Drinks\",\"unit_price\":\"128\",\"currency\":\"CNY\"},{\"productId\":\"SKU-DEMO-002\",\"title\":\"Soda water 380ml\",\"category\":\"Drinks\",\"unit_price\":\"66\",\"currency\":\"CNY\"},{\"productId\":\"SKU-DEMO-003\",\"title\":\"Paper cups (200)\",\"category\":\"Supplies\",\"unit_price\":\"299\",\"currency\":\"CNY\"}],\"day\":\"2026-11-29\",\"channel\":\"retail-online\"}"
         },
         "entry": {
           "kind": "web",
           "label": "打开商品目录 API",
           "url": "https://platform.finddatatech.cloud/shop/acme/products"
+        },
+        "agent": {
+          "name": "店面目录助手",
+          "name_en": "Storefront catalog assistant",
+          "blurb": "匿名读商品目录，返回真实在售 SKU 与价格。",
+          "blurb_en": "Reads the anonymous product catalog with live SKUs and prices."
+        },
+        "prompt_en": "Read the acme demo storefront catalog and pick one SKU to explain its price and stock.",
+        "channels": [
+          "product"
+        ],
+        "expected": {
+          "zh": "{\"ok\":true,\"rows_returned\":3,\"data\":[{\"productId\":\"SKU-DEMO-001\",\"title\":\"矿泉水 550ml\",\"category\":\"饮品\",\"unit_price\":\"128\",\"currency\":\"CNY\"},{\"productId\":\"SKU-DEMO-002\",\"title\":\"苏打水 380ml\",\"category\":\"饮品\",\"unit_price\":\"66\",\"currency\":\"CNY\"},{\"productId\":\"SKU-DEMO-003\",\"title\":\"纸杯 200 只\",\"category\":\"耗材\",\"unit_price\":\"299\",\"currency\":\"CNY\"}],\"day\":\"2026-11-29\",\"channel\":\"retail-online\"}",
+          "en": "{\"ok\":true,\"rows_returned\":3,\"data\":[{\"productId\":\"SKU-DEMO-001\",\"title\":\"Mineral water 550ml\",\"category\":\"Drinks\",\"unit_price\":\"128\",\"currency\":\"CNY\"},{\"productId\":\"SKU-DEMO-002\",\"title\":\"Soda water 380ml\",\"category\":\"Drinks\",\"unit_price\":\"66\",\"currency\":\"CNY\"},{\"productId\":\"SKU-DEMO-003\",\"title\":\"Paper cups (200)\",\"category\":\"Supplies\",\"unit_price\":\"299\",\"currency\":\"CNY\"}],\"day\":\"2026-11-29\",\"channel\":\"retail-online\"}",
+          "source": "platform.finddatatech.cloud /shop/acme/products · 2026-11-29",
+          "as_of": "2026-11-29"
+        },
+        "steps": [
+          {
+            "zh": "打开「打开商品目录 API」，按页面提示浏览或登录。",
+            "en": "Open \"打开商品目录 API\" and browse or sign in as the page explains."
+          },
+          {
+            "zh": "把上面的现场请求粘贴到输入框并发送。",
+            "en": "Paste the request above into the composer and send it."
+          },
+          {
+            "zh": "对照「你应该看到」的真实结果；字段一致就说明这条路通了。",
+            "en": "Compare with the real result under “What you should see”; matching fields mean the path works."
+          }
+        ],
+        "cold_start": {
+          "typical_sec": 120,
+          "message_zh": "正在准备工具与数据，约 1–3 分钟；可以先看下面的真实结果。",
+          "message_en": "Preparing tools and data, about 1–3 minutes; you can read the real result below while waiting."
         }
       },
       "evidence": {
