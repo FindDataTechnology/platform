@@ -21,7 +21,9 @@ const LOCALE = (loc) =>
 const LOCALES = ["en", "zh-CN", "es", "fr", "ja"];
 
 test("页签数来自 SPECIES_SPECS，文案按它插值（不写死数字）", () => {
-  assert.equal(SPECIES_SPECS.length, 5, "facet 当前铺五个物种");
+  // bench-asset 于 bench-asset-catalog-surface 加入：目录页现在铺六个物种
+  // （plugin 仍在枚举里但无端点，不铺页签）。
+  assert.equal(SPECIES_SPECS.length, 6, "facet 当前铺六个物种");
   // 文案必须带插值占位，否则改了枚举数字又会漂
   for (const loc of LOCALES) {
     const lead = LOCALE(loc).catalog?.lead ?? "";

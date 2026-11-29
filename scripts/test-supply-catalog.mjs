@@ -25,13 +25,14 @@ const fakeSource = ({ configured = true, snapshot = null, asOf = "2026-11-04T00:
   ensureFresh: async () => {},
 });
 
-function app({ deploymentsFn = () => [], facadeSource, anchorSource } = {}) {
+function app({ deploymentsFn = () => [], facadeSource, anchorSource, benchSource } = {}) {
   const a = express();
   mod.registerSupplyCatalogRoutes(a, {
     resolveUser: fakeUser(),
     deploymentsFn,
     facadeSource,
     anchorSource,
+    benchSource,
   });
   return a;
 }
@@ -50,15 +51,77 @@ const get = async (base, path) => {
 
 // ── species metadata ─────────────────────────────────────────────────────────
 
-test("species enumeration: six species, version 2 (plugin added)", async () => {
+test("species enumeration: seven species, version 3 (bench-asset added)", async () => {
   const { base, close } = await listen(app({ facadeSource: fakeSource({ configured: false }), anchorSource: fakeSource({ configured: false }) }));
   try {
     const { status, body } = await get(base, "/api/supply-catalog/species");
     assert.equal(status, 200);
-    // unify-material-market: the sixth species `plugin` extends the enumeration
-    // and bumps the version — the rule the spec states for exactly this case.
-    assert.deepEqual(body.species, ["pack", "skill", "mcp", "facade", "data-anchor", "plugin"]);
-    assert.equal(body.version, 2);
+    // bench-asset-catalog-surface: 第七个物种承载 bench 已发布资产，并 bump 版本
+    // （spec：物种枚举新增即升版）。
+    assert.deepEqual(body.species, ["pack", "skill", "mcp", "facade", "data-anchor", "bench-asset", "plugin"]);
+    assert.equal(body.version, 3);
+  } finally { close(); }
+});
+
+test("bench-assets-catalog: source absent -> empty + source_absent, never fabricated", async () => {
+  const { base, close } = await listen(app({
+    facadeSource: fakeSource({ configured: false }),
+    anchorSource: fakeSource({ configured: false }),
+    benchSource: fakeSource({ configured: false }),
+  }));
+  try {
+    const { status, body } = await get(base, "/api/bench-assets-catalog");
+    assert.equal(status, 200);
+    assert.deepEqual(body.assets, []);
+    assert.equal(body.source_absent, true);
+  } finally { close(); }
+});
+
+test("bench-assets-catalog: projects identity-only rows + ontology; missing status kept", async () => {
+  const snapshot = {
+    as_of: "2026-11-21T04:10:53+00:00",
+    ontology_versions: [
+      { domain_key: "legal", version: 2, digest: "onto-abc", published_at: "2026-11-12T00:00:00+00:00", counts: { entities: 5, relations: 1 } },
+    ],
+    assets: [
+      { domain_key: "legal", kind: "rubric", label: "评分规则", version: 2, digest: "abc", entry_count: 11, status: "ok" },
+      { domain_key: "legal", kind: "sample", label: "样本", version: 1, digest: null, entry_count: null, status: "missing", reason: "digest-mismatch" },
+      { kind: "rubric" },
+    ],
+  };
+  const { base, close } = await listen(app({
+    facadeSource: fakeSource({ configured: false }),
+    anchorSource: fakeSource({ configured: false }),
+    benchSource: fakeSource({ configured: true, snapshot }),
+  }));
+  try {
+    const { body } = await get(base, "/api/bench-assets-catalog");
+    assert.equal(body.assets.length, 3);
+    assert.equal(body.dropped, 1);
+    const onto = body.assets.find((a) => a.kind === "ontology");
+    assert.equal(onto.id, "legal:ontology");
+    assert.equal(onto.entry_count, 6);
+    const ok = body.assets.find((a) => a.kind === "rubric");
+    assert.equal(ok.id, "legal:rubric");
+    assert.equal(ok.entry_count, 11);
+    assert.equal(ok.status, "ok");
+    const miss = body.assets.find((a) => a.kind === "sample");
+    assert.equal(miss.status, "missing");
+    assert.equal(miss.reason, "digest-mismatch");
+  } finally { close(); }
+});
+
+test("bench-assets-catalog: upstream asset error reported, not faked", async () => {
+  const snapshot = { as_of: null, assets_error: "OperationalError" };
+  const { base, close } = await listen(app({
+    facadeSource: fakeSource({ configured: false }),
+    anchorSource: fakeSource({ configured: false }),
+    benchSource: fakeSource({ configured: true, snapshot }),
+  }));
+  try {
+    const { body } = await get(base, "/api/bench-assets-catalog");
+    assert.deepEqual(body.assets, []);
+    assert.equal(body.upstream_error, "OperationalError");
   } finally { close(); }
 });
 

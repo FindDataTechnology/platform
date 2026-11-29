@@ -5796,6 +5796,7 @@
       "mcp": "MCP services",
       "facade": "Facades",
       "data-anchor": "Official data",
+      "bench-asset": "Bench assets",
       "plugin": "Plugins"
     },
     "speciesDesc": {
@@ -5804,6 +5805,7 @@
       "mcp": "A tool service a model can call, each with a human summary and a machine brief.",
       "facade": "An agent that is already running: chat with it directly. Some are deployed from a pack in the market — a pack is what you can install, a facade is what is already running.",
       "data-anchor": "Citable official data points: external sources (statistics offices, the World Bank) and the individual indicators derived from them. Sources are listed first; indicators expand.",
+      "bench-asset": "Published knowledge assets from the bench (rulers, gold sets, eval suites and ontology versions): each with version, digest and entry count, read-only and verifiable. Content never leaves the public surface.",
       "plugin": "A plugin that extends the runtime's capabilities."
     },
     "searchPlaceholder": "Search materials…",
