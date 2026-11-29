@@ -1215,7 +1215,7 @@ export function FleetsPage() {
 
                 {/* ── ② 运行主位 + 团队档案 ─────────────────────────────── */}
                 <div className="flex min-h-0 flex-1 flex-col gap-3 lg:flex-row">
-                  <div className="min-w-0 flex-1 overflow-y-auto" data-testid="cockpit-main">
+                  <div className="order-2 min-w-0 flex-1 overflow-y-auto lg:order-1" data-testid="cockpit-main">
                     {/* Design mode controls (v2 face 4): draft edges ride the
                         architect dry-run lane — nothing lands before an explicit
                         confirm on a passing draft. The entry lives in the rail's
