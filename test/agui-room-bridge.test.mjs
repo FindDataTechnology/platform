@@ -1,0 +1,127 @@
+// 守护 gateway/zhiyu/agui-room-bridge.js 的纯映射逻辑（wire-agui-into-zhiyu-room）。
+// 该模块默认不被 index.js import（ships-dark），此测试只验翻译/审批/SSE 解析。
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  translateAguiEvent, approvalFromEvent, framesFromEvents, parseSseChunk,
+  runAguiTurn, wrapAguiCallAgent, parseAguiAgents,
+} from "../gateway/zhiyu/agui-room-bridge.js";
+
+const opts = { memberId: "seat1", display: "交易员" };
+
+test("RUN_STARTED → agent_start", () => {
+  const f = translateAguiEvent({ type: "RUN_STARTED" }, opts);
+  assert.deepEqual(f, [{ type: "agent_start", memberId: "seat1", display: "交易员" }]);
+});
+
+test("text delta → agent_delta", () => {
+  const f = translateAguiEvent({ type: "TEXT_MESSAGE_CONTENT", delta: "你好" }, opts);
+  assert.deepEqual(f, [{ type: "agent_delta", memberId: "seat1", delta: "你好" }]);
+});
+
+test("tool call folds to a readable delta", () => {
+  const f = translateAguiEvent({ type: "TOOL_CALL_START", toolCallName: "accept_quote" }, opts);
+  assert.equal(f[0].type, "agent_delta");
+  assert.match(f[0].delta, /accept_quote/);
+});
+
+test("success finish → agent_done", () => {
+  assert.deepEqual(translateAguiEvent({ type: "RUN_FINISHED", outcome: { type: "success" } }, opts),
+    [{ type: "agent_done", memberId: "seat1" }]);
+});
+
+test("interrupt finish → readable delta + agent_done (approval is separate)", () => {
+  const ev = { type: "RUN_FINISHED", outcome: { type: "interrupt",
+    interrupts: [{ id: "i1", action: "accept_quote", reason: "下单需批准", payload: { q: 1 } }] } };
+  const f = translateAguiEvent(ev, opts);
+  assert.equal(f[0].type, "agent_delta");
+  assert.match(f[0].delta, /审批/);
+  assert.deepEqual(f[1], { type: "agent_done", memberId: "seat1" });
+  const approval = approvalFromEvent(ev);
+  assert.deepEqual(approval, { kind: "approval", state: "pending", interruptId: "i1",
+    action: "accept_quote", reason: "下单需批准", payload: { q: 1 } });
+});
+
+test("non-interrupt events yield no approval", () => {
+  assert.equal(approvalFromEvent({ type: "RUN_FINISHED", outcome: { type: "success" } }), null);
+  assert.equal(approvalFromEvent({ type: "TEXT_MESSAGE_CONTENT", delta: "x" }), null);
+});
+
+test("framesFromEvents accumulates in order", () => {
+  const frames = framesFromEvents([
+    { type: "RUN_STARTED" },
+    { type: "TEXT_MESSAGE_CONTENT", delta: "a" },
+    { type: "TEXT_MESSAGE_CONTENT", delta: "b" },
+    { type: "RUN_FINISHED", outcome: { type: "success" } },
+  ], opts);
+  assert.deepEqual(frames.map((f) => f.type),
+    ["agent_start", "agent_delta", "agent_delta", "agent_done"]);
+  assert.equal(frames[1].delta + frames[2].delta, "ab");
+});
+
+test("parseSseChunk splits event/data and keeps the remainder", () => {
+  const raw = 'event: overlay\ndata: {"type":"agent_delta","delta":"x"}\n\n' +
+              'event: approval\ndata: {"kind":"approval"}\n\n' + "event: overlay\ndata: {partial";
+  const { frames, rest } = parseSseChunk(raw);
+  assert.equal(frames.length, 2);
+  assert.equal(frames[0].event, "overlay");
+  assert.equal(frames[0].data.type, "agent_delta");
+  assert.equal(frames[1].event, "approval");
+  assert.equal(frames[1].data.kind, "approval");
+  assert.match(rest, /partial/);
+});
+
+// ── 接线：runAguiTurn + wrapAguiCallAgent ────────────────────────────────────
+function fakeFetch(text, status = 200) {
+  const bytes = new TextEncoder().encode(text);
+  return async () => ({
+    ok: status >= 200 && status < 300,
+    status,
+    body: {
+      getReader() {
+        let sent = false;
+        return { read: async () => { if (sent) return { done: true }; sent = true; return { done: false, value: bytes }; } };
+      },
+    },
+  });
+}
+
+const NDJSON = [
+  { type: "RUN_STARTED" },
+  { type: "TEXT_MESSAGE_CONTENT", delta: "你" },
+  { type: "TEXT_MESSAGE_CONTENT", delta: "好" },
+  { type: "RUN_FINISHED", outcome: { type: "success" } },
+].map((e) => JSON.stringify(e)).join("\n") + "\n";
+
+test("runAguiTurn streams TEXT deltas to onDelta and returns joined text", async () => {
+  const seen = [];
+  const r = await runAguiTurn({ url: "http://x/agui/agent", member: { id: "m1" },
+    opts: { text: "hi", onDelta: (d) => seen.push(d) }, fetchImpl: fakeFetch(NDJSON) });
+  assert.equal(r.text, "你好");
+  assert.deepEqual(seen, ["你", "好"]);
+});
+
+test("wrapAguiCallAgent returns the base function unchanged when unconfigured", () => {
+  const base = async () => ({ text: "BASE" });
+  assert.equal(wrapAguiCallAgent(base, { env: {} }), base);           // 同一引用
+  assert.equal(wrapAguiCallAgent(base, { env: { ZHIYU_AGUI_AGENTS: "{bad json" } }), base);
+});
+
+test("wrapAguiCallAgent routes a configured member to AG-UI, others to base", async () => {
+  const base = async () => ({ text: "BASE" });
+  const env = { ZHIYU_AGUI_AGENTS: JSON.stringify({ "seat-agui": { url: "http://x/agui/agent" } }) };
+  const wrapped = wrapAguiCallAgent(base, { env, fetchImpl: fakeFetch(NDJSON) });
+  const seen = [];
+  const r = await wrapped({ ref: "seat-agui", id: "m1" }, { text: "hi", onDelta: (d) => seen.push(d) });
+  assert.equal(r.text, "你好");
+  assert.deepEqual(seen, ["你", "好"]);
+  const other = await wrapped({ ref: "someone-else" }, { text: "hi" });
+  assert.equal(other.text, "BASE"); // 未配置座位委托 base
+});
+
+test("parseAguiAgents tolerates bad input", () => {
+  assert.deepEqual(parseAguiAgents(""), {});
+  assert.deepEqual(parseAguiAgents("nope"), {});
+  assert.deepEqual(parseAguiAgents("[1,2]"), {});
+  assert.deepEqual(parseAguiAgents('{"a":{"url":"u"}}'), { a: { url: "u" } });
+});

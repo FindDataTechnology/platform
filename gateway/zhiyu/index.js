@@ -21,6 +21,7 @@ import { createZhiyuStore } from "./store.js";
 import { GATEWAY_SECRET_HEADER } from "../../server/auth.js";
 import { cellDoorAuthorized } from "../cell-credential.js";
 import { createRoomRouter } from "./room-router.js";
+import { wrapAguiCallAgent } from "./agui-room-bridge.js";
 import { createCommander } from "./commander.js";
 import { createAttachmentStore, buildAttachmentBlock, isAudio, canExtract } from "./attachments.js";
 import { createVoiceForwarder } from "./voice-forward.js";
@@ -120,6 +121,9 @@ export function registerZhiyuRoutes(app, {
   const missingLane = async () => {
     throw new Error("agent lane not configured on this deployment");
   };
+  // AG-UI 座位（wire-agui-into-zhiyu-room）：ZHIYU_AGUI_AGENTS 未设 → wrapAguiCallAgent
+  // 原样返回 base（同一函数引用），默认零行为变化；设了才让指定 memberRef 走 AG-UI 流。
+  const effectiveCallAgent = wrapAguiCallAgent(callAgent ?? missingLane, { env });
   // Room-turn memory (unified-memory-and-outputs D7): the asking party's own
   // memory rides the chat lane's seam and switch — a signed-in member answers
   // as their owner (kind=user, ref=email), a guest never injects. Env-off or
@@ -184,7 +188,7 @@ export function registerZhiyuRoutes(app, {
       // prompt says it is acting as commander; the seat gets no turn of its own.
       const host = seats[0];
       if (!host) throw new Error("no seat available to host the commander");
-      const { text } = await (callAgent ?? missingLane)(
+      const { text } = await effectiveCallAgent(
         { ref: host.ref, display: host.display || "指挥官", kind: host.kind ?? "agent" },
         { text: prompt, contextId: `room-commander:${host.ref}` },
       );
@@ -212,7 +216,7 @@ export function registerZhiyuRoutes(app, {
   const router = createRoomRouter({
     store,
     effectiveCap,
-    callAgent: callAgent ?? missingLane,
+    callAgent: effectiveCallAgent,
     settleTurn,
     memoryBlock: wiredMemoryBlock,
     voiceRoute: wiredVoiceRoute,

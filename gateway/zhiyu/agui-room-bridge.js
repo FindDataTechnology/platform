@@ -1,0 +1,183 @@
+// gateway/zhiyu/agui-room-bridge.js
+//
+// AG-UI run events → 知语房间 overlay 帧（openspec: wire-agui-into-zhiyu-room）。
+//
+// 房间消费四类 overlay：agent_start / agent_thinking / agent_delta / agent_done
+// （见 web/src/pages/ZhiyuRoomPage.tsx 的 onOverlay）。overlay 是 seq-less、不持久，
+// 所以「审批」不走 overlay，而是单独 onApproval(approval) 交给调用方落持久消息。
+//
+// 本模块是**纯函数 + 可注入 fetch**，默认**不被 index.js import**（ships-dark）：
+// 接线（把房间座位绑定到一个 AG-UI 端点）是后续步骤，此文件先单独可测。
+
+/** 把单个 AG-UI 事件翻成 0..n 帧房间 overlay。 */
+export function translateAguiEvent(ev, { memberId, display = "Agent" } = {}) {
+  if (!ev || typeof ev !== "object") return [];
+  switch (ev.type) {
+    case "RUN_STARTED":
+      return [{ type: "agent_start", memberId, display }];
+    case "TEXT_MESSAGE_CONTENT":
+      return [{ type: "agent_delta", memberId, delta: ev.delta ?? "" }];
+    case "TOOL_CALL_START":
+      return [{ type: "agent_delta", memberId,
+                delta: `\n（调用 ${ev.toolCallName || "工具"}…）\n` }];
+    case "RUN_FINISHED": {
+      const outcome = ev.outcome || {};
+      if (outcome.type === "interrupt") {
+        return [
+          { type: "agent_delta", memberId, delta: "\n（等待你审批后继续…）" },
+          { type: "agent_done", memberId },
+        ];
+      }
+      return [{ type: "agent_done", memberId }];
+    }
+    case "RUN_ERROR":
+      return [
+        { type: "agent_delta", memberId, delta: `\n[错误] ${ev.message || ""}` },
+        { type: "agent_done", memberId },
+      ];
+    default:
+      return [];
+  }
+}
+
+/** 从 interrupt 事件抽出「持久审批」载荷（overlay 不承载审批）。 */
+export function approvalFromEvent(ev) {
+  if (!ev || ev.type !== "RUN_FINISHED") return null;
+  const outcome = ev.outcome || {};
+  if (outcome.type !== "interrupt") return null;
+  const it = (outcome.interrupts || [])[0];
+  if (!it) return null;
+  return { kind: "approval", state: "pending", interruptId: it.id,
+           action: it.action, reason: it.reason, payload: it.payload || {} };
+}
+
+/** 一串 AG-UI 事件 → 帧列表（纯，便于测）。 */
+export function framesFromEvents(events, opts = {}) {
+  const out = [];
+  for (const ev of events) out.push(...translateAguiEvent(ev, opts));
+  return out;
+}
+
+/** 切 SSE 文本（`event:` 行 + `data:` 行 + 空行分隔）为 {event, data}。 */
+export function parseSseChunk(buffer) {
+  const frames = [];
+  const parts = buffer.split("\n\n");
+  const rest = parts.pop() ?? "";
+  for (const block of parts) {
+    let eventName = "message";
+    const dataLines = [];
+    for (const line of block.split("\n")) {
+      if (line.startsWith("event:")) eventName = line.slice(6).trim();
+      else if (line.startsWith("data:")) dataLines.push(line.slice(5).trim());
+    }
+    if (dataLines.length) {
+      let data = dataLines.join("\n");
+      try { data = JSON.parse(data); } catch { /* 保留原文 */ }
+      frames.push({ event: eventName, data });
+    }
+  }
+  return { frames, rest };
+}
+
+/**
+ * 订阅一个 AG-UI 的 /agui/room-overlay 流，把 overlay 帧交给 emit，审批交给 onApproval。
+ * fetchImpl 可注入（测试用 ReadableStream 假的）。返回一个 stop()。
+ */
+export async function createRoomBridge({ url, memberId, display = "Agent",
+                                         body, emit, onApproval, fetchImpl = fetch,
+                                         signal }) {
+  const res = await fetchImpl(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+    body: JSON.stringify({ ...(body || {}), memberId, display }),
+    signal,
+  });
+  if (!res.ok || !res.body) throw new Error(`agui_http_${res.status}`);
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buf = "";
+  const pump = async () => {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      const { frames, rest } = parseSseChunk(buf);
+      buf = rest;
+      for (const f of frames) {
+        if (f.event === "approval") { if (typeof onApproval === "function") onApproval(f.data); continue; }
+        if (f.event === "overlay" && f.data && f.data.type) { if (typeof emit === "function") emit(f.data); }
+      }
+    }
+  };
+  pump().catch(() => { /* 连接断，由调用方重连 */ });
+  return { stop: () => reader.cancel().catch(() => {}) };
+}
+
+// ── 接线：把房间的 callAgent 包一层，AG-UI 座位走 AG-UI 流，其余原样 ──────────
+// ZHIYU_AGUI_AGENTS = JSON: { "<memberRef>": { "url": "http://fd-erp-agui/agui/agent" } }
+// **空/缺省 → 原样返回 baseCallAgent（同一函数引用），默认零行为变化。**
+
+export function parseAguiAgents(spec) {
+  if (!spec) return {};
+  try {
+    const o = typeof spec === "string" ? JSON.parse(spec) : spec;
+    return o && typeof o === "object" && !Array.isArray(o) ? o : {};
+  } catch {
+    return {};
+  }
+}
+
+/** 跑一次 AG-UI /agui/agent，流式把 TEXT_MESSAGE_CONTENT 交给 onDelta，返回累计文本。 */
+export async function runAguiTurn({ url, member, opts = {}, fetchImpl = fetch }) {
+  const { text = "", onDelta, signal } = opts;
+  const body = {
+    threadId: `zy-${member?.id ?? member?.ref ?? "seat"}-${Date.now()}`,
+    runId: `run-${Date.now()}`,
+    messages: [{ role: "user", content: String(text) }],
+    state: { text: String(text) },
+  };
+  const res = await fetchImpl(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json",
+               Accept: "application/x-ndjson, text/event-stream" },
+    body: JSON.stringify(body),
+    signal,
+  });
+  if (!res.ok || !res.body) throw new Error(`agui_agent_http_${res.status}`);
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buf = "";
+  let acc = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += decoder.decode(value, { stream: true });
+    const lines = buf.split("\n");
+    buf = lines.pop() ?? "";
+    for (const raw of lines) {
+      let line = raw.trim();
+      if (!line || line.startsWith("event:") || line.startsWith(":")) continue;
+      if (line.startsWith("data:")) line = line.slice(5).trim();
+      if (!line) continue;
+      let ev;
+      try { ev = JSON.parse(line); } catch { continue; }
+      if (ev.type === "TEXT_MESSAGE_CONTENT") {
+        const delta = ev.delta ?? "";
+        acc += delta;
+        if (typeof onDelta === "function") onDelta(delta, false);
+      }
+    }
+  }
+  return { text: acc };
+}
+
+/** 包一层 callAgent：配置里的 AG-UI 座位走 AG-UI，其余委托 base。空配置原样返回。 */
+export function wrapAguiCallAgent(baseCallAgent, { env = {}, fetchImpl = fetch } = {}) {
+  const map = parseAguiAgents(env.ZHIYU_AGUI_AGENTS);
+  if (!Object.keys(map).length) return baseCallAgent; // 默认零变化（同一函数引用）
+  return async function callAgent(member, opts = {}) {
+    const cfg = map[member?.ref];
+    if (!cfg || !cfg.url) return baseCallAgent(member, opts);
+    return runAguiTurn({ url: cfg.url, member, opts, fetchImpl });
+  };
+}
