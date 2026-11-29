@@ -3,17 +3,8 @@
 // 与探针读数 state 不是一回事：只有 public/login 是真链接，绝不把卡片点进 401/JSON。
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { groupDomains, type DomainPayload } from "@/lib/domainsRender";
 
-type Entry = { kind: string; name: string; name_en?: string; url: string };
-type Line = { id: string; label: string; label_en?: string; note?: string; note_en?: string };
-type Domain = {
-  id: string; label: string; label_en?: string; tagline: string; tagline_en?: string;
-  intro?: string; intro_en?: string; line: string; entry: Entry; state: string;
-  access?: string; externalLinkAllowed: boolean;
-};
-type Payload = { lines: Line[]; domains: Domain[] };
-
-const DEMO = "https://demo.finddatatech.cloud";
 const ACCESS: Record<string, { zh: string; en: string }> = {
   public: { zh: "可直接打开", en: "Open" },
   login: { zh: "需登录", en: "Sign-in" },
@@ -25,7 +16,7 @@ const ACCESS: Record<string, { zh: string; en: string }> = {
 export function DomainsView() {
   const { i18n } = useTranslation();
   const zh = (i18n.resolvedLanguage ?? i18n.language ?? "zh").toLowerCase().startsWith("zh");
-  const [data, setData] = useState<Payload | null>(null);
+  const [data, setData] = useState<DomainPayload | null>(null);
   const [err, setErr] = useState(false);
   useEffect(() => {
     fetch("/domains.json").then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
@@ -36,7 +27,7 @@ export function DomainsView() {
   if (err) return <p className="p-6 text-sm text-muted-foreground">{zh ? "领域目录暂时不可用。" : "The domain catalog is unavailable right now."}</p>;
   if (!data) return <p className="p-6 text-sm text-muted-foreground">{zh ? "加载中…" : "Loading…"}</p>;
 
-  const groups = data.lines.map((l) => ({ line: l, items: data.domains.filter((d) => d.line === l.id) })).filter((g) => g.items.length > 0);
+  const groups = groupDomains(data);
 
   return (
     <div className="space-y-10">
@@ -59,7 +50,6 @@ export function DomainsView() {
             {g.items.map((d) => {
               const access = d.access ?? "login";
               const clickable = access === "public" || access === "login";
-              const isTool = access === "tool";
               const badge = ACCESS[access] ?? ACCESS.login;
               const body = (
                 <>
@@ -70,23 +60,13 @@ export function DomainsView() {
                       <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${access === "public" ? "bg-primary" : "bg-muted-foreground"}`} />
                       {badge[zh ? "zh" : "en"]}
                     </span>
-                    {clickable ? (
-                      <span className="font-mono text-[0.75rem] text-primary">{pick(d.entry.name, d.entry.name_en)} ↗</span>
-                    ) : isTool ? (
-                      <a href={DEMO} target="_blank" rel="noopener noreferrer" className="font-mono text-[0.75rem] text-primary no-underline">{zh ? "在 demo 试 ↗" : "try at demo ↗"}</a>
-                    ) : (
-                      <span className="font-mono text-[0.75rem] text-muted-foreground">{pick(d.entry.name, d.entry.name_en)}</span>
-                    )}
+                    <span className="font-mono text-[0.75rem] text-primary">{zh ? "看完整方案 →" : "Read the solution →"}</span>
                   </span>
                 </>
               );
               return (
                 <li key={d.id} className={`rounded-lg border p-4 ${clickable ? "border-border hover:border-primary/50" : "border-border bg-muted/30"}`}>
-                  {clickable ? (
-                    <a href={d.entry.url} target="_blank" rel="noopener noreferrer" className="flex flex-col gap-1 text-inherit no-underline">{body}</a>
-                  ) : (
-                    <div className="flex flex-col gap-1">{body}</div>
-                  )}
+                  <a href={`#/domains/${d.id}`} className="flex flex-col gap-1 text-inherit no-underline">{body}</a>
                 </li>
               );
             })}

@@ -65,7 +65,42 @@
       "intro": "识律处理法律/政务文本：检索、预设与按文书口径取数。打开即可浏览；深度用数经 MCP 工具面。",
       "intro_en": "Lex handles legal and government text: retrieval, presets and document-caliber data. Open to browse; deeper data via the MCP tool face.",
       "state": "clickable",
-      "externalLinkAllowed": true
+      "externalLinkAllowed": true,
+      "dossier": {
+        "problem": "法律与政务文本的检索常常只给关键词命中，不给文书口径与出处；写材料时还得回头人工核对。",
+        "problem_en": "Legal and government text search often returns keyword hits without document caliber or provenance; writing then needs manual re-checking.",
+        "outcomes": [
+          {
+            "zh": "按文书口径检索条文、决定书与公文",
+            "en": "Retrieve statutes, decisions and official documents by document caliber"
+          },
+          {
+            "zh": "检索结果带出处，可直接引用",
+            "en": "Results carry provenance and can be cited directly"
+          },
+          {
+            "zh": "常用检索预设可直接调用，少拼提示词",
+            "en": "Ready-made retrieval presets reduce prompt assembly"
+          }
+        ],
+        "quickstart": "检索「行政处罚决定书」里关于罚款幅度的段落，给出来源与文书类型。",
+        "quickstart_en": "Find passages about penalty ranges in administrative penalty decisions, with source and document type."
+      },
+      "evidence": {
+        "present": true,
+        "checked_at": "2026-11-28T13:15:15+00:00",
+        "public_ok": true,
+        "click_ok": true,
+        "reset_ok": null,
+        "fresh": true
+      },
+      "backing": {
+        "kind": "pack",
+        "packs": [
+          "识律 · 法律检索套件"
+        ],
+        "recipe": null
+      }
     },
     {
       "id": "data-ontology",
@@ -86,7 +121,40 @@
       "intro": "数据本体与法律知识图谱：实体与关系可机读。控制台在 lawbench，登录后可用。",
       "intro_en": "Data ontology and a legal knowledge graph, entities and relations machine-readable. The console lives in lawbench; sign in to use.",
       "state": "clickable",
-      "externalLinkAllowed": true
+      "externalLinkAllowed": true,
+      "dossier": {
+        "problem": "数据到了实体与关系层就没有统一说法：同一个实体在不同系统里字段不同、主键不同，机器读不出它是什么。",
+        "problem_en": "At the entity and relation layer, data has no shared language: the same entity has different fields and keys across systems, so machines cannot tell what it is.",
+        "outcomes": [
+          {
+            "zh": "领域、实体与关系以可机读的本体声明提供",
+            "en": "Domains, entities and relations exposed as machine-readable ontology declarations"
+          },
+          {
+            "zh": "每个实体带主键与显示列，可直接建图",
+            "en": "Each entity carries keys and display columns, ready for graph building"
+          },
+          {
+            "zh": "法律知识图谱与数据本体共用一套域控制台",
+            "en": "The legal knowledge graph and data ontology share one domain console"
+          }
+        ],
+        "quickstart": "列出数据本体域，并展示「证券业线监控快照」实体的主键与显示列。",
+        "quickstart_en": "List the data-ontology domains and show the keys and display columns of the securities-line monitoring snapshot entity."
+      },
+      "evidence": {
+        "present": true,
+        "checked_at": "2026-11-28T13:15:27+00:00",
+        "public_ok": false,
+        "click_ok": true,
+        "reset_ok": null,
+        "fresh": true
+      },
+      "backing": {
+        "kind": "none",
+        "packs": [],
+        "recipe": null
+      }
     },
     {
       "id": "serious-social",
@@ -107,7 +175,42 @@
       "intro": "智语做批量情感评分，结果带来源可核。",
       "intro_en": "Zhiyu does batch sentiment scoring with traceable sources.",
       "state": "clickable",
-      "externalLinkAllowed": true
+      "externalLinkAllowed": true,
+      "dossier": {
+        "problem": "批量情感评分往往只给一个分数，不给来源与上下文；要复核某条判断时无从下手。",
+        "problem_en": "Batch sentiment scoring often returns a score without source or context; there is no way to audit an individual judgment.",
+        "outcomes": [
+          {
+            "zh": "批量提交文本，按条返回情感评分",
+            "en": "Submit text in batches and get per-item sentiment scores"
+          },
+          {
+            "zh": "每条评分带来源，可回查依据",
+            "en": "Every score carries its source for later review"
+          },
+          {
+            "zh": "结果可在智语页面按批次浏览",
+            "en": "Results are browsable by batch on the Zhiyu page"
+          }
+        ],
+        "quickstart": "对这三条评论做批量情感评分，并给每条标出来源。",
+        "quickstart_en": "Score these three comments in a batch and attach a source to each result."
+      },
+      "evidence": {
+        "present": true,
+        "checked_at": "2026-11-28T13:15:48+00:00",
+        "public_ok": true,
+        "click_ok": true,
+        "reset_ok": null,
+        "fresh": true
+      },
+      "backing": {
+        "kind": "pack",
+        "packs": [
+          "情报舆情团队"
+        ],
+        "recipe": null
+      }
     },
     {
       "id": "bench",
@@ -128,7 +231,42 @@
       "intro": "law-bench 评测法律/政务/数据本体三域，可列评测批次与领域。登录后可用。",
       "intro_en": "law-bench evaluates legal, government and ontology domains, listing batches by domain. Sign in to use.",
       "state": "clickable",
-      "externalLinkAllowed": true
+      "externalLinkAllowed": true,
+      "dossier": {
+        "problem": "评测批次散在不同应用里，法律、政务、数据本体三域的评测进度无法放在一张表里看。",
+        "problem_en": "Evaluation batches are scattered across apps; progress across legal, government and ontology domains cannot be seen in one place.",
+        "outcomes": [
+          {
+            "zh": "法律/政务/数据本体三域评测批次可列",
+            "en": "List evaluation batches across legal, government and ontology domains"
+          },
+          {
+            "zh": "按领域查看批次与领域单元",
+            "en": "Inspect batches and domain units by domain"
+          },
+          {
+            "zh": "评测结果与应用入口同址，登录即用",
+            "en": "Results and the app live at one address; sign in to use"
+          }
+        ],
+        "quickstart": "列出 law-bench 的评测批次，并按领域分组说明每批覆盖什么。",
+        "quickstart_en": "List law-bench evaluation batches and explain what each covers, grouped by domain."
+      },
+      "evidence": {
+        "present": true,
+        "checked_at": "2026-11-28T13:15:59+00:00",
+        "public_ok": false,
+        "click_ok": true,
+        "reset_ok": null,
+        "fresh": true
+      },
+      "backing": {
+        "kind": "pack",
+        "packs": [
+          "评测团队"
+        ],
+        "recipe": null
+      }
     },
     {
       "id": "investment-research",
@@ -149,7 +287,43 @@
       "intro": "投研把数据系列、告警与看板统一到一个 MCP 工具面：AI 智能体可直接查指标、订阅告警、拉看板数据。这是机器接口不是网页——最快在 /demo 用一句话试。",
       "intro_en": "Investment research unifies data series, alerts and dashboards behind one MCP tool surface; an agent queries indicators, subscribes and pulls dashboards. Machine interface — try it in one line at /demo.",
       "state": "clickable",
-      "externalLinkAllowed": true
+      "externalLinkAllowed": true,
+      "dossier": {
+        "problem": "要拿到一条能引用的数据行，通常得自己凑工具、口径和来源三件事；告警与看板又散在别的系统里，无法一句话问到。",
+        "problem_en": "Getting one citable data row usually means assembling the tool, the caliber and the source yourself; alerts and dashboards live elsewhere, so you cannot ask in one line.",
+        "outcomes": [
+          {
+            "zh": "一句话问到指标值与它的来源标识",
+            "en": "Ask for an indicator value and get its source identifier in one line"
+          },
+          {
+            "zh": "按系列订阅告警，异常先行到达",
+            "en": "Subscribe to alerts per series, so anomalies reach you first"
+          },
+          {
+            "zh": "看板数据与取数口径同源，可直接引用",
+            "en": "Dashboard data shares the query caliber, ready to cite"
+          }
+        ],
+        "quickstart": "查一下最近的投研数据系列，并指出其中一个当前带告警的系列。",
+        "quickstart_en": "List the recent investment-research data series and point out one that currently has an alert."
+      },
+      "evidence": {
+        "present": true,
+        "checked_at": "2026-11-28T13:14:36+00:00",
+        "public_ok": false,
+        "click_ok": true,
+        "reset_ok": null,
+        "fresh": true
+      },
+      "backing": {
+        "kind": "pack",
+        "packs": [
+          "柏讯 · 投研三镜头",
+          "数据 · 自助分析"
+        ],
+        "recipe": null
+      }
     },
     {
       "id": "securities-trading",
@@ -170,7 +344,42 @@
       "intro": "模拟盘可直接注册、下单并成交，52 个确定性量化工具经客户面可调，结果带证据。适合验证交易与量化链路。",
       "intro_en": "A paper account registers, places and fills orders for real; 52 deterministic quant tools are callable with evidence. Try the trading and quant path end to end.",
       "state": "clickable",
-      "externalLinkAllowed": true
+      "externalLinkAllowed": true,
+      "dossier": {
+        "problem": "交易与量化链路要么只能看回测，要么要接真实券商；想验证「下单→成交→持仓」和「指标计算口径」是否一致，缺一个可安全折腾的环境。",
+        "problem_en": "Trading and quant paths are either backtest-only or require a real broker; there is no safe place to verify that order → fill → position and the metric caliber agree.",
+        "outcomes": [
+          {
+            "zh": "注册即得模拟账户，市价单真实成交并返回成交价",
+            "en": "A paper account on signup; market orders fill with real fill prices"
+          },
+          {
+            "zh": "52 个确定性量化工具可调，结果带计算证据",
+            "en": "52 deterministic quant tools, results carrying their computation evidence"
+          },
+          {
+            "zh": "持仓与账户摘要随时可查，试完可复位",
+            "en": "Positions and account summary always available; resettable after the trial"
+          }
+        ],
+        "quickstart": "用演示账号买入 100 股 600519，然后查出成交价与当前持仓。",
+        "quickstart_en": "Buy 100 shares of 600519 in the demo account, then report the fill price and current position."
+      },
+      "evidence": {
+        "present": true,
+        "checked_at": "2026-11-28T13:14:49+00:00",
+        "public_ok": true,
+        "click_ok": true,
+        "reset_ok": true,
+        "fresh": true
+      },
+      "backing": {
+        "kind": "pack",
+        "packs": [
+          "柏讯 · 模拟交易套件"
+        ],
+        "recipe": null
+      }
     },
     {
       "id": "gov-politics",
@@ -191,7 +400,43 @@
       "intro": "政心提供政务信息流与来源水位，健康状态可实时查看。",
       "intro_en": "Zhengxin offers government info streams with source-level health, visible live.",
       "state": "clickable",
-      "externalLinkAllowed": true
+      "externalLinkAllowed": true,
+      "dossier": {
+        "problem": "政务信息流来源多、口径不一，某个源停更或水位异常时，下游往往几天后才发现。",
+        "problem_en": "Government information streams have many sources and uneven calibers; when one stops or runs dry, downstream users notice days later.",
+        "outcomes": [
+          {
+            "zh": "按来源查看政务信息流与最近水位",
+            "en": "Inspect government streams and recent volume by source"
+          },
+          {
+            "zh": "来源健康状态可实时查，异常先暴露",
+            "en": "Source health is queryable in real time; anomalies surface early"
+          },
+          {
+            "zh": "政体指标与实体档案可经同一工具面取用",
+            "en": "Regime indicators and entity profiles are available on the same tool face"
+          }
+        ],
+        "quickstart": "列出最近的政务信息流来源，并指出哪个来源当前水位异常。",
+        "quickstart_en": "List the recent government stream sources and flag any source whose volume looks abnormal."
+      },
+      "evidence": {
+        "present": true,
+        "checked_at": "2026-11-28T13:15:03+00:00",
+        "public_ok": true,
+        "click_ok": true,
+        "reset_ok": null,
+        "fresh": true
+      },
+      "backing": {
+        "kind": "pack",
+        "packs": [
+          "识律政心监测团队",
+          "柏讯 · 政策传导"
+        ],
+        "recipe": null
+      }
     },
     {
       "id": "marketing",
@@ -212,7 +457,40 @@
       "intro": "营销把信号→线索→战役串成一条链路：公开页是真实产品落地页，含客服台入口。",
       "intro_en": "Marketing runs signal → lead → campaign on one path; the public page is the real product landing with a support desk entry.",
       "state": "clickable",
-      "externalLinkAllowed": true
+      "externalLinkAllowed": true,
+      "dossier": {
+        "problem": "营销信号、线索与战役各在一套系统里，信号来了没人接、线索跟丢、战役复盘对不上。",
+        "problem_en": "Marketing signals, leads and campaigns live in separate systems: signals go unanswered, leads get lost, and campaign reviews do not reconcile.",
+        "outcomes": [
+          {
+            "zh": "信号→线索→战役一条链路可见",
+            "en": "Signal → lead → campaign visible on one path"
+          },
+          {
+            "zh": "境外采购与招标信号可经出口层真实取回",
+            "en": "Overseas procurement and tender signals fetched for real through the egress layer"
+          },
+          {
+            "zh": "公开落地页含客服台入口，可直接承接咨询",
+            "en": "The public landing page includes a support-desk entry to take inquiries"
+          }
+        ],
+        "quickstart": "从营销信号里找出最近的境外采购信号，列出来源与时间。",
+        "quickstart_en": "Find the latest overseas procurement signals in marketing and list their sources and dates."
+      },
+      "evidence": {
+        "present": true,
+        "checked_at": "2026-11-28T13:14:19+00:00",
+        "public_ok": true,
+        "click_ok": true,
+        "reset_ok": null,
+        "fresh": true
+      },
+      "backing": {
+        "kind": "none",
+        "packs": [],
+        "recipe": null
+      }
     },
     {
       "id": "facet",
@@ -233,7 +511,42 @@
       "intro": "谦面是智能体市场：143 个 pack 匿名可浏览，是整套 pack 生态唯一免登窗口。",
       "intro_en": "Facet is the agent marketplace: 143 packs anonymously browsable — the only no-login window into the pack ecosystem.",
       "state": "clickable",
-      "externalLinkAllowed": true
+      "externalLinkAllowed": true,
+      "dossier": {
+        "problem": "技能、MCP 与角色散在仓库和配置里；客户想找一个能装的功能集，却没有一个免登的市场能先看。",
+        "problem_en": "Skills, MCP servers and personas are scattered across repos and config; a customer who wants an installable bundle has no no-login market to browse first.",
+        "outcomes": [
+          {
+            "zh": "143 个 pack 匿名可浏览，是 pack 生态唯一免登窗口",
+            "en": "143 packs anonymously browsable — the only no-login window into the pack ecosystem"
+          },
+          {
+            "zh": "按物种与分类筛选，先看内容再决定装不装",
+            "en": "Filter by species and category; inspect contents before installing"
+          },
+          {
+            "zh": "套装可订阅安装，进入壹座或命令行使用",
+            "en": "Bundles can be subscribed and installed into Base or the CLI"
+          }
+        ],
+        "quickstart": "在谦面市场找一个投研相关的套装，说明它包含哪些技能与 MCP。",
+        "quickstart_en": "Find an investment-research pack in the Facet market and describe the skills and MCP servers it bundles."
+      },
+      "evidence": {
+        "present": true,
+        "checked_at": "2026-11-28T13:16:20+00:00",
+        "public_ok": true,
+        "click_ok": true,
+        "reset_ok": null,
+        "fresh": true
+      },
+      "backing": {
+        "kind": "pack",
+        "packs": [
+          "谦面市场助手"
+        ],
+        "recipe": null
+      }
     },
     {
       "id": "video-creation",
@@ -254,7 +567,42 @@
       "intro": "剧创经 MCP 调 24 个生成工具（图/视频/渲染）。生成需登录，入口页可直接打开。",
       "intro_en": "Juchuang drives 24 MCP generation tools (image/video/render). Generation needs sign-in; the entry page opens directly.",
       "state": "clickable",
-      "externalLinkAllowed": true
+      "externalLinkAllowed": true,
+      "dossier": {
+        "problem": "做一条图生视频要串多个生成服务、处理鉴权与轮询；能力散在 API 里，没有一条能跑通的创作路径。",
+        "problem_en": "Producing an image-to-video clip means stitching several generation services, auth and polling; capabilities are scattered across APIs with no working creative path.",
+        "outcomes": [
+          {
+            "zh": "剧创经 MCP 调 24 个生成工具（图/视频/渲染）",
+            "en": "Juchuang drives 24 MCP generation tools (image / video / render)"
+          },
+          {
+            "zh": "生成任务可提交、轮询与取回产物",
+            "en": "Generation jobs can be submitted, polled and their outputs retrieved"
+          },
+          {
+            "zh": "能力探测只读不触发计费，可先验车道",
+            "en": "Capability probes are read-only and do not trigger billing, so lanes can be checked first"
+          }
+        ],
+        "quickstart": "生成一张赛博朋克风格的城市图，再把它做成 5 秒视频并取回产物地址。",
+        "quickstart_en": "Generate a cyberpunk city image, turn it into a 5-second video, and return the output URL."
+      },
+      "evidence": {
+        "present": true,
+        "checked_at": "2026-11-28T13:15:38+00:00",
+        "public_ok": true,
+        "click_ok": true,
+        "reset_ok": null,
+        "fresh": true
+      },
+      "backing": {
+        "kind": "pack",
+        "packs": [
+          "萬星 · 本地内容发布套件"
+        ],
+        "recipe": null
+      }
     },
     {
       "id": "wanxing",
@@ -275,7 +623,42 @@
       "intro": "萬星是 agent 服务目录与运行时：部署、驻留、门面与计费。控制台需登录。",
       "intro_en": "Wanxing is the agent-service catalog and runtime: deploy, host, facade, metering. Console needs sign-in.",
       "state": "clickable",
-      "externalLinkAllowed": true
+      "externalLinkAllowed": true,
+      "dossier": {
+        "problem": "把 agent 变成可调用的服务，要自己处理部署、驻留、门面、鉴权与计费；没有一个目录能看清有哪些服务可用。",
+        "problem_en": "Turning an agent into a callable service means handling deployment, hosting, facade, auth and metering yourself; there is no catalog of what is available.",
+        "outcomes": [
+          {
+            "zh": "agent 服务目录可见：模型、语音与生成服务",
+            "en": "An agent-service catalog of models, voice and generation services"
+          },
+          {
+            "zh": "服务可部署、驻留并按调用计量",
+            "en": "Services can be deployed, hosted and metered per call"
+          },
+          {
+            "zh": "控制台按角色展示用量与结算",
+            "en": "The console shows usage and settlement by role"
+          }
+        ],
+        "quickstart": "列出萬星可用的语音模型，并说明其中一个服务的调用方式。",
+        "quickstart_en": "List Wanxing's available voice models and explain how to call one of the services."
+      },
+      "evidence": {
+        "present": true,
+        "checked_at": "2026-11-28T13:16:09+00:00",
+        "public_ok": true,
+        "click_ok": true,
+        "reset_ok": null,
+        "fresh": true
+      },
+      "backing": {
+        "kind": "pack",
+        "packs": [
+          "萬星机群运营团队"
+        ],
+        "recipe": null
+      }
     },
     {
       "id": "yizuo-platform",
@@ -296,7 +679,42 @@
       "intro": "壹座是 AI 执行底座：组建、管理、运行智能体团队与工作面。需登录（当前无自助注册/只读演示 workspace）。",
       "intro_en": "Base is the AI execution base: build, manage and run agent teams and work surfaces. Needs sign-in (no self-serve signup / read-only demo workspace yet).",
       "state": "surface-only",
-      "externalLinkAllowed": false
+      "externalLinkAllowed": false,
+      "dossier": {
+        "problem": "团队要把多个智能体组织起来干活，缺一个能建队、分配角色、跑工作面并留下运行记录的执行底座。",
+        "problem_en": "A team organizing several agents to do real work lacks an execution base to build the team, assign roles, run work surfaces and keep run records.",
+        "outcomes": [
+          {
+            "zh": "按角色装配 workspace：套装、专家与首屏",
+            "en": "Assemble a workspace by role: packs, expert and first screen"
+          },
+          {
+            "zh": "智能体团队可按模板实例化并值守",
+            "en": "Agent teams instantiate from templates and stay on duty"
+          },
+          {
+            "zh": "工作面与运行记录可查，用量可结算",
+            "en": "Work surfaces and run records are inspectable; usage is settleable"
+          }
+        ],
+        "quickstart": "在壹座里用「法律」角色开一个 workspace，看看首配装了什么。",
+        "quickstart_en": "Open a workspace with the legal role in Base and show what the first-run setup provisions."
+      },
+      "evidence": {
+        "present": true,
+        "checked_at": "2026-11-28T13:16:09+00:00",
+        "public_ok": true,
+        "click_ok": null,
+        "reset_ok": null,
+        "fresh": true
+      },
+      "backing": {
+        "kind": "pack",
+        "packs": [
+          "平台指南"
+        ],
+        "recipe": null
+      }
     },
     {
       "id": "erp",
@@ -317,7 +735,43 @@
       "intro": "ERP 板块：行业无关的复式账本内核 + 行业对账模板（跨境/餐饮），订单·收款·库存三方可对账。",
       "intro_en": "ERP board: industry-agnostic double-entry ledger core + reconciliation templates (cross-border / restaurant); order · payment · inventory reconcilable.",
       "state": "clickable",
-      "externalLinkAllowed": true
+      "externalLinkAllowed": true,
+      "dossier": {
+        "problem": "订单、收款与库存各记各的账，月底对不上；换一个行业又要重做一遍科目与对账规则。",
+        "problem_en": "Orders, payments and inventory are booked separately and fail to reconcile at month-end; each new industry means rebuilding the chart of accounts and rules.",
+        "outcomes": [
+          {
+            "zh": "行业无关的复式账本内核，科目余额可查",
+            "en": "An industry-agnostic double-entry ledger core with queryable balances"
+          },
+          {
+            "zh": "跨境/餐饮等行业对账模板可直接套用",
+            "en": "Reconciliation templates for cross-border and restaurant verticals"
+          },
+          {
+            "zh": "订单·收款·库存三方按同一口径对账",
+            "en": "Orders, payments and inventory reconcile on one caliber"
+          }
+        ],
+        "quickstart": "查一下演示租户的科目余额，并解释订单、收款、库存三方如何对上。",
+        "quickstart_en": "Query the demo tenant's account balances and explain how orders, payments and inventory reconcile."
+      },
+      "evidence": {
+        "present": true,
+        "checked_at": "2026-11-28T13:14:07+00:00",
+        "public_ok": true,
+        "click_ok": true,
+        "reset_ok": null,
+        "fresh": true
+      },
+      "backing": {
+        "kind": "pack",
+        "packs": [
+          "ERP 账本内核能力包",
+          "ERP 订单到收款团队"
+        ],
+        "recipe": null
+      }
     },
     {
       "id": "ecommerce",
@@ -338,7 +792,40 @@
       "intro": "电商店面是匿名可读的 API：商品目录经接口直取（当前无店面前端）。返回 JSON，适合程序或 agent 调用。",
       "intro_en": "The e-commerce storefront is an anonymous-readable API: product catalog via endpoint (no storefront UI yet). Returns JSON — for programs or agents.",
       "state": "clickable",
-      "externalLinkAllowed": true
+      "externalLinkAllowed": true,
+      "dossier": {
+        "problem": "自有店面要么绑死在某个平台，要么没有匿名可读的商品面；agent 想读商品目录还得先登录。",
+        "problem_en": "A self-owned storefront is either locked to a platform or has no anonymous product surface; an agent must sign in just to read the catalog.",
+        "outcomes": [
+          {
+            "zh": "匿名可读的商品目录 API，返回真实在售 SKU",
+            "en": "An anonymous-readable product API returning real on-sale SKUs"
+          },
+          {
+            "zh": "租户按精确路径隔离，读面不泄露他租户",
+            "en": "Tenants isolated by exact path; the read surface does not leak other tenants"
+          },
+          {
+            "zh": "商品、价格与库存同源，可直接被 agent 调用",
+            "en": "Products, prices and stock share one source, callable by agents"
+          }
+        ],
+        "quickstart": "读取演示店面 acme 的商品目录，挑一个 SKU 说明价格与库存。",
+        "quickstart_en": "Read the acme demo storefront catalog and pick one SKU to explain its price and stock."
+      },
+      "evidence": {
+        "present": true,
+        "checked_at": "2026-11-28T13:14:28+00:00",
+        "public_ok": true,
+        "click_ok": true,
+        "reset_ok": null,
+        "fresh": true
+      },
+      "backing": {
+        "kind": "none",
+        "packs": [],
+        "recipe": null
+      }
     }
   ]
 }
