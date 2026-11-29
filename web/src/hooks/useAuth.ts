@@ -55,7 +55,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     // occasionally answers late, and the shell sat on "loading" until reload.
     const once = async () => {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 8000);
+      const timer = setTimeout(() => controller.abort(), 10_000);
       try {
         const response = await fetch("/api/auth/me", {
           credentials: "same-origin",
@@ -67,13 +67,22 @@ export const useAuthStore = create<AuthState>((set) => ({
         clearTimeout(timer);
       }
     };
+    // Cold cells take 26–47s to spawn (measured 2026-11-28): the first request
+    // pays that wait, and a two-attempt 8s budget aborted before the cell was
+    // up — every rollout showed 「无法加载认证状态」 until the user pressed
+    // retry. Retry across a minute instead; the shell is unusable before auth
+    // anyway, so waiting is strictly better than a dead end.
     try {
-      let data: AuthInfo;
-      try {
-        data = await once();
-      } catch {
-        data = await once();
+      let data: AuthInfo | null = null;
+      let lastError: unknown = null;
+      for (let attempt = 0; attempt < 6 && !data; attempt += 1) {
+        try {
+          data = await once();
+        } catch (error) {
+          lastError = error;
+        }
       }
+      if (!data) throw lastError ?? new Error("Authentication failed");
       set({ ...data, loading: false, error: null });
     } catch (error) {
       set({ loading: false, error: error instanceof Error ? error.message : "Authentication failed" });
