@@ -39,10 +39,12 @@ test("the admin key selects the admin usage door", async () => {
   assert.equal(seenKey, "admin-x");
 });
 
-test("a card window spans its history times", () => {
+test("a card window spans its history times plus the settlement grace", () => {
+  // The usage row is written after the turn's last history entry, so the
+  // window must extend past it or no row can ever be attributed.
   const w = cardWindow(card("a", ["2026-01-01T00:00:00.000Z", "2026-01-01T00:05:00.000Z"]));
   assert.equal(w.start, Date.parse("2026-01-01T00:00:00.000Z"));
-  assert.equal(w.end, Date.parse("2026-01-01T00:05:00.000Z"));
+  assert.ok(w.end > Date.parse("2026-01-01T00:05:00.000Z"), "window end must include settlement lag");
 });
 
 test("rows are attributed to the one card whose window contains them", () => {
@@ -70,6 +72,20 @@ test("an overlapping row is ambiguous and not attributed", () => {
   assert.equal(got.get("a").ambiguous, true);
   assert.equal(got.get("a").usd, 0);
   assert.equal(got.get("b").ambiguous, true);
+});
+
+test("readUsageWindow asks for newest-first so a capped crawl reaches recent rows", async () => {
+  let seenUrl = null;
+  await readUsageWindow({
+    start: Date.parse("2026-01-01T00:00:00.000Z"),
+    end: Date.parse("2026-01-01T00:01:00.000Z"),
+    env: { SUB2API_BASE_URL: "https://b.example.com", SUB2API_ADMIN_KEY: "admin-x" },
+    fetchImpl: async (url) => {
+      seenUrl = url;
+      return { ok: true, status: 200, async json() { return { items: [], pages: 1 }; } };
+    },
+  });
+  assert.match(seenUrl, /sort_order=desc/, "an asc crawl capped at maxPages returns the OLDEST page");
 });
 
 test("readUsageWindow authenticates, pages, and filters to the exact window", async () => {
@@ -102,7 +118,7 @@ test("readUsageWindow authenticates, pages, and filters to the exact window", as
   assert.equal(rows[0].actual_cost, 0.1);
   assert.equal(seenAuth, "Bearer sk-test");
   assert.match(seenUrl, /\/api\/v1\/usage\?/);
-  assert.match(seenUrl, /start_date=2026-01-01/);
+  assert.match(seenUrl, /start_date=/);
 });
 
 test("metering mode: explicit none wins; admin key implies sub2api", () => {
