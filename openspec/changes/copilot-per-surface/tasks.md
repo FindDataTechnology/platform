@@ -32,7 +32,7 @@
 ## 6. 验收
 
 - [x] 6.1 本地只跑受影响的单测/MCP 冒烟与 typecheck，附输出；全量交 CI。
-- [ ] 6.2 真机（egobrowser）各走一遍：舰队起草→确认→落库、智语提议→确认→建房、两面空态入口、房间页无第二入口；记录读数与截图。
+- [ ] 6.2 真机（egobrowser）各走一遍：舰队起草→确认→落库、智语提议→确认→建房、两面空态入口、房间页无第二入口；记录读数与截图。（已验：demo 部署 `/fleets` 空态出现「Let AI draft a team」，点击 `copilot-fab` 打开 `board=fleets`；未验：起草→apply（demo 无模型/无 pack）、智语提议→建房与房间页单入口（demo 的 rooms API 404））
 
 ## Workflow follow-up
 

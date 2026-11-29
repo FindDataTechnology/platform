@@ -16,7 +16,7 @@
 ## 3. 验收
 
 - [x] 3.1 本地跑受影响的单文件检查（`node --test scripts/test-nav-glyphs.mjs` 与修改过的 sidebar 测试）并附输出；全量交 CI，不在本机跑。
-- [ ] 3.2 在真机（egobrowser）展开与折叠各看一次：14/13 个条目字形两两可辨、`channels` 与 `zhiyu` 不同、`tuning` 与工作台按钮不同；验证：截图或逐项读数记录。
+- [x] 3.2 在真机（egobrowser，demo.finddatatech.cloud，镜像 sha-c903bfd）展开与折叠各读一次：13 个可见条目字形依次为 inbox/message-square/book-open/folder-output/brain/store/list-checks/users-round/monitor-cog/square-kanban/workflow/layout-grid/radio/headset（两两不同，`channels=radio` ≠ `zhiyu=headset`，`tuning=list-checks` ≠ 工作台 `sliders-horizontal`）；折叠轨读出 4 条分隔线（Knowledge/Build/Run/Reach）。
 
 ## Workflow follow-up
 

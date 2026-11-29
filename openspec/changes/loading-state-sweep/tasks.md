@@ -4,7 +4,7 @@
 
 - [x] 1.1 新增 `web/src/components/ui/route-skeleton.tsx`（页头 + 正文同形占位，全部文案由 props 传入，默认无文案）；验证：`npm run --workspace @platform/web typecheck` 通过。
 - [x] 1.2 把 `App.tsx` 的 `RouteFallback` 换为 `RouteSkeleton`；验证：逐字确认 `App.tsx` 中不再出现 `Loading…` 字面量（`grep -n "Loading…" web/src/App.tsx` 无输出）。
-- [ ] 1.3 补一条 e2e：进入一个尚未载入的懒载路由时，`route-skeleton` 可见且内容列宽度与加载完成后一致；验证：该 e2e 在实现前红、实现后绿。
+- [ ] 1.3 补一条 e2e：进入一个尚未载入的懒载路由时，`route-skeleton` 可见且内容列宽度与加载完成后一致；验证：该 e2e 在实现前红、实现后绿。（真机节流下未捕捉到骨架窗口，需在 e2e 里用 route 拦截或 preload 断言构造）
 
 ## 2. 智语首页加载门
 
@@ -25,7 +25,7 @@
 ## 5. 验收
 
 - [x] 5.1 本地跑 `npm run typecheck`（web）并附输出；e2e 与全量交 CI/真机（本机 8GB 不跑构建与 Playwright）。
-- [ ] 5.2 真机（egobrowser）逐页走一遍：`/zhiyu`、`/fleets`、`/extensions`、`/custom-presets`、`/apps`、`/agents`，冷载与热载各一次；验证：冷载无假空态、热载无骨架闪烁，记录读数。
+- [ ] 5.2 真机（egobrowser）逐页走一遍：`/zhiyu`、`/fleets`、`/extensions`、`/custom-presets`、`/apps`、`/agents`，冷载与热载各一次；验证：冷载无假空态、热载无骨架闪烁，记录读数。（demo 部署：`/fleets` 空态无误、`/machines` 懒载无可观测骨架窗口；`/zhiyu` 在该部署返回 404「rooms not enabled」，加载门与骨架只能在带 gateway 的部署验证——未完成）
 
 ## Workflow follow-up
 
