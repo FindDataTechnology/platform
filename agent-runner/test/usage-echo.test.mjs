@@ -44,3 +44,13 @@ test("absent usage is null, not zero", () => {
   assert.equal(usageOf({}), null);
   assert.equal(usageOf({ inputTokens: "n/a" }), null);
 });
+
+test("resourceUsage merges tokens with runner-measured CPU and memory; missing stays absent", async () => {
+  const { resourceUsage } = await import("../usage.js");
+  assert.deepEqual(
+    resourceUsage({ usage: { inputTokens: 100, outputTokens: 20 }, cpuMs: 1234, memMbMs: 200 * 30_000 }),
+    { input_tokens: 100, output_tokens: 20, cache_read_tokens: null, cache_write_tokens: null, total_tokens: 120, cpu_ms: 1234, mem_mb_ms: 6_000_000 },
+  );
+  assert.deepEqual(resourceUsage({ cpuMs: 50 }), { cpu_ms: 50 });
+  assert.equal(resourceUsage({}), null);
+});

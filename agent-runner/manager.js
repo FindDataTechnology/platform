@@ -37,6 +37,24 @@ function sampleRssBytes(pid) {
   return null;
 }
 
+// Cumulative CPU time a pid has consumed, in ms (Linux /proc). null when
+// unknown. Fair billing needs the turn's actual compute, not wall time: an
+// agent waiting on the model burns almost no CPU, and charging wall minutes
+// for that is exactly the unfairness this meter exists to remove.
+function sampleCpuMs(pid) {
+  if (!pid || !Number.isFinite(pid) || process.platform === "win32") return null;
+  try {
+    const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+    const rest = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+    // rest[0] is field 3 (state); utime/stime are fields 14/15.
+    const utime = Number(rest[11]);
+    const stime = Number(rest[12]);
+    if (!Number.isFinite(utime) || !Number.isFinite(stime)) return null;
+    const hz = 100; // Linux USER_HZ; both modern amd64 and arm64 use 100
+    return ((utime + stime) * 1000) / hz;
+  } catch { return null; }
+}
+
 // Liveness probe by signal 0: throws ESRCH for a dead pid, succeeds (or EPERM)
 // for a live one. Entries whose pid is not a number yet (pre-start) are the
 // floor's original domain and stay out of this check.
@@ -1011,7 +1029,19 @@ export class ChildManager {
       // (A2A callers without a facade). Same lifecycle as the anchor.
       this.activeSessions.set(`${key}\u0000scope`, visitorScope ?? null);
       try {
+        // Resource metering for fair billing: CPU delta and working-set memory
+        // integrated over the turn. Both are best-effort (null when /proc is
+        // unavailable); a null is reported as unknown, never as zero.
+        const cpuStart = sampleCpuMs(child.pid);
+        const rssStart = sampleRssBytes(child.pid);
         const out = await child.turn(sessionId, text, { onDelta, onAsk, agentKey: route?.pod ? key : undefined, onEvent: onMemoryEvent });
+        const turnMs = this.now() - startedAt;
+        const cpuEnd = sampleCpuMs(child.pid);
+        const rssEnd = sampleRssBytes(child.pid);
+        const cpuMs = Number.isFinite(cpuStart) && Number.isFinite(cpuEnd) ? Math.max(0, cpuEnd - cpuStart) : null;
+        const rssBytes = rssStart ?? rssEnd;
+        const memMbMs = rssBytes == null ? null : (rssBytes / 1048576) * turnMs;
+        if (out && typeof out === "object") { out.cpuMs = cpuMs; out.memMbMs = memMbMs; }
         // A caller-stopped turn resolves (not rejects) with `cancelled: true`:
         // it ended the way the caller asked, so it is not a failure — but it is
         // not `ok` either. Both the meter and the fleet event say so, and the
@@ -1022,6 +1052,8 @@ export class ChildManager {
           ...(out?.cancelled ? { cancelled: true } : {}),
           tokens: tokensOf(out?.usage),
           durationMs: this.now() - startedAt,
+          ...(out?.cpuMs != null ? { cpuMs: out.cpuMs } : {}),
+          ...(out?.memMbMs != null ? { memMbMs: out.memMbMs } : {}),
           depth: delegationDepth || undefined,
         });
         this.#fleetEmit("turn_ended", entry, {
@@ -1030,6 +1062,8 @@ export class ChildManager {
           duration_ms: this.now() - startedAt,
           outcome: out?.cancelled ? "cancelled" : "ok",
           ...(() => { const t = tokensOf(out?.usage); return t == null ? {} : { tokens: t }; })(),
+          ...(out?.cpuMs != null ? { cpu_ms: out.cpuMs } : {}),
+          ...(out?.memMbMs != null ? { mem_mb_ms: out.memMbMs } : {}),
         });
         this.#memoryObserve(entry, sessionId, kind, out?.cancelled ? "cancelled" : "ok", tokensOf(out?.usage), this.now() - startedAt);
         // 对外披露闸 (add-principal-disclosure-gate 1.6)。只在**对外车道**上生效：
