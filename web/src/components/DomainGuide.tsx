@@ -98,6 +98,7 @@ export function DomainGuide({ domainId, onPrefill }: { domainId: string; onPrefi
   const pick = (z?: string, e?: string) => (zh ? z ?? "" : e || z || "");
   const prompt = demo?.prompt ?? d.dossier?.quickstart ?? "";
   const channels = demo?.channels ?? [];
+  const available = d.status?.kind === "available";
   const sandboxHref = `${SANDBOX}/chat?domain=${encodeURIComponent(d.id)}&prompt=${encodeURIComponent(prompt)}`;
   const expected = pick(demo?.expected?.zh, demo?.expected?.en) || (demo?.sample ? pick(demo.sample.body, demo.sample.body_en) : "");
   const cold = demo?.cold_start;
@@ -179,12 +180,12 @@ export function DomainGuide({ domainId, onPrefill }: { domainId: string; onPrefi
       ) : null}
 
       <div className="mt-3 flex flex-wrap items-center gap-3 text-xs">
-        {channels.includes("product") && demo?.entry ? (
+        {available && channels.includes("product") && demo?.entry ? (
           <a href={demo.entry.url} target="_blank" rel="noopener noreferrer" className="text-primary no-underline">
             {zh ? "打开产品页" : "Open the product"} <ExternalLink className="inline h-3 w-3" />
           </a>
         ) : null}
-        {channels.includes("sandbox") ? (
+        {available && channels.includes("sandbox") ? (
           <a href={sandboxHref} target="_blank" rel="noopener noreferrer" className="text-primary no-underline">
             {zh ? "免登录沙箱试" : "Try in the sandbox"} <ExternalLink className="inline h-3 w-3" />
           </a>
