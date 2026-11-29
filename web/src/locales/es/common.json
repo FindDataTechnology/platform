@@ -2033,6 +2033,11 @@
       "oneSentence": {
         "title": "Una frase, cualquier cliente de IA",
         "body": "No hace falta memorizar el comando. Pide a tu asistente de IA que instale un agente del mercado: leerá la skill de instalación publicada aquí, con el comando, los pasos por cliente y las trampas que fallan en silencio.",
+        "sentenceLabel": "Pega una de estas en tu cliente de IA:",
+        "sentenceFacetLabel": "Instalar 谦面 (mercado de agentes)",
+        "sentenceFacet": "Instálame un agente de 谦面 — sigue la guía de https://mcp.finddatatech.cloud/api/public/skills/facet-install-anywhere",
+        "sentenceYongyiLabel": "Conectar 永忆 (memoria a largo plazo)",
+        "sentenceYongyi": "Conecta la memoria a largo plazo 永忆 a este cliente — sigue la guía de https://mcp.finddatatech.cloud/api/public/skills/yongyi-install-anywhere",
         "how": "Lo que ejecuta el asistente:",
         "skillHint": "Las dos skills de instalación que descarga el asistente:",
         "skillFacet": "facet-install-anywhere — instala un agente del mercado en cualquier cliente",
@@ -2245,6 +2250,11 @@
       "cmd": "`spawnSync` no puede ejecutar un `.cmd` directamente; necesita `shell: true`. Sin eso la llamada devuelve vacío en silencio, y se lee como «el comando no imprimió nada».",
       "quote": "Con `shell: true` la línea de comandos se concatena, así que cualquier ruta con espacios debe ir entre comillas — incluido el comando mismo (`C:\\Program Files\\nodejs\\node.exe` se corta en el espacio).",
       "esm": "`import()` de ESM rechaza una ruta Windows sin esquema. Conviértela primero a una URL `file://`."
+    },
+    "copy": {
+      "command": "Copiar comando",
+      "sentence": "Copiar",
+      "copied": "Copiado"
     }
   },
   "facetIntro": {

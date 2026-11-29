@@ -1,22 +1,29 @@
 // ── Background completion-cost stamper (run-card-bridge 3.3) ─────────────────
 //
-// The board must not call the billing plane. This stamper runs on a timer, reads
-// usage once for the whole visible span, attributes rows to cards by execution
-// window, and writes the result into `task_costs`. The board then reads local
-// rows only.
+// Stamps each card's completion economics into `task_costs`. Runs on a timer,
+// never on the board read path, and makes NO external call.
 //
-// Two values are stored per card:
-//   usd       — gateway `actual_cost` (settled truth), or NULL
-//   valueUsd  — tokens × price table (an estimate, never called settled)
-// Token components (input/output/cache read/cache write) are stored so the
-// price-table value is reproducible without re-reading history.
+// What it writes (from the card's own execution history, which is objective):
+//   input_tokens / output_tokens / cache_read_tokens / cache_write_tokens / total
+//   value_usd  — those tokens × a price table (estimate, `basis: price_table`)
+//
+// What it does NOT write: a settled USD figure. Measured on production
+// (2026-11-29), attributing the gateway's `actual_cost` by execution window
+// stamped $0.0917 onto a card whose own usage values at $0.0045 — the window
+// had swept up every other call the same cell made in those minutes. A 20-50x
+// overstatement published as "settled" is worse than no number at all.
+//
+// A gateway usage row carries no task id, so per-card settlement is not
+// recoverable by time alone. Until a per-turn request id can be tied to a card,
+// `usd` stays null with a reason. The honest per-card number is the price-table
+// value of the card's own tokens.
 import * as engine from "../task-engine.js";
 import { getTaskFlowDatabase } from "./task-flow-db.js";
-import { attributeUsage, cardWindow, meteringMode, readUsageWindowCached } from "./sub2api-usage.js";
 import { ratesFor, sumTokenUsage } from "./model-price-table.js";
 import { estimateTurnCost } from "./turn-pricing.js";
 
-const ACTUAL_REFRESH_MS = 10 * 60_000;
+export const SETTLED_USD_REASON =
+  "gateway settlement is per-call, not per-card; no task id on usage rows";
 
 function computedValue(tokens, rates) {
   if (!tokens || !rates) return null;
@@ -25,98 +32,51 @@ function computedValue(tokens, rates) {
   return cost.inputUsd + cost.outputUsd + cost.cacheWriteUsd + cost.cacheReadUsd;
 }
 
-export async function stampTaskCosts({
+export function stampTaskCosts({
   tasks = engine.listTasks().filter((t) => t?.flow?.flowId),
   db = getTaskFlowDatabase(),
   env = process.env,
-  fetchImpl = fetch,
-  now = Date.now(),
   modelPrices = null,
 } = {}) {
-  const cards = (tasks ?? []).filter((t) => t?.id && cardWindow(t));
-  if (cards.length === 0) return { stamped: 0, mode: meteringMode(env) };
+  const cards = (tasks ?? []).filter((t) => t?.id);
+  if (cards.length === 0) return { stamped: 0 };
 
-  const windows = cards.map(cardWindow);
-  const mode = meteringMode(env);
-  const modelFor = (card, got) =>
-    card.model ?? card.flow?.model ?? got?.model ?? (mode === "sub2api" ? env.DEFAULT_MODEL : null);
   const ratesOf = (model) => (model && modelPrices ? modelPrices[model] ?? null : ratesFor(model, { env }));
-
-  if (mode !== "sub2api") {
-    for (const card of cards) {
-      const w = cardWindow(card);
-      const tokens = sumTokenUsage(card.history);
-      const valueUsd = computedValue(tokens, ratesOf(modelFor(card, null)));
-      db.putCost({
-        taskId: card.id,
-        usd: null,
-        valueUsd,
-        basis: valueUsd === null ? "unknown" : "price_table",
-        reason: "provider not metered by sub2api (BYO token)",
-        windowStart: w.start,
-        windowEnd: w.end,
-        inputTokens: tokens?.input ?? null,
-        outputTokens: tokens?.output ?? null,
-        cacheReadTokens: tokens?.cacheReadTokens ?? null,
-        cacheWriteTokens: tokens?.cacheWriteTokens ?? null,
-        tokensTotal: tokens?.total ?? null,
-      });
-    }
-    return { stamped: cards.length, mode };
-  }
-
-  const start = Math.min(...windows.map((w) => w.start));
-  const end = Math.max(...windows.map((w) => w.end));
-
-  // Background lane: a cold read may wait longer than a board request would.
-  let rows = [];
-  let failure = null;
-  try {
-    rows = await readUsageWindowCached({ start, end, env, fetchImpl, maxWaitMs: 15_000 });
-  } catch (error) {
-    failure = error.message;
-  }
-  const attributed = attributeUsage(rows, cards);
 
   let stamped = 0;
   for (const card of cards) {
-    const w = cardWindow(card);
-    const previous = db.getCost(card.id);
-    if (previous?.basis === "gateway_actual" && previous.windowEnd === w.end && now - previous.updatedAt < ACTUAL_REFRESH_MS) {
-      continue; // already stamped for this exact window; no churn
-    }
-    const got = attributed.get(card.id);
     const tokens = sumTokenUsage(card.history);
-    const valueUsd = computedValue(tokens, ratesOf(modelFor(card, got)));
-    const tokenFields = {
-      inputTokens: tokens?.input ?? null,
-      outputTokens: tokens?.output ?? null,
-      cacheReadTokens: tokens?.cacheReadTokens ?? null,
-      cacheWriteTokens: tokens?.cacheWriteTokens ?? null,
-      tokensTotal: tokens?.total ?? null,
-    };
+    if (!tokens) continue; // nothing executed yet — no row, not a zero row
 
-    if (failure) {
-      db.putCost({ taskId: card.id, usd: null, valueUsd, basis: valueUsd === null ? "unknown" : "price_table", reason: `usage read failed: ${failure}`, windowStart: w.start, windowEnd: w.end, ...tokenFields });
-    } else if (got?.ambiguous) {
-      db.putCost({ taskId: card.id, usd: null, valueUsd, basis: valueUsd === null ? "unknown" : "price_table", reason: "usage window overlaps multiple cards", windowStart: w.start, windowEnd: w.end, ...tokenFields });
-    } else if (got) {
-      db.putCost({
-        taskId: card.id,
-        usd: got.usd,
-        valueUsd,
-        basis: "gateway_actual",
-        source: "sub2api",
-        windowStart: w.start,
-        windowEnd: w.end,
-        ...tokenFields,
-      });
-    } else {
-      db.putCost({ taskId: card.id, usd: null, valueUsd, basis: valueUsd === null ? "unknown" : "price_table", reason: "no usage rows in window", windowStart: w.start, windowEnd: w.end, ...tokenFields });
+    const model = card.model ?? card.flow?.model ?? env.DEFAULT_MODEL ?? null;
+    const valueUsd = computedValue(tokens, ratesOf(model));
+    const previous = db.getCost(card.id);
+    // Rewriting identical numbers every tick is churn, not freshness.
+    if (
+      previous &&
+      previous.tokensTotal === tokens.total &&
+      previous.valueUsd === valueUsd &&
+      previous.basis === (valueUsd === null ? "unknown" : "price_table")
+    ) {
+      continue;
     }
+
+    db.putCost({
+      taskId: card.id,
+      usd: null,
+      valueUsd,
+      basis: valueUsd === null ? "unknown" : "price_table",
+      source: valueUsd === null ? null : "price_table",
+      reason: SETTLED_USD_REASON,
+      inputTokens: tokens.input,
+      outputTokens: tokens.output,
+      cacheReadTokens: tokens.cacheReadTokens,
+      cacheWriteTokens: tokens.cacheWriteTokens,
+      tokensTotal: tokens.total,
+    });
     stamped += 1;
   }
-  return { stamped, mode };
+  return { stamped };
 }
 
 export function startTaskCostStamper({ intervalMs = 60_000, ...opts } = {}) {
@@ -125,10 +85,9 @@ export function startTaskCostStamper({ intervalMs = 60_000, ...opts } = {}) {
     if (running) return;
     running = true;
     try {
-      await stampTaskCosts(opts);
+      stampTaskCosts(opts);
     } catch {
-      // The stamper is a background lane; a failure leaves the previous rows
-      // in place and the next tick retries.
+      // A background lane: a failure leaves the previous rows and retries.
     } finally {
       running = false;
     }

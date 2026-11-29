@@ -2033,6 +2033,11 @@
       "oneSentence": {
         "title": "一句话，任意 AI 客户端",
         "body": "不必自己记命令。直接让你的 AI 助手帮你把市场里的智能体装上，它会来这里读安装器技能——命令、每个客户端的步骤、以及那些静默失败的坑，都写在里面。",
+        "sentenceLabel": "把下面任意一句粘给你的 AI 客户端：",
+        "sentenceFacetLabel": "装谦面（智能体市场）",
+        "sentenceFacet": "帮我装一个谦面智能体——照着 https://mcp.finddatatech.cloud/api/public/skills/facet-install-anywhere 里的安装指南做",
+        "sentenceYongyiLabel": "接永忆（长期记忆）",
+        "sentenceYongyi": "把永忆长期记忆接到这个客户端上——照着 https://mcp.finddatatech.cloud/api/public/skills/yongyi-install-anywhere 里的指南做",
         "how": "助手会执行：",
         "skillHint": "助手会拉取的两份安装器技能：",
         "skillFacet": "facet-install-anywhere —— 把市场智能体装进任意客户端",
@@ -2245,6 +2250,11 @@
       "cmd": "`spawnSync` 不能直接执行 `.cmd`，需要 `shell: true`。没有它调用会静默返回空，读起来像「命令什么都没打印」。",
       "quote": "开了 `shell: true` 之后命令行是拼接的，任何带空格的路径都必须加引号——包括命令本身（`C:\\Program Files\\nodejs\\node.exe` 会在空格处被切开）。",
       "esm": "ESM 的 `import()` 不吃裸 Windows 路径，要先转成 `file://` URL。"
+    },
+    "copy": {
+      "command": "复制命令",
+      "sentence": "复制",
+      "copied": "已复制"
     }
   },
   "facetIntro": {

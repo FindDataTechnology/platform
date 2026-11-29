@@ -294,7 +294,12 @@ test("the companion / shapes / windows sections carry identical key sets in all 
 test("the one-sentence install section carries identical keys in all five locales", async () => {
   const fs = await import("node:fs/promises");
   const repoRoot = path.resolve(new URL("..", import.meta.url).pathname);
-  const expected = ["title", "body", "how", "skillHint", "skillFacet", "skillYongyi"];
+  const expected = [
+    "title", "body", "sentenceLabel",
+    "sentenceFacetLabel", "sentenceFacet",
+    "sentenceYongyiLabel", "sentenceYongyi",
+    "how", "skillHint", "skillFacet", "skillYongyi",
+  ];
   for (const locale of ["en", "zh-CN", "es", "fr", "ja"]) {
     const bundle = JSON.parse(
       await fs.readFile(path.join(repoRoot, "web/src/locales", locale, "common.json"), "utf8"),
@@ -304,6 +309,30 @@ test("the one-sentence install section carries identical keys in all five locale
     assert.deepEqual(Object.keys(node).sort(), expected.slice().sort(), `${locale}: oneSentence keys differ`);
     for (const [k, v] of Object.entries(node)) {
       assert.ok(typeof v === "string" && v.trim().length > 0, `${locale}: oneSentence.${k} is empty`);
+    }
+    // The two pasteable sentences are the whole point of the section. If they
+    // are identical the reader is offered one action twice; if one names no
+    // skill URL the assistant has nothing to fetch.
+    assert.notEqual(node.sentenceFacet, node.sentenceYongyi,
+      `${locale}: the facet and yongyi sentences are identical`);
+    for (const key of ["sentenceFacet", "sentenceYongyi"]) {
+      assert.match(node[key], /https:\/\/mcp\.finddatatech\.cloud\/api\/public\/skills\/[a-z-]+/,
+        `${locale}: oneSentence.${key} does not point at an installer skill`);
+    }
+  }
+});
+
+test("the copy control label exists in all five locales", async () => {
+  const fs = await import("node:fs/promises");
+  const repoRoot = path.resolve(new URL("..", import.meta.url).pathname);
+  for (const locale of ["en", "zh-CN", "es", "fr", "ja"]) {
+    const bundle = JSON.parse(
+      await fs.readFile(path.join(repoRoot, "web/src/locales", locale, "common.json"), "utf8"),
+    );
+    const copy = bundle.facetDocs.copy;
+    assert.ok(copy, `${locale}: facetDocs.copy missing — every command block would render a raw key`);
+    for (const k of ["command", "sentence", "copied"]) {
+      assert.ok(typeof copy[k] === "string" && copy[k].trim().length > 0, `${locale}: facetDocs.copy.${k} is empty`);
     }
   }
 });
