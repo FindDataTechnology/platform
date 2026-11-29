@@ -368,7 +368,7 @@ export function createRoomRouter({
           kind: "event",
           content: `待审批：${reason}（${display || target.id}）`,
           visibility,
-          meta: { event: "approval_pending", memberId: target.id, display, ...approval },
+          meta: { event: "approval_pending", memberId: target.id, ref: target.ref, display, ...approval },
         });
       }
       const trimmed = String(text ?? "").trim();

@@ -1080,7 +1080,7 @@ export function registerZhiyuRoutes(app, {
     const row = rows.find((r) => r?.meta && r.meta.event === "approval_pending" && r.meta.interruptId === interruptId);
     if (!row) return res.status(404).json({ error: "approval not found" });
     const agents = parseAguiAgents(env.ZHIYU_AGUI_AGENTS);
-    const cfg = agents[row.meta.memberId] || agents[row.meta.display];
+    const cfg = agents[row.meta.ref] || agents[row.meta.display] || agents[row.meta.memberId];
     if (!cfg || !cfg.url) return res.status(400).json({ error: "no agui endpoint for this seat" });
     try {
       const out = await handleApproval({
