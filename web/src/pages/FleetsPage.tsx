@@ -11,7 +11,7 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } fro
 import { useTranslation } from "react-i18next";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Blocks, ChevronDown, ChevronRight } from "lucide-react";
-import { Skeleton } from "@/components/ui/states-kit";
+import { Skeleton, SkeletonList } from "@/components/ui/states-kit";
 import { useNavigate, useParams, useSearchParams, Link } from "react-router-dom";
 // Supply-domain Studio origin (add-supply-studio-migration 2.3): the source-
 // blueprint chip links to the facet-hosted document. Shape lives in
@@ -989,9 +989,17 @@ export function FleetsPage() {
               ))}
             </div>
           ) : (
-            <p className="px-1 py-4 text-sm text-muted-foreground" data-testid="fleets-empty">
-              {t("fleets.empty")}
-            </p>
+            <div className="px-1 py-4" data-testid="fleets-empty">
+              <p className="text-sm text-muted-foreground">{t("fleets.empty")}</p>
+              <Button
+                size="sm"
+                className="mt-2"
+                data-testid="fleets-empty-ai-draft"
+                onClick={() => window.dispatchEvent(new CustomEvent("copilot-dock:open"))}
+              >
+                {t("fleets.aiDraft")}
+              </Button>
+            </div>
           )}
         </div>
 
@@ -1007,6 +1015,16 @@ export function FleetsPage() {
               onOpenCockpit={openFleet}
               onCreate={() => setCreateOpen(true)}
             />
+          ) : selectedId && !detail ? (
+            // Selected, but the cockpit read has not landed (deep link or a
+            // fresh selection). Claiming the hub here would show the overview
+            // as if the fleet had nothing — a false state (openspec:
+            // loading-state-sweep).
+            <div className="space-y-3" data-testid="fleet-detail-loading" aria-busy="true">
+              <Skeleton className="h-6 w-48" />
+              <Skeleton className="h-4 w-72" />
+              <Skeleton className="h-40 w-full" />
+            </div>
           ) : !detail || !selected ? (
             hubView === "owner" ? (
               <OwnerBoardStrip onSelect={openFleet} />
@@ -1421,9 +1439,10 @@ export function FleetsPage() {
                           edge; edge weight rides the 24h traffic. */}
                       <Suspense
                         fallback={
-                          <p className="py-8 text-center text-xs text-muted-foreground" data-testid="fleet-canvas-loading">
-                            {t("fleets.canvas.loading")}
-                          </p>
+                          <div className="space-y-2 py-4" data-testid="fleet-canvas-loading" aria-busy="true">
+                            <Skeleton className="h-40 w-full" />
+                            <Skeleton className="h-3 w-1/2" />
+                          </div>
                         }
                       >
                         <FleetCanvas
@@ -1507,9 +1526,9 @@ export function FleetsPage() {
                   honest "nothing has run yet"). */}
               <Suspense
                 fallback={
-                  <p className="py-4 text-center text-xs text-muted-foreground" data-testid="fleet-runs-loading">
-                    {t("fleets.runs.loading")}
-                  </p>
+                  <div className="py-2" data-testid="fleet-runs-loading" aria-busy="true">
+                    <SkeletonList rows={2} />
+                  </div>
                 }
               >
                 <RunTimeline fleetId={detail.fleet.id} memberTitles={memberTitles} />

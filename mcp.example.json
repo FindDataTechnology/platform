@@ -32,6 +32,14 @@
       ],
       "comment": "Fleet report_status tool (agent-fleet-report-lane) — loopback bridge to the platform server."
     },
+    "zhiyu-manager": {
+      "_comment": "智语管理工具面(copilot-per-surface):3 读 + 4 提议。只在 hosted cell（有 gateway）里可用；单进程部署里读工具诚实返回未配置。随 platform.bundle.json 供给，通常无需在此声明。",
+      "_disabled": true,
+      "command": "node",
+      "args": [
+        "server/zhiyu-manager-mcp.js"
+      ]
+    },
     "fleet-architect": {
       "command": "node",
       "args": [

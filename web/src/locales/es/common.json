@@ -3679,6 +3679,7 @@
     "title": "Equipos de agentes",
     "create": "Crear equipo",
     "empty": "Aún no hay equipos de agentes: crea el primero",
+    "aiDraft": "Deja que la IA redacte un equipo",
     "archivedGroup": "Archivados ({{count}})",
     "nameLabel": "Nombre",
     "namePlaceholder": "p. ej. Estudio de contenido",
@@ -4267,6 +4268,7 @@
     "rooms": {
       "meta": "{{status}} · límite {{cap}} · {{at}}",
       "empty": "Aún no hay salas — abre una y trae personas, apoderados y agentes.",
+      "aiDraft": "Deja que la IA redacte una sala",
       "ended": "Finalizadas ({{count}})"
     },
     "status": {

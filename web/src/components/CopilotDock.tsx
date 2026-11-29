@@ -116,6 +116,9 @@ function lineForLocation(pathname: string, search: string): string | null {
     return "facet";
   }
   if (pathname === "/fleets" || pathname.startsWith("/fleets/")) return "fleets";
+  // 智语首页 only (openspec: copilot-per-surface). `/zhiyu/:roomId` has its own
+  // conversation and MUST NOT get a second entry.
+  if (pathname === "/zhiyu") return "zhiyu";
   return null;
 }
 
@@ -259,6 +262,12 @@ export function CopilotDock({ send, navCollapsed = false }: Props) {
       return () => {
         cancelled = true;
       };
+    }
+    if (boardLine === "zhiyu") {
+      // No focused pack for the rooms list yet: the zhiyu-manager tools are
+      // mounted cell-wide, so the dock opens without switching presets.
+      setPreset({ line: boardLine, copilot: null });
+      return;
     }
     if (!lineBoardsEnabled) {
       setPreset(null);
