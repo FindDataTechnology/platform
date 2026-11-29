@@ -33,9 +33,9 @@ export default function MembersPage() {
     } catch (e) { Taro.showToast({ title: (e as Error).message, icon: "none" }); }
   }
   return (
-    <PagesetGate pagePath="pages/restaurant/members">
+    <PagesetGate pagePath="pages/ops/members">
       <View className="ue-page">
-        <PageHeader title="会员与储值" onBack={() => Taro.navigateBack({ fail: () => Taro.reLaunch({ url: "/pages/restaurant/home" }) })} />
+        <PageHeader title="会员与储值" onBack={() => Taro.navigateBack({ fail: () => Taro.reLaunch({ url: "/pages/ops/home" }) })} />
         <ScrollView scrollY className="ue-scroll"><View className="ue-body">
           {!ready ? <IdentityMissing identity={identity} /> : null}
           <Text className="ue-note-line">储值只记商家负债；不提供退款/提现/资金池。</Text>

@@ -22,9 +22,9 @@ export default function RecipesPage() {
     }
   }
   return (
-    <PagesetGate pagePath="pages/restaurant/recipes">
+    <PagesetGate pagePath="pages/ops/recipes">
       <View className="ue-page">
-        <PageHeader title="中央厨房配方" onBack={() => Taro.navigateBack({ fail: () => Taro.reLaunch({ url: "/pages/restaurant/home" }) })} />
+        <PageHeader title="中央厨房配方" onBack={() => Taro.navigateBack({ fail: () => Taro.reLaunch({ url: "/pages/ops/home" }) })} />
         <ScrollView scrollY className="ue-scroll"><View className="ue-body">
           {!ready ? <IdentityMissing identity={identity} /> : null}
           <Text className="ue-note-line">出成率必填；组件需求量 = 用量 × 目标产出 ÷ (产出 × 出成率)。半成品请逐层建工单。</Text>

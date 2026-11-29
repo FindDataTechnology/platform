@@ -21,9 +21,9 @@ export default function WorkOrdersPage() {
     }
   }
   return (
-    <PagesetGate pagePath="pages/restaurant/work-orders">
+    <PagesetGate pagePath="pages/ops/work-orders">
       <View className="ue-page">
-        <PageHeader title="生产工单" onBack={() => Taro.navigateBack({ fail: () => Taro.reLaunch({ url: "/pages/restaurant/home" }) })} />
+        <PageHeader title="生产工单" onBack={() => Taro.navigateBack({ fail: () => Taro.reLaunch({ url: "/pages/ops/home" }) })} />
         <ScrollView scrollY className="ue-scroll"><View className="ue-body">
           {!ready ? <IdentityMissing identity={identity} /> : null}
           <Input className="ue-input" placeholder="产品 SKU" value={f.product} onInput={set("product")} />

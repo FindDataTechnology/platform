@@ -40,9 +40,9 @@ export default function AgriRecordsPage() {
 
   const set = (k: keyof typeof form) => (e: { detail: { value: string } }) => setForm((f) => ({ ...f, [k]: e.detail.value }));
   return (
-    <PagesetGate pagePath="pages/agriculture/records">
+    <PagesetGate pagePath="pages/entry/records">
       <View className="ue-page">
-        <PageHeader title="作业记录" onBack={() => Taro.navigateBack({ fail: () => Taro.reLaunch({ url: "/pages/agriculture/home" }) })} />
+        <PageHeader title="作业记录" onBack={() => Taro.navigateBack({ fail: () => Taro.reLaunch({ url: "/pages/entry/home" }) })} />
         <ScrollView scrollY className="ue-scroll">
           <View className="ue-body">
             {!ready ? <IdentityMissing identity={identity} /> : null}

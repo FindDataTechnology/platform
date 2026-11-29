@@ -17,7 +17,7 @@ const srcDir = join(here, "..");
 /** 业务面下带 index.tsx 的页面目录（相对 miniapp/src）。 */
 function pageDirs() {
   const out = [];
-  for (const surface of ["ue", "se", "sp", "cp", "restaurant", "agriculture"]) {
+  for (const surface of ["ue", "se", "sp", "cp", "ops", "entry"]) {
     const base = join(srcDir, "pages", surface);
     if (!existsSync(base)) continue;
     for (const entry of readdirSync(base, { withFileTypes: true })) {

@@ -42,9 +42,9 @@ export default function LaborPage() {
     } catch (e) { Taro.showToast({ title: (e as Error).message, icon: "none" }); }
   }
   return (
-    <PagesetGate pagePath="pages/restaurant/labor">
+    <PagesetGate pagePath="pages/ops/labor">
       <View className="ue-page">
-        <PageHeader title="门店排班" onBack={() => Taro.navigateBack({ fail: () => Taro.reLaunch({ url: "/pages/restaurant/home" }) })} />
+        <PageHeader title="门店排班" onBack={() => Taro.navigateBack({ fail: () => Taro.reLaunch({ url: "/pages/ops/home" }) })} />
         <ScrollView scrollY className="ue-scroll"><View className="ue-body">
           {!ready ? <IdentityMissing identity={identity} /> : null}
           <Text className="ue-note-line">只到工时事实，不计算薪资/社保个税。</Text>

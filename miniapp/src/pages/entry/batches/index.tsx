@@ -34,9 +34,9 @@ export default function AgriBatchesPage() {
     }
   }
   return (
-    <PagesetGate pagePath="pages/agriculture/batches">
+    <PagesetGate pagePath="pages/entry/batches">
       <View className="ue-page">
-        <PageHeader title="批次与二维码" onBack={() => Taro.navigateBack({ fail: () => Taro.reLaunch({ url: "/pages/agriculture/home" }) })} />
+        <PageHeader title="批次与二维码" onBack={() => Taro.navigateBack({ fail: () => Taro.reLaunch({ url: "/pages/entry/home" }) })} />
         <ScrollView scrollY className="ue-scroll">
           <View className="ue-body">
           {!ready ? <IdentityMissing identity={identity} /> : null}
