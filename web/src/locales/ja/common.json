@@ -5827,6 +5827,8 @@
       "copyAsset": "アセットをコピー",
       "openLawbench": "lawbench で開く",
       "copyRef": "参照をコピー",
+      "expand": "展開",
+      "collapse": "折りたたむ",
       "graph": "関係図",
       "graphEmpty": "関係はありません。",
       "legend": "凡例",

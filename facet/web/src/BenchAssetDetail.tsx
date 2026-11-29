@@ -211,6 +211,7 @@ function OntologyInstances({ domain, entityTypes }: { domain: string; entityType
   const [qInput, setQInput] = useState("");
   const [q, setQ] = useState("");
   const [st, setSt] = useState<InstState>({ loading: true, error: null, items: [], total: 0, offset: 0 });
+  const [sel, setSel] = useState<string | null>(null);
 
   const load = useCallback(
     async (off: number, append: boolean) => {
@@ -293,7 +294,11 @@ function OntologyInstances({ domain, entityTypes }: { domain: string; entityType
       {st.items.length > 0 && (
         <ul className="divide-y divide-border rounded-md border border-border">
           {st.items.map((x, i) => (
-            <li key={String(x.key ?? i)} className="px-3 py-2.5">
+            <li
+              key={String(x.key ?? i)}
+              className={`px-3 py-2.5 ${which === "entities" ? "cursor-pointer hover:bg-muted/30" : ""}`}
+              onClick={which === "entities" ? () => setSel((v) => (v === String(x.key) ? null : String(x.key))) : undefined}
+            >
               {which === "entities" ? (
                 <>
                   <div className="flex flex-wrap items-baseline gap-2">
@@ -303,6 +308,16 @@ function OntologyInstances({ domain, entityTypes }: { domain: string; entityType
                     {x.sensitivity != null && <span className="text-[11px] text-muted-foreground">{String(x.sensitivity)}</span>}
                   </div>
                   {x.body != null && <p className="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-muted-foreground break-words"><Highlight text={String(x.body)} query={q} /></p>}
+                  {sel === String(x.key) && x.attrs && typeof x.attrs === "object" && (
+                    <dl className="mt-2 grid grid-cols-[max-content_1fr] gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground" data-testid="catalog-bench-entity-inline">
+                      {Object.entries(x.attrs as Dict).slice(0, 12).map(([k, v]) => (
+                        <div key={k} className="contents">
+                          <dt className="font-mono">{k}</dt>
+                          <dd className="break-words">{typeof v === "object" && v !== null ? JSON.stringify(v) : String(v)}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  )}
                 </>
               ) : (
                 <>
@@ -388,7 +403,7 @@ function GoldDetail({ units, entryCount }: { units: Dict[]; entryCount?: number 
                   <CopyLink text={JSON.stringify(u)} label={t("catalog.benchDetail.copy")} />
                 </span>
               </div>
-              {u.body != null && <p className="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-muted-foreground break-words">{String(u.body)}</p>}
+              {u.body != null && <GoldBody text={String(u.body)} id={String(u.key ?? i)} />}
               {attrs && (
                 <dl className="mt-2 grid grid-cols-[max-content_1fr] gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground">
                   {Object.entries(attrs).slice(0, 8).map(([k, v]) => (
@@ -403,6 +418,24 @@ function GoldDetail({ units, entryCount }: { units: Dict[]; entryCount?: number 
           );
         })}
       </ul>
+    </div>
+  );
+}
+
+function GoldBody({ text, id }: { text: string; id: string }) {
+  const { t } = useTranslation();
+  const LONG = 220;
+  const [open, setOpen] = useState(false);
+  const long = text.length > LONG;
+  const shown = open || !long ? text : `${text.slice(0, LONG)}…`;
+  return (
+    <div>
+      <p className="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-muted-foreground break-words">{shown}</p>
+      {long && (
+        <button type="button" onClick={() => setOpen((v) => !v)} className="mt-1 text-xs text-primary hover:underline" data-testid={`gold-toggle-${id}`}>
+          {open ? t("catalog.benchDetail.collapse") : t("catalog.benchDetail.expand")}
+        </button>
+      )}
     </div>
   );
 }

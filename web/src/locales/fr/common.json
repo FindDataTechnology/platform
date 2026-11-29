@@ -5827,6 +5827,8 @@
       "copyAsset": "Copier l'actif",
       "openLawbench": "Ouvrir dans lawbench",
       "copyRef": "Copier la référence",
+      "expand": "Développer",
+      "collapse": "Réduire",
       "graph": "Graphe de relations",
       "graphEmpty": "Aucune relation.",
       "legend": "Légende",

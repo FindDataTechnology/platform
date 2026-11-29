@@ -147,6 +147,7 @@ export function OntologyGraph({ domain }: { domain: string }) {
     return m;
   }, [edges]);
 
+  const edgeKinds = useMemo(() => [...new Set(edges.map((e) => e.kind))].sort(), [edges]);
   const active = hover ?? selected;
   const neighbors = useMemo(() => {
     if (!active) return null;
@@ -184,6 +185,13 @@ export function OntologyGraph({ domain }: { domain: string }) {
             <span className="font-mono">{k}</span>
           </span>
         ))}
+        <span className="ml-2 text-border">|</span>
+        {edgeKinds.map((k) => (
+          <span key={"e-" + k} className="inline-flex items-center gap-1">
+            <span className="h-px w-3 bg-muted-foreground" />
+            <span className="font-mono">{k}</span>
+          </span>
+        ))}
         <span className="ml-auto">
           {nodes.length} {t("catalog.benchDetail.nodesUnit")} · {edges.length} {t("catalog.benchDetail.edgesUnit")}
           {graph.truncated ? ` · ${t("catalog.benchDetail.truncatedShort")}` : ""}
@@ -215,7 +223,9 @@ export function OntologyGraph({ domain }: { domain: string }) {
               stroke="currentColor"
               strokeWidth={hot ? 1.8 : 1}
               strokeOpacity={neighbors && !hot ? 0.25 : 0.8}
-            />
+            >
+              <title>{`${e.from} —${e.kind}→ ${e.to}`}</title>
+            </line>
           );
         })}
         {nodes.map((n, i) => {
