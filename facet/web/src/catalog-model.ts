@@ -481,3 +481,21 @@ export function resolvePreviewRow(
     ...(row.badge !== undefined ? { badge: pickSlot(row.badge, locale) } : {}),
   };
 }
+
+
+/** 把行数组转 CSV（首行表头=首见键序；含 , " 换行的值加引号转义）。纯函数。 */
+export function rowsToCSV(rows: Record<string, unknown>[]): string {
+  if (!Array.isArray(rows) || rows.length === 0) return "";
+  const keys: string[] = [];
+  for (const row of rows) {
+    for (const k of Object.keys(row || {})) if (!keys.includes(k)) keys.push(k);
+  }
+  const esc = (v: unknown): string => {
+    if (v == null) return "";
+    const s = typeof v === "object" ? JSON.stringify(v) : String(v);
+    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const lines = [keys.join(",")];
+  for (const row of rows) lines.push(keys.map((k) => esc(row?.[k])).join(","));
+  return lines.join("\n");
+}

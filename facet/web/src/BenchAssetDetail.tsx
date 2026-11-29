@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { CatalogItem } from "./catalog-model";
+import { rowsToCSV } from "./catalog-model";
 import { OntologyGraph } from "./OntologyGraph";
 
 type Dict = Record<string, unknown>;
@@ -214,6 +215,7 @@ function OntologyInstances({ domain, entityTypes, tiers, sens }: { domain: strin
   const [sel, setSel] = useState<string | null>(null);
   const [tierSel, setTierSel] = useState("");
   const [sensSel, setSensSel] = useState("");
+  const [exportNote, setExportNote] = useState("");
   const sentinelRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -268,6 +270,40 @@ function OntologyInstances({ domain, entityTypes, tiers, sens }: { domain: strin
     return () => io.disconnect();
   }, [st.offset, st.total, st.loading, load]);
 
+  async function exportResults(format: "json" | "csv") {
+    setExportNote("");
+    const cap = 1000;
+    let offset = 0;
+    const rows: Record<string, unknown>[] = [];
+    let total: number | null = null;
+    try {
+      while (offset < cap) {
+        const url = `/api/bench-asset-instances?domain=${encodeURIComponent(domain)}&which=${which}&type=${encodeURIComponent(type)}&q=${encodeURIComponent(q)}&tier=${encodeURIComponent(tierSel)}&sensitivity=${encodeURIComponent(sensSel)}&offset=${offset}&limit=50`;
+        const r = await fetch(url, { headers: { accept: "application/json" }, credentials: "include" });
+        const b = await r.json();
+        if (!b || b.available !== true) break;
+        if (Number.isFinite(b.total)) total = b.total;
+        const items = Array.isArray(b.items) ? (b.items as Record<string, unknown>[]) : [];
+        rows.push(...items);
+        if (items.length === 0) break;
+        offset += items.length;
+        if (total != null && offset >= total) break;
+      }
+    } catch {
+      /* network failure: export what we have */
+    }
+    const truncated = total != null && rows.length < total;
+    const content = format === "csv" ? rowsToCSV(rows) : JSON.stringify({ domain, which, count: rows.length, total, truncated, items: rows }, null, 2);
+    const blob = new Blob([content], { type: format === "csv" ? "text/csv" : "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `bench-${domain}-${which}.${format}`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setExportNote(truncated ? t("catalog.benchDetail.exportTruncated", { n: rows.length, total }) : t("catalog.benchDetail.exportDone", { n: rows.length }));
+  }
+
   return (
     <section className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -319,6 +355,9 @@ function OntologyInstances({ domain, entityTypes, tiers, sens }: { domain: strin
         <span className="text-xs text-muted-foreground tabular-nums">
           {st.total} {t("catalog.benchDetail.itemsUnit")}
         </span>
+        <button type="button" onClick={() => exportResults("json")} className="rounded-md border border-border px-2 py-1 text-xs hover:bg-muted">{t("catalog.benchDetail.exportJson")}</button>
+        <button type="button" onClick={() => exportResults("csv")} className="rounded-md border border-border px-2 py-1 text-xs hover:bg-muted">{t("catalog.benchDetail.exportCsv")}</button>
+        {exportNote && <span className="text-xs text-muted-foreground">{exportNote}</span>}
       </div>
 
       {st.error && <p className="text-sm text-muted-foreground">{t(`catalog.benchDetail.reason.${st.error}`, { defaultValue: t("catalog.benchDetail.reason.unavailable") })}</p>}

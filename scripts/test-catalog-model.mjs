@@ -11,7 +11,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { SPECIES_SPECS, specFor, fetchSpecies, toCatalogItem, mapResponse, needsAnotherPage, splitAnchors, defaultView, pickSlot, resolvePreviewRow } from "../facet/web/src/catalog-model.ts";
+import { SPECIES_SPECS, specFor, fetchSpecies, toCatalogItem, mapResponse, needsAnotherPage, splitAnchors, defaultView, pickSlot, resolvePreviewRow, rowsToCSV } from "../facet/web/src/catalog-model.ts";
 
 const specs = SPECIES_SPECS;
 
@@ -447,4 +447,15 @@ test("有描述的 facade 不带 undescribed 标记", () => {
   }, "zh");
   assert.equal(item.summary, "它做某件事");
   assert.equal(item.undescribed, undefined, "有说明时不该带这个标记");
+});
+
+
+test("rowsToCSV: header union and escaping", () => {
+  const csv = rowsToCSV([
+    { a: "x,y", b: 'q"z' },
+    { a: "line\nbreak" },
+  ]);
+  assert.ok(csv.startsWith("a,b"), csv.slice(0, 20));
+  assert.match(csv, /"x,y"/);
+  assert.match(csv, /"q""z"/);
 });

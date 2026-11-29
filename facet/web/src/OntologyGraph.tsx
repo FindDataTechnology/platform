@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Maximize2, X, ZoomIn, ZoomOut } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 type Dict = Record<string, unknown>;
-type GNode = { key: string; kind: string | null; body: string | null; attrs: Dict | null };
+type GNode = { key: string; kind: string | null; tier?: string | null; body: string | null; attrs: Dict | null };
 type GEdge = { from: string; to: string; kind: string; count: number };
 type Graph = { available: boolean; nodes?: GNode[]; edges?: GEdge[]; truncated?: boolean; reason?: string };
 
@@ -106,6 +106,7 @@ export function OntologyGraph({ domain }: { domain: string }) {
   const [nodeFocus, setNodeFocus] = useState<string | null>(null);
   const [edgeFocus, setEdgeFocus] = useState<string | null>(null);
   const [hoverEdge, setHoverEdge] = useState<string | null>(null);
+  const [colorMode, setColorMode] = useState<"kind" | "tier">("kind");
   const bgDragRef = useRef<{ sx: number; sy: number; vx: number; vy: number; vw: number; vh: number } | null>(null);
   function zoomBy(f: number) {
     setView((v) => {
@@ -143,14 +144,15 @@ export function OntologyGraph({ domain }: { domain: string }) {
   const base = useMemo(() => layout(nodes, edges), [nodes, edges]);
   const posOf = (i: number) => override[nodes[i]?.key] ?? base[i] ?? { x: W / 2, y: H / 2 };
 
+  const colorKeyOf = useCallback((n: GNode) => (colorMode === "tier" ? n.tier ?? "—" : n.kind ?? "—"), [colorMode]);
   const kindColor = useMemo(() => {
-    const kinds = [...new Set(nodes.map((n) => n.kind ?? "—"))].sort();
+    const keys = [...new Set(nodes.map((n) => (colorMode === "tier" ? n.tier ?? "—" : n.kind ?? "—")))].sort();
     const map = new Map<string, string>();
-    kinds.forEach((k, i) => {
+    keys.forEach((k, i) => {
       map.set(k, PALETTE[i % PALETTE.length]);
     });
     return map;
-  }, [nodes]);
+  }, [nodes, colorMode]);
 
   const degrees = useMemo(() => {
     const m = new Map<string, number>();
@@ -218,6 +220,10 @@ export function OntologyGraph({ domain }: { domain: string }) {
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
         <span>{t("catalog.benchDetail.legend")}</span>
+        <span className="flex rounded-md border border-border text-xs">
+          <button type="button" onClick={() => setColorMode("kind")} className={colorMode === "kind" ? "bg-muted px-1.5 py-0.5 text-foreground" : "px-1.5 py-0.5"}>{t("catalog.benchDetail.colorByKind")}</button>
+          <button type="button" onClick={() => setColorMode("tier")} className={colorMode === "tier" ? "bg-muted px-1.5 py-0.5 text-foreground" : "px-1.5 py-0.5"}>{t("catalog.benchDetail.colorByTier")}</button>
+        </span>
         {[...kindColor.entries()].map(([k, cls]) => (
           <button
             key={k}
@@ -328,7 +334,7 @@ export function OntologyGraph({ domain }: { domain: string }) {
                 cx={p.x}
                 cy={p.y}
                 r={r}
-                className={kindColor.get(n.kind ?? "—") ?? "text-muted-foreground"}
+                className={kindColor.get(colorKeyOf(n)) ?? "text-muted-foreground"}
                 fill="currentColor"
                 fillOpacity={dim ? 0.25 : selected === n.key ? 1 : 0.85}
                 stroke={selected === n.key ? "currentColor" : "none"}

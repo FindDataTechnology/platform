@@ -468,6 +468,7 @@ export function buildGraph(payload, { maxEdges = 400, maxNodes = 400 } = {}) {
         nodeMap.set(key, {
           key,
           kind: e && e.kind != null ? e.kind : null,
+          tier: e && e.tier != null ? e.tier : null,
           body: e && e.body != null ? e.body : null,
           attrs: e && e.attrs != null ? e.attrs : null,
         });
