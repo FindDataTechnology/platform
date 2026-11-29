@@ -5827,6 +5827,7 @@
       "copyAsset": "复制资产",
       "openLawbench": "在 lawbench 打开",
       "copyRef": "复制引用",
+      "exportFailed": "导出失败，请重试。",
       "graphNoMatch": "无匹配节点",
       "focusInGraph": "在图中聚焦",
       "exportJson": "导出 JSON",

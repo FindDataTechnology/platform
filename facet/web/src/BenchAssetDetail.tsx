@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { CatalogItem } from "./catalog-model";
-import { rowsToCSV } from "./catalog-model";
 import { OntologyGraph } from "./OntologyGraph";
 
 type Dict = Record<string, unknown>;
@@ -272,36 +271,27 @@ function OntologyInstances({ domain, entityTypes, tiers, sens }: { domain: strin
 
   async function exportResults(format: "json" | "csv") {
     setExportNote("");
-    const cap = 1000;
-    let offset = 0;
-    const rows: Record<string, unknown>[] = [];
-    let total: number | null = null;
+    const url = `/api/bench-asset-export?domain=${encodeURIComponent(domain)}&which=${which}&type=${encodeURIComponent(type)}&q=${encodeURIComponent(q)}&tier=${encodeURIComponent(tierSel)}&sensitivity=${encodeURIComponent(sensSel)}&format=${format}`;
     try {
-      while (offset < cap) {
-        const url = `/api/bench-asset-instances?domain=${encodeURIComponent(domain)}&which=${which}&type=${encodeURIComponent(type)}&q=${encodeURIComponent(q)}&tier=${encodeURIComponent(tierSel)}&sensitivity=${encodeURIComponent(sensSel)}&offset=${offset}&limit=50`;
-        const r = await fetch(url, { headers: { accept: "application/json" }, credentials: "include" });
-        const b = await r.json();
-        if (!b || b.available !== true) break;
-        if (Number.isFinite(b.total)) total = b.total;
-        const items = Array.isArray(b.items) ? (b.items as Record<string, unknown>[]) : [];
-        rows.push(...items);
-        if (items.length === 0) break;
-        offset += items.length;
-        if (total != null && offset >= total) break;
+      const r = await fetch(url, { credentials: "include" });
+      if (!r.ok) {
+        setExportNote(t("catalog.benchDetail.exportFailed"));
+        return;
       }
+      const total = Number(r.headers.get("X-Total-Count"));
+      const exported = Number(r.headers.get("X-Row-Count"));
+      const truncated = r.headers.get("X-Truncated") === "1";
+      const blob = await r.blob();
+      const u = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = u;
+      a.download = `bench-${domain}-${which}.${format}`;
+      a.click();
+      URL.revokeObjectURL(u);
+      setExportNote(truncated ? t("catalog.benchDetail.exportTruncated", { n: exported, total }) : t("catalog.benchDetail.exportDone", { n: exported }));
     } catch {
-      /* network failure: export what we have */
+      setExportNote(t("catalog.benchDetail.exportFailed"));
     }
-    const truncated = total != null && rows.length < total;
-    const content = format === "csv" ? rowsToCSV(rows) : JSON.stringify({ domain, which, count: rows.length, total, truncated, items: rows }, null, 2);
-    const blob = new Blob([content], { type: format === "csv" ? "text/csv" : "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `bench-${domain}-${which}.${format}`;
-    a.click();
-    URL.revokeObjectURL(url);
-    setExportNote(truncated ? t("catalog.benchDetail.exportTruncated", { n: rows.length, total }) : t("catalog.benchDetail.exportDone", { n: rows.length }));
   }
 
   return (

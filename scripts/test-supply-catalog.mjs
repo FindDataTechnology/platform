@@ -786,3 +786,46 @@ test("filterInstances: tier and sensitivity", () => {
   assert.equal(mod.filterInstances(items, { sensitivity: "internal" }).total, 1);
   assert.equal(mod.filterInstances(items, { type: "clause", tier: "gold", sensitivity: "public" }).total, 1);
 });
+
+test("filterAllInstances: no pagination, combines filters", () => {
+  const items = [
+    { external_key: "a", kind: "clause", tier: "raw", sensitivity: "public", body: "x" },
+    { external_key: "b", kind: "law", tier: "raw", sensitivity: "internal", body: "y" },
+  ];
+  assert.equal(mod.filterAllInstances(items, {}).length, 2);
+  assert.equal(mod.filterAllInstances(items, { type: "law" }).length, 1);
+  assert.equal(mod.filterAllInstances(items, { sensitivity: "public" })[0].key, "a");
+});
+
+test("toCSV: header + escaping", () => {
+  const csv = mod.toCSV([{ a: "x,y", b: 'q"z' }]);
+  assert.ok(csv.startsWith("a,b"));
+  assert.match(csv, /"x,y"/);
+  assert.match(csv, /"q""z"/);
+});
+
+test("bench-asset-export: login-gated, csv with count headers", async () => {
+  const realFetch = globalThis.fetch;
+  process.env.BENCH_ASSET_API_URL = "http://up.example";
+  process.env.BENCH_ASSET_TOKEN = "tok";
+  globalThis.fetch = async () => ({
+    ok: true, status: 200,
+    json: async () => ({ publication_version: 1, entities: [{ external_key: "a", kind: "clause", body: "A" }, { external_key: "b", kind: "law", body: "B" }], relationships: [] }),
+  });
+  const { base, close } = await listen(app({ facadeSource: fakeSource({ configured: false }), anchorSource: fakeSource({ configured: false }) }));
+  try {
+    const anon = await realFetch(`${base}/api/bench-asset-export?domain=testdom4&format=csv`);
+    assert.equal(anon.status, 401);
+    const r = await realFetch(`${base}/api/bench-asset-export?domain=testdom4&format=csv`, { headers: { "x-test-user": "1" } });
+    assert.equal(r.status, 200);
+    assert.equal(r.headers.get("x-total-count"), "2");
+    assert.equal(r.headers.get("x-truncated"), "0");
+    const text = await r.text();
+    assert.ok(text.startsWith("key,"), text.slice(0, 20));
+  } finally {
+    close();
+    globalThis.fetch = realFetch;
+    delete process.env.BENCH_ASSET_API_URL;
+    delete process.env.BENCH_ASSET_TOKEN;
+  }
+});

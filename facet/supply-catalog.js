@@ -510,6 +510,50 @@ export function filterInstances(items, { type = "", q = "", tier = "", sensitivi
   };
 }
 
+/** 导出用：同一谓词返回全部命中行（无分页）。 */
+export function filterAllInstances(items, { type = "", q = "", tier = "", sensitivity = "" } = {}) {
+  const typeWant = typeof type === "string" ? type.trim() : "";
+  const qWant = typeof q === "string" ? q.trim().toLowerCase() : "";
+  const tierWant = typeof tier === "string" ? tier : "";
+  const sensWant = typeof sensitivity === "string" ? sensitivity : "";
+  const list = Array.isArray(items) ? items : [];
+  return list
+    .filter((x) => {
+      if (!x || typeof x !== "object") return false;
+      if (typeWant && x.kind !== typeWant) return false;
+      if (tierWant && x.tier !== tierWant) return false;
+      if (sensWant && x.sensitivity !== sensWant) return false;
+      if (!qWant) return true;
+      const hay = `${x.external_key ?? ""} ${x.body ?? ""} ${JSON.stringify(x.attrs ?? {})}`.toLowerCase();
+      return hay.includes(qWant);
+    })
+    .map((x) => ({
+      key: x.external_key ?? null,
+      kind: x.kind ?? null,
+      tier: x.tier ?? null,
+      sensitivity: x.sensitivity ?? null,
+      body: x.body ?? null,
+      attrs: x.attrs ?? null,
+      from_key: x.from_key ?? null,
+      to_key: x.to_key ?? null,
+    }));
+}
+
+/** 行数组转 CSV（首见键序表头；逗号/引号/换行转义）。 */
+export function toCSV(rows) {
+  if (!Array.isArray(rows) || rows.length === 0) return "";
+  const keys = [];
+  for (const r of rows) for (const k of Object.keys(r || {})) if (!keys.includes(k)) keys.push(k);
+  const esc = (v) => {
+    if (v == null) return "";
+    const s = typeof v === "object" ? JSON.stringify(v) : String(v);
+    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  return [keys.join(",")]
+    .concat(rows.map((r) => keys.map((k) => esc(r[k])).join(",")))
+    .join("\n");
+}
+
 async function _benchFetchJson(base, token, path, timeoutMs = 15_000) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
@@ -981,6 +1025,49 @@ export function registerSupplyCatalogRoutes(app, {
     }
     const graph = buildGraph(payload);
     return res.json({ available: true, ...graph, publication_version: payload.publication_version ?? null });
+  });
+
+
+  // 服务端全量导出（登录门内）：按当前过滤一次性生成 CSV/JSON，头标注计数与截断。
+  app.get("/api/bench-asset-export", async (req, res) => {
+    const viewer = resolveUser(req);
+    if (!viewer) return res.status(401).json({ error: "login_required" });
+    const domain = typeof req.query.domain === "string" ? req.query.domain.trim() : "";
+    if (!domain) return res.status(400).json({ error: "domain_required" });
+    const base = (process.env.BENCH_ASSET_API_URL || "").trim().replace(/\/+$/, "");
+    const token = (process.env.BENCH_ASSET_TOKEN || "").trim();
+    if (!base || !token) return res.status(503).json({ error: "credential_missing" });
+    const which = req.query.which === "relationships" ? "relationships" : "entities";
+    const type = typeof req.query.type === "string" ? req.query.type : "";
+    const q = typeof req.query.q === "string" ? req.query.q : "";
+    const tier = typeof req.query.tier === "string" ? req.query.tier : "";
+    const sensitivity = typeof req.query.sensitivity === "string" ? req.query.sensitivity : "";
+    const format = req.query.format === "json" ? "json" : "csv";
+    let payload = _benchManifestGet(domain);
+    if (!payload) {
+      try {
+        const r = await _benchFetchJson(base, token, `/api/v1/distribution/${encodeURIComponent(domain)}/ontology`, 25_000);
+        if (!r.ok || !r.json) return res.status(502).json({ error: "upstream_error", status: r.status });
+        payload = r.json;
+        _benchManifestSet(domain, payload);
+      } catch {
+        return res.status(502).json({ error: "upstream_unreachable" });
+      }
+    }
+    const filtered = filterAllInstances(Array.isArray(payload[which]) ? payload[which] : [], { type, q, tier, sensitivity });
+    const cap = 50_000;
+    const truncated = filtered.length > cap;
+    const rows = truncated ? filtered.slice(0, cap) : filtered;
+    res.setHeader("X-Total-Count", String(filtered.length));
+    res.setHeader("X-Row-Count", String(rows.length));
+    res.setHeader("X-Truncated", truncated ? "1" : "0");
+    res.setHeader("Content-Disposition", `attachment; filename="bench-${domain}-${which}.${format}"`);
+    if (format === "json") {
+      res.setHeader("Content-Type", "application/json");
+      return res.send(JSON.stringify({ domain, which, count: rows.length, total: filtered.length, truncated, items: rows }, null, 2));
+    }
+    res.setHeader("Content-Type", "text/csv");
+    return res.send(toCSV(rows));
   });
 
   return { deploymentBySlug };
