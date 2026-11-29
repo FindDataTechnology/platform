@@ -17,6 +17,7 @@ import { Container } from "./Container";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { CurateView } from "./CurateView";
 import { DocsView } from "./DocsView";
+import { DomainsView } from "./DomainsView";
 import { FleetsView } from "./FleetsView";
 import { EntryView } from "./EntryView";
 import { CatalogView } from "./CatalogView";
@@ -33,7 +34,7 @@ import { SiteMark } from "./SiteMark";
 // studio (add-supply-studio-migration 1.6): the supply-domain creation face —
 // signed-in only (documents are owner-scoped; anonymous deep links fall back
 // to the intro landing, same gate as #/mine).
-type View = "intro" | "packs" | "packDetail" | "catalog" | "docs" | "mine" | "curate" | "studio" | "fleets";
+type View = "intro" | "packs" | "packDetail" | "catalog" | "docs" | "domains" | "mine" | "curate" | "studio" | "fleets";
 
 /** Identity probe result, in THREE states, and the difference matters:
  *    undefined — the probe has not answered yet (paint nothing identity-gated)
@@ -54,6 +55,7 @@ const VIEW_HASH: Record<View, string> = {
   packDetail: "#/packs",
   catalog: "#/catalog",
   docs: "#/docs",
+  domains: "#/domains",
   mine: "#/mine",
   curate: "#/curate",
   studio: "#/studio",
@@ -94,6 +96,7 @@ function viewFromHash(hash: string, user: WhoamiUser): View {
   // #/mcp 退役（unify-material-catalog-page 2.2）：旧地址不断，落到目录页的 MCP 页签。
   if (path === "#/mcp") return "catalog";
   if (path === "#/catalog") return "catalog";
+  if (path === "#/domains") return "domains";
   if (path === "#/docs") return "docs";
   if (path === "#/mine") return user ? "mine" : "intro";
   if (path === "#/studio") return user ? "studio" : "intro";
@@ -411,6 +414,7 @@ export function App() {
     "intro",
     "packs",
     "catalog",
+    "domains",
     "docs",
     // The creation face is the one signed-in entry that earns a tab: it is
     // where a creator spends their session (add-supply-studio-migration 1.6).
@@ -575,6 +579,7 @@ export function App() {
             </Container>
           )}
           {view === "docs" && <DocsView />}
+          {view === "domains" && <DomainsView />}
           {view === "mine" && (
             <Container>
               <MineView />

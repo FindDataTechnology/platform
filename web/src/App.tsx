@@ -43,6 +43,7 @@ const DocumentsPage = lazy(() =>
 // lazy import goes with it (the page module stays single-sourced for the facet
 // host, web/ tree alias `@`).
 const AgentMarketPage = lazy(() => import("@/pages/AgentMarketPage").then((m) => ({ default: m.AgentMarketPage })));
+const DomainsPage = lazy(() => import("@/pages/DomainsPage").then((m) => ({ default: m.DomainsPage })));
 // 智能体详情页（pack-detail-as-page）：pack-detail 从市场弹窗升为独立地址，
 // 交易面（订阅/安装/部署/版本对比）全在这一页。
 const AgentPackDetailPage = lazy(() =>
@@ -436,6 +437,7 @@ export default function App() {
             <Route path="/resources" element={<ResourcesPage send={send} />} />
             <Route path="/memory" element={<MemoryPage />} />
             <Route path="/agents" element={<AgentMarketPage />} />
+            <Route path="/domains" element={<DomainsPage />} />
             {/* Must come after nothing and match longer than /agents: the
                 detail is a page address, shareable and reloadable. */}
             <Route path="/agents/:packId" element={<AgentPackDetailPage />} />

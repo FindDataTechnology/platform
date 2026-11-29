@@ -1972,7 +1972,8 @@
       "docs": "Guide",
       "studio": "Creator studio",
       "fleets": "My teams",
-      "catalog": "Catalog"
+      "catalog": "Catalog",
+      "domains": "Domains"
     },
     "account": {
       "menuLabel": "Account",

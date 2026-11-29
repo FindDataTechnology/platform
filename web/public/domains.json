@@ -1,0 +1,302 @@
+{
+  "schema": "domains-site/v1",
+  "generatedAt": "2026-11-28T13:14:07+00:00",
+  "lines": [
+    {
+      "id": "lex",
+      "label": "识律 Lex",
+      "label_en": "Lex",
+      "note": "文本整体解决方案",
+      "note_en": "Text solutions"
+    },
+    {
+      "id": "wire",
+      "label": "柏讯 Wire",
+      "label_en": "Wire",
+      "note": "数据整体解决方案",
+      "note_en": "Data solutions"
+    },
+    {
+      "id": "facet",
+      "label": "谦面 Facet",
+      "label_en": "Facet",
+      "note": "技能与发布的供给面",
+      "note_en": "Skills & publishing"
+    },
+    {
+      "id": "constellation",
+      "label": "萬星 Constellation",
+      "label_en": "Constellation",
+      "note": "运行时",
+      "note_en": "Runtime"
+    },
+    {
+      "id": "base",
+      "label": "壹座 Base",
+      "label_en": "Base",
+      "note": "集群平台",
+      "note_en": "Cluster platform"
+    },
+    {
+      "id": "erp",
+      "label": "ERP 板块",
+      "label_en": "ERP",
+      "note": "行业对账与店面",
+      "note_en": "Industry reconciliation & storefront"
+    }
+  ],
+  "domains": [
+    {
+      "id": "serious-text",
+      "label": "严肃文本（识律/时论）",
+      "label_en": "Serious text",
+      "tagline": "法律/政务文本的检索与预设，按文书口径取数",
+      "tagline_en": "Legal/gov text retrieval and presets, by document caliber",
+      "line": "lex",
+      "lineLabel": "识律 Lex",
+      "lineLabel_en": "Lex",
+      "entry": {
+        "kind": "web",
+        "name": "识律",
+        "name_en": "Lex",
+        "url": "https://lex.finddatatech.cloud/"
+      },
+      "state": "clickable",
+      "externalLinkAllowed": true
+    },
+    {
+      "id": "data-ontology",
+      "label": "数据本体（ontology / legal KG）",
+      "label_en": "Data ontology (legal KG)",
+      "tagline": "数据本体与法律 KG，实体与关系可机读",
+      "tagline_en": "Data ontology and legal KG — entities and relations machine-readable",
+      "line": "lex",
+      "lineLabel": "识律 Lex",
+      "lineLabel_en": "Lex",
+      "entry": {
+        "kind": "web",
+        "name": "数据本体控制台",
+        "name_en": "Ontology console",
+        "url": "https://lawbench.finddatatech.cloud/"
+      },
+      "state": "clickable",
+      "externalLinkAllowed": true
+    },
+    {
+      "id": "serious-social",
+      "label": "严肃社交（智语）",
+      "label_en": "Serious social",
+      "tagline": "批量情感评分，结果带来源可核",
+      "tagline_en": "Batch sentiment scoring with traceable sources",
+      "line": "lex",
+      "lineLabel": "识律 Lex",
+      "lineLabel_en": "Lex",
+      "entry": {
+        "kind": "web",
+        "name": "智语",
+        "name_en": "Zhiyu",
+        "url": "https://zhiyu.finddatatech.cloud/"
+      },
+      "state": "clickable",
+      "externalLinkAllowed": true
+    },
+    {
+      "id": "bench",
+      "label": "基准（law-bench / bench）",
+      "label_en": "Benchmarks",
+      "tagline": "法律/政务/数据本体三域评测批次可列",
+      "tagline_en": "Evaluation batches across legal / gov / ontology domains",
+      "line": "lex",
+      "lineLabel": "识律 Lex",
+      "lineLabel_en": "Lex",
+      "entry": {
+        "kind": "web",
+        "name": "law-bench",
+        "name_en": "law-bench",
+        "url": "https://lawbench.finddatatech.cloud/"
+      },
+      "state": "clickable",
+      "externalLinkAllowed": true
+    },
+    {
+      "id": "investment-research",
+      "label": "投研（数据/看板/MCP）",
+      "label_en": "Investment research",
+      "tagline": "数据系列、告警与看板，一句话问到真实数据行",
+      "tagline_en": "Data series, alerts and dashboards — ask in one line, get real rows",
+      "line": "wire",
+      "lineLabel": "柏讯 Wire",
+      "lineLabel_en": "Wire",
+      "entry": {
+        "kind": "gateway_mcp",
+        "name": "数据系列清单 · 投研数据系列与告警",
+        "name_en": "Data series · research series and alerts",
+        "url": "https://mcp.finddatatech.cloud/fd-daas-mcp/"
+      },
+      "state": "clickable",
+      "externalLinkAllowed": true
+    },
+    {
+      "id": "securities-trading",
+      "label": "证券交易（模拟盘/量化）",
+      "label_en": "Securities trading",
+      "tagline": "模拟盘下单即成交，量化计算口径可查",
+      "tagline_en": "Paper orders fill for real; quant metrics are auditable",
+      "line": "wire",
+      "lineLabel": "柏讯 Wire",
+      "lineLabel_en": "Wire",
+      "entry": {
+        "kind": "web",
+        "name": "模拟盘交易",
+        "name_en": "Paper trading",
+        "url": "https://paper.finddatatech.cloud/"
+      },
+      "state": "clickable",
+      "externalLinkAllowed": true
+    },
+    {
+      "id": "gov-politics",
+      "label": "政务/政法",
+      "label_en": "Government & politics",
+      "tagline": "政务信息流与来源水位，健康状态可实时查",
+      "tagline_en": "Government info streams with source-level health, live",
+      "line": "wire",
+      "lineLabel": "柏讯 Wire",
+      "lineLabel_en": "Wire",
+      "entry": {
+        "kind": "web",
+        "name": "政心",
+        "name_en": "Zhengxin",
+        "url": "https://zhengxin.finddatatech.cloud/"
+      },
+      "state": "clickable",
+      "externalLinkAllowed": true
+    },
+    {
+      "id": "marketing",
+      "label": "营销（信号 → 线索 → 战役）",
+      "label_en": "Marketing",
+      "tagline": "信号→线索→战役，营销情报一条链路跑通",
+      "tagline_en": "Signal → lead → campaign on one marketing-intel path",
+      "line": "wire",
+      "lineLabel": "柏讯 Wire",
+      "lineLabel_en": "Wire",
+      "entry": {
+        "kind": "web",
+        "name": "营销落地页",
+        "name_en": "Marketing",
+        "url": "https://marketing.finddatatech.cloud/"
+      },
+      "state": "clickable",
+      "externalLinkAllowed": true
+    },
+    {
+      "id": "facet",
+      "label": "谦面（Facet · 智能体市场）",
+      "label_en": "Facet (agent marketplace)",
+      "tagline": "智能体市场：143 个 pack 匿名可浏览（唯一免登窗口）",
+      "tagline_en": "Agent marketplace: 143 packs anonymously browsable (only no-login window)",
+      "line": "facet",
+      "lineLabel": "谦面 Facet",
+      "lineLabel_en": "Facet",
+      "entry": {
+        "kind": "web",
+        "name": "谦面市场",
+        "name_en": "Facet market",
+        "url": "https://facet.finddatatech.cloud/"
+      },
+      "state": "clickable",
+      "externalLinkAllowed": true
+    },
+    {
+      "id": "video-creation",
+      "label": "视频创作",
+      "label_en": "Video creation",
+      "tagline": "剧创经 MCP 调 24 个生成工具，图/视频产出可跑",
+      "tagline_en": "Juchuang drives 24 MCP generation tools — images / video",
+      "line": "constellation",
+      "lineLabel": "萬星 Constellation",
+      "lineLabel_en": "Constellation",
+      "entry": {
+        "kind": "web",
+        "name": "剧创",
+        "name_en": "Juchuang",
+        "url": "https://juchuang.finddatatech.cloud/"
+      },
+      "state": "clickable",
+      "externalLinkAllowed": true
+    },
+    {
+      "id": "wanxing",
+      "label": "萬星（Wanxing · Agent 服务目录）",
+      "label_en": "Wanxing (agent service catalog)",
+      "tagline": "agent 服务目录：语音模型与生成服务可查",
+      "tagline_en": "Agent service catalog: voice models and generation services",
+      "line": "constellation",
+      "lineLabel": "萬星 Constellation",
+      "lineLabel_en": "Constellation",
+      "entry": {
+        "kind": "web",
+        "name": "萬星",
+        "name_en": "Wanxing",
+        "url": "https://wanxing.finddatatech.cloud/"
+      },
+      "state": "clickable",
+      "externalLinkAllowed": true
+    },
+    {
+      "id": "yizuo-platform",
+      "label": "壹座（Platform · AI 执行底座）",
+      "label_en": "Base (Platform · AI execution)",
+      "tagline": "AI 执行底座：建团队、跑工作面（内部试用）",
+      "tagline_en": "AI execution base: build teams, run a work surface (internal trial)",
+      "line": "base",
+      "lineLabel": "壹座 Base",
+      "lineLabel_en": "Base",
+      "entry": {
+        "kind": "web",
+        "name": "壹座",
+        "name_en": "Platform",
+        "url": "https://platform.finddatatech.cloud/"
+      },
+      "state": "surface-only",
+      "externalLinkAllowed": false
+    },
+    {
+      "id": "erp",
+      "label": "ERP（店面/订单/账本）",
+      "label_en": "ERP (storefront / orders / ledger)",
+      "tagline": "复式账本内核 + 行业模板，订单·收款·库存三方可对账",
+      "tagline_en": "Double-entry ledger core + industry templates; order · payment · inventory reconcilable",
+      "line": "erp",
+      "lineLabel": "ERP 板块",
+      "lineLabel_en": "ERP",
+      "entry": {
+        "kind": "web",
+        "name": "ERP 板块",
+        "name_en": "ERP board",
+        "url": "https://erp.finddatatech.cloud/"
+      },
+      "state": "clickable",
+      "externalLinkAllowed": true
+    },
+    {
+      "id": "ecommerce",
+      "label": "电商（店面）",
+      "label_en": "E-commerce (storefront)",
+      "tagline": "匿名可读的自有店面，商品目录经 API 直取",
+      "tagline_en": "An anonymous-readable storefront; product catalog via API",
+      "line": "erp",
+      "lineLabel": "ERP 板块",
+      "lineLabel_en": "ERP",
+      "entry": {
+        "kind": "web",
+        "name": "演示店面",
+        "name_en": "Demo storefront",
+        "url": "https://platform.finddatatech.cloud/shop/acme/products"
+      },
+      "state": "clickable",
+      "externalLinkAllowed": true
+    }
+  ]
+}
