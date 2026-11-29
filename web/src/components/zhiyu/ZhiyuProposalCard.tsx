@@ -47,7 +47,12 @@ export const ZhiyuProposalCard = memo(function ZhiyuProposalCard({
         throw new Error(data?.error ?? `HTTP ${res.status}`);
       }
       setState("done");
-      window.dispatchEvent(new CustomEvent("zhiyu:rooms-changed"));
+      // The card lives inside the copilot IFRAME; the page that owns the room
+      // list is the parent document. Same-origin, so dispatch there — a plain
+      // window event would only reach the embed and the list would stay stale
+      // until a manual reload (observed live 2026-11-29).
+      const target = typeof window !== "undefined" && window.parent !== window ? window.parent : window;
+      target.dispatchEvent(new CustomEvent("zhiyu:rooms-changed"));
     } catch (e) {
       setState("failed");
       setError((e as Error).message);
