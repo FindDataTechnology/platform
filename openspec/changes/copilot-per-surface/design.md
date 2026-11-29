@@ -58,7 +58,7 @@
 
 MCP 挂进 `platform.bundle.json` / `mcp.example.json` 的全局列表（与 `board`、`actions` 同形）。这样主对话也能管理房间——这是能力而不是漏洞：读工具只读，提议工具不写，确认永远在浏览器。card 的 `readTools` 继续作为该面「声明它依赖什么」的文档与 UI 依据；运行时隔离不在本变更内（见 Non-Goals）。
 
-启动失败按 graceful degradation 处理：MCP 子进程起不来只记一条警告，聊天与页面照常。
+启动失败按 graceful degradation 处理：MCP 子进程起不来只记一条警告，聊天与页面照常。`requiresEnv` 让它在**没有 gateway 的部署**（单进程 / 桌面）里直接不装配——那里 `/api/zhiyu/*` 本来就不存在，装了也只会诚实报错，不如不出现。
 
 ### D5：空态按钮复用既有 `copilot-dock:open` 事件
 

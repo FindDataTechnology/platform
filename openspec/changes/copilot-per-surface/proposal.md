@@ -16,7 +16,7 @@
 ## What Changes
 
 - **副驾面集合扩展到五个**：`chat` / `dock`（线看板与市场）/ `fleets`（智能体团队）/ `zhiyu`（智语首页）/ `wanxing`（跨线副驾）。每面一张 card，三轴（壳 / 上下文 / 工具）各自解析，沿用 `copilot-workbench` 既有模型。
-- **舰队面工具面如实化**：读工具为 `fleet_list` + `fleet_spec_read` + `fleet_turns_read`；写只有 `fleet_apply` 一项，且 SHALL 只在该面出现。批准纪律沿用 `agent-fleet-architect` 的对话级批准（先呈现完整草稿 diff 与成本预估、等用户明确同意后才 apply，apply 前服务端重校验）。把这条窄豁免写进规范，使「读+提议」不作普遍豁免。
+- **舰队面工具面如实化**：读工具为 `fleet_list` + `fleet_spec_read` + `fleet_turns_read`；直接写只有 `fleet_apply` 一项，且 SHALL 只在该面出现（`guidance_submit` 落 pending patch、须 owner 批准，属提议通道）。批准纪律沿用 `agent-fleet-architect` 的对话级批准（先呈现完整草稿 diff 与成本预估、等用户明确同意后才 apply，apply 前服务端重校验）。把这条窄豁免写进规范，使「读+提议」不作普遍豁免。
 - **智语面新增只读 + 提议工具面**：新 MCP `zhiyu-manager`，读：`zhiyu_rooms_read`（房间名册）、`zhiyu_room_read`（单房间：成员、回复上限、预算、状态）、`zhiyu_notices_read`（未读与邀请）。提议：`zhiyu_propose_create_room`、`zhiyu_propose_invite`、`zhiyu_propose_update_room`（改名/上限/预算）、`zhiyu_propose_end_room`。提议工具 SHALL 只产出结构化提案卡，MUST NOT 直接写；用户点确认后由浏览器经既有 REST 执行（与手工表单同一条路径、同一鉴权）。
 - **副驾上下文每回合送达**：两面的 card 声明宿主上下文键（`surface` / `page` / `selection` / `roomId` / `fleetId`），并按 `copilot-workbench`「上下文必须送达模型」的既有要求随每回合提交，不只是显示。
 - **空态即入口**：两个面的空态主行动 SHALL 是「让 AI 起草一个」，点击打开该面副驾并带上页面上下文；手工创建保留为次行动。

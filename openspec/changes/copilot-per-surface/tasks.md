@@ -20,7 +20,7 @@
 ## 4. 舰队面工具面与窄豁免
 
 - [x] 4.1 确认 `/api/fleets/copilot` 仍解析到 `fleet-architect`，并在 `fleets` card 的 readTools 里列 `fleet_list`/`fleet_spec_read`/`fleet_turns_read`；验证：`scripts/test-copilot-surfaces.mjs` 断言读工具集合与上下文键（真机读数交 4.3）。
-- [ ] 4.2 补一条断言：舰队面副驾可见工具中写类只有 `fleet_apply`；验证：抓取该 preset 的工具列表比对，注释写明规范例外来源 `agent-fleet-architect`。
+- [x] 4.2 补一条断言：舰队面副驾可见工具中直接写类只有 `fleet_apply`；验证：`scripts/test-fleet-copilot-tools.mjs` 用 stdio 抓架构师工具列表，断言读/dry-run/提议/写四类集合固定，并断言 `guidance_submit` 的描述写明 pending + owner 批准。
 - [ ] 4.3 真跑一次草稿链路：起草三人团队 → 呈现 diff 与成本预估 → 明确确认 → apply → 新舰队出现在列表且生而全暂停；验证：库读数与 cockpit 一致。
 
 ## 5. 空态主行动

@@ -67,7 +67,7 @@ async function call(method, path, body, rawArgs = null) {
 const DISCIPLINE =
   "Fleet organization tools. ALWAYS fleet_draft first and show the user the full diff (+ cost estimate when present); call fleet_apply ONLY after the user explicitly approves. For unfamiliar org paradigms, approximate with org-tree + cadence + passive posts and draw the structure — never refuse, never improvise writes.";
 
-const TOOLS = [
+export const FLEET_ARCHITECT_TOOLS = [
   {
     name: "fleet_list",
     description: `${DISCIPLINE} List the owner's fleets: id, name, state, member count, open decisions, failing posts (last turn not ok).`,
@@ -193,7 +193,7 @@ function renderDraft(out) {
 
 const server = new Server({ name: "fleet-architect", version: "1.0.0" }, { capabilities: { tools: {} } });
 
-server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: TOOLS }));
+server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: FLEET_ARCHITECT_TOOLS }));
 
 server.setRequestHandler(CallToolRequestSchema, async (req) => {
   const { name, arguments: args = {} } = req.params ?? {};

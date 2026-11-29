@@ -8,7 +8,7 @@
 MUST NOT 含任何写类工具（含看板视图变更类动作）。副驾发起写操作 SHALL 一律经提议通道，
 由人确认后由闸执行。
 
-唯一例外是舰队面（`fleets`）：该面 MAY 暴露 `fleet_apply` 一项写工具，且 MUST NOT 暴露其他任何写类工具。`fleet_apply` 的批准纪律由 `agent-fleet-architect` 承载——副驾 SHALL 先在对话中完整呈现草稿 diff 与成本预估、等待用户明确批准后才调用；apply 前的服务端重校验 MUST NOT 被省略。这个例外只属于舰队面，MUST NOT 被推广为「结构化的写工具都可以」。
+唯一例外是舰队面（`fleets`）：该面 MAY 暴露 `fleet_apply` 一项写工具，且 MUST NOT 暴露其他任何写类工具。`guidance_submit` 属提议通道——它只落一条 pending patch，须 owner 批准后才生效——MUST NOT 因它写入一条待批记录就被算作写工具。`fleet_apply` 的批准纪律由 `agent-fleet-architect` 承载——副驾 SHALL 先在对话中完整呈现草稿 diff 与成本预估、等待用户明确批准后才调用；apply 前的服务端重校验 MUST NOT 被省略。这个例外只属于舰队面，MUST NOT 被推广为「结构化的写工具都可以」。
 
 任一面的 card `tools.readTools` 若为空，副驾仍可对话与提议，但 SHALL NOT 声称自己读过任何
 宿主数据。
