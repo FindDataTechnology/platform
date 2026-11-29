@@ -602,20 +602,20 @@
             "en": "Positions and account summary always available; resettable after the trial"
           }
         ],
-        "quickstart": "用演示账号买入 100 股 007355，然后查出成交价与当前持仓。",
-        "quickstart_en": "Buy 100 shares of 007355 in the demo account, then report the fill price and current position."
+        "quickstart": "登录模拟盘演示账户，查出账户摘要、持仓与最近成交。",
+        "quickstart_en": "Sign in to the paper-trading demo account and read the account summary, positions and latest fill."
       },
       "demo": {
         "kind": "web",
-        "prompt": "用演示账号买入 100 股 007355，然后查成交价与当前持仓。",
+        "prompt": "登录模拟盘演示账户，查出账户摘要、持仓与最近成交。",
         "sample": {
           "kind": "json",
-          "title": "真实成交（演示账户）",
-          "source": "paper.finddatatech.cloud · 演示账户 pt-trial",
-          "as_of": "2026-10-26",
-          "body": "{\"symbol\":\"007355\",\"side\":\"BUY\",\"order_type\":\"MARKET\",\"status\":\"FILLED\",\"filled_quantity\":\"7894\",\"avg_fill_price\":\"3.81000000\",\"fill_ts\":\"2026-10-26T07:04:06Z\",\"position_after\":{\"symbol\":\"007355\",\"quantity\":\"7904\",\"avg_price\":\"3.81020243\"}}",
-          "body_en": "{\"symbol\":\"007355\",\"side\":\"BUY\",\"order_type\":\"MARKET\",\"status\":\"FILLED\",\"filled_quantity\":\"7894\",\"avg_fill_price\":\"3.81000000\",\"fill_ts\":\"2026-10-26T07:04:06Z\",\"position_after\":{\"symbol\":\"007355\",\"quantity\":\"7904\",\"avg_price\":\"3.81020243\"}}",
-          "title_en": "Real fill (demo account)"
+          "title": "演示账户摘要与持仓（真实返回）",
+          "title_en": "Demo account summary and positions (live)",
+          "source": "paper.finddatatech.cloud API · pt-trial",
+          "as_of": "2026-11-30",
+          "body": "{\"account\":{\"currency\":\"USD\",\"cash_balance\":\"69884.1600\",\"equity\":\"100000.0000\",\"open_positions\":1},\"positions\":[{\"symbol\":\"007355\",\"quantity\":\"7904\",\"avg_price\":\"3.81020243\"}],\"last_fill\":{\"symbol\":\"007355\",\"side\":\"BUY\",\"quantity\":\"7894\",\"price\":\"3.81000000\",\"ts\":\"2026-10-26T07:04:06Z\"}}",
+          "body_en": "{\"account\":{\"currency\":\"USD\",\"cash_balance\":\"69884.1600\",\"equity\":\"100000.0000\",\"open_positions\":1},\"positions\":[{\"symbol\":\"007355\",\"quantity\":\"7904\",\"avg_price\":\"3.81020243\"}],\"last_fill\":{\"symbol\":\"007355\",\"side\":\"BUY\",\"quantity\":\"7894\",\"price\":\"3.81000000\",\"ts\":\"2026-10-26T07:04:06Z\"}}"
         },
         "screens": [
           {
@@ -640,15 +640,15 @@
           "blurb": "下市价单、查成交与持仓，并调用 52 个确定性量化工具。",
           "blurb_en": "Places market orders, reads fills and positions, and calls 52 deterministic quant tools."
         },
-        "prompt_en": "Buy 100 shares of 007355 in the demo account, then report the fill price and current position.",
+        "prompt_en": "Sign in to the paper-trading demo account and read the account summary, positions and latest fill.",
         "channels": [
           "product"
         ],
         "expected": {
-          "zh": "{\"symbol\":\"007355\",\"side\":\"BUY\",\"order_type\":\"MARKET\",\"status\":\"FILLED\",\"filled_quantity\":\"7894\",\"avg_fill_price\":\"3.81000000\",\"fill_ts\":\"2026-10-26T07:04:06Z\",\"position_after\":{\"symbol\":\"007355\",\"quantity\":\"7904\",\"avg_price\":\"3.81020243\"}}",
-          "en": "{\"symbol\":\"007355\",\"side\":\"BUY\",\"order_type\":\"MARKET\",\"status\":\"FILLED\",\"filled_quantity\":\"7894\",\"avg_fill_price\":\"3.81000000\",\"fill_ts\":\"2026-10-26T07:04:06Z\",\"position_after\":{\"symbol\":\"007355\",\"quantity\":\"7904\",\"avg_price\":\"3.81020243\"}}",
-          "source": "paper.finddatatech.cloud · 演示账户 pt-trial",
-          "as_of": "2026-10-26"
+          "zh": "{\"account\":{\"currency\":\"USD\",\"cash_balance\":\"69884.1600\",\"equity\":\"100000.0000\",\"open_positions\":1},\"positions\":[{\"symbol\":\"007355\",\"quantity\":\"7904\",\"avg_price\":\"3.81020243\"}],\"last_fill\":{\"symbol\":\"007355\",\"side\":\"BUY\",\"quantity\":\"7894\",\"price\":\"3.81000000\",\"ts\":\"2026-10-26T07:04:06Z\"}}",
+          "en": "{\"account\":{\"currency\":\"USD\",\"cash_balance\":\"69884.1600\",\"equity\":\"100000.0000\",\"open_positions\":1},\"positions\":[{\"symbol\":\"007355\",\"quantity\":\"7904\",\"avg_price\":\"3.81020243\"}],\"last_fill\":{\"symbol\":\"007355\",\"side\":\"BUY\",\"quantity\":\"7894\",\"price\":\"3.81000000\",\"ts\":\"2026-10-26T07:04:06Z\"}}",
+          "source": "paper.finddatatech.cloud API · pt-trial",
+          "as_of": "2026-11-30"
         },
         "steps": [
           {
