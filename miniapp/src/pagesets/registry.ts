@@ -107,6 +107,32 @@ export const PAGESETS: readonly PagesetDef[] = [
       { id: "cp-ai-assistant", path: "pages/cp/ai-assistant", title: "AI 助手", requiredGrants: ["ai.chat"] },
     ],
   },
+  {
+    key: "restaurant.ops",
+    id: "restaurant-ops-desk",
+    name: "餐饮运营台",
+    homePath: "pages/restaurant/home",
+    requiredGrants: ["restaurant.read", "restaurant.write"],
+    pages: [
+      { id: "restaurant-home", path: "pages/restaurant/home", title: "餐饮运营台", requiredGrants: [] },
+      { id: "restaurant-recipes", path: "pages/restaurant/recipes", title: "中央厨房配方", requiredGrants: ["restaurant.write"] },
+      { id: "restaurant-work-orders", path: "pages/restaurant/work-orders", title: "生产工单", requiredGrants: ["restaurant.write"] },
+      { id: "restaurant-labor", path: "pages/restaurant/labor", title: "门店排班", requiredGrants: ["restaurant.write"] },
+      { id: "restaurant-members", path: "pages/restaurant/members", title: "会员与储值", requiredGrants: ["restaurant.write"] },
+    ],
+  },
+  {
+    key: "agriculture.entry",
+    id: "agriculture-trace-entry",
+    name: "农业溯源录入",
+    homePath: "pages/agriculture/home",
+    requiredGrants: ["agri.read", "agri.write"],
+    pages: [
+      { id: "agriculture-home", path: "pages/agriculture/home", title: "农业溯源台账", requiredGrants: [] },
+      { id: "agriculture-records", path: "pages/agriculture/records", title: "作业记录", requiredGrants: ["agri.write"] },
+      { id: "agriculture-batches", path: "pages/agriculture/batches", title: "批次与二维码", requiredGrants: ["agri.write"] },
+    ],
+  },
 ];
 
 export function pagesetByKey(key: PagesetKey): PagesetDef | undefined {

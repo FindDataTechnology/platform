@@ -14,10 +14,10 @@ import { checkMounting } from "./mounting.ts";
 const here = dirname(fileURLToPath(import.meta.url));
 const srcDir = join(here, "..");
 
-/** 四个业务面下带 index.tsx 的页面目录（相对 miniapp/src）。 */
+/** 业务面下带 index.tsx 的页面目录（相对 miniapp/src）。 */
 function pageDirs() {
   const out = [];
-  for (const surface of ["ue", "se", "sp", "cp"]) {
+  for (const surface of ["ue", "se", "sp", "cp", "restaurant", "agriculture"]) {
     const base = join(srcDir, "pages", surface);
     if (!existsSync(base)) continue;
     for (const entry of readdirSync(base, { withFileTypes: true })) {

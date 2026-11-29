@@ -24,7 +24,17 @@ export const SURFACE_HEADER: Readonly<Record<string, string>> = {
   "supply-chain.se": "X-ERP-Staff",
   "supply-chain.sp": "X-ERP-Supplier",
   "supply-chain.cp": "X-ERP-Carrier",
+  // 餐饮运营台与农业录入台都用经办人工号（与 SE 同一身份头）。
+  "restaurant.ops": "X-ERP-Staff",
+  "agriculture.entry": "X-ERP-Staff",
 };
+
+/** 用业务员身份头解析的页集（含餐饮/农业运营面）。 */
+const STAFF_KEYS: readonly PagesetKey[] = [
+  "supply-chain.se",
+  "restaurant.ops",
+  "agriculture.entry",
+];
 
 /** 运行配置里的外部身份绑定（SP/CP 档案不在平台账号体系内，须显式绑定）。 */
 export interface SurfaceBindings {
@@ -89,8 +99,9 @@ export function resolveSurfaceIdentity(key: PagesetKey, sources: IdentitySources
     return { header: "", value: null, source: "UE 面身份由租户+客户会话承载，无需外部身份头", reason: null };
   }
   const bindings = sources.bindings ?? {};
-  const fromBinding =
-    key === "supply-chain.se" ? bindings.staff : key === "supply-chain.sp" ? bindings.supplier : bindings.carrier;
+  const fromBinding = STAFF_KEYS.includes(key)
+    ? bindings.staff
+    : key === "supply-chain.sp" ? bindings.supplier : bindings.carrier;
   if (fromBinding) {
     return {
       header,
@@ -99,7 +110,7 @@ export function resolveSurfaceIdentity(key: PagesetKey, sources: IdentitySources
       reason: null,
     };
   }
-  if (key === "supply-chain.se") {
+  if (STAFF_KEYS.includes(key)) {
     const email = (sources.sessionEmail ?? "").trim();
     if (email) {
       return { header, value: email, source: "平台登录账号（业务员=平台账号）", reason: null };
@@ -110,9 +121,9 @@ export function resolveSurfaceIdentity(key: PagesetKey, sources: IdentitySources
     value: null,
     source: "未绑定",
     reason:
-      `未取得${key === "supply-chain.se" ? "业务员" : key === "supply-chain.sp" ? "供应商" : "承运商"}身份` +
+      `未取得${STAFF_KEYS.includes(key) ? "经办人" : key === "supply-chain.sp" ? "供应商" : "承运商"}身份` +
       `（缺少 ${header}）：本页不发送请求，也不以假身份代填。` +
-      (key === "supply-chain.se"
+      (STAFF_KEYS.includes(key)
         ? "请先登录平台账号，或在运行配置中绑定工号。"
         : `请在运行配置中绑定档案（${SURFACE_BINDINGS_KEY}）。`),
   };

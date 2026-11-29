@@ -45,6 +45,8 @@ export function parsePagesetAuth(payload: unknown): PagesetGrants {
     "supply-chain.se",
     "supply-chain.sp",
     "supply-chain.cp",
+    "restaurant.ops",
+    "agriculture.entry",
   ];
   for (const raw of pagesets) {
     if (raw === null || typeof raw !== "object") return {};

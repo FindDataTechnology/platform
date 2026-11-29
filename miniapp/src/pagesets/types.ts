@@ -11,7 +11,13 @@
 
 // Tenant-facing pageset key, as declared in each manifest's
 // authorization.pagesetKey (finddata fd-erp-vertical-templates).
-export type PagesetKey = "supply-chain.ue" | "supply-chain.se" | "supply-chain.sp" | "supply-chain.cp";
+export type PagesetKey =
+  | "supply-chain.ue"
+  | "supply-chain.se"
+  | "supply-chain.sp"
+  | "supply-chain.cp"
+  | "restaurant.ops"
+  | "agriculture.entry";
 
 // One page inside a pageset. `path` is the app.config.ts route (statically
 // registered — WeChat mini programs cannot register pages at runtime, so
