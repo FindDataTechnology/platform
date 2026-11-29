@@ -3705,6 +3705,22 @@
       "empty": "Aucun poste — commencez par en créer un",
       "structure": "Vue structure"
     },
+    "rail": {
+      "title": "Profil de l'équipe",
+      "structure": "Structure",
+      "collab": "Collaboration",
+      "resources": "Ressources partagées",
+      "showcase": "Présentation",
+      "sectionFailed": "Cette section est indisponible pour le moment",
+      "noOrchestration": "Aucune orchestration déclarée",
+      "memory": "Mémoire de l'équipe",
+      "notPublished": "Carte d'équipe non publiée",
+      "console": "Console"
+    },
+    "more": "Plus",
+    "cockpitFooter": "Tours et rapports",
+    "expand": "Développer",
+    "collapse": "Réduire",
     "addMember": "Ajouter un poste",
     "member": {
       "titleLabel": "Poste",
@@ -3783,6 +3799,7 @@
     "decisions": {
       "waitingBadge": "{{count}} vous attendent",
       "queueEmpty": "Approbations",
+      "cleared": "File vide",
       "drawerTitle": "Approbations",
       "showAll": "Tout afficher (résolues/expirées)",
       "empty": "Rien à approuver",

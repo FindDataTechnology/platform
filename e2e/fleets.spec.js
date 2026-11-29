@@ -364,6 +364,8 @@ test.describe("fleet cockpit", () => {
     await expect(page.getByTestId("fleet-health")).toContainText("OK: 1");
     await expect(page.getByTestId("fleet-health")).toContainText("Overdue: 1");
     await expect(page.getByTestId("fleet-template-newer")).toContainText("2.0.0");
+    // Turns & reports fold to one summary line; open it to read the stream.
+    await page.getByTestId("cockpit-footer-toggle").click();
     // Stream: the missing post sits first; the reporting post shows its summary.
     await expect(page.getByTestId("fleet-stream")).toBeVisible();
     const rows = page.getByTestId("fleet-stream").locator("[data-testid^='stream-']");
@@ -879,6 +881,7 @@ test.describe("fleet run stop", () => {
 
   test("an open run offers stop; confirming cancels exactly once and the header reports the stop", async ({ page }) => {
     await page.goto(`/fleets/${FLEET_ID}`);
+    await page.getByTestId("cockpit-footer-toggle").click();
     const runs = page.getByTestId("fleet-runs");
     await expect(runs).toBeVisible({ timeout: 15000 });
     // The newest run is auto-selected on first load, so the detail panel is
@@ -995,6 +998,7 @@ test.describe("fleet runs timeline", () => {
 
   test("list filters by status; selecting a run renders the waterfall with hops and tool spans", async ({ page }) => {
     await page.goto(`/fleets/${FLEET_ID}`);
+    await page.getByTestId("cockpit-footer-toggle").click();
     const runs = page.getByTestId("fleet-runs");
     await expect(runs).toBeVisible({ timeout: 15000 });
 
@@ -1023,6 +1027,7 @@ test.describe("fleet runs timeline", () => {
 
   test("the replay cursor drives the canvas and releases back to live", async ({ page }) => {
     await page.goto(`/fleets/${FLEET_ID}`);
+    await page.getByTestId("cockpit-footer-toggle").click();
     const runs = page.getByTestId("fleet-runs");
     await expect(runs).toBeVisible({ timeout: 15000 });
     await runs.getByTestId("run-row-run_ok").click();
@@ -1075,6 +1080,7 @@ test.describe("fleet runs timeline", () => {
 
   test("runs list filters by post", async ({ page }) => {
     await page.goto(`/fleets/${FLEET_ID}`);
+    await page.getByTestId("cockpit-footer-toggle").click();
     const runs = page.getByTestId("fleet-runs");
     await expect(runs).toBeVisible({ timeout: 15000 });
     await expect(runs.getByTestId("run-row-run_ok")).toBeVisible();
@@ -1088,6 +1094,7 @@ test.describe("fleet runs timeline", () => {
 
   test("timeline auto-selects the newest run on first render", async ({ page }) => {
     await page.goto(`/fleets/${FLEET_ID}`);
+    await page.getByTestId("cockpit-footer-toggle").click();
     const runs = page.getByTestId("fleet-runs");
     await expect(runs).toBeVisible({ timeout: 15000 });
     // No click — the newest run's waterfall renders by itself.
@@ -1099,6 +1106,7 @@ test.describe("fleet runs timeline", () => {
       route.fulfill({ contentType: "application/json", body: JSON.stringify({ total: 0, runs: [] }) }),
     );
     await page.goto(`/fleets/${FLEET_ID}`);
+    await page.getByTestId("cockpit-footer-toggle").click();
     const runs = page.getByTestId("fleet-runs");
     await expect(runs).toBeVisible({ timeout: 15000 });
     await expect(runs.getByTestId("runs-empty")).toBeVisible();

@@ -64,3 +64,20 @@
 - 市场分发通道与版本纪律：`fleet-packs/README.md` 铸造配方（市场=唯一分发更新通道）。
 - 计费/账目：sub2api 借用契约（见 fd-wanxing CONTEXT 主人池/caller-pays）。
 - 叙事契约：finddata 根 change `reposition-fleet-platform-narrative`（spec `fleet-platform-positioning` 为北极星定位 facts source）。
+
+---
+
+## 7. 驾驶舱信息架构（2026-11-29 落地）
+
+单队驾驶舱固定三段式，三段的词就是界面上稳定的小节名（i18n key `fleets.rail.*`）：
+
+| 段 | 内容 | 位置 |
+|---|---|---|
+| 身份与状态 | 团队名、运行状态、默认模型、岗位数、未决拍板计数 | 页头 |
+| 运行主位 | 画布（节点=岗位，边=协作）与设计模式控件 | 中段左 |
+| 团队档案 | **结构**（岗位树/成长轨迹）、**协作**（编导边/并发/看板）、**共有资源**（能力/凭据/团队记忆）、**表现**（普通人视图/已发布团队卡/控制台） | 中段右栏（窄屏抽屉） |
+| 回合与产出 | 回合时间线与最新产出 | 页脚（默认折叠一行） |
+
+动作按对象层级归位：岗位级动作只在检查器抽屉（换防/调速/删岗）；团队级动作只在页头「更多」菜单与右栏各节，不设第二个团队编辑页。`scripts/test-cockpit-action-layering.mjs` 机检这条边界。
+
+「共有资源」不是新数据：能力来自来源 pack 的 manifest、凭据是 `fleet_credentials`、团队记忆是 `d/<packId>` 的 `shared` project——右栏只是给它们一个家。
