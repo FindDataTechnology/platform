@@ -261,6 +261,12 @@ jobs:
           PLATFORM_SKIP_BUNDLE: "1"
         run: npm ci
 
+      # npm ci can leave workspace node_modules symlinks pointing at paths that
+      # do not exist in the public mirror; Biome dereferences them and dies on
+      # the broken link before linting anything. Remove only broken ones.
+      - name: Drop broken node_modules symlinks
+        run: find . -maxdepth 3 -type l -name node_modules | while read -r l; do [ -e "$l" ] || rm -f "$l"; done
+
       - name: Lint (Biome)
         run: npm run lint
 
