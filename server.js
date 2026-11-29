@@ -1371,6 +1371,31 @@ async function initDshAgent() {
   // hot-reload; the idempotent rewrite costs nothing extra.
   ctx.dshUpdateSkills = async () => {
     const run = async () => {
+      // Scoped-skills mode (persona-live-via-scoped-skills): each preset's
+      // skill roots live in the PRESETS patch, and that map used to be built
+      // only at boot. Installing/upgrading a pack then left the focused
+      // persona with baseline-only skills until the whole process restarted
+      // (measured 2026-11-30: pack v21 materialized 4 skills, DB showed v21,
+      // yet customSkillDirs stayed /app/skills). Re-derive with the same
+      // function boot uses before rewriting the patch, so a pack change takes
+      // effect without a restart. A failed derivation keeps the old face and
+      // says so instead of silently shrinking the skill surface.
+      if (personaScopedSkillsEnabled()) {
+        try {
+          const map = {};
+          for (const pid of knownPresetIds()) {
+            try {
+              map[pid] = await personaSkillDirs(pid);
+            } catch (e) {
+              console.warn(`[dsh] scoped skills for ${pid} unavailable: ${e?.message || e}`);
+              map[pid] = [];
+            }
+          }
+          await writePresetsPatch({ skillDirsByPreset: map });
+        } catch (e) {
+          console.warn(`[dsh] scoped skills rebuild failed (keeping previous face): ${e?.message || e}`);
+        }
+      }
       await writeSkillsPatch({ agentPreset: ctx.currentPreset });
       // fix-fleet-round-discipline D3: the skills restart rides the delivery
       // controller too — the old `!ctx.isStreaming` gate missed collector-
