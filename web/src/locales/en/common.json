@@ -2033,6 +2033,11 @@
       "oneSentence": {
         "title": "One sentence, any AI client",
         "body": "You do not have to learn the command. Ask your AI assistant to install a market agent for it, and it reads the installer skill published here — the command, the per-client steps, and the traps that fail quietly.",
+        "sentenceLabel": "Paste one of these into your AI client:",
+        "sentenceFacetLabel": "Install 谦面 (agent marketplace)",
+        "sentenceFacet": "Install a 谦面 agent for me — follow the install guide at https://mcp.finddatatech.cloud/api/public/skills/facet-install-anywhere",
+        "sentenceYongyiLabel": "Connect 永忆 (long-term memory)",
+        "sentenceYongyi": "Connect 永忆 long-term memory to this client — follow the guide at https://mcp.finddatatech.cloud/api/public/skills/yongyi-install-anywhere",
         "how": "What the assistant runs:",
         "skillHint": "The two installer skills the assistant fetches:",
         "skillFacet": "facet-install-anywhere — install a market agent into any client",
@@ -2245,6 +2250,11 @@
       "cmd": "spawnSync cannot execute a .cmd shim directly; it needs shell: true. Without it the call silently returns nothing, which reads as \"the command printed no output\".",
       "quote": "With shell: true the command line is concatenated, so any path containing a space must be quoted — including the command itself (C:\\Program Files\\nodejs\\node.exe splits at the space).",
       "esm": "ESM import() rejects a bare Windows path. Convert it to a file:// URL first."
+    },
+    "copy": {
+      "command": "Copy command",
+      "sentence": "Copy",
+      "copied": "Copied"
     }
   },
   "facetIntro": {

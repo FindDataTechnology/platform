@@ -46,14 +46,88 @@ const SECTION_IDS = ["docs-install", "docs-mcp", "docs-harness", "docs-create", 
 type SectionId = (typeof SECTION_IDS)[number];
 
 function Command({ children }: { children: string }) {
+  const { t } = useTranslation();
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+  }, []);
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(children);
+      setCopied(true);
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // clipboard denied (insecure origin, permissions): the command stays
+      // selectable, so there is nothing to fake — leave the button unchanged.
+    }
+  };
+
   return (
-    <pre className="mt-2 overflow-x-auto rounded-lg border border-border bg-muted/40 p-3 text-xs">
-      <code>{children}</code>
-    </pre>
+    <div className="mt-2 overflow-hidden rounded-lg border border-border bg-muted/40">
+      <div className="flex items-start gap-2 p-3">
+        <pre className="min-w-0 flex-1 overflow-x-auto text-xs">
+          <code>{children}</code>
+        </pre>
+        <button
+          type="button"
+          onClick={copy}
+          aria-label={copied ? t("facetDocs.copy.copied") : t("facetDocs.copy.command")}
+          title={copied ? t("facetDocs.copy.copied") : t("facetDocs.copy.command")}
+          data-testid="docs-command-copy"
+          className="shrink-0 rounded-md border border-border px-2 py-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
+        >
+          {copied ? t("facetDocs.copy.copied") : t("facetDocs.copy.command")}
+        </button>
+      </div>
+    </div>
   );
 }
 
 /** Which section a copy key belongs to — the search result attribution. */
+/** One pasteable sentence: the text is the button. Used where the thing to copy
+ *  is prose the reader would drop into a chat box, not a shell command. */
+function CopyLine({ text, testId }: { text: string; testId: string }) {
+  const { t } = useTranslation();
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+  }, []);
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // Clipboard denied: the text is already on screen and selectable, so
+      // there is nothing to fake; leave the label unchanged.
+    }
+  };
+
+  return (
+    <div className="mt-1.5 flex items-start gap-2 rounded-lg border border-border bg-muted/40 p-3" data-testid={testId}>
+      <p className="min-w-0 flex-1 text-xs leading-5">{text}</p>
+      <button
+        type="button"
+        onClick={copy}
+        aria-label={copied ? t("facetDocs.copy.copied") : t("facetDocs.copy.sentence")}
+        title={copied ? t("facetDocs.copy.copied") : t("facetDocs.copy.sentence")}
+        data-testid={`${testId}-button`}
+        className="shrink-0 rounded-md border border-border px-2 py-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
+      >
+        {copied ? t("facetDocs.copy.copied") : t("facetDocs.copy.sentence")}
+      </button>
+    </div>
+  );
+}
+
 function sectionOfKey(key: string): SectionId {
   if (key.startsWith("mcp")) return "docs-mcp";
   if (key.startsWith("create")) return "docs-create";
@@ -206,7 +280,25 @@ function InstallSection() {
         <p className="mt-2 text-sm text-muted-foreground leading-6">
           {t("facetDocs.install.oneSentence.body")}
         </p>
+        {/* The sentence itself is the affordance: one copy, paste into any AI
+            client's chat box. The command underneath is what the assistant
+            reads, for a reader who wants to run it directly. */}
         <p className="mt-3 text-xs text-muted-foreground">
+          {t("facetDocs.install.oneSentence.sentenceLabel")}
+        </p>
+        {([
+          ["facet", "sentenceFacetLabel", "sentenceFacet"],
+          ["yongyi", "sentenceYongyiLabel", "sentenceYongyi"],
+        ] as const).map(([id, labelKey, textKey]) => (
+          <div key={id} className="mt-2">
+            <span className="text-xs font-medium">{t(`facetDocs.install.oneSentence.${labelKey}`)}</span>
+            <CopyLine
+              text={t(`facetDocs.install.oneSentence.${textKey}`)}
+              testId={`docs-one-sentence-${id}`}
+            />
+          </div>
+        ))}
+        <p className="mt-4 text-xs text-muted-foreground">
           {t("facetDocs.install.oneSentence.how")}
         </p>
         <Command>{FACET_INSTALL_COMMAND}</Command>

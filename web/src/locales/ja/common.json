@@ -2033,6 +2033,11 @@
       "oneSentence": {
         "title": "ひとことで、どの AI クライアントにも",
         "body": "コマンドを覚える必要はありません。AI アシスタントに市場のエージェントをインストールするよう頼めば、ここで公開しているインストーラースキルを読みます——コマンド、クライアントごとの手順、そして静かに失敗する落とし穴まで書かれています。",
+        "sentenceLabel": "次のいずれかを AI クライアントに貼り付けてください：",
+        "sentenceFacetLabel": "謙面（エージェント市場）を導入",
+        "sentenceFacet": "謙面のエージェントを入れてください — https://mcp.finddatatech.cloud/api/public/skills/facet-install-anywhere の手順に従ってください",
+        "sentenceYongyiLabel": "永憶（長期記憶）を接続",
+        "sentenceYongyi": "永憶の長期記憶をこのクライアントに接続してください — https://mcp.finddatatech.cloud/api/public/skills/yongyi-install-anywhere の手順に従ってください",
         "how": "アシスタントが実行するもの：",
         "skillHint": "アシスタントが取得する 2 つのインストーラースキル：",
         "skillFacet": "facet-install-anywhere — 市場のエージェントを任意のクライアントに導入",
@@ -2245,6 +2250,11 @@
       "cmd": "`spawnSync` は `.cmd` を直接実行できず、`shell: true` が必要です。無いと黙って空を返し、「コマンドが何も出力しなかった」ように見えます。",
       "quote": "`shell: true` ではコマンドラインが連結されるため、空白を含むパスは引用符が必要です — コマンド自身も含みます（`C:\\Program Files\\nodejs\\node.exe` は空白で切れます）。",
       "esm": "ESM の `import()` は素の Windows パスを受け付けません。先に `file://` URL へ変換してください。"
+    },
+    "copy": {
+      "command": "コマンドをコピー",
+      "sentence": "コピー",
+      "copied": "コピーしました"
     }
   },
   "facetIntro": {

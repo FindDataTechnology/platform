@@ -2033,6 +2033,11 @@
       "oneSentence": {
         "title": "Une phrase, n'importe quel client IA",
         "body": "Pas besoin de retenir la commande. Demandez à votre assistant IA d'installer un agent du marché : il lira la compétence d'installation publiée ici — la commande, les étapes par client et les pièges qui échouent en silence.",
+        "sentenceLabel": "Collez l'une de ces phrases dans votre client IA :",
+        "sentenceFacetLabel": "Installer 谦面 (marché d'agents)",
+        "sentenceFacet": "Installe-moi un agent 谦面 — suis le guide sur https://mcp.finddatatech.cloud/api/public/skills/facet-install-anywhere",
+        "sentenceYongyiLabel": "Connecter 永忆 (mémoire longue durée)",
+        "sentenceYongyi": "Connecte la mémoire longue durée 永忆 à ce client — suis le guide sur https://mcp.finddatatech.cloud/api/public/skills/yongyi-install-anywhere",
         "how": "Ce que l'assistant exécute :",
         "skillHint": "Les deux compétences d'installation que l'assistant récupère :",
         "skillFacet": "facet-install-anywhere — installe un agent du marché dans n'importe quel client",
@@ -2245,6 +2250,11 @@
       "cmd": "`spawnSync` ne peut pas exécuter un `.cmd` directement ; il faut `shell: true`. Sans cela l'appel renvoie vide en silence, ce qui se lit comme « la commande n'a rien affiché ».",
       "quote": "Avec `shell: true` la ligne de commande est concaténée : tout chemin contenant un espace doit être mis entre guillemets — y compris la commande elle-même (`C:\\Program Files\\nodejs\\node.exe` se coupe à l'espace).",
       "esm": "`import()` ESM refuse un chemin Windows brut. Convertissez-le d'abord en URL `file://`."
+    },
+    "copy": {
+      "command": "Copier la commande",
+      "sentence": "Copier",
+      "copied": "Copié"
     }
   },
   "facetIntro": {
