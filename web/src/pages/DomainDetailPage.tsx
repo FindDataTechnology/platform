@@ -28,7 +28,7 @@ export function DomainDetailPage() {
     : [];
 
   return (
-    <div className="h-full overflow-y-auto px-4 pb-10 md:px-6">
+    <div className="h-full overflow-y-auto px-4 pb-10 pt-6 md:px-6">
       {err ? <p className="text-sm text-muted-foreground">{zh ? "领域目录暂时不可用。" : "The domain catalog is unavailable right now."}</p>
         : !data ? <p className="text-sm text-muted-foreground">{zh ? "加载中…" : "Loading…"}</p>
         : !d ? <p className="text-sm text-muted-foreground">{zh ? "找不到这个领域。" : "Domain not found."}</p>
