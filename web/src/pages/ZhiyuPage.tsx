@@ -158,10 +158,13 @@ export function ZhiyuPage() {
     if (enabled !== true) return;
     const active = rooms.filter((r) => r.status === "active");
     const ended = rooms.filter((r) => r.status === "ended");
-    const lines = rooms.slice(0, 20).map(
-      (r) => `${r.title || r.id}｜${r.status === "active" ? "进行中" : "已结束"}｜上限${r.effectiveReplyCap}｜最近活动 ${new Date(r.lastActivityAt).toISOString()}`,
-    );
-    const summary = `智语首页：空间 ${rooms.length} 个（进行中 ${active.length}，已结束 ${ended.length}），待处理邀请 ${invites.length} 个。${lines.length ? `空间列表：${lines.join("；")}` : "当前没有空间。"}`;
+    // The copilot context channel caps this at 300 characters (one line), so
+    // name the counts and the first few rooms instead of a truncated tail.
+    const lines = rooms
+      .slice(0, 5)
+      .map((r) => `${r.title || r.id}(${r.status === "active" ? "进行中" : "已结束"},上限${r.effectiveReplyCap})`);
+    const more = rooms.length > lines.length ? `…另 ${rooms.length - lines.length} 个` : "";
+    const summary = `智语首页：空间 ${rooms.length}（进行中 ${active.length}/已结束 ${ended.length}），邀请 ${invites.length}。${lines.length ? `列表：${lines.join("；")}${more}` : "当前没有空间。"}`;
     summaryRef.current = summary;
     window.dispatchEvent(new CustomEvent(BOARD_VIEW_EVENT, { detail: { line: "zhiyu", summary } }));
   }, [rooms, invites, enabled]);
