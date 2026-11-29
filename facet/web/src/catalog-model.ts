@@ -307,9 +307,10 @@ export function toCatalogItem(
         summary: parts.join(" · "),
         // 篡改/缺记录已在投影端判 missing：如实作为角标，不冒充正常资产。
         badges: [kind, missing ? firstStr(raw.reason) || "missing" : ""].filter(Boolean),
-        // 深看落到知验台官网（正文/条目内容只在 lawbench 登录面，公开面不提供）。
-        href: "https://bench.finddatatech.cloud/",
-        depth: false,
+        // 就地开谦面内详情（登录门内取内容），不再外链知验台官网——外链正是
+        // 「点开是 503」的来源（bench-asset-detail）。
+        href: null,
+        depth: true,
         detail: false,
       };
     }

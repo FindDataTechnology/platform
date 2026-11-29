@@ -5819,6 +5819,28 @@
     }
   },
   "catalog": {
+    "openBenchDetail": "查看详情",
+    "benchDetail": {
+      "loginHint": "登录后可在谦面内查看该资产的详情。",
+      "template": "模板",
+      "entityTypes": "实体类型",
+      "relationships": "关系种类",
+      "entries": "{{n}} 条",
+      "truncated": "显示前 {{shown}} / 共 {{total}} 条",
+      "empty": "该资产暂无可列条目。",
+      "copy": "复制",
+      "copied": "已复制",
+      "reason": {
+        "login_required": "登录后查看详情",
+        "credential_missing": "详情暂不可用：凭据未接入",
+        "forbidden_domain": "该域的资产不在你的可见范围",
+        "unauthorized": "详情暂不可用：凭据无效",
+        "upstream_error": "详情暂不可用：上游返回异常",
+        "upstream_unreachable": "详情暂不可用：上游不可达",
+        "unavailable": "详情暂不可用",
+        "empty": "该资产暂无可列内容"
+      }
+    },
     "title": "素材目录",
     "lead": "{{n}} 个物种，一页看全。选一个页签只看那一类，不会一次加载全部。",
     "tabs": {

@@ -5819,6 +5819,28 @@
     }
   },
   "catalog": {
+    "openBenchDetail": "詳細を見る",
+    "benchDetail": {
+      "loginHint": "ログインすると Facet 内でこのアセットの詳細を表示できます。",
+      "template": "テンプレート",
+      "entityTypes": "エンティティ種別",
+      "relationships": "関係種別",
+      "entries": "{{n}} 件",
+      "truncated": "先頭 {{shown}} / 全 {{total}} 件を表示",
+      "empty": "このアセットに列挙できる項目はありません。",
+      "copy": "コピー",
+      "copied": "コピー済み",
+      "reason": {
+        "login_required": "ログインして詳細を表示",
+        "credential_missing": "詳細は利用できません：認証情報が未接続",
+        "forbidden_domain": "このドメインは表示範囲外です",
+        "unauthorized": "詳細は利用できません：認証情報が無効",
+        "upstream_error": "詳細は利用できません：上流エラー",
+        "upstream_unreachable": "詳細は利用できません：上流に到達できません",
+        "unavailable": "詳細は利用できません",
+        "empty": "列挙できる内容がありません"
+      }
+    },
     "title": "素材カタログ",
     "lead": "{{n}} 種を 1 ページに。タブを選ぶとその種類だけを表示し、全体を一度に読み込みません。",
     "tabs": {

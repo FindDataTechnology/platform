@@ -5819,6 +5819,28 @@
     }
   },
   "catalog": {
+    "openBenchDetail": "Ver detalles",
+    "benchDetail": {
+      "loginHint": "Inicia sesión para ver los detalles de este activo dentro de Facet.",
+      "template": "Plantilla",
+      "entityTypes": "Tipos de entidad",
+      "relationships": "Tipos de relación",
+      "entries": "{{n}} entradas",
+      "truncated": "mostrando {{shown}} de {{total}}",
+      "empty": "Este activo no tiene entradas listables.",
+      "copy": "Copiar",
+      "copied": "Copiado",
+      "reason": {
+        "login_required": "Inicia sesión para ver los detalles",
+        "credential_missing": "Detalles no disponibles: credencial no conectada",
+        "forbidden_domain": "Este dominio está fuera de tu alcance",
+        "unauthorized": "Detalles no disponibles: credencial no válida",
+        "upstream_error": "Detalles no disponibles: error del origen",
+        "upstream_unreachable": "Detalles no disponibles: origen inalcanzable",
+        "unavailable": "Detalles no disponibles",
+        "empty": "Este activo no tiene contenido listable"
+      }
+    },
     "title": "Catálogo de materiales",
     "lead": "{{n}} especies en una página. Elige una pestaña para ver solo esa clase — nada carga el inventario completo de una vez.",
     "tabs": {

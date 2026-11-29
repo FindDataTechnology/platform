@@ -25,6 +25,7 @@ import {
   type Species,
 } from "./catalog-model";
 import { ServerDepth } from "./ServerDepth";
+import { BenchAssetDetail } from "./BenchAssetDetail";
 import { useLanguage } from "@/i18n/useLanguage";
 
 type Tab = "all" | Species;
@@ -80,6 +81,8 @@ export function CatalogView({
   // 技能详情面板（polish-facet-mcp-surface 4.1）：按条目 id 就地展开，数据全部
   // 取自已加载的列表载荷——不新增请求，也不走那个未配置的 skill 内容端点。
   const [skillOpen, setSkillOpen] = useState<string | null>(null);
+  // bench-asset 详情（bench-asset-detail）：就地开详情面板，登录门内取内容。
+  const [benchOpen, setBenchOpen] = useState<string | null>(null);
   // 跨服务工具检索（polish-facet-mcp-surface 2.x）：读者知道工具名或主题、
   // 不知道它在哪台服务器。列表载荷按 spec 不含工具面，所以搜索走独立端点。
   // 只在 MCP 页签、且条目过滤无命中时出现——有命中就让位给条目本身。
@@ -214,6 +217,12 @@ export function CatalogView({
     // A vanished entry (refetch, locale switch, tab change) falls through to the
     // list rather than rendering an empty panel — no setState during render.
     if (skill) return <SkillDetail item={skill} onBack={() => setSkillOpen(null)} />;
+  }
+
+  // bench-asset 详情：就地面板，登录门内取内容（匿名→提示登录）。
+  if (benchOpen) {
+    const asset = state.kind === "ready" ? state.items.find((i) => i.id === benchOpen) : null;
+    if (asset) return <BenchAssetDetail item={asset} base={base} fetchImpl={fetchImpl} onBack={() => setBenchOpen(null)} />;
   }
 
   // 深度视图：只在有深度的物种上打开，且返回时页签不变。
@@ -363,9 +372,10 @@ export function CatalogView({
                     key={item.key}
                     item={item}
                     onOpenDepth={() => {
-                      // A skill's depth is its own panel (4.1); MCP keeps the
-                      // shared ServerDepth.
+                      // A skill's depth is its own panel (4.1); bench-asset opens the
+                      // in-place asset detail (logged-in); MCP keeps the shared ServerDepth.
                       if (item.species === "skill") setSkillOpen(item.id);
+                      else if (item.species === "bench-asset") setBenchOpen(item.id);
                       else setDepth({ species: item.species, id: item.id });
                     }}
                     onOpenDetail={() => { window.location.hash = `#/packs/${encodeURIComponent(item.id)}`; }}
@@ -522,7 +532,7 @@ function Card({
             {/* 技能的深度就是它自己的详情面板（polish-facet-mcp-surface 4.1）：
                 此前这里给「请到生态技能页签看」—— 一句把人送走、什么也没告诉
                 他的话。同一个按钮，现在就地打开内容。 */}
-            {t(item.species === "skill" ? "catalog.openSkill" : "catalog.openDepth")} →
+            {t(item.species === "skill" ? "catalog.openSkill" : item.species === "bench-asset" ? "catalog.openBenchDetail" : "catalog.openDepth")} →
           </button>
         ) : item.href ? (
           <a href={item.href} className="text-xs text-primary underline-offset-2 hover:underline">

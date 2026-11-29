@@ -46,6 +46,14 @@ const FIVE_LOCALES = ["zh", "en", "ja", "es", "fr"];
 export const SUPPLY_SPECIES = ["pack", "skill", "mcp", "facade", "data-anchor", "bench-asset", "plugin"];
 export const SUPPLY_SPECIES_VERSION = 3;
 
+// 详情短 TTL 缓存（60s）：降低上游 pressure，不跨登录态复用正文（键=域|kind，
+// 只缓存已鉴权取回的形状；匿名请求根本到不了这里）。
+const _benchDetailCache = new Map();
+function _benchDetailCacheSet(key, value) {
+  if (_benchDetailCache.size > 200) _benchDetailCache.clear();
+  _benchDetailCache.set(key, value);
+}
+
 // The public route slug of a deployed agent — pinned by
 // the vendored `facet/contract/agent-identity.fixture.json` (owner:
 // fd-wanxing/contracts/, all 12 cases; see scripts/test-agent-runner-identity.mjs)
@@ -299,6 +307,57 @@ export function projectBenchEntries(assets, { asOf = null } = {}) {
   return out;
 }
 
+// 已发布资产详情形状（bench-asset-detail）：把 law-bench 机器面
+// /api/v1/distribution/{domain}/{kind} 的载荷压成谦面详情面板要的紧凑结构。
+// - ontology：按实体类型/关系种类计数成词表（不逐条吐 5000+ 实体）；
+// - ruler/fact 等：条目截断到 cap 条（fact 有 100+ 条，不能整包回）。
+// 源里没有的字段就是 null，绝不补默认值；截断如实标 truncated。
+export function shapeBenchDetail(kind, upstream, { cap = 50 } = {}) {
+  if (!upstream || typeof upstream !== "object") return null;
+  if (kind === "ontology") {
+    const ents = Array.isArray(upstream.entities) ? upstream.entities : [];
+    const rels = Array.isArray(upstream.relationships) ? upstream.relationships : [];
+    const tally = (arr) => {
+      const m = new Map();
+      for (const x of arr) {
+        const k = x && typeof x.kind === "string" ? x.kind : "—";
+        m.set(k, (m.get(k) || 0) + 1);
+      }
+      return [...m.entries()].sort((a, b) => b[1] - a[1]).map(([type, count]) => ({ type, count }));
+    };
+    return {
+      available: true,
+      kind,
+      domain: upstream.domain ?? null,
+      template_name: upstream.template_name ?? null,
+      template_version: upstream.template_version ?? null,
+      version: upstream.publication_version ?? null,
+      digest: upstream.digest ?? null,
+      entity_types: tally(ents),
+      relationship_kinds: tally(rels),
+      total_entities: ents.length,
+      total_relationships: rels.length,
+    };
+  }
+  const entries = Array.isArray(upstream.entries) ? upstream.entries : [];
+  const n = Number.isFinite(cap) ? cap : 50;
+  return {
+    available: true,
+    kind,
+    domain: upstream.domain ?? null,
+    version: upstream.publication_version ?? null,
+    digest: upstream.digest ?? null,
+    label_key: upstream.label_key ?? null,
+    entry_count: entries.length,
+    truncated: entries.length > n,
+    entries: entries.slice(0, n).map((e) => ({
+      key: e && e.asset_key != null ? e.asset_key : null,
+      name: e && e.name != null ? e.name : null,
+      summary: e && e.summary != null ? e.summary : null,
+    })),
+  };
+}
+
 // Synthesize the production annotation shape from raw text (zh in all five
 // slots, honest provenance) — the honest-fallback posture the spec names for
 // species not yet covered by an annotation pass.
@@ -542,6 +601,44 @@ export function registerSupplyCatalogRoutes(app, {
       console.warn(`[supply-catalog] bench-asset projection: dropped=${dropped} coerced=${coerced} of ${combined.length}`);
     }
     res.json({ assets, dropped, coerced, as_of: asOf });
+  });
+
+  // 登录门内资产详情（bench-asset-detail）：服务端持域绑定的 consumer token 调
+  // law-bench origin 的机器面 /api/v1/distribution/{domain}/{kind}，把内容压成
+  // 紧凑形状回前端。匿名一律 401（正文不出公开面）；token 永不下发浏览器。
+  app.get("/api/bench-asset-detail", async (req, res) => {
+    const viewer = resolveUser(req);
+    if (!viewer) return res.status(401).json({ available: false, reason: "login_required" });
+    const domain = typeof req.query.domain === "string" ? req.query.domain.trim() : "";
+    const kind = typeof req.query.kind === "string" ? req.query.kind.trim() : "";
+    if (!domain || !kind) {
+      return res.status(400).json({ available: false, reason: "domain_and_kind_required" });
+    }
+    const base = (process.env.BENCH_ASSET_API_URL || "").trim().replace(/\/+$/, "");
+    const token = (process.env.BENCH_ASSET_TOKEN || "").trim();
+    if (!base || !token) return res.json({ available: false, reason: "credential_missing" });
+    const cacheKey = `${domain}|${kind}`;
+    const hit = _benchDetailCache.get(cacheKey);
+    if (hit && Date.now() - hit.at < 60_000) return res.json(hit.value);
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 8_000);
+    try {
+      const upstream = await fetch(
+        `${base}/api/v1/distribution/${encodeURIComponent(domain)}/${encodeURIComponent(kind)}`,
+        { signal: ctrl.signal, headers: { "X-Consumer-Token": token, accept: "application/json" } },
+      );
+      if (upstream.status === 401) return res.json({ available: false, reason: "unauthorized" });
+      if (upstream.status === 403) return res.json({ available: false, reason: "forbidden_domain" });
+      if (!upstream.ok) return res.json({ available: false, reason: "upstream_error", status: upstream.status });
+      const payload = await upstream.json();
+      const shaped = shapeBenchDetail(kind, payload) ?? { available: false, reason: "empty" };
+      if (shaped.available) _benchDetailCacheSet(cacheKey, { at: Date.now(), value: shaped });
+      return res.json(shaped);
+    } catch {
+      return res.json({ available: false, reason: "upstream_unreachable" });
+    } finally {
+      clearTimeout(timer);
+    }
   });
 
   return { deploymentBySlug };

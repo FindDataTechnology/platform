@@ -5819,6 +5819,28 @@
     }
   },
   "catalog": {
+    "openBenchDetail": "Voir les détails",
+    "benchDetail": {
+      "loginHint": "Connectez-vous pour voir les détails de cet actif dans Facet.",
+      "template": "Modèle",
+      "entityTypes": "Types d'entité",
+      "relationships": "Types de relation",
+      "entries": "{{n}} entrées",
+      "truncated": "affichage des {{shown}} premières sur {{total}}",
+      "empty": "Cet actif n'a aucune entrée listable.",
+      "copy": "Copier",
+      "copied": "Copié",
+      "reason": {
+        "login_required": "Connectez-vous pour voir les détails",
+        "credential_missing": "Détails indisponibles : identifiant non connecté",
+        "forbidden_domain": "Ce domaine est hors de votre périmètre",
+        "unauthorized": "Détails indisponibles : identifiant invalide",
+        "upstream_error": "Détails indisponibles : erreur amont",
+        "upstream_unreachable": "Détails indisponibles : amont injoignable",
+        "unavailable": "Détails indisponibles",
+        "empty": "Cet actif n'a aucun contenu listable"
+      }
+    },
     "title": "Catalogue des matériaux",
     "lead": "{{n}} espèces sur une page. Choisissez un onglet pour ne voir que cette catégorie — rien ne charge tout l'inventaire d'un coup.",
     "tabs": {

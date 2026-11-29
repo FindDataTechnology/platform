@@ -125,6 +125,75 @@ test("bench-assets-catalog: upstream asset error reported, not faked", async () 
   } finally { close(); }
 });
 
+// ── bench-asset-detail（登录门内内容） ───────────────────────────────────────
+
+test("shapeBenchDetail: ontology aggregates by type, no per-entity dump", () => {
+  const shaped = mod.shapeBenchDetail("ontology", {
+    domain: "legal", template_name: "legal-domain", template_version: 2,
+    publication_version: 2, digest: "abc",
+    entities: [{ kind: "company" }, { kind: "company" }, { kind: "indicator" }],
+    relationships: [{ kind: "belongs_to" }, { kind: "belongs_to" }],
+  });
+  assert.equal(shaped.available, true);
+  assert.deepEqual(shaped.entity_types, [{ type: "company", count: 2 }, { type: "indicator", count: 1 }]);
+  assert.equal(shaped.total_entities, 3);
+  assert.equal(shaped.relationship_kinds[0].count, 2);
+});
+
+test("shapeBenchDetail: entries capped with truncated flag", () => {
+  const entries = Array.from({ length: 105 }, (_, i) => ({ asset_key: "k" + i, name: "n" + i, summary: "s" + i }));
+  const shaped = mod.shapeBenchDetail("fact", { domain: "finance", publication_version: 1, digest: "d", entries });
+  assert.equal(shaped.entry_count, 105);
+  assert.equal(shaped.truncated, true);
+  assert.equal(shaped.entries.length, 50);
+});
+
+test("bench-asset-detail: anonymous 401, no content", async () => {
+  const { base, close } = await listen(app({ facadeSource: fakeSource({ configured: false }), anchorSource: fakeSource({ configured: false }) }));
+  try {
+    const r = await fetch(`${base}/api/bench-asset-detail?domain=legal&kind=rubric`);
+    assert.equal(r.status, 401);
+  } finally { close(); }
+});
+
+test("bench-asset-detail: no token -> credential_missing", async () => {
+  const prev = process.env.BENCH_ASSET_TOKEN;
+  delete process.env.BENCH_ASSET_TOKEN;
+  const { base, close } = await listen(app({ facadeSource: fakeSource({ configured: false }), anchorSource: fakeSource({ configured: false }) }));
+  try {
+    const r = await fetch(`${base}/api/bench-asset-detail?domain=legal&kind=rubric`, { headers: { "x-test-user": "1" } });
+    const body = await r.json();
+    assert.equal(body.available, false);
+    assert.equal(body.reason, "credential_missing");
+  } finally {
+    close();
+    if (prev !== undefined) process.env.BENCH_ASSET_TOKEN = prev;
+  }
+});
+
+test("bench-asset-detail: shapes upstream, login-gated", async () => {
+  const realFetch = globalThis.fetch;
+  process.env.BENCH_ASSET_API_URL = "http://up.example";
+  process.env.BENCH_ASSET_TOKEN = "tok";
+  globalThis.fetch = async () => ({
+    ok: true, status: 200,
+    json: async () => ({ domain: "legal", publication_version: 1, digest: "d", label_key: "k", entries: [{ asset_key: "a", name: "n", summary: "s" }] }),
+  });
+  const { base, close } = await listen(app({ facadeSource: fakeSource({ configured: false }), anchorSource: fakeSource({ configured: false }) }));
+  try {
+    const r = await realFetch(`${base}/api/bench-asset-detail?domain=legal&kind=rubric`, { headers: { "x-test-user": "1" } });
+    const body = await r.json();
+    assert.equal(body.available, true);
+    assert.equal(body.entry_count, 1);
+    assert.equal(body.entries[0].key, "a");
+  } finally {
+    close();
+    globalThis.fetch = realFetch;
+    delete process.env.BENCH_ASSET_API_URL;
+    delete process.env.BENCH_ASSET_TOKEN;
+  }
+});
+
 // ── facade species ───────────────────────────────────────────────────────────
 
 const WANXING_AGENTS = {

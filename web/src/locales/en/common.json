@@ -5819,6 +5819,28 @@
     }
   },
   "catalog": {
+    "openBenchDetail": "View details",
+    "benchDetail": {
+      "loginHint": "Sign in to view this asset's details inside Facet.",
+      "template": "Template",
+      "entityTypes": "Entity types",
+      "relationships": "Relationship kinds",
+      "entries": "{{n}} entries",
+      "truncated": "showing first {{shown}} of {{total}}",
+      "empty": "This asset has no listable entries.",
+      "copy": "Copy",
+      "copied": "Copied",
+      "reason": {
+        "login_required": "Sign in to view details",
+        "credential_missing": "Details unavailable: credential not wired",
+        "forbidden_domain": "This domain is outside your visible scope",
+        "unauthorized": "Details unavailable: invalid credential",
+        "upstream_error": "Details unavailable: upstream error",
+        "upstream_unreachable": "Details unavailable: upstream unreachable",
+        "unavailable": "Details unavailable",
+        "empty": "This asset has no listable content"
+      }
+    },
     "title": "Material catalog",
     "lead": "{{n}} species on one page. Pick a tab to see just that kind — nothing loads the whole inventory at once.",
     "tabs": {
