@@ -48,6 +48,7 @@
   "domains": [
     {
       "id": "serious-text",
+      "visibility": "public",
       "label": "严肃文本（识律/时论）",
       "label_en": "Serious text",
       "tagline": "法律/政务文本的检索与预设，按文书口径取数",
@@ -62,8 +63,8 @@
         "url": "https://lex.finddatatech.cloud/"
       },
       "access": "public",
-      "intro": "法律与政务检索常只给关键词，不给文书口径和出处。你会拿到：按文书口径检索的条文/决定书/公文、可引用的出处、直接可用的检索预设。",
-      "intro_en": "Legal and government search often returns keywords without caliber or provenance. You get statutes, decisions and official documents by document caliber, citable provenance, and ready retrieval presets.",
+      "intro": "法律与政务检索常只给关键词，不给口径与出处。识律把七项能力装成六个可安装套件：检索、合同审查、民事、刑事、劳动与诉讼文书；每个套件在壹座安装后由 agent 队执行，结果带出处与待核标注。",
+      "intro_en": "Legal and government search often returns keywords without caliber or provenance. Lex packages seven capabilities into six installable suites — research, contract review, civil, criminal, labour and litigation drafting — each run by an agent team in Base, with provenance and open items on every output.",
       "state": "clickable",
       "externalLinkAllowed": true,
       "dossier": {
@@ -225,13 +226,19 @@
       "backing": {
         "kind": "pack",
         "packs": [
-          "识律 · 法律检索套件"
+          "识律 · 法律检索套件",
+          "识律 · 合同审查套件",
+          "识律 · 民事诉讼套件",
+          "识律 · 刑事辩护套件",
+          "识律 · 劳动法套件",
+          "识律 · 诉讼文书套件"
         ],
         "recipe": null
       }
     },
     {
       "id": "data-ontology",
+      "visibility": "public",
       "label": "数据本体（ontology / legal KG）",
       "label_en": "Data ontology (legal KG)",
       "tagline": "数据本体与法律 KG，实体与关系可机读",
@@ -403,6 +410,7 @@
     },
     {
       "id": "serious-social",
+      "visibility": "public",
       "label": "严肃社交（智语）",
       "label_en": "Serious social",
       "tagline": "批量情感评分，结果带来源可核",
@@ -586,6 +594,7 @@
     },
     {
       "id": "bench",
+      "visibility": "public",
       "label": "基准（law-bench / bench）",
       "label_en": "Benchmarks",
       "tagline": "法律/政务/数据本体三域评测批次可列",
@@ -761,6 +770,7 @@
     },
     {
       "id": "investment-research",
+      "visibility": "public",
       "label": "投研（数据/看板/MCP）",
       "label_en": "Investment research",
       "tagline": "数据系列、告警与看板，一句话问到真实数据行",
@@ -958,6 +968,7 @@
     },
     {
       "id": "securities-trading",
+      "visibility": "public",
       "label": "证券交易（模拟盘/量化）",
       "label_en": "Securities trading",
       "tagline": "模拟盘下单即成交，量化计算口径可查",
@@ -1175,6 +1186,7 @@
     },
     {
       "id": "gov-politics",
+      "visibility": "public",
       "label": "政务/政法",
       "label_en": "Government & politics",
       "tagline": "政务信息流与来源水位，健康状态可实时查",
@@ -1289,7 +1301,7 @@
         "prompt": "列出最近的政务信息流来源，并指出哪个来源当前水位异常。",
         "screens": [
           {
-            "src": "/domain-demo/gov-politics/page.webp",
+            "src": "/domain-demo/zhengxin/page.webp",
             "alt": "政心 Zhengxin 官网",
             "captured_at": "2026-11-29",
             "alt_en": "Zhengxin homepage"
@@ -1360,6 +1372,7 @@
     },
     {
       "id": "marketing",
+      "visibility": "public",
       "label": "营销（信号 → 线索 → 战役）",
       "label_en": "Marketing",
       "tagline": "信号→线索→战役，营销情报一条链路跑通",
@@ -1540,6 +1553,7 @@
     },
     {
       "id": "education",
+      "visibility": "public",
       "label": "教育（启材 · 许可素材目录与课程组装）",
       "label_en": "Education (Qicai · licensed material catalog and course assembly)",
       "tagline": "判过许可的教育素材目录：人和智能体查得到、可订阅、可回访来源",
@@ -1721,6 +1735,7 @@
     },
     {
       "id": "facet",
+      "visibility": "public",
       "label": "谦面（Facet · 智能体市场）",
       "label_en": "Facet (agent marketplace)",
       "tagline": "智能体市场：143 个 pack 匿名可浏览（唯一免登窗口）",
@@ -1913,6 +1928,7 @@
     },
     {
       "id": "video-creation",
+      "visibility": "public",
       "label": "视频创作",
       "label_en": "Video creation",
       "tagline": "剧创经 MCP 调 24 个生成工具，图/视频产出可跑",
@@ -2096,6 +2112,7 @@
     },
     {
       "id": "wanxing",
+      "visibility": "public",
       "label": "萬星（Wanxing · Agent 服务目录）",
       "label_en": "Wanxing (agent service catalog)",
       "tagline": "agent 服务目录：语音模型与生成服务可查",
@@ -2279,6 +2296,7 @@
     },
     {
       "id": "yizuo-platform",
+      "visibility": "internal",
       "label": "壹座（Platform · AI 执行底座）",
       "label_en": "Base (Platform · AI execution)",
       "tagline": "AI 执行底座：建团队、跑工作面（内部试用）",
@@ -2409,6 +2427,7 @@
     },
     {
       "id": "erp",
+      "visibility": "public",
       "label": "ERP（店面/订单/账本）",
       "label_en": "ERP (storefront / orders / ledger)",
       "tagline": "复式账本内核 + 行业模板，订单·收款·库存三方可对账",
@@ -2631,6 +2650,7 @@
     },
     {
       "id": "ecommerce",
+      "visibility": "public",
       "label": "电商（店面）",
       "label_en": "E-commerce (storefront)",
       "tagline": "匿名可读、可下单的自有店面（商品、付款指引、查单）",
