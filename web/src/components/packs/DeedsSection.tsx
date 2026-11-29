@@ -83,8 +83,8 @@ export function DeedsSection({ deeds, anchor, testId = "pack-deeds" }: {
         </p>
       ) : (
         <ul className="space-y-1.5">
-          {rows.map((deed, i) => (
-            <DeedRow key={`${deed.kind}-${deed.at ?? i}-${i}`} deed={deed} />
+          {rows.map((deed) => (
+            <DeedRow key={`${deed.kind}-${deed.postId ?? deed.at ?? "na"}`} deed={deed} />
           ))}
         </ul>
       )}
