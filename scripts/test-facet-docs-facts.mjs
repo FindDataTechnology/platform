@@ -331,7 +331,7 @@ test("the copy control label exists in all five locales", async () => {
     );
     const copy = bundle.facetDocs.copy;
     assert.ok(copy, `${locale}: facetDocs.copy missing — every command block would render a raw key`);
-    for (const k of ["command", "sentence", "copied"]) {
+    for (const k of ["command", "sentence", "copied", "failed"]) {
       assert.ok(typeof copy[k] === "string" && copy[k].trim().length > 0, `${locale}: facetDocs.copy.${k} is empty`);
     }
   }

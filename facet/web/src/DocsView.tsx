@@ -45,9 +45,21 @@ type InstallTab = "yizuo" | FacetTargetId;
 const SECTION_IDS = ["docs-install", "docs-mcp", "docs-harness", "docs-create", "docs-site"] as const;
 type SectionId = (typeof SECTION_IDS)[number];
 
+/** Copy button label for the three states. "fail" is a real state: on a denied
+ *  clipboard the button must say what happened rather than look inert. */
+function COPY_LABEL(
+  t: (k: string) => string,
+  state: "idle" | "ok" | "fail",
+  idleKey: "command" | "sentence" = "command",
+) {
+  if (state === "ok") return t("facetDocs.copy.copied");
+  if (state === "fail") return t("facetDocs.copy.failed");
+  return t(`facetDocs.copy.${idleKey}`);
+}
+
 function Command({ children }: { children: string }) {
   const { t } = useTranslation();
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<"idle" | "ok" | "fail">("idle");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => () => {
@@ -57,13 +69,14 @@ function Command({ children }: { children: string }) {
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(children);
-      setCopied(true);
-      if (timer.current) clearTimeout(timer.current);
-      timer.current = setTimeout(() => setCopied(false), 1500);
+      setCopied("ok");
     } catch {
-      // clipboard denied (insecure origin, permissions): the command stays
-      // selectable, so there is nothing to fake — leave the button unchanged.
+      // Clipboard denied (insecure origin, permissions). Say so instead of
+      // leaving the button looking inert: the reader can still select the text.
+      setCopied("fail");
     }
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => setCopied("idle"), 1500);
   };
 
   return (
@@ -75,12 +88,12 @@ function Command({ children }: { children: string }) {
         <button
           type="button"
           onClick={copy}
-          aria-label={copied ? t("facetDocs.copy.copied") : t("facetDocs.copy.command")}
-          title={copied ? t("facetDocs.copy.copied") : t("facetDocs.copy.command")}
+          aria-label={COPY_LABEL(t, copied)}
+          title={COPY_LABEL(t, copied)}
           data-testid="docs-command-copy"
           className="shrink-0 rounded-md border border-border px-2 py-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
         >
-          {copied ? t("facetDocs.copy.copied") : t("facetDocs.copy.command")}
+          {COPY_LABEL(t, copied)}
         </button>
       </div>
     </div>
@@ -92,7 +105,7 @@ function Command({ children }: { children: string }) {
  *  is prose the reader would drop into a chat box, not a shell command. */
 function CopyLine({ text, testId }: { text: string; testId: string }) {
   const { t } = useTranslation();
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<"idle" | "ok" | "fail">("idle");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => () => {
@@ -102,13 +115,12 @@ function CopyLine({ text, testId }: { text: string; testId: string }) {
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(text);
-      setCopied(true);
-      if (timer.current) clearTimeout(timer.current);
-      timer.current = setTimeout(() => setCopied(false), 1500);
+      setCopied("ok");
     } catch {
-      // Clipboard denied: the text is already on screen and selectable, so
-      // there is nothing to fake; leave the label unchanged.
+      setCopied("fail");
     }
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => setCopied("idle"), 1500);
   };
 
   return (
@@ -117,12 +129,12 @@ function CopyLine({ text, testId }: { text: string; testId: string }) {
       <button
         type="button"
         onClick={copy}
-        aria-label={copied ? t("facetDocs.copy.copied") : t("facetDocs.copy.sentence")}
-        title={copied ? t("facetDocs.copy.copied") : t("facetDocs.copy.sentence")}
+        aria-label={COPY_LABEL(t, copied, "sentence")}
+        title={COPY_LABEL(t, copied, "sentence")}
         data-testid={`${testId}-button`}
         className="shrink-0 rounded-md border border-border px-2 py-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
       >
-        {copied ? t("facetDocs.copy.copied") : t("facetDocs.copy.sentence")}
+        {COPY_LABEL(t, copied, "sentence")}
       </button>
     </div>
   );

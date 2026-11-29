@@ -2254,7 +2254,8 @@
     "copy": {
       "command": "Copiar comando",
       "sentence": "Copiar",
-      "copied": "Copiado"
+      "copied": "Copiado",
+      "failed": "Selecciona y copia manualmente"
     }
   },
   "facetIntro": {
