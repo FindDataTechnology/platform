@@ -175,7 +175,7 @@ export function DomainSolutionView({
   const dossier = d.dossier ?? null;
   const status = d.status ?? { kind: "internal", last_verified: null, time_to_try_sec: null };
   const isAvailable = status.kind === "available";
-  const canLink = isAvailable && d.externalLinkAllowed && (d.access === "public" || d.access === "login");
+  const canLink = isAvailable && (d.access === "public" || d.access === "login");
   const statusLabel = isAvailable ? (zh ? "可用" : "Available") : status.kind === "stale" ? (zh ? "待复测" : "Needs re-check") : (zh ? "内部" : "Internal");
   const agent = d.demo?.agent;
   const sample = d.demo?.sample;
