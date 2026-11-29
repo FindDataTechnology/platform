@@ -5677,6 +5677,9 @@
       "pickStation": "Station",
       "noPresets": "Could not load agent presets — type the reference by hand.",
       "created": "Created"
+    },
+    "cost": {
+      "unknown": "cost unknown"
     }
   },
   "entryPlaza": {

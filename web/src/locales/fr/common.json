@@ -5677,6 +5677,9 @@
       "pickStation": "Étape",
       "noPresets": "Impossible de charger les préréglages d'agent — saisissez la référence manuellement.",
       "created": "Créé"
+    },
+    "cost": {
+      "unknown": "coût inconnu"
     }
   },
   "entryPlaza": {

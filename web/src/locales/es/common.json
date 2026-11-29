@@ -5677,6 +5677,9 @@
       "pickStation": "Etapa",
       "noPresets": "No se pudieron cargar los preajustes de agente; escriba la referencia a mano.",
       "created": "Creado"
+    },
+    "cost": {
+      "unknown": "coste desconocido"
     }
   },
   "entryPlaza": {

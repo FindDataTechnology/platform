@@ -24,7 +24,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { buildBoard, buildFlowDeclaration, buildLanes, columnOf, flowSlugFromName, refreshDelay, unscopedNotice, type BoardCard, type BoardColumn, type BypassGroup } from "@/lib/flow-board";
+import { buildBoard, buildFlowDeclaration, buildLanes, columnOf, completionReadout, flowSlugFromName, refreshDelay, unscopedNotice, type BoardCard, type BoardColumn, type BypassGroup } from "@/lib/flow-board";
 import type { FlowCard, FlowDeclaration } from "@/lib/types";
 
 interface BoardPayload {
@@ -52,6 +52,13 @@ const BYPASS_ORDER: BypassGroup[] = ["failed", "not_executed"];
 // a failed read/write degrades to the default view rather than taking the page
 // down, because the preference is convenience, not state.
 const VIEW_KEY = "flows.board.view";
+
+/** 30_137 -> "30.1k". Compact enough for a card line, never rounds to "0". */
+function formatCount(n: number): string {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}k`;
+  return String(n);
+}
 type ViewMode = "single" | "lanes";
 const readStoredView = (): ViewMode => {
   try { return localStorage.getItem(VIEW_KEY) === "lanes" ? "lanes" : "single"; } catch { return "single"; }
@@ -275,7 +282,17 @@ export function FlowBoardPage() {
       return api("POST", `/api/flows/cards/${c.id}/return`, { reason });
     });
 
-  const renderCard = (c: BoardCard, stationLabel: string) => (
+  const renderCard = (c: BoardCard, stationLabel: string) => {
+    // Completion economics, from the card alone. USD is only shown when the
+    // server could attribute a real settlement; otherwise the price-table
+    // estimate carries a "≈" so it is never mistaken for a billed amount.
+    const { cost } = completionReadout(c);
+    const usdText = cost.usd !== null ? `$${cost.usd.toFixed(4)}` : null;
+    const estimateText = cost.value_usd !== null ? `≈$${cost.value_usd.toFixed(4)}` : null;
+    const tokenText = cost.tokens !== null ? `${formatCount(cost.tokens)} tok` : null;
+    const costText = usdText ?? estimateText ?? t("flows.cost.unknown");
+    const costTitle = cost.reason ?? cost.basis ?? "";
+    return (
     <div
       key={c.id}
       className="cursor-pointer rounded-md border border-border bg-card p-3"
@@ -291,6 +308,12 @@ export function FlowBoardPage() {
         <p className="mt-1 text-xs text-warning">{t("flows.blockedBy", { names: c.blockedByTitles.join("、") })}</p>
       ) : null}
       {c.error ? <p className="mt-1 line-clamp-2 text-xs text-destructive">{c.error}</p> : null}
+      {cost.tokens !== null || cost.value_usd !== null || cost.usd !== null ? (
+        <p className="mt-1 text-xs text-muted-foreground" data-testid="flow-card-cost" title={costTitle}>
+          {costText}
+          {tokenText ? ` · ${tokenText}` : ""}
+        </p>
+      ) : null}
       <div className="mt-2 flex flex-wrap gap-1" onClick={(e) => e.stopPropagation()}>
         {!c.flow?.dispatchedAt && !c.blocked ? (
           <Button size="sm" variant="outline" disabled={busy === `dispatch:${c.id}`} onClick={() => dispatch(c)}>{t("flows.actions.dispatch")}</Button>
@@ -308,7 +331,8 @@ export function FlowBoardPage() {
         ) : null}
       </div>
     </div>
-  );
+    );
+  };
 
   const stationLabelOf = (c: BoardCard): string => {
     if (!c.flow?.flowId || !c.flow.stationId) return "";
