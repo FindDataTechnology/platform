@@ -20,6 +20,7 @@ import { useChatStore } from "@platform/core";
 import { AssistantPicker } from "@/components/AssistantPicker";
 import { IntentOnboarding } from "@/components/IntentOnboarding";
 import { FirstResultGuidance } from "@/components/FirstResultGuidance";
+import { DomainGuide } from "@/components/DomainGuide";
 import { TeamBuildingDoor } from "@/components/TeamBuildingDoor";
 import { LocalFileButton } from "@/components/preview/LocalFileButton";
 import { useOnboardingStage } from "@/hooks/useOnboardingStage";
@@ -54,9 +55,12 @@ interface Props {
   onPrefill: (text: string) => void;
   // Recent-row navigation still needs the WS `send`.
   send: (m: ClientMessage) => void;
+  // Domain entry (`?domain=<id>`): show that domain's guide instead of the
+  // generic first-run surfaces.
+  domainId?: string | null;
 }
 
-export function ChatWelcome({ onPrefill, send }: Props) {
+export function ChatWelcome({ onPrefill, send, domainId }: Props) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const sessions = useChatStore((s) => s.sessions);
@@ -69,6 +73,7 @@ export function ChatWelcome({ onPrefill, send }: Props) {
   // one foreground surface renders. `questionnaireActive` is owned by the child
   // (it spans ask→confirm→done); the door and the guidance defer to it.
   const { stage, readyRoles, profile, advance } = useOnboardingStage();
+  const domainMode = Boolean(domainId);
   const [questionnaireActive, setQuestionnaireActive] = useState(false);
   const [replay, setReplay] = useState(false);
 
@@ -83,20 +88,20 @@ export function ChatWelcome({ onPrefill, send }: Props) {
   // advance as if skipped so the user isn't trapped (spec: no questionnaire
   // surface when no role is recipe-ready).
   useEffect(() => {
-    if (stage === "new" && readyRoles.length === 0 && !questionnaireActive) {
+    if (!domainMode && stage === "new" && readyRoles.length === 0 && !questionnaireActive) {
       void advance("provisioned");
     }
-  }, [stage, readyRoles.length, questionnaireActive, advance]);
+  }, [domainMode, stage, readyRoles.length, questionnaireActive, advance]);
 
   // Help-center replay of the first-result guidance. An explicit user request
   // outranks the current surface: it shows the guidance even while the
   // questionnaire is still open, and never moves the stage.
-  const showGuidance = replay || (!questionnaireActive && stage === "provisioned");
+  const showGuidance = !domainMode && (replay || (!questionnaireActive && stage === "provisioned"));
   // Door is a secondary entry: allowed at `new` (the ask phase) and `done`, but
   // not while the configuration confirmation (`role_answered`) or the
   // first-result guidance owns the surface. It sits BELOW the prompts, so it
   // does not compete with the questionnaire's ask phase.
-  const showDoor = !replay && !showGuidance && (stage === "new" || stage === "done");
+  const showDoor = !domainMode && !replay && !showGuidance && (stage === "new" || stage === "done");
 
   // Most-recently-updated first. updatedAt is string | number (legacy stores
   // used epoch ms); coerce to a string for the comparison.
@@ -160,7 +165,8 @@ export function ChatWelcome({ onPrefill, send }: Props) {
             inside the child) or, at `provisioned`, the first-result guidance.
             The server stage is the only switch; local markers never decide.
             A help-center replay (explicit user request) takes the surface. */}
-        {replay ? null : (
+        {domainMode ? <DomainGuide domainId={domainId as string} onPrefill={onPrefill} /> : null}
+        {domainMode || replay ? null : (
           <IntentOnboarding
             stage={stage}
             readyRoles={readyRoles}

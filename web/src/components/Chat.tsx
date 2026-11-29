@@ -230,7 +230,11 @@ export function Chat({ send, onPrefill }: Props) {
           deliberately NOT aria-live — a polite log would re-announce every
           50ms delta flush and flood screen readers. */}
         <span role="status" aria-live="polite" className="sr-only">
-          {isStreaming ? t("chat.ariaStreaming") : turns.length > 0 ? t("chat.ariaDone") : ""}
+          {isStreaming
+            ? t("chat.ariaStreaming")
+            : turns.some((t) => t?.role === "assistant" && String((t as { text?: string }).text ?? "").trim())
+              ? t("chat.ariaDone")
+              : ""}
         </span>
         {turns.length === 0 ? (
           pendingSession ? (

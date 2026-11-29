@@ -51,10 +51,29 @@ export const useAuthStore = create<AuthState>((set) => ({
   error: null,
   refresh: async () => {
     set({ error: null });
+    // A first paint that never resolves is worse than a retry: the SSO proxy
+    // occasionally answers late, and the shell sat on "loading" until reload.
+    const once = async () => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 8000);
+      try {
+        const response = await fetch("/api/auth/me", {
+          credentials: "same-origin",
+          signal: controller.signal,
+        });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        return (await response.json()) as AuthInfo;
+      } finally {
+        clearTimeout(timer);
+      }
+    };
     try {
-      const response = await fetch("/api/auth/me", { credentials: "same-origin" });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const data = (await response.json()) as AuthInfo;
+      let data: AuthInfo;
+      try {
+        data = await once();
+      } catch {
+        data = await once();
+      }
       set({ ...data, loading: false, error: null });
     } catch (error) {
       set({ loading: false, error: error instanceof Error ? error.message : "Authentication failed" });

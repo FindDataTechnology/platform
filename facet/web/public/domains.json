@@ -86,6 +86,7 @@
         "quickstart": "检索「行政处罚决定书」里关于罚款幅度的段落，给出来源与文书类型。",
         "quickstart_en": "Find passages about penalty ranges in administrative penalty decisions, with source and document type."
       },
+      "demo": null,
       "evidence": {
         "present": true,
         "checked_at": "2026-11-28T13:15:15+00:00",
@@ -142,6 +143,7 @@
         "quickstart": "列出数据本体域，并展示「证券业线监控快照」实体的主键与显示列。",
         "quickstart_en": "List the data-ontology domains and show the keys and display columns of the securities-line monitoring snapshot entity."
       },
+      "demo": null,
       "evidence": {
         "present": true,
         "checked_at": "2026-11-28T13:15:27+00:00",
@@ -196,6 +198,7 @@
         "quickstart": "对这三条评论做批量情感评分，并给每条标出来源。",
         "quickstart_en": "Score these three comments in a batch and attach a source to each result."
       },
+      "demo": null,
       "evidence": {
         "present": true,
         "checked_at": "2026-11-28T13:15:48+00:00",
@@ -252,6 +255,7 @@
         "quickstart": "列出 law-bench 的评测批次，并按领域分组说明每批覆盖什么。",
         "quickstart_en": "List law-bench evaluation batches and explain what each covers, grouped by domain."
       },
+      "demo": null,
       "evidence": {
         "present": true,
         "checked_at": "2026-11-28T13:15:59+00:00",
@@ -307,6 +311,26 @@
         ],
         "quickstart": "查一下最近的投研数据系列，并指出其中一个当前带告警的系列。",
         "quickstart_en": "List the recent investment-research data series and point out one that currently has an alert."
+      },
+      "demo": {
+        "kind": "tool",
+        "prompt": "列出最近的投研数据系列，并指出其中一个当前带告警的系列。",
+        "sample": {
+          "kind": "report",
+          "title": "个股深度投研报告（节选）",
+          "source": "柏讯投研 e2e 报告 · 2026-10-17",
+          "as_of": "2026-10-17",
+          "body": "通道 A（柏讯服务端 · 财务与披露）已连接：get_financials 返回 2018–2025 完整三表科目；get_indicator（computed）取得计算型比率。通道 Q（fd-quant）全部调用成功，报告中的估值、增速与敏感性数字均由算子返回，正文未自算。"
+        },
+        "entry": {
+          "kind": "workspace",
+          "label": "登录进演示工作区",
+          "url": "https://platform.finddatatech.cloud/login?domain=investment-research&prompt=%E5%88%97%E5%87%BA%E6%9C%80%E8%BF%91%E7%9A%84%E6%8A%95%E7%A0%94%E6%95%B0%E6%8D%AE%E7%B3%BB%E5%88%97%EF%BC%8C%E5%B9%B6%E6%8C%87%E5%87%BA%E5%85%B6%E4%B8%AD%E4%B8%80%E4%B8%AA%E5%BD%93%E5%89%8D%E5%B8%A6%E5%91%8A%E8%AD%A6%E7%9A%84%E7%B3%BB%E5%88%97%E3%80%82"
+        },
+        "account": {
+          "email": "platform-test@findmail.com",
+          "password": "fNtX4eda"
+        }
       },
       "evidence": {
         "present": true,
@@ -365,6 +389,33 @@
         "quickstart": "用演示账号买入 100 股 600519，然后查出成交价与当前持仓。",
         "quickstart_en": "Buy 100 shares of 600519 in the demo account, then report the fill price and current position."
       },
+      "demo": {
+        "kind": "web",
+        "prompt": "用演示账号买入 100 股 600519，然后查成交价与当前持仓。",
+        "sample": {
+          "kind": "json",
+          "title": "真实成交（演示账户）",
+          "source": "paper.finddatatech.cloud · 演示账户 pt-trial",
+          "as_of": "2026-10-26",
+          "body": "{\"symbol\":\"007355\",\"side\":\"BUY\",\"order_type\":\"MARKET\",\"status\":\"FILLED\",\"filled_quantity\":\"7894\",\"avg_fill_price\":\"3.81000000\",\"fill_ts\":\"2026-10-26T07:04:06Z\",\"position_after\":{\"symbol\":\"007355\",\"quantity\":\"7904\",\"avg_price\":\"3.81020243\"}}"
+        },
+        "screens": [
+          {
+            "src": "/domain-demo/securities-trading/paper.png",
+            "alt": "模拟盘交易台：账户、持仓与订单票",
+            "captured_at": "2026-11-29"
+          }
+        ],
+        "entry": {
+          "kind": "workspace",
+          "label": "登录进演示工作区",
+          "url": "https://platform.finddatatech.cloud/login?domain=securities-trading&prompt=%E7%94%A8%E6%BC%94%E7%A4%BA%E8%B4%A6%E5%8F%B7%E4%B9%B0%E5%85%A5%20100%20%E8%82%A1%20600519%EF%BC%8C%E7%84%B6%E5%90%8E%E6%9F%A5%E6%88%90%E4%BA%A4%E4%BB%B7%E4%B8%8E%E5%BD%93%E5%89%8D%E6%8C%81%E4%BB%93%E3%80%82"
+        },
+        "account": {
+          "email": "platform-test@findmail.com",
+          "password": "fNtX4eda"
+        }
+      },
       "evidence": {
         "present": true,
         "checked_at": "2026-11-28T13:14:49+00:00",
@@ -421,6 +472,7 @@
         "quickstart": "列出最近的政务信息流来源，并指出哪个来源当前水位异常。",
         "quickstart_en": "List the recent government stream sources and flag any source whose volume looks abnormal."
       },
+      "demo": null,
       "evidence": {
         "present": true,
         "checked_at": "2026-11-28T13:15:03+00:00",
@@ -478,6 +530,7 @@
         "quickstart": "从营销信号里找出最近的境外采购信号，列出来源与时间。",
         "quickstart_en": "Find the latest overseas procurement signals in marketing and list their sources and dates."
       },
+      "demo": null,
       "evidence": {
         "present": true,
         "checked_at": "2026-11-28T13:14:19+00:00",
@@ -532,6 +585,7 @@
         "quickstart": "在谦面市场找一个投研相关的套装，说明它包含哪些技能与 MCP。",
         "quickstart_en": "Find an investment-research pack in the Facet market and describe the skills and MCP servers it bundles."
       },
+      "demo": null,
       "evidence": {
         "present": true,
         "checked_at": "2026-11-28T13:16:20+00:00",
@@ -588,6 +642,7 @@
         "quickstart": "生成一张赛博朋克风格的城市图，再把它做成 5 秒视频并取回产物地址。",
         "quickstart_en": "Generate a cyberpunk city image, turn it into a 5-second video, and return the output URL."
       },
+      "demo": null,
       "evidence": {
         "present": true,
         "checked_at": "2026-11-28T13:15:38+00:00",
@@ -644,6 +699,7 @@
         "quickstart": "列出萬星可用的语音模型，并说明其中一个服务的调用方式。",
         "quickstart_en": "List Wanxing's available voice models and explain how to call one of the services."
       },
+      "demo": null,
       "evidence": {
         "present": true,
         "checked_at": "2026-11-28T13:16:09+00:00",
@@ -700,6 +756,7 @@
         "quickstart": "在壹座里用「法律」角色开一个 workspace，看看首配装了什么。",
         "quickstart_en": "Open a workspace with the legal role in Base and show what the first-run setup provisions."
       },
+      "demo": null,
       "evidence": {
         "present": true,
         "checked_at": "2026-11-28T13:16:09+00:00",
@@ -755,6 +812,26 @@
         ],
         "quickstart": "查一下演示租户的科目余额，并解释订单、收款、库存三方如何对上。",
         "quickstart_en": "Query the demo tenant's account balances and explain how orders, payments and inventory reconcile."
+      },
+      "demo": {
+        "kind": "web",
+        "prompt": "查一下演示租户的科目余额，并解释订单、收款、库存三方如何对上。",
+        "screens": [
+          {
+            "src": "/domain-demo/erp/board.png",
+            "alt": "ERP 板块的能力与集成说明页",
+            "captured_at": "2026-11-29"
+          }
+        ],
+        "entry": {
+          "kind": "workspace",
+          "label": "登录进演示工作区",
+          "url": "https://platform.finddatatech.cloud/login?domain=erp&prompt=%E6%9F%A5%E4%B8%80%E4%B8%8B%E6%BC%94%E7%A4%BA%E7%A7%9F%E6%88%B7%E7%9A%84%E7%A7%91%E7%9B%AE%E4%BD%99%E9%A2%9D%EF%BC%8C%E5%B9%B6%E8%A7%A3%E9%87%8A%E8%AE%A2%E5%8D%95%E3%80%81%E6%94%B6%E6%AC%BE%E3%80%81%E5%BA%93%E5%AD%98%E4%B8%89%E6%96%B9%E5%A6%82%E4%BD%95%E5%AF%B9%E4%B8%8A%E3%80%82"
+        },
+        "account": {
+          "email": "platform-test@findmail.com",
+          "password": "fNtX4eda"
+        }
       },
       "evidence": {
         "present": true,
@@ -813,6 +890,7 @@
         "quickstart": "读取演示店面 acme 的商品目录，挑一个 SKU 说明价格与库存。",
         "quickstart_en": "Read the acme demo storefront catalog and pick one SKU to explain its price and stock."
       },
+      "demo": null,
       "evidence": {
         "present": true,
         "checked_at": "2026-11-28T13:14:28+00:00",

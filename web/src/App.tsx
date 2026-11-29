@@ -331,6 +331,11 @@ export default function App() {
     // set. Bouncing unconditionally to /chat dropped the pack id and the
     // handoff dead-ended on the chat home (live 2026-11-08).
     const params = new URLSearchParams(location.search);
+    // A domain entry outranks every default landing: the whole point is to
+    // arrive at that domain's guide, not the role's generic home.
+    if (params.get("domain")) {
+      return <Navigate to={`/chat?${params.toString()}`} replace />;
+    }
     if (params.get("deployCastPack")) {
       // Lands on the merged 智能体市场 surface directly (restructure-yizuo-ia):
       // /packs redirects there anyway, so going through it only adds a hop. The
