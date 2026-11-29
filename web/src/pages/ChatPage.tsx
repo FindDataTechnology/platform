@@ -264,6 +264,17 @@ export function ChatPage({ send, onToggleNav }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoSend, promptParam, status]);
 
+  // A domain entry should start from the standard tool surface, not whatever
+  // focused pack the browser last used: the guide's request needs the domain's
+  // MCP tools. Switch once; the user can pick another expert afterwards.
+  const domainSwitchedRef = useRef(false);
+  useEffect(() => {
+    if (!domainParam || domainSwitchedRef.current) return;
+    if (!currentAgent || currentAgent === "local") return;
+    domainSwitchedRef.current = true;
+    send({ type: "set_agent", id: "local" });
+  }, [domainParam, currentAgent, send]);
+
   // Cross-page handoff in: a page that parked a draft (library "Start
   // conversation") navigates here with the WS store carrying it. Consume
   // exactly once — read + clear — so a stale draft can never leak into a later
