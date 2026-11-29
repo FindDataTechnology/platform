@@ -128,7 +128,7 @@ export function DomainGuide({ domainId, onPrefill }: { domainId: string; onPrefi
       {demo?.steps?.length ? (
         <ol className="mt-3 space-y-1.5">
           {demo.steps.map((s, i) => (
-            <li key={i} className="flex gap-2 text-xs leading-5">
+            <li key={s.zh} className="flex gap-2 text-xs leading-5">
               <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-border text-[0.65rem]">{i + 1}</span>
               <span>{pick(s.zh, s.en)}</span>
             </li>
