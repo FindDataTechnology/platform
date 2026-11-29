@@ -11,6 +11,10 @@ on:
   push:
     branches: [main]
     paths: ["app/**", "packages/core/**", ".github/workflows/app-build.yml"]
+    # Mobile releases are `app-v*`, NOT `v*`: a bare `v*` tag is the DESKTOP
+    # release trigger (release.yml) and firing both on one tag built a
+    # Platform 0.2.0 installer nobody asked for (2026-11-29).
+    tags: ["app-v*"]
   pull_request:
     paths: ["app/**", "packages/core/**", ".github/workflows/app-build.yml"]
   workflow_dispatch:
